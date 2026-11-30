@@ -31,7 +31,7 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 - **Lead-Stichprobe** nutzt noch meinestadt.de und kimeta.de und andere Suchbegriffe als `config/berufsfilter.json`. Freigegeben sind stellenanzeigen.de, StepStone und Indeed.
 - **Lead-Stichprobe** nutzt die Apify-Community-Node `@apify/n8n-nodes-apify`; ADR-0014 sieht HTTP Request vor. Credential in n8n: „Apify account“ (im Export `StepSales Apify`).
-- **Import** schreibt die Leads-Felder `Firmen-Schlüssel` und `Notizen Team`, die in `airtable/schema.json` fehlen. Entweder in Airtable anlegen und dokumentieren oder den Import anpassen.
+- **Import** schreibt die Leads-Felder `Firmen-Schlüssel` und `Notizen Team`. Sie existieren live in Airtable, fehlten aber in `airtable/schema.json` (nachgetragen im Branch `feat/36-airtable-lead-tables`).
 - **Import** nutzt in n8n noch die Credential „Airtable – Lina Outbound“ (im Export `StepSales Airtable`).
 - Kein Sprachfilter (nur deutsche Anzeigen, Owner-Entscheidung D6) – folgt in T5.
 

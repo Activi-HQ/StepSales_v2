@@ -1,7 +1,7 @@
 // Export (read-only) of n8n workflow "StepSales – Import Stichprobe → Leads" (zq90oBsDDCghpxYQ),
 // version c3ed2773, 2026-11-30. Inactive, manual only. Content = live state in n8n, unchanged,
 // except credentials: in n8n both Airtable nodes still use "Airtable – Lina Outbound" (wrong project).
-// Known gap: writes Leads fields "Firmen-Schlüssel" and "Notizen Team", which are not in airtable/schema.json.
+// Writes Leads fields "Firmen-Schlüssel" and "Notizen Team" (exist live; documented in schema.json since 2026-11-30).
 import { workflow, node, trigger, newCredential, sticky } from '@n8n/workflow-sdk';
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
