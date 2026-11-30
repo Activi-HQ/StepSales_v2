@@ -13,6 +13,17 @@ Date 2026-11-30. Each phase starts only after owner "bestätige" (AGENTS.md §4)
 | D5 | Retention period non-converted leads; Art. 14 info text (legal) | T8 |
 | D6 | Approve German strategy wording | T10 |
 
+### Decision log (owner answers, 2026-11-30, relayed in chat)
+
+| # | Answer | Consequence |
+| --- | --- | --- |
+| D1 | **Approved** | ADR-0015 records the architecture |
+| D2 | **stellenanzeigen.de + StepStone, add Indeed** | Indeed adapter in T5; ToS risk accepted by owner; LinkedIn stays out |
+| D3 | **New tables** Companies, Postings, Source runs | T3 as specified in LEAD_DATA_CONTRACT §7 |
+| D4 | **Score weights and signal thresholds as proposed** (interpretation of the answer – confirm) | 14 d active, 30 d long-running/recurring, 30 d max data age, weights per contract §5 |
+| D5 | **Open** ("not sure") | Proposal kept: 6 months retention for non-converted leads; Art. 14 text needs legal input. Blocks T8 go-live, not T8 implementation |
+| D6 | **Wording approved; scrape only German-language postings** | New filter rule `language = de` in adapters (T5) and eligibility (T8) |
+
 ## Backlog (prioritized)
 
 | ID | Task | Deps | Effort | Acceptance criteria | Parallel |

@@ -6,7 +6,8 @@ Date 2026-11-30. All examples are **fictional** (`example.com`, `+49 30 0000…`
 
 | Field | Type | Req. | Note |
 | --- | --- | --- | --- |
-| source | enum `stellenanzeigen`, `stepstone`, `indeed`, `meinestadt`, `arbeitsagentur`, `careerpage` | ✅ | |
+| source | enum `stellenanzeigen`, `stepstone`, `indeed` (approved, D2); `meinestadt`, `arbeitsagentur`, `careerpage` reserved | ✅ | |
+| language | ISO 639-1, detected from title+text | ✅ | only `de` passes (D6) |
 | source_posting_id | string | ✅ | id or URL hash |
 | source_url | URL | ✅ | provenance |
 | fetched_at | ISO 8601 | ✅ | |
@@ -46,7 +47,7 @@ Each signal: `{id, value, evidence: [source_url, fetched_at], kind: fact|inferen
 ```
 eligible = has_phone_from_ad AND size_ok_or_unknown AND no_exclusion_flag
            AND not_in_dnc AND not_previously_objected AND active_recruiting
-           AND source_permitted (sources.json) AND data_age <= 30d
+           AND source_permitted (sources.json) AND language == "de" AND data_age <= 30d
 ```
 Stored: `eligibility_status` (`eligible` / `blocked` / `needs_review`), `eligibility_reasons[]`, `legal_basis` (`uwg7_b2b_presumed_consent_job_ad`), `checked_at`, `rule_version`. Score never overrides eligibility.
 

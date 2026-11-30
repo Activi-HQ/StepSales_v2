@@ -54,7 +54,7 @@ MCP is a protocol for an *LLM client* to call tools. Our lead pipeline is a sche
 | --- | --- | --- |
 | stellenanzeigen.de | Apify actor (approved) | owner-approved main source |
 | StepStone | Apify actor (approved) | approved supplement; ToS risk noted |
-| Indeed | Apify actor possible | **owner decision** (ToS) |
+| Indeed | Apify actor | **approved 2026-11-30 (D2)**, ToS risk accepted by owner |
 | meinestadt.de | Apify actor | dropped by owner (low yield); keep adapter optional |
 | kimeta.de | none (no actor); Firecrawl/custom | dropped |
 | LinkedIn Jobs | — | **do not use** (ToS, account risk) |
