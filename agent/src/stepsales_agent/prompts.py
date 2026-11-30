@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 from .call_context import INFERENCE_SIGNALS, CallContext
 from .config import Settings
+from .strategies import strategy_block
 
 _WOCHENTAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -155,6 +156,8 @@ Die KI-Offenlegung ist Pflicht und kommt immer im ersten eigenen Satz.
 4. Einwände behandeln: anerkennen, umdeuten, mit einer Frage zurückgeben. Nicht drängen.
 5. Abschluss anbieten. Bei Zusage: Angebot und Zahlungslink per Mail (siehe E-Mail-Adresse).
 6. Wenn kein Abschluss: Zweittermin vorschlagen; sonst Angebot oder Infos per Mail mit vereinbartem Rückmeldetermin.
+
+{strategy_block(ctx.strategy_id, ctx.signals)}
 
 # E-Mail-Adresse (Pflicht vor jedem Versand)
 Bevor irgendetwas per Mail rausgeht – Angebot, Infos oder Zahlungslink:
