@@ -1,0 +1,348 @@
+// GENERATED FROM n8n/workflows/templates/lead-quellen.template.ts – do not edit src/lead-quellen.ts by hand.
+// Regenerate: python n8n/workflows/scripts/gen_lead_quellen.py  (embeds lib/lead-core.js, config/sources.json,
+// search terms from config/berufsfilter.json). Test agent/tests/test_lead_quellen.py checks it is up to date.
+//
+// "StepSales – Lead-Quellen (Apify)" (T5, ADR-0015). Manual only. Writes Quell-Läufe, Firmen, Stellenanzeigen.
+// Does NOT create or change Leads and does not dial. Eligibility/Leads import is a later step.
+import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workflow-sdk';
+
+const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
+const T_RUNS = { __rl: true, mode: 'id', value: 'tbl0K4k27sAczQhtM', cachedResultName: 'Quell-Läufe' };
+const T_FIRMEN = { __rl: true, mode: 'id', value: 'tbl2TL3aK8ttn5hGe', cachedResultName: 'Firmen' };
+const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
+const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
+const APIFY = { httpHeaderAuth: newCredential('StepSales Apify (Header)') };
+const RUN_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Lauf-ID'], schema: [{ id: 'Lauf-ID', displayName: 'Lauf-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
+const AD_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Anzeigen-Key'], schema: [{ id: 'Anzeigen-Key', displayName: 'Anzeigen-Key', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
+const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
+
+const PRE = `__LIB__
+`;
+
+const start = trigger({
+  type: 'n8n-nodes-base.manualTrigger',
+  version: 1,
+  config: { name: 'Lauf starten', parameters: {} },
+  output: [{ json: {} }]
+});
+
+const plan = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Quellen planen',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const CFG = __SOURCES__;
+const TERMS = __TERMS__;
+const stamp = DateTime.now().setZone('Europe/Berlin').toFormat('yyyyLLdd-HHmmss');
+const fill = (tpl, term) => JSON.parse(JSON.stringify(tpl).split('"$SUCHBEGRIFFE"').join(JSON.stringify(TERMS)).split('$SUCHBEGRIFF').join(String(term || '').replace(/"/g, '')));
+const out = [];
+CFG.quellen.filter((q) => q.enabled === true && SOURCES.includes(q.source)).forEach((q) => {
+  const runId = q.source + ':n8n-' + stamp;
+  const terms = q.pro_suchbegriff ? TERMS : [null];
+  const capPerCall = Math.max(0.05, Math.round((Number(q.max_cost_usd) || 0) / terms.length * 100) / 100);
+  terms.forEach((t) => out.push({ json: { source: q.source, actor: q.actor, run_id: runId, body: fill(q.input_template, t), cap_per_call: capPerCall, cap_total: Number(q.max_cost_usd) || 0, started_at: DateTime.now().toISO() } }));
+});
+return out;`
+    }
+  },
+  output: [{ json: { source: 'stepstone', actor: 'valig~stepstone-jobs-scraper', run_id: 'stepstone:n8n-TEST', body: { keywords: 'Controller' }, cap_per_call: 0.05, cap_total: 1 } }]
+});
+
+const apify = node({
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.2,
+  config: {
+    name: 'Apify-Actor ausführen',
+    onError: 'continueRegularOutput',
+    parameters: {
+      method: 'POST',
+      url: expr('https://api.apify.com/v2/acts/{{ $json.actor }}/run-sync-get-dataset-items?timeout=300&maxTotalChargeUsd={{ $json.cap_per_call }}'),
+      authentication: 'genericCredentialType',
+      genericAuthType: 'httpHeaderAuth',
+      sendBody: true,
+      contentType: 'json',
+      specifyBody: 'json',
+      jsonBody: expr('{{ JSON.stringify($json.body) }}'),
+      options: { timeout: 320000, batching: { batch: { batchSize: 1, batchInterval: 1000 } } }
+    },
+    credentials: APIFY
+  },
+  output: [{ json: { id: 123, title: 'TEST Controller (m/w/d)', url: 'https://www.stepstone.de/TEST', company: { name: 'TEST Muster GmbH' } } }]
+});
+
+const readFirmen = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Firmen lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Name', 'Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Telefone'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCOMPTEST00001', Name: 'TEST Alt GmbH', 'Firmen-Schlüssel': 'testalt' } }]
+});
+
+const build = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Aufbereiten',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const TERMS = __TERMS__;
+const plans = $('Quellen planen').all().map((i) => i.json);
+const nowIso = DateTime.now().toISO();
+const runs = {};
+plans.forEach((p) => { runs[p.run_id] = runs[p.run_id] || { run_id: p.run_id, source: p.source, actor: p.actor, started_at: p.started_at, cap_total: p.cap_total, read: 0, valid: 0, errors: [] }; });
+const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
+const postings = [];
+const seen = new Set();
+$('Apify-Actor ausführen').all().forEach((item) => {
+  const p = plans[idxOf(item.pairedItem)];
+  if (!p) return;
+  const run = runs[p.run_id];
+  const o = item.json || {};
+  if (o.error) { run.errors.push(String((o.error && (o.error.message || o.error.description)) || o.error).slice(0, 200)); return; }
+  if (!Object.keys(o).length) return;
+  run.read += 1;
+  const res = normalizePosting(mapApifyItem(p.source, o), { source: p.source, fetched_at: nowIso, provider_run_id: p.run_id });
+  const key = res.posting.source + ':' + res.posting.source_posting_id;
+  if (!res.posting.source_posting_id || seen.has(key)) return;
+  seen.add(key);
+  if (!res.posting.company_key) res.errors.push('company_key_missing');
+  res.posting.anzeigen_key = key;
+  res.posting.errors = res.errors;
+  if (!res.errors.length) run.valid += 1;
+  postings.push(res.posting);
+});
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
+const valid = postings.filter((p) => !p.errors.length);
+const byKey = {};
+valid.forEach((p) => { byKey[p.source + ':' + p.source_posting_id] = p; });
+const companies = groupCompanies(valid, existing).map((c) => {
+  const ps = c.postings.map((k) => byKey[k]).filter(Boolean).map((p) => Object.assign({}, p, { last_seen_at: p.fetched_at, online: true }));
+  const signals = extractSignals(ps, { now: nowIso, shortageTerms: TERMS });
+  const size = ps.map((p) => p.company_size_hint).find(Boolean) || '';
+  return Object.assign(c, {
+    city: (ps.find((p) => p.location_city) || {}).location_city || '',
+    legal_form: (ps.find((p) => p.legal_form) || {}).legal_form || '',
+    size_hint: size,
+    size_source: size ? (ps.find((p) => p.company_size_hint) || {}).source : '',
+    exclusions: detectExclusions(c.name).concat(c.postings.length > MAX_POSTINGS_PER_COMPANY ? ['zu_viele_anzeigen'] : []),
+    signals: signals,
+  });
+});
+return [{ json: { now: nowIso, runs: Object.values(runs), postings: postings, companies: companies } }];`
+    }
+  },
+  output: [{ json: { now: '2026-11-30T10:00:00+01:00', runs: [], postings: [], companies: [] } }]
+});
+
+const runRows = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Läufe vorbereiten',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const b = $('Aufbereiten').first().json;
+return b.runs.map((r) => ({ json: {
+  'Lauf-ID': r.run_id,
+  'Quelle': r.source,
+  'Provider': 'apify',
+  'Provider Run-ID': r.run_id,
+  'Actor': r.actor,
+  'Status': r.errors.length ? (r.read ? 'partial' : 'failed') : 'succeeded',
+  'Gestartet': r.started_at,
+  'Beendet': b.now,
+  'Anzeigen gelesen': r.read,
+  'Anzeigen gültig': r.valid,
+  'Kostendeckel USD': r.cap_total,
+  'Fehler': r.errors.slice(0, 20).join('\\n'),
+  'Lib-Version': LEAD_CORE_VERSION,
+  'Testdaten': false,
+} }));`
+    }
+  },
+  output: [{ json: { 'Lauf-ID': 'stepstone:n8n-TEST' } }]
+});
+
+const saveRuns = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Quell-Läufe speichern',
+    parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_RUNS, columns: RUN_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recRUNTEST000001', fields: { 'Lauf-ID': 'stepstone:n8n-TEST' } } }]
+});
+
+const companyRows = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Firmen vorbereiten',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const b = $('Aufbereiten').first().json;
+return b.companies.map((c) => {
+  const row = {
+    'Name': c.name,
+    'Firmen-Schlüssel': c.company_key,
+    'PLZ': c.postal_code,
+    'Website-Domain': c.website_domain,
+    'Telefone': c.phones.join('\\n'),
+    'Abgleich': c.status,
+    'Prüfen gegen': c.needs_review_with || '',
+    'Signale': c.signals.map((s) => s.id),
+    'Signal-Belege': JSON.stringify(c.signals).slice(0, 90000),
+    'Zuletzt gesehen': b.now,
+    'Testdaten': false,
+  };
+  if (c.city) row['Ort'] = c.city;
+  if (c.legal_form) row['Rechtsform'] = c.legal_form;
+  if (c.size_hint) { row['Größe'] = c.size_hint; row['Größe Quelle'] = c.size_source; }
+  if (c.exclusions.length) row['Ausschlüsse'] = c.exclusions;
+  if (c.id) row.id = c.id; else row['Zuerst gesehen'] = b.now;
+  return { json: row };
+});`
+    }
+  },
+  output: [{ json: { Name: 'TEST Muster GmbH', 'Firmen-Schlüssel': 'testmuster' } }]
+});
+
+const isExisting = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Firma bekannt?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !!$json.id }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: {} }]
+});
+
+const updateFirma = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Firma aktualisieren',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, columns: ID_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCOMPTEST00001' } }]
+});
+
+const createFirma = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Firma anlegen',
+    parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, columns: { mappingMode: 'autoMapInputData', value: {} }, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCOMPTEST00002' } }]
+});
+
+const rereadFirmen = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Firmen neu lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Firmen-Schlüssel', 'PLZ', 'Website-Domain'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCOMPTEST00002', 'Firmen-Schlüssel': 'testmuster', PLZ: '50667' } }]
+});
+
+const postingRows = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Anzeigen vorbereiten',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const b = $('Aufbereiten').first().json;
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const firmen = $('Firmen neu lesen').all().map((i) => flat(i.json)).filter((r) => r.id);
+const runIds = {};
+$('Quell-Läufe speichern').all().map((i) => flat(i.json)).forEach((r) => { if (r.id && r['Lauf-ID']) runIds[r['Lauf-ID']] = r.id; });
+const firmaFor = {};
+b.companies.forEach((c) => {
+  let f = c.id ? firmen.find((x) => x.id === c.id) : null;
+  if (!f && c.website_domain) f = firmen.find((x) => x['Website-Domain'] === c.website_domain);
+  if (!f && c.postal_code) f = firmen.find((x) => x['Firmen-Schlüssel'] === c.company_key && x['PLZ'] === c.postal_code);
+  if (!f) { const same = firmen.filter((x) => x['Firmen-Schlüssel'] === c.company_key); if (same.length === 1) f = same[0]; }
+  c.postings.forEach((k) => { if (f) firmaFor[k] = f.id; });
+});
+return b.postings.map((p) => {
+  const row = {
+    'Anzeigen-Key': p.anzeigen_key,
+    'Quelle': p.source,
+    'Quell-ID': p.source_posting_id,
+    'URL': p.source_url,
+    'Titel': p.title,
+    'Firma (wie gedruckt)': p.company_name,
+    'Sprache': p.language || 'unbekannt',
+    'Abgerufen am': p.fetched_at,
+    'Zuletzt gesehen': p.fetched_at,
+    'Online': true,
+    'Fehler': p.errors.join('\\n'),
+    'Testdaten': false,
+  };
+  if (p.location_city) row['Ort'] = p.location_city;
+  if (p.postal_code) row['PLZ'] = p.postal_code;
+  if (p.published_at) row['Veröffentlicht am'] = p.published_at;
+  if (p.contact_name) row['Kontakt Name'] = p.contact_name;
+  if (p.contact_role) row['Kontakt Rolle'] = p.contact_role;
+  if (p.contact_phone) row['Kontakt Telefon'] = p.contact_phone;
+  if (p.contact_email) row['Kontakt E-Mail'] = p.contact_email;
+  if (firmaFor[p.anzeigen_key]) row['Firma'] = [firmaFor[p.anzeigen_key]];
+  if (runIds[p.provider_run_id]) row['Quell-Lauf'] = [runIds[p.provider_run_id]];
+  return { json: row };
+});`
+    }
+  },
+  output: [{ json: { 'Anzeigen-Key': 'stepstone:123' } }]
+});
+
+const savePostings = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Stellenanzeigen speichern',
+    parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_ANZEIGEN, columns: AD_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recADTEST0000001' } }]
+});
+
+const note = sticky('## StepSales – Lead-Quellen (Apify)\nNur manuell (T5, ADR-0015). Quellen, Actor, Kostendeckel: config/sources.json im Repo, eingebettet beim Generieren.\nSchreibt Quell-Läufe, Firmen, Stellenanzeigen. Legt KEINE Leads an und wählt nicht.\nNur deutsche Anzeigen und freigegebene Quellen (lead-core normalizePosting). Indeed ist aus, bis DE-Unterstützung geprüft ist.\nFirmen mit gleichem Namen, aber anderer PLZ: Abgleich = needs_review, kein Zusammenführen.\nQuelle im Repo: n8n/workflows/templates/lead-quellen.template.ts → scripts/gen_lead_quellen.py', [start, plan], { color: 4 });
+
+export default workflow('stepsales-lead-quellen', 'StepSales – Lead-Quellen (Apify)')
+  .add(start)
+  .to(plan)
+  .to(apify)
+  .to(readFirmen)
+  .to(build)
+  .to(runRows)
+  .to(saveRuns)
+  .to(companyRows)
+  .to(isExisting.onTrue(updateFirma).onFalse(createFirma))
+  .add(updateFirma)
+  .to(rereadFirmen)
+  .add(createFirma)
+  .to(rereadFirmen)
+  .add(rereadFirmen)
+  .to(postingRows)
+  .to(savePostings)
+  .add(note)
+  .group('Abruf', [plan, apify], { description: 'Je Quelle (und ggf. Suchbegriff) ein Apify-Lauf mit Kostendeckel; Fehler einer Quelle stoppen die anderen nicht.' })
+  .group('Aufbereitung', [readFirmen, build], { description: 'Mapping je Actor, normalizePosting, Firmen-Abgleich, Signale, Ausschlüsse (lead-core).' })
+  .group('Speichern', [runRows, saveRuns, companyRows, isExisting, updateFirma, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Quell-Läufe, Firmen (bekannt: Update, neu: Anlegen), Stellenanzeigen mit Links.' });

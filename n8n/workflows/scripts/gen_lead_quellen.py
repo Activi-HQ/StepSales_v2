@@ -1,0 +1,42 @@
+"""Erzeugt src/lead-quellen.ts aus templates/lead-quellen.template.ts.
+
+Bettet lib/lead-core.js (als PRE), config/sources.json und die Suchbegriffe aus
+config/berufsfilter.json ein. Aufruf: python n8n/workflows/scripts/gen_lead_quellen.py
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _template_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("`", "\\`").replace("${", "\\${")
+
+
+def terms() -> list[str]:
+    cfg = json.loads((ROOT / "config" / "berufsfilter.json").read_text(encoding="utf-8"))
+    out: list[str] = []
+    for sector in cfg["sektoren"]:
+        for term in sector.get("suchbegriffe", []):
+            if term not in out:
+                out.append(term)
+    return out
+
+
+def render() -> str:
+    tpl = (ROOT / "templates" / "lead-quellen.template.ts").read_text(encoding="utf-8")
+    lib = (ROOT / "src" / "lib" / "lead-core.js").read_text(encoding="utf-8").replace("\r\n", "\n")
+    sources = json.loads((ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
+    out = tpl.replace("__LIB__", _template_escape(lib.rstrip("\n")))
+    out = out.replace("__SOURCES__", _template_escape(json.dumps(sources, ensure_ascii=False)))
+    out = out.replace("__TERMS__", _template_escape(json.dumps(terms(), ensure_ascii=False)))
+    return out
+
+
+if __name__ == "__main__":
+    target = ROOT / "src" / "lead-quellen.ts"
+    target.write_text(render(), encoding="utf-8", newline="\n")
+    print(f"geschrieben: {target}")

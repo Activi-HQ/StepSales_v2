@@ -355,3 +355,63 @@ function routeStrategy(sources, signals) {
   else if (src.includes('stellenanzeigen')) { id = 'jobboard_generic_v1'; rule = 'source_stellenanzeigen'; }
   return { strategy_id: id, rule, version: STRATEGY_ROUTING_VERSION };
 }
+
+// ---- T5: Apify actor mapping per source (fields verified on Apify Store pages 2026-11-30) ----
+// stellenanzeigen: santamaria-automations/stellenanzeigen-de-scraper – contact_* fields exist.
+// stepstone: valig/stepstone-jobs-scraper – no contact fields; phone/name only from textSections.
+// indeed: misceres/indeed-scraper – DE support NOT confirmed; disabled in config/sources.json.
+
+const PHONE_IN_TEXT = /(?:\+49|0049|\b0)[\s\-\/()]*[1-9](?:[\s\-\/()]*\d){5,13}/g;
+const CONTACT_IN_TEXT = /(?:Ansprechpartner(?:in)?|Kontaktperson|Ihr(?:e)?\s+Kontakt|Ihr(?:e)?\s+Ansprechpartner(?:in)?)\s*[:\-]?\s*((?:Frau|Herr)\s+(?:Dr\.\s*)?[A-ZÄÖÜ][a-zäöüß\-]+(?:\s+[A-ZÄÖÜ][a-zäöüß\-]+){0,2})/;
+
+function stripHtml(html) {
+  return String(html == null ? '' : html).replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|li|div|h\d)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+}
+
+function phonesInText(text) {
+  return [...new Set((String(text || '').match(PHONE_IN_TEXT) || []).map(normPhone).filter(Boolean))];
+}
+
+function contactInText(text) {
+  const m = String(text || '').match(CONTACT_IN_TEXT);
+  return m ? m[1].replace(/\s+/g, ' ').trim() : '';
+}
+
+// Returns an object in the shape normalizePosting() reads.
+function mapApifyItem(source, o) {
+  const it = o || {};
+  if (source === 'stellenanzeigen') {
+    const text = stripHtml(it.description_full || it.description_md || it.description_html || '');
+    const name = [it.contact_salutation, it.contact_firstname, it.contact_lastname].map(cleanText).filter(Boolean).join(' ');
+    return {
+      id: it.id, url: it.source_url || it.job_url, title: it.title, company: it.company || it.company_name,
+      description: text, location: it.work_address || it.location, city: it.location,
+      datePosted: it.posted_at || it.posted_at_datetime,
+      contact_name: name || contactInText(text), contact_role: it.contact_position,
+      contact_phone: it.contact_phone || phonesInText(it.contact_raw || text)[0] || '',
+      contact_email: it.contact_email, companyUrl: it.company_url,
+    };
+  }
+  if (source === 'stepstone') {
+    const c = it.company || {};
+    const loc = it.location || {};
+    const text = stripHtml((it.textSections || []).map((s) => (s && s.content) || '').join('\n'));
+    return {
+      id: it.id != null ? String(it.id) : '', url: it.url, title: it.title, company: c.name,
+      description: text, city: loc.location, postalCode: loc.postCode, location: loc.addressText,
+      datePosted: it.datePosted, company_size: c.employees,
+      contact_name: contactInText(text), contact_phone: phonesInText(text)[0] || '',
+      companyUrl: c.website,
+    };
+  }
+  if (source === 'indeed') {
+    const text = stripHtml(it.descriptionHTML || it.description || '');
+    return {
+      id: it.id, url: it.url, title: it.positionName, company: it.company,
+      description: text, location: it.location,
+      // postedAt is relative text ("vor 3 Tagen") → not mapped; published_at stays empty.
+      contact_name: contactInText(text), contact_phone: phonesInText(text)[0] || '',
+    };
+  }
+  return {};
+}
