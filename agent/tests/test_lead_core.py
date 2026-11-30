@@ -270,3 +270,95 @@ def test_score_weights() -> None:
     one = call(f"scoreLead({js([{'id': 'active_recruiting'}])}, [])")
     assert one["score"] == 30 and one["parts"] == ["active_recruiting"]
     assert call("scoreLead([], [])")["score"] == 0
+
+
+# ---- T8 eligibility ----
+
+
+@pytest.mark.parametrize(
+    ("name", "ids"),
+    [
+        ("TEST Kanzlei Muster Rechtsanwälte", ["rechtsnah"]),
+        ("TEST Steuerberatung Müller", ["rechtsnah"]),
+        ("TEST Sparkasse Musterstadt", ["konzern_verbund"]),
+        ("Stadt Teststadt", ["oeffentlich"]),
+        ("TEST Personaldienstleistungen GmbH", ["personaldienstleister"]),
+        ("TEST Zeitarbeit Nord GmbH", ["personaldienstleister"]),
+        ("TEST Muster Maschinenbau GmbH", []),
+        ("TEST Pflegedienst Sonnenschein gGmbH", []),
+    ],
+)
+def test_detect_exclusions(name: str, ids: list[str]) -> None:
+    assert call(f"detectExclusions({js(name)})") == ids
+
+
+@pytest.mark.parametrize(
+    ("hint", "rng"),
+    [
+        ("50-249 Mitarbeiter", {"min": 50, "max": 249}),
+        ("10 bis 49", {"min": 10, "max": 49}),
+        ("über 1.000", {"min": 1000, "max": None}),
+        ("", None),
+    ],
+)
+def test_parse_size(hint: str, rng: Any) -> None:
+    assert call(f"parseSize({js(hint)})") == rng  # Infinity → null in JSON
+
+
+def elig(lead=None, company=None, postings=None, sigs=None, now=NOW) -> dict[str, Any]:
+    lead = {"phone_from_ad": "+492210000001", "status": "new"} | (lead or {})
+    company = {"name": "TEST Muster GmbH", "size_hint": "", "match_status": "ok"} | (company or {})
+    postings = postings if postings is not None else [pst(language="de")]
+    sigs = sigs if sigs is not None else [{"id": "active_recruiting"}]
+    return call(
+        f"evaluateEligibility({js(lead)}, {js(company)}, {js(postings)}, "
+        f"{js(sigs)}, {js({'now': now})})"
+    )
+
+
+def test_eligible_happy_path() -> None:
+    r = elig()
+    assert r["status"] == "eligible" and r["reasons"] == []
+    assert r["legal_basis"] == "uwg7_b2b_presumed_consent_job_ad" and r["version"]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "reason"),
+    [
+        ({"lead": {"phone_from_ad": ""}}, "no_phone_from_ad"),
+        ({"lead": {"dnc": True}}, "dnc"),
+        ({"company": {"dnc": True}}, "dnc"),
+        ({"lead": {"status": "no_fit"}}, "previously_objected"),
+        ({"lead": {"next_step": "no_interest"}}, "previously_objected"),
+        ({"company": {"name": "TEST Notariat Muster"}}, "excluded_rechtsnah"),
+        ({"company": {"exclusions": ["oeffentlich"]}}, "excluded_oeffentlich"),
+        ({"company": {"posting_count": 10}}, "excluded_zu_viele_anzeigen"),
+        ({"company": {"size_hint": "250-499"}}, "size_out_of_range"),
+        ({"company": {"size_hint": "1-9"}}, "size_out_of_range"),
+        ({"postings": []}, "no_posting"),
+        ({"postings": [pst(language="en")]}, "language_not_de"),
+        ({"postings": [pst(language="de", source="linkedin")]}, "source_not_permitted"),
+        (
+            {"postings": [pst(language="de", last_seen_at="2026-10-01T08:00:00+01:00")]},
+            "data_too_old",
+        ),
+        ({"sigs": []}, "not_active_recruiting"),
+    ],
+)
+def test_blocked_reasons(kwargs: dict[str, Any], reason: str) -> None:
+    r = elig(**kwargs)
+    assert r["status"] == "blocked" and reason in r["reasons"] and r["legal_basis"] == ""
+
+
+def test_unknown_size_is_kept() -> None:
+    assert elig(company={"size_hint": "k.A."})["status"] == "eligible"
+
+
+def test_needs_review_company_match() -> None:
+    r = elig(company={"match_status": "needs_review"})
+    assert r["status"] == "needs_review" and r["legal_basis"] == ""
+
+
+def test_missing_now_blocks() -> None:
+    r = elig(now="")
+    assert r["status"] == "blocked" and r["reasons"][0].startswith("error_")

@@ -258,3 +258,78 @@ function scoreLead(signals, postings) {
   }
   return { score: Math.min(score, 100), parts, version: SIGNAL_RULES_VERSION };
 }
+
+// ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
+
+const ELIGIBILITY_RULES_VERSION = '2026-11-30.1';
+const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
+const MAX_DATA_AGE_DAYS = 30;
+const MAX_POSTINGS_PER_COMPANY = 9;
+const SIZE_MIN = 10;
+const SIZE_MAX = 249;
+// Text signals on the company name (ADR-0014 employer filter). Conservative on purpose:
+// a match blocks; no match does not prove the company is fine.
+const EXCLUSION_PATTERNS = [
+  ['rechtsnah', /(rechtsanw|anwaltskanzlei|\bkanzlei\b|notar|steuerberat|wirtschaftspr(?:ue|ü)f|\bpartg\b)/i],
+  ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\bbank\b|\bbank ag\b|versicherungs?(?:gesellschaft|ag\b)|\bversicherung ag\b|\bkgaa\b)/i],
+  ['oeffentlich', /(^|\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)/i],
+  ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmer(?:ue|ü)berlassung|personal ?leasing|\bstaffing\b|recruiting gmbh)/i],
+];
+
+function detectExclusions(companyName) {
+  const n = cleanText(companyName);
+  return EXCLUSION_PATTERNS.filter(([, re]) => re.test(n)).map(([id]) => id);
+}
+
+// Parses size hints like "50-249 Mitarbeiter", "10 bis 49", "über 1.000", "250+" → {min, max} or null.
+function parseSize(hint) {
+  const t = cleanText(hint).toLowerCase().replace(/\./g, '');
+  if (!t) return null;
+  const nums = (t.match(/\d+/g) || []).map(Number);
+  if (!nums.length) return null;
+  if (/(über|ueber|mehr als|>|\+)/.test(t) && nums.length === 1) return { min: nums[0], max: Infinity };
+  if (/(unter|weniger als|<)/.test(t) && nums.length === 1) return { min: 0, max: nums[0] };
+  return { min: Math.min(...nums), max: Math.max(...nums) };
+}
+
+// Mandatory gate, independent of score. Every failed rule is listed; any error → blocked (fail-closed).
+// lead:    { phone_from_ad, status, next_step, dnc }
+// company: { name, size_hint, exclusions[], match_status ('ok'|'needs_review'), dnc, posting_count }
+// postings: RawPostings of this company; signals: from extractSignals; opts: { now }
+function evaluateEligibility(lead, company, postings, signals, opts) {
+  const reasons = [];
+  let review = false;
+  try {
+    const now = opts && opts.now;
+    if (!now) throw new Error('now_missing');
+    const l = lead || {};
+    const c = company || {};
+    const ps = postings || [];
+    if (!normPhone(l.phone_from_ad)) reasons.push('no_phone_from_ad');
+    if (l.dnc || c.dnc) reasons.push('dnc');
+    if (['dnc', 'no_fit', 'closed_lost'].includes(l.status) || l.next_step === 'no_interest') reasons.push('previously_objected');
+    const excl = [...new Set([...(c.exclusions || []), ...detectExclusions(c.name)])];
+    for (const e of excl) reasons.push('excluded_' + e);
+    const count = c.posting_count != null ? c.posting_count : ps.length;
+    if (count > MAX_POSTINGS_PER_COMPANY) reasons.push('excluded_zu_viele_anzeigen');
+    const size = parseSize(c.size_hint);
+    if (size && (size.max < SIZE_MIN || size.min > SIZE_MAX)) reasons.push('size_out_of_range');
+    if (!ps.length) reasons.push('no_posting');
+    if (ps.some((p) => !SOURCES.includes(p.source))) reasons.push('source_not_permitted');
+    if (ps.some((p) => p.language !== 'de')) reasons.push('language_not_de');
+    const newest = ps.map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop();
+    const age = newest ? daysBetween(newest, now) : null;
+    if (age === null || age > MAX_DATA_AGE_DAYS) reasons.push('data_too_old');
+    if (!(signals || []).some((s) => s.id === 'active_recruiting')) reasons.push('not_active_recruiting');
+    if (c.match_status === 'needs_review') review = true;
+  } catch (e) {
+    reasons.push('error_' + String(e && e.message ? e.message : e).replace(/[^a-z0-9_]+/gi, '_').slice(0, 40));
+  }
+  const status = reasons.length ? 'blocked' : (review ? 'needs_review' : 'eligible');
+  return {
+    status,
+    reasons: status === 'needs_review' ? ['company_match_needs_review'] : reasons,
+    legal_basis: status === 'eligible' ? LEGAL_BASIS : '',
+    version: ELIGIBILITY_RULES_VERSION,
+  };
+}
