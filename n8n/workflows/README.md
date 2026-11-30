@@ -33,8 +33,7 @@ Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan); die t
 - Quellen (`config/sources.json`): stellenanzeigen.de an (liefert Telefon/Kontakt), StepStone an (Telefon/Name nur aus dem Anzeigentext, Größe aus `company.employees`), **Indeed aus** (DE-Unterstützung des Actors `misceres/indeed-scraper` nicht belegt).
 - Grenzen: Apify-Lauf-ID und Kosten werden bei `run-sync` nicht zurückgegeben → `Provider Run-ID` = eigene Lauf-ID, `Kosten USD` bleibt leer (Kostendeckel ist gesetzt). Bei bekannten **und** neuen Firmen im selben Lauf laufen „Firmen neu lesen“ und die Anzeigen zweimal (Upsert, daher ohne Dubletten).
 - **Testmodus (Standard):** `config/sources.json` → `test_modus.aktiv = true`: nur die ersten 3 Suchbegriffe, stellenanzeigen.de max. 10 Anzeigen / 0,30 $, StepStone 3 je Begriff / 0,10 $ gesamt – zusammen unter 0,50 $. Lauf-IDs enthalten `test-`. Für den Normalbetrieb nach geprüftem Testlauf `aktiv` auf `false` setzen, `python n8n/workflows/scripts/gen_lead_quellen.py` ausführen und den Workflow in n8n aktualisieren.
-- **In n8n angelegt 2026-11-30:** „StepSales – Lead-Quellen (Apify)“ `XTKudoj6KRgFuq69` (Projekt von Denis, inaktiv, nur manueller Trigger, nie ausgeführt). n8n hat allen 6 Airtable-Nodes „Airtable – Lina Outbound“ zugewiesen (hat keinen Zugriff auf die StepSales-Base) und dem Apify-Node keine Credential. **Vor dem ersten Lauf:** alle Airtable-Nodes auf „StepSales Airtable“ umstellen, Apify-Credential anlegen und zuweisen.
-- Credential neu: **StepSales Apify (Header)** – Header `Authorization: Bearer <Apify-Token>`.
+- **In n8n angelegt 2026-11-30:** „StepSales – Lead-Quellen (Apify)“ `XTKudoj6KRgFuq69` (Projekt von Denis, inaktiv, nur manueller Trigger, nie ausgeführt). Credentials seit 2026-11-30: alle Airtable-Nodes „StepSales Airtable“ (`4mKooIbYfKHIPPlE`, PAT nur für StepSales), Apify-Node die vorhandene Credential „Apify account“ (Typ `apifyApi`).
 
 ## Bibliothek `src/lib/`
 
@@ -45,6 +44,7 @@ Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan); die t
 | Name in n8n | Typ | Wofür | Hinweis |
 | --- | --- | --- | --- |
 | StepSales Airtable | Airtable Personal Access Token | alle Airtable-Nodes | Token **nur** für Base `appLXW1HK6fe213yO`, Scopes `data.records:read`, `data.records:write` |
+| StepSales Airtable | Airtable Personal Access Token | Lead-Quellen (angelegt 2026-11-30, `4mKooIbYfKHIPPlE`) | übrige Workflows noch auf Lina umstellen |
 | StepSales Tools Secret | Header Auth | Webhook „Tool call“ | Name `X-StepSales-Secret`, Wert = `N8N_TOOLS_WEBHOOK_SECRET` des Agents |
 | StepSales Gmail | Gmail OAuth2 | Mail senden, Fehler-Stopp-Alarm | Konto laut `Config.absender_adresse` |
 | StepSales Google Calendar | Google Calendar OAuth2 | `schedule_second_call` | Kalender laut `Config.kalender_id` |

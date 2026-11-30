@@ -11,7 +11,7 @@ const T_RUNS = { __rl: true, mode: 'id', value: 'tbl0K4k27sAczQhtM', cachedResul
 const T_FIRMEN = { __rl: true, mode: 'id', value: 'tbl2TL3aK8ttn5hGe', cachedResultName: 'Firmen' };
 const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
-const APIFY = { httpHeaderAuth: newCredential('StepSales Apify (Header)') };
+const APIFY = { apifyApi: newCredential('Apify account') };
 const RUN_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Lauf-ID'], schema: [{ id: 'Lauf-ID', displayName: 'Lauf-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
 const AD_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Anzeigen-Key'], schema: [{ id: 'Anzeigen-Key', displayName: 'Anzeigen-Key', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
@@ -485,8 +485,8 @@ const apify = node({
     parameters: {
       method: 'POST',
       url: expr('https://api.apify.com/v2/acts/{{ $json.actor }}/run-sync-get-dataset-items?timeout=300&maxTotalChargeUsd={{ $json.cap_per_call }}'),
-      authentication: 'genericCredentialType',
-      genericAuthType: 'httpHeaderAuth',
+      authentication: 'predefinedCredentialType',
+      nodeCredentialType: 'apifyApi',
       sendBody: true,
       contentType: 'json',
       specifyBody: 'json',
