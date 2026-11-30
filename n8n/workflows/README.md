@@ -25,7 +25,7 @@ Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan); die t
 
 ## Bibliothek `src/lib/`
 
-- `lead-core.js` (T4, [ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)): reine Funktionen für Lead-Adapter – `normalizePosting` (Datenvertrag v1, nur freigegebene Quellen, nur deutsche Anzeigen), `companyKey`, `normPhone`, `normDomain`, `detectLanguage`, `groupCompanies` (Abgleich Domain → Name+PLZ → Telefon; gleicher Name ohne passende PLZ → `needs_review`, kein automatisches Zusammenführen). Wird an den Anfang der jeweiligen Code-Nodes kopiert; Tests: `agent/tests/test_lead_core.py`. Noch in keinem Workflow verwendet.
+- `lead-core.js` (T4, [ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)): reine Funktionen für Lead-Adapter – `normalizePosting` (Datenvertrag v1, nur freigegebene Quellen, nur deutsche Anzeigen), `companyKey`, `normPhone`, `normDomain`, `detectLanguage`, `groupCompanies` (Abgleich Domain → Name+PLZ → Telefon; gleicher Name ohne passende PLZ → `needs_review`, kein automatisches Zusammenführen). Wird an den Anfang der jeweiligen Code-Nodes kopiert; Tests: `agent/tests/test_lead_core.py`. T7: `extractSignals` (Signale mit Belegen, `possible_reach_gap` nur als Vermutung, ohne `now` Abbruch) und `scoreLead` (Gewichte laut Datenvertrag §5, Owner D4; nur Priorisierung). Noch in keinem Workflow verwendet.
 
 ## Credentials (vom Owner in n8n anzulegen)
 

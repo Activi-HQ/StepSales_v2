@@ -180,3 +180,93 @@ def test_duplicate_posting_counted_once() -> None:
     a = posting()
     res = call(f"groupCompanies({js([a, a])}, [])")
     assert len(res) == 1 and len(res[0]["postings"]) == 1
+
+
+# ---- T7 signals and score ----
+
+NOW = "2026-11-30T10:00:00+01:00"
+TERMS = ["Finanzbuchhalter", "Controller"]
+
+
+def pst(**over: Any) -> dict[str, Any]:
+    p = {
+        "source": "stepstone",
+        "title": "Finanzbuchhalter (m/w/d)",
+        "published_at": "2026-11-25",
+        "last_seen_at": "2026-11-29T08:00:00+01:00",
+        "online": True,
+        "source_url": "https://www.stepstone.de/TEST-1",
+        "fetched_at": "2026-11-29T08:00:00+01:00",
+        "contact_name": "",
+    }
+    p.update(over)
+    return p
+
+
+def signals(postings: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    res = call(f"extractSignals({js(postings)}, {js({'now': NOW, 'shortageTerms': TERMS})})")
+    return {s["id"]: s for s in res}
+
+
+def test_single_fresh_posting() -> None:
+    s = signals([pst()])
+    assert set(s) == {"active_recruiting", "shortage_occupation"}
+    assert all(x["kind"] == "fact" and x["evidence"][0]["source_url"] for x in s.values())
+
+
+def test_multi_platform_and_multiple_openings() -> None:
+    s = signals(
+        [
+            pst(),
+            pst(source="indeed", source_url="https://de.indeed.com/TEST-2"),
+            pst(title="Controller (w/m/d)", source_url="https://www.stepstone.de/TEST-3"),
+        ]
+    )
+    assert {"multi_platform", "multiple_openings", "active_recruiting"} <= set(s)
+    assert "possible_reach_gap" not in s
+
+
+def test_long_running_single_source_is_inference() -> None:
+    s = signals([pst(published_at="2026-10-01")])
+    assert s["long_running"]["kind"] == "fact"
+    assert s["possible_reach_gap"]["kind"] == "inference"
+
+
+def test_stale_posting_is_not_active() -> None:
+    s = signals(
+        [pst(last_seen_at="2026-11-01T08:00:00+01:00", fetched_at="2026-11-01T08:00:00+01:00")]
+    )
+    assert "active_recruiting" not in s and "long_running" not in s
+
+
+def test_recurring_title() -> None:
+    s = signals(
+        [
+            pst(published_at="2026-08-01", online=False, source_url="https://www.stepstone.de/OLD"),
+            pst(published_at="2026-11-20"),
+        ]
+    )
+    assert "recurring" in s
+
+
+def test_missing_now_fails_closed() -> None:
+    with pytest.raises(RuntimeError):
+        call(f"extractSignals({js([pst()])}, {{}})")
+
+
+def test_score_weights() -> None:
+    sig = [
+        {"id": i}
+        for i in [
+            "active_recruiting",
+            "multiple_openings",
+            "multi_platform",
+            "long_running",
+            "shortage_occupation",
+        ]
+    ]
+    full = call(f"scoreLead({js(sig)}, {js([pst(contact_name='Anna Test')])})")
+    assert full["score"] == 100 and full["version"]
+    one = call(f"scoreLead({js([{'id': 'active_recruiting'}])}, [])")
+    assert one["score"] == 30 and one["parts"] == ["active_recruiting"]
+    assert call("scoreLead([], [])")["score"] == 0
