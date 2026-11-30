@@ -14,6 +14,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Ergebnisabgleich | `1uidBkcPnCccRKnb` | Cron `*/10 8-19 * * 1-5` | Anrufe ohne Ergebnis → `failed`, Lead zur Prüfung sperren; verpasste Zweittermine → `rescheduled` + Lead sperren (mit Gespräch → `done`) | Europe/Berlin, Error-Workflow: Fehler-Stopp* |
 | StepSales – Follow-up-Sequenz | `SfS9EqXM6nBJsj1v` | Cron `0 10 * * 1-5` | FU1–FU3 nach versendetem Angebot | Europe/Berlin, Timeout 600 s |
 | StepSales – Fehler-Stopp | `uXKc4PcGND3EImxI` | Error Trigger | `Config.dial_enabled = false`, Ursache in `Config.Beschreibung`, Alarm-Mail | – |
+| StepSales – Lead-Quellen (Apify) | `XTKudoj6KRgFuq69` | Manuell | Apify → Quell-Läufe, Firmen, Stellenanzeigen (keine Leads), Quelle `src/lead-quellen.ts` (generiert) | Testmodus < 0,50 $ |
 
 \* n8n akzeptiert einen Error-Workflow erst, wenn er veröffentlicht ist. Das Verknüpfen ist deshalb Teil der Aktivierung (Schritt 4 unten).
 
@@ -23,7 +24,7 @@ Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan); die t
 
 - `config/berufsfilter.json`: Suchbegriffe für den Lead-Pilot, Entwurf bis zur Owner-Freigabe ([ADR-0014](../../docs/adr/0014-lead-pilot-quellen-und-berufsfilter.md)).
 
-## Lead-Quellen (T5, nur im Repo, noch nicht in n8n angelegt)
+## Lead-Quellen (T5)
 
 `src/lead-quellen.ts` – „StepSales – Lead-Quellen (Apify)“, **generiert**: Vorlage `templates/lead-quellen.template.ts`, Generator `python n8n/workflows/scripts/gen_lead_quellen.py` (bettet `src/lib/lead-core.js`, `config/sources.json` und die Suchbegriffe aus `config/berufsfilter.json` ein). Ein Test prüft, dass die generierte Datei aktuell ist.
 
@@ -32,6 +33,7 @@ Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan); die t
 - Quellen (`config/sources.json`): stellenanzeigen.de an (liefert Telefon/Kontakt), StepStone an (Telefon/Name nur aus dem Anzeigentext, Größe aus `company.employees`), **Indeed aus** (DE-Unterstützung des Actors `misceres/indeed-scraper` nicht belegt).
 - Grenzen: Apify-Lauf-ID und Kosten werden bei `run-sync` nicht zurückgegeben → `Provider Run-ID` = eigene Lauf-ID, `Kosten USD` bleibt leer (Kostendeckel ist gesetzt). Bei bekannten **und** neuen Firmen im selben Lauf laufen „Firmen neu lesen“ und die Anzeigen zweimal (Upsert, daher ohne Dubletten).
 - **Testmodus (Standard):** `config/sources.json` → `test_modus.aktiv = true`: nur die ersten 3 Suchbegriffe, stellenanzeigen.de max. 10 Anzeigen / 0,30 $, StepStone 3 je Begriff / 0,10 $ gesamt – zusammen unter 0,50 $. Lauf-IDs enthalten `test-`. Für den Normalbetrieb nach geprüftem Testlauf `aktiv` auf `false` setzen, `python n8n/workflows/scripts/gen_lead_quellen.py` ausführen und den Workflow in n8n aktualisieren.
+- **In n8n angelegt 2026-11-30:** „StepSales – Lead-Quellen (Apify)“ `XTKudoj6KRgFuq69` (Projekt von Denis, inaktiv, nur manueller Trigger, nie ausgeführt). n8n hat allen 6 Airtable-Nodes „Airtable – Lina Outbound“ zugewiesen (hat keinen Zugriff auf die StepSales-Base) und dem Apify-Node keine Credential. **Vor dem ersten Lauf:** alle Airtable-Nodes auf „StepSales Airtable“ umstellen, Apify-Credential anlegen und zuweisen.
 - Credential neu: **StepSales Apify (Header)** – Header `Authorization: Bearer <Apify-Token>`.
 
 ## Bibliothek `src/lib/`

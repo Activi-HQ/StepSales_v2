@@ -33,6 +33,12 @@ def render(sources: dict | None = None) -> str:
         sources = json.loads((ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
     out = tpl.replace("__LIB__", _template_escape(lib.rstrip("\n")))
     out = out.replace("__SOURCES__", _template_escape(json.dumps(sources, ensure_ascii=False)))
+    import re
+
+    version = re.search(r"LEAD_CORE_VERSION = '([^']+)'", lib).group(1)
+    ids = json.loads(re.search(r"const SOURCES = (\[[^\]]*\])", lib).group(1).replace("'", '"'))
+    out = out.replace("__LIB_VERSION__", version)
+    out = out.replace("__SOURCE_IDS__", json.dumps(ids))
     out = out.replace("__TERMS__", _template_escape(json.dumps(terms(), ensure_ascii=False)))
     return out
 

@@ -33,7 +33,8 @@ const plan = node({
     name: 'Quellen planen',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const CFG = __SOURCES__;
+      jsCode: `const SOURCES = __SOURCE_IDS__;
+const CFG = __SOURCES__;
 const TERMS = __TERMS__;
 const stamp = DateTime.now().setZone('Europe/Berlin').toFormat('yyyyLLdd-HHmmss');
 const fill = (tpl, term) => JSON.parse(JSON.stringify(tpl).split('"$SUCHBEGRIFFE"').join(JSON.stringify(TERMS)).split('$SUCHBEGRIFF').join(String(term || '').replace(/"/g, '')));
@@ -158,7 +159,8 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const b = $('Aufbereiten').first().json;
+      jsCode: `const LEAD_CORE_VERSION = '__LIB_VERSION__';
+const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,
   'Quelle': r.source,
@@ -198,7 +200,7 @@ const companyRows = node({
     name: 'Firmen vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const b = $('Aufbereiten').first().json;
+      jsCode: `const b = $('Aufbereiten').first().json;
 return b.companies.map((c) => {
   const row = {
     'Name': c.name,
@@ -277,7 +279,7 @@ const postingRows = node({
     name: 'Anzeigen vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const b = $('Aufbereiten').first().json;
+      jsCode: `const b = $('Aufbereiten').first().json;
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const firmen = $('Firmen neu lesen').all().map((i) => flat(i.json)).filter((r) => r.id);
 const runIds = {};

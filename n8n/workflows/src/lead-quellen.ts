@@ -449,7 +449,8 @@ const plan = node({
     name: 'Quellen planen',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const CFG = {"status": "freigegeben (Owner D2, 2026-11-30)", "adr": "docs/adr/0015-lead-intelligence-architektur.md", "felder_verifiziert": "Apify-Store-Seiten 2026-11-30", "test_modus": {"aktiv": true, "zweck": "Erster Lauf mit echten Daten: wenige Anzeigen, kleiner Kostendeckel (< 0,50 $ gesamt). Nach geprüftem Ergebnis auf false setzen und neu generieren.", "max_suchbegriffe": 3, "quellen": {"stellenanzeigen": {"max_cost_usd": 0.3, "input_overrides": {"maxResultsPerQuery": 4, "maxResults": 10}}, "stepstone": {"max_cost_usd": 0.1, "input_overrides": {"limit": 3}}, "indeed": {"max_cost_usd": 0.1, "input_overrides": {"maxItemsPerSearch": 3}}}}, "quellen": [{"source": "stellenanzeigen", "enabled": true, "actor": "santamaria-automations~stellenanzeigen-de-scraper", "max_items": 100, "max_cost_usd": 3, "input_template": {"searchQueries": "$SUCHBEGRIFFE", "location": "", "sortBy": "newest", "postedWithinDays": 7, "maxResultsPerQuery": 20, "maxResults": 100, "includeJobDetails": true, "dropOffQueryRows": true}, "hinweis": "liefert contact_phone/contact_* direkt; ca. 0,02 $ je Anzeige mit Details"}, {"source": "stepstone", "enabled": true, "actor": "valig~stepstone-jobs-scraper", "max_items": 100, "max_cost_usd": 1, "input_template": {"keywords": "$SUCHBEGRIFF", "ag": "age_7", "fdl": "de", "sort": "2", "limit": 20}, "pro_suchbegriff": true, "hinweis": "keine Kontaktfelder; Telefon/Name nur per Regex aus textSections; Firmengröße company.employees"}, {"source": "indeed", "enabled": false, "actor": "misceres~indeed-scraper", "max_items": 100, "max_cost_usd": 1, "input_template": {"position": "$SUCHBEGRIFF", "country": "DE", "location": "", "maxItemsPerSearch": 20, "parseCompanyDetails": true, "saveOnlyUniqueItems": true}, "pro_suchbegriff": true, "hinweis": "AUS: Deutschland-Unterstützung (country DE) auf der Actor-Seite nicht belegt; erst mit kleinem Testlauf prüfen. Kein Veröffentlichungsdatum (postedAt relativ)."}]};
+      jsCode: `const SOURCES = ["stellenanzeigen", "stepstone", "indeed"];
+const CFG = {"status": "freigegeben (Owner D2, 2026-11-30)", "adr": "docs/adr/0015-lead-intelligence-architektur.md", "felder_verifiziert": "Apify-Store-Seiten 2026-11-30", "test_modus": {"aktiv": true, "zweck": "Erster Lauf mit echten Daten: wenige Anzeigen, kleiner Kostendeckel (< 0,50 $ gesamt). Nach geprüftem Ergebnis auf false setzen und neu generieren.", "max_suchbegriffe": 3, "quellen": {"stellenanzeigen": {"max_cost_usd": 0.3, "input_overrides": {"maxResultsPerQuery": 4, "maxResults": 10}}, "stepstone": {"max_cost_usd": 0.1, "input_overrides": {"limit": 3}}, "indeed": {"max_cost_usd": 0.1, "input_overrides": {"maxItemsPerSearch": 3}}}}, "quellen": [{"source": "stellenanzeigen", "enabled": true, "actor": "santamaria-automations~stellenanzeigen-de-scraper", "max_items": 100, "max_cost_usd": 3, "input_template": {"searchQueries": "$SUCHBEGRIFFE", "location": "", "sortBy": "newest", "postedWithinDays": 7, "maxResultsPerQuery": 20, "maxResults": 100, "includeJobDetails": true, "dropOffQueryRows": true}, "hinweis": "liefert contact_phone/contact_* direkt; ca. 0,02 $ je Anzeige mit Details"}, {"source": "stepstone", "enabled": true, "actor": "valig~stepstone-jobs-scraper", "max_items": 100, "max_cost_usd": 1, "input_template": {"keywords": "$SUCHBEGRIFF", "ag": "age_7", "fdl": "de", "sort": "2", "limit": 20}, "pro_suchbegriff": true, "hinweis": "keine Kontaktfelder; Telefon/Name nur per Regex aus textSections; Firmengröße company.employees"}, {"source": "indeed", "enabled": false, "actor": "misceres~indeed-scraper", "max_items": 100, "max_cost_usd": 1, "input_template": {"position": "$SUCHBEGRIFF", "country": "DE", "location": "", "maxItemsPerSearch": 20, "parseCompanyDetails": true, "saveOnlyUniqueItems": true}, "pro_suchbegriff": true, "hinweis": "AUS: Deutschland-Unterstützung (country DE) auf der Actor-Seite nicht belegt; erst mit kleinem Testlauf prüfen. Kein Veröffentlichungsdatum (postedAt relativ)."}]};
 const TERMS = ["Finanzbuchhalter", "Bilanzbuchhalter", "Lohnbuchhalter", "Kaufmännischer Sachbearbeiter", "Office Manager", "Assistenz der Geschäftsführung", "Controller", "Kaufmann für Versicherungen und Finanzanlagen", "Sachbearbeiter Versicherung", "Pflegefachkraft", "Altenpfleger", "Heilerziehungspfleger", "Erzieher", "Elektriker", "Elektroniker Energie- und Gebäudetechnik", "Kfz-Mechatroniker", "Elektroniker Betriebstechnik", "Filialleiter", "Verkaufsleiter", "Bauleiter", "Bauingenieur", "Anlagenmechaniker SHK"];
 const stamp = DateTime.now().setZone('Europe/Berlin').toFormat('yyyyLLdd-HHmmss');
 const fill = (tpl, term) => JSON.parse(JSON.stringify(tpl).split('"$SUCHBEGRIFFE"').join(JSON.stringify(TERMS)).split('$SUCHBEGRIFF').join(String(term || '').replace(/"/g, '')));
@@ -574,7 +575,8 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const b = $('Aufbereiten').first().json;
+      jsCode: `const LEAD_CORE_VERSION = '2026-11-30.1';
+const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,
   'Quelle': r.source,
@@ -614,7 +616,7 @@ const companyRows = node({
     name: 'Firmen vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const b = $('Aufbereiten').first().json;
+      jsCode: `const b = $('Aufbereiten').first().json;
 return b.companies.map((c) => {
   const row = {
     'Name': c.name,
@@ -693,7 +695,7 @@ const postingRows = node({
     name: 'Anzeigen vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const b = $('Aufbereiten').first().json;
+      jsCode: `const b = $('Aufbereiten').first().json;
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const firmen = $('Firmen neu lesen').all().map((i) => flat(i.json)).filter((r) => r.id);
 const runIds = {};
