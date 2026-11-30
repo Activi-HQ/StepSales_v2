@@ -477,21 +477,22 @@ return out;`
 });
 
 const apify = node({
-  type: 'n8n-nodes-base.httpRequest',
-  version: 4.2,
+  type: '@apify/n8n-nodes-apify.apify',
+  version: 2,
   config: {
     name: 'Apify-Actor ausführen',
     onError: 'continueRegularOutput',
     parameters: {
-      method: 'POST',
-      url: expr('https://api.apify.com/v2/acts/{{ $json.actor }}/run-sync-get-dataset-items?timeout=300&maxTotalChargeUsd={{ $json.cap_per_call }}'),
-      authentication: 'predefinedCredentialType',
-      nodeCredentialType: 'apifyApi',
-      sendBody: true,
-      contentType: 'json',
-      specifyBody: 'json',
-      jsonBody: expr('{{ JSON.stringify($json.body) }}'),
-      options: { timeout: 320000, batching: { batch: { batchSize: 1, batchInterval: 1000 } } }
+      resource: 'Actors',
+      operation: 'Run actor and get dataset',
+      actorSource: 'store',
+      actorId: { __rl: true, mode: 'id', value: expr('{{ $json.actor }}') },
+      actorInputMode: 'json',
+      customBody: expr('{{ JSON.stringify($json.body) }}'),
+      maxTotalChargeUsd: expr('{{ $json.cap_per_call }}'),
+      timeout: 300,
+      memory: 1024,
+      authentication: 'apifyApi'
     },
     credentials: APIFY
   },
