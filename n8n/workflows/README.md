@@ -23,6 +23,10 @@ Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan); die t
 
 - `config/berufsfilter.json`: Suchbegriffe für den Lead-Pilot, Entwurf bis zur Owner-Freigabe ([ADR-0014](../../docs/adr/0014-lead-pilot-quellen-und-berufsfilter.md)).
 
+## Bibliothek `src/lib/`
+
+- `lead-core.js` (T4, [ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)): reine Funktionen für Lead-Adapter – `normalizePosting` (Datenvertrag v1, nur freigegebene Quellen, nur deutsche Anzeigen), `companyKey`, `normPhone`, `normDomain`, `detectLanguage`, `groupCompanies` (Abgleich Domain → Name+PLZ → Telefon; gleicher Name ohne passende PLZ → `needs_review`, kein automatisches Zusammenführen). Wird an den Anfang der jeweiligen Code-Nodes kopiert; Tests: `agent/tests/test_lead_core.py`. Noch in keinem Workflow verwendet.
+
 ## Credentials (vom Owner in n8n anzulegen)
 
 | Name in n8n | Typ | Wofür | Hinweis |
