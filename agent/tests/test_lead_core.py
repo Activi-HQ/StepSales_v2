@@ -1,0 +1,364 @@
+"""Tests for n8n/workflows/src/lib/lead-core.js (T4). All data fictional."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from n8n_code import SRC_DIR, run_node
+
+LIB = (SRC_DIR / "lib" / "lead-core.js").read_text(encoding="utf-8")
+CTX = {
+    "source": "stepstone",
+    "fetched_at": "2026-11-30T09:00:00+01:00",
+    "provider_run_id": "RUN-TEST-1",
+}
+
+
+def call(expr: str) -> Any:
+    return run_node(LIB + "\nreturn " + expr + ";")
+
+
+def js(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        ("TEST Müller GmbH", "testmueller"),
+        ("TEST Müller GmbH & Co. KG", "testmueller"),
+        ("Test Mueller GmbH & Co KG", "testmueller"),
+        ("TEST Müller UG (haftungsbeschränkt)", "testmueller"),
+        ("TEST Müller e.K.", "testmueller"),
+        ("TEST Müller AG", "testmueller"),
+        ("TEST Müller Holding GmbH", "testmueller"),
+        ("  TEST   Müller\nGmbH ", "testmueller"),
+        ("TEST Bau & Plan GmbH", "testbauplan"),
+        ("AG", ""),
+        ("", ""),
+    ],
+)
+def test_company_key(name: str, key: str) -> None:
+    assert call(f"companyKey({js(name)})") == key
+
+
+@pytest.mark.parametrize(
+    ("raw", "e164"),
+    [
+        ("030 0000001", "+49300000001"),
+        ("+49 (0) 30 / 000 0001", "+49300000001"),
+        ("0049 30 0000001", "+49300000001"),
+        ("abc", ""),
+        ("", ""),
+    ],
+)
+def test_norm_phone(raw: str, e164: str) -> None:
+    assert call(f"normPhone({js(raw)})") == e164
+
+
+def test_norm_domain_ignores_job_boards() -> None:
+    assert (
+        call('normDomain("https://www.test-mueller.example.com/karriere")')
+        == "test-mueller.example.com"
+    )
+    assert call('normDomain("https://www.stepstone.de/firma/x")') == ""
+    assert call('normDomain("")') == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "lang"),
+    [
+        ("Finanzbuchhalter (m/w/d) für unser Team in Köln", "de"),
+        ("Sachbearbeiter Versicherung und Vertrieb", "de"),
+        ("Accountant – join our team and grow your skills", "en"),
+        ("", ""),
+    ],
+)
+def test_detect_language(text: str, lang: str) -> None:
+    assert call(f"detectLanguage({js(text)})") == lang
+
+
+def raw_item(**over: Any) -> dict[str, Any]:
+    item = {
+        "id": "SS-1",
+        "url": "https://www.stepstone.de/stellenangebote--TEST-1",
+        "title": "Finanzbuchhalter (m/w/d)",
+        "company": "TEST Müller GmbH",
+        "description": "Wir suchen für unser Team in Köln einen Buchhalter.",
+        "location": "50667 Köln",
+        "datePosted": "28.11.2026",
+        "contact_phone": "0221 0000001",
+        "companyUrl": "https://test-mueller.example.com",
+    }
+    item.update(over)
+    return item
+
+
+def test_normalize_posting_ok() -> None:
+    res = call(f"normalizePosting({js(raw_item())}, {js(CTX)})")
+    assert res["errors"] == []
+    p = res["posting"]
+    assert p["source"] == "stepstone" and p["language"] == "de"
+    assert p["company_key"] == "testmueller" and p["legal_form"] == "GmbH"
+    assert p["postal_code"] == "50667" and p["published_at"] == "2026-11-28"
+    assert p["contact_phone"] == "+492210000001"
+    assert p["company_website_domain"] == "test-mueller.example.com"
+
+
+def test_normalize_posting_rejects_bad_input() -> None:
+    bad = raw_item(url="", title="Accountant", description="Join our team and grow your skills")
+    res = call(f"normalizePosting({js(bad)}, {js({'source': 'linkedin'})})")
+    assert set(res["errors"]) >= {
+        "source_not_permitted",
+        "source_url_missing",
+        "fetched_at_missing",
+        "provider_run_id_missing",
+        "language_not_de",
+    }
+
+
+def posting(**over: Any) -> dict[str, Any]:
+    p = call(f"normalizePosting({js(raw_item())}, {js(CTX)}).posting")
+    p.update(over)
+    return p
+
+
+def test_group_companies_merges_across_sources() -> None:
+    a = posting()
+    b = posting(source="indeed", source_posting_id="IN-9", company_name="TEST Müller GmbH & Co. KG")
+    c = posting(
+        source="stellenanzeigen",
+        source_posting_id="SA-3",
+        company_website_domain="",
+        postal_code="",
+        contact_phone="+492210000001",
+    )
+    other = posting(
+        source_posting_id="SS-2",
+        company_name="TEST Anders GmbH",
+        company_key="testanders",
+        company_website_domain="",
+        contact_phone="+492210000099",
+    )
+    res = call(f"groupCompanies({js([a, b, c, other])}, [])")
+    assert len(res) == 2
+    mueller = next(x for x in res if x["company_key"] == "testmueller")
+    assert sorted(mueller["sources"]) == ["indeed", "stellenanzeigen", "stepstone"]
+    assert len(mueller["postings"]) == 3 and mueller["status"] == "ok"
+
+
+def test_group_companies_matches_existing_and_flags_ambiguous() -> None:
+    existing = [
+        {
+            "id": "recCOMPTEST00001",
+            "name": "TEST Müller GmbH",
+            "postal_code": "50667",
+            "website_domain": "",
+        },
+        {"id": "recCOMPTEST00002", "name": "TEST Schmidt GmbH", "postal_code": "10115"},
+    ]
+    same = posting(company_website_domain="")
+    namesake = posting(
+        source_posting_id="SS-7",
+        company_name="TEST Schmidt KG",
+        company_key="testschmidt",
+        postal_code="80331",
+        company_website_domain="",
+        contact_phone="",
+    )
+    res = call(f"groupCompanies({js([same, namesake])}, {js(existing)})")
+    hit = next(x for x in res if x["id"] == "recCOMPTEST00001")
+    assert hit["existing"] and hit["match"] == "name_plz"
+    flagged = next(x for x in res if x["company_key"] == "testschmidt")
+    assert flagged["id"] == "" and flagged["status"] == "needs_review"
+    assert flagged["needs_review_with"] == "recCOMPTEST00002"
+
+
+def test_duplicate_posting_counted_once() -> None:
+    a = posting()
+    res = call(f"groupCompanies({js([a, a])}, [])")
+    assert len(res) == 1 and len(res[0]["postings"]) == 1
+
+
+# ---- T7 signals and score ----
+
+NOW = "2026-11-30T10:00:00+01:00"
+TERMS = ["Finanzbuchhalter", "Controller"]
+
+
+def pst(**over: Any) -> dict[str, Any]:
+    p = {
+        "source": "stepstone",
+        "title": "Finanzbuchhalter (m/w/d)",
+        "published_at": "2026-11-25",
+        "last_seen_at": "2026-11-29T08:00:00+01:00",
+        "online": True,
+        "source_url": "https://www.stepstone.de/TEST-1",
+        "fetched_at": "2026-11-29T08:00:00+01:00",
+        "contact_name": "",
+    }
+    p.update(over)
+    return p
+
+
+def signals(postings: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    res = call(f"extractSignals({js(postings)}, {js({'now': NOW, 'shortageTerms': TERMS})})")
+    return {s["id"]: s for s in res}
+
+
+def test_single_fresh_posting() -> None:
+    s = signals([pst()])
+    assert set(s) == {"active_recruiting", "shortage_occupation"}
+    assert all(x["kind"] == "fact" and x["evidence"][0]["source_url"] for x in s.values())
+
+
+def test_multi_platform_and_multiple_openings() -> None:
+    s = signals(
+        [
+            pst(),
+            pst(source="indeed", source_url="https://de.indeed.com/TEST-2"),
+            pst(title="Controller (w/m/d)", source_url="https://www.stepstone.de/TEST-3"),
+        ]
+    )
+    assert {"multi_platform", "multiple_openings", "active_recruiting"} <= set(s)
+    assert "possible_reach_gap" not in s
+
+
+def test_long_running_single_source_is_inference() -> None:
+    s = signals([pst(published_at="2026-10-01")])
+    assert s["long_running"]["kind"] == "fact"
+    assert s["possible_reach_gap"]["kind"] == "inference"
+
+
+def test_stale_posting_is_not_active() -> None:
+    s = signals(
+        [pst(last_seen_at="2026-11-01T08:00:00+01:00", fetched_at="2026-11-01T08:00:00+01:00")]
+    )
+    assert "active_recruiting" not in s and "long_running" not in s
+
+
+def test_recurring_title() -> None:
+    s = signals(
+        [
+            pst(published_at="2026-08-01", online=False, source_url="https://www.stepstone.de/OLD"),
+            pst(published_at="2026-11-20"),
+        ]
+    )
+    assert "recurring" in s
+
+
+def test_missing_now_fails_closed() -> None:
+    with pytest.raises(RuntimeError):
+        call(f"extractSignals({js([pst()])}, {{}})")
+
+
+def test_score_weights() -> None:
+    sig = [
+        {"id": i}
+        for i in [
+            "active_recruiting",
+            "multiple_openings",
+            "multi_platform",
+            "long_running",
+            "shortage_occupation",
+        ]
+    ]
+    full = call(f"scoreLead({js(sig)}, {js([pst(contact_name='Anna Test')])})")
+    assert full["score"] == 100 and full["version"]
+    one = call(f"scoreLead({js([{'id': 'active_recruiting'}])}, [])")
+    assert one["score"] == 30 and one["parts"] == ["active_recruiting"]
+    assert call("scoreLead([], [])")["score"] == 0
+
+
+# ---- T8 eligibility ----
+
+
+@pytest.mark.parametrize(
+    ("name", "ids"),
+    [
+        ("TEST Kanzlei Muster Rechtsanwälte", ["rechtsnah"]),
+        ("TEST Steuerberatung Müller", ["rechtsnah"]),
+        ("TEST Sparkasse Musterstadt", ["konzern_verbund"]),
+        ("Stadt Teststadt", ["oeffentlich"]),
+        ("TEST Personaldienstleistungen GmbH", ["personaldienstleister"]),
+        ("TEST Zeitarbeit Nord GmbH", ["personaldienstleister"]),
+        ("TEST Muster Maschinenbau GmbH", []),
+        ("TEST Pflegedienst Sonnenschein gGmbH", []),
+    ],
+)
+def test_detect_exclusions(name: str, ids: list[str]) -> None:
+    assert call(f"detectExclusions({js(name)})") == ids
+
+
+@pytest.mark.parametrize(
+    ("hint", "rng"),
+    [
+        ("50-249 Mitarbeiter", {"min": 50, "max": 249}),
+        ("10 bis 49", {"min": 10, "max": 49}),
+        ("über 1.000", {"min": 1000, "max": None}),
+        ("", None),
+    ],
+)
+def test_parse_size(hint: str, rng: Any) -> None:
+    assert call(f"parseSize({js(hint)})") == rng  # Infinity → null in JSON
+
+
+def elig(lead=None, company=None, postings=None, sigs=None, now=NOW) -> dict[str, Any]:
+    lead = {"phone_from_ad": "+492210000001", "status": "new"} | (lead or {})
+    company = {"name": "TEST Muster GmbH", "size_hint": "", "match_status": "ok"} | (company or {})
+    postings = postings if postings is not None else [pst(language="de")]
+    sigs = sigs if sigs is not None else [{"id": "active_recruiting"}]
+    return call(
+        f"evaluateEligibility({js(lead)}, {js(company)}, {js(postings)}, "
+        f"{js(sigs)}, {js({'now': now})})"
+    )
+
+
+def test_eligible_happy_path() -> None:
+    r = elig()
+    assert r["status"] == "eligible" and r["reasons"] == []
+    assert r["legal_basis"] == "uwg7_b2b_presumed_consent_job_ad" and r["version"]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "reason"),
+    [
+        ({"lead": {"phone_from_ad": ""}}, "no_phone_from_ad"),
+        ({"lead": {"dnc": True}}, "dnc"),
+        ({"company": {"dnc": True}}, "dnc"),
+        ({"lead": {"status": "no_fit"}}, "previously_objected"),
+        ({"lead": {"next_step": "no_interest"}}, "previously_objected"),
+        ({"company": {"name": "TEST Notariat Muster"}}, "excluded_rechtsnah"),
+        ({"company": {"exclusions": ["oeffentlich"]}}, "excluded_oeffentlich"),
+        ({"company": {"posting_count": 10}}, "excluded_zu_viele_anzeigen"),
+        ({"company": {"size_hint": "250-499"}}, "size_out_of_range"),
+        ({"company": {"size_hint": "1-9"}}, "size_out_of_range"),
+        ({"postings": []}, "no_posting"),
+        ({"postings": [pst(language="en")]}, "language_not_de"),
+        ({"postings": [pst(language="de", source="linkedin")]}, "source_not_permitted"),
+        (
+            {"postings": [pst(language="de", last_seen_at="2026-10-01T08:00:00+01:00")]},
+            "data_too_old",
+        ),
+        ({"sigs": []}, "not_active_recruiting"),
+    ],
+)
+def test_blocked_reasons(kwargs: dict[str, Any], reason: str) -> None:
+    r = elig(**kwargs)
+    assert r["status"] == "blocked" and reason in r["reasons"] and r["legal_basis"] == ""
+
+
+def test_unknown_size_is_kept() -> None:
+    assert elig(company={"size_hint": "k.A."})["status"] == "eligible"
+
+
+def test_needs_review_company_match() -> None:
+    r = elig(company={"match_status": "needs_review"})
+    assert r["status"] == "needs_review" and r["legal_basis"] == ""
+
+
+def test_missing_now_blocks() -> None:
+    r = elig(now="")
+    assert r["status"] == "blocked" and r["reasons"][0].startswith("error_")
