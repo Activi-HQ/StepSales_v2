@@ -15,6 +15,37 @@ from typing import Literal
 CallType = Literal["erstgespraech", "zweittermin", "rueckruf"]
 _E164 = re.compile(r"^\+[1-9]\d{6,14}$")
 
+# Lead-Intelligence (ADR-0015, docs/lead-intelligence/LEAD_DATA_CONTRACT.md §6).
+# Optional und rückwärtskompatibel: fehlt oder ist ungültig → Standardverhalten, nie Abbruch.
+DEFAULT_STRATEGY = "default_v1"
+STRATEGIES = frozenset(
+    {
+        "default_v1",
+        "indeed_v1",
+        "stepstone_v1",
+        "jobboard_generic_v1",
+        "regional_v1",
+        "career_page_v1",
+        "multi_source_v1",
+    }
+)
+SIGNALS = frozenset(
+    {
+        "active_recruiting",
+        "multiple_openings",
+        "multi_platform",
+        "recurring",
+        "long_running",
+        "shortage_occupation",
+        "regional_board",
+        "career_page_direct",
+        "possible_reach_gap",
+    }
+)
+INFERENCE_SIGNALS = frozenset({"possible_reach_gap"})
+MAX_FACTS = 5
+_VERSION = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
+
 
 class MetadataError(ValueError):
     """Dispatch-Metadaten sind unvollständig oder ungültig – der Anruf wird nicht gestartet."""
@@ -31,6 +62,13 @@ class LeadInfo:
 
 
 @dataclass(frozen=True)
+class LeadFact:
+    text: str
+    source: str | None = None
+    seen: str | None = None
+
+
+@dataclass(frozen=True)
 class CallContext:
     call_id: str
     lead_id: str
@@ -40,6 +78,11 @@ class CallContext:
     previous_summary: str | None = None
     test: bool = False
     extra: dict[str, str] = field(default_factory=dict)
+    strategy_id: str = DEFAULT_STRATEGY
+    prompt_version: str | None = None
+    signals: tuple[str, ...] = ()
+    facts: tuple[LeadFact, ...] = ()
+    context_warnings: tuple[str, ...] = ()
 
 
 def _clean(value: object) -> str | None:
@@ -47,6 +90,60 @@ def _clean(value: object) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _parse_lead_intelligence(data: dict) -> dict:
+    """Optionale Felder strategy_id, prompt_version, lead_context. Ungültiges wird verworfen
+    und als Warnung gemeldet; der Anruf läuft dann mit der Standardstrategie."""
+    warnings: list[str] = []
+    strategy = _clean(data.get("strategy_id"))
+    if strategy and strategy not in STRATEGIES:
+        warnings.append(f"unbekannte strategy_id {strategy!r} → {DEFAULT_STRATEGY}")
+        strategy = None
+    version = _clean(data.get("prompt_version"))
+    if version and not _VERSION.match(version):
+        warnings.append("prompt_version ungültig – ignoriert")
+        version = None
+    signals: list[str] = []
+    facts: list[LeadFact] = []
+    ctx = data.get("lead_context")
+    if ctx is not None and not isinstance(ctx, dict):
+        warnings.append("lead_context ist kein Objekt – ignoriert")
+        ctx = None
+    if ctx:
+        raw_signals = ctx.get("signals") or []
+        if isinstance(raw_signals, list):
+            for sig in raw_signals:
+                if isinstance(sig, str) and sig in SIGNALS and sig not in signals:
+                    signals.append(sig)
+                else:
+                    warnings.append(f"unbekanntes Signal {sig!r} – ignoriert")
+        else:
+            warnings.append("lead_context.signals ist keine Liste – ignoriert")
+        raw_facts = ctx.get("facts") or []
+        if isinstance(raw_facts, list):
+            for item in raw_facts:
+                text = _clean(item.get("text")) if isinstance(item, dict) else None
+                if not text:
+                    warnings.append("Fakt ohne Text – ignoriert")
+                    continue
+                if len(facts) >= MAX_FACTS:
+                    warnings.append(f"mehr als {MAX_FACTS} Fakten – Rest ignoriert")
+                    break
+                facts.append(
+                    LeadFact(
+                        text=text, source=_clean(item.get("source")), seen=_clean(item.get("seen"))
+                    )
+                )
+        else:
+            warnings.append("lead_context.facts ist keine Liste – ignoriert")
+    return {
+        "strategy_id": strategy or DEFAULT_STRATEGY,
+        "prompt_version": version,
+        "signals": tuple(signals),
+        "facts": tuple(facts),
+        "context_warnings": tuple(warnings),
+    }
 
 
 def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
@@ -99,4 +196,5 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
         lead=lead,
         previous_summary=previous_summary,
         test=test,
+        **_parse_lead_intelligence(data),
     )

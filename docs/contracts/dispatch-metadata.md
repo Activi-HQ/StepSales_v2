@@ -36,6 +36,26 @@ Der n8n-Dispatcher startet einen Anruf mit `CreateAgentDispatch` (LiveKit API):
 | previous_summary | bei `zweittermin` Pflicht (sonst Abbruch) | aus `Termine.Kontext für Agent` |
 | test | ja, JSON-Boolean (kein String) | `true` für fiktive Leads/interne Nummern |
 
+### Optional: Lead-Intelligence (ADR-0015, ab 2026-11-30)
+
+```json
+"strategy_id": "stepstone_v1",
+"prompt_version": "2026-12-01.1",
+"lead_context": {
+  "signals": ["multiple_openings", "possible_reach_gap"],
+  "facts": [{"text": "2 offene Stellen auf StepStone", "source": "stepstone", "seen": "2026-11-28"}]
+}
+```
+
+| Feld | Regel |
+| --- | --- |
+| strategy_id | eine von `default_v1`, `indeed_v1`, `stepstone_v1`, `jobboard_generic_v1`, `regional_v1`, `career_page_v1`, `multi_source_v1`; fehlt/unbekannt → `default_v1` |
+| prompt_version | `[A-Za-z0-9._-]`, max. 40 Zeichen; sonst ignoriert |
+| lead_context.signals | nur bekannte Signal-IDs (Datenvertrag §3); `possible_reach_gap` ist eine Vermutung und wird im Prompt so markiert |
+| lead_context.facts | max. 5, je `text` (Pflicht), `source`, `seen`; nur belegte Fakten aus Anzeigen |
+
+Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abgebrochen**: der Agent nutzt die Standardstrategie und loggt eine Warnung. Alle Werte landen bereinigt im markierten Datenblock des Prompts, nie als Anweisung. Der Dispatcher sendet sie noch nicht (Folgearbeit T10).
+
 **Fail-closed:** Fehlt ein Pflichtfeld oder ist es ungültig, beendet der Agent den Job ohne zu wählen.
 Solange `STEPSALES_TEST_CALLS_ONLY` nicht `false` ist, werden nur Aufträge mit `test: true` angerufen.
 
