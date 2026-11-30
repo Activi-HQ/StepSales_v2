@@ -3,7 +3,7 @@
 - **Base-ID:** `appLXW1HK6fe213yO` (Workspace `wsp776xCeBFbhigym` „Workspace“)
 - **Maschinenlesbar mit allen Feld-IDs:** [`schema.json`](schema.json).
 - **Feldnamen sind Schnittstelle:** Die n8n-Airtable-Nodes lesen und schreiben Felder per **Name** (Formeln ebenso). Ein Feld umzubenennen erfordert eine Änderung der Workflows in `n8n/workflows/` ([ADR-0012](../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)).
-- **Stand:** 2026-11-25 (Issue #10)
+- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md))
 - **Entscheidungen:** [ADR-0004](../docs/adr/0004-airtable-und-n8n-als-system-of-record.md), [ADR-0006](../docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0009](../docs/adr/0009-pakete-in-airtable.md), [ADR-0010](../docs/adr/0010-mail-und-kalender-konfigurierbar.md)
 
 ## Beziehungen
@@ -14,6 +14,8 @@ Pakete ─┬─< Angebote >─┬── Leads ──< Anrufe
         └── Leads      └─< Follow-ups >── Mail-Vorlagen
                                             
 Leads ──< Termine >── Anrufe (Erstgespräch)
+
+Quell-Läufe ──< Stellenanzeigen >── Firmen ──< Leads   (Lead-Intelligence, ADR-0015)
 Config: Schlüssel/Wert, keine Links
 ```
 
@@ -32,6 +34,9 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Termine | `tbl4lisj3qqeg8fwV` | Zweittermine | `schedule_second_call` |
 | Mail-Vorlagen | `tblLxwddcbRNedW31` | Betreff/Text mit Platzhaltern | Owner (manuell) |
 | Config | `tblF7wK3OESuyDoFJ` | Schlüssel/Wert-Einstellungen | Owner (manuell), Fehler-Stopp (`dial_enabled`) |
+| Firmen | `tbl2TL3aK8ttn5hGe` | Eine Firma über alle Quellen: Dedupe-Schlüssel, Ausschlüsse, Signale, Firmen-DNC | Lead-Adapter (T5), Signale (T7) |
+| Stellenanzeigen | `tblEVbozkKuuTfN13` | Eine Anzeige je Quelle (Datenvertrag v1), Herkunft, Kontakt nur aus der Anzeige, kein Volltext | Lead-Adapter (T5) |
+| Quell-Läufe | `tbl0K4k27sAczQhtM` | Ein Abruf je Quelle (Apify-Run): Status, Mengen, Kosten, Fehler | Lead-Adapter (T5) |
 
 ## Status-Werte
 
@@ -44,6 +49,14 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Zahlungen.Status | pending · paid · failed · expired · refunded · amount_mismatch |
 | Follow-ups.Status | planned · sent · failed · cancelled |
 | Termine.Status | scheduled · done · no_show · rescheduled · cancelled |
+| Leads.Strategie | default_v1 · indeed_v1 · stepstone_v1 · jobboard_generic_v1 · regional_v1 · career_page_v1 · multi_source_v1 |
+| Leads.Eligibility Status | eligible · blocked · needs_review (leer = nicht anrufbar) |
+| Firmen.Abgleich | ok · needs_review |
+| Firmen.Ausschlüsse | rechtsnah · konzern_verbund · oeffentlich · personaldienstleister · zu_viele_anzeigen · zu_gross |
+| Firmen.Signale | active_recruiting · multiple_openings · multi_platform · recurring · long_running · shortage_occupation · regional_board · career_page_direct · possible_reach_gap (Vermutung) |
+| Stellenanzeigen.Quelle, Quell-Läufe.Quelle | stellenanzeigen · stepstone · indeed |
+| Stellenanzeigen.Sprache | de · en · unbekannt (nur de wird verarbeitet) |
+| Quell-Läufe.Status | running · succeeded · failed · partial |
 
 ## Regeln für n8n (verbindlich)
 
@@ -56,6 +69,23 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 7. **Zahlung:** `Zahlungen.Status` = `paid` nur vom Stripe-Webhook, nur wenn `Betrag erhalten` = `Betrag erwartet`; sonst `amount_mismatch` + Meldung.
 8. **Prozentfelder** (`Max Rabatt`, `Rabatt`) speichern Brüche: 0.1 = 10 %.
 9. **Mail-Versand blockiert**, wenn ein Platzhalter der Vorlage keinen Wert hat (inkl. `{{signatur}}` aus `Config.mail_signatur`).
+
+## Lead-Intelligence (ADR-0015, angelegt 2026-11-30)
+
+Neue Felder:
+
+- **Leads:** `Firma (Datensatz)` (Link Firmen), `Strategie`, `Eligibility Status`, `Eligibility Gründe`, `Rechtsgrundlage`, `Geprüft am`, `Regel-Version`.
+- **Anrufe:** `Strategie`, `Prompt-Version` (für T11).
+- Bereits live, bisher nicht dokumentiert (Nachtrag): Leads `Slot`, `Notizen Team`, `Anrufhistorie`, `Firmen-Schlüssel`; Anrufe `Anrufer-Nummer`, `Log-Zeile`.
+
+Regeln:
+
+10. **Eligibility ist Pflicht und eigenständig:** Ein Lead ist nur anrufbar, wenn `Eligibility Status` = `eligible`, zusätzlich zu Regel 2. Der Score hebt das nie auf. *(Der Dispatcher prüft das noch nicht – Folgearbeit T8.)*
+11. **Firmen-DNC:** `Firmen.DNC` = an sperrt alle Leads dieser Firma, auch aus anderen Quellen.
+12. **Idempotenz:** `Stellenanzeigen.Anzeigen-Key` (`<quelle>:<id>`) und `Quell-Läufe.Lauf-ID` (`<quelle>:<run-id>`) sind eindeutig.
+13. **Datenminimierung:** Kein Anzeigen-Volltext in Airtable; Kontaktdaten nur aus der Anzeige (ADR-0014 F1). Löschfrist offen (Owner-Entscheidung D5).
+
+Die neuen Tabellen sind leer und werden von noch keinem Workflow beschrieben.
 
 ## Config-Schlüssel
 
