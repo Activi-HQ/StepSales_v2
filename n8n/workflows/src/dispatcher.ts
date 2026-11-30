@@ -103,7 +103,7 @@ const findEligible = node({
     executeOnce: true,
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: false, limit: 50,
-      filterByFormula: expr("AND({Wählbar}, NOT({DNC}), {Telefon}!='', NOT(OR({Status}='paid', {Status}='onboarding_pending', {Status}='fulfilled', {Status}='closed_lost', {Status}='no_fit', {Status}='dnc')), OR({Versuche}=BLANK(), {Versuche}<{{ $('Gate').first().json.max_attempts }}), OR({Nächster Versuch}=BLANK(), IS_BEFORE({Nächster Versuch}, NOW())), OR({Reserviert bis}=BLANK(), IS_BEFORE({Reserviert bis}, NOW())){{ $('Gate').first().json.test_only ? ', {Testdaten}' : '' }})")
+      filterByFormula: expr("AND({Wählbar}, NOT({DNC}), {Telefon}!='', OR({Testdaten}, {Eligibility Status}='eligible'), NOT(OR({Status}='paid', {Status}='onboarding_pending', {Status}='fulfilled', {Status}='closed_lost', {Status}='no_fit', {Status}='dnc')), OR({Versuche}=BLANK(), {Versuche}<{{ $('Gate').first().json.max_attempts }}), OR({Nächster Versuch}=BLANK(), IS_BEFORE({Nächster Versuch}, NOW())), OR({Reserviert bis}=BLANK(), IS_BEFORE({Reserviert bis}, NOW())){{ $('Gate').first().json.test_only ? ', {Testdaten}' : '' }})")
     },
     credentials: AT
   },
@@ -212,10 +212,13 @@ $input.all().forEach((item, i) => {
   const sel = $('Select calls').itemMatching(i).json;
   const reservedUntil = r['Reserviert bis'] ? DateTime.fromISO(r['Reserviert bis']) : null;
   const okTest = !g.test_only || r['Testdaten'] === true;
+  // Eligibility gate (ADR-0015, Datenvertrag §4): echte Leads nur mit Eligibility Status = eligible
+  const okEligible = r['Testdaten'] === true || r['Eligibility Status'] === 'eligible';
   const ok = r.id === sel.lead_id
     && r['Wählbar'] === true
     && r['DNC'] !== true
     && okTest
+    && okEligible
     && String(r['Telefon'] || '').replace(/[^0-9+]/g, '') === sel.phone
     && (!reservedUntil || reservedUntil < now)
     && (Number(r['Versuche']) || 0) + 1 === sel.attempts;
