@@ -37,12 +37,21 @@ const plan = node({
 const TERMS = __TERMS__;
 const stamp = DateTime.now().setZone('Europe/Berlin').toFormat('yyyyLLdd-HHmmss');
 const fill = (tpl, term) => JSON.parse(JSON.stringify(tpl).split('"$SUCHBEGRIFFE"').join(JSON.stringify(TERMS)).split('$SUCHBEGRIFF').join(String(term || '').replace(/"/g, '')));
+const TEST = CFG.test_modus && CFG.test_modus.aktiv === true ? CFG.test_modus : null;
+const runTerms = TEST ? TERMS.slice(0, Math.max(1, Number(TEST.max_suchbegriffe) || 1)) : TERMS;
 const out = [];
 CFG.quellen.filter((q) => q.enabled === true && SOURCES.includes(q.source)).forEach((q) => {
-  const runId = q.source + ':n8n-' + stamp;
-  const terms = q.pro_suchbegriff ? TERMS : [null];
-  const capPerCall = Math.max(0.05, Math.round((Number(q.max_cost_usd) || 0) / terms.length * 100) / 100);
-  terms.forEach((t) => out.push({ json: { source: q.source, actor: q.actor, run_id: runId, body: fill(q.input_template, t), cap_per_call: capPerCall, cap_total: Number(q.max_cost_usd) || 0, started_at: DateTime.now().toISO() } }));
+  const t = TEST ? ((TEST.quellen || {})[q.source] || {}) : {};
+  const maxCost = Number(TEST && t.max_cost_usd != null ? t.max_cost_usd : q.max_cost_usd) || 0;
+  const runId = q.source + ':n8n-' + (TEST ? 'test-' : '') + stamp;
+  const terms = q.pro_suchbegriff ? runTerms : [null];
+  const capPerCall = Math.max(0.01, Math.floor(maxCost / terms.length * 100) / 100);
+  terms.forEach((term) => {
+    const body = fill(q.input_template, term);
+    if (body.searchQueries) body.searchQueries = runTerms;
+    Object.assign(body, t.input_overrides || {});
+    out.push({ json: { source: q.source, actor: q.actor, run_id: runId, body: body, cap_per_call: capPerCall, cap_total: maxCost, test_mode: !!TEST, started_at: DateTime.now().toISO() } });
+  });
 });
 return out;`
     }

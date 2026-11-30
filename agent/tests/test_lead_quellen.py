@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from typing import Any
 
 from n8n_code import N8N_DIR, SRC_DIR, extract_js, load_src, run_node
@@ -27,17 +28,39 @@ def test_generated_source_is_up_to_date() -> None:
     )
 
 
-def test_plan_respects_enabled_sources_and_caps() -> None:
-    code = extract_js(load_src("lead-quellen.ts"), "Quellen planen")
-    items = [i["json"] for i in run_node(code, now=NOW)]
-    sources = {i["source"] for i in items}
-    assert sources == {"stellenanzeigen", "stepstone"}  # indeed ist aus
+def _plan(sources: dict | None = None) -> list[dict[str, Any]]:
+    code = extract_js(_gen().render(sources), "Quellen planen")
+    return [i["json"] for i in run_node(code, now=NOW)]
+
+
+def _config(test_mode: bool) -> dict:
+    cfg = json.loads((N8N_DIR / "config" / "sources.json").read_text(encoding="utf-8"))
+    cfg["test_modus"]["aktiv"] = test_mode
+    return cfg
+
+
+def test_full_mode_respects_enabled_sources_and_caps() -> None:
+    items = _plan(_config(False))
+    assert {i["source"] for i in items} == {"stellenanzeigen", "stepstone"}  # indeed ist aus
+    terms = _gen().terms()
     stell = [i for i in items if i["source"] == "stellenanzeigen"]
-    assert len(stell) == 1 and len(stell[0]["body"]["searchQueries"]) == len(_gen().terms())
+    assert len(stell) == 1 and len(stell[0]["body"]["searchQueries"]) == len(terms)
     step = [i for i in items if i["source"] == "stepstone"]
-    assert len(step) == len(_gen().terms()) and all(i["body"]["fdl"] == "de" for i in step)
-    assert sum(i["cap_per_call"] for i in step) <= 1.0 + 0.05 * len(step)
-    assert len({i["run_id"] for i in step}) == 1
+    assert len(step) == len(terms) and all(i["body"]["fdl"] == "de" for i in step)
+    assert sum(i["cap_per_call"] for i in step) <= 1.0 + 1e-9
+    assert len({i["run_id"] for i in step}) == 1 and not any(i["test_mode"] for i in items)
+
+
+def test_test_mode_is_default_and_small() -> None:
+    items = _plan()  # Konfiguration wie committet
+    assert all(i["test_mode"] for i in items)
+    assert all(":n8n-test-" in i["run_id"] for i in items)
+    stell = next(i for i in items if i["source"] == "stellenanzeigen")
+    assert stell["body"]["maxResults"] == 10 and len(stell["body"]["searchQueries"]) == 3
+    step = [i for i in items if i["source"] == "stepstone"]
+    assert len(step) == 3 and all(i["body"]["limit"] == 3 for i in step)
+    total = sum(i["cap_per_call"] for i in items)
+    assert total <= 0.5, total
 
 
 def _stellen_item(**over: Any) -> dict[str, Any]:

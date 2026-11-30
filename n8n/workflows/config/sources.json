@@ -2,6 +2,32 @@
   "status": "freigegeben (Owner D2, 2026-11-30)",
   "adr": "docs/adr/0015-lead-intelligence-architektur.md",
   "felder_verifiziert": "Apify-Store-Seiten 2026-11-30",
+  "test_modus": {
+    "aktiv": true,
+    "zweck": "Erster Lauf mit echten Daten: wenige Anzeigen, kleiner Kostendeckel (< 0,50 $ gesamt). Nach geprüftem Ergebnis auf false setzen und neu generieren.",
+    "max_suchbegriffe": 3,
+    "quellen": {
+      "stellenanzeigen": {
+        "max_cost_usd": 0.3,
+        "input_overrides": {
+          "maxResultsPerQuery": 4,
+          "maxResults": 10
+        }
+      },
+      "stepstone": {
+        "max_cost_usd": 0.1,
+        "input_overrides": {
+          "limit": 3
+        }
+      },
+      "indeed": {
+        "max_cost_usd": 0.1,
+        "input_overrides": {
+          "maxItemsPerSearch": 3
+        }
+      }
+    }
+  },
   "quellen": [
     {
       "source": "stellenanzeigen",
@@ -9,7 +35,16 @@
       "actor": "santamaria-automations~stellenanzeigen-de-scraper",
       "max_items": 100,
       "max_cost_usd": 3,
-      "input_template": { "searchQueries": "$SUCHBEGRIFFE", "location": "", "sortBy": "newest", "postedWithinDays": 7, "maxResultsPerQuery": 20, "maxResults": 100, "includeJobDetails": true, "dropOffQueryRows": true },
+      "input_template": {
+        "searchQueries": "$SUCHBEGRIFFE",
+        "location": "",
+        "sortBy": "newest",
+        "postedWithinDays": 7,
+        "maxResultsPerQuery": 20,
+        "maxResults": 100,
+        "includeJobDetails": true,
+        "dropOffQueryRows": true
+      },
       "hinweis": "liefert contact_phone/contact_* direkt; ca. 0,02 $ je Anzeige mit Details"
     },
     {
@@ -18,7 +53,13 @@
       "actor": "valig~stepstone-jobs-scraper",
       "max_items": 100,
       "max_cost_usd": 1,
-      "input_template": { "keywords": "$SUCHBEGRIFF", "ag": "age_7", "fdl": "de", "sort": "2", "limit": 20 },
+      "input_template": {
+        "keywords": "$SUCHBEGRIFF",
+        "ag": "age_7",
+        "fdl": "de",
+        "sort": "2",
+        "limit": 20
+      },
       "pro_suchbegriff": true,
       "hinweis": "keine Kontaktfelder; Telefon/Name nur per Regex aus textSections; Firmengröße company.employees"
     },
@@ -28,7 +69,14 @@
       "actor": "misceres~indeed-scraper",
       "max_items": 100,
       "max_cost_usd": 1,
-      "input_template": { "position": "$SUCHBEGRIFF", "country": "DE", "location": "", "maxItemsPerSearch": 20, "parseCompanyDetails": true, "saveOnlyUniqueItems": true },
+      "input_template": {
+        "position": "$SUCHBEGRIFF",
+        "country": "DE",
+        "location": "",
+        "maxItemsPerSearch": 20,
+        "parseCompanyDetails": true,
+        "saveOnlyUniqueItems": true
+      },
       "pro_suchbegriff": true,
       "hinweis": "AUS: Deutschland-Unterstützung (country DE) auf der Actor-Seite nicht belegt; erst mit kleinem Testlauf prüfen. Kein Veröffentlichungsdatum (postedAt relativ)."
     }

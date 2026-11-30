@@ -31,6 +31,7 @@ Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan); die t
 - Schreibt **Quell-Läufe**, **Firmen** (bekannt → Update, neu → Anlegen), **Stellenanzeigen** (Upsert per `Anzeigen-Key`, mit Links). Legt **keine Leads** an, wählt nicht, setzt keine Eligibility.
 - Quellen (`config/sources.json`): stellenanzeigen.de an (liefert Telefon/Kontakt), StepStone an (Telefon/Name nur aus dem Anzeigentext, Größe aus `company.employees`), **Indeed aus** (DE-Unterstützung des Actors `misceres/indeed-scraper` nicht belegt).
 - Grenzen: Apify-Lauf-ID und Kosten werden bei `run-sync` nicht zurückgegeben → `Provider Run-ID` = eigene Lauf-ID, `Kosten USD` bleibt leer (Kostendeckel ist gesetzt). Bei bekannten **und** neuen Firmen im selben Lauf laufen „Firmen neu lesen“ und die Anzeigen zweimal (Upsert, daher ohne Dubletten).
+- **Testmodus (Standard):** `config/sources.json` → `test_modus.aktiv = true`: nur die ersten 3 Suchbegriffe, stellenanzeigen.de max. 10 Anzeigen / 0,30 $, StepStone 3 je Begriff / 0,10 $ gesamt – zusammen unter 0,50 $. Lauf-IDs enthalten `test-`. Für den Normalbetrieb nach geprüftem Testlauf `aktiv` auf `false` setzen, `python n8n/workflows/scripts/gen_lead_quellen.py` ausführen und den Workflow in n8n aktualisieren.
 - Credential neu: **StepSales Apify (Header)** – Header `Authorization: Bearer <Apify-Token>`.
 
 ## Bibliothek `src/lib/`

@@ -26,10 +26,11 @@ def terms() -> list[str]:
     return out
 
 
-def render() -> str:
+def render(sources: dict | None = None) -> str:
     tpl = (ROOT / "templates" / "lead-quellen.template.ts").read_text(encoding="utf-8")
     lib = (ROOT / "src" / "lib" / "lead-core.js").read_text(encoding="utf-8").replace("\r\n", "\n")
-    sources = json.loads((ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
+    if sources is None:
+        sources = json.loads((ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
     out = tpl.replace("__LIB__", _template_escape(lib.rstrip("\n")))
     out = out.replace("__SOURCES__", _template_escape(json.dumps(sources, ensure_ascii=False)))
     out = out.replace("__TERMS__", _template_escape(json.dumps(terms(), ensure_ascii=False)))

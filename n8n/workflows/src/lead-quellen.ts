@@ -449,16 +449,25 @@ const plan = node({
     name: 'Quellen planen',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const CFG = {"status": "freigegeben (Owner D2, 2026-11-30)", "adr": "docs/adr/0015-lead-intelligence-architektur.md", "felder_verifiziert": "Apify-Store-Seiten 2026-11-30", "quellen": [{"source": "stellenanzeigen", "enabled": true, "actor": "santamaria-automations~stellenanzeigen-de-scraper", "max_items": 100, "max_cost_usd": 3, "input_template": {"searchQueries": "$SUCHBEGRIFFE", "location": "", "sortBy": "newest", "postedWithinDays": 7, "maxResultsPerQuery": 20, "maxResults": 100, "includeJobDetails": true, "dropOffQueryRows": true}, "hinweis": "liefert contact_phone/contact_* direkt; ca. 0,02 $ je Anzeige mit Details"}, {"source": "stepstone", "enabled": true, "actor": "valig~stepstone-jobs-scraper", "max_items": 100, "max_cost_usd": 1, "input_template": {"keywords": "$SUCHBEGRIFF", "ag": "age_7", "fdl": "de", "sort": "2", "limit": 20}, "pro_suchbegriff": true, "hinweis": "keine Kontaktfelder; Telefon/Name nur per Regex aus textSections; Firmengröße company.employees"}, {"source": "indeed", "enabled": false, "actor": "misceres~indeed-scraper", "max_items": 100, "max_cost_usd": 1, "input_template": {"position": "$SUCHBEGRIFF", "country": "DE", "location": "", "maxItemsPerSearch": 20, "parseCompanyDetails": true, "saveOnlyUniqueItems": true}, "pro_suchbegriff": true, "hinweis": "AUS: Deutschland-Unterstützung (country DE) auf der Actor-Seite nicht belegt; erst mit kleinem Testlauf prüfen. Kein Veröffentlichungsdatum (postedAt relativ)."}]};
+      jsCode: PRE + `const CFG = {"status": "freigegeben (Owner D2, 2026-11-30)", "adr": "docs/adr/0015-lead-intelligence-architektur.md", "felder_verifiziert": "Apify-Store-Seiten 2026-11-30", "test_modus": {"aktiv": true, "zweck": "Erster Lauf mit echten Daten: wenige Anzeigen, kleiner Kostendeckel (< 0,50 $ gesamt). Nach geprüftem Ergebnis auf false setzen und neu generieren.", "max_suchbegriffe": 3, "quellen": {"stellenanzeigen": {"max_cost_usd": 0.3, "input_overrides": {"maxResultsPerQuery": 4, "maxResults": 10}}, "stepstone": {"max_cost_usd": 0.1, "input_overrides": {"limit": 3}}, "indeed": {"max_cost_usd": 0.1, "input_overrides": {"maxItemsPerSearch": 3}}}}, "quellen": [{"source": "stellenanzeigen", "enabled": true, "actor": "santamaria-automations~stellenanzeigen-de-scraper", "max_items": 100, "max_cost_usd": 3, "input_template": {"searchQueries": "$SUCHBEGRIFFE", "location": "", "sortBy": "newest", "postedWithinDays": 7, "maxResultsPerQuery": 20, "maxResults": 100, "includeJobDetails": true, "dropOffQueryRows": true}, "hinweis": "liefert contact_phone/contact_* direkt; ca. 0,02 $ je Anzeige mit Details"}, {"source": "stepstone", "enabled": true, "actor": "valig~stepstone-jobs-scraper", "max_items": 100, "max_cost_usd": 1, "input_template": {"keywords": "$SUCHBEGRIFF", "ag": "age_7", "fdl": "de", "sort": "2", "limit": 20}, "pro_suchbegriff": true, "hinweis": "keine Kontaktfelder; Telefon/Name nur per Regex aus textSections; Firmengröße company.employees"}, {"source": "indeed", "enabled": false, "actor": "misceres~indeed-scraper", "max_items": 100, "max_cost_usd": 1, "input_template": {"position": "$SUCHBEGRIFF", "country": "DE", "location": "", "maxItemsPerSearch": 20, "parseCompanyDetails": true, "saveOnlyUniqueItems": true}, "pro_suchbegriff": true, "hinweis": "AUS: Deutschland-Unterstützung (country DE) auf der Actor-Seite nicht belegt; erst mit kleinem Testlauf prüfen. Kein Veröffentlichungsdatum (postedAt relativ)."}]};
 const TERMS = ["Finanzbuchhalter", "Bilanzbuchhalter", "Lohnbuchhalter", "Kaufmännischer Sachbearbeiter", "Office Manager", "Assistenz der Geschäftsführung", "Controller", "Kaufmann für Versicherungen und Finanzanlagen", "Sachbearbeiter Versicherung", "Pflegefachkraft", "Altenpfleger", "Heilerziehungspfleger", "Erzieher", "Elektriker", "Elektroniker Energie- und Gebäudetechnik", "Kfz-Mechatroniker", "Elektroniker Betriebstechnik", "Filialleiter", "Verkaufsleiter", "Bauleiter", "Bauingenieur", "Anlagenmechaniker SHK"];
 const stamp = DateTime.now().setZone('Europe/Berlin').toFormat('yyyyLLdd-HHmmss');
 const fill = (tpl, term) => JSON.parse(JSON.stringify(tpl).split('"$SUCHBEGRIFFE"').join(JSON.stringify(TERMS)).split('$SUCHBEGRIFF').join(String(term || '').replace(/"/g, '')));
+const TEST = CFG.test_modus && CFG.test_modus.aktiv === true ? CFG.test_modus : null;
+const runTerms = TEST ? TERMS.slice(0, Math.max(1, Number(TEST.max_suchbegriffe) || 1)) : TERMS;
 const out = [];
 CFG.quellen.filter((q) => q.enabled === true && SOURCES.includes(q.source)).forEach((q) => {
-  const runId = q.source + ':n8n-' + stamp;
-  const terms = q.pro_suchbegriff ? TERMS : [null];
-  const capPerCall = Math.max(0.05, Math.round((Number(q.max_cost_usd) || 0) / terms.length * 100) / 100);
-  terms.forEach((t) => out.push({ json: { source: q.source, actor: q.actor, run_id: runId, body: fill(q.input_template, t), cap_per_call: capPerCall, cap_total: Number(q.max_cost_usd) || 0, started_at: DateTime.now().toISO() } }));
+  const t = TEST ? ((TEST.quellen || {})[q.source] || {}) : {};
+  const maxCost = Number(TEST && t.max_cost_usd != null ? t.max_cost_usd : q.max_cost_usd) || 0;
+  const runId = q.source + ':n8n-' + (TEST ? 'test-' : '') + stamp;
+  const terms = q.pro_suchbegriff ? runTerms : [null];
+  const capPerCall = Math.max(0.01, Math.floor(maxCost / terms.length * 100) / 100);
+  terms.forEach((term) => {
+    const body = fill(q.input_template, term);
+    if (body.searchQueries) body.searchQueries = runTerms;
+    Object.assign(body, t.input_overrides || {});
+    out.push({ json: { source: q.source, actor: q.actor, run_id: runId, body: body, cap_per_call: capPerCall, cap_total: maxCost, test_mode: !!TEST, started_at: DateTime.now().toISO() } });
+  });
 });
 return out;`
     }
