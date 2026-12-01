@@ -1,3 +1,6 @@
+/* Farben als Rollen. Hell ist der Grundzustand; dunkel gilt, wenn das Gerät es
+   vorgibt und niemand "hell" gewählt hat, oder wenn "dunkel" gewählt wurde.
+   Die dunklen Werte stehen deshalb zweimal und müssen gleich bleiben. */
 :root {
   color-scheme: light;
   --plane: #f9f9f9;
@@ -20,7 +23,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --plane: #0b0b0b;
     --surface: #191919;
@@ -35,6 +38,24 @@
     --wash: rgba(255, 255, 255, 0.06);
   }
 }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --plane: #0b0b0b;
+  --surface: #191919;
+  --text: #efefef;
+  --text-2: #9c9c9c;
+  --grid: #303030;
+  --baseline: #474747;
+  --border: rgba(255, 255, 255, 0.1);
+  --series: #338ced;
+  --series-hover: #519ced;
+  --track: #0e3d7e;
+  --wash: rgba(255, 255, 255, 0.06);
+}
+
+/* Bis die Sprache feststeht (boot.js, app.js), bleibt der Inhalt unsichtbar. */
+html.booting body { visibility: hidden; }
 
 * { box-sizing: border-box; }
 /* display-Regeln weiter unten dürfen das hidden-Attribut nicht aushebeln. */
@@ -74,6 +95,10 @@ a { color: inherit; text-underline-offset: 2px; }
 .button { padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .button:hover { background: var(--wash); }
 .button:disabled { opacity: 0.5; cursor: default; }
+.spacer { flex: 1 1 auto; }
+.select select { padding: 6px 28px 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.select select:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+#theme::before { content: attr(data-icon); margin-right: 6px; }
 
 .banners { display: grid; gap: 8px; margin-bottom: 16px; }
 .banners:empty { display: none; }

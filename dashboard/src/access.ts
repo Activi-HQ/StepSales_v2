@@ -22,6 +22,14 @@ export type AuthResult = { ok: true; email: string } | { ok: false; status: 403 
 const TEAM_DOMAIN_PATTERN = /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+/**
+ * ALLOWED_EMAILS: kommagetrennte Adressen, je Adresse optional mit voreingestellter
+ * Sprache ("a@example.com,b@example.com=bs"). Hier zählt nur die Adresse.
+ */
+export function allowedEmails(value: string | undefined): string[] {
+  return (value ?? '').split(',').map((entry) => entry.split('=')[0].trim().toLowerCase()).filter(Boolean);
+}
+
 const deny = (reason: string): AuthResult => ({ ok: false, status: 403, reason });
 const unconfigured = (reason: string): AuthResult => ({ ok: false, status: 503, reason });
 
@@ -34,7 +42,7 @@ export async function authenticate(request: Request, env: AccessEnv, keyResolver
 
   const teamDomain = env.TEAM_DOMAIN ?? '';
   const audience = env.POLICY_AUD ?? '';
-  const allowed = (env.ALLOWED_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const allowed = allowedEmails(env.ALLOWED_EMAILS);
   if (!TEAM_DOMAIN_PATTERN.test(teamDomain)) return unconfigured('team_domain_missing_or_invalid');
   if (!audience) return unconfigured('policy_aud_missing');
   if (allowed.length === 0) return unconfigured('allowed_emails_missing');

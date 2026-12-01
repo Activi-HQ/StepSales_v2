@@ -115,7 +115,8 @@ test('Testbetrieb gilt wie im Dispatcher auch bei Platzhalter-Paket oder fehlend
   assert.deepEqual([number.mode.testOnly, number.queue.dialableNow], [true, 1]);
   const { test_mode: _drop2, ...noMode } = CONFIG;
   assert.equal(only({ config: noMode }).mode.testOnly, true);
-  assert.equal(only({ config: { ...CONFIG, test_mode: 'true' }, placeholderPackage: true }).mode.testOnlyReasons.length, 2);
+  assert.deepEqual(only({ config: { ...CONFIG, test_mode: 'true' }, placeholderPackage: true }).mode.testOnlyReasons, ['test_mode', 'placeholder_package']);
+  assert.deepEqual(number.mode.testOnlyReasons, ['no_caller_id']);
 });
 
 test('Warteliste: Zeitfenster und Zweittermine wie im Dispatcher', () => {
@@ -260,6 +261,11 @@ test('Wählbetrieb: Kill-Switch, Anrufzeit, Sperrtag und fehlende Config', () =>
   assert.equal(state(CONFIG, new Date('2026-12-01T15:45:00.000Z')), 'ready'); // 16:45, letzter Start
   assert.equal(state(CONFIG, new Date('2026-12-01T15:46:00.000Z')), 'outside_window'); // 16:46
   assert.equal(state({ ...CONFIG, livekit_api_key: '' }), 'config_error');
+  const code = (config: Record<string, string>, now = NOW) => buildSummary(raw({ config }), now, 'all').mode.reasonCode;
+  assert.deepEqual(
+    [code(CONFIG), code({ ...CONFIG, dial_enabled: 'false' }), code({ ...CONFIG, sperrtage: '2026-12-01' }), code(CONFIG, new Date('2026-12-05T09:00:00.000Z')), code(CONFIG, new Date('2026-12-01T16:30:00.000Z'))],
+    ['ready', 'kill_switch', 'blocked_day', 'no_call_day', 'outside_hours'],
+  );
   assert.equal(state(CONFIG, new Date('2026-12-05T09:00:00.000Z')), 'outside_window'); // Samstag
   assert.equal(state({ ...CONFIG, sperrtage: '2026-12-01' }), 'outside_window');
   const { dial_enabled: _drop, ...noSwitch } = CONFIG;

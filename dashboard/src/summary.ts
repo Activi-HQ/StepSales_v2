@@ -5,7 +5,7 @@
 // airtable/schema.md, Regeln 2, 3 und 10. Ändert sich der Dispatcher, muss
 // diese Datei mitgezogen werden.
 
-import type { Call, CallStats, Lead, Raw, Scope, Summary } from './types.ts';
+import type { Call, CallStats, Lead, Raw, ReasonCode, Scope, Summary, TestOnlyReason } from './types.ts';
 
 const DEFAULT_TZ = 'Europe/Berlin';
 const DEFAULT_SLOTS = '09:00-11:30,13:00-15:00,15:00-16:45';
@@ -119,10 +119,10 @@ function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
   const windowStart = cfg.call_window_start || '09:00';
   const windowEnd = cfg.call_window_end || '17:00';
 
-  const testOnlyReasons: string[] = [];
-  if (cfg.test_mode !== 'false') testOnlyReasons.push('test_mode ist nicht „false“');
-  if (raw.placeholderPackage) testOnlyReasons.push('ein aktives Paket ist noch Platzhalter');
-  if (!cfg.anzeigenummer) testOnlyReasons.push('anzeigenummer ist leer');
+  const testOnlyReasons: TestOnlyReason[] = [];
+  if (cfg.test_mode !== 'false') testOnlyReasons.push('test_mode');
+  if (raw.placeholderPackage) testOnlyReasons.push('placeholder_package');
+  if (!cfg.anzeigenummer) testOnlyReasons.push('no_caller_id');
 
   const base = {
     dialEnabled: cfg.dial_enabled === undefined ? null : cfg.dial_enabled === 'true',
@@ -133,21 +133,21 @@ function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
     windowStart,
     windowEnd,
   };
-  const result = (state: Summary['mode']['state'], reason: string): Summary['mode'] => ({ state, reason, ...base });
+  const result = (state: Summary['mode']['state'], reasonCode: ReasonCode): Summary['mode'] => ({ state, reasonCode, ...base });
 
-  if (cfg.dial_enabled === undefined) return result('unknown', 'dial_enabled fehlt in Config');
-  if (cfg.dial_enabled !== 'true') return result('stopped', 'Kill-Switch: dial_enabled ist nicht „true“');
+  if (cfg.dial_enabled === undefined) return result('unknown', 'dial_enabled_missing');
+  if (cfg.dial_enabled !== 'true') return result('stopped', 'kill_switch');
   if (!/^[A-Za-z0-9]{8,64}$/.test(cfg.livekit_api_key || '')) {
-    return result('config_error', 'livekit_api_key fehlt oder ist ungültig; der Dispatcher wählt nicht');
+    return result('config_error', 'livekit_key');
   }
-  if (!callDays.includes(now.weekday)) return result('outside_window', 'Heute ist kein Anruftag');
+  if (!callDays.includes(now.weekday)) return result('outside_window', 'no_call_day');
   const blocked = String(cfg.sperrtage || '').split(',').map((x) => x.trim()).filter(Boolean);
-  if (blocked.includes(now.date)) return result('outside_window', 'Heute ist ein Sperrtag');
+  if (blocked.includes(now.date)) return result('outside_window', 'blocked_day');
   // Der Dispatcher startet den letzten Anruf 15 Minuten vor Fensterende.
   if (now.minutes < hm(windowStart, '09:00') || now.minutes > hm(windowEnd, '17:00') - 15) {
-    return result('outside_window', `Außerhalb der Anrufzeit ${windowStart}–${windowEnd}`);
+    return result('outside_window', 'outside_hours');
   }
-  return result('ready', 'Kill-Switch an, innerhalb der Anrufzeit');
+  return result('ready', 'ready');
 }
 
 function inSlot(slots: { from: number; to: number }[], index: number | null, minutes: number): boolean {

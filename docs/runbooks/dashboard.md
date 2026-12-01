@@ -120,7 +120,9 @@ Secrets bleiben erhalten. Kontrolle wie oben, mindestens Anmeldung und Datenstan
 
 ## Zugang ändern
 
-Immer an **beiden** Stellen: Access-Regel und `ALLOWED_EMAILS` (`npx wrangler secret put ALLOWED_EMAILS`). Eine Person entfernen heißt zusätzlich: in Zero Trust ihre aktive Sitzung widerrufen.
+Immer an **beiden** Stellen: Access-Regel und `ALLOWED_EMAILS` (`npx wrangler secret put ALLOWED_EMAILS`). Format: kommagetrennt, je Adresse optional die voreingestellte Sprache, z. B. `a@example.com,b@example.com=bs` (`de`, `en`, `bs`; ohne Angabe Deutsch).
+
+Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das Format kennt (ab Issue #86), dann das Secret ändern. Eine ältere Version liest `adresse=bs` als Adresse und sperrt die Person aus. Eine Person entfernen heißt zusätzlich: in Zero Trust ihre aktive Sitzung widerrufen.
 
 ## Störungen
 

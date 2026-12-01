@@ -11,4 +11,5 @@ AIRTABLE_TOKEN=lokal-kein-echter-token
 # Im Deploy Pflicht, lokal durch DEV_NO_AUTH ersetzt.
 TEAM_DOMAIN=
 POLICY_AUD=
+# Kommagetrennt, je Adresse optional die voreingestellte Sprache: a@example.com,b@example.com=bs
 ALLOWED_EMAILS=

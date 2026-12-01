@@ -87,7 +87,7 @@ test('Zusammenfassung: lesende Anfragen nacheinander, mit Abstand und Token', as
   assert.equal(t.airtable.calls[3].body.offset, '1');
 
   assert.equal(body.viewer, 'denis@example.com');
-  assert.deepEqual(body.source, { ok: true, stale: false, error: '' });
+  assert.deepEqual(body.source, { ok: true, stale: false, code: '', status: 0 });
   assert.deepEqual(body.lines, { configured: 2, busy: 1, free: 1 });
   assert.equal(body.mode.state, 'stopped');
   assert.equal(body.mode.testOnly, true);
@@ -132,8 +132,7 @@ test('Airtable-Ausfall ohne Daten: Fehler statt leerer Zahlen, danach Pause', as
   const response = await t.get('/api/summary');
   assert.equal(response.status, 502);
   const body = (await response.json()) as any;
-  assert.equal(body.source.ok, false);
-  assert.match(body.source.error, /429/);
+  assert.deepEqual(body.source, { ok: false, stale: false, code: 'rate_limit', status: 429 });
   assert.equal(body.lines, undefined);
   assert.equal(t.airtable.calls.length, 1); // nach dem ersten Fehler abgebrochen, kein Wiederholversuch
 
@@ -153,7 +152,7 @@ test('Airtable-Ausfall mit älteren Daten: alte Daten, klar als veraltet markier
   const response = await t.get('/api/summary');
   assert.equal(response.status, 200);
   const body = (await response.json()) as any;
-  assert.deepEqual([body.source.ok, body.source.stale], [false, true]);
+  assert.deepEqual(body.source, { ok: false, stale: true, code: 'error', status: 500 });
   assert.equal(body.dataAt, START.toISOString());
   assert.equal(body.calls.today.total, 2);
 });
@@ -162,7 +161,21 @@ test('fehlendes Airtable-Token: klare Meldung, keine Anfrage', async () => {
   const t = setup({ AIRTABLE_TOKEN: '' });
   const response = await t.get('/api/summary');
   assert.equal(response.status, 503);
+  assert.equal(((await response.json()) as any).source.code, 'not_configured');
   assert.equal(t.airtable.calls.length, 0);
+});
+
+test('Sprache: Voreinstellung je Person aus ALLOWED_EMAILS, sonst Deutsch', async () => {
+  const me = async (env: Record<string, unknown>) => ((await (await setup(env).get('/api/me')).json()) as any);
+  assert.deepEqual(await me({}), { email: 'denis@example.com', lang: 'de' });
+  assert.equal((await me({ ALLOWED_EMAILS: 'adel@example.com=bs, Denis@Example.com = en' })).lang, 'en');
+  assert.equal((await me({ ALLOWED_EMAILS: 'denis@example.com,adel@example.com=bs' })).lang, 'de');
+  assert.equal((await me({ ALLOWED_EMAILS: 'denis@example.com=xx' })).lang, 'de');
+  assert.equal((await me({ ALLOWED_EMAILS: 'kaputt,,=,denis@example.com' })).lang, 'de');
+  const t = setup();
+  assert.equal((await t.get('/api/me', {}, false)).status, 403);
+  await t.get('/api/me');
+  assert.equal(t.airtable.calls.length, 0); // fragt Airtable nicht
 });
 
 test('Airtable-Client: Seitengrenze wird als gekürzt gemeldet', async () => {

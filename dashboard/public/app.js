@@ -1,46 +1,70 @@
-// Oberfläche der StepSales Kommandozentrale. Liest nur /api/summary.
-// Alle Werte aus der Antwort gehen über textContent in die Seite, nie als HTML.
+// Oberfläche der StepSales Kommandozentrale. Liest nur /api/me und /api/summary.
+// Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
+// Texte stehen in i18n.js; Design und Sprache merkt sich der Browser.
 'use strict';
 
 const REFRESH_MS = 60_000;
-
-const LABELS = {
-  outcome: {
-    closed: 'Abschluss', second_appointment_booked: 'Zweittermin gebucht', offer_promised: 'Angebot zugesagt',
-    material_promised: 'Unterlagen zugesagt', callback_agreed: 'Rückruf vereinbart', no_fit: 'Passt nicht',
-    no_interest: 'Kein Interesse', dnc_requested: 'Sperrwunsch', wrong_person: 'Falsche Person',
-    voicemail: 'Mailbox', no_answer: 'Nicht abgehoben', failed: 'Fehlgeschlagen',
-  },
-  lead: {
-    new: 'Neu', reached: 'Erreicht', qualified: 'Qualifiziert', proposal_pending: 'Angebot offen',
-    second_call_scheduled: 'Zweittermin geplant', negotiating: 'In Verhandlung', verbally_closed: 'Mündlich zugesagt',
-    payment_pending: 'Zahlung offen', paid: 'Bezahlt', onboarding_pending: 'Abfrage offen', fulfilled: 'Erfüllt',
-    closed_lost: 'Verloren', no_fit: 'Passt nicht', dnc: 'Gesperrt (DNC)', inactive: 'Inaktiv',
-  },
-  offer: {
-    draft: 'Entwurf', sent: 'Gesendet', accepted: 'Angenommen', payment_pending: 'Zahlung offen',
-    paid: 'Bezahlt', rejected: 'Abgelehnt', expired: 'Abgelaufen',
-  },
-  payment: {
-    pending: 'Offen', paid: 'Bezahlt', failed: 'Fehlgeschlagen', expired: 'Abgelaufen',
-    refunded: 'Erstattet', amount_mismatch: 'Betrag weicht ab',
-  },
-  level: { critical: 'Kritisch', error: 'Fehler', warn: 'Warnung', info: 'Info' },
-};
-const label = (group, key) => LABELS[group][key] || key || '(leer)';
+const LANGS = ['de', 'en', 'bs'];
+const I18N = globalThis.STEPSALES_I18N;
 
 const MODE = {
-  ready: ['good', '✓', 'Wählbereit'],
-  stopped: ['critical', '■', 'Gestoppt'],
-  config_error: ['critical', '✕', 'Config-Fehler'],
-  outside_window: ['neutral', '⏸', 'Pause'],
-  unknown: ['serious', '?', 'Unbekannt'],
+  ready: ['good', '✓'],
+  stopped: ['critical', '■'],
+  config_error: ['critical', '✕'],
+  outside_window: ['neutral', '⏸'],
+  unknown: ['serious', '?'],
 };
 const LEVEL_BADGE = { critical: ['critical', '✕'], error: ['critical', '!'], warn: ['warning', '!'], info: ['neutral', 'i'] };
 
-const int = new Intl.NumberFormat('de-DE');
-const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
-const pct = new Intl.NumberFormat('de-DE', { style: 'percent', maximumFractionDigits: 0 });
+const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '' };
+
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* privates Fenster: Wahl gilt bis zum Neuladen */ } },
+};
+
+// --- Texte -----------------------------------------------------------------
+
+function t(key, params = {}) {
+  const text = I18N[state.lang][key] ?? I18N.de[key] ?? key;
+  return text.replace(/\{(\w+)\}/g, (match, name) => (name in params ? String(params[name]) : match));
+}
+/** Übersetzt einen Wert aus Airtable (Status, Ergebnis); unbekannte Werte bleiben, wie sie sind. */
+const label = (group, key) => (key ? I18N[state.lang][`${group}.${key}`] ?? key : t('empty'));
+
+let int, eur, pct, locale;
+function setFormats() {
+  // 'locale' ist eine Liste: der erste Eintrag, für den dieser Browser wirklich Daten hat, gilt.
+  // Chrome meldet Bosnisch als unterstützt, hat aber keine Daten dafür und schreibt dann
+  // "Mon" und "€ 9,540". Geprüft wird deshalb das Ergebnis, nicht die Auskunft des Browsers.
+  const monday = new Date(Date.UTC(2024, 0, 1, 12));
+  const dayName = (tag) => new Intl.DateTimeFormat(tag, { weekday: 'long', timeZone: 'UTC' }).format(monday);
+  const usable = (tag) => {
+    try {
+      return tag.startsWith('en') || !['Monday', 'Mon'].includes(dayName(tag));
+    } catch {
+      return false;
+    }
+  };
+  locale = t('locale').split(',').find(usable) || 'de-DE';
+  int = new Intl.NumberFormat(locale);
+  eur = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  pct = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
+}
+function timeFormat(options) {
+  try {
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone: state.timezone });
+  } catch {
+    return new Intl.DateTimeFormat(locale, options);
+  }
+}
+const clock = (iso) => (iso ? timeFormat({ hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(iso)) : '–');
+const dateTime = (iso) => (iso ? timeFormat({ day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '–');
+const utcDay = (date, options) => new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
+const dayLabel = (date) => utcDay(date, { weekday: 'short', day: '2-digit', month: '2-digit' });
+const weekday = (date) => utcDay(date, { weekday: 'short' });
+
+// --- DOM-Helfer ------------------------------------------------------------
 
 const $ = (id) => document.getElementById(id);
 function el(tag, props = {}, children = []) {
@@ -58,18 +82,40 @@ const setText = (id, value) => { $(id).textContent = value; };
 const fill = (id, nodes) => $(id).replaceChildren(...nodes);
 const badge = (kind, icon, text) => el('span', { class: `badge badge-${kind}`, data: { icon }, text });
 
-const state = { scope: 'all', data: null, dataAt: null, loaded: false, timer: null, timezone: 'Europe/Berlin' };
+// --- Design und Sprache ----------------------------------------------------
 
-function timeFormat(options) {
-  try {
-    return new Intl.DateTimeFormat('de-DE', { ...options, timeZone: state.timezone });
-  } catch {
-    return new Intl.DateTimeFormat('de-DE', options);
-  }
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+const currentTheme = () => document.documentElement.dataset.theme || (systemDark.matches ? 'dark' : 'light');
+
+function renderThemeButton() {
+  const dark = currentTheme() === 'dark';
+  const button = $('theme');
+  button.textContent = t(dark ? 'theme.toLight' : 'theme.toDark');
+  button.dataset.icon = dark ? '☀' : '☾';
+  button.setAttribute('aria-pressed', String(dark));
 }
-const clock = (iso) => (iso ? timeFormat({ hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(iso)) : '–');
-const dateTime = (iso) => (iso ? timeFormat({ day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '–');
-const dayLabel = (date) => new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
+
+function applyStaticTexts() {
+  document.documentElement.lang = state.lang;
+  document.title = t('app.title');
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
+  for (const node of document.querySelectorAll('[data-i18n-aria]')) node.setAttribute('aria-label', t(node.dataset.i18nAria));
+  $('lang').value = state.lang;
+  renderThemeButton();
+}
+
+function setLang(lang, remember) {
+  state.lang = LANGS.includes(lang) ? lang : 'de';
+  if (remember) store.set('stepsales.lang', state.lang);
+  setFormats();
+  applyStaticTexts();
+  if (state.data) render(state.data);
+  renderBanners(state.data, state.fetchError);
+  renderAge();
+  setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
+}
+
+// --- Anzeige ---------------------------------------------------------------
 
 function banner(kind, title, text) {
   return el('div', { class: `banner banner-${kind}`, role: kind === 'critical' ? 'alert' : 'status' }, [
@@ -77,53 +123,55 @@ function banner(kind, title, text) {
   ]);
 }
 
-function renderBanners(data, fetchError) {
+function renderBanners(data, fetchErrorKey) {
   const list = [];
-  if (fetchError) list.push(banner('critical', 'Keine Verbindung zum Dashboard.', fetchError));
+  if (fetchErrorKey) list.push(banner('critical', t('banner.noConnection'), t(fetchErrorKey)));
   if (data && data.source && !data.source.ok) {
-    const stale = data.source.stale ? ` Die Zahlen unten sind von ${clock(data.dataAt)} und können veraltet sein.` : ' Es liegen keine Daten vor.';
-    list.push(banner('critical', 'Airtable-Abfrage fehlgeschlagen.', `${data.source.error}.${stale}`));
+    const cause = t(`source.${data.source.code || 'error'}`, { status: data.source.status });
+    const rest = data.source.stale ? t('banner.stale', { time: clock(data.dataAt) }) : t('banner.noData');
+    list.push(banner('critical', t('banner.airtable'), `${cause}. ${rest}`));
   }
   if (data && data.truncated && data.truncated.length) {
-    list.push(banner('warning', 'Abfragegrenze erreicht.', `Tabelle ${data.truncated.join(', ')} ist größer als die Abfragegrenze. Die Zahlen dazu sind Untergrenzen.`));
+    list.push(banner('warning', t('banner.truncated'), t('banner.truncatedText', { tables: data.truncated.join(', ') })));
   }
   if (data && data.mode && data.mode.testOnly) {
-    list.push(banner('info', 'Testbetrieb.', `Der Dispatcher wählt nur Testdaten-Leads: ${data.mode.testOnlyReasons.join('; ')}.`));
+    const reasons = data.mode.testOnlyReasons.map((code) => t(`testonly.${code}`)).join('; ');
+    list.push(banner('info', t('banner.testMode'), t('banner.testModeText', { reasons })));
   }
   fill('banners', list);
 }
 
 function renderTiles(d) {
-  const [kind, icon, text] = MODE[d.mode.state] || MODE.unknown;
-  $('mode-badge').replaceWith(Object.assign(badge(kind, icon, text), { id: 'mode-badge' }));
-  setText('mode-reason', `${d.mode.reason}. Anrufzeit ${d.mode.windowStart}–${d.mode.windowEnd} (${d.mode.timezone}).`);
+  const [kind, icon] = MODE[d.mode.state] || MODE.unknown;
+  $('mode-badge').replaceWith(Object.assign(badge(kind, icon, t(`mode.${d.mode.state in MODE ? d.mode.state : 'unknown'}`)), { id: 'mode-badge' }));
+  setText('mode-reason', `${t(`reason.${d.mode.reasonCode}`)}. ${t('mode.hours', { a: d.mode.windowStart, b: d.mode.windowEnd, tz: d.mode.timezone })}`);
 
   const { configured, busy, free } = d.lines;
   setText('lines-busy', int.format(busy));
-  setText('lines-configured', int.format(configured));
+  setText('lines-of', t('lines.of', { n: int.format(configured) }));
   const share = configured > 0 ? Math.min(1, busy / configured) : 0;
   $('lines-fill').style.width = `${Math.round(share * 100)}%`;
   $('lines-fill').classList.toggle('full', configured > 0 && busy >= configured);
-  $('lines-meter').setAttribute('aria-label', `${busy} von ${configured} Leitungen belegt`);
-  setText('lines-note', busy > configured ? `${busy - configured} mehr als eingestellt` : `${int.format(free)} frei`);
+  $('lines-meter').setAttribute('aria-label', t('lines.aria', { busy, n: configured }));
+  setText('lines-note', busy > configured ? t('lines.over', { n: int.format(busy - configured) }) : t('lines.free', { n: int.format(free) }));
 
-  const t = d.calls.today;
-  setText('calls-today', int.format(t.total));
-  const parts = [`${int.format(t.answered)} abgehoben`, `${int.format(t.notReached)} nicht erreicht`];
-  if (t.running) parts.push(`${int.format(t.running)} laufen`);
-  if (t.stuck) parts.push(`${int.format(t.stuck)} ohne Ergebnis`);
+  const c = d.calls.today;
+  setText('calls-today', int.format(c.total));
+  const parts = [t('calls.answered', { n: int.format(c.answered) }), t('calls.notReached', { n: int.format(c.notReached) })];
+  if (c.running) parts.push(t('calls.running', { n: int.format(c.running) }));
+  if (c.stuck) parts.push(t('calls.stuck', { n: int.format(c.stuck) }));
   setText('calls-today-note', parts.join(' · '));
 
-  const finished = t.total - t.running - t.stuck;
-  setText('answer-rate', t.answerRate === null ? '–' : pct.format(t.answerRate));
-  setText('answer-rate-note', t.answerRate === null ? 'Noch kein Anruf mit Ergebnis' : `${int.format(t.answered)} von ${int.format(finished)} mit Ergebnis`);
-  setText('fail-rate', t.failRate === null ? '–' : pct.format(t.failRate));
-  setText('fail-rate-note', t.failRate === null ? 'Noch kein Anruf mit Ergebnis' : `${int.format(t.failed)} von ${int.format(finished)} mit Ergebnis`);
+  const finished = c.total - c.running - c.stuck;
+  const of = (count) => t('rate.of', { a: int.format(count), b: int.format(finished) });
+  setText('answer-rate', c.answerRate === null ? '–' : pct.format(c.answerRate));
+  setText('answer-rate-note', c.answerRate === null ? t('rate.none') : of(c.answered));
+  setText('fail-rate', c.failRate === null ? '–' : pct.format(c.failRate));
+  setText('fail-rate-note', c.failRate === null ? t('rate.none') : of(c.failed));
 
   const o = d.errors.open;
-  const serious = o.critical + o.error;
-  setText('errors-open', int.format(serious));
-  setText('errors-open-note', `${int.format(o.critical)} kritisch · ${int.format(o.error)} Fehler · ${int.format(o.warn)} Warnungen`);
+  setText('errors-open', int.format(o.critical + o.error));
+  setText('errors-open-note', t('errors.openNote', { c: int.format(o.critical), e: int.format(o.error), w: int.format(o.warn) }));
 }
 
 function showTooltip(target, lines) {
@@ -147,7 +195,7 @@ function renderDays(d) {
     el('td', { class: 'num', text: int.format(x.failed) }),
   ])));
   if (max === 0) {
-    fill('chart-days', [el('p', { class: 'empty', text: 'In den letzten 7 Tagen gab es keine Anrufe.' })]);
+    fill('chart-days', [el('p', { class: 'empty', text: t('days.empty') })]);
     return;
   }
   // Achse auf eine runde Zahl; Beschriftung nur am Höchstwert und heute, der Rest steht in Tooltip und Tabelle.
@@ -166,7 +214,10 @@ function renderDays(d) {
   days.forEach((x, i) => {
     const column = el('i');
     column.style.height = `${(x.total / top) * 100}%`;
-    const text = [`${int.format(x.total)} Anrufe`, dayLabel(x.date), `${int.format(x.answered)} abgehoben`, `${int.format(x.failed)} fehlgeschlagen`];
+    const text = [
+      t('calls.count', { n: int.format(x.total) }), dayLabel(x.date),
+      t('calls.answered', { n: int.format(x.answered) }), t('calls.failed', { n: int.format(x.failed) }),
+    ];
     const bar = el('button', { class: 'bar', type: 'button', 'aria-label': text.join(', ') }, [
       (i === todayIndex || i === maxIndex) && x.total > 0 ? el('b', { text: int.format(x.total) }) : null,
       column,
@@ -177,7 +228,8 @@ function renderDays(d) {
     bar.addEventListener('blur', hideTooltip);
     plot.append(bar);
   });
-  const axis = el('div', { class: 'axis', 'aria-hidden': 'true' }, days.map((x, i) => el('span', { class: i === todayIndex ? 'today' : '', text: i === todayIndex ? 'Heute' : dayLabel(x.date).slice(0, 2) })));
+  const axis = el('div', { class: 'axis', 'aria-hidden': 'true' }, days.map((x, i) =>
+    el('span', { class: i === todayIndex ? 'today' : '', text: i === todayIndex ? t('days.today') : weekday(x.date) })));
   fill('chart-days', [plot, axis]);
 }
 
@@ -202,30 +254,29 @@ function statTile(title, value, note) {
 
 function renderQueue(d) {
   const q = d.queue;
-  setText('queue-sub', `Leads, die der Dispatcher wählen darf. Obergrenze: ${int.format(q.maxAttempts)} Versuche je Lead.`);
+  setText('queue-sub', t('queue.sub', { n: int.format(q.maxAttempts) }));
   fill('queue', [
-    statTile('Jetzt wählbar', q.dialableNow, 'fällig und im Zeitfenster'),
-    statTile('Später geplant', q.waiting, 'nächster Versuch liegt in der Zukunft'),
-    statTile('Rückrufe fällig', q.callbacksDue, q.callbacksOverdue ? `davon ${int.format(q.callbacksOverdue)} länger als 60 Minuten überfällig` : 'keiner überfällig'),
-    statTile('Rückrufe geplant', q.callbacksScheduled, 'Zeitpunkt noch nicht erreicht'),
-    statTile('Rückruf vereinbart, Lead gesperrt', q.callbacksBlocked, q.callbacksBlocked ? 'wird nicht angerufen, bitte prüfen' : 'keiner'),
-    statTile('Zweittermine', q.secondCalls, 'werden zum Termin gewählt'),
+    statTile(t('queue.now'), q.dialableNow, t('queue.nowNote')),
+    statTile(t('queue.later'), q.waiting, t('queue.laterNote')),
+    statTile(t('queue.cbDue'), q.callbacksDue, q.callbacksOverdue ? t('queue.cbOverdue', { n: int.format(q.callbacksOverdue) }) : t('queue.cbNoneOverdue')),
+    statTile(t('queue.cbPlanned'), q.callbacksScheduled, t('queue.cbPlannedNote')),
+    statTile(t('queue.cbBlocked'), q.callbacksBlocked, q.callbacksBlocked ? t('queue.cbBlockedNote') : t('queue.none')),
+    statTile(t('queue.second'), q.secondCalls, t('queue.secondNote')),
   ]);
 }
 
 function leadLink(d, id, text) {
-  const a = el('a', { href: `${d.airtable.base}/${d.airtable.tables.leads}/${encodeURIComponent(id)}`, target: '_blank', rel: 'noopener noreferrer', text: text || id });
-  return a;
+  return el('a', { href: `${d.airtable.base}/${d.airtable.tables.leads}/${encodeURIComponent(id)}`, target: '_blank', rel: 'noopener noreferrer', text: text || id });
 }
 
 function renderReview(d) {
   setText('review-count', d.review.count ? `(${int.format(d.review.count)})` : '');
   if (!d.review.items.length) {
-    fill('review', [el('tr', {}, el('td', { colspan: '5', class: 'empty', text: 'Keine gesperrten Leads mit Fehlernotiz.' }))]);
+    fill('review', [el('tr', {}, el('td', { colspan: '5', class: 'empty', text: t('review.empty') }))]);
     return;
   }
   fill('review', d.review.items.map((r) => el('tr', {}, [
-    el('td', {}, [leadLink(d, r.id, r.firma), r.test ? el('span', { class: 'tag', text: 'Test' }) : null]),
+    el('td', {}, [leadLink(d, r.id, r.firma), r.test ? el('span', { class: 'tag', text: t('tag.test') }) : null]),
     el('td', { text: label('lead', r.status) }),
     el('td', { class: 'wide', text: r.note }),
     el('td', { class: 'nowrap', text: dateTime(r.lastAttempt) }),
@@ -240,22 +291,22 @@ const kv = (id, rows, emptyText) => fill(id, rows.length
 function renderMoney(d) {
   const o = d.offers;
   const hints = [];
-  if (o.expiringSoon) hints.push(`${int.format(o.expiringSoon)} laufen in 2 Tagen ab`);
-  if (o.overdueOpen) hints.push(`${int.format(o.overdueOpen)} mit abgelaufener Frist noch offen`);
-  setText('offers-sub', `${int.format(o.openCount)} offen, zusammen ${eur.format(o.openValue)}${hints.length ? ` · ${hints.join(' · ')}` : ''}`);
-  kv('offers', o.byStatus.map((s) => [label('offer', s.status), int.format(s.count)]), 'Noch keine Angebote.');
+  if (o.expiringSoon) hints.push(t('offers.expiring', { n: int.format(o.expiringSoon) }));
+  if (o.overdueOpen) hints.push(t('offers.overdue', { n: int.format(o.overdueOpen) }));
+  setText('offers-sub', [t('offers.sub', { n: int.format(o.openCount), sum: eur.format(o.openValue) }), ...hints].join(' · '));
+  kv('offers', o.byStatus.map((s) => [label('offer', s.status), int.format(s.count)]), t('offers.empty'));
 
   const p = d.payments;
   const problems = [];
-  if (p.mismatch) problems.push(`${int.format(p.mismatch)} mit abweichendem Betrag`);
-  if (p.failed) problems.push(`${int.format(p.failed)} fehlgeschlagen`);
-  setText('payments-sub', `${eur.format(p.pendingAmount)} offen · ${eur.format(p.paidAmount)} bezahlt${problems.length ? ` · ${problems.join(' · ')}` : ''}`);
-  kv('payments', p.byStatus.map((s) => [label('payment', s.status), int.format(s.count)]), 'Noch keine Zahlungen.');
+  if (p.mismatch) problems.push(t('payments.mismatch', { n: int.format(p.mismatch) }));
+  if (p.failed) problems.push(t('payments.failed', { n: int.format(p.failed) }));
+  setText('payments-sub', [t('payments.sub', { a: eur.format(p.pendingAmount), b: eur.format(p.paidAmount) }), ...problems].join(' · '));
+  kv('payments', p.byStatus.map((s) => [label('payment', s.status), int.format(s.count)]), t('payments.empty'));
 
   kv('onboarding', [
-    ['Bezahlt, Abfrage noch nicht versendet', int.format(d.onboarding.paid)],
-    ['Abfrage offen', int.format(d.onboarding.pending)],
-    ['Erfüllt', int.format(d.onboarding.fulfilled)],
+    [t('onboarding.paid'), int.format(d.onboarding.paid)],
+    [t('onboarding.pending'), int.format(d.onboarding.pending)],
+    [t('onboarding.fulfilled'), int.format(d.onboarding.fulfilled)],
   ], '');
 }
 
@@ -263,20 +314,20 @@ function renderErrors(d) {
   const items = d.errors.items;
   setText('errors-count', items.length ? `(${int.format(items.length)})` : '');
   if (!items.length) {
-    fill('errors', [el('tr', {}, el('td', { colspan: '6', class: 'empty', text: 'Keine offenen Einträge.' }))]);
+    fill('errors', [el('tr', {}, el('td', { colspan: '6', class: 'empty', text: t('log.empty') }))]);
     return;
   }
   fill('errors', items.map((e) => {
     const [kind, icon] = LEVEL_BADGE[e.level] || LEVEL_BADGE.info;
     const detail = [e.short, e.message].filter(Boolean).join(' – ');
-    const ids = [e.leadId && `Lead ${e.leadId}`, e.callId && `Anruf ${e.callId}`].filter(Boolean).join(' · ');
+    const ids = [e.leadId && t('log.lead', { id: e.leadId }), e.callId && t('log.call', { id: e.callId })].filter(Boolean).join(' · ');
     return el('tr', {}, [
       el('td', { class: 'nowrap', text: dateTime(e.time) }),
       el('td', {}, badge(kind, icon, label('level', e.level))),
       el('td', { text: e.source }),
       el('td', { text: e.workflow }),
       el('td', { class: 'wide' }, [document.createTextNode(detail), ids ? el('div', { class: 'muted', text: ids }) : null]),
-      el('td', { text: e.alertSent ? 'gesendet' : 'nicht gesendet' }),
+      el('td', { text: e.alertSent ? t('log.sent') : t('log.notSent') }),
     ]);
   }));
 }
@@ -286,40 +337,42 @@ function render(d) {
   renderTiles(d);
   renderDays(d);
   const finished = d.calls.outcomes.reduce((sum, o) => sum + o.count, 0);
-  setText('outcomes-sub', `Letzte 7 Tage, ${int.format(finished)} Anrufe mit Ergebnis`);
-  hbars('outcomes', d.calls.outcomes.map((o) => ({ label: label('outcome', o.key), count: o.count })), 'Noch keine Anrufe mit Ergebnis.');
+  setText('outcomes-sub', t('outcomes.sub', { n: int.format(finished) }));
+  hbars('outcomes', d.calls.outcomes.map((o) => ({ label: label('outcome', o.key), count: o.count })), t('outcomes.empty'));
   renderQueue(d);
   renderReview(d);
   renderMoney(d);
   const totalLeads = d.pipeline.reduce((sum, p) => sum + p.count, 0);
-  setText('pipeline-sub', `${int.format(totalLeads)} Leads im gewählten Filter`);
-  hbars('pipeline', d.pipeline.map((p) => ({ label: label('lead', p.status), count: p.count })), 'Keine Leads im gewählten Filter.');
+  setText('pipeline-sub', t('pipeline.sub', { n: int.format(totalLeads) }));
+  hbars('pipeline', d.pipeline.map((p) => ({ label: label('lead', p.status), count: p.count })), t('pipeline.empty'));
   renderErrors(d);
-  setText('viewer', d.viewer ? `Angemeldet: ${d.viewer}` : '');
   $('content').hidden = false;
 }
 
 function renderAge() {
   if (!state.dataAt) {
-    if (state.loaded) setText('data-age', 'Kein Datenstand');
+    setText('data-age', state.loaded ? t('app.nodata') : t('app.loading'));
     return;
   }
   const seconds = Math.max(0, Math.round((Date.now() - Date.parse(state.dataAt)) / 1000));
-  const ago = seconds < 90 ? `vor ${seconds} s` : `vor ${Math.round(seconds / 60)} min`;
-  setText('data-age', `Datenstand ${clock(state.dataAt)} (${ago})`);
+  const ago = seconds < 90 ? t('app.agoSeconds', { n: seconds }) : t('app.agoMinutes', { n: Math.round(seconds / 60) });
+  setText('data-age', t('app.dataAt', { time: clock(state.dataAt), ago }));
 }
+
+// --- Laden -----------------------------------------------------------------
 
 async function load() {
   $('content').classList.add('loading');
   $('refresh').disabled = true;
-  let fetchError = '';
+  state.fetchError = '';
   try {
     // Ist die Access-Sitzung abgelaufen, antwortet Cloudflare mit einer Weiterleitung zur Anmeldung.
     const response = await fetch(`/api/summary?scope=${encodeURIComponent(state.scope)}`, { redirect: 'manual', cache: 'no-store' });
     if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
-      fetchError = 'Die Anmeldung ist abgelaufen. Bitte die Seite neu laden und erneut anmelden.';
+      state.fetchError = 'banner.session';
     } else {
       const data = await response.json();
+      if (data.viewer) state.viewer = data.viewer;
       if (data.lines) {
         state.data = data;
         state.dataAt = data.dataAt;
@@ -331,11 +384,12 @@ async function load() {
       }
     }
   } catch {
-    fetchError = 'Der Server antwortet nicht oder die Verbindung ist unterbrochen. Nächster Versuch in einer Minute.';
+    state.fetchError = 'banner.server';
   }
-  if (fetchError) renderBanners(state.data, fetchError);
+  if (state.fetchError) renderBanners(state.data, state.fetchError);
   state.loaded = true;
   renderAge();
+  setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
   $('content').classList.remove('loading');
   $('refresh').disabled = false;
 }
@@ -345,13 +399,40 @@ function schedule() {
   state.timer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
 }
 
+/** Sprache: eigene Wahl im Browser, sonst die Voreinstellung des Servers für diese Person, sonst Deutsch. */
+async function start() {
+  const saved = store.get('stepsales.lang');
+  let lang = LANGS.includes(saved) ? saved : null;
+  if (!lang) {
+    try {
+      const response = await fetch('/api/me', { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(2500) });
+      if (response.ok) {
+        const me = await response.json();
+        state.viewer = me.email || '';
+        lang = me.lang;
+      }
+    } catch { /* ohne Antwort bleibt es bei Deutsch */ }
+  }
+  setLang(lang || 'de', false);
+  document.documentElement.classList.remove('booting');
+  load();
+  schedule();
+}
+
 document.querySelectorAll('input[name="scope"]').forEach((input) => input.addEventListener('change', () => {
   state.scope = input.value;
   load();
 }));
 $('refresh').addEventListener('click', () => { load(); schedule(); });
+$('lang').addEventListener('change', (event) => setLang(event.target.value, true));
+$('theme').addEventListener('click', () => {
+  const next = currentTheme() === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  store.set('stepsales.theme', next);
+  renderThemeButton();
+});
+systemDark.addEventListener('change', renderThemeButton);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 window.addEventListener('scroll', hideTooltip, { passive: true });
 setInterval(renderAge, 1000);
-load();
-schedule();
+start();
