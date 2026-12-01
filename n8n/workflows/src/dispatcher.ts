@@ -69,11 +69,13 @@ const placeholders = $('Find placeholder packages').all().map((i) => flat(i.json
 const testOnly = cfg.test_mode !== 'false' || placeholders || !cfg.anzeigenummer;
 return [{ json: {
   test_only: testOnly,
-  max_attempts: Math.max(1, Number(cfg.max_attempts || 3)),
+  max_attempts: Math.max(1, Number(cfg.max_attempts || 5)),
   max_parallel: Math.max(0, Number(cfg.max_parallel_calls || 1)),
   ab_split: Math.min(100, Math.max(0, Number(cfg.ab_split_gptlive_percent || 50))),
   max_call_seconds: Math.max(60, Number(cfg.max_call_seconds || 600)),
   retry_hours: Math.max(1, Number(cfg.retry_hours || 24)),
+  retry_slots: cfg.retry_slots || '09:00-11:30,13:00-15:00,15:00-16:45',
+  timezone: tz,
   livekit_api_key: cfg.livekit_api_key,
   livekit_http_url: (cfg.livekit_http_url || 'https://stepsalesv2-walghbs5.livekit.cloud').replace(/\\/$/, ''),
 } }];`
@@ -89,7 +91,7 @@ const findActive = node({
     name: 'Find active calls',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: 'IS_AFTER({Reserviert bis}, NOW())', options: { fields: ['Telefon normalisiert', 'Reserviert bis'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, filterByFormula: "OR(IS_AFTER({Reserviert bis}, NOW()), IS_AFTER({Letzter Versuch}, DATEADD(NOW(), -20, 'hours')))", options: { fields: ['Telefon normalisiert', 'Reserviert bis', 'Letzter Versuch'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -136,24 +138,35 @@ const rows = (n) => $(n).all().map((i) => flat(i.json)).filter((r) => r.id);
 const g = $('Gate').first().json;
 const E164 = /^[+][1-9][0-9]{6,14}$/;
 const norm = (p) => String(p || '').replace(/[^0-9+]/g, '');
-const active = rows('Find active calls');
+const now = DateTime.now();
+const recentRows = rows('Find active calls');
+const active = recentRows.filter((r) => r['Reserviert bis'] && DateTime.fromISO(r['Reserviert bis']) > now);
 const free = g.max_parallel - active.length;
 if (free <= 0) return [];
 const busy = new Set(active.map((r) => norm(r['Telefon normalisiert'])));
+const recentByPhone = {};
+recentRows.forEach((r) => { const p = norm(r['Telefon normalisiert']); if (!p) return; (recentByPhone[p] = recentByPhone[p] || []).push(r.id); });
 const terminByLead = {};
 rows('Find due appointments').forEach((t) => { const l = (t['Lead'] || [])[0]; if (l && !terminByLead[l]) terminByLead[l] = t; });
-const now = DateTime.now();
+const local = now.setZone(g.timezone || 'Europe/Berlin');
+const SLOTS = String(g.retry_slots || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => { const p = s.split('-'); return { a: p[0].trim(), b: (p[1] || p[0]).trim() }; });
+const at = (hm) => { const p = String(hm).split(':'); return local.set({ hour: Number(p[0]), minute: Number(p[1] || 0), second: 0, millisecond: 0 }); };
+const inSlot = (i) => { const s = SLOTS[i]; return !s || (local >= at(s.a) && local <= at(s.b)); };
 const out = [];
 rows('Find eligible leads').forEach((r) => {
   const phone = norm(r['Telefon']);
   if (!E164.test(phone) || busy.has(phone)) return;
+  if ((recentByPhone[phone] || []).some((id) => id !== r.id)) return;
   const t = terminByLead[r.id];
   let type = 'erstgespraech';
   let prio = 3;
   if (t) { type = 'zweittermin'; prio = 0; }
   else if (r['Status'] === 'second_call_scheduled') return;
   else if (r['Nächster Schritt'] === 'callback_agreed' && r['Rückruf am']) { type = 'rueckruf'; prio = 1; }
-  else if (!(Number(r['Versuche']) > 0)) prio = 2;
+  else {
+    if (Number.isInteger(r['Slot']) && !inSlot(r['Slot'])) return;
+    if (!(Number(r['Versuche']) > 0)) prio = 2;
+  }
   out.push({ r: r, t: t, type: type, prio: prio, phone: phone });
 });
 out.sort((a, b) => {

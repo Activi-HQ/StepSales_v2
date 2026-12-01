@@ -251,6 +251,40 @@ def test_gate_kill_switch_and_missing_livekit_key(dispatcher_src: str) -> None:
     assert opened["livekit_http_url"] == "https://stepsalesv2-walghbs5.livekit.cloud"
 
 
+def test_select_calls_respects_retry_slot_and_recent_same_phone(dispatcher_src: str) -> None:
+    code = extract_js(dispatcher_src, "Select calls")
+    gate = {
+        "max_parallel": 3,
+        "max_call_seconds": 600,
+        "ab_split": 50,
+        "retry_slots": "09:00-11:30,13:00-15:00",
+        "timezone": "Europe/Berlin",
+    }
+    leads = [
+        {"id": "recSLOTOUT0000001", "Telefon": "+4930100000001", "Status": "new", "Slot": 1},
+        {"id": "recSLOTIN00000001", "Telefon": "+4930100000002", "Status": "new", "Slot": 0},
+        {"id": "recSAMEPHONE00001", "Telefon": "+4930100000003", "Status": "new"},
+    ]
+    recent = [
+        {
+            "id": "recOTHERLEAD00001",
+            "Telefon normalisiert": "+4930100000003",
+            "Letzter Versuch": "2026-11-26T08:00:00Z",
+        }
+    ]
+    result = run_node(
+        code,
+        nodes={
+            "Gate": [gate],
+            "Find active calls": recent,
+            "Find due appointments": [],
+            "Find eligible leads": leads,
+        },
+        now="2026-11-26T10:00:00+01:00",
+    )
+    assert [item["json"]["lead_id"] for item in result] == ["recSLOTIN00000001"]
+
+
 def test_select_calls_skips_invalid_phone_and_prefers_second_call(dispatcher_src: str) -> None:
     code = extract_js(dispatcher_src, "Select calls")
     result = run_node(
