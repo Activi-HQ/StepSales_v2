@@ -21,6 +21,15 @@ Gemeinsame Sicht für Denis und Adel auf den Betrieb. Stufe 1 liest **nur Airtab
 
 Der Filter „Alle / Echtdaten / Testdaten“ gilt für alles außer den Leitungen; die sind eine gemeinsame Ressource.
 
+## Design und Sprache (Issue #86)
+
+- **Hell/Dunkel:** Knopf oben rechts. Ohne eigene Wahl gilt die Einstellung des Geräts.
+- **Sprache:** Deutsch, Englisch, Bosnisch, wählbar oben rechts. Alle Texte der Oberfläche stehen in `public/i18n.js`; ein Test prüft, dass kein Schlüssel fehlt und die Platzhalter übereinstimmen.
+- **Voreinstellung je Person:** in `ALLOWED_EMAILS` hinter der Adresse, z. B. `a@example.com,b@example.com=bs`. Ohne Angabe Deutsch. Die eigene Wahl im Browser hat Vorrang und bleibt dort gespeichert (`localStorage`), ebenso das Design.
+- **Nicht übersetzt:** Inhalte aus Airtable (Firmennamen, Fehlernotizen, Meldungen im Fehler-Log) und die Textantworten vor der Anmeldung (403/503).
+- **Zahlen und Datum auf Bosnisch:** Chrome hat dafür keine eigenen Formatdaten und schreibt sonst englisch („Mon“, „€ 9,540“). Die Oberfläche prüft das Ergebnis und nimmt dann die kroatische Formatierung, die gleich aussieht („pon“, „9.540 €“).
+- Der Server liefert Gründe und Fehler als Codes (`mode.reasonCode`, `mode.testOnlyReasons`, `source.code`); übersetzt wird in der Oberfläche. Ein neuer Code braucht einen Text in allen drei Sprachen.
+
 ## Was es nicht zeigt
 
 - Ob die n8n-Workflows aktiv sind, und was in LiveKit gerade läuft. Die Kachel heißt deshalb „Wählbetrieb laut Config“.
@@ -64,7 +73,7 @@ src/index.ts      Einstieg: Zugangsprüfung, /api/summary, Sicherheits-Header, Z
 src/access.ts     Prüfung des Access-Tokens (jose), Adressliste, fail-closed
 src/airtable.ts   Lesender Airtable-Zugriff, Tabellen-IDs, Feldnamen, Seitengrenzen
 src/summary.ts    Auswertung als reine Funktionen
-public/           Oberfläche ohne Framework und ohne Build-Schritt
+public/           Oberfläche ohne Framework und ohne Build-Schritt (i18n.js: Texte, boot.js: Design und Sprache vor dem ersten Zeichnen)
 test/             Tests mit fiktiven Daten (node --test)
 dev/              Lokaler Airtable-Ersatz mit fiktiven Daten
 ```
@@ -87,7 +96,7 @@ npm run mock        # Terminal 1: Airtable-Ersatz mit fiktiven Daten
 npm run dev         # Terminal 2: http://localhost:8787
 ```
 
-`.dev.vars` ist git-ignoriert und wird nie deployt. `DEV_NO_AUTH=true` wirkt nur auf `localhost`.
+`.dev.vars` ist git-ignoriert und wird nie deployt. `DEV_NO_AUTH=true` wirkt nur auf `localhost`. `npm run dev` startet deshalb mit `--local-upstream localhost`: Ohne das meldet Wrangler dem Worker die Adresse aus `routes`, und die lokale Ausnahme greift nicht.
 
 ## Einstellungen
 
@@ -96,7 +105,7 @@ npm run dev         # Terminal 2: http://localhost:8787
 | `AIRTABLE_TOKEN` | Secret | Personal Access Token, nur Scope `data.records:read`, nur Base „StepSales“ |
 | `TEAM_DOMAIN` | Secret | `https://<team>.cloudflareaccess.com` |
 | `POLICY_AUD` | Secret | AUD-Tag der Access-Anwendung |
-| `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen |
+| `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen; je Adresse optional die voreingestellte Sprache (`adresse=bs`, `=en`, `=de`) |
 | `AIRTABLE_BASE_ID`, `AIRTABLE_API_URL`, `CACHE_TTL_SECONDS` | Variable in `wrangler.jsonc` | keine Geheimnisse |
 | `DEV_NO_AUTH` | Variable, immer `false` | nur `.dev.vars` setzt sie lokal auf `true` |
 

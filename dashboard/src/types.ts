@@ -2,6 +2,11 @@
 // was die Auswertung braucht: keine Telefonnummern, keine E-Mail-Adressen.
 
 export type Scope = 'all' | 'real' | 'test';
+export type Lang = 'de' | 'en' | 'bs';
+
+/** Gründe als Codes; die Oberfläche übersetzt sie (public/i18n.js, Schlüssel reason.* und testonly.*). */
+export type ReasonCode = 'dial_enabled_missing' | 'kill_switch' | 'livekit_key' | 'no_call_day' | 'blocked_day' | 'outside_hours' | 'ready';
+export type TestOnlyReason = 'test_mode' | 'placeholder_package' | 'no_caller_id';
 
 export interface Lead {
   id: string;
@@ -93,11 +98,11 @@ export interface Summary {
   dataAt: string;
   mode: {
     state: 'stopped' | 'config_error' | 'outside_window' | 'ready' | 'unknown';
-    reason: string;
+    reasonCode: ReasonCode;
     dialEnabled: boolean | null;
     /** Der Dispatcher wählt nur Testdaten-Leads; Gründe in testOnlyReasons. */
     testOnly: boolean;
-    testOnlyReasons: string[];
+    testOnlyReasons: TestOnlyReason[];
     timezone: string;
     callDays: number[];
     windowStart: string;

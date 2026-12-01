@@ -5,7 +5,7 @@
 import { authenticate } from './access.ts';
 import { AirtableError, createClient, loadRaw, TABLES } from './airtable.ts';
 import { buildSummary } from './summary.ts';
-import type { Raw, Scope } from './types.ts';
+import type { Lang, Raw, Scope } from './types.ts';
 
 type KeyResolver = Parameters<typeof authenticate>[2];
 
@@ -37,12 +37,17 @@ const BACKOFF_ERROR_MS = 15_000;
 // alle angemeldeten Personen gleich; ohne Anmeldung kommt niemand an diese Stelle.
 let cache: { raw: Raw; at: number } | null = null;
 let retryNotBefore = 0;
-let lastError = '';
+let lastError: SourceError = { code: '', status: 0 };
+
+/** Fehler als Code; die Oberfläche übersetzt ihn (public/i18n.js, Schlüssel source.*). */
+type SourceError = { code: '' | 'rate_limit' | 'auth' | 'unreachable' | 'error' | 'not_configured'; status: number };
+const NO_ERROR: SourceError = { code: '', status: 0 };
+const LANGS: readonly Lang[] = ['de', 'en', 'bs'];
 
 export function resetStateForTests(): void {
   cache = null;
   retryNotBefore = 0;
-  lastError = '';
+  lastError = NO_ERROR;
 }
 
 function respond(body: BodyInit | null, init: ResponseInit & { headers?: Record<string, string> } = {}): Response {
@@ -54,10 +59,10 @@ const json = (data: unknown, status = 200): Response =>
 
 const log = (level: 'log' | 'error', data: Record<string, unknown>): void => console[level](JSON.stringify(data));
 
-async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw | null; error: string }> {
+async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw | null; error: SourceError }> {
   const ttlMs = Math.max(15, Number(env.CACHE_TTL_SECONDS) || 60) * 1000;
   const nowMs = now.getTime();
-  if (cache && nowMs - cache.at < ttlMs) return { raw: cache.raw, error: '' };
+  if (cache && nowMs - cache.at < ttlMs) return { raw: cache.raw, error: NO_ERROR };
   if (nowMs < retryNotBefore) return { raw: cache?.raw ?? null, error: lastError };
 
   const client = createClient({
@@ -71,16 +76,15 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
   try {
     const raw = await loadRaw(client, now);
     cache = { raw, at: nowMs };
-    lastError = '';
+    lastError = NO_ERROR;
     log('log', { message: 'airtable_refresh', ok: true, requests: client.requests, truncated: raw.truncated });
-    return { raw, error: '' };
+    return { raw, error: NO_ERROR };
   } catch (error) {
     const status = error instanceof AirtableError ? error.status : -1;
-    lastError =
-      status === 429 ? 'Airtable-Ratenlimit erreicht (429)'
-      : status === 401 || status === 403 ? `Airtable lehnt den Zugriff ab (${status}): Token oder Berechtigung prüfen`
-      : status === 0 ? 'Airtable nicht erreichbar oder zu langsam'
-      : `Airtable-Fehler${status > 0 ? ` (${status})` : ''}`;
+    lastError = {
+      code: status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : status === 0 ? 'unreachable' : 'error',
+      status: Math.max(0, status),
+    };
     retryNotBefore = nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
     log('error', {
       message: 'airtable_refresh', ok: false, status, requests: client.requests,
@@ -92,13 +96,13 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
 
 async function summary(request: Request, env: Env, deps: Deps, viewer: string): Promise<Response> {
   if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) {
-    return json({ source: { ok: false, stale: false, error: 'Airtable-Zugang ist nicht eingerichtet (AIRTABLE_TOKEN fehlt)' } }, 503);
+    return json({ source: { ok: false, stale: false, code: 'not_configured', status: 0 }, viewer }, 503);
   }
   const requested = new URL(request.url).searchParams.get('scope');
   const scope: Scope = requested === 'real' || requested === 'test' ? requested : 'all';
   const now = (deps.now ?? (() => new Date()))();
   const { raw, error } = await currentRaw(env, deps, now);
-  const source = { ok: !error, stale: !!error && !!raw, error };
+  const source = { ok: !error.code, stale: !!error.code && !!raw, code: error.code, status: error.status };
   if (!raw) return json({ source, viewer }, 502);
   return json({
     ...buildSummary(raw, now, scope),
@@ -106,6 +110,18 @@ async function summary(request: Request, env: Env, deps: Deps, viewer: string): 
     source,
     airtable: { base: `https://airtable.com/${env.AIRTABLE_BASE_ID}`, tables: { leads: TABLES.leads, errors: TABLES.errors } },
   });
+}
+
+/**
+ * Voreingestellte Sprache je Person: in ALLOWED_EMAILS hinter der Adresse
+ * ("a@example.com,b@example.com=bs"). Ohne Angabe Deutsch. Die eigene Wahl im Browser hat Vorrang.
+ */
+export function defaultLang(env: { ALLOWED_EMAILS?: string }, email: string): Lang {
+  for (const entry of (env.ALLOWED_EMAILS ?? '').split(',')) {
+    const [address, lang] = entry.split('=').map((part) => part.trim().toLowerCase());
+    if (address === email.toLowerCase() && (LANGS as readonly string[]).includes(lang)) return lang as Lang;
+  }
+  return 'de';
 }
 
 export async function handle(request: Request, env: Env, deps: Deps = {}): Promise<Response> {
@@ -123,6 +139,7 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
 
   const { pathname } = new URL(request.url);
   if (pathname === '/api/summary') return summary(request, env, deps, auth.email);
+  if (pathname === '/api/me') return json({ email: auth.email, lang: defaultLang(env, auth.email) });
   if (pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
 
   const asset = await env.ASSETS.fetch(request);

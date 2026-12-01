@@ -57,6 +57,16 @@ test('angemeldet, aber nicht auf der Liste: kein Zugriff', async () => {
   assert.deepEqual(service, { ok: false, status: 403, reason: 'email_missing' });
 });
 
+test('Sprachangabe hinter der Adresse ändert nichts am Zugang', async () => {
+  const env = { ...ENV, ALLOWED_EMAILS: 'denis@example.com=de, adel@example.com = bs' };
+  assert.equal((await authenticate(request(await keys.sign({ email: 'adel@example.com' })), env, keys.resolver)).ok, true);
+  assert.equal((await authenticate(request(await keys.sign({ email: 'denis@example.com' })), env, keys.resolver)).ok, true);
+  // Die Sprache ist kein zweiter Weg hinein: "bs" oder "adel@example.com=bs" sind keine Adressen.
+  assert.equal((await authenticate(request(await keys.sign({ email: 'bs' })), env, keys.resolver)).ok, false);
+  assert.equal((await authenticate(request(await keys.sign({ email: 'fremd@example.com' })), env, keys.resolver)).ok, false);
+  assert.equal((await authenticate(request(await keys.sign()), { ...ENV, ALLOWED_EMAILS: '=bs' }, keys.resolver)).ok, false);
+});
+
 test('unvollständige Einrichtung sperrt, statt zu öffnen', async () => {
   const token = await keys.sign();
   const broken: [Record<string, string>, string][] = [
