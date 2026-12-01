@@ -56,7 +56,7 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 „Find eligible leads“ und „Verify and reserve“ wählen echte Leads nur noch mit `Leads.Eligibility Status = eligible` ([ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)). Leads mit `Testdaten` = an sind ausgenommen (nur interne Nummern). Leer, `blocked` oder `needs_review` = kein Anruf (fail-closed). In n8n als Version „Eligibility gate (ADR-0015)“ gespeichert, Workflow weiter inaktiv.
 
-**Achtung, Abweichung:** Der Live-Dispatcher ist neuer als `src/dispatcher.ts` (u. a. `Slot`/`retry_slots`, „Find active calls“ mit `Letzter Versuch`). Geändert wurden in n8n nur die zwei Stellen oben; `src/dispatcher.ts` enthält dieselben zwei Änderungen auf dem älteren Stand. Vor dem nächsten Neuanlegen aus `src/` den Live-Stand exportieren.
+`src/dispatcher.ts` entspricht seit #57 dem Live-Stand (inkl. `Slot`/`retry_slots`, „Find active calls“ mit `Letzter Versuch`).
 
 ## Agent-Tools: Abgleich mit n8n (2026-12-01, #58)
 
