@@ -1,0 +1,44 @@
+# Typen und Tests des Dashboards (Issue #63). Kein Deploy: der bleibt manuell
+# und braucht die Freigabe des Owners (docs/runbooks/dashboard.md).
+name: Dashboard
+
+on:
+  pull_request:
+    paths:
+      - "dashboard/**"
+      - ".github/workflows/dashboard.yml"
+  push:
+    branches: [main]
+    paths:
+      - "dashboard/**"
+      - ".github/workflows/dashboard.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dashboard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Dashboard (Typen, Tests, Probe-Build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: dashboard
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Abhängigkeiten nach package-lock.json installieren
+        run: npm ci --ignore-scripts
+      - name: Typen und Tests
+        run: npm run check
+      - name: Probe-Build ohne Upload
+        run: npx wrangler deploy --dry-run
