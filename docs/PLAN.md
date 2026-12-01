@@ -97,6 +97,10 @@ Lead-Status aus `docs/agent-pack/05`: new → reached → qualified → proposal
 | 5 | Stripe Testmodus → Live | Zahlung end-to-end im Testmodus |
 | 6 | Pilot mit wenigen echten Leads | Ergebnisse geprüft |
 
+## Lead-Intelligence (ADR-0015)
+
+Stand 2026-11-30: Design in `docs/lead-intelligence/`. Airtable-Tabellen Firmen, Stellenanzeigen, Quell-Läufe und neue Leads-/Anrufe-Felder sind angelegt (leer, von keinem Workflow genutzt). Backlog T1–T12 in `docs/lead-intelligence/IMPLEMENTATION_PLAN.md`.
+
 ## Offene Punkte
 
 00. **Lead-Pilot (#36, [ADR-0014](adr/0014-lead-pilot-quellen-und-berufsfilter.md)):** Quellen stellenanzeigen.de (Haupt) + StepStone (Ergänzung) über Apify (HTTP Request), bundesweit, Lead = KMU 10–249 + Telefon (Name optional), Berufsfilter aus Indeed Hiring Lab. Suchbegriffe freigegeben (2026-11-27). Offen: Apify-Plan (Owner erhöht kurz vor Start), n8n-Credential, danach Pakete und Portale (#8).
