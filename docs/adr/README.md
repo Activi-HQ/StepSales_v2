@@ -19,3 +19,7 @@ Format: [Vorlage](template.md). Neue ADR = nächste freie Nummer. Akzeptieren da
 | 0013 | [GPT-Live optional direkt über OpenAI (eigener Key)](0013-gptlive-direkt-ueber-openai.md) | Akzeptiert |
 | 0014 | [Lead-Pilot: Quellen und Berufsfilter](0014-lead-pilot-quellen-und-berufsfilter.md) | Vorgeschlagen |
 | 0015 | [Lead-Intelligence: Akquise-Architektur und Strategie-Routing](0015-lead-intelligence-architektur.md) | Akzeptiert (Chat 2026-11-30, Bestätigung Denis offen) |
+| 0016 | [Wiederwahl bei Nichterreichen (No-Answer-Regel)](0016-wiederwahl-bei-nichterreichen.md) | Akzeptiert (Chat 2026-12-01, Bestätigung durch Merge von #74) |
+| 0017 | [Marke StepSales, Vertragspartner Step2Job GmbH](0017-marke-stepsales-vertragspartner-step2job.md) | Akzeptiert (Chat 2026-12-01, Bestätigung durch Merge von #74) |
+| 0018 | [Rechnung, Zahlung und Onboarding nach Zahlung](0018-rechnung-zahlung-und-onboarding.md) | Akzeptiert für die fachlichen Entscheidungen (Chat 2026-12-01); Technik offen |
+| 0019 | [Monitoring-Dashboard, Alerts und tägliche Prüfung](0019-monitoring-dashboard-und-alerts.md) | Vorgeschlagen |

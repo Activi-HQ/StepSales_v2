@@ -57,7 +57,7 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 
 ### Issues, Branches, Commits, PRs
 
-- Jede Arbeit hat ein GitHub-Issue (Templates unter `.github/ISSUE_TEMPLATE/`). Labels: `stage:*`, `area:*`, `type:*`, `prio:*`.
+- Jede Arbeit hat ein GitHub-Issue (Templates unter `.github/ISSUE_TEMPLATE/`). Labels: `stage:*`, `area:*`, `type:*`, `prio:*` und genau ein `owner:*` (`owner:claude`, `owner:adel`, `owner:denis`): wer das Ticket umsetzt, liefert oder entscheidet. Die Issues sind der Aufgabentracker; Zuordnung der Tickets in `docs/PLAN.md`.
 - Branch: `<type>/<issue-nr>-<kurz>` (z. B. `feat/12-airtable-schema`).
 - Commits: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
 - `main` nur per PR. PR-Template ausfüllen: Was, Warum, Wie getestet, Risiken, Rollback, Doku aktualisiert.
