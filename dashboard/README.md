@@ -2,7 +2,7 @@
 
 Gemeinsame Sicht für Denis und Adel auf den Betrieb. Stufe 1 liest **nur Airtable** und ändert nichts ([ADR-0019](../docs/adr/0019-monitoring-dashboard-und-alerts.md), Issue #63). Live-Daten aus LiveKit, n8n und Stripe kommen mit Stufe 2 (#67).
 
-- **Stand:** 2026-12-01. Gebaut und lokal geprüft, **nicht deployt**. Deploy erst nach „bestätige“ des Owners, Schritte in [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md).
+- **Stand:** 2026-12-01, 22:45 CET. Gebaut und lokal geprüft. Adresse `https://vc.activi.io` und Cloudflare Access sind eingerichtet; dort läuft bis zum ersten Deploy ein Platzhalter (503). Schritte und Stand in [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md).
 - **Laufzeit:** Cloudflare Worker mit statischen Dateien. Der Worker läuft vor jeder Datei (`run_worker_first`).
 - **Zugang:** Cloudflare Access (Einmal-Code per E-Mail) davor; der Worker prüft das Access-Token zusätzlich selbst und lässt nur Adressen aus `ALLOWED_EMAILS` durch.
 

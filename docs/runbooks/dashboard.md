@@ -1,7 +1,8 @@
 # Runbook: Dashboard „Kommandozentrale“ (Stufe 1)
 
-- **Stand:** 2026-12-01. Das Dashboard ist gebaut, aber **nicht deployt**. Dieses Runbook wurde noch nie gegen ein echtes Cloudflare-Konto ausgeführt; beim ersten Deploy jeden Schritt gegenprüfen und Abweichungen hier nachtragen.
-- **Freigabe:** Deploy nur nach „bestätige“ des Owners (AGENTS.md §4).
+- **Stand:** 2026-12-01, 22:45 CET. Adresse, Access und Zugangs-Secrets sind eingerichtet (Abschnitt „Was eingerichtet ist“). Unter der Adresse läuft noch ein Platzhalter, der immer 503 antwortet. Offen: Airtable-Token (Schritt 1) und der Deploy des echten Stands (Schritt 2).
+- **Adresse:** `https://vc.activi.io` (Entscheidung des Owners im Chat, 2026-12-01, 22:38 CET).
+- **Freigabe:** Deploy nur nach „bestätige“ des Owners (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
 - **Code und Hintergründe:** [`dashboard/README.md`](../../dashboard/README.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
 
 ## Auslöser
@@ -11,25 +12,45 @@
 - Zugang ändern (Person dazu oder weg).
 - Störung: Dashboard zeigt einen roten Hinweis oder ist nicht erreichbar.
 
-## Vorher klären (Owner)
+## Was eingerichtet ist (2026-12-01, von Claude über die Cloudflare-API, im Konto des Owners)
 
-| Was | Warum |
+| Was | Stand |
 | --- | --- |
-| Cloudflare-Konto, in dem der Worker läuft | Der Worker heißt `stepsales-dashboard` (`dashboard/wrangler.jsonc`). |
-| Adresse: `workers.dev` oder eigene Domain | Bestimmt, wie Access eingerichtet wird (Schritt 3). Im Repo ist keine Domain festgelegt. |
-| E-Mail-Adressen von Denis und Adel | Für die Access-Regel und für `ALLOWED_EMAILS`. Nicht ins Repo schreiben. |
+| Worker `stepsales-dashboard` | angelegt mit einem Platzhalter (immer 503), bis Schritt 2 gelaufen ist |
+| Adresse `vc.activi.io` | als eigene Domain am Worker, mit Zertifikat; `workers.dev` und Vorschau-Adressen aus |
+| Access-Anwendung „StepSales Kommandozentrale (vc.activi.io)“ | Self-hosted, Anmeldung nur per Einmal-Code, Sitzung 24 Stunden |
+| Access-Regel „StepSales Dashboard – Zugang“ | wiederverwendbare Regel, lässt genau zwei Adressen zu (Denis, Adel); die Adressen stehen nur in Cloudflare |
+| Secrets `TEAM_DOMAIN`, `POLICY_AUD`, `ALLOWED_EMAILS` | gesetzt |
+| Secret `AIRTABLE_TOKEN` | **fehlt**, legt der Owner an (Schritt 1) |
+
+Geprüft von außen: `/`, `/app.js` und `/api/summary` leiten ohne Anmeldung zur Access-Anmeldeseite weiter.
+
+Die Sitzungsdauer von 24 Stunden ist eine Annahme von Claude und in der Access-Anwendung änderbar.
 
 ## Erster Deploy
 
-### 1. Airtable-Token anlegen (Owner)
+### 1. Airtable-Token anlegen und hinterlegen (Owner)
 
-Im Airtable Builder Hub einen Personal Access Token anlegen:
+Anlegen ([Airtable-Anleitung](https://support.airtable.com/articles/9934989703-creating-personal-access-tokens)):
 
-- Scope: nur `data.records:read`
-- Zugriff: nur die Base „StepSales“
-- Name z. B. „StepSales Dashboard (nur lesen)“
+1. <https://airtable.com/create/tokens> öffnen, „Create token“.
+2. Name: z. B. „StepSales Dashboard (nur lesen)“.
+3. „Add a scope“: nur `data.records:read`.
+4. „Add a base“: nur die Base „StepSales“.
+5. Token erstellen und sofort kopieren. Airtable zeigt ihn nur einmal.
 
 Nicht den Token von n8n wiederverwenden: Der darf schreiben.
+
+Hinterlegen ([Cloudflare-Anleitung](https://developers.cloudflare.com/workers/configuration/secrets/)):
+
+1. Cloudflare-Dashboard → Workers & Pages → `stepsales-dashboard` → Settings.
+2. Unter „Variables and Secrets“ auf „Add“.
+3. Type „Secret“, Variable name `AIRTABLE_TOKEN`, Value: der Token.
+4. „Deploy“.
+
+Der Token gehört nur an diese Stelle: nicht in den Chat, nicht ins Repo, nicht in ein Issue.
+
+Reihenfolge beachten: erst den Token hinterlegen, dann Schritt 2. `wrangler deploy` bricht ab, solange ein Pflicht-Secret fehlt.
 
 ### 2. Worker deployen
 
@@ -40,9 +61,11 @@ npm run check
 npx wrangler deploy
 ```
 
-Direkt nach diesem Schritt ist der Worker erreichbar, antwortet aber auf alles mit **503**, weil die Zugangsprüfung noch nicht eingerichtet ist. Das ist gewollt.
+Wrangler fragt beim ersten Mal nach, weil der Worker zuletzt über die API geändert wurde (Platzhalter). Mit Ja bestätigen: Der echte Stand ersetzt den Platzhalter, die Secrets bleiben.
 
-### 3. Cloudflare Access einrichten
+Auf einem frischen Konto ohne die Einrichtung oben antwortet der Worker nach diesem Schritt auf alles mit **503**, bis Schritt 3 und 4 erledigt sind. Das ist gewollt.
+
+### 3. Cloudflare Access einrichten (für `vc.activi.io` erledigt)
 
 Einmalig: Zero Trust → Integrations → Identity providers → „One-time PIN“ hinzufügen ([Doku](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/)).
 
@@ -53,7 +76,7 @@ Dann je nach Adresse ([Doku](https://developers.cloudflare.com/workers/configura
 
 Danach in der Access-Anwendung unter „Additional settings“ den **Application Audience (AUD) Tag** kopieren. Die Team-Domain hat die Form `https://<team-name>.cloudflareaccess.com`.
 
-### 4. Secrets setzen
+### 4. Secrets setzen (für `vc.activi.io` bis auf `AIRTABLE_TOKEN` erledigt)
 
 Jeder Befehl fragt den Wert ab; nichts davon in die Shell-Historie oder ins Repo schreiben.
 
