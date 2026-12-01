@@ -23,6 +23,12 @@ Fixed 2026-12-01 (lead-core `2026-12-01.1`, workflow updated in n8n, not yet re-
 - F6 stays open: the Apify node returns no run cost; would need an extra API call.
 - Also fixed: `cleanText` no longer uses unicode escapes (they were corrupted when pushing code through the n8n API).
 
+Second test run (2026-12-01 11:13): F1–F4 confirmed in Airtable (Neumann & Pohle → rechtsnah; DIS → personaldienstleister; DB, EDEKA, Salzgitter, ODDO BHF → konzern_verbund; size 251+ → zu_gross; contact name without street). No duplicate postings.
+
+| # | Problem | Fix |
+| --- | --- | --- |
+| F7 ✅ | Company without PLZ/phone/domain was created twice on re-run (Mesa Parts GmbH, second record `needs_review`) | `groupCompanies`: same key and no PLZ on either side → same company (`name_no_plz`); differing PLZ still `needs_review`. lead-core `2026-12-01.2`, n8n updated. Duplicate record deleted with owner approval; posting link was already on the original record. |
+
 ## 2. Remaining backlog
 
 | Item | Status | Needs |

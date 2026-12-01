@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-01.1';
+const LEAD_CORE_VERSION = '2026-12-01.2';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -164,6 +164,17 @@ function groupCompanies(postings, existing) {
       || (phone && byPhone[phone]);
     const via = hit ? ((p.company_website_domain && byDomain[p.company_website_domain] === hit) ? 'domain' : (p.company_key && p.postal_code && byKeyPlz[p.company_key + '|' + p.postal_code] === hit) ? 'name_plz' : 'phone') : '';
     let c = hit;
+    let viaNoPlz = '';
+    if (!c && p.company_key && !p.postal_code) {
+      // Same name and neither side has a postal code: no evidence they differ -> same company.
+      // (A differing postal code still goes to needs_review below.)
+      const same = (byKey[p.company_key] || []).filter((x) => !x.postal_code);
+      if (same.length === 1) {
+        c = same[0];
+        viaNoPlz = 'name_no_plz';
+        if (!c.match) { c.match = viaNoPlz; companies.push(c); }
+      }
+    }
     if (!c) {
       const candidates = (p.company_key && byKey[p.company_key]) || [];
       c = { id: '', existing: false, company_key: p.company_key, name: p.company_name, postal_code: p.postal_code, website_domain: p.company_website_domain, phones: [], postings: [], sources: [], match: 'new', needs_review_with: candidates.length ? (candidates[0].id || candidates[0].name) : '' };

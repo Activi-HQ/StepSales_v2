@@ -458,3 +458,32 @@ def test_stellenanzeigen_contact_is_cleaned() -> None:
         "contact_lastname": "Musterstr",
     }
     assert call(f"mapApifyItem('stellenanzeigen', {js(item)}).contact_name") == "Herr Test"
+
+
+def test_same_name_both_without_plz_is_same_company() -> None:
+    # Fund aus dem 2. Testlauf: gleiche Firma ohne PLZ/Telefon/Domain wurde doppelt angelegt.
+    existing = [{"id": "recCOMPTEST00009", "name": "TEST Mesa GmbH", "postal_code": ""}]
+    p = posting(
+        company_name="TEST Mesa GmbH",
+        company_key="testmesa",
+        postal_code="",
+        company_website_domain="",
+        contact_phone="",
+    )
+    res = call(f"groupCompanies({js([p])}, {js(existing)})")
+    assert len(res) == 1
+    assert res[0]["id"] == "recCOMPTEST00009" and res[0]["match"] == "name_no_plz"
+    assert res[0]["status"] == "ok"
+
+
+def test_same_name_different_plz_still_needs_review() -> None:
+    existing = [{"id": "recCOMPTEST00009", "name": "TEST Mesa GmbH", "postal_code": "79853"}]
+    p = posting(
+        company_name="TEST Mesa GmbH",
+        company_key="testmesa",
+        postal_code="",
+        company_website_domain="",
+        contact_phone="",
+    )
+    res = call(f"groupCompanies({js([p])}, {js(existing)})")
+    assert res[0]["id"] == "" and res[0]["status"] == "needs_review"
