@@ -1,6 +1,6 @@
 # ADR-0019: Monitoring-Dashboard, Alerts und tägliche Prüfung
 
-- **Status:** Vorgeschlagen. Vom Owner entschieden (Chat 2026-12-01) sind nur die Punkte unter „Entschieden“; die Architektur ist ein Vorschlag von Claude.
+- **Status:** Akzeptiert für die Punkte unter „Entschieden“, darunter seit 2026-12-01, 21:59 CET der Aufbau des Dashboards in zwei Stufen (Owner im Chat). Die Punkte unter „Vorschlag“ sind weiter offen.
 - **Datum:** 2026-12-01
 - **Issue:** #63 (Dashboard Stufe 1), #64 (Alerts), #67 (Dashboard Stufe 2), #61 (Fehler-Log), #71 (Telegram-Bot)
 
@@ -14,12 +14,15 @@ Der Betrieb verteilt sich auf LiveKit Cloud, n8n, Airtable und künftig Stripe. 
 2. **Alerts** gehen per **E-Mail und Telegram**.
 3. Die **Zahl paralleler Leitungen** ist dort sichtbar und einstellbar: im Test 1 bis 3, später höher.
 4. Eine **tägliche Prüfung** stellt fest, was erledigt ist, was offen ist und ob Erledigtes richtig erledigt wurde.
+5. Das Dashboard wird in **zwei Stufen** gebaut (bestätigt 2026-12-01, 21:59 CET):
+   - **Stufe 1 (#63):** kleine Web-App auf Cloudflare, die nur Airtable liest. Dort liegen Leads, Anrufe, Angebote, Zahlungen und Config bereits; dazu die Tabelle „Fehler-Log“ (#61). Zugang nur mit Login für Denis und Adel.
+   - **Stufe 2 (#67):** Live-Daten direkt aus LiveKit, n8n und Stripe.
+
+   Freigegeben ist damit die Bauweise. Online gestellt wird erst nach einem eigenen „bestätige“ (AGENTS.md §4).
 
 ## Vorschlag (Claude, noch nicht bestätigt)
 
-- **Stufe 1:** kleine Web-App auf Cloudflare, die nur Airtable liest. Dort liegen Leads, Anrufe, Angebote, Zahlungen und Config bereits. Neu ist eine Tabelle „Fehler-Log“, in die jeder Workflow schreibt.
-- **Stufe 2:** Live-Daten direkt aus LiveKit, n8n und Stripe.
-- Zugriff nur mit Login; Schlüssel nur serverseitig.
+- Schlüssel nur serverseitig; Art des Logins noch offen.
 - Die Leitungszahl bleibt ein Wert in `Config` (`max_parallel_calls`) mit harter Obergrenze; hochgesetzt wird erst bei stabil niedriger Fehlerquote.
 - Ein gemeinsamer n8n-Baustein „Alert“ schreibt ins Fehler-Log und sendet E-Mail und Telegram.
 - Die tägliche Prüfung läuft als geplante Claude-Aufgabe, nur lesend, gegen die GitHub-Issues, den Code auf `main` und die in n8n und Airtable gespeicherten Stände.
