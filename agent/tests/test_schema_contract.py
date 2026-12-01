@@ -44,3 +44,23 @@ def test_agent_names_match_lead_agent_choices() -> None:
     names = set(AGENT_NAMES.values())
     assert names == allowed
     assert names == _choices(_schema(), "Anrufe", "Agent")
+
+
+def test_lead_intelligence_tables_match_lead_core() -> None:
+    schema = _schema()
+    names = {t["name"] for t in schema["tables"]}
+    assert {"Firmen", "Stellenanzeigen", "Quell-Läufe"} <= names
+    # Quellen in Airtable = freigegebene Quellen in lead-core.js (D2)
+    lib = SCHEMA_PATH.parents[1] / "n8n" / "workflows" / "src" / "lib" / "lead-core.js"
+    if lib.exists():
+        import re
+
+        sources = set(
+            re.findall(
+                r"'(\w+)'",
+                re.search(r"SOURCES = \[(.*?)\]", lib.read_text(encoding="utf-8")).group(1),
+            )
+        )
+        assert _choices(schema, "Stellenanzeigen", "Quelle") == sources
+    assert "eligible" in _choices(schema, "Leads", "Eligibility Status")
+    assert "possible_reach_gap" in _choices(schema, "Firmen", "Signale")
