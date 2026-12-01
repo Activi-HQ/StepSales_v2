@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- Soll-Plan 2026-12-01 (#74): ADR-0016 (Wiederwahl bei Nichterreichen), ADR-0017 (Marke StepSales, Vertragspartner Step2Job GmbH), ADR-0018 (Rechnung, Zahlung, Onboarding), ADR-0019 (Monitoring, vorgeschlagen). Owner-Entscheidungen 18–25 und Ticket-Zuordnung (#58–#73) in `docs/PLAN.md`. Label `owner:*` in AGENTS.md.
 - Claude-Code-Leitplanken (#39): `.claude/settings.json` mit `deny`/`ask`-Regeln für die Freigabe-pflichtigen Aktionen aus AGENTS.md §4. Live-Tests laden `.env` per `uv run --env-file` nur noch für den Testprozess.
 - Lead-Pilot (#36): ADR-0014 mit Owner-Entscheidungen (kimeta + meinestadt über Apify, bundesweit) und Berufsfilter aus Indeed Hiring Lab (CC BY 4.0). Filterentwurf `n8n/workflows/config/berufsfilter.json`.
 - GPT-Live optional direkt über OpenAI mit eigenem Key: `STEPSALES_GPTLIVE_BACKEND=openai` und `OPENAI_API_KEY` (#30, ADR-0013).

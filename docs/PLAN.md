@@ -101,6 +101,64 @@ Lead-Status aus `docs/agent-pack/05`: new → reached → qualified → proposal
 
 Stand 2026-11-30: Design in `docs/lead-intelligence/`. Airtable-Tabellen Firmen, Stellenanzeigen, Quell-Läufe und neue Leads-/Anrufe-Felder sind angelegt (leer, von keinem Workflow genutzt). Backlog T1–T12 in `docs/lead-intelligence/IMPLEMENTATION_PLAN.md`.
 
+## Soll-Plan 2026-12-01
+
+Abgleich Soll gegen Ist am 2026-12-01 (GitHub, n8n und Airtable live gelesen). An diesem Tag waren alle elf StepSales-Workflows in n8n inaktiv.
+
+### Entscheidungen (von Denis, 2026-12-01)
+
+| # | Thema | Entscheidung |
+| --- | --- | --- |
+| 18 | Aufgabentracker | GitHub-Issues dieses Repos; jedes Ticket trägt genau ein Label `owner:claude`, `owner:adel` oder `owner:denis` |
+| 19 | Warteliste | Freigegebene Leads werden als Warteliste nacheinander abtelefoniert; freie Leitungen werden sofort neu belegt (#59) |
+| 20 | Parallele Leitungen | Im Test 1 bis 3, später höher; gut überwachbar und einstellbar (#59, [ADR-0019](adr/0019-monitoring-dashboard-und-alerts.md)) |
+| 21 | Nichterreichen | 2 Versuche pro Tag, 2 Tage pro Woche, 3 Wochen, danach inaktiv ([ADR-0016](adr/0016-wiederwahl-bei-nichterreichen.md)) |
+| 22 | Rückruf | Nach Woche, Tag oder Tag mit Uhrzeit; Auslösung abgesichert, kein Rückruf geht verloren (#60) |
+| 23 | Marke und Vertragspartner | „StepSales, eine Marke der Step2Job GmbH“; Rechnungssteller Step2Job GmbH, Berlin ([ADR-0017](adr/0017-marke-stepsales-vertragspartner-step2job.md)) |
+| 24 | Zahlung und Onboarding | Rechnung mit Zahlungsziel und Sofortzahlung; Zahlungsprüfung; danach Abfrageliste aus Airtable; Veröffentlichung vorerst manuell durch den Owner ([ADR-0018](adr/0018-rechnung-zahlung-und-onboarding.md)) |
+| 25 | Monitoring | Dashboard für Denis und Adel, Alerts per E-Mail und Telegram, tägliche Prüfung ([ADR-0019](adr/0019-monitoring-dashboard-und-alerts.md), Architektur vorgeschlagen) |
+
+Entscheidung 23 präzisiert Entscheidung 6.
+
+### Tickets
+
+| Kürzel | Issue | Owner | Inhalt |
+| --- | --- | --- | --- |
+| C1 | #58 | Claude | No-Answer-Regel |
+| C2 | #59 | Claude | Dispatcher: sofort nachfüllen, Leitungszahl mit Obergrenze |
+| C3 | #60 | Claude | Rückruf absichern |
+| C4 | #61 | Claude | Airtable: Abfrageliste, Fehler-Log, Status „inaktiv“ |
+| C5 | #20 | Claude | Stripe: Rechnung, Sofortzahlung, Webhook, Abgleich |
+| C6 | #62 | Claude | Ablauf nach Zahlung |
+| C7 | #63 | Claude | Dashboard Stufe 1 |
+| C8 | #64 | Claude | Alerts und Fehler-Log |
+| C9 | #65 | Claude | Inbound-Workflow als Quelldatei ins Repo |
+| C10 | #66 | Claude | Mail-Vorlagen und Rechnungstext |
+| C11 | #67 | Claude | Dashboard Stufe 2 |
+| A1 | #68 | Adel | Agent-Prompt je Lead-Quelle, Markennennung |
+| A2 | #69 | Adel | Inbound-Agent |
+| A3 | #18 | Adel | SIP-Trunk |
+| A4 | #19 | Adel | Deploy beider Agents, Runbooks |
+| A5 | #40, #41 | Adel | CI, LiveKit-Docs-MCP |
+| D1 | #70 | Denis | USt-IdNr. und Rechnungsangaben |
+| D2 | #20 | Denis | Stripe-Zugang bzw. Test-Schlüssel in n8n-Credentials |
+| D3 | #71 | Denis | Telegram-Bot |
+| D4 | #9 | Denis | Berliner Rufnummer, sipgate |
+| D5 | #8 | Denis | Paketinhalte |
+| D6 | #72 | Denis | Inhalte der Abfrageliste |
+| D7 | #73 | Denis | Offene Vorschläge entscheiden |
+| D8 | #4 | Denis | Langfuse, DSGVO |
+| D9 | #21 | Denis | Freigaben und Pilot |
+
+Reihenfolge: #58, #59, #60, #61, #65, #66, #68 und #40 brauchen keine Zulieferung. #63 und #64 folgen auf #61. #20 und #62 warten auf #70 und den Stripe-Zugang. Echte Anrufe sind erst nach #9, #18 und #19 möglich.
+
+### Befunde aus dem Abgleich
+
+- `n8n/workflows/src/agent-tools.ts` ist hinter der in n8n gespeicherten Version zurück (Wiederwahl-Logik fehlt im Repo, siehe [ADR-0016](adr/0016-wiederwahl-bei-nichterreichen.md) und #58).
+- Für „StepSales – Inbound“ gibt es in `n8n/workflows/src/` keine Quelldatei (#65).
+- Die Lead-Quelle wird als `quelle_portal` an den Agenten übergeben; ob der Prompt sie nutzt, ist nicht verifiziert (#68).
+- Nicht geprüft am 2026-12-01: Deploy-Stand in LiveKit Cloud, Inhalt der Tabelle `Config`, n8n-Ausführungen.
+
 ## Offene Punkte
 
 00. **Lead-Pilot (#36, [ADR-0014](adr/0014-lead-pilot-quellen-und-berufsfilter.md)):** Quellen stellenanzeigen.de (Haupt) + StepStone (Ergänzung) über Apify (HTTP Request), bundesweit, Lead = KMU 10–249 + Telefon (Name optional), Berufsfilter aus Indeed Hiring Lab. Suchbegriffe freigegeben (2026-11-27). Offen: Apify-Plan (Owner erhöht kurz vor Start), n8n-Credential, danach Pakete und Portale (#8).
