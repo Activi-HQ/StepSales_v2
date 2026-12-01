@@ -2,7 +2,7 @@
 
 Gemeinsame Sicht für Denis und Adel auf den Betrieb. Stufe 1 liest **nur Airtable** und ändert nichts ([ADR-0019](../docs/adr/0019-monitoring-dashboard-und-alerts.md), Issue #63). Live-Daten aus LiveKit, n8n und Stripe kommen mit Stufe 2 (#67).
 
-- **Stand:** 2026-12-01, 22:45 CET. Gebaut und lokal geprüft. Adresse `https://vc.activi.io` und Cloudflare Access sind eingerichtet; dort läuft bis zum ersten Deploy ein Platzhalter (503). Schritte und Stand in [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md).
+- **Stand:** 2026-12-01, 23:00 CET. Läuft auf `https://vc.activi.io` hinter Cloudflare Access (erster Deploy 2026-12-01, 22:51 CET). Betrieb, Zugang und Prüfergebnisse in [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md).
 - **Laufzeit:** Cloudflare Worker mit statischen Dateien. Der Worker läuft vor jeder Datei (`run_worker_first`).
 - **Zugang:** Cloudflare Access (Einmal-Code per E-Mail) davor; der Worker prüft das Access-Token zusätzlich selbst und lässt nur Adressen aus `ALLOWED_EMAILS` durch.
 
@@ -105,5 +105,6 @@ Fehlt `TEAM_DOMAIN`, `POLICY_AUD` oder `ALLOWED_EMAILS`, antwortet der Worker au
 ## Bekannte Grenzen
 
 - Der Zwischenspeicher gilt je Worker-Instanz. Bei mehreren Instanzen kann es mehr als einen Abruf pro Minute geben. Mit zwei Nutzern unkritisch.
-- Die Tests laufen in Node, nicht in der Workers-Laufzeit. Zusätzlich wurde der Worker lokal mit `wrangler dev` geprüft (Nachweise im PR zu #63).
+- Die Tests laufen in Node, nicht in der Workers-Laufzeit. Zusätzlich wurde der Worker lokal mit `wrangler dev` und nach dem ersten Deploy auf `vc.activi.io` geprüft (Runbook).
+- Die Oberfläche hat keinen automatischen Browser-Test; sie wurde von Hand angesehen.
 - `package.json` legt `ws` per `overrides` auf 8.23.0 fest: Wrangler bringt über miniflare 8.21.0 mit, dafür meldet `npm audit` eine Lücke (GHSA-37g9-w4hg-h9qr). Betrifft nur die lokale Entwicklung. Kann entfallen, sobald Wrangler eine behobene Version mitbringt.

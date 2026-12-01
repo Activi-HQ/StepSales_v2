@@ -130,7 +130,7 @@ Entscheidung 23 präzisiert Entscheidung 6.
 | C4 | #61 | Claude | Airtable: Abfrageliste, Fehler-Log, Status „inaktiv“ |
 | C5 | #20 | Claude | Stripe: Rechnung, Sofortzahlung, Webhook, Abgleich |
 | C6 | #62 | Claude | Ablauf nach Zahlung |
-| C7 | #63 | Claude | Dashboard Stufe 1 (gebaut in `dashboard/`, nicht deployt) |
+| C7 | #63 | Claude | Dashboard Stufe 1 (`dashboard/`, läuft seit 2026-12-01 auf `vc.activi.io`) |
 | C8 | #64 | Claude | Alerts und Fehler-Log |
 | C9 | #65 | Claude | Inbound-Workflow als Quelldatei ins Repo |
 | C10 | #66 | Claude | Mail-Vorlagen und Rechnungstext |
