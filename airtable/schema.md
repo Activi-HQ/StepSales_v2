@@ -3,7 +3,7 @@
 - **Base-ID:** `appLXW1HK6fe213yO` (Workspace `wsp776xCeBFbhigym` „Workspace“)
 - **Maschinenlesbar mit allen Feld-IDs:** [`schema.json`](schema.json).
 - **Feldnamen sind Schnittstelle:** Die n8n-Airtable-Nodes lesen und schreiben Felder per **Name** (Formeln ebenso). Ein Feld umzubenennen erfordert eine Änderung der Workflows in `n8n/workflows/` ([ADR-0012](../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)).
-- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md))
+- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md)); Abfrageliste und Fehler-Log 2026-12-01 (Issue #61). `schema.json` enthält die zwei neuen Tabellen; die übrigen Tabellen sind auf dem Stand vom 2026-11-30.
 - **Entscheidungen:** [ADR-0004](../docs/adr/0004-airtable-und-n8n-als-system-of-record.md), [ADR-0006](../docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0009](../docs/adr/0009-pakete-in-airtable.md), [ADR-0010](../docs/adr/0010-mail-und-kalender-konfigurierbar.md)
 
 ## Beziehungen
@@ -37,6 +37,8 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Firmen | `tbl2TL3aK8ttn5hGe` | Eine Firma über alle Quellen: Dedupe-Schlüssel, Ausschlüsse, Signale, Firmen-DNC | Lead-Adapter (T5), Signale (T7) |
 | Stellenanzeigen | `tblEVbozkKuuTfN13` | Eine Anzeige je Quelle (Datenvertrag v1), Herkunft, Kontakt nur aus der Anzeige, kein Volltext | Lead-Adapter (T5) |
 | Quell-Läufe | `tbl0K4k27sAczQhtM` | Ein Abruf je Quelle (Apify-Run): Status, Mengen, Kosten, Fehler | Lead-Adapter (T5) |
+| Abfrageliste | `tblqlb06TtNLtURqr` | Fragen an den Kunden nach der Zahlung, damit die Stellenanzeige veröffentlicht werden kann | Owner (manuell); gelesen von „Nach Zahlung“ (#62) |
+| Fehler-Log | `tbl4Bi56YZstrhe6i` | Fehler, Warnungen und wichtige Ereignisse aller Workflows und Agents | n8n-Baustein „Alert“ (#64); gelesen vom Dashboard (#63) |
 
 ## Status-Werte
 
@@ -57,6 +59,9 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Stellenanzeigen.Quelle, Quell-Läufe.Quelle | stellenanzeigen · stepstone · indeed |
 | Stellenanzeigen.Sprache | de · en · unbekannt (nur de wird verarbeitet) |
 | Quell-Läufe.Status | running · succeeded · failed · partial |
+| Abfrageliste.Typ | text_kurz · text_lang · datei · auswahl · ja_nein · datum · url · email · telefon |
+| Fehler-Log.Stufe | info · warn · error · critical (error und critical lösen einen Alert aus) |
+| Fehler-Log.Quelle | n8n · agent · stripe · dashboard · sonstige |
 
 ## Regeln für n8n (verbindlich)
 
@@ -86,6 +91,21 @@ Regeln:
 13. **Datenminimierung:** Kein Anzeigen-Volltext in Airtable; Kontaktdaten nur aus der Anzeige (ADR-0014 F1). Löschfrist offen (Owner-Entscheidung D5).
 
 Die neuen Tabellen sind leer und werden von noch keinem Workflow beschrieben.
+
+## Onboarding und Monitoring (ADR-0018, ADR-0019, angelegt 2026-12-01, Issue #61)
+
+**Abfrageliste** – Felder: `Frage` (Primärfeld), `Reihenfolge`, `Typ`, `Pflicht`, `Aktiv`, `Hilfetext`, `Auswahloptionen` (nur für Typ `auswahl`, eine Option je Zeile), `Platzhalter`.
+
+**Fehler-Log** – Felder: `Kurztext` (Primärfeld), `Zeit`, `Stufe`, `Quelle`, `Workflow`, `Meldung`, `Lead-ID`, `Call-ID`, `Ausführungs-ID`, `Alert gesendet`, `Erledigt`, `Erledigt von`, `Testdaten`, `Geschrieben am`.
+
+Regeln:
+
+14. **Abfrageliste gehört dem Owner:** Er pflegt die Zeilen direkt in Airtable. Workflows lesen nur Zeilen mit `Aktiv` = an, sortiert nach `Reihenfolge`, und kennen keine einzelne Frage beim Namen.
+15. **Platzhalter sperrt den Echtbetrieb:** Solange eine aktive Frage `Platzhalter` = an hat, gibt es kein Onboarding für Leads ohne `Testdaten` (wie Regel 3 bei den Paketen).
+16. **Fehler-Log ohne Links:** `Lead-ID` und `Call-ID` sind Textfelder. Ein Log-Eintrag darf im Fehlerfall nie an einer ungültigen Verknüpfung scheitern.
+17. **Fehler-Log ohne Geheimnisse:** keine Secrets, keine Gesprächsinhalte, keine Kontaktdaten von Leads; nur IDs.
+
+Stand 2026-12-01: Die Abfrageliste enthält 7 Zeilen, alle `Platzhalter` = an (Entwurf von Claude, Inhalte liefert der Owner, #72). Das Fehler-Log ist leer. Kein Workflow liest oder schreibt die Tabellen.
 
 ## Config-Schlüssel
 
@@ -133,4 +153,6 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 
 - Paketinhalte (#8), Anzeigenummer (#9), Mail-Signatur/Impressum, Löschfrist Transkripte (#4).
 - Feld für bisherige Kanäle/Portale des Kunden fehlt (`qualify_lead.current_channels` wird derzeit ignoriert).
+- Lead-Zustand „inaktiv“ nach drei Wochen ohne Kontakt ([ADR-0016](../docs/adr/0016-wiederwahl-bei-nichterreichen.md)): noch nicht in `Leads.Status` angelegt. Der Wert und sein Name werden mit der Wiederwahl-Regel festgelegt (#58); die Auswahl in Airtable entsteht beim ersten Schreiben mit `typecast`.
+- Inhalte der Abfrageliste (#72).
 - Airtable-Token für n8n: Owner legt einen Personal Access Token mit Zugriff nur auf diese Base an und hinterlegt ihn als n8n-Credential (Stufe 3).

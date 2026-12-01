@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- Airtable (#61): Tabellen „Abfrageliste“ (7 Platzhalter-Fragen, vom Owner pflegbar, ADR-0018) und „Fehler-Log“ (ADR-0019) angelegt; `airtable/schema.md` und `schema.json` nachgezogen. Noch von keinem Workflow genutzt.
 - Soll-Plan 2026-12-01 (#74): ADR-0016 (Wiederwahl bei Nichterreichen), ADR-0017 (Marke StepSales, Vertragspartner Step2Job GmbH), ADR-0018 (Rechnung, Zahlung, Onboarding), ADR-0019 (Monitoring, vorgeschlagen). Owner-Entscheidungen 18–25 und Ticket-Zuordnung (#58–#73) in `docs/PLAN.md`. Label `owner:*` in AGENTS.md.
 - Claude-Code-Leitplanken (#39): `.claude/settings.json` mit `deny`/`ask`-Regeln für die Freigabe-pflichtigen Aktionen aus AGENTS.md §4. Live-Tests laden `.env` per `uv run --env-file` nur noch für den Testprozess.
 - Lead-Pilot (#36): ADR-0014 mit Owner-Entscheidungen (kimeta + meinestadt über Apify, bundesweit) und Berufsfilter aus Indeed Hiring Lab (CC BY 4.0). Filterentwurf `n8n/workflows/config/berufsfilter.json`.
