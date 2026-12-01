@@ -16,7 +16,7 @@ import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from .call_context import CallContext
+from .call_context import INFERENCE_SIGNALS, CallContext
 from .config import Settings
 
 _WOCHENTAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
@@ -68,6 +68,21 @@ def lead_block(ctx: CallContext) -> str:
         clean = safe_field(value, max_len)
         if clean:
             lines.append(f"- {label}: {clean}")
+    facts = [f for f in ctx.facts if safe_field(f.text)]
+    if facts:
+        lines.append("- Belegte Fakten aus Anzeigen:")
+        for f in facts:
+            meta = ", ".join(x for x in (safe_field(f.source, 40), safe_field(f.seen, 20)) if x)
+            lines.append(f"  - {safe_field(f.text)}" + (f" ({meta})" if meta else ""))
+    facts_signals = [s for s in ctx.signals if s not in INFERENCE_SIGNALS]
+    if facts_signals:
+        lines.append(f"- Signale (belegt): {', '.join(facts_signals)}")
+    guesses = [s for s in ctx.signals if s in INFERENCE_SIGNALS]
+    if guesses:
+        lines.append(
+            f"- Vermutung (nicht belegt, nur als offene Frage verwenden, nie behaupten): "
+            f"{', '.join(guesses)}"
+        )
     lines.append("LEAD-DATEN>>>")
     return "\n".join(lines)
 

@@ -136,6 +136,12 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         logger.error("invalid dispatch metadata: %s", exc)
         ctx.shutdown("invalid metadata")
         return
+    logger.info(
+        "call strategy",
+        extra={"strategy_id": call.strategy_id, "prompt_version": call.prompt_version},
+    )
+    for warning in call.context_warnings:
+        logger.warning("lead context: %s", warning)
     if (settings.test_calls_only or settings.web_test) and not call.test:
         logger.error("Nur Testanrufe erlaubt, Auftrag ist kein Testanruf – kein Anruf")
         ctx.shutdown("test calls only")
