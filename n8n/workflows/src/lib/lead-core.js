@@ -180,3 +180,81 @@ function groupCompanies(postings, existing) {
     status: c.needs_review_with ? 'needs_review' : 'ok', needs_review_with: c.needs_review_with,
   }));
 }
+
+// ---- T7: recruitment signals and score (contract §3, §5; owner D4 = proposed values) ----
+
+const SIGNAL_RULES_VERSION = '2026-11-30.1';
+const SIGNAL_DAYS = { active: 14, longRunning: 30, recurringGap: 30 };
+const SCORE_WEIGHTS = { active_recruiting: 30, multiple_openings: 15, multi_platform: 15, long_running: 15, shortage_occupation: 15, contact_name: 10 };
+
+function daysBetween(a, b) {
+  const da = Date.parse(a);
+  const db = Date.parse(b);
+  if (Number.isNaN(da) || Number.isNaN(db)) return null;
+  return Math.floor((db - da) / 86400000);
+}
+
+function titleKey(title) {
+  return foldUmlauts(cleanText(title)).replace(/\((?:m|w|d|x|f|gn|all)(?:\s*\/\s*(?:m|w|d|x|f))*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function matchesShortage(title, terms) {
+  const t = ' ' + titleKey(title) + ' ';
+  return (terms || []).some((term) => { const k = titleKey(term); return k && t.includes(k); });
+}
+
+// postings: [{source, title, published_at, first_seen_at, last_seen_at, online, source_url, fetched_at, contact_name}]
+// opts: { now: ISO string (required), shortageTerms: [] }
+// Returns [{id, kind: 'fact'|'inference', evidence: [{source_url, fetched_at}]}] – never invents data.
+function extractSignals(postings, opts) {
+  const now = opts && opts.now;
+  if (!now) throw new Error('extractSignals: now fehlt');
+  const ps = (postings || []).filter((p) => p && p.source_url);
+  const ev = (list) => list.map((p) => ({ source_url: p.source_url, fetched_at: p.fetched_at || '' }));
+  const seenAt = (p) => p.last_seen_at || p.fetched_at || '';
+  const startAt = (p) => p.published_at || p.first_seen_at || '';
+  const live = ps.filter((p) => p.online !== false && daysBetween(seenAt(p), now) !== null && daysBetween(seenAt(p), now) <= SIGNAL_DAYS.active);
+  const out = [];
+  const add = (id, kind, list) => { if (list.length) out.push({ id, kind, evidence: ev(list) }); };
+
+  add('active_recruiting', 'fact', live);
+  const byTitle = {};
+  for (const p of live) { const k = titleKey(p.title); if (k) (byTitle[k] = byTitle[k] || []).push(p); }
+  if (Object.keys(byTitle).length >= 2) add('multiple_openings', 'fact', Object.values(byTitle).map((l) => l[0]));
+  const bySource = {};
+  for (const p of ps) (bySource[p.source] = bySource[p.source] || []).push(p);
+  if (Object.keys(bySource).length >= 2) add('multi_platform', 'fact', Object.values(bySource).map((l) => l[0]));
+
+  const allByTitle = {};
+  for (const p of ps) { const k = titleKey(p.title); if (k) (allByTitle[k] = allByTitle[k] || []).push(p); }
+  const recurring = [];
+  for (const list of Object.values(allByTitle)) {
+    const starts = list.map(startAt).filter(Boolean).sort();
+    for (let i = 1; i < starts.length; i += 1) {
+      const gap = daysBetween(starts[i - 1], starts[i]);
+      if (gap !== null && gap >= SIGNAL_DAYS.recurringGap) { recurring.push(...list); break; }
+    }
+  }
+  add('recurring', 'fact', recurring);
+
+  const longRunning = live.filter((p) => { const d = daysBetween(startAt(p), now); return d !== null && d >= SIGNAL_DAYS.longRunning; });
+  add('long_running', 'fact', longRunning);
+  add('shortage_occupation', 'fact', ps.filter((p) => matchesShortage(p.title, opts.shortageTerms)));
+  add('regional_board', 'fact', ps.filter((p) => p.source === 'meinestadt'));
+  add('career_page_direct', 'fact', ps.filter((p) => p.source === 'careerpage'));
+  // Inference only: phrase as a question in calls, never as a claim (SALES_STRATEGY_DESIGN §4).
+  if (longRunning.length && Object.keys(bySource).length === 1) add('possible_reach_gap', 'inference', longRunning);
+  return out;
+}
+
+// Score is prioritization only and never overrides eligibility (contract §4/§5).
+function scoreLead(signals, postings) {
+  const ids = new Set((signals || []).map((s) => s.id));
+  let score = 0;
+  const parts = [];
+  for (const [id, w] of Object.entries(SCORE_WEIGHTS)) {
+    const hit = id === 'contact_name' ? (postings || []).some((p) => cleanText(p.contact_name)) : ids.has(id);
+    if (hit) { score += w; parts.push(id); }
+  }
+  return { score: Math.min(score, 100), parts, version: SIGNAL_RULES_VERSION };
+}
