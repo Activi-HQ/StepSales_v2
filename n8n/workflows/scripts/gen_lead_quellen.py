@@ -26,8 +26,8 @@ def terms() -> list[str]:
     return out
 
 
-def render(sources: dict | None = None) -> str:
-    tpl = (ROOT / "templates" / "lead-quellen.template.ts").read_text(encoding="utf-8")
+def render(sources: dict | None = None, template: str = "lead-quellen") -> str:
+    tpl = (ROOT / "templates" / f"{template}.template.ts").read_text(encoding="utf-8")
     lib = (ROOT / "src" / "lib" / "lead-core.js").read_text(encoding="utf-8").replace("\r\n", "\n")
     if sources is None:
         sources = json.loads((ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
@@ -47,6 +47,7 @@ def render(sources: dict | None = None) -> str:
 
 
 if __name__ == "__main__":
-    target = ROOT / "src" / "lead-quellen.ts"
-    target.write_text(render(), encoding="utf-8", newline="\n")
-    print(f"geschrieben: {target}")
+    for name in ("lead-quellen", "leads-aus-firmen"):
+        target = ROOT / "src" / f"{name}.ts"
+        target.write_text(render(template=name), encoding="utf-8", newline="\n")
+        print(f"geschrieben: {target}")

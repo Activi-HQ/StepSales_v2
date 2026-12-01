@@ -34,7 +34,7 @@ Second test run (2026-12-01 11:13): F1–F4 confirmed in Airtable (Neumann & Poh
 | Item | Status | Needs |
 | --- | --- | --- |
 | Re-run test after F1–F4 | open | user clicks Execute |
-| Lead creation from Firmen/Stellenanzeigen with eligibility (`evaluateEligibility` → Leads: Status, Gründe, Rechtsgrundlage, Firma link, Wählbar = aus) | open | local work + new/updated n8n workflow (approval) |
+| Lead creation from Firmen/Stellenanzeigen with eligibility (`evaluateEligibility` → Leads: Status, Gründe, Rechtsgrundlage, Firma link, Wählbar = aus) | in progress: `buildLeadRows` (lead-core `2026-12-01.3`) + workflow "StepSales – Leads aus Firmen" (`templates/leads-aus-firmen.template.ts`), tests in `test_lead_creation.py`; new leads only eligible/needs_review, always Wählbar = aus; known leads only get eligibility/strategy/score/link | create in n8n (inactive), first manual run |
 | T11 strategy/prompt version logged in Anrufe via `log_call_outcome` | open | local work + Agent-Tools workflow update (approval) |
 | Switch test mode off → normal run (~4 $) | open | after F1–F5 and owner OK |
 | Indeed: small test whether `misceres/indeed-scraper` supports DE | open | owner OK (cost) |
