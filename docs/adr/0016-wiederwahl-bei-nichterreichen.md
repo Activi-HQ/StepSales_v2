@@ -26,18 +26,30 @@ Der Quelltext `n8n/workflows/src/agent-tools.ts` enthält diese Wellen-Logik am 
 5. Rückrufe und Zweittermine sind davon nicht betroffen; sie behalten ihre eigene Planung und Priorität.
 6. Alle Werte stehen in der Airtable-Tabelle `Config` und sind ohne Deploy änderbar.
 
+Ergänzt und freigegeben vom Owner am 2026-12-01, 21:02 CET (Kommentare in #58):
+
+7. **Tag 1** ist der Tag der Freigabe; gezählt wird der Tag des ersten Wählversuchs, weil es am Lead kein Freigabedatum gibt. **Tag 2** ist der übernächste Werktag.
+8. Die „Woche“ ist ein **7-Tage-Zyklus ab Tag 1**, keine Kalenderwoche. Drei Zyklen.
+9. Die zwei Versuche eines Tages liegen in **verschiedenen Zeitfenstern** aus `Config.retry_slots`; die Fenster wechseln je Zyklus:
+
+| Zyklus | Versuch 1 | Versuch 2 |
+| --- | --- | --- |
+| 1 | 09:00–11:30 | 13:00–15:00 |
+| 2 | 13:00–15:00 | 15:00–16:45 |
+| 3 | 09:00–11:30 | 15:00–16:45 |
+
+Umsetzung (Entwurf von Claude, über `Config` änderbar): `retry_cycles` 3, `retry_cycle_days` 7, `retry_day_gap_workdays` 2, `retry_cycle_windows` `0+1,1+2,0+2`, Mindestabstand zwischen den zwei Versuchen eines Tages `retry_min_gap_minutes` 90. Passt der zweite Versuch nicht mehr ins Fenster, folgt er am nächsten Anruftag im selben Fenster. Verzögert sich ein Versuch, verschieben sich die folgenden Tage mit. Der Lead-Zustand heißt `inactive` und wird nur gesetzt, wenn der Lead noch `new` oder `reached` ist; weiter fortgeschrittene Leads behalten ihren Status und werden nur gesperrt.
+
 ## Konsequenzen
 
 - Bis zu 12 statt 5 Versuche je Lead. Mehr Erreichte, aber mehr Anrufe je Lead und höheres Risiko, dass sich Angerufene belästigt fühlen.
-- Die 20-Stunden-Sperre je Telefonnummer im Dispatcher verhindert heute einen zweiten Versuch am selben Tag und muss angepasst werden, ohne die Sperre gegen Doppelwahl über mehrere Leads zu verlieren.
-- Neuer Lead-Zustand „inaktiv“ (#61); der Dispatcher darf ihn nicht wählen.
+- Die 20-Stunden-Sperre je Telefonnummer im Dispatcher gilt nur zwischen verschiedenen Leads mit derselben Nummer. Ein zweiter Versuch am selben Tag für denselben Lead ist damit möglich; der Dispatcher bleibt hier unverändert. (Korrektur vom 2026-12-01: Die erste Fassung dieses ADR behauptete, die Sperre verhindere das.)
+- Neuer Lead-Zustand `inactive` (#58). Der Dispatcher wählt ihn nicht, weil `Wählbar` aus ist und `Versuche` die Obergrenze erreicht hat.
 - Vor dem Umbau wird der Quelltext der Agent-Tools mit der Version in n8n abgeglichen (#58).
 - Die Erreichquote je Versuch wird gemessen (Dashboard, [ADR-0019](0019-monitoring-dashboard-und-alerts.md)), damit die Grenze später mit Daten überprüft werden kann.
 
-Noch nicht entschieden (in #58 zu klären, nichts davon erfinden):
+Noch nicht entschieden:
 
-- Abstand zwischen den zwei Versuchen eines Tages
-- welche zwei Wochentage, fest oder wechselnd
 - ob ein inaktiver Lead bei einer neuen Stellenanzeige derselben Firma wieder anrufbar wird (#73)
 
 ## Verworfene Alternativen

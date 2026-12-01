@@ -44,7 +44,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 
 | Feld | Werte |
 | --- | --- |
-| Leads.Status | new · reached · qualified · proposal_pending · second_call_scheduled · negotiating · verbally_closed · payment_pending · paid · onboarding_pending · fulfilled · closed_lost · no_fit · dnc |
+| Leads.Status | new · reached · qualified · proposal_pending · second_call_scheduled · negotiating · verbally_closed · payment_pending · paid · onboarding_pending · fulfilled · closed_lost · no_fit · dnc · inactive (nach drei Zyklen nicht erreicht, [ADR-0016](../docs/adr/0016-wiederwahl-bei-nichterreichen.md); entsteht in Airtable beim ersten Schreiben) |
 | Leads.Nächster Schritt | closed · second_appointment_booked · offer_promised · material_promised · callback_agreed · no_fit · no_interest (agent-pack/02) |
 | Anrufe.Ergebnis | wie „Nächster Schritt“ + dnc_requested · wrong_person · voicemail · no_answer · failed |
 | Angebote.Status | draft · sent · accepted · payment_pending · paid · rejected · expired |
@@ -116,8 +116,15 @@ Stand 2026-12-01: Die Abfrageliste enthält 7 Zeilen, alle `Platzhalter` = an (E
 | timezone | Europe/Berlin | |
 | call_days | 1,2,3,4,5 | Mo–Fr |
 | call_window_start / _end | 09:00 / 17:00 | Anrufbeginn-Fenster |
-| max_attempts | 3 | Versuche ohne Gespräch |
-| retry_hours | 24 | Abstand zwischen Versuchen |
+| max_attempts | 12 (in Airtable am 2026-12-01 noch 5) | Obergrenze der Wählversuche; wirksam ist höchstens `retry_cycles` × 4 |
+| retry_hours | 24 | Vorläufiger nächster Versuch beim Reservieren, bis das Anrufergebnis eintrifft |
+| retry_slots | 09:00-11:30,13:00-15:00,15:00-16:45 | Zeitfenster für Wiederwahl, Index 0–2 = `Leads.Slot` |
+| retry_cycles | 3 (Standard im Code, Schlüssel optional) | Zahl der 7-Tage-Zyklen ([ADR-0016](../docs/adr/0016-wiederwahl-bei-nichterreichen.md)) |
+| retry_cycle_days | 7 (Standard im Code) | Länge eines Zyklus in Tagen |
+| retry_day_gap_workdays | 2 (Standard im Code) | Anruftage zwischen Tag 1 und Tag 2 eines Zyklus |
+| retry_cycle_windows | 0+1,1+2,0+2 (Standard im Code) | Fensterpaar je Zyklus für den ersten und zweiten Versuch eines Tages |
+| retry_min_gap_minutes | 90 (Standard im Code) | Mindestabstand zwischen den zwei Versuchen eines Tages |
+| retry_wave_size, retry_wave_pause_days, retry_wave2_gap_days | 3, 7, 2 | Alte Wellen-Regel; vom Quelltext nicht mehr gelesen, in n8n bis zur Übernahme der neuen Regel noch wirksam |
 | max_parallel_calls | 1 | Gleichzeitige Anrufe |
 | max_call_seconds | 600 | Harte Gesprächsgrenze |
 | ab_split_gptlive_percent | 50 | A/B-Anteil GPT-Live |
@@ -153,6 +160,6 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 
 - Paketinhalte (#8), Anzeigenummer (#9), Mail-Signatur/Impressum, Löschfrist Transkripte (#4).
 - Feld für bisherige Kanäle/Portale des Kunden fehlt (`qualify_lead.current_channels` wird derzeit ignoriert).
-- Lead-Zustand „inaktiv“ nach drei Wochen ohne Kontakt ([ADR-0016](../docs/adr/0016-wiederwahl-bei-nichterreichen.md)): noch nicht in `Leads.Status` angelegt. Der Wert und sein Name werden mit der Wiederwahl-Regel festgelegt (#58); die Auswahl in Airtable entsteht beim ersten Schreiben mit `typecast`.
+- `Config.max_attempts` steht in Airtable noch auf 5. Der Wert wird zusammen mit der Übernahme der neuen Wiederwahl-Regel nach n8n auf 12 gesetzt (#58), nicht vorher: Solange n8n die alte Regel fährt, würde 12 dort zwölf Versuche nach altem Muster bedeuten.
 - Inhalte der Abfrageliste (#72).
 - Airtable-Token für n8n: Owner legt einen Personal Access Token mit Zugriff nur auf diese Base an und hinterlegt ihn als n8n-Credential (Stufe 3).

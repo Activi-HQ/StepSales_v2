@@ -532,7 +532,13 @@ def test_dnc_outcome_locks_lead(agent_tools_src: str) -> None:
     assert dup["_response"]["data"]["already_logged"] is True
 
 
-def _no_answer(agent_tools_src: str, attempts: int, **config: str) -> dict[str, Any]:
+def _no_answer(
+    agent_tools_src: str,
+    attempts: int,
+    start: str = CALL["Start"],
+    status: str = "new",
+    **config: str,
+) -> dict[str, Any]:
     code = extract_js(agent_tools_src, "Outcome: decide")
     req = dict(REQ)
     req.update(
@@ -542,7 +548,9 @@ def _no_answer(agent_tools_src: str, attempts: int, **config: str) -> dict[str, 
         args={"outcome": "no_answer", "summary": "keine Antwort", "technical": True},
     )
     lead = dict(LEAD)
-    lead["Versuche"] = attempts
+    lead.update(Versuche=attempts, Status=status)
+    call = dict(CALL)
+    call["Start"] = start
     return first_json(
         run_node(
             code,
@@ -550,44 +558,102 @@ def _no_answer(agent_tools_src: str, attempts: int, **config: str) -> dict[str, 
                 "Validate request": [req],
                 "Load config": config_rows(timezone="Europe/Berlin", **config),
                 "Get lead": [lead],
-                "Find call": [dict(CALL)],
+                "Find call": [call],
             },
         )
     )
 
 
-def test_no_answer_plans_next_call_day_in_next_slot(agent_tools_src: str) -> None:
-    # Anruf Do 26.11.2026 10:00 Berlin (Fenster 0)
-    # -> nächster Anruftag Fr 27.11., Fenster 1 (13:00-15:00)
+def _between(value: str, low: str, high: str) -> bool:
+    return low <= value <= high
+
+
+# ADR-0016. Der Testanruf beginnt Do 26.11.2026 10:00 Berlin.
+# Fenster: 0 = 09:00-11:30, 1 = 13:00-15:00, 2 = 15:00-16:45 (Berlin = UTC+1).
+
+
+def test_no_answer_second_try_same_day_in_other_window(agent_tools_src: str) -> None:
     out = _no_answer(agent_tools_src, attempts=1)
     lead = out["_lead"]
     assert lead["Slot"] == 1
     assert "Wählbar" not in lead
+    assert "Status" not in lead
     assert lead["Reserviert bis"] is None
-    assert "2026-11-27T12:00:00.000Z" <= lead["Nächster Versuch"] <= "2026-11-27T13:12:00.000Z"
+    assert _between(
+        lead["Nächster Versuch"], "2026-11-26T12:00:00.000Z", "2026-11-26T13:12:00.000Z"
+    )
     assert out["_response"]["data"]["next_attempt"] == lead["Nächster Versuch"]
 
 
-def test_no_answer_after_first_wave_pauses_and_avoids_used_weekdays(
-    agent_tools_src: str,
-) -> None:
-    # Welle Di-Mi-Do, 7 Tage Pause -> Do 03.12. wäre ein schon genutzter Wochentag, also Fr 04.12.
-    out = _no_answer(agent_tools_src, attempts=3)
-    assert out["_lead"]["Nächster Versuch"].startswith("2026-12-04T")
-    assert out["_lead"]["Slot"] == 1
+def test_no_answer_second_call_day_is_two_workdays_later(agent_tools_src: str) -> None:
+    # Do -> übernächster Werktag ist Mo 30.11., wieder im ersten Fenster des Zyklus
+    lead = _no_answer(agent_tools_src, attempts=2)["_lead"]
+    assert lead["Slot"] == 0
+    assert _between(
+        lead["Nächster Versuch"], "2026-11-30T08:00:00.000Z", "2026-11-30T09:30:00.000Z"
+    )
 
 
-def test_no_answer_locks_lead_after_max_attempts(agent_tools_src: str) -> None:
-    out = _no_answer(agent_tools_src, attempts=5)
+def test_no_answer_next_cycle_starts_seven_days_after_first_day(agent_tools_src: str) -> None:
+    # Tag 2 = Do 26.11., also Tag 1 = Di 24.11.; nächster Zyklus Di 01.12., Fenster 1 und 2
+    cycle2 = _no_answer(agent_tools_src, attempts=4)["_lead"]
+    assert cycle2["Slot"] == 1
+    assert _between(
+        cycle2["Nächster Versuch"], "2026-12-01T12:00:00.000Z", "2026-12-01T13:12:00.000Z"
+    )
+    # dritter Zyklus: zuerst vormittags, zweiter Versuch spätnachmittags
+    cycle3 = _no_answer(agent_tools_src, attempts=8)["_lead"]
+    assert cycle3["Slot"] == 0
+    assert cycle3["Nächster Versuch"].startswith("2026-12-01T0")
+    cycle3_second = _no_answer(agent_tools_src, attempts=9)["_lead"]
+    assert cycle3_second["Slot"] == 2
+    assert _between(
+        cycle3_second["Nächster Versuch"],
+        "2026-11-26T14:00:00.000Z",
+        "2026-11-26T15:03:00.000Z",
+    )
+
+
+def test_no_answer_second_try_keeps_minimum_gap(agent_tools_src: str) -> None:
+    # 2. Zyklus, erster Versuch 14:50 Berlin -> zweiter frühestens 90 Min. später (16:20)
+    late = _no_answer(agent_tools_src, attempts=5, start="2026-11-26T13:50:00.000Z")
+    assert late["_lead"]["Nächster Versuch"] == "2026-11-26T15:20:00.000Z"
+    assert late["_lead"]["Slot"] == 2
+    # passt der Abstand nicht mehr ins Fenster, dann am nächsten Anruftag im selben Fenster
+    over = _no_answer(agent_tools_src, attempts=5, start="2026-11-26T15:30:00.000Z")
+    assert _between(
+        over["_lead"]["Nächster Versuch"],
+        "2026-11-27T14:00:00.000Z",
+        "2026-11-27T15:03:00.000Z",
+    )
+
+
+def test_no_answer_skips_blocked_days(agent_tools_src: str) -> None:
+    # Mo 30.11. gesperrt -> übernächster Werktag nach Do ist Di 01.12.
+    lead = _no_answer(agent_tools_src, attempts=2, sperrtage="2026-11-30")["_lead"]
+    assert lead["Nächster Versuch"].startswith("2026-12-01T")
+
+
+def test_no_answer_makes_lead_inactive_after_three_cycles(agent_tools_src: str) -> None:
+    assert "Wählbar" not in _no_answer(agent_tools_src, attempts=11)["_lead"]
+
+    out = _no_answer(agent_tools_src, attempts=12)
     lead = out["_lead"]
     assert lead["Wählbar"] is False
     assert lead["Slot"] is None
-    assert "Nach 5 Versuchen" in lead["Fehlernotiz"]
+    assert lead["Status"] == "inactive"
+    assert "Nach 12 Versuchen" in lead["Fehlernotiz"]
     assert "Nächster Versuch" not in lead
     assert out["_response"]["data"]["next_attempt"] is None
 
-    configured = _no_answer(agent_tools_src, attempts=3, max_attempts="3")
-    assert configured["_lead"]["Wählbar"] is False
+    # ein kleinerer Config-Wert begrenzt früher; ein größerer hebt die 3 Zyklen nicht auf
+    assert _no_answer(agent_tools_src, attempts=5, max_attempts="5")["_lead"]["Wählbar"] is False
+    assert _no_answer(agent_tools_src, attempts=12, max_attempts="50")["_lead"]["Wählbar"] is False
+
+    # ein weiter fortgeschrittener Lead behält seinen Status und wird nur gesperrt
+    offer = _no_answer(agent_tools_src, attempts=12, status="proposal_pending")["_lead"]
+    assert offer["Wählbar"] is False
+    assert "Status" not in offer
 
 
 def test_validate_request_accepts_inbound_agent(agent_tools_src: str) -> None:
