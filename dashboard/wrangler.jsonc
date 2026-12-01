@@ -4,8 +4,11 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-20",
   "compatibility_flags": ["nodejs_compat"],
-  // Vorschau-Adressen wären zusätzliche Hostnamen ohne eigene Access-Anwendung.
+  // Erreichbar nur unter der eigenen Domain; dort steht Cloudflare Access davor.
+  // workers.dev und Vorschau-Adressen wären zusätzliche Hostnamen ohne eigene Access-Anwendung.
+  "workers_dev": false,
   "preview_urls": false,
+  "routes": [{ "pattern": "vc.activi.io", "custom_domain": true }],
   "assets": {
     "directory": "./public/",
     "binding": "ASSETS",
