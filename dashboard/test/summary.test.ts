@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildSummary } from '../src/summary.ts';
+import { buildSummary, lineLimits } from '../src/summary.ts';
 import type { Call, ErrorRow, Lead, Offer, Payment, Raw } from '../src/types.ts';
 
 // Dienstag, 2026-12-01, 10:00 Uhr in Berlin (UTC+1).
@@ -61,13 +61,38 @@ test('Leitungen: belegt zählt laufende Reservierungen, unabhängig vom Filter',
     NOW,
     'real',
   );
-  assert.deepEqual(s.lines, { configured: 3, busy: 2, free: 1 });
+  assert.deepEqual(s.lines, { configured: 3, requested: 3, hardLimit: 3, busy: 2, free: 1 });
 });
 
 test('Leitungen: frei wird nie negativ', () => {
   const cfg = { ...CONFIG, max_parallel_calls: '1' };
   const s = buildSummary(raw({ config: cfg, leads: [lead({ reservedUntil: iso(10) }), lead({ reservedUntil: iso(10) })] }), NOW, 'all');
-  assert.deepEqual(s.lines, { configured: 1, busy: 2, free: 0 });
+  assert.deepEqual(s.lines, { configured: 1, requested: 1, hardLimit: 3, busy: 2, free: 0 });
+});
+
+test('Leitungen: Obergrenze wie im Dispatcher (Standard 3, nie über 20)', () => {
+  // Dieselben Fälle wie agent/tests/test_n8n_workflows.py::test_gate_caps_lines_at_hard_limit.
+  const cases: [Record<string, string>, number, number][] = [
+    [{}, 1, 3],
+    [{ max_parallel_calls: '3' }, 3, 3],
+    [{ max_parallel_calls: '5' }, 3, 3],
+    [{ max_parallel_calls: '5', max_parallel_hard_limit: '10' }, 5, 10],
+    [{ max_parallel_calls: '40', max_parallel_hard_limit: '50' }, 20, 20],
+    [{ max_parallel_calls: '0' }, 0, 3],
+    [{ max_parallel_calls: '2', max_parallel_hard_limit: '0' }, 0, 0],
+    [{ max_parallel_calls: '-4' }, 0, 3],
+    [{ max_parallel_calls: 'viele' }, 1, 3],
+    [{ max_parallel_calls: '3', max_parallel_hard_limit: 'x' }, 3, 3],
+    [{ max_parallel_calls: '2.9' }, 2, 3],
+  ];
+  for (const [cfg, configured, hardLimit] of cases) {
+    const limits = lineLimits(cfg);
+    assert.equal(limits.configured, configured, JSON.stringify(cfg));
+    assert.equal(limits.hardLimit, hardLimit, JSON.stringify(cfg));
+  }
+  const { max_parallel_calls: _unset, ...withoutLines } = CONFIG;
+  const s = buildSummary(raw({ config: { ...withoutLines, max_parallel_calls: '5' }, leads: [lead({ reservedUntil: iso(10) })] }), NOW, 'all');
+  assert.deepEqual(s.lines, { configured: 3, requested: 5, hardLimit: 3, busy: 1, free: 2 });
 });
 
 test('Warteliste: jeder Ausschlussgrund aus Schema-Regel 2 und 10 sperrt den Lead', () => {

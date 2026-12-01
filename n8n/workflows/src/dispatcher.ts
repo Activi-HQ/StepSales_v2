@@ -1,4 +1,4 @@
-import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n8n/workflow-sdk';
+import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workflow-sdk';
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
@@ -8,13 +8,23 @@ const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedRes
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
-const COND = { caseSensitive: true, leftValue: '', typeValidation: 'strict' };
 
 const every2min = trigger({
   type: 'n8n-nodes-base.scheduleTrigger',
   version: 1.4,
   config: { name: 'Every 2 min (Mo-Fr 8-18)', parameters: { rule: { interval: [{ field: 'cronExpression', expression: '*/2 8-17 * * 1-5' }] }, misfirePolicy: 'skip' } },
   output: [{ json: { timestamp: '2026-11-26T10:00:00.000+01:00' } }]
+});
+
+const onCallEnded = trigger({
+  type: 'n8n-nodes-base.executeWorkflowTrigger',
+  version: 1.3,
+  config: {
+    name: 'On call ended',
+    notes: 'Sofort-Lauf: "StepSales – Agent-Tools" ruft den Dispatcher nach einem gespeicherten Anrufergebnis auf, damit eine frei gewordene Leitung nicht bis zum nächsten Takt leer bleibt (ADR-0020). Die übergebenen Daten werden nicht verwendet; der Lauf liest alles neu.',
+    parameters: { inputSource: 'passthrough' }
+  },
+  output: [{ json: { id: 'recTESTLEAD000001' } }]
 });
 
 const loadConfig = node({
@@ -67,10 +77,24 @@ if (now < windowStart || now > lastStart) return [];
 if (!/^[A-Za-z0-9]{8,64}$/.test(cfg.livekit_api_key || '')) throw new Error('Config livekit_api_key fehlt oder ungültig – Dispatcher wählt nicht');
 const placeholders = $('Find placeholder packages').all().map((i) => flat(i.json)).filter((r) => r.id).length > 0;
 const testOnly = cfg.test_mode !== 'false' || placeholders || !cfg.anzeigenummer;
+// Leitungen: Wunsch aus max_parallel_calls, gedeckelt durch max_parallel_hard_limit (Standard 3: im Test 1 bis 3).
+// Über 20 geht es auch per Config nicht. Die 20 sind ein Vorschlag (ADR-0020), mehr erst nach Messung und Code-Änderung.
+const num = (v, d) => { const n = Number(v === undefined || v === '' ? d : v); return Number.isFinite(n) ? Math.floor(n) : d; };
+const hardLimit = Math.min(20, Math.max(0, num(cfg.max_parallel_hard_limit, 3)));
+const wanted = Math.max(0, num(cfg.max_parallel_calls, 1));
+const maxParallel = Math.min(wanted, hardLimit);
 return [{ json: {
+  // Beginn dieses Laufs und Wartezeit vor dem Lesen der Reservierungen (ADR-0020). Die Wartezeit hängt
+  // nur von der Leitungszahl ab, damit gleichzeitig laufende Dispatcher dieselbe verwenden: 8 s bei einer
+  // Leitung, 10 s bei drei. Je Leitung kommen zwei Airtable-Aufrufe dazu (lesen, schreiben); gerechnet ist
+  // mit knapp einer Sekunde je Aufruf. Das ist eine Annahme, keine Messung.
+  started_at: DateTime.now().toUTC().toISO(),
+  settle_seconds: Math.max(8, 4 + 2 * maxParallel),
   test_only: testOnly,
   max_attempts: Math.max(1, Number(cfg.max_attempts || 12)),
-  max_parallel: Math.max(0, Number(cfg.max_parallel_calls || 1)),
+  max_parallel: maxParallel,
+  max_parallel_wanted: wanted,
+  max_parallel_hard_limit: hardLimit,
   ab_split: Math.min(100, Math.max(0, Number(cfg.ab_split_gptlive_percent || 50))),
   max_call_seconds: Math.max(60, Number(cfg.max_call_seconds || 600)),
   retry_hours: Math.max(1, Number(cfg.retry_hours || 24)),
@@ -81,7 +105,7 @@ return [{ json: {
 } }];`
     }
   },
-  output: [{ json: { test_only: true, max_attempts: 3, max_parallel: 1, ab_split: 50, max_call_seconds: 600, retry_hours: 24, livekit_api_key: 'APIxxxxxxxxxxxx', livekit_http_url: 'https://stepsalesv2-walghbs5.livekit.cloud' } }]
+  output: [{ json: { started_at: '2026-11-26T09:00:00.000Z', settle_seconds: 8, test_only: true, max_attempts: 3, max_parallel: 1, max_parallel_wanted: 1, max_parallel_hard_limit: 3, ab_split: 50, max_call_seconds: 600, retry_hours: 24, livekit_api_key: 'APIxxxxxxxxxxxx', livekit_http_url: 'https://stepsalesv2-walghbs5.livekit.cloud' } }]
 });
 
 const findActive = node({
@@ -219,6 +243,11 @@ const verify = node({
       mode: 'runOnceForAllItems',
       jsCode: `const g = $('Gate').first().json;
 const now = DateTime.now();
+// Zeitbudget (ADR-0020): Hat der Lauf bis hierher schon mehr als die halbe Wartezeit gebraucht, reserviert er
+// nichts. So bleibt nach einem langsamen Lauf keine Reservierung ohne Anruf stehen; der nächste Lauf versucht es neu.
+const settle = Number(g.settle_seconds) || 8;
+const used = now.diff(DateTime.fromISO(String(g.started_at || ''))).as('seconds');
+if (!(used >= 0 && used <= settle / 2)) return [];
 const out = [];
 $input.all().forEach((item, i) => {
   const r = Object.assign({ id: item.json.id }, item.json.fields || item.json);
@@ -239,6 +268,8 @@ $input.all().forEach((item, i) => {
   const u = {
     id: r.id,
     'Reserviert bis': sel.reserve_until,
+    // Eindeutige Kennung dieses Laufs (= Call-ID). Nur wer sie nach der Wartezeit noch vorfindet, wählt.
+    'Reservierung': sel.room,
     'Letzter Versuch': now.toUTC().toISO(),
     'Versuche': sel.attempts,
     'Nächster Versuch': now.plus({ hours: g.retry_hours }).toUTC().toISO(),
@@ -249,7 +280,7 @@ $input.all().forEach((item, i) => {
 return out;`
     }
   },
-  output: [{ json: { id: 'recTESTLEAD000001', 'Reserviert bis': '2026-11-26T09:20:00.000Z', Versuche: 1 } }]
+  output: [{ json: { id: 'recTESTLEAD000001', 'Reserviert bis': '2026-11-26T09:20:00.000Z', Reservierung: 'call-TESTLEAD000001-abc123', Versuche: 1 } }]
 });
 
 const reserve = node({
@@ -263,31 +294,91 @@ const reserve = node({
   output: [{ json: { id: 'recTESTLEAD000001' } }]
 });
 
-const readBack = node({
+const settle = node({
+  type: 'n8n-nodes-base.wait',
+  version: 1.1,
+  config: {
+    name: 'Settle',
+    notes: 'Wartet, bis ein gleichzeitig laufender Dispatcher seine Reservierungen geschrieben hat. Erst danach wird zurückgelesen (ADR-0020).',
+    parameters: { resume: 'timeInterval', amount: expr("{{ $('Gate').first().json.settle_seconds }}"), unit: 'seconds' }
+  },
+  output: [{ json: { id: 'recTESTLEAD000001' } }]
+});
+
+const recheckSwitch = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Read reservation back',
-    parameters: { resource: 'record', operation: 'get', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, id: expr("{{ $('Select calls').item.json.lead_id }}") },
+    name: 'Re-check kill switch',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Liest dial_enabled nach der Wartezeit noch einmal: Wer inzwischen gestoppt hat, bekommt keinen Anruf mehr aus einem laufenden Lauf.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "{Schlüssel}='dial_enabled'", options: { fields: ['Schlüssel', 'Wert'] } },
     credentials: AT
   },
-  output: [{ json: { id: 'recTESTLEAD000001', 'Reserviert bis': '2026-11-26T09:20:00.000Z', Versuche: 1, Agent: 'stepsales-gemini', Firma: 'TEST Musterbau GmbH', Testdaten: true } }]
+  output: [{ json: { id: 'recaVJAccCixYgmwv', 'Schlüssel': 'dial_enabled', 'Wert': 'true' } }]
 });
 
-const confirmed = ifElse({
+const readReservations = node({
+  type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Reservation confirmed?',
+    name: 'Read reservations',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Alle Leads mit laufender Reservierung: die eigenen und die anderer Läufe und laufender Anrufe.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: 'IS_AFTER({Reserviert bis}, NOW())', options: { fields: ['Reserviert bis', 'Reservierung', 'Letzter Versuch', 'Versuche', 'Agent', 'Firma', 'Ansprechpartner', 'Rolle', 'Anzeigen-Titel', 'Quelle Portal', 'Anzeigen-Datum', 'Testdaten'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTLEAD000001', 'Reserviert bis': '2026-11-26T09:20:00.000Z', Reservierung: 'call-TESTLEAD000001-abc123', 'Letzter Versuch': '2026-11-26T09:00:01.000Z', Versuche: 1, Agent: 'stepsales-gemini', Firma: 'TEST Musterbau GmbH', Testdaten: true } }]
+});
+
+const confirm = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Confirm reservation',
+    notes: 'Gibt nur Leads weiter, die noch die Kennung dieses Laufs tragen und innerhalb der Leitungszahl liegen. Alles andere wird nicht gewählt (fail-closed).',
     parameters: {
-      conditions: {
-        options: COND,
-        conditions: [
-          { leftValue: expr("{{ Math.abs(DateTime.fromISO(String(($json.fields || $json)['Reserviert bis'] || '1970-01-01')).toMillis() - DateTime.fromISO($('Select calls').item.json.reserve_until).toMillis()) < 60000 && Number(($json.fields || $json)['Versuche']) === $('Select calls').item.json.attempts && ($json.fields || $json)['Agent'] === $('Select calls').item.json.agent }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }
-        ],
-        combinator: 'and'
-      }
+      mode: 'runOnceForAllItems',
+      jsCode: `// Der Takt und der Sofort-Lauf nach einem Anrufende können gleichzeitig laufen. Airtable kennt kein
+// "schreibe nur, wenn unverändert". Deshalb (ADR-0020): Kennung schreiben, warten, alle Reservierungen lesen.
+// 1. Derselbe Lead: Wer zuletzt schreibt, findet seine Kennung und wählt; der andere findet eine fremde und lässt los.
+// 2. Verschiedene Leads: Alle Läufe sehen dieselbe Liste und ordnen sie gleich (älteste Reservierung zuerst).
+//    Gewählt wird nur, was innerhalb der Leitungszahl liegt. So entstehen nie mehr Anrufe als Leitungen.
+// Beides trägt nur, wenn jeder Lauf vom ersten Lesen bis zum letzten Schreiben kürzer war als die Wartezeit.
+// Ein Lauf, der länger gebraucht hat, kann das nicht garantieren und wählt deshalb nicht.
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const g = $('Gate').first().json;
+const sels = $('Select calls').all().map((i) => i.json);
+const now = DateTime.now();
+const settle = Number(g.settle_seconds) || 8;
+const elapsed = now.diff(DateTime.fromISO(String(g.started_at || ''))).as('seconds');
+if (!(elapsed >= settle && elapsed <= 2 * settle)) return [];
+// Kill-Switch: Seit dem Gate ist die Wartezeit vergangen. Steht dial_enabled nicht mehr auf true, wird nicht gewählt.
+const sw = $('Re-check kill switch').all().map((i) => flat(i.json)).find((r) => r['Schlüssel'] === 'dial_enabled');
+if (!sw || String(sw['Wert'] == null ? '' : sw['Wert']).trim() !== 'true') return [];
+const text = (v) => String(v || '');
+const rows = $input.all().map((i) => flat(i.json))
+  .filter((r) => r.id && r['Reserviert bis'] && DateTime.fromISO(r['Reserviert bis']) > now)
+  .sort((a, b) => text(a['Letzter Versuch']).localeCompare(text(b['Letzter Versuch']))
+    || text(a['Reservierung']).localeCompare(text(b['Reservierung']))
+    || a.id.localeCompare(b.id));
+const out = [];
+rows.forEach((lead, rank) => {
+  if (rank >= g.max_parallel) return;
+  const sel = sels.find((x) => x.lead_id === lead.id);
+  if (!sel) return;
+  const ok = lead['Reservierung'] === sel.room
+    && Number(lead['Versuche']) === sel.attempts
+    && lead['Agent'] === sel.agent
+    && Math.abs(DateTime.fromISO(lead['Reserviert bis']).toMillis() - DateTime.fromISO(sel.reserve_until).toMillis()) < 60000;
+  if (ok) out.push({ json: lead });
+});
+return out;`
     }
-  }
+  },
+  output: [{ json: { id: 'recTESTLEAD000001', 'Reserviert bis': '2026-11-26T09:20:00.000Z', Reservierung: 'call-TESTLEAD000001-abc123', 'Letzter Versuch': '2026-11-26T09:00:01.000Z', Versuche: 1, Agent: 'stepsales-gemini', Firma: 'TEST Musterbau GmbH', Testdaten: true } }]
 });
 
 const findFirstCall = node({
@@ -316,7 +407,7 @@ const MODEL = { 'stepsales-gptlive': 'openai/gpt-live-1', 'stepsales-gemini': 'g
 const sels = $('Select calls').all().map((i) => i.json);
 const firsts = {};
 $('Find first calls').all().map((i) => flat(i.json)).filter((r) => r.id).forEach((r) => { firsts[r.id] = String(r['Zusammenfassung'] || ''); });
-return $('Reservation confirmed?').all().map((item) => {
+return $('Confirm reservation').all().map((item) => {
   const lead = flat(item.json);
   const sel = sels.find((x) => x.lead_id === lead.id);
   if (!sel) throw new Error('Auswahl zu Lead ' + lead.id + ' fehlt');
@@ -456,11 +547,14 @@ const stopRun = node({
   }
 });
 
-const note = sticky('## StepSales – Dispatcher\nAlle 2 Min. (Europe/Berlin). Wählt nur bei Config.dial_enabled = true, in den Anrufzeiten, außerhalb Config.sperrtage.\nTestbetrieb (test_mode, Platzhalter-Paket oder leere anzeigenummer): nur Leads mit Testdaten.\nReservierung fail-closed: frisch lesen, prüfen, reservieren, zurücklesen.\nA/B: Leads.Agent wird beim ersten Wählen gesetzt und nie geändert.\nn8n dispatcht nur; der Agent wählt selbst. Jeder Dispatch-Fehler stoppt das Wählen (Fehler-Stopp).\nRunbook: docs/runbooks/kill-switch.md', [every2min, loadConfig, gate], { color: 4 });
+const note = sticky('## StepSales – Dispatcher\nAlle 2 Min. (Europe/Berlin) und sofort nach jedem Anrufende (Aufruf aus Agent-Tools). Wählt nur bei Config.dial_enabled = true, in den Anrufzeiten, außerhalb Config.sperrtage.\nLeitungen: max_parallel_calls, gedeckelt durch max_parallel_hard_limit (Standard 3, nie über 20).\nTestbetrieb (test_mode, Platzhalter-Paket oder leere anzeigenummer): nur Leads mit Testdaten.\nReservierung fail-closed: frisch lesen, prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen neu lesen. Gewählt wird nur, was die eigene Kennung trägt und innerhalb der Leitungszahl liegt (ADR-0020).\nA/B: Leads.Agent wird beim ersten Wählen gesetzt und nie geändert.\nn8n dispatcht nur; der Agent wählt selbst. Jeder Dispatch-Fehler stoppt das Wählen (Fehler-Stopp).\nRunbook: docs/runbooks/kill-switch.md', [every2min, onCallEnded, loadConfig, gate], { color: 4 });
 
 export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .add(every2min)
   .to(loadConfig)
+  .add(onCallEnded)
+  .to(loadConfig)
+  .add(loadConfig)
   .to(findPlaceholders)
   .to(gate)
   .to(findActive)
@@ -470,12 +564,19 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .to(reread)
   .to(verify)
   .to(reserve)
-  .to(readBack)
-  .to(confirmed.onTrue(findFirstCall.to(buildDispatch.to(createCall.to(signToken.to(dispatch))))))
+  .to(settle)
+  .to(recheckSwitch)
+  .to(readReservations)
+  .to(confirm)
+  .to(findFirstCall)
+  .to(buildDispatch)
+  .to(createCall)
+  .to(signToken)
+  .to(dispatch)
   .add(dispatch.onError(failurePayload.to(markFailed.to(stopRun))))
   .add(note)
   .group('Freigabe', [loadConfig, findPlaceholders, gate], { description: 'Kill-Switch, Anrufzeiten, Sperrtage, Testbetrieb.' })
   .group('Auswahl', [findActive, findEligible, findAppointments, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, Priorität und A/B.' })
-  .group('Reservierung', [reread, verify, reserve, readBack, confirmed], { description: 'Frisch lesen, erneut prüfen, reservieren, zurücklesen (fail-closed).' })
+  .group('Reservierung', [reread, verify, reserve, settle, recheckSwitch, readReservations, confirm], { description: 'Frisch lesen, erneut prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen lesen, bestätigen (fail-closed).' })
   .group('Dispatch', [findFirstCall, buildDispatch, createCall, signToken, dispatch], { description: 'Metadaten bauen, Anruf anlegen, kurzlebiges Token, Agent in den Raum schicken.' })
   .group('Bei Fehler', [failurePayload, markFailed, stopRun], { description: 'Lead sperren und mit Fehler enden: Fehler-Stopp schaltet das Wählen ab.' });

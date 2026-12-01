@@ -23,7 +23,7 @@ Der Betrieb verteilt sich auf LiveKit Cloud, n8n, Airtable und künftig Stripe. 
 
 ## Vorschlag (Claude, noch nicht bestätigt)
 
-- Die Leitungszahl bleibt ein Wert in `Config` (`max_parallel_calls`) mit harter Obergrenze; hochgesetzt wird erst bei stabil niedriger Fehlerquote.
+- Die Leitungszahl bleibt ein Wert in `Config` (`max_parallel_calls`) mit harter Obergrenze; hochgesetzt wird erst bei stabil niedriger Fehlerquote. Die Obergrenze ist im Quelltext umgesetzt: [ADR-0020](0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md).
 - Ein gemeinsamer n8n-Baustein „Alert“ schreibt ins Fehler-Log und sendet E-Mail und Telegram.
 - Die tägliche Prüfung läuft als geplante Claude-Aufgabe, nur lesend, gegen die GitHub-Issues, den Code auf `main` und die in n8n und Airtable gespeicherten Stände.
 

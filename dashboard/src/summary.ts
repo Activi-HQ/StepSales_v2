@@ -156,6 +156,24 @@ function inSlot(slots: { from: number; to: number }[], index: number | null, min
   return !slot || (minutes >= slot.from && minutes <= slot.to);
 }
 
+const HARD_LIMIT_DEFAULT = 3;
+const HARD_LIMIT_CEILING = 20;
+
+function wholeNumber(value: string | undefined, fallback: number): number {
+  const n = Number(value === undefined || value === '' ? fallback : value);
+  return Number.isFinite(n) ? Math.floor(n) : fallback;
+}
+
+/**
+ * Leitungszahl wie im Dispatcher (Node "Gate", ADR-0020): Wunsch aus max_parallel_calls,
+ * gedeckelt durch max_parallel_hard_limit (Standard 3) und nie über 20.
+ */
+export function lineLimits(cfg: Record<string, string>): { configured: number; requested: number; hardLimit: number } {
+  const hardLimit = Math.min(HARD_LIMIT_CEILING, Math.max(0, wholeNumber(cfg.max_parallel_hard_limit, HARD_LIMIT_DEFAULT)));
+  const requested = Math.max(0, wholeNumber(cfg.max_parallel_calls, 1));
+  return { configured: Math.min(requested, hardLimit), requested, hardLimit };
+}
+
 export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
   const cfg = raw.config;
   const nowMs = now.getTime();
@@ -164,7 +182,7 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
   const mode = modeOf(raw, local);
 
   // Leitungen sind eine gemeinsame Ressource: immer über alle Leads, unabhängig vom Filter.
-  const configured = Math.max(0, Number(cfg.max_parallel_calls || 1)) || 0;
+  const { configured, requested, hardLimit } = lineLimits(cfg);
   const busy = raw.leads.filter((l) => time(l.reservedUntil) > nowMs).length;
 
   const leads = byScope(raw.leads, scope);
@@ -244,7 +262,7 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
     generatedAt: now.toISOString(),
     dataAt: raw.fetchedAt,
     mode,
-    lines: { configured, busy, free: Math.max(0, configured - busy) },
+    lines: { configured, requested, hardLimit, busy, free: Math.max(0, configured - busy) },
     calls: {
       today: callStats(perDayMap.get(local.date) ?? [], nowMs, stuckAfterMs),
       last7: callStats(week, nowMs, stuckAfterMs),

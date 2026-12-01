@@ -110,8 +110,8 @@ Abgleich Soll gegen Ist am 2026-12-01 (GitHub, n8n und Airtable live gelesen). A
 | # | Thema | Entscheidung |
 | --- | --- | --- |
 | 18 | Aufgabentracker | GitHub-Issues dieses Repos; jedes Ticket trägt genau ein Label `owner:claude`, `owner:adel` oder `owner:denis` |
-| 19 | Warteliste | Freigegebene Leads werden als Warteliste nacheinander abtelefoniert; freie Leitungen werden sofort neu belegt (#59) |
-| 20 | Parallele Leitungen | Im Test 1 bis 3, später höher; gut überwachbar und einstellbar (#59, [ADR-0019](adr/0019-monitoring-dashboard-und-alerts.md)) |
+| 19 | Warteliste | Freigegebene Leads werden als Warteliste nacheinander abtelefoniert; freie Leitungen werden sofort neu belegt (#59, [ADR-0020](adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
+| 20 | Parallele Leitungen | Im Test 1 bis 3, später höher; gut überwachbar und einstellbar (#59, [ADR-0019](adr/0019-monitoring-dashboard-und-alerts.md), Obergrenze in [ADR-0020](adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
 | 21 | Nichterreichen | 2 Versuche pro Tag, 2 Tage pro Woche, 3 Wochen, danach inaktiv ([ADR-0016](adr/0016-wiederwahl-bei-nichterreichen.md)) |
 | 22 | Rückruf | Nach Woche, Tag oder Tag mit Uhrzeit; Auslösung abgesichert, kein Rückruf geht verloren (#60) |
 | 23 | Marke und Vertragspartner | „StepSales, eine Marke der Step2Job GmbH“; Rechnungssteller Step2Job GmbH, Berlin ([ADR-0017](adr/0017-marke-stepsales-vertragspartner-step2job.md)) |
@@ -125,7 +125,7 @@ Entscheidung 23 präzisiert Entscheidung 6.
 | Kürzel | Issue | Owner | Inhalt |
 | --- | --- | --- | --- |
 | C1 | #58 | Claude | No-Answer-Regel |
-| C2 | #59 | Claude | Dispatcher: sofort nachfüllen, Leitungszahl mit Obergrenze |
+| C2 | #59 | Claude | Dispatcher: sofort nachfüllen, Leitungszahl mit Obergrenze. Quelltext und Tests im Repo (2026-12-01); Übernahme nach n8n und neues Feld `Leads.Reservierung` brauchen eine eigene Freigabe |
 | C3 | #60 | Claude | Rückruf absichern |
 | C4 | #61 | Claude | Airtable: Abfrageliste, Fehler-Log, Status „inaktiv“ |
 | C5 | #20 | Claude | Stripe: Rechnung, Sofortzahlung, Webhook, Abgleich |

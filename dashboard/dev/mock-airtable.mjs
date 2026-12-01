@@ -28,7 +28,7 @@ const firma = (n) => `TEST ${pick(BRANCHES)} ${n} ${pick(FORMS)}`;
 function build() {
   const config = Object.entries({
     dial_enabled: 'true', test_mode: 'true', timezone: 'Europe/Berlin', call_days: '1,2,3,4,5,6,7',
-    call_window_start: '00:00', call_window_end: '23:59', max_parallel_calls: '3', max_attempts: '12', max_call_seconds: '600',
+    call_window_start: '00:00', call_window_end: '23:59', max_parallel_calls: '3', max_parallel_hard_limit: '3', max_attempts: '12', max_call_seconds: '600',
     retry_slots: '00:00-23:59', anzeigenummer: '', livekit_api_key: 'APIMOCKKEY0001',
   }).map(([k, v], i) => ({ id: id('CFG', i), fields: { Schlüssel: k, Wert: v } }));
 
