@@ -31,7 +31,7 @@ Ein neuer Top-Level-Ordner für das Dashboard braucht nach AGENTS.md §3 dieses 
 
 ## Umsetzung Stufe 1 (Claude, 2026-12-01, Issue #63)
 
-Gebaut, lokal geprüft, nicht deployt. Einzelheiten in [`dashboard/README.md`](../../dashboard/README.md).
+Gebaut, geprüft und seit 2026-12-01, 22:51 CET auf `https://vc.activi.io` ausgeliefert (Adresse und Deploy-Freigabe: Owner im Chat, 22:38 CET). Einzelheiten in [`dashboard/README.md`](../../dashboard/README.md), Betrieb in [`docs/runbooks/dashboard.md`](../runbooks/dashboard.md).
 
 - **Cloudflare Worker mit statischen Dateien**, ohne Framework und ohne Build-Schritt. Der Worker läuft vor jeder Datei.
 - **Doppelte Zugangsprüfung:** Access meldet an; der Worker prüft das Access-Token selbst (Aussteller, Anwendung, Signatur) und zusätzlich eine eigene Adressliste. Fehlt die Einrichtung, bleibt alles gesperrt. Grund: Ein Fehler in der Access-Regel allein darf das Dashboard nicht öffnen. `ctx.access` steht bei Workern mit statischen Dateien nicht zur Verfügung ([Cloudflare-Doku](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)), deshalb die Prüfung des Headers nach der [Doku „Validate JWTs“](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).

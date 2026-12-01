@@ -1,6 +1,6 @@
 # Runbook: Dashboard „Kommandozentrale“ (Stufe 1)
 
-- **Stand:** 2026-12-01, 22:45 CET. Adresse, Access und Zugangs-Secrets sind eingerichtet (Abschnitt „Was eingerichtet ist“). Unter der Adresse läuft noch ein Platzhalter, der immer 503 antwortet. Offen: Airtable-Token (Schritt 1) und der Deploy des echten Stands (Schritt 2).
+- **Stand:** 2026-12-01, 23:00 CET. Das Dashboard läuft auf `https://vc.activi.io` (erster Deploy durch den Owner am 2026-12-01, 22:51 CET, Version `15526c77`). Dieses Runbook wurde dabei einmal ausgeführt; Abweichungen sind eingearbeitet.
 - **Adresse:** `https://vc.activi.io` (Entscheidung des Owners im Chat, 2026-12-01, 22:38 CET).
 - **Freigabe:** Deploy nur nach „bestätige“ des Owners (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
 - **Code und Hintergründe:** [`dashboard/README.md`](../../dashboard/README.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
@@ -16,14 +16,24 @@
 
 | Was | Stand |
 | --- | --- |
-| Worker `stepsales-dashboard` | angelegt mit einem Platzhalter (immer 503), bis Schritt 2 gelaufen ist |
+| Worker `stepsales-dashboard` | zuerst als Platzhalter (immer 503) angelegt, seit 22:51 CET der echte Stand |
 | Adresse `vc.activi.io` | als eigene Domain am Worker, mit Zertifikat; `workers.dev` und Vorschau-Adressen aus |
 | Access-Anwendung „StepSales Kommandozentrale (vc.activi.io)“ | Self-hosted, Anmeldung nur per Einmal-Code, Sitzung 24 Stunden |
 | Access-Regel „StepSales Dashboard – Zugang“ | wiederverwendbare Regel, lässt genau zwei Adressen zu (Denis, Adel); die Adressen stehen nur in Cloudflare |
 | Secrets `TEAM_DOMAIN`, `POLICY_AUD`, `ALLOWED_EMAILS` | gesetzt |
-| Secret `AIRTABLE_TOKEN` | **fehlt**, legt der Owner an (Schritt 1) |
+| Secret `AIRTABLE_TOKEN` | vom Owner hinterlegt (eigener Token nur mit Leserecht) |
 
-Geprüft von außen: `/`, `/app.js` und `/api/summary` leiten ohne Anmeldung zur Access-Anmeldeseite weiter.
+Geprüft nach dem ersten Deploy (2026-12-01, 22:53 CET):
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `/`, `/app.js`, `/styles.css`, `/api/summary` ohne Anmeldung, auch mit gefälschtem Token-Header und per POST | Weiterleitung zur Access-Anmeldeseite |
+| `workers.dev`-Adresse | 404 |
+| Anmeldung des Owners mit Einmal-Code | Dashboard mit Datenstand und eigener Adresse |
+| Zahlen gegen Airtable | 6 Leads im Status „new“, keiner wählbar; `dial_enabled` false → „Gestoppt“; 1 Leitung; `max_attempts` 5; kein Anruf in 7 Tagen; Fehler-Log leer: stimmt überein |
+| Workers-Logs | `airtable_refresh` mit `ok: true`, 7 Anfragen; kein `access_denied` |
+
+Bekannte Kleinigkeit: `/favicon.ico` antwortet 404 (kein Symbol hinterlegt).
 
 Die Sitzungsdauer von 24 Stunden ist eine Annahme von Claude und in der Access-Anwendung änderbar.
 
@@ -46,7 +56,7 @@ Hinterlegen ([Cloudflare-Anleitung](https://developers.cloudflare.com/workers/co
 1. Cloudflare-Dashboard → Workers & Pages → `stepsales-dashboard` → Settings.
 2. Unter „Variables and Secrets“ auf „Add“.
 3. Type „Secret“, Variable name `AIRTABLE_TOKEN`, Value: der Token.
-4. „Deploy“.
+4. Im selben Fenster auf „Deploy“. Dieser Knopf speichert nur das Secret; er ist nicht der Deploy aus Schritt 2.
 
 Der Token gehört nur an diese Stelle: nicht in den Chat, nicht ins Repo, nicht in ein Issue.
 
@@ -61,7 +71,7 @@ npm run check
 npx wrangler deploy
 ```
 
-Wrangler fragt beim ersten Mal nach, weil der Worker zuletzt über die API geändert wurde (Platzhalter). Mit Ja bestätigen: Der echte Stand ersetzt den Platzhalter, die Secrets bleiben.
+Wrangler meldet, wenn die Einstellungen am Worker von `wrangler.jsonc` abweichen (beim ersten Deploy wegen des Platzhalters, später nach jeder Änderung im Cloudflare-Dashboard), und fragt „Would you like to continue?“. Mit Ja bestätigen: Der Stand aus dem Repo gilt, die Secrets bleiben. Ist Wrangler nicht angemeldet, öffnet es den Browser zur Anmeldung im Cloudflare-Konto.
 
 Auf einem frischen Konto ohne die Einrichtung oben antwortet der Worker nach diesem Schritt auf alles mit **503**, bis Schritt 3 und 4 erledigt sind. Das ist gewollt.
 
