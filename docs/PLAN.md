@@ -116,7 +116,7 @@ Abgleich Soll gegen Ist am 2026-12-01 (GitHub, n8n und Airtable live gelesen). A
 | 22 | Rückruf | Nach Woche, Tag oder Tag mit Uhrzeit; Auslösung abgesichert, kein Rückruf geht verloren (#60) |
 | 23 | Marke und Vertragspartner | „StepSales, eine Marke der Step2Job GmbH“; Rechnungssteller Step2Job GmbH, Berlin ([ADR-0017](adr/0017-marke-stepsales-vertragspartner-step2job.md)) |
 | 24 | Zahlung und Onboarding | Rechnung mit Zahlungsziel und Sofortzahlung; Zahlungsprüfung; danach Abfrageliste aus Airtable; Veröffentlichung vorerst manuell durch den Owner ([ADR-0018](adr/0018-rechnung-zahlung-und-onboarding.md)) |
-| 25 | Monitoring | Dashboard für Denis und Adel, Alerts per E-Mail und Telegram, tägliche Prüfung ([ADR-0019](adr/0019-monitoring-dashboard-und-alerts.md), Architektur vorgeschlagen) |
+| 25 | Monitoring | Dashboard für Denis und Adel, Alerts per E-Mail und Telegram, tägliche Prüfung ([ADR-0019](adr/0019-monitoring-dashboard-und-alerts.md)). Dashboard in zwei Stufen: erst nur aus Airtable (#63), dann Live-Daten aus LiveKit, n8n und Stripe (#67); bestätigt 2026-12-01, 21:59 CET |
 
 Entscheidung 23 präzisiert Entscheidung 6.
 

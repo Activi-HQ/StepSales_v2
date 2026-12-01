@@ -22,4 +22,4 @@ Format: [Vorlage](template.md). Neue ADR = nächste freie Nummer. Akzeptieren da
 | 0016 | [Wiederwahl bei Nichterreichen (No-Answer-Regel)](0016-wiederwahl-bei-nichterreichen.md) | Akzeptiert (Chat 2026-12-01, Bestätigung durch Merge von #74) |
 | 0017 | [Marke StepSales, Vertragspartner Step2Job GmbH](0017-marke-stepsales-vertragspartner-step2job.md) | Akzeptiert (Chat 2026-12-01, Bestätigung durch Merge von #74) |
 | 0018 | [Rechnung, Zahlung und Onboarding nach Zahlung](0018-rechnung-zahlung-und-onboarding.md) | Akzeptiert für die fachlichen Entscheidungen (Chat 2026-12-01); Technik offen |
-| 0019 | [Monitoring-Dashboard, Alerts und tägliche Prüfung](0019-monitoring-dashboard-und-alerts.md) | Vorgeschlagen |
+| 0019 | [Monitoring-Dashboard, Alerts und tägliche Prüfung](0019-monitoring-dashboard-und-alerts.md) | Akzeptiert für die Owner-Entscheidungen inkl. Dashboard in zwei Stufen (Chat 2026-12-01); übrige Technik vorgeschlagen |
