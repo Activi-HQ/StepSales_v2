@@ -34,8 +34,10 @@ const DateTime = new Proxy(LuxonDateTime, {
   },
 });
 
-function wrapItems(items) {
-  return (items || []).map((json) => ({ json }));
+function wrapItems(items, paired) {
+  return (items || []).map((json, i) =>
+    paired && paired[i] !== undefined ? { json, pairedItem: { item: paired[i] } } : { json },
+  );
 }
 
 const nodeMap = payload.nodes || {};
@@ -53,7 +55,7 @@ const $input = {
 
 function $(name) {
   const n = nodeMap[name] || { items: [], executed: false };
-  const items = wrapItems(n.items);
+  const items = wrapItems(n.items, n.paired);
   return {
     first() {
       if (!items.length) throw new Error("Node " + name + " hat keine Items");

@@ -84,6 +84,7 @@ def run_node(
     input_json: dict[str, Any] | None = None,
     now: str = NOW,
     executed: dict[str, bool] | None = None,
+    paired: dict[str, list[int]] | None = None,
 ) -> Any:
     """Führt ein n8n-Code-Node-Skript aus. Rückgabe ist der JS-Return-Wert (Liste von Items)."""
     ensure_luxon()
@@ -92,7 +93,11 @@ def run_node(
         "now": now,
         "input": input_json,
         "nodes": {
-            name: {"items": items, "executed": (executed or {}).get(name, True)}
+            name: {
+                "items": items,
+                "executed": (executed or {}).get(name, True),
+                "paired": (paired or {}).get(name),
+            }
             for name, items in (nodes or {}).items()
         },
     }
