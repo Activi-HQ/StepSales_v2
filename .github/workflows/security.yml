@@ -1,0 +1,63 @@
+# Sicherheitsprüfungen (Issue #80). Unabhängig vom Test-CI (#40).
+# Versionen am 2026-12-01 gegen die offiziellen Releases geprüft; Actions sind auf
+# Commit oder exakte Version festgelegt, Werkzeuge auf exakte Versionen.
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # montags 04:23 UTC: findet Lücken, die seit dem letzten Push bekannt wurden
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secret-Scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dependencies:
+    name: Abhängigkeiten (pip-audit, npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.1
+      - name: Python-Abhängigkeiten aus uv.lock prüfen
+        working-directory: agent
+        run: |
+          uv export --format requirements-txt --no-emit-project -o "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit@2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip
+      - name: Node-Abhängigkeiten aus package-lock.json prüfen
+        working-directory: n8n/workflows
+        run: npm audit --audit-level=high
+
+  code:
+    name: Code-Prüfung (ruff, Regelgruppe S)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.1
+      - name: Riskante Muster im Agent-Code suchen
+        working-directory: agent
+        run: uvx ruff@0.17.6 check --select S src

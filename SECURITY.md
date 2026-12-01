@@ -12,6 +12,20 @@
 - Agent-Eingaben aus dem Gespräch sind unvertrauenswürdig (Prompt-Injection): n8n validiert jede Eingabe.
 - Kill-Switch `Config.dial_enabled`; Fehler stoppen das Wählen (fail-closed).
 
+## Automatische Prüfungen
+
+`.github/workflows/security.yml` läuft bei jedem Pull Request, bei jedem Push auf `main` und montags früh (Issue #80):
+
+| Prüfung | Werkzeug | Was sie findet |
+| --- | --- | --- |
+| Secret-Scan | gitleaks | eingecheckte Schlüssel, Tokens, Passwörter |
+| Abhängigkeiten | `pip-audit` gegen `agent/uv.lock`, `npm audit` gegen `n8n/workflows/package-lock.json` | bekannte Sicherheitslücken in verwendeten Paketen |
+| Code | ruff, Regelgruppe `S`, auf `agent/src` | riskante Muster im eigenen Code |
+
+Lokal dieselben Befehle wie im Workflow. Zusätzlich sind der Secret-Scan und der Push-Schutz von GitHub im Repo aktiv (Stand 2026-12-01).
+
+Die Prüfungen sehen nicht in n8n, Airtable oder LiveKit hinein und prüfen keine Geschäftslogik. Ein Fund im Secret-Scan heißt: Schlüssel sofort beim Anbieter rotieren (siehe oben), nicht nur die Zeile löschen – die Historie behält ihn.
+
 ## Personendaten
 
 Transkripte und Leads liegen in Langfuse und Airtable, nie im Repo. Löschfristen und Zugriffe: offen, siehe `docs/PLAN.md`.
