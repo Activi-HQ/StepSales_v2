@@ -24,5 +24,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - Regression nach #24/#25: E.164-Grenzen, SIP 408, Schema-Vertrag Agent↔Airtable, n8n-Code-Nodes (Kill-Switch, Rabatt, topic, Mail-Idempotenz, Dispatch fail-closed).
 
 ### Fixed
+- n8n (#58): `src/agent-tools.ts` an die in n8n gespeicherte Version angeglichen (Wiederwahl über `planRetry` mit Zeitfenstern und Wellen, `max_attempts` Standard 5, Agent-Name `stepsales-inbound`). n8n selbst unverändert. Vier neue Tests.
 - Agent: Entrypoint auf Modulebene. Als Closure war er nicht picklebar, und jeder Job-Prozess scheiterte in LiveKit Cloud (#26).
 - Analyse: Gemini 3.8 Live hat über LiveKit Inference einen EU-Endpoint.
