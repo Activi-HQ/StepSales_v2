@@ -362,3 +362,33 @@ def test_needs_review_company_match() -> None:
 def test_missing_now_blocks() -> None:
     r = elig(now="")
     assert r["status"] == "blocked" and r["reasons"][0].startswith("error_")
+
+
+# ---- T10 routing ----
+
+
+@pytest.mark.parametrize(
+    ("sources", "signals", "expected"),
+    [
+        (["stepstone", "indeed"], [], "multi_source_v1"),
+        (["stepstone"], ["multi_platform"], "multi_source_v1"),
+        (["careerpage"], ["career_page_direct"], "career_page_v1"),
+        (["stepstone"], [], "stepstone_v1"),
+        (["indeed"], [], "indeed_v1"),
+        (["meinestadt"], [], "regional_v1"),
+        (["stellenanzeigen"], [], "jobboard_generic_v1"),
+        ([], [], "default_v1"),
+        (["unbekannt"], [], "default_v1"),
+    ],
+)
+def test_route_strategy(sources: list[str], signals: list[str], expected: str) -> None:
+    r = call(f"routeStrategy({js(sources)}, {js(signals)})")
+    assert r["strategy_id"] == expected and r["rule"] and r["version"]
+
+
+def test_strategy_ids_match_agent() -> None:
+    from stepsales_agent.call_context import STRATEGIES as PARSED
+    from stepsales_agent.strategies import STRATEGIES as TEXTS
+
+    ids = set(call("STRATEGY_IDS"))
+    assert ids == set(PARSED) == set(TEXTS)

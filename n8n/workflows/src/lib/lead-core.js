@@ -333,3 +333,25 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     version: ELIGIBILITY_RULES_VERSION,
   };
 }
+
+// ---- T10: deterministic strategy routing (SALES_STRATEGY_DESIGN §2) ----
+// First match wins. Unknown/empty input → default_v1. IDs must match agent strategies.py.
+
+const STRATEGY_ROUTING_VERSION = '2026-11-30.1';
+const STRATEGY_IDS = ['default_v1', 'indeed_v1', 'stepstone_v1', 'jobboard_generic_v1', 'regional_v1', 'career_page_v1', 'multi_source_v1'];
+
+// sources: sources of the company's live postings; signals: [{id}] or ['id']
+function routeStrategy(sources, signals) {
+  const src = [...new Set((sources || []).map((s) => cleanText(s)).filter(Boolean))];
+  const sig = new Set((signals || []).map((s) => (typeof s === 'string' ? s : s && s.id)).filter(Boolean));
+  const boards = src.filter((s) => s !== 'careerpage');
+  let id = 'default_v1';
+  let rule = 'fallback';
+  if (sig.has('multi_platform') || boards.length >= 2) { id = 'multi_source_v1'; rule = 'multi_platform'; }
+  else if ((sig.has('career_page_direct') || src.includes('careerpage')) && !boards.length) { id = 'career_page_v1'; rule = 'career_page_only'; }
+  else if (src.includes('stepstone')) { id = 'stepstone_v1'; rule = 'source_stepstone'; }
+  else if (src.includes('indeed')) { id = 'indeed_v1'; rule = 'source_indeed'; }
+  else if (src.includes('meinestadt') || sig.has('regional_board')) { id = 'regional_v1'; rule = 'regional'; }
+  else if (src.includes('stellenanzeigen')) { id = 'jobboard_generic_v1'; rule = 'source_stellenanzeigen'; }
+  return { strategy_id: id, rule, version: STRATEGY_ROUTING_VERSION };
+}
