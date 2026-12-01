@@ -1,0 +1,33 @@
+# Open Items – Lead Intelligence (#36)
+
+Status: 2026-12-01. Backlog IDs refer to [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+
+## 1. Findings from the first real test run (2026-12-01)
+
+Run `111037` of "StepSales – Lead-Quellen (Apify)" (`XTKudoj6KRgFuq69`), test mode: 19 postings read (stellenanzeigen.de 10, StepStone 9), 18 valid, 17 companies, 11 postings with phone, 5 with contact name. Writes to Quell-Läufe, Firmen, Stellenanzeigen and all links correct.
+
+| # | Problem | Example | Fix |
+| --- | --- | --- | --- |
+| F1 | Exclusion `rechtsnah` misses legal form `PartGmbB` (tax advisors) | Neumann & Pohle PartGmbB | `EXCLUSION_PATTERNS`: match `partg(mbb)?`; add title hints (Steuerfach…) as a second signal; test |
+| F2 | Large employers without size data pass (stellenanzeigen.de has no size) | Deutsche Bahn AG, EDEKA Südwest, Salzgitter Business Service | AG/SE/KGaA with unknown size → `needs_review` (ADR-0014 lists it as warning signal) |
+| F3 | Staffing agencies not recognisable by name | DIS AG Germany | Configurable block list of known staffing agencies and groups (e.g. DIS, Randstad, Adecco, Hays, DB, EDEKA) in `config/` – owner extends |
+| F4 | Contact name regex captures street name | "Herr Tollkötter Siegenbeckstr" | Stop at street suffixes (str., straße, weg, platz) and digits; test |
+| F5 | StepStone postings have no postal code | all 8 StepStone postings | Check actor output for `location.postCode` / `addressText`; extract 5-digit PLZ from `addressText` |
+| F6 | Cost per run not recorded | `Kosten USD` empty | Read run cost from Apify (node output or run API) if available |
+
+## 2. Remaining backlog
+
+| Item | Status | Needs |
+| --- | --- | --- |
+| Fix F1–F6 | open | local work + update workflow in n8n |
+| Lead creation from Firmen/Stellenanzeigen with eligibility (`evaluateEligibility` → Leads: Status, Gründe, Rechtsgrundlage, Firma link, Wählbar = aus) | open | local work + new/updated n8n workflow (approval) |
+| T11 strategy/prompt version logged in Anrufe via `log_call_outcome` | open | local work + Agent-Tools workflow update (approval) |
+| Switch test mode off → normal run (~4 $) | open | after F1–F5 and owner OK |
+| Indeed: small test whether `misceres/indeed-scraper` supports DE | open | owner OK (cost) |
+| Other StepSales workflows still use "Airtable – Lina Outbound" → "StepSales Airtable" | open | approval |
+| Dispatcher: company-level DNC (`Firmen.DNC`) | open | lookup field + dispatcher change (approval) |
+| Dispatcher sends `strategy_id` / `lead_context` | on hold (owner: not now) | – |
+| T6 extra sources (Arbeitsagentur, career pages) | on hold | owner decision |
+| T12 live simulations per strategy | on hold | approval (inference cost) |
+| D5 retention period + GDPR Art. 14 notice | open | owner / legal |
+| Push local branches + PRs | blocked | GitHub write access to `dsactivi-2/StepSales_v2` |
