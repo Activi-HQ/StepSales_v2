@@ -14,6 +14,8 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Ergebnisabgleich | `1uidBkcPnCccRKnb` | Cron `*/10 8-19 * * 1-5` | Anrufe ohne Ergebnis → `failed`, Lead zur Prüfung sperren; verpasste Zweittermine → `rescheduled` + Lead sperren (mit Gespräch → `done`) | Europe/Berlin, Error-Workflow: Fehler-Stopp* |
 | StepSales – Follow-up-Sequenz | `SfS9EqXM6nBJsj1v` | Cron `0 10 * * 1-5` | FU1–FU3 nach versendetem Angebot | Europe/Berlin, Timeout 600 s |
 | StepSales – Fehler-Stopp | `uXKc4PcGND3EImxI` | Error Trigger | `Config.dial_enabled = false`, Ursache in `Config.Beschreibung`, Alarm-Mail | – |
+| StepSales – Lead-Stichprobe (Apify) | `hDAtJV0zSiA3ru1p` | Manuell | Apify-Stichprobe → Data Table „StepSales Lead-Stichprobe“ (nicht Leads), Quelle `src/lead-stichprobe.ts` | Kostendeckel je Actor |
+| StepSales – Import Stichprobe → Leads | `zq90oBsDDCghpxYQ` | Manuell | Stichprobe mit Telefon, ohne Ausschluss → Leads (Wählbar = aus), Dubletten über Telefon/Firmen-Schlüssel, Quelle `src/import-stichprobe.ts` | max. 200 je Lauf |
 
 \* n8n akzeptiert einen Error-Workflow erst, wenn er veröffentlicht ist. Das Verknüpfen ist deshalb Teil der Aktivierung (Schritt 4 unten).
 
@@ -21,11 +23,27 @@ Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan); die t
 
 ## Konfiguration
 
-- `config/berufsfilter.json`: Suchbegriffe für den Lead-Pilot, Entwurf bis zur Owner-Freigabe ([ADR-0014](../../docs/adr/0014-lead-pilot-quellen-und-berufsfilter.md)).
+- `config/berufsfilter.json`: Suchbegriffe für den Lead-Pilot, vom Owner freigegeben (2026-11-27) ([ADR-0014](../../docs/adr/0014-lead-pilot-quellen-und-berufsfilter.md)).
+
+## Lead-Workflows: Abweichungen (Stand Export 2026-11-30)
+
+Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu klären (Folgearbeit T5, [ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)):
+
+- **Lead-Stichprobe** nutzt noch meinestadt.de und kimeta.de und andere Suchbegriffe als `config/berufsfilter.json`. Freigegeben sind stellenanzeigen.de, StepStone und Indeed.
+- **Lead-Stichprobe** nutzt die Apify-Community-Node `@apify/n8n-nodes-apify`; ADR-0014 sieht HTTP Request vor. Credential in n8n: „Apify account“ (im Export `StepSales Apify`).
+- **Import** schreibt die Leads-Felder `Firmen-Schlüssel` und `Notizen Team`. Sie existieren live in Airtable, fehlten aber in `airtable/schema.json` (nachgetragen im Branch `feat/36-airtable-lead-tables`).
+- **Import** nutzt in n8n noch die Credential „Airtable – Lina Outbound“ (im Export `StepSales Airtable`).
+- Kein Sprachfilter (nur deutsche Anzeigen, Owner-Entscheidung D6) – folgt in T5.
 
 ## Bibliothek `src/lib/`
 
 - `lead-core.js` (T4, [ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)): reine Funktionen für Lead-Adapter – `normalizePosting` (Datenvertrag v1, nur freigegebene Quellen, nur deutsche Anzeigen), `companyKey`, `normPhone`, `normDomain`, `detectLanguage`, `groupCompanies` (Abgleich Domain → Name+PLZ → Telefon; gleicher Name ohne passende PLZ → `needs_review`, kein automatisches Zusammenführen). Wird an den Anfang der jeweiligen Code-Nodes kopiert; Tests: `agent/tests/test_lead_core.py`. T7: `extractSignals` (Signale mit Belegen, `possible_reach_gap` nur als Vermutung, ohne `now` Abbruch) und `scoreLead` (Gewichte laut Datenvertrag §5, Owner D4; nur Priorisierung). T8: `evaluateEligibility` (Pflicht-Gate, Datenvertrag §4: Telefon aus Anzeige, DNC Lead/Firma, früherer Einwand, Ausschlüsse inkl. Textsignale `detectExclusions`, >9 Anzeigen, Größe 10–249 bzw. unbekannt, nur freigegebene Quellen, nur Deutsch, Daten ≤30 Tage, aktiv rekrutierend; Fehler → `blocked`; Firmen-Abgleich `needs_review` → `needs_review`). T10: `routeStrategy` (deterministisch, erste Regel gewinnt: mehrere Portale → `multi_source_v1`, nur Karriereseite → `career_page_v1`, StepStone, Indeed, regional, stellenanzeigen, sonst `default_v1`; IDs = `agent/src/stepsales_agent/strategies.py`, per Test abgeglichen). Noch in keinem Workflow verwendet; der Dispatcher prüft `Eligibility Status` noch nicht (Änderung braucht Freigabe).
+
+## Eligibility-Gate im Dispatcher (2026-11-30, Owner-Freigabe)
+
+„Find eligible leads“ und „Verify and reserve“ wählen echte Leads nur noch mit `Leads.Eligibility Status = eligible` ([ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)). Leads mit `Testdaten` = an sind ausgenommen (nur interne Nummern). Leer, `blocked` oder `needs_review` = kein Anruf (fail-closed). In n8n als Version „Eligibility gate (ADR-0015)“ gespeichert, Workflow weiter inaktiv.
+
+**Achtung, Abweichung:** Der Live-Dispatcher ist neuer als `src/dispatcher.ts` (u. a. `Slot`/`retry_slots`, „Find active calls“ mit `Letzter Versuch`). Geändert wurden in n8n nur die zwei Stellen oben; `src/dispatcher.ts` enthält dieselben zwei Änderungen auf dem älteren Stand. Vor dem nächsten Neuanlegen aus `src/` den Live-Stand exportieren.
 
 ## Credentials (vom Owner in n8n anzulegen)
 

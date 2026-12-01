@@ -614,3 +614,92 @@ def test_luxon_is_a_test_only_dependency() -> None:
     assert "dependencies" not in pkg or not pkg["dependencies"]
     assert "luxon" in pkg["devDependencies"]
     assert SRC_DIR.exists()
+
+
+@pytest.mark.parametrize(
+    ("testdaten", "eligibility", "reserved"),
+    [
+        (True, None, True),  # Testdaten bleiben wählbar (nur interne Nummern)
+        (False, "eligible", True),
+        (False, None, False),  # leer = nicht anrufbar (fail-closed)
+        (False, "blocked", False),
+        (False, "needs_review", False),
+    ],
+)
+def test_verify_requires_eligibility(
+    dispatcher_src: str, testdaten: bool, eligibility: str | None, reserved: bool
+) -> None:
+    code = extract_js(dispatcher_src, "Verify and reserve")
+    lead: dict[str, Any] = {
+        "id": "recTESTLEAD000001",
+        "Wählbar": True,
+        "DNC": False,
+        "Testdaten": testdaten,
+        "Telefon": "+4930123456789",
+        "Versuche": 0,
+    }
+    if eligibility:
+        lead["Eligibility Status"] = eligibility
+    nodes = {
+        "Gate": [{"test_only": False, "retry_hours": 24}],
+        "Select calls": [
+            {
+                "lead_id": "recTESTLEAD000001",
+                "phone": "+4930123456789",
+                "attempts": 1,
+                "reserve_until": "2026-11-26T09:20:00.000Z",
+                "agent": "stepsales-gemini",
+                "agent_was_set": False,
+            }
+        ],
+    }
+    result = run_node(code, nodes=nodes, input_json=lead)
+    assert (len(result) == 1) is reserved
+
+
+def test_find_eligible_formula_requires_eligibility(dispatcher_src: str) -> None:
+    assert "OR({Testdaten}, {Eligibility Status}='eligible')" in dispatcher_src
+
+
+def test_import_stichprobe_dedupe_and_not_dialable() -> None:
+    code = extract_js(load_src("import-stichprobe.ts"), "Dubletten entfernen")
+    sample = [
+        {
+            "quelle": "stepstone",
+            "firma": "TEST Muster GmbH",
+            "titel": "Buchhalter",
+            "telefon_gefunden": "030 0000001",
+            "anzeigen_datum": "2026-11-20",
+        },
+        {
+            "quelle": "indeed",
+            "firma": "TEST Muster",
+            "titel": "Controller",
+            "telefon_gefunden": "+49 30 0000002",
+            "anzeigen_datum": "2026-11-21",
+        },
+        {
+            "quelle": "stepstone",
+            "firma": "TEST Alt GmbH & Co. KG",
+            "titel": "Sachbearbeiter",
+            "telefon_gefunden": "+49 30 0000003",
+        },
+        {
+            "quelle": "stepstone",
+            "firma": "TEST Ohne Nummer GmbH",
+            "titel": "Assistenz",
+            "telefon_gefunden": "",
+        },
+    ]
+    leads = [{"id": "recTESTLEAD000001", "Firma": "TEST Alt GmbH"}]
+    result = run_node(code, nodes={"Stichprobe lesen": sample, "Alle Leads lesen": leads})
+    rows = [item["json"] for item in result]
+    assert len(rows) == 1  # same company merged, known company skipped, no phone skipped
+    row = rows[0]
+    assert row["Wählbar"] is False and row["Status"] == "new"
+    assert row["Telefon"].startswith("+49")
+    assert "stepstone" in row["Notizen Team"] and "indeed" in row["Notizen Team"]
+    stats = row["_stats"]
+    assert (
+        stats["zusammengefasst"] == 1 and stats["schon_in_leads"] == 1 and stats["ohne_nummer"] == 1
+    )
