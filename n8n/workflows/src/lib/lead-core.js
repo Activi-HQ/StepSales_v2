@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-01.2';
+const LEAD_CORE_VERSION = '2026-12-01.3';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -459,4 +459,81 @@ function mapApifyItem(source, o) {
     };
   }
   return {};
+}
+
+// ---- Lead creation from Firmen + Stellenanzeigen (OPEN_ITEMS backlog, ADR-0015) ----
+// Input rows are flat Airtable records (field names as in airtable/schema.json).
+// Never sets Wählbar on: a lead becomes dialable only when a human ticks it (and it is eligible).
+// Existing leads: only lead-intelligence fields are updated; Status, Wählbar, DNC, call data stay untouched.
+// New leads: created only for eligible / needs_review companies (blocked companies create no lead).
+
+const LEAD_BUILD_VERSION = '2026-12-01.1';
+
+function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]); }
+
+function postingFromRow(r) {
+  return {
+    id: r.id, source: cleanText(r['Quelle']), title: cleanText(r['Titel']), source_url: cleanText(r['URL']),
+    published_at: r['Veröffentlicht am'] || '', fetched_at: r['Abgerufen am'] || '', last_seen_at: r['Zuletzt gesehen'] || '',
+    online: r['Online'] === true, language: cleanText(r['Sprache']), contact_name: cleanText(r['Kontakt Name']),
+    contact_role: cleanText(r['Kontakt Rolle']), contact_phone: cleanText(r['Kontakt Telefon']), contact_email: cleanText(r['Kontakt E-Mail']),
+    firm_ids: arr(r['Firma']), test: r['Testdaten'] === true,
+  };
+}
+
+// firmen, anzeigen, leads: flat Airtable rows with id. opts: { now (ISO), shortageTerms, blocklist }
+// Returns { create: [fields], update: [{id, ...fields}], skipped: [{firma_id, name, reasons}] }
+function buildLeadRows(firmen, anzeigen, leads, opts) {
+  const now = opts && opts.now;
+  if (!now) throw new Error('buildLeadRows: now fehlt');
+  const postings = (anzeigen || []).map(postingFromRow);
+  const ls = leads || [];
+  const out = { create: [], update: [], skipped: [] };
+  for (const f of firmen || []) {
+    const ps = postings.filter((p) => p.firm_ids.includes(f.id));
+    const byLink = ls.find((l) => arr(l['Firma (Datensatz)']).includes(f.id));
+    const key = cleanText(f['Firmen-Schlüssel']);
+    const byKey = !byLink && key ? ls.filter((l) => cleanText(l['Firmen-Schlüssel']) === key) : [];
+    const newest = ps.slice().sort((a, b) => String(b.last_seen_at || b.fetched_at).localeCompare(String(a.last_seen_at || a.fetched_at)));
+    const withPhone = newest.find((p) => normPhone(p.contact_phone));
+    const firmPhone = String(f['Telefone'] || '').split('\n').map(normPhone).find(Boolean) || '';
+    const phone = withPhone ? normPhone(withPhone.contact_phone) : firmPhone;
+    const byPhone = !byLink && !byKey.length && phone ? ls.filter((l) => normPhone(l['Telefon']) === phone) : [];
+    const existing = byLink || (byKey.length === 1 ? byKey[0] : null) || (byPhone.length === 1 ? byPhone[0] : null);
+    const signals = extractSignals(ps, { now, shortageTerms: (opts && opts.shortageTerms) || [] });
+    const ex = existing || {};
+    const lead = { phone_from_ad: phone, status: cleanText(ex['Status']), next_step: cleanText(ex['Nächster Schritt']), dnc: ex['DNC'] === true };
+    const company = {
+      name: cleanText(f['Name']), size_hint: cleanText(f['Größe']), legal_form: cleanText(f['Rechtsform']),
+      exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], ps.map((p) => p.title), opts && opts.blocklist)],
+      match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: ps.length,
+    };
+    const elig = evaluateEligibility(lead, company, ps, signals, { now });
+    if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
+    const score = scoreLead(signals, ps);
+    const strat = routeStrategy(ps.filter((p) => p.online).map((p) => p.source), signals);
+    const common = {
+      'Firma (Datensatz)': [f.id], 'Firmen-Schlüssel': key, 'Strategie': strat.strategy_id,
+      'Eligibility Status': elig.status, 'Eligibility Gründe': elig.reasons.join('\n'),
+      'Rechtsgrundlage': elig.legal_basis || null, 'Geprüft am': now,
+      'Regel-Version': 'eligibility ' + elig.version + ' / lead-core ' + LEAD_CORE_VERSION,
+      'Score': score.score,
+    };
+    if (existing) { out.update.push(Object.assign({ id: existing.id }, common)); continue; }
+    if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }
+    const contact = newest.find((p) => p.contact_name) || {};
+    const live = newest.filter((p) => p.online);
+    const titles = [...new Set(live.map((p) => p.title).filter(Boolean))];
+    const top = newest[0] || {};
+    out.create.push(Object.assign({
+      'Firma': company.name, 'Ansprechpartner': contact.contact_name || '', 'Rolle': contact.contact_role || '',
+      'Telefon': phone, 'E-Mail': (newest.find((p) => p.contact_email) || {}).contact_email || null,
+      'Status': 'new', 'Quelle Portal': [...new Set(ps.map((p) => p.source))].join(', '),
+      'Anzeigen-Titel': top.title || '', 'Anzeigen-Datum': toIsoDate(top.published_at) || null,
+      'Aktiv am Rekrutieren': signals.some((s) => s.id === 'active_recruiting'),
+      'Offene Rollen': titles.join('\n'), 'Anzahl Rollen': titles.length,
+      'Wählbar': false, 'Testdaten': f['Testdaten'] === true || ps.some((p) => p.test),
+    }, common));
+  }
+  return out;
 }

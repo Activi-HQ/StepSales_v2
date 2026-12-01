@@ -1,0 +1,693 @@
+// GENERATED FROM n8n/workflows/templates/leads-aus-firmen.template.ts – do not edit src/leads-aus-firmen.ts by hand.
+// Regenerate: python n8n/workflows/scripts/gen_lead_quellen.py  (writes lead-quellen.ts and this workflow).
+//
+// "StepSales – Leads aus Firmen" (ADR-0015). Manual only. Reads Firmen, Stellenanzeigen, Leads;
+// runs lead-core buildLeadRows (evaluateEligibility, scoreLead, routeStrategy) and upserts Leads.
+// New leads always Wählbar = aus. Existing leads: only lead-intelligence fields. No Apify, no calls.
+import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workflow-sdk';
+
+const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
+const T_FIRMEN = { __rl: true, mode: 'id', value: 'tbl2TL3aK8ttn5hGe', cachedResultName: 'Firmen' };
+const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
+const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
+const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
+const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
+const OP_IS_UPDATE = { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ $json._op }}'), rightValue: 'update', operator: { type: 'string', operation: 'equals' } }], combinator: 'and' } };
+const OP_IS_CREATE = { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ $json._op }}'), rightValue: 'create', operator: { type: 'string', operation: 'equals' } }], combinator: 'and' } };
+const STRIP_OP = 'return $input.all().map((i) => { const j = Object.assign({}, i.json); delete j._op; return { json: j }; });';
+
+const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_DATA_CONTRACT.md).
+// Pure functions, no I/O, no dependencies (DateTime optional). Pasted at the top of n8n Code
+// nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
+// Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
+
+const LEAD_CORE_VERSION = '2026-12-01.3';
+const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
+
+const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
+// Legal forms and filler words removed from the company key (order matters: long forms first).
+const LEGAL_FORM_PATTERNS = [
+  /gmbh\\s*&\\s*co\\.?\\s*kgaa/g, /gmbh\\s*&\\s*co\\.?\\s*kg/g, /ug\\s*\\(haftungsbeschr(?:ae|ä)nkt\\)\\s*&\\s*co\\.?\\s*kg/g,
+  /ug\\s*\\(haftungsbeschr(?:ae|ä)nkt\\)/g, /\\be\\.\\s?k\\.(?=\\s|$)/g, /\\be\\.\\s?v\\.(?=\\s|$)/g, /\\bpartg\\s?mbb\\b/g,
+];
+const LEGAL_WORDS = /\\b(gmbh|mbh|ag|kg|kgaa|ohg|ug|gbr|se|ek|ev|partg|co|und|gruppe|group|holding|deutschland|germany)\\b/g;
+const LEGAL_FORM_DETECT = [
+  ['GmbH & Co. KG', /gmbh\\s*&\\s*co\\.?\\s*kg/i], ['KGaA', /\\bkgaa\\b/i], ['UG', /\\bug\\b/i], ['GmbH', /\\bgmbh\\b/i],
+  ['AG', /\\bag\\b/i], ['SE', /\\bse\\b/i], ['OHG', /\\bohg\\b/i], ['KG', /\\bkg\\b/i], ['e.K.', /\\be\\.\\s?k\\./i], ['e.V.', /\\be\\.\\s?v\\./i], ['GbR', /\\bgbr\\b/i],
+];
+// D6: only German-language postings. Cheap stop-word heuristic on title + text.
+const DE_WORDS = ['und', 'der', 'die', 'das', 'mit', 'für', 'wir', 'sie', 'ihre', 'ihr', 'eine', 'einen', 'zur', 'bei', 'im', 'von', 'auf', 'stellenangebot', 'mitarbeiter', 'kaufmann', 'kauffrau', 'sachbearbeiter', 'buchhalter'];
+const EN_WORDS = ['and', 'the', 'with', 'for', 'we', 'you', 'your', 'our', 'are', 'of', 'to', 'in', 'job', 'team', 'experience', 'skills', 'manager'];
+
+// Control, zero-width and line/paragraph-separator characters become a space. Uses char codes
+// instead of unicode escapes on purpose: escapes got turned into raw characters via the n8n API.
+function cleanText(v) {
+  let s = '';
+  for (const ch of String(v == null ? '' : v)) {
+    const c = ch.charCodeAt(0);
+    s += (c < 32 || c === 127 || (c >= 0x200b && c <= 0x200f) || c === 0x2028 || c === 0x2029) ? ' ' : ch;
+  }
+  return s.replace(/\\s+/g, ' ').trim();
+}
+
+function foldUmlauts(s) {
+  return String(s).toLowerCase().replace(/[äöüß]/g, (c) => UMLAUT[c]);
+}
+
+function companyKey(name) {
+  let s = foldUmlauts(cleanText(name)).replace(/\\(.*?\\)/g, ' ');
+  for (const re of LEGAL_FORM_PATTERNS) s = s.replace(re, ' ');
+  s = s.replace(/&/g, ' ').replace(/[^a-z0-9]+/g, ' ').replace(LEGAL_WORDS, ' ').replace(/[^a-z0-9]+/g, '');
+  return s.length >= 3 ? s : '';
+}
+
+function legalForm(name) {
+  const n = cleanText(name);
+  for (const [form, re] of LEGAL_FORM_DETECT) if (re.test(n)) return form;
+  return '';
+}
+
+function normPhone(p) {
+  let d = String(p == null ? '' : p).replace(/\\(0\\)/g, '').replace(/[^\\d+]/g, '');
+  if (d.startsWith('0049')) d = '+49' + d.slice(4);
+  else if (d.startsWith('00')) d = '+' + d.slice(2);
+  else if (d.startsWith('0')) d = '+49' + d.slice(1);
+  return /^\\+[1-9]\\d{6,14}$/.test(d) ? d : '';
+}
+
+function normDomain(url) {
+  const s = cleanText(url).toLowerCase();
+  if (!s) return '';
+  const m = s.match(/^(?:[a-z]+:\\/\\/)?(?:www\\.)?([a-z0-9.-]+\\.[a-z]{2,})(?:[:/?#]|$)/);
+  if (!m) return '';
+  const host = m[1];
+  // Job boards are not company domains.
+  if (/(^|\\.)(stepstone|indeed|stellenanzeigen|meinestadt|kimeta|arbeitsagentur|linkedin|xing)\\.[a-z]+$/.test(host)) return '';
+  return host;
+}
+
+function normPostalCode(v) {
+  const m = cleanText(v).match(/\\b(\\d{5})\\b/);
+  return m ? m[1] : '';
+}
+
+function toIsoDate(v) {
+  const t = cleanText(v);
+  if (!t) return '';
+  const de = t.match(/^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})/);
+  if (de) return de[3] + '-' + de[2].padStart(2, '0') + '-' + de[1].padStart(2, '0');
+  const iso = t.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);
+  return iso ? iso[1] + '-' + iso[2] + '-' + iso[3] : '';
+}
+
+function detectLanguage(text) {
+  const de = DE_WORDS.map(foldUmlauts);
+  let deHits = 0;
+  let enHits = 0;
+  for (const w of foldUmlauts(cleanText(text)).split(/[^a-z]+/).filter(Boolean)) {
+    if (de.includes(w)) deHits += 1;
+    if (EN_WORDS.includes(w)) enHits += 1;
+  }
+  if (/[äöüß]/i.test(String(text)) || /\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
+  if (deHits === 0 && enHits === 0) return '';
+  return deHits >= enHits ? 'de' : 'en';
+}
+
+// Maps one adapter item to a RawPosting (contract §1). Returns { posting, errors }.
+function normalizePosting(item, ctx) {
+  const o = item || {};
+  const pick = (keys) => { for (const k of keys) { const v = o[k]; if (v !== undefined && v !== null && cleanText(v) !== '') return cleanText(v); } return ''; };
+  const errors = [];
+  const source = cleanText(ctx && ctx.source);
+  if (!SOURCES.includes(source)) errors.push('source_not_permitted');
+  const url = pick(['source_url', 'url', 'jobUrl', 'link']);
+  const id = pick(['id', 'jobId', 'job_id', 'jobkey']);
+  const title = pick(['title', 'jobTitle', 'position']);
+  const company = pick(['company', 'companyName', 'company_name', 'employer']);
+  const text = pick(['description', 'descriptionText', 'text']);
+  if (!url) errors.push('source_url_missing');
+  if (!title) errors.push('title_missing');
+  if (!company) errors.push('company_missing');
+  const language = detectLanguage(title + ' ' + text);
+  const posting = {
+    source,
+    source_posting_id: id || url,
+    source_url: url,
+    fetched_at: cleanText(ctx && ctx.fetched_at),
+    provider_run_id: cleanText(ctx && ctx.provider_run_id),
+    language,
+    title: title.slice(0, 250),
+    company_name: company.slice(0, 200),
+    company_key: companyKey(company),
+    legal_form: legalForm(company),
+    location_city: pick(['city', 'location', 'locality']),
+    postal_code: normPostalCode(pick(['postalCode', 'postal_code', 'zip', 'zipCode', 'location'])),
+    published_at: toIsoDate(pick(['published_at', 'postedAt', 'posted_at', 'datePosted', 'date'])),
+    contact_name: pick(['contact_name', 'contactName']),
+    contact_role: pick(['contact_role', 'contactPosition', 'contact_position']),
+    contact_phone: normPhone(pick(['contact_phone', 'phone', 'contactPhone'])),
+    contact_email: pick(['contact_email', 'email', 'contactEmail']).toLowerCase(),
+    company_website_domain: normDomain(pick(['company_url', 'companyUrl', 'companyWebsite', 'website'])),
+    company_size_hint: pick(['company_size', 'companySize', 'employees']),
+  };
+  if (!posting.fetched_at) errors.push('fetched_at_missing');
+  if (!posting.provider_run_id) errors.push('provider_run_id_missing');
+  if (language !== 'de') errors.push('language_not_de');
+  return { posting, errors };
+}
+
+// Company-level dedupe (ARCHITECTURE §4). Match order: domain → name key + postal code → phone.
+// Same name key with different/unknown postal code is NOT auto-merged: the new company is
+// flagged needs_review and linked to the candidate.
+function groupCompanies(postings, existing) {
+  const companies = [];
+  const byDomain = {};
+  const byKeyPlz = {};
+  const byPhone = {};
+  const byKey = {};
+  const index = (c) => {
+    if (c.website_domain) byDomain[c.website_domain] = c;
+    if (c.company_key && c.postal_code) byKeyPlz[c.company_key + '|' + c.postal_code] = c;
+    for (const p of c.phones) byPhone[p] = c;
+    if (c.company_key) (byKey[c.company_key] = byKey[c.company_key] || []).push(c);
+  };
+  for (const e of existing || []) {
+    const c = { id: e.id || '', existing: true, company_key: e.company_key || companyKey(e.name), name: e.name || '', postal_code: normPostalCode(e.postal_code), website_domain: normDomain(e.website_domain), phones: (e.phones || []).map(normPhone).filter(Boolean), postings: [], sources: [], match: '', needs_review_with: '' };
+    index(c);
+  }
+  for (const p of postings || []) {
+    const phone = p.contact_phone || '';
+    const hit = (p.company_website_domain && byDomain[p.company_website_domain])
+      || (p.company_key && p.postal_code && byKeyPlz[p.company_key + '|' + p.postal_code])
+      || (phone && byPhone[phone]);
+    const via = hit ? ((p.company_website_domain && byDomain[p.company_website_domain] === hit) ? 'domain' : (p.company_key && p.postal_code && byKeyPlz[p.company_key + '|' + p.postal_code] === hit) ? 'name_plz' : 'phone') : '';
+    let c = hit;
+    let viaNoPlz = '';
+    if (!c && p.company_key && !p.postal_code) {
+      // Same name and neither side has a postal code: no evidence they differ -> same company.
+      // (A differing postal code still goes to needs_review below.)
+      const same = (byKey[p.company_key] || []).filter((x) => !x.postal_code);
+      if (same.length === 1) {
+        c = same[0];
+        viaNoPlz = 'name_no_plz';
+        if (!c.match) { c.match = viaNoPlz; companies.push(c); }
+      }
+    }
+    if (!c) {
+      const candidates = (p.company_key && byKey[p.company_key]) || [];
+      c = { id: '', existing: false, company_key: p.company_key, name: p.company_name, postal_code: p.postal_code, website_domain: p.company_website_domain, phones: [], postings: [], sources: [], match: 'new', needs_review_with: candidates.length ? (candidates[0].id || candidates[0].name) : '' };
+      companies.push(c);
+    } else if (!c.match) {
+      c.match = via;
+      companies.push(c);
+    }
+    if (!c.postal_code && p.postal_code) c.postal_code = p.postal_code;
+    if (!c.website_domain && p.company_website_domain) c.website_domain = p.company_website_domain;
+    if (phone && !c.phones.includes(phone)) c.phones.push(phone);
+    const pkey = p.source + ':' + p.source_posting_id;
+    if (!c.postings.includes(pkey)) c.postings.push(pkey);
+    if (!c.sources.includes(p.source)) c.sources.push(p.source);
+    index(c);
+  }
+  return companies.map((c) => ({
+    id: c.id, existing: c.existing, match: c.match, company_key: c.company_key, name: c.name,
+    postal_code: c.postal_code, website_domain: c.website_domain, phones: c.phones,
+    postings: c.postings, sources: c.sources,
+    status: c.needs_review_with ? 'needs_review' : 'ok', needs_review_with: c.needs_review_with,
+  }));
+}
+
+// ---- T7: recruitment signals and score (contract §3, §5; owner D4 = proposed values) ----
+
+const SIGNAL_RULES_VERSION = '2026-11-30.1';
+const SIGNAL_DAYS = { active: 14, longRunning: 30, recurringGap: 30 };
+const SCORE_WEIGHTS = { active_recruiting: 30, multiple_openings: 15, multi_platform: 15, long_running: 15, shortage_occupation: 15, contact_name: 10 };
+
+function daysBetween(a, b) {
+  const da = Date.parse(a);
+  const db = Date.parse(b);
+  if (Number.isNaN(da) || Number.isNaN(db)) return null;
+  return Math.floor((db - da) / 86400000);
+}
+
+function titleKey(title) {
+  return foldUmlauts(cleanText(title)).replace(/\\((?:m|w|d|x|f|gn|all)(?:\\s*\\/\\s*(?:m|w|d|x|f))*\\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function matchesShortage(title, terms) {
+  const t = ' ' + titleKey(title) + ' ';
+  return (terms || []).some((term) => { const k = titleKey(term); return k && t.includes(k); });
+}
+
+// postings: [{source, title, published_at, first_seen_at, last_seen_at, online, source_url, fetched_at, contact_name}]
+// opts: { now: ISO string (required), shortageTerms: [] }
+// Returns [{id, kind: 'fact'|'inference', evidence: [{source_url, fetched_at}]}] – never invents data.
+function extractSignals(postings, opts) {
+  const now = opts && opts.now;
+  if (!now) throw new Error('extractSignals: now fehlt');
+  const ps = (postings || []).filter((p) => p && p.source_url);
+  const ev = (list) => list.map((p) => ({ source_url: p.source_url, fetched_at: p.fetched_at || '' }));
+  const seenAt = (p) => p.last_seen_at || p.fetched_at || '';
+  const startAt = (p) => p.published_at || p.first_seen_at || '';
+  const live = ps.filter((p) => p.online !== false && daysBetween(seenAt(p), now) !== null && daysBetween(seenAt(p), now) <= SIGNAL_DAYS.active);
+  const out = [];
+  const add = (id, kind, list) => { if (list.length) out.push({ id, kind, evidence: ev(list) }); };
+
+  add('active_recruiting', 'fact', live);
+  const byTitle = {};
+  for (const p of live) { const k = titleKey(p.title); if (k) (byTitle[k] = byTitle[k] || []).push(p); }
+  if (Object.keys(byTitle).length >= 2) add('multiple_openings', 'fact', Object.values(byTitle).map((l) => l[0]));
+  const bySource = {};
+  for (const p of ps) (bySource[p.source] = bySource[p.source] || []).push(p);
+  if (Object.keys(bySource).length >= 2) add('multi_platform', 'fact', Object.values(bySource).map((l) => l[0]));
+
+  const allByTitle = {};
+  for (const p of ps) { const k = titleKey(p.title); if (k) (allByTitle[k] = allByTitle[k] || []).push(p); }
+  const recurring = [];
+  for (const list of Object.values(allByTitle)) {
+    const starts = list.map(startAt).filter(Boolean).sort();
+    for (let i = 1; i < starts.length; i += 1) {
+      const gap = daysBetween(starts[i - 1], starts[i]);
+      if (gap !== null && gap >= SIGNAL_DAYS.recurringGap) { recurring.push(...list); break; }
+    }
+  }
+  add('recurring', 'fact', recurring);
+
+  const longRunning = live.filter((p) => { const d = daysBetween(startAt(p), now); return d !== null && d >= SIGNAL_DAYS.longRunning; });
+  add('long_running', 'fact', longRunning);
+  add('shortage_occupation', 'fact', ps.filter((p) => matchesShortage(p.title, opts.shortageTerms)));
+  add('regional_board', 'fact', ps.filter((p) => p.source === 'meinestadt'));
+  add('career_page_direct', 'fact', ps.filter((p) => p.source === 'careerpage'));
+  // Inference only: phrase as a question in calls, never as a claim (SALES_STRATEGY_DESIGN §4).
+  if (longRunning.length && Object.keys(bySource).length === 1) add('possible_reach_gap', 'inference', longRunning);
+  return out;
+}
+
+// Score is prioritization only and never overrides eligibility (contract §4/§5).
+function scoreLead(signals, postings) {
+  const ids = new Set((signals || []).map((s) => s.id));
+  let score = 0;
+  const parts = [];
+  for (const [id, w] of Object.entries(SCORE_WEIGHTS)) {
+    const hit = id === 'contact_name' ? (postings || []).some((p) => cleanText(p.contact_name)) : ids.has(id);
+    if (hit) { score += w; parts.push(id); }
+  }
+  return { score: Math.min(score, 100), parts, version: SIGNAL_RULES_VERSION };
+}
+
+// ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
+
+const ELIGIBILITY_RULES_VERSION = '2026-12-01.1';
+const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
+const MAX_DATA_AGE_DAYS = 30;
+const MAX_POSTINGS_PER_COMPANY = 9;
+const SIZE_MIN = 10;
+const SIZE_MAX = 249;
+// Text signals on the company name (ADR-0014 employer filter). Conservative on purpose:
+// a match blocks; no match does not prove the company is fine.
+const EXCLUSION_PATTERNS = [
+  ['rechtsnah', /(rechtsanw|anwaltskanzlei|\\bkanzlei\\b|notar|steuerberat|wirtschaftspr(?:ue|ü)f|\\bpartg(?:mbb)?\\b|\\bpartnerschaftsgesellschaft\\b)/i],
+  ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\\bbank\\b|\\bbank ag\\b|versicherungs?(?:gesellschaft|ag\\b)|\\bversicherung ag\\b|\\bkgaa\\b)/i],
+  ['oeffentlich', /(^|\\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)/i],
+  ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmer(?:ue|ü)berlassung|personal ?leasing|\\bstaffing\\b|recruiting gmbh)/i],
+];
+
+// Job titles that only legal/tax-advisory employers post (OPEN_ITEMS F1).
+const LEGAL_TITLE_HINT = /(steuerfachangestellte|steuerfachwirt|steuerberater|rechtsanwaltsfachangestellte|notarfachangestellte|wirtschaftsprüfungsassistent)/i;
+
+function blocklistHit(name, list) {
+  const n = ' ' + foldUmlauts(cleanText(name)).replace(/[^a-z0-9]+/g, ' ') + ' ';
+  return (list || []).some((term) => {
+    const t = foldUmlauts(cleanText(term)).replace(/[^a-z0-9]+/g, ' ').trim();
+    return t.length >= 3 && n.includes(' ' + t + ' ');
+  });
+}
+
+// companyName: as printed; titles: job titles of the company's postings (optional);
+// blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
+function detectExclusions(companyName, titles, blocklist) {
+  const n = cleanText(companyName);
+  const out = EXCLUSION_PATTERNS.filter(([, re]) => re.test(n)).map(([id]) => id);
+  if ((titles || []).some((t) => LEGAL_TITLE_HINT.test(cleanText(t)))) out.push('rechtsnah');
+  const bl = blocklist || {};
+  for (const id of ['personaldienstleister', 'konzern_verbund']) if (blocklistHit(n, bl[id])) out.push(id);
+  return [...new Set(out)];
+}
+
+// Parses size hints like "50-249 Mitarbeiter", "10 bis 49", "über 1.000", "250+" → {min, max} or null.
+function parseSize(hint) {
+  const t = cleanText(hint).toLowerCase().replace(/\\./g, '');
+  if (!t) return null;
+  const nums = (t.match(/\\d+/g) || []).map(Number);
+  if (!nums.length) return null;
+  if (/(über|ueber|mehr als|>|\\+)/.test(t) && nums.length === 1) return { min: nums[0], max: Infinity };
+  if (/(unter|weniger als|<)/.test(t) && nums.length === 1) return { min: 0, max: nums[0] };
+  return { min: Math.min(...nums), max: Math.max(...nums) };
+}
+
+// Mandatory gate, independent of score. Every failed rule is listed; any error → blocked (fail-closed).
+// lead:    { phone_from_ad, status, next_step, dnc }
+// company: { name, size_hint, exclusions[], match_status ('ok'|'needs_review'), dnc, posting_count }
+// postings: RawPostings of this company; signals: from extractSignals; opts: { now }
+function evaluateEligibility(lead, company, postings, signals, opts) {
+  const reasons = [];
+  const reviewReasons = [];
+  let review = false;
+  try {
+    const now = opts && opts.now;
+    if (!now) throw new Error('now_missing');
+    const l = lead || {};
+    const c = company || {};
+    const ps = postings || [];
+    if (!normPhone(l.phone_from_ad)) reasons.push('no_phone_from_ad');
+    if (l.dnc || c.dnc) reasons.push('dnc');
+    if (['dnc', 'no_fit', 'closed_lost'].includes(l.status) || l.next_step === 'no_interest') reasons.push('previously_objected');
+    const excl = [...new Set([...(c.exclusions || []), ...detectExclusions(c.name)])];
+    for (const e of excl) reasons.push('excluded_' + e);
+    const count = c.posting_count != null ? c.posting_count : ps.length;
+    if (count > MAX_POSTINGS_PER_COMPANY) reasons.push('excluded_zu_viele_anzeigen');
+    const size = parseSize(c.size_hint);
+    if (size && (size.max < SIZE_MIN || size.min > SIZE_MAX)) reasons.push('size_out_of_range');
+    // ADR-0014: AG/SE/KGaA is a warning signal for large groups; without size a human decides (F2).
+    if (!size && /^(AG|SE|KGaA)$/.test(cleanText(c.legal_form || legalForm(c.name)))) { review = true; reviewReasons.push('large_legal_form_unknown_size'); }
+    if (!ps.length) reasons.push('no_posting');
+    if (ps.some((p) => !SOURCES.includes(p.source))) reasons.push('source_not_permitted');
+    if (ps.some((p) => p.language !== 'de')) reasons.push('language_not_de');
+    const newest = ps.map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop();
+    const age = newest ? daysBetween(newest, now) : null;
+    if (age === null || age > MAX_DATA_AGE_DAYS) reasons.push('data_too_old');
+    if (!(signals || []).some((s) => s.id === 'active_recruiting')) reasons.push('not_active_recruiting');
+    if (c.match_status === 'needs_review') { review = true; reviewReasons.push('company_match_needs_review'); }
+  } catch (e) {
+    reasons.push('error_' + String(e && e.message ? e.message : e).replace(/[^a-z0-9_]+/gi, '_').slice(0, 40));
+  }
+  const status = reasons.length ? 'blocked' : (review ? 'needs_review' : 'eligible');
+  return {
+    status,
+    reasons: status === 'needs_review' ? reviewReasons : reasons,
+    legal_basis: status === 'eligible' ? LEGAL_BASIS : '',
+    version: ELIGIBILITY_RULES_VERSION,
+  };
+}
+
+// ---- T10: deterministic strategy routing (SALES_STRATEGY_DESIGN §2) ----
+// First match wins. Unknown/empty input → default_v1. IDs must match agent strategies.py.
+
+const STRATEGY_ROUTING_VERSION = '2026-11-30.1';
+const STRATEGY_IDS = ['default_v1', 'indeed_v1', 'stepstone_v1', 'jobboard_generic_v1', 'regional_v1', 'career_page_v1', 'multi_source_v1'];
+
+// sources: sources of the company's live postings; signals: [{id}] or ['id']
+function routeStrategy(sources, signals) {
+  const src = [...new Set((sources || []).map((s) => cleanText(s)).filter(Boolean))];
+  const sig = new Set((signals || []).map((s) => (typeof s === 'string' ? s : s && s.id)).filter(Boolean));
+  const boards = src.filter((s) => s !== 'careerpage');
+  let id = 'default_v1';
+  let rule = 'fallback';
+  if (sig.has('multi_platform') || boards.length >= 2) { id = 'multi_source_v1'; rule = 'multi_platform'; }
+  else if ((sig.has('career_page_direct') || src.includes('careerpage')) && !boards.length) { id = 'career_page_v1'; rule = 'career_page_only'; }
+  else if (src.includes('stepstone')) { id = 'stepstone_v1'; rule = 'source_stepstone'; }
+  else if (src.includes('indeed')) { id = 'indeed_v1'; rule = 'source_indeed'; }
+  else if (src.includes('meinestadt') || sig.has('regional_board')) { id = 'regional_v1'; rule = 'regional'; }
+  else if (src.includes('stellenanzeigen')) { id = 'jobboard_generic_v1'; rule = 'source_stellenanzeigen'; }
+  return { strategy_id: id, rule, version: STRATEGY_ROUTING_VERSION };
+}
+
+// ---- T5: Apify actor mapping per source (fields verified on Apify Store pages 2026-11-30) ----
+// stellenanzeigen: santamaria-automations/stellenanzeigen-de-scraper – contact_* fields exist.
+// stepstone: valig/stepstone-jobs-scraper – no contact fields; phone/name only from textSections.
+// indeed: misceres/indeed-scraper – DE support NOT confirmed; disabled in config/sources.json.
+
+const PHONE_IN_TEXT = /(?:\\+49|0049|\\b0)[\\s\\-\\/()]*[1-9](?:[\\s\\-\\/()]*\\d){5,13}/g;
+const CONTACT_IN_TEXT = /(?:Ansprechpartner(?:in)?|Kontaktperson|Ihr(?:e)?\\s+Kontakt|Ihr(?:e)?\\s+Ansprechpartner(?:in)?)\\s*[:\\-]?\\s*((?:Frau|Herr)\\s+(?:Dr\\.\\s*)?[A-ZÄÖÜ][a-zäöüß\\-]+(?:\\s+[A-ZÄÖÜ][a-zäöüß\\-]+){0,2})/;
+
+function stripHtml(html) {
+  return String(html == null ? '' : html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|li|div|h\\d)>/gi, '\\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+}
+
+function phonesInText(text) {
+  return [...new Set((String(text || '').match(PHONE_IN_TEXT) || []).map(normPhone).filter(Boolean))];
+}
+
+// Drops street-like or numeric tokens that actors/regex sometimes append to names (F4).
+const STREET_TOKEN = /(str\\.?|straße|strasse|weg|platz|allee|gasse|ring|damm|ufer|chaussee)$/i;
+function cleanContactName(name) {
+  const kept = cleanText(name).split(' ').filter((t) => t && !/\\d/.test(t) && !STREET_TOKEN.test(t)).join(' ');
+  return /^(Frau|Herr)?$/.test(kept) ? '' : kept;
+}
+
+function contactInText(text) {
+  const m = String(text || '').match(CONTACT_IN_TEXT);
+  return m ? cleanContactName(m[1]) : '';
+}
+
+// Returns an object in the shape normalizePosting() reads.
+function mapApifyItem(source, o) {
+  const it = o || {};
+  if (source === 'stellenanzeigen') {
+    const text = stripHtml(it.description_full || it.description_md || it.description_html || '');
+    const name = [it.contact_salutation, it.contact_firstname, it.contact_lastname].map(cleanText).filter(Boolean).join(' ');
+    return {
+      id: it.id, url: it.source_url || it.job_url, title: it.title, company: it.company || it.company_name,
+      description: text, location: it.work_address || it.location, city: it.location,
+      datePosted: it.posted_at || it.posted_at_datetime,
+      contact_name: cleanContactName(name) || contactInText(text), contact_role: it.contact_position,
+      contact_phone: it.contact_phone || phonesInText(it.contact_raw || text)[0] || '',
+      contact_email: it.contact_email, companyUrl: it.company_url,
+    };
+  }
+  if (source === 'stepstone') {
+    const c = it.company || {};
+    const loc = it.location || {};
+    const text = stripHtml((it.textSections || []).map((s) => (s && s.content) || '').join('\\n'));
+    return {
+      id: it.id != null ? String(it.id) : '', url: it.url, title: it.title, company: c.name,
+      description: text, city: loc.location, postalCode: loc.postCode, location: loc.addressText,
+      datePosted: it.datePosted, company_size: c.employees,
+      contact_name: contactInText(text), contact_phone: phonesInText(text)[0] || '',
+      companyUrl: c.website,
+    };
+  }
+  if (source === 'indeed') {
+    const text = stripHtml(it.descriptionHTML || it.description || '');
+    return {
+      id: it.id, url: it.url, title: it.positionName, company: it.company,
+      description: text, location: it.location,
+      // postedAt is relative text ("vor 3 Tagen") → not mapped; published_at stays empty.
+      contact_name: contactInText(text), contact_phone: phonesInText(text)[0] || '',
+    };
+  }
+  return {};
+}
+
+// ---- Lead creation from Firmen + Stellenanzeigen (OPEN_ITEMS backlog, ADR-0015) ----
+// Input rows are flat Airtable records (field names as in airtable/schema.json).
+// Never sets Wählbar on: a lead becomes dialable only when a human ticks it (and it is eligible).
+// Existing leads: only lead-intelligence fields are updated; Status, Wählbar, DNC, call data stay untouched.
+// New leads: created only for eligible / needs_review companies (blocked companies create no lead).
+
+const LEAD_BUILD_VERSION = '2026-12-01.1';
+
+function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]); }
+
+function postingFromRow(r) {
+  return {
+    id: r.id, source: cleanText(r['Quelle']), title: cleanText(r['Titel']), source_url: cleanText(r['URL']),
+    published_at: r['Veröffentlicht am'] || '', fetched_at: r['Abgerufen am'] || '', last_seen_at: r['Zuletzt gesehen'] || '',
+    online: r['Online'] === true, language: cleanText(r['Sprache']), contact_name: cleanText(r['Kontakt Name']),
+    contact_role: cleanText(r['Kontakt Rolle']), contact_phone: cleanText(r['Kontakt Telefon']), contact_email: cleanText(r['Kontakt E-Mail']),
+    firm_ids: arr(r['Firma']), test: r['Testdaten'] === true,
+  };
+}
+
+// firmen, anzeigen, leads: flat Airtable rows with id. opts: { now (ISO), shortageTerms, blocklist }
+// Returns { create: [fields], update: [{id, ...fields}], skipped: [{firma_id, name, reasons}] }
+function buildLeadRows(firmen, anzeigen, leads, opts) {
+  const now = opts && opts.now;
+  if (!now) throw new Error('buildLeadRows: now fehlt');
+  const postings = (anzeigen || []).map(postingFromRow);
+  const ls = leads || [];
+  const out = { create: [], update: [], skipped: [] };
+  for (const f of firmen || []) {
+    const ps = postings.filter((p) => p.firm_ids.includes(f.id));
+    const byLink = ls.find((l) => arr(l['Firma (Datensatz)']).includes(f.id));
+    const key = cleanText(f['Firmen-Schlüssel']);
+    const byKey = !byLink && key ? ls.filter((l) => cleanText(l['Firmen-Schlüssel']) === key) : [];
+    const newest = ps.slice().sort((a, b) => String(b.last_seen_at || b.fetched_at).localeCompare(String(a.last_seen_at || a.fetched_at)));
+    const withPhone = newest.find((p) => normPhone(p.contact_phone));
+    const firmPhone = String(f['Telefone'] || '').split('\\n').map(normPhone).find(Boolean) || '';
+    const phone = withPhone ? normPhone(withPhone.contact_phone) : firmPhone;
+    const byPhone = !byLink && !byKey.length && phone ? ls.filter((l) => normPhone(l['Telefon']) === phone) : [];
+    const existing = byLink || (byKey.length === 1 ? byKey[0] : null) || (byPhone.length === 1 ? byPhone[0] : null);
+    const signals = extractSignals(ps, { now, shortageTerms: (opts && opts.shortageTerms) || [] });
+    const ex = existing || {};
+    const lead = { phone_from_ad: phone, status: cleanText(ex['Status']), next_step: cleanText(ex['Nächster Schritt']), dnc: ex['DNC'] === true };
+    const company = {
+      name: cleanText(f['Name']), size_hint: cleanText(f['Größe']), legal_form: cleanText(f['Rechtsform']),
+      exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], ps.map((p) => p.title), opts && opts.blocklist)],
+      match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: ps.length,
+    };
+    const elig = evaluateEligibility(lead, company, ps, signals, { now });
+    if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
+    const score = scoreLead(signals, ps);
+    const strat = routeStrategy(ps.filter((p) => p.online).map((p) => p.source), signals);
+    const common = {
+      'Firma (Datensatz)': [f.id], 'Firmen-Schlüssel': key, 'Strategie': strat.strategy_id,
+      'Eligibility Status': elig.status, 'Eligibility Gründe': elig.reasons.join('\\n'),
+      'Rechtsgrundlage': elig.legal_basis || null, 'Geprüft am': now,
+      'Regel-Version': 'eligibility ' + elig.version + ' / lead-core ' + LEAD_CORE_VERSION,
+      'Score': score.score,
+    };
+    if (existing) { out.update.push(Object.assign({ id: existing.id }, common)); continue; }
+    if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }
+    const contact = newest.find((p) => p.contact_name) || {};
+    const live = newest.filter((p) => p.online);
+    const titles = [...new Set(live.map((p) => p.title).filter(Boolean))];
+    const top = newest[0] || {};
+    out.create.push(Object.assign({
+      'Firma': company.name, 'Ansprechpartner': contact.contact_name || '', 'Rolle': contact.contact_role || '',
+      'Telefon': phone, 'E-Mail': (newest.find((p) => p.contact_email) || {}).contact_email || null,
+      'Status': 'new', 'Quelle Portal': [...new Set(ps.map((p) => p.source))].join(', '),
+      'Anzeigen-Titel': top.title || '', 'Anzeigen-Datum': toIsoDate(top.published_at) || null,
+      'Aktiv am Rekrutieren': signals.some((s) => s.id === 'active_recruiting'),
+      'Offene Rollen': titles.join('\\n'), 'Anzahl Rollen': titles.length,
+      'Wählbar': false, 'Testdaten': f['Testdaten'] === true || ps.some((p) => p.test),
+    }, common));
+  }
+  return out;
+}
+`;
+
+const start = trigger({
+  type: 'n8n-nodes-base.manualTrigger',
+  version: 1,
+  config: { name: 'Lauf starten', parameters: {} },
+  output: [{ json: {} }]
+});
+
+const readFirmen = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Firmen lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: {} },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCOMPTEST00001', Name: 'TEST Muster GmbH' } }]
+});
+
+const readAnzeigen = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Stellenanzeigen lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANZEIGEN, returnAll: true, options: {} },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recADTEST0000001', Titel: 'Buchhalter (m/w/d)' } }]
+});
+
+const readLeads = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Leads lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLEADTEST00001', Firma: 'TEST Alt GmbH' } }]
+});
+
+const build = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Leads berechnen',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const TERMS = ["Finanzbuchhalter", "Bilanzbuchhalter", "Lohnbuchhalter", "Kaufmännischer Sachbearbeiter", "Office Manager", "Assistenz der Geschäftsführung", "Controller", "Kaufmann für Versicherungen und Finanzanlagen", "Sachbearbeiter Versicherung", "Pflegefachkraft", "Altenpfleger", "Heilerziehungspfleger", "Erzieher", "Elektriker", "Elektroniker Energie- und Gebäudetechnik", "Kfz-Mechatroniker", "Elektroniker Betriebstechnik", "Filialleiter", "Verkaufsleiter", "Bauleiter", "Bauingenieur", "Anlagenmechaniker SHK"];
+const BLOCKLIST = {"personaldienstleister": ["DIS AG", "Randstad", "Adecco", "Hays", "Manpower", "Orizon", "Tempton", "Timepartner", "Amadeus Fire", "Gi Group", "Persona Service", "Piening", "Robert Half", "Michael Page", "Page Personnel", "Avanti", "I.K. Hofmann", "Brunel", "Ferchau", "Expertum", "Jobactive"], "konzern_verbund": ["Deutsche Bahn", "EDEKA", "REWE", "Lidl", "Kaufland", "Aldi", "Siemens", "Bosch", "Deutsche Telekom", "Deutsche Post", "DHL", "Salzgitter", "Thyssenkrupp", "ODDO BHF", "Volkswagen", "BMW", "Mercedes-Benz", "BASF", "Bayer", "Allianz", "Commerzbank", "Deutsche Bank"]};
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const rows = (name) => $(name).all().map((i) => flat(i.json)).filter((r) => r.id);
+const res = buildLeadRows(rows('Firmen lesen'), rows('Stellenanzeigen lesen'), rows('Leads lesen'), { now: DateTime.now().toISO(), shortageTerms: TERMS, blocklist: BLOCKLIST });
+const out = [];
+res.update.forEach((r) => out.push({ json: Object.assign({ _op: 'update' }, r) }));
+res.create.forEach((r) => out.push({ json: Object.assign({ _op: 'create' }, r) }));
+if (!out.length) out.push({ json: { _op: 'none', skipped: res.skipped } });
+return out;`
+    }
+  },
+  output: [{ json: { _op: 'create', Firma: 'TEST Muster GmbH' } }]
+});
+
+const isUpdate = node({
+  type: 'n8n-nodes-base.filter',
+  version: 2.2,
+  config: { name: 'Nur bekannte', parameters: OP_IS_UPDATE },
+  output: [{ json: {} }]
+});
+
+const isCreate = node({
+  type: 'n8n-nodes-base.filter',
+  version: 2.2,
+  config: { name: 'Nur neue', parameters: OP_IS_CREATE },
+  output: [{ json: {} }]
+});
+
+const stripUpdate = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Update vorbereiten', parameters: { mode: 'runOnceForAllItems', jsCode: STRIP_OP } },
+  output: [{ json: {} }]
+});
+
+const stripCreate = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Anlegen vorbereiten', parameters: { mode: 'runOnceForAllItems', jsCode: STRIP_OP } },
+  output: [{ json: {} }]
+});
+
+const updateLead = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Lead aktualisieren',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLEADTEST00001' } }]
+});
+
+const createLead = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Lead anlegen',
+    parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: { mappingMode: 'autoMapInputData', value: {} }, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLEADTEST00002' } }]
+});
+
+const note = sticky('## StepSales – Leads aus Firmen\nNur manuell (ADR-0015). Liest Firmen, Stellenanzeigen, Leads; lead-core buildLeadRows.\nNeue Leads nur für eligible / needs_review, immer Wählbar = aus (Mensch schaltet frei).\nBekannte Leads: nur Eligibility, Strategie, Score, Firma-Link – Status/Wählbar/DNC bleiben.\nKein Apify, keine Anrufe. Quelle: templates/leads-aus-firmen.template.ts → scripts/gen_lead_quellen.py', [start, build], { color: 4 });
+
+export default workflow('stepsales-leads-aus-firmen', 'StepSales – Leads aus Firmen')
+  .add(start)
+  .to(readFirmen)
+  .to(readAnzeigen)
+  .to(readLeads)
+  .to(build)
+  .to(isUpdate)
+  .to(stripUpdate)
+  .to(updateLead)
+  .add(build)
+  .to(isCreate)
+  .to(stripCreate)
+  .to(createLead)
+  .add(note);
