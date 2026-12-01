@@ -8,6 +8,7 @@ const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedRes
 const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
 const MAIL_WF = { __rl: true, mode: 'id', value: '9uPWJkD0fqWwTC2R', cachedResultName: 'StepSales – Mail senden' };
+const DISPATCH_WF = { __rl: true, mode: 'id', value: '24V2NkLhWgBrSgWW', cachedResultName: 'StepSales – Dispatcher' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 const AUTO = { mappingMode: 'autoMapInputData', value: {} };
@@ -926,6 +927,18 @@ const outcomeResult = node({
   output: [{ json: { ok: true, data: { stored: true } } }]
 });
 
+const outcomeRefill = node({
+  type: 'n8n-nodes-base.executeWorkflow',
+  version: 1.4,
+  config: {
+    name: 'Outcome: refill lines',
+    notes: 'Läuft nur nach einem gespeicherten Anrufergebnis. Startet den Dispatcher sofort, damit die frei gewordene Leitung nicht bis zum nächsten Takt leer bleibt (ADR-0020). Wartet nicht auf ihn; ein Fehler hier ändert die Antwort an den Agent nicht. Ob gewählt wird, entscheidet allein der Dispatcher (Kill-Switch, Anrufzeiten, Leitungszahl).',
+    onError: 'continueRegularOutput',
+    parameters: { source: 'database', workflowId: DISPATCH_WF, mode: 'once', options: { waitForSubWorkflow: false } }
+  },
+  output: [{ json: { executionId: '1234' } }]
+});
+
 const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link bleibt bis Stufe 5 (Stripe) aus', [webhookTrigger, validate], { color: 4 });
 
 export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
@@ -953,6 +966,8 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
         .onTrue(outcomeUpsertCall.to(outcomeLeadPayload.to(outcomeUpdateLead.to(outcomeResult.to(respond)))))
         .onFalse(outcomeResult)))))))
     .onFalse(respondBad))
+  .add(outcomeUpdateLead)
+  .to(outcomeRefill)
   .add(terminBuild)
   .to(terminCreate.to(terminLeadPayload.to(terminUpdateLead.to(terminHasEmail
     .onTrue(terminMailInput.to(terminSendMail.to(terminResult)))
@@ -964,4 +979,4 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .group('create_offer', [offerFindExisting, offerFindPackage, offerDecide, offerRoute, offerCreate, offerLeadPayload, offerUpdateLead, offerResult], { description: 'Rabatt ≤ Paket-Max, Begründung Pflicht, Endpreis serverseitig, Angebot-ID = Idempotency-Key.' })
   .group('send_followup', [fuFindOffer, fuPackages, fuPrepare, fuCanSend, fuSendMail, fuOfferSent, fuOfferPayload, fuUpdateOffer, fuResult], { description: 'Angebot/Recap/Material über Mail senden; Angebot danach auf sent.' })
   .group('schedule_second_call', [terminFindExisting, terminPrepare, terminCanCreate, terminNeedsCalendar, terminCalendar, terminBuild, terminCreate, terminLeadPayload, terminUpdateLead, terminHasEmail, terminMailInput, terminSendMail, terminResult], { description: 'Slot in Anrufzeiten prüfen, Kalender, Termin, Lead, optional Bestätigungsmail.' })
-  .group('log_call_outcome', [outcomeUpsertCall, outcomeLeadPayload, outcomeUpdateLead], { description: 'Ein Ergebnis je Call-ID; Lead-Status, DNC und nächster Wählversuch.' });
+  .group('log_call_outcome', [outcomeUpsertCall, outcomeLeadPayload, outcomeUpdateLead, outcomeRefill], { description: 'Ein Ergebnis je Call-ID; Lead-Status, DNC und nächster Wählversuch. Danach Sofort-Lauf des Dispatchers.' });

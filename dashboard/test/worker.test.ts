@@ -88,7 +88,7 @@ test('Zusammenfassung: lesende Anfragen nacheinander, mit Abstand und Token', as
 
   assert.equal(body.viewer, 'denis@example.com');
   assert.deepEqual(body.source, { ok: true, stale: false, code: '', status: 0 });
-  assert.deepEqual(body.lines, { configured: 2, busy: 1, free: 1 });
+  assert.deepEqual(body.lines, { configured: 2, requested: 2, hardLimit: 3, busy: 1, free: 1 });
   assert.equal(body.mode.state, 'stopped');
   assert.equal(body.mode.testOnly, true);
   assert.equal(body.calls.today.total, 2);

@@ -44,6 +44,7 @@ globalThis.STEPSALES_I18N = {
     'lines.aria': '{busy} von {n} Leitungen belegt',
     'lines.free': '{n} frei',
     'lines.over': '{n} mehr als eingestellt',
+    'lines.capped': 'eingestellt {requested}, Obergrenze {n}',
 
     'calls.today': 'Anrufe heute',
     'calls.answered': '{n} abgehoben',
@@ -244,6 +245,7 @@ globalThis.STEPSALES_I18N = {
     'lines.aria': '{busy} of {n} lines busy',
     'lines.free': '{n} free',
     'lines.over': '{n} more than configured',
+    'lines.capped': 'set to {requested}, capped at {n}',
 
     'calls.today': 'Calls today',
     'calls.answered': '{n} answered',
@@ -445,6 +447,7 @@ globalThis.STEPSALES_I18N = {
     'lines.aria': 'Zauzeto {busy} od {n} linija',
     'lines.free': 'slobodno: {n}',
     'lines.over': '{n} više od podešenog',
+    'lines.capped': 'podešeno {requested}, gornja granica {n}',
 
     'calls.today': 'Pozivi danas',
     'calls.answered': 'odgovoreno: {n}',

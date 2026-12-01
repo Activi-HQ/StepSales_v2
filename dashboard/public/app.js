@@ -146,14 +146,16 @@ function renderTiles(d) {
   $('mode-badge').replaceWith(Object.assign(badge(kind, icon, t(`mode.${d.mode.state in MODE ? d.mode.state : 'unknown'}`)), { id: 'mode-badge' }));
   setText('mode-reason', `${t(`reason.${d.mode.reasonCode}`)}. ${t('mode.hours', { a: d.mode.windowStart, b: d.mode.windowEnd, tz: d.mode.timezone })}`);
 
-  const { configured, busy, free } = d.lines;
+  const { configured, requested, busy, free } = d.lines;
   setText('lines-busy', int.format(busy));
   setText('lines-of', t('lines.of', { n: int.format(configured) }));
   const share = configured > 0 ? Math.min(1, busy / configured) : 0;
   $('lines-fill').style.width = `${Math.round(share * 100)}%`;
   $('lines-fill').classList.toggle('full', configured > 0 && busy >= configured);
   $('lines-meter').setAttribute('aria-label', t('lines.aria', { busy, n: configured }));
-  setText('lines-note', busy > configured ? t('lines.over', { n: int.format(busy - configured) }) : t('lines.free', { n: int.format(free) }));
+  const linesNote = busy > configured ? t('lines.over', { n: int.format(busy - configured) }) : t('lines.free', { n: int.format(free) });
+  // Wunsch über der Obergrenze: sagen, dass weniger Leitungen gelten als in Airtable eingestellt.
+  setText('lines-note', requested > configured ? `${linesNote} · ${t('lines.capped', { requested: int.format(requested), n: int.format(configured) })}` : linesNote);
 
   const c = d.calls.today;
   setText('calls-today', int.format(c.total));

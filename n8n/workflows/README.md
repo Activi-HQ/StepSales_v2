@@ -10,7 +10,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | --- | --- | --- | --- | --- |
 | StepSales – Agent-Tools | `RxfOpzUAF6C7yyoa` | Webhook `POST /webhook/stepsales-tools` (Header-Auth) | Alle Agent-Tools ([Vertrag](../../docs/contracts/tools-webhook.md)) | Europe/Berlin, Timeout 30 s, Error-Workflow: Fehler-Stopp* |
 | StepSales – Mail senden | `9uPWJkD0fqWwTC2R` | Sub-Workflow | Einziger Mail-Baustein: Vorlage, Platzhalter, Gmail, Follow-up-Datensatz | nur aufrufbar von Agent-Tools und FU-Sequenz |
-| StepSales – Dispatcher | `24V2NkLhWgBrSgWW` | Cron `*/2 8-17 * * 1-5` | Leads auswählen, reservieren, A/B, LiveKit `CreateDispatch` | Europe/Berlin, Timeout 90 s, Error-Workflow: Fehler-Stopp* |
+| StepSales – Dispatcher | `24V2NkLhWgBrSgWW` | Cron `*/2 8-17 * * 1-5`; im Quelltext zusätzlich Sub-Workflow-Aufruf aus Agent-Tools nach jedem Anrufende (#59) | Leads auswählen, reservieren, A/B, LiveKit `CreateDispatch` | Europe/Berlin, Timeout 90 s, Error-Workflow: Fehler-Stopp* |
 | StepSales – Ergebnisabgleich | `1uidBkcPnCccRKnb` | Cron `*/10 8-19 * * 1-5` | Anrufe ohne Ergebnis → `failed`, Lead zur Prüfung sperren; verpasste Zweittermine → `rescheduled` + Lead sperren (mit Gespräch → `done`) | Europe/Berlin, Error-Workflow: Fehler-Stopp* |
 | StepSales – Follow-up-Sequenz | `SfS9EqXM6nBJsj1v` | Cron `0 10 * * 1-5` | FU1–FU3 nach versendetem Angebot | Europe/Berlin, Timeout 600 s |
 | StepSales – Fehler-Stopp | `uXKc4PcGND3EImxI` | Error Trigger | `Config.dial_enabled = false`, Ursache in `Config.Beschreibung`, Alarm-Mail | – |
@@ -85,6 +85,30 @@ Fenster je Zyklus: `retry_cycle_windows`, Standard `0+1,1+2,0+2` (Indizes in `re
 
 Übernahme nach n8n (eigene Freigabe): beide Workflows aus dem Quelltext aktualisieren und im selben Schritt `Config.max_attempts` in Airtable von 5 auf 12 setzen.
 
+## Sofort nachfüllen und Obergrenze der Leitungen (ADR-0020, 2026-12-01, #59)
+
+**Achtung, Abweichung:** `src/dispatcher.ts` und `src/agent-tools.ts` enthalten den neuen Stand; in n8n läuft bis zur Freigabe des Owners der alte. Entscheidung und Begründung: [ADR-0020](../../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md).
+
+| Workflow | Änderung im Quelltext |
+| --- | --- |
+| Dispatcher | zweiter Auslöser „On call ended“ (Execute Workflow Trigger); der Cron bleibt |
+| Dispatcher | „Gate“: Leitungen = `min(max_parallel_calls, max_parallel_hard_limit)`, Standard-Deckel 3, nie über 20; gibt `started_at` und `settle_seconds` aus |
+| Dispatcher | „Verify and reserve“ schreibt die Kennung `Leads.Reservierung` und reserviert nichts, wenn der Lauf schon zu lange braucht |
+| Dispatcher | neu „Settle“ (Wait), „Re-check kill switch“ (liest `dial_enabled` nach dem Warten erneut) und „Read reservations“ (alle laufenden Reservierungen); „Confirm reservation“ (Code) ersetzt „Read reservation back“ und die Abzweigung „Reservation confirmed?“ |
+| Agent-Tools | neu „Outcome: refill lines“ nach „Outcome: update lead“: startet den Dispatcher, wartet nicht, Fehler ohne Wirkung auf die Antwort |
+
+Geprüft: Tests in `agent/tests/test_n8n_workflows.py` (Deckel, zwei Läufe auf demselben Lead in beiden Schreibreihenfolgen, zwei Läufe auf verschiedenen Leads bei einer Leitung, langsamer Lauf, Stopp während der Wartezeit, Verdrahtung). `validate_workflow` (n8n-MCP, 2026-12-01): Dispatcher-Quelltext gültig, 25 Nodes. Für Agent-Tools wurde nur der neue Node mit seiner Verdrahtung als Ausschnitt validiert, nicht die ganze Datei; die vollständige Validierung gehört zur Übernahme.
+
+Übernahme nach n8n (eigene Freigabe), in dieser Reihenfolge:
+
+1. Airtable: Feld `Leads.Reservierung` (einzeiliger Text) anlegen; `airtable/schema.json` nachziehen. Optional `Config.max_parallel_hard_limit` anlegen (ohne den Schlüssel gilt 3).
+2. Dispatcher aus dem Quelltext aktualisieren. Einstellung „This workflow can be called by“ so setzen, dass Agent-Tools ihn aufrufen darf.
+3. Agent-Tools aus dem Quelltext aktualisieren (vorher die ganze Datei mit `validate_workflow` prüfen).
+4. Die vier Prüfungen aus ADR-0020 („Vor der Aktivierung zu prüfen“) mit Testdaten ausführen und die Laufzeiten der Airtable-Nodes notieren.
+5. Dashboard deployen (eigene Freigabe), damit es dieselbe Leitungszahl zeigt wie der Dispatcher.
+
+Diese Übernahme lässt sich mit der aus dem Abschnitt „Wiederwahl bei Nichterreichen“ zusammenlegen: beide ändern dieselben zwei Workflows.
+
 ## Credentials (vom Owner in n8n anzulegen)
 
 | Name in n8n | Typ | Wofür | Hinweis |
@@ -105,6 +129,7 @@ Fenster je Zyklus: `retry_cycle_windows`, Standard `0+1,1+2,0+2` (Indizes in `re
 | `livekit_api_key` | ja, für den Dispatcher | API-Key-ID des LiveKit-Projekts (kein Secret). Fehlt sie, bricht der Dispatcher mit Fehler ab. |
 | `livekit_http_url` | nein | Standard `https://stepsalesv2-walghbs5.livekit.cloud` |
 | `sperrtage` | nein | Tage ohne Anrufe, `YYYY-MM-DD,YYYY-MM-DD` (z. B. Feiertage) |
+| `max_parallel_hard_limit` | nein | Obergrenze für `max_parallel_calls`, Standard 3, im Code nie über 20 (#59, ADR-0020) |
 | `alarm_email` | nein | Empfänger der Fehler-Stopp-Mail; sonst `absender_adresse` |
 
 ## Aktivierung (erst nach „bestätige“, Stufe 4)

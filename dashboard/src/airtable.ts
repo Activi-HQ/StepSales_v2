@@ -22,7 +22,7 @@ export const TABLES = {
 /** Nur diese Config-Schlüssel verlassen die Abfrage; der Rest (Absender, Kalender …) wird verworfen. */
 const CONFIG_KEYS = new Set([
   'dial_enabled', 'test_mode', 'timezone', 'call_days', 'call_window_start', 'call_window_end', 'sperrtage',
-  'max_parallel_calls', 'max_attempts', 'max_call_seconds', 'retry_slots', 'anzeigenummer', 'livekit_api_key',
+  'max_parallel_calls', 'max_parallel_hard_limit', 'max_attempts', 'max_call_seconds', 'retry_slots', 'anzeigenummer', 'livekit_api_key',
 ]);
 
 const E164 = /^[+][1-9][0-9]{6,14}$/;

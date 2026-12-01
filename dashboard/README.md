@@ -11,7 +11,7 @@ Gemeinsame Sicht für Denis und Adel auf den Betrieb. Stufe 1 liest **nur Airtab
 | Bereich | Inhalt | Quelle in Airtable |
 | --- | --- | --- |
 | Wählbetrieb laut Config | Kill-Switch, Anrufzeit, Sperrtag, Testbetrieb mit Gründen | `Config`, `Pakete` |
-| Leitungen | eingestellt, belegt, frei | `Config.max_parallel_calls`, `Leads.Reserviert bis` |
+| Leitungen | wirksame Zahl, belegt, frei; Hinweis, wenn der Wunsch über der Obergrenze liegt | `Config.max_parallel_calls`, `Config.max_parallel_hard_limit`, `Leads.Reserviert bis` |
 | Anrufe | heute und letzte 7 Tage, Ergebnisse, Quote „abgehoben“, Quote „fehlgeschlagen“, Anrufe ohne Ergebnis | `Anrufe` |
 | Warteliste | jetzt wählbar, später geplant, Rückrufe fällig, überfällig, geplant, Rückruf bei gesperrtem Lead, Zweittermine | `Leads` |
 | Prüfliste | gesperrte Leads mit Fehlernotiz, mit Link zum Datensatz | `Leads` |
@@ -37,7 +37,7 @@ Der Filter „Alle / Echtdaten / Testdaten“ gilt für alles außer den Leitung
 - Telefonnummern, E-Mail-Adressen, Gesprächsinhalte. Der Worker liest `Telefon` nur, um „Nummer vorhanden“ zu bestimmen, und verwirft den Wert.
 - Zweittermine aus der Tabelle `Termine` (nur die Zahl der Leads im Status `second_call_scheduled`).
 
-Die Leitungszahl ist hier sichtbar, aber nicht einstellbar: Stufe 1 hat nur Leserechte. Geändert wird `max_parallel_calls` in Airtable.
+Die Leitungszahl ist hier sichtbar, aber nicht einstellbar: Stufe 1 hat nur Leserechte. Geändert wird `max_parallel_calls` in Airtable. Angezeigt wird die wirksame Zahl wie im Dispatcher-Quelltext: höchstens `max_parallel_hard_limit` (Standard 3, nie über 20, ADR-0020). Solange n8n den Stand vor #59 fährt, deckelt der Dispatcher dort noch nicht; bei Werten bis 3 zeigen beide dasselbe.
 
 ## Regeln, die der Auswertung zugrunde liegen
 

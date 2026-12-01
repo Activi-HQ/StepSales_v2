@@ -351,7 +351,7 @@ def test_build_dispatch_fails_closed_without_second_call_context(dispatcher_src:
             nodes={
                 "Select calls": [sel],
                 "Find first calls": [],
-                "Reservation confirmed?": [dict(LEAD)],
+                "Confirm reservation": [dict(LEAD)],
             },
         )
     sel["termin_kontext"] = "Paket M"
@@ -361,7 +361,7 @@ def test_build_dispatch_fails_closed_without_second_call_context(dispatcher_src:
             nodes={
                 "Select calls": [sel],
                 "Find first calls": [],
-                "Reservation confirmed?": [dict(LEAD)],
+                "Confirm reservation": [dict(LEAD)],
             },
         )
     )
@@ -818,11 +818,19 @@ def test_verify_requires_eligibility(
     if eligibility:
         lead["Eligibility Status"] = eligibility
     nodes = {
-        "Gate": [{"test_only": False, "retry_hours": 24}],
+        "Gate": [
+            {
+                "test_only": False,
+                "retry_hours": 24,
+                "started_at": "2026-11-26T09:00:00.000Z",
+                "settle_seconds": 8,
+            }
+        ],
         "Select calls": [
             {
                 "lead_id": "recTESTLEAD000001",
                 "phone": "+4930123456789",
+                "room": "call-TESTLEAD000001-abc123",
                 "attempts": 1,
                 "reserve_until": "2026-11-26T09:20:00.000Z",
                 "agent": "stepsales-gemini",
@@ -880,3 +888,373 @@ def test_import_stichprobe_dedupe_and_not_dialable() -> None:
     assert (
         stats["zusammengefasst"] == 1 and stats["schon_in_leads"] == 1 and stats["ohne_nummer"] == 1
     )
+
+
+# --- Ticket #59: Sofort-Lauf, Obergrenze der Leitungen, Reservierung ohne Doppelwahl (ADR-0020) ---
+
+DISPATCHER_ID = "24V2NkLhWgBrSgWW"
+RUN_START = "2026-11-26T09:00:00.000Z"  # = NOW in UTC
+
+
+def _at(seconds: float) -> str:
+    """Zeitpunkt n Sekunden nach Laufbeginn, als ISO-Zeit für den eingefrorenen Test-Takt."""
+    from datetime import UTC, datetime, timedelta
+
+    start = datetime(2026, 11, 26, 9, 0, 0, tzinfo=UTC)
+    return (start + timedelta(seconds=seconds)).isoformat().replace("+00:00", "Z")
+
+
+def _gate_values(**cfg: str) -> dict[str, str]:
+    values = {
+        "dial_enabled": "true",
+        "timezone": "Europe/Berlin",
+        "call_days": "1,2,3,4,5",
+        "call_window_start": "09:00",
+        "call_window_end": "17:00",
+        "livekit_api_key": "APItestkey01",
+        "test_mode": "true",
+        "anzeigenummer": "STEP-1",
+    }
+    values.update(cfg)
+    return values
+
+
+@pytest.mark.parametrize(
+    ("cfg", "expected", "limit"),
+    [
+        ({}, 1, 3),  # Standard: 1 Leitung, Obergrenze 3
+        ({"max_parallel_calls": "3"}, 3, 3),
+        ({"max_parallel_calls": "5"}, 3, 3),  # Wunsch über der Obergrenze wird gedeckelt
+        ({"max_parallel_calls": "5", "max_parallel_hard_limit": "10"}, 5, 10),
+        ({"max_parallel_calls": "40", "max_parallel_hard_limit": "50"}, 20, 20),  # nie über 20
+        ({"max_parallel_calls": "0"}, 0, 3),
+        ({"max_parallel_calls": "2", "max_parallel_hard_limit": "0"}, 0, 0),
+        ({"max_parallel_calls": "-4"}, 0, 3),
+        ({"max_parallel_calls": "viele"}, 1, 3),  # unlesbar → Standard, nicht unbegrenzt
+        ({"max_parallel_calls": "3", "max_parallel_hard_limit": "x"}, 3, 3),
+        ({"max_parallel_calls": "2.9"}, 2, 3),
+    ],
+)
+def test_gate_caps_lines_at_hard_limit(
+    dispatcher_src: str, cfg: dict[str, str], expected: int, limit: int
+) -> None:
+    code = extract_js(dispatcher_src, "Gate")
+    out = first_json(
+        run_node(
+            code,
+            nodes={
+                "Load config": config_rows(**_gate_values(**cfg)),
+                "Find placeholder packages": [],
+            },
+        )
+    )
+    assert out["max_parallel"] == expected
+    assert out["max_parallel_hard_limit"] == limit
+    assert out["max_parallel"] <= out["max_parallel_hard_limit"] <= 20
+    # Wartezeit hängt nur an der Leitungszahl, damit gleichzeitige Läufe dieselbe verwenden.
+    assert out["settle_seconds"] == max(8, 4 + 2 * expected)
+    assert out["started_at"] == RUN_START
+
+
+def _selection(lead_id: str, room: str, **extra: Any) -> dict[str, Any]:
+    sel = {
+        "lead_id": lead_id,
+        "phone": "+4930123456789",
+        "room": room,
+        "agent": "stepsales-gemini",
+        "agent_was_set": False,
+        "attempts": 1,
+        "reserve_until": "2026-11-26T09:20:00.000Z",
+    }
+    sel.update(extra)
+    return sel
+
+
+def _fresh_lead(lead_id: str = "recTESTLEAD000001") -> dict[str, Any]:
+    return {
+        "id": lead_id,
+        "Wählbar": True,
+        "DNC": False,
+        "Testdaten": True,
+        "Telefon": "+4930123456789",
+        "Versuche": 0,
+        "Firma": "TEST Musterbau GmbH",
+    }
+
+
+def _gate_run(max_parallel: int = 1) -> dict[str, Any]:
+    return {
+        "test_only": True,
+        "retry_hours": 24,
+        "max_parallel": max_parallel,
+        "started_at": RUN_START,
+        "settle_seconds": max(8, 4 + 2 * max_parallel),
+    }
+
+
+def _verify(src: str, lead: dict[str, Any], sel: dict[str, Any], *, at: float = 1) -> list[Any]:
+    return run_node(
+        extract_js(src, "Verify and reserve"),
+        nodes={"Gate": [_gate_run()], "Select calls": [sel]},
+        input_json=lead,
+        now=_at(at),
+    )
+
+
+SWITCH_ON = [{"id": "recCFG00000001", "Schlüssel": "dial_enabled", "Wert": "true"}]
+
+
+def _confirm(
+    src: str,
+    table: list[dict[str, Any]],
+    sel: dict[str, Any],
+    *,
+    at: float = 10,
+    max_parallel: int = 1,
+    switch: list[dict[str, Any]] | None = None,
+) -> list[str]:
+    result = run_node(
+        extract_js(src, "Confirm reservation"),
+        nodes={
+            "Read reservations": table,
+            "Gate": [_gate_run(max_parallel)],
+            "Select calls": [sel],
+            "Re-check kill switch": SWITCH_ON if switch is None else switch,
+        },
+        now=_at(at),
+    )
+    return [item["json"]["id"] for item in result]
+
+
+def test_verify_writes_run_token(dispatcher_src: str) -> None:
+    sel = _selection("recTESTLEAD000001", "call-TESTLEAD000001-runA")
+    update = first_json(_verify(dispatcher_src, _fresh_lead(), sel))
+    assert update["Reservierung"] == "call-TESTLEAD000001-runA"
+    assert update["Reserviert bis"] == sel["reserve_until"]
+    assert update["Versuche"] == 1
+
+
+@pytest.mark.parametrize("last_writer", ["A", "B"])
+def test_two_runs_on_same_lead_dial_exactly_once(dispatcher_src: str, last_writer: str) -> None:
+    """Takt (A) und Sofort-Lauf (B) lesen denselben freien Lead und reservieren beide.
+    Airtable behält den zuletzt geschriebenen Stand. Genau ein Lauf darf wählen."""
+    lead = _fresh_lead()
+    sels = {
+        "A": _selection(lead["id"], "call-TESTLEAD000001-runA"),
+        "B": _selection(lead["id"], "call-TESTLEAD000001-runB"),
+    }
+    # Beide prüfen den Stand von vor dem Schreiben des jeweils anderen.
+    writes = {name: first_json(_verify(dispatcher_src, lead, sel)) for name, sel in sels.items()}
+    order = ["B", "A"] if last_writer == "A" else ["A", "B"]
+    stored = dict(lead)
+    for name in order:
+        stored.update(writes[name])
+
+    confirmed = {name: _confirm(dispatcher_src, [stored], sel) for name, sel in sels.items()}
+    assert confirmed[last_writer] == [lead["id"]]
+    other = "B" if last_writer == "A" else "A"
+    assert confirmed[other] == []
+
+
+def test_second_run_after_reservation_does_not_reserve(dispatcher_src: str) -> None:
+    lead = _fresh_lead()
+    sel_a = _selection(lead["id"], "call-TESTLEAD000001-runA")
+    stored = {**lead, **first_json(_verify(dispatcher_src, lead, sel_a))}
+    sel_b = _selection(lead["id"], "call-TESTLEAD000001-runB")
+    assert _verify(dispatcher_src, stored, sel_b) == []
+
+
+def _reserved(lead_id: str, room: str, written_at: float) -> dict[str, Any]:
+    return {
+        **_fresh_lead(lead_id),
+        "Reserviert bis": "2026-11-26T09:20:00.000Z",
+        "Reservierung": room,
+        "Letzter Versuch": _at(written_at),
+        "Versuche": 1,
+        "Agent": "stepsales-gemini",
+    }
+
+
+def test_two_runs_on_different_leads_never_exceed_line_count(dispatcher_src: str) -> None:
+    """Jeder Lauf sah eine freie Leitung und hat einen anderen Lead reserviert.
+    Bei einer Leitung darf nur die ältere Reservierung wählen, bei zwei beide."""
+    table = [
+        _reserved("recTESTLEAD000002", "call-TESTLEAD000002-runB", written_at=1.4),
+        _reserved("recTESTLEAD000001", "call-TESTLEAD000001-runA", written_at=1.1),
+    ]
+    sel_a = _selection("recTESTLEAD000001", "call-TESTLEAD000001-runA")
+    sel_b = _selection("recTESTLEAD000002", "call-TESTLEAD000002-runB")
+
+    one_line = _confirm(dispatcher_src, table, sel_a) + _confirm(dispatcher_src, table, sel_b)
+    assert one_line == ["recTESTLEAD000001"]
+    # Reihenfolge der Zeilen aus Airtable ändert die Entscheidung nicht.
+    flipped = list(reversed(table))
+    assert _confirm(dispatcher_src, flipped, sel_a) + _confirm(dispatcher_src, flipped, sel_b) == [
+        "recTESTLEAD000001"
+    ]
+    two_lines = _confirm(dispatcher_src, table, sel_a, max_parallel=2) + _confirm(
+        dispatcher_src, table, sel_b, max_parallel=2
+    )
+    assert sorted(two_lines) == ["recTESTLEAD000001", "recTESTLEAD000002"]
+
+
+def test_running_call_keeps_its_line(dispatcher_src: str) -> None:
+    running = _reserved("recTESTLEAD000009", "call-TESTLEAD000009-old", written_at=-300)
+    mine = _reserved("recTESTLEAD000001", "call-TESTLEAD000001-runA", written_at=1)
+    sel = _selection("recTESTLEAD000001", "call-TESTLEAD000001-runA")
+    assert _confirm(dispatcher_src, [mine, running], sel) == []
+    assert _confirm(dispatcher_src, [mine, running], sel, max_parallel=2) == ["recTESTLEAD000001"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"Reservierung": "call-TESTLEAD000001-other"},
+        {"Reservierung": None},
+        {"Versuche": 2},
+        {"Agent": "stepsales-gptlive"},
+        {"Reserviert bis": "2026-11-26T09:25:00.000Z"},
+        {"Reserviert bis": None},
+        {"Reserviert bis": "2026-11-26T08:59:00.000Z"},  # schon abgelaufen
+    ],
+)
+def test_confirm_rejects_anything_but_own_reservation(
+    dispatcher_src: str, change: dict[str, Any]
+) -> None:
+    row = {**_reserved("recTESTLEAD000001", "call-TESTLEAD000001-runA", written_at=1), **change}
+    sel = _selection("recTESTLEAD000001", "call-TESTLEAD000001-runA")
+    assert _confirm(dispatcher_src, [row], sel) == []
+
+
+def test_slow_or_unwaited_run_does_not_dial(dispatcher_src: str) -> None:
+    row = _reserved("recTESTLEAD000001", "call-TESTLEAD000001-runA", written_at=1)
+    sel = _selection("recTESTLEAD000001", "call-TESTLEAD000001-runA")
+    # Eine Leitung: Wartezeit 8 Sekunden.
+    assert _confirm(dispatcher_src, [row], sel, at=8) == ["recTESTLEAD000001"]
+    assert _confirm(dispatcher_src, [row], sel, at=16) == ["recTESTLEAD000001"]
+    assert _confirm(dispatcher_src, [row], sel, at=16.5) == []  # länger als doppelte Wartezeit
+    assert _confirm(dispatcher_src, [row], sel, at=7) == []  # Wartezeit nicht eingehalten
+    # Schon vor dem Schreiben zu langsam: nichts reservieren.
+    assert _verify(dispatcher_src, _fresh_lead(), sel, at=4) != []
+    assert _verify(dispatcher_src, _fresh_lead(), sel, at=4.5) == []
+
+
+@pytest.mark.parametrize(
+    "switch",
+    [
+        [{"id": "recCFG00000001", "Schlüssel": "dial_enabled", "Wert": "false"}],
+        [{"id": "recCFG00000001", "Schlüssel": "dial_enabled", "Wert": ""}],
+        [{"id": "recCFG00000001", "Schlüssel": "dial_enabled"}],
+        [{"id": "recCFG00000002", "Schlüssel": "test_mode", "Wert": "true"}],
+        [{}],  # Airtable liefert nichts (alwaysOutputData)
+        [],
+    ],
+)
+def test_kill_switch_during_wait_stops_the_run(
+    dispatcher_src: str, switch: list[dict[str, Any]]
+) -> None:
+    row = _reserved("recTESTLEAD000001", "call-TESTLEAD000001-runA", written_at=1)
+    sel = _selection("recTESTLEAD000001", "call-TESTLEAD000001-runA")
+    assert _confirm(dispatcher_src, [row], sel) == ["recTESTLEAD000001"]
+    assert _confirm(dispatcher_src, [row], sel, switch=switch) == []
+
+
+def test_reservation_fails_closed_without_run_start(dispatcher_src: str) -> None:
+    sel = _selection("recTESTLEAD000001", "call-TESTLEAD000001-runA")
+    gate = {k: v for k, v in _gate_run().items() if k != "started_at"}
+    nodes = {"Gate": [gate], "Select calls": [sel]}
+    assert (
+        run_node(
+            extract_js(dispatcher_src, "Verify and reserve"), nodes=nodes, input_json=_fresh_lead()
+        )
+        == []
+    )
+    row = _reserved("recTESTLEAD000001", "call-TESTLEAD000001-runA", written_at=1)
+    assert (
+        run_node(
+            extract_js(dispatcher_src, "Confirm reservation"),
+            nodes={"Read reservations": [row], "Re-check kill switch": SWITCH_ON, **nodes},
+            now=_at(10),
+        )
+        == []
+    )
+
+
+def test_select_calls_gives_each_run_its_own_token(dispatcher_src: str) -> None:
+    code = extract_js(dispatcher_src, "Select calls")
+    gate = {
+        "max_parallel": 1,
+        "max_call_seconds": 600,
+        "ab_split": 50,
+        "retry_slots": "",
+        "timezone": "Europe/Berlin",
+    }
+    nodes = {
+        "Gate": [gate],
+        "Find active calls": [],
+        "Find eligible leads": [_fresh_lead()],
+        "Find due appointments": [],
+    }
+    rooms = {first_json(run_node(code, nodes=nodes))["room"] for _ in range(3)}
+    assert len(rooms) == 3
+    assert all(room.startswith("call-TESTLEAD000001-") for room in rooms)
+    # Leitungszahl 0 wählt nichts.
+    nodes["Gate"] = [{**gate, "max_parallel": 0}]
+    assert run_node(code, nodes=nodes) == []
+
+
+def test_dispatcher_runs_on_tick_and_on_call_end(dispatcher_src: str) -> None:
+    # Der Takt bleibt als Sicherheitsnetz unverändert.
+    assert "expression: '*/2 8-17 * * 1-5'" in dispatcher_src
+    assert "type: 'n8n-nodes-base.executeWorkflowTrigger'" in dispatcher_src
+    chain = dispatcher_src[dispatcher_src.index("export default workflow(") :]
+    assert ".add(every2min)\n  .to(loadConfig)" in chain
+    assert ".add(onCallEnded)\n  .to(loadConfig)" in chain
+    order = [
+        ".to(gate)",
+        ".to(selectCalls)",
+        ".to(reread)",
+        ".to(verify)",
+        ".to(reserve)",
+        ".to(settle)",
+        ".to(recheckSwitch)",
+        ".to(readReservations)",
+        ".to(confirm)",
+        ".to(findFirstCall)",
+        ".to(buildDispatch)",
+        ".to(createCall)",
+        ".to(signToken)",
+        ".to(dispatch)",
+    ]
+    positions = [chain.index(step) for step in order]
+    assert positions == sorted(positions)
+    # Gewählt wird nur, was die Bestätigung durchlässt.
+    assert "$('Confirm reservation').all()" in extract_js(dispatcher_src, "Build dispatch")
+    assert "Reservation confirmed?" not in dispatcher_src
+    assert "{{ $('Gate').first().json.settle_seconds }}" in dispatcher_src
+
+
+def test_read_reservations_returns_what_dispatch_needs(dispatcher_src: str) -> None:
+    start = dispatcher_src.index("name: 'Read reservations'")
+    block = dispatcher_src[start : dispatcher_src.index("const confirm = node(")]
+    assert "filterByFormula: 'IS_AFTER({Reserviert bis}, NOW())'" in block
+    fields = set(re.findall(r"'([^']+)'", block[block.index("fields: [") : block.index("] }")]))
+    used = set(re.findall(r"lead\['([^']+)'\]", extract_js(dispatcher_src, "Build dispatch")))
+    used |= set(re.findall(r"lead\['([^']+)'\]", extract_js(dispatcher_src, "Confirm reservation")))
+    used |= {"Letzter Versuch"}
+    assert used and used <= fields, used - fields
+
+
+def test_outcome_refills_lines_without_blocking_the_agent(agent_tools_src: str) -> None:
+    assert f"value: '{DISPATCHER_ID}'" in agent_tools_src
+    readme = (N8N_DIR / "README.md").read_text(encoding="utf-8")
+    assert DISPATCHER_ID in readme
+    start = agent_tools_src.index("name: 'Outcome: refill lines'")
+    block = agent_tools_src[start : agent_tools_src.index("const note = sticky(")]
+    assert "workflowId: DISPATCH_WF" in block
+    assert "waitForSubWorkflow: false" in block  # Antwort an den Agent wartet nicht
+    assert "onError: 'continueRegularOutput'" in block  # Fehler ändert die Antwort nicht
+    chain = agent_tools_src[agent_tools_src.index("export default workflow(") :]
+    # Nur nach gespeichertem Ergebnis, wenn der Lead schon freigegeben ist.
+    assert ".add(outcomeUpdateLead)\n  .to(outcomeRefill)" in chain
+    assert "'Reserviert bis': null" in extract_js(agent_tools_src, "Outcome: decide")

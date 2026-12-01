@@ -108,7 +108,8 @@ export interface Summary {
     windowStart: string;
     windowEnd: string;
   };
-  lines: { configured: number; busy: number; free: number };
+  /** configured = wirksame Leitungszahl (Wunsch `requested`, gedeckelt durch `hardLimit`). */
+  lines: { configured: number; requested: number; hardLimit: number; busy: number; free: number };
   calls: {
     today: CallStats;
     last7: CallStats;
