@@ -14,7 +14,7 @@
   },
   "vars": {
     // Keine Geheimnisse: Base-ID und Airtable-Adresse stehen auch in airtable/schema.md.
-    "AIRTABLE_BASE_ID": "appLXW1HK6fe213yO",
+    "AIRTABLE_BASE_ID": "appLXW1HK6fe213yO", // gitleaks:allow (Base-ID, kein Schlüssel)
     "AIRTABLE_API_URL": "https://api.airtable.com",
     "CACHE_TTL_SECONDS": "60",
     // Bleibt hier immer "false". Nur .dev.vars darf es lokal auf "true" setzen.
