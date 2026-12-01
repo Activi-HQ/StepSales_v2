@@ -392,3 +392,69 @@ def test_strategy_ids_match_agent() -> None:
 
     ids = set(call("STRATEGY_IDS"))
     assert ids == set(PARSED) == set(TEXTS)
+
+
+# ---- OPEN_ITEMS F1–F4 (Funde aus dem ersten Testlauf 2026-12-01; Namen fiktiv) ----
+
+BLOCK = {
+    "personaldienstleister": ["DIS AG", "Randstad"],
+    "konzern_verbund": ["Deutsche Bahn", "EDEKA"],
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "titles", "expected"),
+    [
+        ("TEST Muster & Partner PartGmbB", [], ["rechtsnah"]),  # F1
+        ("TEST Muster Partnerschaftsgesellschaft", [], ["rechtsnah"]),
+        ("TEST Muster GmbH", ["Steuerfachangestellte/r (m/w/d)"], ["rechtsnah"]),  # F1 per Titel
+        ("TEST Muster GmbH", ["Finanzbuchhalter (m/w/d)"], []),
+        ("DIS AG Germany", [], ["personaldienstleister"]),  # F3
+        ("Deutsche Bahn AG", [], ["konzern_verbund"]),
+        ("EDEKA Südwest Stiftung & Co. KG", [], ["konzern_verbund"]),
+        ("TEST Disco GmbH", [], []),  # kein Teilwort-Treffer
+    ],
+)
+def test_detect_exclusions_with_titles_and_blocklist(
+    name: str, titles: list[str], expected: list[str]
+) -> None:
+    assert call(f"detectExclusions({js(name)}, {js(titles)}, {js(BLOCK)})") == expected
+
+
+def test_detect_exclusions_without_blocklist_still_works() -> None:
+    assert call('detectExclusions("TEST Steuerberatung Müller")') == ["rechtsnah"]
+
+
+def test_large_legal_form_without_size_needs_review() -> None:  # F2
+    r = elig(company={"name": "TEST Muster AG", "legal_form": "AG"})
+    assert r["status"] == "needs_review"
+    assert r["reasons"] == ["large_legal_form_unknown_size"]
+    assert elig(company={"name": "TEST Muster SE", "size_hint": "50-249"})["status"] == "eligible"
+    assert elig(company={"name": "TEST Muster GmbH"})["status"] == "eligible"
+
+
+@pytest.mark.parametrize(
+    ("raw", "clean"),
+    [
+        ("Herr Tollkötter Siegenbeckstr", "Herr Tollkötter"),  # F4
+        ("Frau Anna Test Hauptstraße 5", "Frau Anna Test"),
+        ("Herr Max Test", "Herr Max Test"),
+        ("Herr", ""),
+        ("", ""),
+    ],
+)
+def test_clean_contact_name(raw: str, clean: str) -> None:
+    assert call(f"cleanContactName({js(raw)})") == clean
+
+
+def test_stellenanzeigen_contact_is_cleaned() -> None:
+    item = {
+        "id": "SA-9",
+        "source_url": "https://www.stellenanzeigen.de/job/TEST-9",
+        "title": "Bilanzbuchhalter (m/w/d)",
+        "company": "TEST Muster GmbH",
+        "contact_salutation": "Herr",
+        "contact_firstname": "Test",
+        "contact_lastname": "Musterstr",
+    }
+    assert call(f"mapApifyItem('stellenanzeigen', {js(item)}).contact_name") == "Herr Test"

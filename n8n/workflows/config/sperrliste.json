@@ -1,0 +1,6 @@
+{
+  "status": "Entwurf – vom Owner zu ergänzen (ADR-0014 Arbeitgeber-Filter, OPEN_ITEMS F2/F3)",
+  "hinweis": "Ganze Wörter im Firmennamen (Groß/klein egal, Umlaute egal). Treffer → Ausschluss. Leere Einträge vermeiden; kurze Kürzel (z. B. 'DB') nicht eintragen.",
+  "personaldienstleister": ["DIS AG", "Randstad", "Adecco", "Hays", "Manpower", "Orizon", "Tempton", "Timepartner", "Amadeus Fire", "Gi Group", "Persona Service", "Piening", "Robert Half", "Michael Page", "Page Personnel", "Avanti", "I.K. Hofmann", "Brunel", "Ferchau", "Expertum", "Jobactive"],
+  "konzern_verbund": ["Deutsche Bahn", "EDEKA", "REWE", "Lidl", "Kaufland", "Aldi", "Siemens", "Bosch", "Deutsche Telekom", "Deutsche Post", "DHL", "Salzgitter", "Thyssenkrupp", "ODDO BHF", "Volkswagen", "BMW", "Mercedes-Benz", "BASF", "Bayer", "Allianz", "Commerzbank", "Deutsche Bank"]
+}

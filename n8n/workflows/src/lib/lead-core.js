@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-11-30.1';
+const LEAD_CORE_VERSION = '2026-12-01.1';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -21,8 +21,15 @@ const LEGAL_FORM_DETECT = [
 const DE_WORDS = ['und', 'der', 'die', 'das', 'mit', 'für', 'wir', 'sie', 'ihre', 'ihr', 'eine', 'einen', 'zur', 'bei', 'im', 'von', 'auf', 'stellenangebot', 'mitarbeiter', 'kaufmann', 'kauffrau', 'sachbearbeiter', 'buchhalter'];
 const EN_WORDS = ['and', 'the', 'with', 'for', 'we', 'you', 'your', 'our', 'are', 'of', 'to', 'in', 'job', 'team', 'experience', 'skills', 'manager'];
 
+// Control, zero-width and line/paragraph-separator characters become a space. Uses char codes
+// instead of unicode escapes on purpose: escapes got turned into raw characters via the n8n API.
 function cleanText(v) {
-  return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
+  let s = '';
+  for (const ch of String(v == null ? '' : v)) {
+    const c = ch.charCodeAt(0);
+    s += (c < 32 || c === 127 || (c >= 0x200b && c <= 0x200f) || c === 0x2028 || c === 0x2029) ? ' ' : ch;
+  }
+  return s.replace(/\s+/g, ' ').trim();
 }
 
 function foldUmlauts(s) {
@@ -261,7 +268,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-11-30.1';
+const ELIGIBILITY_RULES_VERSION = '2026-12-01.1';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -270,15 +277,32 @@ const SIZE_MAX = 249;
 // Text signals on the company name (ADR-0014 employer filter). Conservative on purpose:
 // a match blocks; no match does not prove the company is fine.
 const EXCLUSION_PATTERNS = [
-  ['rechtsnah', /(rechtsanw|anwaltskanzlei|\bkanzlei\b|notar|steuerberat|wirtschaftspr(?:ue|ü)f|\bpartg\b)/i],
+  ['rechtsnah', /(rechtsanw|anwaltskanzlei|\bkanzlei\b|notar|steuerberat|wirtschaftspr(?:ue|ü)f|\bpartg(?:mbb)?\b|\bpartnerschaftsgesellschaft\b)/i],
   ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\bbank\b|\bbank ag\b|versicherungs?(?:gesellschaft|ag\b)|\bversicherung ag\b|\bkgaa\b)/i],
   ['oeffentlich', /(^|\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)/i],
   ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmer(?:ue|ü)berlassung|personal ?leasing|\bstaffing\b|recruiting gmbh)/i],
 ];
 
-function detectExclusions(companyName) {
+// Job titles that only legal/tax-advisory employers post (OPEN_ITEMS F1).
+const LEGAL_TITLE_HINT = /(steuerfachangestellte|steuerfachwirt|steuerberater|rechtsanwaltsfachangestellte|notarfachangestellte|wirtschaftsprüfungsassistent)/i;
+
+function blocklistHit(name, list) {
+  const n = ' ' + foldUmlauts(cleanText(name)).replace(/[^a-z0-9]+/g, ' ') + ' ';
+  return (list || []).some((term) => {
+    const t = foldUmlauts(cleanText(term)).replace(/[^a-z0-9]+/g, ' ').trim();
+    return t.length >= 3 && n.includes(' ' + t + ' ');
+  });
+}
+
+// companyName: as printed; titles: job titles of the company's postings (optional);
+// blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
+function detectExclusions(companyName, titles, blocklist) {
   const n = cleanText(companyName);
-  return EXCLUSION_PATTERNS.filter(([, re]) => re.test(n)).map(([id]) => id);
+  const out = EXCLUSION_PATTERNS.filter(([, re]) => re.test(n)).map(([id]) => id);
+  if ((titles || []).some((t) => LEGAL_TITLE_HINT.test(cleanText(t)))) out.push('rechtsnah');
+  const bl = blocklist || {};
+  for (const id of ['personaldienstleister', 'konzern_verbund']) if (blocklistHit(n, bl[id])) out.push(id);
+  return [...new Set(out)];
 }
 
 // Parses size hints like "50-249 Mitarbeiter", "10 bis 49", "über 1.000", "250+" → {min, max} or null.
@@ -298,6 +322,7 @@ function parseSize(hint) {
 // postings: RawPostings of this company; signals: from extractSignals; opts: { now }
 function evaluateEligibility(lead, company, postings, signals, opts) {
   const reasons = [];
+  const reviewReasons = [];
   let review = false;
   try {
     const now = opts && opts.now;
@@ -314,6 +339,8 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     if (count > MAX_POSTINGS_PER_COMPANY) reasons.push('excluded_zu_viele_anzeigen');
     const size = parseSize(c.size_hint);
     if (size && (size.max < SIZE_MIN || size.min > SIZE_MAX)) reasons.push('size_out_of_range');
+    // ADR-0014: AG/SE/KGaA is a warning signal for large groups; without size a human decides (F2).
+    if (!size && /^(AG|SE|KGaA)$/.test(cleanText(c.legal_form || legalForm(c.name)))) { review = true; reviewReasons.push('large_legal_form_unknown_size'); }
     if (!ps.length) reasons.push('no_posting');
     if (ps.some((p) => !SOURCES.includes(p.source))) reasons.push('source_not_permitted');
     if (ps.some((p) => p.language !== 'de')) reasons.push('language_not_de');
@@ -321,14 +348,14 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     const age = newest ? daysBetween(newest, now) : null;
     if (age === null || age > MAX_DATA_AGE_DAYS) reasons.push('data_too_old');
     if (!(signals || []).some((s) => s.id === 'active_recruiting')) reasons.push('not_active_recruiting');
-    if (c.match_status === 'needs_review') review = true;
+    if (c.match_status === 'needs_review') { review = true; reviewReasons.push('company_match_needs_review'); }
   } catch (e) {
     reasons.push('error_' + String(e && e.message ? e.message : e).replace(/[^a-z0-9_]+/gi, '_').slice(0, 40));
   }
   const status = reasons.length ? 'blocked' : (review ? 'needs_review' : 'eligible');
   return {
     status,
-    reasons: status === 'needs_review' ? ['company_match_needs_review'] : reasons,
+    reasons: status === 'needs_review' ? reviewReasons : reasons,
     legal_basis: status === 'eligible' ? LEGAL_BASIS : '',
     version: ELIGIBILITY_RULES_VERSION,
   };
@@ -372,9 +399,16 @@ function phonesInText(text) {
   return [...new Set((String(text || '').match(PHONE_IN_TEXT) || []).map(normPhone).filter(Boolean))];
 }
 
+// Drops street-like or numeric tokens that actors/regex sometimes append to names (F4).
+const STREET_TOKEN = /(str\.?|straße|strasse|weg|platz|allee|gasse|ring|damm|ufer|chaussee)$/i;
+function cleanContactName(name) {
+  const kept = cleanText(name).split(' ').filter((t) => t && !/\d/.test(t) && !STREET_TOKEN.test(t)).join(' ');
+  return /^(Frau|Herr)?$/.test(kept) ? '' : kept;
+}
+
 function contactInText(text) {
   const m = String(text || '').match(CONTACT_IN_TEXT);
-  return m ? m[1].replace(/\s+/g, ' ').trim() : '';
+  return m ? cleanContactName(m[1]) : '';
 }
 
 // Returns an object in the shape normalizePosting() reads.
@@ -387,7 +421,7 @@ function mapApifyItem(source, o) {
       id: it.id, url: it.source_url || it.job_url, title: it.title, company: it.company || it.company_name,
       description: text, location: it.work_address || it.location, city: it.location,
       datePosted: it.posted_at || it.posted_at_datetime,
-      contact_name: name || contactInText(text), contact_role: it.contact_position,
+      contact_name: cleanContactName(name) || contactInText(text), contact_role: it.contact_position,
       contact_phone: it.contact_phone || phonesInText(it.contact_raw || text)[0] || '',
       contact_email: it.contact_email, companyUrl: it.company_url,
     };

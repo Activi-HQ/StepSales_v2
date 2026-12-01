@@ -40,6 +40,9 @@ def render(sources: dict | None = None) -> str:
     out = out.replace("__LIB_VERSION__", version)
     out = out.replace("__SOURCE_IDS__", json.dumps(ids))
     out = out.replace("__TERMS__", _template_escape(json.dumps(terms(), ensure_ascii=False)))
+    bl = json.loads((ROOT / "config" / "sperrliste.json").read_text(encoding="utf-8"))
+    blocklist = {k: bl.get(k, []) for k in ("personaldienstleister", "konzern_verbund")}
+    out = out.replace("__BLOCKLIST__", _template_escape(json.dumps(blocklist, ensure_ascii=False)))
     return out
 
 

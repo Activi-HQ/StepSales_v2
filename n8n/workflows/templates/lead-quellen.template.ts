@@ -104,6 +104,7 @@ const build = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: PRE + `const TERMS = __TERMS__;
+const BLOCKLIST = __BLOCKLIST__;
 const plans = $('Quellen planen').all().map((i) => i.json);
 const nowIso = DateTime.now().toISO();
 const runs = {};
@@ -143,7 +144,13 @@ const companies = groupCompanies(valid, existing).map((c) => {
     legal_form: (ps.find((p) => p.legal_form) || {}).legal_form || '',
     size_hint: size,
     size_source: size ? (ps.find((p) => p.company_size_hint) || {}).source : '',
-    exclusions: detectExclusions(c.name).concat(c.postings.length > MAX_POSTINGS_PER_COMPANY ? ['zu_viele_anzeigen'] : []),
+    exclusions: (() => {
+      const ex = detectExclusions(c.name, ps.map((p) => p.title), BLOCKLIST);
+      if (c.postings.length > MAX_POSTINGS_PER_COMPANY) ex.push('zu_viele_anzeigen');
+      const sz = parseSize(size);
+      if (sz && sz.min > SIZE_MAX) ex.push('zu_gross');
+      return [...new Set(ex)];
+    })(),
     signals: signals,
   });
 });
