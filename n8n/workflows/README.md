@@ -65,7 +65,25 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 - **„Validate request“:** akzeptiert zusätzlich den Agent-Namen `stepsales-inbound`.
 - **„Outcome: decide“:** Wiederwahl nach `no_answer`/`voicemail` über `planRetry` statt fester `retry_hours`. Nächster Versuch am nächsten Anruftag im nächsten Zeitfenster (`Config.retry_slots`, `Leads.Slot`); nach `retry_wave_size` Versuchen (Standard 3) `retry_wave_pause_days` Pause (Standard 7) auf einem noch nicht genutzten Wochentag, danach alle `retry_wave2_gap_days` Anruftage (Standard 2); `Config.sperrtage` und `call_days` werden beachtet. Nach `max_attempts` (Standard jetzt 5 statt 3) wird der Lead mit Fehlernotiz gesperrt. Die Antwort enthält `next_attempt`.
 
-Verglichen wurde über markante Textstellen je Code-Node, nicht Zeichen für Zeichen: außer diesen zwei Nodes wurde keine Abweichung gefunden. Ein vollständiger Export aus n8n steht aus. Diese Regel ist der Ausgangspunkt für die neue Regel aus [ADR-0016](../../docs/adr/0016-wiederwahl-bei-nichterreichen.md).
+Verglichen wurde über markante Textstellen je Code-Node, nicht Zeichen für Zeichen: außer diesen zwei Nodes wurde keine Abweichung gefunden. Ein vollständiger Export aus n8n steht aus. Diese Regel war der Ausgangspunkt für die neue Regel aus [ADR-0016](../../docs/adr/0016-wiederwahl-bei-nichterreichen.md).
+
+## Wiederwahl bei Nichterreichen (ADR-0016, 2026-12-01, #58)
+
+**Achtung, Abweichung:** Quelltext und n8n unterscheiden sich ab hier absichtlich. `src/agent-tools.ts` und `src/dispatcher.ts` enthalten die neue Regel; in n8n läuft bis zur Freigabe des Owners die alte Wellen-Regel.
+
+„Outcome: decide“ plant nach `no_answer`/`voicemail` über `Leads.Versuche` (Versuche inklusive des laufenden Anrufs):
+
+| Versuche | Nächster Versuch |
+| --- | --- |
+| 1, 5, 9 | am selben Tag im zweiten Fenster des Zyklus, frühestens `retry_min_gap_minutes` (90) nach dem ersten; passt das nicht mehr ins Fenster, am nächsten Anruftag |
+| 2, 6, 10 | am übernächsten Anruftag (`retry_day_gap_workdays`), erstes Fenster des Zyklus |
+| 4, 8 | neuer Zyklus: `retry_cycle_days` (7) Tage nach Tag 1, erstes Fenster des neuen Zyklus |
+| 3, 7, 11 | wie 1, 5, 9 |
+| 12 | kein weiterer Versuch: `Wählbar` aus, `Slot` leer, Fehlernotiz; `Status` = `inactive`, wenn der Lead noch `new` oder `reached` ist |
+
+Fenster je Zyklus: `retry_cycle_windows`, Standard `0+1,1+2,0+2` (Indizes in `retry_slots`). `call_days` und `sperrtage` werden beachtet. Wirksame Obergrenze: das Minimum aus `Config.max_attempts` und `retry_cycles` × 4. Im Dispatcher ändert sich nur der Standard von `max_attempts` (12 statt 5).
+
+Übernahme nach n8n (eigene Freigabe): beide Workflows aus dem Quelltext aktualisieren und im selben Schritt `Config.max_attempts` in Airtable von 5 auf 12 setzen.
 
 ## Credentials (vom Owner in n8n anzulegen)
 

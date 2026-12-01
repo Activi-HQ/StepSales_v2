@@ -816,41 +816,43 @@ const STEPS = ['closed', 'second_appointment_booked', 'offer_promised', 'materia
 if (STEPS.includes(outcome)) u['Nächster Schritt'] = outcome;
 if (LV.includes(a.interest_level)) u['Interesse'] = a.interest_level;
 if (OBJ.includes(a.objection_type)) u['Einwand-Typ'] = a.objection_type;
-const maxAttempts = Math.max(1, Number(cfg.max_attempts || 5));
 const note = (t) => { u['Fehlernotiz'] = now.toFormat('dd.MM.yyyy HH:mm') + ' ' + t; };
-// Zeitfenster-Planung fuer den naechsten Erstanruf-Versuch
+// Wiederwahl bei Nichterreichen (ADR-0016): je Zyklus 2 Anruftage mit je 2 Versuchen in verschiedenen Zeitfenstern
 const SLOTS = String(cfg.retry_slots || '09:00-11:30,13:00-15:00,15:00-16:45').split(',').map((s) => s.trim()).filter(Boolean).map((s) => { const p = s.split('-'); return { a: p[0].trim(), b: (p[1] || p[0]).trim() }; });
 const callDays = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim()));
 const blocked = String(cfg.sperrtage || '').split(',').map((x) => x.trim()).filter(Boolean);
 const isCallDay = (d) => callDays.includes(d.weekday) && !blocked.includes(d.toISODate());
 const at = (d, hm) => { const p = String(hm).split(':'); return d.set({ hour: Number(p[0]), minute: Number(p[1] || 0), second: 0, millisecond: 0 }); };
 const stepDays = (d, n, dir) => { let x = d; let c = 0; let g = 0; while (c < n && g < 90) { x = x.plus({ days: dir }); if (isCallDay(x)) c += 1; g += 1; } return x; };
+const cycles = Math.max(1, Number(cfg.retry_cycles || 3));
+const cycleDays = Math.max(1, Number(cfg.retry_cycle_days || 7));
+const dayGap = Math.max(1, Number(cfg.retry_day_gap_workdays || 2));
+const minGap = Math.max(0, Number(cfg.retry_min_gap_minutes || 90));
+const maxAttempts = Math.max(1, Math.min(Number(cfg.max_attempts || 12), cycles * 4));
+const PAIRS = String(cfg.retry_cycle_windows || '0+1,1+2,0+2').split(',').map((s) => s.split('+').map((x) => Number(x.trim()))).filter((p) => p.length === 2 && p.every((x) => Number.isInteger(x) && x >= 0 && x < SLOTS.length));
+const pairFor = (c) => (PAIRS.length ? PAIRS[c % PAIRS.length] : [0, SLOTS.length - 1]);
 const planRetry = () => {
-  const attempts = Number(lead['Versuche']) || 0;
+  // attempts = Versuche inkl. dieses Anrufs. Position im Zyklus: 1 und 3 = zweiter Versuch des Tages, 2 = zweiter Anruftag, 0 = neuer Zyklus
+  const attempts = Math.max(1, Number(lead['Versuche']) || 0);
   if (attempts >= maxAttempts) return null;
   const last = (call && call['Start'] ? DateTime.fromISO(call['Start']) : now).setZone(tz);
-  let cur = SLOTS.findIndex((s) => last >= at(last, s.a) && last <= at(last, s.b));
-  if (cur < 0) cur = Number.isInteger(lead['Slot']) ? lead['Slot'] : 0;
-  const slot = (cur + 1) % SLOTS.length;
-  const waveSize = Math.max(1, Number(cfg.retry_wave_size || 3));
-  const pause = Math.max(1, Number(cfg.retry_wave_pause_days || 7));
-  const gap2 = Math.max(1, Number(cfg.retry_wave2_gap_days || 2));
+  const today = last.startOf('day');
+  const pair = pairFor(Math.floor(attempts / 4));
+  const pos = attempts % 4;
+  const second = pos === 1 || pos === 3;
+  const slot = second ? pair[1] : pair[0];
   let day;
-  if (attempts < waveSize) day = stepDays(last.startOf('day'), 1, 1);
-  else if (attempts === waveSize) {
-    const used = [last.weekday];
-    let back = last.startOf('day');
-    for (let i = 1; i < waveSize; i += 1) { back = stepDays(back, 1, -1); used.push(back.weekday); }
-    let cand = last.startOf('day').plus({ days: pause });
-    let g = 0;
-    while ((!isCallDay(cand) || used.includes(cand.weekday)) && g < 21) { cand = cand.plus({ days: 1 }); g += 1; }
-    if (g >= 21) { cand = last.startOf('day').plus({ days: pause }); while (!isCallDay(cand)) cand = cand.plus({ days: 1 }); }
-    day = cand;
-  } else day = stepDays(last.startOf('day'), gap2, 1);
+  if (second) day = today;
+  else if (pos === 2) day = stepDays(today, dayGap, 1);
+  else { day = stepDays(today, dayGap, -1).plus({ days: cycleDays }); while (!isCallDay(day)) day = day.plus({ days: 1 }); }
   const s = SLOTS[slot];
-  const start = at(day, s.a);
-  const len = Math.max(1, Math.round(at(day, s.b).diff(start).as('minutes')));
-  const when = start.plus({ minutes: Math.floor(Math.random() * Math.max(1, Math.floor(len * 0.6))) });
+  const pick = (d) => { const start = at(d, s.a); const len = Math.max(1, Math.round(at(d, s.b).diff(start).as('minutes'))); return start.plus({ minutes: Math.floor(Math.random() * Math.max(1, Math.floor(len * 0.6))) }); };
+  let when = pick(day);
+  if (second) {
+    const earliest = last.plus({ minutes: minGap });
+    if (when < earliest) when = earliest;
+    if (when > at(day, s.b)) when = pick(stepDays(today, 1, 1));
+  }
   return { when: when, slot: slot, attempts: attempts };
 };
 if (outcome !== 'no_answer' && outcome !== 'voicemail') u['Slot'] = null;
@@ -865,7 +867,7 @@ else if (outcome === 'second_appointment_booked') { }
 else if (outcome === 'wrong_person') { u['Wählbar'] = false; note('Falsche Person erreicht – Ansprechpartner prüfen'); }
 else if (outcome === 'no_answer' || outcome === 'voicemail') {
   const plan = planRetry();
-  if (!plan) { u['Wählbar'] = false; u['Slot'] = null; note('Nach ' + maxAttempts + ' Versuchen nicht erreicht – gesperrt'); }
+  if (!plan) { u['Wählbar'] = false; u['Slot'] = null; if (['', 'new', 'reached'].includes(lead['Status'] || '')) u['Status'] = 'inactive'; note('Nach ' + maxAttempts + ' Versuchen nicht erreicht – inaktiv'); }
   else { u['Nächster Versuch'] = plan.when.toUTC().toISO(); u['Slot'] = plan.slot; }
 }
 else if (outcome === 'failed') { u['Wählbar'] = false; note('Technischer Abbruch: ' + summary.slice(0, 300)); }

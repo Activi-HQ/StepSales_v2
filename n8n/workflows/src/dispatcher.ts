@@ -69,7 +69,7 @@ const placeholders = $('Find placeholder packages').all().map((i) => flat(i.json
 const testOnly = cfg.test_mode !== 'false' || placeholders || !cfg.anzeigenummer;
 return [{ json: {
   test_only: testOnly,
-  max_attempts: Math.max(1, Number(cfg.max_attempts || 5)),
+  max_attempts: Math.max(1, Number(cfg.max_attempts || 12)),
   max_parallel: Math.max(0, Number(cfg.max_parallel_calls || 1)),
   ab_split: Math.min(100, Math.max(0, Number(cfg.ab_split_gptlive_percent || 50))),
   max_call_seconds: Math.max(60, Number(cfg.max_call_seconds || 600)),
