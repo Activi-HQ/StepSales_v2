@@ -105,6 +105,20 @@ Regeln:
 16. **Fehler-Log ohne Links:** `Lead-ID` und `Call-ID` sind Textfelder. Ein Log-Eintrag darf im Fehlerfall nie an einer ungültigen Verknüpfung scheitern.
 17. **Fehler-Log ohne Geheimnisse:** keine Secrets, keine Gesprächsinhalte, keine Kontaktdaten von Leads; nur IDs.
 
+18. **Das Dashboard liest per Feldname** (wie n8n, Regel aus dem Kopf dieser Datei). Wer eines dieser Felder umbenennt, ändert `dashboard/src/airtable.ts` im selben PR:
+
+    | Tabelle | Felder |
+    | --- | --- |
+    | Config | `Schlüssel`, `Wert` |
+    | Pakete | `Aktiv`, `Platzhalter` |
+    | Leads | `Firma`, `Status`, `Nächster Schritt`, `Rückruf am`, `Wählbar`, `DNC`, `Telefon` (nur „vorhanden“), `Eligibility Status`, `Versuche`, `Letzter Versuch`, `Nächster Versuch`, `Reserviert bis`, `Slot`, `Fehlernotiz`, `Testdaten` |
+    | Anrufe | `Start`, `Ergebnis`, `Agent`, `Testdaten` |
+    | Angebote | `Status`, `Endpreis`, `Gültig bis`, `Testdaten` |
+    | Zahlungen | `Status`, `Betrag erwartet`, `Betrag erhalten`, `Testdaten` |
+    | Fehler-Log | alle außer `Erledigt von`, `Ausführungs-ID`, `Geschrieben am` |
+
+    Das Dashboard hat einen eigenen Token nur mit Leserecht (`data.records:read`) und schreibt nie.
+
 Stand 2026-12-01: Die Abfrageliste enthält 7 Zeilen, alle `Platzhalter` = an (Entwurf von Claude, Inhalte liefert der Owner, #72). Das Fehler-Log ist leer. Kein Workflow liest oder schreibt die Tabellen.
 
 ## Config-Schlüssel

@@ -10,3 +10,7 @@ venv/
 node_modules/
 .DS_Store
 *.log
+# Dashboard (Cloudflare Worker)
+.dev.vars
+.wrangler/
+worker-configuration.d.ts

@@ -1,0 +1,32 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "stepsales-dashboard",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat"],
+  // Vorschau-Adressen wären zusätzliche Hostnamen ohne eigene Access-Anwendung.
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public/",
+    "binding": "ASSETS",
+    // Der Worker prüft die Anmeldung, bevor irgendeine Datei ausgeliefert wird.
+    "run_worker_first": true
+  },
+  "vars": {
+    // Keine Geheimnisse: Base-ID und Airtable-Adresse stehen auch in airtable/schema.md.
+    "AIRTABLE_BASE_ID": "appLXW1HK6fe213yO", // gitleaks:allow (Base-ID, kein Schlüssel)
+    "AIRTABLE_API_URL": "https://api.airtable.com",
+    "CACHE_TTL_SECONDS": "60",
+    // Bleibt hier immer "false". Nur .dev.vars darf es lokal auf "true" setzen.
+    "DEV_NO_AUTH": "false"
+  },
+  // Werte setzt der Owner beim Deploy mit `wrangler secret put` (docs/runbooks/dashboard.md).
+  "secrets": {
+    "required": ["AIRTABLE_TOKEN", "TEAM_DOMAIN", "POLICY_AUD", "ALLOWED_EMAILS"]
+  },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+  }
+}

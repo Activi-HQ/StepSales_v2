@@ -19,10 +19,14 @@
 | Prüfung | Werkzeug | Was sie findet |
 | --- | --- | --- |
 | Secret-Scan | gitleaks | eingecheckte Schlüssel, Tokens, Passwörter |
-| Abhängigkeiten | `pip-audit` gegen `agent/uv.lock`, `npm audit` gegen `n8n/workflows/package-lock.json` | bekannte Sicherheitslücken in verwendeten Paketen |
+| Abhängigkeiten | `pip-audit` gegen `agent/uv.lock`, `npm audit` gegen `n8n/workflows/package-lock.json` und `dashboard/package-lock.json` | bekannte Sicherheitslücken in verwendeten Paketen |
 | Code | ruff, Regelgruppe `S`, auf `agent/src` | riskante Muster im eigenen Code |
 
+`.github/workflows/dashboard.yml` prüft bei Änderungen unter `dashboard/` zusätzlich Typen und Tests des Dashboards.
+
 Lokal dieselben Befehle wie im Workflow. Zusätzlich sind der Secret-Scan und der Push-Schutz von GitHub im Repo aktiv (Stand 2026-12-01).
+
+Fehlalarme des Secret-Scans stehen mit Begründung in `.gitleaksignore`. Dort darf nur stehen, was nachweislich kein Geheimnis ist (bisher: die Airtable-Base-ID in `dashboard/wrangler.jsonc`).
 
 Die Prüfungen sehen nicht in n8n, Airtable oder LiveKit hinein und prüfen keine Geschäftslogik. Ein Fund im Secret-Scan heißt: Schlüssel sofort beim Anbieter rotieren (siehe oben), nicht nur die Zeile löschen – die Historie behält ihn.
 

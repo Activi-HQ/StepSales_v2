@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>StepSales Kommandozentrale</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>StepSales Kommandozentrale</h1>
+      <p class="sub">Stufe 1 · Quelle: Airtable</p>
+    </div>
+    <div class="top-meta">
+      <span id="data-age" class="muted" aria-live="polite">lädt …</span>
+      <span id="viewer" class="muted"></span>
+    </div>
+  </header>
+
+  <div class="filters" role="group" aria-label="Filter">
+    <fieldset class="segmented">
+      <legend class="visually-hidden">Datensätze</legend>
+      <label><input type="radio" name="scope" value="all" checked><span>Alle</span></label>
+      <label><input type="radio" name="scope" value="real"><span>Echtdaten</span></label>
+      <label><input type="radio" name="scope" value="test"><span>Testdaten</span></label>
+    </fieldset>
+    <button type="button" id="refresh" class="button">Aktualisieren</button>
+  </div>
+
+  <div id="banners" class="banners" aria-live="assertive"></div>
+
+  <main id="content" hidden>
+    <section class="tiles" aria-label="Überblick">
+      <article class="tile" id="tile-mode">
+        <h2>Wählbetrieb laut Config</h2>
+        <p class="value"><span id="mode-badge" class="badge"></span></p>
+        <p class="note" id="mode-reason"></p>
+      </article>
+      <article class="tile">
+        <h2>Leitungen</h2>
+        <p class="value"><span id="lines-busy">–</span> <span class="unit">von <span id="lines-configured">–</span> belegt</span></p>
+        <div class="meter" role="img" id="lines-meter" aria-label=""><div class="meter-fill" id="lines-fill"></div></div>
+        <p class="note" id="lines-note"></p>
+      </article>
+      <article class="tile">
+        <h2>Anrufe heute</h2>
+        <p class="value" id="calls-today">–</p>
+        <p class="note" id="calls-today-note"></p>
+      </article>
+      <article class="tile">
+        <h2>Abgehoben heute</h2>
+        <p class="value" id="answer-rate">–</p>
+        <p class="note" id="answer-rate-note"></p>
+      </article>
+      <article class="tile">
+        <h2>Fehlgeschlagen heute</h2>
+        <p class="value" id="fail-rate">–</p>
+        <p class="note" id="fail-rate-note"></p>
+      </article>
+      <article class="tile">
+        <h2>Offene Fehler</h2>
+        <p class="value" id="errors-open">–</p>
+        <p class="note" id="errors-open-note"></p>
+      </article>
+    </section>
+
+    <section class="grid-2">
+      <article class="card">
+        <h2>Anrufe je Tag</h2>
+        <p class="card-sub">Letzte 7 Tage, alle Anrufversuche</p>
+        <div class="chart" id="chart-days"></div>
+        <details class="table-view">
+          <summary>Zahlen als Tabelle</summary>
+          <table>
+            <thead><tr><th>Tag</th><th class="num">Anrufe</th><th class="num">Abgehoben</th><th class="num">Fehlgeschlagen</th></tr></thead>
+            <tbody id="table-days"></tbody>
+          </table>
+        </details>
+      </article>
+      <article class="card">
+        <h2>Ergebnisse</h2>
+        <p class="card-sub" id="outcomes-sub">Letzte 7 Tage</p>
+        <div id="outcomes" class="hbars"></div>
+      </article>
+    </section>
+
+    <section class="card">
+      <h2>Warteliste</h2>
+      <p class="card-sub" id="queue-sub"></p>
+      <div class="tiles tiles-inner" id="queue"></div>
+    </section>
+
+    <section class="card">
+      <h2>Prüfliste <span class="count" id="review-count"></span></h2>
+      <p class="card-sub">Gesperrte Leads mit Fehlernotiz. Hier muss ein Mensch entscheiden.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Firma</th><th>Status</th><th>Fehlernotiz</th><th>Letzter Versuch</th><th class="num">Versuche</th></tr></thead>
+          <tbody id="review"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="grid-3">
+      <article class="card">
+        <h2>Angebote</h2>
+        <p class="card-sub" id="offers-sub"></p>
+        <table><tbody id="offers"></tbody></table>
+      </article>
+      <article class="card">
+        <h2>Zahlungen</h2>
+        <p class="card-sub" id="payments-sub"></p>
+        <table><tbody id="payments"></tbody></table>
+      </article>
+      <article class="card">
+        <h2>Nach der Zahlung</h2>
+        <p class="card-sub">Leads nach Status</p>
+        <table><tbody id="onboarding"></tbody></table>
+      </article>
+    </section>
+
+    <section class="card">
+      <h2>Leads nach Status</h2>
+      <p class="card-sub" id="pipeline-sub"></p>
+      <div id="pipeline" class="hbars"></div>
+    </section>
+
+    <section class="card">
+      <h2>Fehler-Log <span class="count" id="errors-count"></span></h2>
+      <p class="card-sub">Offene Einträge, neueste zuerst</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Zeit</th><th>Stufe</th><th>Quelle</th><th>Workflow</th><th>Meldung</th><th>Alert</th></tr></thead>
+          <tbody id="errors"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Diese Ansicht zeigt nur, was in Airtable steht, und ändert nichts. Ob die n8n-Workflows aktiv sind und was in LiveKit gerade läuft, kommt mit Stufe 2.</p>
+    <p>„Abgehoben“ heißt: Ein Mensch hat das Gespräch angenommen. Mailbox, nicht abgehoben und technische Fehler zählen nicht dazu. Quoten beziehen sich auf Anrufe mit Ergebnis.</p>
+  </footer>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

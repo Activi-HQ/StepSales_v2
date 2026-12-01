@@ -1,0 +1,8 @@
+# Bekannte Fehlalarme des Secret-Scans. Jede Zeile braucht eine Begründung.
+# Format: <commit>:<datei>:<regel>:<zeile>
+#
+# Airtable-Base-ID (appLXW1HK6fe213yO), kein Schlüssel. Sie steht auch in
+# airtable/schema.md und gibt ohne Token keinen Zugriff. Die Regel
+# "airtable-api-key" schlägt auf jede 17-stellige Zeichenfolge neben dem Wort
+# "airtable" an.
+bc4a6bf924dc4660d58a48ffea5d05bcd152af51:dashboard/wrangler.jsonc:airtable-api-key:17

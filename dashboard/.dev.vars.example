@@ -1,0 +1,14 @@
+# Nur für die lokale Entwicklung. Als .dev.vars kopieren; .dev.vars ist git-ignoriert und wird nie deployt.
+# Keine echten Werte hier eintragen.
+
+# Schaltet die Access-Prüfung ab, gilt nur für localhost.
+DEV_NO_AUTH=true
+
+# Lokaler Airtable-Ersatz mit fiktiven Daten: npm run mock
+AIRTABLE_API_URL=http://127.0.0.1:8799
+AIRTABLE_TOKEN=lokal-kein-echter-token
+
+# Im Deploy Pflicht, lokal durch DEV_NO_AUTH ersetzt.
+TEAM_DOMAIN=
+POLICY_AUD=
+ALLOWED_EMAILS=

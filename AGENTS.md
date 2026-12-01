@@ -37,6 +37,7 @@ agent/               Python-Code LiveKit Agents (beide Varianten, Tests)
 docs/contracts/      Schnittstellen n8n ↔ Agent (Dispatch-Metadaten, Tools-Webhook)
 n8n/workflows/       n8n-Workflows als SDK-Quelltext (src/), ohne Credentials; README mit IDs + Aktivierung
 airtable/            Schema der Base „StepSales“ (schema.md + schema.json mit Feld-IDs)
+dashboard/           Dashboard „Kommandozentrale“ als Cloudflare Worker, liest nur Airtable (ADR-0019)
 ```
 
 Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
@@ -46,7 +47,7 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 ### Phasen und Freigaben
 
 - Gearbeitet wird in den Stufen aus `docs/PLAN.md`. Eine Stufe beginnt erst nach explizitem **„bestätige“** des Owners.
-- **Ohne Freigabe nie:** Deploy auf LiveKit Cloud, Aktivieren eines n8n-Workflows, echte Anrufe an externe Nummern, Stripe-Live-Modus, Schreiben in Produktions-Airtable, Löschen von Daten, Force-Push.
+- **Ohne Freigabe nie:** Deploy auf LiveKit Cloud, Deploy des Dashboards auf Cloudflare, Aktivieren eines n8n-Workflows, echte Anrufe an externe Nummern, Stripe-Live-Modus, Schreiben in Produktions-Airtable, Löschen von Daten, Force-Push.
 - Technisch durchgesetzt für Claude Code über [`.claude/settings.json`](.claude/settings.json): `deny` sperrt `.env`-Lesen, Force-Push und `lk agent delete`; `ask` erzwingt eine Rückfrage vor `git push`, `lk agent create/deploy/update-secrets/rollback/simulate`, `lk dispatch` und schreibenden n8n-/Airtable-MCP-Tools. Gilt nicht in Cloud-Threads innerhalb eines claude.ai-Projekts – dort gilt nur dieser Text.
 - Unklare Anforderung, Ownership oder Erfolgskriterien → **fragen und warten**. Keine Geschäftsregeln, Preise, Paketinhalte, Rufnummern, Rechtsgrundlagen oder Umgebungswerte erfinden.
 
@@ -92,6 +93,8 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 | Airtable-Schema | `airtable/schema.md` |
 | n8n-Workflow | Quelltext in `n8n/workflows/src/` + `n8n/workflows/README.md` + Beschreibung im Workflow |
 | Betrieb (Deploy, Kill-Switch, Rollback) | `docs/runbooks/` |
+| Wählregeln im Dispatcher (wählbar, Anrufzeit, Testbetrieb) | `dashboard/src/summary.ts` + Tests |
+| Airtable-Feld, das das Dashboard liest | `dashboard/src/airtable.ts` + `airtable/schema.md` (Regel 18) |
 | Release | `CHANGELOG.md` |
 
 Code ohne Doku ist nicht fertig.
@@ -120,6 +123,7 @@ Alle Befehle im Ordner `agent/` (Python 3.12/3.13, [uv](https://docs.astral.sh/u
 - `console`-Modus geht nicht: der Agent braucht einen SIP-Teilnehmer (AMD). Ohne Telefon testen: `STEPSALES_WEB_TEST=true` (simulierte Tools, kein SIP) und Agent Console bzw. `lk agent simulate` ([Runbook](docs/runbooks/deploy.md)). Telefontests: Stufe 4, nur interne Nummern.
 - Live-Tests: Gemini läuft als echtes Modell im Textmodus; GPT-Live ist audio-only, getestet wird dort sein Backend-Modell (siehe `agent/tests/test_behavior_live.py`).
 - Deploy auf LiveKit Cloud: Stufe 4, erst nach „bestätige“.
+- Dashboard (`dashboard/`, Node ≥ 22.18): `npm ci --ignore-scripts`, dann `npm run check` (Typen und Tests, ohne Netz). Lokal ansehen und Deploy: [`dashboard/README.md`](dashboard/README.md), [`docs/runbooks/dashboard.md`](docs/runbooks/dashboard.md). Deploy auf Cloudflare erst nach „bestätige“. Wer die Wählregeln im Dispatcher ändert, zieht `dashboard/src/summary.ts` im selben PR nach.
 
 ## 9. Übergabe am Ende jeder Session
 

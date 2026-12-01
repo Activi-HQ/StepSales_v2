@@ -50,6 +50,9 @@ jobs:
       - name: Node-Abhängigkeiten aus package-lock.json prüfen
         working-directory: n8n/workflows
         run: npm audit --audit-level=high
+      - name: Node-Abhängigkeiten des Dashboards prüfen
+        working-directory: dashboard
+        run: npm audit --audit-level=high
 
   code:
     name: Code-Prüfung (ruff, Regelgruppe S)

@@ -15,6 +15,7 @@ Deutschsprachige KI-Telesales-Agents für Multiposting-Pakete auf **LiveKit Clou
 | `docs/adr/` | Architekturentscheidungen |
 | `airtable/` | Schema der Airtable-Base „StepSales“ |
 | `agent/` | LiveKit-Agent-Code (GPT-Live + Gemini), Tests |
+| `dashboard/` | Dashboard „Kommandozentrale“, Stufe 1: liest nur Airtable (noch nicht deployt) |
 | `docs/contracts/` | Schnittstellen n8n ↔ Agent |
 | `AGENTS.md` | Regeln für Coding-Agents und Mitarbeit |
 | `docs/agent-pack/` | Fachliche Aufgabe (Stepsales Agent Pack 00–11) |
