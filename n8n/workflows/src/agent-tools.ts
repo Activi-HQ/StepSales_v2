@@ -65,7 +65,7 @@ const bad = (m) => [{ json: { valid: false, response: { ok: false, error: { code
 if (!TOOLS.includes(b.tool)) return bad('unbekanntes tool');
 if (!/^rec[A-Za-z0-9]{14}$/.test(String(b.lead_id || ''))) return bad('lead_id ungültig');
 if (!/^[A-Za-z0-9_-]{1,100}$/.test(String(b.call_id || ''))) return bad('call_id ungültig');
-if (!['stepsales-gptlive', 'stepsales-gemini'].includes(b.agent)) return bad('agent ungültig');
+if (!['stepsales-gptlive', 'stepsales-gemini', 'stepsales-inbound'].includes(b.agent)) return bad('agent ungültig');
 if (!Number.isInteger(b.seq) || b.seq < 1) return bad('seq ungültig');
 const key = String(h['idempotency-key'] || '');
 if (key !== b.call_id + ':' + b.tool + ':' + b.seq) return bad('Idempotency-Key passt nicht');
@@ -816,9 +816,44 @@ const STEPS = ['closed', 'second_appointment_booked', 'offer_promised', 'materia
 if (STEPS.includes(outcome)) u['Nächster Schritt'] = outcome;
 if (LV.includes(a.interest_level)) u['Interesse'] = a.interest_level;
 if (OBJ.includes(a.objection_type)) u['Einwand-Typ'] = a.objection_type;
-const retry = now.plus({ hours: Number(cfg.retry_hours || 24) }).toUTC().toISO();
-const maxAttempts = Number(cfg.max_attempts || 3);
+const maxAttempts = Math.max(1, Number(cfg.max_attempts || 5));
 const note = (t) => { u['Fehlernotiz'] = now.toFormat('dd.MM.yyyy HH:mm') + ' ' + t; };
+// Zeitfenster-Planung fuer den naechsten Erstanruf-Versuch
+const SLOTS = String(cfg.retry_slots || '09:00-11:30,13:00-15:00,15:00-16:45').split(',').map((s) => s.trim()).filter(Boolean).map((s) => { const p = s.split('-'); return { a: p[0].trim(), b: (p[1] || p[0]).trim() }; });
+const callDays = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim()));
+const blocked = String(cfg.sperrtage || '').split(',').map((x) => x.trim()).filter(Boolean);
+const isCallDay = (d) => callDays.includes(d.weekday) && !blocked.includes(d.toISODate());
+const at = (d, hm) => { const p = String(hm).split(':'); return d.set({ hour: Number(p[0]), minute: Number(p[1] || 0), second: 0, millisecond: 0 }); };
+const stepDays = (d, n, dir) => { let x = d; let c = 0; let g = 0; while (c < n && g < 90) { x = x.plus({ days: dir }); if (isCallDay(x)) c += 1; g += 1; } return x; };
+const planRetry = () => {
+  const attempts = Number(lead['Versuche']) || 0;
+  if (attempts >= maxAttempts) return null;
+  const last = (call && call['Start'] ? DateTime.fromISO(call['Start']) : now).setZone(tz);
+  let cur = SLOTS.findIndex((s) => last >= at(last, s.a) && last <= at(last, s.b));
+  if (cur < 0) cur = Number.isInteger(lead['Slot']) ? lead['Slot'] : 0;
+  const slot = (cur + 1) % SLOTS.length;
+  const waveSize = Math.max(1, Number(cfg.retry_wave_size || 3));
+  const pause = Math.max(1, Number(cfg.retry_wave_pause_days || 7));
+  const gap2 = Math.max(1, Number(cfg.retry_wave2_gap_days || 2));
+  let day;
+  if (attempts < waveSize) day = stepDays(last.startOf('day'), 1, 1);
+  else if (attempts === waveSize) {
+    const used = [last.weekday];
+    let back = last.startOf('day');
+    for (let i = 1; i < waveSize; i += 1) { back = stepDays(back, 1, -1); used.push(back.weekday); }
+    let cand = last.startOf('day').plus({ days: pause });
+    let g = 0;
+    while ((!isCallDay(cand) || used.includes(cand.weekday)) && g < 21) { cand = cand.plus({ days: 1 }); g += 1; }
+    if (g >= 21) { cand = last.startOf('day').plus({ days: pause }); while (!isCallDay(cand)) cand = cand.plus({ days: 1 }); }
+    day = cand;
+  } else day = stepDays(last.startOf('day'), gap2, 1);
+  const s = SLOTS[slot];
+  const start = at(day, s.a);
+  const len = Math.max(1, Math.round(at(day, s.b).diff(start).as('minutes')));
+  const when = start.plus({ minutes: Math.floor(Math.random() * Math.max(1, Math.floor(len * 0.6))) });
+  return { when: when, slot: slot, attempts: attempts };
+};
+if (outcome !== 'no_answer' && outcome !== 'voicemail') u['Slot'] = null;
 if (outcome === 'dnc_requested') { u['DNC'] = true; u['Wählbar'] = false; }
 else if (outcome === 'no_fit' || outcome === 'no_interest') { u['Wählbar'] = false; }
 else if (outcome === 'callback_agreed') {
@@ -829,11 +864,13 @@ else if (outcome === 'callback_agreed') {
 else if (outcome === 'second_appointment_booked') { }
 else if (outcome === 'wrong_person') { u['Wählbar'] = false; note('Falsche Person erreicht – Ansprechpartner prüfen'); }
 else if (outcome === 'no_answer' || outcome === 'voicemail') {
-  if ((Number(lead['Versuche']) || 0) >= maxAttempts) u['Wählbar'] = false; else u['Nächster Versuch'] = retry;
+  const plan = planRetry();
+  if (!plan) { u['Wählbar'] = false; u['Slot'] = null; note('Nach ' + maxAttempts + ' Versuchen nicht erreicht – gesperrt'); }
+  else { u['Nächster Versuch'] = plan.when.toUTC().toISO(); u['Slot'] = plan.slot; }
 }
 else if (outcome === 'failed') { u['Wählbar'] = false; note('Technischer Abbruch: ' + summary.slice(0, 300)); }
 else { u['Wählbar'] = false; }
-return [{ json: Object.assign(callRec, { _action: 'store', _lead: u, _response: ok({ stored: true, outcome: outcome }) }) }];`
+return [{ json: Object.assign(callRec, { _action: 'store', _lead: u, _response: ok({ stored: true, outcome: outcome, next_attempt: u['Nächster Versuch'] || null }) }) }];`
     }
   },
   output: [{ json: { 'Call-ID': 'call-TEST-0001', Ergebnis: 'offer_promised', _action: 'store', _lead: { id: 'recTESTLEAD000001' }, _response: { ok: true, data: { stored: true } } } }]

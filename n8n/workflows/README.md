@@ -58,6 +58,15 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 **Achtung, Abweichung:** Der Live-Dispatcher ist neuer als `src/dispatcher.ts` (u. a. `Slot`/`retry_slots`, „Find active calls“ mit `Letzter Versuch`). Geändert wurden in n8n nur die zwei Stellen oben; `src/dispatcher.ts` enthält dieselben zwei Änderungen auf dem älteren Stand. Vor dem nächsten Neuanlegen aus `src/` den Live-Stand exportieren.
 
+## Agent-Tools: Abgleich mit n8n (2026-12-01, #58)
+
+`src/agent-tools.ts` war hinter der in n8n gespeicherten Version (Stand 2026-11-26) zurück. Nachgezogen, ohne n8n zu ändern:
+
+- **„Validate request“:** akzeptiert zusätzlich den Agent-Namen `stepsales-inbound`.
+- **„Outcome: decide“:** Wiederwahl nach `no_answer`/`voicemail` über `planRetry` statt fester `retry_hours`. Nächster Versuch am nächsten Anruftag im nächsten Zeitfenster (`Config.retry_slots`, `Leads.Slot`); nach `retry_wave_size` Versuchen (Standard 3) `retry_wave_pause_days` Pause (Standard 7) auf einem noch nicht genutzten Wochentag, danach alle `retry_wave2_gap_days` Anruftage (Standard 2); `Config.sperrtage` und `call_days` werden beachtet. Nach `max_attempts` (Standard jetzt 5 statt 3) wird der Lead mit Fehlernotiz gesperrt. Die Antwort enthält `next_attempt`.
+
+Verglichen wurde über markante Textstellen je Code-Node, nicht Zeichen für Zeichen: außer diesen zwei Nodes wurde keine Abweichung gefunden. Ein vollständiger Export aus n8n steht aus. Diese Regel ist der Ausgangspunkt für die neue Regel aus [ADR-0016](../../docs/adr/0016-wiederwahl-bei-nichterreichen.md).
+
 ## Credentials (vom Owner in n8n anzulegen)
 
 | Name in n8n | Typ | Wofür | Hinweis |

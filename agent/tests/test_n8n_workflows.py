@@ -532,6 +532,83 @@ def test_dnc_outcome_locks_lead(agent_tools_src: str) -> None:
     assert dup["_response"]["data"]["already_logged"] is True
 
 
+def _no_answer(agent_tools_src: str, attempts: int, **config: str) -> dict[str, Any]:
+    code = extract_js(agent_tools_src, "Outcome: decide")
+    req = dict(REQ)
+    req.update(
+        tool="log_call_outcome",
+        seq=5,
+        key="call-TEST-0001:log_call_outcome:5",
+        args={"outcome": "no_answer", "summary": "keine Antwort", "technical": True},
+    )
+    lead = dict(LEAD)
+    lead["Versuche"] = attempts
+    return first_json(
+        run_node(
+            code,
+            nodes={
+                "Validate request": [req],
+                "Load config": config_rows(timezone="Europe/Berlin", **config),
+                "Get lead": [lead],
+                "Find call": [dict(CALL)],
+            },
+        )
+    )
+
+
+def test_no_answer_plans_next_call_day_in_next_slot(agent_tools_src: str) -> None:
+    # Anruf Do 26.11.2026 10:00 Berlin (Fenster 0)
+    # -> nächster Anruftag Fr 27.11., Fenster 1 (13:00-15:00)
+    out = _no_answer(agent_tools_src, attempts=1)
+    lead = out["_lead"]
+    assert lead["Slot"] == 1
+    assert "Wählbar" not in lead
+    assert lead["Reserviert bis"] is None
+    assert "2026-11-27T12:00:00.000Z" <= lead["Nächster Versuch"] <= "2026-11-27T13:12:00.000Z"
+    assert out["_response"]["data"]["next_attempt"] == lead["Nächster Versuch"]
+
+
+def test_no_answer_after_first_wave_pauses_and_avoids_used_weekdays(
+    agent_tools_src: str,
+) -> None:
+    # Welle Di-Mi-Do, 7 Tage Pause -> Do 03.12. wäre ein schon genutzter Wochentag, also Fr 04.12.
+    out = _no_answer(agent_tools_src, attempts=3)
+    assert out["_lead"]["Nächster Versuch"].startswith("2026-12-04T")
+    assert out["_lead"]["Slot"] == 1
+
+
+def test_no_answer_locks_lead_after_max_attempts(agent_tools_src: str) -> None:
+    out = _no_answer(agent_tools_src, attempts=5)
+    lead = out["_lead"]
+    assert lead["Wählbar"] is False
+    assert lead["Slot"] is None
+    assert "Nach 5 Versuchen" in lead["Fehlernotiz"]
+    assert "Nächster Versuch" not in lead
+    assert out["_response"]["data"]["next_attempt"] is None
+
+    configured = _no_answer(agent_tools_src, attempts=3, max_attempts="3")
+    assert configured["_lead"]["Wählbar"] is False
+
+
+def test_validate_request_accepts_inbound_agent(agent_tools_src: str) -> None:
+    code = extract_js(agent_tools_src, "Validate request")
+
+    def call(agent: str) -> dict[str, Any]:
+        data = {
+            "tool": "get_packages",
+            "call_id": "call-TEST-0001",
+            "lead_id": "recTESTLEAD000001",
+            "agent": agent,
+            "seq": 1,
+            "args": {},
+        }
+        headers = {"idempotency-key": "call-TEST-0001:get_packages:1"}
+        return first_json(run_node(code, input_json={"headers": headers, "body": data}))
+
+    assert call("stepsales-inbound")["valid"] is True
+    assert call("stepsales-other")["valid"] is False
+
+
 def test_mail_blocks_missing_signature_and_duplicate_planned(mail_src: str) -> None:
     code = extract_js(mail_src, "Render mail")
     start = {
