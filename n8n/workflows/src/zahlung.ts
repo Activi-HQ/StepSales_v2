@@ -99,7 +99,7 @@ if (!(net > 0)) return fail('price_missing', 'Endpreis fehlt');
 const taxRate = String(cfg.stripe_tax_rate_id || '');
 if (!/^txr_[A-Za-z0-9]+$/.test(taxRate)) return fail('tax_rate_missing', 'Config.stripe_tax_rate_id fehlt');
 const days = Math.max(1, Math.min(60, Number(cfg.zahlungsziel_tage || 14)));
-const ref = 'SS-' + offer['Angebot-ID'].replace(/[^A-Za-z0-9]/g, '').slice(-24);
+const ref = 'SS-' + offer.id + '-' + offer['Angebot-ID'].replace(/[^A-Za-z0-9]/g, '').slice(0, 150);
 const brand = cfg.rechnung_fusszeile || 'StepSales, eine Marke der Step2Job GmbH';
 const enc = (pairs) => pairs.map((p) => encodeURIComponent(p[0]) + '=' + encodeURIComponent(String(p[1]))).join('&');
 const meta = [['metadata[stepsales]', '1'], ['metadata[angebot_id]', offer['Angebot-ID']], ['metadata[lead_id]', lead.id], ['metadata[zahlungs_ref]', ref]];

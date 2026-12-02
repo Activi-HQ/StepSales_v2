@@ -300,3 +300,15 @@ def test_daily_reports_overdue_and_missed_webhook_without_booking(src: str) -> N
     assert logs["Rechnung überfällig · in_OVERDUE0000001"]["Stufe"] == "warn"
     assert logs["Zahlung ohne Webhook · in_TEST000000001"]["Stufe"] == "error"
     assert all("Status" not in v for v in logs.values())
+
+
+def test_idempotency_key_differs_per_offer(src: str) -> None:
+    long_a = "call-recABCDEFGHIJKLMN-mhx1abcd:create_offer:2"
+    long_b = "call-recZYXWVUTSRQPONM-mhx9wxyz:create_offer:2"
+    a = _prepare(src, Invoice_find_offer=[dict(OFFER, **{"Angebot-ID": long_a})])
+    b = _prepare(
+        src, Invoice_find_offer=[dict(OFFER, id="recOFFER000000002", **{"Angebot-ID": long_b})]
+    )
+    assert a["idem"] != b["idem"]
+    assert a["idem"].startswith("SS-recOFFER000000001-")
+    assert len(a["idem"]) <= 255
