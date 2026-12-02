@@ -86,6 +86,14 @@ Fenster je Zyklus: `retry_cycle_windows`, Standard `0+1,1+2,0+2` (Indizes in `re
 
 Übernahme nach n8n (eigene Freigabe): beide Workflows aus dem Quelltext aktualisieren und im selben Schritt `Config.max_attempts` in Airtable von 5 auf 12 setzen.
 
+## Rückruf absichern (#60, 2026-12-02)
+
+Nur Quelltext, n8n unverändert und inaktiv.
+
+- **Agent-Tools, „Outcome: decide“:** `callback_agreed` sperrt den Lead nicht mehr. `callback_iso` darf Zeitpunkt, Tag oder Woche sein; fehlt die Uhrzeit, gilt `Config.callback_default_time` (10:00), fehlt die Angabe, `callback_default_days` (7). Danach wird die Zeit in die Anrufzeiten gelegt. Regeln: [Vertrag](../../docs/contracts/tools-webhook.md#rückruf-log_call_outcome-mit-callback_agreed-60).
+- **Ergebnisabgleich, Gruppe „Überfällige Rückrufe“:** Leads mit `Nächster Schritt = callback_agreed`, deren `Rückruf am` mehr als `callback_overdue_minutes` (30) zurückliegt (max. 7 Tage) und die seitdem nicht gewählt wurden → Eintrag im Fehler-Log (`Stufe = error`, Upsert über `Kurztext`, daher einmal je Lead und Rückrufzeit). Den Alert per Mail/Telegram sendet erst der Baustein aus #64.
+- Standardwerte 10:00 und 7 Tage sind ein Vorschlag; Bestätigung durch Denis offen (#60).
+
 ## Sofort nachfüllen und Obergrenze der Leitungen (ADR-0020, 2026-12-01, #59)
 
 **Achtung, Abweichung:** `src/dispatcher.ts` und `src/agent-tools.ts` enthalten den neuen Stand; in n8n läuft bis zur Freigabe des Owners der alte. Entscheidung und Begründung: [ADR-0020](../../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md).

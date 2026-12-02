@@ -856,13 +856,48 @@ const planRetry = () => {
   }
   return { when: when, slot: slot, attempts: attempts };
 };
+// Rückruf (#60): genaue Zeit, Tag (YYYY-MM-DD) oder Woche (YYYY-Www); ohne Uhrzeit callback_default_time, ohne Angabe callback_default_days; immer ins Anruffenster
+const winA = cfg.call_window_start || '09:00';
+const winB = cfg.call_window_end || '17:00';
+const cbTime = /^[0-9]{1,2}:[0-9]{2}$/.test(cfg.callback_default_time || '') ? cfg.callback_default_time : '10:00';
+const cbDays = Math.max(1, Number(cfg.callback_default_days || 7));
+const intoWindow = (t) => {
+  let x = t.setZone(tz);
+  for (let g = 0; g < 90; g += 1) {
+    if (!isCallDay(x)) { x = x.plus({ days: 1 }); continue; }
+    if (x < at(x, winA)) return at(x, winA);
+    if (x > at(x, winB).minus({ minutes: 15 })) { x = at(x.plus({ days: 1 }), winA); continue; }
+    return x;
+  }
+  return x;
+};
+const planCallback = (raw) => {
+  const fallback = (why) => ({ when: intoWindow(at(now.plus({ days: cbDays }), cbTime)), note: why + ' – Standard-Rückruf gesetzt, bitte prüfen' });
+  let want;
+  if (/^[0-9]{4}-W[0-9]{2}$/.test(raw) || /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(raw)) {
+    const d = DateTime.fromISO(raw, { zone: tz });
+    if (!d.isValid) return fallback('Rückruf mit ungültiger Angabe');
+    want = at(d, cbTime);
+    if (want <= now) want = d.hasSame(now, raw.includes('W') ? 'week' : 'day') ? now.plus({ hours: 1 }) : null;
+    if (!want) return fallback('Rückrufdatum liegt in der Vergangenheit');
+  } else if (raw) {
+    const d = DateTime.fromISO(raw, { setZone: true });
+    if (!d.isValid) return fallback('Rückruf mit ungültiger Angabe');
+    if (d <= now) return fallback('Rückrufzeit liegt in der Vergangenheit');
+    want = d.setZone(tz);
+  } else {
+    return fallback('Rückruf ohne Zeitangabe');
+  }
+  const when = intoWindow(want);
+  return { when: when, note: +when !== +want ? 'Rückruf außerhalb der Anrufzeiten – auf ' + when.toFormat('dd.MM.yyyy HH:mm') + ' verschoben' : '' };
+};
 if (outcome !== 'no_answer' && outcome !== 'voicemail') u['Slot'] = null;
 if (outcome === 'dnc_requested') { u['DNC'] = true; u['Wählbar'] = false; }
 else if (outcome === 'no_fit' || outcome === 'no_interest') { u['Wählbar'] = false; }
 else if (outcome === 'callback_agreed') {
-  const cb = DateTime.fromISO(String(a.callback_iso || ''), { setZone: true });
-  if (cb.isValid && cb > now) { u['Rückruf am'] = cb.toUTC().toISO(); u['Nächster Versuch'] = cb.toUTC().toISO(); u['Wählbar'] = true; u['Versuche'] = 0; }
-  else { u['Wählbar'] = false; note('Rückruf vereinbart, aber ohne gültige Zeit – bitte prüfen'); }
+  const cb = planCallback(String(a.callback_iso || '').trim());
+  u['Rückruf am'] = cb.when.toUTC().toISO(); u['Nächster Versuch'] = cb.when.toUTC().toISO(); u['Wählbar'] = true; u['Versuche'] = 0;
+  if (cb.note) note(cb.note);
 }
 else if (outcome === 'second_appointment_booked') { }
 else if (outcome === 'wrong_person') { u['Wählbar'] = false; note('Falsche Person erreicht – Ansprechpartner prüfen'); }
