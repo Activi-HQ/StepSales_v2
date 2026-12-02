@@ -23,6 +23,11 @@ Non-Production-Deployments (Ship: 2 je Agent) sind laut [LiveKit-Doku](https://d
 4. **A/B-Vergleich pausiert:** echte Anrufe gehen nur an GPT-Live (`Config.ab_split_gptlive_percent = 100`). Leads, die schon `Agent = stepsales-gemini` haben, wählt der Dispatcher künftig mit `stepsales-gptlive`.
 5. Der bisherige produktive Agent `stepsales-gemini` wird gelöscht, **sobald** `stepsales-inbound` deployt werden soll. `lk agent delete` macht ein Mensch (für Claude gesperrt, `.claude/settings.json`).
 
+## Umsetzung (2026-12-02, #19)
+
+- `stepsales-gptlive` (`CA_hsZnEzmbGUk9`) neu von `main` deployt; `stepsales-gemini` (`CA_gXnn4uWwoxzz`) von Adel gelöscht; `stepsales-inbound` (`CA_ML4PuQ6Ybaw6`, `agent/livekit.inbound.toml`) neu angelegt. Beide im Web-Test-Modus.
+- **Gemini-Deployment vorerst nicht angelegt** (Entscheidung Adel, Option C im Chat): A/B ist pausiert und Gemini hängt am LiveKit-Inference-Guthaben. Anlegen bei Bedarf mit `lk agent deploy --deployment gemini` im Ordner `agent/`; der Code ist vorbereitet.
+
 ## Konsequenzen
 
 - Jede Korrektur am Verkaufsgespräch gilt automatisch für Outbound und Inbound.
