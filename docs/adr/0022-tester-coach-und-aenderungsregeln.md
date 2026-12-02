@@ -24,8 +24,7 @@ Das Repo war bei dieser Entscheidung öffentlich (Entscheidung 28 in `docs/PLAN.
 
 ## Offen
 
-- **Abruf der Transkripte:** über die LiveKit Cloud API bzw. `lk analytics session …`. Laut LiveKit-Doku (gelesen 2026-12-02) Beta, nur mit Anmeldung über das eigene LiveKit-Konto, Einsicht nur für Projekt-Admins, Löschung nach 30 Tagen. Nicht ausprobiert; die Anmeldung macht Denis.
-- **Anstoß des Coachs:** über die tägliche Prüfung ([ADR-0019](0019-monitoring-dashboard-und-alerts.md)) oder über eine GitHub Action. Empfehlung von Claude: mit der täglichen Prüfung beginnen.
+- **Abruf der Transkripte:** über die LiveKit Cloud API bzw. `lk analytics session …`. Laut LiveKit-Doku (gelesen 2026-12-02) Beta, nur mit Anmeldung über das eigene LiveKit-Konto, Einsicht nur für Projekt-Admins, Löschung nach 30 Tagen. Nicht ausprobiert; die Anmeldung macht Denis. Wo der Coach läuft, ist entschieden (Nachtrag zu #112); ob der Abruf klappt, zeigt erst der Probelauf.
 - **Test vor dem Merge:** wie eine geänderte Fassung des Prompts zum Sprechen kommt, bevor sie auf `main` liegt (`docs/testing/CHANGE-RULES.md`).
 - **Name der Agentin:** Im Code steht „Lena Berger“ (Entscheidung 16 in `docs/PLAN.md`), im Entwurf dieses Verfahrens stand „Alena“.
 - **Zuständigkeit an den Tickets:** #68 und #69 tragen `owner:adel`; das ist mit Punkt 3 nicht abgeglichen.
@@ -50,3 +49,14 @@ Das Repo war bei dieser Entscheidung öffentlich (Entscheidung 28 in `docs/PLAN.
 ## Nachtrag 2026-12-02 (Issue #108)
 
 Der Owner hat das Repo am Nachmittag des 2026-12-02 auf privat gestellt und das Konto nach eigener Angabe auf GitHub Pro umgestellt. Bei GitHub gelesen um 16:38 CET: Repo privat, Regelsatz für `main` wirksam. Damit ist der offene Punkt „Ort der Coach-Dateien“ erledigt: Sie bleiben in diesem Repo. Punkt 6 gilt unverändert; Transkripte bleiben in LiveKit.
+
+## Nachtrag 2026-12-02 (Issue #112)
+
+Entscheidungen des Owners im Chat am 2026-12-02, 22:12 CET, für die Einrichtung von Phase 1:
+
+1. **Ein Sammel-Issue je Phase** statt eines Issues je Testlauf. Phase 1: #112. Jeder Testlauf bleibt ein eigener Pull Request mit Label `coach:todo`.
+2. **Laufdatei und Pull Request legt Claude an.** Denis nennt Szenario, Stufe, Uhrzeit und Session-ID.
+3. **Der Coach läuft in Claude Code auf dem Mac von Denis.** Grund: Die LiveKit-Anmeldung braucht laut LiveKit-Doku (gelesen 2026-12-02) ein Terminal und eine Bestätigung im Browser.
+4. **Anstoß des Coachs:** Die tägliche Prüfung meldet offene Pull Requests mit `coach:todo`; bewertet wird nach Anstoß von Hand. Damit ist der offene Punkt „Anstoß des Coachs“ erledigt. Eine GitHub Action ist zurückgestellt und ungeprüft.
+
+Die tägliche Prüfung ist eine geplante Aufgabe bei Claude, nicht Teil dieses Repos. Sie liest nur und hat keinen Zugang zu LiveKit.

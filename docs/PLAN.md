@@ -154,6 +154,7 @@ Entscheidung 23 präzisiert Entscheidung 6. Entscheidung 30 ersetzt Entscheidung
 | D7 | #73 | Denis | Offene Vorschläge entscheiden |
 | D8 | #4 | Denis | Langfuse, DSGVO |
 | D9 | #21 | Denis | Freigaben und Pilot |
+| D10 | #112 | Denis | Testläufe Phase 1: Tester und Coach einrichten, Ausgangswert B01 bis B06 (Sammel-Issue, [`docs/testing/`](testing/README.md)) |
 
 Reihenfolge: #58, #59, #60, #61, #65, #66, #68 und #40 brauchen keine Zulieferung. #63 und #64 folgen auf #61. #20 und #62 warten auf #70 und den Stripe-Zugang. Echte Anrufe sind erst nach #9, #18 und #19 möglich.
 
