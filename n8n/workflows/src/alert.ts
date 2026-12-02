@@ -98,12 +98,15 @@ if (alerts.length > max) lines.push('… und ' + (alerts.length - max) + ' weite
 const val = (k) => String((cfg[k] && cfg[k]['Wert']) || '').trim();
 const subject = 'StepSales: ' + alerts.length + ' Fehler' + (critical ? ' (' + critical + ' kritisch)' : '');
 const text = subject + '\\n\\n' + lines.join('\\n') + '\\n\\nDashboard: ' + (val('dashboard_url') || 'https://vc.activi.io');
+// Telegram parst den Text als HTML: <, > und & aus Fehlermeldungen würden die Nachricht sonst zum Scheitern bringen
+const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 return [{ json: {
   send: alerts.length > 0,
   mail_to: val('alarm_email') || val('absender_adresse'),
   telegram_chat: val('telegram_chat_id'),
   subject: subject,
   text: text,
+  telegram_text: esc(text.slice(0, 3900)),
   derived: derived,
   alerted: alerts.map((a) => a['Kurztext']),
 } }];`
@@ -172,10 +175,10 @@ const sendTelegram = node({
     parameters: {
       resource: 'message', operation: 'sendMessage',
       chatId: expr("{{ $('Collect alerts').first().json.telegram_chat }}"),
-      text: expr("{{ $('Collect alerts').first().json.text.slice(0, 4000) }}"),
-      additionalFields: { appendAttribution: false }
+      text: expr("{{ $('Collect alerts').first().json.telegram_text }}"),
+      additionalFields: { appendAttribution: false, parse_mode: 'HTML' }
     },
-    credentials: { telegramApi: newCredential('StepSales Telegram') }
+    credentials: { telegramApi: newCredential('StepSales Alerts (Telegram)') }
   },
   output: [{ json: { ok: true } }]
 });
@@ -204,7 +207,7 @@ const markSent = node({
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
-const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Gmail-Fehler aus Follow-ups, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Telegram“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
+const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Gmail-Fehler aus Follow-ups, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
 
 const sendBranch = needSend
   .onTrue(sendMail.to(hasTelegram

@@ -134,3 +134,17 @@ def test_recent_log_window_uses_last_modified(src: str) -> None:
     formula = src[start : src.index("options:", start)]
     assert "LAST_MODIFIED_TIME()" in formula
     assert "CREATED_TIME()" not in formula
+
+
+def test_telegram_text_is_html_safe(src: str) -> None:
+    row = {
+        "id": "recLOG1",
+        "Kurztext": "Fehler <b> & Co",
+        "Stufe": "error",
+        "Meldung": "a_b *c* [x]",
+    }
+    out = first_json(_collect(src, Find_recent_log=[row]))
+    assert "Fehler &lt;b&gt; &amp; Co" in out["telegram_text"]
+    assert "Fehler <b> & Co" in out["text"]  # Mail bleibt Klartext
+    assert "parse_mode: 'HTML'" in src
+    assert "json.telegram_text }}" in src
