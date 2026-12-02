@@ -162,7 +162,7 @@ def build_server(settings: Settings) -> AgentServer:
 
 
 async def _run_call(ctx: JobContext, settings: Settings) -> None:
-    ctx.log_context_fields = {"room": ctx.room.name, "agent": settings.agent_name}
+    ctx.log_context_fields = {"room": ctx.room.name, "agent": settings.label}
 
     raw_metadata = ctx.job.metadata
     if settings.web_test and not raw_metadata:
@@ -199,7 +199,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         tracer = setup_langfuse(
             {
                 "langfuse.session.id": ctx.room.name,
-                "stepsales.agent": settings.agent_name,
+                "stepsales.agent": settings.label,
                 "stepsales.model": settings.model,
                 "stepsales.lead_id": call.lead_id,
                 "stepsales.call_type": call.call_type,
@@ -218,7 +218,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
             secret=settings.tools_webhook_secret,
             call_id=call.call_id,
             lead_id=call.lead_id,
-            agent=settings.agent_name,
+            agent=settings.label,
             timeout_s=settings.tools_timeout_s,
         )
     technical = {"outcome": "failed", "reason": "Gespräch ohne gespeichertes Ergebnis beendet"}

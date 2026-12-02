@@ -131,7 +131,7 @@ def match_to_context(call_id: str, caller_number: str, match: dict[str, Any] | N
     notes = str(m.get("notizen_team") or "").strip()
     summary_parts = [*history, *([f"Notiz Team: {notes}"] if notes else [])]
     lead = LeadInfo(
-        firma=str(m.get("firma") or "").strip() or "unbekannt",
+        firma=str(m.get("firma") or "").strip(),
         ansprechpartner=m.get("ansprechpartner") or None,
         rolle=m.get("rolle") or None,
         anzeigen_titel=m.get("anzeigen_titel") or None,

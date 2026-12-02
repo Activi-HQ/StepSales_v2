@@ -372,3 +372,24 @@ async def test_inbound_client_sends_contract_and_reads_400_rejection(n8n) -> Non
     with pytest.raises(ToolRejected, match="bad_request"):
         await client.call("link_inbound_call", {"lead_id": "x"})
     await client.aclose()
+
+
+def test_outbound_reports_label_not_registered_name() -> None:
+    # Gemini-Deployment registriert sich als stepsales-gptlive, muss in Airtable/Tracing aber als
+    # stepsales-gemini erscheinen (ADR-0021). Registrierung bleibt agent_name.
+    import inspect
+
+    from stepsales_agent import main
+
+    src = inspect.getsource(main._run_call)
+    assert "settings.agent_name" not in src
+    assert "agent=settings.label" in src
+    assert "rtc_session(agent_name=settings.agent_name)" in inspect.getsource(main.build_server)
+
+
+def test_unknown_caller_has_no_placeholder_company() -> None:
+    ctx = match_to_context("call-1", "", None)
+    s = make_settings()
+    text = voice_instructions(ctx, type(s)(**{**s.__dict__, "role": "inbound"}), NOW)
+    assert "unbekannt" not in text.split("<<<LEAD-DATEN", 1)[1]
+    assert "- Firma:" not in text
