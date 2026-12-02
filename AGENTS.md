@@ -53,7 +53,7 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 
 ### Verifikation vor Aktion
 
-- Modell-IDs, SDK-APIs, Plugin-Parameter, n8n-Nodes und Preise aus der aktuellen offiziellen Quelle bestätigen (LiveKit: Docs-MCP `https://docs.livekit.io/mcp` oder `lk docs`; n8n: MCP `get_workflow_sdk_reference`/`search_nodes`).
+- Modell-IDs, SDK-APIs, Plugin-Parameter, n8n-Nodes und Preise aus der aktuellen offiziellen Quelle bestätigen (LiveKit: Docs-MCP `https://docs.livekit.io/mcp`, projektweit in [`.mcp.json`](.mcp.json) eingetragen – in einer neuen lokalen Session einmal freigeben –, oder `lk docs`; n8n: MCP `get_workflow_sdk_reference`/`search_nodes`).
 - Nie aus Metadaten, Dateinamen oder Erinnerung schließen. Was nicht verifiziert ist, im PR als Annahme markieren.
 
 ### Issues, Branches, Commits, PRs
