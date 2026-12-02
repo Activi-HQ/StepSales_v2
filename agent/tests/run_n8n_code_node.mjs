@@ -76,9 +76,26 @@ function $(name) {
 
 let value;
 let threw = null;
+// Code-Nodes laufen in n8n asynchron; require nur für erlaubte Builtins (n8n: NODE_FUNCTION_ALLOW_BUILTIN)
+const ALLOWED = new Set(["crypto"]);
+const sandboxRequire = (m) => {
+  if (!ALLOWED.has(m)) throw new Error("require nicht erlaubt: " + m);
+  return require("node:" + m);
+};
+const $env = payload.env || {};
+const binary = payload.binary || null;
+const ctx = {
+  helpers: {
+    async getBinaryDataBuffer(i, key) {
+      if (!binary || !binary[key]) throw new Error("kein Binary " + key);
+      return Buffer.from(binary[key], "utf8");
+    },
+  },
+};
 try {
-  const fn = new Function("$", "$input", "DateTime", payload.code);
-  value = fn($, $input, DateTime);
+  const AsyncFunction = (async () => {}).constructor;
+  const fn = new AsyncFunction("$", "$input", "DateTime", "require", "$env", payload.code);
+  value = await fn.call(ctx, $, $input, DateTime, sandboxRequire, $env);
 } catch (err) {
   threw = String(err && err.message ? err.message : err);
 }

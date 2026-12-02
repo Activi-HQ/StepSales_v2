@@ -1,0 +1,68 @@
+# Vertrag: Zahlung über Stripe (#20)
+
+Workflow „StepSales – Zahlung“, Quelle [`n8n/workflows/src/zahlung.ts`](../../n8n/workflows/src/zahlung.ts). Entscheidungen: [ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0017](../adr/0017-marke-stepsales-vertragspartner-step2job.md), [ADR-0018](../adr/0018-rechnung-zahlung-onboarding.md).
+
+Stand 2026-12-02: nur Quelltext, in n8n nicht angelegt, nie gegen Stripe getestet (kein Test-Schlüssel). Test-Ablauf: [Runbook](../runbooks/stripe-test.md).
+
+## Ein Baustein für beide Wünsche
+
+Eine Stripe-Rechnung mit `collection_method=send_invoice` und `days_until_due` hat ein Zahlungsziel **und** eine Online-Bezahlseite (`hosted_invoice_url`), auf der der Kunde sofort mit den freigeschalteten Methoden zahlt (Stripe-Doku „Hosted invoice page“, „Send email“, gelesen 2026-12-02). Überweisung ohne Stripe bucht Denis in Stripe als „paid out of band“; auch das löst `invoice.paid` aus.
+
+Nicht belegt: ob die Bezahlseite Bankdaten für Überweisung zeigt. Beim Test prüfen.
+
+## A) Rechnung erzeugen (Sub-Workflow „Create invoice“)
+
+Eingabe: `{"angebot_id": "<Angebot-ID>", "email": "<Rechnungsadresse>"}`
+
+| Prüfung | Fehlercode |
+| --- | --- |
+| `Config.payment_enabled` ≠ `true` | `payment_not_enabled` |
+| Angebot fehlt / Lead fehlt | `offer_not_found` / `lead_not_found` |
+| E-Mail ungültig | `invalid_email` |
+| Angebot schon bezahlt | `already_paid` |
+| Angebot nicht `sent`, `accepted`, `payment_pending` | `offer_not_open` |
+| `Gültig bis` vorbei | `offer_expired` |
+| `Endpreis` fehlt | `price_missing` |
+| `Config.stripe_tax_rate_id` fehlt | `tax_rate_missing` |
+
+Gibt es schon eine offene Zahlung mit Link, kommt dieser zurück (`existing: true`), keine zweite Rechnung.
+
+Stripe-Aufrufe (HTTP, Credential „StepSales Stripe“, Idempotency-Key je Schritt aus der Angebot-ID): Kunde → Rechnung (`send_invoice`, `days_until_due` = `Config.zahlungsziel_tage` (14, 1–60), EUR, `default_tax_rates[]`, Fußzeile `Config.rechnung_fusszeile` oder „StepSales, eine Marke der Step2Job GmbH“, Metadaten `stepsales=1`, `angebot_id`, `lead_id`) → Position (Endpreis netto in Cent) → Finalisieren. Rechnung muss `open` sein und einen Link haben; Stripe-Modus muss zu `Testdaten` passen (live nur für echte Leads, Test nur für Testdaten), sonst Abbruch.
+
+Danach: `Zahlungen` neu (`Zahlungs-Ref` = Stripe-Rechnungs-ID, `Betrag erwartet` = Brutto laut Stripe, `pending`, `Zahlungslink`), Angebot → `payment_pending`, Lead → `payment_pending` (nicht bei `paid`, `onboarding_pending`, `fulfilled`, `dnc`, `closed_lost`, `no_fit`).
+
+Antwort: `{"ok": true, "data": {"payment_ref", "invoice_number", "link", "amount", "due_date", "existing"}}`. Den Link verschickt der Aufrufer mit der Vorlage `payment_link_v1`.
+
+## B) Webhook `POST /webhook/stepsales-stripe`
+
+| Schritt | Regel |
+| --- | --- |
+| Signatur | Header `Stripe-Signature`, HMAC-SHA256 über `t + "." + Rohdaten` mit `STRIPE_WEBHOOK_SECRET`, mindestens ein `v1` muss passen, Toleranz 300 s. Sonst 400. |
+| Ereignis | nur `invoice.paid`; alles andere 200 `ignored` |
+| Zuordnung | genau eine Zahlung mit `Zahlungs-Ref` = Rechnungs-ID, sonst Fehler-Log (error) |
+| Idempotenz | gleiche `Stripe Event-ID` oder Zahlung schon `paid` → 200, nichts geschrieben |
+| Modus | `livemode` muss zu `Testdaten` passen, sonst Fehler-Log (critical), nicht gebucht |
+| Betrag | `amount_paid` = `Betrag erwartet` und Währung EUR → `paid`; sonst `amount_mismatch` + Fehler-Log |
+| Folge | bei `paid`: Angebot und Lead → `paid`; `paid_out_of_band` → `Methode = bank_transfer` |
+
+Nur dieser Weg setzt `paid` (ADR-0006). Antwort erst nach dem Schreiben, damit Stripe bei Fehlern erneut sendet.
+
+## C) Täglicher Abgleich (Mo–Fr 08:30)
+
+Liest offene und in den letzten 45 Tagen bezahlte Stripe-Rechnungen mit `metadata[stepsales]=1`:
+
+- offen und fällig → Fehler-Log `warn` „Rechnung überfällig“
+- bei Stripe bezahlt, in Airtable noch `pending` → Fehler-Log `error` „Zahlung ohne Webhook“
+
+Bucht nie. Einträge per Upsert über `Kurztext`, also einmal je Rechnung.
+
+## Config-Schlüssel
+
+`payment_enabled` (Standard aus), `stripe_tax_rate_id` (Pflicht, `txr_…`), `zahlungsziel_tage` (14), `rechnung_fusszeile`, `rechnung_position`, `timezone`.
+
+## Offen
+
+- Zahlungserinnerung an den Kunden: Stripe kann selbst erinnern (Einstellung im Stripe-Konto). Ob wir die nutzen oder eigene Mails, entscheidet #73 (Mahnstufen).
+- Nach `paid` die Abfrageliste schicken: #62.
+- Agent-Tool `send_payment_link` ruft diesen Sub-Workflow noch nicht auf; Anschluss nach dem Test.
+- Pflichtangaben der Step2Job GmbH auf der Rechnung kommen aus dem Stripe-Konto (Firmendaten, Steuer-ID), nicht aus n8n (#70).
