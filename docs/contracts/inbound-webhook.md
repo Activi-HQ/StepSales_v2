@@ -1,0 +1,78 @@
+# Vertrag: Inbound-Agent → n8n-Inbound-Webhook
+
+Workflow „StepSales – Inbound“ (`jkSywgFAkTd5nmuJ`, inaktiv), Quelle [`n8n/workflows/src/inbound.ts`](../../n8n/workflows/src/inbound.ts).
+Eigener Webhook nur für die Zuordnung des Anrufers. Verkauf, Angebot, Termin und Ergebnis laufen danach über den [Tools-Webhook](tools-webhook.md) mit derselben `call_id`.
+
+Stand: Export des Live-Stands vom 2026-11-26 (#65). Agent-Seite gibt es noch nicht (#69).
+
+## Request
+
+`POST https://n8n.activi.io/webhook/stepsales-inbound`
+
+| Header | Wert |
+| --- | --- |
+| `X-StepSales-Secret` | dasselbe Secret wie beim Tools-Webhook (Credential „StepSales Tools Secret“) |
+
+```json
+{"tool": "lookup_caller", "call_id": "call-…", "agent": "stepsales-inbound",
+ "args": {"caller_number": "+49…"}}
+```
+
+Anders als beim Tools-Webhook: kein `lead_id` auf oberster Ebene, kein `seq`, kein `Idempotency-Key`. Wiederholungen sind trotzdem unschädlich, weil der Anruf per `Call-ID` upserted wird.
+
+| Feld | Regel |
+| --- | --- |
+| `tool` | `lookup_caller`, `link_inbound_call` oder `create_inbound_lead` |
+| `agent` | genau `stepsales-inbound` |
+| `call_id` | `^[A-Za-z0-9_-]{1,100}$` |
+| `args` | Objekt |
+
+Telefonnummern (`caller_number`, `spoken_number`, `telefon`) werden zu E.164 normalisiert (`0…` → `+49…`, `00…` → `+…`); ungültige werden verworfen. `firma` und `name` werden auf 80 Zeichen gekürzt, Anführungszeichen, `\` und `{}` entfernt.
+
+## Response
+
+| Fall | Status | Body |
+| --- | --- | --- |
+| Erfolg | 200 | `{"ok": true, "data": {…}}` |
+| Fachliche Ablehnung | 200 | `{"ok": false, "error": {"code": "…", "message": "…"}}` |
+| Schemafehler | 400 | `{"ok": false, "error": {"code": "bad_request", "message": "…"}}` |
+
+## Tools
+
+### `lookup_caller`
+
+Zu Gesprächsbeginn mit der SIP-Caller-ID, bei Bedarf erneut mit genannter Nummer, Firma oder Name.
+
+- args: `caller_number`, `spoken_number`, `telefon`, `firma`, `name` (oder `ansprechpartner`) – alle optional
+- Suche in `Leads`: Telefon normalisiert gleich **oder** Firma/Ansprechpartner enthält den Text (ab 3 Zeichen), max. 5 Treffer
+- Genau ein Treffer per Telefon → `identified: true`, Anruf mit Lead verknüpft, Lead gesperrt
+- data: `identified`, `lead_id`, `confirm_needed`, `persona`, `firma_name`, `matches[]` (max. 3), `hint`
+- `matches[]`: `lead_id`, `match` (`telefon`/`name`), `firma`, `ansprechpartner`, `rolle`, `anzeigen_titel`, `quelle_portal`, `anzeigen_datum`, `status`, `naechster_schritt`, `interesse`, `einwand`, `rueckruf_am`, `dnc`, `zuletzt_angerufen`, `anrufhistorie[]` (letzte 5 Zeilen), `notizen_team` (max. 600 Zeichen)
+- DNC-Lead: `hint` sagt „Anliegen aufnehmen, nicht verkaufen“
+
+### `link_inbound_call`
+
+Wenn der Anrufer einen Treffer bestätigt hat.
+
+- args: `lead_id` (Pflicht, `rec…`), optional `caller_number`
+- Fehler: `lead_not_found`; `call_lead_mismatch`, wenn der Anruf schon einem anderen Lead gehört
+- data: `linked: true`, `lead` (wie `matches[]`, `match: "bestaetigt"`), `dnc`
+
+### `create_inbound_lead`
+
+Wenn es keinen Treffer gibt.
+
+- args: `firma` oder `name` (mind. eins, ≥ 2 Zeichen), optional `caller_number`/`telefon`, `email`, `rolle`, `anliegen`
+- Gibt es die Nummer schon als Lead, wird kein neuer angelegt (`existing: true`), der Anruf wird diesem Lead zugeordnet
+- Neuer Lead: `Status = reached`, `Quelle Portal = inbound`, `Wählbar = false`, `Testdaten` nach `Config.test_mode`, Anliegen in `Notizen Team`
+- data: `lead_id`, `created`, `existing`, `hint`
+
+## Nebenwirkungen in Airtable
+
+| Tabelle | Was |
+| --- | --- |
+| `Anrufe` | Upsert per `Call-ID`: `Typ = inbound`, `Agent = stepsales-inbound`, `Modell = inbound`, `Anrufer-Nummer`, `Start` (nur beim ersten Mal), `Lead` sobald bekannt, `Testdaten` |
+| `Leads` | `Reserviert bis` = jetzt + `Config.inbound_hold_minutes` (Standard 60, min. 5) – sperrt den Lead für den Dispatcher |
+| `Leads` | nur bei `create_inbound_lead` ohne Dublette: neuer Datensatz |
+
+Config-Schlüssel: `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`.
