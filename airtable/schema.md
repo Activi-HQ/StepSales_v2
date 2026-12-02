@@ -149,6 +149,9 @@ Das Feld muss angelegt sein, bevor der Dispatcher aus dem Quelltext nach n8n üb
 | retry_cycle_days | 7 (Standard im Code) | Länge eines Zyklus in Tagen |
 | retry_day_gap_workdays | 2 (Standard im Code) | Anruftage zwischen Tag 1 und Tag 2 eines Zyklus |
 | retry_cycle_windows | 0+1,1+2,0+2 (Standard im Code) | Fensterpaar je Zyklus für den ersten und zweiten Versuch eines Tages |
+| callback_default_time | 10:00 (Standard im Code, Wert bestätigt Denis) | Uhrzeit für einen Rückruf mit Tag oder Woche, aber ohne Uhrzeit (#60) |
+| callback_default_days | 7 (Standard im Code, Wert bestätigt Denis) | Rückruf ohne oder mit ungültiger Zeitangabe: so viele Tage später um `callback_default_time` (#60) |
+| callback_overdue_minutes | 30 (Standard im Code, min. 5) | Ab so vielen Minuten Verspätung ohne Wählversuch schreibt der Ergebnisabgleich einen Fehler-Log-Eintrag (#60) |
 | retry_min_gap_minutes | 90 (Standard im Code) | Mindestabstand zwischen den zwei Versuchen eines Tages |
 | retry_wave_size, retry_wave_pause_days, retry_wave2_gap_days | 3, 7, 2 | Alte Wellen-Regel; vom Quelltext nicht mehr gelesen, in n8n bis zur Übernahme der neuen Regel noch wirksam |
 | max_parallel_calls | 1 | Gleichzeitige Anrufe (Wunsch). Wirksam ist höchstens `max_parallel_hard_limit` ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |

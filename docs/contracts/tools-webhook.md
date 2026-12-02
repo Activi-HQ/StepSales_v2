@@ -40,7 +40,7 @@ Timeout Agent-Seite: `STEPSALES_TOOLS_TIMEOUT_S` (Default 8 s).
 | send_followup | email, followup_type (offer/recap/material), offer_id, summary, agreed_next_contact | fu_id, status | Vorlage + Config ([ADR-0010](../adr/0010-mail-und-kalender-konfigurierbar.md)); Platzhalter fehlt → `ok:false` |
 | schedule_second_call | start_iso, topic (Pflicht), email | termin_id, start | Kalender laut Config; Zeit in Anrufzeiten; Lead-Status `second_call_scheduled` |
 | send_payment_link | offer_id, email | payment_ref, status | **bis Stufe 5 aus:** immer `ok:false`, code `payment_not_enabled`. Danach: nur Angebot dieses Leads; Stripe Checkout; Lead `payment_pending` |
-| log_call_outcome | outcome, summary, next_step, objection_type, interest_level, callback_iso, confidence, technical | stored | genau ein Ergebnis je call_id; `dnc_requested` → `DNC`=an; `technical:true` = Code-Fallback |
+| log_call_outcome | outcome, summary, next_step, objection_type, interest_level, callback_iso, confidence, technical | stored | genau ein Ergebnis je call_id; `dnc_requested` → `DNC`=an; `technical:true` = Code-Fallback; `callback_iso` siehe unten |
 
 `outcome`-Werte = `Anrufe.Ergebnis` (airtable/schema.md). Technische Werte vom Code: `no_answer` (auch SIP 486 besetzt / 603 abgelehnt, Code im `summary`), `voicemail`, `failed`.
 Nie ein Agent-Tool: Zahlung als bezahlt markieren ([ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)).
@@ -59,3 +59,16 @@ Workflow „StepSales – Agent-Tools“ (`RxfOpzUAF6C7yyoa`), Quelltext `n8n/wo
 ### Fehlercodes (`error.code`)
 
 `bad_request`, `no_packages`, `call_lead_mismatch`, `lead_dnc`, `package_not_found`, `price_missing`, `discount_invalid`, `discount_too_high`, `discount_reason_missing`, `followup_type_invalid`, `offer_not_found`, `offer_lead_mismatch`, `offer_not_open`, `invalid_email`, `test_mode`, `template_missing`, `mail_service_unsupported`, `placeholder_missing`, `mail_failed`, `start_invalid`, `start_too_soon`, `start_too_far`, `topic_missing`, `outside_call_hours`, `calendar_unsupported`, `payment_not_enabled`, `outcome_invalid`.
+
+## Rückruf (`log_call_outcome` mit `callback_agreed`, #60)
+
+`callback_iso` darf sein:
+
+| Form | Beispiel | Ergebnis |
+| --- | --- | --- |
+| Zeitpunkt | `2026-12-09T14:30:00+01:00` | genau diese Zeit |
+| Tag | `2026-12-09` | dieser Tag um `Config.callback_default_time` (10:00) |
+| Woche | `2026-W50` | Montag dieser Woche um `callback_default_time`; laufende Woche → in einer Stunde |
+| leer, ungültig, Vergangenheit | – | heute + `callback_default_days` (7) um `callback_default_time`, Fehlernotiz „bitte prüfen“ |
+
+Danach wird die Zeit in die Anrufzeiten gelegt (`call_days`, `sperrtage`, `call_window_start`/`_end`, letzte 15 Min. ausgenommen): Nicht-Anruftag → nächster Anruftag zur selben Uhrzeit; vor Fensterbeginn → Fensterbeginn; nach Fensterende → nächster Anruftag, Fensterbeginn (mit Fehlernotiz). Der Lead bleibt immer wählbar; gesperrt wird nicht mehr.

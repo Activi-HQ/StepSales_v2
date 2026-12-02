@@ -268,7 +268,9 @@ class SalesAgent(Agent):
             next_step: Vereinbarter nächster Schritt.
             objection_type: Hauptsächlicher Einwand.
             interest_level: Interesse am Ende des Gesprächs.
-            callback_iso: Vereinbarter Rückruf in Europe/Berlin (ISO 8601), falls vereinbart.
+            callback_iso: Vereinbarter Rückruf in Europe/Berlin, falls vereinbart. Genaue Zeit
+                als ISO 8601 (2026-12-09T14:30:00+01:00), nur Tag als 2026-12-09, nur Woche
+                als 2026-W50. Ohne konkrete Angabe weglassen.
             confidence: Wie sicher die Einschätzung ist.
         """
         data = await self._call(

@@ -5,6 +5,7 @@ const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedRes
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
+const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 
@@ -208,7 +209,87 @@ const updateMissedLeads = node({
   output: [{ json: { id: 'recTESTLEAD000001' } }]
 });
 
-const note = sticky('## Ergebnisabgleich\nAlle 10 Min.: Anrufe ohne Ergebnis, deren Start länger als max_call_seconds + 15 Min. her ist (Agent abgestürzt, Fallback fehlgeschlagen).\nAnruf → failed; Lead → Reservierung frei, Wählbar aus, Fehlernotiz. Kein automatischer Neuversuch (fail-closed).\nZweittermine (Durchführung agent), 45 Min. nach Beginn noch scheduled: Gespräch geführt → done, sonst rescheduled + Lead gesperrt.', [every10min, loadConfig, findStale], { color: 4 });
+const loadCallbackConfig = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Load callback config',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "{Schlüssel}='callback_overdue_minutes'", options: { fields: ['Schlüssel', 'Wert'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCONFIG00000002', 'Schlüssel': 'callback_overdue_minutes', 'Wert': '30' } }]
+});
+
+const findOverdueCallbacks = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find overdue callbacks',
+    executeOnce: true,
+    parameters: {
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true,
+      filterByFormula: expr("AND({Nächster Schritt}='callback_agreed', {Rückruf am}!=BLANK(), NOT({DNC}), IS_BEFORE({Rückruf am}, DATEADD(NOW(), -{{ Math.max(5, Number((($json.fields || $json)['Wert'])) || 30) }}, 'minutes')), IS_AFTER({Rückruf am}, DATEADD(NOW(), -7, 'days')))"),
+      options: { fields: ['Rückruf am', 'Letzter Versuch', 'Wählbar', 'Testdaten'] }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTLEAD000001', 'Rückruf am': '2026-11-26T09:00:00.000Z', Wählbar: true, Testdaten: true } }]
+});
+
+const buildOverdueLog = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Build overdue callback log',
+    notes: 'Rückruf überfällig und seitdem kein Wählversuch: ein Fehler-Log-Eintrag je Lead und Rückrufzeit (Upsert über Kurztext).',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const cfg = $('Load callback config').all().map((i) => flat(i.json)).find((r) => r['Schlüssel'] === 'callback_overdue_minutes');
+const late = Math.max(5, Number(cfg && cfg['Wert']) || 30);
+const now = DateTime.now();
+return $('Find overdue callbacks').all().map((i) => flat(i.json)).filter((r) => r.id && r['Rückruf am']).filter((r) => {
+  const due = DateTime.fromISO(r['Rückruf am']);
+  if (!due.isValid || now.diff(due).as('minutes') < late) return false;
+  const tried = r['Letzter Versuch'] ? DateTime.fromISO(r['Letzter Versuch']) : null;
+  return !(tried && tried.isValid && tried >= due);
+}).map((r) => {
+  const due = DateTime.fromISO(r['Rückruf am']);
+  const local = due.setZone('Europe/Berlin').toFormat('dd.MM.yyyy HH:mm');
+  return { json: {
+    'Kurztext': 'Rückruf überfällig · ' + r.id + ' · ' + due.toUTC().toISO(),
+    'Zeit': due.plus({ minutes: late }).toUTC().toISO(),
+    'Stufe': 'error',
+    'Quelle': 'n8n',
+    'Workflow': 'StepSales – Ergebnisabgleich',
+    'Meldung': 'Vereinbarter Rückruf am ' + local + ' ist seit mehr als ' + late + ' Min. nicht gewählt.' + (r['Wählbar'] === true ? '' : ' Lead ist nicht wählbar.'),
+    'Lead-ID': r.id,
+    'Testdaten': r['Testdaten'] === true,
+  } };
+});`
+    }
+  },
+  output: [{ json: { Kurztext: 'Rückruf überfällig · recTESTLEAD000001 · 2026-11-26T09:00:00.000Z', Stufe: 'error', Quelle: 'n8n', 'Lead-ID': 'recTESTLEAD000001' } }]
+});
+
+const logOverdueCallbacks = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Log overdue callbacks',
+    parameters: {
+      resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG,
+      columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Kurztext'], schema: [{ id: 'Kurztext', displayName: 'Kurztext', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] },
+      options: { typecast: true }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOG00000000001' } }]
+});
+
+const note = sticky('## Ergebnisabgleich\nAlle 10 Min.: Anrufe ohne Ergebnis, deren Start länger als max_call_seconds + 15 Min. her ist (Agent abgestürzt, Fallback fehlgeschlagen).\nAnruf → failed; Lead → Reservierung frei, Wählbar aus, Fehlernotiz. Kein automatischer Neuversuch (fail-closed).\nZweittermine (Durchführung agent), 45 Min. nach Beginn noch scheduled: Gespräch geführt → done, sonst rescheduled + Lead gesperrt.\nRückrufe (#60): länger als callback_overdue_minutes (Standard 30) überfällig und seitdem nicht gewählt → Eintrag im Fehler-Log (Stufe error).', [every10min, loadConfig, findStale], { color: 4 });
 
 export default workflow('stepsales-ergebnisabgleich', 'StepSales – Ergebnisabgleich')
   .add(every10min)
@@ -220,6 +301,9 @@ export default workflow('stepsales-ergebnisabgleich', 'StepSales – Ergebnisabg
   .to(updateLeads)
   .add(every10min)
   .to(findMissed.to(findSecondCalls.to(buildMissed.to(updateMissed.to(buildMissedLeads.to(updateMissedLeads))))))
+  .add(every10min)
+  .to(loadCallbackConfig.to(findOverdueCallbacks.to(buildOverdueLog.to(logOverdueCallbacks))))
   .add(note)
   .group('Abgleich', [buildCalls, updateCalls, buildLeads, updateLeads], { description: 'Hängende Anrufe auf failed, Leads zur Prüfung sperren.' })
-  .group('Verpasste Zweittermine', [findMissed, findSecondCalls, buildMissed, updateMissed, buildMissedLeads, updateMissedLeads], { description: 'Zweittermine 45 Min. nach Beginn: Gespräch → done, sonst rescheduled + Lead sperren.' });
+  .group('Verpasste Zweittermine', [findMissed, findSecondCalls, buildMissed, updateMissed, buildMissedLeads, updateMissedLeads], { description: 'Zweittermine 45 Min. nach Beginn: Gespräch → done, sonst rescheduled + Lead sperren.' })
+  .group('Überfällige Rückrufe', [loadCallbackConfig, findOverdueCallbacks, buildOverdueLog, logOverdueCallbacks], { description: 'Rückruf überfällig und nicht gewählt → Fehler-Log (#60).' });
