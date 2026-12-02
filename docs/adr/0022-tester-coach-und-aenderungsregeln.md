@@ -11,7 +11,7 @@ Für Änderungen am Agent-Prompt (zuletzt #28 und #68) gab es keine feste Liste 
 
 Vorhanden sind zwei Sprach-Szenarien für `lk agent simulate` (`agent/simulations/webtest.yaml`), Verhaltenstests im Textmodus (`agent/tests/test_behavior_live.py`) und Wortlaut-Prüfungen (`agent/tests/test_prompts.py`). Keiner davon prüft, wie der Agent klingt, ob er sich unterbrechen lässt oder wie er am Vorzimmer vorbeikommt.
 
-Das Repo ist öffentlich (Entscheidung 28 in `docs/PLAN.md`).
+Das Repo war bei dieser Entscheidung öffentlich (Entscheidung 28 in `docs/PLAN.md`). Seit dem Nachmittag des 2026-12-02 ist es privat (Entscheidung 30, siehe Nachtrag unten).
 
 ## Entschieden (Owner, 2026-12-02)
 
@@ -20,13 +20,12 @@ Das Repo ist öffentlich (Entscheidung 28 in `docs/PLAN.md`).
 3. **Prompting** liegt bei Denis. Technische Aufgaben (Agent-Code, Einstellungen, Workflows, Deploy) können an Adel gehen.
 4. **Zwei Phasen:** zuerst Basis (Klang, Zuhören, Eingehen auf Fragen), dann Verkauf (Vorzimmer, Einwände, Abschluss). Die Basis-Szenarien laufen nach jeder Änderung erneut.
 5. Jede Änderung an Prompt oder Agent-Einstellungen folgt [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md): eine Änderung pro Pull Request, Grund, Pflichttests, Vergleich, Protokoll.
-6. **Transkripte kommen nicht ins Repo** (bestehende Regel in `AGENTS.md` §7; das Repo bleibt öffentlich). Im Pull Request eines Testlaufs stehen Szenario, Session-ID und Prompt-Commit.
+6. **Transkripte kommen nicht ins Repo** (bestehende Regel in `AGENTS.md` §7; sie gilt auch im privaten Repo). Im Pull Request eines Testlaufs stehen Szenario, Session-ID und Prompt-Commit.
 
 ## Offen
 
 - **Abruf der Transkripte:** über die LiveKit Cloud API bzw. `lk analytics session …`. Laut LiveKit-Doku (gelesen 2026-12-02) Beta, nur mit Anmeldung über das eigene LiveKit-Konto, Einsicht nur für Projekt-Admins, Löschung nach 30 Tagen. Nicht ausprobiert; die Anmeldung macht Denis.
 - **Anstoß des Coachs:** über die tägliche Prüfung ([ADR-0019](0019-monitoring-dashboard-und-alerts.md)) oder über eine GitHub Action. Empfehlung von Claude: mit der täglichen Prüfung beginnen.
-- **Ort der Coach-Dateien:** dieses öffentliche Repo oder ein privates.
 - **Test vor dem Merge:** wie eine geänderte Fassung des Prompts zum Sprechen kommt, bevor sie auf `main` liegt (`docs/testing/CHANGE-RULES.md`).
 - **Name der Agentin:** Im Code steht „Lena Berger“ (Entscheidung 16 in `docs/PLAN.md`), im Entwurf dieses Verfahrens stand „Alena“.
 - **Zuständigkeit an den Tickets:** #68 und #69 tragen `owner:adel`; das ist mit Punkt 3 nicht abgeglichen.
@@ -35,7 +34,7 @@ Das Repo ist öffentlich (Entscheidung 28 in `docs/PLAN.md`).
 
 - Neue Doku unter `docs/testing/`: Szenarien, Anweisung für den Tester, Coach-Runbook, Änderungsregeln, Änderungsliste, Vorlage für Testläufe. `AGENTS.md` verweist darauf.
 - Die Anweisung für den Tester heißt `TESTER-AGENTS.md`, nicht `AGENTS.md`. Sonst würde sie nach `AGENTS.md` (erster Absatz) als zusätzliche Arbeitsregel für den Ordner gelten.
-- Szenarien, Bewertungsmatrix und Bewertungen sind öffentlich lesbar.
+- Szenarien, Bewertungsmatrix und Bewertungen liegen in diesem Repo und sind für alle lesbar, die Zugriff darauf haben.
 - Die Quelle für die Bewertung ist LiveKit Agent Observability. [ADR-0008](0008-langfuse-tracing-mit-transkripten.md) (Tracing nach Langfuse) bleibt unverändert; ob Langfuse zusätzlich als Quelle dient, ist nicht festgelegt.
 - Weil LiveKit die Daten nach 30 Tagen löscht, muss die Bewertung vorher im Pull Request stehen. Spätere Vergleiche stützen sich auf die Bewertung.
 - Solange die Agents im Web-Test-Modus laufen ([`docs/runbooks/deploy.md`](../runbooks/deploy.md)), sind Testläufe Gespräche über die Agent Console mit einem fiktiven Lead und simulierten Tools. Echte Telefonanrufe bleiben Stufe 4 und brauchen „bestätige“.
@@ -45,5 +44,9 @@ Das Repo ist öffentlich (Entscheidung 28 in `docs/PLAN.md`).
 ## Verworfene Alternativen
 
 - **Codex bzw. ChatGPT bewertet selbst:** vom Owner verworfen (2026-12-02). Der Tester spielt nur; bewertet wird anhand des Transkripts.
-- **Transkripte als Dateien im Repo:** das Repo ist öffentlich, und `AGENTS.md` §7 schließt Transkripte aus.
+- **Transkripte als Dateien im Repo:** `AGENTS.md` §7 schließt Transkripte aus, und die Git-Historie behält, was einmal eingecheckt war.
 - **Nur die vorhandenen Simulationen und Textmodus-Tests:** sie bleiben und laufen weiter, hören aber keine Stimme und decken nur einzelne der neunzehn Szenarien ab (Spalte „Schon automatisch geprüft“ in `docs/testing/SCENARIOS.md`).
+
+## Nachtrag 2026-12-02 (Issue #108)
+
+Der Owner hat das Repo am Nachmittag des 2026-12-02 auf privat gestellt und das Konto nach eigener Angabe auf GitHub Pro umgestellt. Bei GitHub gelesen um 16:38 CET: Repo privat, Regelsatz für `main` wirksam. Damit ist der offene Punkt „Ort der Coach-Dateien“ erledigt: Sie bleiben in diesem Repo. Punkt 6 gilt unverändert; Transkripte bleiben in LiveKit.

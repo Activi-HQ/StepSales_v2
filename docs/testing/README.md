@@ -1,6 +1,6 @@
 # Tester und Coach – Überblick
 
-Stand: 2026-12-02, 15:56 CET. Entwurf, noch nichts davon ist im Betrieb. Issue #104, Entscheidungen in [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md).
+Stand: 2026-12-02, 16:39 CET. Entwurf, noch nichts davon ist im Betrieb. Issue #104, Entscheidungen in [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md).
 
 ## Ziel
 
@@ -64,7 +64,7 @@ Im Repo gelesen ([`docs/runbooks/deploy.md`](../runbooks/deploy.md), Stand dort 
 1. Denis wählt ein Szenario und nennt dem Tester Szenario-Nummer und Stufe, bevor die Verbindung steht.
 2. Denis startet den Agent in der LiveKit-Konsole. Tester und Agent sprechen miteinander.
 3. Nach dem Gespräch werden notiert: Szenario, Stufe, Uhrzeit, Session-ID aus LiveKit, Prompt-Commit.
-4. Dazu entsteht eine Laufdatei unter `runs/` und ein Pull Request mit Label `coach:todo` (Vorlage: [`TESTLAUF-VORLAGE.md`](TESTLAUF-VORLAGE.md)). Das Transkript kommt nicht ins Repo, weil das Repo öffentlich ist.
+4. Dazu entsteht eine Laufdatei unter `runs/` und ein Pull Request mit Label `coach:todo` (Vorlage: [`TESTLAUF-VORLAGE.md`](TESTLAUF-VORLAGE.md)). Das Transkript kommt nicht ins Repo ([`AGENTS.md`](../../AGENTS.md) §7).
 5. Der Coach holt Transkript und Metriken über die LiveKit Cloud API anhand der Session-ID, bewertet und schreibt das Ergebnis in den Pull Request ([`COACH.md`](COACH.md)).
 6. Ändert sich der Prompt, gelten die Regeln in [`CHANGE-RULES.md`](CHANGE-RULES.md).
 
@@ -94,7 +94,7 @@ Nur gelesene Werte, mit Quelle. Nichts raten. Was im Code steht, ist eine Vorein
 
 | Was | Wert | Quelle |
 | --- | --- | --- |
-| GitHub-Repo | `dsactivi-2/StepSales_v2`, öffentlich | [`SECURITY.md`](../../SECURITY.md), „Schutz von `main`“ |
+| GitHub-Repo | `dsactivi-2/StepSales_v2`, privat seit 2026-12-02 | [`SECURITY.md`](../../SECURITY.md), „Schutz von `main`“ |
 | LiveKit-Projekt | `stepsalesv2-walghbs5` | [`agent/livekit.toml`](../../agent/livekit.toml), [`agent/livekit.inbound.toml`](../../agent/livekit.inbound.toml) |
 | Agent Outbound | `stepsales-gptlive`, ID `CA_hsZnEzmbGUk9`, Modell GPT-Live | `agent/livekit.toml`, [`docs/runbooks/deploy.md`](../runbooks/deploy.md) |
 | Agent Inbound | `stepsales-inbound`, ID `CA_ML4PuQ6Ybaw6`, Modell GPT-Live | `agent/livekit.inbound.toml`, `docs/runbooks/deploy.md` |
@@ -114,7 +114,7 @@ Nur gelesene Werte, mit Quelle. Nichts raten. Was im Code steht, ist eine Vorein
 
 ## Offene Punkte und Risiken
 
-- Repo ist öffentlich: Szenarien, Bewertungen und Prompt sind für jeden lesbar. Transkripte bleiben deshalb draußen.
+- Das Repo ist seit dem 2026-12-02 privat. Transkripte bleiben trotzdem draußen: Sie enthalten im echten Betrieb Personendaten, und die Git-Historie lässt sich nicht bereinigen.
 - LiveKit Cloud API ist Beta, Endpunkte können sich ändern. Transkripte lesen nur Projekt-Admins. Lesbar sind nur Gespräche, die mit eingeschalteter Agent Observability liefen.
 - **LiveKit löscht Transkript, Aufnahme und Metriken 30 Tage nach dem Gespräch** ([LiveKit-Doku, Agent insights](https://docs.livekit.io/deploy/observability/insights/), gelesen 2026-12-02). Die Bewertung muss vorher im Pull Request stehen. Ein späterer Vergleich stützt sich auf die Bewertung, nicht auf das Transkript.
 - Die Befehle `lk analytics session …` brauchen laut LiveKit-Doku die CLI ab 2.19.4 und die Anmeldung mit dem eigenen LiveKit-Konto (gelesen 2026-12-02, selbst nicht ausgeführt). Ob das in einer Cloud-Sitzung ohne Browser geht, ist ungeprüft.
