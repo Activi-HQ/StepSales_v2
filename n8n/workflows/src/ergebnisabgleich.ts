@@ -289,8 +289,7 @@ const logOverdueCallbacks = node({
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
-const note = sticky('## Ergebnisabgleich\nAlle 10 Min.: Anrufe ohne Ergebnis, deren Start länger als max_call_seconds + 15 Min. her ist (Agent abgestürzt, Fallback fehlgeschlagen).\nAnruf → failed; Lead → Reservierung frei, Wählbar aus, Fehlernotiz. Kein automatischer Neuversuch (fail-closed).\nZweittermine (Durchführung agent), 45 Min. nach Beginn noch scheduled: Gespräch geführt → done, sonst rescheduled + Lead gesperrt.
-Rückrufe (#60): länger als callback_overdue_minutes (Standard 30) überfällig und seitdem nicht gewählt → Eintrag im Fehler-Log (Stufe error).', [every10min, loadConfig, findStale], { color: 4 });
+const note = sticky('## Ergebnisabgleich\nAlle 10 Min.: Anrufe ohne Ergebnis, deren Start länger als max_call_seconds + 15 Min. her ist (Agent abgestürzt, Fallback fehlgeschlagen).\nAnruf → failed; Lead → Reservierung frei, Wählbar aus, Fehlernotiz. Kein automatischer Neuversuch (fail-closed).\nZweittermine (Durchführung agent), 45 Min. nach Beginn noch scheduled: Gespräch geführt → done, sonst rescheduled + Lead gesperrt.\nRückrufe (#60): länger als callback_overdue_minutes (Standard 30) überfällig und seitdem nicht gewählt → Eintrag im Fehler-Log (Stufe error).', [every10min, loadConfig, findStale], { color: 4 });
 
 export default workflow('stepsales-ergebnisabgleich', 'StepSales – Ergebnisabgleich')
   .add(every10min)
