@@ -1,8 +1,12 @@
 """Laufzeitkonfiguration aus Umgebungsvariablen.
 
 Ein Prozess bedient genau einen Agent-Namen (LiveKit registriert pro Server einen Namen).
-Beide Agents laufen deshalb aus demselben Code als zwei Deployments, unterschieden durch
-``STEPSALES_VARIANT`` (ADR-0003).
+Alle Agents laufen aus demselben Code (ADR-0003, ADR-0021):
+
+- ``STEPSALES_VARIANT`` wählt Modell und registrierten Namen (``stepsales-gptlive``/``-gemini``),
+- ``STEPSALES_ROLE=inbound`` macht daraus den Inbound-Agenten ``stepsales-inbound``,
+- ``LIVEKIT_AGENT_DEPLOYMENT=gemini`` (Non-Production-Deployment von ``stepsales-gptlive``)
+  schaltet auf das Gemini-Modell um; der registrierte Name bleibt der des Agents.
 """
 
 from __future__ import annotations
@@ -12,6 +16,10 @@ from dataclasses import dataclass
 from typing import Literal
 
 Variant = Literal["gptlive", "gemini"]
+Role = Literal["outbound", "inbound"]
+INBOUND_AGENT_NAME = "stepsales-inbound"
+# Name des Non-Production-Deployments, das Gemini fährt (ADR-0021)
+GEMINI_DEPLOYMENT = "gemini"
 
 AGENT_NAMES: dict[Variant, str] = {
     "gptlive": "stepsales-gptlive",
@@ -78,6 +86,21 @@ class Settings:
     gptlive_backend: str = "inference"
     # Vertragspartner hinter der Marke (ADR-0017): „StepSales, eine Marke der Step2Job GmbH“
     company_owner: str = "Step2Job GmbH"
+    role: Role = "outbound"
+    # Name in Tool-Aufrufen, Airtable und Tracing; weicht vom registrierten Namen ab, wenn ein
+    # Non-Production-Deployment ein anderes Modell fährt (Gemini-Deployment von stepsales-gptlive)
+    report_name: str = ""
+    inbound_webhook_url: str = ""
+    # Inbound bis zum Pilot: nur Anrufe von diesen Nummern annehmen (E.164, kommagetrennt)
+    inbound_test_numbers: tuple[str, ...] = ()
+
+    @property
+    def is_inbound(self) -> bool:
+        return self.role == "inbound"
+
+    @property
+    def label(self) -> str:
+        return self.report_name or self.agent_name
 
     @property
     def brand_line(self) -> str:
@@ -96,6 +119,26 @@ def load_settings() -> Settings:
             f"(gesetzt: {variant_raw or 'leer'})"
         )
     variant: Variant = variant_raw  # type: ignore[assignment]
+    registered_name = AGENT_NAMES[variant]
+    report_name = registered_name
+    deployment = (_env("LIVEKIT_AGENT_DEPLOYMENT", "") or "").lower()
+    if deployment == GEMINI_DEPLOYMENT and variant == "gptlive":
+        # gleicher Agent, anderes Modell; in Airtable als Gemini sichtbar (A/B-Auswertung)
+        variant = "gemini"
+        report_name = AGENT_NAMES["gemini"]
+
+    # Secrets gelten für alle Deployments eines Agents: Gemini-Deployment liest eigene Schlüssel,
+    # sonst würde ein STEPSALES_MODEL für GPT-Live das Gemini-Modell überschreiben
+    gemini_deployment = report_name == AGENT_NAMES["gemini"] and registered_name != report_name
+    model_key = "STEPSALES_GEMINI_MODEL" if gemini_deployment else "STEPSALES_MODEL"
+    voice_key = "STEPSALES_GEMINI_VOICE" if gemini_deployment else "STEPSALES_VOICE"
+
+    role_raw = (_env("STEPSALES_ROLE", "outbound") or "outbound").lower()
+    if role_raw not in ("outbound", "inbound"):
+        raise ConfigError("STEPSALES_ROLE muss 'outbound' oder 'inbound' sein")
+    role: Role = role_raw  # type: ignore[assignment]
+    if role == "inbound":
+        registered_name = report_name = INBOUND_AGENT_NAME
 
     web_test = (_env("STEPSALES_WEB_TEST", "false") or "false").lower() == "true"
     trunk = _env("LIVEKIT_SIP_OUTBOUND_TRUNK_ID")
@@ -114,6 +157,20 @@ def load_settings() -> Settings:
         if not url.startswith("https://") and not url.startswith("http://localhost"):
             raise ConfigError("N8N_TOOLS_WEBHOOK_URL muss https verwenden")
 
+    inbound_url = _env("N8N_INBOUND_WEBHOOK_URL") or ""
+    if role == "inbound" and not web_test:
+        if not inbound_url and url and url.endswith("/stepsales-tools"):
+            inbound_url = url[: -len("stepsales-tools")] + "stepsales-inbound"
+        if not inbound_url.startswith("https://") and not inbound_url.startswith(
+            "http://localhost"
+        ):
+            raise ConfigError("Inbound braucht N8N_INBOUND_WEBHOOK_URL (https)")
+    test_numbers = tuple(
+        n.strip()
+        for n in (_env("STEPSALES_INBOUND_TEST_NUMBERS", "") or "").split(",")
+        if n.strip()
+    )
+
     gptlive_backend = (_env("STEPSALES_GPTLIVE_BACKEND", "inference") or "inference").lower()
     if gptlive_backend not in ("inference", "openai"):
         raise ConfigError("STEPSALES_GPTLIVE_BACKEND muss 'inference' oder 'openai' sein")
@@ -127,9 +184,9 @@ def load_settings() -> Settings:
 
     return Settings(
         variant=variant,
-        agent_name=AGENT_NAMES[variant],
-        model=_env("STEPSALES_MODEL", DEFAULT_MODELS[variant]) or DEFAULT_MODELS[variant],
-        voice=_env("STEPSALES_VOICE", DEFAULT_VOICES[variant]) or DEFAULT_VOICES[variant],
+        agent_name=registered_name,
+        model=_env(model_key, DEFAULT_MODELS[variant]) or DEFAULT_MODELS[variant],
+        voice=_env(voice_key, DEFAULT_VOICES[variant]) or DEFAULT_VOICES[variant],
         backend_model=_env("STEPSALES_GPTLIVE_BACKEND_MODEL"),
         tools_webhook_url=url,
         tools_webhook_secret=secret,
@@ -145,4 +202,8 @@ def load_settings() -> Settings:
         web_test=web_test,
         gptlive_backend=gptlive_backend,
         company_owner=_env("STEPSALES_COMPANY_OWNER", "Step2Job GmbH") or "Step2Job GmbH",
+        role=role,
+        report_name=report_name,
+        inbound_webhook_url=inbound_url,
+        inbound_test_numbers=test_numbers,
     )

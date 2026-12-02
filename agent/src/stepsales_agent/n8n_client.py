@@ -63,6 +63,14 @@ class ToolsClient:
         self._owns_session = session is None
         self._seq = 0
 
+    @property
+    def lead_id(self) -> str:
+        return self._lead_id
+
+    def set_lead_id(self, lead_id: str) -> None:
+        """Inbound: Lead steht erst nach der Zuordnung des Anrufers fest (ADR-0021)."""
+        self._lead_id = lead_id
+
     async def aclose(self) -> None:
         if self._owns_session and self._session is not None:
             await self._session.close()
@@ -127,4 +135,81 @@ class ToolsClient:
             "tools webhook failed",
             extra={"tool": tool, "seq": seq, "error": repr(last_error)},
         )
+        raise ToolsUnavailable(str(last_error) if last_error else "unbekannter Fehler")
+
+
+class InboundClient:
+    """Client für den n8n-Inbound-Webhook (docs/contracts/inbound-webhook.md).
+
+    Anders als der Tools-Webhook: kein lead_id, kein seq, kein Idempotency-Key; der Anruf wird in
+    n8n per Call-ID upserted. Fehlerbehandlung wie ToolsClient (eine Wiederholung bei 5xx/Netz).
+    """
+
+    def __init__(
+        self,
+        *,
+        url: str,
+        secret: str,
+        call_id: str,
+        timeout_s: float = 8.0,
+        retries: int = 1,
+        session: aiohttp.ClientSession | None = None,
+    ) -> None:
+        self._url = url
+        self._secret = secret
+        self._call_id = call_id
+        self._timeout = aiohttp.ClientTimeout(total=timeout_s)
+        self._retries = retries
+        self._session = session
+        self._owns_session = session is None
+
+    async def aclose(self) -> None:
+        if self._owns_session and self._session is not None:
+            await self._session.close()
+            self._session = None
+
+    async def call(self, tool: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+        if self._session is None:
+            self._session = aiohttp.ClientSession(timeout=self._timeout)
+        payload = {
+            "tool": tool,
+            "call_id": self._call_id,
+            "agent": "stepsales-inbound",
+            "args": {k: v for k, v in (args or {}).items() if v is not None},
+        }
+        last_error: Exception | None = None
+        for attempt in range(self._retries + 1):
+            try:
+                async with self._session.post(
+                    self._url,
+                    json=payload,
+                    headers={"X-StepSales-Secret": self._secret},
+                    timeout=self._timeout,
+                ) as resp:
+                    if resp.status >= 500:
+                        raise ToolsUnavailable(f"n8n antwortete {resp.status}")
+                    body = await resp.json(content_type=None)
+                    if resp.status >= 400 and not (isinstance(body, dict) and "ok" in body):
+                        raise ToolsUnavailable(f"n8n lehnte Anfrage ab ({resp.status})")
+            except ToolsUnavailable as exc:
+                last_error = exc
+                if "lehnte Anfrage ab" in str(exc):
+                    break
+            except (TimeoutError, aiohttp.ClientError, ValueError) as exc:
+                last_error = exc
+            else:
+                if not isinstance(body, dict) or "ok" not in body:
+                    last_error = ToolsUnavailable("n8n-Antwort hat kein 'ok'-Feld")
+                    break
+                if body["ok"] is True:
+                    data = body.get("data")
+                    return data if isinstance(data, dict) else {}
+                err = body.get("error") or {}
+                raise ToolRejected(
+                    code=str(err.get("code") or "rejected"),
+                    message=str(err.get("message") or "Aktion abgelehnt"),
+                )
+            if attempt < self._retries:
+                await asyncio.sleep(0.3 * (attempt + 1))
+        logger.warning("inbound webhook failed", extra={"tool": tool, "error": repr(last_error)})
         raise ToolsUnavailable(str(last_error) if last_error else "unbekannter Fehler")

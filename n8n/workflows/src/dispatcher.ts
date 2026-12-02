@@ -203,14 +203,16 @@ const seen = new Set();
 const picked = [];
 out.forEach((c) => { if (picked.length < free && !seen.has(c.phone)) { seen.add(c.phone); picked.push(c); } });
 return picked.map((c) => {
-  const agent = c.r['Agent'] || (Math.random() * 100 < g.ab_split ? 'stepsales-gptlive' : 'stepsales-gemini');
+  // ADR-0021: Gemini ist nicht mehr produktiv. Bei 100 % GPT-Live gehen auch früher Gemini zugeteilte Leads an GPT-Live.
+  const kept = c.r['Agent'] === 'stepsales-gemini' && g.ab_split >= 100 ? '' : c.r['Agent'];
+  const agent = kept || (Math.random() * 100 < g.ab_split ? 'stepsales-gptlive' : 'stepsales-gemini');
   const room = 'call-' + c.r.id.slice(3) + '-' + now.toMillis().toString(36) + Math.random().toString(36).slice(2, 6);
   return { json: {
     lead_id: c.r.id,
     phone: c.phone,
     room: room,
     agent: agent,
-    agent_was_set: !!c.r['Agent'],
+    agent_was_set: !!kept,
     call_type: c.type,
     termin_kontext: c.t ? String(c.t['Kontext für Agent'] || '') : '',
     first_call_id: c.t && Array.isArray(c.t['Erstgespräch']) ? c.t['Erstgespräch'][0] : '',

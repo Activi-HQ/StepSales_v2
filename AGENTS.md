@@ -13,6 +13,8 @@ Zwei deutschsprachige Outbound-Telesales-Voice-Agents für **StepSales** verkauf
 
 Gleiche Aufgabe, gleiche Tools, gleicher Prompt, gleicher Lead-Pool. Unterschied nur im Modell (A/B-Vergleich, [ADR-0003](docs/adr/0003-zwei-agents-eine-codebasis.md)).
 
+Seit [ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md): produktiv sind `stepsales-gptlive` (Outbound) und `stepsales-inbound` (eingehende Anrufe, Rolle `STEPSALES_ROLE=inbound`, Modell GPT-Live, [Runbook](docs/runbooks/inbound.md)). Gemini läuft nur noch als Non-Production-Deployment `gemini` von `stepsales-gptlive`; der A/B-Vergleich ist pausiert.
+
 ## 2. Wahrheitsquellen (in dieser Reihenfolge)
 
 1. Entscheidungen des Owners (Denis) in Issues/PRs und `docs/adr/`

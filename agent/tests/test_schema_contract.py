@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import get_args
 
-from stepsales_agent.config import AGENT_NAMES
+from stepsales_agent.config import AGENT_NAMES, INBOUND_AGENT_NAME
 from stepsales_agent.sales_agent import Objection, Outcome
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "airtable" / "schema.json"
@@ -43,7 +43,8 @@ def test_agent_names_match_lead_agent_choices() -> None:
     allowed = _choices(_schema(), "Leads", "Agent")
     names = set(AGENT_NAMES.values())
     assert names == allowed
-    assert names == _choices(_schema(), "Anrufe", "Agent")
+    # Anrufe kennt zusätzlich den Inbound-Agenten (ADR-0021); Leads.Agent ist nur die A/B-Zuteilung
+    assert names | {INBOUND_AGENT_NAME} == _choices(_schema(), "Anrufe", "Agent")
 
 
 def test_lead_intelligence_tables_match_lead_core() -> None:

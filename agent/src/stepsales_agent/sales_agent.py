@@ -83,6 +83,12 @@ class SalesAgent(Agent):
         self._state = state
 
     async def _call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+        if not getattr(self._client, "lead_id", "x"):
+            # Inbound: Verkaufs-Tools erst nach Zuordnung des Anrufers (ADR-0021)
+            raise ToolError(
+                "Der Anrufer ist noch keinem Lead zugeordnet. Erst Firma und Namen klären und "
+                "den Anruf zuordnen oder einen neuen Lead anlegen lassen."
+            )
         try:
             return await self._client.call(tool, args)
         except ToolRejected as exc:

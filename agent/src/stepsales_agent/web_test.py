@@ -70,7 +70,10 @@ class FakeToolsClient:
     fehlendes Thema beim Zweittermin), damit das Gesprächsverhalten realistisch bleibt.
     """
 
-    def __init__(self, *, call_id: str, timezone: str = "Europe/Berlin") -> None:
+    def __init__(
+        self, *, call_id: str, timezone: str = "Europe/Berlin", lead_id: str = "recWEBTEST00001"
+    ) -> None:
+        self.lead_id = lead_id
         self._call_id = call_id
         self._tz = ZoneInfo(timezone)
         self._seq = 0
@@ -128,3 +131,46 @@ class FakeToolsClient:
 
     def _log_call_outcome(self, _args: dict[str, Any]) -> dict[str, Any]:
         return {"stored": True, "test_data": True}
+
+    def set_lead_id(self, lead_id: str) -> None:
+        self.lead_id = lead_id
+
+
+class FakeInboundClient:
+    """Inbound-Webhook im Browser-Test: Nummer unbekannt, Suche nach „Test“ findet einen Lead,
+    sonst wird ein fiktiver Lead angelegt. Gleiche Antwortform wie n8n."""
+
+    LEAD = {
+        "lead_id": "recWEBTEST00001",
+        "match": "name",
+        "firma": "TEST Musterbau GmbH",
+        "ansprechpartner": "Herr Test",
+        "status": "reached",
+        "dnc": False,
+        "anrufhistorie": ["25.11. · outbound · Rückruf vereinbart (TEST)"],
+    }
+
+    def __init__(self, *, call_id: str) -> None:
+        self.call_id = call_id
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def aclose(self) -> None:
+        return None
+
+    async def call(self, tool: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+        a = dict(args or {})
+        self.calls.append((tool, a))
+        if tool == "lookup_caller":
+            hit = "test" in f"{a.get('firma') or ''} {a.get('name') or ''}".lower()
+            return {
+                "identified": False,
+                "lead_id": None,
+                "confirm_needed": True,
+                "matches": [self.LEAD] if hit else [],
+                "hint": "Testmodus",
+            }
+        if tool == "link_inbound_call":
+            return {"linked": True, "lead": dict(self.LEAD, match="bestaetigt"), "dnc": False}
+        if tool == "create_inbound_lead":
+            return {"lead_id": "recWEBTEST00002", "created": True, "existing": False}
+        return {}

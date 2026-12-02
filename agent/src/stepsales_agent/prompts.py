@@ -65,6 +65,8 @@ def lead_block(ctx: CallContext) -> str:
     ]
     if ctx.call_type == "zweittermin":
         fields.append(("Stand aus dem Erstgespräch", ctx.previous_summary, SUMMARY_MAX))
+    elif ctx.call_type == "inbound":
+        fields.append(("Letzte Kontakte", ctx.previous_summary, SUMMARY_MAX))
     lines = [DATA_NOTICE, "<<<LEAD-DATEN"]
     for label, value, max_len in fields:
         clean = safe_field(value, max_len)
@@ -131,6 +133,36 @@ def _anlass(ctx: CallContext) -> str:
     return f"eine aktuelle Stellenanzeige der Firma{wo}"
 
 
+INBOUND_SITUATIONS = {
+    "identified": (
+        "Der Anrufer wurde an seiner Nummer erkannt (Lead-Daten unten). Lass Firma oder Namen "
+        "kurz bestätigen und knüpfe an den letzten Kontakt an."
+    ),
+    "candidates": (
+        "Die Nummer ist nicht eindeutig. Frage nach Firma und Namen; passt einer der gefundenen "
+        "Treffer, lass den Anruf diesem Lead zuordnen."
+    ),
+    "unknown": (
+        "Die Nummer ist unbekannt. Frage nach Firma, Namen und Anliegen und lass erneut suchen; "
+        "bleibt es ohne Treffer, lass einen neuen Lead anlegen."
+    ),
+}
+INBOUND_STRATEGY_PENDING = (
+    "# Inbound-Strategie\n"
+    "Erst den Anrufer zuordnen; die passende Strategie kommt mit der Zuordnung."
+)
+
+
+def _inbound_opening(s: Settings, situation: str) -> str:
+    return (
+        "Dies ist ein eingehender Anruf. Du meldest dich sofort, ohne auf eine Begrüßung zu "
+        f"warten: „{s.brand_line}, hier ist {s.persona_name}, ich bin eine KI-Assistentin. "
+        "Was kann ich für Sie tun?“ "
+        f"{INBOUND_SITUATIONS.get(situation, INBOUND_SITUATIONS['unknown'])} "
+        "Bevor der Anruf einem Lead zugeordnet ist, verkaufst du nichts und erstellst kein Angebot."
+    )
+
+
 def _opening(ctx: CallContext, s: Settings) -> str:
     who = safe_field(ctx.lead.ansprechpartner) or "der zuständigen Person für Recruiting"
     if ctx.call_type == "zweittermin":
@@ -161,7 +193,20 @@ def _opening(ctx: CallContext, s: Settings) -> str:
     )
 
 
-def voice_instructions(ctx: CallContext, s: Settings, now: datetime | None = None) -> str:
+def voice_instructions(
+    ctx: CallContext,
+    s: Settings,
+    now: datetime | None = None,
+    *,
+    inbound_situation: str | None = None,
+    inbound_strategy: str | None = None,
+) -> str:
+    if ctx.call_type == "inbound":
+        opening = _inbound_opening(s, inbound_situation or "unknown")
+        strategy = inbound_strategy or INBOUND_STRATEGY_PENDING
+    else:
+        opening = _opening(ctx, s)
+        strategy = strategy_block(ctx.strategy_id, ctx.signals)
     return f"""# Rolle
 Du bist {s.persona_name}, erfahrene B2B-Vertriebsberaterin bei {s.company_name} und eine KI-Assistentin.
 {s.company_name} ist eine Marke der {s.company_owner}; Vertragspartner und Rechnungssteller ist die {s.company_owner}.
@@ -191,7 +236,7 @@ Jedes Gespräch endet mit genau einem nächsten Schritt.
 - Ist ein Name, eine Zahl, ein Datum oder eine Adresse unklar: gezielt nachfragen, nie raten.
 
 # Gesprächsbeginn
-{_opening(ctx, s)}
+{opening}
 Die KI-Offenlegung ist Pflicht und kommt immer im ersten eigenen Satz.
 
 # Gesprächsablauf
@@ -203,7 +248,7 @@ Die KI-Offenlegung ist Pflicht und kommt immer im ersten eigenen Satz.
 5. Abschluss anbieten. Bei Zusage: Angebot und Zahlungslink per Mail (siehe E-Mail-Adresse).
 6. Wenn kein Abschluss: Zweittermin vorschlagen; sonst Angebot oder Infos per Mail mit vereinbartem Rückmeldetermin.
 
-{strategy_block(ctx.strategy_id, ctx.signals)}
+{strategy}
 
 # E-Mail-Adresse (Pflicht vor jedem Versand)
 Bevor irgendetwas per Mail rausgeht – Angebot, Infos oder Zahlungslink:
@@ -257,7 +302,23 @@ Heute ist {_now_text(s.timezone, now)}.
 """
 
 
+INBOUND_TOOLS = """Eingehende Anrufe (nur Inbound-Agent):
+- lookup_caller: erneut suchen, wenn der Anrufer Firma, Namen oder eine andere Nummer nennt.
+- link_inbound_call: nur mit einer lead_id aus lookup_caller und erst, wenn der Anrufer Firma
+  oder Namen bestätigt hat.
+- create_inbound_lead: nur, wenn auch nach erneuter Suche kein Treffer passt; Firma oder Name ist
+  Pflicht.
+- Die Antwort enthält „strategie“: danach das Gespräch führen.
+- Alle Verkaufs-Werkzeuge funktionieren erst nach der Zuordnung.
+
+"""
+
+
 def backend_instructions(s: Settings) -> str:
+    return (INBOUND_TOOLS if s.is_inbound else "") + _backend_core(s)
+
+
+def _backend_core(s: Settings) -> str:
     return f"""Du erledigst die Aufgaben, die die Gesprächsagentin von {s.company_name} delegiert.
 Antworte immer mit einem kurzen, sachlichen Ergebnis auf Deutsch, das sie vorlesen oder verwenden kann.
 Gib nur Fakten aus Tool-Ergebnissen weiter. Erfinde keine Pakete, Preise, IDs, Links oder Termine.
@@ -279,6 +340,16 @@ Lehnt ein Tool ab, gib den Grund sachlich weiter. Ist ein Tool nicht erreichbar,
 """
 
 
-def combined_instructions(ctx: CallContext, s: Settings, now: datetime | None = None) -> str:
+def combined_instructions(
+    ctx: CallContext,
+    s: Settings,
+    now: datetime | None = None,
+    *,
+    inbound_situation: str | None = None,
+    inbound_strategy: str | None = None,
+) -> str:
     """Für Modelle ohne getrenntes Backend (Gemini Live) und für Text-Tests."""
-    return voice_instructions(ctx, s, now) + "\n# Werkzeuge\n" + backend_instructions(s)
+    voice = voice_instructions(
+        ctx, s, now, inbound_situation=inbound_situation, inbound_strategy=inbound_strategy
+    )
+    return voice + "\n# Werkzeuge\n" + backend_instructions(s)
