@@ -2,7 +2,9 @@
 
 Eigener produktiver LiveKit-Agent für eingehende Anrufe. Gleicher Code wie Outbound (`agent/`), Rolle über `STEPSALES_ROLE=inbound`. Modell GPT-Live.
 
-**Stand 2026-12-02:** Code fertig und getestet (Unit-Tests, Browser-Testmodus vorbereitet). Nicht deployt. Echte Anrufe erst nach SIP-Inbound-Trunk und Nummer (#18, #9).
+**Stand 2026-12-02:** Deployt im Web-Test-Modus als `CA_ML4PuQ6Ybaw6` (Config `agent/livekit.inbound.toml`, Version `bz9dEz884PzL`), Secrets `STEPSALES_VARIANT=gptlive`, `STEPSALES_ROLE=inbound`, `STEPSALES_WEB_TEST=true`, `STEPSALES_TEST_CALLS_ONLY=true`; Modell über LiveKit Inference, bis der eigene OpenAI-Key eingetragen ist. Echte Anrufe erst nach SIP-Inbound-Trunk und Nummer (#18, #9).
+
+Agent Console: `https://cloud.livekit.io/projects/d_stepsalesv2-walghbs5/agents/console?agentName=stepsales-inbound&autoStart=false`
 
 ## Ablauf eines Anrufs
 
@@ -39,10 +41,10 @@ Eigener produktiver LiveKit-Agent für eingehende Anrufe. Gleicher Code wie Outb
 
 ```powershell
 cd C:\StepSale\StepSales_v2\agent
-lk agent create --secrets-file ..\.env.inbound .
+lk agent create -y --config livekit.inbound.toml --region eu-central --secrets-file <datei außerhalb des Repos> .
 ```
 
-Danach `lk agent list`: `stepsales-inbound` / production. Weitere Versionen: `lk agent deploy` im selben Ordner (Agent-ID aus `livekit.toml` des Inbound-Agents beachten, nicht den Outbound-Agent überschreiben).
+Danach `lk agent list`: `stepsales-inbound` / production. Weitere Versionen: `lk agent deploy -y --config livekit.inbound.toml .` – ohne `--config` trifft der Befehl den Outbound-Agent.
 
 ## Gemini als Non-Production-Deployment
 
@@ -62,7 +64,7 @@ Eigenes Modell/Stimme nur über `STEPSALES_GEMINI_MODEL` / `STEPSALES_GEMINI_VOI
 
 ## Rollback
 
-`lk agent rollback` (nur production; Freigabe nötig). Notfall: Dispatch-Regel deaktivieren → Anrufe erreichen den Agent nicht mehr.
+`lk agent rollback --config livekit.inbound.toml --version <Version>` (nur production; Freigabe nötig; Ablauf: [rollback.md](rollback.md)). Notfall: Dispatch-Regel deaktivieren → Anrufe erreichen den Agent nicht mehr.
 
 ## Offen
 
