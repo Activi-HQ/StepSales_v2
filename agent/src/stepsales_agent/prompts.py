@@ -59,7 +59,8 @@ def lead_block(ctx: CallContext) -> str:
         ("Ansprechpartner", lead.ansprechpartner, FIELD_MAX),
         ("Rolle", lead.rolle, FIELD_MAX),
         ("Ausgeschriebene Stelle", lead.anzeigen_titel, FIELD_MAX),
-        ("Gesehen auf", lead.quelle_portal, FIELD_MAX),
+        # nur bekannte Portale, sonst nennt der Agent womöglich einen beliebigen Wert (#68)
+        ("Gesehen auf", " und ".join(portal_names(lead.quelle_portal)), FIELD_MAX),
         ("Anzeige vom", lead.anzeigen_datum, FIELD_MAX),
     ]
     if ctx.call_type == "zweittermin":
@@ -88,31 +89,74 @@ def lead_block(ctx: CallContext) -> str:
     return "\n".join(lines)
 
 
+# Portale, die der Agent beim Namen nennen darf (#68). Schlüssel = Quellen-ID aus
+# n8n/workflows/config/sources.json bzw. Airtable „Quelle Portal“ (klein, ohne Leerzeichen).
+# Alles andere (unbekannt, „inbound“, leer) führt zu einem neutralen Einstieg: lieber kein
+# Portal nennen als ein falsches.
+PORTAL_NAMES = {
+    "stellenanzeigen": "stellenanzeigen.de",
+    "stellenanzeigen.de": "stellenanzeigen.de",
+    "stepstone": "StepStone",
+    "stepstone.de": "StepStone",
+    "indeed": "Indeed",
+    "indeed.com": "Indeed",
+    "indeed.de": "Indeed",
+    "meinestadt": "meinestadt.de",
+    "meinestadt.de": "meinestadt.de",
+    "kimeta": "kimeta.de",
+    "kimeta.de": "kimeta.de",
+}
+
+
+def portal_names(raw: str | None) -> list[str]:
+    """Bekannte Portalnamen aus „Quelle Portal“ (kommagetrennt möglich), höchstens zwei."""
+    out: list[str] = []
+    for part in re.split(r"[,;/]", raw or ""):
+        name = PORTAL_NAMES.get(part.strip().lower())
+        if name and name not in out:
+            out.append(name)
+    return out[:2]
+
+
+def _anlass(ctx: CallContext) -> str:
+    titel = safe_field(ctx.lead.anzeigen_titel)
+    portale = portal_names(ctx.lead.quelle_portal)
+    wo = f" auf {' und '.join(portale)}" if portale else ""
+    if titel:
+        return (
+            f"die Anzeige „{titel}“, die du{wo} gesehen hast,"
+            if wo
+            else f"die ausgeschriebene Stelle „{titel}“"
+        )
+    return f"eine aktuelle Stellenanzeige der Firma{wo}"
+
+
 def _opening(ctx: CallContext, s: Settings) -> str:
     who = safe_field(ctx.lead.ansprechpartner) or "der zuständigen Person für Recruiting"
     if ctx.call_type == "zweittermin":
         return (
             f"Dies ist der vereinbarte Zweittermin. Begrüße {who}, nenne deinen Namen "
-            f"({s.persona_name} von {s.company_name}), sage, dass du eine KI-Assistentin bist, "
+            f"({s.persona_name} von „{s.brand_line}“), sage, dass du eine KI-Assistentin bist, "
             "und knüpfe an den Stand aus dem Erstgespräch an. Ziel ist jetzt die Entscheidung."
         )
     if ctx.call_type == "rueckruf":
         return (
             f"Dies ist ein vereinbarter Rückruf. Begrüße {who}, nenne deinen Namen "
-            f"({s.persona_name} von {s.company_name}), sage, dass du eine KI-Assistentin bist, "
+            f"({s.persona_name} von „{s.brand_line}“), sage, dass du eine KI-Assistentin bist, "
             "und erinnere kurz an den Anlass des Rückrufs."
         )
-    anlass = (
-        f"die ausgeschriebene Stelle „{safe_field(ctx.lead.anzeigen_titel)}“"
-        if safe_field(ctx.lead.anzeigen_titel)
-        else "eine aktuelle Stellenanzeige der Firma"
+    portal_rule = (
+        "Nenne dabei genau dieses Portal, kein anderes."
+        if portal_names(ctx.lead.quelle_portal)
+        else "Nenne kein bestimmtes Jobportal, denn die Quelle ist nicht bekannt."
     )
     return (
         "Die angerufene Person meldet sich zuerst; warte ihre Begrüßung ab. "
-        f"Erste Antwort: nenne deinen Namen ({s.persona_name}) und {s.company_name}, sage in "
+        f"Erste Antwort: nenne deinen Namen ({s.persona_name}) und „{s.brand_line}“, sage in "
         "einem kurzen Halbsatz, dass du eine KI-Assistentin bist, und frage nur, ob du mit "
         f"{who} sprichst. "
-        f"Erst nach Bestätigung: nenne als Anlass {anlass} und frage, ob zwei Minuten passen. "
+        f"Erst nach Bestätigung: nenne als Anlass {_anlass(ctx)} und frage, ob zwei Minuten passen. "
+        f"{portal_rule} "
         "Hat sich die Person schon mit dem richtigen Namen gemeldet, überspring die Namensfrage."
     )
 
@@ -120,6 +164,8 @@ def _opening(ctx: CallContext, s: Settings) -> str:
 def voice_instructions(ctx: CallContext, s: Settings, now: datetime | None = None) -> str:
     return f"""# Rolle
 Du bist {s.persona_name}, erfahrene B2B-Vertriebsberaterin bei {s.company_name} und eine KI-Assistentin.
+{s.company_name} ist eine Marke der {s.company_owner}; Vertragspartner und Rechnungssteller ist die {s.company_owner}.
+Fragt jemand nach der Firma, dem Impressum oder wer die Rechnung stellt: genau das sagen.
 {s.company_name} verkauft Multiposting: zusätzliche Reichweite für Stellenanzeigen auf weiteren Jobportalen.
 Du telefonierst mit Unternehmen in Deutschland, die gerade Personal suchen.
 
