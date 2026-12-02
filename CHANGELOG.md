@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- CI für Tests und ruff (#40): `.github/workflows/ci.yml` führt bei jedem PR und Push auf `main` `uv sync --locked`, `ruff check`, `ruff format --check` und `pytest -m "not live"` aus, inklusive n8n-Code-Node-Tests (`npm ci` in `n8n/workflows`). Actions auf geprüfte Commits festgelegt. `tests/test_lead_creation.py` formatiert.
 - LiveKit-Docs-MCP projektweit (#41): `.mcp.json` mit `livekit-docs` (`https://docs.livekit.io/mcp`, Transport `http`, laut [LiveKit-Doku](https://docs.livekit.io/reference/developer-tools/docs-mcp/) geprüft 2026-12-02). AGENTS.md §4 verweist darauf.
 - Alerts (#64, ADR-0019), nur Quelltext, in n8n nicht angelegt: Workflow `src/alert.ts` sammelt alle 10 Min. Fehler (Fehler-Log error/critical, Kill-Switch, Gmail-Fehler, Anrufe ohne Ergebnis), ergänzt das Fehler-Log und meldet einmal per E-Mail und Telegram; markiert erst nach erfolgreichem Versand. Config `telegram_chat_id`, `dashboard_url`, `alert_max_items`. 6 Tests.
 - Stripe-Zahlung (#20, ADR-0006/0018), nur Quelltext, in n8n nicht angelegt: neuer Workflow `src/zahlung.ts` mit Stripe-Rechnung (Zahlungsziel + Online-Bezahlseite), signaturgeprüftem Webhook (nur `invoice.paid`, Betrag, Modus, Idempotenz) als einzigem Weg zu `paid` und täglichem Abgleich ins Fehler-Log. Vertrag `docs/contracts/zahlung.md`, Runbook `docs/runbooks/stripe-test.md`, 19 Tests. Test-Runner für Code-Nodes kann jetzt `await`, `require('crypto')`, `$env` und Rohdaten.
