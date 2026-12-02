@@ -34,6 +34,7 @@ docs/analysis.md     Verifizierung, Lücken, Risiken
 docs/adr/            Architecture Decision Records (NNNN-titel.md)
 docs/agent-pack/     Fachliche Aufgabe
 docs/runbooks/       Betrieb: Kill-Switch, Deploy, Rollback, Incidents
+docs/testing/        Tester und Coach: Szenarien, Coach-Runbook, Änderungsregeln, Testläufe (ADR-0022)
 .github/             Issue-/PR-Templates, CODEOWNERS
 agent/               Python-Code LiveKit Agents (beide Varianten, Tests)
 docs/contracts/      Schnittstellen n8n ↔ Agent (Dispatch-Metadaten, Tools-Webhook)
@@ -65,6 +66,17 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 - Commits: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
 - `main` nur per PR. Seit 2026-12-02 setzt GitHub das durch, ohne Ausnahme: gemergt wird erst, wenn die vier Pflichtprüfungen grün sind ([`SECURITY.md`](SECURITY.md), Abschnitt „Schutz von `main`“). PR-Template ausfüllen: Was, Warum, Wie getestet, Risiken, Rollback, Doku aktualisiert.
 
+### Tester, Coach und Änderungen am Prompt
+
+Entscheidungen des Owners vom 2026-12-02 ([ADR-0022](docs/adr/0022-tester-coach-und-aenderungsregeln.md)), Einzelheiten in [`docs/testing/`](docs/testing/README.md):
+
+- **Tester** ist ein Projekt in Codex bzw. ChatGPT. Es spielt im Sprachmodus den Angerufenen und bewertet nicht.
+- **Coach** ist Claude. Bewertet wird nur anhand des Transkripts aus LiveKit, nie aus Notizen oder Erinnerung.
+- **Prompting** liegt beim Owner (Denis). Technische Aufgaben (Agent-Code, Einstellungen, Workflows, Deploy) können an Adel gehen.
+- **Zwei Phasen:** zuerst Basis, dann Verkauf. Die Basis-Szenarien laufen nach jeder Änderung erneut.
+- Jede Änderung an Prompt oder Agent-Einstellungen folgt [`docs/testing/CHANGE-RULES.md`](docs/testing/CHANGE-RULES.md).
+- `docs/testing/TESTER-AGENTS.md` ist die Rollenspiel-Anweisung für das Tester-Projekt und **keine** Arbeitsregel für dieses Repo.
+
 ### Definition of Done
 
 - [ ] Akzeptanzkriterien des Issues erfüllt und geprüft (Befehl/Ergebnis im PR)
@@ -91,7 +103,8 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 | Geändert | Auch aktualisieren |
 | --- | --- |
 | Architektur, Stack, Datenfluss, Anbieter | neues ADR in `docs/adr/` (+ `docs/PLAN.md` falls Plan betroffen) |
-| Agent-Prompt, Persona, Gesprächsregeln | `agent/` Prompt-Datei + §5 falls Regel neu |
+| Agent-Prompt, Persona, Gesprächsregeln | `agent/` Prompt-Datei + §5 falls Regel neu + Eintrag in `docs/testing/CHANGELOG.md` (Regeln: `docs/testing/CHANGE-RULES.md`) |
+| Stimme, Modell, Unterbrechungs- und Pauseneinstellungen | Eintrag in `docs/testing/CHANGELOG.md` (Regeln: `docs/testing/CHANGE-RULES.md`) |
 | Agent-Tool (Name, Ein-/Ausgabe) | Tool-Tabelle in `docs/PLAN.md` + n8n-Webhook + Tests |
 | Airtable-Schema | `airtable/schema.md` |
 | n8n-Workflow | Quelltext in `n8n/workflows/src/` + `n8n/workflows/README.md` + Beschreibung im Workflow |
