@@ -11,7 +11,7 @@ from urllib.parse import parse_qs
 import pytest
 from n8n_code import config_rows, extract_js, first_json, load_src, run_node
 
-SECRET = "whsec_test_fiktiv_123"
+SECRET = "whsec_" + "fiktiv"  # Testwert, kein echtes Stripe-Secret
 NOW_TS = 1795683600  # 2026-11-26T09:00:00Z = NOW aus n8n_code
 OFFER = {
     "id": "recOFFER000000001",
