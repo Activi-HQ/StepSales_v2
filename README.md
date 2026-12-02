@@ -19,6 +19,7 @@ Deutschsprachige KI-Telesales-Agents für Multiposting-Pakete auf **LiveKit Clou
 | `docs/contracts/` | Schnittstellen n8n ↔ Agent |
 | `AGENTS.md` | Regeln für Coding-Agents und Mitarbeit |
 | `docs/agent-pack/` | Fachliche Aufgabe (Stepsales Agent Pack 00–11) |
+| `docs/testing/` | Tester und Coach: Szenarien, Coach-Runbook, Regeln für Änderungen am Prompt ([Überblick](docs/testing/README.md)) |
 | `.env.example` | Benötigte Umgebungsvariablen (ohne Werte) |
 
 ## Status
