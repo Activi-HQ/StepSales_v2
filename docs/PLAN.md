@@ -128,9 +128,9 @@ Entscheidung 23 präzisiert Entscheidung 6.
 
 | Kürzel | Issue | Owner | Inhalt |
 | --- | --- | --- | --- |
-| C1 | #58 | Claude | No-Answer-Regel |
-| C2 | #59 | Claude | Dispatcher: sofort nachfüllen, Leitungszahl mit Obergrenze. Quelltext und Tests im Repo (2026-12-01); Übernahme nach n8n und neues Feld `Leads.Reservierung` brauchen eine eigene Freigabe |
-| C3 | #60 | Claude | Rückruf absichern |
+| C1 | #58 | Claude | No-Answer-Regel. Seit 2026-12-02 in n8n übernommen, inaktiv (#106) |
+| C2 | #59 | Claude | Dispatcher: sofort nachfüllen, Leitungszahl mit Obergrenze. Quelltext und Tests im Repo (2026-12-01); seit 2026-12-02 in n8n übernommen, Feld `Leads.Reservierung` angelegt, alles inaktiv (#106). Offen: die vier Prüfungen aus ADR-0020 vor der Aktivierung |
+| C3 | #60 | Claude | Rückruf absichern. Seit 2026-12-02 in n8n übernommen, inaktiv (#106) |
 | C4 | #61 | Claude | Airtable: Abfrageliste, Fehler-Log, Status „inaktiv“ |
 | C5 | #20 | Claude | Stripe: Rechnung, Sofortzahlung, Webhook, Abgleich |
 | C6 | #62 | Claude | Ablauf nach Zahlung |

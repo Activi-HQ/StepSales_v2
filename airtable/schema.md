@@ -123,7 +123,7 @@ Stand 2026-12-01: Die Abfrageliste enthält 7 Zeilen, alle `Platzhalter` = an (E
 
 ## Dispatcher: Reservierung mit Kennung (ADR-0020, Issue #59)
 
-**Geplant, am 2026-12-01 noch nicht in Airtable angelegt:**
+Angelegt am 2026-12-02 (Freigabe des Owners, #106), Feld-ID `fldGJ57Jp0pc9xHeb`:
 
 | Tabelle | Feld | Typ | Geschrieben von | Zweck |
 | --- | --- | --- | --- | --- |
@@ -131,7 +131,7 @@ Stand 2026-12-01: Die Abfrageliste enthält 7 Zeilen, alle `Platzhalter` = an (E
 
 19. **Wählen nur mit eigener Kennung:** Der Dispatcher schreibt beim Reservieren `Reservierung`, wartet, liest alle Leads mit `Reserviert bis` in der Zukunft und wählt nur Leads, die noch seine Kennung tragen und, älteste Reservierung (`Letzter Versuch`) zuerst, innerhalb der Leitungszahl liegen ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)). Das Feld wird nie geleert; es zählt nur zusammen mit `Reserviert bis`.
 
-Das Feld muss angelegt sein, bevor der Dispatcher aus dem Quelltext nach n8n übernommen wird. `schema.json` bekommt die Feld-ID beim Anlegen.
+Das Feld wurde vor der Übernahme des Dispatchers nach n8n angelegt; `schema.json` enthält die Feld-ID. Es ist bei allen Leads leer, solange der Dispatcher nicht läuft.
 
 ## Config-Schlüssel
 
@@ -142,7 +142,7 @@ Das Feld muss angelegt sein, bevor der Dispatcher aus dem Quelltext nach n8n üb
 | timezone | Europe/Berlin | |
 | call_days | 1,2,3,4,5 | Mo–Fr |
 | call_window_start / _end | 09:00 / 17:00 | Anrufbeginn-Fenster |
-| max_attempts | 12 (in Airtable am 2026-12-01 noch 5) | Obergrenze der Wählversuche; wirksam ist höchstens `retry_cycles` × 4 |
+| max_attempts | 12 (in Airtable seit 2026-12-02, vorher 5) | Obergrenze der Wählversuche; wirksam ist höchstens `retry_cycles` × 4 |
 | retry_hours | 24 | Vorläufiger nächster Versuch beim Reservieren, bis das Anrufergebnis eintrifft |
 | retry_slots | 09:00-11:30,13:00-15:00,15:00-16:45 | Zeitfenster für Wiederwahl, Index 0–2 = `Leads.Slot` |
 | retry_cycles | 3 (Standard im Code, Schlüssel optional) | Zahl der 7-Tage-Zyklen ([ADR-0016](../docs/adr/0016-wiederwahl-bei-nichterreichen.md)) |
@@ -161,9 +161,9 @@ Das Feld muss angelegt sein, bevor der Dispatcher aus dem Quelltext nach n8n üb
 | rechnung_position | Multiposting-Paket laut Angebot (Standard im Code) | Positionstext der Rechnung |
 | callback_overdue_minutes | 30 (Standard im Code, min. 5) | Ab so vielen Minuten Verspätung ohne Wählversuch schreibt der Ergebnisabgleich einen Fehler-Log-Eintrag (#60) |
 | retry_min_gap_minutes | 90 (Standard im Code) | Mindestabstand zwischen den zwei Versuchen eines Tages |
-| retry_wave_size, retry_wave_pause_days, retry_wave2_gap_days | 3, 7, 2 | Alte Wellen-Regel; vom Quelltext nicht mehr gelesen, in n8n bis zur Übernahme der neuen Regel noch wirksam |
+| retry_wave_size, retry_wave_pause_days, retry_wave2_gap_days | 3, 7, 2 | Alte Wellen-Regel; im Quelltext (`n8n/workflows/src/`, `agent/`, `dashboard/`) nicht mehr gelesen; Dispatcher und Agent-Tools in n8n entsprechen dem seit 2026-12-02. Die Zeilen stehen noch in Airtable |
 | max_parallel_calls | 1 | Gleichzeitige Anrufe (Wunsch). Wirksam ist höchstens `max_parallel_hard_limit` ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
-| max_parallel_hard_limit | 3 (Standard im Code, Schlüssel am 2026-12-01 noch nicht in Airtable) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Quelltext gelesen, in n8n erst nach Übernahme von #59 |
+| max_parallel_hard_limit | 3 (Standard im Code, Schlüssel am 2026-12-02 nicht in Airtable) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Dispatcher in n8n gelesen seit 2026-12-02 |
 | max_call_seconds | 600 | Harte Gesprächsgrenze |
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
@@ -198,7 +198,7 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 
 - Paketinhalte (#8), Anzeigenummer (#9), Mail-Signatur/Impressum, Löschfrist Transkripte (#4).
 - Feld für bisherige Kanäle/Portale des Kunden fehlt (`qualify_lead.current_channels` wird derzeit ignoriert).
-- `Config.max_attempts` steht in Airtable noch auf 5. Der Wert wird zusammen mit der Übernahme der neuen Wiederwahl-Regel nach n8n auf 12 gesetzt (#58), nicht vorher: Solange n8n die alte Regel fährt, würde 12 dort zwölf Versuche nach altem Muster bedeuten.
 - Inhalte der Abfrageliste (#72).
-- Feld `Leads.Reservierung` und Config-Schlüssel `max_parallel_hard_limit` anlegen (#59, mit der Übernahme nach n8n; ohne den Schlüssel gilt die Obergrenze 3).
+- Config-Schlüssel `max_parallel_hard_limit` ist nicht angelegt; ohne ihn gilt die Obergrenze 3 (#59). Anlegen nur, wenn ein anderer Wert gewünscht ist.
+- Die Zeilen `retry_wave_size`, `retry_wave_pause_days` und `retry_wave2_gap_days` in `Config` liest der Quelltext nicht mehr. Löschen nur mit Freigabe des Owners.
 - Airtable-Token für n8n: Owner legt einen Personal Access Token mit Zugriff nur auf diese Base an und hinterlegt ihn als n8n-Credential (Stufe 3).
