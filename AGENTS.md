@@ -74,7 +74,8 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 ## 5. Fachliche Leitplanken (nicht verhandelbar)
 
 - **Sprache:** Agents sprechen Deutsch (Sie-Form, B2B). Repo-Doku Deutsch; Code, Bezeichner und Commit-Typen Englisch.
-- **KI-Offenlegung:** Eröffnung nennt StepSales, Anrufgrund und dass ein KI-Assistent spricht (EU AI Act Art. 50).
+- **KI-Offenlegung:** Eröffnung nennt „StepSales, eine Marke der Step2Job GmbH“ ([ADR-0017](docs/adr/0017-marke-stepsales-vertragspartner-step2job.md)), Anrufgrund und dass ein KI-Assistent spricht (EU AI Act Art. 50).
+- **Portal im Einstieg:** nur ein bekanntes Portal aus `Quelle Portal` (Liste `PORTAL_NAMES` in `agent/src/stepsales_agent/prompts.py`); unbekannt oder leer → neutraler Einstieg ohne Portalnamen.
 - **Gesprächsstil:** eine Frage pro Turn, kurze Sätze, nie Rabatt als Einstieg, immer genau ein nächster Schritt (`agent-pack/01`, `02`, `07`).
 - **Keine erfundenen Fakten:** Pakete, Portale, Preise, Laufzeiten nur aus dem Tool `get_packages` (Airtable `Pakete`, [ADR-0009](docs/adr/0009-pakete-in-airtable.md)).
 - **Preis und Rabatt** berechnet ausschließlich n8n; Rabatt ≤ `max_rabatt_prozent` des Pakets (Default 10 %), Begründung Pflicht.
