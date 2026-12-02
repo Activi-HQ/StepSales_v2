@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Any
 
 from dotenv import load_dotenv
@@ -31,12 +32,13 @@ from .auto_hangup import AutoHangup
 from .call_context import CallContext, MetadataError, parse_metadata
 from .config import Settings, load_settings
 from .dnc_guard import DNC_FALLBACK_REASON, detects_dnc
+from .inbound import InboundAgent, InboundState, match_to_context
 from .models import build_llm, build_vad
-from .n8n_client import ToolRejected, ToolsClient, ToolsUnavailable
+from .n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
 from .prompts import backend_instructions, combined_instructions, voice_instructions
 from .sales_agent import CallState, SalesAgent
 from .telemetry import setup_langfuse
-from .web_test import FakeToolsClient, default_metadata
+from .web_test import FakeInboundClient, FakeToolsClient, default_metadata
 
 logger = logging.getLogger("stepsales")
 
@@ -51,6 +53,34 @@ OPENING_NUDGE = (
     "deinen Namen, StepSales, dass du eine KI-Assistentin bist, und die Frage, ob du mit der "
     "richtigen Person sprichst. Nichts ankündigen, nichts delegieren, nicht warten."
 )
+
+
+# Eingehender Anruf: Agent spricht zuerst (kein „Hallo?“ des Anrufers abwarten)
+INBOUND_NUDGE = (
+    "Ein Anrufer ist verbunden. Sprich jetzt sofort deinen ersten Satz, wie unter "
+    "Gesprächsbeginn beschrieben: Marke, deinen Namen, dass du eine KI-Assistentin bist, und die "
+    "Frage, was du für die Person tun kannst. Nichts ankündigen, nichts delegieren."
+)
+INBOUND_JOIN_TIMEOUT_S = 30.0
+_ROOM_SAFE = re.compile(r"[^A-Za-z0-9_-]")
+
+
+def inbound_call_id(room_name: str) -> str:
+    """Call-ID für n8n aus dem Raumnamen (Vertrag: ^[A-Za-z0-9_-]{1,100}$)."""
+    return (_ROOM_SAFE.sub("-", room_name) or "inbound")[:100]
+
+
+def inbound_situation(data: dict[str, Any]) -> str:
+    if data.get("identified"):
+        return "identified"
+    return "candidates" if data.get("matches") else "unknown"
+
+
+def inbound_allowed(settings: Settings, caller_number: str) -> bool:
+    """Bis zum Pilot nur Testnummern (wie STEPSALES_TEST_CALLS_ONLY im Outbound)."""
+    if settings.web_test or not settings.test_calls_only:
+        return True
+    return caller_number in settings.inbound_test_numbers
 
 
 def _sip_outcome(exc: api.SipCallError) -> str:
@@ -92,6 +122,10 @@ async def _report_technical_outcome(
     """Fallback, wenn das Modell kein Ergebnis gespeichert hat. Code-seitig garantiert."""
     if state.outcome_logged:
         return
+    if not getattr(client, "lead_id", "x"):
+        # Inbound ohne Zuordnung: kein Lead, an dem ein Ergebnis hängen könnte
+        logger.info("no lead linked – technical outcome skipped")
+        return
     try:
         await client.call(
             "log_call_outcome",
@@ -114,7 +148,11 @@ async def entrypoint(ctx: JobContext) -> None:
     """Modulebene statt Closure: der Job-Prozess (forkserver) muss den Entrypoint per
     Name importieren können; eine lokale Funktion ist nicht picklebar (Startfehler in
     LiveKit Cloud). Settings kommen im Job-Prozess erneut aus der Umgebung."""
-    await _run_call(ctx, load_settings())
+    settings = load_settings()
+    if settings.is_inbound:
+        await _run_inbound(ctx, settings)
+    else:
+        await _run_call(ctx, settings)
 
 
 def build_server(settings: Settings) -> AgentServer:
@@ -330,6 +368,141 @@ async def _dial_and_detect(
             )
         )
     return True
+
+
+async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
+    """Eingehender Anruf (ADR-0021): Anrufer zuordnen, dann wie Outbound verkaufen."""
+    ctx.log_context_fields = {"room": ctx.room.name, "agent": settings.label}
+    call_id = inbound_call_id(ctx.room.name)
+    try:
+        participant = await asyncio.wait_for(ctx.wait_for_participant(), INBOUND_JOIN_TIMEOUT_S)
+    except (TimeoutError, RuntimeError):
+        logger.warning("inbound: no caller joined")
+        ctx.shutdown("inbound no caller")
+        return
+    caller_number = "" if settings.web_test else participant.attributes.get("sip.phoneNumber", "")
+    if not inbound_allowed(settings, caller_number):
+        logger.error("Inbound nur für Testnummern – Anruf abgewiesen")
+        ctx.shutdown("inbound test numbers only")
+        return
+
+    state = CallState()
+    tools_client: ToolsClient | FakeToolsClient
+    inbound_client: InboundClient | FakeInboundClient
+    if settings.web_test:
+        tools_client = FakeToolsClient(call_id=call_id, timezone=settings.timezone, lead_id="")
+        inbound_client = FakeInboundClient(call_id=call_id)
+    else:
+        tools_client = ToolsClient(
+            url=settings.tools_webhook_url,
+            secret=settings.tools_webhook_secret,
+            call_id=call_id,
+            lead_id="",
+            agent=settings.label,
+            timeout_s=settings.tools_timeout_s,
+        )
+        inbound_client = InboundClient(
+            url=settings.inbound_webhook_url,
+            secret=settings.tools_webhook_secret,
+            call_id=call_id,
+            timeout_s=settings.tools_timeout_s,
+        )
+    technical = {"outcome": "failed", "reason": "Inbound-Gespräch ohne gespeichertes Ergebnis"}
+    hangup = AutoHangup(state, lambda: ctx.shutdown("auto hangup after outcome"))
+    watchdog: asyncio.Task[None] | None = None
+
+    async def on_shutdown() -> None:
+        if watchdog is not None:
+            watchdog.cancel()
+        hangup.cancel()
+        await _report_technical_outcome(tools_client, state, *fallback_outcome(technical))
+        await tools_client.aclose()
+        await inbound_client.aclose()
+        try:
+            await ctx.delete_room()
+        except Exception:  # noqa: BLE001 - Raum kann schon weg sein
+            logger.debug("delete_room failed", exc_info=True)
+
+    ctx.add_shutdown_callback(on_shutdown)
+
+    # Zuordnung per Nummer, bevor der Agent spricht (Code besitzt den Zustand)
+    inbound = InboundState(caller_number=caller_number)
+    lookup: dict[str, Any] = {}
+    if caller_number or settings.web_test:
+        try:
+            lookup = await inbound_client.call("lookup_caller", {"caller_number": caller_number})
+        except (ToolRejected, ToolsUnavailable):
+            logger.exception("inbound lookup failed – continue as unknown caller")
+    agent = InboundAgent(
+        instructions="",
+        tools_client=tools_client,  # type: ignore[arg-type]
+        inbound_client=inbound_client,  # type: ignore[arg-type]
+        state=state,
+        inbound=inbound,
+    )
+    lookup = agent._after_lookup(lookup)  # noqa: SLF001 - gleiche Logik wie das Tool
+    match = next(
+        (m for m in lookup.get("matches") or [] if m.get("lead_id") == inbound.lead_id), None
+    )
+    call = match_to_context(call_id, caller_number, match)
+    kwargs = {
+        "inbound_situation": inbound_situation(lookup),
+        "inbound_strategy": lookup.get("strategie"),
+    }
+    if settings.is_gptlive:
+        instructions = voice_instructions(call, settings, **kwargs)
+    else:
+        instructions = combined_instructions(call, settings, **kwargs)
+    await agent.update_instructions(instructions)
+    logger.info(
+        "inbound call",
+        extra={"situation": kwargs["inbound_situation"], "lead_id": inbound.lead_id or None},
+    )
+
+    session_kwargs = {"llm": build_llm(settings, backend_instructions(settings)), "userdata": state}
+    vad = build_vad(settings)
+    if vad is not None:
+        session_kwargs["vad"] = vad
+    session: AgentSession = AgentSession(**session_kwargs)
+
+    @session.on("close")
+    def _on_close(_ev: object) -> None:
+        ctx.shutdown("session closed")
+
+    @session.on("agent_state_changed")
+    def _on_agent_state(ev: Any) -> None:
+        hangup.on_agent_state(ev.new_state)
+
+    @session.on("user_state_changed")
+    def _on_user_state(ev: Any) -> None:
+        hangup.on_user_state(ev.new_state)
+
+    @session.on("conversation_item_added")
+    def _on_item(ev: Any) -> None:
+        on_conversation_item(ev.item, technical)
+
+    await session.start(
+        agent=agent,
+        room=ctx.room,
+        room_options=room_io.RoomOptions(participant_identity=participant.identity),
+    )
+    session.generate_reply(instructions=INBOUND_NUDGE)
+
+    async def _limit_duration() -> None:
+        await asyncio.sleep(settings.max_call_seconds)
+        session.generate_reply(
+            instructions=(
+                "Die maximale Gesprächszeit ist erreicht. Fasse in einem Satz zusammen, "
+                "vereinbare den nächsten Schritt, lass das Ergebnis speichern "
+                "und verabschiede dich."
+            )
+        )
+        await asyncio.sleep(WRAP_UP_GRACE_S)
+        technical.update(outcome="failed", reason="Maximale Gesprächsdauer überschritten")
+        ctx.shutdown("max duration")
+
+    watchdog = asyncio.create_task(_limit_duration())
+    hangup.start()
 
 
 def run() -> None:

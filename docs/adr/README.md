@@ -24,3 +24,4 @@ Format: [Vorlage](template.md). Neue ADR = nächste freie Nummer. Akzeptieren da
 | 0018 | [Rechnung, Zahlung und Onboarding nach Zahlung](0018-rechnung-zahlung-und-onboarding.md) | Akzeptiert für die fachlichen Entscheidungen (Chat 2026-12-01); Technik offen |
 | 0019 | [Monitoring-Dashboard, Alerts und tägliche Prüfung](0019-monitoring-dashboard-und-alerts.md) | Akzeptiert für die Owner-Entscheidungen inkl. Dashboard in zwei Stufen (Chat 2026-12-01); übrige Technik vorgeschlagen |
 | 0020 | [Dispatcher füllt sofort nach, Leitungszahl mit Obergrenze](0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md) | Vorgeschlagen (Ziel vom Owner entschieden, Technik mit Merge von #59) |
+| 0021 | [Inbound als eigene Rolle, GPT-Live produktiv, Gemini als Non-Production-Deployment](0021-inbound-rolle-und-deployments.md) | Akzeptiert (Adel nach Absprache mit Denis, Chat 2026-12-02) |

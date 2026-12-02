@@ -1,0 +1,70 @@
+# Runbook: Inbound-Agent `stepsales-inbound` (#69, ADR-0021)
+
+Eigener produktiver LiveKit-Agent für eingehende Anrufe. Gleicher Code wie Outbound (`agent/`), Rolle über `STEPSALES_ROLE=inbound`. Modell GPT-Live.
+
+**Stand 2026-12-02:** Code fertig und getestet (Unit-Tests, Browser-Testmodus vorbereitet). Nicht deployt. Echte Anrufe erst nach SIP-Inbound-Trunk und Nummer (#18, #9).
+
+## Ablauf eines Anrufs
+
+1. SIP-Dispatch-Regel legt einen Raum an und schickt `stepsales-inbound` hinein.
+2. Agent liest die Anrufernummer (`sip.phoneNumber`). Bis zum Pilot: nur Nummern aus `STEPSALES_INBOUND_TEST_NUMBERS`, sonst sofort auflegen.
+3. Code fragt n8n `lookup_caller` (Webhook `/webhook/stepsales-inbound`).
+4. Agent meldet sich sofort: Marke, Name, KI-Hinweis, „Was kann ich für Sie tun?“.
+5. Erkannt → Bezug auf den letzten Kontakt. Unklar → Firma/Name erfragen, `link_inbound_call`. Unbekannt → `create_inbound_lead`.
+6. Strategie nach Lead-Status (`agent/src/stepsales_agent/inbound.py`): Rückruf, offenes Angebot, Kunde, neuer Anrufer; DNC → nichts verkaufen.
+7. Danach dieselben Verkaufs-Tools wie Outbound (über `/webhook/stepsales-tools`, mit der zugeordneten `lead_id`). Ohne Zuordnung sind sie gesperrt.
+
+## Voraussetzungen
+
+| Was | Wo | Wer |
+| --- | --- | --- |
+| n8n „StepSales – Inbound“ aktiv, Credentials auf „StepSales Airtable“ umgestellt | n8n | Claude auf „bestätige“ |
+| Inbound-Trunk + Dispatch-Regel auf `stepsales-inbound` | LiveKit Cloud / FusionPBX / sipgate (#18) | Adel |
+| Berliner Rufnummer | sipgate (#9) | Denis |
+| Produktiver Platz frei (Ship: 2) | alten Agent `stepsales-gemini` löschen | Adel/Denis (`lk agent delete` ist für Claude gesperrt) |
+
+## Secrets / Umgebung (`lk agent create`)
+
+| Variable | Wert |
+| --- | --- |
+| `STEPSALES_VARIANT` | `gptlive` |
+| `STEPSALES_ROLE` | `inbound` |
+| `N8N_TOOLS_WEBHOOK_URL` / `_SECRET` | wie Outbound |
+| `N8N_INBOUND_WEBHOOK_URL` | optional; Standard: Tools-URL mit `stepsales-inbound` statt `stepsales-tools` |
+| `STEPSALES_TEST_CALLS_ONLY` | `true` bis zum Pilot |
+| `STEPSALES_INBOUND_TEST_NUMBERS` | interne Testnummern, E.164, kommagetrennt |
+| `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` | **nicht setzen** (Inbound wählt nie) |
+
+## Deploy (nur nach „bestätige“)
+
+```powershell
+cd C:\StepSale\StepSales_v2\agent
+lk agent create --secrets-file ..\.env.inbound .
+```
+
+Danach `lk agent list`: `stepsales-inbound` / production. Weitere Versionen: `lk agent deploy` im selben Ordner (Agent-ID aus `livekit.toml` des Inbound-Agents beachten, nicht den Outbound-Agent überschreiben).
+
+## Gemini als Non-Production-Deployment
+
+Gemini läuft als Deployment `gemini` des Agents `stepsales-gptlive` (gleiches Image, gleiche Secrets; Code schaltet bei `LIVEKIT_AGENT_DEPLOYMENT=gemini` auf Gemini):
+
+```powershell
+lk agent deploy --deployment gemini
+```
+
+Eigenes Modell/Stimme nur über `STEPSALES_GEMINI_MODEL` / `STEPSALES_GEMINI_VOICE`. Cold Start, keine Metriken, kein Rollback, Redeploy trennt laufende Gespräche – nur für Tests.
+
+## Test
+
+1. **Browser-Test** (ohne SIP): Agent mit `STEPSALES_WEB_TEST=true` und `STEPSALES_ROLE=inbound` lokal starten, in der Agent Console verbinden. Nummer ist leer → „unbekannt“; „Firma Test“ sagen → Treffer → Zuordnung; sonst neuer Lead (alles simuliert, nichts in Airtable).
+2. **Testanruf** (nach #18): von einer Testnummer anrufen; prüfen: Begrüßung mit KI-Hinweis, Zuordnung, `Anrufe` Typ `inbound` mit Lead, Ergebnis gespeichert.
+3. Von einer fremden Nummer anrufen → Agent legt sofort auf (solange `STEPSALES_TEST_CALLS_ONLY=true`).
+
+## Rollback
+
+`lk agent rollback` (nur production; Freigabe nötig). Notfall: Dispatch-Regel deaktivieren → Anrufe erreichen den Agent nicht mehr.
+
+## Offen
+
+- Inbound-Strategietexte sind Entwürfe (Freigabe Owner wie D6).
+- Weiterleitung an einen Menschen („Ich möchte mit jemandem sprechen“) gibt es noch nicht.

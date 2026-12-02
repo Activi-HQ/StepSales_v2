@@ -18,7 +18,7 @@ from n8n_code import (
     run_node,
 )
 
-from stepsales_agent.config import AGENT_NAMES
+from stepsales_agent.config import AGENT_NAMES, INBOUND_AGENT_NAME
 from stepsales_agent.sales_agent import Objection, Outcome, SalesAgent
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "airtable" / "schema.json"
@@ -783,7 +783,7 @@ def test_agent_literals_are_valid_airtable_choices() -> None:
     assert not extra_obj, sorted(extra_obj)
     names = set(AGENT_NAMES.values())
     assert names == _choices(schema, "Leads", "Agent")
-    assert names == _choices(schema, "Anrufe", "Agent")
+    assert names | {INBOUND_AGENT_NAME} == _choices(schema, "Anrufe", "Agent")
 
 
 def test_luxon_is_a_test_only_dependency() -> None:
@@ -1258,3 +1258,37 @@ def test_outcome_refills_lines_without_blocking_the_agent(agent_tools_src: str) 
     # Nur nach gespeichertem Ergebnis, wenn der Lead schon freigegeben ist.
     assert ".add(outcomeUpdateLead)\n  .to(outcomeRefill)" in chain
     assert "'Reserviert bis': null" in extract_js(agent_tools_src, "Outcome: decide")
+
+
+@pytest.mark.parametrize(
+    ("split", "expected", "was_set"),
+    [(100, "stepsales-gptlive", False), (50, "stepsales-gemini", True)],
+)
+def test_gemini_leads_move_to_gptlive_at_full_split(
+    dispatcher_src: str, split: int, expected: str, was_set: bool
+) -> None:
+    # ADR-0021: Gemini nur noch als Non-Production-Deployment
+    gate = {
+        "max_parallel": 1,
+        "max_call_seconds": 600,
+        "ab_split": split,
+        "timezone": "Europe/Berlin",
+    }
+    lead = {
+        "id": "recGEMINILEAD0001",
+        "Telefon": "+4930100000009",
+        "Status": "new",
+        "Agent": "stepsales-gemini",
+    }
+    result = run_node(
+        extract_js(dispatcher_src, "Select calls"),
+        nodes={
+            "Gate": [gate],
+            "Find active calls": [],
+            "Find due appointments": [],
+            "Find eligible leads": [lead],
+        },
+        now="2026-11-26T10:00:00+01:00",
+    )
+    sel = first_json(result)
+    assert (sel["agent"], sel["agent_was_set"]) == (expected, was_set)

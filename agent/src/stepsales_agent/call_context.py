@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
-CallType = Literal["erstgespraech", "zweittermin", "rueckruf"]
+CallType = Literal["erstgespraech", "zweittermin", "rueckruf", "inbound"]
 _E164 = re.compile(r"^\+[1-9]\d{6,14}$")
 
 # Lead-Intelligence (ADR-0015, docs/lead-intelligence/LEAD_DATA_CONTRACT.md §6).
