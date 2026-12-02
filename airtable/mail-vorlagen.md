@@ -1,0 +1,210 @@
+# Mail-Vorlagen (Airtable `Mail-Vorlagen`, `tblLxwddcbRNedW31`)
+
+Versionierte Fassung der Texte. Wahrheit ist Airtable; nach jeder Änderung dort diese Datei nachziehen.
+
+Stand: 2026-12-02 (#66, [ADR-0017](../docs/adr/0017-marke-stepsales-vertragspartner-step2job.md)): jede Vorlage nennt im Gruß „StepSales, eine Marke der Step2Job GmbH“; Angebot und Zahlungslink nennen die Step2Job GmbH als Vertragspartner bzw. Zahlungsempfänger.
+
+Platzhalter `{{…}}` füllt „StepSales – Mail senden“. Fehlt ein Wert (auch `{{signatur}}` aus `Config.mail_signatur`), wird nicht gesendet.
+
+## `material_v1` (material)
+
+**Betreff:** Infos zu Multiposting für {{firma}}
+
+```text
+Guten Tag {{ansprechpartner}},
+
+wie versprochen die Informationen zu unseren Paketen:
+{{paketuebersicht}}
+
+Ich melde mich am {{rueckruf}} wieder bei Ihnen.
+
+Freundliche Grüße
+{{absender_name}}
+StepSales, eine Marke der Step2Job GmbH
+
+{{signatur}}
+```
+
+## `fu1_v1` (fu1)
+
+**Betreff:** Kurze Nachfrage zu Ihrem Angebot
+
+```text
+Guten Tag {{ansprechpartner}},
+
+hatten Sie schon Gelegenheit, sich das Angebot für {{paket}} anzusehen? Eine kurze Antwort genügt – "passt" oder "lieber kurz telefonieren".
+
+Freundliche Grüße
+{{absender_name}}
+StepSales, eine Marke der Step2Job GmbH
+
+{{signatur}}
+```
+
+## `payment_link_v1` (payment_link)
+
+**Betreff:** Ihr Zahlungslink für {{paket}}
+
+```text
+Guten Tag {{ansprechpartner}},
+
+hier ist Ihr Zahlungslink über {{endpreis}} netto für {{paket}}:
+{{link}}
+
+Zahlungsempfänger ist die Step2Job GmbH, Berlin.
+
+Sie können per Karte, SEPA-Lastschrift oder Überweisung zahlen. Nach Zahlungseingang erhalten Sie sofort die Abfrage für Ihre Anzeigendaten.
+
+Freundliche Grüße
+{{absender_name}}
+StepSales, eine Marke der Step2Job GmbH
+
+{{signatur}}
+```
+
+## `post_sale_request_v1` (post_sale_request)
+
+**Betreff:** Damit Ihre Anzeige live geht: bitte diese Angaben
+
+```text
+Guten Tag {{ansprechpartner}},
+
+damit wir Ihre Anzeige(n) veröffentlichen können, benötigen wir:
+
+- Stellentitel
+- Firmenname und Standort
+- Anstellungsart
+- Gehaltsangabe (falls vorhanden)
+- Stellenbeschreibung, Anforderungen, Benefits
+- Kontakt für Bewerbungen
+- Logo/Branding (optional)
+
+Am einfachsten antworten Sie direkt auf diese Mail oder senden uns den Link zur bestehenden Anzeige.
+
+Freundliche Grüße
+{{absender_name}}
+StepSales, eine Marke der Step2Job GmbH
+
+{{signatur}}
+```
+
+## `payment_confirmation_v1` (payment_confirmation)
+
+**Betreff:** Zahlung erhalten – vielen Dank
+
+```text
+Guten Tag {{ansprechpartner}},
+
+wir haben Ihre Zahlung über {{betrag}} für {{paket}} erhalten. Vielen Dank!
+
+Freundliche Grüße
+{{absender_name}}
+StepSales, eine Marke der Step2Job GmbH
+
+{{signatur}}
+```
+
+## `appointment_confirmation_v1` (appointment_confirmation)
+
+**Betreff:** Bestätigung: unser Gespräch am {{termin}}
+
+```text
+Guten Tag {{ansprechpartner}},
+
+hiermit bestätige ich unser Gespräch am {{termin}}. Ich rufe Sie unter {{telefon}} an.
+
+Freundliche Grüße
+{{absender_name}}
+StepSales, eine Marke der Step2Job GmbH
+
+{{signatur}}
+```
+
+## `recap_v1` (recap)
+
+**Betreff:** Zusammenfassung unseres Gesprächs
+
+```text
+Guten Tag {{ansprechpartner}},
+
+danke für Ihre Zeit. Kurz zusammengefasst:
+{{zusammenfassung}}
+
+Nächster Schritt: {{naechster_schritt}}
+
+Freundliche Grüße
+{{absender_name}}
+StepSales, eine Marke der Step2Job GmbH
+
+{{signatur}}
+```
+
+## `offer_v1` (offer)
+
+**Betreff:** Ihr Angebot: {{paket}} für {{firma}}
+
+```text
+Guten Tag {{ansprechpartner}},
+
+vielen Dank für das angenehme Gespräch. Wie besprochen erhalten Sie unser Angebot:
+
+Paket: {{paket}}
+Leistungen: {{leistungen}}
+Preis: {{endpreis}} netto
+Gültig bis: {{gueltig_bis}}
+
+Vertragspartner und Rechnungssteller ist die Step2Job GmbH, Berlin.
+
+Wenn alles passt, antworten Sie einfach kurz auf diese Mail – dann sende ich Ihnen den Zahlungslink.
+
+Freundliche Grüße
+{{absender_name}}
+StepSales, eine Marke der Step2Job GmbH
+
+{{signatur}}
+```
+
+## `fu3_v1` (fu3)
+
+**Betreff:** Letzte Nachfrage
+
+```text
+Guten Tag {{ansprechpartner}},
+
+ich möchte Sie nicht weiter stören. Falls das Thema für Sie noch aktuell ist, antworten Sie gern kurz – sonst schließe ich den Vorgang.
+
+Freundliche Grüße
+{{absender_name}}
+StepSales, eine Marke der Step2Job GmbH
+
+{{signatur}}
+```
+
+## `fu2_v1` (fu2)
+
+**Betreff:** Erinnerung: Ihr Angebot für {{paket}}
+
+```text
+Guten Tag {{ansprechpartner}},
+
+ich wollte kurz an unser Angebot erinnern. Es ist noch bis {{gueltig_bis}} gültig. Soll ich Ihnen direkt den Zahlungslink senden?
+
+Freundliche Grüße
+{{absender_name}}
+StepSales, eine Marke der Step2Job GmbH
+
+{{signatur}}
+```
+
+## Signatur (`Config.mail_signatur`) – Entwurf, noch nicht in Airtable
+
+Bleibt leer, bis die Pflichtangaben der GmbH vorliegen (#70). Solange ist jeder Mailversand blockiert (fail-closed, `airtable/schema.md` Regel 9). Werte in `<…>` liefert der Owner.
+
+```text
+--
+StepSales – eine Marke der Step2Job GmbH
+Step2Job GmbH · <Straße Hausnr.> · <PLZ> Berlin · step2job.com
+Geschäftsführung: <Name>
+Sitz Berlin · Registergericht: <Amtsgericht> · <HRB-Nr.>
+USt-IdNr.: <DE…>
+```
