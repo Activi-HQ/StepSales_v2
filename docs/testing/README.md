@@ -1,6 +1,6 @@
 # Tester und Coach – Überblick
 
-Stand: 2026-12-02, 16:39 CET. Entwurf, noch nichts davon ist im Betrieb. Issue #104, Entscheidungen in [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md).
+Stand: 2026-12-02, 22:15 CET. Eingerichtet wird Phase 1; noch ist kein Testlauf gelaufen. Issue #104, Entscheidungen in [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md). Sammel-Issue für die Testläufe der Phase 1: #112.
 
 ## Ziel
 
@@ -37,7 +37,7 @@ Drei Angaben halten das zusammen:
 | --- | --- | --- |
 | Tester | Projekt in Codex bzw. ChatGPT, Sprachmodus am Telefon | Spielt den Angerufenen nach Szenario. Bewertet nicht, coacht nicht. |
 | Agent | StepSales-Agent auf LiveKit Cloud, Start über die Konsole | Führt das Gespräch wie im echten Betrieb. |
-| Coach | Claude | Holt Transkript und Metriken, bewertet nach Matrix, schlägt Änderungen als Pull Request vor. |
+| Coach | Claude, in Claude Code auf dem Mac von Denis | Holt Transkript und Metriken, bewertet nach Matrix, schlägt Änderungen als Pull Request vor. |
 | Freigabe, Prompting | Denis | Schreibt und entscheidet den Prompt, mergt. |
 | Technik | Adel | Agent-Code, Einstellungen, Deploy, Anstoß-Automatik. |
 
@@ -63,9 +63,9 @@ Im Repo gelesen ([`docs/runbooks/deploy.md`](../runbooks/deploy.md), Stand dort 
 
 1. Denis wählt ein Szenario und nennt dem Tester Szenario-Nummer und Stufe, bevor die Verbindung steht.
 2. Denis startet den Agent in der LiveKit-Konsole. Tester und Agent sprechen miteinander.
-3. Nach dem Gespräch werden notiert: Szenario, Stufe, Uhrzeit, Session-ID aus LiveKit, Prompt-Commit.
-4. Dazu entsteht eine Laufdatei unter `runs/` und ein Pull Request mit Label `coach:todo` (Vorlage: [`TESTLAUF-VORLAGE.md`](TESTLAUF-VORLAGE.md)). Das Transkript kommt nicht ins Repo ([`AGENTS.md`](../../AGENTS.md) §7).
-5. Der Coach holt Transkript und Metriken über die LiveKit Cloud API anhand der Session-ID, bewertet und schreibt das Ergebnis in den Pull Request ([`COACH.md`](COACH.md)).
+3. Nach dem Gespräch nennt Denis Claude: Szenario, Stufe, Uhrzeit, Session-ID aus LiveKit.
+4. Claude legt daraus die Laufdatei unter `runs/` und einen Pull Request mit Label `coach:todo` an (Vorlage: [`TESTLAUF-VORLAGE.md`](TESTLAUF-VORLAGE.md)). Der Pull Request verweist auf das Sammel-Issue der Phase (Phase 1: #112). Das Transkript kommt nicht ins Repo ([`AGENTS.md`](../../AGENTS.md) §7).
+5. Der Coach holt Transkript und Metriken anhand der Session-ID aus LiveKit, bewertet und schreibt das Ergebnis in den Pull Request ([`COACH.md`](COACH.md)). Das geschieht in Claude Code auf dem Mac von Denis, weil nur dort die LiveKit-Anmeldung besteht. Prompt-Commit und deployte Version trägt der Coach dort nach; aus einer Cloud-Sitzung sind sie nicht lesbar.
 6. Ändert sich der Prompt, gelten die Regeln in [`CHANGE-RULES.md`](CHANGE-RULES.md).
 
 ## Einrichtung
@@ -73,20 +73,20 @@ Im Repo gelesen ([`docs/runbooks/deploy.md`](../runbooks/deploy.md), Stand dort 
 1. **Tester-Projekt anlegen** (Denis): Projekt in Codex bzw. ChatGPT. `TESTER-AGENTS.md` dort als `AGENTS.md` ablegen, `SCENARIOS.md` hochladen, `TESTER-PROJEKTANWEISUNG.md` als Projektanweisung einfügen.
 2. **Probelauf Tester** (Denis): Sprachmodus starten, „B01, Stufe 1“ sagen. Antwortet er nur mit „Bereit“ und bleibt danach in der Rolle, ist das Projekt richtig eingerichtet.
 3. **LiveKit-Zugriff für den Coach** (Denis): LiveKit CLI aktualisieren, im Terminal anmelden, im Browser bestätigen. Das kann nur ein Projekt-Admin und nur von Hand. Befehle aus den LiveKit-CLI-Docs nehmen ([Anmeldung](https://docs.livekit.io/reference/developer-tools/livekit-cli/auth/), [Session-Auswertung](https://docs.livekit.io/reference/developer-tools/livekit-cli/analytics/)), nicht aus diesem Dokument.
-4. **Probelauf Transkript** (Claude in einer Claude-Code-Sitzung): ein Testgespräch per Session-ID abrufen. Erst wenn das klappt, ist der Weg bestätigt.
-5. **Label `coach:todo` anlegen** und Tagesprüfung um die Suche danach erweitern.
+4. **Probelauf Transkript** (Claude in Claude Code auf dem Mac von Denis): ein Testgespräch per Session-ID abrufen. Erst wenn das klappt, ist der Weg bestätigt.
+5. **Label `coach:todo`** und Suche danach in der täglichen Prüfung: beides am 2026-12-02 erledigt. Die tägliche Prüfung ist eine geplante Aufgabe bei Claude und liegt nicht im Repo.
 6. **Ausgangswert:** alle B-Szenarien je zweimal, vor jeder Prompt-Änderung.
 
-Kontrolle: Nach Schritt 6 gibt es je Basis-Szenario zwei bewertete Läufe mit Session-ID und Prompt-Commit.
+Kontrolle: Nach Schritt 6 gibt es je Basis-Szenario zwei bewertete Läufe mit Session-ID und Prompt-Commit. Der Stand steht als Checkliste in #112.
 
 ## Anstoß des Coachs
 
-Claude wird von einem Pull Request nicht von selbst benachrichtigt. Zwei Wege:
+Claude wird von einem Pull Request nicht von selbst benachrichtigt. Entschieden von Denis am 2026-12-02 (#112):
 
-- **A, sofort möglich:** Die tägliche Prüfung sucht zusätzlich nach offenen Pull Requests mit `coach:todo`. Dazu jederzeit Anstoß von Hand.
-- **B, ungeprüft:** Eine GitHub Action startet bei diesem Label eine Claude-Code-Sitzung. Zu klären: Einrichtung im Repo, Secret für Claude, und ob der LiveKit-Zugriff auf Transkripte ohne Browser-Anmeldung in einer Action funktioniert.
+- Die tägliche Prüfung meldet offene Pull Requests mit `coach:todo`. Sie bewertet nicht, weil sie keinen Zugang zu LiveKit hat.
+- Bewertet wird nach Anstoß von Hand: Denis startet Claude Code auf seinem Mac und nennt den Pull Request.
 
-Empfehlung: mit A starten, B erst prüfen, wenn Phase 1 läuft. Entscheidung offen.
+Zurückgestellt und ungeprüft: eine GitHub Action, die bei diesem Label eine Claude-Code-Sitzung startet. Zu klären wären die Einrichtung im Repo, ein Secret für Claude und ein LiveKit-Zugriff ohne Browser-Anmeldung.
 
 ## Kennungen
 
@@ -109,7 +109,8 @@ Nur gelesene Werte, mit Quelle. Nichts raten. Was im Code steht, ist eine Vorein
 | Vorhandene Simulationen | zwei Sprach-Szenarien für `lk agent simulate` (Angebot per Mail, „nicht mehr anrufen“) | [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml) |
 | Automatische Tests zum Prompt | Wortlaut-Prüfungen und Verhaltenstests im Textmodus | [`agent/tests/test_prompts.py`](../../agent/tests/test_prompts.py), [`agent/tests/test_behavior_live.py`](../../agent/tests/test_behavior_live.py) |
 | Agent Observability | laut Denis eingeschaltet (2026-12-02), nicht im Repo prüfbar | Angabe Denis |
-| Label `coach:todo` | gibt es noch nicht | GitHub, gelesen 2026-12-02 |
+| Label `coach:todo` | angelegt am 2026-12-02 | GitHub |
+| Sammel-Issue Phase 1 | #112 | GitHub |
 | Deployte Version, deployte Stimme, Name des Tester-Projekts | offen | – |
 
 ## Offene Punkte und Risiken
@@ -117,7 +118,7 @@ Nur gelesene Werte, mit Quelle. Nichts raten. Was im Code steht, ist eine Vorein
 - Das Repo ist seit dem 2026-12-02 privat. Transkripte bleiben trotzdem draußen: Sie enthalten im echten Betrieb Personendaten, und die Git-Historie lässt sich nicht bereinigen.
 - LiveKit Cloud API ist Beta, Endpunkte können sich ändern. Transkripte lesen nur Projekt-Admins. Lesbar sind nur Gespräche, die mit eingeschalteter Agent Observability liefen.
 - **LiveKit löscht Transkript, Aufnahme und Metriken 30 Tage nach dem Gespräch** ([LiveKit-Doku, Agent insights](https://docs.livekit.io/deploy/observability/insights/), gelesen 2026-12-02). Die Bewertung muss vorher im Pull Request stehen. Ein späterer Vergleich stützt sich auf die Bewertung, nicht auf das Transkript.
-- Die Befehle `lk analytics session …` brauchen laut LiveKit-Doku die CLI ab 2.19.4 und die Anmeldung mit dem eigenen LiveKit-Konto (gelesen 2026-12-02, selbst nicht ausgeführt). Ob das in einer Cloud-Sitzung ohne Browser geht, ist ungeprüft.
+- Die Befehle `lk analytics session …` brauchen laut LiveKit-Doku die CLI ab 2.19.4 und die Anmeldung mit dem eigenen LiveKit-Konto; die Anmeldung verlangt ein Terminal und eine Bestätigung im Browser und gilt 30 Tage (gelesen 2026-12-02, selbst nicht ausgeführt). Deshalb läuft der Coach auf dem Mac von Denis und nicht in einer Cloud-Sitzung.
 - Ungeprüft: ob ein Gespräch aus der Agent Console im Web-Test ein Transkript in Agent Observability erzeugt. Das zeigt Schritt 4 der Einrichtung.
 - Lautsprecher an Mikrofon ist nicht exakt wiederholbar. Jedes Szenario mindestens zweimal laufen lassen.
 - Ungeprüft: ob der Sprachmodus in Codex bzw. ChatGPT Projektdateien und Projektanweisung zuverlässig nutzt.

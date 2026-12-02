@@ -1,13 +1,13 @@
 # Coach-Runbook
 
-Stand: 2026-12-02, 15:56 CET. Coach ist Claude.
+Stand: 2026-12-02, 22:15 CET. Coach ist Claude, in Claude Code auf dem Mac von Denis (Entscheidung vom 2026-12-02, #112): Nur dort besteht die LiveKit-Anmeldung.
 
 Form wie die Runbooks in [`docs/runbooks/`](../runbooks/README.md): Auslöser · Schritte · Kontrolle danach · Eskalation. Die Datei liegt hier und nicht dort, weil sie ein Testverfahren beschreibt und keinen Betrieb.
 
 ## Auslöser
 
-- Offener Pull Request mit Label `coach:todo` (ein Testlauf).
-- Anstoß von Hand durch Denis.
+- Offener Pull Request mit Label `coach:todo` (ein Testlauf). Die tägliche Prüfung meldet diese Pull Requests, bewertet sie aber nicht.
+- Anstoß von Hand durch Denis. Erst damit beginnt die Bewertung.
 
 ## Schritte je Testlauf
 
