@@ -32,7 +32,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Zahlungen | `tbltUaSlEoArrQpgW` | Stripe-Checkouts, Status | `send_payment_link`, Stripe-Webhook |
 | Follow-ups | `tblTnWina3R6xUidx` | Jede ausgehende Mail | Subworkflow „Mail senden“, FU-Sequenz |
 | Termine | `tbl4lisj3qqeg8fwV` | Zweittermine | `schedule_second_call` |
-| Mail-Vorlagen | `tblLxwddcbRNedW31` | Betreff/Text mit Platzhaltern | Owner (manuell) |
+| Mail-Vorlagen | `tblLxwddcbRNedW31` | Betreff/Text mit Platzhaltern; Texte versioniert in [`mail-vorlagen.md`](mail-vorlagen.md) | Owner (manuell) |
 | Config | `tblF7wK3OESuyDoFJ` | Schlüssel/Wert-Einstellungen | Owner (manuell), Fehler-Stopp (`dial_enabled`) |
 | Firmen | `tbl2TL3aK8ttn5hGe` | Eine Firma über alle Quellen: Dedupe-Schlüssel, Ausschlüsse, Signale, Firmen-DNC | Lead-Adapter (T5), Signale (T7) |
 | Stellenanzeigen | `tblEVbozkKuuTfN13` | Eine Anzeige je Quelle (Datenvertrag v1), Herkunft, Kontakt nur aus der Anzeige, kein Volltext | Lead-Adapter (T5) |
