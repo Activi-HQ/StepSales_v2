@@ -18,11 +18,10 @@ Im Ordner `agent/`. Für Inbound bei jedem Befehl `--config livekit.inbound.toml
 
 ```powershell
 lk agent versions
-lk agent rollback --help
-lk agent rollback
+lk agent rollback --version <Version>
 ```
 
-`versions` zeigt Version, Zeit und Git-Commit. Rollback läuft wie ein Deploy: laufende Gespräche dürfen bis zu 1 Stunde zu Ende laufen (LiveKit-Doku „Deployment management“). Instant-Rollback gibt es nur auf bezahlten Plänen (Ship: ja).
+Beispiel Inbound: `lk agent rollback --config livekit.inbound.toml --version bz9dEz884PzL`. `--version` ist Pflicht (`lk agent rollback --help`). `versions` zeigt Version, Zeit und Git-Commit; die gewünschte Version aus der Spalte „Version“ übernehmen. Rollback läuft wie ein Deploy: laufende Gespräche dürfen bis zu 1 Stunde zu Ende laufen (LiveKit-Doku „Deployment management“). Instant-Rollback gibt es nur auf bezahlten Plänen (Ship: ja).
 
 Non-Production-Deployments (z. B. ein künftiges `gemini`) haben **keinen** Rollback; dort neu deployen oder löschen (`lk agent delete --deployment <name>`, macht ein Mensch).
 

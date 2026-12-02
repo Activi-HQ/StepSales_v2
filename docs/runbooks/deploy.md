@@ -64,7 +64,7 @@ Web-Test und SIP-Trunk schließen sich im Code aus (`load_settings` und `_run_ca
 
 ## Rollback
 
-- `lk agent versions` → Version wählen → `lk agent rollback`. Die Optionen zeigt `lk agent rollback --help`.
+- `lk agent versions` → Version wählen → `lk agent rollback --version <Version>` (Pflichtangabe). Ablauf und Eindämmung: [rollback.md](rollback.md).
 - Notfall: `lk agent delete`. Danach ist die Agent-ID weg und es braucht ein neues `create`.
 
 ## Eskalation

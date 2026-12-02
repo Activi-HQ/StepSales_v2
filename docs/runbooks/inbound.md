@@ -64,7 +64,7 @@ Eigenes Modell/Stimme nur über `STEPSALES_GEMINI_MODEL` / `STEPSALES_GEMINI_VOI
 
 ## Rollback
 
-`lk agent rollback` (nur production; Freigabe nötig). Notfall: Dispatch-Regel deaktivieren → Anrufe erreichen den Agent nicht mehr.
+`lk agent rollback --config livekit.inbound.toml --version <Version>` (nur production; Freigabe nötig; Ablauf: [rollback.md](rollback.md)). Notfall: Dispatch-Regel deaktivieren → Anrufe erreichen den Agent nicht mehr.
 
 ## Offen
 
