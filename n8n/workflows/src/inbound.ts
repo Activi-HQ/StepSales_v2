@@ -1,0 +1,368 @@
+import { workflow, node, trigger, switchCase, ifElse, newCredential, expr, sticky } from '@n8n/workflow-sdk';
+
+// Quelle von „StepSales – Inbound“ (n8n-ID jkSywgFAkTd5nmuJ, inaktiv), unveränderter Stand vom 2026-11-26 (#65).
+// Vertrag: docs/contracts/inbound-webhook.md
+
+const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
+const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
+const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
+const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
+const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
+const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
+const CALL_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Call-ID'], schema: [{ id: 'Call-ID', displayName: 'Call-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
+const AUTO = { mappingMode: 'autoMapInputData', value: {} };
+const COND = { caseSensitive: true, leftValue: '', typeValidation: 'strict' };
+
+const PRE = `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const rows = (name) => { try { return $(name).all().map((i) => flat(i.json)).filter((r) => r.id); } catch (e) { return []; } };
+const req = $('Validate inbound').first().json;
+const a = req.args || {};
+const cfg = {};
+$('Load config').all().forEach((i) => { const r = flat(i.json); if (r['Schlüssel']) cfg[r['Schlüssel']] = String(r['Wert'] == null ? '' : r['Wert']).trim(); });
+const tz = cfg.timezone || 'Europe/Berlin';
+const now = DateTime.now().setZone(tz);
+const ok = (data) => ({ ok: true, data: data });
+const fail = (code, message) => ({ ok: false, error: { code: code, message: message } });
+const lines = (s, n) => String(s || '').split('\\n').map((x) => x.trim()).filter(Boolean).slice(0, n);
+const holdUntil = now.plus({ minutes: Math.max(5, Number(cfg.inbound_hold_minutes || 60)) }).toUTC().toISO();
+const view = (l, match) => ({
+  lead_id: l.id,
+  match: match,
+  firma: l['Firma'] || '',
+  ansprechpartner: l['Ansprechpartner'] || null,
+  rolle: l['Rolle'] || null,
+  anzeigen_titel: l['Anzeigen-Titel'] || null,
+  quelle_portal: l['Quelle Portal'] || null,
+  anzeigen_datum: l['Anzeigen-Datum'] || null,
+  status: l['Status'] || 'new',
+  naechster_schritt: l['Nächster Schritt'] || null,
+  interesse: l['Interesse'] || null,
+  einwand: l['Einwand-Typ'] || null,
+  rueckruf_am: l['Rückruf am'] || null,
+  dnc: l['DNC'] === true,
+  zuletzt_angerufen: l['Letzter Versuch'] || null,
+  anrufhistorie: lines(l['Anrufhistorie'], 5),
+  notizen_team: String(l['Notizen Team'] || '').slice(0, 600),
+});
+`;
+
+// ---------- Gemeinsam ----------
+
+const inboundCall = trigger({
+  type: 'n8n-nodes-base.webhook',
+  version: 2.2,
+  config: {
+    name: 'Inbound tool call',
+    parameters: { httpMethod: 'POST', path: 'stepsales-inbound', authentication: 'headerAuth', responseMode: 'responseNode', options: {} },
+    credentials: { httpHeaderAuth: newCredential('StepSales Tools Secret') }
+  },
+  output: [{ json: { body: { tool: 'lookup_caller', call_id: 'call-TEST-0001', agent: 'stepsales-inbound', args: { caller_number: '+4930123456789' } } } }]
+});
+
+const validate = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Validate inbound',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const j = $input.first().json;
+const b = j.body || {};
+const TOOLS = ['lookup_caller', 'link_inbound_call', 'create_inbound_lead'];
+const bad = (m) => [{ json: { valid: false, response: { ok: false, error: { code: 'bad_request', message: m } } } }];
+if (!TOOLS.includes(b.tool)) return bad('unbekanntes tool');
+if (b.agent !== 'stepsales-inbound') return bad('agent ungültig');
+if (!/^[A-Za-z0-9_-]{1,100}$/.test(String(b.call_id || ''))) return bad('call_id ungültig');
+const a = b.args;
+if (!a || typeof a !== 'object' || Array.isArray(a)) return bad('args muss ein Objekt sein');
+const clean = (s, n) => String(s || '').replace(/['"\\\\{}]/g, '').replace(/\\s+/g, ' ').trim().slice(0, n);
+const normPhone = (p) => { let d = String(p || '').replace(/[^0-9+]/g, ''); if (d.startsWith('00')) d = '+' + d.slice(2); else if (d.startsWith('0')) d = '+49' + d.slice(1); return /^[+][1-9][0-9]{6,14}$/.test(d) ? d : ''; };
+const phones = [...new Set([a.caller_number, a.spoken_number, a.telefon].map(normPhone).filter(Boolean))];
+const firma = clean(a.firma, 80);
+const name = clean(a.name || a.ansprechpartner, 80);
+const leadId = /^rec[A-Za-z0-9]{14}$/.test(String(a.lead_id || '')) ? String(a.lead_id) : '';
+if (b.tool === 'link_inbound_call' && !leadId) return bad('lead_id ungültig');
+if (b.tool === 'create_inbound_lead' && firma.length < 2 && name.length < 2) return bad('firma oder name fehlt');
+const phoneParts = phones.map((p) => "{Telefon normalisiert}='" + p + "'");
+const parts = phoneParts.slice();
+if (firma.length >= 3) parts.push("FIND(LOWER('" + firma + "'), LOWER({Firma}))");
+if (name.length >= 3) parts.push("FIND(LOWER('" + name + "'), LOWER({Ansprechpartner}))");
+return [{ json: {
+  valid: true,
+  tool: b.tool,
+  call_id: b.call_id,
+  agent: b.agent,
+  args: a,
+  phones: phones,
+  caller_number: normPhone(a.caller_number) || normPhone(a.spoken_number),
+  firma: firma,
+  name: name,
+  lead_id: leadId,
+  formula: parts.length ? 'OR(' + parts.join(', ') + ')' : 'FALSE()',
+  formula_phone: phoneParts.length ? 'OR(' + phoneParts.join(', ') + ')' : 'FALSE()',
+} }];`
+    }
+  },
+  output: [{ json: { valid: true, tool: 'lookup_caller', call_id: 'call-TEST-0001', agent: 'stepsales-inbound', args: {}, phones: ['+4930123456789'], caller_number: '+4930123456789', firma: '', name: '', lead_id: '', formula: 'FALSE()', formula_phone: 'FALSE()' } }]
+});
+
+const isValid = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Request valid?',
+    parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json.valid }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  }
+});
+
+const respond400 = node({
+  type: 'n8n-nodes-base.respondToWebhook',
+  version: 1.5,
+  config: { name: 'Respond 400', parameters: { respondWith: 'json', responseBody: expr('{{ $json.response }}'), options: { responseCode: 400 } } }
+});
+
+const loadConfig = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Load config', executeOnce: true, parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_CONFIG, returnAll: true, options: { fields: ['Schlüssel', 'Wert'] } }, credentials: AT }
+});
+
+const findCall = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Find call', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_ANRUFE, returnAll: false, limit: 1,
+  filterByFormula: expr("{Call-ID}='{{ $('Validate inbound').first().json.call_id }}'") }, credentials: AT }
+});
+
+const routeTool = switchCase({
+  version: 3.2,
+  config: {
+    name: 'Route by tool',
+    parameters: { rules: { values: [{ outputKey: 'lookup_caller', renameOutput: true, conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate inbound').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'lookup_caller' }], combinator: 'and' } }, { outputKey: 'link_inbound_call', renameOutput: true, conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate inbound').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'link_inbound_call' }], combinator: 'and' } }, { outputKey: 'create_inbound_lead', renameOutput: true, conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate inbound').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'create_inbound_lead' }], combinator: 'and' } }] } }
+  }
+});
+
+const respond = node({
+  type: 'n8n-nodes-base.respondToWebhook',
+  version: 1.5,
+  config: { name: 'Respond', parameters: { respondWith: 'json', responseBody: expr('{{ $json }}'), options: { responseCode: 200 } } }
+});
+
+// ---------- lookup_caller ----------
+
+const lookupFind = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Lookup: find leads', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_LEADS, returnAll: false, limit: 5,
+  filterByFormula: expr("{{ $('Validate inbound').first().json.formula }}") }, credentials: AT }
+});
+
+const lookupBuild = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Lookup: build', parameters: { mode: 'runOnceForAllItems', jsCode: PRE + `const leads = rows('Lookup: find leads');
+const call = rows('Find call')[0];
+const byPhone = leads.filter((l) => req.phones.includes(String(l['Telefon normalisiert'] || '')));
+const auto = byPhone.length === 1 ? byPhone[0] : null;
+const callRec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'inbound' };
+if (req.caller_number) callRec['Anrufer-Nummer'] = req.caller_number;
+if (!call || !call['Start']) callRec['Start'] = now.toUTC().toISO();
+if (auto) { callRec['Lead'] = [auto.id]; callRec['Testdaten'] = auto['Testdaten'] === true; }
+else if (!call) callRec['Testdaten'] = cfg.test_mode !== 'false';
+const hold = auto ? { id: auto.id, 'Reserviert bis': holdUntil } : null;
+let hint;
+if (auto && auto['DNC'] === true) hint = 'Kunde erkannt, steht aber auf DNC: freundlich Anliegen aufnehmen, nicht verkaufen.';
+else if (auto) hint = 'Kunde per Telefonnummer erkannt. Begrüßen, Firma oder Namen kurz bestätigen lassen, auf den letzten Kontakt Bezug nehmen.';
+else if (leads.length) hint = 'Mögliche Treffer. Firma und Namen bestätigen lassen, dann link_inbound_call mit der passenden lead_id.';
+else hint = 'Kein Treffer. Nach Firma, Namen und Rückrufnummer fragen und lookup_caller erneut aufrufen. Bleibt es ohne Treffer: create_inbound_lead.';
+const matches = auto ? [view(auto, 'telefon')] : leads.slice(0, 3).map((l) => view(l, byPhone.includes(l) ? 'telefon' : 'name'));
+return [{ json: { callRec: callRec, hold: hold, response: ok({
+  identified: !!auto,
+  lead_id: auto ? auto.id : null,
+  confirm_needed: !auto,
+  persona: cfg.agent_persona || '',
+  firma_name: cfg.firma_name || '',
+  matches: matches,
+  hint: hint,
+}) } }];` } }
+});
+
+const lookupCallPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Lookup: call payload', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Lookup: build').first().json.callRec }];` } }
+});
+const lookupStoreCall = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Lookup: store call', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'upsert', table: T_ANRUFE, columns: CALL_MATCH, options: { typecast: true } }, credentials: AT }
+});
+
+const lookupKnown = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Lookup: lead known?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ !!$('Lookup: build').first().json.hold }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  }
+});
+
+const lookupHoldPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Lookup: hold payload', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Lookup: build').first().json.hold }];` } }
+});
+const lookupBlock = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Lookup: block dispatcher', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'update', table: T_LEADS, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
+});
+const lookupResult = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Lookup result', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Lookup: build').first().json.response }];` } }
+});
+
+// ---------- link_inbound_call ----------
+
+const linkGetLead = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Link: get lead', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'get', table: T_LEADS, id: expr("{{ $('Validate inbound').first().json.lead_id }}") }, credentials: AT }
+});
+
+const linkBuild = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Link: build', parameters: { mode: 'runOnceForAllItems', jsCode: PRE + `const lead = rows('Link: get lead')[0];
+const call = rows('Find call')[0];
+if (!lead || lead.id !== req.lead_id) return [{ json: { _action: 'reject', response: fail('lead_not_found', 'Lead nicht gefunden') } }];
+if (call && Array.isArray(call['Lead']) && call['Lead'].length && call['Lead'][0] !== lead.id) return [{ json: { _action: 'reject', response: fail('call_lead_mismatch', 'Anruf ist bereits einem anderen Lead zugeordnet') } }];
+const callRec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'inbound', 'Lead': [lead.id], 'Testdaten': lead['Testdaten'] === true };
+if (!call || !call['Start']) callRec['Start'] = now.toUTC().toISO();
+if (req.caller_number && !(call && call['Anrufer-Nummer'])) callRec['Anrufer-Nummer'] = req.caller_number;
+return [{ json: { _action: 'link', callRec: callRec, hold: { id: lead.id, 'Reserviert bis': holdUntil }, response: ok({ linked: true, lead: view(lead, 'bestaetigt'), dnc: lead['DNC'] === true }) } }];` } }
+});
+
+const linkValid = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Link: valid?',
+    parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._action }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'link' }], combinator: 'and' } }
+  }
+});
+
+const linkCallPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Link: call payload', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Link: build').first().json.callRec }];` } }
+});
+const linkStoreCall = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Link: store call', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'upsert', table: T_ANRUFE, columns: CALL_MATCH, options: { typecast: true } }, credentials: AT }
+});
+const linkHoldPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Link: hold payload', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Link: build').first().json.hold }];` } }
+});
+const linkBlock = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Link: block dispatcher', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'update', table: T_LEADS, columns: ID_MATCH, options: { typecast: true } }, credentials: AT }
+});
+const linkResult = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Link result', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Link: build').first().json.response }];` } }
+});
+
+// ---------- create_inbound_lead ----------
+
+const createFind = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Create: find by phone', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_LEADS, returnAll: false, limit: 1,
+  filterByFormula: expr("{{ $('Validate inbound').first().json.formula_phone }}") }, credentials: AT }
+});
+
+const createDecide = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Create: decide', parameters: { mode: 'runOnceForAllItems', jsCode: PRE + `const existing = rows('Create: find by phone')[0];
+if (existing) return [{ json: { _action: 'existing', lead_id: existing.id, existing: true } }];
+const email = String(a.email || '').trim();
+const rec = {
+  'Firma': req.firma || ('Inbound ' + (req.name || req.caller_number || '')).trim(),
+  'Status': 'reached',
+  'Quelle Portal': 'inbound',
+  'Wählbar': false,
+  'Testdaten': cfg.test_mode !== 'false',
+  'Notizen Team': now.toFormat('dd.MM.yyyy HH:mm') + ' Inbound-Anruf (Agent): ' + String(a.anliegen || 'Anliegen nicht genannt').trim().slice(0, 500),
+};
+if (req.name) rec['Ansprechpartner'] = req.name;
+if (a.rolle) rec['Rolle'] = String(a.rolle).trim().slice(0, 120);
+if (req.phones[0]) rec['Telefon'] = req.phones[0];
+if (/^[^@\\s]+@[^@\\s]+[.][^@\\s]+$/.test(email)) rec['E-Mail'] = email;
+return [{ json: Object.assign({ _action: 'create' }, rec) }];` } }
+});
+
+const createRoute = switchCase({
+  version: 3.2,
+  config: {
+    name: 'Create: route',
+    parameters: { rules: { values: [{ outputKey: 'create', renameOutput: true, conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._action }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'create' }], combinator: 'and' } }, { outputKey: 'existing', renameOutput: true, conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._action }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'existing' }], combinator: 'and' } }] } }
+  }
+});
+
+const createLead = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Create: lead record', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'create', table: T_LEADS, columns: AUTO, options: { typecast: true, ignoreFields: '_action' } }, credentials: AT }
+});
+
+const createCallPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Create: call payload', parameters: { mode: 'runOnceForAllItems', jsCode: PRE + `const d = $('Create: decide').first().json;
+const created = $('Create: lead record').isExecuted ? $('Create: lead record').first().json : null;
+const leadId = d.existing ? d.lead_id : (created ? created.id : '');
+if (!leadId) throw new Error('Inbound-Lead konnte nicht angelegt werden');
+const call = rows('Find call')[0];
+const rec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'inbound', 'Lead': [leadId], '_lead_id': leadId, '_existing': !!d.existing };
+if (!call || !call['Start']) rec['Start'] = now.toUTC().toISO();
+if (req.caller_number) rec['Anrufer-Nummer'] = req.caller_number;
+if (!d.existing) rec['Testdaten'] = cfg.test_mode !== 'false';
+return [{ json: rec }];` } }
+});
+
+const createStoreCall = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Create: store call', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'upsert', table: T_ANRUFE, columns: CALL_MATCH, options: { typecast: true, ignoreFields: '_lead_id,_existing' } }, credentials: AT }
+});
+
+const createResult = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Create result', parameters: { mode: 'runOnceForAllItems', jsCode: `const p = $('Create: call payload').first().json;
+return [{ json: { ok: true, data: { lead_id: p._lead_id, created: !p._existing, existing: p._existing, hint: p._existing ? 'Nummer gehört zu einem bestehenden Lead – Anruf wurde diesem Lead zugeordnet.' : 'Neuer Lead angelegt (nicht wählbar, zur Prüfung). Jetzt normal weiterverkaufen und am Ende log_call_outcome mit dieser lead_id.' } } }];` } }
+});
+
+const note = sticky('## StepSales – Inbound\nEigener Webhook für den Inbound-Agenten (agent = stepsales-inbound), Header-Auth wie Agent-Tools.\n1. lookup_caller sofort zu Gesprächsbeginn mit caller_number (SIP Caller-ID). Bei Bedarf erneut mit genannter Nummer, Firma, Name.\n2. link_inbound_call, wenn der Kunde einen Treffer bestätigt hat.\n3. create_inbound_lead, wenn es keinen Treffer gibt.\nJeder Aufruf legt bzw. aktualisiert den Anruf in Airtable Anrufe (Typ inbound) und sperrt den Lead für den Dispatcher (Config.inbound_hold_minutes).\nVerkauf, Angebot, Termin und Ergebnis laufen danach über StepSales – Agent-Tools mit derselben call_id.', [inboundCall, validate], { color: 4 });
+
+export default workflow('stepsales-inbound', 'StepSales – Inbound')
+  .add(inboundCall)
+  .to(validate)
+  .to(isValid
+    .onTrue(loadConfig.to(findCall.to(routeTool
+      .onCase(0, lookupFind.to(lookupBuild.to(lookupCallPayload.to(lookupStoreCall.to(lookupKnown
+        .onTrue(lookupHoldPayload.to(lookupBlock.to(lookupResult.to(respond))))
+        .onFalse(lookupResult))))))
+      .onCase(1, linkGetLead.to(linkBuild.to(linkValid
+        .onTrue(linkCallPayload.to(linkStoreCall.to(linkHoldPayload.to(linkBlock.to(linkResult.to(respond))))))
+        .onFalse(linkResult))))
+      .onCase(2, createFind.to(createDecide.to(createRoute
+        .onCase(0, createLead.to(createCallPayload))
+        .onCase(1, createCallPayload.to(createStoreCall.to(createResult.to(respond))))))))))
+    .onFalse(respond400))
+  .add(note);
