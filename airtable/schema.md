@@ -172,11 +172,11 @@ Das Feld muss angelegt sein, bevor der Dispatcher aus dem Quelltext nach n8n üb
 | anzeigenummer | *(leer)* | Berliner Nummer, Issue #9 |
 | mail_dienst | gmail | ADR-0010 |
 | absender_name | Lena Berger \| StepSales | |
-| absender_adresse | ds.selmanovic@gmail.com | Issue #1 |
+| absender_adresse | *(Adresse des Owners, steht nur in Airtable)* | Issue #1 |
 | mail_signatur | *(leer → Versand blockiert)* | Signatur/Impressum, offen |
 | mail_bcc_intern | *(leer)* | optional |
 | kalender_dienst | google_calendar | ADR-0010 |
-| kalender_id | ds.selmanovic@gmail.com | Issue #2 |
+| kalender_id | *(Kalender des Owners, steht nur in Airtable)* | Issue #2 |
 | zweittermin_durch | agent | Issue #2 |
 | termin_dauer_min | 20 | |
 | angebot_gueltig_tage | 7 | |
