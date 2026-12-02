@@ -191,7 +191,7 @@ def _opening_text(portal: str | None, titel: str | None = "Bauleiter (m/w/d)") -
 )
 def test_opening_names_known_portal(portal: str, name: str) -> None:
     text = _opening_text(portal)
-    assert f"die Anzeige „Bauleiter (m/w/d)“, die du auf {name} gesehen hast" in text
+    assert f"die Anzeige „Bauleiter (m/w/d)“, die du auf {name} gesehen hast, und frage" in text
     assert "Nenne dabei genau dieses Portal, kein anderes." in text
 
 
@@ -223,3 +223,15 @@ def test_every_opening_names_brand_and_owner(call_type: str) -> None:
     opening = text.split("# Gesprächsbeginn", 1)[1].split("# Gesprächsablauf", 1)[0]
     assert "„StepSales, eine Marke der Step2Job GmbH“" in opening
     assert "Vertragspartner und Rechnungssteller ist die Step2Job GmbH" in text
+
+
+@pytest.mark.parametrize(
+    ("portal", "shown"), [("stepstone", "StepStone"), ("TEST-Portal", None), ("", None)]
+)
+def test_lead_data_shows_only_known_portal(portal: str, shown: str | None) -> None:
+    lead = {"firma": "TEST Musterbau GmbH", "quelle_portal": portal}
+    ctx = parse_metadata(make_metadata(lead=lead), room_name=ROOM)
+    text = voice_instructions(ctx, make_settings(), NOW)
+    lines = [line for line in text.splitlines() if line.startswith("- Gesehen auf")]
+    assert lines == ([f"- Gesehen auf: {shown}"] if shown else [])
+    assert "TEST-Portal" not in text

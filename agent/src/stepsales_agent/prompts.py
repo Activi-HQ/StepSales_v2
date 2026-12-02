@@ -59,7 +59,8 @@ def lead_block(ctx: CallContext) -> str:
         ("Ansprechpartner", lead.ansprechpartner, FIELD_MAX),
         ("Rolle", lead.rolle, FIELD_MAX),
         ("Ausgeschriebene Stelle", lead.anzeigen_titel, FIELD_MAX),
-        ("Gesehen auf", lead.quelle_portal, FIELD_MAX),
+        # nur bekannte Portale, sonst nennt der Agent womöglich einen beliebigen Wert (#68)
+        ("Gesehen auf", " und ".join(portal_names(lead.quelle_portal)), FIELD_MAX),
         ("Anzeige vom", lead.anzeigen_datum, FIELD_MAX),
     ]
     if ctx.call_type == "zweittermin":
@@ -123,7 +124,7 @@ def _anlass(ctx: CallContext) -> str:
     wo = f" auf {' und '.join(portale)}" if portale else ""
     if titel:
         return (
-            f"die Anzeige „{titel}“, die du{wo} gesehen hast"
+            f"die Anzeige „{titel}“, die du{wo} gesehen hast,"
             if wo
             else f"die ausgeschriebene Stelle „{titel}“"
         )
