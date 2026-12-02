@@ -147,9 +147,51 @@ Dazu in Airtable: Feld `Leads.Reservierung` angelegt (`fldGJ57Jp0pc9xHeb`), `Con
 
 **Abweichung gefunden und behoben:** Der Quelltext führte „Outcome: refill lines“ in der Gruppe `log_call_outcome`. n8n lehnt das ab (eine Gruppe braucht genau einen Eingang und einen Ausgang). Der Node steht jetzt in n8n und im Quelltext außerhalb der Gruppe; an Logik und Verbindungen ändert das nichts.
 
-**Credentials, unverändert offen:** Die bei der Übernahme neu angelegten Airtable-Nodes nutzen „StepSales Airtable“. Die älteren Nodes hängen weiter an „Airtable – Lina Outbound“ (Dispatcher 10, Ergebnisabgleich 8, Agent-Tools 17), der Token-Node des Dispatchers an „LiveKit lina-oai“. Umstellen bleibt Schritt 2 der Aktivierung.
+**Credentials (Stand der Übernahme, überholt):** Die bei der Übernahme neu angelegten Airtable-Nodes nutzen „StepSales Airtable“. Die älteren Nodes hingen an „Airtable – Lina Outbound“ (Dispatcher 10, Ergebnisabgleich 8, Agent-Tools 17), der Token-Node des Dispatchers an „LiveKit lina-oai“. Dispatcher und Agent-Tools sind seit #110 umgestellt, siehe „Prüfungen vor der Aktivierung, Teil 1“.
 
 **Zurück auf den alten Stand:** in n8n unter „Versionen“ die Version aus der Spalte „Rückfall“ wiederherstellen, alle drei Workflows zusammen, und `Config.max_attempts` wieder auf 5 setzen. Das Feld `Leads.Reservierung` kann bleiben; der alte Dispatcher liest es nicht.
+
+## Prüfungen vor der Aktivierung, Teil 1 (2026-12-02, #110)
+
+Freigabe des Owners im Chat am 2026-12-02, 16:50 MEZ. Ausgeführt 16:52 bis 16:55 MEZ. **Kein Workflow wurde veröffentlicht; `Config.dial_enabled` blieb `false`.**
+
+**Geändert (bleibt so):** Airtable-Nodes von „Airtable – Lina Outbound“ auf „StepSales Airtable“ umgestellt.
+
+| Workflow | Nodes | Version danach | Version davor |
+| --- | --- | --- | --- |
+| Fehler-Stopp `uXKc4PcGND3EImxI` | 2 | `654ea269-d048-456c-b010-55d562d5d17e` | `0fc15c41-e61a-42a6-92bd-7aa57b07e0c7` |
+| Agent-Tools `RxfOpzUAF6C7yyoa` | 17 | `4acd9b94-d146-4a70-ae9e-39c0c0502a84` | `63c82447-98c0-4b42-bace-8dac5ae8f678` |
+| Dispatcher `24V2NkLhWgBrSgWW` | 10 | `92262105-6ac3-4b0a-98b1-9c8e0eaf9129` | `f14a16ca-b4cb-41a7-b725-b2cb7c4e53be` |
+
+Noch auf der Lina-Credential: Ergebnisabgleich (8 Nodes) und der Token-Node des Dispatchers („LiveKit lina-oai“). Mail senden, Follow-up-Sequenz und Inbound wurden nicht geprüft.
+
+**Testläufe (alle im Modus „manual“ über den n8n-MCP, mit dem Test-Lead „TEST Musterbau GmbH“):**
+
+| Lauf | Ausführung | Ergebnis |
+| --- | --- | --- |
+| Dispatcher über den Takt-Auslöser | `116879` | Erfolg. „Load config“ 722 ms, „Find placeholder packages“ 624 ms. „Gate“ gibt nichts aus, weil `dial_enabled` = `false` ist |
+| Agent-Tools, `get_packages` | `116880` | Erfolg. Lead und drei Pakete gelesen (Pakete tragen noch Platzhalter) |
+| Agent-Tools, `log_call_outcome` mit `no_answer` | `116882` | Erfolg. Anruf `pruef-110-a` in `Anrufe` angelegt (Testdaten), Lead bekam `Nächster Versuch` = 2026-12-03 13:15 MEZ und `Slot` = 1, Antwort `stored: true` |
+| Dispatcher als Sofort-Lauf aus `116882` | `116883` | Gestartet von „Outcome: refill lines“ (Modus „integrated“), Erfolg nach 1,2 s, Ende am „Gate“. „Respond“ lief vor „Outcome: refill lines“: Die Antwort an den Aufrufer wartet nicht auf den Dispatcher |
+
+Danach: `Nächster Versuch` und `Slot` des Test-Leads wieder geleert. Die Zeile `pruef-110-a` in `Anrufe` bleibt stehen (Löschen braucht eine eigene Freigabe).
+
+**Stand der vier Punkte aus [ADR-0020](../../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md):**
+
+| Punkt | Stand |
+| --- | --- |
+| 1 Error-Workflow im Sofort-Lauf | **offen.** Der Fehler-Stopp lässt sich nicht veröffentlichen, solange „Alert owner“ keine Gmail-Credential hat, und n8n trägt einen unveröffentlichten Workflow nicht als Error-Workflow ein |
+| 2 Unveröffentlichter Dispatcher | **nur für den manuellen Lauf beantwortet:** Dort startet der Sofort-Lauf den unveröffentlichten Dispatcher. Für einen echten Lauf (veröffentlichte Agent-Tools) offen, weil Agent-Tools sich nicht veröffentlichen lässt, solange „Appointment: calendar event“ keine Google-Calendar-Credential hat |
+| 3 Aufrufrecht | **erfüllt.** Agent-Tools durfte den Dispatcher aufrufen (`callerPolicy: workflowsFromAList`) |
+| 4 Zwei gleichzeitige Läufe | **offen.** Braucht die LiveKit-Credential für StepSales, `Config.livekit_api_key` und ein Ziel für den Testanruf |
+
+**Was dabei herauskam:**
+
+- n8n veröffentlicht einen Workflow nur, wenn jeder Node seine Pflicht-Credential hat. Vor Schritt 3 der Aktivierung müssen deshalb „StepSales Gmail“ und „StepSales Google Calendar“ angelegt und zugewiesen sein.
+- Die Reihenfolge „erst Fehler-Stopp veröffentlichen, dann als Error-Workflow setzen“ (Schritte 3 und 4) erzwingt n8n.
+- Das Fenster im „Gate“ endet 15 Minuten vor `call_window_end`. Nach 16:45 Uhr hört der Dispatcher auch bei `dial_enabled` = `true` ohne Fehler auf, noch vor der Prüfung von `livekit_api_key`.
+- Über den n8n-MCP lässt sich Agent-Tools manuell starten, ohne das Webhook-Secret zu kennen. Das betrifft nur angemeldete Nutzer von n8n, nicht die öffentliche Adresse.
+- In n8n vorhanden: „StepSales Airtable“, „StepSales Tools Secret“, „StepSales Alerts (Telegram)“. Es fehlen: „StepSales Gmail“, „StepSales Google Calendar“, „StepSales LiveKit (Dispatcher)“.
 
 ## Credentials (vom Owner in n8n anzulegen)
 
@@ -176,7 +218,7 @@ Dazu in Airtable: Feld `Leads.Reservierung` angelegt (`fldGJ57Jp0pc9xHeb`), `Con
 
 ## Aktivierung (erst nach „bestätige“, Stufe 4)
 
-1. Credentials oben anlegen; Config-Schlüssel `livekit_api_key` eintragen; `mail_signatur` füllen (sonst blockiert jede Mail).
+1. Credentials oben anlegen; Config-Schlüssel `livekit_api_key` eintragen; `mail_signatur` füllen (sonst blockiert jede Mail). Ohne Gmail- und Google-Calendar-Credential lehnt n8n das Veröffentlichen von Fehler-Stopp und Agent-Tools ab (geprüft 2026-12-02).
 2. In allen sechs Workflows die Credentials auf die StepSales-Credentials umstellen und prüfen, dass keine Lina-Credential mehr zugewiesen ist.
 3. Fehler-Stopp veröffentlichen.
 4. Fehler-Stopp als Error-Workflow bei Agent-Tools, Dispatcher und Ergebnisabgleich setzen.
