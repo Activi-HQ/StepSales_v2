@@ -1,0 +1,44 @@
+# Unit-Tests und ruff für jeden PR und jeden Push auf main (Issue #40).
+# Ohne Netz-Tests, ohne Secrets: Live-Tests (-m live) bleiben außerhalb von CI.
+# Versionen am 2026-12-02 gegen die offiziellen Releases geprüft; Actions auf Commit festgelegt.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests und ruff (agent, n8n-Code-Nodes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: n8n-Testabhängigkeit (luxon) installieren
+        working-directory: n8n/workflows
+        run: npm ci --ignore-scripts
+      - name: Python-Umgebung aus uv.lock
+        working-directory: agent
+        run: uv sync --locked
+      - name: ruff check
+        working-directory: agent
+        run: uv run ruff check src tests
+      - name: ruff format --check
+        working-directory: agent
+        run: uv run ruff format --check src tests
+      - name: pytest (ohne live)
+        working-directory: agent
+        run: uv run pytest -m "not live"

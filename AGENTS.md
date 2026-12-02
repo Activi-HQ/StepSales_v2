@@ -113,7 +113,7 @@ Alle Befehle im Ordner `agent/` (Python 3.12/3.13, [uv](https://docs.astral.sh/u
 | Zweck | Befehl |
 | --- | --- |
 | Setup | `uv sync` |
-| Unit-Tests (ohne Netz, jeder Commit) | `uv run pytest` |
+| Unit-Tests (ohne Netz, jeder Commit; in CI per [`ci.yml`](.github/workflows/ci.yml) bei jedem PR und Push auf `main`, zusammen mit `ruff check` und `ruff format --check`) | `uv run pytest` |
 | Einmalig für n8n-Code-Node-Tests (sonst übersprungen) | `cd ../n8n/workflows && npm ci --ignore-scripts` |
 | Verhaltenstests mit echtem Modell (kostet Inference) | `uv run --env-file ../.env pytest -m live` (Secrets nur für diesen Prozess, nicht in der Shell) |
 | Lint / Format | `uv run ruff check src tests` · `uv run ruff format src tests` |

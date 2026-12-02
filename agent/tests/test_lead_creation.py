@@ -18,8 +18,11 @@ def build(firmen: list, anzeigen: list, leads: list) -> Any:
 
 def firma(fid: str = "recF1", **kw: Any) -> dict:
     base = {
-        "id": fid, "Name": "TEST Muster GmbH", "Firmen-Schlüssel": "testmuster",
-        "Abgleich": "ok", "Größe": "50-249",
+        "id": fid,
+        "Name": "TEST Muster GmbH",
+        "Firmen-Schlüssel": "testmuster",
+        "Abgleich": "ok",
+        "Größe": "50-249",
     }
     base.update(kw)
     return base
@@ -27,10 +30,18 @@ def firma(fid: str = "recF1", **kw: Any) -> dict:
 
 def ad(aid: str = "recA1", fid: str = "recF1", **kw: Any) -> dict:
     base = {
-        "id": aid, "Quelle": "stepstone", "Titel": "Buchhalter (m/w/d)", "URL": f"https://example.test/{aid}",
-        "Veröffentlicht am": "2026-11-25", "Abgerufen am": "2026-11-30T09:00:00+01:00",
-        "Zuletzt gesehen": "2026-11-30T09:00:00+01:00", "Online": True, "Sprache": "de",
-        "Kontakt Name": "Frau Test", "Kontakt Telefon": "030 0000001", "Firma": [fid],
+        "id": aid,
+        "Quelle": "stepstone",
+        "Titel": "Buchhalter (m/w/d)",
+        "URL": f"https://example.test/{aid}",
+        "Veröffentlicht am": "2026-11-25",
+        "Abgerufen am": "2026-11-30T09:00:00+01:00",
+        "Zuletzt gesehen": "2026-11-30T09:00:00+01:00",
+        "Online": True,
+        "Sprache": "de",
+        "Kontakt Name": "Frau Test",
+        "Kontakt Telefon": "030 0000001",
+        "Firma": [fid],
     }
     base.update(kw)
     return base
