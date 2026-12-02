@@ -68,7 +68,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 1. **Dedupe:** Vor dem Anlegen eines Leads nach `Telefon normalisiert` und `E-Mail normalisiert` suchen; Treffer → aktualisieren statt neu anlegen. Telefon immer in E.164 speichern.
 2. **Wählbar nur wenn:** `Wählbar` = an, `DNC` = aus, `Status` nicht in {paid, onboarding_pending, fulfilled, closed_lost, no_fit, dnc}, `Versuche` < `max_attempts`, `Nächster Versuch` leer oder ≤ jetzt, `Reserviert bis` leer oder abgelaufen, Telefon vorhanden.
 3. **Testbetrieb:** `Config.test_mode` = `true` → nur Leads mit `Testdaten` = an. Solange ein aktives Paket `Platzhalter` = an ist oder `Config.anzeigenummer` leer ist, keine Leads ohne `Testdaten`.
-4. **A/B:** `Leads.Agent` wird beim ersten Wählen gesetzt (Anteil `ab_split_gptlive_percent`) und danach nie geändert.
+4. **A/B:** `Leads.Agent` wird beim ersten Wählen gesetzt (Anteil `ab_split_gptlive_percent`) und danach nicht geändert. Ausnahme im Dispatcher-Quelltext seit ADR-0021: Steht der Anteil auf 100, gehen auch Leads mit `Agent = stepsales-gemini` an `stepsales-gptlive` (in n8n erst nach der Übernahme des Quelltexts).
 5. **Status-Downgrade verboten:** Re-Qualifizierung setzt Status nur, wenn der aktuelle Status new/reached/qualified ist.
 6. **Idempotenz:** `Anrufe.Call-ID`, `Zahlungen.Stripe Event-ID`, `Follow-ups.FU-ID` sind eindeutig; vor dem Schreiben prüfen.
 7. **Zahlung:** `Zahlungen.Status` = `paid` nur vom Stripe-Webhook, nur wenn `Betrag erhalten` = `Betrag erwartet`; sonst `amount_mismatch` + Meldung.
@@ -165,7 +165,7 @@ Das Feld muss angelegt sein, bevor der Dispatcher aus dem Quelltext nach n8n üb
 | max_parallel_calls | 1 | Gleichzeitige Anrufe (Wunsch). Wirksam ist höchstens `max_parallel_hard_limit` ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
 | max_parallel_hard_limit | 3 (Standard im Code, Schlüssel am 2026-12-01 noch nicht in Airtable) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Quelltext gelesen, in n8n erst nach Übernahme von #59 |
 | max_call_seconds | 600 | Harte Gesprächsgrenze |
-| ab_split_gptlive_percent | 50 | A/B-Anteil GPT-Live |
+| ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
 | firma_name | StepSales | |
 | agent_persona | Lena Berger | |
