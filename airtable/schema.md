@@ -151,6 +151,9 @@ Das Feld muss angelegt sein, bevor der Dispatcher aus dem Quelltext nach n8n üb
 | retry_cycle_windows | 0+1,1+2,0+2 (Standard im Code) | Fensterpaar je Zyklus für den ersten und zweiten Versuch eines Tages |
 | callback_default_time | 10:00 (Standard im Code, Wert bestätigt Denis) | Uhrzeit für einen Rückruf mit Tag oder Woche, aber ohne Uhrzeit (#60) |
 | callback_default_days | 7 (Standard im Code, Wert bestätigt Denis) | Rückruf ohne oder mit ungültiger Zeitangabe: so viele Tage später um `callback_default_time` (#60) |
+| telegram_chat_id | *(leer → nur E-Mail)* | Chat für Alerts (#64, Bot aus #71) |
+| dashboard_url | https://vc.activi.io (Standard im Code) | Link am Ende jeder Alert-Nachricht |
+| alert_max_items | 20 (Standard im Code, 1–50) | Höchstzahl Zeilen je Alert-Nachricht |
 | payment_enabled | *(leer = aus)* | `true` schaltet Rechnungen über Stripe frei (#20) |
 | stripe_tax_rate_id | *(leer → keine Rechnung)* | Stripe-Steuersatz `txr_…` (19 % USt) |
 | zahlungsziel_tage | 14 (Standard im Code, 1–60) | Zahlungsziel der Stripe-Rechnung |

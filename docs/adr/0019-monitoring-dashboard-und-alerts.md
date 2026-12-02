@@ -40,6 +40,19 @@ Gebaut, geprüft und seit 2026-12-01, 22:51 CET auf `https://vc.activi.io` ausge
 - **Schonung der Base:** Airtable erlaubt 5 Anfragen pro Sekunde je Base und sperrt bei Überschreitung 30 Sekunden ([Doku](https://airtable.com/developers/web/api/rate-limits)). Das träfe auch Dispatcher und Agent-Tools. Das Dashboard fragt deshalb nacheinander mit Abstand, speichert 60 Sekunden zwischen und wiederholt nach einem Fehler nicht sofort.
 - **Dieselben Regeln wie der Dispatcher:** „Jetzt wählbar“ und „Wählbetrieb“ sind in `dashboard/src/summary.ts` nachgebaut. Das ist doppelte Logik und muss bei Änderungen am Dispatcher mitgezogen werden (AGENTS.md §6).
 
+## Umsetzung Alerts (Claude, 2026-12-02, Issue #64)
+
+Nur Quelltext, nicht in n8n: Workflow „StepSales – Alert“ (`n8n/workflows/src/alert.ts`). Statt jeden Workflow einzeln an einen Alert-Baustein anzuschließen, **sammelt** er alle 10 Minuten selbst:
+
+- Fehler-Log-Einträge `error`/`critical` ohne „Alert gesendet“ und nicht erledigt (schreiben schon: überfällige Rückrufe, Stripe-Webhook, täglicher Zahlungsabgleich)
+- Kill-Switch vom Fehler-Stopp ausgelöst (`Config.dial_enabled` mit „AUTO-STOP“) – deckt Dispatch-Fehler ab
+- Gmail-Fehler aus „Mail senden“ (Follow-ups `failed` mit `mail_failed`)
+- Anrufe ohne Ergebnis (vom Ergebnisabgleich auf `failed` gesetzt)
+
+Fehlende Einträge schreibt er ins Fehler-Log (Upsert über `Kurztext`), dann geht **eine** Nachricht per E-Mail und Telegram raus. „Alert gesendet“ wird erst nach erfolgreichem Versand über mindestens einen Kanal gesetzt; sonst versucht es der nächste Lauf. Vorteil: bestehende Workflows bleiben unverändert, neue Fehlerquellen brauchen nur einen Fehler-Log-Eintrag.
+
+Noch offen: täglicher Statusbericht (laut Vorschlag oben als geplante Claude-Aufgabe), Telegram-Bot (#71).
+
 ## Konsequenzen
 
 - Stufe 1 liefert schnell eine brauchbare Sicht, ohne vier Schnittstellen zu pflegen; sie zeigt aber nur, was in Airtable ankommt.

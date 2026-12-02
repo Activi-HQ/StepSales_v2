@@ -1,0 +1,127 @@
+"""Alert-Baustein (#64, ADR-0019): Fehler sammeln, einmal melden, erst nach Versand markieren."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from n8n_code import config_rows, extract_js, first_json, load_src, run_node
+
+
+@pytest.fixture(scope="module")
+def src() -> str:
+    return load_src("alert.ts")
+
+
+def _collect(src: str, **nodes: list[dict[str, Any]]) -> list[Any]:
+    base: dict[str, list[dict[str, Any]]] = {
+        "Load config": config_rows(alarm_email="alarm@example.com", telegram_chat_id="-100123"),
+        "Find recent log": [],
+        "Find failed mails": [],
+        "Find calls without result": [],
+    }
+    base.update({k.replace("_", " "): v for k, v in nodes.items()})
+    return run_node(extract_js(src, "Collect alerts"), nodes=base)
+
+
+def test_nothing_new_means_no_output(src: str) -> None:
+    sent = {"id": "recLOG1", "Kurztext": "alt", "Stufe": "error", "Alert gesendet": True}
+    assert _collect(src, Find_recent_log=[sent]) == []
+
+
+def test_unsent_error_is_alerted_once(src: str) -> None:
+    row = {
+        "id": "recLOG1",
+        "Kurztext": "Rückruf überfällig · recA · 2026-11-26T08:00:00.000Z",
+        "Stufe": "error",
+        "Meldung": "seit 30 Min.",
+        "Testdaten": True,
+    }
+    warn = {"id": "recLOG2", "Kurztext": "Rechnung überfällig · in_1", "Stufe": "warn"}
+    done = dict(row, id="recLOG3", Kurztext="erledigt", Erledigt=True)
+    out = first_json(_collect(src, Find_recent_log=[row, warn, done]))
+    assert out["send"] is True
+    assert out["alerted"] == [row["Kurztext"]]
+    assert out["mail_to"] == "alarm@example.com"
+    assert out["telegram_chat"] == "-100123"
+    assert out["subject"] == "StepSales: 1 Fehler"
+    assert "[TEST] Rückruf überfällig" in out["text"]
+    assert out["derived"] == []
+
+
+def test_kill_switch_mail_and_call_failures_become_log_entries(src: str) -> None:
+    cfg = config_rows(alarm_email="alarm@example.com")
+    cfg.append(
+        {
+            "id": "recSW",
+            "Schlüssel": "dial_enabled",
+            "Wert": "false",
+            "Beschreibung": "Kill-Switch. AUTO-STOP 26.11.2026 10:02: Dispatcher / x: 503",
+        }
+    )
+    out = first_json(
+        _collect(
+            src,
+            Load_config=cfg,
+            Find_failed_mails=[
+                {"id": "recFU1", "FU-ID": "call-1:send_followup:3", "Fehler": "mail_failed: quota"}
+            ],
+            Find_calls_without_result=[{"id": "recC1", "Call-ID": "call-2", "Lead": ["recL"]}],
+        )
+    )
+    kinds = {d["Kurztext"]: d for d in out["derived"]}
+    assert set(kinds) == {
+        "Kill-Switch ausgelöst · 26.11.2026 10:02",
+        "Mail fehlgeschlagen · call-1:send_followup:3",
+        "Anruf ohne Ergebnis · call-2",
+    }
+    assert kinds["Kill-Switch ausgelöst · 26.11.2026 10:02"]["Stufe"] == "critical"
+    assert kinds["Anruf ohne Ergebnis · call-2"]["Lead-ID"] == "recL"
+    assert out["subject"] == "StepSales: 3 Fehler (1 kritisch)"
+    assert out["mail_to"] == "alarm@example.com"
+
+
+def test_known_derived_entry_is_not_repeated(src: str) -> None:
+    known = {
+        "id": "recLOG1",
+        "Kurztext": "Anruf ohne Ergebnis · call-2",
+        "Stufe": "error",
+        "Alert gesendet": True,
+    }
+    out = _collect(
+        src,
+        Find_recent_log=[known],
+        Find_calls_without_result=[{"id": "recC1", "Call-ID": "call-2"}],
+    )
+    assert out == []
+
+
+def test_long_lists_are_capped(src: str) -> None:
+    rows = [{"id": f"recLOG{i}", "Kurztext": f"Fehler {i}", "Stufe": "error"} for i in range(25)]
+    out = first_json(_collect(src, Find_recent_log=rows))
+    assert len(out["alerted"]) == 25
+    assert "… und 5 weitere im Fehler-Log." in out["text"]
+
+
+def _mark(src: str, mail: dict[str, Any], tg: dict[str, Any] | None) -> list[Any]:
+    nodes = {
+        "Collect alerts": [{"alerted": ["A", "B"]}],
+        "Send alert mail": [mail],
+        "Send alert Telegram": [tg or {}],
+    }
+    return run_node(
+        extract_js(src, "Mark sent payload"),
+        nodes=nodes,
+        executed={"Send alert Telegram": tg is not None},
+    )
+
+
+def test_marked_only_after_successful_send(src: str) -> None:
+    out = _mark(src, {"id": "m1"}, None)
+    assert [i["json"] for i in out] == [
+        {"Kurztext": "A", "Alert gesendet": True},
+        {"Kurztext": "B", "Alert gesendet": True},
+    ]
+    assert len(_mark(src, {"error": "quota"}, {"ok": True})) == 2
+    with pytest.raises(RuntimeError, match="weder per Mail noch per Telegram"):
+        _mark(src, {"error": "quota"}, {"error": "bot blocked"})
