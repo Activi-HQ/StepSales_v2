@@ -8,6 +8,7 @@ Betriebsanleitungen. Werden mit den jeweiligen Stufen angelegt:
 | [`deploy.md`](deploy.md) | 4 ✓ (Web-Test) | Agent auf LiveKit Cloud deployen, prüfen, Rollback-Befehle |
 | [`dashboard.md`](dashboard.md) | – ✓ (einmal ausgeführt, 2026-12-01) | Dashboard deployen, Cloudflare Access einrichten, Störungen, Rollback |
 | `rollback.md` | 4 | Vorherige Agent-Version wiederherstellen |
+| [`stripe-test.md`](stripe-test.md) | 5 | Stripe-Zahlung im Testmodus einrichten und prüfen (#20) |
 | `incident.md` | 4 | Vorgehen bei Fehlanrufen, falschen Zahlungen, Datenpannen |
 
 Jedes Runbook: Auslöser · Schritte · Kontrolle danach · Eskalation.
