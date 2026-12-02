@@ -1,0 +1,219 @@
+import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n8n/workflow-sdk';
+
+// „StepSales – Alert“ (#64, ADR-0019). Nur Quelltext, in n8n noch nicht angelegt.
+// Sammelt alle 10 Min. Fehler aus Fehler-Log, Follow-ups, Anrufe und Config, schreibt fehlende
+// Einträge ins Fehler-Log und meldet neue error/critical per E-Mail und Telegram (eine Nachricht je Lauf).
+
+const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
+const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
+const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
+const T_FU = { __rl: true, mode: 'id', value: 'tblTnWina3R6xUidx', cachedResultName: 'Follow-ups' };
+const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
+const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
+const LOG_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Kurztext'], schema: [{ id: 'Kurztext', displayName: 'Kurztext', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
+const COND = { caseSensitive: true, leftValue: '', typeValidation: 'strict' };
+
+const every10min = trigger({
+  type: 'n8n-nodes-base.scheduleTrigger',
+  version: 1.4,
+  config: { name: 'Every 10 min', parameters: { rule: { interval: [{ field: 'cronExpression', expression: '*/10 * * * *' }] }, misfirePolicy: 'skip' } },
+  output: [{ json: {} }]
+});
+
+const loadConfig = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Load config', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, options: { fields: ['Schlüssel', 'Wert', 'Beschreibung'] } }, credentials: AT },
+  output: [{ json: { id: 'recCONFIG00000001', 'Schlüssel': 'dial_enabled', 'Wert': 'true' } }]
+});
+
+const findLog = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find recent log', executeOnce: true, alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "OR(AND(NOT({Alert gesendet}), NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical')), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -3, 'days')))", options: { fields: ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Erledigt', 'Testdaten'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
+const findFailedMails = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find failed mails', executeOnce: true, alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FU, returnAll: true, filterByFormula: "AND({Status}='failed', FIND('mail_failed', {Fehler}), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -1, 'days')))", options: { fields: ['FU-ID', 'Fehler', 'Lead', 'Testdaten'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
+const findStaleCalls = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find calls without result', executeOnce: true, alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND({Ergebnis}='failed', FIND('vom Ergebnisabgleich gesetzt', {Zusammenfassung}), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -1, 'days')))", options: { fields: ['Call-ID', 'Start', 'Lead', 'Testdaten'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
+const collect = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Collect alerts',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const rows = (name) => { try { return $(name).all().map((i) => flat(i.json)).filter((r) => r.id); } catch (e) { return []; } };
+const now = DateTime.now().toUTC().toISO();
+const cfg = {};
+rows('Load config').forEach((r) => { if (r['Schlüssel']) cfg[r['Schlüssel']] = r; });
+const log = rows('Find recent log');
+const known = new Set(log.map((r) => r['Kurztext']));
+const derived = [];
+const add = (e) => { if (!known.has(e['Kurztext'])) { known.add(e['Kurztext']); derived.push(Object.assign({ 'Zeit': now, 'Quelle': 'n8n', 'Testdaten': false }, e)); } };
+// Kill-Switch vom Fehler-Stopp ausgelöst
+const sw = cfg.dial_enabled;
+if (sw && String(sw['Wert'] || '').trim() === 'false') {
+  const desc = String(sw['Beschreibung'] || '');
+  const m = desc.match(/AUTO-STOP ([0-9.]+ [0-9]{1,2}:[0-9]{2})/);
+  if (m) add({ 'Kurztext': 'Kill-Switch ausgelöst · ' + m[1], 'Stufe': 'critical', 'Workflow': 'StepSales – Fehler-Stopp', 'Meldung': desc.slice(desc.indexOf('AUTO-STOP'), desc.indexOf('AUTO-STOP') + 450) });
+}
+// Mail-Fehler (Gmail) aus „Mail senden“
+rows('Find failed mails').forEach((f) => add({ 'Kurztext': 'Mail fehlgeschlagen · ' + f['FU-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Mail senden', 'Meldung': String(f['Fehler'] || '').slice(0, 450), 'Lead-ID': (f['Lead'] || [])[0] || '', 'Testdaten': f['Testdaten'] === true }));
+// Anruf ohne Ergebnis (vom Ergebnisabgleich auf failed gesetzt)
+rows('Find calls without result').forEach((c) => add({ 'Kurztext': 'Anruf ohne Ergebnis · ' + c['Call-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Ergebnisabgleich', 'Meldung': 'Agent hat kein Ergebnis gemeldet; Lead zur Prüfung gesperrt.', 'Lead-ID': (c['Lead'] || [])[0] || '', 'Call-ID': c['Call-ID'] || '', 'Testdaten': c['Testdaten'] === true }));
+const pending = log.filter((r) => ['error', 'critical'].includes(r['Stufe']) && r['Alert gesendet'] !== true && r['Erledigt'] !== true);
+const alerts = pending.map((r) => ({ 'Kurztext': r['Kurztext'], 'Stufe': r['Stufe'], 'Workflow': r['Workflow'] || '', 'Meldung': r['Meldung'] || '', 'Testdaten': r['Testdaten'] === true }))
+  .concat(derived.filter((d) => ['error', 'critical'].includes(d['Stufe'])));
+const max = Math.max(1, Math.min(50, Number((cfg.alert_max_items && cfg.alert_max_items['Wert']) || 20)));
+if (!alerts.length && !derived.length) return [];
+const critical = alerts.filter((a) => a['Stufe'] === 'critical').length;
+const lines = alerts.slice(0, max).map((a) => (a['Stufe'] === 'critical' ? '🔴 ' : '🟠 ') + (a['Testdaten'] ? '[TEST] ' : '') + a['Kurztext'] + (a['Meldung'] ? ' – ' + String(a['Meldung']).replace(/\\s+/g, ' ').slice(0, 200) : ''));
+if (alerts.length > max) lines.push('… und ' + (alerts.length - max) + ' weitere im Fehler-Log.');
+const val = (k) => String((cfg[k] && cfg[k]['Wert']) || '').trim();
+const subject = 'StepSales: ' + alerts.length + ' Fehler' + (critical ? ' (' + critical + ' kritisch)' : '');
+const text = subject + '\\n\\n' + lines.join('\\n') + '\\n\\nDashboard: ' + (val('dashboard_url') || 'https://vc.activi.io');
+return [{ json: {
+  send: alerts.length > 0,
+  mail_to: val('alarm_email') || val('absender_adresse'),
+  telegram_chat: val('telegram_chat_id'),
+  subject: subject,
+  text: text,
+  derived: derived,
+  alerted: alerts.map((a) => a['Kurztext']),
+} }];`
+    }
+  },
+  output: [{ json: { send: true, mail_to: 'owner@example.com', telegram_chat: '', subject: 'StepSales: 1 Fehler', text: 'Text', derived: [], alerted: ['x'] } }]
+});
+
+const writeDerivedPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Derived log payload', parameters: { mode: 'runOnceForAllItems', jsCode: `const d = $('Collect alerts').first().json.derived || [];
+return d.length ? d.map((e) => ({ json: e })) : [{ json: { _skip: true } }];` } },
+  output: [{ json: { _skip: true } }]
+});
+
+const hasDerived = ifElse({
+  version: 2.2,
+  config: { name: 'New log entries?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ $json._skip === true }}'), operator: { type: 'boolean', operation: 'false', singleValue: true } }], combinator: 'and' } } }
+});
+
+const writeDerived = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Write new log entries', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT },
+  output: [{ json: { id: 'recLOG00000000001' } }]
+});
+
+const needSend = ifElse({
+  version: 2.2,
+  config: { name: 'Anything to send?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Collect alerts').first().json.send }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+});
+
+const sendMail = node({
+  type: 'n8n-nodes-base.gmail',
+  version: 2.2,
+  config: {
+    name: 'Send alert mail',
+    executeOnce: true,
+    onError: 'continueRegularOutput',
+    parameters: {
+      resource: 'message', operation: 'send', authentication: 'oAuth2',
+      sendTo: expr("{{ $('Collect alerts').first().json.mail_to }}"),
+      subject: expr("{{ $('Collect alerts').first().json.subject }}"),
+      emailType: 'text',
+      message: expr("{{ $('Collect alerts').first().json.text }}"),
+      options: { appendAttribution: false }
+    },
+    credentials: { gmailOAuth2: newCredential('StepSales Gmail') }
+  },
+  output: [{ json: { id: '18c0000000000000' } }]
+});
+
+const hasTelegram = ifElse({
+  version: 2.2,
+  config: { name: 'Telegram configured?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Collect alerts').first().json.telegram_chat }}"), operator: { type: 'string', operation: 'notEmpty', singleValue: true } }], combinator: 'and' } } }
+});
+
+const sendTelegram = node({
+  type: 'n8n-nodes-base.telegram',
+  version: 1.2,
+  config: {
+    name: 'Send alert Telegram',
+    executeOnce: true,
+    onError: 'continueRegularOutput',
+    parameters: {
+      resource: 'message', operation: 'sendMessage',
+      chatId: expr("{{ $('Collect alerts').first().json.telegram_chat }}"),
+      text: expr("{{ $('Collect alerts').first().json.text.slice(0, 4000) }}"),
+      additionalFields: { appendAttribution: false }
+    },
+    credentials: { telegramApi: newCredential('StepSales Telegram') }
+  },
+  output: [{ json: { ok: true } }]
+});
+
+const markPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Mark sent payload',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const ok = (name) => { try { const j = $(name).first().json; return !!j && !j.error; } catch (e) { return false; } };
+const mailOk = ok('Send alert mail');
+const tgOk = $('Send alert Telegram').isExecuted ? ok('Send alert Telegram') : false;
+if (!mailOk && !tgOk) throw new Error('Alert weder per Mail noch per Telegram gesendet');
+return $('Collect alerts').first().json.alerted.map((k) => ({ json: { 'Kurztext': k, 'Alert gesendet': true } }));`
+    }
+  },
+  output: [{ json: { Kurztext: 'x', 'Alert gesendet': true } }]
+});
+
+const markSent = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Mark alerts sent', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT },
+  output: [{ json: { id: 'recLOG00000000001' } }]
+});
+
+const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Gmail-Fehler aus Follow-ups, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Telegram“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
+
+const sendBranch = needSend
+  .onTrue(sendMail.to(hasTelegram
+    .onTrue(sendTelegram.to(markPayload.to(markSent)))
+    .onFalse(markPayload)));
+
+export default workflow('stepsales-alert', 'StepSales – Alert')
+  .add(every10min)
+  .to(loadConfig.to(findLog.to(findFailedMails.to(findStaleCalls.to(collect.to(writeDerivedPayload.to(hasDerived
+    .onTrue(writeDerived.to(sendBranch))
+    .onFalse(sendBranch))))))))
+  .add(note);
