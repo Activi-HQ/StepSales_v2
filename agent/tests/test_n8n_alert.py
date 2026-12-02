@@ -125,3 +125,12 @@ def test_marked_only_after_successful_send(src: str) -> None:
     assert len(_mark(src, {"error": "quota"}, {"ok": True})) == 2
     with pytest.raises(RuntimeError, match="weder per Mail noch per Telegram"):
         _mark(src, {"error": "quota"}, {"error": "bot blocked"})
+
+
+def test_recent_log_window_uses_last_modified(src: str) -> None:
+    # Eine Dauer-Quelle (Kill-Switch bleibt aus) wird per Upsert erneut geschrieben; das ändert nur
+    # die letzte Änderung, nicht die Erstellzeit. Mit CREATED_TIME() käme der Alert alle 10 Min.
+    start = src.index("name: 'Find recent log'")
+    formula = src[start : src.index("options:", start)]
+    assert "LAST_MODIFIED_TIME()" in formula
+    assert "CREATED_TIME()" not in formula

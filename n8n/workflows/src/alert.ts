@@ -32,7 +32,7 @@ const findLog = node({
   version: 2.2,
   config: {
     name: 'Find recent log', executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "OR(AND(NOT({Alert gesendet}), NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical')), IS_AFTER(CREATED_TIME(), DATEADD(NOW(), -3, 'days')))", options: { fields: ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Erledigt', 'Testdaten'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "OR(AND(NOT({Alert gesendet}), NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical')), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -3, 'days')))", options: { fields: ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Erledigt', 'Testdaten'] } },
     credentials: AT
   },
   output: [{ json: {} }]
