@@ -1257,6 +1257,9 @@ def test_outcome_refills_lines_without_blocking_the_agent(agent_tools_src: str) 
     chain = agent_tools_src[agent_tools_src.index("export default workflow(") :]
     # Nur nach gespeichertem Ergebnis, wenn der Lead schon freigegeben ist.
     assert ".add(outcomeUpdateLead)\n  .to(outcomeRefill)" in chain
+    # n8n lehnt eine Gruppe ab, aus deren Mitte eine Kante nach außen führt (#106).
+    groups = chain[chain.index(".group(") :]
+    assert "outcomeRefill" not in groups
     assert "'Reserviert bis': null" in extract_js(agent_tools_src, "Outcome: decide")
 
 

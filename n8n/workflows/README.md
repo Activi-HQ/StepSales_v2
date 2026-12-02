@@ -72,7 +72,7 @@ Verglichen wurde über markante Textstellen je Code-Node, nicht Zeichen für Zei
 
 ## Wiederwahl bei Nichterreichen (ADR-0016, 2026-12-01, #58)
 
-**Achtung, Abweichung:** Quelltext und n8n unterscheiden sich ab hier absichtlich. `src/agent-tools.ts` und `src/dispatcher.ts` enthalten die neue Regel; in n8n läuft bis zur Freigabe des Owners die alte Wellen-Regel.
+Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“). Die alte Wellen-Regel ist damit auch in n8n ersetzt.
 
 „Outcome: decide“ plant nach `no_answer`/`voicemail` über `Leads.Versuche` (Versuche inklusive des laufenden Anrufs):
 
@@ -86,11 +86,11 @@ Verglichen wurde über markante Textstellen je Code-Node, nicht Zeichen für Zei
 
 Fenster je Zyklus: `retry_cycle_windows`, Standard `0+1,1+2,0+2` (Indizes in `retry_slots`). `call_days` und `sperrtage` werden beachtet. Wirksame Obergrenze: das Minimum aus `Config.max_attempts` und `retry_cycles` × 4. Im Dispatcher ändert sich nur der Standard von `max_attempts` (12 statt 5).
 
-Übernahme nach n8n (eigene Freigabe): beide Workflows aus dem Quelltext aktualisieren und im selben Schritt `Config.max_attempts` in Airtable von 5 auf 12 setzen.
+Übernahme nach n8n: erledigt am 2026-12-02, im selben Schritt `Config.max_attempts` in Airtable von 5 auf 12 gesetzt.
 
 ## Rückruf absichern (#60, 2026-12-02)
 
-Nur Quelltext, n8n unverändert und inaktiv.
+Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“); die Workflows sind inaktiv.
 
 - **Agent-Tools, „Outcome: decide“:** `callback_agreed` sperrt den Lead nicht mehr. `callback_iso` darf Zeitpunkt, Tag oder Woche sein; fehlt die Uhrzeit, gilt `Config.callback_default_time` (10:00), fehlt die Angabe, `callback_default_days` (7). Danach wird die Zeit in die Anrufzeiten gelegt. Regeln: [Vertrag](../../docs/contracts/tools-webhook.md#rückruf-log_call_outcome-mit-callback_agreed-60).
 - **Ergebnisabgleich, Gruppe „Überfällige Rückrufe“:** Leads mit `Nächster Schritt = callback_agreed`, deren `Rückruf am` mehr als `callback_overdue_minutes` (30) zurückliegt (max. 7 Tage) und die seitdem nicht gewählt wurden → Eintrag im Fehler-Log (`Stufe = error`, Upsert über `Kurztext`, daher einmal je Lead und Rückrufzeit). Den Alert per Mail/Telegram sendet erst der Baustein aus #64.
@@ -98,7 +98,7 @@ Nur Quelltext, n8n unverändert und inaktiv.
 
 ## Sofort nachfüllen und Obergrenze der Leitungen (ADR-0020, 2026-12-01, #59)
 
-**Achtung, Abweichung:** `src/dispatcher.ts` und `src/agent-tools.ts` enthalten den neuen Stand; in n8n läuft bis zur Freigabe des Owners der alte. Entscheidung und Begründung: [ADR-0020](../../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md).
+Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“). Entscheidung und Begründung: [ADR-0020](../../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md).
 
 | Workflow | Änderung im Quelltext |
 | --- | --- |
@@ -106,19 +106,50 @@ Nur Quelltext, n8n unverändert und inaktiv.
 | Dispatcher | „Gate“: Leitungen = `min(max_parallel_calls, max_parallel_hard_limit)`, Standard-Deckel 3, nie über 20; gibt `started_at` und `settle_seconds` aus |
 | Dispatcher | „Verify and reserve“ schreibt die Kennung `Leads.Reservierung` und reserviert nichts, wenn der Lauf schon zu lange braucht |
 | Dispatcher | neu „Settle“ (Wait), „Re-check kill switch“ (liest `dial_enabled` nach dem Warten erneut) und „Read reservations“ (alle laufenden Reservierungen); „Confirm reservation“ (Code) ersetzt „Read reservation back“ und die Abzweigung „Reservation confirmed?“ |
-| Agent-Tools | neu „Outcome: refill lines“ nach „Outcome: update lead“: startet den Dispatcher, wartet nicht, Fehler ohne Wirkung auf die Antwort |
+| Agent-Tools | neu „Outcome: refill lines“ nach „Outcome: update lead“: startet den Dispatcher, wartet nicht, Fehler ohne Wirkung auf die Antwort. Steht außerhalb der Gruppe `log_call_outcome` |
 
-Geprüft: Tests in `agent/tests/test_n8n_workflows.py` (Deckel, zwei Läufe auf demselben Lead in beiden Schreibreihenfolgen, zwei Läufe auf verschiedenen Leads bei einer Leitung, langsamer Lauf, Stopp während der Wartezeit, Verdrahtung). `validate_workflow` (n8n-MCP, 2026-12-01): Dispatcher-Quelltext gültig, 25 Nodes. Für Agent-Tools wurde nur der neue Node mit seiner Verdrahtung als Ausschnitt validiert, nicht die ganze Datei; die vollständige Validierung gehört zur Übernahme.
+Geprüft: Tests in `agent/tests/test_n8n_workflows.py` (Deckel, zwei Läufe auf demselben Lead in beiden Schreibreihenfolgen, zwei Läufe auf verschiedenen Leads bei einer Leitung, langsamer Lauf, Stopp während der Wartezeit, Verdrahtung). `validate_workflow` (n8n-MCP, 2026-12-01): Dispatcher-Quelltext gültig, 25 Nodes. Für Agent-Tools wurde nur der neue Node mit seiner Verdrahtung als Ausschnitt validiert, nicht die ganze Datei.
 
-Übernahme nach n8n (eigene Freigabe), in dieser Reihenfolge:
+Übernahme nach n8n, Stand 2026-12-02:
 
-1. Airtable: Feld `Leads.Reservierung` (einzeiliger Text) anlegen; `airtable/schema.json` nachziehen. Optional `Config.max_parallel_hard_limit` anlegen (ohne den Schlüssel gilt 3).
-2. Dispatcher aus dem Quelltext aktualisieren. Einstellung „This workflow can be called by“ so setzen, dass Agent-Tools ihn aufrufen darf.
-3. Agent-Tools aus dem Quelltext aktualisieren (vorher die ganze Datei mit `validate_workflow` prüfen).
-4. Die vier Prüfungen aus ADR-0020 („Vor der Aktivierung zu prüfen“) mit Testdaten ausführen und die Laufzeiten der Airtable-Nodes notieren.
-5. Dashboard deployen (eigene Freigabe), damit es dieselbe Leitungszahl zeigt wie der Dispatcher.
+1. Erledigt. Airtable: Feld `Leads.Reservierung` (einzeiliger Text) angelegt; `airtable/schema.json` nachgezogen. `Config.max_parallel_hard_limit` nicht angelegt (es gilt 3).
+2. Erledigt. Dispatcher aus dem Quelltext aktualisiert; nur Agent-Tools darf ihn aufrufen.
+3. Erledigt. Agent-Tools aus dem Quelltext aktualisiert (ohne `validate_workflow` für die ganze Datei, geprüft durch Vergleich nach der Übernahme).
+4. Offen, eigene Freigabe. Die vier Prüfungen aus ADR-0020 („Vor der Aktivierung zu prüfen“) mit Testdaten ausführen und die Laufzeiten der Airtable-Nodes notieren.
+5. Offen, eigene Freigabe. Dashboard deployen, damit es dieselbe Leitungszahl zeigt wie der Dispatcher.
 
-Diese Übernahme lässt sich mit der aus dem Abschnitt „Wiederwahl bei Nichterreichen“ zusammenlegen: beide ändern dieselben zwei Workflows.
+## Stand in n8n (2026-12-02, #106)
+
+Freigabe des Owners im Chat am 2026-12-02 („Übernahme nach n8n: jetzt übernehmen, inaktiv lassen“). Übernommen wurde der Stand von `main` (`46a0211`) für #58, #59 und #60. **Alle Workflows sind inaktiv; es wurde nichts ausgeführt.**
+
+| Workflow | Übernommen (MEZ) | Version in n8n danach | Version davor (Rückfall) |
+| --- | --- | --- | --- |
+| Dispatcher `24V2NkLhWgBrSgWW` | 15:52 | `f14a16ca-b4cb-41a7-b725-b2cb7c4e53be` | `8f45dff1-6073-4266-8343-9412c3baff86` |
+| Ergebnisabgleich `1uidBkcPnCccRKnb` | 15:54 | `49f57433-1aa6-4f7c-bb59-336210902b5a` | `7a9a1f9f-bb79-4375-a26d-ab9e708e8057` |
+| Agent-Tools `RxfOpzUAF6C7yyoa` | 15:55 bis 15:59 | `63c82447-98c0-4b42-bace-8dac5ae8f678` | `efdca2a6-0cc9-46ea-b5d0-6f22f81113ab` |
+
+Dazu in Airtable: Feld `Leads.Reservierung` angelegt (`fldGJ57Jp0pc9xHeb`), `Config.max_attempts` von 5 auf 12.
+
+**Wie übernommen:** nicht als Neuanlage, sondern mit einzelnen Operationen des n8n-MCP (`update_workflow`: Code ersetzen, Nodes und Verbindungen ergänzen). IDs, Webhook-Pfad und zugewiesene Credentials der bestehenden Nodes blieben dadurch erhalten.
+
+**Wie geprüft:** jeden Workflow danach aus n8n gelesen und mit dem Quelltext verglichen.
+
+- Code-Nodes: `jsCode` Zeichen für Zeichen gleich dem Quelltext (Dispatcher 7, Ergebnisabgleich 5, Agent-Tools 19).
+- Node-Namen: gleiche Menge wie im Quelltext (n8n hat zusätzlich die Notiz auf der Arbeitsfläche).
+- Neuer Node „Outcome: refill lines“: Parameter, `onError` und Verbindung gelesen und gleich dem Quelltext.
+- Einstellungen: alle drei inaktiv. Dispatcher darf nur von Agent-Tools aufgerufen werden (`callerPolicy: workflowsFromAList`, `callerIds: RxfOpzUAF6C7yyoa`).
+
+**Nicht geprüft:**
+
+- Kein Lauf in n8n, weder manuell noch mit Testdaten. Die vier Punkte aus [ADR-0020](../../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md) („Vor der Aktivierung zu prüfen“) sind offen.
+- Parameter der Nodes, die keine Code-Nodes sind und bei der Übernahme nicht angefasst wurden (Airtable, If, Switch), wurden nicht Feld für Feld mit dem Quelltext verglichen.
+- `validate_workflow` lief für den Dispatcher-Quelltext (2026-12-01), nicht für die ganze Datei `src/agent-tools.ts`.
+
+**Abweichung gefunden und behoben:** Der Quelltext führte „Outcome: refill lines“ in der Gruppe `log_call_outcome`. n8n lehnt das ab (eine Gruppe braucht genau einen Eingang und einen Ausgang). Der Node steht jetzt in n8n und im Quelltext außerhalb der Gruppe; an Logik und Verbindungen ändert das nichts.
+
+**Credentials, unverändert offen:** Die bei der Übernahme neu angelegten Airtable-Nodes nutzen „StepSales Airtable“. Die älteren Nodes hängen weiter an „Airtable – Lina Outbound“ (Dispatcher 10, Ergebnisabgleich 8, Agent-Tools 17), der Token-Node des Dispatchers an „LiveKit lina-oai“. Umstellen bleibt Schritt 2 der Aktivierung.
+
+**Zurück auf den alten Stand:** in n8n unter „Versionen“ die Version aus der Spalte „Rückfall“ wiederherstellen, alle drei Workflows zusammen, und `Config.max_attempts` wieder auf 5 setzen. Das Feld `Leads.Reservierung` kann bleiben; der alte Dispatcher liest es nicht.
 
 ## Credentials (vom Owner in n8n anzulegen)
 
