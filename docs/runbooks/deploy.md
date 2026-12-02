@@ -2,19 +2,23 @@
 
 **Auslöser:** neue Agent-Version, Secret-Änderung, Wechsel Web-Test → Telefonie.
 
-## Stand (2026-11-26, Issues #26, #28)
+## Stand (2026-12-02, Issues #19, #69, ADR-0021)
 
-| Deployment | Agent-ID | Region | Läuft als | Modus | Config-Datei |
+| Agent | Agent-ID | Region | Rolle | Modus | Config-Datei |
 | --- | --- | --- | --- | --- | --- |
-| eins (Plan-Grenze) | `CA_hsZnEzmbGUk9` | `eu-central` | `stepsales-gptlive` (`STEPSALES_VARIANT=gptlive`, seit 2026-11-26 `STEPSALES_GPTLIVE_BACKEND=openai`) | Web-Test (kein SIP, simulierte Tools) | `agent/livekit.toml` |
+| `stepsales-gptlive` | `CA_hsZnEzmbGUk9` | `eu-central` | Outbound, GPT-Live (`STEPSALES_GPTLIVE_BACKEND=openai`) | Web-Test (kein SIP, simulierte Tools) | `agent/livekit.toml` |
+| `stepsales-inbound` | `CA_ML4PuQ6Ybaw6` | `eu-central` | Inbound, GPT-Live (`STEPSALES_ROLE=inbound`) | Web-Test | `agent/livekit.inbound.toml` |
 
-`lk agent status` zeigt in der Spalte „Name“ weiterhin `stepsales-gemini`, den Namen aus der ersten Anlage. Welchen Agent-Namen der Worker tatsächlich anmeldet, steht im Log `registered worker` (`agent_name`).
+- Beide am 2026-12-02 von `main` deployt (gptlive: Version `FL5FLuwqMDKC`, inbound: `bz9dEz884PzL`), Log `registered worker` mit richtigem `agent_name`.
+- Der frühere Agent `stepsales-gemini` (`CA_gXnn4uWwoxzz`) wurde am 2026-12-02 von Adel gelöscht (Platz für Inbound, ADR-0021). Ein Gemini-Deployment ist bewusst **noch nicht** angelegt.
+- **Inbound** läuft vorerst über LiveKit Inference (kein `OPENAI_API_KEY`). Für den eigenen Key: Key im Dashboard beim Inbound-Agent eintragen, dann `lk agent update-secrets --config livekit.inbound.toml -y --secrets STEPSALES_GPTLIVE_BACKEND=openai`.
+- Bei **jedem** Befehl für Inbound `--config livekit.inbound.toml` angeben; ohne landet er beim Outbound-Agent.
 
 **GPT-Live über eigenen OpenAI-Key ([ADR-0013](../adr/0013-gptlive-direkt-ueber-openai.md)):** `OPENAI_API_KEY` im Dashboard als Secret eintragen, dann `lk agent update-secrets -y --secrets STEPSALES_GPTLIVE_BACKEND=openai`. Zurück: `…=inference`.
 
 **Inference-Guthaben:** Am 2026-11-26 ist das Realtime-Kontingent des Projekts ausgelaufen (`Realtime (sts) credit quota exhausted`, 429). Ohne Guthaben bricht jede Session sofort ab, auch in der Agent Console. Lösung: Plan erhöhen oder auf den nächsten Abrechnungszyklus warten.
 
-**Grenze des LiveKit-Plans:** Das Projekt erlaubt derzeit **1 Agent** (`maximum number of agents reached (1/1)`). Für den A/B-Betrieb mit zwei gleichzeitig laufenden Agents braucht es einen höheren Plan (offener Punkt in `docs/PLAN.md`). Bis dahin lässt sich das eine Deployment zwischen den Varianten umschalten (unten).
+**Grenze des LiveKit-Plans:** Ship-Plan, 2 produktive Agents (beide belegt) und 2 Non-Production-Deployments je Agent ([ADR-0021](../adr/0021-inbound-rolle-und-deployments.md)).
 
 ## Voraussetzungen
 
@@ -60,7 +64,7 @@ Web-Test und SIP-Trunk schließen sich im Code aus (`load_settings` und `_run_ca
 
 ## Rollback
 
-- `lk agent versions` → Version wählen → `lk agent rollback`. Die Optionen zeigt `lk agent rollback --help`.
+- `lk agent versions` → Version wählen → `lk agent rollback --version <Version>` (Pflichtangabe). Ablauf und Eindämmung: [rollback.md](rollback.md).
 - Notfall: `lk agent delete`. Danach ist die Agent-ID weg und es braucht ein neues `create`.
 
 ## Eskalation
