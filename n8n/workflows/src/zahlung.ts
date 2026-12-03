@@ -100,6 +100,7 @@ const taxRate = String(cfg.stripe_tax_rate_id || '');
 if (!/^txr_[A-Za-z0-9]+$/.test(taxRate)) return fail('tax_rate_missing', 'Config.stripe_tax_rate_id fehlt');
 const days = Math.max(1, Math.min(60, Number(cfg.zahlungsziel_tage || 14)));
 const ref = 'SS-' + offer.id + '-' + offer['Angebot-ID'].replace(/[^A-Za-z0-9]/g, '').slice(0, 150);
+const leistung = DateTime.now().setZone(cfg.timezone || 'Europe/Berlin').toFormat('dd.MM.yyyy');
 const brand = cfg.rechnung_fusszeile || 'StepSales, eine Marke der Step2Job GmbH';
 const enc = (pairs) => pairs.map((p) => encodeURIComponent(p[0]) + '=' + encodeURIComponent(String(p[1]))).join('&');
 const meta = [['metadata[stepsales]', '1'], ['metadata[angebot_id]', offer['Angebot-ID']], ['metadata[lead_id]', lead.id], ['metadata[zahlungs_ref]', ref]];
@@ -111,7 +112,7 @@ return [{ json: {
   offer_id: offer.id,
   lead_id: lead.id,
   customer_form: enc([['email', email], ['name', String(lead['Firma'] || '').slice(0, 200)], ['preferred_locales[]', 'de']].concat(meta)),
-  invoice_form: enc([['collection_method', 'send_invoice'], ['days_until_due', days], ['currency', 'eur'], ['auto_advance', 'false'], ['pending_invoice_items_behavior', 'exclude'], ['default_tax_rates[]', taxRate], ['footer', brand], ['description', 'Angebot ' + offer['Angebot-ID']]].concat(meta)),
+  invoice_form: enc([['collection_method', 'send_invoice'], ['days_until_due', days], ['currency', 'eur'], ['auto_advance', 'false'], ['pending_invoice_items_behavior', 'exclude'], ['default_tax_rates[]', taxRate], ['footer', brand], ['description', 'Angebot ' + offer['Angebot-ID']], ['custom_fields[0][name]', 'Leistungsdatum'], ['custom_fields[0][value]', leistung]].concat(meta)),
   item_form: enc([['amount', net], ['currency', 'eur'], ['description', String(cfg.rechnung_position || 'Multiposting-Paket laut Angebot') + ' (' + offer['Angebot-ID'] + ')']]),
 } }];`
     }
