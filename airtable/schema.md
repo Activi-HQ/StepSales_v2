@@ -27,6 +27,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | --- | --- | --- | --- |
 | Leads | `tblaT64e3mBSfULhx` | Firma, Ansprechpartner, Qualifizierung, Status, Wähl-Steuerung | Import (später), n8n Tools, Dispatcher |
 | Pakete | `tblKplkdKcvxC3Lvy` | Verkaufbare Pakete, Preise, Rabattgrenze | Owner (manuell) |
+| Einkaufspreise | `tblsKvhXlbRPNCZA3` | Einkaufspreise je Portal/Leistung über Stellencockpit, nur intern | Owner (manuell) |
 | Anrufe | `tblOX9jhoT5mr49jh` | Ein Datensatz je Anrufversuch | Dispatcher, `log_call_outcome` |
 | Angebote | `tblysTSwcnTCjcd9p` | Angebote inkl. serverseitigem Endpreis | `create_offer` |
 | Zahlungen | `tbltUaSlEoArrQpgW` | Stripe-Checkouts, Status | `send_payment_link`, Stripe-Webhook |
@@ -192,7 +193,9 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 
 ## Startdaten
 
-- **Pakete:** MULTI_S 790 €, MULTI_M 1490 €, MULTI_L 2490 € (Preise aus v1), Max Rabatt 10 %, alle `Platzhalter` = an. Leistungen/Portale/Laufzeit offen (Issue #8).
+- **Pakete (Entwurf #8, 2026-12-03):** MULTI_S „Start“ 490 € (30 Tage, 0 % Rabatt), MULTI_M „Plus“ 990 € (30 Tage, max. 10 %), MULTI_L „Pro“ 1790 € (60 Tage, max. 10 %). Leistungen, Portale und „Empfehlen wenn“ befüllt. Alle `Platzhalter` = an, bis der Owner die Einkaufspreise eingetragen und die Preise freigegeben hat.
+- **Einkaufspreise:** 5 Zeilen (Basis-Multiposting, Premium-Portal 1 und 2, Social Media, Anzeigentext-Optimierung), je mit Link auf die Pakete, die sie enthalten. `Einkaufspreis netto` leer, trägt der Owner aus Stellencockpit ein.
+- **Pakete, interne Felder:** `Einkauf netto` (Rollup: Summe der verknüpften Einkaufspreise) und `Marge bei Max-Rabatt` (Listenpreis × (1 − Max Rabatt) − Einkauf; leer ohne Einkaufspreis). Agent, Mails und Dashboard lesen diese Felder nicht.
 - **Mail-Vorlagen:** 10 deutsche Entwürfe (offer, recap, material, fu1–fu3, payment_link, payment_confirmation, post_sale_request, appointment_confirmation), frei editierbar.
 - **Leads:** 3 fiktive Test-Leads („TEST …“, `@example.com`, ohne Telefonnummer, `Wählbar` = aus, `Testdaten` = an). Für Testanrufe interne Testnummern eintragen.
 
