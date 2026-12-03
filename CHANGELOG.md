@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- Alert und Tagesbericht in n8n aktiviert (2026-12-03, #64): Test Exec 121335 (Mail + Telegram) und 121271. README-Status nachgezogen.
 - Mail senden (#117, #118, #110): Reply-To aus `Config.reply_to` (= info@stepsales.net). In n8n alle 8 Airtable-Nodes von „Airtable – Lina Outbound“ auf „StepSales Airtable“ umgestellt. `Config.absender_adresse` = noreply@stepsales.net. Versand jetzt über die Gmail-API (`messages/send`, eigener MIME-Aufbau im Node „Build MIME“), weil der Gmail-Node kein From setzen kann: From = `absender_adresse` (Gmail „Senden als“), fehlt sie → `sender_missing`. Google-OAuth-App „StepSales n8n“ auf Internal, Workspace-Nutzer versand@activi-ai.dev angelegt (sendet als noreply@stepsales.net). 1 Test.
 - Zahlung (#20): Stripe-Rechnung trägt das Zusatzfeld „Leistungsdatum“ (Rechnungsdatum, Europe/Berlin), Pflichtangabe nach § 14 Abs. 4 Nr. 6 UStG. In n8n übernommen.
 - Zahlung (#20) in n8n angelegt: `w3giwJuK4l2xNV4D` (inaktiv, Credentials „StepSales Airtable“ und „StepSales Stripe Test“). Der Stripe-Webhook prüft die Echtheit jetzt per Abfrage des Events bei Stripe (`GET /v1/events/{id}`) statt per Signatur: kein `STRIPE_WEBHOOK_SECRET`, kein `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, kein `$env` (`require('crypto')` ist in n8n-Code-Nodes gesperrt). Config neu: `payment_enabled=false`, `stripe_tax_rate_id`, `zahlungsziel_tage=14`. Testfall 8 (erfundene Event-ID → 400) live bestanden (Ausführung 121133).
