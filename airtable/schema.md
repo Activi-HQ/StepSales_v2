@@ -158,7 +158,7 @@ Das Feld wurde vor der Übernahme des Dispatchers nach n8n angelegt; `schema.jso
 | payment_enabled | *(leer = aus)* | `true` schaltet Rechnungen über Stripe frei (#20) |
 | stripe_tax_rate_id | *(leer → keine Rechnung)* | Stripe-Steuersatz `txr_…` (19 % USt) |
 | zahlungsziel_tage | 14 (Standard im Code, 1–60) | Zahlungsziel der Stripe-Rechnung |
-| rechnung_fusszeile | „StepSales, eine Marke der Step2Job GmbH“ / „Step2Job GmbH · Sitz: Berlin · Amtsgericht Charlottenburg · HRB 271820 B“ / „Fragen zur Rechnung: info@stepsales.net“ (gesetzt 2026-12-03, #66) | Fußzeile der Rechnung; USt-IdNr. kommt aus dem Stripe-Konto (#70) |
+| rechnung_fusszeile | „StepSales, eine Marke der Step2Job GmbH“ / „Step2Job GmbH · Sitz: Berlin · Geschäftsführerin: Arnela Selmanovic · Amtsgericht Charlottenburg · HRB 271820 B“ / „Fragen zur Rechnung: info@stepsales.net“ (gesetzt 2026-12-03, #66) | Fußzeile der Rechnung; USt-IdNr. kommt aus dem Stripe-Konto (#70) |
 | rechnung_position | Multiposting Stellenanzeige laut Angebot (gesetzt 2026-12-03, #66) | Positionstext der Rechnung |
 | callback_overdue_minutes | 30 (Standard im Code, min. 5) | Ab so vielen Minuten Verspätung ohne Wählversuch schreibt der Ergebnisabgleich einen Fehler-Log-Eintrag (#60) |
 | retry_min_gap_minutes | 90 (Standard im Code) | Mindestabstand zwischen den zwei Versuchen eines Tages |
@@ -174,7 +174,7 @@ Das Feld wurde vor der Übernahme des Dispatchers nach n8n angelegt; `schema.jso
 | mail_dienst | gmail | ADR-0010 |
 | absender_name | Lena Berger \| StepSales | |
 | absender_adresse | *(Adresse des Owners, steht nur in Airtable)* | Issue #1 |
-| mail_signatur | „—“ / „E-Mail: info@stepsales.net“ / „Step2Job GmbH · Sitz: Berlin“ / „Registergericht: Amtsgericht Charlottenburg · HRB 271820 B“ (gesetzt 2026-12-03, #66) | Pflichtangaben nach § 35a GmbHG; **Geschäftsführer fehlt noch**. Leer → Versand blockiert |
+| mail_signatur | „—“ / „E-Mail: info@stepsales.net“ / „Step2Job GmbH · Sitz: Berlin“ / „Geschäftsführerin: Arnela Selmanovic“ / „Registergericht: Amtsgericht Charlottenburg · HRB 271820 B“ (gesetzt 2026-12-03, #66) | Pflichtangaben nach § 35a GmbHG. Leer → Versand blockiert |
 | mail_bcc_intern | *(leer)* | optional |
 | reply_to | info@stepsales.net | Reply-To aller Mails aus „Mail senden“ (#117, #118); leer = kein Reply-To |
 | kalender_dienst | google_calendar | ADR-0010 |
