@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #110 Prüfungen 1 und 2 (ADR-0020) mit Wegwerf-Workflows gleichen Aufbaus: Fehler im nicht abgewarteten Sub-Workflow startet den Error-Workflow; ein unveröffentlichter Dispatcher wird im echten Lauf nicht gestartet. Fehler-Stopp veröffentlicht und als Error-Workflow am Dispatcher gesetzt. README (Teil 2), ADR-0020 und Kill-Switch-Runbook nachgezogen. Offen: Punkt 4.
 - Texte (#66): `Config.mail_signatur`, `rechnung_fusszeile`, `rechnung_position` gesetzt (Marke „StepSales, eine Marke der Step2Job GmbH“, Sitz Berlin, Geschäftsführerin Arnela Selmanovic, AG Charlottenburg HRB 271820 B, info@stepsales.net). Alle 11 Mail-Vorlagen und der Agent-Prompt nennen Marke und Firma bereits einheitlich. Offen: USt-IdNr. (#70).
 - Alert und Tagesbericht in n8n aktiviert (2026-12-03, #64): Test Exec 121335 (Mail + Telegram) und 121271. README-Status nachgezogen.
 - Mail senden (#117, #118, #110): Reply-To aus `Config.reply_to` (= info@stepsales.net). In n8n alle 8 Airtable-Nodes von „Airtable – Lina Outbound“ auf „StepSales Airtable“ umgestellt. `Config.absender_adresse` = noreply@stepsales.net. Versand jetzt über die Gmail-API (`messages/send`, eigener MIME-Aufbau im Node „Build MIME“), weil der Gmail-Node kein From setzen kann: From = `absender_adresse` (Gmail „Senden als“), fehlt sie → `sender_missing`. Google-OAuth-App „StepSales n8n“ auf Internal, Workspace-Nutzer versand@activi-ai.dev angelegt (sendet als noreply@stepsales.net). 1 Test.

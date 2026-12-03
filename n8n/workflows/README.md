@@ -182,8 +182,8 @@ Danach: `Nächster Versuch` und `Slot` des Test-Leads wieder geleert. Die Zeile 
 
 | Punkt | Stand |
 | --- | --- |
-| 1 Error-Workflow im Sofort-Lauf | **offen.** Der Fehler-Stopp lässt sich nicht veröffentlichen, solange „Alert owner“ keine Gmail-Credential hat, und n8n trägt einen unveröffentlichten Workflow nicht als Error-Workflow ein |
-| 2 Unveröffentlichter Dispatcher | **nur für den manuellen Lauf beantwortet:** Dort startet der Sofort-Lauf den unveröffentlichten Dispatcher. Für einen echten Lauf (veröffentlichte Agent-Tools) offen, weil Agent-Tools sich nicht veröffentlichen lässt, solange „Appointment: calendar event“ keine Google-Calendar-Credential hat |
+| 1 Error-Workflow im Sofort-Lauf | **erfüllt am 2026-12-03, siehe Teil 2.** Stand 2026-12-02: offen. Der Fehler-Stopp lässt sich nicht veröffentlichen, solange „Alert owner“ keine Gmail-Credential hat, und n8n trägt einen unveröffentlichten Workflow nicht als Error-Workflow ein |
+| 2 Unveröffentlichter Dispatcher | **beantwortet am 2026-12-03, siehe Teil 2.** Stand 2026-12-02: nur für den manuellen Lauf beantwortet: Dort startet der Sofort-Lauf den unveröffentlichten Dispatcher. Für einen echten Lauf (veröffentlichte Agent-Tools) offen, weil Agent-Tools sich nicht veröffentlichen lässt, solange „Appointment: calendar event“ keine Google-Calendar-Credential hat |
 | 3 Aufrufrecht | **erfüllt.** Agent-Tools durfte den Dispatcher aufrufen (`callerPolicy: workflowsFromAList`) |
 | 4 Zwei gleichzeitige Läufe | **offen.** Braucht die LiveKit-Credential für StepSales, `Config.livekit_api_key` und ein Ziel für den Testanruf |
 
@@ -194,6 +194,28 @@ Danach: `Nächster Versuch` und `Slot` des Test-Leads wieder geleert. Die Zeile 
 - Das Fenster im „Gate“ endet 15 Minuten vor `call_window_end`. Nach 16:45 Uhr hört der Dispatcher auch bei `dial_enabled` = `true` ohne Fehler auf, noch vor der Prüfung von `livekit_api_key`.
 - Über den n8n-MCP lässt sich Agent-Tools manuell starten, ohne das Webhook-Secret zu kennen. Das betrifft nur angemeldete Nutzer von n8n, nicht die öffentliche Adresse.
 - In n8n vorhanden: „StepSales Airtable“, „StepSales Tools Secret“, „StepSales Alerts (Telegram)“. Es fehlen: „StepSales Gmail“, „StepSales Google Calendar“, „StepSales LiveKit (Dispatcher)“.
+
+## Prüfungen vor der Aktivierung, Teil 2 (2026-12-03, #110)
+
+Freigabe: Adel im Chat am 2026-12-03 („Hajmo sad #110“), im Rahmen der Freigabe vom 2026-12-02. Agent-Tools lässt sich weiter nicht veröffentlichen (Google-Calendar-Credential fehlt). Punkte 1 und 2 wurden deshalb mit drei Wegwerf-Workflows im **gleichen Aufbau** geprüft: veröffentlichter Webhook-Workflow → „Execute Workflow“ mit `waitForSubWorkflow: false` → Sub-Workflow mit Error-Workflow. Danach archiviert. Kein StepSales-Workflow hat gewählt oder Mails an Kunden geschickt; `Config.dial_enabled` blieb `false`.
+
+| Prüfung | Ausführungen | Ergebnis |
+| --- | --- | --- |
+| 1 Error-Workflow im Sofort-Lauf | Parent 121379, Sub 121380 (error, Modus `integrated`), Error-Workflow 121381 (Modus `error`) | **erfüllt.** Ein Fehler im nicht abgewarteten Sub-Workflow startet dessen Error-Workflow |
+| 2 Unveröffentlichter Dispatcher | Parent 121383, 121384 (error) | **beantwortet:** Im echten Lauf startet n8n einen unveröffentlichten Sub-Workflow **nicht** („Workflow is not active and cannot be executed.“). Der Aufrufer läuft auf einen Fehler |
+| — Veröffentlichen | — | n8n lässt einen Workflow, der einen unveröffentlichten Sub-Workflow aufruft, gar nicht erst veröffentlichen („Please publish all referenced sub-workflows first“) |
+
+**Geändert (bleibt so):**
+
+- „StepSales – Fehler-Stopp“ `uXKc4PcGND3EImxI` veröffentlicht (Version `31a12aa6-69b4-4681-b961-9a51ea99c148`). Er läuft nur bei einem Fehler eines Workflows, der ihn als Error-Workflow hat. Gmail-Credential seit #118 vorhanden.
+- Dispatcher `24V2NkLhWgBrSgWW`: Error-Workflow = Fehler-Stopp. Dispatcher bleibt unveröffentlicht.
+
+**Folgen:**
+
+- „Dispatcher deaktivieren“ stoppt auch den Sofort-Lauf aus Agent-Tools. Die Antwort an den Agenten geht vorher raus („Respond“ läuft vor „Outcome: refill lines“); der Agent-Tools-Lauf endet danach mit Fehler. Agent-Tools hat keinen Error-Workflow, löst also keinen Fehler-Stopp aus.
+- Reihenfolge bei der Aktivierung: erst Dispatcher, dann Agent-Tools veröffentlichen (n8n erzwingt das).
+
+Offen bleibt Punkt 4 (zwei gleichzeitige Läufe): braucht „StepSales LiveKit (Dispatcher)“, `Config.livekit_api_key` und ein Ziel für den Testanruf.
 
 ## Credentials (vom Owner in n8n anzulegen)
 
