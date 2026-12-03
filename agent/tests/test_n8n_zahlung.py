@@ -87,6 +87,8 @@ def test_invoice_request_has_deadline_tax_brand_and_net_amount(src: str) -> None
     assert inv["footer"] == ["StepSales, eine Marke der Step2Job GmbH"]
     assert inv["metadata[stepsales]"] == ["1"]
     assert inv["metadata[angebot_id]"] == [OFFER["Angebot-ID"]]
+    assert inv["custom_fields[0][name]"] == ["Leistungsdatum"]
+    assert inv["custom_fields[0][value]"] == ["26.11.2026"]  # § 14 Abs. 4 Nr. 6 UStG
     item = parse_qs(out["item_form"])
     assert item["amount"] == ["149000"]
     assert parse_qs(out["customer_form"])["email"] == ["kunde@example.com"]
