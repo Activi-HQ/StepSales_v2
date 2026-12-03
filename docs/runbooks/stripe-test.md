@@ -15,16 +15,11 @@ Für Denis. Ziel: der Workflow „StepSales – Zahlung“ läuft einmal komplet
 
 1. Credentials → neu → Typ **Stripe API** → Name genau **StepSales Stripe** → `sk_test_…` einfügen.
 2. Workflow aus `n8n/workflows/src/zahlung.ts` anlegen (Claude macht das auf Zuruf: `validate_workflow` → `create_workflow_from_code`), Credentials „StepSales Stripe“ und „StepSales Airtable“ zuweisen.
-3. Server-Umgebung von n8n (Admin des Servers):
-   - `NODE_FUNCTION_ALLOW_BUILTIN=crypto` (für die Signaturprüfung)
-   - `STRIPE_WEBHOOK_SECRET=whsec_…` (aus Schritt 3.2)
-   - Zugriff auf `$env` in Code-Nodes erlaubt (`N8N_BLOCK_ENV_ACCESS_IN_NODE=false`)
-   - n8n neu starten.
+3. **Keine Server-Variablen nötig** (seit 2026-12-03): der Workflow prüft die Echtheit eines Webhooks, indem er das Event mit dem eigenen API-Schlüssel bei Stripe abfragt (`GET /v1/events/{id}`). Ein Webhook-Secret (`whsec_…`) wird nicht gebraucht.
 
 ## 3. Webhook in Stripe
 
 1. Entwickler → Webhooks → Endpunkt hinzufügen: `https://n8n.activi.io/webhook/stepsales-stripe`, Ereignis **`invoice.paid`**.
-2. Signing secret `whsec_…` kopieren → in n8n-Umgebung als `STRIPE_WEBHOOK_SECRET` (siehe 2.3).
 3. Workflow in n8n aktivieren (nur Testmodus-Schlüssel hinterlegt!).
 
 ## 4. Airtable Config
@@ -48,10 +43,10 @@ Mit einem **Testdaten-Lead** und einem Angebot im Status `sent`:
 | 5 | In Stripe beim Webhook-Ereignis „Erneut senden“ | nichts ändert sich (Idempotenz) |
 | 6 | Zweite Rechnung erzeugen, in Stripe „Als bezahlt markieren (außerhalb von Stripe)“ | `paid`, `Methode = bank_transfer` |
 | 7 | Dritte Rechnung mit `zahlungsziel_tage = 1`, nicht zahlen, nächster Werktag 08:30 | Fehler-Log „Rechnung überfällig“ |
-| 8 | Webhook mit falschem Secret aufrufen (z. B. curl ohne Signatur) | HTTP 400 |
+| 8 | Webhook mit erfundener Event-ID aufrufen (z. B. `{"id":"evt_FAKE00000000001"}`) | HTTP 400 `event_not_found` |
 
 Ergebnis je Zeile ins Issue schreiben. Danach `payment_enabled` wieder auf `false`, bis Live freigegeben ist.
 
 ## Live-Modus
 
-Erst nach erfolgreichem Test und „bestätige“ von Denis: Live-Schlüssel, neuer Webhook-Endpunkt im Live-Modus, neues `STRIPE_WEBHOOK_SECRET`.
+Erst nach erfolgreichem Test und „bestätige“ von Denis: Live-Schlüssel als eigenes Credential („StepSales Stripe Live“), neuer Webhook-Endpunkt im Live-Modus.

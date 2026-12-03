@@ -1,6 +1,6 @@
 import { workflow, node, trigger, ifElse, switchCase, newCredential, expr, sticky } from '@n8n/workflow-sdk';
 
-// „StepSales – Zahlung“ (#20, ADR-0006, ADR-0018). Nur Quelltext, in n8n noch nicht angelegt.
+// „StepSales – Zahlung“ (#20, ADR-0006, ADR-0018). Webhook-Echtheit per Abfrage des Events bei Stripe (kein Webhook-Secret, keine Server-Variablen).
 // Vertrag: docs/contracts/zahlung.md
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
@@ -265,7 +265,7 @@ const invReply = node({
 });
 
 // =====================================================================
-// B) Stripe-Webhook: Signatur, Betrag, Idempotenz – einziger Weg zu „paid“
+// B) Stripe-Webhook: Echtheit per Abfrage bei Stripe, Betrag, Idempotenz – einziger Weg zu „paid“
 // =====================================================================
 
 const stripeWebhook = trigger({
@@ -273,41 +273,61 @@ const stripeWebhook = trigger({
   version: 2.2,
   config: {
     name: 'Stripe event',
-    parameters: { httpMethod: 'POST', path: 'stepsales-stripe', authentication: 'none', responseMode: 'responseNode', options: { rawBody: true } }
+    parameters: { httpMethod: 'POST', path: 'stepsales-stripe', authentication: 'none', responseMode: 'responseNode', options: {} }
   },
-  output: [{ json: { headers: { 'stripe-signature': 't=1764147600,v1=abc' }, body: {} } }]
+  output: [{ json: { headers: {}, body: { id: 'evt_TEST000000001' } } }]
+});
+
+const parseEvent = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Parse event',
+    notes: 'Nimmt nur die Event-ID aus dem Aufruf. Inhalt wird nicht vertraut: "Verify event" holt das Event direkt bei Stripe ab.',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const body = $input.first().json.body || {};
+const id = typeof body.id === 'string' ? body.id : '';
+if (!/^evt_[A-Za-z0-9]{8,64}$/.test(id)) return [{ json: { ok: false, reason: 'event_id_invalid' } }];
+return [{ json: { ok: true, event_id: id } }];`
+    }
+  },
+  output: [{ json: { ok: true, event_id: 'evt_TEST000000001' } }]
+});
+
+const isParsed = ifElse({
+  version: 2.2,
+  config: { name: 'Event id ok?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json.ok }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+});
+
+const fetchEvent = node({
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.2,
+  config: {
+    name: 'Stripe: fetch event',
+    notes: 'Echtheit statt Signatur: das Event wird mit dem eigenen API-Schlüssel bei Stripe abgefragt. Gefälschte IDs gibt es dort nicht (404).',
+    parameters: {
+      method: 'GET', url: expr("https://api.stripe.com/v1/events/{{ $json.event_id }}"), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
+      options: { response: { response: { fullResponse: true, neverError: true } } }
+    },
+    credentials: STRIPE
+  },
+  output: [{ json: { statusCode: 200, body: { id: 'evt_TEST000000001', type: 'invoice.paid', livemode: false, data: { object: { id: 'in_TEST000000001', amount_paid: 177310, currency: 'eur' } } } } }]
 });
 
 const verify = node({
   type: 'n8n-nodes-base.code',
   version: 2,
   config: {
-    name: 'Verify signature',
-    notes: 'Stripe-Signatur (HMAC-SHA256 über t + "." + Rohdaten, Toleranz 300 s). Secret aus $env.STRIPE_WEBHOOK_SECRET. Braucht NODE_FUNCTION_ALLOW_BUILTIN=crypto.',
+    name: 'Verify event',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const crypto = require('crypto');
-const bad = (m) => [{ json: { valid: false, reason: m } }];
-const secret = String(($env && $env.STRIPE_WEBHOOK_SECRET) || '');
-if (!/^whsec_/.test(secret)) return bad('secret_missing');
-const item = $input.first();
-const headers = item.json.headers || {};
-const sig = String(headers['stripe-signature'] || '');
-let raw = '';
-try { raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8'); } catch (e) { raw = ''; }
-if (!raw) return bad('raw_body_missing');
-const parts = {};
-sig.split(',').forEach((kv) => { const i = kv.indexOf('='); if (i > 0) { const k = kv.slice(0, i).trim(); (parts[k] = parts[k] || []).push(kv.slice(i + 1).trim()); } });
-const t = Number((parts.t || [])[0]);
-if (!Number.isInteger(t)) return bad('timestamp_missing');
-if (Math.abs(DateTime.now().toSeconds() - t) > 300) return bad('timestamp_out_of_tolerance');
-const expected = crypto.createHmac('sha256', secret).update(t + '.' + raw, 'utf8').digest('hex');
-const exp = Buffer.from(expected, 'hex');
-const ok = (parts.v1 || []).some((v) => { const b = Buffer.from(v, 'hex'); return b.length === exp.length && crypto.timingSafeEqual(b, exp); });
-if (!ok) return bad('signature_mismatch');
-let event;
-try { event = JSON.parse(raw); } catch (e) { return bad('json_invalid'); }
-if (!event || typeof event.id !== 'string' || !event.data || !event.data.object) return bad('event_invalid');
+      jsCode: `const bad = (m) => [{ json: { valid: false, reason: m } }];
+const want = $('Parse event').first().json.event_id;
+const res = $input.first().json || {};
+if (res.statusCode !== 200) return bad('event_not_found');
+const event = res.body || {};
+if (event.id !== want || !event.data || !event.data.object) return bad('event_invalid');
 return [{ json: { valid: true, event_id: event.id, type: event.type, livemode: event.livemode === true, object: event.data.object } }];`
     }
   },
@@ -316,7 +336,7 @@ return [{ json: { valid: true, event_id: event.id, type: event.type, livemode: e
 
 const isVerified = ifElse({
   version: 2.2,
-  config: { name: 'Signature valid?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json.valid }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+  config: { name: 'Event valid?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json.valid }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
 });
 
 const respond400 = node({
@@ -341,7 +361,7 @@ const whFindPayment = node({
   version: 2.2,
   config: {
     name: 'Webhook: find payment', executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: false, limit: 2, filterByFormula: expr("{Zahlungs-Ref}='{{ String($('Verify signature').first().json.object.id || '').replace(/[^A-Za-z0-9_]/g, '') }}'") },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: false, limit: 2, filterByFormula: expr("{Zahlungs-Ref}='{{ String($('Verify event').first().json.object.id || '').replace(/[^A-Za-z0-9_]/g, '') }}'") },
     credentials: AT
   },
   output: [{ json: { id: 'recPAY0000000001', 'Zahlungs-Ref': 'in_TEST000000001', 'Betrag erwartet': 1773.1, Status: 'pending', Testdaten: true, Lead: ['recTESTLEAD000001'], Angebot: ['recOFFER000000001'] } }]
@@ -355,7 +375,7 @@ const whDecide = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
-const ev = $('Verify signature').first().json;
+const ev = $('Verify event').first().json;
 const inv = ev.object;
 const found = $('Webhook: find payment').all().map((i) => flat(i.json)).filter((r) => r.id);
 const now = DateTime.now().toUTC().toISO();
@@ -551,7 +571,7 @@ const dailyLog = node({
   config: { name: 'Daily: write log', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
-const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create invoice“: Angebot → Stripe-Rechnung (send_invoice, Zahlungsziel Config.zahlungsziel_tage, Online-Bezahlseite) → Zahlungen pending, Angebot/Lead payment_pending. Nur mit Config.payment_enabled = true.\nB) Webhook /webhook/stepsales-stripe: Signatur (STRIPE_WEBHOOK_SECRET), nur invoice.paid, Betrag = erwartet, Idempotenz über Stripe Event-ID → paid. Einziger Weg zu paid (ADR-0006).\nC) Täglich: überfällige Rechnungen und bezahlte ohne Webhook → Fehler-Log. Bucht nie.', [createInvoice, stripeWebhook, daily], { color: 4 });
+const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create invoice“: Angebot → Stripe-Rechnung (send_invoice, Zahlungsziel Config.zahlungsziel_tage, Online-Bezahlseite) → Zahlungen pending, Angebot/Lead payment_pending. Nur mit Config.payment_enabled = true.\nB) Webhook /webhook/stepsales-stripe: Event wird bei Stripe abgefragt (kein Webhook-Secret nötig), nur invoice.paid, Betrag = erwartet, Idempotenz über Stripe Event-ID → paid. Einziger Weg zu paid (ADR-0006).\nC) Täglich: überfällige Rechnungen und bezahlte ohne Webhook → Fehler-Log. Bucht nie.', [createInvoice, stripeWebhook, daily], { color: 4 });
 
 export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
   .add(createInvoice)
@@ -561,7 +581,8 @@ export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
       .onFalse(invResult)))))))))))
     .onFalse(invReply)))))))
   .add(stripeWebhook)
-  .to(verify.to(isVerified
+  .to(parseEvent.to(isParsed
+    .onTrue(fetchEvent.to(verify.to(isVerified
     .onTrue(isInvoicePaid
       .onTrue(whFindPayment.to(whDecide.to(whRoute
         .onCase(0, whPaymentPayload.to(whUpdatePayment.to(whOfferPayload.to(whUpdateOffer.to(whLeadPayload.to(whUpdateLead.to(whRespond)))))))
@@ -569,6 +590,7 @@ export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
         .onCase(2, whLogPayload.to(whLog.to(whRespond)))
         .onCase(3, whRespond))))
       .onFalse(respondIgnored))
+    .onFalse(respond400))))
     .onFalse(respond400)))
   .add(daily)
   .to(dailyOpen.to(dailyPaid.to(dailyPending.to(dailyBuild.to(dailyLog)))))
