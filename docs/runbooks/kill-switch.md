@@ -15,7 +15,7 @@ Gilt für den n8n-Workflow „StepSales – Dispatcher“ (`24V2NkLhWgBrSgWW`). 
 
 Härter, falls Airtable nicht erreichbar ist: in n8n den Dispatcher deaktivieren (Unpublish).
 
-**Gilt erst nach der Übernahme von #59 nach n8n (Stand 2026-12-01: nicht übernommen):** Der Dispatcher wird dann zusätzlich von „StepSales – Agent-Tools“ nach jedem Anrufende gestartet ([ADR-0020](../adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)). Dieser Lauf prüft `dial_enabled` genauso; Schritt 1 stoppt also beide Wege. Ob ein deaktivierter Dispatcher über diesen Aufruf trotzdem läuft, ist nicht geprüft. Bis das geprüft ist, für den harten Stopp zusätzlich in Agent-Tools den Node „Outcome: refill lines“ deaktivieren.
+**Gilt erst nach der Übernahme von #59 nach n8n (Stand 2026-12-01: nicht übernommen):** Der Dispatcher wird dann zusätzlich von „StepSales – Agent-Tools“ nach jedem Anrufende gestartet ([ADR-0020](../adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)). Dieser Lauf prüft `dial_enabled` genauso; Schritt 1 stoppt also beide Wege. Geprüft am 2026-12-03 (#110): Ein deaktivierter Dispatcher wird über diesen Aufruf **nicht** gestartet; der Agent-Tools-Lauf endet dann mit Fehler, die Antwort an den Agenten ist vorher schon raus. „Dispatcher deaktivieren“ reicht also als harter Stopp.
 
 ## Ursache prüfen
 
