@@ -37,7 +37,7 @@ Antwort: `{"ok": true, "data": {"payment_ref", "invoice_number", "link", "amount
 
 | Schritt | Regel |
 | --- | --- |
-| Signatur | Header `Stripe-Signature`, HMAC-SHA256 über `t + "." + Rohdaten` mit `STRIPE_WEBHOOK_SECRET`, mindestens ein `v1` muss passen, Toleranz 300 s. Sonst 400. |
+| Echtheit | Aus dem Aufruf wird nur `id` (`evt_…`) genommen; das Event wird mit dem eigenen API-Schlüssel bei Stripe abgefragt (`GET /v1/events/{id}`) und nur dessen Inhalt verwendet. Unbekannte ID oder Abweichung → 400. Kein Webhook-Secret nötig. |
 | Ereignis | nur `invoice.paid`; alles andere 200 `ignored` |
 | Zuordnung | genau eine Zahlung mit `Zahlungs-Ref` = Rechnungs-ID, sonst Fehler-Log (error) |
 | Idempotenz | gleiche `Stripe Event-ID` oder Zahlung schon `paid` → 200, nichts geschrieben |

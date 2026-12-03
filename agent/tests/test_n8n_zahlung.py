@@ -1,9 +1,7 @@
-"""Stripe-Zahlung (#20, ADR-0006/0018): Rechnung, Webhook-Signatur, Buchung, täglicher Abgleich."""
+"""Stripe-Zahlung (#20, ADR-0006/0018): Rechnung, Webhook-Echtheit, Buchung, täglicher Abgleich."""
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 from typing import Any
 from urllib.parse import parse_qs
@@ -11,7 +9,6 @@ from urllib.parse import parse_qs
 import pytest
 from n8n_code import config_rows, extract_js, first_json, load_src, run_node
 
-SECRET = "whsec_" + "fiktiv"  # Testwert, kein echtes Stripe-Secret
 NOW_TS = 1795683600  # 2026-11-26T09:00:00Z = NOW aus n8n_code
 OFFER = {
     "id": "recOFFER000000001",
@@ -148,62 +145,48 @@ def _event(**obj: Any) -> str:
     )
 
 
-def _sign(raw: str, ts: int = NOW_TS, secret: str = SECRET) -> str:
-    sig = hmac.new(secret.encode(), f"{ts}.{raw}".encode(), hashlib.sha256).hexdigest()
-    return f"t={ts},v1={sig}"
+def _parse(src: str, body: Any) -> dict[str, Any]:
+    return first_json(run_node(extract_js(src, "Parse event"), input_json={"body": body}))
 
 
-def _verify(src: str, raw: str, header: str, env: dict[str, str] | None = None) -> dict[str, Any]:
+def test_parse_takes_only_event_id(src: str) -> None:
+    assert _parse(src, json.loads(_event())) == {"ok": True, "event_id": "evt_TEST000000001"}
+
+
+@pytest.mark.parametrize("body", [{}, {"id": "in_123"}, {"id": "evt_x'"}, None])
+def test_parse_rejects_bad_id(src: str, body: Any) -> None:
+    assert _parse(src, body) == {"ok": False, "reason": "event_id_invalid"}
+
+
+def _verify(src: str, res: dict[str, Any]) -> dict[str, Any]:
     return first_json(
         run_node(
-            extract_js(src, "Verify signature"),
-            input_json={"headers": {"stripe-signature": header}, "body": {}},
-            env={"STRIPE_WEBHOOK_SECRET": SECRET} if env is None else env,
-            binary={"data": raw},
+            extract_js(src, "Verify event"),
+            input_json=res,
+            nodes={"Parse event": [{"ok": True, "event_id": "evt_TEST000000001"}]},
         )
     )
 
 
-def test_signature_valid(src: str) -> None:
-    raw = _event()
-    out = _verify(src, raw, _sign(raw))
-    assert out["valid"] is True
-    assert out["event_id"] == "evt_TEST000000001"
-    assert out["type"] == "invoice.paid"
+def test_event_from_stripe_is_used(src: str) -> None:
+    out = _verify(src, {"statusCode": 200, "body": json.loads(_event())})
+    assert out["valid"] is True and out["type"] == "invoice.paid"
+    assert out["object"]["id"] == "in_TEST000000001" and out["livemode"] is False
 
 
 @pytest.mark.parametrize(
-    ("case", "reason"),
+    ("res", "reason"),
     [
-        ("tampered", "signature_mismatch"),
-        ("old", "timestamp_out_of_tolerance"),
-        ("wrong_secret", "signature_mismatch"),
-        ("no_secret", "secret_missing"),
-        ("no_header", "timestamp_missing"),
+        ({"statusCode": 404, "body": {"error": {}}}, "event_not_found"),
+        (
+            {"statusCode": 200, "body": dict(json.loads(_event()), id="evt_OTHER0000001")},
+            "event_invalid",
+        ),
+        ({"statusCode": 200, "body": {"id": "evt_TEST000000001"}}, "event_invalid"),
     ],
 )
-def test_signature_rejected(src: str, case: str, reason: str) -> None:
-    raw = _event()
-    header = _sign(raw)
-    env = None
-    if case == "tampered":
-        raw = _event(amount_paid=1)
-    elif case == "old":
-        header = _sign(raw, ts=NOW_TS - 301)
-    elif case == "wrong_secret":
-        header = _sign(raw, secret="whsec_other")
-    elif case == "no_secret":
-        env = {}
-    elif case == "no_header":
-        header = ""
-    out = _verify(src, raw, header, env)
-    assert out == {"valid": False, "reason": reason}
-
-
-def test_signature_accepts_any_of_several_v1(src: str) -> None:
-    raw = _event()
-    good = _sign(raw).split(",v1=")[1]
-    assert _verify(src, raw, f"t={NOW_TS},v1={'0' * 64},v1={good}")["valid"] is True
+def test_event_rejected(src: str, res: dict[str, Any], reason: str) -> None:
+    assert _verify(src, res) == {"valid": False, "reason": reason}
 
 
 def _decide(src: str, payments: list[dict[str, Any]], **obj: Any) -> dict[str, Any]:
@@ -219,7 +202,7 @@ def _decide(src: str, payments: list[dict[str, Any]], **obj: Any) -> dict[str, A
     return first_json(
         run_node(
             extract_js(src, "Webhook: decide"),
-            nodes={"Verify signature": [ev], "Webhook: find payment": payments},
+            nodes={"Verify event": [ev], "Webhook: find payment": payments},
         )
     )
 
@@ -233,6 +216,14 @@ def test_paid_when_amount_matches(src: str) -> None:
     assert out["payment"]["Bezahlt am"] == "2026-11-26T08:59:00.000Z"
     assert out["offer"] == {"id": "recOFFER000000001", "Status": "paid"}
     assert out["lead"] == {"id": "recTESTLEAD000001", "Status": "paid"}
+
+
+def test_external_payment_without_attempt_counts_as_bank_transfer(src: str) -> None:
+    # Neuere Stripe-API: kein paid_out_of_band mehr, extern bezahlt = nie versucht
+    out = _decide(src, [dict(PAY)], attempted=False, attempt_count=0)
+    assert out["payment"]["Methode"] == "bank_transfer"
+    out = _decide(src, [dict(PAY)], attempted=True, attempt_count=1)
+    assert "Methode" not in out["payment"]
 
 
 def test_out_of_band_counts_as_bank_transfer(src: str) -> None:
