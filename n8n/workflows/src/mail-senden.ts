@@ -149,6 +149,7 @@ const render = (text) => String(text || '').replace(/\\{\\{\\s*([a-z0-9_]+)\\s*\
 const subject = render(tpl['Betreff']);
 const body = render(tpl['Text']);
 if (missing.length) return block('placeholder_missing', 'Fehlende Werte: ' + missing.join(', '));
+if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cfg.absender_adresse || '')) return block('sender_missing', 'Config absender_adresse fehlt oder ungültig');
 
 return out('send', {
   'Status': 'sent',
@@ -158,6 +159,7 @@ return out('send', {
   _sender_name: cfg.absender_name || '',
   _bcc: cfg.mail_bcc_intern || '',
   _reply_to: cfg.reply_to || '',
+  _from: cfg.absender_adresse || '',
   _response: { ok: true, data: { fu_id: record['FU-ID'], status: 'sent' } },
 });`
     }
@@ -182,24 +184,53 @@ const routeAction = switchCase({
   }
 });
 
+const buildMime = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Build MIME',
+    notes: 'Baut die Mail selbst, damit From = Config.absender_adresse (Gmail „Senden als“) gilt. Der Gmail-Node kann kein From setzen.',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const r = $('Render mail').first().json;
+const clean = (s) => String(s == null ? '' : s).replace(/[\\r\\n]+/g, ' ').trim();
+const b64 = (s) => Buffer.from(String(s), 'utf8').toString('base64');
+const ascii = (s) => /^[\\x20-\\x7e]*$/.test(s);
+const word = (s) => (ascii(s) ? s : '=?UTF-8?B?' + b64(s) + '?=');
+const name = clean(r._sender_name);
+const from = clean(r._from);
+const display = !name ? '' : ascii(name) ? '"' + name.replace(/["\\\\]/g, '\\\\$&') + '" ' : word(name) + ' ';
+const lines = ['From: ' + display + '<' + from + '>', 'To: ' + clean(r['Empfänger'])];
+if (clean(r._bcc)) lines.push('Bcc: ' + clean(r._bcc));
+if (clean(r._reply_to)) lines.push('Reply-To: ' + clean(r._reply_to));
+lines.push('Subject: ' + word(clean(r._subject)));
+lines.push('MIME-Version: 1.0');
+lines.push('Content-Type: text/plain; charset=UTF-8');
+lines.push('Content-Transfer-Encoding: base64');
+const body = (b64(String(r._body || '')).match(/.{1,76}/g) || []).join('\\r\\n');
+const mime = lines.join('\\r\\n') + '\\r\\n\\r\\n' + body;
+const raw = Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+return [{ json: { raw: raw } }];`
+    }
+  },
+  output: [{ json: { raw: 'RnJvbTo' } }]
+});
+
 const sendGmail = node({
-  type: 'n8n-nodes-base.gmail',
-  version: 2.2,
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.2,
   config: {
     name: 'Send via Gmail',
     onError: 'continueErrorOutput',
     parameters: {
-      resource: 'message', operation: 'send', authentication: 'oAuth2',
-      sendTo: expr("{{ $('Render mail').first().json['Empfänger'] }}"),
-      subject: expr("{{ $('Render mail').first().json._subject }}"),
-      emailType: 'text',
-      message: expr("{{ $('Render mail').first().json._body }}"),
-      options: {
-        appendAttribution: false,
-        senderName: expr("{{ $('Render mail').first().json._sender_name }}"),
-        bccList: expr("{{ $('Render mail').first().json._bcc }}"),
-        replyTo: expr("{{ $('Render mail').first().json._reply_to }}")
-      }
+      method: 'POST',
+      url: 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+      authentication: 'predefinedCredentialType',
+      nodeCredentialType: 'gmailOAuth2',
+      sendBody: true,
+      specifyBody: 'json',
+      jsonBody: expr('{{ JSON.stringify({ raw: $json.raw }) }}'),
+      options: {}
     },
     credentials: { gmailOAuth2: newCredential('StepSales Gmail') }
   },
@@ -212,7 +243,7 @@ const fuColumns = {
   matchingColumns: ['FU-ID'],
   schema: [{ id: 'FU-ID', displayName: 'FU-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }]
 };
-const IGNORE = '_action,_response,_subject,_body,_sender_name,_bcc,_reply_to';
+const IGNORE = '_action,_response,_subject,_body,_sender_name,_bcc,_reply_to,_from';
 
 const prepareClaim = node({
   type: 'n8n-nodes-base.code',
@@ -378,7 +409,7 @@ export default workflow('stepsales-mail-senden', 'StepSales – Mail senden')
   .to(getLead)
   .to(renderMail)
   .to(routeAction
-    .onCase(0, prepareClaim.to(claimFollowup.to(sendGmail.to(saveSent.to(upsertSent.to(resultSent))))))
+    .onCase(0, prepareClaim.to(claimFollowup.to(buildMime.to(sendGmail.to(saveSent.to(upsertSent.to(resultSent)))))))
     .onCase(1, upsertBlocked.to(resultBlocked))
     .onCase(2, resultDone))
   .add(sendGmail.onError(prepareFailed.to(upsertFailed.to(resultFailed))))

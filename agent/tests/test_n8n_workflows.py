@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+
 import json
 import re
 from pathlib import Path
@@ -750,6 +752,8 @@ def test_mail_blocks_missing_signature_and_duplicate_planned(mail_src: str) -> N
                     mail_dienst="gmail",
                     mail_signatur="Lena",
                     reply_to="info@stepsales.net",
+                    absender_adresse="noreply@stepsales.net",
+                    absender_name="Lena Berger | StepSales",
                 ),
                 "Find template": [template],
                 "Find existing follow-up": [],
@@ -759,6 +763,31 @@ def test_mail_blocks_missing_signature_and_duplicate_planned(mail_src: str) -> N
     )
     assert sent["_action"] == "send"
     assert sent["_reply_to"] == "info@stepsales.net"
+    assert sent["_from"] == "noreply@stepsales.net"
+
+    mime_code = extract_js(mail_src, "Build MIME")
+    raw = first_json(run_node(mime_code, nodes={"Render mail": [sent]}))["raw"]
+    msg = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode("utf-8")
+    head, _, body = msg.partition("\r\n\r\n")
+    assert 'From: "Lena Berger | StepSales" <noreply@stepsales.net>' in head
+    assert "Reply-To: info@stepsales.net" in head
+    assert "To: anna@example.invalid" in head
+    assert "Subject: =?UTF-8?B?" in head  # "für" ist nicht ASCII
+    assert "Preis 1.415,50 €" in base64.b64decode(body).decode("utf-8")
+
+    no_sender = first_json(
+        run_node(
+            code,
+            nodes={
+                "Start": [start],
+                "Load config": config_rows(test_mode="true", mail_dienst="gmail", mail_signatur="Lena"),
+                "Find template": [template],
+                "Find existing follow-up": [],
+                "Get lead": [dict(LEAD)],
+            },
+        )
+    )
+    assert no_sender["_response"]["error"]["code"] == "sender_missing"
 
 
 def test_missed_second_call_done_if_held_else_rescheduled(reconcile_src: str) -> None:
