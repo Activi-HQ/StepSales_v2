@@ -230,3 +230,8 @@ def test_collect_answers_text_and_files(src: str) -> None:
     assert out["files"] == ["q2_0"]
     assert out["text"] == "Stellentitel:\nKoch (m/w/d)\n\nLogo:\nlogo.png\n\nGehalt:\n–"
     assert out["sub"]["Status"] == "eingereicht" and out["sub"]["id"] == "recSUB"
+
+
+def test_submission_without_token_is_ignored(src: str) -> None:
+    out = _plan(src, Find_submissions=[_sub(Token=""), _sub(id="recSUB2", Token="TEST")])
+    assert out["mails"] == [] and out["logs"] == []

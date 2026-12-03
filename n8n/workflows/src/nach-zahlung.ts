@@ -113,6 +113,7 @@ rows('Find paid payments').forEach((p) => {
 });
 const ageDays = (iso) => iso ? now.diff(DateTime.fromISO(iso), 'days').days : 0;
 subs.forEach((s) => {
+  if (!/^[a-f0-9]{16,64}$/.test(String(s['Token'] || ''))) return; // von Hand angelegt ohne Token: nicht anfassen
   const leadId = (s['Lead'] || [])[0];
   const lead = leads[leadId];
   const test = s['Testdaten'] === true;
