@@ -51,7 +51,12 @@ Nur Quelltext, nicht in n8n: Workflow „StepSales – Alert“ (`n8n/workflows/
 
 Fehlende Einträge schreibt er ins Fehler-Log (Upsert über `Kurztext`), dann geht **eine** Nachricht per E-Mail und Telegram raus. „Alert gesendet“ wird erst nach erfolgreichem Versand über mindestens einen Kanal gesetzt; sonst versucht es der nächste Lauf. Vorteil: bestehende Workflows bleiben unverändert, neue Fehlerquellen brauchen nur einen Fehler-Log-Eintrag.
 
-Noch offen: täglicher Statusbericht (laut Vorschlag oben als geplante Claude-Aufgabe), Telegram-Bot (#71).
+Täglicher Bericht, zweigeteilt (2026-12-03):
+
+- **Issue- und PR-Stand:** die tägliche Prüfung als geplante Claude-Aufgabe (läuft seit 2026-12-02, liest GitHub, siehe ADR-0022).
+- **Kennzahlen des Vortags:** n8n-Workflow „StepSales – Tagesbericht“ (`n8n/workflows/src/tagesbericht.ts`), Mo–Fr 07:30, liest Airtable und schickt Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen und Fehler per Telegram und E-Mail. Grund für die Teilung: die geplante Aufgabe hat keinen Zugang zu Airtable, n8n keinen zu GitHub.
+
+Telegram-Bot und Gruppe stehen seit 2026-12-02 (#71).
 
 ## Konsequenzen
 
