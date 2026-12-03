@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-
 import json
 import re
 from pathlib import Path
@@ -780,7 +779,9 @@ def test_mail_blocks_missing_signature_and_duplicate_planned(mail_src: str) -> N
             code,
             nodes={
                 "Start": [start],
-                "Load config": config_rows(test_mode="true", mail_dienst="gmail", mail_signatur="Lena"),
+                "Load config": config_rows(
+                    test_mode="true", mail_dienst="gmail", mail_signatur="Lena"
+                ),
                 "Find template": [template],
                 "Find existing follow-up": [],
                 "Get lead": [dict(LEAD)],
