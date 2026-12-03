@@ -176,6 +176,7 @@ Das Feld wurde vor der Übernahme des Dispatchers nach n8n angelegt; `schema.jso
 | absender_adresse | *(Adresse des Owners, steht nur in Airtable)* | Issue #1 |
 | mail_signatur | *(leer → Versand blockiert)* | Signatur/Impressum, offen |
 | mail_bcc_intern | *(leer)* | optional |
+| reply_to | info@stepsales.net | Reply-To aller Mails aus „Mail senden“ (#117, #118); leer = kein Reply-To |
 | kalender_dienst | google_calendar | ADR-0010 |
 | kalender_id | *(Kalender des Owners, steht nur in Airtable)* | Issue #2 |
 | zweittermin_durch | agent | Issue #2 |
