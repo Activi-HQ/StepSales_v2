@@ -69,17 +69,31 @@ StepSales, eine Marke der Step2Job GmbH
 ```text
 Guten Tag {{ansprechpartner}},
 
-damit wir Ihre Anzeige(n) veröffentlichen können, benötigen wir:
+vielen Dank für Ihre Zahlung. Damit wir Ihre Anzeige veröffentlichen können, brauchen wir noch ein paar Angaben. Bitte füllen Sie dieses kurze Formular aus (ca. 5 Minuten):
 
-- Stellentitel
-- Firmenname und Standort
-- Anstellungsart
-- Gehaltsangabe (falls vorhanden)
-- Stellenbeschreibung, Anforderungen, Benefits
-- Kontakt für Bewerbungen
-- Logo/Branding (optional)
+{{link}}
 
-Am einfachsten antworten Sie direkt auf diese Mail oder senden uns den Link zur bestehenden Anzeige.
+Sobald die Anzeige online ist, geben wir Ihnen Bescheid.
+
+Freundliche Grüße
+{{absender_name}}
+StepSales, eine Marke der Step2Job GmbH
+
+{{signatur}}
+```
+
+## `published_confirmation_v1` (published_confirmation)
+
+Neu 2026-12-03 (#62). Geht raus, wenn das Team die Einreichung auf „veröffentlicht“ setzt.
+
+**Betreff:** Ihre Anzeige ist online
+
+```text
+Guten Tag {{ansprechpartner}},
+
+Ihre Anzeige für {{firma}} ist jetzt veröffentlicht. Vielen Dank für Ihr Vertrauen!
+
+Wenn Sie etwas ändern möchten, antworten Sie einfach auf diese Mail.
 
 Freundliche Grüße
 {{absender_name}}

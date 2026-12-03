@@ -37,6 +37,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Firmen | `tbl2TL3aK8ttn5hGe` | Eine Firma über alle Quellen: Dedupe-Schlüssel, Ausschlüsse, Signale, Firmen-DNC | Lead-Adapter (T5), Signale (T7) |
 | Stellenanzeigen | `tblEVbozkKuuTfN13` | Eine Anzeige je Quelle (Datenvertrag v1), Herkunft, Kontakt nur aus der Anzeige, kein Volltext | Lead-Adapter (T5) |
 | Quell-Läufe | `tbl0K4k27sAczQhtM` | Ein Abruf je Quelle (Apify-Run): Status, Mengen, Kosten, Fehler | Lead-Adapter (T5) |
+| Einreichungen | `tblSsyBF6mAQkjGiY` | Angaben des Kunden nach der Zahlung (Token, Status offen · eingereicht · veröffentlicht · abgebrochen, Lead, Zahlung, Antworten, Dateien, Eingeladen/Erinnert/Eingereicht/Bestätigt am, Testdaten, Notiz Team) | „Nach Zahlung“ (#62); Team setzt `veröffentlicht` von Hand |
 | Abfrageliste | `tblqlb06TtNLtURqr` | Fragen an den Kunden nach der Zahlung, damit die Stellenanzeige veröffentlicht werden kann | Owner (manuell); gelesen von „Nach Zahlung“ (#62) |
 | Fehler-Log | `tbl4Bi56YZstrhe6i` | Fehler, Warnungen und wichtige Ereignisse aller Workflows und Agents | n8n-Baustein „Alert“ (#64); gelesen vom Dashboard (#63) |
 
