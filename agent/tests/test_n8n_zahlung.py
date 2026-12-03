@@ -218,6 +218,14 @@ def test_paid_when_amount_matches(src: str) -> None:
     assert out["lead"] == {"id": "recTESTLEAD000001", "Status": "paid"}
 
 
+def test_external_payment_without_attempt_counts_as_bank_transfer(src: str) -> None:
+    # Neuere Stripe-API: kein paid_out_of_band mehr, extern bezahlt = nie versucht
+    out = _decide(src, [dict(PAY)], attempted=False, attempt_count=0)
+    assert out["payment"]["Methode"] == "bank_transfer"
+    out = _decide(src, [dict(PAY)], attempted=True, attempt_count=1)
+    assert "Methode" not in out["payment"]
+
+
 def test_out_of_band_counts_as_bank_transfer(src: str) -> None:
     out = _decide(src, [dict(PAY)], paid_out_of_band=True)
     assert out["payment"]["Methode"] == "bank_transfer"

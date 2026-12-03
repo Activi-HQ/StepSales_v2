@@ -389,7 +389,7 @@ if ((pay['Testdaten'] === true) === ev.livemode) return reply({ ok: true, mode_m
 const got = Math.round(Number(inv.amount_paid || 0)) / 100;
 const want = Math.round(Number(pay['Betrag erwartet'] || 0) * 100) / 100;
 const exact = String(inv.currency || '').toLowerCase() === 'eur' && Math.round(got * 100) === Math.round(want * 100) && want > 0;
-const outOfBand = inv.paid_out_of_band === true;
+const outOfBand = inv.paid_out_of_band === true || (inv.attempted === false && Number(inv.attempt_count || 0) === 0);
 const update = { id: pay.id, 'Stripe Event-ID': ev.event_id, 'Betrag erhalten': got, 'Status': exact ? 'paid' : 'amount_mismatch' };
 if (exact) update['Bezahlt am'] = inv.status_transitions && inv.status_transitions.paid_at ? DateTime.fromSeconds(inv.status_transitions.paid_at).toUTC().toISO() : now;
 if (outOfBand) update['Methode'] = 'bank_transfer';
