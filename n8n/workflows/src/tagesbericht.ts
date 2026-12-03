@@ -2,7 +2,7 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 
 // „StepSales – Tagesbericht“ (#64, ADR-0019): Kennzahlen des Vortags aus Airtable per Telegram und E-Mail.
 // Ergänzt die tägliche Prüfung (geplante Claude-Aufgabe, liest GitHub) um Zahlen, die nur in Airtable stehen.
-// Liest nur, schreibt nichts. Nur Quelltext, in n8n noch nicht angelegt.
+// Liest nur, schreibt nichts. In n8n: V3McugqZJLzPvk3I (inaktiv, Einstellung Zeitzone Europe/Berlin).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
