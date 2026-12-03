@@ -740,6 +740,26 @@ def test_mail_blocks_missing_signature_and_duplicate_planned(mail_src: str) -> N
     assert sending["_action"] == "done"
     assert sending["_response"]["data"]["status"] == "sending"
 
+    sent = first_json(
+        run_node(
+            code,
+            nodes={
+                "Start": [start],
+                "Load config": config_rows(
+                    test_mode="true",
+                    mail_dienst="gmail",
+                    mail_signatur="Lena",
+                    reply_to="info@stepsales.net",
+                ),
+                "Find template": [template],
+                "Find existing follow-up": [],
+                "Get lead": [dict(LEAD)],
+            },
+        )
+    )
+    assert sent["_action"] == "send"
+    assert sent["_reply_to"] == "info@stepsales.net"
+
 
 def test_missed_second_call_done_if_held_else_rescheduled(reconcile_src: str) -> None:
     code = extract_js(reconcile_src, "Build missed updates")

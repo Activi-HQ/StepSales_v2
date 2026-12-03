@@ -157,6 +157,7 @@ return out('send', {
   _body: body,
   _sender_name: cfg.absender_name || '',
   _bcc: cfg.mail_bcc_intern || '',
+  _reply_to: cfg.reply_to || '',
   _response: { ok: true, data: { fu_id: record['FU-ID'], status: 'sent' } },
 });`
     }
@@ -196,7 +197,8 @@ const sendGmail = node({
       options: {
         appendAttribution: false,
         senderName: expr("{{ $('Render mail').first().json._sender_name }}"),
-        bccList: expr("{{ $('Render mail').first().json._bcc }}")
+        bccList: expr("{{ $('Render mail').first().json._bcc }}"),
+        replyTo: expr("{{ $('Render mail').first().json._reply_to }}")
       }
     },
     credentials: { gmailOAuth2: newCredential('StepSales Gmail') }
@@ -210,7 +212,7 @@ const fuColumns = {
   matchingColumns: ['FU-ID'],
   schema: [{ id: 'FU-ID', displayName: 'FU-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }]
 };
-const IGNORE = '_action,_response,_subject,_body,_sender_name,_bcc';
+const IGNORE = '_action,_response,_subject,_body,_sender_name,_bcc,_reply_to';
 
 const prepareClaim = node({
   type: 'n8n-nodes-base.code',
