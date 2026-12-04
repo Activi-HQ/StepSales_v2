@@ -56,7 +56,12 @@ async function getJson(fetchImpl: typeof fetch, url: string, headers: Record<str
   } catch {
     throw new HttpError(0);
   }
-  if (!response.ok) throw new HttpError(response.status);
+  if (!response.ok) {
+    // Zur Fehlersuche: Pfad, Status, Server und Anfang der Antwort. Nie Header oder Schlüssel.
+    const body = (await response.text().catch(() => '')).slice(0, 200);
+    console.error(JSON.stringify({ message: 'live_http', path: new URL(url).host + new URL(url).pathname, status: response.status, server: response.headers.get('server'), body }));
+    throw new HttpError(response.status);
+  }
   return response.json();
 }
 
