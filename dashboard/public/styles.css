@@ -185,3 +185,9 @@ td.nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 520px) {
   .tile .value { font-size: 24px; }
 }
+
+/* Systeme live (Stufe 2) */
+#live h3 { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 8px; font-size: 15px; }
+.live-list { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; display: grid; gap: 4px; }
+.note.warn { color: var(--serious); font-weight: 600; }
+#live .tile { padding: 14px 16px; }

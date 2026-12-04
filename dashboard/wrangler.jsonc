@@ -20,6 +20,9 @@
     "AIRTABLE_BASE_ID": "appLXW1HK6fe213yO", // gitleaks:allow (Base-ID, kein Schlüssel)
     "AIRTABLE_API_URL": "https://api.airtable.com",
     "CACHE_TTL_SECONDS": "60",
+    // Stufe 2 (#67): n8n-Adresse ist kein Geheimnis. Schlüssel N8N_API_KEY, APIFY_TOKEN und
+    // STRIPE_API_KEY sind optionale Secrets; fehlt einer, zeigt die Karte "nicht eingerichtet".
+    "N8N_API_URL": "https://n8n.activi.io",
     // Bleibt hier immer "false". Nur .dev.vars darf es lokal auf "true" setzen.
     "DEV_NO_AUTH": "false"
   },

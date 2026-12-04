@@ -37,7 +37,7 @@ function setup(envOver: Record<string, unknown> = {}) {
 
 test('ohne Anmeldung gibt es weder Oberfläche noch Daten, und Airtable wird nicht gefragt', async () => {
   const t = setup();
-  for (const path of ['/', '/app.js', '/api/summary']) {
+  for (const path of ['/', '/app.js', '/api/summary', '/api/live']) {
     const response = await t.get(path, {}, false);
     assert.equal(response.status, 403, path);
     assert.equal(response.headers.get('cache-control'), 'no-store');

@@ -124,6 +124,26 @@ Immer an **beiden** Stellen: Access-Regel und `ALLOWED_EMAILS` (`npx wrangler se
 
 Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das Format kennt (ab Issue #86), dann das Secret ändern. Eine ältere Version liest `adresse=bs` als Adresse und sperrt die Person aus. Eine Person entfernen heißt zusätzlich: in Zero Trust ihre aktive Sitzung widerrufen.
 
+## Stufe 2: Systeme live (Issue #67)
+
+Karte „Systeme live“ oben im Dashboard, Quelle `/api/live` (60 s zwischengespeichert). Jede Quelle hat ihren eigenen Zustand: OK, „Nicht eingerichtet“ (Schlüssel fehlt) oder Ausfall (Zugriff abgelehnt / nicht erreichbar / Fehler). Ein Ausfall wird nie als OK gezeigt. Alle drei Schlüssel sind optional; der Deploy klappt auch ohne sie.
+
+| Secret | Woher (Owner legt an, nur lesend) | Zeigt |
+| --- | --- | --- |
+| `N8N_API_KEY` | n8n.activi.io → Settings → n8n API → Create an API key (Scopes, falls angeboten: nur `workflow:list`, `execution:list`) | Workflows aktiv/inaktiv, letzter Lauf, Fehler in 24 h |
+| `APIFY_TOKEN` | console.apify.com → Settings → API & Integrations → Personal API token | Verbrauch diesen Monat gegen Limit |
+| `STRIPE_API_KEY` | dashboard.stripe.com → Developers → API keys → Create restricted key, nur **Invoices: Read** | offene, überfällige, diesen Monat bezahlte Rechnungen |
+
+Setzen (oder in Cloudflare: Workers & Pages → `stepsales-dashboard` → Settings → Variables and Secrets → Add → Typ **Secret**):
+
+```
+npx wrangler secret put N8N_API_KEY
+npx wrangler secret put APIFY_TOKEN
+npx wrangler secret put STRIPE_API_KEY
+```
+
+Ein Secret wirkt sofort, ohne neuen Deploy. LiveKit (Agent-Status, laufende Räume) und Kosten je Anruf (D7, #73) folgen später.
+
 ## Störungen
 
 | Anzeige | Bedeutung | Vorgehen |

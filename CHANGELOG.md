@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- Dashboard Stufe 2 (#67): Karte „Systeme live“ mit n8n (Workflows, letzter Lauf, Fehler 24 h), Apify (Monatsverbrauch gegen Limit) und Stripe (offene, überfällige, bezahlte Rechnungen). Schlüssel nur im Worker, jede Quelle mit eigenem Zustand; Ausfall wird als Ausfall gezeigt. Runbook ergänzt.
 - Inbound (#69): n8n „StepSales – Inbound“ auf Credential „StepSales Airtable“ umgestellt und manuell geprüft: Erkennung per Nummer, neuer Lead für unbekannte Anrufer, Anrufhistorie, DNC-Hinweis. Workflow am 2026-12-04 aktiviert (Webhook ohne Secret: 403). Runbook nachgezogen.
 - Pakete (#8): Entwurf Start/Plus/Pro (490/990/1790 € netto) mit Leistungen, Portalen, Laufzeit und Empfehlung; neue Tabelle `Einkaufspreise` (Stellencockpit, nur intern) mit Rollup `Einkauf netto` und Formel `Marge bei Max-Rabatt` in Pakete. `Platzhalter` bleibt an, bis die Einkaufspreise eingetragen sind.
 - #110 Prüfungen 1 und 2 (ADR-0020) mit Wegwerf-Workflows gleichen Aufbaus: Fehler im nicht abgewarteten Sub-Workflow startet den Error-Workflow; ein unveröffentlichter Dispatcher wird im echten Lauf nicht gestartet. Fehler-Stopp veröffentlicht und als Error-Workflow am Dispatcher gesetzt. README (Teil 2), ADR-0020 und Kill-Switch-Runbook nachgezogen. Offen: Punkt 4.
