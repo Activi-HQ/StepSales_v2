@@ -1,4 +1,4 @@
-// Oberfläche der StepSales Kommandozentrale. Liest nur /api/me und /api/summary.
+// Oberfläche der StepSales Kommandozentrale. Liest nur /api/me, /api/summary und /api/live.
 // Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
 // Texte stehen in i18n.js; Design und Sprache merkt sich der Browser.
 'use strict';
@@ -16,7 +16,7 @@ const MODE = {
 };
 const LEVEL_BADGE = { critical: ['critical', '✕'], error: ['critical', '!'], warn: ['warning', '!'], info: ['neutral', 'i'] };
 
-const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '' };
+const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined };
 
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -348,6 +348,7 @@ function render(d) {
   setText('pipeline-sub', t('pipeline.sub', { n: int.format(totalLeads) }));
   hbars('pipeline', d.pipeline.map((p) => ({ label: label('lead', p.status), count: p.count })), t('pipeline.empty'));
   renderErrors(d);
+  renderLive(state.live);
   $('content').hidden = false;
 }
 
@@ -361,10 +362,72 @@ function renderAge() {
   setText('data-age', t('app.dataAt', { time: clock(state.dataAt), ago }));
 }
 
+// --- Systeme live (Stufe 2) -----------------------------------------------
+
+const LIVE_BADGE = { ok: ['good', '✓'], not_configured: ['neutral', '–'], auth: ['critical', '✕'], unreachable: ['critical', '✕'], error: ['critical', '!'] };
+const money = (amount, currency = 'EUR') => new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
+
+function liveCard(key, src, body) {
+  const code = src && src.code in LIVE_BADGE ? src.code : 'unreachable';
+  const [kind, icon] = LIVE_BADGE[code];
+  const head = el('h3', {}, [document.createTextNode(`${t(`${key}.title`)} `), badge(kind, icon, t(`live.${code}`, { status: src ? src.status : 0 }))]);
+  let content;
+  if (code === 'ok' && src.data) content = body(src.data);
+  else content = [el('p', { class: 'note', text: t(code === 'not_configured' ? 'live.notConfiguredText' : 'live.failText') })];
+  return el('article', { class: 'tile' }, [head, ...content]);
+}
+
+function renderLive(live) {
+  if (live === undefined) return; // lädt noch
+  if (!live) {
+    // Kein Ergebnis vom Worker: alle drei als nicht erreichbar zeigen, nie als OK.
+    live = { n8n: null, apify: null, stripe: null };
+  }
+  fill('live', [
+    liveCard('n8n', live.n8n, (d) => [
+      el('p', { class: 'note', text: t('n8n.summary', { a: int.format(d.active), i: int.format(d.inactive), e: int.format(d.errors24h) }) }),
+      el('ul', { class: 'live-list' }, d.workflows.filter((w) => w.active || w.errors24h).slice(0, 12).map((w) => el('li', {}, [
+        w.errors24h ? badge('critical', '!', int.format(w.errors24h)) : null,
+        document.createTextNode(` ${w.name} · `),
+        el('span', { class: 'muted', text: w.active ? (w.lastRun ? `${dateTime(w.lastRun)} ${w.lastStatus}` : t('n8n.never')) : t('n8n.inactive') }),
+      ]))),
+    ]),
+    liveCard('apify', live.apify, (d) => {
+      const used = money(d.usedUsd, 'USD');
+      const nodes = [el('p', { class: 'value', text: d.limitUsd ? t('apify.used', { used, limit: money(d.limitUsd, 'USD') }) : t('apify.usedNoLimit', { used }) })];
+      if (d.limitUsd) {
+        const share = Math.min(1, d.usedUsd / d.limitUsd);
+        const fillBar = el('div', { class: `meter-fill${share >= 0.9 ? ' full' : ''}` });
+        fillBar.style.width = `${Math.round(share * 100)}%`;
+        nodes.push(el('div', { class: 'meter' }, [fillBar]));
+      }
+      if (d.cycleEnd) nodes.push(el('p', { class: 'note', text: t('apify.cycle', { date: dateTime(d.cycleEnd) }) }));
+      return nodes;
+    }),
+    liveCard('stripe', live.stripe, (d) => [
+      d.testMode ? el('p', {}, [badge('neutral', 'i', t('stripe.testMode'))]) : null,
+      el('p', { class: 'note', text: t('stripe.open', { n: int.format(d.open.count), sum: money(d.open.amount, d.currency) }) }),
+      el('p', { class: d.overdue.count ? 'note warn' : 'note', text: t('stripe.overdue', { n: int.format(d.overdue.count), sum: money(d.overdue.amount, d.currency) }) }),
+      el('p', { class: 'note', text: t('stripe.paid', { n: int.format(d.paidThisMonth.count), sum: money(d.paidThisMonth.amount, d.currency) }) }),
+    ].filter(Boolean)),
+  ]);
+}
+
+async function loadLive() {
+  try {
+    const response = await fetch('/api/live', { redirect: 'manual', cache: 'no-store' });
+    state.live = response.ok ? await response.json() : null;
+  } catch {
+    state.live = null;
+  }
+  renderLive(state.live);
+}
+
 // --- Laden -----------------------------------------------------------------
 
 async function load() {
   $('content').classList.add('loading');
+  const live = loadLive();
   $('refresh').disabled = true;
   state.fetchError = '';
   try {
@@ -392,6 +455,7 @@ async function load() {
   state.loaded = true;
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
+  await live;
   $('content').classList.remove('loading');
   $('refresh').disabled = false;
 }

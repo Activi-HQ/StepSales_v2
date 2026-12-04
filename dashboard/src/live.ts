@@ -1,0 +1,149 @@
+// Stufe 2 (Issue #67): Live-Zustand direkt aus n8n, Apify und Stripe.
+// Jede Quelle hat ihren eigenen Zustand. Fällt eine aus, zeigt das Dashboard genau das
+// und nie "alles in Ordnung". Schlüssel bleiben im Worker; der Browser sieht nur Zahlen.
+
+export type LiveCode = 'ok' | 'not_configured' | 'auth' | 'unreachable' | 'error';
+
+export interface SourceState<T> {
+  code: LiveCode;
+  status: number;
+  at: string;
+  data: T | null;
+}
+
+export interface N8nData {
+  active: number;
+  inactive: number;
+  errors24h: number;
+  workflows: { id: string; name: string; active: boolean; lastRun: string | null; lastStatus: string; errors24h: number }[];
+}
+export interface ApifyData { usedUsd: number; limitUsd: number | null; cycleEnd: string | null }
+export interface StripeData {
+  testMode: boolean;
+  open: { count: number; amount: number };
+  overdue: { count: number; amount: number };
+  paidThisMonth: { count: number; amount: number };
+  currency: string;
+}
+
+export interface Live {
+  n8n: SourceState<N8nData>;
+  apify: SourceState<ApifyData>;
+  stripe: SourceState<StripeData>;
+}
+
+export interface LiveEnv {
+  N8N_API_URL?: string;
+  N8N_API_KEY?: string;
+  APIFY_TOKEN?: string;
+  STRIPE_API_KEY?: string;
+}
+
+const TIMEOUT_MS = 8000;
+
+class HttpError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`HTTP ${status}`);
+    this.status = status;
+  }
+}
+
+async function getJson(fetchImpl: typeof fetch, url: string, headers: Record<string, string>): Promise<any> {
+  let response: Response;
+  try {
+    response = await fetchImpl(url, { headers: { Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch {
+    throw new HttpError(0);
+  }
+  if (!response.ok) throw new HttpError(response.status);
+  return response.json();
+}
+
+async function run<T>(configured: boolean, now: Date, load: () => Promise<T>): Promise<SourceState<T>> {
+  const at = now.toISOString();
+  if (!configured) return { code: 'not_configured', status: 0, at, data: null };
+  try {
+    return { code: 'ok', status: 200, at, data: await load() };
+  } catch (error) {
+    const status = error instanceof HttpError ? error.status : -1;
+    const code: LiveCode = status === 401 || status === 403 ? 'auth' : status === 0 ? 'unreachable' : 'error';
+    console.error(JSON.stringify({ message: 'live_source', ok: false, status, error: error instanceof Error ? error.message : String(error) }));
+    return { code, status: Math.max(0, status), at, data: null };
+  }
+}
+
+const FAILED = new Set(['error', 'crashed']);
+
+export async function loadN8n(env: LiveEnv, fetchImpl: typeof fetch, now: Date): Promise<N8nData> {
+  const base = (env.N8N_API_URL ?? '').replace(/\/+$/, '');
+  const headers = { 'X-N8N-API-KEY': env.N8N_API_KEY ?? '' };
+  const [wf, ex] = await Promise.all([
+    getJson(fetchImpl, `${base}/api/v1/workflows?limit=250`, headers),
+    getJson(fetchImpl, `${base}/api/v1/executions?limit=250&includeData=false`, headers),
+  ]);
+  const since = now.getTime() - 24 * 3600_000;
+  const executions: any[] = Array.isArray(ex?.data) ? ex.data : [];
+  const workflows = (Array.isArray(wf?.data) ? wf.data : [])
+    .filter((w: any) => !w.isArchived)
+    .map((w: any) => {
+      const mine = executions.filter((e) => e.workflowId === w.id);
+      const last = mine.reduce<any>((a, e) => (!a || String(e.startedAt) > String(a.startedAt) ? e : a), null);
+      const errors24h = mine.filter((e) => FAILED.has(e.status) && Date.parse(e.startedAt) >= since).length;
+      return { id: String(w.id), name: String(w.name ?? ''), active: !!w.active, lastRun: last?.startedAt ?? null, lastStatus: String(last?.status ?? ''), errors24h };
+    })
+    .sort((a: any, b: any) => b.errors24h - a.errors24h || Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+  return {
+    active: workflows.filter((w: any) => w.active).length,
+    inactive: workflows.filter((w: any) => !w.active).length,
+    errors24h: workflows.reduce((s: number, w: any) => s + w.errors24h, 0),
+    workflows,
+  };
+}
+
+export async function loadApify(env: LiveEnv, fetchImpl: typeof fetch): Promise<ApifyData> {
+  const body = await getJson(fetchImpl, 'https://api.apify.com/v2/users/me/limits', { Authorization: `Bearer ${env.APIFY_TOKEN}` });
+  const d = body?.data ?? {};
+  const limit = Number(d.limits?.maxMonthlyUsageUsd);
+  return {
+    usedUsd: Number(d.current?.monthlyUsageUsd) || 0,
+    limitUsd: Number.isFinite(limit) && limit > 0 ? limit : null,
+    cycleEnd: d.monthlyUsageCycle?.endAt ?? null,
+  };
+}
+
+export async function loadStripe(env: LiveEnv, fetchImpl: typeof fetch, now: Date): Promise<StripeData> {
+  const headers = { Authorization: `Bearer ${env.STRIPE_API_KEY}` };
+  const monthStart = Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000);
+  const [open, paid] = await Promise.all([
+    getJson(fetchImpl, 'https://api.stripe.com/v1/invoices?status=open&limit=100', headers),
+    getJson(fetchImpl, `https://api.stripe.com/v1/invoices?status=paid&limit=100&created[gte]=${monthStart}`, headers),
+  ]);
+  const openList: any[] = open?.data ?? [];
+  const paidList: any[] = paid?.data ?? [];
+  const nowSec = now.getTime() / 1000;
+  const sum = (list: any[], field: string) => list.reduce((s, i) => s + (Number(i[field]) || 0), 0) / 100;
+  const overdue = openList.filter((i) => i.due_date && i.due_date < nowSec);
+  return {
+    testMode: String(env.STRIPE_API_KEY).includes('_test_'),
+    open: { count: openList.length, amount: sum(openList, 'amount_remaining') },
+    overdue: { count: overdue.length, amount: sum(overdue, 'amount_remaining') },
+    paidThisMonth: { count: paidList.length, amount: sum(paidList, 'amount_paid') },
+    currency: String(openList[0]?.currency ?? paidList[0]?.currency ?? 'eur').toUpperCase(),
+  };
+}
+
+let cache: { live: Live; at: number } | null = null;
+export function resetLiveForTests(): void { cache = null; }
+
+export async function loadLive(env: LiveEnv, fetchImpl: typeof fetch, now: Date, ttlMs: number): Promise<Live> {
+  if (cache && now.getTime() - cache.at < ttlMs) return cache.live;
+  const [n8n, apify, stripe] = await Promise.all([
+    run(!!(env.N8N_API_URL && env.N8N_API_KEY), now, () => loadN8n(env, fetchImpl, now)),
+    run(!!env.APIFY_TOKEN, now, () => loadApify(env, fetchImpl)),
+    run(!!env.STRIPE_API_KEY, now, () => loadStripe(env, fetchImpl, now)),
+  ]);
+  const live = { n8n, apify, stripe };
+  cache = { live, at: now.getTime() };
+  return live;
+}

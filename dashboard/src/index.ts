@@ -4,6 +4,7 @@
 
 import { authenticate } from './access.ts';
 import { AirtableError, createClient, loadRaw, TABLES } from './airtable.ts';
+import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { buildSummary } from './summary.ts';
 import type { Lang, Raw, Scope } from './types.ts';
 
@@ -48,6 +49,7 @@ export function resetStateForTests(): void {
   cache = null;
   retryNotBefore = 0;
   lastError = NO_ERROR;
+  resetLiveForTests();
 }
 
 function respond(body: BodyInit | null, init: ResponseInit & { headers?: Record<string, string> } = {}): Response {
@@ -139,6 +141,11 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
 
   const { pathname } = new URL(request.url);
   if (pathname === '/api/summary') return summary(request, env, deps, auth.email);
+  if (pathname === '/api/live') {
+    const ttlMs = Math.max(15, Number(env.CACHE_TTL_SECONDS) || 60) * 1000;
+    const now = (deps.now ?? (() => new Date()))();
+    return json(await loadLive(env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs));
+  }
   if (pathname === '/api/me') return json({ email: auth.email, lang: defaultLang(env, auth.email) });
   if (pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
 
