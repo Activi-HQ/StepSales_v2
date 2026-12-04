@@ -386,10 +386,12 @@ function renderLive(live) {
   fill('live', [
     liveCard('n8n', live.n8n, (d) => [
       el('p', { class: 'note', text: t('n8n.summary', { a: int.format(d.active), i: int.format(d.inactive), e: int.format(d.errors24h) }) }),
-      el('ul', { class: 'live-list' }, d.workflows.filter((w) => w.active || w.errors24h).slice(0, 12).map((w) => el('li', {}, [
+      // Alle Workflows des Projekts (Filter im Worker), inaktive mit eigenem Badge am Ende.
+      el('ul', { class: 'live-list' }, d.workflows.slice(0, 40).map((w) => el('li', { class: w.active ? '' : 'inactive' }, [
         w.errors24h ? badge('critical', '!', int.format(w.errors24h)) : null,
-        document.createTextNode(` ${w.name} · `),
-        el('span', { class: 'muted', text: w.active ? (w.lastRun ? `${dateTime(w.lastRun)} ${w.lastStatus}` : t('n8n.never')) : t('n8n.inactive') }),
+        w.active ? badge('good', '●', t('n8n.active')) : badge('neutral', '○', t('n8n.inactive')),
+        document.createTextNode(` ${w.name}`),
+        el('span', { class: 'muted', text: w.lastRun ? ` · ${dateTime(w.lastRun)} ${w.lastStatus}` : ` · ${t('n8n.never')}` }),
       ]))),
     ]),
     liveCard('apify', live.apify, (d) => {
