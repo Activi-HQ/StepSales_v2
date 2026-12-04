@@ -381,9 +381,20 @@ function renderLive(live) {
   if (live === undefined) return; // lädt noch
   if (!live) {
     // Kein Ergebnis vom Worker: alle drei als nicht erreichbar zeigen, nie als OK.
-    live = { n8n: null, apify: null, stripe: null };
+    live = { livekit: null, n8n: null, apify: null, stripe: null };
   }
   fill('live', [
+    liveCard('livekit', live.livekit, (d) => [
+      el('p', { class: 'value', text: int.format(d.activeRooms) }),
+      el('p', { class: 'note', text: t('livekit.summary', { r: int.format(d.activeRooms), p: int.format(d.participants) }) }),
+      d.rooms.length
+        ? el('ul', { class: 'live-list' }, d.rooms.slice(0, 20).map((r) => el('li', {}, [
+          badge('good', '●', t('livekit.since', { time: clock(r.since) })),
+          document.createTextNode(` ${r.name}`),
+          el('span', { class: 'muted', text: ` · ${t('livekit.people', { n: int.format(r.participants) })}` }),
+        ])))
+        : el('p', { class: 'note', text: t('livekit.none') }),
+    ]),
     liveCard('n8n', live.n8n, (d) => [
       el('p', { class: 'note', text: t('n8n.summary', { a: int.format(d.active), i: int.format(d.inactive), e: int.format(d.errors24h) }) }),
       // Alle Workflows des Projekts (Filter im Worker), inaktive mit eigenem Badge am Ende.
