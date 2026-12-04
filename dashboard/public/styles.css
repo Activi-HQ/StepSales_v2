@@ -191,3 +191,6 @@ td.nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .live-list { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; display: grid; gap: 4px; }
 .note.warn { color: var(--serious); font-weight: 600; }
 #live .tile { padding: 14px 16px; }
+.live-list li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.live-list li.inactive { opacity: .7; }
+.live-list .badge { font-size: 11.5px; padding: 1px 8px; }
