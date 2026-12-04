@@ -135,6 +135,25 @@ Angelegt am 2026-12-02 (Freigabe des Owners, #106), Feld-ID `fldGJ57Jp0pc9xHeb`:
 
 Das Feld wurde vor der Übernahme des Dispatchers nach n8n angelegt; `schema.json` enthält die Feld-ID. Es ist bei allen Leads leer, solange der Dispatcher nicht läuft.
 
+## Kanäle (Katalog statt Pakete, Issue #136, angelegt 2026-12-04)
+
+Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der Agent nennt nie Einkaufspreise.
+
+| Feld | Typ | Zweck |
+|---|---|---|
+| Kanal | Text (primär) | Name des Kanals oder Bundles |
+| Art | Single select | Basis, Jobbörse, Social Media, Programmatic, Regional, Fachportal, Bundle |
+| Laufzeit Tage | Zahl | Laufzeit der Schaltung |
+| Einkauf netto | Währung | Unser Einkauf bei Stellencockpit |
+| Listenpreis SC | Währung | Listenpreis laut Stellencockpit (Orientierung) |
+| Enthält | Text | Leistungsumfang |
+| Empfehlen wenn | Text | Regel für die Empfehlung |
+| Pitch (1 Satz) | Text | Satz für den Agenten |
+| Aktiv | Checkbox | Nur aktive Kanäle werden angeboten |
+| Notiz | Text | Quelle und Datum |
+
+27 Einträge, 13 aktiv. Verkaufspreis = Einkauf + Aufschlag aus Config (offen, Denis).
+
 ## Config-Schlüssel
 
 | Schlüssel | Startwert | Bedeutung |
