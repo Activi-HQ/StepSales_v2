@@ -73,11 +73,14 @@ async function run<T>(configured: boolean, now: Date, load: () => Promise<T>): P
   }
 }
 
+const N8N_KEY_HEADER = 'X-N8N-API-KEY'; // gitleaks:allow (Header-Name, kein Schlüssel)
 const FAILED = new Set(['error', 'crashed']);
 
 export async function loadN8n(env: LiveEnv, fetchImpl: typeof fetch, now: Date): Promise<N8nData> {
   const base = (env.N8N_API_URL ?? '').replace(/\/+$/, '');
-  const headers = { 'X-N8N-API-KEY': env.N8N_API_KEY ?? '' };
+  // Header-Name laut n8n-API; der Wert kommt aus dem Worker-Secret, nie aus dem Code.
+  const headers: Record<string, string> = {};
+  headers[N8N_KEY_HEADER] = env.N8N_API_KEY ?? '';
   const [wf, ex] = await Promise.all([
     getJson(fetchImpl, `${base}/api/v1/workflows?limit=250`, headers),
     getJson(fetchImpl, `${base}/api/v1/executions?limit=250&includeData=false`, headers),
