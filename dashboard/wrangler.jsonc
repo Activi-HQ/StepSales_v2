@@ -23,6 +23,8 @@
     // Stufe 2 (#67): n8n-Adresse ist kein Geheimnis. Schlüssel N8N_API_KEY, APIFY_TOKEN und
     // STRIPE_API_KEY sind optionale Secrets; fehlt einer, zeigt die Karte "nicht eingerichtet".
     "N8N_API_URL": "https://n8n.activi.io",
+    // Nur StepSales-Workflows zeigen; auf derselben n8n-Instanz laufen auch andere Projekte.
+    "N8N_NAME_PREFIX": "StepSales",
     // Bleibt hier immer "false". Nur .dev.vars darf es lokal auf "true" setzen.
     "DEV_NO_AUTH": "false"
   },

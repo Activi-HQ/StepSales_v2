@@ -35,6 +35,8 @@ export interface Live {
 export interface LiveEnv {
   N8N_API_URL?: string;
   N8N_API_KEY?: string;
+  /** Nur Workflows, deren Name so beginnt (z. B. "StepSales"); leer = alle. */
+  N8N_NAME_PREFIX?: string;
   APIFY_TOKEN?: string;
   STRIPE_API_KEY?: string;
 }
@@ -93,7 +95,7 @@ export async function loadN8n(env: LiveEnv, fetchImpl: typeof fetch, now: Date):
   const since = now.getTime() - 24 * 3600_000;
   const executions: any[] = Array.isArray(ex?.data) ? ex.data : [];
   const workflows = (Array.isArray(wf?.data) ? wf.data : [])
-    .filter((w: any) => !w.isArchived)
+    .filter((w: any) => !w.isArchived && String(w.name ?? '').startsWith(env.N8N_NAME_PREFIX ?? ''))
     .map((w: any) => {
       const mine = executions.filter((e) => e.workflowId === w.id);
       const last = mine.reduce<any>((a, e) => (!a || String(e.startedAt) > String(a.startedAt) ? e : a), null);

@@ -20,12 +20,13 @@ function mock(routes: Record<string, unknown | number | 'throw'>) {
   return { fetchImpl, seen };
 }
 
-const ENV = { N8N_API_URL: 'https://n8n.test/', N8N_API_KEY: 'n8n-test', APIFY_TOKEN: 'apify-test', STRIPE_API_KEY: 'rk_test_x' };
+const ENV = { N8N_NAME_PREFIX: 'TEST', N8N_API_URL: 'https://n8n.test/', N8N_API_KEY: 'n8n-test', APIFY_TOKEN: 'apify-test', STRIPE_API_KEY: 'rk_test_x' };
 const ROUTES = {
   '/api/v1/workflows': { data: [
     { id: 'w1', name: 'TEST Dispatcher', active: true },
     { id: 'w2', name: 'TEST Alt', active: false },
     { id: 'w3', name: 'TEST Archiv', active: false, isArchived: true },
+    { id: 'w4', name: 'Fremd – Projekt', active: true },
   ] },
   '/api/v1/executions': { data: [
     { workflowId: 'w1', status: 'success', startedAt: '2026-12-04T09:50:00.000Z' },

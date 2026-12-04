@@ -142,6 +142,8 @@ npx wrangler secret put APIFY_TOKEN
 npx wrangler secret put STRIPE_API_KEY
 ```
 
+Die n8n-Karte zeigt nur Workflows, deren Name mit `N8N_NAME_PREFIX` beginnt (Variable in `wrangler.jsonc`, Standard `StepSales`). Der Worker erreicht n8n nur über HTTPS: Configuration Rule „n8n HTTPS server“ (Hostname `n8n.activi.io` → SSL Strict) ist dafür nötig; ohne sie meldet die Karte 404.
+
 Ein Secret wirkt sofort, ohne neuen Deploy. LiveKit (Agent-Status, laufende Räume) und Kosten je Anruf (D7, #73) folgen später.
 
 ## Störungen
