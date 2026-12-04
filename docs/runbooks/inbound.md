@@ -4,6 +4,8 @@ Eigener produktiver LiveKit-Agent für eingehende Anrufe. Gleicher Code wie Outb
 
 **Stand 2026-12-02:** Deployt im Web-Test-Modus als `CA_ML4PuQ6Ybaw6` (Config `agent/livekit.inbound.toml`, Version `bz9dEz884PzL`), Secrets `STEPSALES_VARIANT=gptlive`, `STEPSALES_ROLE=inbound`, `STEPSALES_WEB_TEST=true`, `STEPSALES_TEST_CALLS_ONLY=true`; Modell über LiveKit Inference, bis der eigene OpenAI-Key eingetragen ist. Echte Anrufe erst nach SIP-Inbound-Trunk und Nummer (#18, #9).
 
+**Stand 2026-12-04:** n8n „StepSales – Inbound“ (`jkSywgFAkTd5nmuJ`): alle 11 Airtable-Nodes auf „StepSales Airtable“ umgestellt. Manuell geprüft (Exec 125074–125080, Nummer +4930000000001, Test-Lead `reckwCjQBEcINeCM3` mit `Testdaten` = an, danach `DNC` = an): unbekannte Nummer → kein Treffer; `create_inbound_lead` → neuer Lead (nicht wählbar, Quelle `inbound`); gleiche Nummer in anderer Schreibweise (`030 000000001`) → erkannt, mit Anrufhistorie; Lead auf DNC → Hinweis „nicht verkaufen“. Workflow bleibt inaktiv bis zur Freigabe.
+
 Agent Console: `https://cloud.livekit.io/projects/d_stepsalesv2-walghbs5/agents/console?agentName=stepsales-inbound&autoStart=false`
 
 ## Ablauf eines Anrufs
