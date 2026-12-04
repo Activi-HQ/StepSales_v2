@@ -21,7 +21,7 @@ Das präzisiert Entscheidung 6 in `docs/PLAN.md` („Absender: Firma StepSales�
 
 - Agent-Prompt und Eröffnung werden angepasst (#68); AGENTS.md §5 wird im selben PR nachgezogen.
 - Mail-Vorlagen und Signatur in Airtable sowie Angebots- und Rechnungstexte werden angepasst (#66).
-- Pflichtangaben der GmbH (USt-IdNr. bzw. Steuernummer, Anschrift, Register, Geschäftsführung) liefert der Owner (#70). Stand 2026-12-01: nicht vorhanden; ohne sie keine Rechnung.
+- Pflichtangaben der GmbH (USt-IdNr. bzw. Steuernummer, Anschrift, Register, Geschäftsführung) liefert der Owner (#70). Stand 2026-12-01: nicht vorhanden; ohne sie keine Rechnung. Stand 2026-12-04: geliefert, Steuernummer in der Rechnungs-Fußzeile ([ADR-0018](0018-rechnung-zahlung-und-onboarding.md), Ergänzung; #134).
 
 ## Verworfene Alternativen
 

@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- Rechnung (#134, #70): Stripe-Rechnung als PDF in A4 (`rendering[pdf][page_size]=a4`, vorher Letter). `Config.rechnung_fusszeile` trägt jetzt die Steuernummer der Step2Job GmbH (statt USt-IdNr., § 14 Abs. 4 Nr. 2 UStG). Entscheidungen des Owners vom 2026-12-04 in ADR-0018 (Ergänzung) und `docs/PLAN.md` (Entscheidung 31): Nummernkreis „SA“ in Stripe, keine Bankverbindung der GmbH auf der Rechnung, Stripe-Layout mit Logo. Runbook, Vertrag und Schema nachgezogen. In n8n noch nicht übernommen; Stripe-Einstellungen offen.
 - Katalog statt Pakete (#136, #8): neue Airtable-Tabelle `Kanäle` mit 27 Stellencockpit-Kanälen und Bundles (Einkauf, Listenpreis, Empfehlungsregel, Pitch, Aktiv). Restliche Schritte (Knowledge Base, Agent-Tool, Prompt, Tests) in #136.
 - Dashboard Stufe 2 (#67): Karte „Systeme live“ mit n8n (Workflows, letzter Lauf, Fehler 24 h), Apify (Monatsverbrauch gegen Limit) und Stripe (offene, überfällige, bezahlte Rechnungen). Schlüssel nur im Worker, jede Quelle mit eigenem Zustand; Ausfall wird als Ausfall gezeigt. Runbook ergänzt.
 - Inbound (#69): n8n „StepSales – Inbound“ auf Credential „StepSales Airtable“ umgestellt und manuell geprüft: Erkennung per Nummer, neuer Lead für unbekannte Anrufer, Anrufhistorie, DNC-Hinweis. Workflow am 2026-12-04 aktiviert (Webhook ohne Secret: 403). Runbook nachgezogen.

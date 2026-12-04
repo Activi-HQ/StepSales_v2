@@ -31,6 +31,20 @@ Nicht verifiziert und vor dem Bau gegen die Stripe-Doku zu prüfen:
 
 Noch nicht entschieden (#73): Mahnstufen, Storno, Rückerstattung, Umgang mit abgelaufenen Angeboten.
 
+## Ergänzung 2026-12-04 (#134, #70)
+
+Entscheidungen des Owners im Chat am 2026-12-04, ca. 15:05 CET. Vorlage für die Angaben ist die normale Rechnung der Step2Job GmbH (Nummernkreis „RE“).
+
+1. **Steuernummer statt USt-IdNr.** Die Steuernummer steht in der Fußzeile (`Config.rechnung_fusszeile`). § 14 Abs. 4 Nr. 2 UStG verlangt Steuernummer oder USt-IdNr. (gesetze-im-internet.de, gelesen 2026-12-04).
+2. **Eigener Nummernkreis „SA“** für StepSales-Rechnungen: Präfix `SA` im Stripe-Konto, Zählung über das ganze Konto, Format `SA-0001`. Stripe vergibt die Nummern; n8n setzt keine.
+3. **Keine Bankverbindung der GmbH auf der StepSales-Rechnung.** Der Kunde zahlt an Stripe; das Bankkonto ist nur Auszahlungskonto. Sonst gingen Überweisungen an Stripe vorbei und `paid` käme nur noch per Handbuchung.
+4. **Layout von Stripe** mit Logo der Step2Job GmbH. Das Layout der RE-Rechnung lässt sich in Stripe nicht nachbauen (anpassbar sind Logo, Farbe, Fußzeile, Notiz, Zusatzfelder, Seitengröße; Stripe-Doku „Customize invoices“, gelesen 2026-12-04).
+5. PDF im Format **A4** (`rendering[pdf][page_size]=a4`); ohne die Angabe nimmt Stripe Letter.
+
+Verworfen: eigene PDF im RE-Layout an Stripe vorbei (Rechnung und Zahlungsabgleich müssten selbst gebaut werden); Bankverbindung in der Fußzeile; Rechnungsnummern ohne Bindestrich aus n8n (wir müssten selbst für die fortlaufende Folge einstehen).
+
+Nicht geprüft: ob die Stripe-Einstellungen (Präfix, Branding) für Test- und Live-Modus getrennt gelten; `rendering[pdf][page_size]` gegen Stripe ausgeführt. Offen, nicht Teil dieser Entscheidung: E-Rechnung (Pflicht für Aussteller ab 2027 bei Vorjahresumsatz über 800.000 €, sonst ab 2028; eine Stripe-PDF ist keine E-Rechnung), zu klären mit dem Steuerberater.
+
 ## Verworfene Alternativen
 
 - **Nur Sofortzahlung per Checkout-Link:** deckt Kunden nicht ab, die auf Rechnung zahlen wollen.

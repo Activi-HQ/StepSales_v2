@@ -5,8 +5,10 @@ Für Denis. Ziel: der Workflow „StepSales – Zahlung“ läuft einmal komplet
 ## 1. Vorbereitung in Stripe (Testmodus)
 
 1. Stripe-Dashboard → oben **Testmodus** einschalten.
-2. Einstellungen → Unternehmen: Name **Step2Job GmbH**, Anschrift Berlin, Steuer-ID (USt-IdNr. aus #70) eintragen.
-3. Einstellungen → Billing → Rechnungen: Standard-Fußzeile „StepSales, eine Marke der Step2Job GmbH“.
+2. Einstellungen → Unternehmen bzw. Public business information: Name **Step2Job GmbH**, Anschrift Friedrichstraße 155, 10117 Berlin. Keine Steuer-ID im Stripe-Konto nötig: die Steuernummer steht in der Fußzeile aus `Config.rechnung_fusszeile` (#134).
+3. Einstellungen → Billing → Rechnungen: Nummerierung über das ganze Konto, Präfix **`SA`** (ergibt `SA-0001`; „RE“ bleibt den normalen Rechnungen der GmbH). Eine Standard-Fußzeile ist nicht nötig, der Workflow setzt die Fußzeile je Rechnung.
+   Einstellungen → Branding: Logo der Step2Job GmbH (PNG oder JPG, unter 512 KB, mindestens 128 × 128 px) und ein quadratisches Icon.
+   Keine Bankverbindung der GmbH auf die Rechnung schreiben; sie gehört nur als Auszahlungskonto ins Stripe-Konto.
 4. Produkte → Steuersätze: **19 % USt, exklusiv** anlegen; ID `txr_…` notieren.
 5. Einstellungen → Zahlungsmethoden: Karte und SEPA-Lastschrift an; Banküberweisung (falls angeboten) an.
 6. Entwickler → API-Schlüssel: **Secret key `sk_test_…`** kopieren.
@@ -38,7 +40,7 @@ Mit einem **Testdaten-Lead** und einem Angebot im Status `sent`:
 | --- | --- | --- |
 | 1 | Sub-Workflow „Create invoice“ manuell mit `angebot_id` + eigener Test-Mail ausführen | Antwort `ok: true` mit Link; Zahlung `pending`, Angebot und Lead `payment_pending` |
 | 2 | Gleicher Aufruf nochmal | gleicher Link, `existing: true`, keine zweite Rechnung in Stripe |
-| 3 | Link öffnen | Rechnung zeigt Step2Job GmbH, Fußzeile, 19 % USt, Fälligkeit; **notieren: sind Bankdaten für Überweisung sichtbar?** |
+| 3 | Link öffnen, PDF laden | Rechnung zeigt Step2Job GmbH mit Anschrift, Logo, Nummer `SA-…`, Fußzeile mit Steuernummer, 19 % USt, Fälligkeit; PDF im Format A4; **notieren: sind Bankdaten für Überweisung sichtbar?** (nur die von Stripe, nicht die der GmbH) |
 | 4 | Mit Testkarte `4242 4242 4242 4242` zahlen | Zahlung `paid`, `Betrag erhalten` = erwartet, Angebot und Lead `paid` |
 | 5 | In Stripe beim Webhook-Ereignis „Erneut senden“ | nichts ändert sich (Idempotenz) |
 | 6 | Zweite Rechnung erzeugen, in Stripe „Als bezahlt markieren (außerhalb von Stripe)“ | `paid`, `Methode = bank_transfer` |
