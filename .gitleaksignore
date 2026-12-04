@@ -11,3 +11,7 @@ bc4a6bf924dc4660d58a48ffea5d05bcd152af51:dashboard/wrangler.jsonc:airtable-api-k
 # gültig bei Stripe. Im Folge-Commit so umgeschrieben, dass die Regel nicht
 # mehr anschlägt; der Eintrag deckt nur den alten Commit im PR-Verlauf ab (#20).
 8b41a9ccbada245169f4e6f8e66b448bdc7402e0:agent/tests/test_n8n_zahlung.py:generic-api-key:14
+
+# Header-Name X-N8N-API-KEY in dashboard/src/live.ts (#67), kein Schlüssel: der Wert kommt
+# aus dem Worker-Secret N8N_API_KEY. Im Folgecommit umgebaut, hier nur der erste Commit.
+ccd00856247cc1a14e92295ba5c272dafffa130f:dashboard/src/live.ts:generic-api-key:80
