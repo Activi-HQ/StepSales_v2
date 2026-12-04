@@ -1,3 +1,5 @@
+import { SignJWT } from 'jose';
+
 // Stufe 2 (Issue #67): Live-Zustand direkt aus n8n, Apify und Stripe.
 // Jede Quelle hat ihren eigenen Zustand. Fällt eine aus, zeigt das Dashboard genau das
 // und nie "alles in Ordnung". Schlüssel bleiben im Worker; der Browser sieht nur Zahlen.
@@ -26,7 +28,14 @@ export interface StripeData {
   currency: string;
 }
 
+export interface LivekitData {
+  activeRooms: number;
+  participants: number;
+  rooms: { name: string; since: string | null; participants: number }[];
+}
+
 export interface Live {
+  livekit: SourceState<LivekitData>;
   n8n: SourceState<N8nData>;
   apify: SourceState<ApifyData>;
   stripe: SourceState<StripeData>;
@@ -39,6 +48,9 @@ export interface LiveEnv {
   N8N_NAME_PREFIX?: string;
   APIFY_TOKEN?: string;
   STRIPE_API_KEY?: string;
+  LIVEKIT_URL?: string;
+  LIVEKIT_API_KEY?: string;
+  LIVEKIT_API_SECRET?: string;
 }
 
 const TIMEOUT_MS = 8000;
@@ -51,10 +63,15 @@ class HttpError extends Error {
   }
 }
 
-async function getJson(fetchImpl: typeof fetch, url: string, headers: Record<string, string>): Promise<any> {
+async function getJson(fetchImpl: typeof fetch, url: string, headers: Record<string, string>, body?: string): Promise<any> {
   let response: Response;
   try {
-    response = await fetchImpl(url, { headers: { Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    response = await fetchImpl(url, {
+      method: body === undefined ? 'GET' : 'POST',
+      body,
+      headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
   } catch {
     throw new HttpError(0);
   }
@@ -143,17 +160,41 @@ export async function loadStripe(env: LiveEnv, fetchImpl: typeof fetch, now: Dat
   };
 }
 
+/**
+ * Laufende Gespräche = aktive Räume (RoomService.ListRooms). Das Token ist 60 s gültig und darf
+ * nur Räume auflisten (roomList), nicht beitreten oder ändern.
+ */
+export async function loadLivekit(env: LiveEnv, fetchImpl: typeof fetch): Promise<LivekitData> {
+  const host = (env.LIVEKIT_URL ?? '').replace(/^wss:/, 'https:').replace(/\/+$/, '');
+  const token = await new SignJWT({ video: { roomList: true } })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuer(env.LIVEKIT_API_KEY ?? '')
+    .setSubject('stepsales-dashboard')
+    .setNotBefore('0s')
+    .setExpirationTime('60s')
+    .sign(new TextEncoder().encode(env.LIVEKIT_API_SECRET ?? ''));
+  const body = await getJson(fetchImpl, `${host}/twirp/livekit.RoomService/ListRooms`, { Authorization: `Bearer ${token}` }, '{}');
+  const rooms = (Array.isArray(body?.rooms) ? body.rooms : [])
+    .map((r: any) => {
+      const sec = Number(r.creationTime ?? r.creation_time);
+      return { name: String(r.name ?? ''), since: sec > 0 ? new Date(sec * 1000).toISOString() : null, participants: Number(r.numParticipants ?? r.num_participants) || 0 };
+    })
+    .sort((a: any, b: any) => String(a.since).localeCompare(String(b.since)));
+  return { activeRooms: rooms.length, participants: rooms.reduce((s: number, r: any) => s + r.participants, 0), rooms };
+}
+
 let cache: { live: Live; at: number } | null = null;
 export function resetLiveForTests(): void { cache = null; }
 
 export async function loadLive(env: LiveEnv, fetchImpl: typeof fetch, now: Date, ttlMs: number): Promise<Live> {
   if (cache && now.getTime() - cache.at < ttlMs) return cache.live;
-  const [n8n, apify, stripe] = await Promise.all([
+  const [livekit, n8n, apify, stripe] = await Promise.all([
+    run(!!(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET), now, () => loadLivekit(env, fetchImpl)),
     run(!!(env.N8N_API_URL && env.N8N_API_KEY), now, () => loadN8n(env, fetchImpl, now)),
     run(!!env.APIFY_TOKEN, now, () => loadApify(env, fetchImpl)),
     run(!!env.STRIPE_API_KEY, now, () => loadStripe(env, fetchImpl, now)),
   ]);
-  const live = { n8n, apify, stripe };
+  const live = { livekit, n8n, apify, stripe };
   cache = { live, at: now.getTime() };
   return live;
 }

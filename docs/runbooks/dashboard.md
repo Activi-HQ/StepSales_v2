@@ -133,6 +133,7 @@ Karte „Systeme live“ oben im Dashboard, Quelle `/api/live` (60 s zwischenges
 | `N8N_API_KEY` | n8n.activi.io → Settings → n8n API → Create an API key (Scopes, falls angeboten: nur `workflow:list`, `execution:list`) | Workflows aktiv/inaktiv, letzter Lauf, Fehler in 24 h |
 | `APIFY_TOKEN` | console.apify.com → Settings → API & Integrations → Personal API token | Verbrauch diesen Monat gegen Limit |
 | `STRIPE_API_KEY` | dashboard.stripe.com → Developers → API keys → Create restricted key, nur **Invoices: Read** | offene, überfällige, diesen Monat bezahlte Rechnungen |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | cloud.livekit.io → Projekt stepsalesv2 → Settings → API Keys → eigener Schlüssel `stepsales-dashboard` (LiveKit kennt keine Nur-Lese-Schlüssel; der Worker signiert nur 60-s-Tokens mit `roomList`) | Gespräche jetzt (aktive Räume, Teilnehmer, seit wann) |
 
 Setzen (oder in Cloudflare: Workers & Pages → `stepsales-dashboard` → Settings → Variables and Secrets → Add → Typ **Secret**):
 
@@ -144,7 +145,7 @@ npx wrangler secret put STRIPE_API_KEY
 
 Die n8n-Karte zeigt nur Workflows, deren Name mit `N8N_NAME_PREFIX` beginnt (Variable in `wrangler.jsonc`, Standard `StepSales`). Der Worker erreicht n8n nur über HTTPS: Configuration Rule „n8n HTTPS server“ (Hostname `n8n.activi.io` → SSL Strict) ist dafür nötig; ohne sie meldet die Karte 404.
 
-Ein Secret wirkt sofort, ohne neuen Deploy. LiveKit (Agent-Status, laufende Räume) und Kosten je Anruf (D7, #73) folgen später.
+Ein Secret wirkt sofort, ohne neuen Deploy. Agent-Deploy-Status (Running/Down) gibt LiveKit nur mit persönlicher Anmeldung heraus, nicht per API-Schlüssel; dafür bleibt `lk agent status` bzw. die LiveKit-Konsole. Kosten je Anruf (D7, #73) folgen später.
 
 ## Störungen
 
