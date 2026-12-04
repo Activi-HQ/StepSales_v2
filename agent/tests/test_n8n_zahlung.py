@@ -89,6 +89,7 @@ def test_invoice_request_has_deadline_tax_brand_and_net_amount(src: str) -> None
     assert inv["metadata[angebot_id]"] == [OFFER["Angebot-ID"]]
     assert inv["custom_fields[0][name]"] == ["Leistungsdatum"]
     assert inv["custom_fields[0][value]"] == ["26.11.2026"]  # § 14 Abs. 4 Nr. 6 UStG
+    assert inv["rendering[pdf][page_size]"] == ["a4"]  # sonst Letter (#134)
     item = parse_qs(out["item_form"])
     assert item["amount"] == ["149000"]
     assert parse_qs(out["customer_form"])["email"] == ["kunde@example.com"]

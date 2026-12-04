@@ -122,6 +122,7 @@ Abgleich Soll gegen Ist am 2026-12-01 (GitHub, n8n und Airtable live gelesen). A
 | 28 | Sichtbarkeit des Repos (2026-12-02) | Bleibt öffentlich (#100). Am selben Tag ersetzt durch Entscheidung 30 |
 | 29 | Tester und Coach (2026-12-02) | Tester ist ein Projekt in Codex bzw. ChatGPT, Coach ist Claude anhand des LiveKit-Transkripts, Prompting bei Denis, Technik kann an Adel gehen; zwei Phasen (Basis, dann Verkauf); Änderungen nach festen Regeln (#104, [ADR-0022](adr/0022-tester-coach-und-aenderungsregeln.md), [`docs/testing/`](testing/README.md)) |
 | 30 | Sichtbarkeit des Repos (2026-12-02, nachmittags) | Privat; das Konto läuft laut Owner auf GitHub Pro, damit der Schutz von `main` weiter gilt (#108, [`SECURITY.md`](../SECURITY.md)) |
+| 31 | Rechnungsangaben (2026-12-04) | Steuernummer statt USt-IdNr., in der Fußzeile der Rechnung; eigener Nummernkreis „SA“ in Stripe (`SA-0001`); keine Bankverbindung der GmbH auf der Rechnung; Stripe-Layout mit Logo der Step2Job GmbH, PDF in A4 (#134, #70, [ADR-0018](adr/0018-rechnung-zahlung-und-onboarding.md), Ergänzung) |
 
 Entscheidung 23 präzisiert Entscheidung 6. Entscheidung 30 ersetzt Entscheidung 28.
 
@@ -145,7 +146,8 @@ Entscheidung 23 präzisiert Entscheidung 6. Entscheidung 30 ersetzt Entscheidung
 | A3 | #18 | Adel | SIP-Trunk |
 | A4 | #19 | Adel | Deploy beider Agents, Runbooks |
 | A5 | #40, #41 | Adel | CI, LiveKit-Docs-MCP |
-| D1 | #70 | Denis | USt-IdNr. und Rechnungsangaben |
+| D1 | #70 | Denis | USt-IdNr. und Rechnungsangaben. Geliefert 2026-12-04: Steuernummer statt USt-IdNr. (Entscheidung 31) |
+| – | #134 | Claude | Rechnung: A4, Steuernummer in der Fußzeile, Nummernkreis SA |
 | D2 | #20 | Denis | Stripe-Zugang bzw. Test-Schlüssel in n8n-Credentials |
 | D3 | #71 | Denis | Telegram-Bot |
 | D4 | #9 | Denis | Berliner Rufnummer, sipgate |

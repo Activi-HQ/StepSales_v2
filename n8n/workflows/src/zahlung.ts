@@ -112,7 +112,7 @@ return [{ json: {
   offer_id: offer.id,
   lead_id: lead.id,
   customer_form: enc([['email', email], ['name', String(lead['Firma'] || '').slice(0, 200)], ['preferred_locales[]', 'de']].concat(meta)),
-  invoice_form: enc([['collection_method', 'send_invoice'], ['days_until_due', days], ['currency', 'eur'], ['auto_advance', 'false'], ['pending_invoice_items_behavior', 'exclude'], ['default_tax_rates[]', taxRate], ['footer', brand], ['description', 'Angebot ' + offer['Angebot-ID']], ['custom_fields[0][name]', 'Leistungsdatum'], ['custom_fields[0][value]', leistung]].concat(meta)),
+  invoice_form: enc([['collection_method', 'send_invoice'], ['days_until_due', days], ['currency', 'eur'], ['auto_advance', 'false'], ['pending_invoice_items_behavior', 'exclude'], ['default_tax_rates[]', taxRate], ['footer', brand], ['description', 'Angebot ' + offer['Angebot-ID']], ['custom_fields[0][name]', 'Leistungsdatum'], ['custom_fields[0][value]', leistung], ['rendering[pdf][page_size]', 'a4']].concat(meta)),
   item_form: enc([['amount', net], ['currency', 'eur'], ['description', String(cfg.rechnung_position || 'Multiposting-Paket laut Angebot') + ' (' + offer['Angebot-ID'] + ')']]),
 } }];`
     }

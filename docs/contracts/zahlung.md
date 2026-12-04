@@ -27,7 +27,7 @@ Eingabe: `{"angebot_id": "<Angebot-ID>", "email": "<Rechnungsadresse>"}`
 
 Gibt es schon eine offene Zahlung mit Link, kommt dieser zurück (`existing: true`), keine zweite Rechnung.
 
-Stripe-Aufrufe (HTTP, Credential „StepSales Stripe“, Idempotency-Key je Schritt aus der Angebot-ID): Kunde → Rechnung (`send_invoice`, `days_until_due` = `Config.zahlungsziel_tage` (14, 1–60), EUR, `default_tax_rates[]`, Fußzeile `Config.rechnung_fusszeile` oder „StepSales, eine Marke der Step2Job GmbH“, Metadaten `stepsales=1`, `angebot_id`, `lead_id`) → Position (Endpreis netto in Cent) → Finalisieren. Rechnung muss `open` sein und einen Link haben; Stripe-Modus muss zu `Testdaten` passen (live nur für echte Leads, Test nur für Testdaten), sonst Abbruch.
+Stripe-Aufrufe (HTTP, Credential „StepSales Stripe“, Idempotency-Key je Schritt aus der Angebot-ID): Kunde → Rechnung (`send_invoice`, `days_until_due` = `Config.zahlungsziel_tage` (14, 1–60), EUR, `default_tax_rates[]`, Fußzeile `Config.rechnung_fusszeile` oder „StepSales, eine Marke der Step2Job GmbH“, PDF im Format A4 (`rendering[pdf][page_size]=a4`, #134), Metadaten `stepsales=1`, `angebot_id`, `lead_id`) → Position (Endpreis netto in Cent) → Finalisieren. Rechnung muss `open` sein und einen Link haben; Stripe-Modus muss zu `Testdaten` passen (live nur für echte Leads, Test nur für Testdaten), sonst Abbruch.
 
 Danach: `Zahlungen` neu (`Zahlungs-Ref` = Stripe-Rechnungs-ID, `Betrag erwartet` = Brutto laut Stripe, `pending`, `Zahlungslink`), Angebot → `payment_pending`, Lead → `payment_pending` (nicht bei `paid`, `onboarding_pending`, `fulfilled`, `dnc`, `closed_lost`, `no_fit`).
 
@@ -65,4 +65,6 @@ Bucht nie. Einträge per Upsert über `Kurztext`, also einmal je Rechnung.
 - Zahlungserinnerung an den Kunden: Stripe kann selbst erinnern (Einstellung im Stripe-Konto). Ob wir die nutzen oder eigene Mails, entscheidet #73 (Mahnstufen).
 - Nach `paid` die Abfrageliste schicken: #62.
 - Agent-Tool `send_payment_link` ruft diesen Sub-Workflow noch nicht auf; Anschluss nach dem Test.
-- Pflichtangaben der Step2Job GmbH auf der Rechnung kommen aus dem Stripe-Konto (Firmendaten, Steuer-ID), nicht aus n8n (#70).
+- Pflichtangaben der Step2Job GmbH auf der Rechnung (Entscheidung des Owners 2026-12-04, #134, #70): Name und Anschrift kommen aus dem Stripe-Konto (Public business information). Die **Steuernummer** steht in der Fußzeile (`Config.rechnung_fusszeile`); eine USt-IdNr. wird nicht eingetragen (§ 14 Abs. 4 Nr. 2 UStG: Steuernummer oder USt-IdNr.).
+- Rechnungsnummer: eigener Nummernkreis „SA“ im Stripe-Konto (Präfix `SA`, Zählung über das ganze Konto, Format `SA-0001`). n8n vergibt keine Nummern.
+- Keine Bankverbindung der GmbH auf der Rechnung: der Kunde zahlt an Stripe. Eine Direktüberweisung müsste von Hand als „paid out of band“ gebucht werden (siehe oben).

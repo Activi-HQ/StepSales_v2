@@ -159,7 +159,7 @@ Das Feld wurde vor der Übernahme des Dispatchers nach n8n angelegt; `schema.jso
 | payment_enabled | *(leer = aus)* | `true` schaltet Rechnungen über Stripe frei (#20) |
 | stripe_tax_rate_id | *(leer → keine Rechnung)* | Stripe-Steuersatz `txr_…` (19 % USt) |
 | zahlungsziel_tage | 14 (Standard im Code, 1–60) | Zahlungsziel der Stripe-Rechnung |
-| rechnung_fusszeile | „StepSales, eine Marke der Step2Job GmbH“ / „Step2Job GmbH · Sitz: Berlin · Geschäftsführerin: Arnela Selmanovic · Amtsgericht Charlottenburg · HRB 271820 B“ / „Fragen zur Rechnung: info@stepsales.net“ (gesetzt 2026-12-03, #66) | Fußzeile der Rechnung; USt-IdNr. kommt aus dem Stripe-Konto (#70) |
+| rechnung_fusszeile | vier Zeilen: „StepSales, eine Marke der Step2Job GmbH“ / „Step2Job GmbH · Sitz Berlin · Amtsgericht Charlottenburg · HRB 271820 B“ / „Geschäftsführung: Arnela Selmanovic · Steuernummer: …“ (Wert nur in Airtable) / „Fragen zur Rechnung: info@stepsales.net“ (gesetzt 2026-12-04, #134; vorher Fassung vom 2026-12-03, #66) | Fußzeile der Rechnung. Trägt die Steuernummer als Pflichtangabe (§ 14 Abs. 4 Nr. 2 UStG); keine USt-IdNr., keine Bankverbindung (#70, #134) |
 | rechnung_position | Multiposting Stellenanzeige laut Angebot (gesetzt 2026-12-03, #66) | Positionstext der Rechnung |
 | callback_overdue_minutes | 30 (Standard im Code, min. 5) | Ab so vielen Minuten Verspätung ohne Wählversuch schreibt der Ergebnisabgleich einen Fehler-Log-Eintrag (#60) |
 | retry_min_gap_minutes | 90 (Standard im Code) | Mindestabstand zwischen den zwei Versuchen eines Tages |
