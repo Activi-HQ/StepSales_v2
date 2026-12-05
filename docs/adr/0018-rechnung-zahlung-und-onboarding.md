@@ -45,6 +45,21 @@ Verworfen: eigene PDF im RE-Layout an Stripe vorbei (Rechnung und Zahlungsabglei
 
 Nicht geprüft: ob die Stripe-Einstellungen (Präfix, Branding) für Test- und Live-Modus getrennt gelten; `rendering[pdf][page_size]` gegen Stripe ausgeführt. Offen, nicht Teil dieser Entscheidung: E-Rechnung (Pflicht für Aussteller ab 2027 bei Vorjahresumsatz über 800.000 €, sonst ab 2028; eine Stripe-PDF ist keine E-Rechnung), zu klären mit dem Steuerberater.
 
+## Ergänzung 2026-12-05 (#138, #122)
+
+Entscheidungen des Owners im Chat am 2026-12-05, 18:42 bis 19:04 CET. Stand in Stripe gelesen bzw. geändert im Live-Konto „Step2Job GmbH“ über das Dashboard.
+
+1. **Zahlungsarten:** Karte und Banküberweisung. **SEPA-Lastschrift bleibt deaktiviert.** Banküberweisung ist am 2026-12-05 noch nicht aktiv: Stripe verlangt eine Identitätsprüfung des Kontoinhabers (geplant für 2026-12-07).
+2. **Mail mit dem Rechnungslink** (`payment_link_v1`): Betreff „Ihre Rechnung für {{paket}}“; der Text nennt Rechnung, PDF, Zahlungsziel, „per Karte oder Überweisung“ und die Step2Job GmbH als Rechnungssteller. Stripe verschickt die Rechnung nicht selbst (`auto_advance=false`, kein Aufruf von `/send`); den Link verschickt unser Workflow.
+3. **Zahlungsbeleg von Stripe** („Erfolgreiche Zahlungen“) ist eingeschaltet; Belege für Rückerstattungen bleiben aus.
+4. **Auszahlung** bleibt vorerst manuell. Auszahlungskonto ist vorhanden.
+5. **Support-Kontakt in Stripe:** `info@stepsales.net`, +49 30 75435900 (vorher keine E-Mail, Mobilnummer). Der Schalter „Telefonnummer auf Belegen und Rechnungen anzeigen“ bleibt vorerst aus.
+6. **Icon** im Branding: vorerst übersprungen; das Logo ist hochgeladen.
+
+Gelesen am 2026-12-05: Rechnungsnummern fortlaufend auf Kontoebene, Präfix `SA`; der Präfix gilt für Test und Live, gezählt wird getrennt (nächste Nummer je 1). Damit ist der Punkt „nicht geprüft“ aus der Ergänzung vom 2026-12-04 zu Präfix und Modus beantwortet.
+
+Nicht geprüft: ob Stripe dem Zahlungsbeleg das Rechnungs-PDF anhängt; ob ein Workflow zusätzlich `payment_confirmation_v1` verschickt.
+
 ## Verworfene Alternativen
 
 - **Nur Sofortzahlung per Checkout-Link:** deckt Kunden nicht ab, die auf Rechnung zahlen wollen.
