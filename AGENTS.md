@@ -58,6 +58,8 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 
 - Modell-IDs, SDK-APIs, Plugin-Parameter, n8n-Nodes und Preise aus der aktuellen offiziellen Quelle bestätigen (LiveKit: Docs-MCP `https://docs.livekit.io/mcp`, projektweit in [`.mcp.json`](.mcp.json) eingetragen – in einer neuen lokalen Session einmal freigeben –, oder `lk docs`; n8n: MCP `get_workflow_sdk_reference`/`search_nodes`).
 - Nie aus Metadaten, Dateinamen oder Erinnerung schließen. Was nicht verifiziert ist, im PR als Annahme markieren.
+- **Graphify (Code-Graph, nur wenn in der Session verbunden):** brauchbar für Python unter `agent/` (Definitionen, Aufrufer, direkt verknüpfte Tests). Für `n8n/workflows/src/*.ts`, Airtable-Tabellen und den Tools-Webhook liefert es keine Abhängigkeiten. Verbindungen über Workflow-IDs, Feldnamen und Webhook-Pfade von Hand prüfen: Quelltext, `agent/tests/test_n8n_*.py`, Live-Stand in n8n und Airtable. Ein leeres Graphify-Ergebnis belegt nicht, dass nichts abhängt.
+- **GitHub-Zugriff:** Gearbeitet wird über den direkten Repo-Zugang (`gh api`, Klon). Meldet ein anderes GitHub-Werkzeug „404“ für dieses Repo, ist das kein Beleg, dass etwas fehlt: über den direkten Zugang gegenprüfen.
 
 ### Issues, Branches, Commits, PRs
 
@@ -65,6 +67,7 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 - Branch: `<type>/<issue-nr>-<kurz>` (z. B. `feat/12-airtable-schema`).
 - Commits: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
 - `main` nur per PR. Seit 2026-12-02 setzt GitHub das durch, ohne Ausnahme: gemergt wird erst, wenn die vier Pflichtprüfungen grün sind ([`SECURITY.md`](SECURITY.md), Abschnitt „Schutz von `main`“). PR-Template ausfüllen: Was, Warum, Wie getestet, Risiken, Rollback, Doku aktualisiert.
+- Läuft für das Repo eine automatische Graphify-Prüfung, bleibt der PR offen, bis sie abgeschlossen ist; das Ergebnis steht im PR. Eine abgebrochene Prüfung zählt als nicht geprüft.
 
 ### Tester, Coach und Änderungen am Prompt
 
