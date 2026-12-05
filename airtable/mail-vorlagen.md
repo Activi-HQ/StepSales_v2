@@ -2,7 +2,9 @@
 
 Versionierte Fassung der Texte. Wahrheit ist Airtable; nach jeder Änderung dort diese Datei nachziehen.
 
-Stand: 2026-12-02 (#66, [ADR-0017](../docs/adr/0017-marke-stepsales-vertragspartner-step2job.md)): jede Vorlage nennt im Gruß „StepSales, eine Marke der Step2Job GmbH“; Angebot und Zahlungslink nennen die Step2Job GmbH als Vertragspartner bzw. Zahlungsempfänger.
+Stand: 2026-12-02 (#66, [ADR-0017](../docs/adr/0017-marke-stepsales-vertragspartner-step2job.md)): jede Vorlage nennt im Gruß „StepSales, eine Marke der Step2Job GmbH“; Angebot und Zahlungslink nennen die Step2Job GmbH als Vertragspartner bzw. Rechnungssteller.
+
+Stand: 2026-12-05 (#138, Entscheidung des Owners): `payment_link_v1` heißt im Betreff „Ihre Rechnung für …“, verweist auf Rechnung, PDF und Zahlungsziel und nennt die Zahlungsarten Karte und Überweisung. SEPA-Lastschrift wird nicht angeboten. In Airtable geändert und zurückgelesen am 2026-12-05.
 
 Platzhalter `{{…}}` füllt „StepSales – Mail senden“. Fehlt ein Wert (auch `{{signatur}}` aus `Config.mail_signatur`), wird nicht gesendet.
 
@@ -43,17 +45,19 @@ StepSales, eine Marke der Step2Job GmbH
 
 ## `payment_link_v1` (payment_link)
 
-**Betreff:** Ihr Zahlungslink für {{paket}}
+**Betreff:** Ihre Rechnung für {{paket}}
 
 ```text
 Guten Tag {{ansprechpartner}},
 
-hier ist Ihr Zahlungslink über {{endpreis}} netto für {{paket}}:
+vielen Dank für Ihren Auftrag. Hier ist Ihre Rechnung über {{endpreis}} netto zzgl. USt. für {{paket}}:
 {{link}}
 
-Zahlungsempfänger ist die Step2Job GmbH, Berlin.
+Über den Link können Sie die Rechnung ansehen, als PDF herunterladen und direkt bezahlen, per Karte oder Überweisung. Das Zahlungsziel steht auf der Rechnung.
 
-Sie können per Karte, SEPA-Lastschrift oder Überweisung zahlen. Nach Zahlungseingang erhalten Sie sofort die Abfrage für Ihre Anzeigendaten.
+Rechnungssteller ist die Step2Job GmbH, Berlin.
+
+Kurz nach Zahlungseingang erhalten Sie von uns die Abfrage für Ihre Anzeigendaten.
 
 Freundliche Grüße
 {{absender_name}}

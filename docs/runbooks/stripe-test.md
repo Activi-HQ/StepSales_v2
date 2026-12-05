@@ -10,7 +10,9 @@ Für Denis. Ziel: der Workflow „StepSales – Zahlung“ läuft einmal komplet
    Einstellungen → Branding: Logo der Step2Job GmbH (PNG oder JPG, unter 512 KB, mindestens 128 × 128 px) und ein quadratisches Icon.
    Keine Bankverbindung der GmbH auf die Rechnung schreiben; sie gehört nur als Auszahlungskonto ins Stripe-Konto.
 4. Produkte → Steuersätze: **19 % USt, exklusiv** anlegen; ID `txr_…` notieren.
-5. Einstellungen → Zahlungsmethoden: Karte und SEPA-Lastschrift an; Banküberweisung (falls angeboten) an.
+5. Einstellungen → Zahlungsmethoden: Karte an; Banküberweisungen an (Stripe verlangt dafür eine Identitätsprüfung des Kontoinhabers mit Ausweis und Selfie). **SEPA-Lastschrift bleibt aus** (Entscheidung des Owners 2026-12-05, #138).
+   Einstellungen → Unternehmen → Kunden-E-Mails: „Erfolgreiche Zahlungen“ an (Stripe schickt dem Kunden einen Zahlungsbeleg), „Rückerstattungen“ aus.
+   Einstellungen → Unternehmen → Unternehmensdaten, öffentliche Daten: Support-E-Mail `info@stepsales.net`, Support-Telefon +49 30 75435900; „Telefonnummer auf Belegen und Rechnungen anzeigen“ bleibt aus.
 6. Entwickler → API-Schlüssel: **Secret key `sk_test_…`** kopieren.
 
 ## 2. Vorbereitung in n8n

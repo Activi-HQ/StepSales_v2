@@ -10,6 +10,8 @@ Eine Stripe-Rechnung mit `collection_method=send_invoice` und `days_until_due` h
 
 Nicht belegt: ob die Bezahlseite Bankdaten für Überweisung zeigt. Beim Test prüfen.
 
+Zahlungsarten (Entscheidung des Owners 2026-12-05, #138): Karte und Banküberweisung; SEPA-Lastschrift bleibt im Stripe-Konto deaktiviert. Banküberweisung ist erst nach der Identitätsprüfung des Kontoinhabers in Stripe aktiv. Stripe schickt dem Kunden nach erfolgreicher Zahlung einen Zahlungsbeleg (Einstellung „Erfolgreiche Zahlungen“).
+
 ## A) Rechnung erzeugen (Sub-Workflow „Create invoice“)
 
 Eingabe: `{"angebot_id": "<Angebot-ID>", "email": "<Rechnungsadresse>"}`

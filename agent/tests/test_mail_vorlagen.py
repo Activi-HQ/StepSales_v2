@@ -41,4 +41,12 @@ def test_every_template_names_brand_and_signature() -> None:
 def test_offer_and_payment_name_contract_partner() -> None:
     t = _templates()
     assert "Vertragspartner und Rechnungssteller ist die Step2Job GmbH" in t["offer_v1"]
-    assert "Zahlungsempfänger ist die Step2Job GmbH" in t["payment_link_v1"]
+    assert "Rechnungssteller ist die Step2Job GmbH" in t["payment_link_v1"]
+
+
+def test_payment_link_names_only_offered_payment_methods() -> None:
+    """Karte und Überweisung; SEPA-Lastschrift bleibt aus (#138, Owner 2026-12-05)."""
+    body = _templates()["payment_link_v1"]
+    assert "per Karte oder Überweisung" in body
+    assert "SEPA" not in body
+    assert "{{link}}" in body
