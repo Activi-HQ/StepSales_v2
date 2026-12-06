@@ -237,3 +237,105 @@ def test_recruiter_mail_domain_keeps_companies_apart() -> None:
     assert one["Anzeigentext"].startswith("Wir suchen")
     assert one["Adresse (Quelle)"] == "Teststr. 1, 50667 Köln" and one["Straße"] == "Teststr. 1"
     assert "Straße" not in by_key["stellenanzeigen:SA-3"]
+
+
+# ---- #162: Anzeige ohne PLZ, Firmenname kommt mehrfach vor ----
+
+_STEPSTONE_PLAN = [
+    {
+        "source": "stepstone",
+        "actor": "b",
+        "run_id": "stepstone:n8n-T",
+        "started_at": NOW,
+        "cap_total": 1,
+    }
+]
+_NO_PHONE = [{"name": "description", "content": "<p>Wir suchen Sie für unser Team.</p>"}]
+
+
+def _ad_links(items: list[dict[str, Any]], existing: list[dict[str, Any]]) -> dict[str, Any]:
+    """Aufbereiten → Firmen vorbereiten → Anzeigen vorbereiten. „Firmen neu lesen“ liefert die
+    bekannten Zeilen und je neuer Firma eine Zeile mit eigener ID, wie nach dem Anlegen."""
+    src = load_src("lead-quellen.ts")
+    built = run_node(
+        extract_js(src, "Aufbereiten"),
+        now=NOW,
+        nodes={
+            "Quellen planen": _STEPSTONE_PLAN,
+            "Apify-Actor ausführen": items,
+            "Firmen lesen": existing,
+        },
+        paired={"Apify-Actor ausführen": [0] * len(items)},
+    )[0]["json"]
+    firm_rows = run_node(
+        extract_js(src, "Firmen vorbereiten"), now=NOW, nodes={"Aufbereiten": [built]}
+    )
+    firmen = list(existing)
+    for n, row in enumerate((r["json"] for r in firm_rows if not r["json"].get("id")), 1):
+        firmen.append(
+            {
+                "id": f"recNEWTEST{n:07d}",
+                "Firmen-Schlüssel": row["Firmen-Schlüssel"],
+                "PLZ": row.get("PLZ", ""),
+            }
+        )
+    ads = run_node(
+        extract_js(src, "Anzeigen vorbereiten"),
+        now=NOW,
+        nodes={"Aufbereiten": [built], "Firmen neu lesen": firmen, "Quell-Läufe speichern": []},
+    )
+    return {
+        "companies": built["companies"],
+        "firmen": firmen,
+        "firma": {r["json"]["Anzeigen-Key"]: r["json"].get("Firma") for r in ads},
+    }
+
+
+def test_ad_without_postal_code_is_linked_when_name_occurs_twice_in_one_run() -> None:
+    with_plz = _stepstone_item(id=1, textSections=_NO_PHONE)
+    without_plz = _stepstone_item(
+        id=2, location={"location": "Frankfurt-Kriftel"}, textSections=_NO_PHONE
+    )
+    r = _ad_links([with_plz, without_plz], [])
+    # Zwei Firmen-Zeilen: kein automatisches Zusammenführen ohne passende PLZ (bleibt so).
+    assert [(c["postal_code"], c["status"]) for c in r["companies"]] == [
+        ("50667", "ok"),
+        ("", "needs_review"),
+    ]
+    assert r["firma"]["stepstone:1"] == ["recNEWTEST0000001"]
+    assert r["firma"]["stepstone:2"] == ["recNEWTEST0000002"]
+
+
+def test_ad_without_postal_code_is_linked_when_company_is_known_with_postal_code() -> None:
+    known = [
+        {
+            "id": "recOLDTEST0000001",
+            "Name": "TEST Muster GmbH & Co. KG",
+            "Firmen-Schlüssel": "testmuster",
+            "PLZ": "50667",
+        }
+    ]
+    without_plz = _stepstone_item(
+        id=2, location={"location": "Frankfurt-Kriftel"}, textSections=_NO_PHONE
+    )
+    r = _ad_links([without_plz], known)
+    assert [c["status"] for c in r["companies"]] == ["needs_review"]
+    assert r["firma"]["stepstone:2"] == ["recNEWTEST0000001"]
+
+
+def test_ad_stays_unlinked_when_several_rows_without_postal_code_share_the_name() -> None:
+    # Fail-safe: Gibt es mehrere gleichnamige Zeilen ohne PLZ, wird nicht geraten.
+    known = [
+        {
+            "id": f"recOLDTEST000000{i}",
+            "Name": "TEST Muster GmbH & Co. KG",
+            "Firmen-Schlüssel": "testmuster",
+            "PLZ": "",
+        }
+        for i in (1, 2)
+    ]
+    without_plz = _stepstone_item(
+        id=2, location={"location": "Frankfurt-Kriftel"}, textSections=_NO_PHONE
+    )
+    r = _ad_links([without_plz], known)
+    assert r["firma"]["stepstone:2"] is None

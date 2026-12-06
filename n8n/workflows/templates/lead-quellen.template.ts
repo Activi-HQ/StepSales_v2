@@ -301,7 +301,13 @@ b.companies.forEach((c) => {
   // An e-mail-derived domain is not a company key: one recruiter address can stand for several companies.
   if (!f && c.website_domain && c.website_domain_source === 'website') f = firmen.find((x) => x['Website-Domain'] === c.website_domain && x['Website-Domain Quelle'] !== 'email');
   if (!f && c.postal_code) f = firmen.find((x) => x['Firmen-Schlüssel'] === c.company_key && x['PLZ'] === c.postal_code);
-  if (!f) { const same = firmen.filter((x) => x['Firmen-Schlüssel'] === c.company_key); if (same.length === 1) f = same[0]; }
+  if (!f) {
+    const same = firmen.filter((x) => x['Firmen-Schlüssel'] === c.company_key);
+    if (same.length === 1) f = same[0];
+    // #162: a company without a postal code whose name occurs more than once belongs to the one
+    // row without a postal code (same rule as groupCompanies). Several such rows: no guess.
+    else if (!c.postal_code) { const noPlz = same.filter((x) => !x['PLZ']); if (noPlz.length === 1) f = noPlz[0]; }
+  }
   c.postings.forEach((k) => { if (f) firmaFor[k] = f.id; });
 });
 return b.postings.map((p) => {
