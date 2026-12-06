@@ -15,7 +15,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Follow-up-Sequenz | `SfS9EqXM6nBJsj1v` | Cron `0 10 * * 1-5` | FU1–FU3 nach versendetem Angebot | Europe/Berlin, Timeout 600 s |
 | StepSales – Fehler-Stopp | `uXKc4PcGND3EImxI` | Error Trigger | `Config.dial_enabled = false`, Ursache in `Config.Beschreibung`, Alarm-Mail | – |
 | StepSales – Lead-Quellen (Apify) | `XTKudoj6KRgFuq69` | Manuell | Apify → Quell-Läufe, Firmen, Stellenanzeigen (keine Leads), Quelle `src/lead-quellen.ts` (generiert) | Testmodus < 0,50 $ |
-| StepSales – Anzeigentext nachtragen (einmalig) | `voEnN7tYhwFYoCVs` (angelegt 2026-12-06, **inaktiv**; ein Zähllauf am 2026-12-07, nichts geschrieben) | Manuell | Liest gespeicherte Apify-Ergebnisse (kein neuer Actor-Lauf) und füllt leere Felder in Stellenanzeigen und Firmen, Quelle `src/anzeigentext-nachtragen.ts` (generiert) | Standard: nur zählen, schreibt nichts (`NUR_ZAEHLEN = true`) |
+| StepSales – Anzeigentext nachtragen (einmalig) | `voEnN7tYhwFYoCVs` (angelegt 2026-12-06, **inaktiv**; Schreiblauf am 2026-12-07 erledigt, Schalter wieder auf „nur zählen“) | Manuell | Liest gespeicherte Apify-Ergebnisse (kein neuer Actor-Lauf) und füllt leere Felder in Stellenanzeigen und Firmen, Quelle `src/anzeigentext-nachtragen.ts` (generiert) | Standard: nur zählen, schreibt nichts (`NUR_ZAEHLEN = true`) |
 | StepSales – Lead-Stichprobe (Apify) | `hDAtJV0zSiA3ru1p` | Manuell | Apify-Stichprobe → Data Table „StepSales Lead-Stichprobe“ (nicht Leads), Quelle `src/lead-stichprobe.ts` | Kostendeckel je Actor |
 | StepSales – Import Stichprobe → Leads | `zq90oBsDDCghpxYQ` | Manuell | Stichprobe mit Telefon, ohne Ausschluss → Leads (Wählbar = aus), Dubletten über Telefon/Firmen-Schlüssel, Quelle `src/import-stichprobe.ts` | max. 200 je Lauf |
 | StepSales – Alert | `0ClyhKXnoYzqQi3D` (angelegt 2026-12-02, **aktiv seit 2026-12-03**) | Cron `*/10 * * * *` | Fehler sammeln (Fehler-Log error/critical, Kill-Switch-AUTO-STOP, Gmail-Fehler, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log, eine Nachricht per E-Mail und Telegram (HTML-sicher), danach „Alert gesendet“; Quelle `src/alert.ts` (#64) | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“ (Bot @Verena_StepSales_bot, Gruppe „StepSales Telegram“, `Config.telegram_chat_id`); **Gmail-Credential fehlt** → Mail-Zweig scheitert, Telegram läuft. Getestet 2026-12-02 (Ausführungen 116652, 116657) |
@@ -48,7 +48,7 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 - Manuell. Je aktiver Quelle ein Apify-Lauf über den Apify-Node „Run actor and get dataset“ (Kostendeckel je Aufruf); StepStone/Indeed je Suchbegriff. Abweichung von ADR-0014 („HTTP Request“): der HTTP-Node mit der Credential „Apify account“ lieferte im Testlauf 2026-11-30 nur 403; der Apify-Node nutzt dieselbe Credential erfolgreich (wie Lead-Stichprobe).
 - Schreibt **Quell-Läufe**, **Firmen** (bekannt → Update, neu → Anlegen), **Stellenanzeigen** (Upsert per `Anzeigen-Key`, mit Links). Legt **keine Leads** an, wählt nicht, setzt keine Eligibility.
-- **Seit #149 ([ADR-0023](../../docs/adr/0023-anzeigentext-anschrift-und-domain-aus-email.md)), seit 2026-12-06 in n8n übernommen (siehe „Stand in n8n: Lead-Workflows“):** speichert zusätzlich `Stellenanzeigen.Anzeigentext`, `Adresse (Quelle)` und `Straße` sowie `Firmen.Straße`, `Firmenadresse (Quelle)` und `Website-Domain Quelle`. Liefert die Quelle keine Website, wird die Domain aus der E-Mail-Adresse der Anzeige abgeleitet (ohne Freemail-Anbieter); eine abgeleitete Domain dient nie dem Firmen-Abgleich. „Leads aus Firmen“ (`src/leads-aus-firmen.ts`, vom selben Generator erzeugt) setzt `Leads.Anzeige`. Die Felder dafür sind seit 2026-12-06 in Airtable angelegt und leer (`airtable/schema.md`).
+- **Seit #149 ([ADR-0023](../../docs/adr/0023-anzeigentext-anschrift-und-domain-aus-email.md)), seit 2026-12-06 in n8n übernommen (siehe „Stand in n8n: Lead-Workflows“):** speichert zusätzlich `Stellenanzeigen.Anzeigentext`, `Adresse (Quelle)` und `Straße` sowie `Firmen.Straße`, `Firmenadresse (Quelle)` und `Website-Domain Quelle`. Liefert die Quelle keine Website, wird die Domain aus der E-Mail-Adresse der Anzeige abgeleitet (ohne Freemail-Anbieter); eine abgeleitete Domain dient nie dem Firmen-Abgleich. „Leads aus Firmen“ (`src/leads-aus-firmen.ts`, vom selben Generator erzeugt) setzt `Leads.Anzeige`. Die Felder dafür sind seit 2026-12-06 in Airtable angelegt (`airtable/schema.md`); für die Anzeigen vom 2026-12-01 und 2026-12-04 sind sie seit dem 2026-12-07 nachgetragen (siehe „Anzeigentext nachtragen“).
 - Quellen (`config/sources.json`): stellenanzeigen.de an (liefert Telefon/Kontakt), StepStone an (Telefon/Name nur aus dem Anzeigentext, Größe aus `company.employees`), **Indeed aus** (DE-Unterstützung des Actors `misceres/indeed-scraper` nicht belegt).
 - Grenzen: Apify-Lauf-ID und Kosten werden nicht zurückgegeben → `Provider Run-ID` = eigene Lauf-ID, `Kosten USD` bleibt leer (Kostendeckel ist gesetzt). Bei bekannten **und** neuen Firmen im selben Lauf laufen „Firmen neu lesen“ und die Anzeigen zweimal (Upsert, daher ohne Dubletten).
 - **Sperrliste:** `config/sperrliste.json` (Personaldienstleister, Konzerne; Entwurf, Owner ergänzt) wird beim Generieren eingebettet. Nach Änderung: Generator ausführen und Node „Aufbereiten“ in n8n aktualisieren.
@@ -59,7 +59,7 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 `src/anzeigentext-nachtragen.ts` – „StepSales – Anzeigentext nachtragen (einmalig)“, **generiert**: Vorlage `templates/anzeigentext-nachtragen.template.ts`, derselbe Generator (bettet `src/lib/lead-core.js` und `src/lib/backfill-core.js` ein). Folgearbeit aus [ADR-0023](../../docs/adr/0023-anzeigentext-anschrift-und-domain-aus-email.md): Die Anzeigen der Läufe vom 2026-12-01 und 2026-12-04 stehen ohne Text und Anschrift in Airtable, weil der Import diese Felder damals noch nicht schrieb.
 
-- **Stand 2026-12-07: in n8n angelegt** als `voEnN7tYhwFYoCVs`, inaktiv. Ein Zähllauf ist gelaufen und hat nichts geschrieben (Zahlen unter „Stand in n8n: Anzeigentext nachtragen“). Der Schreiblauf braucht eine eigene Freigabe des Owners.
+- **Stand 2026-12-07: erledigt.** In n8n angelegt als `voEnN7tYhwFYoCVs`, inaktiv. Zähllauf und Schreiblauf sind gelaufen (Zahlen unter „Stand in n8n: Anzeigentext nachtragen“). Der Schalter steht wieder auf „nur zählen“. Ein weiterer Schreiblauf braucht eine neue Freigabe des Owners.
 - Manuell, kein Zeitplan, kein Webhook. Startet **keinen** Actor: liest die Liste der Läufe der beiden Actors („Actor runs → Get runs“) und die gespeicherten Einträge („Datasets → Get items“). Datensatz-IDs kommen zur Laufzeit aus Apify und stehen nicht im Quelltext.
 - Schalter im Node „Einstellungen“: `NUR_ZAEHLEN = true` (Standard, so bleibt es im Repo): Der Lauf rechnet alles aus, schreibt nichts und zeigt die Zahlen im Node „Ergebnis“. Geschrieben wird nur bei ausdrücklichem `false`; fehlt der Wert oder ist er etwas anderes, bleibt es beim Zählen. `VON`/`BIS` begrenzen die Läufe auf ihren Starttag (UTC).
 - Zuordnung über `Anzeigen-Key` (`<quelle>:<Quell-ID>`, wie im Import). Die Quelle eines Eintrags wird an seiner Form erkannt; Einträge ohne ID oder mit unklarer Form werden gezählt und übersprungen. Gleiche Feldzuordnung wie im Import (`mapApifyItem`, `normalizePosting`).
@@ -283,12 +283,14 @@ Freigabe des Owners im Chat am 2026-12-06, 20:03 MEZ („bestätige schritt 3“
 
 ## Stand in n8n: Anzeigentext nachtragen (2026-12-06, #149)
 
-Freigabe des Owners im Chat am 2026-12-06, 23:48 MEZ („bestätige punkt 2“). Angelegt wurde der Stand von `main` (`4935c01`, PR #158). **Der Workflow ist inaktiv; es wurde nichts ausgeführt und nichts in Airtable geändert.**
+Freigabe des Owners im Chat am 2026-12-06, 23:48 MEZ („bestätige punkt 2“). Angelegt wurde der Stand von `main` (`4935c01`, PR #158). **Der Workflow ist inaktiv.** Beim Anlegen wurde nichts ausgeführt und nichts in Airtable geändert; Zähllauf und Schreiblauf stehen weiter unten.
 
 | Workflow | Angelegt (MEZ) | Version in n8n | Was |
 | --- | --- | --- | --- |
 | Anzeigentext nachtragen `voEnN7tYhwFYoCVs` | 23:52 | `b92cd4c9-022a-497a-aa5a-0b08c6ec493c` | angelegt mit `create_workflow_from_code` (n8n-MCP) aus `src/anzeigentext-nachtragen.ts` |
-| | 23:52 | `4b851697-f4ec-4cca-abb0-8a25ef7f3575` (aktueller Stand) | Credential der vier Airtable-Nodes umgestellt |
+| | 23:52 | `4b851697-f4ec-4cca-abb0-8a25ef7f3575` | Credential der vier Airtable-Nodes umgestellt |
+| | 2026-12-07, 00:11 | `d232f5a9-6714-40e6-b699-be8d2e3c36a2` | nur für den Schreiblauf: `NUR_ZAEHLEN = false` |
+| | 2026-12-07, 00:16 | `305a95f4-86f5-4817-afa7-ed9da6113c85` (aktueller Stand) | `NUR_ZAEHLEN` wieder `true`; wieder gleich dem Quelltext |
 
 - Ort: persönliches Projekt des Owners in n8n, kein Ordner. Nur manueller Trigger, nicht veröffentlicht (`active: false`, keine aktive Version, `triggerCount` 0).
 - **Credentials:** n8n wies beim Anlegen den vier Airtable-Nodes von selbst „Airtable – Lina Outbound“ zu. Sie stehen jetzt auf „StepSales Airtable“ (`4mKooIbYfKHIPPlE`). Die beiden Apify-Nodes nutzen „Apify account“ (`geTBM1kNRbgHPjRp`).
@@ -331,11 +333,35 @@ Gelesen: 31 Datensätze aus dem Zeitraum 2026-12-01 bis 2026-12-04, 257 Einträg
 - **6 E-Mail-Domains kämen bei mehr als einer Firma vor** (zum Beispiel Vermittler). Vor dem Schreiblauf entscheidet der Owner, ob das so geschrieben wird. Eine abgeleitete Domain dient nie dem Firmen-Abgleich (ADR-0023).
 - **7 Anzeigen haben in Airtable keine verknüpfte Firma** (alle StepStone, angelegt am 2026-12-04). Sie bekämen ihren Text; eine Firma bekäme aus ihnen nichts. Das ist ein Befund am Bestand, der Lauf hat daran nichts geändert. Ursache nicht untersucht.
 
-**Nicht geprüft:** der Schreiblauf. Ob Airtable die Werte so annimmt, zeigt erst er.
+### Schreiblauf (2026-12-07, #149)
+
+Freigabe des Owners im Chat am 2026-12-07, 00:06 MEZ („bestätige punkt 4“), dazu die Wahl „Schreiben wie gezählt“ für die 6 E-Mail-Domains, die bei mehr als einer Firma vorkommen.
+
+1. 00:11 MEZ: im Node „Einstellungen“ `NUR_ZAEHLEN` auf `false` gestellt. Danach den Workflow ganz gelesen: genau diese eine Zeile weicht vom Quelltext ab.
+2. 00:12 bis 00:15 MEZ: Ausführung `137248`, manuell, 3 Minuten 27 Sekunden, Erfolg. Die Zusammenfassung ist Zahl für Zahl gleich dem Zähllauf.
+3. 00:16 MEZ: `NUR_ZAEHLEN` wieder auf `true`. Danach den Workflow ganz gelesen: wieder gleich `main`.
+4. 00:17 MEZ: Kontroll-Zähllauf, Ausführung `137264`: 0 Anzeigen und 0 Firmen zu ändern; bei allen 216 Anzeigen „Text schon da“.
+
+**In Airtable nach dem Lauf gezählt (gleich den Zahlen des Zähllaufs):**
+
+| Tabelle | Feld | gefüllt |
+| --- | --- | --- |
+| Stellenanzeigen (216) | `Anzeigentext` | 216 (keine Anzeige ohne Text) |
+| | `Adresse (Quelle)` | 182 |
+| | `Straße` | 51 |
+| Firmen (202) | `Straße` | 50 |
+| | `Firmenadresse (Quelle)` | 83 |
+| | `Website-Domain Quelle` | 56, alle `email` |
+
+- Stichprobe: eine StepStone-Anzeige ganz gelesen. Text lesbar und mit Zeilenumbrüchen, `Adresse (Quelle)`, `Straße` und `PLZ` passen zueinander. Die übrigen Texte wurden nicht einzeln gelesen.
+- Der Workflow schreibt nur die genannten Felder (ein Test prüft das) und hat keinen Node für Leads. Die Zahl der Anzeigen (216) und Firmen (202) ist unverändert; `Leads.Anzeige` ist weiter bei allen Leads leer (nach dem Lauf geprüft).
+- Die 7 StepStone-Anzeigen ohne verknüpfte Firma haben ihren Text bekommen; der Befund am Bestand bleibt.
+
+**Rückweg, falls nötig:** Vor dem Lauf waren diese Felder überall leer (geprüft). Leeren von `Anzeigentext`, `Adresse (Quelle)` und `Straße` in `Stellenanzeigen` sowie von `Straße` und `Firmenadresse (Quelle)` in `Firmen` stellt den alten Stand her; bei den 56 Firmen mit `Website-Domain Quelle` = `email` zusätzlich `Website-Domain` und `Website-Domain Quelle`. Das gilt nur, bis ein neuer Import diese Felder schreibt.
 
 **Abweichung zwischen n8n und Repo:** keine am Workflow. n8n meldet beim Anlegen einen Hinweis zur Darstellung (16 Nodes ohne Gruppen); der Quelltext hat bewusst keine Gruppen.
 
-**Zurück:** Der Workflow hat nichts verändert und kann unberührt bleiben. Er lässt sich in n8n archivieren; das macht der Owner oder gibt es frei.
+**Workflow danach:** Er ist erledigt und kann unberührt bleiben; ein neuer Lauf im Zählmodus ändert nichts. Er lässt sich in n8n archivieren; das macht der Owner oder gibt es frei.
 
 ## Credentials (vom Owner in n8n anzulegen)
 
