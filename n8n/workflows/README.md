@@ -15,7 +15,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Follow-up-Sequenz | `SfS9EqXM6nBJsj1v` | Cron `0 10 * * 1-5` | FU1–FU3 nach versendetem Angebot | Europe/Berlin, Timeout 600 s |
 | StepSales – Fehler-Stopp | `uXKc4PcGND3EImxI` | Error Trigger | `Config.dial_enabled = false`, Ursache in `Config.Beschreibung`, Alarm-Mail | – |
 | StepSales – Lead-Quellen (Apify) | `XTKudoj6KRgFuq69` | Manuell | Apify → Quell-Läufe, Firmen, Stellenanzeigen (keine Leads), Quelle `src/lead-quellen.ts` (generiert) | Testmodus < 0,50 $ |
-| StepSales – Anzeigentext nachtragen (einmalig) | – (nur Quelltext, in n8n nicht angelegt; Stand 2026-12-06) | Manuell | Liest gespeicherte Apify-Ergebnisse (kein neuer Actor-Lauf) und füllt leere Felder in Stellenanzeigen und Firmen, Quelle `src/anzeigentext-nachtragen.ts` (generiert) | Standard: nur zählen, schreibt nichts (`NUR_ZAEHLEN = true`) |
+| StepSales – Anzeigentext nachtragen (einmalig) | `voEnN7tYhwFYoCVs` (angelegt 2026-12-06, **inaktiv**, nie gelaufen) | Manuell | Liest gespeicherte Apify-Ergebnisse (kein neuer Actor-Lauf) und füllt leere Felder in Stellenanzeigen und Firmen, Quelle `src/anzeigentext-nachtragen.ts` (generiert) | Standard: nur zählen, schreibt nichts (`NUR_ZAEHLEN = true`) |
 | StepSales – Lead-Stichprobe (Apify) | `hDAtJV0zSiA3ru1p` | Manuell | Apify-Stichprobe → Data Table „StepSales Lead-Stichprobe“ (nicht Leads), Quelle `src/lead-stichprobe.ts` | Kostendeckel je Actor |
 | StepSales – Import Stichprobe → Leads | `zq90oBsDDCghpxYQ` | Manuell | Stichprobe mit Telefon, ohne Ausschluss → Leads (Wählbar = aus), Dubletten über Telefon/Firmen-Schlüssel, Quelle `src/import-stichprobe.ts` | max. 200 je Lauf |
 | StepSales – Alert | `0ClyhKXnoYzqQi3D` (angelegt 2026-12-02, **aktiv seit 2026-12-03**) | Cron `*/10 * * * *` | Fehler sammeln (Fehler-Log error/critical, Kill-Switch-AUTO-STOP, Gmail-Fehler, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log, eine Nachricht per E-Mail und Telegram (HTML-sicher), danach „Alert gesendet“; Quelle `src/alert.ts` (#64) | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“ (Bot @Verena_StepSales_bot, Gruppe „StepSales Telegram“, `Config.telegram_chat_id`); **Gmail-Credential fehlt** → Mail-Zweig scheitert, Telegram läuft. Getestet 2026-12-02 (Ausführungen 116652, 116657) |
@@ -59,7 +59,7 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 `src/anzeigentext-nachtragen.ts` – „StepSales – Anzeigentext nachtragen (einmalig)“, **generiert**: Vorlage `templates/anzeigentext-nachtragen.template.ts`, derselbe Generator (bettet `src/lib/lead-core.js` und `src/lib/backfill-core.js` ein). Folgearbeit aus [ADR-0023](../../docs/adr/0023-anzeigentext-anschrift-und-domain-aus-email.md): Die Anzeigen der Läufe vom 2026-12-01 und 2026-12-04 stehen ohne Text und Anschrift in Airtable, weil der Import diese Felder damals noch nicht schrieb.
 
-- **Stand 2026-12-06: nur Quelltext.** In n8n nicht angelegt, nie gelaufen. Anlegen, Zähllauf und Schreiblauf brauchen je eine eigene Freigabe des Owners.
+- **Stand 2026-12-06: in n8n angelegt** als `voEnN7tYhwFYoCVs`, inaktiv, nie gelaufen (siehe „Stand in n8n: Anzeigentext nachtragen“). Zähllauf und Schreiblauf brauchen je eine eigene Freigabe des Owners.
 - Manuell, kein Zeitplan, kein Webhook. Startet **keinen** Actor: liest die Liste der Läufe der beiden Actors („Actor runs → Get runs“) und die gespeicherten Einträge („Datasets → Get items“). Datensatz-IDs kommen zur Laufzeit aus Apify und stehen nicht im Quelltext.
 - Schalter im Node „Einstellungen“: `NUR_ZAEHLEN = true` (Standard, so bleibt es im Repo): Der Lauf rechnet alles aus, schreibt nichts und zeigt die Zahlen im Node „Ergebnis“. Geschrieben wird nur bei ausdrücklichem `false`; fehlt der Wert oder ist er etwas anderes, bleibt es beim Zählen. `VON`/`BIS` begrenzen die Läufe auf ihren Starttag (UTC).
 - Zuordnung über `Anzeigen-Key` (`<quelle>:<Quell-ID>`, wie im Import). Die Quelle eines Eintrags wird an seiner Form erkannt; Einträge ohne ID oder mit unklarer Form werden gezählt und übersprungen. Gleiche Feldzuordnung wie im Import (`mapApifyItem`, `normalizePosting`).
@@ -280,6 +280,37 @@ Freigabe des Owners im Chat am 2026-12-06, 20:03 MEZ („bestätige schritt 3“
 3. **Versionen in n8n.** n8n bewahrt alte Versionen nicht dauerhaft auf (siehe Nachtrag bei „Stand in n8n (2026-12-02, #106)“). Die Versionen aus der Spalte „Version davor“ waren direkt nach der Übernahme noch vorhanden (Lead-Quellen 20:20 MEZ, Leads aus Firmen 20:17 MEZ).
 
 **Zurück auf den alten Stand:** in n8n unter „Versionen“ die „Version davor“ wiederherstellen, solange es sie gibt. Sonst aus dem Repo: die vier Code-Nodes von Lead-Quellen aus `124f472`, „Leads berechnen“ aus `3351e75` (jeweils `git show <commit>:n8n/workflows/src/<datei>`), und die oben genannten Zusätze aus den drei Feldlisten entfernen. „Quellen planen“ dabei nicht anfassen. Die neuen Felder in Airtable können bleiben; der alte Stand schreibt sie nicht.
+
+## Stand in n8n: Anzeigentext nachtragen (2026-12-06, #149)
+
+Freigabe des Owners im Chat am 2026-12-06, 23:48 MEZ („bestätige punkt 2“). Angelegt wurde der Stand von `main` (`4935c01`, PR #158). **Der Workflow ist inaktiv; es wurde nichts ausgeführt und nichts in Airtable geändert.**
+
+| Workflow | Angelegt (MEZ) | Version in n8n | Was |
+| --- | --- | --- | --- |
+| Anzeigentext nachtragen `voEnN7tYhwFYoCVs` | 23:52 | `b92cd4c9-022a-497a-aa5a-0b08c6ec493c` | angelegt mit `create_workflow_from_code` (n8n-MCP) aus `src/anzeigentext-nachtragen.ts` |
+| | 23:52 | `4b851697-f4ec-4cca-abb0-8a25ef7f3575` (aktueller Stand) | Credential der vier Airtable-Nodes umgestellt |
+
+- Ort: persönliches Projekt des Owners in n8n, kein Ordner. Nur manueller Trigger, nicht veröffentlicht (`active: false`, keine aktive Version, `triggerCount` 0).
+- **Credentials:** n8n wies beim Anlegen den vier Airtable-Nodes von selbst „Airtable – Lina Outbound“ zu. Sie stehen jetzt auf „StepSales Airtable“ (`4mKooIbYfKHIPPlE`). Die beiden Apify-Nodes nutzen „Apify account“ (`geTBM1kNRbgHPjRp`).
+- Schalter im Node „Einstellungen“: `NUR_ZAEHLEN = true`.
+
+**Wie geprüft:** Der Workflow wurde nach dem Anlegen ganz aus n8n gelesen (`get_workflow_details`) und per Skript mit `main` verglichen.
+
+| Node | Zeichen | SHA-256 (erste 12 Zeichen) | Ergebnis |
+| --- | --- | --- | --- |
+| Einstellungen | 802 | `e4d7a121c01d` | gleich dem Quelltext |
+| Datensätze wählen | 1134 | `2184ad5c0977` | gleich dem Quelltext |
+| Nachtrag berechnen (mit `lead-core.js` und `backfill-core.js`) | 43633 | `11bb210535f7` | gleich dem Quelltext |
+| Anzeige vorbereiten, Firma vorbereiten, Ergebnis | je 107 | `f39b7406e71c` | gleich dem Quelltext |
+
+- Ebenfalls gleich dem Quelltext: Typ und Version aller 16 Nodes, alle Parameter der Apify-, Airtable- und Filter-Nodes (Base, Tabellen, Feldlisten, `limit`, Bedingungen), die Schalter `executeOnce` und `alwaysOutputData`, alle Verbindungen und die Notiz. Zusammen 17 Nodes.
+- Abfrage der Ausführungen des Workflows: keine.
+
+**Nicht geprüft:** kein Lauf. Ob die Apify-Nodes die Läufe und Einträge in einer der erwarteten Formen liefern, zeigt erst der Zähllauf (siehe „Anzeigentext nachtragen (einmalig, #149)“).
+
+**Abweichung zwischen n8n und Repo:** keine am Workflow. n8n meldet beim Anlegen einen Hinweis zur Darstellung (16 Nodes ohne Gruppen); der Quelltext hat bewusst keine Gruppen.
+
+**Zurück:** Der Workflow hat nichts verändert und kann unberührt bleiben. Er lässt sich in n8n archivieren; das macht der Owner oder gibt es frei.
 
 ## Credentials (vom Owner in n8n anzulegen)
 
