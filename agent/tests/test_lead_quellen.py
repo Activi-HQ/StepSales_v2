@@ -164,3 +164,76 @@ def test_build_merges_sources_into_one_company() -> None:
     runs = {r["source"]: r for r in out["runs"]}
     assert runs["stepstone"]["errors"] == ["actor timeout"]
     assert runs["stellenanzeigen"]["read"] == 2 and runs["stellenanzeigen"]["valid"] == 1
+
+
+def test_recruiter_mail_domain_keeps_companies_apart() -> None:
+    # #149: Die Domain aus der E-Mail der Anzeige füllt die Website-Domain, ist aber kein
+    # Schlüssel. Zwei Firmen mit derselben Vermittler-Adresse bleiben zwei Firmen.
+    src = load_src("lead-quellen.ts")
+    plans = [
+        {
+            "source": "stellenanzeigen",
+            "actor": "a",
+            "run_id": "stellenanzeigen:n8n-T",
+            "started_at": NOW,
+            "cap_total": 3,
+        }
+    ]
+    first = _stellen_item(contact_email="jobs@vermittler.example.org")
+    second = _stellen_item(
+        id="SA-3",
+        source_url="https://www.stellenanzeigen.de/job/TEST-3",
+        company="TEST Andere AG",
+        work_address="10115 Berlin",
+        contact_phone="+49300000002",
+        contact_email="jobs@vermittler.example.org",
+    )
+    built = run_node(
+        extract_js(src, "Aufbereiten"),
+        now=NOW,
+        nodes={
+            "Quellen planen": plans,
+            "Apify-Actor ausführen": [first, second],
+            "Firmen lesen": [],
+        },
+        paired={"Apify-Actor ausführen": [0, 0]},
+    )[0]["json"]
+    assert len(built["companies"]) == 2
+    assert {c["website_domain_source"] for c in built["companies"]} == {"email"}
+
+    firm_rows = run_node(
+        extract_js(src, "Firmen vorbereiten"), now=NOW, nodes={"Aufbereiten": [built]}
+    )
+    muster = next(r["json"] for r in firm_rows if r["json"]["Firmen-Schlüssel"] == "testmuster")
+    assert muster["Website-Domain"] == "vermittler.example.org"
+    assert muster["Website-Domain Quelle"] == "email"
+    assert muster["Straße"] == "Teststr. 1" and muster["PLZ"] == "50667"
+
+    firmen = [
+        {
+            "id": "recFIRMTEST00001",
+            "Firmen-Schlüssel": "testmuster",
+            "PLZ": "50667",
+            "Website-Domain": "vermittler.example.org",
+            "Website-Domain Quelle": "email",
+        },
+        {
+            "id": "recFIRMTEST00002",
+            "Firmen-Schlüssel": "testandere",
+            "PLZ": "10115",
+            "Website-Domain": "vermittler.example.org",
+            "Website-Domain Quelle": "email",
+        },
+    ]
+    ad_rows = run_node(
+        extract_js(src, "Anzeigen vorbereiten"),
+        now=NOW,
+        nodes={"Aufbereiten": [built], "Firmen neu lesen": firmen, "Quell-Läufe speichern": []},
+    )
+    by_key = {r["json"]["Anzeigen-Key"]: r["json"] for r in ad_rows}
+    assert by_key["stellenanzeigen:SA-1"]["Firma"] == ["recFIRMTEST00001"]
+    assert by_key["stellenanzeigen:SA-3"]["Firma"] == ["recFIRMTEST00002"]
+    one = by_key["stellenanzeigen:SA-1"]
+    assert one["Anzeigentext"].startswith("Wir suchen")
+    assert one["Adresse (Quelle)"] == "Teststr. 1, 50667 Köln" and one["Straße"] == "Teststr. 1"
+    assert "Straße" not in by_key["stellenanzeigen:SA-3"]

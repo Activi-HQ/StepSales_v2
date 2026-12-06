@@ -487,3 +487,166 @@ def test_same_name_different_plz_still_needs_review() -> None:
     )
     res = call(f"groupCompanies({js([p])}, {js(existing)})")
     assert res[0]["id"] == "" and res[0]["status"] == "needs_review"
+
+
+# ---- #149: Anzeigentext, Anschrift, Domain aus der E-Mail-Adresse ----
+
+
+def test_clean_multiline_keeps_line_breaks() -> None:
+    raw = "Wir suchen Sie.\r\n\r\n\r\n  Ihre   Aufgaben:\n- Buchen​\n\n"
+    assert call(f"cleanMultiline({js(raw)})") == "Wir suchen Sie.\n\nIhre Aufgaben:\n- Buchen"
+
+
+@pytest.mark.parametrize(
+    ("email", "domain"),
+    [
+        ("Frau.Test@Test-Mueller.example.com", "test-mueller.example.com"),
+        ("bewerbung@www.test-mueller.example.com", "test-mueller.example.com"),
+        ("test.person@gmail.com", ""),
+        ("test.person@gmx.de", ""),
+        ("test.person@t-online.de", ""),
+        ("jobs@stepstone.de", ""),
+        ("kein-at-zeichen", ""),
+        ("", ""),
+    ],
+)
+def test_email_domain(email: str, domain: str) -> None:
+    assert call(f"emailDomain({js(email)})") == domain
+
+
+@pytest.mark.parametrize(
+    ("text", "street", "plz", "city"),
+    [
+        ("50667 Köln", "", "50667", "Köln"),
+        ("Teststraße 14 50667 Köln", "Teststraße 14", "50667", "Köln"),
+        ("Teststraße 50667 Köln", "Teststraße", "50667", "Köln"),
+        ("Testweg 1, 26632 Testdorf Riepe, Deutschland", "Testweg 1", "26632", "Testdorf Riepe"),
+        ("Köln, Deutschland", "", "", "Köln"),
+        ("50735 Köln - Niehl", "", "50735", "Köln - Niehl"),
+        (
+            "Teststr. 71Teststr. 71 10961 Berlin, 10961 Berlin, Deutschland",
+            "Teststr. 71",
+            "10961",
+            "Berlin",
+        ),
+        ("", "", "", ""),
+    ],
+)
+def test_parse_address(text: str, street: str, plz: str, city: str) -> None:
+    res = call(f"parseAddress({js(text)})")
+    assert (res["street"], res["postal_code"], res["city"]) == (street, plz, city)
+
+
+def test_normalize_posting_keeps_text_and_address() -> None:
+    item = raw_item(
+        description="Wir suchen in Köln einen Buchhalter.\n\nIhre Aufgaben:\n- Buchen",
+        location="Teststraße 14, 50667 Köln, Deutschland",
+        company_address="Testallee 2, Köln",
+    )
+    p = call(f"normalizePosting({js(item)}, {js(CTX)}).posting")
+    assert p["posting_text"].count("\n") == 3
+    assert p["address_text"] == "Teststraße 14, 50667 Köln, Deutschland"
+    assert p["address_street"] == "Teststraße 14" and p["postal_code"] == "50667"
+    assert p["company_address_text"] == "Testallee 2, Köln"
+
+
+def test_normalize_posting_caps_text_length() -> None:
+    item = raw_item(description="Wir suchen und bieten. " * 6000)
+    p = call(f"normalizePosting({js(item)}, {js(CTX)}).posting")
+    assert len(p["posting_text"]) == 95000
+
+
+def test_email_domain_only_fills_when_no_website() -> None:
+    with_site = raw_item(contact_email="jobs@andere-domain.example.org")
+    p = call(f"normalizePosting({js(with_site)}, {js(CTX)}).posting")
+    assert p["company_website_domain"] == "test-mueller.example.com"
+    assert p["company_email_domain"] == "andere-domain.example.org"
+    no_site = raw_item(companyUrl="", contact_email="jobs@test-mueller.example.com")
+    p = call(f"normalizePosting({js(no_site)}, {js(CTX)}).posting")
+    assert (
+        p["company_website_domain"] == ""
+        and p["company_email_domain"] == "test-mueller.example.com"
+    )
+
+
+def test_map_apify_item_passes_address_fields() -> None:
+    sa = {
+        "id": "SA-1",
+        "source_url": "https://www.stellenanzeigen.de/job/TEST-1",
+        "title": "Buchhalter (m/w/d)",
+        "company": "TEST Muster GmbH",
+        "work_address": "Teststraße 14 50667 Köln",
+        "location": "Köln, Nordrhein-Westfalen",
+    }
+    assert call(f"mapApifyItem('stellenanzeigen', {js(sa)}).location") == "Teststraße 14 50667 Köln"
+    ss = {
+        "id": 1,
+        "url": "https://www.stepstone.de/stellenangebote--TEST-1",
+        "title": "Buchhalter (m/w/d)",
+        "company": {"name": "TEST Muster GmbH", "address": "Testallee 2, Köln"},
+        "location": {"location": "Köln", "addressText": "Testweg 1, 50667 Köln, Deutschland"},
+    }
+    res = call(f"mapApifyItem('stepstone', {js(ss)})")
+    assert res["location"] == "Testweg 1, 50667 Köln, Deutschland"
+    assert res["company_address"] == "Testallee 2, Köln"
+
+
+def test_email_domain_never_merges_companies() -> None:
+    # Ein Personaldienstleister schreibt für zwei verschiedene Firmen mit derselben E-Mail-Domain.
+    a = posting(
+        company_website_domain="", company_email_domain="vermittler.example.org", contact_phone=""
+    )
+    b = posting(
+        company_name="TEST Andere AG",
+        company_key="testandere",
+        postal_code="10115",
+        company_website_domain="",
+        company_email_domain="vermittler.example.org",
+        contact_phone="",
+        source_posting_id="SS-2",
+    )
+    res = call(f"groupCompanies({js([a, b])}, [])")
+    assert len(res) == 2
+    assert all(c["website_domain"] == "vermittler.example.org" for c in res)
+    assert all(c["website_domain_source"] == "email" for c in res)
+
+
+def test_existing_email_derived_domain_is_not_a_match_key() -> None:
+    existing = [
+        {
+            "id": "recCOMPTEST00010",
+            "name": "TEST Erste GmbH",
+            "postal_code": "10115",
+            "website_domain": "vermittler.example.org",
+            "website_domain_source": "email",
+        }
+    ]
+    p = posting(company_website_domain="vermittler.example.org", contact_phone="")
+    res = call(f"groupCompanies({js([p])}, {js(existing)})")
+    assert res[0]["id"] == "" and res[0]["match"] == "new"
+    assert res[0]["website_domain_source"] == "website"
+
+
+def test_real_website_wins_over_email_domain() -> None:
+    p = posting(company_email_domain="andere-domain.example.org")
+    res = call(f"groupCompanies({js([p])}, [])")
+    assert res[0]["website_domain"] == "test-mueller.example.com"
+    assert res[0]["website_domain_source"] == "website"
+
+
+def test_company_street_only_with_matching_postal_code() -> None:
+    a = posting(address_street="Teststraße 14", company_address_text="Testallee 2, Köln")
+    res = call(f"groupCompanies({js([a])}, [])")
+    assert res[0]["street"] == "Teststraße 14" and res[0]["postal_code"] == "50667"
+    assert res[0]["company_address_text"] == "Testallee 2, Köln"
+    # Bestehende Firma mit anderer PLZ (über die Domain gefunden): Straße passt nicht zur PLZ.
+    existing = [
+        {
+            "id": "recCOMPTEST00011",
+            "name": "TEST Müller GmbH",
+            "postal_code": "10115",
+            "website_domain": "test-mueller.example.com",
+        }
+    ]
+    res = call(f"groupCompanies({js([a])}, {js(existing)})")
+    assert res[0]["id"] == "recCOMPTEST00011" and res[0]["street"] == ""

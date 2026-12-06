@@ -90,7 +90,7 @@ const readFirmen = node({
     name: 'Firmen lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Name', 'Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Telefone'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Name', 'Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Website-Domain Quelle', 'Straße', 'Firmenadresse (Quelle)', 'Telefone'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCOMPTEST00001', Name: 'TEST Alt GmbH', 'Firmen-Schlüssel': 'testalt' } }]
@@ -131,7 +131,7 @@ $('Apify-Actor ausführen').all().forEach((item) => {
   postings.push(res.posting);
 });
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
-const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
+const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', website_domain_source: r['Website-Domain Quelle'] || '', street: r['Straße'] || '', company_address_text: r['Firmenadresse (Quelle)'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
 const valid = postings.filter((p) => !p.errors.length);
 const byKey = {};
 valid.forEach((p) => { byKey[p.source + ':' + p.source_posting_id] = p; });
@@ -223,6 +223,9 @@ return b.companies.map((c) => {
     'Zuletzt gesehen': b.now,
     'Testdaten': false,
   };
+  if (c.website_domain_source) row['Website-Domain Quelle'] = c.website_domain_source;
+  if (c.street) row['Straße'] = c.street;
+  if (c.company_address_text) row['Firmenadresse (Quelle)'] = c.company_address_text;
   if (c.city) row['Ort'] = c.city;
   if (c.legal_form) row['Rechtsform'] = c.legal_form;
   if (c.size_hint) { row['Größe'] = c.size_hint; row['Größe Quelle'] = c.size_source; }
@@ -274,7 +277,7 @@ const rereadFirmen = node({
     name: 'Firmen neu lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Firmen-Schlüssel', 'PLZ', 'Website-Domain'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Website-Domain Quelle'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCOMPTEST00002', 'Firmen-Schlüssel': 'testmuster', PLZ: '50667' } }]
@@ -295,7 +298,8 @@ $('Quell-Läufe speichern').all().map((i) => flat(i.json)).forEach((r) => { if (
 const firmaFor = {};
 b.companies.forEach((c) => {
   let f = c.id ? firmen.find((x) => x.id === c.id) : null;
-  if (!f && c.website_domain) f = firmen.find((x) => x['Website-Domain'] === c.website_domain);
+  // An e-mail-derived domain is not a company key: one recruiter address can stand for several companies.
+  if (!f && c.website_domain && c.website_domain_source === 'website') f = firmen.find((x) => x['Website-Domain'] === c.website_domain && x['Website-Domain Quelle'] !== 'email');
   if (!f && c.postal_code) f = firmen.find((x) => x['Firmen-Schlüssel'] === c.company_key && x['PLZ'] === c.postal_code);
   if (!f) { const same = firmen.filter((x) => x['Firmen-Schlüssel'] === c.company_key); if (same.length === 1) f = same[0]; }
   c.postings.forEach((k) => { if (f) firmaFor[k] = f.id; });
@@ -315,6 +319,9 @@ return b.postings.map((p) => {
     'Fehler': p.errors.join('\\n'),
     'Testdaten': false,
   };
+  if (p.posting_text) row['Anzeigentext'] = p.posting_text;
+  if (p.address_text) row['Adresse (Quelle)'] = p.address_text;
+  if (p.address_street) row['Straße'] = p.address_street;
   if (p.location_city) row['Ort'] = p.location_city;
   if (p.postal_code) row['PLZ'] = p.postal_code;
   if (p.published_at) row['Veröffentlicht am'] = p.published_at;

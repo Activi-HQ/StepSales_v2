@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-01.3';
+const LEAD_CORE_VERSION = '2026-12-06.1';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -91,6 +91,55 @@ function normPostalCode(v) {
   return m ? m[1] : '';
 }
 
+// ---- #149: ad text, address text, domain from the ad's e-mail address ----
+
+// Airtable long text holds 100,000 characters; keep headroom.
+const POSTING_TEXT_MAX = 95000;
+const ADDRESS_TEXT_MAX = 250;
+// Mailbox providers: an address there says nothing about the company's own domain.
+const FREEMAIL_DOMAINS = ['gmail.com', 'googlemail.com', 'gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch', 'web.de', 't-online.de', 'outlook.com', 'outlook.de', 'hotmail.com', 'hotmail.de', 'live.com', 'live.de', 'msn.com', 'yahoo.com', 'yahoo.de', 'icloud.com', 'me.com', 'aol.com', 'freenet.de', 'arcor.de', 'online.de', 'mail.de', 'email.de', 'posteo.de', 'mailbox.org', 'proton.me', 'protonmail.com', 'bluewin.ch'];
+
+// Like cleanText, but keeps line breaks (for the stored ad text). Runs of empty lines collapse to one.
+function cleanMultiline(v) {
+  const out = [];
+  for (const line of String(v == null ? '' : v).replace(/\\r\\n?/g, '\\n').split('\\n').map(cleanText)) {
+    if (line || (out.length && out[out.length - 1])) out.push(line);
+  }
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out.join('\\n');
+}
+
+// Domain of the ad's e-mail address, as a fallback for a missing company website (owner decision
+// 2026-12-06). Empty for mailbox providers and job boards. Never a company match key: one
+// recruiter address can stand for several companies.
+function emailDomain(email) {
+  const m = cleanText(email).toLowerCase().match(/^[^@\\s]+@([a-z0-9.-]+\\.[a-z]{2,})$/);
+  if (!m) return '';
+  const host = normDomain(m[1]);
+  return host && !FREEMAIL_DOMAINS.includes(host) ? host : '';
+}
+
+// Splits a source address text. A street is only returned when a 5-digit postal code follows it
+// in the same text, so street, postal code and city always come from one string.
+function parseAddress(text) {
+  const out = { street: '', postal_code: '', city: '' };
+  const t = cleanText(text).replace(/[,\\s]+(deutschland|germany)\\s*$/i, '');
+  if (!t) return out;
+  const m = t.match(/^(.*?)[,\\s]*\\b(\\d{5})\\s+([^,]+)/);
+  if (m) {
+    let street = m[1].replace(/[,\\s]+$/, '').trim();
+    // Some items repeat the street without a separator ("Xstr. 1Xstr. 1").
+    const half = street.length / 2;
+    if (street && street.length % 2 === 0 && street.slice(0, half) === street.slice(half)) street = street.slice(0, half);
+    out.street = street;
+    out.postal_code = m[2];
+    out.city = m[3].trim();
+    return out;
+  }
+  if (!/\\d/.test(t)) out.city = t.split(',')[0].trim();
+  return out;
+}
+
 function toIsoDate(v) {
   const t = cleanText(v);
   if (!t) return '';
@@ -129,6 +178,10 @@ function normalizePosting(item, ctx) {
   if (!title) errors.push('title_missing');
   if (!company) errors.push('company_missing');
   const language = detectLanguage(title + ' ' + text);
+  const postalCode = normPostalCode(pick(['postalCode', 'postal_code', 'zip', 'zipCode', 'location']));
+  const addressText = pick(['location']).slice(0, ADDRESS_TEXT_MAX);
+  const address = parseAddress(addressText);
+  const email = pick(['contact_email', 'email', 'contactEmail']).toLowerCase();
   const posting = {
     source,
     source_posting_id: id || url,
@@ -141,13 +194,18 @@ function normalizePosting(item, ctx) {
     company_key: companyKey(company),
     legal_form: legalForm(company),
     location_city: pick(['city', 'location', 'locality']),
-    postal_code: normPostalCode(pick(['postalCode', 'postal_code', 'zip', 'zipCode', 'location'])),
+    postal_code: postalCode,
+    address_text: addressText,
+    address_street: address.postal_code && address.postal_code === postalCode ? address.street : '',
+    company_address_text: pick(['company_address', 'companyAddress']).slice(0, ADDRESS_TEXT_MAX),
     published_at: toIsoDate(pick(['published_at', 'postedAt', 'posted_at', 'datePosted', 'date'])),
     contact_name: pick(['contact_name', 'contactName']),
     contact_role: pick(['contact_role', 'contactPosition', 'contact_position']),
     contact_phone: normPhone(pick(['contact_phone', 'phone', 'contactPhone'])),
-    contact_email: pick(['contact_email', 'email', 'contactEmail']).toLowerCase(),
+    contact_email: email,
     company_website_domain: normDomain(pick(['company_url', 'companyUrl', 'companyWebsite', 'website'])),
+    company_email_domain: emailDomain(email),
+    posting_text: cleanMultiline(o.description != null ? o.description : (o.descriptionText != null ? o.descriptionText : o.text)).slice(0, POSTING_TEXT_MAX),
     company_size_hint: pick(['company_size', 'companySize', 'employees']),
   };
   if (!posting.fetched_at) errors.push('fetched_at_missing');
@@ -166,13 +224,16 @@ function groupCompanies(postings, existing) {
   const byPhone = {};
   const byKey = {};
   const index = (c) => {
-    if (c.website_domain) byDomain[c.website_domain] = c;
+    if (c.website_domain && c.website_domain_source !== 'email') byDomain[c.website_domain] = c;
     if (c.company_key && c.postal_code) byKeyPlz[c.company_key + '|' + c.postal_code] = c;
     for (const p of c.phones) byPhone[p] = c;
     if (c.company_key) (byKey[c.company_key] = byKey[c.company_key] || []).push(c);
   };
   for (const e of existing || []) {
     const c = { id: e.id || '', existing: true, company_key: e.company_key || companyKey(e.name), name: e.name || '', postal_code: normPostalCode(e.postal_code), website_domain: normDomain(e.website_domain), phones: (e.phones || []).map(normPhone).filter(Boolean), postings: [], sources: [], match: '', needs_review_with: '' };
+    c.website_domain_source = c.website_domain ? (e.website_domain_source === 'email' ? 'email' : 'website') : '';
+    c.street = cleanText(e.street);
+    c.company_address_text = cleanText(e.company_address_text);
     index(c);
   }
   for (const p of postings || []) {
@@ -195,14 +256,19 @@ function groupCompanies(postings, existing) {
     }
     if (!c) {
       const candidates = (p.company_key && byKey[p.company_key]) || [];
-      c = { id: '', existing: false, company_key: p.company_key, name: p.company_name, postal_code: p.postal_code, website_domain: p.company_website_domain, phones: [], postings: [], sources: [], match: 'new', needs_review_with: candidates.length ? (candidates[0].id || candidates[0].name) : '' };
+      c = { id: '', existing: false, company_key: p.company_key, name: p.company_name, postal_code: p.postal_code, website_domain: p.company_website_domain, website_domain_source: p.company_website_domain ? 'website' : '', street: '', company_address_text: '', phones: [], postings: [], sources: [], match: 'new', needs_review_with: candidates.length ? (candidates[0].id || candidates[0].name) : '' };
       companies.push(c);
     } else if (!c.match) {
       c.match = via;
       companies.push(c);
     }
     if (!c.postal_code && p.postal_code) c.postal_code = p.postal_code;
-    if (!c.website_domain && p.company_website_domain) c.website_domain = p.company_website_domain;
+    // A real website replaces an e-mail-derived domain; the e-mail domain only fills an empty field.
+    if (p.company_website_domain && (!c.website_domain || c.website_domain_source === 'email')) { c.website_domain = p.company_website_domain; c.website_domain_source = 'website'; }
+    else if (!c.website_domain && p.company_email_domain) { c.website_domain = p.company_email_domain; c.website_domain_source = 'email'; }
+    // Street only together with the postal code it was printed with.
+    if (!c.street && p.address_street && c.postal_code && c.postal_code === p.postal_code) c.street = p.address_street;
+    if (!c.company_address_text && p.company_address_text) c.company_address_text = p.company_address_text;
     if (phone && !c.phones.includes(phone)) c.phones.push(phone);
     const pkey = p.source + ':' + p.source_posting_id;
     if (!c.postings.includes(pkey)) c.postings.push(pkey);
@@ -211,7 +277,8 @@ function groupCompanies(postings, existing) {
   }
   return companies.map((c) => ({
     id: c.id, existing: c.existing, match: c.match, company_key: c.company_key, name: c.name,
-    postal_code: c.postal_code, website_domain: c.website_domain, phones: c.phones,
+    postal_code: c.postal_code, website_domain: c.website_domain, website_domain_source: c.website_domain_source || '',
+    street: c.street || '', company_address_text: c.company_address_text || '', phones: c.phones,
     postings: c.postings, sources: c.sources,
     status: c.needs_review_with ? 'needs_review' : 'ok', needs_review_with: c.needs_review_with,
   }));
@@ -464,7 +531,7 @@ function mapApifyItem(source, o) {
       description: text, city: loc.location, postalCode: loc.postCode, location: loc.addressText,
       datePosted: it.datePosted, company_size: c.employees,
       contact_name: contactInText(text), contact_phone: phonesInText(text)[0] || '',
-      companyUrl: c.website,
+      companyUrl: c.website, company_address: c.address,
     };
   }
   if (source === 'indeed') {
@@ -485,7 +552,7 @@ function mapApifyItem(source, o) {
 // Existing leads: only lead-intelligence fields are updated; Status, Wählbar, DNC, call data stay untouched.
 // New leads: created only for eligible / needs_review companies (blocked companies create no lead).
 
-const LEAD_BUILD_VERSION = '2026-12-01.1';
+const LEAD_BUILD_VERSION = '2026-12-06.1';
 
 function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]); }
 
@@ -537,7 +604,13 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       'Regel-Version': 'eligibility ' + elig.version + ' / lead-core ' + LEAD_CORE_VERSION,
       'Score': score.score,
     };
-    if (existing) { out.update.push(Object.assign({ id: existing.id }, common)); continue; }
+    if (existing) {
+      // Link the posting the lead was created for (same title), only where no link exists yet.
+      const exTitle = cleanText(existing['Anzeigen-Titel']);
+      const linked = !arr(existing['Anzeige']).length && exTitle ? newest.find((p) => p.title === exTitle) : null;
+      out.update.push(Object.assign({ id: existing.id }, common, linked && linked.id ? { 'Anzeige': [linked.id] } : {}));
+      continue;
+    }
     if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }
     const contact = newest.find((p) => p.contact_name) || {};
     const live = newest.filter((p) => p.online);
@@ -548,6 +621,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       'Telefon': phone, 'E-Mail': (newest.find((p) => p.contact_email) || {}).contact_email || null,
       'Status': 'new', 'Quelle Portal': [...new Set(ps.map((p) => p.source))].join(', '),
       'Anzeigen-Titel': top.title || '', 'Anzeigen-Datum': toIsoDate(top.published_at) || null,
+      'Anzeige': top.id ? [top.id] : [],
       'Aktiv am Rekrutieren': signals.some((s) => s.id === 'active_recruiting'),
       'Offene Rollen': titles.join('\\n'), 'Anzahl Rollen': titles.length,
       'Wählbar': false, 'Testdaten': f['Testdaten'] === true || ps.some((p) => p.test),
@@ -628,7 +702,7 @@ const readFirmen = node({
     name: 'Firmen lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Name', 'Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Telefone'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Name', 'Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Website-Domain Quelle', 'Straße', 'Firmenadresse (Quelle)', 'Telefone'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCOMPTEST00001', Name: 'TEST Alt GmbH', 'Firmen-Schlüssel': 'testalt' } }]
@@ -669,7 +743,7 @@ $('Apify-Actor ausführen').all().forEach((item) => {
   postings.push(res.posting);
 });
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
-const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
+const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', website_domain_source: r['Website-Domain Quelle'] || '', street: r['Straße'] || '', company_address_text: r['Firmenadresse (Quelle)'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
 const valid = postings.filter((p) => !p.errors.length);
 const byKey = {};
 valid.forEach((p) => { byKey[p.source + ':' + p.source_posting_id] = p; });
@@ -705,7 +779,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-01.3';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-06.1';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,
@@ -761,6 +835,9 @@ return b.companies.map((c) => {
     'Zuletzt gesehen': b.now,
     'Testdaten': false,
   };
+  if (c.website_domain_source) row['Website-Domain Quelle'] = c.website_domain_source;
+  if (c.street) row['Straße'] = c.street;
+  if (c.company_address_text) row['Firmenadresse (Quelle)'] = c.company_address_text;
   if (c.city) row['Ort'] = c.city;
   if (c.legal_form) row['Rechtsform'] = c.legal_form;
   if (c.size_hint) { row['Größe'] = c.size_hint; row['Größe Quelle'] = c.size_source; }
@@ -812,7 +889,7 @@ const rereadFirmen = node({
     name: 'Firmen neu lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Firmen-Schlüssel', 'PLZ', 'Website-Domain'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Website-Domain Quelle'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCOMPTEST00002', 'Firmen-Schlüssel': 'testmuster', PLZ: '50667' } }]
@@ -833,7 +910,8 @@ $('Quell-Läufe speichern').all().map((i) => flat(i.json)).forEach((r) => { if (
 const firmaFor = {};
 b.companies.forEach((c) => {
   let f = c.id ? firmen.find((x) => x.id === c.id) : null;
-  if (!f && c.website_domain) f = firmen.find((x) => x['Website-Domain'] === c.website_domain);
+  // An e-mail-derived domain is not a company key: one recruiter address can stand for several companies.
+  if (!f && c.website_domain && c.website_domain_source === 'website') f = firmen.find((x) => x['Website-Domain'] === c.website_domain && x['Website-Domain Quelle'] !== 'email');
   if (!f && c.postal_code) f = firmen.find((x) => x['Firmen-Schlüssel'] === c.company_key && x['PLZ'] === c.postal_code);
   if (!f) { const same = firmen.filter((x) => x['Firmen-Schlüssel'] === c.company_key); if (same.length === 1) f = same[0]; }
   c.postings.forEach((k) => { if (f) firmaFor[k] = f.id; });
@@ -853,6 +931,9 @@ return b.postings.map((p) => {
     'Fehler': p.errors.join('\\n'),
     'Testdaten': false,
   };
+  if (p.posting_text) row['Anzeigentext'] = p.posting_text;
+  if (p.address_text) row['Adresse (Quelle)'] = p.address_text;
+  if (p.address_street) row['Straße'] = p.address_street;
   if (p.location_city) row['Ort'] = p.location_city;
   if (p.postal_code) row['PLZ'] = p.postal_code;
   if (p.published_at) row['Veröffentlicht am'] = p.published_at;
