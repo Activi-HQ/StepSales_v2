@@ -3,7 +3,7 @@
 - **Status:** Akzeptiert für die Owner-Entscheidungen (Denis im Chat, 2026-12-05 und 2026-12-06, eingetragen in #149, #143, #153). Feldnamen, Grenzwerte und die Technik unten sind Vorschlag von Claude und gelten mit dem Merge von #149.
 - **Datum:** 2026-12-06
 - **Issue:** #149 (Folge: #152, #153, #154, #155)
-- **Geltung:** Quelltext im Repo. In n8n läuft bis zu einer eigenen Freigabe („bestätige“) der alte Stand; „Lead-Quellen“ und „Leads aus Firmen“ sind inaktiv. Die neuen Airtable-Felder werden vor der Übernahme angelegt.
+- **Geltung:** Quelltext im Repo. In n8n läuft bis zu einer eigenen Freigabe („bestätige“) der alte Stand; „Lead-Quellen“ und „Leads aus Firmen“ sind inaktiv. Die neuen Airtable-Felder sind seit 2026-12-06, 01:53 Uhr angelegt und leer (Freigabe des Owners im Chat, 01:50 Uhr); Feld-IDs in `airtable/schema.md` und `schema.json`.
 
 ## Kontext
 
@@ -46,7 +46,8 @@
 - Der Arbeitsort ist nicht zwingend der Firmensitz. Die Anschrift ist ein Vorschlag, den die Agentin bestätigen lässt (#143).
 - Von 55 echten Leads haben 26 eine E-Mail (Stand 2026-12-05); mehr als 26 Domains entstehen so nicht, und die Domain einer E-Mail ist nicht immer die Website der Firma.
 - Ort und Bundesland stehen bei stellenanzeigen weiter im selben Feld; das klärt #144.
-- Folgearbeiten: Felder in Airtable anlegen und `airtable/schema.json` nachziehen; Workflows nach n8n übernehmen; Anzeigentext der bestehenden Anzeigen aus den gespeicherten Apify-Ergebnissen nachtragen (Owner-Entscheidung 2026-12-06, 01:09 Uhr; Daten liegen rechnerisch bis etwa 2027-01-04); Textlängen nach dem ersten Lauf messen (#152); inaktive Löschregel mit einem `Config`-Wert je Situation (#153). Jeder Live-Schritt braucht ein eigenes „bestätige“.
+- Mit dem Link `Leads.Anzeige` legt Airtable das Gegenfeld `Stellenanzeigen.Leads` an; kein Workflow schreibt es.
+- Folgearbeiten: Workflows nach n8n übernehmen; Anzeigentext der bestehenden Anzeigen aus den gespeicherten Apify-Ergebnissen nachtragen (Owner-Entscheidung 2026-12-06, 01:09 Uhr; Daten liegen rechnerisch bis etwa 2027-01-04); Textlängen nach dem ersten Lauf messen (#152); inaktive Löschregel mit einem `Config`-Wert je Situation (#153). Jeder Live-Schritt braucht ein eigenes „bestätige“.
 
 ## Verworfene Alternativen
 
