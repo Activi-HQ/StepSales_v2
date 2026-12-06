@@ -129,3 +129,44 @@ def test_workflow_code_node_runs() -> None:
     out = run_node(code, nodes=nodes, now="2026-12-01T10:00:00+01:00")
     assert out[0]["json"]["_op"] == "create", out
     assert out[0]["json"]["Wählbar"] is False
+
+
+# ---- #149: Lead zeigt direkt auf die Anzeige, für die angerufen wird ----
+
+
+def test_new_lead_links_newest_posting() -> None:
+    older = ad(
+        "recA1",
+        **{"Zuletzt gesehen": "2026-11-28T09:00:00+01:00", "Titel": "Lohnbuchhalter (m/w/d)"},
+    )
+    newer = ad("recA2", **{"Zuletzt gesehen": "2026-11-30T09:00:00+01:00"})
+    lead = build([firma()], [older, newer], [])["create"][0]
+    assert lead["Anzeige"] == ["recA2"] and lead["Anzeigen-Titel"] == "Buchhalter (m/w/d)"
+
+
+def test_existing_lead_without_link_gets_posting_of_its_title() -> None:
+    older = ad(
+        "recA1",
+        **{"Zuletzt gesehen": "2026-11-28T09:00:00+01:00", "Titel": "Lohnbuchhalter (m/w/d)"},
+    )
+    newer = ad("recA2", **{"Zuletzt gesehen": "2026-11-30T09:00:00+01:00"})
+    old = {
+        "id": "recL1",
+        "Firma (Datensatz)": ["recF1"],
+        "Anzeigen-Titel": "Lohnbuchhalter (m/w/d)",
+    }
+    upd = build([firma()], [older, newer], [old])["update"][0]
+    assert upd["Anzeige"] == ["recA1"]
+    assert "Anzeigen-Titel" not in upd
+
+
+def test_existing_lead_keeps_its_link_and_unknown_title_gets_none() -> None:
+    linked = {
+        "id": "recL1",
+        "Firma (Datensatz)": ["recF1"],
+        "Anzeigen-Titel": "Buchhalter (m/w/d)",
+        "Anzeige": ["recA9"],
+    }
+    assert "Anzeige" not in build([firma()], [ad()], [linked])["update"][0]
+    other = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Anzeigen-Titel": "Ganz anderer Titel"}
+    assert "Anzeige" not in build([firma()], [ad()], [other])["update"][0]

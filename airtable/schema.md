@@ -4,7 +4,7 @@
 - **Grenzen des Team-Tarifs (Airtable-Hilfe, gelesen 2026-12-06):** 50.000 Datensätze je Base, 100.000 API-Aufrufe je Workspace und Monat (geteilt mit den anderen Bases des Workspace), 5 Anfragen je Sekunde und Base. Am 2026-12-06 hatte die Base 770 Datensätze in 17 Tabellen.
 - **Maschinenlesbar mit allen Feld-IDs:** [`schema.json`](schema.json).
 - **Feldnamen sind Schnittstelle:** Die n8n-Airtable-Nodes lesen und schreiben Felder per **Name** (Formeln ebenso). Ein Feld umzubenennen erfordert eine Änderung der Workflows in `n8n/workflows/` ([ADR-0012](../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)).
-- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md)); Abfrageliste und Fehler-Log 2026-12-01 (Issue #61). `schema.json` wurde am 2026-12-06 mit dem Live-Schema abgeglichen: 17 Tabellen, 253 Felder (Issue #150).
+- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md)); Abfrageliste und Fehler-Log 2026-12-01 (Issue #61). `schema.json` wurde am 2026-12-06 mit dem Live-Schema abgeglichen: 17 Tabellen, 253 Felder (Issue #150); seit den acht Feldern aus Issue #149 am selben Tag 261 Felder.
 - **Entscheidungen:** [ADR-0004](../docs/adr/0004-airtable-und-n8n-als-system-of-record.md), [ADR-0006](../docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0009](../docs/adr/0009-pakete-in-airtable.md), [ADR-0010](../docs/adr/0010-mail-und-kalender-konfigurierbar.md)
 
 ## Beziehungen
@@ -37,7 +37,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Mail-Vorlagen | `tblLxwddcbRNedW31` | Betreff/Text mit Platzhaltern; Texte versioniert in [`mail-vorlagen.md`](mail-vorlagen.md) | Owner (manuell) |
 | Config | `tblF7wK3OESuyDoFJ` | Schlüssel/Wert-Einstellungen | Owner (manuell), Fehler-Stopp (`dial_enabled`) |
 | Firmen | `tbl2TL3aK8ttn5hGe` | Eine Firma über alle Quellen: Dedupe-Schlüssel, Ausschlüsse, Signale, Firmen-DNC | Lead-Adapter (T5), Signale (T7) |
-| Stellenanzeigen | `tblEVbozkKuuTfN13` | Eine Anzeige je Quelle (Datenvertrag v1), Herkunft, Kontakt nur aus der Anzeige, kein Volltext | Lead-Adapter (T5) |
+| Stellenanzeigen | `tblEVbozkKuuTfN13` | Eine Anzeige je Quelle (Datenvertrag v1), Herkunft, Kontakt nur aus der Anzeige; Anzeigentext und Adresstext seit #149 ([ADR-0023](../docs/adr/0023-anzeigentext-anschrift-und-domain-aus-email.md)) | Lead-Adapter (T5) |
 | Quell-Läufe | `tbl0K4k27sAczQhtM` | Ein Abruf je Quelle (Apify-Run): Status, Mengen, Kosten, Fehler | Lead-Adapter (T5) |
 | Einreichungen | `tblSsyBF6mAQkjGiY` | Angaben des Kunden nach der Zahlung (Token, Status offen · eingereicht · veröffentlicht · abgebrochen, Lead, Zahlung, Antworten, Dateien, Eingeladen/Erinnert/Eingereicht/Bestätigt am, Testdaten, Notiz Team) | „Nach Zahlung“ (#62); Team setzt `veröffentlicht` von Hand |
 | Abfrageliste | `tblqlb06TtNLtURqr` | Fragen an den Kunden nach der Zahlung, damit die Stellenanzeige veröffentlicht werden kann | Owner (manuell); gelesen von „Nach Zahlung“ (#62) |
@@ -91,9 +91,28 @@ Regeln:
 10. **Eligibility ist Pflicht und eigenständig:** Ein Lead ist nur anrufbar, wenn `Eligibility Status` = `eligible`, zusätzlich zu Regel 2. Der Score hebt das nie auf. *(Der Dispatcher prüft das noch nicht – Folgearbeit T8.)*
 11. **Firmen-DNC:** `Firmen.DNC` = an sperrt alle Leads dieser Firma, auch aus anderen Quellen.
 12. **Idempotenz:** `Stellenanzeigen.Anzeigen-Key` (`<quelle>:<id>`) und `Quell-Läufe.Lauf-ID` (`<quelle>:<run-id>`) sind eindeutig.
-13. **Datenminimierung:** Kein Anzeigen-Volltext in Airtable; Kontaktdaten nur aus der Anzeige (ADR-0014 F1). Löschfrist offen (Owner-Entscheidung D5).
+13. **Datenminimierung:** Kontaktdaten nur aus der Anzeige (ADR-0014 F1). Der Text der Anzeige wird seit der Owner-Entscheidung vom 2026-12-05 gespeichert (`Stellenanzeigen.Anzeigentext`, ADR-0023, #149); „kein Volltext“ gilt nicht mehr. Löschfristen sind offen: Anzeigentext je Situation in #153 (bis dahin wird nichts gelöscht), Leads ohne Kauf in #154 (ADR-0015, D5), Information nach Art. 14 DSGVO in #155.
 
 Die neuen Tabellen sind leer und werden von noch keinem Workflow beschrieben.
+
+## Anzeigentext, Anschrift, Domain aus der E-Mail (ADR-0023, Issue #149)
+
+Angelegt am 2026-12-06, 01:53 Uhr (Freigabe des Owners im Chat, 01:50 Uhr). Alle Felder sind leer; `schema.json` enthält die Feld-IDs. Geschrieben werden sie erst, wenn die Workflows nach n8n übernommen sind (eigene Freigabe).
+
+| Tabelle | Feld | Feld-ID | Typ | Geschrieben von | Zweck |
+| --- | --- | --- | --- | --- | --- |
+| Stellenanzeigen | `Anzeigentext` | `fldODsnhFvJzOzi77` | langer Text | Lead-Quellen („Anzeigen vorbereiten“) | Text der Anzeige mit Zeilenumbrüchen, ohne HTML, höchstens 95.000 Zeichen |
+| Stellenanzeigen | `Adresse (Quelle)` | `fld9hf95bf1H5z7ui` | einzeiliger Text | Lead-Quellen | Adresstext der Quelle, unverändert (Arbeitsort der Stelle) |
+| Stellenanzeigen | `Straße` | `fldgcuMAo931wCUkl` | einzeiliger Text | Lead-Quellen | Straße und Hausnummer, nur wenn sie im selben Text vor der PLZ steht |
+| Firmen | `Straße` | `fldYtoeE9WEnO4XGv` | einzeiliger Text | Lead-Quellen („Firmen vorbereiten“) | Straße aus einer Anzeige, deren PLZ der PLZ der Firma entspricht |
+| Firmen | `Firmenadresse (Quelle)` | `fldVeYRvEx2GC4lj1` | einzeiliger Text | Lead-Quellen | Adresse aus dem Firmenprofil des Portals, unverändert (heute nur stepstone) |
+| Firmen | `Website-Domain Quelle` | `fldB1wdQG7yXp8QkS` | Auswahl: `website` · `email` | Lead-Quellen | Woher `Website-Domain` stammt |
+| Leads | `Anzeige` | `fldX7NAlqEEIPQGfj` | Link auf Stellenanzeigen | Leads aus Firmen | Die Anzeige, für die angerufen wird |
+| Stellenanzeigen | `Leads` | `fldJyuxSXUxL4fTtn` | Link auf Leads | Airtable (Gegenfeld zu `Leads.Anzeige`) | Entsteht automatisch mit dem Link; kein Workflow schreibt es |
+
+20. **Abgeleitete Domain ist kein Schlüssel:** `Firmen.Website-Domain` dient dem Firmen-Abgleich nur, wenn `Website-Domain Quelle` = `website` ist (leer zählt als `website`, weil bisher nur echte Websites gespeichert wurden). Eine Domain aus der E-Mail-Adresse der Anzeige füllt das Feld, legt aber nie zwei Firmen zusammen. Eine echte Website ersetzt sie.
+21. **Anschrift aus einem Text:** `Straße` wird nur zusammen mit der PLZ gesetzt, mit der sie in der Quelle steht. Die Anschrift ist ein Vorschlag; die Agentin lässt sie im Gespräch bestätigen (#143).
+22. **Bestehende Leads:** `Anzeige` wird nur gesetzt, wenn der Lead noch keinen Link hat und eine Anzeige der Firma denselben Titel trägt wie `Anzeigen-Titel`.
 
 ## Onboarding und Monitoring (ADR-0018, ADR-0019, angelegt 2026-12-01, Issue #61)
 
