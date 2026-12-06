@@ -1,7 +1,8 @@
-"""Erzeugt src/lead-quellen.ts aus templates/lead-quellen.template.ts.
+"""Erzeugt die Lead-Workflows unter src/ aus templates/<name>.template.ts.
 
 Bettet lib/lead-core.js (als PRE), config/sources.json und die Suchbegriffe aus
-config/berufsfilter.json ein. Aufruf: python n8n/workflows/scripts/gen_lead_quellen.py
+config/berufsfilter.json ein; für den Nachtrag zusätzlich lib/backfill-core.js.
+Aufruf: python n8n/workflows/scripts/gen_lead_quellen.py
 """
 
 from __future__ import annotations
@@ -32,6 +33,9 @@ def render(sources: dict | None = None, template: str = "lead-quellen") -> str:
     if sources is None:
         sources = json.loads((ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
     out = tpl.replace("__LIB__", _template_escape(lib.rstrip("\n")))
+    backfill = (ROOT / "src" / "lib" / "backfill-core.js").read_text(encoding="utf-8")
+    backfill = backfill.replace("\r\n", "\n")
+    out = out.replace("__BACKFILL__", _template_escape(backfill.rstrip("\n")))
     out = out.replace("__SOURCES__", _template_escape(json.dumps(sources, ensure_ascii=False)))
     import re
 
@@ -47,7 +51,7 @@ def render(sources: dict | None = None, template: str = "lead-quellen") -> str:
 
 
 if __name__ == "__main__":
-    for name in ("lead-quellen", "leads-aus-firmen"):
+    for name in ("lead-quellen", "leads-aus-firmen", "anzeigentext-nachtragen"):
         target = ROOT / "src" / f"{name}.ts"
         target.write_text(render(template=name), encoding="utf-8", newline="\n")
         print(f"geschrieben: {target}")
