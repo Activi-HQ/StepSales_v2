@@ -97,7 +97,7 @@ Die neuen Tabellen sind leer und werden von noch keinem Workflow beschrieben.
 
 ## Anzeigentext, Anschrift, Domain aus der E-Mail (ADR-0023, Issue #149)
 
-Angelegt am 2026-12-06, 01:53 Uhr (Freigabe des Owners im Chat, 01:50 Uhr). Alle Felder sind leer; `schema.json` enthält die Feld-IDs. Geschrieben werden sie erst, wenn die Workflows nach n8n übernommen sind (eigene Freigabe).
+Angelegt am 2026-12-06, 01:53 Uhr (Freigabe des Owners im Chat, 01:50 Uhr). `schema.json` enthält die Feld-IDs. Bis 2026-12-07 waren alle Felder leer. Seit dem Schreiblauf des Einmal-Workflows „Anzeigentext nachtragen“ (2026-12-07, Freigabe des Owners) sind die Felder in `Stellenanzeigen` und `Firmen` für die Anzeigen vom 2026-12-01 und 2026-12-04 gefüllt (`n8n/workflows/README.md`); `Leads.Anzeige` ist weiter leer. Neue Anzeigen füllt der Import „Lead-Quellen“.
 
 | Tabelle | Feld | Feld-ID | Typ | Geschrieben von | Zweck |
 | --- | --- | --- | --- | --- | --- |
