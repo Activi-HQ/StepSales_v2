@@ -15,7 +15,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Follow-up-Sequenz | `SfS9EqXM6nBJsj1v` | Cron `0 10 * * 1-5` | FU1–FU3 nach versendetem Angebot | Europe/Berlin, Timeout 600 s |
 | StepSales – Fehler-Stopp | `uXKc4PcGND3EImxI` | Error Trigger | `Config.dial_enabled = false`, Ursache in `Config.Beschreibung`, Alarm-Mail | – |
 | StepSales – Lead-Quellen (Apify) | `XTKudoj6KRgFuq69` | Manuell | Apify → Quell-Läufe, Firmen, Stellenanzeigen (keine Leads), Quelle `src/lead-quellen.ts` (generiert) | Testmodus < 0,50 $ |
-| StepSales – Anzeigentext nachtragen (einmalig) | `voEnN7tYhwFYoCVs` (angelegt 2026-12-06, **inaktiv**, nie gelaufen) | Manuell | Liest gespeicherte Apify-Ergebnisse (kein neuer Actor-Lauf) und füllt leere Felder in Stellenanzeigen und Firmen, Quelle `src/anzeigentext-nachtragen.ts` (generiert) | Standard: nur zählen, schreibt nichts (`NUR_ZAEHLEN = true`) |
+| StepSales – Anzeigentext nachtragen (einmalig) | `voEnN7tYhwFYoCVs` (angelegt 2026-12-06, **inaktiv**; ein Zähllauf am 2026-12-07, nichts geschrieben) | Manuell | Liest gespeicherte Apify-Ergebnisse (kein neuer Actor-Lauf) und füllt leere Felder in Stellenanzeigen und Firmen, Quelle `src/anzeigentext-nachtragen.ts` (generiert) | Standard: nur zählen, schreibt nichts (`NUR_ZAEHLEN = true`) |
 | StepSales – Lead-Stichprobe (Apify) | `hDAtJV0zSiA3ru1p` | Manuell | Apify-Stichprobe → Data Table „StepSales Lead-Stichprobe“ (nicht Leads), Quelle `src/lead-stichprobe.ts` | Kostendeckel je Actor |
 | StepSales – Import Stichprobe → Leads | `zq90oBsDDCghpxYQ` | Manuell | Stichprobe mit Telefon, ohne Ausschluss → Leads (Wählbar = aus), Dubletten über Telefon/Firmen-Schlüssel, Quelle `src/import-stichprobe.ts` | max. 200 je Lauf |
 | StepSales – Alert | `0ClyhKXnoYzqQi3D` (angelegt 2026-12-02, **aktiv seit 2026-12-03**) | Cron `*/10 * * * *` | Fehler sammeln (Fehler-Log error/critical, Kill-Switch-AUTO-STOP, Gmail-Fehler, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log, eine Nachricht per E-Mail und Telegram (HTML-sicher), danach „Alert gesendet“; Quelle `src/alert.ts` (#64) | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“ (Bot @Verena_StepSales_bot, Gruppe „StepSales Telegram“, `Config.telegram_chat_id`); **Gmail-Credential fehlt** → Mail-Zweig scheitert, Telegram läuft. Getestet 2026-12-02 (Ausführungen 116652, 116657) |
@@ -59,14 +59,14 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 `src/anzeigentext-nachtragen.ts` – „StepSales – Anzeigentext nachtragen (einmalig)“, **generiert**: Vorlage `templates/anzeigentext-nachtragen.template.ts`, derselbe Generator (bettet `src/lib/lead-core.js` und `src/lib/backfill-core.js` ein). Folgearbeit aus [ADR-0023](../../docs/adr/0023-anzeigentext-anschrift-und-domain-aus-email.md): Die Anzeigen der Läufe vom 2026-12-01 und 2026-12-04 stehen ohne Text und Anschrift in Airtable, weil der Import diese Felder damals noch nicht schrieb.
 
-- **Stand 2026-12-06: in n8n angelegt** als `voEnN7tYhwFYoCVs`, inaktiv, nie gelaufen (siehe „Stand in n8n: Anzeigentext nachtragen“). Zähllauf und Schreiblauf brauchen je eine eigene Freigabe des Owners.
+- **Stand 2026-12-07: in n8n angelegt** als `voEnN7tYhwFYoCVs`, inaktiv. Ein Zähllauf ist gelaufen und hat nichts geschrieben (Zahlen unter „Stand in n8n: Anzeigentext nachtragen“). Der Schreiblauf braucht eine eigene Freigabe des Owners.
 - Manuell, kein Zeitplan, kein Webhook. Startet **keinen** Actor: liest die Liste der Läufe der beiden Actors („Actor runs → Get runs“) und die gespeicherten Einträge („Datasets → Get items“). Datensatz-IDs kommen zur Laufzeit aus Apify und stehen nicht im Quelltext.
 - Schalter im Node „Einstellungen“: `NUR_ZAEHLEN = true` (Standard, so bleibt es im Repo): Der Lauf rechnet alles aus, schreibt nichts und zeigt die Zahlen im Node „Ergebnis“. Geschrieben wird nur bei ausdrücklichem `false`; fehlt der Wert oder ist er etwas anderes, bleibt es beim Zählen. `VON`/`BIS` begrenzen die Läufe auf ihren Starttag (UTC).
 - Zuordnung über `Anzeigen-Key` (`<quelle>:<Quell-ID>`, wie im Import). Die Quelle eines Eintrags wird an seiner Form erkannt; Einträge ohne ID oder mit unklarer Form werden gezählt und übersprungen. Gleiche Feldzuordnung wie im Import (`mapApifyItem`, `normalizePosting`).
 - Füllt **nur leere Felder** und überschreibt keinen Wert: `Stellenanzeigen.Anzeigentext`, `Adresse (Quelle)`, `Straße`; `Firmen.Straße` (nur bei gleicher PLZ), `Firmenadresse (Quelle)`, `Website-Domain` mit `Website-Domain Quelle`. Eine Ausnahme, dieselbe Regel wie im Import: Eine echte Website ersetzt eine Domain, die aus einer E-Mail-Adresse abgeleitet wurde.
 - Legt nichts an, löscht nichts, ändert keine Leads, setzt weder `Wählbar` noch Eligibility, wählt nicht.
 - Ergebnis je Quelle: gelesen, eindeutig, in Airtable gefunden oder nicht, Text neu / schon da / ohne Text, Adresse und Straße neu, Anzeigen in Airtable ohne Treffer. Dazu Textlängen (kleinste, Median, 90 %, größte, Anzahl über 3.000 und 6.000 Zeichen) und für Firmen: Straße, Firmenadresse, Domain aus Website, Domain aus E-Mail, Domains für mehr als eine Firma.
-- **Nicht geprüft (zeigt erst der Zähllauf):** die Form der Ausgabe von „Get runs“ und „Get items“ im Apify-Node. Der Node „Datensätze wählen“ nimmt deshalb drei Formen an (ein Item je Lauf, Liste unter `items`, Liste unter `data.items`) und bricht ab, wenn er keinen Lauf im Zeitraum findet. Ebenfalls offen: ob `userActorId` die Schreibweise `nutzer~actor` annimmt (im Import nimmt `actorId` sie an). „Get items“ liest höchstens 1.000 Einträge je Datensatz (größter bisher: 109). Liefert ein Datensatz 1.000 oder mehr Einträge, bricht „Nachtrag berechnen“ ab und schreibt nichts, statt nur einen Teil zu füllen (`EINTRAEGE_LIMIT` in „Einstellungen“, gleicher Wert wie `limit` im Node; ein Test prüft das).
+- **Im Zähllauf vom 2026-12-07 bestätigt:** „Get runs“ liefert ein Item je Lauf und nimmt die Schreibweise `nutzer~actor` an; „Get items“ liefert ein Item je Eintrag. „Datensätze wählen“ nimmt trotzdem weiter drei Formen an (ein Item je Lauf, Liste unter `items`, Liste unter `data.items`) und bricht ab, wenn er keinen Lauf im Zeitraum findet. „Get items“ liest höchstens 1.000 Einträge je Datensatz (größter bisher: 109). Liefert ein Datensatz 1.000 oder mehr Einträge, bricht „Nachtrag berechnen“ ab und schreibt nichts, statt nur einen Teil zu füllen (`EINTRAEGE_LIMIT` in „Einstellungen“, gleicher Wert wie `limit` im Node; ein Test prüft das).
 - Der Aufbau (17 Nodes, Verbindungen, Parameter) wurde am 2026-12-06 mit `validate_workflow` von n8n geprüft, dabei mit verkürztem Bibliotheksteil.
 - Tests: `agent/tests/test_anzeigentext_nachtragen.py` (generierte Datei aktuell, Tabellen und Felder gegen `airtable/schema.json`, `buildBackfill`, die Code-Nodes im Zähl- und im Schreibmodus; nur fiktive Daten).
 
@@ -306,7 +306,32 @@ Freigabe des Owners im Chat am 2026-12-06, 23:48 MEZ („bestätige punkt 2“).
 - Ebenfalls gleich dem Quelltext: Typ und Version aller 16 Nodes, alle Parameter der Apify-, Airtable- und Filter-Nodes (Base, Tabellen, Feldlisten, `limit`, Bedingungen), die Schalter `executeOnce` und `alwaysOutputData`, alle Verbindungen und die Notiz. Zusammen 17 Nodes.
 - Abfrage der Ausführungen des Workflows: keine.
 
-**Nicht geprüft:** kein Lauf. Ob die Apify-Nodes die Läufe und Einträge in einer der erwarteten Formen liefern, zeigt erst der Zähllauf (siehe „Anzeigentext nachtragen (einmalig, #149)“).
+### Zähllauf (2026-12-07, #149)
+
+Freigabe des Owners im Chat am 2026-12-07, 00:00 MEZ („bestätige punkt 3“). Ausführung `137210`, manuell, 00:01 MEZ, 19 Sekunden, Erfolg. Vor dem Start erneut geprüft: Workflow unverändert (Version `4b851697-f4ec-4cca-abb0-8a25ef7f3575`), `NUR_ZAEHLEN = true`.
+
+**Der Lauf hat nichts geschrieben.** „Anzeige vorbereiten“, „Anzeige aktualisieren“, „Firma vorbereiten“ und „Firma aktualisieren“ liefen nicht (die Filter davor gaben nichts weiter). Gegenprobe in Airtable nach dem Lauf: 0 Anzeigen mit `Anzeigentext`, `Adresse (Quelle)` oder `Straße`; 0 Firmen mit `Straße`, `Firmenadresse (Quelle)` oder `Website-Domain Quelle`.
+
+Gelesen: 31 Datensätze aus dem Zeitraum 2026-12-01 bis 2026-12-04, 257 Einträge, keiner ohne ID, keiner mit unklarer Quelle. In Airtable: 216 Anzeigen, 202 Firmen.
+
+| | stellenanzeigen.de | StepStone | zusammen |
+| --- | --- | --- | --- |
+| Einträge gelesen | 129 | 128 | 257 |
+| davon verschiedene Anzeigen | 118 | 98 | 216 |
+| in Airtable gefunden | 118 | 98 | 216 |
+| nicht in Airtable | 0 | 0 | 0 |
+| Anzeigen in Airtable ohne Treffer | 0 | 0 | 0 |
+| bekäme `Anzeigentext` | 118 | 98 | 216 |
+| Text schon da / Eintrag ohne Text | 0 / 0 | 0 / 0 | 0 / 0 |
+| bekäme `Adresse (Quelle)` | 118 | 64 | 182 |
+| bekäme `Straße` | 14 | 37 | 51 |
+
+- Textlänge der 216 Texte: kleinste 648, Median 3.076, 90 % bis 4.589, größte 6.403 Zeichen. 115 Texte haben mehr als 3.000 Zeichen, einer mehr als 6.000 (für #152).
+- Firmen: 150 von 202 bekämen mindestens ein Feld. `Straße` 50, `Firmenadresse (Quelle)` 83, `Website-Domain` aus der E-Mail-Adresse 56, aus einer Website 0.
+- **6 E-Mail-Domains kämen bei mehr als einer Firma vor** (zum Beispiel Vermittler). Vor dem Schreiblauf entscheidet der Owner, ob das so geschrieben wird. Eine abgeleitete Domain dient nie dem Firmen-Abgleich (ADR-0023).
+- **7 Anzeigen haben in Airtable keine verknüpfte Firma** (alle StepStone, angelegt am 2026-12-04). Sie bekämen ihren Text; eine Firma bekäme aus ihnen nichts. Das ist ein Befund am Bestand, der Lauf hat daran nichts geändert. Ursache nicht untersucht.
+
+**Nicht geprüft:** der Schreiblauf. Ob Airtable die Werte so annimmt, zeigt erst er.
 
 **Abweichung zwischen n8n und Repo:** keine am Workflow. n8n meldet beim Anlegen einen Hinweis zur Darstellung (16 Nodes ohne Gruppen); der Quelltext hat bewusst keine Gruppen.
 
