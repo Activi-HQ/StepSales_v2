@@ -74,6 +74,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - Regression nach #24/#25: E.164-Grenzen, SIP 408, Schema-Vertrag Agent↔Airtable, n8n-Code-Nodes (Kill-Switch, Rabatt, topic, Mail-Idempotenz, Dispatch fail-closed).
 
 ### Fixed
+- Lead-Quellen (#162): Eine Anzeige ohne PLZ blieb ohne Firma, wenn der Firmenname in `Firmen` mehrfach vorkam (im selben Lauf oder schon in Airtable); die neu angelegte Firmen-Zeile blieb ohne Anzeige, und aus beiden entstand kein Lead. „Anzeigen vorbereiten“ verknüpft jetzt mit der einen gleichnamigen Zeile ohne PLZ; bei mehreren solchen Zeilen wird weiter nicht geraten. 3 Tests. Nur Quelltext: in n8n noch nicht übernommen, Bestand (7 Anzeigen, 6 Firmen-Zeilen vom 2026-12-04) nicht geändert; vier dieser Anzeigen fallen unter „mehrere Zeilen ohne PLZ“.
 - n8n (#58): `src/agent-tools.ts` an die in n8n gespeicherte Version angeglichen (Wiederwahl über `planRetry` mit Zeitfenstern und Wellen, `max_attempts` Standard 5, Agent-Name `stepsales-inbound`). n8n selbst unverändert. Vier neue Tests.
 - Agent: Entrypoint auf Modulebene. Als Closure war er nicht picklebar, und jeder Job-Prozess scheiterte in LiveKit Cloud (#26).
 - Analyse: Gemini 3.8 Live hat über LiveKit Inference einen EU-Endpoint.
