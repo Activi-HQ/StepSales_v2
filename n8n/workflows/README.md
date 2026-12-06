@@ -47,11 +47,11 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 - Manuell. Je aktiver Quelle ein Apify-Lauf über den Apify-Node „Run actor and get dataset“ (Kostendeckel je Aufruf); StepStone/Indeed je Suchbegriff. Abweichung von ADR-0014 („HTTP Request“): der HTTP-Node mit der Credential „Apify account“ lieferte im Testlauf 2026-11-30 nur 403; der Apify-Node nutzt dieselbe Credential erfolgreich (wie Lead-Stichprobe).
 - Schreibt **Quell-Läufe**, **Firmen** (bekannt → Update, neu → Anlegen), **Stellenanzeigen** (Upsert per `Anzeigen-Key`, mit Links). Legt **keine Leads** an, wählt nicht, setzt keine Eligibility.
-- **Seit #149 ([ADR-0023](../../docs/adr/0023-anzeigentext-anschrift-und-domain-aus-email.md)), nur im Quelltext, in n8n noch nicht übernommen:** speichert zusätzlich `Stellenanzeigen.Anzeigentext`, `Adresse (Quelle)` und `Straße` sowie `Firmen.Straße`, `Firmenadresse (Quelle)` und `Website-Domain Quelle`. Liefert die Quelle keine Website, wird die Domain aus der E-Mail-Adresse der Anzeige abgeleitet (ohne Freemail-Anbieter); eine abgeleitete Domain dient nie dem Firmen-Abgleich. „Leads aus Firmen“ (`src/leads-aus-firmen.ts`, vom selben Generator erzeugt) setzt `Leads.Anzeige`. Die Felder dafür sind seit 2026-12-06 in Airtable angelegt und leer (`airtable/schema.md`).
+- **Seit #149 ([ADR-0023](../../docs/adr/0023-anzeigentext-anschrift-und-domain-aus-email.md)), seit 2026-12-06 in n8n übernommen (siehe „Stand in n8n: Lead-Workflows“):** speichert zusätzlich `Stellenanzeigen.Anzeigentext`, `Adresse (Quelle)` und `Straße` sowie `Firmen.Straße`, `Firmenadresse (Quelle)` und `Website-Domain Quelle`. Liefert die Quelle keine Website, wird die Domain aus der E-Mail-Adresse der Anzeige abgeleitet (ohne Freemail-Anbieter); eine abgeleitete Domain dient nie dem Firmen-Abgleich. „Leads aus Firmen“ (`src/leads-aus-firmen.ts`, vom selben Generator erzeugt) setzt `Leads.Anzeige`. Die Felder dafür sind seit 2026-12-06 in Airtable angelegt und leer (`airtable/schema.md`).
 - Quellen (`config/sources.json`): stellenanzeigen.de an (liefert Telefon/Kontakt), StepStone an (Telefon/Name nur aus dem Anzeigentext, Größe aus `company.employees`), **Indeed aus** (DE-Unterstützung des Actors `misceres/indeed-scraper` nicht belegt).
 - Grenzen: Apify-Lauf-ID und Kosten werden nicht zurückgegeben → `Provider Run-ID` = eigene Lauf-ID, `Kosten USD` bleibt leer (Kostendeckel ist gesetzt). Bei bekannten **und** neuen Firmen im selben Lauf laufen „Firmen neu lesen“ und die Anzeigen zweimal (Upsert, daher ohne Dubletten).
 - **Sperrliste:** `config/sperrliste.json` (Personaldienstleister, Konzerne; Entwurf, Owner ergänzt) wird beim Generieren eingebettet. Nach Änderung: Generator ausführen und Node „Aufbereiten“ in n8n aktualisieren.
-- **Testmodus (Standard):** `config/sources.json` → `test_modus.aktiv = true`: nur die ersten 3 Suchbegriffe, stellenanzeigen.de max. 10 Anzeigen / 0,30 $, StepStone 3 je Begriff / 0,10 $ gesamt – zusammen unter 0,50 $. Lauf-IDs enthalten `test-`. Für den Normalbetrieb nach geprüftem Testlauf `aktiv` auf `false` setzen, `python n8n/workflows/scripts/gen_lead_quellen.py` ausführen und den Workflow in n8n aktualisieren.
+- **Testmodus (Standard):** `config/sources.json` → `test_modus.aktiv = true`: nur die ersten 3 Suchbegriffe, stellenanzeigen.de max. 10 Anzeigen / 0,30 $, StepStone 3 je Begriff / 0,10 $ gesamt – zusammen unter 0,50 $. Lauf-IDs enthalten `test-`. Für den Normalbetrieb nach geprüftem Testlauf `aktiv` auf `false` setzen, `python n8n/workflows/scripts/gen_lead_quellen.py` ausführen und den Workflow in n8n aktualisieren. **In n8n steht seit dem Lauf vom 2026-12-04 ein anderer Testmodus** (22 Suchbegriffe, Deckel 5 $), siehe „Stand in n8n: Lead-Workflows“.
 - **In n8n angelegt 2026-11-30:** „StepSales – Lead-Quellen (Apify)“ `XTKudoj6KRgFuq69` (Projekt von Denis, inaktiv, nur manueller Trigger, nie ausgeführt). Credentials seit 2026-11-30: alle Airtable-Nodes „StepSales Airtable“ (`4mKooIbYfKHIPPlE`, PAT nur für StepSales), Apify-Node die vorhandene Credential „Apify account“ (Typ `apifyApi`).
 
 ## Bibliothek `src/lib/`
@@ -154,6 +154,8 @@ Dazu in Airtable: Feld `Leads.Reservierung` angelegt (`fldGJ57Jp0pc9xHeb`), `Con
 
 **Zurück auf den alten Stand:** in n8n unter „Versionen“ die Version aus der Spalte „Rückfall“ wiederherstellen, alle drei Workflows zusammen, und `Config.max_attempts` wieder auf 5 setzen. Das Feld `Leads.Reservierung` kann bleiben; der alte Dispatcher liest es nicht.
 
+**Nachtrag 2026-12-06:** Die Versionen aus der Spalte „Rückfall“ gibt es in n8n nicht mehr. n8n zeigt für Dispatcher und Agent-Tools nur noch je eine Version; die Abfrage der alten Version des Ergebnisabgleichs (`7a9a1f9f…`) meldet „not found … pruned by workflow history retention“. Wie lange n8n alte Versionen aufbewahrt, ist nicht geprüft. Ein Rückfall geht deshalb nur über den Quelltext im Repo (Stand vor #58, #59, #60), nicht über „Versionen“.
+
 ## Prüfungen vor der Aktivierung, Teil 1 (2026-12-02, #110)
 
 Freigabe des Owners im Chat am 2026-12-02, 16:50 MEZ. Ausgeführt 16:52 bis 16:55 MEZ. **Kein Workflow wurde veröffentlicht; `Config.dial_enabled` blieb `false`.**
@@ -217,6 +219,50 @@ Freigabe: Adel im Chat am 2026-12-03 („Hajmo sad #110“), im Rahmen der Freig
 - Reihenfolge bei der Aktivierung: erst Dispatcher, dann Agent-Tools veröffentlichen (n8n erzwingt das).
 
 Offen bleibt Punkt 4 (zwei gleichzeitige Läufe): braucht „StepSales LiveKit (Dispatcher)“, `Config.livekit_api_key` und ein Ziel für den Testanruf.
+
+## Stand in n8n: Lead-Workflows (2026-12-06, #149)
+
+Freigabe des Owners im Chat am 2026-12-06, 20:03 MEZ („bestätige schritt 3“). Übernommen wurde der Stand von `main` (`b809b99`, PR #156) für #149. **Beide Workflows sind inaktiv; es wurde nichts ausgeführt.**
+
+| Workflow | Übernommen (MEZ) | Version in n8n danach | Version davor |
+| --- | --- | --- | --- |
+| Lead-Quellen `XTKudoj6KRgFuq69` | 20:20 | `be7d2498-c3c5-4c4d-a071-64bc23d4f74f` | `d483d98b-8da2-4179-a73d-7ae84a1fddf0` |
+| Leads aus Firmen `sxsIozeOtAoN4TBk` | 20:13 und 20:17 | `95042984-040a-4351-9f55-12362468b727` (Zwischenstand `15d9e237-13c6-426c-9cdf-81126b18a011`) | `9b9e292e-9bb2-449d-96f0-a6737b31726f` |
+
+**Geändert:**
+
+- Lead-Quellen: Code-Nodes „Aufbereiten“, „Läufe vorbereiten“, „Firmen vorbereiten“, „Anzeigen vorbereiten“. „Firmen lesen“ liest zusätzlich `Website-Domain Quelle`, `Straße`, `Firmenadresse (Quelle)`; „Firmen neu lesen“ zusätzlich `Website-Domain Quelle`.
+- Leads aus Firmen: Code-Node „Leads berechnen“. „Leads lesen“ liest zusätzlich `Anzeigen-Titel` und `Anzeige`.
+- Nicht geändert: alle anderen Nodes, Verbindungen, IDs, Credentials, Beschreibung und Notiz der Workflows.
+
+**Wie übernommen:** `update_workflow` (n8n-MCP) mit `updateNodeParameters` je Node. Lead-Quellen in einem Aufruf (sechs Operationen), Leads aus Firmen in zwei.
+
+**Wie geprüft:** n8n rechnet den Unterschied zwischen zwei Versionen selbst (`get_workflow_versions_diff`) und gibt bei Code-Nodes den alten und den neuen Code vollständig aus. Diese Ausgabe wurde als Datei mit dem Quelltext verglichen (Zeichen für Zeichen, dazu Länge und SHA-256). Der Code „davor“ ist gleich dem genannten Commit, der Code „danach“ gleich `main`:
+
+| Node | davor = Commit | Zeichen danach | SHA-256 danach (erste 12 Zeichen) |
+| --- | --- | --- | --- |
+| Lead-Quellen / Aufbereiten | `124f472` | 38728 | `7d7cb20de438` |
+| Lead-Quellen / Läufe vorbereiten | `124f472` | 569 | `aa5f0865545d` |
+| Lead-Quellen / Firmen vorbereiten | `124f472` | 1034 | `841d184bc014` |
+| Lead-Quellen / Anzeigen vorbereiten | `124f472` | 2270 | `520e945b0b10` |
+| Leads aus Firmen / Leads berechnen | `3351e75` | 36282 | `6e123ac0d357` |
+
+- Laut n8n-Diff sind sonst keine Nodes geändert, hinzugefügt oder entfernt und keine Verbindungen geändert. Die Feldlisten zeigen genau die oben genannten Zusätze.
+- Lead-Quellen danach ganz aus n8n gelesen: Aufbereiten, Läufe vorbereiten, Firmen vorbereiten und Anzeigen vorbereiten sind gleich `main`; „Quellen planen“ weicht ab (siehe unten).
+- Beide Workflows: `active: false`, keine aktive Version. Abfrage der Ausführungen für den 2026-12-06: keine.
+
+**Nicht geprüft:**
+
+- Kein Lauf in n8n, auch kein Probelauf. Ob Airtable die neuen Felder so annimmt, zeigt erst ein Lauf.
+- Nodes, die nicht geändert wurden und keine Code-Nodes sind (Airtable, If, Filter, Apify), wurden nicht Feld für Feld mit dem Quelltext verglichen.
+
+**Abweichungen zwischen n8n und Repo (gefunden, nicht geändert):**
+
+1. **„Quellen planen“ in Lead-Quellen.** In n8n steht ein Testmodus „Lauf 2026-12-04 (Adel)“: 22 Suchbegriffe, stellenanzeigen.de bis 200 Anzeigen (10 je Suchbegriff) mit Deckel 4 $, StepStone 5 je Suchbegriff mit Deckel 1 $. Im Repo (`config/sources.json`): 3 Suchbegriffe, 10 Anzeigen mit Deckel 0,30 $, StepStone 3 je Suchbegriff mit Deckel 0,10 $. Außerdem ist in n8n der Hinweistext zu Indeed gekürzt. Der übrige Code des Nodes ist gleich. Die Beschreibung des Workflows in n8n und die Übersicht oben nennen noch „Testmodus < 0,50 $“. Offen beim Owner: Repo an n8n anpassen oder n8n zurückstellen.
+2. **Stand vor der Übernahme.** Lead-Quellen lief in n8n mit lead-core `2026-12-01.2` (Commit `124f472`). Der Stand `2026-12-01.3` (`3351e75`) war dort nicht übernommen.
+3. **Versionen in n8n.** n8n bewahrt alte Versionen nicht dauerhaft auf (siehe Nachtrag bei „Stand in n8n (2026-12-02, #106)“). Die Versionen aus der Spalte „Version davor“ waren direkt nach der Übernahme noch vorhanden (Lead-Quellen 20:20 MEZ, Leads aus Firmen 20:17 MEZ).
+
+**Zurück auf den alten Stand:** in n8n unter „Versionen“ die „Version davor“ wiederherstellen, solange es sie gibt. Sonst aus dem Repo: die vier Code-Nodes von Lead-Quellen aus `124f472`, „Leads berechnen“ aus `3351e75` (jeweils `git show <commit>:n8n/workflows/src/<datei>`), und die oben genannten Zusätze aus den drei Feldlisten entfernen. „Quellen planen“ dabei nicht anfassen. Die neuen Felder in Airtable können bleiben; der alte Stand schreibt sie nicht.
 
 ## Credentials (vom Owner in n8n anzulegen)
 
