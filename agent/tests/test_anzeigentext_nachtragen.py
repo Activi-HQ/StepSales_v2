@@ -421,26 +421,57 @@ ADS = [
 FIRMS = [{"id": "recF1", "PLZ": "50667"}, {"id": "recF2", "PLZ": "10115"}]
 
 
-def _build(count_only: Any) -> list[dict[str, Any]]:
+def _build(
+    count_only: Any,
+    *,
+    items: list[dict[str, Any]] | None = None,
+    limit: int | None = None,
+    paired: list[int] | None = None,
+) -> list[dict[str, Any]]:
     settings = _settings()
     for row in settings:
         if count_only == "missing":
             del row["nur_zaehlen"]
         else:
             row["nur_zaehlen"] = count_only
+        if limit is not None:
+            row["eintraege_limit"] = limit
     code = extract_js(load_src(FILE), "Nachtrag berechnen")
     out = run_node(
         code,
         nodes={
             "Einstellungen": settings,
             "Datensätze wählen": [{"dataset_id": "DSTEST1"}, {"dataset_id": "DSTEST2"}],
-            "Einträge lesen": ITEMS,
+            "Einträge lesen": ITEMS if items is None else items,
             "Stellenanzeigen lesen": ADS,
             "Firmen lesen": FIRMS,
         },
+        paired={"Einträge lesen": paired} if paired is not None else None,
         now=NOW,
     )
     return [i["json"] for i in out]
+
+
+def test_item_limit_in_settings_matches_the_read_node() -> None:
+    src = load_src(FILE)
+    node_limit = re.search(r"name: 'Einträge lesen'[\s\S]*?limit: (\d+),", src).group(1)
+    assert f"const EINTRAEGE_LIMIT = {node_limit};" in src
+    assert all(r["eintraege_limit"] == int(node_limit) for r in _settings())
+
+
+def test_build_stops_when_a_dataset_page_is_full() -> None:
+    three = [ITEMS[0], ITEMS[1], ITEMS[0]]
+    # Zuordnung bekannt: ein Datensatz mit vollem Lesefenster → Abbruch, auch im Schreibmodus.
+    for flag in (True, False):
+        with pytest.raises(RuntimeError, match="Es können Einträge fehlen"):
+            _build(flag, items=three, limit=3, paired=[0, 0, 0])
+    # Zuordnung bekannt, kein Datensatz voll → läuft, auch wenn die Summe über dem Limit liegt.
+    out = _build(True, items=[*three, ITEMS[1]], limit=3, paired=[0, 0, 1, 1])
+    assert out[0]["_op"] == "summary" and out[0]["eintraege_gelesen"] == 4
+    # Zuordnung unbekannt → die Summe zählt.
+    with pytest.raises(RuntimeError, match="Es können Einträge fehlen"):
+        _build(True, items=three, limit=3)
+    assert _build(True, items=three, limit=4)[0]["eintraege_gelesen"] == 3
 
 
 @pytest.mark.parametrize("flag", [True, "missing", "false", 0, None])

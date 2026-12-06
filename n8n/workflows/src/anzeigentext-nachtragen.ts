@@ -758,14 +758,16 @@ const NUR_ZAEHLEN = true;
 // Zeitraum der Apify-Läufe (Starttag in UTC, beide Tage eingeschlossen).
 const VON = '2026-12-01';
 const BIS = '2026-12-04';
+// Muss gleich dem Wert „limit“ im Node „Einträge lesen“ sein (ein Test prüft das).
+const EINTRAEGE_LIMIT = 1000;
 const QUELLEN = [
   { source: 'stellenanzeigen', actor: 'santamaria-automations~stellenanzeigen-de-scraper', act_id: 'Dfb75WHoMMYf9f1hW' },
   { source: 'stepstone', actor: 'valig~stepstone-jobs-scraper', act_id: 'gj3aMAOzl6dC6bpzP' },
 ];
-return QUELLEN.map((q) => ({ json: Object.assign({ nur_zaehlen: NUR_ZAEHLEN, von: VON, bis: BIS }, q) }));`
+return QUELLEN.map((q) => ({ json: Object.assign({ nur_zaehlen: NUR_ZAEHLEN, von: VON, bis: BIS, eintraege_limit: EINTRAEGE_LIMIT }, q) }));`
     }
   },
-  output: [{ json: { nur_zaehlen: true, von: '2026-12-01', bis: '2026-12-04', source: 'stepstone', actor: 'valig~stepstone-jobs-scraper', act_id: 'gj3aMAOzl6dC6bpzP' } }]
+  output: [{ json: { nur_zaehlen: true, von: '2026-12-01', bis: '2026-12-04', eintraege_limit: 1000, source: 'stepstone', actor: 'valig~stepstone-jobs-scraper', act_id: 'gj3aMAOzl6dC6bpzP' } }]
 });
 
 const readRuns = node({
@@ -886,10 +888,25 @@ const sourceOf = (o) => {
   if (o.description_full !== undefined || o.description_md !== undefined || o.job_url !== undefined) return 'stellenanzeigen';
   return '';
 };
+const eintraege = $('Einträge lesen').all();
+// Fail closed: "Einträge lesen" reads one page per dataset. A full page means entries may be missing,
+// so stop instead of filling only a part. Counted per dataset when n8n tells which dataset an item
+// came from, otherwise over all items.
+const LIMIT = Number(cfg.eintraege_limit) > 0 ? Number(cfg.eintraege_limit) : 1000;
+const jeDatensatz = {};
+let zugeordnet = true;
+eintraege.forEach((item) => {
+  const pi = Array.isArray(item.pairedItem) ? item.pairedItem[0] : item.pairedItem;
+  const idx = pi && typeof pi === 'object' ? pi.item : pi;
+  if (typeof idx !== 'number') { zugeordnet = false; return; }
+  jeDatensatz[idx] = (jeDatensatz[idx] || 0) + 1;
+});
+const voll = zugeordnet ? Object.values(jeDatensatz).some((n) => n >= LIMIT) : eintraege.length >= LIMIT;
+if (voll) throw new Error('Einträge lesen: ' + LIMIT + ' oder mehr Einträge gelesen. Es können Einträge fehlen. Abbruch, nichts geschrieben.');
 const postings = [];
 let ohneId = 0;
 let unklar = 0;
-$('Einträge lesen').all().forEach((item) => {
+eintraege.forEach((item) => {
   const o = item.json || {};
   if (!Object.keys(o).length) return;
   if (o.id === undefined || o.id === null || o.id === '') { ohneId += 1; return; }
@@ -906,6 +923,7 @@ const summary = Object.assign({
   nur_zaehlen: cfg.nur_zaehlen !== false,
   zeitraum: cfg.von + ' bis ' + cfg.bis,
   datensaetze: $('Datensätze wählen').all().length,
+  eintraege_gelesen: eintraege.length,
   eintraege_ohne_id: ohneId,
   eintraege_quelle_unklar: unklar,
   lead_core: LEAD_CORE_VERSION,
