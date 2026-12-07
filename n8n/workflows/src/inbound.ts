@@ -1,8 +1,8 @@
 import { workflow, node, trigger, switchCase, ifElse, newCredential, expr, sticky } from '@n8n/workflow-sdk';
 
 // Quelle von „StepSales – Inbound“ (n8n-ID jkSywgFAkTd5nmuJ). Stand in n8n: Export vom 2026-11-26 (#65).
-// #152 (Text und Link der Anzeige: zwei Lese-Nodes, Felder in view): seit 2026-12-07 in n8n als Entwurf (Version eb0267cf-6a4d-4139-89c6-1abee1d7bfe2),
-// nicht veröffentlicht; live läuft weiter b9cbceb0-e63d-4f37-8c85-b2ed34a47aa7. Reihenfolge: n8n/workflows/README.md, „Stand in n8n: Anzeige an die Agentin“.
+// #152 (Text und Link der Anzeige: zwei Lese-Nodes, Felder in view): in n8n veröffentlicht am 2026-12-07 (Version eb0267cf-6a4d-4139-89c6-1abee1d7bfe2).
+// Einzelheiten: n8n/workflows/README.md, „Stand in n8n: Anzeige an die Agentin“.
 // Vertrag: docs/contracts/inbound-webhook.md
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };

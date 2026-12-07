@@ -380,13 +380,13 @@ Freigabe des Owners im Chat am 2026-12-07, 01:21 Uhr („bestätige übernahme 1
 | Workflow | Übernommen (MEZ) | Version in n8n danach | Version davor | Zustand |
 | --- | --- | --- | --- | --- |
 | Dispatcher `24V2NkLhWgBrSgWW` | 01:23 | `5ac4956c-9ed2-4fa9-a28c-1aaf0065f1d2` | `92262105-6ac3-4b0a-98b1-9c8e0eaf9129` | inaktiv wie vorher |
-| Inbound `jkSywgFAkTd5nmuJ` | 01:25 | `eb0267cf-6a4d-4139-89c6-1abee1d7bfe2` (**nur Entwurf**) | `b9cbceb0-e63d-4f37-8c85-b2ed34a47aa7` | aktiv; **live läuft weiter die Version davor** |
+| Inbound `jkSywgFAkTd5nmuJ` | 01:25 als Entwurf, **veröffentlicht um 02:05** | `eb0267cf-6a4d-4139-89c6-1abee1d7bfe2` | `b9cbceb0-e63d-4f37-8c85-b2ed34a47aa7` | aktiv; **seit 02:05 Uhr läuft live die neue Version** |
 
-**Inbound ist nicht veröffentlicht.** n8n trennt Entwurf und veröffentlichte Version: Die Änderung liegt im Entwurf, der Webhook antwortet weiter mit der Version `b9cbceb0…` (in n8n gelesen: `activeVersionId` ungleich `versionId`). Das Veröffentlichen braucht ein eigenes „bestätige“ und gehört **nach** den Deploy der Agents:
+**Inbound war von 01:25 bis 02:05 Uhr nur Entwurf.** n8n trennt Entwurf und veröffentlichte Version (`activeVersionId` und `versionId`). Veröffentlicht wurde erst nach dem Deploy der Agents, in dieser Reihenfolge:
 
 1. Agents mit dem Stand von `main` ab `fef749e` deployen. **Erledigt am 2026-12-07** laut Bericht der Deploy-Sitzung (`ba80a98`; Versionen in [`docs/runbooks/deploy.md`](../../docs/runbooks/deploy.md)).
-2. Erst dann „Inbound“ in n8n veröffentlichen.
-3. Erst dann „Leads aus Firmen“ laufen lassen (füllt `Leads.Anzeige`).
+2. Erst dann „Inbound“ in n8n veröffentlichen. **Erledigt am 2026-12-07, 02:05 Uhr** (siehe unten).
+3. Erst dann „Leads aus Firmen“ laufen lassen (füllt `Leads.Anzeige`). **Erledigt am 2026-12-07, 02:06 Uhr** (siehe unten).
 
 Grund: Ein Inbound-Agent mit Code vor PR #165 gibt die Antwort von `lookup_caller` und `link_inbound_call` unverändert an das Modell weiter. Mit der neuen n8n-Version stünde der Anzeigentext dann roh im Tool-Ergebnis, außerhalb des geschützten Datenblocks. Erst der neue Agent-Code nimmt die beiden Felder aus den Tool-Ergebnissen heraus (`inbound.for_model`). Zum Zeitpunkt der Übernahme war nicht bekannt, welcher Stand in LiveKit läuft; seit dem Deploy vom 2026-12-07 ist es laut Bericht `ba80a98`. Beim Dispatcher gibt es das Problem nicht: Ein älterer Agent liest die zusätzlichen Felder in den Metadaten nicht.
 
@@ -413,11 +413,38 @@ Grund: Ein Inbound-Agent mit Code vor PR #165 gibt die Antwort von `lookup_calle
 | Inbound „Create: call payload“ | 2.864 | `4a15d32f7b3d` |
 
 - Keine Ausführung beider Workflows seit 2026-12-07, 00:00 Uhr MEZ (in n8n abgefragt).
-- **Nicht geprüft:** ein Lauf (weder Dispatcher noch Inbound-Entwurf), die Dauer des zusätzlichen Airtable-Aufrufs, der Stand der Agents in LiveKit.
+- **Nicht geprüft (Stand der Übernahme, 01:26 Uhr):** ein Lauf (weder Dispatcher noch Inbound-Entwurf), die Dauer des zusätzlichen Airtable-Aufrufs, der Stand der Agents in LiveKit. Was danach geprüft wurde, steht im nächsten Abschnitt.
 
-**Rückweg:** n8n hält alte Versionen nur etwa 24 Stunden. Danach über das Repo: Stand vor PR #165 ist Commit `3efded4`. Für Inbound reicht es bis zum Veröffentlichen, den Entwurf zu verwerfen bzw. auf `b9cbceb0…` zurückzusetzen; live ist nichts geändert.
+**Rückweg:** n8n hält alte Versionen nur etwa 24 Stunden; so lange lässt sich Inbound in n8n wieder auf `b9cbceb0…` setzen. Danach über das Repo: Stand vor PR #165 ist Commit `3efded4`. Die Verknüpfung in Airtable lässt sich zurücknehmen, indem `Leads.Anzeige` geleert wird; sonst hat der Lauf nichts geändert, was sich nicht neu berechnen lässt.
 
-- Gelesen wird nur die Anzeige aus `Leads.Anzeige` (erste Verknüpfung). Leads ohne Verknüpfung laufen wie bisher. In Airtable war `Leads.Anzeige` am 2026-12-07 bei allen Leads leer (gezählt nach dem Schreiblauf zu #149); es füllt sich erst mit einem Lauf von „Leads aus Firmen“.
+### Veröffentlicht und verknüpft (2026-12-07, 02:05 bis 02:10 Uhr)
+
+Anweisung des Owners im Chat am 2026-12-07, 02:03 Uhr („mach das fertig“ zu den offenen Punkten: Inbound veröffentlichen, „Leads aus Firmen“ laufen lassen). Voraussetzung: Die Agents laufen laut Bericht der Deploy-Sitzung auf `ba80a98` ([`docs/runbooks/deploy.md`](../../docs/runbooks/deploy.md)).
+
+**Inbound veröffentlicht**
+
+- Vorher ein Testlauf des Entwurfs mit simulierten Daten (`test_workflow`, Ausführung `137622`): Trigger und alle Airtable-Nodes waren durch fiktive Daten ersetzt, es wurde nichts gelesen und nichts geschrieben. Ergebnis von `lookup_caller`: Treffer erkannt, `anzeigen_text` (bereinigt um Leerzeichen am Rand) und `anzeigen_url` im Treffer. Damit ist auch belegt, dass der Verweis auf den nicht ausgeführten Node „Link: find posting“ den Lookup-Pfad in n8n nicht stört.
+- Veröffentlicht mit `publish_workflow` für genau die Version `eb0267cf-6a4d-4139-89c6-1abee1d7bfe2`. Danach in n8n gelesen: `active: true`, `activeVersionId` = `versionId` = `eb0267cf…`.
+- **Nicht geprüft:** ein echter Aufruf des Webhooks (er würde einen Anruf in `Anrufe` anlegen), die Formeln der beiden Lese-Nodes gegen das echte Airtable, die Dauer des zusätzlichen Aufrufs.
+
+**„Leads aus Firmen“ gelaufen** (`sxsIozeOtAoN4TBk`, Ausführung `137628`, 02:06:39 bis 02:07:16 Uhr, Erfolg)
+
+- Vor dem Lauf, nur lesend: `Leads`, `Firmen` und `Stellenanzeigen` aus Airtable gelesen (59, 202 und 216 Datensätze, jeweils alle) und den Code von „Leads berechnen“ lokal damit ausgeführt. Der Code in n8n war am 2026-12-06 Zeichen für Zeichen gleich `main` (36.282 Zeichen, `6e123ac0d357`), die Version in n8n seitdem unverändert (`95042984…`). Vorschau: 55 Aktualisierungen, 0 neue Leads; jede Aktualisierung setzt genau eine Anzeige (gleicher Titel, gleiche Firma), sonst ändern sich nur `Geprüft am` und `Regel-Version`.
+- Nach dem Lauf `Leads` erneut gelesen und Feld für Feld mit dem Stand davor verglichen:
+
+| Punkt | Wert |
+| --- | --- |
+| Leads vorher und nachher | 59 und 59, dieselben Datensätze |
+| `Anzeige` gesetzt | 55 (alle echten Leads), bei allen 55 die berechnete Anzeige |
+| Geänderte Felder | `Anzeige`, `Geprüft am`, `Regel-Version` (je 55 Leads); sonst keines |
+| Leads ohne Änderung | 4 (die Test-Leads) |
+| Neue Leads | 0 |
+| `Wählbar` | weiter bei keinem Lead gesetzt |
+
+- `Regel-Version` steht jetzt auf `eligibility 2026-12-01.1 / lead-core 2026-12-06.1` (vorher `lead-core 2026-12-01.3`). `Eligibility Status`, `Strategie`, `Score` und `Status` sind bei allen Leads gleich geblieben.
+- Der Workflow ist weiter inaktiv und hat nur den manuellen Start.
+
+- Gelesen wird nur die Anzeige aus `Leads.Anzeige` (erste Verknüpfung). Leads ohne Verknüpfung laufen wie bisher. In Airtable ist `Leads.Anzeige` seit dem Lauf vom 2026-12-07 (Ausführung `137628`) bei den 55 echten Leads gesetzt; neue Leads bekommen die Verknüpfung beim Anlegen.
 - Fehlerverhalten: Im Dispatcher endet ein Lesefehler wie jeder andere Fehler dort im Fehler-Stopp (fail-closed, `AGENTS.md` §5). Im Inbound-Workflow läuft die Zuordnung des Anrufers ohne Anzeigentext weiter.
 - Mehr Aufrufe: ein Airtable-Aufruf je Dispatcher-Lauf, in dem gewählt wird, und einer je `lookup_caller` bzw. `link_inbound_call`. Bei `lookup_caller` liegt er vor der Begrüßung; wie lange er dauert, ist nicht gemessen.
 - Geprüft: `agent/tests/test_n8n_anzeige.py` (Code-Nodes mit fiktiven Daten, Formeln der Lese-Nodes, Tabellen und Felder gegen `airtable/schema.json`). Beide Dateien lassen sich mit einem Platzhalter für das SDK laden (25 bzw. 33 Nodes, vorher 24 und 31). Die Prüfung in n8n steht oben.
