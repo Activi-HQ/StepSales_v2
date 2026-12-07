@@ -1039,7 +1039,7 @@ const all = rows('List active channels').map((r) => {
     },
   };
 }).filter(Boolean);
-if (!all.length) return [{ json: fail('no_channels', 'Keine aktiven Kanäle mit Preis') }];
+if (!all.length) return [{ json: fail('no_channels', 'Kein passender aktiver Kanal mit Preis') }];
 const byRank = (x, y) => (y.score - x.score) || (x.out.preis_netto - y.out.preis_netto);
 const fits = all.filter((c) => budget === null || c.out.preis_netto <= budget).sort(byRank);
 if (!fits.length) {

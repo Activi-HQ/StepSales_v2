@@ -125,6 +125,7 @@ class SalesAgent(Agent):
             dringlichkeit: niedrig, mittel oder hoch.
             budget: Budget in EUR netto, nur wenn genannt.
         """
+        dringlichkeit = (dringlichkeit or "mittel").strip().lower()
         if dringlichkeit not in ("niedrig", "mittel", "hoch"):
             raise ToolError("dringlichkeit muss niedrig, mittel oder hoch sein")
         if budget is not None and budget <= 0:

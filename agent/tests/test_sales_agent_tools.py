@@ -203,3 +203,10 @@ async def test_kanaele_empfehlen_validates_and_omits_missing_budget() -> None:
             {"branche": "Pflege", "region": "Köln", "dringlichkeit": "hoch", "budget": 500},
         ),
     ]
+
+
+async def test_kanaele_empfehlen_accepts_capitalised_urgency() -> None:
+    client = FakeClient({"kanaele_empfehlen": {"kanaele": []}})
+    agent, _ = _agent(client)
+    await agent.kanaele_empfehlen(None, branche="Bau", region="Köln", dringlichkeit=" Hoch ")
+    assert client.calls[0][1]["dringlichkeit"] == "hoch"
