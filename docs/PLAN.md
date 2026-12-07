@@ -67,7 +67,7 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 | `create_offer` | Angebot, Rabatt ≤ Paketgrenze, Preis serverseitig | Angebote |
 | `send_followup` | Angebot/Recap/Material per Mail (E-Mail vorher bestätigt) | Follow-ups |
 | `schedule_second_call` | Zweittermin | Termine |
-| `send_payment_link` | Stripe-Checkout erzeugen + per Mail senden (bis Stufe 5: `payment_not_enabled`) | Zahlungen |
+| `send_payment_link` | Stripe-Rechnung erzeugen, Stripe verschickt sie (ADR-0024; bis Stufe 5: `payment_not_enabled`) | Zahlungen, Follow-ups |
 | `log_call_outcome` | Pflicht am Gesprächsende (sonst technischer Fallback durch Code) | Anrufe |
 | `end_call` | Auflegen (LiveKit EndCallTool, kein Webhook) | – |
 
@@ -124,6 +124,7 @@ Abgleich Soll gegen Ist am 2026-12-01 (GitHub, n8n und Airtable live gelesen). A
 | 30 | Sichtbarkeit des Repos (2026-12-02, nachmittags) | Privat; das Konto läuft laut Owner auf GitHub Pro, damit der Schutz von `main` weiter gilt (#108, [`SECURITY.md`](../SECURITY.md)) |
 | 31 | Rechnungsangaben (2026-12-04) | Steuernummer statt USt-IdNr., in der Fußzeile der Rechnung; eigener Nummernkreis „SA“ in Stripe (`SA-0001`); keine Bankverbindung der GmbH auf der Rechnung; Stripe-Layout mit Logo der Step2Job GmbH, PDF in A4 (#134, #70, [ADR-0018](adr/0018-rechnung-zahlung-und-onboarding.md), Ergänzung) |
 | 32 | Zahlungsarten und Kundenmails (2026-12-05) | Karte und Banküberweisung, SEPA-Lastschrift bleibt aus; Mail `payment_link_v1` benennt die Rechnung („Ihre Rechnung für …“); Zahlungsbeleg von Stripe an; Auszahlung vorerst manuell; Icon übersprungen (#138, #122, [ADR-0018](adr/0018-rechnung-zahlung-und-onboarding.md), Ergänzung 2026-12-05) |
+| 33 | Rechnungsversand (2026-12-05, Denis) | Stripe verschickt die Rechnung (Versand-Aufruf nach dem Finalisieren), keine eigene Gmail-Mail mit Link; Sperren DNC und Testmodus vor der Rechnung; Eintrag in Follow-ups nach dem Versand; Absender vorerst Standard von Stripe; Erinnerung später über Stripe (#141, #142, [ADR-0024](adr/0024-rechnungsversand-durch-stripe.md)) |
 
 Entscheidung 23 präzisiert Entscheidung 6. Entscheidung 30 ersetzt Entscheidung 28.
 

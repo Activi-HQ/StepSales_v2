@@ -19,7 +19,7 @@ Stufe 3 baut die Steuerung in n8n (`n8n.activi.io`): Tools-Webhook für die Agen
   - Der Mail-Baustein blockiert bei fehlendem Platzhalter (auch `{{signatur}}`), DNC, Testbetrieb ohne Testdaten-Lead oder nicht angebundenem `mail_dienst`.
 - **Geheimnisse nie im Workflow:** Secrets nur in n8n-Credentials. Die LiveKit-Key-ID steht in `Config.livekit_api_key`, das Secret nur in der JWT-Credential.
 - **Felder per Name:** Der n8n-Airtable-Node arbeitet mit Feldnamen. Umbenennen eines Feldes in Airtable erfordert eine Workflow-Änderung.
-- **`send_payment_link` ist bis Stufe 5 aus** (`payment_not_enabled`). Stripe-Checkout und Stripe-Webhook folgen dort.
+- **`send_payment_link` ist bis Stufe 5 aus** (`payment_not_enabled`). Stripe-Checkout und Stripe-Webhook folgen dort (Nachtrag: statt Checkout eine Stripe-Rechnung, die Stripe verschickt, ADR-0024).
 
 ## Konsequenzen
 

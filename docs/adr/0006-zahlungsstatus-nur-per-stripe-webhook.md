@@ -9,7 +9,7 @@ In v1 konnte jeder API-Key eine Zahlung als bezahlt markieren; ein Agent-Tool da
 
 ## Entscheidung
 
-Stripe Checkout-Links werden von n8n erzeugt. Den Status `paid` setzt ausschließlich der signaturgeprüfte Stripe-Webhook, inkl. Abgleich Betrag ↔ Angebot und Idempotenz über die Stripe-Event-ID.
+Stripe Checkout-Links werden von n8n erzeugt (seit ADR-0018 eine Stripe-Rechnung mit Bezahlseite, seit ADR-0024 verschickt Stripe sie selbst; die Regel zu `paid` gilt unverändert). Den Status `paid` setzt ausschließlich der signaturgeprüfte Stripe-Webhook, inkl. Abgleich Betrag ↔ Angebot und Idempotenz über die Stripe-Event-ID.
 
 ## Konsequenzen
 
