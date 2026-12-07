@@ -182,3 +182,24 @@ async def test_schedule_second_call_requires_topic_and_forwards_args() -> None:
 
 def test_payment_received_is_not_an_agent_tool() -> None:
     assert not hasattr(SalesAgent, "mark_payment_received")
+
+
+async def test_kanaele_empfehlen_validates_and_omits_missing_budget() -> None:
+    client = FakeClient({"kanaele_empfehlen": {"kanaele": []}})
+    agent, _ = _agent(client)
+    with pytest.raises(ToolError):
+        await agent.kanaele_empfehlen(None, branche="Pflege", region="Köln", dringlichkeit="sofort")
+    with pytest.raises(ToolError):
+        await agent.kanaele_empfehlen(None, branche="Pflege", region="Köln", budget=0)
+    assert client.calls == []
+    await agent.kanaele_empfehlen(None, branche="Pflege", region="Köln")
+    await agent.kanaele_empfehlen(
+        None, branche="Pflege", region="Köln", dringlichkeit="hoch", budget=500
+    )
+    assert client.calls == [
+        ("kanaele_empfehlen", {"branche": "Pflege", "region": "Köln", "dringlichkeit": "mittel"}),
+        (
+            "kanaele_empfehlen",
+            {"branche": "Pflege", "region": "Köln", "dringlichkeit": "hoch", "budget": 500},
+        ),
+    ]

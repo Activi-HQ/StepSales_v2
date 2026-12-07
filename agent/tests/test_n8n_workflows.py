@@ -32,6 +32,7 @@ AGENT_TOOLS = [
     "schedule_second_call",
     "send_payment_link",
     "log_call_outcome",
+    "kanaele_empfehlen",
 ]
 
 
@@ -148,6 +149,7 @@ def test_workflow_table_ids_match_airtable_schema(
         "T_ANGEBOTE": _table_id(schema, "Angebote"),
         "T_TERMINE": _table_id(schema, "Termine"),
         "T_CONFIG": _table_id(schema, "Config"),
+        "T_KANAELE": _table_id(schema, "Kanäle"),
     }
     for src in (agent_tools_src, dispatcher_src):
         base = re.search(r"value: '(app[A-Za-z0-9]+)'", src)
@@ -1345,3 +1347,104 @@ def test_gemini_leads_move_to_gptlive_at_full_split(
     )
     sel = first_json(result)
     assert (sel["agent"], sel["agent_was_set"]) == (expected, was_set)
+
+
+def _channel_nodes(args: dict, aufschlag: str | None = "40") -> dict:
+    req = dict(REQ)
+    req["args"] = args
+    return {
+        "Validate request": [req],
+        "Load config": config_rows(aufschlag_prozent=aufschlag) if aufschlag is not None else [],
+        "Get lead": [dict(LEAD)],
+        "Find call": [dict(CALL)],
+        "List active channels": [
+            {
+                "id": "recK1",
+                "Kanal": "StepStone",
+                "Art": "Jobbörse",
+                "Laufzeit Tage": 30,
+                "Einkauf netto": 700,
+                "Listenpreis SC": 1200,
+                "Empfehlen wenn": "Bürokräfte und kaufmännische Stellen. Bundesweit.",
+                "Pitch (1 Satz)": "Die bekannteste Börse für Bürokräfte.",
+            },
+            {
+                "id": "recK2",
+                "Kanal": "Pflegejobs.de",
+                "Art": "Fachportal",
+                "Laufzeit Tage": 30,
+                "Einkauf netto": 300,
+                "Empfehlen wenn": "Pflege, Altenpflege, Krankenhaus.",
+            },
+            {
+                "id": "recK3",
+                "Kanal": "Nürnberger Jobs",
+                "Art": "Regional",
+                "Laufzeit Tage": 28,
+                "Einkauf netto": 150,
+                "Empfehlen wenn": "Stellen in Nürnberg und Franken.",
+            },
+            {
+                "id": "recK4",
+                "Kanal": "Kleinanzeigen Basis",
+                "Art": "Basis",
+                "Laufzeit Tage": 30,
+                "Einkauf netto": 50,
+                "Empfehlen wenn": "Kleines Budget, alle Branchen.",
+            },
+            {"id": "recK5", "Kanal": "BDKV", "Art": "Fachportal", "Einkauf netto": 0},
+        ],
+    }
+
+
+def test_channels_fail_closed_without_markup(agent_tools_src: str) -> None:
+    code = extract_js(agent_tools_src, "Channels result")
+    for val in (None, "", "abc", "-5"):
+        data = first_json(
+            run_node(code, nodes=_channel_nodes({"branche": "Pflege", "region": "Berlin"}, val))
+        )
+        assert data["ok"] is False and data["error"]["code"] == "catalog_not_enabled", val
+
+
+def test_channels_rank_price_and_hide_purchase(agent_tools_src: str) -> None:
+    code = extract_js(agent_tools_src, "Channels result")
+    data = first_json(
+        run_node(code, nodes=_channel_nodes({"branche": "Altenpflege", "region": "Nürnberg"}))
+    )
+    assert data["ok"] is True
+    kanaele = data["data"]["kanaele"]
+    assert len(kanaele) == 3
+    # Fachportal und Regionalportal passen gleich gut; bei Gleichstand zuerst der günstigere
+    assert [k["kanal_id"] for k in kanaele[:2]] == ["recK3", "recK2"]
+    assert kanaele[1]["preis_netto"] == 420  # 300 € Einkauf + 40 %
+    assert "recK5" not in {k["kanal_id"] for k in kanaele}  # 0 € wird nie angeboten
+    text = json.dumps(data)
+    for secret in ("Einkauf", "Listenpreis", "700", "1200"):
+        assert secret not in text
+
+
+def test_channels_respect_budget(agent_tools_src: str) -> None:
+    code = extract_js(agent_tools_src, "Channels result")
+    data = first_json(
+        run_node(code, nodes=_channel_nodes({"branche": "Büro", "region": "Köln", "budget": 250}))
+    )
+    assert all(k["preis_netto"] <= 250 for k in data["data"]["kanaele"])
+    none = first_json(
+        run_node(code, nodes=_channel_nodes({"branche": "Büro", "region": "Köln", "budget": 20}))
+    )
+    assert none["data"]["kanaele"] == []
+    assert none["data"]["guenstigster"]["kanal_id"] == "recK4"
+    bad = first_json(
+        run_node(code, nodes=_channel_nodes({"branche": "Büro", "region": "Köln", "budget": -1}))
+    )
+    assert bad["error"]["code"] == "invalid_budget"
+
+
+def test_channels_regional_portal_only_for_its_region(agent_tools_src: str) -> None:
+    code = extract_js(agent_tools_src, "Channels result")
+    data = first_json(
+        run_node(code, nodes=_channel_nodes({"branche": "Büro", "region": "Hamburg"}))
+    )
+    ids = [k["kanal_id"] for k in data["data"]["kanaele"]]
+    assert ids[0] == "recK1"
+    assert "recK3" not in ids  # Nürnberger Portal passt nicht zu Hamburg
