@@ -373,19 +373,54 @@ Freigabe des Owners im Chat am 2026-12-07, 00:06 MEZ („bestätige punkt 4“),
 
 **Workflow danach:** Er ist erledigt und kann unberührt bleiben; ein neuer Lauf im Zählmodus ändert nichts. Er lässt sich in n8n archivieren; das macht der Owner oder gibt es frei.
 
-## Anzeige an die Agentin (#152): Quelltext weiter als n8n
+## Stand in n8n: Anzeige an die Agentin (2026-12-07, #152)
 
-Stand 2026-12-07. **Nur im Quelltext, nichts in n8n geändert.** Die Übernahme braucht ein eigenes „bestätige“. Bis dahin weichen `src/dispatcher.ts` und `src/inbound.ts` in diesen Punkten vom Stand in n8n ab:
+Freigabe des Owners im Chat am 2026-12-07, 01:21 Uhr („bestätige übernahme 152“). Übernommen wurde der Stand von `main` (`fef749e`, PR #165). **Kein Lauf, nichts aktiviert, nichts veröffentlicht.**
 
-| Workflow | Neu im Quelltext |
+| Workflow | Übernommen (MEZ) | Version in n8n danach | Version davor | Zustand |
+| --- | --- | --- | --- | --- |
+| Dispatcher `24V2NkLhWgBrSgWW` | 01:23 | `5ac4956c-9ed2-4fa9-a28c-1aaf0065f1d2` | `92262105-6ac3-4b0a-98b1-9c8e0eaf9129` | inaktiv wie vorher |
+| Inbound `jkSywgFAkTd5nmuJ` | 01:25 | `eb0267cf-6a4d-4139-89c6-1abee1d7bfe2` (**nur Entwurf**) | `b9cbceb0-e63d-4f37-8c85-b2ed34a47aa7` | aktiv; **live läuft weiter die Version davor** |
+
+**Inbound ist nicht veröffentlicht.** n8n trennt Entwurf und veröffentlichte Version: Die Änderung liegt im Entwurf, der Webhook antwortet weiter mit der Version `b9cbceb0…` (in n8n gelesen: `activeVersionId` ungleich `versionId`). Das Veröffentlichen braucht ein eigenes „bestätige“ und gehört **nach** den Deploy der Agents:
+
+1. Agents mit dem Stand von `main` ab `fef749e` deployen.
+2. Erst dann „Inbound“ in n8n veröffentlichen.
+3. Erst dann „Leads aus Firmen“ laufen lassen (füllt `Leads.Anzeige`).
+
+Grund: Ein Inbound-Agent mit Code vor PR #165 gibt die Antwort von `lookup_caller` und `link_inbound_call` unverändert an das Modell weiter. Mit der neuen n8n-Version stünde der Anzeigentext dann roh im Tool-Ergebnis, außerhalb des geschützten Datenblocks. Erst der neue Agent-Code nimmt die beiden Felder aus den Tool-Ergebnissen heraus (`inbound.for_model`). Welcher Stand in LiveKit läuft, ist aus dieser Sitzung nicht geprüft. Beim Dispatcher gibt es das Problem nicht: Ein älterer Agent liest die zusätzlichen Felder in den Metadaten nicht.
+
+**Geändert:**
+
+| Workflow | Was |
 | --- | --- |
-| Dispatcher `24V2NkLhWgBrSgWW` | Node „Find postings“ (Airtable, Tabelle `Stellenanzeigen`, Felder `Anzeigentext` und `URL`) zwischen „Find first calls“ und „Build dispatch“; „Read reservations“ liest zusätzlich `Anzeige`; „Build dispatch“ setzt `lead.anzeigen_text` (höchstens 7.000 Zeichen) und `lead.anzeigen_url` |
-| Inbound `jkSywgFAkTd5nmuJ` | Nodes „Lookup: find postings“ und „Link: find posting“ (wie oben, mit `onError: continueRegularOutput`); der gemeinsame Code-Vorspann (`PRE`, Funktion `view`) liefert `anzeigen_text` und `anzeigen_url` je Treffer |
+| Dispatcher | neuer Node „Find postings“ (Airtable, Tabelle `Stellenanzeigen`, Felder `Anzeigentext` und `URL`, einmal je Lauf, immer mit Ausgabe, Credential „StepSales Airtable“) zwischen „Find first calls“ und „Build dispatch“; „Read reservations“ liest zusätzlich `Anzeige`; „Build dispatch“ setzt `lead.anzeigen_text` (höchstens 7.000 Zeichen) und `lead.anzeigen_url`; Gruppe „Dispatch“ um den Node ergänzt |
+| Inbound (Entwurf) | neue Nodes „Lookup: find postings“ und „Link: find posting“ (wie oben, dazu `onError: continueRegularOutput`); der gemeinsame Code-Vorspann in „Lookup: build“, „Link: build“, „Create: decide“ und „Create: call payload“ liefert `anzeigen_text` und `anzeigen_url` je Treffer; Gruppen „lookup_caller“ und „link_inbound_call“ um die Nodes ergänzt |
+
+**Geprüft (2026-12-07, 01:23 bis 01:26 Uhr):**
+
+- Vor der Übernahme beide Workflows in n8n gelesen (Dispatcher inaktiv, Inbound aktiv, Versionen wie in der Tabelle unter „davor“).
+- `validate_node_config` für den neuen Airtable-Node: gültig. `update_workflow`: 8 bzw. 16 Operationen angewendet, keine übersprungen; einzige Warnung ist die bekannte zur Zahl der Gruppen (schon vorher da).
+- Versions-Diff von n8n für beide Workflows gelesen: genau die oben genannten Änderungen, sonst nichts.
+- Code der fünf geänderten Code-Nodes und die drei Formeln: aus dem Diff in eine Datei übertragen und per Skript mit dem Quelltext verglichen, Zeichen für Zeichen gleich.
+
+| Node | Zeichen | SHA-256 (Anfang) |
+| --- | --- | --- |
+| Dispatcher „Build dispatch“ | 2.364 | `4fa49c0f18f2` |
+| Inbound „Lookup: build“ | 3.826 | `c7849e0772fe` |
+| Inbound „Link: build“ | 3.137 | `982c36f282c4` |
+| Inbound „Create: decide“ | 3.006 | `f13ef8c14fe7` |
+| Inbound „Create: call payload“ | 2.864 | `4a15d32f7b3d` |
+
+- Keine Ausführung beider Workflows seit 2026-12-07, 00:00 Uhr MEZ (in n8n abgefragt).
+- **Nicht geprüft:** ein Lauf (weder Dispatcher noch Inbound-Entwurf), die Dauer des zusätzlichen Airtable-Aufrufs, der Stand der Agents in LiveKit.
+
+**Rückweg:** n8n hält alte Versionen nur etwa 24 Stunden. Danach über das Repo: Stand vor PR #165 ist Commit `3efded4`. Für Inbound reicht es bis zum Veröffentlichen, den Entwurf zu verwerfen bzw. auf `b9cbceb0…` zurückzusetzen; live ist nichts geändert.
 
 - Gelesen wird nur die Anzeige aus `Leads.Anzeige` (erste Verknüpfung). Leads ohne Verknüpfung laufen wie bisher. In Airtable war `Leads.Anzeige` am 2026-12-07 bei allen Leads leer (gezählt nach dem Schreiblauf zu #149); es füllt sich erst mit einem Lauf von „Leads aus Firmen“.
 - Fehlerverhalten: Im Dispatcher endet ein Lesefehler wie jeder andere Fehler dort im Fehler-Stopp (fail-closed, `AGENTS.md` §5). Im Inbound-Workflow läuft die Zuordnung des Anrufers ohne Anzeigentext weiter.
 - Mehr Aufrufe: ein Airtable-Aufruf je Dispatcher-Lauf, in dem gewählt wird, und einer je `lookup_caller` bzw. `link_inbound_call`. Bei `lookup_caller` liegt er vor der Begrüßung; wie lange er dauert, ist nicht gemessen.
-- Geprüft: `agent/tests/test_n8n_anzeige.py` (Code-Nodes mit fiktiven Daten, Formeln der Lese-Nodes, Tabellen und Felder gegen `airtable/schema.json`). Beide Dateien lassen sich mit einem Platzhalter für das SDK laden (25 bzw. 33 Nodes, vorher 24 und 31). **Nicht geprüft:** `validate_workflow` in n8n und ein Lauf; beides gehört zur Übernahme.
+- Geprüft: `agent/tests/test_n8n_anzeige.py` (Code-Nodes mit fiktiven Daten, Formeln der Lese-Nodes, Tabellen und Felder gegen `airtable/schema.json`). Beide Dateien lassen sich mit einem Platzhalter für das SDK laden (25 bzw. 33 Nodes, vorher 24 und 31). Die Prüfung in n8n steht oben.
 - Verträge: [`dispatch-metadata.md`](../../docs/contracts/dispatch-metadata.md), [`inbound-webhook.md`](../../docs/contracts/inbound-webhook.md).
 
 ## Credentials (vom Owner in n8n anzulegen)
