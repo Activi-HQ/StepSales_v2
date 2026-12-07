@@ -478,6 +478,16 @@ Anweisung des Owners im Chat am 2026-12-07, 02:03 Uhr („mach das fertig“ zu 
 | Zahlung (`src/zahlung.ts`) | Eingabe optional `lead_id`; Sperren `lead_dnc`, `test_mode` (mit Fehler-Log `warn`) und `billing_address_missing` vor jedem Stripe-Aufruf; Stripe-Kunde mit Anschrift; Vermerk mit Marke; neue Nodes „Invoice: find follow-up“ (liest vor „Invoice: get lead“, ob die offene Rechnung schon verschickt wurde), „Stripe: send invoice“, „Invoice: after send“, „Invoice: follow-up payload“, „Invoice: store follow-up“, „Invoice: sent?“, „Invoice: send log payload“, „Invoice: write send log“, „Invoice: blocked?“, „Invoice: block log payload“, „Invoice: write block log“; „Invoice: result“ antwortet aus „Invoice: after send“ |
 | Agent-Tools (`src/agent-tools.ts`) | Tool `save_billing_address` (Router-Ausgang 8, nach `kanaele_empfehlen`; „Billing address: compute“, „save?“, „update lead“, „result“); `send_payment_link`: „Payment link: not enabled“ ersetzt durch „Payment link: check“, „create?“, „create invoice“ (ruft „Zahlung“ `w3giwJuK4l2xNV4D` auf), „Payment link result“ |
 
+**Stand der Übernahme (#145):**
+
+| Schritt | Stand |
+| --- | --- |
+| 1 Felder am Lead | erledigt (2026-12-07): alle fünf Felder in Airtable vorhanden, Typen geprüft |
+| 2 „Zahlung“ | erledigt (2026-12-07, „bestätige“ von Adel): Version `96517799-ce5f-4edb-8a5d-501b24ebcb63`, Rückfall `b9382cf0-d0f2-4646-909f-40cecb46fca9`. 11 neue Nodes, 62 insgesamt. Alle Code-Nodes Zeichen für Zeichen gleich `main`; „Stripe: send invoice“ auf „StepSales Stripe Test“; Aufrufer nur „Agent-Tools“ (`RxfOpzUAF6C7yyoa`). Workflow inaktiv, `payment_enabled` unverändert `false`, kein Lauf |
+| 3 „Agent-Tools“ | offen |
+| 4 Agents deployen, Prompt (#146) | offen |
+| 5 Testfälle im Runbook | offen |
+
 Reihenfolge für die Übernahme (#145), jeder Schritt mit eigenem „bestätige“:
 
 1. **Erledigt am 2026-12-07, 13:10 Uhr:** die fünf Felder am Lead in Airtable angelegt (`airtable/schema.md`, „Rechnungsanschrift am Lead“), `schema.json` nachgezogen. Sonst in Airtable nichts geändert.
