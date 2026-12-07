@@ -58,6 +58,18 @@ const invFindPayment = node({
   output: [{ json: {} }]
 });
 
+// Für Wiederholungen: Wurde die offene Rechnung schon verschickt? (Follow-ups payment_link/sent zu diesem Angebot)
+const invFindFollowup = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Invoice: find follow-up', executeOnce: true, alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FU, returnAll: true, filterByFormula: expr("AND({Stufe}='payment_link', FIND('{{ String($('Create invoice').first().json.angebot_id || '').replace(/'/g, '') }}', ARRAYJOIN({Angebot})))"), options: { fields: ['FU-ID', 'Status', 'Empfänger'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
 const invFindLead = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -98,7 +110,9 @@ if (cfg.test_mode !== 'false' && !isTest) return block('test_mode', 'Testbetrieb
 const email = String(input.email || '').trim();
 if (!/^[^@\\s]+@[^@\\s]+[.][^@\\s]+$/.test(email)) return fail('invalid_email', 'E-Mail ungültig');
 const open = rows('Invoice: find payment').find((p) => p['Status'] === 'pending' && p['Zahlungslink']);
-if (open) return [{ json: { _action: 'reply', response: { ok: true, data: { payment_ref: open['Zahlungs-Ref'], link: open['Zahlungslink'], amount: open['Betrag erwartet'], existing: true } } } }];
+// Kein zweiter Versand (ADR-0024). „sent“ sagt ehrlich, ob Stripe diese Rechnung verschickt hat; ohne Nachweis gilt sie als nicht verschickt.
+const wasSent = rows('Invoice: find follow-up').some((f) => f['Status'] === 'sent');
+if (open) return [{ json: { _action: 'reply', response: { ok: true, data: { payment_ref: open['Zahlungs-Ref'], link: open['Zahlungslink'], amount: open['Betrag erwartet'], existing: true, sent: wasSent } } } }];
 if (rows('Invoice: find payment').some((p) => p['Status'] === 'paid')) return fail('already_paid', 'Angebot ist bereits bezahlt');
 if (!['sent', 'accepted', 'payment_pending'].includes(offer['Status'])) return fail('offer_not_open', 'Angebot ist nicht offen');
 const today = DateTime.now().setZone(cfg.timezone || 'Europe/Berlin').toISODate();
@@ -685,13 +699,13 @@ const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create i
 
 export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
   .add(createInvoice)
-  .to(invLoadConfig.to(invFindOffer.to(invFindPayment.to(invFindLead.to(invPrepare.to(invCanCreate
+  .to(invLoadConfig.to(invFindOffer.to(invFindPayment.to(invFindFollowup.to(invFindLead.to(invPrepare.to(invCanCreate
     .onTrue(invCustomer.to(invInvoice.to(invItem.to(invFinalize.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
       .onTrue(invLeadPayload.to(invUpdateLead.to(invSend)))
       .onFalse(invSend)))))))))))
     .onFalse(invBlocked
       .onTrue(invBlockLogPayload.to(invBlockLog.to(invReply)))
-      .onFalse(invReply))))))))
+      .onFalse(invReply)))))))))
   .add(invSend)
   .to(invAfterSend.to(invFuPayload.to(invStoreFu.to(invSendOk
     .onTrue(invResult)

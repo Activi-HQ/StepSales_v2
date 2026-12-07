@@ -565,6 +565,14 @@ def test_payment_link_result_hides_link_and_reports_status(agent_tools_src: str)
     }
     again = _payment_result(agent_tools_src, check, {"ok": True, "data": dict(data, existing=True)})
     assert again["data"]["status"] == "already_sent"
+    # offene Rechnung, deren Versand gescheitert oder nicht belegt ist: kein „verschickt“
+    for unsent in (
+        dict(data, existing=True, sent=False),
+        {"payment_ref": "in_x", "existing": True},
+    ):
+        retry = _payment_result(agent_tools_src, check, {"ok": True, "data": unsent})
+        assert retry["ok"] is False
+        assert retry["error"]["code"] == "invoice_send_failed"
     failed = {"ok": False, "error": {"code": "invoice_send_failed", "message": "x"}}
     assert _payment_result(agent_tools_src, check, failed) == failed
     silent = _payment_result(agent_tools_src, check, {})

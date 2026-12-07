@@ -54,9 +54,17 @@ def _prepare(src: str, cfg: dict[str, str] | None = None, **nodes: Any) -> dict[
         "Invoice: load config": config_rows(**(CFG if cfg is None else cfg)),
         "Invoice: find offer": [dict(OFFER)],
         "Invoice: find payment": [],
+        "Invoice: find follow-up": [],
         "Invoice: get lead": [dict(LEAD)],
     }
-    base.update({k.replace("_", " ").replace("Invoice ", "Invoice: "): v for k, v in nodes.items()})
+    base.update(
+        {
+            k.replace("_", " ")
+            .replace("Invoice ", "Invoice: ")
+            .replace("follow up", "follow-up"): v
+            for k, v in nodes.items()
+        }
+    )
     return first_json(run_node(extract_js(src, "Invoice: prepare"), nodes=base))
 
 
@@ -186,6 +194,27 @@ def test_invoice_existing_link_is_not_sent_again(src: str) -> None:
     out = _prepare(src, Invoice_find_payment=[open_pay])
     assert out["_action"] == "reply"  # kein Weg zu „Stripe: send invoice“
     assert out["response"]["data"]["existing"] is True
+    assert out["response"]["data"]["sent"] is False  # kein Nachweis in Follow-ups
+
+
+@pytest.mark.parametrize(
+    ("followups", "sent"),
+    [
+        ([{"id": "recFU00000000001", "Status": "sent"}], True),
+        ([{"id": "recFU00000000001", "Status": "failed"}], False),
+        ([{"id": "recFU00000000001", "Status": "planned"}], False),
+        ([], False),
+    ],
+)
+def test_existing_invoice_reports_whether_it_was_sent(
+    src: str, followups: list[dict[str, Any]], sent: bool
+) -> None:
+    """Graphify-Befund zu #171: Ein gescheiterter Versand darf beim zweiten Aufruf nicht als
+    verschickt gelten."""
+    open_pay = dict(PAY, Zahlungslink="https://invoice.stripe.com/i/test")
+    out = _prepare(src, Invoice_find_payment=[open_pay], Invoice_find_follow_up=followups)
+    assert out["response"]["data"]["existing"] is True
+    assert out["response"]["data"]["sent"] is sent
 
 
 def _after_send(src: str, send: dict[str, Any]) -> dict[str, Any]:

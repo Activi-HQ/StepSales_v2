@@ -456,7 +456,7 @@ Anweisung des Owners im Chat am 2026-12-07, 02:03 Uhr („mach das fertig“ zu 
 
 | Workflow | Was im Quelltext neu ist |
 | --- | --- |
-| Zahlung (`src/zahlung.ts`) | Eingabe optional `lead_id`; Sperren `lead_dnc`, `test_mode` (mit Fehler-Log `warn`) und `billing_address_missing` vor jedem Stripe-Aufruf; Stripe-Kunde mit Anschrift; Vermerk mit Marke; neue Nodes „Stripe: send invoice“, „Invoice: after send“, „Invoice: follow-up payload“, „Invoice: store follow-up“, „Invoice: sent?“, „Invoice: send log payload“, „Invoice: write send log“, „Invoice: blocked?“, „Invoice: block log payload“, „Invoice: write block log“; „Invoice: result“ antwortet aus „Invoice: after send“ |
+| Zahlung (`src/zahlung.ts`) | Eingabe optional `lead_id`; Sperren `lead_dnc`, `test_mode` (mit Fehler-Log `warn`) und `billing_address_missing` vor jedem Stripe-Aufruf; Stripe-Kunde mit Anschrift; Vermerk mit Marke; neue Nodes „Invoice: find follow-up“ (liest vor „Invoice: get lead“, ob die offene Rechnung schon verschickt wurde), „Stripe: send invoice“, „Invoice: after send“, „Invoice: follow-up payload“, „Invoice: store follow-up“, „Invoice: sent?“, „Invoice: send log payload“, „Invoice: write send log“, „Invoice: blocked?“, „Invoice: block log payload“, „Invoice: write block log“; „Invoice: result“ antwortet aus „Invoice: after send“ |
 | Agent-Tools (`src/agent-tools.ts`) | Tool `save_billing_address` (Router-Ausgang 8, nach `kanaele_empfehlen`; „Billing address: compute“, „save?“, „update lead“, „result“); `send_payment_link`: „Payment link: not enabled“ ersetzt durch „Payment link: check“, „create?“, „create invoice“ (ruft „Zahlung“ `w3giwJuK4l2xNV4D` auf), „Payment link result“ |
 
 Reihenfolge für die Übernahme (#145), jeder Schritt mit eigenem „bestätige“:

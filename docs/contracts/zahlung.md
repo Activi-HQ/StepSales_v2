@@ -31,20 +31,20 @@ Eingabe: `{"angebot_id": "<Angebot-ID>", "email": "<E-Mail für die Rechnung>", 
 | `Config.stripe_tax_rate_id` fehlt | `tax_rate_missing` |
 | `Rechnung Straße`, `Rechnung PLZ` (fünf Ziffern) oder `Rechnung Ort` am Lead fehlt (ADR-0025) | `billing_address_missing` |
 
-Die Sperren `lead_dnc` und `test_mode` kommen vor allen anderen fachlichen Prüfungen und vor jedem Stripe-Aufruf. Gibt es schon eine offene Zahlung mit Link, kommt dieser zurück (`existing: true`), keine zweite Rechnung und kein zweiter Versand.
+Die Sperren `lead_dnc` und `test_mode` kommen vor allen anderen fachlichen Prüfungen und vor jedem Stripe-Aufruf. Gibt es schon eine offene Zahlung mit Link, kommt dieser zurück (`existing: true`), keine zweite Rechnung und kein zweiter Versand. Die Antwort trägt dann `sent`: `true` nur, wenn es zu diesem Angebot einen Eintrag in `Follow-ups` mit `Stufe=payment_link` und `Status=sent` gibt („Invoice: find follow-up“); sonst `false`.
 
 Stripe-Aufrufe (HTTP, Credential „StepSales Stripe“, Idempotency-Key je Schritt aus der Angebot-ID): Kunde (`name` = `Rechnungsempfänger`, sonst `Firma`; `address[line1]`, `address[postal_code]`, `address[city]`, `address[country]=DE`; Sprache `de`) → Rechnung (`send_invoice`, `days_until_due` = `Config.zahlungsziel_tage` (14, 1–60), EUR, `default_tax_rates[]`, Fußzeile `Config.rechnung_fusszeile` oder „StepSales, eine Marke der Step2Job GmbH“, PDF im Format A4 (`rendering[pdf][page_size]=a4`, #134), Vermerk (`description`) „StepSales, eine Marke der Step2Job GmbH · Angebot <Angebot-ID>“, Metadaten `stepsales=1`, `angebot_id`, `lead_id`) → Position (Endpreis netto in Cent) → Finalisieren. Rechnung muss `open` sein und einen Link haben; Stripe-Modus muss zu `Testdaten` passen (live nur für echte Leads, Test nur für Testdaten), sonst Abbruch.
 
 Danach: `Zahlungen` neu (`Zahlungs-Ref` = Stripe-Rechnungs-ID, `Betrag erwartet` = Brutto laut Stripe, `pending`, `Zahlungslink`), Angebot → `payment_pending`, Lead → `payment_pending` (nicht bei `paid`, `onboarding_pending`, `fulfilled`, `dnc`, `closed_lost`, `no_fit`).
 
-Antwort nach dem Versand: `{"ok": true, "data": {"payment_ref", "invoice_number", "link", "amount", "due_date", "existing": false, "sent": true, "sent_to"}}`. Bei `existing: true` fehlen `sent` und `sent_to`.
+Antwort nach dem Versand: `{"ok": true, "data": {"payment_ref", "invoice_number", "link", "amount", "due_date", "existing": false, "sent": true, "sent_to"}}`. Bei `existing: true` fehlt `sent_to`, und `sent` sagt, ob der Versand belegt ist.
 
 ### Versand durch Stripe (ADR-0024, gebaut in #144, in n8n noch nicht übernommen)
 
 1. Die beiden Sperren `lead_dnc` und `test_mode` (Tabelle oben) greifen **vor** dem Anlegen der Rechnung.
 2. Reihenfolge nach dem Finalisieren: erst `Zahlungen`, Angebot und Lead in Airtable schreiben, dann `POST /v1/invoices/{id}/send` (Idempotency-Key `<Zahlungs-Ref>-send`). So findet der Webhook die Zahlung auch dann, wenn der Versand scheitert. Stripe schickt die Rechnung mit PDF und Bezahllink an die E-Mail des Stripe-Kunden.
 3. Danach ein Eintrag in `Follow-ups` (Upsert über `FU-ID` = `<Zahlungs-Ref>:payment_link`): `Stufe=payment_link`, `Status=sent`, `Empfänger` = E-Mail der Rechnung, `Gesendet am`, Lead, Angebot. „Nach Zahlung“ liest die Adresse von dort. Als gesendet gilt nur HTTP 200 mit der ID dieser Rechnung. Sonst: `Status=failed` mit `Fehler`, Eintrag im Fehler-Log (`error`, „Rechnungsversand fehlgeschlagen · <Rechnungs-ID>“, den liest der Alert) und Antwort `ok:false`, Code `invoice_send_failed`. Die Rechnung bleibt offen und wird nicht doppelt angelegt (`existing: true` beim nächsten Aufruf); verschickt wird sie dann von Hand in Stripe.
-4. Bei `existing: true` wird nicht erneut versendet.
+4. Bei `existing: true` wird nicht erneut versendet. Ist der Versand nicht belegt (`sent: false`, zum Beispiel nach einem gescheiterten Versand), meldet `send_payment_link` `invoice_send_failed` und nicht „verschickt“.
 5. Absender: Standard von Stripe, Anzeigename „Step2Job GmbH“, Antworten an `info@stepsales.net`.
 
 Die Vorlage `payment_link_v1` wird nicht mehr verschickt (Wortlaut und Deaktivierung: #66, #122). Im Testmodus verschickt Stripe laut API-Referenz keine Mail; wie getestet wird, entscheidet #145.
