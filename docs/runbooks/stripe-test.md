@@ -36,7 +36,7 @@ Für Denis. Ziel: der Workflow „StepSales – Zahlung“ läuft einmal komplet
 
 ## 5. Testfälle
 
-Mit einem **Testdaten-Lead** und einem Angebot im Status `sent`:
+Mit einem **Testdaten-Lead** und einem Angebot im Status `sent`. Seit #144 (Stand 2026-12-07 nur im Quelltext, in n8n nach #145) braucht der Lead dazu eine Rechnungsanschrift (`Rechnung Straße`, `Rechnung PLZ`, `Rechnung Ort`, optional `Rechnungsempfänger`), und Stripe verschickt die Rechnung nach dem Anlegen selbst:
 
 | # | Schritt | Erwartung |
 | --- | --- | --- |
@@ -48,6 +48,11 @@ Mit einem **Testdaten-Lead** und einem Angebot im Status `sent`:
 | 6 | Zweite Rechnung erzeugen, in Stripe „Als bezahlt markieren (außerhalb von Stripe)“ | `paid`, `Methode = bank_transfer` |
 | 7 | Dritte Rechnung mit `zahlungsziel_tage = 1`, nicht zahlen, nächster Werktag 08:30 | Fehler-Log „Rechnung überfällig“ |
 | 8 | Webhook mit erfundener Event-ID aufrufen (z. B. `{"id":"evt_FAKE00000000001"}`) | HTTP 400 `event_not_found` |
+| 9 | Wie 1, Lead ohne `Rechnung Straße` | `billing_address_missing`; keine Rechnung und kein Kunde in Stripe |
+| 10 | Wie 1, Lead mit `DNC` = an; danach ein Angebot eines Leads ohne `Testdaten` bei `test_mode=true` | `lead_dnc` bzw. `test_mode`; je ein Eintrag „Rechnung gesperrt“ im Fehler-Log (`warn`); nichts in Stripe |
+| 11 | Nach 1: Tabelle Follow-ups und Postfach prüfen | ein Eintrag `payment_link`, `sent`, Empfänger = Test-Mail; **notieren: kommt im Testmodus eine Mail von Stripe an?** (offen, ADR-0024); das PDF zeigt Empfänger und Anschrift des Kunden und den Vermerk „StepSales, eine Marke der Step2Job GmbH · Angebot …“ |
+| 12 | Nach 2 (`existing: true`) | kein zweiter Eintrag in Follow-ups, keine zweite Mail |
+| 13 | Über den Tools-Webhook: `save_billing_address` ohne `confirmed`, dann mit; danach `send_payment_link` | erst `address_not_confirmed`, dann Felder am Lead gefüllt; danach `status: sent` ohne Link in der Antwort |
 
 Ergebnis je Zeile ins Issue schreiben. Danach `payment_enabled` wieder auf `false`, bis Live freigegeben ist.
 

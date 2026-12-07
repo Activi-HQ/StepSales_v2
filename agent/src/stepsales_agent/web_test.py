@@ -141,6 +141,11 @@ class FakeToolsClient:
             raise ToolRejected("topic_missing", "topic ist Pflicht")
         return {"termin_id": f"{self._call_id}:schedule_second_call:{self._seq}", "test_data": True}
 
+    def _save_billing_address(self, args: dict[str, Any]) -> dict[str, Any]:
+        if args.get("confirmed") is not True:
+            raise ToolRejected("address_not_confirmed", "Anschrift ist nicht bestätigt")
+        return {"lead_id": "recWEBTEST00001", "test_data": True}
+
     def _send_payment_link(self, _args: dict[str, Any]) -> dict[str, Any]:
         return {"status": "sent"}
 

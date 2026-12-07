@@ -32,6 +32,7 @@ AGENT_TOOLS = [
     "schedule_second_call",
     "send_payment_link",
     "log_call_outcome",
+    "save_billing_address",
 ]
 
 
@@ -452,11 +453,195 @@ def test_second_call_requires_topic_and_stays_in_call_window(agent_tools_src: st
     assert ok["topic"] == "Paket M, GF-Freigabe"
 
 
-def test_payment_link_stays_disabled(agent_tools_src: str) -> None:
-    code = extract_js(agent_tools_src, "Payment link: not enabled")
-    data = first_json(run_node(code))
-    assert data["ok"] is False
-    assert data["error"]["code"] == "payment_not_enabled"
+ADDRESS = {
+    "Rechnungsempfänger": "TEST Musterbau GmbH",
+    "Rechnung Straße": "Teststraße 1",
+    "Rechnung PLZ": "10115",
+    "Rechnung Ort": "Berlin",
+}
+
+
+def _payment_check(
+    agent_tools_src: str,
+    *,
+    cfg: dict[str, str] | None = None,
+    lead: dict[str, Any] | None = None,
+    args: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    req = dict(REQ, tool="send_payment_link", key="call-TEST-0001:send_payment_link:5", seq=5)
+    req["args"] = (
+        {"offer_id": "call-TEST-0001:create_offer:2", "email": "anna@example.invalid"}
+        if args is None
+        else args
+    )
+    return first_json(
+        run_node(
+            extract_js(agent_tools_src, "Payment link: check"),
+            nodes={
+                "Validate request": [req],
+                "Load config": config_rows(**({"payment_enabled": "true"} if cfg is None else cfg)),
+                "Get lead": [dict(LEAD, **ADDRESS) if lead is None else lead],
+            },
+        )
+    )
+
+
+@pytest.mark.parametrize("cfg", [{}, {"payment_enabled": "false"}, {"payment_enabled": "TRUE"}])
+def test_payment_link_stays_disabled(agent_tools_src: str, cfg: dict[str, str]) -> None:
+    data = _payment_check(agent_tools_src, cfg=cfg)
+    assert data["_action"] == "reply"
+    assert data["_response"]["ok"] is False
+    assert data["_response"]["error"]["code"] == "payment_not_enabled"
+
+
+def test_payment_link_calls_invoice_workflow_when_enabled(agent_tools_src: str) -> None:
+    data = _payment_check(agent_tools_src)
+    assert data == {
+        "_action": "invoice",
+        "angebot_id": "call-TEST-0001:create_offer:2",
+        "email": "anna@example.invalid",
+        "lead_id": LEAD["id"],
+    }
+    start = agent_tools_src.index("name: 'Payment link: create invoice'")
+    block = agent_tools_src[start : start + 400]
+    assert "workflowId: ZAHLUNG_WF" in block and "waitForSubWorkflow: true" in block
+    assert "value: 'w3giwJuK4l2xNV4D'" in agent_tools_src
+
+
+def test_payment_link_rejects_before_invoice_workflow(agent_tools_src: str) -> None:
+    def code(**kw: Any) -> str:
+        out = _payment_check(agent_tools_src, **kw)
+        assert out["_action"] == "reply"
+        return out["_response"]["error"]["code"]
+
+    assert code(args={"email": "anna@example.invalid"}) == "offer_not_found"
+    assert code(args={"offer_id": "x:create_offer:2", "email": "kein-at"}) == "invalid_email"
+    assert code(lead=dict(LEAD, **ADDRESS, DNC=True)) == "lead_dnc"
+    assert code(lead=dict(LEAD)) == "billing_address_missing"
+    for field in ("Rechnung Straße", "Rechnung Ort"):
+        assert code(lead=dict(LEAD, **dict(ADDRESS, **{field: " "}))) == "billing_address_missing"
+    assert code(lead=dict(LEAD, **dict(ADDRESS, **{"Rechnung PLZ": "101"}))) == (
+        "billing_address_missing"
+    )
+
+
+def _payment_result(agent_tools_src: str, check: dict[str, Any], sub: Any) -> dict[str, Any]:
+    nodes: dict[str, list[dict[str, Any]]] = {"Payment link: check": [check]}
+    executed = {}
+    if sub is None:
+        nodes["Payment link: create invoice"] = []
+        executed["Payment link: create invoice"] = False
+    else:
+        nodes["Payment link: create invoice"] = [sub]
+    return first_json(
+        run_node(extract_js(agent_tools_src, "Payment link result"), nodes=nodes, executed=executed)
+    )
+
+
+def test_payment_link_result_hides_link_and_reports_status(agent_tools_src: str) -> None:
+    check = {"_action": "invoice"}
+    data = {
+        "payment_ref": "in_TEST000000001",
+        "invoice_number": "SA-0001",
+        "link": "https://invoice.stripe.com/i/test",
+        "amount": 1773.1,
+        "due_date": "2026-12-10",
+        "existing": False,
+        "sent": True,
+        "sent_to": "anna@example.invalid",
+    }
+    sent = _payment_result(agent_tools_src, check, {"ok": True, "data": data})
+    assert sent == {
+        "ok": True,
+        "data": {
+            "payment_ref": "in_TEST000000001",
+            "status": "sent",
+            "invoice_number": "SA-0001",
+            "amount": 1773.1,
+            "due_date": "2026-12-10",
+        },
+    }
+    again = _payment_result(agent_tools_src, check, {"ok": True, "data": dict(data, existing=True)})
+    assert again["data"]["status"] == "already_sent"
+    failed = {"ok": False, "error": {"code": "invoice_send_failed", "message": "x"}}
+    assert _payment_result(agent_tools_src, check, failed) == failed
+    silent = _payment_result(agent_tools_src, check, {})
+    assert silent["error"]["code"] == "payment_failed"
+    rejected = {"_action": "reply", "_response": {"ok": False, "error": {"code": "lead_dnc"}}}
+    assert _payment_result(agent_tools_src, rejected, None) == rejected["_response"]
+
+
+def _billing(agent_tools_src: str, args: dict[str, Any]) -> dict[str, Any]:
+    req = dict(REQ, tool="save_billing_address", key="call-TEST-0001:save_billing_address:4", seq=4)
+    req["args"] = args
+    return first_json(
+        run_node(
+            extract_js(agent_tools_src, "Billing address: compute"),
+            nodes={"Validate request": [req], "Load config": config_rows(), "Get lead": [LEAD]},
+        )
+    )
+
+
+GOOD_ADDRESS = {
+    "company_name": "  TEST Musterbau   GmbH ",
+    "street": "Teststraße 1",
+    "postal_code": "10115",
+    "city": "Berlin",
+    "confirmed": True,
+}
+
+
+def test_billing_address_is_stored_on_lead(agent_tools_src: str) -> None:
+    out = _billing(agent_tools_src, GOOD_ADDRESS)
+    assert out["_action"] == "save"
+    assert out["id"] == LEAD["id"]
+    assert out["Rechnungsempfänger"] == "TEST Musterbau GmbH"
+    assert out["Rechnung Straße"] == "Teststraße 1"
+    assert out["Rechnung PLZ"] == "10115"
+    assert out["Rechnung Ort"] == "Berlin"
+    assert out["Rechnungsanschrift bestätigt am"].startswith("2026-11-26T09:00:00")
+    assert out["_response"] == {
+        "ok": True,
+        "data": {
+            "lead_id": LEAD["id"],
+            "company_name": "TEST Musterbau GmbH",
+            "street": "Teststraße 1",
+            "postal_code": "10115",
+            "city": "Berlin",
+        },
+    }
+    assert set(out) - {"_action", "_response", "id"} == set(ADDRESS) | {
+        "Rechnungsanschrift bestätigt am"
+    }
+
+
+@pytest.mark.parametrize(
+    ("change", "code", "hint"),
+    [
+        ({"confirmed": False}, "address_not_confirmed", ""),
+        ({"confirmed": "true"}, "address_not_confirmed", ""),
+        ({"street": " "}, "address_incomplete", "street"),
+        ({"postal_code": "1011"}, "address_incomplete", "postal_code"),
+        ({"postal_code": "D-10115"}, "address_incomplete", "postal_code"),
+        ({"city": ""}, "address_incomplete", "city"),
+        ({"company_name": None}, "address_incomplete", "company_name"),
+    ],
+)
+def test_billing_address_rejects_unconfirmed_or_incomplete(
+    agent_tools_src: str, change: dict[str, Any], code: str, hint: str
+) -> None:
+    out = _billing(agent_tools_src, dict(GOOD_ADDRESS, **change))
+    assert out["_action"] == "reply"
+    assert out["_response"]["error"]["code"] == code
+    assert hint in out["_response"]["error"]["message"]
+    assert "id" not in out
+
+
+def test_billing_address_update_ignores_helper_fields(agent_tools_src: str) -> None:
+    start = agent_tools_src.index("name: 'Billing address: update lead'")
+    block = agent_tools_src[start : start + 400]
+    assert "table: T_LEADS" in block and "operation: 'update'" in block
+    assert "ignoreFields: '_response,_action'" in block
 
 
 def test_qualify_does_not_downgrade_and_ignores_current_channels(agent_tools_src: str) -> None:

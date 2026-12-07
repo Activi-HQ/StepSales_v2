@@ -28,3 +28,4 @@ Format: [Vorlage](template.md). Neue ADR = nächste freie Nummer. Akzeptieren da
 | 0022 | [Tester, Coach und Regeln für Änderungen am Prompt](0022-tester-coach-und-aenderungsregeln.md) | Akzeptiert für die Owner-Entscheidungen (Chat 2026-12-02, Bestätigung durch Merge von #105; Nachtrag zu #112); Abruf der Transkripte noch nicht ausprobiert |
 | 0023 | [Anzeigentext speichern, Anschrift aus der Anzeige, Domain aus der E-Mail-Adresse](0023-anzeigentext-anschrift-und-domain-aus-email.md) | Akzeptiert für die Owner-Entscheidungen (Chat 2026-12-05/06, #149); Feldnamen und Technik mit Merge von #149 |
 | 0024 | [Rechnungsversand durch Stripe](0024-rechnungsversand-durch-stripe.md) | Akzeptiert (Denis, Chat 2026-12-05, #141); Absender Option A mit Merge von #142 |
+| 0025 | [Rechnungsanschrift wird im Gespräch bestätigt und am Lead gespeichert](0025-rechnungsanschrift-im-gespraech.md) | Akzeptiert (Denis, Chat 2026-12-05, #143); Tool-Weg und Feldnamen mit Merge von #144 |

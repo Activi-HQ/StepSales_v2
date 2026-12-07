@@ -450,6 +450,25 @@ Anweisung des Owners im Chat am 2026-12-07, 02:03 Uhr („mach das fertig“ zu 
 - Geprüft: `agent/tests/test_n8n_anzeige.py` (Code-Nodes mit fiktiven Daten, Formeln der Lese-Nodes, Tabellen und Felder gegen `airtable/schema.json`). Beide Dateien lassen sich mit einem Platzhalter für das SDK laden (25 bzw. 33 Nodes, vorher 24 und 31). Die Prüfung in n8n steht oben.
 - Verträge: [`dispatch-metadata.md`](../../docs/contracts/dispatch-metadata.md), [`inbound-webhook.md`](../../docs/contracts/inbound-webhook.md).
 
+## Quelltext weiter als n8n: Stripe-Versand und Rechnungsanschrift (2026-12-07, #144)
+
+**Nur Quelltext. In n8n, Airtable und Stripe ist nichts geändert.** „Agent-Tools“ antwortet in n8n auf `send_payment_link` weiter immer `payment_not_enabled`; `save_billing_address` kennt n8n noch nicht (400 `bad_request`). Entscheidungen: [ADR-0024](../../docs/adr/0024-rechnungsversand-durch-stripe.md), [ADR-0025](../../docs/adr/0025-rechnungsanschrift-im-gespraech.md).
+
+| Workflow | Was im Quelltext neu ist |
+| --- | --- |
+| Zahlung (`src/zahlung.ts`) | Eingabe optional `lead_id`; Sperren `lead_dnc`, `test_mode` (mit Fehler-Log `warn`) und `billing_address_missing` vor jedem Stripe-Aufruf; Stripe-Kunde mit Anschrift; Vermerk mit Marke; neue Nodes „Stripe: send invoice“, „Invoice: after send“, „Invoice: follow-up payload“, „Invoice: store follow-up“, „Invoice: sent?“, „Invoice: send log payload“, „Invoice: write send log“, „Invoice: blocked?“, „Invoice: block log payload“, „Invoice: write block log“; „Invoice: result“ antwortet aus „Invoice: after send“ |
+| Agent-Tools (`src/agent-tools.ts`) | Tool `save_billing_address` (Router-Ausgang 7; „Billing address: compute“, „save?“, „update lead“, „result“); `send_payment_link`: „Payment link: not enabled“ ersetzt durch „Payment link: check“, „create?“, „create invoice“ (ruft „Zahlung“ `w3giwJuK4l2xNV4D` auf), „Payment link result“ |
+
+Reihenfolge für die Übernahme (#145), jeder Schritt mit eigenem „bestätige“:
+
+1. In Airtable die fünf Felder am Lead anlegen (`airtable/schema.md`, „Rechnungsanschrift am Lead“), danach `schema.json` nachziehen.
+2. „Zahlung“ übernehmen. Der neue Node „Stripe: send invoice“ braucht dasselbe Credential wie die übrigen Stripe-Nodes („StepSales Stripe Test“); n8n weist beim Anlegen sonst ein fremdes zu. In den Einstellungen „Agent-Tools“ (`RxfOpzUAF6C7yyoa`) als Aufrufer zulassen.
+3. „Agent-Tools“ übernehmen. n8n veröffentlicht einen Workflow nur, wenn alle aufgerufenen Sub-Workflows veröffentlicht sind (Prüfungen Teil 2): erst „Zahlung“, dann „Agent-Tools“.
+4. Agents deployen (Tool `save_billing_address`), danach die Prompt-Regel aus #146.
+5. Testfälle im [Runbook](../../docs/runbooks/stripe-test.md), mit `Config.payment_enabled=true` nur für die Dauer des Tests.
+
+Nicht geprüft: `validate_workflow` in n8n für beide Dateien; ob der Trigger „Create invoice“ (`inputSource: jsonExample`) das neue Feld `lead_id` vom Aufrufer durchreicht; ob Stripe im Testmodus eine Mail verschickt. Alle drei gehören zur Übernahme.
+
 ## Credentials (vom Owner in n8n anzulegen)
 
 | Name in n8n | Typ | Wofür | Hinweis |

@@ -241,6 +241,44 @@ class SalesAgent(Agent):
         )
 
     @function_tool
+    async def save_billing_address(
+        self,
+        context: RunContext,
+        company_name: str,
+        street: str,
+        postal_code: str,
+        city: str,
+        confirmed: bool,
+    ) -> dict[str, Any]:
+        """Speichert die Rechnungsanschrift, nachdem die Person sie bestätigt hat. Vor
+        send_payment_link aufrufen.
+
+        Args:
+            company_name: Vollständiger Firmenname mit Rechtsform, wie er auf der Rechnung
+                stehen soll.
+            street: Straße und Hausnummer.
+            postal_code: Postleitzahl, fünf Ziffern.
+            city: Ort.
+            confirmed: Nur true, wenn die Anschrift vorgelesen und von der Person bestätigt
+                wurde.
+        """
+        if confirmed is not True:
+            raise ToolError(
+                "Anschrift ist nicht bestätigt – erst vorlesen und bestätigen lassen, "
+                "dann mit confirmed=true speichern"
+            )
+        return await self._call(
+            "save_billing_address",
+            {
+                "company_name": company_name,
+                "street": street,
+                "postal_code": postal_code,
+                "city": city,
+                "confirmed": True,
+            },
+        )
+
+    @function_tool
     async def send_payment_link(
         self, context: RunContext, offer_id: str, email: str
     ) -> dict[str, Any]:

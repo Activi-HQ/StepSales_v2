@@ -19,7 +19,15 @@ OFFER = {
     "Lead": ["recTESTLEAD000001"],
     "Testdaten": True,
 }
-LEAD = {"id": "recTESTLEAD000001", "Firma": "TEST Musterbau GmbH", "Testdaten": True}
+LEAD = {
+    "id": "recTESTLEAD000001",
+    "Firma": "TEST Musterbau GmbH",
+    "Testdaten": True,
+    "Rechnungsempfänger": "TEST Musterbau GmbH",
+    "Rechnung Straße": "Teststraße 1",
+    "Rechnung PLZ": "10115",
+    "Rechnung Ort": "Berlin",
+}
 PAY = {
     "id": "recPAY0000000001",
     "Zahlungs-Ref": "in_TEST000000001",
@@ -94,6 +102,165 @@ def test_invoice_request_has_deadline_tax_brand_and_net_amount(src: str) -> None
     assert item["amount"] == ["149000"]
     assert parse_qs(out["customer_form"])["email"] == ["kunde@example.com"]
     assert out["test"] is True
+
+
+def test_invoice_blocks_dnc_lead_before_any_stripe_call(src: str) -> None:
+    out = _prepare(src, Invoice_get_lead=[dict(LEAD, DNC=True)])
+    assert out["_action"] == "reply"
+    assert out["response"]["error"]["code"] == "lead_dnc"
+    assert out["_log"]["Stufe"] == "warn"
+    assert out["_log"]["Lead-ID"] == LEAD["id"]
+    by_status = _prepare(src, Invoice_get_lead=[dict(LEAD, Status="dnc")])
+    assert by_status["response"]["error"]["code"] == "lead_dnc"
+
+
+@pytest.mark.parametrize("test_mode", [None, "true", "TRUE", ""])
+def test_invoice_test_mode_only_for_test_leads(src: str, test_mode: str | None) -> None:
+    cfg = dict(CFG) if test_mode is None else dict(CFG, test_mode=test_mode)
+    real_offer = dict(OFFER, Testdaten=False)
+    real_lead = dict(LEAD, Testdaten=False)
+    blocked = _prepare(src, cfg=cfg, Invoice_find_offer=[real_offer], Invoice_get_lead=[real_lead])
+    assert blocked["response"]["error"]["code"] == "test_mode"
+    assert blocked["_log"]["Kurztext"].startswith("Rechnung gesperrt")
+    assert _prepare(src, cfg=cfg)["_action"] == "create"
+
+
+def test_invoice_real_lead_allowed_when_test_mode_is_off(src: str) -> None:
+    out = _prepare(
+        src,
+        cfg=dict(CFG, test_mode="false"),
+        Invoice_find_offer=[dict(OFFER, Testdaten=False)],
+        Invoice_get_lead=[dict(LEAD, Testdaten=False)],
+    )
+    assert out["_action"] == "create"
+    assert out["test"] is False
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        {"Rechnung Straße": ""},
+        {"Rechnung PLZ": "1011"},
+        {"Rechnung PLZ": None},
+        {"Rechnung Ort": " "},
+    ],
+)
+def test_invoice_needs_complete_billing_address(src: str, missing: dict[str, Any]) -> None:
+    out = _prepare(src, Invoice_get_lead=[dict(LEAD, **missing)])
+    assert out["_action"] == "reply"
+    assert out["response"]["error"]["code"] == "billing_address_missing"
+    assert "_log" not in out
+
+
+def test_invoice_customer_carries_billing_address(src: str) -> None:
+    cus = parse_qs(_prepare(src)["customer_form"])
+    assert cus["name"] == ["TEST Musterbau GmbH"]
+    assert cus["address[line1]"] == ["Teststraße 1"]
+    assert cus["address[postal_code]"] == ["10115"]
+    assert cus["address[city]"] == ["Berlin"]
+    assert cus["address[country]"] == ["DE"]
+    holding = dict(LEAD, **{"Rechnungsempfänger": "TEST Holding AG"})
+    other = _prepare(src, Invoice_get_lead=[holding])
+    assert parse_qs(other["customer_form"])["name"] == ["TEST Holding AG"]
+    fallback = _prepare(src, Invoice_get_lead=[dict(LEAD, **{"Rechnungsempfänger": ""})])
+    assert parse_qs(fallback["customer_form"])["name"] == ["TEST Musterbau GmbH"]
+
+
+def test_invoice_memo_names_brand_and_offer(src: str) -> None:
+    inv = parse_qs(_prepare(src)["invoice_form"])
+    assert inv["description"] == [
+        "StepSales, eine Marke der Step2Job GmbH · Angebot " + OFFER["Angebot-ID"]
+    ]
+
+
+def test_invoice_rejects_offer_of_other_lead(src: str) -> None:
+    call = {"angebot_id": OFFER["Angebot-ID"], "email": "kunde@example.com"}
+    other = _prepare(src, Create_invoice=[dict(call, lead_id="recOTHERLEAD00001")])
+    assert other["response"]["error"]["code"] == "offer_lead_mismatch"
+    same = _prepare(src, Create_invoice=[dict(call, lead_id=LEAD["id"])])
+    assert same["_action"] == "create"
+
+
+def test_invoice_existing_link_is_not_sent_again(src: str) -> None:
+    open_pay = dict(PAY, Zahlungslink="https://invoice.stripe.com/i/test")
+    out = _prepare(src, Invoice_find_payment=[open_pay])
+    assert out["_action"] == "reply"  # kein Weg zu „Stripe: send invoice“
+    assert out["response"]["data"]["existing"] is True
+
+
+def _after_send(src: str, send: dict[str, Any]) -> dict[str, Any]:
+    return first_json(
+        run_node(
+            extract_js(src, "Invoice: after send"),
+            nodes={
+                "Invoice: prepare": [
+                    {
+                        "test": True,
+                        "ref": "SS-recOFFER000000001-x",
+                        "email": "kunde@example.com",
+                        "lead_id": LEAD["id"],
+                        "offer_id": OFFER["id"],
+                    }
+                ],
+                "Invoice: build records": [
+                    {
+                        "response": {
+                            "ok": True,
+                            "data": {"payment_ref": "in_TEST000000001", "existing": False},
+                        }
+                    }
+                ],
+                "Stripe: send invoice": [send],
+            },
+        )
+    )
+
+
+def test_sent_invoice_is_recorded_as_payment_link_followup(src: str) -> None:
+    out = _after_send(src, {"statusCode": 200, "body": {"id": "in_TEST000000001"}})
+    fu = out["followup"]
+    assert fu["FU-ID"] == "SS-recOFFER000000001-x:payment_link"
+    assert fu["Stufe"] == "payment_link" and fu["Status"] == "sent"
+    assert fu["Empfänger"] == "kunde@example.com"  # „Nach Zahlung“ liest die Adresse von hier
+    assert fu["Lead"] == [LEAD["id"]] and fu["Angebot"] == [OFFER["id"]]
+    assert fu["Gesendet am"].startswith("2026-11-26T09:00:00")
+    assert fu["Testdaten"] is True
+    assert out["sent"] is True
+    assert out["response"]["ok"] is True
+    assert out["response"]["data"]["sent"] is True
+    assert "log" not in out
+
+
+@pytest.mark.parametrize(
+    "send",
+    [
+        {"statusCode": 400, "body": {"error": {"message": "Invoice cannot be sent"}}},
+        {"statusCode": 200, "body": {"id": "in_OTHER00000001"}},
+        {},
+    ],
+)
+def test_failed_send_is_logged_and_reported(src: str, send: dict[str, Any]) -> None:
+    out = _after_send(src, send)
+    assert out["sent"] is False
+    assert out["followup"]["Status"] == "failed"
+    assert "Gesendet am" not in out["followup"]
+    assert out["followup"]["Fehler"]
+    assert out["log"]["Stufe"] == "error" and out["log"]["Quelle"] == "stripe"
+    assert out["log"]["Kurztext"] == "Rechnungsversand fehlgeschlagen · in_TEST000000001"
+    assert out["log"]["Lead-ID"] == LEAD["id"]
+    assert out["response"]["ok"] is False
+    assert out["response"]["error"]["code"] == "invoice_send_failed"
+
+
+def test_send_node_calls_stripe_send_with_own_idempotency_key(src: str) -> None:
+    start = src.index("name: 'Stripe: send invoice'")
+    block = src[start : start + 900]
+    assert "/send" in block and "method: 'POST'" in block
+    assert "}}-send" in block
+    assert "neverError: true" in block
+    assert "credentials: STRIPE" in block
+    # kein zweiter Versand über „Mail senden“ für dieselbe Rechnung
+    assert "9uPWJkD0fqWwTC2R" not in src and "payment_link_v1" not in src
 
 
 def _record(src: str, livemode: bool) -> Any:
