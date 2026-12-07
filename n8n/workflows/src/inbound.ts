@@ -1,12 +1,14 @@
 import { workflow, node, trigger, switchCase, ifElse, newCredential, expr, sticky } from '@n8n/workflow-sdk';
 
-// Quelle von „StepSales – Inbound“ (n8n-ID jkSywgFAkTd5nmuJ, inaktiv), unveränderter Stand vom 2026-11-26 (#65).
+// Quelle von „StepSales – Inbound“ (n8n-ID jkSywgFAkTd5nmuJ). Stand in n8n: Export vom 2026-11-26 (#65).
+// #152 (Text und Link der Anzeige: zwei Lese-Nodes, Felder in view) steht nur hier und ist noch nicht in n8n übernommen.
 // Vertrag: docs/contracts/inbound-webhook.md
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
+const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 const CALL_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Call-ID'], schema: [{ id: 'Call-ID', displayName: 'Call-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
@@ -25,6 +27,12 @@ const ok = (data) => ({ ok: true, data: data });
 const fail = (code, message) => ({ ok: false, error: { code: code, message: message } });
 const lines = (s, n) => String(s || '').split('\\n').map((x) => x.trim()).filter(Boolean).slice(0, n);
 const holdUntil = now.plus({ minutes: Math.max(5, Number(cfg.inbound_hold_minutes || 60)) }).toUTC().toISO();
+// #152: Text und Link der Anzeige, mit der der Lead verknüpft ist (Leads.Anzeige). Der Agent bereinigt den Text selbst.
+const AD_TEXT_MAX = 7000;
+const ads = {};
+['Lookup: find postings', 'Link: find posting'].forEach((n) => rows(n).forEach((r) => { ads[r.id] = r; }));
+const adOf = (l) => ads[[].concat(l['Anzeige'] || [])[0]] || {};
+const adUrl = (l) => { const u = String(adOf(l)['URL'] || '').trim(); return /^https?:[/][/]\\S+$/.test(u) ? u : null; };
 const view = (l, match) => ({
   lead_id: l.id,
   match: match,
@@ -34,6 +42,8 @@ const view = (l, match) => ({
   anzeigen_titel: l['Anzeigen-Titel'] || null,
   quelle_portal: l['Quelle Portal'] || null,
   anzeigen_datum: l['Anzeigen-Datum'] || null,
+  anzeigen_text: String(adOf(l)['Anzeigentext'] || '').trim().slice(0, AD_TEXT_MAX) || null,
+  anzeigen_url: adUrl(l),
   status: l['Status'] || 'new',
   naechster_schritt: l['Nächster Schritt'] || null,
   interesse: l['Interesse'] || null,
@@ -156,6 +166,13 @@ const lookupFind = node({
   filterByFormula: expr("{{ $('Validate inbound').first().json.formula }}") }, credentials: AT }
 });
 
+const lookupFindPostings = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Lookup: find postings', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', notes: 'Text und Link der verknüpften Stellenanzeige (#152). Zusatz: Ein Fehler hier verhindert die Zuordnung des Anrufers nicht.', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_ANZEIGEN, returnAll: true,
+  filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Lookup: find leads').all().map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL'] } }, credentials: AT }
+});
+
 const lookupBuild = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -227,6 +244,13 @@ const linkGetLead = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: { name: 'Link: get lead', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'get', table: T_LEADS, id: expr("{{ $('Validate inbound').first().json.lead_id }}") }, credentials: AT }
+});
+
+const linkFindPosting = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Link: find posting', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', notes: 'Text und Link der verknüpften Stellenanzeige (#152). Zusatz: Ein Fehler hier verhindert die Zuordnung des Anrufers nicht.', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_ANZEIGEN, returnAll: true,
+  filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Link: get lead').all().map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL'] } }, credentials: AT }
 });
 
 const linkBuild = node({
@@ -355,12 +379,12 @@ export default workflow('stepsales-inbound', 'StepSales – Inbound')
   .to(validate)
   .to(isValid
     .onTrue(loadConfig.to(findCall.to(routeTool
-      .onCase(0, lookupFind.to(lookupBuild.to(lookupCallPayload.to(lookupStoreCall.to(lookupKnown
+      .onCase(0, lookupFind.to(lookupFindPostings.to(lookupBuild.to(lookupCallPayload.to(lookupStoreCall.to(lookupKnown
         .onTrue(lookupHoldPayload.to(lookupBlock.to(lookupResult.to(respond))))
-        .onFalse(lookupResult))))))
-      .onCase(1, linkGetLead.to(linkBuild.to(linkValid
+        .onFalse(lookupResult)))))))
+      .onCase(1, linkGetLead.to(linkFindPosting.to(linkBuild.to(linkValid
         .onTrue(linkCallPayload.to(linkStoreCall.to(linkHoldPayload.to(linkBlock.to(linkResult.to(respond))))))
-        .onFalse(linkResult))))
+        .onFalse(linkResult)))))
       .onCase(2, createFind.to(createDecide.to(createRoute
         .onCase(0, createLead.to(createCallPayload))
         .onCase(1, createCallPayload.to(createStoreCall.to(createResult.to(respond))))))))))

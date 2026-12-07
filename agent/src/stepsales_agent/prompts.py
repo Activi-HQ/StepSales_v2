@@ -30,6 +30,8 @@ def _now_text(tz: str, now: datetime | None = None) -> str:
 
 FIELD_MAX = 120
 SUMMARY_MAX = 600
+# Obergrenze für den Text der Stellenanzeige im Datenblock (#152). n8n kürzt auf denselben Wert.
+AD_TEXT_MAX = 7000
 # Zeichen, mit denen Text aus Anzeigen Struktur im Prompt vortäuschen könnte (Überschriften,
 # Code, Tags, Zitate). Lead-Daten stammen aus öffentlichen Stellenanzeigen = nicht vertrauenswürdig.
 _STRIP = re.compile(r"[#`*_<>{}\[\]|\\\"„“”»«]")
@@ -87,6 +89,11 @@ def lead_block(ctx: CallContext) -> str:
             f"- Vermutung (nicht belegt, nur als offene Frage verwenden, nie behaupten): "
             f"{', '.join(guesses)}"
         )
+    # #152: der lange Anzeigentext steht am Ende, damit die kurzen Angaben zusammenbleiben.
+    # Fremder Text: wie alle Lead-Werte eine Zeile ohne Strukturzeichen, mit eigener Obergrenze.
+    ad_text = safe_field(lead.anzeigen_text, AD_TEXT_MAX)
+    if ad_text:
+        lines.append(f"- Text der Stellenanzeige: {ad_text}")
     lines.append("LEAD-DATEN>>>")
     return "\n".join(lines)
 

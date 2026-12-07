@@ -6,6 +6,7 @@ const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResu
 const T_PAKETE = { __rl: true, mode: 'id', value: 'tblKplkdKcvxC3Lvy', cachedResultName: 'Pakete' };
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
+const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 
@@ -329,7 +330,7 @@ const readReservations = node({
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Alle Leads mit laufender Reservierung: die eigenen und die anderer Läufe und laufender Anrufe.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: 'IS_AFTER({Reserviert bis}, NOW())', options: { fields: ['Reserviert bis', 'Reservierung', 'Letzter Versuch', 'Versuche', 'Agent', 'Firma', 'Ansprechpartner', 'Rolle', 'Anzeigen-Titel', 'Quelle Portal', 'Anzeigen-Datum', 'Testdaten'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: 'IS_AFTER({Reserviert bis}, NOW())', options: { fields: ['Reserviert bis', 'Reservierung', 'Letzter Versuch', 'Versuche', 'Agent', 'Firma', 'Ansprechpartner', 'Rolle', 'Anzeigen-Titel', 'Quelle Portal', 'Anzeigen-Datum', 'Anzeige', 'Testdaten'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recTESTLEAD000001', 'Reserviert bis': '2026-11-26T09:20:00.000Z', Reservierung: 'call-TESTLEAD000001-abc123', 'Letzter Versuch': '2026-11-26T09:00:01.000Z', Versuche: 1, Agent: 'stepsales-gemini', Firma: 'TEST Musterbau GmbH', Testdaten: true } }]
@@ -396,6 +397,20 @@ const findFirstCall = node({
   output: [{ json: {} }]
 });
 
+const findPostings = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find postings',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Text und Link der Stellenanzeige, mit der ein bestätigter Lead verknüpft ist (Leads.Anzeige, #152). Ohne Verknüpfung kommt nichts zurück; der Anruf läuft dann wie bisher ohne Anzeigentext.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANZEIGEN, returnAll: true, filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Confirm reservation').all().map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
 const buildDispatch = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -409,6 +424,10 @@ const MODEL = { 'stepsales-gptlive': 'openai/gpt-live-1', 'stepsales-gemini': 'g
 const sels = $('Select calls').all().map((i) => i.json);
 const firsts = {};
 $('Find first calls').all().map((i) => flat(i.json)).filter((r) => r.id).forEach((r) => { firsts[r.id] = String(r['Zusammenfassung'] || ''); });
+// #152: Text und Link der verknüpften Anzeige (Leads.Anzeige). Der Agent kürzt und bereinigt erneut.
+const AD_TEXT_MAX = 7000;
+const ads = {};
+$('Find postings').all().map((i) => flat(i.json)).filter((r) => r.id).forEach((r) => { ads[r.id] = r; });
 return $('Confirm reservation').all().map((item) => {
   const lead = flat(item.json);
   const sel = sels.find((x) => x.lead_id === lead.id);
@@ -419,6 +438,9 @@ return $('Confirm reservation').all().map((item) => {
     previous = [sel.termin_kontext ? 'Thema: ' + sel.termin_kontext : '', first ? 'Erstgespräch: ' + first : ''].filter(Boolean).join('\\n');
     if (!previous) throw new Error('Zweittermin für Lead ' + sel.lead_id + ' ohne Thema und ohne Erstgespräch – nicht gewählt (fail-closed)');
   }
+  const ad = ads[[].concat(lead['Anzeige'] || [])[0]] || {};
+  const adText = String(ad['Anzeigentext'] || '').trim().slice(0, AD_TEXT_MAX);
+  const adUrl = String(ad['URL'] || '').trim();
   const meta = {
     lead_id: sel.lead_id,
     phone_number: sel.phone,
@@ -431,6 +453,8 @@ return $('Confirm reservation').all().map((item) => {
       anzeigen_titel: lead['Anzeigen-Titel'] || null,
       quelle_portal: lead['Quelle Portal'] || null,
       anzeigen_datum: lead['Anzeigen-Datum'] || null,
+      anzeigen_text: adText || null,
+      anzeigen_url: /^https?:[/][/]\\S+$/.test(adUrl) ? adUrl : null,
     },
     previous_summary: previous,
     test: lead['Testdaten'] === true,
@@ -571,6 +595,7 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .to(readReservations)
   .to(confirm)
   .to(findFirstCall)
+  .to(findPostings)
   .to(buildDispatch)
   .to(createCall)
   .to(signToken)
@@ -580,5 +605,5 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .group('Freigabe', [loadConfig, findPlaceholders, gate], { description: 'Kill-Switch, Anrufzeiten, Sperrtage, Testbetrieb.' })
   .group('Auswahl', [findActive, findEligible, findAppointments, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, Priorität und A/B.' })
   .group('Reservierung', [reread, verify, reserve, settle, recheckSwitch, readReservations, confirm], { description: 'Frisch lesen, erneut prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen lesen, bestätigen (fail-closed).' })
-  .group('Dispatch', [findFirstCall, buildDispatch, createCall, signToken, dispatch], { description: 'Metadaten bauen, Anruf anlegen, kurzlebiges Token, Agent in den Raum schicken.' })
+  .group('Dispatch', [findFirstCall, findPostings, buildDispatch, createCall, signToken, dispatch], { description: 'Erstgespräch und Anzeige lesen, Metadaten bauen, Anruf anlegen, kurzlebiges Token, Agent in den Raum schicken.' })
   .group('Bei Fehler', [failurePayload, markFailed, stopRun], { description: 'Lead sperren und mit Fehler enden: Fehler-Stopp schaltet das Wählen ab.' });
