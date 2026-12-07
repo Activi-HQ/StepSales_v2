@@ -98,6 +98,7 @@ Entscheidungen des Owners vom 2026-12-02 ([ADR-0022](docs/adr/0022-tester-coach-
 - **Preis und Rabatt** berechnet ausschließlich n8n; Rabatt ≤ `max_rabatt_prozent` des Pakets (Default 10 %), Begründung Pflicht.
 - **„Bezahlt“** setzt nur der Stripe-Webhook; `mark_payment_received` ist **kein** Agent-Tool ([ADR-0006](docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)).
 - **E-Mail** vor jedem Versand im Gespräch bestätigen lassen.
+- **Rechnungsanschrift** (Firmenname, Straße mit Hausnummer, PLZ, Ort) vor der Rechnung im Gespräch zurücklesen und bestätigen lassen ([ADR-0025](docs/adr/0025-rechnungsanschrift-im-gespraech.md)).
 - **„Kein Interesse“ / „nicht mehr anrufen“** → höflich beenden, Lead auf `dnc`, nie erneut wählen.
 - **Wählen** nur über den Dispatcher mit Kill-Switch `Config.dial_enabled`, Anrufzeiten Mo–Fr (Europe/Berlin), Max-Versuche, fail-closed bei Fehlern.
 
