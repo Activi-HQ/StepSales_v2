@@ -197,12 +197,27 @@ def test_invoice_existing_link_is_not_sent_again(src: str) -> None:
     assert out["response"]["data"]["sent"] is False  # kein Nachweis in Follow-ups
 
 
+FU_ID = PAY["Zahlungs-Ref"] + ":payment_link"
+
+
 @pytest.mark.parametrize(
     ("followups", "sent"),
     [
-        ([{"id": "recFU00000000001", "Status": "sent"}], True),
-        ([{"id": "recFU00000000001", "Status": "failed"}], False),
-        ([{"id": "recFU00000000001", "Status": "planned"}], False),
+        ([{"id": "recFU00000000001", "FU-ID": FU_ID, "Status": "sent"}], True),
+        ([{"id": "recFU00000000001", "FU-ID": FU_ID, "Status": "failed"}], False),
+        ([{"id": "recFU00000000001", "FU-ID": FU_ID, "Status": "planned"}], False),
+        # Nachweis einer früheren Rechnung zum selben Angebot zählt nicht für die offene
+        (
+            [
+                {
+                    "id": "recFU00000000002",
+                    "FU-ID": "in_OLD0000000001:payment_link",
+                    "Status": "sent",
+                }
+            ],
+            False,
+        ),
+        ([{"id": "recFU00000000003", "Status": "sent"}], False),
         ([], False),
     ],
 )
@@ -248,7 +263,7 @@ def _after_send(src: str, send: dict[str, Any]) -> dict[str, Any]:
 def test_sent_invoice_is_recorded_as_payment_link_followup(src: str) -> None:
     out = _after_send(src, {"statusCode": 200, "body": {"id": "in_TEST000000001"}})
     fu = out["followup"]
-    assert fu["FU-ID"] == "SS-recOFFER000000001-x:payment_link"
+    assert fu["FU-ID"] == "in_TEST000000001:payment_link"  # je Stripe-Rechnung eindeutig
     assert fu["Stufe"] == "payment_link" and fu["Status"] == "sent"
     assert fu["Empfänger"] == "kunde@example.com"  # „Nach Zahlung“ liest die Adresse von hier
     assert fu["Lead"] == [LEAD["id"]] and fu["Angebot"] == [OFFER["id"]]

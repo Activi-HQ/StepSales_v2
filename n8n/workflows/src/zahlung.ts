@@ -111,7 +111,7 @@ const email = String(input.email || '').trim();
 if (!/^[^@\\s]+@[^@\\s]+[.][^@\\s]+$/.test(email)) return fail('invalid_email', 'E-Mail ungültig');
 const open = rows('Invoice: find payment').find((p) => p['Status'] === 'pending' && p['Zahlungslink']);
 // Kein zweiter Versand (ADR-0024). „sent“ sagt ehrlich, ob Stripe diese Rechnung verschickt hat; ohne Nachweis gilt sie als nicht verschickt.
-const wasSent = rows('Invoice: find follow-up').some((f) => f['Status'] === 'sent');
+const wasSent = !!open && rows('Invoice: find follow-up').some((f) => f['Status'] === 'sent' && f['FU-ID'] === open['Zahlungs-Ref'] + ':payment_link');
 if (open) return [{ json: { _action: 'reply', response: { ok: true, data: { payment_ref: open['Zahlungs-Ref'], link: open['Zahlungslink'], amount: open['Betrag erwartet'], existing: true, sent: wasSent } } } }];
 if (rows('Invoice: find payment').some((p) => p['Status'] === 'paid')) return fail('already_paid', 'Angebot ist bereits bezahlt');
 if (!['sent', 'accepted', 'payment_pending'].includes(offer['Status'])) return fail('offer_not_open', 'Angebot ist nicht offen');
@@ -324,7 +324,8 @@ const res = $('Stripe: send invoice').first().json || {};
 const ref = rec.response.data.payment_ref;
 const sent = res.statusCode === 200 && !!res.body && res.body.id === ref;
 const now = DateTime.now().toUTC().toISO();
-const followup = { 'FU-ID': p.ref + ':payment_link', 'Stufe': 'payment_link', 'Empfänger': p.email, 'Status': sent ? 'sent' : 'failed', 'Testdaten': p.test === true, 'Lead': [p.lead_id], 'Angebot': [p.offer_id] };
+// FU-ID aus der Stripe-Rechnungs-ID: Eine spätere zweite Rechnung zum selben Angebot überschreibt den Nachweis der ersten nicht.
+const followup = { 'FU-ID': ref + ':payment_link', 'Stufe': 'payment_link', 'Empfänger': p.email, 'Status': sent ? 'sent' : 'failed', 'Testdaten': p.test === true, 'Lead': [p.lead_id], 'Angebot': [p.offer_id] };
 if (sent) {
   followup['Gesendet am'] = now;
   return [{ json: { sent: true, followup: followup, response: { ok: true, data: Object.assign({}, rec.response.data, { sent: true, sent_to: p.email }) } } }];
@@ -339,7 +340,7 @@ return [{ json: {
 } }];`
     }
   },
-  output: [{ json: { sent: true, followup: { 'FU-ID': 'SS-callTEST0001createoffer2:payment_link', Stufe: 'payment_link', Status: 'sent' }, response: { ok: true } } }]
+  output: [{ json: { sent: true, followup: { 'FU-ID': 'in_TEST000000001:payment_link', Stufe: 'payment_link', Status: 'sent' }, response: { ok: true } } }]
 });
 
 const invFuPayload = node({
