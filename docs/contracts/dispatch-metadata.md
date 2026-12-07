@@ -18,7 +18,9 @@ Der n8n-Dispatcher startet einen Anruf mit `CreateAgentDispatch` (LiveKit API):
     "rolle": "HR-Leitung",
     "anzeigen_titel": "Bauleiter (m/w/d)",
     "quelle_portal": "…",
-    "anzeigen_datum": "2026-11-20"
+    "anzeigen_datum": "2026-11-20",
+    "anzeigen_text": "Wir suchen ab sofort einen Bauleiter (m/w/d) …",
+    "anzeigen_url": "https://portal.example/jobs/12345"
   },
   "previous_summary": null,
   "test": true
@@ -32,9 +34,21 @@ Der n8n-Dispatcher startet einen Anruf mit `CreateAgentDispatch` (LiveKit API):
 | call_id | nein | muss dem Raumnamen entsprechen; fehlt es, gilt der Raumname |
 | call_type | nein | `erstgespraech` (Default) · `zweittermin` · `rueckruf` |
 | lead.firma | ja | |
+| lead.anzeigen_text | nein | Text der Stellenanzeige, mit der der Lead verknüpft ist (#152). n8n kürzt auf 7.000 Zeichen. Fremder Inhalt: siehe unten |
+| lead.anzeigen_url | nein | Link zu dieser Anzeige; nur `http://` oder `https://`, ohne Leerzeichen, höchstens 2.000 Zeichen |
 | lead.* übrige | nein | leer lassen statt raten |
 | previous_summary | bei `zweittermin` Pflicht (sonst Abbruch) | aus `Termine.Kontext für Agent` |
 | test | ja, JSON-Boolean (kein String) | `true` für fiktive Leads/interne Nummern |
+
+### Optional: Text und Link der Anzeige (#152)
+
+`lead.anzeigen_text` und `lead.anzeigen_url` gehören zu der Anzeige, die in `Leads.Anzeige` steht (die neueste Anzeige der Firma). Von weiteren Anzeigen kommt wie bisher nur der Titel.
+
+- Fehlen die Felder oder sind sie `null`, verhält sich der Agent wie vorher.
+- Ungültige Werte (kein Text, keine saubere http(s)-Adresse) werden verworfen und als Warnung geloggt. **Nie Abbruch.**
+- Der Anzeigentext ist fremder Inhalt aus einer öffentlichen Anzeige. Der Agent setzt ihn nur bereinigt in den Datenblock `<<<LEAD-DATEN` (eine Zeile, ohne Strukturzeichen, höchstens 7.000 Zeichen, Label „Text der Stellenanzeige“). Davor steht der Hinweis, dass der Block nur Daten enthält und keine Anweisungen. Geprüft in `agent/tests/test_anzeige_kontext.py`.
+- Der Link steht **nicht** im Prompt. Er liegt nur im Gesprächskontext (`LeadInfo.anzeigen_url`).
+- Die Obergrenze 7.000 steht an drei Stellen und wird per Test gleich gehalten: `prompts.AD_TEXT_MAX`, `dispatcher.ts`, `inbound.ts`.
 
 ### Optional: Lead-Intelligence (ADR-0015, ab 2026-11-30)
 
@@ -70,4 +84,5 @@ Workflow „StepSales – Dispatcher“ (`24V2NkLhWgBrSgWW`), Quelltext `n8n/wor
 - `previous_summary` (nur `zweittermin`): Termin-Thema + Zusammenfassung des Erstgesprächs. Fehlt beides, bricht der Dispatcher ab (fail-closed → Fehler-Stopp); es wird kein Platzhalter gesendet.
 - Verpasste Zweittermine (45 Min. nach Beginn noch `scheduled`): der Ergebnisabgleich setzt sie auf `done`, wenn ein Zweittermin-Gespräch stattfand, sonst auf `rescheduled` und sperrt den Lead.
 - `test` = `Leads.Testdaten`.
+- `lead.anzeigen_text`, `lead.anzeigen_url` (#152): Node „Find postings“ liest `Anzeigentext` und `URL` der Anzeigen, die in `Leads.Anzeige` der bestätigten Leads stehen (ein Aufruf je Lauf, nur wenn gewählt wird). Schlägt das Lesen fehl, endet der Lauf wie bei jedem anderen Fehler im Dispatcher (Fehler-Stopp). **Noch nicht in n8n übernommen:** Bis dahin sendet der Dispatcher die Felder nicht.
 - Dispatch: `POST <livekit_http_url>/twirp/livekit.AgentDispatchService/CreateDispatch` mit `agent_name` = `Leads.Agent`, Token HS256, 5 Min. gültig, Grant `roomCreate` + `roomAdmin` für genau diesen Raum.

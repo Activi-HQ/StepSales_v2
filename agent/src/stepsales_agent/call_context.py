@@ -45,6 +45,8 @@ SIGNALS = frozenset(
 INFERENCE_SIGNALS = frozenset({"possible_reach_gap"})
 MAX_FACTS = 5
 _VERSION = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
+# Link zur Stellenanzeige (#152): nur http(s), ohne Leer- und Steuerzeichen, begrenzte Länge.
+_AD_URL = re.compile(r"^https?://[^\s\x00-\x1f\x7f]{1,2000}$")
 
 
 class MetadataError(ValueError):
@@ -59,6 +61,10 @@ class LeadInfo:
     anzeigen_titel: str | None = None
     quelle_portal: str | None = None
     anzeigen_datum: str | None = None
+    # #152: Text und Link der verknüpften Anzeige. Der Text ist fremder Inhalt und geht nur
+    # bereinigt in den Datenblock (prompts.lead_block); der Link steht nicht im Prompt.
+    anzeigen_text: str | None = None
+    anzeigen_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -90,6 +96,30 @@ def _clean(value: object) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def ad_text(value: object) -> str | None:
+    """Anzeigentext aus n8n: nur Text, sonst None. Länge begrenzt erst der Prompt."""
+    return _clean(value) if isinstance(value, str) else None
+
+
+def ad_url(value: object) -> str | None:
+    """Link zur Anzeige aus n8n: nur eine saubere http(s)-Adresse, sonst None."""
+    text = value.strip() if isinstance(value, str) else ""
+    return text if _AD_URL.match(text) else None
+
+
+def _parse_ad(lead_raw: dict) -> tuple[str | None, str | None, list[str]]:
+    """Optionale Felder anzeigen_text und anzeigen_url (#152). Ungültiges wird verworfen und
+    als Warnung gemeldet; der Anruf läuft dann ohne diese Angabe, nie Abbruch."""
+    warnings: list[str] = []
+    raw_text, raw_url = lead_raw.get("anzeigen_text"), lead_raw.get("anzeigen_url")
+    text, url = ad_text(raw_text), ad_url(raw_url)
+    if raw_text is not None and not isinstance(raw_text, str):
+        warnings.append("lead.anzeigen_text ist kein Text – ignoriert")
+    if raw_url is not None and _clean(raw_url) and url is None:
+        warnings.append("lead.anzeigen_url ist keine gültige http(s)-Adresse – ignoriert")
+    return text, url, warnings
 
 
 def _parse_lead_intelligence(data: dict) -> dict:
@@ -180,6 +210,7 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
     if not isinstance(test, bool):
         raise MetadataError("test fehlt oder ist kein Boolean")
 
+    anzeigen_text, anzeigen_url, ad_warnings = _parse_ad(lead_raw)
     lead = LeadInfo(
         firma=_clean(lead_raw.get("firma")) or "",
         ansprechpartner=_clean(lead_raw.get("ansprechpartner")),
@@ -187,7 +218,11 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
         anzeigen_titel=_clean(lead_raw.get("anzeigen_titel")),
         quelle_portal=_clean(lead_raw.get("quelle_portal")),
         anzeigen_datum=_clean(lead_raw.get("anzeigen_datum")),
+        anzeigen_text=anzeigen_text,
+        anzeigen_url=anzeigen_url,
     )
+    intelligence = _parse_lead_intelligence(data)
+    intelligence["context_warnings"] = (*intelligence["context_warnings"], *ad_warnings)
     return CallContext(
         call_id=call_id,
         lead_id=lead_id,
@@ -196,5 +231,5 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
         lead=lead,
         previous_summary=previous_summary,
         test=test,
-        **_parse_lead_intelligence(data),
+        **intelligence,
     )

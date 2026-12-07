@@ -373,6 +373,21 @@ Freigabe des Owners im Chat am 2026-12-07, 00:06 MEZ („bestätige punkt 4“),
 
 **Workflow danach:** Er ist erledigt und kann unberührt bleiben; ein neuer Lauf im Zählmodus ändert nichts. Er lässt sich in n8n archivieren; das macht der Owner oder gibt es frei.
 
+## Anzeige an die Agentin (#152): Quelltext weiter als n8n
+
+Stand 2026-12-07. **Nur im Quelltext, nichts in n8n geändert.** Die Übernahme braucht ein eigenes „bestätige“. Bis dahin weichen `src/dispatcher.ts` und `src/inbound.ts` in diesen Punkten vom Stand in n8n ab:
+
+| Workflow | Neu im Quelltext |
+| --- | --- |
+| Dispatcher `24V2NkLhWgBrSgWW` | Node „Find postings“ (Airtable, Tabelle `Stellenanzeigen`, Felder `Anzeigentext` und `URL`) zwischen „Find first calls“ und „Build dispatch“; „Read reservations“ liest zusätzlich `Anzeige`; „Build dispatch“ setzt `lead.anzeigen_text` (höchstens 7.000 Zeichen) und `lead.anzeigen_url` |
+| Inbound `jkSywgFAkTd5nmuJ` | Nodes „Lookup: find postings“ und „Link: find posting“ (wie oben, mit `onError: continueRegularOutput`); der gemeinsame Code-Vorspann (`PRE`, Funktion `view`) liefert `anzeigen_text` und `anzeigen_url` je Treffer |
+
+- Gelesen wird nur die Anzeige aus `Leads.Anzeige` (erste Verknüpfung). Leads ohne Verknüpfung laufen wie bisher. In Airtable war `Leads.Anzeige` am 2026-12-07 bei allen Leads leer (gezählt nach dem Schreiblauf zu #149); es füllt sich erst mit einem Lauf von „Leads aus Firmen“.
+- Fehlerverhalten: Im Dispatcher endet ein Lesefehler wie jeder andere Fehler dort im Fehler-Stopp (fail-closed, `AGENTS.md` §5). Im Inbound-Workflow läuft die Zuordnung des Anrufers ohne Anzeigentext weiter.
+- Mehr Aufrufe: ein Airtable-Aufruf je Dispatcher-Lauf, in dem gewählt wird, und einer je `lookup_caller` bzw. `link_inbound_call`. Bei `lookup_caller` liegt er vor der Begrüßung; wie lange er dauert, ist nicht gemessen.
+- Geprüft: `agent/tests/test_n8n_anzeige.py` (Code-Nodes mit fiktiven Daten, Formeln der Lese-Nodes, Tabellen und Felder gegen `airtable/schema.json`). Beide Dateien lassen sich mit einem Platzhalter für das SDK laden (25 bzw. 33 Nodes, vorher 24 und 31). **Nicht geprüft:** `validate_workflow` in n8n und ein Lauf; beides gehört zur Übernahme.
+- Verträge: [`dispatch-metadata.md`](../../docs/contracts/dispatch-metadata.md), [`inbound-webhook.md`](../../docs/contracts/inbound-webhook.md).
+
 ## Credentials (vom Owner in n8n anzulegen)
 
 | Name in n8n | Typ | Wofür | Hinweis |

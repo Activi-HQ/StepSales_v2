@@ -42,6 +42,19 @@ TEST_PACKAGES: list[dict[str, Any]] = [
 ]
 
 
+# Fiktiver Anzeigentext für den Browser-Test (#152). Keine echte Anzeige, keine echte Firma.
+TEST_AD_TEXT = (
+    "TEST-Anzeige (fiktiv). Die TEST Musterbau GmbH sucht ab sofort einen Bauleiter (m/w/d) "
+    "für den Hochbau in Musterstadt.\n\n"
+    "Aufgaben: Bauvorhaben vom Start bis zur Abnahme leiten, Nachunternehmer steuern, "
+    "Termine, Kosten und Qualität überwachen.\n\n"
+    "Profil: abgeschlossenes Studium im Bauingenieurwesen oder Meister bzw. Techniker, "
+    "mehrere Jahre Erfahrung in der Bauleitung, Führerschein Klasse B.\n\n"
+    "Wir bieten: unbefristete Stelle in Vollzeit, Firmenwagen, 30 Tage Urlaub."
+)
+TEST_AD_URL = "https://test-portal.example.invalid/jobs/TEST-0001"
+
+
 def default_metadata(room_name: str) -> str:
     """Fiktiver Lead, wenn das Browser-Token keine Job-Metadaten mitbringt."""
     return json.dumps(
@@ -57,6 +70,8 @@ def default_metadata(room_name: str) -> str:
                 "rolle": "HR-Leitung",
                 "anzeigen_titel": "Bauleiter (m/w/d)",
                 "quelle_portal": "TEST-Portal",
+                "anzeigen_text": TEST_AD_TEXT,
+                "anzeigen_url": TEST_AD_URL,
             },
             "test": True,
         }
@@ -148,6 +163,9 @@ class FakeInboundClient:
         "status": "reached",
         "dnc": False,
         "anrufhistorie": ["25.11. · outbound · Rückruf vereinbart (TEST)"],
+        "anzeigen_titel": "Bauleiter (m/w/d)",
+        "anzeigen_text": TEST_AD_TEXT,
+        "anzeigen_url": TEST_AD_URL,
     }
 
     def __init__(self, *, call_id: str) -> None:

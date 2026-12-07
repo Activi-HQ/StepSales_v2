@@ -19,7 +19,7 @@ from typing import Any
 from livekit.agents import RunContext, function_tool
 from livekit.agents.llm import ToolError
 
-from .call_context import CallContext, LeadInfo
+from .call_context import CallContext, LeadInfo, ad_text, ad_url
 from .n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
 from .sales_agent import UNAVAILABLE_MESSAGE, CallState, SalesAgent
 
@@ -124,6 +124,27 @@ def _lines(value: Any) -> list[str]:
     return []
 
 
+_AD_KEYS = ("anzeigen_text", "anzeigen_url")
+
+
+def _without_ad(lead: Any) -> Any:
+    return {k: v for k, v in lead.items() if k not in _AD_KEYS} if isinstance(lead, dict) else lead
+
+
+def for_model(data: dict[str, Any]) -> dict[str, Any]:
+    """Tool-Ergebnis für das Modell ohne Text und Link der Anzeige (#152).
+
+    Der Anzeigentext ist fremder Inhalt. Er darf das Modell nur bereinigt im Datenblock des
+    Prompts erreichen (prompts.lead_block), nie roh als Tool-Ergebnis.
+    """
+    out = dict(data)
+    if isinstance(out.get("matches"), list):
+        out["matches"] = [_without_ad(m) for m in out["matches"]]
+    if "lead" in out:
+        out["lead"] = _without_ad(out["lead"])
+    return out
+
+
 def match_to_context(call_id: str, caller_number: str, match: dict[str, Any] | None) -> CallContext:
     """CallContext für den Prompt. Ohne Treffer: leerer Lead, Firma unbekannt."""
     m = match or {}
@@ -137,6 +158,8 @@ def match_to_context(call_id: str, caller_number: str, match: dict[str, Any] | N
         anzeigen_titel=m.get("anzeigen_titel") or None,
         quelle_portal=m.get("quelle_portal") or None,
         anzeigen_datum=m.get("anzeigen_datum") or None,
+        anzeigen_text=ad_text(m.get("anzeigen_text")),
+        anzeigen_url=ad_url(m.get("anzeigen_url")),
     )
     return CallContext(
         call_id=call_id,
@@ -222,7 +245,7 @@ class InboundAgent(SalesAgent):
                 "spoken_number": spoken_number,
             },
         )
-        return self._after_lookup(data)
+        return for_model(self._after_lookup(data))
 
     def _after_lookup(self, data: dict[str, Any]) -> dict[str, Any]:
         for m in data.get("matches") or []:
@@ -257,8 +280,8 @@ class InboundAgent(SalesAgent):
             "link_inbound_call", {"lead_id": lead_id, "caller_number": self._inbound.caller_number}
         )
         lead = data.get("lead") or {}
-        return dict(
-            data, strategie=self._adopt(lead_id, lead.get("status"), data.get("dnc") is True)
+        return for_model(
+            dict(data, strategie=self._adopt(lead_id, lead.get("status"), data.get("dnc") is True))
         )
 
     @function_tool
