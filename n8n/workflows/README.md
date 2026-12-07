@@ -484,7 +484,7 @@ Anweisung des Owners im Chat am 2026-12-07, 02:03 Uhr („mach das fertig“ zu 
 | --- | --- |
 | 1 Felder am Lead | erledigt (2026-12-07): alle fünf Felder in Airtable vorhanden, Typen geprüft |
 | 2 „Zahlung“ | erledigt (2026-12-07, „bestätige“ von Adel): Version `96517799-ce5f-4edb-8a5d-501b24ebcb63`, Rückfall `b9382cf0-d0f2-4646-909f-40cecb46fca9`. 11 neue Nodes, 62 insgesamt. Alle Code-Nodes Zeichen für Zeichen gleich `main`; „Stripe: send invoice“ auf „StepSales Stripe Test“; Aufrufer nur „Agent-Tools“ (`RxfOpzUAF6C7yyoa`). Workflow inaktiv, `payment_enabled` unverändert `false`, kein Lauf |
-| 3 „Agent-Tools“ | offen |
+| 3 „Agent-Tools“ | **erledigt** 2026-12-07: Stand `main` (`kanaele_empfehlen`, `save_billing_address`, `send_payment_link` ruft „Zahlung“), Version `347a5a8b…`, Rückfall `4acd9b94…`, inaktiv. Code-Nodes gegen den Quelltext geprüft; in „Channels result“ steht der Regex-Bereich U+0300–U+036F als Zeichen statt als Escape (gleiche Wirkung). |
 | 4 Agents deployen, Prompt (#146) | offen |
 | 5 Testfälle im Runbook | offen |
 
