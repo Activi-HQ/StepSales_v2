@@ -236,7 +236,26 @@ Freigabe: Adel im Chat am 2026-12-03 („Hajmo sad #110“), im Rahmen der Freig
 - „Dispatcher deaktivieren“ stoppt auch den Sofort-Lauf aus Agent-Tools. Die Antwort an den Agenten geht vorher raus („Respond“ läuft vor „Outcome: refill lines“); der Agent-Tools-Lauf endet danach mit Fehler. Agent-Tools hat keinen Error-Workflow, löst also keinen Fehler-Stopp aus.
 - Reihenfolge bei der Aktivierung: erst Dispatcher, dann Agent-Tools veröffentlichen (n8n erzwingt das).
 
-Offen bleibt Punkt 4 (zwei gleichzeitige Läufe): braucht „StepSales LiveKit (Dispatcher)“, `Config.livekit_api_key` und ein Ziel für den Testanruf.
+Punkt 4 (zwei gleichzeitige Läufe): erfüllt am 2026-12-07, siehe Teil 3.
+
+## Prüfungen vor der Aktivierung, Teil 3 (2026-12-07, #173)
+
+Freigabe: Adel im Chat am 2026-12-07 („bestätige“), Testnummer von Adel. **Dispatcher blieb inaktiv; `Config.dial_enabled` stand nur für den Test auf `true` und ist danach wieder `false`.**
+
+**Geändert (bleibt so):**
+
+- Token-Node „Create LiveKit token“ im Dispatcher nutzt jetzt die JWT-Credential **„StepSales LiveKit“** (`fn378RXRbZDJUJCz`) statt „LiveKit lina-oai“. Der Quelltext (`dispatcher.ts`) nennt sie „StepSales LiveKit (Dispatcher)“; in n8n heißt sie „StepSales LiveKit“. Beim nächsten Übernehmen aus dem Quelltext die Credential von Hand zuweisen.
+- `Config.livekit_api_key` = `APIXhRm26WBk6Wf` (Key-ID des LiveKit-Projekts StepSales, kein Geheimnis).
+- Test-Lead „TEST Musterbau GmbH“: `Telefon` = Testnummer von Adel, `Wählbar` = an.
+
+**Punkt 4 (zwei gleichzeitige Läufe):** zwei manuelle Läufe über den Takt-Auslöser, rund 1 s versetzt, `max_parallel_calls` = 1.
+
+| Lauf | Ausführung | Ergebnis |
+| --- | --- | --- |
+| 1 | `139733` | Lead reserviert, Reservierung nach der Wartezeit bestätigt, Zeile `call-SqxBI8dQB4VjwN-mxd7cwtbaccs` in `Anrufe`, `CreateDispatch` 200 OK (`AD_VgUNs7vYafJ8`) |
+| 2 | `139734` | denselben Lead gewählt, beim frischen Lesen die Reservierung von Lauf 1 gesehen, nichts reserviert, kein Dispatch |
+
+**Erfüllt:** genau ein Dispatch, genau eine Zeile in `Anrufe`. Nicht abgedeckt: zwei Läufe, die beide vor dem Schreiben der Reservierung lesen (Entscheidung erst nach der Wartezeit). Ob der Anruf selbst zustande kam, ist nicht geprüft (SIP, #18).
 
 ## Stand in n8n: Lead-Workflows (2026-12-06, #149)
 
@@ -478,7 +497,7 @@ Nicht geprüft: `validate_workflow` in n8n für beide Dateien; ob der Trigger �
 | StepSales Tools Secret | Header Auth | Webhook „Tool call“ | Name `X-StepSales-Secret`, Wert = `N8N_TOOLS_WEBHOOK_SECRET` des Agents |
 | StepSales Gmail | Gmail OAuth2 | Mail senden, Fehler-Stopp-Alarm | Konto laut `Config.absender_adresse` |
 | StepSales Google Calendar | Google Calendar OAuth2 | `schedule_second_call` | Kalender laut `Config.kalender_id` |
-| StepSales LiveKit (Dispatcher) | JWT (Passphrase, HS256) | Token für `CreateDispatch` | Secret = API-Secret des LiveKit-Projekts StepSales |
+| StepSales LiveKit (Dispatcher); in n8n „StepSales LiveKit“ | JWT (Passphrase, HS256) | Token für `CreateDispatch` | Secret = API-Secret des LiveKit-Projekts StepSales |
 
 **Achtung:** Beim Anlegen hat n8n den Airtable-Nodes automatisch die Credential „Airtable – Lina Outbound“ und dem Token-Node „LiveKit lina-oai“ zugewiesen. Beide gehören zu anderen Projekten. Ein Testlauf hat gezeigt, dass der Lina-Token keinen Zugriff auf die StepSales-Base hat (403). Vor jeder Aktivierung müssen alle Nodes auf die StepSales-Credentials umgestellt werden (Schritt 2).
 

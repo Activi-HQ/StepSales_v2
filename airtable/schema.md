@@ -186,7 +186,7 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Aktiv | Checkbox | Nur aktive Kanäle werden angeboten |
 | Notiz | Text | Quelle und Datum |
 
-198 Einträge, 13 aktiv (Stand 2026-12-05). Verkaufspreis = `Einkauf netto` × (1 + `Config.aufschlag_prozent`/100), aufgerundet auf volle Euro; berechnet nur in n8n (`kanaele_empfehlen`). Kanäle ohne Einkaufspreis (0 € oder leer) werden nie angeboten.
+198 Einträge, 11 aktiv (Stand 2026-12-07). Verkaufspreis = `Einkauf netto` × (1 + `Config.aufschlag_prozent`/100), aufgerundet auf volle Euro; berechnet nur in n8n (`kanaele_empfehlen`). Kanäle ohne Einkaufspreis (0 € oder leer) werden nie angeboten.
 
 ## Config-Schlüssel
 
