@@ -384,11 +384,11 @@ Freigabe des Owners im Chat am 2026-12-07, 01:21 Uhr („bestätige übernahme 1
 
 **Inbound ist nicht veröffentlicht.** n8n trennt Entwurf und veröffentlichte Version: Die Änderung liegt im Entwurf, der Webhook antwortet weiter mit der Version `b9cbceb0…` (in n8n gelesen: `activeVersionId` ungleich `versionId`). Das Veröffentlichen braucht ein eigenes „bestätige“ und gehört **nach** den Deploy der Agents:
 
-1. Agents mit dem Stand von `main` ab `fef749e` deployen.
+1. Agents mit dem Stand von `main` ab `fef749e` deployen. **Erledigt am 2026-12-07** laut Bericht der Deploy-Sitzung (`ba80a98`; Versionen in [`docs/runbooks/deploy.md`](../../docs/runbooks/deploy.md)).
 2. Erst dann „Inbound“ in n8n veröffentlichen.
 3. Erst dann „Leads aus Firmen“ laufen lassen (füllt `Leads.Anzeige`).
 
-Grund: Ein Inbound-Agent mit Code vor PR #165 gibt die Antwort von `lookup_caller` und `link_inbound_call` unverändert an das Modell weiter. Mit der neuen n8n-Version stünde der Anzeigentext dann roh im Tool-Ergebnis, außerhalb des geschützten Datenblocks. Erst der neue Agent-Code nimmt die beiden Felder aus den Tool-Ergebnissen heraus (`inbound.for_model`). Welcher Stand in LiveKit läuft, ist aus dieser Sitzung nicht geprüft. Beim Dispatcher gibt es das Problem nicht: Ein älterer Agent liest die zusätzlichen Felder in den Metadaten nicht.
+Grund: Ein Inbound-Agent mit Code vor PR #165 gibt die Antwort von `lookup_caller` und `link_inbound_call` unverändert an das Modell weiter. Mit der neuen n8n-Version stünde der Anzeigentext dann roh im Tool-Ergebnis, außerhalb des geschützten Datenblocks. Erst der neue Agent-Code nimmt die beiden Felder aus den Tool-Ergebnissen heraus (`inbound.for_model`). Zum Zeitpunkt der Übernahme war nicht bekannt, welcher Stand in LiveKit läuft; seit dem Deploy vom 2026-12-07 ist es laut Bericht `ba80a98`. Beim Dispatcher gibt es das Problem nicht: Ein älterer Agent liest die zusätzlichen Felder in den Metadaten nicht.
 
 **Geändert:**
 
