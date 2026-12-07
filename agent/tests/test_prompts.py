@@ -92,6 +92,14 @@ def test_email_must_be_read_back_before_any_send(call_ctx) -> None:
     assert "ausdrücklich" in backend_instructions(make_settings())
 
 
+def test_invoice_is_sent_by_stripe_not_as_own_link(call_ctx) -> None:
+    from stepsales_agent.prompts import voice_instructions
+
+    voice = voice_instructions(call_ctx, make_settings())
+    assert "Zahlungslink" not in voice
+    assert "die Rechnung mit Bezahllink schickt Stripe per Mail" in voice
+
+
 def test_closing_requires_next_step_and_goodbye(call_ctx) -> None:
     from stepsales_agent.prompts import voice_instructions
 
