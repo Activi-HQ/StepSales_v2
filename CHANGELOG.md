@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- Dispatcher-Prüfung 4 (#173, Freigabe Adel 2026-12-07): Token-Node auf die Credential „StepSales LiveKit“ umgestellt, `Config.livekit_api_key` gesetzt. Zwei gleichzeitige Läufe (`139733`, `139734`) ergaben genau einen Dispatch und eine Zeile in `Anrufe`; `dial_enabled` danach wieder `false`, Dispatcher inaktiv. Anruf selbst nicht geprüft (SIP, #18). `airtable/schema.md`: 11 aktive Kanäle. README nachgezogen.
 - Testmodus „Lead-Quellen“ zurückgestellt (#149, Entscheidung Adel 2026-12-07): „Quellen planen“ in n8n wieder gleich `main` (3 Suchbegriffe, unter 0,50 $) statt des Testmodus vom Lauf 2026-12-04 (22 Suchbegriffe, 5 $). Zeichen für Zeichen geprüft; Workflow inaktiv, kein Lauf. README nachgezogen.
 - Config-Schlüssel für den Kanal-Katalog (#136, Freigabe Adel 2026-12-07): `aufschlag_prozent` und `kanal_max_rabatt_prozent` in Airtable `Config` angelegt, Werte leer, mit Beschreibung. Denis trägt die Zahlen ein; solange `aufschlag_prozent` leer ist, antwortet `kanaele_empfehlen` mit `catalog_not_enabled`.
 - Bestand korrigiert (#149, Freigabe Adel 2026-12-07): 7 StepStone-Anzeigen vom 2026-12-04 in Airtable mit ihrer Firma verknüpft (6 per Name und Ort, 1 neue Firmen-Zeile „Hilti Deutschland AG, Eifel“, `zu_gross`). Danach keine Anzeige ohne Firma und keine Firma ohne Anzeige; keine Leads betroffen (Hilti ausgeschlossen). README nachgezogen.
