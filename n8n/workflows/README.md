@@ -480,7 +480,7 @@ Anweisung des Owners im Chat am 2026-12-07, 02:03 Uhr („mach das fertig“ zu 
 
 Reihenfolge für die Übernahme (#145), jeder Schritt mit eigenem „bestätige“:
 
-1. In Airtable die fünf Felder am Lead anlegen (`airtable/schema.md`, „Rechnungsanschrift am Lead“), danach `schema.json` nachziehen.
+1. **Erledigt am 2026-12-07, 13:10 Uhr:** die fünf Felder am Lead in Airtable angelegt (`airtable/schema.md`, „Rechnungsanschrift am Lead“), `schema.json` nachgezogen. Sonst in Airtable nichts geändert.
 2. „Zahlung“ übernehmen. Der neue Node „Stripe: send invoice“ braucht dasselbe Credential wie die übrigen Stripe-Nodes („StepSales Stripe Test“); n8n weist beim Anlegen sonst ein fremdes zu. In den Einstellungen „Agent-Tools“ (`RxfOpzUAF6C7yyoa`) als Aufrufer zulassen.
 3. „Agent-Tools“ übernehmen. n8n veröffentlicht einen Workflow nur, wenn alle aufgerufenen Sub-Workflows veröffentlicht sind (Prüfungen Teil 2): erst „Zahlung“, dann „Agent-Tools“.
 4. Agents deployen (Tool `save_billing_address`), danach die Prompt-Regel aus #146.

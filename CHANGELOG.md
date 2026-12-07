@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- Rechnungsfelder am Lead angelegt (#145 Schritt 1, „bestätige“ des Owners am 2026-12-07): `Rechnungsempfänger`, `Rechnung Straße`, `Rechnung PLZ`, `Rechnung Ort`, `Rechnungsanschrift bestätigt am` in Airtable `Leads`, alle leer. `airtable/schema.md` und `schema.json` nennen die Feld-IDs. n8n und Stripe unverändert; die Übernahme von „Zahlung“ und „Agent-Tools“ braucht je ein eigenes „bestätige“.
 - Dispatcher-Prüfung 4 (#173, Freigabe Adel 2026-12-07): Token-Node auf die Credential „StepSales LiveKit“ umgestellt, `Config.livekit_api_key` gesetzt. Zwei gleichzeitige Läufe (`139733`, `139734`) ergaben genau einen Dispatch und eine Zeile in `Anrufe`; `dial_enabled` danach wieder `false`, Dispatcher inaktiv. Anruf selbst nicht geprüft (SIP, #18). `airtable/schema.md`: 11 aktive Kanäle. README nachgezogen.
 - Testmodus „Lead-Quellen“ zurückgestellt (#149, Entscheidung Adel 2026-12-07): „Quellen planen“ in n8n wieder gleich `main` (3 Suchbegriffe, unter 0,50 $) statt des Testmodus vom Lauf 2026-12-04 (22 Suchbegriffe, 5 $). Zeichen für Zeichen geprüft; Workflow inaktiv, kein Lauf. README nachgezogen.
 - Config-Schlüssel für den Kanal-Katalog (#136, Freigabe Adel 2026-12-07): `aufschlag_prozent` und `kanal_max_rabatt_prozent` in Airtable `Config` angelegt, Werte leer, mit Beschreibung. Denis trägt die Zahlen ein; solange `aufschlag_prozent` leer ist, antwortet `kanaele_empfehlen` mit `catalog_not_enabled`.
