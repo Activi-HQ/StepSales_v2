@@ -107,6 +107,7 @@ def test_billing_address_must_be_read_back_before_invoice(call_ctx) -> None:
     assert "ausdrücklich bestätigt" in rule and "confirmed=true" in rule
     pay = backend.split("- send_payment_link:")[1].split("\n- ")[0]
     assert "save_billing_address" in pay
+    assert "billing_address_missing" in pay
 
 
 def test_closing_requires_next_step_and_goodbye(call_ctx) -> None:
