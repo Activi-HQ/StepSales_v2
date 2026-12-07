@@ -39,7 +39,7 @@ Mitentschieden am 2026-12-05 (#141): A4-Übernahme nach n8n zusammen mit dem Ver
 ## Offen
 
 - **Test der Mail:** Laut API-Referenz verschickt Stripe im Testmodus keine Rechnungsmail; eine andere Seite der Doku nennt Adressen des eigenen Teams als Ausnahme. Entscheiden in #145: Testmodus mit Team-Adresse probieren oder eine echte Rechnung im Live-Modus an die eigene Adresse (danach stornieren).
-- **Rechnungsanschrift des Kunden:** Der Stripe-Kunde hat heute keine Anschrift. Entscheidung in #143; sie blockiert die erste echte Rechnung.
+- **Rechnungsanschrift des Kunden:** entschieden in #143, festgehalten in [ADR-0025](0025-rechnungsanschrift-im-gespraech.md) (Nachtrag 2026-12-07). Gebaut in #144, noch nicht in n8n übernommen.
 
 ## Verworfene Alternativen
 

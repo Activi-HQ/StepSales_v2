@@ -1,6 +1,6 @@
 import { workflow, node, trigger, ifElse, switchCase, newCredential, expr, sticky } from '@n8n/workflow-sdk';
 
-// „StepSales – Zahlung“ (#20, ADR-0006, ADR-0018). Webhook-Echtheit per Abfrage des Events bei Stripe (kein Webhook-Secret, keine Server-Variablen).
+// „StepSales – Zahlung“ (#20, ADR-0006, ADR-0018; Versand durch Stripe und Rechnungsanschrift: ADR-0024, ADR-0025, #144). Webhook-Echtheit per Abfrage des Events bei Stripe (kein Webhook-Secret, keine Server-Variablen).
 // Vertrag: docs/contracts/zahlung.md
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
@@ -8,23 +8,25 @@ const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedRes
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
 const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
 const T_ZAHLUNGEN = { __rl: true, mode: 'id', value: 'tbltUaSlEoArrQpgW', cachedResultName: 'Zahlungen' };
+const T_FU = { __rl: true, mode: 'id', value: 'tblTnWina3R6xUidx', cachedResultName: 'Follow-ups' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const STRIPE = { stripeApi: newCredential('StepSales Stripe') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 const LOG_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Kurztext'], schema: [{ id: 'Kurztext', displayName: 'Kurztext', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
+const FU_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['FU-ID'], schema: [{ id: 'FU-ID', displayName: 'FU-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
 const AUTO = { mappingMode: 'autoMapInputData', value: {} };
 const COND = { caseSensitive: true, leftValue: '', typeValidation: 'strict' };
 
 // =====================================================================
-// A) Rechnung aus Angebot (Sub-Workflow; Eingabe angebot_id, email)
+// A) Rechnung aus Angebot (Sub-Workflow; Eingabe angebot_id, email, optional lead_id)
 // =====================================================================
 
 const createInvoice = trigger({
   type: 'n8n-nodes-base.executeWorkflowTrigger',
   version: 1.1,
-  config: { name: 'Create invoice', parameters: { inputSource: 'jsonExample', jsonExample: '{"angebot_id": "call-TEST-0001:create_offer:2", "email": "kunde@example.com"}' } },
-  output: [{ json: { angebot_id: 'call-TEST-0001:create_offer:2', email: 'kunde@example.com' } }]
+  config: { name: 'Create invoice', parameters: { inputSource: 'jsonExample', jsonExample: '{"angebot_id": "call-TEST-0001:create_offer:2", "email": "kunde@example.com", "lead_id": "recTESTLEAD000001"}' } },
+  output: [{ json: { angebot_id: 'call-TEST-0001:create_offer:2', email: 'kunde@example.com', lead_id: 'recTESTLEAD000001' } }]
 });
 
 const invLoadConfig = node({
@@ -56,6 +58,18 @@ const invFindPayment = node({
   output: [{ json: {} }]
 });
 
+// Für Wiederholungen: Wurde die offene Rechnung schon verschickt? (Follow-ups payment_link/sent zu diesem Angebot)
+const invFindFollowup = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Invoice: find follow-up', executeOnce: true, alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FU, returnAll: true, filterByFormula: expr("AND({Stufe}='payment_link', FIND('{{ String($('Create invoice').first().json.angebot_id || '').replace(/'/g, '') }}', ARRAYJOIN({Angebot})))"), options: { fields: ['FU-ID', 'Status', 'Empfänger'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
 const invFindLead = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -80,16 +94,25 @@ const input = $('Create invoice').first().json;
 const cfg = {};
 rows('Invoice: load config').forEach((r) => { if (r['Schlüssel']) cfg[r['Schlüssel']] = String(r['Wert'] == null ? '' : r['Wert']).trim(); });
 const fail = (code, message) => [{ json: { _action: 'reply', response: { ok: false, error: { code: code, message: message } } } }];
+const one = (v, n) => String(v == null ? '' : v).replace(/\\s+/g, ' ').trim().slice(0, n);
 if (cfg.payment_enabled !== 'true') return fail('payment_not_enabled', 'Zahlung ist nicht freigeschaltet (Config.payment_enabled)');
 const offer = rows('Invoice: find offer')[0];
 if (!offer) return fail('offer_not_found', 'Angebot nicht gefunden');
 const lead = rows('Invoice: get lead')[0];
 const leadId = (offer['Lead'] || [])[0] || '';
 if (!lead || lead.id !== leadId) return fail('lead_not_found', 'Lead zum Angebot fehlt');
+if (input.lead_id && String(input.lead_id) !== lead.id) return fail('offer_lead_mismatch', 'Angebot gehört zu einem anderen Lead');
+const isTest = lead['Testdaten'] === true || offer['Testdaten'] === true;
+// Sperren vor jedem Stripe-Aufruf (ADR-0024 Punkt 3, wie in „Mail senden“): keine Rechnung, die nicht verschickt werden darf.
+const block = (code, message) => [{ json: { _action: 'reply', response: { ok: false, error: { code: code, message: message } }, _log: { 'Kurztext': 'Rechnung gesperrt (' + code + ') · ' + offer['Angebot-ID'], 'Zeit': DateTime.now().toUTC().toISO(), 'Stufe': 'warn', 'Quelle': 'n8n', 'Workflow': 'StepSales – Zahlung', 'Meldung': message + '. Es wurde keine Rechnung angelegt und nichts verschickt.', 'Lead-ID': lead.id, 'Testdaten': isTest } } }];
+if (lead['DNC'] === true || lead['Status'] === 'dnc') return block('lead_dnc', 'Lead steht auf DNC');
+if (cfg.test_mode !== 'false' && !isTest) return block('test_mode', 'Testbetrieb: Rechnungen nur für Testdaten-Leads');
 const email = String(input.email || '').trim();
 if (!/^[^@\\s]+@[^@\\s]+[.][^@\\s]+$/.test(email)) return fail('invalid_email', 'E-Mail ungültig');
 const open = rows('Invoice: find payment').find((p) => p['Status'] === 'pending' && p['Zahlungslink']);
-if (open) return [{ json: { _action: 'reply', response: { ok: true, data: { payment_ref: open['Zahlungs-Ref'], link: open['Zahlungslink'], amount: open['Betrag erwartet'], existing: true } } } }];
+// Kein zweiter Versand (ADR-0024). „sent“ sagt ehrlich, ob Stripe diese Rechnung verschickt hat; ohne Nachweis gilt sie als nicht verschickt.
+const wasSent = !!open && rows('Invoice: find follow-up').some((f) => f['Status'] === 'sent' && f['FU-ID'] === open['Zahlungs-Ref'] + ':payment_link');
+if (open) return [{ json: { _action: 'reply', response: { ok: true, data: { payment_ref: open['Zahlungs-Ref'], link: open['Zahlungslink'], amount: open['Betrag erwartet'], existing: true, sent: wasSent } } } }];
 if (rows('Invoice: find payment').some((p) => p['Status'] === 'paid')) return fail('already_paid', 'Angebot ist bereits bezahlt');
 if (!['sent', 'accepted', 'payment_pending'].includes(offer['Status'])) return fail('offer_not_open', 'Angebot ist nicht offen');
 const today = DateTime.now().setZone(cfg.timezone || 'Europe/Berlin').toISODate();
@@ -98,6 +121,11 @@ const net = Math.round(Number(offer['Endpreis']) * 100);
 if (!(net > 0)) return fail('price_missing', 'Endpreis fehlt');
 const taxRate = String(cfg.stripe_tax_rate_id || '');
 if (!/^txr_[A-Za-z0-9]+$/.test(taxRate)) return fail('tax_rate_missing', 'Config.stripe_tax_rate_id fehlt');
+const street = one(lead['Rechnung Straße'], 200);
+const plz = one(lead['Rechnung PLZ'], 10);
+const city = one(lead['Rechnung Ort'], 120);
+if (street.length < 3 || !/^\\d{5}$/.test(plz) || city.length < 2) return fail('billing_address_missing', 'Rechnungsanschrift fehlt oder ist unvollständig (Straße, PLZ, Ort)');
+const recipient = one(lead['Rechnungsempfänger'], 200) || one(lead['Firma'], 200);
 const days = Math.max(1, Math.min(60, Number(cfg.zahlungsziel_tage || 14)));
 const ref = 'SS-' + offer.id + '-' + offer['Angebot-ID'].replace(/[^A-Za-z0-9]/g, '').slice(0, 150);
 const leistung = DateTime.now().setZone(cfg.timezone || 'Europe/Berlin').toFormat('dd.MM.yyyy');
@@ -108,16 +136,17 @@ return [{ json: {
   _action: 'create',
   ref: ref,
   idem: ref,
-  test: lead['Testdaten'] === true || offer['Testdaten'] === true,
+  test: isTest,
+  email: email,
   offer_id: offer.id,
   lead_id: lead.id,
-  customer_form: enc([['email', email], ['name', String(lead['Firma'] || '').slice(0, 200)], ['preferred_locales[]', 'de']].concat(meta)),
-  invoice_form: enc([['collection_method', 'send_invoice'], ['days_until_due', days], ['currency', 'eur'], ['auto_advance', 'false'], ['pending_invoice_items_behavior', 'exclude'], ['default_tax_rates[]', taxRate], ['footer', brand], ['description', 'Angebot ' + offer['Angebot-ID']], ['custom_fields[0][name]', 'Leistungsdatum'], ['custom_fields[0][value]', leistung], ['rendering[pdf][page_size]', 'a4']].concat(meta)),
+  customer_form: enc([['email', email], ['name', recipient], ['address[line1]', street], ['address[postal_code]', plz], ['address[city]', city], ['address[country]', 'DE'], ['preferred_locales[]', 'de']].concat(meta)),
+  invoice_form: enc([['collection_method', 'send_invoice'], ['days_until_due', days], ['currency', 'eur'], ['auto_advance', 'false'], ['pending_invoice_items_behavior', 'exclude'], ['default_tax_rates[]', taxRate], ['footer', brand], ['description', 'StepSales, eine Marke der Step2Job GmbH · Angebot ' + offer['Angebot-ID']], ['custom_fields[0][name]', 'Leistungsdatum'], ['custom_fields[0][value]', leistung], ['rendering[pdf][page_size]', 'a4']].concat(meta)),
   item_form: enc([['amount', net], ['currency', 'eur'], ['description', String(cfg.rechnung_position || 'Multiposting-Paket laut Angebot') + ' (' + offer['Angebot-ID'] + ')']]),
 } }];`
     }
   },
-  output: [{ json: { _action: 'create', ref: 'SS-callTEST0001createoffer2', idem: 'SS-callTEST0001createoffer2', test: true, offer_id: 'recOFFER000000001', lead_id: 'recTESTLEAD000001', customer_form: 'email=x', invoice_form: 'currency=eur', item_form: 'amount=149000' } }]
+  output: [{ json: { _action: 'create', ref: 'SS-callTEST0001createoffer2', idem: 'SS-callTEST0001createoffer2', test: true, email: 'kunde@example.com', offer_id: 'recOFFER000000001', lead_id: 'recTESTLEAD000001', customer_form: 'email=x', invoice_form: 'currency=eur', item_form: 'amount=149000' } }]
 });
 
 const invCanCreate = ifElse({
@@ -256,13 +285,108 @@ const invUpdateLead = node({
 const invResult = node({
   type: 'n8n-nodes-base.code',
   version: 2,
-  config: { name: 'Invoice: result', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Invoice: build records').first().json.response }];` } }
+  config: { name: 'Invoice: result', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Invoice: after send').first().json.response }];` } }
 });
 
 const invReply = node({
   type: 'n8n-nodes-base.code',
   version: 2,
   config: { name: 'Invoice: reply', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Invoice: prepare').first().json.response }];` } }
+});
+
+// Versand durch Stripe (ADR-0024). Steht hinter dem Speichern in Airtable: Der Webhook findet die Zahlung auch dann, wenn der Versand scheitert.
+const invSend = node({
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.2,
+  config: {
+    name: 'Stripe: send invoice',
+    notes: 'Stripe verschickt die Rechnung mit PDF und Bezahllink an die E-Mail des Stripe-Kunden. Fehler brechen nicht ab: „Invoice: after send“ wertet die Antwort aus.',
+    parameters: {
+      method: 'POST', url: expr("https://api.stripe.com/v1/invoices/{{ $('Stripe: finalize invoice').first().json.id }}/send"), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
+      sendHeaders: true, headerParameters: { parameters: [{ name: 'Idempotency-Key', value: expr("{{ $('Invoice: prepare').first().json.idem }}-send") }] },
+      options: { response: { response: { fullResponse: true, neverError: true } } }
+    },
+    credentials: STRIPE
+  },
+  output: [{ json: { statusCode: 200, body: { id: 'in_TEST000000001', status: 'open' } } }]
+});
+
+const invAfterSend = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Invoice: after send',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const p = $('Invoice: prepare').first().json;
+const rec = $('Invoice: build records').first().json;
+const res = $('Stripe: send invoice').first().json || {};
+const ref = rec.response.data.payment_ref;
+const sent = res.statusCode === 200 && !!res.body && res.body.id === ref;
+const now = DateTime.now().toUTC().toISO();
+// FU-ID aus der Stripe-Rechnungs-ID: Eine spätere zweite Rechnung zum selben Angebot überschreibt den Nachweis der ersten nicht.
+const followup = { 'FU-ID': ref + ':payment_link', 'Stufe': 'payment_link', 'Empfänger': p.email, 'Status': sent ? 'sent' : 'failed', 'Testdaten': p.test === true, 'Lead': [p.lead_id], 'Angebot': [p.offer_id] };
+if (sent) {
+  followup['Gesendet am'] = now;
+  return [{ json: { sent: true, followup: followup, response: { ok: true, data: Object.assign({}, rec.response.data, { sent: true, sent_to: p.email }) } } }];
+}
+const why = String((res.body && res.body.error && res.body.error.message) || ('HTTP ' + (res.statusCode || 'ohne Antwort'))).slice(0, 300);
+followup['Fehler'] = 'Stripe-Versand fehlgeschlagen: ' + why;
+return [{ json: {
+  sent: false,
+  followup: followup,
+  log: { 'Kurztext': 'Rechnungsversand fehlgeschlagen · ' + ref, 'Zeit': now, 'Stufe': 'error', 'Quelle': 'stripe', 'Workflow': 'StepSales – Zahlung', 'Meldung': 'Rechnung ' + ref + ' ist angelegt und offen, Stripe hat sie nicht verschickt (' + why + '). Von Hand in Stripe senden; kein zweiter Aufruf legt eine neue Rechnung an.', 'Lead-ID': p.lead_id, 'Testdaten': p.test === true },
+  response: { ok: false, error: { code: 'invoice_send_failed', message: 'Rechnung ist angelegt, der Versand durch Stripe ist fehlgeschlagen. Das Team verschickt sie.' } },
+} }];`
+    }
+  },
+  output: [{ json: { sent: true, followup: { 'FU-ID': 'in_TEST000000001:payment_link', Stufe: 'payment_link', Status: 'sent' }, response: { ok: true } } }]
+});
+
+const invFuPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Invoice: follow-up payload', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Invoice: after send').first().json.followup }];` } }
+});
+
+const invStoreFu = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Invoice: store follow-up', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FU, columns: FU_MATCH, options: { typecast: true } }, credentials: AT }
+});
+
+const invSendOk = ifElse({
+  version: 2.2,
+  config: { name: 'Invoice: sent?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Invoice: after send').first().json.sent }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+});
+
+const invSendLogPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Invoice: send log payload', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Invoice: after send').first().json.log }];` } }
+});
+
+const invSendLog = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Invoice: write send log', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
+});
+
+const invBlocked = ifElse({
+  version: 2.2,
+  config: { name: 'Invoice: blocked?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Invoice: prepare').first().json._log ? 'log' : '' }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'log' }], combinator: 'and' } } }
+});
+
+const invBlockLogPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Invoice: block log payload', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Invoice: prepare').first().json._log }];` } }
+});
+
+const invBlockLog = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Invoice: write block log', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 // =====================================================================
@@ -572,15 +696,21 @@ const dailyLog = node({
   config: { name: 'Daily: write log', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
-const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create invoice“: Angebot → Stripe-Rechnung (send_invoice, Zahlungsziel Config.zahlungsziel_tage, Online-Bezahlseite) → Zahlungen pending, Angebot/Lead payment_pending. Nur mit Config.payment_enabled = true.\nB) Webhook /webhook/stepsales-stripe: Event wird bei Stripe abgefragt (kein Webhook-Secret nötig), nur invoice.paid, Betrag = erwartet, Idempotenz über Stripe Event-ID → paid. Einziger Weg zu paid (ADR-0006).\nC) Täglich: überfällige Rechnungen und bezahlte ohne Webhook → Fehler-Log. Bucht nie.', [createInvoice, stripeWebhook, daily], { color: 4 });
+const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create invoice“: Angebot → Stripe-Rechnung (send_invoice, Zahlungsziel Config.zahlungsziel_tage, Online-Bezahlseite) → Zahlungen pending, Angebot/Lead payment_pending → Stripe verschickt die Rechnung (/send) → Follow-ups payment_link sent/failed. Nur mit Config.payment_enabled = true. Sperren vor jedem Stripe-Aufruf: DNC, Testbetrieb (nur Testdaten), Rechnungsanschrift am Lead vollständig (ADR-0024, ADR-0025).\nB) Webhook /webhook/stepsales-stripe: Event wird bei Stripe abgefragt (kein Webhook-Secret nötig), nur invoice.paid, Betrag = erwartet, Idempotenz über Stripe Event-ID → paid. Einziger Weg zu paid (ADR-0006).\nC) Täglich: überfällige Rechnungen und bezahlte ohne Webhook → Fehler-Log. Bucht nie.', [createInvoice, stripeWebhook, daily], { color: 4 });
 
 export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
   .add(createInvoice)
-  .to(invLoadConfig.to(invFindOffer.to(invFindPayment.to(invFindLead.to(invPrepare.to(invCanCreate
+  .to(invLoadConfig.to(invFindOffer.to(invFindPayment.to(invFindFollowup.to(invFindLead.to(invPrepare.to(invCanCreate
     .onTrue(invCustomer.to(invInvoice.to(invItem.to(invFinalize.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
-      .onTrue(invLeadPayload.to(invUpdateLead.to(invResult)))
-      .onFalse(invResult)))))))))))
-    .onFalse(invReply)))))))
+      .onTrue(invLeadPayload.to(invUpdateLead.to(invSend)))
+      .onFalse(invSend)))))))))))
+    .onFalse(invBlocked
+      .onTrue(invBlockLogPayload.to(invBlockLog.to(invReply)))
+      .onFalse(invReply)))))))))
+  .add(invSend)
+  .to(invAfterSend.to(invFuPayload.to(invStoreFu.to(invSendOk
+    .onTrue(invResult)
+    .onFalse(invSendLogPayload.to(invSendLog.to(invResult)))))))
   .add(stripeWebhook)
   .to(parseEvent.to(isParsed
     .onTrue(fetchEvent.to(verify.to(isVerified

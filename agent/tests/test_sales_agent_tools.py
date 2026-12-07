@@ -184,6 +184,46 @@ def test_payment_received_is_not_an_agent_tool() -> None:
     assert not hasattr(SalesAgent, "mark_payment_received")
 
 
+async def test_billing_address_needs_confirmation_and_is_not_sent() -> None:
+    client = FakeClient()
+    agent, _ = _agent(client)
+    with pytest.raises(ToolError, match="bestätigt"):
+        await agent.save_billing_address(
+            None,
+            company_name="TEST Musterbau GmbH",
+            street="Teststraße 1",
+            postal_code="10115",
+            city="Berlin",
+            confirmed=False,
+        )
+    assert client.calls == []
+
+
+async def test_billing_address_is_sent_as_spoken() -> None:
+    client = FakeClient({"save_billing_address": {"lead_id": "recTESTLEAD000001"}})
+    agent, _ = _agent(client)
+    await agent.save_billing_address(
+        None,
+        company_name="TEST Musterbau GmbH",
+        street="Teststraße 1",
+        postal_code="10115",
+        city="Berlin",
+        confirmed=True,
+    )
+    assert client.calls == [
+        (
+            "save_billing_address",
+            {
+                "company_name": "TEST Musterbau GmbH",
+                "street": "Teststraße 1",
+                "postal_code": "10115",
+                "city": "Berlin",
+                "confirmed": True,
+            },
+        )
+    ]
+
+
 async def test_kanaele_empfehlen_validates_and_omits_missing_budget() -> None:
     client = FakeClient({"kanaele_empfehlen": {"kanaele": []}})
     agent, _ = _agent(client)

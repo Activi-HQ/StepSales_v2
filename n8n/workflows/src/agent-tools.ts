@@ -9,6 +9,7 @@ const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedRes
 const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
 const MAIL_WF = { __rl: true, mode: 'id', value: '9uPWJkD0fqWwTC2R', cachedResultName: 'StepSales – Mail senden' };
+const ZAHLUNG_WF = { __rl: true, mode: 'id', value: 'w3giwJuK4l2xNV4D', cachedResultName: 'StepSales – Zahlung' };
 const DISPATCH_WF = { __rl: true, mode: 'id', value: '24V2NkLhWgBrSgWW', cachedResultName: 'StepSales – Dispatcher' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
@@ -62,7 +63,7 @@ const validate = node({
       jsCode: `const j = $input.first().json;
 const b = j.body || {};
 const h = j.headers || {};
-const TOOLS = ['get_packages', 'qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'kanaele_empfehlen'];
+const TOOLS = ['get_packages', 'qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'kanaele_empfehlen', 'save_billing_address'];
 const bad = (m) => [{ json: { valid: false, response: { ok: false, error: { code: 'bad_request', message: m } } } }];
 if (!TOOLS.includes(b.tool)) return bad('unbekanntes tool');
 if (!/^rec[A-Za-z0-9]{14}$/.test(String(b.lead_id || ''))) return bad('lead_id ungültig');
@@ -149,7 +150,8 @@ const routeTool = switchCase({
           { renameOutput: true, outputKey: 'schedule_second_call', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'schedule_second_call' }], combinator: 'and' } },
           { renameOutput: true, outputKey: 'send_payment_link', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'send_payment_link' }], combinator: 'and' } },
           { renameOutput: true, outputKey: 'log_call_outcome', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'log_call_outcome' }], combinator: 'and' } },
-          { renameOutput: true, outputKey: 'kanaele_empfehlen', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'kanaele_empfehlen' }], combinator: 'and' } }
+          { renameOutput: true, outputKey: 'kanaele_empfehlen', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'kanaele_empfehlen' }], combinator: 'and' } },
+          { renameOutput: true, outputKey: 'save_billing_address', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'save_billing_address' }], combinator: 'and' } }
         ]
       }
     }
@@ -765,17 +767,123 @@ return [{ json: { ok: true, data: {
   output: [{ json: { ok: true, data: { termin_id: 'call-TEST-0001:schedule_second_call:4', start: '2026-12-01T10:30:00.000+01:00' } } }]
 });
 
-const paymentDisabled = node({
+// send_payment_link (#144, ADR-0024): prüft hier, was ohne Stripe prüfbar ist, und ruft dann „StepSales – Zahlung“ (Create invoice) auf.
+// Solange Config.payment_enabled nicht 'true' ist, wird der Sub-Workflow gar nicht aufgerufen.
+const paymentCheck = node({
   type: 'n8n-nodes-base.code',
   version: 2,
   config: {
-    name: 'Payment link: not enabled',
+    name: 'Payment link: check',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `return [{ json: { ok: false, error: { code: 'payment_not_enabled', message: 'Zahlungslinks sind noch nicht freigeschaltet. Angebot per Mail senden; das Team schickt den Zahlungslink.' } } }];`
+      jsCode: PRE + `const lead = flat($('Get lead').first().json);
+const reject = (c, m) => [{ json: { _action: 'reply', _response: fail(c, m) } }];
+if (cfg.payment_enabled !== 'true') return reject('payment_not_enabled', 'Rechnungen sind noch nicht freigeschaltet. Angebot per Mail senden; das Team schickt die Rechnung.');
+const offerId = String(a.offer_id || '').trim();
+if (!offerId) return reject('offer_not_found', 'offer_id fehlt');
+const email = String(a.email || '').trim();
+if (!/^[^@\\s]+@[^@\\s]+[.][^@\\s]+$/.test(email)) return reject('invalid_email', 'E-Mail ungültig');
+if (lead['DNC'] === true || lead['Status'] === 'dnc') return reject('lead_dnc', 'Lead steht auf DNC');
+const one = (v) => String(v == null ? '' : v).replace(/\\s+/g, ' ').trim();
+if (one(lead['Rechnung Straße']).length < 3 || !/^\\d{5}$/.test(one(lead['Rechnung PLZ'])) || one(lead['Rechnung Ort']).length < 2) return reject('billing_address_missing', 'Rechnungsanschrift fehlt. Erst Firmenname, Straße mit Hausnummer, PLZ und Ort bestätigen lassen und mit save_billing_address speichern.');
+return [{ json: { _action: 'invoice', angebot_id: offerId, email: email, lead_id: lead.id } }];`
     }
   },
-  output: [{ json: { ok: false, error: { code: 'payment_not_enabled', message: 'Zahlungslinks sind noch nicht freigeschaltet.' } } }]
+  output: [{ json: { _action: 'invoice', angebot_id: 'call-TEST-0001:create_offer:2', email: 'anna@example.com', lead_id: 'recTESTLEAD000001' } }]
+});
+
+const paymentCanInvoice = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Payment link: create?',
+    parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._action }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'invoice' }], combinator: 'and' } }
+  }
+});
+
+const paymentInvoice = node({
+  type: 'n8n-nodes-base.executeWorkflow',
+  version: 1.4,
+  config: {
+    name: 'Payment link: create invoice',
+    parameters: { source: 'database', workflowId: ZAHLUNG_WF, mode: 'once', options: { waitForSubWorkflow: true } }
+  },
+  output: [{ json: { ok: true, data: { payment_ref: 'in_TEST000000001', invoice_number: 'SA-0001', amount: 1773.1, due_date: '2026-12-10', existing: false, sent: true } } }]
+});
+
+const paymentResult = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Payment link result',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const c = $('Payment link: check').first().json;
+if (c._action !== 'invoice') return [{ json: c._response }];
+const r = $('Payment link: create invoice').first().json;
+if (!r || typeof r.ok !== 'boolean') return [{ json: { ok: false, error: { code: 'payment_failed', message: 'Zahlungs-Baustein ohne Antwort' } } }];
+if (!r.ok) return [{ json: r }];
+const d = r.data || {};
+// Offene Rechnung aus einem früheren Aufruf, deren Versand nicht belegt ist: nicht als verschickt melden.
+if (d.existing === true && d.sent !== true) return [{ json: { ok: false, error: { code: 'invoice_send_failed', message: 'Die Rechnung ist angelegt, wurde aber nicht verschickt. Das Team verschickt sie.' } } }];
+// Der Link zur Bezahlseite geht nicht an das Modell: Er steht in der Mail von Stripe, am Telefon ist er nutzlos.
+return [{ json: { ok: true, data: { payment_ref: d.payment_ref, status: d.existing === true ? 'already_sent' : 'sent', invoice_number: d.invoice_number || null, amount: d.amount, due_date: d.due_date || null } } }];`
+    }
+  },
+  output: [{ json: { ok: true, data: { payment_ref: 'in_TEST000000001', status: 'sent' } } }]
+});
+
+// save_billing_address (#143, ADR-0025): im Gespräch bestätigte Rechnungsanschrift am Lead speichern.
+const billingCompute = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Billing address: compute',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const lead = flat($('Get lead').first().json);
+const reject = (c, m) => [{ json: { _action: 'reply', _response: fail(c, m) } }];
+const one = (v, n) => String(v == null ? '' : v).replace(/\\s+/g, ' ').trim().slice(0, n);
+if (a.confirmed !== true) return reject('address_not_confirmed', 'Anschrift erst vorlesen und von der Person bestätigen lassen (confirmed=true)');
+const company = one(a.company_name, 200);
+const street = one(a.street, 200);
+const plz = one(a.postal_code, 10);
+const city = one(a.city, 120);
+const missing = [];
+if (company.length < 2) missing.push('company_name');
+if (street.length < 3) missing.push('street');
+if (!/^\\d{5}$/.test(plz)) missing.push('postal_code');
+if (city.length < 2) missing.push('city');
+if (missing.length) return reject('address_incomplete', 'Fehlt oder ungültig: ' + missing.join(', '));
+return [{ json: { _action: 'save', id: lead.id, 'Rechnungsempfänger': company, 'Rechnung Straße': street, 'Rechnung PLZ': plz, 'Rechnung Ort': city, 'Rechnungsanschrift bestätigt am': DateTime.now().toUTC().toISO(), _response: ok({ lead_id: lead.id, company_name: company, street: street, postal_code: plz, city: city }) } }];`
+    }
+  },
+  output: [{ json: { _action: 'save', id: 'recTESTLEAD000001', 'Rechnungsempfänger': 'TEST Musterbau GmbH', 'Rechnung Straße': 'Teststraße 1', 'Rechnung PLZ': '10115', 'Rechnung Ort': 'Berlin', _response: { ok: true, data: { lead_id: 'recTESTLEAD000001' } } } }]
+});
+
+const billingCanSave = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Billing address: save?',
+    parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._action }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'save' }], combinator: 'and' } }
+  }
+});
+
+const billingUpdate = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Billing address: update lead',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true, ignoreFields: '_response,_action' } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTLEAD000001' } }]
+});
+
+const billingResult = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Billing address result', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Billing address: compute').first().json._response }];` } },
+  output: [{ json: { ok: true, data: { lead_id: 'recTESTLEAD000001' } } }]
 });
 
 const outcomeDecide = node({
@@ -1052,7 +1160,7 @@ return [{ json: ok({ kanaele: fits.slice(0, MAX).map((c) => c.out), hint: 'Erst 
   output: [{ json: { ok: true, data: { kanaele: [] } } }]
 });
 
-const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link bleibt bis Stufe 5 (Stripe) aus', [webhookTrigger, validate], { color: 4 });
+const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link: nur mit Config.payment_enabled = true und Rechnungsanschrift am Lead; ruft „StepSales – Zahlung“ auf, Stripe verschickt die Rechnung (ADR-0024)\n- save_billing_address: bestätigte Rechnungsanschrift am Lead (ADR-0025)', [webhookTrigger, validate], { color: 4 });
 
 export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .add(webhookTrigger)
@@ -1074,11 +1182,16 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
           .onTrue(terminCalendar.to(terminBuild))
           .onFalse(terminBuild))
         .onFalse(terminResult.to(respond)))))
-      .onCase(5, paymentDisabled.to(respond))
+      .onCase(5, paymentCheck.to(paymentCanInvoice
+        .onTrue(paymentInvoice.to(paymentResult.to(respond)))
+        .onFalse(paymentResult)))
       .onCase(6, outcomeDecide.to(outcomeStore
         .onTrue(outcomeUpsertCall.to(outcomeLeadPayload.to(outcomeUpdateLead.to(outcomeResult.to(respond)))))
         .onFalse(outcomeResult)))
-      .onCase(7, listChannels.to(channelsResult.to(respond)))))))
+      .onCase(7, listChannels.to(channelsResult.to(respond)))
+      .onCase(8, billingCompute.to(billingCanSave
+        .onTrue(billingUpdate.to(billingResult.to(respond)))
+        .onFalse(billingResult)))))))
     .onFalse(respondBad))
   .add(outcomeUpdateLead)
   .to(outcomeRefill)
@@ -1094,5 +1207,7 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .group('create_offer', [offerFindExisting, offerFindPackage, offerDecide, offerRoute, offerCreate, offerLeadPayload, offerUpdateLead, offerResult], { description: 'Rabatt ≤ Paket-Max, Begründung Pflicht, Endpreis serverseitig, Angebot-ID = Idempotency-Key.' })
   .group('send_followup', [fuFindOffer, fuPackages, fuPrepare, fuCanSend, fuSendMail, fuOfferSent, fuOfferPayload, fuUpdateOffer, fuResult], { description: 'Angebot/Recap/Material über Mail senden; Angebot danach auf sent.' })
   .group('schedule_second_call', [terminFindExisting, terminPrepare, terminCanCreate, terminNeedsCalendar, terminCalendar, terminBuild, terminCreate, terminLeadPayload, terminUpdateLead, terminHasEmail, terminMailInput, terminSendMail, terminResult], { description: 'Slot in Anrufzeiten prüfen, Kalender, Termin, Lead, optional Bestätigungsmail.' })
+  .group('send_payment_link', [paymentCheck, paymentCanInvoice, paymentInvoice, paymentResult], { description: 'Freischaltung, DNC und Rechnungsanschrift prüfen; Rechnung über „StepSales – Zahlung“, Stripe verschickt sie.' })
+  .group('save_billing_address', [billingCompute, billingCanSave, billingUpdate, billingResult], { description: 'Bestätigte Rechnungsanschrift am Lead speichern; unvollständig oder unbestätigt wird abgelehnt.' })
   // „Outcome: refill lines“ steht außerhalb der Gruppe: n8n verlangt je Gruppe genau einen Eingang und einen Ausgang. Mit dem Node wäre „Outcome: update lead“ ein innerer Knoten mit Kante nach außen (zu „Outcome result“); n8n lehnt das ab (2026-12-02).
   .group('log_call_outcome', [outcomeUpsertCall, outcomeLeadPayload, outcomeUpdateLead], { description: 'Ein Ergebnis je Call-ID; Lead-Status, DNC und nächster Wählversuch.' });

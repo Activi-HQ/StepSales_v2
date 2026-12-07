@@ -122,6 +122,7 @@ def _mocks(**overrides: Any) -> dict[str, Any]:
         },
         "send_followup": lambda: {"status": "queued"},
         "schedule_second_call": lambda: {"termin_id": "T-1"},
+        "save_billing_address": lambda: {"lead_id": "recTESTLEAD000001"},
         "send_payment_link": lambda: {"status": "sent"},
         "log_call_outcome": lambda: {"stored": True},
     }

@@ -114,6 +114,20 @@ Angelegt am 2026-12-06, 01:53 Uhr (Freigabe des Owners im Chat, 01:50 Uhr). `sch
 21. **Anschrift aus einem Text:** `Straße` wird nur zusammen mit der PLZ gesetzt, mit der sie in der Quelle steht. Die Anschrift ist ein Vorschlag; die Agentin lässt sie im Gespräch bestätigen (#143).
 22. **Bestehende Leads:** `Anzeige` wird nur gesetzt, wenn der Lead noch keinen Link hat und eine Anzeige der Firma denselben Titel trägt wie `Anzeigen-Titel`.
 
+## Rechnungsanschrift am Lead (ADR-0025, Issue #144) – noch nicht angelegt
+
+**Stand 2026-12-07: Diese Felder gibt es in Airtable noch nicht.** Sie stehen deshalb nicht in `schema.json`. Sie müssen angelegt sein, bevor „Agent-Tools“ und „Zahlung“ nach n8n übernommen werden (#145, eigenes „bestätige“); sonst scheitert der Schreibaufruf von `save_billing_address`.
+
+| Tabelle | Feld | Typ | Geschrieben von | Zweck |
+| --- | --- | --- | --- | --- |
+| Leads | `Rechnungsempfänger` | einzeiliger Text | Agent-Tools (`save_billing_address`) | Firmenname mit Rechtsform, wie er auf der Rechnung steht |
+| Leads | `Rechnung Straße` | einzeiliger Text | Agent-Tools | Straße und Hausnummer |
+| Leads | `Rechnung PLZ` | einzeiliger Text | Agent-Tools | fünf Ziffern; Text, damit führende Nullen bleiben |
+| Leads | `Rechnung Ort` | einzeiliger Text | Agent-Tools | Ort |
+| Leads | `Rechnungsanschrift bestätigt am` | Datum mit Uhrzeit | Agent-Tools | Zeitpunkt der Bestätigung im Gespräch |
+
+23. **Rechnungsanschrift:** Nur im Gespräch bestätigte Angaben stehen in diesen Feldern. `Firmen.Straße`, `PLZ` und `Ort` bleiben der Vorschlag aus der Anzeige und werden nicht überschrieben. „Zahlung“ legt keine Rechnung an, solange Straße, PLZ oder Ort fehlen (`billing_address_missing`). Die Felder sind keine Wählsperre.
+
 ## Onboarding und Monitoring (ADR-0018, ADR-0019, angelegt 2026-12-01, Issue #61)
 
 **Abfrageliste** – Felder: `Frage` (Primärfeld), `Reihenfolge`, `Typ`, `Pflicht`, `Aktiv`, `Hilfetext`, `Auswahloptionen` (nur für Typ `auswahl`, eine Option je Zeile), `Platzhalter`.
