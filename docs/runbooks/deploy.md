@@ -2,14 +2,15 @@
 
 **Auslöser:** neue Agent-Version, Secret-Änderung, Wechsel Web-Test → Telefonie.
 
-## Stand (2026-12-02, Issues #19, #69, ADR-0021)
+## Stand (2026-12-07, Issues #19, #69, #152, ADR-0021)
 
 | Agent | Agent-ID | Region | Rolle | Modus | Config-Datei |
 | --- | --- | --- | --- | --- | --- |
 | `stepsales-gptlive` | `CA_hsZnEzmbGUk9` | `eu-central` | Outbound, GPT-Live (`STEPSALES_GPTLIVE_BACKEND=openai`) | Web-Test (kein SIP, simulierte Tools) | `agent/livekit.toml` |
 | `stepsales-inbound` | `CA_ML4PuQ6Ybaw6` | `eu-central` | Inbound, GPT-Live (`STEPSALES_ROLE=inbound`) | Web-Test | `agent/livekit.inbound.toml` |
 
-- Beide am 2026-12-02 von `main` deployt (gptlive: Version `FL5FLuwqMDKC`, inbound: `bz9dEz884PzL`), Log `registered worker` mit richtigem `agent_name`.
+- **Zuletzt deployt am 2026-12-07 von `main` (`ba80a98`, enthält #152):** gptlive Version `x6sWeA6PDii4`, inbound Version `5cacHdTrt2nc`; beide `Running`, Log `registered worker`. Vor dem Deploy 567 Unit-Tests und ruff grün. Quelle: Bericht der Deploy-Sitzung, vom Owner am 2026-12-07 um 01:52 Uhr im Chat weitergegeben. Die Sitzung, die das hier einträgt, hat keinen Zugang zu LiveKit und hat Versionen und Status nicht selbst gelesen.
+- Davor: beide am 2026-12-02 von `main` deployt (gptlive: Version `FL5FLuwqMDKC`, inbound: `bz9dEz884PzL`), Log `registered worker` mit richtigem `agent_name`.
 - Der frühere Agent `stepsales-gemini` (`CA_gXnn4uWwoxzz`) wurde am 2026-12-02 von Adel gelöscht (Platz für Inbound, ADR-0021). Ein Gemini-Deployment ist bewusst **noch nicht** angelegt.
 - **Inbound** läuft vorerst über LiveKit Inference (kein `OPENAI_API_KEY`). Für den eigenen Key: Key im Dashboard beim Inbound-Agent eintragen, dann `lk agent update-secrets --config livekit.inbound.toml -y --secrets STEPSALES_GPTLIVE_BACKEND=openai`.
 - Bei **jedem** Befehl für Inbound `--config livekit.inbound.toml` angeben; ohne landet er beim Outbound-Agent.
