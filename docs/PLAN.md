@@ -69,6 +69,7 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 | `schedule_second_call` | Zweittermin | Termine |
 | `save_billing_address` | Im Gespräch bestätigte Rechnungsanschrift speichern (ADR-0025) | Leads |
 | `send_payment_link` | Stripe-Rechnung erzeugen, Stripe verschickt sie (ADR-0024); nur mit Rechnungsanschrift; solange `Config.payment_enabled` aus ist: `payment_not_enabled` | Zahlungen, Follow-ups |
+| `kanaele_empfehlen` | Bis zu 3 Kanäle aus dem Katalog, Preis serverseitig (#136; aus, solange `Config.aufschlag_prozent` leer) | – |
 | `log_call_outcome` | Pflicht am Gesprächsende (sonst technischer Fallback durch Code) | Anrufe |
 | `end_call` | Auflegen (LiveKit EndCallTool, kein Webhook) | – |
 

@@ -222,3 +222,31 @@ async def test_billing_address_is_sent_as_spoken() -> None:
             },
         )
     ]
+
+
+async def test_kanaele_empfehlen_validates_and_omits_missing_budget() -> None:
+    client = FakeClient({"kanaele_empfehlen": {"kanaele": []}})
+    agent, _ = _agent(client)
+    with pytest.raises(ToolError):
+        await agent.kanaele_empfehlen(None, branche="Pflege", region="Köln", dringlichkeit="sofort")
+    with pytest.raises(ToolError):
+        await agent.kanaele_empfehlen(None, branche="Pflege", region="Köln", budget=0)
+    assert client.calls == []
+    await agent.kanaele_empfehlen(None, branche="Pflege", region="Köln")
+    await agent.kanaele_empfehlen(
+        None, branche="Pflege", region="Köln", dringlichkeit="hoch", budget=500
+    )
+    assert client.calls == [
+        ("kanaele_empfehlen", {"branche": "Pflege", "region": "Köln", "dringlichkeit": "mittel"}),
+        (
+            "kanaele_empfehlen",
+            {"branche": "Pflege", "region": "Köln", "dringlichkeit": "hoch", "budget": 500},
+        ),
+    ]
+
+
+async def test_kanaele_empfehlen_accepts_capitalised_urgency() -> None:
+    client = FakeClient({"kanaele_empfehlen": {"kanaele": []}})
+    agent, _ = _agent(client)
+    await agent.kanaele_empfehlen(None, branche="Bau", region="Köln", dringlichkeit=" Hoch ")
+    assert client.calls[0][1]["dringlichkeit"] == "hoch"
