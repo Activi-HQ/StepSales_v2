@@ -1473,3 +1473,18 @@ def test_channels_short_branche_matches_word_start_only(agent_tools_src: str) ->
     )
     data = first_json(run_node(code, nodes=nodes))
     assert data["data"]["kanaele"][0]["kanal_id"] == "recK6"
+
+
+def test_channels_never_offer_regional_portal_outside_region(agent_tools_src: str) -> None:
+    code = extract_js(agent_tools_src, "Channels result")
+    nodes = _channel_nodes({"branche": "Büro", "region": "Hamburg"})
+    nodes["List active channels"] = [
+        row for row in nodes["List active channels"] if row["id"] in ("recK3", "recK4")
+    ]
+    data = first_json(run_node(code, nodes=nodes))
+    assert [k["kanal_id"] for k in data["data"]["kanaele"]] == ["recK4"]
+    nodes["List active channels"] = [
+        row for row in nodes["List active channels"] if row["id"] == "recK3"
+    ]
+    only_regional = first_json(run_node(code, nodes=nodes))
+    assert only_regional["ok"] is False and only_regional["error"]["code"] == "no_channels"

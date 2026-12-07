@@ -1018,11 +1018,12 @@ const all = rows('List active channels').map((r) => {
   if (!Number.isFinite(einkauf) || einkauf <= 0) return null;
   const regel = norm(r['Empfehlen wenn']);
   const rest = norm([r['Kanal'], r['Art'], r['Enthält']].join(' '));
+  // Regionalportal nur, wenn die Region passt; sonst gar nicht (auch nicht bei dünnem Katalog).
+  if (r['Art'] === 'Regional' && !regionW.some((w) => hit(regel, w) || hit(rest, w))) return null;
   let score = 0;
   brancheW.forEach((w) => { if (hit(regel, w)) score += 3; else if (hit(rest, w)) score += 1; });
   regionW.forEach((w) => { if (hit(regel, w) || hit(rest, w)) score += r['Art'] === 'Regional' ? 3 : 1; });
   if (dring === 'hoch' && ['Programmatic', 'Social Media', 'Bundle'].includes(r['Art'])) score += 1;
-  if (r['Art'] === 'Regional' && regionW.length && !regionW.some((w) => hit(regel, w) || hit(rest, w))) score -= 5;
   const warum = String(r['Empfehlen wenn'] || '').split(/(?<=[.!?])\\s/)[0].trim().slice(0, 200);
   return {
     score: score,
