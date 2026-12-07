@@ -1448,3 +1448,28 @@ def test_channels_regional_portal_only_for_its_region(agent_tools_src: str) -> N
     ids = [k["kanal_id"] for k in data["data"]["kanaele"]]
     assert ids[0] == "recK1"
     assert "recK3" not in ids  # Nürnberger Portal passt nicht zu Hamburg
+
+
+def test_channels_price_has_no_float_rounding_error(agent_tools_src: str) -> None:
+    code = extract_js(agent_tools_src, "Channels result")
+    data = first_json(
+        run_node(code, nodes=_channel_nodes({"branche": "Büro", "region": "Köln"}, "10"))
+    )
+    preise = {k["kanal_id"]: k["preis_netto"] for k in data["data"]["kanaele"]}
+    assert preise["recK1"] == 770  # 700 € + 10 %, nicht 771
+
+
+def test_channels_short_branche_matches_word_start_only(agent_tools_src: str) -> None:
+    code = extract_js(agent_tools_src, "Channels result")
+    nodes = _channel_nodes({"branche": "IT", "region": "Köln"})
+    nodes["List active channels"].append(
+        {
+            "id": "recK6",
+            "Kanal": "Heise Jobs",
+            "Art": "Fachportal",
+            "Einkauf netto": 400,
+            "Empfehlen wenn": "IT-Fachkräfte und Entwickler.",
+        }
+    )
+    data = first_json(run_node(code, nodes=nodes))
+    assert data["data"]["kanaele"][0]["kanal_id"] == "recK6"

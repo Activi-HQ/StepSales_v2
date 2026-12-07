@@ -1007,7 +1007,10 @@ const dring = DR.includes(String(a.dringlichkeit || '').toLowerCase()) ? String(
 const budget = a.budget == null || a.budget === '' ? null : Number(a.budget);
 if (budget !== null && (!Number.isFinite(budget) || budget <= 0)) return [{ json: fail('invalid_budget', 'budget muss eine positive Zahl (EUR netto) sein') }];
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/ß/g, 'ss');
-const words = (s) => norm(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+const STOP = ['und', 'oder', 'fuer', 'der', 'die', 'das', 'mit', 'bei', 'aus', 'von', 'im', 'in'];
+const words = (s) => norm(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 2 && !STOP.includes(w));
+// Kurze Wörter (IT, Bau, Kfz) nur am Wortanfang, sonst träfe „it“ jedes „mit“.
+const hit = (text, w) => w.length >= 4 ? text.includes(w) : text.split(/[^a-z0-9]+/).some((t) => t.startsWith(w));
 const brancheW = words(a.branche);
 const regionW = words(a.region);
 const all = rows('List active channels').map((r) => {
@@ -1016,10 +1019,10 @@ const all = rows('List active channels').map((r) => {
   const regel = norm(r['Empfehlen wenn']);
   const rest = norm([r['Kanal'], r['Art'], r['Enthält']].join(' '));
   let score = 0;
-  brancheW.forEach((w) => { if (regel.includes(w)) score += 3; else if (rest.includes(w)) score += 1; });
-  regionW.forEach((w) => { if (regel.includes(w) || rest.includes(w)) score += r['Art'] === 'Regional' ? 3 : 1; });
+  brancheW.forEach((w) => { if (hit(regel, w)) score += 3; else if (hit(rest, w)) score += 1; });
+  regionW.forEach((w) => { if (hit(regel, w) || hit(rest, w)) score += r['Art'] === 'Regional' ? 3 : 1; });
   if (dring === 'hoch' && ['Programmatic', 'Social Media', 'Bundle'].includes(r['Art'])) score += 1;
-  if (r['Art'] === 'Regional' && regionW.length && !regionW.some((w) => regel.includes(w) || rest.includes(w))) score -= 5;
+  if (r['Art'] === 'Regional' && regionW.length && !regionW.some((w) => hit(regel, w) || hit(rest, w))) score -= 5;
   const warum = String(r['Empfehlen wenn'] || '').split(/(?<=[.!?])\\s/)[0].trim().slice(0, 200);
   return {
     score: score,
@@ -1028,7 +1031,8 @@ const all = rows('List active channels').map((r) => {
       name: String(r['Kanal'] || '').trim(),
       art: r['Art'] || null,
       laufzeit_tage: r['Laufzeit Tage'] == null ? null : Number(r['Laufzeit Tage']),
-      preis_netto: Math.ceil(einkauf * (1 + pct / 100)),
+      // in Cent rechnen: 700 × 1,1 ergäbe in Gleitkomma 770,0000000001 und aufgerundet 771
+      preis_netto: Math.ceil(Math.round(einkauf * (100 + pct)) / 100),
       pitch: String(r['Pitch (1 Satz)'] || '').trim() || null,
       warum: warum || null,
     },
