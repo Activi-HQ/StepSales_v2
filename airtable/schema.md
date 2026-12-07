@@ -4,7 +4,7 @@
 - **Grenzen des Team-Tarifs (Airtable-Hilfe, gelesen 2026-12-06):** 50.000 Datensätze je Base, 100.000 API-Aufrufe je Workspace und Monat (geteilt mit den anderen Bases des Workspace), 5 Anfragen je Sekunde und Base. Am 2026-12-06 hatte die Base 770 Datensätze in 17 Tabellen.
 - **Maschinenlesbar mit allen Feld-IDs:** [`schema.json`](schema.json).
 - **Feldnamen sind Schnittstelle:** Die n8n-Airtable-Nodes lesen und schreiben Felder per **Name** (Formeln ebenso). Ein Feld umzubenennen erfordert eine Änderung der Workflows in `n8n/workflows/` ([ADR-0012](../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)).
-- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md)); Abfrageliste und Fehler-Log 2026-12-01 (Issue #61). `schema.json` wurde am 2026-12-06 mit dem Live-Schema abgeglichen: 17 Tabellen, 253 Felder (Issue #150); seit den acht Feldern aus Issue #149 am selben Tag 261 Felder.
+- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md)); Abfrageliste und Fehler-Log 2026-12-01 (Issue #61). `schema.json` wurde am 2026-12-06 mit dem Live-Schema abgeglichen: 17 Tabellen, 253 Felder (Issue #150); seit den acht Feldern aus Issue #149 am selben Tag 261 Felder. Seit den fünf Rechnungsfeldern am Lead vom 2026-12-07 (Issue #145) stehen 266 Felder in `schema.json`; das war kein neuer Gesamtabgleich.
 - **Entscheidungen:** [ADR-0004](../docs/adr/0004-airtable-und-n8n-als-system-of-record.md), [ADR-0006](../docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0009](../docs/adr/0009-pakete-in-airtable.md), [ADR-0010](../docs/adr/0010-mail-und-kalender-konfigurierbar.md)
 
 ## Beziehungen
@@ -114,17 +114,17 @@ Angelegt am 2026-12-06, 01:53 Uhr (Freigabe des Owners im Chat, 01:50 Uhr). `sch
 21. **Anschrift aus einem Text:** `Straße` wird nur zusammen mit der PLZ gesetzt, mit der sie in der Quelle steht. Die Anschrift ist ein Vorschlag; die Agentin lässt sie im Gespräch bestätigen (#143).
 22. **Bestehende Leads:** `Anzeige` wird nur gesetzt, wenn der Lead noch keinen Link hat und eine Anzeige der Firma denselben Titel trägt wie `Anzeigen-Titel`.
 
-## Rechnungsanschrift am Lead (ADR-0025, Issue #144) – noch nicht angelegt
+## Rechnungsanschrift am Lead (ADR-0025, Issues #144, #145)
 
-**Stand 2026-12-07: Diese Felder gibt es in Airtable noch nicht.** Sie stehen deshalb nicht in `schema.json`. Sie müssen angelegt sein, bevor „Agent-Tools“ und „Zahlung“ nach n8n übernommen werden (#145, eigenes „bestätige“); sonst scheitert der Schreibaufruf von `save_billing_address`.
+Angelegt am 2026-12-07, 13:10 Uhr (Europe/Sarajevo; „bestätige“ des Owners im Chat für Schritt 1 von #145). `schema.json` enthält die Feld-IDs. Alle fünf Felder sind leer: Kein Workflow in n8n schreibt sie, solange „Agent-Tools“ nicht übernommen ist.
 
-| Tabelle | Feld | Typ | Geschrieben von | Zweck |
-| --- | --- | --- | --- | --- |
-| Leads | `Rechnungsempfänger` | einzeiliger Text | Agent-Tools (`save_billing_address`) | Firmenname mit Rechtsform, wie er auf der Rechnung steht |
-| Leads | `Rechnung Straße` | einzeiliger Text | Agent-Tools | Straße und Hausnummer |
-| Leads | `Rechnung PLZ` | einzeiliger Text | Agent-Tools | fünf Ziffern; Text, damit führende Nullen bleiben |
-| Leads | `Rechnung Ort` | einzeiliger Text | Agent-Tools | Ort |
-| Leads | `Rechnungsanschrift bestätigt am` | Datum mit Uhrzeit | Agent-Tools | Zeitpunkt der Bestätigung im Gespräch |
+| Tabelle | Feld | Feld-ID | Typ | Geschrieben von | Zweck |
+| --- | --- | --- | --- | --- | --- |
+| Leads | `Rechnungsempfänger` | `fldiauEe99jy8Cyfq` | einzeiliger Text | Agent-Tools (`save_billing_address`) | Firmenname mit Rechtsform, wie er auf der Rechnung steht |
+| Leads | `Rechnung Straße` | `fldAJFI7cS5acBUl7` | einzeiliger Text | Agent-Tools | Straße und Hausnummer |
+| Leads | `Rechnung PLZ` | `fldCdCIgFbH9nRIcT` | einzeiliger Text | Agent-Tools | fünf Ziffern; Text, damit führende Nullen bleiben |
+| Leads | `Rechnung Ort` | `fldt39x9qLaEfHJVC` | einzeiliger Text | Agent-Tools | Ort |
+| Leads | `Rechnungsanschrift bestätigt am` | `flddzjW8uW88a16TC` | Datum mit Uhrzeit (Europe/Berlin, 24 h) | Agent-Tools | Zeitpunkt der Bestätigung im Gespräch |
 
 23. **Rechnungsanschrift:** Nur im Gespräch bestätigte Angaben stehen in diesen Feldern. `Firmen.Straße`, `PLZ` und `Ort` bleiben der Vorschlag aus der Anzeige und werden nicht überschrieben. „Zahlung“ legt keine Rechnung an, solange Straße, PLZ oder Ort fehlen (`billing_address_missing`). Die Felder sind keine Wählsperre.
 
