@@ -107,6 +107,39 @@ class SalesAgent(Agent):
         return await self._call("get_packages", {})
 
     @function_tool
+    async def kanaele_empfehlen(
+        self,
+        context: RunContext,
+        branche: str,
+        region: str,
+        dringlichkeit: str = "mittel",
+        budget: float | None = None,
+    ) -> dict[str, Any]:
+        """Empfiehlt höchstens drei passende Kanäle aus dem Katalog mit Laufzeit, Preis
+        (EUR netto), Pitch und Begründung. Nur aufrufen, wenn die Anweisungen den Katalog
+        nennen, und erst nach der Qualifizierung. Preise nur aus diesem Ergebnis nennen.
+
+        Args:
+            branche: Branche oder Stellenart, z. B. "Pflege" oder "Bürokraft".
+            region: Ort oder Region der Stelle, z. B. "Nürnberg".
+            dringlichkeit: niedrig, mittel oder hoch.
+            budget: Budget in EUR netto, nur wenn genannt.
+        """
+        dringlichkeit = (dringlichkeit or "mittel").strip().lower()
+        if dringlichkeit not in ("niedrig", "mittel", "hoch"):
+            raise ToolError("dringlichkeit muss niedrig, mittel oder hoch sein")
+        if budget is not None and budget <= 0:
+            raise ToolError("budget muss positiv sein")
+        args: dict[str, Any] = {
+            "branche": branche,
+            "region": region,
+            "dringlichkeit": dringlichkeit,
+        }
+        if budget is not None:
+            args["budget"] = budget
+        return await self._call("kanaele_empfehlen", args)
+
+    @function_tool
     async def qualify_lead(
         self,
         context: RunContext,

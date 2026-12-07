@@ -4,6 +4,7 @@ const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultN
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
 const T_PAKETE = { __rl: true, mode: 'id', value: 'tblKplkdKcvxC3Lvy', cachedResultName: 'Pakete' };
+const T_KANAELE = { __rl: true, mode: 'id', value: 'tblRCiOn7gjjChedo', cachedResultName: 'Kanäle' };
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
 const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
@@ -61,7 +62,7 @@ const validate = node({
       jsCode: `const j = $input.first().json;
 const b = j.body || {};
 const h = j.headers || {};
-const TOOLS = ['get_packages', 'qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome'];
+const TOOLS = ['get_packages', 'qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'kanaele_empfehlen'];
 const bad = (m) => [{ json: { valid: false, response: { ok: false, error: { code: 'bad_request', message: m } } } }];
 if (!TOOLS.includes(b.tool)) return bad('unbekanntes tool');
 if (!/^rec[A-Za-z0-9]{14}$/.test(String(b.lead_id || ''))) return bad('lead_id ungültig');
@@ -147,7 +148,8 @@ const routeTool = switchCase({
           { renameOutput: true, outputKey: 'send_followup', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'send_followup' }], combinator: 'and' } },
           { renameOutput: true, outputKey: 'schedule_second_call', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'schedule_second_call' }], combinator: 'and' } },
           { renameOutput: true, outputKey: 'send_payment_link', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'send_payment_link' }], combinator: 'and' } },
-          { renameOutput: true, outputKey: 'log_call_outcome', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'log_call_outcome' }], combinator: 'and' } }
+          { renameOutput: true, outputKey: 'log_call_outcome', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'log_call_outcome' }], combinator: 'and' } },
+          { renameOutput: true, outputKey: 'kanaele_empfehlen', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'kanaele_empfehlen' }], combinator: 'and' } }
         ]
       }
     }
@@ -974,6 +976,82 @@ const outcomeRefill = node({
   output: [{ json: { executionId: '1234' } }]
 });
 
+
+// #136 Schritt 4: Kanal-Empfehlung aus dem Katalog. Verkaufspreis nur hier (Einkauf + Config.aufschlag_prozent).
+// Einkauf und Listenpreis SC verlassen diesen Node nie. Ohne gültigen Aufschlag: fail-closed (catalog_not_enabled).
+const listChannels = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'List active channels',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kanal', 'Art', 'Laufzeit Tage', 'Einkauf netto', 'Enthält', 'Empfehlen wenn', 'Pitch (1 Satz)'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recKANAL000000001', Kanal: 'StepStone (30 Tage)', Art: 'Jobbörse', 'Laufzeit Tage': 30, 'Einkauf netto': 700, 'Empfehlen wenn': 'Bürokräfte, kaufmännische Stellen', 'Pitch (1 Satz)': 'Die bekannteste Jobbörse für Bürokräfte.' } }]
+});
+
+const channelsResult = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Channels result',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const MAX = 3;
+const pct = Number(String(cfg.aufschlag_prozent || '').replace(',', '.'));
+if (!cfg.aufschlag_prozent || !Number.isFinite(pct) || pct < 0 || pct > 500) return [{ json: fail('catalog_not_enabled', 'Kanal-Katalog noch nicht freigegeben (Config.aufschlag_prozent fehlt)') }];
+const DR = ['niedrig', 'mittel', 'hoch'];
+const dring = DR.includes(String(a.dringlichkeit || '').toLowerCase()) ? String(a.dringlichkeit).toLowerCase() : 'mittel';
+const budget = a.budget == null || a.budget === '' ? null : Number(a.budget);
+if (budget !== null && (!Number.isFinite(budget) || budget <= 0)) return [{ json: fail('invalid_budget', 'budget muss eine positive Zahl (EUR netto) sein') }];
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/ß/g, 'ss');
+const STOP = ['und', 'oder', 'fuer', 'der', 'die', 'das', 'mit', 'bei', 'aus', 'von', 'im', 'in'];
+const words = (s) => norm(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 2 && !STOP.includes(w));
+// Kurze Wörter (IT, Bau, Kfz) nur am Wortanfang, sonst träfe „it“ jedes „mit“.
+const hit = (text, w) => w.length >= 4 ? text.includes(w) : text.split(/[^a-z0-9]+/).some((t) => t.startsWith(w));
+const brancheW = words(a.branche);
+const regionW = words(a.region);
+const all = rows('List active channels').map((r) => {
+  const einkauf = Number(r['Einkauf netto']);
+  if (!Number.isFinite(einkauf) || einkauf <= 0) return null;
+  const regel = norm(r['Empfehlen wenn']);
+  const rest = norm([r['Kanal'], r['Art'], r['Enthält']].join(' '));
+  // Regionalportal nur, wenn die Region passt; sonst gar nicht (auch nicht bei dünnem Katalog).
+  if (r['Art'] === 'Regional' && !regionW.some((w) => hit(regel, w) || hit(rest, w))) return null;
+  let score = 0;
+  brancheW.forEach((w) => { if (hit(regel, w)) score += 3; else if (hit(rest, w)) score += 1; });
+  regionW.forEach((w) => { if (hit(regel, w) || hit(rest, w)) score += r['Art'] === 'Regional' ? 3 : 1; });
+  if (dring === 'hoch' && ['Programmatic', 'Social Media', 'Bundle'].includes(r['Art'])) score += 1;
+  const warum = String(r['Empfehlen wenn'] || '').split(/(?<=[.!?])\\s/)[0].trim().slice(0, 200);
+  return {
+    score: score,
+    out: {
+      kanal_id: r.id,
+      name: String(r['Kanal'] || '').trim(),
+      art: r['Art'] || null,
+      laufzeit_tage: r['Laufzeit Tage'] == null ? null : Number(r['Laufzeit Tage']),
+      // in Cent rechnen: 700 × 1,1 ergäbe in Gleitkomma 770,0000000001 und aufgerundet 771
+      preis_netto: Math.ceil(Math.round(einkauf * (100 + pct)) / 100),
+      pitch: String(r['Pitch (1 Satz)'] || '').trim() || null,
+      warum: warum || null,
+    },
+  };
+}).filter(Boolean);
+if (!all.length) return [{ json: fail('no_channels', 'Kein passender aktiver Kanal mit Preis') }];
+const byRank = (x, y) => (y.score - x.score) || (x.out.preis_netto - y.out.preis_netto);
+const fits = all.filter((c) => budget === null || c.out.preis_netto <= budget).sort(byRank);
+if (!fits.length) {
+  const cheapest = all.slice().sort((x, y) => x.out.preis_netto - y.out.preis_netto)[0].out;
+  return [{ json: ok({ kanaele: [], guenstigster: cheapest, hint: 'Nichts im Budget. Den günstigsten Kanal nennen und fragen, ob das Budget passt.' }) }];
+}
+return [{ json: ok({ kanaele: fits.slice(0, MAX).map((c) => c.out), hint: 'Erst den ersten Kanal mit einem Satz Begründung nennen, die anderen nur auf Nachfrage. Preise sind netto.' }) }];`
+    }
+  },
+  output: [{ json: { ok: true, data: { kanaele: [] } } }]
+});
+
 const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link bleibt bis Stufe 5 (Stripe) aus', [webhookTrigger, validate], { color: 4 });
 
 export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
@@ -999,7 +1077,8 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
       .onCase(5, paymentDisabled.to(respond))
       .onCase(6, outcomeDecide.to(outcomeStore
         .onTrue(outcomeUpsertCall.to(outcomeLeadPayload.to(outcomeUpdateLead.to(outcomeResult.to(respond)))))
-        .onFalse(outcomeResult)))))))
+        .onFalse(outcomeResult)))
+      .onCase(7, listChannels.to(channelsResult.to(respond)))))))
     .onFalse(respondBad))
   .add(outcomeUpdateLead)
   .to(outcomeRefill)
@@ -1010,6 +1089,7 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .add(note)
   .group('Gemeinsame Daten', [loadConfig, getLead, findCall], { description: 'Config, Lead und Anruf (Call-ID) einmal je Aufruf lesen.' })
   .group('get_packages', [listPackages, packagesResult], { description: 'Aktive Pakete aus Airtable, sortiert; Rabattgrenze in Prozent.' })
+  .group('kanaele_empfehlen', [listChannels, channelsResult], { description: 'Höchstens 3 aktive Kanäle; Verkaufspreis = Einkauf + Config.aufschlag_prozent; Einkauf verlässt den Node nie.' })
   .group('qualify_lead', [qualifyPrepare, qualifyUpdate, qualifyResult], { description: 'Nur genannte Felder ändern, Score wie v1, kein Status-Downgrade.' })
   .group('create_offer', [offerFindExisting, offerFindPackage, offerDecide, offerRoute, offerCreate, offerLeadPayload, offerUpdateLead, offerResult], { description: 'Rabatt ≤ Paket-Max, Begründung Pflicht, Endpreis serverseitig, Angebot-ID = Idempotency-Key.' })
   .group('send_followup', [fuFindOffer, fuPackages, fuPrepare, fuCanSend, fuSendMail, fuOfferSent, fuOfferPayload, fuUpdateOffer, fuResult], { description: 'Angebot/Recap/Material über Mail senden; Angebot danach auf sent.' })
