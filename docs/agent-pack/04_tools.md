@@ -65,7 +65,7 @@ Suggested inputs:
 ### 5. `send_payment_link`
 
 Purpose:
-- deliver payment link after verbal agreement
+- create the Stripe invoice after verbal agreement; Stripe e-mails it with PDF and payment link (ADR-0024). The agent announces the invoice by e-mail, not a "Zahlungslink" (#146).
 
 Suggested inputs:
 - lead_id

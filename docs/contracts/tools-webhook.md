@@ -39,7 +39,7 @@ Timeout Agent-Seite: `STEPSALES_TOOLS_TIMEOUT_S` (Default 8 s).
 | create_offer | package_id, discount_percent, discount_reason | offer_id, package_name, list_price, discount_percent, final_price, valid_until | Rabatt ≤ Paket-Max (sonst `ok:false`, code `discount_too_high`); Endpreis serverseitig |
 | send_followup | email, followup_type (offer/recap/material), offer_id, summary, agreed_next_contact | fu_id, status | Vorlage + Config ([ADR-0010](../adr/0010-mail-und-kalender-konfigurierbar.md)); Platzhalter fehlt → `ok:false` |
 | schedule_second_call | start_iso, topic (Pflicht), email | termin_id, start | Kalender laut Config; Zeit in Anrufzeiten; Lead-Status `second_call_scheduled` |
-| send_payment_link | offer_id, email | payment_ref, status | **bis Stufe 5 aus:** immer `ok:false`, code `payment_not_enabled`. Danach: nur Angebot dieses Leads; Stripe Checkout; Lead `payment_pending` |
+| send_payment_link | offer_id, email | payment_ref, status | **bis Stufe 5 aus:** immer `ok:false`, code `payment_not_enabled`. Danach: nur Angebot dieses Leads; Stripe-Rechnung, die Stripe selbst verschickt ([ADR-0024](../adr/0024-rechnungsversand-durch-stripe.md), [Vertrag Zahlung](zahlung.md)); Lead `payment_pending` |
 | log_call_outcome | outcome, summary, next_step, objection_type, interest_level, callback_iso, confidence, technical | stored | genau ein Ergebnis je call_id; `dnc_requested` → `DNC`=an; `technical:true` = Code-Fallback; `callback_iso` siehe unten |
 
 `outcome`-Werte = `Anrufe.Ergebnis` (airtable/schema.md). Technische Werte vom Code: `no_answer` (auch SIP 486 besetzt / 603 abgelehnt, Code im `summary`), `voicemail`, `failed`.
