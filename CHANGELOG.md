@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #136 Schritt 5 (2026-12-08, nur Quelltext): `create_offer` mit `kanal_ids` (1–3 aus `kanaele_empfehlen`), Preis serverseitig wie im Katalog-Tool, Rabatt ≤ `Config.kanal_max_rabatt_prozent`; Angebotsmail listet die Kanäle; Stripe-Rechnung mit einer Position je Kanal und Rabatt als Minus-Position. Pakete bleiben parallel bis zum Go-Live. Felder `Angebote.Kanäle` und `Angebote.Positionen` am 2026-12-08 in Airtable angelegt (Freigabe Adel).
 
 ### Changed
+- #136 (2026-12-08): Kanal-Angebot und Rechnung in n8n übernommen (beide Workflows inaktiv) und getestet: Stripe-Testrechnung SA-0003 mit zwei Kanal-Positionen und Rabatt-Position, netto 651,70 €. `payment_enabled` nur für den Test eingeschaltet, danach wieder `false` (Freigabe Adel). Einzelheiten in `n8n/workflows/README.md`.
 - #66 (2026-12-08): `offer_v1` und `fu2_v1` sprechen von der Rechnung statt vom Zahlungslink (ADR-0024: Stripe verschickt die Rechnung mit PDF und Bezahllink). `airtable/mail-vorlagen.md` angepasst; in Airtable geändert und zurückgelesen am 2026-12-08 (Freigabe Adel).
 
 ### Added
