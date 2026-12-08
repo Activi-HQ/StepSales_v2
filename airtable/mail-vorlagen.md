@@ -6,6 +6,8 @@ Stand: 2026-12-02 (#66, [ADR-0017](../docs/adr/0017-marke-stepsales-vertragspart
 
 Stand: 2026-12-05 (#138, Entscheidung des Owners): `payment_link_v1` heißt im Betreff „Ihre Rechnung für …“, verweist auf Rechnung, PDF und Zahlungsziel und nennt die Zahlungsarten Karte und Überweisung. SEPA-Lastschrift wird nicht angeboten. In Airtable geändert und zurückgelesen am 2026-12-05.
 
+Stand: 2026-12-08 (#66, [ADR-0024](../docs/adr/0024-rechnungsversand-durch-stripe.md)): `offer_v1` und `fu2_v1` sprechen von der Rechnung statt vom Zahlungslink, weil Stripe die Rechnung mit PDF und Bezahllink verschickt.
+
 Platzhalter `{{…}}` füllt „StepSales – Mail senden“. Fehlt ein Wert (auch `{{signatur}}` aus `Config.mail_signatur`), wird nicht gesendet.
 
 ## `material_v1` (material)
@@ -173,7 +175,7 @@ Gültig bis: {{gueltig_bis}}
 
 Vertragspartner und Rechnungssteller ist die Step2Job GmbH, Berlin.
 
-Wenn alles passt, antworten Sie einfach kurz auf diese Mail – dann sende ich Ihnen den Zahlungslink.
+Wenn alles passt, antworten Sie einfach kurz auf diese Mail – dann erhalten Sie die Rechnung per Mail, mit PDF und Link zum Bezahlen.
 
 Freundliche Grüße
 {{absender_name}}
@@ -205,7 +207,7 @@ StepSales, eine Marke der Step2Job GmbH
 ```text
 Guten Tag {{ansprechpartner}},
 
-ich wollte kurz an unser Angebot erinnern. Es ist noch bis {{gueltig_bis}} gültig. Soll ich Ihnen direkt den Zahlungslink senden?
+ich wollte kurz an unser Angebot erinnern. Es ist noch bis {{gueltig_bis}} gültig. Soll ich Ihnen direkt die Rechnung schicken?
 
 Freundliche Grüße
 {{absender_name}}
