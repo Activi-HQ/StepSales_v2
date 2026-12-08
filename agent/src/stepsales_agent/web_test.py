@@ -42,6 +42,64 @@ TEST_PACKAGES: list[dict[str, Any]] = [
 ]
 
 
+# Fiktiver Kanal-Katalog (#136). Preise sind Verkaufspreise netto und FIKTIV; der echte Katalog
+# liegt in Airtable `Kanäle`, Preise rechnet nur n8n. Namen echter Portale nur als Testkulisse.
+TEST_CHANNELS: list[dict[str, Any]] = [
+    {
+        "kanal_id": "recTESTKANAL0001",
+        "name": "StepStone (TEST, Preis fiktiv)",
+        "art": "Jobbörse",
+        "laufzeit_tage": 30,
+        "preis_netto": 980,
+        "pitch": "Die bekannteste Jobbörse für Fach- und Bürokräfte.",
+        "empfehlen_wenn": "Büro, kaufmännisch, Vertrieb, Ingenieure, bundesweit",
+    },
+    {
+        "kanal_id": "recTESTKANAL0002",
+        "name": "TEST-Fachportal Bau (fiktiv)",
+        "art": "Fachportal",
+        "laufzeit_tage": 30,
+        "preis_netto": 420,
+        "pitch": "Hier suchen Bauleiter und Handwerker gezielt.",
+        "empfehlen_wenn": "Bau, Bauleiter, Handwerk, Technik",
+    },
+    {
+        "kanal_id": "recTESTKANAL0003",
+        "name": "TEST-Regionalportal Musterstadt (fiktiv)",
+        "art": "Regional",
+        "laufzeit_tage": 28,
+        "preis_netto": 210,
+        "pitch": "Erreicht Bewerber, die in der Region bleiben wollen.",
+        "empfehlen_wenn": "Musterstadt und Umgebung",
+    },
+    {
+        "kanal_id": "recTESTKANAL0004",
+        "name": "TEST-Kleinanzeigen Basis (fiktiv)",
+        "art": "Basis",
+        "laufzeit_tage": 30,
+        "preis_netto": 70,
+        "pitch": "Günstige Grundreichweite für jede Stelle.",
+        "empfehlen_wenn": "kleines Budget, alle Branchen",
+    },
+    {
+        "kanal_id": "recTESTKANAL0005",
+        "name": "TEST-Social-Media-Kampagne (fiktiv)",
+        "art": "Social Media",
+        "laufzeit_tage": 14,
+        "preis_netto": 650,
+        "pitch": "Erreicht auch Leute, die gerade nicht aktiv suchen.",
+        "empfehlen_wenn": "dringend, Vertrieb, Pflege, junge Zielgruppe",
+    },
+]
+TEST_KANAL_MAX_RABATT = 10
+
+
+def _words(text: Any) -> list[str]:
+    import re
+
+    return [w for w in re.split(r"[^a-zäöüß0-9]+", str(text or "").lower()) if len(w) >= 3]
+
+
 # Fiktiver Anzeigentext für den Browser-Test (#152). Keine echte Anzeige, keine echte Firma.
 TEST_AD_TEXT = (
     "TEST-Anzeige (fiktiv). Die TEST Musterbau GmbH sucht ab sofort einen Bauleiter (m/w/d) "
@@ -110,19 +168,68 @@ class FakeToolsClient:
     def _get_packages(self, _args: dict[str, Any]) -> dict[str, Any]:
         return {"packages": TEST_PACKAGES, "test_data": True}
 
+    def _kanaele_empfehlen(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Vereinfachte Nachbildung von n8n „Channels result“: höchstens 3, Budget, Region."""
+        budget = args.get("budget")
+        if budget is not None and (not isinstance(budget, int | float) or budget <= 0):
+            raise ToolRejected("invalid_budget", "budget muss eine positive Zahl sein")
+        branche, region = _words(args.get("branche")), _words(args.get("region"))
+        dringend = str(args.get("dringlichkeit") or "").lower() == "hoch"
+        ranked = []
+        for c in TEST_CHANNELS:
+            regel = c["empfehlen_wenn"].lower()
+            if c["art"] == "Regional" and not any(w in regel for w in region):
+                continue
+            score = sum(3 for w in branche if w in regel) + sum(1 for w in region if w in regel)
+            score += 1 if dringend and c["art"] == "Social Media" else 0
+            ranked.append((score, c))
+        ranked.sort(key=lambda x: (-x[0], x[1]["preis_netto"]))
+        out = [
+            {k: v for k, v in c.items() if k != "empfehlen_wenn"} | {"warum": c["empfehlen_wenn"]}
+            for _, c in ranked
+        ]
+        fits = [c for c in out if budget is None or c["preis_netto"] <= budget]
+        if not fits:
+            cheapest = min(out, key=lambda c: c["preis_netto"])
+            return {
+                "kanaele": [],
+                "guenstigster": cheapest,
+                "hint": (
+                    "Nichts im Budget. Den günstigsten Kanal nennen und fragen, "
+                    "ob das Budget passt."
+                ),
+                "test_data": True,
+            }
+        return {
+            "kanaele": fits[:3],
+            "hint": (
+                "Erst den ersten Kanal mit einem Satz Begründung nennen, "
+                "die anderen nur auf Nachfrage. Preise sind netto."
+            ),
+            "test_data": True,
+        }
+
     def _qualify_lead(self, _args: dict[str, Any]) -> dict[str, Any]:
         return {"lead_id": "recWEBTEST00001", "score": 70, "status": "qualified"}
 
     def _create_offer(self, args: dict[str, Any]) -> dict[str, Any]:
-        pkg = next((p for p in TEST_PACKAGES if p["package_id"] == args.get("package_id")), None)
-        if pkg is None:
-            raise ToolRejected("unknown_package", "Paket-ID unbekannt")
         discount = float(args.get("discount_percent") or 0)
-        if discount > pkg["max_rabatt_prozent"]:
-            raise ToolRejected(
-                "discount_too_high", f"Maximal {pkg['max_rabatt_prozent']} % Rabatt möglich"
+        ids = args.get("kanal_ids")
+        if ids:
+            by_id = {c["kanal_id"]: c for c in TEST_CHANNELS}
+            if len(ids) > 3 or len(set(ids)) != len(ids) or any(i not in by_id for i in ids):
+                raise ToolRejected("kanal_not_found", "Kanal unbekannt oder ungültige Auswahl")
+            list_price, max_d = sum(by_id[i]["preis_netto"] for i in ids), TEST_KANAL_MAX_RABATT
+        else:
+            pkg = next(
+                (p for p in TEST_PACKAGES if p["package_id"] == args.get("package_id")), None
             )
-        final = round(pkg["listenpreis_eur_netto"] * (1 - discount / 100), 2)
+            if pkg is None:
+                raise ToolRejected("unknown_package", "Paket-ID unbekannt")
+            list_price, max_d = pkg["listenpreis_eur_netto"], pkg["max_rabatt_prozent"]
+        if discount > max_d:
+            raise ToolRejected("discount_too_high", f"Maximal {max_d} % Rabatt möglich")
+        final = round(list_price * (1 - discount / 100), 2)
         valid = (datetime.now(self._tz) + timedelta(days=7)).date().isoformat()
         return {
             "offer_id": f"{self._call_id}:create_offer:{self._seq}",

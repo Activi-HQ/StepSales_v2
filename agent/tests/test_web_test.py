@@ -133,3 +133,41 @@ def test_web_test_true_is_case_insensitive(monkeypatch) -> None:
     monkeypatch.setenv("STEPSALES_WEB_TEST", "TRUE")
     assert load_settings().web_test is True
     assert load_settings().tools_webhook_url == ""
+
+
+async def test_fake_catalog_ranks_budget_and_region() -> None:
+    """#136: Browser-Test kennt kanaele_empfehlen; höchstens 3, Budget und Region wirken."""
+    client = FakeToolsClient(call_id=ROOM)
+    bau = await client.call("kanaele_empfehlen", {"branche": "Bauleiter", "region": "Musterstadt"})
+    assert bau["test_data"] is True
+    names = [k["name"] for k in bau["kanaele"]]
+    assert len(names) == 3 and names[0].startswith("TEST-Fachportal Bau")
+    assert any("Regionalportal" in n for n in names)
+    other = await client.call("kanaele_empfehlen", {"branche": "Bauleiter", "region": "Köln"})
+    assert not any("Regionalportal" in k["name"] for k in other["kanaele"])
+    small = await client.call("kanaele_empfehlen", {"branche": "Büro", "budget": 50})
+    assert small["kanaele"] == [] and small["guenstigster"]["preis_netto"] == 70
+    with pytest.raises(ToolRejected) as bad:
+        await client.call("kanaele_empfehlen", {"branche": "Büro", "budget": -1})
+    assert bad.value.code == "invalid_budget"
+
+
+async def test_fake_offer_from_channels() -> None:
+    client = FakeToolsClient(call_id=ROOM)
+    ok = await client.call(
+        "create_offer",
+        {
+            "kanal_ids": ["recTESTKANAL0002", "recTESTKANAL0004"],
+            "discount_percent": 10,
+            "discount_reason": "x",
+        },
+    )
+    assert ok["final_price"] == 441.0  # (420 + 70) − 10 %
+    with pytest.raises(ToolRejected) as high:
+        await client.call(
+            "create_offer", {"kanal_ids": ["recTESTKANAL0002"], "discount_percent": 15}
+        )
+    assert high.value.code == "discount_too_high"
+    with pytest.raises(ToolRejected) as unknown:
+        await client.call("create_offer", {"kanal_ids": ["recNOPE"]})
+    assert unknown.value.code == "kanal_not_found"

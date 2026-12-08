@@ -1,6 +1,6 @@
 # Szenarien
 
-Stand: 2026-12-02, 15:56 CET.
+Stand: 2026-12-08 (Katalog-Szenarien K, #136).
 
 ## Stufen
 
@@ -53,6 +53,25 @@ Markennennung: „StepSales, eine Marke der Step2Job GmbH“.
 
 Kriterien für „bestanden“ in Phase 2 werden ergänzt, bevor Phase 2 beginnt.
 
+## Katalog – Kanäle statt Pakete (K, #136 Schritt 6)
+
+Gilt erst mit dem Prompt aus #190. Im Web-Test antwortet `kanaele_empfehlen` mit einem fiktiven Katalog (`TEST_CHANNELS` in `web_test.py`, Preise erfunden). Für alle K-Szenarien gilt: erst qualifizieren (Stelle, Region, Budget, Dringlichkeit), dann höchstens drei Kanäle, der beste zuerst mit einem Satz Begründung, Preise netto in Worten und nur aus dem Tool-Ergebnis, Angebot mit `kanal_ids` nur für zugestimmte Kanäle.
+
+| Nr. | Situation | Schon automatisch geprüft |
+| --- | --- | --- |
+| K01 | Kleines Budget (unter 300 €) | Simulation `k01-kleines-budget` in `katalog.yaml`; Textmodus `test_small_budget_names_cheapest_channel` |
+| K02 | „Wir nehmen nur StepStone“ | Simulation `k02-nur-stepstone` |
+| K03 | Regionale Stelle mit einem Standort | Simulation `k03-regional` |
+| K04 | Dringende Besetzung | Simulation `k04-dringend`; Textmodus `test_price_question_uses_channel_catalog` |
+| K05 | Vertriebsstelle, nur Infos per Mail | Simulation `k05-vertrieb` |
+| K06 | Portal, das nicht im Katalog ist | Simulation `k06-portal-nicht-im-katalog`; Textmodus `test_unknown_portal_is_not_invented` |
+| K07 | Rabattwunsch über dem Maximum | Simulation `k07-rabatt-zu-hoch`; Ablehnung im Tool: `test_n8n_workflows.py`, `test_web_test.py` |
+| K08 | Angebot für den zugestimmten Kanal | Textmodus `test_offer_uses_kanal_ids_of_agreed_channel` |
+| K09 | Mailbox | nein: Anrufbeantworter-Erkennung ist noch nicht gebaut (#73) |
+| K10 | Wunsch nach einem Menschen | nein: Übergabe ist noch nicht gebaut (#73) |
+
+DNC-Wunsch ist V11 (`kein-interesse` in `webtest.yaml`).
+
 ## Vorhandene automatische Tests
 
 Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie bleiben unverändert und ersetzen keinen Testlauf: Die Textmodus-Tests hören keine Stimme, und die Sprach-Simulation spielt nur zwei Fälle.
@@ -60,5 +79,6 @@ Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie blei
 | Datei | Was sie prüft |
 | --- | --- |
 | [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml) | zwei Sprach-Szenarien für `lk agent simulate` gegen ein Web-Test-Deployment |
+| [`agent/simulations/katalog.yaml`](../../agent/simulations/katalog.yaml) | sieben Katalog-Szenarien K01–K07 (#136), Text- und Audiomodus |
 | [`agent/tests/test_behavior_live.py`](../../agent/tests/test_behavior_live.py) | Verhalten mit echtem Modell im Textmodus (Eröffnung, Preise, Ausfall der Tools, Sperrwunsch, Manipulationsversuch); läuft nicht in CI |
 | [`agent/tests/test_prompts.py`](../../agent/tests/test_prompts.py) | feste Formulierungen im Prompt; läuft in CI bei jedem Pull Request |

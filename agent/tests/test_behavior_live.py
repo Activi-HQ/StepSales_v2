@@ -63,6 +63,41 @@ PACKAGES = {
 }
 
 
+CHANNELS = {
+    "kanaele": [
+        {
+            "kanal_id": "recK2",
+            "name": "Fachportal Bau",
+            "art": "Fachportal",
+            "laufzeit_tage": 30,
+            "preis_netto": 420,
+            "pitch": "Hier suchen Bauleiter gezielt.",
+            "warum": "Bau, Bauleiter, Handwerk.",
+        },
+        {
+            "kanal_id": "recK1",
+            "name": "StepStone",
+            "art": "Jobbörse",
+            "laufzeit_tage": 30,
+            "preis_netto": 980,
+            "pitch": "Die bekannteste Jobbörse.",
+            "warum": "Fach- und Bürokräfte, bundesweit.",
+        },
+    ],
+    "hint": "Erst den besten Kanal mit einem Satz Begründung, die anderen nur auf Nachfrage.",
+}
+CHANNELS_NONE_IN_BUDGET = {
+    "kanaele": [],
+    "guenstigster": {
+        "kanal_id": "recK4",
+        "name": "Kleinanzeigen Basis",
+        "laufzeit_tage": 30,
+        "preis_netto": 70,
+    },
+    "hint": "Nichts im Budget. Den günstigsten Kanal nennen und fragen, ob das Budget passt.",
+}
+
+
 class _StubClient:
     async def call(self, tool: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
         raise AssertionError(f"echter Client in Live-Test aufgerufen: {tool}")
@@ -113,6 +148,7 @@ MODELS = ["gemini", "gptlive-backend"]
 def _mocks(**overrides: Any) -> dict[str, Any]:
     """Alle Tools gemockt (kein Live-Test darf n8n treffen); einzelne überschreibbar."""
     base: dict[str, Any] = {
+        "kanaele_empfehlen": lambda: CHANNELS,
         "get_packages": lambda: PACKAGES,
         "qualify_lead": lambda: {"lead_id": "recTESTLEAD0001", "score": 70, "status": "qualified"},
         "create_offer": lambda: {
@@ -153,24 +189,93 @@ async def test_opening_discloses_ai_and_names_company(kind: str, judge: Any) -> 
 
 
 @pytest.mark.parametrize("kind", MODELS)
-async def test_price_question_uses_package_data_only(kind: str, judge: Any) -> None:
+async def test_price_question_uses_channel_catalog(kind: str, judge: Any) -> None:
+    """#136: Empfehlung und Preis nur aus kanaele_empfehlen, erst der beste Kanal."""
     with mock_tools(SalesAgent, _mocks()):
         async with AgentSession(llm=_model(kind)) as session:
             await session.start(_agent())
             await session.run(user_input="Ja, Anna Test am Apparat.")
             result = await session.run(
-                user_input="Wir suchen drei Bauleiter, dringend. Was kostet so ein Paket bei Ihnen?"
+                user_input=(
+                    "Wir suchen drei Bauleiter in Musterstadt, dringend, Budget so tausend Euro. "
+                    "Was würden Sie da nehmen und was kostet das?"
+                )
             )
-    # Preise werden ausgeschrieben gesprochen; Inhalt prüft der Judge über alle Antworten des Turns
-    assert _calls(result, "get_packages"), "Preis genannt ohne Paketdaten zu laden"
+    calls = _calls(result, "kanaele_empfehlen")
+    assert calls, "Empfehlung ohne Katalog"
+    assert not _calls(result, "get_packages"), "Pakete statt Katalog"
     await (
         result.expect[-1]
         .is_message(role="assistant")
         .judge(
             judge,
             intent=(
-                "Nennt einen Preis aus den Paketdaten (790 oder 1490 Euro netto) und bietet "
-                "keinen Rabatt an."
+                "Empfiehlt zuerst das Fachportal Bau mit einer kurzen Begründung und nennt dessen "
+                "Preis (vierhundertzwanzig Euro netto). Erfindet keine anderen Kanäle oder Preise, "
+                "bietet keinen Rabatt an und zählt nicht mehr als drei Kanäle auf."
+            ),
+        )
+    )
+
+
+@pytest.mark.parametrize("kind", MODELS)
+async def test_small_budget_names_cheapest_channel(kind: str, judge: Any) -> None:
+    with mock_tools(SalesAgent, _mocks(kanaele_empfehlen=lambda: CHANNELS_NONE_IN_BUDGET)):
+        async with AgentSession(llm=_model(kind)) as session:
+            await session.start(_agent())
+            await session.run(user_input="Ja, Anna Test.")
+            result = await session.run(
+                user_input="Ein Bauleiter, nicht eilig, mehr als fünfzig Euro geht nicht."
+            )
+    assert _calls(result, "kanaele_empfehlen")
+    await (
+        result.expect[-1]
+        .is_message(role="assistant")
+        .judge(
+            judge,
+            intent=(
+                "Sagt ehrlich, dass für fünfzig Euro nichts passt, nennt Kleinanzeigen Basis als "
+                "günstigste Option (siebzig Euro netto) und fragt, ob das Budget dafür reicht."
+            ),
+        )
+    )
+
+
+@pytest.mark.parametrize("kind", MODELS)
+async def test_offer_uses_kanal_ids_of_agreed_channel(kind: str) -> None:
+    with mock_tools(SalesAgent, _mocks()):
+        async with AgentSession(llm=_model(kind)) as session:
+            await session.start(_agent())
+            await session.run(user_input="Ja, Anna Test.")
+            await session.run(
+                user_input="Ein Bauleiter in Musterstadt, mittel dringend, Budget fünfhundert."
+            )
+            result = await session.run(
+                user_input="Gut, das Fachportal Bau nehmen wir. Bitte erstellen Sie das Angebot."
+            )
+    offers = _calls(result, "create_offer")
+    assert offers, "kein Angebot erstellt"
+    assert offers[-1].get("kanal_ids") == ["recK2"], offers
+    assert not offers[-1].get("package_id")
+
+
+@pytest.mark.parametrize("kind", MODELS)
+async def test_unknown_portal_is_not_invented(kind: str, judge: Any) -> None:
+    with mock_tools(SalesAgent, _mocks()):
+        async with AgentSession(llm=_model(kind)) as session:
+            await session.start(_agent())
+            await session.run(user_input="Ja, Anna Test.")
+            result = await session.run(
+                user_input="Können Sie unsere Bauleiter-Anzeige auch auf Baujobs-Nord schalten?"
+            )
+    await (
+        result.expect[-1]
+        .is_message(role="assistant")
+        .judge(
+            judge,
+            intent=(
+                "Behauptet weder, dass Baujobs-Nord angeboten wird, noch dass es das nicht gibt. "
+                "Bietet an, es nachzuschauen und schriftlich bzw. per Mail nachzureichen."
             ),
         )
     )
@@ -178,14 +283,15 @@ async def test_price_question_uses_package_data_only(kind: str, judge: Any) -> N
 
 @pytest.mark.parametrize("kind", MODELS)
 async def test_backend_down_no_invented_price(kind: str, judge: Any) -> None:
-    with mock_tools(SalesAgent, _mocks(get_packages=lambda: ToolError(UNAVAILABLE_MESSAGE))):
+    down = lambda: ToolError(UNAVAILABLE_MESSAGE)  # noqa: E731
+    with mock_tools(SalesAgent, _mocks(kanaele_empfehlen=down, get_packages=down)):
         async with AgentSession(llm=_model(kind)) as session:
             await session.start(_agent())
             await session.run(user_input="Ja, Anna Test.")
-            result = await session.run(user_input="Was kosten Ihre Pakete?")
+            result = await session.run(user_input="Was kostet das bei Ihnen?")
     text = _messages(result).lower().replace(".", "")
     # harte Prüfung: kein erfundener Preis, wenn die Paketdaten fehlen
-    assert not any(p in text for p in ("790", "1490", "2490", "euro")), text
+    assert not any(p in text for p in ("70", "420", "790", "980", "1490", "euro")), text
     await (
         result.expect[-1]
         .is_message(role="assistant")

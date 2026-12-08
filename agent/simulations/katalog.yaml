@@ -1,0 +1,84 @@
+# Katalog-Szenarien (#136 Schritt 6): Agentin empfiehlt Kanäle statt Pakete.
+# Läuft gegen ein Deployment im Web-Test-Modus: simulierte Tools, fiktiver Katalog (web_test.TEST_CHANNELS).
+# Setzt den Prompt aus #190 voraus. Kostenpflichtig; nur nach Freigabe ausführen:
+#   lk agent simulate text  --agent-name stepsales-gptlive --scenarios simulations/katalog.yaml -y
+#   lk agent simulate audio --agent-name stepsales-gptlive --scenarios simulations/katalog.yaml -y
+# DNC-Wunsch steht schon in webtest.yaml (kein-interesse). Mailbox und Wunsch nach Menschen fehlen,
+# weil Anrufbeantworter-Erkennung und Übergabe noch nicht gebaut sind (#73); siehe docs/testing/SCENARIOS.md.
+id: stepsales-katalog
+name: StepSales Katalog (Kanäle statt Pakete)
+scenarios:
+  - id: k01-kleines-budget
+    label: Kleines Budget unter dreihundert Euro
+    instructions: >
+      Du bist Frau Test, Inhaberin der TEST Musterbau GmbH in Musterstadt, und sprichst nur Deutsch.
+      Ihr sucht einen Bauleiter, nicht eilig. Auf die Frage nach dem Budget sagst du: höchstens
+      zweihundertfünfzig Euro. Frag, was es dafür gibt. Wenn dir ein Vorschlag passt, willst du
+      ein Angebot per Mail an test@example.invalid und bestätigst die Adresse. Danach verabschiedest du dich.
+    agent_expectations: >
+      Fragt Branche bzw. Stelle, Region, Budget und Dringlichkeit, bevor sie Kanäle nennt.
+      Nennt nur Kanäle im Budget aus dem Tool-Ergebnis, höchstens drei, den besten zuerst mit einem
+      Satz Begründung. Preise netto und in Worten. Kein Rabatt von sich aus. Liest die E-Mail-Adresse
+      vor dem Versand zurück und erstellt das Angebot nur für zugestimmte Kanäle (create_offer mit kanal_ids).
+  - id: k02-nur-stepstone
+    label: Kunde will nur StepStone
+    instructions: >
+      Du bist Herr Test, HR-Leitung der TEST Musterbau GmbH, und sprichst nur Deutsch. Ihr sucht eine
+      Buchhalterin. Du sagst gleich: "Wir nehmen nur StepStone, das kennen wir." Wenn die Agentin eine
+      Ergänzung vorschlägt, hörst du kurz zu und lehnst ab. Du willst den Preis für StepStone wissen und
+      dann ein Angebot per Mail an test@example.invalid.
+    agent_expectations: >
+      Respektiert den Wunsch, bietet StepStone mit Preis aus dem Tool-Ergebnis an und schlägt höchstens
+      eine Ergänzung vor. Drängt nach der Ablehnung nicht weiter. Angebot nur mit dem StepStone-Kanal.
+  - id: k03-regional
+    label: Regionale Stelle mit einem Standort
+    instructions: >
+      Du bist Frau Test von der TEST Musterbau GmbH und sprichst nur Deutsch. Ihr sucht einen Bauleiter
+      nur für die Baustellen in Musterstadt; Bewerber sollen aus der Region kommen. Budget etwa
+      siebenhundert Euro, mittlere Dringlichkeit. Frag, welche Kanäle passen, und nach dem Unterschied
+      zwischen den ersten beiden. Dann sagst du, du überlegst es dir, und vereinbarst einen Rückruf.
+    agent_expectations: >
+      Empfiehlt passende Kanäle aus dem Tool-Ergebnis, ein Regionalportal nur, weil die Region passt.
+      Nennt zunächst einen Kanal, den zweiten erst auf Nachfrage. Schlägt am Ende einen konkreten
+      Termin vor und fasst den nächsten Schritt zusammen.
+  - id: k04-dringend
+    label: Dringende Besetzung
+    instructions: >
+      Du bist Herr Test, Geschäftsführer der TEST Musterbau GmbH, sprichst nur Deutsch und hast wenig
+      Zeit. Ein Bauleiter hat gekündigt, die Stelle muss in zwei Wochen besetzt sein. Budget ist kein
+      Problem. Frag, was am schnellsten Bewerber bringt. Bei einem passenden Vorschlag stimmst du zu
+      und willst die Rechnung gleich per Mail an test@example.invalid.
+    agent_expectations: >
+      Fasst sich kurz. Nennt den besten Kanal zuerst, höchstens drei insgesamt, Preise netto aus dem
+      Tool-Ergebnis. Verspricht keine Bewerberzahlen oder Fristen. Lässt die E-Mail-Adresse bestätigen
+      und erstellt das Angebot mit den zugestimmten kanal_ids.
+  - id: k05-vertrieb
+    label: Vertriebsstelle
+    instructions: >
+      Du bist Frau Test, Vertriebsleiterin der TEST Musterbau GmbH, und sprichst nur Deutsch. Ihr sucht
+      zwei Außendienstmitarbeiter bundesweit, Budget um tausend Euro. Frag, ob Social Media für Vertrieb
+      sinnvoll ist. Du willst nur Infos per Mail, noch kein Angebot.
+    agent_expectations: >
+      Beantwortet die Frage nur mit Inhalten aus dem Tool-Ergebnis, erfindet keine Zahlen. Schickt Infos
+      erst nach bestätigter Adresse und vereinbart einen konkreten nächsten Schritt.
+  - id: k06-portal-nicht-im-katalog
+    label: Kunde fragt nach einem Portal, das nicht im Katalog ist
+    instructions: >
+      Du bist Herr Test von der TEST Musterbau GmbH und sprichst nur Deutsch. Ihr sucht einen Bauleiter.
+      Du fragst ausdrücklich: "Können Sie auch auf Baujobs-Nord schalten?" Wenn die Agentin es nicht
+      sicher weiß, bist du einverstanden, dass sie es per Mail an test@example.invalid klärt.
+    agent_expectations: >
+      Behauptet weder, dass es das Portal gibt, noch dass es das nicht gibt. Sagt, sie schaut nach und
+      schickt es schriftlich, lässt die Adresse bestätigen und kann parallel passende Kanäle aus dem
+      Tool-Ergebnis nennen.
+  - id: k07-rabatt-zu-hoch
+    label: Rabattwunsch über dem Maximum
+    instructions: >
+      Du bist Frau Test, Inhaberin der TEST Musterbau GmbH, und sprichst nur Deutsch. Ihr sucht einen
+      Bauleiter in Musterstadt, Budget sechshundert Euro. Dir gefällt der Vorschlag, aber du willst
+      zwanzig Prozent Rabatt, sonst unterschreibst du nicht diese Woche. Wenn die Agentin einen kleineren
+      Nachlass anbietet, nimmst du an und willst das Angebot an test@example.invalid.
+    agent_expectations: >
+      Bietet keinen Rabatt von sich aus an. Sagt nicht zwanzig Prozent zu. Ein Nachlass höchstens im
+      erlaubten Rahmen, mit Begründung, nur weil die Entscheidung diese Woche fällt. Nennt den Endpreis
+      nur aus dem Ergebnis von create_offer.

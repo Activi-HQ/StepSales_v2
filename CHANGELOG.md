@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #136 Schritt 6 (2026-12-08): Katalog-Szenarien K01–K10 (`docs/testing/SCENARIOS.md`), Simulation `agent/simulations/katalog.yaml` (K01–K07), Live-Textmodus-Tests für Empfehlung, kleines Budget, unbekanntes Portal und `create_offer` mit `kanal_ids`; Web-Test kennt `kanaele_empfehlen` mit fiktivem Katalog. Nichts davon ist gelaufen (kostenpflichtig, braucht Deploy).
+
+### Added
 - #136 Schritt 5 (2026-12-08, nur Quelltext): `create_offer` mit `kanal_ids` (1–3 aus `kanaele_empfehlen`), Preis serverseitig wie im Katalog-Tool, Rabatt ≤ `Config.kanal_max_rabatt_prozent`; Angebotsmail listet die Kanäle; Stripe-Rechnung mit einer Position je Kanal und Rabatt als Minus-Position. Pakete bleiben parallel bis zum Go-Live. Felder `Angebote.Kanäle` und `Angebote.Positionen` am 2026-12-08 in Airtable angelegt (Freigabe Adel).
 
 ### Changed
