@@ -78,6 +78,9 @@ for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   const start = from === 'import' ? created : (last && created ? (last > created ? last : created) : (last || created));
   if (!start || start > cutoff) continue;
   const dnc = r['DNC'] === true || r['Status'] === 'dnc';
+  // DNC ohne weitere Personendaten ist schon geleert: nicht jede Nacht erneut zählen.
+  const rest = ['Ansprechpartner', 'Rolle', 'E-Mail', 'Notizen Team', 'Rechnungsempfänger'].some((k) => String(r[k] || '').trim() !== '');
+  if (dnc && !rest) continue;
   const fields = { id: r.id, 'Ansprechpartner': '', 'Rolle': '', 'E-Mail': '', 'Notizen Team': '', 'Rechnungsempfänger': '', 'Rechnung Straße': '', 'Rechnung PLZ': '', 'Rechnung Ort': '', 'Wählbar': false };
   // DNC: Nummer bleibt, sonst würde die Firma beim nächsten Import wieder angerufen.
   if (!dnc) fields['Telefon'] = '';

@@ -93,3 +93,13 @@ def test_invalid_months_fall_back_to_placeholder(src: str, bad: str) -> None:
 
 def test_active_only_with_exact_true(src: str) -> None:
     assert _plan(src, [], loeschung_aktiv="ja")["active"] is False
+
+
+def test_cleared_dnc_lead_not_counted_again(src: str) -> None:
+    lead = {
+        "id": "recD",
+        "Status": "dnc",
+        "Telefon": "+4930123",
+        "Erstellt am": "2020-01-01T00:00:00.000Z",
+    }
+    assert _plan(src, [lead], loeschfrist_nicht_kunde_monate="1")["count"] == 0
