@@ -29,3 +29,4 @@ Format: [Vorlage](template.md). Neue ADR = nächste freie Nummer. Akzeptieren da
 | 0023 | [Anzeigentext speichern, Anschrift aus der Anzeige, Domain aus der E-Mail-Adresse](0023-anzeigentext-anschrift-und-domain-aus-email.md) | Akzeptiert für die Owner-Entscheidungen (Chat 2026-12-05/06, #149); Feldnamen und Technik mit Merge von #149 |
 | 0024 | [Rechnungsversand durch Stripe](0024-rechnungsversand-durch-stripe.md) | Akzeptiert (Denis, Chat 2026-12-05, #141); Absender Option A mit Merge von #142 |
 | 0025 | [Rechnungsanschrift wird im Gespräch bestätigt und am Lead gespeichert](0025-rechnungsanschrift-im-gespraech.md) | Akzeptiert (Denis, Chat 2026-12-05, #143); Tool-Weg und Feldnamen mit Merge von #144 |
+| 0026 | [Löschfrist für Leads ohne Kauf über Config](0026-loeschfrist-leads-ueber-config.md) | Vorgeschlagen (Entwurf für Denis, #154) |
