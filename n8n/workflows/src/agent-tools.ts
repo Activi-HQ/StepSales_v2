@@ -296,6 +296,20 @@ const offerFindPackage = node({
   output: [{ json: { id: 'recPAKET000000001', 'Paket-ID': 'MULTI_M', Name: 'Paket M', 'Listenpreis netto': 1490, 'Max Rabatt': 0.1, Aktiv: true } }]
 });
 
+// #136 Schritt 5: Kanäle für ein Angebot aus Kanal-Positionen (create_offer mit kanal_ids). Nur aktive; Einkauf bleibt in n8n.
+const offerFindChannels = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Offer: find channels',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kanal', 'Laufzeit Tage', 'Einkauf netto'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recKANAL000000001', Kanal: 'StepStone (30 Tage)', 'Laufzeit Tage': 30, 'Einkauf netto': 700 } }]
+});
+
 const offerDecide = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -308,18 +322,45 @@ const call = rows('Find call')[0];
 const existing = rows('Offer: find existing')[0];
 const pkg = rows('Offer: find package')[0];
 const reject = (c, m) => [{ json: { _action: 'reject', _response: fail(c, m) } }];
+const parsePos = (t) => { try { const v = JSON.parse(t || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
 if (existing) {
   const d = Math.round((existing['Rabatt'] || 0) * 1000) / 10;
-  return [{ json: { _action: 'done', _response: ok({ offer_id: existing['Angebot-ID'], package_name: pkg ? pkg['Name'] : '', list_price: existing['Listenpreis'], discount_percent: d, final_price: existing['Endpreis'], valid_until: existing['Gültig bis'], duplicate: true }) } }];
+  const pos = parsePos(existing['Positionen']);
+  const name = pos.length ? pos.map((p) => p.name).join(' + ') : (pkg ? pkg['Name'] : '');
+  return [{ json: { _action: 'done', _response: ok({ offer_id: existing['Angebot-ID'], package_name: name, positionen: pos.length ? pos : undefined, list_price: existing['Listenpreis'], discount_percent: d, final_price: existing['Endpreis'], valid_until: existing['Gültig bis'], duplicate: true }) } }];
 }
 if (call && Array.isArray(call['Lead']) && call['Lead'].length && call['Lead'][0] !== lead.id) return reject('call_lead_mismatch', 'Anruf gehört zu einem anderen Lead');
 if (lead['DNC'] === true) return reject('lead_dnc', 'Lead steht auf DNC');
-if (!pkg) return reject('package_not_found', 'Paket nicht gefunden oder nicht aktiv');
-const list = Number(pkg['Listenpreis netto']);
-if (!(list > 0)) return reject('price_missing', 'Paket hat keinen Listenpreis');
+// Zwei Wege bis Go-Live (#136 Schritt 5): Paket (package_id) oder Kanal-Positionen (kanal_ids), nie beides.
+const ids = Array.isArray(a.kanal_ids) ? a.kanal_ids.map((x) => String(x || '').trim()).filter(Boolean) : null;
+const hasPkg = String(a.package_id || '').trim() !== '';
+if (ids && ids.length && hasPkg) return reject('offer_args_conflict', 'Entweder package_id oder kanal_ids, nicht beides');
+let list, max, name, positionen = null;
+if (ids && ids.length) {
+  if (ids.length > 3 || new Set(ids).size !== ids.length) return reject('kanal_ids_invalid', 'Ein bis drei verschiedene kanal_ids aus kanaele_empfehlen');
+  const pct = Number(String(cfg.aufschlag_prozent || '').replace(',', '.'));
+  if (!cfg.aufschlag_prozent || !Number.isFinite(pct) || pct < 0 || pct > 500) return reject('catalog_not_enabled', 'Kanal-Katalog noch nicht freigegeben (Config.aufschlag_prozent fehlt)');
+  const active = rows('Offer: find channels');
+  positionen = [];
+  for (const id of ids) {
+    const r = active.find((c) => c.id === id);
+    const einkauf = r ? Number(r['Einkauf netto']) : NaN;
+    if (!r || !Number.isFinite(einkauf) || einkauf <= 0) return reject('kanal_not_found', 'Kanal nicht gefunden, nicht aktiv oder ohne Preis: ' + id.slice(0, 40));
+    // gleiche Rechnung wie kanaele_empfehlen (in Cent, aufgerundet auf volle Euro)
+    positionen.push({ kanal_id: r.id, name: String(r['Kanal'] || '').trim(), laufzeit_tage: r['Laufzeit Tage'] == null ? null : Number(r['Laufzeit Tage']), preis_netto: Math.ceil(Math.round(einkauf * (100 + pct)) / 100) });
+  }
+  list = positionen.reduce((s, p) => s + p.preis_netto, 0);
+  max = Number(String(cfg.kanal_max_rabatt_prozent || cfg.default_max_rabatt_prozent || '10').replace(',', '.'));
+  name = positionen.map((p) => p.name).join(' + ');
+} else {
+  if (!pkg) return reject('package_not_found', 'Paket nicht gefunden oder nicht aktiv');
+  list = Number(pkg['Listenpreis netto']);
+  if (!(list > 0)) return reject('price_missing', 'Paket hat keinen Listenpreis');
+  max = pkg['Max Rabatt'] == null ? Number(cfg.default_max_rabatt_prozent || 10) : Math.round(pkg['Max Rabatt'] * 1000) / 10;
+  name = pkg['Name'];
+}
 const d = a.discount_percent == null ? 0 : Number(a.discount_percent);
 if (!Number.isFinite(d) || d < 0) return reject('discount_invalid', 'Rabatt ungültig');
-const max = pkg['Max Rabatt'] == null ? Number(cfg.default_max_rabatt_prozent || 10) : Math.round(pkg['Max Rabatt'] * 1000) / 10;
 if (d > max) return reject('discount_too_high', 'Rabatt über ' + max + ' % ist nicht freigegeben');
 const reason = String(a.discount_reason || '').trim();
 if (d > 0 && !reason) return reject('discount_reason_missing', 'Begründung für Rabatt fehlt');
@@ -336,13 +377,14 @@ const rec = {
   'Status': 'draft',
   'Testdaten': lead['Testdaten'] === true,
   'Lead': [lead.id],
-  'Paket': [pkg.id],
 };
+if (positionen) { rec['Kanäle'] = positionen.map((p) => p.kanal_id); rec['Positionen'] = JSON.stringify(positionen); } else rec['Paket'] = [pkg.id];
 if (call) rec['Anruf'] = [call.id];
-const leadUpdate = { id: lead.id, 'Empfohlenes Paket': [pkg.id] };
+const leadUpdate = { id: lead.id };
+if (!positionen) leadUpdate['Empfohlenes Paket'] = [pkg.id];
 const next = raise(lead['Status'], 'proposal_pending');
 if (next) leadUpdate['Status'] = next;
-return [{ json: Object.assign(rec, { _action: 'create', _lead: leadUpdate, _response: ok({ offer_id: req.key, package_name: pkg['Name'], list_price: list, discount_percent: d, final_price: final, valid_until: validUntil }) }) }];`
+return [{ json: Object.assign(rec, { _action: 'create', _lead: leadUpdate, _response: ok({ offer_id: req.key, package_name: name, positionen: positionen || undefined, list_price: list, discount_percent: d, final_price: final, valid_until: validUntil }) }) }];`
     }
   },
   output: [{ json: { 'Angebot-ID': 'call-TEST-0001:create_offer:2', Endpreis: 1490, _action: 'create', _lead: { id: 'recTESTLEAD000001', Status: 'proposal_pending' }, _response: { ok: true, data: { offer_id: 'call-TEST-0001:create_offer:2' } } } }]
@@ -446,11 +488,20 @@ if (type === 'offer') {
   if (!offer) return reject('offer_not_found', 'Angebot nicht gefunden');
   if (!Array.isArray(offer['Lead']) || offer['Lead'][0] !== lead.id) return reject('offer_lead_mismatch', 'Angebot gehört zu einem anderen Lead');
   if (!['draft', 'sent'].includes(offer['Status'])) return reject('offer_not_open', 'Angebot ist nicht mehr offen');
-  const pkg = pkgs.find((p) => Array.isArray(offer['Paket']) && p.id === offer['Paket'][0]);
-  if (!pkg) return reject('package_not_found', 'Paket zum Angebot fehlt');
+  let pos = [];
+  try { pos = JSON.parse(offer['Positionen'] || '[]'); } catch (e) { pos = []; }
+  if (!Array.isArray(pos)) pos = [];
   angebotId = offer.id;
-  vars.paket = pkg['Name'];
-  vars.leistungen = pkg['Leistungen'];
+  if (pos.length) {
+    // Angebot aus Kanal-Positionen (#136 Schritt 5): Name je Kanal, Laufzeit und Verkaufspreis netto
+    vars.paket = pos.map((p) => p.name).join(' + ');
+    vars.leistungen = '\\n' + pos.map((p) => '- ' + p.name + (p.laufzeit_tage ? ', ' + p.laufzeit_tage + ' Tage' : '') + ': ' + eur(p.preis_netto) + ' netto').join('\\n');
+  } else {
+    const pkg = pkgs.find((p) => Array.isArray(offer['Paket']) && p.id === offer['Paket'][0]);
+    if (!pkg) return reject('package_not_found', 'Paket zum Angebot fehlt');
+    vars.paket = pkg['Name'];
+    vars.leistungen = pkg['Leistungen'];
+  }
   vars.endpreis = eur(offer['Endpreis']);
   vars.gueltig_bis = DateTime.fromISO(offer['Gültig bis']).toFormat('dd.MM.yyyy');
 }
@@ -1169,9 +1220,9 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
     .onTrue(loadConfig.to(getLead.to(findCall.to(routeTool
       .onCase(0, listPackages.to(packagesResult.to(respond)))
       .onCase(1, qualifyPrepare.to(qualifyUpdate.to(qualifyResult.to(respond))))
-      .onCase(2, offerFindExisting.to(offerFindPackage.to(offerDecide.to(offerRoute
+      .onCase(2, offerFindExisting.to(offerFindPackage.to(offerFindChannels.to(offerDecide.to(offerRoute
         .onCase(0, offerCreate.to(offerLeadPayload.to(offerUpdateLead.to(offerResult.to(respond)))))
-        .onCase(1, offerResult)))))
+        .onCase(1, offerResult))))))
       .onCase(3, fuFindOffer.to(fuPackages.to(fuPrepare.to(fuCanSend
         .onTrue(fuSendMail.to(fuOfferSent
           .onTrue(fuOfferPayload.to(fuUpdateOffer.to(fuResult.to(respond))))
@@ -1204,7 +1255,7 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .group('get_packages', [listPackages, packagesResult], { description: 'Aktive Pakete aus Airtable, sortiert; Rabattgrenze in Prozent.' })
   .group('kanaele_empfehlen', [listChannels, channelsResult], { description: 'Höchstens 3 aktive Kanäle; Verkaufspreis = Einkauf + Config.aufschlag_prozent; Einkauf verlässt den Node nie.' })
   .group('qualify_lead', [qualifyPrepare, qualifyUpdate, qualifyResult], { description: 'Nur genannte Felder ändern, Score wie v1, kein Status-Downgrade.' })
-  .group('create_offer', [offerFindExisting, offerFindPackage, offerDecide, offerRoute, offerCreate, offerLeadPayload, offerUpdateLead, offerResult], { description: 'Rabatt ≤ Paket-Max, Begründung Pflicht, Endpreis serverseitig, Angebot-ID = Idempotency-Key.' })
+  .group('create_offer', [offerFindExisting, offerFindPackage, offerFindChannels, offerDecide, offerRoute, offerCreate, offerLeadPayload, offerUpdateLead, offerResult], { description: 'Paket oder Kanal-Positionen (kanal_ids), Rabatt ≤ Max, Begründung Pflicht, Endpreis serverseitig, Angebot-ID = Idempotency-Key.' })
   .group('send_followup', [fuFindOffer, fuPackages, fuPrepare, fuCanSend, fuSendMail, fuOfferSent, fuOfferPayload, fuUpdateOffer, fuResult], { description: 'Angebot/Recap/Material über Mail senden; Angebot danach auf sent.' })
   .group('schedule_second_call', [terminFindExisting, terminPrepare, terminCanCreate, terminNeedsCalendar, terminCalendar, terminBuild, terminCreate, terminLeadPayload, terminUpdateLead, terminHasEmail, terminMailInput, terminSendMail, terminResult], { description: 'Slot in Anrufzeiten prüfen, Kalender, Termin, Lead, optional Bestätigungsmail.' })
   .group('send_payment_link', [paymentCheck, paymentCanInvoice, paymentInvoice, paymentResult], { description: 'Freischaltung, DNC und Rechnungsanschrift prüfen; Rechnung über „StepSales – Zahlung“, Stripe verschickt sie.' })

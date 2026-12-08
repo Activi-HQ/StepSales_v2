@@ -498,6 +498,17 @@ Reihenfolge für die Übernahme (#145), jeder Schritt mit eigenem „bestätige�
 
 Nicht geprüft: `validate_workflow` in n8n für beide Dateien; ob der Trigger „Create invoice“ (`inputSource: jsonExample`) das neue Feld `lead_id` vom Aufrufer durchreicht; ob Stripe im Testmodus eine Mail verschickt. Alle drei gehören zur Übernahme.
 
+## Quelltext weiter als n8n: Angebot aus Kanälen (2026-12-08, #136 Schritt 5)
+
+**Nur Quelltext. In n8n und Stripe ist nichts geändert;** die Felder `Angebote.Kanäle` und `Angebote.Positionen` legt ein eigener Schritt nach „bestätige“ an (`airtable/schema.md`).
+
+| Workflow | Was im Quelltext neu ist |
+| --- | --- |
+| Agent-Tools (`src/agent-tools.ts`) | `create_offer` nimmt `package_id` **oder** `kanal_ids` (1–3); neuer Node „Offer: find channels“ (aktive Kanäle, mit Einkauf) zwischen „Offer: find package“ und „Offer: calculate“; Preis je Kanal wie `kanaele_empfehlen`, Rabatt ≤ `Config.kanal_max_rabatt_prozent`; schreibt `Kanäle` und `Positionen` statt `Paket`. „Follow-up: prepare“ füllt `{{paket}}` und `{{leistungen}}` aus `Positionen` (ein Kanal je Zeile mit Laufzeit und Preis netto). |
+| Zahlung (`src/zahlung.ts`) | „Invoice: prepare“ liefert `items` statt `item_form`: eine Rechnungsposition je Kanal, Rabatt als Minus-Position, Summe = Endpreis (sonst `price_mismatch`); Paket-Angebote weiter mit einer Position. Neuer Node „Invoice: items“ vor „Stripe: add item“ (läuft je Position, eigener Idempotency-Key; die erste behält `-item`). „Stripe: finalize invoice“ läuft einmal (`executeOnce`). |
+
+Übernahme, jeder Schritt mit eigenem „bestätige“: 1. Felder in Airtable, 2. „Zahlung“, 3. „Agent-Tools“, 4. Agents deployen (Tool `create_offer` mit `kanal_ids`), Prompt erst mit dem Prompt-PR für Denis. Nicht geprüft: `validate_workflow` in n8n; ob Stripe eine negative Rechnungsposition mit `default_tax_rates` so rechnet wie erwartet (Testrechnung bei der Übernahme).
+
 ## Credentials (vom Owner in n8n anzulegen)
 
 | Name in n8n | Typ | Wofür | Hinweis |
