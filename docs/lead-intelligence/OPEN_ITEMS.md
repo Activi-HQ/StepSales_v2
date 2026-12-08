@@ -38,7 +38,7 @@ Second test run (2026-12-01 11:13): F1–F4 confirmed in Airtable (Neumann & Poh
 | T11 strategy/prompt version logged in Anrufe via `log_call_outcome` | open | local work + Agent-Tools workflow update (approval) |
 | Switch test mode off → normal run (~4 $) | open | after F1–F5 and owner OK |
 | Indeed: small test whether `misceres/indeed-scraper` supports DE | open | owner OK (cost) |
-| Other StepSales workflows still use "Airtable – Lina Outbound" → "StepSales Airtable" | open | approval |
+| Other StepSales workflows still use "Airtable – Lina Outbound" → "StepSales Airtable" | done 2026-12-08 | all nodes switched |
 | Dispatcher: company-level DNC (`Firmen.DNC`) | open | lookup field + dispatcher change (approval) |
 | Dispatcher sends `strategy_id` / `lead_context` | on hold (owner: not now) | – |
 | T6 extra sources (Arbeitsagentur, career pages) | on hold | owner decision |
