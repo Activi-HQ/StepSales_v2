@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #136 (2026-12-08): Angebotsmail und Rechnungsposition nennen die Laufzeit nicht doppelt, wenn der Kanalname sie schon enthält (gefunden beim manuellen Test nach der Übernahme in n8n).
 
 ### Added
+- #18 (2026-12-08, Vorbereitung, nichts live): LiveKit-Vorlagen für Outbound-Trunk, Inbound-Trunk und Dispatch-Regel (`telephony/livekit/`, nur Platzhalter, keine Zugangsdaten), Runbook `docs/runbooks/sip.md` mit Reihenfolge, Umstellung der Deployments und Testplan; Test `test_sip_templates.py`.
 - #154 (2026-12-08, Entwurf, nur Quelltext): Löschfrist für Leads ohne Kauf über `Config` (`loeschfrist_nicht_kunde_monate`, `loeschfrist_nicht_kunde_ab`, `loeschung_aktiv`), Workflow `loeschfrist.ts`, ADR-0026. Standard: Probelauf, Platzhalter 60 Monate.
 - #136 Schritt 5 (2026-12-08, nur Quelltext): `create_offer` mit `kanal_ids` (1–3 aus `kanaele_empfehlen`), Preis serverseitig wie im Katalog-Tool, Rabatt ≤ `Config.kanal_max_rabatt_prozent`; Angebotsmail listet die Kanäle; Stripe-Rechnung mit einer Position je Kanal und Rabatt als Minus-Position. Pakete bleiben parallel bis zum Go-Live. Felder `Angebote.Kanäle` und `Angebote.Positionen` am 2026-12-08 in Airtable angelegt (Freigabe Adel).
 

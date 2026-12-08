@@ -1,0 +1,7 @@
+{
+  "trunk": {
+    "name": "StepSales Outbound (FusionPBX → sipgate)",
+    "address": "fusion.activi.io",
+    "numbers": ["<ANZEIGENUMMER_E164>"]
+  }
+}

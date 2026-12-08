@@ -1,0 +1,71 @@
+# Runbook: SIP-Trunk LiveKit ↔ FusionPBX ↔ sipgate (#18)
+
+Vorbereitet am 2026-12-08 (Entwurf). **Reihenfolge laut Denis: letztes Ticket vor dem Pilot (#21).** Die Einrichtung bei sipgate, FusionPBX und LiveKit beginnt erst, wenn Denis sie freigibt. Keine Zugangsdaten im Repo und nicht im Chat: Benutzer und Passwort gibt Denis selbst im Terminal ein.
+
+Vorlagen: [`telephony/livekit/`](../../telephony/livekit/). Feldnamen nach LiveKit-Doku (Telephony: inbound trunk, outbound trunk, dispatch rule; gelesen 2026-12-08). Vor dem Anlegen mit `lk sip … create --help` gegen die installierte `lk`-Version prüfen.
+
+## 0. Voraussetzungen (Denis)
+
+| Was | Wo | Ergebnis |
+| --- | --- | --- |
+| Berliner Nummer als Absendernummer (CLI) freigeschaltet | sipgate | Nummer in E.164 (`Config.anzeigenummer`) |
+| Gateway zu sipgate, Status `REGED` | FusionPBX | – |
+| Zugang für LiveKit: Benutzer + Passwort (Digest) **oder** ACL für LiveKit-IPs | FusionPBX | Benutzername (Passwort bleibt bei Denis) |
+| Outbound-Route LiveKit → sipgate, Caller-ID = Berliner Nummer | FusionPBX | – |
+| Inbound-Route Berliner Nummer → SIP-URI von LiveKit (aus Projekteinstellungen) | FusionPBX | – |
+| SIP 5060/5061 und RTP-Ports von außen offen | FusionPBX/Firewall | – |
+| Öffentliche IP von FusionPBX | FusionPBX | für `allowed_addresses` |
+| Interne Testnummern (E.164) | Denis | für Trunk und `STEPSALES_INBOUND_TEST_NUMBERS` |
+
+## 1. Outbound-Trunk (LiveKit)
+
+```powershell
+# Platzhalter ersetzen, Datei NICHT committen
+(Get-Content telephony/livekit/outbound-trunk.template.json) -replace '<ANZEIGENUMMER_E164>', '+49…' | Set-Content -Encoding utf8 $env:TEMP\outbound-trunk.json
+lk sip outbound create $env:TEMP\outbound-trunk.json --auth-user "<benutzer>" --auth-pass "<passwort>"
+lk sip outbound list
+```
+
+Die Trunk-ID (`ST_…`) notieren. Der Agent sendet keine `sip_number`; LiveKit nimmt die Nummer aus `numbers` des Trunks. `Config.anzeigenummer` ist im Dispatcher nur eine Sperre.
+
+## 2. Inbound-Trunk und Dispatch-Regel
+
+```powershell
+(Get-Content telephony/livekit/inbound-trunk.template.json) -replace '<ANZEIGENUMMER_E164>', '+49…' -replace '<FUSIONPBX_IP>', '…' -replace '<TESTNUMMER_1_E164>', '+49…' | Set-Content -Encoding utf8 $env:TEMP\inbound-trunk.json
+lk sip inbound create $env:TEMP\inbound-trunk.json
+(Get-Content telephony/livekit/dispatch-rule.template.json) -replace '<INBOUND_TRUNK_ID>', 'ST_…' | Set-Content -Encoding utf8 $env:TEMP\dispatch-rule.json
+lk sip dispatch create $env:TEMP\dispatch-rule.json
+lk sip inbound list; lk sip dispatch list
+```
+
+- `allowed_numbers` lässt bis zum Pilot nur Testnummern durch. Zusätzlich lehnt der Agent jede Nummer außerhalb von `STEPSALES_INBOUND_TEST_NUMBERS` ab (`main.py`, `inbound_allowed`). Für den Pilot `allowed_numbers` entfernen.
+- `agent_name` muss `stepsales-inbound` sein (geprüft in `agent/tests/test_sip_templates.py`).
+
+## 3. Deployments umstellen (nur nach „bestätige“)
+
+**Outbound `stepsales-gptlive`** (`agent/livekit.toml`): Secret `STEPSALES_WEB_TEST` entfernen, `LIVEKIT_SIP_OUTBOUND_TRUNK_ID=ST_…` setzen. Beide zusammen sind verboten (`config.py`), der Agent startet sonst nicht.
+
+**Inbound `stepsales-inbound`** (`agent/livekit.inbound.toml`): `STEPSALES_WEB_TEST` entfernen, `STEPSALES_INBOUND_TEST_NUMBERS=+49…,+49…` setzen, `N8N_TOOLS_WEBHOOK_URL`/`_SECRET` prüfen. Ablauf: [`deploy.md`](deploy.md), Rücknahme: [`rollback.md`](rollback.md).
+
+## 4. n8n und Airtable (nach „bestätige“)
+
+- Credential „StepSales LiveKit (Dispatcher)“ (JWT HS256, Secret trägt Denis ein), Token-Node im Dispatcher darauf umstellen.
+- `Config.livekit_api_key` (Key-ID desselben Projekts) anlegen.
+- Test-Lead mit interner Nummer, `Testdaten` = an, `Wählbar` = an. `test_mode` bleibt `true`, `dial_enabled` nur für den Test.
+
+## 5. Tests
+
+| # | Test | Erwartung |
+| --- | --- | --- |
+| 1 | Dispatcher wählt Test-Lead | Telefon klingelt, Anzeige = Berliner Nummer, Agent spricht zuerst mit KI-Hinweis |
+| 2 | Nicht abnehmen | Ergebnis `no_answer`, Wiederwahl nach ADR-0016 |
+| 3 | Mailbox | Ergebnis `voicemail`, aufgelegt |
+| 4 | Testnummer ruft Berliner Nummer an | landet bei `stepsales-inbound`, Lead per Nummer erkannt (#69) |
+| 5 | Fremde Nummer ruft an | sofort abgelehnt (Trunk) bzw. aufgelegt (Agent) |
+| 6 | Zwei Läufe gleichzeitig (#110 Prüfung 4) | höchstens `max_parallel_calls` Anrufe |
+
+Danach `dial_enabled` wieder `false`.
+
+## Rücknahme
+
+`lk sip dispatch delete <id>`, `lk sip inbound delete <id>`, `lk sip outbound delete <id>` (nur mit Freigabe), Deployments mit `STEPSALES_WEB_TEST=true` zurück, `dial_enabled=false`.
