@@ -498,9 +498,11 @@ Reihenfolge für die Übernahme (#145), jeder Schritt mit eigenem „bestätige�
 
 Nicht geprüft: `validate_workflow` in n8n für beide Dateien; ob der Trigger „Create invoice“ (`inputSource: jsonExample`) das neue Feld `lead_id` vom Aufrufer durchreicht; ob Stripe im Testmodus eine Mail verschickt. Alle drei gehören zur Übernahme.
 
-## Quelltext weiter als n8n: Angebot aus Kanälen (2026-12-08, #136 Schritt 5)
+## Angebot aus Kanälen (2026-12-08, #136 Schritt 5)
 
-**Nur Quelltext. In n8n und Stripe ist nichts geändert.** Die Felder `Angebote.Kanäle` und `Angebote.Positionen` sind seit 2026-12-08 in Airtable angelegt (`airtable/schema.md`).
+**In n8n übernommen am 2026-12-08** („bestätige“ von Adel), beide Workflows weiter inaktiv: „Zahlung“ (neuer Node „Invoice: items“, „Invoice: prepare“ neu, „Stripe: add item“ je Position, „Stripe: finalize invoice“ `executeOnce`), danach „Agent-Tools“ (neuer Node „Offer: find channels“ mit Credential „StepSales Airtable“, „Offer: calculate“ und „Follow-up: prepare“ neu; Gruppe `create_offer` neu angelegt). Manuell geprüft mit Test-Lead: `create_offer` mit zwei Kanälen → 686 € Liste, 5 % → 651,70 €, `Kanäle` und `Positionen` gesetzt (Ausführung 144289); `send_followup` offer → Mail mit beiden Kanälen an die Testadresse (144290); `send_payment_link` → `payment_not_enabled`, weil `payment_enabled=false` (144293). **Offen:** Testrechnung mit Kanal-Positionen und Rabatt-Position in Stripe (braucht `payment_enabled=true` für die Dauer des Tests). Gefunden im Test: Laufzeit doppelt, wenn der Kanalname sie schon enthält („60 Tage, 60 Tage“); behoben in #136-Fix, in n8n nachzuziehen.
+
+Ursprünglicher Stand des Quelltexts: Die Felder `Angebote.Kanäle` und `Angebote.Positionen` sind seit 2026-12-08 in Airtable angelegt (`airtable/schema.md`).
 
 | Workflow | Was im Quelltext neu ist |
 | --- | --- |

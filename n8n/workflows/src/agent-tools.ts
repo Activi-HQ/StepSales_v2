@@ -496,7 +496,7 @@ if (type === 'offer') {
   if (pos.length) {
     // Angebot aus Kanal-Positionen (#136 Schritt 5): Name je Kanal, Laufzeit und Verkaufspreis netto
     vars.paket = pos.map((p) => p.name).join(' + ');
-    vars.leistungen = '\\n' + pos.map((p) => '- ' + p.name + (p.laufzeit_tage ? ', ' + p.laufzeit_tage + ' Tage' : '') + ': ' + eur(p.preis_netto) + ' netto').join('\\n');
+    vars.leistungen = '\\n' + pos.map((p) => '- ' + p.name + (p.laufzeit_tage && !/Tage/i.test(p.name) ? ', ' + p.laufzeit_tage + ' Tage' : '') + ': ' + eur(p.preis_netto) + ' netto').join('\\n');
   } else {
     const pkg = pkgs.find((p) => Array.isArray(offer['Paket']) && p.id === offer['Paket'][0]);
     if (!pkg) return reject('package_not_found', 'Paket zum Angebot fehlt');

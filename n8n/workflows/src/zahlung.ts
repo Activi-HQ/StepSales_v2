@@ -133,7 +133,7 @@ try { pos = JSON.parse(offer['Positionen'] || '[]'); } catch (e) { pos = []; }
 if (!Array.isArray(pos)) pos = [];
 const lines = [];
 if (pos.length) {
-  pos.forEach((p) => lines.push({ amount: Math.round(Number(p.preis_netto) * 100), description: one(p.name, 200) + (p.laufzeit_tage ? ', ' + Number(p.laufzeit_tage) + ' Tage' : '') + ' (' + offer['Angebot-ID'] + ')' }));
+  pos.forEach((p) => lines.push({ amount: Math.round(Number(p.preis_netto) * 100), description: one(p.name, 200) + (p.laufzeit_tage && !/Tage/i.test(String(p.name)) ? ', ' + Number(p.laufzeit_tage) + ' Tage' : '') + ' (' + offer['Angebot-ID'] + ')' }));
   if (lines.some((l) => !(l.amount > 0))) return fail('price_missing', 'Position ohne Preis');
   const diff = net - lines.reduce((s, l) => s + l.amount, 0);
   if (diff > 0) return fail('price_mismatch', 'Endpreis über der Summe der Positionen');
