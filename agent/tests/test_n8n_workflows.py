@@ -474,6 +474,7 @@ def test_offer_from_channels_prices_server_side(agent_tools_src: str) -> None:
         ),
         ({"kanal_ids": ["recK1"], "package_id": "MULTI_M"}, {}, "offer_args_conflict"),
         ({"kanal_ids": ["recK1", "recK1"]}, {}, "kanal_ids_invalid"),
+        ({"kanal_ids": "recK1"}, {}, "kanal_ids_invalid"),
         ({"kanal_ids": ["recK1", "recK4", "recK2", "recK3"]}, {}, "kanal_ids_invalid"),
         ({"kanal_ids": ["recK5"]}, {}, "kanal_not_found"),
         ({"kanal_ids": ["recNOPE"]}, {}, "kanal_not_found"),

@@ -332,6 +332,7 @@ if (existing) {
 if (call && Array.isArray(call['Lead']) && call['Lead'].length && call['Lead'][0] !== lead.id) return reject('call_lead_mismatch', 'Anruf gehört zu einem anderen Lead');
 if (lead['DNC'] === true) return reject('lead_dnc', 'Lead steht auf DNC');
 // Zwei Wege bis Go-Live (#136 Schritt 5): Paket (package_id) oder Kanal-Positionen (kanal_ids), nie beides.
+if (a.kanal_ids != null && !Array.isArray(a.kanal_ids)) return reject('kanal_ids_invalid', 'kanal_ids muss eine Liste sein');
 const ids = Array.isArray(a.kanal_ids) ? a.kanal_ids.map((x) => String(x || '').trim()).filter(Boolean) : null;
 const hasPkg = String(a.package_id || '').trim() !== '';
 if (ids && ids.length && hasPkg) return reject('offer_args_conflict', 'Entweder package_id oder kanal_ids, nicht beides');

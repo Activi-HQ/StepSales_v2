@@ -130,12 +130,12 @@ Angelegt am 2026-12-07, 13:10 Uhr (Europe/Sarajevo; „bestätige“ des Owners 
 
 ## Angebot aus Kanälen (#136 Schritt 5)
 
-**Noch nicht in Airtable angelegt** (braucht „bestätige“). Bis dahin schreibt n8n die Felder nicht; der Quelltext ist neuer als n8n.
+Angelegt am 2026-12-08 („bestätige“ von Adel im Chat); `schema.json` nachgezogen. Die Felder sind leer: n8n schreibt sie erst nach der Übernahme von „Agent-Tools“. Airtable hat in `Kanäle` das Gegenfeld `Angebote` (`fldxPJOVSqh32AkxO`) angelegt.
 
 | Tabelle | Feld | Typ | Geschrieben von | Zweck |
 | --- | --- | --- | --- | --- |
-| Angebote | `Kanäle` | Link zu `Kanäle`, mehrere | Agent-Tools (`create_offer` mit `kanal_ids`) | welche Kanäle das Angebot enthält |
-| Angebote | `Positionen` | langer Text | Agent-Tools | JSON `[{kanal_id, name, laufzeit_tage, preis_netto}]`: Verkaufspreise zum Zeitpunkt des Angebots. Mail (`offer_v1`) und Rechnung („Zahlung“: eine Position je Kanal, Rabatt als Minus-Position) lesen nur dieses Feld, nie den aktuellen Katalog. Kein Einkaufspreis. |
+| Angebote | `Kanäle` (`flduGxPOKGpBLGTCI`) | Link zu `Kanäle`, mehrere | Agent-Tools (`create_offer` mit `kanal_ids`) | welche Kanäle das Angebot enthält |
+| Angebote | `Positionen` (`fldkt3ubmYJ87wQVX`) | langer Text | Agent-Tools | JSON `[{kanal_id, name, laufzeit_tage, preis_netto}]`: Verkaufspreise zum Zeitpunkt des Angebots. Mail (`offer_v1`) und Rechnung („Zahlung“: eine Position je Kanal, Rabatt als Minus-Position) lesen nur dieses Feld, nie den aktuellen Katalog. Kein Einkaufspreis. |
 
 24. **Paket oder Kanäle:** Ein Angebot hat entweder `Paket` oder `Kanäle`/`Positionen`, nie beides. Pakete bleiben bis zum Go-Live parallel (#136).
 
