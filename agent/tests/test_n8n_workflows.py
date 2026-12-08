@@ -406,6 +406,114 @@ def test_offer_enforces_max_discount_and_computes_price(agent_tools_src: str) ->
     assert no_reason["_response"]["error"]["code"] == "discount_reason_missing"
 
 
+CHANNELS = [
+    {"id": "recK1", "Kanal": "StepStone", "Laufzeit Tage": 30, "Einkauf netto": 700},
+    {"id": "recK4", "Kanal": "Kleinanzeigen Basis", "Laufzeit Tage": 30, "Einkauf netto": 50},
+    {"id": "recK5", "Kanal": "BDKV", "Einkauf netto": 0},
+]
+
+
+def _channel_offer(args: dict[str, Any], **cfg: str) -> dict[str, Any]:
+    nodes = _offer_nodes(
+        args=args,
+        **{"Offer: find package": [], "Offer: find channels": [dict(c) for c in CHANNELS]},
+    )
+    nodes["Load config"] = config_rows(
+        **{
+            "angebot_gueltig_tage": "7",
+            "timezone": "Europe/Berlin",
+            "aufschlag_prozent": "40",
+            "kanal_max_rabatt_prozent": "10",
+            **cfg,
+        }
+    )
+    return nodes
+
+
+def test_offer_from_channels_prices_server_side(agent_tools_src: str) -> None:
+    """#136 Schritt 5: create_offer mit kanal_ids; Preis = Einkauf + Aufschlag, nur in n8n."""
+    code = extract_js(agent_tools_src, "Offer: calculate")
+    ok = first_json(
+        run_node(
+            code,
+            nodes=_channel_offer(
+                {
+                    "kanal_ids": ["recK1", "recK4"],
+                    "discount_percent": 5,
+                    "discount_reason": "Sofortentscheid",
+                }
+            ),
+        )
+    )
+    assert ok["_action"] == "create"
+    data = ok["_response"]["data"]
+    assert data["list_price"] == 1050  # 980 + 70
+    assert data["final_price"] == 997.5
+    assert data["package_name"] == "StepStone + Kleinanzeigen Basis"
+    assert [p["preis_netto"] for p in data["positionen"]] == [980, 70]
+    assert ok["Kanäle"] == ["recK1", "recK4"]
+    assert "Paket" not in ok
+    assert "Empfohlenes Paket" not in ok["_lead"]
+    stored = json.loads(ok["Positionen"])
+    assert stored[0] == {
+        "kanal_id": "recK1",
+        "name": "StepStone",
+        "laufzeit_tage": 30,
+        "preis_netto": 980,
+    }
+    assert "700" not in json.dumps(ok["_response"]) and "Einkauf" not in json.dumps(ok)
+
+
+@pytest.mark.parametrize(
+    ("args", "cfg", "code"),
+    [
+        (
+            {"kanal_ids": ["recK1"], "discount_percent": 15, "discount_reason": "x"},
+            {},
+            "discount_too_high",
+        ),
+        ({"kanal_ids": ["recK1"], "package_id": "MULTI_M"}, {}, "offer_args_conflict"),
+        ({"kanal_ids": ["recK1", "recK1"]}, {}, "kanal_ids_invalid"),
+        ({"kanal_ids": "recK1"}, {}, "kanal_ids_invalid"),
+        ({"kanal_ids": ["recK1", "recK4", "recK2", "recK3"]}, {}, "kanal_ids_invalid"),
+        ({"kanal_ids": ["recK5"]}, {}, "kanal_not_found"),
+        ({"kanal_ids": ["recNOPE"]}, {}, "kanal_not_found"),
+        ({"kanal_ids": ["recK1"]}, {"aufschlag_prozent": ""}, "catalog_not_enabled"),
+    ],
+)
+def test_offer_from_channels_rejects(
+    agent_tools_src: str, args: dict, cfg: dict, code: str
+) -> None:
+    js = extract_js(agent_tools_src, "Offer: calculate")
+    out = first_json(run_node(js, nodes=_channel_offer(args, **cfg)))
+    assert out["_action"] == "reject"
+    assert out["_response"]["error"]["code"] == code
+
+
+def test_offer_duplicate_from_channels_returns_positions(agent_tools_src: str) -> None:
+    js = extract_js(agent_tools_src, "Offer: calculate")
+    pos = [{"kanal_id": "recK1", "name": "StepStone", "laufzeit_tage": 30, "preis_netto": 980}]
+    existing = {
+        "id": "recOFFER000000001",
+        "Angebot-ID": REQ["key"],
+        "Rabatt": 0,
+        "Listenpreis": 980,
+        "Endpreis": 980,
+        "Gültig bis": "2026-12-03",
+        "Positionen": json.dumps(pos),
+    }
+    out = first_json(
+        run_node(
+            js,
+            nodes=_channel_offer({"kanal_ids": ["recK1"]}, **{})
+            | {"Offer: find existing": [existing]},
+        )
+    )
+    assert out["_action"] == "done"
+    assert out["_response"]["data"]["duplicate"] is True
+    assert out["_response"]["data"]["package_name"] == "StepStone"
+
+
 def test_second_call_requires_topic_and_stays_in_call_window(agent_tools_src: str) -> None:
     code = extract_js(agent_tools_src, "Appointment: check slot")
 
@@ -1681,3 +1789,45 @@ def test_channels_never_offer_regional_portal_outside_region(agent_tools_src: st
     ]
     only_regional = first_json(run_node(code, nodes=nodes))
     assert only_regional["ok"] is False and only_regional["error"]["code"] == "no_channels"
+
+
+def test_offer_mail_lists_channel_positions(agent_tools_src: str) -> None:
+    """#136 Schritt 5: Angebotsmail nennt bei Kanal-Angeboten jeden Kanal mit Laufzeit und Preis."""
+    js = extract_js(agent_tools_src, "Follow-up: prepare")
+    pos = [
+        {"kanal_id": "recK1", "name": "StepStone", "laufzeit_tage": 30, "preis_netto": 980},
+        {
+            "kanal_id": "recK4",
+            "name": "Kleinanzeigen Basis",
+            "laufzeit_tage": None,
+            "preis_netto": 70,
+        },
+    ]
+    offer = {
+        "id": "recOFFER000000001",
+        "Angebot-ID": REQ["key"],
+        "Lead": [LEAD["id"]],
+        "Status": "draft",
+        "Endpreis": 1050,
+        "Gültig bis": "2026-12-03",
+        "Positionen": json.dumps(pos),
+    }
+    req = dict(
+        REQ,
+        tool="send_followup",
+        args={"followup_type": "offer", "offer_id": REQ["key"], "email": "anna@example.invalid"},
+    )
+    nodes = {
+        "Validate request": [req],
+        "Load config": config_rows(timezone="Europe/Berlin"),
+        "Get lead": [dict(LEAD)],
+        "Find call": [dict(CALL)],
+        "Follow-up: find offer": [offer],
+        "Follow-up: list packages": [],
+    }
+    out = first_json(run_node(js, nodes=nodes))
+    assert out["_action"] == "send"
+    assert out["vars"]["paket"] == "StepStone + Kleinanzeigen Basis"
+    lines = out["vars"]["leistungen"].strip().splitlines()
+    assert lines[0].startswith("- StepStone, 30 Tage: 980,00") and lines[0].endswith("netto")
+    assert lines[1].startswith("- Kleinanzeigen Basis: 70,00")

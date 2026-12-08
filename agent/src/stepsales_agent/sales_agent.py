@@ -192,18 +192,25 @@ class SalesAgent(Agent):
     async def create_offer(
         self,
         context: RunContext,
-        package_id: str,
+        package_id: str | None = None,
+        kanal_ids: list[str] | None = None,
         discount_percent: float = 0,
         discount_reason: str | None = None,
     ) -> dict[str, Any]:
-        """Erstellt ein Angebot für ein Paket, dem die Person zugestimmt hat. Liefert offer_id,
-        Endpreis und Gültigkeit. Der Endpreis wird vom System berechnet.
+        """Erstellt ein Angebot, dem die Person zugestimmt hat: entweder für ein Paket
+        oder für ein bis drei Kanäle aus kanaele_empfehlen. Liefert offer_id, Endpreis
+        und Gültigkeit. Der Endpreis wird vom System berechnet.
 
         Args:
-            package_id: Paket-ID aus get_packages, z. B. MULTI_M.
+            package_id: Paket-ID aus get_packages, z. B. MULTI_M. Nicht zusammen mit kanal_ids.
+            kanal_ids: Ein bis drei kanal_id aus kanaele_empfehlen. Nicht zusammen mit package_id.
             discount_percent: Rabatt in Prozent, nur wenn im Gespräch angeboten; sonst 0.
             discount_reason: Pflicht bei Rabatt, z. B. "Entscheidung diese Woche".
         """
+        if bool(package_id) == bool(kanal_ids):
+            raise ToolError("Genau eines angeben: package_id oder kanal_ids")
+        if kanal_ids and (len(kanal_ids) > 3 or len(set(kanal_ids)) != len(kanal_ids)):
+            raise ToolError("kanal_ids: ein bis drei verschiedene Kanäle")
         if discount_percent < 0:
             raise ToolError("discount_percent darf nicht negativ sein")
         if discount_percent > 0 and not discount_reason:
@@ -211,7 +218,7 @@ class SalesAgent(Agent):
         data = await self._call(
             "create_offer",
             {
-                "package_id": package_id,
+                **({"kanal_ids": list(kanal_ids)} if kanal_ids else {"package_id": package_id}),
                 "discount_percent": discount_percent,
                 "discount_reason": discount_reason,
             },

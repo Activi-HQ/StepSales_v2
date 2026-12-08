@@ -128,6 +128,17 @@ Angelegt am 2026-12-07, 13:10 Uhr (Europe/Sarajevo; „bestätige“ des Owners 
 
 23. **Rechnungsanschrift:** Nur im Gespräch bestätigte Angaben stehen in diesen Feldern. `Firmen.Straße`, `PLZ` und `Ort` bleiben der Vorschlag aus der Anzeige und werden nicht überschrieben. „Zahlung“ legt keine Rechnung an, solange Straße, PLZ oder Ort fehlen (`billing_address_missing`). Die Felder sind keine Wählsperre.
 
+## Angebot aus Kanälen (#136 Schritt 5)
+
+Angelegt am 2026-12-08 („bestätige“ von Adel im Chat); `schema.json` nachgezogen. Die Felder sind leer: n8n schreibt sie erst nach der Übernahme von „Agent-Tools“. Airtable hat in `Kanäle` das Gegenfeld `Angebote` (`fldxPJOVSqh32AkxO`) angelegt.
+
+| Tabelle | Feld | Typ | Geschrieben von | Zweck |
+| --- | --- | --- | --- | --- |
+| Angebote | `Kanäle` (`flduGxPOKGpBLGTCI`) | Link zu `Kanäle`, mehrere | Agent-Tools (`create_offer` mit `kanal_ids`) | welche Kanäle das Angebot enthält |
+| Angebote | `Positionen` (`fldkt3ubmYJ87wQVX`) | langer Text | Agent-Tools | JSON `[{kanal_id, name, laufzeit_tage, preis_netto}]`: Verkaufspreise zum Zeitpunkt des Angebots. Mail (`offer_v1`) und Rechnung („Zahlung“: eine Position je Kanal, Rabatt als Minus-Position) lesen nur dieses Feld, nie den aktuellen Katalog. Kein Einkaufspreis. |
+
+24. **Paket oder Kanäle:** Ein Angebot hat entweder `Paket` oder `Kanäle`/`Positionen`, nie beides. Pakete bleiben bis zum Go-Live parallel (#136).
+
 ## Onboarding und Monitoring (ADR-0018, ADR-0019, angelegt 2026-12-01, Issue #61)
 
 **Abfrageliste** – Felder: `Frage` (Primärfeld), `Reihenfolge`, `Typ`, `Pflicht`, `Aktiv`, `Hilfetext`, `Auswahloptionen` (nur für Typ `auswahl`, eine Option je Zeile), `Platzhalter`.
@@ -223,7 +234,7 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
 | aufschlag_prozent | (leer) | Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136). Leer oder ungültig: Tool antwortet `catalog_not_enabled`. Wert entscheidet Denis; Schlüssel seit 2026-12-07 in Airtable angelegt, Wert leer. |
-| kanal_max_rabatt_prozent | (leer) | Höchster Rabatt auf Kanal-Angebote (#136 Schritt 5, noch nicht gelesen; serverseitig geprüft). Seit 2026-12-07 angelegt, Wert leer; entscheidet Denis. |
+| kanal_max_rabatt_prozent | (leer) | Höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07); entscheidet Denis. |
 | firma_name | StepSales | |
 | agent_persona | Lena Berger | |
 | anzeigenummer | *(leer)* | Berliner Nummer, Issue #9 |
