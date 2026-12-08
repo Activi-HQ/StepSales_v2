@@ -5,7 +5,7 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // Sicher im Standard: `loeschung_aktiv` leer/false → nur zählen und ins Fehler-Log schreiben, nichts ändern.
 // Leert nur Personendaten am Lead; die Firma bleibt. DNC-Leads behalten die Telefonnummer, damit die Sperre
 // das Löschen überlebt. Anzeigentext und Kontakt in `Stellenanzeigen` regelt #153.
-// In n8n noch nicht angelegt (braucht „bestätige“).
+// In n8n: uacEgAhxJw4RBGwt (inaktiv, angelegt 2026-12-08).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
