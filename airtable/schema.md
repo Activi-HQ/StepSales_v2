@@ -230,6 +230,9 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | retry_wave_size, retry_wave_pause_days, retry_wave2_gap_days | 3, 7, 2 | Alte Wellen-Regel; im Quelltext (`n8n/workflows/src/`, `agent/`, `dashboard/`) nicht mehr gelesen; Dispatcher und Agent-Tools in n8n entsprechen dem seit 2026-12-02. Die Zeilen stehen noch in Airtable |
 | max_parallel_calls | 1 | Gleichzeitige Anrufe (Wunsch). Wirksam ist höchstens `max_parallel_hard_limit` ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
 | max_parallel_hard_limit | 3 (Standard im Code, Schlüssel am 2026-12-02 nicht in Airtable) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Dispatcher in n8n gelesen seit 2026-12-02 |
+| loeschfrist_nicht_kunde_monate | *(leer → 60, Platzhalter wie #153)* | Monate bis zum Leeren der Personendaten von Leads ohne Kauf, 1–120 (#154, ADR-0026) |
+| loeschfrist_nicht_kunde_ab | *(leer → letzter_kontakt)* | Startpunkt der Frist: `letzter_kontakt` oder `import` (#154) |
+| loeschung_aktiv | *(leer = Probelauf)* | Nur `true` leert Daten; sonst nur Zählung im Fehler-Log (#154) |
 | max_call_seconds | 600 | Harte Gesprächsgrenze |
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
