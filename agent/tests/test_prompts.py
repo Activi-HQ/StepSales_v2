@@ -15,6 +15,7 @@ from stepsales_agent.prompts import (
 )
 
 TOOL_NAMES = [
+    "kanaele_empfehlen",
     "get_packages",
     "qualify_lead",
     "create_offer",
@@ -235,3 +236,14 @@ def test_lead_data_shows_only_known_portal(portal: str, shown: str | None) -> No
     lines = [line for line in text.splitlines() if line.startswith("- Gesehen auf")]
     assert lines == ([f"- Gesehen auf: {shown}"] if shown else [])
     assert "TEST-Portal" not in text
+
+
+def test_channels_are_recommended_from_tool_not_prompt(call_ctx) -> None:
+    """#136 Schritt 5: höchstens drei Kanäle, nur aus dem Tool, Angebot mit kanal_ids."""
+    voice = voice_instructions(call_ctx, make_settings(), NOW)
+    assert "Höchstens drei Kanäle" in voice
+    assert "nur auf Nachfrage" in voice
+    assert "schicke es Ihnen schriftlich" in voice
+    backend = backend_instructions(make_settings())
+    assert "kanal_ids" in backend
+    assert "catalog_not_enabled" in backend
