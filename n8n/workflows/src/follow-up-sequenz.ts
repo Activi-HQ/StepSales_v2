@@ -34,7 +34,7 @@ const findOffers = node({
   config: {
     name: 'Find sent offers',
     executeOnce: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, returnAll: true, filterByFormula: "AND({Status}='sent', {Gesendet am}!=BLANK())", options: { fields: ['Angebot-ID', 'Gesendet am', 'Gültig bis', 'Lead', 'Paket'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, returnAll: true, filterByFormula: "AND({Status}='sent', {Gesendet am}!=BLANK())", options: { fields: ['Angebot-ID', 'Gesendet am', 'Gültig bis', 'Lead', 'Paket', 'Positionen'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recOFFER000000001', 'Angebot-ID': 'call-TEST-0001:create_offer:2', 'Gesendet am': '2026-11-20T10:00:00.000Z', 'Gültig bis': '2026-11-27', Lead: ['recTESTLEAD000001'], Paket: ['recPAKET000000002'] } }]
@@ -99,6 +99,13 @@ const open = new Set(rows('Find open leads').map((r) => r.id));
 const pkgName = {};
 rows('List packages').forEach((p) => { pkgName[p.id] = p['Name']; });
 const fus = rows('Find follow-ups');
+// #136: Angebote aus Kanal-Positionen haben kein Paket. Name wie in agent-tools (Kanäle mit „ + “).
+const offerName = (o) => {
+  let pos = [];
+  try { pos = JSON.parse(o['Positionen'] || '[]'); } catch (e) { pos = []; }
+  const names = Array.isArray(pos) ? pos.map((p) => String((p && p.name) || '').trim()).filter(Boolean) : [];
+  return names.length ? names.join(' + ') : (pkgName[(o['Paket'] || [])[0]] || '');
+};
 const out = [];
 rows('Find sent offers').forEach((o) => {
   const lead = (o['Lead'] || [])[0];
@@ -124,7 +131,7 @@ rows('Find sent offers').forEach((o) => {
       fu_id: 'fu:' + o['Angebot-ID'] + ':' + stage,
       angebot_id: o.id,
       vars: {
-        paket: pkgName[(o['Paket'] || [])[0]] || '',
+        paket: offerName(o),
         gueltig_bis: validUntil ? validUntil.toFormat('dd.MM.yyyy') : '',
       },
     } });
