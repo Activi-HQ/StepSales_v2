@@ -5,7 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
-- #66 (2026-12-08): `offer_v1` und `fu2_v1` sprechen von der Rechnung statt vom Zahlungslink (ADR-0024: Stripe verschickt die Rechnung mit PDF und Bezahllink). `airtable/mail-vorlagen.md` angepasst; Airtable folgt nach Freigabe.
+- #66 (2026-12-08): `offer_v1` und `fu2_v1` sprechen von der Rechnung statt vom Zahlungslink (ADR-0024: Stripe verschickt die Rechnung mit PDF und Bezahllink). `airtable/mail-vorlagen.md` angepasst; in Airtable geändert und zurückgelesen am 2026-12-08 (Freigabe Adel).
 
 ### Added
 - #145 Schritt 5, Fälle 3 und 6 (2026-12-07): PDF von `SA-0001` geprüft (A4, Pflichtangaben nach § 14 UStG, Logo; keine Bankdaten für Überweisung). `SA-0002` in Stripe als außerhalb bezahlt markiert, `invoice.paid` manuell übergeben → Zahlung `paid` mit `Methode = bank_transfer`, Angebot `TEST-STRIPE-5` `paid`. Offen bleibt nur Fall 7 (Go-Live).
