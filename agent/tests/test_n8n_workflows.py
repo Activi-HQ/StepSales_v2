@@ -1802,6 +1802,7 @@ def test_offer_mail_lists_channel_positions(agent_tools_src: str) -> None:
             "laufzeit_tage": None,
             "preis_netto": 70,
         },
+        {"kanal_id": "recK6", "name": "Portal 60 Tage", "laufzeit_tage": 60, "preis_netto": 630},
     ]
     offer = {
         "id": "recOFFER000000001",
@@ -1827,7 +1828,8 @@ def test_offer_mail_lists_channel_positions(agent_tools_src: str) -> None:
     }
     out = first_json(run_node(js, nodes=nodes))
     assert out["_action"] == "send"
-    assert out["vars"]["paket"] == "StepStone + Kleinanzeigen Basis"
+    assert out["vars"]["paket"] == "StepStone + Kleinanzeigen Basis + Portal 60 Tage"
     lines = out["vars"]["leistungen"].strip().splitlines()
     assert lines[0].startswith("- StepStone, 30 Tage: 980,00") and lines[0].endswith("netto")
     assert lines[1].startswith("- Kleinanzeigen Basis: 70,00")
+    assert lines[2].startswith("- Portal 60 Tage: 630,00")  # Laufzeit nicht doppelt

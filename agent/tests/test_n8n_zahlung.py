@@ -146,6 +146,13 @@ def test_invoice_has_one_line_per_channel_and_discount_line(src: str) -> None:
     )
     assert len(no_discount["items"]) == 2
 
+    named = [dict(POS[0], name="Portal 60 Tage", laufzeit_tage=60)]
+    one = _prepare(
+        src, Invoice_find_offer=[dict(OFFER, Positionen=json.dumps(named), Endpreis=980)]
+    )
+    desc = parse_qs(one["items"][0]["form"])["description"][0]
+    assert desc.startswith("Portal 60 Tage (")  # Laufzeit nicht doppelt
+
     too_high = _prepare(
         src, Invoice_find_offer=[dict(OFFER, Positionen=json.dumps(POS), Endpreis=2000)]
     )
