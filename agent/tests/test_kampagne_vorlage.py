@@ -38,6 +38,8 @@ TYPES: dict[str, tuple[type, ...]] = {
 def _is_type(value: Any, name: str) -> bool:
     if name in ("integer", "number") and isinstance(value, bool):
         return False
+    if name == "integer" and isinstance(value, float):
+        return value.is_integer()
     return isinstance(value, TYPES[name])
 
 
@@ -130,6 +132,15 @@ def test_schema_rejects(path: tuple[Any, ...], value: Any) -> None:
         target = target[key]
     target[path[-1]] = value
     assert errors(data, SCHEMA), path
+
+
+def test_whole_number_decimals_count_as_integer() -> None:
+    """JSON kennt nur „Zahl“: ``1.0`` ist eine ganze Zahl, ``1.5`` nicht."""
+    data = copy.deepcopy(TEMPLATE)
+    data["kampagne"]["prioritaet"] = 1.0
+    assert errors(data, SCHEMA) == []
+    data["kampagne"]["prioritaet"] = 1.5
+    assert errors(data, SCHEMA)
 
 
 def test_schema_rejects_unknown_and_missing_fields() -> None:
