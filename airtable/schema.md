@@ -259,14 +259,16 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | alarm_email | *(optional)* | Empfänger der Fehler-Stopp-Mail; sonst `absender_adresse` |
 | angaben_form_url | *(optional)* | Adresse des Formulars in der Mail nach der Zahlung („Nach Zahlung“, #62). Standard `https://n8n.activi.io/form/stepsales-angaben` |
 | inbound_hold_minutes | 60 | So lange sperrt ein eingehender Anruf den Lead für den Dispatcher („Inbound“); Standard im Code 60 |
+| onboarding_reminder_days | *(optional)* | Nach so vielen Tagen ohne ausgefülltes Formular geht einmal eine Erinnerung an den Kunden („Nach Zahlung“, #62). Standard im Code 3 |
+| onboarding_warn_days | *(optional)* | Ab so vielen Tagen ohne ausgefülltes Formular schreibt „Nach Zahlung“ eine Warnung ins Fehler-Log. Standard im Code 7 |
 
 Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_seconds`, Anrufzeiten sind **Startannahmen** von Claude und jederzeit in Airtable änderbar.
 
 ### Stand in Airtable (gelesen 2026-12-09, 18:22 Uhr MEZ, Issue #218)
 
-`Config` hat 44 Einträge. Die Workflows lesen 56 Schlüssel.
+`Config` hat 44 Einträge. Die Workflows lesen 58 Schlüssel.
 
-**Gelesen, aber nicht in Airtable (15).** Es gilt der Standard im Code; per Klick änderbar erst, wenn der Schlüssel angelegt ist:
+**Gelesen, aber nicht in Airtable (17).** Es gilt der Standard im Code; per Klick änderbar erst, wenn der Schlüssel angelegt ist:
 
 | Schlüssel | Standard im Code | Gelesen von |
 | --- | --- | --- |
@@ -285,6 +287,8 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 | alarm_email | leer (dann `absender_adresse`) | Alert, Tagesbericht, Fehler-Stopp |
 | dashboard_url | `https://vc.activi.io` | Alert, Tagesbericht |
 | angaben_form_url | `https://n8n.activi.io/form/stepsales-angaben` | Nach Zahlung |
+| onboarding_reminder_days | 3 | Nach Zahlung |
+| onboarding_warn_days | 7 | Nach Zahlung |
 
 **In Airtable, aber von keinem Workflow mehr gelesen (3):** `retry_wave_size`, `retry_wave_pause_days`, `retry_wave2_gap_days` (alte Wellen-Regel, ersetzt durch ADR-0016). Entfernen nur nach Freigabe (#218).
 

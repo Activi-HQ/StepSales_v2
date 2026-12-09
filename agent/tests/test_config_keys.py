@@ -17,10 +17,12 @@ SCHEMA_MD = ROOT / "airtable" / "schema.md"
 READ_PATTERNS = (
     re.compile(r"\bcfg\.([a-z][a-z0-9_]+)"),
     re.compile(r"\bcfg\['([a-z][a-z0-9_]+)'\]"),
-    re.compile(r"\bval\('([a-z][a-z0-9_]+)'\)"),
     re.compile(r"\bby\.([a-z][a-z0-9_]+)"),
     re.compile(r"\{Schlüssel\}='([a-z][a-z0-9_]+)'"),
 )
+# Hilfsfunktionen, die den Schlüssel als Text bekommen: ``const num = (k, d) => … cfg[k] …``.
+# Ihre Aufrufe ``num('schluessel', 3)`` zählen als Lesezugriff.
+KEY_HELPER = re.compile(r"const (\w+) = \((\w+)[^)]*\) => [^\n]*\b(?:cfg|by)\[\2\]")
 # Gleiche Schreibweise, aber kein Config-Schlüssel: Schalter des Einmal-Workflows
 # „Anzeigentext nachtragen“, die im Workflow selbst stehen.
 NOT_CONFIG = {"nur_zaehlen", "von", "bis", "eintraege_limit"}
@@ -30,7 +32,11 @@ def keys_read_by_workflows() -> dict[str, set[str]]:
     found: dict[str, set[str]] = {}
     for path in sorted(SRC.glob("*.ts")):
         text = path.read_text(encoding="utf-8")
-        for pattern in READ_PATTERNS:
+        helpers = [
+            re.compile(rf"\b{re.escape(name)}\('([a-z][a-z0-9_]+)'")
+            for name, _ in KEY_HELPER.findall(text)
+        ]
+        for pattern in (*READ_PATTERNS, *helpers):
             for key in pattern.findall(text):
                 if key not in NOT_CONFIG:
                     found.setdefault(key, set()).add(path.name)
@@ -65,6 +71,14 @@ def test_reader_finds_the_known_keys() -> None:
     assert len(read) >= 50
     for key in ("dial_enabled", "test_mode", "max_parallel_calls", "callback_overdue_minutes"):
         assert key in read, key
+
+
+def test_reader_follows_helpers_that_take_the_key_as_text() -> None:
+    """``val('x')`` in „Alert“ und ``num('x', 3)`` in „Nach Zahlung“ lesen ``cfg[k]``."""
+    read = keys_read_by_workflows()
+    assert read["alert_max_items"] == {"alert.ts"}
+    assert read["onboarding_reminder_days"] == {"nach-zahlung.ts"}
+    assert read["onboarding_warn_days"] == {"nach-zahlung.ts"}
 
 
 def test_documented_keys_are_wellformed() -> None:
