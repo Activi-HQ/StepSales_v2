@@ -43,6 +43,17 @@ def _is_type(value: Any, name: str) -> bool:
     return isinstance(value, TYPES[name])
 
 
+ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+# Rufnummer mit oder ohne Leerzeichen, Klammern, Schräg- und Bindestriche: beginnt mit ``+``,
+# ``00`` oder einer ``0`` am Wortanfang oder nach einer Klammer und hat mindestens sieben Ziffern.
+PHONE_LIKE = re.compile(r"(?:\+|\b00|(?<![\w-])\(?0)(?:[\s\-/().]*\d){6,}")
+
+
+def phone_like(text: str) -> list[str]:
+    """Stellen, die wie eine Rufnummer aussehen; ISO-Daten zählen nicht."""
+    return PHONE_LIKE.findall(ISO_DATE.sub(" ", text))
+
+
 def unknown_keywords(schema: dict[str, Any]) -> set[str]:
     """Alle Schlüsselwörter im ganzen Schema, die ``errors`` nicht auswertet."""
     found = set(schema) - KNOWN
@@ -188,4 +199,28 @@ def test_template_holds_no_real_contact_data() -> None:
     """Die Vorlage ist fiktiv: keine Rufnummer, keine Mail-Adresse (AGENTS.md §7)."""
     text = json.dumps(TEMPLATE, ensure_ascii=False)
     assert "@" not in text
-    assert not re.search(r"\+\d{7,}", text)
+    assert phone_like(text) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "+4930123456",
+        "+49 30 1234567",
+        "0049 (30) 123 45 67",
+        "030 / 123 45 67",
+        "(030) 1234-567",
+        "Rückruf unter 0171-1234567 erbeten",
+        "+1 415 555 0100",
+    ],
+)
+def test_phone_check_finds_formatted_numbers(text: str) -> None:
+    assert phone_like(text), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["2027-01-11", "von 2027-01-11 bis 2027-01-31", "10 bis 249 Mitarbeitende", "0 bis 30 Tage"],
+)
+def test_phone_check_ignores_dates_and_plain_numbers(text: str) -> None:
+    assert phone_like(text) == [], text
