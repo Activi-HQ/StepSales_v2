@@ -32,7 +32,7 @@ Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan; seit 2
 
 ## Konfiguration
 
-- `config/berufsfilter.json`: Suchbegriffe für den Lead-Pilot, vom Owner freigegeben (2026-11-27) ([ADR-0014](../../docs/adr/0014-lead-pilot-quellen-und-berufsfilter.md)).
+- `config/berufsfilter.json`: Suchbegriffe für den Lead-Pilot, vom Owner freigegeben (2026-11-27) ([ADR-0014](../../docs/adr/0014-lead-pilot-quellen-und-berufsfilter.md)). Erweitert am 2026-12-09 um die erste Welle aus #204 (Bau gewerblich, Zahnmedizin, Instandhaltung und Service, Garten- und Landschaftsbau): 38 statt 22 Begriffe. **Noch nicht in n8n übernommen:** „Lead-Quellen“ und „Leads aus Firmen“ laufen dort mit den 22 Begriffen, bis der Owner die Übernahme mit „bestätige“ freigibt. Die Begriffe stehen in beiden Workflows (Suche und Signal `shortage_occupation`).
 
 ## Lead-Workflows: Abweichungen (Stand Export 2026-11-30)
 
