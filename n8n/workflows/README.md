@@ -24,6 +24,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Nach Zahlung | `WTifjEUpn48261mn` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Cron `*/10 * * * *`; Formular `/form/stepsales-angaben?token=…` | Zahlung `paid` → Einreichung + Lead `onboarding_pending`, Formular-Link per Mail (`post_sale_request`), Erinnerung nach `onboarding_reminder_days` (3), Fehler-Log-Warnung nach `onboarding_warn_days` (7); Formular-Fragen aus der Abfrageliste, Antworten/Dateien in „Einreichungen“, Telegram-Aufgabe ans Team; Status „veröffentlicht“ (von Hand) → Mail `published_confirmation` + Lead `fulfilled`. Quelle `src/nach-zahlung.ts` (#62) | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“; in „Mail senden“ als Aufrufer erlaubt (callerIds). Getestet 2026-12-03: Formular + Telegram (120383), Planer (120381, 120388); Mail scheitert noch in „Mail senden“ (Gmail fehlt; Lina-Credential seit 2026-12-08 ersetzt). Platzhalter-Fragen blockieren echte Kunden (#72) |
 | StepSales – Zahlung | `w3giwJuK4l2xNV4D` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Sub-Workflow „Create invoice“; Webhook `POST /webhook/stepsales-stripe` (Echtheit per Event-Abfrage bei Stripe); Cron `30 8 * * 1-5` | Stripe-Rechnung mit Zahlungsziel und Bezahlseite, einziger Weg zu `paid`, täglicher Abgleich ([Vertrag](../../docs/contracts/zahlung.md)), Quelle `src/zahlung.ts` | Credentials „StepSales Airtable“, „StepSales Stripe Test“ (Testmodus); keine Server-Variablen nötig; Test: [Runbook](../../docs/runbooks/stripe-test.md). PDF in A4 (#134) seit 2026-12-05 auch in n8n („Invoice: prepare“). Versand durch Stripe (ADR-0024) noch nicht gebaut (#144) |
 | StepSales – Inbound | `jkSywgFAkTd5nmuJ` | Webhook `POST /webhook/stepsales-inbound` (Header-Auth, gleiches Secret wie Agent-Tools) | Anrufer zuordnen: `lookup_caller`, `link_inbound_call`, `create_inbound_lead` ([Vertrag](../../docs/contracts/inbound-webhook.md)), Quelle `src/inbound.ts` | **aktiv**, alle Airtable-Nodes auf „StepSales Airtable“ (gelesen 2026-12-07); kein Error-Workflow, kein Timeout gesetzt |
+| StepSales – LiveKit-Ereignisse | – (noch nicht angelegt, #201) | Webhook `POST /webhook/stepsales-livekit` (LiveKit-Signatur: JWT mit API-Secret + SHA-256 des Rohtexts) | Rückfall bei `room_finished` ohne Ergebnis: Reservierung freigeben, Lead zur Prüfung sperren, Anruf `failed`, Dispatcher starten. Quelle `src/livekit-ereignisse.ts` | Credentials „StepSales Airtable“, „StepSales LiveKit (Dispatcher)“ (dieselbe wie im Dispatcher); in LiveKit Cloud Webhook-URL eintragen; Dispatcher muss den Aufruf erlauben |
 
 \* n8n akzeptiert einen Error-Workflow erst, wenn er veröffentlicht ist. Das Verknüpfen ist deshalb Teil der Aktivierung (Schritt 4 unten).
 
@@ -139,6 +140,29 @@ Geprüft: Tests in `agent/tests/test_n8n_workflows.py` (Deckel, zwei Läufe auf 
 3. Erledigt. Agent-Tools aus dem Quelltext aktualisiert (ohne `validate_workflow` für die ganze Datei, geprüft durch Vergleich nach der Übernahme).
 4. Offen, eigene Freigabe. Die vier Prüfungen aus ADR-0020 („Vor der Aktivierung zu prüfen“) mit Testdaten ausführen und die Laufzeiten der Airtable-Nodes notieren.
 5. Offen, eigene Freigabe. Dashboard deployen, damit es dieselbe Leitungszahl zeigt wie der Dispatcher.
+
+
+## Rückfall bei Anrufen ohne Ergebnis (#201, 2026-12-09)
+
+Neuer Workflow „StepSales – LiveKit-Ereignisse“ (`src/livekit-ereignisse.ts`). Endet ein Anruf ohne `log_call_outcome` (Absturz, Abbruch), blieb die Leitung bis zum Ablauf der Reservierung belegt (bis 20 Minuten), bis der Ergebnisabgleich den Anruf fand. Jetzt:
+
+1. LiveKit schickt `room_finished` an `/webhook/stepsales-livekit`. n8n antwortet sofort mit 200.
+2. „Hash body“ bildet den SHA-256 des Rohtexts; „Check event“ lässt nur `room_finished` zu Räumen `call-<Lead>-<Kennung>` durch (Simulationen und andere Räume: nichts).
+3. „Verify signature“ prüft das JWT (HS256, gleiche Credential wie der Dispatcher), „Check signature“ vergleicht den Claim `sha256` mit der Prüfsumme.
+4. 15 Sekunden warten, damit ein gerade laufendes `log_call_outcome` fertig wird.
+5. Trägt der Lead noch genau diese `Reservierung` und hat der Anruf kein `Ergebnis`: `Reserviert bis` leeren, `Wählbar = false`, `Fehlernotiz`; Anruf `failed`. Dann den Dispatcher starten (wie „Outcome: refill lines“). Direkt vor dem Schreiben werden Anruf und Lead noch einmal gelesen („Confirm still open“), damit ein spät angekommenes Ergebnis nicht als `failed` überschrieben wird (Graphify, PR #202). Ein Restfenster von unter einer Sekunde bleibt, weil Airtable kein bedingtes Schreiben kennt.
+6. Mit Ergebnis ist die Reservierung schon weg: nichts zu tun.
+
+Geprüft: `agent/tests/test_n8n_livekit_ereignisse.py`; `validate_workflow` (n8n-MCP) gültig.
+
+Übernahme nach n8n (nach „bestätige“):
+
+1. Workflow aus dem Quelltext anlegen, Zeitzone Europe/Berlin, Error-Workflow Fehler-Stopp.
+2. Am Dispatcher „This workflow can be called by“ um diesen Workflow ergänzen.
+3. In LiveKit Cloud (Projekt StepSales, Settings → Webhooks) die URL eintragen, signiert mit dem API-Key `Config.livekit_api_key`. Die Credential „StepSales LiveKit (Dispatcher)“ muss das zugehörige Secret haben (Adel).
+4. Test: Testanruf ohne Ergebnis beenden → Lead frei und gesperrt, Anruf `failed`, Dispatcher-Lauf sichtbar.
+
+Abschalten: Workflow deaktivieren. Dann gilt wieder der Ergebnisabgleich.
 
 ## Stand in n8n (2026-12-02, #106)
 
