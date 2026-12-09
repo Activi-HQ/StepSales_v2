@@ -32,7 +32,7 @@ Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan; seit 2
 
 ## Konfiguration
 
-- `config/berufsfilter.json`: Suchbegriffe für den Lead-Pilot, vom Owner freigegeben (2026-11-27) ([ADR-0014](../../docs/adr/0014-lead-pilot-quellen-und-berufsfilter.md)). Erweitert am 2026-12-09 um die erste Welle aus #204 (Bau gewerblich, Zahnmedizin, Instandhaltung und Service, Garten- und Landschaftsbau): 38 statt 22 Begriffe. **Noch nicht in n8n übernommen:** „Lead-Quellen“ und „Leads aus Firmen“ laufen dort mit den 22 Begriffen, bis der Owner die Übernahme mit „bestätige“ freigibt. Die Begriffe stehen in beiden Workflows (Suche und Signal `shortage_occupation`).
+- `config/berufsfilter.json`: Suchbegriffe für den Lead-Pilot, vom Owner freigegeben (2026-11-27) ([ADR-0014](../../docs/adr/0014-lead-pilot-quellen-und-berufsfilter.md)). Erweitert am 2026-12-09 um die erste Welle aus #204 (Bau gewerblich, Zahnmedizin, Instandhaltung und Service, Garten- und Landschaftsbau): 38 statt 22 Begriffe. **In n8n übernommen am 2026-12-09** (Freigabe Adel, „bestätige“): „Quellen planen“ und „Aufbereiten“ in Lead-Quellen (Version `d5b72c49-4718-45b7-a9ee-043bb227a449`, davor `31367237-be53-4428-bae6-12e60cfcffd1`), „Leads berechnen“ in Leads aus Firmen (Version `dc7e8b6a-20da-4ac4-8c9e-f5fd11e3dfd4`, davor `95042984-040a-4351-9f55-12362468b727`). Per Versionsvergleich in n8n geprüft: Code gleich `main` (`c6690a5`), einzige Änderung die Liste `TERMS`. Beide Workflows weiter inaktiv, nichts ausgeführt. Im Testmodus laufen weiter nur die ersten 3 Begriffe. Die Begriffe stehen in beiden Workflows (Suche und Signal `shortage_occupation`).
 
 ## Lead-Workflows: Abweichungen (Stand Export 2026-11-30)
 
