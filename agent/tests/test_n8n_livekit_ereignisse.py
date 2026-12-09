@@ -118,7 +118,10 @@ def test_decide_noop_when_reservation_gone_or_foreign(src: str) -> None:
 def test_wiring(src: str) -> None:
     assert "responseMode: 'onReceived'" in src
     assert "rawBody: true" in src
-    assert "onError: 'continueErrorOutput'" in src
+    # Vor der Signaturprüfung darf kein Fehler den Fehler-Stopp auslösen (leerer POST von außen).
+    for name in ("Hash body", "Verify signature"):
+        block = src[src.index(f"name: '{name}'") :][:400]
+        assert "onError: 'continueErrorOutput'" in block, name
     assert "waitForSubWorkflow: false" in src
     assert "24V2NkLhWgBrSgWW" in src
     chain = src[src.index("export default") :]

@@ -45,6 +45,9 @@ const hashBody = node({
   version: 2,
   config: {
     name: 'Hash body',
+    // Ohne Body fehlt das Binary. Ein Fehler vor der Signaturprüfung darf den Fehler-Stopp nicht auslösen,
+    // sonst könnte jeder mit einem leeren POST das Wählen abschalten.
+    onError: 'continueErrorOutput',
     parameters: { action: 'hash', type: 'SHA256', binaryData: true, binaryPropertyName: 'data', dataPropertyName: 'body_sha256', encoding: 'base64' }
   },
   output: [{ json: { body_sha256: 'abc=' } }]
