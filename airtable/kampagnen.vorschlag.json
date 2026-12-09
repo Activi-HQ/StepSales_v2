@@ -1,0 +1,476 @@
+{
+  "stand": "2026-12-09",
+  "status": "Vorschlag. In Airtable ist davon nichts angelegt; Feld-IDs gibt es noch nicht.",
+  "issue": 209,
+  "adr": "docs/adr/0028-kampagnen-modell.md",
+  "tables": [
+    {
+      "name": "Kampagnen",
+      "zweck": "Ein Datensatz je Kampagne: Zeitraum, Priorität, Grenzen, Status",
+      "schreibt": "Owner (Airtable-Interface, #220); Voice Control setzt Status und Grenzen (#221); Import (#245)",
+      "fields": [
+        {
+          "name": "Kampagne",
+          "type": "singleLineText",
+          "primary": true,
+          "note": "Name, wie ihn Menschen lesen"
+        },
+        {
+          "name": "Kampagnen-ID",
+          "type": "singleLineText",
+          "note": "Fester Schlüssel aus Großbuchstaben, Ziffern und Unterstrich (3 bis 40 Zeichen). Steht in Dispatch-Metadaten und Logs und ändert sich nie. Ergänzt gegenüber ADR-0028"
+        },
+        {
+          "name": "Status",
+          "type": "singleSelect",
+          "choices": [
+            "Entwurf",
+            "Test",
+            "Aktiv",
+            "Pausiert",
+            "Beendet"
+          ],
+          "note": "Gewählt wird nur bei „Aktiv“; „Test“ nur mit Testdaten-Leads (CHANGE-RULES)"
+        },
+        {
+          "name": "Ziel",
+          "type": "multilineText",
+          "note": "Was die Kampagne erreichen soll, ein Satz. Ergänzt gegenüber ADR-0028"
+        },
+        {
+          "name": "Produkt",
+          "type": "multilineText",
+          "note": "Was verkauft wird, zwei Sätze. Kommt in den Kampagnen-Block der Agentin, weil der Basis-Prompt kein Produkt mehr nennt. Keine Preise. Ergänzt gegenüber ADR-0028"
+        },
+        {
+          "name": "Verantwortlich",
+          "type": "singleLineText",
+          "note": "Ansprechperson für die Kampagne. Ergänzt gegenüber ADR-0028"
+        },
+        {
+          "name": "Start",
+          "type": "date",
+          "note": "Erster Tag, an dem gewählt werden darf"
+        },
+        {
+          "name": "Ende",
+          "type": "date",
+          "note": "Letzter Tag; leer = offen"
+        },
+        {
+          "name": "Priorität",
+          "type": "number",
+          "note": "Ganze Zahl, 1 = zuerst. Entscheidet, in welche Kampagne ein Lead kommt, der zu mehreren passt (ADR-0028, Entscheidung 6)"
+        },
+        {
+          "name": "Anteil Leitungen %",
+          "type": "number",
+          "note": "0 bis 100; Anteil der gleichzeitigen Anrufe (`Config.max_parallel_calls`). Leer = keine eigene Grenze"
+        },
+        {
+          "name": "Tageslimit Anrufe",
+          "type": "number",
+          "note": "Höchstens so viele Wählversuche je Tag. Leer = keine eigene Grenze"
+        },
+        {
+          "name": "Rechtsgrundlage",
+          "type": "singleSelect",
+          "choices": [
+            "uwg7_b2b_presumed_consent_job_ad"
+          ],
+          "note": "Gleiche Werte wie `Leads.Rechtsgrundlage`. Leer = es wird nicht gewählt. Ein neuer Wert braucht eine Entscheidung des Owners (#229)"
+        },
+        {
+          "name": "Inbound-Bezug",
+          "type": "multilineText",
+          "note": "Worauf sich die Agentin bei einem Rückruf bezieht (#214). Ergänzt gegenüber ADR-0028"
+        },
+        {
+          "name": "Inbound-Hinweise",
+          "type": "multilineText",
+          "note": "Eine Zeile je Hinweis für eingehende Anrufe (#214). Ergänzt gegenüber ADR-0028"
+        },
+        {
+          "name": "Läuft gerade",
+          "type": "formula",
+          "formula": "IF(AND({Status} = 'Aktiv', {Start}, {Start} <= TODAY(), OR(NOT({Ende}), {Ende} >= TODAY())), 'ja', 'nein')",
+          "note": "Nur Anzeige. n8n rechnet selbst mit `Config.timezone`. Formel ist ein Entwurf und wird beim Anlegen geprüft"
+        },
+        {
+          "name": "Testdaten",
+          "type": "checkbox",
+          "note": "Wie in den anderen Tabellen"
+        },
+        {
+          "name": "Notiz",
+          "type": "multilineText",
+          "note": "Frei, für das Team"
+        }
+      ]
+    },
+    {
+      "name": "Leitfäden",
+      "zweck": "Wie die Agentin in einer Kampagne vorgeht; ersetzt die Strategien im Code",
+      "schreibt": "Owner (Wortlaut, ADR-0022); Import (#245)",
+      "fields": [
+        {
+          "name": "Leitfaden",
+          "type": "singleLineText",
+          "primary": true,
+          "note": "Name, zum Beispiel „Multiposting – Indeed“"
+        },
+        {
+          "name": "Einsatz",
+          "type": "singleSelect",
+          "choices": [
+            "standard",
+            "indeed",
+            "stepstone",
+            "jobboerse",
+            "regional",
+            "karriereseite",
+            "mehrere_quellen"
+          ],
+          "note": "Für welchen Fall der Leitfaden gilt. Entspricht den sieben heutigen Strategien; „standard“ gilt, wenn kein anderer passt. Steht in ADR-0028 als „Portal (optional)“; die heutige Auswahl hängt aber auch an Karriereseite und mehreren Quellen"
+        },
+        {
+          "name": "Ziel",
+          "type": "multilineText",
+          "note": "Heute `Strategy.objective`"
+        },
+        {
+          "name": "Einstieg",
+          "type": "multilineText",
+          "note": "Heute `Strategy.opening_angle`. KI-Offenlegung und Marke kommen weiter aus dem Basis-Prompt"
+        },
+        {
+          "name": "Fragen",
+          "type": "multilineText",
+          "note": "Eine Frage je Zeile. Heute `Strategy.questions`"
+        },
+        {
+          "name": "Positionierung",
+          "type": "multilineText",
+          "note": "Heute `Strategy.positioning`"
+        },
+        {
+          "name": "Einwände",
+          "type": "multilineText",
+          "note": "Eine Zeile je Einwand: `Einwand => Antwort`. Heute `Strategy.objections`"
+        },
+        {
+          "name": "Verboten",
+          "type": "multilineText",
+          "note": "Eine Zeile je Verbot. Die vier Verbote für alle Leitfäden (`COMMON_PROHIBITED`) bleiben im Code"
+        },
+        {
+          "name": "Rabatt-Modus",
+          "type": "singleSelect",
+          "choices": [
+            "nie_als_einstieg",
+            "aktion_darf_genannt_werden"
+          ],
+          "note": "„nie_als_einstieg“ ist die heutige Regel (AGENTS.md §5). Der zweite Wert ist erst nutzbar, wenn der Owner ihn freigibt (#229)"
+        },
+        {
+          "name": "Version",
+          "type": "singleLineText",
+          "note": "Zum Beispiel `2026-12-09.1`. Wird am Anruf festgehalten (`Anrufe.Strategie`, `Anrufe.Prompt-Version`)"
+        },
+        {
+          "name": "Status",
+          "type": "singleSelect",
+          "choices": [
+            "Entwurf",
+            "Test",
+            "Aktiv",
+            "Archiv"
+          ],
+          "note": "Nur „Aktiv“ geht an echte Anrufe. Änderung = Prompt-Änderung (CHANGE-RULES)"
+        },
+        {
+          "name": "Freigegeben am",
+          "type": "date",
+          "note": "Tag der Freigabe durch den Owner"
+        },
+        {
+          "name": "Freigegeben von",
+          "type": "singleLineText",
+          "note": "Wer freigegeben hat"
+        }
+      ]
+    },
+    {
+      "name": "Lead-Regeln",
+      "zweck": "Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen Werte in `lead-core.js`",
+      "schreibt": "Owner (Airtable-Interface); Voice Control schaltet Scraping (#217, #221); Import (#245)",
+      "fields": [
+        {
+          "name": "Regel",
+          "type": "singleLineText",
+          "primary": true,
+          "note": "Name der Regel"
+        },
+        {
+          "name": "Aktiv",
+          "type": "checkbox",
+          "note": "Nur aktive Regeln werden angewendet"
+        },
+        {
+          "name": "Quellen",
+          "type": "multipleSelects",
+          "choices": [
+            "stellenanzeigen",
+            "stepstone",
+            "indeed"
+          ],
+          "note": "Gleiche Werte wie `Quell-Läufe.Quelle` und `SOURCES` in `lead-core.js`"
+        },
+        {
+          "name": "Suchbegriffe",
+          "type": "multilineText",
+          "note": "Ein Begriff je Zeile. Leer = Berufsfilter aus dem Quelltext"
+        },
+        {
+          "name": "Region",
+          "type": "singleLineText",
+          "note": "Zum Beispiel „bundesweit“"
+        },
+        {
+          "name": "Anzeige Alter von Tage",
+          "type": "number",
+          "note": "Heute 0"
+        },
+        {
+          "name": "Anzeige Alter bis Tage",
+          "type": "number",
+          "note": "Heute 30 (`MAX_DATA_AGE_DAYS`)"
+        },
+        {
+          "name": "Firmengröße von",
+          "type": "number",
+          "note": "Heute 10 (`SIZE_MIN`)"
+        },
+        {
+          "name": "Firmengröße bis",
+          "type": "number",
+          "note": "Heute 249 (`SIZE_MAX`)"
+        },
+        {
+          "name": "Max Anzeigen je Firma",
+          "type": "number",
+          "note": "Heute 9 (`MAX_POSTINGS_PER_COMPANY`)"
+        },
+        {
+          "name": "Zusätzliche Ausschlüsse",
+          "type": "multilineText",
+          "note": "Ein Ausschluss je Zeile. Die harten Ausschlüsse und die Sperrliste bleiben für alle Kampagnen gleich im Code"
+        },
+        {
+          "name": "Scraping aktiv",
+          "type": "checkbox",
+          "note": "Aus = für diese Regel wird nichts abgerufen"
+        },
+        {
+          "name": "Limit Anzeigen je Lauf",
+          "type": "number",
+          "note": "Obergrenze je Abruf"
+        },
+        {
+          "name": "Kostendeckel USD je Lauf",
+          "type": "currency",
+          "note": "Wie `Quell-Läufe.Kostendeckel USD`"
+        },
+        {
+          "name": "Kostendeckel USD je Monat",
+          "type": "currency",
+          "note": "Summe aller Läufe der Regel im Kalendermonat"
+        },
+        {
+          "name": "Zeitplan",
+          "type": "singleSelect",
+          "choices": [
+            "manuell",
+            "taeglich",
+            "woechentlich"
+          ],
+          "note": "Wann abgerufen wird"
+        },
+        {
+          "name": "Notiz",
+          "type": "multilineText",
+          "note": "Frei, für das Team"
+        }
+      ]
+    },
+    {
+      "name": "Aktionen",
+      "zweck": "Benannte Rabatte mit Zeitraum (ADR-0028, Entscheidung 7)",
+      "schreibt": "Owner (Airtable-Interface); Import (#245)",
+      "fields": [
+        {
+          "name": "Aktion",
+          "type": "singleLineText",
+          "primary": true,
+          "note": "Name, zum Beispiel „Weihnachtsrabatt“"
+        },
+        {
+          "name": "Aktiv",
+          "type": "checkbox",
+          "note": "Aus = Aktion gilt nicht, auch im Zeitraum"
+        },
+        {
+          "name": "Info für die Agentin",
+          "type": "multilineText",
+          "note": "Was die Agentin zur Aktion sagen darf. Keine Preise; die rechnet n8n"
+        },
+        {
+          "name": "Prozent",
+          "type": "number",
+          "note": "Ganze Zahl: 10 = 10 %, wie in `Config`. Anders als `Angebote.Rabatt` (dort Bruch). Der Deckel in `Config` gilt weiter; mehr als 10 % ist nicht entschieden (#229)"
+        },
+        {
+          "name": "Art",
+          "type": "singleSelect",
+          "choices": [
+            "verhandlungsrabatt_bis",
+            "fester_aktionsrabatt"
+          ],
+          "note": "„bis“ = Obergrenze, über die die Agentin verhandeln darf; „fest“ = gilt für jedes Angebot im Zeitraum"
+        },
+        {
+          "name": "Gültig von",
+          "type": "date",
+          "note": "Erster Tag"
+        },
+        {
+          "name": "Gültig bis",
+          "type": "date",
+          "note": "Letzter Tag. Ein Angebot gilt höchstens bis hierhin"
+        },
+        {
+          "name": "Gilt für",
+          "type": "singleSelect",
+          "choices": [
+            "kampagne",
+            "portal",
+            "kanal_art",
+            "kanal",
+            "angebot"
+          ],
+          "note": "Ebene. Bei mehreren passenden Aktionen gewinnt die speziellste: angebot, kanal, kanal_art, portal, kampagne"
+        },
+        {
+          "name": "Portal",
+          "type": "singleLineText",
+          "note": "Nur bei „portal“: Wert wie in `Leads.Quelle Portal`"
+        },
+        {
+          "name": "Kanal-Art",
+          "type": "singleSelect",
+          "choices": [
+            "Basis",
+            "Jobbörse",
+            "Social Media",
+            "Programmatic",
+            "Regional",
+            "Fachportal",
+            "Bundle"
+          ],
+          "note": "Nur bei „kanal_art“: gleiche Werte wie `Kanäle.Art`"
+        },
+        {
+          "name": "Priorität",
+          "type": "number",
+          "note": "Ganze Zahl, 1 = zuerst; entscheidet bei gleicher Ebene"
+        },
+        {
+          "name": "Notiz",
+          "type": "multilineText",
+          "note": "Frei, für das Team"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "Leitfäden",
+      "field": "Kampagne",
+      "to": "Kampagnen",
+      "inverse": "Leitfäden",
+      "note": "Genau eine Kampagne je Leitfaden"
+    },
+    {
+      "from": "Lead-Regeln",
+      "field": "Kampagne",
+      "to": "Kampagnen",
+      "inverse": "Lead-Regeln",
+      "note": "Genau eine Kampagne je Regel"
+    },
+    {
+      "from": "Aktionen",
+      "field": "Kampagne",
+      "to": "Kampagnen",
+      "inverse": "Aktionen",
+      "note": "Genau eine Kampagne je Aktion"
+    },
+    {
+      "from": "Aktionen",
+      "field": "Kanäle",
+      "to": "Kanäle",
+      "inverse": "Aktionen",
+      "note": "Nur bei „kanal“"
+    },
+    {
+      "from": "Aktionen",
+      "field": "Pakete",
+      "to": "Pakete",
+      "inverse": "Aktionen",
+      "note": "Nur bei „angebot“. Annahme: „einzelnes Angebot“ meint ein einzelnes Paket"
+    },
+    {
+      "from": "Leads",
+      "field": "Kampagne",
+      "to": "Kampagnen",
+      "inverse": "Leads",
+      "note": "Genau eine Kampagne je Lead (Entscheidung 6). Leer bei den heutigen 59 Leads bis #215"
+    },
+    {
+      "from": "Anrufe",
+      "field": "Kampagne",
+      "to": "Kampagnen",
+      "inverse": "Anrufe",
+      "note": "Vom Dispatcher beim Wählen gesetzt (#212)"
+    },
+    {
+      "from": "Angebote",
+      "field": "Kampagne",
+      "to": "Kampagnen",
+      "inverse": "Angebote",
+      "note": "Von `create_offer` gesetzt (#213)"
+    },
+    {
+      "from": "Angebote",
+      "field": "Aktion",
+      "to": "Aktionen",
+      "inverse": "Angebote",
+      "note": "Die Aktion, die den Rabatt begründet (#213)"
+    },
+    {
+      "from": "Quell-Läufe",
+      "field": "Kampagne",
+      "to": "Kampagnen",
+      "inverse": "Quell-Läufe",
+      "note": "Für welche Kampagne abgerufen wurde (#217)"
+    }
+  ],
+  "uebernahme_strategien": {
+    "default_v1": "standard",
+    "indeed_v1": "indeed",
+    "stepstone_v1": "stepstone",
+    "jobboard_generic_v1": "jobboerse",
+    "regional_v1": "regional",
+    "career_page_v1": "karriereseite",
+    "multi_source_v1": "mehrere_quellen"
+  }
+}
