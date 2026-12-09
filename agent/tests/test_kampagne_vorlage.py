@@ -46,6 +46,10 @@ def _is_type(value: Any, name: str) -> bool:
 def unknown_keywords(schema: dict[str, Any]) -> set[str]:
     """Alle Schlüsselwörter im ganzen Schema, die ``errors`` nicht auswertet."""
     found = set(schema) - KNOWN
+    for early in ("$ref", "anyOf"):  # dort kehrt ``errors`` früh zurück
+        if early in schema:
+            found |= set(schema) - {early, "title", "description"}
+            break
     for name in ("properties", "$defs"):
         for sub in schema.get(name, {}).values():
             found |= unknown_keywords(sub)
@@ -111,6 +115,9 @@ def test_schema_uses_only_keywords_the_checker_knows() -> None:
     assert unknown_keywords(hidden) == {"format"}
     assert unknown_keywords({"anyOf": [{"type": "null"}, {"not": {}}]}) == {"not"}
     assert unknown_keywords({"$defs": {"x": {"properties": {"y": {"oneOf": []}}}}}) == {"oneOf"}
+    # neben ``$ref`` und ``anyOf`` wertet ``errors`` nichts weiter aus
+    assert unknown_keywords({"$ref": "#/$defs/datum", "minLength": 3}) == {"minLength"}
+    assert unknown_keywords({"anyOf": [{"type": "null"}], "type": "string"}) == {"type"}
 
 
 def test_template_matches_schema() -> None:
@@ -128,6 +135,8 @@ def test_every_object_is_closed_and_fully_required() -> None:
             walk(sub, f"{path}.{key}")
         if isinstance(schema.get("items"), dict):
             walk(schema["items"], f"{path}[]")
+        for i, sub in enumerate(schema.get("anyOf", [])):
+            walk(sub, f"{path}|{i}")
 
     walk(SCHEMA, "$")
     for name, sub in SCHEMA["$defs"].items():
