@@ -43,6 +43,19 @@ def _is_type(value: Any, name: str) -> bool:
     return isinstance(value, TYPES[name])
 
 
+def unknown_keywords(schema: dict[str, Any]) -> set[str]:
+    """Alle Schlüsselwörter im ganzen Schema, die ``errors`` nicht auswertet."""
+    found = set(schema) - KNOWN
+    for name in ("properties", "$defs"):
+        for sub in schema.get(name, {}).values():
+            found |= unknown_keywords(sub)
+    for sub in schema.get("anyOf", []):
+        found |= unknown_keywords(sub)
+    if isinstance(schema.get("items"), dict):
+        found |= unknown_keywords(schema["items"])
+    return found
+
+
 def _same(a: Any, b: Any) -> bool:
     """Gleichheit wie in JSON: ``0`` ist nicht ``false``, ``1`` ist nicht ``true``."""
     return isinstance(a, bool) == isinstance(b, bool) and a == b
@@ -88,6 +101,16 @@ def errors(value: Any, schema: dict[str, Any], path: str = "$") -> list[str]:
             if key in value:
                 out += errors(value[key], sub, f"{path}.{key}")
     return out
+
+
+def test_schema_uses_only_keywords_the_checker_knows() -> None:
+    """Auch dort, wo die Vorlage nicht hinkommt: leere Listen, weitere ``anyOf``-Varianten."""
+    assert unknown_keywords(SCHEMA) == set()
+    hidden = {"type": "array", "items": {"type": "string", "format": "date"}}
+    assert errors([], hidden) == []  # die leere Liste erreicht ``items`` nicht
+    assert unknown_keywords(hidden) == {"format"}
+    assert unknown_keywords({"anyOf": [{"type": "null"}, {"not": {}}]}) == {"not"}
+    assert unknown_keywords({"$defs": {"x": {"properties": {"y": {"oneOf": []}}}}}) == {"oneOf"}
 
 
 def test_template_matches_schema() -> None:
