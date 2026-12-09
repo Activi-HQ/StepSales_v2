@@ -41,6 +41,11 @@ def _is_type(value: Any, name: str) -> bool:
     return isinstance(value, TYPES[name])
 
 
+def _same(a: Any, b: Any) -> bool:
+    """Gleichheit wie in JSON: ``0`` ist nicht ``false``, ``1`` ist nicht ``true``."""
+    return isinstance(a, bool) == isinstance(b, bool) and a == b
+
+
 def errors(value: Any, schema: dict[str, Any], path: str = "$") -> list[str]:
     unknown = set(schema) - KNOWN
     assert not unknown, f"Schlüsselwort im Schema nicht geprüft: {unknown}"
@@ -51,9 +56,9 @@ def errors(value: Any, schema: dict[str, Any], path: str = "$") -> list[str]:
             return [f"{path}: passt zu keiner Variante"]
         return []
     out: list[str] = []
-    if "const" in schema and value != schema["const"]:
+    if "const" in schema and not _same(value, schema["const"]):
         out.append(f"{path}: muss {schema['const']!r} sein")
-    if "enum" in schema and value not in schema["enum"]:
+    if "enum" in schema and not any(_same(value, allowed) for allowed in schema["enum"]):
         out.append(f"{path}: {value!r} nicht erlaubt")
     if "type" in schema:
         names = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
@@ -109,6 +114,8 @@ def test_every_object_is_closed_and_fully_required() -> None:
     [
         (("kampagne", "status"), "Aktiv"),  # Import legt nie eine aktive Kampagne an
         (("lead_regel", "scraping", "aktiv"), True),  # Import startet nie ein Scraping
+        (("lead_regel", "scraping", "aktiv"), 0),  # 0 ist in JSON nicht false
+        (("mails", "eigene_vorlagen"), 1),  # 1 ist in JSON nicht true
         (("auftritt", "anzeigenummer"), "030 1234567"),  # nur E.164
         (("aktionen", 0, "prozent"), 120),
         (("kampagne", "start"), "11.01.2027"),
