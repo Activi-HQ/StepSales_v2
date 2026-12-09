@@ -59,6 +59,7 @@ Denis will verschiedene Kampagnen verkaufen, ohne je Kampagne einen neuen Agent 
 - Was ist der „Jahresvertrag“?
 - Rechtsgrundlage für Kampagne 2 (Anzeigen, die 60 bis 90 Tage alt sind). ADR-0014 F1 stützt sich auf eine aktuelle Anzeige.
 - Darf Rabatt je Kampagne der Aufhänger sein? `AGENTS.md` §5 sagt heute „nie Rabatt als Einstieg“.
+- Rufnummern getrennt je Projekt (Denis, 17:58 Uhr, #243). Offen ist, ob „Projekt“ eine Kampagne oder ein eigenes Projekt neben StepSales meint; heute gibt es eine `Config.anzeigenummer` und einen Outbound-Trunk.
 
 ## Konsequenzen
 

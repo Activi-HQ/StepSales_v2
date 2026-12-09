@@ -2,7 +2,7 @@
 
 - **Status:** Akzeptiert für die Punkte unter „Entschieden“ (Denis, Chat 2026-12-09). Die Technik unter „Vorschlag“ ist nicht entschieden. Ergänzt ADR-0019.
 - **Datum:** 2026-12-09
-- **Issue:** #207 (Epic), #208 (dieses ADR), Umsetzung in #217, #220 bis #223, #233
+- **Issue:** #207 (Epic), #208 (dieses ADR), Umsetzung in #217, #220 bis #223, #233; Handbuch für Nutzer in #237
 
 ## Kontext
 
@@ -14,7 +14,7 @@ Denis will Kampagnen, Zeiträume, Lead-Regeln, Scraping und Alerts per Klick ver
 
 1. **Inhalte** (Kampagnen, Leitfäden, Lead-Regeln, Aktionen, Leads) werden über ein **Airtable-Interface** gepflegt (17:23 Uhr).
 2. **Steuerung über alle Systeme** läuft über „Voice Control“, nicht über Airtable, weil sich die anderen Systeme dort schwer einbinden lassen (17:23 Uhr).
-3. Claude liest „Voice Control“ als das Dashboard `vc.activi.io` und hat die Aufteilung so vorgeschlagen (17:23 Uhr). Denis hat mit „Okay, gut, dann setz es bitte um“ geantwortet (17:38 Uhr). **Sollte mit „Voice Control“ etwas anderes gemeint sein, gilt dieses ADR nicht.**
+3. **„Voice Control“ ist das Dashboard `vc.activi.io`,** keine Sprachsteuerung. Claude hatte den Begriff zuerst als Sprachsteuerung gelesen (Missverständnis, 17:01 Uhr); Denis hat die Bedeutung um 17:58 Uhr bestätigt.
 
 ## Vorschlag (Claude, mit dem Bau zu bestätigen)
 
