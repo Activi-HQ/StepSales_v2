@@ -134,6 +134,9 @@ def test_wiring(src: str) -> None:
         "findLead",
         "findCall",
         "decide",
+        "recheckCall",
+        "recheckLead",
+        "confirmFresh",
         "leadPayload",
         "updateLead",
         "refill",
@@ -142,3 +145,31 @@ def test_wiring(src: str) -> None:
     ]
     pos = [chain.index(f".to({n})") for n in order]
     assert pos == sorted(pos)
+
+
+def _confirm(src: str, leads: list[dict[str, Any]], calls: list[dict[str, Any]]) -> Any:
+    decided = {"lead": {"id": LEAD, "Wählbar": False}, "call": {"id": "recCALL1"}}
+    return run_node(
+        extract_js(src, "Confirm still open"),
+        nodes={
+            "Check event": [{"room": ROOM}],
+            "Decide": [decided],
+            "Re-check lead": leads,
+            "Re-check call": calls,
+        },
+    )
+
+
+def test_confirm_writes_when_still_open(src: str) -> None:
+    out = _confirm(src, [{"id": LEAD, "Reservierung": ROOM}], [{"id": "recCALL1", "Call-ID": ROOM}])
+    assert out[0]["json"]["lead"]["id"] == LEAD
+
+
+def test_confirm_skips_late_outcome(src: str) -> None:
+    """Graphify PR #202: Ergebnis kam nach „Decide“ an – nicht als failed überschreiben."""
+    late = [{"id": "recCALL1", "Call-ID": ROOM, "Ergebnis": "interested"}]
+    assert _confirm(src, [{"id": LEAD, "Reservierung": ROOM}], late) == []
+
+
+def test_confirm_skips_released_lead(src: str) -> None:
+    assert _confirm(src, [{}], [{"id": "recCALL1", "Call-ID": ROOM}]) == []

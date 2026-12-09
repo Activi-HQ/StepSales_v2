@@ -157,6 +157,56 @@ return [{ json: {
   output: [{ json: { lead: { id: 'recTESTLEAD000001' }, call: { id: 'recCALL0000000001' } } }]
 });
 
+// Graphify-Befund PR #202: log_call_outcome kann zwischen „Find call“ und dem Schreiben noch ankommen.
+// Deshalb direkt vor dem Schreiben noch einmal lesen. Airtable kennt kein bedingtes Schreiben; das Fenster
+// schrumpft damit auf die Dauer eines Schreibzugriffs (unter einer Sekunde, nach 15 s Karenz).
+const recheckCall = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Re-check call',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("{Call-ID}='{{ $('Check event').first().json.room }}'"), options: { fields: ['Call-ID', 'Ergebnis'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCALL0000000001', 'Call-ID': 'call-TESTLEAD000001-abc123' } }]
+});
+
+const recheckLead = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Re-check lead',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: expr("AND({Reservierung}='{{ $('Check event').first().json.room }}', IS_AFTER({Reserviert bis}, NOW()))"), options: { fields: ['Reservierung', 'Reserviert bis'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTLEAD000001', Reservierung: 'call-TESTLEAD000001-abc123' } }]
+});
+
+const confirmFresh = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Confirm still open',
+    notes: 'Schreibt nur, wenn auch nach dem erneuten Lesen kein Ergebnis da ist und der Lead noch diese Reservierung trägt.',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const room = $('Check event').first().json.room;
+const d = $('Decide').first().json;
+const lead = $('Re-check lead').all().map((i) => flat(i.json)).find((r) => r.id === d.lead.id && r['Reservierung'] === room);
+if (!lead) return [];
+const call = $('Re-check call').all().map((i) => flat(i.json)).find((r) => r.id && r['Call-ID'] === room);
+if (call && call['Ergebnis']) return [];
+return [{ json: d }];`
+    }
+  },
+  output: [{ json: { lead: { id: 'recTESTLEAD000001' }, call: { id: 'recCALL0000000001' } } }]
+});
+
 const callPayload = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -217,6 +267,9 @@ export default workflow('stepsales-livekit-ereignisse', 'StepSales – LiveKit-E
   .to(findLead)
   .to(findCall)
   .to(decide)
+  .to(recheckCall)
+  .to(recheckLead)
+  .to(confirmFresh)
   .to(leadPayload)
   .to(updateLead)
   .to(refill)

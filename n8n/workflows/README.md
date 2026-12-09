@@ -150,7 +150,7 @@ Neuer Workflow „StepSales – LiveKit-Ereignisse“ (`src/livekit-ereignisse.t
 2. „Hash body“ bildet den SHA-256 des Rohtexts; „Check event“ lässt nur `room_finished` zu Räumen `call-<Lead>-<Kennung>` durch (Simulationen und andere Räume: nichts).
 3. „Verify signature“ prüft das JWT (HS256, gleiche Credential wie der Dispatcher), „Check signature“ vergleicht den Claim `sha256` mit der Prüfsumme.
 4. 15 Sekunden warten, damit ein gerade laufendes `log_call_outcome` fertig wird.
-5. Trägt der Lead noch genau diese `Reservierung` und hat der Anruf kein `Ergebnis`: `Reserviert bis` leeren, `Wählbar = false`, `Fehlernotiz`; Anruf `failed`. Dann den Dispatcher starten (wie „Outcome: refill lines“).
+5. Trägt der Lead noch genau diese `Reservierung` und hat der Anruf kein `Ergebnis`: `Reserviert bis` leeren, `Wählbar = false`, `Fehlernotiz`; Anruf `failed`. Dann den Dispatcher starten (wie „Outcome: refill lines“). Direkt vor dem Schreiben werden Anruf und Lead noch einmal gelesen („Confirm still open“), damit ein spät angekommenes Ergebnis nicht als `failed` überschrieben wird (Graphify, PR #202). Ein Restfenster von unter einer Sekunde bleibt, weil Airtable kein bedingtes Schreiben kennt.
 6. Mit Ergebnis ist die Reservierung schon weg: nichts zu tun.
 
 Geprüft: `agent/tests/test_n8n_livekit_ereignisse.py`; `validate_workflow` (n8n-MCP) gültig.
