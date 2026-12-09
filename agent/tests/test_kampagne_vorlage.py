@@ -1,0 +1,141 @@
+"""Kampagnen-Aufnahme (#244): Die Vorlage erfüllt das Schema, und das Schema lehnt Gefährliches ab.
+
+Bewusst ohne Zusatzpaket: Der kleine Prüfer unten kann nur die Schlüsselwörter, die
+``docs/kampagnen/kampagne.schema.json`` benutzt. Ein unbekanntes Schlüsselwort lässt den Test
+scheitern.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+DIR = Path(__file__).resolve().parents[2] / "docs" / "kampagnen"
+SCHEMA = json.loads((DIR / "kampagne.schema.json").read_text(encoding="utf-8"))
+TEMPLATE = json.loads((DIR / "kampagne.vorlage.json").read_text(encoding="utf-8"))
+
+KNOWN = {
+    "$schema", "$id", "$defs", "$ref", "title", "description", "type", "const", "enum", "anyOf",
+    "required", "properties", "additionalProperties", "items", "minItems", "maxItems",
+    "minLength", "maxLength", "minimum", "maximum", "pattern",
+}  # fmt: skip
+TYPES: dict[str, tuple[type, ...]] = {
+    "object": (dict,),
+    "array": (list,),
+    "string": (str,),
+    "integer": (int,),
+    "number": (int, float),
+    "boolean": (bool,),
+    "null": (type(None),),
+}
+
+
+def _is_type(value: Any, name: str) -> bool:
+    if name in ("integer", "number") and isinstance(value, bool):
+        return False
+    return isinstance(value, TYPES[name])
+
+
+def errors(value: Any, schema: dict[str, Any], path: str = "$") -> list[str]:
+    unknown = set(schema) - KNOWN
+    assert not unknown, f"Schlüsselwort im Schema nicht geprüft: {unknown}"
+    if "$ref" in schema:
+        return errors(value, SCHEMA["$defs"][schema["$ref"].rsplit("/", 1)[1]], path)
+    if "anyOf" in schema:
+        if all(errors(value, option, path) for option in schema["anyOf"]):
+            return [f"{path}: passt zu keiner Variante"]
+        return []
+    out: list[str] = []
+    if "const" in schema and value != schema["const"]:
+        out.append(f"{path}: muss {schema['const']!r} sein")
+    if "enum" in schema and value not in schema["enum"]:
+        out.append(f"{path}: {value!r} nicht erlaubt")
+    if "type" in schema:
+        names = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
+        if not any(_is_type(value, n) for n in names):
+            return [*out, f"{path}: Typ {type(value).__name__} statt {names}"]
+    if isinstance(value, str):
+        if len(value) < schema.get("minLength", 0) or len(value) > schema.get("maxLength", 10**9):
+            out.append(f"{path}: Länge {len(value)}")
+        if "pattern" in schema and not re.search(schema["pattern"], value):
+            out.append(f"{path}: Muster passt nicht")
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if value < schema.get("minimum", value) or value > schema.get("maximum", value):
+            out.append(f"{path}: Wert {value} außerhalb der Grenzen")
+    if isinstance(value, list):
+        if len(value) < schema.get("minItems", 0) or len(value) > schema.get("maxItems", 10**9):
+            out.append(f"{path}: Anzahl {len(value)}")
+        for i, item in enumerate(value):
+            out += errors(item, schema.get("items", {}), f"{path}[{i}]")
+    if isinstance(value, dict):
+        props = schema.get("properties", {})
+        out += [f"{path}.{k}: fehlt" for k in schema.get("required", []) if k not in value]
+        if schema.get("additionalProperties") is False:
+            out += [f"{path}.{k}: unbekanntes Feld" for k in value if k not in props]
+        for key, sub in props.items():
+            if key in value:
+                out += errors(value[key], sub, f"{path}.{key}")
+    return out
+
+
+def test_template_matches_schema() -> None:
+    assert errors(TEMPLATE, SCHEMA) == []
+
+
+def test_every_object_is_closed_and_fully_required() -> None:
+    """Jedes Objekt verbietet unbekannte Felder und verlangt alle bekannten Felder."""
+
+    def walk(schema: dict[str, Any], path: str) -> None:
+        if schema.get("type") == "object":
+            assert schema.get("additionalProperties") is False, path
+            assert sorted(schema.get("required", [])) == sorted(schema.get("properties", {})), path
+        for key, sub in schema.get("properties", {}).items():
+            walk(sub, f"{path}.{key}")
+        if isinstance(schema.get("items"), dict):
+            walk(schema["items"], f"{path}[]")
+
+    walk(SCHEMA, "$")
+    for name, sub in SCHEMA["$defs"].items():
+        walk(sub, f"$defs.{name}")
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (("kampagne", "status"), "Aktiv"),  # Import legt nie eine aktive Kampagne an
+        (("lead_regel", "scraping", "aktiv"), True),  # Import startet nie ein Scraping
+        (("auftritt", "anzeigenummer"), "030 1234567"),  # nur E.164
+        (("aktionen", 0, "prozent"), 120),
+        (("kampagne", "start"), "11.01.2027"),
+        (("leitfaeden",), []),  # ohne Leitfaden keine Kampagne
+        (("kampagne", "id"), "klein geschrieben"),
+    ],
+)
+def test_schema_rejects(path: tuple[Any, ...], value: Any) -> None:
+    data = copy.deepcopy(TEMPLATE)
+    target = data
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+    assert errors(data, SCHEMA), path
+
+
+def test_schema_rejects_unknown_and_missing_fields() -> None:
+    extra = copy.deepcopy(TEMPLATE)
+    extra["auftritt"]["bankverbindung"] = "nie hier"
+    assert errors(extra, SCHEMA)
+    missing = copy.deepcopy(TEMPLATE)
+    del missing["tests"]["freigabe_durch"]
+    assert errors(missing, SCHEMA)
+
+
+def test_template_holds_no_real_contact_data() -> None:
+    """Die Vorlage ist fiktiv: keine Rufnummer, keine Mail-Adresse (AGENTS.md §7)."""
+    text = json.dumps(TEMPLATE, ensure_ascii=False)
+    assert "@" not in text
+    assert not re.search(r"\+\d{7,}", text)
