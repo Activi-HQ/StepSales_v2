@@ -29,7 +29,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 
 \* n8n akzeptiert einen Error-Workflow erst, wenn er veröffentlicht ist. Das Verknüpfen ist deshalb Teil der Aktivierung (Schritt 4 unten).
 
-Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan; seit 2026-12-06 Team-Tarif mit 100.000 Aufrufen je Workspace und Monat, geteilt mit den anderen Bases des Workspace, #150); die tatsächlichen Anrufzeiten steuert `Config.call_window_*` im Gate.
+Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan; seit 2026-12-06 Team-Tarif mit 100.000 Aufrufen je Workspace und Monat, geteilt mit den anderen Bases des Workspace, #150); die tatsächlichen Anrufzeiten steuert `Config.call_window_*` im Gate. Was jeder Lauf an Aufrufen kostet und was das im Monat ergibt, steht in [`docs/runbooks/airtable-api-verbrauch.md`](../../docs/runbooks/airtable-api-verbrauch.md) (#226). Wer einen Airtable-Node oder einen Zeitplan ändert, zieht dort die Zählung nach (`agent/tests/airtable_calls.py`); ein Test erinnert daran.
 
 ## Konfiguration
 
