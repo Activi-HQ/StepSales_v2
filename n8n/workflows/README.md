@@ -960,6 +960,18 @@ Freigabe des Owners im Chat, 15:01 Uhr, für Anlegen, Zähllauf und die folgende
 
 Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `lead-core`. Ein Schreiblauf zählt selbst noch einmal (wieder bis zu 4 Credits) und liest dann entsprechend weniger.
 
+## Stand in n8n: Lead-Workflows auf `main` `6291dbd` (2026-12-10, #299)
+
+Freigabe von Adel im Chat („bestätige 1–3“). In n8n nur den Code der Code-Nodes ersetzt und bei Apify ein Feld in „Firmen lesen“ ergänzt. Kein Workflow aktiviert oder ausgeführt, keine Credits verbraucht, nichts in Airtable geschrieben. Vor jeder Änderung geprüft, dass in n8n nichts von Hand geändert war: Der Code in n8n war gleich dem Code eines früheren Commits.
+
+| Workflow | Stand in n8n vorher | Geändert | Version danach | Zeit (Europe/Sarajevo) | Abgleich danach |
+| --- | --- | --- | --- | --- | --- |
+| Lead-Quellen (TheirStack) `sfjTkghxLsk9h4iP` | Code gleich `defd41c` | Töpfe planen, Läufe vorbereiten, Anzeigen vorbereiten, Anhänge vorbereiten, Budget verteilen, Aufbereiten | `18fa6acc-066f-4832-a232-2d078fe47e48`, inaktiv | 21:11 | Code aller 9 Code-Nodes gleich; abweichend nur die bekannte Notiz |
+| Leads aus Firmen `sxsIozeOtAoN4TBk` | Code gleich `7df0349` | Leads berechnen | `9dc56226-d307-4d98-a5b2-fd82276b51f7`, inaktiv | 21:15 | Code aller 3 Code-Nodes gleich; abweichend nur die Gruppe „Lesen“, die nur in n8n besteht (nicht angefasst) |
+| Lead-Quellen (Apify) `XTKudoj6KRgFuq69` | Code gleich `c6690a5` (Stand vom 2026-12-09; damit kommen auch #275 und #279 nach n8n) | Aufbereiten, Läufe vorbereiten, Anzeigen vorbereiten; „Firmen lesen“ liest jetzt auch `Ausschlüsse` | `140538c7-8a66-44e4-bb5f-dd7aaa035fb7`, inaktiv | 21:20 | Code aller 5 Code-Nodes gleich, Felder von „Firmen lesen“ gleich; abweichend nur Parameter mit Standardwert, die n8n nicht speichert, und die Gruppe „Abruf“ (wie vorher) |
+
+`lead-core` ist in allen drei Workflows jetzt `2026-12-10.9`. „Anzeigentext nachtragen“ (`voEnN7tYhwFYoCVs`) ist archiviert und nicht übernommen.
+
 ## Grundbestand geladen: Stand in n8n und Ergebnis (2026-12-10, #256)
 
 Freigabe des Owners im Chat, 15:01 Uhr („bestätige alle Punkte, keiner soll warten wenn es keine Blocker gibt“, Tippfehler berichtigt). Übersicht je Topf, Feldvergleich und Auffälligkeiten stehen im Ticket #256 (Kommentar von 16:43 Uhr). Keine Firmennamen, Personen oder Nummern.
@@ -972,7 +984,7 @@ Freigabe des Owners im Chat, 15:01 Uhr („bestätige alle Punkte, keiner soll w
 | Leads aus Firmen `sxsIozeOtAoN4TBk` | seit 15:37 Uhr `main` (`lead-core` `2026-12-10.7`, Eligibility `2026-12-10.3`, vorher `2026-12-06.1`), Version `87b736b3-9a55-47d9-b072-0d18120d8ce9`, 14 Nodes, inaktiv | `update_workflow` mit 18 Operationen; Code von „Leads berechnen“ (58.968 Zeichen) Zeichen für Zeichen gleich, Einstellungen, Credentials und Verbindungen nachgelesen. Neu in n8n: „Kampagnen lesen“, „Lead-Regeln lesen“ |
 | Löschfrist Leads `uacEgAhxJw4RBGwt` | seit 16:24 Uhr Stand #297 (`690cd53`); `main` ist seit dem Merge von #305 (16:50 Uhr, `b6d3da2`) einen Schritt weiter. Version `e0d34407-e9c8-4f6b-b01b-f3a2164a30bd`, 13 Nodes, inaktiv, kein Lauf seitdem, `loeschung_aktiv` unverändert `false` | `update_workflow` in einem Aufruf (24 Operationen); Aufbau, Einstellungen der Nodes, Credentials und Verbindungen nachgelesen. Der Code von „Plan deletion“ ist durch Lesen verglichen, nicht über eine Prüfsumme |
 
-„Lead-Quellen (Apify)“ und „Anzeigentext nachtragen“ sind nicht angefasst und laufen mit dem älteren `lead-core`.
+„Lead-Quellen (Apify)“ und „Anzeigentext nachtragen“ sind nicht angefasst und laufen mit dem älteren `lead-core`. Überholt: seit 21:20 Uhr ist Apify auf `main` `6291dbd` (siehe „Stand in n8n: Lead-Workflows auf `main` `6291dbd`“).
 
 **Löschfrist: der Abschnitt darunter ist an einer Stelle überholt.** Dort steht noch, der Workflow laufe in n8n ohne die Erweiterung aus #297; seit 16:24 Uhr hat er sie. Zur selben Zeit hat der Owner in einer anderen Sitzung entschieden, dass der Lauf den Inhalt von `TheirStack Datensatz` und `Hiring-Team (TheirStack)` nicht nach n8n holen soll (#257, Kommentar von 16:26 Uhr; PR #305, gemergt um 16:50 Uhr, Abschnitt „Nachzug“). In n8n steht weiter die Fassung aus #297, die diesen Inhalt lesen würde (in n8n gelesen zwischen 17:26 und 17:27 Uhr: Version unverändert, zuletzt geändert 16:24 Uhr). **Deshalb kein Probelauf von „Löschfrist Leads“, bevor #305 in n8n übernommen ist.** Der Workflow ist inaktiv und seit der Übernahme nicht gelaufen. Auch die Tabelle unter „Stand in n8n: Abgleich mit dem Quelltext“ (#283) zeigt für „Löschfrist Leads“ den Stand vor 16:24 Uhr und führt „Leads aus Firmen“ als nicht verglichen; für diese zwei Workflows gilt dieser Abschnitt. Stand der Daten (16:42 Uhr): 260 Anzeigen tragen einen Datensatz, 117 hängen an einem Lead, 143 nicht; die 143 erfasst die Regel nicht (#153).
 
