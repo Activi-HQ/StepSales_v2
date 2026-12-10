@@ -78,11 +78,14 @@ def test_rule_max_age_controls_data_too_old() -> None:
 
 
 def test_extra_exclusions_only_add() -> None:
+    """Neue Firma: Regel passt wegen des Ausschlusses nicht, also keine Kampagne.
+    Bekannter Lead der Kampagne: blockiert mit excluded_kampagne."""
     r = rule("recKA", **{"Zusätzliche Ausschlüsse": "Muster\n"})
-    assert lead_of([r], **{"Name": "TEST Muster GmbH"})[
-        "skipped"
-    ]  # Lead-Regel passt, schließt aber aus
-    assert "excluded_kampagne" in lead_of([r])["skipped"]
+    assert "Kampagne" not in lead_of([r])
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    upd = build([firma()], [ad()], [existing], [camp("recKA")], [r])["update"][0]
+    assert upd["Eligibility Status"] == "blocked"
+    assert "excluded_kampagne" in upd["Eligibility Gründe"]
 
 
 @pytest.mark.parametrize(
@@ -149,3 +152,28 @@ def test_rule_min_age_blocks_existing_lead() -> None:
     ok = rule("recKA", **{"Anzeige Alter von Tage": 5})
     upd = build([firma()], [ad()], [existing], [camp("recKA")], [ok])["update"][0]
     assert upd["Eligibility Status"] == "eligible"
+
+
+def test_extra_exclusion_moves_company_to_next_campaign() -> None:
+    """Graphify (PR #275): Ausschluss gehört zur Zuordnung; die nächste Kampagne nimmt die Firma."""
+    rules = [rule("recKA", **{"Zusätzliche Ausschlüsse": "Muster"}), rule("recKB")]
+    lead = lead_of(rules, campaigns=[camp("recKA", 1), camp("recKB", 2)])
+    assert lead["Kampagne"] == ["recKB"] and lead["Eligibility Status"] == "eligible"
+
+
+def test_each_exclusion_line_counts() -> None:
+    """Graphify (PR #275): mehrere Zeilen sind einzelne Begriffe, nicht ein Satz."""
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    r = rule("recKA", **{"Zusätzliche Ausschlüsse": "Beispiel\nMuster\nNochwas"})
+    upd = build([firma()], [ad()], [existing], [camp("recKA")], [r])["update"][0]
+    assert "excluded_kampagne" in upd["Eligibility Gründe"]
+
+
+def test_wider_rule_overrides_saved_too_many_postings_flag() -> None:
+    """Graphify (PR #275): weitere Regel hebt das TheirStack-Flag zu_viele_anzeigen auf."""
+    flagged = {"Ausschlüsse": ["zu_viele_anzeigen"]}
+    assert "excluded_zu_viele_anzeigen" in lead_of([], **flagged)["skipped"]
+    lead = lead_of([rule("recKA", **{"Max Anzeigen je Firma": 50})], **flagged)
+    assert lead["Eligibility Status"] == "eligible"
+    same = lead_of([rule("recKA", **{"Max Anzeigen je Firma": 9})], **flagged)
+    assert "excluded_zu_viele_anzeigen" in same["skipped"]

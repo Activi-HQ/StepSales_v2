@@ -433,7 +433,10 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     if (!normPhone(l.phone_from_ad)) reasons.push('no_phone_from_ad');
     if (l.dnc || c.dnc) reasons.push('dnc');
     if (['dnc', 'no_fit', 'closed_lost'].includes(l.status) || l.next_step === 'no_interest') reasons.push('previously_objected');
-    const excl = [...new Set([...(c.exclusions || []), ...detectExclusions(c.name)])];
+    // A rule that allows more postings than the default overrides the saved TheirStack flag
+    // 'zu_viele_anzeigen' (count over 30 days > 9); the count check below then uses the rule (Graphify, #275).
+    const saved = (c.exclusions || []).filter((e) => !(e === 'zu_viele_anzeigen' && rp.maxPostings > MAX_POSTINGS_PER_COMPANY));
+    const excl = [...new Set([...saved, ...detectExclusions(c.name)])];
     for (const e of excl) reasons.push('excluded_' + e);
     if (blocklistHit(c.name, rp.extraExclusions)) reasons.push('excluded_kampagne');
     const count = c.posting_count != null ? c.posting_count : ps.length;
@@ -669,6 +672,8 @@ function ruleFits(rule, postings, now, company) {
   if (!rule || rule['Aktiv'] !== true) return false;
   const rp = ruleParams(rule);
   const c = company || {};
+  // extra exclusions decide the fit too, so the next campaign can take the company (Graphify, #275)
+  if (blocklistHit(c.name, rp.extraExclusions)) return false;
   if ((c.posting_count != null ? c.posting_count : postings.length) > rp.maxPostings) return false;
   const size = parseSize(c.size_hint);
   if (size && (size.max < rp.sizeMin || size.min > rp.sizeMax)) return false;
