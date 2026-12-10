@@ -651,19 +651,20 @@ Offen, bevor ein Workflow damit schreibt: der Auswahlwert `theirstack` in `Firme
 
 ## Quelltext weiter als n8n: Ansprechpartner und Mitarbeiterzahl aus dem Anzeigentext (2026-12-10, #279)
 
-**Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.5`, die Eligibility-Regeln auf `2026-12-10.2`. Die Übernahme braucht ein eigenes „bestätige“.
+**Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.6`, die Eligibility-Regeln auf `2026-12-10.2`. Die Übernahme braucht ein eigenes „bestätige“.
 
 Was neu ist:
 
 - `contactInText(text, firma)` erkennt mehr Formen, weiter nur aus dem Text der Anzeige (ADR-0014 F1):
-  1. Anrede oder Titel nach „Ansprechpartner“, „Kontakt“, „Fragen“, „Rückfragen“, „Auskunft“, auch bis zu zwei Zeilen tiefer.
+  1. Anrede oder Titel nach „Ansprechpartner“, „Kontakt“, „Fragen“, „Rückfragen“, „Auskunft“, auch bis zu zwei Zeilen tiefer. Nach „Kontakt“, „Fragen“, „Rückfragen“ und „Auskunft“ zählt der Name nur im selben Satz, unter einer Überschrift „Kontakt“ oder mit Telefonnummer oder E-Mail-Adresse in den folgenden Zeilen. Sonst würde eine Person, die im Fließtext nur erwähnt wird, zum Ansprechpartner.
   2. Anrede direkt vor einer Telefonnummer in derselben Zeile.
   3. „wenden Sie sich an Vorname Nachname unter …“, „bei Vorname Nachname anrufen: …“, „Ansprechpartnerin, Vorname Nachname, unter …“.
   4. Zeile nur mit „Kontakt“ oder „Ansprechpartner“, darunter Vor- und Nachname ohne Anrede; oder beides in einer Zeile. Zählt nur, wenn in den folgenden Zeilen eine Telefonnummer oder E-Mail-Adresse steht.
+- Jeder Fund wird geprüft; ist der erste kein Name, wird der nächste versucht.
 - Ein Name ohne Anrede braucht Vor- und Nachname. Wörter wie „Recruiting Team“ oder „Personalabteilung“ sind kein Name. Besteht der Fund nur aus Wörtern des Firmennamens, ist es die Firmenzeile und kein Ansprechpartner.
 - `sizeInText(text)` liefert die größte Mitarbeiterzahl, die der Anzeigentext selbst nennt („über 1.100 Mitarbeitern“), sonst `null`. Zahlen über Kunden und Jahreszahlen zählen nicht.
 - `evaluateEligibility` kennt den neuen Prüfgrund `size_in_ad_text_above_max`: Nennt der Text mehr als 249 Mitarbeitende, wird der Lead `needs_review`. Kein Ausschluss, weil die Zahl aus einem Textmuster stammt und auch die Firmengruppe meinen kann. Sperrt die Größe aus der Quelle schon (`size_out_of_range`), bleibt es dabei.
-- `buildLeadRows` liest die Zahl aus `Stellenanzeigen.Anzeigentext`. „Stellenanzeigen lesen“ in „Leads aus Firmen“ liest alle Felder; wer die Feldliste dort einschränkt, muss `Anzeigentext` behalten.
+- `buildLeadRows` liest die Zahl aus `Stellenanzeigen.Anzeigentext`, aus allen Anzeigen der Firma, auch aus geschlossenen: Die Zahl beschreibt die Firma, wie die Ausschlüsse aus den Titeln. „Stellenanzeigen lesen“ in „Leads aus Firmen“ liest alle Felder; wer die Feldliste dort einschränkt, muss `Anzeigentext` behalten.
 
 Gemessen an den 50 Anzeigen des Messlaufs vom 2026-12-09 (TheirStack, nur lokal, nicht im Repo): Ansprechpartner vorher bei 0, jetzt bei 30 von 50; alle 30 Funde am Text geprüft, kein falscher. Mehr als 249 Mitarbeitende nennt der Text bei 10 von 50.
 

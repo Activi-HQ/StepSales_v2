@@ -135,6 +135,54 @@ def test_contact_rejects_non_persons(text: str, company: str) -> None:
     assert contact(text, company) == ""
 
 
+FILLER = "\n".join(f"Vorteil {n}: fiktiver Text ohne Kontaktangabe." for n in range(1, 9))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Graphify, PR #280: "Fragen" in der Nähe macht eine erwähnte Person nicht zum Kontakt
+        "Haben Sie Fragen zum Ablauf?\nUnsere Auszubildende Frau Test berichtet vom ersten Jahr.",
+        "Häufige Fragen\nSo erlebt Herr Test seinen Arbeitstag bei uns.",
+        "Sie haben täglich Kontakt mit Kunden.\nFrau Test aus dem Team sagt: Hier bleibe ich.",
+        "Auskunft über die Aufgaben gibt Ihnen das Team. Frau Test leitet die Werkstatt.",
+    ],
+)
+def test_person_near_a_weak_label_needs_contact_data(text: str) -> None:
+    assert contact(text + "\n" + FILLER + "\nTel. 030 0000001", "TEST Bau GmbH") == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # schwaches Stichwort, aber Nummer oder E-Mail bei dem Namen
+        ("Fragen?\nFrau Anna Test hilft gerne weiter.\nTel. 030 0000001", "Frau Anna Test"),
+        ("Bei Rückfragen:\nHerr Max Test\nmax@example.test", "Herr Max Test"),
+        # schwaches Stichwort direkt vor dem Namen: wie bisher ohne Nummer
+        ("Ihr Kontakt: Frau Anna Test", "Frau Anna Test"),
+        # starkes Stichwort: wie bisher ohne Nummer
+        ("Ihre Ansprechpartnerin ist Frau Anna Test.", "Frau Anna Test"),
+    ],
+)
+def test_person_after_label_with_contact_data(text: str, expected: str) -> None:
+    assert contact(text, "TEST Bau GmbH") == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Graphify, PR #280: der erste Fund ist kein Name, der zweite schon
+        "Ansprechpartner: Frau Personalleitung\n" + FILLER + "\nFrau Anna Test, Tel. 030 0000001",
+        # erster Fund ohne Kontaktangabe in der Nähe, der zweite mit Nummer
+        "Haben Sie Fragen?\nHerr Muster erzählt von seinem Start.\n"
+        + FILLER
+        + "\nFrau Anna Test, Tel. 030 0000001",
+    ],
+)
+def test_later_candidate_is_tried_when_the_first_is_rejected(text: str) -> None:
+    assert contact(text, "TEST Bau GmbH") == "Frau Anna Test"
+
+
 def test_contact_shares_a_word_with_the_company_name() -> None:
     # Inhabergeführte Firma: der Nachname steht auch im Firmennamen.
     text = "Kontakt\nAnna Muster\nTel. 030 0000001"

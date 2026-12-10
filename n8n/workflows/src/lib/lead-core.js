@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.5';
+const LEAD_CORE_VERSION = '2026-12-10.6';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -490,12 +490,18 @@ const SALUTED_NAME = '(?:Frau|Herrn?)\\s+(?:' + PERSON_TITLE + '\\s*)*' + NAME_R
 const TITLED_NAME = '(?:' + PERSON_TITLE + '\\s*)+' + NAME_REST;
 // "Anna Muster", "Anna von Muster": first and last name without salutation
 const BARE_NAME = '(?:' + PERSON_TITLE + '\\s*)*' + NAME_TOKEN + '(?:\\s+(?:' + NAME_PARTICLE + '\\s+)?' + NAME_TOKEN + '){1,2}';
-const CONTACT_LABEL = '(?:Ansprechpartner(?:in|\\*in|:in|_in)?|Ansprechperson|Kontaktperson|Kontakt)';
-const QUESTION_LABEL = '(?:' + CONTACT_LABEL + '|R(?:ü|ue)ckfragen|Fragen|Ausk(?:ü|ue)nfte?)';
-// 1) label, then a saluted or titled name on the same or one of the next two lines
-const CONTACT_AFTER_LABEL = new RegExp('(?<![A-Za-zÄÖÜäöüß])' + QUESTION_LABEL + '[^\\n]{0,90}?(?:\\n[^\\n]{0,90}?){0,2}?(' + SALUTED_NAME + '|' + TITLED_NAME + ')');
+// Strong labels name the contact person; the weak ones ("Kontakt", "Fragen", ...) also occur in running text.
+const STRONG_LABEL = '(?:Ansprechpartner(?:in|\\*in|:in|_in)?|Ansprechperson|Kontaktperson)';
+const STRONG_LABEL_ONLY = new RegExp('^' + STRONG_LABEL + '$');
+const CONTACT_LABEL = '(?:' + STRONG_LABEL + '|Kontakt)';
+const QUESTION_LABEL = '(?:' + CONTACT_LABEL + '|R(?:ü|ue)ckfragen|Fragen|Ausk(?:u|ü|ue)nfte?)';
+// 1) label, then a saluted or titled name on the same or one of the next two lines.
+//    Groups: label, text between, name. After a weak label the name counts only in the same
+//    sentence, under a "Kontakt" heading, or with a phone number or e-mail address nearby
+//    (Graphify, PR #280).
+const CONTACT_AFTER_LABEL = new RegExp('(?<![A-Za-zÄÖÜäöüß])(' + QUESTION_LABEL + ')([^\\n]{0,90}?(?:\\n[^\\n]{0,90}?){0,2}?)(' + SALUTED_NAME + '|' + TITLED_NAME + ')', 'g');
 // 2) saluted name, then a phone number on the same line
-const CONTACT_BEFORE_PHONE = new RegExp('(' + SALUTED_NAME + ')[^\\n]{0,140}?' + PHONE_ONE);
+const CONTACT_BEFORE_PHONE = new RegExp('(' + SALUTED_NAME + ')[^\\n]{0,140}?' + PHONE_ONE, 'g');
 // 3) "wenden Sie sich an Anna Muster unter 030 …", "bei Anna Muster anrufen: 030 …",
 //    "Ihrer Ansprechpartnerin, Anna Muster, unter 030 …"
 const CONTACT_TURN_TO = new RegExp('(?:[Ww]enden?|[Mm]elden?|[Rr]ichten?)\\s+(?:Sie\\s+sich|dich|euch|sich)\\s+(?:[a-zäöüß]+\\s+){0,3}(?:an|bei)\\s+(' + BARE_NAME + ')\\b[^\\n]{0,60}?' + PHONE_ONE);
@@ -565,18 +571,33 @@ function isCompanyLine(name, company) {
   return !!comp && tokens.length > 0 && tokens.every((t) => comp.includes(t));
 }
 
+// True when a phone number or e-mail address stands in the line at index at or in the lines after it.
+function contactDataNear(plain, at) {
+  const start = plain.lastIndexOf('\n', at) + 1;
+  return PHONE_OR_MAIL.test(plain.slice(start).split('\n').slice(0, CONTACT_LOOKAHEAD_LINES).join('\n'));
+}
+
 // Contact person printed in the ad text, '' when none is recognised. company (optional) keeps the
 // company line of an address block from being read as a person.
 function contactInText(text, company) {
   const lines = contactLines(text);
   const plain = lines.join('\n');
-  let m = plain.match(CONTACT_AFTER_LABEL) || plain.match(CONTACT_BEFORE_PHONE);
-  if (m) {
-    const name = trimContactName(m[1], false);
+  // Every candidate is checked; a rejected one does not hide a later one (Graphify, PR #280).
+  for (const c of plain.matchAll(CONTACT_AFTER_LABEL)) {
+    const name = trimContactName(c[3], false);
+    if (!name) continue;
+    const sameSentence = /^[\s:–-]*$/.test(c[2]) || !/\n|[.?!](?:\s|$)/.test(c[2]);
+    const before = plain.slice(plain.lastIndexOf('\n', c.index) + 1, c.index);
+    const heading = c[1] === 'Kontakt' && /^(?:(?:Ihre?|Deine?|Unsere?)\s+)?$/i.test(before) && /^\s*:?\s*\n/.test(c[2]);
+    const sure = STRONG_LABEL_ONLY.test(c[1]) || sameSentence || heading;
+    if (sure || contactDataNear(plain, c.index + c[1].length + c[2].length)) return name;
+  }
+  for (const c of plain.matchAll(CONTACT_BEFORE_PHONE)) {
+    const name = trimContactName(c[1], false);
     if (name) return name;
   }
   for (const re of [CONTACT_TURN_TO, CONTACT_CALL_AT, CONTACT_LABEL_THEN_PHONE]) {
-    m = plain.match(re);
+    const m = plain.match(re);
     const name = m ? trimContactName(m[1], true) : '';
     if (name && !isCompanyLine(name, company)) return name;
   }
@@ -820,6 +841,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       name: cleanText(f['Name']), size_hint: cleanText(f['Größe']), legal_form: cleanText(f['Rechtsform']),
       exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], ps.map((p) => p.title), opts && opts.blocklist)],
       match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: ps.length,
+      // all postings, also closed ones: the head count describes the company, like the exclusions above
       size_in_text: ps.reduce((mx, p) => (typeof p.size_in_text === 'number' && p.size_in_text > mx ? p.size_in_text : mx), 0) || null,
     };
     const elig = evaluateEligibility(lead, company, ps, signals, { now });
