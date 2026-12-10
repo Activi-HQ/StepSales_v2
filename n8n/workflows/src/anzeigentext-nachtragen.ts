@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-06.1';
+const LEAD_CORE_VERSION = '2026-12-10.1';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -184,6 +184,7 @@ function normalizePosting(item, ctx) {
   const addressText = pick(['location']).slice(0, ADDRESS_TEXT_MAX);
   const address = parseAddress(addressText);
   const email = pick(['contact_email', 'email', 'contactEmail']).toLowerCase();
+  const websiteDomain = normDomain(pick(['company_url', 'companyUrl', 'companyWebsite', 'website']));
   const posting = {
     source,
     source_posting_id: id || url,
@@ -205,7 +206,10 @@ function normalizePosting(item, ctx) {
     contact_role: pick(['contact_role', 'contactPosition', 'contact_position']),
     contact_phone: normPhone(pick(['contact_phone', 'phone', 'contactPhone'])),
     contact_email: email,
-    company_website_domain: normDomain(pick(['company_url', 'companyUrl', 'companyWebsite', 'website'])),
+    company_website_domain: websiteDomain,
+    // Origin of the website domain: 'website' (from the ad or the job board) or 'theirstack'
+    // (provider database, ADR-0030). Both are company match keys; the origin is kept for audits.
+    company_website_domain_source: websiteDomain ? (pick(['company_url_source']) === 'theirstack' ? 'theirstack' : 'website') : '',
     company_email_domain: emailDomain(email),
     posting_text: cleanMultiline(o.description != null ? o.description : (o.descriptionText != null ? o.descriptionText : o.text)).slice(0, POSTING_TEXT_MAX),
     company_size_hint: pick(['company_size', 'companySize', 'employees']),
@@ -233,7 +237,7 @@ function groupCompanies(postings, existing) {
   };
   for (const e of existing || []) {
     const c = { id: e.id || '', existing: true, company_key: e.company_key || companyKey(e.name), name: e.name || '', postal_code: normPostalCode(e.postal_code), website_domain: normDomain(e.website_domain), phones: (e.phones || []).map(normPhone).filter(Boolean), postings: [], sources: [], match: '', needs_review_with: '' };
-    c.website_domain_source = c.website_domain ? (e.website_domain_source === 'email' ? 'email' : 'website') : '';
+    c.website_domain_source = c.website_domain ? (['email', 'theirstack'].includes(e.website_domain_source) ? e.website_domain_source : 'website') : '';
     c.street = cleanText(e.street);
     c.company_address_text = cleanText(e.company_address_text);
     index(c);
@@ -258,7 +262,7 @@ function groupCompanies(postings, existing) {
     }
     if (!c) {
       const candidates = (p.company_key && byKey[p.company_key]) || [];
-      c = { id: '', existing: false, company_key: p.company_key, name: p.company_name, postal_code: p.postal_code, website_domain: p.company_website_domain, website_domain_source: p.company_website_domain ? 'website' : '', street: '', company_address_text: '', phones: [], postings: [], sources: [], match: 'new', needs_review_with: candidates.length ? (candidates[0].id || candidates[0].name) : '' };
+      c = { id: '', existing: false, company_key: p.company_key, name: p.company_name, postal_code: p.postal_code, website_domain: p.company_website_domain, website_domain_source: p.company_website_domain ? (p.company_website_domain_source || 'website') : '', street: '', company_address_text: '', phones: [], postings: [], sources: [], match: 'new', needs_review_with: candidates.length ? (candidates[0].id || candidates[0].name) : '' };
       companies.push(c);
     } else if (!c.match) {
       c.match = via;
@@ -266,7 +270,7 @@ function groupCompanies(postings, existing) {
     }
     if (!c.postal_code && p.postal_code) c.postal_code = p.postal_code;
     // A real website replaces an e-mail-derived domain; the e-mail domain only fills an empty field.
-    if (p.company_website_domain && (!c.website_domain || c.website_domain_source === 'email')) { c.website_domain = p.company_website_domain; c.website_domain_source = 'website'; }
+    if (p.company_website_domain && (!c.website_domain || c.website_domain_source === 'email')) { c.website_domain = p.company_website_domain; c.website_domain_source = p.company_website_domain_source || 'website'; }
     else if (!c.website_domain && p.company_email_domain) { c.website_domain = p.company_email_domain; c.website_domain_source = 'email'; }
     // Street only together with the postal code it was printed with.
     if (!c.street && p.address_street && c.postal_code && c.postal_code === p.postal_code) c.street = p.address_street;
@@ -546,6 +550,91 @@ function mapApifyItem(source, o) {
     };
   }
   return {};
+}
+
+// ---- #253: TheirStack as provider (ADR-0030) ----
+// The source of a posting is the portal the ad was found on, never "theirstack": the agent names
+// the portal, the provider stays internal (owner decision 2026-12-09). Field meanings as documented
+// by TheirStack (webhook job.new, read 2026-12-10): source_url = the URL TheirStack read the ad
+// from, url = URL of the job post, final_url = the ad on the company's career page.
+
+// TheirStack often reports too few employees; a number below this counts as unknown (owner
+// decision 2026-12-10). Only "above SIZE_MAX" excludes. Size hints from other sources keep 10–249.
+const THEIRSTACK_SIZE_TRUSTED_FROM = 10;
+const HIRING_TEAM_TEXT_MAX = 5000;
+const FUNDORT_PORTALS = [
+  ['indeed', /(^|\\.)indeed\\.[a-z]{2,3}(\\.[a-z]{2})?$/],
+  ['stepstone', /(^|\\.)stepstone\\.[a-z]{2,3}$/],
+  ['stellenanzeigen', /(^|\\.)stellenanzeigen\\.de$/],
+  ['linkedin', /(^|\\.)linkedin\\.com$/],
+];
+
+function urlHost(url) {
+  const m = cleanText(url).toLowerCase().match(/^(?:[a-z]+:\\/\\/)?(?:www\\.)?([a-z0-9.-]+\\.[a-z]{2,})(?:[:/?#]|$)/);
+  return m ? m[1] : '';
+}
+
+// { host, portal }: portal is an id from FUNDORT_PORTALS or '' when the host is not a known portal.
+function portalOfUrl(url) {
+  const host = urlHost(url);
+  const hit = host ? FUNDORT_PORTALS.find(([, re]) => re.test(host)) : null;
+  return { host, portal: hit ? hit[0] : '' };
+}
+
+// One line per person: name – role – LinkedIn URL. Stored for comparison only (owner decision
+// 2026-12-10); never a contact for the call (ADR-0014 F1).
+function hiringTeamText(team) {
+  return (Array.isArray(team) ? team : []).map((m) => {
+    const x = m || {};
+    return [x.full_name || x.first_name, x.role, x.linkedin_url].map(cleanText).filter(Boolean).join(' – ');
+  }).filter(Boolean).join('\\n').slice(0, HIRING_TEAM_TEXT_MAX);
+}
+
+// o: one TheirStack job record. opts: { allowedSources } = the campaign's permitted portals (optional).
+// Returns { source, item, errors, extra }: item has the shape normalizePosting() reads, source goes
+// into its ctx. An unknown portal leaves source empty, so normalizePosting reports source_not_permitted.
+function mapTheirStackItem(o, opts) {
+  const it = o || {};
+  const co = it.company_object || {};
+  const found = portalOfUrl(it.source_url || it.url);
+  const errors = [];
+  // LinkedIn ads stay out (ADR-0015), whichever of the two URLs points there.
+  const linkedin = [it.source_url, it.url].some((u) => portalOfUrl(u).portal === 'linkedin');
+  if (linkedin) errors.push('linkedin_excluded');
+  const source = !linkedin && SOURCES.includes(found.portal) ? found.portal : '';
+  const allowed = opts && opts.allowedSources;
+  if (source && Array.isArray(allowed) && !allowed.includes(source)) errors.push('fundort_not_allowed');
+  const text = stripHtml(it.description || '');
+  const employees = typeof co.employee_count === 'number' ? co.employee_count : null;
+  const sizeHint = employees !== null && employees >= THEIRSTACK_SIZE_TRUSTED_FROM ? String(employees) : '';
+  const count30 = typeof co.num_jobs_last_30_days === 'number' ? co.num_jobs_last_30_days : null;
+  const exclusions = [];
+  if (co.is_recruiting_agency === true) exclusions.push('personaldienstleister');
+  if (count30 !== null && count30 > MAX_POSTINGS_PER_COMPANY) exclusions.push('zu_viele_anzeigen');
+  const domain = it.company_domain || co.domain || '';
+  return {
+    source,
+    item: {
+      // "ts-" keeps the key apart from ids the portal's own scraper would deliver.
+      id: it.id != null ? 'ts-' + it.id : '', url: it.source_url || it.url, title: it.job_title,
+      company: co.name || it.company, description: text,
+      city: it.location, postalCode: it.postal_code, location: it.long_location || it.location,
+      datePosted: it.date_posted,
+      // Phone and contact person only from the ad text (ADR-0014 F1); hiring_team is never used here.
+      contact_name: contactInText(text), contact_phone: phonesInText(text)[0] || '',
+      companyUrl: domain, company_url_source: domain ? 'theirstack' : '',
+      company_size: sizeHint,
+    },
+    errors,
+    extra: {
+      provider: 'theirstack', theirstack_id: it.id != null ? it.id : null, fundort_host: found.host,
+      url: cleanText(it.url), final_url: cleanText(it.final_url),
+      online: !it.closed_at, closed_at: it.closed_at || '',
+      employee_count: employees, size_source: sizeHint ? 'theirstack' : '',
+      posting_count_30d: count30, exclusions,
+      hiring_team_text: hiringTeamText(it.hiring_team),
+    },
+  };
 }
 
 // ---- Lead creation from Firmen + Stellenanzeigen (OPEN_ITEMS backlog, ADR-0015) ----
