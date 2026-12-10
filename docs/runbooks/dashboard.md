@@ -144,6 +144,22 @@ Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 | `curl -i https://<adresse>/api/campaigns` ohne Anmeldung | Weiterleitung zu Access oder 403, nie Daten |
 | Workers-Logs: `airtable_refresh` | je Abruf ein Eintrag mit `ok: true`; für die Seiten zusätzlich einer mit `part` = `campaigns`, `scraping` oder `alerts` |
 
+### Seite „Berufsgruppen“ (Issue #284)
+
+Stand 2026-12-10: im Repo, noch nicht deployt. Sechste Seite, Adresse endet auf `#jobgroups`, Daten von `/api/jobgroups`. Sie liest `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge` und `Lead-Regeln` (drei Anfragen, nur wenn die Seite offen ist) mit dem vorhandenen Lese-Token; kein neues Secret. Sie schreibt nichts und hat keinen Knopf: Angenommen und abgelehnt wird in Airtable, der Begriff führt zur Zeile.
+
+Kontrolle nach dem Deploy:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Seite über die Navigation öffnen | Inhalt erscheint, kein roter Hinweis. Ohne Bericht und ohne Vorschläge stehen dort „Noch kein Monatsbericht angelegt.“ und „Keine offenen Vorschläge.“ |
+| Kacheln gegen `Suchbegriff-Vorschläge`, gruppiert nach `Status` | Zahlen für vorgeschlagen, angenommen, umgesetzt, abgelehnt und verfallen stimmen |
+| „Aktive Suchbegriffe je Lead-Regel“ gegen `Lead-Regeln.Suchbegriffe` | Anzahl je Regel stimmt (ein Begriff je Zeile); leeres Feld zeigt „Liste aus dem Quelltext“ |
+| Begriff eines Vorschlags anklicken | Airtable öffnet die Zeile in `Suchbegriff-Vorschläge` |
+| Workers-Logs: `airtable_refresh` | zusätzlich ein Eintrag mit `part` = `jobgroups` |
+
+Der Filter Alle / Echtdaten / Testdaten wirkt auf dieser Seite nicht (die Tabellen haben kein Feld `Testdaten`).
+
 Verhalten, das bei der Kontrolle auffallen kann:
 
 - **Historie und Filter.** Die Historie eines Leads folgt dem Filter Alle, Echtdaten, Testdaten. Steht der Filter auf „Echtdaten“ und der Lead hat `Testdaten` = an (oder umgekehrt), zeigt die Seite „Dieser Lead steht nicht im aktuellen Datenstand oder gehört nicht zum gewählten Filter“; `/api/lead` antwortet dann mit 404 und fragt Airtable nicht. Anrufe, Angebote und Zahlungen erscheinen nur, wenn ihr eigenes Kennzeichen `Testdaten` zum Filter passt. Nach einem Filterwechsel lädt die offene Historie neu.

@@ -207,7 +207,7 @@ export interface Summary {
 // ---- Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) ----
 
 /** Jede Antwort einer Seite nennt sich im Feld page; „lead“ ist die Historie eines Leads. */
-export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts';
+export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups';
 
 /**
  * Ein Anruf für die Zahlen je Kampagne und die Historie eines Leads: alle Anrufe bis zur Seitengrenze,
@@ -453,4 +453,74 @@ export interface AlertsPage extends PageBase {
   items: Omit<ErrorRow, 'test'>[];
   resolvedCount: number;
   resolved: Omit<ErrorRow, 'test'>[];
+}
+
+// ---- Seite Berufsgruppen (#284, ADR-0031): nur Anzeige ----
+
+/** Status eines Vorschlags wie in Airtable (Suchbegriff-Vorschläge.Status). */
+export type ProposalStatus = 'vorgeschlagen' | 'angenommen' | 'abgelehnt' | 'verfallen' | 'umgesetzt';
+
+/** Ein Vorschlag zu den Suchbegriffen einer Lead-Regel. Ohne „Entschieden von“ und ohne „Notiz“. */
+export interface Proposal {
+  id: string;
+  term: string;
+  /** aufnehmen | streichen; leer, wenn in Airtable nichts gewählt ist. */
+  kind: string;
+  rule: string | null;
+  group: string;
+  reason: string;
+  metrics: string;
+  dataDate: string | null;
+  status: string;
+  expires: string | null;
+  decidedAt: string | null;
+  implementedAt: string | null;
+}
+
+export interface JobReport {
+  id: string;
+  name: string;
+  createdAt: string | null;
+  dataDate: string | null;
+  /** Indeed hatte beim Lauf keinen neueren Stand als im Vormonat. */
+  stale: boolean;
+  summary: string;
+  credits: number | null;
+}
+
+/** Lead-Regel mit ihren Suchbegriffen (ein Begriff je Zeile; leer = Liste aus dem Quelltext). */
+export interface RuleTerms {
+  id: string;
+  name: string;
+  campaign: string | null;
+  terms: string[];
+}
+
+export interface JobGroupsExtra {
+  fetchedAt: string;
+  reports: JobReport[];
+  proposals: Proposal[];
+  rules: RuleTerms[];
+  truncated: string[];
+}
+
+export interface ProposalRow extends Omit<Proposal, 'rule'> {
+  ruleName: string;
+  campaignName: string;
+}
+
+export interface JobGroupsPage extends PageBase {
+  page: 'jobgroups';
+  today: string;
+  /** Der neueste Bericht; null, solange keiner angelegt ist. */
+  report: JobReport | null;
+  reportCount: number;
+  counts: Record<ProposalStatus, number> & { other: number };
+  /** Offene Vorschläge, die am frühesten verfallen, zuerst. expired: „Verfällt am“ liegt vor heute. */
+  open: (ProposalRow & { expired: boolean })[];
+  openCount: number;
+  /** Entschiedene, verfallene und umgesetzte Vorschläge, neueste zuerst. */
+  history: ProposalRow[];
+  historyCount: number;
+  rules: { id: string; name: string; campaignName: string; terms: string[]; termCount: number; fromRepo: boolean }[];
 }

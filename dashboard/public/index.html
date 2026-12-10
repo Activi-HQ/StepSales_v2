@@ -27,6 +27,7 @@
     <a href="#leads" data-page="leads" data-i18n="nav.leads">Leads</a>
     <a href="#scraping" data-page="scraping" data-i18n="nav.scraping">Scraping</a>
     <a href="#alerts" data-page="alerts" data-i18n="nav.alerts">Fehler und Alerts</a>
+    <a href="#jobgroups" data-page="jobgroups" data-i18n="nav.jobgroups">Berufsgruppen</a>
   </nav>
 
   <div class="filters" role="group" data-i18n-aria="filter.group">
@@ -432,6 +433,72 @@
       </div>
     </section>
     <p class="page-note" data-i18n="alerts.note">Einen Alert schickt der n8n-Workflow „Alert“ für offene Einträge der Stufen Fehler und Kritisch. Erledigt wird ein Eintrag in Airtable.</p>
+  </main>
+
+  <main id="page-jobgroups" hidden>
+    <section class="card">
+      <h2 data-i18n="jobs.title">Berufsgruppen</h2>
+      <p class="card-sub" id="jobs-sub"></p>
+      <div class="tiles tiles-inner" id="jobs-tiles"></div>
+    </section>
+    <section class="card">
+      <h2 data-i18n="jobs.report">Letzter Monatsbericht</h2>
+      <p class="card-sub" id="jobs-report-sub"></p>
+      <table class="kv"><tbody id="jobs-report"></tbody></table>
+      <p class="report-text" id="jobs-report-text"></p>
+    </section>
+    <section class="card">
+      <h2><span data-i18n="jobs.openTitle">Offene Vorschläge</span> <span class="count" id="jobs-open-count"></span></h2>
+      <p class="card-sub" id="jobs-open-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="jobs.col.term">Begriff</th>
+            <th data-i18n="jobs.col.kind">Art</th>
+            <th data-i18n="jobs.col.rule">Lead-Regel, Kampagne</th>
+            <th data-i18n="jobs.col.group">Berufsgruppe</th>
+            <th data-i18n="jobs.col.metrics">Kennzahlen</th>
+            <th data-i18n="jobs.col.reason">Begründung</th>
+            <th data-i18n="jobs.col.expires">Verfällt am</th>
+          </tr></thead>
+          <tbody id="jobs-open"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <h2><span data-i18n="jobs.historyTitle">Verlauf</span> <span class="count" id="jobs-history-count"></span></h2>
+      <p class="card-sub" id="jobs-history-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="jobs.col.term">Begriff</th>
+            <th data-i18n="jobs.col.kind">Art</th>
+            <th data-i18n="jobs.col.rule">Lead-Regel, Kampagne</th>
+            <th data-i18n="jobs.col.status">Status</th>
+            <th data-i18n="jobs.col.decided">Entschieden am</th>
+            <th data-i18n="jobs.col.implemented">Umgesetzt am</th>
+            <th data-i18n="jobs.col.expires">Verfällt am</th>
+          </tr></thead>
+          <tbody id="jobs-history"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card">
+      <h2 data-i18n="jobs.termsTitle">Aktive Suchbegriffe je Lead-Regel</h2>
+      <p class="card-sub" data-i18n="jobs.termsSub">Wirksam ist nur, was in der Lead-Regel steht. Ein Vorschlag ändert die Suche erst, wenn er umgesetzt ist.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="jobs.col.ruleOnly">Lead-Regel</th>
+            <th data-i18n="jobs.col.campaign">Kampagne</th>
+            <th class="num" data-i18n="jobs.col.count">Anzahl</th>
+            <th data-i18n="jobs.col.terms">Suchbegriffe</th>
+          </tr></thead>
+          <tbody id="jobs-terms"></tbody>
+        </table>
+      </div>
+    </section>
+    <p class="page-note" data-i18n="jobs.note">Diese Seite schreibt nichts. Angenommen und abgelehnt wird in Airtable; der Filter Echtdaten / Testdaten wirkt hier nicht, weil die Tabellen kein Feld „Testdaten“ haben. Lange Texte sind gekürzt, der ganze Text steht in Airtable.</p>
   </main>
 
   <footer class="foot">

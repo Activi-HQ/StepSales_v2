@@ -1,14 +1,15 @@
-// Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222). Wird vor app.js geladen und benutzt
+// Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) und Berufsgruppen (#284). Wird vor app.js geladen und benutzt
 // dessen Helfer (t, el, fill, badge, int …) erst beim Aufruf. Liest /api/campaigns, /api/leads, /api/lead,
-// /api/scraping und /api/alerts. Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
+// /api/scraping, /api/alerts und /api/jobgroups. Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
 'use strict';
 
-const PAGES = ['overview', 'campaigns', 'leads', 'scraping', 'alerts'];
+const PAGES = ['overview', 'campaigns', 'leads', 'scraping', 'alerts', 'jobgroups'];
 const PHASE_BADGE = {
   running: ['good', '✓'], test_running: ['warning', '!'], draft: ['neutral', '○'], paused: ['neutral', '⏸'], finished: ['neutral', '■'],
   no_legal_basis: ['critical', '✕'], no_start: ['serious', '?'], not_started: ['neutral', '…'], ended: ['neutral', '■'], unknown: ['serious', '?'],
 };
 const RUN_BADGE = { succeeded: ['good', '✓'], partial: ['warning', '!'], failed: ['critical', '✕'], running: ['neutral', '…'] };
+const PROPOSAL_BADGE = { vorgeschlagen: ['warning', '!'], angenommen: ['good', '✓'], abgelehnt: ['neutral', '✕'], verfallen: ['neutral', '…'], umgesetzt: ['good', '●'] };
 const SEARCH_DELAY_MS = 350;
 
 // Zustand der Seiten: Antworten je Seite, Suche der Seite „Leads“, geöffnete Historie.
@@ -554,9 +555,85 @@ function renderAlerts(d) {
   fill('alerts-resolved', d.resolved.length ? d.resolved.map(logRow) : [emptyRow(6, t('alerts.resolvedEmpty'))]);
 }
 
+// --- Berufsgruppen (#284): nur Anzeige ---------------------------------------
+
+/** Regel und Kampagne eines Vorschlags in einer Zelle; ohne Regel ein Strich. */
+const ruleCell = (p) => el('td', {}, [el('span', { text: p.ruleName || '–' }), p.campaignName ? el('span', { class: 'tag', text: p.campaignName }) : null]);
+const kindText = (p) => (p.kind ? label('pkind', p.kind) : '–');
+
+function renderJobGroups(d) {
+  const c = d.counts;
+  setText('jobs-sub', t('jobs.sub', { date: dayOnly(d.today), tz: d.timezone }));
+  fill('jobs-tiles', [
+    tile(t('jobs.open'), int.format(c.vorgeschlagen), t('jobs.openNote')),
+    tile(t('jobs.accepted'), int.format(c.angenommen), t('jobs.acceptedNote')),
+    tile(t('jobs.implemented'), int.format(c.umgesetzt), t('jobs.implementedNote')),
+    tile(t('jobs.closed'), int.format(c.abgelehnt + c.verfallen), t('jobs.closedNote', { rejected: int.format(c.abgelehnt), expired: int.format(c.verfallen) })),
+  ]);
+
+  const r = d.report;
+  setText('jobs-report-sub', r ? t('jobs.reportCount', { n: int.format(d.reportCount) }) : '');
+  fill('jobs-report', r
+    ? [
+      el('tr', {}, [el('td', { text: t('jobs.reportName') }), el('td', {}, recordLink(d, 'reports', r.id, r.name || r.id))]),
+      el('tr', {}, [el('td', { text: t('jobs.reportCreated') }), el('td', { text: r.createdAt ? dateTime(r.createdAt) : '–' })]),
+      el('tr', {}, [el('td', { text: t('jobs.reportData') }), el('td', {}, [
+        el('span', { text: `${dayOnly(r.dataDate) || '–'} ` }),
+        r.stale ? badge('warning', '!', t('jobs.reportStale')) : badge('good', '✓', t('jobs.reportFresh')),
+      ])]),
+      el('tr', {}, [el('td', { text: t('jobs.reportCredits') }), el('td', { text: count(r.credits) })]),
+    ]
+    : [emptyRow(2, t('jobs.reportEmpty'))]);
+  setText('jobs-report-text', r ? r.summary || t('jobs.noSummary') : '');
+
+  setText('jobs-open-count', inBrackets(d.openCount));
+  setText('jobs-open-sub', d.openCount > d.open.length
+    ? `${t('jobs.openSub')} · ${t('jobs.openLimited', { shown: int.format(d.open.length), n: int.format(d.openCount) })}`
+    : t('jobs.openSub'));
+  fill('jobs-open', d.open.length
+    ? d.open.map((p) => el('tr', {}, [
+      el('td', {}, recordLink(d, 'proposals', p.id, p.term || p.id)),
+      el('td', { text: kindText(p) }),
+      ruleCell(p),
+      el('td', { text: p.group || '–' }),
+      el('td', { text: p.metrics || '–' }),
+      el('td', { text: p.reason || '–' }),
+      el('td', { class: 'nowrap' }, [el('span', { text: `${dayOnly(p.expires) || '–'} ` }), p.expired ? badge('serious', '!', t('jobs.expired')) : null]),
+    ]))
+    : [emptyRow(7, t('jobs.openEmpty'))]);
+
+  setText('jobs-history-count', inBrackets(d.historyCount));
+  setText('jobs-history-sub', d.historyCount > d.history.length
+    ? `${t('jobs.historySub')} · ${t('jobs.historyLimited', { shown: int.format(d.history.length), n: int.format(d.historyCount) })}`
+    : t('jobs.historySub'));
+  fill('jobs-history', d.history.length
+    ? d.history.map((p) => {
+      const [kind, icon] = ownOr(PROPOSAL_BADGE, p.status, ['serious', '?']);
+      return el('tr', {}, [
+        el('td', {}, recordLink(d, 'proposals', p.id, p.term || p.id)),
+        el('td', { text: kindText(p) }),
+        ruleCell(p),
+        el('td', {}, badge(kind, icon, p.status ? label('pstatus', p.status) : t('empty'))),
+        el('td', { class: 'nowrap', text: p.decidedAt ? dateTime(p.decidedAt) : '–' }),
+        el('td', { class: 'nowrap', text: p.implementedAt ? dateTime(p.implementedAt) : '–' }),
+        el('td', { class: 'nowrap', text: dayOnly(p.expires) || '–' }),
+      ]);
+    })
+    : [emptyRow(7, t('jobs.historyEmpty'))]);
+
+  fill('jobs-terms', d.rules.length
+    ? d.rules.map((rule) => el('tr', {}, [
+      el('td', {}, recordLink(d, 'rules', rule.id, rule.name || rule.id)),
+      el('td', { text: rule.campaignName || '–' }),
+      el('td', { class: 'num', text: rule.fromRepo ? '–' : int.format(rule.termCount) }),
+      el('td', { class: 'terms', text: rule.fromRepo ? t('jobs.fromRepo') : rule.terms.join(' · ') }),
+    ]))
+    : [emptyRow(4, t('jobs.termsEmpty'))]);
+}
+
 // --- Seitenwechsel ---------------------------------------------------------
 
-const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, scraping: renderScraping, alerts: renderAlerts };
+const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
 
 /** Zeichnet eine Seite aus ihrer Antwort; die Übersicht zeichnet app.js selbst. */
 function renderPage(page, d) {

@@ -4,11 +4,14 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import {
-  buildAlerts, buildCampaigns, buildLeadDetail, buildLeads, buildScraping, campaignPhase, CALLS_LABEL, LEADS_LIMIT, parseLeadsQuery, RUNS_LIMIT,
+  buildAlerts, buildCampaigns, buildJobGroups, buildLeadDetail, buildLeads, buildScraping, campaignPhase, CALLS_LABEL, LEADS_LIMIT, parseLeadsQuery,
+  PROPOSAL_HISTORY_LIMIT, PROPOSALS_LIMIT, RUNS_LIMIT,
 } from '../src/pages.ts';
+import { PROPOSAL_TEXT_MAX, REPORT_SUMMARY_MAX, TERM_MAX_LENGTH, TERMS_MAX, toProposal, toReport, toRuleTerms } from '../src/airtable.ts';
 import { buildSummary, campaignRunsOn } from '../src/summary.ts';
 import type {
-  Action, AlertsExtra, Campaign, CampaignCall, CampaignExtra, ErrorRow, Lead, LeadRule, Offer, Payment, Raw, ScrapingExtra, SourceRun,
+  Action, AlertsExtra, Campaign, CampaignCall, CampaignExtra, ErrorRow, JobGroupsExtra, Lead, LeadRule, Offer, Payment, Proposal, Raw, ScrapingExtra,
+  SourceRun,
 } from '../src/types.ts';
 
 // Donnerstag, 2026-12-10, 10:00 Uhr in Berlin (UTC+1).
@@ -539,10 +542,83 @@ test('Typen: jeder Wert des Felds page einer Antwort steht in PageName', () => {
   const types = readFileSync(new URL('../src/types.ts', import.meta.url), 'utf8');
   const names = /export type PageName = ([^;]+);/.exec(types)?.[1].match(/'([a-z]+)'/g)?.map((x) => x.slice(1, -1)) ?? [];
   const used = [...types.matchAll(/^ {2}page: '([a-z]+)';$/gm)].map((m) => m[1]);
-  assert.deepEqual(used.sort(), ['alerts', 'campaigns', 'lead', 'leads', 'scraping']);
+  assert.deepEqual(used.sort(), ['alerts', 'campaigns', 'jobgroups', 'lead', 'leads', 'scraping']);
   for (const page of used) assert.ok(names.includes(page), `page: '${page}' fehlt in PageName`);
   // Jede Antwort baut auf PageBase auf; ein eigenes Feld page außerhalb von PageName gibt es nicht.
   assert.match(types, /export interface LeadDetail extends PageBase \{/);
+});
+
+// ---- Berufsgruppen (#284) ----
+
+const proposal = (over: Partial<Proposal> = {}): Proposal => ({
+  id: next('VOR'), term: 'TEST Begriff', kind: 'aufnehmen', rule: 'recTESTREGEL0001', group: 'TEST Gruppe', reason: '', metrics: '', dataDate: '2026-11-28',
+  status: 'vorgeschlagen', expires: '2026-12-31', decidedAt: null, implementedAt: null, ...over,
+});
+const jobs = (over: Partial<JobGroupsExtra> = {}): JobGroupsExtra => ({
+  fetchedAt: NOW.toISOString(), reports: [], proposals: [],
+  rules: [{ id: 'recTESTREGEL0001', name: 'TEST Regel', campaign: K1, terms: ['TEST Eins', 'TEST Zwei'] }], truncated: [], ...over,
+});
+
+test('Berufsgruppen: der neueste Bericht zählt, gleich in welcher Reihenfolge Airtable liefert', () => {
+  const report = (name: string, createdAt: string | null) => ({ id: next('BER'), name, createdAt, dataDate: null, stale: false, summary: '', credits: null });
+  const page = buildJobGroups(raw(), jobs({ reports: [report('TEST alt', iso(-50000)), report('TEST neu', iso(-10)), report('TEST ohne Datum', null)] }), NOW, 'all');
+  assert.deepEqual([page.report?.name, page.reportCount], ['TEST neu', 3]);
+  assert.equal(buildJobGroups(raw(), jobs(), NOW, 'all').report, null);
+});
+
+test('Berufsgruppen: offene Vorschläge nach Verfallsdatum, abgelaufen erst ab dem Tag danach (Zeitzone aus Config)', () => {
+  const page = buildJobGroups(raw(), jobs({ proposals: [
+    proposal({ term: 'TEST ohne Datum', expires: null }), proposal({ term: 'TEST heute', expires: TODAY }),
+    proposal({ term: 'TEST gestern', expires: '2026-12-09' }), proposal({ term: 'TEST später', expires: '2027-01-15' }),
+  ] }), NOW, 'all');
+  assert.deepEqual(page.open.map((p) => [p.term, p.expired]), [['TEST gestern', true], ['TEST heute', false], ['TEST später', false], ['TEST ohne Datum', false]]);
+  assert.deepEqual([page.today, page.openCount, page.counts.vorgeschlagen], [TODAY, 4, 4]);
+  assert.deepEqual([page.open[0].ruleName, page.open[0].campaignName], ['TEST Regel', 'TEST Kampagne Eins']);
+});
+
+test('Berufsgruppen: ein Vorschlag mit leerem oder unbekanntem Status verschwindet nicht', () => {
+  const page = buildJobGroups(raw(), jobs({ proposals: [
+    proposal({ term: 'TEST leer', status: '' }), proposal({ term: 'TEST fremd', status: 'toString' }),
+    proposal({ term: 'TEST angenommen', status: 'angenommen', decidedAt: iso(-10) }), proposal({ term: 'TEST verfallen', status: 'verfallen', expires: '2026-11-01' }),
+    proposal({ term: 'TEST ohne Regel', status: 'abgelehnt', rule: null, decidedAt: iso(-5) }), proposal({ term: 'TEST fremde Regel', status: 'umgesetzt', rule: 'recFREMDEREGEL001', implementedAt: iso(-1) }),
+  ] }), NOW, 'all');
+  assert.deepEqual(page.counts, { vorgeschlagen: 0, angenommen: 1, abgelehnt: 1, verfallen: 1, umgesetzt: 1, other: 2 });
+  assert.deepEqual([page.openCount, page.historyCount], [0, 6]);
+  // Neueste Änderung zuerst: umgesetzt, abgelehnt, angenommen, dann nach „Verfällt am“.
+  assert.deepEqual(page.history.slice(0, 3).map((p) => p.term), ['TEST fremde Regel', 'TEST ohne Regel', 'TEST angenommen']);
+  assert.deepEqual(page.history.filter((p) => p.term === 'TEST fremde Regel' || p.term === 'TEST ohne Regel').map((p) => [p.ruleName, p.campaignName]), [['', ''], ['', '']]);
+});
+
+test('Berufsgruppen: Listen sind begrenzt, die Zahlen nennen alle', () => {
+  const many = (status: string, n: number) => Array.from({ length: n }, (_, i) => proposal({ term: `TEST ${status} ${String(i).padStart(3, '0')}`, status, decidedAt: iso(-i) }));
+  const page = buildJobGroups(raw(), jobs({ proposals: [...many('vorgeschlagen', PROPOSALS_LIMIT + 5), ...many('abgelehnt', PROPOSAL_HISTORY_LIMIT + 7)] }), NOW, 'all');
+  assert.deepEqual([page.open.length, page.openCount, page.history.length, page.historyCount], [PROPOSALS_LIMIT, PROPOSALS_LIMIT + 5, PROPOSAL_HISTORY_LIMIT, PROPOSAL_HISTORY_LIMIT + 7]);
+});
+
+test('Berufsgruppen: Suchbegriffe je Regel; leeres Feld heißt Liste aus dem Quelltext; der Filter ändert nichts', () => {
+  const extra = jobs({
+    rules: [
+      { id: 'recTESTREGEL0002', name: 'TEST Regel B', campaign: null, terms: [] },
+      { id: 'recTESTREGEL0001', name: 'TEST Regel A', campaign: K1, terms: ['TEST Eins', 'TEST Zwei'] },
+    ],
+    proposals: [proposal()],
+    truncated: ['Suchbegriff-Vorschläge'],
+  });
+  const page = buildJobGroups(raw(), extra, NOW, 'all');
+  assert.deepEqual(page.rules.map((r) => [r.name, r.campaignName, r.termCount, r.fromRepo]), [['TEST Regel A', 'TEST Kampagne Eins', 2, false], ['TEST Regel B', '', 0, true]]);
+  assert.ok(page.truncated.includes('Suchbegriff-Vorschläge'));
+  for (const scope of ['real', 'test'] as const) assert.deepEqual(buildJobGroups(raw(), extra, NOW, scope).open, page.open);
+});
+
+test('Berufsgruppen: Felder aus Airtable werden gekürzt und nie als etwas anderes als Text gelesen', () => {
+  const long = 'x'.repeat(10_000);
+  const p = toProposal({ id: 'recTESTVORSCHL99', fields: { Begriff: long, Begründung: long, Kennzahlen: long, Status: 7, 'Lead-Regel': 'kein Link', 'Verfällt am': '' } });
+  assert.deepEqual([p.term.length, p.reason.length, p.metrics.length, p.status, p.rule, p.expires], [TERM_MAX_LENGTH, PROPOSAL_TEXT_MAX, PROPOSAL_TEXT_MAX, '', null, null]);
+  assert.equal(toReport({ id: 'recTESTBERICHT99', fields: { Kurzfassung: long, 'Indeed veraltet': 'ja', 'TheirStack-Credits': '12' } }).summary.length, REPORT_SUMMARY_MAX);
+  assert.deepEqual([toReport({ id: 'recTESTBERICHT98', fields: { 'Indeed veraltet': 'ja', 'TheirStack-Credits': '12' } }).stale, toReport({ id: 'recTESTBERICHT97', fields: {} }).credits], [false, null]);
+  const terms = toRuleTerms({ id: 'recTESTREGEL0009', fields: { Regel: 'TEST', Suchbegriffe: ` TEST Eins \r\n\n${long}\nTEST Drei\n${Array.from({ length: TERMS_MAX + 20 }, (_, i) => `TEST ${i}`).join('\n')}` } }).terms;
+  assert.deepEqual([terms[0], terms[1].length, terms[2], terms.length], ['TEST Eins', TERM_MAX_LENGTH, 'TEST Drei', TERMS_MAX]);
+  assert.deepEqual(toRuleTerms({ id: 'recTESTREGEL0008', fields: { Suchbegriffe: ['kein Text'] } }).terms, []);
 });
 
 test('Kampagnen: Kosten je Anruf und je Lead (#233), Budget über alle Daten', () => {
