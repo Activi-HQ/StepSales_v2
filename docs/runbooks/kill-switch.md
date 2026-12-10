@@ -52,3 +52,5 @@ Erst wenn die Ursache behoben ist:
 ## Eskalation
 
 Owner (Denis). Bei Verdacht auf Datenpanne (falsche Person angerufen, Daten an Dritte): zusätzlich `SECURITY.md` und später `incident.md` (Stufe 4).
+
+Nur eine Kampagne stoppen, oder ein falscher Leitfaden oder Rabatt ist live: [`kampagnen-betrieb.md`](kampagnen-betrieb.md), Abschnitt 4. Laut Quelltext stoppt der Kill-Switch weder Follow-up-Mails noch den Rabatt einer Aktion in einem laufenden Gespräch.
