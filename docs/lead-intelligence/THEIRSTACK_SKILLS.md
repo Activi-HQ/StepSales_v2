@@ -29,4 +29,10 @@ Eine Änderung an einem Skill hat zwei Orte: das Claude-Konto (dort wird sie üb
 
 ## Plugin
 
-Ein Plugin, das diese Skills zusammen mit `stepsales-voice-kb` und `stepsales-neue-kampagne` (#246) als Paket installierbar macht, gibt es noch nicht. Dafür steht #240.
+Seit 2026-12-10 gibt es das Plugin `stepsales` (Version 0.1.0, #240). Es bündelt diese drei Skills mit `stepsales-voice-kb` und `stepsales-neue-kampagne`. Quelle bleibt `.claude/skills/`; das Paket wird daraus gebaut und nicht eingecheckt:
+
+```
+python .claude/plugin-src/build_plugin.py
+```
+
+Inhalt, Installation und was nicht geprüft ist: [`.claude/plugin-src/README.md`](../../.claude/plugin-src/README.md). Der Test `agent/tests/test_plugin_paket.py` hält Paket und Skills zusammen.
