@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.11';
+const LEAD_CORE_VERSION = '2026-12-10.13';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -354,7 +354,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-10.3';
+const ELIGIBILITY_RULES_VERSION = '2026-12-10.4';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -476,6 +476,67 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     legal_basis: status === 'eligible' ? LEGAL_BASIS : '',
     version: ELIGIBILITY_RULES_VERSION,
   };
+}
+
+// ---- #288: a human's decision on a lead in review (ADR-0029, points 4 to 7) ----
+// existing: the Leads row with 'Prüfung Entscheidung' (freigegeben | abgelehnt), 'Prüfung am' (set by
+// Airtable when the decision changes), 'Prüfung Gründe' (written here), 'Eligibility Gründe', 'Geprüft am'.
+// Returns { status, reasons, legal_basis, fields }; fields are extra columns for the update.
+// - abgelehnt: blocked for as long as the decision stands.
+// - freigegeben: lifts needs_review for the reasons the human saw, never a block. A decision made after
+//   the last run covers the reasons shown then ('Eligibility Gründe'); they are recorded in 'Prüfung Gründe'
+//   and shrink to what still applies. A reason that is not covered sends the lead back to review and
+//   clears the decision, so the next click counts as a new one.
+//   Known limit: a click made while a run is in flight can be overwritten by that run's update.
+// Wählbar is never touched here.
+function applyReviewDecision(elig, existing) {
+  const ex = existing || {};
+  const out = { status: elig.status, reasons: elig.reasons, legal_basis: elig.legal_basis, fields: {} };
+  const decision = cleanText(ex['Prüfung Entscheidung']);
+  if (decision === 'abgelehnt') {
+    out.status = 'blocked';
+    // The review reasons stay listed: a later approval covers what is shown at the click (Graphify, PR #293).
+    // The marker stands only when the rejection alone blocks; the Airtable automation
+    // "Prüfung: Freigabe nach Ablehnung" relies on that and must never lift a hard block.
+    if (elig.status === 'needs_review') out.reasons = ['review_rejected'].concat(elig.reasons);
+    else if (elig.status === 'eligible') out.reasons = ['review_rejected'];
+    out.legal_basis = '';
+    return out;
+  }
+  if (decision !== 'freigegeben') return out;
+  const lines = (v) => String(v == null ? '' : v).split('\n').map(cleanText).filter(Boolean);
+  const recorded = lines(ex['Prüfung Gründe']);
+  // Not in review now (no review reason left, or a hard block that hides them): the snapshot is
+  // dropped, so a reason that shows up later needs a new click (Graphify, PR #293). The decision
+  // itself stays as the record of who approved.
+  if (elig.status !== 'needs_review') {
+    if (recorded.length) out.fields['Prüfung Gründe'] = '';
+    return out;
+  }
+  // 'review_approved: a, b' (written below) lists the reasons of an earlier approval; other review_ lines are markers.
+  const shown = [];
+  for (const line of lines(ex['Eligibility Gründe'])) {
+    if (line.startsWith('review_approved:')) shown.push(...line.slice('review_approved:'.length).split(',').map(cleanText).filter(Boolean));
+    else if (!line.startsWith('review_')) shown.push(line);
+  }
+  const decidedAt = Date.parse(ex['Prüfung am'] || '');
+  const checkedAt = Date.parse(ex['Geprüft am'] || '');
+  const fresh = Number.isFinite(decidedAt) && (!Number.isFinite(checkedAt) || decidedAt > checkedAt);
+  // A click since the last run covers what was shown then. An older click covers only what was recorded
+  // for it; with nothing recorded it covers nothing (fail-closed: the reasons shown now may be newer
+  // than the click, Graphify P1 on PR #293).
+  const covered = fresh ? shown : recorded;
+  if (!elig.reasons.every((r) => covered.includes(r))) {
+    out.fields['Prüfung Entscheidung'] = null;
+    return out;
+  }
+  out.status = 'eligible';
+  out.legal_basis = LEGAL_BASIS;
+  out.reasons = ['review_approved: ' + elig.reasons.join(', ')];
+  // keep only what still applies: a reason that went away is no longer covered when it returns
+  const kept = covered.filter((r) => elig.reasons.includes(r));
+  if (kept.join('\n') !== recorded.join('\n')) out.fields['Prüfung Gründe'] = kept.join('\n');
+  return out;
 }
 
 // ---- T10: deterministic strategy routing (SALES_STRATEGY_DESIGN §2) ----
@@ -982,6 +1043,9 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const rule = picked.rule;
     const elig = evaluateEligibility(lead, company, ps, signals, { now, rule });
     if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
+    // #288: the decision of a human on a lead in review
+    const decided = existing ? applyReviewDecision(elig, existing) : { fields: {} };
+    if (existing) { elig.status = decided.status; elig.reasons = decided.reasons; elig.legal_basis = decided.legal_basis; }
     const score = scoreLead(signals, ps);
     const strat = routeStrategy(ps.filter((p) => p.online).map((p) => p.source), signals);
     const common = {
@@ -997,7 +1061,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       // Link the posting the lead was created for (same title), only where no link exists yet.
       const exTitle = cleanText(existing['Anzeigen-Titel']);
       const linked = !arr(existing['Anzeige']).length && exTitle ? newest.find((p) => p.title === exTitle) : null;
-      out.update.push(Object.assign({ id: existing.id }, common, linked && linked.id ? { 'Anzeige': [linked.id] } : {}));
+      out.update.push(Object.assign({ id: existing.id }, common, decided.fields, linked && linked.id ? { 'Anzeige': [linked.id] } : {}));
       continue;
     }
     if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }

@@ -6,8 +6,10 @@
 // Deshalb: alle Anfragen nacheinander, mit Mindestabstand, und nie ein
 // automatischer Wiederholversuch.
 
+import { COST_CONFIG_KEYS } from './costs.ts';
 import type {
-  Action, AlertsExtra, Call, Campaign, CampaignCall, CampaignExtra, ErrorRow, Lead, LeadRule, Offer, Payment, Raw, ScrapingExtra, SourceRun,
+  Action, AlertsExtra, Call, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
+  Proposal, Raw, RuleTerms, ScrapingExtra, SourceRun,
 } from './types.ts';
 
 /** Tabellen-IDs aus airtable/schema.md. Feldnamen sind Schnittstelle (ADR-0012). */
@@ -23,12 +25,16 @@ export const TABLES = {
   actions: 'tbltwhCG15ttfQ8aY',
   rules: 'tbl9o4exgU3Wq1DoX',
   runs: 'tbl0K4k27sAczQhtM',
+  proposals: 'tblNHhlFqTheKuzhK',
+  reports: 'tblaOE1GWoLvJMkhw',
 } as const;
 
 /** Nur diese Config-Schlüssel verlassen die Abfrage; der Rest (Absender, Kalender …) wird verworfen. */
 const CONFIG_KEYS = new Set([
   'dial_enabled', 'test_mode', 'timezone', 'call_days', 'call_window_start', 'call_window_end', 'sperrtage',
   'max_parallel_calls', 'max_parallel_hard_limit', 'max_attempts', 'max_call_seconds', 'retry_slots', 'anzeigenummer', 'livekit_api_key',
+  // #233: Preise, Budgets und Warnstufen (Zahlen, keine Geheimnisse).
+  ...COST_CONFIG_KEYS,
 ]);
 
 const E164 = /^[+][1-9][0-9]{6,14}$/;
@@ -40,7 +46,14 @@ export const MAX_PAGES = {
   config: 2, leads: 20, calls: 20, offers: 10, payments: 10, errors: 1, campaigns: 3,
   // Seiten (#222): nur gelesen, wenn die jeweilige Seite offen ist.
   campaignCalls: 20, actions: 1, runs: 2, rules: 1, resolved: 1,
+  // Seite Berufsgruppen (#284): ein Bericht je Monat, wenige Vorschläge je Monat.
+  reports: 1, proposals: 3,
+  // Kosten je Lead und Budget (#233), Seite „Kampagnen“.
+  costRuns: 5,
 } as const;
+
+/** Name der Abfrage der Quell-Läufe für die Kosten in "truncated". */
+export const COST_RUNS_LABEL = 'Quell-Läufe (Kosten)';
 
 const RECORD_ID = /^rec[A-Za-z0-9]{14}$/;
 export const isRecordId = (value: unknown): value is string => typeof value === 'string' && RECORD_ID.test(value);
@@ -199,6 +212,9 @@ export function toLead({ id, fields: f }: AirtableRecord): Lead {
     note: text(f, 'Fehlernotiz'),
     test: flag(f, 'Testdaten'),
     campaign: Array.isArray(f.Kampagne) && typeof f.Kampagne[0] === 'string' ? (f.Kampagne[0] as string) : null,
+    eligibilityReasons: text(f, 'Eligibility Gründe').split('\n').map((r) => r.trim()).filter(Boolean),
+    checkedAt: date(f, 'Geprüft am'),
+    reviewDecision: text(f, 'Prüfung Entscheidung'),
   };
 }
 
@@ -221,6 +237,7 @@ export const toPayment = ({ id, fields: f }: AirtableRecord): Payment => ({
   id, status: text(f, 'Status'), expected: num(f, 'Betrag erwartet'), received: num(f, 'Betrag erhalten'), test: flag(f, 'Testdaten'),
   offer: link(f, 'Angebot'), lead: link(f, 'Lead'),
   hasExpected: numOrNull(f, 'Betrag erwartet') !== null, hasReceived: numOrNull(f, 'Betrag erhalten') !== null,
+  paidAt: date(f, 'Bezahlt am'),
 });
 
 export const toErrorRow = ({ id, fields: f }: AirtableRecord): ErrorRow => ({
@@ -262,6 +279,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     fields: [
       'Firma', 'Status', 'Nächster Schritt', 'Rückruf am', 'Wählbar', 'DNC', 'Telefon', 'Eligibility Status', 'Versuche',
       'Letzter Versuch', 'Nächster Versuch', 'Reserviert bis', 'Slot', 'Fehlernotiz', 'Testdaten', 'Kampagne',
+      'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung',
     ],
     maxPages: MAX_PAGES.leads,
   });
@@ -275,7 +293,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     fields: ['Status', 'Endpreis', 'Gültig bis', 'Testdaten', 'Kampagne', 'Lead'], maxPages: MAX_PAGES.offers,
   });
   const payments = await all(TABLES.payments, 'Zahlungen', {
-    fields: ['Status', 'Betrag erwartet', 'Betrag erhalten', 'Testdaten', 'Angebot', 'Lead'], maxPages: MAX_PAGES.payments,
+    fields: ['Status', 'Betrag erwartet', 'Betrag erhalten', 'Testdaten', 'Angebot', 'Lead', 'Bezahlt am'], maxPages: MAX_PAGES.payments,
   });
   const errors = await all(TABLES.errors, 'Fehler-Log', {
     fields: ERROR_FIELDS,
@@ -351,6 +369,11 @@ export const toRun = ({ id, fields: f }: AirtableRecord): SourceRun => ({
   test: flag(f, 'Testdaten'),
 });
 
+export const toCostRun = ({ id, fields: f }: AirtableRecord): CostRun => ({
+  id, provider: text(f, 'Provider'), started: date(f, 'Gestartet'), costUsd: numOrNull(f, 'Kosten USD'),
+  creditsUsed: numOrNull(f, 'Credits verbraucht'), campaign: link(f, 'Kampagne'), test: flag(f, 'Testdaten'),
+});
+
 export const toRule = ({ id, fields: f }: AirtableRecord): LeadRule => ({
   id,
   name: text(f, 'Regel'),
@@ -383,7 +406,31 @@ export async function loadCampaignExtra(client: Client, now: Date): Promise<Camp
     fields: ['Aktion', 'Kampagne', 'Aktiv', 'Prozent', 'Art', 'Gilt für', 'Gültig von', 'Gültig bis'], maxPages: MAX_PAGES.actions,
   });
   if (actions.truncated) truncated.push('Aktionen');
-  return { fetchedAt: now.toISOString(), calls: calls.records.map(toCampaignCall), actions: actions.records.map(toAction), truncated };
+  // #233: Kosten je Lead und Budget. Nur die Kostenfelder, neueste zuerst; gekürzt = Summen sind Untergrenzen.
+  // Ein Lesefehler hier hält Kampagnen-Seite und Lead-Historie nicht auf: runs = null, die Kostenzahlen fehlen dann.
+  // Es ist die letzte Anfrage dieser Funktion; nach ihr folgt keine weitere, auch nicht nach einem 429.
+  let runs: CostRun[] | null = null;
+  try {
+    const result = await client.list(TABLES.runs, COST_RUNS_LABEL, {
+      fields: ['Provider', 'Gestartet', 'Kosten USD', 'Credits verbraucht', 'Kampagne', 'Testdaten'],
+      sort: [{ field: 'Gestartet', direction: 'desc' }],
+      maxPages: MAX_PAGES.costRuns,
+    });
+    if (result.truncated) truncated.push(COST_RUNS_LABEL);
+    runs = result.records.map(toCostRun);
+  } catch (error) {
+    // Auch Zeitüberschreitung oder Netzfehler: die Kosten fehlen dann, die Seite lädt.
+    console.log(JSON.stringify({
+      message: 'airtable_cost_runs', ok: false, status: error instanceof AirtableError ? error.status : 0, error: error instanceof Error ? error.name : 'unknown',
+    }));
+  }
+  return {
+    fetchedAt: now.toISOString(),
+    calls: calls.records.map(toCampaignCall),
+    actions: actions.records.map(toAction),
+    runs,
+    truncated,
+  };
 }
 
 /** Seite „Scraping“: die neuesten Quell-Läufe und die Lead-Regeln mit ihren Grenzen. */
@@ -418,4 +465,70 @@ export async function loadAlertsExtra(client: Client, now: Date): Promise<Alerts
     maxPages: MAX_PAGES.resolved,
   });
   return { fetchedAt: now.toISOString(), resolved: resolved.records.map(toErrorRow), truncated: resolved.truncated ? ['Fehler-Log (erledigt)'] : [] };
+}
+
+// ---- Seite Berufsgruppen (#284, ADR-0031) ----
+
+/** Höchstlängen für freien Text aus Airtable: Die Seite zeigt den Anfang, der ganze Text steht in Airtable. */
+export const REPORT_SUMMARY_MAX = 4000;
+export const PROPOSAL_TEXT_MAX = 600;
+export const TERMS_MAX = 200;
+export const TERM_MAX_LENGTH = 80;
+
+export const toReport = ({ id, fields: f }: AirtableRecord): JobReport => ({
+  id, name: text(f, 'Bericht'), createdAt: date(f, 'Erstellt am'), dataDate: date(f, 'Datenstand Indeed'), stale: flag(f, 'Indeed veraltet'),
+  summary: text(f, 'Kurzfassung').slice(0, REPORT_SUMMARY_MAX), credits: numOrNull(f, 'TheirStack-Credits'),
+});
+
+export const toProposal = ({ id, fields: f }: AirtableRecord): Proposal => ({
+  id,
+  term: text(f, 'Begriff').slice(0, TERM_MAX_LENGTH),
+  kind: text(f, 'Art'),
+  rule: link(f, 'Lead-Regel'),
+  group: text(f, 'Berufsgruppe'),
+  reason: text(f, 'Begründung').slice(0, PROPOSAL_TEXT_MAX),
+  metrics: text(f, 'Kennzahlen').slice(0, PROPOSAL_TEXT_MAX),
+  dataDate: date(f, 'Datenstand'),
+  status: text(f, 'Status'),
+  expires: date(f, 'Verfällt am'),
+  decidedAt: date(f, 'Entschieden am'),
+  implementedAt: date(f, 'Umgesetzt am'),
+});
+
+/** Ein Begriff je Zeile, wie ihn die Suche liest (airtable/schema.md, Lead-Regeln.Suchbegriffe); leere Zeilen zählen nicht. */
+export const toRuleTerms = ({ id, fields: f }: AirtableRecord): RuleTerms => ({
+  id,
+  name: text(f, 'Regel'),
+  campaign: link(f, 'Kampagne'),
+  terms: text(f, 'Suchbegriffe').split(/\r?\n/).map((term) => term.trim()).filter(Boolean).slice(0, TERMS_MAX).map((term) => term.slice(0, TERM_MAX_LENGTH)),
+});
+
+/**
+ * Seite „Berufsgruppen“: Monatsberichte (neueste zuerst), Vorschläge zu den Suchbegriffen und die Suchbegriffe je
+ * Lead-Regel. Drei Anfragen, nur wenn die Seite offen ist. „Entschieden von“ und „Notiz“ werden nicht gelesen.
+ */
+export async function loadJobGroupsExtra(client: Client, now: Date): Promise<JobGroupsExtra> {
+  const truncated: string[] = [];
+  const reports = await client.list(TABLES.reports, 'Berufsgruppen-Berichte', {
+    fields: ['Bericht', 'Erstellt am', 'Datenstand Indeed', 'Indeed veraltet', 'Kurzfassung', 'TheirStack-Credits'],
+    sort: [{ field: 'Erstellt am', direction: 'desc' }],
+    maxPages: MAX_PAGES.reports,
+  });
+  if (reports.truncated) truncated.push('Berufsgruppen-Berichte');
+  const proposals = await client.list(TABLES.proposals, 'Suchbegriff-Vorschläge', {
+    fields: [
+      'Begriff', 'Art', 'Lead-Regel', 'Berufsgruppe', 'Begründung', 'Kennzahlen', 'Datenstand', 'Status', 'Verfällt am', 'Entschieden am', 'Umgesetzt am',
+    ],
+    // Die Tabelle wächst mit jedem Monat. Über der Seitengrenze sollen die neuesten bleiben: Die Tabelle hat kein
+    // Anlagedatum, „Verfällt am“ liegt bei neuen Vorschlägen am weitesten in der Zukunft. Die Kürzung wird gemeldet.
+    sort: [{ field: 'Verfällt am', direction: 'desc' }],
+    maxPages: MAX_PAGES.proposals,
+  });
+  if (proposals.truncated) truncated.push('Suchbegriff-Vorschläge');
+  const rules = await client.list(TABLES.rules, 'Lead-Regeln (Suchbegriffe)', { fields: ['Regel', 'Kampagne', 'Suchbegriffe'], maxPages: MAX_PAGES.rules });
+  if (rules.truncated) truncated.push('Lead-Regeln (Suchbegriffe)');
+  return {
+    fetchedAt: now.toISOString(), reports: reports.records.map(toReport), proposals: proposals.records.map(toProposal),
+    rules: rules.records.map(toRuleTerms), truncated,
+  };
 }

@@ -30,7 +30,7 @@ export async function makeKeys(kid = 'test-key-1'): Promise<Keys> {
 
 export const SECRET_MARKERS = ['+4930123456789', 'kontakt@example.com', 'APITESTKEY0001', 'absender@example.com'];
 /** Inhalte, die auf keiner Seite erscheinen dürfen: Gespräch, Hinweise nur für die Agentin, Namen von Personen. */
-export const CONTENT_MARKERS = ['TEST Gesprächsinhalt', 'TEST Hinweis nur für die Agentin', 'TEST Person', 'TEST Suchbegriff'];
+export const CONTENT_MARKERS = ['TEST Gesprächsinhalt', 'TEST Hinweis nur für die Agentin', 'TEST Person', 'TEST Suchbegriff', 'TEST Notiz zum Vorschlag', 'TEST Kennzahlen je Sektor'];
 
 /** Antworten des nachgestellten Airtable, je Tabelle eine Liste von Seiten. */
 export function fixtures(now: Date): Record<string, { id: string; fields: Record<string, unknown> }[][]> {
@@ -78,6 +78,17 @@ export function fixtures(now: Date): Record<string, { id: string; fields: Record
     ]],
     [TABLES.rules]: [[
       { id: 'recTESTREGEL0001', fields: { Regel: 'TEST Regel', Kampagne: ['recTESTKAMPAGNE1'], Aktiv: true, 'Scraping aktiv': true, Lieferant: 'theirstack', Quellen: ['indeed', 'stepstone'], 'Anzeige Alter bis Tage': 7, 'Limit Anzeigen je Lauf': 134, Zeitplan: 'manuell', Suchbegriffe: 'TEST Suchbegriff' } },
+    ]],
+    // Seite „Berufsgruppen“ (#284). „Entschieden von“ und „Notiz“ liest das Dashboard nicht.
+    [TABLES.reports]: [[
+      { id: 'recTESTBERICHT01', fields: { Bericht: 'TEST Bericht 2026-12', 'Erstellt am': at(-600), 'Datenstand Indeed': '2026-11-28', 'Indeed veraltet': false, Kurzfassung: 'TEST Kurzfassung\nzweite Zeile', 'TheirStack-Credits': 12, 'Kennzahlen je Sektor': 'TEST Kennzahlen je Sektor' } },
+      { id: 'recTESTBERICHT02', fields: { Bericht: 'TEST Bericht 2026-11', 'Erstellt am': at(-50000), 'Datenstand Indeed': '2026-10-30', 'Indeed veraltet': true, Kurzfassung: 'TEST alter Bericht' } },
+    ]],
+    [TABLES.proposals]: [[
+      { id: 'recTESTVORSCHL01', fields: { Vorschlag: 'TEST 1', Begriff: 'TEST Vorschlag Dachdecker', Art: 'aufnehmen', 'Lead-Regel': ['recTESTREGEL0001'], Berufsgruppe: 'TEST Bau', Begründung: 'TEST Begründung', Kennzahlen: 'TEST +12 %', Datenstand: '2026-11-28', Status: 'vorgeschlagen', 'Verfällt am': '2026-12-31', Notiz: 'TEST Notiz zum Vorschlag' } },
+      { id: 'recTESTVORSCHL02', fields: { Vorschlag: 'TEST 2', Begriff: 'TEST Vorschlag Alt', Art: 'streichen', 'Lead-Regel': ['recTESTREGEL0001'], Status: 'vorgeschlagen', 'Verfällt am': '2026-11-15' } },
+      { id: 'recTESTVORSCHL03', fields: { Vorschlag: 'TEST 3', Begriff: 'TEST Vorschlag Umgesetzt', Art: 'aufnehmen', 'Lead-Regel': ['recTESTREGEL0001'], Status: 'umgesetzt', 'Entschieden am': at(-3000), 'Umgesetzt am': at(-2900), 'Entschieden von': 'TEST Person' } },
+      { id: 'recTESTVORSCHL04', fields: { Vorschlag: 'TEST 4', Begriff: 'TEST Vorschlag Abgelehnt', Art: 'aufnehmen', Status: 'abgelehnt', 'Entschieden am': at(-100) } },
     ]],
     [TABLES.runs]: [[
       { id: 'recTESTLAUF00001', fields: { Quelle: 'indeed', Provider: 'theirstack', Status: 'succeeded', Gestartet: at(-120), Beendet: at(-118), 'Anzeigen vorhanden': 300, 'Anzeigen gelesen': 134, 'Anzeigen gültig': 90, 'Credits geplant': 134, 'Credits verbraucht': 134, Topf: 'TEST Topf', Kampagne: ['recTESTKAMPAGNE1'], Testdaten: true } },
