@@ -74,6 +74,9 @@ def test_norm_domain_ignores_job_boards() -> None:
         ("Sachbearbeiter Versicherung und Vertrieb", "de"),
         ("Accountant – join our team and grow your skills", "en"),
         ("", ""),
+        # #299 (A): ein Umlaut zählt einfach; Ortsname allein macht Englisch nicht deutsch.
+        ("Engineer for München team", "en"),
+        ("Büro", "de"),
     ],
 )
 def test_detect_language(text: str, lang: str) -> None:

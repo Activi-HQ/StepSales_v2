@@ -27,7 +27,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.8';
+const LEAD_CORE_VERSION = '2026-12-10.9';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -163,7 +163,9 @@ function detectLanguage(text) {
     if (de.includes(w)) deHits += 1;
     if (EN_WORDS.includes(w)) enHits += 1;
   }
-  if (/[äöüß]/i.test(String(text)) || /\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
+  // #299 (Entscheidung Adel, A): ein Umlaut zählt nur einfach; ein deutscher Ortsname macht eine englische Anzeige nicht deutsch.
+  if (/[äöüß]/i.test(String(text))) deHits += 1;
+  if (/\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
   if (deHits === 0 && enHits === 0) return '';
   return deHits >= enHits ? 'de' : 'en';
 }
@@ -1524,7 +1526,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.8';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.9';
 const THEIRSTACK_CORE_VERSION = '2026-12-10.3';
 const b = $('Aufbereiten').first().json;
 // One run per pot, also for a pot that read nothing: the overview needs planned, available and moved.
