@@ -379,24 +379,32 @@ def test_fixed_base_without_a_single_call() -> None:
     assert sum(today.values()) < sum(off.values()) < sum(on.values()) < ac.MONTHLY_LIMIT
 
 
-def test_proposal_workflow_is_counted_but_not_yet_in_the_sums() -> None:
-    """„Vorschlag umsetzen“ (#205) gibt es nur als Quelltext. Die Zahlen stehen unter „Offen“."""
+def test_proposal_workflow_is_in_the_sums_with_its_upper_bound() -> None:
+    """„Vorschlag umsetzen“ (#205) zählt mit der Obergrenze: an jedem Arbeitstag wartet etwas."""
     a = ac.Assumptions()
     runs = ac._monthly("vorschlag-umsetzen.ts", a)
     assert runs == 11 * 22
     assert runs * ac.requests("vorschlag-umsetzen.ts", "idle") == 242
     assert runs * ac.requests("vorschlag-umsetzen.ts", "waiting") == 968
-    assert ac.requests("vorschlag-umsetzen.ts", "apply") == 8
-    # Die Zahlen stehen in genau einer Zeile unter „Offen“, mit ihrer Rechnung.
+    # Der Vermerk am Vorschlag kostet vor dem Schreiben der Regel eine Anfrage mehr.
+    assert ac.requests("vorschlag-umsetzen.ts", "apply") == 9
+    # In n8n läuft der Workflow heute nicht; in den zwei anderen Spalten steht die Obergrenze.
+    assert ac.fixed_base(a, "today")[ac.VORSCHLAG_KEY] == 0
+    assert ac.fixed_base(a, "off")[ac.VORSCHLAG_KEY] == 968
+    assert ac.fixed_base(a, "on")[ac.VORSCHLAG_KEY] == 968
+    # Er hängt nicht an den Anrufen: in jeder Hochrechnung derselbe Betrag.
+    for attempts in (0, 93, 558, 1860):
+        assert ac.project_attempts(attempts, a).consumers[ac.VORSCHLAG_KEY] == 968
+    # Unter „Offen“ steht genau eine Zeile dazu, mit der Rechnung und dem Stand in n8n.
     rows = [
         line
         for line in ac.DOC.read_text(encoding="utf-8").splitlines()
-        if line.startswith("| „Vorschlag umsetzen“ in den Summen (#205) |")
+        if line.startswith("| „Vorschlag umsetzen“ in n8n (#205) |")
     ]
     assert len(rows) == 1
-    assert "242 Anfragen im Monat ohne offene Vorschläge (11 × 22 × 1)" in rows[0]
-    assert "höchstens 968" in rows[0] and "(11 × 22 × 4)" in rows[0]
-    assert not any("Vorschlag" in key for key in ac.fixed_base(a, "on"))
+    assert "11 Läufe je Arbeitstag × 22 × 4 = 968" in rows[0]
+    assert "ohne offene Vorschläge 242 (11 × 22 × 1)" in rows[0]
+    assert "inaktiv" in rows[0]
 
 
 def test_projection_adds_up_per_attempt() -> None:

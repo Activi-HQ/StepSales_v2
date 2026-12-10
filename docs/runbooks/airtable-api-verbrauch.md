@@ -16,9 +16,9 @@ Jede Zahl gehört zu einer von drei Arten:
 
 1. **Die Grenze (belegt):** Team-Tarif, 100.000 API-Aufrufe je Workspace und Kalendermonat, geteilt mit den anderen Bases des Workspace. 5 Anfragen je Sekunde und Base, in jedem Tarif. Über der Monatsgrenze sperrt Airtable nicht, sondern drosselt auf 2 Anfragen je Sekunde bis zum Monatswechsel.
 2. **Heute (gezählt und Annahme):** In n8n laufen laut `n8n/workflows/README.md` nur „Alert“, „Tagesbericht“ und „Inbound“. „Alert“ allein braucht 17.280 Aufrufe im Monat (144 Läufe je Tag × 4 Anfragen × 30 Tage). Dazu kommt das Dashboard: 480 Anfragen je Stunde, in der die Übersicht sichtbar offen ist.
-3. **Alle Workflows aktiv, kein einziger Anruf (gezählt):** 64.616 Aufrufe im Monat bei ausgeschaltetem Kill-Switch, 74.868 bei eingeschaltetem Wählen ohne wählbaren Lead. Mit einer Stunde Dashboard je Arbeitstag (Annahme, 10.560) sind es 75.176 bzw. 85.428, also 75 % bzw. 85 % der Grenze, bevor ein Anruf läuft. Die größten festen Verbraucher: „Nach Zahlung“ (25.920), „Dispatcher“ im Takt (13.200 bis 23.452), „Alert“ (17.280).
-4. **Mit Anrufen (Annahme zum Tempo):** Jeder Wählversuch kostet rund 23 Anfragen, die im Quelltext feststehen (Sofort-Lauf des Dispatchers 16, Anrufergebnis 5, LiveKit-Ereignis 2), und mit Gespräch, Mails, Nachschub und Dashboard rund 35. Bei mehr Anrufen wird jeder Versuch teurer, weil zwei Abfragen des Dispatchers mit der Menge wachsen: rund 40 bei 186 Versuchen je Tag. Eine Leitung im langsamen Tempo (93 Versuche je Tag) kommt auf rund 190.500 Aufrufe im Monat, drei Leitungen im mittleren Tempo auf rund 707.000, fünf auf rund 1.245.000 (Tabelle D).
-5. **Vorschläge (Abschnitt 7):** Fünf Änderungen senken den Verbrauch bei einer Leitung im mittleren Tempo von rund 277.000 auf rund 162.000. In die Grenze passen danach rund 85 bis 93 Wählversuche je Arbeitstag, wenn die anderen neun Bases nichts verbrauchen (Tabelle G). Das ist etwa eine Leitung im langsamen Tempo (93 Versuche je Tag).
+3. **Alle Workflows aktiv, kein einziger Anruf (gezählt):** 65.584 Aufrufe im Monat bei ausgeschaltetem Kill-Switch, 75.836 bei eingeschaltetem Wählen ohne wählbaren Lead. Darin steht „Vorschlag umsetzen“ mit seiner Obergrenze von 968 (an jedem Arbeitstag warten Vorschläge auf die Entscheidung); ohne offene Vorschläge sind es 242. Mit einer Stunde Dashboard je Arbeitstag (Annahme, 10.560) sind es 76.144 bzw. 86.396, also 76 % bzw. 86 % der Grenze, bevor ein Anruf läuft. Die größten festen Verbraucher: „Nach Zahlung“ (25.920), „Dispatcher“ im Takt (13.200 bis 23.452), „Alert“ (17.280).
+4. **Mit Anrufen (Annahme zum Tempo):** Jeder Wählversuch kostet rund 23 Anfragen, die im Quelltext feststehen (Sofort-Lauf des Dispatchers 16, Anrufergebnis 5, LiveKit-Ereignis 2), und mit Gespräch, Mails, Nachschub und Dashboard rund 35. Bei mehr Anrufen wird jeder Versuch teurer, weil zwei Abfragen des Dispatchers mit der Menge wachsen: rund 40 bei 186 Versuchen je Tag. Eine Leitung im langsamen Tempo (93 Versuche je Tag) kommt auf rund 191.400 Aufrufe im Monat, drei Leitungen im mittleren Tempo auf rund 708.000, fünf auf rund 1.246.000 (Tabelle D).
+5. **Vorschläge (Abschnitt 7):** Fünf Änderungen senken den Verbrauch bei einer Leitung im mittleren Tempo von rund 278.000 auf rund 163.000. In die Grenze passen danach rund 83 bis 91 Wählversuche je Arbeitstag, wenn die anderen neun Bases nichts verbrauchen (Tabelle G). Das ist knapp eine Leitung im langsamen Tempo (93 Versuche je Tag).
 6. **Folge:** Der Pilot passt in den Team-Tarif nur mit wenigen Anrufen je Tag und nur nach den Vorschlägen. Drei oder fünf Leitungen passen nicht hinein, auch nicht nach den Vorschlägen. Die Entscheidungsvorlage dazu steht in Abschnitt 9.
 7. **Offen:** der gemessene Monatswert (Abschnitt 8). Er zeigt auch, wie viel die anderen Bases verbrauchen.
 
@@ -43,7 +43,7 @@ Die Zahlen aus dem Ticket (100.000 je Workspace und Monat, 5 je Sekunde und Base
 
 **Nicht in der Doku gefunden:** eine Schnittstelle oder ein Antwort-Header mit dem Monatsverbrauch (Abschnitt 8). Ob Aufrufe über den Airtable-Konnektor von Claude mitzählen, steht dort nicht ausdrücklich; nach dem Satz über Werkzeuge Dritter ist damit zu rechnen.
 
-Die „rund 180.000 im Monat“ aus dem Ticket („laut Doku vom 2026-12-06“) habe ich im Repo nicht gefunden. Zum Vergleich: Diese Zählung ergibt für eine Leitung im langsamen Tempo rund 190.500.
+Die „rund 180.000 im Monat“ aus dem Ticket („laut Doku vom 2026-12-06“) habe ich im Repo nicht gefunden. Zum Vergleich: Diese Zählung ergibt für eine Leitung im langsamen Tempo rund 191.400.
 
 ## 3. Wie gezählt wurde
 
@@ -65,7 +65,7 @@ Der Node bündelt beim Schreiben also nicht: 55 Leads zu aktualisieren sind 55 A
 
 **Wege (von Hand gelesen, per Test abgesichert):** Welche Nodes auf welchem Weg laufen, steht in `PATHS` in `agent/tests/airtable_calls.py`, gelesen aus den Verbindungen am Ende jeder Workflow-Datei. Ein Zweig endet, wenn ein Node nichts ausgibt und `alwaysOutputData` nicht gesetzt ist. Deshalb kostet zum Beispiel ein Dispatcher-Lauf ohne wählbaren Lead 4 Anfragen und nicht 9.
 
-**Stand im Quelltext, nicht in n8n:** Gezählt ist `main`. In n8n fehlen dem Dispatcher noch die vier Abfragen für Kampagnen (#212), dem Inbound drei (#214), „Mail senden“ zwei („Find offer“, „Find action“) und der Follow-up-Sequenz zwei („Find campaigns“, „Find actions“; beide #231); bis zur Übernahme kosten diese Läufe dort entsprechend weniger. Aktiv sind in n8n laut README nur „Alert“, „Tagesbericht“ und „Inbound“.
+**Stand im Quelltext, nicht in n8n:** Gezählt ist `main`. In n8n fehlen dem Dispatcher noch die vier Abfragen für Kampagnen (#212), dem Inbound drei (#214), „Mail senden“ zwei („Find offer“, „Find action“) und der Follow-up-Sequenz zwei („Find campaigns“, „Find actions“; beide #231); bis zur Übernahme kosten diese Läufe dort entsprechend weniger. Aktiv sind in n8n laut README nur „Alert“, „Tagesbericht“ und „Inbound“. „Vorschlag umsetzen“ ist in n8n angelegt und inaktiv, noch ohne den Vermerk vor dem Schreiben (#205); in den Summen steht er mit seiner Obergrenze von 968 Anfragen im Monat.
 
 ## 4. Tabellen (erzeugt)
 
@@ -95,7 +95,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Mail senden | Sub-Workflow | nach Bedarf | 10 (6 / 4) | 0 | – | 8 (Mail gesendet) | 8 (Mail gesendet) |
 | Nach Zahlung | Zeitplan `*/10 * * * *`, Formular | 144 / 144, sonst nach Bedarf | 14 (9 / 5) | 1 | Mail senden | 6 (Zeitplan, nichts zu tun) | 18 (Zeitplan, eine neue Zahlung) |
 | Tagesbericht | Zeitplan `30 7 * * 1-5` | 1 / 0 | 5 (5 / 0) | 0 | – | 5 (Bericht) | 5 (Bericht) |
-| Vorschlag umsetzen | Zeitplan `20 8-18 * * 1-5`, manuell | 11 / 0, sonst nach Bedarf | 8 (5 / 3) | 0 | – | 1 (kein offener Vorschlag) | 8 (ein Vorschlag angenommen, eine Regel geändert) |
+| Vorschlag umsetzen | Zeitplan `20 8-18 * * 1-5`, manuell | 11 / 0, sonst nach Bedarf | 9 (5 / 4) | 0 | – | 1 (kein offener Vorschlag) | 9 (ein Vorschlag angenommen, eine Regel geändert) |
 | Zahlung | Sub-Workflow, Webhook, Zeitplan `30 8 * * 1-5` | 1 / 0, sonst nach Bedarf | 19 (7 / 12) | 0 | – | 1 (täglicher Abgleich, nichts auffällig) | 10 (Rechnung anlegen, Versand durch Stripe scheitert) |
 
 Dispatcher im Takt: 300 Läufe je Arbeitstag, davon 233 in der Anrufzeit (09:00 bis 16:45 Uhr, Standard im „Gate“) und 67 davor oder danach.
@@ -151,7 +151,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Tagesbericht | Bericht (`report`) | 5 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find errors (1) |
 | Vorschlag umsetzen | kein offener Vorschlag (`idle`) | 1 | Find open proposals (1) |
 | Vorschlag umsetzen | Vorschläge warten auf die Entscheidung (`waiting`) | 4 | Find open proposals (1) + Load config (1) + Find applied proposals (1) + Find rules (1) |
-| Vorschlag umsetzen | ein Vorschlag angenommen, eine Regel geändert (`apply`) | 8 | Find open proposals (1) + Load config (1) + Find applied proposals (1) + Find rules (1) + Re-read rules (1) + Update rule terms (1, je n) + Update proposals (1, je n) + Log run (1) |
+| Vorschlag umsetzen | ein Vorschlag angenommen, eine Regel geändert (`apply`) | 9 | Find open proposals (1) + Load config (1) + Find applied proposals (1) + Find rules (1) + Mark proposals before write (1, je n) + Re-read rules (1) + Update rule terms (1, je n) + Update proposals (1, je n) + Log run (1) |
 | Zahlung | Rechnung anlegen (`invoice`) | 9 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: store payment (1) + Invoice: update offer (1) + Invoice: update lead (1) + Invoice: store follow-up (1) |
 | Zahlung | Rechnung anlegen, Versand durch Stripe scheitert (`invoice_send_failed`) | 10 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: store payment (1) + Invoice: update offer (1) + Invoice: update lead (1) + Invoice: store follow-up (1) + Invoice: write send log (1) |
 | Zahlung | Rechnung gesperrt (`invoice_blocked`) | 6 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: write block log (1) |
@@ -170,23 +170,24 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Dispatcher im Takt | 0 | 13.200 | 23.452 |
 | Tagesbericht | 110 | 110 | 110 |
 | Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 0 | 186 | 186 |
+| Vorschlag umsetzen (Obergrenze: an jedem Arbeitstag warten Vorschläge) | 0 | 968 | 968 |
 | Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 10.560 | 10.560 | 10.560 |
-| **Summe je Monat** | **27.950** | **75.176** | **85.428** |
-| Anteil an 100.000 | 28 % | 75 % | 85 % |
+| **Summe je Monat** | **27.950** | **76.144** | **86.396** |
+| Anteil an 100.000 | 28 % | 76 % | 86 % |
 
 ### Tabelle D: Hochrechnung, alle Workflows aus `main` aktiv
 
 | Leitungen | Tempo (Umlauf je Versuch) | Versuche je Arbeitstag | Aufrufe je Monat | Anteil an der Grenze | Anfragen je Sekunde in der Anrufzeit (Mittel) | neue Datensätze in `Anrufe` je Monat |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | niedrig (300 s) | 93 | 190.453 | 190 % | 0,2 | 2.046 |
-| 1 | mittel (150 s) | 186 | 276.602 | 277 % | 0,3 | 4.092 |
-| 1 | hoch (75 s) | 372 | 481.742 | 482 % | 0,6 | 8.184 |
-| 3 | niedrig (300 s) | 279 | 387.031 | 387 % | 0,4 | 6.138 |
-| 3 | mittel (150 s) | 558 | 707.072 | 707 % | 0,9 | 12.276 |
-| 3 | hoch (75 s) | 1.116 | 1.563.577 | 1564 % | 2,2 | 24.552 |
-| 5 | niedrig (300 s) | 465 | 606.439 | 606 % | 0,7 | 10.230 |
-| 5 | mittel (150 s) | 930 | 1.244.675 | 1245 % | 1,7 | 20.460 |
-| 5 | hoch (75 s) | 1.860 | 3.173.042 | 3173 % | 4,8 | 40.920 |
+| 1 | niedrig (300 s) | 93 | 191.421 | 191 % | 0,2 | 2.046 |
+| 1 | mittel (150 s) | 186 | 277.570 | 278 % | 0,3 | 4.092 |
+| 1 | hoch (75 s) | 372 | 482.710 | 483 % | 0,6 | 8.184 |
+| 3 | niedrig (300 s) | 279 | 387.999 | 388 % | 0,4 | 6.138 |
+| 3 | mittel (150 s) | 558 | 708.040 | 708 % | 0,9 | 12.276 |
+| 3 | hoch (75 s) | 1.116 | 1.564.545 | 1565 % | 2,2 | 24.552 |
+| 5 | niedrig (300 s) | 465 | 607.407 | 607 % | 0,7 | 10.230 |
+| 5 | mittel (150 s) | 930 | 1.245.643 | 1246 % | 1,7 | 20.460 |
+| 5 | hoch (75 s) | 1.860 | 3.174.010 | 3174 % | 4,8 | 40.920 |
 
 ### Tabelle E: Verbraucher bei mittlerem Tempo, je Monat
 
@@ -204,7 +205,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Ergebnisabgleich | 7.920 | 7.920 | 7.920 |
 | Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 5.548 | 15.877 | 26.176 |
 | Inbound (Rückrufe) | 2.046 | 8.102 | 16.777 |
-| **Summe** | **276.602** | **707.072** | **1.244.675** |
+| Vorschlag umsetzen (Obergrenze: an jedem Arbeitstag warten Vorschläge) | 968 | 968 | 968 |
+| **Summe** | **277.570** | **708.040** | **1.245.643** |
 
 ### Tabelle F: Vorschläge, Ersparnis bei mittlerem Tempo
 
@@ -217,15 +219,15 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 36.498 | 60.962 | 85.426 |
 | V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 27.456 | 48.576 | 48.576 |
 | | **V1 bis V4 und V6 zusammen** | **114.983** | **267.849** | **499.768** |
-| | Verbrauch danach | 161.619 (162 %) | 439.223 (439 %) | 744.907 (745 %) |
+| | Verbrauch danach | 162.587 (163 %) | 440.191 (440 %) | 745.875 (746 %) |
 
 ### Tabelle G: Wie viele Wählversuche passen in die Grenze
 
 | Budget für StepSales je Monat | Wählversuche je Arbeitstag, Stand `main` | nach V1 bis V4 und V6 |
 | --- | --- | --- |
-| 100.000 (100 % der Grenze) | 0 bis 17 (untere Zahl: die Grundlast liegt über dem Budget) | 85 bis 93 |
-| 85.000 (85 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 63 bis 70 |
-| 60.000 (60 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 25 bis 33 |
+| 100.000 (100 % der Grenze) | 0 bis 16 (untere Zahl: die Grundlast liegt über dem Budget) | 83 bis 91 |
+| 85.000 (85 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 61 bis 68 |
+| 60.000 (60 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 23 bis 31 |
 
 <!-- airtable-calls:end -->
 
@@ -315,9 +317,9 @@ Tabelle D zeigt alle neun Fälle, Tabelle E die Verbraucher.
 
 | Leitungen | Aufrufe je Monat (niedrig / mittel / hoch) | Anteil an der Grenze | größte Verbraucher bei mittlerem Tempo |
 | --- | --- | --- | --- |
-| 1 | 190.453 / 276.602 / 481.742 | 190 % / 277 % / 482 % | Sofort-Lauf (73.656), Dispatcher im Takt (59.334), Dashboard (34.320), Nach Zahlung (25.920) |
-| 3 | 387.031 / 707.072 / 1.563.577 | 387 % / 707 % / 1.564 % | Sofort-Lauf (319.176), Dispatcher im Takt (100.342), Anrufergebnis (61.380), Dashboard (60.720) |
-| 5 | 606.439 / 1.244.675 / 3.173.042 | 606 % / 1.245 % / 3.173 % | Sofort-Lauf (695.640), Dispatcher im Takt (141.350), Anrufergebnis (102.300), Gespräch (66.086) |
+| 1 | 191.421 / 277.570 / 482.710 | 191 % / 278 % / 483 % | Sofort-Lauf (73.656), Dispatcher im Takt (59.334), Dashboard (34.320), Nach Zahlung (25.920) |
+| 3 | 387.999 / 708.040 / 1.564.545 | 388 % / 708 % / 1.565 % | Sofort-Lauf (319.176), Dispatcher im Takt (100.342), Anrufergebnis (61.380), Dashboard (60.720) |
+| 5 | 607.407 / 1.245.643 / 3.174.010 | 607 % / 1.246 % / 3.174 % | Sofort-Lauf (695.640), Dispatcher im Takt (141.350), Anrufergebnis (102.300), Gespräch (66.086) |
 
 Was die Zahlen tragen und was nicht:
 
@@ -339,7 +341,7 @@ Nichts davon ist gebaut. „Alert“ und „Tagesbericht“ sind in n8n aktiv; j
 | V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr (`*/5 9-16 * * 1-5`) | 36.498 / 60.962 / 85.426 (ohne V3; mit V3 deutlich weniger) | klein: eine Zeile, README, Runbook Kill-Switch („spätestens nach 2 Minuten“) | Eine freie Leitung bleibt bis zu 5 Minuten leer, wenn kein Anruf endet (Tagesbeginn, nach einem Fehler, fällige Wiederwahl). Ein Stopp per Kill-Switch wirkt im Takt erst nach bis zu 5 Minuten. Der Zeitplan hängt dann an den Anrufzeiten: Wer `call_window_*` ändert, muss ihn nachziehen |
 | V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden (`CACHE_TTL_SECONDS`) | 27.456 / 48.576 / 48.576 (80 % des Dashboards) | klein: ein Wert in `wrangler.jsonc`, Deploy nach „bestätige“ | Zahlen sind bis zu 5 Minuten alt; auch „Aktualisieren“ liefert so lange denselben Stand |
 
-V1 bis V4 und V6 zusammen: 114.983 / 267.849 / 499.768. Danach bleiben rund 162.000 / 439.000 / 745.000 Aufrufe im Monat (162 % / 439 % / 745 % der Grenze).
+V1 bis V4 und V6 zusammen: 114.983 / 267.849 / 499.768. Danach bleiben rund 163.000 / 440.000 / 746.000 Aufrufe im Monat (163 % / 440 % / 746 % der Grenze).
 
 Weitere Stellen, nicht in Tabelle F gerechnet:
 
@@ -390,9 +392,9 @@ Vorgabe von Denis: Für den Pilot bleibt es bei Airtable. Ein Wechsel der Techni
 
 ### Was die Hochrechnung dazu sagt
 
-- Mit dem Stand von `main` passt der Betrieb nicht in den Team-Tarif: Die Grundlast liegt bei 75 bis 85 % der Grenze, bevor ein Anruf läuft. Es bleiben höchstens 17 Wählversuche je Arbeitstag (Tabelle G).
-- Nach V1 bis V4 und V6 passen rund 85 bis 93 Wählversuche je Arbeitstag in 100.000 Aufrufe, rund 63 bis 70 in 85.000 (Tabelle G). Das ist ein kleiner Pilot auf einer Leitung.
-- Drei oder fünf Leitungen brauchen ein Vielfaches der Grenze, auch nach den Vorschlägen (439 % und 745 % im mittleren Tempo).
+- Mit dem Stand von `main` passt der Betrieb nicht in den Team-Tarif: Die Grundlast liegt bei 76 bis 86 % der Grenze, bevor ein Anruf läuft. Es bleiben höchstens 16 Wählversuche je Arbeitstag (Tabelle G).
+- Nach V1 bis V4 und V6 passen rund 83 bis 91 Wählversuche je Arbeitstag in 100.000 Aufrufe, rund 61 bis 68 in 85.000 (Tabelle G). Das ist ein kleiner Pilot auf einer Leitung.
+- Drei oder fünf Leitungen brauchen ein Vielfaches der Grenze, auch nach den Vorschlägen (440 % und 746 % im mittleren Tempo).
 - Die 5 Anfragen je Sekunde und Base gelten in jedem Tarif. Im Mittel liegen drei Leitungen bei 0,4 bis 2,2 und fünf Leitungen bei 0,7 bis 4,8 Anfragen je Sekunde.
 
 ### Schwellen
@@ -437,7 +439,7 @@ Diese Vorlage entscheidet nichts. Die Entscheidung trifft Denis; ein Wechsel des
 | Zählt `content.airtable.com` (Anhang hochladen) zur Monatsgrenze? | – | nicht in der Doku gefunden; hier als Aufruf mitgezählt |
 | Vorschläge V1 bis V6 | Denis | je ein Ticket und ein „bestätige“ |
 | Alerts bei 60 % und 85 % | Denis | Vorschlag in Abschnitt 8; Bau erst nach Entscheidung |
-| „Vorschlag umsetzen“ in den Summen (#205) | vor dem Veröffentlichen | Der Workflow steht seit PR #309 in Tabelle A und B, aber nicht in den Summen der Tabellen C bis G und nicht im Text dieses Dokuments; in n8n ist er seit 2026-12-10 angelegt, inaktiv und nie gelaufen. Gezählt: 11 Läufe je Arbeitstag, also 242 Anfragen im Monat ohne offene Vorschläge (11 × 22 × 1) und höchstens 968, wenn an jedem Arbeitstag Vorschläge auf die Entscheidung warten (11 × 22 × 4). Das ist unter 1 % der Grenze. Vor dem Veröffentlichen in `fixed_base()` und `project_attempts()` einrechnen |
+| „Vorschlag umsetzen“ in n8n (#205) | bei der nächsten Übernahme, nach „bestätige“ | Gerechnet ist der Quelltext mit der Obergrenze: 11 Läufe je Arbeitstag × 22 × 4 = 968 Anfragen im Monat, wenn an jedem Arbeitstag Vorschläge auf die Entscheidung warten; ohne offene Vorschläge 242 (11 × 22 × 1). In n8n ist der Workflow seit 2026-12-10 angelegt und inaktiv; dort steht noch die Fassung ohne den Vermerk vor dem Schreiben (ein Lauf mit einer Regeländerung: 8 statt 9 Anfragen). Solange er inaktiv ist, verbraucht er nichts |
 
 ## 11. Nachrechnen
 

@@ -55,6 +55,7 @@ MONTHLY_LIMIT = 100_000
 RATE_LIMIT_PER_SECOND = 5
 # In n8n aktiv laut n8n/workflows/README.md (Stand des Repos, nicht in n8n nachgesehen).
 ACTIVE_TODAY = ("alert.ts", "tagesbericht.ts", "inbound.ts")
+VORSCHLAG_KEY = "Vorschlag umsetzen (Obergrenze: an jedem Arbeitstag warten Vorschläge)"
 
 _NODE_START = re.compile(r"^const (\w+) = (node|trigger)\(\{\s*\n\s*type: '([^']+)'", re.M)
 _TABLE_CONST = re.compile(r"^const (T_\w+) = \{[^\n]*cachedResultName: '([^']+)'", re.M)
@@ -645,6 +646,7 @@ PATHS: dict[str, dict[str, Route]] = {
         "apply": _p(
             "ein Vorschlag angenommen, eine Regel geändert",
             *_VORSCHLAG,
+            Step("Mark proposals before write", items="n"),
             "Re-read rules",
             Step("Update rule terms", items="n"),
             Step("Update proposals", items="n"),
@@ -1024,6 +1026,11 @@ def fixed_base(a: Assumptions, mode: str) -> dict[str, int]:
             + on("zahlung.ts") * a.workdays * requests("zahlung.ts", "daily")
             + on("loeschfrist.ts") * _monthly("loeschfrist.ts", a) * usual("loeschfrist.ts")
         ),
+        # Obergrenze: an jedem Arbeitstag warten Vorschläge auf die Entscheidung (4 Anfragen je
+        # Lauf). Ohne offene Vorschläge ist es 1 Anfrage je Lauf (#205).
+        VORSCHLAG_KEY: on("vorschlag-umsetzen.ts")
+        * _monthly("vorschlag-umsetzen.ts", a)
+        * requests("vorschlag-umsetzen.ts", "waiting"),
         # Das Dashboard läuft unabhängig von n8n (seit 2026-12-01 auf vc.activi.io).
         "Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme)": round(
             a.workdays
@@ -1130,6 +1137,8 @@ def project_attempts(
             + a.workdays * requests("zahlung.ts", "daily")
             + a.days * requests("loeschfrist.ts", "dry_run", pl=pages(leads))
         ),
+        VORSCHLAG_KEY: _monthly("vorschlag-umsetzen.ts", a)
+        * requests("vorschlag-umsetzen.ts", "waiting"),
         "Lead-Nachschub (Import)": round(new_leads * (a.ads_per_lead * a.requests_per_ad + 1)),
         "Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme)": round(
             a.workdays * a.dashboard_hours * loads_per_hour * load
