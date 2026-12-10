@@ -169,14 +169,11 @@ def test_each_exclusion_line_counts() -> None:
     assert "excluded_kampagne" in upd["Eligibility Gründe"]
 
 
-def test_wider_rule_overrides_saved_too_many_postings_flag() -> None:
-    """Graphify (PR #275): weitere Regel hebt das TheirStack-Flag zu_viele_anzeigen auf."""
+def test_saved_too_many_postings_flag_stays_with_wider_rule() -> None:
+    """Graphify (PR #275): TheirStack-Flag bleibt auch bei weiterer Regel."""
     flagged = {"Ausschlüsse": ["zu_viele_anzeigen"]}
-    assert "excluded_zu_viele_anzeigen" in lead_of([], **flagged)["skipped"]
-    lead = lead_of([rule("recKA", **{"Max Anzeigen je Firma": 50})], **flagged)
-    assert lead["Eligibility Status"] == "eligible"
-    same = lead_of([rule("recKA", **{"Max Anzeigen je Firma": 9})], **flagged)
-    assert "excluded_zu_viele_anzeigen" in same["skipped"]
+    wide = lead_of([rule("recKA", **{"Max Anzeigen je Firma": 50})], **flagged)
+    assert "excluded_zu_viele_anzeigen" in wide["skipped"]
 
 
 def test_rule_without_age_uses_default_30_days_for_fit() -> None:

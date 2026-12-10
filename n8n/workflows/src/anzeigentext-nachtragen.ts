@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.5';
+const LEAD_CORE_VERSION = '2026-12-10.6';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -453,10 +453,9 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     if (!normPhone(l.phone_from_ad)) reasons.push('no_phone_from_ad');
     if (l.dnc || c.dnc) reasons.push('dnc');
     if (['dnc', 'no_fit', 'closed_lost'].includes(l.status) || l.next_step === 'no_interest') reasons.push('previously_objected');
-    // A rule that allows more postings than the default overrides the saved TheirStack flag
-    // 'zu_viele_anzeigen' (count over 30 days > 9); the count check below then uses the rule (Graphify, #275).
-    const saved = (c.exclusions || []).filter((e) => !(e === 'zu_viele_anzeigen' && rp.maxPostings > MAX_POSTINGS_PER_COMPANY));
-    const excl = [...new Set([...saved, ...detectExclusions(c.name)])];
+    // The saved TheirStack flag 'zu_viele_anzeigen' (30-day count > 9) stays even for a wider rule:
+    // the 30-day count itself is not stored, so it cannot be compared with the rule (fail-closed, Graphify #275).
+    const excl = [...new Set([...(c.exclusions || []), ...detectExclusions(c.name)])];
     for (const e of excl) reasons.push('excluded_' + e);
     if (blocklistHit(c.name, rp.extraExclusions)) reasons.push('excluded_kampagne');
     const count = c.posting_count != null ? c.posting_count : ps.length;
@@ -475,7 +474,8 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     if (rp.minAgeDays !== null) {
       const pub = ps.map((p) => toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at)).filter(Boolean).sort().pop();
       const pubAge = pub ? daysBetween(pub, now) : null;
-      if (pubAge === null || pubAge < rp.minAgeDays) reasons.push('anzeige_zu_neu');
+      // no date at all is already data_too_old; do not call it "too new" (Graphify #275)
+      if (pubAge !== null && pubAge < rp.minAgeDays) reasons.push('anzeige_zu_neu');
     }
     if (!(signals || []).some((s) => s.id === 'active_recruiting')) reasons.push('not_active_recruiting');
     if (c.match_status === 'needs_review') { review = true; reviewReasons.push('company_match_needs_review'); }
