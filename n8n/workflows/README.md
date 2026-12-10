@@ -77,6 +77,7 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 - `lead-core.js` (T4, [ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)): reine Funktionen für Lead-Adapter – `normalizePosting` (Datenvertrag v1, nur freigegebene Quellen, nur deutsche Anzeigen), `companyKey`, `normPhone`, `normDomain`, `detectLanguage`, `groupCompanies` (Abgleich Domain → Name+PLZ → Telefon; gleicher Name ohne passende PLZ → `needs_review`, kein automatisches Zusammenführen). Wird an den Anfang der jeweiligen Code-Nodes kopiert; Tests: `agent/tests/test_lead_core.py`. T7: `extractSignals` (Signale mit Belegen, `possible_reach_gap` nur als Vermutung, ohne `now` Abbruch) und `scoreLead` (Gewichte laut Datenvertrag §5, Owner D4; nur Priorisierung). T8: `evaluateEligibility` (Pflicht-Gate, Datenvertrag §4: Telefon aus Anzeige, DNC Lead/Firma, früherer Einwand, Ausschlüsse inkl. Textsignale `detectExclusions`, >9 Anzeigen, Größe 10–249 bzw. unbekannt, nur freigegebene Quellen, nur Deutsch, Daten ≤30 Tage, aktiv rekrutierend; Fehler → `blocked`; Firmen-Abgleich `needs_review` → `needs_review`). T10: `routeStrategy` (deterministisch, erste Regel gewinnt: mehrere Portale → `multi_source_v1`, nur Karriereseite → `career_page_v1`, StepStone, Indeed, regional, stellenanzeigen, sonst `default_v1`; IDs = `agent/src/stepsales_agent/strategies.py`, per Test abgeglichen). T5: `mapApifyItem` (Feldzuordnung je Actor, Telefon/Ansprechpartner aus Anzeigentext). #253: `mapTheirStackItem` (TheirStack als Lieferant, siehe „Quelltext weiter als n8n: TheirStack-Adapter“). Verwendet in `src/lead-quellen.ts`; der Dispatcher prüft `Eligibility Status` noch nicht (Änderung braucht Freigabe).
 - `backfill-core.js` (#149): `buildBackfill(postings, anzeigen, firmen)` für den Einmal-Workflow „Anzeigentext nachtragen“. Reine Funktion, braucht `lead-core.js` im selben Code-Node. Bewusst eine eigene Datei: `lead-core.js` ist in Workflows eingebettet, die schon in n8n stehen; eine Änderung dort würde sie vom Repo abweichen lassen. Tests: `agent/tests/test_anzeigentext_nachtragen.py`.
+- `theirstack-core.js` (#254, [ADR-0030](../../docs/adr/0030-theirstack-als-lieferant.md)): `theirStackPots` (Lead-Regeln → Töpfe mit Suchfiltern), `theirStackBudget` (Aufteilung und Umlegen der Credits), `theirStackRequests` (Seiten je Abruf) und die festen Grenzen. Reine Funktionen, brauchen `lead-core.js` im selben Code-Node. Eigene Datei aus demselben Grund wie `backfill-core.js`. Tests: `agent/tests/test_theirstack_core.py`.
 
 ## Eligibility-Gate im Dispatcher (2026-11-30, Owner-Freigabe)
 
@@ -601,6 +602,45 @@ Reihenfolge für die Übernahme (#145), jeder Schritt mit eigenem „bestätige�
 5. Testfälle im [Runbook](../../docs/runbooks/stripe-test.md), mit `Config.payment_enabled=true` nur für die Dauer des Tests.
 
 Nicht geprüft: `validate_workflow` in n8n für beide Dateien; ob der Trigger „Create invoice“ (`inputSource: jsonExample`) das neue Feld `lead_id` vom Aufrufer durchreicht; ob Stripe im Testmodus eine Mail verschickt. Alle drei gehören zur Übernahme.
+
+## Nur Quelltext: Töpfe und Budget für den TheirStack-Abruf (2026-12-10, #254, Teil 1)
+
+**In n8n und TheirStack ist nichts geändert; einen Workflow, der TheirStack abruft, gibt es weiter nicht.** Dieser Teil liefert die Rechenregeln mit Tests und die Startwerte. Der Workflow selbst (`lead-quellen-theirstack.ts`) folgt als eigener PR.
+
+Entscheidung des Owners vom 2026-12-10, 13:00 Uhr: Die Regeln stehen in Airtable (`Lead-Regeln` mit `Lieferant` = `theirstack`), die festen Grenzen und die Startwerte im Repo.
+
+**Was in Airtable steht und dort geändert wird:** Kampagne, Altersfenster, Fundorte (`Quellen`), `Limit Anzeigen je Lauf`, `Firmengröße bis`, eigene `Suchbegriffe`, die Schalter `Aktiv` und `Scraping aktiv`.
+
+**Was im Repo steht:**
+
+| Wo | Was | Wert |
+| --- | --- | --- |
+| `src/lib/theirstack-core.js` | Höchstzahl Credits je Lauf (`THEIRSTACK_MAX_CREDITS_PER_RUN`) | 268 |
+| `src/lib/theirstack-core.js` | Seitengröße und Seiten je Suche im kostenlosen Tarif | 25 und 5, also höchstens 125 Anzeigen je Topf und Lauf |
+| `src/lib/theirstack-core.js` | Gesperrte Adressen, in jeder Abfrage | `linkedin.com` (ADR-0015) |
+| `src/lib/theirstack-core.js` | Erlaubte Fundorte und ihre Adressen | `indeed.com`, `stepstone.de`, `stellenanzeigen.de`; jeder andere Fundort ist aus |
+| `config/theirstack.json` | Einstellungen der Suche ohne Feld in Airtable | Deutschland, nur offene Anzeigen, nur direkte Arbeitgeber, Telefonnummer im Anzeigentext |
+| `config/theirstack.json` | Wohin freie Credits gehen (`umlegen_an_kampagnen`) | `K2_REPOSTING` |
+| `config/theirstack.json` | Startwerte | die zwei Kampagnen und drei Regeln, wie am 2026-12-10 um 13:14 Uhr in Airtable angelegt |
+
+**Regeln der Rechnung** (Entscheidungen vom 2026-12-10, 00:16 bis 00:55 Uhr, ADR-0030 Punkt 9):
+
+- Je Regel und Fundort ein Topf. Jede Regel teilt ihr Limit gleichmäßig auf ihre Fundorte.
+- Was ein Topf nicht lesen kann, geht nur an die Regeln der Kampagnen aus `umlegen_an_kampagnen`, zu gleichen Teilen, und dort an die Fundorte, die noch Anzeigen haben. Eine andere Kampagne bekommt nichts dazu. Was niemand aufnehmen kann, bleibt ungenutzt.
+- Ist das Budget kleiner als die Summe der Limits, behalten die Regeln ihre Anteile.
+- Eine Regel, die sich nicht eindeutig lesen lässt, ergibt keinen Topf und eine Meldung: keine oder mehrere Kampagnen, kein Alter „bis“, „von“ größer als „bis“, kein Limit, keine Fundorte, unbekannter Fundort, eine Region außer Deutschland, keine Suchbegriffe, doppelter Topf. Fehlt die Zählung zu einem Topf, liest er nichts.
+- Schon gespeicherte Anzeigen gehen als `job_id_not` in jede Abfrage. Der Rest unter einer vollen Seite wird mit einer zweiten Abfrage gelesen, weil der kostenlose Tarif einen Versatz nur bis zum Fünffachen der Seitengröße erlaubt.
+
+Mit den Zählungen vom 2026-12-10, 00:29 bis 00:32 Uhr, und 268 Credits rechnet `theirStackBudget` wie am 2026-12-10 um 00:55 Uhr bestätigt: Kampagne 1 liest 45, 4 und 2 Anzeigen, die zwei Fenster von Kampagne 2 lesen 108 und 109 (Test `test_budget_of_the_owner_decision_from_00_31`).
+
+**Annahmen von Claude, nicht einzeln vom Owner entschieden:**
+
+- Die Höchstzahl 268 je Lauf ist das Guthaben, das für den Grundbestand freigegeben wurde. Nach einer Tariferhöhung muss sie per PR angehoben werden.
+- `is_closed: false` gilt für jeden Topf, auch für Kampagne 1. Grund: Die Zuordnung (#215) verlangt eine offene Anzeige; eine geschlossene wäre bezahlt und nie zugeordnet. Kampagne 1 wurde in der Nacht ohne diesen Filter gezählt; die Zahlen können kleiner ausfallen.
+- Ein Credit, der sich nicht gleich teilen lässt, geht an den Topf mit dem größeren Vorrat.
+- Ob eine Kampagne `Entwurf` oder `Aktiv` ist, zählt für den Abruf nicht; es zählen nur `Aktiv` und `Scraping aktiv` der Regel.
+
+**Nicht geprüft:** Ob TheirStack das Telefonmuster aus `lead-core` (`PHONE_IN_TEXT`) in genau dieser Schreibweise annimmt und ob die drei Adressen dieselben Treffer liefern wie die Zählungen der Nacht, zeigt erst der Zähllauf. Filternamen, Endpunkte (`POST /v1/jobs/search`, `POST /v1/jobs/search/count`), Kosten und die Grenzen des kostenlosen Tarifs sind am 2026-12-10 in der API-Referenz von TheirStack nachgelesen („Search Jobs“, „Counting results“, „Credits and metering“, „Avoiding getting the same job twice“).
 
 ## Quelltext weiter als n8n: TheirStack-Adapter in `lead-core` (2026-12-10, #253)
 

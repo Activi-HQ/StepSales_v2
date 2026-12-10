@@ -4,7 +4,7 @@
 - **Grenzen des Team-Tarifs (Airtable-Hilfe, gelesen 2026-12-06):** 50.000 Datensätze je Base, 100.000 API-Aufrufe je Workspace und Monat (geteilt mit den anderen Bases des Workspace), 5 Anfragen je Sekunde und Base. Am 2026-12-06 hatte die Base 770 Datensätze in 17 Tabellen.
 - **Maschinenlesbar mit allen Feld-IDs:** [`schema.json`](schema.json).
 - **Feldnamen sind Schnittstelle:** Die n8n-Airtable-Nodes lesen und schreiben Felder per **Name** (Formeln ebenso). Ein Feld umzubenennen erfordert eine Änderung der Workflows in `n8n/workflows/` ([ADR-0012](../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)).
-- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md)); Abfrageliste und Fehler-Log 2026-12-01 (Issue #61). `schema.json` wurde am 2026-12-06 mit dem Live-Schema abgeglichen: 17 Tabellen, 253 Felder (Issue #150); seit den acht Feldern aus Issue #149 am selben Tag 261 Felder. Seit den fünf Rechnungsfeldern am Lead vom 2026-12-07 (Issue #145) stehen 266 Felder in `schema.json`; das war kein neuer Gesamtabgleich. Seit #189 (2026-12-08) 269 Felder (drei für Kanal-Angebote: `Angebote.Kanäle`, `Angebote.Positionen`, `Kanäle.Angebote`). Seit dem 2026-12-10 sind es 21 Tabellen und 357 Felder: 79 aus den vier Kampagnen-Tabellen (Issue #209: 72 in den neuen Tabellen, 7 Verknüpfungen in bestehenden) und 9 für TheirStack (Issue #252). Auch das war kein Gesamtabgleich.
+- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md)); Abfrageliste und Fehler-Log 2026-12-01 (Issue #61). `schema.json` wurde am 2026-12-06 mit dem Live-Schema abgeglichen: 17 Tabellen, 253 Felder (Issue #150); seit den acht Feldern aus Issue #149 am selben Tag 261 Felder. Seit den fünf Rechnungsfeldern am Lead vom 2026-12-07 (Issue #145) stehen 266 Felder in `schema.json`; das war kein neuer Gesamtabgleich. Seit #189 (2026-12-08) 269 Felder (drei für Kanal-Angebote: `Angebote.Kanäle`, `Angebote.Positionen`, `Kanäle.Angebote`). Seit dem 2026-12-10 sind es 21 Tabellen und 357 Felder: 79 aus den vier Kampagnen-Tabellen (Issue #209: 72 in den neuen Tabellen, 7 Verknüpfungen in bestehenden) und 9 für TheirStack (Issue #252). Auch das war kein Gesamtabgleich. Seit dem Feld `Lead-Regeln.Lieferant` vom selben Tag, 13:14 Uhr (Issue #254), 358 Felder.
 - **Entscheidungen:** [ADR-0004](../docs/adr/0004-airtable-und-n8n-als-system-of-record.md), [ADR-0006](../docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0009](../docs/adr/0009-pakete-in-airtable.md), [ADR-0010](../docs/adr/0010-mail-und-kalender-konfigurierbar.md)
 
 ## Beziehungen
@@ -120,7 +120,7 @@ Angelegt am 2026-12-06, 01:53 Uhr (Freigabe des Owners im Chat, 01:50 Uhr). `sch
 
 ## TheirStack als Lieferant (ADR-0030, Issue #252)
 
-Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uhr, fünf Felder um 01:17 Uhr (Europe/Sarajevo). `schema.json` enthält die Feld-IDs. Alle Felder sind leer; ein Workflow, der sie beschreibt, existiert noch nicht (#254).
+Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uhr, fünf Felder um 01:17 Uhr (Europe/Sarajevo). `schema.json` enthält die Feld-IDs. Alle Felder sind leer; ein Workflow, der sie beschreibt, existiert noch nicht (#254). Welche Regel über TheirStack abgerufen wird, steht in `Lead-Regeln.Lieferant` (Abschnitt „Kampagnen“).
 
 | Tabelle | Feld | Feld-ID | Typ | Geschrieben von | Zweck |
 | --- | --- | --- | --- | --- | --- |
@@ -228,7 +228,7 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 
 ## Kampagnen (ADR-0028, Issue #209)
 
-Vier Tabellen und zehn Verknüpfungen für das Kampagnen-Modell ([ADR-0028](../docs/adr/0028-kampagnen-modell.md)). **In Airtable angelegt am 2026-12-10 zwischen 01:16 und 01:18 Uhr MEZ** (Freigabe von Denis im Chat, 01:13 Uhr), alle leer; die Feld-IDs stehen in `schema.json`. Kein bestehender Datensatz wurde geändert. Noch kein Workflow liest oder schreibt diese Tabellen und Felder (#210 bis #217).
+Vier Tabellen und zehn Verknüpfungen für das Kampagnen-Modell ([ADR-0028](../docs/adr/0028-kampagnen-modell.md)). **In Airtable angelegt am 2026-12-10 zwischen 01:16 und 01:18 Uhr MEZ** (Freigabe von Denis im Chat, 01:13 Uhr); die Feld-IDs stehen in `schema.json`. Kein bestehender Datensatz wurde geändert. `Leitfäden` und `Aktionen` sind leer; `Kampagnen` und `Lead-Regeln` haben seit dem 2026-12-10, 13:14 Uhr, die Startdatensätze unten. Im Repo liest die Zuordnung in „Leads aus Firmen“ `Kampagnen` und `Lead-Regeln` (#215); der Stand der Übernahme nach n8n steht in `n8n/workflows/README.md`.
 
 ```
 Kampagnen ─┬─< Leitfäden
@@ -309,6 +309,7 @@ Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen W
 | Kostendeckel USD je Monat | Währung | Summe aller Läufe der Regel im Kalendermonat |
 | Zeitplan | Single select | Werte: `manuell`, `taeglich`, `woechentlich`. Wann abgerufen wird |
 | Notiz | Text, mehrzeilig | Frei, für das Team |
+| Lieferant | Single select | Werte: `apify`, `theirstack`. Über welchen Lieferanten die Regel abgerufen wird; leer zählt als `apify`. Angelegt am 2026-12-10, 13:14 Uhr (`fldbdCSRTIuJi9QQv`, #254). Der Lieferant ist nicht die Quelle (Regel 25) |
 
 ### `Aktionen`
 
@@ -328,6 +329,29 @@ Benannte Rabatte mit Zeitraum (ADR-0028, Entscheidung 7). Schreibt: Owner (Airta
 | Kanal-Art | Single select | Werte: `Basis`, `Jobbörse`, `Social Media`, `Programmatic`, `Regional`, `Fachportal`, `Bundle`. Nur bei „kanal_art“: gleiche Werte wie `Kanäle.Art` |
 | Priorität | Zahl | Ganze Zahl, 1 = zuerst; entscheidet bei gleicher Ebene |
 | Notiz | Text, mehrzeilig | Frei, für das Team |
+
+### Startdatensätze (angelegt 2026-12-10, 13:14 Uhr, Europe/Sarajevo)
+
+Freigabe von Denis im Chat um 13:12 Uhr („ja“ auf die vorgelegte Liste). Angelegt wurden nur die Felder unten; alles andere ist leer und kommt vom Owner (Ziel, Produkt, Start, Rechtsgrundlage, Leitfaden). Namen und IDs der Kampagnen sind ein Vorschlag von Claude aus den Worten des Owners vom 2026-12-09.
+
+| Kampagne | Kampagnen-ID | Status | Priorität | Datensatz |
+|---|---|---|---|---|
+| Multiposting | `K1_MULTIPOSTING` | Entwurf | 2 | `rec2r6OBbsHsvpVNi` |
+| Reposting | `K2_REPOSTING` | Entwurf | 1 | `rec7y5ZatK1u06iyC` |
+
+| Regel | Kampagne | Anzeige Alter von/bis Tage | Limit Anzeigen je Lauf | Datensatz |
+|---|---|---|---|---|
+| K1 – letzte 7 Tage | Multiposting | leer / 7 | 134 | `recuhZoq07BWQB15C` |
+| K2 – 60 bis 90 Tage | Reposting | 60 / 90 | 67 | `rec7EslNiZFTA04D0` |
+| K2 – 91 bis 180 Tage | Reposting | 91 / 180 | 67 | `rec2gs7dBnAdbZkTd` |
+
+Bei allen drei Regeln gleich: `Lieferant` = `theirstack`, `Quellen` = `indeed`, `stepstone`, `stellenanzeigen`, `Firmengröße bis` = 249, `Max Anzeigen je Firma` = 9, `Aktiv` und `Scraping aktiv` = an, `Zeitplan` = `manuell`. `Firmengröße von`, `Suchbegriffe`, `Region`, die Kostendeckel und `Zusätzliche Ausschlüsse` sind leer.
+
+- **Limits:** 134, 67 und 67 sind die Aufteilung der 268 Credits, die am 2026-12-10 um 13:01 Uhr bei TheirStack frei waren (Hälfte für Kampagne 1, je ein Viertel für die zwei Fenster von Kampagne 2; Entscheidung des Owners vom 2026-12-10). Das Umlegen freier Credits rechnet der Abruf (#254), nicht Airtable.
+- **„Scraping aktiv“ startet nichts.** Der Abruf für TheirStack existiert in n8n noch nicht (#254) und läuft danach nur von Hand, zuerst im Modus „nur zählen“.
+- **Keine Untergrenze der Firmengröße:** TheirStack gibt die Mitarbeiterzahl oft zu klein an; unter 10 gilt als unbekannt (ADR-0030).
+- **Lücke bei Kampagne 1:** Solange die Kampagne `Entwurf` ist, bekommt ein geladener Lead keine Kampagne. Die Zuordnung (#215) prüft das Alter der Anzeige am Tag der Zuordnung; eine Anzeige, die beim Laden 5 Tage alt war, passt später nicht mehr zu „letzte 7 Tage“. Bei Kampagne 2 fallen Anzeigen nahe 180 Tage ebenso heraus. Offen, vor dem Aktivieren von Kampagne 1 zu lösen (Hinweis in #215).
+- **Aufnahme-Datei:** `docs/kampagnen/kampagne.schema.json` kennt `Lieferant` nicht. Ein Import (#245) ließe das Feld leer, also `apify`.
 
 ### Verknüpfungen
 
@@ -370,7 +394,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 ### Offen und Annahmen
 
 - „Gilt für: angebot“ ist als einzelnes Paket (`Pakete`) angenommen. Der Owner hat „einzelnes Angebot“ nicht näher bestimmt.
-- Die Formel `Läuft gerade` hat Airtable beim Anlegen als gültig angenommen; mit Datensätzen ausprobiert ist sie nicht, und welchen Tageswechsel Airtable für `TODAY()` nimmt, ist nicht geprüft. Für das Wählen zählt nur die Rechnung in n8n.
+- Die Formel `Läuft gerade` hat Airtable beim Anlegen als gültig angenommen; bei den zwei Startdatensätzen (Status `Entwurf`) zeigt sie „nein“, mit einer aktiven Kampagne ausprobiert ist sie nicht, und welchen Tageswechsel Airtable für `TODAY()` nimmt, ist nicht geprüft. Für das Wählen zählt nur die Rechnung in n8n.
 - Format der Felder `Fragen`, `Einwände`, `Verboten` (eine Zeile je Eintrag) ist ein Vorschlag; den Leser dafür baut #210 mit Tests.
 - Die Base hat jetzt 21 Tabellen. Die Grenze von 50.000 Datensätzen je Base berührt das nicht (wenige Dutzend Datensätze).
 - Datumsfelder sind mit dem Anzeigeformat „local“ angelegt, die Kostendeckel in US-Dollar mit zwei Nachkommastellen, alle Zahlenfelder ohne Nachkommastellen.
@@ -405,7 +429,6 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 | rechnung_position | Multiposting Stellenanzeige laut Angebot (gesetzt 2026-12-03, #66) | Positionstext der Rechnung |
 | callback_overdue_minutes | 30 (Standard im Code, min. 5) | Ab so vielen Minuten Verspätung ohne Wählversuch schreibt der Ergebnisabgleich einen Fehler-Log-Eintrag (#60) |
 | retry_min_gap_minutes | 90 (Standard im Code) | Mindestabstand zwischen den zwei Versuchen eines Tages |
-| retry_wave_size, retry_wave_pause_days, retry_wave2_gap_days | 3, 7, 2 | Alte Wellen-Regel; im Quelltext (`n8n/workflows/src/`, `agent/`, `dashboard/`) nicht mehr gelesen; Dispatcher und Agent-Tools in n8n entsprechen dem seit 2026-12-02. Die Zeilen stehen noch in Airtable |
 | max_parallel_calls | 1 | Gleichzeitige Anrufe (Wunsch). Wirksam ist höchstens `max_parallel_hard_limit` ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
 | max_parallel_hard_limit | 3 (Standard im Code, Schlüssel am 2026-12-02 nicht in Airtable) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Dispatcher in n8n gelesen seit 2026-12-02 |
 | loeschfrist_nicht_kunde_monate | 60 (gesetzt 2026-12-08, Platzhalter wie #153; leer → 60) | Monate bis zum Leeren der Personendaten von Leads ohne Kauf, 1–120 (#154, ADR-0026) |
@@ -442,9 +465,9 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 
 Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_seconds`, Anrufzeiten sind **Startannahmen** von Claude und jederzeit in Airtable änderbar.
 
-### Stand in Airtable (gelesen 2026-12-10, 01:18 Uhr MEZ, Issue #218)
+### Stand in Airtable (gelesen 2026-12-10, 12:12 Uhr MEZ, Issue #218)
 
-`Config` hat 61 Einträge. Die Workflows lesen 58 Schlüssel; alle 58 stehen in Airtable.
+`Config` hat 58 Einträge. Die Workflows lesen 58 Schlüssel; alle 58 stehen in Airtable, und kein weiterer Eintrag ist übrig.
 
 **Angelegt am 2026-12-10, 01:15 Uhr MEZ (17, Freigabe von Denis im Chat, 01:13 Uhr).** Bis dahin galt nur der Standard im Code. Eingetragen ist genau dieser Standard, damit sich nichts ändert; `sperrtage` und `alarm_email` sind wie bisher leer:
 
@@ -468,7 +491,7 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 | onboarding_reminder_days | 3 | Nach Zahlung |
 | onboarding_warn_days | 7 | Nach Zahlung |
 
-**In Airtable, aber von keinem Workflow mehr gelesen (3):** `retry_wave_size`, `retry_wave_pause_days`, `retry_wave2_gap_days` (alte Wellen-Regel, ersetzt durch ADR-0016). Sie stehen noch in Airtable; entfernt wird erst nach einer eigenen Bestätigung von Denis (#218).
+**Entfernt am 2026-12-10, 12:12 Uhr MEZ (3, Bestätigung von Denis im Chat, 12:11 Uhr):** `retry_wave_size` (Wert 3), `retry_wave_pause_days` (7), `retry_wave2_gap_days` (2). Sie gehörten zur alten Wellen-Regel, die [ADR-0016](../docs/adr/0016-wiederwahl-bei-nichterreichen.md) ersetzt hat. Vor dem Löschen geprüft: kein Treffer für `retry_wave` im Quelltext (`n8n/workflows/src/`, `agent/`, `dashboard/`) und in keinem der 18 StepSales-Workflows in n8n (gelesen am selben Tag, 12:07 bis 12:12 Uhr). Am Verhalten ändert das Löschen nichts.
 
 `agent/tests/test_config_keys.py` prüft, dass jeder Schlüssel, den ein Workflow liest, in der Tabelle oben steht.
 
@@ -485,6 +508,4 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 - Paketinhalte (#8), Anzeigenummer (#9), Mail-Signatur/Impressum, Löschfrist Transkripte (#4).
 - Feld für bisherige Kanäle/Portale des Kunden fehlt (`qualify_lead.current_channels` wird derzeit ignoriert).
 - Inhalte der Abfrageliste (#72).
-- Config-Schlüssel `max_parallel_hard_limit` ist nicht angelegt; ohne ihn gilt die Obergrenze 3 (#59). Anlegen nur, wenn ein anderer Wert gewünscht ist.
-- Die Zeilen `retry_wave_size`, `retry_wave_pause_days` und `retry_wave2_gap_days` in `Config` liest der Quelltext nicht mehr. Löschen nur mit Freigabe des Owners.
 - Airtable-Token für n8n: Owner legt einen Personal Access Token mit Zugriff nur auf diese Base an und hinterlegt ihn als n8n-Credential (Stufe 3).
