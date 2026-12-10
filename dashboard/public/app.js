@@ -526,7 +526,9 @@ function renderControl(o) {
   if (ro) input.disabled = true;
   rows.push(controlRow(t('control.lines'), t('control.linesOf', { n: o.lines, max: o.hardLimit }), [input,
     controlButton(t('control.set'), () => {
-      const value = Number(input.value);
+      const raw = input.value.trim();
+      const value = Number(raw);
+      if (!/^\d+$/.test(raw) || value > o.hardLimit) { state.controlMessage = t('control.badLines', { max: o.hardLimit }); renderControl(o); return; }
       sendControl({ action: 'max_parallel_calls', value }, t('control.confirmLines', { a: o.lines, b: value }));
     }, ro),
   ]));

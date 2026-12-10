@@ -187,7 +187,8 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
   log(result.ok ? 'log' : 'error', { message: 'control', viewer, action: parsed.action, ...(result.ok ? { changed: result.changed, logged: result.logged } : { code: result.code }) });
   if (!result.ok) return json({ ok: false, code: result.code }, result.status);
   // Nach einer Änderung sofort frisch lesen.
-  if (result.changed) cache = null;
+  // Alten Stand behalten, aber beim nächsten Aufruf frisch lesen (auch während einer Sperre bleibt so etwas zu zeigen).
+  if (result.changed && cache) cache = { ...cache, at: 0 };
   return json(result);
 }
 
