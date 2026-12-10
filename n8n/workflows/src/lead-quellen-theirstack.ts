@@ -1,0 +1,1684 @@
+// GENERATED FROM n8n/workflows/templates/lead-quellen-theirstack.template.ts – do not edit
+// src/lead-quellen-theirstack.ts by hand. Regenerate: python n8n/workflows/scripts/gen_lead_quellen.py
+// (embeds lib/lead-core.js, lib/theirstack-core.js, config/theirstack.json, search terms, blocklist).
+// Test agent/tests/test_lead_quellen_theirstack.py checks it is up to date.
+//
+// "StepSales – Lead-Quellen (TheirStack)" (#254, ADR-0030). Manual only, never activated.
+// Default NUR_ZAEHLEN = true: counts and plans, reads no ad, writes nothing.
+// Rules come from Airtable (Lead-Regeln with Lieferant = theirstack); hard limits live in theirstack-core.js.
+// Writes Quell-Läufe, Firmen, Stellenanzeigen and one info line in Fehler-Log. Creates no Leads, does not dial.
+import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workflow-sdk';
+
+const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
+const T_RUNS = { __rl: true, mode: 'id', value: 'tbl0K4k27sAczQhtM', cachedResultName: 'Quell-Läufe' };
+const T_FIRMEN = { __rl: true, mode: 'id', value: 'tbl2TL3aK8ttn5hGe', cachedResultName: 'Firmen' };
+const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
+const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
+const T_REGELN = { __rl: true, mode: 'id', value: 'tbl9o4exgU3Wq1DoX', cachedResultName: 'Lead-Regeln' };
+const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
+const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
+const TS = { httpHeaderAuth: newCredential('Theirstack') };
+const RUN_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Lauf-ID'], schema: [{ id: 'Lauf-ID', displayName: 'Lauf-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
+const AD_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Anzeigen-Key'], schema: [{ id: 'Anzeigen-Key', displayName: 'Anzeigen-Key', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
+const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
+
+const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_DATA_CONTRACT.md).
+// Pure functions, no I/O, no dependencies (DateTime optional). Pasted at the top of n8n Code
+// nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
+// Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
+
+const LEAD_CORE_VERSION = '2026-12-10.4';
+const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
+
+const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
+// Legal forms and filler words removed from the company key (order matters: long forms first).
+const LEGAL_FORM_PATTERNS = [
+  /gmbh\\s*&\\s*co\\.?\\s*kgaa/g, /gmbh\\s*&\\s*co\\.?\\s*kg/g, /ug\\s*\\(haftungsbeschr(?:ae|ä)nkt\\)\\s*&\\s*co\\.?\\s*kg/g,
+  /ug\\s*\\(haftungsbeschr(?:ae|ä)nkt\\)/g, /\\be\\.\\s?k\\.(?=\\s|$)/g, /\\be\\.\\s?v\\.(?=\\s|$)/g, /\\bpartg\\s?mbb\\b/g,
+];
+const LEGAL_WORDS = /\\b(gmbh|mbh|ag|kg|kgaa|ohg|ug|gbr|se|ek|ev|partg|co|und|gruppe|group|holding|deutschland|germany)\\b/g;
+const LEGAL_FORM_DETECT = [
+  ['GmbH & Co. KG', /gmbh\\s*&\\s*co\\.?\\s*kg/i], ['KGaA', /\\bkgaa\\b/i], ['UG', /\\bug\\b/i], ['GmbH', /\\bgmbh\\b/i],
+  ['AG', /\\bag\\b/i], ['SE', /\\bse\\b/i], ['OHG', /\\bohg\\b/i], ['KG', /\\bkg\\b/i], ['e.K.', /\\be\\.\\s?k\\./i], ['e.V.', /\\be\\.\\s?v\\./i], ['GbR', /\\bgbr\\b/i],
+];
+// D6: only German-language postings. Cheap stop-word heuristic on title + text.
+const DE_WORDS = ['und', 'der', 'die', 'das', 'mit', 'für', 'wir', 'sie', 'ihre', 'ihr', 'eine', 'einen', 'zur', 'bei', 'im', 'von', 'auf', 'stellenangebot', 'mitarbeiter', 'kaufmann', 'kauffrau', 'sachbearbeiter', 'buchhalter'];
+const EN_WORDS = ['and', 'the', 'with', 'for', 'we', 'you', 'your', 'our', 'are', 'of', 'to', 'in', 'job', 'team', 'experience', 'skills', 'manager'];
+
+// Control, zero-width and line/paragraph-separator characters become a space. Uses char codes
+// instead of unicode escapes on purpose: escapes got turned into raw characters via the n8n API.
+function cleanText(v) {
+  let s = '';
+  for (const ch of String(v == null ? '' : v)) {
+    const c = ch.charCodeAt(0);
+    s += (c < 32 || c === 127 || (c >= 0x200b && c <= 0x200f) || c === 0x2028 || c === 0x2029) ? ' ' : ch;
+  }
+  return s.replace(/\\s+/g, ' ').trim();
+}
+
+function foldUmlauts(s) {
+  return String(s).toLowerCase().replace(/[äöüß]/g, (c) => UMLAUT[c]);
+}
+
+function companyKey(name) {
+  let s = foldUmlauts(cleanText(name)).replace(/\\(.*?\\)/g, ' ');
+  for (const re of LEGAL_FORM_PATTERNS) s = s.replace(re, ' ');
+  s = s.replace(/&/g, ' ').replace(/[^a-z0-9]+/g, ' ').replace(LEGAL_WORDS, ' ').replace(/[^a-z0-9]+/g, '');
+  return s.length >= 3 ? s : '';
+}
+
+function legalForm(name) {
+  const n = cleanText(name);
+  for (const [form, re] of LEGAL_FORM_DETECT) if (re.test(n)) return form;
+  return '';
+}
+
+function normPhone(p) {
+  let d = String(p == null ? '' : p).replace(/\\(0\\)/g, '').replace(/[^\\d+]/g, '');
+  if (d.startsWith('0049')) d = '+49' + d.slice(4);
+  else if (d.startsWith('00')) d = '+' + d.slice(2);
+  else if (d.startsWith('0')) d = '+49' + d.slice(1);
+  return /^\\+[1-9]\\d{6,14}$/.test(d) ? d : '';
+}
+
+function normDomain(url) {
+  const s = cleanText(url).toLowerCase();
+  if (!s) return '';
+  const m = s.match(/^(?:[a-z]+:\\/\\/)?(?:www\\.)?([a-z0-9.-]+\\.[a-z]{2,})(?:[:/?#]|$)/);
+  if (!m) return '';
+  const host = m[1];
+  // Job boards are not company domains.
+  if (/(^|\\.)(stepstone|indeed|stellenanzeigen|meinestadt|kimeta|arbeitsagentur|linkedin|xing)\\.[a-z]+$/.test(host)) return '';
+  return host;
+}
+
+function normPostalCode(v) {
+  const m = cleanText(v).match(/\\b(\\d{5})\\b/);
+  return m ? m[1] : '';
+}
+
+// ---- #149: ad text, address text, domain from the ad's e-mail address ----
+
+// Airtable long text holds 100,000 characters; keep headroom.
+const POSTING_TEXT_MAX = 95000;
+const ADDRESS_TEXT_MAX = 250;
+// Mailbox providers: an address there says nothing about the company's own domain.
+const FREEMAIL_DOMAINS = ['gmail.com', 'googlemail.com', 'gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch', 'web.de', 't-online.de', 'outlook.com', 'outlook.de', 'hotmail.com', 'hotmail.de', 'live.com', 'live.de', 'msn.com', 'yahoo.com', 'yahoo.de', 'icloud.com', 'me.com', 'aol.com', 'freenet.de', 'arcor.de', 'online.de', 'mail.de', 'email.de', 'posteo.de', 'mailbox.org', 'proton.me', 'protonmail.com', 'bluewin.ch'];
+
+// Like cleanText, but keeps line breaks (for the stored ad text). Runs of empty lines collapse to one.
+function cleanMultiline(v) {
+  const out = [];
+  for (const line of String(v == null ? '' : v).replace(/\\r\\n?/g, '\\n').split('\\n').map(cleanText)) {
+    if (line || (out.length && out[out.length - 1])) out.push(line);
+  }
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out.join('\\n');
+}
+
+// Domain of the ad's e-mail address, as a fallback for a missing company website (owner decision
+// 2026-12-06). Empty for mailbox providers and job boards. Never a company match key: one
+// recruiter address can stand for several companies.
+function emailDomain(email) {
+  const m = cleanText(email).toLowerCase().match(/^[^@\\s]+@([a-z0-9.-]+\\.[a-z]{2,})$/);
+  if (!m) return '';
+  const host = normDomain(m[1]);
+  return host && !FREEMAIL_DOMAINS.includes(host) ? host : '';
+}
+
+// Splits a source address text. A street is only returned when a 5-digit postal code follows it
+// in the same text, so street, postal code and city always come from one string.
+function parseAddress(text) {
+  const out = { street: '', postal_code: '', city: '' };
+  const t = cleanText(text).replace(/[,\\s]+(deutschland|germany)\\s*$/i, '');
+  if (!t) return out;
+  const m = t.match(/^(.*?)[,\\s]*\\b(\\d{5})\\s+([^,]+)/);
+  if (m) {
+    let street = m[1].replace(/[,\\s]+$/, '').trim();
+    // Some items repeat the street without a separator ("Xstr. 1Xstr. 1").
+    const half = street.length / 2;
+    if (street && street.length % 2 === 0 && street.slice(0, half) === street.slice(half)) street = street.slice(0, half);
+    out.street = street;
+    out.postal_code = m[2];
+    out.city = m[3].trim();
+    return out;
+  }
+  if (!/\\d/.test(t)) out.city = t.split(',')[0].trim();
+  return out;
+}
+
+function toIsoDate(v) {
+  const t = cleanText(v);
+  if (!t) return '';
+  const de = t.match(/^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})/);
+  if (de) return de[3] + '-' + de[2].padStart(2, '0') + '-' + de[1].padStart(2, '0');
+  const iso = t.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);
+  return iso ? iso[1] + '-' + iso[2] + '-' + iso[3] : '';
+}
+
+function detectLanguage(text) {
+  const de = DE_WORDS.map(foldUmlauts);
+  let deHits = 0;
+  let enHits = 0;
+  for (const w of foldUmlauts(cleanText(text)).split(/[^a-z]+/).filter(Boolean)) {
+    if (de.includes(w)) deHits += 1;
+    if (EN_WORDS.includes(w)) enHits += 1;
+  }
+  if (/[äöüß]/i.test(String(text)) || /\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
+  if (deHits === 0 && enHits === 0) return '';
+  return deHits >= enHits ? 'de' : 'en';
+}
+
+// Maps one adapter item to a RawPosting (contract §1). Returns { posting, errors }.
+function normalizePosting(item, ctx) {
+  const o = item || {};
+  const pick = (keys) => { for (const k of keys) { const v = o[k]; if (v !== undefined && v !== null && cleanText(v) !== '') return cleanText(v); } return ''; };
+  const errors = [];
+  const source = cleanText(ctx && ctx.source);
+  if (!SOURCES.includes(source)) errors.push('source_not_permitted');
+  const url = pick(['source_url', 'url', 'jobUrl', 'link']);
+  const id = pick(['id', 'jobId', 'job_id', 'jobkey']);
+  const title = pick(['title', 'jobTitle', 'position']);
+  const company = pick(['company', 'companyName', 'company_name', 'employer']);
+  const text = pick(['description', 'descriptionText', 'text']);
+  if (!url) errors.push('source_url_missing');
+  if (!title) errors.push('title_missing');
+  if (!company) errors.push('company_missing');
+  const language = detectLanguage(title + ' ' + text);
+  const postalCode = normPostalCode(pick(['postalCode', 'postal_code', 'zip', 'zipCode', 'location']));
+  const addressText = pick(['location']).slice(0, ADDRESS_TEXT_MAX);
+  const address = parseAddress(addressText);
+  const email = pick(['contact_email', 'email', 'contactEmail']).toLowerCase();
+  const websiteDomain = normDomain(pick(['company_url', 'companyUrl', 'companyWebsite', 'website']));
+  const posting = {
+    source,
+    source_posting_id: id || url,
+    source_url: url,
+    fetched_at: cleanText(ctx && ctx.fetched_at),
+    provider_run_id: cleanText(ctx && ctx.provider_run_id),
+    language,
+    title: title.slice(0, 250),
+    company_name: company.slice(0, 200),
+    company_key: companyKey(company),
+    legal_form: legalForm(company),
+    location_city: pick(['city', 'location', 'locality']),
+    postal_code: postalCode,
+    address_text: addressText,
+    address_street: address.postal_code && address.postal_code === postalCode ? address.street : '',
+    company_address_text: pick(['company_address', 'companyAddress']).slice(0, ADDRESS_TEXT_MAX),
+    published_at: toIsoDate(pick(['published_at', 'postedAt', 'posted_at', 'datePosted', 'date'])),
+    contact_name: pick(['contact_name', 'contactName']),
+    contact_role: pick(['contact_role', 'contactPosition', 'contact_position']),
+    contact_phone: normPhone(pick(['contact_phone', 'phone', 'contactPhone'])),
+    contact_email: email,
+    company_website_domain: websiteDomain,
+    // Origin of the website domain: 'website' (from the ad or the job board) or 'theirstack'
+    // (provider database, ADR-0030). Both are company match keys; the origin is kept for audits.
+    company_website_domain_source: websiteDomain ? (pick(['company_url_source']) === 'theirstack' ? 'theirstack' : 'website') : '',
+    company_email_domain: emailDomain(email),
+    posting_text: cleanMultiline(o.description != null ? o.description : (o.descriptionText != null ? o.descriptionText : o.text)).slice(0, POSTING_TEXT_MAX),
+    company_size_hint: pick(['company_size', 'companySize', 'employees']),
+  };
+  if (!posting.fetched_at) errors.push('fetched_at_missing');
+  if (!posting.provider_run_id) errors.push('provider_run_id_missing');
+  if (language !== 'de') errors.push('language_not_de');
+  return { posting, errors };
+}
+
+// Company-level dedupe (ARCHITECTURE §4). Match order: domain → name key + postal code → phone.
+// Same name key with different/unknown postal code is NOT auto-merged: the new company is
+// flagged needs_review and linked to the candidate.
+function groupCompanies(postings, existing) {
+  const companies = [];
+  const byDomain = {};
+  const byKeyPlz = {};
+  const byPhone = {};
+  const byKey = {};
+  const index = (c) => {
+    if (c.website_domain && c.website_domain_source !== 'email') byDomain[c.website_domain] = c;
+    if (c.company_key && c.postal_code) byKeyPlz[c.company_key + '|' + c.postal_code] = c;
+    for (const p of c.phones) byPhone[p] = c;
+    if (c.company_key) (byKey[c.company_key] = byKey[c.company_key] || []).push(c);
+  };
+  for (const e of existing || []) {
+    const c = { id: e.id || '', existing: true, company_key: e.company_key || companyKey(e.name), name: e.name || '', postal_code: normPostalCode(e.postal_code), website_domain: normDomain(e.website_domain), phones: (e.phones || []).map(normPhone).filter(Boolean), postings: [], sources: [], match: '', needs_review_with: '' };
+    c.website_domain_source = c.website_domain ? (['email', 'theirstack'].includes(e.website_domain_source) ? e.website_domain_source : 'website') : '';
+    c.street = cleanText(e.street);
+    c.company_address_text = cleanText(e.company_address_text);
+    index(c);
+  }
+  for (const p of postings || []) {
+    const phone = p.contact_phone || '';
+    const hit = (p.company_website_domain && byDomain[p.company_website_domain])
+      || (p.company_key && p.postal_code && byKeyPlz[p.company_key + '|' + p.postal_code])
+      || (phone && byPhone[phone]);
+    const via = hit ? ((p.company_website_domain && byDomain[p.company_website_domain] === hit) ? 'domain' : (p.company_key && p.postal_code && byKeyPlz[p.company_key + '|' + p.postal_code] === hit) ? 'name_plz' : 'phone') : '';
+    let c = hit;
+    let viaNoPlz = '';
+    if (!c && p.company_key && !p.postal_code) {
+      // Same name and neither side has a postal code: no evidence they differ -> same company.
+      // (A differing postal code still goes to needs_review below.)
+      const same = (byKey[p.company_key] || []).filter((x) => !x.postal_code);
+      if (same.length === 1) {
+        c = same[0];
+        viaNoPlz = 'name_no_plz';
+        if (!c.match) { c.match = viaNoPlz; companies.push(c); }
+      }
+    }
+    if (!c) {
+      const candidates = (p.company_key && byKey[p.company_key]) || [];
+      c = { id: '', existing: false, company_key: p.company_key, name: p.company_name, postal_code: p.postal_code, website_domain: p.company_website_domain, website_domain_source: p.company_website_domain ? (p.company_website_domain_source || 'website') : '', street: '', company_address_text: '', phones: [], postings: [], sources: [], match: 'new', needs_review_with: candidates.length ? (candidates[0].id || candidates[0].name) : '' };
+      companies.push(c);
+    } else if (!c.match) {
+      c.match = via;
+      companies.push(c);
+    }
+    if (!c.postal_code && p.postal_code) c.postal_code = p.postal_code;
+    // A real website replaces an e-mail-derived domain; the e-mail domain only fills an empty field.
+    if (p.company_website_domain && (!c.website_domain || c.website_domain_source === 'email')) { c.website_domain = p.company_website_domain; c.website_domain_source = p.company_website_domain_source || 'website'; }
+    else if (!c.website_domain && p.company_email_domain) { c.website_domain = p.company_email_domain; c.website_domain_source = 'email'; }
+    // Street only together with the postal code it was printed with.
+    if (!c.street && p.address_street && c.postal_code && c.postal_code === p.postal_code) c.street = p.address_street;
+    if (!c.company_address_text && p.company_address_text) c.company_address_text = p.company_address_text;
+    if (phone && !c.phones.includes(phone)) c.phones.push(phone);
+    const pkey = p.source + ':' + p.source_posting_id;
+    if (!c.postings.includes(pkey)) c.postings.push(pkey);
+    if (!c.sources.includes(p.source)) c.sources.push(p.source);
+    index(c);
+  }
+  return companies.map((c) => ({
+    id: c.id, existing: c.existing, match: c.match, company_key: c.company_key, name: c.name,
+    postal_code: c.postal_code, website_domain: c.website_domain, website_domain_source: c.website_domain_source || '',
+    street: c.street || '', company_address_text: c.company_address_text || '', phones: c.phones,
+    postings: c.postings, sources: c.sources,
+    status: c.needs_review_with ? 'needs_review' : 'ok', needs_review_with: c.needs_review_with,
+  }));
+}
+
+// ---- T7: recruitment signals and score (contract §3, §5; owner D4 = proposed values) ----
+
+const SIGNAL_RULES_VERSION = '2026-11-30.1';
+const SIGNAL_DAYS = { active: 14, longRunning: 30, recurringGap: 30 };
+const SCORE_WEIGHTS = { active_recruiting: 30, multiple_openings: 15, multi_platform: 15, long_running: 15, shortage_occupation: 15, contact_name: 10 };
+
+function daysBetween(a, b) {
+  const da = Date.parse(a);
+  const db = Date.parse(b);
+  if (Number.isNaN(da) || Number.isNaN(db)) return null;
+  return Math.floor((db - da) / 86400000);
+}
+
+function titleKey(title) {
+  return foldUmlauts(cleanText(title)).replace(/\\((?:m|w|d|x|f|gn|all)(?:\\s*\\/\\s*(?:m|w|d|x|f))*\\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function matchesShortage(title, terms) {
+  const t = ' ' + titleKey(title) + ' ';
+  return (terms || []).some((term) => { const k = titleKey(term); return k && t.includes(k); });
+}
+
+// postings: [{source, title, published_at, first_seen_at, last_seen_at, online, source_url, fetched_at, contact_name}]
+// opts: { now: ISO string (required), shortageTerms: [] }
+// Returns [{id, kind: 'fact'|'inference', evidence: [{source_url, fetched_at}]}] – never invents data.
+function extractSignals(postings, opts) {
+  const now = opts && opts.now;
+  if (!now) throw new Error('extractSignals: now fehlt');
+  const ps = (postings || []).filter((p) => p && p.source_url);
+  const ev = (list) => list.map((p) => ({ source_url: p.source_url, fetched_at: p.fetched_at || '' }));
+  const seenAt = (p) => p.last_seen_at || p.fetched_at || '';
+  const startAt = (p) => p.published_at || p.first_seen_at || '';
+  const live = ps.filter((p) => p.online !== false && daysBetween(seenAt(p), now) !== null && daysBetween(seenAt(p), now) <= SIGNAL_DAYS.active);
+  const out = [];
+  const add = (id, kind, list) => { if (list.length) out.push({ id, kind, evidence: ev(list) }); };
+
+  add('active_recruiting', 'fact', live);
+  const byTitle = {};
+  for (const p of live) { const k = titleKey(p.title); if (k) (byTitle[k] = byTitle[k] || []).push(p); }
+  if (Object.keys(byTitle).length >= 2) add('multiple_openings', 'fact', Object.values(byTitle).map((l) => l[0]));
+  const bySource = {};
+  for (const p of ps) (bySource[p.source] = bySource[p.source] || []).push(p);
+  if (Object.keys(bySource).length >= 2) add('multi_platform', 'fact', Object.values(bySource).map((l) => l[0]));
+
+  const allByTitle = {};
+  for (const p of ps) { const k = titleKey(p.title); if (k) (allByTitle[k] = allByTitle[k] || []).push(p); }
+  const recurring = [];
+  for (const list of Object.values(allByTitle)) {
+    const starts = list.map(startAt).filter(Boolean).sort();
+    for (let i = 1; i < starts.length; i += 1) {
+      const gap = daysBetween(starts[i - 1], starts[i]);
+      if (gap !== null && gap >= SIGNAL_DAYS.recurringGap) { recurring.push(...list); break; }
+    }
+  }
+  add('recurring', 'fact', recurring);
+
+  const longRunning = live.filter((p) => { const d = daysBetween(startAt(p), now); return d !== null && d >= SIGNAL_DAYS.longRunning; });
+  add('long_running', 'fact', longRunning);
+  add('shortage_occupation', 'fact', ps.filter((p) => matchesShortage(p.title, opts.shortageTerms)));
+  add('regional_board', 'fact', ps.filter((p) => p.source === 'meinestadt'));
+  add('career_page_direct', 'fact', ps.filter((p) => p.source === 'careerpage'));
+  // Inference only: phrase as a question in calls, never as a claim (SALES_STRATEGY_DESIGN §4).
+  if (longRunning.length && Object.keys(bySource).length === 1) add('possible_reach_gap', 'inference', longRunning);
+  return out;
+}
+
+// Score is prioritization only and never overrides eligibility (contract §4/§5).
+function scoreLead(signals, postings) {
+  const ids = new Set((signals || []).map((s) => s.id));
+  let score = 0;
+  const parts = [];
+  for (const [id, w] of Object.entries(SCORE_WEIGHTS)) {
+    const hit = id === 'contact_name' ? (postings || []).some((p) => cleanText(p.contact_name)) : ids.has(id);
+    if (hit) { score += w; parts.push(id); }
+  }
+  return { score: Math.min(score, 100), parts, version: SIGNAL_RULES_VERSION };
+}
+
+// ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
+
+const ELIGIBILITY_RULES_VERSION = '2026-12-01.1';
+const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
+const MAX_DATA_AGE_DAYS = 30;
+const MAX_POSTINGS_PER_COMPANY = 9;
+const SIZE_MIN = 10;
+const SIZE_MAX = 249;
+// Text signals on the company name (ADR-0014 employer filter). Conservative on purpose:
+// a match blocks; no match does not prove the company is fine.
+const EXCLUSION_PATTERNS = [
+  ['rechtsnah', /(rechtsanw|anwaltskanzlei|\\bkanzlei\\b|notar|steuerberat|wirtschaftspr(?:ue|ü)f|\\bpartg(?:mbb)?\\b|\\bpartnerschaftsgesellschaft\\b)/i],
+  ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\\bbank\\b|\\bbank ag\\b|versicherungs?(?:gesellschaft|ag\\b)|\\bversicherung ag\\b|\\bkgaa\\b)/i],
+  ['oeffentlich', /(^|\\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)/i],
+  ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmer(?:ue|ü)berlassung|personal ?leasing|\\bstaffing\\b|recruiting gmbh)/i],
+];
+
+// Job titles that only legal/tax-advisory employers post (OPEN_ITEMS F1).
+const LEGAL_TITLE_HINT = /(steuerfachangestellte|steuerfachwirt|steuerberater|rechtsanwaltsfachangestellte|notarfachangestellte|wirtschaftsprüfungsassistent)/i;
+
+function blocklistHit(name, list) {
+  const n = ' ' + foldUmlauts(cleanText(name)).replace(/[^a-z0-9]+/g, ' ') + ' ';
+  return (list || []).some((term) => {
+    const t = foldUmlauts(cleanText(term)).replace(/[^a-z0-9]+/g, ' ').trim();
+    return t.length >= 3 && n.includes(' ' + t + ' ');
+  });
+}
+
+// companyName: as printed; titles: job titles of the company's postings (optional);
+// blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
+function detectExclusions(companyName, titles, blocklist) {
+  const n = cleanText(companyName);
+  const out = EXCLUSION_PATTERNS.filter(([, re]) => re.test(n)).map(([id]) => id);
+  if ((titles || []).some((t) => LEGAL_TITLE_HINT.test(cleanText(t)))) out.push('rechtsnah');
+  const bl = blocklist || {};
+  for (const id of ['personaldienstleister', 'konzern_verbund']) if (blocklistHit(n, bl[id])) out.push(id);
+  return [...new Set(out)];
+}
+
+// Parses size hints like "50-249 Mitarbeiter", "10 bis 49", "über 1.000", "250+" → {min, max} or null.
+function parseSize(hint) {
+  const t = cleanText(hint).toLowerCase().replace(/\\./g, '');
+  if (!t) return null;
+  const nums = (t.match(/\\d+/g) || []).map(Number);
+  if (!nums.length) return null;
+  if (/(über|ueber|mehr als|>|\\+)/.test(t) && nums.length === 1) return { min: nums[0], max: Infinity };
+  if (/(unter|weniger als|<)/.test(t) && nums.length === 1) return { min: 0, max: nums[0] };
+  return { min: Math.min(...nums), max: Math.max(...nums) };
+}
+
+// Mandatory gate, independent of score. Every failed rule is listed; any error → blocked (fail-closed).
+// lead:    { phone_from_ad, status, next_step, dnc }
+// company: { name, size_hint, exclusions[], match_status ('ok'|'needs_review'), dnc, posting_count }
+// postings: RawPostings of this company; signals: from extractSignals; opts: { now }
+function evaluateEligibility(lead, company, postings, signals, opts) {
+  const reasons = [];
+  const reviewReasons = [];
+  let review = false;
+  try {
+    const now = opts && opts.now;
+    if (!now) throw new Error('now_missing');
+    const l = lead || {};
+    const c = company || {};
+    const ps = postings || [];
+    if (!normPhone(l.phone_from_ad)) reasons.push('no_phone_from_ad');
+    if (l.dnc || c.dnc) reasons.push('dnc');
+    if (['dnc', 'no_fit', 'closed_lost'].includes(l.status) || l.next_step === 'no_interest') reasons.push('previously_objected');
+    const excl = [...new Set([...(c.exclusions || []), ...detectExclusions(c.name)])];
+    for (const e of excl) reasons.push('excluded_' + e);
+    const count = c.posting_count != null ? c.posting_count : ps.length;
+    if (count > MAX_POSTINGS_PER_COMPANY) reasons.push('excluded_zu_viele_anzeigen');
+    const size = parseSize(c.size_hint);
+    if (size && (size.max < SIZE_MIN || size.min > SIZE_MAX)) reasons.push('size_out_of_range');
+    // ADR-0014: AG/SE/KGaA is a warning signal for large groups; without size a human decides (F2).
+    if (!size && /^(AG|SE|KGaA)$/.test(cleanText(c.legal_form || legalForm(c.name)))) { review = true; reviewReasons.push('large_legal_form_unknown_size'); }
+    if (!ps.length) reasons.push('no_posting');
+    if (ps.some((p) => !SOURCES.includes(p.source))) reasons.push('source_not_permitted');
+    if (ps.some((p) => p.language !== 'de')) reasons.push('language_not_de');
+    const newest = ps.map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop();
+    const age = newest ? daysBetween(newest, now) : null;
+    if (age === null || age > MAX_DATA_AGE_DAYS) reasons.push('data_too_old');
+    if (!(signals || []).some((s) => s.id === 'active_recruiting')) reasons.push('not_active_recruiting');
+    if (c.match_status === 'needs_review') { review = true; reviewReasons.push('company_match_needs_review'); }
+  } catch (e) {
+    reasons.push('error_' + String(e && e.message ? e.message : e).replace(/[^a-z0-9_]+/gi, '_').slice(0, 40));
+  }
+  const status = reasons.length ? 'blocked' : (review ? 'needs_review' : 'eligible');
+  return {
+    status,
+    reasons: status === 'needs_review' ? reviewReasons : reasons,
+    legal_basis: status === 'eligible' ? LEGAL_BASIS : '',
+    version: ELIGIBILITY_RULES_VERSION,
+  };
+}
+
+// ---- T10: deterministic strategy routing (SALES_STRATEGY_DESIGN §2) ----
+// First match wins. Unknown/empty input → default_v1. IDs must match agent strategies.py.
+
+const STRATEGY_ROUTING_VERSION = '2026-11-30.1';
+const STRATEGY_IDS = ['default_v1', 'indeed_v1', 'stepstone_v1', 'jobboard_generic_v1', 'regional_v1', 'career_page_v1', 'multi_source_v1'];
+
+// sources: sources of the company's live postings; signals: [{id}] or ['id']
+function routeStrategy(sources, signals) {
+  const src = [...new Set((sources || []).map((s) => cleanText(s)).filter(Boolean))];
+  const sig = new Set((signals || []).map((s) => (typeof s === 'string' ? s : s && s.id)).filter(Boolean));
+  const boards = src.filter((s) => s !== 'careerpage');
+  let id = 'default_v1';
+  let rule = 'fallback';
+  if (sig.has('multi_platform') || boards.length >= 2) { id = 'multi_source_v1'; rule = 'multi_platform'; }
+  else if ((sig.has('career_page_direct') || src.includes('careerpage')) && !boards.length) { id = 'career_page_v1'; rule = 'career_page_only'; }
+  else if (src.includes('stepstone')) { id = 'stepstone_v1'; rule = 'source_stepstone'; }
+  else if (src.includes('indeed')) { id = 'indeed_v1'; rule = 'source_indeed'; }
+  else if (src.includes('meinestadt') || sig.has('regional_board')) { id = 'regional_v1'; rule = 'regional'; }
+  else if (src.includes('stellenanzeigen')) { id = 'jobboard_generic_v1'; rule = 'source_stellenanzeigen'; }
+  return { strategy_id: id, rule, version: STRATEGY_ROUTING_VERSION };
+}
+
+// ---- T5: Apify actor mapping per source (fields verified on Apify Store pages 2026-11-30) ----
+// stellenanzeigen: santamaria-automations/stellenanzeigen-de-scraper – contact_* fields exist.
+// stepstone: valig/stepstone-jobs-scraper – no contact fields; phone/name only from textSections.
+// indeed: misceres/indeed-scraper – DE support NOT confirmed; disabled in config/sources.json.
+
+const PHONE_IN_TEXT = /(?:\\+49|0049|\\b0)[\\s\\-\\/()]*[1-9](?:[\\s\\-\\/()]*\\d){5,13}/g;
+const CONTACT_IN_TEXT = /(?:Ansprechpartner(?:in)?|Kontaktperson|Ihr(?:e)?\\s+Kontakt|Ihr(?:e)?\\s+Ansprechpartner(?:in)?)\\s*[:\\-]?\\s*((?:Frau|Herr)\\s+(?:Dr\\.\\s*)?[A-ZÄÖÜ][a-zäöüß\\-]+(?:\\s+[A-ZÄÖÜ][a-zäöüß\\-]+){0,2})/;
+
+function stripHtml(html) {
+  return String(html == null ? '' : html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|li|div|h\\d)>/gi, '\\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+}
+
+function phonesInText(text) {
+  return [...new Set((String(text || '').match(PHONE_IN_TEXT) || []).map(normPhone).filter(Boolean))];
+}
+
+// Drops street-like or numeric tokens that actors/regex sometimes append to names (F4).
+const STREET_TOKEN = /(str\\.?|straße|strasse|weg|platz|allee|gasse|ring|damm|ufer|chaussee)$/i;
+function cleanContactName(name) {
+  const kept = cleanText(name).split(' ').filter((t) => t && !/\\d/.test(t) && !STREET_TOKEN.test(t)).join(' ');
+  return /^(Frau|Herr)?$/.test(kept) ? '' : kept;
+}
+
+function contactInText(text) {
+  const m = String(text || '').match(CONTACT_IN_TEXT);
+  return m ? cleanContactName(m[1]) : '';
+}
+
+// Returns an object in the shape normalizePosting() reads.
+function mapApifyItem(source, o) {
+  const it = o || {};
+  if (source === 'stellenanzeigen') {
+    const text = stripHtml(it.description_full || it.description_md || it.description_html || '');
+    const name = [it.contact_salutation, it.contact_firstname, it.contact_lastname].map(cleanText).filter(Boolean).join(' ');
+    return {
+      id: it.id, url: it.source_url || it.job_url, title: it.title, company: it.company || it.company_name,
+      description: text, location: it.work_address || it.location, city: it.location,
+      datePosted: it.posted_at || it.posted_at_datetime,
+      contact_name: cleanContactName(name) || contactInText(text), contact_role: it.contact_position,
+      contact_phone: it.contact_phone || phonesInText(it.contact_raw || text)[0] || '',
+      contact_email: it.contact_email, companyUrl: it.company_url,
+    };
+  }
+  if (source === 'stepstone') {
+    const c = it.company || {};
+    const loc = it.location || {};
+    const text = stripHtml((it.textSections || []).map((s) => (s && s.content) || '').join('\\n'));
+    return {
+      id: it.id != null ? String(it.id) : '', url: it.url, title: it.title, company: c.name,
+      description: text, city: loc.location, postalCode: loc.postCode, location: loc.addressText,
+      datePosted: it.datePosted, company_size: c.employees,
+      contact_name: contactInText(text), contact_phone: phonesInText(text)[0] || '',
+      companyUrl: c.website, company_address: c.address,
+    };
+  }
+  if (source === 'indeed') {
+    const text = stripHtml(it.descriptionHTML || it.description || '');
+    return {
+      id: it.id, url: it.url, title: it.positionName, company: it.company,
+      description: text, location: it.location,
+      // postedAt is relative text ("vor 3 Tagen") → not mapped; published_at stays empty.
+      contact_name: contactInText(text), contact_phone: phonesInText(text)[0] || '',
+    };
+  }
+  return {};
+}
+
+// ---- #253: TheirStack as provider (ADR-0030) ----
+// The source of a posting is the portal the ad was found on, never "theirstack": the agent names
+// the portal, the provider stays internal (owner decision 2026-12-09). Field meanings as documented
+// by TheirStack (webhook job.new, read 2026-12-10): source_url = the URL TheirStack read the ad
+// from, url = URL of the job post, final_url = the ad on the company's career page.
+
+// TheirStack often reports too few employees; a number below this counts as unknown (owner
+// decision 2026-12-10). Only "above SIZE_MAX" excludes. Size hints from other sources keep 10–249.
+const THEIRSTACK_SIZE_TRUSTED_FROM = 10;
+const HIRING_TEAM_TEXT_MAX = 5000;
+const FUNDORT_PORTALS = [
+  ['indeed', /(^|\\.)indeed\\.[a-z]{2,3}(\\.[a-z]{2})?$/],
+  ['stepstone', /(^|\\.)stepstone\\.[a-z]{2,3}$/],
+  ['stellenanzeigen', /(^|\\.)stellenanzeigen\\.de$/],
+  ['linkedin', /(^|\\.)linkedin\\.com$/],
+];
+
+function urlHost(url) {
+  const m = cleanText(url).toLowerCase().match(/^(?:[a-z]+:\\/\\/)?(?:www\\.)?([a-z0-9.-]+\\.[a-z]{2,})(?:[:/?#]|$)/);
+  return m ? m[1] : '';
+}
+
+// { host, portal }: portal is an id from FUNDORT_PORTALS or '' when the host is not a known portal.
+function portalOfUrl(url) {
+  const host = urlHost(url);
+  const hit = host ? FUNDORT_PORTALS.find(([, re]) => re.test(host)) : null;
+  return { host, portal: hit ? hit[0] : '' };
+}
+
+// One line per person: name – role – LinkedIn URL. Stored for comparison only (owner decision
+// 2026-12-10); never a contact for the call (ADR-0014 F1).
+function hiringTeamText(team) {
+  return (Array.isArray(team) ? team : []).map((m) => {
+    const x = m || {};
+    return [x.full_name || x.first_name, x.role, x.linkedin_url].map(cleanText).filter(Boolean).join(' – ');
+  }).filter(Boolean).join('\\n').slice(0, HIRING_TEAM_TEXT_MAX);
+}
+
+// o: one TheirStack job record. opts: { allowedSources } = the campaign's permitted portals (optional).
+// Returns { source, item, errors, extra }: item has the shape normalizePosting() reads, source goes
+// into its ctx. An unknown portal leaves source empty, so normalizePosting reports source_not_permitted.
+function mapTheirStackItem(o, opts) {
+  const it = o || {};
+  const co = it.company_object || {};
+  const found = portalOfUrl(it.source_url || it.url);
+  const errors = [];
+  // LinkedIn ads stay out (ADR-0015), whichever of the two URLs points there.
+  const linkedin = [it.source_url, it.url].some((u) => portalOfUrl(u).portal === 'linkedin');
+  if (linkedin) errors.push('linkedin_excluded');
+  const source = !linkedin && SOURCES.includes(found.portal) ? found.portal : '';
+  const allowed = opts && opts.allowedSources;
+  if (source && Array.isArray(allowed) && !allowed.includes(source)) errors.push('fundort_not_allowed');
+  const text = stripHtml(it.description || '');
+  const employees = typeof co.employee_count === 'number' ? co.employee_count : null;
+  const sizeHint = employees !== null && employees >= THEIRSTACK_SIZE_TRUSTED_FROM ? String(employees) : '';
+  const count30 = typeof co.num_jobs_last_30_days === 'number' ? co.num_jobs_last_30_days : null;
+  const exclusions = [];
+  if (co.is_recruiting_agency === true) exclusions.push('personaldienstleister');
+  if (count30 !== null && count30 > MAX_POSTINGS_PER_COMPANY) exclusions.push('zu_viele_anzeigen');
+  const domain = it.company_domain || co.domain || '';
+  return {
+    source,
+    item: {
+      // "ts-" keeps the key apart from ids the portal's own scraper would deliver.
+      id: it.id != null ? 'ts-' + it.id : '', url: it.source_url || it.url, title: it.job_title,
+      company: co.name || it.company, description: text,
+      city: it.location, postalCode: it.postal_code, location: it.long_location || it.location,
+      datePosted: it.date_posted,
+      // Phone and contact person only from the ad text (ADR-0014 F1); hiring_team is never used here.
+      contact_name: contactInText(text), contact_phone: phonesInText(text)[0] || '',
+      companyUrl: domain, company_url_source: domain ? 'theirstack' : '',
+      company_size: sizeHint,
+    },
+    errors,
+    extra: {
+      provider: 'theirstack', theirstack_id: it.id != null ? it.id : null, fundort_host: found.host,
+      url: cleanText(it.url), final_url: cleanText(it.final_url),
+      online: !it.closed_at, closed_at: it.closed_at || '',
+      employee_count: employees, size_source: sizeHint ? 'theirstack' : '',
+      posting_count_30d: count30, exclusions,
+      hiring_team_text: hiringTeamText(it.hiring_team),
+    },
+  };
+}
+
+// ---- Lead creation from Firmen + Stellenanzeigen (OPEN_ITEMS backlog, ADR-0015) ----
+// Input rows are flat Airtable records (field names as in airtable/schema.json).
+// Never sets Wählbar on: a lead becomes dialable only when a human ticks it (and it is eligible).
+// Existing leads: only lead-intelligence fields are updated; Status, Wählbar, DNC, call data stay untouched.
+// New leads: created only for eligible / needs_review companies (blocked companies create no lead).
+
+const LEAD_BUILD_VERSION = '2026-12-10.1';
+
+// ---- #215: each lead belongs to exactly one campaign (ADR-0028, decision 6) ----
+// A campaign can take new leads when it is Aktiv (Test only for test data), has started and has not
+// ended, and has at least one active Lead-Regel that fits the company's postings. Fit today means:
+// Quellen (empty = all) contains a source of an online posting, and the newest posting's age is inside
+// "Anzeige Alter von/bis Tage". Size and max postings stay global in evaluateEligibility until #216.
+// The lowest Priorität wins (1 = first; empty = last), then the Kampagnen-ID. A lead that already has
+// a campaign keeps it: when a lead may move to another campaign is the owner's decision (#215, #73).
+const CAMPAIGN_ASSIGN_VERSION = '2026-12-10.1';
+
+function campaignOpen(c, test, today) {
+  const day = (v) => String(v || '').slice(0, 10);
+  return !!c && (c['Status'] === 'Aktiv' || (test && c['Status'] === 'Test'))
+    && !!day(c['Start']) && day(c['Start']) <= today && (!day(c['Ende']) || day(c['Ende']) >= today);
+}
+
+function ruleFits(rule, postings, now) {
+  if (!rule || rule['Aktiv'] !== true) return false;
+  const live = postings.filter((p) => p.online);
+  const sources = arr(rule['Quellen']).map((x) => cleanText(x).toLowerCase()).filter(Boolean);
+  if (sources.length && !live.some((p) => sources.includes(p.source))) return false;
+  const dates = postings.map((p) => toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at)).filter(Boolean).sort();
+  const newest = dates.pop();
+  const from = typeof rule['Anzeige Alter von Tage'] === 'number' ? rule['Anzeige Alter von Tage'] : null;
+  const to = typeof rule['Anzeige Alter bis Tage'] === 'number' ? rule['Anzeige Alter bis Tage'] : null;
+  if (from === null && to === null) return true;
+  if (!newest) return false;
+  const age = daysBetween(newest, now);
+  return (from === null || age >= from) && (to === null || age <= to);
+}
+
+// campaigns, rules: flat Airtable rows (Kampagnen, Lead-Regeln). Returns the record id or ''.
+function pickCampaign(campaigns, rules, postings, test, now) {
+  const today = String(now).slice(0, 10);
+  const hits = (campaigns || []).filter((c) => campaignOpen(c, test, today)
+    && (rules || []).some((r) => arr(r['Kampagne']).includes(c.id) && ruleFits(r, postings, now)));
+  const prio = (c) => (typeof c['Priorität'] === 'number' ? c['Priorität'] : Infinity);
+  hits.sort((a, b) => prio(a) - prio(b) || cleanText(a['Kampagnen-ID']).localeCompare(cleanText(b['Kampagnen-ID'])));
+  return hits.length ? hits[0].id : '';
+}
+
+function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]); }
+
+function postingFromRow(r) {
+  return {
+    id: r.id, source: cleanText(r['Quelle']), title: cleanText(r['Titel']), source_url: cleanText(r['URL']),
+    published_at: r['Veröffentlicht am'] || '', fetched_at: r['Abgerufen am'] || '', last_seen_at: r['Zuletzt gesehen'] || '',
+    online: r['Online'] === true, language: cleanText(r['Sprache']), contact_name: cleanText(r['Kontakt Name']),
+    contact_role: cleanText(r['Kontakt Rolle']), contact_phone: cleanText(r['Kontakt Telefon']), contact_email: cleanText(r['Kontakt E-Mail']),
+    firm_ids: arr(r['Firma']), test: r['Testdaten'] === true,
+  };
+}
+
+// firmen, anzeigen, leads: flat Airtable rows with id.
+// opts: { now (ISO), shortageTerms, blocklist, campaigns, leadRules } (campaigns/leadRules: #215; missing = no campaign)
+// Returns { create: [fields], update: [{id, ...fields}], skipped: [{firma_id, name, reasons}] }
+function buildLeadRows(firmen, anzeigen, leads, opts) {
+  const now = opts && opts.now;
+  if (!now) throw new Error('buildLeadRows: now fehlt');
+  const postings = (anzeigen || []).map(postingFromRow);
+  const ls = leads || [];
+  const out = { create: [], update: [], skipped: [] };
+  for (const f of firmen || []) {
+    const ps = postings.filter((p) => p.firm_ids.includes(f.id));
+    const byLink = ls.find((l) => arr(l['Firma (Datensatz)']).includes(f.id));
+    const key = cleanText(f['Firmen-Schlüssel']);
+    const byKey = !byLink && key ? ls.filter((l) => cleanText(l['Firmen-Schlüssel']) === key) : [];
+    const newest = ps.slice().sort((a, b) => String(b.last_seen_at || b.fetched_at).localeCompare(String(a.last_seen_at || a.fetched_at)));
+    const withPhone = newest.find((p) => normPhone(p.contact_phone));
+    const firmPhone = String(f['Telefone'] || '').split('\\n').map(normPhone).find(Boolean) || '';
+    const phone = withPhone ? normPhone(withPhone.contact_phone) : firmPhone;
+    const byPhone = !byLink && !byKey.length && phone ? ls.filter((l) => normPhone(l['Telefon']) === phone) : [];
+    const existing = byLink || (byKey.length === 1 ? byKey[0] : null) || (byPhone.length === 1 ? byPhone[0] : null);
+    const signals = extractSignals(ps, { now, shortageTerms: (opts && opts.shortageTerms) || [] });
+    const ex = existing || {};
+    const lead = { phone_from_ad: phone, status: cleanText(ex['Status']), next_step: cleanText(ex['Nächster Schritt']), dnc: ex['DNC'] === true };
+    const company = {
+      name: cleanText(f['Name']), size_hint: cleanText(f['Größe']), legal_form: cleanText(f['Rechtsform']),
+      exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], ps.map((p) => p.title), opts && opts.blocklist)],
+      match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: ps.length,
+    };
+    const elig = evaluateEligibility(lead, company, ps, signals, { now });
+    if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
+    const score = scoreLead(signals, ps);
+    // Testdaten an Firma, Anzeige oder am Lead, der fest mit dieser Firma verknüpft ist (Graphify, PR #270).
+    // Nicht bei Treffer nur über Telefon/Firmen-Schlüssel: sonst käme eine echte Firma in eine Test-Kampagne (PR #276).
+    const test = f['Testdaten'] === true || ps.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
+    // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
+    const kept = arr(ex['Kampagne'])[0] || '';
+    const campaign = kept || pickCampaign(opts && opts.campaigns, opts && opts.leadRules, ps, test, now);
+    const strat = routeStrategy(ps.filter((p) => p.online).map((p) => p.source), signals);
+    const common = {
+      'Firma (Datensatz)': [f.id], 'Firmen-Schlüssel': key, 'Strategie': strat.strategy_id,
+      'Eligibility Status': elig.status, 'Eligibility Gründe': elig.reasons.join('\\n'),
+      'Rechtsgrundlage': elig.legal_basis || null, 'Geprüft am': now,
+      'Regel-Version': 'eligibility ' + elig.version + ' / lead-core ' + LEAD_CORE_VERSION,
+      'Score': score.score,
+    };
+    if (!kept && campaign) common['Kampagne'] = [campaign];
+    if (existing) {
+      // Link the posting the lead was created for (same title), only where no link exists yet.
+      const exTitle = cleanText(existing['Anzeigen-Titel']);
+      const linked = !arr(existing['Anzeige']).length && exTitle ? newest.find((p) => p.title === exTitle) : null;
+      out.update.push(Object.assign({ id: existing.id }, common, linked && linked.id ? { 'Anzeige': [linked.id] } : {}));
+      continue;
+    }
+    if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }
+    const contact = newest.find((p) => p.contact_name) || {};
+    const live = newest.filter((p) => p.online);
+    const titles = [...new Set(live.map((p) => p.title).filter(Boolean))];
+    const top = newest[0] || {};
+    out.create.push(Object.assign({
+      'Firma': company.name, 'Ansprechpartner': contact.contact_name || '', 'Rolle': contact.contact_role || '',
+      'Telefon': phone, 'E-Mail': (newest.find((p) => p.contact_email) || {}).contact_email || null,
+      'Status': 'new', 'Quelle Portal': [...new Set(ps.map((p) => p.source))].join(', '),
+      'Anzeigen-Titel': top.title || '', 'Anzeigen-Datum': toIsoDate(top.published_at) || null,
+      'Anzeige': top.id ? [top.id] : [],
+      'Aktiv am Rekrutieren': signals.some((s) => s.id === 'active_recruiting'),
+      'Offene Rollen': titles.join('\\n'), 'Anzahl Rollen': titles.length,
+      'Wählbar': false, 'Testdaten': test,
+    }, common));
+  }
+  return out;
+}
+// StepSales TheirStack core (#254, ADR-0030). Pure functions, no I/O.
+// Needs lib/lead-core.js pasted before it (cleanText, arr, SOURCES, SIZE_MAX, PHONE_IN_TEXT).
+// Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
+
+const THEIRSTACK_CORE_VERSION = '2026-12-10.2';
+
+// Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
+// (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
+// 268 = the credits the owner released for the base stock (ADR-0030, decision 9).
+// theirStackBudget never plans more reads than this; the workflow passes a budget that is already
+// reduced by what the counts of the run cost.
+const THEIRSTACK_MAX_CREDITS_PER_RUN = 268;
+// Free plan: at most 25 results per page and pages 0 to 4 per search (API reference
+// "Search Jobs", read 2026-12-10). A paid plan allows more; raise only after reading it again.
+const THEIRSTACK_PAGE_SIZE = 25;
+const THEIRSTACK_MAX_PAGES = 5;
+// LinkedIn ads stay out (ADR-0015). Sent with every request, whatever the rule says.
+const THEIRSTACK_BLOCKED_DOMAINS = ['linkedin.com'];
+// Where an ad may have been found. Keys must equal SOURCES; an unknown Fundort is off.
+const THEIRSTACK_FUNDORT_DOMAINS = {
+  indeed: ['indeed.com'],
+  stepstone: ['stepstone.de'],
+  stellenanzeigen: ['stellenanzeigen.de'],
+};
+const THEIRSTACK_REGIONS_DE = ['', 'bundesweit', 'deutschland', 'de'];
+
+function wholeNumber(v) {
+  return typeof v === 'number' && Number.isInteger(v) ? v : null;
+}
+
+// rules, campaigns: flat Airtable rows with id (Lead-Regeln, Kampagnen).
+// opts: { terms: [search terms from the repo], search: config/theirstack.json "suche" }
+// Returns { pots: [one per rule and Fundort], errors: [{ rule_id, rule, error }] }.
+// Fail-closed: a rule that cannot be read exactly gives no pot.
+function theirStackPots(rules, campaigns, opts) {
+  const o = opts || {};
+  const search = o.search || {};
+  const out = { pots: [], errors: [] };
+  const byId = {};
+  (campaigns || []).forEach((c) => { if (c && c.id) byId[c.id] = c; });
+  const seen = new Set();
+  const tidy = (list) => [...new Set((list || []).map((t) => cleanText(String(t == null ? '' : t).replace(/,/g, ' '))).filter(Boolean))];
+  for (const r of rules || []) {
+    if (!r || r['Aktiv'] !== true || r['Scraping aktiv'] !== true) continue;
+    if (cleanText(r['Lieferant']).toLowerCase() !== 'theirstack') continue;
+    const name = cleanText(r['Regel']);
+    const fail = (error) => out.errors.push({ rule_id: r.id || '', rule: name, error });
+    // The record id keeps the rules apart in theirStackBudget; without it two rules would be one.
+    if (!r.id) { fail('regel_ohne_id'); continue; }
+    const links = arr(r['Kampagne']);
+    if (!links.length) { fail('kampagne_fehlt'); continue; }
+    if (links.length > 1) { fail('kampagne_nicht_eindeutig'); continue; }
+    const camp = byId[links[0]];
+    const campKey = camp ? cleanText(camp['Kampagnen-ID']) : '';
+    if (!campKey) { fail('kampagne_unbekannt'); continue; }
+    const to = wholeNumber(r['Anzeige Alter bis Tage']);
+    if (to === null || to < 0) { fail('alter_bis_fehlt'); continue; }
+    const fromRaw = r['Anzeige Alter von Tage'];
+    const from = fromRaw == null || fromRaw === '' ? 0 : wholeNumber(fromRaw);
+    if (from === null || from < 0 || from > to) { fail('alter_von_nach_bis'); continue; }
+    const limit = wholeNumber(r['Limit Anzeigen je Lauf']);
+    if (limit === null || limit <= 0) { fail('limit_fehlt'); continue; }
+    if (!THEIRSTACK_REGIONS_DE.includes(cleanText(r['Region']).toLowerCase())) { fail('region_nicht_unterstuetzt'); continue; }
+    const own = tidy(String(r['Suchbegriffe'] || '').split('\\n'));
+    const terms = own.length ? own : tidy(o.terms);
+    if (!terms.length) { fail('suchbegriffe_fehlen'); continue; }
+    const wanted = arr(r['Quellen']).map((x) => cleanText(x).toLowerCase()).filter(Boolean);
+    if (!wanted.length) { fail('fundorte_fehlen'); continue; }
+    const fundorte = [];
+    wanted.forEach((f) => {
+      if (SOURCES.includes(f) && THEIRSTACK_FUNDORT_DOMAINS[f]) { if (!fundorte.includes(f)) fundorte.push(f); }
+      else fail('fundort_nicht_erlaubt:' + f);
+    });
+    const sizeMax = wholeNumber(r['Firmengröße bis']);
+    const base = { job_country_code_or: [cleanText(search.land) || 'DE'], posted_at_max_age_days: to };
+    if (from > 0) base.posted_at_min_age_days = from;
+    if (search.nur_offene === true) base.is_closed = false;
+    base.job_title_or = terms;
+    if (search.nur_direkte_arbeitgeber === true) base.company_type = 'direct_employer';
+    // No lower bound: TheirStack often reports too few employees (owner decision 2026-12-10).
+    base.max_employee_count_or_null = sizeMax !== null && sizeMax > 0 ? sizeMax : SIZE_MAX;
+    if (search.telefon_im_text === true) base.job_description_pattern_or = [PHONE_IN_TEXT.source];
+    const window = from > 0 ? from + ' bis ' + to + ' Tage' : 'letzte ' + to + ' Tage';
+    fundorte.forEach((f) => {
+      const key = campKey + '|' + from + '-' + to + '|' + f;
+      if (seen.has(key)) { fail('topf_doppelt:' + key); return; }
+      seen.add(key);
+      out.pots.push({
+        key, label: campKey + ' · ' + window + ' · ' + f,
+        rule_id: r.id || '', rule: name, campaign_id: camp.id, campaign_key: campKey,
+        fundort: f, age_from: from, age_to: to, rule_limit: limit,
+        filters: Object.assign({}, base, {
+          url_domain_or: THEIRSTACK_FUNDORT_DOMAINS[f].slice(),
+          url_domain_not: THEIRSTACK_BLOCKED_DOMAINS.slice(),
+        }),
+      });
+    });
+  }
+  return out;
+}
+
+// total split evenly over items; what does not divide goes one by one to the largest weight
+// (ties: first in order).
+function splitEven(total, items, weight) {
+  const out = items.map(() => 0);
+  if (!items.length || total <= 0) return out;
+  const each = Math.floor(total / items.length);
+  const rest = total - each * items.length;
+  const order = items.map((_, i) => i).sort((a, b) => weight(items[b]) - weight(items[a]) || a - b);
+  for (let i = 0; i < items.length; i++) out[i] = each;
+  for (let k = 0; k < rest; k++) out[order[k]] += 1;
+  return out;
+}
+
+// pots: from theirStackPots. counts: { pot key: ads available } from the count endpoint.
+// opts: { budget: credits this run may read, receivers: [Kampagnen-ID] }.
+// Owner decision 2026-12-10, 00:16 to 00:55: each rule splits its limit evenly over its Fundorte;
+// credits a pot cannot use go only to the rules of the receiver campaigns, in equal parts, never
+// to another campaign. What no receiver can take stays unused.
+// Returns { budget, total_read, unused, pots: [{ key, planned, available, read, moved }], errors }.
+function theirStackBudget(pots, counts, opts) {
+  const o = opts || {};
+  const asked = wholeNumber(o.budget);
+  const budget = Math.min(THEIRSTACK_MAX_CREDITS_PER_RUN, asked !== null && asked > 0 ? asked : 0);
+  const perSearch = THEIRSTACK_PAGE_SIZE * THEIRSTACK_MAX_PAGES;
+  const receivers = arr(o.receivers).map(cleanText).filter(Boolean);
+  const errors = [];
+  const rows = (pots || []).map((p) => {
+    const c = counts ? counts[p.key] : undefined;
+    const available = wholeNumber(c) !== null && c >= 0 ? c : null;
+    if (available === null) errors.push({ key: p.key, error: 'zaehlung_fehlt' });
+    return {
+      key: p.key, label: p.label, rule_id: p.rule_id, campaign_id: p.campaign_id, campaign_key: p.campaign_key,
+      fundort: p.fundort, available, room: Math.min(available || 0, perSearch), planned: 0, read: 0, moved: 0,
+    };
+  });
+  const ruleIds = [];
+  const limitOf = {};
+  (pots || []).forEach((p) => { if (!(p.rule_id in limitOf)) { ruleIds.push(p.rule_id); limitOf[p.rule_id] = p.rule_limit; } });
+  const potsOf = (id) => rows.filter((r) => r.rule_id === id);
+  const supply = (id) => potsOf(id).reduce((s, r) => s + (r.available || 0), 0);
+  // 1. Limits of the rules; a smaller budget keeps their shares.
+  const sum = ruleIds.reduce((s, id) => s + limitOf[id], 0);
+  const scaled = {};
+  if (sum <= budget) ruleIds.forEach((id) => { scaled[id] = limitOf[id]; });
+  else {
+    let used = 0;
+    const parts = ruleIds.map((id, i) => {
+      const exact = limitOf[id] * budget / sum;
+      scaled[id] = Math.floor(exact);
+      used += scaled[id];
+      return { id, i, frac: exact - scaled[id] };
+    });
+    parts.sort((a, b) => b.frac - a.frac || a.i - b.i);
+    for (let k = 0; k < budget - used; k++) scaled[parts[k].id] += 1;
+  }
+  // 2. Each rule evenly over its Fundorte.
+  ruleIds.forEach((id) => {
+    const mine = potsOf(id);
+    const parts = splitEven(scaled[id], mine, (r) => r.available || 0);
+    mine.forEach((r, i) => { r.planned = parts[i]; r.read = Math.min(parts[i], r.room); });
+  });
+  // 3. What a pot cannot use goes to the receiver rules, in equal parts.
+  let pool = rows.reduce((s, r) => s + (r.planned - r.read), 0);
+  const headroom = (r) => r.room - r.read;
+  const ruleRoom = (id) => potsOf(id).reduce((s, r) => s + headroom(r), 0);
+  const recvRules = ruleIds.filter((id) => potsOf(id).some((r) => receivers.includes(r.campaign_key)));
+  while (pool > 0) {
+    const open = recvRules.filter((id) => ruleRoom(id) > 0);
+    if (!open.length) break;
+    const shares = splitEven(pool, open, supply);
+    open.forEach((id, i) => {
+      let give = Math.min(shares[i], ruleRoom(id));
+      pool -= give;
+      while (give > 0) {
+        const potsOpen = potsOf(id).filter((r) => headroom(r) > 0);
+        const parts = splitEven(give, potsOpen, (r) => r.available || 0);
+        potsOpen.forEach((r, j) => { const g = Math.min(parts[j], headroom(r)); r.read += g; give -= g; });
+      }
+    });
+  }
+  let total = 0;
+  rows.forEach((r) => { r.moved = r.read - r.planned; total += r.read; delete r.room; });
+  return { budget, total_read: total, unused: budget - total, pots: rows, errors };
+}
+
+// Quell-IDs as stored in Airtable ('ts-<id>') -> TheirStack job ids. An id above 2^53 cannot be
+// held exactly as a number; sending it rounded would exclude a different ad, so it is left out.
+function theirStackJobIds(quellIds) {
+  const out = [];
+  arr(quellIds).forEach((q) => {
+    const m = cleanText(q).match(/^ts-(\\d+)$/);
+    if (!m) return;
+    const n = Number(m[1]);
+    if (Number.isSafeInteger(n) && !out.includes(n)) out.push(n);
+  });
+  return out;
+}
+
+// Request bodies for one pot that reads exactly n ads, without gap or overlap.
+// Offset-based (API reference "Pagination"). On the free plan the offset must stay below
+// 5 x limit, so the part that does not fill a page is read first (offset 0), full pages after it.
+// Returns { requests: [body], unsafe_ids: stored ids that could not be excluded, error? }.
+function theirStackRequests(pot, n, knownQuellIds) {
+  const want = wholeNumber(n) || 0;
+  const ids = theirStackJobIds(knownQuellIds);
+  const stored = new Set(arr(knownQuellIds).map(cleanText).filter((q) => /^ts-\\d+$/.test(q)));
+  const out = { requests: [], unsafe_ids: stored.size - ids.length };
+  if (want > THEIRSTACK_PAGE_SIZE * THEIRSTACK_MAX_PAGES) return Object.assign(out, { error: 'mehr_als_eine_suche_liefert' });
+  if (want <= 0) return out;
+  const body = (offset, limit) => {
+    const b = Object.assign({}, pot.filters, { offset, limit });
+    if (ids.length) b.job_id_not = ids;
+    return b;
+  };
+  const first = want % THEIRSTACK_PAGE_SIZE;
+  if (first) out.requests.push(body(0, first));
+  for (let offset = first; offset < want; offset += THEIRSTACK_PAGE_SIZE) out.requests.push(body(offset, THEIRSTACK_PAGE_SIZE));
+  return out;
+}
+`;
+
+const start = trigger({
+  type: 'n8n-nodes-base.manualTrigger',
+  version: 1,
+  config: { name: 'Lauf starten', parameters: {} },
+  output: [{ json: {} }]
+});
+
+const settings = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Einstellungen',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `// Schalter: true = nur zählen und rechnen. Liest keine Anzeige, schreibt nichts.
+// Für den Schreiblauf in n8n auf false stellen (eigene Freigabe des Owners). Im Repo bleibt der Wert true.
+const NUR_ZAEHLEN = true;
+const now = DateTime.now();
+return [{ json: { nur_zaehlen: NUR_ZAEHLEN, started_at: now.toISO(), stamp: now.setZone('Europe/Berlin').toFormat('yyyyLLdd-HHmmss') } }];`
+    }
+  },
+  output: [{ json: { nur_zaehlen: true, started_at: '2026-12-10T14:00:00.000+01:00', stamp: '20261210-140000' } }]
+});
+
+const balanceBefore = node({
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.5,
+  config: {
+    name: 'Guthaben vorher',
+    executeOnce: true,
+    onError: 'continueRegularOutput',
+    parameters: { method: 'GET', url: 'https://api.theirstack.com/v1/billing/credit-balance', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', options: {} },
+    credentials: TS
+  },
+  output: [{ json: { credits: 350, used_credits: 82, credits_left: 268 } }]
+});
+
+const readCampaigns = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Kampagnen lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: true, options: { fields: ['Kampagne', 'Kampagnen-ID', 'Status'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recKAMPTEST00001', 'Kampagnen-ID': 'K1_TEST', Status: 'Entwurf' } }]
+});
+
+const readRules = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Lead-Regeln lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_REGELN, returnAll: true, options: {} },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recREGELTEST0001', Regel: 'TEST K1', Kampagne: ['recKAMPTEST00001'], Aktiv: true, 'Scraping aktiv': true, Lieferant: 'theirstack', Quellen: ['indeed'], 'Anzeige Alter bis Tage': 7, 'Limit Anzeigen je Lauf': 10 } }]
+});
+
+const readKnown = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Stellenanzeigen lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANZEIGEN, returnAll: true, filterByFormula: "LEFT({Quell-ID}, 3) = 'ts-'", options: { fields: ['Anzeigen-Key', 'Quell-ID', 'TheirStack Datensatz'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recADTEST0000001', 'Anzeigen-Key': 'indeed:ts-1', 'Quell-ID': 'ts-1' } }]
+});
+
+const plan = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Töpfe planen',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const TERMS = ["Finanzbuchhalter", "Bilanzbuchhalter", "Lohnbuchhalter", "Kaufmännischer Sachbearbeiter", "Office Manager", "Assistenz der Geschäftsführung", "Controller", "Kaufmann für Versicherungen und Finanzanlagen", "Sachbearbeiter Versicherung", "Pflegefachkraft", "Altenpfleger", "Heilerziehungspfleger", "Erzieher", "Elektriker", "Elektroniker Energie- und Gebäudetechnik", "Kfz-Mechatroniker", "Elektroniker Betriebstechnik", "Filialleiter", "Verkaufsleiter", "Bauleiter", "Bauingenieur", "Anlagenmechaniker SHK", "Maurer", "Zimmerer", "Dachdecker", "Straßenbauer", "Tiefbaufacharbeiter", "Baugeräteführer", "Polier", "Zahnmedizinische Fachangestellte", "Zahnmedizinische Prophylaxeassistentin", "Zahntechniker", "Servicetechniker", "Mechatroniker", "Industriemechaniker", "Mechatroniker für Kältetechnik", "Landschaftsgärtner", "Gärtner"];
+const CFG = {"suche": {"land": "DE", "nur_offene": true, "nur_direkte_arbeitgeber": true, "telefon_im_text": true}, "umlegen_an_kampagnen": ["K2_REPOSTING"]};
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const rows = (name) => $(name).all().map((i) => flat(i.json)).filter((r) => r.id);
+const res = theirStackPots(rows('Lead-Regeln lesen'), rows('Kampagnen lesen'), { terms: TERMS, search: CFG.suche });
+const planErrors = res.errors.map((e) => e.rule + ': ' + e.error);
+// Fail closed and visible: without a pot the run stops here.
+if (!res.pots.length) throw new Error('Kein Topf für TheirStack. ' + (planErrors.join('; ') || 'Keine aktive Regel mit Lieferant theirstack und Scraping aktiv.'));
+const known = rows('Stellenanzeigen lesen').map((r) => r['Quell-ID']).filter(Boolean);
+const ids = theirStackJobIds(known);
+return res.pots.map((p) => {
+  // Already stored ads are not counted: the count is what a read could still deliver.
+  const body = Object.assign({}, p.filters);
+  if (ids.length) body.job_id_not = ids;
+  return { json: { pot: p, count_body: body, plan_errors: planErrors } };
+});`
+    }
+  },
+  output: [{ json: { pot: { key: 'K1_TEST|0-7|indeed', label: 'K1_TEST · letzte 7 Tage · indeed', fundort: 'indeed', rule_limit: 10 }, count_body: { job_country_code_or: ['DE'], posted_at_max_age_days: 7 }, plan_errors: [] } }]
+});
+
+const count = node({
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.5,
+  config: {
+    name: 'Zählen',
+    onError: 'continueRegularOutput',
+    parameters: {
+      method: 'POST', url: 'https://api.theirstack.com/v1/jobs/search/count', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth',
+      sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: expr('{{ JSON.stringify($json.count_body) }}'),
+      options: { batching: { batch: { batchSize: 1, batchInterval: 1500 } }, timeout: 120000 }
+    },
+    credentials: TS
+  },
+  output: [{ json: { total_jobs: 12, total_companies: 9 } }]
+});
+
+const allocate = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Budget verteilen',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const CFG = {"suche": {"land": "DE", "nur_offene": true, "nur_direkte_arbeitgeber": true, "telefon_im_text": true}, "umlegen_an_kampagnen": ["K2_REPOSTING"]};
+const einst = $('Einstellungen').first().json;
+const planned = $('Töpfe planen').all().map((i) => i.json);
+const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
+const errText = (o) => String((o.error && (o.error.message || o.error.description)) || o.error || 'keine Zahl').slice(0, 200);
+const counts = {};
+const errors = (planned[0] && planned[0].plan_errors || []).slice();
+let countCost = 0;
+$('Zählen').all().forEach((item) => {
+  const p = planned[idxOf(item.pairedItem)];
+  if (!p) return;
+  const o = item.json || {};
+  if (o.error || typeof o.total_jobs !== 'number') { errors.push('Zählung ' + p.pot.key + ': ' + errText(o)); return; }
+  counts[p.pot.key] = o.total_jobs;
+  // A count costs one credit when at least one ad matches (API reference "Counting results").
+  if (o.total_jobs > 0) countCost += 1;
+});
+const bal = $('Guthaben vorher').first().json || {};
+const before = typeof bal.credits_left === 'number' ? bal.credits_left : null;
+if (before === null) errors.push('Guthaben vorher nicht lesbar: ' + errText(bal));
+// Fail closed: without a balance nothing is read. Counts are paid from the same balance and cap.
+const budget = before === null ? 0 : Math.max(0, Math.min(before, THEIRSTACK_MAX_CREDITS_PER_RUN) - countCost);
+const pots = planned.map((p) => p.pot);
+const alloc = theirStackBudget(pots, counts, { budget: budget, receivers: CFG.umlegen_an_kampagnen });
+alloc.errors.forEach((e) => { if (!(e.key in counts) && !errors.some((x) => x.indexOf('Zählung ' + e.key + ':') === 0)) errors.push(e.key + ': ' + e.error); });
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const known = $('Stellenanzeigen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => r['Quell-ID']).filter(Boolean);
+const byKey = {};
+pots.forEach((p) => { byKey[p.key] = p; });
+const requests = [];
+let unsafe = 0;
+alloc.pots.forEach((a) => {
+  const r = theirStackRequests(byKey[a.key], a.read, known);
+  unsafe = r.unsafe_ids;
+  if (r.error) errors.push(a.key + ': ' + r.error);
+  r.requests.forEach((body, i) => requests.push({ json: { _op: 'read', pot_key: a.key, request: i + 1, body: body } }));
+});
+const summary = {
+  _op: 'summary',
+  nur_zaehlen: einst.nur_zaehlen !== false,
+  run: 'ts-' + einst.stamp,
+  started_at: einst.started_at,
+  guthaben_vorher: before,
+  kosten_zaehlen: countCost,
+  budget_lesen: alloc.budget,
+  zu_lesen: alloc.total_read,
+  ungenutzt: alloc.unused,
+  abrufe: requests.length,
+  bekannte_anzeigen: known.length,
+  nicht_ausschliessbar: unsafe,
+  toepfe: alloc.pots.map((a) => ({ key: a.key, topf: a.label, vorhanden: a.available, geplant: a.planned, umgelegt: a.moved, zu_lesen: a.read })),
+  fehler: errors,
+  versionen: { lead_core: LEAD_CORE_VERSION, theirstack_core: THEIRSTACK_CORE_VERSION },
+};
+const out = [{ json: summary }];
+// Fail closed: only an explicit false reads and writes.
+if (einst.nur_zaehlen !== false) return out;
+return out.concat(requests);`
+    }
+  },
+  output: [{ json: { _op: 'summary', nur_zaehlen: true, run: 'ts-20261210-140000', guthaben_vorher: 268, kosten_zaehlen: 1, budget_lesen: 267, zu_lesen: 10, ungenutzt: 257, toepfe: [], fehler: [] } }]
+});
+
+const isRead = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Lesen?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ $json._op === 'read' }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: { _op: 'read', pot_key: 'K1_TEST|0-7|indeed', request: 1, body: { limit: 10, offset: 0 } } }]
+});
+
+const readAds = node({
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.5,
+  config: {
+    name: 'Anzeigen lesen',
+    onError: 'continueRegularOutput',
+    parameters: {
+      method: 'POST', url: 'https://api.theirstack.com/v1/jobs/search', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth',
+      sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: expr('{{ JSON.stringify($json.body) }}'),
+      options: { batching: { batch: { batchSize: 1, batchInterval: 1500 } }, timeout: 120000 }
+    },
+    credentials: TS
+  },
+  output: [{ json: { data: [{ id: 1, job_title: 'TEST Buchhalter (m/w/d)', source_url: 'https://de.indeed.com/viewjob?jk=TEST', company_object: { name: 'TEST Muster GmbH' } }], metadata: {} } }]
+});
+
+const readFirmen = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Firmen lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Name', 'Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Website-Domain Quelle', 'Straße', 'Firmenadresse (Quelle)', 'Telefone'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCOMPTEST00001', Name: 'TEST Alt GmbH', 'Firmen-Schlüssel': 'testalt' } }]
+});
+
+const build = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Aufbereiten',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const TERMS = ["Finanzbuchhalter", "Bilanzbuchhalter", "Lohnbuchhalter", "Kaufmännischer Sachbearbeiter", "Office Manager", "Assistenz der Geschäftsführung", "Controller", "Kaufmann für Versicherungen und Finanzanlagen", "Sachbearbeiter Versicherung", "Pflegefachkraft", "Altenpfleger", "Heilerziehungspfleger", "Erzieher", "Elektriker", "Elektroniker Energie- und Gebäudetechnik", "Kfz-Mechatroniker", "Elektroniker Betriebstechnik", "Filialleiter", "Verkaufsleiter", "Bauleiter", "Bauingenieur", "Anlagenmechaniker SHK", "Maurer", "Zimmerer", "Dachdecker", "Straßenbauer", "Tiefbaufacharbeiter", "Baugeräteführer", "Polier", "Zahnmedizinische Fachangestellte", "Zahnmedizinische Prophylaxeassistentin", "Zahntechniker", "Servicetechniker", "Mechatroniker", "Industriemechaniker", "Mechatroniker für Kältetechnik", "Landschaftsgärtner", "Gärtner"];
+const BLOCKLIST = {"personaldienstleister": ["DIS AG", "Randstad", "Adecco", "Hays", "Manpower", "Orizon", "Tempton", "Timepartner", "Amadeus Fire", "Gi Group", "Persona Service", "Piening", "Robert Half", "Michael Page", "Page Personnel", "Avanti", "I.K. Hofmann", "Brunel", "Ferchau", "Expertum", "Jobactive"], "konzern_verbund": ["Deutsche Bahn", "EDEKA", "REWE", "Lidl", "Kaufland", "Aldi", "Siemens", "Bosch", "Deutsche Telekom", "Deutsche Post", "DHL", "Salzgitter", "Thyssenkrupp", "ODDO BHF", "Volkswagen", "BMW", "Mercedes-Benz", "BASF", "Bayer", "Allianz", "Commerzbank", "Deutsche Bank"]};
+const sum = $('Budget verteilen').first().json;
+const reqs = $('Budget verteilen').all().map((i) => i.json).filter((j) => j._op === 'read');
+const planned = {};
+$('Töpfe planen').all().forEach((i) => { planned[i.json.pot.key] = i.json.pot; });
+const nowIso = DateTime.now().toISO();
+const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
+const runId = (key) => planned[key].fundort + ':' + sum.run + '-' + planned[key].campaign_key + '-' + planned[key].age_from + '-' + planned[key].age_to;
+const pots = {};
+sum.toepfe.forEach((t) => { pots[t.key] = Object.assign({}, t, { run_id: runId(t.key), fundort: planned[t.key].fundort, campaign_id: planned[t.key].campaign_id, gelesen: 0, gueltig: 0, errors: [] }); });
+const postings = [];
+const extras = {};
+const raw = {};
+const seen = new Set();
+$('Anzeigen lesen').all().forEach((item) => {
+  const rq = reqs[idxOf(item.pairedItem)];
+  if (!rq) return;
+  const pot = planned[rq.pot_key];
+  const stat = pots[rq.pot_key];
+  const o = item.json || {};
+  if (o.error || !Array.isArray(o.data)) { stat.errors.push('Abruf ' + rq.request + ': ' + String((o.error && (o.error.message || o.error.description)) || o.error || 'keine Daten').slice(0, 200)); return; }
+  o.data.forEach((job) => {
+    // Every delivered ad is paid, so every one is counted and stored, with the reason if it does not fit.
+    stat.gelesen += 1;
+    const m = mapTheirStackItem(job, { allowedSources: [pot.fundort] });
+    const res = normalizePosting(m.item, { source: m.source, fetched_at: nowIso, provider_run_id: stat.run_id });
+    if (!res.posting.source_posting_id) { stat.errors.push('Anzeige ohne id'); return; }
+    // The search asked for this Fundort; an ad the adapter cannot place is stored under it, with its error.
+    const source = m.source || pot.fundort;
+    const key = source + ':' + res.posting.source_posting_id;
+    if (seen.has(key)) { stat.errors.push('doppelt geliefert: ' + key); return; }
+    seen.add(key);
+    const errors = res.errors.concat(m.errors);
+    if (!res.posting.company_key) errors.push('company_key_missing');
+    res.posting.source = source;
+    res.posting.anzeigen_key = key;
+    res.posting.errors = [...new Set(errors)];
+    res.posting.online = m.extra.online !== false;
+    res.posting.hiring_team_text = m.extra.hiring_team_text || '';
+    if (!res.posting.errors.length) stat.gueltig += 1;
+    postings.push(res.posting);
+    extras[key] = m.extra;
+    raw[key] = job;
+  });
+});
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', website_domain_source: r['Website-Domain Quelle'] || '', street: r['Straße'] || '', company_address_text: r['Firmenadresse (Quelle)'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
+const valid = postings.filter((p) => !p.errors.length);
+const byKey = {};
+valid.forEach((p) => { byKey[p.source + ':' + p.source_posting_id] = p; });
+const companies = groupCompanies(valid, existing).map((c) => {
+  const ps = c.postings.map((k) => byKey[k]).filter(Boolean).map((p) => Object.assign({}, p, { last_seen_at: p.fetched_at }));
+  const signals = extractSignals(ps, { now: nowIso, shortageTerms: TERMS });
+  const size = ps.map((p) => p.company_size_hint).find(Boolean) || '';
+  const ex = detectExclusions(c.name, ps.map((p) => p.title), BLOCKLIST);
+  // Company data from TheirStack: recruiting agency, more than 9 ads in 30 days (ADR-0030).
+  ps.forEach((p) => { ((extras[p.anzeigen_key] || {}).exclusions || []).forEach((x) => ex.push(x)); });
+  if (c.postings.length > MAX_POSTINGS_PER_COMPANY) ex.push('zu_viele_anzeigen');
+  const sz = parseSize(size);
+  if (sz && sz.min > SIZE_MAX) ex.push('zu_gross');
+  return Object.assign(c, {
+    city: (ps.find((p) => p.location_city) || {}).location_city || '',
+    legal_form: (ps.find((p) => p.legal_form) || {}).legal_form || '',
+    size_hint: size,
+    size_source: size ? 'theirstack' : '',
+    exclusions: [...new Set(ex)],
+    signals: signals,
+  });
+});
+return [{ json: { now: nowIso, run: sum.run, started_at: sum.started_at, pots: Object.values(pots), postings: postings, companies: companies, raw: raw } }];`
+    }
+  },
+  output: [{ json: { now: '2026-12-10T14:05:00+01:00', run: 'ts-20261210-140000', started_at: '2026-12-10T14:00:00+01:00', pots: [], postings: [], companies: [], raw: {} } }]
+});
+
+const runRows = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Läufe vorbereiten',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.4';
+const THEIRSTACK_CORE_VERSION = '2026-12-10.2';
+const b = $('Aufbereiten').first().json;
+// One run per pot, also for a pot that read nothing: the overview needs planned, available and moved.
+return b.pots.map((r) => {
+  const row = {
+    'Lauf-ID': r.run_id,
+    'Quelle': r.fundort,
+    'Provider': 'theirstack',
+    'Provider Run-ID': r.run_id,
+    'Status': r.errors.length ? (r.gelesen ? 'partial' : 'failed') : 'succeeded',
+    'Gestartet': b.started_at,
+    'Beendet': b.now,
+    'Anzeigen gelesen': r.gelesen,
+    'Anzeigen gültig': r.gueltig,
+    'Fehler': r.errors.slice(0, 20).join('\\n'),
+    'Lib-Version': LEAD_CORE_VERSION + ' / theirstack-core ' + THEIRSTACK_CORE_VERSION,
+    'Testdaten': false,
+    'Topf': r.topf,
+    'Credits geplant': r.geplant,
+    'Credits umgelegt': r.umgelegt,
+    // One credit per delivered ad (API reference "Credits and metering"); computed, not read from the invoice.
+    'Credits verbraucht': r.gelesen,
+    'Kampagne': [r.campaign_id],
+  };
+  if (typeof r.vorhanden === 'number') row['Anzeigen vorhanden'] = r.vorhanden;
+  return { json: row };
+});`
+    }
+  },
+  output: [{ json: { 'Lauf-ID': 'indeed:ts-20261210-140000-K1_TEST-0-7', Provider: 'theirstack' } }]
+});
+
+const saveRuns = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Quell-Läufe speichern',
+    parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_RUNS, columns: RUN_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recRUNTEST000001', fields: { 'Lauf-ID': 'stepstone:n8n-TEST' } } }]
+});
+
+const companyRows = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Firmen vorbereiten',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const b = $('Aufbereiten').first().json;
+return b.companies.map((c) => {
+  const row = {
+    'Name': c.name,
+    'Firmen-Schlüssel': c.company_key,
+    'PLZ': c.postal_code,
+    'Website-Domain': c.website_domain,
+    'Telefone': c.phones.join('\\n'),
+    'Abgleich': c.status,
+    'Prüfen gegen': c.needs_review_with || '',
+    'Signale': c.signals.map((s) => s.id),
+    'Signal-Belege': JSON.stringify(c.signals).slice(0, 90000),
+    'Zuletzt gesehen': b.now,
+    'Testdaten': false,
+  };
+  if (c.website_domain_source) row['Website-Domain Quelle'] = c.website_domain_source;
+  if (c.street) row['Straße'] = c.street;
+  if (c.company_address_text) row['Firmenadresse (Quelle)'] = c.company_address_text;
+  if (c.city) row['Ort'] = c.city;
+  if (c.legal_form) row['Rechtsform'] = c.legal_form;
+  if (c.size_hint) { row['Größe'] = c.size_hint; row['Größe Quelle'] = c.size_source; }
+  if (c.exclusions.length) row['Ausschlüsse'] = c.exclusions;
+  if (c.id) row.id = c.id; else row['Zuerst gesehen'] = b.now;
+  return { json: row };
+});`
+    }
+  },
+  output: [{ json: { Name: 'TEST Muster GmbH', 'Firmen-Schlüssel': 'testmuster' } }]
+});
+
+const isExisting = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Firma bekannt?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !!$json.id }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: {} }]
+});
+
+const updateFirma = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Firma aktualisieren',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, columns: ID_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCOMPTEST00001' } }]
+});
+
+const createFirma = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Firma anlegen',
+    parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, columns: { mappingMode: 'autoMapInputData', value: {} }, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCOMPTEST00002' } }]
+});
+
+const rereadFirmen = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Firmen neu lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Website-Domain Quelle'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCOMPTEST00002', 'Firmen-Schlüssel': 'testmuster', PLZ: '50667' } }]
+});
+
+const postingRows = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Anzeigen vorbereiten',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const b = $('Aufbereiten').first().json;
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const firmen = $('Firmen neu lesen').all().map((i) => flat(i.json)).filter((r) => r.id);
+const runIds = {};
+$('Quell-Läufe speichern').all().map((i) => flat(i.json)).forEach((r) => { if (r.id && r['Lauf-ID']) runIds[r['Lauf-ID']] = r.id; });
+const firmaFor = {};
+b.companies.forEach((c) => {
+  let f = c.id ? firmen.find((x) => x.id === c.id) : null;
+  // An e-mail-derived domain is not a company key: one recruiter address can stand for several companies.
+  if (!f && c.website_domain && ['website', 'theirstack'].includes(c.website_domain_source)) f = firmen.find((x) => x['Website-Domain'] === c.website_domain && x['Website-Domain Quelle'] !== 'email');
+  if (!f && c.postal_code) f = firmen.find((x) => x['Firmen-Schlüssel'] === c.company_key && x['PLZ'] === c.postal_code);
+  if (!f) {
+    const same = firmen.filter((x) => x['Firmen-Schlüssel'] === c.company_key);
+    if (same.length === 1) f = same[0];
+    // #162: a company without a postal code whose name occurs more than once belongs to the one
+    // row without a postal code (same rule as groupCompanies). Several such rows: no guess.
+    else if (!c.postal_code) { const noPlz = same.filter((x) => !x['PLZ']); if (noPlz.length === 1) f = noPlz[0]; }
+  }
+  c.postings.forEach((k) => { if (f) firmaFor[k] = f.id; });
+});
+return b.postings.map((p) => {
+  const row = {
+    'Anzeigen-Key': p.anzeigen_key,
+    'Quelle': p.source,
+    'Quell-ID': p.source_posting_id,
+    'URL': p.source_url,
+    'Titel': p.title,
+    'Firma (wie gedruckt)': p.company_name,
+    'Sprache': p.language || 'unbekannt',
+    'Abgerufen am': p.fetched_at,
+    'Zuletzt gesehen': p.fetched_at,
+    'Online': p.online !== false,
+    'Fehler': p.errors.join('\\n'),
+    'Testdaten': false,
+  };
+  if (p.posting_text) row['Anzeigentext'] = p.posting_text;
+  if (p.address_text) row['Adresse (Quelle)'] = p.address_text;
+  if (p.address_street) row['Straße'] = p.address_street;
+  if (p.location_city) row['Ort'] = p.location_city;
+  if (p.postal_code) row['PLZ'] = p.postal_code;
+  if (p.published_at) row['Veröffentlicht am'] = p.published_at;
+  if (p.contact_name) row['Kontakt Name'] = p.contact_name;
+  if (p.contact_role) row['Kontakt Rolle'] = p.contact_role;
+  if (p.contact_phone) row['Kontakt Telefon'] = p.contact_phone;
+  if (p.contact_email) row['Kontakt E-Mail'] = p.contact_email;
+  // Stored for comparison only; never a contact for the call (ADR-0014 F1, ADR-0030).
+  if (p.hiring_team_text) row['Hiring-Team (TheirStack)'] = p.hiring_team_text;
+  if (firmaFor[p.anzeigen_key]) row['Firma'] = [firmaFor[p.anzeigen_key]];
+  if (runIds[p.provider_run_id]) row['Quell-Lauf'] = [runIds[p.provider_run_id]];
+  return { json: row };
+});`
+    }
+  },
+  output: [{ json: { 'Anzeigen-Key': 'indeed:ts-1' } }]
+});
+
+const savePostings = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Stellenanzeigen speichern',
+    parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_ANZEIGEN, columns: AD_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recADTEST0000001' } }]
+});
+
+const attachRows = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Anhänge vorbereiten',
+    alwaysOutputData: true,
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const b = $('Aufbereiten').first().json;
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+// The upload adds a file; an ad that already has its dataset gets no second one.
+const has = {};
+$('Stellenanzeigen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r['Anzeigen-Key'] && Array.isArray(r['TheirStack Datensatz']) && r['TheirStack Datensatz'].length) has[r['Anzeigen-Key']] = true; });
+const out = [];
+$('Stellenanzeigen speichern').all().map((i) => flat(i.json)).forEach((r) => {
+  const key = r['Anzeigen-Key'];
+  const data = key ? b.raw[key] : null;
+  if (!r.id || !data || has[key]) return;
+  out.push({ json: {
+    record_id: r.id,
+    anzeigen_key: key,
+    filename: 'theirstack-' + key.replace(/[^A-Za-z0-9-]+/g, '-') + '.json',
+    // Complete and unchanged, as TheirStack delivered it (owner decision 2026-12-09, 23:57).
+    file: Buffer.from(JSON.stringify(data, null, 2), 'utf8').toString('base64'),
+  } });
+});
+return out;`
+    }
+  },
+  output: [{ json: { record_id: 'recADTEST0000001', anzeigen_key: 'indeed:ts-1', filename: 'theirstack-indeed-ts-1.json', file: 'e30=' } }]
+});
+
+const hasUpload = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Anhang vorhanden?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !!$json.record_id }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: { record_id: 'recADTEST0000001', filename: 'theirstack-indeed-ts-1.json', file: 'e30=' } }]
+});
+
+const upload = node({
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.5,
+  config: {
+    name: 'Datensatz hochladen',
+    onError: 'continueRegularOutput',
+    parameters: {
+      method: 'POST', url: expr('https://content.airtable.com/v0/appLXW1HK6fe213yO/{{ $json.record_id }}/fldb5eKbkZ2GkK87U/uploadAttachment'), authentication: 'predefinedCredentialType', nodeCredentialType: 'airtableTokenApi',
+      sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: expr("{{ JSON.stringify({ contentType: 'application/json', filename: $json.filename, file: $json.file }) }}"),
+      options: { batching: { batch: { batchSize: 4, batchInterval: 1000 } }, timeout: 60000 }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recADTEST0000001', fields: {} } }]
+});
+
+const balanceAfter = node({
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.5,
+  config: {
+    name: 'Guthaben nachher',
+    executeOnce: true,
+    onError: 'continueRegularOutput',
+    parameters: { method: 'GET', url: 'https://api.theirstack.com/v1/billing/credit-balance', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', options: {} },
+    credentials: TS
+  },
+  output: [{ json: { credits: 350, used_credits: 92, credits_left: 258 } }]
+});
+
+const overview = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Übersicht',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const b = $('Aufbereiten').first().json;
+const sum = $('Budget verteilen').first().json;
+const bal = $('Guthaben nachher').first().json || {};
+const after = typeof bal.credits_left === 'number' ? bal.credits_left : null;
+let uploads = 0;
+let uploadErrors = 0;
+if ($('Datensatz hochladen').isExecuted) $('Datensatz hochladen').all().forEach((i) => { if (i.json && i.json.error) uploadErrors += 1; else uploads += 1; });
+const read = b.pots.reduce((s, p) => s + p.gelesen, 0);
+const valid = b.pots.reduce((s, p) => s + p.gueltig, 0);
+const potErrors = b.pots.reduce((s, p) => s.concat(p.errors.map((e) => p.topf + ': ' + e)), []);
+const problems = sum.fehler.concat(potErrors);
+if (uploadErrors) problems.push('Anhänge nicht hochgeladen: ' + uploadErrors);
+if (after === null) problems.push('Guthaben nachher nicht lesbar');
+const spent = sum.guthaben_vorher !== null && after !== null ? sum.guthaben_vorher - after : null;
+// The difference of the balances is the truth; "gelesen + Zählungen" is what this run expected to pay.
+if (spent !== null && spent !== read + sum.kosten_zaehlen) problems.push('Guthaben-Differenz ' + spent + ' weicht ab von gelesen + Zählungen = ' + (read + sum.kosten_zaehlen));
+const num = (v) => (v === null || v === undefined ? '?' : String(v));
+const lines = [
+  'Lauf ' + b.run,
+  'Guthaben vorher ' + num(sum.guthaben_vorher) + ', nachher ' + num(after) + ', Differenz ' + num(spent),
+  'Zählungen ' + sum.kosten_zaehlen + ' Credits, Budget zum Lesen ' + sum.budget_lesen + ', geplant ' + sum.zu_lesen + ', gelesen ' + read + ', ungenutzt ' + sum.ungenutzt,
+  'Anzeigen gültig ' + valid + ' von ' + read + ', Firmen ' + b.companies.length + ', Anhänge ' + uploads,
+  '',
+  'Topf: vorhanden / geplant / umgelegt / gelesen / gültig',
+].concat(b.pots.map((p) => p.topf + ': ' + num(p.vorhanden) + ' / ' + p.geplant + ' / ' + p.umgelegt + ' / ' + p.gelesen + ' / ' + p.gueltig));
+if (problems.length) lines.push('', 'Auffälligkeiten:');
+problems.slice(0, 50).forEach((p) => lines.push('- ' + p));
+return [{ json: {
+  'Kurztext': 'Lead-Quellen (TheirStack) · ' + b.run,
+  'Zeit': DateTime.now().toUTC().toISO(),
+  'Stufe': problems.length ? 'warn' : 'info',
+  'Quelle': 'n8n',
+  'Workflow': 'StepSales – Lead-Quellen (TheirStack)',
+  'Meldung': lines.join('\\n').slice(0, 90000),
+  'Testdaten': false,
+} }];`
+    }
+  },
+  output: [{ json: { Kurztext: 'Lead-Quellen (TheirStack) · ts-20261210-140000', Stufe: 'info', Quelle: 'n8n', Workflow: 'StepSales – Lead-Quellen (TheirStack)', Meldung: 'Lauf ts-20261210-140000' } }]
+});
+
+const logRun = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Lauf protokollieren',
+    parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: { mappingMode: 'autoMapInputData', value: {} }, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOGTEST000001' } }]
+});
+
+const note = sticky('## StepSales – Lead-Quellen (TheirStack)\nNur manuell, nie aktivieren (#254, ADR-0030). Schalter NUR_ZAEHLEN im Node „Einstellungen“: Standard true = zählen und rechnen, keine Anzeige lesen, nichts schreiben.\nRegeln: Airtable „Lead-Regeln“ mit Lieferant = theirstack. Feste Grenzen (Credits je Lauf, LinkedIn gesperrt, Fundorte): theirstack-core.js im Repo.\nSchreiblauf: Quell-Läufe (je Topf), Firmen, Stellenanzeigen mit Datensatz als Anhang, eine Zeile im Fehler-Log. Legt KEINE Leads an und wählt nicht.\nKein Error-Workflow „Fehler-Stopp“ anhängen: er würde das Wählen abschalten.', { color: 4 });
+
+export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead-Quellen (TheirStack)')
+  .add(start)
+  .to(settings)
+  .to(balanceBefore)
+  .to(readCampaigns)
+  .to(readRules)
+  .to(readKnown)
+  .to(plan)
+  .to(count)
+  .to(allocate)
+  .to(isRead.onTrue(readAds))
+  .add(readAds)
+  .to(readFirmen)
+  .to(build)
+  .to(runRows)
+  .to(saveRuns)
+  .to(companyRows)
+  .to(isExisting.onTrue(updateFirma).onFalse(createFirma))
+  .add(updateFirma)
+  .to(rereadFirmen)
+  .add(createFirma)
+  .to(rereadFirmen)
+  .add(rereadFirmen)
+  .to(postingRows)
+  .to(savePostings)
+  .to(attachRows)
+  .to(hasUpload.onTrue(upload).onFalse(balanceAfter))
+  .add(upload)
+  .to(balanceAfter)
+  .add(balanceAfter)
+  .to(overview)
+  .to(logRun)
+  .add(note)
+  .group('Planen', [settings, balanceBefore, readCampaigns, readRules, readKnown, plan, count, allocate], { description: 'Guthaben, Regeln aus Airtable, je Topf zählen, Budget aufteilen. Im Modus „nur zählen“ endet der Lauf hier.' })
+  .group('Lesen und aufbereiten', [isRead, readAds, readFirmen, build], { description: 'Anzeigen je Topf lesen, über lead-core abbilden, Firmen abgleichen. Unpassende Anzeigen bleiben mit Grund erhalten.' })
+  .group('Speichern', [runRows, saveRuns, companyRows, isExisting, updateFirma, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Quell-Läufe je Topf, Firmen, Stellenanzeigen mit Links.' })
+  .group('Anhang und Übersicht', [attachRows, hasUpload, upload, balanceAfter, overview, logRun], { description: 'Datensatz als JSON-Datei an die Anzeige, Guthaben nachher, Übersicht ins Fehler-Log.' });

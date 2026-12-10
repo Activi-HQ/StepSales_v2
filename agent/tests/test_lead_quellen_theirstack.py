@@ -1,0 +1,433 @@
+"""#254: Workflow „StepSales – Lead-Quellen (TheirStack)“: generierte Quelle und Code-Nodes.
+
+Alle Daten fiktiv. Kein Test ruft TheirStack, Airtable oder n8n auf.
+"""
+
+from __future__ import annotations
+
+import base64
+import importlib.util
+import json
+import re
+from typing import Any
+
+import pytest
+from n8n_code import N8N_DIR, extract_js, load_src, run_node
+from test_lead_core import ts_item
+
+GEN = N8N_DIR / "scripts" / "gen_lead_quellen.py"
+NAME = "lead-quellen-theirstack"
+NOW = "2026-12-10T14:00:00+01:00"
+CONFIG = json.loads((N8N_DIR / "config" / "theirstack.json").read_text(encoding="utf-8"))
+START = CONFIG["startwerte"]
+SETTINGS = {"nur_zaehlen": True, "started_at": NOW, "stamp": "20261210-140000"}
+
+# Zählung vom 2026-12-10, 00:29 bis 00:32 Uhr, in der Reihenfolge der Töpfe.
+NIGHT = [1263, 4, 2, 2110, 0, 0, 4243, 0, 0]
+
+
+def _gen():
+    spec = importlib.util.spec_from_file_location("gen_lead_quellen", GEN)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader
+    spec.loader.exec_module(mod)
+    return mod
+
+
+SRC = load_src(f"{NAME}.ts")
+
+
+def code(node: str) -> str:
+    return extract_js(SRC, node)
+
+
+def jsons(items: Any) -> list[dict[str, Any]]:
+    return [i["json"] for i in items]
+
+
+def plan(known: list[dict[str, Any]] | None = None, rules: Any = None) -> list[dict[str, Any]]:
+    nodes = {
+        "Lead-Regeln lesen": START["lead_regeln"] if rules is None else rules,
+        "Kampagnen lesen": START["kampagnen"],
+        "Stellenanzeigen lesen": known or [],
+    }
+    return jsons(run_node(code("Töpfe planen"), nodes=nodes, now=NOW))
+
+
+def allocate(
+    counts: list[Any],
+    *,
+    settings: dict[str, Any] | None = None,
+    balance: dict[str, Any] | None = None,
+    known: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    planned = plan(known)
+    nodes = {
+        "Einstellungen": [SETTINGS if settings is None else settings],
+        "Töpfe planen": planned,
+        "Zählen": [
+            c if isinstance(c, dict) else {"total_jobs": c, "total_companies": 0} for c in counts
+        ],
+        "Guthaben vorher": [{"credits_left": 268} if balance is None else balance],
+        "Stellenanzeigen lesen": known or [],
+    }
+    paired = {"Zählen": list(range(len(counts)))}
+    return jsons(run_node(code("Budget verteilen"), nodes=nodes, paired=paired, now=NOW))
+
+
+# ---------- generierte Quelle und feste Eigenschaften ----------
+
+
+def test_generated_source_is_up_to_date() -> None:
+    expected = _gen().render(template=NAME)
+    assert SRC.replace("\r\n", "\n") == expected, (
+        f"src/{NAME}.ts veraltet – scripts/gen_lead_quellen.py ausführen"
+    )
+
+
+def test_embeds_both_libraries_and_only_the_search_settings() -> None:
+    assert "function mapTheirStackItem" in SRC and "function theirStackBudget" in SRC
+    assert not re.search(r"__[A-Z_]+__", SRC)
+    # Die Startwerte gehören nicht in den Workflow: Die Regeln kommen aus Airtable.
+    assert "K1_MULTIPOSTING" not in SRC and "rec2r6OBbsHsvpVNi" not in SRC
+
+
+@pytest.mark.parametrize(
+    "node",
+    [
+        "Firmen vorbereiten",
+    ],
+)
+def test_storage_code_is_the_same_as_in_the_apify_import(node: str) -> None:
+    assert code(node) == extract_js(load_src("lead-quellen.ts"), node)
+
+
+def test_count_only_is_the_default_and_manual_is_the_only_trigger() -> None:
+    assert "const NUR_ZAEHLEN = true;" in code("Einstellungen")
+    out = jsons(run_node(code("Einstellungen"), now=NOW))
+    assert out == [
+        {"nur_zaehlen": True, "started_at": out[0]["started_at"], "stamp": "20261210-140000"}
+    ]
+    assert SRC.count("trigger({") == 1 and "n8n-nodes-base.manualTrigger" in SRC
+    assert "scheduleTrigger" not in SRC and "n8n-nodes-base.webhook" not in SRC
+
+
+def test_no_secret_and_no_error_workflow_in_the_source() -> None:
+    assert "Bearer" not in SRC and "headerParameters" not in SRC
+    assert "newCredential('Theirstack')" in SRC
+    # „Fehler-Stopp“ als Error-Workflow würde das Wählen abschalten.
+    assert "errorWorkflow" not in SRC
+
+
+def test_only_the_verified_endpoints_are_called() -> None:
+    urls = set(re.findall(r"https://[^'\" ]+", SRC.split("const start = trigger")[1]))
+    assert urls == {
+        "https://api.theirstack.com/v1/billing/credit-balance",
+        "https://api.theirstack.com/v1/jobs/search/count",
+        "https://api.theirstack.com/v1/jobs/search",
+        "https://content.airtable.com/v0/appLXW1HK6fe213yO/{{",
+        "https://de.indeed.com/viewjob?jk=TEST",
+    }
+    schema = json.loads((N8N_DIR.parents[1] / "airtable" / "schema.json").read_text("utf-8"))
+    ads = next(t for t in schema["tables"] if t["name"] == "Stellenanzeigen")
+    field = next(f for f in ads["fields"] if f["name"] == "TheirStack Datensatz")
+    assert f"/{field['id']}/uploadAttachment" in SRC
+
+
+# ---------- Töpfe planen ----------
+
+
+def test_plan_gives_one_item_per_pot_with_a_count_body() -> None:
+    items = plan()
+    assert len(items) == 9
+    body = items[0]["count_body"]
+    assert body["url_domain_not"] == ["linkedin.com"]
+    assert "limit" not in body and "offset" not in body and "job_id_not" not in body
+    assert len(body["job_title_or"]) == len(_gen().terms())
+
+
+def test_plan_excludes_stored_ads_from_the_count() -> None:
+    known = [{"id": "recAD1", "Quell-ID": "ts-5"}, {"id": "recAD2", "Quell-ID": "12345"}]
+    assert plan(known)[0]["count_body"]["job_id_not"] == [5]
+
+
+def test_plan_stops_the_run_when_no_rule_is_for_theirstack() -> None:
+    rules = [dict(r, Lieferant="apify") for r in START["lead_regeln"]]
+    with pytest.raises(RuntimeError, match="Kein Topf für TheirStack"):
+        plan(rules=rules)
+
+
+# ---------- Budget verteilen ----------
+
+
+def test_count_run_returns_only_the_overview() -> None:
+    out = allocate(NIGHT)
+    assert len(out) == 1
+    s = out[0]
+    assert s["_op"] == "summary" and s["nur_zaehlen"] is True
+    assert s["guthaben_vorher"] == 268
+    assert s["kosten_zaehlen"] == 5  # fünf Töpfe mit Treffern, je 1 Credit
+    assert s["budget_lesen"] == 263
+    assert s["zu_lesen"] + s["ungenutzt"] == 263
+    assert [t["vorhanden"] for t in s["toepfe"]] == NIGHT
+    assert s["fehler"] == []
+
+
+@pytest.mark.parametrize("switch", [True, None, "false", 0, "nein"])
+def test_anything_but_an_explicit_false_reads_nothing(switch: Any) -> None:
+    out = allocate(NIGHT, settings=dict(SETTINGS, nur_zaehlen=switch))
+    assert [o["_op"] for o in out] == ["summary"]
+
+
+def test_write_run_plans_exactly_the_budget() -> None:
+    out = allocate(NIGHT, settings=dict(SETTINGS, nur_zaehlen=False))
+    s, reads = out[0], out[1:]
+    assert s["nur_zaehlen"] is False
+    assert reads and all(r["_op"] == "read" for r in reads)
+    assert sum(r["body"]["limit"] for r in reads) == s["zu_lesen"] <= 263
+    assert s["zu_lesen"] + s["kosten_zaehlen"] <= 268
+    for r in reads:
+        assert r["body"]["url_domain_not"] == ["linkedin.com"]
+        assert 1 <= r["body"]["limit"] <= 25 and r["body"]["offset"] < 5 * r["body"]["limit"]
+    per_pot: dict[str, int] = {}
+    for r in reads:
+        per_pot[r["pot_key"]] = per_pot.get(r["pot_key"], 0) + r["body"]["limit"]
+    assert per_pot == {t["key"]: t["zu_lesen"] for t in s["toepfe"] if t["zu_lesen"]}
+    # Kampagne 1 bekommt nichts dazu; freie Credits gehen an die zwei Fenster von Kampagne 2.
+    k1 = [t for t in s["toepfe"] if t["key"].startswith("K1_MULTIPOSTING|")]
+    assert [t["zu_lesen"] for t in k1] == [44, 4, 2] and all(t["umgelegt"] <= 0 for t in k1)
+
+
+def test_unreadable_balance_reads_nothing() -> None:
+    out = allocate(
+        NIGHT,
+        settings=dict(SETTINGS, nur_zaehlen=False),
+        balance={"error": {"message": "401 TEST"}},
+    )
+    assert len(out) == 1
+    assert out[0]["budget_lesen"] == 0 and out[0]["zu_lesen"] == 0
+    assert any("Guthaben vorher nicht lesbar" in e for e in out[0]["fehler"])
+
+
+def test_balance_below_the_cap_limits_the_budget() -> None:
+    s = allocate(NIGHT, balance={"credits_left": 40})[0]
+    assert s["budget_lesen"] == 35 and s["zu_lesen"] <= 35
+
+
+def test_failed_count_reads_nothing_from_that_pot_and_is_reported() -> None:
+    counts: list[Any] = list(NIGHT)
+    counts[0] = {"error": {"message": "422 TEST"}}
+    out = allocate(counts, settings=dict(SETTINGS, nur_zaehlen=False))
+    s = out[0]
+    assert s["toepfe"][0]["vorhanden"] is None and s["toepfe"][0]["zu_lesen"] == 0
+    assert [e for e in s["fehler"] if "K1_MULTIPOSTING|0-7|indeed" in e] == [
+        "Zählung K1_MULTIPOSTING|0-7|indeed: 422 TEST"
+    ]
+    assert not [r for r in out[1:] if r["pot_key"] == "K1_MULTIPOSTING|0-7|indeed"]
+    assert s["kosten_zaehlen"] == 4
+
+
+# ---------- Aufbereiten und Speichern ----------
+
+
+def build() -> dict[str, Any]:
+    planned = plan()
+    key = planned[0]["pot"]["key"]
+    summary = {
+        "_op": "summary",
+        "run": "ts-20261210-140000",
+        "started_at": NOW,
+        "toepfe": [
+            {
+                "key": p["pot"]["key"],
+                "topf": p["pot"]["label"],
+                "vorhanden": None if i == 8 else 10,
+                "geplant": 3,
+                "umgelegt": 0,
+                "zu_lesen": 3,
+            }
+            for i, p in enumerate(planned)
+        ],
+    }
+    reads = [
+        {"_op": "read", "pot_key": key, "request": 1, "body": {}},
+        {"_op": "read", "pot_key": key, "request": 2, "body": {}},
+    ]
+    good = ts_item(id=101, hiring_team=[{"full_name": "TEST Person", "role": "HR"}])
+    linkedin = ts_item(
+        id=102,
+        source_url="https://www.linkedin.com/jobs/view/TESTFIKTIV02",
+        url="https://www.linkedin.com/jobs/view/TESTFIKTIV02",
+    )
+    closed = ts_item(id=103, closed_at="2026-12-09")
+    nodes = {
+        "Budget verteilen": [summary, *reads],
+        "Töpfe planen": planned,
+        "Anzeigen lesen": [
+            {"data": [good, linkedin, closed, good], "metadata": {}},
+            {"error": {"message": "402 TEST"}},
+        ],
+        "Firmen lesen": [],
+    }
+    out = run_node(code("Aufbereiten"), nodes=nodes, paired={"Anzeigen lesen": [0, 1]}, now=NOW)
+    return jsons(out)[0]
+
+
+def test_build_stores_every_paid_ad_with_its_reason() -> None:
+    b = build()
+    by_key = {p["anzeigen_key"]: p for p in b["postings"]}
+    assert set(by_key) == {"indeed:ts-101", "indeed:ts-102", "indeed:ts-103"}
+    assert by_key["indeed:ts-101"]["errors"] == []
+    assert "linkedin_excluded" in by_key["indeed:ts-102"]["errors"]
+    assert by_key["indeed:ts-103"]["online"] is False
+    assert set(b["raw"]) == set(by_key)
+    assert b["raw"]["indeed:ts-101"]["id"] == 101
+    pot = b["pots"][0]
+    assert pot["gelesen"] == 4 and pot["gueltig"] == 2
+    assert pot["errors"] == ["doppelt geliefert: indeed:ts-101", "Abruf 2: 402 TEST"]
+    assert pot["run_id"] == "indeed:ts-20261210-140000-K1_MULTIPOSTING-0-7"
+
+
+def test_build_groups_the_company_with_the_domain_from_theirstack() -> None:
+    companies = build()["companies"]
+    assert len(companies) == 1
+    assert companies[0]["website_domain"] == "test-mueller.example.com"
+    assert companies[0]["website_domain_source"] == "theirstack"
+    assert companies[0]["size_source"] == "theirstack"
+    assert sorted(companies[0]["postings"]) == ["indeed:ts-101", "indeed:ts-103"]
+
+
+def test_hiring_team_never_becomes_a_contact() -> None:
+    p = next(x for x in build()["postings"] if x["anzeigen_key"] == "indeed:ts-101")
+    assert "TEST Person" in p["hiring_team_text"]
+    assert "TEST Person" not in (p.get("contact_name") or "")
+
+
+def test_run_rows_use_the_exact_provider_value_and_one_row_per_pot() -> None:
+    b = build()
+    rows = jsons(run_node(code("Läufe vorbereiten"), nodes={"Aufbereiten": [b]}, now=NOW))
+    assert len(rows) == 9
+    first = rows[0]
+    # Airtable legt den Auswahlwert beim ersten Schreiben an (typecast, #252): genaue Schreibweise.
+    assert {r["Provider"] for r in rows} == {"theirstack"}
+    assert first["Quelle"] == "indeed" and first["Status"] == "partial"
+    assert first["Kampagne"] == ["rec2r6OBbsHsvpVNi"]
+    assert first["Topf"] == "K1_MULTIPOSTING · letzte 7 Tage · indeed"
+    assert (first["Anzeigen vorhanden"], first["Credits geplant"], first["Credits umgelegt"]) == (
+        10,
+        3,
+        0,
+    )
+    assert first["Credits verbraucht"] == first["Anzeigen gelesen"] == 4
+    assert "Anzeigen vorhanden" not in rows[8]
+    assert rows[1]["Status"] == "succeeded" and rows[1]["Anzeigen gelesen"] == 0
+    assert "Actor" not in first and "Kostendeckel USD" not in first
+
+
+def test_company_rows_write_the_exact_domain_source_value() -> None:
+    b = build()
+    rows = jsons(run_node(code("Firmen vorbereiten"), nodes={"Aufbereiten": [b]}, now=NOW))
+    assert rows[0]["Website-Domain Quelle"] == "theirstack"
+    assert rows[0]["Größe Quelle"] == "theirstack"
+
+
+def test_posting_rows_carry_hiring_team_online_and_links() -> None:
+    b = build()
+    nodes = {
+        "Aufbereiten": [b],
+        "Firmen neu lesen": [
+            {
+                "id": "recFIRMA1",
+                "Firmen-Schlüssel": "testmueller",
+                "PLZ": "50667",
+                "Website-Domain": "test-mueller.example.com",
+                "Website-Domain Quelle": "theirstack",
+            }
+        ],
+        "Quell-Läufe speichern": [{"id": "recLAUF1", "Lauf-ID": b["pots"][0]["run_id"]}],
+    }
+    rows = {
+        r["Anzeigen-Key"]: r
+        for r in jsons(run_node(code("Anzeigen vorbereiten"), nodes=nodes, now=NOW))
+    }
+    good = rows["indeed:ts-101"]
+    assert good["Quelle"] == "indeed" and good["Quell-ID"] == "ts-101"
+    assert good["Firma"] == ["recFIRMA1"] and good["Quell-Lauf"] == ["recLAUF1"]
+    assert "TEST Person" in good["Hiring-Team (TheirStack)"]
+    assert good["Online"] is True and rows["indeed:ts-103"]["Online"] is False
+    assert "linkedin_excluded" in rows["indeed:ts-102"]["Fehler"]
+    assert "Firma" not in rows["indeed:ts-102"]
+    assert "Kontakt Name" not in good or "TEST Person" not in good["Kontakt Name"]
+
+
+def test_attachment_is_the_unchanged_dataset_and_never_added_twice() -> None:
+    b = build()
+    nodes = {
+        "Aufbereiten": [b],
+        "Stellenanzeigen lesen": [
+            {
+                "id": "recAD103",
+                "Anzeigen-Key": "indeed:ts-103",
+                "TheirStack Datensatz": [{"id": "attTEST"}],
+            }
+        ],
+        "Stellenanzeigen speichern": [
+            {"id": "recAD101", "fields": {"Anzeigen-Key": "indeed:ts-101"}},
+            {"id": "recAD103", "fields": {"Anzeigen-Key": "indeed:ts-103"}},
+            {"id": "recADX", "fields": {"Anzeigen-Key": "indeed:ts-999"}},
+        ],
+    }
+    out = jsons(run_node(code("Anhänge vorbereiten"), nodes=nodes, now=NOW))
+    assert [o["record_id"] for o in out] == ["recAD101"]
+    assert out[0]["filename"] == "theirstack-indeed-ts-101.json"
+    assert json.loads(base64.b64decode(out[0]["file"]).decode("utf-8")) == b["raw"]["indeed:ts-101"]
+
+
+def overview(after: Any, uploads: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    b = build()
+    summary = {
+        "guthaben_vorher": 268,
+        "kosten_zaehlen": 5,
+        "budget_lesen": 263,
+        "zu_lesen": 4,
+        "ungenutzt": 259,
+        "fehler": [],
+    }
+    for pot in b["pots"]:
+        pot["errors"] = []
+    nodes = {
+        "Aufbereiten": [b],
+        "Budget verteilen": [summary],
+        "Guthaben nachher": [after],
+        "Datensatz hochladen": uploads or [],
+    }
+    executed = {"Datensatz hochladen": uploads is not None}
+    return jsons(run_node(code("Übersicht"), nodes=nodes, executed=executed, now=NOW))[0]
+
+
+def test_overview_is_info_when_balance_and_reads_agree() -> None:
+    o = overview({"credits_left": 259}, uploads=[{"id": "recAD101"}])
+    assert o["Stufe"] == "info" and o["Quelle"] == "n8n" and o["Testdaten"] is False
+    assert o["Workflow"] == "StepSales – Lead-Quellen (TheirStack)"
+    assert "Guthaben vorher 268, nachher 259, Differenz 9" in o["Meldung"]
+    assert "K1_MULTIPOSTING · letzte 7 Tage · indeed: 10 / 3 / 0 / 4 / 2" in o["Meldung"]
+    assert "Anhänge 1" in o["Meldung"]
+
+
+@pytest.mark.parametrize(
+    ("after", "uploads", "needle"),
+    [
+        ({"credits_left": 250}, None, "Guthaben-Differenz 18 weicht ab"),
+        ({"error": {"message": "500 TEST"}}, None, "Guthaben nachher nicht lesbar"),
+        (
+            {"credits_left": 259},
+            [{"error": {"message": "413 TEST"}}],
+            "Anhänge nicht hochgeladen: 1",
+        ),
+    ],
+)
+def test_overview_warns_when_something_does_not_add_up(
+    after: Any, uploads: Any, needle: str
+) -> None:
+    o = overview(after, uploads)
+    assert o["Stufe"] == "warn" and needle in o["Meldung"]
