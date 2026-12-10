@@ -8,6 +8,7 @@ Betriebsanleitungen. Werden mit den jeweiligen Stufen angelegt:
 | [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md) | – | Kampagnen, Leitfäden, Lead-Regeln, Aktionen im Airtable-Interface pflegen (#220) |
 | [`deploy.md`](deploy.md) | 4 ✓ (Web-Test) | Agent auf LiveKit Cloud deployen, prüfen, Rollback-Befehle |
 | [`dashboard.md`](dashboard.md) | – ✓ (einmal ausgeführt, 2026-12-01) | Dashboard deployen, Cloudflare Access einrichten, Störungen, Rollback |
+| [`airtable-api-verbrauch.md`](airtable-api-verbrauch.md) | 6 | Airtable-API-Aufrufe je Workflow-Lauf (aus dem Quelltext gezählt), Hochrechnung für 1, 3 und 5 Leitungen, Vorschläge, Ablesen des Monatsstands, Entscheidungsvorlage zum Speicher (#226) |
 | [`rollback.md`](rollback.md) | 4 | Vorherige Agent-Version wiederherstellen |
 | [`inbound.md`](inbound.md) | 4 | Inbound-Agent `stepsales-inbound` und Gemini-Deployment einrichten, testen, zurückrollen (#69) |
 | [`stripe-test.md`](stripe-test.md) | 5 | Stripe-Zahlung im Testmodus einrichten und prüfen (#20) |
