@@ -1,6 +1,6 @@
 # Airtable-API-Verbrauch: Zählung am Quelltext, Hochrechnung, Überwachung
 
-- **Stand:** 2026-12-10, Issue #226. Grundlage: `main` bei `690cd53`.
+- **Stand:** 2026-12-10, Issue #226. Grundlage: `main` bei `b6d3da2`.
 - **Was das ist:** eine Zählung am Quelltext (`n8n/workflows/src/*.ts`, `dashboard/src/`) und eine Hochrechnung. **Keine Messung:** Für dieses Dokument wurde nichts in Airtable gelesen und nichts in n8n aufgerufen oder gezählt. Den tatsächlichen Monatswert kann nur Denis in Airtable ablesen (Abschnitt 8).
 - **Was nicht geändert wurde:** kein Workflow, kein Zeitplan, kein Feld. Jeder Vorschlag aus Abschnitt 7 ist ein eigenes Ticket und braucht vor der Übernahme nach n8n ein „bestätige“.
 
@@ -231,7 +231,7 @@ Quelle: `dashboard/src/airtable.ts` (`loadRaw`, `MAX_PAGES`), `dashboard/src/ind
 | Größe | Wert | Art |
 | --- | --- | --- |
 | Anfragen je Abruf der Übersicht | 8: je eine für Config, Pakete, Angebote, Zahlungen, Fehler-Log, Kampagnen, dazu Leads und Anrufe der letzten 8 Tage je 100 eine | gezählt |
-| Formel | 6 + Seiten(Leads) + Seiten(Anrufe der letzten 8 Tage), je höchstens 20 Seiten, also höchstens 46 | gezählt |
+| Formel | 6 + Seiten(Leads) + Seiten(Anrufe der letzten 8 Tage), je höchstens 20 Seiten (`MAX_PAGES`, die Rechnung liest den Wert aus dem Quelltext), also höchstens 46 | gezählt |
 | Zwischenspeicher | 60 Sekunden je Worker-Instanz (`CACHE_TTL_SECONDS`), mindestens 15 | gezählt |
 | Abruf durch die Seite | alle 60 Sekunden, solange das Fenster sichtbar ist (`REFRESH_MS`), und beim Zurückkehren in das Fenster | gezählt |
 | Folge | Der Zwischenspeicher ist bei jedem automatischen Abruf gerade abgelaufen. Ein sichtbares Fenster löst also rund 60 Abrufe je Stunde aus: 480 Anfragen je Stunde heute | gezählt |
@@ -277,7 +277,7 @@ Alle stehen in `Assumptions` in `agent/tests/airtable_calls.py`. Keine ist gemes
 
 | Annahme | Wert | Begründung |
 | --- | --- | --- |
-| Arbeitstage und Tage je Monat | 22 und 30 | Ein Monat hat 21 bis 23 Arbeitstage. Mit 23 und 31 liegen die Summen rund 4 % höher |
+| Tage je Monat | 22 Arbeitstage, 4 Samstage, 4 Sonntage (30 Tage) | Ein Monat hat 21 bis 23 Arbeitstage und 4 oder 5 Samstage und Sonntage. Mit 23 Arbeitstagen und 31 Tagen liegen die Summen rund 4 % höher. Samstag und Sonntag werden getrennt gerechnet; die Aufteilung je zur Hälfte wirkt nur auf Zeitpläne, die beide Tage verschieden behandeln, und davon gibt es im Quelltext heute keinen |
 | Dauer eines Umlaufs je Wählversuch (wählen, sprechen, speichern, nachfüllen) | niedrig 300 s, mittel 150 s, hoch 75 s | Aus dem Quelltext stehen nur die Grenzen fest: 60 s Wähl-Timeout, 600 s Gespräch, 8 bis 14 s Wartezeit. 75 s heißt: fast niemand nimmt ab. Im Repo steht keine gemessene Gesprächsdauer |
 | Wählversuche je Leitung und Tag | 93, 186, 372 | 465 Minuten Anrufzeit geteilt durch den Umlauf, abgerundet |
 | Leitungen sind in der Anrufzeit belegt | ja (Tabelle D, E, F) | Folgt aus dem Tempo. Sind Leitungen frei und kein Lead wählbar, kostet ein Lauf im Takt 4 statt 9 Anfragen; Tabelle G nennt deshalb eine Spanne |
@@ -446,9 +446,11 @@ Im Ordner `agent/`:
 Der Test schlägt fehl, wenn
 
 - ein Airtable-Node dazukommt oder wegfällt und `PATHS` nicht nachgezogen ist,
-- ein Zeitplan im Quelltext vom README abweicht,
+- ein Zeitplan im Quelltext vom README abweicht (jeder Zeitplan-Trigger jeder Datei wird verglichen),
 - eine Suche ohne `executeOnce` oder ein `update` ohne `id` dazukommt (dann stimmt die einfache Rechnung nicht mehr),
 - die Übersicht des Dashboards eine andere Tabelle liest oder Abrufabstand und Zwischenspeicher sich ändern,
 - die Tabellen in diesem Dokument nicht mehr zum Quelltext passen.
 
 Wer einen Workflow ändert, zieht also `PATHS` nach, führt `--write` aus und prüft, ob die Aussagen in den Abschnitten 1, 6, 7 und 9 noch stimmen. Andere Annahmen: `Assumptions` ändern und neu ausgeben.
+
+Grenze der Zeitplan-Rechnung: Ein Cron-Ausdruck mit festem Tag des Monats, festem Monat oder nur einzelnen Tagen aus Montag bis Freitag wird abgewiesen statt falsch gezählt. Kommt so ein Zeitplan dazu, ist `Schedule` zu erweitern.

@@ -8,6 +8,7 @@ Kein Netz, kein Aufruf gegen n8n oder Airtable.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import airtable_calls as ac
 import pytest
@@ -155,25 +156,48 @@ def test_writing_costs_one_request_per_item() -> None:
 
 
 @pytest.mark.parametrize(
-    ("expr", "workday", "weekend"),
+    ("expr", "workday", "saturday", "sunday"),
     [
-        ("*/2 8-17 * * 1-5", 300, 0),
-        ("*/10 * * * *", 144, 144),
-        ("*/10 8-19 * * 1-5", 72, 0),
-        ("30 7 * * 1-5", 1, 0),
-        ("15 3 * * *", 1, 1),
-        ("0 0-7,20-23 * * 1-5", 12, 0),
-        ("0 * * * 0,6", 0, 24),
+        ("*/2 8-17 * * 1-5", 300, 0, 0),
+        ("*/10 * * * *", 144, 144, 144),
+        ("*/10 8-19 * * 1-5", 72, 0, 0),
+        ("30 7 * * 1-5", 1, 0, 0),
+        ("15 3 * * *", 1, 1, 1),
+        ("0 0-7,20-23 * * 1-5", 12, 0, 0),
+        ("0 * * * 0,6", 0, 24, 24),
+        ("0 9 * * 6", 0, 1, 0),
+        ("0 9 * * 0", 0, 0, 1),
+        ("0 9 * * 7", 0, 0, 1),
+        ("0 9 * * 1-6", 1, 1, 0),
     ],
 )
-def test_schedule_counts_runs(expr: str, workday: int, weekend: int) -> None:
+def test_schedule_counts_runs(expr: str, workday: int, saturday: int, sunday: int) -> None:
     s = ac.Schedule.of(expr)
-    assert (s.per_workday, s.per_weekend_day) == (workday, weekend)
-    assert s.per_month(22, 30) == 22 * workday + 8 * weekend
+    assert (s.per_workday, s.per_saturday, s.per_sunday) == (workday, saturday, sunday)
+    assert s.per_month(22, 4, 4) == 22 * workday + 4 * saturday + 4 * sunday
+    # Ungleich verteilte Wochenendtage: jeder Tag zählt mit seiner eigenen Zahl.
+    assert s.per_month(22, 5, 3) == 22 * workday + 5 * saturday + 3 * sunday
 
 
-@pytest.mark.parametrize("expr", ["* * *", "0 0 1 * *", "0 0 * 1 *", "61 * * * *"])
+def test_sunday_only_schedule_is_not_counted_as_zero() -> None:
+    """Früher zählte nur der Samstag: ein Zeitplan nur für Sonntag ergab 0 Läufe im Monat."""
+    a = ac.Assumptions()
+    assert ac._runs(("0 9 * * 0",), a) == a.sundays == 4
+    assert ac._runs(("0 9 * * 6",), a) == a.saturdays == 4
+    assert ac._runs(("0 9 * * 0", "0 9 * * 6"), a) == ac._runs(("0 9 * * 0,6",), a) == 8
+
+
+def test_weekend_days_are_split_between_saturday_and_sunday() -> None:
+    a = ac.Assumptions()
+    assert (a.workdays, a.saturdays, a.sundays, a.days) == (22, 4, 4, 30)
+
+
+@pytest.mark.parametrize(
+    "expr",
+    ["* * *", "0 0 1 * *", "0 0 * 1 *", "61 * * * *", "0 9 * * 3", "0 9 * * 1-4", "0 9 * * 5,6"],
+)
 def test_schedule_rejects_what_it_cannot_count(expr: str) -> None:
+    """Auch einzelne Tage aus Mo–Fr: Arbeitstage werden nicht einzeln gezählt."""
     with pytest.raises(ValueError):
         ac.Schedule.of(expr)
 
@@ -187,10 +211,53 @@ def test_dispatcher_ticks_inside_the_call_window() -> None:
 def test_schedules_in_source_match_the_readme() -> None:
     """Der Cron-Ausdruck steht an zwei Stellen: im Quelltext und in der Übersicht des README."""
     readme = N8N_README.read_text(encoding="utf-8")
-    scheduled = {f: t.cron for f in FILES for t in ac.parse(f).triggers if t.cron}
+    scheduled = ac.cron_triggers(FILES)
+    # Heute hat jede der acht Dateien genau einen Zeitplan.
     assert len(scheduled) == 8
-    for filename, cron in scheduled.items():
+    assert len({f for f, _ in scheduled}) == 8
+    for filename, cron in scheduled:
         assert f"Cron `{cron}`" in readme, f"{filename}: {cron} fehlt im README"
+        assert ac.cron_of(filename) == ac.Schedule.of(cron)
+
+
+def test_every_cron_trigger_of_a_file_is_listed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Zwei Zeitpläne in einer Datei: beide zählen. Ein Dict je Datei behielte nur den letzten."""
+    (tmp_path / "zwei-zeitplaene.ts").write_text(
+        """const morning = trigger({
+  type: 'n8n-nodes-base.scheduleTrigger',
+  version: 1.4,
+  config: {
+    name: 'Morning',
+    parameters: {
+      rule: { interval: [{ field: 'cronExpression', expression: '0 8 * * 1-5' }] }
+    }
+  }
+});
+
+const night = trigger({
+  type: 'n8n-nodes-base.scheduleTrigger',
+  version: 1.4,
+  config: {
+    name: 'Night',
+    parameters: {
+      rule: { interval: [{ field: 'cronExpression', expression: '0 3 * * *' }] }
+    }
+  }
+});
+
+export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpläne')
+  .add(morning)
+  .add(night);
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(ac, "SRC_DIR", tmp_path)
+    assert ac.cron_triggers(["zwei-zeitplaene.ts"]) == [
+        ("zwei-zeitplaene.ts", "0 8 * * 1-5"),
+        ("zwei-zeitplaene.ts", "0 3 * * *"),
+    ]
 
 
 # ---- Gezählte Wege -----------------------------------------------------------------------------
@@ -257,13 +324,40 @@ def test_dashboard_overview_matches_its_source() -> None:
         "campaigns",
     }
     assert ac.dashboard_requests_per_load(leads=59, calls_8_days=0) == len(tables) == 8
-    limits = re.search(r"MAX_PAGES = \{([^}]*)\}", source)
-    assert limits and "leads: 20" in limits.group(1) and "calls: 20" in limits.group(1)
-    assert ac.dashboard_requests_per_load(leads=10**6, calls_8_days=10**6) == 6 + 20 + 20
+    limits = ac.parse_max_pages(source)
+    assert limits == ac.dashboard_max_pages()
+    # Ganze Werte: Das Dokument nennt 20 Seiten je Tabelle und höchstens 46 Anfragen je Abruf.
+    assert (limits["leads"], limits["calls"]) == (20, 20)
+    most = ac.dashboard_requests_per_load(leads=10**6, calls_8_days=10**6)
+    assert most == 6 + limits["leads"] + limits["calls"] == 46
     app = (DASHBOARD / "public" / "app.js").read_text(encoding="utf-8")
     assert "const REFRESH_MS = 60_000;" in app
     assert '"CACHE_TTL_SECONDS": "60"' in (DASHBOARD / "wrangler.jsonc").read_text(encoding="utf-8")
     assert ac.Assumptions().dashboard_loads_per_hour == 60
+
+
+def test_max_pages_are_read_as_whole_numbers() -> None:
+    """``leads: 200`` ist 200 und nicht 20: eine Textsuche nach „leads: 20“ träfe beides."""
+    text = """export const MAX_PAGES = {
+  config: 2, leads: 200, calls: 20, offers: 10,
+  // Seiten (#222): nur gelesen, wenn die jeweilige Seite offen ist.
+  campaignCalls: 20, actions: 1,
+} as const;"""
+    limits = ac.parse_max_pages(text)
+    assert limits == {
+        "config": 2,
+        "leads": 200,
+        "calls": 20,
+        "offers": 10,
+        "campaignCalls": 20,
+        "actions": 1,
+    }
+    assert "leads: 20" in text and limits["leads"] != 20
+    # Die Rechnung folgt dem gelesenen Wert.
+    assert ac.dashboard_requests_per_load(10**6, 10**6, limits) == 6 + 200 + 20
+    assert ac.dashboard_requests_per_load(15_000, 0, limits) == 6 + 150 + 1
+    with pytest.raises(AssertionError, match="MAX_PAGES"):
+        ac.parse_max_pages("export const PAGE_SIZE = 100;")
 
 
 # ---- Hochrechnung ------------------------------------------------------------------------------
@@ -298,16 +392,51 @@ def test_projection_adds_up_per_attempt() -> None:
     assert p.total == sum(p.consumers.values())
 
 
+LINES = (1, 3, 5)
+LEVELS = ("niedrig", "mittel", "hoch")
+
+
+def _order_violations(grid: dict[tuple[int, str], int]) -> list[str]:
+    """Jede Stelle, an der mehr Leitungen oder mehr Tempo nicht mehr Aufrufe ergeben."""
+    found = []
+    for lines in LINES:
+        for slow, fast in zip(LEVELS, LEVELS[1:], strict=False):
+            if not grid[(lines, slow)] < grid[(lines, fast)]:
+                found.append(f"{lines} Leitungen: {slow} >= {fast}")
+    for level in LEVELS:
+        for few, many in zip(LINES, LINES[1:], strict=False):
+            if not grid[(few, level)] < grid[(many, level)]:
+                found.append(f"{level}: {few} >= {many} Leitungen")
+    return found
+
+
 def test_projection_grows_with_lines_and_pace() -> None:
-    totals = [
-        ac.project(lines, level).total
-        for lines in (1, 3, 5)
-        for level in ("niedrig", "mittel", "hoch")
-    ]
-    assert totals[0] < totals[1] < totals[2] and totals[2] < totals[5] < totals[8]
+    """Je Leitungszahl niedrig < mittel < hoch, je Tempostufe 1 < 3 < 5: alle zwölf Vergleiche."""
+    grid = {(lines, level): ac.project(lines, level).total for lines in LINES for level in LEVELS}
+    assert len(grid) == 9
+    assert _order_violations(grid) == []
     # Kernaussage des Dokuments: schon eine Leitung im langsamen Tempo liegt über der Grenze.
-    assert min(totals) > ac.MONTHLY_LIMIT
+    assert min(grid.values()) > ac.MONTHLY_LIMIT
     assert ac.project(5, "hoch").requests_per_second < ac.RATE_LIMIT_PER_SECOND
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "expected"),
+    [
+        # Diese drei hätte der frühere Vergleich (nur eine Leitung, nur hohes Tempo) übersehen.
+        ((3, "niedrig"), (3, "mittel"), "3 Leitungen: niedrig >= mittel"),
+        ((5, "mittel"), (5, "hoch"), "5 Leitungen: mittel >= hoch"),
+        ((1, "niedrig"), (3, "niedrig"), "niedrig: 1 >= 3 Leitungen"),
+        ((3, "mittel"), (5, "mittel"), "mittel: 3 >= 5 Leitungen"),
+        ((1, "mittel"), (1, "hoch"), "1 Leitungen: mittel >= hoch"),
+    ],
+)
+def test_order_check_catches_every_swapped_pair(
+    a: tuple[int, str], b: tuple[int, str], expected: str
+) -> None:
+    grid = {(lines, level): ac.project(lines, level).total for lines in LINES for level in LEVELS}
+    grid[a], grid[b] = grid[b], grid[a]
+    assert expected in _order_violations(grid)
 
 
 def test_proposals_only_ever_save() -> None:

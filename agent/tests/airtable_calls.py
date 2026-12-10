@@ -31,6 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SRC_DIR = ROOT / "n8n" / "workflows" / "src"
 DOC = ROOT / "docs" / "runbooks" / "airtable-api-verbrauch.md"
+DASHBOARD_AIRTABLE = ROOT / "dashboard" / "src" / "airtable.ts"
 BEGIN = "<!-- airtable-calls:begin (erzeugt von agent/tests/airtable_calls.py, nicht von Hand) -->"
 END = "<!-- airtable-calls:end -->"
 
@@ -46,6 +47,7 @@ TRIGGER_TYPES = {
     "n8n-nodes-base.manualTrigger": "manuell",
 }
 READ_OPS = {"search", "get"}
+WORKDAYS = frozenset({1, 2, 3, 4, 5})  # Montag bis Freitag
 # Airtable liefert höchstens 100 Datensätze je Anfrage; der n8n-Node setzt pageSize = 100.
 PAGE_SIZE = 100
 # Team-Tarif, je Workspace und Kalendermonat; je Base und Sekunde (Quellen im Dokument).
@@ -258,6 +260,11 @@ class Schedule:
         if len(parts) != 5 or parts[2] != "*" or parts[3] != "*":
             raise ValueError(f"Cron-Ausdruck nicht unterstützt: {expr!r}")
         dow = {7 if d == 0 else d for d in _cron_field(parts[4], 0, 7)}
+        # Arbeitstage werden nicht einzeln gezählt (ein Monat hat nicht von jedem gleich viele).
+        # Ein Zeitplan nur für einzelne Tage aus Mo–Fr ließe sich so nicht rechnen: lieber Abbruch
+        # als eine stille Null.
+        if dow & WORKDAYS not in (frozenset(), WORKDAYS):
+            raise ValueError(f"Cron-Ausdruck nicht unterstützt (nur Teil von Mo–Fr): {expr!r}")
         return cls(
             frozenset(_cron_field(parts[0], 0, 59)),
             frozenset(_cron_field(parts[1], 0, 23)),
@@ -269,21 +276,38 @@ class Schedule:
 
     @property
     def per_workday(self) -> int:
-        """Läufe an einem Tag Montag bis Freitag (gerechnet für Montag)."""
+        """Läufe an einem Tag Montag bis Freitag (``of`` lässt nur alle fünf oder keinen zu)."""
         return self.runs_on(1)
 
     @property
-    def per_weekend_day(self) -> int:
+    def per_saturday(self) -> int:
         return self.runs_on(6)
 
-    def per_month(self, workdays: int, days: int) -> int:
-        return workdays * self.per_workday + (days - workdays) * self.per_weekend_day
+    @property
+    def per_sunday(self) -> int:
+        return self.runs_on(7)
+
+    def per_month(self, workdays: int, saturdays: int, sundays: int) -> int:
+        """Läufe je Monat. Samstag und Sonntag getrennt: ein Zeitplan kann nur einen nennen."""
+        return (
+            workdays * self.per_workday + saturdays * self.per_saturday + sundays * self.per_sunday
+        )
 
     def between(self, start_minute: int, end_minute: int) -> int:
         """Läufe je Tag mit Startzeit im Bereich [start, end], in Minuten seit Mitternacht."""
         return sum(
             1 for h in self.hours for m in self.minutes if start_minute <= h * 60 + m <= end_minute
         )
+
+
+def cron_triggers(files: list[str] | None = None) -> list[tuple[str, str]]:
+    """(Datei, Cron-Ausdruck) für jeden Zeitplan-Trigger; eine Datei kann mehrere haben."""
+    return [
+        (f, t.cron)
+        for f in (files if files is not None else workflow_files())
+        for t in parse(f).triggers
+        if t.cron
+    ]
 
 
 def cron_of(filename: str) -> Schedule:
@@ -813,7 +837,11 @@ class Assumptions:
     """Alle Annahmen der Hochrechnung an einer Stelle. Nichts davon ist gemessen."""
 
     workdays: int = 22  # Montag bis Freitag in einem Monat (21 bis 23)
-    days: int = 30
+    # Wochenendtage eines Monats mit 30 Tagen: 8, hier je zur Hälfte Samstag und Sonntag. Ein echter
+    # Monat hat 4 oder 5 von jedem. Das wirkt nur auf Zeitpläne, die Samstag und Sonntag
+    # verschieden behandeln; im Quelltext gibt es heute keinen.
+    saturdays: int = 4
+    sundays: int = 4
     # Wählversuche je Leitung und Tag = Anrufzeit / Dauer eines Umlaufs (wählen, sprechen,
     # speichern, nachfüllen). Aus dem Quelltext: Wähl-Timeout 60 s, Gespräch höchstens 600 s,
     # Wartezeit im Dispatcher 8 bis 14 s. Der Mix daraus ist die Annahme.
@@ -834,6 +862,10 @@ class Assumptions:
     leads_today: int = 59  # n8n/workflows/README.md, 2026-12-07
     dashboard_hours: float = 1.0  # Stunden je Arbeitstag mit sichtbarer Übersicht
     dashboard_loads_per_hour: int = 60  # app.js REFRESH_MS = 60 s, Zwischenspeicher 60 s
+
+    @property
+    def days(self) -> int:
+        return self.workdays + self.saturdays + self.sundays
 
 
 @dataclass(frozen=True)
@@ -869,17 +901,38 @@ def conversation_requests(a: Assumptions) -> float:
     )
 
 
-def dashboard_requests_per_load(leads: float, calls_8_days: float) -> int:
+def parse_max_pages(text: str) -> dict[str, int]:
+    """``MAX_PAGES`` aus ``dashboard/src/airtable.ts`` als ganze Werte (``leads: 200`` ist 200)."""
+    block = re.search(r"MAX_PAGES = \{([^}]*)\}", text)
+    if not block:
+        raise AssertionError("MAX_PAGES im Dashboard nicht gefunden")
+    return {key: int(value) for key, value in re.findall(r"\b(\w+): (\d+)\b", block.group(1))}
+
+
+_MAX_PAGES: dict[str, int] = {}
+
+
+def dashboard_max_pages() -> dict[str, int]:
+    if not _MAX_PAGES:
+        _MAX_PAGES.update(parse_max_pages(DASHBOARD_AIRTABLE.read_text(encoding="utf-8")))
+    return _MAX_PAGES
+
+
+def dashboard_requests_per_load(
+    leads: float, calls_8_days: float, limits: dict[str, int] | None = None
+) -> int:
     """Übersicht des Dashboards (``dashboard/src/airtable.ts``, ``loadRaw``).
 
     Je eine Anfrage für Config, Pakete, Angebote, Zahlungen, Fehler-Log und Kampagnen; Leads und
-    die Anrufe der letzten 8 Tage je 100 eine, höchstens 20 Seiten je Tabelle (``MAX_PAGES``).
+    die Anrufe der letzten 8 Tage je 100 eine, höchstens ``MAX_PAGES`` Seiten je Tabelle (aus dem
+    Quelltext des Dashboards gelesen, heute 20).
     """
-    return 6 + min(20, pages(leads)) + min(20, pages(calls_8_days))
+    limits = limits if limits is not None else dashboard_max_pages()
+    return 6 + min(limits["leads"], pages(leads)) + min(limits["calls"], pages(calls_8_days))
 
 
 def _monthly(filename: str, a: Assumptions) -> int:
-    return cron_of(filename).per_month(a.workdays, a.days)
+    return cron_of(filename).per_month(a.workdays, a.saturdays, a.sundays)
 
 
 def _dispatcher_ticks() -> tuple[int, int]:
@@ -952,7 +1005,7 @@ AS_IS = WhatIf()
 
 
 def _runs(crons: tuple[str, ...], a: Assumptions) -> int:
-    return sum(Schedule.of(c).per_month(a.workdays, a.days) for c in crons)
+    return sum(Schedule.of(c).per_month(a.workdays, a.saturdays, a.sundays) for c in crons)
 
 
 def project_attempts(
@@ -1149,7 +1202,12 @@ def table_workflows() -> str:
             triggers.append(f"{t.kind} `{t.cron}`" if t.cron else t.kind)
             if t.cron:
                 s = Schedule.of(t.cron)
-                runs = f"{s.per_workday} / {s.per_weekend_day}"
+                weekend = (
+                    str(s.per_saturday)
+                    if s.per_saturday == s.per_sunday
+                    else f"Sa {s.per_saturday}, So {s.per_sunday}"
+                )
+                runs = f"{s.per_workday} / {weekend}"
                 if len(wf.triggers) > 1:
                     runs += ", sonst nach Bedarf"
         if not wf.airtable:
