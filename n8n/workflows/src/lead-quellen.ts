@@ -700,8 +700,9 @@ function ruleFits(rule, postings, now, company) {
   if (sources.length && !live.some((p) => sources.includes(p.source))) return false;
   const dates = postings.map((p) => toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at)).filter(Boolean).sort();
   const newest = dates.pop();
-  const from = typeof rule['Anzeige Alter von Tage'] === 'number' ? rule['Anzeige Alter von Tage'] : null;
-  const to = typeof rule['Anzeige Alter bis Tage'] === 'number' ? rule['Anzeige Alter bis Tage'] : null;
+  // same values as the eligibility gate (ruleParams): empty "bis" = 30 days (Graphify, #275)
+  const from = rp.minAgeDays;
+  const to = rp.maxAgeDays;
   if (from === null && to === null) return true;
   if (!newest) return false;
   const age = daysBetween(newest, now);

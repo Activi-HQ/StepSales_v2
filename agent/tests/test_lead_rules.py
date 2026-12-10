@@ -177,3 +177,12 @@ def test_wider_rule_overrides_saved_too_many_postings_flag() -> None:
     assert lead["Eligibility Status"] == "eligible"
     same = lead_of([rule("recKA", **{"Max Anzeigen je Firma": 9})], **flagged)
     assert "excluded_zu_viele_anzeigen" in same["skipped"]
+
+
+def test_rule_without_age_uses_default_30_days_for_fit() -> None:
+    """Graphify (PR #275): Regel ohne Alter nimmt keine Firma mit zu alter Anzeige."""
+    old = "2026-10-15T09:00:00+01:00"
+    stale = [ad(**{"Zuletzt gesehen": old, "Abgerufen am": old, "Veröffentlicht am": "2026-10-15"})]
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"]}
+    r = build([firma()], stale, [existing], [camp("recKA")], [rule("recKA")])
+    assert "Kampagne" not in r["update"][0]
