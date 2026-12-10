@@ -212,6 +212,19 @@ def campaign_block(c: Campaign, signals: tuple[str, ...] = ()) -> str:
     return "\n".join(lines)
 
 
+def inbound_campaign_lines(c: Campaign) -> str:
+    """Zusatz für Inbound (#214): worauf sich die Agentin bei einem Rückruf bezieht."""
+    out = []
+    if c.inbound_bezug:
+        out.append(f"- Bezug bei einem Rückruf: {_owner(c.inbound_bezug, 600)}")
+    if c.inbound_hinweise:
+        out.append(
+            "- Hinweise für eingehende Anrufe: "
+            + " ".join(_owner(h, 300) for h in c.inbound_hinweise)
+        )
+    return "\n".join(out)
+
+
 def _inbound_opening(s: Settings, situation: str) -> str:
     return (
         "Dies ist ein eingehender Anruf. Du meldest dich sofort, ohne auf eine Begrüßung zu "

@@ -58,6 +58,9 @@ class Campaign:
     leitfaden: Leitfaden
     ziel: str | None = None
     aktionshinweis: str | None = None
+    # nur Inbound (#214): Kampagnen.Inbound-Bezug und Kampagnen.Inbound-Hinweise
+    inbound_bezug: str | None = None
+    inbound_hinweise: tuple[str, ...] = ()
 
 
 def _text(raw: dict, key: str, max_len: int, *, required: bool, where: str) -> str | None:
@@ -144,6 +147,8 @@ def parse_campaign(raw: object) -> Campaign:
         produkt=_text(raw, "produkt", TEXT_MAX, required=True, where="campaign") or "",
         ziel=_text(raw, "ziel", TEXT_MAX, required=False, where="campaign"),
         aktionshinweis=_text(raw, "aktionshinweis", TEXT_MAX, required=False, where="campaign"),
+        inbound_bezug=_text(raw, "inbound_bezug", TEXT_MAX, required=False, where="campaign"),
+        inbound_hinweise=_lines(raw, "inbound_hinweise", "campaign"),
         leitfaden=leitfaden,
     )
 

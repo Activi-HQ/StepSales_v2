@@ -101,7 +101,7 @@ Heute: sieben feste Strategien im Code. Als Daten geplant in #210 und #211. Den 
 | Worauf bezieht sich die Agentin, wenn der Kunde zurückruft? | `bezug` | nein |
 | Besondere Hinweise für Rückrufe | `hinweise` | nein |
 
-Geplant in #214.
+Umgesetzt in #214 (Quelltext): Felder `Kampagnen.Inbound-Bezug` und `Kampagnen.Inbound-Hinweise`.
 
 ## 7. Aktionen und Rabatte (`aktionen`, beliebig viele)
 
