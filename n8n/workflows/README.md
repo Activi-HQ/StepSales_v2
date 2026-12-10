@@ -399,7 +399,7 @@ Nur gelesen: in n8n wurde nichts geändert, nichts veröffentlicht, nichts aktiv
 - „Löschfrist Leads“ zusätzlich gegen `git show 690cd53:n8n/workflows/src/loeschfrist.ts` verglichen (Datei nur für den Lauf angelegt und wieder gelöscht).
 - Einstellungen gegen den ersten Abgleich: unverändert (LiveKit-Ereignisse: Error-Workflow Fehler-Stopp, Timeout 120 s, Europe/Berlin; Löschfrist: Europe/Berlin, kein Error-Workflow; Fehler-Stopp: Europe/Berlin, fehlerhafte Ausführungen speichern). „Anzeigentext nachtragen (einmalig)“ `voEnN7tYhwFYoCVs` ist ebenfalls archiviert (Leseversuch 21:16) und nicht in der Tabelle.
 
-**Ergebnis in einem Satz:** Kein Code-Node in n8n weicht von dem Stand des Quelltexts ab, aus dem er übernommen wurde. Fünf Workflows sind hinter `main`, weil gemergter Quelltext noch nicht übernommen ist (Löschfrist #305, Mail senden und Follow-up-Sequenz #231, Tagesbericht #223); die Abweichungen außerhalb des Codes sind dieselben vier wie beim ersten Abgleich, mit Folge-Tickets #334 bis #337 (angelegt 2026-12-10). Neue Abweichungen gibt es nicht.
+**Ergebnis in einem Satz:** Kein Code-Node in n8n weicht von dem Stand des Quelltexts ab, aus dem er übernommen wurde. Vier Workflows sind hinter `main`, weil gemergter Quelltext noch nicht übernommen ist (Löschfrist #305, Mail senden und Follow-up-Sequenz #231, Tagesbericht #223); die Abweichungen außerhalb des Codes sind dieselben vier wie beim ersten Abgleich, mit Folge-Tickets #334 bis #337 (angelegt 2026-12-10). Neue Abweichungen gibt es nicht.
 
 ### Erster Abgleich (2026-12-10, 15:53 Uhr)
 
