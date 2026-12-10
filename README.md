@@ -37,9 +37,9 @@ Die Tabelle gibt wieder, was die genannten Dateien sagen. In den Systemen selbst
 | --- | --- | --- |
 | Quelltext | Der Kampagnen-Aufbau liegt auf `main`: Agent, Dispatcher, Zuordnung der Leads, Aktionen, Inbound, Lead-Regeln | [`docs/PLAN.md`](docs/PLAN.md) |
 | LiveKit Cloud | Zwei Agents im Web-Test-Modus, ohne Telefonie. Zuletzt eingetragener Deploy: 2026-12-07, ohne den Kampagnen-Teil | [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) |
-| n8n | Aktiv sind „Alert“, „Tagesbericht“ und „Inbound“; „Fehler-Stopp“ ist veröffentlicht. Der Dispatcher ist nicht veröffentlicht. Der Kampagnen-Aufbau ist nicht übernommen (#281) | [`n8n/workflows/README.md`](n8n/workflows/README.md) |
-| Airtable | Tabellen für Kampagnen angelegt; zwei Kampagnen im Status „Entwurf“ | [`airtable/schema.md`](airtable/schema.md) |
-| Dashboard | Läuft seit 2026-12-01 auf `vc.activi.io` | [`docs/runbooks/dashboard.md`](docs/runbooks/dashboard.md) |
+| n8n | Aktiv sind „Alert“, „Tagesbericht“ und „Inbound“; „Fehler-Stopp“ ist veröffentlicht. Der Dispatcher ist nicht veröffentlicht. Vom Kampagnen-Aufbau ist nur „Leads aus Firmen“ übernommen (inaktiv); Dispatcher, Agent-Tools, Inbound und die Mail-Workflows stehen aus (#281) | [`n8n/workflows/README.md`](n8n/workflows/README.md) |
+| Airtable | Tabellen für Kampagnen angelegt; zwei Kampagnen im Status „Entwurf“. Grundbestand über TheirStack geladen (260 Anzeigen, 117 neue Leads, keiner wählbar) | [`airtable/schema.md`](airtable/schema.md), [`n8n/workflows/README.md`](n8n/workflows/README.md) |
+| Dashboard | Läuft seit 2026-12-01 auf `vc.activi.io`. Die Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) liegen im Quelltext und sind nicht deployt | [`docs/runbooks/dashboard.md`](docs/runbooks/dashboard.md) |
 | Telefonie | Kein echter Anruf möglich: Der SIP-Trunk fehlt (#18) | [`docs/PLAN.md`](docs/PLAN.md) |
 
 Secrets gehören nie ins Repo. Wo sie liegen, steht in [`SECURITY.md`](SECURITY.md).

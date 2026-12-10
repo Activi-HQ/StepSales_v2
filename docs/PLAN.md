@@ -1,8 +1,8 @@
 # StepSales v2 – Bauplan
 
-Stand: 2026-12-10 · Status: **Stufen 0 bis 3 gebaut. Stufe 4: zwei Agents im Web-Test, ohne Telefonie. Stufe 5: Zahlung im Stripe-Testmodus geprüft. Der Kampagnen-Aufbau liegt als Quelltext auf `main` und ist nicht live (#281).**
+Stand: 2026-12-10 · Status: **Stufen 0 bis 3 gebaut. Stufe 4: zwei Agents im Web-Test, ohne Telefonie. Stufe 5: Zahlung im Stripe-Testmodus geprüft. Der Kampagnen-Aufbau liegt als Quelltext auf `main`; in n8n ist davon nur „Leads aus Firmen“ übernommen (inaktiv), deployt ist nichts (#281).**
 
-Diese Datei trennt drei Zustände: Quelltext auf `main`, in n8n oder Airtable übernommen, auf LiveKit deployt ([`docs/technik/README.md`](technik/README.md), „Drei Zustände“). Aussagen zu n8n, Airtable, LiveKit und Cloudflare stammen aus [`n8n/workflows/README.md`](../n8n/workflows/README.md), [`airtable/schema.md`](../airtable/schema.md) und den [Runbooks](runbooks/README.md). Für die Fassung vom 2026-12-10 wurde in den Systemen nichts gelesen. Der Stand der Tickets ist am 2026-12-10 um 17:52 Uhr (Europe/Sarajevo) bei GitHub gelesen.
+Diese Datei trennt drei Zustände: Quelltext auf `main`, in n8n oder Airtable übernommen, auf LiveKit deployt ([`docs/technik/README.md`](technik/README.md), „Drei Zustände“). Aussagen zu n8n, Airtable, LiveKit und Cloudflare stammen aus [`n8n/workflows/README.md`](../n8n/workflows/README.md), [`airtable/schema.md`](../airtable/schema.md) und den [Runbooks](runbooks/README.md). Für die Fassung vom 2026-12-10 wurde in den Systemen nichts gelesen. Der Stand der Tickets und der offenen PRs ist am 2026-12-10 um 18:33 Uhr (Europe/Sarajevo) bei GitHub gelesen.
 
 ## Ziel
 
@@ -242,30 +242,31 @@ Nicht von Denis, im Repo oder in Tickets als Entscheidung von Adel eingetragen:
 
 ### Stand am 2026-12-10
 
-Mittlere Spalte: am Repo geprüft (`main` `1323f95`). Rechte Spalte: was README, Schema und Runbooks auf `main` sagen, oder die genannte Quelle.
+Mittlere Spalte: am Repo geprüft (`main` `4ea28dd`). Rechte Spalte: was README, Schema und Runbooks auf `main` sagen, oder die genannte Quelle.
 
 | Baustein | Quelltext auf `main` | In n8n, Airtable, LiveKit, Cloudflare |
 | --- | --- | --- |
 | Tabellen `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` (#209) | Schema mit Feld-IDs in `airtable/` | In Airtable angelegt am 2026-12-10. Zwei Kampagnen im Status „Entwurf“ (Multiposting, Reposting) und drei Lead-Regeln; `Leitfäden` und `Aktionen` sind leer ([`airtable/schema.md`](../airtable/schema.md)) |
 | Basis-Prompt ohne Produkt, Kampagnen-Block aus dem Pflichtfeld `campaign` (#210) | PR #268, #276. Der Inbound-Prompt nennt bis zur Zuordnung weiter das Produkt von Kampagne 1 (`INBOUND_PRODUCT_UNTIL_214` in `prompts.py`); `strategies.py` hält die sieben Strategien als Entwurf für Kampagne 1 | Nicht deployt. Letzter eingetragener Deploy: 2026-12-07 von `ba80a98` ([`runbooks/deploy.md`](runbooks/deploy.md)) |
 | Dispatcher: nur laufende Kampagnen mit gültigem Leitfaden, Anteil Leitungen und Tageslimit je Kampagne (#212) | PR #269 | Nicht übernommen ([`n8n/workflows/README.md`](../n8n/workflows/README.md), „Quelltext weiter als n8n: Kampagnen im Dispatcher“) |
-| Zuordnung: Lead in genau eine Kampagne (#215); Lead-Regeln als Parameter (#216) | PR #270, #275 | README auf `main`: nicht übernommen. Der offene PR #307 trägt nach, dass „Leads aus Firmen“ am 2026-12-10 übernommen wurde |
+| Zuordnung: Lead in genau eine Kampagne (#215); Lead-Regeln als Parameter (#216) | PR #270, #275 | „Leads aus Firmen“ läuft seit dem 2026-12-10, 15:37 Uhr, in n8n mit dem Stand von `main`, inaktiv. Der erste Lauf danach hat keinem Lead eine Kampagne gegeben: Beide Kampagnen stehen auf „Entwurf“. „Lead-Quellen (Apify)“ läuft mit dem älteren Stand (README, „Grundbestand geladen“ und Nachträge) |
 | Aktionen im Angebot (#213) | PR #271 | Nicht übernommen; in Airtable gibt es keine Aktion (README, „Aktionen im Angebot“) |
 | Inbound: Kampagne und Leitfaden nach der Zuordnung (#214) | PR #273 | Nicht übernommen. „Inbound“ ist in n8n aktiv, mit dem Stand davor (README) |
-| Mail-Vorlage und Follow-up-Abstände je Kampagne (#231) | PR #296 ist offen | – |
+| Mail-Vorlage und Follow-up-Abstände je Kampagne, Platzhalter der Aktion (#231) | PR #296 (`mail-senden.ts`, `follow-up-sequenz.ts`) | Nicht übernommen. Die Felder `Mail-Vorlagen.Kampagne` und `Kampagnen.Follow-up Abstände Tage` sind nur vorgeschlagen und in Airtable nicht angelegt (README, „Mail-Vorlagen und Follow-ups je Kampagne“; [`airtable/schema.md`](../airtable/schema.md)) |
 | Airtable-Interface „Kampagnen-Verwaltung“ (#220) | Runbook (PR #291) | Laut [`runbooks/kampagnen-verwaltung.md`](runbooks/kampagnen-verwaltung.md) am 2026-12-10 angelegt und veröffentlicht |
 | Voice Control: vier Schalter mit Nachfrage und Protokoll (#221) | PR #294 (`dashboard/src/control.ts`) | Laut Kommentar in #221 am 2026-12-10 deployt. Ohne das Secret `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“). In keinem Runbook ist dieser Deploy eingetragen |
-| Voice Control: Seiten Kampagnen, Leads, Scraping, Fehler (#222); Leads in Prüfung (#288) | PR #300 und PR #293 sind offen | – |
+| Voice Control: Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) | PR #300 (`dashboard/src/pages.ts`, `page-routes.ts`); alle Seiten lesen nur | Nicht deployt ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Seiten je Bereich“) |
+| Leads in Prüfung (#288) | PR #293 ist offen | – |
 | Aufnahme neuer Kampagnen (#244) | `docs/kampagnen/`, Skill `stepsales-neue-kampagne` (PR #246) | Import nach Airtable ist nicht gebaut (#245) |
-| TheirStack: Adapter, Töpfe, Workflow „Lead-Quellen (TheirStack)“ (#253, #254) | PR #259, #278, #287 | Workflow am 2026-12-10 um 15:20 Uhr in n8n angelegt, inaktiv; Zähllauf um 15:21 Uhr: 4 Credits, nichts geschrieben (README). Grundbestand (#256): der offene PR #307 trägt den Schreiblauf vom selben Tag nach |
-| Löschfrist leert die TheirStack-Felder, ohne ihren Inhalt zu lesen (#257) | PR #297, #305 | README auf `main`: n8n läuft ohne die Erweiterung. Der offene PR #307 meldet den Stand von #297 in n8n, ohne #305 |
+| TheirStack: Adapter, Töpfe, Workflow „Lead-Quellen (TheirStack)“ (#253, #254) | PR #259, #278, #287 | Workflow am 2026-12-10 um 15:20 Uhr in n8n angelegt, inaktiv; Zähllauf um 15:21 Uhr: 4 Credits, nichts geschrieben. Grundbestand (#256) am selben Tag geladen: Schreiblauf um 16:25 Uhr mit 260 Anzeigen, 186 neuen Firmen, Guthaben 264 → 0; „Leads aus Firmen“ um 16:37 Uhr mit 117 neuen Leads, alle `Wählbar` = aus und ohne Kampagne (README, „Grundbestand geladen“) |
+| Löschfrist leert die TheirStack-Felder, ohne ihren Inhalt zu lesen (#257) | PR #297, #305 | In n8n seit dem 2026-12-10, 16:24 Uhr, der Stand von #297: inaktiv, kein Lauf seitdem. Der Nachzug #305 ist nicht übernommen (README, „Grundbestand geladen“) |
 | Suchbegriffe: Vorschläge mit Freigabe (#205) | ADR-0031, Schema (PR #286, #292); Workflow „Vorschlag umsetzen“ im offenen PR #309 | Zwei Tabellen am 2026-12-10 angelegt, leer; die 38 Suchbegriffe stehen in den drei Lead-Regeln ([`airtable/schema.md`](../airtable/schema.md)) |
 
-Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Bis dahin hat `Kampagnen.Status` in n8n keine Wirkung; es stoppt nur der Kill-Switch ([`runbooks/kampagnen-betrieb.md`](runbooks/kampagnen-betrieb.md)).
+Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatcher nicht übernommen ist, wirkt `Kampagnen.Status` in n8n nicht auf das Wählen; es stoppt nur der Kill-Switch ([`runbooks/kampagnen-betrieb.md`](runbooks/kampagnen-betrieb.md)).
 
 ### Tickets
 
-„Ticket“: Stand bei GitHub am 2026-12-10, 17:52 Uhr. „PRs“: gemergt, wenn nichts anderes dasteht. Ein gemergter PR heißt Quelltext oder Doku auf `main`, nicht live.
+„Ticket“: Stand bei GitHub am 2026-12-10, 18:33 Uhr. „PRs“: gemergt, wenn nichts anderes dasteht. Ein gemergter PR heißt Quelltext oder Doku auf `main`, nicht live.
 
 | Issue | Owner | Inhalt | Ticket | PRs und was offen ist |
 | --- | --- | --- | --- | --- |
@@ -285,7 +286,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Bis dahin hat `Kampag
 | #217 | Claude | Scraping-Steuerung | offen | Der Teil für Apify wird laut Kommentar vom 2026-12-10 nicht gebaut |
 | #220 | Claude | Airtable-Interface „Kampagnen-Verwaltung“ | offen | #291 |
 | #221 | Claude | Voice Control: vier Schalter | offen | #294. Offen: Schreib-Token |
-| #222 | Claude | Voice Control: Seiten je Bereich | offen | #300 ist offen |
+| #222 | Claude | Voice Control: Seiten je Bereich | offen | #300. Offen: Deploy; sieben kleine Befunde aus der Prüfung (Kommentar vom 2026-12-10) |
 | #223 | Claude | Berichte und Alerts je Kampagne | offen | – |
 | #226 | Claude | Airtable-API-Verbrauch | offen | #303 (Zählung am Quelltext, Hochrechnung). Offen: gemessener Monatswert |
 | #227 | Claude | Runbook Kampagnen-Betrieb, Backup | offen | #308. Offen: Probe der Wiederherstellung mit Testdaten |
@@ -293,7 +294,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Bis dahin hat `Kampag
 | #228 | Claude | Doku nachziehen | offen | #285 (Deploy-Runbook); dazu der PR mit dieser Fassung |
 | #229 | Denis | Entscheidungen „später“ (Entscheidung 44) | offen | – |
 | #230 | Claude | Kampagne 2 (Reposting) | offen, blockiert | – |
-| #231 | Claude | Mail-Vorlagen und Follow-up je Kampagne | offen | #296 ist offen |
+| #231 | Claude | Mail-Vorlagen und Follow-up je Kampagne | offen | #296. Offen: Übernahme nach n8n, zwei Felder in Airtable, sieben Entscheidungen von Denis (Kommentar vom 2026-12-10) |
 | #232 | Claude | Sicherheits- und Zugriffsprüfung | offen | #295. Offen: Befunde abstellen, Folge-Tickets |
 | #233 | Claude | Kosten je Anruf und Budget-Alerts | offen | – |
 | #243 | Claude | Rufnummern getrennt je Projekt | offen | – |
@@ -312,12 +313,12 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Bis dahin hat `Kampag
 | #253 | Claude | `lead-core`: Adapter für TheirStack | offen | #259 |
 | #254 | Claude | Workflow „Lead-Quellen (TheirStack)“ | offen | #277, #278, #287 |
 | #255 | Denis | TheirStack-Zugangsdaten in n8n | offen | – |
-| #256 | Claude | Grundbestand laden | offen | #307 ist offen |
+| #256 | Claude | Grundbestand laden | geschlossen 2026-12-10 | #307 |
 | #257 | Claude | Löschfrist und Art. 14 für die neuen Felder | offen | #297, #305. Offen: #305 nach n8n übernehmen, Probe mit einer fiktiven Testanzeige |
 | #258 | Claude | Später: Webhook und Überwachung | offen | – |
 | #260 | Claude | TheirStack-Skills ins Repo | geschlossen 2026-12-10 | #261 |
 | #279 | Claude | Ansprechpartner und Größe aus dem Anzeigentext | geschlossen 2026-12-10 | #280 |
-| #299 | Claude | Fehler in `lead-core` (Firmen-Schlüssel, Spracherkennung) | offen | – |
+| #299 | Claude | Fehler in `lead-core` (Firmen-Schlüssel, Spracherkennung) | offen | #318 ist offen |
 | #306 | Denis | TheirStack-Import: E-Mail aus dem Text, Sammelportale | offen | – |
 | #235 | – | Epic Dokumentation, Abnahme, Pakete für AI-Agents | offen | – |
 | #236 | Claude | Technische Dokumentation | offen | #298. Offen: Nachzug auf den Stand nach `cb51c8f` |
@@ -328,7 +329,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Bis dahin hat `Kampag
 | #241, #242 | Claude | ChatGPT-Paket, Hermes-Paket | offen, blockiert | – |
 | #315 | Claude | Doku nachziehen: `dashboard/README.md`, `docs/testing/README.md`, `deploy.md` | offen | – |
 | #201 | Adel | Dispatcher: nächsten Anruf sofort nach Gesprächsende starten | geschlossen 2026-12-09 | #202, #203 |
-| #282 | Adel | Fehler: Rückfall in „LiveKit-Ereignisse“ kann ein Ergebnis überschreiben | offen | – |
+| #282 | Adel | Fehler: Rückfall in „LiveKit-Ereignisse“ kann ein Ergebnis überschreiben | geschlossen 2026-12-10 | #316. Laut Kommentar im Ticket am selben Tag nach n8n übernommen, Workflow inaktiv; die README nennt die Übernahme noch nicht |
 | #310 | Claude | Cognee Cloud als Wissensindex testen | offen | – |
 | #311 | – | Epic Gesprächsqualität messbar machen (#312 Denis, #313, #314) | offen | – |
 
@@ -338,6 +339,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Bis dahin hat `Kampag
 - #211: Wortlaut der Leitfäden für Kampagne 1. Ohne Leitfaden im Status „Test“ oder „Aktiv“ wählt der neue Dispatcher niemanden.
 - #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
 - #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #226: Monatswert der Airtable-API ablesen. #232: Befunde der Sicherheitsprüfung. #239: sechs Entscheidungen zu den Paketen. #216: Frische der Daten. #283: vier Folge-Tickets.
+- #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne? #306: Sammelportale und E-Mail aus dem Anzeigentext beim TheirStack-Import.
 
 Die Liste „Offene Punkte“ unten ist älter als dieser Abschnitt. Was davon am 2026-12-10 überholt ist, steht an ihrem Ende.
 
