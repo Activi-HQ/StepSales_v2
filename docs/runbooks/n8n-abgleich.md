@@ -5,7 +5,7 @@ Stand: 2026-12-10 (#283). Belegt, ob ein Workflow in n8n dem Quelltext in `n8n/w
 **Regeln**
 
 - In n8n wird nur gelesen. Erlaubt sind `search_workflows`, `get_workflow_details`, `get_workflow_history`, `get_workflow_version`, `get_workflow_versions_diff` und `search_workflow_executions`.
-- Eine Abweichung wird nicht angeglichen. Jede Änderung in n8n braucht ein eigenes „bestätige“ des Owners (`AGENTS.md` §4).
+- Eine Abweichung wird nicht angeglichen. Jede Änderung in n8n braucht ein eigenes „bestätige“ des Owners oder von Adel (`AGENTS.md` §4).
 - Aus n8n gelesene Definitionen kommen nicht ins Repo, nicht in ein Ticket und nicht in einen PR: sie enthalten Credential-IDs und Namen und können Daten enthalten. Ablage nur außerhalb des Repos, zum Beispiel `/tmp/n8n-abgleich/`.
 
 ## Auslöser
@@ -85,7 +85,7 @@ Nichts angleichen. Ein Ticket je Abweichung oder je zusammengehöriger Gruppe mi
 
 1. `search_workflows` und je Workflow `get_workflow_history` (eine Zeile) lesen.
 2. Sind `versionId` und der letzte Commit der Quelldatei gleich wie in der Tabelle, gilt der letzte Vergleich von Code, Nodes und Verbindungen weiter. Ist nur `updatedAt` neuer, die Einstellungen prüfen (Schritt 5). Am 2026-12-10 war `updatedAt` bei mehreren Workflows neuer als die letzte Version; warum, ist nicht geprüft.
-3. Ist eines von beiden anders: Schritte 2 bis 6 für diesen Workflow.
+3. Ist eines von beiden anders: Schritte 2 bis 6 für diesen Workflow. Ist nur der Commit neuer und die Version in n8n gleich, ist der Quelltext weiter als n8n: in der Tabelle „Stand in n8n: Abgleich mit dem Quelltext“ mit den Commits als Ergebnis „Quelltext weiter als n8n“ eintragen und prüfen, dass ein Ticket die Übernahme nennt (Beispiel: zweiter Abgleich vom 2026-12-10, Mail senden, Follow-up-Sequenz, Tagesbericht).
 
 ## Kontrolle danach
 

@@ -1,9 +1,10 @@
-# Runbook: Dashboard „Kommandozentrale“ (Stufe 1)
+# Runbook: Dashboard „Kommandozentrale“ (Voice Control, Stufen 1 bis 3)
 
 - **Stand:** 2026-12-01, 23:00 CET. Das Dashboard läuft auf `https://vc.activi.io` (erster Deploy durch den Owner am 2026-12-01, 22:51 CET, Version `15526c77`). Dieses Runbook wurde dabei einmal ausgeführt; Abweichungen sind eingearbeitet.
 - **Adresse:** `https://vc.activi.io` (Entscheidung des Owners im Chat, 2026-12-01, 22:38 CET).
-- **Freigabe:** Deploy nur nach „bestätige“ des Owners (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
+- **Freigabe:** Deploy nur nach „bestätige“ des Owners oder von Adel (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
 - **Code und Hintergründe:** [`dashboard/README.md`](../../dashboard/README.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
+- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: 2026-12-10 von `main` `9a4c3a7`, Version `5f24a680-abe9-4344-be87-86327535f91c`, ohne `AIRTABLE_WRITE_TOKEN` (Kommentar in #221). Die Seiten (#222) sind danach gemergt und nicht deployt. Der Stand in Cloudflare selbst ist hier nicht gelesen (2026-12-10, #315).
 
 ## Auslöser
 
@@ -126,7 +127,7 @@ Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das For
 
 ## Seiten je Bereich (Issue #222)
 
-Stand 2026-12-10: im Repo, noch nicht deployt. Deploy wie unter „Neue Version“, erst nach „bestätige“ des Owners.
+Stand 2026-12-10: im Repo, noch nicht deployt. Deploy wie unter „Neue Version“, erst nach „bestätige“ des Owners oder von Adel.
 
 Seit #222 hat das Dashboard fünf Seiten: Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln` und `Quell-Läufe`.
 
@@ -231,7 +232,7 @@ Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api
 npx wrangler rollback            # vorherige Version wieder aktiv
 ```
 
-Das Dashboard schreibt nirgends. Ein Ausfall oder Rollback hat keine Wirkung auf Anrufe, n8n oder Airtable. Ganz abschalten: Worker im Cloudflare-Dashboard deaktivieren und den Airtable-Token widerrufen.
+Geschrieben wird nur über die Karte „Steuerung“ und nur mit `AIRTABLE_WRITE_TOKEN` (Stufe 3). Ein Ausfall oder Rollback des Dashboards ändert an Anrufen, n8n und Airtable nichts; was über die Schalter schon geschrieben ist, bleibt in Airtable stehen und steht im Fehler-Log. Rollback auf eine Version vor #221 entfernt die Schalter. Ganz abschalten: Worker im Cloudflare-Dashboard deaktivieren und beide Airtable-Tokens widerrufen (Lese-Token und `AIRTABLE_WRITE_TOKEN`).
 
 ## Eskalation
 

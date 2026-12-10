@@ -47,6 +47,7 @@ docs/analysis.md     Verifizierung, Lücken, Risiken
 docs/adr/            Architecture Decision Records (NNNN-titel.md)
 docs/agent-pack/     Fachliche Aufgabe
 docs/technik/        Technische Doku für Neue: Überblick, Datenmodell, Workflows, Verträge, Agent, Kampagnen, Betrieb; beschreibt den Quelltext (#236)
+docs/handbuch/       Handbuch für Nutzer: Kampagnen, Voice Control, Alerts und Tagesbericht, Leads und DNC, Fehlerfälle; Bildschirmfotos mit fiktiven Daten (#237)
 docs/kampagnen/      Aufnahme einer neuen Kampagne (Checkliste, Vorlage, Schema; #244) und Plan für die Pakete für AI-Agents (#239)
 docs/lead-intelligence/  Lead-Beschaffung: Entwurf, Datenvertrag, Backlog, TheirStack-Skills (ADR-0015, ADR-0030)
 docs/runbooks/       Betrieb: Kill-Switch, Deploy, Rollback, Incidents, Inbound, Dashboard, Stripe-Test, Kampagnen-Verwaltung, Kampagnen-Betrieb, Backup und Wiederherstellung, n8n-Abgleich, Airtable-API-Verbrauch, Kosten und Budget (Liste: docs/runbooks/README.md)
@@ -68,6 +69,7 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 
 - Gearbeitet wird in den Stufen aus `docs/PLAN.md`. Eine Stufe beginnt erst nach explizitem **„bestätige“** des Owners.
 - **Ohne Freigabe nie:** Deploy auf LiveKit Cloud, Deploy des Dashboards auf Cloudflare, Aktivieren eines n8n-Workflows, echte Anrufe an externe Nummern, Stripe-Live-Modus, Schreiben in Produktions-Airtable, Löschen von Daten, Force-Push.
+- **Freigaben von Adel:** Ein „bestätige“ von Adel gilt wie das des Owners, für Stufen und für alle Schritte der Liste „Ohne Freigabe nie“ (Entscheidung Denis, Chat, 2026-12-10, 21:29 Uhr). Das betrifft Freigaben; Entscheidungen über Geschäftsregeln, Preise, Rechtsgrundlagen und Prompting bleiben beim Owner.
 - Technisch durchgesetzt für Claude Code über [`.claude/settings.json`](.claude/settings.json): `deny` sperrt `.env`-Lesen, Force-Push und `lk agent delete`; `ask` erzwingt eine Rückfrage vor `git push`, `lk agent create/deploy/update-secrets/rollback/simulate`, `lk dispatch` und schreibenden n8n-/Airtable-MCP-Tools. Gilt nicht in Cloud-Threads innerhalb eines claude.ai-Projekts – dort gilt nur dieser Text.
 - Unklare Anforderung, Ownership oder Erfolgskriterien → **fragen und warten**. Keine Geschäftsregeln, Preise, Paketinhalte, Rufnummern, Rechtsgrundlagen oder Umgebungswerte erfinden.
 
