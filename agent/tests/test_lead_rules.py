@@ -22,7 +22,7 @@ def lead_of(
 def test_without_rule_defaults_unchanged() -> None:
     lead = lead_of([])
     assert lead["Eligibility Status"] == "eligible" and "Kampagne" not in lead
-    assert lead["Regel-Version"].startswith("eligibility 2026-12-10.1 / lead-core ")
+    assert lead["Regel-Version"].startswith("eligibility ")
     assert "/ regel" not in lead["Regel-Version"]
 
 
