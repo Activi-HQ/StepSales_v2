@@ -76,7 +76,9 @@ def test_norm_domain_ignores_job_boards() -> None:
         ("", ""),
         # #299 (A): ein Umlaut zählt einfach; Ortsname allein macht Englisch nicht deutsch.
         ("Engineer for München team", "en"),
-        ("Büro", "de"),
+        ("Büro", ""),
+        ("Engineer Düsseldorf", ""),
+        ("Büro und Verwaltung", "de"),
         ("Manager, Standort Köln", "en"),
     ],
 )
