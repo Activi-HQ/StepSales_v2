@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import pytest
@@ -230,3 +231,30 @@ def test_recheck_after_call_ignores_expiry_and_update_errors_continue(src: str) 
     assert "IS_AFTER" not in block and "{Reserviert bis})" in block
     mark = src[src.index("name: 'Mark call failed'") :][:400]
     assert "onError: 'continueRegularOutput'" in mark
+
+
+def test_groups_as_read_from_n8n(src: str) -> None:
+    # #334: Die drei Gruppen wurden am 2026-12-10 aus n8n gelesen (xuCd3R8o3PcI3Rjp, Version
+    # f17c95fd…) und stehen seitdem auch im Quelltext. Der Test liest n8n nicht (Exporte gehören
+    # nicht ins Repo); den Vergleich mit n8n macht scripts/compare_export.mjs.
+    chain = "".join(src[src.index("export default") :].split())
+    wired, *blocks = chain.split(".group(")
+    names = [b.split("'")[1] for b in blocks]
+    assert len(names) == len(set(names)), "Gruppenname doppelt"
+    groups = {b.split("'")[1]: b.split("[")[1].split("]")[0].split(",") for b in blocks}
+    assert groups == {
+        "Echtheit": ["hashBody", "checkEvent", "verifyJwt", "checkSig"],
+        "Prüfen": [
+            "grace", "findLead", "findCall", "decide", "recheckCall", "recheckLead", "confirmFresh",
+        ],
+        "Freigeben": [
+            "callPayload", "hasCall", "updateCall", "recheckAfterCall", "afterCall", "isReserved",
+            "leadPayload", "updateLead", "refill", "alertPayload", "writeAlert",
+        ],
+    }  # fmt: skip
+    # Jeder Node der Verdrahtung außer Webhook und Notiz steht in genau einer Gruppe:
+    # Ein neuer Node ohne Gruppe lässt den Test fehlschlagen.
+    members = [m for g in groups.values() for m in g]
+    assert len(members) == len(set(members))
+    wired_nodes = set(re.findall(r"\.(?:add|to|onTrue|onFalse)\((\w+)", wired))
+    assert wired_nodes - {"hook", "note"} == set(members)
