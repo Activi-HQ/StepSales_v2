@@ -4,6 +4,8 @@ Bettet lib/lead-core.js (als PRE), config/sources.json und die Suchbegriffe aus
 config/berufsfilter.json ein; für den Nachtrag zusätzlich lib/backfill-core.js, für den
 TheirStack-Abruf lib/theirstack-core.js und aus config/theirstack.json die Sucheinstellungen
 und die Empfänger freier Credits (nicht die Startwerte: die Regeln stehen in Airtable).
+Für den Kampagnen-Import (#245) lib/kampagnen-import-core.js, das Schema der Aufnahme-Datei
+(docs/kampagnen/kampagne.schema.json) und die Auswahlwerte aus airtable/schema.json.
 Aufruf: python n8n/workflows/scripts/gen_lead_quellen.py
 """
 
@@ -13,6 +15,14 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parents[1]
+# Auswahlfelder, deren Werte der Kampagnen-Import vor dem Schreiben prüft: Schlüssel im Code-Node
+# -> (Tabelle, Feld) in airtable/schema.json.
+KI_CHOICE_FIELDS = {
+    "quellen": ("Lead-Regeln", "Quellen"),
+    "einsatz": ("Leitfäden", "Einsatz"),
+    "kanal_art": ("Aktionen", "Kanal-Art"),
+}
 
 
 def _template_escape(text: str) -> str:
@@ -29,8 +39,43 @@ def terms() -> list[str]:
     return out
 
 
+def kampagne_schema() -> dict:
+    path = REPO / "docs" / "kampagnen" / "kampagne.schema.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def ki_choices() -> dict[str, list[str]]:
+    schema = json.loads((REPO / "airtable" / "schema.json").read_text(encoding="utf-8"))
+    fields = {(t["name"], f["name"]): f for t in schema["tables"] for f in t["fields"]}
+    return {key: list(fields[ref]["choices"]) for key, ref in KI_CHOICE_FIELDS.items()}
+
+
+def _kampagnen_import(out: str) -> str:
+    """Bettet Bibliothek, Schema und Auswahlwerte für „Kampagnen-Import“ ein (#245).
+
+    Das Schema wird unverändert eingebettet: Die Prüfung im Workflow kann so nicht von der Datei
+    abweichen, ohne dass der Test „generierte Datei aktuell“ fehlschlägt.
+    """
+    import re
+
+    lib = (ROOT / "src" / "lib" / "kampagnen-import-core.js").read_text(encoding="utf-8")
+    lib = lib.replace("\r\n", "\n")
+    out = out.replace("__KILIB__", _template_escape(lib.rstrip("\n")))
+    schema = json.dumps(kampagne_schema(), ensure_ascii=False)
+    out = out.replace("__KAMPAGNE_SCHEMA__", _template_escape(schema))
+    choices = json.dumps(ki_choices(), ensure_ascii=False)
+    out = out.replace("__KI_CHOICES__", _template_escape(choices))
+    left = sorted(set(re.findall(r"__[A-Z][A-Z_]*__", out)))
+    if left:
+        raise ValueError(f"Platzhalter nicht ersetzt in kampagnen-import: {', '.join(left)}")
+    return out
+
+
 def render(sources: dict | None = None, template: str = "lead-quellen") -> str:
     tpl = (ROOT / "templates" / f"{template}.template.ts").read_text(encoding="utf-8")
+    if "__KILIB__" in tpl:
+        # Der Kampagnen-Import braucht weder lead-core noch Quellen oder Sperrliste.
+        return _kampagnen_import(tpl)
     lib = (ROOT / "src" / "lib" / "lead-core.js").read_text(encoding="utf-8").replace("\r\n", "\n")
     if sources is None:
         sources = json.loads((ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
@@ -73,6 +118,7 @@ if __name__ == "__main__":
         "leads-aus-firmen",
         "anzeigentext-nachtragen",
         "lead-quellen-theirstack",
+        "kampagnen-import",
     ):
         target = ROOT / "src" / f"{name}.ts"
         target.write_text(render(template=name), encoding="utf-8", newline="\n")

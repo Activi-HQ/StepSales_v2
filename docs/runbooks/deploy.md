@@ -56,7 +56,7 @@ Der Web-Test ist davon nicht betroffen: Er nutzt den Entwurf von Kampagne 1 aus 
 
 ## Voraussetzungen
 
-- LiveKit CLI ≥ 2.20 (`lk --version`), Projekt verbunden: `lk cloud auth` (Browser) oder `lk project add <name> --url … --api-key … --api-secret … --default`.
+- LiveKit CLI ≥ 2.20 (`lk --version`), Projekt verbunden: `lk cloud auth` (Browser) oder `lk project add <name> --url … --api-key … --api-secret … --default`. Die Mindestversion 2.20 stammt von vor dem 2026-12-10 und ist für Deploy-Befehle nicht neu gegen die LiveKit-Doku geprüft (in der Sitzung zu #315 war die Doku nicht erreichbar): **offen**. Für die Session-Auswertung gilt ab 3.0.0 (nächster Punkt); wer beides nutzt, braucht also mindestens 3.0.0.
 - Transkripte und Session-Daten lesen (Coach, [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md)): laut LiveKit-Doku „LiveKit CLI › Authentication“ und „Session analytics“ (gelesen 2026-12-10) nur mit Anmeldung als Nutzer (`lk cloud auth`, gilt 30 Tage) und CLI ab 3.0.0, nicht mit einem API-Schlüssel. Ab 3.0.0 ist die Anmeldung als Nutzer der Standard; für einen API-Schlüssel `--legacy-auth` oder `LIVEKIT_LEGACY_AUTH=1`. Welche CLI-Version lokal installiert ist, ist hier nicht geprüft.
 - Befehle im Ordner `agent/`. `LIVEKIT_URL`, `LIVEKIT_API_KEY` und `LIVEKIT_API_SECRET` setzt LiveKit Cloud im Container selbst (docs.livekit.io/deploy/agents/builds/).
 - Secrets nie ins Repo: Secrets-Datei außerhalb des Repos anlegen (`umask 077`) und nach dem Deploy löschen.
