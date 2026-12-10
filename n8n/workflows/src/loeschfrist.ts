@@ -267,4 +267,5 @@ export default workflow('stepsales-loeschfrist', 'StepSales – Löschfrist Lead
   .to(split)
   .add(split)
   .to(updateLeads)
-  .add(note);
+  .add(note)
+  .group('Löschfrist', [loadConfig, findLeads, findAds, plan, logRun, isActive, splitAds, hasAds, updateAds, split, updateLeads], { description: 'Fällige Leads und ihre TheirStack-Anzeigen planen, loggen; nur bei loeschung_aktiv=true leeren, erst Anzeige, dann Lead.' });
