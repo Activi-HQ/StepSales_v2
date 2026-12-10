@@ -642,24 +642,31 @@ const SIZE_IN_TEXT = new RegExp('(?:^|[^\\\\d.,])(\\\\d{1,3}(?:' + THOUSANDS_SEP
 const SIZE_OF_OTHERS = /(kunden|kundinnen|mandanten|klienten|auftraggeber|patienten|bewohner)[^.\\n]{0,40}$/i;
 const SIZE_IS_YEAR = /(seit|jahr|jahre|gegr(?:ü|ue)ndet)\\s*$/i;
 
-// Removes <script> and <style> blocks with their content: only text a reader of the ad sees may
-// yield a phone number, a contact or an e-mail address (Graphify, PR #344). As in a browser, a block
-// ends only at its own closing tag ("</scriptx>" does not end it), and a block that is never closed
-// hides the rest of the text: rather too little text than a hidden address as contact.
+// Removes what a reader of the ad never sees: HTML comments and <script>/<style> blocks with their
+// content. Only visible text may yield a phone number, a contact or an e-mail address (Graphify,
+// PR #344). As in a browser, a block ends only at its own closing tag ("</scriptx>" does not end it),
+// "<script>" inside a comment opens no block, and a comment or block that is never closed hides the
+// rest of the text: rather too little text than a hidden address as contact.
 // Positions are taken from the text itself, never from a lower-cased copy ("İ" changes its length
 // there). One pass, no nested quantifiers.
 function dropHiddenBlocks(html) {
   const s = String(html == null ? '' : html);
-  const open = /<(script|style)(?![a-z0-9-])/gi;
+  const open = /<!--|<(script|style)(?![a-z0-9-])/gi;
   const closers = { script: /<\\/script(?![a-z0-9-])/gi, style: /<\\/style(?![a-z0-9-])/gi };
   let out = '';
   let from = 0;
   let m;
   while ((m = open.exec(s))) {
     out += s.slice(from, m.index);
-    const closer = closers[m[1].toLowerCase()];
-    closer.lastIndex = open.lastIndex;
-    const end = closer.exec(s) ? s.indexOf('>', closer.lastIndex) : -1;
+    let end;
+    if (!m[1]) {
+      const close = s.indexOf('-->', open.lastIndex);
+      end = close < 0 ? -1 : close + 2;
+    } else {
+      const closer = closers[m[1].toLowerCase()];
+      closer.lastIndex = open.lastIndex;
+      end = closer.exec(s) ? s.indexOf('>', closer.lastIndex) : -1;
+    }
     if (end < 0) return out;
     from = end + 1;
     open.lastIndex = from;
@@ -690,10 +697,11 @@ function phonesInText(text) {
 // File names like "logo@2x.png" are not addresses.
 // The part before the @ may carry letters of any script ("müller@…") and has at most 64 characters;
 // it must not continue to the left, so an address is never stored shortened there. On the right the
-// address ends with the last letter of its ending (an ending has letters only): "max@firma.de-Team"
-// gives "max@firma.de". A boundary on the right would drop such addresses altogether. The length
+// address ends with the last letter of its ending (an ending has letters only, or the punycode
+// form "xn--…"): "max@firma.de-Team" gives "max@firma.de". A boundary on the right would drop such
+// addresses altogether. The length
 // limits and the look-behind also keep the search linear on long text without spaces (Graphify, PR #344).
-const EMAIL_IN_TEXT = /(?<![\\p{L}\\p{N}._%+-])[\\p{L}\\p{N}][\\p{L}\\p{N}._%+-]{0,63}@(?:[\\p{L}\\p{N}-]{1,63}\\.)+[a-z]{2,24}/giu;
+const EMAIL_IN_TEXT = /(?<![\\p{L}\\p{N}._%+-])[\\p{L}\\p{N}][\\p{L}\\p{N}._%+-]{0,63}@(?:[\\p{L}\\p{N}-]{1,63}\\.)+(?:xn--[a-z0-9]{2,59}|[a-z]{2,24})/giu;
 const EMAIL_FILE_ENDING = /\\.(png|jpe?g|gif|svg|webp|bmp|ico|pdf)$/;
 // Addresses that take no offer: automatic senders and the data protection contact.
 const EMAIL_NO_CONTACT = /^(no-?reply|do-?not-?reply|datenschutz[a-z0-9._-]*|dsb|privacy)@/;
@@ -845,8 +853,9 @@ function mapApifyItem(source, o) {
 // by TheirStack (webhook job.new, read 2026-12-10): source_url = the URL TheirStack read the ad
 // from, url = URL of the job post, final_url = the ad on the company's career page.
 // #306 (owner decision 2026-12-10): when TheirStack read the ad on a site that is no permitted portal
-// (an aggregator) but the job post itself stands on a permitted portal, the ad counts for that portal
-// and its URL there is stored. A permitted portal in source_url always wins.
+// (an aggregator, or any other site) but the job post itself stands on a permitted portal, the ad
+// counts for that portal and its URL there is stored: what decides is where the ad stands, not
+// what kind of site it was found on. A permitted portal in source_url always wins.
 
 // TheirStack often reports too few employees; a number below this counts as unknown (owner
 // decision 2026-12-10). Only "above SIZE_MAX" excludes. Size hints from other sources keep 10–249.

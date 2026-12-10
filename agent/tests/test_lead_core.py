@@ -807,6 +807,9 @@ TS_AGGREGATOR = "https://jobs.sammelportal.example.com/anzeige/TEST-1"
         ("Mail an max@test-firma.example.com-Team", ["max@test-firma.example.com"]),
         ("Bewerbung: jobs@test-firma.example.com_2026", ["jobs@test-firma.example.com"]),
         ("Kontakt (jobs@test-firma.example.com)/Telefon", ["jobs@test-firma.example.com"]),
+        # Endung in Punycode-Schreibweise: ganz, nicht bei „xn“ abgeschnitten (4. Prüfung)
+        ("Kontakt: info@test-firma.xn--p1ai.", ["info@test-firma.xn--p1ai"]),
+        ("Kontakt: info@test-firma.xn--80asehdb", ["info@test-firma.xn--80asehdb"]),
     ],
 )
 def test_emails_in_text(text: str, emails: list[str]) -> None:
@@ -932,6 +935,32 @@ def test_strip_html_keeps_text_that_only_mentions_script() -> None:
     ],
 )
 def test_strip_html_hides_the_rest_after_a_block_that_is_never_closed(html: str) -> None:
+    text = call(f"stripHtml({js(html)})")
+    assert "Hallo" in text and "versteckt" not in text
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        # „<script>“ in einem Kommentar ist kein Block (Graphify, PR #344, 4. Prüfung)
+        "<p>Hallo</p><!-- <script> --><p>Welt</p>",
+        "<p>Hallo</p><!-- <style> alt --><p>Welt</p>",
+        # ein „>“ im Kommentar beendet ihn nicht
+        "<p>Hallo</p><!-- versteckt > auch versteckt --><p>Welt</p>",
+        # Kommentar aus einer Textverarbeitung mit style-Block
+        "<p>Hallo</p><!--[if gte mso 9]><style>p { versteckt }</style><![endif]--><p>Welt</p>",
+        # ein Kommentar-Anfang im script-Block gehört zum Block
+        "<p>Hallo</p><script><!-- versteckt --> auch versteckt</script><p>Welt</p>",
+    ],
+)
+def test_strip_html_drops_comments_and_reads_no_blocks_in_them(html: str) -> None:
+    text = call(f"stripHtml({js(html)})")
+    assert "Hallo" in text and "Welt" in text
+    assert "versteckt" not in text and "script" not in text and "-->" not in text
+
+
+def test_strip_html_hides_the_rest_after_a_comment_that_is_never_closed() -> None:
+    html = "<p>Hallo</p><!-- offen <p>versteckt@test.example.com</p>"
     text = call(f"stripHtml({js(html)})")
     assert "Hallo" in text and "versteckt" not in text
 
