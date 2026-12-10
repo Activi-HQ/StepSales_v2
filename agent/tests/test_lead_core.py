@@ -808,15 +808,20 @@ def test_emails_in_text(text: str, emails: list[str]) -> None:
 
 
 def test_emails_in_text_stays_fast_on_long_unbroken_text() -> None:
-    """Graphify (PR #344): ein langer Text ohne Leerzeichen darf den Lauf nicht aufhalten."""
-    blob = "a" * 60000
+    """Graphify (PR #344): ein langer Text ohne Leerzeichen darf den Lauf nicht aufhalten.
+
+    Die Grenze ist bewusst weit: Die Suche braucht für diesen Text wenige Millisekunden, die
+    frühere Fassung (jede Stelle neu von vorn) brauchte dafür über 30 Sekunden. Eine langsame
+    oder belastete Maschine lässt den Test deshalb nicht scheitern.
+    """
+    blob = "a" * 200000
     res = call(
         f"(() => {{ const t = {js(blob)} + ' personal@test.example.com ' + {js(blob)};"
         " const t0 = Date.now(); const found = emailsInText(t);"
         " return { found, ms: Date.now() - t0 }; })()"
     )
     assert res["found"] == ["personal@test.example.com"]
-    assert res["ms"] < 500, res["ms"]
+    assert res["ms"] < 5000, res["ms"]
 
 
 def test_theirstack_email_with_umlaut_is_stored_whole() -> None:
@@ -908,10 +913,46 @@ def test_strip_html_keeps_text_that_only_mentions_script() -> None:
     assert "JavaScript" in text and "Style-Guides" in text
 
 
-def test_strip_html_keeps_the_text_after_a_block_that_is_never_closed() -> None:
-    """Ein Text, der „<script>“ nur nennt, darf nicht ab dieser Stelle verloren gehen."""
-    text = call("stripHtml(" + js("Sie kennen <script> und <style>? Dann bewerben Sie sich.") + ")")
-    assert "Sie kennen" in text and "Dann bewerben Sie sich." in text
+@pytest.mark.parametrize(
+    "html",
+    [
+        # nie geschlossen: wie im Browser ist der Rest versteckt
+        "<p>Hallo</p><script>versteckt@test.example.com",
+        # „</scriptx>“ schließt den Block nicht (Graphify, PR #344, zweite Prüfung)
+        "<p>Hallo</p><script>versteckt@test.example.com</scriptx><p>auch versteckt</p>",
+        "<p>Hallo</p><style>versteckt@test.example.com</style-x>",
+        # das „>“ des Endes fehlt
+        "<p>Hallo</p><script>versteckt@test.example.com</script",
+    ],
+)
+def test_strip_html_hides_the_rest_after_a_block_that_is_never_closed(html: str) -> None:
+    text = call(f"stripHtml({js(html)})")
+    assert "Hallo" in text and "versteckt" not in text
+
+
+def test_strip_html_wrong_closer_does_not_end_the_block() -> None:
+    html = "<script>eins@test.example.com</scriptx>zwei@test.example.com</script><p>Welt</p>"
+    text = call(f"stripHtml({js(html)})")
+    assert "Welt" in text and "eins" not in text and "zwei" not in text
+
+
+def test_strip_html_other_tags_starting_like_script_or_style_stay() -> None:
+    html = "<p>Hallo</p><styled-box>sichtbar</styled-box><scripts>auch sichtbar</scripts>"
+    text = call(f"stripHtml({js(html)})")
+    assert "sichtbar" in text and "auch sichtbar" in text
+
+
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        # „İ“ wird klein geschrieben zwei Zeichen lang; die Schnittstellen dürfen nicht wandern.
+        ("İ<script>versteckt@test.example.com</script>Tel sichtbar", "İTel sichtbar"),
+        ("İİİ<STYLE>x</STYLE>A<script>y</script>B", "İİİAB"),
+    ],
+)
+def test_strip_html_cuts_at_the_right_place_after_special_letters(html: str, expected: str) -> None:
+    """Graphify (PR #344, zweite Prüfung)."""
+    assert call(f"stripHtml({js(html)})") == expected
 
 
 def test_theirstack_email_in_hidden_html_is_never_the_contact() -> None:

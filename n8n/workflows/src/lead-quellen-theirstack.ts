@@ -586,24 +586,24 @@ const SIZE_OF_OTHERS = /(kunden|kundinnen|mandanten|klienten|auftraggeber|patien
 const SIZE_IS_YEAR = /(seit|jahr|jahre|gegr(?:ü|ue)ndet)\\s*$/i;
 
 // Removes <script> and <style> blocks with their content: only text a reader of the ad sees may
-// yield a phone number, a contact or an e-mail address (Graphify, PR #344). A block that is never
-// closed is left as it is: an ad that only mentions "<script>" must not lose the text after it.
-// One pass, no nested quantifiers.
+// yield a phone number, a contact or an e-mail address (Graphify, PR #344). As in a browser, a block
+// ends only at its own closing tag ("</scriptx>" does not end it), and a block that is never closed
+// hides the rest of the text: rather too little text than a hidden address as contact.
+// Positions are taken from the text itself, never from a lower-cased copy ("İ" changes its length
+// there). One pass, no nested quantifiers.
 function dropHiddenBlocks(html) {
   const s = String(html == null ? '' : html);
-  const lower = s.toLowerCase();
-  const open = /<(script|style)(?![a-z0-9-])/g;
-  const unclosed = {};
+  const open = /<(script|style)(?![a-z0-9-])/gi;
+  const closers = { script: /<\\/script(?![a-z0-9-])/gi, style: /<\\/style(?![a-z0-9-])/gi };
   let out = '';
   let from = 0;
   let m;
-  while ((m = open.exec(lower))) {
-    const tag = m[1];
-    if (unclosed[tag]) continue;
-    const close = lower.indexOf('</' + tag, open.lastIndex);
-    const end = close < 0 ? -1 : lower.indexOf('>', close);
-    if (end < 0) { unclosed[tag] = true; continue; }
+  while ((m = open.exec(s))) {
     out += s.slice(from, m.index);
+    const closer = closers[m[1].toLowerCase()];
+    closer.lastIndex = open.lastIndex;
+    const end = closer.exec(s) ? s.indexOf('>', closer.lastIndex) : -1;
+    if (end < 0) return out;
     from = end + 1;
     open.lastIndex = from;
   }
