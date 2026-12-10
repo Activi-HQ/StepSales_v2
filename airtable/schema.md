@@ -405,7 +405,6 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 | rechnung_position | Multiposting Stellenanzeige laut Angebot (gesetzt 2026-12-03, #66) | Positionstext der Rechnung |
 | callback_overdue_minutes | 30 (Standard im Code, min. 5) | Ab so vielen Minuten Verspätung ohne Wählversuch schreibt der Ergebnisabgleich einen Fehler-Log-Eintrag (#60) |
 | retry_min_gap_minutes | 90 (Standard im Code) | Mindestabstand zwischen den zwei Versuchen eines Tages |
-| retry_wave_size, retry_wave_pause_days, retry_wave2_gap_days | 3, 7, 2 | Alte Wellen-Regel; im Quelltext (`n8n/workflows/src/`, `agent/`, `dashboard/`) nicht mehr gelesen; Dispatcher und Agent-Tools in n8n entsprechen dem seit 2026-12-02. Die Zeilen stehen noch in Airtable |
 | max_parallel_calls | 1 | Gleichzeitige Anrufe (Wunsch). Wirksam ist höchstens `max_parallel_hard_limit` ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
 | max_parallel_hard_limit | 3 (Standard im Code, Schlüssel am 2026-12-02 nicht in Airtable) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Dispatcher in n8n gelesen seit 2026-12-02 |
 | loeschfrist_nicht_kunde_monate | 60 (gesetzt 2026-12-08, Platzhalter wie #153; leer → 60) | Monate bis zum Leeren der Personendaten von Leads ohne Kauf, 1–120 (#154, ADR-0026) |
@@ -442,9 +441,9 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 
 Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_seconds`, Anrufzeiten sind **Startannahmen** von Claude und jederzeit in Airtable änderbar.
 
-### Stand in Airtable (gelesen 2026-12-10, 01:18 Uhr MEZ, Issue #218)
+### Stand in Airtable (gelesen 2026-12-10, 12:12 Uhr MEZ, Issue #218)
 
-`Config` hat 61 Einträge. Die Workflows lesen 58 Schlüssel; alle 58 stehen in Airtable.
+`Config` hat 58 Einträge. Die Workflows lesen 58 Schlüssel; alle 58 stehen in Airtable, und kein weiterer Eintrag ist übrig.
 
 **Angelegt am 2026-12-10, 01:15 Uhr MEZ (17, Freigabe von Denis im Chat, 01:13 Uhr).** Bis dahin galt nur der Standard im Code. Eingetragen ist genau dieser Standard, damit sich nichts ändert; `sperrtage` und `alarm_email` sind wie bisher leer:
 
@@ -468,7 +467,7 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 | onboarding_reminder_days | 3 | Nach Zahlung |
 | onboarding_warn_days | 7 | Nach Zahlung |
 
-**In Airtable, aber von keinem Workflow mehr gelesen (3):** `retry_wave_size`, `retry_wave_pause_days`, `retry_wave2_gap_days` (alte Wellen-Regel, ersetzt durch ADR-0016). Sie stehen noch in Airtable; entfernt wird erst nach einer eigenen Bestätigung von Denis (#218).
+**Entfernt am 2026-12-10, 12:12 Uhr MEZ (3, Bestätigung von Denis im Chat, 12:11 Uhr):** `retry_wave_size` (Wert 3), `retry_wave_pause_days` (7), `retry_wave2_gap_days` (2). Sie gehörten zur alten Wellen-Regel, die [ADR-0016](../docs/adr/0016-wiederwahl-bei-nichterreichen.md) ersetzt hat. Vor dem Löschen geprüft: kein Treffer für `retry_wave` im Quelltext (`n8n/workflows/src/`, `agent/`, `dashboard/`) und in keinem der 18 StepSales-Workflows in n8n (gelesen am selben Tag, 12:07 bis 12:12 Uhr). Am Verhalten ändert das Löschen nichts.
 
 `agent/tests/test_config_keys.py` prüft, dass jeder Schlüssel, den ein Workflow liest, in der Tabelle oben steht.
 
@@ -485,6 +484,4 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 - Paketinhalte (#8), Anzeigenummer (#9), Mail-Signatur/Impressum, Löschfrist Transkripte (#4).
 - Feld für bisherige Kanäle/Portale des Kunden fehlt (`qualify_lead.current_channels` wird derzeit ignoriert).
 - Inhalte der Abfrageliste (#72).
-- Config-Schlüssel `max_parallel_hard_limit` ist nicht angelegt; ohne ihn gilt die Obergrenze 3 (#59). Anlegen nur, wenn ein anderer Wert gewünscht ist.
-- Die Zeilen `retry_wave_size`, `retry_wave_pause_days` und `retry_wave2_gap_days` in `Config` liest der Quelltext nicht mehr. Löschen nur mit Freigabe des Owners.
 - Airtable-Token für n8n: Owner legt einen Personal Access Token mit Zugriff nur auf diese Base an und hinterlegt ihn als n8n-Credential (Stufe 3).
