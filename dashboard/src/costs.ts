@@ -241,7 +241,8 @@ export function buildBudget(input: BudgetInput): Budget {
     items: PROVIDERS.map(({ provider, unit, source }) => {
       const budget = configNumber(input.config[BUDGET_KEYS[provider]]);
       const value = used[provider] === null ? null : round(used[provider] as number, 2);
-      return { provider, unit, source, used: value, budget, ...budgetLevel(value, budget, thresholds), incomplete: value !== null && incomplete[provider] };
+      // Stufe aus dem ungerundeten Wert: 0,5951 von 1 bleibt unter 60 %, angezeigt wird gerundet.
+      return { provider, unit, source, used: value, budget, ...budgetLevel(used[provider], budget, thresholds), incomplete: value !== null && incomplete[provider] };
     }),
   };
 }

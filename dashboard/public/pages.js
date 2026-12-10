@@ -268,7 +268,7 @@ function costRows(costs, runsReadable = true) {
   return [
     [t('cost.row.calls'), callText],
     [t('cost.row.leads'), !runsReadable ? t('cost.runsUnreadable')
-      : leadParts.length ? leadParts.join(' · ') + (leads.incomplete ? ` ${t('budget.incomplete')}` : '') : t('cost.noRuns')],
+      : (leadParts.length ? leadParts.join(' · ') : t('cost.noRuns')) + (leads.incomplete ? ` ${t('budget.incomplete')}` : '')],
   ];
 }
 

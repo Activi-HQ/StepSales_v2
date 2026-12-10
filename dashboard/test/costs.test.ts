@@ -176,3 +176,13 @@ test('Kosten je Lead: Lauf ohne Wert macht die Summe unvollständig; Budget 0 gi
   assert.equal(leadCosts([{ provider: 'theirstack', costUsd: null, creditsUsed: 10 }], 1).incomplete, false);
   assert.deepEqual(budgetLevel(5, 0, [60, 85]), { percent: null, level: 'no_budget' });
 });
+
+test('Budgetstufe aus dem ungerundeten Verbrauch: knapp unter 60 % bleibt ok', () => {
+  // 59,51 Minuten × 0,01 USD = 0,5951 USD von 1 USD; gerundet angezeigt 0,6.
+  const b = buildBudget({
+    config: { [RATE_KEYS.livekit]: '0.01', [BUDGET_KEYS.livekit]: '1' }, calls: [{ start: '2026-12-09T10:00:00.000Z', durationSec: 3570.6 }],
+    runs: [], payments: [], now: NOW, timezone: TZ, partial: false,
+  });
+  const lk = b.items.find((i) => i.provider === 'livekit');
+  assert.deepEqual([lk?.used, lk?.percent, lk?.level], [0.6, 59, 'ok']);
+});
