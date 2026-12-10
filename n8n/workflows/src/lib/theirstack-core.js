@@ -2,7 +2,7 @@
 // Needs lib/lead-core.js pasted before it (cleanText, arr, SOURCES, SIZE_MAX, PHONE_IN_TEXT).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-10.2';
+const THEIRSTACK_CORE_VERSION = '2026-12-10.3';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -83,6 +83,9 @@ function theirStackPots(rules, campaigns, opts) {
     const window = from > 0 ? from + ' bis ' + to + ' Tage' : 'letzte ' + to + ' Tage';
     fundorte.forEach((f) => {
       const key = campKey + '|' + from + '-' + to + '|' + f;
+      // One rule per campaign, age window and Fundort. Two searches over the same window and
+      // Fundort can deliver the same ad, and every delivery is charged; several search terms
+      // belong into one rule. The second rule is reported, never read.
       if (seen.has(key)) { fail('topf_doppelt:' + key); return; }
       seen.add(key);
       out.pots.push({
@@ -204,13 +207,18 @@ function theirStackJobIds(quellIds) {
 function theirStackRequests(pot, n, knownQuellIds) {
   const want = wholeNumber(n) || 0;
   const ids = theirStackJobIds(knownQuellIds);
-  const stored = new Set(arr(knownQuellIds).map(cleanText).filter((q) => /^ts-\d+$/.test(q)));
-  const out = { requests: [], unsafe_ids: stored.size - ids.length };
+  const unsafe = new Set();
+  arr(knownQuellIds).forEach((q) => {
+    const m = cleanText(q).match(/^ts-0*(\d+)$/);
+    if (m && !Number.isSafeInteger(Number(m[1]))) unsafe.add(m[1]);
+  });
+  const out = { requests: [], unsafe_ids: unsafe.size };
   if (want > THEIRSTACK_PAGE_SIZE * THEIRSTACK_MAX_PAGES) return Object.assign(out, { error: 'mehr_als_eine_suche_liefert' });
   if (want <= 0) return out;
+  // Every body is its own copy: changing one request never changes another or the pot.
   const body = (offset, limit) => {
-    const b = Object.assign({}, pot.filters, { offset, limit });
-    if (ids.length) b.job_id_not = ids;
+    const b = Object.assign(JSON.parse(JSON.stringify(pot.filters)), { offset, limit });
+    if (ids.length) b.job_id_not = ids.slice();
     return b;
   };
   const first = want % THEIRSTACK_PAGE_SIZE;

@@ -617,7 +617,8 @@ Entscheidung des Owners vom 2026-12-10, 13:00 Uhr: Die Regeln stehen in Airtable
 - Je Regel und Fundort ein Topf. Jede Regel teilt ihr Limit gleichmäßig auf ihre Fundorte.
 - Was ein Topf nicht lesen kann, geht nur an die Regeln der Kampagnen aus `umlegen_an_kampagnen`, zu gleichen Teilen, und dort an die Fundorte, die noch Anzeigen haben. Eine andere Kampagne bekommt nichts dazu. Was niemand aufnehmen kann, bleibt ungenutzt.
 - Ist das Budget kleiner als die Summe der Limits, behalten die Regeln ihre Anteile.
-- Eine Regel, die sich nicht eindeutig lesen lässt, ergibt keinen Topf und eine Meldung: keine oder mehrere Kampagnen, kein Alter „bis“, „von“ größer als „bis“, kein Limit, keine Fundorte, unbekannter Fundort, eine Region außer Deutschland, keine Suchbegriffe, doppelter Topf. Fehlt die Zählung zu einem Topf, liest er nichts.
+- Eine Regel, die sich nicht eindeutig lesen lässt, ergibt keinen Topf und eine Meldung: keine oder mehrere Kampagnen, kein Alter „bis“, „von“ größer als „bis“, kein Limit, keine Fundorte, unbekannter Fundort, eine Region außer Deutschland, keine Suchbegriffe, doppelter Topf, Regel ohne Datensatz-Kennung. Fehlt die Zählung zu einem Topf, liest er nichts.
+- Je Kampagne, Altersfenster und Fundort gilt genau eine Regel. Eine zweite Regel für denselben Topf wird gemeldet und nicht gelesen, auch wenn sie andere Suchbegriffe hat: Zwei Suchen über dasselbe Fenster können dieselbe Anzeige liefern, und jede Lieferung kostet. Mehrere Suchbegriffe gehören in dieselbe Regel.
 - Schon gespeicherte Anzeigen gehen als `job_id_not` in jede Abfrage und in jede Zählung. Ein Topf wird mit Versatz gelesen (`offset`, `limit`), lückenlos und ohne Überschneidung: zuerst der Teil, der keine volle Seite füllt, danach volle Seiten zu 25. Grund: Der kostenlose Tarif erlaubt einen Versatz nur unter dem Fünffachen von `limit` (geändert in Teil 2; vorher war ein zweiter Abruf für den Rest vorgesehen).
 
 Mit den Zählungen vom 2026-12-10, 00:29 bis 00:32 Uhr, und 268 Credits rechnet `theirStackBudget` wie am 2026-12-10 um 00:55 Uhr bestätigt: Kampagne 1 liest 45, 4 und 2 Anzeigen, die zwei Fenster von Kampagne 2 lesen 108 und 109 (Test `test_budget_of_the_owner_decision_from_00_31`).
@@ -635,7 +636,7 @@ Mit den Zählungen vom 2026-12-10, 00:29 bis 00:32 Uhr, und 268 Credits rechnet 
 
 **Der Workflow steht nur im Repo. In n8n ist er nicht angelegt, bei TheirStack und in Airtable ist nichts geändert, kein Aufruf ist gelaufen.** Anlegen in n8n, Zähllauf und Schreiblauf brauchen je ein eigenes „bestätige“.
 
-`src/lead-quellen-theirstack.ts` ist **generiert**: Vorlage `templates/lead-quellen-theirstack.template.ts`, Generator `python n8n/workflows/scripts/gen_lead_quellen.py`. Eingebettet sind `lib/lead-core.js`, `lib/theirstack-core.js` (`2026-12-10.2`), die Suchbegriffe, die Sperrliste und aus `config/theirstack.json` nur die Sucheinstellungen und die Empfänger freier Credits. Die Startwerte sind nicht eingebettet: Die Regeln liest der Workflow bei jedem Lauf aus Airtable. Tests: `agent/tests/test_lead_quellen_theirstack.py`.
+`src/lead-quellen-theirstack.ts` ist **generiert**: Vorlage `templates/lead-quellen-theirstack.template.ts`, Generator `python n8n/workflows/scripts/gen_lead_quellen.py`. Eingebettet sind `lib/lead-core.js`, `lib/theirstack-core.js` (`2026-12-10.3`), die Suchbegriffe, die Sperrliste und aus `config/theirstack.json` nur die Sucheinstellungen und die Empfänger freier Credits. Die Startwerte sind nicht eingebettet: Die Regeln liest der Workflow bei jedem Lauf aus Airtable. Tests: `agent/tests/test_lead_quellen_theirstack.py`.
 
 **Ablauf**
 

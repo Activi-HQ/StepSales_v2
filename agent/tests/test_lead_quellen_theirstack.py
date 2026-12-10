@@ -431,3 +431,20 @@ def test_overview_warns_when_something_does_not_add_up(
 ) -> None:
     o = overview(after, uploads)
     assert o["Stufe"] == "warn" and needle in o["Meldung"]
+
+
+def test_other_workflows_generate_without_the_theirstack_files(tmp_path: Any) -> None:
+    # Graphify, #287: Die drei bestehenden Workflows dürfen nicht an TheirStack-Dateien hängen.
+    import shutil
+
+    root = tmp_path / "workflows"
+    for part in ("templates", "config", "src/lib"):
+        shutil.copytree(N8N_DIR / part, root / part)
+    (root / "src" / "lib" / "theirstack-core.js").unlink()
+    (root / "config" / "theirstack.json").unlink()
+    mod = _gen()
+    mod.ROOT = root
+    for name in ("lead-quellen", "leads-aus-firmen", "anzeigentext-nachtragen"):
+        assert mod.render(template=name) == load_src(f"{name}.ts").replace("\r\n", "\n")
+    with pytest.raises(FileNotFoundError):
+        mod.render(template=NAME)

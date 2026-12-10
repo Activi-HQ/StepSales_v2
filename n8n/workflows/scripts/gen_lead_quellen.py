@@ -49,6 +49,9 @@ def render(sources: dict | None = None, template: str = "lead-quellen") -> str:
     bl = json.loads((ROOT / "config" / "sperrliste.json").read_text(encoding="utf-8"))
     blocklist = {k: bl.get(k, []) for k in ("personaldienstleister", "konzern_verbund")}
     out = out.replace("__BLOCKLIST__", _template_escape(json.dumps(blocklist, ensure_ascii=False)))
+    if "__TSLIB__" not in out and "__TS_CONFIG__" not in out and "__TS_VERSION__" not in out:
+        # Only the TheirStack workflow needs these files; the others must not depend on them.
+        return out
     tslib = (ROOT / "src" / "lib" / "theirstack-core.js").read_text(encoding="utf-8")
     tslib = tslib.replace("\r\n", "\n")
     out = out.replace("__TSLIB__", _template_escape(tslib.rstrip("\n")))

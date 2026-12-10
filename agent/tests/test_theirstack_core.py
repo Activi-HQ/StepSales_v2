@@ -480,3 +480,24 @@ def test_two_rules_for_the_same_pot_read_it_once() -> None:
             "error": "topf_doppelt:K1_TEST|0-7|indeed",
         }
     ]
+
+
+def test_same_ad_stored_under_two_spellings_is_not_counted_as_unsafe() -> None:
+    # Graphify, #287: „ts-01“ neben „ts-1“ ist dieselbe Anzeige und wird ausgeschlossen.
+    pot = pots([rule()])["pots"][0]
+    res = call(f"theirStackRequests({js(pot)}, 5, {js(['ts-1', 'ts-01', 'ts-1'])})")
+    assert res["requests"][0]["job_id_not"] == [1]
+    assert res["unsafe_ids"] == 0
+
+
+def test_request_bodies_share_no_array_with_each_other_or_the_pot() -> None:
+    # Graphify, #287: Wer einen Abruf ändert, darf die anderen nicht mitändern.
+    pot = pots([rule()])["pots"][0]
+    out = call(
+        f"(() => {{ const pot = {js(pot)};"
+        " const r = theirStackRequests(pot, 30, ['ts-1']).requests;"
+        " r[0].job_title_or.push('X'); r[0].job_id_not.push(9); r[0].url_domain_not.push('x.test');"
+        " return [r[1].job_title_or.length, r[1].job_id_not.length, r[1].url_domain_not.length,"
+        " pot.filters.job_title_or.length]; })()"
+    )
+    assert out == [2, 1, 1, 2]
