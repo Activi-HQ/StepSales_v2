@@ -73,7 +73,8 @@ Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Damit lassen 
 | `role:outbound` / `role:inbound` | `Settings.role` | Start |
 | `test:true` | `CallContext.test` oder Web-Test (`STEPSALES_WEB_TEST`) | Start |
 | `call_type:<art>` | `CallContext.call_type` (`erstgespraech`, `zweittermin`, `rueckruf`, `inbound`) | Start |
-| `campaign:<id>` | `Campaign.id`; nur Outbound, Inbound kennt beim Start keine Kampagne | Start, falls vorhanden |
+| `campaign:<id>` | Outbound: `Campaign.id` aus den Metadaten | Start, falls vorhanden |
+| `campaign:<id>` (Inbound) | `CallState.campaign_id`: geprüfte ID (`parse_campaign`) der Kampagne, die n8n bei der Zuordnung mitschickt (`lookup_caller` vor der Begrüßung oder `link_inbound_call`); nicht bei DNC | Ende, falls zugeordnet |
 | `deployment:<name>` | `LIVEKIT_AGENT_DEPLOYMENT`, klein geschrieben | Start, falls gesetzt |
 | `outcome:<ergebnis>` oder `outcome:not_logged` | `CallState.outcome`, nur Werte aus der festen Liste von `log_call_outcome` | Ende |
 | `tools:unavailable` | `CallState.tool_failures > 0` | Ende |

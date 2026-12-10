@@ -58,13 +58,16 @@ def start_tags(
 
 
 def end_tags(state: CallState) -> list[str]:
-    """Tags am Ende: Ergebnis der Agentin oder ``not_logged``, Tool-Ausfall."""
+    """Tags am Ende: Ergebnis oder ``not_logged``, Tool-Ausfall, Inbound-Kampagne."""
     if state.outcome_logged and state.outcome in ALLOWED_OUTCOMES:
         tags = [f"outcome:{state.outcome}"]
     else:
         tags = [f"outcome:{NOT_LOGGED}"]
     if state.tool_failures > 0:
         tags.append("tools:unavailable")
+    if state.campaign_id and CAMPAIGN_ID.match(state.campaign_id):
+        # Inbound: Kampagne erst nach der Zuordnung bekannt (geprüft mit parse_campaign)
+        tags.append(f"campaign:{state.campaign_id}")
     return tags
 
 

@@ -170,3 +170,9 @@ def test_main_tags_both_paths() -> None:
     for module in ("sales_agent", "inbound", "prompts"):
         src = inspect.getsource(__import__(f"stepsales_agent.{module}", fromlist=["x"]))
         assert "tagger" not in src
+
+
+def test_end_tags_campaign_only_when_valid() -> None:
+    assert "campaign:TEST_KAMPAGNE_1" in end_tags(CallState(campaign_id="TEST_KAMPAGNE_1"))
+    for bad in (None, "", "kaputt", "Firma XY"):
+        assert not [t for t in end_tags(CallState(campaign_id=bad)) if t.startswith("campaign:")]
