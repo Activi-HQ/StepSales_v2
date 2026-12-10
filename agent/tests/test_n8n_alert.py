@@ -107,9 +107,11 @@ def test_long_lists_are_capped(src: str) -> None:
     assert "… und 5 weitere im Fehler-Log." in out["text"]
 
 
-def _mark(src: str, mail: dict[str, Any], tg: dict[str, Any] | None) -> list[Any]:
+def _mark(
+    src: str, mail: dict[str, Any], tg: dict[str, Any] | None, alerted: list[str] | None = None
+) -> list[Any]:
     nodes = {
-        "Collect alerts": [{"alerted": ["A", "B"]}],
+        "Collect alerts": [{"alerted": ["A", "B"] if alerted is None else alerted}],
         "Send alert mail": [mail],
         "Send alert Telegram": [tg or {}],
     }
@@ -184,10 +186,15 @@ def test_campaign_notices_from_the_report_are_alerted_once(src: str) -> None:
     )
     # „Alert“ legt dazu keinen eigenen Eintrag an: Der Schlüssel aus dem Bericht bleibt der einzige.
     assert out["derived"] == []
-    marked = _mark(src, {"id": "m1"}, None)
-    assert all(set(i["json"]) == {"Kurztext", "Alert gesendet"} for i in marked)
-    sent = [dict(r, **{"Alert gesendet": True}) if r["Stufe"] == "error" else r for r in rows]
-    assert _collect(src, Find_recent_log=sent) == []
+    # „Mark sent payload“ markiert genau diesen Schlüssel; danach meldet der nächste Lauf nichts.
+    marked = [i["json"] for i in _mark(src, {"id": "m1"}, None, alerted=out["alerted"])]
+    assert marked == [
+        {"Kurztext": "Leitfaden fehlt · TEST_K1 · 2026-12-10", "Alert gesendet": True}
+    ]
+    by_key = {m["Kurztext"]: m for m in marked}
+    after = [dict(r, **by_key.get(r["Kurztext"], {})) for r in rows]
+    assert [r["Kurztext"] for r in after if r.get("Alert gesendet")] == out["alerted"]
+    assert _collect(src, Find_recent_log=after) == []
 
 
 def test_done_campaign_notice_is_not_alerted(src: str) -> None:

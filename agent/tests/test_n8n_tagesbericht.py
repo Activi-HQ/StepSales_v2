@@ -934,6 +934,33 @@ def test_paid_offer_filter_names_exactly_the_offers_of_the_payments(src: str) ->
     assert "expr(\"{{ $('Paid offer filter').first().json.formula }}\")" in node
 
 
+def test_payments_beyond_the_offer_limit_are_named_not_dropped(src: str) -> None:
+    """Mehr als 100 Angebote: Die Zahlen je Kampagne sind unvollständig, der Bericht sagt es."""
+    pays = [
+        {"id": f"p{i}", "Betrag erhalten": 10, "Angebot": [f"recOFFERTEST{i:05d}"]}
+        for i in range(130)
+    ]
+    asked = _filter(src, pays)
+    assert asked["offers"] == 100
+    read = [{"id": f"recOFFERTEST{i:05d}", "Kampagne": [K1]} for i in range(100)]
+    assert all(f"'{o['id']}'" in asked["formula"] for o in read)
+    out = _camp_report(src, Find_payments=pays, Find_paid_offers=read)
+    assert "Zahlungen: 130 · 1.300,00 €" in out["text"]  # Summe oben bleibt vollständig
+    assert "· Zahlungen 100 · 1.000,00 €" in out["text"]
+    assert (
+        "Zahlungen je Kampagne unvollständig: 30 Zahlungen fehlen, weil ihr Angebot nicht gelesen"
+        " wurde (höchstens 100 Angebote je Bericht)." in out["text"]
+    )
+    # Vollständig gelesen: keine solche Zeile, auch nicht ohne Angebot oder ohne Kampagne.
+    complete = _camp_report(
+        src,
+        Find_payments=[*pays[:2], {"id": "p_ohne", "Betrag erhalten": 5}],
+        Find_paid_offers=[read[0], {"id": "recOFFERTEST00001"}],
+    )
+    assert "unvollständig" not in complete["text"]
+    assert "· Zahlungen 1 · 10,00 €" in complete["text"]
+
+
 # --- Verdrahtung ---------------------------------------------------------------------------------
 
 

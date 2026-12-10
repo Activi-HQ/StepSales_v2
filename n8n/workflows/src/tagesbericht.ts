@@ -113,7 +113,8 @@ try {
     .map((p) => String([].concat(p['Angebot'] || [])[0] || ''))
     .filter((id) => /^rec[A-Za-z0-9]{14}$/.test(id));
 } catch (e) { ids = []; }
-// Höchstens 100 Angebote je Abfrage (Länge der Formel). Weitere Zahlungen zählen nur in der Summe oben.
+// Höchstens 100 Angebote je Abfrage (Länge der Formel). Zahlungen zu weiteren Angeboten zählen in der Summe
+// oben; „Build report“ nennt ihre Zahl, statt sie bei den Kampagnen still wegzulassen.
 const uniq = Array.from(new Set(ids)).slice(0, 100);
 const formula = uniq.length ? 'OR(' + uniq.map((id) => "RECORD_ID()='" + id + "'").join(', ') + ')' : "RECORD_ID()='none'";
 return [{ json: { formula: formula, offers: uniq.length } }];`
@@ -307,6 +308,9 @@ const pickGuide = (c, lead, test) => {
   const offerCamp = {};
   offers.concat(rows('Find paid offers')).forEach((o) => { offerCamp[o.id] = known(o['Kampagne']); });
   pays.forEach((p) => { const id = offerCamp[d.link(p['Angebot'])] || ''; if (!id) return; const s = stat(id); if (!real(p)) { s.paysTest += 1; return; } s.pays += 1; s.paySum += Number(p['Betrag erhalten']) || 0; });
+  // Zahlungen, deren Angebot nicht gelesen wurde (mehr als 100 Angebote im Zeitraum, Angebot gelöscht): Sie fehlen
+  // in den Zahlen je Kampagne. Der Bericht sagt das, statt zu wenig zu zeigen.
+  const unmapped = paidOffersOk ? pays.filter((p) => { const oid = d.link(p['Angebot']); return !!oid && !Object.prototype.hasOwnProperty.call(offerCamp, oid); }).length : 0;
   // Wählbare Leads je Kampagne: Formel des Dispatchers ohne Zeitpunkt, Versuche wie im „Gate“ (Config.max_attempts).
   const maxAttempts = Math.max(1, Number(cfg.max_attempts || 12));
   const leadsOk = readable('Find dialable leads') && Number.isFinite(maxAttempts);
@@ -388,6 +392,7 @@ const pickGuide = (c, lead, test) => {
         + ' · Zahlungen ' + (paidOffersOk ? s.pays + t(s.paysTest) + (s.paySum ? ' · ' + eur(s.paySum) : '') : 'nicht zuordenbar'));
     });
     if (shown.length > 10) campLines.push('… und ' + (shown.length - 10) + ' weitere Kampagnen im Dashboard.');
+    if (unmapped) campLines.push('Zahlungen je Kampagne unvollständig: ' + unmapped + ' Zahlungen fehlen, weil ihr Angebot nicht gelesen wurde (höchstens 100 Angebote je Bericht).');
   }
   if (hints.length) {
     campLines.push('Hinweise:');
