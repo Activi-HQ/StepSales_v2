@@ -119,6 +119,18 @@ Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“); die Workflows sin
 - **Ergebnisabgleich, Gruppe „Überfällige Rückrufe“:** Leads mit `Nächster Schritt = callback_agreed`, deren `Rückruf am` mehr als `callback_overdue_minutes` (30) zurückliegt (max. 7 Tage) und die seitdem nicht gewählt wurden → Eintrag im Fehler-Log (`Stufe = error`, Upsert über `Kurztext`, daher einmal je Lead und Rückrufzeit). Den Alert per Mail/Telegram sendet erst der Baustein aus #64.
 - Standardwerte 10:00 und 7 Tage sind ein Vorschlag; Bestätigung durch Denis offen (#60).
 
+## Quelltext weiter als n8n: Lead-Regeln als Parameter (#216, 2026-12-10)
+
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis.
+
+- `lead-core` `2026-12-10.3`, Eligibility `2026-12-10.1`: `evaluateEligibility` nimmt `opts.rule` (eine Lead-Regel). Größe von/bis, höchstens Anzeigen je Firma, Alter bis (Tage) und zusätzliche Ausschlüsse kommen aus der Regel; fehlt ein Wert, gilt die Vorgabe (10–249, 9, 30, keine).
+- Zuordnung (#215) prüft jetzt auch Größe und Anzeigenzahl. Neue Leads bekommen die erste passende Regel ihrer Kampagne (sortiert nach Name); bekannte Leads mit Kampagne die erste passende Regel dieser Kampagne, sonst ihre erste aktive.
+- `Regel-Version` am Lead endet mit „/ regel <Name>“, wenn eine Regel verwendet wurde.
+- „Lead-Regeln lesen“ liest die zusätzlichen Felder; nur neu erzeugt sind `lead-quellen.ts` und `anzeigentext-nachtragen.ts`.
+- Regeln: `airtable/schema.md`, Abschnitt `Lead-Regeln`.
+
+Rückfall: Quelltext von `main` vor #216 nach n8n übernehmen.
+
 ## Quelltext weiter als n8n: Kampagne im Inbound (#214, 2026-12-10)
 
 Noch **nicht** in n8n übernommen. Reihenfolge: erst Agent mit dem neuen Code deployen, dann „Inbound“ in n8n veröffentlichen; beides nur nach „bestätige“ von Denis. Umgekehrt käme `kampagne` bei einem alten Agent an, der sie ignoriert; das ist harmlos, aber ohne Nutzen.
@@ -146,7 +158,7 @@ Rückfall: Quelltext von `main` vor #213 nach n8n übernehmen.
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis.
 
 - „Leads aus Firmen“ liest neu `Kampagnen` (Status Aktiv oder Test) und aktive `Lead-Regeln` und gibt sie an `buildLeadRows` (`lead-core` `2026-12-10.2`).
-- Eine Kampagne nimmt neue Leads, wenn sie läuft (Status `Aktiv`, `Test` nur für Testdaten; `Start` erreicht, `Ende` nicht vorbei) und mindestens eine aktive Lead-Regel passt: `Quellen` (leer = alle) enthält die Quelle einer Online-Anzeige, und das Alter der neuesten Anzeige liegt in `Anzeige Alter von/bis Tage`. Größe und Anzeigenzahl bleiben bis #216 global in der Eligibility.
+- Eine Kampagne nimmt neue Leads, wenn sie läuft (Status `Aktiv`, `Test` nur für Testdaten; `Start` erreicht, `Ende` nicht vorbei) und mindestens eine aktive Lead-Regel passt: `Quellen` (leer = alle) enthält die Quelle einer Online-Anzeige, und das Alter der neuesten Anzeige liegt in `Anzeige Alter von/bis Tage`. Seit #216 prüft die Zuordnung auch Größe und Anzeigenzahl der Regel.
 - Passen mehrere, gewinnt die kleinste `Priorität` (1 = zuerst, leer = zuletzt), dann die `Kampagnen-ID`.
 - Neue Leads und bekannte Leads **ohne** Kampagne bekommen sie. Eine vorhandene Kampagne bleibt: Wann ein Lead in eine andere Kampagne wechseln darf, entscheidet Denis (#215, #73 Punkt 10).
 - Passt keine Kampagne, bleibt `Leads.Kampagne` leer; der Dispatcher wählt den Lead dann nicht (#212).
