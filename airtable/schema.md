@@ -80,7 +80,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 6. **Idempotenz:** `Anrufe.Call-ID`, `Zahlungen.Stripe Event-ID`, `Follow-ups.FU-ID` sind eindeutig; vor dem Schreiben prüfen.
 7. **Zahlung:** `Zahlungen.Status` = `paid` nur vom Stripe-Webhook, nur wenn `Betrag erhalten` = `Betrag erwartet`; sonst `amount_mismatch` + Meldung.
 8. **Prozentfelder** (`Max Rabatt`, `Rabatt`) speichern Brüche: 0.1 = 10 %.
-9. **Mail-Versand blockiert**, wenn ein Platzhalter der Vorlage keinen Wert hat (inkl. `{{signatur}}` aus `Config.mail_signatur`).
+9. **Mail-Versand blockiert**, wenn ein Platzhalter der Vorlage keinen Wert hat (inkl. `{{signatur}}` aus `Config.mail_signatur`). Das gilt auch für die Platzhalter der Aktion (#231, [`mail-vorlagen.md`](mail-vorlagen.md)).
 
 ## Lead-Intelligence (ADR-0015, angelegt 2026-11-30)
 
@@ -120,21 +120,21 @@ Angelegt am 2026-12-06, 01:53 Uhr (Freigabe des Owners im Chat, 01:50 Uhr). `sch
 
 ## TheirStack als Lieferant (ADR-0030, Issue #252)
 
-Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uhr, fünf Felder um 01:17 Uhr (Europe/Sarajevo). `schema.json` enthält die Feld-IDs. Alle Felder sind leer; ein Workflow, der sie beschreibt, existiert noch nicht (#254). Welche Regel über TheirStack abgerufen wird, steht in `Lead-Regeln.Lieferant` (Abschnitt „Kampagnen“).
+Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uhr, fünf Felder um 01:17 Uhr (Europe/Sarajevo). `schema.json` enthält die Feld-IDs. Seit dem Schreiblauf vom 2026-12-10, 16:25 Uhr, sind sie gefüllt (#256): 260 Anzeigen mit Datensatz, 9 Quell-Läufe. `Hiring-Team (TheirStack)` ist bei allen leer, TheirStack hat keines geliefert. Welche Regel über TheirStack abgerufen wird, steht in `Lead-Regeln.Lieferant` (Abschnitt „Kampagnen“).
 
 | Tabelle | Feld | Feld-ID | Typ | Geschrieben von | Zweck |
 | --- | --- | --- | --- | --- | --- |
-| Stellenanzeigen | `TheirStack Datensatz` | `fldb5eKbkZ2GkK87U` | Anhang | Lead-Quellen (TheirStack), geplant | Der vollständige Datensatz von TheirStack zu dieser Anzeige als JSON-Datei, unverändert. Dient dem Vergleich, ob ein Feld fehlt |
-| Stellenanzeigen | `Hiring-Team (TheirStack)` | `fldM1Cr4UaGrmPzqV` | langer Text | Lead-Quellen (TheirStack), geplant | Je Person eine Zeile: Name, Rolle, LinkedIn-Adresse (`hiring_team`). Nie Ansprechpartner für den Anruf |
+| Stellenanzeigen | `TheirStack Datensatz` | `fldb5eKbkZ2GkK87U` | Anhang | Lead-Quellen (TheirStack) | Der vollständige Datensatz von TheirStack zu dieser Anzeige als JSON-Datei, unverändert. Dient dem Vergleich, ob ein Feld fehlt |
+| Stellenanzeigen | `Hiring-Team (TheirStack)` | `fldM1Cr4UaGrmPzqV` | langer Text | Lead-Quellen (TheirStack) | Je Person eine Zeile: Name, Rolle, LinkedIn-Adresse (`hiring_team`). Nie Ansprechpartner für den Anruf |
 | Leads | `TheirStack Datensatz (Anzeige)` | `fldRXb2wrXBuZn0vg` | Nachschlagefeld über `Anzeige` | Airtable | Zeigt den Anhang der verknüpften Anzeige am Lead |
 | Leads | `Hiring-Team (Anzeige)` | `fld2HaUquxAbegoU3` | Nachschlagefeld über `Anzeige` | Airtable | Zeigt das Hiring-Team der verknüpften Anzeige am Lead |
-| Quell-Läufe | `Topf` | `fldhUG1czWLkLjG7h` | einzeiliger Text | Lead-Quellen (TheirStack), geplant | Wofür der Lauf gelesen hat: Kampagne, Altersfenster, Fundort. Bei Apify-Läufen leer |
-| Quell-Läufe | `Anzeigen vorhanden` | `fldYgOOcvBTbMNTAP` | Zahl | Lead-Quellen (TheirStack), geplant | Anzeigen laut Zählung vor dem Lesen, vor den Ausschlussregeln |
-| Quell-Läufe | `Credits geplant` | `fldLhIeymFyWaqTX8` | Zahl | Lead-Quellen (TheirStack), geplant | Anteil des Topfs am Budget, vor dem Umlegen |
-| Quell-Läufe | `Credits umgelegt` | `fldQzg3h2T3Wi2lA7` | Zahl | Lead-Quellen (TheirStack), geplant | Abgegebene (negativ) oder erhaltene (positiv) Credits |
-| Quell-Läufe | `Credits verbraucht` | `fld2MSW0kHlHBCYGl` | Zahl | Lead-Quellen (TheirStack), geplant | Berechnete Credits des Laufs (eine gelesene Anzeige = ein Credit) |
+| Quell-Läufe | `Topf` | `fldhUG1czWLkLjG7h` | einzeiliger Text | Lead-Quellen (TheirStack) | Wofür der Lauf gelesen hat: Kampagne, Altersfenster, Fundort. Bei Apify-Läufen leer |
+| Quell-Läufe | `Anzeigen vorhanden` | `fldYgOOcvBTbMNTAP` | Zahl | Lead-Quellen (TheirStack) | Anzeigen laut Zählung vor dem Lesen, vor den Ausschlussregeln |
+| Quell-Läufe | `Credits geplant` | `fldLhIeymFyWaqTX8` | Zahl | Lead-Quellen (TheirStack) | Anteil des Topfs am Budget, vor dem Umlegen |
+| Quell-Läufe | `Credits umgelegt` | `fldQzg3h2T3Wi2lA7` | Zahl | Lead-Quellen (TheirStack) | Abgegebene (negativ) oder erhaltene (positiv) Credits |
+| Quell-Läufe | `Credits verbraucht` | `fld2MSW0kHlHBCYGl` | Zahl | Lead-Quellen (TheirStack) | Berechnete Credits des Laufs (eine gelesene Anzeige = ein Credit) |
 
-**Auswahlwerte, die noch fehlen:** `theirstack` in `Quell-Läufe.Provider` (heute nur `apify`) und in `Firmen.Website-Domain Quelle` (heute `website`, `email`). Entscheidung des Owners vom 2026-12-10, 01:19 Uhr: Der Import legt beide beim ersten Schreiben selbst an (`typecast`). Bis dahin stehen sie nicht in `schema.json`.
+**Auswahlwerte `theirstack`:** in `Quell-Läufe.Provider` (`selXseZo8j9FPv3Ff`) und in `Firmen.Website-Domain Quelle` (`sel5MlR8PNHHAtUcY`). Entscheidung des Owners vom 2026-12-10, 01:19 Uhr: Der Import legt beide beim ersten Schreiben selbst an (`typecast`). Das ist beim Schreiblauf vom 2026-12-10, 16:25 Uhr, geschehen (in Airtable nachgelesen). **`schema.json` nennt beide Werte noch nicht:** Die Datei besteht aus einer Zeile, und der offene PR #293 schreibt sie neu; der Nachtrag folgt danach.
 
 25. **Quelle bleibt das Portal:** Bei Anzeigen von TheirStack steht in `Stellenanzeigen.Quelle` und `Quell-Läufe.Quelle` das Portal, auf dem die Anzeige gefunden wurde. TheirStack steht nur in `Quell-Läufe.Provider`. `Quell-ID` beginnt mit `ts-`.
 26. **`hiring_team` ist kein Kontakt:** `Hiring-Team (TheirStack)` und der Datensatz-Anhang gehen nie in `Kontakt Name`, `Kontakt Telefon`, `Leads.Ansprechpartner` oder in die Daten für die Agentin. Telefon und Ansprechpartner kommen nur aus dem Anzeigentext (ADR-0014 F1).
@@ -190,6 +190,16 @@ Regeln:
     | Angebote | `Status`, `Endpreis`, `Gültig bis`, `Testdaten` |
     | Zahlungen | `Status`, `Betrag erwartet`, `Betrag erhalten`, `Testdaten` |
     | Fehler-Log | alle außer `Erledigt von`, `Ausführungs-ID`, `Geschrieben am` |
+    | Leads, zusätzlich seit #212 | `Kampagne` |
+    | Kampagnen (seit #212; für die Seite „Kampagnen“ seit #222 alle Kampagnen) | `Kampagne`, `Kampagnen-ID`, `Status`, `Start`, `Ende`, `Priorität`, `Anteil Leitungen %`, `Tageslimit Anrufe`, `Rechtsgrundlage`, `Testdaten` |
+    | Anrufe, zusätzlich seit #222 (Seite „Kampagnen“, Historie eines Leads) | `Kampagne`, `Lead`, `Dauer Sek`, `Typ` |
+    | Angebote, zusätzlich seit #222 | `Kampagne`, `Lead` |
+    | Zahlungen, zusätzlich seit #222 | `Angebot`, `Lead` |
+    | Aktionen (seit #222) | `Aktion`, `Kampagne`, `Aktiv`, `Prozent`, `Art`, `Gilt für`, `Gültig von`, `Gültig bis` |
+    | Lead-Regeln (seit #222) | `Regel`, `Kampagne`, `Aktiv`, `Scraping aktiv`, `Lieferant`, `Quellen`, `Anzeige Alter von Tage`, `Anzeige Alter bis Tage`, `Limit Anzeigen je Lauf`, `Kostendeckel USD je Lauf`, `Kostendeckel USD je Monat`, `Zeitplan` |
+    | Quell-Läufe (seit #222) | `Quelle`, `Provider`, `Status`, `Gestartet`, `Beendet`, `Anzeigen gelesen`, `Anzeigen gültig`, `Anzeigen vorhanden`, `Kosten USD`, `Kostendeckel USD`, `Credits geplant`, `Credits umgelegt`, `Credits verbraucht`, `Topf`, `Kampagne`, `Fehler`, `Testdaten` |
+
+    Die Zeilen mit „zusätzlich“ ergänzen die Zeile derselben Tabelle weiter oben. `dashboard/test/pages-worker.test.ts` prüft, dass jedes Feld, das das Dashboard liest oder in einer Formel nennt, in `schema.json` steht.
 
     Das Dashboard hat einen eigenen Token nur mit Leserecht (`data.records:read`) und schreibt nie.
 
@@ -389,7 +399,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 ### Bewusst nicht in diesem Schritt
 
 - Auftritt je Kampagne (Anrufername, Rechnungssteller) und Rufnummer je Kampagne: offen beim Owner (#229), Umsetzung #243.
-- Mail-Vorlagen je Kampagne: #231.
+- Mail-Vorlagen je Kampagne: #231, siehe Abschnitt „Mail-Vorlagen und Follow-ups je Kampagne“ unten (Vorschlag, noch nicht angelegt).
 - Eigene Produktliste für Kampagnen ohne Kanal-Katalog: erst mit einer Kampagne, die sie braucht.
 - Verknüpfung `Leads.Leitfaden`: nicht angelegt (#215). Der Dispatcher wählt den Leitfaden bei jedem Anruf aus Kampagne und `Leads.Strategie` (#212); ein fester Leitfaden am Lead würde eine neue Version nicht übernehmen.
 
@@ -402,6 +412,41 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 - Datumsfelder sind mit dem Anzeigeformat „local“ angelegt, die Kostendeckel in US-Dollar mit zwei Nachkommastellen, alle Zahlenfelder ohne Nachkommastellen.
 
 `agent/tests/test_kampagnen_schema.py` prüft die Tabellen in `schema.json` gegen `lead-core.js`, `strategies.py`, die Aufnahme-Datei und diesen Abschnitt.
+
+## Mail-Vorlagen und Follow-ups je Kampagne (ADR-0010, ADR-0028, Issue #231) – Vorschlag, in Airtable noch nicht angelegt
+
+**Vorschlag. Am 2026-12-10 ist nichts davon in Airtable angelegt;** das Anlegen braucht ein eigenes „bestätige“ des Owners. Darum stehen die Felder nicht in `schema.json`; die Feld-IDs kommen nach dem Anlegen dorthin. Der Quelltext zu #231 (noch nicht in n8n, siehe `n8n/workflows/README.md`) liest beide Felder per Name und arbeitet ohne sie wie bisher: Jede Vorlage gilt für alle Kampagnen, und die Abstände kommen aus `Config.fu_abstand_tage`.
+
+```
+Kampagnen ──< Mail-Vorlagen        (leer = Vorlage gilt für alle)
+```
+
+| Tabelle | Feld | Typ | Gelesen von | Zweck |
+|---|---|---|---|---|
+| Mail-Vorlagen | `Kampagne` | Link → `Kampagnen` | Mail senden („Render mail“) | Leer = die Vorlage gilt für alle Kampagnen. Gesetzt = die Vorlage gilt nur für Leads dieser Kampagne |
+| Kampagnen | `Mail-Vorlagen` | Link → `Mail-Vorlagen` | niemand | Gegenfeld; entsteht automatisch mit dem Link |
+| Kampagnen | `Follow-up Abstände Tage` | einzeiliger Text | Follow-up-Sequenz („Plan due follow-ups“) | Drei Zahlen größer 0, streng aufsteigend, mit Komma getrennt, zum Beispiel `3,6,10`: Tage nach dem Versand des Angebots für FU1, FU2 und FU3. Leer oder ungültig = `Config.fu_abstand_tage`; ungültig ist auch eine Reihenfolge wie `10,3,6` oder `3,3,6` und mehr oder weniger als drei Werte (zum Beispiel `3,6,10,14`). Gezählt werden ganze Kalendertage (`Config.timezone`). Ganze Zahlen verwenden: Wie bei `Config.fu_abstand_tage` nimmt der Workflow auch `2.5` an (wirkt wie 3); ein Dezimalkomma geht nicht, weil das Komma die Werte trennt. Gleiche Schreibweise wie `mails.follow_up_abstand_tage` in der Aufnahme-Datei (`docs/kampagnen/`, #244) |
+
+Regeln (im Quelltext zu #231, ohne Nummer, bis die Felder angelegt sind):
+
+- **Vorlage je Kampagne:** „Mail senden“ nimmt je Zweck die aktive Vorlage, in deren `Kampagne` die Kampagne des Leads steht (`Leads.Kampagne`), sonst die aktive Vorlage mit leerem Feld. Eine Vorlage, die nur für eine andere Kampagne gilt, wird nie genommen; gibt es dann keine allgemeine, wird nicht gesendet (`template_missing`). Je Zweck und Kampagne soll genau eine Vorlage aktiv sein.
+- **Platzhalter der Aktion:** `{{aktion_name}}`, `{{aktion_prozent}}` und `{{aktion_gueltig_bis}}` kommen aus `Angebote.Aktion`, `Angebote.Rabatt` und `Aktionen.Gültig bis`; Einzelheiten in [`mail-vorlagen.md`](mail-vorlagen.md). Dafür ist kein neues Feld nötig.
+- **Beendete Aktion in einer Mail:** Läuft die Aktion eines Angebots nicht mehr (gleiche Prüfung wie im nächsten Punkt), füllt „Mail senden“ die drei Platzhalter der Aktion nicht. Eine Vorlage, die einen davon nutzt, wird dann nicht gesendet (Regel 9). Das gilt für jede Mail, auch für eine, die die Agentin auslöst.
+- **Kein Follow-up nach dem Ende der Aktion:** Hat ein Angebot eine Aktion (`Angebote.Aktion`), sendet die Follow-up-Sequenz FU1 bis FU3 nur, solange die Aktion `Aktiv` ist und `Gültig bis` nicht vorbei ist (der letzte Tag zählt ganz, `Config.timezone`). Ist die Aktion nicht lesbar oder steht in `Gültig bis` etwas, das kein Datum ist, wird ebenfalls nicht gesendet. Ein leeres `Gültig bis` heißt: Aktion ohne Ende, die Follow-ups laufen. Angebote ohne Aktion laufen wie bisher.
+
+Reihenfolge beim Anlegen:
+
+1. Zuerst „Mail senden“ und „Follow-up-Sequenz“ aus dem Quelltext nach n8n übernehmen. Die Fassung, die am 2026-12-10 im Repo vor #231 stand, nimmt je Zweck die erste aktive Vorlage, die Airtable liefert, und kennt keine Kampagne: Mit ihr könnte eine Vorlage einer Kampagne an Leads aller Kampagnen gehen.
+2. Dann die Felder anlegen. Leere Felder ändern nichts.
+3. Erst danach Vorlagen einer Kampagne zuordnen oder Abstände eintragen.
+
+Offen und Annahmen:
+
+- Die Feldnamen sind ein Vorschlag von Claude. Heißt ein Feld anders, muss der Quelltext an einer Stelle je Feld angepasst werden („Render mail“ in `mail-senden.ts`, „Plan due follow-ups“ in `follow-up-sequenz.ts`).
+- Der Typ „einzeiliger Text“ für die Abstände folgt `Config.fu_abstand_tage` und der Aufnahme-Datei. Der Import (#245) kann den Wert dann unverändert übernehmen.
+- Nach dem Anlegen von `Kampagnen.Follow-up Abstände Tage` und `Kampagnen.Mail-Vorlagen` gehören beide in die Tabelle `Kampagnen` oben und in `LINKS` von `agent/tests/test_kampagnen_schema.py`; der Test verlangt jedes Feld aus `schema.json` in der Doku.
+- Absender und Antwort-Adresse je Kampagne (`auftritt.absender_adresse`, `auftritt.reply_to` in der Aufnahme-Datei) sind nicht Teil von #231 und nicht gebaut; es gilt weiter `Config`.
+- Was mit einem laufenden Follow-up geschehen soll, wenn die Aktion endet (stoppen oder mit Normalpreis weiter), entscheidet Denis. Gebaut ist „stoppen“.
 
 ## Berufsgruppen: Vorschläge und Berichte (ADR-0031, Issue #205)
 
@@ -512,7 +557,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | zweittermin_durch | agent | Issue #2 |
 | termin_dauer_min | 20 | |
 | angebot_gueltig_tage | 7 | |
-| fu_abstand_tage | 2,4,7 | FU1–FU3 nach Angebot |
+| fu_abstand_tage | 2,4,7 | FU1–FU3 nach Angebot. Je Kampagne ersetzbar durch `Kampagnen.Follow-up Abstände Tage` (#231, Vorschlag, Feld noch nicht angelegt) |
 | livekit_api_key | *(gesetzt 2026-12-07, #173; Wert steht nur in Airtable)* | API-Key-ID des LiveKit-Projekts; ohne sie wählt der Dispatcher nicht |
 | livekit_http_url | *(optional)* | Standard `https://stepsalesv2-walghbs5.livekit.cloud` |
 | sperrtage | *(optional)* | `YYYY-MM-DD,…` ohne Anrufe (z. B. Feiertage) |

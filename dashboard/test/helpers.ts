@@ -29,6 +29,8 @@ export async function makeKeys(kid = 'test-key-1'): Promise<Keys> {
 }
 
 export const SECRET_MARKERS = ['+4930123456789', 'kontakt@example.com', 'APITESTKEY0001', 'absender@example.com'];
+/** Inhalte, die auf keiner Seite erscheinen dürfen: Gespräch, Hinweise nur für die Agentin, Namen von Personen. */
+export const CONTENT_MARKERS = ['TEST Gesprächsinhalt', 'TEST Hinweis nur für die Agentin', 'TEST Person', 'TEST Suchbegriff'];
 
 /** Antworten des nachgestellten Airtable, je Tabelle eine Liste von Seiten. */
 export function fixtures(now: Date): Record<string, { id: string; fields: Record<string, unknown> }[][]> {
@@ -48,14 +50,39 @@ export function fixtures(now: Date): Record<string, { id: string; fields: Record
         { id: 'recTESTLEAD000003', fields: { Firma: 'TEST Gesperrt KG', Status: 'qualified', Fehlernotiz: 'Dispatch fehlgeschlagen', Testdaten: true, 'Letzter Versuch': at(-20) } },
       ],
     ],
+    // Kampagne, Lead, Typ und Dauer liest nur die Seite „Kampagnen“ bzw. die Historie (#222).
     [TABLES.calls]: [[
-      { id: 'recTESTCALL1', fields: { Start: at(-30), Ergebnis: 'offer_promised', Agent: 'stepsales-gemini', Testdaten: true } },
-      { id: 'recTESTCALL2', fields: { Start: at(-20), Ergebnis: 'no_answer', Agent: 'stepsales-gptlive', Testdaten: true } },
+      { id: 'recTESTCALL1', fields: { Start: at(-30), Ergebnis: 'offer_promised', Agent: 'stepsales-gemini', Testdaten: true, Kampagne: ['recTESTKAMPAGNE1'], Lead: ['recTESTLEAD000001'], Typ: 'erstgespraech', 'Dauer Sek': 184, Zusammenfassung: 'TEST Gesprächsinhalt' } },
+      { id: 'recTESTCALL2', fields: { Start: at(-20), Ergebnis: 'no_answer', Agent: 'stepsales-gptlive', Testdaten: true, Lead: ['recTESTLEAD000002'], Typ: 'erstgespraech', 'Anrufer-Nummer': '+4930123456789' } },
     ]],
-    [TABLES.offers]: [[{ id: 'recTESTOFFER1', fields: { Status: 'sent', Endpreis: 790, 'Gültig bis': '2026-12-10', Testdaten: true } }]],
-    [TABLES.payments]: [[{ id: 'recTESTPAY1', fields: { Status: 'pending', 'Betrag erwartet': 790, Testdaten: true } }]],
-    [TABLES.campaigns]: [[{ id: 'recTESTKAMPAGNE1', fields: { Status: 'Aktiv', Start: '2026-11-01', Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad' } }]],
-    [TABLES.errors]: [[{ id: 'recTESTERR1', fields: { Kurztext: 'TEST Dispatch-Fehler', Zeit: at(-5), Stufe: 'error', Quelle: 'n8n', Workflow: 'StepSales – Dispatcher', Meldung: 'TEST', Testdaten: true } }]],
+    // Angebot 2 und Zahlung 2 haben keinen Betrag: Die Historie zeigt dann einen Strich, nie 0 €.
+    [TABLES.offers]: [[
+      { id: 'recTESTOFFER1', fields: { Status: 'sent', Endpreis: 790, 'Gültig bis': '2026-12-10', Testdaten: true, Kampagne: ['recTESTKAMPAGNE1'], Lead: ['recTESTLEAD000001'] } },
+      { id: 'recTESTOFFER2', fields: { Status: 'sent', Testdaten: true, Lead: ['recTESTLEAD000002'] } },
+    ]],
+    [TABLES.payments]: [[
+      { id: 'recTESTPAY1', fields: { Status: 'pending', 'Betrag erwartet': 790, Testdaten: true, Angebot: ['recTESTOFFER1'], Lead: ['recTESTLEAD000001'] } },
+      { id: 'recTESTPAY2', fields: { Status: 'paid', 'Betrag erwartet': 490, Testdaten: true, Angebot: ['recTESTOFFER2'], Lead: ['recTESTLEAD000002'] } },
+    ]],
+    [TABLES.campaigns]: [[
+      { id: 'recTESTKAMPAGNE1', fields: { Kampagne: 'TEST Kampagne Eins', 'Kampagnen-ID': 'TEST_K1', Status: 'Aktiv', Start: '2026-11-01', 'Priorität': 1, 'Tageslimit Anrufe': 20, Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad' } },
+      { id: 'recTESTKAMPAGNE2', fields: { Kampagne: 'TEST Kampagne Zwei', 'Kampagnen-ID': 'TEST_K2', Status: 'Entwurf', 'Priorität': 2 } },
+    ]],
+    // Der Nachbau trennt hier als einzige Stelle nach Formel: offene und erledigte Einträge (mockAirtable).
+    [TABLES.errors]: [[
+      { id: 'recTESTERR1', fields: { Kurztext: 'TEST Dispatch-Fehler', Zeit: at(-5), Stufe: 'error', Quelle: 'n8n', Workflow: 'StepSales – Dispatcher', Meldung: 'TEST', Testdaten: true } },
+      { id: 'recTESTERR2', fields: { Kurztext: 'TEST erledigter Fehler', Zeit: at(-600), Stufe: 'critical', Quelle: 'agent', Workflow: 'stepsales-gptlive', Meldung: 'TEST', 'Alert gesendet': true, Erledigt: true, 'Erledigt von': 'TEST Person', Testdaten: true } },
+    ]],
+    [TABLES.actions]: [[
+      { id: 'recTESTAKTION001', fields: { Aktion: 'TEST Aktion', Kampagne: ['recTESTKAMPAGNE1'], Aktiv: true, Prozent: 10, Art: 'verhandlungsrabatt_bis', 'Gilt für': 'kampagne', 'Gültig von': '2026-11-15', 'Gültig bis': '2026-12-31', 'Info für die Agentin': 'TEST Hinweis nur für die Agentin' } },
+    ]],
+    [TABLES.rules]: [[
+      { id: 'recTESTREGEL0001', fields: { Regel: 'TEST Regel', Kampagne: ['recTESTKAMPAGNE1'], Aktiv: true, 'Scraping aktiv': true, Lieferant: 'theirstack', Quellen: ['indeed', 'stepstone'], 'Anzeige Alter bis Tage': 7, 'Limit Anzeigen je Lauf': 134, Zeitplan: 'manuell', Suchbegriffe: 'TEST Suchbegriff' } },
+    ]],
+    [TABLES.runs]: [[
+      { id: 'recTESTLAUF00001', fields: { Quelle: 'indeed', Provider: 'theirstack', Status: 'succeeded', Gestartet: at(-120), Beendet: at(-118), 'Anzeigen vorhanden': 300, 'Anzeigen gelesen': 134, 'Anzeigen gültig': 90, 'Credits geplant': 134, 'Credits verbraucht': 134, Topf: 'TEST Topf', Kampagne: ['recTESTKAMPAGNE1'], Testdaten: true } },
+      { id: 'recTESTLAUF00002', fields: { Quelle: 'stepstone', Provider: 'apify', Status: 'failed', Gestartet: at(-240), 'Anzeigen gelesen': 0, 'Anzeigen gültig': 0, 'Kostendeckel USD': 1, Fehler: 'TEST Fehler im Lauf', Testdaten: true } },
+    ]],
   };
 }
 
@@ -66,8 +93,12 @@ export interface MockAirtable {
   failWith: number | null;
 }
 
-export function mockAirtable(now: Date): MockAirtable {
+type Fixtures = ReturnType<typeof fixtures>;
+
+/** `adjust` ändert die Antworten vor dem Start, zum Beispiel für eine Tabelle mit vielen Seiten. */
+export function mockAirtable(now: Date, adjust?: (data: Fixtures) => void): MockAirtable {
   const data = fixtures(now);
+  adjust?.(data);
   const mock: MockAirtable = {
     calls: [],
     failWith: null,
@@ -79,7 +110,18 @@ export function mockAirtable(now: Date): MockAirtable {
       if (mock.failWith) {
         return new Response(JSON.stringify({ error: { type: 'MODEL_ERROR' } }), { status: mock.failWith });
       }
-      const pages = data[table] ?? [[]];
+      let pages = data[table] ?? [[]];
+      if (table === TABLES.errors) {
+        const formula = String(body.filterByFormula ?? '');
+        const resolved = formula.startsWith('AND({Erledigt}, ');
+        // Unbekannte Formel: laut scheitern, statt still die offenen Einträge zu liefern.
+        if (!resolved && formula !== 'NOT({Erledigt})') throw new Error(`Nachbau kennt die Formel für das Fehler-Log nicht: ${formula}`);
+        pages = pages.map((page) => page.filter((record) => (record.fields.Erledigt === true) === resolved));
+      }
+      // Zweite Stelle, an der der Nachbau die Formel beachtet: nur Kampagnen, die gewählt werden können.
+      if (table === TABLES.campaigns && String(body.filterByFormula ?? '').includes("{Status}='Aktiv'")) {
+        pages = [pages.flat().filter((record) => record.fields.Status === 'Aktiv' || record.fields.Status === 'Test')];
+      }
       const index = body.offset ? Number(body.offset) : 0;
       const next = index + 1 < pages.length ? String(index + 1) : undefined;
       return new Response(JSON.stringify({ records: pages[index] ?? [], ...(next ? { offset: next } : {}) }), { status: 200 });

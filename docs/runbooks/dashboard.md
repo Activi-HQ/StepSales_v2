@@ -124,6 +124,45 @@ Immer an **beiden** Stellen: Access-Regel und `ALLOWED_EMAILS` (`npx wrangler se
 
 Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das Format kennt (ab Issue #86), dann das Secret ändern. Eine ältere Version liest `adresse=bs` als Adresse und sperrt die Person aus. Eine Person entfernen heißt zusätzlich: in Zero Trust ihre aktive Sitzung widerrufen.
 
+## Seiten je Bereich (Issue #222)
+
+Stand 2026-12-10: im Repo, noch nicht deployt. Deploy wie unter „Neue Version“, erst nach „bestätige“ des Owners.
+
+Seit #222 hat das Dashboard fünf Seiten: Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln` und `Quell-Läufe`.
+
+Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Jede Seite über die Navigation öffnen | Inhalt erscheint, kein roter Hinweis; die Adresse endet auf `#campaigns`, `#leads`, `#scraping`, `#alerts` |
+| Seite „Kampagnen“ gegen Airtable, Tabelle `Kampagnen` | Je Kampagne: Zahl der verknüpften `Leads`, `Anrufe`, `Angebote` stimmt mit den Spalten Leads, Anrufe, Angebote überein (Filter „Alle“). Zahlungen: über `Angebote` → `Zahlungen` nachzählen |
+| Zeile „Ohne Kampagne“ | Leads, Anrufe, Angebote, Zahlungen ohne Kampagne; mit den Zeilen darüber ergibt sich die Gesamtzahl der Tabelle |
+| Seite „Scraping“ gegen `Quell-Läufe` | Zahl der Läufe, „Anzeigen gelesen“ und „Anzeigen gültig“ des Monats stimmen |
+| Seite „Leads“: eine Firma suchen, Historie öffnen | Zahl der Anrufe stimmt mit dem Feld `Anrufe` am Lead überein |
+| `curl -i https://<adresse>/api/campaigns` ohne Anmeldung | Weiterleitung zu Access oder 403, nie Daten |
+| Workers-Logs: `airtable_refresh` | je Abruf ein Eintrag mit `ok: true`; für die Seiten zusätzlich einer mit `part` = `campaigns`, `scraping` oder `alerts` |
+
+Verhalten, das bei der Kontrolle auffallen kann:
+
+- **Historie und Filter.** Die Historie eines Leads folgt dem Filter Alle, Echtdaten, Testdaten. Steht der Filter auf „Echtdaten“ und der Lead hat `Testdaten` = an (oder umgekehrt), zeigt die Seite „Dieser Lead steht nicht im aktuellen Datenstand oder gehört nicht zum gewählten Filter“; `/api/lead` antwortet dann mit 404 und fragt Airtable nicht. Anrufe, Angebote und Zahlungen erscheinen nur, wenn ihr eigenes Kennzeichen `Testdaten` zum Filter passt. Nach einem Filterwechsel lädt die offene Historie neu.
+- **Mehr als 300 Kampagnen.** Der Hinweis „Abfragegrenze erreicht“ nennt dann „Kampagnen“. Kampagnen im Status `Aktiv` und `Test` werden in diesem Fall eigens gelesen und fehlen nie; „jetzt wählbar“ bleibt richtig. Auf den Seiten fehlen nur Kampagnen in anderen Zuständen.
+- **Zwei Personen gleichzeitig.** Alle Airtable-Anfragen einer Worker-Instanz laufen in einem gemeinsamen Takt (350 ms Abstand), und gleichzeitige Anfragen an dieselbe Seite teilen sich einen Abruf. Eine Seite kann deshalb einige Sekunden länger laden, wenn gerade jemand anderes lädt. Das gilt je Instanz: Startet Cloudflare mehrere Instanzen des Workers, teilen sie weder Takt noch Zwischenspeicher. Tritt „Airtable-Ratenlimit erreicht (429)“ auf, obwohl nur das Dashboard offen ist, ist das der erste Verdacht; in den Workers-Logs zeigen dann mehrere `airtable_refresh`-Einträge zur selben Sekunde darauf.
+- **Betrag fehlt.** Ein Strich in der Historie heißt: Das Feld ist in Airtable leer. Auf einer Kampagnen-Karte nennt die Zeile „Ohne Betrag in Airtable“, wie viele Datensätze mit 0 in den Summen stehen.
+- **Unbekannte Stufe im Fehler-Log.** Ein Eintrag mit leerer oder unbekannter `Stufe` steht in der Liste und zählt in der Kachel „Info oder andere Stufe“, nicht bei Kritisch, Fehler oder Warnung.
+
+Stichprobe vom 2026-12-10, 15:42 Uhr (Europe/Sarajevo), ohne laufendes Dashboard: Die Werte unten wurden über den Airtable-Zugang von Claude gelesen (nur Zahlen, Status und Kennzeichen) und durch die Auswertung aus `dashboard/src/pages.ts` geschickt. Das prüft die Rechnung, nicht den Abruf des Workers mit seinem Token.
+
+| Was | Airtable | Auswertung |
+| --- | --- | --- |
+| Kampagnen | 2, beide `Entwurf`, ohne verknüpfte Leads, Anrufe, Angebote, Quell-Läufe | 2 Zeilen, Zustand „Entwurf“, alle Zahlen 0 |
+| Leads ohne Kampagne | 59, davon 4 mit `Testdaten` | 59 (Alle), 55 (Echtdaten), 4 (Testdaten) |
+| Anrufe ohne Kampagne | 6, alle `Testdaten`, einer mit Ergebnis `no_answer` | 6, abgehoben 0, nicht erreicht 1 |
+| Angebote ohne Kampagne | 6, davon 2 `payment_pending` mit zusammen 1.141,70 € | 6, offen 2 · 1.141,70 € |
+| Zahlungen ohne Kampagne | 6: 4 `paid` mit zusammen 4.117,40 €, 2 `pending` mit zusammen 1.358,62 € | bezahlt 4 · 4.117,40 €, offen 2 · 1.358,62 € |
+| Quell-Läufe | 12, alle über Apify, 5 `failed`; im Dezember 8 Läufe mit 257 gelesenen und 235 gültigen Anzeigen; `Kosten USD` überall leer | 12 geladen, 5 fehlgeschlagen; Dezember: 8 Läufe, 257 gelesen, 235 gültig, Kosten „–“ |
+
+Keine Kampagne hat bisher Leads oder Anrufe. Ob die Zahlen je Kampagne stimmen, sobald welche zugeordnet sind, zeigt erst die Kontrolle oben am laufenden Dashboard.
+
 ## Stufe 2: Systeme live (Issue #67)
 
 Karte „Systeme live“ oben im Dashboard, Quelle `/api/live` (60 s zwischengespeichert). Jede Quelle hat ihren eigenen Zustand: OK, „Nicht eingerichtet“ (Schlüssel fehlt) oder Ausfall (Zugriff abgelehnt / nicht erreichbar / Fehler). Ein Ausfall wird nie als OK gezeigt. Alle drei Schlüssel sind optional; der Deploy klappt auch ohne sie.
