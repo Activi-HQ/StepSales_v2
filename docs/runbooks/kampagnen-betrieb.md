@@ -1,13 +1,13 @@
 # Runbook: Kampagnen-Betrieb (#227)
 
 - **Stand:** 2026-12-10.
-- **Quelle:** Quelltext auf `main`, Commit `690cd53`. Zeilenangaben gelten für diesen Commit. Dazu [ADR-0028](../adr/0028-kampagnen-modell.md), [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md), [`airtable/schema.md`](../../airtable/schema.md) (Abschnitt „Kampagnen“), [`n8n/workflows/README.md`](../../n8n/workflows/README.md), [`AGENTS.md`](../../AGENTS.md).
+- **Quelle:** Quelltext auf `main`, Commit `b6d3da2`. Alle Zeilenangaben sind gegen diesen Stand gelesen (zuerst gegen `690cd53`; die neun zitierten Dateien unter `n8n/workflows/src/` sind in beiden Ständen gleich). Dazu [ADR-0028](../adr/0028-kampagnen-modell.md), [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md), [`airtable/schema.md`](../../airtable/schema.md) (Abschnitt „Kampagnen“), [`n8n/workflows/README.md`](../../n8n/workflows/README.md), [`AGENTS.md`](../../AGENTS.md).
 - **Nicht geprüft:** kein Live-System. Was in Airtable steht, was in n8n läuft und was auf LiveKit deployt ist, wurde für dieses Runbook nicht gelesen.
 - **Abgrenzung:** Wo im Airtable-Interface geklickt wird, steht in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md). Dieses Runbook sagt, **wer** einen Schritt auslösen darf, ob er „bestätige“ braucht, **was** er laut Quelltext bewirkt und **woran** man die Wirkung erkennt. Sicherung und Wiederherstellung: [`backup-wiederherstellung.md`](backup-wiederherstellung.md).
 
 ## 0. Zuerst lesen: Was heute wirkt
 
-Der Kampagnen-Stand ist laut [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (fünf Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10) und [`deploy.md`](deploy.md) („Deploy mit Kampagnen“) **nur Quelltext**. Er ist nicht nach n8n übernommen und nicht deployt. Die Übernahme ist Ticket #281, der Abgleich Ticket #283.
+Der Kampagnen-Stand ist laut [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (fünf Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10) und [`deploy.md`](deploy.md) („Deploy mit Kampagnen“) **nur Quelltext**. Er ist nicht nach n8n übernommen und nicht deployt. Die Übernahme ist Ticket #281. Der Abgleich von n8n mit dem Quelltext (#283, README „Stand in n8n: Abgleich mit dem Quelltext“ vom 2026-12-10) hat Dispatcher, Inbound, Agent-Tools und „Leads aus Firmen“ nicht verglichen, weil der Quelltext dort weiter ist als n8n.
 
 Das heißt für dieses Runbook:
 
