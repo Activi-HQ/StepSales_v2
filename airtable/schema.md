@@ -537,7 +537,7 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 
 `Config` hat 58 Einträge. Die Workflows lesen 58 Schlüssel; alle 58 stehen in Airtable, und kein weiterer Eintrag ist übrig.
 
-**Nachtrag 2026-12-10, 17:05 Uhr MEZ (#205, nur Quelltext):** „Vorschlag umsetzen“ liest drei weitere Schlüssel (`suchbegriffe_automatik_aktiv`, `suchbegriffe_max_aenderungen_monat`, `suchbegriffe_max_je_regel`). Sie sind in Airtable nicht angelegt (keine Freigabe; `Config` wurde dafür nicht neu gelesen), und der Workflow ist nicht in n8n. Fehlen sie, gilt der Standard im Code: Schalter aus, 8 je Monat, 50 je Regel. Angelegt werden sie mit der Übernahme nach n8n.
+**Nachtrag 2026-12-10, 17:02 Uhr MEZ (#205, nur Quelltext):** „Vorschlag umsetzen“ liest drei weitere Schlüssel (`suchbegriffe_automatik_aktiv`, `suchbegriffe_max_aenderungen_monat`, `suchbegriffe_max_je_regel`). Sie sind in Airtable nicht angelegt (keine Freigabe; `Config` wurde dafür nicht neu gelesen), und der Workflow ist nicht in n8n. Fehlen sie, gilt der Standard im Code: Schalter aus, 8 je Monat, 50 je Regel. Angelegt werden sie mit der Übernahme nach n8n.
 
 **Angelegt am 2026-12-10, 01:15 Uhr MEZ (17, Freigabe von Denis im Chat, 01:13 Uhr).** Bis dahin galt nur der Standard im Code. Eingetragen ist genau dieser Standard, damit sich nichts ändert; `sperrtage` und `alarm_email` sind wie bisher leer:
 

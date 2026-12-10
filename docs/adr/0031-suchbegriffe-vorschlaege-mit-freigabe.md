@@ -91,7 +91,7 @@ Sie ändert keine Ausschlüsse, Fundorte, Altersfenster, Limits oder Firmengrö�
 - **Annehmen und Ablehnen im Dashboard:** wäre ein fünfter schreibender Eingriff neben den vier Schaltern aus ADR-0029. Vom Owner am 2026-12-10 nicht gewählt; später neu entscheidbar.
 - **Freigabe per Knopf in Telegram:** vom Owner am 2026-12-09 nicht gewählt.
 
-## Nachtrag 2026-12-10, 17:05 Uhr: Bau von Schritt 3 (Vorschlag, mit dem Pull Request zu bestätigen)
+## Nachtrag 2026-12-10, 17:02 Uhr: Bau von Schritt 3 (Vorschlag, mit dem Pull Request zu bestätigen)
 
 Der Workflow „Vorschlag umsetzen“ liegt als Quelltext vor (`n8n/workflows/src/vorschlag-umsetzen.ts`), nicht in n8n. Dabei weicht der Bau in vier Punkten vom Text oben ab oder ergänzt ihn:
 

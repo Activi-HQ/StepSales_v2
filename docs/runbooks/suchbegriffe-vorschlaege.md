@@ -1,6 +1,6 @@
 # Runbook: Suchbegriffe – Vorschläge annehmen, umsetzen, zurücknehmen
 
-Stand: 2026-12-10, 17:05 Uhr (Europe/Sarajevo) · Issue #205 · [ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)
+Stand: 2026-12-10, 17:13 Uhr (Europe/Sarajevo) · Issue #205 · [ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)
 
 **Der Workflow „StepSales – Vorschlag umsetzen“ ist noch nicht in n8n.** Dieses Runbook beschreibt den Betrieb ab der Übernahme. Bis dahin ändert sich an den Suchbegriffen nichts von selbst.
 
