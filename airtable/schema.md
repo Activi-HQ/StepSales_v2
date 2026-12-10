@@ -426,6 +426,7 @@ Der „Tagesbericht“ liest für die Kennzahlen und Hinweise je Kampagne nur di
 | Anrufe, Angebote (zusätzlich zu bisher) | `Kampagne` | Anrufe, Gespräche und Angebote je Kampagne im Zeitraum |
 | Zahlungen (zusätzlich zu bisher) | `Angebot` | Zahlung zählt zur Kampagne ihres Angebots (`Angebote.Kampagne`), wie im Dashboard; `Zahlungen` hat kein Feld für die Kampagne |
 | Fehler-Log (zusätzlich zu bisher) | `Kurztext`; in der Formel `Workflow` | frühere Hinweise des Berichts wiederfinden |
+| Pakete (höchstens ein Datensatz) | `Paket-ID`; in der Formel `Aktiv`, `Platzhalter` | Testbetrieb erkennen (Regel 3), dieselbe Abfrage wie im Dispatcher. Der Inhalt steht nie im Bericht |
 
 Der Bericht **schreibt** nur ins `Fehler-Log`, per Upsert über `Kurztext` (wie „Alert“), mit `Quelle` = `n8n` und `Workflow` = „StepSales – Tagesbericht“. Er setzt weder `Alert gesendet` noch `Erledigt`. In `Kurztext` und `Meldung` stehen nur Name und ID der Kampagne, Name der Aktion, Datum und Zahlen (Regel 17).
 
@@ -441,7 +442,7 @@ Der Bericht **schreibt** nur ins `Fehler-Log`, per Upsert über `Kurztext` (wie 
 - **Keine doppelten Einträge:** Steht ein `Kurztext` schon im Fehler-Log, schreibt der Bericht ihn nicht noch einmal. Bei den drei Hinweisen mit „Tag, an dem es auffiel“ gilt zusätzlich: Solange ein Eintrag dazu offen ist (`Erledigt` aus), entsteht kein neuer, auch nicht an späteren Tagen. Erst wenn jemand `Erledigt` setzt und der Zustand noch oder wieder besteht, schreibt der nächste Bericht einen neuen Eintrag mit dem neuen Tag.
 - **Fällt der Anlass weg,** bleibt der Eintrag stehen, bis jemand `Erledigt` setzt, wie bei allen Einträgen im Fehler-Log. Kein Workflow setzt `Erledigt`.
 - **Meldung über „Alert“:** „Alert“ meldet wie bisher nur `error` und `critical`, einmal je Eintrag. Von den fünf Hinweisen gehen also nur „Leitfaden fehlt“ und „Kampagne ungültig“ als eigene Nachricht raus. Alle fünf stehen jeden Werktag im Tagesbericht, solange sie gelten, und im Dashboard unter den offenen Einträgen.
-- **Testbetrieb:** Der Bericht nennt ihn, wenn `Config.test_mode` nicht `false` ist oder `Config.anzeigenummer` fehlt, und weist echte Leads dann als „im Testbetrieb nicht gewählt“ aus. Ein aktives Paket mit `Platzhalter` (Regel 3, dritter Grund im Dispatcher) prüft er nicht. Der Testbetrieb allein löst keinen Hinweis aus.
+- **Testbetrieb:** Der Bericht nennt ihn mit Grund, wenn `Config.test_mode` nicht `false` ist, ein aktives Paket `Platzhalter` hat (Regel 3) oder `Config.anzeigenummer` fehlt, und weist echte Leads dann als „im Testbetrieb nicht gewählt“ aus. Sind die Pakete nicht lesbar und ist kein anderer Grund bekannt, steht „Testbetrieb unklar“ im Bericht. Der Testbetrieb allein löst keinen Hinweis aus.
 - Nicht lesbare Werte erzeugen keinen Hinweis: ein `Ende` oder `Gültig bis`, das kein Datum ist; eine Tabelle, die sich nicht lesen ließ; `Config.timezone` oder `Config.max_attempts`, die nicht lesbar sind.
 
 ## Mail-Vorlagen und Follow-ups je Kampagne (ADR-0010, ADR-0028, Issue #231) – Vorschlag, in Airtable noch nicht angelegt
