@@ -6,7 +6,7 @@
 // Deshalb: alle Anfragen nacheinander, mit Mindestabstand, und nie ein
 // automatischer Wiederholversuch.
 
-import type { Call, ErrorRow, Lead, Offer, Payment, Raw } from './types.ts';
+import type { Call, Campaign, ErrorRow, Lead, Offer, Payment, Raw } from './types.ts';
 
 /** Tabellen-IDs aus airtable/schema.md. Feldnamen sind Schnittstelle (ADR-0012). */
 export const TABLES = {
@@ -17,6 +17,7 @@ export const TABLES = {
   offers: 'tblysTSwcnTCjcd9p',
   payments: 'tbltUaSlEoArrQpgW',
   errors: 'tbl4Bi56YZstrhe6i',
+  campaigns: 'tbl0U04ayfsMry4mc',
 } as const;
 
 /** Nur diese Config-Schlüssel verlassen die Abfrage; der Rest (Absender, Kalender …) wird verworfen. */
@@ -30,7 +31,7 @@ const PAGE_SIZE = 100;
 const REQUEST_TIMEOUT_MS = 10_000;
 
 /** Seitengrenzen je Tabelle (je 100 Datensätze). Wird eine erreicht, meldet das Dashboard "gekürzt". */
-export const MAX_PAGES = { config: 2, leads: 20, calls: 20, offers: 10, payments: 10, errors: 1 } as const;
+export const MAX_PAGES = { config: 2, leads: 20, calls: 20, offers: 10, payments: 10, errors: 1, campaigns: 1 } as const;
 
 export class AirtableError extends Error {
   readonly status: number;
@@ -146,8 +147,13 @@ export function toLead({ id, fields: f }: AirtableRecord): Lead {
     slot: Number.isInteger(f.Slot) ? (f.Slot as number) : null,
     note: text(f, 'Fehlernotiz'),
     test: flag(f, 'Testdaten'),
+    campaign: Array.isArray(f.Kampagne) && typeof f.Kampagne[0] === 'string' ? (f.Kampagne[0] as string) : null,
   };
 }
+
+export const toCampaign = ({ id, fields: f }: AirtableRecord): Campaign => ({
+  id, status: text(f, 'Status'), start: date(f, 'Start'), end: date(f, 'Ende'), legalBasis: text(f, 'Rechtsgrundlage'),
+});
 
 export const toCall = ({ id, fields: f }: AirtableRecord): Call => ({
   id, start: date(f, 'Start'), outcome: text(f, 'Ergebnis'), agent: text(f, 'Agent'), test: flag(f, 'Testdaten'),
@@ -175,7 +181,7 @@ export const toErrorRow = ({ id, fields: f }: AirtableRecord): ErrorRow => ({
   test: flag(f, 'Testdaten'),
 });
 
-/** Liest alles, was das Dashboard braucht: im Normalfall sieben Anfragen. */
+/** Liest alles, was das Dashboard braucht: im Normalfall acht Anfragen. */
 export async function loadRaw(client: Client, now: Date): Promise<Raw> {
   const truncated: string[] = [];
   const all = async (table: string, label: string, options: ListOptions): Promise<AirtableRecord[]> => {
@@ -197,7 +203,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
   const leads = await all(TABLES.leads, 'Leads', {
     fields: [
       'Firma', 'Status', 'Nächster Schritt', 'Rückruf am', 'Wählbar', 'DNC', 'Telefon', 'Eligibility Status', 'Versuche',
-      'Letzter Versuch', 'Nächster Versuch', 'Reserviert bis', 'Slot', 'Fehlernotiz', 'Testdaten',
+      'Letzter Versuch', 'Nächster Versuch', 'Reserviert bis', 'Slot', 'Fehlernotiz', 'Testdaten', 'Kampagne',
     ],
     maxPages: MAX_PAGES.leads,
   });
@@ -218,6 +224,12 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     maxPages: MAX_PAGES.errors,
   });
 
+  const campaigns = await all(TABLES.campaigns, 'Kampagnen', {
+    fields: ['Status', 'Start', 'Ende', 'Rechtsgrundlage'],
+    filterByFormula: "OR({Status}='Aktiv', {Status}='Test')",
+    maxPages: MAX_PAGES.campaigns,
+  });
+
   return {
     fetchedAt: now.toISOString(),
     config,
@@ -226,6 +238,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     offers: offers.map(toOffer),
     payments: payments.map(toPayment),
     errors: errors.map(toErrorRow),
+    campaigns: campaigns.map(toCampaign),
     placeholderPackage: placeholders.records.length > 0,
     truncated,
   };

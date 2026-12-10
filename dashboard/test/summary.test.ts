@@ -42,6 +42,7 @@ const lead = (over: Partial<Lead> = {}): Lead => ({
   slot: null,
   note: '',
   test: false,
+  campaign: 'recTESTKAMPAGNE1',
   ...over,
 });
 const call = (over: Partial<Call> = {}): Call => ({ id: `recTESTCALL${++seq}`, start: iso(-30), outcome: 'no_answer', agent: 'stepsales-gemini', test: false, ...over });
@@ -52,7 +53,9 @@ const errorRow = (over: Partial<ErrorRow> = {}): ErrorRow => ({
   short: 'TEST Fehler', message: 'TEST Meldung', leadId: '', callId: '', alertSent: false, test: false, ...over,
 });
 const raw = (over: Partial<Raw> = {}): Raw => ({
-  fetchedAt: NOW.toISOString(), config: { ...CONFIG }, leads: [], calls: [], offers: [], payments: [], errors: [], placeholderPackage: false, truncated: [], ...over,
+  fetchedAt: NOW.toISOString(), config: { ...CONFIG }, leads: [], calls: [], offers: [], payments: [], errors: [],
+  campaigns: [{ id: 'recTESTKAMPAGNE1', status: 'Aktiv', start: '2026-11-01', end: null, legalBasis: 'uwg7_b2b_presumed_consent_job_ad' }],
+  placeholderPackage: false, truncated: [], ...over,
 });
 
 test('Leitungen: belegt zählt laufende Reservierungen, unabhängig vom Filter', () => {
@@ -341,4 +344,19 @@ test('Fehler-Log: offene Einträge nach Stufe, neueste zuerst', () => {
 
 test('Gekürzte Tabellen werden durchgereicht', () => {
   assert.deepEqual(buildSummary(raw({ truncated: ['Leads'] }), NOW, 'all').truncated, ['Leads']);
+});
+
+test('Kampagne (#212): nur Leads mit laufender Kampagne zählen als wählbar', () => {
+  const camp = (over: Record<string, unknown>) => ({ id: 'recTESTKAMPAGNE1', status: 'Aktiv', start: '2026-11-01', end: null, legalBasis: 'uwg7_b2b_presumed_consent_job_ad', ...over });
+  const count = (campaigns: Raw['campaigns'], leads = [lead()]) => buildSummary(raw({ campaigns, leads }), NOW, 'all').queue.dialableNow;
+  assert.equal(count([camp({})]), 1);
+  assert.equal(count([camp({ end: '2026-12-01' })]), 1); // endet heute
+  assert.equal(count([camp({ end: '2026-11-30' })]), 0);
+  assert.equal(count([camp({ start: '2026-12-02' })]), 0);
+  assert.equal(count([camp({ start: null })]), 0);
+  assert.equal(count([camp({ legalBasis: '' })]), 0);
+  assert.equal(count([camp({ status: 'Test' })]), 0);
+  assert.equal(count([camp({ status: 'Test' })], [lead({ test: true })]), 1);
+  assert.equal(count([]), 0);
+  assert.equal(count([camp({})], [lead({ campaign: null })]), 0);
 });

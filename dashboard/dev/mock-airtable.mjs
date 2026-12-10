@@ -11,7 +11,7 @@ const PORT = Number(process.env.MOCK_PORT || 8799);
 const FAIL = Number(process.env.MOCK_FAIL || 0);
 const T = {
   config: 'tblF7wK3OESuyDoFJ', packages: 'tblKplkdKcvxC3Lvy', leads: 'tblaT64e3mBSfULhx', calls: 'tblOX9jhoT5mr49jh',
-  offers: 'tblysTSwcnTCjcd9p', payments: 'tbltUaSlEoArrQpgW', errors: 'tbl4Bi56YZstrhe6i',
+  offers: 'tblysTSwcnTCjcd9p', payments: 'tbltUaSlEoArrQpgW', errors: 'tbl4Bi56YZstrhe6i', campaigns: 'tbl0U04ayfsMry4mc',
 };
 
 // Fester Startwert: jede Ausführung zeigt dieselben Zahlen.
@@ -33,7 +33,7 @@ function build() {
   }).map(([k, v], i) => ({ id: id('CFG', i), fields: { Schlüssel: k, Wert: v } }));
 
   const leads = [];
-  const lead = (fields) => leads.push({ id: id('LEAD', leads.length + 1), fields: { Firma: firma(leads.length + 1), Telefon: '+4930000000' + String(leads.length).padStart(3, '0'), Testdaten: true, ...fields } });
+  const lead = (fields) => leads.push({ id: id('LEAD', leads.length + 1), fields: { Firma: firma(leads.length + 1), Telefon: '+4930000000' + String(leads.length).padStart(3, '0'), Testdaten: true, Kampagne: [id('KAMP', 1)], ...fields } });
   for (let i = 0; i < 14; i += 1) lead({ Status: 'new', Wählbar: true });
   for (let i = 0; i < 9; i += 1) lead({ Status: 'new', Wählbar: true, Versuche: 1 + (i % 4), 'Letzter Versuch': at(-200 - i * 60), 'Nächster Versuch': at(120 + i * 300) });
   lead({ Status: 'reached', Wählbar: true, Versuche: 1, 'Reserviert bis': at(7), 'Letzter Versuch': at(-3) });
@@ -88,7 +88,7 @@ function build() {
     fields: { Stufe, Quelle, Workflow, Kurztext, Meldung, Zeit: at(minutes), 'Alert gesendet': alert, Testdaten: true, 'Lead-ID': i === 1 ? id('LEAD', 29) : '', 'Call-ID': i === 2 ? 'TEST-call-0001' : '' },
   }));
 
-  return { [T.config]: config, [T.packages]: [{ id: id('PKG', 1), fields: { Platzhalter: true } }], [T.leads]: leads, [T.calls]: calls, [T.offers]: offers, [T.payments]: payments, [T.errors]: errors };
+  return { [T.config]: config, [T.packages]: [{ id: id('PKG', 1), fields: { Platzhalter: true } }], [T.leads]: leads, [T.calls]: calls, [T.offers]: offers, [T.payments]: payments, [T.errors]: errors, [T.campaigns]: [{ id: id('KAMP', 1), fields: { Kampagne: 'TEST Kampagne', Status: 'Test', Start: day(-30), Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad', Testdaten: true } }] };
 }
 
 const data = build();
