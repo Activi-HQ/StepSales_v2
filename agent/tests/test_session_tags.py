@@ -176,3 +176,15 @@ def test_end_tags_campaign_only_when_valid() -> None:
     assert "campaign:TEST_KAMPAGNE_1" in end_tags(CallState(campaign_id="TEST_KAMPAGNE_1"))
     for bad in (None, "", "kaputt", "Firma XY"):
         assert not [t for t in end_tags(CallState(campaign_id=bad)) if t.startswith("campaign:")]
+
+
+def test_one_failing_tag_does_not_drop_the_others() -> None:
+    class FlakyTagger(FakeTagger):
+        def add(self, tag: str, *, metadata: object = None) -> None:
+            if tag == "test:true":
+                raise RuntimeError("einzelner Tag kaputt")
+            super().add(tag)
+
+    ctx = make_ctx(tagger=FlakyTagger())
+    apply_tags(ctx, ["role:outbound", "test:true", "deployment:production", "outcome:closed"])
+    assert ctx.tagger.tags == ["role:outbound", "deployment:production", "outcome:closed"]

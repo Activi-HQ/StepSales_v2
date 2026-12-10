@@ -72,13 +72,19 @@ def end_tags(state: CallState) -> list[str]:
 
 
 def apply_tags(ctx: Any, tags: list[str]) -> None:
-    """Setzt Tags am Tagger des Jobs. Fehler werden geloggt, nie weitergereicht."""
+    """Setzt Tags am Tagger des Jobs, jeden einzeln: ein Fehler kostet nur diesen Tag.
+
+    Fehler werden geloggt, nie weitergereicht."""
     try:
         tagger = ctx.tagger
-        for tag in tags:
-            tagger.add(tag)
     except Exception:  # noqa: BLE001 - Tags dürfen kein Gespräch abbrechen
-        logger.warning("session tags failed", exc_info=True)
+        logger.warning("session tagger unavailable", exc_info=True)
+        return
+    for tag in tags:
+        try:
+            tagger.add(tag)
+        except Exception:  # noqa: BLE001 - Tags dürfen kein Gespräch abbrechen
+            logger.warning("session tag failed: %s", tag, exc_info=True)
 
 
 def tag_session_start(ctx: Any, settings: Settings, call: CallContext, state: CallState) -> None:
