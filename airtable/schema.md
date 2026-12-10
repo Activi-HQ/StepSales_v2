@@ -460,6 +460,8 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 - **Startbestand eingetragen am 2026-12-10, 15:02 Uhr** (dieselbe Freigabe): In den drei Regeln „K1 – letzte 7 Tage“, „K2 – 60 bis 90 Tage“ und „K2 – 91 bis 180 Tage“ stehen in `Suchbegriffe` die 38 Begriffe aus `berufsfilter.json` (`main` `8b8d225`), ein Begriff je Zeile, vor dem Schreiben Zeile für Zeile verglichen. Vorher war das Feld leer. Seitdem gilt für diese Regeln ihre eigene Liste; eine Änderung an `berufsfilter.json` wirkt auf sie nicht mehr. Rückweg: die drei Felder leeren.
 - Datumsfelder im Anzeigeformat „local“, Zeitfelder mit 24 Stunden und Zeitzone Europe/Berlin, `TheirStack-Credits` ohne Nachkommastellen.
 
+`agent/tests/test_vorschlaege_schema.py` prüft die beiden Tabellen in `schema.json` gegen diesen Abschnitt: IDs, Primärfeld, jedes Feld, Auswahlwerte und beide Verknüpfungen mit ihren Gegenfeldern.
+
 ## Config-Schlüssel
 
 | Schlüssel | Startwert | Bedeutung |
