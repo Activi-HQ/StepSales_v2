@@ -32,3 +32,4 @@ Format: [Vorlage](template.md). Neue ADR = nächste freie Nummer. Akzeptieren da
 | 0026 | [Löschfrist für Leads ohne Kauf über Config](0026-loeschfrist-leads-ueber-config.md) | Vorgeschlagen (Entwurf für Denis, #154) |
 | 0028 | [Kampagnen als Daten, Basis-Prompt im Code](0028-kampagnen-modell.md) | Akzeptiert für die Owner-Entscheidungen (Denis, Chat 2026-12-09, #207); Tabellen und Technik vorgeschlagen |
 | 0029 | [Verwaltung über Airtable-Interface, Steuerung über Voice Control](0029-verwaltung-airtable-interface-und-voice-control.md) | Akzeptiert für die Owner-Entscheidungen (Denis, Chat 2026-12-09, #207); Technik vorgeschlagen; ergänzt 0019 |
+| 0030 | [TheirStack als Lieferant – Quelle bleibt das Portal](0030-theirstack-als-lieferant.md) | Akzeptiert für die Owner-Entscheidungen (Denis, Chat 2026-12-09 und 2026-12-10, #250); Abbildung und Weg der Daten vorgeschlagen; erweitert 0014 und 0015 |

@@ -103,6 +103,8 @@ Lead-Status aus `docs/agent-pack/05`: new → reached → qualified → proposal
 
 Stand 2026-11-30: Design in `docs/lead-intelligence/`. Airtable-Tabellen Firmen, Stellenanzeigen, Quell-Läufe und neue Leads-/Anrufe-Felder sind angelegt (leer, von keinem Workflow genutzt). Backlog T1–T12 in `docs/lead-intelligence/IMPLEMENTATION_PLAN.md`.
 
+Stand 2026-12-10: TheirStack kommt als zweiter Lieferant neben Apify dazu ([ADR-0030](adr/0030-theirstack-als-lieferant.md)). Die Quelle einer Anzeige bleibt das Portal; TheirStack steht nur intern als Lieferant. Tickets: Epic #250 mit #251 (ADR), #252 (Airtable), #253 (`lead-core`), #254 (Abruf-Workflow), #255 (Zugang in n8n, Denis), #256 (Grundbestand laden), #257 (Löschfrist und Art. 14), #258 (später: Webhook und Überwachung), #260 (Skills im Repo). In n8n und TheirStack ist noch nichts angelegt; in Airtable gibt es seit 2026-12-10 vier leere Felder für den Datensatz-Anhang und `hiring_team`.
+
 ## Soll-Plan 2026-12-01
 
 Abgleich Soll gegen Ist am 2026-12-01 (GitHub, n8n und Airtable live gelesen). An diesem Tag waren alle elf StepSales-Workflows in n8n inaktiv.

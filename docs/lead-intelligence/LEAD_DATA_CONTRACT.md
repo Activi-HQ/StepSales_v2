@@ -22,6 +22,24 @@ Date 2026-11-30. All examples are **fictional** (`example.com`, `+49 30 0000…`
 | company_size_hint | string | – | e.g. StepStone size band |
 | raw_ref | string | – | dataset item ref; raw text **not** stored in Airtable |
 
+### 1a. TheirStack as provider (ADR-0030, 2026-12-10)
+
+TheirStack is a second provider next to Apify. It does not add a `source` value.
+
+| Topic | Rule |
+| --- | --- |
+| source | the portal the ad was found on (`indeed`, `stepstone`, `stellenanzeigen`), read from TheirStack `source_url`, else `url`. Unknown portal → `source_not_permitted`. LinkedIn ad → `linkedin_excluded`. Portal not allowed for the campaign → `fundort_not_allowed` |
+| provider | `theirstack`, kept on the run (`Quell-Läufe.Provider`); never shown to the customer |
+| source_posting_id | `ts-<TheirStack id>`; posting key `<portal>:ts-<id>` |
+| provider_run_id | id of the n8n run that fetched the record |
+| contact_name / contact_phone | only from the ad text, as before. `hiring_team` is stored (own field and raw record) and never used as a contact |
+| company_website_domain | TheirStack `company_domain`; a company match key. `company_website_domain_source` = `theirstack` (ads: `website`) |
+| company_size_hint | TheirStack `employee_count` as a number; a value below 10 counts as unknown, only a value above 249 excludes. Hints from other sources keep 10–249 |
+| exclusions | `zu_viele_anzeigen` when `num_jobs_last_30_days` > 9; `personaldienstleister` when `is_recruiting_agency` |
+| raw record | the complete TheirStack record is attached to the posting as a JSON file (`Stellenanzeigen.TheirStack Datensatz`). This replaces `raw_ref` for TheirStack postings |
+
+Decided by the owner: source = portal, full use of company data, contact only from the ad, raw record and `hiring_team` stored, size rule. Proposed by Claude and built in PR #259: key format, which URL field names the portal, the two exclusions.
+
 ## 2. Company (canonical)
 
 `company_key`, `name`, `legal_form`, `postal_code`, `city`, `website_domain?`, `size_band?` (+ source), `exclusion_flags[]`, `first_seen_at`, `last_seen_at`, `postings[]`.
