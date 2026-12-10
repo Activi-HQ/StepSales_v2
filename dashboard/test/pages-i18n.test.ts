@@ -23,6 +23,7 @@ test('jeder in pages.js und in den Seiten verwendete Schlüssel existiert in all
   const used = new Set<string>();
   for (const m of js.matchAll(/\bt\('([^']+)'/g)) used.add(m[1]);
   for (const m of js.matchAll(/'(history\.[a-zA-Z]+)'/g)) used.add(m[1]);
+  for (const m of js.matchAll(/'(page\.[a-zA-Z]+)'/g)) used.add(m[1]); // Meldungen einer Seite (view.problem)
   for (const m of html.matchAll(/data-i18n-placeholder="([^"]+)"/g)) used.add(m[1]);
   assert.ok(used.size > 80, String(used.size));
   for (const key of used) for (const lang of ['de', 'en', 'bs']) assert.ok(key in I18N[lang], `${lang}:${key}`);
@@ -164,7 +165,7 @@ test('start() in app.js: ein Fehler in initPages() verhindert weder load() noch 
   const start = /async function start\(\) \{([\s\S]*?)\n\}\n/.exec(read('app.js'))?.[1] ?? '';
   assert.ok(start.includes('initPages()'));
   // initPages() steht in einem try, der Fehler wird gemeldet, und load() und schedule() folgen außerhalb davon.
-  assert.match(start, /\n  try \{\n    initPages\(\);\n  \} catch \(error\) \{\n[^}]*console\.error\('initPages', error\);\n  \}\n  load\(\);/);
+  assert.match(start, /\n  try \{\n    initPages\(\);\n  \} catch \(error\) \{\n[^}]*console\.error\('initPages', error\);\n[^}]*\}\n  load\(\);/);
   assert.ok(start.indexOf('\n  schedule();') > start.indexOf('\n  load();'));
   assert.ok(!/^\s*initPages\(\);\n  load\(\);/m.test(start));
 });

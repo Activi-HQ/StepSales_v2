@@ -132,6 +132,8 @@ Wer die Grenze sicher über alle Instanzen einhalten will, braucht einen gemeins
 
 Zu beachten vor dem Echtbetrieb: Der Team-Tarif erlaubt 100.000 API-Aufrufe je Workspace und Monat (`airtable/schema.md`). Ein dauerhaft sichtbares Fenster auf der Übersicht verbraucht etwa 480 Anfragen je Stunde, auf der Seite „Kampagnen“ mit 2 000 Anrufen etwa 1 700. Das ist eine Rechnung, keine Messung. Wächst die Tabelle `Anrufe`, sollten Zählfelder an `Kampagnen` in Airtable die Abfrage aller Anrufe ersetzen; das wäre eine Schemaänderung und braucht ein „bestätige“.
 
+Antwortet der Worker auf einer der Seiten mit einem Fehler ohne Airtable-Meldung, steht dort „Seite nicht geladen“ mit dem Status; scheitert das Zeichnen im Browser, steht dort „Seite nicht vollständig dargestellt“, und der Fehler geht in die Konsole. Fehlt `pages.js`, startet die Übersicht ohne Navigation (Runbook, „Störungen“).
+
 Fällt Airtable aus, zeigt das Dashboard einen roten Hinweis. Gibt es ältere Daten, bleiben sie mit ihrem Zeitstempel stehen; gibt es keine, bleibt die Seite leer. Es erscheinen nie Nullen anstelle fehlender Daten.
 
 ## Aufbau

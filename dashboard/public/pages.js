@@ -12,7 +12,7 @@ const RUN_BADGE = { succeeded: ['good', '✓'], partial: ['warning', '!'], faile
 const SEARCH_DELAY_MS = 350;
 
 // Zustand der Seiten: Antworten je Seite, Suche der Seite „Leads“, geöffnete Historie.
-const view = { page: 'overview', data: {}, query: { q: '', status: '', campaign: '' }, detailId: '', detail: null, detailError: '', detailScope: '', searchTimer: null, pending: null };
+const view = { page: 'overview', data: {}, query: { q: '', status: '', campaign: '' }, detailId: '', detail: null, detailError: '', detailScope: '', searchTimer: null, pending: null, problem: null };
 /** Kennzeichen, mit dem die Warteschlange load() in app.js wirklich laufen lässt. */
 const LOAD_NOW = Symbol('load-now');
 
@@ -53,37 +53,80 @@ function queueLoad() {
   return view.pending;
 }
 
+/**
+ * Zeichnet die Hinweise neu: die allgemeinen aus app.js und davor die Meldung der offenen Seite (view.problem),
+ * falls es eine gibt. Wie überall gehen die Texte über textContent in die Seite, nie als HTML.
+ */
+function pageBanners(data, fetchErrorKey) {
+  renderBanners(data, fetchErrorKey);
+  const problem = view.problem;
+  if (problem) $('banners').prepend(banner('critical', t(problem.title), t(problem.text, problem.params)));
+}
+
+/**
+ * Meldung für eine Antwort, die weder die Seite noch eine Airtable-Meldung (source) enthält: zum Beispiel
+ * 400, 404 oder eine unerwartete 500. Aus dem Körper geht nur ein Fehlercode in die Meldung, und nur, wenn er
+ * wie ein Code aussieht (Kleinbuchstaben und Unterstrich); alles andere bleibt draußen.
+ */
+function responseProblem(status, body) {
+  const code = typeof body.error === 'string' && /^[a-z_]{1,40}$/.test(body.error) ? body.error : '';
+  return { title: 'page.errorTitle', text: 'page.errorText', params: { detail: code ? `${status}, ${code}` : String(status) } };
+}
+
+/**
+ * Zeichnet eine Seite und fängt einen Fehler dabei ab: Er ist kein Netzfehler. Die Seite bekommt eine eigene
+ * Meldung, der Fehler selbst steht in der Konsole. Liefert, ob das Zeichnen gelungen ist.
+ */
+function drawPage(page, data) {
+  try {
+    renderPage(page, data);
+    return true;
+  } catch (error) {
+    console.error('renderPage', page, error);
+    view.problem = { title: 'page.renderTitle', text: 'page.renderText', params: {} };
+    return false;
+  }
+}
+
 /** Lädt eine der Seiten; gleicher Ablauf wie load() in app.js für die Übersicht. */
 async function loadPage(page) {
   const box = pageView(page);
   box.classList.add('loading');
   $('refresh').disabled = true;
   state.fetchError = '';
+  view.problem = null;
+  let response = null;
   try {
-    // Ist die Access-Sitzung abgelaufen, antwortet Cloudflare mit einer Weiterleitung zur Anmeldung.
-    const response = await fetch(pageUrl(page), { redirect: 'manual', cache: 'no-store' });
-    if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
-      state.fetchError = 'banner.session';
-    } else {
-      const data = await response.json();
-      if (data.viewer) state.viewer = data.viewer;
-      const complete = data.page === page;
-      if (complete) view.data[page] = data;
-      // Wurde inzwischen die Seite gewechselt, bleibt die Antwort gespeichert; die neue Seite lädt selbst.
-      if (view.page === page) {
-        if (complete) {
-          state.dataAt = data.dataAt;
-          renderPage(page, data);
-        } else if (!view.data[page]) {
-          box.hidden = true;
-        }
-        renderBanners(data, '');
-      }
-    }
+    response = await fetch(pageUrl(page), { redirect: 'manual', cache: 'no-store' });
   } catch {
-    state.fetchError = 'banner.server';
+    state.fetchError = 'banner.server'; // nur hier: der Server hat nicht geantwortet
   }
-  if (state.fetchError && view.page === page) renderBanners(view.data[page], state.fetchError);
+  // Ist die Access-Sitzung abgelaufen, antwortet Cloudflare mit einer Weiterleitung zur Anmeldung.
+  if (response && (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403)) {
+    state.fetchError = 'banner.session';
+  } else if (response) {
+    let data = null;
+    try {
+      data = await response.json();
+    } catch { /* Antwort ohne JSON, zum Beispiel eine 500 als Text: unten als Fehlerantwort gemeldet */ }
+    if (!data || typeof data !== 'object') data = {};
+    if (data.viewer) state.viewer = data.viewer;
+    const complete = data.page === page;
+    if (complete) view.data[page] = data;
+    // Wurde inzwischen die Seite gewechselt, bleibt die Antwort gespeichert; die neue Seite lädt selbst.
+    if (view.page === page) {
+      if (complete) {
+        state.dataAt = data.dataAt;
+        drawPage(page, data);
+      } else {
+        if (!view.data[page]) box.hidden = true;
+        // Die Fehlerantworten des Workers zu Airtable tragen source und zeigen ihre Meldung über renderBanners.
+        if (!data.source) view.problem = responseProblem(response.status, data);
+      }
+      pageBanners(data, '');
+    }
+  }
+  if (state.fetchError && view.page === page) pageBanners(view.data[page], state.fetchError);
   state.loaded = true;
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
@@ -468,21 +511,22 @@ function afterLang() {
   for (const node of document.querySelectorAll('[data-i18n-placeholder]')) node.setAttribute('placeholder', t(node.dataset.i18nPlaceholder));
   if (view.page === 'overview') return;
   syncViews(); // setLang() hat die Übersicht neu gezeichnet und dabei eingeblendet
-  if (view.data[view.page]) renderPage(view.page, view.data[view.page]);
-  renderBanners(view.data[view.page], state.fetchError);
+  if (view.data[view.page]) drawPage(view.page, view.data[view.page]);
+  pageBanners(view.data[view.page], state.fetchError);
 }
 
 /** Stellt die Seite aus der Adresse (#campaigns …) dar und lädt ihre Daten. */
 function showPage() {
   view.page = pageFromHash();
+  view.problem = null; // die Meldung gehört zur vorigen Seite
   const data = pageData(view.page);
   syncViews();
   // Vorhandene Daten sofort zeigen (mit ihrem Zeitstempel), dann neu laden.
   if (data && view.page === 'overview') render(data);
-  else if (data) renderPage(view.page, data);
+  else if (data) drawPage(view.page, data);
   state.dataAt = data ? data.dataAt : null;
   if (!data) state.loaded = false;
-  renderBanners(data, '');
+  pageBanners(data, '');
   renderAge();
   load();
 }

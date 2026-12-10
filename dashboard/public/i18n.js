@@ -464,6 +464,10 @@ globalThis.STEPSALES_I18N = {
     'alerts.resolvedLimited': 'die neuesten {shown} von {n}',
     'alerts.workflowsLimited': 'Die häufigsten {shown} von {n} Workflows',
     'alerts.note': 'Einen Alert schickt der n8n-Workflow „Alert“ für offene Einträge der Stufen Fehler und Kritisch. Erledigt wird ein Eintrag in Airtable.',
+    'page.errorTitle': 'Seite nicht geladen.',
+    'page.errorText': 'Der Server antwortet mit einem Fehler ({detail}). Nächster Versuch in einer Minute.',
+    'page.renderTitle': 'Seite nicht vollständig dargestellt.',
+    'page.renderText': 'Beim Darstellen der Daten ist ein Fehler aufgetreten. Die Anzeige kann unvollständig sein; Einzelheiten stehen in der Konsole des Browsers.',
 
     'foot.scope': 'Diese Ansicht zeigt nur, was in Airtable steht, und ändert nichts. Ob die n8n-Workflows aktiv sind und was in LiveKit gerade läuft, kommt mit Stufe 2.',
     'foot.answered': '„Abgehoben“ heißt: Ein Mensch hat das Gespräch angenommen. Mailbox, nicht abgehoben und technische Fehler zählen nicht dazu. Quoten beziehen sich auf Anrufe mit Ergebnis.',
@@ -931,6 +935,10 @@ globalThis.STEPSALES_I18N = {
     'alerts.resolvedLimited': 'the newest {shown} of {n}',
     'alerts.workflowsLimited': 'The {shown} most frequent of {n} workflows',
     'alerts.note': 'The n8n workflow “Alert” sends an alert for open entries of the levels error and critical. An entry is marked as resolved in Airtable.',
+    'page.errorTitle': 'Page not loaded.',
+    'page.errorText': 'The server answers with an error ({detail}). Next attempt in one minute.',
+    'page.renderTitle': 'Page not shown completely.',
+    'page.renderText': 'An error occurred while displaying the data. The view may be incomplete; details are in the browser console.',
 
     'foot.scope': 'This view only shows what is stored in Airtable and changes nothing. Whether the n8n workflows are active and what is currently running in LiveKit comes with stage 2.',
     'foot.answered': '“Answered” means a person picked up the call. Voicemail, unanswered calls and technical failures do not count. Rates refer to calls with an outcome.',
@@ -1399,6 +1407,10 @@ globalThis.STEPSALES_I18N = {
     'alerts.resolvedLimited': 'najnovijih {shown} od {n}',
     'alerts.workflowsLimited': 'Najčešćih {shown} od {n} workflowa',
     'alerts.note': 'Alarm šalje n8n workflow „Alert“ za otvorene unose nivoa greška i kritično. Unos se označava kao riješen u Airtableu.',
+    'page.errorTitle': 'Stranica nije učitana.',
+    'page.errorText': 'Server odgovara greškom ({detail}). Sljedeći pokušaj za jednu minutu.',
+    'page.renderTitle': 'Stranica nije potpuno prikazana.',
+    'page.renderText': 'Pri prikazu podataka došlo je do greške. Prikaz može biti nepotpun; detalji su u konzoli preglednika.',
 
     'foot.scope': 'Ovaj prikaz pokazuje samo ono što stoji u Airtableu i ništa ne mijenja. Da li su n8n workflowi aktivni i šta se trenutno dešava u LiveKitu, dolazi sa fazom 2.',
     'foot.answered': '„Odgovoreno“ znači: čovjek se javio na poziv. Govorna pošta, neodgovoreni pozivi i tehničke greške se ne računaju. Procenti se odnose na pozive sa ishodom.',
