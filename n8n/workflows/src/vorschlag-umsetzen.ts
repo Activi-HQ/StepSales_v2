@@ -114,7 +114,8 @@ const arr = (v) => (Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]));
 // Regeln: Zeilen bleiben, wie sie sind (nur Rand-Leerzeichen und leere Zeilen fallen weg).
 const rules = {};
 for (const r of rows('Find rules')) {
-  rules[r.id] = { id: r.id, name: clean(r['Regel']) || r.id, lines: String(r['Suchbegriffe'] || '').split('\\n').map((l) => l.trim()).filter(Boolean), changed: false };
+  const lines = String(r['Suchbegriffe'] || '').split('\\n').map((l) => l.trim()).filter(Boolean);
+  rules[r.id] = { id: r.id, name: clean(r['Regel']) || r.id, lines: lines, before: lines.join('\\n'), changed: false };
 }
 const has = (rule, term) => rule.lines.some((l) => key(l) === key(term));
 const distinct = (rule) => new Set(rule.lines.map(key)).size;
@@ -248,6 +249,9 @@ for (const p of open.filter((q) => q['Status'] === 'abgelehnt' && !q['Entschiede
 }
 
 const ruleUpdates = Object.values(rules).filter((r) => r.changed).map((r) => ({ id: r.id, 'Suchbegriffe': r.lines.join('\\n') }));
+// Stand beim Planen: „Verify rules unchanged“ vergleicht ihn direkt vor dem Schreiben mit Airtable.
+const ruleBefore = {};
+Object.values(rules).filter((r) => r.changed).forEach((r) => { ruleBefore[r.id] = r.before; });
 
 // Protokoll: nur wenn etwas geschehen ist. „Nicht umgesetzt“ ist Stufe error, damit der Alert es meldet.
 const q = (s) => '„' + s + '“';
@@ -280,6 +284,7 @@ return [{ json: {
   summary: summary,
   results: results,
   rule_updates: active ? ruleUpdates : [],
+  rule_before: ruleBefore,
   proposal_updates: active ? propUpdates : [],
   planned: { rule_updates: ruleUpdates, proposal_updates: propUpdates },
   log: log,
@@ -303,6 +308,40 @@ const splitRules = node({
 const hasRules = ifElse({
   version: 2.2,
   config: { name: 'Rule to change?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ !!$json.id }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+});
+
+const reReadRules = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Re-read rules',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Liest die Regeln direkt vor dem Schreiben noch einmal. Läuft nur, wenn eine Regel geändert werden soll.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_REGELN, returnAll: true, options: { fields: ['Regel', 'Suchbegriffe'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTREGEL00001', Regel: 'TEST Regel', Suchbegriffe: 'TEST Maurer\nTEST Zimmerer' } }]
+});
+
+const verifyRules = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Verify rules unchanged',
+    notes: 'Stehen in einer Regel nicht mehr die Begriffe, mit denen geplant wurde (anderer Lauf, Änderung von Hand), bricht der Lauf hier ab, bevor etwas geschrieben ist. Airtable kennt kein bedingtes Schreiben; die Prüfung verkleinert das Zeitfenster, sie schließt es nicht.',
+    parameters: { mode: 'runOnceForAllItems', jsCode: `const plan = $('Plan changes').first().json;
+const norm = (v) => String(v || '').split('\\n').map((l) => l.trim()).filter(Boolean).join('\\n');
+const current = {};
+for (const i of $('Re-read rules').all()) { const r = Object.assign({ id: i.json.id }, i.json.fields || i.json); if (r.id) current[r.id] = norm(r['Suchbegriffe']); }
+const before = plan.rule_before || {};
+const updates = plan.rule_updates || [];
+const changed = updates.filter((u) => typeof before[u.id] !== 'string' || current[u.id] !== before[u.id]);
+// Noch ist nichts geschrieben: Der Lauf endet als Fehler, alle Vorschläge bleiben, wie sie sind.
+if (changed.length) throw new Error('Suchbegriffe von ' + changed.length + ' Regel(n) wurden während des Laufs geändert (' + changed.map((u) => u.id).join(', ') + '). Nichts geschrieben; der nächste Lauf plant neu.');
+return updates.map((u) => ({ json: u }));` }
+  },
+  output: [{ json: { id: 'recTESTREGEL00001', Suchbegriffe: 'TEST Maurer\nTEST Zimmerer\nTEST Beruf' } }]
 });
 
 const updateRules = node({
@@ -389,10 +428,12 @@ export default workflow('stepsales-vorschlag-umsetzen', 'StepSales – Vorschlag
   .to(findRules)
   .to(plan)
   .to(splitRules)
-  .to(hasRules.onTrue(updateRules).onFalse(splitProposals))
+  .to(hasRules.onTrue(reReadRules).onFalse(splitProposals))
   .add(manual)
   .to(findOpen)
-  .add(updateRules)
+  .add(reReadRules)
+  .to(verifyRules)
+  .to(updateRules)
   .to(splitProposals)
   .add(splitProposals)
   .to(hasProposals.onTrue(updateProposals).onFalse(buildLog))

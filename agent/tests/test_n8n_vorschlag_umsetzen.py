@@ -134,9 +134,58 @@ def test_two_proposals_for_one_rule_give_one_update(src: str) -> None:
 
 
 def test_proposals_change_only_their_own_rule(src: str) -> None:
-    other = _rule("recTESTREGEL00002", "TEST Gärtner")
+    other = _rule("recTESTREGEL00002", terms="TEST Gärtner")
     out = _plan(src, [_prop("recP1")], rules=[_rule(), other])
     assert [u["id"] for u in out["rule_updates"]] == [RULE_ID]
+
+
+# ---- Regel zwischen Planen und Schreiben geändert ----
+
+
+def _verify(
+    src: str, before: dict[str, str], current: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    update = {"id": RULE_ID, "Suchbegriffe": "TEST Maurer\nTEST Zimmerer\nTEST Dachdecker"}
+    nodes = {
+        "Plan changes": [{"rule_updates": [update], "rule_before": before}],
+        "Re-read rules": current,
+    }
+    return run_node(extract_js(src, "Verify rules unchanged"), nodes=nodes, now=NOW)
+
+
+def test_plan_remembers_the_terms_it_started_from(src: str) -> None:
+    rules = [_rule(terms="TEST Maurer \r\n\r\nTEST Zimmerer"), _rule("recTESTREGEL00002")]
+    out = _plan(src, [_prop("recP1")], rules=rules)
+    assert out["rule_before"] == {RULE_ID: "TEST Maurer\nTEST Zimmerer"}
+
+
+def test_rule_is_written_when_its_terms_are_still_as_planned(src: str) -> None:
+    out = _verify(src, {RULE_ID: TERMS}, [_rule(terms="TEST Maurer\n\nTEST Zimmerer ")])
+    assert [i["json"]["id"] for i in out] == [RULE_ID]
+    assert out[0]["json"]["Suchbegriffe"].endswith("TEST Dachdecker")
+
+
+@pytest.mark.parametrize(
+    "current",
+    [
+        [_rule(terms=TERMS + "\nTEST Polier")],  # anderer Lauf oder Hand hat ergänzt
+        [_rule(terms="TEST Maurer")],  # gestrichen
+        [_rule(terms="")],  # geleert
+        [_rule("recTESTREGEL00002")],  # Regel nicht mehr da
+        [{}],
+    ],
+)
+def test_run_stops_before_writing_when_the_rule_changed(
+    src: str, current: list[dict[str, Any]]
+) -> None:
+    with pytest.raises(RuntimeError, match="während des Laufs geändert"):
+        _verify(src, {RULE_ID: TERMS}, current)
+
+
+def test_rule_is_reread_and_checked_before_it_is_written(src: str) -> None:
+    chain = src[src.index("export default workflow(") :]
+    assert re.search(r"\.add\(reReadRules\)\s*\.to\(verifyRules\)\s*\.to\(updateRules\)", chain)
+    assert "onTrue(reReadRules)" in chain and "onTrue(updateRules)" not in chain
 
 
 # ---- Schalter ----
@@ -351,8 +400,10 @@ def test_other_states_are_left_alone(src: str, status: str) -> None:
     assert out["rule_updates"] == [] and out["proposal_updates"] == []
 
 
-def test_empty_search_result_gives_an_empty_plan(src: str) -> None:
-    out = _plan(src, [{}], rules=[{}], applied=[{}])
+@pytest.mark.parametrize("empty", [[], [{}]], ids=["keine Items", "ein leeres Item"])
+def test_empty_search_results_give_an_empty_plan(src: str, empty: list[dict[str, Any]]) -> None:
+    # n8n liefert bei alwaysOutputData ein leeres Item statt einer leeren Liste.
+    out = _plan(src, empty, rules=list(empty), applied=list(empty))
     assert out["rule_updates"] == [] and out["proposal_updates"] == [] and out["log"] is None
 
 
@@ -394,6 +445,7 @@ def test_fields_read_and_written_exist_in_the_schema(src: str) -> None:
         "Find open proposals": "Suchbegriff-Vorschläge",
         "Find applied proposals": "Suchbegriff-Vorschläge",
         "Find rules": "Lead-Regeln",
+        "Re-read rules": "Lead-Regeln",
     }
     for node_name, table in read.items():
         block = src[src.index(f"name: '{node_name}'") :]
@@ -428,5 +480,6 @@ def test_workflow_writes_only_rules_proposals_and_the_error_log(src: str) -> Non
 
 def test_idle_run_stops_after_the_first_search(src: str) -> None:
     # Ohne offene Vorschläge endet der Lauf nach einem Airtable-Aufruf (Kontingent, #150).
-    block = src[src.index("name: 'Find open proposals'") :]
-    assert "alwaysOutputData" not in block[: block.index("output:")]
+    start = src.index("const findOpen = node({")
+    block = src[start : src.index("\nconst ", start + 1)]
+    assert "name: 'Find open proposals'" in block and "alwaysOutputData" not in block

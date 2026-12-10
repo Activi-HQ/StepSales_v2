@@ -41,6 +41,10 @@ Der Vorschlag bleibt `angenommen`; in `Notiz` steht eine Zeile, die mit `[Automa
 
 Nach der Berichtigung setzt der nächste Lauf den Vorschlag um.
 
+## Fehlgeschlagene Ausführung „während des Laufs geändert“
+
+Die Suchbegriffe einer Regel wurden geändert, während der Workflow lief (von Hand oder durch einen zweiten Lauf). Der Lauf hat nichts geschrieben. Nichts tun: Der nächste Lauf plant mit dem neuen Stand. Den Workflow nicht von Hand starten, während ein Lauf läuft.
+
 ## Sofort anhalten
 
 `Config` → `suchbegriffe_automatik_aktiv` auf `false` setzen oder leeren. Ab dem nächsten Lauf wird nichts mehr geschrieben; der Lauf zählt nur noch.

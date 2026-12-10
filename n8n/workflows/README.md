@@ -906,13 +906,14 @@ Mögliche Abhilfen, nicht gebaut, Entscheidung des Owners: für diesen Workflow 
 
 **Nur Quelltext. Den Workflow gibt es nicht in n8n; in Airtable ist dafür nichts angelegt oder geändert.** Entscheidung: [ADR-0031](../../docs/adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md). Betrieb: [Runbook](../../docs/runbooks/suchbegriffe-vorschlaege.md).
 
-`src/vorschlag-umsetzen.ts` – „StepSales – Vorschlag umsetzen“, von Hand geschrieben (kein Generator), 13 Nodes und zwei Auslöser.
+`src/vorschlag-umsetzen.ts` – „StepSales – Vorschlag umsetzen“, von Hand geschrieben (kein Generator), 15 Nodes und zwei Auslöser.
 
 | Node | Aufgabe |
 | --- | --- |
 | „Find open proposals“ | Vorschläge mit `angenommen`, `vorgeschlagen` oder `abgelehnt` ohne `Entschieden am`. Kein Treffer: Der Lauf endet hier nach einem Airtable-Aufruf |
 | „Load config“, „Find applied proposals“, „Find rules“ | Einstellungen, umgesetzte Vorschläge mit Zeitpunkt (Grenze je Monat), alle Lead-Regeln mit `Regel` und `Suchbegriffe` |
 | „Plan changes“ | Entscheidet je Vorschlag und baut die zwei Änderungslisten und die Zeile fürs Fehler-Log |
+| „Re-read rules“, „Verify rules unchanged“ | Nur wenn eine Regel geändert werden soll: Regeln direkt vor dem Schreiben noch einmal lesen. Stehen in einer davon nicht mehr die Begriffe, mit denen geplant wurde, endet der Lauf als Fehler, bevor etwas geschrieben ist |
 | „Update rule terms“ | Schreibt je Regel nur `Suchbegriffe` |
 | „Update proposals“ | `Status`, `Entschieden am`, `Umgesetzt am`, `Notiz`; ohne typecast, damit kein neuer Auswahlwert entsteht |
 | „Build log entry“, „Log run“ | Eine Zeile im `Fehler-Log`, nur wenn etwas geschehen ist |
@@ -931,11 +932,11 @@ Mögliche Abhilfen, nicht gebaut, Entscheidung des Owners: für diesen Workflow 
 | `abgelehnt` ohne `Entschieden am` | nur `Entschieden am` |
 
 - Die übrigen Zeilen einer Regel bleiben in ihrer Reihenfolge und Schreibweise; nur Leerzeichen am Rand und leere Zeilen fallen beim Schreiben weg.
-- Reihenfolge: zuerst „Update rule terms“, dann „Update proposals“. Scheitert das Schreiben der Regel, bleibt der Vorschlag `angenommen` und der nächste Lauf versucht es erneut.
+- Reihenfolge: erst die Prüfung „Verify rules unchanged“, dann „Update rule terms“, dann „Update proposals“. Scheitert das Schreiben der Regel, bleibt der Vorschlag `angenommen` und der nächste Lauf versucht es erneut.
 - **Probelauf (Standard):** Ohne `suchbegriffe_automatik_aktiv = true` bleiben beide Änderungslisten leer. Der Lauf schreibt dann höchstens eine Zeile je Tag ins `Fehler-Log` (Stufe `info`), was er tun würde.
-- Airtable-Aufrufe: 1 je Lauf ohne offene Vorschläge, sonst 4 Lesezugriffe und die Änderungen. Bei 11 Läufen an Werktagen sind das höchstens rund 1.000 Lesezugriffe im Monat (Rechnung: 11 × 22 × 4 = 968; Kontingent siehe oben, #150).
-- Tests: `agent/tests/test_n8n_vorschlag_umsetzen.py` (55 Fälle, nur fiktive Daten): „Plan changes“ in allen Fällen der Tabelle, Tabellen-IDs, Feldnamen und Auswahlwerte gegen `airtable/schema.json`, Schreibzugriffe nur auf Regeln, Vorschläge und Fehler-Log.
-- Der Aufbau (16 Nodes mit Notiz, Verbindungen, Parameter) wurde am 2026-12-10 mit `validate_workflow` von n8n geprüft, dabei mit verkürztem Code in „Plan changes“ und verkürzter Notiz. Dabei wird nichts angelegt. Das Vergleichsskript des Repos (`scripts/compare_export.mjs --source-only`) liest aus dem Quelltext 15 Nodes und 16 Verbindungen, ohne Warnung.
+- Airtable-Aufrufe: 1 je Lauf ohne offene Vorschläge, sonst 4 Lesezugriffe und die Änderungen, dazu ein Lesezugriff je Lauf, der eine Regel ändert. Bei 11 Läufen an Werktagen sind das höchstens rund 1.000 Lesezugriffe im Monat (Rechnung: 11 × 22 × 4 = 968; Kontingent siehe oben, #150).
+- Tests: `agent/tests/test_n8n_vorschlag_umsetzen.py` (64 Fälle, nur fiktive Daten): „Plan changes“ in allen Fällen der Tabelle, „Verify rules unchanged“, Tabellen-IDs, Feldnamen und Auswahlwerte gegen `airtable/schema.json`, Schreibzugriffe nur auf Regeln, Vorschläge und Fehler-Log.
+- Der Aufbau (18 Nodes mit Notiz, Verbindungen, Parameter) wurde am 2026-12-10 mit `validate_workflow` von n8n geprüft, dabei mit verkürztem Code in „Plan changes“ und verkürzter Notiz. Dabei wird nichts angelegt. Das Vergleichsskript des Repos (`scripts/compare_export.mjs --source-only`) liest aus dem Quelltext 17 Nodes und 18 Verbindungen, ohne Warnung.
 
 **Nicht geprüft**
 
@@ -944,7 +945,7 @@ Mögliche Abhilfen, nicht gebaut, Entscheidung des Owners: für diesen Workflow 
 
 **Grenzen**
 
-- Ändert jemand `Suchbegriffe` von Hand in den Sekunden zwischen Lesen und Schreiben eines Laufs, überschreibt der Lauf diese Änderung.
+- **Zwei Läufe zugleich oder eine Änderung von Hand während eines Laufs** (Befund der Graphify-Prüfung am PR #309): Jeder Lauf schreibt die ganze Liste einer Regel. „Verify rules unchanged“ liest die Regel deshalb direkt vor dem Schreiben noch einmal und bricht ab, wenn sie sich seit dem Planen geändert hat. Das verkleinert das Zeitfenster von der Dauer des Laufs auf den Moment zwischen dieser Prüfung und dem Schreiben; ganz schließen lässt es sich nicht, weil Airtable kein bedingtes Schreiben kennt. In diesem Rest kann ein Begriff verloren gehen, obwohl sein Vorschlag auf `umgesetzt` steht. Deshalb den Workflow nicht von Hand starten, während ein Lauf läuft.
 - Ein fehlgeschlagener Lauf steht nur in den Ausführungen von n8n. „Fehler-Stopp“ darf hier nicht Error-Workflow sein: Er schaltet `dial_enabled` aus. Der nächste Lauf holt alles nach.
 - Wird ein Vorschlag aus demselben Grund ein zweites Mal nicht umgesetzt, gibt es keine zweite Meldung (die Zeile steht schon in `Notiz`).
 - Der Abruf über Apify liest die Suchbegriffe bis #217 aus dem Repo; eine umgesetzte Änderung wirkt nur auf Abrufe, die `Lead-Regeln.Suchbegriffe` lesen (TheirStack, #254).
