@@ -128,7 +128,7 @@ lk agent simulate audio --agent-name stepsales-gptlive --scenarios simulations/w
 | `-k`, `--samples` | jedes Szenario K-mal; LiveKit Cloud nimmt 1 oder 3. Bericht: pass@k (mindestens einmal bestanden) und pass^k (jedes Mal) |
 | `--pass-rate` | Anteil der Läufe, die bestehen müssen; Standard 0,75, bei K = 3 also 2 von 3 |
 | `--concurrency` | parallele Simulationen je Lauf; ohne Angabe 15, höchstens 20; projektweit höchstens 30 gleichzeitig. Hier **2**: Mit mehr als 2 sind auf dieser Instanz Fehler aufgetreten (Agent tritt nicht bei, hört nicht). |
-| `-y` | ohne Rückfrage; die CLI würde fehlende IDs sonst selbst in die Datei schreiben |
+| `-y` | überspringt die Rückfragen; fehlt einem Szenario die ID, schreibt die CLI dann ohne Nachfrage eine in die Datei. Hier hat jedes Szenario eine ID (`test_simulations_file.py`), die Datei bleibt also unverändert. |
 | `view RUN_ID`, `export RUN_ID`, `get RUN_ID` | alten Lauf ansehen bzw. als JSON ausgeben, ohne neuen Lauf |
 
 Je Lauf höchstens 250 Simulationen (Szenarien × K). Einen Schalter, der nur einzelne Szenarien einer Datei startet, hat die CLI 3.0.0 nicht. Für einen Teillauf eine Kopie mit den gewünschten Szenarien außerhalb des Repos anlegen.
