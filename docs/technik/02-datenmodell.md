@@ -16,7 +16,7 @@ Diese Seite gibt den Überblick. Sie führt **keine** Feldliste. Verbindlich sin
 | Alle Tabellen- und Feld-IDs, maschinenlesbar | [`airtable/schema.json`](../../airtable/schema.json) |
 | Texte der Mail-Vorlagen | [`airtable/mail-vorlagen.md`](../../airtable/mail-vorlagen.md) |
 
-`schema.json` enthält 21 Tabellen mit 358 Feldern (gezählt aus der Datei). Je Feld stehen dort nur ID, Name, Typ und ob es das Primärfeld ist. Auf welche Tabelle ein Link zeigt, steht in `schema.md`.
+`schema.json` enthält 21 Tabellen mit 358 Feldern (gezählt aus der Datei). Je Feld stehen dort ID, Name und Typ. Wo es zutrifft, kommen dazu: `primary` (Primärfeld), `linksTo` (Zieltabelle eines Link-Felds, 60 Felder), `choices` (Auswahlwerte, 50 Felder), `symbol` (Währung), `formula` und `note`. Zweck und Regeln eines Felds stehen nur in `schema.md`.
 
 Seit PR #292 (nach `cb51c8f`, über GitHub gelesen) gibt es zwei weitere Tabellen: `Suchbegriff-Vorschläge` und `Berufsgruppen-Berichte` ([ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)). Laut `schema.md` auf `main` sind sie leer, und kein Workflow liest oder schreibt sie.
 
@@ -78,7 +78,7 @@ flowchart LR
 
 Ohne Links: `Config` (Schlüssel und Wert), `Fehler-Log` (bewusst nur Text-IDs, damit ein Eintrag nie an einem ungültigen Link scheitert, Regel 16) und `Abfrageliste`.
 
-Die Link-Felder sind aus `schema.json` gelesen (Typ `multipleRecordLinks`), die Zieltabellen aus `schema.md`.
+Die Link-Felder und ihre Zieltabellen sind aus `schema.json` gelesen (Typ `multipleRecordLinks`, Angabe `linksTo`).
 
 ## Je Tabelle: Zweck, wer schreibt, wer liest
 

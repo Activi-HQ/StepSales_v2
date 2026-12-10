@@ -75,14 +75,14 @@ Dieser Teil nennt Konten, Credentials und Reihenfolge. Er nennt **keine Werte**.
 | GitHub-Repo | Quelltext, Issues, CI | `main` nur per PR mit vier Pflichtprüfungen ([`SECURITY.md`](../../SECURITY.md), „Schutz von `main`“) |
 | Airtable | Base „StepSales“ | Tarif-Grenzen im Kopf von [`schema.md`](../../airtable/schema.md) |
 | n8n-Instanz | alle Workflows | Adresse in [`AGENTS.md`](../../AGENTS.md) §1 |
-| LiveKit Cloud | Projekt nur für StepSales, zwei produktive Agents | Plan-Grenze und Agent-IDs in [`deploy.md`](../runbooks/deploy.md) |
+| LiveKit Cloud | Projekt nur für StepSales, zwei produktiv vorgesehene Agents (laut `deploy.md` bisher im Web-Test-Modus) | Plan-Grenze und Agent-IDs in [`deploy.md`](../runbooks/deploy.md) |
 | Telefonie: FusionPBX und sipgate, Rufnummer | SIP-Trunk für aus- und eingehende Anrufe | [ADR-0007](../adr/0007-telefonie-ueber-fusionpbx-und-sipgate.md); Einrichtung in den Issues #18 und #9 |
 | Stripe | Rechnungen | Einstellungen im Konto: [`stripe-test.md`](../runbooks/stripe-test.md), Abschnitt 1 |
 | Google-Konto | Gmail (Versand) und Google Calendar (Zweittermine) | Konto und Kalender laut `Config.absender_adresse` und `Config.kalender_id` |
 | Telegram | Bot und Gruppe für Alerts | Gruppe in `Config.telegram_chat_id` |
 | Cloudflare | Worker für das Dashboard, Cloudflare Access | [`dashboard.md`](../runbooks/dashboard.md) |
 | TheirStack | Lieferant der Stellenanzeigen | [ADR-0030](../adr/0030-theirstack-als-lieferant.md) |
-| Apify | Reserve | [ADR-0015](../adr/0015-lead-intelligence-architektur.md) |
+| Apify | zweiter Lieferant laut [ADR-0030](../adr/0030-theirstack-als-lieferant.md); laut Kommentar in Issue #217 vom 2026-12-10 nur noch Reserve (ADR noch nicht nachgezogen) | [ADR-0015](../adr/0015-lead-intelligence-architektur.md) |
 | Langfuse (optional) | Tracing | [ADR-0008](../adr/0008-langfuse-tracing-mit-transkripten.md) |
 | OpenAI (optional) | GPT-Live mit eigenem Schlüssel | [ADR-0013](../adr/0013-gptlive-direkt-ueber-openai.md) |
 

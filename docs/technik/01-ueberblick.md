@@ -16,11 +16,11 @@ Der Agent führt nur das Gespräch. Alles andere liegt außerhalb: Wen er anruft
 
 | Baustein | Aufgabe | Im Repo | Entscheidung |
 | --- | --- | --- | --- |
-| **LiveKit Cloud** | Laufzeit der Sprach-Agents. Ein Code, zwei produktive Agents: `stepsales-gptlive` (Outbound) und `stepsales-inbound` (Inbound). Gemini nur als Non-Production-Deployment | [`agent/`](../../agent/) | [ADR-0002](../adr/0002-livekit-cloud-als-voice-runtime.md), [ADR-0003](../adr/0003-zwei-agents-eine-codebasis.md), [ADR-0021](../adr/0021-inbound-rolle-und-deployments.md) |
+| **LiveKit Cloud** | Laufzeit der Sprach-Agents. Ein Code, zwei Agents, die produktiv vorgesehen sind: `stepsales-gptlive` (Outbound) und `stepsales-inbound` (Inbound). Laut [`deploy.md`](../runbooks/deploy.md) laufen beide bisher im Web-Test-Modus (kein SIP, simulierte Tools). Gemini nur als Non-Production-Deployment | [`agent/`](../../agent/) | [ADR-0002](../adr/0002-livekit-cloud-als-voice-runtime.md), [ADR-0003](../adr/0003-zwei-agents-eine-codebasis.md), [ADR-0021](../adr/0021-inbound-rolle-und-deployments.md) |
 | **n8n** (`n8n.activi.io`) | Steuerung: Leads auswählen, Agent starten, Tools der Agentin ausführen, Mails, Rechnungen, Überwachung | [`n8n/workflows/`](../../n8n/workflows/) | [ADR-0004](../adr/0004-airtable-und-n8n-als-system-of-record.md), [ADR-0005](../adr/0005-agent-tools-ueber-einen-n8n-webhook.md), [ADR-0012](../adr/0012-n8n-workflows-idempotenz-und-fail-closed.md) |
 | **Airtable** (Base „StepSales“) | Datenspeicher für alles: Leads, Anrufe, Angebote, Zahlungen, Kampagnen, Einstellungen | [`airtable/`](../../airtable/) | [ADR-0004](../adr/0004-airtable-und-n8n-als-system-of-record.md) |
 | **Stripe** | Rechnung mit Zahlungsziel und Bezahlseite. Meldet die Zahlung per Webhook | [`n8n/workflows/src/zahlung.ts`](../../n8n/workflows/src/zahlung.ts) | [ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md), [ADR-0024](../adr/0024-rechnungsversand-durch-stripe.md) |
-| **Lead-Lieferanten** | Liefern Stellenanzeigen. TheirStack ist der Lieferant für alle Lead-Quellen. Apify wird laut Entscheidung vom 2026-12-10 (Kommentar in Issue #217) nicht mehr genutzt und bleibt als Reserve; die Apify-Workflows stehen weiter im Repo | [`n8n/workflows/src/lib/`](../../n8n/workflows/src/lib/), [`n8n/workflows/config/`](../../n8n/workflows/config/) | [ADR-0030](../adr/0030-theirstack-als-lieferant.md), [ADR-0015](../adr/0015-lead-intelligence-architektur.md), [ADR-0014](../adr/0014-lead-pilot-quellen-und-berufsfilter.md) |
+| **Lead-Lieferanten** | Liefern Stellenanzeigen: TheirStack und Apify. [ADR-0030](../adr/0030-theirstack-als-lieferant.md) sagt: TheirStack wird Lieferant **neben** Apify. Ein Kommentar in Issue #217 vom 2026-12-10 (Entscheidung von Adel) sagt: Apify wird nicht mehr genutzt und bleibt nur als Reserve; alle Lead-Quellen laufen über TheirStack. Der ADR ist auf diesen Stand noch nicht nachgezogen; in einer Datei im Repo steht die Entscheidung nicht. Die Apify-Workflows stehen weiter im Repo | [`n8n/workflows/src/lib/`](../../n8n/workflows/src/lib/), [`n8n/workflows/config/`](../../n8n/workflows/config/) | [ADR-0030](../adr/0030-theirstack-als-lieferant.md), [ADR-0015](../adr/0015-lead-intelligence-architektur.md), [ADR-0014](../adr/0014-lead-pilot-quellen-und-berufsfilter.md) |
 | **Dashboard** „Kommandozentrale“ (`vc.activi.io`, auch „Voice Control“) | Sicht auf den Betrieb. Cloudflare Worker hinter Cloudflare Access. Liest Airtable und den Live-Zustand von LiveKit, n8n, Apify und Stripe. Schreibt nichts | [`dashboard/`](../../dashboard/) | [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md), [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md) |
 | **Telefonie** | LiveKit SIP-Trunk, dann FusionPBX, dann sipgate, dann das Ziel | – (Einrichtung: Issue #18) | [ADR-0007](../adr/0007-telefonie-ueber-fusionpbx-und-sipgate.md) |
 | **Gmail, Google Calendar, Telegram** | Mails an Kunden und Alarme (Gmail), Zweittermine (Calendar), Alerts und Tagesbericht (Telegram) | Nodes in den Workflows | [ADR-0010](../adr/0010-mail-und-kalender-konfigurierbar.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md) |
@@ -52,7 +52,7 @@ flowchart LR
   AT[("Airtable<br/>Base StepSales")]
   STRIPE["Stripe"]
   TS["TheirStack"]
-  APIFY["Apify<br/>Reserve"]
+  APIFY["Apify"]
   DASH["Dashboard<br/>vc.activi.io"]
   TEL["FusionPBX<br/>und sipgate"]
   FIRMA(["Firma am Telefon"])

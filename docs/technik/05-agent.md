@@ -14,7 +14,7 @@ Der Agent ist ein Python-Paket (`stepsales_agent`, Python 3.12 oder 3.13, LiveKi
 | --- | --- |
 | `STEPSALES_VARIANT=gptlive` | Agent `stepsales-gptlive`, Modell GPT-Live. Ausgehende Anrufe |
 | `STEPSALES_VARIANT=gemini` | Agent `stepsales-gemini`, Modell Gemini Live |
-| `STEPSALES_ROLE=inbound` | Agent `stepsales-inbound`. Eingehende Anrufe |
+| `STEPSALES_ROLE=inbound` | Agent `stepsales-inbound`. Eingehende Anrufe. `STEPSALES_VARIANT` bleibt Pflicht; laut [`inbound.md`](../runbooks/inbound.md) (Abschnitt „Secrets / Umgebung“) ist es `gptlive` |
 | `LIVEKIT_AGENT_DEPLOYMENT=gemini` (bei Variante `gptlive`) | Das Non-Production-Deployment `gemini` von `stepsales-gptlive` fährt Gemini. Der registrierte Name bleibt; in Tool-Aufrufen und in Airtable meldet er sich als `stepsales-gemini` |
 
 Produktiv vorgesehen sind `stepsales-gptlive` und `stepsales-inbound`; der A/B-Vergleich mit Gemini ist pausiert ([ADR-0021](../adr/0021-inbound-rolle-und-deployments.md), [`AGENTS.md`](../../AGENTS.md) §1).
@@ -106,8 +106,8 @@ Namen ohne Werte. Die Vorlage ist [`.env.example`](../../.env.example); gelesen 
 | `STEPSALES_VARIANT` | ja | `gptlive` oder `gemini` |
 | `STEPSALES_ROLE` | nein | `outbound` (Standard) oder `inbound` |
 | `N8N_TOOLS_WEBHOOK_URL`, `N8N_TOOLS_WEBHOOK_SECRET` | ja, außer im Web-Test | Adresse (https) und Secret des Tools-Webhooks |
-| `N8N_INBOUND_WEBHOOK_URL` | nein | Adresse des Inbound-Webhooks. Ohne Angabe wird sie aus der Tools-Adresse abgeleitet |
-| `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` | ja für Telefonie; nie im Web-Test und nie im Inbound | SIP-Trunk für ausgehende Anrufe |
+| `N8N_INBOUND_WEBHOOK_URL` | nur Inbound: ja, wenn die Tools-Adresse nicht auf `/stepsales-tools` endet | Adresse des Inbound-Webhooks (https). Fehlt sie, leitet `config.py` sie nur dann aus der Tools-Adresse ab, wenn diese auf `/stepsales-tools` endet (dann `…/stepsales-inbound`). Sonst bricht der Inbound-Agent beim Start mit einem Fehler ab. Im Web-Test nicht nötig |
+| `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` | Outbound mit Telefonie: ja | SIP-Trunk für ausgehende Anrufe. Zusammen mit `STEPSALES_WEB_TEST=true` bricht der Start ab (`config.py`). Für den Inbound-Agent sagt [`inbound.md`](../runbooks/inbound.md) „nicht setzen“ (er wählt nie); das ist eine Betriebsregel, der Code verbietet es nicht |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | lokal ja | Auf LiveKit Cloud setzt sie die Plattform selbst |
 | `STEPSALES_TEST_CALLS_ONLY` | nein | Standard `true`: nur Testanrufe. Erst `false` erlaubt echte Leads |
 | `STEPSALES_INBOUND_TEST_NUMBERS` | nein | Inbound nimmt bis zum Pilot nur diese Nummern an |

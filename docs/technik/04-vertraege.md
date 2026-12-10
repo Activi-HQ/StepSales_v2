@@ -50,7 +50,7 @@ Der Dispatcher ruft LiveKit `CreateDispatch` auf mit `agent_name`, `room` (= `ca
 
 Was der Agent damit tut (`parse_metadata`):
 
-- Pflichtfeld fehlt oder ungültig, oder `campaign` fehlt oder ist ungültig oder zu lang: Job beenden, **nicht wählen**. Zu lange Texte werden nicht still gekürzt.
+- Pflichtfeld fehlt oder ungültig, oder `campaign` fehlt oder ist ungültig oder zu lang: Job beenden, **nicht wählen**. Zu lange Texte in `campaign` werden nicht still gekürzt, sondern führen zum Abbruch. Für Lead-Werte gilt das nicht: `prompts.safe_field` kürzt sie beim Bau des Prompts still auf ihre Höchstlänge (mit „…“ am Ende).
 - Optionale Felder ungültig (Anzeigentext, Link, Lead-Kontext): verwerfen, Warnung loggen, **weitermachen**.
 - Solange `STEPSALES_TEST_CALLS_ONLY` nicht `false` ist: nur Aufträge mit `test: true`.
 - Der Anzeigentext ist fremder Inhalt. Er kommt bereinigt und auf 7.000 Zeichen begrenzt in den Datenblock des Prompts. Die Grenze steht an drei Stellen und wird per Test gleich gehalten (`prompts.AD_TEXT_MAX`, `dispatcher.ts`, `inbound.ts`).

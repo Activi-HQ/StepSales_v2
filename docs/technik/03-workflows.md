@@ -182,7 +182,7 @@ Der Code, der die Kampagne auswählt, ist eine wörtliche Kopie aus `dispatcher.
 | **Auslöser** | Sub-Workflow. Aufrufer: Agent-Tools, Follow-up-Sequenz, Nach Zahlung |
 | **Eingaben** | `zweck` (zum Beispiel `offer`, `recap`, `material`, `fu1` bis `fu3`, `appointment_confirmation`, `post_sale_request`, `published_confirmation`), `lead_id`, `empfaenger`, `fu_id`, `angebot_id`, `vars`. Aus Airtable: `Config`, aktive Vorlage zum Zweck, vorhandener Follow-up mit dieser `FU-ID`, der Lead |
 | **Ausgaben** | Versand über die Gmail-API. `Follow-ups`: Upsert über `FU-ID` mit Status `planned`, dann `sent` oder `failed`. Antwort `{ok, data: {fu_id, status}}` |
-| **Fehlerfall** | Blockiert ohne Versand und mit `ok: false`: `FU-ID` fehlt, Adresse ungültig, Lead auf DNC, Testbetrieb ohne Testdaten-Lead, keine aktive Vorlage, `mail_dienst` nicht `gmail`, ein Platzhalter ohne Wert (auch `{{signatur}}`). Schon gesendet: Antwort mit `duplicate: true`, kein zweiter Versand. Fehler bei Gmail: Follow-up `failed`, Antwort `mail_failed`; den Eintrag meldet der Alert |
+| **Fehlerfall** | Blockiert ohne Versand und mit `ok: false` (Code in Klammern): `FU-ID` fehlt (`fu_id_missing`), Adresse des Empfängers ungültig (`invalid_email`), Lead auf DNC (`lead_dnc`), Testbetrieb ohne Testdaten-Lead (`test_mode`), keine aktive Vorlage (`template_missing`), `mail_dienst` nicht `gmail` (`mail_service_unsupported`), ein Platzhalter ohne Wert, auch `{{signatur}}` (`placeholder_missing`), `Config.absender_adresse` fehlt oder ist ungültig (`sender_missing`). Kein zweiter Versand, Antwort `ok: true` mit `duplicate: true`: Follow-up mit dieser `FU-ID` ist schon `sent` (Status `sent`), oder er ist `planned` und jünger als fünf Minuten (Status `sending`). Fehler bei Gmail: Follow-up `failed`, Antwort `mail_failed`; den Eintrag meldet der Alert |
 | **Config** | `mail_dienst`, `absender_name`, `absender_adresse`, `reply_to`, `mail_bcc_intern`, `mail_signatur`, `test_mode` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“ |
 
@@ -265,7 +265,7 @@ Entscheidung für Alert und Tagesbericht: [ADR-0019](../adr/0019-monitoring-dash
 | **Zweck** | Leert Personendaten von Leads ohne Kauf nach einer Frist |
 | **Auslöser** | Zeitplan `15 3 * * *` |
 | **Eingaben** | `Config`, Leads ohne Zahlung, die noch Personendaten tragen |
-| **Ausgaben** | Je Lauf eine Zeile im `Fehler-Log` (Stufe `info`) mit den Zahlen. Nur bei `loeschung_aktiv` = `true`: `Ansprechpartner`, `Rolle`, `E-Mail`, `Notizen Team` und die Rechnungsfelder werden geleert, `Wählbar` aus. Die Firma bleibt. Bei DNC bleibt die Telefonnummer, damit die Firma nicht wieder angerufen wird |
+| **Ausgaben** | Je Lauf eine Zeile im `Fehler-Log` (Stufe `info`) mit den Zahlen. Nur bei `loeschung_aktiv` = `true`: `Ansprechpartner`, `Rolle`, `E-Mail`, `Telefon`, `Notizen Team`, `Rechnungsempfänger`, `Rechnung Straße`, `Rechnung PLZ` und `Rechnung Ort` werden geleert, `Wählbar` aus. Die Firma bleibt. Ausnahme: Bei DNC bleibt `Telefon` stehen, damit die Firma nicht wieder angerufen wird |
 | **Fehlerfall** | Fehlt ein Wert oder ist er ungültig, gilt der sichere Standard: 60 Monate, nur zählen. Leads mit laufendem Abschluss oder Kauf (`verbally_closed` bis `fulfilled`) und reservierte Leads fasst er nie an |
 | **Config** | `loeschfrist_nicht_kunde_monate`, `loeschfrist_nicht_kunde_ab`, `loeschung_aktiv` |
 | **Credentials im Quelltext** | „StepSales Airtable“ |
@@ -292,7 +292,7 @@ Der fachliche Entwurf dazu steht in [`docs/lead-intelligence/`](../lead-intellig
 
 | | |
 | --- | --- |
-| **Zweck** | Holt Stellenanzeigen über Apify-Actors und speichert sie. Laut Kommentar in Issue #217 vom 2026-12-10 wird Apify nicht mehr genutzt und bleibt als Reserve |
+| **Zweck** | Holt Stellenanzeigen über Apify-Actors und speichert sie. Zur Rolle von Apify gibt es zwei Aussagen: [ADR-0030](../adr/0030-theirstack-als-lieferant.md) sagt: TheirStack wird Lieferant **neben** Apify. Ein Kommentar in Issue #217 vom 2026-12-10 (Entscheidung von Adel) sagt: Apify wird nicht mehr genutzt und bleibt nur als Reserve; alle Lead-Quellen laufen über TheirStack. Der ADR ist auf diesen Stand noch nicht nachgezogen; in einer Datei im Repo steht die Entscheidung nicht |
 | **Auslöser** | von Hand |
 | **Eingaben** | Eingebettet: Quellen mit Actor und Kostendeckel aus `config/sources.json`, Suchbegriffe aus `config/berufsfilter.json`, Sperrliste aus `config/sperrliste.json`. Aus Airtable: `Firmen` |
 | **Ausgaben** | `Quell-Läufe` (Upsert über `Lauf-ID`), `Firmen` (bekannt: aktualisieren, neu: anlegen), `Stellenanzeigen` (Upsert über `Anzeigen-Key`, mit Anzeigentext und Adresse) |
@@ -323,7 +323,7 @@ Regeln der Töpfe und des Budgets: README, Abschnitte „Töpfe und Budget für 
 | **Zweck** | Macht aus Firmen und Anzeigen Leads und hält bekannte Leads aktuell |
 | **Auslöser** | von Hand |
 | **Eingaben** | `Firmen`, `Stellenanzeigen`, `Leads`, `Kampagnen` (Status Aktiv oder Test), aktive `Lead-Regeln` |
-| **Ausgaben** | Neue Leads nur für Firmen mit dem Ergebnis `eligible` oder `needs_review`, immer `Wählbar` = aus. Bekannte Leads: nur `Eligibility Status`, `Eligibility Gründe`, `Rechtsgrundlage`, `Strategie`, `Score`, Link zur Firma, `Anzeige` (nur wenn noch leer), `Kampagne` (nur wenn noch leer), `Geprüft am`, `Regel-Version`. `Status`, `Wählbar` und `DNC` bleiben unberührt |
+| **Ausgaben** | Neue Leads nur für Firmen mit dem Ergebnis `eligible` oder `needs_review`, immer `Wählbar` = aus. Bekannte Leads: nur `Eligibility Status`, `Eligibility Gründe`, `Rechtsgrundlage`, `Strategie`, `Score`, Link zur Firma, `Firmen-Schlüssel`, `Anzeige` (nur wenn noch leer), `Kampagne` (nur wenn noch leer), `Geprüft am`, `Regel-Version`. `Status`, `Wählbar` und `DNC` bleiben unberührt |
 | **Fehlerfall** | Ein Fehler in der Bewertung einer Firma führt zu `blocked`, nicht zu einem Anruf. Passt keine Kampagne, bleibt `Leads.Kampagne` leer; der Dispatcher wählt den Lead dann nicht |
 | **Config** | keine |
 | **Credentials im Quelltext** | „StepSales Airtable“ |
