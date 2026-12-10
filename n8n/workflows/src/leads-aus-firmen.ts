@@ -10,6 +10,8 @@ const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultN
 const T_FIRMEN = { __rl: true, mode: 'id', value: 'tbl2TL3aK8ttn5hGe', cachedResultName: 'Firmen' };
 const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
+const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
+const T_LEAD_REGELN = { __rl: true, mode: 'id', value: 'tbl9o4exgU3Wq1DoX', cachedResultName: 'Lead-Regeln' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 const OP_IS_UPDATE = { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ $json._op }}'), rightValue: 'update', operator: { type: 'string', operation: 'equals' } }], combinator: 'and' } };
@@ -21,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.1';
+const LEAD_CORE_VERSION = '2026-12-10.2';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -641,7 +643,47 @@ function mapTheirStackItem(o, opts) {
 // Existing leads: only lead-intelligence fields are updated; Status, Wählbar, DNC, call data stay untouched.
 // New leads: created only for eligible / needs_review companies (blocked companies create no lead).
 
-const LEAD_BUILD_VERSION = '2026-12-06.1';
+const LEAD_BUILD_VERSION = '2026-12-10.1';
+
+// ---- #215: each lead belongs to exactly one campaign (ADR-0028, decision 6) ----
+// A campaign can take new leads when it is Aktiv (Test only for test data), has started and has not
+// ended, and has at least one active Lead-Regel that fits the company's postings. Fit today means:
+// Quellen (empty = all) contains a source of an online posting, and the newest posting's age is inside
+// "Anzeige Alter von/bis Tage". Size and max postings stay global in evaluateEligibility until #216.
+// The lowest Priorität wins (1 = first; empty = last), then the Kampagnen-ID. A lead that already has
+// a campaign keeps it: when a lead may move to another campaign is the owner's decision (#215, #73).
+const CAMPAIGN_ASSIGN_VERSION = '2026-12-10.1';
+
+function campaignOpen(c, test, today) {
+  const day = (v) => String(v || '').slice(0, 10);
+  return !!c && (c['Status'] === 'Aktiv' || (test && c['Status'] === 'Test'))
+    && !!day(c['Start']) && day(c['Start']) <= today && (!day(c['Ende']) || day(c['Ende']) >= today);
+}
+
+function ruleFits(rule, postings, now) {
+  if (!rule || rule['Aktiv'] !== true) return false;
+  const live = postings.filter((p) => p.online);
+  const sources = arr(rule['Quellen']).map((x) => cleanText(x).toLowerCase()).filter(Boolean);
+  if (sources.length && !live.some((p) => sources.includes(p.source))) return false;
+  const dates = postings.map((p) => toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at)).filter(Boolean).sort();
+  const newest = dates.pop();
+  const from = typeof rule['Anzeige Alter von Tage'] === 'number' ? rule['Anzeige Alter von Tage'] : null;
+  const to = typeof rule['Anzeige Alter bis Tage'] === 'number' ? rule['Anzeige Alter bis Tage'] : null;
+  if (from === null && to === null) return true;
+  if (!newest) return false;
+  const age = daysBetween(newest, now);
+  return (from === null || age >= from) && (to === null || age <= to);
+}
+
+// campaigns, rules: flat Airtable rows (Kampagnen, Lead-Regeln). Returns the record id or ''.
+function pickCampaign(campaigns, rules, postings, test, now) {
+  const today = String(now).slice(0, 10);
+  const hits = (campaigns || []).filter((c) => campaignOpen(c, test, today)
+    && (rules || []).some((r) => arr(r['Kampagne']).includes(c.id) && ruleFits(r, postings, now)));
+  const prio = (c) => (typeof c['Priorität'] === 'number' ? c['Priorität'] : Infinity);
+  hits.sort((a, b) => prio(a) - prio(b) || cleanText(a['Kampagnen-ID']).localeCompare(cleanText(b['Kampagnen-ID'])));
+  return hits.length ? hits[0].id : '';
+}
 
 function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]); }
 
@@ -655,7 +697,8 @@ function postingFromRow(r) {
   };
 }
 
-// firmen, anzeigen, leads: flat Airtable rows with id. opts: { now (ISO), shortageTerms, blocklist }
+// firmen, anzeigen, leads: flat Airtable rows with id.
+// opts: { now (ISO), shortageTerms, blocklist, campaigns, leadRules } (campaigns/leadRules: #215; missing = no campaign)
 // Returns { create: [fields], update: [{id, ...fields}], skipped: [{firma_id, name, reasons}] }
 function buildLeadRows(firmen, anzeigen, leads, opts) {
   const now = opts && opts.now;
@@ -685,6 +728,10 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const elig = evaluateEligibility(lead, company, ps, signals, { now });
     if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
     const score = scoreLead(signals, ps);
+    const test = f['Testdaten'] === true || ps.some((p) => p.test);
+    // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
+    const kept = arr(ex['Kampagne'])[0] || '';
+    const campaign = kept || pickCampaign(opts && opts.campaigns, opts && opts.leadRules, ps, test, now);
     const strat = routeStrategy(ps.filter((p) => p.online).map((p) => p.source), signals);
     const common = {
       'Firma (Datensatz)': [f.id], 'Firmen-Schlüssel': key, 'Strategie': strat.strategy_id,
@@ -693,6 +740,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       'Regel-Version': 'eligibility ' + elig.version + ' / lead-core ' + LEAD_CORE_VERSION,
       'Score': score.score,
     };
+    if (!kept && campaign) common['Kampagne'] = [campaign];
     if (existing) {
       // Link the posting the lead was created for (same title), only where no link exists yet.
       const exTitle = cleanText(existing['Anzeigen-Titel']);
@@ -713,7 +761,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       'Anzeige': top.id ? [top.id] : [],
       'Aktiv am Rekrutieren': signals.some((s) => s.id === 'active_recruiting'),
       'Offene Rollen': titles.join('\\n'), 'Anzahl Rollen': titles.length,
-      'Wählbar': false, 'Testdaten': f['Testdaten'] === true || ps.some((p) => p.test),
+      'Wählbar': false, 'Testdaten': test,
     }, common));
   }
   return out;
@@ -760,10 +808,38 @@ const readLeads = node({
     name: 'Leads lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recLEADTEST00001', Firma: 'TEST Alt GmbH' } }]
+});
+
+const readKampagnen = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Kampagnen lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Kampagnen, die neue Leads bekommen dürfen (#215). Start und Ende prüft lead-core.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: true, filterByFormula: "OR({Status}='Aktiv', {Status}='Test')", options: { fields: ['Kampagnen-ID', 'Status', 'Start', 'Ende', 'Priorität'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recKAMPTEST00001', 'Kampagnen-ID': 'TEST_KAMPAGNE_1', Status: 'Test', Start: '2026-12-01', Priorität: 1 } }]
+});
+
+const readRegeln = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Lead-Regeln lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Aktive Lead-Regeln (#215): Quellen und Alter der Anzeige entscheiden, ob eine Firma zur Kampagne passt.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEAD_REGELN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kampagne', 'Aktiv', 'Quellen', 'Anzeige Alter von Tage', 'Anzeige Alter bis Tage'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recREGELTEST0001', Kampagne: ['recKAMPTEST00001'], Aktiv: true } }]
 });
 
 const build = node({
@@ -777,7 +853,7 @@ const build = node({
 const BLOCKLIST = {"personaldienstleister": ["DIS AG", "Randstad", "Adecco", "Hays", "Manpower", "Orizon", "Tempton", "Timepartner", "Amadeus Fire", "Gi Group", "Persona Service", "Piening", "Robert Half", "Michael Page", "Page Personnel", "Avanti", "I.K. Hofmann", "Brunel", "Ferchau", "Expertum", "Jobactive"], "konzern_verbund": ["Deutsche Bahn", "EDEKA", "REWE", "Lidl", "Kaufland", "Aldi", "Siemens", "Bosch", "Deutsche Telekom", "Deutsche Post", "DHL", "Salzgitter", "Thyssenkrupp", "ODDO BHF", "Volkswagen", "BMW", "Mercedes-Benz", "BASF", "Bayer", "Allianz", "Commerzbank", "Deutsche Bank"]};
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const rows = (name) => $(name).all().map((i) => flat(i.json)).filter((r) => r.id);
-const res = buildLeadRows(rows('Firmen lesen'), rows('Stellenanzeigen lesen'), rows('Leads lesen'), { now: DateTime.now().toISO(), shortageTerms: TERMS, blocklist: BLOCKLIST });
+const res = buildLeadRows(rows('Firmen lesen'), rows('Stellenanzeigen lesen'), rows('Leads lesen'), { now: DateTime.now().toISO(), shortageTerms: TERMS, blocklist: BLOCKLIST, campaigns: rows('Kampagnen lesen'), leadRules: rows('Lead-Regeln lesen') });
 const out = [];
 res.update.forEach((r) => out.push({ json: Object.assign({ _op: 'update' }, r) }));
 res.create.forEach((r) => out.push({ json: Object.assign({ _op: 'create' }, r) }));
@@ -838,13 +914,15 @@ const createLead = node({
   output: [{ json: { id: 'recLEADTEST00002' } }]
 });
 
-const note = sticky('## StepSales – Leads aus Firmen\nNur manuell (ADR-0015). Liest Firmen, Stellenanzeigen, Leads; lead-core buildLeadRows.\nNeue Leads nur für eligible / needs_review, immer Wählbar = aus (Mensch schaltet frei).\nBekannte Leads: nur Eligibility, Strategie, Score, Firma-Link – Status/Wählbar/DNC bleiben.\nKein Apify, keine Anrufe. Quelle: templates/leads-aus-firmen.template.ts → scripts/gen_lead_quellen.py', [start, build], { color: 4 });
+const note = sticky('## StepSales – Leads aus Firmen\nNur manuell (ADR-0015). Liest Firmen, Stellenanzeigen, Leads; lead-core buildLeadRows.\nNeue Leads nur für eligible / needs_review, immer Wählbar = aus (Mensch schaltet frei).\nBekannte Leads: nur Eligibility, Strategie, Score, Firma-Link – Status/Wählbar/DNC bleiben.\nKampagne (#215): neue Leads und bekannte ohne Kampagne bekommen die passende laufende Kampagne mit der höchsten Priorität; eine vorhandene Kampagne bleibt.\nKein Apify, keine Anrufe. Quelle: templates/leads-aus-firmen.template.ts → scripts/gen_lead_quellen.py', [start, build], { color: 4 });
 
 export default workflow('stepsales-leads-aus-firmen', 'StepSales – Leads aus Firmen')
   .add(start)
   .to(readFirmen)
   .to(readAnzeigen)
   .to(readLeads)
+  .to(readKampagnen)
+  .to(readRegeln)
   .to(build)
   .to(isUpdate)
   .to(stripUpdate)

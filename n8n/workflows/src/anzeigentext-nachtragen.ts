@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.1';
+const LEAD_CORE_VERSION = '2026-12-10.2';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -643,7 +643,47 @@ function mapTheirStackItem(o, opts) {
 // Existing leads: only lead-intelligence fields are updated; Status, Wählbar, DNC, call data stay untouched.
 // New leads: created only for eligible / needs_review companies (blocked companies create no lead).
 
-const LEAD_BUILD_VERSION = '2026-12-06.1';
+const LEAD_BUILD_VERSION = '2026-12-10.1';
+
+// ---- #215: each lead belongs to exactly one campaign (ADR-0028, decision 6) ----
+// A campaign can take new leads when it is Aktiv (Test only for test data), has started and has not
+// ended, and has at least one active Lead-Regel that fits the company's postings. Fit today means:
+// Quellen (empty = all) contains a source of an online posting, and the newest posting's age is inside
+// "Anzeige Alter von/bis Tage". Size and max postings stay global in evaluateEligibility until #216.
+// The lowest Priorität wins (1 = first; empty = last), then the Kampagnen-ID. A lead that already has
+// a campaign keeps it: when a lead may move to another campaign is the owner's decision (#215, #73).
+const CAMPAIGN_ASSIGN_VERSION = '2026-12-10.1';
+
+function campaignOpen(c, test, today) {
+  const day = (v) => String(v || '').slice(0, 10);
+  return !!c && (c['Status'] === 'Aktiv' || (test && c['Status'] === 'Test'))
+    && !!day(c['Start']) && day(c['Start']) <= today && (!day(c['Ende']) || day(c['Ende']) >= today);
+}
+
+function ruleFits(rule, postings, now) {
+  if (!rule || rule['Aktiv'] !== true) return false;
+  const live = postings.filter((p) => p.online);
+  const sources = arr(rule['Quellen']).map((x) => cleanText(x).toLowerCase()).filter(Boolean);
+  if (sources.length && !live.some((p) => sources.includes(p.source))) return false;
+  const dates = postings.map((p) => toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at)).filter(Boolean).sort();
+  const newest = dates.pop();
+  const from = typeof rule['Anzeige Alter von Tage'] === 'number' ? rule['Anzeige Alter von Tage'] : null;
+  const to = typeof rule['Anzeige Alter bis Tage'] === 'number' ? rule['Anzeige Alter bis Tage'] : null;
+  if (from === null && to === null) return true;
+  if (!newest) return false;
+  const age = daysBetween(newest, now);
+  return (from === null || age >= from) && (to === null || age <= to);
+}
+
+// campaigns, rules: flat Airtable rows (Kampagnen, Lead-Regeln). Returns the record id or ''.
+function pickCampaign(campaigns, rules, postings, test, now) {
+  const today = String(now).slice(0, 10);
+  const hits = (campaigns || []).filter((c) => campaignOpen(c, test, today)
+    && (rules || []).some((r) => arr(r['Kampagne']).includes(c.id) && ruleFits(r, postings, now)));
+  const prio = (c) => (typeof c['Priorität'] === 'number' ? c['Priorität'] : Infinity);
+  hits.sort((a, b) => prio(a) - prio(b) || cleanText(a['Kampagnen-ID']).localeCompare(cleanText(b['Kampagnen-ID'])));
+  return hits.length ? hits[0].id : '';
+}
 
 function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]); }
 
@@ -657,7 +697,8 @@ function postingFromRow(r) {
   };
 }
 
-// firmen, anzeigen, leads: flat Airtable rows with id. opts: { now (ISO), shortageTerms, blocklist }
+// firmen, anzeigen, leads: flat Airtable rows with id.
+// opts: { now (ISO), shortageTerms, blocklist, campaigns, leadRules } (campaigns/leadRules: #215; missing = no campaign)
 // Returns { create: [fields], update: [{id, ...fields}], skipped: [{firma_id, name, reasons}] }
 function buildLeadRows(firmen, anzeigen, leads, opts) {
   const now = opts && opts.now;
@@ -687,6 +728,10 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const elig = evaluateEligibility(lead, company, ps, signals, { now });
     if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
     const score = scoreLead(signals, ps);
+    const test = f['Testdaten'] === true || ps.some((p) => p.test);
+    // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
+    const kept = arr(ex['Kampagne'])[0] || '';
+    const campaign = kept || pickCampaign(opts && opts.campaigns, opts && opts.leadRules, ps, test, now);
     const strat = routeStrategy(ps.filter((p) => p.online).map((p) => p.source), signals);
     const common = {
       'Firma (Datensatz)': [f.id], 'Firmen-Schlüssel': key, 'Strategie': strat.strategy_id,
@@ -695,6 +740,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       'Regel-Version': 'eligibility ' + elig.version + ' / lead-core ' + LEAD_CORE_VERSION,
       'Score': score.score,
     };
+    if (!kept && campaign) common['Kampagne'] = [campaign];
     if (existing) {
       // Link the posting the lead was created for (same title), only where no link exists yet.
       const exTitle = cleanText(existing['Anzeigen-Titel']);
@@ -715,7 +761,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       'Anzeige': top.id ? [top.id] : [],
       'Aktiv am Rekrutieren': signals.some((s) => s.id === 'active_recruiting'),
       'Offene Rollen': titles.join('\\n'), 'Anzahl Rollen': titles.length,
-      'Wählbar': false, 'Testdaten': f['Testdaten'] === true || ps.some((p) => p.test),
+      'Wählbar': false, 'Testdaten': test,
     }, common));
   }
   return out;
