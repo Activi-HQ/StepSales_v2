@@ -30,7 +30,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 
 \* n8n akzeptiert einen Error-Workflow erst, wenn er veröffentlicht ist. Das Verknüpfen ist deshalb Teil der Aktivierung (Schritt 4 unten).
 
-Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan; seit 2026-12-06 Team-Tarif mit 100.000 Aufrufen je Workspace und Monat, geteilt mit den anderen Bases des Workspace, #150); die tatsächlichen Anrufzeiten steuert `Config.call_window_*` im Gate.
+Die Cron-Zeiten begrenzen die Airtable-Aufrufe (Monatskontingent je Plan; seit 2026-12-06 Team-Tarif mit 100.000 Aufrufen je Workspace und Monat, geteilt mit den anderen Bases des Workspace, #150); die tatsächlichen Anrufzeiten steuert `Config.call_window_*` im Gate. Was jeder Lauf an Aufrufen kostet und was das im Monat ergibt, steht in [`docs/runbooks/airtable-api-verbrauch.md`](../../docs/runbooks/airtable-api-verbrauch.md) (#226). Wer einen Airtable-Node oder einen Zeitplan ändert, zieht dort die Zählung nach (`agent/tests/airtable_calls.py`); ein Test erinnert daran.
 
 ## Konfiguration
 
@@ -934,7 +934,7 @@ Mögliche Abhilfen, nicht gebaut, Entscheidung des Owners: für diesen Workflow 
 - Die übrigen Zeilen einer Regel bleiben in ihrer Reihenfolge und Schreibweise; nur Leerzeichen am Rand und leere Zeilen fallen beim Schreiben weg.
 - Reihenfolge: erst die Prüfung „Verify rules unchanged“, dann „Update rule terms“, dann „Update proposals“. Scheitert das Schreiben der Regel, bleibt der Vorschlag `angenommen` und der nächste Lauf versucht es erneut.
 - **Probelauf (Standard):** Ohne `suchbegriffe_automatik_aktiv = true` bleiben beide Änderungslisten leer. Der Lauf schreibt dann höchstens eine Zeile je Tag ins `Fehler-Log` (Stufe `info`), was er tun würde.
-- Airtable-Aufrufe: 1 je Lauf ohne offene Vorschläge, sonst 4 Lesezugriffe und die Änderungen, dazu ein Lesezugriff je Lauf, der eine Regel ändert. Bei 11 Läufen an Werktagen sind das höchstens rund 1.000 Lesezugriffe im Monat (Rechnung: 11 × 22 × 4 = 968; Kontingent siehe oben, #150).
+- Airtable-Aufrufe: 1 je Lauf ohne offene Vorschläge, sonst 4 Lesezugriffe und die Änderungen, dazu ein Lesezugriff je Lauf, der eine Regel ändert. Bei 11 Läufen an Werktagen sind das 242 Lesezugriffe im Monat ohne offene Vorschläge (11 × 22 × 1) und höchstens 968, wenn an jedem Arbeitstag Vorschläge warten (11 × 22 × 4). Gezählt in `agent/tests/airtable_calls.py`; in den Summen von [`docs/runbooks/airtable-api-verbrauch.md`](../../docs/runbooks/airtable-api-verbrauch.md) ist der Workflow noch nicht enthalten (dort unter „Offen“).
 - Tests: `agent/tests/test_n8n_vorschlag_umsetzen.py` (64 Fälle, nur fiktive Daten): „Plan changes“ in allen Fällen der Tabelle, „Verify rules unchanged“, Tabellen-IDs, Feldnamen und Auswahlwerte gegen `airtable/schema.json`, Schreibzugriffe nur auf Regeln, Vorschläge und Fehler-Log.
 - Der Aufbau (18 Nodes mit Notiz, Verbindungen, Parameter) wurde am 2026-12-10 mit `validate_workflow` von n8n geprüft, dabei mit verkürztem Code in „Plan changes“ und verkürzter Notiz. Dabei wird nichts angelegt. Das Vergleichsskript des Repos (`scripts/compare_export.mjs --source-only`) liest aus dem Quelltext 17 Nodes und 18 Verbindungen, ohne Warnung.
 
