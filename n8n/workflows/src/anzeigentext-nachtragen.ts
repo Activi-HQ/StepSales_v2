@@ -468,6 +468,12 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     const newest = ps.map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop();
     const age = newest ? daysBetween(newest, now) : null;
     if (age === null || age > rp.maxAgeDays) reasons.push('data_too_old');
+    // #216: minimum ad age of the rule (same measure as ruleFits: newest publication date, else last seen)
+    if (rp.minAgeDays !== null) {
+      const pub = ps.map((p) => toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at)).filter(Boolean).sort().pop();
+      const pubAge = pub ? daysBetween(pub, now) : null;
+      if (pubAge === null || pubAge < rp.minAgeDays) reasons.push('anzeige_zu_neu');
+    }
     if (!(signals || []).some((s) => s.id === 'active_recruiting')) reasons.push('not_active_recruiting');
     if (c.match_status === 'needs_review') { review = true; reviewReasons.push('company_match_needs_review'); }
   } catch (e) {

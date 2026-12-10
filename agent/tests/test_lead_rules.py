@@ -138,3 +138,14 @@ def test_first_fitting_rule_of_campaign_wins_by_name() -> None:
     ]
     lead = lead_of(rules)
     assert lead["Regel-Version"].endswith(" / regel A eng")
+
+
+def test_rule_min_age_blocks_existing_lead() -> None:
+    """Graphify (PR #275): „Anzeige Alter von Tage“ wirkt auch in der Eligibility."""
+    young = rule("recKA", **{"Anzeige Alter von Tage": 10})  # Anzeige ist 6 Tage alt
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    upd = build([firma()], [ad()], [existing], [camp("recKA")], [young])["update"][0]
+    assert upd["Eligibility Status"] == "blocked" and "anzeige_zu_neu" in upd["Eligibility Gründe"]
+    ok = rule("recKA", **{"Anzeige Alter von Tage": 5})
+    upd = build([firma()], [ad()], [existing], [camp("recKA")], [ok])["update"][0]
+    assert upd["Eligibility Status"] == "eligible"
