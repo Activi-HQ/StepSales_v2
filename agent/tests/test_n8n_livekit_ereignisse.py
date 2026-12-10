@@ -222,3 +222,11 @@ def test_call_payload_without_call_record_continues(src: str) -> None:
         extract_js(src, "Call payload"), nodes={"Decide": [{"lead": {"id": LEAD}, "call": None}]}
     )
     assert out == [{"json": {"no_call": True}}]
+
+
+def test_recheck_after_call_ignores_expiry_and_update_errors_continue(src: str) -> None:
+    """Graphify #316: Ablauf ist kein spätes Ergebnis; Fehler beim Markieren stoppt nicht."""
+    block = src[src.index("name: 'Re-check lead after call'") :][:600]
+    assert "IS_AFTER" not in block and "{Reserviert bis})" in block
+    mark = src[src.index("name: 'Mark call failed'") :][:400]
+    assert "onError: 'continueRegularOutput'" in mark

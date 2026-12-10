@@ -230,6 +230,8 @@ const updateCall = node({
   version: 2.2,
   config: {
     name: 'Mark call failed',
+    // Scheitert das Markieren, wird der Lead trotzdem freigegeben und gesperrt (sonst bliebe die Leitung bis zu 20 Min. belegt).
+    onError: 'continueRegularOutput',
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, columns: ID_MATCH, options: { typecast: true } },
     credentials: AT
   },
@@ -241,6 +243,8 @@ const updateCall = node({
 // log_call_outcome löscht „Reserviert bis“. Ist die Reservierung jetzt weg, kam das Ergebnis im Fenster an;
 // der Lead wird dann nicht gesperrt, und ein Eintrag im Fehler-Log bittet um Prüfung des Anrufs.
 // Kommt das Ergebnis erst nach „Mark call failed“, überschreibt es „failed“ selbst (Upsert über Call-ID).
+// Grenze: Schreibt log_call_outcome den Anruf genau vor „Mark call failed“, den Lead aber erst nach
+// „Re-check lead after call“, bleibt das unbemerkt (Abstand unter einer Sekunde, kein bedingtes Schreiben in Airtable).
 const recheckAfterCall = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -248,7 +252,8 @@ const recheckAfterCall = node({
     name: 'Re-check lead after call',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: expr("AND({Reservierung}='{{ $('Check event').first().json.room }}', IS_AFTER({Reserviert bis}, NOW()))"), options: { fields: ['Reservierung', 'Reserviert bis'] } },
+    // Ohne Zeitvergleich: eine gerade abgelaufene Reservierung zählt nicht als spätes Ergebnis; nur das Leeren durch log_call_outcome.
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: expr("AND({Reservierung}='{{ $('Check event').first().json.room }}', {Reserviert bis})"), options: { fields: ['Reservierung', 'Reserviert bis'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recTESTLEAD000001', Reservierung: 'call-TESTLEAD000001-abc123' } }]
