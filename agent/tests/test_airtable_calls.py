@@ -402,7 +402,9 @@ def test_proposal_workflow_is_in_the_sums_with_its_upper_bound() -> None:
         if line.startswith("| „Vorschlag umsetzen“ in n8n (#205) |")
     ]
     assert len(rows) == 1
-    assert "11 Läufe je Arbeitstag × 22 × 4 = 968" in rows[0]
+    # 968 ist der ungünstigste Fall, nicht der erwartete Wert: Das muss dort stehen.
+    assert "Obergrenze" in ac.VORSCHLAG_KEY
+    assert "mit der Obergrenze: 11 Läufe je Arbeitstag × 22 × 4 = 968" in rows[0]
     assert "ohne offene Vorschläge 242 (11 × 22 × 1)" in rows[0]
     assert "inaktiv" in rows[0]
 
