@@ -1,0 +1,172 @@
+"""Session Tags (#327): nur Code-Zustand, keine Personendaten, Fehler brechen nichts ab."""
+
+from __future__ import annotations
+
+import dataclasses
+import inspect
+from types import SimpleNamespace
+
+import pytest
+from conftest import ROOM, make_metadata, make_settings
+
+from stepsales_agent import main, session_tags
+from stepsales_agent.call_context import parse_metadata
+from stepsales_agent.inbound import match_to_context
+from stepsales_agent.sales_agent import CallState
+from stepsales_agent.session_tags import (
+    apply_tags,
+    end_tags,
+    on_session_end,
+    start_tags,
+    tag_session_start,
+)
+
+
+class FakeTagger:
+    def __init__(self) -> None:
+        self.tags: list[str] = []
+
+    def add(self, tag: str, *, metadata: object = None) -> None:
+        self.tags.append(tag)
+
+
+class BrokenTagger:
+    def add(self, tag: str, *, metadata: object = None) -> None:
+        raise RuntimeError("tagger kaputt")
+
+
+def make_ctx(job_id: str = "AJ_TEST1", tagger: object | None = None) -> SimpleNamespace:
+    return SimpleNamespace(job=SimpleNamespace(id=job_id), tagger=tagger or FakeTagger())
+
+
+@pytest.fixture(autouse=True)
+def _clean_states():
+    session_tags._STATES.clear()
+    yield
+    session_tags._STATES.clear()
+
+
+def test_outbound_start_tags(monkeypatch) -> None:
+    monkeypatch.delenv("LIVEKIT_AGENT_DEPLOYMENT", raising=False)
+    call = parse_metadata(make_metadata(), room_name=ROOM)
+    tags = start_tags(make_settings(), call)
+    assert tags == [
+        "role:outbound",
+        "test:true",
+        "call_type:erstgespraech",
+        f"campaign:{call.campaign.id}",
+    ]
+
+
+def test_no_test_tag_for_real_call_and_web_test_counts_as_test() -> None:
+    call = parse_metadata(make_metadata(test=False), room_name=ROOM)
+    settings = make_settings()
+    assert "test:true" not in start_tags(settings, call, deployment="")
+    web = dataclasses.replace(settings, web_test=True)
+    assert "test:true" in start_tags(web, call, deployment="")
+
+
+def test_inbound_start_tags_without_campaign() -> None:
+    settings = dataclasses.replace(make_settings(), role="inbound")
+    call = match_to_context("inbound-room", "+4930123456789", None)
+    tags = start_tags(settings, call, deployment="")
+    assert tags == ["role:inbound", "call_type:inbound"]
+
+
+def test_deployment_only_when_set_and_clean(monkeypatch) -> None:
+    call = parse_metadata(make_metadata(), room_name=ROOM)
+    settings = make_settings()
+    monkeypatch.setenv("LIVEKIT_AGENT_DEPLOYMENT", "Gemini")
+    assert "deployment:gemini" in start_tags(settings, call)
+    monkeypatch.setenv("LIVEKIT_AGENT_DEPLOYMENT", "")
+    assert not [t for t in start_tags(settings, call) if t.startswith("deployment:")]
+    for bad in ("a b", "x" * 80, "../etc", "dep:loy"):
+        assert not [
+            t for t in start_tags(settings, call, deployment=bad) if t.startswith("deployment:")
+        ]
+
+
+def test_no_personal_data_or_ids_in_tags() -> None:
+    call = parse_metadata(make_metadata(), room_name=ROOM)
+    tags = start_tags(make_settings(), call, deployment="production")
+    tags += end_tags(CallState(outcome_logged=True, outcome="closed", tool_failures=2))
+    joined = " ".join(tags)
+    for value in (
+        call.lead_id,
+        call.call_id,
+        call.phone_number,
+        call.lead.firma,
+        call.lead.ansprechpartner,
+        ROOM,
+    ):
+        assert value and value not in joined
+
+
+def test_end_tags_outcome_and_tools() -> None:
+    assert end_tags(CallState()) == ["outcome:not_logged"]
+    assert end_tags(CallState(outcome_logged=True, outcome="callback_agreed")) == [
+        "outcome:callback_agreed"
+    ]
+    assert end_tags(CallState(tool_failures=1)) == ["outcome:not_logged", "tools:unavailable"]
+
+
+def test_end_tags_ignore_unknown_outcome_text() -> None:
+    """Nur bekannte Ergebnisse; freier Text (z. B. vom Modell) wird nie zum Tag."""
+    state = CallState(outcome_logged=True, outcome="Firma XY, Herr Muster, 0301234")
+    assert end_tags(state) == ["outcome:not_logged"]
+
+
+def test_apply_tags_swallows_errors() -> None:
+    apply_tags(make_ctx(tagger=BrokenTagger()), ["role:outbound"])
+    apply_tags(SimpleNamespace(), ["role:outbound"])  # kein tagger
+
+
+async def test_start_and_end_never_raise() -> None:
+    call = parse_metadata(make_metadata(), room_name=ROOM)
+    broken = make_ctx(tagger=BrokenTagger())
+    tag_session_start(broken, make_settings(), call, CallState())
+    await on_session_end(broken)
+    no_job = SimpleNamespace()
+    tag_session_start(no_job, make_settings(), call, CallState())
+    await on_session_end(no_job)
+
+
+async def test_end_hook_uses_state_of_this_job(monkeypatch) -> None:
+    monkeypatch.delenv("LIVEKIT_AGENT_DEPLOYMENT", raising=False)
+    call = parse_metadata(make_metadata(), room_name=ROOM)
+    ctx = make_ctx()
+    state = CallState()
+    tag_session_start(ctx, make_settings(), call, state)
+    # Ergebnis wird erst während des Gesprächs gesetzt; der Hook liest den Stand am Ende
+    state.outcome_logged = True
+    state.outcome = "no_interest"
+    await on_session_end(ctx)
+    assert ctx.tagger.tags[-1] == "outcome:no_interest"
+    assert "role:outbound" in ctx.tagger.tags
+    assert session_tags._STATES == {}
+    # zweiter Aufruf oder fremder Job: nichts mehr zu taggen
+    before = list(ctx.tagger.tags)
+    await on_session_end(ctx)
+    await on_session_end(make_ctx("AJ_OTHER"))
+    assert ctx.tagger.tags == before
+
+
+def test_hook_registered_on_rtc_session(monkeypatch) -> None:
+    """Tags am Ende vor dem Upload: nur on_session_end läuft davor (SDK 1.8.13)."""
+    from stepsales_agent.config import load_settings
+
+    monkeypatch.setenv("STEPSALES_VARIANT", "gemini")
+    monkeypatch.setenv("STEPSALES_WEB_TEST", "true")
+    monkeypatch.delenv("LIVEKIT_SIP_OUTBOUND_TRUNK_ID", raising=False)
+    server = main.build_server(load_settings())
+    assert server._session_end_fnc is on_session_end
+    assert server._entrypoint_fnc is main.entrypoint
+
+
+def test_main_tags_both_paths() -> None:
+    """Outbound und Inbound setzen die Start-Tags; das Modell hat keinen Zugriff darauf."""
+    assert "tag_session_start(ctx, settings, call, state)" in inspect.getsource(main._run_call)
+    assert "tag_session_start(ctx, settings, call, state)" in inspect.getsource(main._run_inbound)
+    for module in ("sales_agent", "inbound", "prompts"):
+        src = inspect.getsource(__import__(f"stepsales_agent.{module}", fromlist=["x"]))
+        assert "tagger" not in src

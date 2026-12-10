@@ -36,6 +36,7 @@ Produktiv vorgesehen sind `stepsales-gptlive` und `stepsales-inbound`; der A/B-V
 | [`dnc_guard.py`](../../agent/src/stepsales_agent/dnc_guard.py) | Erkennt „nicht mehr anrufen“ in den Äußerungen der Person. Sicherung, falls das Modell das Ergebnis nicht speichert |
 | [`auto_hangup.py`](../../agent/src/stepsales_agent/auto_hangup.py) | Legt auf, wenn das Ergebnis gespeichert ist und einige Sekunden niemand spricht |
 | [`telemetry.py`](../../agent/src/stepsales_agent/telemetry.py) | Langfuse-Tracing über OpenTelemetry |
+| [`session_tags.py`](../../agent/src/stepsales_agent/session_tags.py) | Session Tags in LiveKit (#327): Etiketten aus Code-Zustand, siehe [Session Tags](#session-tags) |
 | [`web_test.py`](../../agent/src/stepsales_agent/web_test.py) | Browser-Test: fiktiver Lead, simulierte Tools, kein n8n, kein SIP |
 
 ## Wer entscheidet was
@@ -62,6 +63,27 @@ Der Code besitzt Zustand und Wirkung. Das Modell führt nur das Gespräch.
 7. Ende über `end_call`, über das automatische Auflegen oder über das Zeitlimit. Beim Beenden: Ergebnis-Rückfall, Clients schließen, Raum löschen.
 
 Der Inbound-Pfad steht in [01 Überblick](01-ueberblick.md#ablauf-eingehender-anruf) und in [`inbound.md`](../runbooks/inbound.md).
+
+## Session Tags
+
+Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Damit lassen sich Sessions filtern, und Evals laufen nur auf der passenden Gesprächsart. Modul: [`session_tags.py`](../../agent/src/stepsales_agent/session_tags.py); Entscheidung: #312, Option 1.
+
+| Tag | Quelle im Code | Zeitpunkt |
+| --- | --- | --- |
+| `role:outbound` / `role:inbound` | `Settings.role` | Start |
+| `test:true` | `CallContext.test` oder Web-Test (`STEPSALES_WEB_TEST`) | Start |
+| `call_type:<art>` | `CallContext.call_type` (`erstgespraech`, `zweittermin`, `rueckruf`, `inbound`) | Start |
+| `campaign:<id>` | `Campaign.id`; nur Outbound, Inbound kennt beim Start keine Kampagne | Start, falls vorhanden |
+| `deployment:<name>` | `LIVEKIT_AGENT_DEPLOYMENT`, klein geschrieben | Start, falls gesetzt |
+| `outcome:<ergebnis>` oder `outcome:not_logged` | `CallState.outcome`, nur Werte aus der festen Liste von `log_call_outcome` | Ende |
+| `tools:unavailable` | `CallState.tool_failures > 0` | Ende |
+
+- Die Werte kommen nur aus geprüftem Code-Zustand, nie als freier Text vom Modell. Keine Namen, Nummern, Adressen, Lead- oder Anruf-IDs.
+- Die Start-Tags setzt `main.py` in beiden Pfaden (`tag_session_start`). Die Tags am Ende setzt der Hook `on_session_end` in `build_server`. Laut Quelltext von `livekit-agents` 1.8.13 (`ipc/job_proc_lazy_main.py`) läuft er vor dem Hochladen des Session-Berichts, die Shutdown-Callbacks erst danach.
+- `outcome:not_logged` heißt: Die Agentin hat kein Ergebnis gespeichert. Das technische Ersatzergebnis (`failed`, `no_answer`, `voicemail`, `dnc_requested`) schreibt der Shutdown-Callback, also nach dem Hochladen; es steht deshalb nicht als Tag an der Session.
+- Ein Fehler beim Taggen wird geloggt und bricht kein Gespräch ab.
+- Ohne Session lädt das SDK keinen Bericht hoch, dann gibt es auch keine Tags. Im Outbound startet die Session vor dem Wählen; nicht angenommene Anrufe und Mailbox haben also Tags (`outcome:not_logged`). Im Inbound gibt es ohne beigetretenen Anrufer keine Tags.
+- Nicht belegt: welchen Wert LiveKit in `LIVEKIT_AGENT_DEPLOYMENT` für das Produktions-Deployment setzt; die LiveKit-Doku war beim Bau nicht erreichbar, gelesen wurde nur der SDK-Quelltext.
 
 ## Aufbau des Prompts
 

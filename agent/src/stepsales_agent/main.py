@@ -38,6 +38,7 @@ from .models import build_llm, build_vad
 from .n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
 from .prompts import backend_instructions, combined_instructions, voice_instructions
 from .sales_agent import CallState, SalesAgent
+from .session_tags import on_session_end, tag_session_start
 from .telemetry import setup_langfuse
 from .web_test import FakeInboundClient, FakeToolsClient, default_metadata
 
@@ -158,7 +159,8 @@ async def entrypoint(ctx: JobContext) -> None:
 
 def build_server(settings: Settings) -> AgentServer:
     server = AgentServer()
-    server.rtc_session(agent_name=settings.agent_name)(entrypoint)
+    # on_session_end läuft vor dem Hochladen des Session-Berichts (Tags am Ende, #327)
+    server.rtc_session(agent_name=settings.agent_name, on_session_end=on_session_end)(entrypoint)
     return server
 
 
@@ -217,6 +219,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         )
 
     state = CallState()
+    tag_session_start(ctx, settings, call, state)
     client: ToolsClient | FakeToolsClient
     if settings.web_test:
         client = FakeToolsClient(call_id=call.call_id, timezone=settings.timezone)
@@ -453,6 +456,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         (m for m in lookup.get("matches") or [] if m.get("lead_id") == inbound.lead_id), None
     )
     call = match_to_context(call_id, caller_number, match)
+    tag_session_start(ctx, settings, call, state)
     kwargs = {
         "inbound_situation": inbound_situation(lookup),
         "inbound_strategy": lookup.get("strategie"),

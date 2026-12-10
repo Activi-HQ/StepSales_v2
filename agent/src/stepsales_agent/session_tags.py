@@ -1,0 +1,102 @@
+"""Session Tags in LiveKit (#327): Etiketten, die nur aus Code-Zustand entstehen.
+
+API gelesen am Quelltext von ``livekit-agents`` 1.8.13 (Version aus ``uv.lock``):
+``JobContext.tagger`` (``observability.Tagger``) mit ``add(tag)``; die Tags gehen mit dem
+Session-Bericht an LiveKit Cloud. ``ipc/job_proc_lazy_main.py`` ruft den Hook
+``on_session_end`` aus ``AgentServer.rtc_session`` vor dem Hochladen des Berichts auf,
+die Shutdown-Callbacks erst danach. Die Tags am Ende setzt deshalb ``on_session_end``.
+
+Regeln:
+- Werte kommen nur aus geprüftem Code-Zustand (Settings, CallContext, Campaign, CallState),
+  nie als freier Text vom Modell. Das Ergebnis aus ``log_call_outcome`` ist ein festes
+  Literal und wird hier noch einmal gegen die erlaubte Liste geprüft.
+- Keine Namen, Nummern, Adressen, Lead- oder Anruf-IDs.
+- Ein Fehler beim Taggen bricht nie ein Gespräch ab: alles wird geloggt und verschluckt.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import re
+from typing import Any, get_args
+
+from .call_context import CallContext, CallType
+from .campaign import CAMPAIGN_ID
+from .config import Settings
+from .sales_agent import CallState, Outcome
+
+logger = logging.getLogger("stepsales.session_tags")
+
+NOT_LOGGED = "not_logged"
+ALLOWED_OUTCOMES = frozenset(get_args(Outcome))
+ALLOWED_CALL_TYPES = frozenset(get_args(CallType))
+# Deployment-Name klein, ohne Sonderzeichen
+_DEPLOYMENT = re.compile(r"^[a-z0-9][a-z0-9._-]{0,62}$")
+
+# Zustand je Job für den Hook am Ende. Ein Job-Prozess bedient einen Job; pop beim Ende.
+_STATES: dict[str, CallState] = {}
+
+
+def start_tags(
+    settings: Settings, call: CallContext, *, deployment: str | None = None
+) -> list[str]:
+    """Tags beim Start: Rolle, Test, Gesprächsart, Kampagne, Deployment."""
+    tags = [f"role:{settings.role}"]
+    if call.test or settings.web_test:
+        tags.append("test:true")
+    if call.call_type in ALLOWED_CALL_TYPES:
+        tags.append(f"call_type:{call.call_type}")
+    if call.campaign is not None and CAMPAIGN_ID.match(call.campaign.id):
+        tags.append(f"campaign:{call.campaign.id}")
+    if deployment is None:
+        deployment = os.environ.get("LIVEKIT_AGENT_DEPLOYMENT", "")
+    deployment = deployment.strip().lower()
+    if deployment and _DEPLOYMENT.match(deployment):
+        tags.append(f"deployment:{deployment}")
+    return tags
+
+
+def end_tags(state: CallState) -> list[str]:
+    """Tags am Ende: Ergebnis der Agentin oder ``not_logged``, Tool-Ausfall."""
+    if state.outcome_logged and state.outcome in ALLOWED_OUTCOMES:
+        tags = [f"outcome:{state.outcome}"]
+    else:
+        tags = [f"outcome:{NOT_LOGGED}"]
+    if state.tool_failures > 0:
+        tags.append("tools:unavailable")
+    return tags
+
+
+def apply_tags(ctx: Any, tags: list[str]) -> None:
+    """Setzt Tags am Tagger des Jobs. Fehler werden geloggt, nie weitergereicht."""
+    try:
+        tagger = ctx.tagger
+        for tag in tags:
+            tagger.add(tag)
+    except Exception:  # noqa: BLE001 - Tags dürfen kein Gespräch abbrechen
+        logger.warning("session tags failed", exc_info=True)
+
+
+def tag_session_start(ctx: Any, settings: Settings, call: CallContext, state: CallState) -> None:
+    """Start-Tags setzen und den Zustand für den Hook am Ende merken."""
+    try:
+        _STATES[_job_key(ctx)] = state
+        apply_tags(ctx, start_tags(settings, call))
+    except Exception:  # noqa: BLE001 - Tags dürfen kein Gespräch abbrechen
+        logger.warning("session start tags failed", exc_info=True)
+
+
+async def on_session_end(ctx: Any) -> None:
+    """Hook für ``AgentServer.rtc_session``: läuft vor dem Hochladen des Berichts."""
+    try:
+        state = _STATES.pop(_job_key(ctx), None)
+        if state is None:
+            return
+        apply_tags(ctx, end_tags(state))
+    except Exception:  # noqa: BLE001 - Tags dürfen kein Gespräch abbrechen
+        logger.warning("session end tags failed", exc_info=True)
+
+
+def _job_key(ctx: Any) -> str:
+    return str(ctx.job.id)
