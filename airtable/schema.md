@@ -288,7 +288,7 @@ Wie die Agentin in einer Kampagne vorgeht; ersetzt die Strategien im Code. Schre
 
 ### `Lead-Regeln`
 
-Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen Werte in `lead-core.js` (#216, Quelltext; noch nicht in n8n). Leere oder ungültige Zahlen = Vorgabe aus `lead-core.js`. Ohne Regel gelten die Vorgaben. Global und nicht je Regel änderbar: DNC, frühere Ablehnung, harte Ausschlüsse (rechtsnah, öffentlich, Konzern, Personaldienstleister), Sperrliste, erlaubte Quellen (`SOURCES`), Sprache Deutsch, „aktiv am Rekrutieren“. `Suchbegriffe`, `Region` und die Scraping-Felder liest `lead-core` noch nicht (#204, #205, #217). Schreibt: Owner (Airtable-Interface); Voice Control schaltet Scraping (#217, #221); Import (#245).
+Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen Werte in `lead-core.js` (#216, Quelltext; noch nicht in n8n). Leere oder ungültige Zahlen = Vorgabe aus `lead-core.js`. Ohne Regel gelten die Vorgaben. Global und nicht je Regel änderbar: DNC, frühere Ablehnung, harte Ausschlüsse (rechtsnah, öffentlich, Konzern, Personaldienstleister), Sperrliste, erlaubte Quellen (`SOURCES`), Sprache Deutsch, „aktiv am Rekrutieren“. `Suchbegriffe`, `Region` und die Scraping-Felder liest `lead-core` noch nicht (#204, #205, #217). „Anzeige Alter bis Tage“ gilt für die Zuordnung (Alter der neuesten Anzeige) und für `data_too_old` (zuletzt gesehen); mehr als 14 Tage wirkt nicht, weil „aktiv am Rekrutieren“ (14 Tage) global bleibt. Schreibt: Owner (Airtable-Interface); Voice Control schaltet Scraping (#217, #221); Import (#245).
 
 | Feld | Typ | Zweck |
 |---|---|---|
@@ -298,7 +298,7 @@ Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen W
 | Suchbegriffe | Text, mehrzeilig | Ein Begriff je Zeile. Leer = Berufsfilter aus dem Quelltext |
 | Region | Text | Zum Beispiel „bundesweit“ |
 | Anzeige Alter von Tage | Zahl | Heute 0 |
-| Anzeige Alter bis Tage | Zahl | Heute 30 (`MAX_DATA_AGE_DAYS`). Gilt für die Zuordnung (Alter der neuesten Anzeige) und für `data_too_old` (zuletzt gesehen). Mehr als 14 Tage wirkt nicht, weil „aktiv am Rekrutieren“ (14 Tage) global bleibt (#216) |
+| Anzeige Alter bis Tage | Zahl | Heute 30 (`MAX_DATA_AGE_DAYS`) |
 | Firmengröße von | Zahl | Heute 10 (`SIZE_MIN`) |
 | Firmengröße bis | Zahl | Heute 249 (`SIZE_MAX`) |
 | Max Anzeigen je Firma | Zahl | Heute 9 (`MAX_POSTINGS_PER_COMPANY`) |
