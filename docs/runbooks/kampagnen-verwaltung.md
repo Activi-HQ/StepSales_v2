@@ -12,7 +12,8 @@ Zugang: Denis und Adel mit derselben Rolle (#288, Entscheidung D). Die Rolle ver
 | Leitfäden | Leitfäden | Liste mit Detail, nach Kampagne | Text, Version, Status, Freigabe |
 | Lead-Regeln | Lead-Regeln | Liste mit Detail, nach Kampagne | Lieferant, Quellen, Suchbegriffe, Alter, Firmengröße, Ausschlüsse, Scraping |
 | Aktionen | Aktionen | Kalender von „Gültig von“ bis „Gültig bis“ | Rabatt-Aktionen je Zeitraum |
-| Leads | Leads | Liste mit Detail, nach Kampagne | ansehen; Freigeben und Ablehnen über das Feld `Prüfung Entscheidung` (#288), siehe unten |
+| Leads | Leads | Liste mit Detail, nach Kampagne | ansehen |
+| Leads in Prüfung | Leads | Tabelle, nur `Eligibility Status` = `needs_review` | freigeben oder ablehnen über das Feld `Prüfung Entscheidung` (#288), siehe unten |
 
 ## Abläufe
 
@@ -22,7 +23,7 @@ Zugang: Denis und Adel mit derselben Rolle (#288, Entscheidung D). Die Rolle ver
 
 **Aktion anlegen:** Seite „Aktionen“, Tag im Kalender anklicken oder „+“. Prozent, Art, Gilt für, Gültig von/bis, Kampagne, Aktiv setzen.
 
-**Lead in der Prüfung freigeben oder ablehnen (#288):** Am Lead das Feld `Prüfung Entscheidung` auf „freigegeben“ oder „abgelehnt“ setzen, optional `Prüfung Notiz`. Bei „freigegeben“ setzt eine Automation den Lead auf passend und **wählbar**; läuft die Kampagne, kann er sofort angerufen werden. Es gibt keine Nachfrage. Bei „abgelehnt“ wird er nicht mehr gewählt. Wer entschieden hat und wann, steht in `Prüfung von` und `Prüfung am`. Voraussetzungen: Die drei Automationen „StepSales – Prüfung: …“ sind in Airtable eingeschaltet (Stand 2026-12-10: angelegt, aus), und die Felder `Prüfung Entscheidung` und `Prüfung Notiz` sind auf der Seite „Leads“ sichtbar (Stand 2026-12-10: noch nicht ergänzt). Regeln dazu: `airtable/schema.md`, Abschnitt „Leads in der Prüfung“.
+**Lead in der Prüfung freigeben oder ablehnen (#288):** Seite „Leads in Prüfung“ (`pagVSPieuLlSWZBdF`, angelegt und veröffentlicht am 2026-12-10 gegen 16:52 Uhr nach der Entscheidung von Denis im Chat, 16:52 Uhr). Am Lead das Feld `Prüfung Entscheidung` auf „freigegeben“ oder „abgelehnt“ setzen, optional `Prüfung Notiz`. Bei „freigegeben“ setzt eine Automation den Lead auf passend und **wählbar**; läuft die Kampagne, kann er sofort angerufen werden. Es gibt keine Nachfrage. Bei „abgelehnt“ wird er nicht mehr gewählt. Wer entschieden hat und wann, steht in `Prüfung von` und `Prüfung am`. Voraussetzungen: Die drei Automationen „StepSales – Prüfung: …“ sind in Airtable eingeschaltet (Stand 2026-12-10: angelegt, aus). Ob die Zellen auf der Seite für Denis und Adel bearbeitbar sind, ist nicht geprüft; sonst im Interface-Editor einschalten. Die Seite „Leads“ selbst zeigt die Felder der Prüfung nicht: Das MCP-Werkzeug kann den Seitentyp „Liste mit Detail“ nicht ändern. Regeln dazu: `airtable/schema.md`, Abschnitt „Leads in der Prüfung“.
 
 ## Regeln, die das Interface noch nicht prüft
 
