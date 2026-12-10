@@ -30,6 +30,12 @@ export interface Lead {
   test: boolean;
   /** Record-ID aus Leads.Kampagne; null = keine Kampagne, wird nicht gewählt (#212). */
   campaign: string | null;
+  /** Codes aus Leads.Eligibility Gründe, einer je Zeile (#288). */
+  eligibilityReasons: string[];
+  /** Leads.Geprüft am: letzter Lauf von „Leads aus Firmen“ für diesen Lead. */
+  checkedAt: string | null;
+  /** Leads.Prüfung Entscheidung: '' | freigegeben | abgelehnt (#288). */
+  reviewDecision: string;
 }
 
 /** Kampagne, soweit der Dispatcher sie zum Wählen prüft (#212). */
@@ -169,6 +175,11 @@ export interface Summary {
   review: {
     count: number;
     items: { id: string; firma: string; status: string; note: string; lastAttempt: string | null; attempts: number; test: boolean }[];
+  };
+  /** Leads mit Eligibility Status = needs_review: ein Mensch gibt frei oder lehnt ab (#288, ADR-0029). */
+  inReview: {
+    count: number;
+    items: { id: string; firma: string; reasons: string[]; checkedAt: string | null; test: boolean }[];
   };
   pipeline: { status: string; count: number }[];
   offers: {

@@ -10,6 +10,8 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // Anzeige, der nicht geleert wird, bleibt sie. Anzeigen ohne Lead erfasst diese Regel nicht (#153); der Lauf zählt sie.
 // #257, Nachzug (Entscheidung des Owners vom 2026-12-10, 16:24 Uhr): Der Lauf liest den Inhalt der zwei Felder nicht.
 // „Find ads“ fragt Airtable nur, welche Anzeigen gefüllt sind, und holt `id` und `Leads`.
+// #288: Geleert wird auch `Prüfung Notiz` (freier Text der Prüfung, kann Personendaten enthalten). Ein Lead, der nur
+// noch diese Notiz trägt, zählt deshalb als fällig. Entscheidung, Zeitpunkt und Gründe der Prüfung bleiben stehen.
 // In n8n: uacEgAhxJw4RBGwt (inaktiv, angelegt 2026-12-08).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
@@ -44,8 +46,8 @@ const findLeads = node({
     alwaysOutputData: true,
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true,
-      filterByFormula: "AND(COUNTA({Zahlungen})=0, OR({Ansprechpartner}!='', {Rolle}!='', {E-Mail}!='', {Telefon}!='', {Notizen Team}!='', {Rechnungsempfänger}!=''))",
-      options: { fields: ['Status', 'DNC', 'Erstellt am', 'Letzter Versuch', 'Reserviert bis', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Telefon', 'Notizen Team', 'Rechnungsempfänger', 'Testdaten'] }
+      filterByFormula: "AND(COUNTA({Zahlungen})=0, OR({Ansprechpartner}!='', {Rolle}!='', {E-Mail}!='', {Telefon}!='', {Notizen Team}!='', {Rechnungsempfänger}!='', {Prüfung Notiz}!=''))",
+      options: { fields: ['Status', 'DNC', 'Erstellt am', 'Letzter Versuch', 'Reserviert bis', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Telefon', 'Notizen Team', 'Rechnungsempfänger', 'Prüfung Notiz', 'Testdaten'] }
     },
     credentials: AT
   },
@@ -111,8 +113,8 @@ for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   const start = from === 'import' ? created : (last && created ? (last > created ? last : created) : (last || created));
   if (!start || start > cutoff) continue;
   const dnc = r['DNC'] === true || r['Status'] === 'dnc';
-  const rest = ['Ansprechpartner', 'Rolle', 'E-Mail', 'Notizen Team', 'Rechnungsempfänger'].some((k) => String(r[k] || '').trim() !== '');
-  const fields = { id: r.id, 'Ansprechpartner': '', 'Rolle': '', 'E-Mail': '', 'Notizen Team': '', 'Rechnungsempfänger': '', 'Rechnung Straße': '', 'Rechnung PLZ': '', 'Rechnung Ort': '', 'Wählbar': false };
+  const rest = ['Ansprechpartner', 'Rolle', 'E-Mail', 'Notizen Team', 'Rechnungsempfänger', 'Prüfung Notiz'].some((k) => String(r[k] || '').trim() !== '');
+  const fields = { id: r.id, 'Ansprechpartner': '', 'Rolle': '', 'E-Mail': '', 'Notizen Team': '', 'Rechnungsempfänger': '', 'Prüfung Notiz': '', 'Rechnung Straße': '', 'Rechnung PLZ': '', 'Rechnung Ort': '', 'Wählbar': false };
   // DNC: Nummer bleibt, sonst würde die Firma beim nächsten Import wieder angerufen.
   if (!dnc) fields['Telefon'] = '';
   const entry = { fields: fields, test: r['Testdaten'] === true };

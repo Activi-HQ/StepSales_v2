@@ -1221,6 +1221,25 @@ Folgen nach der Übernahme:
 
 Annahme, nicht entschieden: `needs_review` statt Ausschluss. Bekannte Grenze: `cleanContactName` verwirft Namensteile, die wie ein Straßenname enden („…ring“, „…weg“); das war schon so.
 
+## Quelltext weiter als n8n: Entscheidung der Prüfung (2026-12-10, #288)
+
+**Nur Quelltext. In n8n ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.12`, die Eligibility-Regeln auf `2026-12-10.4`. In Airtable sind fünf Felder an `Leads` angelegt (`airtable/schema.md`, Abschnitt „Leads in der Prüfung“). Die Übernahme nach n8n braucht ein eigenes „bestätige“.
+
+Was neu ist:
+
+- `applyReviewDecision(elig, lead)`: beachtet `Leads.Prüfung Entscheidung`. `freigegeben` hebt `needs_review` für die Gründe auf, die beim Klick in `Eligibility Gründe` standen, und hält sie in `Prüfung Gründe` fest. Ein neuer Grund bringt den Lead zurück in die Prüfung und leert die Entscheidung. `abgelehnt` hält den Lead auf `blocked` (Grund `review_rejected`); die Prüfgründe bleiben darunter stehen, damit eine spätere Freigabe weiß, was sie abdeckt. Sperrt noch etwas anderes, steht `review_rejected` nicht dabei: Die Automation „Prüfung: Freigabe nach Ablehnung“ in Airtable verlässt sich darauf (`airtable/schema.md`). `blocked` und DNC hebt eine Freigabe nie auf.
+- `buildLeadRows` ruft die Regel für bestehende Leads auf und schreibt bei Bedarf `Prüfung Gründe` oder leert `Prüfung Entscheidung`. `Wählbar` fasst es weiterhin nicht an.
+- „Leads lesen“ in „Leads aus Firmen“ liest zusätzlich `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung`, `Prüfung am` und `Prüfung Gründe` (Vorlage `templates/leads-aus-firmen.template.ts`). Fehlt eines davon in der Feldliste, wirkt die Regel nicht.
+- Ein freigegebener Lead trägt in `Eligibility Gründe` den Text `review_approved: <Gründe>`.
+
+Folgen bis zur Übernahme: „Leads aus Firmen“ ist manuell und inaktiv (gelesen am 2026-12-10, 15:02 Uhr). Startet jemand den Workflow mit der alten Fassung, schreibt er einen freigegebenen Lead wieder auf `needs_review`. `Wählbar` bleibt dann an; der Dispatcher wählt den Lead trotzdem nicht, weil er `eligible` verlangt. Eine solche Freigabe zählt auch nach der Übernahme nicht mehr, weil seit dem Klick schon ein Lauf lief und nichts festgehalten ist: Der Lead geht zurück in die Prüfung, die Entscheidung wird geleert, ein Mensch klickt neu (fail-closed, Graphify P1 an PR #293).
+
+Weitere Regeln seit `2026-12-10.11`: Verschwindet ein freigegebener Grund, wird er aus `Prüfung Gründe` gestrichen; kommt er wieder, braucht es einen neuen Klick. Seit `2026-12-10.12` gilt das auch für eine harte Sperre: Solange der Lead gesperrt ist, sind die festgehaltenen Gründe gestrichen; landet er danach wieder in der Prüfung, klickt ein Mensch neu. Bekannte Grenze: Ändert jemand die Entscheidung, während „Leads aus Firmen“ läuft, kann der Lauf die Änderung überschreiben. Der Workflow läuft von Hand; nicht starten, solange jemand prüft.
+
+„Löschfrist Leads“ (`src/loeschfrist.ts`) leert seit #288 auch `Leads.Prüfung Notiz`: Das Feld ist freier Text wie `Notizen Team` und kann Personendaten enthalten. Auch das ist nur Quelltext; der Workflow in n8n ist inaktiv und läuft ohne diese Erweiterung.
+
+Tests: `agent/tests/test_lead_review_decision.py`, `agent/tests/test_n8n_loeschfrist.py`.
+
 ## Nur Quelltext: Kampagnen-Import (2026-12-10, #245)
 
 `src/kampagnen-import.ts` – „StepSales – Kampagnen-Import“, **generiert**: Vorlage `templates/kampagnen-import.template.ts`, derselbe Generator (`python n8n/workflows/scripts/gen_lead_quellen.py`). Er bettet `src/lib/kampagnen-import-core.js`, das Schema `docs/kampagnen/kampagne.schema.json` und die Auswahlwerte von `Lead-Regeln.Quellen`, `Leitfäden.Einsatz` und `Aktionen.Kanal-Art` aus `airtable/schema.json` ein. Vertrag: [`docs/contracts/kampagnen-import.md`](../../docs/contracts/kampagnen-import.md). Feldzuordnung: [`docs/kampagnen/README.md`](../../docs/kampagnen/README.md), „Was der Import schreibt“.

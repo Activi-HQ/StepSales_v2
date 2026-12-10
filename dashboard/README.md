@@ -22,6 +22,7 @@ Dazu kommen die Seiten je Bereich (#222, Abschnitt „Seiten“). Betrieb, Secre
 | Leitungen | wirksame Zahl, belegt, frei; Hinweis, wenn der Wunsch über der Obergrenze liegt | `Config.max_parallel_calls`, `Config.max_parallel_hard_limit`, `Leads.Reserviert bis` |
 | Anrufe | heute und letzte 7 Tage, Ergebnisse, Quote „abgehoben“, Quote „fehlgeschlagen“, Anrufe ohne Ergebnis | `Anrufe` |
 | Warteliste | jetzt wählbar, später geplant, Rückrufe fällig, überfällig, geplant, Rückruf bei gesperrtem Lead, Zweittermine | `Leads` |
+| Leads in Prüfung (#288) | Leads mit `Eligibility Status` = `needs_review`: Zahl, Firma, Grund in Klartext, `Geprüft am`, mit Link zum Datensatz. Nur Anzeige; freigegeben wird im Airtable-Interface | `Leads` |
 | Prüfliste | gesperrte Leads mit Fehlernotiz, mit Link zum Datensatz | `Leads` |
 | Angebote, Zahlungen, nach der Zahlung | Anzahl je Status, offene Summen, Fristen, Abweichungen | `Angebote`, `Zahlungen`, `Leads.Status` |
 | Leads nach Status | Verteilung | `Leads` |
