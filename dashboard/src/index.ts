@@ -8,6 +8,8 @@ import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { buildSummary } from './summary.ts';
 import type { Lang, Raw, Scope } from './types.ts';
+import { handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
+import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 
 type KeyResolver = Parameters<typeof authenticate>[2];
 
@@ -48,12 +50,26 @@ type SourceError = { code: '' | 'rate_limit' | 'auth' | 'unreachable' | 'error' 
 const NO_ERROR: SourceError = { code: '', status: 0 };
 const LANGS: readonly Lang[] = ['de', 'en', 'bs'];
 
+/** Für page-routes.ts (#222): derselbe Grundstand und dieselbe Pause nach einem Fehler wie die Übersicht. */
+const pageSource = (env: Env, deps: Deps): PageSource => ({
+  raw: (now) => currentRaw(env, deps, now),
+  pausedBy: (nowMs) => (nowMs < retryNotBefore ? lastError : null),
+  // Der gemeldete Fehler gehört zur längsten laufenden Pause: Eine kürzere oder gleich lange Pause (zwei Abrufe
+  // zur selben Zeit, der zweite scheitert milder oder gleich) ändert weder das Ende noch den Fehler.
+  pause: (until, error) => {
+    if (until <= retryNotBefore) return;
+    retryNotBefore = until;
+    lastError = error as SourceError;
+  },
+});
+
 export function resetStateForTests(): void {
   cache = null;
   retryNotBefore = 0;
   optionsNotBefore = 0;
   lastError = NO_ERROR;
   resetLiveForTests();
+  resetPagesForTests();
 }
 
 function respond(body: BodyInit | null, init: ResponseInit & { headers?: Record<string, string> } = {}): Response {
@@ -80,7 +96,8 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
     sleep: deps.sleep,
   });
   try {
-    const raw = await loadRaw(client, now);
+    // Liest gerade eine andere Anfrage den Grundstand, auf deren Ergebnis warten statt selbst zu lesen (inflight.ts).
+    const raw = await shareInflight('raw', INFLIGHT_WAIT_MS, () => loadRaw(client, now));
     cache = { raw, at: nowMs };
     lastError = NO_ERROR;
     log('log', { message: 'airtable_refresh', ok: true, requests: client.requests, truncated: raw.truncated });
@@ -228,6 +245,9 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
     return json(await loadLive(env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs));
   }
   if (pathname === '/api/me') return json({ email: auth.email, lang: defaultLang(env, auth.email) });
+  // Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222): eigene Datei, derselbe Grundstand wie die Übersicht.
+  const page = await handlePage(pathname, request, env, deps, auth.email, pageSource(env, deps));
+  if (page) return json(page.body, page.status);
   if (pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
 
   const asset = await env.ASSETS.fetch(request);
