@@ -4,7 +4,7 @@
 - **Grenzen des Team-Tarifs (Airtable-Hilfe, gelesen 2026-12-06):** 50.000 Datensätze je Base, 100.000 API-Aufrufe je Workspace und Monat (geteilt mit den anderen Bases des Workspace), 5 Anfragen je Sekunde und Base. Am 2026-12-06 hatte die Base 770 Datensätze in 17 Tabellen.
 - **Maschinenlesbar mit allen Feld-IDs:** [`schema.json`](schema.json).
 - **Feldnamen sind Schnittstelle:** Die n8n-Airtable-Nodes lesen und schreiben Felder per **Name** (Formeln ebenso). Ein Feld umzubenennen erfordert eine Änderung der Workflows in `n8n/workflows/` ([ADR-0012](../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)).
-- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md)); Abfrageliste und Fehler-Log 2026-12-01 (Issue #61). `schema.json` wurde am 2026-12-06 mit dem Live-Schema abgeglichen: 17 Tabellen, 253 Felder (Issue #150); seit den acht Feldern aus Issue #149 am selben Tag 261 Felder. Seit den fünf Rechnungsfeldern am Lead vom 2026-12-07 (Issue #145) stehen 266 Felder in `schema.json`; das war kein neuer Gesamtabgleich.
+- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md)); Abfrageliste und Fehler-Log 2026-12-01 (Issue #61). `schema.json` wurde am 2026-12-06 mit dem Live-Schema abgeglichen: 17 Tabellen, 253 Felder (Issue #150); seit den acht Feldern aus Issue #149 am selben Tag 261 Felder. Seit den fünf Rechnungsfeldern am Lead vom 2026-12-07 (Issue #145) stehen 266 Felder in `schema.json`; das war kein neuer Gesamtabgleich. Seit den vier Kampagnen-Tabellen vom 2026-12-10 (Issue #209) sind es 21 Tabellen und 348 Felder (79 davon aus diesem Schritt: 72 in den neuen Tabellen, 7 Verknüpfungen in bestehenden); auch das war kein Gesamtabgleich: Die sechs TheirStack-Felder vom selben Tag (Issue #252: zwei in `Stellenanzeigen`, zwei in `Leads`, zwei in `Quell-Läufe`) stehen noch nicht in `schema.json`.
 - **Entscheidungen:** [ADR-0004](../docs/adr/0004-airtable-und-n8n-als-system-of-record.md), [ADR-0006](../docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0009](../docs/adr/0009-pakete-in-airtable.md), [ADR-0010](../docs/adr/0010-mail-und-kalender-konfigurierbar.md)
 
 ## Beziehungen
@@ -42,6 +42,10 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Einreichungen | `tblSsyBF6mAQkjGiY` | Angaben des Kunden nach der Zahlung (Token, Status offen · eingereicht · veröffentlicht · abgebrochen, Lead, Zahlung, Antworten, Dateien, Eingeladen/Erinnert/Eingereicht/Bestätigt am, Testdaten, Notiz Team) | „Nach Zahlung“ (#62); Team setzt `veröffentlicht` von Hand |
 | Abfrageliste | `tblqlb06TtNLtURqr` | Fragen an den Kunden nach der Zahlung, damit die Stellenanzeige veröffentlicht werden kann | Owner (manuell); gelesen von „Nach Zahlung“ (#62) |
 | Fehler-Log | `tbl4Bi56YZstrhe6i` | Fehler, Warnungen und wichtige Ereignisse aller Workflows und Agents | n8n-Baustein „Alert“ (#64); gelesen vom Dashboard (#63) |
+| Kampagnen | `tbl0U04ayfsMry4mc` | Ein Datensatz je Kampagne: Zeitraum, Priorität, Grenzen, Status ([ADR-0028](../docs/adr/0028-kampagnen-modell.md)) | Owner (manuell); später Voice Control (#221), Import (#245) |
+| Leitfäden | `tbl7dLbcDiAVM7ync` | Wie die Agentin in einer Kampagne vorgeht; ersetzt die Strategien im Code (#211) | Owner (manuell); später Import (#245) |
+| Lead-Regeln | `tbl9o4exgU3Wq1DoX` | Welche Firmen in eine Kampagne kommen und wie gesucht wird (#216, #217) | Owner (manuell); später Voice Control, Import |
+| Aktionen | `tbltwhCG15ttfQ8aY` | Benannte Rabatte mit Zeitraum (#213) | Owner (manuell); später Import (#245) |
 
 ## Status-Werte
 
@@ -222,9 +226,9 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 
 198 Einträge, 11 aktiv (Stand 2026-12-07). Verkaufspreis = `Einkauf netto` × (1 + `Config.aufschlag_prozent`/100), aufgerundet auf volle Euro; berechnet nur in n8n (`kanaele_empfehlen`). Kanäle ohne Einkaufspreis (0 € oder leer) werden nie angeboten.
 
-## Kampagnen (ADR-0028, Issue #209) – Vorschlag, in Airtable noch nicht angelegt
+## Kampagnen (ADR-0028, Issue #209)
 
-Vier neue Tabellen und zehn Verknüpfungen für das Kampagnen-Modell ([ADR-0028](../docs/adr/0028-kampagnen-modell.md)). **Stand 2026-12-09: nichts davon ist in Airtable angelegt.** Darum stehen die Tabellen noch nicht in der Übersicht oben und nicht in `schema.json`. Maschinenlesbar: [`kampagnen.vorschlag.json`](kampagnen.vorschlag.json). Nach dem Anlegen (eigenes „bestätige“) wandern Tabellen und Feld-IDs nach `schema.json`, und die Vorschlags-Datei entfällt.
+Vier Tabellen und zehn Verknüpfungen für das Kampagnen-Modell ([ADR-0028](../docs/adr/0028-kampagnen-modell.md)). **In Airtable angelegt am 2026-12-10 zwischen 01:16 und 01:18 Uhr MEZ** (Freigabe von Denis im Chat, 01:13 Uhr), alle leer; die Feld-IDs stehen in `schema.json`. Kein bestehender Datensatz wurde geändert. Noch kein Workflow liest oder schreibt diese Tabellen und Felder (#210 bis #217).
 
 ```
 Kampagnen ─┬─< Leitfäden
@@ -327,7 +331,7 @@ Benannte Rabatte mit Zeitraum (ADR-0028, Entscheidung 7). Schreibt: Owner (Airta
 
 ### Verknüpfungen
 
-Jede Verknüpfung legt Airtable auf beiden Seiten an. n8n schreibt je Link genau einen Datensatz.
+Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten und sind so in Airtable angelegt. In `Leitfäden`, `Lead-Regeln` und `Aktionen` steht `Kampagne` als zweites Feld. n8n schreibt je Link genau einen Datensatz.
 
 | Tabelle.Feld | Zeigt auf | Gegenfeld dort | Zweck |
 |---|---|---|---|
@@ -366,11 +370,12 @@ Jede Verknüpfung legt Airtable auf beiden Seiten an. n8n schreibt je Link genau
 ### Offen und Annahmen
 
 - „Gilt für: angebot“ ist als einzelnes Paket (`Pakete`) angenommen. Der Owner hat „einzelnes Angebot“ nicht näher bestimmt.
-- Die Formel `Läuft gerade` ist ein Entwurf; welchen Tageswechsel Airtable für `TODAY()` nimmt, ist nicht geprüft. Für das Wählen zählt nur die Rechnung in n8n.
+- Die Formel `Läuft gerade` hat Airtable beim Anlegen als gültig angenommen; mit Datensätzen ausprobiert ist sie nicht, und welchen Tageswechsel Airtable für `TODAY()` nimmt, ist nicht geprüft. Für das Wählen zählt nur die Rechnung in n8n.
 - Format der Felder `Fragen`, `Einwände`, `Verboten` (eine Zeile je Eintrag) ist ein Vorschlag; den Leser dafür baut #210 mit Tests.
-- Mit vier Tabellen hat die Base 21 Tabellen. Die Grenze von 50.000 Datensätzen je Base berührt das nicht (wenige Dutzend Datensätze).
+- Die Base hat jetzt 21 Tabellen. Die Grenze von 50.000 Datensätzen je Base berührt das nicht (wenige Dutzend Datensätze).
+- Datumsfelder sind mit dem Anzeigeformat „local“ angelegt, die Kostendeckel in US-Dollar mit zwei Nachkommastellen, alle Zahlenfelder ohne Nachkommastellen.
 
-`agent/tests/test_kampagnen_schema.py` prüft den Vorschlag gegen `schema.json`, `lead-core.js` und `strategies.py`.
+`agent/tests/test_kampagnen_schema.py` prüft die Tabellen in `schema.json` gegen `lead-core.js`, `strategies.py`, die Aufnahme-Datei und diesen Abschnitt.
 
 ## Config-Schlüssel
 
@@ -437,13 +442,13 @@ Jede Verknüpfung legt Airtable auf beiden Seiten an. n8n schreibt je Link genau
 
 Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_seconds`, Anrufzeiten sind **Startannahmen** von Claude und jederzeit in Airtable änderbar.
 
-### Stand in Airtable (gelesen 2026-12-09, 18:22 Uhr MEZ, Issue #218)
+### Stand in Airtable (gelesen 2026-12-10, 01:18 Uhr MEZ, Issue #218)
 
-`Config` hat 44 Einträge. Die Workflows lesen 58 Schlüssel.
+`Config` hat 61 Einträge. Die Workflows lesen 58 Schlüssel; alle 58 stehen in Airtable.
 
-**Gelesen, aber nicht in Airtable (17).** Es gilt der Standard im Code; per Klick änderbar erst, wenn der Schlüssel angelegt ist:
+**Angelegt am 2026-12-10, 01:15 Uhr MEZ (17, Freigabe von Denis im Chat, 01:13 Uhr).** Bis dahin galt nur der Standard im Code. Eingetragen ist genau dieser Standard, damit sich nichts ändert; `sperrtage` und `alarm_email` sind wie bisher leer:
 
-| Schlüssel | Standard im Code | Gelesen von |
+| Schlüssel | Wert in Airtable = Standard im Code | Gelesen von |
 | --- | --- | --- |
 | retry_cycles | 3 | Agent-Tools |
 | retry_cycle_days | 7 | Agent-Tools |
@@ -463,9 +468,9 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 | onboarding_reminder_days | 3 | Nach Zahlung |
 | onboarding_warn_days | 7 | Nach Zahlung |
 
-**In Airtable, aber von keinem Workflow mehr gelesen (3):** `retry_wave_size`, `retry_wave_pause_days`, `retry_wave2_gap_days` (alte Wellen-Regel, ersetzt durch ADR-0016). Entfernen nur nach Freigabe (#218).
+**In Airtable, aber von keinem Workflow mehr gelesen (3):** `retry_wave_size`, `retry_wave_pause_days`, `retry_wave2_gap_days` (alte Wellen-Regel, ersetzt durch ADR-0016). Sie stehen noch in Airtable; entfernt wird erst nach einer eigenen Bestätigung von Denis (#218).
 
-Anlegen und Entfernen in Airtable brauchen je ein eigenes „bestätige“. `agent/tests/test_config_keys.py` prüft, dass jeder Schlüssel, den ein Workflow liest, in der Tabelle oben steht.
+`agent/tests/test_config_keys.py` prüft, dass jeder Schlüssel, den ein Workflow liest, in der Tabelle oben steht.
 
 ## Startdaten
 
