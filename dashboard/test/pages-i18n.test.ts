@@ -98,6 +98,24 @@ test('Werte aus Airtable schlagen nie direkt in einer Tabelle nach (geerbte Schl
   assert.ok(app.includes('Object.hasOwn(LEVEL_BADGE, e.level)'));
 });
 
+test('Texte nennen den Filter so, wie die Knöpfe heißen (in jeder Sprache)', () => {
+  for (const lang of ['de', 'en', 'bs']) {
+    const { 'filter.all': all, 'filter.real': real, 'filter.test': testData } = I18N[lang];
+    assert.ok(I18N[lang]['camp.sub'].includes(`${all}, ${real}, ${testData}`), `${lang}:camp.sub`);
+    assert.ok(I18N[lang]['history.gone'].includes(`(${real}, ${testData})`), `${lang}:history.gone`);
+  }
+  // Kein neuer Text nennt den Filter anders als der Knopf.
+  const block = (lang: string) => Object.entries(I18N[lang]).filter(([key]) => /^(camp|leads|history|scrape|rules|runs|alerts|elig)\./.test(key)).map(([, text]) => text).join(' ');
+  assert.ok(!/real data/i.test(block('en')));
+});
+
+test('Beträge in Euro gehen in pages.js immer über euro(): ein fehlender Betrag wird ein Strich, nie „0 €“', () => {
+  const pages = read('pages.js');
+  assert.deepEqual(pages.match(/eur\.format\([^)]*\)/g), ['eur.format(value)']);
+  assert.match(pages, /const euro = \(value\) => \(value === null \|\| value === undefined \? '–' : eur\.format\(value\)\);/);
+  assert.ok(pages.includes('euro(o.finalPrice)') && pages.includes("euro(p.status === 'paid' ? p.received : p.expected)"));
+});
+
 test('die Historie schickt den Filter mit und lädt nach einem Filterwechsel neu', () => {
   const pages = read('pages.js');
   assert.ok(pages.includes('&scope=${encodeURIComponent(scope)}'));

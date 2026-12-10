@@ -67,10 +67,8 @@ export interface ClientOptions {
   token: string;
   baseId: string;
   apiUrl: string;
-  /** Mindestabstand zwischen zwei Anfragen in Millisekunden. */
+  /** Mindestabstand zwischen zwei Anfragen in Millisekunden; gilt über alle Clients dieser Instanz (takeTurn). */
   spacingMs: number;
-  /** Auch vor der ersten Anfrage warten: wenn kurz davor ein anderer Client dieselbe Base gefragt hat (#222). */
-  spaceFirst?: boolean;
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -88,6 +86,37 @@ export interface Client {
   readonly requests: number;
 }
 
+// Gemeinsamer Takt für ALLE Airtable-Anfragen dieser Worker-Instanz: Grundstand, Seiten und jeder weitere Client.
+// Jede Anfrage reserviert den nächsten freien Zeitpunkt (frühestens spacingMs nach dem Start der vorigen) und
+// wartet mit ihrem eigenen Timer bis dahin. Geteilt werden nur Zahlen, keine Promises: Bricht eine Anfrage an den
+// Worker ab, hängt keine andere an ihr. Zwei Personen oder zwei Seiten zur selben Zeit bleiben so zusammen unter
+// der Grenze von Airtable. Nicht abgedeckt: mehrere Worker-Instanzen (sie teilen keinen Speicher) und alles
+// andere, was dieselbe Base fragt (n8n).
+let lastStartAt = Number.NEGATIVE_INFINITY;
+/** Zeitpunkt, der sicher erreicht ist, auch wenn die Uhr ihn noch nicht zeigt (Date.now() rückt in Workers erst nach I/O vor). */
+let reachedAt = Number.NEGATIVE_INFINITY;
+let paceClock: () => number = () => Date.now();
+
+/**
+ * Nur für Tests: setzt den Takt zurück. Ohne Angabe steht die Uhr still; dann wartet jede Anfrage nach der
+ * ersten genau spacingMs, und die Tests können die Wartezeiten vergleichen.
+ */
+export function resetPacingForTests(clock: () => number = () => 0): void {
+  lastStartAt = Number.NEGATIVE_INFINITY;
+  reachedAt = Number.NEGATIVE_INFINITY;
+  paceClock = clock;
+}
+
+async function takeTurn(spacingMs: number, sleep: (ms: number) => Promise<void>): Promise<void> {
+  const now = Math.max(paceClock(), reachedAt);
+  const startAt = Math.max(now, lastStartAt + spacingMs);
+  lastStartAt = startAt; // reserviert, bevor gewartet wird: die nächste Anfrage rechnet schon damit
+  if (startAt > now) {
+    await sleep(startAt - now);
+    reachedAt = Math.max(reachedAt, startAt);
+  }
+}
+
 export function createClient(options: ClientOptions): Client {
   const doFetch = options.fetchImpl ?? fetch;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -101,7 +130,7 @@ export function createClient(options: ClientOptions): Client {
       const records: AirtableRecord[] = [];
       let offset: string | undefined;
       for (let page = 0; page < maxPages; page += 1) {
-        if (requests > 0 || options.spaceFirst) await sleep(options.spacingMs);
+        await takeTurn(options.spacingMs, sleep);
         requests += 1;
         let response: Response;
         try {
@@ -185,12 +214,13 @@ export const toCall = ({ id, fields: f }: AirtableRecord): Call => ({
 
 export const toOffer = ({ id, fields: f }: AirtableRecord): Offer => ({
   id, status: text(f, 'Status'), finalPrice: num(f, 'Endpreis'), validUntil: date(f, 'Gültig bis'), test: flag(f, 'Testdaten'),
-  campaign: link(f, 'Kampagne'), lead: link(f, 'Lead'),
+  campaign: link(f, 'Kampagne'), lead: link(f, 'Lead'), hasPrice: numOrNull(f, 'Endpreis') !== null,
 });
 
 export const toPayment = ({ id, fields: f }: AirtableRecord): Payment => ({
   id, status: text(f, 'Status'), expected: num(f, 'Betrag erwartet'), received: num(f, 'Betrag erhalten'), test: flag(f, 'Testdaten'),
   offer: link(f, 'Angebot'), lead: link(f, 'Lead'),
+  hasExpected: numOrNull(f, 'Betrag erwartet') !== null, hasReceived: numOrNull(f, 'Betrag erhalten') !== null,
 });
 
 export const toErrorRow = ({ id, fields: f }: AirtableRecord): ErrorRow => ({

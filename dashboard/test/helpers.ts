@@ -55,8 +55,15 @@ export function fixtures(now: Date): Record<string, { id: string; fields: Record
       { id: 'recTESTCALL1', fields: { Start: at(-30), Ergebnis: 'offer_promised', Agent: 'stepsales-gemini', Testdaten: true, Kampagne: ['recTESTKAMPAGNE1'], Lead: ['recTESTLEAD000001'], Typ: 'erstgespraech', 'Dauer Sek': 184, Zusammenfassung: 'TEST Gesprächsinhalt' } },
       { id: 'recTESTCALL2', fields: { Start: at(-20), Ergebnis: 'no_answer', Agent: 'stepsales-gptlive', Testdaten: true, Lead: ['recTESTLEAD000002'], Typ: 'erstgespraech', 'Anrufer-Nummer': '+4930123456789' } },
     ]],
-    [TABLES.offers]: [[{ id: 'recTESTOFFER1', fields: { Status: 'sent', Endpreis: 790, 'Gültig bis': '2026-12-10', Testdaten: true, Kampagne: ['recTESTKAMPAGNE1'], Lead: ['recTESTLEAD000001'] } }]],
-    [TABLES.payments]: [[{ id: 'recTESTPAY1', fields: { Status: 'pending', 'Betrag erwartet': 790, Testdaten: true, Angebot: ['recTESTOFFER1'], Lead: ['recTESTLEAD000001'] } }]],
+    // Angebot 2 und Zahlung 2 haben keinen Betrag: Die Historie zeigt dann einen Strich, nie 0 €.
+    [TABLES.offers]: [[
+      { id: 'recTESTOFFER1', fields: { Status: 'sent', Endpreis: 790, 'Gültig bis': '2026-12-10', Testdaten: true, Kampagne: ['recTESTKAMPAGNE1'], Lead: ['recTESTLEAD000001'] } },
+      { id: 'recTESTOFFER2', fields: { Status: 'sent', Testdaten: true, Lead: ['recTESTLEAD000002'] } },
+    ]],
+    [TABLES.payments]: [[
+      { id: 'recTESTPAY1', fields: { Status: 'pending', 'Betrag erwartet': 790, Testdaten: true, Angebot: ['recTESTOFFER1'], Lead: ['recTESTLEAD000001'] } },
+      { id: 'recTESTPAY2', fields: { Status: 'paid', 'Betrag erwartet': 490, Testdaten: true, Angebot: ['recTESTOFFER2'], Lead: ['recTESTLEAD000002'] } },
+    ]],
     [TABLES.campaigns]: [[
       { id: 'recTESTKAMPAGNE1', fields: { Kampagne: 'TEST Kampagne Eins', 'Kampagnen-ID': 'TEST_K1', Status: 'Aktiv', Start: '2026-11-01', 'Priorität': 1, 'Tageslimit Anrufe': 20, Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad' } },
       { id: 'recTESTKAMPAGNE2', fields: { Kampagne: 'TEST Kampagne Zwei', 'Kampagnen-ID': 'TEST_K2', Status: 'Entwurf', 'Priorität': 2 } },
@@ -105,7 +112,10 @@ export function mockAirtable(now: Date, adjust?: (data: Fixtures) => void): Mock
       }
       let pages = data[table] ?? [[]];
       if (table === TABLES.errors) {
-        const resolved = String(body.filterByFormula ?? '').startsWith('AND({Erledigt}');
+        const formula = String(body.filterByFormula ?? '');
+        const resolved = formula.startsWith('AND({Erledigt}, ');
+        // Unbekannte Formel: laut scheitern, statt still die offenen Einträge zu liefern.
+        if (!resolved && formula !== 'NOT({Erledigt})') throw new Error(`Nachbau kennt die Formel für das Fehler-Log nicht: ${formula}`);
         pages = pages.map((page) => page.filter((record) => (record.fields.Erledigt === true) === resolved));
       }
       // Zweite Stelle, an der der Nachbau die Formel beachtet: nur Kampagnen, die gewählt werden können.

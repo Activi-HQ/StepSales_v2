@@ -8,6 +8,7 @@ import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { buildSummary } from './summary.ts';
 import type { Lang, Raw, Scope } from './types.ts';
 import { handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
+import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 
 type KeyResolver = Parameters<typeof authenticate>[2];
 
@@ -50,10 +51,10 @@ const LANGS: readonly Lang[] = ['de', 'en', 'bs'];
 const pageSource = (env: Env, deps: Deps): PageSource => ({
   raw: (now) => currentRaw(env, deps, now),
   pausedBy: (nowMs) => (nowMs < retryNotBefore ? lastError : null),
-  // Der gemeldete Fehler gehört zur längsten laufenden Pause: Eine kürzere Pause (zwei Abrufe zur selben Zeit,
-  // der zweite scheitert milder) ändert weder das Ende noch den Fehler.
+  // Der gemeldete Fehler gehört zur längsten laufenden Pause: Eine kürzere oder gleich lange Pause (zwei Abrufe
+  // zur selben Zeit, der zweite scheitert milder oder gleich) ändert weder das Ende noch den Fehler.
   pause: (until, error) => {
-    if (until < retryNotBefore) return;
+    if (until <= retryNotBefore) return;
     retryNotBefore = until;
     lastError = error as SourceError;
   },
@@ -91,7 +92,8 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
     sleep: deps.sleep,
   });
   try {
-    const raw = await loadRaw(client, now);
+    // Liest gerade eine andere Anfrage den Grundstand, auf deren Ergebnis warten statt selbst zu lesen (inflight.ts).
+    const raw = await shareInflight('raw', INFLIGHT_WAIT_MS, () => loadRaw(client, now));
     cache = { raw, at: nowMs };
     lastError = NO_ERROR;
     log('log', { message: 'airtable_refresh', ok: true, requests: client.requests, truncated: raw.truncated });

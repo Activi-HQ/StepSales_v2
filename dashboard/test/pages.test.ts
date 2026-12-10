@@ -1,5 +1,6 @@
 // Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222). Alle Daten sind fiktiv (TEST-Firmen, keine echten Leads).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import {
@@ -34,10 +35,11 @@ const call = (over: Partial<CampaignCall> = {}): CampaignCall => ({
   agent: 'stepsales-gptlive', ...over,
 });
 const offer = (over: Partial<Offer> = {}): Offer => ({
-  id: next('OFFER'), status: 'sent', finalPrice: 790, validUntil: '2026-12-20', test: false, campaign: K1, lead: null, ...over,
+  id: next('OFFER'), status: 'sent', finalPrice: 790, validUntil: '2026-12-20', test: false, campaign: K1, lead: null, hasPrice: true, ...over,
 });
 const payment = (over: Partial<Payment> = {}): Payment => ({
-  id: next('PAY'), status: 'pending', expected: 790, received: 0, test: false, offer: null, lead: null, ...over,
+  id: next('PAY'), status: 'pending', expected: 790, received: 0, test: false, offer: null, lead: null, hasExpected: true,
+  hasReceived: over.status === 'paid', ...over,
 });
 const action = (over: Partial<Action> = {}): Action => ({
   id: next('AKT'), name: 'TEST Aktion', campaign: K1, active: true, percent: 10, kind: 'verhandlungsrabatt_bis', level: 'kampagne', from: null, to: null, ...over,
@@ -134,6 +136,7 @@ test('Kampagnen: Leads, Anrufe, Abgehoben, Angebote und Zahlungen je Kampagne', 
   );
   assert.equal(k1.calls.answerRate, 0.5); // 2 von 4 Anrufen mit Ergebnis
   assert.deepEqual(k1.offers, { total: 2, open: 1, openValue: 790 });
+  assert.equal(k1.missingAmounts, 0);
   assert.deepEqual(k1.payments, { total: 2, paid: 1, paidAmount: 1490, pending: 1, pendingAmount: 790 });
 
   assert.equal(k2.phase, 'draft');
@@ -306,6 +309,8 @@ test('Historie eines Leads: seine Anrufe neueste zuerst, Angebote und Zahlungen,
   assert.equal(detail.campaignName, 'TEST Kampagne Eins');
   assert.deepEqual(detail.calls.map((c) => c.outcome), ['offer_promised', 'no_answer']);
   assert.deepEqual(Object.keys(detail.calls[0]).sort(), ['agent', 'campaignName', 'durationSec', 'id', 'outcome', 'start', 'test', 'type']);
+  // Die Historie ist eine Seiten-Antwort wie die anderen: mit Filter, Datenstand, Zeitzone und gekürzten Tabellen.
+  assert.deepEqual([detail.page, detail.scope, detail.timezone, detail.truncated], ['lead', 'all', 'Europe/Berlin', []]);
   assert.deepEqual([detail.calls[0].type, detail.calls[0].durationSec, detail.calls[0].campaignName], ['rueckruf', 245, 'TEST Kampagne Eins']);
   assert.deepEqual(detail.offers.map((o) => [o.status, o.finalPrice]), [['accepted', 1490]]);
   assert.deepEqual(detail.payments.map((p) => [p.status, p.received]), [['paid', 1490]]);
@@ -469,4 +474,73 @@ test('Fehler und Alerts: mehr Workflows als gezeigt werden, wird gemeldet', () =
   const errors = Array.from({ length: 12 }, (_, i) => errorRow({ workflow: `TEST Workflow ${String(i).padStart(2, '0')}` }));
   const page = buildAlerts(raw({ errors }), alerts(), NOW, 'all');
   assert.deepEqual([page.byWorkflow.length, page.workflowCount], [10, 12]);
+});
+
+// ---- Nachbesserung zu PR #300, zweite Runde ----
+
+test('Historie eines Leads: ein Betrag, der in Airtable fehlt, bleibt leer (null) und wird nie 0', () => {
+  const mine = lead();
+  const detail = buildLeadDetail(
+    raw({
+      leads: [mine],
+      offers: [offer({ lead: mine.id, finalPrice: 0, hasPrice: false }), offer({ lead: mine.id, finalPrice: 0, hasPrice: true })],
+      payments: [
+        payment({ lead: mine.id, status: 'paid', expected: 490, received: 0, hasReceived: false }),
+        payment({ lead: mine.id, status: 'pending', expected: 0, hasExpected: false }),
+      ],
+    }),
+    extra(),
+    mine.id,
+    NOW,
+    'all',
+  );
+  assert.deepEqual(detail?.offers.map((o) => o.finalPrice), [null, 0]); // ein eingetragener Preis von 0 bleibt 0
+  assert.deepEqual(detail?.payments.map((p) => [p.status, p.expected, p.received]), [['paid', 490, null], ['pending', null, null]]);
+});
+
+test('Kampagnen: Datensätze ohne Betrag werden gezählt, damit eine Summe nicht still zu klein ist', () => {
+  const o1 = offer({ status: 'sent', finalPrice: 790 });
+  const o2 = offer({ status: 'sent', finalPrice: 0, hasPrice: false });
+  const page = buildCampaigns(
+    raw({
+      offers: [o1, o2, offer({ status: 'paid', finalPrice: 0, hasPrice: false })], // bezahlt: kein offenes Angebot, zählt nicht
+      payments: [
+        payment({ offer: o1.id, status: 'paid', expected: 790, received: 0, hasReceived: false }),
+        payment({ offer: o1.id, status: 'pending', expected: 0, hasExpected: false }),
+        payment({ offer: o1.id, status: 'pending', expected: 790 }),
+        payment({ offer: o1.id, status: 'failed', expected: 0, hasExpected: false }), // steht in keiner Summe
+      ],
+    }),
+    extra(),
+    NOW,
+    'all',
+  );
+  const k1 = page.campaigns[0];
+  assert.equal(k1.missingAmounts, 3);
+  assert.deepEqual([k1.offers.openValue, k1.payments.paidAmount, k1.payments.pendingAmount], [790, 0, 790]);
+  assert.equal(page.campaigns[1].missingAmounts, 0);
+  assert.equal(page.unassigned.missingAmounts, 0);
+});
+
+test('Kampagnen: eine Zahlung zählt nach ihrem eigenen Kennzeichen und gehört zur Kampagne ihres Angebots, auch wenn das Angebot ein anderes Kennzeichen trägt', () => {
+  const testOffer = offer({ test: true, campaign: K1 });
+  const data = raw({ offers: [testOffer], payments: [payment({ offer: testOffer.id, test: false, status: 'paid', expected: 790, received: 790 })] });
+  const of = (scope: 'all' | 'real' | 'test') => buildCampaigns(data, extra(), NOW, scope);
+  // Echtdaten: die Zahlung steht bei Kampagne 1, ihr Test-Angebot wird nicht mitgezählt.
+  assert.deepEqual([of('real').campaigns[0].payments.total, of('real').campaigns[0].offers.total, of('real').unassigned.payments.total], [1, 0, 0]);
+  // Testdaten: umgekehrt.
+  assert.deepEqual([of('test').campaigns[0].payments.total, of('test').campaigns[0].offers.total, of('test').unassigned.payments.total], [0, 1, 0]);
+  // Wie in der Übersicht: jeder Datensatz folgt seinem eigenen Kennzeichen.
+  const summary = buildSummary(data, NOW, 'real');
+  assert.deepEqual([summary.payments.paidAmount, summary.offers.openCount], [790, 0]);
+});
+
+test('Typen: jeder Wert des Felds page einer Antwort steht in PageName', () => {
+  const types = readFileSync(new URL('../src/types.ts', import.meta.url), 'utf8');
+  const names = /export type PageName = ([^;]+);/.exec(types)?.[1].match(/'([a-z]+)'/g)?.map((x) => x.slice(1, -1)) ?? [];
+  const used = [...types.matchAll(/^ {2}page: '([a-z]+)';$/gm)].map((m) => m[1]);
+  assert.deepEqual(used.sort(), ['alerts', 'campaigns', 'lead', 'leads', 'scraping']);
+  for (const page of used) assert.ok(names.includes(page), `page: '${page}' fehlt in PageName`);
+  // Jede Antwort baut auf PageBase auf; ein eigenes Feld page außerhalb von PageName gibt es nicht.
+  assert.match(types, /export interface LeadDetail extends PageBase \{/);
 });

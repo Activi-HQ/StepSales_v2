@@ -67,6 +67,8 @@ export interface Offer {
   campaign: string | null;
   /** Record-ID aus Angebote.Lead. */
   lead: string | null;
+  /** Endpreis steht in Airtable. Ist das Feld leer, bleibt finalPrice 0 (für Summen); die Historie zeigt dann einen Strich. */
+  hasPrice: boolean;
 }
 
 export interface Payment {
@@ -79,6 +81,9 @@ export interface Payment {
   offer: string | null;
   /** Record-ID aus Zahlungen.Lead. */
   lead: string | null;
+  /** Betrag erwartet bzw. Betrag erhalten steht in Airtable; sonst bleibt der Wert 0 (für Summen). */
+  hasExpected: boolean;
+  hasReceived: boolean;
 }
 
 export interface ErrorRow {
@@ -186,7 +191,8 @@ export interface Summary {
 
 // ---- Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) ----
 
-export type PageName = 'campaigns' | 'leads' | 'scraping' | 'alerts';
+/** Jede Antwort einer Seite nennt sich im Feld page; „lead“ ist die Historie eines Leads. */
+export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts';
 
 /**
  * Ein Anruf für die Zahlen je Kampagne und die Historie eines Leads: alle Anrufe bis zur Seitengrenze,
@@ -287,6 +293,11 @@ export type CampaignPhase =
 export interface MoneyStats {
   offers: { total: number; open: number; openValue: number };
   payments: { total: number; paid: number; paidAmount: number; pending: number; pendingAmount: number };
+  /**
+   * Datensätze, deren Betrag in Airtable fehlt und deshalb mit 0 in einer Summe steht: offene Angebote ohne Endpreis,
+   * bezahlte Zahlungen ohne „Betrag erhalten“, offene Zahlungen ohne „Betrag erwartet“. Über 0 sind die Summen Untergrenzen.
+   */
+  missingAmounts: number;
 }
 
 export interface CampaignRow extends MoneyStats {
@@ -364,19 +375,16 @@ export interface LeadsPage extends PageBase {
   campaigns: { id: string; name: string }[];
 }
 
-export interface LeadDetail {
+export interface LeadDetail extends PageBase {
   page: 'lead';
-  scope: Scope;
-  generatedAt: string;
-  dataAt: string;
-  timezone: string;
   lead: LeadItem;
   campaignName: string;
   calls: (Omit<CampaignCall, 'campaign' | 'lead'> & { campaignName: string })[];
   /** Die Tabelle Anrufe ist größer als die Abfragegrenze: ältere Anrufe können fehlen. */
   callsTruncated: boolean;
-  offers: { id: string; status: string; finalPrice: number; validUntil: string | null; test: boolean }[];
-  payments: { id: string; status: string; expected: number; received: number; test: boolean }[];
+  /** Ein Betrag, der in Airtable fehlt, ist null und erscheint als Strich, nie als 0 €. */
+  offers: { id: string; status: string; finalPrice: number | null; validUntil: string | null; test: boolean }[];
+  payments: { id: string; status: string; expected: number | null; received: number | null; test: boolean }[];
 }
 
 export interface RunTotals {

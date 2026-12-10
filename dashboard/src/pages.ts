@@ -79,6 +79,7 @@ function moneyStats(offers: Offer[], payments: Payment[]): MoneyStats {
   const paid = payments.filter((p) => p.status === 'paid');
   const pending = payments.filter((p) => p.status === 'pending');
   return {
+    missingAmounts: open.filter((o) => !o.hasPrice).length + paid.filter((p) => !p.hasReceived).length + pending.filter((p) => !p.hasExpected).length,
     offers: { total: offers.length, open: open.length, openValue: sum(open.map((o) => o.finalPrice)) },
     payments: {
       total: payments.length,
@@ -117,6 +118,9 @@ export function buildCampaigns(raw: Raw, extra: CampaignExtra, now: Date, scope:
   const calls = group(byScope(extra.calls, scope), (c) => campaignOf(c.campaign));
   const callsAll = group(extra.calls, (c) => campaignOf(c.campaign));
   const offers = group(byScope(raw.offers, scope), (o) => campaignOf(o.campaign));
+  // Der Filter gilt je Datensatz nach seinem eigenen Kennzeichen, wie in der Übersicht. Zu welcher Kampagne eine
+  // Zahlung gehört, ist keine Frage des Filters: nachgeschlagen wird in allen Angeboten. Eine Echt-Zahlung zu
+  // einem Test-Angebot zählt deshalb bei „Echtdaten“ zur Kampagne des Angebots, das Angebot selbst nicht.
   const offerCampaign = new Map(raw.offers.map((o) => [o.id, campaignOf(o.campaign)]));
   const payments = group(byScope(raw.payments, scope), (p) => (p.offer ? offerCampaign.get(p.offer) ?? '' : ''));
   const actions = group(extra.actions, (a) => campaignOf(a.campaign));
@@ -211,11 +215,8 @@ export function buildLeadDetail(raw: Raw, extra: CampaignExtra, leadId: string, 
   const names = new Map(raw.campaigns.map((c) => [c.id, c.name || c.key]));
   const nameOf = (id: string | null): string => (id ? names.get(id) ?? '' : '');
   return {
+    ...base('lead', raw, now, scope, extra),
     page: 'lead',
-    scope,
-    generatedAt: now.toISOString(),
-    dataAt: older(raw.fetchedAt, extra.fetchedAt),
-    timezone: raw.config.timezone || DEFAULT_TZ,
     lead: toItem(lead),
     campaignName: nameOf(lead.campaign),
     calls: byScope(extra.calls, scope).filter((c) => c.lead === leadId)
@@ -223,9 +224,11 @@ export function buildLeadDetail(raw: Raw, extra: CampaignExtra, leadId: string, 
       .map(({ campaign, lead: _lead, ...c }) => ({ ...c, campaignName: nameOf(campaign) })),
     callsTruncated: extra.truncated.includes(CALLS_LABEL),
     offers: byScope(raw.offers, scope).filter((o) => o.lead === leadId)
-      .map((o) => ({ id: o.id, status: o.status, finalPrice: o.finalPrice, validUntil: o.validUntil, test: o.test })),
+      .map((o) => ({ id: o.id, status: o.status, finalPrice: o.hasPrice ? o.finalPrice : null, validUntil: o.validUntil, test: o.test })),
     payments: byScope(raw.payments, scope).filter((p) => p.lead === leadId)
-      .map((p) => ({ id: p.id, status: p.status, expected: p.expected, received: p.received, test: p.test })),
+      .map((p) => ({
+        id: p.id, status: p.status, expected: p.hasExpected ? p.expected : null, received: p.hasReceived ? p.received : null, test: p.test,
+      })),
   };
 }
 

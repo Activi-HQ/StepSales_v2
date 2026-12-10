@@ -21,6 +21,14 @@ before(async () => {
 });
 beforeEach(() => resetStateForTests());
 
+const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+/** Wartet, bis die Bedingung gilt (höchstens zwei Sekunden), und lässt den übrigen Anfragen danach kurz Zeit. */
+async function until(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 400 && !condition(); i += 1) await pause(5);
+  assert.ok(condition(), 'Bedingung nicht erreicht');
+  await pause(25);
+}
+
 function setup(envOver: Record<string, unknown> = {}, adjust?: Parameters<typeof mockAirtable>[1]) {
   const airtable = mockAirtable(START, adjust);
   const { env } = makeEnv(envOver);
@@ -143,10 +151,12 @@ test('zwei Abrufe zur selben Zeit: der gemeldete Fehler gehört zur längsten la
   const t = setup();
   await t.get('/api/summary'); // Grundstand liegt vor; danach lesen die Seiten nur ihre Zusatztabellen
   let release = (): void => {};
+  let reached = false;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   t.use((async (input: RequestInfo | URL) => {
     const table = new URL(String(input)).pathname.split('/')[3];
     if (table === TABLES.runs) {
+      reached = true;
       await gate; // Scraping wartet, bis die Seite „Kampagnen“ gescheitert ist
       return new Response(JSON.stringify({ error: { type: 'SERVER_ERROR' } }), { status: 500 });
     }
@@ -154,12 +164,159 @@ test('zwei Abrufe zur selben Zeit: der gemeldete Fehler gehört zur längsten la
   }) as typeof fetch);
 
   const scraping = t.get('/api/scraping'); // unterwegs, noch ohne Antwort
+  await until(() => reached);
   assert.deepEqual(((await (await t.get('/api/campaigns')).json()) as any).source, { ok: false, stale: false, code: 'rate_limit', status: 429 });
   release();
   assert.equal(((await (await scraping).json()) as any).source.code, 'error'); // der eigene Fehler dieses Abrufs: 15 Sekunden
   t.advance(20); // die Pause nach dem 500 wäre vorbei, die nach dem 429 läuft noch 15 Sekunden
   for (const path of ['/api/campaigns', '/api/scraping']) {
     assert.deepEqual(((await (await t.get(path)).json()) as any).source, { ok: false, stale: false, code: 'rate_limit', status: 429 }, path);
+  }
+});
+
+test('Historie eines Leads: fehlender Betrag kommt als null an, nicht als 0', async () => {
+  const t = setup();
+  const body = await t.body('/api/lead?id=recTESTLEAD000002');
+  assert.deepEqual(body.offers.map((o: any) => [o.status, o.finalPrice]), [['sent', null]]);
+  assert.deepEqual(body.payments.map((p: any) => [p.status, p.expected, p.received]), [['paid', 490, null]]);
+  assert.deepEqual([body.page, body.scope, body.truncated], ['lead', 'all', []]);
+  // Auf der Seite „Kampagnen“ zählen beide unter „Ohne Kampagne“ als Datensätze ohne Betrag.
+  assert.equal((await t.body('/api/campaigns')).unassigned.missingAmounts, 2);
+});
+
+/** Antwortet für eine Tabelle erst nach release(), mit dem Status aus `status()`; alle anderen Tabellen wie der Nachbau. */
+function gated(t: ReturnType<typeof setup>, table: string, status: () => number) {
+  let release = (): void => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let waiting = 0;
+  t.use((async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (new URL(String(input)).pathname.split('/')[3] !== table) return t.airtable.fetchImpl(input, init);
+    waiting += 1;
+    await gate;
+    return status() === 200 ? t.airtable.fetchImpl(input, init) : new Response(JSON.stringify({ error: { type: 'TEST' } }), { status: status() });
+  }) as typeof fetch);
+  return { release, waiting: () => waiting };
+}
+test('gleichzeitige Anfragen an dieselbe Seite: ein Abruf, alle warten auf dasselbe Ergebnis', async () => {
+  const t = setup();
+  await t.get('/api/summary');
+  const before = t.airtable.calls.length;
+  const gate = gated(t, TABLES.runs, () => 200);
+  const requests = [t.get('/api/scraping'), t.get('/api/scraping?scope=test'), t.get('/api/scraping')];
+  await until(() => gate.waiting() >= 1);
+  assert.equal(gate.waiting(), 1); // nur die erste Anfrage liest, die anderen warten auf sie
+  gate.release();
+  const bodies = await Promise.all(requests.map(async (r) => (await r).json() as Promise<any>));
+  assert.deepEqual(bodies.map((b) => [b.page, b.source.ok, b.runCount]), [['scraping', true, 2], ['scraping', true, 2], ['scraping', true, 2]]);
+  assert.deepEqual(t.tables().slice(before), [TABLES.runs, TABLES.rules]);
+});
+
+test('gleichzeitige Anfragen, der Abruf scheitert: alle bekommen den Fehler, danach ist aufgeräumt', async () => {
+  const t = setup();
+  await t.get('/api/summary');
+  const before = t.airtable.calls.length;
+  let status = 500;
+  const gate = gated(t, TABLES.runs, () => status);
+  const requests = [t.get('/api/scraping'), t.get('/api/scraping')];
+  await until(() => gate.waiting() >= 1);
+  gate.release();
+  const responses = await Promise.all(requests);
+  assert.deepEqual(responses.map((r) => r.status), [502, 502]);
+  for (const r of responses) assert.deepEqual(((await r.json()) as any).source, { ok: false, stale: false, code: 'error', status: 500 });
+  assert.equal(gate.waiting(), 1);
+  // Nach der Pause liest die nächste Anfrage wieder selbst: kein hängender Eintrag vom gescheiterten Abruf.
+  status = 200;
+  t.advance(16);
+  assert.equal((await t.get('/api/scraping')).status, 200);
+  assert.deepEqual(t.tables().slice(before), [TABLES.runs, TABLES.rules]); // der gescheiterte Versuch erreichte den Nachbau nicht
+  assert.equal(gate.waiting(), 2);
+});
+
+/** Jede Airtable-Antwort braucht einen Moment, wie im Netz: nur so überlappen sich gleichzeitige Anfragen an den Worker wirklich. */
+const slowAirtable = (t: ReturnType<typeof setup>): void => t.use((async (input: RequestInfo | URL, init?: RequestInit) => {
+  await pause(2);
+  return t.airtable.fetchImpl(input, init);
+}) as typeof fetch);
+
+test('gleichzeitige Anfragen bei leerem Zwischenspeicher: der Grundstand wird einmal gelesen, auch für die Übersicht', async () => {
+  const t = setup();
+  slowAirtable(t);
+  const responses = await Promise.all([t.get('/api/summary'), t.get('/api/summary?scope=test'), t.get('/api/leads'), t.get('/api/scraping'), t.get('/api/alerts')]);
+  assert.deepEqual(responses.map((r) => r.status), [200, 200, 200, 200, 200]);
+  const tables = t.tables();
+  assert.equal(tables.filter((table) => table === TABLES.config).length, 1);
+  assert.equal(tables.filter((table) => table === TABLES.leads).length, 2); // zwei Seiten Leads, einmal gelesen
+  // Grundstand einmal, dazu je einmal die Zusatztabellen von Scraping (2) und Fehler und Alerts (1).
+  assert.equal(tables.length, BASE.length + 3);
+  // Alle Anfragen im gemeinsamen Takt: jede außer der ersten wartet, gleichzeitige warten entsprechend länger (350, 700 …).
+  assert.equal(t.sleeps.length, tables.length - 1);
+  assert.ok(t.sleeps.every((ms) => ms >= 350 && ms % 350 === 0), JSON.stringify(t.sleeps));
+});
+
+test('gleichzeitige Anfragen, der Grundstand scheitert: alle bekommen den Fehler, ein einziger Versuch', async () => {
+  const t = setup();
+  slowAirtable(t);
+  t.airtable.failWith = 429;
+  const responses = await Promise.all([t.get('/api/summary'), t.get('/api/campaigns'), t.get('/api/summary')]);
+  assert.deepEqual(responses.map((r) => r.status), [502, 502, 502]);
+  for (const r of responses) assert.deepEqual(((await r.json()) as any).source, { ok: false, stale: false, code: 'rate_limit', status: 429 });
+  assert.equal(t.airtable.calls.length, 1);
+  // Kein hängender Eintrag: nach der Pause liest die nächste Anfrage wieder.
+  t.airtable.failWith = null;
+  t.advance(36);
+  assert.equal((await t.get('/api/summary')).status, 200);
+  assert.equal(t.airtable.calls.length, 1 + BASE.length);
+});
+
+test('hängt der Abruf einer anderen Anfrage, liest die nächste nach der Wartezeit selbst', async () => {
+  const airtable = mockAirtable(START);
+  const { env } = makeEnv();
+  let hang = true;
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    // Die erste Abfrage der Quell-Läufe wird nie fertig: wie eine Anfrage, deren Fenster geschlossen wurde.
+    if (hang && new URL(String(input)).pathname.split('/')[3] === TABLES.runs) { hang = false; return new Promise<Response>(() => {}); }
+    return airtable.fetchImpl(input, init);
+  }) as typeof fetch;
+  const deps = { now: () => START, fetchImpl, sleep: async () => {}, keyResolver: keys.resolver, inflightWaitMs: 150 };
+  const get = (path: string) => handle(new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), env, deps);
+  const runsCalls = () => airtable.calls.filter((c) => c.table === TABLES.runs).length;
+  await get('/api/summary');
+  void get('/api/scraping'); // bleibt für immer unterwegs
+  await until(() => !hang);
+  const started = Date.now();
+  // Zwei Anfragen warten gleichzeitig auf den hängenden Abruf: nach der Wartezeit liest genau eine, die andere wartet auf sie.
+  const responses = await Promise.all([get('/api/scraping'), get('/api/scraping')]);
+  assert.deepEqual(responses.map((r) => r.status), [200, 200]);
+  assert.equal(((await responses[0].json()) as any).runCount, 2);
+  assert.ok(Date.now() - started >= 60, 'hat auf den laufenden Abruf gewartet');
+  assert.equal(runsCalls(), 1); // der hängende Abruf erreichte den Nachbau nicht; danach genau ein Abruf
+  assert.equal((await get('/api/scraping')).status, 200); // aus dem Zwischenspeicher, ohne Warten
+  assert.equal(runsCalls(), 1);
+});
+
+test('zwei Fehler mit demselben Pausenende: der erste bleibt der gemeldete', async () => {
+  const t = setup();
+  await t.get('/api/summary');
+  let release = (): void => {};
+  let reached = false;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  t.use((async (input: RequestInfo | URL) => {
+    const table = new URL(String(input)).pathname.split('/')[3];
+    if (table === TABLES.runs) {
+      reached = true;
+      await gate;
+      return new Response(JSON.stringify({ error: { type: 'TEST' } }), { status: 503 });
+    }
+    return new Response(JSON.stringify({ error: { type: 'TEST' } }), { status: 500 });
+  }) as typeof fetch);
+  const scraping = t.get('/api/scraping');
+  await until(() => reached); // erst wenn Scraping unterwegs ist, scheitert die Seite „Kampagnen“
+  assert.equal(((await (await t.get('/api/campaigns')).json()) as any).source.status, 500); // Pause bis +15 s
+  release();
+  assert.equal(((await (await scraping).json()) as any).source.status, 503); // gleiches Ende: +15 s
+  t.advance(5);
+  for (const path of ['/api/campaigns', '/api/scraping', '/api/alerts']) {
+    assert.deepEqual(((await (await t.get(path)).json()) as any).source, { ok: false, stale: false, code: 'error', status: 500 }, path);
   }
 });
 

@@ -99,7 +99,11 @@ const phaseOf = (c) => (Object.hasOwn(PHASE_BADGE, c.phase) ? c.phase : 'unknown
 
 const count = (value) => (value === null || value === undefined ? '–' : int.format(value));
 const usd = (value) => (value === null || value === undefined ? '–' : money(value, 'USD'));
+/** Betrag in Euro; fehlt er in Airtable (null), ein Strich und nie „0 €“. */
+const euro = (value) => (value === null || value === undefined ? '–' : eur.format(value));
 const dayOnly = (iso) => (iso ? utcDay(iso.slice(0, 10), { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+// Zahl hinter einer Überschrift. Bei 0 steht bewusst nichts, wie bei „Prüfliste“ und „Fehler-Log“ der Übersicht:
+// die leere Liste sagt es schon in ihrer eigenen Zeile.
 const inBrackets = (n) => (n ? `(${int.format(n)})` : '');
 const testTag = (isTest) => (isTest ? el('span', { class: 'tag', text: t('tag.test') }) : null);
 const emptyRow = (columns, text) => el('tr', {}, el('td', { colspan: String(columns), class: 'empty', text }));
@@ -152,9 +156,11 @@ function campaignCard(d, c) {
     [t('camp.row.notReached'), int.format(c.calls.notReached)],
     [t('camp.row.failed'), int.format(c.calls.failed)],
     noOutcome ? [t('camp.row.noOutcome'), int.format(noOutcome)] : null,
-    [t('camp.row.offersOpen'), t('camp.countSum', { n: int.format(c.offers.open), sum: eur.format(c.offers.openValue) })],
-    [t('camp.row.paid'), t('camp.countSum', { n: int.format(c.payments.paid), sum: eur.format(c.payments.paidAmount) })],
-    [t('camp.row.pending'), t('camp.countSum', { n: int.format(c.payments.pending), sum: eur.format(c.payments.pendingAmount) })],
+    // Die Summen sind immer Zahlen (auch 0 bei 0 Datensätzen). Fehlt bei einem Datensatz der Betrag, sagt es die Zeile darunter.
+    [t('camp.row.offersOpen'), t('camp.countSum', { n: int.format(c.offers.open), sum: euro(c.offers.openValue) })],
+    [t('camp.row.paid'), t('camp.countSum', { n: int.format(c.payments.paid), sum: euro(c.payments.paidAmount) })],
+    [t('camp.row.pending'), t('camp.countSum', { n: int.format(c.payments.pending), sum: euro(c.payments.pendingAmount) })],
+    c.missingAmounts ? [t('camp.row.missing'), t('camp.missing', { n: int.format(c.missingAmounts) })] : null,
   ].filter(Boolean);
   const actions = c.actions.map((a) => el('li', { class: a.validToday ? '' : 'inactive' }, [
     a.validToday ? badge('good', '●', t('action.valid')) : badge('neutral', '○', a.active ? t('action.outside') : t('action.off')),
@@ -269,11 +275,11 @@ function renderLeadDetail() {
   fill('history-offers', d.offers.length
     ? kvRows(d.offers.map((o) => [
       [label('offer', o.status), o.validUntil ? t('history.validUntil', { date: dayOnly(o.validUntil) }) : ''].filter(Boolean).join(' · '),
-      eur.format(o.finalPrice),
+      euro(o.finalPrice),
     ]))
     : [emptyRow(2, t('history.noOffers'))]);
   fill('history-payments', d.payments.length
-    ? kvRows(d.payments.map((p) => [label('payment', p.status), p.status === 'paid' ? eur.format(p.received) : eur.format(p.expected)]))
+    ? kvRows(d.payments.map((p) => [label('payment', p.status), euro(p.status === 'paid' ? p.received : p.expected)]))
     : [emptyRow(2, t('history.noPayments'))]);
 }
 

@@ -49,7 +49,8 @@ Annahmen von Claude zu den Seiten, nicht vom Owner entschieden:
 
 | Annahme | Wo |
 | --- | --- |
-| Eine Zahlung zählt zur Kampagne ihres Angebots (`Zahlungen.Angebot` → `Angebote.Kampagne`); `Zahlungen` hat kein eigenes Feld dafür | `src/pages.ts`, `buildCampaigns` |
+| Eine Zahlung zählt zur Kampagne ihres Angebots (`Zahlungen.Angebot` → `Angebote.Kampagne`); `Zahlungen` hat kein eigenes Feld dafür. Der Filter gilt dabei wie in der Übersicht je Datensatz nach seinem eigenen Kennzeichen: Eine Zahlung ohne `Testdaten` zu einem Angebot mit `Testdaten` steht bei „Echtdaten“ unter der Kampagne des Angebots, das Angebot selbst nicht. **Offene Frage an den Owner** | `src/pages.ts`, `buildCampaigns` |
+| Fehlt ein Betrag in Airtable, zeigt die Historie einen Strich, nie „0 €“. In den Summen je Kampagne zählt ein fehlender Betrag wie in der Übersicht als 0; die Karte nennt dann unter „Ohne Betrag in Airtable“, wie viele Datensätze das betrifft (offene Angebote ohne `Endpreis`, bezahlte Zahlungen ohne `Betrag erhalten`, offene Zahlungen ohne `Betrag erwartet`) | `src/pages.ts`, `moneyStats`, `buildLeadDetail` |
 | Anrufe, Angebote und Zahlungen je Kampagne zählen über die ganze Laufzeit, nicht nur über 7 Tage | `src/pages.ts`, `buildCampaigns` |
 | Eine Verknüpfung auf eine Kampagne, die es nicht mehr gibt, zählt unter „Ohne Kampagne“ | `src/pages.ts`, `buildCampaigns` |
 | Die Summen der Seite „Scraping“ gelten für den Kalendermonat in `Config.timezone`; ein leeres Feld (zum Beispiel `Kosten USD` bei den bisherigen Apify-Läufen) erscheint als Strich, nie als 0 | `src/pages.ts`, `buildScraping` |
@@ -115,7 +116,19 @@ Je Abruf einer Seite kommen dazu:
 | Scraping | `Quell-Läufe` (1 bis 2) und `Lead-Regeln` (1) | 200 Läufe, neueste zuerst |
 | Fehler und Alerts | erledigte Einträge der letzten 7 Tage (1) | 100 Einträge |
 
-Der Grundstand und die Zusatztabellen einer Anfrage laufen nacheinander mit demselben Abstand. Die Pause nach einem Fehler gilt gemeinsam: Scheitert eine Seite mit 429, fragt auch die Übersicht 35 Sekunden nicht. Die Oberfläche startet nie zwei Abrufe gleichzeitig; ein Seitenwechsel wartet auf den laufenden Abruf.
+**Ein Takt für alle Anfragen einer Worker-Instanz.** Der Abstand von 350 ms gilt seit #222 nicht mehr je Anfrage an den Worker, sondern für alle Airtable-Anfragen der Instanz zusammen: Grundstand, Seiten und jeder weitere Client aus `createClient` (`takeTurn` in `src/airtable.ts`). Zwei Personen oder zwei Seiten zur selben Zeit bleiben so zusammen bei höchstens drei Anfragen pro Sekunde; ihre Abrufe dauern dann entsprechend länger. Geteilt werden dabei nur Zeitpunkte, keine wartenden Aufgaben: Bricht eine Anfrage ab, hängt keine andere an ihr.
+
+**Ein Abruf je Stand.** Liest eine Anfrage gerade den Grundstand oder die Zusatztabellen einer Seite, warten gleichzeitige Anfragen auf ihr Ergebnis, statt dieselben Tabellen noch einmal zu lesen (`src/inflight.ts`; benutzt von `currentRaw` in `src/index.ts` und `refresh` in `src/page-routes.ts`). Scheitert der Abruf, bekommen alle Wartenden denselben Fehler. Wird der laufende Abruf nicht fertig, zum Beispiel weil das Fenster geschlossen wurde, liest nach höchstens 20 Sekunden eine der wartenden Anfragen selbst.
+
+Die Pause nach einem Fehler gilt gemeinsam: Scheitert eine Seite mit 429, fragt auch die Übersicht 35 Sekunden nicht; gemeldet wird der Fehler der längsten laufenden Pause. Die Oberfläche startet nie zwei Abrufe gleichzeitig; ein Seitenwechsel wartet auf den laufenden Abruf.
+
+Was das **nicht** abdeckt:
+
+- **Mehrere Worker-Instanzen.** Cloudflare kann denselben Worker in mehreren Instanzen und an mehreren Standorten starten. Sie teilen keinen Speicher: Takt, Zwischenspeicher, laufende Abrufe und Pause gelten je Instanz. Zwei Instanzen können zusammen über drei Anfragen pro Sekunde kommen.
+- **Alles andere an derselben Base.** Die Grenze von Airtable (5 Anfragen pro Sekunde je Base, bei Überschreitung 30 Sekunden Sperre) teilt sich das Dashboard mit den n8n-Workflows, auch mit dem Dispatcher. Der Takt hält nur den Anteil des Dashboards klein.
+- **Die Wartezeit bei einem langen Abruf.** Dauert ein Abruf länger als 20 Sekunden (sehr viele Leads oder Anrufe, langsames Airtable), liest eine wartende Anfrage zusätzlich selbst. Das kostet Anfragen, überschreitet durch den Takt aber nicht die Grenze je Sekunde.
+
+Wer die Grenze sicher über alle Instanzen einhalten will, braucht einen gemeinsamen Zustand außerhalb des Workers (zum Beispiel ein Durable Object); das ist nicht gebaut und wäre eine Architekturentscheidung.
 
 Zu beachten vor dem Echtbetrieb: Der Team-Tarif erlaubt 100.000 API-Aufrufe je Workspace und Monat (`airtable/schema.md`). Ein dauerhaft sichtbares Fenster auf der Übersicht verbraucht etwa 480 Anfragen je Stunde, auf der Seite „Kampagnen“ mit 2 000 Anrufen etwa 1 700. Das ist eine Rechnung, keine Messung. Wächst die Tabelle `Anrufe`, sollten Zählfelder an `Kampagnen` in Airtable die Abfrage aller Anrufe ersetzen; das wäre eine Schemaänderung und braucht ein „bestätige“.
 
@@ -130,6 +143,7 @@ src/airtable.ts   Lesender Airtable-Zugriff, Tabellen-IDs, Feldnamen, Seitengren
 src/summary.ts    Auswertung als reine Funktionen
 src/pages.ts      Auswertung der Seiten Kampagnen, Leads, Scraping, Fehler und Alerts als reine Funktionen (#222)
 src/page-routes.ts  Antworten der Seiten: /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts; Zwischenspeicher der Zusatztabellen
+src/inflight.ts   Laufende Abrufe teilen: gleichzeitige Anfragen lesen dieselben Tabellen nur einmal
 public/           Oberfläche ohne Framework und ohne Build-Schritt (i18n.js: Texte, boot.js: Design und Sprache vor dem ersten Zeichnen,
                   app.js: Übersicht, pages.js: Navigation und die übrigen Seiten)
 test/             Tests mit fiktiven Daten (node --test)

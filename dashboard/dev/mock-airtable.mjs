@@ -3,7 +3,8 @@
 // Liefert ausschließlich FIKTIVE Daten (TEST-Firmen, erfundene Nummern aus dem
 // Bereich +49 30 0000…). Kennt nur POST /v0/<base>/<tabelle>/listRecords und
 // ignoriert Formeln und Sortierung; die Daten sind so gebaut, dass das Ergebnis trotzdem passt.
-// Einzige Ausnahme: im Fehler-Log trennt {Erledigt} offene von erledigten Einträgen (Seite „Fehler und Alerts“).
+// Einzige Ausnahme: im Fehler-Log trennt {Erledigt} offene von erledigten Einträgen (Seite „Fehler und Alerts“);
+// eine andere Formel für diese Tabelle beantwortet der Ersatz mit 422.
 // Mit MOCK_FAIL=429 antwortet jede Anfrage mit diesem Status.
 
 import { createServer } from 'node:http';
@@ -147,7 +148,14 @@ createServer((request, response) => {
     const body = raw ? JSON.parse(raw) : {};
     let all = data[match[1]] || [];
     if (match[1] === T.errors) {
-      const resolved = String(body.filterByFormula || '').startsWith('AND({Erledigt}');
+      // Nur die zwei Formeln des Dashboards sind bekannt. Jede andere scheitert laut, statt still die offenen
+      // Einträge zu liefern: der Ersatz rechnet keine Formeln.
+      const formula = String(body.filterByFormula || '');
+      const resolved = formula.startsWith('AND({Erledigt}, ');
+      if (!resolved && formula !== 'NOT({Erledigt})') {
+        console.error(`${new Date().toISOString().slice(11, 19)} ${match[1]} unbekannte Formel: ${formula}`);
+        return send(422, { error: { type: 'MOCK_UNKNOWN_FORMULA', message: `Der Airtable-Ersatz kennt diese Formel für das Fehler-Log nicht: ${formula}` } });
+      }
       all = all.filter((record) => (record.fields.Erledigt === true) === resolved);
     }
     const start = Number(body.offset || 0);
