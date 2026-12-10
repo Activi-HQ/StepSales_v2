@@ -5,7 +5,7 @@
 import { authenticate } from './access.ts';
 import { AirtableError, createClient, loadRaw, TABLES } from './airtable.ts';
 import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
-import { LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
+import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { buildSummary } from './summary.ts';
 import type { Lang, Raw, Scope } from './types.ts';
 
@@ -118,6 +118,9 @@ async function summary(request: Request, env: Env, deps: Deps, viewer: string): 
 /** Auswahl für Voice Control: laufende oder pausierte Kampagnen und alle Lead-Regeln. Liest mit dem Lese-Token. */
 async function controlOptions(env: Env, deps: Deps): Promise<Response> {
   if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) return json({ ok: false, code: 'not_configured' }, 503);
+  // Dieselbe Sperre wie die Übersicht: nach einem 429 oder Fehler nicht erneut fragen.
+  const nowMs = (deps.now ?? (() => new Date()))().getTime();
+  if (nowMs < retryNotBefore) return json({ ok: false, code: lastError.code || 'rate_limit' }, 503);
   const client = createClient({
     token: env.AIRTABLE_TOKEN, baseId: env.AIRTABLE_BASE_ID, apiUrl: env.AIRTABLE_API_URL,
     spacingMs: SPACING_MS, fetchImpl: deps.fetchImpl, sleep: deps.sleep,
@@ -130,23 +133,26 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
       maxPages: 1,
     });
     const cfg = (key: string): string => str(config.records.find((r) => r.fields['Schlüssel'] === key)?.fields['Wert']).trim();
-    const hard = Number(cfg('max_parallel_hard_limit'));
     const campaigns = await client.list(TABLES.campaigns, 'Kampagnen', {
-      fields: ['Kampagnen-ID', 'Kampagne', 'Status'], filterByFormula: "OR({Status}='Aktiv', {Status}='Pausiert')", maxPages: 1,
+      fields: ['Kampagnen-ID', 'Kampagne', 'Status'], filterByFormula: "OR({Status}='Aktiv', {Status}='Pausiert')", maxPages: 3,
     });
-    const rules = await client.list(LEAD_RULES_TABLE, 'Lead-Regeln', { fields: ['Regel', 'Aktiv', 'Scraping aktiv'], maxPages: 1 });
+    const rules = await client.list(LEAD_RULES_TABLE, 'Lead-Regeln', { fields: ['Regel', 'Aktiv', 'Scraping aktiv'], maxPages: 3 });
     return json({
       ok: true,
       writable: !!(env as unknown as { AIRTABLE_WRITE_TOKEN?: string }).AIRTABLE_WRITE_TOKEN,
       dialEnabled: cfg('dial_enabled') === 'true',
       lines: Number(cfg('max_parallel_calls')) || 0,
-      hardLimit: Math.min(Number.isInteger(hard) && hard > 0 ? hard : 3, 20),
+      hardLimit: hardLimitOf(cfg('max_parallel_hard_limit')),
+      truncated: campaigns.truncated || rules.truncated,
       campaigns: campaigns.records.map(({ id, fields: f }) => ({ id, name: str(f['Kampagne']) || str(f['Kampagnen-ID']) || id, status: str(f['Status']) })),
       rules: rules.records.map(({ id, fields: f }) => ({ id, name: str(f['Regel']) || id, active: f['Aktiv'] === true, scraping: f['Scraping aktiv'] === true })),
     });
   } catch (error) {
     const status = error instanceof AirtableError ? error.status : -1;
-    return json({ ok: false, code: status === 429 ? 'rate_limit' : 'airtable_error' }, 502);
+    const code = status === 429 ? 'rate_limit' : 'airtable_error';
+    retryNotBefore = nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
+    lastError = { code: status === 429 ? 'rate_limit' : 'error', status: Math.max(0, status) };
+    return json({ ok: false, code }, 502);
   }
 }
 

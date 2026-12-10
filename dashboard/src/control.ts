@@ -18,6 +18,12 @@ const REQUEST_TIMEOUT_MS = 10_000;
 export const HARD_LIMIT_MAX = 20;
 const HARD_LIMIT_DEFAULT = 3;
 
+/** Wirksame Obergrenze: Config-Wert (auch 0), ohne gültigen Wert 3, nie über 20. Gleich für Anzeige und Schreiben. */
+export function hardLimitOf(value: string | null | undefined): number {
+  const v = (value ?? '').trim();
+  return Math.min(/^\d+$/.test(v) ? Number(v) : HARD_LIMIT_DEFAULT, HARD_LIMIT_MAX);
+}
+
 export type ControlRequest =
   | { action: 'dial_enabled'; value: boolean }
   | { action: 'max_parallel_calls'; value: number }
@@ -85,7 +91,11 @@ function writer(env: ControlEnv, doFetch: typeof fetch) {
       throw new WriteError(0);
     }
     if (!response.ok) throw new WriteError(response.status);
-    return response.json();
+    try {
+      return await response.json();
+    } catch {
+      throw new WriteError(0);
+    }
   };
   return {
     async configRows(keys: string[]): Promise<Rec[]> {
@@ -132,11 +142,11 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       if (req.action === 'dial_enabled') {
         oldValue = row.value === 'true';
         fields = { Wert: String(req.value) };
-        if (oldValue === req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
+        // Ausschalten wird immer geschrieben: ein gleichzeitiges Einschalten darf ein Ausschalten nicht verschlucken.
+        if (oldValue === req.value && req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
       } else {
         const hard = configValue(rows, 'max_parallel_hard_limit');
-        const parsed = hard && /^\d+$/.test(hard.value) ? Number(hard.value) : HARD_LIMIT_DEFAULT;
-        const limit = Math.min(parsed, HARD_LIMIT_MAX);
+        const limit = hardLimitOf(hard?.value);
         if (req.value > limit) return fail(422, 'over_hard_limit');
         oldValue = /^\d+$/.test(row.value) ? Number(row.value) : row.value;
         fields = { Wert: String(req.value) };
@@ -163,7 +173,17 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       if (req.value && rec.fields['Aktiv'] !== true) return fail(409, 'rule_inactive');
       fields = { 'Scraping aktiv': req.value };
     }
-    await w.patch(table, id, fields);
+    try {
+      await w.patch(table, id, fields);
+    } catch (error) {
+      // Zeitüberschreitung oder Netzfehler: die Änderung kann trotzdem angekommen sein. Neu lesen und danach entscheiden.
+      if (!(error instanceof WriteError) || error.status !== 0) throw error;
+      const now2 = table === TABLES.config
+        ? configValue(await w.configRows([req.action]), req.action)?.value
+        : (await w.get(table, id)).fields[Object.keys(fields)[0]];
+      const expected = Object.values(fields)[0];
+      if (now2 !== expected) throw error;
+    }
   } catch (error) {
     const status = error instanceof WriteError ? error.status : -1;
     if (status === 404) return fail(404, 'record_not_found');

@@ -16,7 +16,7 @@ const MODE = {
 };
 const LEVEL_BADGE = { critical: ['critical', '✕'], error: ['critical', '!'], warn: ['warning', '!'], info: ['neutral', 'i'] };
 
-const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null };
+const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '' };
 
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -492,7 +492,7 @@ async function sendControl(body, question) {
   } catch {
     message = t('control.failed', { code: 'network' });
   }
-  setText('control-status', message);
+  state.controlMessage = message;
   await loadControl();
   load();
 }
@@ -545,7 +545,8 @@ function renderControl(o) {
     ]));
   }
   if (ro) rows.push(el('p', { class: 'note', text: t('control.readOnly') }));
-  rows.push(el('p', { class: 'note', id: 'control-status', 'aria-live': 'polite' }));
+  if (o.truncated) rows.push(el('p', { class: 'note', text: t('control.truncated') }));
+  rows.push(el('p', { class: 'note', id: 'control-status', 'aria-live': 'polite', text: state.controlMessage || '' }));
   fill('control', rows);
 }
 

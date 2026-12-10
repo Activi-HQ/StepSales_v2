@@ -123,7 +123,7 @@ test('Wählbetrieb einschalten: schreibt nur Config.dial_enabled mit dem Schreib
 
 test('gleicher Wert: nichts schreiben, nichts protokollieren', async () => {
   const w = world();
-  const result = await (await w.post({ action: 'dial_enabled', value: false, confirm: true })).json();
+  const result = await (await w.post({ action: 'max_parallel_calls', value: 1, confirm: true })).json();
   assert.equal(result.changed, false);
   assert.equal(w.writes().length, 0);
   assert.equal(w.logs().length, 0);
@@ -202,4 +202,67 @@ test('Auswahl: Kampagnen und Regeln mit dem Lese-Token, ohne Schreib-Token writa
   assert.deepEqual(body.campaigns, [{ id: CAMPAIGN, name: 'TEST Kampagne', status: 'Pausiert' }]);
   assert.deepEqual(body.rules, [{ id: RULE, name: 'TEST Regel', active: true, scraping: false }]);
   assert.ok(seen.every((s) => s.endsWith('Bearer test-token-kein-echter')));
+});
+
+test('Grenze 0 gilt für Anzeige und Schreiben gleich', async () => {
+  const { hardLimitOf } = await import('../src/control.ts');
+  assert.deepEqual([hardLimitOf('0'), hardLimitOf(''), hardLimitOf('x'), hardLimitOf('50')], [0, 3, 3, 20]);
+  const w = world({ config: [['max_parallel_calls', '0'], ['max_parallel_hard_limit', '0']] });
+  assert.equal((await w.post({ action: 'max_parallel_calls', value: 1, confirm: true })).status, 422);
+});
+
+test('Ausschalten wird auch bei gleichem Wert geschrieben', async () => {
+  const w = world();
+  const result = await (await w.post({ action: 'dial_enabled', value: false, confirm: true })).json();
+  assert.equal(result.changed, true);
+  assert.deepEqual(w.writes()[0].body.records[0].fields, { Wert: 'false' });
+});
+
+test('Zeitüberschreitung beim Schreiben: neu lesen; angekommen = geändert und protokolliert, sonst Fehler', async () => {
+  for (const arrived of [true, false]) {
+    const calls: string[] = [];
+    let campaignStatus = 'Aktiv';
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname.split('/').slice(3).join('/');
+      const method = init?.method ?? 'GET';
+      calls.push(`${method} ${path}`);
+      if (method === 'GET') return new Response(JSON.stringify({ id: CAMPAIGN, fields: { Status: campaignStatus } }));
+      if (method === 'PATCH') {
+        if (arrived) campaignStatus = 'Pausiert';
+        throw new DOMException('timeout', 'TimeoutError');
+      }
+      return new Response(JSON.stringify({ records: [{ id: 'recLOG' }] }));
+    }) as typeof fetch;
+    const { env } = makeEnv({ AIRTABLE_WRITE_TOKEN: 'write-token-kein-echter' });
+    const response = await handle(
+      new Request(`${ORIGIN}/api/control`, {
+        method: 'POST',
+        headers: { 'Cf-Access-Jwt-Assertion': token, Origin: ORIGIN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'campaign_status', id: CAMPAIGN, value: 'Pausiert', confirm: true }),
+      }),
+      env,
+      { now: () => NOW, fetchImpl, keyResolver: keys.resolver },
+    );
+    if (arrived) {
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).logged, true);
+      assert.ok(calls.includes(`POST ${TABLES.errors}`));
+    } else {
+      assert.equal(response.status, 502);
+      assert.ok(!calls.includes(`POST ${TABLES.errors}`));
+    }
+  }
+});
+
+test('Auswahl: nach einem 429 wird Airtable 35 s nicht gefragt', async () => {
+  let n = 0;
+  const fetchImpl = (async () => { n += 1; return new Response('{}', { status: 429 }); }) as typeof fetch;
+  const ask = () => handle(
+    new Request(`${ORIGIN}/api/control/options`, { headers: { 'Cf-Access-Jwt-Assertion': token } }),
+    makeEnv().env,
+    { now: () => NOW, fetchImpl, keyResolver: keys.resolver, sleep: async () => {} },
+  );
+  assert.equal((await ask()).status, 502);
+  assert.equal((await ask()).status, 503);
+  assert.equal(n, 1);
 });
