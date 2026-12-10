@@ -75,7 +75,7 @@ Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Damit lassen 
 | `call_type:<art>` | `CallContext.call_type` (`erstgespraech`, `zweittermin`, `rueckruf`, `inbound`) | Start |
 | `campaign:<id>` | Outbound: `Campaign.id` aus den Metadaten | Start, falls vorhanden |
 | `campaign:<id>` (Inbound) | `CallState.campaign_id`: geprüfte ID (`parse_campaign`) der Kampagne, die n8n bei der Zuordnung mitschickt (`lookup_caller` vor der Begrüßung oder `link_inbound_call`); nicht bei DNC | Ende, falls zugeordnet |
-| `deployment:<name>` | `LIVEKIT_AGENT_DEPLOYMENT`, klein geschrieben | Start, falls gesetzt |
+| `deployment:<name>` | `LIVEKIT_AGENT_DEPLOYMENT`: leer → `deployment:production`; beginnt mit `dev-` (`lk agent dev`) → `deployment:dev`; sonst der Name, klein geschrieben; fehlt die Variable → kein Tag | Start |
 | `outcome:<ergebnis>` oder `outcome:not_logged` | `CallState.outcome`, nur Werte aus der festen Liste von `log_call_outcome` | Ende |
 | `tools:unavailable` | `CallState.tool_failures > 0` | Ende |
 
@@ -84,7 +84,7 @@ Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Damit lassen 
 - `outcome:not_logged` heißt: Die Agentin hat kein Ergebnis gespeichert. Das technische Ersatzergebnis (`failed`, `no_answer`, `voicemail`, `dnc_requested`) schreibt der Shutdown-Callback, also nach dem Hochladen; es steht deshalb nicht als Tag an der Session.
 - Ein Fehler beim Taggen wird geloggt und bricht kein Gespräch ab.
 - Ohne Session lädt das SDK keinen Bericht hoch, dann gibt es auch keine Tags. Im Outbound startet die Session vor dem Wählen; nicht angenommene Anrufe und Mailbox haben also Tags (`outcome:not_logged`). Im Inbound gibt es ohne beigetretenen Anrufer keine Tags.
-- Nicht belegt: welchen Wert LiveKit in `LIVEKIT_AGENT_DEPLOYMENT` für das Produktions-Deployment setzt; die LiveKit-Doku war beim Bau nicht erreichbar, gelesen wurde nur der SDK-Quelltext.
+- Werte von `LIVEKIT_AGENT_DEPLOYMENT` laut LiveKit-Doku ([Server options](https://docs.livekit.io/agents/server/options/), [Non-production deployments](https://docs.livekit.io/deploy/agents/deployments/)), gelesen in der Sitzung von Denis am 2026-12-10 (Kommentar in PR #330): Produktion = leere Zeichenkette, anderes Deployment = sein Name, `lk agent dev` = zufällige `dev-`-ID, sonst nicht gesetzt. Nicht geprüft: das Verhalten in einer laufenden Session.
 
 ## Aufbau des Prompts
 

@@ -33,13 +33,34 @@ ALLOWED_OUTCOMES = frozenset(get_args(Outcome))
 ALLOWED_CALL_TYPES = frozenset(get_args(CallType))
 # Deployment-Name klein, ohne Sonderzeichen
 _DEPLOYMENT = re.compile(r"^[a-z0-9][a-z0-9._-]{0,62}$")
+DEPLOYMENT_ENV = "LIVEKIT_AGENT_DEPLOYMENT"
+# Werte laut LiveKit-Doku (Server options, Non-production deployments), gelesen in der Sitzung
+# von Denis am 2026-12-10 (Kommentar in PR #330): Produktion = leere Zeichenkette, anderes
+# Deployment = sein Name, ``lk agent dev`` = zufällige ``dev-``-ID, sonst nicht gesetzt.
+DEV_PREFIX = "dev-"
+_FROM_ENV = object()
 
 # Zustand je Job für den Hook am Ende. Ein Job-Prozess bedient einen Job; pop beim Ende.
 _STATES: dict[str, CallState] = {}
 
 
+def deployment_tag(value: str | None) -> str | None:
+    """Tag für ``LIVEKIT_AGENT_DEPLOYMENT``: fehlt → keiner, leer → Produktion, ``dev-…`` → dev."""
+    if value is None:
+        return None
+    name = value.strip().lower()
+    if not name:
+        return "deployment:production"
+    if name.startswith(DEV_PREFIX):
+        # je Lauf eine zufällige ID: zusammenfassen, sonst entsteht pro Lauf ein eigener Tag
+        return "deployment:dev"
+    if _DEPLOYMENT.match(name):
+        return f"deployment:{name}"
+    return None
+
+
 def start_tags(
-    settings: Settings, call: CallContext, *, deployment: str | None = None
+    settings: Settings, call: CallContext, *, deployment: str | None | object = _FROM_ENV
 ) -> list[str]:
     """Tags beim Start: Rolle, Test, Gesprächsart, Kampagne, Deployment."""
     tags = [f"role:{settings.role}"]
@@ -49,11 +70,10 @@ def start_tags(
         tags.append(f"call_type:{call.call_type}")
     if call.campaign is not None and CAMPAIGN_ID.match(call.campaign.id):
         tags.append(f"campaign:{call.campaign.id}")
-    if deployment is None:
-        deployment = os.environ.get("LIVEKIT_AGENT_DEPLOYMENT", "")
-    deployment = deployment.strip().lower()
-    if deployment and _DEPLOYMENT.match(deployment):
-        tags.append(f"deployment:{deployment}")
+    raw = os.environ.get(DEPLOYMENT_ENV) if deployment is _FROM_ENV else deployment
+    dep = deployment_tag(raw if isinstance(raw, str) else None)
+    if dep:
+        tags.append(dep)
     return tags
 
 

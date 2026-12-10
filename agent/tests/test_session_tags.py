@@ -15,6 +15,7 @@ from stepsales_agent.inbound import match_to_context
 from stepsales_agent.sales_agent import CallState
 from stepsales_agent.session_tags import (
     apply_tags,
+    deployment_tag,
     end_tags,
     on_session_end,
     start_tags,
@@ -61,7 +62,7 @@ def test_outbound_start_tags(monkeypatch) -> None:
 def test_no_test_tag_for_real_call_and_web_test_counts_as_test() -> None:
     call = parse_metadata(make_metadata(test=False), room_name=ROOM)
     settings = make_settings()
-    assert "test:true" not in start_tags(settings, call, deployment="")
+    assert "test:true" not in start_tags(settings, call, deployment=None)
     web = dataclasses.replace(settings, web_test=True)
     assert "test:true" in start_tags(web, call, deployment="")
 
@@ -69,21 +70,45 @@ def test_no_test_tag_for_real_call_and_web_test_counts_as_test() -> None:
 def test_inbound_start_tags_without_campaign() -> None:
     settings = dataclasses.replace(make_settings(), role="inbound")
     call = match_to_context("inbound-room", "+4930123456789", None)
-    tags = start_tags(settings, call, deployment="")
+    tags = start_tags(settings, call, deployment=None)
     assert tags == ["role:inbound", "call_type:inbound"]
 
 
-def test_deployment_only_when_set_and_clean(monkeypatch) -> None:
+def _deployment_tags(tags: list[str]) -> list[str]:
+    return [t for t in tags if t.startswith("deployment:")]
+
+
+def test_deployment_from_env(monkeypatch) -> None:
+    """LiveKit-Doku: Produktion leer, sonst Name, lk agent dev = dev-<id>, sonst fehlt."""
     call = parse_metadata(make_metadata(), room_name=ROOM)
     settings = make_settings()
-    monkeypatch.setenv("LIVEKIT_AGENT_DEPLOYMENT", "Gemini")
-    assert "deployment:gemini" in start_tags(settings, call)
     monkeypatch.setenv("LIVEKIT_AGENT_DEPLOYMENT", "")
-    assert not [t for t in start_tags(settings, call) if t.startswith("deployment:")]
-    for bad in ("a b", "x" * 80, "../etc", "dep:loy"):
-        assert not [
-            t for t in start_tags(settings, call, deployment=bad) if t.startswith("deployment:")
-        ]
+    assert _deployment_tags(start_tags(settings, call)) == ["deployment:production"]
+    monkeypatch.setenv("LIVEKIT_AGENT_DEPLOYMENT", "Gemini")
+    assert _deployment_tags(start_tags(settings, call)) == ["deployment:gemini"]
+    monkeypatch.setenv("LIVEKIT_AGENT_DEPLOYMENT", "dev-a1b2c3")
+    assert _deployment_tags(start_tags(settings, call)) == ["deployment:dev"]
+    monkeypatch.delenv("LIVEKIT_AGENT_DEPLOYMENT")
+    assert _deployment_tags(start_tags(settings, call)) == []
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, None),
+        ("", "deployment:production"),
+        ("   ", "deployment:production"),
+        ("staging", "deployment:staging"),
+        ("dev-xyz", "deployment:dev"),
+        ("DEV-XYZ", "deployment:dev"),
+        ("a b", None),
+        ("x" * 80, None),
+        ("../etc", None),
+        ("dep:loy", None),
+    ],
+)
+def test_deployment_tag_values(value: str | None, expected: str | None) -> None:
+    assert deployment_tag(value) == expected
 
 
 def test_no_personal_data_or_ids_in_tags() -> None:
