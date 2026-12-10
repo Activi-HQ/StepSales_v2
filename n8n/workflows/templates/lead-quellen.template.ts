@@ -134,8 +134,10 @@ const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', website_domain_source: r['Website-Domain Quelle'] || '', street: r['Straße'] || '', company_address_text: r['Firmenadresse (Quelle)'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
 // #299: Was ein früherer Lauf ausgeschlossen hat, bleibt ausgeschlossen (das Update ersetzt das ganze Feld;
 // TheirStack kennt z. B. personaldienstleister, Apify nicht). Gleiche Vereinigung wie im TheirStack-Import.
+// zu_viele_anzeigen und zu_gross hängen nur am aktuellen Lauf und werden neu berechnet, nicht übernommen (Graphify #318).
+const PER_RUN_EXCLUSIONS = ['zu_viele_anzeigen', 'zu_gross'];
 const knownEx = Object.create(null);
-$('Firmen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r.id) knownEx[r.id] = arr(r['Ausschlüsse']).map(cleanText).filter(Boolean); });
+$('Firmen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r.id) knownEx[r.id] = arr(r['Ausschlüsse']).map(cleanText).filter((x) => x && !PER_RUN_EXCLUSIONS.includes(x)); });
 const valid = postings.filter((p) => !p.errors.length);
 const byKey = Object.create(null);
 valid.forEach((p) => { byKey[p.source + ':' + p.source_posting_id] = p; });

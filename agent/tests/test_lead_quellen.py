@@ -360,7 +360,7 @@ def test_build_keeps_exclusions_from_earlier_runs() -> None:
             "Firmen-Schlüssel": "testmuster",
             "PLZ": "50667",
             "Telefone": "+492210000001",
-            "Ausschlüsse": ["personaldienstleister"],
+            "Ausschlüsse": ["personaldienstleister", "zu_gross", "zu_viele_anzeigen"],
         }
     ]
     result = run_node(
@@ -376,4 +376,5 @@ def test_build_keeps_exclusions_from_earlier_runs() -> None:
     c = result[0]["json"]["companies"][0]
     assert c["id"] == "recOLDTEST0000001"
     assert "personaldienstleister" in c["exclusions"]
-    assert "'Ausschlüsse'] } }" in load_src("lead-quellen.ts")
+    # Pro Lauf berechnete Ausschlüsse werden nicht übernommen (Graphify #318).
+    assert "zu_gross" not in c["exclusions"] and "zu_viele_anzeigen" not in c["exclusions"]
