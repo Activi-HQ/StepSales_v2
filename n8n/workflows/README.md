@@ -15,6 +15,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Follow-up-Sequenz | `SfS9EqXM6nBJsj1v` | Cron `0 10 * * 1-5` | FU1–FU3 nach versendetem Angebot | Europe/Berlin, Timeout 600 s |
 | StepSales – Fehler-Stopp | `uXKc4PcGND3EImxI` | Error Trigger | `Config.dial_enabled = false`, Ursache in `Config.Beschreibung`, Alarm-Mail | – |
 | StepSales – Lead-Quellen (Apify) | `XTKudoj6KRgFuq69` | Manuell | Apify → Quell-Läufe, Firmen, Stellenanzeigen (keine Leads), Quelle `src/lead-quellen.ts` (generiert) | Testmodus < 0,50 $ |
+| StepSales – Lead-Quellen (TheirStack) | noch nicht in n8n | Manuell | TheirStack → Quell-Läufe (je Topf), Firmen, Stellenanzeigen mit Datensatz als Anhang (keine Leads), Quelle `src/lead-quellen-theirstack.ts` (generiert) | Schalter „nur zählen“, Standard an; kein Error-Workflow |
 | StepSales – Anzeigentext nachtragen (einmalig) | `voEnN7tYhwFYoCVs` (angelegt 2026-12-06, **inaktiv**; Schreiblauf am 2026-12-07 erledigt, Schalter wieder auf „nur zählen“) | Manuell | Liest gespeicherte Apify-Ergebnisse (kein neuer Actor-Lauf) und füllt leere Felder in Stellenanzeigen und Firmen, Quelle `src/anzeigentext-nachtragen.ts` (generiert) | Standard: nur zählen, schreibt nichts (`NUR_ZAEHLEN = true`) |
 | StepSales – Lead-Stichprobe (Apify) | `hDAtJV0zSiA3ru1p` | Manuell | Apify-Stichprobe → Data Table „StepSales Lead-Stichprobe“ (nicht Leads), Quelle `src/lead-stichprobe.ts` | Kostendeckel je Actor |
 | StepSales – Import Stichprobe → Leads | `zq90oBsDDCghpxYQ` | Manuell | Stichprobe mit Telefon, ohne Ausschluss → Leads (Wählbar = aus), Dubletten über Telefon/Firmen-Schlüssel, Quelle `src/import-stichprobe.ts` | max. 200 je Lauf |
@@ -605,7 +606,7 @@ Nicht geprüft: `validate_workflow` in n8n für beide Dateien; ob der Trigger �
 
 ## Nur Quelltext: Töpfe und Budget für den TheirStack-Abruf (2026-12-10, #254, Teil 1)
 
-**In n8n und TheirStack ist nichts geändert; einen Workflow, der TheirStack abruft, gibt es weiter nicht.** Dieser Teil liefert die Rechenregeln mit Tests und die Startwerte. Der Workflow selbst (`lead-quellen-theirstack.ts`) folgt als eigener PR.
+**In n8n und TheirStack ist nichts geändert; in n8n gibt es weiter keinen Workflow, der TheirStack abruft.** Dieser Teil liefert die Rechenregeln mit Tests und die Startwerte. Der Workflow selbst (`lead-quellen-theirstack.ts`) steht seit Teil 2 im Repo, siehe den nächsten Abschnitt.
 
 Entscheidung des Owners vom 2026-12-10, 13:00 Uhr: Die Regeln stehen in Airtable (`Lead-Regeln` mit `Lieferant` = `theirstack`), die festen Grenzen und die Startwerte im Repo.
 
@@ -628,8 +629,9 @@ Entscheidung des Owners vom 2026-12-10, 13:00 Uhr: Die Regeln stehen in Airtable
 - Je Regel und Fundort ein Topf. Jede Regel teilt ihr Limit gleichmäßig auf ihre Fundorte.
 - Was ein Topf nicht lesen kann, geht nur an die Regeln der Kampagnen aus `umlegen_an_kampagnen`, zu gleichen Teilen, und dort an die Fundorte, die noch Anzeigen haben. Eine andere Kampagne bekommt nichts dazu. Was niemand aufnehmen kann, bleibt ungenutzt.
 - Ist das Budget kleiner als die Summe der Limits, behalten die Regeln ihre Anteile.
-- Eine Regel, die sich nicht eindeutig lesen lässt, ergibt keinen Topf und eine Meldung: keine oder mehrere Kampagnen, kein Alter „bis“, „von“ größer als „bis“, kein Limit, keine Fundorte, unbekannter Fundort, eine Region außer Deutschland, keine Suchbegriffe, doppelter Topf. Fehlt die Zählung zu einem Topf, liest er nichts.
-- Schon gespeicherte Anzeigen gehen als `job_id_not` in jede Abfrage. Der Rest unter einer vollen Seite wird mit einer zweiten Abfrage gelesen, weil der kostenlose Tarif einen Versatz nur bis zum Fünffachen der Seitengröße erlaubt.
+- Eine Regel, die sich nicht eindeutig lesen lässt, ergibt keinen Topf und eine Meldung: keine oder mehrere Kampagnen, kein Alter „bis“, „von“ größer als „bis“, kein Limit, keine Fundorte, unbekannter Fundort, eine Region außer Deutschland, keine Suchbegriffe, doppelter Topf, Regel ohne Datensatz-Kennung. Fehlt die Zählung zu einem Topf, liest er nichts.
+- Je Kampagne, Altersfenster und Fundort gilt genau eine Regel. Eine zweite Regel für denselben Topf wird gemeldet und nicht gelesen, auch wenn sie andere Suchbegriffe hat: Zwei Suchen über dasselbe Fenster können dieselbe Anzeige liefern, und jede Lieferung kostet. Mehrere Suchbegriffe gehören in dieselbe Regel.
+- Schon gespeicherte Anzeigen gehen als `job_id_not` in jede Abfrage und in jede Zählung. Ein Topf wird mit Versatz gelesen (`offset`, `limit`), lückenlos und ohne Überschneidung: zuerst der Teil, der keine volle Seite füllt, danach volle Seiten zu 25. Grund: Der kostenlose Tarif erlaubt einen Versatz nur unter dem Fünffachen von `limit` (geändert in Teil 2; vorher war ein zweiter Abruf für den Rest vorgesehen).
 
 Mit den Zählungen vom 2026-12-10, 00:29 bis 00:32 Uhr, und 268 Credits rechnet `theirStackBudget` wie am 2026-12-10 um 00:55 Uhr bestätigt: Kampagne 1 liest 45, 4 und 2 Anzeigen, die zwei Fenster von Kampagne 2 lesen 108 und 109 (Test `test_budget_of_the_owner_decision_from_00_31`).
 
@@ -641,6 +643,51 @@ Mit den Zählungen vom 2026-12-10, 00:29 bis 00:32 Uhr, und 268 Credits rechnet 
 - Ob eine Kampagne `Entwurf` oder `Aktiv` ist, zählt für den Abruf nicht; es zählen nur `Aktiv` und `Scraping aktiv` der Regel.
 
 **Nicht geprüft:** Ob TheirStack das Telefonmuster aus `lead-core` (`PHONE_IN_TEXT`) in genau dieser Schreibweise annimmt und ob die drei Adressen dieselben Treffer liefern wie die Zählungen der Nacht, zeigt erst der Zähllauf. Filternamen, Endpunkte (`POST /v1/jobs/search`, `POST /v1/jobs/search/count`), Kosten und die Grenzen des kostenlosen Tarifs sind am 2026-12-10 in der API-Referenz von TheirStack nachgelesen („Search Jobs“, „Counting results“, „Credits and metering“, „Avoiding getting the same job twice“).
+
+## Nur Quelltext: Workflow „Lead-Quellen (TheirStack)“ (2026-12-10, #254, Teil 2)
+
+**Der Workflow steht nur im Repo. In n8n ist er nicht angelegt, bei TheirStack und in Airtable ist nichts geändert, kein Aufruf ist gelaufen.** Anlegen in n8n, Zähllauf und Schreiblauf brauchen je ein eigenes „bestätige“.
+
+`src/lead-quellen-theirstack.ts` ist **generiert**: Vorlage `templates/lead-quellen-theirstack.template.ts`, Generator `python n8n/workflows/scripts/gen_lead_quellen.py`. Eingebettet sind `lib/lead-core.js`, `lib/theirstack-core.js` (`2026-12-10.3`), die Suchbegriffe, die Sperrliste und aus `config/theirstack.json` nur die Sucheinstellungen und die Empfänger freier Credits. Die Startwerte sind nicht eingebettet: Die Regeln liest der Workflow bei jedem Lauf aus Airtable. Tests: `agent/tests/test_lead_quellen_theirstack.py`.
+
+**Ablauf**
+
+1. „Einstellungen“: Schalter `NUR_ZAEHLEN`, im Repo immer `true`.
+2. „Guthaben vorher“ (`GET /v1/billing/credit-balance`), „Kampagnen lesen“, „Lead-Regeln lesen“, „Stellenanzeigen lesen“ (nur Anzeigen mit `Quell-ID` `ts-…`).
+3. „Töpfe planen“: je Regel mit `Lieferant` = `theirstack` und Fundort ein Topf. Ohne Topf bricht der Lauf mit Meldung ab.
+4. „Zählen“ (`POST /v1/jobs/search/count`), ein Aufruf je Topf, 1,5 Sekunden Abstand. Kostet 1 Credit je Topf mit Treffern.
+5. „Budget verteilen“: Budget = kleinerer Wert aus Guthaben und 268, minus die Kosten der Zählungen. Ausgabe ist die Übersicht (je Topf vorhanden, geplant, umgelegt, zu lesen). **Mit `NUR_ZAEHLEN = true` endet der Lauf hier.** Nur ein ausdrückliches `false` liest und schreibt.
+6. „Anzeigen lesen“ (`POST /v1/jobs/search`), je Topf höchstens fünf Abrufe zu höchstens 25 Anzeigen.
+7. „Aufbereiten“: `mapTheirStackItem` → `normalizePosting` → `groupCompanies`. Jede gelieferte Anzeige wird gespeichert, auch eine unpassende, mit dem Grund in `Fehler`.
+8. Speichern wie beim Apify-Import: `Quell-Läufe` (ein Datensatz je Topf, auch wenn er nichts gelesen hat, mit `Topf`, `Anzeigen vorhanden`, `Credits geplant`, `Credits umgelegt`, `Credits verbraucht`, `Kampagne`, `Provider` = `theirstack`), `Firmen`, `Stellenanzeigen` (mit `Hiring-Team (TheirStack)` und `Online`).
+9. „Datensatz hochladen“: der unveränderte Datensatz je Anzeige als JSON-Datei in `Stellenanzeigen.TheirStack Datensatz` (Airtable „Upload attachment“, `content.airtable.com`, höchstens 5 MB je Datei). Eine Anzeige, die schon eine Datei hat, bekommt keine zweite.
+10. „Guthaben nachher“, „Übersicht“, „Lauf protokollieren“: eine Zeile im `Fehler-Log` (Stufe `info`, bei Auffälligkeiten `warn`) mit Guthaben vorher und nachher und der Tabelle je Topf.
+
+**Abweichungen vom Ticket #254**
+
+- Guthaben vorher und nachher stehen in der Übersicht im `Fehler-Log`, nicht im Quell-Lauf: Es gibt je Topf einen Quell-Lauf und dort kein Feld dafür.
+- Die Übersicht nennt „gültig“ je Topf, nicht „eligible“. Ob eine Firma anrufbar ist, rechnet erst „Leads aus Firmen“.
+- `Credits verbraucht` ist die Zahl der gelieferten Anzeigen (laut TheirStack 1 Credit je Anzeige), nicht aus der Abrechnung gelesen. Die Übersicht meldet, wenn die Differenz der Guthaben davon abweicht.
+- Stürzt ein Node ab, bevor die Übersicht geschrieben ist, steht der Fehler nur in der Ausführung in n8n. Ein Error-Workflow ist nicht angehängt; „Fehler-Stopp“ wäre falsch, weil er das Wählen abschaltet.
+- Liest ein Schreiblauf keine einzige gültige Anzeige, endet er nach „Quell-Läufe speichern“ ohne Zeile im `Fehler-Log` (gleiches Verhalten wie der Apify-Import).
+- Hat ein Schreiblauf nichts zu lesen (alle Zählungen null oder kein Budget), endet er nach „Budget verteilen“. Die Übersicht steht dann nur in der Ausführung in n8n; Quell-Läufe und `Fehler-Log` bleiben unberührt.
+- Ausschlüsse einer bekannten Firma bleiben erhalten: Der Workflow liest `Firmen.Ausschlüsse` und schreibt die alten zusammen mit den neuen zurück. Grund: Das Update ersetzt das ganze Feld, und einen Ausschluss, den nur TheirStack kennt (Personaldienstleister), würde sonst der nächste Lauf löschen. Der Apify-Import ersetzt das Feld weiterhin (Verhalten von vorher, nicht in diesem PR geändert).
+
+**Nicht geprüft**
+
+- Der Workflow ist nicht gegen n8n validiert (`validate_workflow`) und nie gelaufen. Die Validierung gehört zum Anlegen.
+- Ob TheirStack das Telefonmuster annimmt, ob Abrufe mit Versatz und ungleichem `limit` so angenommen werden wie nachgelesen, und wie viele Aufrufe je Minute der kostenlose Tarif für die Suche erlaubt.
+- Ob die Airtable-Credential von n8n im HTTP-Request-Node für `content.airtable.com` gilt. Das zeigt der erste Schreiblauf; ein Fehler dort steht in der Übersicht und lässt die Anzeigen unberührt.
+- Die Speicher-Nodes „Firmen vorbereiten“, „Firma bekannt?“, „Firma aktualisieren“, „Firma anlegen“, „Firmen neu lesen“ und die zwei Upsert-Nodes sind unverändert aus dem Apify-Import übernommen; „Anzeigen vorbereiten“ mit drei Änderungen (Domain von TheirStack zählt für die Zuordnung, `Online`, Hiring-Team).
+
+**Nachgelesen am 2026-12-10:** n8n-SDK-Referenz und Typen des HTTP-Request-Nodes 4.5 über den n8n-MCP; TheirStack „Get Credit Balance“, „Pagination“, „Search Jobs“, „Counting results“; Airtable „Upload attachment“.
+
+**Schritte bis zum Grundbestand, jeder mit eigenem „bestätige“**
+
+1. In n8n anlegen (inaktiv), Code der Code-Nodes Zeichen für Zeichen gegen `main` prüfen, Credentials von Hand prüfen (`Theirstack`, „StepSales Airtable“).
+2. Zähllauf: schreibt nichts, kostet höchstens 9 Credits. Zeigt, ob der Schlüssel gilt (#255) und ob die Filter angenommen werden.
+3. Vor dem Schreiblauf: Löschregel für Anhang und Hiring-Team (#257).
+4. Schreiblauf mit `NUR_ZAEHLEN = false`, danach zurück auf `true` (#256).
 
 ## Quelltext weiter als n8n: TheirStack-Adapter in `lead-core` (2026-12-10, #253)
 
