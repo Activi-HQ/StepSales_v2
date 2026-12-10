@@ -868,3 +868,200 @@ def test_existing_theirstack_domain_keeps_its_origin_and_matches() -> None:
     res = call(f"groupCompanies({js([ts_posting(ts_item())['posting']])}, {js(existing)})")
     assert res[0]["id"] == "recCOMPTEST00021" and res[0]["match"] == "domain"
     assert res[0]["website_domain_source"] == "theirstack"
+
+
+# ---- #320: Anzeigen für Ausbildung und Praktikum führen zu keinem neuen Lead ----
+# Alle Titel und Firmen sind erfunden (TEST).
+
+
+@pytest.mark.parametrize(
+    ("title", "kind"),
+    [
+        # Ausbildung
+        ("TEST Ausbildung zum Industriekaufmann (m/w/d)", "ausbildung"),
+        ("Ausbildung zur Kauffrau für Büromanagement (m/w/d) 2027", "ausbildung"),
+        ("Ausbildung Fachinformatiker (m/w/d)", "ausbildung"),
+        ("Ausbildung als Koch (m/w/d)", "ausbildung"),
+        ("Duale Ausbildung Mechatroniker (m/w/d)", "ausbildung"),
+        ("Berufsausbildung zum Elektroniker (m/w/d)", "ausbildung"),
+        ("Start 2027: Ausbildung zum Koch (m/w/d)", "ausbildung"),
+        ("Industriekaufmann (m/w/d) – Ausbildung 2027", "ausbildung"),
+        ("Ausbildungsplatz Bankkaufmann (m/w/d)", "ausbildung"),
+        ("Freie Ausbildungsplätze 2027", "ausbildung"),
+        ("Ausbildungsstelle Tischler (m/w/d)", "ausbildung"),
+        ("Azubi Kaufmann im Einzelhandel (m/w/d)", "ausbildung"),
+        ("Azubis gesucht (m/w/d)", "ausbildung"),
+        ("Auszubildende/r Industriemechaniker", "ausbildung"),
+        ("Auszubildender zum Fachlageristen (m/w/d)", "ausbildung"),
+        ("Auszubildende (m/w/d) Hotelfach", "ausbildung"),
+        ("AUSBILDUNG ZUM KOCH (M/W/D)", "ausbildung"),
+        # Praktikum
+        ("Praktikum im Marketing (m/w/d)", "praktikum"),
+        ("Pflichtpraktikum Personalwesen", "praktikum"),
+        ("Schülerpraktikum Werkstatt", "praktikum"),
+        ("Praktikant/in Controlling", "praktikum"),
+        ("Praktikant*in Vertrieb", "praktikum"),
+        ("Praktikant (m/w/d) Einkauf", "praktikum"),
+        ("Praktikantin im Bereich Finanzen", "praktikum"),
+        ("Praktikanten (m/w/d) gesucht", "praktikum"),
+        ("Praktikumsplatz Buchhaltung", "praktikum"),
+        ("Praktika im Sommer 2027", "praktikum"),
+        ("Praktikum / Werkstudent (m/w/d) Vertrieb", "praktikum"),
+        # Personal, das ausbildet oder betreut: keine Azubi- oder Praktikumsstelle
+        ("Ausbilder/in Metalltechnik", ""),
+        ("Ausbilder (m/w/d) für unsere Azubis", ""),
+        ("Ausbildungsleiter (m/w/d)", ""),
+        ("Ausbildungsbeauftragte/r Pflege", ""),
+        ("Azubi-Betreuer (m/w/d)", ""),
+        ("Azubi Recruiter (m/w/d)", ""),
+        ("Praktikumsbetreuer (m/w/d)", ""),
+        ("Praktikantenbetreuer (m/w/d)", ""),
+        ("Referent Ausbildung (m/w/d)", ""),
+        ("Leiter Aus- und Weiterbildung (m/w/d)", ""),
+        # Ausbildung als Voraussetzung im Titel
+        ("Elektriker (m/w/d) mit abgeschlossener Ausbildung", ""),
+        ("Abgeschlossene Ausbildung als Kaufmann (m/w/d)", ""),
+        ("Mitarbeiter (m/w/d) mit abgeschlossener Ausbildung zur MFA", ""),
+        ("Quereinsteiger mit Ausbildung zum Kaufmann (m/w/d)", ""),
+        # Gruppen, zu denen Denis nichts entschieden hat: bleiben drin
+        ("Duales Studium BWL (m/w/d)", ""),
+        ("Werkstudent (m/w/d) Controlling", ""),
+        ("Trainee Vertrieb (m/w/d)", ""),
+        ("Abschlussarbeit Bachelor / Master Logistik", ""),
+        ("Lehrstelle Koch (m/w/d)", ""),
+        ("Umschulung zum Kaufmann (m/w/d)", ""),
+        # gewöhnliche Stellen
+        ("Buchhalter (m/w/d)", ""),
+        ("Kaufmann für Büromanagement (m/w/d)", ""),
+        ("", ""),
+    ],
+)
+def test_training_ad_kind(title: str, kind: str) -> None:
+    assert call(f"trainingAdKind({js(title)})") == kind
+
+
+def test_training_ad_kind_handles_missing_title() -> None:
+    assert call("trainingAdKind(null)") == ""
+    assert call("trainingAdKind(undefined)") == ""
+
+
+AZUBI = "TEST Ausbildung zum Industriekaufmann (m/w/d)"
+PRAKTIKUM = "TEST Praktikum im Marketing (m/w/d)"
+
+
+def test_only_training_ads_block_with_own_reason() -> None:
+    r = elig(postings=[pst(language="de", title=AZUBI), pst(language="de", title=PRAKTIKUM)])
+    assert r["status"] == "blocked"
+    assert "only_ausbildung_praktikum" in r["reasons"]
+    assert "no_posting" not in r["reasons"]
+    assert r["legal_basis"] == ""
+
+
+def test_training_ad_next_to_a_regular_ad_does_not_block() -> None:
+    r = elig(postings=[pst(language="de", title=AZUBI), pst(language="de")])
+    assert r["status"] == "eligible" and r["reasons"] == []
+
+
+def test_training_ad_does_not_count_for_the_other_checks() -> None:
+    # Die englische Praktikumsanzeige zählt nicht mit, die deutsche Stelle trägt den Lead.
+    r = elig(postings=[pst(language="en", title="TEST Praktikum Sales"), pst(language="de")])
+    assert r["status"] == "eligible"
+
+
+def test_keep_training_ads_judges_like_before() -> None:
+    # Für Leads, die es schon gibt: Bewertung wie vor #320.
+    r = call(
+        f"evaluateEligibility({js({'phone_from_ad': '+492210000001', 'status': 'new'})}, "
+        f"{js({'name': 'TEST Muster GmbH', 'match_status': 'ok'})}, "
+        f"{js([pst(language='de', title=AZUBI)])}, {js([{'id': 'active_recruiting'}])}, "
+        f"{js({'now': NOW, 'keepTrainingAds': True})})"
+    )
+    assert r["status"] == "eligible" and r["reasons"] == []
+
+
+def _firma(**kw: Any) -> dict[str, Any]:
+    base = {
+        "id": "recF1",
+        "Name": "TEST Muster GmbH",
+        "Firmen-Schlüssel": "testmuster",
+        "Abgleich": "ok",
+        "Größe": "50-249",
+    }
+    return base | kw
+
+
+def _ad(aid: str, title: str, **kw: Any) -> dict[str, Any]:
+    base = {
+        "id": aid,
+        "Quelle": "stepstone",
+        "Titel": title,
+        "URL": f"https://example.test/{aid}",
+        "Veröffentlicht am": "2026-11-25",
+        "Abgerufen am": "2026-11-30T09:00:00+01:00",
+        "Zuletzt gesehen": "2026-11-30T09:00:00+01:00",
+        "Online": True,
+        "Sprache": "de",
+        "Kontakt Name": "Frau Test",
+        "Kontakt Telefon": "030 0000001",
+        "Firma": ["recF1"],
+    }
+    return base | kw
+
+
+def _build(firmen: list, anzeigen: list, leads: list) -> Any:
+    args = ", ".join(js(x) for x in (firmen, anzeigen, leads))
+    return call(f"buildLeadRows({args}, {{ now: {js(NOW)} }})")
+
+
+@pytest.mark.parametrize("title", [AZUBI, PRAKTIKUM])
+def test_company_with_only_training_ads_gets_no_lead(title: str) -> None:
+    r = _build([_firma()], [_ad("recA1", title)], [])
+    assert not r["create"] and not r["update"]
+    assert "only_ausbildung_praktikum" in r["skipped"][0]["reasons"]
+
+
+def test_new_lead_is_built_from_the_regular_ad_only() -> None:
+    # Die Azubi-Anzeige ist die neuere und hat einen eigenen Kontakt; der Lead nimmt die Stelle.
+    azubi = _ad(
+        "recA2",
+        AZUBI,
+        **{
+            "Zuletzt gesehen": "2026-11-30T12:00:00+01:00",
+            "Kontakt Name": "Herr Testausbilder",
+            "Kontakt Telefon": "030 0000002",
+        },
+    )
+    r = _build([_firma()], [_ad("recA1", "Buchhalter (m/w/d)"), azubi], [])
+    assert len(r["create"]) == 1
+    lead = r["create"][0]
+    assert lead["Eligibility Status"] == "eligible"
+    assert lead["Anzeigen-Titel"] == "Buchhalter (m/w/d)"
+    assert lead["Anzeige"] == ["recA1"]
+    assert lead["Offene Rollen"] == "Buchhalter (m/w/d)"
+    assert lead["Anzahl Rollen"] == 1
+    assert lead["Ansprechpartner"] == "Frau Test"
+    assert lead["Telefon"] == "+49300000001"
+
+
+def test_training_ads_still_count_for_too_many_ads() -> None:
+    # 9 Stellen und 1 Azubi-Anzeige sind 10 Anzeigen: die Grenze von 9 zählt weiter alle.
+    ads = [_ad(f"recA{i}", f"TEST Stelle {i} (m/w/d)") for i in range(9)]
+    r = _build([_firma()], [*ads, _ad("recAz", AZUBI)], [])
+    assert not r["create"]
+    assert "excluded_zu_viele_anzeigen" in r["skipped"][0]["reasons"]
+
+
+def test_existing_lead_from_a_training_ad_is_not_changed_by_the_new_rule() -> None:
+    lead = {
+        "id": "recL1",
+        "Firma (Datensatz)": ["recF1"],
+        "Status": "new",
+        "Telefon": "+49300000001",
+        "Anzeigen-Titel": AZUBI,
+    }
+    r = _build([_firma()], [_ad("recA1", AZUBI)], [lead])
+    assert not r["create"] and not r["skipped"]
+    upd = r["update"][0]
+    assert upd["Eligibility Status"] == "eligible"
+    assert upd["Eligibility Gründe"] == ""
+    assert upd["Anzeige"] == ["recA1"]
