@@ -58,4 +58,4 @@ Ergebnis je Zeile ins Issue schreiben. Danach `payment_enabled` wieder auf `fals
 
 ## Live-Modus
 
-Erst nach erfolgreichem Test und „bestätige“ von Denis: Live-Schlüssel als eigenes Credential („StepSales Stripe Live“), neuer Webhook-Endpunkt im Live-Modus.
+Erst nach erfolgreichem Test und „bestätige“ von Denis oder Adel: Live-Schlüssel als eigenes Credential („StepSales Stripe Live“), neuer Webhook-Endpunkt im Live-Modus.

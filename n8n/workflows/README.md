@@ -64,7 +64,7 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 `src/anzeigentext-nachtragen.ts` – „StepSales – Anzeigentext nachtragen (einmalig)“, **generiert**: Vorlage `templates/anzeigentext-nachtragen.template.ts`, derselbe Generator (bettet `src/lib/lead-core.js` und `src/lib/backfill-core.js` ein). Folgearbeit aus [ADR-0023](../../docs/adr/0023-anzeigentext-anschrift-und-domain-aus-email.md): Die Anzeigen der Läufe vom 2026-12-01 und 2026-12-04 stehen ohne Text und Anschrift in Airtable, weil der Import diese Felder damals noch nicht schrieb.
 
-- **Stand 2026-12-07: erledigt.** In n8n angelegt als `voEnN7tYhwFYoCVs`, inaktiv. Zähllauf und Schreiblauf sind gelaufen (Zahlen unter „Stand in n8n: Anzeigentext nachtragen“). Der Schalter steht wieder auf „nur zählen“. Ein weiterer Schreiblauf braucht eine neue Freigabe des Owners.
+- **Stand 2026-12-07: erledigt.** In n8n angelegt als `voEnN7tYhwFYoCVs`, inaktiv. Zähllauf und Schreiblauf sind gelaufen (Zahlen unter „Stand in n8n: Anzeigentext nachtragen“). Der Schalter steht wieder auf „nur zählen“. Ein weiterer Schreiblauf braucht eine neue Freigabe des Owners oder von Adel.
 - Manuell, kein Zeitplan, kein Webhook. Startet **keinen** Actor: liest die Liste der Läufe der beiden Actors („Actor runs → Get runs“) und die gespeicherten Einträge („Datasets → Get items“). Datensatz-IDs kommen zur Laufzeit aus Apify und stehen nicht im Quelltext.
 - Schalter im Node „Einstellungen“: `NUR_ZAEHLEN = true` (Standard, so bleibt es im Repo): Der Lauf rechnet alles aus, schreibt nichts und zeigt die Zahlen im Node „Ergebnis“. Geschrieben wird nur bei ausdrücklichem `false`; fehlt der Wert oder ist er etwas anderes, bleibt es beim Zählen. `VON`/`BIS` begrenzen die Läufe auf ihren Starttag (UTC).
 - Zuordnung über `Anzeigen-Key` (`<quelle>:<Quell-ID>`, wie im Import). Die Quelle eines Eintrags wird an seiner Form erkannt; Einträge ohne ID oder mit unklarer Form werden gezählt und übersprungen. Gleiche Feldzuordnung wie im Import (`mapApifyItem`, `normalizePosting`).
@@ -124,7 +124,7 @@ Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“); die Workflows sin
 
 ## Quelltext weiter als n8n: Berichte und Hinweise je Kampagne (#223, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. „Tagesbericht“ ist in n8n aktiv; die Übernahme braucht ein „bestätige“ von Denis. „Alert“ ist für #223 **nicht geändert** und braucht keine Übernahme.
+Noch **nicht** in n8n übernommen. „Tagesbericht“ ist in n8n aktiv; die Übernahme braucht ein „bestätige“ von Denis oder Adel. „Alert“ ist für #223 **nicht geändert** und braucht keine Übernahme.
 
 | Workflow | Datei | Stand | Rückfall |
 | --- | --- | --- | --- |
@@ -200,7 +200,7 @@ Geprüft: `agent/tests/test_n8n_tagesbericht.py`, `agent/tests/test_n8n_alert.py
 
 ## Quelltext weiter als n8n: Lead-Regeln als Parameter (#216, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis.
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
 
 **Nachtrag 2026-12-10, 15:37 Uhr:** „Leads aus Firmen“ läuft in n8n mit dem Stand von `main` (`lead-core` `2026-12-10.7`), siehe „Grundbestand geladen“. Für die anderen Workflows gilt der Text unten weiter.
 
@@ -214,7 +214,7 @@ Rückfall: Quelltext von `main` vor #216 nach n8n übernehmen.
 
 ## Quelltext weiter als n8n: Kampagne im Inbound (#214, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Reihenfolge: erst Agent mit dem neuen Code deployen, dann „Inbound“ in n8n veröffentlichen; beides nur nach „bestätige“ von Denis. Umgekehrt käme `kampagne` bei einem alten Agent an, der sie ignoriert; das ist harmlos, aber ohne Nutzen.
+Noch **nicht** in n8n übernommen. Reihenfolge: erst Agent mit dem neuen Code deployen, dann „Inbound“ in n8n veröffentlichen; beides nur nach „bestätige“ von Denis oder Adel. Umgekehrt käme `kampagne` bei einem alten Agent an, der sie ignoriert; das ist harmlos, aber ohne Nutzen.
 
 - Neue Nodes „Find campaigns“, „Find guides“, „Find actions“ nach „Find call“ (mit `onError: continueRegularOutput`: ein Lesefehler führt zum neutralen Ablauf, nicht zum Abbruch).
 - „Lookup: build“ und „Link: build“ geben `kampagne` zurück (Vertrag: `docs/contracts/inbound-webhook.md`). Der Auswahl-Code ist eine wörtliche Kopie aus `dispatcher.ts`; `test_n8n_inbound_kampagne.py` schlägt fehl, wenn beide auseinanderlaufen.
@@ -224,7 +224,7 @@ Rückfall: Quelltext von `main` vor #214 nach n8n übernehmen; der Agent kommt o
 
 ## Quelltext weiter als n8n: Mail-Vorlagen und Follow-ups je Kampagne (#231, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis. Die zwei Felder dazu (`Mail-Vorlagen.Kampagne`, `Kampagnen.Follow-up Abstände Tage`) sind in Airtable noch nicht angelegt (Vorschlag in `airtable/schema.md`). Der Quelltext liest sie per Name und läuft ohne sie wie bisher.
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel. Die zwei Felder dazu (`Mail-Vorlagen.Kampagne`, `Kampagnen.Follow-up Abstände Tage`) sind in Airtable noch nicht angelegt (Vorschlag in `airtable/schema.md`). Der Quelltext liest sie per Name und läuft ohne sie wie bisher.
 
 | Workflow | Node | Änderung im Quelltext |
 | --- | --- | --- |
@@ -267,7 +267,7 @@ Geprüft: `agent/tests/test_mail_vorlagen.py`, `agent/tests/test_n8n_follow_up_p
 
 ## Quelltext weiter als n8n: Aktionen im Angebot (#213, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis.
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
 
 - „Agent-Tools“: neue Nodes „Offer: find actions“ und „Channels: find actions“ (Tabelle `Aktionen`, nur `Aktiv`). `pickAktion` steht in `PRE` und wird von „Offer: calculate“ und „Channels result“ benutzt. „Offer: find channels“ liest zusätzlich `Art`.
 - Regeln: `docs/contracts/tools-webhook.md`, Abschnitt „Aktionen“. Ohne Aktion bleibt alles wie bisher.
@@ -279,7 +279,7 @@ Rückfall: Quelltext von `main` vor #213 nach n8n übernehmen.
 
 ## Quelltext weiter als n8n: Kampagne am Lead (#215, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis.
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
 
 **Nachtrag 2026-12-10, 15:37 Uhr:** „Leads aus Firmen“ läuft in n8n mit dem Stand von `main` (`lead-core` `2026-12-10.7`), siehe „Grundbestand geladen“. Für die anderen Workflows gilt der Text unten weiter. Der erste Lauf danach (16:37 Uhr) hat keinem Lead eine Kampagne gegeben: Beide Kampagnen stehen auf „Entwurf“.
 
@@ -297,7 +297,7 @@ Rückfall: Quelltext von `main` vor #215 nach n8n übernehmen.
 
 ## Quelltext weiter als n8n: Kampagnen im Dispatcher (#212, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis, inaktiv lassen.
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel, inaktiv lassen.
 
 | Node | Änderung im Quelltext |
 | --- | --- |

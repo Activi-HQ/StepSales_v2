@@ -109,6 +109,8 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 
 Ob Adel einen Kampagnen-Schritt ohne „bestätige“ von Denis auslösen darf, steht nirgends. In der Tabelle unten heißt das „nicht geregelt“ und steht als Frage 1 in Abschnitt 5.
 
+Nachtrag 2026-12-10: Ein „bestätige“ von Adel gilt wie das von Denis (`AGENTS.md` §4; Entscheidung Denis, Chat, 2026-12-10, 21:29 Uhr). Wo dieses Runbook ein „bestätige“ von Denis verlangt, genügt das von Adel.
+
 ## 3. Abläufe
 
 Die Klicks stehen in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md), Abschnitt „Abläufe“. Hier steht das Drumherum.

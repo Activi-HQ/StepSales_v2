@@ -19,7 +19,7 @@ Gilt für Prompt, Stimme, Modell, Modellversion, Unterbrechungs- und Pauseneinst
 | Agent-Code ohne Prompt | B01 als Rauchtest, dazu die betroffenen Szenarien |
 
 5. **Vergleich.** Ergebnis je Szenario besser, gleich oder schlechter als vorher. Ein schlechteres Basis-Szenario blockiert den Merge.
-6. **Zurück.** Jede Änderung ist über den Commit rücknehmbar. Deploy erst nach Freigabe durch Denis mit dem Wort „bestätige“.
+6. **Zurück.** Jede Änderung ist über den Commit rücknehmbar. Deploy erst nach Freigabe durch Denis oder Adel mit dem Wort „bestätige“.
 7. **Protokoll.** Jede Änderung mit Datum, Grund, Tests und Ergebnis in [`CHANGELOG.md`](CHANGELOG.md) in diesem Ordner.
 
 Die Szenarien stehen in [`SCENARIOS.md`](SCENARIOS.md). Die Regeln in [`AGENTS.md`](../../AGENTS.md) gelten daneben weiter: Issue, Branch, Pull Request, Doku im selben Pull Request (§4, §6).

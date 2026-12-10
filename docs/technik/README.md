@@ -87,5 +87,5 @@ Diese Seiten wurden auf dem Stand `cb51c8f` geschrieben. Am 2026-12-10 um 15:16 
 | Kill-Switch | `Config.dial_enabled`. Nur bei genau `true` wählt der Dispatcher |
 | fail-closed | Im Zweifel oder bei Fehler passiert nichts: kein Anruf, keine Mail, keine Rechnung |
 | Testdaten | Kontrollfeld in fast allen Tabellen. Im Testbetrieb werden nur solche Datensätze verwendet |
-| „bestätige“ | Das Freigabewort des Owners für jeden Live-Schritt ([`AGENTS.md`](../../AGENTS.md) §4) |
+| „bestätige“ | Das Freigabewort des Owners für jeden Live-Schritt; das von Adel gilt gleich ([`AGENTS.md`](../../AGENTS.md) §4) |
 | Voice Control | Name für das Dashboard `vc.activi.io`, keine Sprachsteuerung ([ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md)) |
