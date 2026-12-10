@@ -350,7 +350,7 @@ Bei allen drei Regeln gleich: `Lieferant` = `theirstack`, `Quellen` = `indeed`, 
 - **Limits:** 134, 67 und 67 sind die Aufteilung der 268 Credits, die am 2026-12-10 um 13:01 Uhr bei TheirStack frei waren (Hälfte für Kampagne 1, je ein Viertel für die zwei Fenster von Kampagne 2; Entscheidung des Owners vom 2026-12-10). Das Umlegen freier Credits rechnet der Abruf (#254), nicht Airtable.
 - **„Scraping aktiv“ startet nichts.** Der Abruf für TheirStack existiert in n8n noch nicht (#254) und läuft danach nur von Hand, zuerst im Modus „nur zählen“.
 - **Keine Untergrenze der Firmengröße:** TheirStack gibt die Mitarbeiterzahl oft zu klein an; unter 10 gilt als unbekannt (ADR-0030).
-- **Lücke bei Kampagne 1:** Solange die Kampagne `Entwurf` ist, bekommt ein geladener Lead keine Kampagne. Die Zuordnung (#215) prüft das Alter der Anzeige am Tag der Zuordnung; eine Anzeige, die beim Laden 5 Tage alt war, passt später nicht mehr zu „letzte 7 Tage“. Offen, vor dem Aktivieren von Kampagne 1 zu lösen (Hinweis in #215).
+- **Lücke bei Kampagne 1:** Solange die Kampagne `Entwurf` ist, bekommt ein geladener Lead keine Kampagne. Die Zuordnung (#215) prüft das Alter der Anzeige am Tag der Zuordnung; eine Anzeige, die beim Laden 5 Tage alt war, passt später nicht mehr zu „letzte 7 Tage“. Bei Kampagne 2 fallen Anzeigen nahe 180 Tage ebenso heraus. Offen, vor dem Aktivieren von Kampagne 1 zu lösen (Hinweis in #215).
 - **Aufnahme-Datei:** `docs/kampagnen/kampagne.schema.json` kennt `Lieferant` nicht. Ein Import (#245) ließe das Feld leer, also `apify`.
 
 ### Verknüpfungen
