@@ -519,9 +519,9 @@ function renderControl(o) {
   const ro = !o.writable;
   const rows = [];
   rows.push(controlRow(t('control.dial'), t(o.dialEnabled ? 'control.on' : 'control.off'), [
-    controlButton(t(o.dialEnabled ? 'control.turnOff' : 'control.turnOn'), () => sendControl(
-      { action: 'dial_enabled', value: !o.dialEnabled }, t(o.dialEnabled ? 'control.confirmDialOff' : 'control.confirmDialOn'),
-    ), ro),
+    o.dialEnabled
+      ? controlButton(t('control.turnOff'), () => sendControl({ action: 'dial_enabled', value: false }, t('control.confirmDialOff')), ro)
+      : el('span', { class: 'note', text: t('control.dialOnInAirtable') }),
   ]));
   const input = el('input', { type: 'number', min: '0', max: String(o.hardLimit), value: String(o.lines), class: 'control-input', 'aria-label': t('control.lines') });
   if (ro) input.disabled = true;

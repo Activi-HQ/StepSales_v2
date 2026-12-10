@@ -25,7 +25,7 @@ export function hardLimitOf(value: string | null | undefined): number {
 }
 
 export type ControlRequest =
-  | { action: 'dial_enabled'; value: boolean }
+  | { action: 'dial_enabled'; value: false }
   | { action: 'max_parallel_calls'; value: number }
   | { action: 'campaign_status'; id: string; value: 'Aktiv' | 'Pausiert' }
   | { action: 'scraping'; id: string; value: boolean };
@@ -49,7 +49,10 @@ export function parseControl(body: unknown): ControlRequest | string {
   if (b.confirm !== true) return 'confirm_missing';
   switch (b.action) {
     case 'dial_enabled':
-      return typeof b.value === 'boolean' ? { action: 'dial_enabled', value: b.value } : 'bad_value';
+      // Nur ausschalten (Entscheidung Adel, 2026-12-10): Einschalten bleibt in Airtable, damit das Dashboard
+      // ein gleichzeitiges Ausschalten nie aufheben kann (Airtable kennt kein bedingtes Schreiben).
+      if (b.value === true) return 'dial_on_not_allowed';
+      return b.value === false ? { action: 'dial_enabled', value: false } : 'bad_value';
     case 'max_parallel_calls':
       return Number.isInteger(b.value) && (b.value as number) >= 0 && (b.value as number) <= HARD_LIMIT_MAX
         ? { action: 'max_parallel_calls', value: b.value as number }
@@ -145,8 +148,7 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
         oldValue = row.value === 'true';
         rawOld = row.value;
         fields = { Wert: String(req.value) };
-        // Ausschalten wird immer geschrieben: ein gleichzeitiges Einschalten darf ein Ausschalten nicht verschlucken.
-        if (oldValue === req.value && req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
+        // Ausschalten wird immer geschrieben, auch wenn schon aus: der Kill-Switch soll sicher greifen.
       } else {
         // Die Grenze muss eindeutig sein: fehlt der Schlüssel, steht er doppelt oder ist er keine Zahl, wird nicht geschrieben.
         const hard = configValue(rows, 'max_parallel_hard_limit');

@@ -76,6 +76,7 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
 test('parseControl: ohne Bestätigung, falsche Werte und fremde IDs werden abgelehnt', () => {
   assert.equal(parseControl({ action: 'dial_enabled', value: true }), 'confirm_missing');
   assert.equal(parseControl({ action: 'dial_enabled', value: 'true', confirm: true }), 'bad_value');
+  assert.equal(parseControl({ action: 'dial_enabled', value: true, confirm: true }), 'dial_on_not_allowed');
   assert.equal(parseControl({ action: 'max_parallel_calls', value: 21, confirm: true }), 'bad_value');
   assert.equal(parseControl({ action: 'max_parallel_calls', value: 1.5, confirm: true }), 'bad_value');
   assert.equal(parseControl({ action: 'campaign_status', id: 'x', value: 'Aktiv', confirm: true }), 'bad_id');
@@ -85,7 +86,7 @@ test('parseControl: ohne Bestätigung, falsche Werte und fremde IDs werden abgel
 
 test('ohne Anmeldung, fremden Ursprung oder ohne JSON wird nichts geschrieben', async () => {
   const w = world();
-  const body = { action: 'dial_enabled', value: true, confirm: true };
+  const body = { action: 'max_parallel_calls', value: 2, confirm: true };
   const anon = await handle(new Request(`${ORIGIN}/api/control`, { method: 'POST', body: JSON.stringify(body) }), makeEnv().env, { keyResolver: keys.resolver });
   assert.equal(anon.status, 403);
   assert.equal((await w.post(body, { Origin: 'https://evil.example' })).status, 403);
@@ -109,23 +110,23 @@ test('GET auf /api/control ist nicht erlaubt; andere Pfade bleiben nur lesend', 
 
 test('ohne Schreib-Token: 503, kein Zugriff mit dem Lese-Token', async () => {
   const w = world();
-  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true }, {}, { AIRTABLE_WRITE_TOKEN: '' });
+  const response = await w.post({ action: 'max_parallel_calls', value: 2, confirm: true }, {}, { AIRTABLE_WRITE_TOKEN: '' });
   assert.equal(response.status, 503);
   assert.equal(w.calls.length, 0);
 });
 
-test('Wählbetrieb einschalten: schreibt nur Config.dial_enabled mit dem Schreib-Token und protokolliert', async () => {
-  const w = world();
-  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
+test('Wählbetrieb ausschalten: schreibt nur Config.dial_enabled mit dem Schreib-Token und protokolliert', async () => {
+  const w = world({ config: [['dial_enabled', 'true']] });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
   assert.equal(response.status, 200);
   const result = await response.json();
-  assert.deepEqual([result.changed, result.old, result.new, result.logged], [true, false, true, true]);
-  assert.deepEqual(w.writes()[0].body, { records: [{ id: 'recCFG0', fields: { Wert: 'true' } }] });
+  assert.deepEqual([result.changed, result.old, result.new, result.logged], [true, true, false, true]);
+  assert.deepEqual(w.writes()[0].body, { records: [{ id: 'recCFG0', fields: { Wert: 'false' } }] });
   assert.ok(w.calls.every((c) => c.auth === 'Bearer write-token-kein-echter'));
   const log = w.logs()[0].body.records[0].fields;
   assert.equal(log.Stufe, 'info');
   assert.equal(log.Erledigt, true);
-  assert.deepEqual(JSON.parse(log.Meldung), { wer: 'denis@example.com', wann: NOW.toISOString(), was: 'Config.dial_enabled', alt: false, neu: true });
+  assert.deepEqual(JSON.parse(log.Meldung), { wer: 'denis@example.com', wann: NOW.toISOString(), was: 'Config.dial_enabled', alt: true, neu: false });
 });
 
 test('gleicher Wert: nichts schreiben, nichts protokollieren', async () => {
@@ -138,9 +139,9 @@ test('gleicher Wert: nichts schreiben, nichts protokollieren', async () => {
 
 test('doppelter oder fehlender Config-Schlüssel: nicht schreiben', async () => {
   const dup = world({ config: [['dial_enabled', 'false'], ['dial_enabled', 'true']] });
-  assert.equal((await dup.post({ action: 'dial_enabled', value: true, confirm: true })).status, 409);
+  assert.equal((await dup.post({ action: 'dial_enabled', value: false, confirm: true })).status, 409);
   const missing = world({ config: [] });
-  assert.equal((await missing.post({ action: 'dial_enabled', value: true, confirm: true })).status, 409);
+  assert.equal((await missing.post({ action: 'max_parallel_calls', value: 2, confirm: true })).status, 409);
   assert.equal(dup.writes().length + missing.writes().length, 0);
 });
 
@@ -180,16 +181,16 @@ test('Scraping: nur bei aktiver Regel einschalten; ausschalten geht immer', asyn
 
 test('Schreibfehler: Fehlercode, kein Protokoll; Protokollfehler wird gemeldet', async () => {
   const w = world({ failPatch: 403 });
-  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
+  const response = await w.post({ action: 'max_parallel_calls', value: 2, confirm: true });
   assert.equal(response.status, 502);
   assert.equal((await response.json()).code, 'auth');
   assert.equal(w.logs().length, 0);
-  // Protokoll fehlt: Einschalten wird zurückgenommen, Ausschalten bleibt.
+  // Protokoll fehlt: Änderung wird zurückgenommen, Ausschalten bleibt.
   const noLog = world({ failLog: true });
-  const on = await noLog.post({ action: 'dial_enabled', value: true, confirm: true });
+  const on = await noLog.post({ action: 'max_parallel_calls', value: 2, confirm: true });
   assert.equal(on.status, 502);
   assert.equal((await on.json()).code, 'log_failed_reverted');
-  assert.deepEqual(noLog.writes().map((c) => c.body.records[0].fields.Wert), ['true', 'false']);
+  assert.deepEqual(noLog.writes().map((c) => c.body.records[0].fields.Wert), ['2', '1']);
   const offNoLog = world({ failLog: true, config: [['dial_enabled', 'true']] });
   const off = await (await offNoLog.post({ action: 'dial_enabled', value: false, confirm: true })).json();
   assert.deepEqual([off.changed, off.logged], [true, false]);
@@ -285,8 +286,8 @@ test('Auswahl: nach einem 429 wird Airtable 35 s nicht gefragt', async () => {
 });
 
 test('Rücknahme nur, wenn noch der eigene Wert steht; Rohwert wird zurückgeschrieben', async () => {
-  const w = world({ failLog: true, config: [['dial_enabled', ''], ['max_parallel_calls', '1'], ['max_parallel_hard_limit', '3']] });
-  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
+  const w = world({ failLog: true, config: [['max_parallel_calls', ' 01 '], ['max_parallel_hard_limit', '3']] });
+  const response = await w.post({ action: 'max_parallel_calls', value: 2, confirm: true });
   assert.equal((await response.json()).code, 'log_failed_reverted');
-  assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['true', '']);
+  assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['2', '01']);
 });
