@@ -408,7 +408,17 @@ _DISP_DIAL = (
 )
 _TOOLS = ("Load config", "Get lead", "Find call")
 _INBOUND = ("Load config", "Find call", "Find campaigns", "Find guides", "Find actions")
-_MAIL = ("Load config", "Find template", "Find existing follow-up", "Get lead")
+# „Find offer“ und „Find action“ (#231) stehen in der Kette vor „Render mail“ und laufen bei jeder
+# Mail genau einmal (``executeOnce``, ``limit: 1``), auch ohne ``angebot_id`` und ohne Aktion: Dann
+# suchen sie nach ``RECORD_ID()='none'`` und finden nichts, die Anfrage geht trotzdem raus.
+_MAIL = (
+    "Load config",
+    "Find template",
+    "Find existing follow-up",
+    "Get lead",
+    "Find offer",
+    "Find action",
+)
 _INVOICE = (
     "Invoice: load config",
     "Invoice: find offer",
@@ -439,7 +449,45 @@ _ABGLEICH = (
     "Find overdue callbacks",
 )
 _ALERT = ("Load config", "Find recent log", "Find failed mails", "Find calls without result")
-_FU = ("Load config", "Find sent offers", "Find follow-ups", "Find open leads", "List packages")
+# „Find campaigns“ und „Find actions“ (#231) laufen nach „List packages“ je Lauf einmal
+# (``executeOnce``, ``returnAll``), sobald es ein versendetes Angebot gibt; ohne Angebot endet der
+# Lauf nach „Find sent offers“. Gerechnet ist je eine Seite (bis 100 Kampagnen bzw. Aktionen).
+_FU = (
+    "Load config",
+    "Find sent offers",
+    "Find follow-ups",
+    "Find open leads",
+    "List packages",
+    "Find campaigns",
+    "Find actions",
+)
+# Kampagnen-Import (#245): Die vier Lese-Nodes laufen bei jedem gültigen Aufruf, auch bei „nur
+# prüfen“. Eine ungültige Anfrage oder Datei endet vor dem ersten Airtable-Node (0 Anfragen).
+_KI_READ = ("Kampagne suchen", "Leitfäden lesen", "Lead-Regeln lesen", "Aktionen lesen")
+_VORSCHLAG = ("Find open proposals", "Load config", "Find applied proposals", "Find rules")
+
+# #223: Der Tagesbericht liest je Lauf zusätzlich die Angebote der Zahlungen im Zeitraum („Find paid
+# offers“, eine Anfrage, auch ohne Zahlung: dann sucht sie nach ``RECORD_ID()='none'``), alle
+# Kampagnen, die Leitfäden (Aktiv, Test) und die aktiven Aktionen (gerechnet ist je eine Seite,
+# also bis 100 Datensätze je Tabelle, wie bei der Follow-up-Sequenz) und die Leads, die der
+# Dispatcher grundsätzlich wählen dürfte (nur hier je 100 eine Anfrage, ``pl``). Alle fünf laufen
+# bei jedem Lauf einmal (``executeOnce``, ``alwaysOutputData``, Fehler halten den Lauf nicht auf).
+# „Write campaign notices“ läuft nur, wenn ein Hinweis neu ist: je neuem Eintrag eine Anfrage
+# (``m``).
+_REPORT = (
+    "Load config",
+    Step("Find calls", pages="pc"),
+    "Find offers",
+    "Find payments",
+    "Find paid offers",
+    "Find errors",
+    "Find campaigns",
+    "Find guides",
+    "Find actions",
+    Step("Find dialable leads", pages="pl"),
+    # Folge-PR zu #223: aktives Platzhalter-Paket (dritter Grund für den Testbetrieb), ``limit: 1``.
+    "Find placeholder packages",
+)
 
 # Je Datei: Wege mit Namen. ``USUAL`` und ``LONGEST`` unten nennen den üblichen und den längsten.
 PATHS: dict[str, dict[str, Route]] = {
@@ -608,13 +656,23 @@ PATHS: dict[str, dict[str, Route]] = {
         "one_due": _p("ein Follow-up fällig", *_FU, Sub("mail-senden.ts", "sent", times="n")),
     },
     "tagesbericht.ts": {
-        "report": _p(
-            "Bericht",
-            "Load config",
-            Step("Find calls", pages="pc"),
-            "Find offers",
-            "Find payments",
-            "Find errors",
+        "report": _p("Bericht, kein neuer Hinweis je Kampagne", *_REPORT),
+        "report_notice": _p(
+            "Bericht, ein neuer Hinweis je Kampagne",
+            *_REPORT,
+            Step("Write campaign notices", items="m"),
+        ),
+    },
+    "vorschlag-umsetzen.ts": {
+        "idle": _p("kein offener Vorschlag", "Find open proposals"),
+        "waiting": _p("Vorschläge warten auf die Entscheidung", *_VORSCHLAG),
+        "apply": _p(
+            "ein Vorschlag angenommen, eine Regel geändert",
+            *_VORSCHLAG,
+            "Re-read rules",
+            Step("Update rule terms", items="n"),
+            Step("Update proposals", items="n"),
+            "Log run",
         ),
     },
     "loeschfrist.ts": {
@@ -644,8 +702,19 @@ PATHS: dict[str, dict[str, Route]] = {
             "Find call",
             "Re-check call",
             "Re-check lead",
-            "Release lead",
             "Mark call failed",
+            "Re-check lead after call",
+            "Release lead",
+        ),
+        "late_outcome": _p(
+            "Ergebnis kam beim Markieren an (#282): Lead bleibt frei, Eintrag im Fehler-Log",
+            "Find reserved lead",
+            "Find call",
+            "Re-check call",
+            "Re-check lead",
+            "Mark call failed",
+            "Re-check lead after call",
+            "Write late outcome log",
         ),
     },
     "lead-quellen.ts": {
@@ -704,6 +773,31 @@ PATHS: dict[str, dict[str, Route]] = {
         ),
     },
     "lead-stichprobe.ts": {},
+    "kampagnen-import.ts": {
+        "check": _p(
+            "nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt", *_KI_READ
+        ),
+        "create": _p(
+            "neue Kampagne anlegen",
+            *_KI_READ,
+            "Kampagne anlegen",
+            Step("Leitfäden anlegen", items="lf"),
+            "Lead-Regel anlegen",
+            Step("Aktionen anlegen", items="ak"),
+            "Kampagne abschließen",
+            "Import protokollieren",
+        ),
+        "add": _p(
+            "vorhandenen Entwurf ergänzen",
+            *_KI_READ,
+            "Kampagne ergänzen",
+            Step("Leitfäden anlegen", items="lf"),
+            "Lead-Regel anlegen",
+            Step("Aktionen anlegen", items="ak"),
+            "Kampagne abschließen",
+            "Import protokollieren",
+        ),
+    },
 }
 
 # Üblicher und längster Weg je Datei (Namen aus PATHS). Variablen ohne Wert stehen auf 1.
@@ -719,6 +813,7 @@ USUAL: dict[str, str] = {
     "follow-up-sequenz.ts": "nothing_due",
     "tagesbericht.ts": "report",
     "loeschfrist.ts": "dry_run",
+    "vorschlag-umsetzen.ts": "idle",
     "fehler-stopp.ts": "stop",
     "livekit-ereignisse.ts": "result_known",
     "lead-quellen.ts": "import",
@@ -726,6 +821,7 @@ USUAL: dict[str, str] = {
     "leads-aus-firmen.ts": "build",
     "anzeigentext-nachtragen.ts": "backfill",
     "import-stichprobe.ts": "import",
+    "kampagnen-import.ts": "check",
 }
 LONGEST: dict[str, str] = {
     **USUAL,
@@ -736,8 +832,11 @@ LONGEST: dict[str, str] = {
     "nach-zahlung.ts": "new_customer",
     "zahlung.ts": "invoice_send_failed",
     "follow-up-sequenz.ts": "one_due",
+    "tagesbericht.ts": "report_notice",
     "loeschfrist.ts": "delete",
+    "vorschlag-umsetzen.ts": "apply",
     "livekit-ereignisse.ts": "release",
+    "kampagnen-import.ts": "create",
 }
 # Beispielmengen für die manuellen Importe. Stand der Tabellen laut n8n/workflows/README.md
 # (2026-12-07): 202 Firmen, 216 Stellenanzeigen, 59 Leads, davon 55 echte. Höchstens 268 Anzeigen
@@ -770,6 +869,8 @@ EXAMPLE_VARS: dict[str, dict[str, int]] = {
     "anzeigentext-nachtragen.ts": {"pa": 3, "pf": 3, "ads": 216, "known": 202},
     # Obergrenze des Workflows: 200 Leads je Lauf.
     "import-stichprobe.ts": {"pl": 1, "new": 200},
+    # Obergrenze der Aufnahme-Datei (kampagne.schema.json): 20 Leitfäden, 30 Aktionen.
+    "kampagnen-import.ts": {"lf": 20, "ak": 30},
 }
 
 
@@ -1077,7 +1178,10 @@ def project_attempts(
         "Agent-Tools im Gespräch": round(conversations * talk),
         "Inbound (Rückrufe)": round(month * a.inbound_share * inbound),
         "Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist": round(
-            a.workdays * requests("tagesbericht.ts", "report", pc=pages(n))
+            # Obergrenze für „Find dialable leads“: jeder Lead wählbar. Nicht eingerechnet: die
+            # Schreibzugriffe für neue Hinweise je Kampagne (Weg ``report_notice``, je Hinweis
+            # eine Anfrage); ihre Zahl hängt an Ereignissen und steht so im Dokument, Abschnitt 6.
+            a.workdays * requests("tagesbericht.ts", "report", pc=pages(n), pl=pages(leads))
             + a.workdays * requests("follow-up-sequenz.ts", "nothing_due")
             + offers * a.followups_per_offer * requests("mail-senden.ts", "sent")
             + a.workdays * requests("zahlung.ts", "daily")

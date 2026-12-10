@@ -1,8 +1,16 @@
-# Dashboard „Kommandozentrale“, Stufe 1
+# Dashboard „Kommandozentrale“ (Voice Control)
 
-Gemeinsame Sicht für Denis und Adel auf den Betrieb. Stufe 1 liest **nur Airtable** und ändert nichts ([ADR-0019](../docs/adr/0019-monitoring-dashboard-und-alerts.md), Issue #63). Live-Daten aus LiveKit, n8n und Stripe kommen mit Stufe 2 (#67).
+Gemeinsame Sicht für Denis und Adel auf den Betrieb, mit vier Schaltern. „Voice Control“ ist der Name des Dashboards, keine Sprachsteuerung ([ADR-0029](../docs/adr/0029-verwaltung-airtable-interface-und-voice-control.md)). Gebaut in drei Stufen ([ADR-0019](../docs/adr/0019-monitoring-dashboard-und-alerts.md)):
 
-- **Stand:** 2026-12-01, 23:00 CET. Läuft auf `https://vc.activi.io` hinter Cloudflare Access (erster Deploy 2026-12-01, 22:51 CET). Betrieb, Zugang und Prüfergebnisse in [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md).
+| Stufe | Inhalt | Quelltext | Issue |
+| --- | --- | --- | --- |
+| 1 | Auswertung aus Airtable, nur lesend (Abschnitt „Was es zeigt“) | `src/summary.ts`, `src/airtable.ts` | #63 |
+| 2 | Karte „Systeme live“: Live-Zustand aus LiveKit, n8n, Apify und Stripe, nur lesend | `src/live.ts`, Adresse `/api/live` | #67 |
+| 3 | Karte „Steuerung“: vier Schalter, die in Airtable schreiben, mit eigenem Schreib-Token | `src/control.ts`, Adressen `/api/control`, `/api/control/options` | #221 |
+
+Dazu kommen die Seiten je Bereich (#222, Abschnitt „Seiten“). Betrieb, Secrets und Kontrolle aller Stufen stehen im Runbook [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md); dieses README beschreibt den Quelltext.
+
+- **Stand (2026-12-10, gelesen im Repo `main` `696c8c7` und in den Kommentaren der Issues):** Läuft auf `https://vc.activi.io` hinter Cloudflare Access (erster Deploy 2026-12-01, 22:51 CET, Runbook). Zuletzt eingetragen ist der Deploy vom 2026-12-10 von `main` `9a4c3a7` (Version `5f24a680-abe9-4344-be87-86327535f91c`, Kommentar in #221): Er enthält die Stufen 1 bis 3, nicht die Seiten (#222, gemergt danach mit PR #300 und #321). Laut demselben Kommentar war `AIRTABLE_WRITE_TOKEN` danach noch nicht gesetzt, die Karte „Steuerung“ zeigt dann nur an. Die Karte „Systeme live“ ist laut #67 seit 2026-12-04 deployt. Welche Version und welche Secrets in Cloudflare heute gelten, hat die Sitzung, die das einträgt, nicht gelesen (kein Zugang zu Cloudflare): **offen**, zu prüfen mit `npx wrangler deployments list` und `npx wrangler secret list` im Ordner `dashboard/`.
 - **Laufzeit:** Cloudflare Worker mit statischen Dateien. Der Worker läuft vor jeder Datei (`run_worker_first`).
 - **Zugang:** Cloudflare Access (Einmal-Code per E-Mail) davor; der Worker prüft das Access-Token zusätzlich selbst und lässt nur Adressen aus `ALLOWED_EMAILS` durch.
 
@@ -22,6 +30,45 @@ Gemeinsame Sicht für Denis und Adel auf den Betrieb. Stufe 1 liest **nur Airtab
 
 Der Filter „Alle / Echtdaten / Testdaten“ gilt für alles außer den Leitungen; die sind eine gemeinsame Ressource.
 
+## Seiten (Issue #222, ADR-0029)
+
+Stand 2026-12-10, 15:45 Uhr (Europe/Sarajevo): im Repo, **noch nicht deployt**. Auf `vc.activi.io` läuft bis zum nächsten Deploy nur die Übersicht.
+
+Die Navigation oben wechselt zwischen fünf Seiten. Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#scraping`, `#alerts`; ohne Angabe die Übersicht). Alle Seiten lesen nur; es gibt keine Schalter. Filter, Sprache und Design gelten auf jeder Seite.
+
+| Seite | Inhalt | Quelle in Airtable | Adresse im Worker |
+| --- | --- | --- | --- |
+| Übersicht | wie bisher (Tabelle oben) | wie bisher | `/api/summary`, `/api/live` |
+| Kampagnen | je Kampagne: Zustand, Zeitraum, Leads, Anrufe, Abgehoben, Angebote, Zahlungen; dazu Anrufe heute gegen das Tageslimit, Anteil Leitungen, offene Angebote und Zahlungen mit Summen, Aktionen. Eine Zeile „Ohne Kampagne“ zeigt den Rest | `Kampagnen`, `Leads`, `Anrufe`, `Angebote`, `Zahlungen`, `Aktionen` | `/api/campaigns` |
+| Leads | Suche nach Firma, Auswahl nach Status und Kampagne, höchstens 100 Zeilen. Ein Klick auf die Firma öffnet die Historie: Anrufe (Zeit, Art, Ergebnis, Dauer, Agent, Kampagne), Angebote, Zahlungen | `Leads`, `Anrufe`, `Angebote`, `Zahlungen`, `Kampagnen` | `/api/leads`, `/api/lead?id=…` |
+| Scraping | Läufe des Monats, Anzeigen gelesen und gültig, Kosten in US-Dollar bzw. Credits, je Quelle; Lead-Regeln mit Limit je Lauf und Kostendeckeln; die neuesten 50 Läufe | `Quell-Läufe`, `Lead-Regeln`, `Kampagnen` | `/api/scraping` |
+| Fehler und Alerts | offene Einträge nach Stufe, Quelle und Workflow; „Alert steht aus“ und „Alert gesendet“; erledigte Einträge der letzten 7 Tage | `Fehler-Log` | `/api/alerts` |
+
+Nicht auf diesen Seiten: die Liste „Leads in Prüfung“ mit Freigabe (#288), die Schalter (#221), der Abschnitt „Berufsgruppen“ (#284).
+
+Ein Lead, dessen Kampagne es nicht mehr gibt, zählt auf der Seite „Kampagnen“ und in der Auswahl „Ohne Kampagne“ der Seite „Leads“ gleich: als ohne Kampagne.
+
+**Zustand einer Kampagne.** „Läuft“ und „Läuft im Test“ sind genau die Fälle, in denen der Dispatcher Leads der Kampagne wählen darf (`campaignRunsOn` in `src/summary.ts`, gleich dem Node „Select calls“ in `n8n/workflows/src/dispatcher.ts`): Status `Aktiv` (bei `Test` nur Testdaten-Leads), Start erreicht, Ende nicht vorbei, Rechtsgrundlage gesetzt. Jeder andere Zustand nennt den Grund, warum nicht gewählt wird. Ob die Kampagne einen gültigen Leitfaden hat, prüft nur der Dispatcher.
+
+**Was die Seiten nicht zeigen.** Telefonnummern, E-Mail-Adressen, Ansprechpartner, Gesprächsinhalte (`Anrufe.Zusammenfassung`, `Leads.Anrufhistorie`), Suchbegriffe der Lead-Regeln, „Info für die Agentin“ der Aktionen und `Fehler-Log.Erledigt von`. Diese Felder werden nicht gelesen.
+
+**Übernommene Regeln** (nicht neu festgelegt): „Abgehoben“ und die Quote wie in der Übersicht; offene Angebote und offene bzw. bezahlte Beträge wie in der Übersicht; das Tageslimit zählt wie der Dispatcher alle Anrufe der Kampagne mit Start am heutigen Tag (`Config.timezone`), auch Testdaten; eine Aktion gilt heute, wenn sie aktiv ist und der Tag im Zeitraum liegt (wie `dispatcher.ts` und `agent-tools.ts`); ein Alert steht aus bei offenen Einträgen der Stufen `error` und `critical` ohne „Alert gesendet“ (wie `alert.ts`); Reihenfolge der Kampagnen nach Priorität, dann Kampagnen-ID (wie die Zuordnung in `lead-core`).
+
+Annahmen von Claude zu den Seiten, nicht vom Owner entschieden:
+
+| Annahme | Wo |
+| --- | --- |
+| Eine Zahlung zählt zur Kampagne ihres Angebots (`Zahlungen.Angebot` → `Angebote.Kampagne`); `Zahlungen` hat kein eigenes Feld dafür. Der Filter gilt dabei wie in der Übersicht je Datensatz nach seinem eigenen Kennzeichen: Eine Zahlung ohne `Testdaten` zu einem Angebot mit `Testdaten` steht bei „Echtdaten“ unter der Kampagne des Angebots, das Angebot selbst nicht. **Offene Frage an den Owner** | `src/pages.ts`, `buildCampaigns` |
+| Fehlt ein Betrag in Airtable, zeigt die Historie einen Strich, nie „0 €“. In den Summen je Kampagne zählt ein fehlender Betrag wie in der Übersicht als 0; die Karte nennt dann unter „Ohne Betrag in Airtable“, wie viele Datensätze das betrifft (offene Angebote ohne `Endpreis`, bezahlte Zahlungen ohne `Betrag erhalten`, offene Zahlungen ohne `Betrag erwartet`) | `src/pages.ts`, `moneyStats`, `buildLeadDetail` |
+| Anrufe, Angebote und Zahlungen je Kampagne zählen über die ganze Laufzeit, nicht nur über 7 Tage | `src/pages.ts`, `buildCampaigns` |
+| Eine Verknüpfung auf eine Kampagne, die es nicht mehr gibt, zählt unter „Ohne Kampagne“ | `src/pages.ts`, `buildCampaigns` |
+| Die Summen der Seite „Scraping“ gelten für den Kalendermonat in `Config.timezone`; ein leeres Feld (zum Beispiel `Kosten USD` bei den bisherigen Apify-Läufen) erscheint als Strich, nie als 0 | `src/pages.ts`, `buildScraping` |
+| Welche Lead-Regel ihren Monatsdeckel wie weit ausgeschöpft hat, wird nicht gezeigt: `Quell-Läufe` ist mit der Kampagne verknüpft, nicht mit der Regel | – |
+| Alle Kampagnen stehen in jedem Filter (Alle, Echtdaten, Testdaten); der Filter gilt für die gezählten Leads, Anrufe, Angebote und Zahlungen. Eine Kampagne mit `Testdaten` trägt das Kennzeichen „Test“ | `src/pages.ts`, `buildCampaigns` |
+| Ein Eintrag im Fehler-Log mit leerer oder unbekannter Stufe zählt unter „Info oder andere Stufe“, steht in der Liste mit seinem Wert aus Airtable und löst keinen Alert aus (`alert.ts` kennt nur `error` und `critical`) | `src/pages.ts`, `buildAlerts` |
+| Die Historie folgt dem Filter: Gehört der Lead nicht zum gewählten Filter, gibt es keine Historie (der Worker antwortet 404, die Seite sagt es); Anrufe, Angebote und Zahlungen folgen ihrem eigenen Kennzeichen `Testdaten` | `src/pages.ts`, `buildLeadDetail` |
+| Die Historie zeigt nur Eckdaten der Anrufe. `Leads.Anrufhistorie` wird nicht benutzt, weil der Inhalt der Formel `Anrufe.Log-Zeile` nicht in `schema.json` steht | `src/pages.ts`, `buildLeadDetail` |
+
 ## Design und Sprache (Issue #86)
 
 - **Hell/Dunkel:** Knopf oben rechts. Ohne eigene Wahl gilt die Einstellung des Geräts.
@@ -31,14 +78,34 @@ Der Filter „Alle / Echtdaten / Testdaten“ gilt für alles außer den Leitung
 - **Zahlen und Datum auf Bosnisch:** Chrome hat dafür keine eigenen Formatdaten und schreibt sonst englisch („Mon“, „€ 9,540“). Die Oberfläche prüft das Ergebnis und nimmt dann die kroatische Formatierung, die gleich aussieht („pon“, „9.540 €“).
 - Der Server liefert Gründe und Fehler als Codes (`mode.reasonCode`, `mode.testOnlyReasons`, `source.code`); übersetzt wird in der Oberfläche. Ein neuer Code braucht einen Text in allen drei Sprachen.
 
+## Systeme live (Stufe 2, #67)
+
+Karte „Systeme live“, Quelle `/api/live` (`src/live.ts`), zwischengespeichert wie die Übersicht (`CACHE_TTL_SECONDS`, mindestens 15 Sekunden). Jede Quelle hat ihren eigenen Zustand: OK, „Nicht eingerichtet“ (Schlüssel fehlt), Zugriff abgelehnt, nicht erreichbar oder Fehler. Ein Ausfall wird nie als OK gezeigt.
+
+| Quelle | Zeigt | Nötig |
+| --- | --- | --- |
+| LiveKit | aktive Räume, Teilnehmer, seit wann | `LIVEKIT_URL` (Variable), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` |
+| n8n | Workflows mit Namen ab `N8N_NAME_PREFIX`: aktiv oder inaktiv, letzter Lauf, Fehler in 24 Stunden | `N8N_API_URL` (Variable), `N8N_API_KEY` |
+| Apify | Verbrauch des Monats gegen das Limit | `APIFY_TOKEN` |
+| Stripe | offene, überfällige und diesen Monat bezahlte Rechnungen; Testmodus erkennbar | `STRIPE_API_KEY` |
+
+Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
+
+## Steuerung (Stufe 3, #221)
+
+Karte „Steuerung“ (`src/control.ts`). Vier Schalter: Wählbetrieb (`Config.dial_enabled`, **nur ausschalten**), Leitungen (`Config.max_parallel_calls`, 0 bis zur wirksamen Obergrenze), Kampagne (`Kampagnen.Status`, nur `Aktiv` ↔ `Pausiert`), Scraping (`Lead-Regeln.Scraping aktiv`). Jede Änderung fragt im Browser nach und steht danach im Fehler-Log (Stufe `info`, schon als erledigt markiert). Was nicht eindeutig geprüft werden kann, wird nicht geschrieben.
+
+Geschrieben wird nur mit dem eigenen Secret `AIRTABLE_WRITE_TOKEN`, getrennt vom Lese-Token `AIRTABLE_TOKEN`. Ohne ihn zeigt die Karte nur an, und `/api/control` antwortet 503. Grenzen, Reihenfolge und Rücknahme der Schalter stehen im Runbook, „Stufe 3: Steuerung“. Außer `/api/control` nimmt der Worker nur `GET` und `HEAD` an.
+
 ## Was es nicht zeigt
 
-- Ob die n8n-Workflows aktiv sind, und was in LiveKit gerade läuft. Die Kachel heißt deshalb „Wählbetrieb laut Config“.
-- Stripe direkt. Zahlungen erscheinen so, wie sie in Airtable stehen.
+- Den Deploy-Zustand der Agents in LiveKit (Running, Down, Version). Den gibt LiveKit nicht per API-Schlüssel heraus; dafür bleiben `lk agent status` und die LiveKit-Konsole (Runbook, „Stufe 2“). Die Karte „Systeme live“ zeigt nur laufende Räume.
+- Ob der Dispatcher gerade wählt. Die Kachel „Wählbetrieb laut Config“ zeigt, was `Config` und die Regeln des Dispatchers erlauben; ob der Workflow „Dispatcher“ aktiv ist, zeigt die n8n-Zeile der Karte „Systeme live“, sofern `N8N_API_KEY` gesetzt ist.
+- Zahlungen aus Stripe in der Übersicht. Dort erscheinen sie so, wie sie in Airtable stehen; die Rechnungen aus Stripe zeigt nur die Karte „Systeme live“.
 - Telefonnummern, E-Mail-Adressen, Gesprächsinhalte. Der Worker liest `Telefon` nur, um „Nummer vorhanden“ zu bestimmen, und verwirft den Wert.
 - Zweittermine aus der Tabelle `Termine` (nur die Zahl der Leads im Status `second_call_scheduled`).
 
-Die Leitungszahl ist hier sichtbar, aber nicht einstellbar: Stufe 1 hat nur Leserechte. Geändert wird `max_parallel_calls` in Airtable. Angezeigt wird die wirksame Zahl wie im Dispatcher-Quelltext: höchstens `max_parallel_hard_limit` (Standard 3, nie über 20, ADR-0020). Solange n8n den Stand vor #59 fährt, deckelt der Dispatcher dort noch nicht; bei Werten bis 3 zeigen beide dasselbe.
+Angezeigt wird die wirksame Leitungszahl wie im Dispatcher-Quelltext: höchstens `max_parallel_hard_limit` (Standard 3, nie über 20, ADR-0020). Einstellen lässt sie sich in Airtable oder mit dem Schalter „Leitungen“ (Stufe 3). Solange n8n den Stand vor #59 fährt, deckelt der Dispatcher dort noch nicht; bei Werten bis 3 zeigen beide dasselbe.
 
 ## Regeln, die der Auswertung zugrunde liegen
 
@@ -65,16 +132,53 @@ Airtable erlaubt [5 Anfragen pro Sekunde je Base](https://airtable.com/developer
 
 Im Testbetrieb sind das acht Anfragen je Abruf (seit #212 auch `Kampagnen`, um „jetzt wählbar“ wie der Dispatcher zu zählen). Mit vielen tausend Leads reicht dieser Ansatz nicht mehr; das ist vor dem Hochsetzen der Leitungen zu messen (Risiko in ADR-0019).
 
+Die Seiten (#222) lesen ihre Tabellen nur, wenn die Seite offen ist, und halten sie ebenfalls 60 Sekunden. Die Übersicht bleibt bei acht Anfragen, solange es höchstens 100 Kampagnen gibt (heute 2).
+
+Seit #222 liest der Grundstand **alle** Kampagnen, nicht nur `Aktiv` und `Test`, in fester Reihenfolge (nach `Kampagnen-ID`), je 100 eine Anfrage, höchstens 300. Bei 101 bis 200 Kampagnen sind es also neun Anfragen, bei 201 bis 300 zehn. Über 300 meldet das Dashboard „Abfragegrenze erreicht“ (Kampagnen) und liest die Kampagnen im Status `Aktiv` und `Test` zusätzlich eigens (eine bis drei Anfragen): Eine Kampagne, die gewählt werden kann, fehlt deshalb nie, und „jetzt wählbar“ bleibt richtig. Es fehlen dann nur Kampagnen in anderen Zuständen auf den Seiten. Erst über 300 Kampagnen im Status `Aktiv` oder `Test` könnte eine laufende fehlen; auch das steht dann unter „Abfragegrenze erreicht“.
+
+Je Abruf einer Seite kommen dazu:
+
+| Seite | zusätzliche Anfragen | Seitengrenze |
+| --- | --- | --- |
+| Kampagnen, Historie eines Leads | alle Anrufe (je 100 eine Anfrage) und `Aktionen` (1) | 2 000 Anrufe, neueste zuerst |
+| Leads | keine | – |
+| Scraping | `Quell-Läufe` (1 bis 2) und `Lead-Regeln` (1) | 200 Läufe, neueste zuerst |
+| Fehler und Alerts | erledigte Einträge der letzten 7 Tage (1) | 100 Einträge |
+
+**Ein Takt für alle Anfragen einer Worker-Instanz.** Der Abstand von 350 ms gilt seit #222 nicht mehr je Anfrage an den Worker, sondern für alle Airtable-Anfragen der Instanz zusammen: Grundstand, Seiten und jeder weitere Client aus `createClient` (`takeTurn` in `src/airtable.ts`). Zwei Personen oder zwei Seiten zur selben Zeit bleiben so zusammen bei höchstens drei Anfragen pro Sekunde; ihre Abrufe dauern dann entsprechend länger. Geteilt werden dabei nur Zeitpunkte, keine wartenden Aufgaben: Bricht eine Anfrage ab, hängt keine andere an ihr.
+
+**Ein Abruf je Stand.** Liest eine Anfrage gerade den Grundstand oder die Zusatztabellen einer Seite, warten gleichzeitige Anfragen auf ihr Ergebnis, statt dieselben Tabellen noch einmal zu lesen (`src/inflight.ts`; benutzt von `currentRaw` in `src/index.ts` und `refresh` in `src/page-routes.ts`). Scheitert der Abruf, bekommen alle Wartenden denselben Fehler. Wird der laufende Abruf nicht fertig, zum Beispiel weil das Fenster geschlossen wurde, liest nach höchstens 20 Sekunden eine der wartenden Anfragen selbst.
+
+Die Pause nach einem Fehler gilt gemeinsam: Scheitert eine Seite mit 429, fragt auch die Übersicht 35 Sekunden nicht; gemeldet wird der Fehler der längsten laufenden Pause. Die Oberfläche startet nie zwei Abrufe gleichzeitig; ein Seitenwechsel wartet auf den laufenden Abruf.
+
+Was das **nicht** abdeckt:
+
+- **Mehrere Worker-Instanzen.** Cloudflare kann denselben Worker in mehreren Instanzen und an mehreren Standorten starten. Sie teilen keinen Speicher: Takt, Zwischenspeicher, laufende Abrufe und Pause gelten je Instanz. Zwei Instanzen können zusammen über drei Anfragen pro Sekunde kommen.
+- **Alles andere an derselben Base.** Die Grenze von Airtable (5 Anfragen pro Sekunde je Base, bei Überschreitung 30 Sekunden Sperre) teilt sich das Dashboard mit den n8n-Workflows, auch mit dem Dispatcher. Der Takt hält nur den Anteil des Dashboards klein.
+- **Die Wartezeit bei einem langen Abruf.** Dauert ein Abruf länger als 20 Sekunden (sehr viele Leads oder Anrufe, langsames Airtable), liest eine wartende Anfrage zusätzlich selbst. Das kostet Anfragen, überschreitet durch den Takt aber nicht die Grenze je Sekunde.
+
+Wer die Grenze sicher über alle Instanzen einhalten will, braucht einen gemeinsamen Zustand außerhalb des Workers (zum Beispiel ein Durable Object); das ist nicht gebaut und wäre eine Architekturentscheidung.
+
+Zu beachten vor dem Echtbetrieb: Der Team-Tarif erlaubt 100.000 API-Aufrufe je Workspace und Monat (`airtable/schema.md`). Ein dauerhaft sichtbares Fenster auf der Übersicht verbraucht etwa 480 Anfragen je Stunde, auf der Seite „Kampagnen“ mit 2 000 Anrufen etwa 1 700. Das ist eine Rechnung, keine Messung. Wächst die Tabelle `Anrufe`, sollten Zählfelder an `Kampagnen` in Airtable die Abfrage aller Anrufe ersetzen; das wäre eine Schemaänderung und braucht ein „bestätige“.
+
+Antwortet der Worker auf einer der Seiten mit einem Fehler ohne Airtable-Meldung, steht dort „Seite nicht geladen“ mit dem Status; scheitert das Zeichnen im Browser, steht dort „Seite nicht vollständig dargestellt“, und der Fehler geht in die Konsole. Fehlt `pages.js`, startet die Übersicht ohne Navigation (Runbook, „Störungen“).
+
 Fällt Airtable aus, zeigt das Dashboard einen roten Hinweis. Gibt es ältere Daten, bleiben sie mit ihrem Zeitstempel stehen; gibt es keine, bleibt die Seite leer. Es erscheinen nie Nullen anstelle fehlender Daten.
 
 ## Aufbau
 
 ```
-src/index.ts      Einstieg: Zugangsprüfung, /api/summary, Sicherheits-Header, Zwischenspeicher
+src/index.ts      Einstieg: Zugangsprüfung, /api/summary, /api/live, /api/me, /api/control, Sicherheits-Header, Zwischenspeicher
 src/access.ts     Prüfung des Access-Tokens (jose), Adressliste, fail-closed
 src/airtable.ts   Lesender Airtable-Zugriff, Tabellen-IDs, Feldnamen, Seitengrenzen
 src/summary.ts    Auswertung als reine Funktionen
-public/           Oberfläche ohne Framework und ohne Build-Schritt (i18n.js: Texte, boot.js: Design und Sprache vor dem ersten Zeichnen)
+src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quelle mit eigenem Zustand (#67)
+src/control.ts    Karte „Steuerung“: vier Schalter, Prüfung, Schreiben mit AIRTABLE_WRITE_TOKEN, Protokoll im Fehler-Log (#221)
+src/pages.ts      Auswertung der Seiten Kampagnen, Leads, Scraping, Fehler und Alerts als reine Funktionen (#222)
+src/page-routes.ts  Antworten der Seiten: /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts; Zwischenspeicher der Zusatztabellen
+src/inflight.ts   Laufende Abrufe teilen: gleichzeitige Anfragen lesen dieselben Tabellen nur einmal
+public/           Oberfläche ohne Framework und ohne Build-Schritt (i18n.js: Texte, boot.js: Design und Sprache vor dem ersten Zeichnen,
+                  app.js: Übersicht, pages.js: Navigation und die übrigen Seiten)
 test/             Tests mit fiktiven Daten (node --test)
 dev/              Lokaler Airtable-Ersatz mit fiktiven Daten
 ```
@@ -107,14 +211,20 @@ npm run dev         # Terminal 2: http://localhost:8787
 | `TEAM_DOMAIN` | Secret | `https://<team>.cloudflareaccess.com` |
 | `POLICY_AUD` | Secret | AUD-Tag der Access-Anwendung |
 | `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen; je Adresse optional die voreingestellte Sprache (`adresse=bs`, `=en`, `=de`) |
-| `AIRTABLE_BASE_ID`, `AIRTABLE_API_URL`, `CACHE_TTL_SECONDS` | Variable in `wrangler.jsonc` | keine Geheimnisse |
+| `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3). Fehlt er: nur Anzeige |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY` | Secret, optional | Karte „Systeme live“ (Stufe 2). Fehlt einer: diese Quelle „Nicht eingerichtet“ |
+| `AIRTABLE_BASE_ID`, `AIRTABLE_API_URL`, `CACHE_TTL_SECONDS`, `N8N_API_URL`, `N8N_NAME_PREFIX`, `LIVEKIT_URL` | Variable in `wrangler.jsonc` | keine Geheimnisse |
 | `DEV_NO_AUTH` | Variable, immer `false` | nur `.dev.vars` setzt sie lokal auf `true` |
 
-Fehlt `TEAM_DOMAIN`, `POLICY_AUD` oder `ALLOWED_EMAILS`, antwortet der Worker auf alles mit 503 und liefert auch keine Oberfläche aus.
+Pflicht sind nur `AIRTABLE_TOKEN`, `TEAM_DOMAIN`, `POLICY_AUD` und `ALLOWED_EMAILS` (`secrets.required` in `wrangler.jsonc`). Fehlt `TEAM_DOMAIN`, `POLICY_AUD` oder `ALLOWED_EMAILS`, antwortet der Worker auf alles mit 503 und liefert auch keine Oberfläche aus.
 
 ## Bekannte Grenzen
 
 - Der Zwischenspeicher gilt je Worker-Instanz. Bei mehreren Instanzen kann es mehr als einen Abruf pro Minute geben. Mit zwei Nutzern unkritisch.
 - Die Tests laufen in Node, nicht in der Workers-Laufzeit. Zusätzlich wurde der Worker lokal mit `wrangler dev` und nach dem ersten Deploy auf `vc.activi.io` geprüft (Runbook).
 - Die Oberfläche hat keinen automatischen Browser-Test; sie wurde von Hand angesehen.
+- Seiten (#222): Mit dem lokalen Airtable-Ersatz wurden alle fünf Seiten am 2026-12-10 in Chrome geöffnet (hell und dunkel, Deutsch, Englisch, Bosnisch, Suche, Historie, Filter, Seitenwechsel), ohne Fehler in der Konsole. Gegen das echte Airtable liefen die neuen Abfragen noch nicht; das geht erst mit dem Lese-Token nach dem Deploy (Runbook, „Seiten je Bereich“).
+- Die Historie eines Leads nimmt die Anrufe aus der Abfrage aller Anrufe (höchstens 2 000, neueste zuerst). Darüber fehlen ältere Anrufe; die Historie sagt das dann.
+- Die Seite „Leads“ sucht im geladenen Grundstand (höchstens 2 000 Leads). Darüber meldet das Dashboard „Abfragegrenze erreicht“, und die Suche findet nicht jeden Lead.
+- `test/pages-worker.test.ts` prüft, dass jedes gelesene Feld in `airtable/schema.json` steht. Ob das Feld in Airtable noch so heißt, zeigt erst der Abruf.
 - `package.json` legt `ws` per `overrides` auf 8.23.0 fest: Wrangler bringt über miniflare 8.21.0 mit, dafür meldet `npm audit` eine Lücke (GHSA-37g9-w4hg-h9qr). Betrifft nur die lokale Entwicklung. Kann entfallen, sobald Wrangler eine behobene Version mitbringt.

@@ -4,7 +4,18 @@ Verbindlicher Vertrag für alle Coding-Agents (Claude Code, Codex, Cursor …) u
 
 ## 1. Projekt in einem Satz
 
-Zwei deutschsprachige Outbound-Telesales-Voice-Agents für **StepSales** verkaufen Multiposting-Pakete an Firmen mit frischen Stellenanzeigen. Laufzeit: LiveKit Cloud; Steuerung: n8n (`n8n.activi.io`); Datenspeicher: Airtable.
+Deutschsprachige Telesales-Voice-Agents für **StepSales** rufen Firmen wegen ihrer Stellenanzeigen an und nehmen deren Rückrufe an. Was sie verkaufen, steht als **Kampagne** in Airtable, nicht im Code. Laufzeit: LiveKit Cloud; Steuerung: n8n (`n8n.activi.io`); Datenspeicher: Airtable.
+
+Kampagnen (Entscheidungen von Denis vom 2026-12-09, Epic #207, [ADR-0028](docs/adr/0028-kampagnen-modell.md)):
+
+- Im Code steht nur der Basis-Prompt: wer die Agentin ist und wie sie verkauft (Telesales für StepSales, eine Marke der Step2Job GmbH). Keine Pakete, Preise oder Aktionen.
+- Eine Kampagne ist eine komplette Arbeitsweise: eigene Lead-Regeln, eigener Leitfaden, eigene Angebote, eigene Workflows. Rabatte sind benannte Aktionen mit Name, Info, Prozent und Zeitraum. Die Daten liegen in den Airtable-Tabellen `Kampagnen`, `Leitfäden`, `Lead-Regeln` und `Aktionen` ([`airtable/schema.md`](airtable/schema.md)).
+- Es bleiben dieselben Agents; kein neuer Agent je Kampagne. Ein Lead gehört zu genau einer Kampagne; die von Denis gesetzte Priorität entscheidet, in welche.
+- Den Leitfaden bekommt die Agentin vor dem Anruf ([Dispatch-Vertrag](docs/contracts/dispatch-metadata.md)). Bei einem eingehenden Anruf lädt sie den Fall, nachdem sie den Anrufer erkannt hat.
+- Verwaltung ([ADR-0029](docs/adr/0029-verwaltung-airtable-interface-und-voice-control.md)): Inhalte im Airtable-Interface, Steuerung der Systeme in „Voice Control“. Das ist das Dashboard `vc.activi.io`, keine Sprachsteuerung.
+- Stellenanzeigen ([ADR-0030](docs/adr/0030-theirstack-als-lieferant.md)): TheirStack ist Lieferant neben Apify. Die Quelle einer Anzeige bleibt das Portal, auf dem sie steht.
+
+Der Kampagnen-Aufbau liegt als Quelltext auf `main`. Was davon in n8n, in Airtable und auf LiveKit läuft, steht in [`docs/PLAN.md`](docs/PLAN.md), [`n8n/workflows/README.md`](n8n/workflows/README.md) und [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md).
 
 | Agent | Modell | LiveKit-Agent-Name |
 | --- | --- | --- |
@@ -13,7 +24,7 @@ Zwei deutschsprachige Outbound-Telesales-Voice-Agents für **StepSales** verkauf
 
 Gleiche Aufgabe, gleiche Tools, gleicher Prompt, gleicher Lead-Pool. Unterschied nur im Modell (A/B-Vergleich, [ADR-0003](docs/adr/0003-zwei-agents-eine-codebasis.md)).
 
-Seit [ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md): produktiv sind `stepsales-gptlive` (Outbound) und `stepsales-inbound` (eingehende Anrufe, Rolle `STEPSALES_ROLE=inbound`, Modell GPT-Live, [Runbook](docs/runbooks/inbound.md)). Gemini läuft nur noch als Non-Production-Deployment `gemini` von `stepsales-gptlive`; der A/B-Vergleich ist pausiert.
+Seit [ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md): produktiv sind `stepsales-gptlive` (Outbound) und `stepsales-inbound` (eingehende Anrufe, Rolle `STEPSALES_ROLE=inbound`, Modell GPT-Live, [Runbook](docs/runbooks/inbound.md)). Gemini ist nur noch als Non-Production-Deployment `gemini` von `stepsales-gptlive` vorgesehen; der A/B-Vergleich ist pausiert. Stand laut [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md): Beide Agents laufen im Web-Test-Modus, der frühere Agent `stepsales-gemini` ist gelöscht, und das Gemini-Deployment ist noch nicht angelegt.
 
 ## 2. Wahrheitsquellen (in dieser Reihenfolge)
 
@@ -29,18 +40,25 @@ Seit [ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md): produktiv sind 
 ```
 AGENTS.md            dieser Vertrag (CLAUDE.md verweist hierher)
 README.md            Kurzüberblick
+SECURITY.md          Secrets, Schutz von main, Sicherheits- und Zugriffsprüfung (#232)
+CHANGELOG.md         Änderungen je Ticket
 docs/PLAN.md         Bauplan + Stufen + offene Punkte
 docs/analysis.md     Verifizierung, Lücken, Risiken
 docs/adr/            Architecture Decision Records (NNNN-titel.md)
 docs/agent-pack/     Fachliche Aufgabe
-docs/runbooks/       Betrieb: Kill-Switch, Deploy, Rollback, Incidents
+docs/technik/        Technische Doku für Neue: Überblick, Datenmodell, Workflows, Verträge, Agent, Kampagnen, Betrieb; beschreibt den Quelltext (#236)
+docs/handbuch/       Handbuch für Nutzer: Kampagnen, Voice Control, Alerts und Tagesbericht, Leads und DNC, Fehlerfälle; Bildschirmfotos mit fiktiven Daten (#237)
+docs/kampagnen/      Aufnahme einer neuen Kampagne (Checkliste, Vorlage, Schema; #244) und Plan für die Pakete für AI-Agents (#239)
+docs/lead-intelligence/  Lead-Beschaffung: Entwurf, Datenvertrag, Backlog, TheirStack-Skills (ADR-0015, ADR-0030)
+docs/runbooks/       Betrieb: Kill-Switch, Deploy, Rollback, Incidents, Inbound, Dashboard, Stripe-Test, Kampagnen-Verwaltung, Kampagnen-Betrieb, Backup und Wiederherstellung, n8n-Abgleich, Airtable-API-Verbrauch (Liste: docs/runbooks/README.md)
 docs/testing/        Tester und Coach: Szenarien, Coach-Runbook, Änderungsregeln, Testläufe (ADR-0022)
-.github/             Issue-/PR-Templates, CODEOWNERS
-agent/               Python-Code LiveKit Agents (beide Varianten, Tests)
-docs/contracts/      Schnittstellen n8n ↔ Agent (Dispatch-Metadaten, Tools-Webhook)
-n8n/workflows/       n8n-Workflows als SDK-Quelltext (src/), ohne Credentials; README mit IDs + Aktivierung
-airtable/            Schema der Base „StepSales“ (schema.md + schema.json mit Feld-IDs)
-dashboard/           Dashboard „Kommandozentrale“ als Cloudflare Worker, liest nur Airtable (ADR-0019)
+.github/             Issue-/PR-Templates, CODEOWNERS, CI-Workflows
+.claude/             settings.json (Freigaben, §4), skills/ (fünf Skills), plugin-src/ (Bauskript für das Claude-Plugin, #240)
+agent/               Python-Code LiveKit Agents (Outbound und Inbound, beide Modell-Varianten); Tests, auch für n8n-Quelltext, Schema und Doku
+docs/contracts/      Schnittstellen: Dispatch-Metadaten, Tools-Webhook, Inbound-Webhook, Zahlung
+n8n/workflows/       n8n-Workflows als SDK-Quelltext (src/, Bibliotheken in src/lib/), ohne Credentials; templates/ und scripts/ (Generator, Vergleich mit n8n), config/; README mit IDs, Stand in n8n und Aktivierung
+airtable/            Schema der Base „StepSales“ (schema.md + schema.json mit Feld-IDs), Mail-Vorlagen (mail-vorlagen.md)
+dashboard/           Dashboard „Kommandozentrale“ (Voice Control, vc.activi.io) als Cloudflare Worker: liest Airtable und den Live-Zustand der Systeme; vier Schalter mit eigenem Schreib-Token (ADR-0019, ADR-0029, #221)
 ```
 
 Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
@@ -51,6 +69,7 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 
 - Gearbeitet wird in den Stufen aus `docs/PLAN.md`. Eine Stufe beginnt erst nach explizitem **„bestätige“** des Owners.
 - **Ohne Freigabe nie:** Deploy auf LiveKit Cloud, Deploy des Dashboards auf Cloudflare, Aktivieren eines n8n-Workflows, echte Anrufe an externe Nummern, Stripe-Live-Modus, Schreiben in Produktions-Airtable, Löschen von Daten, Force-Push.
+- **Freigaben von Adel:** Ein „bestätige“ von Adel gilt wie das des Owners, für Stufen und für alle Schritte der Liste „Ohne Freigabe nie“ (Entscheidung Denis, Chat, 2026-12-10, 21:29 Uhr). Das betrifft Freigaben; Entscheidungen über Geschäftsregeln, Preise, Rechtsgrundlagen und Prompting bleiben beim Owner.
 - Technisch durchgesetzt für Claude Code über [`.claude/settings.json`](.claude/settings.json): `deny` sperrt `.env`-Lesen, Force-Push und `lk agent delete`; `ask` erzwingt eine Rückfrage vor `git push`, `lk agent create/deploy/update-secrets/rollback/simulate`, `lk dispatch` und schreibenden n8n-/Airtable-MCP-Tools. Gilt nicht in Cloud-Threads innerhalb eines claude.ai-Projekts – dort gilt nur dieser Text.
 - Unklare Anforderung, Ownership oder Erfolgskriterien → **fragen und warten**. Keine Geschäftsregeln, Preise, Paketinhalte, Rufnummern, Rechtsgrundlagen oder Umgebungswerte erfinden.
 
@@ -92,10 +111,11 @@ Entscheidungen des Owners vom 2026-12-02 ([ADR-0022](docs/adr/0022-tester-coach-
 
 - **Sprache:** Agents sprechen Deutsch (Sie-Form, B2B). Repo-Doku Deutsch; Code, Bezeichner und Commit-Typen Englisch.
 - **KI-Offenlegung:** Eröffnung nennt „StepSales, eine Marke der Step2Job GmbH“ ([ADR-0017](docs/adr/0017-marke-stepsales-vertragspartner-step2job.md)), Anrufgrund und dass ein KI-Assistent spricht (EU AI Act Art. 50).
-- **Portal im Einstieg:** nur ein bekanntes Portal aus `Quelle Portal` (Liste `PORTAL_NAMES` in `agent/src/stepsales_agent/prompts.py`); unbekannt oder leer → neutraler Einstieg ohne Portalnamen.
+- **Portal im Einstieg:** nur ein bekanntes Portal aus `Quelle Portal` (Liste `PORTAL_NAMES` in `agent/src/stepsales_agent/prompts.py`); unbekannt oder leer → neutraler Einstieg ohne Portalnamen. Die Quelle einer Anzeige ist das Portal, auf dem sie steht; TheirStack steht nur intern als Lieferant und wird dem Kunden nie genannt ([ADR-0030](docs/adr/0030-theirstack-als-lieferant.md), Entscheidung 2).
 - **Gesprächsstil:** eine Frage pro Turn, kurze Sätze, nie Rabatt als Einstieg, immer genau ein nächster Schritt (`agent-pack/01`, `02`, `07`).
-- **Keine erfundenen Fakten:** Pakete, Portale, Preise, Laufzeiten nur aus dem Tool `get_packages` (Airtable `Pakete`, [ADR-0009](docs/adr/0009-pakete-in-airtable.md)).
-- **Preis und Rabatt** berechnet ausschließlich n8n; Rabatt ≤ `max_rabatt_prozent` des Pakets (Default 10 %), Begründung Pflicht.
+- **Keine erfundenen Fakten:** Kanäle, Pakete, Portale, Preise und Laufzeiten nur aus Tool-Ergebnissen: `kanaele_empfehlen` (Airtable `Kanäle`; Entscheidung vom 2026-12-04, #136: Angebot aus dem Kanal-Katalog statt fester Pakete) und `get_packages` (Airtable `Pakete`, [ADR-0009](docs/adr/0009-pakete-in-airtable.md); bleibt, bis #219 es entfernt). Was eine Kampagne anbietet und welche Aktion gilt, kommt aus der Kampagne in Airtable ([ADR-0028](docs/adr/0028-kampagnen-modell.md)).
+- **Kampagne statt Produkt im Code:** Im Code steht nur, wer die Agentin ist und wie sie verkauft; keine Pakete, Preise oder Aktionen. Leitfaden und Aktionen liegen in der Kampagne, nicht im Prompt. Kein neuer Agent je Kampagne. Ein Lead gehört zu genau einer Kampagne; die Priorität setzt Denis ([ADR-0028](docs/adr/0028-kampagnen-modell.md), Entscheidungen 1, 2, 3, 6 und 7).
+- **Preis und Rabatt** berechnet ausschließlich n8n. **Höhe und Regeln des Rabatts sind noch nicht entschieden** (Denis, 2026-12-10, 18:04 Uhr): Rabatte kommen als Aktionen aus Airtable (Beispiele von Denis: eine Weihnachtsaktion mit 20 %, eine Frühjahrsaktion mit 10 %) und werden dort angepasst; wie das aus Airtable kommt, wird noch gebaut. Der frühere Satz „Rabatt ≤ `max_rabatt_prozent` des Pakets (Default 10 %), Begründung Pflicht“ war ein Platzhalter. Stand im Quelltext bis dahin: [`docs/contracts/tools-webhook.md`](docs/contracts/tools-webhook.md), Abschnitt „Aktionen“; dort gelten vorläufige Deckel (Paket-Max aus `Pakete.Max Rabatt`, bei den drei Platzhalter-Paketen 0 % bzw. 10 %, leer → `Config.default_max_rabatt_prozent` = 10 %; für Kanal-Angebote `Config.kanal_max_rabatt_prozent` = 10 %, vorläufig; Werte laut [`airtable/schema.md`](airtable/schema.md)), und eine Aktion über dem Deckel wird verworfen. Offene Fragen dazu: #229.
 - **„Bezahlt“** setzt nur der Stripe-Webhook; `mark_payment_received` ist **kein** Agent-Tool ([ADR-0006](docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)).
 - **E-Mail** vor jedem Versand im Gespräch bestätigen lassen.
 - **„Kein Interesse“ / „nicht mehr anrufen“** → höflich beenden, Lead auf `dnc`, nie erneut wählen.
@@ -108,10 +128,16 @@ Entscheidungen des Owners vom 2026-12-02 ([ADR-0022](docs/adr/0022-tester-coach-
 | Architektur, Stack, Datenfluss, Anbieter | neues ADR in `docs/adr/` (+ `docs/PLAN.md` falls Plan betroffen) |
 | Agent-Prompt, Persona, Gesprächsregeln | `agent/` Prompt-Datei + §5 falls Regel neu + Eintrag in `docs/testing/CHANGELOG.md` (Regeln: `docs/testing/CHANGE-RULES.md`) |
 | Stimme, Modell, Unterbrechungs- und Pauseneinstellungen | Eintrag in `docs/testing/CHANGELOG.md` (Regeln: `docs/testing/CHANGE-RULES.md`) |
+| Leitfaden einer Kampagne (Airtable `Leitfäden`, neu oder geändert) | gilt als Prompt-Änderung: Eintrag in `docs/testing/CHANGELOG.md` (Regeln: `docs/testing/CHANGE-RULES.md`); Ablauf in `docs/runbooks/kampagnen-betrieb.md` |
 | Agent-Tool (Name, Ein-/Ausgabe) | Tool-Tabelle in `docs/PLAN.md` + n8n-Webhook + Tests |
 | Airtable-Schema | `airtable/schema.md` |
+| `Config`-Schlüssel, den ein Workflow liest | `airtable/schema.md`, Abschnitt „Config-Schlüssel“ (Test `agent/tests/test_config_keys.py`) |
 | n8n-Workflow | Quelltext in `n8n/workflows/src/` + `n8n/workflows/README.md` + Beschreibung im Workflow |
-| Betrieb (Deploy, Kill-Switch, Rollback) | `docs/runbooks/` |
+| Airtable-Node oder Zeitplan (Cron) in `n8n/workflows/src/` dazu, weg oder geändert | `PATHS` in `agent/tests/airtable_calls.py` und Zeitplan in der Übersicht von `n8n/workflows/README.md`; danach in `agent/` `uv run python tests/airtable_calls.py --write` (erzeugt die Tabellen in `docs/runbooks/airtable-api-verbrauch.md` neu; `test_airtable_calls.py` schlägt sonst fehl) |
+| Neuer Eingang von außen in `n8n/workflows/src/` (Webhook, Formular, anderer Trigger mit öffentlicher Adresse) | `PUBLIC_ENTRIES` in `agent/tests/test_n8n_webhook_auth.py` mit einem Test für die Prüfung des Eingangs + `SECURITY.md`, Abschnitt „Webhooks und Formular“ |
+| Stand eines Workflows in n8n (Übernahme, Veröffentlichen, Archivieren) | `n8n/workflows/README.md` (Version in n8n, Commit, Datum); Vergleich nur lesend nach `docs/runbooks/n8n-abgleich.md` |
+| Frage oder Feld der Kampagnen-Aufnahme | `docs/kampagnen/AUFNAHME.md` + Vorlage + Schema + Abschnitt „Aufbau der Datei“ im Skill `stepsales-neue-kampagne` (Test `agent/tests/test_kampagne_vorlage.py`) |
+| Betrieb (Deploy, Kill-Switch, Rollback, Kampagnen-Betrieb, Backup) | `docs/runbooks/` (neues Runbook auch in `docs/runbooks/README.md`) |
 | Wählregeln im Dispatcher (wählbar, Anrufzeit, Testbetrieb) | `dashboard/src/summary.ts` + Tests |
 | Airtable-Feld, das das Dashboard liest | `dashboard/src/airtable.ts` + `airtable/schema.md` (Regel 18) |
 | Release | `CHANGELOG.md` |

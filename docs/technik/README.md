@@ -55,7 +55,7 @@ Der Quelltext ist an mehreren Stellen weiter als n8n und LiveKit. Das gilt beson
 
 ## Ältere Dateien
 
-[`README.md`](../../README.md) im Wurzelordner und [`docs/PLAN.md`](../PLAN.md) sind an mehreren Stellen älter als der Quelltext (zum Beispiel beim Stand der Stufen und beim A/B-Vergleich). Bei Widerspruch gilt der Quelltext und die Reihenfolge der Wahrheitsquellen aus [`AGENTS.md`](../../AGENTS.md) §2. Das Nachziehen dieser Dateien läuft über Ticket #228.
+[`README.md`](../../README.md) im Wurzelordner und [`docs/PLAN.md`](../PLAN.md) sind mit Ticket #228 auf den Stand vom 2026-12-10 gebracht. In `docs/PLAN.md` stehen ältere Abschnitte weiter im Wortlaut ihres Datums, mit einem Hinweis auf den heutigen Stand. Bei Widerspruch gilt der Quelltext und die Reihenfolge der Wahrheitsquellen aus [`AGENTS.md`](../../AGENTS.md) §2.
 
 ## Nach Commit `cb51c8f` auf `main` dazugekommen
 
@@ -66,6 +66,11 @@ Diese Seiten wurden auf dem Stand `cb51c8f` geschrieben. Am 2026-12-10 um 15:16 
 | Workflow „Lead-Quellen (TheirStack)“ als Quelltext (`n8n/workflows/src/lead-quellen-theirstack.ts`) | #287 | [03 Workflows](03-workflows.md), eigener Abschnitt mit Hinweis auf den Stand |
 | Runbook „Kampagnen-Verwaltung“ (`docs/runbooks/kampagnen-verwaltung.md`) | #291 | [07 Betrieb und Einrichtung](07-betrieb-und-einrichtung.md), als Hinweis |
 | Zwei Tabellen in Airtable angelegt: `Suchbegriff-Vorschläge`, `Berufsgruppen-Berichte` (23 Tabellen) | #292 | [02 Datenmodell](02-datenmodell.md), als Hinweis |
+| Voice Control: vier Schalter im Dashboard (`dashboard/src/control.ts`) | #294 | [06 Kampagnen](06-kampagnen.md), Abschnitt „Verwaltung“ |
+| Runbooks „n8n gegen Quelltext abgleichen“ und „Airtable-API-Verbrauch“ | #301, #303 | [07 Betrieb und Einrichtung](07-betrieb-und-einrichtung.md), „Welches Runbook wann“ |
+| Runbooks „Kampagnen-Betrieb“ und „Backup und Wiederherstellung“ | #308 | [07 Betrieb und Einrichtung](07-betrieb-und-einrichtung.md), als Hinweis |
+| „Löschfrist Leads“ leert auch die TheirStack-Felder der verknüpften Anzeige, ohne ihren Inhalt zu lesen | #297, #305 | noch nicht: [03 Workflows](03-workflows.md) nennt bei „Löschfrist Leads“ die Anzeigen nicht |
+| Sicherheits- und Zugriffsprüfung, Tests für jeden Eingang von außen | #295 | noch nicht; steht in [`SECURITY.md`](../../SECURITY.md) |
 
 ## Begriffe
 
@@ -82,5 +87,5 @@ Diese Seiten wurden auf dem Stand `cb51c8f` geschrieben. Am 2026-12-10 um 15:16 
 | Kill-Switch | `Config.dial_enabled`. Nur bei genau `true` wählt der Dispatcher |
 | fail-closed | Im Zweifel oder bei Fehler passiert nichts: kein Anruf, keine Mail, keine Rechnung |
 | Testdaten | Kontrollfeld in fast allen Tabellen. Im Testbetrieb werden nur solche Datensätze verwendet |
-| „bestätige“ | Das Freigabewort des Owners für jeden Live-Schritt ([`AGENTS.md`](../../AGENTS.md) §4) |
+| „bestätige“ | Das Freigabewort des Owners für jeden Live-Schritt; das von Adel gilt gleich ([`AGENTS.md`](../../AGENTS.md) §4) |
 | Voice Control | Name für das Dashboard `vc.activi.io`, keine Sprachsteuerung ([ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md)) |

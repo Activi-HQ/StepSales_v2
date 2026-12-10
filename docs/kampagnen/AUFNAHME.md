@@ -7,7 +7,7 @@
 
 1. Fragen unten beantworten, am einfachsten mit dem Skill `stepsales-neue-kampagne` (`.claude/skills/`). Er fragt Gruppe für Gruppe.
 2. Ergebnis ist eine Datei nach [`kampagne.vorlage.json`](kampagne.vorlage.json), geprüft gegen [`kampagne.schema.json`](kampagne.schema.json).
-3. Der Import (#245) legt daraus Kampagne, Leitfäden, Lead-Regel und Aktionen in Airtable an. **Den Import gibt es noch nicht.** Bis dahin ist die Datei die Vorlage für das Anlegen von Hand.
+3. Der Import (#245) legt daraus Kampagne, Leitfäden, Lead-Regel und Aktionen in Airtable an. **Den Import gibt es als Quelltext; in n8n ist er nicht angelegt** (Stand 2026-12-10, [`README.md`](README.md), Abschnitt „Der Import“). Bis dahin ist die Datei die Vorlage für das Anlegen von Hand.
 
 Der Import legt immer nur einen **Entwurf** an. Er startet kein Scraping und keinen Anruf. Auf „Test“ und „Aktiv“ stellt ein Mensch um, nach den Regeln in `docs/testing/CHANGE-RULES.md`.
 
@@ -130,8 +130,8 @@ Die Regel für Nichterreichen (ADR-0016) und „nicht mehr anrufen“ gelten fü
 
 | Frage | Feld | Pflicht | Heute |
 | --- | --- | --- | --- |
-| Braucht die Kampagne eigene Mail-Texte? | `eigene_vorlagen` | ja | geplant #231 |
-| Andere Abstände für Nachfass-Mails als 2, 4, 7 Tage? | `follow_up_abstand_tage` | nein | für alle gleich (`Config.fu_abstand_tage`) |
+| Braucht die Kampagne eigene Mail-Texte? | `eigene_vorlagen` | ja | Quelltext #231 (noch nicht in n8n; Feld `Mail-Vorlagen.Kampagne` noch nicht angelegt). Die Texte schreibt Denis |
+| Andere Abstände für Nachfass-Mails als 2, 4, 7 Tage? | `follow_up_abstand_tage` | nein | für alle gleich (`Config.fu_abstand_tage`); je Kampagne im Quelltext #231 (noch nicht in n8n; Feld `Kampagnen.Follow-up Abstände Tage` noch nicht angelegt). Genau drei Zahlen mit Komma, aufsteigend, zum Beispiel `3,6,10` |
 
 ## 10. Test und Freigabe (`tests`)
 

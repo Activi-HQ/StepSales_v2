@@ -186,11 +186,11 @@ Entschieden in [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-co
 | Airtable-Interface | Inhalte pflegen: Kampagnen, Leitfäden, Lead-Regeln, Aktionen, Leads |
 | „Voice Control“ = Dashboard `vc.activi.io` | Steuerung über alle Systeme: Wählbetrieb, Leitungszahl, Kampagne pausieren, Scraping |
 
-Stand des Quelltexts: Das Dashboard liest nur und hat keine Schalter ([`dashboard/src/index.ts`](../../dashboard/src/index.ts) lehnt alles außer GET und HEAD ab). Die schreibenden Schalter sind in ADR-0029 als Vorschlag beschrieben. Ein Runbook zum Airtable-Interface (`docs/runbooks/kampagnen-verwaltung.md`) kam mit PR #291 nach Commit `cb51c8f` auf `main`.
+Stand des Quelltexts bei Commit `cb51c8f`: Das Dashboard liest nur und hat keine Schalter. Seit PR #294 (#221, nach `cb51c8f` auf `main`) gibt es vier Schalter: [`dashboard/src/control.ts`](../../dashboard/src/control.ts) nimmt `POST /api/control` an (Wählbetrieb ausschalten, Leitungszahl, Kampagne pausieren und fortsetzen, Scraping je Lead-Regel), mit Nachfrage, Protokoll im Fehler-Log und eigenem Schreib-Token; alle anderen Adressen lesen weiter nur. Einrichtung und Grenzen: [`dashboard.md`](../runbooks/dashboard.md), „Stufe 3“. Das Runbook zum Airtable-Interface, [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md), kam mit PR #291 nach Commit `cb51c8f` auf `main`.
 
 ## Eine neue Kampagne aufnehmen
 
-Der Ordner [`docs/kampagnen/`](../kampagnen/README.md) enthält die Checkliste aller Fragen ([`AUFNAHME.md`](../kampagnen/AUFNAHME.md)), eine Vorlage und ein Schema für die Aufnahme-Datei. Ein Skill führt durch die Fragen und erzeugt die Datei. Der Import der Datei nach Airtable ist laut dieser README noch nicht gebaut (#245); angelegt wird von Hand.
+Der Ordner [`docs/kampagnen/`](../kampagnen/README.md) enthält die Checkliste aller Fragen ([`AUFNAHME.md`](../kampagnen/AUFNAHME.md)), eine Vorlage und ein Schema für die Aufnahme-Datei. Ein Skill führt durch die Fragen und erzeugt die Datei. Den Import der Datei nach Airtable gibt es seit #245 als Quelltext ([03 Workflows](03-workflows.md#kampagnen-import)); in n8n ist er laut README nicht angelegt, deshalb wird weiter von Hand angelegt. Er legt nur Entwürfe an und schaltet nichts ein.
 
 ## Offen
 

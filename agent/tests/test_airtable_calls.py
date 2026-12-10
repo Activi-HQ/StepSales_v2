@@ -212,9 +212,9 @@ def test_schedules_in_source_match_the_readme() -> None:
     """Der Cron-Ausdruck steht an zwei Stellen: im Quelltext und in der Übersicht des README."""
     readme = N8N_README.read_text(encoding="utf-8")
     scheduled = ac.cron_triggers(FILES)
-    # Heute hat jede der acht Dateien genau einen Zeitplan.
-    assert len(scheduled) == 8
-    assert len({f for f, _ in scheduled}) == 8
+    # Heute hat jede der neun Dateien genau einen Zeitplan.
+    assert len(scheduled) == 9
+    assert len({f for f, _ in scheduled}) == 9
     for filename, cron in scheduled:
         assert f"Cron `{cron}`" in readme, f"{filename}: {cron} fehlt im README"
         assert ac.cron_of(filename) == ac.Schedule.of(cron)
@@ -275,20 +275,28 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("dispatcher.ts", "dial_failed", {"k": 1}, 17),
         ("agent-tools.ts", "log_call_outcome", {}, 5),
         ("agent-tools.ts", "create_offer", {}, 9),
-        ("agent-tools.ts", "send_followup", {}, 12),
+        ("agent-tools.ts", "send_followup", {}, 14),  # darin „Mail senden“ mit 8
         ("agent-tools.ts", "send_payment_link_failed", {}, 13),
-        ("mail-senden.ts", "sent", {}, 6),
+        ("mail-senden.ts", "sent", {}, 8),  # seit #231 mit „Find offer“ und „Find action“
         ("inbound.ts", "lookup_known", {}, 9),
         ("alert.ts", "quiet", {}, 4),
         ("alert.ts", "alert", {"d": 3, "a": 5}, 12),
         ("ergebnisabgleich.ts", "quiet", {}, 5),
         ("nach-zahlung.ts", "quiet", {}, 6),
-        ("nach-zahlung.ts", "new_customer", {"n": 2}, 26),
+        ("nach-zahlung.ts", "new_customer", {"n": 2}, 30),  # zwei Mails mit je 8
         ("zahlung.ts", "invoice", {}, 9),
         ("zahlung.ts", "webhook_paid", {}, 4),
-        ("tagesbericht.ts", "report", {"pc": 4}, 8),
+        # seit #223 mit fünf weiteren Lese-Nodes (Kampagnen, Leitfäden, Aktionen, Leads, Angebote)
+        ("tagesbericht.ts", "report", {}, 11),  # mit „Find placeholder packages“
+        ("tagesbericht.ts", "report", {"pc": 4}, 14),
+        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3}, 16),
+        ("tagesbericht.ts", "report_notice", {"m": 4}, 15),
         ("livekit-ereignisse.ts", "result_known", {}, 2),
         ("leads-aus-firmen.ts", "build", ac.EXAMPLE_VARS["leads-aus-firmen.ts"], 64),
+        ("kampagnen-import.ts", "check", {}, 4),  # „nur prüfen“ liest vier Tabellen
+        ("kampagnen-import.ts", "create", {"lf": 1, "ak": 1}, 10),
+        ("kampagnen-import.ts", "create", ac.EXAMPLE_VARS["kampagnen-import.ts"], 58),
+        ("kampagnen-import.ts", "add", {"lf": 2, "ak": 0}, 10),
     ],
 )
 def test_requests_per_path(filename: str, path: str, values: dict[str, int], expected: int) -> None:
@@ -377,6 +385,26 @@ def test_fixed_base_without_a_single_call() -> None:
         == 10_560
     )
     assert sum(today.values()) < sum(off.values()) < sum(on.values()) < ac.MONTHLY_LIMIT
+
+
+def test_proposal_workflow_is_counted_but_not_yet_in_the_sums() -> None:
+    """„Vorschlag umsetzen“ (#205) gibt es nur als Quelltext. Die Zahlen stehen unter „Offen“."""
+    a = ac.Assumptions()
+    runs = ac._monthly("vorschlag-umsetzen.ts", a)
+    assert runs == 11 * 22
+    assert runs * ac.requests("vorschlag-umsetzen.ts", "idle") == 242
+    assert runs * ac.requests("vorschlag-umsetzen.ts", "waiting") == 968
+    assert ac.requests("vorschlag-umsetzen.ts", "apply") == 8
+    # Die Zahlen stehen in genau einer Zeile unter „Offen“, mit ihrer Rechnung.
+    rows = [
+        line
+        for line in ac.DOC.read_text(encoding="utf-8").splitlines()
+        if line.startswith("| „Vorschlag umsetzen“ in den Summen (#205) |")
+    ]
+    assert len(rows) == 1
+    assert "242 Anfragen im Monat ohne offene Vorschläge (11 × 22 × 1)" in rows[0]
+    assert "höchstens 968" in rows[0] and "(11 × 22 × 4)" in rows[0]
+    assert not any("Vorschlag" in key for key in ac.fixed_base(a, "on"))
 
 
 def test_projection_adds_up_per_attempt() -> None:

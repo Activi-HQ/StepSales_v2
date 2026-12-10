@@ -159,7 +159,11 @@ function detectLanguage(text) {
     if (de.includes(w)) deHits += 1;
     if (EN_WORDS.includes(w)) enHits += 1;
   }
-  if (/[äöüß]/i.test(String(text)) || /\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
+  // #299 (Entscheidung Adel, A): ein Umlaut zählt nur einfach; ein deutscher Ortsname macht eine englische Anzeige nicht deutsch.
+  if (/\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
+  // Ein Umlaut verstärkt nur ein vorhandenes deutsches Signal (Wörter, (m/w/d)); allein entscheidet er nichts,
+  // weil ein deutscher Ortsname auch in englischen Anzeigen steht (#299, Graphify #318).
+  if (deHits > 0 && /[äöüß]/i.test(String(text))) deHits += 1;
   if (deHits === 0 && enHits === 0) return '';
   return deHits >= enHits ? 'de' : 'en';
 }
@@ -225,10 +229,10 @@ function normalizePosting(item, ctx) {
 // flagged needs_review and linked to the candidate.
 function groupCompanies(postings, existing) {
   const companies = [];
-  const byDomain = {};
-  const byKeyPlz = {};
-  const byPhone = {};
-  const byKey = {};
+  const byDomain = Object.create(null);
+  const byKeyPlz = Object.create(null);
+  const byPhone = Object.create(null);
+  const byKey = Object.create(null);
   const index = (c) => {
     if (c.website_domain && c.website_domain_source !== 'email') byDomain[c.website_domain] = c;
     if (c.company_key && c.postal_code) byKeyPlz[c.company_key + '|' + c.postal_code] = c;
@@ -327,14 +331,14 @@ function extractSignals(postings, opts) {
   const add = (id, kind, list) => { if (list.length) out.push({ id, kind, evidence: ev(list) }); };
 
   add('active_recruiting', 'fact', live);
-  const byTitle = {};
+  const byTitle = Object.create(null);
   for (const p of live) { const k = titleKey(p.title); if (k) (byTitle[k] = byTitle[k] || []).push(p); }
   if (Object.keys(byTitle).length >= 2) add('multiple_openings', 'fact', Object.values(byTitle).map((l) => l[0]));
-  const bySource = {};
+  const bySource = Object.create(null);
   for (const p of ps) (bySource[p.source] = bySource[p.source] || []).push(p);
   if (Object.keys(bySource).length >= 2) add('multi_platform', 'fact', Object.values(bySource).map((l) => l[0]));
 
-  const allByTitle = {};
+  const allByTitle = Object.create(null);
   for (const p of ps) { const k = titleKey(p.title); if (k) (allByTitle[k] = allByTitle[k] || []).push(p); }
   const recurring = [];
   for (const list of Object.values(allByTitle)) {
@@ -1196,7 +1200,7 @@ const pick = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const cfg = $('Einstellungen').first().json;
-const known = {};
+const known = Object.create(null);
 $('Einstellungen').all().forEach((i) => { known[i.json.act_id] = i.json.source; });
 // The Apify node may return one item per run or one item with the list; accept both.
 const runs = [];
@@ -1292,7 +1296,7 @@ const eintraege = $('Einträge lesen').all();
 // so stop instead of filling only a part. Counted per dataset when n8n tells which dataset an item
 // came from, otherwise over all items.
 const LIMIT = Number(cfg.eintraege_limit) > 0 ? Number(cfg.eintraege_limit) : 1000;
-const jeDatensatz = {};
+const jeDatensatz = Object.create(null);
 let zugeordnet = true;
 eintraege.forEach((item) => {
   const pi = Array.isArray(item.pairedItem) ? item.pairedItem[0] : item.pairedItem;

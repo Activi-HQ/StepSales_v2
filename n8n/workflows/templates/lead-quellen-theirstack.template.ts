@@ -158,7 +158,7 @@ const einst = $('Einstellungen').first().json;
 const planned = $('Töpfe planen').all().map((i) => i.json);
 const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
 const errText = (o) => String((o.error && (o.error.message || o.error.description)) || o.error || 'keine Zahl').slice(0, 200);
-const counts = {};
+const counts = Object.create(null);
 const errors = (planned[0] && planned[0].plan_errors || []).slice();
 let countCost = 0;
 $('Zählen').all().forEach((item) => {
@@ -180,7 +180,7 @@ const alloc = theirStackBudget(pots, counts, { budget: budget, receivers: CFG.um
 alloc.errors.forEach((e) => { if (!(e.key in counts) && !errors.some((x) => x.indexOf('Zählung ' + e.key + ':') === 0)) errors.push(e.key + ': ' + e.error); });
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const known = $('Stellenanzeigen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => r['Quell-ID']).filter(Boolean);
-const byKey = {};
+const byKey = Object.create(null);
 pots.forEach((p) => { byKey[p.key] = p; });
 const requests = [];
 let unsafe = 0;
@@ -266,16 +266,16 @@ const build = node({
 const BLOCKLIST = __BLOCKLIST__;
 const sum = $('Budget verteilen').first().json;
 const reqs = $('Budget verteilen').all().map((i) => i.json).filter((j) => j._op === 'read');
-const planned = {};
+const planned = Object.create(null);
 $('Töpfe planen').all().forEach((i) => { planned[i.json.pot.key] = i.json.pot; });
 const nowIso = DateTime.now().toISO();
 const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
 const runId = (key) => planned[key].fundort + ':' + sum.run + '-' + planned[key].campaign_key + '-' + planned[key].age_from + '-' + planned[key].age_to;
-const pots = {};
+const pots = Object.create(null);
 sum.toepfe.forEach((t) => { pots[t.key] = Object.assign({}, t, { run_id: runId(t.key), fundort: planned[t.key].fundort, campaign_id: planned[t.key].campaign_id, gelesen: 0, gueltig: 0, errors: [] }); });
 const postings = [];
-const extras = {};
-const raw = {};
+const extras = Object.create(null);
+const raw = Object.create(null);
 const seen = new Set();
 $('Anzeigen lesen').all().forEach((item) => {
   const rq = reqs[idxOf(item.pairedItem)];
@@ -312,10 +312,10 @@ const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', website_domain_source: r['Website-Domain Quelle'] || '', street: r['Straße'] || '', company_address_text: r['Firmenadresse (Quelle)'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
 // What an earlier run excluded stays excluded: the update replaces the whole field, and an
 // exclusion that only one supplier knows (TheirStack: recruiting agency) must survive the next run.
-const knownEx = {};
+const knownEx = Object.create(null);
 $('Firmen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r.id) knownEx[r.id] = arr(r['Ausschlüsse']).map(cleanText).filter(Boolean); });
 const valid = postings.filter((p) => !p.errors.length);
-const byKey = {};
+const byKey = Object.create(null);
 valid.forEach((p) => { byKey[p.source + ':' + p.source_posting_id] = p; });
 const companies = groupCompanies(valid, existing).map((c) => {
   const ps = c.postings.map((k) => byKey[k]).filter(Boolean).map((p) => Object.assign({}, p, { last_seen_at: p.fetched_at }));
@@ -486,9 +486,9 @@ const postingRows = node({
       jsCode: `const b = $('Aufbereiten').first().json;
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const firmen = $('Firmen neu lesen').all().map((i) => flat(i.json)).filter((r) => r.id);
-const runIds = {};
+const runIds = Object.create(null);
 $('Quell-Läufe speichern').all().map((i) => flat(i.json)).forEach((r) => { if (r.id && r['Lauf-ID']) runIds[r['Lauf-ID']] = r.id; });
-const firmaFor = {};
+const firmaFor = Object.create(null);
 b.companies.forEach((c) => {
   let f = c.id ? firmen.find((x) => x.id === c.id) : null;
   // An e-mail-derived domain is not a company key: one recruiter address can stand for several companies.
@@ -561,7 +561,7 @@ const attachRows = node({
       jsCode: `const b = $('Aufbereiten').first().json;
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 // The upload adds a file; an ad that already has its dataset gets no second one.
-const has = {};
+const has = Object.create(null);
 $('Stellenanzeigen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r['Anzeigen-Key'] && Array.isArray(r['TheirStack Datensatz']) && r['TheirStack Datensatz'].length) has[r['Anzeigen-Key']] = true; });
 const out = [];
 $('Stellenanzeigen speichern').all().map((i) => flat(i.json)).forEach((r) => {

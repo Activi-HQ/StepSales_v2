@@ -19,8 +19,10 @@
 | Fehlanruf, falsche Zahlung, Datenpanne | [`incident.md`](../runbooks/incident.md), dazu [`SECURITY.md`](../../SECURITY.md) |
 | Dashboard deployen, Zugang ändern, Störung, Live-Karten | [`dashboard.md`](../runbooks/dashboard.md) |
 | Stripe im Testmodus einrichten und prüfen | [`stripe-test.md`](../runbooks/stripe-test.md) |
-| Kampagnen im Airtable-Interface pflegen | `docs/runbooks/kampagnen-verwaltung.md` (seit PR #291, nach Commit `cb51c8f` auf `main`) |
-| Workflow nach n8n übernehmen, aktivieren, zurücknehmen | [`n8n/workflows/README.md`](../../n8n/workflows/README.md); ein eigenes Runbook dafür gibt es nicht |
+| Kampagnen im Airtable-Interface pflegen | [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md) (seit PR #291, nach Commit `cb51c8f` auf `main`) |
+| Workflow nach n8n übernehmen, aktivieren, zurücknehmen | [`n8n/workflows/README.md`](../../n8n/workflows/README.md); ein eigenes Runbook für die Übernahme gibt es nicht |
+| Stand in n8n nur lesend mit dem Quelltext vergleichen (vor und nach einer Übernahme, vor dem Veröffentlichen oder Archivieren) | [`n8n-abgleich.md`](../runbooks/n8n-abgleich.md) (seit PR #301, #283) |
+| Airtable-API-Verbrauch je Workflow, Hochrechnung, Monatsstand ablesen | [`airtable-api-verbrauch.md`](../runbooks/airtable-api-verbrauch.md) (seit PR #303, #226) |
 | Prompt oder Agent-Einstellungen ändern und testen | [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md), [`docs/testing/COACH.md`](../testing/COACH.md) |
 
 Kampagnen-Betrieb und Notfall: [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md). Backup und Wiederherstellung: [`backup-wiederherstellung.md`](../runbooks/backup-wiederherstellung.md). Beide kamen mit #227 nach Commit `cb51c8f` dazu; die Probe der Wiederherstellung ist dort noch offen.
@@ -58,7 +60,7 @@ Die vollständige Liste: [`kill-switch.md`](../runbooks/kill-switch.md), „Was 
 
 ### Freigaben
 
-Ohne „bestätige“ des Owners nie: Deploy auf LiveKit Cloud, Deploy des Dashboards, Aktivieren eines n8n-Workflows, echte Anrufe an externe Nummern, Stripe-Live-Modus, Schreiben in die Produktions-Base, Löschen von Daten, Force-Push ([`AGENTS.md`](../../AGENTS.md) §4).
+Ohne „bestätige“ des Owners oder von Adel nie: Deploy auf LiveKit Cloud, Deploy des Dashboards, Aktivieren eines n8n-Workflows, echte Anrufe an externe Nummern, Stripe-Live-Modus, Schreiben in die Produktions-Base, Löschen von Daten, Force-Push ([`AGENTS.md`](../../AGENTS.md) §4).
 
 Jede Übernahme nach n8n wird in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) protokolliert: was, wann, mit welcher Freigabe, wie geprüft, was nicht geprüft, Rückweg. Laut dieser README bewahrt n8n alte Versionen nicht dauerhaft auf; der sichere Rückweg ist der Quelltext im Repo.
 
@@ -156,4 +158,4 @@ Hinweis zu Schritt 7: Die Liste „Aktivierung“ in der README nennt „Agent-T
 
 Die vier Pflichtprüfungen vor einem Merge in `main` heißen in GitHub: „Secret-Scan (gitleaks)“, „Abhängigkeiten (pip-audit, npm audit)“, „Code-Prüfung (ruff, Regelgruppe S)“ und „Tests und ruff (agent, n8n-Code-Nodes)“ ([`SECURITY.md`](../../SECURITY.md)). Die Workflows dazu liegen in [`.github/workflows/`](../../.github/workflows/).
 
-Was die Tests **nicht** prüfen: n8n, Airtable und LiveKit selbst. Sie prüfen den Quelltext mit fiktiven Daten. Ob ein Workflow in n8n dem Quelltext entspricht, zeigt nur ein Vergleich in n8n (#283).
+Was die Tests **nicht** prüfen: n8n, Airtable und LiveKit selbst. Sie prüfen den Quelltext mit fiktiven Daten. Ob ein Workflow in n8n dem Quelltext entspricht, zeigt nur ein Vergleich mit dem Stand in n8n: [`n8n-abgleich.md`](../runbooks/n8n-abgleich.md) (#283; Ergebnis vom 2026-12-10 in [`n8n/workflows/README.md`](../../n8n/workflows/README.md)).

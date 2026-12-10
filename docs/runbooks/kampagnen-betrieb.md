@@ -54,7 +54,7 @@ Der Quelltext fragt an allen Stellen nur: Ist der Status `Aktiv`, oder ist er `T
 
 Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 164); „Kampagnen lesen“ ebenso ([`leads-aus-firmen.ts`](../../n8n/workflows/src/leads-aus-firmen.ts) Z. 1025); Inbound gibt ohne laufende Kampagne `null` zurück ([`inbound.ts`](../../n8n/workflows/src/inbound.ts), `campaignFor`, Z. 96).
 
-**`Pausiert` und `Beendet` unterscheidet der Quelltext nicht.** Kein Workflow liest einen der beiden Werte. Der Unterschied ist nur eine Auskunft für Menschen. Kein Workflow schreibt in `Kampagnen`, `Leitfäden`, `Aktionen` oder `Lead-Regeln`: Ein Status ändert sich nie von selbst, auch nicht nach `Ende`.
+**`Pausiert` und `Beendet` unterscheidet der Quelltext nicht.** Kein Workflow liest einen der beiden Werte. Der Unterschied ist nur eine Auskunft für Menschen. Kein Workflow schreibt in `Kampagnen`, `Leitfäden`, `Aktionen` oder `Lead-Regeln`: Ein Status ändert sich nie von selbst, auch nicht nach `Ende`. Einzige Ausnahme im Quelltext seit #245: Der Kampagnen-Import legt neue Datensätze als Entwurf an (Abschnitt 3.1a); einen Status ändert auch er nie.
 
 ### 1.3 Was beim Pausieren oder Beenden passiert
 
@@ -79,6 +79,24 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 | Rabatt einer Aktion | Ab dem nächsten Aufruf von `create_offer` oder `kanaele_empfehlen`, auch in einem laufenden Gespräch | `agent-tools.ts`, „Offer: find actions“ Z. 349, „Channels: find actions“ Z. 1209 |
 | Leitfaden in einem laufenden Gespräch | Gar nicht mehr | ADR-0028 |
 
+### 1.5 Hinweise je Kampagne im Tagesbericht (#223)
+
+**Nur Quelltext, noch nicht in n8n** (README, „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“). Nach der Übernahme zeigt der Tagesbericht (Mo bis Fr, 07:30 Uhr) je laufender Kampagne Zustand, wählbare Leads und die Zahlen des Vortags. Für Kampagnen, die für echte Leads laufen, gibt es fünf Hinweise:
+
+| Hinweis | Bedeutung | Was tun |
+| --- | --- | --- |
+| Kampagne endet bald | `Ende` liegt in höchstens `Config.kampagne_ende_warn_tage` Tagen (Vorgabe 7) | `Ende` verlängern oder das Ende vorbereiten (Abschnitt 3.6) |
+| Aktion läuft aus | `Gültig bis` einer aktiven Aktion liegt in höchstens `Config.aktion_ende_warn_tage` Tagen (Vorgabe 7) | Aktion verlängern oder auslaufen lassen (Abschnitt 3.7). Nach dem Ende gibt es zu ihren Angeboten keine Follow-ups mehr (README, „Mail-Vorlagen und Follow-ups je Kampagne“, #231; ebenfalls nur Quelltext) |
+| Kampagne ohne wählbare Leads | Die Kampagne läuft, aber kein echter Lead ist wählbar | Leads nachladen oder die Kampagne pausieren |
+| Leitfaden fehlt | Die Kampagne läuft, aber es gibt keinen gültigen Leitfaden im Status `Aktiv`, oder ein Teil der wählbaren Leads hat keinen. Diese Leads wählt der Dispatcher nicht (Abschnitt 1.1) | Leitfaden nach Abschnitt 3.8 prüfen: Status, Pflichtfelder, Format von `Einwände`, `Version` |
+| Kampagne ungültig | Die Kampagne hat den Status `Aktiv`, aber eine Pflichtangabe fehlt oder ist ungültig: `Kampagnen-ID`, `Kampagne`, `Produkt` oder `Ziel` (Abschnitt 1.1, `campaignOk`). Der Dispatcher wählt keinen ihrer Leads. Im Bericht steht „läuft nicht (Angaben der Kampagne ungültig)“ | Die Angabe korrigieren, die die Meldung nennt: `Kampagnen-ID` aus Großbuchstaben, Ziffern und Unterstrich (3 bis 40 Zeichen), `Kampagne` höchstens 120 Zeichen, `Produkt` vorhanden und höchstens 600 Zeichen, `Ziel` höchstens 600 Zeichen |
+
+- Jeder Hinweis steht einmal im `Fehler-Log` und jeden Werktag im Bericht, solange er gilt. „Leitfaden fehlt“ und „Kampagne ungültig“ haben die Stufe `error` und kommen deshalb zusätzlich einmal über „Alert“. Die Stufen und die 7 Tage sind ein Vorschlag (README, „Offen“).
+- Ist der Anlass behoben, im `Fehler-Log` `Erledigt` setzen. Der Eintrag verschwindet nicht von selbst. Tritt derselbe Zustand später wieder auf und der alte Eintrag ist noch offen, kommt **kein** neuer Eintrag.
+- Der Hinweis kommt höchstens einen Werktag nach dem Ereignis, nicht sofort.
+- **Testbetrieb:** Ist `Config.test_mode` nicht `false`, hat ein aktives Paket `Platzhalter` oder fehlt `Config.anzeigenummer`, steht im Bericht „Testbetrieb: gewählt werden nur Test-Leads“ mit dem Grund, und echte Leads sind als „im Testbetrieb nicht gewählt“ ausgewiesen. Steht dort „Testbetrieb unklar“, waren die Pakete nicht lesbar: im Dashboard nachsehen. Der Testbetrieb allein löst keinen Hinweis aus.
+- Nicht gemeldet wird: ein erreichtes `Tageslimit Anrufe`, Scraping-Limit und Kostendeckel (#217, #233).
+
 ## 2. Wer darf was
 
 | Regel | Quelle |
@@ -90,6 +108,8 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 | Echte Anrufe an externe Nummern nur nach „bestätige“ | `AGENTS.md` §4 |
 
 Ob Adel einen Kampagnen-Schritt ohne „bestätige“ von Denis auslösen darf, steht nirgends. In der Tabelle unten heißt das „nicht geregelt“ und steht als Frage 1 in Abschnitt 5.
+
+Nachtrag 2026-12-10: Ein „bestätige“ von Adel gilt wie das von Denis (`AGENTS.md` §4; Entscheidung Denis, Chat, 2026-12-10, 21:29 Uhr). Wo dieses Runbook ein „bestätige“ von Denis verlangt, genügt das von Adel.
 
 ## 3. Abläufe
 
@@ -108,13 +128,35 @@ Die Klicks stehen in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md), Absch
 
 ### 3.1 Kampagne anlegen
 
-1. Fragen der Aufnahme beantworten: [`docs/kampagnen/AUFNAHME.md`](../kampagnen/AUFNAHME.md), am einfachsten mit dem Skill `stepsales-neue-kampagne`. Den Import der Datei gibt es noch nicht (#245). Angelegt wird von Hand.
+1. Fragen der Aufnahme beantworten: [`docs/kampagnen/AUFNAHME.md`](../kampagnen/AUFNAHME.md), am einfachsten mit dem Skill `stepsales-neue-kampagne`. Den Import der Datei gibt es seit dem 2026-12-10 als Quelltext (#245); in n8n ist er nicht angelegt. Bis zur Übernahme wird von Hand angelegt. Was der Import danach tut: Abschnitt 3.1a.
 2. Im Interface die Kampagne im Status `Entwurf` anlegen, dann Leitfaden und Lead-Regel verknüpfen ([`kampagnen-verwaltung.md`](kampagnen-verwaltung.md)).
 3. Eine Kampagne mit offenen Punkten bleibt `Entwurf` (`AUFNAHME.md`, Abschnitt 12).
 
 **Wirkung:** keine. Kein Workflow liest eine Kampagne im Status `Entwurf` (Abschnitt 1.2).
 **Daran erkennt man es:** Der Datensatz steht in der Spalte „Entwurf“. `Läuft gerade` zeigt „nein“.
 **Achtung:** Eine Lead-Regel mit `Aktiv` und `Scraping aktiv` wird beim Abruf auch dann verwendet, wenn die Kampagne `Entwurf` ist (Abschnitt 1.3, letzte Zeilen). Beim Anlegen deshalb `Scraping aktiv` aus lassen, bis der Abruf gewollt ist.
+
+### 3.1a Kampagne aus der Aufnahme-Datei importieren (#245)
+
+**Nur Quelltext. In n8n nicht angelegt, nie gelaufen** ([`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Nur Quelltext: Kampagnen-Import“). Dieser Abschnitt beschreibt, was der Quelltext kann. Vertrag: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md).
+
+| Frage | Antwort aus dem Quelltext | Beleg |
+| --- | --- | --- |
+| Wer darf auslösen | **nicht geregelt.** Technisch jeder, der das Secret des Webhooks hat. Das Secret ist ein eigenes, nicht das der Agents | `kampagnen-import.ts`, Node „Import-Aufruf“; Frage 13 in Abschnitt 5 |
+| Braucht „bestätige“ | Ja für Claude und andere Coding-Agents: Ein Schreiblauf schreibt in die Produktions-Base (`AGENTS.md` §4). „Nur prüfen“ schreibt nichts, liest aber vier Tabellen | `AGENTS.md` §4 |
+| Was passiert ohne Schalter | Nur Prüfung und Vorschau. Geschrieben wird nur mit `nur_pruefen` = `false` | `kampagnen-import-core.js`, `kiRequest` |
+| Was wird angelegt | Kampagne und Leitfäden mit `Status` = `Entwurf`, eine Lead-Regel und Aktionen mit `Aktiv` = aus, `Scraping aktiv` = aus. `Rechtsgrundlage` und `Version` bleiben leer | `kampagnen-import-core.js`, `kiPlan` |
+| Wirkung auf Wählen, Leads, Abruf, Angebote | keine. Dispatcher, „Leads aus Firmen“, TheirStack-Abruf und `create_offer` greifen nichts davon auf | Abschnitt 1.2; `agent/tests/test_n8n_kampagnen_import.py`, Tests unter „Der Import aktiviert nichts“ |
+| Kampagnen-ID gibt es schon | Ohne Wahl wird nichts geschrieben. Mit `fehlendes_ergaenzen` nur Fehlendes anlegen und leere Felder füllen. Status nicht `Entwurf`: nie | `kiDecide` |
+| Woran man es erkennt | Fehler-Log: `Kampagnen-Import: <Kampagnen-ID> angelegt (Entwurf)`; an der Kampagne die Notiz `Import abgeschlossen: …` | `kiLogRow`, `kiDecide` |
+
+**Anders als beim Anlegen von Hand:** Die Lead-Regel kommt mit `Aktiv` = aus an. Die Achtung aus 3.1 (Abruf trotz „Entwurf“) trifft eine importierte Regel deshalb erst, wenn ein Mensch `Aktiv` und `Scraping aktiv` einschaltet.
+
+**Pflicht: nur ein Lauf zugleich.** Zwei gleichzeitige Schreibläufe können dieselbe Kampagne oder dieselben Leitfäden, Lead-Regeln und Aktionen doppelt anlegen: Beide lesen den Bestand, bevor einer schreibt, und Airtable kennt kein eindeutiges Feld. Der Quelltext verhindert das nicht. Beim Anlegen in n8n prüfen, ob sich der Workflow auf einen Lauf zugleich begrenzen lässt. **Zu prüfen, nicht belegt:** Die n8n-Doku „Concurrency control“ (gelesen 2026-12-10) nennt nur eine Grenze für die ganze Instanz (`N8N_CONCURRENCY_PRODUCTION_LIMIT`, gilt für alle Läufe aus Webhooks und Triggern, Vorgabe aus) und keine Einstellung je Workflow; die Grenze der Instanz würde auch Agent-Tools und Inbound bremsen und ist deshalb kein Ersatz. Solange es keine technische Sperre gibt: Den Import löst immer nur eine Person aus und wartet die Antwort ab; ein Aufrufer in #220 oder #221 sperrt seinen Knopf, bis die Antwort da ist. Doppelte Datensätze erkennt man daran, dass der nächste Aufruf `kampagnen_id_nicht_eindeutig` meldet. Schritte der Übernahme: [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Nur Quelltext: Kampagnen-Import“.
+
+**Nach dem Import von Hand, bevor getestet werden kann:** `Kampagnen.Rechtsgrundlage` setzen, je Leitfaden `Version` eintragen, Lead-Regel und Aktionen einschalten. Dann weiter mit 3.2.
+
+**Wenn der Import mittendrin stehen bleibt:** Die Antwort hat Status 500 und nennt unter `geschrieben` die Datensatz-IDs. Im Fehler-Log steht `Kampagnen-Import: <Kampagnen-ID> UNVOLLSTÄNDIG, Schritt <schritt>` (Stufe `error`, kommt als Alert). An der Kampagne steht die Notiz `Import unvollständig: …`. Alles Angelegte ist ohne Wirkung. Dann entweder denselben Aufruf mit `bei_vorhandener_kampagne` = `fehlendes_ergaenzen` wiederholen oder die genannten Datensätze in Airtable von Hand löschen. Der Import löscht nichts; Löschen in der Produktions-Base braucht für Claude ein „bestätige“.
 
 ### 3.2 Kampagne testen
 
@@ -281,8 +323,10 @@ Der Quelltext und die Doku auf `main` beantworten diese Punkte nicht. Hier ist n
 7. **Aktionen gelten im Angebot auch bei pausierter Kampagne.** Gewollt?
 8. **Ein laufender Dispatcher-Lauf liest den Status der Kampagne nicht noch einmal,** nur `dial_enabled`. Reicht das?
 9. **Freigabe eines Leitfadens:** Reichen die Felder `Freigegeben am` und `Freigegeben von`, oder braucht der Wechsel auf `Aktiv` das Wort „bestätige“? `CHANGE-RULES.md` Regel 6 spricht nur vom Deploy.
-10. **Keine Meldung bei ungültigem Leitfaden:** Er wird still übergangen (README, „Kampagnen im Dispatcher“). Soll es eine Meldung geben?
+10. **Keine Meldung bei ungültigem Leitfaden:** Er wird still übergangen (README, „Kampagnen im Dispatcher“). Soll es eine Meldung geben? Stand #223 (Quelltext, noch nicht in n8n): Der Tagesbericht meldet „Leitfaden fehlt“, sobald eine laufende Kampagne oder ein Teil ihrer wählbaren Leads keinen gültigen Leitfaden hat (Abschnitt 1.5). Ungültige Angaben der Kampagne selbst meldet er als „Kampagne ungültig“. Offen bleibt, ob einmal je Werktag reicht.
 11. **Der Abruf prüft den Status der Kampagne nicht.** Soll eine Lead-Regel einer Kampagne im Status `Entwurf`, `Pausiert` oder `Beendet` weiter abgerufen werden?
 12. **Wer setzt `Beendet`, wenn `Ende` vorbei ist?** Kein Workflow schreibt in `Kampagnen`.
+13. **Kampagnen-Import (#245): Wer darf ihn auslösen, und wo liegt die Aufnahme-Datei?** Der Quelltext prüft nur das Secret des Webhooks und hält fest, wen der Aufrufer als Auslöser nennt. Die Datei legt er nirgends ab; im Protokoll stehen Name und Fingerabdruck.
+14. **Kampagnen-Import: Was darf ein zweiter Lauf mit derselben Kampagnen-ID ändern?** Gebaut ist nur „Fehlendes ergänzen“ für eine Kampagne im Status `Entwurf` (Abschnitt 3.1a). Überschreiben oder Ersetzen von Leitfäden und Aktionen gibt es nicht.
 
 Dazu die offenen Punkte aus [ADR-0028](../adr/0028-kampagnen-modell.md), Abschnitt „Offen“ (#229).
