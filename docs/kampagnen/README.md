@@ -14,6 +14,7 @@ StepSales ist das ganze System. Eine Kampagne ist darin ein Verkaufsprojekt mit 
 | [`kampagne.schema.json`](kampagne.schema.json) | Schema, gegen das eine ausgefüllte Datei geprüft wird. |
 | [`../../.claude/skills/stepsales-neue-kampagne/SKILL.md`](../../.claude/skills/stepsales-neue-kampagne/SKILL.md) | Der Skill: führt durch die Fragen und erzeugt die Datei. |
 | [`../../agent/tests/test_kampagne_vorlage.py`](../../agent/tests/test_kampagne_vorlage.py) | Test: Die Vorlage erfüllt das Schema; das Schema lehnt Gefährliches ab. |
+| [`PAKETE-PLAN.md`](PAKETE-PLAN.md) | Plan für die Pakete für AI-Agents (#239): Bestand, Inhalt, Format je Plattform, Varianten, offene Entscheidungen. Nichts davon ist gebaut. |
 
 ## Der Skill „stepsales-neue-kampagne“
 
@@ -39,7 +40,7 @@ StepSales ist das ganze System. Eine Kampagne ist darin ein Verkaufsprojekt mit 
 | ChatGPT und Codex | geplant: #241 |
 | Hermes | geplant: #242 |
 
-Der Plan für die Pakete (ein Inhalt, drei Verpackungen) steht in #239. Bis dahin gilt: Die Fassung im Repo ist die Quelle. Wer die Fassung in der Claude-App ändert, zieht das Repo per PR nach, und umgekehrt.
+Der Plan für die Pakete (ein Inhalt, drei Verpackungen) steht in [`PAKETE-PLAN.md`](PAKETE-PLAN.md) (#239); die Entscheidungen darin sind offen. Bis dahin gilt: Die Fassung im Repo ist die Quelle. Wer die Fassung in der Claude-App ändert, zieht das Repo per PR nach, und umgekehrt.
 
 ### So wird er benutzt
 
