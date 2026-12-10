@@ -782,7 +782,7 @@ Annahme, nicht entschieden: `needs_review` statt Ausschluss. Bekannte Grenze: `c
 
 ## Quelltext weiter als n8n: Entscheidung der Prüfung (2026-12-10, #288)
 
-**Nur Quelltext. In n8n ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.10`, die Eligibility-Regeln auf `2026-12-10.4`. In Airtable sind fünf Felder an `Leads` angelegt (`airtable/schema.md`, Abschnitt „Leads in der Prüfung“). Die Übernahme nach n8n braucht ein eigenes „bestätige“.
+**Nur Quelltext. In n8n ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.11`, die Eligibility-Regeln auf `2026-12-10.4`. In Airtable sind fünf Felder an `Leads` angelegt (`airtable/schema.md`, Abschnitt „Leads in der Prüfung“). Die Übernahme nach n8n braucht ein eigenes „bestätige“.
 
 Was neu ist:
 
@@ -791,7 +791,9 @@ Was neu ist:
 - „Leads lesen“ in „Leads aus Firmen“ liest zusätzlich `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung`, `Prüfung am` und `Prüfung Gründe` (Vorlage `templates/leads-aus-firmen.template.ts`). Fehlt eines davon in der Feldliste, wirkt die Regel nicht.
 - Ein freigegebener Lead trägt in `Eligibility Gründe` den Text `review_approved: <Gründe>`.
 
-Folgen bis zur Übernahme: „Leads aus Firmen“ ist manuell und inaktiv (gelesen am 2026-12-10, 15:02 Uhr). Startet jemand den Workflow mit der alten Fassung, schreibt er einen freigegebenen Lead wieder auf `needs_review`. `Wählbar` bleibt dann an; der Dispatcher wählt den Lead trotzdem nicht, weil er `eligible` verlangt. Nach der Übernahme stellt der nächste Lauf die Freigabe wieder her (Test `test_approval_older_than_the_last_run_without_recorded_reasons_still_counts`).
+Folgen bis zur Übernahme: „Leads aus Firmen“ ist manuell und inaktiv (gelesen am 2026-12-10, 15:02 Uhr). Startet jemand den Workflow mit der alten Fassung, schreibt er einen freigegebenen Lead wieder auf `needs_review`. `Wählbar` bleibt dann an; der Dispatcher wählt den Lead trotzdem nicht, weil er `eligible` verlangt. Eine solche Freigabe zählt auch nach der Übernahme nicht mehr, weil seit dem Klick schon ein Lauf lief und nichts festgehalten ist: Der Lead geht zurück in die Prüfung, die Entscheidung wird geleert, ein Mensch klickt neu (fail-closed, Graphify P1 an PR #293).
+
+Weitere Regeln seit `2026-12-10.11`: Verschwindet ein freigegebener Grund, wird er aus `Prüfung Gründe` gestrichen; kommt er wieder, braucht es einen neuen Klick. Bekannte Grenze: Ändert jemand die Entscheidung, während „Leads aus Firmen“ läuft, kann der Lauf die Änderung überschreiben. Der Workflow läuft von Hand; nicht starten, solange jemand prüft.
 
 Tests: `agent/tests/test_lead_review_decision.py`.
 

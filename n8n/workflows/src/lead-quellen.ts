@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.10';
+const LEAD_CORE_VERSION = '2026-12-10.11';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -498,9 +498,10 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
 // Returns { status, reasons, legal_basis, fields }; fields are extra columns for the update.
 // - abgelehnt: blocked for as long as the decision stands.
 // - freigegeben: lifts needs_review for the reasons the human saw, never a block. A decision made after
-//   the last run covers the reasons shown then ('Eligibility Gründe'); they are recorded in 'Prüfung Gründe'.
-//   A reason that is not covered sends the lead back to review and clears the decision, so the next
-//   click counts as a new one.
+//   the last run covers the reasons shown then ('Eligibility Gründe'); they are recorded in 'Prüfung Gründe'
+//   and shrink to what still applies. A reason that is not covered sends the lead back to review and
+//   clears the decision, so the next click counts as a new one.
+//   Known limit: a click made while a run is in flight can be overwritten by that run's update.
 // Wählbar is never touched here.
 function applyReviewDecision(elig, existing) {
   const ex = existing || {};
@@ -516,9 +517,16 @@ function applyReviewDecision(elig, existing) {
     out.legal_basis = '';
     return out;
   }
-  if (decision !== 'freigegeben' || elig.status !== 'needs_review') return out;
+  if (decision !== 'freigegeben') return out;
   const lines = (v) => String(v == null ? '' : v).split('\\n').map(cleanText).filter(Boolean);
   const recorded = lines(ex['Prüfung Gründe']);
+  // No review reason left: the snapshot is dropped, so a reason that returns later needs a new click
+  // (Graphify, PR #293). The decision itself stays as the record of who approved.
+  if (elig.status === 'eligible') {
+    if (recorded.length) out.fields['Prüfung Gründe'] = '';
+    return out;
+  }
+  if (elig.status !== 'needs_review') return out;
   // 'review_approved: a, b' (written below) lists the reasons of an earlier approval; other review_ lines are markers.
   const shown = [];
   for (const line of lines(ex['Eligibility Gründe'])) {
@@ -528,8 +536,10 @@ function applyReviewDecision(elig, existing) {
   const decidedAt = Date.parse(ex['Prüfung am'] || '');
   const checkedAt = Date.parse(ex['Geprüft am'] || '');
   const fresh = Number.isFinite(decidedAt) && (!Number.isFinite(checkedAt) || decidedAt > checkedAt);
-  // nothing recorded yet (first run with this rule after a click): take what was shown, like a fresh click
-  const covered = fresh || !recorded.length ? shown : recorded;
+  // A click since the last run covers what was shown then. An older click covers only what was recorded
+  // for it; with nothing recorded it covers nothing (fail-closed: the reasons shown now may be newer
+  // than the click, Graphify P1 on PR #293).
+  const covered = fresh ? shown : recorded;
   if (!elig.reasons.every((r) => covered.includes(r))) {
     out.fields['Prüfung Entscheidung'] = null;
     return out;
@@ -537,7 +547,9 @@ function applyReviewDecision(elig, existing) {
   out.status = 'eligible';
   out.legal_basis = LEGAL_BASIS;
   out.reasons = ['review_approved: ' + elig.reasons.join(', ')];
-  if (covered.join('\\n') !== recorded.join('\\n')) out.fields['Prüfung Gründe'] = covered.join('\\n');
+  // keep only what still applies: a reason that went away is no longer covered when it returns
+  const kept = covered.filter((r) => elig.reasons.includes(r));
+  if (kept.join('\\n') !== recorded.join('\\n')) out.fields['Prüfung Gründe'] = kept.join('\\n');
   return out;
 }
 
@@ -1166,7 +1178,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.10';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.11';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,

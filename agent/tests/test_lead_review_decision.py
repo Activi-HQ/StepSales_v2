@@ -131,11 +131,13 @@ def test_second_approval_replaces_the_recorded_reasons() -> None:
     assert set(row["Prüfung Gründe"].split("\n")) == {SIZE, MATCH}
 
 
-def test_approval_older_than_the_last_run_without_recorded_reasons_still_counts() -> None:
-    # Übergang: freigegeben, danach lief noch die alte Fassung ohne diese Regel.
+def test_approval_older_than_the_last_run_without_recorded_reasons_does_not_count() -> None:
+    # Graphify, PR #293 (P1): Seit dem Klick lief schon ein Lauf, festgehalten ist nichts. Was jetzt in
+    # den Gründen steht, kann neuer sein als der Klick. Dann zählt die Freigabe nicht: neu klicken.
     row = update(approved(**{"Prüfung am": BEFORE_LAST_RUN}))
-    assert row["Eligibility Status"] == "eligible"
-    assert row["Prüfung Gründe"] == SIZE
+    assert row["Eligibility Status"] == "needs_review"
+    assert row["Eligibility Gründe"] == SIZE
+    assert row["Prüfung Entscheidung"] is None
 
 
 def test_approval_never_lifts_a_block() -> None:
@@ -163,6 +165,8 @@ def test_approval_is_idle_when_the_rules_pass_anyway() -> None:
     assert row["Eligibility Status"] == "eligible"
     assert row["Eligibility Gründe"] == ""
     assert "Prüfung Entscheidung" not in row
+    # Der Grund ist weg: die Freigabe deckt ihn nicht mehr ab, falls er wiederkommt.
+    assert row["Prüfung Gründe"] == ""
 
 
 def test_the_lead_builder_never_sets_the_dial_switch_on_existing_leads() -> None:
@@ -200,3 +204,33 @@ def test_rejection_marker_only_when_nothing_else_blocks() -> None:
     assert row["Eligibility Status"] == "blocked"
     reasons = row["Eligibility Gründe"].split("\n")
     assert "dnc" in reasons and "review_rejected" not in reasons
+
+
+def test_reason_that_disappeared_and_returns_needs_a_new_click() -> None:
+    # Graphify, PR #293: freigegeben für einen Grund, der Grund verschwindet, kommt später wieder.
+    gone = update(approved(**{"Prüfung am": BEFORE_LAST_RUN, "Prüfung Gründe": SIZE}), ad=SMALL_AD)
+    assert gone["Prüfung Gründe"] == ""
+    back = update(
+        approved(
+            **{
+                "Prüfung am": BEFORE_LAST_RUN,
+                "Prüfung Gründe": gone["Prüfung Gründe"],
+                "Eligibility Status": gone["Eligibility Status"],
+                "Eligibility Gründe": gone["Eligibility Gründe"],
+            }
+        )
+    )
+    assert back["Eligibility Status"] == "needs_review"
+    assert back["Prüfung Entscheidung"] is None
+
+
+def test_recorded_reasons_shrink_to_what_still_applies() -> None:
+    firma = dict(FIRMA, Abgleich="needs_review")
+    both = SIZE + "\n" + MATCH
+    row = update(
+        approved(**{"Prüfung am": BEFORE_LAST_RUN, "Prüfung Gründe": both}),
+        ad=SMALL_AD,
+        firma=firma,
+    )
+    assert row["Eligibility Status"] == "eligible"
+    assert row["Prüfung Gründe"] == MATCH
