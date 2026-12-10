@@ -142,7 +142,10 @@ test('Leitungen: bis max_parallel_hard_limit, darüber abgelehnt; ohne Grenze gi
   assert.equal((await w.post({ action: 'max_parallel_calls', value: 3, confirm: true })).status, 200);
   assert.equal((await w.post({ action: 'max_parallel_calls', value: 4, confirm: true })).status, 422);
   const noLimit = world({ config: [['max_parallel_calls', '1']] });
-  assert.equal((await noLimit.post({ action: 'max_parallel_calls', value: 4, confirm: true })).status, 422);
+  assert.equal((await noLimit.post({ action: 'max_parallel_calls', value: 2, confirm: true })).status, 409);
+  const dupLimit = world({ config: [['max_parallel_calls', '1'], ['max_parallel_hard_limit', '3'], ['max_parallel_hard_limit', '9']] });
+  assert.equal((await dupLimit.post({ action: 'max_parallel_calls', value: 2, confirm: true })).status, 409);
+  assert.equal(noLimit.writes().length + dupLimit.writes().length, 0);
   const high = world({ config: [['max_parallel_calls', '1'], ['max_parallel_hard_limit', '50']] });
   assert.equal((await high.post({ action: 'max_parallel_calls', value: 20, confirm: true })).status, 200);
   assert.equal(w.writes().length, 1);
@@ -174,9 +177,16 @@ test('Schreibfehler: Fehlercode, kein Protokoll; Protokollfehler wird gemeldet',
   assert.equal(response.status, 502);
   assert.equal((await response.json()).code, 'auth');
   assert.equal(w.logs().length, 0);
+  // Protokoll fehlt: Einschalten wird zurückgenommen, Ausschalten bleibt.
   const noLog = world({ failLog: true });
-  const result = await (await noLog.post({ action: 'dial_enabled', value: true, confirm: true })).json();
-  assert.deepEqual([result.changed, result.logged], [true, false]);
+  const on = await noLog.post({ action: 'dial_enabled', value: true, confirm: true });
+  assert.equal(on.status, 502);
+  assert.equal((await on.json()).code, 'log_failed_reverted');
+  assert.deepEqual(noLog.writes().map((c) => c.body.records[0].fields.Wert), ['true', 'false']);
+  const offNoLog = world({ failLog: true, config: [['dial_enabled', 'true']] });
+  const off = await (await offNoLog.post({ action: 'dial_enabled', value: false, confirm: true })).json();
+  assert.deepEqual([off.changed, off.logged], [true, false]);
+  assert.equal(offNoLog.writes().length, 1);
 });
 
 test('Auswahl: Kampagnen und Regeln mit dem Lese-Token, ohne Schreib-Token writable = false', async () => {

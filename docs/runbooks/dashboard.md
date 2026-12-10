@@ -154,11 +154,13 @@ Karte „Steuerung“ oben im Dashboard. Vier Schalter:
 | Schalter | Schreibt | Grenzen |
 | --- | --- | --- |
 | Wählbetrieb | `Config.dial_enabled` (`true`/`false`) | Ob wirklich gewählt wird, entscheidet weiter der Dispatcher (Anrufzeit, `test_mode`, Kampagnen, Reservierung). Der Fehler-Stopp kann jederzeit wieder ausschalten. |
-| Leitungen | `Config.max_parallel_calls` | 0 bis `max_parallel_hard_limit` (ohne Wert 3, nie über 20) |
+| Leitungen | `Config.max_parallel_calls` | 0 bis `max_parallel_hard_limit` (nie über 20). Fehlt die Grenze, steht sie doppelt oder ist sie keine Zahl, wird nichts geschrieben |
 | Kampagne | `Kampagnen.Status` | nur `Aktiv` ↔ `Pausiert`; Entwurf, Test und Beendet bleiben in Airtable |
 | Scraping | `Lead-Regeln.Scraping aktiv` | Einschalten nur bei aktiver Regel. Startet heute keinen Lauf: den Abruf steuert der TheirStack-Workflow (#217, #254) |
 
-Jede Änderung fragt im Browser nach und nennt die Folge. Danach steht im Fehler-Log ein Eintrag (Stufe `info`, Workflow „Voice Control (Dashboard)“, schon als erledigt markiert) mit wer, wann, was, alt und neu. Gleicher Wert: nichts wird geschrieben. Doppelter oder fehlender Config-Schlüssel: nichts wird geschrieben.
+Jede Änderung fragt im Browser nach und nennt die Folge. Danach steht im Fehler-Log ein Eintrag (Stufe `info`, Workflow „Voice Control (Dashboard)“, schon als erledigt markiert) mit wer, wann, was, alt und neu. Gleicher Wert: nichts wird geschrieben (Ausschalten wird immer geschrieben). Doppelter oder fehlender Config-Schlüssel: nichts wird geschrieben. Klappt der Eintrag im Fehler-Log nicht, wird die Änderung zurückgenommen; nur ein Ausschalten des Wählbetriebs bleibt stehen.
+
+Grenze: Airtable kennt kein bedingtes Schreiben. Schalten zwei Personen fast gleichzeitig, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log. Im Zweifel nach dem Ausschalten die Karte neu laden und den Wert prüfen; der Kill-Switch in Airtable bleibt der verbindliche Weg (`docs/runbooks/kill-switch.md`).
 
 Schutz: nur angemeldet (Access und `ALLOWED_EMAILS`), nur `POST` mit JSON vom eigenen Ursprung (gegen Anfragen fremder Seiten mit dem Access-Cookie).
 

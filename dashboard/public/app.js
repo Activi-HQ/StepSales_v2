@@ -477,7 +477,9 @@ async function load() {
 // --- Steuerung (Voice Control, #221) ---------------------------------------
 
 async function sendControl(body, question) {
-  if (!window.confirm(question)) return;
+  if (state.controlBusy || !window.confirm(question)) return;
+  state.controlBusy = true;
+  $('control').querySelectorAll('button, input').forEach((node) => { node.disabled = true; });
   let message;
   try {
     const response = await fetch('/api/control', {
@@ -493,6 +495,7 @@ async function sendControl(body, question) {
     message = t('control.failed', { code: 'network' });
   }
   state.controlMessage = message;
+  state.controlBusy = false;
   await loadControl();
   load();
 }

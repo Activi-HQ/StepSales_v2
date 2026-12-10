@@ -145,8 +145,10 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
         // Ausschalten wird immer geschrieben: ein gleichzeitiges Einschalten darf ein Ausschalten nicht verschlucken.
         if (oldValue === req.value && req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
       } else {
+        // Die Grenze muss eindeutig sein: fehlt der Schlüssel, steht er doppelt oder ist er keine Zahl, wird nicht geschrieben.
         const hard = configValue(rows, 'max_parallel_hard_limit');
-        const limit = hardLimitOf(hard?.value);
+        if (!hard || !/^\d+$/.test(hard.value)) return fail(409, 'hard_limit_unclear');
+        const limit = hardLimitOf(hard.value);
         if (req.value > limit) return fail(422, 'over_hard_limit');
         oldValue = /^\d+$/.test(row.value) ? Number(row.value) : row.value;
         fields = { Wert: String(req.value) };
@@ -191,7 +193,6 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
   }
 
   const newValue = req.value;
-  let logged = true;
   try {
     await w.log({
       Kurztext: `Voice Control: ${label} ${JSON.stringify(oldValue)} → ${JSON.stringify(newValue)}`.slice(0, 250),
@@ -203,7 +204,15 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       'Erledigt von': 'Voice Control',
     });
   } catch {
-    logged = false;
+    // Ohne Protokoll keine Änderung: zurücknehmen. Ausnahme: Ausschalten des Wählbetriebs bleibt (sicherer Zustand).
+    if (req.action === 'dial_enabled' && !req.value) return { ok: true, changed: true, action: req.action, old: oldValue, new: newValue, logged: false };
+    const back = table === TABLES.config ? { Wert: String(oldValue) } : { [Object.keys(fields)[0]]: oldValue };
+    try {
+      await w.patch(table, id, back);
+    } catch {
+      return fail(502, 'log_failed_not_reverted');
+    }
+    return fail(502, 'log_failed_reverted');
   }
-  return { ok: true, changed: true, action: req.action, old: oldValue, new: newValue, logged };
+  return { ok: true, changed: true, action: req.action, old: oldValue, new: newValue, logged: true };
 }

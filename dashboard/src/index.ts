@@ -40,6 +40,8 @@ const BACKOFF_ERROR_MS = 15_000;
 let cache: { raw: Raw; at: number } | null = null;
 let retryNotBefore = 0;
 let lastError: SourceError = { code: '', status: 0 };
+/** Eigene Sperre für die Auswahl der Steuerung, damit ein Fehler dort die Übersicht nicht aufhält. */
+let optionsNotBefore = 0;
 
 /** Fehler als Code; die Oberfläche übersetzt ihn (public/i18n.js, Schlüssel source.*). */
 type SourceError = { code: '' | 'rate_limit' | 'auth' | 'unreachable' | 'error' | 'not_configured'; status: number };
@@ -49,6 +51,7 @@ const LANGS: readonly Lang[] = ['de', 'en', 'bs'];
 export function resetStateForTests(): void {
   cache = null;
   retryNotBefore = 0;
+  optionsNotBefore = 0;
   lastError = NO_ERROR;
   resetLiveForTests();
 }
@@ -120,7 +123,7 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
   if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) return json({ ok: false, code: 'not_configured' }, 503);
   // Dieselbe Sperre wie die Übersicht: nach einem 429 oder Fehler nicht erneut fragen.
   const nowMs = (deps.now ?? (() => new Date()))().getTime();
-  if (nowMs < retryNotBefore) return json({ ok: false, code: lastError.code || 'rate_limit' }, 503);
+  if (nowMs < Math.max(retryNotBefore, optionsNotBefore)) return json({ ok: false, code: 'backoff' }, 503);
   const client = createClient({
     token: env.AIRTABLE_TOKEN, baseId: env.AIRTABLE_BASE_ID, apiUrl: env.AIRTABLE_API_URL,
     spacingMs: SPACING_MS, fetchImpl: deps.fetchImpl, sleep: deps.sleep,
@@ -150,8 +153,9 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
   } catch (error) {
     const status = error instanceof AirtableError ? error.status : -1;
     const code = status === 429 ? 'rate_limit' : 'airtable_error';
-    retryNotBefore = nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
-    lastError = { code: status === 429 ? 'rate_limit' : 'error', status: Math.max(0, status) };
+    optionsNotBefore = nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
+    // Ein 429 sperrt die ganze Base; dann wartet auch die Übersicht.
+    if (status === 429) retryNotBefore = optionsNotBefore;
     return json({ ok: false, code }, 502);
   }
 }
