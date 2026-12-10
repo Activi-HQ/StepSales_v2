@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.4';
+const LEAD_CORE_VERSION = '2026-12-10.5';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -368,7 +368,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-01.1';
+const ELIGIBILITY_RULES_VERSION = '2026-12-10.2';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -418,7 +418,7 @@ function parseSize(hint) {
 
 // Mandatory gate, independent of score. Every failed rule is listed; any error → blocked (fail-closed).
 // lead:    { phone_from_ad, status, next_step, dnc }
-// company: { name, size_hint, exclusions[], match_status ('ok'|'needs_review'), dnc, posting_count }
+// company: { name, size_hint, size_in_text, exclusions[], match_status ('ok'|'needs_review'), dnc, posting_count }
 // postings: RawPostings of this company; signals: from extractSignals; opts: { now }
 function evaluateEligibility(lead, company, postings, signals, opts) {
   const reasons = [];
@@ -441,6 +441,9 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     if (size && (size.max < SIZE_MIN || size.min > SIZE_MAX)) reasons.push('size_out_of_range');
     // ADR-0014: AG/SE/KGaA is a warning signal for large groups; without size a human decides (F2).
     if (!size && /^(AG|SE|KGaA)$/.test(cleanText(c.legal_form || legalForm(c.name)))) { review = true; reviewReasons.push('large_legal_form_unknown_size'); }
+    // #279: the ad text itself states more employees than allowed. The number comes from a text pattern
+    // and may describe the group, so a human decides (never a block). Skipped when the size already blocks.
+    if (typeof c.size_in_text === 'number' && c.size_in_text > SIZE_MAX && !reasons.includes('size_out_of_range')) { review = true; reviewReasons.push('size_in_ad_text_above_max'); }
     if (!ps.length) reasons.push('no_posting');
     if (ps.some((p) => !SOURCES.includes(p.source))) reasons.push('source_not_permitted');
     if (ps.some((p) => p.language !== 'de')) reasons.push('language_not_de');
@@ -489,7 +492,54 @@ function routeStrategy(sources, signals) {
 // indeed: misceres/indeed-scraper – DE support NOT confirmed; disabled in config/sources.json.
 
 const PHONE_IN_TEXT = /(?:\\+49|0049|\\b0)[\\s\\-\\/()]*[1-9](?:[\\s\\-\\/()]*\\d){5,13}/g;
-const CONTACT_IN_TEXT = /(?:Ansprechpartner(?:in)?|Kontaktperson|Ihr(?:e)?\\s+Kontakt|Ihr(?:e)?\\s+Ansprechpartner(?:in)?)\\s*[:\\-]?\\s*((?:Frau|Herr)\\s+(?:Dr\\.\\s*)?[A-ZÄÖÜ][a-zäöüß\\-]+(?:\\s+[A-ZÄÖÜ][a-zäöüß\\-]+){0,2})/;
+// ---- #279: contact person and stated company size from the ad text ----
+// Only what the ad itself prints (ADR-0014 F1). Patterns are built from strings so the parts stay
+// readable; measured on the 50 TheirStack ads of 2026-12-09: 0 names before, see PR for after.
+const PHONE_ONE = '(?:\\\\+49|0049|\\\\b0)[\\\\s\\\\-\\\\/()]*[1-9](?:[\\\\s\\\\-\\\\/()]*\\\\d){5,13}';
+const NAME_TOKEN = '[A-ZÄÖÜ][a-zäöüßéèáàóúíñç]+(?:-[A-ZÄÖÜ][a-zäöüßéèáàóúíñç]+)?';
+// "zu", "zur", "vom" are left out on purpose: "Herr Muster zur Verfügung" is not a name.
+const NAME_PARTICLE = '(?:von(?:\\\\s+de[rmn])?|van(?:\\\\s+de[rn])?|de|di|da)';
+const PARTICLE_WORD = /^(von|van|de|der|den|dem|di|da)$/;
+const PERSON_TITLE = '(?:PD|Prof\\\\.|Dr\\\\.|Dipl\\\\.-[A-Za-zÄÖÜäöü]+\\\\.?|med\\\\.|rer\\\\.|nat\\\\.|jur\\\\.|phil\\\\.|h\\\\.\\\\s?c\\\\.)';
+const NAME_REST = '(?:(?:' + NAME_TOKEN + '|[A-ZÄÖÜ]\\\\.)\\\\s+){0,2}(?:' + NAME_PARTICLE + '\\\\s+){0,2}' + NAME_TOKEN;
+// "Frau Anna Muster", "Herrn Dr. Max Muster", "Frau A. Muster"
+const SALUTED_NAME = '(?:Frau|Herrn?)\\\\s+(?:' + PERSON_TITLE + '\\\\s*)*' + NAME_REST;
+// "Dr. Max Muster": a title replaces the salutation
+const TITLED_NAME = '(?:' + PERSON_TITLE + '\\\\s*)+' + NAME_REST;
+// "Anna Muster", "Anna von Muster": first and last name without salutation
+const BARE_NAME = '(?:' + PERSON_TITLE + '\\\\s*)*' + NAME_TOKEN + '(?:\\\\s+(?:' + NAME_PARTICLE + '\\\\s+)?' + NAME_TOKEN + '){1,2}';
+const CONTACT_LABEL = '(?:Ansprechpartner(?:in|\\\\*in|:in|_in)?|Ansprechperson|Kontaktperson|Kontakt)';
+const QUESTION_LABEL = '(?:' + CONTACT_LABEL + '|R(?:ü|ue)ckfragen|Fragen|Ausk(?:ü|ue)nfte?)';
+// 1) label, then a saluted or titled name on the same or one of the next two lines
+const CONTACT_AFTER_LABEL = new RegExp('(?<![A-Za-zÄÖÜäöüß])' + QUESTION_LABEL + '[^\\\\n]{0,90}?(?:\\\\n[^\\\\n]{0,90}?){0,2}?(' + SALUTED_NAME + '|' + TITLED_NAME + ')');
+// 2) saluted name, then a phone number on the same line
+const CONTACT_BEFORE_PHONE = new RegExp('(' + SALUTED_NAME + ')[^\\\\n]{0,140}?' + PHONE_ONE);
+// 3) "wenden Sie sich an Anna Muster unter 030 …", "bei Anna Muster anrufen: 030 …",
+//    "Ihrer Ansprechpartnerin, Anna Muster, unter 030 …"
+const CONTACT_TURN_TO = new RegExp('(?:[Ww]enden?|[Mm]elden?|[Rr]ichten?)\\\\s+(?:Sie\\\\s+sich|dich|euch|sich)\\\\s+(?:[a-zäöüß]+\\\\s+){0,3}(?:an|bei)\\\\s+(' + BARE_NAME + ')\\\\b[^\\\\n]{0,60}?' + PHONE_ONE);
+const CONTACT_CALL_AT = new RegExp('\\\\bbei\\\\s+(' + BARE_NAME + ')\\\\s+(?:direkt\\\\s+|gerne\\\\s+)?anrufen[^\\\\n]{0,20}?' + PHONE_ONE);
+const CONTACT_LABEL_THEN_PHONE = new RegExp(CONTACT_LABEL + '\\\\s*[,:]?\\\\s*(' + BARE_NAME + ')\\\\s*,?\\\\s*(?:telefonisch\\\\s+)?(?:unter|Tel\\\\.?|Telefon)[^\\\\n]{0,20}?' + PHONE_ONE);
+// 4) a line that is only a label ("Kontakt", "Dein Ansprechpartner:", "Dein Kontakt im Recruiting Team"),
+//    the next line only a name; or label and name on one line. Counts only with a phone number or
+//    e-mail address within the following lines.
+const CONTACT_LABEL_LINE = new RegExp('^(?:(?:Ihre?|Deine?|Unsere?)\\\\s+)?' + CONTACT_LABEL + '(?:\\\\s+[^:\\\\d]{0,45})?\\\\s*:?$', 'i');
+const NAME_LINE_END = '\\\\s*(?:$|[,|(\\\\/–-]|\\\\s(?:Tel\\\\b|Telefon|Fon\\\\b|Mobil|E-Mail|Mail\\\\b|\\\\+|\\\\(?0\\\\d))';
+const BARE_NAME_LINE = new RegExp('^(' + BARE_NAME + ')' + NAME_LINE_END);
+const CONTACT_INLINE_BARE = new RegExp('^(?:(?:Ihre?|Deine?|Unsere?)\\\\s+)?' + CONTACT_LABEL + '\\\\s*:\\\\s*(' + BARE_NAME + ')' + NAME_LINE_END);
+const PHONE_OR_MAIL = new RegExp(PHONE_ONE + '|[\\\\w.+-]+@[\\\\w-]+\\\\.[\\\\w.-]+');
+const CONTACT_LOOKAHEAD_LINES = 7;
+// Capitalised words that follow or replace a name in ads but are not part of one.
+const NOT_A_NAME = /^(unsere?|ihre?|ihnen|sie|deine?|wir|du|team|personal|personalabteilung|personalwesen|personalmanagement|personalreferat|bewerbung|bewerbungen|bewerbermanagement|telefon|telefonisch|tel|fon|fax|email|mail|kontakt|fragen|rückfragen|interesse|recruiting|recruiter|human|resources|karriere|abteilung|standort|adresse|anschrift|deutschland|informationen|weitere|bitte|jetzt|herrn?|frau|zentrale|sekretariat|verwaltung|geschäftsführung|geschäftsleitung|leitung|bereich|online|direkt|hier|gerne|allgemeine?|datenschutz|impressum|homepage|website|web|internet|mobil|whatsapp|jobs?|stellenangebot|stelle|ort|einsatzort|startdatum|kategorie|gmbh|montag|dienstag|mittwoch|donnerstag|freitag|uhr)$/i;
+const ROLE_WORD = /(leitung|abteilung|management|direktor(in)?|referent(in)?|leiter(in)?|wesen|team|büro|service|partner(in)?)$/i;
+
+// Largest head count the ad itself states ("über 1.100 Mitarbeitern", "rund 480 Mitarbeitende").
+// char codes 160 and 8239 are no-break spaces used as thousands separator (no unicode escapes, see cleanText).
+const THOUSANDS_SEP = '[. ' + String.fromCharCode(160) + String.fromCharCode(8239) + ']';
+const SIZE_WORD = '(?:Mitarbeiter(?:\\\\\\\\?\\\\*innen|:innen|_innen|innen|n)?|Mitarbeitende[nr]?|Besch(?:ä|ae)ftigte[nr]?|Angestellte[nr]?|Kolleg(?:en|innen|:innen|\\\\\\\\?\\\\*innen))(?![a-zäöüß])';
+const SIZE_IN_TEXT = new RegExp('(?:^|[^\\\\d.,])(\\\\d{1,3}(?:' + THOUSANDS_SEP + '\\\\d{3})+|\\\\d{2,6})\\\\s*(?:\\\\+\\\\s*)?(?:(?:[a-zäöüß]+e[nrm]?|weltweit|rund|ca\\\\.?)\\\\s+){0,2}' + SIZE_WORD, 'g');
+// Numbers about other parties ("Kunden mit über 500 Mitarbeitern") or years ("seit 1990 Mitarbeiter …") do not count.
+const SIZE_OF_OTHERS = /(kunden|kundinnen|mandanten|klienten|auftraggeber|patienten|bewohner)[^.\\n]{0,40}$/i;
+const SIZE_IS_YEAR = /(seit|jahr|jahre|gegr(?:ü|ue)ndet)\\s*$/i;
 
 function stripHtml(html) {
   return String(html == null ? '' : html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|li|div|h\\d)>/gi, '\\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
@@ -506,9 +556,73 @@ function cleanContactName(name) {
   return /^(Frau|Herr)?$/.test(kept) ? '' : kept;
 }
 
-function contactInText(text) {
-  const m = String(text || '').match(CONTACT_IN_TEXT);
-  return m ? cleanContactName(m[1]) : '';
+// Markdown markers out, one trimmed entry per non-empty line.
+function contactLines(text) {
+  const marks = new RegExp('[*_#' + String.fromCharCode(96) + ']+', 'g');
+  return String(text == null ? '' : text).replace(/\\\\([*_])/g, '$1').replace(marks, '').split('\\n')
+    .map((l) => l.replace(/\\s+/g, ' ').trim()).filter(Boolean);
+}
+
+// Cuts words after the name ("Frau Muster Telefon", "Anna Muster Personalabteilung") and rejects
+// candidates without a name left. needTwo: a name without salutation needs first and last name.
+function trimContactName(raw, needTwo) {
+  const tokens = cleanText(raw).replace(/^Herrn\\b/, 'Herr').split(' ');
+  const lead = [];
+  while (tokens.length && (/^(Frau|Herr)$/.test(tokens[0]) || new RegExp('^' + PERSON_TITLE + '$').test(tokens[0]))) lead.push(tokens.shift());
+  const isWord = (t) => NOT_A_NAME.test(t.replace(/[.,]$/, '')) || ROLE_WORD.test(t);
+  while (tokens.length > 1 && isWord(tokens[tokens.length - 1])) tokens.pop();
+  if (!tokens.length || tokens.some(isWord)) return '';
+  if (needTwo && tokens.filter((t) => !PARTICLE_WORD.test(t)).length < 2) return '';
+  return cleanContactName(lead.concat(tokens).join(' '));
+}
+
+// A "name" made only of words from the company name is the company line, not a person.
+function isCompanyLine(name, company) {
+  const comp = cleanText(company).toLowerCase();
+  const tokens = cleanText(name).toLowerCase().split(' ').filter((t) => t.length > 2);
+  return !!comp && tokens.length > 0 && tokens.every((t) => comp.includes(t));
+}
+
+// Contact person printed in the ad text, '' when none is recognised. company (optional) keeps the
+// company line of an address block from being read as a person.
+function contactInText(text, company) {
+  const lines = contactLines(text);
+  const plain = lines.join('\\n');
+  let m = plain.match(CONTACT_AFTER_LABEL) || plain.match(CONTACT_BEFORE_PHONE);
+  if (m) {
+    const name = trimContactName(m[1], false);
+    if (name) return name;
+  }
+  for (const re of [CONTACT_TURN_TO, CONTACT_CALL_AT, CONTACT_LABEL_THEN_PHONE]) {
+    m = plain.match(re);
+    const name = m ? trimContactName(m[1], true) : '';
+    if (name && !isCompanyLine(name, company)) return name;
+  }
+  for (let i = 0; i < lines.length; i += 1) {
+    const inline = lines[i].match(CONTACT_INLINE_BARE);
+    const below = !inline && CONTACT_LABEL_LINE.test(lines[i]) && lines[i + 1] ? lines[i + 1].match(BARE_NAME_LINE) : null;
+    const hit = inline || below;
+    const name = hit ? trimContactName(hit[1], true) : '';
+    if (!name || isCompanyLine(name, company)) continue;
+    if (PHONE_OR_MAIL.test(lines.slice(i, i + CONTACT_LOOKAHEAD_LINES).join('\\n'))) return name;
+  }
+  return '';
+}
+
+// Largest number of employees the ad text states, or null. A hint for a human, never a fact:
+// the number can describe the group the company belongs to (which ADR-0014 excludes as well).
+function sizeInText(text) {
+  const t = String(text == null ? '' : text);
+  let max = null;
+  let m;
+  SIZE_IN_TEXT.lastIndex = 0;
+  while ((m = SIZE_IN_TEXT.exec(t))) {
+    const before = t.slice(Math.max(0, m.index - 60), m.index + 1);
+    if (SIZE_OF_OTHERS.test(before) || SIZE_IS_YEAR.test(before)) continue;
+    const n = Number(m[1].replace(/\\D/g, ''));
+    if (Number.isFinite(n) && (max === null || n > max)) max = n;
+  }
+  return max;
 }
 
 // Returns an object in the shape normalizePosting() reads.
@@ -521,7 +635,7 @@ function mapApifyItem(source, o) {
       id: it.id, url: it.source_url || it.job_url, title: it.title, company: it.company || it.company_name,
       description: text, location: it.work_address || it.location, city: it.location,
       datePosted: it.posted_at || it.posted_at_datetime,
-      contact_name: cleanContactName(name) || contactInText(text), contact_role: it.contact_position,
+      contact_name: cleanContactName(name) || contactInText(text, it.company || it.company_name), contact_role: it.contact_position,
       contact_phone: it.contact_phone || phonesInText(it.contact_raw || text)[0] || '',
       contact_email: it.contact_email, companyUrl: it.company_url,
     };
@@ -534,7 +648,7 @@ function mapApifyItem(source, o) {
       id: it.id != null ? String(it.id) : '', url: it.url, title: it.title, company: c.name,
       description: text, city: loc.location, postalCode: loc.postCode, location: loc.addressText,
       datePosted: it.datePosted, company_size: c.employees,
-      contact_name: contactInText(text), contact_phone: phonesInText(text)[0] || '',
+      contact_name: contactInText(text, c.name), contact_phone: phonesInText(text)[0] || '',
       companyUrl: c.website, company_address: c.address,
     };
   }
@@ -544,7 +658,7 @@ function mapApifyItem(source, o) {
       id: it.id, url: it.url, title: it.positionName, company: it.company,
       description: text, location: it.location,
       // postedAt is relative text ("vor 3 Tagen") → not mapped; published_at stays empty.
-      contact_name: contactInText(text), contact_phone: phonesInText(text)[0] || '',
+      contact_name: contactInText(text, it.company), contact_phone: phonesInText(text)[0] || '',
     };
   }
   return {};
@@ -619,7 +733,7 @@ function mapTheirStackItem(o, opts) {
       city: it.location, postalCode: it.postal_code, location: it.long_location || it.location,
       datePosted: it.date_posted,
       // Phone and contact person only from the ad text (ADR-0014 F1); hiring_team is never used here.
-      contact_name: contactInText(text), contact_phone: phonesInText(text)[0] || '',
+      contact_name: contactInText(text, co.name || it.company), contact_phone: phonesInText(text)[0] || '',
       companyUrl: domain, company_url_source: domain ? 'theirstack' : '',
       company_size: sizeHint,
     },
@@ -692,6 +806,8 @@ function postingFromRow(r) {
     online: r['Online'] === true, language: cleanText(r['Sprache']), contact_name: cleanText(r['Kontakt Name']),
     contact_role: cleanText(r['Kontakt Rolle']), contact_phone: cleanText(r['Kontakt Telefon']), contact_email: cleanText(r['Kontakt E-Mail']),
     firm_ids: arr(r['Firma']), test: r['Testdaten'] === true,
+    // #279: head count the ad text states (null when none); needs the field Anzeigentext in the read
+    size_in_text: sizeInText(r['Anzeigentext']),
   };
 }
 
@@ -722,6 +838,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       name: cleanText(f['Name']), size_hint: cleanText(f['Größe']), legal_form: cleanText(f['Rechtsform']),
       exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], ps.map((p) => p.title), opts && opts.blocklist)],
       match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: ps.length,
+      size_in_text: ps.reduce((mx, p) => (typeof p.size_in_text === 'number' && p.size_in_text > mx ? p.size_in_text : mx), 0) || null,
     };
     const elig = evaluateEligibility(lead, company, ps, signals, { now });
     if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
@@ -916,7 +1033,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.4';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.5';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,

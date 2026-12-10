@@ -1,0 +1,279 @@
+"""Tests für contactInText und sizeInText in lead-core.js (#279). Alle Daten fiktiv."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from n8n_code import SRC_DIR, run_node
+
+LIB = (SRC_DIR / "lib" / "lead-core.js").read_text(encoding="utf-8")
+NOW = "2026-12-01T10:00:00+01:00"
+
+
+def call(expr: str) -> Any:
+    return run_node(LIB + "\nreturn " + expr + ";")
+
+
+def js(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def contact(text: str, company: str = "") -> str:
+    return call(f"contactInText({js(text)}, {js(company)})")
+
+
+# ---- Ansprechpartner ----
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # bisherige Form bleibt
+        ("Ihr Ansprechpartner: Herr Max Test, Tel. 030 0000001", "Herr Max Test"),
+        ("Ansprechpartnerin: Frau Dr. Anna Test", "Frau Dr. Anna Test"),
+        ("Kontaktperson - Frau Test", "Frau Test"),
+        # Anrede nach „Fragen“, „Rückfragen“, „Kontakt“, auch eine Zeile tiefer
+        ("Fragen beantwortet Frau Test gerne unter 030 0000001.", "Frau Test"),
+        ("Bei Rückfragen steht Ihnen Herr Test zur Verfügung.", "Herr Test"),
+        ("Kontakt:\nHaben Sie Fragen?\nHerr Test, Leitung Technik, hilft weiter.", "Herr Test"),
+        (
+            "Ihre Ansprechpartnerin bei Fragen ist\n\nFrau A. Test-Muster, Tel.: 030 0000001.",
+            "Frau A. Test-Muster",
+        ),
+        (
+            "Bei Rückfragen wenden Sie sich an Frau PD Dr. Anna Test, Tel.: 030 0000001",
+            "Frau PD Dr. Anna Test",
+        ),
+        ("Dein Ansprechpartner Herrn Max Test unter 030 0000001.", "Herr Max Test"),
+        # Titel statt Anrede
+        ("Bei Rückfragen steht Ihnen Dr. Max Test gerne zur Verfügung.", "Dr. Max Test"),
+        ("Bei Rückfragen hilft Ihnen Dr. Test weiter.", "Dr. Test"),
+        # Anrede direkt vor der Nummer, ohne Stichwort
+        ("Bitte per Mail.\nHerr Max Test , Tel. 030 0000001", "Herr Max Test"),
+        # Wort nach dem Namen wird abgeschnitten
+        ("Ansprechpartner: Frau Test Telefon 030 0000001", "Frau Test"),
+        ("Ansprechpartner: Herr Test Personalabteilung", "Herr Test"),
+    ],
+)
+def test_contact_with_salutation_or_title(text: str, expected: str) -> None:
+    assert contact(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Block: Stichwort, darunter der Name, darunter die Nummer (Markdown wie von TheirStack)
+        (
+            "**Kontakt**\nAnna Test-Muster\n\n+49 30 0000001\n\n**TEST Bau GmbH**\nTeststraße 1",
+            "Anna Test-Muster",
+        ),
+        ("Ansprechpartner:\nMax Test\n+49 30 / 000 0001", "Max Test"),
+        (
+            "### Kontakt\n\nMax Test  \n\n### Referenz\n\nT-1\n\n### Beraterkontakt\n\n+4930000001",
+            "Max Test",
+        ),
+        (
+            "Dein Kontakt:\nAnna Test   \nTalent Acquisition Partner\nHotline: +4930 00000 01",
+            "Anna Test",
+        ),
+        (
+            "Dein Kontakt im Recruiting Team\nMax Test\nTEST Technik GmbH\n(+49) 30 0000001",
+            "Max Test",
+        ),
+        ("Deine Ansprechpartnerin\nAnna Test\nBewerbermanagement\n- 0800 000 000 01", "Anna Test"),
+        # Stichwort und Name in einer Zeile
+        (
+            "Dein Ansprechpartner: Max Test - Recruiter Tel.: 030 0000 – 01 E-Mail: j@example.test",
+            "Max Test",
+        ),
+        ("Kontakt: Anna von Test, anna@example.test", "Anna von Test"),
+        # „wenden Sie sich an … unter …“
+        ("Bei Fragen wenden Sie sich bitte an Anna Test unter 030 0000001.", "Anna Test"),
+        ("Bei Fragen wende dich bitte an Max Test | Telefon: +49 30 000 0001", "Max Test"),
+        (
+            "Du hast Fragen? Dann melde dich bei Anna Test telefonisch unter +49 1500000001",
+            "Anna Test",
+        ),
+        ("Gerne kannst du bei Anna Test direkt anrufen: (030) 00 00 00 1.", "Anna Test"),
+        (
+            "Melde Dich bei Deiner Ansprechpartnerin, Anna von Test, unter 030/0000-1.",
+            "Anna von Test",
+        ),
+    ],
+)
+def test_contact_without_salutation(text: str, expected: str) -> None:
+    assert contact(text, "TEST Bau GmbH") == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "company"),
+    [
+        # Firmenzeile im Adressblock ist keine Person
+        ("Kontakt\nTestbau Muster\n030 0000001", "Testbau Muster GmbH & Co. KG"),
+        # Abteilungen und Teams
+        ("Kontakt: Recruiting Team 030 0000001 | jobs@example.test", "TEST Bau GmbH"),
+        ("Ansprechpartner:\nUnser Personalwesen\n030 0000001", "TEST Bau GmbH"),
+        ("Bei Fragen wenden Sie sich an unser Recruiting Team unter 030 0000001.", "TEST Bau GmbH"),
+        # Name ohne Anrede zählt nur mit Nummer oder E-Mail in der Nähe
+        ("Kontakt\nAnna Test\nWir freuen uns auf Ihre Bewerbung.", "TEST Bau GmbH"),
+        # ein einzelnes Wort ist kein Name
+        ("Kontakt\nBewerbung\n030 0000001", "TEST Bau GmbH"),
+        # Stichwort nur als Wortteil
+        (
+            "Sie haben täglich Kundenkontakt. Frau und Herr Muster gründeten die Firma 1990.",
+            "TEST Bau GmbH",
+        ),
+        # keine Kontaktangabe
+        ("Für Fragen stehen wir gerne zur Verfügung unter Tel. 030 0000001.", "TEST Bau GmbH"),
+        ("Jetzt auch Kurzbewerbung via WhatsApp: 0150 00000001", "TEST Bau GmbH"),
+        ("", ""),
+    ],
+)
+def test_contact_rejects_non_persons(text: str, company: str) -> None:
+    assert contact(text, company) == ""
+
+
+def test_contact_shares_a_word_with_the_company_name() -> None:
+    # Inhabergeführte Firma: der Nachname steht auch im Firmennamen.
+    text = "Kontakt\nAnna Muster\nTel. 030 0000001"
+    assert contact(text, "Muster Elektrotechnik GmbH") == "Anna Muster"
+
+
+def test_adapters_use_the_new_recognition() -> None:
+    text = "Wir suchen Verstärkung.\n\n**Kontakt**\nAnna Test\n\n+49 30 0000001"
+    ts = {
+        "id": 1,
+        "job_title": "Elektriker (m/w/d)",
+        "source_url": "https://de.indeed.com/viewjob?jk=test",
+        "description": text,
+        "company_object": {"name": "TEST Bau GmbH"},
+    }
+    item = call(f"mapTheirStackItem({js(ts)}).item")
+    assert item["contact_name"] == "Anna Test" and item["contact_phone"] == "+49300000001"
+    step = {
+        "id": 2,
+        "title": "Elektriker (m/w/d)",
+        "company": {"name": "TEST Bau GmbH"},
+        "textSections": [{"content": "Kontakt<br>Anna Test<br>030 0000001"}],
+    }
+    assert call(f"mapApifyItem('stepstone', {js(step)}).contact_name") == "Anna Test"
+
+
+def test_hiring_team_is_still_not_a_contact() -> None:
+    # ADR-0014 F1, Entscheidung vom 2026-12-10: Ansprechpartner nur aus dem Text der Anzeige.
+    ts = {
+        "id": 3,
+        "job_title": "Elektriker (m/w/d)",
+        "source_url": "https://de.indeed.com/viewjob?jk=test3",
+        "description": "Wir freuen uns auf Ihre Bewerbung. Tel. 030 0000001",
+        "hiring_team": [{"full_name": "Erika Beispiel", "role": "Recruiter"}],
+        "company_object": {"name": "TEST Bau GmbH"},
+    }
+    assert call(f"mapTheirStackItem({js(ts)}).item.contact_name") == ""
+
+
+# ---- Mitarbeiterzahl aus dem Anzeigentext ----
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Die Gruppe umfasst 28 Unternehmen mit über 3000 Mitarbeitern.", 3000),
+        ("Standorte mit über 1.100 Mitarbeitern unter einem Dach", 1100),
+        ("Unser Team aus etwa 480 Mitarbeitenden", 480),
+        ("ein Krankenhaus mit 650 Mitarbeiterinnen und Mitarbeitern", 650),
+        ("Mit rund 8.700 Mitarbeitenden einer der größten Arbeitgeber", 8700),
+        ("weltweit 100 000 Beschäftigte", 100000),
+        ("mehr als 10.000+ Mitarbeiter:innen", 10000),
+        ("1.100 Mitarbeiter\\*innen", 1100),
+        ("3000 engagierten Mitarbeitern und 20 Mitarbeiter am Standort", 3000),
+        ("Wir sind ein Team von 14 Kolleginnen", 14),
+        # keine Größenangabe der Firma
+        ("Unsere Kunden sind Unternehmen mit über 500 Mitarbeitern.", None),
+        ("Seit 1990 Mitarbeiter des Jahres", None),
+        ("30 Tage Urlaub, 13 Gehälter, Rabatte auf über 250 Topmarken", None),
+        ("250 Mitarbeiterrabatte", None),
+        ("", None),
+    ],
+)
+def test_size_in_text(text: str, expected: int | None) -> None:
+    assert call(f"sizeInText({js(text)})") == expected
+
+
+def elig(company: dict) -> dict[str, Any]:
+    lead = {"phone_from_ad": "+492210000001", "status": "new"}
+    comp = {"name": "TEST Muster GmbH", "size_hint": "", "match_status": "ok"} | company
+    posting = {
+        "source": "stepstone",
+        "language": "de",
+        "fetched_at": "2026-11-30T09:00:00+01:00",
+        "last_seen_at": "2026-11-30T09:00:00+01:00",
+    }
+    sigs = [{"id": "active_recruiting"}]
+    return call(
+        f"evaluateEligibility({js(lead)}, {js(comp)}, {js([posting])}, "
+        f"{js(sigs)}, {js({'now': NOW})})"
+    )
+
+
+def test_large_size_in_ad_text_needs_review_not_block() -> None:
+    r = elig({"size_in_text": 3000})
+    assert r["status"] == "needs_review"
+    assert r["reasons"] == ["size_in_ad_text_above_max"]
+    assert r["legal_basis"] == ""
+
+
+def test_size_in_ad_text_at_or_below_limit_changes_nothing() -> None:
+    assert elig({"size_in_text": 249})["status"] == "eligible"
+    assert elig({"size_in_text": 14})["status"] == "eligible"
+    assert elig({"size_in_text": None})["status"] == "eligible"
+    assert elig({})["status"] == "eligible"
+
+
+def test_text_size_overrides_a_small_source_size_only_as_review() -> None:
+    # Die Quelle nennt 126, die Anzeige selbst 4.800: ein Mensch entscheidet.
+    r = elig({"size_hint": "126", "size_in_text": 4800})
+    assert r["status"] == "needs_review" and r["reasons"] == ["size_in_ad_text_above_max"]
+
+
+def test_source_size_out_of_range_still_blocks() -> None:
+    r = elig({"size_hint": "über 1.000", "size_in_text": 3000})
+    assert r["status"] == "blocked" and r["reasons"] == ["size_out_of_range"]
+
+
+def build(firmen: list, anzeigen: list) -> Any:
+    args = ", ".join(json.dumps(x, ensure_ascii=False) for x in (firmen, anzeigen, []))
+    return run_node(LIB + f"\nreturn buildLeadRows({args}, {{ now: {json.dumps(NOW)} }});")
+
+
+def test_lead_build_reads_size_from_stored_ad_text() -> None:
+    firma = {
+        "id": "recF1",
+        "Name": "TEST Muster GmbH",
+        "Firmen-Schlüssel": "testmuster",
+        "Abgleich": "ok",
+    }
+    ad = {
+        "id": "recA1",
+        "Quelle": "stepstone",
+        "Titel": "Kfz-Mechatroniker (m/w/d)",
+        "URL": "https://example.test/recA1",
+        "Veröffentlicht am": "2026-11-25",
+        "Abgerufen am": "2026-11-30T09:00:00+01:00",
+        "Zuletzt gesehen": "2026-11-30T09:00:00+01:00",
+        "Online": True,
+        "Sprache": "de",
+        "Kontakt Telefon": "030 0000001",
+        "Firma": ["recF1"],
+        "Anzeigentext": "Wir vereinen 18 Standorte mit über 1.100 Mitarbeitern unter einem Dach.",
+    }
+    lead = build([firma], [ad])["create"][0]
+    assert lead["Eligibility Status"] == "needs_review"
+    assert lead["Eligibility Gründe"] == "size_in_ad_text_above_max"
+    assert lead["Wählbar"] is False
+    small = dict(ad, Anzeigentext="Wir sind ein Team von 20 Mitarbeitern.")
+    assert build([firma], [small])["create"][0]["Eligibility Status"] == "eligible"
+    without = {k: v for k, v in ad.items() if k != "Anzeigentext"}
+    assert build([firma], [without])["create"][0]["Eligibility Status"] == "eligible"

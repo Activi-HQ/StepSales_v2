@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #136 (2026-12-08): Angebotsmail und Rechnungsposition nennen die Laufzeit nicht doppelt, wenn der Kanalname sie schon enthält (gefunden beim manuellen Test nach der Übernahme in n8n).
 
 ### Added
+- #279 (2026-12-10, nur Quelltext): `lead-core` `2026-12-10.5`, Eligibility `2026-12-10.2`. `contactInText` erkennt den Ansprechpartner in mehr Formen des Anzeigentexts (Block „Kontakt“, Name ohne Anrede, „wenden Sie sich an … unter …“); neu `sizeInText` und der Prüfgrund `size_in_ad_text_above_max` (`needs_review`, wenn die Anzeige selbst mehr als 249 Mitarbeitende nennt). Nicht in n8n übernommen.
 - #254 Teil 1 (2026-12-10, nur Quelltext): `n8n/workflows/src/lib/theirstack-core.js` (Töpfe aus `Lead-Regeln`, Aufteilung und Umlegen der Credits, Seiten je Abruf, feste Grenzen) und `n8n/workflows/config/theirstack.json` (Sucheinstellungen, Startwerte). Kein Workflow, nichts in n8n.
 - #240 (2026-12-10, Version 0.1.0, nur Repo): Claude-Plugin `stepsales` als Paket der fünf Skills unter `.claude/skills/`. Manifest, README und Bauskript unter `.claude/plugin-src/`; `python .claude/plugin-src/build_plugin.py` schreibt `dist-plugin/stepsales.plugin` (nicht eingecheckt). Test `agent/tests/test_plugin_paket.py`. Installation in einer frischen Session nicht geprüft.
 - #260 (2026-12-10, nur Doku): Skills `stepsales-theirstack-suche`, `-n8n`, `-betrieb` unter `.claude/skills/`, Doku `docs/lead-intelligence/THEIRSTACK_SKILLS.md`.
