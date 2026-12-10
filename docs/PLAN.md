@@ -230,6 +230,7 @@ Einstieg: Epic #207. Modell: [ADR-0028](adr/0028-kampagnen-modell.md). Verwaltun
 | 50 | Reihenfolge der Live-Nahme (2026-12-10, 14:03) | Erst der Ausgangswert B01 bis B06 (#112), dann die Agents deployen, dann n8n übernehmen, „Inbound“ zuletzt. Das legt die Reihenfolge fest und gibt keinen Schritt frei (#281, [`runbooks/deploy.md`](runbooks/deploy.md)) |
 | 51 | Leads in Prüfung (2026-12-10, 14:31 bis 14:37) | Freigabe zuerst im Airtable-Interface, später auch im Dashboard. Freigeben dürfen Denis und Adel. Eine Freigabe gibt den Lead auch zum Anruf frei. Adel bekommt in Airtable dieselbe Rolle wie Denis (ADR-0029, Ergänzung; #289, #288) |
 | 52 | Löschfrist und TheirStack-Felder (2026-12-10, 16:24) | Der Lauf liest den Inhalt von `TheirStack Datensatz` und `Hiring-Team (TheirStack)` nicht nach n8n ([ADR-0026](adr/0026-loeschfrist-leads-ueber-config.md), Nachtrag; #257) |
+| 53 | Rabatt-Regel (2026-12-10, 18:04) | Höhe und Regeln des Rabatts sind noch nicht entschieden. Rabatte kommen als Aktionen aus Airtable (Beispiele von Denis: Weihnachtsaktion mit 20 %, Frühjahrsaktion mit 10 %) und werden dort angepasst; die Struktur dafür wird noch gebaut. Der Satz „Rabatt ≤ `max_rabatt_prozent` des Pakets (Default 10 %), Begründung Pflicht“ in `AGENTS.md` §5 war ein Platzhalter (Chat; `AGENTS.md` §5, PR #317). Ergänzt Entscheidung 42 |
 
 Entscheidung 35 ersetzt die Paketfrage hinter Entscheidung 5; „leicht änderbar, ohne Code-Deploy“ gilt weiter. ADR-0021 hat Entscheidung 10 (Zufallsaufteilung auf zwei Agents) pausiert.
 
@@ -333,7 +334,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Bis dahin hat `Kampag
 
 ### Offen bei Denis
 
-- #229: Rabatt über 10 %, Jahresvertrag, Rechtsgrundlage für Kampagne 2, Rabatt als Aufhänger, Startdatum Kampagne 2, Auftritt je Kampagne. Bis dahin gilt: Deckel 10 %, „nie Rabatt als Einstieg“, Auftritt „StepSales, eine Marke der Step2Job GmbH“.
+- #229: Rabatt über 10 %, Jahresvertrag, Rechtsgrundlage für Kampagne 2, Rabatt als Aufhänger, Startdatum Kampagne 2, Auftritt je Kampagne. Bis dahin gilt: „nie Rabatt als Einstieg“ und der Auftritt „StepSales, eine Marke der Step2Job GmbH“. Zum Rabatt seit dem 2026-12-10, 18:04 Uhr (Entscheidung 53): Höhe und Regeln sind nicht entschieden; im Quelltext gelten bis dahin vorläufige Deckel ([`contracts/tools-webhook.md`](contracts/tools-webhook.md), Abschnitt „Aktionen“).
 - #211: Wortlaut der Leitfäden für Kampagne 1. Ohne Leitfaden im Status „Test“ oder „Aktiv“ wählt der neue Dispatcher niemanden.
 - #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
 - #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #226: Monatswert der Airtable-API ablesen. #232: Befunde der Sicherheitsprüfung. #239: sechs Entscheidungen zu den Paketen. #216: Frische der Daten. #283: vier Folge-Tickets.
