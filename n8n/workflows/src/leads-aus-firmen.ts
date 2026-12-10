@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.6';
+const LEAD_CORE_VERSION = '2026-12-10.7';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -370,12 +370,29 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-10.2';
+const ELIGIBILITY_RULES_VERSION = '2026-12-10.3';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
 const SIZE_MIN = 10;
 const SIZE_MAX = 249;
+
+// #216: per-campaign parameters from a Lead-Regel. Missing values = today's defaults above.
+// Not adjustable per campaign (global, legal or owner rules): DNC, objections, EXCLUSION_PATTERNS
+// (rechtsnah, öffentlich, …), the blocklist, permitted SOURCES, German language, active recruiting.
+// A rule can only ADD exclusions ("Zusätzliche Ausschlüsse", one term per line, matched like the blocklist).
+function ruleParams(rule) {
+  const r = rule || {};
+  const num = (k, d) => (typeof r[k] === 'number' && Number.isFinite(r[k]) && r[k] >= 0 ? r[k] : d);
+  return {
+    maxAgeDays: num('Anzeige Alter bis Tage', MAX_DATA_AGE_DAYS),
+    minAgeDays: num('Anzeige Alter von Tage', null),
+    sizeMin: num('Firmengröße von', SIZE_MIN),
+    sizeMax: num('Firmengröße bis', SIZE_MAX),
+    maxPostings: num('Max Anzeigen je Firma', MAX_POSTINGS_PER_COMPANY),
+    extraExclusions: String(r['Zusätzliche Ausschlüsse'] || '').split('\\n').map(cleanText).filter(Boolean),
+  };
+}
 // Text signals on the company name (ADR-0014 employer filter). Conservative on purpose:
 // a match blocks; no match does not prove the company is fine.
 const EXCLUSION_PATTERNS = [
@@ -421,7 +438,7 @@ function parseSize(hint) {
 // Mandatory gate, independent of score. Every failed rule is listed; any error → blocked (fail-closed).
 // lead:    { phone_from_ad, status, next_step, dnc }
 // company: { name, size_hint, size_in_text, exclusions[], match_status ('ok'|'needs_review'), dnc, posting_count }
-// postings: RawPostings of this company; signals: from extractSignals; opts: { now }
+// postings: RawPostings of this company; signals: from extractSignals; opts: { now, rule } (rule: Lead-Regel, #216)
 function evaluateEligibility(lead, company, postings, signals, opts) {
   const reasons = [];
   const reviewReasons = [];
@@ -432,26 +449,37 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     const l = lead || {};
     const c = company || {};
     const ps = postings || [];
+    const rp = ruleParams(opts.rule);
     if (!normPhone(l.phone_from_ad)) reasons.push('no_phone_from_ad');
     if (l.dnc || c.dnc) reasons.push('dnc');
     if (['dnc', 'no_fit', 'closed_lost'].includes(l.status) || l.next_step === 'no_interest') reasons.push('previously_objected');
+    // The saved TheirStack flag 'zu_viele_anzeigen' (30-day count > 9) stays even for a wider rule:
+    // the 30-day count itself is not stored, so it cannot be compared with the rule (fail-closed, Graphify #275).
     const excl = [...new Set([...(c.exclusions || []), ...detectExclusions(c.name)])];
     for (const e of excl) reasons.push('excluded_' + e);
+    if (blocklistHit(c.name, rp.extraExclusions)) reasons.push('excluded_kampagne');
     const count = c.posting_count != null ? c.posting_count : ps.length;
-    if (count > MAX_POSTINGS_PER_COMPANY) reasons.push('excluded_zu_viele_anzeigen');
+    if (count > rp.maxPostings) reasons.push('excluded_zu_viele_anzeigen');
     const size = parseSize(c.size_hint);
-    if (size && (size.max < SIZE_MIN || size.min > SIZE_MAX)) reasons.push('size_out_of_range');
+    if (size && (size.max < rp.sizeMin || size.min > rp.sizeMax)) reasons.push('size_out_of_range');
     // ADR-0014: AG/SE/KGaA is a warning signal for large groups; without size a human decides (F2).
     if (!size && /^(AG|SE|KGaA)$/.test(cleanText(c.legal_form || legalForm(c.name)))) { review = true; reviewReasons.push('large_legal_form_unknown_size'); }
     // #279: the ad text itself states more employees than allowed. The number comes from a text pattern
     // and may describe the group, so a human decides (never a block). Skipped when the size already blocks.
-    if (typeof c.size_in_text === 'number' && c.size_in_text > SIZE_MAX && !reasons.includes('size_out_of_range')) { review = true; reviewReasons.push('size_in_ad_text_above_max'); }
+    if (typeof c.size_in_text === 'number' && c.size_in_text > rp.sizeMax && !reasons.includes('size_out_of_range')) { review = true; reviewReasons.push('size_in_ad_text_above_max'); }
     if (!ps.length) reasons.push('no_posting');
     if (ps.some((p) => !SOURCES.includes(p.source))) reasons.push('source_not_permitted');
     if (ps.some((p) => p.language !== 'de')) reasons.push('language_not_de');
     const newest = ps.map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop();
     const age = newest ? daysBetween(newest, now) : null;
-    if (age === null || age > MAX_DATA_AGE_DAYS) reasons.push('data_too_old');
+    if (age === null || age > rp.maxAgeDays) reasons.push('data_too_old');
+    // #216: minimum ad age of the rule (same measure as ruleFits: newest publication date, else last seen)
+    if (rp.minAgeDays !== null) {
+      const pub = ps.map((p) => toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at)).filter(Boolean).sort().pop();
+      const pubAge = pub ? daysBetween(pub, now) : null;
+      // no date at all is already data_too_old; do not call it "too new" (Graphify #275)
+      if (pubAge !== null && pubAge < rp.minAgeDays) reasons.push('anzeige_zu_neu');
+    }
     if (!(signals || []).some((s) => s.id === 'active_recruiting')) reasons.push('not_active_recruiting');
     if (c.match_status === 'needs_review') { review = true; reviewReasons.push('company_match_needs_review'); }
   } catch (e) {
@@ -795,29 +823,54 @@ function campaignOpen(c, test, today) {
     && !!day(c['Start']) && day(c['Start']) <= today && (!day(c['Ende']) || day(c['Ende']) >= today);
 }
 
-function ruleFits(rule, postings, now) {
+function ruleFits(rule, postings, now, company) {
   if (!rule || rule['Aktiv'] !== true) return false;
+  const rp = ruleParams(rule);
+  const c = company || {};
+  // extra exclusions decide the fit too, so the next campaign can take the company (Graphify, #275)
+  if (blocklistHit(c.name, rp.extraExclusions)) return false;
+  if ((c.posting_count != null ? c.posting_count : postings.length) > rp.maxPostings) return false;
+  const size = parseSize(c.size_hint);
+  if (size && (size.max < rp.sizeMin || size.min > rp.sizeMax)) return false;
   const live = postings.filter((p) => p.online);
   const sources = arr(rule['Quellen']).map((x) => cleanText(x).toLowerCase()).filter(Boolean);
   if (sources.length && !live.some((p) => sources.includes(p.source))) return false;
   const dates = postings.map((p) => toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at)).filter(Boolean).sort();
   const newest = dates.pop();
-  const from = typeof rule['Anzeige Alter von Tage'] === 'number' ? rule['Anzeige Alter von Tage'] : null;
-  const to = typeof rule['Anzeige Alter bis Tage'] === 'number' ? rule['Anzeige Alter bis Tage'] : null;
+  // same values as the eligibility gate (ruleParams): empty "bis" = 30 days (Graphify, #275)
+  const from = rp.minAgeDays;
+  const to = rp.maxAgeDays;
   if (from === null && to === null) return true;
   if (!newest) return false;
   const age = daysBetween(newest, now);
   return (from === null || age >= from) && (to === null || age <= to);
 }
 
-// campaigns, rules: flat Airtable rows (Kampagnen, Lead-Regeln). Returns the record id or ''.
-function pickCampaign(campaigns, rules, postings, test, now) {
+// Active rules of one campaign, stable order (rule name, then id).
+function rulesOf(rules, campaignId) {
+  return (rules || []).filter((r) => r && r['Aktiv'] === true && arr(r['Kampagne']).includes(campaignId))
+    .sort((a, b) => cleanText(a['Regel']).localeCompare(cleanText(b['Regel'])) || String(a.id).localeCompare(String(b.id)));
+}
+
+// campaigns, rules: flat Airtable rows (Kampagnen, Lead-Regeln). company: { size_hint, posting_count }.
+// Returns { id, rule } of the winning campaign and its first fitting rule, or { id: '', rule: null }.
+function pickCampaign(campaigns, rules, postings, test, now, company) {
   const today = String(now).slice(0, 10);
-  const hits = (campaigns || []).filter((c) => campaignOpen(c, test, today)
-    && (rules || []).some((r) => arr(r['Kampagne']).includes(c.id) && ruleFits(r, postings, now)));
+  const hits = [];
+  for (const c of campaigns || []) {
+    if (!campaignOpen(c, test, today)) continue;
+    const rule = rulesOf(rules, c.id).find((r) => ruleFits(r, postings, now, company));
+    if (rule) hits.push({ c: c, rule: rule });
+  }
   const prio = (c) => (typeof c['Priorität'] === 'number' ? c['Priorität'] : Infinity);
-  hits.sort((a, b) => prio(a) - prio(b) || cleanText(a['Kampagnen-ID']).localeCompare(cleanText(b['Kampagnen-ID'])));
-  return hits.length ? hits[0].id : '';
+  hits.sort((a, b) => prio(a.c) - prio(b.c) || cleanText(a.c['Kampagnen-ID']).localeCompare(cleanText(b.c['Kampagnen-ID'])));
+  return hits.length ? { id: hits[0].c.id, rule: hits[0].rule } : { id: '', rule: null };
+}
+
+// Rule for a lead that already has a campaign: first fitting active rule, else the first active one.
+function ruleForCampaign(rules, campaignId, postings, now, company) {
+  const own = rulesOf(rules, campaignId);
+  return own.find((r) => ruleFits(r, postings, now, company)) || own[0] || null;
 }
 
 function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]); }
@@ -864,21 +917,27 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       // all postings, also closed ones: the head count describes the company, like the exclusions above
       size_in_text: ps.reduce((mx, p) => (typeof p.size_in_text === 'number' && p.size_in_text > mx ? p.size_in_text : mx), 0) || null,
     };
-    const elig = evaluateEligibility(lead, company, ps, signals, { now });
-    if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
-    const score = scoreLead(signals, ps);
     // Testdaten an Firma, Anzeige oder am Lead, der fest mit dieser Firma verknüpft ist (Graphify, PR #270).
     // Nicht bei Treffer nur über Telefon/Firmen-Schlüssel: sonst käme eine echte Firma in eine Test-Kampagne (PR #276).
     const test = f['Testdaten'] === true || ps.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
     // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
+    // #216: the campaign's Lead-Regel sets the eligibility parameters; no rule = defaults.
     const kept = arr(ex['Kampagne'])[0] || '';
-    const campaign = kept || pickCampaign(opts && opts.campaigns, opts && opts.leadRules, ps, test, now);
+    const rules = opts && opts.leadRules;
+    const picked = kept ? { id: kept, rule: ruleForCampaign(rules, kept, ps, now, company) }
+      : pickCampaign(opts && opts.campaigns, rules, ps, test, now, company);
+    const campaign = picked.id;
+    const rule = picked.rule;
+    const elig = evaluateEligibility(lead, company, ps, signals, { now, rule });
+    if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
+    const score = scoreLead(signals, ps);
     const strat = routeStrategy(ps.filter((p) => p.online).map((p) => p.source), signals);
     const common = {
       'Firma (Datensatz)': [f.id], 'Firmen-Schlüssel': key, 'Strategie': strat.strategy_id,
       'Eligibility Status': elig.status, 'Eligibility Gründe': elig.reasons.join('\\n'),
       'Rechtsgrundlage': elig.legal_basis || null, 'Geprüft am': now,
-      'Regel-Version': 'eligibility ' + elig.version + ' / lead-core ' + LEAD_CORE_VERSION,
+      'Regel-Version': 'eligibility ' + elig.version + ' / lead-core ' + LEAD_CORE_VERSION
+        + (rule ? ' / regel ' + (cleanText(rule['Regel']).slice(0, 60) || rule.id) : ''),
       'Score': score.score,
     };
     if (!kept && campaign) common['Kampagne'] = [campaign];
@@ -976,8 +1035,8 @@ const readRegeln = node({
     name: 'Lead-Regeln lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    notes: 'Aktive Lead-Regeln (#215): Quellen und Alter der Anzeige entscheiden, ob eine Firma zur Kampagne passt.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEAD_REGELN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kampagne', 'Aktiv', 'Quellen', 'Anzeige Alter von Tage', 'Anzeige Alter bis Tage'] } },
+    notes: 'Aktive Lead-Regeln (#215, #216): entscheiden, ob eine Firma zur Kampagne passt, und liefern Größe, Alter, Anzeigenzahl und zusätzliche Ausschlüsse für die Eligibility.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEAD_REGELN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Regel', 'Kampagne', 'Aktiv', 'Quellen', 'Anzeige Alter von Tage', 'Anzeige Alter bis Tage', 'Firmengröße von', 'Firmengröße bis', 'Max Anzeigen je Firma', 'Zusätzliche Ausschlüsse'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recREGELTEST0001', Kampagne: ['recKAMPTEST00001'], Aktiv: true } }]
