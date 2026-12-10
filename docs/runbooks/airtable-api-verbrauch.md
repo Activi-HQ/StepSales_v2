@@ -437,7 +437,7 @@ Diese Vorlage entscheidet nichts. Die Entscheidung trifft Denis; ein Wechsel des
 | Zählt `content.airtable.com` (Anhang hochladen) zur Monatsgrenze? | – | nicht in der Doku gefunden; hier als Aufruf mitgezählt |
 | Vorschläge V1 bis V6 | Denis | je ein Ticket und ein „bestätige“ |
 | Alerts bei 60 % und 85 % | Denis | Vorschlag in Abschnitt 8; Bau erst nach Entscheidung |
-| „Vorschlag umsetzen“ in den Summen (#205) | bei der Übernahme nach n8n | Der Workflow steht seit PR #309 in Tabelle A und B, aber nicht in den Summen der Tabellen C bis G und nicht im Text dieses Dokuments; in n8n gibt es ihn nicht. Gezählt: 11 Läufe je Arbeitstag, also 242 Anfragen im Monat ohne offene Vorschläge (11 × 22 × 1) und höchstens 968, wenn an jedem Arbeitstag Vorschläge auf die Entscheidung warten (11 × 22 × 4). Das ist unter 1 % der Grenze. Mit der Aktivierung in `fixed_base()` und `project_attempts()` einrechnen |
+| „Vorschlag umsetzen“ in den Summen (#205) | vor dem Veröffentlichen | Der Workflow steht seit PR #309 in Tabelle A und B, aber nicht in den Summen der Tabellen C bis G und nicht im Text dieses Dokuments; in n8n ist er seit 2026-12-10 angelegt, inaktiv und nie gelaufen. Gezählt: 11 Läufe je Arbeitstag, also 242 Anfragen im Monat ohne offene Vorschläge (11 × 22 × 1) und höchstens 968, wenn an jedem Arbeitstag Vorschläge auf die Entscheidung warten (11 × 22 × 4). Das ist unter 1 % der Grenze. Vor dem Veröffentlichen in `fixed_base()` und `project_attempts()` einrechnen |
 
 ## 11. Nachrechnen
 

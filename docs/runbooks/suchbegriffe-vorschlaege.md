@@ -2,7 +2,7 @@
 
 Stand: 2026-12-10, 17:13 Uhr (Europe/Sarajevo) · Issue #205 · [ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)
 
-**Der Workflow „StepSales – Vorschlag umsetzen“ ist noch nicht in n8n.** Dieses Runbook beschreibt den Betrieb ab der Übernahme. Bis dahin ändert sich an den Suchbegriffen nichts von selbst.
+**Der Workflow „StepSales – Vorschlag umsetzen“ ist in n8n angelegt (`jfw9JJvg2hwUOhOq`, seit 2026-12-10), aber nicht veröffentlicht, und der Schalter `suchbegriffe_automatik_aktiv` steht auf `false`.** Dieses Runbook beschreibt den Betrieb ab dem Veröffentlichen. Bis dahin ändert sich an den Suchbegriffen nichts von selbst.
 
 ## Auslöser
 
