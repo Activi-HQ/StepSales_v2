@@ -415,28 +415,36 @@ const TRAINING_AD_HEADS = [
   ['praktikum', 'praktikums(?:platz|plaetze|stellen?)(?![a-z])'],
   ['praktikum', '[a-z]*praktikant(?:en|in|innen)?(?![a-z])' + TRAINING_STAFF_AFTER],
   // "Duales Studium", "Duales Bachelorstudium", "Dualer Student", "Duale Studentin", "Dual Studierende"
-  ['duales_studium', 'duales\\s+[a-z]*studium(?![a-z])'],
+  ['duales_studium', '(?:duales\\s+[a-z]*studium|dualstudium)(?![a-z])'],
   ['duales_studium', 'duale?[rn]?\\s+(?:student(?:en|in|innen)?|studierende[rn]?)(?![a-z])' + TRAINING_STAFF_AFTER],
   ['werkstudent', '(?:werkstudent(?:en|in|innen)?|werkstudierende[rn]?|working\\s+students?)(?![a-z])' + TRAINING_STAFF_AFTER],
   // "Trainee", "Traineeprogramm", "Trainee-Programm"; not "Trainer"
   ['trainee', 'trainee(?:-?programm|stelle)?(?![a-z])' + TRAINING_STAFF_AFTER],
-  ['abschlussarbeit', 'abschlussarbeit(?:en)?(?![a-z])'],
+  ['abschlussarbeit', '(?:abschluss|diplom)arbeit(?:en)?(?![a-z])'],
   ['abschlussarbeit', '(?:bachelor|master)(?:arbeit(?:en)?|and(?:en|in|innen)?|[-\\s]?thesis)(?![a-z])'],
   ['abschlussarbeit', 'thesis(?![a-z])'],
 ].map(([kind, head]) => [kind, new RegExp('^' + TRAINING_AD_LEAD_IN + head)]);
 // The title part names the word as a requirement or an extra, not as the offer.
 const TRAINING_AD_REQUIREMENT = /erwuenscht|wuenschenswert|von vorteil|vorteilhaft|vorausgesetzt|voraussetzung|erforderlich|notwendig|bevorzugt|abgeschlossen/;
+// "Werkstudent möglich", "Praktikum auch möglich": right after the word it is an extra to a regular job
+// (owner decision 2026-12-10, 20:56). Later in the part ("Praktikum im Marketing mit Übernahme
+// möglich") it describes the offer and changes nothing.
+const TRAINING_AD_OPTIONAL = /^\s*(?:(?:ist|sind|auch|ebenfalls|gerne)\s+)*moeglich(?![a-z])/;
+// Gender endings ("Werkstudent/in", "Auszubildende/r", "Praktikant*in") are cut before the title is split at "/".
+const GENDER_ENDING = /[\/*:_](?:innen|in|r|n|e)(?![a-z])/g;
 const TRAINING_AD_SPLIT = new RegExp('[:/|,;' + String.fromCharCode(8211) + String.fromCharCode(8212) + ']|\\s-\\s');
 
 // 'ausbildung', 'praktikum', 'duales_studium', 'werkstudent', 'trainee' or 'abschlussarbeit' when the
 // job title offers such a position, else ''. The first title part that counts decides.
 function trainingAdKind(title) {
-  const t = foldUmlauts(cleanText(title)).replace(/\([^)]*\)/g, ' ');
+  const t = foldUmlauts(cleanText(title)).replace(/\([^)]*\)/g, ' ').replace(GENDER_ENDING, '');
   for (const raw of t.split(TRAINING_AD_SPLIT)) {
     const part = raw.replace(/\s+/g, ' ').trim();
     if (!part || TRAINING_AD_REQUIREMENT.test(part)) continue;
-    const hit = TRAINING_AD_HEADS.find(([, re]) => re.test(part));
-    if (hit) return hit[0];
+    for (const [kind, re] of TRAINING_AD_HEADS) {
+      const m = re.exec(part);
+      if (m && !TRAINING_AD_OPTIONAL.test(part.slice(m[0].length))) return kind;
+    }
   }
   return '';
 }

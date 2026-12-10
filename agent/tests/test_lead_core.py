@@ -977,6 +977,23 @@ def test_existing_theirstack_domain_keeps_its_origin_and_matches() -> None:
         ("Lagerist – eine Ausbildung zum Fachlagerist", ""),
         ("Kaufmann (m/w/d) - mit einer Berufsausbildung zur Kauffrau", ""),
         ("Azubi Betreuer (m/w/d)", ""),
+        # Entscheidung vom 2026-12-10, 20:56 Uhr: „… möglich“ direkt nach dem Wort ist eine Zusatzangabe
+        ("Mitarbeiter Vertrieb, Werkstudent möglich", ""),
+        ("Buchhalter – Praktikum möglich", ""),
+        ("Sachbearbeiter (m/w/d) / Werkstudent/in möglich", ""),
+        ("Kaufmann (m/w/d) – Ausbildung auch möglich", ""),
+        # … aber nicht, wenn der Titelteil selbst das Angebot ist
+        ("Praktikum im Marketing – Übernahme möglich", "praktikum"),
+        ("Praktikum im Marketing mit Übernahme möglich", "praktikum"),
+        ("Ausbildung zum Koch, Teilzeit möglich", "ausbildung"),
+        ("Werkstudent Vertrieb (m/w/d) Homeoffice möglich", "werkstudent"),
+        # Entscheidung vom 2026-12-10, 20:56 Uhr: zwei weitere Schreibweisen, zwei bleiben draußen
+        ("Dualstudium BWL (m/w/d)", "duales_studium"),
+        ("Dualstudium 2027: Wirtschaftsinformatik", "duales_studium"),
+        ("Diplomarbeit Logistik", "abschlussarbeit"),
+        ("Bachelor-/Master-/Diplomarbeit Konstruktion", "abschlussarbeit"),
+        ("Studienarbeit Technik", ""),
+        ("Praxissemester Marketing", ""),
         # Das Angebot trägt den Titel; Wörter für Personal im Rest heben es nicht auf
         ("Ausbildung zum Industriekaufmann – Ausbilderschein vorteilhaft", "ausbildung"),
         ("Ausbildung zum Kaufmann – Ausbildungsbeauftragter", "ausbildung"),
