@@ -182,14 +182,14 @@ Eine Lead-Regel bestimmt, welche Firmen in die Kampagne kommen und wie Anzeigen 
 | Lieferant | `theirstack` oder `apify`; leer = `apify`. Der TheirStack-Abruf nimmt nur Regeln mit `theirstack` | ja (TheirStack-Abruf) |
 | Quellen | `indeed`, `stepstone`, `stellenanzeigen` | ja (TheirStack-Abruf) |
 | Suchbegriffe | ein Begriff je Zeile | ja (TheirStack-Abruf) |
-| Anzeige Alter von / bis Tage | Alter der Anzeige. Wer „von“ setzt, setzt auch „bis“ (#216) | ⏳ Zuordnung zur Kampagne |
-| Firmengröße von / bis, Max Anzeigen je Firma, Zusätzliche Ausschlüsse | Filter für Firmen | ⏳ Zuordnung zur Kampagne |
+| Anzeige Alter von / bis Tage | Alter der Anzeige. Wer „von“ setzt, setzt auch „bis“ (#216) | ja, bei der Zuordnung neuer Leads zur Kampagne (Lauf „Leads aus Firmen“, von Hand) |
+| Firmengröße von / bis, Max Anzeigen je Firma, Zusätzliche Ausschlüsse | Filter für Firmen | ja, wie die Zeile darüber |
 | **Scraping aktiv** | aus = für diese Regel wird nichts abgerufen | ja |
 | **Limit Anzeigen je Lauf** | Obergrenze je Abruf | ja (TheirStack-Abruf) |
 | Kostendeckel USD je Lauf / je Monat | Kostendeckel | **nein**, liest heute kein Workflow (#233) |
 | Zeitplan | `manuell`, `taeglich`, `woechentlich` | **nein**: Abgerufen wird heute nur von Hand |
 
-Belege: [`airtable/schema.md`](../../airtable/schema.md), Tabelle `Lead-Regeln`; [`theirstack-core.js`](../../n8n/workflows/src/lib/theirstack-core.js) liest `Aktiv`, `Scraping aktiv`, `Lieferant`, `Limit Anzeigen je Lauf`, `Suchbegriffe` und `Quellen`; [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Töpfe und Budget für den TheirStack-Abruf“. Was für alle Kampagnen gleich bleibt (Sperrliste, DNC, harte Ausschlüsse): `schema.md`, Einleitung zu `Lead-Regeln`.
+Belege: [`airtable/schema.md`](../../airtable/schema.md), Tabelle `Lead-Regeln`; [`theirstack-core.js`](../../n8n/workflows/src/lib/theirstack-core.js) liest `Aktiv`, `Scraping aktiv`, `Lieferant`, `Limit Anzeigen je Lauf`, `Suchbegriffe` und `Quellen`; [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Töpfe und Budget für den TheirStack-Abruf“; Zuordnung: dort „Kampagne am Lead“, Nachtrag 15:37 Uhr (in n8n seit 2026-12-10, nur für Kampagnen im Status `Aktiv` oder `Test`). Was für alle Kampagnen gleich bleibt (Sperrliste, DNC, harte Ausschlüsse): `schema.md`, Einleitung zu `Lead-Regeln`.
 
 **„Scraping aktiv“ startet nichts.** Der Abruf bei TheirStack läuft nur von Hand in n8n, zuerst im Modus „nur zählen“, und kostet Credits. Starten nur nach „bestätige“. Ein- und ausschalten geht auch in Voice Control (Kapitel [02](02-voice-control.md)).
 

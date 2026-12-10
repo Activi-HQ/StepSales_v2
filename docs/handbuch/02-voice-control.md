@@ -5,7 +5,7 @@
 
 „Voice Control“ heißt das Dashboard. Es ist **keine Sprachsteuerung**. Es zeigt, was in Airtable steht, und hat vier Schalter. Inhalte (Kampagnen, Leitfäden, Aktionen) pflegt man nicht hier, sondern im Airtable-Interface ([01 Kampagnen](01-kampagnen.md)).
 
-> **Stand auf `vc.activi.io`:** deployt ist die Übersicht mit der Karte „Steuerung“ (Version von `main` `9a4c3a7`). Die Schalter zeigen **nur an**, weil der Schreib-Token `AIRTABLE_WRITE_TOKEN` noch nicht gesetzt ist. Die Seiten Kampagnen, Leads, Scraping, Fehler und Alerts sind im Repo, aber **noch nicht deployt**; das braucht ein „bestätige“. Die Bilder unten zeigen den Stand von `main` mit fiktiven Testdaten.
+> **Stand auf `vc.activi.io`** (laut letztem eingetragenem Deploy, Kommentar in #221; den Stand in Cloudflare selbst hat niemand für dieses Handbuch gelesen): deployt ist die Übersicht mit der Karte „Steuerung“ (Version von `main` `9a4c3a7`). Die Schalter zeigen **nur an**, weil der Schreib-Token `AIRTABLE_WRITE_TOKEN` danach noch nicht gesetzt war. Die Seiten Kampagnen, Leads, Scraping, Fehler und Alerts sind im Repo, aber **noch nicht deployt**; das braucht ein „bestätige“. Die Bilder unten zeigen den Stand von `main` mit fiktiven Testdaten.
 
 ## Anmelden
 

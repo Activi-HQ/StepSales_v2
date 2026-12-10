@@ -1,7 +1,7 @@
 # Handbuch für Nutzer StepSales
 
 - **Stand:** 2026-12-10, Entwurf zur Freigabe durch Denis (#237).
-- **Quelle:** Quelltext und Doku auf `main`, Commit `e632554`. Jede Seite nennt ihre Belege.
+- **Quelle:** Quelltext und Doku auf `main`, Commit `e632554`; Änderungen bis `b4b60fd` (#315, #339) nachgelesen und eingearbeitet. Jede Seite nennt ihre Belege.
 - **Nicht geprüft:** Was gerade in Airtable steht, was in n8n läuft und was auf LiveKit deployt ist, wurde für dieses Handbuch nicht gelesen. Es gilt der Stand aus den Protokollen ([`n8n/workflows/README.md`](../../n8n/workflows/README.md), [`docs/runbooks/deploy.md`](../runbooks/deploy.md), [`docs/runbooks/dashboard.md`](../runbooks/dashboard.md), Kommentare in #221 und #222).
 - **Sprache:** Deutsch. Ob es das Handbuch auch auf Bosnisch und Englisch gibt, entscheidet Denis (offen).
 
@@ -25,8 +25,9 @@ Viele Teile sind gebaut, aber noch nicht eingeschaltet. Jede Seite markiert das.
 | --- | --- | --- |
 | Airtable-Interface „Kampagnen-Verwaltung“ | angelegt und veröffentlicht. Pflegen geht schon | [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md) |
 | Kampagnen beim Wählen (Status, Leitfaden, Grenzen) | **nur Quelltext.** Der Dispatcher in n8n kennt noch keine Kampagnen; der Status einer Kampagne hat dort keine Wirkung. Die Übernahme ist #281 | [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 0 |
+| Neue Leads einer Kampagne zuordnen (Lauf „Leads aus Firmen“, von Hand) | in n8n seit 2026-12-10, nur für Kampagnen im Status `Aktiv` oder `Test`. Beim Lauf am 2026-12-10, 16:37 Uhr, standen beide Kampagnen auf `Entwurf`; kein Lead bekam eine Kampagne | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Kampagne am Lead“, Nachtrag 15:37 Uhr |
 | Anrufe an echte Nummern | keine. Die Agents laufen im Web-Test-Modus | [`AGENTS.md`](../../AGENTS.md) §1, [`deploy.md`](../runbooks/deploy.md) |
-| Voice Control: Übersicht mit Karte „Steuerung“ | auf `vc.activi.io` deployt. Die Schalter zeigen nur an, weil der Schreib-Token noch fehlt | #221, Kommentar vom 2026-12-10 |
+| Voice Control: Übersicht mit Karte „Steuerung“ | laut letztem eingetragenem Deploy (`main` `9a4c3a7`) auf `vc.activi.io`. Die Schalter zeigen nur an, weil der Schreib-Token danach noch nicht gesetzt war. Der Stand in Cloudflare selbst ist nicht gelesen | #221, Kommentar vom 2026-12-10; [`dashboard/README.md`](../../dashboard/README.md), „Stand“ |
 | Voice Control: Seiten Kampagnen, Leads, Scraping, Fehler und Alerts | im Repo, **noch nicht deployt** | #222; [`dashboard.md`](../runbooks/dashboard.md), „Seiten je Bereich“ |
 | Alert und Tagesbericht | in n8n aktiv. Telegram kommt an; die Mail scheitert, weil in n8n die Gmail-Anmeldung fehlt | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Übersicht |
 | Tagesbericht je Kampagne mit Hinweisen | **nur Quelltext** (#223) | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Berichte und Hinweise je Kampagne“ |
