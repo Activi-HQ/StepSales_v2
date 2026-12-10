@@ -1000,6 +1000,46 @@ def test_existing_theirstack_domain_keeps_its_origin_and_matches() -> None:
         ("Bachelor-/Master-/Diplomarbeit Konstruktion", "abschlussarbeit"),
         ("Studienarbeit Technik", ""),
         ("Praxissemester Marketing", ""),
+        # Dritte Fassung: Tätigkeitsfeld nach dem Wort ist kein Personal
+        ("Werkstudent Recruiting (m/w/d)", "werkstudent"),
+        ("Werkstudent Koordination Events", "werkstudent"),
+        ("Trainee Leitung Logistik (m/w/d)", "trainee"),
+        ("Praktikant Coaching und Entwicklung", "praktikum"),
+        # … eine Rolle, die solche Leute betreut, schon
+        ("Werkstudent Betreuer (m/w/d)", ""),
+        ("Azubi-Koordinator/in", ""),
+        ("Trainee Manager (m/w/d)", ""),
+        ("Azubi Leiter (m/w/d)", ""),
+        ("Werkstudentenbetreuer (m/w/d)", ""),
+        # Zusammensetzungen
+        ("Werkstudentenstelle Marketing", "werkstudent"),
+        ("Werkstudentenjob im Einkauf", "werkstudent"),
+        ("Praktikantenstelle Buchhaltung", "praktikum"),
+        ("Traineeship Finance (m/w/d)", "trainee"),
+        # Muster aus dem Bestand (Titel erfunden): Adjektive vor „Ausbildung zum/zur/als“
+        ("Praxisintegrierte vergütete Ausbildung zur Erzieherin (m/w/d)", "ausbildung"),
+        ("Kaufmännische Ausbildung als Industriekaufmann", "ausbildung"),
+        ("Verkürzte Berufsausbildung zum Koch (m/w/d)", "ausbildung"),
+        # Vorsilbe mit Bindestrich
+        ("IHK-Berufsausbildung Fachinformatiker (m/w/d)", "ausbildung"),
+        ("IHK-Ausbildung zum Koch", "ausbildung"),
+        # „für … Ausbildung zum …“
+        ("Teilnehmer (m/w/d) für berufsbegleitende Ausbildung zum Erzieher", "ausbildung"),
+        # werbender Vorspann
+        ("Jumpstart in Deine Ausbildung zum Kaufmann (m/w/d)", "ausbildung"),
+        ("Starte deine Ausbildung als Koch (m/w/d)", "ausbildung"),
+        ("Starte Ihre duale Berufsausbildung zur Kauffrau", "ausbildung"),
+        ("Student (m/w/d) zur Erstellung einer Abschlussarbeit", "abschlussarbeit"),
+        ("Studentin für die Anfertigung einer Masterarbeit", "abschlussarbeit"),
+        # Gegenproben zur dritten Fassung
+        ("Helfer ohne Ausbildung als Lagerhelfer", ""),
+        ("Meister oder Ausbildung als Techniker", ""),
+        ("Leiter Ausbildung als Stabsstelle (m/w/d)", ""),
+        ("Lehrkraft für praktische Ausbildung zur Pflegefachkraft", ""),
+        ("Ausbilder für die Ausbildung zum Koch", ""),
+        ("Kaufmann – Ihre Ausbildung als Kaufmann ist Voraussetzung", ""),
+        ("Student Assistant Vertrieb", ""),
+        ("Fachkraft für Abschlussarbeiten im Jahresabschluss", ""),
         # Das Angebot trägt den Titel; Wörter für Personal im Rest heben es nicht auf
         ("Ausbildung zum Industriekaufmann – Ausbilderschein vorteilhaft", "ausbildung"),
         ("Ausbildung zum Kaufmann – Ausbildungsbeauftragter", "ausbildung"),
@@ -1192,3 +1232,25 @@ def test_group_companies_handles_prototype_key_names() -> None:
     res = call(f"groupCompanies({js(ps)}, {js(existing)})")
     keys = sorted(c["company_key"] for c in res)
     assert keys.count("constructor") >= 1 and "__proto__" in keys and "tostring" in keys
+
+
+def test_only_training_ads_never_create_a_lead_even_with_ambiguous_match() -> None:
+    # Zwei vorhandene Leads mit demselben Firmen-Schlüssel: sonst „needs_review“ und ein neuer Lead.
+    leads = [
+        {"id": "recL1", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+        {"id": "recL2", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+    ]
+    r = _build([_firma()], [_ad("recA1", AZUBI)], leads)
+    assert not r["create"] and not r["update"]
+    assert "only_training_ads" in r["skipped"][0]["reasons"]
+
+
+def test_ambiguous_match_with_a_regular_ad_still_needs_review() -> None:
+    leads = [
+        {"id": "recL1", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+        {"id": "recL2", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+    ]
+    r = _build([_firma()], [_ad("recA1", "Buchhalter (m/w/d)"), _ad("recA2", AZUBI)], leads)
+    assert len(r["create"]) == 1
+    assert r["create"][0]["Eligibility Status"] == "needs_review"
+    assert r["create"][0]["Eligibility Gründe"] == "multiple_existing_leads"
