@@ -74,6 +74,12 @@ def test_norm_domain_ignores_job_boards() -> None:
         ("Sachbearbeiter Versicherung und Vertrieb", "de"),
         ("Accountant – join our team and grow your skills", "en"),
         ("", ""),
+        # #299 (A): ein Umlaut zählt einfach; Ortsname allein macht Englisch nicht deutsch.
+        ("Engineer for München team", "en"),
+        ("Büro", ""),
+        ("Engineer Düsseldorf", ""),
+        ("Büro und Verwaltung", "de"),
+        ("Manager, Standort Köln", "en"),
     ],
 )
 def test_detect_language(text: str, lang: str) -> None:
@@ -977,7 +983,7 @@ def test_existing_theirstack_domain_keeps_its_origin_and_matches() -> None:
         ("Lagerist – eine Ausbildung zum Fachlagerist", ""),
         ("Kaufmann (m/w/d) - mit einer Berufsausbildung zur Kauffrau", ""),
         ("Azubi Betreuer (m/w/d)", ""),
-        # Entscheidung vom 2026-12-10, 20:56 Uhr: „… möglich“ direkt nach dem Wort ist eine Zusatzangabe
+        # Entscheidung 2026-12-10, 20:56 Uhr: „… möglich“ direkt nach dem Wort ist Zusatzangabe
         ("Mitarbeiter Vertrieb, Werkstudent möglich", ""),
         ("Buchhalter – Praktikum möglich", ""),
         ("Sachbearbeiter (m/w/d) / Werkstudent/in möglich", ""),
@@ -1161,3 +1167,28 @@ def test_existing_lead_from_a_training_ad_is_not_changed_by_the_new_rule() -> No
     assert upd["Eligibility Status"] == "eligible"
     assert upd["Eligibility Gründe"] == ""
     assert upd["Anzeige"] == ["recA1"]
+
+
+def test_group_companies_handles_prototype_key_names() -> None:
+    """#299: ein Firmen-Schlüssel wie „constructor“ darf den Lauf nicht abbrechen."""
+    ps = [
+        posting(
+            source_posting_id=f"SS-{i}",
+            company_name=name,
+            company_key=key,
+            company_website_domain="",
+            contact_phone="",
+        )
+        for i, (name, key) in enumerate(
+            [
+                ("Constructor", "constructor"),
+                ("Constructor", "constructor"),
+                ("Proto", "__proto__"),
+                ("ToString", "tostring"),
+            ]
+        )
+    ]
+    existing = [{"id": "recOLDTEST0000001", "name": "Constructor", "company_key": "constructor"}]
+    res = call(f"groupCompanies({js(ps)}, {js(existing)})")
+    keys = sorted(c["company_key"] for c in res)
+    assert keys.count("constructor") >= 1 and "__proto__" in keys and "tostring" in keys

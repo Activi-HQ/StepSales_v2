@@ -27,7 +27,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.8';
+const LEAD_CORE_VERSION = '2026-12-10.10';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -163,7 +163,11 @@ function detectLanguage(text) {
     if (de.includes(w)) deHits += 1;
     if (EN_WORDS.includes(w)) enHits += 1;
   }
-  if (/[äöüß]/i.test(String(text)) || /\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
+  // #299 (Entscheidung Adel, A): ein Umlaut zählt nur einfach; ein deutscher Ortsname macht eine englische Anzeige nicht deutsch.
+  if (/\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
+  // Ein Umlaut verstärkt nur ein vorhandenes deutsches Signal (Wörter, (m/w/d)); allein entscheidet er nichts,
+  // weil ein deutscher Ortsname auch in englischen Anzeigen steht (#299, Graphify #318).
+  if (deHits > 0 && /[äöüß]/i.test(String(text))) deHits += 1;
   if (deHits === 0 && enHits === 0) return '';
   return deHits >= enHits ? 'de' : 'en';
 }
@@ -229,10 +233,10 @@ function normalizePosting(item, ctx) {
 // flagged needs_review and linked to the candidate.
 function groupCompanies(postings, existing) {
   const companies = [];
-  const byDomain = {};
-  const byKeyPlz = {};
-  const byPhone = {};
-  const byKey = {};
+  const byDomain = Object.create(null);
+  const byKeyPlz = Object.create(null);
+  const byPhone = Object.create(null);
+  const byKey = Object.create(null);
   const index = (c) => {
     if (c.website_domain && c.website_domain_source !== 'email') byDomain[c.website_domain] = c;
     if (c.company_key && c.postal_code) byKeyPlz[c.company_key + '|' + c.postal_code] = c;
@@ -331,14 +335,14 @@ function extractSignals(postings, opts) {
   const add = (id, kind, list) => { if (list.length) out.push({ id, kind, evidence: ev(list) }); };
 
   add('active_recruiting', 'fact', live);
-  const byTitle = {};
+  const byTitle = Object.create(null);
   for (const p of live) { const k = titleKey(p.title); if (k) (byTitle[k] = byTitle[k] || []).push(p); }
   if (Object.keys(byTitle).length >= 2) add('multiple_openings', 'fact', Object.values(byTitle).map((l) => l[0]));
-  const bySource = {};
+  const bySource = Object.create(null);
   for (const p of ps) (bySource[p.source] = bySource[p.source] || []).push(p);
   if (Object.keys(bySource).length >= 2) add('multi_platform', 'fact', Object.values(bySource).map((l) => l[0]));
 
-  const allByTitle = {};
+  const allByTitle = Object.create(null);
   for (const p of ps) { const k = titleKey(p.title); if (k) (allByTitle[k] = allByTitle[k] || []).push(p); }
   const recurring = [];
   for (const list of Object.values(allByTitle)) {
@@ -439,28 +443,36 @@ const TRAINING_AD_HEADS = [
   ['praktikum', 'praktikums(?:platz|plaetze|stellen?)(?![a-z])'],
   ['praktikum', '[a-z]*praktikant(?:en|in|innen)?(?![a-z])' + TRAINING_STAFF_AFTER],
   // "Duales Studium", "Duales Bachelorstudium", "Dualer Student", "Duale Studentin", "Dual Studierende"
-  ['duales_studium', 'duales\\\\s+[a-z]*studium(?![a-z])'],
+  ['duales_studium', '(?:duales\\\\s+[a-z]*studium|dualstudium)(?![a-z])'],
   ['duales_studium', 'duale?[rn]?\\\\s+(?:student(?:en|in|innen)?|studierende[rn]?)(?![a-z])' + TRAINING_STAFF_AFTER],
   ['werkstudent', '(?:werkstudent(?:en|in|innen)?|werkstudierende[rn]?|working\\\\s+students?)(?![a-z])' + TRAINING_STAFF_AFTER],
   // "Trainee", "Traineeprogramm", "Trainee-Programm"; not "Trainer"
   ['trainee', 'trainee(?:-?programm|stelle)?(?![a-z])' + TRAINING_STAFF_AFTER],
-  ['abschlussarbeit', 'abschlussarbeit(?:en)?(?![a-z])'],
+  ['abschlussarbeit', '(?:abschluss|diplom)arbeit(?:en)?(?![a-z])'],
   ['abschlussarbeit', '(?:bachelor|master)(?:arbeit(?:en)?|and(?:en|in|innen)?|[-\\\\s]?thesis)(?![a-z])'],
   ['abschlussarbeit', 'thesis(?![a-z])'],
 ].map(([kind, head]) => [kind, new RegExp('^' + TRAINING_AD_LEAD_IN + head)]);
 // The title part names the word as a requirement or an extra, not as the offer.
 const TRAINING_AD_REQUIREMENT = /erwuenscht|wuenschenswert|von vorteil|vorteilhaft|vorausgesetzt|voraussetzung|erforderlich|notwendig|bevorzugt|abgeschlossen/;
+// "Werkstudent möglich", "Praktikum auch möglich": right after the word it is an extra to a regular job
+// (owner decision 2026-12-10, 20:56). Later in the part ("Praktikum im Marketing mit Übernahme
+// möglich") it describes the offer and changes nothing.
+const TRAINING_AD_OPTIONAL = /^\\s*(?:(?:ist|sind|auch|ebenfalls|gerne)\\s+)*moeglich(?![a-z])/;
+// Gender endings ("Werkstudent/in", "Auszubildende/r", "Praktikant*in") are cut before the title is split at "/".
+const GENDER_ENDING = /[\\/*:_](?:innen|in|r|n|e)(?![a-z])/g;
 const TRAINING_AD_SPLIT = new RegExp('[:/|,;' + String.fromCharCode(8211) + String.fromCharCode(8212) + ']|\\\\s-\\\\s');
 
 // 'ausbildung', 'praktikum', 'duales_studium', 'werkstudent', 'trainee' or 'abschlussarbeit' when the
 // job title offers such a position, else ''. The first title part that counts decides.
 function trainingAdKind(title) {
-  const t = foldUmlauts(cleanText(title)).replace(/\\([^)]*\\)/g, ' ');
+  const t = foldUmlauts(cleanText(title)).replace(/\\([^)]*\\)/g, ' ').replace(GENDER_ENDING, '');
   for (const raw of t.split(TRAINING_AD_SPLIT)) {
     const part = raw.replace(/\\s+/g, ' ').trim();
     if (!part || TRAINING_AD_REQUIREMENT.test(part)) continue;
-    const hit = TRAINING_AD_HEADS.find(([, re]) => re.test(part));
-    if (hit) return hit[0];
+    for (const [kind, re] of TRAINING_AD_HEADS) {
+      const m = re.exec(part);
+      if (m && !TRAINING_AD_OPTIONAL.test(part.slice(m[0].length))) return kind;
+    }
   }
   return '';
 }
@@ -1395,7 +1407,7 @@ const einst = $('Einstellungen').first().json;
 const planned = $('Töpfe planen').all().map((i) => i.json);
 const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
 const errText = (o) => String((o.error && (o.error.message || o.error.description)) || o.error || 'keine Zahl').slice(0, 200);
-const counts = {};
+const counts = Object.create(null);
 const errors = (planned[0] && planned[0].plan_errors || []).slice();
 let countCost = 0;
 $('Zählen').all().forEach((item) => {
@@ -1417,7 +1429,7 @@ const alloc = theirStackBudget(pots, counts, { budget: budget, receivers: CFG.um
 alloc.errors.forEach((e) => { if (!(e.key in counts) && !errors.some((x) => x.indexOf('Zählung ' + e.key + ':') === 0)) errors.push(e.key + ': ' + e.error); });
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const known = $('Stellenanzeigen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => r['Quell-ID']).filter(Boolean);
-const byKey = {};
+const byKey = Object.create(null);
 pots.forEach((p) => { byKey[p.key] = p; });
 const requests = [];
 let unsafe = 0;
@@ -1503,16 +1515,16 @@ const build = node({
 const BLOCKLIST = {"personaldienstleister": ["DIS AG", "Randstad", "Adecco", "Hays", "Manpower", "Orizon", "Tempton", "Timepartner", "Amadeus Fire", "Gi Group", "Persona Service", "Piening", "Robert Half", "Michael Page", "Page Personnel", "Avanti", "I.K. Hofmann", "Brunel", "Ferchau", "Expertum", "Jobactive"], "konzern_verbund": ["Deutsche Bahn", "EDEKA", "REWE", "Lidl", "Kaufland", "Aldi", "Siemens", "Bosch", "Deutsche Telekom", "Deutsche Post", "DHL", "Salzgitter", "Thyssenkrupp", "ODDO BHF", "Volkswagen", "BMW", "Mercedes-Benz", "BASF", "Bayer", "Allianz", "Commerzbank", "Deutsche Bank"]};
 const sum = $('Budget verteilen').first().json;
 const reqs = $('Budget verteilen').all().map((i) => i.json).filter((j) => j._op === 'read');
-const planned = {};
+const planned = Object.create(null);
 $('Töpfe planen').all().forEach((i) => { planned[i.json.pot.key] = i.json.pot; });
 const nowIso = DateTime.now().toISO();
 const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
 const runId = (key) => planned[key].fundort + ':' + sum.run + '-' + planned[key].campaign_key + '-' + planned[key].age_from + '-' + planned[key].age_to;
-const pots = {};
+const pots = Object.create(null);
 sum.toepfe.forEach((t) => { pots[t.key] = Object.assign({}, t, { run_id: runId(t.key), fundort: planned[t.key].fundort, campaign_id: planned[t.key].campaign_id, gelesen: 0, gueltig: 0, errors: [] }); });
 const postings = [];
-const extras = {};
-const raw = {};
+const extras = Object.create(null);
+const raw = Object.create(null);
 const seen = new Set();
 $('Anzeigen lesen').all().forEach((item) => {
   const rq = reqs[idxOf(item.pairedItem)];
@@ -1549,10 +1561,10 @@ const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', website_domain_source: r['Website-Domain Quelle'] || '', street: r['Straße'] || '', company_address_text: r['Firmenadresse (Quelle)'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
 // What an earlier run excluded stays excluded: the update replaces the whole field, and an
 // exclusion that only one supplier knows (TheirStack: recruiting agency) must survive the next run.
-const knownEx = {};
+const knownEx = Object.create(null);
 $('Firmen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r.id) knownEx[r.id] = arr(r['Ausschlüsse']).map(cleanText).filter(Boolean); });
 const valid = postings.filter((p) => !p.errors.length);
-const byKey = {};
+const byKey = Object.create(null);
 valid.forEach((p) => { byKey[p.source + ':' + p.source_posting_id] = p; });
 const companies = groupCompanies(valid, existing).map((c) => {
   const ps = c.postings.map((k) => byKey[k]).filter(Boolean).map((p) => Object.assign({}, p, { last_seen_at: p.fetched_at }));
@@ -1587,7 +1599,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.8';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.10';
 const THEIRSTACK_CORE_VERSION = '2026-12-10.3';
 const b = $('Aufbereiten').first().json;
 // One run per pot, also for a pot that read nothing: the overview needs planned, available and moved.
@@ -1723,9 +1735,9 @@ const postingRows = node({
       jsCode: `const b = $('Aufbereiten').first().json;
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const firmen = $('Firmen neu lesen').all().map((i) => flat(i.json)).filter((r) => r.id);
-const runIds = {};
+const runIds = Object.create(null);
 $('Quell-Läufe speichern').all().map((i) => flat(i.json)).forEach((r) => { if (r.id && r['Lauf-ID']) runIds[r['Lauf-ID']] = r.id; });
-const firmaFor = {};
+const firmaFor = Object.create(null);
 b.companies.forEach((c) => {
   let f = c.id ? firmen.find((x) => x.id === c.id) : null;
   // An e-mail-derived domain is not a company key: one recruiter address can stand for several companies.
@@ -1798,7 +1810,7 @@ const attachRows = node({
       jsCode: `const b = $('Aufbereiten').first().json;
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 // The upload adds a file; an ad that already has its dataset gets no second one.
-const has = {};
+const has = Object.create(null);
 $('Stellenanzeigen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r['Anzeigen-Key'] && Array.isArray(r['TheirStack Datensatz']) && r['TheirStack Datensatz'].length) has[r['Anzeigen-Key']] = true; });
 const out = [];
 $('Stellenanzeigen speichern').all().map((i) => flat(i.json)).forEach((r) => {

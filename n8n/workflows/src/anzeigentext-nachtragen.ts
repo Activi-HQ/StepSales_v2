@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.8';
+const LEAD_CORE_VERSION = '2026-12-10.10';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -159,7 +159,11 @@ function detectLanguage(text) {
     if (de.includes(w)) deHits += 1;
     if (EN_WORDS.includes(w)) enHits += 1;
   }
-  if (/[äöüß]/i.test(String(text)) || /\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
+  // #299 (Entscheidung Adel, A): ein Umlaut zählt nur einfach; ein deutscher Ortsname macht eine englische Anzeige nicht deutsch.
+  if (/\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
+  // Ein Umlaut verstärkt nur ein vorhandenes deutsches Signal (Wörter, (m/w/d)); allein entscheidet er nichts,
+  // weil ein deutscher Ortsname auch in englischen Anzeigen steht (#299, Graphify #318).
+  if (deHits > 0 && /[äöüß]/i.test(String(text))) deHits += 1;
   if (deHits === 0 && enHits === 0) return '';
   return deHits >= enHits ? 'de' : 'en';
 }
@@ -225,10 +229,10 @@ function normalizePosting(item, ctx) {
 // flagged needs_review and linked to the candidate.
 function groupCompanies(postings, existing) {
   const companies = [];
-  const byDomain = {};
-  const byKeyPlz = {};
-  const byPhone = {};
-  const byKey = {};
+  const byDomain = Object.create(null);
+  const byKeyPlz = Object.create(null);
+  const byPhone = Object.create(null);
+  const byKey = Object.create(null);
   const index = (c) => {
     if (c.website_domain && c.website_domain_source !== 'email') byDomain[c.website_domain] = c;
     if (c.company_key && c.postal_code) byKeyPlz[c.company_key + '|' + c.postal_code] = c;
@@ -327,14 +331,14 @@ function extractSignals(postings, opts) {
   const add = (id, kind, list) => { if (list.length) out.push({ id, kind, evidence: ev(list) }); };
 
   add('active_recruiting', 'fact', live);
-  const byTitle = {};
+  const byTitle = Object.create(null);
   for (const p of live) { const k = titleKey(p.title); if (k) (byTitle[k] = byTitle[k] || []).push(p); }
   if (Object.keys(byTitle).length >= 2) add('multiple_openings', 'fact', Object.values(byTitle).map((l) => l[0]));
-  const bySource = {};
+  const bySource = Object.create(null);
   for (const p of ps) (bySource[p.source] = bySource[p.source] || []).push(p);
   if (Object.keys(bySource).length >= 2) add('multi_platform', 'fact', Object.values(bySource).map((l) => l[0]));
 
-  const allByTitle = {};
+  const allByTitle = Object.create(null);
   for (const p of ps) { const k = titleKey(p.title); if (k) (allByTitle[k] = allByTitle[k] || []).push(p); }
   const recurring = [];
   for (const list of Object.values(allByTitle)) {
@@ -435,28 +439,36 @@ const TRAINING_AD_HEADS = [
   ['praktikum', 'praktikums(?:platz|plaetze|stellen?)(?![a-z])'],
   ['praktikum', '[a-z]*praktikant(?:en|in|innen)?(?![a-z])' + TRAINING_STAFF_AFTER],
   // "Duales Studium", "Duales Bachelorstudium", "Dualer Student", "Duale Studentin", "Dual Studierende"
-  ['duales_studium', 'duales\\\\s+[a-z]*studium(?![a-z])'],
+  ['duales_studium', '(?:duales\\\\s+[a-z]*studium|dualstudium)(?![a-z])'],
   ['duales_studium', 'duale?[rn]?\\\\s+(?:student(?:en|in|innen)?|studierende[rn]?)(?![a-z])' + TRAINING_STAFF_AFTER],
   ['werkstudent', '(?:werkstudent(?:en|in|innen)?|werkstudierende[rn]?|working\\\\s+students?)(?![a-z])' + TRAINING_STAFF_AFTER],
   // "Trainee", "Traineeprogramm", "Trainee-Programm"; not "Trainer"
   ['trainee', 'trainee(?:-?programm|stelle)?(?![a-z])' + TRAINING_STAFF_AFTER],
-  ['abschlussarbeit', 'abschlussarbeit(?:en)?(?![a-z])'],
+  ['abschlussarbeit', '(?:abschluss|diplom)arbeit(?:en)?(?![a-z])'],
   ['abschlussarbeit', '(?:bachelor|master)(?:arbeit(?:en)?|and(?:en|in|innen)?|[-\\\\s]?thesis)(?![a-z])'],
   ['abschlussarbeit', 'thesis(?![a-z])'],
 ].map(([kind, head]) => [kind, new RegExp('^' + TRAINING_AD_LEAD_IN + head)]);
 // The title part names the word as a requirement or an extra, not as the offer.
 const TRAINING_AD_REQUIREMENT = /erwuenscht|wuenschenswert|von vorteil|vorteilhaft|vorausgesetzt|voraussetzung|erforderlich|notwendig|bevorzugt|abgeschlossen/;
+// "Werkstudent möglich", "Praktikum auch möglich": right after the word it is an extra to a regular job
+// (owner decision 2026-12-10, 20:56). Later in the part ("Praktikum im Marketing mit Übernahme
+// möglich") it describes the offer and changes nothing.
+const TRAINING_AD_OPTIONAL = /^\\s*(?:(?:ist|sind|auch|ebenfalls|gerne)\\s+)*moeglich(?![a-z])/;
+// Gender endings ("Werkstudent/in", "Auszubildende/r", "Praktikant*in") are cut before the title is split at "/".
+const GENDER_ENDING = /[\\/*:_](?:innen|in|r|n|e)(?![a-z])/g;
 const TRAINING_AD_SPLIT = new RegExp('[:/|,;' + String.fromCharCode(8211) + String.fromCharCode(8212) + ']|\\\\s-\\\\s');
 
 // 'ausbildung', 'praktikum', 'duales_studium', 'werkstudent', 'trainee' or 'abschlussarbeit' when the
 // job title offers such a position, else ''. The first title part that counts decides.
 function trainingAdKind(title) {
-  const t = foldUmlauts(cleanText(title)).replace(/\\([^)]*\\)/g, ' ');
+  const t = foldUmlauts(cleanText(title)).replace(/\\([^)]*\\)/g, ' ').replace(GENDER_ENDING, '');
   for (const raw of t.split(TRAINING_AD_SPLIT)) {
     const part = raw.replace(/\\s+/g, ' ').trim();
     if (!part || TRAINING_AD_REQUIREMENT.test(part)) continue;
-    const hit = TRAINING_AD_HEADS.find(([, re]) => re.test(part));
-    if (hit) return hit[0];
+    for (const [kind, re] of TRAINING_AD_HEADS) {
+      const m = re.exec(part);
+      if (m && !TRAINING_AD_OPTIONAL.test(part.slice(m[0].length))) return kind;
+    }
   }
   return '';
 }
@@ -1195,7 +1207,7 @@ const pick = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const cfg = $('Einstellungen').first().json;
-const known = {};
+const known = Object.create(null);
 $('Einstellungen').all().forEach((i) => { known[i.json.act_id] = i.json.source; });
 // The Apify node may return one item per run or one item with the list; accept both.
 const runs = [];
@@ -1291,7 +1303,7 @@ const eintraege = $('Einträge lesen').all();
 // so stop instead of filling only a part. Counted per dataset when n8n tells which dataset an item
 // came from, otherwise over all items.
 const LIMIT = Number(cfg.eintraege_limit) > 0 ? Number(cfg.eintraege_limit) : 1000;
-const jeDatensatz = {};
+const jeDatensatz = Object.create(null);
 let zugeordnet = true;
 eintraege.forEach((item) => {
   const pi = Array.isArray(item.pairedItem) ? item.pairedItem[0] : item.pairedItem;
