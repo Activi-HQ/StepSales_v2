@@ -870,7 +870,8 @@ def test_existing_theirstack_domain_keeps_its_origin_and_matches() -> None:
     assert res[0]["website_domain_source"] == "theirstack"
 
 
-# ---- #320: Anzeigen für Ausbildung und Praktikum führen zu keinem neuen Lead ----
+# ---- #320: Anzeigen für Ausbildung, Praktikum, duales Studium, Werkstudenten, Trainees und
+# Abschlussarbeiten führen zu keinem neuen Lead ----
 # Alle Titel und Firmen sind erfunden (TEST).
 
 
@@ -878,7 +879,7 @@ def test_existing_theirstack_domain_keeps_its_origin_and_matches() -> None:
     ("title", "kind"),
     [
         # Ausbildung
-        ("TEST Ausbildung zum Industriekaufmann (m/w/d)", "ausbildung"),
+        ("Ausbildung zum Industriekaufmann (m/w/d) TEST", "ausbildung"),
         ("Ausbildung zur Kauffrau für Büromanagement (m/w/d) 2027", "ausbildung"),
         ("Ausbildung Fachinformatiker (m/w/d)", "ausbildung"),
         ("Ausbildung als Koch (m/w/d)", "ausbildung"),
@@ -923,13 +924,65 @@ def test_existing_theirstack_domain_keeps_its_origin_and_matches() -> None:
         ("Abgeschlossene Ausbildung als Kaufmann (m/w/d)", ""),
         ("Mitarbeiter (m/w/d) mit abgeschlossener Ausbildung zur MFA", ""),
         ("Quereinsteiger mit Ausbildung zum Kaufmann (m/w/d)", ""),
-        # Gruppen, zu denen Denis nichts entschieden hat: bleiben drin
-        ("Duales Studium BWL (m/w/d)", ""),
-        ("Werkstudent (m/w/d) Controlling", ""),
-        ("Trainee Vertrieb (m/w/d)", ""),
-        ("Abschlussarbeit Bachelor / Master Logistik", ""),
+        # Entscheidung vom 2026-12-10, 20:46 Uhr: diese vier Gruppen ebenfalls
+        ("Duales Studium BWL (m/w/d)", "duales_studium"),
+        ("Werkstudent (m/w/d) Controlling", "werkstudent"),
+        ("Trainee Vertrieb (m/w/d)", "trainee"),
+        ("Abschlussarbeit Bachelor / Master Logistik", "abschlussarbeit"),
+        ("Duales Bachelorstudium Informatik (m/w/d)", "duales_studium"),
+        ("Dualer Student/Duale Studentin BWL", "duales_studium"),
+        ("Duale Studentin (m/w/d) Wirtschaftsinformatik", "duales_studium"),
+        ("Dual Studierende (m/w/d) Maschinenbau", "duales_studium"),
+        ("Informatik (B.Sc.) – Duales Studium 2027", "duales_studium"),
+        ("Werkstudent/in Marketing", "werkstudent"),
+        ("Werkstudentin (m/w/d) Personal", "werkstudent"),
+        ("Werkstudierende (m/w/d) Einkauf", "werkstudent"),
+        ("Working Student (m/w/d) Finance", "werkstudent"),
+        ("Controlling: Werkstudent (m/w/d)", "werkstudent"),
+        ("Werkstudent Management Consulting (m/w/d)", "werkstudent"),
+        ("Trainee (m/w/d)", "trainee"),
+        ("Traineeprogramm Vertrieb (m/w/d)", "trainee"),
+        ("Trainee-Programm Finanzen", "trainee"),
+        ("Trainee Management (m/w/d)", "trainee"),
+        ("Bachelorarbeit im Bereich Logistik", "abschlussarbeit"),
+        ("Masterarbeit Produktionsplanung", "abschlussarbeit"),
+        ("Bachelor-/Masterarbeit Qualitätsmanagement", "abschlussarbeit"),
+        ("Bachelorand (m/w/d) Entwicklung", "abschlussarbeit"),
+        ("Masterand/in Controlling", "abschlussarbeit"),
+        ("Thesis im Bereich Vertrieb", "abschlussarbeit"),
+        ("Master Thesis Supply Chain", "abschlussarbeit"),
+        ("Masterthesis Supply Chain", "abschlussarbeit"),
+        # Gegenproben zu den vier Gruppen
+        ("Trainer (m/w/d) Vertrieb", ""),
+        ("Trainee-Betreuer (m/w/d)", ""),
+        ("Betreuer Werkstudenten (m/w/d)", ""),
+        ("Referent Duales Studium (m/w/d)", ""),
+        ("Ingenieur (m/w/d) – abgeschlossenes duales Studium", ""),
+        ("Abgeschlossenes duales Studium BWL (m/w/d)", ""),
+        ("Entwickler (m/w/d) – Masterarbeit von Vorteil", ""),
+        ("Bachelor Professional Vertrieb (m/w/d)", ""),
+        ("Master of Science Informatik (m/w/d)", ""),
+        ("Studentische Aushilfe (m/w/d)", ""),
+        # Entscheidung vom 2026-12-10, 20:46 Uhr: bleiben drin
         ("Lehrstelle Koch (m/w/d)", ""),
+        ("Lehrling Tischler (m/w/d)", ""),
         ("Umschulung zum Kaufmann (m/w/d)", ""),
+        ("FSJ im Rettungsdienst", ""),
+        ("BFD in der Pflege", ""),
+        ("Volontariat Redaktion (m/w/d)", ""),
+        # Das Wort ist nur Anforderung oder Zusatz, nicht das Angebot (Graphify, PR #323)
+        ("Buchhalter (m/w/d) – Praktikum von Vorteil", ""),
+        ("Sachbearbeiter (m/w/d) - mit Praktikum im Vertrieb", ""),
+        ("Pflegefachkraft (m/w/d) – Ausbildung zur Pflegefachkraft erwünscht", ""),
+        ("Lagerist – eine Ausbildung zum Fachlagerist", ""),
+        ("Kaufmann (m/w/d) - mit einer Berufsausbildung zur Kauffrau", ""),
+        ("Azubi Betreuer (m/w/d)", ""),
+        # Das Angebot trägt den Titel; Wörter für Personal im Rest heben es nicht auf
+        ("Ausbildung zum Industriekaufmann – Ausbilderschein vorteilhaft", "ausbildung"),
+        ("Ausbildung zum Kaufmann – Ausbildungsbeauftragter", "ausbildung"),
+        ("Kaufmann – Ausbildung zur Kauffrau", "ausbildung"),
+        ("Duale Ausbildung zum Koch", "ausbildung"),
+        ("Praktikum / Werkstudent Vertrieb", "praktikum"),
         # gewöhnliche Stellen
         ("Buchhalter (m/w/d)", ""),
         ("Kaufmann für Büromanagement (m/w/d)", ""),
@@ -945,14 +998,18 @@ def test_training_ad_kind_handles_missing_title() -> None:
     assert call("trainingAdKind(undefined)") == ""
 
 
-AZUBI = "TEST Ausbildung zum Industriekaufmann (m/w/d)"
-PRAKTIKUM = "TEST Praktikum im Marketing (m/w/d)"
+AZUBI = "Ausbildung zum Industriekaufmann (m/w/d) TEST"
+PRAKTIKUM = "Praktikum im Marketing (m/w/d) TEST"
+TRAINEE = "Trainee Vertrieb (m/w/d) TEST"
 
 
 def test_only_training_ads_block_with_own_reason() -> None:
     r = elig(postings=[pst(language="de", title=AZUBI), pst(language="de", title=PRAKTIKUM)])
     assert r["status"] == "blocked"
-    assert "only_ausbildung_praktikum" in r["reasons"]
+    assert "only_training_ads" in r["reasons"]
+    # welche Gruppen trafen, steht dabei
+    assert "training_ad_ausbildung" in r["reasons"] and "training_ad_praktikum" in r["reasons"]
+    assert "training_ad_trainee" not in r["reasons"]
     assert "no_posting" not in r["reasons"]
     assert r["legal_basis"] == ""
 
@@ -964,7 +1021,7 @@ def test_training_ad_next_to_a_regular_ad_does_not_block() -> None:
 
 def test_training_ad_does_not_count_for_the_other_checks() -> None:
     # Die englische Praktikumsanzeige zählt nicht mit, die deutsche Stelle trägt den Lead.
-    r = elig(postings=[pst(language="en", title="TEST Praktikum Sales"), pst(language="de")])
+    r = elig(postings=[pst(language="en", title="Praktikum Sales TEST"), pst(language="de")])
     assert r["status"] == "eligible"
 
 
@@ -1013,11 +1070,33 @@ def _build(firmen: list, anzeigen: list, leads: list) -> Any:
     return call(f"buildLeadRows({args}, {{ now: {js(NOW)} }})")
 
 
-@pytest.mark.parametrize("title", [AZUBI, PRAKTIKUM])
-def test_company_with_only_training_ads_gets_no_lead(title: str) -> None:
+@pytest.mark.parametrize(
+    ("title", "kind"),
+    [
+        (AZUBI, "ausbildung"),
+        (PRAKTIKUM, "praktikum"),
+        (TRAINEE, "trainee"),
+        ("Duales Studium BWL (m/w/d) TEST", "duales_studium"),
+        ("Werkstudent (m/w/d) Controlling TEST", "werkstudent"),
+        ("Masterarbeit Produktionsplanung TEST", "abschlussarbeit"),
+    ],
+)
+def test_company_with_only_training_ads_gets_no_lead(title: str, kind: str) -> None:
     r = _build([_firma()], [_ad("recA1", title)], [])
     assert not r["create"] and not r["update"]
-    assert "only_ausbildung_praktikum" in r["skipped"][0]["reasons"]
+    reasons = r["skipped"][0]["reasons"]
+    assert "only_training_ads" in reasons and f"training_ad_{kind}" in reasons
+
+
+def test_existing_lead_is_still_found_by_the_phone_of_a_training_ad() -> None:
+    # Unverändert gegenüber dem Stand vor #320: Der Abgleich mit vorhandenen Leads nutzt alle Anzeigen.
+    lead = {"id": "recL9", "Status": "new", "Telefon": "+49300000002"}
+    ads = [
+        _ad("recA1", "Buchhalter (m/w/d)", **{"Kontakt Telefon": ""}),
+        _ad("recA2", AZUBI, **{"Kontakt Telefon": "030 0000002"}),
+    ]
+    r = _build([_firma()], ads, [lead])
+    assert not r["create"] and r["update"][0]["id"] == "recL9"
 
 
 def test_new_lead_is_built_from_the_regular_ad_only() -> None:
