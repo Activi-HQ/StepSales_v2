@@ -6,7 +6,7 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // Sicher im Standard: `suchbegriffe_automatik_aktiv` leer/false → nur zählen (Fehler-Log), nichts ändern.
 // In n8n: jfw9JJvg2hwUOhOq, angelegt 2026-12-10, inaktiv. Veröffentlichen nur nach „bestätige“.
 // Quelltext weiter als n8n: Der Vermerk vor dem Schreiben der Regel („Split pre-marks“, „Mark proposals
-// before write“) steht dort noch nicht. Übernahme nur nach „bestätige“.
+// before write“, „Rule updates after mark“) steht dort noch nicht. Übernahme nur nach „bestätige“.
 // Schreibweise in den Code-Nodes: Der Code steht in einem Template-Literal. `\\n`, `\\s` und `\\d` im
 // Quelltext kommen in n8n als `\n`, `\s` und `\d` an (wie in den anderen Workflows). Dass der getestete
 // Code Zeichen für Zeichen der von JavaScript ausgewertete ist, prüft `test_n8n_compare_export.py`.
@@ -343,7 +343,7 @@ const splitMarks = node({
   version: 2,
   config: {
     name: 'Split pre-marks',
-    notes: 'Läuft nur, wenn eine Regel geändert werden soll. Gibt je Vorschlag, der die Regel ändert, den Vermerk weiter.',
+    notes: 'Läuft nur, wenn eine Regel geändert werden soll, und erst nach der Prüfung. Gibt je Vorschlag, der die Regel ändert, den Vermerk weiter.',
     parameters: { mode: 'runOnceForAllItems', jsCode: `const plan = $('Plan changes').first().json;
 const marks = plan.premarks || [];
 // Jede Regeländerung gehört zu mindestens einem Vorschlag. Fehlt der Vermerk, wird nichts geschrieben.
@@ -358,11 +358,22 @@ const markProposals = node({
   version: 2.2,
   config: {
     name: 'Mark proposals before write',
-    notes: 'Setzt „Umgesetzt am“ am Vorschlag, bevor die Regel geschrieben wird; der Status bleibt angenommen. Bricht der Lauf danach ab, holt der nächste Lauf den Abschluss nach und zählt die Änderung richtig.',
+    notes: 'Setzt „Umgesetzt am“ am Vorschlag: nach der Prüfung, direkt bevor die Regel geschrieben wird. Der Status bleibt angenommen. Bricht der Lauf danach ab, holt der nächste Lauf den Abschluss nach und zählt die Änderung richtig.',
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_VORSCHLAEGE, columns: ID_MATCH, options: {} },
     credentials: AT
   },
   output: [{ json: { id: 'recTESTVORSCHLAG1' } }]
+});
+
+const rulesAfterMark = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Rule updates after mark',
+    notes: 'Nach dem Vermerk kommen Vorschläge aus Airtable zurück. Dieser Node gibt wieder die geprüften Änderungen der Regeln weiter, damit „Update rule terms“ nur Regeln schreibt.',
+    parameters: { mode: 'runOnceForAllItems', jsCode: `return ($('Plan changes').first().json.rule_updates || []).map((u) => ({ json: u }));` }
+  },
+  output: [{ json: { id: 'recTESTREGEL00001', Suchbegriffe: 'TEST Maurer\nTEST Zimmerer\nTEST Beruf' } }]
 });
 
 const reReadRules = node({
@@ -384,7 +395,7 @@ const verifyRules = node({
   version: 2,
   config: {
     name: 'Verify rules unchanged',
-    notes: 'Stehen in einer Regel nicht mehr die Begriffe, mit denen geplant wurde (anderer Lauf, Änderung von Hand), bricht der Lauf hier ab, bevor etwas geschrieben ist. Airtable kennt kein bedingtes Schreiben; die Prüfung verkleinert das Zeitfenster, sie schließt es nicht.',
+    notes: 'Stehen in einer Regel nicht mehr die Begriffe, mit denen geplant wurde (anderer Lauf, Änderung von Hand), bricht der Lauf hier ab, bevor etwas geschrieben ist: kein Vermerk, keine Regel, kein Status. Airtable kennt kein bedingtes Schreiben; die Prüfung verkleinert das Zeitfenster, sie schließt es nicht.',
     parameters: { mode: 'runOnceForAllItems', jsCode: `const plan = $('Plan changes').first().json;
 const norm = (v) => String(v || '').split('\\n').map((l) => l.trim()).filter(Boolean).join('\\n');
 const current = {};
@@ -483,13 +494,14 @@ export default workflow('stepsales-vorschlag-umsetzen', 'StepSales – Vorschlag
   .to(findRules)
   .to(plan)
   .to(splitRules)
-  .to(hasRules.onTrue(splitMarks).onFalse(splitProposals))
+  .to(hasRules.onTrue(reReadRules).onFalse(splitProposals))
   .add(manual)
   .to(findOpen)
-  .add(splitMarks)
-  .to(markProposals)
-  .to(reReadRules)
+  .add(reReadRules)
   .to(verifyRules)
+  .to(splitMarks)
+  .to(markProposals)
+  .to(rulesAfterMark)
   .to(updateRules)
   .to(splitProposals)
   .add(splitProposals)

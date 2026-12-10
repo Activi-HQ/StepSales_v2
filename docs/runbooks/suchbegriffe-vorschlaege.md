@@ -1,6 +1,6 @@
 # Runbook: Suchbegriffe – Vorschläge annehmen, umsetzen, zurücknehmen
 
-Stand: 2026-12-10, 20:48 Uhr (Europe/Sarajevo) · Issue #205 · [ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)
+Stand: 2026-12-10, 21:49 Uhr (Europe/Sarajevo) · Issue #205 · [ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)
 
 **Der Workflow „StepSales – Vorschlag umsetzen“ ist in n8n angelegt (`jfw9JJvg2hwUOhOq`, seit 2026-12-10), aber nicht veröffentlicht, und der Schalter `suchbegriffe_automatik_aktiv` steht auf `false`.** Dieses Runbook beschreibt den Betrieb ab dem Veröffentlichen. Bis dahin ändert sich an den Suchbegriffen nichts von selbst.
 
@@ -44,11 +44,11 @@ Nach der Berichtigung setzt der nächste Lauf den Vorschlag um.
 
 ## Fehlgeschlagene Ausführung „während des Laufs geändert“
 
-Die Suchbegriffe einer Regel wurden geändert, während der Workflow lief (von Hand oder durch einen zweiten Lauf). An der Regel hat der Lauf nichts geschrieben; am Vorschlag steht schon der Vermerk `Umgesetzt am`, der Status ist weiter `angenommen`. Nichts tun und den Vermerk stehen lassen: Der nächste Lauf plant mit dem neuen Stand und setzt den Vermerk neu. Den Workflow nicht von Hand starten, während ein Lauf läuft.
+Die Suchbegriffe einer Regel wurden geändert, während der Workflow lief (von Hand oder durch einen zweiten Lauf). Der Lauf hat nichts geschrieben, auch keinen Vermerk. Nichts tun: Der nächste Lauf plant mit dem neuen Stand. Den Workflow nicht von Hand starten, während ein Lauf läuft.
 
 ## Vorschlag steht auf `angenommen` und hat schon `Umgesetzt am`
 
-Ein Lauf hat die Änderung begonnen und ist abgebrochen (Ausführung in n8n ansehen). Nichts von Hand ändern, auch den Begriff nicht selbst in die Regel eintragen: Der nächste Lauf schließt ab oder setzt neu um. Wer den Begriff in dieser Lage von Hand einträgt, lässt den Workflow die Änderung als seine eigene zählen.
+Ein Lauf hat die Änderung begonnen und ist nach der Prüfung abgebrochen, also beim Schreiben in Airtable (Ausführung in n8n ansehen). Das ist selten. Nichts von Hand ändern, auch den Begriff nicht selbst in die Regel eintragen: Der nächste Lauf schließt ab oder setzt neu um. Wer den Begriff in dieser Lage von Hand einträgt, lässt den Workflow die Änderung als seine eigene zählen.
 
 Gilt für den Quelltext mit dem Vermerk vor dem Schreiben. In n8n steht bis zur Übernahme die Fassung ohne Vermerk; dort kommt dieser Zustand nicht vor.
 

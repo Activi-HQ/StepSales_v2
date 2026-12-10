@@ -55,7 +55,7 @@ MONTHLY_LIMIT = 100_000
 RATE_LIMIT_PER_SECOND = 5
 # In n8n aktiv laut n8n/workflows/README.md (Stand des Repos, nicht in n8n nachgesehen).
 ACTIVE_TODAY = ("alert.ts", "tagesbericht.ts", "inbound.ts")
-VORSCHLAG_KEY = "Vorschlag umsetzen (Obergrenze: an jedem Arbeitstag warten Vorschläge)"
+VORSCHLAG_KEY = "Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat)"
 
 _NODE_START = re.compile(r"^const (\w+) = (node|trigger)\(\{\s*\n\s*type: '([^']+)'", re.M)
 _TABLE_CONST = re.compile(r"^const (T_\w+) = \{[^\n]*cachedResultName: '([^']+)'", re.M)
@@ -667,8 +667,8 @@ PATHS: dict[str, dict[str, Route]] = {
         "apply": _p(
             "ein Vorschlag angenommen, eine Regel geändert",
             *_VORSCHLAG,
-            Step("Mark proposals before write", items="n"),
             "Re-read rules",
+            Step("Mark proposals before write", items="n"),
             Step("Update rule terms", items="n"),
             Step("Update proposals", items="n"),
             "Log run",
@@ -933,6 +933,9 @@ class Assumptions:
     leads_today: int = 59  # n8n/workflows/README.md, 2026-12-07
     dashboard_hours: float = 1.0  # Stunden je Arbeitstag mit sichtbarer Übersicht
     dashboard_loads_per_hour: int = 60  # app.js REFRESH_MS = 60 s, Zwischenspeicher 60 s
+    # „Vorschlag umsetzen“: Änderungen an Suchbegriffen je Monat, jede in einem eigenen Lauf.
+    # 8 ist der Standard von Config.suchbegriffe_max_aenderungen_monat (ADR-0031).
+    proposal_changes_per_month: int = 8
 
     @property
     def days(self) -> int:
@@ -1014,6 +1017,20 @@ def _dispatcher_ticks() -> tuple[int, int]:
     return inside, disp.per_workday - inside
 
 
+def proposal_workflow_month(a: Assumptions) -> int:
+    """Monatsverbrauch von „Vorschlag umsetzen“ (#205), eine Annahme und keine Obergrenze.
+
+    Jeder Lauf findet wartende Vorschläge (Weg ``waiting``; ohne offene Vorschläge wäre es
+    ``idle`` mit einer Anfrage). Dazu ``proposal_changes_per_month`` Läufe, die je einen Vorschlag
+    umsetzen (Weg ``apply``). Nicht eingerechnet: Schreibzugriffe für Hinweise in ``Notiz``,
+    verfallene Vorschläge und die Zeile je Tag im Probelauf; ihre Zahl hängt an der Zahl der
+    Vorschläge, und die steht erst mit dem Monatslauf fest.
+    """
+    waiting = requests("vorschlag-umsetzen.ts", "waiting")
+    extra = requests("vorschlag-umsetzen.ts", "apply") - waiting
+    return _monthly("vorschlag-umsetzen.ts", a) * waiting + a.proposal_changes_per_month * extra
+
+
 def fixed_base(a: Assumptions, mode: str) -> dict[str, int]:
     """Verbrauch je Monat ohne einen einzigen Anruf.
 
@@ -1048,11 +1065,7 @@ def fixed_base(a: Assumptions, mode: str) -> dict[str, int]:
             + on("zahlung.ts") * a.workdays * requests("zahlung.ts", "daily")
             + on("loeschfrist.ts") * _monthly("loeschfrist.ts", a) * usual("loeschfrist.ts")
         ),
-        # Obergrenze: an jedem Arbeitstag warten Vorschläge auf die Entscheidung (4 Anfragen je
-        # Lauf). Ohne offene Vorschläge ist es 1 Anfrage je Lauf (#205).
-        VORSCHLAG_KEY: on("vorschlag-umsetzen.ts")
-        * _monthly("vorschlag-umsetzen.ts", a)
-        * requests("vorschlag-umsetzen.ts", "waiting"),
+        VORSCHLAG_KEY: on("vorschlag-umsetzen.ts") * proposal_workflow_month(a),
         # Das Dashboard läuft unabhängig von n8n (seit 2026-12-01 auf vc.activi.io).
         "Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme)": round(
             a.workdays
@@ -1162,8 +1175,7 @@ def project_attempts(
             + a.workdays * requests("zahlung.ts", "daily")
             + a.days * requests("loeschfrist.ts", "dry_run", pl=pages(leads))
         ),
-        VORSCHLAG_KEY: _monthly("vorschlag-umsetzen.ts", a)
-        * requests("vorschlag-umsetzen.ts", "waiting"),
+        VORSCHLAG_KEY: proposal_workflow_month(a),
         "Lead-Nachschub (Import)": round(new_leads * (a.ads_per_lead * a.requests_per_ad + 1)),
         "Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme)": round(
             a.workdays * a.dashboard_hours * loads_per_hour * load

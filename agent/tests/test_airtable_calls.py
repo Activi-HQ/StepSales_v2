@@ -383,33 +383,42 @@ def test_fixed_base_without_a_single_call() -> None:
     assert sum(today.values()) < sum(off.values()) < sum(on.values()) < ac.MONTHLY_LIMIT
 
 
-def test_proposal_workflow_is_in_the_sums_with_its_upper_bound() -> None:
-    """„Vorschlag umsetzen“ (#205) zählt mit der Obergrenze: an jedem Arbeitstag wartet etwas."""
+def test_proposal_workflow_is_in_the_sums_with_waiting_runs_and_changes() -> None:
+    """„Vorschlag umsetzen“ (#205): jeder Lauf findet wartende Vorschläge, dazu die Änderungen."""
     a = ac.Assumptions()
     runs = ac._monthly("vorschlag-umsetzen.ts", a)
     assert runs == 11 * 22
     assert runs * ac.requests("vorschlag-umsetzen.ts", "idle") == 242
-    assert runs * ac.requests("vorschlag-umsetzen.ts", "waiting") == 968
+    waiting = ac.requests("vorschlag-umsetzen.ts", "waiting")
+    apply = ac.requests("vorschlag-umsetzen.ts", "apply")
     # Der Vermerk am Vorschlag kostet vor dem Schreiben der Regel eine Anfrage mehr.
-    assert ac.requests("vorschlag-umsetzen.ts", "apply") == 9
-    # In n8n läuft der Workflow heute nicht; in den zwei anderen Spalten steht die Obergrenze.
+    assert (waiting, apply) == (4, 9)
+    # Ein Lauf mit Änderung kostet mehr als ein wartender Lauf: Das steht in der Summe
+    # (Graphify, PR #326). 8 ist der Standard von suchbegriffe_max_aenderungen_monat.
+    assert a.proposal_changes_per_month == 8
+    total = runs * waiting + a.proposal_changes_per_month * (apply - waiting)
+    assert total == 968 + 40 == 1_008
+    assert ac.proposal_workflow_month(a) == total
+    # In n8n läuft der Workflow heute nicht.
     assert ac.fixed_base(a, "today")[ac.VORSCHLAG_KEY] == 0
-    assert ac.fixed_base(a, "off")[ac.VORSCHLAG_KEY] == 968
-    assert ac.fixed_base(a, "on")[ac.VORSCHLAG_KEY] == 968
+    assert ac.fixed_base(a, "off")[ac.VORSCHLAG_KEY] == total
+    assert ac.fixed_base(a, "on")[ac.VORSCHLAG_KEY] == total
     # Er hängt nicht an den Anrufen: in jeder Hochrechnung derselbe Betrag.
     for attempts in (0, 93, 558, 1860):
-        assert ac.project_attempts(attempts, a).consumers[ac.VORSCHLAG_KEY] == 968
-    # Unter „Offen“ steht genau eine Zeile dazu, mit der Rechnung und dem Stand in n8n.
+        assert ac.project_attempts(attempts, a).consumers[ac.VORSCHLAG_KEY] == total
+    # Die Zahl ist eine Annahme und keine Obergrenze: So heißt der Verbraucher, und unter
+    # „Offen“ steht genau eine Zeile mit der Rechnung und dem, was fehlt.
+    assert "Annahme" in ac.VORSCHLAG_KEY and "Obergrenze" not in ac.VORSCHLAG_KEY
     rows = [
         line
         for line in ac.DOC.read_text(encoding="utf-8").splitlines()
         if line.startswith("| „Vorschlag umsetzen“ in n8n (#205) |")
     ]
     assert len(rows) == 1
-    # 968 ist der ungünstigste Fall, nicht der erwartete Wert: Das muss dort stehen.
-    assert "Obergrenze" in ac.VORSCHLAG_KEY
-    assert "mit der Obergrenze: 11 Läufe je Arbeitstag × 22 × 4 = 968" in rows[0]
+    assert "11 Läufe je Arbeitstag × 22 × 4 = 968" in rows[0]
+    assert "8 Änderungen × 5 = 40" in rows[0] and "zusammen 1.008" in rows[0]
     assert "ohne offene Vorschläge 242 (11 × 22 × 1)" in rows[0]
+    assert "Nicht eingerechnet" in rows[0]
     assert "inaktiv" in rows[0]
 
 

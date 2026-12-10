@@ -182,12 +182,35 @@ def test_run_stops_before_writing_when_the_rule_changed(
         _verify(src, {RULE_ID: TERMS}, current)
 
 
-def test_rule_is_reread_and_checked_before_it_is_written(src: str) -> None:
+def test_rule_is_reread_and_checked_before_anything_is_written(src: str) -> None:
+    """Erst lesen und prüfen, dann der Vermerk am Vorschlag, dann die Regel (Graphify, PR #326)."""
     chain = src[src.index("export default workflow(") :]
-    steps = ("markProposals", "reReadRules", "verifyRules", "updateRules")
-    order = r"\.add\(splitMarks\)" + "".join(rf"\s*\.to\({step}\)" for step in steps)
+    steps = ("verifyRules", "splitMarks", "markProposals", "rulesAfterMark", "updateRules")
+    order = r"\.add\(reReadRules\)" + "".join(rf"\s*\.to\({step}\)" for step in steps)
     assert re.search(order, chain)
-    assert "onTrue(splitMarks)" in chain and "onTrue(updateRules)" not in chain
+    assert "onTrue(reReadRules)" in chain
+    assert "onTrue(splitMarks)" not in chain and "onTrue(updateRules)" not in chain
+
+
+def test_abort_at_the_check_leaves_no_mark_behind(src: str) -> None:
+    """Der Text der Prüfung sagt „Nichts geschrieben“: Davor darf kein Schreibzugriff liegen."""
+    chain = src[src.index("export default workflow(") :]
+    assert chain.index(".to(verifyRules)") < chain.index(".to(markProposals)")
+    assert "Nichts geschrieben" in extract_js(src, "Verify rules unchanged")
+
+
+def test_rule_write_gets_the_rule_updates_and_not_the_marked_proposals(src: str) -> None:
+    """Nach dem Vermerk kommen Vorschläge aus dem Airtable-Node; die Regel braucht ihre Liste."""
+    update = {"id": RULE_ID, "Suchbegriffe": TERMS + "\nTEST Dachdecker"}
+    out = run_node(
+        extract_js(src, "Rule updates after mark"),
+        nodes={
+            "Plan changes": [{"rule_updates": [update], "premarks": [{"id": "recP1"}]}],
+            "Mark proposals before write": [{"id": "recP1", "fields": {"Status": "angenommen"}}],
+        },
+        now=NOW,
+    )
+    assert [i["json"] for i in out] == [update]
 
 
 # ---- Vermerk vor dem Schreiben der Regel (Zählung nach einem Abbruch) ----
