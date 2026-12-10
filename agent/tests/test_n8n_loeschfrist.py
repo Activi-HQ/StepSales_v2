@@ -224,10 +224,24 @@ def test_the_only_way_to_the_leads_runs_through_the_ads(src: str) -> None:
     chain = "".join(src[src.index("export default workflow") :].split())
     wiring = (
         ".to(isActive.onTrue(splitAds)).add(splitAds).to(hasAds.onTrue(updateAds).onFalse(split))"
-        ".add(updateAds).to(split).add(split).to(updateLeads).add(note);"
+        ".add(updateAds).to(split).add(split).to(updateLeads).add(note)"
     )
-    assert wiring in chain
-    assert chain.count("updateLeads") == 1
+    # Die Gruppe (#334) nennt die Nodes noch einmal, verbindet aber nichts: gezählt wird davor.
+    wired = chain.split(".group(")[0]
+    assert wired.endswith(wiring)
+    assert wired.count("updateLeads") == 1
+
+
+def test_group_matches_n8n(src: str) -> None:
+    # #334: Die Gruppe steht in n8n (uacEgAhxJw4RBGwt) und jetzt auch im Quelltext,
+    # mit allen elf Nodes hinter dem Trigger.
+    chain = "".join(src[src.index("export default workflow") :].split())
+    assert chain.count(".group(") == 1
+    members = chain.split(".group('Löschfrist',[")[1].split("]")[0].split(",")
+    assert members == [
+        "loadConfig", "findLeads", "findAds", "plan", "logRun", "isActive",
+        "splitAds", "hasAds", "updateAds", "split", "updateLeads",
+    ]  # fmt: skip
 
 
 def test_no_error_workflow_is_attached(src: str) -> None:

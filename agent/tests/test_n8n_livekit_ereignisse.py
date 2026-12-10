@@ -230,3 +230,25 @@ def test_recheck_after_call_ignores_expiry_and_update_errors_continue(src: str) 
     assert "IS_AFTER" not in block and "{Reserviert bis})" in block
     mark = src[src.index("name: 'Mark call failed'") :][:400]
     assert "onError: 'continueRegularOutput'" in mark
+
+
+def test_groups_match_n8n(src: str) -> None:
+    # #334: Die drei Gruppen stehen in n8n (xuCd3R8o3PcI3Rjp) und jetzt auch im Quelltext.
+    # Zusammen decken sie jeden Node hinter dem Webhook genau einmal ab.
+    chain = "".join(src[src.index("export default") :].split())
+    groups = {
+        part.split("'")[1]: part.split("[")[1].split("]")[0].split(",")
+        for part in chain.split(".group(")[1:]
+    }
+    assert groups == {
+        "Echtheit": ["hashBody", "checkEvent", "verifyJwt", "checkSig"],
+        "Prüfen": [
+            "grace", "findLead", "findCall", "decide", "recheckCall", "recheckLead", "confirmFresh",
+        ],
+        "Freigeben": [
+            "callPayload", "hasCall", "updateCall", "recheckAfterCall", "afterCall", "isReserved",
+            "leadPayload", "updateLead", "refill", "alertPayload", "writeAlert",
+        ],
+    }  # fmt: skip
+    members = [m for g in groups.values() for m in g]
+    assert len(members) == len(set(members)) == 22

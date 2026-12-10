@@ -373,4 +373,7 @@ export default workflow('stepsales-livekit-ereignisse', 'StepSales – LiveKit-E
   .to(refill)
   .add(alertPayload)
   .to(writeAlert)
-  .add(note);
+  .add(note)
+  .group('Echtheit', [hashBody, checkEvent, verifyJwt, checkSig], { description: 'Prüfsumme, Ereignis- und Raumfilter, JWT, Claim sha256.' })
+  .group('Prüfen', [grace, findLead, findCall, decide, recheckCall, recheckLead, confirmFresh], { description: 'Karenz, Reservierung und Ergebnis lesen, erneut lesen vor dem Schreiben.' })
+  .group('Freigeben', [callPayload, hasCall, updateCall, recheckAfterCall, afterCall, isReserved, leadPayload, updateLead, refill, alertPayload, writeAlert], { description: 'Anruf failed, Lead neu lesen (#282), sperren und Dispatcher starten oder Fehler-Log.' });
