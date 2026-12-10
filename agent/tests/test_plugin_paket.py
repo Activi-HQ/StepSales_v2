@@ -106,3 +106,55 @@ def test_build_is_reproducible(tmp_path: Path) -> None:
     first = hashlib.sha256(builder.build(tmp_path / "a").read_bytes()).hexdigest()
     second = hashlib.sha256(builder.build(tmp_path / "b").read_bytes()).hexdigest()
     assert first == second
+
+
+def fake_skill(skills: Path, name: str = "probe-skill") -> Path:
+    root = skills / name
+    root.mkdir(parents=True)
+    (root / "SKILL.md").write_text(
+        f"---\nname: {name}\ndescription: Probe\n---\n", encoding="utf-8"
+    )
+    return root
+
+
+def packed_names(package: Path) -> list[str]:
+    with zipfile.ZipFile(package) as z:
+        return z.namelist()
+
+
+def test_symlinked_file_is_not_packaged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    builder = load_builder()
+    skills = tmp_path / "skills"
+    root = fake_skill(skills)
+    outside = tmp_path / "geheim.txt"
+    outside.write_text("nicht fuer das Paket", encoding="utf-8")
+    (root / "verknuepfung.txt").symlink_to(outside)
+    monkeypatch.setattr(builder, "SKILLS", skills)
+    names = packed_names(builder.build(tmp_path / "out"))
+    assert "skills/probe-skill/SKILL.md" in names
+    assert "skills/probe-skill/verknuepfung.txt" not in names
+
+
+def test_symlinked_skill_folder_is_not_packaged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builder = load_builder()
+    skills = tmp_path / "skills"
+    fake_skill(skills)
+    elsewhere = fake_skill(tmp_path / "woanders", "fremder-skill")
+    (skills / "fremder-skill").symlink_to(elsewhere, target_is_directory=True)
+    monkeypatch.setattr(builder, "SKILLS", skills)
+    names = packed_names(builder.build(tmp_path / "out"))
+    assert not any(n.startswith("skills/fremder-skill/") for n in names)
+
+
+def test_package_never_contains_itself(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    builder = load_builder()
+    skills = tmp_path / "skills"
+    root = fake_skill(skills)
+    monkeypatch.setattr(builder, "SKILLS", skills)
+    # Zielordner liegt in einem Skill-Ordner; zweimal bauen, damit schon ein altes Paket dort liegt.
+    builder.build(root)
+    names = packed_names(builder.build(root))
+    assert "skills/probe-skill/stepsales.plugin" not in names
+    assert "skills/probe-skill/SKILL.md" in names
