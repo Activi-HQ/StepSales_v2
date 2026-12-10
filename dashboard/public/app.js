@@ -115,7 +115,7 @@ function setLang(lang, remember) {
   renderBanners(state.data, state.fetchError);
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
-  afterLang();
+  if (typeof afterLang === 'function') afterLang(); // fehlt pages.js, läuft die Übersicht ohne die Seiten
 }
 
 // --- Anzeige ---------------------------------------------------------------
@@ -443,7 +443,7 @@ async function loadLive() {
 
 async function load(direct) {
   // Jeder Abruf läuft über die Warteschlange in pages.js; sie ruft für die Übersicht hierher zurück.
-  if (direct !== LOAD_NOW) return queueLoad();
+  if (typeof queueLoad === 'function' && direct !== LOAD_NOW) return queueLoad();
   $('content').classList.add('loading');
   const live = loadLive();
   $('refresh').disabled = true;
@@ -596,6 +596,7 @@ async function start() {
   } catch (error) {
     // Die Seiten-Navigation ist dann ausgefallen (zum Beispiel alte index.html mit neuem pages.js); die Übersicht lädt trotzdem.
     console.error('initPages', error);
+    document.querySelector('.pages')?.setAttribute('hidden', ''); // keine Navigation anbieten, die nichts tut
   }
   load();
   loadControl();

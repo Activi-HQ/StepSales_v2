@@ -286,7 +286,11 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("nach-zahlung.ts", "new_customer", {"n": 2}, 30),  # zwei Mails mit je 8
         ("zahlung.ts", "invoice", {}, 9),
         ("zahlung.ts", "webhook_paid", {}, 4),
-        ("tagesbericht.ts", "report", {"pc": 4}, 8),
+        # seit #223 mit fünf weiteren Lese-Nodes (Kampagnen, Leitfäden, Aktionen, Leads, Angebote)
+        ("tagesbericht.ts", "report", {}, 11),  # mit „Find placeholder packages“
+        ("tagesbericht.ts", "report", {"pc": 4}, 14),
+        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3}, 16),
+        ("tagesbericht.ts", "report_notice", {"m": 4}, 15),
         ("livekit-ereignisse.ts", "result_known", {}, 2),
         ("leads-aus-firmen.ts", "build", ac.EXAMPLE_VARS["leads-aus-firmen.ts"], 64),
     ],
