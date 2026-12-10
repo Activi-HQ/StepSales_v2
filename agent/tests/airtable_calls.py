@@ -464,10 +464,12 @@ _FU = (
 
 # #223: Der Tagesbericht liest je Lauf zusätzlich die Angebote der Zahlungen im Zeitraum („Find paid
 # offers“, eine Anfrage, auch ohne Zahlung: dann sucht sie nach ``RECORD_ID()='none'``), alle
-# Kampagnen, die Leitfäden (Aktiv, Test), die aktiven Aktionen und die Leads, die der Dispatcher
-# grundsätzlich wählen dürfte (je 100 eine Anfrage, ``pl``). Alle fünf laufen bei jedem Lauf einmal
-# (``executeOnce``, ``alwaysOutputData``, Fehler halten den Lauf nicht auf). „Write campaign
-# notices“ läuft nur, wenn ein Hinweis neu ist: je neuem Eintrag eine Anfrage (``m``).
+# Kampagnen, die Leitfäden (Aktiv, Test) und die aktiven Aktionen (gerechnet ist je eine Seite,
+# also bis 100 Datensätze je Tabelle, wie bei der Follow-up-Sequenz) und die Leads, die der
+# Dispatcher grundsätzlich wählen dürfte (nur hier je 100 eine Anfrage, ``pl``). Alle fünf laufen
+# bei jedem Lauf einmal (``executeOnce``, ``alwaysOutputData``, Fehler halten den Lauf nicht auf).
+# „Write campaign notices“ läuft nur, wenn ein Hinweis neu ist: je neuem Eintrag eine Anfrage
+# (``m``).
 _REPORT = (
     "Load config",
     Step("Find calls", pages="pc"),

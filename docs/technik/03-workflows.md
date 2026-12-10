@@ -251,9 +251,9 @@ Entscheidung: [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md).
 | **Zweck** | Kennzahlen des Vortags (montags Freitag bis Sonntag) |
 | **Auslöser** | Zeitplan `30 7 * * 1-5` |
 | **Eingaben** | `Config`, `Anrufe`, `Angebote`, `Zahlungen`, `Fehler-Log` im Zeitraum. Seit #223 dazu: `Kampagnen`, `Leitfäden` (Aktiv, Test), aktive `Aktionen`, wählbare `Leads` (nur `Kampagne`, `Testdaten`, `Versuche`, `Strategie`), die Angebote der Zahlungen im Zeitraum und die früheren Einträge des Berichts im `Fehler-Log` |
-| **Ausgaben** | Ein Bericht per Telegram und E-Mail: Anrufe, Ergebnisse, mittlere Gesprächsdauer, Angebote, Zahlungen, Fehler. Testdaten getrennt gezählt. Seit #223 dazu je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums sowie die Hinweise „Kampagne endet bald“, „Aktion läuft aus“, „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“. Neue Hinweise schreibt er einmal ins `Fehler-Log` (Upsert über `Kurztext`); sonst schreibt er nichts in Airtable. Einzelheiten: [README](../../n8n/workflows/README.md), „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“ |
+| **Ausgaben** | Ein Bericht per Telegram und E-Mail: Anrufe, Ergebnisse, mittlere Gesprächsdauer, Angebote, Zahlungen, Fehler. Testdaten getrennt gezählt. Seit #223 dazu je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums sowie die Hinweise „Kampagne endet bald“, „Aktion läuft aus“, „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“, im Testbetrieb eine Zeile dazu. Neue Hinweise schreibt er einmal ins `Fehler-Log` (Upsert über `Kurztext`); sonst schreibt er nichts in Airtable. Einzelheiten: [README](../../n8n/workflows/README.md), „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“ |
 | **Fehlerfall** | Ein Fehler eines Versandwegs bricht den Lauf nicht ab. Seit #223: Ein Fehler beim Lesen der Kampagnen-Daten oder beim Schreiben der Hinweise bricht den Lauf nicht ab und erzeugt keinen Hinweis |
-| **Config** | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`; seit #223 `timezone`, `max_attempts`, `kampagne_ende_warn_tage`, `aktion_ende_warn_tage` |
+| **Config** | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`; seit #223 `timezone`, `max_attempts`, `test_mode`, `anzeigenummer`, `kampagne_ende_warn_tage`, `aktion_ende_warn_tage` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“, „StepSales Alerts (Telegram)“ |
 
 Entscheidung für Alert und Tagesbericht: [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
@@ -368,8 +368,8 @@ Ermittelt mit derselben Suche wie in [`agent/tests/test_config_keys.py`](../../a
 | --- | --- | --- |
 | Agent-Tools | 23 | siehe [Agent-Tools](#agent-tools) |
 | Dispatcher | 17 | siehe [Dispatcher](#dispatcher) |
+| Tagesbericht | 10 | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`; seit #223 `timezone`, `max_attempts`, `test_mode`, `anzeigenummer`, `kampagne_ende_warn_tage`, `aktion_ende_warn_tage` (die letzten zwei sind ein Vorschlag und in Airtable nicht angelegt) |
 | Mail senden | 8 | `mail_dienst`, `absender_name`, `absender_adresse`, `reply_to`, `mail_bcc_intern`, `mail_signatur`, `test_mode`, `timezone` (seit #231) |
-| Tagesbericht | 8 | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`; seit #223 `timezone`, `max_attempts`, `kampagne_ende_warn_tage`, `aktion_ende_warn_tage` (die letzten zwei sind ein Vorschlag und in Airtable nicht angelegt) |
 | Zahlung | 7 | `payment_enabled`, `stripe_tax_rate_id`, `zahlungsziel_tage`, `rechnung_fusszeile`, `rechnung_position`, `test_mode`, `timezone` |
 | Alert | 6 | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled` |
 | Inbound | 5 | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name` |

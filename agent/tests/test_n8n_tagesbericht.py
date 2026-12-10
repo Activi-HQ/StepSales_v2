@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import Any
@@ -118,6 +119,11 @@ WINDOW_K = {
 K1 = "recKAMPTEST00001"
 K2 = "recKAMPTEST00002"
 REPORT_WF = "StepSales – Tagesbericht"
+# Inhalt von Produkt und Ziel: nur auf Gültigkeit geprüft, darf nirgends im Bericht stehen.
+PRODUKT = "TEST Produkt GEHEIM-P."
+ZIEL = "TEST Ziel GEHEIM-Z."
+# Kein Testbetrieb: test_mode aus, Anzeigenummer gesetzt (fiktiv).
+LIVE = {"test_mode": "false", "anzeigenummer": "+4930000000000"}
 
 
 def camp(rec: str = K1, **changes: Any) -> dict[str, Any]:
@@ -126,6 +132,7 @@ def camp(rec: str = K1, **changes: Any) -> dict[str, Any]:
         "Kampagne": "TEST Kampagne Eins" if rec == K1 else "TEST Kampagne Zwei",
         "Kampagnen-ID": "TEST_K1" if rec == K1 else "TEST_K2",
         "Status": "Aktiv",
+        "Produkt": PRODUKT,
         "Start": "2026-11-01",
         "Rechtsgrundlage": "uwg7_b2b_presumed_consent_job_ad",
     }
@@ -167,10 +174,11 @@ def _camp_report(
     now: str = TODAY,
     **nodes: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Bericht mit Kampagnen. Vorgabe: Kampagne 1 läuft, hat einen Leitfaden und einen Lead."""
+    """Bericht mit Kampagnen. Vorgabe: Kampagne 1 läuft, hat einen Leitfaden und einen Lead;
+    kein Testbetrieb."""
     base: dict[str, list[dict[str, Any]]] = {
         "Report window": [WINDOW_K],
-        "Load config": config_rows(telegram_chat_id="-100123", **(config or {})),
+        "Load config": config_rows(telegram_chat_id="-100123", **{**LIVE, **(config or {})}),
         "Find calls": [],
         "Find offers": [],
         "Find payments": [],
@@ -569,7 +577,7 @@ def test_guide_check_is_the_one_of_the_dispatcher(src: str) -> None:
             "Find active calls": [],
             "Find due appointments": [],
             "Find eligible leads": [{**lead(1), "Telefon": "+4930100000001", "Status": "new"}],
-            "Find campaigns": [{**camp(), "Produkt": "TEST Produkt."}],
+            "Find campaigns": [camp()],
             "Find guides": guides,
             "Find actions": [],
             "Find calls today": [],
@@ -580,9 +588,15 @@ def test_guide_check_is_the_one_of_the_dispatcher(src: str) -> None:
 
 
 def test_campaign_without_valid_id_uses_the_record_id_as_key(src: str) -> None:
-    out = _camp_report(src, [camp(**{"Kampagnen-ID": "klein geschrieben"})], leads=[])
-    assert _keys(out) == [f"Kampagne ohne wählbare Leads · {K1} · 2026-12-10"]
-    assert f"• TEST Kampagne Eins ({K1}): läuft" in out["text"]
+    """Ohne gültige Kampagnen-ID trägt jeder Schlüssel die Datensatz-ID der Kampagne."""
+    out = _camp_report(src, [camp(**{"Kampagnen-ID": "klein geschrieben", "Ende": "2026-12-12"})])
+    assert _keys(out) == [
+        f"Kampagne endet bald · {K1} · 2026-12-12",
+        f"Kampagne ungültig · {K1} · 2026-12-10",
+    ]
+    assert (
+        f"• TEST Kampagne Eins ({K1}): läuft nicht (Angaben der Kampagne ungültig)" in out["text"]
+    )
 
 
 def test_test_campaign_is_marked_in_report_and_log(src: str) -> None:
@@ -592,11 +606,197 @@ def test_test_campaign_is_marked_in_report_and_log(src: str) -> None:
     assert out["log_entries"][0]["Testdaten"] is True
 
 
+# --- Kampagne mit ungültigen Angaben: der Dispatcher wählt nicht (campaignOk) -------------------
+
+
+@pytest.mark.parametrize(
+    ("changes", "fields", "key_id"),
+    [
+        ({"Produkt": None}, "Produkt", "TEST_K1"),
+        ({"Produkt": "   "}, "Produkt", "TEST_K1"),
+        ({"Produkt": "x" * 601}, "Produkt", "TEST_K1"),
+        ({"Ziel": "x" * 601}, "Ziel", "TEST_K1"),
+        ({"Kampagnen-ID": "klein"}, "Kampagnen-ID", K1),
+        ({"Kampagnen-ID": None}, "Kampagnen-ID", K1),
+        ({"Kampagne": None}, "Name", "TEST_K1"),
+        ({"Produkt": None, "Ziel": "x" * 601}, "Produkt, Ziel", "TEST_K1"),
+    ],
+)
+def test_running_campaign_with_invalid_data_is_not_shown_as_running(
+    src: str, changes: dict[str, Any], fields: str, key_id: str
+) -> None:
+    calls = [{"id": "c1", "Ergebnis": "no_answer", "Kampagne": [K1]}]
+    out = _camp_report(
+        src, [camp(Ende="2026-12-31", **changes)], guides=[], leads=[lead(1)], Find_calls=calls
+    )
+    name = "TEST Kampagne Eins" if "Kampagne" not in changes else key_id
+    assert (
+        f"• {name} ({key_id}): läuft nicht (Angaben der Kampagne ungültig) · Ende 31.12.2026\n"
+        in out["text"]
+    )
+    assert "wählbare" not in out["text"].split("Hinweise:")[0]
+    msg = (
+        f"{name} hat den Status Aktiv, wird aber nicht gewählt, weil eine Pflichtangabe fehlt"
+        f" oder ungültig ist ({fields})."
+    )
+    assert f"Hinweise:\n🟠 Kampagne ungültig: {msg}" in out["text"]
+    # Ursache zuerst: kein Folgehinweis zu Leitfaden oder Leads, obwohl es keinen Leitfaden gibt.
+    assert "Leitfaden fehlt" not in out["text"] and "ohne wählbare Leads" not in out["text"]
+    assert out["log_entries"] == [
+        {
+            "Kurztext": f"Kampagne ungültig · {key_id} · 2026-12-10",
+            "Zeit": "2026-12-10T06:30:00.000Z",
+            "Stufe": "error",
+            "Quelle": "n8n",
+            "Workflow": REPORT_WF,
+            "Meldung": msg,
+            "Testdaten": False,
+        }
+    ]
+
+
+def test_invalid_campaign_hint_is_written_once_while_its_entry_is_open(src: str) -> None:
+    invalid = [camp(Produkt=None)]
+    known = [_log("Kampagne ungültig · TEST_K1 · 2026-12-08", Stufe="error")]
+    out = _camp_report(src, invalid, Find_errors=known)
+    assert out["log_entries"] == [] and "🟠 Kampagne ungültig:" in out["text"]
+    done = [_log("Kampagne ungültig · TEST_K1 · 2026-12-08", Stufe="error", Erledigt=True)]
+    assert _keys(_camp_report(src, invalid, Find_errors=done)) == [
+        "Kampagne ungültig · TEST_K1 · 2026-12-10"
+    ]
+
+
+def test_valid_campaign_gets_no_invalid_hint_and_content_stays_out(src: str) -> None:
+    """Produkt und Ziel werden nur geprüft. Ihr Inhalt steht weder im Bericht noch im Fehler-Log."""
+    valid = _camp_report(src, [camp(Ziel=ZIEL, Ende="2026-12-12")], guides=[], leads=[])
+    assert "Kampagne ungültig" not in valid["text"]
+    invalid = _camp_report(src, [camp(Ziel=ZIEL + "x" * 600, Ende="2026-12-12")])
+    assert "🟠 Kampagne ungültig:" in invalid["text"]
+    for out in (valid, invalid):
+        dump = json.dumps(out, ensure_ascii=False)
+        assert "GEHEIM" not in dump and "xxxx" not in dump
+
+
+def test_invalid_campaign_in_test_status_gets_state_but_no_hint(src: str) -> None:
+    out = _camp_report(src, [camp(Status="Test", Produkt=None)])
+    assert "(TEST_K1): läuft nicht (Angaben der Kampagne ungültig)\n" in out["text"]
+    assert "Hinweise:" not in out["text"] and out["log_entries"] == []
+
+
+def test_invalid_campaign_is_the_one_the_dispatcher_rejects(src: str) -> None:
+    """Gleiche Daten an Dispatcher und Bericht: Wählt der Dispatcher wegen der Angaben der
+    Kampagne nicht, zeigt der Bericht sie nicht als laufend."""
+    select = extract_js(load_src("dispatcher.ts"), "Select calls")
+    gate = {
+        "max_parallel": 4,
+        "max_call_seconds": 600,
+        "ab_split": 100,
+        "retry_slots": "",
+        "timezone": "Europe/Berlin",
+    }
+    cases: list[dict[str, Any]] = [
+        {},
+        {"Ziel": ZIEL},
+        {"Produkt": None},
+        {"Produkt": "x" * 601},
+        {"Ziel": "x" * 601},
+        {"Kampagnen-ID": "test-klein"},
+        {"Kampagne": "x" * 121},
+    ]
+    for changes in cases:
+        campaign = camp(**changes)
+        nodes = {
+            "Gate": [gate],
+            "Find active calls": [],
+            "Find due appointments": [],
+            "Find eligible leads": [{**lead(1), "Telefon": "+4930100000001", "Status": "new"}],
+            "Find campaigns": [campaign],
+            "Find guides": [guide()],
+            "Find actions": [],
+            "Find calls today": [],
+        }
+        dialed = len(run_node(select, nodes=nodes, now=TODAY))
+        text = _camp_report(src, [campaign])["text"]
+        assert ("Angaben der Kampagne ungültig" in text) is (dialed == 0), changes
+        assert ("): läuft · wählbare Leads 1" in text) is (dialed == 1), changes
+
+
+# --- Testbetrieb: der Dispatcher wählt nur Test-Leads --------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("config", "reason"),
+    [
+        ({"test_mode": "true"}, "Config.test_mode ist nicht „false“"),
+        ({"test_mode": ""}, "Config.test_mode ist nicht „false“"),
+        ({"anzeigenummer": ""}, "Config.anzeigenummer fehlt"),
+        (
+            {"test_mode": "true", "anzeigenummer": ""},
+            "Config.test_mode ist nicht „false“; Config.anzeigenummer fehlt",
+        ),
+    ],
+)
+def test_test_mode_is_named_and_real_leads_are_not_shown_as_dialed(
+    src: str, config: dict[str, str], reason: str
+) -> None:
+    leads = [lead(1), lead(2), lead(3, Testdaten=True)]
+    out = _camp_report(src, leads=leads, config=config)
+    assert (
+        "Kampagnen (Zahlen für 09.12.2026, Zustand von heute):\n"
+        f"Testbetrieb: gewählt werden nur Test-Leads. Grund: {reason}.\n"
+        "• TEST Kampagne Eins (TEST_K1): läuft · wählbare Test-Leads 1 · echte Leads 2"
+        " (im Testbetrieb nicht gewählt)\n" in out["text"]
+    )
+    # Der Testbetrieb allein löst keinen Hinweis aus: sonst käme an jedem Testtag einer je Kampagne.
+    assert "Hinweise:" not in out["text"] and out["log_entries"] == []
+
+
+def test_missing_config_keys_count_as_test_mode_like_in_the_gate(src: str) -> None:
+    """Wie im „Gate“: test_mode nicht „false“ oder anzeigenummer leer heißt Testbetrieb."""
+    gate = extract_js(load_src("dispatcher.ts"), "Gate")
+    assert (
+        "const testOnly = cfg.test_mode !== 'false' || placeholders || !cfg.anzeigenummer;" in gate
+    )
+    code = extract_js(src, "Build report")
+    assert "if (cfg.test_mode !== 'false') testReasons.push(" in code
+    assert "if (!cfg.anzeigenummer) testReasons.push(" in code
+    nodes = {
+        "Report window": [WINDOW_K],
+        "Load config": config_rows(telegram_chat_id="-100123"),
+        "Find campaigns": [camp()],
+    }
+    text = first_json(run_node(code, nodes=nodes, now=TODAY))["text"]
+    assert (
+        "Testbetrieb: gewählt werden nur Test-Leads. Grund: Config.test_mode ist nicht „false“;"
+        " Config.anzeigenummer fehlt." in text
+    )
+    # Die dritte Bedingung des „Gate“ (Platzhalter-Pakete) kennt der Bericht nicht: kein Lese-Node.
+    assert "Pakete" not in src.split("const daily = trigger(")[0]
+
+
+def test_no_test_mode_line_outside_test_mode_and_without_campaigns(src: str) -> None:
+    assert "Testbetrieb" not in _camp_report(src)["text"]
+    assert "Testbetrieb" not in _report(src, **LEGACY_NODES)["text"]  # test_mode fehlt, kein Block
+
+
+def test_test_mode_does_not_change_the_rule_for_missing_leads(src: str) -> None:
+    """Der Hinweis hängt nur am Bestand echter Leads, im Testbetrieb wie sonst."""
+    only_test = [lead(1, Testdaten=True)]
+    for config in ({}, {"test_mode": "true"}):
+        out = _camp_report(src, leads=only_test, config=config)
+        assert _keys(out) == ["Kampagne ohne wählbare Leads · TEST_K1 · 2026-12-10"], config
+    with_real = [lead(1), lead(2, Testdaten=True)]
+    for config in ({}, {"test_mode": "true"}):
+        assert _camp_report(src, leads=with_real, config=config)["log_entries"] == [], config
+
+
 # --- keine doppelten Meldungen -------------------------------------------------------------------
 
 
 def _log(key: str, **extra: Any) -> dict[str, Any]:
-    return {"id": f"recLOG{abs(hash(key)) % 10**8:08d}", "Kurztext": key, "Stufe": "warn", **extra}
+    """Fehler-Log-Zeile mit fester Datensatz-ID je Schlüssel (``hash()`` wäre je Prozess anders)."""
+    rec = "recLOG" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:11]
+    return {"id": rec, "Kurztext": key, "Stufe": "warn", **extra}
 
 
 @pytest.mark.parametrize("state", [{}, {"Alert gesendet": True}, {"Erledigt": True}])
@@ -722,7 +922,7 @@ def test_nodes_that_did_not_run_give_no_hint(src: str) -> None:
     """Lief ein Lese-Node nicht (anderer Aufbau in n8n), entsteht daraus kein Hinweis."""
     nodes = {
         "Report window": [WINDOW_K],
-        "Load config": config_rows(telegram_chat_id="-100123"),
+        "Load config": config_rows(telegram_chat_id="-100123", **LIVE),
         "Find campaigns": [camp(Ende="2026-12-31")],
     }
     out = first_json(run_node(extract_js(src, "Build report"), nodes=nodes, now=TODAY))
@@ -792,12 +992,22 @@ def test_new_read_nodes_load_fixed_fields_without_personal_data(src: str) -> Non
         "Kampagne",
         "Kampagnen-ID",
         "Status",
+        "Ziel",
+        "Produkt",
         "Start",
         "Ende",
         "Priorität",
         "Rechtsgrundlage",
         "Testdaten",
     ]
+    # Genau die Felder, die campaignOk des Dispatchers liest, kommen dazu, kein weiteres.
+    ok = re.search(r"const campaignOk = \(c\) => (.*);", extract_js(src, "Build report"))
+    assert ok and set(re.findall(r"c\['([^']+)'\]", ok.group(1))) == {
+        "Kampagnen-ID",
+        "Kampagne",
+        "Produkt",
+        "Ziel",
+    }
     assert fields["Find actions"] == ["Aktion", "Kampagne", "Aktiv", "Gültig von", "Gültig bis"]
     assert fields["Find paid offers"] == ["Kampagne"]
     assert fields["Find errors"] == ["Zeit", "Stufe", "Erledigt", "Testdaten", "Kurztext"]
@@ -840,7 +1050,8 @@ def test_campaign_code_is_verbatim_copy_of_dispatcher(src: str) -> None:
         )
     ]
     assert copy.strip() == original.strip(), "tagesbericht.ts: Kampagnen-Code weicht ab"
-    assert "const running = (c, test) =>" in copy and "const pickGuide = (c, lead, test) =>" in copy
+    for rule in ("running = (c, test)", "campaignOk = (c)", "pickGuide = (c, lead, test)"):
+        assert f"const {rule} =>" in copy, rule
 
 
 def test_date_rule_is_the_one_of_the_follow_up_sequence(src: str) -> None:

@@ -2,7 +2,8 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 
 // „StepSales – Tagesbericht“ (#64, ADR-0019): Kennzahlen des Vortags aus Airtable per Telegram und E-Mail.
 // Ergänzt die tägliche Prüfung (geplante Claude-Aufgabe, liest GitHub) um Zahlen, die nur in Airtable stehen.
-// #223: Kennzahlen und Hinweise je Kampagne (endet bald, Aktion läuft aus, ohne wählbare Leads, Leitfaden fehlt).
+// #223: Kennzahlen und Hinweise je Kampagne (endet bald, Aktion läuft aus, ohne wählbare Leads, Leitfaden fehlt,
+// Kampagne ungültig).
 // Schreibt nur neue Hinweise je Kampagne ins Fehler-Log (Upsert über „Kurztext“); alles andere wird nur gelesen.
 // In n8n: V3McugqZJLzPvk3I (Einstellung Zeitzone Europe/Berlin). Stand der Übernahme: n8n/workflows/README.md.
 
@@ -140,11 +141,11 @@ const findCampaigns = node({
   version: 2.2,
   config: {
     name: 'Find campaigns', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
-    notes: '#223: alle Kampagnen, feste Feldliste. Ob eine Kampagne heute läuft, rechnet „Build report“ wie der Dispatcher in Config.timezone. Ein Lesefehler bricht den Bericht nicht ab.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: true, options: { fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Start', 'Ende', 'Priorität', 'Rechtsgrundlage', 'Testdaten'] } },
+    notes: '#223: alle Kampagnen, feste Feldliste (Ziel und Produkt nur für die Gültigkeitsprüfung des Dispatchers). Ob eine Kampagne heute läuft, rechnet „Build report“ wie der Dispatcher in Config.timezone. Ein Lesefehler bricht den Bericht nicht ab.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: true, options: { fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Ziel', 'Produkt', 'Start', 'Ende', 'Priorität', 'Rechtsgrundlage', 'Testdaten'] } },
     credentials: AT
   },
-  output: [{ json: { id: 'recKAMPTEST00001', Kampagne: 'TEST Kampagne', 'Kampagnen-ID': 'TEST_KAMPAGNE_1', Status: 'Aktiv', Start: '2026-12-01', Ende: '2026-12-31', Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad' } }]
+  output: [{ json: { id: 'recKAMPTEST00001', Kampagne: 'TEST Kampagne', 'Kampagnen-ID': 'TEST_KAMPAGNE_1', Status: 'Aktiv', Produkt: 'TEST Produkt', Start: '2026-12-01', Ende: '2026-12-31', Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad' } }]
 });
 
 const findGuides = node({
@@ -176,7 +177,7 @@ const findDialableLeads = node({
   version: 2.2,
   config: {
     name: 'Find dialable leads', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
-    notes: '#223: Leads, die der Dispatcher grundsätzlich wählen dürfte: seine Formel aus „Find eligible leads“ ohne die Teile, die vom Zeitpunkt abhängen (Versuche, Nächster Versuch, Reserviert bis). Geladen werden nur Kampagne, Testdaten, Versuche und Strategie, keine Personendaten.',
+    notes: '#223: Leads, die der Dispatcher grundsätzlich wählen dürfte: seine Formel aus „Find eligible leads“ ohne die Teile, die vom Zeitpunkt abhängen (Versuche, Nächster Versuch, Reserviert bis). Geladen werden nur Kampagne, Testdaten, Versuche und Strategie, keine Personendaten. Den Testbetrieb (nur Test-Leads) kennt die Formel nicht; „Build report“ nennt ihn aus Config.test_mode und Config.anzeigenummer. Platzhalter-Pakete prüft der Bericht nicht.',
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: "AND({Wählbar}, NOT({DNC}), {Telefon}!='', {Kampagne}!='', OR({Testdaten}, {Eligibility Status}='eligible'), NOT(OR({Status}='paid', {Status}='onboarding_pending', {Status}='fulfilled', {Status}='closed_lost', {Status}='no_fit', {Status}='dnc')))", options: { fields: ['Kampagne', 'Testdaten', 'Versuche', 'Strategie'] } },
     credentials: AT
   },
@@ -286,7 +287,7 @@ const pickGuide = (c, lead, test) => {
   return best(EINSATZ[lead['Strategie']] || 'standard') || best('standard') || null;
 };
 // ---- Kopie dispatcher.ts Ende ----
-    return { today: today, dayOf: day, link: link, str: str, campaigns: campaigns, running: running, CID: CID, EINSATZ: EINSATZ, pickGuide: pickGuide };
+    return { today: today, dayOf: day, link: link, str: str, campaigns: campaigns, running: running, CID: CID, EINSATZ: EINSATZ, okText: okText, campaignOk: campaignOk, pickGuide: pickGuide };
   })();
   const utc = (iso) => DateTime.fromISO(iso, { zone: 'utc' });
   const daysUntil = (iso) => Math.round(utc(iso).diff(utc(d.today), 'days').days);
@@ -297,7 +298,7 @@ const pickGuide = (c, lead, test) => {
   const campEndDays = warnDays(cfg.kampagne_ende_warn_tage, 7);
   const actionEndDays = warnDays(cfg.aktion_ende_warn_tage, 7);
   const kid = (c) => (d.CID.test(d.str(c['Kampagnen-ID'])) ? d.str(c['Kampagnen-ID']) : c.id);
-  const cname = (c) => d.str(c['Kampagne']) || kid(c);
+  const cname = (c) => d.str(c['Kampagne']).slice(0, 80) || kid(c);
   const stats = {};
   const stat = (id) => (stats[id] = stats[id] || { calls: 0, callsTest: 0, talked: 0, offers: 0, offersTest: 0, offerSum: 0, pays: 0, paysTest: 0, paySum: 0, dial: 0, dialTest: 0, noGuide: 0 });
   const known = (v) => { const id = d.link(v); return d.campaigns[id] ? id : ''; };
@@ -341,6 +342,19 @@ const pickGuide = (c, lead, test) => {
     if (hasKey(key) || (!dated && openWith(base))) return;
     logEntries.push({ 'Kurztext': key, 'Zeit': nowIso, 'Stufe': level, 'Quelle': 'n8n', 'Workflow': 'StepSales – Tagesbericht', 'Meldung': msg.slice(0, 450), 'Testdaten': c['Testdaten'] === true });
   };
+  // Nur für den Wortlaut der Meldung, mit den Bausteinen aus dem Block oben. Passt die Liste einmal nicht zu
+  // campaignOk (leer, obwohl ungültig), nennt die Meldung alle vier Angaben.
+  const badFields = (c) => [
+    ['Kampagnen-ID', d.CID.test(d.str(c['Kampagnen-ID']))], ['Name', d.okText(c['Kampagne'], 120, true)],
+    ['Produkt', d.okText(c['Produkt'], 600, true)], ['Ziel', d.okText(c['Ziel'], 600, false)],
+  ].filter((x) => !x[1]).map((x) => x[0]);
+  // Testbetrieb wie im „Gate“ des Dispatchers und im Dashboard (summary.ts): dann wählt der Dispatcher nur
+  // Test-Leads. Aus Config bekannt sind zwei der drei Gründe; Platzhalter-Pakete prüft der Bericht nicht
+  // (das wäre eine weitere Airtable-Abfrage).
+  const testReasons = [];
+  if (cfg.test_mode !== 'false') testReasons.push('Config.test_mode ist nicht „false“');
+  if (!cfg.anzeigenummer) testReasons.push('Config.anzeigenummer fehlt');
+  const testOnly = testReasons.length > 0;
   const order = (c) => (typeof c['Priorität'] === 'number' && Number.isFinite(c['Priorität']) ? c['Priorität'] : Number.MAX_SAFE_INTEGER);
   const sorted = campRows.slice().sort((a, b) => order(a) - order(b) || kid(a).localeCompare(kid(b)));
   const live = sorted.filter((c) => d.running(c, false));
@@ -350,6 +364,12 @@ const pickGuide = (c, lead, test) => {
     if (end) {
       const n = daysUntil(end);
       if (n >= 0 && n <= campEndDays) hint(c, 'warn', 'Kampagne endet bald', kid(c), end, true, cname(c) + ' endet am ' + de(end) + ' (' + when(n) + ').');
+    }
+    // Ungültige Angaben der Kampagne (campaignOk des Dispatchers): Ursache zuerst, keine Folgehinweise zu Leitfaden
+    // und Leads. Die Meldung nennt nur, welche Angabe betroffen ist, nie ihren Inhalt.
+    if (!d.campaignOk(c)) {
+      hint(c, 'error', 'Kampagne ungültig', kid(c), '', false, cname(c) + ' hat den Status Aktiv, wird aber nicht gewählt, weil eine Pflichtangabe fehlt oder ungültig ist (' + (badFields(c).join(', ') || 'Kampagnen-ID, Name, Produkt, Ziel') + ').');
+      return;
     }
     if (guidesOk) {
       const anyGuide = Object.keys(d.EINSATZ).some((k) => !!d.pickGuide(c, { 'Strategie': k }, false));
@@ -370,6 +390,7 @@ const pickGuide = (c, lead, test) => {
   });
   // ---- Zeilen für den Bericht: laufende Kampagnen und Kampagnen mit Zahlen im Zeitraum ----
   const state = (c) => {
+    if (d.running(c, true) && !d.campaignOk(c)) return 'läuft nicht (Angaben der Kampagne ungültig)';
     if (d.running(c, false)) return 'läuft';
     if (d.running(c, true)) return 'läuft nur für Testdaten';
     if (c['Status'] !== 'Aktiv' && c['Status'] !== 'Test') return 'läuft nicht (Status ' + (c['Status'] || 'leer') + ')';
@@ -381,12 +402,14 @@ const pickGuide = (c, lead, test) => {
   const shown = sorted.filter((c) => { const s = stats[c.id]; return d.running(c, true) || (s && (s.calls + s.callsTest + s.offers + s.offersTest + s.pays + s.paysTest) > 0); });
   if (shown.length) {
     campLines.push('Kampagnen (Zahlen für ' + w.label + ', Zustand von heute):');
+    if (testOnly) campLines.push('Testbetrieb: gewählt werden nur Test-Leads. Grund: ' + testReasons.join('; ') + '.');
     shown.slice(0, 10).forEach((c) => {
       const s = stat(c.id);
       const end = day(c['Ende']);
       campLines.push('• ' + (c['Testdaten'] === true ? '[TEST] ' : '') + cname(c) + ' (' + kid(c) + '): ' + state(c)
         + (d.running(c, true) && end ? ' · Ende ' + de(end) : '')
-        + (d.running(c, true) && leadsOk ? ' · wählbare Leads ' + s.dial + t(s.dialTest) : ''));
+        // Kampagne mit ungültigen Angaben: keine Zahl wählbarer Leads, der Dispatcher wählt keinen davon.
+        + (d.running(c, true) && d.campaignOk(c) && leadsOk ? (testOnly ? ' · wählbare Test-Leads ' + s.dialTest + ' · echte Leads ' + s.dial + ' (im Testbetrieb nicht gewählt)' : ' · wählbare Leads ' + s.dial + t(s.dialTest)) : ''));
       campLines.push('  Anrufe ' + s.calls + t(s.callsTest) + ' · Gespräche ' + s.talked
         + ' · Angebote ' + s.offers + t(s.offersTest) + (s.offerSum ? ' · ' + eur(s.offerSum) + ' netto' : '')
         + ' · Zahlungen ' + (paidOffersOk ? s.pays + t(s.paysTest) + (s.paySum ? ' · ' + eur(s.paySum) : '') : 'nicht zuordenbar'));
@@ -488,7 +511,7 @@ const sendTelegram = node({
   output: [{ json: { ok: true } }]
 });
 
-const note = sticky('## StepSales – Tagesbericht (#64, #223)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ ist error und geht damit einmal über „Alert“. Sonst liest der Workflow nur.', [daily, buildReport], { color: 4 });
+const note = sticky('## StepSales – Tagesbericht (#64, #223)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\nTestbetrieb: Der Bericht nennt ihn aus Config.test_mode und Config.anzeigenummer. Platzhalter-Pakete (dritter Grund im Dispatcher) prüft er nicht.', [daily, buildReport], { color: 4 });
 
 // Der Bericht geht in beiden Fällen raus; die Sende-Nodes lesen aus „Build report“, nicht aus dem Vorgänger.
 const sendBranch = sendMail.to(hasTelegram.onTrue(sendTelegram));
