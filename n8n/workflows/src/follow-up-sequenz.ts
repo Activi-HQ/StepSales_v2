@@ -137,12 +137,21 @@ rows('Find campaigns').forEach((c) => {
   const raw = String(c['Follow-up Abstände Tage'] == null ? '' : c['Follow-up Abstände Tage']).trim();
   if (!raw) return;
   const g = raw.split(',').map((x) => Number(x.trim()));
-  if (g.length >= 3 && g.every((n) => Number.isFinite(n) && n > 0)) campGaps[c.id] = g;
+  // streng aufsteigend: „10,3,6“ ließe FU2 und FU3 an den Tagen direkt nach FU1 raus
+  if (g.length >= 3 && g.every((n, i) => Number.isFinite(n) && n > 0 && (i === 0 || n > g[i - 1]))) campGaps[c.id] = g;
 });
 const leadCamp = {};
 rows('Find open leads').forEach((l) => { leadCamp[l.id] = links(l['Kampagne'])[0] || ''; });
 // #231: Kein Follow-up mit dem alten Preis nach dem Ende der Aktion. „Gültig bis“ zählt bis zum Ende des Tages
-// (wie #213). Abgeschaltet oder nicht lesbar zählt als vorbei (fail-closed). Angebote ohne Aktion: wie bisher.
+// (wie #213). Abgeschaltet oder nicht lesbar zählt als vorbei (fail-closed), auch ein Enddatum, das kein Datum
+// ist. Ein leeres Enddatum heißt: Aktion ohne Ende. Angebote ohne Aktion: wie bisher.
+// day(): '' = leer, null = nicht lesbar, sonst JJJJ-MM-TT.
+const day = (v) => {
+  if (v == null || v === '') return '';
+  const raw = String(v).trim();
+  const d = /^\\d{4}-\\d{2}-\\d{2}(T.*)?$/.test(raw) ? DateTime.fromISO(raw.slice(0, 10)) : null;
+  return d && d.isValid ? d.toISODate() : null;
+};
 const actions = {};
 rows('Find actions').forEach((a) => { actions[a.id] = a; });
 const todayIso = today.toISODate();
@@ -151,7 +160,8 @@ const actionOver = (o) => {
   if (!id) return false;
   const a = actions[id];
   if (!a || a['Aktiv'] !== true) return true;
-  const until = String(a['Gültig bis'] || '').slice(0, 10);
+  const until = day(a['Gültig bis']);
+  if (until === null) return true;
   return !!until && until < todayIso;
 };
 // #136: Angebote aus Kanal-Positionen haben kein Paket. Name wie in agent-tools (Kanäle mit „ + “).
@@ -172,7 +182,12 @@ rows('Find sent offers').forEach((o) => {
   const gap = campGaps[leadCamp[lead]] || gaps;
   const sentAt = DateTime.fromISO(o['Gesendet am']).setZone(tz).startOf('day');
   const daysSince = Math.floor(today.diff(sentAt, 'days').days);
-  const validUntil = o['Gültig bis'] ? DateTime.fromISO(o['Gültig bis'], { zone: tz }).startOf('day') : null;
+  // Versanddatum oder Zeitzone nicht lesbar: Tage unbekannt, also kein Follow-up (sonst gälte jeder Abstand als erreicht)
+  if (!Number.isFinite(daysSince)) return;
+  // „Gültig bis“ des Angebots, das kein Datum ist: FU2 entfällt wie bei einem abgelaufenen Angebot, und
+  // {{gueltig_bis}} bleibt leer (blockiert eine Vorlage, die es nennt), statt „Invalid DateTime“ zu senden.
+  const untilDay = day(o['Gültig bis']);
+  const validUntil = untilDay ? DateTime.fromISO(untilDay, { zone: tz }).startOf('day') : null;
   const done = (s) => mine.some((f) => f['Stufe'] === s && f['Status'] === 'sent');
   let prevOk = true;
   for (let n = 1; n <= 3; n++) {
@@ -180,7 +195,7 @@ rows('Find sent offers').forEach((o) => {
     if (done(stage)) { prevOk = true; continue; }
     if (!prevOk) break;
     if (daysSince < gap[n - 1]) break;
-    if (n === 2 && validUntil && validUntil < today) { prevOk = true; continue; }
+    if (n === 2 && (untilDay === null || (validUntil && validUntil < today))) { prevOk = true; continue; }
     out.push({ json: {
       zweck: stage,
       lead_id: lead,

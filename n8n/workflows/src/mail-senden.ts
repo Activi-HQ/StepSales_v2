@@ -183,13 +183,22 @@ if ((cfg.mail_dienst || '') !== 'gmail') return block('mail_service_unsupported'
 const offer = rows('Find offer')[0];
 const action = rows('Find action')[0];
 const akt = { aktion_name: '', aktion_prozent: '', aktion_gueltig_bis: '' };
+// Kürzt nach Zeichen, nie mitten in einem Zeichen (Emoji, Buchstabe mit Zusatzzeichen); ohne Marker am Ende.
+const clip = (text, max) => {
+  const parts = typeof Intl !== 'undefined' && Intl.Segmenter
+    ? Array.from(new Intl.Segmenter('de', { granularity: 'grapheme' }).segment(text), (x) => x.segment)
+    : Array.from(text);
+  return parts.length <= max ? text : parts.slice(0, max).join('').trim();
+};
 if (offer && action && offer.id === req.angebot_id && links(offer['Lead']).includes(lead.id) && links(offer['Aktion']).includes(action.id)) {
-  akt.aktion_name = String(action['Aktion'] == null ? '' : action['Aktion']).trim().slice(0, 80);
+  akt.aktion_name = clip(String(action['Aktion'] == null ? '' : action['Aktion']).trim(), 80);
   // Rabatt dieses Angebots (wie {{rabatt}}); bei „verhandlungsrabatt_bis“ nicht die Obergrenze der Aktion
   const rp = Math.round(Number(offer['Rabatt'] || 0) * 1000) / 10;
   if (rp > 0) akt.aktion_prozent = String(rp).replace('.', ',') + ' %';
-  const until = String(action['Gültig bis'] || '').slice(0, 10);
-  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(until)) akt.aktion_gueltig_bis = DateTime.fromISO(until).toFormat('dd.MM.yyyy');
+  // nur ein echtes Datum; „2025-02-30“ oder Text bleibt leer und blockiert (sonst stünde „Invalid DateTime“ in der Mail)
+  const untilRaw = String(action['Gültig bis'] == null ? '' : action['Gültig bis']).trim();
+  const until = /^\\d{4}-\\d{2}-\\d{2}(T.*)?$/.test(untilRaw) ? DateTime.fromISO(untilRaw.slice(0, 10)) : null;
+  if (until && until.isValid) akt.aktion_gueltig_bis = until.toFormat('dd.MM.yyyy');
 }
 const vars = Object.assign({
   firma: lead['Firma'],
@@ -364,7 +373,7 @@ const prepareFailed = node({
       mode: 'runOnceForAllItems',
       jsCode: `const r = Object.assign({}, $('Render mail').first().json);
 const err = $input.first().json.error;
-const msg = String((err && (err.message || err.description)) || err || 'Gmail-Fehler').slice(0, 500);
+const msg = Array.from(String((err && (err.message || err.description)) || err || 'Gmail-Fehler')).slice(0, 500).join('');
 r['Status'] = 'failed';
 delete r['Gesendet am'];
 r['Fehler'] = 'mail_failed: ' + msg;

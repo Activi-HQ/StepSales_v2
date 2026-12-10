@@ -231,6 +231,11 @@ def test_action_percent_is_the_discount_of_the_offer(mail_src: str) -> None:
         (OFFER, ACTION, "recOFFERTEST0002", ACTION_KEYS),  # anderes Angebot als angefragt
         (OFFER, {**ACTION, "Gültig bis": None}, OFFER_REC, ("aktion_gueltig_bis",)),  # ohne Ende
         (OFFER, {**ACTION, "Aktion": " "}, OFFER_REC, ("aktion_name",)),
+        # sieht aus wie ein Datum, ist keines: nie „Invalid DateTime“ in einer Mail
+        (OFFER, {**ACTION, "Gültig bis": "2025-02-30"}, OFFER_REC, ("aktion_gueltig_bis",)),
+        (OFFER, {**ACTION, "Gültig bis": "2026-13-01"}, OFFER_REC, ("aktion_gueltig_bis",)),
+        (OFFER, {**ACTION, "Gültig bis": "2026-12-12x"}, OFFER_REC, ("aktion_gueltig_bis",)),
+        (OFFER, {**ACTION, "Gültig bis": "bald"}, OFFER_REC, ("aktion_gueltig_bis",)),
         ({**OFFER, "Rabatt": 0}, ACTION, OFFER_REC, ("aktion_prozent",)),
     ],
 )
@@ -248,6 +253,54 @@ def test_missing_action_value_blocks_the_mail(
     error = out["_response"]["error"]
     assert error["code"] == "placeholder_missing"
     assert error["message"] == "Fehlende Werte: " + ", ".join(missing)
+
+
+def test_action_end_with_time_part_is_formatted_as_date(mail_src: str) -> None:
+    action = {**ACTION, "Gültig bis": "2026-12-12T00:00:00.000Z"}
+    out = _render(mail_src, [WITH_ACTION], offer=OFFER, action=action, angebot_id=OFFER_REC)
+    assert out["_body"] == "TEST 8 % bis 12.12.2026\nTEST Signatur"
+
+
+FAMILY = "\U0001f468\u200d\U0001f469\u200d\U0001f467"  # ein Zeichen aus fünf Codepunkten
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("TEST Winteraktion", "TEST Winteraktion"),
+        ("A" * 80, "A" * 80),
+        ("A" * 81, "A" * 80),
+        # das 80. Zeichen ist ein Emoji: es bleibt ganz, statt in der Mitte geteilt zu werden
+        ("A" * 79 + "\U0001f600" + "B" * 5, "A" * 79 + "\U0001f600"),
+        ("A" * 79 + FAMILY + "B" * 5, "A" * 79 + FAMILY),
+        ("A" * 79 + "e\u0301" + "B" * 5, "A" * 79 + "e\u0301"),  # e mit Akzent als Zusatzzeichen
+        # das 81. Zeichen ist ein Emoji: es fällt ganz weg
+        ("A" * 80 + "\U0001f600", "A" * 80),
+    ],
+)
+def test_action_name_is_cut_at_80_characters_without_splitting_one(
+    mail_src: str, name: str, expected: str
+) -> None:
+    """Ohne Marker am Ende; ob einer stehen soll, entscheidet Denis."""
+    action = {**ACTION, "Aktion": name}
+    out = _render(mail_src, [WITH_ACTION], offer=OFFER, action=action, angebot_id=OFFER_REC)
+    assert out["_action"] == "send"
+    assert out["_subject"] == "TEST " + expected
+    out["_subject"].encode("utf-8")  # kein halbes Zeichen (einzelnes Surrogat)
+
+
+def test_gmail_error_text_is_cut_without_splitting_a_character(mail_src: str) -> None:
+    code = extract_js(mail_src, "Prepare failed record")
+    message = "x" * 499 + "\U0001f600" + "y" * 10
+    out = first_json(
+        run_node(
+            code,
+            nodes={"Render mail": [{"FU-ID": "call-TEST-0001:send_followup:3", "Status": "sent"}]},
+            input_json={"error": {"message": message}},
+        )
+    )
+    assert out["Fehler"] == "mail_failed: " + "x" * 499 + "\U0001f600"
+    assert out["Status"] == "failed"
 
 
 def test_caller_cannot_set_action_placeholders(mail_src: str) -> None:

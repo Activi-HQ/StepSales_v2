@@ -147,6 +147,38 @@ def test_campaign_gap_counts_calendar_days_in_config_timezone(
     assert _stages(out) == due
 
 
+@pytest.mark.parametrize("value", ["10,3,6", "8,8,9", "8,9,9", "8,10,9", "8,10,9,12", "9,8,7"])
+def test_campaign_gaps_must_be_strictly_ascending(src: str, value: str) -> None:
+    """Sonst gilt Config (2,4,7): fu1 ist nach 7 Tagen fällig. Mit dem Wert käme nichts."""
+    camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: value}]
+    out = _plan(src, {"Paket": ["recP"]}, lead={"Kampagne": [CAMP]}, campaigns=camp)
+    assert _stages(out) == ["fu1"]
+
+
+def test_descending_campaign_gaps_do_not_release_later_stages_early(src: str) -> None:
+    """„1,3,2“: Nach FU1 und FU2 wäre FU3 schon am Tag 2 fällig. Es gilt Config."""
+    camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: "1,3,2"}]
+    offer = {"Paket": ["recP"], "Gesendet am": "2026-12-05T10:00:00.000Z"}  # 3 Tage
+    out = _plan(src, offer, lead={"Kampagne": [CAMP]}, campaigns=camp, sent_stages=("fu1", "fu2"))
+    assert out == []  # Config 2,4,7: FU3 erst nach 7 Tagen
+
+
+@pytest.mark.parametrize(
+    ("value", "due"),
+    [
+        ("7.5,9,12", []),  # 7 Kalendertage sind weniger als 7,5
+        ("6.5,9,12", ["fu1"]),
+    ],
+)
+def test_campaign_gaps_may_be_decimal_like_the_config_value(
+    src: str, value: str, due: list[str]
+) -> None:
+    """Wie bei Config.fu_abstand_tage sind Kommazahlen (mit Punkt) erlaubt."""
+    camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: value}]
+    out = _plan(src, {"Paket": ["recP"]}, lead={"Kampagne": [CAMP]}, campaigns=camp)
+    assert _stages(out) == due
+
+
 def test_campaign_gaps_only_for_leads_of_that_campaign(src: str) -> None:
     late = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: "10,12,14"}]
     other = {"Kampagne": ["recKAMPTEST00002"]}
@@ -206,6 +238,81 @@ def test_switched_off_or_unreadable_action_stops_follow_ups(src: str) -> None:
     assert _plan(src, offer, actions=[off]) == []
     assert _plan(src, offer, actions=[]) == []
     assert _plan(src, offer, actions=[_action(id="recAKTTEST000002", **running)]) == []
+
+
+BAD_DATES = ["2027-02-30", "2026-13-01", "2026-12-31x", "bald", "31.12.2026", "  "]
+
+
+@pytest.mark.parametrize("until", BAD_DATES)
+def test_unreadable_action_end_stops_follow_ups(src: str, until: str) -> None:
+    """Ein Enddatum, das kein Datum ist, zählt als vorbei (fail-closed)."""
+    offer = {"Paket": ["recP"], "Aktion": [AKT]}
+    assert _plan(src, offer, actions=[_action(**{"Gültig bis": until})]) == []
+
+
+@pytest.mark.parametrize("until", [None, ""])
+def test_empty_action_end_means_no_end(src: str, until: str | None) -> None:
+    """Leer bleibt erlaubt: Aktion ohne Enddatum, Follow-ups laufen."""
+    out = _plan(
+        src, {"Paket": ["recP"], "Aktion": [AKT]}, actions=[_action(**{"Gültig bis": until})]
+    )
+    assert _stages(out) == ["fu1"]
+
+
+def test_action_end_with_time_part_is_read_as_date(src: str) -> None:
+    running = _action(**{"Gültig bis": "2026-12-08T00:00:00.000Z"})
+    assert _stages(_plan(src, {"Paket": ["recP"], "Aktion": [AKT]}, actions=[running])) == ["fu1"]
+    over = _action(**{"Gültig bis": "2026-12-07T00:00:00.000Z"})
+    assert _plan(src, {"Paket": ["recP"], "Aktion": [AKT]}, actions=[over]) == []
+
+
+# --- gleichartige Stellen im selben Node: Datumswerte ohne Gültigkeitsprüfung ---------------------
+
+
+@pytest.mark.parametrize("sent_at", ["kaputt", "2026-02-30T10:00:00.000Z", "", None])
+def test_unreadable_send_date_plans_nothing(src: str, sent_at: str | None) -> None:
+    """Ohne lesbares Versanddatum sind die Tage unbekannt: kein Follow-up."""
+    assert _plan(src, {"Paket": ["recP"], "Gesendet am": sent_at}) == []
+
+
+def test_invalid_timezone_plans_nothing(src: str) -> None:
+    nodes = {
+        "Load config": config_rows(fu_abstand_tage="2,4,7", timezone="Kaputt/Zone"),
+        "Find sent offers": [
+            {
+                "id": "recO",
+                "Angebot-ID": "call-1:create_offer:1",
+                "Gesendet am": "2026-12-01T10:00:00.000Z",
+                "Gültig bis": "2026-12-31",
+                "Lead": ["recL"],
+                "Paket": ["recP"],
+            }
+        ],
+        "Find follow-ups": [
+            {
+                "id": "recF",
+                "Angebot": ["recO"],
+                "Stufe": "offer",
+                "Status": "sent",
+                "Empfänger": "a@example.com",
+            }
+        ],
+        "Find open leads": [{"id": "recL"}],
+        "List packages": [{"id": "recP", "Name": "Paket M"}],
+    }
+    assert run_node(extract_js(src, "Plan due follow-ups"), nodes=nodes, now=NOW) == []
+
+
+@pytest.mark.parametrize("until", ["2026-02-30", "bald"])
+def test_unreadable_offer_validity_never_reaches_the_mail(src: str, until: str) -> None:
+    """„Gültig bis“ des Angebots ohne Datum: {{gueltig_bis}} bleibt leer, FU2 entfällt."""
+    offer = {"Paket": ["recP"], "Gültig bis": until}
+    first = _plan(src, offer)
+    assert _stages(first) == ["fu1"]
+    assert first[0]["vars"]["gueltig_bis"] == ""
+    after_fu1 = _plan(src, offer, sent_stages=("fu1",))
+    assert _stages(after_fu1) == ["fu3"]
+    assert "Invalid" not in json.dumps(first + after_fu1)
 
 
 def test_offer_without_action_ignores_ended_actions(src: str) -> None:
