@@ -190,7 +190,7 @@ Stand des Quelltexts bei Commit `cb51c8f`: Das Dashboard liest nur und hat keine
 
 ## Eine neue Kampagne aufnehmen
 
-Der Ordner [`docs/kampagnen/`](../kampagnen/README.md) enthält die Checkliste aller Fragen ([`AUFNAHME.md`](../kampagnen/AUFNAHME.md)), eine Vorlage und ein Schema für die Aufnahme-Datei. Ein Skill führt durch die Fragen und erzeugt die Datei. Der Import der Datei nach Airtable ist laut dieser README noch nicht gebaut (#245); angelegt wird von Hand.
+Der Ordner [`docs/kampagnen/`](../kampagnen/README.md) enthält die Checkliste aller Fragen ([`AUFNAHME.md`](../kampagnen/AUFNAHME.md)), eine Vorlage und ein Schema für die Aufnahme-Datei. Ein Skill führt durch die Fragen und erzeugt die Datei. Den Import der Datei nach Airtable gibt es seit #245 als Quelltext ([03 Workflows](03-workflows.md#kampagnen-import)); in n8n ist er laut README nicht angelegt, deshalb wird weiter von Hand angelegt. Er legt nur Entwürfe an und schaltet nichts ein.
 
 ## Offen
 
