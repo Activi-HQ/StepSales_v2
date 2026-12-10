@@ -1,0 +1,56 @@
+# Runbook: Suchbegriffe – Vorschläge annehmen, umsetzen, zurücknehmen
+
+Stand: 2026-12-10, 17:05 Uhr (Europe/Sarajevo) · Issue #205 · [ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)
+
+**Der Workflow „StepSales – Vorschlag umsetzen“ ist noch nicht in n8n.** Dieses Runbook beschreibt den Betrieb ab der Übernahme. Bis dahin ändert sich an den Suchbegriffen nichts von selbst.
+
+## Auslöser
+
+- Im Airtable stehen Vorschläge in `Suchbegriff-Vorschläge` (aus dem Monatslauf).
+- Eine Meldung „Vorschlag umsetzen“ kommt über den Alert (Telegram, E-Mail).
+- Eine umgesetzte Änderung soll zurückgenommen werden.
+
+## Annehmen und ablehnen (nur der Owner, in Airtable)
+
+1. Tabelle `Suchbegriff-Vorschläge` öffnen, Zeilen mit `Status = vorgeschlagen` lesen: `Begriff`, `Art`, `Lead-Regel`, `Begründung`, `Kennzahlen`.
+2. `Status` auf `angenommen` oder `abgelehnt` setzen. Wer will, trägt in `Entschieden von` sein Kürzel ein.
+3. Nichts weiter. Der Workflow läuft Montag bis Freitag jede Stunde von 8:20 bis 18:20 Uhr (Europe/Berlin).
+
+Ohne Antwort wird der Vorschlag am Tag nach `Verfällt am` zu `verfallen`.
+
+## Kontrolle danach
+
+- Der Vorschlag steht auf `umgesetzt`, `Umgesetzt am` ist gefüllt.
+- In `Lead-Regeln` → `Suchbegriffe` der Regel steht der Begriff als letzte Zeile (aufnehmen) oder fehlt (streichen).
+- Im `Fehler-Log` steht eine Zeile „Vorschlag umsetzen · Datum Uhrzeit“ mit der Zahl der Änderungen im Monat.
+
+## Meldung „nicht umgesetzt“ oder „wartet“
+
+Der Vorschlag bleibt `angenommen`; in `Notiz` steht eine Zeile, die mit `[Automatik]` beginnt.
+
+| Zeile in `Notiz` | Bedeutung | Was tun |
+| --- | --- | --- |
+| `regel_ohne_eigene_liste` | In der Regel steht kein Suchbegriff; es gilt die Liste aus dem Repo | Startbestand in die Regel eintragen, dann läuft der Vorschlag von selbst durch |
+| `letzter_begriff` | Nach dem Streichen wäre die Regel leer und die Liste aus dem Repo gälte wieder | Vorschlag auf `abgelehnt` setzen oder vorher einen anderen Begriff aufnehmen |
+| `regel_voll` | Die Regel hat die Höchstzahl an Begriffen (`suchbegriffe_max_je_regel`) | Erst streichen oder die Grenze in `Config` ändern |
+| `begriff_leer`, `begriff_mit_komma`, `begriff_zu_lang` | Der Begriff ist kein einzelner Suchbegriff | `Begriff` in der Zeile berichtigen |
+| `art_unbekannt`, `regel_fehlt`, `regel_nicht_eindeutig`, `regel_unbekannt` | Die Zeile ist unvollständig | `Art` und genau eine `Lead-Regel` setzen |
+| `widerspruch` | Derselbe Begriff soll zugleich aufgenommen und gestrichen werden | Einen der zwei Vorschläge auf `abgelehnt` setzen |
+| `wartet (monatsgrenze …)` | Die Grenze je Monat ist erreicht (`suchbegriffe_max_aenderungen_monat`) | Nichts; wird im nächsten Monat umgesetzt. Oder die Grenze in `Config` ändern |
+| `verfällt nicht (frist_fehlt)` | `Verfällt am` fehlt | Datum eintragen oder entscheiden |
+
+Nach der Berichtigung setzt der nächste Lauf den Vorschlag um.
+
+## Sofort anhalten
+
+`Config` → `suchbegriffe_automatik_aktiv` auf `false` setzen oder leeren. Ab dem nächsten Lauf wird nichts mehr geschrieben; der Lauf zählt nur noch.
+
+## Zurücknehmen
+
+- **Eine Änderung:** In `Lead-Regeln` → `Suchbegriffe` die Zeile von Hand entfernen oder wieder eintragen (ein Begriff je Zeile). Das Feld nie ganz leeren: Leer bedeutet „Liste aus dem Repo“.
+- **Alles auf den Stand vom 2026-12-10:** Die 38 Begriffe aus `n8n/workflows/config/berufsfilter.json` wieder in die Regel eintragen.
+- Der Status des Vorschlags (`umgesetzt`) bleibt als Protokoll stehen.
+
+## Eskalation
+
+Schreibt der Workflow etwas anderes als `Suchbegriffe` einer Regel, Felder eines Vorschlags oder das `Fehler-Log`: Schalter aus, Workflow in n8n deaktivieren, Issue mit der Ausführungs-ID anlegen.

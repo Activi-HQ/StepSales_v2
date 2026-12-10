@@ -6,6 +6,7 @@ Betriebsanleitungen. Werden mit den jeweiligen Stufen angelegt:
 | --- | --- | --- |
 | [`kill-switch.md`](kill-switch.md) | 3 ✓ | Wählen sofort stoppen und wieder freigeben |
 | [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md) | – | Kampagnen, Leitfäden, Lead-Regeln, Aktionen im Airtable-Interface pflegen (#220) |
+| [`suchbegriffe-vorschlaege.md`](suchbegriffe-vorschlaege.md) | – | Vorschläge zu Suchbegriffen annehmen, Meldungen des Workflows „Vorschlag umsetzen“ lesen, anhalten, zurücknehmen (#205; Workflow noch nicht in n8n) |
 | [`deploy.md`](deploy.md) | 4 ✓ (Web-Test) | Agent auf LiveKit Cloud deployen, prüfen, Rollback-Befehle |
 | [`dashboard.md`](dashboard.md) | – ✓ (einmal ausgeführt, 2026-12-01) | Dashboard deployen, Cloudflare Access einrichten, Störungen, Rollback |
 | [`rollback.md`](rollback.md) | 4 | Vorherige Agent-Version wiederherstellen |

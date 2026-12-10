@@ -90,3 +90,14 @@ Sie ändert keine Ausschlüsse, Fundorte, Altersfenster, Limits oder Firmengrö�
 - **Alles in `berufsfilter.json`, Freigabe per Merge:** eine Liste für alle Kampagnen; die Übernahme nach n8n bliebe Handarbeit.
 - **Annehmen und Ablehnen im Dashboard:** wäre ein fünfter schreibender Eingriff neben den vier Schaltern aus ADR-0029. Vom Owner am 2026-12-10 nicht gewählt; später neu entscheidbar.
 - **Freigabe per Knopf in Telegram:** vom Owner am 2026-12-09 nicht gewählt.
+
+## Nachtrag 2026-12-10, 17:05 Uhr: Bau von Schritt 3 (Vorschlag, mit dem Pull Request zu bestätigen)
+
+Der Workflow „Vorschlag umsetzen“ liegt als Quelltext vor (`n8n/workflows/src/vorschlag-umsetzen.ts`), nicht in n8n. Dabei weicht der Bau in vier Punkten vom Text oben ab oder ergänzt ihn:
+
+1. **Drei statt fünf `Config`-Schlüssel.** Der Workflow liest die Grenze je Monat und die Grenze je Regel. Die Frist, die TheirStack-Credits und die Zwei-Monate-Regel liest der Monatslauf, nicht dieser Workflow; nach #218 stehen in `Config` nur Schlüssel, die ein Workflow liest. Diese drei kommen mit Schritt 5. Offen ist, wo sie stehen, wenn der Monatslauf kein n8n-Workflow ist.
+2. **Ein Schalter kommt dazu:** `suchbegriffe_automatik_aktiv`. Ohne `true` zählt der Lauf nur (wie `loeschung_aktiv` bei der Löschfrist). Das war nicht Teil der Entscheidung des Owners.
+3. **Zwei Sperren, die aus „leer = Liste aus dem Repo“ folgen:** Der Workflow schreibt nicht in eine Regel ohne eigene Begriffe und streicht nie den letzten Begriff einer Regel.
+4. **„Person eintragen“ entfällt:** Der Workflow kann nicht erkennen, wer den Status gesetzt hat. `Entschieden von` bleibt ein Feld für den Owner.
+
+Einzelheiten: Regeln 30 bis 33 in [`airtable/schema.md`](../../airtable/schema.md) und der Abschnitt „Nur Quelltext: Vorschlag umsetzen“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md).
