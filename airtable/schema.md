@@ -114,6 +114,29 @@ Angelegt am 2026-12-06, 01:53 Uhr (Freigabe des Owners im Chat, 01:50 Uhr). `sch
 21. **Anschrift aus einem Text:** `Straße` wird nur zusammen mit der PLZ gesetzt, mit der sie in der Quelle steht. Die Anschrift ist ein Vorschlag; die Agentin lässt sie im Gespräch bestätigen (#143).
 22. **Bestehende Leads:** `Anzeige` wird nur gesetzt, wenn der Lead noch keinen Link hat und eine Anzeige der Firma denselben Titel trägt wie `Anzeigen-Titel`.
 
+## TheirStack als Lieferant (ADR-0030, Issue #252)
+
+Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uhr, fünf Felder um 01:17 Uhr (Europe/Sarajevo). `schema.json` enthält die Feld-IDs. Alle Felder sind leer; ein Workflow, der sie beschreibt, existiert noch nicht (#254).
+
+| Tabelle | Feld | Feld-ID | Typ | Geschrieben von | Zweck |
+| --- | --- | --- | --- | --- | --- |
+| Stellenanzeigen | `TheirStack Datensatz` | `fldb5eKbkZ2GkK87U` | Anhang | Lead-Quellen (TheirStack), geplant | Der vollständige Datensatz von TheirStack zu dieser Anzeige als JSON-Datei, unverändert. Dient dem Vergleich, ob ein Feld fehlt |
+| Stellenanzeigen | `Hiring-Team (TheirStack)` | `fldM1Cr4UaGrmPzqV` | langer Text | Lead-Quellen (TheirStack), geplant | Je Person eine Zeile: Name, Rolle, LinkedIn-Adresse (`hiring_team`). Nie Ansprechpartner für den Anruf |
+| Leads | `TheirStack Datensatz (Anzeige)` | `fldRXb2wrXBuZn0vg` | Nachschlagefeld über `Anzeige` | Airtable | Zeigt den Anhang der verknüpften Anzeige am Lead |
+| Leads | `Hiring-Team (Anzeige)` | `fld2HaUquxAbegoU3` | Nachschlagefeld über `Anzeige` | Airtable | Zeigt das Hiring-Team der verknüpften Anzeige am Lead |
+| Quell-Läufe | `Topf` | `fldhUG1czWLkLjG7h` | einzeiliger Text | Lead-Quellen (TheirStack), geplant | Wofür der Lauf gelesen hat: Kampagne, Altersfenster, Fundort. Bei Apify-Läufen leer |
+| Quell-Läufe | `Anzeigen vorhanden` | `fldYgOOcvBTbMNTAP` | Zahl | Lead-Quellen (TheirStack), geplant | Anzeigen laut Zählung vor dem Lesen, vor den Ausschlussregeln |
+| Quell-Läufe | `Credits geplant` | `fldLhIeymFyWaqTX8` | Zahl | Lead-Quellen (TheirStack), geplant | Anteil des Topfs am Budget, vor dem Umlegen |
+| Quell-Läufe | `Credits umgelegt` | `fldQzg3h2T3Wi2lA7` | Zahl | Lead-Quellen (TheirStack), geplant | Abgegebene (negativ) oder erhaltene (positiv) Credits |
+| Quell-Läufe | `Credits verbraucht` | `fld2MSW0kHlHBCYGl` | Zahl | Lead-Quellen (TheirStack), geplant | Berechnete Credits des Laufs (eine gelesene Anzeige = ein Credit) |
+
+**Auswahlwerte, die noch fehlen:** `theirstack` in `Quell-Läufe.Provider` (heute nur `apify`) und in `Firmen.Website-Domain Quelle` (heute `website`, `email`). Entscheidung des Owners vom 2026-12-10, 01:19 Uhr: Der Import legt beide beim ersten Schreiben selbst an (`typecast`). Bis dahin stehen sie nicht in `schema.json`.
+
+25. **Quelle bleibt das Portal:** Bei Anzeigen von TheirStack steht in `Stellenanzeigen.Quelle` und `Quell-Läufe.Quelle` das Portal, auf dem die Anzeige gefunden wurde. TheirStack steht nur in `Quell-Läufe.Provider`. `Quell-ID` beginnt mit `ts-`.
+26. **`hiring_team` ist kein Kontakt:** `Hiring-Team (TheirStack)` und der Datensatz-Anhang gehen nie in `Kontakt Name`, `Kontakt Telefon`, `Leads.Ansprechpartner` oder in die Daten für die Agentin. Telefon und Ansprechpartner kommen nur aus dem Anzeigentext (ADR-0014 F1).
+27. **Löschen:** Wer den Anzeigentext einer Anzeige leert, leert auch `TheirStack Datensatz` und `Hiring-Team (TheirStack)`. Die Löschregel muss das können, bevor echte TheirStack-Daten geladen werden (#257).
+28. **Domain von TheirStack:** `Website-Domain Quelle` = `theirstack` zählt für den Firmen-Abgleich wie `website` (Entscheidung des Owners vom 2026-12-09). Regel 20 gilt weiter für `email`.
+
 ## Rechnungsanschrift am Lead (ADR-0025, Issues #144, #145)
 
 Angelegt am 2026-12-07, 13:10 Uhr (Europe/Sarajevo; „bestätige“ des Owners im Chat für Schritt 1 von #145). `schema.json` enthält die Feld-IDs. Alle fünf Felder sind leer: Kein Workflow in n8n schreibt sie, solange „Agent-Tools“ nicht übernommen ist.
