@@ -75,7 +75,7 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 ## Bibliothek `src/lib/`
 
-- `lead-core.js` (T4, [ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)): reine Funktionen für Lead-Adapter – `normalizePosting` (Datenvertrag v1, nur freigegebene Quellen, nur deutsche Anzeigen), `companyKey`, `normPhone`, `normDomain`, `detectLanguage`, `groupCompanies` (Abgleich Domain → Name+PLZ → Telefon; gleicher Name ohne passende PLZ → `needs_review`, kein automatisches Zusammenführen). Wird an den Anfang der jeweiligen Code-Nodes kopiert; Tests: `agent/tests/test_lead_core.py`. T7: `extractSignals` (Signale mit Belegen, `possible_reach_gap` nur als Vermutung, ohne `now` Abbruch) und `scoreLead` (Gewichte laut Datenvertrag §5, Owner D4; nur Priorisierung). T8: `evaluateEligibility` (Pflicht-Gate, Datenvertrag §4: Telefon aus Anzeige, DNC Lead/Firma, früherer Einwand, Ausschlüsse inkl. Textsignale `detectExclusions`, >9 Anzeigen, Größe 10–249 bzw. unbekannt, nur freigegebene Quellen, nur Deutsch, Daten ≤30 Tage, aktiv rekrutierend; Fehler → `blocked`; Firmen-Abgleich `needs_review` → `needs_review`). T10: `routeStrategy` (deterministisch, erste Regel gewinnt: mehrere Portale → `multi_source_v1`, nur Karriereseite → `career_page_v1`, StepStone, Indeed, regional, stellenanzeigen, sonst `default_v1`; IDs = `agent/src/stepsales_agent/strategies.py`, per Test abgeglichen). T5: `mapApifyItem` (Feldzuordnung je Actor, Telefon/Ansprechpartner aus Anzeigentext). Verwendet in `src/lead-quellen.ts`; der Dispatcher prüft `Eligibility Status` noch nicht (Änderung braucht Freigabe).
+- `lead-core.js` (T4, [ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)): reine Funktionen für Lead-Adapter – `normalizePosting` (Datenvertrag v1, nur freigegebene Quellen, nur deutsche Anzeigen), `companyKey`, `normPhone`, `normDomain`, `detectLanguage`, `groupCompanies` (Abgleich Domain → Name+PLZ → Telefon; gleicher Name ohne passende PLZ → `needs_review`, kein automatisches Zusammenführen). Wird an den Anfang der jeweiligen Code-Nodes kopiert; Tests: `agent/tests/test_lead_core.py`. T7: `extractSignals` (Signale mit Belegen, `possible_reach_gap` nur als Vermutung, ohne `now` Abbruch) und `scoreLead` (Gewichte laut Datenvertrag §5, Owner D4; nur Priorisierung). T8: `evaluateEligibility` (Pflicht-Gate, Datenvertrag §4: Telefon aus Anzeige, DNC Lead/Firma, früherer Einwand, Ausschlüsse inkl. Textsignale `detectExclusions`, >9 Anzeigen, Größe 10–249 bzw. unbekannt, nur freigegebene Quellen, nur Deutsch, Daten ≤30 Tage, aktiv rekrutierend; Fehler → `blocked`; Firmen-Abgleich `needs_review` → `needs_review`). T10: `routeStrategy` (deterministisch, erste Regel gewinnt: mehrere Portale → `multi_source_v1`, nur Karriereseite → `career_page_v1`, StepStone, Indeed, regional, stellenanzeigen, sonst `default_v1`; IDs = `agent/src/stepsales_agent/strategies.py`, per Test abgeglichen). T5: `mapApifyItem` (Feldzuordnung je Actor, Telefon/Ansprechpartner aus Anzeigentext). #253: `mapTheirStackItem` (TheirStack als Lieferant, siehe „Quelltext weiter als n8n: TheirStack-Adapter“). Verwendet in `src/lead-quellen.ts`; der Dispatcher prüft `Eligibility Status` noch nicht (Änderung braucht Freigabe).
 - `backfill-core.js` (#149): `buildBackfill(postings, anzeigen, firmen)` für den Einmal-Workflow „Anzeigentext nachtragen“. Reine Funktion, braucht `lead-core.js` im selben Code-Node. Bewusst eine eigene Datei: `lead-core.js` ist in Workflows eingebettet, die schon in n8n stehen; eine Änderung dort würde sie vom Repo abweichen lassen. Tests: `agent/tests/test_anzeigentext_nachtragen.py`.
 
 ## Eligibility-Gate im Dispatcher (2026-11-30, Owner-Freigabe)
@@ -528,6 +528,25 @@ Reihenfolge für die Übernahme (#145), jeder Schritt mit eigenem „bestätige�
 5. Testfälle im [Runbook](../../docs/runbooks/stripe-test.md), mit `Config.payment_enabled=true` nur für die Dauer des Tests.
 
 Nicht geprüft: `validate_workflow` in n8n für beide Dateien; ob der Trigger „Create invoice“ (`inputSource: jsonExample`) das neue Feld `lead_id` vom Aufrufer durchreicht; ob Stripe im Testmodus eine Mail verschickt. Alle drei gehören zur Übernahme.
+
+## Quelltext weiter als n8n: TheirStack-Adapter in `lead-core` (2026-12-10, #253)
+
+**Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.1`, in n8n laufen „Lead-Quellen“, „Leads aus Firmen“ und „Anzeigentext nachtragen“ weiter mit `2026-12-06.1`. Die Übernahme braucht ein eigenes „bestätige“. Einen Workflow, der TheirStack abruft, gibt es noch nicht (#254).
+
+Was neu ist:
+
+- `mapTheirStackItem(datensatz, { allowedSources })` liefert `{ source, item, errors, extra }`. `item` hat die Form, die `normalizePosting` liest; `source` gehört in dessen Kontext.
+- **Quelle ist das Portal, nicht TheirStack.** Das Portal wird aus `source_url` abgelesen (laut TheirStack-Doku die Adresse, von der TheirStack die Anzeige gelesen hat), ersatzweise aus `url`. Bekannt sind Indeed, StepStone und stellenanzeigen.de. Ein anderer Fundort lässt `source` leer, `normalizePosting` meldet dann `source_not_permitted`.
+- Fehler aus dem Adapter: `linkedin_excluded` (Anzeige liegt auf linkedin.com, ADR-0015) und `fundort_not_allowed` (Portal ist bekannt, aber für die Kampagne nicht erlaubt).
+- `Quell-ID` beginnt mit `ts-`, der Schlüssel der Anzeige ist damit `<portal>:ts-<id>`.
+- Telefon und Ansprechpartner kommen nur aus dem Anzeigentext. `hiring_team` steht als Text in `extra.hiring_team_text` und nie in einem Kontaktfeld.
+- Größe: Eine Mitarbeiterzahl von TheirStack unter 10 gilt als unbekannt, erst über 249 sperrt (`size_out_of_range`). Für Größen aus anderen Quellen bleibt 10 bis 249.
+- `extra.exclusions`: `zu_viele_anzeigen` bei mehr als 9 Anzeigen in 30 Tagen laut TheirStack (`num_jobs_last_30_days`), `personaldienstleister` bei `is_recruiting_agency`. Der Import schreibt sie in `Firmen.Ausschlüsse`; `evaluateEligibility` ist unverändert.
+- Die Domain aus der TheirStack-Datenbank ist ein Schlüssel für den Firmen-Abgleich und trägt die Herkunft `theirstack` (`company_website_domain_source`, in `groupCompanies` als `website_domain_source`). Domains aus der Anzeige behalten `website`.
+
+Für die drei bestehenden Workflows ändert sich nach der Übernahme nur der Text in `Leads.Regel-Version`. Apify-Anzeigen laufen wie bisher: Ihre Domain trägt `website` oder `email`.
+
+Offen, bevor ein Workflow damit schreibt: der Auswahlwert `theirstack` in `Firmen.Website-Domain Quelle` (#252; `Firmen.Größe Quelle` ist ein Textfeld und braucht keinen); das ADR (#251).
 
 ## Angebot aus Kanälen (2026-12-08, #136 Schritt 5)
 

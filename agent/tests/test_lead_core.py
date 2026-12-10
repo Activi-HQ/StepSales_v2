@@ -650,3 +650,221 @@ def test_company_street_only_with_matching_postal_code() -> None:
     ]
     res = call(f"groupCompanies({js([a])}, {js(existing)})")
     assert res[0]["id"] == "recCOMPTEST00011" and res[0]["street"] == ""
+
+
+# ---- #253: TheirStack als Lieferant (ADR-0030). Alle Datensätze fiktiv. ----
+
+TS_CTX = {"fetched_at": "2026-12-10T09:00:00+01:00", "provider_run_id": "TS-RUN-TEST-1"}
+
+
+def ts_item(**over: Any) -> dict[str, Any]:
+    item = {
+        "id": 900001,
+        "job_title": "Finanzbuchhalter (m/w/d)",
+        "url": "https://de.indeed.com/viewjob?jk=TESTFIKTIV01",
+        "source_url": "https://de.indeed.com/viewjob?jk=TESTFIKTIV01",
+        "final_url": None,
+        "date_posted": "2026-12-05",
+        "discovered_at": "2026-12-05T08:00:00",
+        "company": "TEST Müller GmbH",
+        "company_domain": "test-mueller.example.com",
+        "location": "Köln",
+        "postal_code": "50667",
+        "description": (
+            "Wir suchen für unser Team in Köln einen Buchhalter.\n\n"
+            "Rückfragen unter Telefon 0221 0000001."
+        ),
+        "closed_at": None,
+        "hiring_team": [],
+        "company_object": {
+            "name": "TEST Müller GmbH",
+            "domain": "test-mueller.example.com",
+            "employee_count": 120,
+            "num_jobs_last_30_days": 2,
+            "is_recruiting_agency": False,
+        },
+    }
+    item.update(over)
+    return item
+
+
+def ts_map(item: dict[str, Any], opts: dict[str, Any] | None = None) -> dict[str, Any]:
+    return call(f"mapTheirStackItem({js(item)}, {js(opts or {})})")
+
+
+def ts_posting(item: dict[str, Any], opts: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Adapter und normalizePosting hintereinander, wie im Import-Workflow."""
+    return call(
+        f"(() => {{ const m = mapTheirStackItem({js(item)}, {js(opts or {})});"
+        f" const ctx = Object.assign({{ source: m.source }}, {js(TS_CTX)});"
+        " const r = normalizePosting(m.item, ctx);"
+        " return { posting: r.posting, errors: m.errors.concat(r.errors), extra: m.extra }; })()"
+    )
+
+
+def test_theirstack_item_maps_to_posting() -> None:
+    res = ts_posting(ts_item())
+    assert res["errors"] == []
+    p = res["posting"]
+    assert p["source"] == "indeed"
+    assert p["source_posting_id"] == "ts-900001"
+    assert p["source_url"] == "https://de.indeed.com/viewjob?jk=TESTFIKTIV01"
+    assert p["title"] == "Finanzbuchhalter (m/w/d)" and p["language"] == "de"
+    assert p["company_name"] == "TEST Müller GmbH" and p["company_key"] == "testmueller"
+    assert p["published_at"] == "2026-12-05"
+    assert p["postal_code"] == "50667" and p["location_city"] == "Köln"
+    assert "Rückfragen unter Telefon" in p["posting_text"]
+    assert res["extra"]["provider"] == "theirstack"
+    assert res["extra"]["fundort_host"] == "de.indeed.com"
+    assert res["extra"]["online"] is True
+
+
+@pytest.mark.parametrize(
+    ("source_url", "portal"),
+    [
+        ("https://de.indeed.com/viewjob?jk=TESTFIKTIV01", "indeed"),
+        ("https://www.indeed.com/viewjob?jk=TESTFIKTIV02", "indeed"),
+        ("https://www.stepstone.de/stellenangebote--TEST-1", "stepstone"),
+        ("https://www.stellenanzeigen.de/job/test-fiktiv-1/", "stellenanzeigen"),
+        ("https://www.arbeitsagentur.de/jobsuche/jobdetail/TEST-1", ""),
+        ("https://karriere.test-mueller.example.com/jobs/1", ""),
+    ],
+)
+def test_theirstack_portal_comes_from_where_the_ad_was_found(source_url: str, portal: str) -> None:
+    assert ts_map(ts_item(source_url=source_url, url=source_url))["source"] == portal
+
+
+def test_theirstack_portal_falls_back_to_url_without_source_url() -> None:
+    item = ts_item(source_url=None, url="https://www.stepstone.de/stellenangebote--TEST-2")
+    assert ts_map(item)["source"] == "stepstone"
+
+
+def test_theirstack_unknown_fundort_is_rejected() -> None:
+    url = "https://www.arbeitsagentur.de/jobsuche/jobdetail/TEST-1"
+    res = ts_posting(ts_item(source_url=url, url=url))
+    assert "source_not_permitted" in res["errors"]
+
+
+def test_theirstack_linkedin_ad_is_rejected() -> None:
+    url = "https://www.linkedin.com/jobs/view/0000000001"
+    res = ts_posting(ts_item(source_url=url, url=url))
+    assert "linkedin_excluded" in res["errors"] and res["posting"]["source"] == ""
+
+
+def test_theirstack_fundort_not_allowed_for_campaign() -> None:
+    url = "https://www.stepstone.de/stellenangebote--TEST-1"
+    item = ts_item(source_url=url, url=url)
+    assert "fundort_not_allowed" in ts_map(item, {"allowedSources": ["indeed"]})["errors"]
+    assert ts_map(item, {"allowedSources": ["indeed", "stepstone"]})["errors"] == []
+    # Ohne Liste entscheidet nur SOURCES.
+    assert ts_map(item)["errors"] == []
+
+
+def test_theirstack_phone_only_from_ad_text() -> None:
+    assert ts_posting(ts_item())["posting"]["contact_phone"] == "+492210000001"
+    no_phone = ts_item(description="Wir suchen für unser Team in Köln einen Buchhalter.")
+    assert ts_posting(no_phone)["posting"]["contact_phone"] == ""
+
+
+def test_theirstack_hiring_team_is_stored_but_never_a_contact() -> None:
+    team = [
+        {
+            "full_name": "Testa Fiktiv",
+            "first_name": "Testa",
+            "role": "Personalleitung",
+            "linkedin_url": "https://www.linkedin.com/in/testa-fiktiv-000",
+        }
+    ]
+    item = ts_item(
+        hiring_team=team, description="Wir suchen für unser Team in Köln einen Buchhalter."
+    )
+    res = ts_posting(item)
+    p = res["posting"]
+    assert p["contact_name"] == "" and p["contact_role"] == "" and p["contact_phone"] == ""
+    text = res["extra"]["hiring_team_text"]
+    assert "Testa Fiktiv" in text and "Personalleitung" in text
+    assert "https://www.linkedin.com/in/testa-fiktiv-000" in text
+    assert ts_posting(ts_item())["extra"]["hiring_team_text"] == ""
+
+
+@pytest.mark.parametrize(
+    ("employees", "hint"),
+    [(None, ""), (0, ""), (5, ""), (9, ""), (10, "10"), (120, "120"), (249, "249"), (300, "300")],
+)
+def test_theirstack_size_below_ten_counts_as_unknown(employees: Any, hint: str) -> None:
+    item = ts_item(company_object={"name": "TEST Müller GmbH", "employee_count": employees})
+    res = ts_posting(item)
+    assert res["posting"]["company_size_hint"] == hint
+    assert res["extra"]["size_source"] == ("theirstack" if hint else "")
+    assert res["extra"]["employee_count"] == employees
+
+
+def test_theirstack_size_only_blocks_above_249() -> None:
+    def status(employees: int) -> dict[str, Any]:
+        item = ts_item(company_object={"name": "TEST Müller GmbH", "employee_count": employees})
+        hint = ts_posting(item)["posting"]["company_size_hint"]
+        return elig(company={"size_hint": hint})
+
+    assert "size_out_of_range" in status(300)["reasons"]
+    assert status(5)["status"] == "eligible"
+    assert status(120)["status"] == "eligible"
+
+
+@pytest.mark.parametrize(("count", "blocked"), [(None, False), (9, False), (10, True)])
+def test_theirstack_too_many_ads_in_30_days(count: Any, blocked: bool) -> None:
+    co = {"name": "TEST Müller GmbH", "num_jobs_last_30_days": count}
+    extra = ts_map(ts_item(company_object=co))["extra"]
+    assert ("zu_viele_anzeigen" in extra["exclusions"]) is blocked
+    assert extra["posting_count_30d"] == count
+
+
+def test_theirstack_recruiting_agency_is_excluded() -> None:
+    co = {"name": "TEST Müller GmbH", "is_recruiting_agency": True}
+    assert "personaldienstleister" in ts_map(ts_item(company_object=co))["extra"]["exclusions"]
+    assert ts_map(ts_item())["extra"]["exclusions"] == []
+
+
+def test_theirstack_closed_ad_is_not_online() -> None:
+    extra = ts_map(ts_item(closed_at="2026-12-08T10:00:00"))["extra"]
+    assert extra["online"] is False and extra["closed_at"] == "2026-12-08T10:00:00"
+
+
+def test_theirstack_company_name_prefers_company_object() -> None:
+    item = ts_item(company="Veralteter Name", company_object={"name": "TEST Müller GmbH"})
+    assert ts_posting(item)["posting"]["company_name"] == "TEST Müller GmbH"
+    assert ts_posting(ts_item(company_object={}))["posting"]["company_name"] == "TEST Müller GmbH"
+
+
+def test_theirstack_domain_is_a_match_key_with_its_own_origin() -> None:
+    a = ts_posting(ts_item())["posting"]
+    assert a["company_website_domain"] == "test-mueller.example.com"
+    assert a["company_website_domain_source"] == "theirstack"
+    # Zweite Anzeige derselben Firma: anderer Name, keine PLZ, gleiche Domain -> eine Firma.
+    b_item = ts_item(id=900002, company="TEST Mueller Gruppe", postal_code=None, company_object={})
+    b = ts_posting(b_item)["posting"]
+    res = call(f"groupCompanies({js([a, b])}, [])")
+    assert len(res) == 1 and res[0]["website_domain_source"] == "theirstack"
+    assert res[0]["postings"] == ["indeed:ts-900001", "indeed:ts-900002"]
+
+
+def test_domain_from_the_ad_keeps_origin_website() -> None:
+    p = call(f"normalizePosting({js(raw_item())}, {js(CTX)})")["posting"]
+    assert p["company_website_domain_source"] == "website"
+    assert call(f"groupCompanies({js([p])}, [])")[0]["website_domain_source"] == "website"
+    no_site = call(f"normalizePosting({js(raw_item(companyUrl=''))}, {js(CTX)})")["posting"]
+    assert no_site["company_website_domain_source"] == ""
+
+
+def test_existing_theirstack_domain_keeps_its_origin_and_matches() -> None:
+    existing = [
+        {
+            "id": "recCOMPTEST00021",
+            "name": "TEST Müller GmbH",
+            "postal_code": "10115",
+            "website_domain": "test-mueller.example.com",
+            "website_domain_source": "theirstack",
+        }
+    ]
+    res = call(f"groupCompanies({js([ts_posting(ts_item())['posting']])}, {js(existing)})")
+    assert res[0]["id"] == "recCOMPTEST00021" and res[0]["match"] == "domain"
+    assert res[0]["website_domain_source"] == "theirstack"
