@@ -105,7 +105,7 @@ npx wrangler secret put AIRTABLE_TOKEN
 | Mit zugelassener Adresse anmelden | Dashboard mit Datenstand und der eigenen Adresse oben rechts |
 | Mit nicht zugelassener Adresse versuchen | kein Code kommt an, kein Zugang |
 | `curl -i https://<adresse>/api/summary` ohne Anmeldung | Weiterleitung zu Access oder 403, nie Daten |
-| Zahlen stichprobenartig mit Airtable vergleichen | Leitungen, offene Fehler, Prüfliste stimmen |
+| Zahlen stichprobenartig mit Airtable vergleichen | Leitungen, offene Fehler, Prüfliste und „Leads in Prüfung“ (Leads mit `Eligibility Status` = `needs_review`, #288) stimmen |
 | Workers-Logs: `airtable_refresh` | `ok: true`, im Testbetrieb 7 Anfragen |
 
 Bleibt es nach der Anmeldung bei „Kein Zugriff“: in den Workers-Logs den Eintrag `access_denied` ansehen. `ERR_JWT_CLAIM_VALIDATION_FAILED` heißt falscher AUD-Tag oder falsche Team-Domain, `email_not_allowed` heißt die Adresse fehlt in `ALLOWED_EMAILS`.

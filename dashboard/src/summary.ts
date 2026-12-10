@@ -238,6 +238,11 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
     .filter((l) => !l.dialable && l.note.trim() !== '' && !SETTLED_STATUS.has(l.status))
     .sort((a, b) => (time(b.lastAttempt) || 0) - (time(a.lastAttempt) || 0));
 
+  // #288: Leads, die auf die Entscheidung eines Menschen warten. Neueste Prüfung zuerst.
+  const inReviewAll = leads
+    .filter((l) => l.eligibility === 'needs_review' && !SETTLED_STATUS.has(l.status))
+    .sort((a, b) => (time(b.checkedAt) || 0) - (time(a.checkedAt) || 0));
+
   // Anrufe: heute und die letzten 7 Kalendertage in der Zeitzone aus Config.
   const days = Array.from({ length: 7 }, (_, i) => shiftDate(local.date, i - 6));
   const perDayMap = new Map(days.map((date) => [date, [] as Call[]]));
@@ -292,6 +297,12 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
       count: reviewAll.length,
       items: reviewAll.slice(0, REVIEW_LIMIT).map((l) => ({
         id: l.id, firma: l.firma, status: l.status, note: l.note, lastAttempt: l.lastAttempt, attempts: l.attempts, test: l.test,
+      })),
+    },
+    inReview: {
+      count: inReviewAll.length,
+      items: inReviewAll.slice(0, REVIEW_LIMIT).map((l) => ({
+        id: l.id, firma: l.firma, reasons: l.eligibilityReasons, checkedAt: l.checkedAt, test: l.test,
       })),
     },
     pipeline: countBy(leads, (l) => l.status, LEAD_STATUS_ORDER),

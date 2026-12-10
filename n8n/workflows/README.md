@@ -688,6 +688,21 @@ Folgen nach der Übernahme:
 
 Annahme, nicht entschieden: `needs_review` statt Ausschluss. Bekannte Grenze: `cleanContactName` verwirft Namensteile, die wie ein Straßenname enden („…ring“, „…weg“); das war schon so.
 
+## Quelltext weiter als n8n: Entscheidung der Prüfung (2026-12-10, #288)
+
+**Nur Quelltext. In n8n ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.8`, die Eligibility-Regeln auf `2026-12-10.4`. In Airtable sind fünf Felder an `Leads` angelegt (`airtable/schema.md`, Abschnitt „Leads in der Prüfung“). Die Übernahme nach n8n braucht ein eigenes „bestätige“.
+
+Was neu ist:
+
+- `applyReviewDecision(elig, lead)`: beachtet `Leads.Prüfung Entscheidung`. `freigegeben` hebt `needs_review` für die Gründe auf, die beim Klick in `Eligibility Gründe` standen, und hält sie in `Prüfung Gründe` fest. Ein neuer Grund bringt den Lead zurück in die Prüfung und leert die Entscheidung. `abgelehnt` hält den Lead auf `blocked` (Grund `review_rejected`). `blocked` und DNC hebt eine Freigabe nie auf.
+- `buildLeadRows` ruft die Regel für bestehende Leads auf und schreibt bei Bedarf `Prüfung Gründe` oder leert `Prüfung Entscheidung`. `Wählbar` fasst es weiterhin nicht an.
+- „Leads lesen“ in „Leads aus Firmen“ liest zusätzlich `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung`, `Prüfung am` und `Prüfung Gründe` (Vorlage `templates/leads-aus-firmen.template.ts`). Fehlt eines davon in der Feldliste, wirkt die Regel nicht.
+- Ein freigegebener Lead trägt in `Eligibility Gründe` den Text `review_approved: <Gründe>`.
+
+Folgen bis zur Übernahme: „Leads aus Firmen“ ist manuell und inaktiv (gelesen am 2026-12-10, 15:02 Uhr). Startet jemand den Workflow mit der alten Fassung, schreibt er einen freigegebenen Lead wieder auf `needs_review`. `Wählbar` bleibt dann an; der Dispatcher wählt den Lead trotzdem nicht, weil er `eligible` verlangt. Nach der Übernahme stellt der nächste Lauf die Freigabe wieder her (Test `test_approval_older_than_the_last_run_without_recorded_reasons_still_counts`).
+
+Tests: `agent/tests/test_lead_review_decision.py`.
+
 ## Angebot aus Kanälen (2026-12-08, #136 Schritt 5)
 
 **In n8n übernommen am 2026-12-08** („bestätige“ von Adel), beide Workflows weiter inaktiv: „Zahlung“ (neuer Node „Invoice: items“, „Invoice: prepare“ neu, „Stripe: add item“ je Position, „Stripe: finalize invoice“ `executeOnce`), danach „Agent-Tools“ (neuer Node „Offer: find channels“ mit Credential „StepSales Airtable“, „Offer: calculate“ und „Follow-up: prepare“ neu; Gruppe `create_offer` neu angelegt). Manuell geprüft mit Test-Lead: `create_offer` mit zwei Kanälen → 686 € Liste, 5 % → 651,70 €, `Kanäle` und `Positionen` gesetzt (Ausführung 144289); `send_followup` offer → Mail mit beiden Kanälen an die Testadresse (144290); `send_payment_link` → `payment_not_enabled`, weil `payment_enabled=false` (144293). Gefunden im Test: Laufzeit doppelt, wenn der Kanalname sie schon enthält („60 Tage, 60 Tage“); behoben in #192 und in n8n übernommen. **Testrechnung am 2026-12-08** (`payment_enabled` nur für den Test auf `true`, danach sofort wieder `false`): `send_payment_link` (Ausführung 144371, Zahlung 144372) → Stripe-Testrechnung SA-0003 mit drei Positionen: stellenanzeigen.de 60 Tage 630,00 €, Kleinanzeigen + Google for Jobs 30 Tage 56,00 €, Rabatt 5 % −34,30 €; netto 651,70 €, USt 19 % 123,82 €, gesamt 775,52 €. Laufzeit nicht doppelt. Agent-Tools-Ausführung 144371 erfolgreich nach 10 s, Antwort `ok: true`, `status: sent`, Betrag 775,52 €, fällig 2026-12-22.

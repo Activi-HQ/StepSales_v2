@@ -141,6 +141,27 @@ Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uh
 27. **Löschen:** Wer den Anzeigentext einer Anzeige leert, leert auch `TheirStack Datensatz` und `Hiring-Team (TheirStack)`. Die Löschregel muss das können, bevor echte TheirStack-Daten geladen werden (#257).
 28. **Domain von TheirStack:** `Website-Domain Quelle` = `theirstack` zählt für den Firmen-Abgleich wie `website` (Entscheidung des Owners vom 2026-12-09). Regel 20 gilt weiter für `email`.
 
+## Leads in der Prüfung: Entscheidung eines Menschen (ADR-0029 Punkte 4 bis 7, Issue #288)
+
+Angelegt am 2026-12-10 zwischen 15:03 und 15:05 Uhr (Europe/Sarajevo) nach der Freigabe von Denis im Chat (15:02 Uhr, für „Anlegen von Feldern in Airtable“ zu #288). Alle Felder leer; vorher und nachher gelesen. `schema.json` enthält die Feld-IDs.
+
+| Feld an `Leads` | Typ | Schreibt | Zweck |
+| --- | --- | --- | --- |
+| `Prüfung Entscheidung` | Auswahl: `freigegeben` · `abgelehnt` | Mensch (Knopf im Airtable-Interface, später im Dashboard); `lead-core` leert es | Entscheidung zu einem Lead mit `Eligibility Status` = `needs_review` |
+| `Prüfung am` | zuletzt geändert am (nur `Prüfung Entscheidung`) | Airtable | Zeitpunkt der Entscheidung |
+| `Prüfung von` | zuletzt geändert von (nur `Prüfung Entscheidung`) | Airtable | wer entschieden hat (Denis oder Adel); leert `lead-core` die Entscheidung, steht hier das Konto des Workflows |
+| `Prüfung Notiz` | langer Text | Mensch | freie Notiz |
+| `Prüfung Gründe` | langer Text | `lead-core` | Prüfgründe, die die letzte Freigabe abdeckt, einer je Zeile; nicht von Hand ändern |
+
+Regeln:
+
+30. **Freigeben** setzt in einem Klick `Prüfung Entscheidung` = `freigegeben`, `Eligibility Status` = `eligible` und `Wählbar` = an (ADR-0029 Punkt 6). Alle anderen Sperren aus Regel 2 und der Kill-Switch gelten weiter. **Ablehnen** setzt `Prüfung Entscheidung` = `abgelehnt`, `Eligibility Status` = `blocked` und `Wählbar` = aus.
+31. **`lead-core` beachtet die Entscheidung** (`applyReviewDecision`, ab `2026-12-10.8`): Eine Freigabe hebt `needs_review` nur für die Gründe auf, die beim Klick in `Eligibility Gründe` standen. Sie werden in `Prüfung Gründe` festgehalten. Kommt ein Grund dazu, den die Freigabe nicht abdeckt, geht der Lead zurück auf `needs_review` und `Prüfung Entscheidung` wird geleert, damit ein neuer Klick zählt. `blocked` und DNC hebt eine Freigabe nie auf. `abgelehnt` hält den Lead auf `blocked` (Grund `review_rejected`), solange der Wert steht.
+32. **Frisch oder alt:** Eine Entscheidung gilt als frisch, wenn `Prüfung am` nach `Geprüft am` liegt. `Prüfung am` darf deshalb nicht durch ein Feld ersetzt werden, das jemand von Hand pflegt.
+33. `lead-core` setzt `Wählbar` weiterhin nie. Solange die Fassung in n8n älter ist als `2026-12-10.8`, überschreibt ein Lauf von „Leads aus Firmen“ eine Freigabe wieder mit `needs_review`; `Wählbar` bleibt dann an, der Dispatcher wählt den Lead aber nicht (er verlangt `eligible`).
+
+Annahmen von Claude, nicht einzeln entschieden: Namen und Typen der fünf Felder; das fünfte Feld `Prüfung Gründe` (im Ticket standen vier); dass „Ablehnen“ `Wählbar` ausschaltet.
+
 ## Rechnungsanschrift am Lead (ADR-0025, Issues #144, #145)
 
 Angelegt am 2026-12-07, 13:10 Uhr (Europe/Sarajevo; „bestätige“ des Owners im Chat für Schritt 1 von #145). `schema.json` enthält die Feld-IDs. Alle fünf Felder sind leer: Kein Workflow in n8n schreibt sie, solange „Agent-Tools“ nicht übernommen ist.
@@ -185,7 +206,7 @@ Regeln:
     | --- | --- |
     | Config | `Schlüssel`, `Wert` |
     | Pakete | `Aktiv`, `Platzhalter` |
-    | Leads | `Firma`, `Status`, `Nächster Schritt`, `Rückruf am`, `Wählbar`, `DNC`, `Telefon` (nur „vorhanden“), `Eligibility Status`, `Versuche`, `Letzter Versuch`, `Nächster Versuch`, `Reserviert bis`, `Slot`, `Fehlernotiz`, `Testdaten` |
+    | Leads | `Firma`, `Status`, `Nächster Schritt`, `Rückruf am`, `Wählbar`, `DNC`, `Telefon` (nur „vorhanden“), `Eligibility Status`, `Eligibility Gründe`, `Geprüft am` (beide seit #288), `Versuche`, `Letzter Versuch`, `Nächster Versuch`, `Reserviert bis`, `Slot`, `Fehlernotiz`, `Testdaten` |
     | Anrufe | `Start`, `Ergebnis`, `Agent`, `Testdaten` |
     | Angebote | `Status`, `Endpreis`, `Gültig bis`, `Testdaten` |
     | Zahlungen | `Status`, `Betrag erwartet`, `Betrag erhalten`, `Testdaten` |

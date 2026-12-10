@@ -148,6 +148,8 @@ export function toLead({ id, fields: f }: AirtableRecord): Lead {
     note: text(f, 'Fehlernotiz'),
     test: flag(f, 'Testdaten'),
     campaign: Array.isArray(f.Kampagne) && typeof f.Kampagne[0] === 'string' ? (f.Kampagne[0] as string) : null,
+    eligibilityReasons: text(f, 'Eligibility Gründe').split('\n').map((r) => r.trim()).filter(Boolean),
+    checkedAt: date(f, 'Geprüft am'),
   };
 }
 
@@ -204,6 +206,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     fields: [
       'Firma', 'Status', 'Nächster Schritt', 'Rückruf am', 'Wählbar', 'DNC', 'Telefon', 'Eligibility Status', 'Versuche',
       'Letzter Versuch', 'Nächster Versuch', 'Reserviert bis', 'Slot', 'Fehlernotiz', 'Testdaten', 'Kampagne',
+      'Eligibility Gründe', 'Geprüft am',
     ],
     maxPages: MAX_PAGES.leads,
   });

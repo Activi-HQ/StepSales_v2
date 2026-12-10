@@ -43,6 +43,8 @@ const lead = (over: Partial<Lead> = {}): Lead => ({
   note: '',
   test: false,
   campaign: 'recTESTKAMPAGNE1',
+  eligibilityReasons: [],
+  checkedAt: null,
   ...over,
 });
 const call = (over: Partial<Call> = {}): Call => ({ id: `recTESTCALL${++seq}`, start: iso(-30), outcome: 'no_answer', agent: 'stepsales-gemini', test: false, ...over });
@@ -359,4 +361,33 @@ test('Kampagne (#212): nur Leads mit laufender Kampagne zählen als wählbar', (
   assert.equal(count([camp({ status: 'Test' })], [lead({ test: true })]), 1);
   assert.equal(count([]), 0);
   assert.equal(count([camp({})], [lead({ campaign: null })]), 0);
+});
+
+// ---- Leads in Prüfung (#288) ----
+
+test('Leads in Prüfung: nur needs_review, ohne erledigte, neueste Prüfung zuerst, Gründe als Liste', () => {
+  const s = buildSummary(
+    raw({
+      leads: [
+        lead({ firma: 'TEST Alt GmbH', eligibility: 'needs_review', eligibilityReasons: ['company_match_needs_review'], checkedAt: iso(-600), dialable: false }),
+        lead({ firma: 'TEST Neu AG', eligibility: 'needs_review', eligibilityReasons: ['large_legal_form_unknown_size', 'size_in_ad_text_above_max'], checkedAt: iso(-10), dialable: false }),
+        lead({ firma: 'TEST Passt GmbH', eligibility: 'eligible' }),
+        lead({ firma: 'TEST Gesperrt GmbH', eligibility: 'blocked', eligibilityReasons: ['dnc'] }),
+        lead({ firma: 'TEST Erledigt GmbH', eligibility: 'needs_review', status: 'closed_lost' }),
+      ],
+    }),
+    NOW,
+    'all',
+  );
+  assert.equal(s.inReview.count, 2);
+  assert.deepEqual(s.inReview.items.map((i) => i.firma), ['TEST Neu AG', 'TEST Alt GmbH']);
+  assert.deepEqual(s.inReview.items[0].reasons, ['large_legal_form_unknown_size', 'size_in_ad_text_above_max']);
+  assert.deepEqual(Object.keys(s.inReview.items[0]).sort(), ['checkedAt', 'firma', 'id', 'reasons', 'test']);
+});
+
+test('Leads in Prüfung: Testdaten folgen dem gewählten Bereich', () => {
+  const leads = [lead({ eligibility: 'needs_review', test: true }), lead({ eligibility: 'needs_review' })];
+  assert.equal(buildSummary(raw({ leads }), NOW, 'real').inReview.count, 1);
+  assert.equal(buildSummary(raw({ leads }), NOW, 'test').inReview.count, 1);
+  assert.equal(buildSummary(raw({ leads }), NOW, 'all').inReview.count, 2);
 });

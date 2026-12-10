@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.7';
+const LEAD_CORE_VERSION = '2026-12-10.8';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -370,7 +370,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-10.3';
+const ELIGIBILITY_RULES_VERSION = '2026-12-10.4';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -492,6 +492,46 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     legal_basis: status === 'eligible' ? LEGAL_BASIS : '',
     version: ELIGIBILITY_RULES_VERSION,
   };
+}
+
+// ---- #288: a human's decision on a lead in review (ADR-0029, points 4 to 7) ----
+// existing: the Leads row with 'Prüfung Entscheidung' (freigegeben | abgelehnt), 'Prüfung am' (set by
+// Airtable when the decision changes), 'Prüfung Gründe' (written here), 'Eligibility Gründe', 'Geprüft am'.
+// Returns { status, reasons, legal_basis, fields }; fields are extra columns for the update.
+// - abgelehnt: blocked for as long as the decision stands.
+// - freigegeben: lifts needs_review for the reasons the human saw, never a block. A decision made after
+//   the last run covers the reasons shown then ('Eligibility Gründe'); they are recorded in 'Prüfung Gründe'.
+//   A reason that is not covered sends the lead back to review and clears the decision, so the next
+//   click counts as a new one.
+// Wählbar is never touched here.
+function applyReviewDecision(elig, existing) {
+  const ex = existing || {};
+  const out = { status: elig.status, reasons: elig.reasons, legal_basis: elig.legal_basis, fields: {} };
+  const decision = cleanText(ex['Prüfung Entscheidung']);
+  if (decision === 'abgelehnt') {
+    out.status = 'blocked';
+    out.reasons = elig.status === 'blocked' ? elig.reasons.concat('review_rejected') : ['review_rejected'];
+    out.legal_basis = '';
+    return out;
+  }
+  if (decision !== 'freigegeben' || elig.status !== 'needs_review') return out;
+  const lines = (v) => String(v == null ? '' : v).split('\\n').map(cleanText).filter(Boolean);
+  const recorded = lines(ex['Prüfung Gründe']);
+  const shown = lines(ex['Eligibility Gründe']).filter((r) => !r.startsWith('review_'));
+  const decidedAt = Date.parse(ex['Prüfung am'] || '');
+  const checkedAt = Date.parse(ex['Geprüft am'] || '');
+  const fresh = Number.isFinite(decidedAt) && (!Number.isFinite(checkedAt) || decidedAt > checkedAt);
+  // nothing recorded yet (first run with this rule after a click): take what was shown, like a fresh click
+  const covered = fresh || !recorded.length ? shown : recorded;
+  if (!elig.reasons.every((r) => covered.includes(r))) {
+    out.fields['Prüfung Entscheidung'] = null;
+    return out;
+  }
+  out.status = 'eligible';
+  out.legal_basis = LEGAL_BASIS;
+  out.reasons = ['review_approved: ' + elig.reasons.join(', ')];
+  if (covered.join('\\n') !== recorded.join('\\n')) out.fields['Prüfung Gründe'] = covered.join('\\n');
+  return out;
 }
 
 // ---- T10: deterministic strategy routing (SALES_STRATEGY_DESIGN §2) ----
@@ -930,6 +970,9 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const rule = picked.rule;
     const elig = evaluateEligibility(lead, company, ps, signals, { now, rule });
     if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
+    // #288: the decision of a human on a lead in review
+    const decided = existing ? applyReviewDecision(elig, existing) : { fields: {} };
+    if (existing) { elig.status = decided.status; elig.reasons = decided.reasons; elig.legal_basis = decided.legal_basis; }
     const score = scoreLead(signals, ps);
     const strat = routeStrategy(ps.filter((p) => p.online).map((p) => p.source), signals);
     const common = {
@@ -945,7 +988,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       // Link the posting the lead was created for (same title), only where no link exists yet.
       const exTitle = cleanText(existing['Anzeigen-Titel']);
       const linked = !arr(existing['Anzeige']).length && exTitle ? newest.find((p) => p.title === exTitle) : null;
-      out.update.push(Object.assign({ id: existing.id }, common, linked && linked.id ? { 'Anzeige': [linked.id] } : {}));
+      out.update.push(Object.assign({ id: existing.id }, common, decided.fields, linked && linked.id ? { 'Anzeige': [linked.id] } : {}));
       continue;
     }
     if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }
