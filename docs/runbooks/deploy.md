@@ -44,7 +44,7 @@ Seit #210 steht das Produkt nicht mehr im Prompt. Es kommt je Anruf als `campaig
 
 Der Web-Test ist davon nicht betroffen: Er nutzt den Entwurf von Kampagne 1 aus `strategies.campaign_from_strategy`.
 
-**Reihenfolge.** Die Schritte 1 bis 3 folgen aus den Verträgen und aus `n8n/workflows/README.md`. Schritt 0 ist eine Empfehlung von Claude aus #112, vom Owner nicht entschieden. Jeder Live-Schritt braucht ein eigenes „bestätige“ (`AGENTS.md` §4). Ticket für die Durchführung: #281.
+**Reihenfolge.** Entscheidung des Owners (Denis, Chat 2026-12-10, 14:03 Uhr, Europe/Sarajevo, auf Empfehlung von Claude): erst der Ausgangswert, dann die Agents, dann n8n. Das legt die Reihenfolge fest und gibt keinen der Schritte frei. Jeder Live-Schritt braucht ein eigenes „bestätige“ (`AGENTS.md` §4). Ticket für die Durchführung: #281.
 
 0. **Ausgangswert fahren (#112):** B01 bis B06 gegen den deployten Stand, solange dort noch der Prompt von vor #210 läuft. Nach dem Deploy gibt es keinen Vorher-Wert mehr.
 1. **Airtable:** eine Kampagne und ein Leitfaden im Status `Test` (#211), Testdaten-Leads mit dieser Kampagne (#215). Ohne das wählt der neue Dispatcher niemanden, auch keine Testdaten-Leads.
