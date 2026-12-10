@@ -464,6 +464,7 @@ _FU = (
 # Kampagnen-Import (#245): Die vier Lese-Nodes laufen bei jedem gültigen Aufruf, auch bei „nur
 # prüfen“. Eine ungültige Anfrage oder Datei endet vor dem ersten Airtable-Node (0 Anfragen).
 _KI_READ = ("Kampagne suchen", "Leitfäden lesen", "Lead-Regeln lesen", "Aktionen lesen")
+_VORSCHLAG = ("Find open proposals", "Load config", "Find applied proposals", "Find rules")
 
 # Je Datei: Wege mit Namen. ``USUAL`` und ``LONGEST`` unten nennen den üblichen und den längsten.
 PATHS: dict[str, dict[str, Route]] = {
@@ -641,6 +642,18 @@ PATHS: dict[str, dict[str, Route]] = {
             "Find errors",
         ),
     },
+    "vorschlag-umsetzen.ts": {
+        "idle": _p("kein offener Vorschlag", "Find open proposals"),
+        "waiting": _p("Vorschläge warten auf die Entscheidung", *_VORSCHLAG),
+        "apply": _p(
+            "ein Vorschlag angenommen, eine Regel geändert",
+            *_VORSCHLAG,
+            "Re-read rules",
+            Step("Update rule terms", items="n"),
+            Step("Update proposals", items="n"),
+            "Log run",
+        ),
+    },
     "loeschfrist.ts": {
         "dry_run": _p(
             "Probelauf",
@@ -779,6 +792,7 @@ USUAL: dict[str, str] = {
     "follow-up-sequenz.ts": "nothing_due",
     "tagesbericht.ts": "report",
     "loeschfrist.ts": "dry_run",
+    "vorschlag-umsetzen.ts": "idle",
     "fehler-stopp.ts": "stop",
     "livekit-ereignisse.ts": "result_known",
     "lead-quellen.ts": "import",
@@ -798,6 +812,7 @@ LONGEST: dict[str, str] = {
     "zahlung.ts": "invoice_send_failed",
     "follow-up-sequenz.ts": "one_due",
     "loeschfrist.ts": "delete",
+    "vorschlag-umsetzen.ts": "apply",
     "livekit-ereignisse.ts": "release",
     "kampagnen-import.ts": "create",
 }

@@ -186,7 +186,7 @@ Entschieden in [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-co
 | Airtable-Interface | Inhalte pflegen: Kampagnen, Leitfäden, Lead-Regeln, Aktionen, Leads |
 | „Voice Control“ = Dashboard `vc.activi.io` | Steuerung über alle Systeme: Wählbetrieb, Leitungszahl, Kampagne pausieren, Scraping |
 
-Stand des Quelltexts: Das Dashboard liest nur und hat keine Schalter ([`dashboard/src/index.ts`](../../dashboard/src/index.ts) lehnt alles außer GET und HEAD ab). Die schreibenden Schalter sind in ADR-0029 als Vorschlag beschrieben. Ein Runbook zum Airtable-Interface (`docs/runbooks/kampagnen-verwaltung.md`) kam mit PR #291 nach Commit `cb51c8f` auf `main`.
+Stand des Quelltexts bei Commit `cb51c8f`: Das Dashboard liest nur und hat keine Schalter. Seit PR #294 (#221, nach `cb51c8f` auf `main`) gibt es vier Schalter: [`dashboard/src/control.ts`](../../dashboard/src/control.ts) nimmt `POST /api/control` an (Wählbetrieb ausschalten, Leitungszahl, Kampagne pausieren und fortsetzen, Scraping je Lead-Regel), mit Nachfrage, Protokoll im Fehler-Log und eigenem Schreib-Token; alle anderen Adressen lesen weiter nur. Einrichtung und Grenzen: [`dashboard.md`](../runbooks/dashboard.md), „Stufe 3“. Das Runbook zum Airtable-Interface, [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md), kam mit PR #291 nach Commit `cb51c8f` auf `main`.
 
 ## Eine neue Kampagne aufnehmen
 

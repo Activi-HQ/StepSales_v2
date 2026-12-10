@@ -212,9 +212,9 @@ def test_schedules_in_source_match_the_readme() -> None:
     """Der Cron-Ausdruck steht an zwei Stellen: im Quelltext und in der Übersicht des README."""
     readme = N8N_README.read_text(encoding="utf-8")
     scheduled = ac.cron_triggers(FILES)
-    # Heute hat jede der acht Dateien genau einen Zeitplan.
-    assert len(scheduled) == 8
-    assert len({f for f, _ in scheduled}) == 8
+    # Heute hat jede der neun Dateien genau einen Zeitplan.
+    assert len(scheduled) == 9
+    assert len({f for f, _ in scheduled}) == 9
     for filename, cron in scheduled:
         assert f"Cron `{cron}`" in readme, f"{filename}: {cron} fehlt im README"
         assert ac.cron_of(filename) == ac.Schedule.of(cron)
@@ -381,6 +381,26 @@ def test_fixed_base_without_a_single_call() -> None:
         == 10_560
     )
     assert sum(today.values()) < sum(off.values()) < sum(on.values()) < ac.MONTHLY_LIMIT
+
+
+def test_proposal_workflow_is_counted_but_not_yet_in_the_sums() -> None:
+    """„Vorschlag umsetzen“ (#205) gibt es nur als Quelltext. Die Zahlen stehen unter „Offen“."""
+    a = ac.Assumptions()
+    runs = ac._monthly("vorschlag-umsetzen.ts", a)
+    assert runs == 11 * 22
+    assert runs * ac.requests("vorschlag-umsetzen.ts", "idle") == 242
+    assert runs * ac.requests("vorschlag-umsetzen.ts", "waiting") == 968
+    assert ac.requests("vorschlag-umsetzen.ts", "apply") == 8
+    # Die Zahlen stehen in genau einer Zeile unter „Offen“, mit ihrer Rechnung.
+    rows = [
+        line
+        for line in ac.DOC.read_text(encoding="utf-8").splitlines()
+        if line.startswith("| „Vorschlag umsetzen“ in den Summen (#205) |")
+    ]
+    assert len(rows) == 1
+    assert "242 Anfragen im Monat ohne offene Vorschläge (11 × 22 × 1)" in rows[0]
+    assert "höchstens 968" in rows[0] and "(11 × 22 × 4)" in rows[0]
+    assert not any("Vorschlag" in key for key in ac.fixed_base(a, "on"))
 
 
 def test_projection_adds_up_per_attempt() -> None:

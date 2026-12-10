@@ -1,15 +1,20 @@
 # StepSales v2 – Bauplan
 
-Stand: 2026-11-26 · Status: **Stufe 1–2 fertig, Stufe 3 im Review (n8n-Workflows, inaktiv)**
+Stand: 2026-12-10 · Status: **Stufen 0 bis 3 gebaut. Stufe 4: zwei Agents im Web-Test, ohne Telefonie. Stufe 5: Zahlung im Stripe-Testmodus geprüft. Der Kampagnen-Aufbau liegt als Quelltext auf `main`; in n8n ist davon nur „Leads aus Firmen“ übernommen (inaktiv), deployt ist nichts (#281).**
+
+Diese Datei trennt drei Zustände: Quelltext auf `main`, in n8n oder Airtable übernommen, auf LiveKit deployt ([`docs/technik/README.md`](technik/README.md), „Drei Zustände“). Aussagen zu n8n, Airtable, LiveKit und Cloudflare stammen aus [`n8n/workflows/README.md`](../n8n/workflows/README.md), [`airtable/schema.md`](../airtable/schema.md) und den [Runbooks](runbooks/README.md). Für die Fassung vom 2026-12-10 wurde in den Systemen nichts gelesen. Der Stand der Tickets und der offenen PRs ist am 2026-12-10 um 18:33 Uhr (Europe/Sarajevo) bei GitHub gelesen.
 
 ## Ziel
 
-Zwei deutschsprachige Outbound-Telesales-Voice-Agents auf LiveKit Cloud, die Multiposting-Pakete an Firmen mit frischen Stellenanzeigen verkaufen (Aufgabe: `docs/agent-pack/00–07`). Beide Agents haben dieselbe Aufgabe, dieselben Tools und denselben Lead-Pool; nur das Sprachmodell unterscheidet sich (A/B-Vergleich).
+Deutschsprachige Telesales-Voice-Agents auf LiveKit Cloud rufen Firmen wegen ihrer Stellenanzeigen an und nehmen Rückrufe an (Aufgabe: `docs/agent-pack/00–07`). Was sie verkaufen, steht seit den Entscheidungen vom 2026-12-09 als Kampagne in Airtable, nicht im Code ([ADR-0028](adr/0028-kampagnen-modell.md), Abschnitt „Kampagnen-System“ unten).
 
-| Agent | Modell | LiveKit-Agent-Name |
-| --- | --- | --- |
-| A | OpenAI `gpt-live-1` (Vollduplex) | `stepsales-gptlive` |
-| B | Google `gemini-3.8-live` | `stepsales-gemini` |
+| Agent | Rolle | Modell | Stand laut [`runbooks/deploy.md`](runbooks/deploy.md) |
+| --- | --- | --- | --- |
+| `stepsales-gptlive` | Outbound | OpenAI `gpt-live-1` (Vollduplex) | deployt, Web-Test |
+| `stepsales-inbound` | Inbound, eingehende Anrufe ([ADR-0021](adr/0021-inbound-rolle-und-deployments.md)) | GPT-Live | deployt, Web-Test |
+| Deployment `gemini` von `stepsales-gptlive` | nur Tests und Vergleiche | Google `gemini-3.8-live` | nicht angelegt |
+
+Ursprünglicher Plan vom 2026-11-25: zwei Outbound-Agents (`stepsales-gptlive`, `stepsales-gemini`) mit derselben Aufgabe und demselben Lead-Pool im A/B-Vergleich. Seit ADR-0021 (2026-12-02) ist der A/B-Vergleich pausiert; der Agent `stepsales-gemini` ist gelöscht.
 
 ## Entscheidungen (von Denis, 2026-11-25)
 
@@ -49,11 +54,15 @@ LiveKit Cloud (Projekt "StepSales")
    Langfuse-Tracing (OpenTelemetry)
 ```
 
+Die Skizze zeigt den Kern vom 2026-11-25. Seitdem dazugekommen: der Inbound-Agent mit eigenem Webhook, die Workflows für Zahlung, Nach Zahlung, Alert, Tagesbericht, Löschfrist, LiveKit-Ereignisse und die Lead-Beschaffung (Apify, TheirStack), die Tabellen für Kampagnen und das Dashboard. Das ganze Bild steht in [`docs/technik/01-ueberblick.md`](technik/01-ueberblick.md), alle Workflows in [`n8n/workflows/README.md`](../n8n/workflows/README.md).
+
 ### Pakete leicht änderbar (Entscheidung 5)
 
 - Tabelle `Pakete` in Airtable: `paket_id`, `name`, `leistungen` (Kurztext für den Agenten), `portale`, `laufzeit_tage`, `listenpreis_eur_netto`, `max_rabatt_prozent`, `empfehlen_wenn`, `aktiv`.
 - Der Agent lädt beim Gesprächsstart nur aktive Pakete über das Tool `get_packages` und nennt nichts, was dort nicht steht.
 - Endpreis und Rabattgrenze rechnet **n8n**, nie der Agent. Änderung in Airtable wirkt beim nächsten Anruf, ohne Deploy.
+
+Stand 2026-12-10: Seit der Entscheidung vom 2026-12-04 (Entscheidung 35) gibt es keine festen Pakete S/M/L mehr; das Angebot kommt aus dem Kanal-Katalog (Tabelle `Kanäle`, Tool `kanaele_empfehlen`, #136). Die Tabelle `Pakete` und das Tool `get_packages` bleiben parallel, bis #219 sie aufräumt; die drei Pakete sind Platzhalter. Was eine Kampagne anbietet, steht in der Kampagne (Entscheidungen 36 bis 38).
 
 ### Agent-Tools (über einen n8n-Webhook, Auth per Secret-Header)
 
@@ -64,7 +73,7 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 | --- | --- | --- |
 | `get_packages` | Aktive Pakete + Preise laden | – |
 | `qualify_lead` | Qualifizierung + Score | Leads |
-| `create_offer` | Angebot, Rabatt ≤ Paketgrenze, Preis serverseitig | Angebote |
+| `create_offer` | Angebot für ein Paket oder für ein bis drei Kanäle; Preis serverseitig; Rabatt ≤ Deckel; eine Aktion der Kampagne kann den Rabatt begründen (#213, Regeln im Vertrag) | Angebote |
 | `send_followup` | Angebot/Recap/Material per Mail (E-Mail vorher bestätigt) | Follow-ups |
 | `schedule_second_call` | Zweittermin | Termine |
 | `save_billing_address` | Im Gespräch bestätigte Rechnungsanschrift speichern (ADR-0025) | Leads |
@@ -72,6 +81,7 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 | `kanaele_empfehlen` | Bis zu 3 Kanäle aus dem Katalog, Preis serverseitig (#136; aus, solange `Config.aufschlag_prozent` leer) | – |
 | `log_call_outcome` | Pflicht am Gesprächsende (sonst technischer Fallback durch Code) | Anrufe |
 | `end_call` | Auflegen (LiveKit EndCallTool, kein Webhook) | – |
+| `lookup_caller`, `link_inbound_call`, `create_inbound_lead` | Nur Inbound: Anrufer zuordnen, über den eigenen [Inbound-Webhook](contracts/inbound-webhook.md); nach der Zuordnung kommt der Leitfaden der Kampagne mit (#214) | Leads, Anrufe |
 
 **Bewusst kein Agent-Tool:** `mark_payment_received`. Den Status „bezahlt“ setzt nur der Stripe-Webhook.
 
@@ -85,6 +95,7 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 ### Airtable-Base „StepSales“ (Entwurf)
 
 `Leads` · `Pakete` · `Anrufe` · `Angebote` · `Zahlungen` · `Follow-ups` · `Termine` · `Config`.
+Das war der Entwurf vom 2026-11-25. Stand 2026-12-10 laut [`airtable/schema.md`](../airtable/schema.md): 23 Tabellen, darunter `Kanäle`, `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen`, `Firmen`, `Stellenanzeigen`, `Quell-Läufe`, `Einreichungen` und `Fehler-Log`.
 Lead-Status aus `docs/agent-pack/05`: new → reached → qualified → proposal_pending → second_call_scheduled → negotiating → verbally_closed → payment_pending → paid → onboarding_pending → fulfilled · closed_lost · no_fit · dnc.
 
 ## Stufen (jede nur nach „bestätige“)
@@ -99,11 +110,20 @@ Lead-Status aus `docs/agent-pack/05`: new → reached → qualified → proposal
 | 5 | Stripe Testmodus → Live | Zahlung end-to-end im Testmodus |
 | 6 | Pilot mit wenigen echten Leads | Ergebnisse geprüft |
 
+Stand der Stufen am 2026-12-10:
+
+| Stufe | Stand | Beleg |
+| --- | --- | --- |
+| 0 bis 3 | erledigt | Issues #10 bis #17 geschlossen |
+| 4 | Agents deployt, beide im Web-Test (kein SIP, simulierte Tools). Offen: SIP-Trunk (#18), danach Testanrufe auf interne Nummern | [`runbooks/deploy.md`](runbooks/deploy.md); #19 geschlossen am 2026-12-07 |
+| 5 | Zahlung im Stripe-Testmodus eingerichtet und geprüft; „Zahlung“ in n8n inaktiv; `payment_enabled` stand nach dem letzten eingetragenen Test (2026-12-08) wieder auf `false`. Offen: Live-Modus (#122) | [`runbooks/stripe-test.md`](runbooks/stripe-test.md), [`n8n/workflows/README.md`](../n8n/workflows/README.md); #145 geschlossen am 2026-12-07 |
+| 6 | nicht begonnen. Alles, was nur in der Produktion geht, sammelt #180; Pilot: #21 | – |
+
 ## Lead-Intelligence (ADR-0015)
 
 Stand 2026-11-30: Design in `docs/lead-intelligence/`. Airtable-Tabellen Firmen, Stellenanzeigen, Quell-Läufe und neue Leads-/Anrufe-Felder sind angelegt (leer, von keinem Workflow genutzt). Backlog T1–T12 in `docs/lead-intelligence/IMPLEMENTATION_PLAN.md`.
 
-Stand 2026-12-10: TheirStack kommt als zweiter Lieferant neben Apify dazu ([ADR-0030](adr/0030-theirstack-als-lieferant.md)). Die Quelle einer Anzeige bleibt das Portal; TheirStack steht nur intern als Lieferant. Tickets: Epic #250 mit #251 (ADR), #252 (Airtable), #253 (`lead-core`), #254 (Abruf-Workflow), #255 (Zugang in n8n, Denis), #256 (Grundbestand laden), #257 (Löschfrist und Art. 14), #258 (später: Webhook und Überwachung), #260 (Skills im Repo). In n8n und TheirStack ist noch nichts angelegt; in Airtable gibt es seit 2026-12-10 vier leere Felder für den Datensatz-Anhang und `hiring_team`.
+Stand 2026-12-10: TheirStack kommt als zweiter Lieferant neben Apify dazu ([ADR-0030](adr/0030-theirstack-als-lieferant.md)). Die Quelle einer Anzeige bleibt das Portal; TheirStack steht nur intern als Lieferant. Tickets: Epic #250 mit #251 (ADR), #252 (Airtable), #253 (`lead-core`), #254 (Abruf-Workflow), #255 (Zugang in n8n, Denis), #256 (Grundbestand laden), #257 (Löschfrist und Art. 14), #258 (später: Webhook und Überwachung), #260 (Skills im Repo). Am Morgen des 2026-12-10 war in n8n und TheirStack noch nichts angelegt; in Airtable gab es vier leere Felder für den Datensatz-Anhang und `hiring_team`. Stand am Abend des 2026-12-10: Abschnitt „Kampagnen-System“, „TheirStack“.
 
 ## Soll-Plan 2026-12-01
 
@@ -135,49 +155,197 @@ Entscheidung 23 präzisiert Entscheidung 6. Entscheidung 30 ersetzt Entscheidung
 
 ### Tickets
 
-| Kürzel | Issue | Owner | Inhalt |
-| --- | --- | --- | --- |
-| C1 | #58 | Claude | No-Answer-Regel. Seit 2026-12-02 in n8n übernommen, inaktiv (#106) |
-| C2 | #59 | Claude | Dispatcher: sofort nachfüllen, Leitungszahl mit Obergrenze. Quelltext und Tests im Repo (2026-12-01); seit 2026-12-02 in n8n übernommen, Feld `Leads.Reservierung` angelegt, alles inaktiv (#106). Offen: die vier Prüfungen aus ADR-0020 vor der Aktivierung |
-| C3 | #60 | Claude | Rückruf absichern. Seit 2026-12-02 in n8n übernommen, inaktiv (#106) |
-| C4 | #61 | Claude | Airtable: Abfrageliste, Fehler-Log, Status „inaktiv“ |
-| C5 | #20 | Claude | Stripe: Rechnung, Sofortzahlung, Webhook, Abgleich |
-| C6 | #62 | Claude | Ablauf nach Zahlung |
-| C7 | #63 | Claude | Dashboard Stufe 1 (`dashboard/`, läuft seit 2026-12-01 auf `vc.activi.io`) |
-| C8 | #64 | Claude | Alerts und Fehler-Log |
-| C9 | #65 | Claude | Inbound-Workflow als Quelldatei ins Repo |
-| C10 | #66 | Claude | Mail-Vorlagen und Rechnungstext |
-| C11 | #67 | Claude | Dashboard Stufe 2 |
-| A1 | #68 | Adel | Agent-Prompt je Lead-Quelle, Markennennung |
-| A2 | #69 | Adel | Inbound-Agent |
-| A3 | #18 | Adel | SIP-Trunk |
-| A4 | #19 | Adel | Deploy beider Agents, Runbooks |
-| A5 | #40, #41 | Adel | CI, LiveKit-Docs-MCP |
-| D1 | #70 | Denis | USt-IdNr. und Rechnungsangaben. Geliefert 2026-12-04: Steuernummer statt USt-IdNr. (Entscheidung 31). Geschlossen 2026-12-05 |
-| – | #134 | Claude | Rechnung: A4, Steuernummer in der Fußzeile, Nummernkreis SA |
-| – | #138 | Claude | Mail `payment_link_v1` als Rechnung benennen; Zahlungsarten und Stripe-Entscheidungen vom 2026-12-05 |
-| D2 | #20 | Denis | Stripe-Zugang bzw. Test-Schlüssel in n8n-Credentials |
-| D3 | #71 | Denis | Telegram-Bot |
-| D4 | #9 | Denis | Berliner Rufnummer, sipgate |
-| D5 | #8 | Denis | Paketinhalte |
-| D6 | #72 | Denis | Inhalte der Abfrageliste |
-| D7 | #73 | Denis | Offene Vorschläge entscheiden |
-| D8 | #4 | Denis | Langfuse, DSGVO |
-| D9 | #21 | Denis | Freigaben und Pilot |
-| D10 | #112 | Denis | Testläufe Phase 1: Tester und Coach einrichten, Ausgangswert B01 bis B06 (Sammel-Issue, [`docs/testing/`](testing/README.md)) |
+Spalte „Ticket am 2026-12-10“: bei GitHub gelesen. Die Tickets des Kampagnen-Systems stehen im Abschnitt „Kampagnen-System“.
+
+| Kürzel | Issue | Owner | Inhalt | Ticket am 2026-12-10 |
+| --- | --- | --- | --- | --- |
+| C1 | #58 | Claude | No-Answer-Regel. Seit 2026-12-02 in n8n übernommen, inaktiv (#106) | geschlossen 2026-12-01 |
+| C2 | #59 | Claude | Dispatcher: sofort nachfüllen, Leitungszahl mit Obergrenze. Quelltext und Tests im Repo (2026-12-01); seit 2026-12-02 in n8n übernommen, Feld `Leads.Reservierung` angelegt, alles inaktiv (#106). Prüfungen aus ADR-0020 vor der Aktivierung: #110 und #173, beide geschlossen am 2026-12-07; Ergebnisse und was nicht abgedeckt ist in [`n8n/workflows/README.md`](../n8n/workflows/README.md), „Prüfungen vor der Aktivierung“, Teil 1 bis 3 | geschlossen 2026-12-01 |
+| C3 | #60 | Claude | Rückruf absichern. Seit 2026-12-02 in n8n übernommen, inaktiv (#106) | geschlossen 2026-12-02 |
+| C4 | #61 | Claude | Airtable: Abfrageliste, Fehler-Log, Status „inaktiv“ | geschlossen 2026-12-01 |
+| C5 | #20 | Claude | Stripe: Rechnung, Sofortzahlung, Webhook, Abgleich | geschlossen 2026-12-03 |
+| C6 | #62 | Claude | Ablauf nach Zahlung | geschlossen 2026-12-03 |
+| C7 | #63 | Claude | Dashboard Stufe 1 (`dashboard/`, läuft seit 2026-12-01 auf `vc.activi.io`) | geschlossen 2026-12-01 |
+| C8 | #64 | Claude | Alerts und Fehler-Log | geschlossen 2026-12-03 |
+| C9 | #65 | Claude | Inbound-Workflow als Quelldatei ins Repo | geschlossen 2026-12-02 |
+| C10 | #66 | Claude | Mail-Vorlagen und Rechnungstext | geschlossen 2026-12-08 |
+| C11 | #67 | Claude | Dashboard Stufe 2 | geschlossen 2026-12-07 |
+| A1 | #68 | Adel | Agent-Prompt je Lead-Quelle, Markennennung | geschlossen 2026-12-02 |
+| A2 | #69 | Adel | Inbound-Agent | geschlossen 2026-12-08 |
+| A3 | #18 | Adel | SIP-Trunk | offen |
+| A4 | #19 | Adel | Deploy beider Agents, Runbooks | geschlossen 2026-12-07 |
+| A5 | #40, #41 | Adel | CI, LiveKit-Docs-MCP | beide geschlossen 2026-12-02 |
+| D1 | #70 | Denis | USt-IdNr. und Rechnungsangaben. Geliefert 2026-12-04: Steuernummer statt USt-IdNr. (Entscheidung 31) | geschlossen 2026-12-05 |
+| – | #134 | Claude | Rechnung: A4, Steuernummer in der Fußzeile, Nummernkreis SA | geschlossen 2026-12-07 |
+| – | #138 | Claude | Mail `payment_link_v1` als Rechnung benennen; Zahlungsarten und Stripe-Entscheidungen vom 2026-12-05 | geschlossen 2026-12-05 |
+| D2 | #20 | Denis | Stripe-Zugang bzw. Test-Schlüssel in n8n-Credentials | geschlossen 2026-12-03 |
+| D3 | #71 | Denis | Telegram-Bot | geschlossen 2026-12-02 |
+| D4 | #9 | Denis | Berliner Rufnummer, sipgate | geschlossen 2026-12-05 |
+| D5 | #8 | Denis | Paketinhalte. Ersetzt durch den Kanal-Katalog (#136, Entscheidung 35) | geschlossen 2026-12-05 |
+| D6 | #72 | Denis | Inhalte der Abfrageliste | offen |
+| D7 | #73 | Denis | Offene Vorschläge entscheiden | offen |
+| D8 | #4 | Denis | Langfuse, DSGVO | offen |
+| D9 | #21 | Denis | Freigaben und Pilot | offen |
+| D10 | #112 | Denis | Testläufe Phase 1: Tester und Coach einrichten, Ausgangswert B01 bis B06 (Sammel-Issue, [`docs/testing/`](testing/README.md)) | offen |
+| – | #136 | Denis | Katalog statt Pakete: Tabelle `Kanäle`, Tool `kanaele_empfehlen`, Angebot und Rechnung aus Kanal-Positionen. Offen: Prompt (Entwurfs-PR #190), Szenarien (Entwurfs-PR #191), endgültige Werte und aktive Kanäle | offen |
+| – | #122 | Adel | Stripe Live-Modus und erste echte Zahlung | offen |
+| – | #146 | Denis | Agent-Prompt: Rechnung per Mail ankündigen (Entwurfs-PRs #172, #183) | offen |
+| – | #153, #154, #155 | Denis | Löschfristen und Information nach Art. 14 DSGVO | offen |
+| – | #180 | – | Epic Go-Live: alles, was nur in der Produktion geht | offen |
 
 Reihenfolge: #58, #59, #60, #61, #65, #66, #68 und #40 brauchen keine Zulieferung. #63 und #64 folgen auf #61. #20 und #62 warten auf #70 und den Stripe-Zugang. Echte Anrufe sind erst nach #9, #18 und #19 möglich.
 
 ### Befunde aus dem Abgleich
 
-- `n8n/workflows/src/agent-tools.ts` ist hinter der in n8n gespeicherten Version zurück (Wiederwahl-Logik fehlt im Repo, siehe [ADR-0016](adr/0016-wiederwahl-bei-nichterreichen.md) und #58).
-- Für „StepSales – Inbound“ gibt es in `n8n/workflows/src/` keine Quelldatei (#65).
-- Die Lead-Quelle wird als `quelle_portal` an den Agenten übergeben; ob der Prompt sie nutzt, ist nicht verifiziert (#68).
+Befunde vom 2026-12-01. Die ersten drei sind erledigt:
+
+- `n8n/workflows/src/agent-tools.ts` ist hinter der in n8n gespeicherten Version zurück (Wiederwahl-Logik fehlt im Repo, siehe [ADR-0016](adr/0016-wiederwahl-bei-nichterreichen.md) und #58). **Erledigt** mit #58 ([`n8n/workflows/README.md`](../n8n/workflows/README.md), „Agent-Tools: Abgleich mit n8n“).
+- Für „StepSales – Inbound“ gibt es in `n8n/workflows/src/` keine Quelldatei (#65). **Erledigt** mit #65: `n8n/workflows/src/inbound.ts`.
+- Die Lead-Quelle wird als `quelle_portal` an den Agenten übergeben; ob der Prompt sie nutzt, ist nicht verifiziert (#68). **Erledigt** mit #68: Der Prompt nennt ein Portal nur aus der Liste `PORTAL_NAMES` (`AGENTS.md` §5).
 - Nicht geprüft am 2026-12-01: Deploy-Stand in LiveKit Cloud, Inhalt der Tabelle `Config`, n8n-Ausführungen.
+
+## Kampagnen-System (2026-12-09 und 2026-12-10)
+
+Einstieg: Epic #207. Modell: [ADR-0028](adr/0028-kampagnen-modell.md). Verwaltung: [ADR-0029](adr/0029-verwaltung-airtable-interface-und-voice-control.md). TheirStack: [ADR-0030](adr/0030-theirstack-als-lieferant.md), Epic #250. Suchbegriffe: [ADR-0031](adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md). Beschreibung des Quelltexts: [`docs/technik/06-kampagnen.md`](technik/06-kampagnen.md). Betrieb: [`runbooks/kampagnen-betrieb.md`](runbooks/kampagnen-betrieb.md) und [`runbooks/kampagnen-verwaltung.md`](runbooks/kampagnen-verwaltung.md). Neue Kampagne aufnehmen: [`docs/kampagnen/`](kampagnen/README.md).
+
+### Entscheidungen (von Denis im Chat; Uhrzeiten Europe/Sarajevo)
+
+| # | Thema | Entscheidung |
+| --- | --- | --- |
+| 35 | Katalog statt Pakete (2026-12-04, Denis und Adel) | Keine festen Pakete S/M/L mehr. Das Angebot wird aus dem Kanal-Katalog zusammengestellt (Tabelle `Kanäle`, #136). Ersetzt die Paketfrage aus #8 |
+| 36 | Basis-Prompt (2026-12-09, 16:42) | Im Code steht nur die Person und ihr Wissen (Telesales für StepSales, Marke der Step2Job GmbH). Keine Pakete, Preise oder Aktionen (#207, ADR-0028) |
+| 37 | Kampagne (16:51) | Eine Kampagne ist eine komplette Arbeitsweise: eigene Lead-Regeln, eigener Leitfaden, eigene Angebote, eigene Workflows. Dieselben Agents, kein neuer Agent je Kampagne |
+| 38 | Leitfaden (17:23) | Je Kampagne; er liegt in der Kampagne, nicht im Prompt. Die Agentin bekommt ihn vor dem Anruf |
+| 39 | Inbound (17:29) | Die Agentin lädt den Fall, nachdem sie den Anrufer erkannt hat. Ein paar Sekunden Wartezeit sind in Ordnung |
+| 40 | Speicher (17:04 und 17:23) | Airtable bleibt für den Pilot. Aufwand für den Pilot begrenzen, kein Technologiewechsel |
+| 41 | Zuordnung (17:23) | Ein Lead ist in genau einer Kampagne. Die von Denis gesetzte Priorität entscheidet, in welche |
+| 42 | Rabatte (17:23) | Benannte Aktionen (zum Beispiel Weihnachtsrabatt) mit Name, Info, Prozent und Zeitraum, jederzeit anpassbar |
+| 43 | Verwaltung (17:23 und 17:58) | Inhalte im Airtable-Interface. Steuerung der Systeme in „Voice Control“; das ist das Dashboard `vc.activi.io`, keine Sprachsteuerung (ADR-0029) |
+| 44 | Später (17:23) | Rabatt über 10 %, Jahresvertrag, Rechtsgrundlage für Kampagne 2, Rabatt als Aufhänger, Auftritt je Kampagne (#229); Kampagne 2 (#230) |
+| 45 | Zuständigkeit (17:58) | Technik und Code bei Claude; Prompts, Recht und Verwaltung bei Denis. Bei Adel bleiben #18 und #122 (#207, Nachtrag) |
+| 46 | Doku und Pakete für AI-Agents (17:58) | Technische Dokumentation, Handbuch für Nutzer, Abnahme; Pakete für Claude, ChatGPT und Hermes (Epic #235) |
+| 47 | Rufnummern (17:58) | Getrennt je Projekt (#243). Offen ist, ob „Projekt“ eine Kampagne oder ein eigenes Projekt neben StepSales meint |
+| 48 | TheirStack (2026-12-09, 22:02, bis 2026-12-10, 13:00) | Lieferant neben Apify. Die Quelle bleibt das Portal; TheirStack wird dem Kunden nie genannt. Firmendaten werden voll genutzt (über 249 sortiert aus, unter 10 gilt als unbekannt). Telefon und Ansprechpartner kommen nur aus dem Anzeigentext. Der ganze Datensatz wird abgelegt, `hiring_team` gespeichert und nie für den Anruf benutzt. Fundorte je Kampagne, Start: Indeed, StepStone, stellenanzeigen.de. Grundbestand statt Leads je Tag. Töpfe in Airtable, Grenzen im Repo (ADR-0030, Punkte 1 bis 11) |
+| 49 | Suchbegriffe (2026-12-09 und 2026-12-10) | Suchbegriffe als Daten in Airtable. Jeder Vorschlag ist eine Zeile und wird erst nach der Freigabe in Airtable aktiv. Abschnitt im Dashboard nur als Anzeige. Fünf Leitplanken (ADR-0031, #205, #284) |
+| 50 | Reihenfolge der Live-Nahme (2026-12-10, 14:03) | Erst der Ausgangswert B01 bis B06 (#112), dann die Agents deployen, dann n8n übernehmen, „Inbound“ zuletzt. Das legt die Reihenfolge fest und gibt keinen Schritt frei (#281, [`runbooks/deploy.md`](runbooks/deploy.md)) |
+| 51 | Leads in Prüfung (2026-12-10, 14:31 bis 14:37) | Freigabe zuerst im Airtable-Interface, später auch im Dashboard. Freigeben dürfen Denis und Adel. Eine Freigabe gibt den Lead auch zum Anruf frei. Adel bekommt in Airtable dieselbe Rolle wie Denis (ADR-0029, Ergänzung; #289, #288) |
+| 52 | Löschfrist und TheirStack-Felder (2026-12-10, 16:24) | Der Lauf liest den Inhalt von `TheirStack Datensatz` und `Hiring-Team (TheirStack)` nicht nach n8n ([ADR-0026](adr/0026-loeschfrist-leads-ueber-config.md), Nachtrag; #257) |
+| 53 | Rabatt-Regel (2026-12-10, 18:04) | Höhe und Regeln des Rabatts sind noch nicht entschieden. Rabatte kommen als Aktionen aus Airtable (Beispiele von Denis: Weihnachtsaktion mit 20 %, Frühjahrsaktion mit 10 %) und werden dort angepasst; die Struktur dafür wird noch gebaut. Der Satz „Rabatt ≤ `max_rabatt_prozent` des Pakets (Default 10 %), Begründung Pflicht“ in `AGENTS.md` §5 war ein Platzhalter (Chat; `AGENTS.md` §5, PR #317). Ergänzt Entscheidung 42 |
+
+Entscheidung 35 ersetzt die Paketfrage hinter Entscheidung 5; „leicht änderbar, ohne Code-Deploy“ gilt weiter. ADR-0021 hat Entscheidung 10 (Zufallsaufteilung auf zwei Agents) pausiert.
+
+Nicht von Denis, im Repo oder in Tickets als Entscheidung von Adel eingetragen:
+
+- Apify wird nicht mehr genutzt und bleibt nur Reserve; alle Lead-Quellen laufen über TheirStack (Kommentar in #217, 2026-12-10). In keinem ADR nachgezogen: ADR-0030 sagt „Lieferant neben Apify“.
+- Voice Control schaltet den Wählbetrieb nur aus; eingeschaltet wird in Airtable ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“, 2026-12-10).
+- Pakete bleiben parallel zu den Kanälen bis zum Go-Live (#136, 2026-12-08). `aufschlag_prozent` = 40 und `kanal_max_rabatt_prozent` = 10 sind vorläufig (#136, 2026-12-07); die endgültigen Werte legt Denis fest (#180).
+
+### Stand am 2026-12-10
+
+Mittlere Spalte: am Repo geprüft (`main` `4ea28dd`). Rechte Spalte: was README, Schema und Runbooks auf `main` sagen, oder die genannte Quelle.
+
+| Baustein | Quelltext auf `main` | In n8n, Airtable, LiveKit, Cloudflare |
+| --- | --- | --- |
+| Tabellen `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` (#209) | Schema mit Feld-IDs in `airtable/` | In Airtable angelegt am 2026-12-10. Zwei Kampagnen im Status „Entwurf“ (Multiposting, Reposting) und drei Lead-Regeln; `Leitfäden` und `Aktionen` sind leer ([`airtable/schema.md`](../airtable/schema.md)) |
+| Basis-Prompt ohne Produkt, Kampagnen-Block aus dem Pflichtfeld `campaign` (#210) | PR #268, #276. Der Inbound-Prompt nennt bis zur Zuordnung weiter das Produkt von Kampagne 1 (`INBOUND_PRODUCT_UNTIL_214` in `prompts.py`); `strategies.py` hält die sieben Strategien als Entwurf für Kampagne 1 | Nicht deployt. Letzter eingetragener Deploy: 2026-12-07 von `ba80a98` ([`runbooks/deploy.md`](runbooks/deploy.md)) |
+| Dispatcher: nur laufende Kampagnen mit gültigem Leitfaden, Anteil Leitungen und Tageslimit je Kampagne (#212) | PR #269 | Nicht übernommen ([`n8n/workflows/README.md`](../n8n/workflows/README.md), „Quelltext weiter als n8n: Kampagnen im Dispatcher“) |
+| Zuordnung: Lead in genau eine Kampagne (#215); Lead-Regeln als Parameter (#216) | PR #270, #275 | „Leads aus Firmen“ läuft seit dem 2026-12-10, 15:37 Uhr, in n8n mit dem Stand von `main`, inaktiv. Der erste Lauf danach hat keinem Lead eine Kampagne gegeben: Beide Kampagnen stehen auf „Entwurf“. „Lead-Quellen (Apify)“ läuft mit dem älteren Stand (README, „Grundbestand geladen“ und Nachträge) |
+| Aktionen im Angebot (#213) | PR #271 | Nicht übernommen; in Airtable gibt es keine Aktion (README, „Aktionen im Angebot“) |
+| Inbound: Kampagne und Leitfaden nach der Zuordnung (#214) | PR #273 | Nicht übernommen. „Inbound“ ist in n8n aktiv, mit dem Stand davor (README) |
+| Mail-Vorlage und Follow-up-Abstände je Kampagne, Platzhalter der Aktion (#231) | PR #296 (`mail-senden.ts`, `follow-up-sequenz.ts`) | Nicht übernommen. Die Felder `Mail-Vorlagen.Kampagne` und `Kampagnen.Follow-up Abstände Tage` sind nur vorgeschlagen und in Airtable nicht angelegt (README, „Mail-Vorlagen und Follow-ups je Kampagne“; [`airtable/schema.md`](../airtable/schema.md)) |
+| Airtable-Interface „Kampagnen-Verwaltung“ (#220) | Runbook (PR #291) | Laut [`runbooks/kampagnen-verwaltung.md`](runbooks/kampagnen-verwaltung.md) am 2026-12-10 angelegt und veröffentlicht |
+| Voice Control: vier Schalter mit Nachfrage und Protokoll (#221) | PR #294 (`dashboard/src/control.ts`) | Laut Kommentar in #221 am 2026-12-10 deployt. Ohne das Secret `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“). In keinem Runbook ist dieser Deploy eingetragen |
+| Voice Control: Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) | PR #300 (`dashboard/src/pages.ts`, `page-routes.ts`); alle Seiten lesen nur | Nicht deployt ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Seiten je Bereich“) |
+| Leads in Prüfung (#288) | PR #293 ist offen | – |
+| Aufnahme neuer Kampagnen (#244) | `docs/kampagnen/`, Skill `stepsales-neue-kampagne` (PR #246) | Import nach Airtable: Quelltext im PR zu #245, in n8n nicht angelegt |
+| TheirStack: Adapter, Töpfe, Workflow „Lead-Quellen (TheirStack)“ (#253, #254) | PR #259, #278, #287 | Workflow am 2026-12-10 um 15:20 Uhr in n8n angelegt, inaktiv; Zähllauf um 15:21 Uhr: 4 Credits, nichts geschrieben. Grundbestand (#256) am selben Tag geladen: Schreiblauf um 16:25 Uhr mit 260 Anzeigen, 186 neuen Firmen, Guthaben 264 → 0; „Leads aus Firmen“ um 16:37 Uhr mit 117 neuen Leads, alle `Wählbar` = aus und ohne Kampagne (README, „Grundbestand geladen“) |
+| Löschfrist leert die TheirStack-Felder, ohne ihren Inhalt zu lesen (#257) | PR #297, #305 | In n8n seit dem 2026-12-10, 16:24 Uhr, der Stand von #297: inaktiv, kein Lauf seitdem. Der Nachzug #305 ist nicht übernommen (README, „Grundbestand geladen“) |
+| Suchbegriffe: Vorschläge mit Freigabe (#205) | ADR-0031, Schema (PR #286, #292); Workflow „Vorschlag umsetzen“ im offenen PR #309 | Zwei Tabellen am 2026-12-10 angelegt, leer; die 38 Suchbegriffe stehen in den drei Lead-Regeln ([`airtable/schema.md`](../airtable/schema.md)) |
+
+Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatcher nicht übernommen ist, wirkt `Kampagnen.Status` in n8n nicht auf das Wählen; es stoppt nur der Kill-Switch ([`runbooks/kampagnen-betrieb.md`](runbooks/kampagnen-betrieb.md)).
+
+### Tickets
+
+„Ticket“: Stand bei GitHub am 2026-12-10, 18:33 Uhr. „PRs“: gemergt, wenn nichts anderes dasteht. Ein gemergter PR heißt Quelltext oder Doku auf `main`, nicht live.
+
+| Issue | Owner | Inhalt | Ticket | PRs und was offen ist |
+| --- | --- | --- | --- | --- |
+| #207 | – | Epic Kampagnen-System | offen | – |
+| #208 | Claude | ADR-0028 und ADR-0029 | geschlossen 2026-12-09 | #234 |
+| #209 | Claude | Airtable: Tabellen und Verknüpfungen | geschlossen 2026-12-10 | #249, #265, #267 |
+| #218 | Claude | `Config` vervollständigen | geschlossen 2026-12-10 | #248, #265, #272 |
+| #210 | Claude | Agent: Basis-Prompt, Kampagne im Dispatch-Vertrag | offen | #268, #276. Offen: Deploy (#281), Ausgangswert (#112) |
+| #212 | Claude | Dispatcher: nur laufende Kampagnen | offen | #269. Offen: Übernahme nach n8n (#281) |
+| #215 | Claude | Zuordnung: ein Lead, eine Kampagne | offen | #270 |
+| #213 | Claude | Aktionen in Angebot, Mail und Rechnung | offen | #271. Offen: Übernahme nach n8n; Zeile in der Vorlage `offer_v1` |
+| #214 | Claude | Inbound: Leitfaden über `lookup_caller` | offen | #273. Offen: Übernahme, Inbound-Szenarien (#224) |
+| #211 | Denis | Kampagne 1 befüllen: Leitfäden | offen | – |
+| #224 | Claude | Änderungsregeln und Szenarien für Kampagnen | offen | – |
+| #225 | Denis | Testläufe Kampagne 1 | offen, blockiert | – |
+| #216 | Claude | Lead-Regeln als Parameter | offen | #275. Offen: Entscheidung zur Frische der Daten (Kommentar vom 2026-12-10) |
+| #217 | Claude | Scraping-Steuerung | offen | Der Teil für Apify wird laut Kommentar vom 2026-12-10 nicht gebaut |
+| #220 | Claude | Airtable-Interface „Kampagnen-Verwaltung“ | offen | #291 |
+| #221 | Claude | Voice Control: vier Schalter | offen | #294. Offen: Schreib-Token |
+| #222 | Claude | Voice Control: Seiten je Bereich | offen | #300. Offen: Deploy; sieben kleine Befunde aus der Prüfung (Kommentar vom 2026-12-10) |
+| #223 | Claude | Berichte und Alerts je Kampagne | offen | – |
+| #226 | Claude | Airtable-API-Verbrauch | offen | #303 (Zählung am Quelltext, Hochrechnung). Offen: gemessener Monatswert |
+| #227 | Claude | Runbook Kampagnen-Betrieb, Backup | offen | #308. Offen: Probe der Wiederherstellung mit Testdaten |
+| #219 | Claude | Altbestand aufräumen: Pakete, `get_packages`, alte Workflows | offen | Laut Kommentar vom 2026-12-10 drei Workflows in n8n archiviert. Offen: Pakete und `get_packages` (nach #136) |
+| #228 | Claude | Doku nachziehen | offen | #285 (Deploy-Runbook); dazu der PR mit dieser Fassung |
+| #229 | Denis | Entscheidungen „später“ (Entscheidung 44) | offen | – |
+| #230 | Claude | Kampagne 2 (Reposting) | offen, blockiert | – |
+| #231 | Claude | Mail-Vorlagen und Follow-up je Kampagne | offen | #296. Offen: Übernahme nach n8n, zwei Felder in Airtable, sieben Entscheidungen von Denis (Kommentar vom 2026-12-10) |
+| #232 | Claude | Sicherheits- und Zugriffsprüfung | offen | #295. Offen: Befunde abstellen, Folge-Tickets |
+| #233 | Claude | Kosten je Anruf und Budget-Alerts | offen | – |
+| #243 | Claude | Rufnummern getrennt je Projekt | offen | – |
+| #244 | Claude | Kampagnen-Aufnahme und Skill | geschlossen 2026-12-10 | #246 |
+| #245 | Claude | Import aus der Aufnahme-Datei | Quelltext im PR (nur Repo); offen: Übernahme nach n8n, Aufrufer in #220/#221, Entscheidungen zu Ablageort und Auslöser | – |
+| #281 | Claude | Kampagnen-Stand live nehmen | offen | #285 (Reihenfolge im Runbook). Jeder Schritt braucht ein eigenes „bestätige“ |
+| #283 | Claude | n8n gegen Quelltext abgleichen | offen | #301. Offen: Folge-Tickets für vier Abweichungen |
+| #284 | Claude | Voice Control: Abschnitt „Berufsgruppen“ | offen | – |
+| #288 | Claude | Leads in Prüfung | offen | #293 ist offen |
+| #289 | Denis | ADR-0029 ergänzen | geschlossen 2026-12-10 | #290 |
+| #204 | Claude | Berufsgruppen: erste Welle | offen | #206, #247. Offen: Stichprobe der neuen Begriffe |
+| #205 | Claude | Suchbegriffe: Report, Vorschläge, Automatik | offen | #286, #292; #304 und #309 sind offen |
+| #250 | – | Epic TheirStack | offen | – |
+| #251 | Claude | ADR-0030 | geschlossen 2026-12-10 | #262 |
+| #252 | Claude | Airtable: Felder und Auswahlwerte für TheirStack | offen | #264. Offen: zwei Auswahlwerte in `schema.json` (Kommentar vom 2026-12-10) |
+| #253 | Claude | `lead-core`: Adapter für TheirStack | offen | #259 |
+| #254 | Claude | Workflow „Lead-Quellen (TheirStack)“ | offen | #277, #278, #287 |
+| #255 | Denis | TheirStack-Zugangsdaten in n8n | offen | – |
+| #256 | Claude | Grundbestand laden | geschlossen 2026-12-10 | #307 |
+| #257 | Claude | Löschfrist und Art. 14 für die neuen Felder | offen | #297, #305. Offen: #305 nach n8n übernehmen, Probe mit einer fiktiven Testanzeige |
+| #258 | Claude | Später: Webhook und Überwachung | offen | – |
+| #260 | Claude | TheirStack-Skills ins Repo | geschlossen 2026-12-10 | #261 |
+| #279 | Claude | Ansprechpartner und Größe aus dem Anzeigentext | geschlossen 2026-12-10 | #280 |
+| #299 | Claude | Fehler in `lead-core` (Firmen-Schlüssel, Spracherkennung) | offen | #318 ist offen |
+| #306 | Denis | TheirStack-Import: E-Mail aus dem Text, Sammelportale | offen | – |
+| #235 | – | Epic Dokumentation, Abnahme, Pakete für AI-Agents | offen | – |
+| #236 | Claude | Technische Dokumentation | offen | #298. Offen: Nachzug auf den Stand nach `cb51c8f` |
+| #237 | Claude | Handbuch für Nutzer | offen | – |
+| #238 | Denis | Abnahme und Abzeichnung | offen | – |
+| #239 | Claude | Plan für die Pakete | offen | #302. Offen: sechs Entscheidungen von Denis |
+| #240 | Claude | Claude-Plugin | offen, blockiert | #263, #266 (Version 0.1.0) |
+| #241, #242 | Claude | ChatGPT-Paket, Hermes-Paket | offen, blockiert | – |
+| #315 | Claude | Doku nachziehen: `dashboard/README.md`, `docs/testing/README.md`, `deploy.md` | offen | – |
+| #201 | Adel | Dispatcher: nächsten Anruf sofort nach Gesprächsende starten | geschlossen 2026-12-09 | #202, #203 |
+| #282 | Adel | Fehler: Rückfall in „LiveKit-Ereignisse“ kann ein Ergebnis überschreiben | geschlossen 2026-12-10 | #316. Laut Kommentar im Ticket am selben Tag nach n8n übernommen, Workflow inaktiv; die README nennt die Übernahme noch nicht |
+| #310 | Claude | Cognee Cloud als Wissensindex testen | offen | – |
+| #311 | – | Epic Gesprächsqualität messbar machen (#312 Denis, #313, #314) | offen | – |
+
+### Offen bei Denis
+
+- #229: Rabatt über 10 %, Jahresvertrag, Rechtsgrundlage für Kampagne 2, Rabatt als Aufhänger, Startdatum Kampagne 2, Auftritt je Kampagne. Bis dahin gilt: „nie Rabatt als Einstieg“ und der Auftritt „StepSales, eine Marke der Step2Job GmbH“. Zum Rabatt seit dem 2026-12-10, 18:04 Uhr (Entscheidung 53): Höhe und Regeln sind nicht entschieden; im Quelltext gelten bis dahin vorläufige Deckel ([`contracts/tools-webhook.md`](contracts/tools-webhook.md), Abschnitt „Aktionen“).
+- #211: Wortlaut der Leitfäden für Kampagne 1. Ohne Leitfaden im Status „Test“ oder „Aktiv“ wählt der neue Dispatcher niemanden.
+- #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
+- #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #226: Monatswert der Airtable-API ablesen. #232: Befunde der Sicherheitsprüfung. #239: sechs Entscheidungen zu den Paketen. #216: Frische der Daten. #283: vier Folge-Tickets.
+- #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne? #306: Sammelportale und E-Mail aus dem Anzeigentext beim TheirStack-Import.
+
+Die Liste „Offene Punkte“ unten ist älter als dieser Abschnitt. Was davon am 2026-12-10 überholt ist, steht an ihrem Ende.
 
 ## Offene Punkte
 
-00. **Lead-Pilot (#36, [ADR-0014](adr/0014-lead-pilot-quellen-und-berufsfilter.md)):** Quellen stellenanzeigen.de (Haupt) + StepStone (Ergänzung) über Apify (HTTP Request), bundesweit, Lead = KMU 10–249 + Telefon (Name optional), Berufsfilter aus Indeed Hiring Lab. Suchbegriffe freigegeben (2026-11-27); erste Welle der Erweiterung freigegeben (2026-12-09, #204: Bau gewerblich, Zahnmedizin, Instandhaltung und Service, Garten- und Landschaftsbau; Firmengröße 10–249 bleibt auch für Praxen). Monatliche Neubewertung mit Freigabe und automatischer Anpassung: #205, [ADR-0031](adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md) (Vorschläge als Zeilen in Airtable, Freigabe in Airtable, Angenommenes geht in `Lead-Regeln.Suchbegriffe`; Abschnitt im Dashboard nur als Anzeige, #284; Entscheidungen Owner 2026-12-09 und 2026-12-10). Offen: Übernahme der 38 Begriffe nach n8n, Stichprobe der neuen Begriffe, Kostendeckel in `config/sources.json`, Apify-Plan (Owner erhöht kurz vor Start), n8n-Credential, danach Pakete und Portale (#8).
+00. **Lead-Pilot (#36, [ADR-0014](adr/0014-lead-pilot-quellen-und-berufsfilter.md)):** Quellen stellenanzeigen.de (Haupt) + StepStone (Ergänzung) über Apify (HTTP Request), bundesweit, Lead = KMU 10–249 + Telefon (Name optional), Berufsfilter aus Indeed Hiring Lab. Suchbegriffe freigegeben (2026-11-27); erste Welle der Erweiterung freigegeben (2026-12-09, #204: Bau gewerblich, Zahnmedizin, Instandhaltung und Service, Garten- und Landschaftsbau; Firmengröße 10–249 bleibt auch für Praxen). Monatliche Neubewertung mit Freigabe und automatischer Anpassung: #205, [ADR-0031](adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md) (Vorschläge als Zeilen in Airtable, Freigabe in Airtable, Angenommenes geht in `Lead-Regeln.Suchbegriffe`; Abschnitt im Dashboard nur als Anzeige, #284; Entscheidungen Owner 2026-12-09 und 2026-12-10). Der Workflow „Vorschlag umsetzen“ liegt seit 2026-12-10 als Quelltext vor (inaktiv gedacht, nicht in n8n, Standard Probelauf). Offen: Übernahme der 38 Begriffe nach n8n, Stichprobe der neuen Begriffe, Kostendeckel in `config/sources.json`, Apify-Plan (Owner erhöht kurz vor Start), n8n-Credential, danach Pakete und Portale (#8).
 000. **Neu aus #26/#28 (Deploy Web-Test):** Der LiveKit-Plan erlaubt nur 1 Agent (`1/1`). Das Deployment läuft jetzt als GPT-Live. Für A/B parallel muss der Plan erhöht werden ([Runbook](runbooks/deploy.md)). **Das Inference-Guthaben ist aufgebraucht** (429): ohne Plan-Upgrade oder neuen Abrechnungszyklus gibt es keine Gespräche. Gelöst in #28: E-Mail wird zurückgelesen, Abschluss mit nächstem Schritt, DNC-Sicherung im Code, automatisches Auflegen, KI-Offenlegung beim Anstoß durch den Code. Offen: Soll eine zugesagte Rückmeldung nach einem Angebot als Zweittermin (`schedule_second_call`) eingetragen werden oder reicht die Follow-up-Sequenz in n8n?
 
 00. **Neu aus Stufe 3:** n8n-Credentials anlegen (StepSales Airtable/Gmail/Google Calendar/Tools Secret/LiveKit) – n8n hat beim Anlegen Lina-Credentials zugewiesen, die vor der Aktivierung ersetzt werden müssen. `Config.livekit_api_key` und `mail_signatur` eintragen. Airtable-Plan prüfen (Monatskontingent API-Aufrufe). Feiertage als `Config.sperrtage`? Feld für `current_channels`?
@@ -189,3 +357,9 @@ Reihenfolge: #58, #59, #60, #61, #65, #66, #68 und #40 brauchen keine Zulieferun
 3. Langfuse: Löschfrist und Zugriffsrechte für Transkripte – Issue #4
 4. Paketinhalte – Issue #8 (bis dahin Platzhalter, keine echten Anrufe)
 5. Berliner Rufnummer / sipgate-CLI – Issue #9
+
+**Stand 2026-12-10 zu dieser Liste:** Die Punkte oben stammen aus den Stufen 2 bis 4 und sind zum Teil überholt. Offene Entscheidungen zum Kampagnen-System stehen im Abschnitt „Kampagnen-System“. Belege:
+
+- Punkt 000: Laut [`runbooks/deploy.md`](runbooks/deploy.md) erlaubt der Ship-Plan zwei produktive Agents; beide Plätze sind belegt (Outbound und Inbound). Zum Inference-Guthaben nennt das Runbook nur den Stand vom 2026-11-26.
+- Punkt 00 aus Stufe 3: Laut [`n8n/workflows/README.md`](../n8n/workflows/README.md) nutzen seit dem 2026-12-08 alle StepSales-Workflows „StepSales Airtable“; `Config.livekit_api_key` ist seit dem 2026-12-07 gesetzt, `mail_signatur` seit #66. Die Base liegt seit dem 2026-12-06 im Team-Tarif; den Verbrauch rechnet [`runbooks/airtable-api-verbrauch.md`](runbooks/airtable-api-verbrauch.md) hoch (#226).
+- Punkte 1 und 2: #1 und #2 sind seit dem 2026-11-25 geschlossen. Punkt 3: #4 ist offen. Punkt 4: #8 ist geschlossen und durch #136 ersetzt. Punkt 5: #9 ist seit dem 2026-12-05 geschlossen.
