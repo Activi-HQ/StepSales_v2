@@ -74,7 +74,7 @@ def test_prompt_carries_campaign_block_in_order(variant: str) -> None:
         "Ziel der Kampagne: TEST Ziel der Kampagne.",
         "Ziel des Gesprächs: TEST Ziel des Gesprächs.",
         "TEST Frage eins? TEST Frage zwei?",
-        "Einwand Zu teuer: TEST Antwort auf zu teuer.",
+        "Einwand „Zu teuer“: TEST Antwort auf zu teuer.",
         "Aktuelle Aktion (nur nach der Rabatt-Regel unten, nie als Einstieg): TEST Winteraktion",
         "TEST nie über das Wetter reden.",
         "Keine Behauptung, die Person sei unzufrieden",  # Verbote für alle bleiben im Code
@@ -188,3 +188,11 @@ def test_strategy_seed_is_a_valid_campaign() -> None:
         "multi_source_v1",
     ):
         assert ctx_with(campaign_from_strategy(sid)).campaign is not None
+
+
+def test_quoted_example_sentences_keep_their_quotes() -> None:
+    """Leitfäden zitieren Beispielsätze in „…“; die Zeichen müssen im Prompt bleiben."""
+    raw = copy.deepcopy(CAMPAIGN)
+    raw["leitfaden"]["einstieg"] = "„Ich habe Ihre Anzeige gesehen.“ <b>#x</b>"
+    text = prompt(raw)
+    assert "Einstieg nach der Begrüßung: „Ich habe Ihre Anzeige gesehen.“ b x /b" in text

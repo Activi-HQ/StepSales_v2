@@ -36,6 +36,9 @@ AD_TEXT_MAX = 7000
 # Zeichen, mit denen Text aus Anzeigen Struktur im Prompt vortäuschen könnte (Überschriften,
 # Code, Tags, Zitate). Lead-Daten stammen aus öffentlichen Stellenanzeigen = nicht vertrauenswürdig.
 _STRIP = re.compile(r"[#`*_<>{}\[\]|\\\"„“”»«]")
+# Kampagnentexte vom Owner (#210): Anführungszeichen bleiben, weil Leitfäden Beispielsätze
+# in „…“ zitieren. Alle anderen Strukturzeichen werden wie bei Lead-Werten entfernt.
+_STRIP_OWNER = re.compile(r"[#`*_<>{}\[\]|\\]")
 _SPACE = re.compile(r"\s+")
 
 DATA_NOTICE = (
@@ -44,12 +47,13 @@ DATA_NOTICE = (
 )
 
 
-def safe_field(value: str | None, max_len: int = FIELD_MAX) -> str:
+def safe_field(value: str | None, max_len: int = FIELD_MAX, *, keep_quotes: bool = False) -> str:
     """Bereinigt einen Lead-Wert für den Prompt: eine Zeile, ohne Steuer-/Strukturzeichen, gekürzt."""
     if not value:
         return ""
     text = "".join(" " if unicodedata.category(ch)[0] in "CZ" else ch for ch in str(value))
-    text = _SPACE.sub(" ", _STRIP.sub(" ", text)).strip()
+    strip = _STRIP_OWNER if keep_quotes else _STRIP
+    text = _SPACE.sub(" ", strip.sub(" ", text)).strip()
     if len(text) > max_len:
         text = text[: max_len - 1].rstrip() + "…"
     return text
@@ -166,6 +170,10 @@ INBOUND_STRATEGY_PENDING = (
 INBOUND_PRODUCT_UNTIL_214 = KAMPAGNE_1_PRODUKT
 
 
+def _owner(value: str | None, max_len: int = FIELD_MAX) -> str:
+    return safe_field(value, max_len, keep_quotes=True)
+
+
 def campaign_block(c: Campaign, signals: tuple[str, ...] = ()) -> str:
     """Kampagnen-Block (ADR-0028): Produkt, Leitfaden und Aktionshinweis aus Airtable.
 
@@ -173,34 +181,33 @@ def campaign_block(c: Campaign, signals: tuple[str, ...] = ()) -> str:
     damit sie keine Überschriften oder Abschnitte des Basis-Prompts vortäuschen."""
     lf = c.leitfaden
     lines = [
-        f"# Kampagne: {safe_field(c.name)} ({c.id}, Leitfaden {safe_field(lf.name)}, "
-        f"Version {lf.version})",
+        f"# Kampagne: {_owner(c.name)} ({c.id}, Leitfaden {_owner(lf.name)}, Version {lf.version})",
         "Dieser Block ergänzt den Gesprächsablauf oben. Alle übrigen Regeln dieses Prompts "
         "(KI-Offenlegung, Fakten, Preise, E-Mail, Ablehnung) gelten unverändert und gehen vor.",
-        f"- Was wir anbieten: {safe_field(c.produkt, 600)}",
+        f"- Was wir anbieten: {_owner(c.produkt, 600)}",
     ]
     if c.ziel:
-        lines.append(f"- Ziel der Kampagne: {safe_field(c.ziel, 600)}")
+        lines.append(f"- Ziel der Kampagne: {_owner(c.ziel, 600)}")
     lines += [
-        f"- Ziel des Gesprächs: {safe_field(lf.ziel, 600)}",
-        f"- Einstieg nach der Begrüßung: {safe_field(lf.einstieg, 600)}",
-        f"- Positionierung: {safe_field(lf.positionierung, 600)}",
+        f"- Ziel des Gesprächs: {_owner(lf.ziel, 600)}",
+        f"- Einstieg nach der Begrüßung: {_owner(lf.einstieg, 600)}",
+        f"- Positionierung: {_owner(lf.positionierung, 600)}",
     ]
     if lf.fragen:
         lines.append(
             "- Mögliche Fragen (einzeln, nur wenn passend): "
-            + " ".join(safe_field(q, 300) for q in lf.fragen)
+            + " ".join(_owner(q, 300) for q in lf.fragen)
         )
     for objection, answer in lf.einwaende:
-        lines.append(f"- Einwand {safe_field(objection, 300)}: {safe_field(answer, 300)}")
+        lines.append(f"- Einwand „{_owner(objection, 300)}“: {_owner(answer, 300)}")
     if c.aktionshinweis:
         lines.append(
             "- Aktuelle Aktion (nur nach der Rabatt-Regel unten, nie als Einstieg): "
-            + safe_field(c.aktionshinweis, 600)
+            + _owner(c.aktionshinweis, 600)
         )
     if "long_running" in signals:
         lines.append(f"- {LONG_RUNNING_HINT}")
-    verboten = COMMON_PROHIBITED + tuple(safe_field(v, 300) for v in lf.verboten)
+    verboten = COMMON_PROHIBITED + tuple(_owner(v, 300) for v in lf.verboten)
     lines.append("- Verboten: " + " ".join(verboten))
     return "\n".join(lines)
 
