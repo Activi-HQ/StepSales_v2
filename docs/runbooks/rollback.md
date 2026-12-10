@@ -36,3 +36,5 @@ Non-Production-Deployments (z. B. ein künftiges `gemini`) haben **keinen** Roll
 
 - Ursache im Issue festhalten, Fix per PR, normaler Deploy nach [deploy.md](deploy.md).
 - Kein Rollback des Codes in `main` nötig, solange der Fix folgt; sonst den PR reverten.
+
+Dieses Runbook nimmt nur die Agent-Version zurück. Einen Workflow in n8n auf einen früheren Stand bringen und Daten in Airtable wiederherstellen: [`backup-wiederherstellung.md`](backup-wiederherstellung.md). Falscher Leitfaden oder Rabatt aus Airtable: [`kampagnen-betrieb.md`](kampagnen-betrieb.md), Abschnitt 4.

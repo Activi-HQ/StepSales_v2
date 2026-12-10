@@ -4,6 +4,8 @@ Stand: 2026-12-10 (#220). Interface „Kampagnen-Verwaltung“ in der Base StepS
 
 Zugang: Denis und Adel mit derselben Rolle (#288, Entscheidung D). Die Rolle vergibt Denis in Airtable unter „Share interface“.
 
+Wer einen Schritt auslösen darf, was er laut Quelltext bewirkt und was im Notfall zu tun ist: [`kampagnen-betrieb.md`](kampagnen-betrieb.md) (#227).
+
 ## Seiten
 
 | Seite | Tabelle | Ansicht | Wofür |
