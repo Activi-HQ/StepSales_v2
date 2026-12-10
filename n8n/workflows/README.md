@@ -245,6 +245,125 @@ Stand in n8n (2026-12-09, „bestätige“ Adel):
 - Dispatcher: `callerIds` = `RxfOpzUAF6C7yyoa,xuCd3R8o3PcI3Rjp`. Der Dispatcher bleibt unveröffentlicht.
 - **Nicht veröffentlicht.** n8n lehnt das ab, solange der aufgerufene Dispatcher nicht veröffentlicht ist. Veröffentlichen zusammen mit dem Dispatcher beim Go-Live (#180). Erst danach in LiveKit Cloud den Webhook eintragen; vorher liefert die URL 404.
 
+## Stand in n8n: Abgleich mit dem Quelltext (2026-12-10, #283)
+
+Nur gelesen: in n8n wurde nichts geändert, nichts veröffentlicht und nichts ausgeführt. Verglichen wurde der Stand von `main` (`04634f0`) mit dem Stand in n8n, gelesen am 2026-12-10 zwischen 15:36 und 15:50 Uhr (Europe/Sarajevo). Wiederholen: [`docs/runbooks/n8n-abgleich.md`](../../docs/runbooks/n8n-abgleich.md), Skript [`scripts/compare_export.mjs`](scripts/compare_export.mjs).
+
+| Workflow | Stand in n8n | Version in n8n (gespeichert) | Commit des Quelltexts | Ergebnis | Verglichen (Europe/Sarajevo) |
+| --- | --- | --- | --- | --- | --- |
+| Löschfrist Leads `uacEgAhxJw4RBGwt` | inaktiv | `e1b18c6e-e577-4b5a-ac3f-ed6e1d3762b1` (2026-12-08, 14:21) | `1fe283b` (2026-12-08, 14:22) | Code gleich (2 von 2), Nodes und Verbindungen gleich. **Abweichung:** Gruppe „Löschfrist“ nur in n8n | 2026-12-10, 15:53 |
+| Mail senden `9uPWJkD0fqWwTC2R` | inaktiv | `0721bdcd-02eb-4cbd-8f0e-377322ea4c99` (2026-12-03, 15:45) | `99878c5` (2026-12-03, 15:52) | **gleich** (Code 9 von 9, 20 Nodes, 19 Verbindungen, 4 Gruppen) | 2026-12-10, 15:53 |
+| Nach Zahlung `WTifjEUpn48261mn` | inaktiv | `f32ea799-1e56-4b20-a006-fdeb26d16131` (2026-12-03, 11:15) | `a544736` (2026-12-03, 11:16) | **gleich** (Code 12 von 12, 42 Nodes, 45 Verbindungen) | 2026-12-10, 15:53 |
+| Lead-Stichprobe (Apify) `hDAtJV0zSiA3ru1p` | archiviert (seit 2026-12-10, #219) | nicht lesbar | `a7ae9b2` (2026-11-30, 14:44) | **nicht geprüft:** n8n gibt archivierte Workflows nicht heraus („is archived and cannot be accessed“, bei `get_workflow_details` und `get_workflow_history`) | 2026-12-10, 15:42 (Leseversuch) |
+| LiveKit-Ereignisse `xuCd3R8o3PcI3Rjp` | inaktiv | `24cae0c4-1e86-466b-ba82-b81461fa762a` (2026-12-09, 13:11) | `f7da163` (2026-12-09, 13:09) | Code gleich (6 von 6), Nodes und Verbindungen gleich. **Abweichungen:** Credential-Name an „Verify signature“; drei Gruppen nur in n8n | 2026-12-10, 15:53 |
+| Follow-up-Sequenz `SfS9EqXM6nBJsj1v` | inaktiv | `a9d10e17-c760-4d39-81cf-d0a502cbb06d` (2026-12-08, 15:15) | `0f604bf` (2026-12-08, 15:15) | **gleich** (Code 1 von 1, 8 Nodes, 7 Verbindungen, 1 Gruppe) | 2026-12-10, 15:53 |
+| Zahlung `w3giwJuK4l2xNV4D` | inaktiv | `8f316a2c-1129-4de3-a441-891bd03ff283` (2026-12-08, 12:02) | `95ebb57` (2026-12-08, 12:01) | Code gleich (21 von 21), Nodes und Verbindungen gleich. **Abweichung:** Credential-Name an acht Stripe-Nodes | 2026-12-10, 15:53 |
+| Ergebnisabgleich `1uidBkcPnCccRKnb` | inaktiv | `b2bbe029-ad65-4fa4-80e3-18fc6b7fbd78` (2026-12-08, 15:08) | `fd00bac` (2026-12-02, 10:49) | Code gleich (5 von 5), Nodes, Verbindungen und Gruppen gleich. **Abweichung:** Hinweistext am Node „Build missed updates“ | 2026-12-10, 15:53 |
+| Import Stichprobe → Leads `zq90oBsDDCghpxYQ` | archiviert (seit 2026-12-10, #219) | nicht lesbar | `bd6f670` (2026-11-30, 15:00) | **nicht geprüft:** wie Lead-Stichprobe | 2026-12-10, 15:42 (Leseversuch) |
+| Alert `0ClyhKXnoYzqQi3D` | **aktiv**, aktive Version = gespeicherte Version | `62d8a9a7-5e9e-498c-a63d-974876d5927b` (2026-12-03, 15:37) | `6a04bf3` (2026-12-02, 15:44) | **gleich** (Code 3 von 3, 15 Nodes, 16 Verbindungen) | 2026-12-10, 15:53 |
+| Tagesbericht `V3McugqZJLzPvk3I` | **aktiv**, aktive Version = gespeicherte Version | `b53777f2-59fc-4ec4-9387-c7313c507c8e` (2026-12-03, 15:37) | `266ec7b` (2026-12-03, 10:48) | **gleich** (Code 2 von 2, 11 Nodes, 10 Verbindungen) | 2026-12-10, 15:53 |
+| Dispatcher, Inbound, Agent-Tools, Leads aus Firmen, Lead-Quellen (Apify) | – | – | – | hier nicht verglichen: der Quelltext ist weiter als n8n, siehe #281 | – |
+
+„Gleich“ heißt: jeder Code-Node Zeichen für Zeichen gleich; gleiche Nodes mit gleichem Typ, gleicher Version, gleichen Parametern, gleichem Credential-Namen und gleichen Eigenschaften (`onError`, `executeOnce`, `alwaysOutputData`, `notes`); gleiche Verbindungen; gleicher Text und gleiche Farbe der Notiz; gleiche Gruppen. „Commit des Quelltexts“ ist der letzte Commit, der die Datei geändert hat. „Fehler-Stopp“ und „Anzeigentext nachtragen (einmalig)“ waren nicht Teil dieses Abgleichs (Befund in #283).
+
+**Wie verglichen**
+
+- „Zahlung“: Die Antwort von `get_workflow_details` (58 KB) hat das Werkzeug als Datei abgelegt; das Skript hat diese Datei gelesen.
+- Die acht anderen Antworten kamen als Text. Sie wurden von Hand in je eine Datei außerhalb des Repos übertragen (ohne IDs und Positionen der Nodes) und dann vom Skript gelesen. Bei sieben davon war der Quelltext der Code-Nodes vorher nicht gelesen; bei „Löschfrist Leads“ schon, der Beleg ist dort deshalb schwächer. Die Zahl der übertragenen Nodes stimmt bei allen mit `nodeCount` aus n8n überein.
+- Die Definitionen aus n8n liegen nicht im Repo.
+
+**Code-Nodes: Länge und SHA-256** (61 Nodes; Quelltext und n8n haben je Node dieselbe Länge und denselben SHA-256, deshalb eine Spalte für beide)
+
+| Workflow | Node | Zeichen | SHA-256 (erste 12 Zeichen) |
+| --- | --- | --- | --- |
+| Löschfrist Leads | Plan deletion | 2975 | `de3fd145b34d` |
+| Löschfrist Leads | Split updates | 81 | `a42e31b4d7b7` |
+| Mail senden | Render mail | 3356 | `41f80c2b830b` |
+| Mail senden | Prepare claim | 308 | `ef3e481c7e6a` |
+| Mail senden | Build MIME | 1162 | `1683e65d0c67` |
+| Mail senden | Prepare sent record | 81 | `892ddb2fb111` |
+| Mail senden | Result sent | 59 | `700208b501ef` |
+| Mail senden | Result blocked | 59 | `700208b501ef` |
+| Mail senden | Result already sent | 35 | `fa399522a4bc` |
+| Mail senden | Prepare failed record | 415 | `dad4b8f492be` |
+| Mail senden | Result failed | 69 | `20d9055e2090` |
+| Nach Zahlung | Plan | 4187 | `63e35d0a0aed` |
+| Nach Zahlung | Create payload | 124 | `c09896953120` |
+| Nach Zahlung | Mail payload | 122 | `2fe8fc6a9810` |
+| Nach Zahlung | Mark payload | 484 | `e704d1f5ac37` |
+| Nach Zahlung | Submission updates | 165 | `5024914108b3` |
+| Nach Zahlung | Lead updates | 388 | `e366ac11f118` |
+| Nach Zahlung | Log payload | 121 | `80008fc9950e` |
+| Nach Zahlung | Build form | 2306 | `9e6606b5a83e` |
+| Nach Zahlung | Collect answers | 860 | `6d85ee22ea31` |
+| Nach Zahlung | Save payload | 57 | `9bf2ef8a44ee` |
+| Nach Zahlung | File payload | 636 | `ad5d38172dc0` |
+| Nach Zahlung | Task text | 884 | `1aeff03c24ab` |
+| LiveKit-Ereignisse | Check event | 907 | `18249a419bbb` |
+| LiveKit-Ereignisse | Check signature | 202 | `272708920caf` |
+| LiveKit-Ereignisse | Decide | 857 | `a05ea98e3d6f` |
+| LiveKit-Ereignisse | Confirm still open | 466 | `c486a7af39d0` |
+| LiveKit-Ereignisse | Lead payload | 49 | `da5c2e2d3405` |
+| LiveKit-Ereignisse | Call payload | 71 | `1bae831afb20` |
+| Follow-up-Sequenz | Plan due follow-ups | 2537 | `866af65e90f6` |
+| Zahlung | Invoice: prepare | 6878 | `cd655711b381` |
+| Zahlung | Invoice: items | 256 | `3446884e474b` |
+| Zahlung | Invoice: build records | 1205 | `dcd959b30294` |
+| Zahlung | Invoice: payment payload | 68 | `e0626582e907` |
+| Zahlung | Invoice: offer payload | 66 | `26d7afdb43d8` |
+| Zahlung | Invoice: lead payload | 65 | `aa6a4e90dc1b` |
+| Zahlung | Invoice: block log payload | 59 | `f7cf95e6ee3f` |
+| Zahlung | Invoice: reply | 63 | `b73e21ac0123` |
+| Zahlung | Invoice: after send | 1687 | `4515ef6fd81b` |
+| Zahlung | Invoice: follow-up payload | 66 | `28603bd204ea` |
+| Zahlung | Invoice: result | 66 | `11fbbdaa9c05` |
+| Zahlung | Invoice: send log payload | 61 | `79f1951363af` |
+| Zahlung | Parse event | 249 | `93228ad7e4be` |
+| Zahlung | Verify event | 465 | `d1e1d16b833e` |
+| Zahlung | Webhook: decide | 2828 | `997cdca4977d` |
+| Zahlung | Webhook: payment payload | 61 | `c46f0d94ce57` |
+| Zahlung | Webhook: offer payload | 59 | `816ad8d3ff4a` |
+| Zahlung | Webhook: lead payload | 58 | `7c4eeea8c816` |
+| Zahlung | Webhook: mismatch payload | 61 | `c46f0d94ce57` |
+| Zahlung | Webhook: log payload | 58 | `11a573e8154d` |
+| Zahlung | Daily: build log | 1753 | `b539e816a32a` |
+| Ergebnisabgleich | Build call updates | 382 | `d28f9eae87e7` |
+| Ergebnisabgleich | Build lead updates | 551 | `bf0412cbde64` |
+| Ergebnisabgleich | Build missed updates | 645 | `5f4190ab84c0` |
+| Ergebnisabgleich | Build missed lead updates | 711 | `b24796b50e87` |
+| Ergebnisabgleich | Build overdue callback log | 1286 | `12ca8de4efdf` |
+| Alert | Collect alerts | 3595 | `9605acba6504` |
+| Alert | Derived log payload | 134 | `2f07205856d5` |
+| Alert | Mark sent payload | 446 | `340ec2c1ccd0` |
+| Tagesbericht | Report window | 496 | `3f8f77c6608b` |
+| Tagesbericht | Build report | 3325 | `da2cba62277e` |
+
+Für die zwei archivierten Workflows nur der Quelltext, als Vergleichswert für später: Lead-Stichprobe „Normalisieren & markieren“ 3185 Zeichen, `0680000ba8ff`; Import „Dubletten entfernen“ 3407 Zeichen, `7a6e4b7bebb0`, „Zusammenfassung“ 215 Zeichen, `312eb67277d5`.
+
+**Abweichungen (gefunden, nicht angeglichen)**
+
+Welche Seite richtig ist, ist jeweils eine Einschätzung aus den Commits der Quelldatei und dem Zeitpunkt und Namen der Version in n8n. Die Entscheidung liegt beim Owner.
+
+1. **Gruppen nur in n8n.** „Löschfrist Leads“ hat in n8n die Gruppe „Löschfrist“ (7 Nodes), „LiveKit-Ereignisse“ die Gruppen „Echtheit“ (4), „Prüfen“ (7) und „Freigeben“ (5). In `src/loeschfrist.ts` und `src/livekit-ereignisse.ts` fehlt `.group(…)`. Die Versionen in n8n heißen „Credential StepSales Airtable, Gruppe, Zeitzone“ und „Credentials StepSales, Fehler-Stopp, Zeitzone, Gruppen“, die Gruppen wurden dort also bewusst angelegt. Einschätzung: n8n ist richtig, der Quelltext ist nachzuziehen. Gruppen ändern den Ablauf nicht (SDK-Referenz von n8n). Vorschlag Folge-Ticket: **„Quelltext nachziehen: Gruppen aus n8n in Löschfrist und LiveKit-Ereignisse“** – Die vier Gruppen stehen nur in n8n; wer den Workflow aus dem Quelltext neu anlegt, verliert sie. `.group(…)` mit Namen, Nodes und Beschreibung aus n8n in beide Quelldateien übernehmen und mit dem Skript gegenprüfen.
+2. **Credential-Namen.** „Verify signature“ in LiveKit-Ereignisse: Quelltext „StepSales LiveKit (Dispatcher)“, n8n „StepSales LiveKit“ (so auch in der Tabelle „Credentials“ unten vermerkt). Acht Stripe-Nodes in „Zahlung“: Quelltext „StepSales Stripe“, n8n „StepSales Stripe Test“; [`docs/runbooks/stripe-test.md`](../../docs/runbooks/stripe-test.md) nennt „StepSales Stripe“, die Übersicht oben „StepSales Stripe Test“. Einschätzung: n8n ist richtig, weil die Credentials dort unter diesen Namen zugewiesen sind (LiveKit am 2026-12-09 von Hand, siehe „Rückfall bei Anrufen ohne Ergebnis“); ob es in n8n daneben Credentials mit den Namen aus dem Quelltext gibt, ist nicht geprüft. Folge beim Neuanlegen aus dem Quelltext: n8n weist eine andere Credential zu (so geschehen am 2026-12-09). Vorschlag Folge-Ticket: **„Credential-Namen in Quelltext und n8n auf einen Stand bringen (LiveKit, Stripe)“** – Quelltext und Runbook nennen andere Namen als n8n. Denis entscheidet je Credential den gültigen Namen; danach Quelltext und Doku anpassen oder die Credential in n8n umbenennen (Live-Schritt, eigenes „bestätige“). `src/dispatcher.ts` nutzt denselben LiveKit-Namen und gehört dazu (Stand in n8n: #281).
+3. **Hinweistext am Node „Build missed updates“ (Ergebnisabgleich).** Quelltext (seit `898f15b`, 2026-12-02): Termin mit geführtem Gespräch wird `done`, sonst `rescheduled`. n8n: älterer Text, der nur `rescheduled` nennt. Der Code des Nodes ist auf beiden Seiten gleich und setzt `done` oder `rescheduled`. Einschätzung: der Quelltext ist richtig, in n8n wurde am 2026-12-02 der Code ersetzt, der Hinweis nicht. Vorschlag Folge-Ticket: **„Ergebnisabgleich: Hinweistext an ‚Build missed updates‘ in n8n nachziehen“** – Der Hinweis in n8n beschreibt den Node unvollständig. Bei der nächsten Übernahme das Feld `notes` aus dem Quelltext setzen (Live-Schritt, nach „bestätige“); ohne Wirkung auf den Ablauf.
+4. **Zwei Workflows nicht prüfbar.** „Lead-Stichprobe (Apify)“ und „Import Stichprobe → Leads“ wurden am 2026-12-10 archiviert (#219), bevor ihr Inhalt verglichen war. Vorschlag Folge-Ticket: **„Archivierte Stichproben-Workflows: Quelltext als außer Betrieb kennzeichnen oder vor dem Löschen vergleichen“** – Gleichheit von n8n und `src/lead-stichprobe.ts` bzw. `src/import-stichprobe.ts` ist nicht belegt. Denis entscheidet: Quelltext als historischen Export kennzeichnen, oder die Workflows kurz zurückholen („Unarchive“, Live-Schritt), vergleichen und wieder archivieren.
+
+**Einstellungen gegen die Übersicht oben** (stehen nicht im Quelltext, von Hand gelesen)
+
+- Zeitzone Europe/Berlin: bei allen außer „Alert“. „Alert“ hat keine Zeitzone gesetzt; sein Zeitplan `*/10 * * * *` hängt nicht davon ab.
+- Timeout: Follow-up-Sequenz 600 s, Ergebnisabgleich, LiveKit-Ereignisse und Tagesbericht 120 s; die anderen ohne.
+- Error-Workflow: nur „LiveKit-Ereignisse“ hat „Fehler-Stopp“ eingetragen. Beim „Ergebnisabgleich“ ist keiner gesetzt; die Übersicht nennt ihn dort mit Fußnote (Schritt 4 der Aktivierung).
+- Aufrufer: „Mail senden“ erlaubt Agent-Tools, Follow-up-Sequenz und Nach Zahlung (die Zeile der Übersicht nennt nur die ersten zwei); „Zahlung“ erlaubt Agent-Tools.
+- Aktiv sind von den neun gelesenen nur „Alert“ und „Tagesbericht“, beide mit `activeVersionId` gleich `versionId`.
+- Bei „Zahlung“, „Alert“, „Tagesbericht“ und „Mail senden“ ist `updatedAt` des Workflows neuer als die gespeicherte Version (bei Alert und Tagesbericht 2026-12-08, 14:58, Version vom 2026-12-03). n8n zeigt je Workflow nur eine Version; was sich dazwischen geändert hat, ist nicht geprüft.
+
+**Nicht geprüft**
+
+- Kein Lauf in n8n. Ob die Credentials funktionieren, zeigt der Vergleich nicht (verglichen wird nur der Name).
+- Position und Größe auf der Arbeitsfläche, Beschreibung und Tags der Workflows, Pin-Daten.
+- Zwei Stellen der Übersicht oben wirken nach dem gelesenen Stand überholt und wurden hier nicht geändert: „Zahlung“ („Versand durch Stripe … noch nicht gebaut“; in n8n gibt es den Node „Stripe: send invoice“, Code gleich `main`) und „Alert“/„Tagesbericht“ („Gmail-Credential fehlt“; die Mail-Nodes tragen in n8n die Credential „StepSales Gmail“).
+
 ## Stand in n8n (2026-12-02, #106)
 
 Freigabe des Owners im Chat am 2026-12-02 („Übernahme nach n8n: jetzt übernehmen, inaktiv lassen“). Übernommen wurde der Stand von `main` (`46a0211`) für #58, #59 und #60. **Alle Workflows sind inaktiv; es wurde nichts ausgeführt.**
