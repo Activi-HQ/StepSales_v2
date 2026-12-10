@@ -581,8 +581,33 @@ const SIZE_IN_TEXT = new RegExp('(?:^|[^\\\\d.,])(\\\\d{1,3}(?:' + THOUSANDS_SEP
 const SIZE_OF_OTHERS = /(kunden|kundinnen|mandanten|klienten|auftraggeber|patienten|bewohner)[^.\\n]{0,40}$/i;
 const SIZE_IS_YEAR = /(seit|jahr|jahre|gegr(?:ü|ue)ndet)\\s*$/i;
 
+// Removes <script> and <style> blocks with their content: only text a reader of the ad sees may
+// yield a phone number, a contact or an e-mail address (Graphify, PR #344). A block that is never
+// closed is left as it is: an ad that only mentions "<script>" must not lose the text after it.
+// One pass, no nested quantifiers.
+function dropHiddenBlocks(html) {
+  const s = String(html == null ? '' : html);
+  const lower = s.toLowerCase();
+  const open = /<(script|style)(?![a-z0-9-])/g;
+  const unclosed = {};
+  let out = '';
+  let from = 0;
+  let m;
+  while ((m = open.exec(lower))) {
+    const tag = m[1];
+    if (unclosed[tag]) continue;
+    const close = lower.indexOf('</' + tag, open.lastIndex);
+    const end = close < 0 ? -1 : lower.indexOf('>', close);
+    if (end < 0) { unclosed[tag] = true; continue; }
+    out += s.slice(from, m.index);
+    from = end + 1;
+    open.lastIndex = from;
+  }
+  return out + s.slice(from);
+}
+
 function stripHtml(html) {
-  return String(html == null ? '' : html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|li|div|h\\d)>/gi, '\\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  return dropHiddenBlocks(html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|li|div|h\\d)>/gi, '\\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 }
 
 function phonesInText(text) {

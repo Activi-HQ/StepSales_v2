@@ -888,6 +888,43 @@ def test_theirstack_email_from_html_text_not_from_markup() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "html",
+    [
+        "<p>Hallo</p><script>var a = 'versteckt@test.example.com';</script><p>Welt</p>",
+        '<p>Hallo</p><SCRIPT type="module">versteckt@test.example.com</SCRIPT ><p>Welt</p>',
+        "<p>Hallo</p><style>.versteckt@test.example.com { color: red }</style><p>Welt</p>",
+    ],
+)
+def test_strip_html_drops_script_and_style_blocks(html: str) -> None:
+    """Graphify (PR #344): nur sichtbarer Text der Anzeige zählt."""
+    text = call(f"stripHtml({js(html)})")
+    assert "Hallo" in text and "Welt" in text
+    assert "versteckt" not in text and "color" not in text and "var a" not in text
+
+
+def test_strip_html_keeps_text_that_only_mentions_script() -> None:
+    text = call("stripHtml(" + js("<p>Kenntnisse in JavaScript und <b>Style-Guides</b></p>") + ")")
+    assert "JavaScript" in text and "Style-Guides" in text
+
+
+def test_strip_html_keeps_the_text_after_a_block_that_is_never_closed() -> None:
+    """Ein Text, der „<script>“ nur nennt, darf nicht ab dieser Stelle verloren gehen."""
+    text = call("stripHtml(" + js("Sie kennen <script> und <style>? Dann bewerben Sie sich.") + ")")
+    assert "Sie kennen" in text and "Dann bewerben Sie sich." in text
+
+
+def test_theirstack_email_in_hidden_html_is_never_the_contact() -> None:
+    base = "<p>Wir suchen für unser Team in Köln einen Buchhalter.</p>"
+    hidden = "<script>var t = 'tracking@test-dienst.example.com';</script>"
+    only = ts_posting(ts_item(description=base + hidden))["posting"]
+    assert only["contact_email"] == "" and only["company_email_domain"] == ""
+    both = base + hidden + "<p>Kontakt: personal@test-mueller.example.com</p>"
+    assert ts_posting(ts_item(description=both))["posting"]["contact_email"] == (
+        "personal@test-mueller.example.com"
+    )
+
+
 def test_theirstack_aggregator_ad_counts_for_the_portal_it_stands_on() -> None:
     """Fundort ist ein Sammelportal, die Anzeige selbst liegt auf einem erlaubten Portal."""
     ad = "https://www.stepstone.de/stellenangebote--TEST-3"
