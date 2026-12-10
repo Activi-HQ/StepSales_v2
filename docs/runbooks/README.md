@@ -13,6 +13,7 @@ Betriebsanleitungen. Werden mit den jeweiligen Stufen angelegt:
 | [`rollback.md`](rollback.md) | 4 | Vorherige Agent-Version wiederherstellen |
 | [`inbound.md`](inbound.md) | 4 | Inbound-Agent `stepsales-inbound` und Gemini-Deployment einrichten, testen, zurückrollen (#69) |
 | [`stripe-test.md`](stripe-test.md) | 5 | Stripe-Zahlung im Testmodus einrichten und prüfen (#20) |
+| [`n8n-abgleich.md`](n8n-abgleich.md) | 3 ✓ (einmal ausgeführt, 2026-12-10) | Stand in n8n nur lesend mit dem Quelltext vergleichen: Code-Nodes Zeichen für Zeichen, Nodes, Verbindungen, Einstellungen (#283) |
 | [`incident.md`](incident.md) | 4 | Vorgehen bei Fehlanrufen, falschen Zahlungen, Datenpannen |
 
 Jedes Runbook: Auslöser · Schritte · Kontrolle danach · Eskalation.
