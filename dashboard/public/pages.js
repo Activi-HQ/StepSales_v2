@@ -80,6 +80,8 @@ function responseProblem(status, body) {
 function drawPage(page, data) {
   try {
     renderPage(page, data);
+    // Eine Meldung aus einem früheren, gescheiterten Zeichnen gilt nicht mehr; die zu einer Fehlerantwort bleibt.
+    if (view.problem && view.problem.title === 'page.renderTitle') view.problem = null;
     return true;
   } catch (error) {
     console.error('renderPage', page, error);

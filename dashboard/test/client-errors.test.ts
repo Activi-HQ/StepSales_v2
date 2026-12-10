@@ -243,6 +243,39 @@ test('wirft das Zeichnen einer Seite, steht eine eigene Meldung da und der Fehle
   assert.match(String(ui.errors[0][2]), /TypeError/);
 });
 
+test('gelingt das Neuzeichnen beim Sprachwechsel, steht die alte Zeichen-Meldung nicht mehr da', async () => {
+  const ui = boot({ hash: '#campaigns' });
+  await ui.settled();
+  // Das Zeichnen scheitert genau einmal; die Daten der Seite bleiben dieselben.
+  ui.run('var renderPageReal = renderPage; var renderPageFails = 1; renderPage = function (page, d) { if (renderPageFails-- > 0) throw new TypeError("einmal"); return renderPageReal(page, d); };');
+  ui.run("setLang('en', false)");
+  assert.ok(ui.banners().includes('Page not shown completely.'), ui.banners());
+  ui.run("setLang('de', false)");
+  assert.ok(!ui.banners().includes('Seite nicht vollständig dargestellt.'), ui.banners());
+  assert.equal(ui.errors.length, 1);
+});
+
+test('scheitert das Neuzeichnen weiter, bleibt die Zeichen-Meldung stehen', async () => {
+  const ui = boot({ hash: '#campaigns' });
+  await ui.settled();
+  ui.run('renderPage = function () { throw new TypeError("immer"); };');
+  ui.run("setLang('en', false)");
+  ui.run("setLang('de', false)");
+  assert.ok(ui.banners().includes('Seite nicht vollständig dargestellt.'), ui.banners());
+});
+
+test('die Meldung zu einer Fehlerantwort bleibt stehen, auch wenn das Neuzeichnen der alten Daten gelingt', async () => {
+  const ui = boot({ hash: '#campaigns' });
+  await ui.settled(); // Daten der Seite sind da
+  ui.respondWith(only('campaigns', () => jsonResponse(500, { error: 'internal' })));
+  ui.run('load()');
+  await ui.settled();
+  assert.ok(ui.banners().includes('Seite nicht geladen.'), ui.banners());
+  ui.run("setLang('en', false)");
+  assert.ok(ui.banners().includes('Page not loaded.') && ui.banners().includes('(500, internal)'), ui.banners());
+  assert.deepEqual(ui.errors, []);
+});
+
 test('ein Netzfehler zeigt wie bisher „Keine Verbindung“ und schreibt nichts in die Konsole', async () => {
   const ui = boot({ hash: '#campaigns', respond: (path) => { if (path.startsWith('/api/campaigns')) throw new TypeError('fetch failed'); return undefined; } });
   await ui.settled();
