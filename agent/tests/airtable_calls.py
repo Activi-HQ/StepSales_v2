@@ -487,6 +487,12 @@ _REPORT = (
     Step("Find dialable leads", pages="pl"),
     # Folge-PR zu #223: aktives Platzhalter-Paket (dritter Grund für den Testbetrieb), ``limit: 1``.
     "Find placeholder packages",
+    # #233: Kosten und Monatsbudget. Alle Anrufe des Monats bis zum Ende des Zeitraums (je 100 eine
+    # Anfrage, ``pm``), Quell-Läufe und bezahlte Zahlungen des Monats (je eine Seite gerechnet).
+    # Alle drei laufen bei jedem Lauf einmal (``executeOnce``, ``alwaysOutputData``).
+    Step("Find month calls", pages="pm"),
+    "Find month runs",
+    "Find month payments",
 )
 
 # Je Datei: Wege mit Namen. ``USUAL`` und ``LONGEST`` unten nennen den üblichen und den längsten.
@@ -1181,7 +1187,9 @@ def project_attempts(
             # Obergrenze für „Find dialable leads“: jeder Lead wählbar. Nicht eingerechnet: die
             # Schreibzugriffe für neue Hinweise je Kampagne (Weg ``report_notice``, je Hinweis
             # eine Anfrage); ihre Zahl hängt an Ereignissen und steht so im Dokument, Abschnitt 6.
-            a.workdays * requests("tagesbericht.ts", "report", pc=pages(n), pl=pages(leads))
+            # „Find month calls“ (#233): Obergrenze alle Anrufe eines Monats.
+            a.workdays
+            * requests("tagesbericht.ts", "report", pc=pages(n), pl=pages(leads), pm=pages(month))
             + a.workdays * requests("follow-up-sequenz.ts", "nothing_due")
             + offers * a.followups_per_offer * requests("mail-senden.ts", "sent")
             + a.workdays * requests("zahlung.ts", "daily")
