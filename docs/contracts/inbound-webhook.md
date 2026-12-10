@@ -46,7 +46,9 @@ Zu Gesprächsbeginn mit der SIP-Caller-ID, bei Bedarf erneut mit genannter Numme
 - args: `caller_number`, `spoken_number`, `telefon`, `firma`, `name` (oder `ansprechpartner`) – alle optional
 - Suche in `Leads`: Telefon normalisiert gleich **oder** Firma/Ansprechpartner enthält den Text (ab 3 Zeichen), max. 5 Treffer
 - Genau ein Treffer per Telefon → `identified: true`, Anruf mit Lead verknüpft, Lead gesperrt
-- data: `identified`, `lead_id`, `confirm_needed`, `persona`, `firma_name`, `matches[]` (max. 3), `hint`
+- data: `identified`, `lead_id`, `confirm_needed`, `persona`, `firma_name`, `matches[]` (max. 3), `hint`, `kampagne` (nur bei `identified`, sonst `null`)
+- `kampagne` (#214, Quelltext, noch nicht in n8n): Kampagne des Leads im Format von `campaign` der [Dispatch-Metadaten](dispatch-metadata.md), dazu `inbound_bezug` (Text oder `null`) und `inbound_hinweise[]` aus `Kampagnen.Inbound-Bezug` und `Kampagnen.Inbound-Hinweise`. Gleiche Regeln wie im Dispatcher (laufende Kampagne, `Test` nur für Testdaten-Leads, gültiger Leitfaden nach `Leads.Strategie`, Aktionshinweis); der Code ist eine wörtliche Kopie aus `dispatcher.ts`, ein Test prüft das. Sonst `null`: unbekannter Anrufer, Lead ohne Kampagne, Kampagne pausiert oder beendet, kein gültiger Leitfaden, Lesefehler.
+- Agent-Seite (#214): Der Agent prüft `kampagne` mit `campaign.parse_campaign` und hängt den Kampagnen-Block an die Inbound-Strategie in `strategie`. Ungültig oder `null` → neutraler Inbound-Ablauf, kein Abbruch. Bei DNC kein Kampagnen-Block. Das rohe Objekt geht nie ans Modell.
 - `matches[]`: `lead_id`, `match` (`telefon`/`name`), `firma`, `ansprechpartner`, `rolle`, `anzeigen_titel`, `quelle_portal`, `anzeigen_datum`, `anzeigen_text`, `anzeigen_url`, `status`, `naechster_schritt`, `interesse`, `einwand`, `rueckruf_am`, `dnc`, `zuletzt_angerufen`, `anrufhistorie[]` (letzte 5 Zeilen), `notizen_team` (max. 600 Zeichen)
 - DNC-Lead: `hint` sagt „Anliegen aufnehmen, nicht verkaufen“
 - `anzeigen_text`, `anzeigen_url` (#152): Text (höchstens 7.000 Zeichen) und Link der Anzeige aus `Leads.Anzeige`, sonst `null`. Gleiche Regeln wie in den [Dispatch-Metadaten](dispatch-metadata.md). Gelesen in „Lookup: find postings“ bzw. „Link: find posting“; ein Fehler dort verhindert die Zuordnung nicht, die Felder sind dann `null`. **In n8n veröffentlicht am 2026-12-07, 02:05 Uhr** (Version `eb0267cf-6a4d-4139-89c6-1abee1d7bfe2`), nach dem Deploy der Agents ([README](../../n8n/workflows/README.md), „Stand in n8n: Anzeige an die Agentin“).
@@ -58,7 +60,7 @@ Wenn der Anrufer einen Treffer bestätigt hat.
 
 - args: `lead_id` (Pflicht, `rec…`), optional `caller_number`
 - Fehler: `lead_not_found`; `call_lead_mismatch`, wenn der Anruf schon einem anderen Lead gehört
-- data: `linked: true`, `lead` (wie `matches[]`, `match: "bestaetigt"`), `dnc`
+- data: `linked: true`, `lead` (wie `matches[]`, `match: "bestaetigt"`), `dnc`, `kampagne` (wie bei `lookup_caller`)
 
 ### `create_inbound_lead`
 
