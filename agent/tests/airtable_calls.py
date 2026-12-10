@@ -463,6 +463,27 @@ _FU = (
 )
 _VORSCHLAG = ("Find open proposals", "Load config", "Find applied proposals", "Find rules")
 
+# #223: Der Tagesbericht liest je Lauf zusätzlich die Angebote der Zahlungen im Zeitraum („Find paid
+# offers“, eine Anfrage, auch ohne Zahlung: dann sucht sie nach ``RECORD_ID()='none'``), alle
+# Kampagnen, die Leitfäden (Aktiv, Test) und die aktiven Aktionen (gerechnet ist je eine Seite,
+# also bis 100 Datensätze je Tabelle, wie bei der Follow-up-Sequenz) und die Leads, die der
+# Dispatcher grundsätzlich wählen dürfte (nur hier je 100 eine Anfrage, ``pl``). Alle fünf laufen
+# bei jedem Lauf einmal (``executeOnce``, ``alwaysOutputData``, Fehler halten den Lauf nicht auf).
+# „Write campaign notices“ läuft nur, wenn ein Hinweis neu ist: je neuem Eintrag eine Anfrage
+# (``m``).
+_REPORT = (
+    "Load config",
+    Step("Find calls", pages="pc"),
+    "Find offers",
+    "Find payments",
+    "Find paid offers",
+    "Find errors",
+    "Find campaigns",
+    "Find guides",
+    "Find actions",
+    Step("Find dialable leads", pages="pl"),
+)
+
 # Je Datei: Wege mit Namen. ``USUAL`` und ``LONGEST`` unten nennen den üblichen und den längsten.
 PATHS: dict[str, dict[str, Route]] = {
     "dispatcher.ts": {
@@ -630,13 +651,11 @@ PATHS: dict[str, dict[str, Route]] = {
         "one_due": _p("ein Follow-up fällig", *_FU, Sub("mail-senden.ts", "sent", times="n")),
     },
     "tagesbericht.ts": {
-        "report": _p(
-            "Bericht",
-            "Load config",
-            Step("Find calls", pages="pc"),
-            "Find offers",
-            "Find payments",
-            "Find errors",
+        "report": _p("Bericht, kein neuer Hinweis je Kampagne", *_REPORT),
+        "report_notice": _p(
+            "Bericht, ein neuer Hinweis je Kampagne",
+            *_REPORT,
+            Step("Write campaign notices", items="m"),
         ),
     },
     "vorschlag-umsetzen.ts": {
@@ -782,6 +801,7 @@ LONGEST: dict[str, str] = {
     "nach-zahlung.ts": "new_customer",
     "zahlung.ts": "invoice_send_failed",
     "follow-up-sequenz.ts": "one_due",
+    "tagesbericht.ts": "report_notice",
     "loeschfrist.ts": "delete",
     "vorschlag-umsetzen.ts": "apply",
     "livekit-ereignisse.ts": "release",
@@ -1124,7 +1144,8 @@ def project_attempts(
         "Agent-Tools im Gespräch": round(conversations * talk),
         "Inbound (Rückrufe)": round(month * a.inbound_share * inbound),
         "Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist": round(
-            a.workdays * requests("tagesbericht.ts", "report", pc=pages(n))
+            # Obergrenze für „Find dialable leads“: jeder Lead wählbar.
+            a.workdays * requests("tagesbericht.ts", "report", pc=pages(n), pl=pages(leads))
             + a.workdays * requests("follow-up-sequenz.ts", "nothing_due")
             + offers * a.followups_per_offer * requests("mail-senden.ts", "sent")
             + a.workdays * requests("zahlung.ts", "daily")

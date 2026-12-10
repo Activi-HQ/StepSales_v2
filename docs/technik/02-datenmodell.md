@@ -88,7 +88,7 @@ Die Link-Felder und ihre Zieltabellen sind aus `schema.json` gelesen (Typ `multi
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest (zusätzlich) |
 | --- | --- | --- | --- | --- |
-| `Leads` | `Firma` | Firma, Ansprechpartner, Status, Wähl-Steuerung, Eligibility, Kampagne, Rechnungsanschrift | Leads aus Firmen, Import Stichprobe, Inbound (anlegen); Dispatcher (Reservierung, Versuche); Agent-Tools (Qualifizierung, Status, Rechnungsanschrift, Ergebnisfolgen); Ergebnisabgleich und LiveKit-Ereignisse (sperren); Zahlung und Nach Zahlung (Status); Löschfrist (Personendaten leeren) | Follow-up-Sequenz, Mail senden, Dashboard |
+| `Leads` | `Firma` | Firma, Ansprechpartner, Status, Wähl-Steuerung, Eligibility, Kampagne, Rechnungsanschrift | Leads aus Firmen, Import Stichprobe, Inbound (anlegen); Dispatcher (Reservierung, Versuche); Agent-Tools (Qualifizierung, Status, Rechnungsanschrift, Ergebnisfolgen); Ergebnisabgleich und LiveKit-Ereignisse (sperren); Zahlung und Nach Zahlung (Status); Löschfrist (Personendaten leeren) | Follow-up-Sequenz, Mail senden, Dashboard, Tagesbericht (seit #223, nur `Kampagne`, `Testdaten`, `Versuche`, `Strategie`) |
 | `Anrufe` | `Call-ID` | Ein Datensatz je Anrufversuch | Dispatcher (anlegen vor dem Dispatch); Agent-Tools (Ergebnis); Inbound (eingehende Anrufe); Ergebnisabgleich und LiveKit-Ereignisse (`failed`) | Alert, Tagesbericht, Dashboard |
 | `Angebote` | `Angebot-ID` | Angebot mit Endpreis, den n8n gerechnet hat | Agent-Tools (`create_offer`, „gesendet“); Zahlung (Status) | Follow-up-Sequenz, Tagesbericht, Dashboard |
 | `Zahlungen` | `Zahlungs-Ref` | Eine Stripe-Rechnung mit Status | Zahlung | Nach Zahlung, Tagesbericht, Dashboard |
@@ -122,10 +122,10 @@ Neben Airtable gibt es eine n8n-Data-Table „StepSales Lead-Stichprobe“. Sie 
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest |
 | --- | --- | --- | --- | --- |
-| `Kampagnen` | `Kampagne` | Zeitraum, Status, Priorität, Grenzen, Produkt | Owner | Dispatcher, Inbound, Leads aus Firmen, Dashboard |
-| `Leitfäden` | `Leitfaden` | Vorgehen der Agentin je Kampagne und Einsatz | Owner | Dispatcher, Inbound |
+| `Kampagnen` | `Kampagne` | Zeitraum, Status, Priorität, Grenzen, Produkt | Owner | Dispatcher, Inbound, Leads aus Firmen, Dashboard, Tagesbericht (seit #223) |
+| `Leitfäden` | `Leitfaden` | Vorgehen der Agentin je Kampagne und Einsatz | Owner | Dispatcher, Inbound, Tagesbericht (seit #223) |
 | `Lead-Regeln` | `Regel` | Welche Firmen in die Kampagne kommen und wie gesucht wird | Owner | Leads aus Firmen |
-| `Aktionen` | `Aktion` | Benannte Rabatte mit Zeitraum | Owner | Agent-Tools, Dispatcher, Inbound |
+| `Aktionen` | `Aktion` | Benannte Rabatte mit Zeitraum | Owner | Agent-Tools, Dispatcher, Inbound, Tagesbericht (seit #223) |
 
 Mehr dazu: [06 Kampagnen](06-kampagnen.md).
 
@@ -134,7 +134,7 @@ Mehr dazu: [06 Kampagnen](06-kampagnen.md).
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest |
 | --- | --- | --- | --- | --- |
 | `Config` | `Schlüssel` | Einstellungen als Schlüssel und Wert | Owner; Fehler-Stopp setzt `dial_enabled` auf `false` | zwölf Workflows und das Dashboard |
-| `Fehler-Log` | `Kurztext` | Fehler, Warnungen und wichtige Ereignisse | Alert, Ergebnisabgleich, Zahlung, Nach Zahlung, Löschfrist | Alert, Tagesbericht, Dashboard |
+| `Fehler-Log` | `Kurztext` | Fehler, Warnungen und wichtige Ereignisse | Alert, Ergebnisabgleich, Zahlung, Nach Zahlung, Löschfrist, Tagesbericht (Hinweise je Kampagne, seit #223) | Alert, Tagesbericht, Dashboard |
 
 ## Schlüssel, die Doppeltes verhindern
 

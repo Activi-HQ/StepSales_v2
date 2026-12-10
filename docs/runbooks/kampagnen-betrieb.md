@@ -79,6 +79,24 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 | Rabatt einer Aktion | Ab dem nächsten Aufruf von `create_offer` oder `kanaele_empfehlen`, auch in einem laufenden Gespräch | `agent-tools.ts`, „Offer: find actions“ Z. 349, „Channels: find actions“ Z. 1209 |
 | Leitfaden in einem laufenden Gespräch | Gar nicht mehr | ADR-0028 |
 
+### 1.5 Hinweise je Kampagne im Tagesbericht (#223)
+
+**Nur Quelltext, noch nicht in n8n** (README, „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“). Nach der Übernahme zeigt der Tagesbericht (Mo bis Fr, 07:30 Uhr) je laufender Kampagne Zustand, wählbare Leads und die Zahlen des Vortags. Für Kampagnen, die für echte Leads laufen, gibt es fünf Hinweise:
+
+| Hinweis | Bedeutung | Was tun |
+| --- | --- | --- |
+| Kampagne endet bald | `Ende` liegt in höchstens `Config.kampagne_ende_warn_tage` Tagen (Vorgabe 7) | `Ende` verlängern oder das Ende vorbereiten (Abschnitt 3.6) |
+| Aktion läuft aus | `Gültig bis` einer aktiven Aktion liegt in höchstens `Config.aktion_ende_warn_tage` Tagen (Vorgabe 7) | Aktion verlängern oder auslaufen lassen (Abschnitt 3.7). Nach dem Ende gibt es zu ihren Angeboten keine Follow-ups mehr (README, „Mail-Vorlagen und Follow-ups je Kampagne“, #231; ebenfalls nur Quelltext) |
+| Kampagne ohne wählbare Leads | Die Kampagne läuft, aber kein echter Lead ist wählbar | Leads nachladen oder die Kampagne pausieren |
+| Leitfaden fehlt | Die Kampagne läuft, aber es gibt keinen gültigen Leitfaden im Status `Aktiv`, oder ein Teil der wählbaren Leads hat keinen. Diese Leads wählt der Dispatcher nicht (Abschnitt 1.1) | Leitfaden nach Abschnitt 3.8 prüfen: Status, Pflichtfelder, Format von `Einwände`, `Version` |
+| Kampagne ungültig | Die Kampagne hat den Status `Aktiv`, aber eine Pflichtangabe fehlt oder ist ungültig: `Kampagnen-ID`, `Kampagne`, `Produkt` oder `Ziel` (Abschnitt 1.1, `campaignOk`). Der Dispatcher wählt keinen ihrer Leads. Im Bericht steht „läuft nicht (Angaben der Kampagne ungültig)“ | Die Angabe korrigieren, die die Meldung nennt: `Kampagnen-ID` aus Großbuchstaben, Ziffern und Unterstrich (3 bis 40 Zeichen), `Kampagne` höchstens 120 Zeichen, `Produkt` vorhanden und höchstens 600 Zeichen, `Ziel` höchstens 600 Zeichen |
+
+- Jeder Hinweis steht einmal im `Fehler-Log` und jeden Werktag im Bericht, solange er gilt. „Leitfaden fehlt“ und „Kampagne ungültig“ haben die Stufe `error` und kommen deshalb zusätzlich einmal über „Alert“. Die Stufen und die 7 Tage sind ein Vorschlag (README, „Offen“).
+- Ist der Anlass behoben, im `Fehler-Log` `Erledigt` setzen. Der Eintrag verschwindet nicht von selbst. Tritt derselbe Zustand später wieder auf und der alte Eintrag ist noch offen, kommt **kein** neuer Eintrag.
+- Der Hinweis kommt höchstens einen Werktag nach dem Ereignis, nicht sofort.
+- **Testbetrieb:** Ist `Config.test_mode` nicht `false` oder fehlt `Config.anzeigenummer`, steht im Bericht „Testbetrieb: gewählt werden nur Test-Leads“, und echte Leads sind als „im Testbetrieb nicht gewählt“ ausgewiesen. Den dritten Grund für den Testbetrieb, ein aktives Paket mit `Platzhalter`, prüft der Bericht nicht; ihn zeigt das Dashboard. Der Testbetrieb allein löst keinen Hinweis aus.
+- Nicht gemeldet wird: ein erreichtes `Tageslimit Anrufe`, Scraping-Limit und Kostendeckel (#217, #233).
+
 ## 2. Wer darf was
 
 | Regel | Quelle |
@@ -281,7 +299,7 @@ Der Quelltext und die Doku auf `main` beantworten diese Punkte nicht. Hier ist n
 7. **Aktionen gelten im Angebot auch bei pausierter Kampagne.** Gewollt?
 8. **Ein laufender Dispatcher-Lauf liest den Status der Kampagne nicht noch einmal,** nur `dial_enabled`. Reicht das?
 9. **Freigabe eines Leitfadens:** Reichen die Felder `Freigegeben am` und `Freigegeben von`, oder braucht der Wechsel auf `Aktiv` das Wort „bestätige“? `CHANGE-RULES.md` Regel 6 spricht nur vom Deploy.
-10. **Keine Meldung bei ungültigem Leitfaden:** Er wird still übergangen (README, „Kampagnen im Dispatcher“). Soll es eine Meldung geben?
+10. **Keine Meldung bei ungültigem Leitfaden:** Er wird still übergangen (README, „Kampagnen im Dispatcher“). Soll es eine Meldung geben? Stand #223 (Quelltext, noch nicht in n8n): Der Tagesbericht meldet „Leitfaden fehlt“, sobald eine laufende Kampagne oder ein Teil ihrer wählbaren Leads keinen gültigen Leitfaden hat (Abschnitt 1.5). Ungültige Angaben der Kampagne selbst meldet er als „Kampagne ungültig“. Offen bleibt, ob einmal je Werktag reicht.
 11. **Der Abruf prüft den Status der Kampagne nicht.** Soll eine Lead-Regel einer Kampagne im Status `Entwurf`, `Pausiert` oder `Beendet` weiter abgerufen werden?
 12. **Wer setzt `Beendet`, wenn `Ende` vorbei ist?** Kein Workflow schreibt in `Kampagnen`.
 
