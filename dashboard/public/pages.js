@@ -273,7 +273,7 @@ function renderBudget(b) {
     const [kind, icon, text] = ownOr(BUDGET_BADGE, i.level, BUDGET_BADGE.no_value);
     return el('tr', {}, [
       el('td', { text: ownOr(PROVIDER_NAME, i.provider, () => i.provider)() }),
-      el('td', { class: 'num', text: amount(i.used, i.unit) }),
+      el('td', { class: 'num', text: amount(i.used, i.unit) + (i.incomplete ? ` ${t('budget.incomplete')}` : '') }),
       el('td', { class: 'num', text: amount(i.budget, i.unit) }),
       el('td', { class: 'num', text: i.percent === null ? '–' : pct.format(i.percent / 100) }),
       el('td', {}, badge(kind, icon, text())),

@@ -1488,3 +1488,45 @@ def test_budget_month_window_starts_on_first_of_month(src: str) -> None:
     # Dienstag, 1. Dezember: der Vortag (30. November) gehört zum November.
     out = _month_window(src, "2026-11-29T23:00:00.000Z", "2026-11-30T23:00:00.000Z")
     assert (out["from"], out["month"]) == ("2026-10-31T23:00:00.000Z", "2026-11")
+
+
+def test_thousands_separator_is_rejected_not_read_as_decimal(src: str) -> None:
+    # „1.500“ hieße sonst 1,5 Credits Budget und ein 1000-fach falscher Alarm.
+    text = _budget_report(
+        src,
+        {"budget_theirstack_credits_monat": "1.500"},
+        Find_month_runs=[{"id": "r1", "Provider": "theirstack", "Credits verbraucht": 100}],
+    )
+    assert "TheirStack" not in text
+    text = _budget_report(
+        src,
+        {"budget_theirstack_credits_monat": "1500"},
+        Find_month_runs=[{"id": "r1", "Provider": "theirstack", "Credits verbraucht": 100}],
+    )
+    assert "TheirStack: 100 Credits von 1.500 Credits (6 %)" in text
+
+
+def test_stripe_needs_both_prices_and_missing_values_mark_lower_bound(src: str) -> None:
+    pay = [{"id": "p1", "Betrag erhalten": 1000}, {"id": "p2"}]
+    text = _budget_report(
+        src,
+        {"kosten_stripe_prozent": "1.5", "budget_stripe_eur_monat": "100"},
+        Find_month_payments=pay,
+    )
+    assert "⚪ Stripe: kein Wert" in text
+    text = _budget_report(
+        src,
+        {
+            "kosten_stripe_prozent": "1.5",
+            "kosten_stripe_fix_eur": "0",
+            "budget_stripe_eur_monat": "100",
+            "budget_apify_usd_monat": "19",
+        },
+        Find_month_payments=pay,
+        Find_month_runs=[
+            {"id": "r1", "Provider": "apify", "Kosten USD": 2},
+            {"id": "r2", "Provider": "apify"},
+        ],
+    )
+    assert "Stripe: 15,00 € von 100,00 € (15 %) · unvollständig" in text
+    assert "Apify: 2,00 USD von 19,00 USD (10 %) · unvollständig" in text

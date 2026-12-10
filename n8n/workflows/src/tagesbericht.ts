@@ -500,7 +500,8 @@ const pickGuide = (c, lead, test) => {
 if (campLines.length) { lines.push(''); campLines.forEach((l) => lines.push(l)); }
 // ---- #233: Kosten und Monatsbudget. Ohne Preis oder Budget in Config keine Zeile (Werte entscheidet Denis, #73 Punkt 8). ----
 // Gleiche Regeln wie dashboard/src/costs.ts: Dauer sekundengenau × Preis je Minute; Budget über alle Daten, auch Testdaten.
-const cnum = (v) => { const r = String(v == null ? '' : v).trim().replace(',', '.'); if (r === '') return null; const n = Number(r); return Number.isFinite(n) && n >= 0 ? n : null; };
+// Ohne Tausenderpunkt: „1.500“ (mehrdeutig) und Werte mit Punkt und Komma gelten als ungültig, „0.015“ bleibt gültig.
+const cnum = (v) => { const t0 = String(v == null ? '' : v).trim(); if (t0 === '' || /^[1-9][0-9]{0,2}([.][0-9]{3})+$/.test(t0) || (t0.includes('.') && t0.includes(','))) return null; const r = t0.replace(',', '.'); if (!/^[0-9]+([.][0-9]+)?$/.test(r)) return null; const n = Number(r); return Number.isFinite(n) ? n : null; };
 const rate = { livekit: cnum(cfg.kosten_livekit_usd_je_min), telephony: cnum(cfg.kosten_telefonie_usd_je_min), openai: cnum(cfg.kosten_openai_usd_je_min) };
 const usd = (v) => (Math.round(v * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' USD';
 const usd4 = (v) => (Math.round(v * 10000) / 10000).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + ' USD';
@@ -515,28 +516,32 @@ const steps = (() => { const p = String(cfg.budget_warnstufen_prozent || '').spl
 const monthSecs = minutesOf(rows('Find month calls')).reduce((a, b) => a + b, 0) / 60;
 const runs = rows('Find month runs');
 const ts = (r) => r['Provider'] === 'theirstack';
-const runSum = (list, field) => { if (!list.length) return 0; const k = list.map((r) => r[field]).filter((v) => v !== undefined && v !== null && v !== '').map(Number).filter(Number.isFinite); return k.length ? k.reduce((a, b) => a + b, 0) : null; };
+const has = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v));
+const runSum = (list, field) => { if (!list.length) return 0; const k = list.map((r) => r[field]).filter(has).map(Number); return k.length ? k.reduce((a, b) => a + b, 0) : null; };
+// Ein Datensatz ohne Wert macht die Summe zur Untergrenze.
+const gaps = (list, field) => list.some((r) => !has(r[field]));
 const stripePct = cnum(cfg.kosten_stripe_prozent);
 const stripeFix = cnum(cfg.kosten_stripe_fix_eur);
 const paidMonth = rows('Find month payments');
 const budgets = [
-  ['LiveKit', 'budget_livekit_usd_monat', 'USD', readable('Find month calls') ? (rate.livekit === null ? null : monthSecs * rate.livekit) : undefined, 'Config.kosten_livekit_usd_je_min fehlt'],
-  ['Telefonie', 'budget_telefonie_usd_monat', 'USD', readable('Find month calls') ? (rate.telephony === null ? null : monthSecs * rate.telephony) : undefined, 'Config.kosten_telefonie_usd_je_min fehlt'],
-  ['OpenAI', 'budget_openai_usd_monat', 'USD', readable('Find month calls') ? (rate.openai === null ? null : monthSecs * rate.openai) : undefined, 'Config.kosten_openai_usd_je_min fehlt'],
-  ['Apify', 'budget_apify_usd_monat', 'USD', readable('Find month runs') ? runSum(runs.filter((r) => !ts(r)), 'Kosten USD') : undefined, 'kein Lauf hat Kosten gespeichert'],
-  ['TheirStack', 'budget_theirstack_credits_monat', 'Credits', readable('Find month runs') ? runSum(runs.filter(ts), 'Credits verbraucht') : undefined, 'kein Lauf hat Credits gespeichert'],
-  ['Stripe', 'budget_stripe_eur_monat', 'EUR', readable('Find month payments') ? (stripePct === null && stripeFix === null ? null : paidMonth.reduce((a, pm) => a + (stripeFix || 0) + (Number(pm['Betrag erhalten']) || 0) * (stripePct || 0) / 100, 0)) : undefined, 'Config.kosten_stripe_* fehlt'],
+  ['LiveKit', 'budget_livekit_usd_monat', 'USD', readable('Find month calls') ? (rate.livekit === null ? null : monthSecs * rate.livekit) : undefined, 'Config.kosten_livekit_usd_je_min fehlt', false],
+  ['Telefonie', 'budget_telefonie_usd_monat', 'USD', readable('Find month calls') ? (rate.telephony === null ? null : monthSecs * rate.telephony) : undefined, 'Config.kosten_telefonie_usd_je_min fehlt', false],
+  ['OpenAI', 'budget_openai_usd_monat', 'USD', readable('Find month calls') ? (rate.openai === null ? null : monthSecs * rate.openai) : undefined, 'Config.kosten_openai_usd_je_min fehlt', false],
+  ['Apify', 'budget_apify_usd_monat', 'USD', readable('Find month runs') ? runSum(runs.filter((r) => !ts(r)), 'Kosten USD') : undefined, 'kein Lauf hat Kosten gespeichert', gaps(runs.filter((r) => !ts(r)), 'Kosten USD')],
+  ['TheirStack', 'budget_theirstack_credits_monat', 'Credits', readable('Find month runs') ? runSum(runs.filter(ts), 'Credits verbraucht') : undefined, 'kein Lauf hat Credits gespeichert', gaps(runs.filter(ts), 'Credits verbraucht')],
+  // Beide Stripe-Preise müssen eingetragen sein (auch 0 ist ein Wert).
+  ['Stripe', 'budget_stripe_eur_monat', 'EUR', readable('Find month payments') ? (stripePct === null || stripeFix === null ? null : paidMonth.reduce((a, pm) => a + stripeFix + (Number(pm['Betrag erhalten']) || 0) * stripePct / 100, 0)) : undefined, 'Config.kosten_stripe_prozent oder kosten_stripe_fix_eur fehlt', stripePct !== null && stripePct > 0 && gaps(paidMonth, 'Betrag erhalten')],
 ];
 const amt = (v, unit) => (unit === 'USD' ? usd(v) : unit === 'EUR' ? eur(v) : Math.round(v).toLocaleString('de-DE') + ' Credits');
 const budgetLines = [];
-budgets.forEach(([name, key, unit, used, missing]) => {
+budgets.forEach(([name, key, unit, used, missing, partial]) => {
   const limit = cnum(cfg[key]);
   if (limit === null || limit <= 0) return;
   if (used === undefined) { budgetLines.push('⚪ ' + name + ': Verbrauch nicht lesbar (Airtable)'); return; }
   if (used === null) { budgetLines.push('⚪ ' + name + ': kein Wert (' + missing + ') · Budget ' + amt(limit, unit)); return; }
   const pct = Math.floor((used / limit) * 100);
   const icon = pct >= 100 ? '🔴 ' : pct >= steps[1] ? '🟠 ' : pct >= steps[0] ? '🟡 ' : '';
-  budgetLines.push(icon + name + ': ' + amt(used, unit) + ' von ' + amt(limit, unit) + ' (' + pct + ' %)' + (pct >= 100 ? ' – Budget überschritten' : ''));
+  budgetLines.push(icon + name + ': ' + amt(used, unit) + ' von ' + amt(limit, unit) + ' (' + pct + ' %)' + (pct >= 100 ? ' – Budget überschritten' : '') + (partial ? ' · unvollständig (Datensatz ohne Wert), Untergrenze' : ''));
 });
 if (costLines.length || budgetLines.length) {
   lines.push('');

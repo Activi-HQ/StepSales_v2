@@ -19,6 +19,13 @@ test('Config-Zahl: leer, Text oder negativ = null; Komma geht', () => {
   assert.equal(configNumber('0,05'), 0.05);
   assert.equal(configNumber(' 12.5 '), 12.5);
   assert.equal(configNumber('0'), 0);
+  // Tausenderpunkt ist mehrdeutig („1.500“ = 1500 oder 1,5?): ungültig statt 1000-fach zu klein.
+  assert.equal(configNumber('1.500'), null);
+  assert.equal(configNumber('12.345.678'), null);
+  assert.equal(configNumber('1.500,00'), null);
+  assert.equal(configNumber('0.015'), 0.015);
+  assert.equal(configNumber('1500'), 1500);
+  assert.equal(configNumber('1.5'), 1.5);
 });
 
 test('Warnstufen: Vorgabe 60 und 85 aus dem Ticket, ungültige Angaben fallen auf die Vorgabe zurück', () => {
@@ -130,4 +137,29 @@ test('Alle Kosten-Schlüssel stehen in airtable/schema.md', async () => {
   const { readFileSync } = await import('node:fs');
   const schema = readFileSync(new URL('../../airtable/schema.md', import.meta.url), 'utf-8');
   for (const key of COST_CONFIG_KEYS) assert.match(schema, new RegExp(`\\| ${key} \\|`), key);
+});
+
+test('Budget: Stripe nur mit beiden Preisen; Zahlung ohne Betrag und Lauf ohne Kosten machen die Summe unvollständig', () => {
+  const base = { calls: [], now: NOW, timezone: TZ, partial: false };
+  const paidAt = '2026-12-05T10:00:00.000Z';
+  const onlyPercent = buildBudget({ ...base, config: { [RATE_KEYS.stripePercent]: '1.5', [BUDGET_KEYS.stripe]: '100' }, runs: [],
+    payments: [{ status: 'paid', received: 1000, hasReceived: true, paidAt }] });
+  assert.equal(onlyPercent.items.find((i) => i.provider === 'stripe')?.used, null);
+
+  const b = buildBudget({
+    ...base,
+    config: { [RATE_KEYS.stripePercent]: '1.5', [RATE_KEYS.stripeFix]: '0', [BUDGET_KEYS.stripe]: '100', [BUDGET_KEYS.apify]: '19' },
+    runs: [
+      { provider: 'apify', started: paidAt, costUsd: 2, creditsUsed: null },
+      { provider: 'apify', started: paidAt, costUsd: null, creditsUsed: null },
+    ],
+    payments: [
+      { status: 'paid', received: 1000, hasReceived: true, paidAt },
+      { status: 'paid', received: 0, hasReceived: false, paidAt },
+    ],
+  });
+  const by = Object.fromEntries(b.items.map((i) => [i.provider, i]));
+  assert.deepEqual([by.stripe.used, by.stripe.incomplete], [15, true]);
+  assert.deepEqual([by.apify.used, by.apify.incomplete], [2, true]);
+  assert.equal(by.theirstack.incomplete, false);
 });

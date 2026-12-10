@@ -552,8 +552,8 @@ test('Kampagnen: Kosten je Anruf und je Lead (#233), Budget über alle Daten', (
     extra({
       calls: [call({ durationSec: 120 }), call({ durationSec: 60, test: true }), call({ durationSec: null })],
       runs: [
-        { id: next('RUN'), provider: 'theirstack', started: iso(-60), costUsd: null, creditsUsed: 100, campaign: K1, test: false },
-        { id: next('RUN'), provider: 'theirstack', started: iso(-90), costUsd: null, creditsUsed: 50, campaign: K1, test: true },
+        run({ started: iso(-60), creditsUsed: 100 }),
+        run({ started: iso(-90), creditsUsed: 50, test: true }),
       ],
     }),
     NOW, 'real',

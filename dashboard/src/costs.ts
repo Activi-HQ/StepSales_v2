@@ -50,9 +50,14 @@ const PROVIDERS: { provider: Provider; unit: 'USD' | 'EUR' | 'credits'; source: 
 
 const round = (v: number, digits = 2): number => Math.round(v * 10 ** digits) / 10 ** digits;
 
-/** Zahl ≥ 0 aus Config; leer, keine Zahl oder negativ = null. Komma als Dezimaltrenner ist erlaubt. */
+/**
+ * Zahl ≥ 0 aus Config; leer, keine Zahl oder negativ = null. Punkt oder Komma als Dezimaltrenner, ohne Tausenderpunkt.
+ * Mehrdeutig und deshalb null: „1.500“ (Tausenderpunkt oder 1,5?) und alles mit Punkt und Komma. „0.015“ bleibt gültig.
+ */
 export function configNumber(value: string | undefined): number | null {
-  const raw = (value ?? '').trim().replace(',', '.');
+  const trimmed = (value ?? '').trim();
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(trimmed) || (trimmed.includes('.') && trimmed.includes(','))) return null;
+  const raw = trimmed.replace(',', '.');
   if (!raw || !/^\d+(\.\d+)?$/.test(raw)) return null;
   const n = Number(raw);
   return Number.isFinite(n) ? n : null;
@@ -153,6 +158,8 @@ export interface BudgetItem {
   /** Anteil am Budget in Prozent, ganze Zahl abgerundet. */
   percent: number | null;
   level: BudgetLevel;
+  /** Mindestens ein Datensatz des Monats hat den Wert nicht (Lauf ohne Kosten, Zahlung ohne Betrag): used ist eine Untergrenze. */
+  incomplete: boolean;
 }
 
 export interface Budget {
@@ -182,8 +189,9 @@ export interface BudgetInput {
   partial: boolean;
 }
 
-/** Kein Lauf im Monat = 0 verbraucht; Läufe ohne gespeicherten Wert = null (nie still 0). */
+/** Kein Lauf im Monat = 0 verbraucht; nur Läufe ohne gespeicherten Wert = null (nie still 0). */
 const runTotal = (values: (number | null)[]): number | null => (values.length ? sumKnown(values) : 0);
+const someMissing = (values: (number | null)[]): boolean => values.some((v) => v === null);
 
 /** Verbrauch je Anbieter im laufenden Kalendermonat, alle Daten (auch Testdaten). */
 export function buildBudget(input: BudgetInput): Budget {
@@ -197,15 +205,25 @@ export function buildBudget(input: BudgetInput): Budget {
   const calls = callCosts(input.calls.filter((c) => inMonth(c.start)), rates);
   const runs = input.runs.filter((r) => inMonth(r.started));
   const paid = input.payments.filter((p) => p.status === 'paid' && inMonth(p.paidAt));
-  const stripe = rates.stripePercent === null && rates.stripeFix === null
+  // Beide Stripe-Preise müssen eingetragen sein (auch 0 ist ein Wert); einer allein ergibt keine Zahl.
+  const stripe = rates.stripePercent === null || rates.stripeFix === null
     ? null
     : round(paid.reduce((s, p) => s + (rates.stripeFix ?? 0) + ((p.hasReceived ? p.received : 0) * (rates.stripePercent ?? 0)) / 100, 0), 2);
+  const apifyValues = runs.filter((r) => !isTheirStack(r)).map((r) => r.costUsd);
+  const creditValues = runs.filter(isTheirStack).map((r) => r.creditsUsed);
+  const incomplete: Record<Provider, boolean> = {
+    livekit: false, telephony: false, openai: false,
+    apify: someMissing(apifyValues),
+    theirstack: someMissing(creditValues),
+    // Ohne „Betrag erhalten“ fehlt der Prozentanteil der Gebühr.
+    stripe: stripe !== null && (rates.stripePercent ?? 0) > 0 && paid.some((p) => !p.hasReceived),
+  };
   const used: Record<Provider, number | null> = {
     livekit: calls.livekitUsd,
     telephony: calls.telephonyUsd,
     openai: calls.openaiUsd,
-    apify: runTotal(runs.filter((r) => !isTheirStack(r)).map((r) => r.costUsd)),
-    theirstack: runTotal(runs.filter(isTheirStack).map((r) => r.creditsUsed)),
+    apify: runTotal(apifyValues),
+    theirstack: runTotal(creditValues),
     stripe,
   };
   const thresholds = parseThresholds(input.config[THRESHOLD_KEY]);
@@ -216,7 +234,7 @@ export function buildBudget(input: BudgetInput): Budget {
     items: PROVIDERS.map(({ provider, unit, source }) => {
       const budget = configNumber(input.config[BUDGET_KEYS[provider]]);
       const value = used[provider] === null ? null : round(used[provider] as number, 2);
-      return { provider, unit, source, used: value, budget, ...budgetLevel(value, budget, thresholds) };
+      return { provider, unit, source, used: value, budget, ...budgetLevel(value, budget, thresholds), incomplete: value !== null && incomplete[provider] };
     }),
   };
 }

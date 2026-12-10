@@ -34,7 +34,7 @@ Die Rechnung steht zweimal, mit denselben Regeln: `dashboard/src/costs.ts` (Test
 - Monat = Kalendermonat in `Config.timezone` (Dashboard) bzw. Europe/Berlin (Tagesbericht). Das Dashboard zählt bis jetzt, der Tagesbericht bis zum Ende seines Zeitraums (Vortag).
 - Das Budget zählt **alle Daten, auch Testdaten**: Kosten entstehen auch im Test. Die Karten je Kampagne folgen dagegen dem Filter Alle, Echtdaten, Testdaten.
 - Stufen aus `Config.budget_warnstufen_prozent`, Vorgabe `60,85`. Unter der ersten Stufe: keine Markierung; ab der ersten 🟡, ab der zweiten 🟠, ab 100 % 🔴.
-- Kein Lauf im Monat ergibt 0 (Apify, TheirStack). Läufe ohne gespeicherten Wert ergeben „kein Wert“, nie 0.
+- Kein Lauf im Monat ergibt 0 (Apify, TheirStack). Nur Läufe ohne gespeicherten Wert ergeben „kein Wert“, nie 0. Fehlt der Wert nur bei einem Teil der Läufe (oder bei einer bezahlten Zahlung `Betrag erhalten`), steht der Verbrauch mit „unvollständig, Untergrenze“.
 
 ### Wo die Warnung erscheint
 
@@ -45,7 +45,7 @@ Die Rechnung steht zweimal, mit denselben Regeln: `dashboard/src/costs.ts` (Test
 
 1. Preise auf den offiziellen Preisseiten lesen, Datum notieren.
 2. Werte im Issue nennen; „bestätige“ von Denis abwarten (Schreiben in Produktions-Airtable, AGENTS.md §4).
-3. Schlüssel in `Config` anlegen: Zahl mit Punkt oder Komma, ohne Einheit. USD für die drei Minutenpreise und die Budgets LiveKit, Telefonie, OpenAI, Apify; Euro für Stripe; Credits für TheirStack.
+3. Schlüssel in `Config` anlegen: Zahl mit Punkt oder Komma als Dezimaltrenner, ohne Einheit und **ohne Tausenderpunkt** („1.500“ gilt als ungültig, `1500` schreiben). Für Stripe beide Werte eintragen, eine fehlende feste Gebühr als `0`. USD für die drei Minutenpreise und die Budgets LiveKit, Telefonie, OpenAI, Apify; Euro für Stripe; Credits für TheirStack.
 4. `airtable/schema.md`, Abschnitt „Config-Schlüssel“: Wert und Datum eintragen.
 
 ## Kontrolle danach
