@@ -22,6 +22,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Alert | `0ClyhKXnoYzqQi3D` (angelegt 2026-12-02, **aktiv seit 2026-12-03**) | Cron `*/10 * * * *` | Fehler sammeln (Fehler-Log error/critical, Kill-Switch-AUTO-STOP, Gmail-Fehler, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log, eine Nachricht per E-Mail und Telegram (HTML-sicher), danach „Alert gesendet“; Quelle `src/alert.ts` (#64) | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“ (Bot @Verena_StepSales_bot, Gruppe „StepSales Telegram“, `Config.telegram_chat_id`); **Gmail-Credential fehlt** → Mail-Zweig scheitert, Telegram läuft. Getestet 2026-12-02 (Ausführungen 116652, 116657) |
 | StepSales – Tagesbericht | `V3McugqZJLzPvk3I` (angelegt 2026-12-03, **aktiv seit 2026-12-03**, Zeitzone Europe/Berlin) | Cron `30 7 * * 1-5` | Kennzahlen des Vortags (montags Fr–So) aus Airtable: Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler; Testdaten getrennt gezählt; per Telegram (HTML-sicher) und E-Mail. Liest nur. Quelle `src/tagesbericht.ts` (#64) | Credentials wie Alert („StepSales Airtable“, „StepSales Alerts (Telegram)“, Gmail fehlt). Getestet 2026-12-03 (Ausführung 120323): Zeitraumformeln gegen Airtable geprüft, Bericht kam in der Telegram-Gruppe an |
 | StepSales – Löschfrist Leads | `uacEgAhxJw4RBGwt` (angelegt 2026-12-08, **inaktiv**, Zeitzone Europe/Berlin) | Cron `15 3 * * *` | Leads ohne Zahlung/Abschluss nach `loeschfrist_nicht_kunde_monate` (Standard 60): Personendaten leeren, Firma bleibt, DNC behält Telefon; ohne `loeschung_aktiv=true` nur Probelauf. Fehler-Log-Zeile je Lauf. Quelle `src/loeschfrist.ts` (ADR-0026). Quelltext seit #257 weiter als n8n: leert vorher `TheirStack Datensatz` und `Hiring-Team (TheirStack)` der verknüpften Anzeige, ohne deren Inhalt zu lesen (Abschnitt „Löschfrist erfasst die TheirStack-Felder“) | Credential „StepSales Airtable“. Config-Zeilen und Workflow am 2026-12-08 angelegt („bestätige“ Adel): Frist 60, ab `letzter_kontakt`, `loeschung_aktiv=false`. Probelauf (Ausführung 144831): 58 Leads gelesen, 0 fällig, Fehler-Log-Zeile geschrieben |
+| StepSales – Vorschlag umsetzen | *(nicht in n8n; nur Quelltext seit 2026-12-10)* | Cron `20 8-18 * * 1-5`; manuell | Angenommene Vorschläge aus `Suchbegriff-Vorschläge` in `Lead-Regeln.Suchbegriffe` der einen verknüpften Regel aufnehmen oder streichen, dann `umgesetzt`; offene Vorschläge nach `Verfällt am` → `verfallen`. Ohne `suchbegriffe_automatik_aktiv=true` nur Probelauf. Quelle `src/vorschlag-umsetzen.ts` (#205, ADR-0031; Abschnitt „Nur Quelltext: Vorschlag umsetzen“) | Europe/Berlin; Credential „StepSales Airtable“; **kein** Error-Workflow „Fehler-Stopp“ (der würde das Wählen stoppen) |
 | StepSales – Nach Zahlung | `WTifjEUpn48261mn` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Cron `*/10 * * * *`; Formular `/form/stepsales-angaben?token=…` | Zahlung `paid` → Einreichung + Lead `onboarding_pending`, Formular-Link per Mail (`post_sale_request`), Erinnerung nach `onboarding_reminder_days` (3), Fehler-Log-Warnung nach `onboarding_warn_days` (7); Formular-Fragen aus der Abfrageliste, Antworten/Dateien in „Einreichungen“, Telegram-Aufgabe ans Team; Status „veröffentlicht“ (von Hand) → Mail `published_confirmation` + Lead `fulfilled`. Quelle `src/nach-zahlung.ts` (#62) | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“; in „Mail senden“ als Aufrufer erlaubt (callerIds). Getestet 2026-12-03: Formular + Telegram (120383), Planer (120381, 120388); Mail scheitert noch in „Mail senden“ (Gmail fehlt; Lina-Credential seit 2026-12-08 ersetzt). Platzhalter-Fragen blockieren echte Kunden (#72) |
 | StepSales – Zahlung | `w3giwJuK4l2xNV4D` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Sub-Workflow „Create invoice“; Webhook `POST /webhook/stepsales-stripe` (Echtheit per Event-Abfrage bei Stripe); Cron `30 8 * * 1-5` | Stripe-Rechnung mit Zahlungsziel und Bezahlseite, einziger Weg zu `paid`, täglicher Abgleich ([Vertrag](../../docs/contracts/zahlung.md)), Quelle `src/zahlung.ts` | Credentials „StepSales Airtable“, „StepSales Stripe Test“ (Testmodus); keine Server-Variablen nötig; Test: [Runbook](../../docs/runbooks/stripe-test.md). PDF in A4 (#134) seit 2026-12-05 auch in n8n („Invoice: prepare“). Versand durch Stripe (ADR-0024) noch nicht gebaut (#144) |
 | StepSales – Inbound | `jkSywgFAkTd5nmuJ` | Webhook `POST /webhook/stepsales-inbound` (Header-Auth, gleiches Secret wie Agent-Tools) | Anrufer zuordnen: `lookup_caller`, `link_inbound_call`, `create_inbound_lead` ([Vertrag](../../docs/contracts/inbound-webhook.md)), Quelle `src/inbound.ts` | **aktiv**, alle Airtable-Nodes auf „StepSales Airtable“ (gelesen 2026-12-07); kein Error-Workflow, kein Timeout gesetzt |
@@ -985,6 +986,56 @@ Mögliche Abhilfen, nicht gebaut, Entscheidung des Owners: für diesen Workflow 
 
 **Schritte, jeder mit eigenem „bestätige“:** Workflow in n8n auf diesen Stand bringen und mit `main` vergleichen; Probelauf lesen. Vor dem Einschalten mit einer fiktiven Testanzeige (`Quell-ID` `ts-…`, `Testdaten`) prüfen: nur Anhang gefüllt → der Probelauf zählt sie; nur Hiring-Team gefüllt → zählt sie; beide leer → zählt sie nicht; und in der Ausführung von „Find ads“ stehen nur `id` und `Leads`. Das Einschalten (`loeschung_aktiv = true`) ist Löschen von Daten und bleibt eine eigene Freigabe.
 
+## Nur Quelltext: Vorschlag umsetzen (2026-12-10, #205 Schritt 3)
+
+**Nur Quelltext. Den Workflow gibt es nicht in n8n; in Airtable ist dafür nichts angelegt oder geändert.** Entscheidung: [ADR-0031](../../docs/adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md). Betrieb: [Runbook](../../docs/runbooks/suchbegriffe-vorschlaege.md).
+
+`src/vorschlag-umsetzen.ts` – „StepSales – Vorschlag umsetzen“, von Hand geschrieben (kein Generator), 15 Nodes und zwei Auslöser.
+
+| Node | Aufgabe |
+| --- | --- |
+| „Find open proposals“ | Vorschläge mit `angenommen`, `vorgeschlagen` oder `abgelehnt` ohne `Entschieden am`. Kein Treffer: Der Lauf endet hier nach einem Airtable-Aufruf |
+| „Load config“, „Find applied proposals“, „Find rules“ | Einstellungen, umgesetzte Vorschläge mit Zeitpunkt (Grenze je Monat), alle Lead-Regeln mit `Regel` und `Suchbegriffe` |
+| „Plan changes“ | Entscheidet je Vorschlag und baut die zwei Änderungslisten und die Zeile fürs Fehler-Log |
+| „Re-read rules“, „Verify rules unchanged“ | Nur wenn eine Regel geändert werden soll: Regeln direkt vor dem Schreiben noch einmal lesen. Stehen in einer davon nicht mehr die Begriffe, mit denen geplant wurde, endet der Lauf als Fehler, bevor etwas geschrieben ist |
+| „Update rule terms“ | Schreibt je Regel nur `Suchbegriffe` |
+| „Update proposals“ | `Status`, `Entschieden am`, `Umgesetzt am`, `Notiz`; ohne typecast, damit kein neuer Auswahlwert entsteht |
+| „Build log entry“, „Log run“ | Eine Zeile im `Fehler-Log`, nur wenn etwas geschehen ist |
+
+**Was „Plan changes“ je Vorschlag tut** (Regeln 30 bis 33 in [`airtable/schema.md`](../../airtable/schema.md)):
+
+| Fall | Ergebnis |
+| --- | --- |
+| `angenommen`, `aufnehmen`, Begriff fehlt in der Regel | Begriff als neue letzte Zeile; `umgesetzt`, `Umgesetzt am` |
+| `angenommen`, `streichen`, Begriff steht in der Regel | alle Zeilen mit diesem Begriff entfernt (Groß- und Kleinschreibung egal); `umgesetzt`, `Umgesetzt am` |
+| Begriff steht schon da (aufnehmen) oder fehlt (streichen) | Regel bleibt; `umgesetzt` ohne `Umgesetzt am`, Zeile in `Notiz`; zählt nicht für die Grenze je Monat |
+| Regel ohne eigene Begriffe; letzter Begriff der Regel; Regel voll; Begriff leer, mit Komma oder über 80 Zeichen; `Art` unbekannt; keine, mehrere oder eine unbekannte Regel; aufnehmen und streichen desselben Begriffs im selben Lauf | Regel bleibt; Vorschlag bleibt `angenommen`; einmal eine Zeile `[Automatik] nicht umgesetzt (…)` in `Notiz` und eine Zeile mit Stufe `error` im `Fehler-Log` (der Alert meldet sie) |
+| Grenze je Monat erreicht | Vorschlag bleibt `angenommen` und wird im nächsten Monat umgesetzt; einmal eine Zeile `[Automatik] wartet (…)` und eine Meldung |
+| `vorgeschlagen`, `Verfällt am` liegt vor heute | `verfallen` |
+| `vorgeschlagen`, `Verfällt am` fehlt | bleibt offen; einmal eine Zeile `[Automatik] verfällt nicht (frist_fehlt)` und eine Meldung |
+| `abgelehnt` ohne `Entschieden am` | nur `Entschieden am` |
+
+- Die übrigen Zeilen einer Regel bleiben in ihrer Reihenfolge und Schreibweise; nur Leerzeichen am Rand und leere Zeilen fallen beim Schreiben weg.
+- Reihenfolge: erst die Prüfung „Verify rules unchanged“, dann „Update rule terms“, dann „Update proposals“. Scheitert das Schreiben der Regel, bleibt der Vorschlag `angenommen` und der nächste Lauf versucht es erneut.
+- **Probelauf (Standard):** Ohne `suchbegriffe_automatik_aktiv = true` bleiben beide Änderungslisten leer. Der Lauf schreibt dann höchstens eine Zeile je Tag ins `Fehler-Log` (Stufe `info`), was er tun würde.
+- Airtable-Aufrufe: 1 je Lauf ohne offene Vorschläge, sonst 4 Lesezugriffe und die Änderungen, dazu ein Lesezugriff je Lauf, der eine Regel ändert. Bei 11 Läufen an Werktagen sind das 242 Lesezugriffe im Monat ohne offene Vorschläge (11 × 22 × 1) und höchstens 968, wenn an jedem Arbeitstag Vorschläge warten (11 × 22 × 4). Gezählt in `agent/tests/airtable_calls.py`; in den Summen von [`docs/runbooks/airtable-api-verbrauch.md`](../../docs/runbooks/airtable-api-verbrauch.md) ist der Workflow noch nicht enthalten (dort unter „Offen“).
+- Tests: `agent/tests/test_n8n_vorschlag_umsetzen.py` (64 Fälle, nur fiktive Daten): „Plan changes“ in allen Fällen der Tabelle, „Verify rules unchanged“, Tabellen-IDs, Feldnamen und Auswahlwerte gegen `airtable/schema.json`, Schreibzugriffe nur auf Regeln, Vorschläge und Fehler-Log.
+- Der Aufbau (18 Nodes mit Notiz, Verbindungen, Parameter) wurde am 2026-12-10 mit `validate_workflow` von n8n geprüft, dabei mit verkürztem Code in „Plan changes“ und verkürzter Notiz. Dabei wird nichts angelegt. Das Vergleichsskript des Repos (`scripts/compare_export.mjs --source-only`) liest aus dem Quelltext 17 Nodes und 18 Verbindungen, ohne Warnung.
+
+**Nicht geprüft**
+
+- Kein Lauf gegen Airtable: ob der Airtable-Node bei „Update proposals“ je Item nur die mitgegebenen Felder schreibt (so nutzt ihn „Löschfrist Leads“ für die Leads) und ob Airtable die Zeitpunkte ohne typecast annimmt.
+- Ob der Zeitplan in der Zeitzone des Workflows läuft, zeigt sich erst nach der Übernahme (Einstellung Europe/Berlin setzen).
+
+**Grenzen**
+
+- **Zwei Läufe zugleich oder eine Änderung von Hand während eines Laufs** (Befund der Graphify-Prüfung am PR #309): Jeder Lauf schreibt die ganze Liste einer Regel. „Verify rules unchanged“ liest die Regel deshalb direkt vor dem Schreiben noch einmal und bricht ab, wenn sie sich seit dem Planen geändert hat. Das verkleinert das Zeitfenster von der Dauer des Laufs auf den Moment zwischen dieser Prüfung und dem Schreiben; ganz schließen lässt es sich nicht, weil Airtable kein bedingtes Schreiben kennt. In diesem Rest kann ein Begriff verloren gehen, obwohl sein Vorschlag auf `umgesetzt` steht. Deshalb den Workflow nicht von Hand starten, während ein Lauf läuft.
+- Ein fehlgeschlagener Lauf steht nur in den Ausführungen von n8n. „Fehler-Stopp“ darf hier nicht Error-Workflow sein: Er schaltet `dial_enabled` aus. Der nächste Lauf holt alles nach.
+- Wird ein Vorschlag aus demselben Grund ein zweites Mal nicht umgesetzt, gibt es keine zweite Meldung (die Zeile steht schon in `Notiz`).
+- Der Abruf über Apify liest die Suchbegriffe bis #217 aus dem Repo; eine umgesetzte Änderung wirkt nur auf Abrufe, die `Lead-Regeln.Suchbegriffe` lesen (TheirStack, #254).
+
+**Schritte, jeder mit eigenem „bestätige“:** die drei `Config`-Schlüssel anlegen (Schalter leer oder `false`) und den Workflow in n8n anlegen (inaktiv, Credential „StepSales Airtable“, Zeitzone Europe/Berlin, kein Error-Workflow); Probelauf mit einem Testvorschlag lesen; Schalter auf `true`; Workflow veröffentlichen.
+
 ## Quelltext weiter als n8n: TheirStack-Adapter in `lead-core` (2026-12-10, #253)
 
 **Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.1`, in n8n laufen „Lead-Quellen“, „Leads aus Firmen“ und „Anzeigentext nachtragen“ weiter mit `2026-12-06.1`. Die Übernahme braucht ein eigenes „bestätige“. Einen Workflow, der TheirStack abruft, gibt es noch nicht (#254).
@@ -1070,6 +1121,9 @@ Ursprünglicher Stand des Quelltexts: Die Felder `Angebote.Kanäle` und `Angebot
 | `sperrtage` | nein | Tage ohne Anrufe, `YYYY-MM-DD,YYYY-MM-DD` (z. B. Feiertage) |
 | `max_parallel_hard_limit` | nein | Obergrenze für `max_parallel_calls`, Standard 3, im Code nie über 20 (#59, ADR-0020) |
 | `alarm_email` | nein | Empfänger der Fehler-Stopp-Mail; sonst `absender_adresse` |
+| `suchbegriffe_automatik_aktiv` | nein | Nur `true` lässt „Vorschlag umsetzen“ schreiben; sonst Probelauf (#205). Am 2026-12-10 nicht angelegt |
+| `suchbegriffe_max_aenderungen_monat` | nein | Standard 8 (1–50): Änderungen an Suchbegriffen je Kalendermonat. Am 2026-12-10 nicht angelegt |
+| `suchbegriffe_max_je_regel` | nein | Standard 50 (1–200): verschiedene Suchbegriffe je Lead-Regel. Am 2026-12-10 nicht angelegt |
 
 ## Aktivierung (erst nach „bestätige“, Stufe 4)
 
