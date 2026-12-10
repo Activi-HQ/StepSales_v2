@@ -801,6 +801,12 @@ TS_AGGREGATOR = "https://jobs.sammelportal.example.com/anzeige/TEST-1"
         # Mehr als 64 Zeichen vor dem @ sind keine Adresse; auch dann wird nichts verkürzt.
         ("x" * 70 + "@test.example.com", []),
         ("x" * 64 + "@test.example.com", ["x" * 64 + "@test.example.com"]),
+        # Rechts endet die Adresse mit dem letzten Buchstaben ihrer Endung (eine Endung hat nur
+        # Buchstaben). Was ohne Leerzeichen folgt, gehört zum Text. Bewusst so (Graphify, PR #344,
+        # 3. Prüfung): Eine Grenze nach rechts würde diese Adressen ganz verwerfen.
+        ("Mail an max@test-firma.example.com-Team", ["max@test-firma.example.com"]),
+        ("Bewerbung: jobs@test-firma.example.com_2026", ["jobs@test-firma.example.com"]),
+        ("Kontakt (jobs@test-firma.example.com)/Telefon", ["jobs@test-firma.example.com"]),
     ],
 )
 def test_emails_in_text(text: str, emails: list[str]) -> None:
@@ -953,6 +959,37 @@ def test_strip_html_other_tags_starting_like_script_or_style_stay() -> None:
 def test_strip_html_cuts_at_the_right_place_after_special_letters(html: str, expected: str) -> None:
     """Graphify (PR #344, zweite Prüfung)."""
     assert call(f"stripHtml({js(html)})") == expected
+
+
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        ("Kontakt: personal&#64;test.example.com", "Kontakt: personal@test.example.com"),
+        ("Kontakt: personal&#x40;test.example.com", "Kontakt: personal@test.example.com"),
+        ("Kontakt: personal&#X40;test.example.com", "Kontakt: personal@test.example.com"),
+        ("Tel. &#43;49 221 0000001", "Tel. +49 221 0000001"),
+        ("K&#246;ln &#38; Bonn", "Köln & Bonn"),
+        # doppelt kodiert: der Text zeigt „&#64;“, also bleibt es so stehen
+        ("Schreibweise: &amp;#64;", "Schreibweise: &#64;"),
+        # keine gültigen Zeichen: unverändert
+        ("a&#0;b &#xD800; &#99999999; &#; &#x;", "a&#0;b &#xD800; &#99999999; &#; &#x;"),
+        # ein kodiertes „<“ ist sichtbarer Text und wird nicht als Tag gelesen
+        ("&#60;script&#62;sichtbar&#60;/script&#62;", "<script>sichtbar</script>"),
+    ],
+)
+def test_strip_html_decodes_numeric_character_references(html: str, expected: str) -> None:
+    """Graphify (PR #344, 3. Prüfung): kodierte Zeichen sind sichtbarer Text der Anzeige."""
+    assert call(f"stripHtml({js(html)})") == expected
+
+
+def test_theirstack_email_with_encoded_at_sign_is_read() -> None:
+    html = (
+        "<p>Wir suchen für unser Team in Köln einen Buchhalter.</p>"
+        "<p>Kontakt: personal&#64;test-mueller.example.com</p>"
+    )
+    p = ts_posting(ts_item(description=html))["posting"]
+    assert p["contact_email"] == "personal@test-mueller.example.com"
+    assert p["company_email_domain"] == "test-mueller.example.com"
 
 
 def test_theirstack_email_in_hidden_html_is_never_the_contact() -> None:

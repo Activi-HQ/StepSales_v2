@@ -606,8 +606,19 @@ function dropHiddenBlocks(html) {
   return out + s.slice(from);
 }
 
+// Character references the reader sees as plain characters: &nbsp;, &amp; and numeric ones such as
+// "&#64;" for "@" (Graphify, PR #344). One pass, after the tags are gone: a decoded "<" stays text,
+// and "&amp;#64;" stays "&#64;". Invalid numbers are left as they are.
+function decodeCharRefs(text) {
+  return text.replace(/&(?:(nbsp|amp)|#(x[0-9a-f]{1,6}|[0-9]{1,7}));/gi, (m, named, num) => {
+    if (named) return named === 'nbsp' ? ' ' : (named === 'amp' ? '&' : m);
+    const n = /^x/i.test(num) ? parseInt(num.slice(1), 16) : parseInt(num, 10);
+    return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : m;
+  });
+}
+
 function stripHtml(html) {
-  return dropHiddenBlocks(html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|li|div|h\\d)>/gi, '\\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  return decodeCharRefs(dropHiddenBlocks(html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|li|div|h\\d)>/gi, '\\n').replace(/<[^>]+>/g, ' '));
 }
 
 function phonesInText(text) {
@@ -617,8 +628,10 @@ function phonesInText(text) {
 // #306: e-mail addresses printed in the ad text, lower case, in order of appearance, each once.
 // File names like "logo@2x.png" are not addresses.
 // The part before the @ may carry letters of any script ("müller@…") and has at most 64 characters;
-// it must not continue to the left, so an address is never stored shortened. The length limits and
-// the look-behind also keep the search linear on long text without spaces (Graphify, PR #344).
+// it must not continue to the left, so an address is never stored shortened there. On the right the
+// address ends with the last letter of its ending (an ending has letters only): "max@firma.de-Team"
+// gives "max@firma.de". A boundary on the right would drop such addresses altogether. The length
+// limits and the look-behind also keep the search linear on long text without spaces (Graphify, PR #344).
 const EMAIL_IN_TEXT = /(?<![\\p{L}\\p{N}._%+-])[\\p{L}\\p{N}][\\p{L}\\p{N}._%+-]{0,63}@(?:[\\p{L}\\p{N}-]{1,63}\\.)+[a-z]{2,24}/giu;
 const EMAIL_FILE_ENDING = /\\.(png|jpe?g|gif|svg|webp|bmp|ico|pdf)$/;
 // Addresses that take no offer: automatic senders and the data protection contact.
