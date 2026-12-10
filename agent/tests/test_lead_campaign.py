@@ -141,3 +141,11 @@ def test_existing_test_lead_gets_test_campaign() -> None:
     assert r["update"][0]["Kampagne"] == ["recKA"]
     r = build([firma()], [ad()], [existing()], [camp("recKA", Status="Test")], [rule("recKA")])
     assert "Kampagne" not in r["update"][0]
+
+
+def test_real_firm_matched_to_test_lead_by_phone_is_not_test() -> None:
+    """Graphify (PR #276): Treffer nur über Telefon macht eine echte Firma nicht zu Testdaten."""
+    lead = {"id": "recL9", "Telefon": "+49300000001", "Testdaten": True}
+    firm = firma(**{"Firmen-Schlüssel": "anders"})
+    r = build([firm], [ad()], [lead], [camp("recKA", Status="Test")], [rule("recKA")])
+    assert r["update"][0]["id"] == "recL9" and "Kampagne" not in r["update"][0]

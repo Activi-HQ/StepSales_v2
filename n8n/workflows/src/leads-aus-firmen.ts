@@ -728,8 +728,9 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const elig = evaluateEligibility(lead, company, ps, signals, { now });
     if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
     const score = scoreLead(signals, ps);
-    // Testdaten an Firma, Anzeige oder am bekannten Lead (Graphify, PR #270)
-    const test = f['Testdaten'] === true || ps.some((p) => p.test) || ex['Testdaten'] === true;
+    // Testdaten an Firma, Anzeige oder am Lead, der fest mit dieser Firma verknüpft ist (Graphify, PR #270).
+    // Nicht bei Treffer nur über Telefon/Firmen-Schlüssel: sonst käme eine echte Firma in eine Test-Kampagne (PR #276).
+    const test = f['Testdaten'] === true || ps.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
     // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
     const kept = arr(ex['Kampagne'])[0] || '';
     const campaign = kept || pickCampaign(opts && opts.campaigns, opts && opts.leadRules, ps, test, now);
