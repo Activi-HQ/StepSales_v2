@@ -236,11 +236,11 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | max_call_seconds | 600 | Harte Gesprächsgrenze |
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
-| aufschlag_prozent | (leer) | Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136). Leer oder ungültig: Tool antwortet `catalog_not_enabled`. Wert entscheidet Denis; Schlüssel seit 2026-12-07 in Airtable angelegt, Wert leer. |
-| kanal_max_rabatt_prozent | (leer) | Höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07); entscheidet Denis. |
+| aufschlag_prozent | 40 (vorläufig; in Airtable gelesen 2026-12-09) | Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136). Leer oder ungültig: Tool antwortet `catalog_not_enabled`. Wert entscheidet Denis; Schlüssel seit 2026-12-07 in Airtable angelegt; endgültiger Wert offen (#180). |
+| kanal_max_rabatt_prozent | 10 (vorläufig; in Airtable gelesen 2026-12-09) | Höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07); entscheidet Denis. |
 | firma_name | StepSales | |
 | agent_persona | Lena Berger | |
-| anzeigenummer | *(leer)* | Berliner Nummer, Issue #9 |
+| anzeigenummer | *(gesetzt; Wert steht nur in Airtable)* | Berliner Festnetznummer, Issue #9. Ohne Wert bleibt der Dispatcher im Testbetrieb. Eigene Nummer je Kampagne: #243 |
 | mail_dienst | gmail | ADR-0010 |
 | absender_name | Lena Berger \| StepSales | |
 | absender_adresse | *(Adresse des Owners, steht nur in Airtable)* | Issue #1 |
@@ -253,12 +253,46 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | termin_dauer_min | 20 | |
 | angebot_gueltig_tage | 7 | |
 | fu_abstand_tage | 2,4,7 | FU1–FU3 nach Angebot |
-| livekit_api_key | *(neu, vom Owner anzulegen)* | API-Key-ID des LiveKit-Projekts; ohne sie wählt der Dispatcher nicht |
+| livekit_api_key | *(gesetzt 2026-12-07, #173; Wert steht nur in Airtable)* | API-Key-ID des LiveKit-Projekts; ohne sie wählt der Dispatcher nicht |
 | livekit_http_url | *(optional)* | Standard `https://stepsalesv2-walghbs5.livekit.cloud` |
 | sperrtage | *(optional)* | `YYYY-MM-DD,…` ohne Anrufe (z. B. Feiertage) |
 | alarm_email | *(optional)* | Empfänger der Fehler-Stopp-Mail; sonst `absender_adresse` |
+| angaben_form_url | *(optional)* | Adresse des Formulars in der Mail nach der Zahlung („Nach Zahlung“, #62). Standard `https://n8n.activi.io/form/stepsales-angaben` |
+| inbound_hold_minutes | 60 | So lange sperrt ein eingehender Anruf den Lead für den Dispatcher („Inbound“); Standard im Code 60 |
+| onboarding_reminder_days | *(optional)* | Nach so vielen Tagen ohne ausgefülltes Formular geht einmal eine Erinnerung an den Kunden („Nach Zahlung“, #62). Standard im Code 3 |
+| onboarding_warn_days | *(optional)* | Ab so vielen Tagen ohne ausgefülltes Formular schreibt „Nach Zahlung“ eine Warnung ins Fehler-Log. Standard im Code 7 |
 
 Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_seconds`, Anrufzeiten sind **Startannahmen** von Claude und jederzeit in Airtable änderbar.
+
+### Stand in Airtable (gelesen 2026-12-09, 18:22 Uhr MEZ, Issue #218)
+
+`Config` hat 44 Einträge. Die Workflows lesen 58 Schlüssel.
+
+**Gelesen, aber nicht in Airtable (17).** Es gilt der Standard im Code; per Klick änderbar erst, wenn der Schlüssel angelegt ist:
+
+| Schlüssel | Standard im Code | Gelesen von |
+| --- | --- | --- |
+| retry_cycles | 3 | Agent-Tools |
+| retry_cycle_days | 7 | Agent-Tools |
+| retry_day_gap_workdays | 2 | Agent-Tools |
+| retry_min_gap_minutes | 90 | Agent-Tools |
+| retry_cycle_windows | 0+1,1+2,0+2 | Agent-Tools |
+| callback_default_days | 7 | Agent-Tools |
+| callback_default_time | 10:00 | Agent-Tools |
+| callback_overdue_minutes | 30 (mindestens 5) | Ergebnisabgleich |
+| max_parallel_hard_limit | 3 | Dispatcher |
+| livekit_http_url | `https://stepsalesv2-walghbs5.livekit.cloud` | Dispatcher |
+| sperrtage | leer (keine Sperrtage) | Dispatcher, Agent-Tools |
+| alert_max_items | 20 | Alert |
+| alarm_email | leer (dann `absender_adresse`) | Alert, Tagesbericht, Fehler-Stopp |
+| dashboard_url | `https://vc.activi.io` | Alert, Tagesbericht |
+| angaben_form_url | `https://n8n.activi.io/form/stepsales-angaben` | Nach Zahlung |
+| onboarding_reminder_days | 3 | Nach Zahlung |
+| onboarding_warn_days | 7 | Nach Zahlung |
+
+**In Airtable, aber von keinem Workflow mehr gelesen (3):** `retry_wave_size`, `retry_wave_pause_days`, `retry_wave2_gap_days` (alte Wellen-Regel, ersetzt durch ADR-0016). Entfernen nur nach Freigabe (#218).
+
+Anlegen und Entfernen in Airtable brauchen je ein eigenes „bestätige“. `agent/tests/test_config_keys.py` prüft, dass jeder Schlüssel, den ein Workflow liest, in der Tabelle oben steht.
 
 ## Startdaten
 
