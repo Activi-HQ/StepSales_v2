@@ -591,7 +591,12 @@ async function start() {
   }
   setLang(lang || 'de', false);
   document.documentElement.classList.remove('booting');
-  initPages();
+  try {
+    initPages();
+  } catch (error) {
+    // Die Seiten-Navigation ist dann ausgefallen (zum Beispiel alte index.html mit neuem pages.js); die Übersicht lädt trotzdem.
+    console.error('initPages', error);
+  }
   load();
   loadControl();
   schedule();

@@ -489,11 +489,15 @@ function showPage() {
 
 /** Aufruf aus start() in app.js, vor dem ersten load(): Seite aus der Adresse übernehmen, Bedienelemente anschließen. */
 function initPages() {
-  view.page = pageFromHash();
-  syncViews();
-  window.addEventListener('hashchange', showPage);
+  // Reihenfolge mit Absicht: erst alles anschließen, was in einer anderen Fassung der index.html fehlen könnte.
+  // Scheitert das, bleibt view.page auf 'overview' und nichts hört auf die Adresse: start() in app.js fängt den
+  // Fehler, und load() lädt die Übersicht, auch wenn die Adresse auf eine andere Seite zeigt.
   $('leads-q').addEventListener('input', () => searchLeads(false));
   $('leads-status').addEventListener('change', () => searchLeads(true));
   $('leads-campaign').addEventListener('change', () => searchLeads(true));
   $('history-close').addEventListener('click', closeLead);
+  for (const name of PAGES) if (!pageView(name)) throw new Error(`Bereich der Seite „${name}“ fehlt in index.html`);
+  window.addEventListener('hashchange', showPage);
+  view.page = pageFromHash();
+  syncViews();
 }

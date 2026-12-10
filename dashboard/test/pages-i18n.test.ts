@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import vm from 'node:vm';
 
 await import('../public/i18n.js');
 const I18N = (globalThis as any).STEPSALES_I18N as Record<string, Record<string, string>>;
@@ -120,4 +121,50 @@ test('die Historie schickt den Filter mit und lädt nach einem Filterwechsel neu
   const pages = read('pages.js');
   assert.ok(pages.includes('&scope=${encodeURIComponent(scope)}'));
   assert.ok(pages.includes('if (view.detailId && view.detailScope !== state.scope) openLead(view.detailId);'));
+});
+
+// ---- Absicherung des Starts (Nachbesserung nach Graphify Runde 3) ----
+
+/** Lädt pages.js mit einem Ersatz für die wenigen Dinge, die initPages() vom Browser und von app.js braucht. */
+function pagesWith(hash: string, missing: string[] = []) {
+  const ids = ['content', 'page-campaigns', 'page-leads', 'page-scraping', 'page-alerts', 'leads-q', 'leads-status', 'leads-campaign', 'history-close'];
+  const elements = new Map(ids.filter((id) => !missing.includes(id)).map((id) => [id, { hidden: true, listeners: [] as string[], addEventListener(type: string) { this.listeners.push(type); } }]));
+  const windowEvents: string[] = [];
+  const context = vm.createContext({
+    location: { hash },
+    window: { addEventListener: (type: string) => { windowEvents.push(type); } },
+    document: { querySelectorAll: () => [] },
+    state: { data: null },
+    $: (id: string) => elements.get(id) ?? null,
+  });
+  vm.runInContext(read('pages.js'), context, { filename: 'pages.js' });
+  const run = (code: string) => vm.runInContext(code, context);
+  return { elements, windowEvents, init: () => run('initPages()'), page: () => run('view.page') as string };
+}
+
+test('initPages: mit vollständiger Seite gilt die Adresse, und der Seitenwechsel ist angeschlossen', () => {
+  const p = pagesWith('#leads');
+  p.init();
+  assert.equal(p.page(), 'leads');
+  assert.deepEqual(p.windowEvents, ['hashchange']);
+  assert.deepEqual(p.elements.get('leads-q')?.listeners, ['input']);
+});
+
+test('initPages: fehlt ein Element, bleibt es bei der Übersicht, auch wenn die Adresse auf eine andere Seite zeigt', () => {
+  for (const missing of ['leads-q', 'history-close', 'page-alerts']) {
+    const p = pagesWith('#leads', [missing]);
+    assert.throws(() => p.init(), undefined, missing);
+    // load() in app.js lädt danach die Seite aus view.page: das muss die Übersicht sein, nicht die halb angeschlossene Seite.
+    assert.equal(p.page(), 'overview', missing);
+    assert.deepEqual(p.windowEvents, [], missing); // kein Seitenwechsel ohne vollständige Seite
+  }
+});
+
+test('start() in app.js: ein Fehler in initPages() verhindert weder load() noch schedule()', () => {
+  const start = /async function start\(\) \{([\s\S]*?)\n\}\n/.exec(read('app.js'))?.[1] ?? '';
+  assert.ok(start.includes('initPages()'));
+  // initPages() steht in einem try, der Fehler wird gemeldet, und load() und schedule() folgen außerhalb davon.
+  assert.match(start, /\n  try \{\n    initPages\(\);\n  \} catch \(error\) \{\n[^}]*console\.error\('initPages', error\);\n  \}\n  load\(\);/);
+  assert.ok(start.indexOf('\n  schedule();') > start.indexOf('\n  load();'));
+  assert.ok(!/^\s*initPages\(\);\n  load\(\);/m.test(start));
 });
