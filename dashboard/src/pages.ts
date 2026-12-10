@@ -176,7 +176,7 @@ export function buildCampaigns(raw: Raw, extra: CampaignExtra, now: Date, scope:
     config: raw.config, calls: extra.calls, runs: extra.runs, payments: raw.payments, now, timezone: head.timezone,
     partial: extra.truncated.includes(CALLS_LABEL) || extra.truncated.includes(COST_RUNS_LABEL) || raw.truncated.includes('Zahlungen'),
   });
-  return { ...head, page: 'campaigns', today: day, campaigns, unassigned: numbers(''), budget };
+  return { ...head, page: 'campaigns', today: day, campaigns, unassigned: numbers(''), budget, costRunsReadable: extra.runs !== null };
 }
 
 // ---- Leads ----

@@ -595,7 +595,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | kosten_openai_usd_je_min | *(leer; **offen, Preis trägt Denis ein**, #233; nicht angelegt)* | Modellkosten (OpenAI) je Gesprächsminute in USD, aus den Token-Preisen umgerechnet. Sonst wie `kosten_livekit_usd_je_min` |
 | kosten_stripe_prozent | *(leer; **offen**, #233; nicht angelegt)* | Stripe-Gebühr in Prozent von `Zahlungen.Betrag erhalten` je bezahlter Zahlung (z. B. `1,5`). Gerechnet wird nur, wenn auch `kosten_stripe_fix_eur` eingetragen ist (0 ist ein Wert) |
 | kosten_stripe_fix_eur | *(leer; **offen**, #233; nicht angelegt)* | Feste Stripe-Gebühr in Euro je bezahlter Zahlung; ohne feste Gebühr `0` eintragen |
-| budget_livekit_usd_monat | *(leer; **offen, Budget entscheidet Denis**, #233; nicht angelegt)* | Monatsbudget LiveKit in USD (Kalendermonat in `timezone`). Leer = kein Budget, kein Alert |
+| budget_livekit_usd_monat | *(leer; **offen, Budget entscheidet Denis**, #233; nicht angelegt)* | Monatsbudget LiveKit in USD (Kalendermonat in `timezone`). Leer oder `0` = kein Budget, kein Alert (gilt für alle `budget_*`) |
 | budget_telefonie_usd_monat | *(leer; **offen**, #233; nicht angelegt)* | Monatsbudget Telefonie in USD |
 | budget_openai_usd_monat | *(leer; **offen**, #233; nicht angelegt)* | Monatsbudget OpenAI in USD |
 | budget_apify_usd_monat | *(leer; **offen**, #233; nicht angelegt)* | Monatsbudget Apify in USD (Apify ist nur Reserve, ADR-0030). Verbrauch = Summe `Quell-Läufe.Kosten USD` der Läufe, deren `Provider` nicht `theirstack` ist (gemessen) |

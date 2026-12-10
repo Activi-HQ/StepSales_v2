@@ -355,6 +355,8 @@ export interface CampaignsPage extends PageBase {
   unassigned: MoneyStats & { leads: number; calls: CallStats; callsToday: number; costs: CampaignCosts };
   /** Monatsbudget je Anbieter, über alle Daten (#233). */
   budget: Budget;
+  /** false = Quell-Läufe für die Kosten nicht lesbar; Lead-Kosten fehlen dann, statt „keine Läufe“ zu zeigen. */
+  costRunsReadable: boolean;
 }
 
 export interface LeadItem {

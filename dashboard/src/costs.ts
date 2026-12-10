@@ -131,13 +131,18 @@ export interface LeadCosts {
   theirstackCredits: number | null;
   perLeadUsd: number | null;
   perLeadCredits: number | null;
+  /** Mindestens ein Lauf der Kampagne hat Kosten bzw. Credits nicht gespeichert: die Summen sind Untergrenzen. */
+  incomplete: boolean;
 }
 
 /** Kosten der Lead-Beschaffung einer Kampagne, umgelegt auf ihre Leads. */
 export function leadCosts(runs: Pick<SourceRun, 'provider' | 'costUsd' | 'creditsUsed'>[], leads: number): LeadCosts {
-  const apifyUsd = sumKnown(runs.filter((r) => !isTheirStack(r)).map((r) => r.costUsd));
-  const theirstackCredits = sumKnown(runs.filter(isTheirStack).map((r) => r.creditsUsed));
+  const apifyValues = runs.filter((r) => !isTheirStack(r)).map((r) => r.costUsd);
+  const creditValues = runs.filter(isTheirStack).map((r) => r.creditsUsed);
+  const apifyUsd = sumKnown(apifyValues);
+  const theirstackCredits = sumKnown(creditValues);
   return {
+    incomplete: [...apifyValues, ...creditValues].some((v) => v === null),
     leads,
     apifyUsd,
     theirstackCredits,
@@ -172,6 +177,7 @@ export interface Budget {
 }
 
 export function budgetLevel(used: number | null, budget: number | null, thresholds: [number, number]): { percent: number | null; level: BudgetLevel } {
+  // 0 gilt wie leer: kein Budget, kein Alert (Schlüssel abschalten, ohne ihn zu löschen). Steht so in airtable/schema.md.
   if (budget === null || budget <= 0) return { percent: null, level: 'no_budget' };
   if (used === null) return { percent: null, level: 'no_value' };
   const percent = Math.floor((used / budget) * 100);

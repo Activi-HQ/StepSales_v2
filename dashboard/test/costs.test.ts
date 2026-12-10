@@ -169,3 +169,10 @@ test('Budget: Quell-Läufe nicht lesbar = Apify und TheirStack ohne Wert, nicht 
   const by = Object.fromEntries(b.items.map((i) => [i.provider, i]));
   assert.deepEqual([by.apify.used, by.apify.level, by.theirstack.used, by.theirstack.level], [null, 'no_value', null, 'no_value']);
 });
+
+test('Kosten je Lead: Lauf ohne Wert macht die Summe unvollständig; Budget 0 gilt wie leer', () => {
+  const l = leadCosts([{ provider: 'theirstack', costUsd: null, creditsUsed: 10 }, { provider: 'theirstack', costUsd: null, creditsUsed: null }], 2);
+  assert.deepEqual([l.theirstackCredits, l.incomplete], [10, true]);
+  assert.equal(leadCosts([{ provider: 'theirstack', costUsd: null, creditsUsed: 10 }], 1).incomplete, false);
+  assert.deepEqual(budgetLevel(5, 0, [60, 85]), { percent: null, level: 'no_budget' });
+});

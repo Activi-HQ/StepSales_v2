@@ -527,8 +527,22 @@ test('#233: Quell-Läufe für die Kosten nicht lesbar: Kampagnen-Seite und Lead-
   assert.equal(page.status, 200);
   const body = (await page.json()) as any;
   assert.equal(body.campaigns[0].costs.leads.theirstackCredits, null);
+  assert.equal(body.costRunsReadable, false);
   const ts = body.budget.items.find((i: any) => i.provider === 'theirstack');
   assert.equal(ts.used, null);
   const lead = await t.get(LEAD_PATH);
   assert.equal(lead.status, 200);
+});
+
+test('#233: Netzfehler bei den Kosten-Läufen (kein Airtable-Fehler) hält die Seite nicht auf', async () => {
+  const t = setup();
+  const inner = t.airtable.fetchImpl;
+  t.use((async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as { fields?: string[] };
+    if (String(input).includes(TABLES.runs) && body.fields?.[0] === 'Provider') throw new TypeError('network down');
+    return inner(input, init);
+  }) as typeof fetch);
+  const page = await t.get('/api/campaigns');
+  assert.equal(page.status, 200);
+  assert.equal(((await page.json()) as any).costRunsReadable, false);
 });

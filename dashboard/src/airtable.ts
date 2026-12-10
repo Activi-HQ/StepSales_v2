@@ -410,8 +410,10 @@ export async function loadCampaignExtra(client: Client, now: Date): Promise<Camp
     if (result.truncated) truncated.push(COST_RUNS_LABEL);
     runs = result.records.map(toCostRun);
   } catch (error) {
-    if (!(error instanceof AirtableError)) throw error;
-    console.log(JSON.stringify({ message: 'airtable_cost_runs', ok: false, status: error.status }));
+    // Auch Zeitüberschreitung oder Netzfehler: die Kosten fehlen dann, die Seite lädt.
+    console.log(JSON.stringify({
+      message: 'airtable_cost_runs', ok: false, status: error instanceof AirtableError ? error.status : 0, error: error instanceof Error ? error.name : 'unknown',
+    }));
   }
   return {
     fetchedAt: now.toISOString(),

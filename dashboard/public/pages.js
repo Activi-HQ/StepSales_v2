@@ -208,7 +208,7 @@ function campaignCard(d, c) {
     [t('camp.row.paid'), t('camp.countSum', { n: int.format(c.payments.paid), sum: euro(c.payments.paidAmount) })],
     [t('camp.row.pending'), t('camp.countSum', { n: int.format(c.payments.pending), sum: euro(c.payments.pendingAmount) })],
     c.missingAmounts ? [t('camp.row.missing'), t('camp.missing', { n: int.format(c.missingAmounts) })] : null,
-    ...costRows(c.costs),
+    ...costRows(c.costs, d.costRunsReadable !== false),
   ].filter(Boolean);
   const actions = c.actions.map((a) => el('li', { class: a.validToday ? '' : 'inactive' }, [
     a.validToday ? badge('good', '●', t('action.valid')) : badge('neutral', '○', a.active ? t('action.outside') : t('action.off')),
@@ -242,12 +242,19 @@ const BUDGET_BADGE = {
 
 function amount(value, unit) {
   if (value === null || value === undefined) return '–';
-  if (unit === 'credits') return t('budget.credits', { n: int.format(value) });
+  if (unit === 'credits') return credits(value);
   return unit === 'EUR' ? euro(value) : usd(value);
 }
 
+/** „1 Credit“, „1 kredit“, sonst Mehrzahl; Regeln der Sprache aus Intl.PluralRules (bosnisch auch 21, 31 …). */
+function credits(n) {
+  let one = n === 1;
+  try { one = new Intl.PluralRules(locale).select(n) === 'one'; } catch { /* Rückfall: nur 1 ist Einzahl */ }
+  return one ? t('budget.credit', { n: int.format(n) }) : t('budget.credits', { n: int.format(n) });
+}
+
 /** Zeilen „Kosten“ einer Kampagnenkarte: Anrufe gerechnet, Lead-Beschaffung gemessen. */
-function costRows(costs) {
+function costRows(costs, runsReadable = true) {
   if (!costs) return [];
   const calls = costs.calls;
   const leads = costs.leads;
@@ -256,16 +263,18 @@ function costRows(costs) {
     : t('cost.calls', { sum: usdFine(calls.totalUsd), per: usdFine(calls.perCallUsd), min: int.format(Math.round(calls.minutes)) })
       + (calls.missingRates.length ? ` · ${t('cost.partial')}` : '');
   const leadParts = [];
-  if (leads.theirstackCredits !== null) leadParts.push(t('cost.leadCredits', { n: int.format(leads.theirstackCredits), per: count(leads.perLeadCredits) }));
+  if (leads.theirstackCredits !== null) leadParts.push(t('cost.leadCredits', { credits: credits(leads.theirstackCredits), per: count(leads.perLeadCredits) }));
   if (leads.apifyUsd !== null) leadParts.push(t('cost.leadUsd', { sum: usdFine(leads.apifyUsd), per: usdFine(leads.perLeadUsd) }));
   return [
     [t('cost.row.calls'), callText],
-    [t('cost.row.leads'), leadParts.length ? leadParts.join(' · ') : t('cost.noRuns')],
+    [t('cost.row.leads'), !runsReadable ? t('cost.runsUnreadable')
+      : leadParts.length ? leadParts.join(' · ') + (leads.incomplete ? ` ${t('budget.incomplete')}` : '') : t('cost.noRuns')],
   ];
 }
 
 function renderBudget(b) {
-  if (!b) return;
+  // Ohne Budget in der Antwort nichts Altes stehen lassen.
+  if (!b) { setText('budget-sub', ''); fill('budget-rows', []); return; }
   setText('budget-sub', t('budget.sub', {
     month: utcDay(`${b.month}-01`, { month: 'long', year: 'numeric' }), a: int.format(b.thresholds[0]), b: int.format(b.thresholds[1]),
   }) + (b.partial ? ` ${t('budget.partial')}` : ''));
