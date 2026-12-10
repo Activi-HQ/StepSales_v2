@@ -371,7 +371,39 @@ Stand in n8n (2026-12-09, „bestätige“ Adel):
 
 ## Stand in n8n: Abgleich mit dem Quelltext (2026-12-10, #283)
 
-Nur gelesen: in n8n wurde nichts geändert, nichts veröffentlicht und nichts ausgeführt. Verglichen wurde der Stand von `main` (`04634f0`) mit dem Stand in n8n, gelesen am 2026-12-10 zwischen 15:36 und 15:50 Uhr (Europe/Sarajevo). Wiederholen: [`docs/runbooks/n8n-abgleich.md`](../../docs/runbooks/n8n-abgleich.md), Skript [`scripts/compare_export.mjs`](scripts/compare_export.mjs).
+Wiederholen: [`docs/runbooks/n8n-abgleich.md`](../../docs/runbooks/n8n-abgleich.md), Skript [`scripts/compare_export.mjs`](scripts/compare_export.mjs). Die jüngste Tabelle steht oben; die erste („Erster Abgleich“) bleibt darunter als Beleg.
+
+### Zweiter Abgleich (2026-12-10, 21:16 Uhr)
+
+Nur gelesen: in n8n wurde nichts geändert, nichts veröffentlicht, nichts aktiviert und nichts ausgeführt. Stand von `main`: `e632554`. n8n gelesen am 2026-12-10 zwischen 21:13 und 21:16 Uhr (Europe/Sarajevo): `search_workflows`, je Workflow `get_workflow_history`, für vier Workflows `get_workflow_details`. Vorgehen nach dem Runbook, Abschnitt „Tägliche Prüfung, kurz“: Ist die Version in n8n gleich wie beim ersten Abgleich, gilt dessen Vergleich weiter; ist die Version anders, lief der Vergleich mit dem Skript neu. „Fehler-Stopp“ ist neu in der Tabelle (aktiv, Error-Workflow).
+
+| Workflow | Stand in n8n | Version in n8n (gespeichert) | Commit des Quelltexts | Ergebnis | Verglichen (Europe/Sarajevo) |
+| --- | --- | --- | --- | --- | --- |
+| Löschfrist Leads `uacEgAhxJw4RBGwt` | inaktiv | **neu:** `e0d34407-e9c8-4f6b-b01b-f3a2164a30bd` (2026-12-10, 16:24, „Stand main 690cd53“) | `f7b3628` (2026-12-10, 16:44, #305) | Skript neu: Code 2 von 3 gleich. **Quelltext weiter als n8n:** „Plan deletion“ (Code) und „Find ads“ (Formel, Feldliste, Hinweis) stammen in n8n aus #297, im Quelltext aus #305. Gegen den Quelltext von `690cd53` ist n8n gleich (Code 3 von 3, 12 Nodes, 12 Verbindungen) bis auf die Gruppe „Löschfrist“ (nur in n8n, wie beim ersten Abgleich). Übernahme von #305 steht in #257 („Offen“, Punkt 2) | 2026-12-10, 21:15 |
+| Mail senden `9uPWJkD0fqWwTC2R` | inaktiv | unverändert `0721bdcd…` | `8573c7b` (2026-12-10, 17:00, #231) | n8n gleich dem Quelltext von `99878c5` (erster Abgleich, Version unverändert; Definition um 21:14 erneut gelesen, `versionId` gleich). **Quelltext weiter als n8n:** drei Commits aus #231 (PR #296), laut CHANGELOG „nicht in n8n übernommen“ | 2026-12-10, 21:14 |
+| Nach Zahlung `WTifjEUpn48261mn` | inaktiv | unverändert `f32ea799…` | unverändert `a544736` | **gleich** (erster Abgleich gilt weiter) | 2026-12-10, 21:14 |
+| Lead-Stichprobe (Apify) `hDAtJV0zSiA3ru1p` | archiviert | nicht lesbar | unverändert `a7ae9b2` | **nicht geprüft** (archiviert, „is archived and cannot be accessed“) | 2026-12-10, 21:14 (Leseversuch) |
+| LiveKit-Ereignisse `xuCd3R8o3PcI3Rjp` | inaktiv | **neu:** `f17c95fd-dd16-4573-a13e-546bd8ebfc03` (2026-12-10, 18:19, „#282“, aus `main` `2aea084`) | `b2b2b97` (2026-12-10, 18:03, #282) | Skript neu: Code gleich (8 von 8), 23 Nodes und 23 Verbindungen gleich. **Abweichungen wie beim ersten Abgleich:** Credential-Name an „Verify signature“; drei Gruppen nur in n8n. Damit ist auch die Übernahme aus #282 belegt (CHANGELOG nannte sie nur aus dem Kommentar in #282) | 2026-12-10, 21:14 |
+| Follow-up-Sequenz `SfS9EqXM6nBJsj1v` | inaktiv | unverändert `a9d10e17…` | `8573c7b` (2026-12-10, 17:00, #231) | n8n gleich dem Quelltext von `0f604bf` (erster Abgleich, Version unverändert). **Quelltext weiter als n8n:** drei Commits aus #231, nicht übernommen | 2026-12-10, 21:14 |
+| Zahlung `w3giwJuK4l2xNV4D` | inaktiv | unverändert `8f316a2c…` | unverändert `95ebb57` | wie erster Abgleich: Code gleich (21 von 21); **Abweichung:** Credential-Name an acht Stripe-Nodes | 2026-12-10, 21:14 |
+| Ergebnisabgleich `1uidBkcPnCccRKnb` | inaktiv | unverändert `b2bbe029…` | unverändert `fd00bac` | wie erster Abgleich: Code gleich (5 von 5); **Abweichung:** Hinweistext an „Build missed updates“ | 2026-12-10, 21:14 |
+| Import Stichprobe → Leads `zq90oBsDDCghpxYQ` | archiviert | nicht lesbar | unverändert `bd6f670` | **nicht geprüft** (archiviert) | 2026-12-10, 21:14 (Leseversuch) |
+| Alert `0ClyhKXnoYzqQi3D` | **aktiv** | unverändert `62d8a9a7…` | unverändert `6a04bf3` | **gleich** (erster Abgleich gilt weiter) | 2026-12-10, 21:14 |
+| Tagesbericht `V3McugqZJLzPvk3I` | **aktiv** | unverändert `b53777f2…` | `a25e5f0` (2026-12-10, 21:03, #223) | n8n gleich dem Quelltext von `266ec7b` (erster Abgleich, Version unverändert). **Quelltext weiter als n8n:** vier Commits aus #223 (PR #319, #329); Übernahme laut Abschnitt „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“ offen, braucht „bestätige“ | 2026-12-10, 21:14 |
+| Fehler-Stopp `uXKc4PcGND3EImxI` | **aktiv**, aktive Version = gespeicherte Version | `31a12aa6-69b4-4681-b961-9a51ea99c148` (2026-12-03, 15:37) | `49c12db` (2026-11-26, 00:19) | Skript: **gleich** (Code 1 von 1, „Build stop“ 1478 Zeichen, `4bd22c96f02a`; 5 Nodes, 4 Verbindungen) | 2026-12-10, 21:16 |
+
+**Wie verglichen (zweiter Abgleich)**
+
+- Die drei Antworten von `get_workflow_details` (LiveKit-Ereignisse, Löschfrist Leads, Fehler-Stopp) kamen als Text und wurden in Dateien außerhalb des Repos übertragen, ohne IDs, Positionen und Webhook-IDs. Die Quelltexte dieser drei Dateien waren vorher in dieser Sitzung nicht gelesen. Die Zahl der Nodes stimmt mit `nodeCount` überein (24, 13, 6).
+- Mail senden, Follow-up-Sequenz und Tagesbericht: Version in n8n unverändert, nur der Quelltext ist neuer. Das Skript lief hier nicht gegen den neuen Quelltext; es würde nur die Commits aus #231 und #223 als Abweichung zeigen, die laut CHANGELOG und Tickets nicht übernommen sind. Belegt ist damit: n8n entspricht dem Stand des ersten Abgleichs, nicht `main`.
+- „Löschfrist Leads“ zusätzlich gegen `git show 690cd53:n8n/workflows/src/loeschfrist.ts` verglichen (Datei nur für den Lauf angelegt und wieder gelöscht).
+- Einstellungen gegen den ersten Abgleich: unverändert (LiveKit-Ereignisse: Error-Workflow Fehler-Stopp, Timeout 120 s, Europe/Berlin; Löschfrist: Europe/Berlin, kein Error-Workflow; Fehler-Stopp: Europe/Berlin, fehlerhafte Ausführungen speichern). „Anzeigentext nachtragen (einmalig)“ `voEnN7tYhwFYoCVs` ist ebenfalls archiviert (Leseversuch 21:16) und nicht in der Tabelle.
+
+**Ergebnis in einem Satz:** Kein Code-Node in n8n weicht von dem Stand des Quelltexts ab, aus dem er übernommen wurde. Fünf Workflows sind hinter `main`, weil gemergter Quelltext noch nicht übernommen ist (Löschfrist #305, Mail senden und Follow-up-Sequenz #231, Tagesbericht #223); die Abweichungen außerhalb des Codes sind dieselben vier wie beim ersten Abgleich. Neue Abweichungen gibt es nicht.
+
+### Erster Abgleich (2026-12-10, 15:53 Uhr)
+
+Nur gelesen: in n8n wurde nichts geändert, nichts veröffentlicht und nichts ausgeführt. Verglichen wurde der Stand von `main` (`04634f0`) mit dem Stand in n8n, gelesen am 2026-12-10 zwischen 15:36 und 15:50 Uhr (Europe/Sarajevo).
 
 | Workflow | Stand in n8n | Version in n8n (gespeichert) | Commit des Quelltexts | Ergebnis | Verglichen (Europe/Sarajevo) |
 | --- | --- | --- | --- | --- | --- |
@@ -974,7 +1006,7 @@ Freigabe des Owners im Chat, 15:01 Uhr („bestätige alle Punkte, keiner soll w
 
 „Lead-Quellen (Apify)“ und „Anzeigentext nachtragen“ sind nicht angefasst und laufen mit dem älteren `lead-core`.
 
-**Löschfrist: der Abschnitt darunter ist an einer Stelle überholt.** Dort steht noch, der Workflow laufe in n8n ohne die Erweiterung aus #297; seit 16:24 Uhr hat er sie. Zur selben Zeit hat der Owner in einer anderen Sitzung entschieden, dass der Lauf den Inhalt von `TheirStack Datensatz` und `Hiring-Team (TheirStack)` nicht nach n8n holen soll (#257, Kommentar von 16:26 Uhr; PR #305, gemergt um 16:50 Uhr, Abschnitt „Nachzug“). In n8n steht weiter die Fassung aus #297, die diesen Inhalt lesen würde (in n8n gelesen zwischen 17:26 und 17:27 Uhr: Version unverändert, zuletzt geändert 16:24 Uhr). **Deshalb kein Probelauf von „Löschfrist Leads“, bevor #305 in n8n übernommen ist.** Der Workflow ist inaktiv und seit der Übernahme nicht gelaufen. Auch die Tabelle unter „Stand in n8n: Abgleich mit dem Quelltext“ (#283) zeigt für „Löschfrist Leads“ den Stand vor 16:24 Uhr und führt „Leads aus Firmen“ als nicht verglichen; für diese zwei Workflows gilt dieser Abschnitt. Stand der Daten (16:42 Uhr): 260 Anzeigen tragen einen Datensatz, 117 hängen an einem Lead, 143 nicht; die 143 erfasst die Regel nicht (#153).
+**Löschfrist: der Abschnitt darunter ist an einer Stelle überholt.** Dort steht noch, der Workflow laufe in n8n ohne die Erweiterung aus #297; seit 16:24 Uhr hat er sie. Zur selben Zeit hat der Owner in einer anderen Sitzung entschieden, dass der Lauf den Inhalt von `TheirStack Datensatz` und `Hiring-Team (TheirStack)` nicht nach n8n holen soll (#257, Kommentar von 16:26 Uhr; PR #305, gemergt um 16:50 Uhr, Abschnitt „Nachzug“). In n8n steht weiter die Fassung aus #297, die diesen Inhalt lesen würde (in n8n gelesen zwischen 17:26 und 17:27 Uhr: Version unverändert, zuletzt geändert 16:24 Uhr). **Deshalb kein Probelauf von „Löschfrist Leads“, bevor #305 in n8n übernommen ist.** Der Workflow ist inaktiv und seit der Übernahme nicht gelaufen. Die erste Tabelle unter „Stand in n8n: Abgleich mit dem Quelltext“ (#283) zeigt für „Löschfrist Leads“ den Stand vor 16:24 Uhr; der zweite Abgleich (21:16 Uhr) belegt die Fassung aus #297 in n8n. „Leads aus Firmen“ ist dort nicht verglichen; dafür gilt dieser Abschnitt. Stand der Daten (16:42 Uhr): 260 Anzeigen tragen einen Datensatz, 117 hängen an einem Lead, 143 nicht; die 143 erfasst die Regel nicht (#153).
 
 **Schreiblauf** (Ausführung `154748`, 16:25:14 bis 16:33:23 Uhr, Erfolg, Lauf-Kennung `ts-20261210-162514`)
 
