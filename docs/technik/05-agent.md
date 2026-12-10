@@ -1,0 +1,142 @@
+# 05 Agent: Code, Tools, Einstellungen
+
+- **Stand:** 2026-12-10
+- **Quelle:** [`agent/src/stepsales_agent/`](../../agent/src/stepsales_agent/), [`agent/pyproject.toml`](../../agent/pyproject.toml), [`agent/Dockerfile`](../../agent/Dockerfile), [`.env.example`](../../.env.example) auf `main`, Commit `cb51c8f`.
+- **Nicht geprüft:** Welche Version auf LiveKit Cloud läuft. Laut [`docs/runbooks/deploy.md`](../runbooks/deploy.md) ist der zuletzt eingetragene Deploy älter als dieser Quelltext; unter anderem fehlt dort der Kampagnen-Teil. Die Übernahme ist Ticket #281; der Abgleich von n8n mit dem Quelltext ist #283. Der Stand von n8n steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“).
+
+[Zurück zum Inhalt](README.md)
+
+## Ein Code, mehrere Agents
+
+Der Agent ist ein Python-Paket (`stepsales_agent`, Python 3.12 oder 3.13, LiveKit Agents SDK; Versionen in [`pyproject.toml`](../../agent/pyproject.toml)). Ein Prozess bedient genau einen Agent-Namen. Welcher das ist, bestimmen Umgebungsvariablen ([`config.py`](../../agent/src/stepsales_agent/config.py)):
+
+| Einstellung | Wirkung |
+| --- | --- |
+| `STEPSALES_VARIANT=gptlive` | Agent `stepsales-gptlive`, Modell GPT-Live. Ausgehende Anrufe |
+| `STEPSALES_VARIANT=gemini` | Agent `stepsales-gemini`, Modell Gemini Live |
+| `STEPSALES_ROLE=inbound` | Agent `stepsales-inbound`. Eingehende Anrufe. `STEPSALES_VARIANT` bleibt Pflicht; laut [`inbound.md`](../runbooks/inbound.md) (Abschnitt „Secrets / Umgebung“) ist es `gptlive` |
+| `LIVEKIT_AGENT_DEPLOYMENT=gemini` (bei Variante `gptlive`) | Das Non-Production-Deployment `gemini` von `stepsales-gptlive` fährt Gemini. Der registrierte Name bleibt; in Tool-Aufrufen und in Airtable meldet er sich als `stepsales-gemini` |
+
+Produktiv vorgesehen sind `stepsales-gptlive` und `stepsales-inbound`; der A/B-Vergleich mit Gemini ist pausiert ([ADR-0021](../adr/0021-inbound-rolle-und-deployments.md), [`AGENTS.md`](../../AGENTS.md) §1).
+
+## Die Module
+
+| Datei | Aufgabe |
+| --- | --- |
+| [`main.py`](../../agent/src/stepsales_agent/main.py) | Einstieg. Ein Anruf je Job: Metadaten prüfen, Session starten, wählen, Mailbox erkennen, Zeitlimit, Ergebnis-Rückfall, auflegen. Eigener Pfad für Inbound |
+| [`config.py`](../../agent/src/stepsales_agent/config.py) | Liest die Umgebungsvariablen in `Settings`. Bricht beim Start ab, wenn ein Pflichtwert fehlt |
+| [`call_context.py`](../../agent/src/stepsales_agent/call_context.py) | Prüft die Dispatch-Metadaten (`parse_metadata`). Fail-closed |
+| [`campaign.py`](../../agent/src/stepsales_agent/campaign.py) | Prüft das Feld `campaign` (`parse_campaign`): Längen, Format, erlaubte Werte |
+| [`prompts.py`](../../agent/src/stepsales_agent/prompts.py) | Baut die Anweisungen: Basis-Prompt, Kampagnen-Block, Datenblock mit Lead-Werten. Liste `PORTAL_NAMES` |
+| [`sales_agent.py`](../../agent/src/stepsales_agent/sales_agent.py) | Die Agentin mit ihren Tools. Kennt kein Modell |
+| [`inbound.py`](../../agent/src/stepsales_agent/inbound.py) | Inbound-Agentin: drei zusätzliche Tools, Strategie nach Lead-Status, Kampagnen-Block nach der Zuordnung |
+| [`n8n_client.py`](../../agent/src/stepsales_agent/n8n_client.py) | HTTP-Clients für den Tools-Webhook und den Inbound-Webhook |
+| [`models.py`](../../agent/src/stepsales_agent/models.py) | Baut das Sprachmodell je Variante (LiveKit Inference oder direkt OpenAI) |
+| [`strategies.py`](../../agent/src/stepsales_agent/strategies.py) | Sieben Gesprächsstrategien. Seit #210 nur noch Entwurf für Kampagne 1, für den Web-Test und für Tests. Enthält die vier Verbote, die für alle Kampagnen gelten (`COMMON_PROHIBITED`) |
+| [`dnc_guard.py`](../../agent/src/stepsales_agent/dnc_guard.py) | Erkennt „nicht mehr anrufen“ in den Äußerungen der Person. Sicherung, falls das Modell das Ergebnis nicht speichert |
+| [`auto_hangup.py`](../../agent/src/stepsales_agent/auto_hangup.py) | Legt auf, wenn das Ergebnis gespeichert ist und einige Sekunden niemand spricht |
+| [`telemetry.py`](../../agent/src/stepsales_agent/telemetry.py) | Langfuse-Tracing über OpenTelemetry |
+| [`web_test.py`](../../agent/src/stepsales_agent/web_test.py) | Browser-Test: fiktiver Lead, simulierte Tools, kein n8n, kein SIP |
+
+## Wer entscheidet was
+
+Der Code besitzt Zustand und Wirkung. Das Modell führt nur das Gespräch.
+
+| Entscheidung | Wer |
+| --- | --- |
+| Ob überhaupt gewählt wird | Code (`parse_metadata`, Testanruf-Sperre, Trunk vorhanden) |
+| Wählen, Mailbox erkennen, auflegen | Code (`main.py`) |
+| Maximale Gesprächsdauer | Code (`STEPSALES_MAX_CALL_SECONDS`, Standard 600 Sekunden, danach 90 Sekunden zum Abschließen) |
+| Ergebnis speichern | Modell über `log_call_outcome`; tut es das nicht, meldet der Code ein technisches Ergebnis |
+| Sperrwunsch | Modell; zusätzlich erkennt der Code eindeutige Sätze und meldet dann `dnc_requested` statt `failed` |
+| Preis, Rabatt, Status, IDs | n8n, nie der Agent |
+
+## Ablauf eines ausgehenden Anrufs im Code
+
+1. `parse_metadata` prüft die Metadaten. Ungültig: Job beenden, kein Anruf.
+2. Sperren: nur Testanrufe, solange `STEPSALES_TEST_CALLS_ONLY` nicht `false` ist. Ohne SIP-Trunk kein Anruf. Web-Test und SIP-Trunk schließen sich aus.
+3. Anweisungen bauen. GPT-Live bekommt zwei Teile: Sprach-Anweisungen (Persona, Gesprächsführung) und Backend-Anweisungen (wann welches Tool). Gemini bekommt beides zusammen.
+4. Session starten, dann über SIP wählen (`CreateSIPParticipant`, wartet auf Annahme).
+5. Besetzt oder abgelehnt zählt als `no_answer`, nicht als Fehler. Mailbox: auflegen, Ergebnis `voicemail`.
+6. Gespräch. Tool-Aufrufe gehen an n8n.
+7. Ende über `end_call`, über das automatische Auflegen oder über das Zeitlimit. Beim Beenden: Ergebnis-Rückfall, Clients schließen, Raum löschen.
+
+Der Inbound-Pfad steht in [01 Überblick](01-ueberblick.md#ablauf-eingehender-anruf) und in [`inbound.md`](../runbooks/inbound.md).
+
+## Aufbau des Prompts
+
+| Schicht | Inhalt | Woher |
+| --- | --- | --- |
+| Basis | Rolle, Sprechweise, Pflichtregeln (KI-Offenlegung, Marke, E-Mail bestätigen, „nicht mehr anrufen“, keine erfundenen Fakten), Gesprächsablauf | Code: [`prompts.py`](../../agent/src/stepsales_agent/prompts.py) |
+| Kampagne | Produkt, Ziel, Einstieg, Fragen, Positionierung, Einwände, Aktionshinweis, Verbote | Airtable, über das Feld `campaign` |
+| Lead | Firma, Ansprechpartner, Stelle, Portal, Anzeigentext, Gesprächsstand | Airtable, über die Metadaten; steht in einem markierten Datenblock mit dem Hinweis, dass er nur Daten enthält |
+
+Ein Portal nennt die Agentin nur, wenn es in `PORTAL_NAMES` steht; sonst steigt sie neutral ein ([`AGENTS.md`](../../AGENTS.md) §5). Jede Änderung am Prompt oder an Stimme, Modell und Pausen folgt [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md) ([ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md)).
+
+## Die Tools der Agentin
+
+Neun Tools gehen über den Tools-Webhook an n8n. Dazu kommt `end_call` (LiveKit, kein Webhook) und im Inbound drei Tools über den Inbound-Webhook.
+
+| Tool | Zweck | Prüfung schon im Agent |
+| --- | --- | --- |
+| `get_packages` | aktive Pakete mit Leistungen, Laufzeit, Listenpreis und Rabattgrenze laden | – |
+| `kanaele_empfehlen` | bis zu drei Kanäle aus dem Katalog mit Preis und Begründung | `dringlichkeit` nur niedrig, mittel, hoch; `budget` positiv |
+| `qualify_lead` | Qualifizierung speichern (nur genannte Felder) | – |
+| `create_offer` | Angebot für ein Paket oder ein bis drei Kanäle | genau eines von `package_id` und `kanal_ids`; Rabatt nicht negativ; bei Rabatt Begründung Pflicht |
+| `send_followup` | Mail (Angebot, Zusammenfassung, Material) an die bestätigte Adresse | bei `offer` muss eine `offer_id` da sein |
+| `schedule_second_call` | Zweittermin eintragen; `topic` ist Pflicht | – |
+| `save_billing_address` | bestätigte Rechnungsanschrift speichern | nur mit `confirmed=true` |
+| `send_payment_link` | Rechnung zu einem Angebot auslösen | nur für eine `offer_id` aus diesem Gespräch |
+| `log_call_outcome` | Ergebnis speichern, genau einmal am Ende | – |
+| `end_call` | auflegen | – |
+| `lookup_caller`, `link_inbound_call`, `create_inbound_lead` | nur Inbound: Anrufer zuordnen | verknüpft werden nur Leads, die n8n vorgeschlagen hat |
+
+Bewusst **kein** Tool: eine Zahlung als bezahlt markieren ([ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)).
+
+Tools liefern Fakten als kompaktes Objekt, keine fertigen Sätze. Lehnt n8n fachlich ab, bekommt das Modell den Fehlercode als Fakt. Ist n8n nicht erreichbar, bekommt es den Hinweis, das offen zu sagen und nichts als gespeichert zu behaupten. Im Inbound sind die Verkaufs-Tools gesperrt, bis der Anrufer einem Lead zugeordnet ist.
+
+Argumente, Rückgaben und Regeln in n8n: [`tools-webhook.md`](../contracts/tools-webhook.md), [`inbound-webhook.md`](../contracts/inbound-webhook.md). Zusammenfassung: [04 Verträge](04-vertraege.md).
+
+## Umgebungsvariablen
+
+Namen ohne Werte. Die Vorlage ist [`.env.example`](../../.env.example); gelesen werden sie in [`config.py`](../../agent/src/stepsales_agent/config.py). Werte stehen lokal in `.env` (nicht im Repo) und auf LiveKit Cloud als Agent-Secrets.
+
+| Variable | Pflicht | Bedeutung |
+| --- | --- | --- |
+| `STEPSALES_VARIANT` | ja | `gptlive` oder `gemini` |
+| `STEPSALES_ROLE` | nein | `outbound` (Standard) oder `inbound` |
+| `N8N_TOOLS_WEBHOOK_URL`, `N8N_TOOLS_WEBHOOK_SECRET` | ja, außer im Web-Test | Adresse (https) und Secret des Tools-Webhooks |
+| `N8N_INBOUND_WEBHOOK_URL` | nur Inbound: ja, wenn die Tools-Adresse nicht auf `/stepsales-tools` endet | Adresse des Inbound-Webhooks (https). Fehlt sie, leitet `config.py` sie nur dann aus der Tools-Adresse ab, wenn diese auf `/stepsales-tools` endet (dann `…/stepsales-inbound`). Sonst bricht der Inbound-Agent beim Start mit einem Fehler ab. Im Web-Test nicht nötig |
+| `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` | Outbound mit Telefonie: ja | SIP-Trunk für ausgehende Anrufe. Zusammen mit `STEPSALES_WEB_TEST=true` bricht der Start ab (`config.py`). Für den Inbound-Agent sagt [`inbound.md`](../runbooks/inbound.md) „nicht setzen“ (er wählt nie); das ist eine Betriebsregel, der Code verbietet es nicht |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | lokal ja | Auf LiveKit Cloud setzt sie die Plattform selbst |
+| `STEPSALES_TEST_CALLS_ONLY` | nein | Standard `true`: nur Testanrufe. Erst `false` erlaubt echte Leads |
+| `STEPSALES_INBOUND_TEST_NUMBERS` | nein | Inbound nimmt bis zum Pilot nur diese Nummern an |
+| `STEPSALES_WEB_TEST` | nein | `true`: Browser-Test mit simulierten Tools |
+| `STEPSALES_GPTLIVE_BACKEND` | nein | `inference` (Standard) oder `openai` ([ADR-0013](../adr/0013-gptlive-direkt-ueber-openai.md)) |
+| `OPENAI_API_KEY` | nur bei `openai` | eigener Schlüssel |
+| `STEPSALES_MODEL`, `STEPSALES_VOICE`, `STEPSALES_GPTLIVE_BACKEND_MODEL`, `STEPSALES_GEMINI_MODEL`, `STEPSALES_GEMINI_VOICE` | nein | Modell und Stimme; sonst die Standards aus `config.py` |
+| `STEPSALES_MAX_CALL_SECONDS`, `STEPSALES_TOOLS_TIMEOUT_S` | nein | Gesprächsgrenze (600) und Zeitlimit je Tool-Aufruf (8 Sekunden) |
+| `STEPSALES_COMPANY_NAME`, `STEPSALES_COMPANY_OWNER`, `STEPSALES_PERSONA_NAME`, `STEPSALES_TIMEZONE` | nein | Marke, Vertragspartner, Persona, Zeitzone |
+| `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | nein | Tracing läuft nur, wenn alle drei gesetzt sind |
+
+Welche Secrets ein Deployment je Modus braucht: [`deploy.md`](../runbooks/deploy.md), „Secrets je Modus“.
+
+## Lokal arbeiten und testen
+
+Alle Befehle im Ordner `agent/` ([`AGENTS.md`](../../AGENTS.md) §8):
+
+| Zweck | Befehl |
+| --- | --- |
+| Setup | `uv sync` |
+| Unit-Tests, ohne Netz | `uv run pytest` |
+| Einmalig, damit die Tests der n8n-Code-Nodes laufen | `cd ../n8n/workflows && npm ci --ignore-scripts` |
+| Lint und Format | `uv run ruff check src tests`, `uv run ruff format src tests` |
+| Verhaltenstests mit echtem Modell (kostet) | `uv run --env-file ../.env pytest -m live` |
+
+Die Tests unter [`agent/tests/`](../../agent/tests/) prüfen nicht nur den Agent. `test_n8n_*.py`, `test_lead_*.py` und `test_theirstack_core.py` führen die Code-Nodes der Workflows und die Bibliothek mit fiktiven Daten aus; weitere Tests halten Schema, Verträge und Doku gleich (zum Beispiel `test_config_keys.py`, `test_schema_contract.py`, `test_kampagnen_schema.py`).
+
+Ohne Telefon testen: `STEPSALES_WEB_TEST=true` und die Agent Console von LiveKit oder `lk agent simulate` mit [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml). Der `console`-Modus geht nicht, weil der Agent einen SIP-Teilnehmer erwartet. Einzelheiten: [`deploy.md`](../runbooks/deploy.md).
+
+## Deploy
+
+`lk agent deploy` lädt den Inhalt von `agent/` aus dem lokalen Arbeitsverzeichnis hoch, gebaut mit dem [`Dockerfile`](../../agent/Dockerfile). Je produktivem Agent gibt es eine Config-Datei: [`livekit.toml`](../../agent/livekit.toml) (Outbound) und [`livekit.inbound.toml`](../../agent/livekit.inbound.toml) (Inbound). Deploy nur nach „bestätige“. Schritte, Kontrolle und Rollback: [`deploy.md`](../runbooks/deploy.md), [`inbound.md`](../runbooks/inbound.md), [`rollback.md`](../runbooks/rollback.md).
