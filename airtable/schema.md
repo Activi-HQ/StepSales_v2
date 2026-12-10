@@ -80,7 +80,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 6. **Idempotenz:** `Anrufe.Call-ID`, `Zahlungen.Stripe Event-ID`, `Follow-ups.FU-ID` sind eindeutig; vor dem Schreiben prüfen.
 7. **Zahlung:** `Zahlungen.Status` = `paid` nur vom Stripe-Webhook, nur wenn `Betrag erhalten` = `Betrag erwartet`; sonst `amount_mismatch` + Meldung.
 8. **Prozentfelder** (`Max Rabatt`, `Rabatt`) speichern Brüche: 0.1 = 10 %.
-9. **Mail-Versand blockiert**, wenn ein Platzhalter der Vorlage keinen Wert hat (inkl. `{{signatur}}` aus `Config.mail_signatur`).
+9. **Mail-Versand blockiert**, wenn ein Platzhalter der Vorlage keinen Wert hat (inkl. `{{signatur}}` aus `Config.mail_signatur`). Das gilt auch für die Platzhalter der Aktion (#231, [`mail-vorlagen.md`](mail-vorlagen.md)).
 
 ## Lead-Intelligence (ADR-0015, angelegt 2026-11-30)
 
@@ -387,7 +387,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 ### Bewusst nicht in diesem Schritt
 
 - Auftritt je Kampagne (Anrufername, Rechnungssteller) und Rufnummer je Kampagne: offen beim Owner (#229), Umsetzung #243.
-- Mail-Vorlagen je Kampagne: #231.
+- Mail-Vorlagen je Kampagne: #231, siehe Abschnitt „Mail-Vorlagen und Follow-ups je Kampagne“ unten (Vorschlag, noch nicht angelegt).
 - Eigene Produktliste für Kampagnen ohne Kanal-Katalog: erst mit einer Kampagne, die sie braucht.
 - Verknüpfung `Leads.Leitfaden`: nicht angelegt (#215). Der Dispatcher wählt den Leitfaden bei jedem Anruf aus Kampagne und `Leads.Strategie` (#212); ein fester Leitfaden am Lead würde eine neue Version nicht übernehmen.
 
@@ -400,6 +400,40 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 - Datumsfelder sind mit dem Anzeigeformat „local“ angelegt, die Kostendeckel in US-Dollar mit zwei Nachkommastellen, alle Zahlenfelder ohne Nachkommastellen.
 
 `agent/tests/test_kampagnen_schema.py` prüft die Tabellen in `schema.json` gegen `lead-core.js`, `strategies.py`, die Aufnahme-Datei und diesen Abschnitt.
+
+## Mail-Vorlagen und Follow-ups je Kampagne (ADR-0010, ADR-0028, Issue #231) – Vorschlag, in Airtable noch nicht angelegt
+
+**Vorschlag. Am 2026-12-10 ist nichts davon in Airtable angelegt;** das Anlegen braucht ein eigenes „bestätige“ des Owners. Darum stehen die Felder nicht in `schema.json`; die Feld-IDs kommen nach dem Anlegen dorthin. Der Quelltext zu #231 (noch nicht in n8n, siehe `n8n/workflows/README.md`) liest beide Felder per Name und arbeitet ohne sie wie bisher: Jede Vorlage gilt für alle Kampagnen, und die Abstände kommen aus `Config.fu_abstand_tage`.
+
+```
+Kampagnen ──< Mail-Vorlagen        (leer = Vorlage gilt für alle)
+```
+
+| Tabelle | Feld | Typ | Gelesen von | Zweck |
+|---|---|---|---|---|
+| Mail-Vorlagen | `Kampagne` | Link → `Kampagnen` | Mail senden („Render mail“) | Leer = die Vorlage gilt für alle Kampagnen. Gesetzt = die Vorlage gilt nur für Leads dieser Kampagne |
+| Kampagnen | `Mail-Vorlagen` | Link → `Mail-Vorlagen` | niemand | Gegenfeld; entsteht automatisch mit dem Link |
+| Kampagnen | `Follow-up Abstände Tage` | einzeiliger Text | Follow-up-Sequenz („Plan due follow-ups“) | Drei Zahlen größer 0, mit Komma getrennt, zum Beispiel `3,6,10`: Tage nach dem Versand des Angebots für FU1, FU2 und FU3. Leer oder ungültig = `Config.fu_abstand_tage`. Gleiche Schreibweise wie `mails.follow_up_abstand_tage` in der Aufnahme-Datei (`docs/kampagnen/`, #244) |
+
+Regeln (im Quelltext zu #231, ohne Nummer, bis die Felder angelegt sind):
+
+- **Vorlage je Kampagne:** „Mail senden“ nimmt je Zweck die aktive Vorlage, in deren `Kampagne` die Kampagne des Leads steht (`Leads.Kampagne`), sonst die aktive Vorlage mit leerem Feld. Eine Vorlage, die nur für eine andere Kampagne gilt, wird nie genommen; gibt es dann keine allgemeine, wird nicht gesendet (`template_missing`). Je Zweck und Kampagne soll genau eine Vorlage aktiv sein.
+- **Platzhalter der Aktion:** `{{aktion_name}}`, `{{aktion_prozent}}` und `{{aktion_gueltig_bis}}` kommen aus `Angebote.Aktion`, `Angebote.Rabatt` und `Aktionen.Gültig bis`; Einzelheiten in [`mail-vorlagen.md`](mail-vorlagen.md). Dafür ist kein neues Feld nötig.
+- **Kein Follow-up nach dem Ende der Aktion:** Hat ein Angebot eine Aktion (`Angebote.Aktion`), sendet die Follow-up-Sequenz FU1 bis FU3 nur, solange die Aktion `Aktiv` ist und `Gültig bis` nicht vorbei ist (der letzte Tag zählt ganz, `Config.timezone`). Ist die Aktion nicht lesbar, wird ebenfalls nicht gesendet. Angebote ohne Aktion laufen wie bisher.
+
+Reihenfolge beim Anlegen:
+
+1. Zuerst „Mail senden“ und „Follow-up-Sequenz“ aus dem Quelltext nach n8n übernehmen. Die Fassung, die am 2026-12-10 im Repo vor #231 stand, nimmt je Zweck die erste aktive Vorlage, die Airtable liefert, und kennt keine Kampagne: Mit ihr könnte eine Vorlage einer Kampagne an Leads aller Kampagnen gehen.
+2. Dann die Felder anlegen. Leere Felder ändern nichts.
+3. Erst danach Vorlagen einer Kampagne zuordnen oder Abstände eintragen.
+
+Offen und Annahmen:
+
+- Die Feldnamen sind ein Vorschlag von Claude. Heißt ein Feld anders, muss der Quelltext an einer Stelle je Feld angepasst werden („Render mail“ in `mail-senden.ts`, „Plan due follow-ups“ in `follow-up-sequenz.ts`).
+- Der Typ „einzeiliger Text“ für die Abstände folgt `Config.fu_abstand_tage` und der Aufnahme-Datei. Der Import (#245) kann den Wert dann unverändert übernehmen.
+- Nach dem Anlegen von `Kampagnen.Follow-up Abstände Tage` und `Kampagnen.Mail-Vorlagen` gehören beide in die Tabelle `Kampagnen` oben und in `LINKS` von `agent/tests/test_kampagnen_schema.py`; der Test verlangt jedes Feld aus `schema.json` in der Doku.
+- Absender und Antwort-Adresse je Kampagne (`auftritt.absender_adresse`, `auftritt.reply_to` in der Aufnahme-Datei) sind nicht Teil von #231 und nicht gebaut; es gilt weiter `Config`.
+- Was mit einem laufenden Follow-up geschehen soll, wenn die Aktion endet (stoppen oder mit Normalpreis weiter), entscheidet Denis. Gebaut ist „stoppen“.
 
 ## Berufsgruppen: Vorschläge und Berichte (ADR-0031, Issue #205)
 
@@ -509,7 +543,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | zweittermin_durch | agent | Issue #2 |
 | termin_dauer_min | 20 | |
 | angebot_gueltig_tage | 7 | |
-| fu_abstand_tage | 2,4,7 | FU1–FU3 nach Angebot |
+| fu_abstand_tage | 2,4,7 | FU1–FU3 nach Angebot. Je Kampagne ersetzbar durch `Kampagnen.Follow-up Abstände Tage` (#231, Vorschlag, Feld noch nicht angelegt) |
 | livekit_api_key | *(gesetzt 2026-12-07, #173; Wert steht nur in Airtable)* | API-Key-ID des LiveKit-Projekts; ohne sie wählt der Dispatcher nicht |
 | livekit_http_url | *(optional)* | Standard `https://stepsalesv2-walghbs5.livekit.cloud` |
 | sperrtage | *(optional)* | `YYYY-MM-DD,…` ohne Anrufe (z. B. Feiertage) |

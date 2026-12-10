@@ -1,4 +1,5 @@
-"""Follow-up-Sequenz: {{paket}} auch für Angebote aus Kanal-Positionen (#136)."""
+"""Follow-up-Sequenz: {{paket}} auch für Angebote aus Kanal-Positionen (#136); Abstände je
+Kampagne und kein Follow-up nach dem Ende der Aktion (#231). Alle Daten sind fiktiv."""
 
 from __future__ import annotations
 
@@ -16,7 +17,16 @@ def src() -> str:
     return load_src("follow-up-sequenz.ts")
 
 
-def _plan(src: str, offer: dict[str, Any]) -> list[dict[str, Any]]:
+def _plan(
+    src: str,
+    offer: dict[str, Any],
+    *,
+    lead: dict[str, Any] | None = None,
+    campaigns: list[dict[str, Any]] | None = None,
+    actions: list[dict[str, Any]] | None = None,
+    sent_stages: tuple[str, ...] = (),
+    without_new_nodes: bool = False,
+) -> list[dict[str, Any]]:
     base = {
         "id": "recO",
         "Angebot-ID": "call-1:create_offer:1",
@@ -25,21 +35,26 @@ def _plan(src: str, offer: dict[str, Any]) -> list[dict[str, Any]]:
         "Lead": ["recL"],
     }
     base.update(offer)
+    fus = [
+        {
+            "id": f"recF{stage}",
+            "Angebot": ["recO"],
+            "Stufe": stage,
+            "Status": "sent",
+            "Empfänger": "a@example.com",
+        }
+        for stage in ("offer", *sent_stages)
+    ]
     nodes = {
         "Load config": config_rows(fu_abstand_tage="2,4,7"),
         "Find sent offers": [base],
-        "Find follow-ups": [
-            {
-                "id": "recF",
-                "Angebot": ["recO"],
-                "Stufe": "offer",
-                "Status": "sent",
-                "Empfänger": "a@example.com",
-            }
-        ],
-        "Find open leads": [{"id": "recL"}],
+        "Find follow-ups": fus,
+        "Find open leads": [{"id": "recL", **(lead or {})}],
         "List packages": [{"id": "recP", "Name": "Paket M"}],
     }
+    if not without_new_nodes:
+        nodes["Find campaigns"] = campaigns or []
+        nodes["Find actions"] = actions or []
     out = run_node(extract_js(src, "Plan due follow-ups"), nodes=nodes, now=NOW)
     return [i["json"] for i in out]
 
@@ -56,3 +71,110 @@ def test_channel_offer_uses_channel_names(src: str) -> None:
 
 def test_broken_positions_fall_back_to_package(src: str) -> None:
     assert _plan(src, {"Positionen": "{kaputt", "Paket": ["recP"]})[0]["vars"]["paket"] == "Paket M"
+
+
+# --- #231: Abstände je Kampagne ---------------------------------------------------------------
+# NOW ist der 2026-12-08, das Angebot ging am 2026-12-01 raus: 7 Tage. Global gilt 2,4,7.
+
+CAMP = "recKAMPTEST00001"
+GAP_FIELD = "Follow-up Abstände Tage"
+
+
+def _stages(out: list[dict[str, Any]]) -> list[str]:
+    return [o["zweck"] for o in out]
+
+
+def test_global_gaps_apply_without_campaign(src: str) -> None:
+    assert _stages(_plan(src, {"Paket": ["recP"]})) == ["fu1"]
+    # ohne die neuen Nodes (Stand vor #231) rechnet der Node genauso
+    assert _stages(_plan(src, {"Paket": ["recP"]}, without_new_nodes=True)) == ["fu1"]
+
+
+def test_campaign_gaps_replace_global_gaps(src: str) -> None:
+    lead = {"Kampagne": [CAMP]}
+    late = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: "10,12,14"}]
+    assert _plan(src, {"Paket": ["recP"]}, lead=lead, campaigns=late) == []
+    early = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: "3, 6, 10"}]
+    assert _stages(_plan(src, {"Paket": ["recP"]}, lead=lead, campaigns=early)) == ["fu1"]
+    # FU2 nach 6 Tagen fällig, FU3 erst nach 10
+    assert _stages(
+        _plan(src, {"Paket": ["recP"]}, lead=lead, campaigns=early, sent_stages=("fu1",))
+    ) == ["fu2"]
+    assert (
+        _plan(src, {"Paket": ["recP"]}, lead=lead, campaigns=early, sent_stages=("fu1", "fu2"))
+        == []
+    )
+
+
+def test_campaign_gaps_only_for_leads_of_that_campaign(src: str) -> None:
+    late = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: "10,12,14"}]
+    other = {"Kampagne": ["recKAMPTEST00002"]}
+    assert _stages(_plan(src, {"Paket": ["recP"]}, lead=other, campaigns=late)) == ["fu1"]
+    assert _stages(_plan(src, {"Paket": ["recP"]}, campaigns=late)) == ["fu1"]
+
+
+@pytest.mark.parametrize("value", [None, "", "  ", "10", "10,12", "10;12;14", "10,x,14", "0,12,14"])
+def test_empty_or_invalid_campaign_gaps_fall_back_to_config(src: str, value: str | None) -> None:
+    """Auch der Fall, dass das Feld in Airtable noch fehlt (kein Schlüssel im Datensatz)."""
+    camp: dict[str, Any] = {"id": CAMP, "Kampagne": "TEST Kampagne"}
+    if value is not None:
+        camp[GAP_FIELD] = value
+    out = _plan(src, {"Paket": ["recP"]}, lead={"Kampagne": [CAMP]}, campaigns=[camp])
+    assert _stages(out) == ["fu1"]
+
+
+# --- #231: kein Follow-up nach dem Ende der Aktion ---------------------------------------------
+
+AKT = "recAKTTEST000001"
+
+
+def _action(**kw: Any) -> dict[str, Any]:
+    base = {"id": AKT, "Aktion": "TEST Winteraktion", "Aktiv": True, "Gültig bis": "2026-12-07"}
+    base.update(kw)
+    return base
+
+
+@pytest.mark.parametrize("sent", [(), ("fu1",), ("fu1", "fu2")])
+def test_no_follow_up_after_action_ended(src: str, sent: tuple[str, ...]) -> None:
+    """Aktion bis 2026-12-07, heute 2026-12-08: keine Stufe mehr, auch nicht FU3."""
+    offer = {"Paket": ["recP"], "Aktion": [AKT], "Gültig bis": "2026-12-07"}
+    assert _plan(src, offer, actions=[_action()], sent_stages=sent) == []
+
+
+def test_follow_up_still_sent_on_last_day_of_action(src: str) -> None:
+    offer = {"Paket": ["recP"], "Aktion": [AKT], "Gültig bis": "2026-12-08"}
+    out = _plan(src, offer, actions=[_action(**{"Gültig bis": "2026-12-08"})])
+    assert _stages(out) == ["fu1"]
+    assert out[0]["angebot_id"] == "recO"  # „Mail senden“ liest die Aktion über das Angebot
+
+
+def test_action_without_end_does_not_stop_follow_ups(src: str) -> None:
+    action = _action()
+    del action["Gültig bis"]
+    out = _plan(src, {"Paket": ["recP"], "Aktion": [AKT]}, actions=[action])
+    assert _stages(out) == ["fu1"]
+
+
+def test_switched_off_or_unreadable_action_stops_follow_ups(src: str) -> None:
+    """Fail-closed: ohne lesbare, aktive Aktion kein Follow-up mit dem Aktionspreis."""
+    offer = {"Paket": ["recP"], "Aktion": [AKT]}
+    running = {"Gültig bis": "2026-12-31"}
+    assert _plan(src, offer, actions=[_action(Aktiv=False, **running)]) == []
+    off = _action(**running)
+    del off["Aktiv"]  # Airtable lässt ein leeres Häkchen weg
+    assert _plan(src, offer, actions=[off]) == []
+    assert _plan(src, offer, actions=[]) == []
+    assert _plan(src, offer, actions=[_action(id="recAKTTEST000002", **running)]) == []
+
+
+def test_offer_without_action_ignores_ended_actions(src: str) -> None:
+    out = _plan(src, {"Paket": ["recP"]}, actions=[_action()])
+    assert _stages(out) == ["fu1"]
+
+
+def test_new_nodes_do_not_name_fields_missing_in_airtable(src: str) -> None:
+    """„Find campaigns“ hat keine Feldliste: ein unbekannter Feldname bräche den Lauf ab."""
+    start = src.index("name: 'Find campaigns'")
+    block = src[start : src.index("const findActions")]
+    assert "fields:" not in block and "filterByFormula" not in block
+    assert "'Aktion', 'Aktiv', 'Gültig bis'" in src[src.index("name: 'Find actions'") :]

@@ -130,8 +130,8 @@ Die Regel für Nichterreichen (ADR-0016) und „nicht mehr anrufen“ gelten fü
 
 | Frage | Feld | Pflicht | Heute |
 | --- | --- | --- | --- |
-| Braucht die Kampagne eigene Mail-Texte? | `eigene_vorlagen` | ja | geplant #231 |
-| Andere Abstände für Nachfass-Mails als 2, 4, 7 Tage? | `follow_up_abstand_tage` | nein | für alle gleich (`Config.fu_abstand_tage`) |
+| Braucht die Kampagne eigene Mail-Texte? | `eigene_vorlagen` | ja | Quelltext #231 (noch nicht in n8n; Feld `Mail-Vorlagen.Kampagne` noch nicht angelegt). Die Texte schreibt Denis |
+| Andere Abstände für Nachfass-Mails als 2, 4, 7 Tage? | `follow_up_abstand_tage` | nein | für alle gleich (`Config.fu_abstand_tage`); je Kampagne im Quelltext #231 (noch nicht in n8n; Feld `Kampagnen.Follow-up Abstände Tage` noch nicht angelegt). Drei Zahlen mit Komma, zum Beispiel `3,6,10` |
 
 ## 10. Test und Freigabe (`tests`)
 

@@ -5,6 +5,8 @@ const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedRes
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
 const T_TPL = { __rl: true, mode: 'id', value: 'tblLxwddcbRNedW31', cachedResultName: 'Mail-Vorlagen' };
 const T_FU = { __rl: true, mode: 'id', value: 'tblTnWina3R6xUidx', cachedResultName: 'Follow-ups' };
+const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
+const T_AKTIONEN = { __rl: true, mode: 'id', value: 'tbltwhCG15ttfQ8aY', cachedResultName: 'Aktionen' };
 
 const startTrigger = trigger({
   type: 'n8n-nodes-base.executeWorkflowTrigger',
@@ -39,9 +41,10 @@ const findTemplate = node({
     name: 'Find template',
     executeOnce: true,
     alwaysOutputData: true,
+    notes: '#231: alle aktiven Vorlagen des Zwecks. Die Auswahl (Kampagne des Leads, sonst allgemein) trifft „Render mail“. Die Formel nennt das Feld „Kampagne“ nicht, damit sie auch ohne das Feld läuft.',
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi',
-      base: BASE, table: T_TPL, returnAll: false, limit: 1,
+      base: BASE, table: T_TPL, returnAll: true,
       filterByFormula: expr("AND({Zweck}='{{ String($('Start').first().json.zweck || '').replace(/[^a-z0-9_]/g, '') }}', {Aktiv})")
     },
     credentials: { airtableTokenApi: newCredential('StepSales Airtable') }
@@ -83,6 +86,44 @@ const getLead = node({
   output: [{ json: { id: 'recTESTLEAD000001', Firma: 'TEST Musterbau GmbH', Ansprechpartner: 'Anna Test', Telefon: '+4930123456789', Testdaten: true } }]
 });
 
+const findOffer = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find offer',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: '#231: Angebot der Mail (nur mit angebot_id), für die Platzhalter der Aktion.',
+    parameters: {
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi',
+      base: BASE, table: T_ANGEBOTE, returnAll: false, limit: 1,
+      filterByFormula: expr("RECORD_ID()='{{ String($('Start').first().json.angebot_id || '').replace(/[^A-Za-z0-9]/g, '') || 'none' }}'"),
+      options: { fields: ['Angebot-ID', 'Lead', 'Rabatt', 'Aktion'] }
+    },
+    credentials: { airtableTokenApi: newCredential('StepSales Airtable') }
+  },
+  output: [{ json: {} }]
+});
+
+const findAction = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find action',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: '#231: Aktion des Angebots (Angebote.Aktion, gesetzt von create_offer, #213).',
+    parameters: {
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi',
+      base: BASE, table: T_AKTIONEN, returnAll: false, limit: 1,
+      filterByFormula: expr("RECORD_ID()='{{ String([].concat(($('Find offer').first().json.fields || $('Find offer').first().json)['Aktion'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '') || 'none' }}'"),
+      options: { fields: ['Aktion', 'Gültig bis'] }
+    },
+    credentials: { airtableTokenApi: newCredential('StepSales Airtable') }
+  },
+  output: [{ json: {} }]
+});
+
 const renderMail = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -97,9 +138,16 @@ $('Load config').all().forEach((i) => {
   const r = flat(i.json);
   if (r['Schlüssel']) cfg[r['Schlüssel']] = String(r['Wert'] == null ? '' : r['Wert']).trim();
 });
-const tpl = $('Find template').all().map((i) => flat(i.json)).filter((r) => r.id)[0];
-const existing = $('Find existing follow-up').all().map((i) => flat(i.json)).filter((r) => r.id)[0];
+const rows = (n) => $(n).all().map((i) => flat(i.json)).filter((r) => r.id);
+const links = (v) => [].concat(v || []).filter(Boolean);
+const existing = rows('Find existing follow-up')[0];
 const lead = flat($('Get lead').first().json);
+// #231: Vorlage der Kampagne des Leads, sonst die allgemeine (Feld „Kampagne“ leer). Eine Vorlage einer
+// anderen Kampagne wird nie genommen. Ohne das Feld in Airtable sind alle Vorlagen allgemein (wie bisher).
+const campaign = links(lead['Kampagne'])[0] || '';
+const tpls = rows('Find template');
+const tpl = (campaign ? tpls.find((r) => links(r['Kampagne']).includes(campaign)) : null)
+  || tpls.find((r) => links(r['Kampagne']).length === 0);
 const email = String(req.empfaenger || '').trim();
 const record = {
   'FU-ID': String(req.fu_id || ''),
@@ -130,13 +178,26 @@ if (cfg.test_mode !== 'false' && lead['Testdaten'] !== true) return block('test_
 if (!tpl) return block('template_missing', 'Keine aktive Vorlage für ' + req.zweck);
 if ((cfg.mail_dienst || '') !== 'gmail') return block('mail_service_unsupported', 'mail_dienst "' + (cfg.mail_dienst || '') + '" ist nicht angebunden');
 
+// #231: Platzhalter der Aktion kommen nur aus dem Angebot der Mail (Angebote.Aktion, #213), nie vom Aufrufer.
+// Ohne Angebot, ohne Aktion oder ohne Wert bleibt der Platzhalter leer und blockiert den Versand (ADR-0010).
+const offer = rows('Find offer')[0];
+const action = rows('Find action')[0];
+const akt = { aktion_name: '', aktion_prozent: '', aktion_gueltig_bis: '' };
+if (offer && action && offer.id === req.angebot_id && links(offer['Lead']).includes(lead.id) && links(offer['Aktion']).includes(action.id)) {
+  akt.aktion_name = String(action['Aktion'] == null ? '' : action['Aktion']).trim().slice(0, 80);
+  // Rabatt dieses Angebots (wie {{rabatt}}); bei „verhandlungsrabatt_bis“ nicht die Obergrenze der Aktion
+  const rp = Math.round(Number(offer['Rabatt'] || 0) * 1000) / 10;
+  if (rp > 0) akt.aktion_prozent = String(rp).replace('.', ',') + ' %';
+  const until = String(action['Gültig bis'] || '').slice(0, 10);
+  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(until)) akt.aktion_gueltig_bis = DateTime.fromISO(until).toFormat('dd.MM.yyyy');
+}
 const vars = Object.assign({
   firma: lead['Firma'],
   ansprechpartner: lead['Ansprechpartner'],
   telefon: lead['Telefon'],
   absender_name: cfg.absender_name,
   signatur: cfg.mail_signatur,
-}, req.vars || {});
+}, req.vars || {}, akt);
 const missing = [];
 const render = (text) => String(text || '').replace(/\\{\\{\\s*([a-z0-9_]+)\\s*\\}\\}/g, (m, key) => {
   const v = vars[key];
@@ -399,7 +460,7 @@ const resultDone = node({
   output: [{ json: { ok: true, data: { fu_id: 'call-TEST-0001:send_followup:3', status: 'sent', duplicate: true } } }]
 });
 
-const note = sticky('## Mail senden\nEin Baustein für alle Mails (Tools, Follow-up-Sequenz, Zahlung).\nEingabe: zweck, lead_id, empfaenger, fu_id, angebot_id, vars.\nBlockiert fail-closed bei fehlendem Platzhalter (auch {{signatur}}), ungültiger Adresse, DNC, Testbetrieb ohne Testdaten-Lead, fehlender Vorlage oder nicht angebundenem mail_dienst.\nFU-ID ist der Idempotenz-Schlüssel: schon gesendet = nicht erneut senden.', [startTrigger, loadConfig, renderMail], { color: 4 });
+const note = sticky('## Mail senden\nEin Baustein für alle Mails (Tools, Follow-up-Sequenz, Zahlung).\nEingabe: zweck, lead_id, empfaenger, fu_id, angebot_id, vars.\nVorlage: die der Kampagne des Leads (Mail-Vorlagen.Kampagne), sonst die allgemeine (#231).\nPlatzhalter {{aktion_name}}, {{aktion_prozent}}, {{aktion_gueltig_bis}} kommen aus dem Angebot (Angebote.Aktion).\nBlockiert fail-closed bei fehlendem Platzhalter (auch {{signatur}}), ungültiger Adresse, DNC, Testbetrieb ohne Testdaten-Lead, fehlender Vorlage oder nicht angebundenem mail_dienst.\nFU-ID ist der Idempotenz-Schlüssel: schon gesendet = nicht erneut senden.', [startTrigger, loadConfig, renderMail], { color: 4 });
 
 export default workflow('stepsales-mail-senden', 'StepSales – Mail senden')
   .add(startTrigger)
@@ -407,6 +468,8 @@ export default workflow('stepsales-mail-senden', 'StepSales – Mail senden')
   .to(findTemplate)
   .to(findExisting)
   .to(getLead)
+  .to(findOffer)
+  .to(findAction)
   .to(renderMail)
   .to(routeAction
     .onCase(0, prepareClaim.to(claimFollowup.to(buildMime.to(sendGmail.to(saveSent.to(upsertSent.to(resultSent)))))))
@@ -414,7 +477,7 @@ export default workflow('stepsales-mail-senden', 'StepSales – Mail senden')
     .onCase(2, resultDone))
   .add(sendGmail.onError(prepareFailed.to(upsertFailed.to(resultFailed))))
   .add(note)
-  .group('Daten laden', [loadConfig, findTemplate, findExisting, getLead], { description: 'Config, aktive Vorlage, schon gesendete FU-ID und Lead lesen.' })
+  .group('Daten laden', [loadConfig, findTemplate, findExisting, getLead, findOffer, findAction], { description: 'Config, aktive Vorlagen des Zwecks, schon gesendete FU-ID, Lead, Angebot und dessen Aktion lesen.' })
   .group('Senden und speichern', [saveSent, upsertSent, resultSent], { description: 'Erfolgreich gesendete Mail als Follow-up "sent" speichern.' })
   .group('Bei Gmail-Fehler', [prepareFailed, upsertFailed, resultFailed], { description: 'Gmail-Fehler als Follow-up failed speichern, ok:false zurück.' })
   .group('Blockiert', [upsertBlocked, resultBlocked], { description: 'Versand blockiert (Platzhalter, Adresse, DNC, Testbetrieb): failed speichern.' });

@@ -8,7 +8,32 @@ Stand: 2026-12-05 (#138, Entscheidung des Owners): `payment_link_v1` heißt im B
 
 Stand: 2026-12-08 (#66, [ADR-0024](../docs/adr/0024-rechnungsversand-durch-stripe.md)): `offer_v1` und `fu2_v1` sprechen von der Rechnung statt vom Zahlungslink, weil Stripe die Rechnung mit PDF und Bezahllink verschickt.
 
+Stand: 2026-12-10 (#231): „Mail senden“ kann im Quelltext eine Vorlage je Kampagne wählen und kennt drei Platzhalter für die Aktion. Noch nicht in n8n übernommen; das Feld `Mail-Vorlagen.Kampagne` ist in Airtable noch nicht angelegt. Kein Text unten wurde geändert, und keine Vorlage nutzt die neuen Platzhalter. Die Texte schreibt Denis.
+
 Platzhalter `{{…}}` füllt „StepSales – Mail senden“. Fehlt ein Wert (auch `{{signatur}}` aus `Config.mail_signatur`), wird nicht gesendet.
+
+## Vorlage je Kampagne und Platzhalter der Aktion (#231)
+
+**Welche Vorlage genommen wird** (je Zweck, nur aktive Vorlagen):
+
+1. die Vorlage, in deren Feld `Kampagne` die Kampagne des Leads steht (`Leads.Kampagne`);
+2. sonst die allgemeine Vorlage: Feld `Kampagne` leer;
+3. sonst keine: Versand blockiert mit `template_missing`.
+
+Eine Vorlage, die nur für eine andere Kampagne gilt, wird nie genommen. Ein Lead ohne Kampagne bekommt die allgemeine Vorlage. Je Zweck und Kampagne soll genau eine Vorlage aktiv sein; bei mehreren nimmt der Workflow die erste, die Airtable liefert (so war es schon bisher bei zwei aktiven Vorlagen eines Zwecks). Solange das Feld `Kampagne` fehlt, sind alle Vorlagen allgemein, und es ändert sich nichts.
+
+**Platzhalter der Aktion.** Sie kommen nur aus dem Angebot, zu dem die Mail gehört (`Angebote.Aktion`, gesetzt von `create_offer`, #213). Der Aufrufer kann sie nicht setzen.
+
+| Platzhalter | Wert | Quelle | Beispiel (fiktiv) |
+| --- | --- | --- | --- |
+| `{{aktion_name}}` | Name der Aktion, höchstens 80 Zeichen | `Aktionen.Aktion` | TEST Winteraktion |
+| `{{aktion_prozent}}` | Rabatt dieses Angebots, mit Prozentzeichen | `Angebote.Rabatt` | 8 % |
+| `{{aktion_gueltig_bis}}` | letzter Tag der Aktion | `Aktionen.Gültig bis` | 12.12.2026 |
+
+- `{{aktion_prozent}}` ist der Rabatt, der im Angebot steht (dieselbe Zahl wie in `{{rabatt}}`). Bei einer Aktion der Art `verhandlungsrabatt_bis` ist das der vereinbarte Rabatt, nicht die Obergrenze der Aktion. So widerspricht die Mail nie dem Preis. Ob stattdessen die Obergrenze stehen soll, entscheidet Denis (Frage im PR zu #231).
+- Die Werte gibt es nur für Mails mit Angebot: `offer`, `fu1`, `fu2`, `fu3`. `recap`, `material` und alle anderen Mails haben kein Angebot und damit keine Aktion.
+- Fehlt ein Wert, wird die Mail nicht gesendet (`placeholder_missing`, wie bei jedem Platzhalter, ADR-0010). Das gilt für ein Angebot ohne Aktion, für eine Aktion ohne `Gültig bis` (nur `{{aktion_gueltig_bis}}`) und für jede Mail ohne Angebot. Eine Vorlage mit diesen Platzhaltern passt also nur zu Angeboten mit Aktion. Der blockierte Versand steht in `Follow-ups` mit Status `failed`.
+- Bereits vorhanden und immer gefüllt (nur Angebotsmail): `{{rabatt}}`, zum Beispiel „8 % (Aktion TEST Winteraktion: Entscheidung heute)“ oder „kein Rabatt“ (#213).
 
 ## `material_v1` (material)
 
