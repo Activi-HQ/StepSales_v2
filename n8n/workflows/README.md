@@ -168,7 +168,7 @@ Regeln:
 Folgen nach der Übernahme:
 
 - Im Repo ist am 2026-12-10 keine Vorlage mit Kampagne, kein Abstand je Kampagne und laut `airtable/schema.md` keine Aktion eingetragen. Dann ändert sich am Versand nichts.
-- Je Mail zwei Airtable-Abfragen mehr, je Lauf der Follow-up-Sequenz ebenfalls zwei. „Mail senden“ liest neu `Config.timezone`.
+- Je Mail zwei Airtable-Abfragen mehr (8 statt 6 bei einer gesendeten Mail), je Lauf der Follow-up-Sequenz mit versendeten Angeboten ebenfalls zwei (7 statt 5). In die Zählung eingetragen: `agent/tests/airtable_calls.py`, Tabellen in [`docs/runbooks/airtable-api-verbrauch.md`](../../docs/runbooks/airtable-api-verbrauch.md). „Mail senden“ liest neu `Config.timezone`.
 - Reihenfolge: erst beide Workflows übernehmen, dann die Felder anlegen, dann Vorlagen einer Kampagne zuordnen. Die Fassung vor #231 nimmt je Zweck die erste aktive Vorlage ohne Blick auf die Kampagne.
 - Eine Vorlage mit Platzhaltern der Aktion passt nur zu Angeboten mit Aktion. Für ein Angebot ohne Aktion wird sie blockiert; das Follow-up steht dann mit `failed` in `Follow-ups`, und die Sequenz versucht es am nächsten Werktag erneut.
 

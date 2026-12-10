@@ -408,7 +408,17 @@ _DISP_DIAL = (
 )
 _TOOLS = ("Load config", "Get lead", "Find call")
 _INBOUND = ("Load config", "Find call", "Find campaigns", "Find guides", "Find actions")
-_MAIL = ("Load config", "Find template", "Find existing follow-up", "Get lead")
+# „Find offer“ und „Find action“ (#231) stehen in der Kette vor „Render mail“ und laufen bei jeder
+# Mail genau einmal (``executeOnce``, ``limit: 1``), auch ohne ``angebot_id`` und ohne Aktion: Dann
+# suchen sie nach ``RECORD_ID()='none'`` und finden nichts, die Anfrage geht trotzdem raus.
+_MAIL = (
+    "Load config",
+    "Find template",
+    "Find existing follow-up",
+    "Get lead",
+    "Find offer",
+    "Find action",
+)
 _INVOICE = (
     "Invoice: load config",
     "Invoice: find offer",
@@ -439,7 +449,18 @@ _ABGLEICH = (
     "Find overdue callbacks",
 )
 _ALERT = ("Load config", "Find recent log", "Find failed mails", "Find calls without result")
-_FU = ("Load config", "Find sent offers", "Find follow-ups", "Find open leads", "List packages")
+# „Find campaigns“ und „Find actions“ (#231) laufen nach „List packages“ je Lauf einmal
+# (``executeOnce``, ``returnAll``), sobald es ein versendetes Angebot gibt; ohne Angebot endet der
+# Lauf nach „Find sent offers“. Gerechnet ist je eine Seite (bis 100 Kampagnen bzw. Aktionen).
+_FU = (
+    "Load config",
+    "Find sent offers",
+    "Find follow-ups",
+    "Find open leads",
+    "List packages",
+    "Find campaigns",
+    "Find actions",
+)
 
 # Je Datei: Wege mit Namen. ``USUAL`` und ``LONGEST`` unten nennen den üblichen und den längsten.
 PATHS: dict[str, dict[str, Route]] = {
