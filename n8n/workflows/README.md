@@ -795,7 +795,9 @@ Folgen bis zur Übernahme: „Leads aus Firmen“ ist manuell und inaktiv (geles
 
 Weitere Regeln seit `2026-12-10.11`: Verschwindet ein freigegebener Grund, wird er aus `Prüfung Gründe` gestrichen; kommt er wieder, braucht es einen neuen Klick. Bekannte Grenze: Ändert jemand die Entscheidung, während „Leads aus Firmen“ läuft, kann der Lauf die Änderung überschreiben. Der Workflow läuft von Hand; nicht starten, solange jemand prüft.
 
-Tests: `agent/tests/test_lead_review_decision.py`.
+„Löschfrist Leads“ (`src/loeschfrist.ts`) leert seit #288 auch `Leads.Prüfung Notiz`: Das Feld ist freier Text wie `Notizen Team` und kann Personendaten enthalten. Auch das ist nur Quelltext; der Workflow in n8n ist inaktiv und läuft ohne diese Erweiterung.
+
+Tests: `agent/tests/test_lead_review_decision.py`, `agent/tests/test_n8n_loeschfrist.py`.
 
 ## Angebot aus Kanälen (2026-12-08, #136 Schritt 5)
 

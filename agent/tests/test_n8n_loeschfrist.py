@@ -265,3 +265,25 @@ def test_log_does_not_claim_the_ad_data_is_cleared_before_the_update(src: str) -
     assert out["active"] is True
     assert "Anzeigen mit TheirStack-Daten: 1 zu leeren" in out["log"]["Meldung"]
     assert "1 geleert," not in out["log"]["Meldung"]
+
+
+# ---- #288: freie Notiz zur Prüfung ----
+
+
+def test_review_note_is_cleared_with_the_lead(src: str) -> None:
+    lead = _lead("recOld", **OLD, **{"Prüfung Notiz": "TEST Notiz mit Namen"})
+    out = _plan(src, [lead], loeschfrist_nicht_kunde_monate="6", loeschung_aktiv="true")
+    assert out["updates"][0]["Prüfung Notiz"] == ""
+
+
+def test_cleared_dnc_lead_with_only_a_review_note_is_due(src: str) -> None:
+    # Bei DNC bleibt die Nummer; steht nur noch die Notiz da, muss der Lead trotzdem fällig sein.
+    lead = {"id": "recD", "Status": "dnc", "Telefon": "+4930123", "Prüfung Notiz": "TEST", **OLD}
+    out = _plan(src, [lead], loeschfrist_nicht_kunde_monate="1")
+    assert out["count"] == 1
+
+
+def test_review_note_is_read_and_part_of_the_filter(src: str) -> None:
+    node = src.split("name: 'Find leads'")[1].split("name: '")[0]
+    assert "{Prüfung Notiz}!=''" in node
+    assert "'Prüfung Notiz'" in node.split("fields:")[1]

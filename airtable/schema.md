@@ -150,7 +150,7 @@ Angelegt am 2026-12-10 zwischen 15:03 und 15:05 Uhr (Europe/Sarajevo) nach der F
 | `Prüfung Entscheidung` | Auswahl: `freigegeben` · `abgelehnt` | Mensch (Knopf im Airtable-Interface, später im Dashboard); `lead-core` leert es | Entscheidung zu einem Lead mit `Eligibility Status` = `needs_review` |
 | `Prüfung am` | zuletzt geändert am (nur `Prüfung Entscheidung`) | Airtable | Zeitpunkt der Entscheidung |
 | `Prüfung von` | zuletzt geändert von (nur `Prüfung Entscheidung`) | Airtable | wer entschieden hat (Denis oder Adel); leert `lead-core` die Entscheidung, steht hier das Konto des Workflows |
-| `Prüfung Notiz` | langer Text | Mensch | freie Notiz |
+| `Prüfung Notiz` | langer Text | Mensch | freie Notiz; kann Personendaten enthalten und wird von „Löschfrist Leads“ mit geleert (im Quelltext seit #288, in n8n erst nach der Übernahme) |
 | `Prüfung Gründe` | langer Text | `lead-core` | Prüfgründe, die die letzte Freigabe abdeckt, einer je Zeile; nicht von Hand ändern |
 
 Regeln:
