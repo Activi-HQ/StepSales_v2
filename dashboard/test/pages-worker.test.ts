@@ -394,6 +394,8 @@ test('Berufsgruppen: Berichte, Vorschläge und Suchbegriffe je Regel, drei Anfra
   assert.deepEqual(t.tables(), [...BASE, TABLES.reports, TABLES.proposals, TABLES.rules]);
   const [reports, proposals, rules] = t.airtable.calls.slice(BASE.length);
   assert.deepEqual(reports.body.sort, [{ field: 'Erstellt am', direction: 'desc' }]);
+  // Über der Seitengrenze bleiben die Vorschläge, die am spätesten verfallen: die neuesten.
+  assert.deepEqual(proposals.body.sort, [{ field: 'Verfällt am', direction: 'desc' }]);
   // Wer entschieden hat, die Notiz und die Kennzahlen je Sektor werden nicht einmal gelesen.
   for (const call of [reports, proposals, rules]) {
     for (const field of ['Entschieden von', 'Notiz', 'Kennzahlen je Sektor']) assert.ok(!(call.body.fields as string[]).includes(field), field);
@@ -416,6 +418,15 @@ test('Berufsgruppen: Berichte, Vorschläge und Suchbegriffe je Regel, drei Anfra
   assert.equal((await t.body('/api/jobgroups?scope=real')).openCount, 2);
   // Zwischenspeicher: innerhalb von 60 Sekunden keine weitere Anfrage.
   assert.equal(t.tables().length, BASE.length + 3);
+});
+
+test('Berufsgruppen über der Seitengrenze: höchstens drei Seiten Vorschläge, die Kürzung wird gemeldet', async () => {
+  const page = (n: number) => Array.from({ length: 2 }, (_, i) => ({ id: `recTESTVIELE${n}${i}00`, fields: { Begriff: `TEST viele ${n}${i}`, Status: 'vorgeschlagen' } }));
+  const t = setup({}, (data) => { data[TABLES.proposals] = [page(1), page(2), page(3), page(4)]; });
+  const body = await t.body('/api/jobgroups');
+  assert.equal(t.tables().filter((table) => table === TABLES.proposals).length, 3);
+  assert.equal(body.openCount, 6);
+  assert.ok(body.truncated.includes('Suchbegriff-Vorschläge'), JSON.stringify(body.truncated));
 });
 
 test('Berufsgruppen ohne Bericht und ohne Vorschläge: klarer Leerzustand statt Fehler', async () => {

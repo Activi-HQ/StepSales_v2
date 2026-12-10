@@ -477,6 +477,9 @@ export async function loadJobGroupsExtra(client: Client, now: Date): Promise<Job
     fields: [
       'Begriff', 'Art', 'Lead-Regel', 'Berufsgruppe', 'Begründung', 'Kennzahlen', 'Datenstand', 'Status', 'Verfällt am', 'Entschieden am', 'Umgesetzt am',
     ],
+    // Die Tabelle wächst mit jedem Monat. Über der Seitengrenze sollen die neuesten bleiben: Die Tabelle hat kein
+    // Anlagedatum, „Verfällt am“ liegt bei neuen Vorschlägen am weitesten in der Zukunft. Die Kürzung wird gemeldet.
+    sort: [{ field: 'Verfällt am', direction: 'desc' }],
     maxPages: MAX_PAGES.proposals,
   });
   if (proposals.truncated) truncated.push('Suchbegriff-Vorschläge');
