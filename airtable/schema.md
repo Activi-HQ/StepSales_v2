@@ -481,7 +481,7 @@ Offen und Annahmen:
 
 ## Berufsgruppen: Vorschläge und Berichte (ADR-0031, Issue #205)
 
-**In Airtable angelegt am 2026-12-10 zwischen 15:01 und 15:02 Uhr** (Freigabe von Denis im Chat, 15:00 Uhr): `Suchbegriff-Vorschläge` (`tblNHhlFqTheKuzhK`, 16 Felder) und `Berufsgruppen-Berichte` (`tblaOE1GWoLvJMkhw`, 8 Felder), beide leer. Dazu das Gegenfeld `Lead-Regeln.Suchbegriff-Vorschläge` (`fldfwHHlPkfHqqMNl`). Die Feld-IDs stehen in `schema.json`. Kein Workflow liest oder schreibt die beiden Tabellen. Die Base hat damit 23 Tabellen und 383 Felder. Entscheidung und Ablauf: [ADR-0031](../docs/adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md).
+**In Airtable angelegt am 2026-12-10 zwischen 15:01 und 15:02 Uhr** (Freigabe von Denis im Chat, 15:00 Uhr): `Suchbegriff-Vorschläge` (`tblNHhlFqTheKuzhK`, 16 Felder) und `Berufsgruppen-Berichte` (`tblaOE1GWoLvJMkhw`, 8 Felder), beide leer. Dazu das Gegenfeld `Lead-Regeln.Suchbegriff-Vorschläge` (`fldfwHHlPkfHqqMNl`). Die Feld-IDs stehen in `schema.json`. Im Betrieb liest oder schreibt kein Workflow die beiden Tabellen: „Vorschlag umsetzen“ (`n8n/workflows/src/vorschlag-umsetzen.ts`, seit 2026-12-10) gibt es nur als Quelltext, nicht in n8n. Die Base hat damit 23 Tabellen und 383 Felder. Entscheidung und Ablauf: [ADR-0031](../docs/adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md).
 
 ```
 Berufsgruppen-Berichte ──< Suchbegriff-Vorschläge >── Lead-Regeln
@@ -505,10 +505,10 @@ Eine Zeile je Vorschlag aus dem Monatslauf. Schreibt: Monatslauf (anlegen), Owne
 | Bericht | Link → `Berufsgruppen-Berichte` | Der Monatslauf, aus dem der Vorschlag stammt |
 | Status | Single select | Werte: `vorgeschlagen`, `angenommen`, `abgelehnt`, `verfallen`, `umgesetzt` |
 | Verfällt am | Datum | Anlagedatum plus Frist (`Config`, heute geplant 14 Tage) |
-| Entschieden von | Text | Kürzel der Person |
-| Entschieden am | Datum mit Uhrzeit | Gesetzt vom Workflow, wenn er die Entscheidung liest |
-| Umgesetzt am | Datum mit Uhrzeit | Zeitpunkt, zu dem der Begriff in die Regel geschrieben wurde |
-| Notiz | Text, mehrzeilig | Frei, für das Team |
+| Entschieden von | Text | Kürzel der Person. Trägt der Owner von Hand ein; der Workflow kann die Person nicht erkennen und lässt das Feld unberührt |
+| Entschieden am | Datum mit Uhrzeit | Gesetzt vom Workflow, wenn er die Entscheidung (`angenommen` oder `abgelehnt`) zum ersten Mal liest; ein vorhandener Wert bleibt |
+| Umgesetzt am | Datum mit Uhrzeit | Zeitpunkt, zu dem der Begriff in die Regel geschrieben oder aus ihr gestrichen wurde. Leer bei `umgesetzt` ohne Änderung (Begriff stand schon in der Regel oder stand nicht darin); nur Zeilen mit Wert zählen für die Grenze je Monat |
+| Notiz | Text, mehrzeilig | Frei, für das Team. Der Workflow überschreibt nichts; er hängt Zeilen an, die mit `[Automatik]` beginnen (nicht umgesetzt, wartet, ohne Änderung erledigt, verfällt nicht) |
 
 ### `Berufsgruppen-Berichte`
 
@@ -528,9 +528,15 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 ### Regeln
 
 29. **Vorschläge wirken nie direkt:** Kein Abruf und kein Workflow liest Suchbegriffe aus `Suchbegriff-Vorschläge`. Wirksam ist nur, was in `Lead-Regeln.Suchbegriffe` steht (leer = Liste aus dem Repo). Dorthin schreibt der Workflow „Vorschlag umsetzen“ nur Zeilen mit `Status = angenommen`, und nur der Owner setzt diesen Status.
+30. **„Vorschlag umsetzen“ ändert an einer Regel nur `Suchbegriffe`** und nur für Vorschläge mit `Status = angenommen`, `Art` `aufnehmen` oder `streichen` und genau einer verknüpften Regel. Er nimmt nichts von selbst an und lehnt nichts ab. Direkt vor dem Schreiben liest er die Regel noch einmal und bricht ab, wenn in ihr nicht mehr die Begriffe stehen, mit denen er geplant hat. Zuerst wird die Regel geschrieben, danach der Vorschlag auf `umgesetzt` gesetzt; bricht der Lauf dazwischen ab, findet der nächste Lauf den Begriff schon vor und erledigt den Vorschlag ohne Änderung.
+31. **Ein leeres Feld `Suchbegriffe` bleibt leer, ein gefülltes wird nie leer:** Leer bedeutet „Liste aus dem Repo“. Der Workflow schreibt deshalb nicht in eine Regel ohne eigene Begriffe (sonst gälte statt der Liste aus dem Repo nur der eine neue Begriff) und streicht nie den letzten Begriff (sonst gälte wieder die Liste aus dem Repo). Beides bleibt `angenommen` mit einer Zeile `[Automatik] nicht umgesetzt (…)` in `Notiz` und einer Meldung über den Alert.
+32. **Grenzen:** je Kalendermonat höchstens `suchbegriffe_max_aenderungen_monat` Änderungen (was darüber liegt, wartet), je Regel höchstens `suchbegriffe_max_je_regel` verschiedene Begriffe, ein Begriff je Vorschlag (kein Komma, höchstens 80 Zeichen; die 80 sind eine Annahme von Claude). Groß- und Kleinschreibung zählt beim Vergleich nicht. Sollen in einem Lauf derselbe Begriff aufgenommen und gestrichen werden, wird keiner der beiden Vorschläge umgesetzt.
+33. **Verfallen:** Ein Vorschlag mit `Status = vorgeschlagen` wird am Tag nach `Verfällt am` (Europe/Berlin) auf `verfallen` gesetzt. Fehlt das Datum, verfällt er nicht; der Workflow vermerkt das einmal in `Notiz` und meldet es. Angenommene Vorschläge verfallen nicht.
 
 ### Offen und Annahmen
 
+- **`Entschieden von` füllt niemand automatisch.** Der Workflow sieht über die Schnittstelle nicht, wer den Status gesetzt hat. Möglich wäre ein Airtable-Feld „Zuletzt geändert von“ auf `Status`; das wäre ein neues Feld und braucht eine Freigabe.
+- **Die Frist (14 Tage) und die zwei weiteren Leitplanken** (TheirStack-Credits je Monatslauf, Streichen erst nach zwei schlechten Monaten) liest „Vorschlag umsetzen“ nicht. Sie gehören zum Monatslauf, der `Verfällt am` setzt, und kommen mit ihm (Schritt 5 in #205).
 - Ob `Kennzahlen` ein Textfeld bleibt oder in einzelne Zahlenfelder zerlegt wird, entscheidet sich beim Bau des Dashboard-Abschnitts (#284).
 - „Nur der Owner“ ist heute dadurch erfüllt, dass nur Denis Zugriff auf die Base hat (gelesen 2026-12-06). Kommt eine weitere Person dazu, braucht es eine Prüfung im Workflow.
 - **Startbestand eingetragen am 2026-12-10, 15:02 Uhr** (dieselbe Freigabe): In den drei Regeln „K1 – letzte 7 Tage“, „K2 – 60 bis 90 Tage“ und „K2 – 91 bis 180 Tage“ stehen in `Suchbegriffe` die 38 Begriffe aus `berufsfilter.json` (`main` `8b8d225`), ein Begriff je Zeile, vor dem Schreiben Zeile für Zeile verglichen. Vorher war das Feld leer. Seitdem gilt für diese Regeln ihre eigene Liste; eine Änderung an `berufsfilter.json` wirkt auf sie nicht mehr. Rückweg: die drei Felder leeren.
@@ -571,6 +577,9 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | loeschfrist_nicht_kunde_monate | 60 (gesetzt 2026-12-08, Platzhalter wie #153; leer → 60) | Monate bis zum Leeren der Personendaten von Leads ohne Kauf, 1–120 (#154, ADR-0026) |
 | loeschfrist_nicht_kunde_ab | letzter_kontakt (gesetzt 2026-12-08) | Startpunkt der Frist: `letzter_kontakt` oder `import` (#154) |
 | loeschung_aktiv | false (gesetzt 2026-12-08; leer = Probelauf) | Nur `true` leert Daten; sonst nur Zählung im Fehler-Log (#154) |
+| suchbegriffe_automatik_aktiv | *(nicht angelegt; leer = Probelauf)* | Nur `true` lässt „Vorschlag umsetzen“ schreiben (Suchbegriffe einer Lead-Regel, Status der Vorschläge); sonst zählt der Lauf nur und schreibt eine Zeile je Tag ins Fehler-Log (#205, ADR-0031) |
+| suchbegriffe_max_aenderungen_monat | 8 (Standard im Code, 1–50; nicht angelegt) | Höchstens so viele Begriffe nimmt „Vorschlag umsetzen“ je Kalendermonat (Europe/Berlin) auf oder streicht sie, alle Regeln zusammen. Was darüber liegt, wartet bis zum nächsten Monat (#205) |
+| suchbegriffe_max_je_regel | 50 (Standard im Code, 1–200; nicht angelegt) | Höchstzahl verschiedener Suchbegriffe je Lead-Regel; ist sie erreicht, wird „aufnehmen“ nicht umgesetzt (#205) |
 | max_call_seconds | 600 | Harte Gesprächsgrenze |
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
@@ -605,6 +614,8 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 ### Stand in Airtable (gelesen 2026-12-10, 12:12 Uhr MEZ, Issue #218)
 
 `Config` hat 58 Einträge. Die Workflows lesen 58 Schlüssel; alle 58 stehen in Airtable, und kein weiterer Eintrag ist übrig.
+
+**Nachtrag 2026-12-10, 17:02 Uhr MEZ (#205, nur Quelltext):** „Vorschlag umsetzen“ liest drei weitere Schlüssel (`suchbegriffe_automatik_aktiv`, `suchbegriffe_max_aenderungen_monat`, `suchbegriffe_max_je_regel`). Sie sind in Airtable nicht angelegt (keine Freigabe; `Config` wurde dafür nicht neu gelesen), und der Workflow ist nicht in n8n. Fehlen sie, gilt der Standard im Code: Schalter aus, 8 je Monat, 50 je Regel. Angelegt werden sie mit der Übernahme nach n8n.
 
 **Angelegt am 2026-12-10, 01:15 Uhr MEZ (17, Freigabe von Denis im Chat, 01:13 Uhr).** Bis dahin galt nur der Standard im Code. Eingetragen ist genau dieser Standard, damit sich nichts ändert; `sperrtage` und `alarm_email` sind wie bisher leer:
 

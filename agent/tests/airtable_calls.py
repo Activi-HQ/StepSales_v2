@@ -461,6 +461,7 @@ _FU = (
     "Find campaigns",
     "Find actions",
 )
+_VORSCHLAG = ("Find open proposals", "Load config", "Find applied proposals", "Find rules")
 
 # #223: Der Tagesbericht liest je Lauf zusätzlich die Angebote der Zahlungen im Zeitraum („Find paid
 # offers“, eine Anfrage, auch ohne Zahlung: dann sucht sie nach ``RECORD_ID()='none'``), alle
@@ -657,6 +658,18 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Write campaign notices", items="m"),
         ),
     },
+    "vorschlag-umsetzen.ts": {
+        "idle": _p("kein offener Vorschlag", "Find open proposals"),
+        "waiting": _p("Vorschläge warten auf die Entscheidung", *_VORSCHLAG),
+        "apply": _p(
+            "ein Vorschlag angenommen, eine Regel geändert",
+            *_VORSCHLAG,
+            "Re-read rules",
+            Step("Update rule terms", items="n"),
+            Step("Update proposals", items="n"),
+            "Log run",
+        ),
+    },
     "loeschfrist.ts": {
         "dry_run": _p(
             "Probelauf",
@@ -770,6 +783,7 @@ USUAL: dict[str, str] = {
     "follow-up-sequenz.ts": "nothing_due",
     "tagesbericht.ts": "report",
     "loeschfrist.ts": "dry_run",
+    "vorschlag-umsetzen.ts": "idle",
     "fehler-stopp.ts": "stop",
     "livekit-ereignisse.ts": "result_known",
     "lead-quellen.ts": "import",
@@ -789,6 +803,7 @@ LONGEST: dict[str, str] = {
     "follow-up-sequenz.ts": "one_due",
     "tagesbericht.ts": "report_notice",
     "loeschfrist.ts": "delete",
+    "vorschlag-umsetzen.ts": "apply",
     "livekit-ereignisse.ts": "release",
 }
 # Beispielmengen für die manuellen Importe. Stand der Tabellen laut n8n/workflows/README.md
