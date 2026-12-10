@@ -19,8 +19,8 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Anzeigentext nachtragen (einmalig) | `voEnN7tYhwFYoCVs` (angelegt 2026-12-06, **inaktiv**; Schreiblauf am 2026-12-07 erledigt, Schalter wieder auf „nur zählen“) | Manuell | Liest gespeicherte Apify-Ergebnisse (kein neuer Actor-Lauf) und füllt leere Felder in Stellenanzeigen und Firmen, Quelle `src/anzeigentext-nachtragen.ts` (generiert) | Standard: nur zählen, schreibt nichts (`NUR_ZAEHLEN = true`) |
 | StepSales – Lead-Stichprobe (Apify) | `hDAtJV0zSiA3ru1p` | Manuell | Apify-Stichprobe → Data Table „StepSales Lead-Stichprobe“ (nicht Leads), Quelle `src/lead-stichprobe.ts` | Kostendeckel je Actor |
 | StepSales – Import Stichprobe → Leads | `zq90oBsDDCghpxYQ` | Manuell | Stichprobe mit Telefon, ohne Ausschluss → Leads (Wählbar = aus), Dubletten über Telefon/Firmen-Schlüssel, Quelle `src/import-stichprobe.ts` | max. 200 je Lauf |
-| StepSales – Alert | `0ClyhKXnoYzqQi3D` (angelegt 2026-12-02, **aktiv seit 2026-12-03**) | Cron `*/10 * * * *` | Fehler sammeln (Fehler-Log error/critical, Kill-Switch-AUTO-STOP, Gmail-Fehler, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log, eine Nachricht per E-Mail und Telegram (HTML-sicher), danach „Alert gesendet“; Quelle `src/alert.ts` (#64) | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“ (Bot @Verena_StepSales_bot, Gruppe „StepSales Telegram“, `Config.telegram_chat_id`); **Gmail-Credential fehlt** → Mail-Zweig scheitert, Telegram läuft. Getestet 2026-12-02 (Ausführungen 116652, 116657) |
-| StepSales – Tagesbericht | `V3McugqZJLzPvk3I` (angelegt 2026-12-03, **aktiv seit 2026-12-03**, Zeitzone Europe/Berlin) | Cron `30 7 * * 1-5` | Kennzahlen des Vortags (montags Fr–So) aus Airtable: Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler; Testdaten getrennt gezählt; per Telegram (HTML-sicher) und E-Mail. Liest nur. Quelle `src/tagesbericht.ts` (#64) | Credentials wie Alert („StepSales Airtable“, „StepSales Alerts (Telegram)“, Gmail fehlt). Getestet 2026-12-03 (Ausführung 120323): Zeitraumformeln gegen Airtable geprüft, Bericht kam in der Telegram-Gruppe an |
+| StepSales – Alert | `0ClyhKXnoYzqQi3D` (angelegt 2026-12-02, **aktiv seit 2026-12-03**) | Cron `*/10 * * * *` | Fehler sammeln (Fehler-Log error/critical, Kill-Switch-AUTO-STOP, Gmail-Fehler, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log, eine Nachricht per E-Mail und Telegram (HTML-sicher), danach „Alert gesendet“; Quelle `src/alert.ts` (#64). Für #223 nicht geändert: Hinweise je Kampagne schreibt der Tagesbericht ins Fehler-Log, „Alert“ meldet davon die Einträge mit `error` über den bestehenden Weg | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“ (Bot @Verena_StepSales_bot, Gruppe „StepSales Telegram“, `Config.telegram_chat_id`); **Gmail-Credential fehlt** → Mail-Zweig scheitert, Telegram läuft. Getestet 2026-12-02 (Ausführungen 116652, 116657) |
+| StepSales – Tagesbericht | `V3McugqZJLzPvk3I` (angelegt 2026-12-03, **aktiv seit 2026-12-03**, Zeitzone Europe/Berlin) | Cron `30 7 * * 1-5` | Kennzahlen des Vortags (montags Fr–So) aus Airtable: Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler; Testdaten getrennt gezählt; per Telegram (HTML-sicher) und E-Mail. Liest nur. Quelle `src/tagesbericht.ts` (#64). **Quelltext seit #223 weiter als n8n:** Kennzahlen und Hinweise je Kampagne, schreibt neue Hinweise ins Fehler-Log (Abschnitt „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“) | Credentials wie Alert („StepSales Airtable“, „StepSales Alerts (Telegram)“, Gmail fehlt). Getestet 2026-12-03 (Ausführung 120323): Zeitraumformeln gegen Airtable geprüft, Bericht kam in der Telegram-Gruppe an |
 | StepSales – Löschfrist Leads | `uacEgAhxJw4RBGwt` (angelegt 2026-12-08, **inaktiv**, Zeitzone Europe/Berlin) | Cron `15 3 * * *` | Leads ohne Zahlung/Abschluss nach `loeschfrist_nicht_kunde_monate` (Standard 60): Personendaten leeren, Firma bleibt, DNC behält Telefon; ohne `loeschung_aktiv=true` nur Probelauf. Fehler-Log-Zeile je Lauf. Quelle `src/loeschfrist.ts` (ADR-0026). Quelltext seit #257 weiter als n8n: leert vorher `TheirStack Datensatz` und `Hiring-Team (TheirStack)` der verknüpften Anzeige, ohne deren Inhalt zu lesen (Abschnitt „Löschfrist erfasst die TheirStack-Felder“) | Credential „StepSales Airtable“. Config-Zeilen und Workflow am 2026-12-08 angelegt („bestätige“ Adel): Frist 60, ab `letzter_kontakt`, `loeschung_aktiv=false`. Probelauf (Ausführung 144831): 58 Leads gelesen, 0 fällig, Fehler-Log-Zeile geschrieben |
 | StepSales – Nach Zahlung | `WTifjEUpn48261mn` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Cron `*/10 * * * *`; Formular `/form/stepsales-angaben?token=…` | Zahlung `paid` → Einreichung + Lead `onboarding_pending`, Formular-Link per Mail (`post_sale_request`), Erinnerung nach `onboarding_reminder_days` (3), Fehler-Log-Warnung nach `onboarding_warn_days` (7); Formular-Fragen aus der Abfrageliste, Antworten/Dateien in „Einreichungen“, Telegram-Aufgabe ans Team; Status „veröffentlicht“ (von Hand) → Mail `published_confirmation` + Lead `fulfilled`. Quelle `src/nach-zahlung.ts` (#62) | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“; in „Mail senden“ als Aufrufer erlaubt (callerIds). Getestet 2026-12-03: Formular + Telegram (120383), Planer (120381, 120388); Mail scheitert noch in „Mail senden“ (Gmail fehlt; Lina-Credential seit 2026-12-08 ersetzt). Platzhalter-Fragen blockieren echte Kunden (#72) |
 | StepSales – Zahlung | `w3giwJuK4l2xNV4D` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Sub-Workflow „Create invoice“; Webhook `POST /webhook/stepsales-stripe` (Echtheit per Event-Abfrage bei Stripe); Cron `30 8 * * 1-5` | Stripe-Rechnung mit Zahlungsziel und Bezahlseite, einziger Weg zu `paid`, täglicher Abgleich ([Vertrag](../../docs/contracts/zahlung.md)), Quelle `src/zahlung.ts` | Credentials „StepSales Airtable“, „StepSales Stripe Test“ (Testmodus); keine Server-Variablen nötig; Test: [Runbook](../../docs/runbooks/stripe-test.md). PDF in A4 (#134) seit 2026-12-05 auch in n8n („Invoice: prepare“). Versand durch Stripe (ADR-0024) noch nicht gebaut (#144) |
@@ -120,6 +120,79 @@ Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“); die Workflows sin
 - **Agent-Tools, „Outcome: decide“:** `callback_agreed` sperrt den Lead nicht mehr. `callback_iso` darf Zeitpunkt, Tag oder Woche sein; fehlt die Uhrzeit, gilt `Config.callback_default_time` (10:00), fehlt die Angabe, `callback_default_days` (7). Danach wird die Zeit in die Anrufzeiten gelegt. Regeln: [Vertrag](../../docs/contracts/tools-webhook.md#rückruf-log_call_outcome-mit-callback_agreed-60).
 - **Ergebnisabgleich, Gruppe „Überfällige Rückrufe“:** Leads mit `Nächster Schritt = callback_agreed`, deren `Rückruf am` mehr als `callback_overdue_minutes` (30) zurückliegt (max. 7 Tage) und die seitdem nicht gewählt wurden → Eintrag im Fehler-Log (`Stufe = error`, Upsert über `Kurztext`, daher einmal je Lead und Rückrufzeit). Den Alert per Mail/Telegram sendet erst der Baustein aus #64.
 - Standardwerte 10:00 und 7 Tage sind ein Vorschlag; Bestätigung durch Denis offen (#60).
+
+## Quelltext weiter als n8n: Berichte und Hinweise je Kampagne (#223, 2026-12-10)
+
+Noch **nicht** in n8n übernommen. „Tagesbericht“ ist in n8n aktiv; die Übernahme braucht ein „bestätige“ von Denis. „Alert“ ist für #223 **nicht geändert** und braucht keine Übernahme.
+
+| Workflow | Datei | Stand | Rückfall |
+| --- | --- | --- | --- |
+| Tagesbericht `V3McugqZJLzPvk3I` | `src/tagesbericht.ts` | geändert | Quelltext von `main` `266ec7b` (letzter Commit an der Datei vor #223, 2026-12-03) nach n8n übernehmen. Laut Abgleich vom 2026-12-10 (Tabelle „Stand in n8n: Abgleich mit dem Quelltext“ unten) ist das in n8n die Version `b53777f2-59fc-4ec4-9387-c7313c507c8e`; ob n8n sie nach der Übernahme noch aufbewahrt, ist nicht sicher („Nachtrag 2026-12-06“ unten), deshalb zählt der Quelltext |
+| Alert `0ClyhKXnoYzqQi3D` | `src/alert.ts` | unverändert, letzter Commit an der Datei `6a04bf3` (2026-12-02) | entfällt |
+
+**Warum im Tagesbericht und nicht in „Alert“:** „Alert“ läuft 144-mal am Tag, 4.320-mal im Monat. Jeder zusätzliche Lese-Node dort kostet 4.320 Anfragen im Monat; die fünf neuen wären 21.600 und mehr (heute braucht „Alert“ 17.280). Im Tagesbericht laufen sie einmal je Werktag: 5 × 22 = 110 Anfragen im Monat. Der Preis: Ein Hinweis kommt erst mit dem nächsten Bericht (Mo–Fr 07:30), nicht innerhalb von 10 Minuten. Gewählt wird nur Mo–Fr; am Wochenende geht dadurch nichts verloren.
+
+| Node | Änderung im Quelltext |
+| --- | --- |
+| Find calls, Find offers | lesen zusätzlich `Kampagne` |
+| Find payments | liest zusätzlich `Angebot` |
+| Find errors | Formel um `{Workflow}='StepSales – Tagesbericht'` ergänzt, liest zusätzlich `Kurztext`: So findet der Bericht seine früheren Hinweise wieder, auch erledigte. Die Zahlen in der Zeile „Fehler“ rechnet der Code unverändert |
+| Paid offer filter (Code), Find paid offers | neu: die Angebote der Zahlungen im Zeitraum, nur das Feld `Kampagne`. `Zahlungen` hat kein Feld für die Kampagne; sie kommt vom Angebot (wie im Dashboard). Ohne Zahlung sucht der Node nach `none` |
+| Find campaigns, Find guides, Find actions, Find dialable leads | neu: alle Kampagnen; Leitfäden wie im Dispatcher; aktive Aktionen; Leads, die der Dispatcher grundsätzlich wählen dürfte (seine Formel aus „Find eligible leads“ ohne die drei Bedingungen, die vom Zeitpunkt abhängen). Feste Feldlisten ohne Personendaten, siehe `airtable/schema.md`, „Tagesbericht und Hinweise je Kampagne“ |
+| Build report | Abschnitt „Kampagnen“ mit Zustand, wählbaren Leads und Zahlen des Zeitraums; Abschnitt „Hinweise“; gibt neue Fehler-Log-Einträge als `log_entries` aus |
+| Campaign notice payload, New campaign notices?, Write campaign notices | neu: Upsert ins Fehler-Log über `Kurztext`, nur wenn ein Hinweis neu ist. Der Bericht geht in beiden Zweigen raus |
+
+Alle fünf neuen Lese-Nodes und der Schreib-Node haben `onError: continueRegularOutput`: Scheitert einer, geht der Bericht trotzdem raus.
+
+**Bericht.** Die bisherigen Zeilen bleiben Wort für Wort gleich. Danach kommt, nur wenn es etwas zu zeigen gibt:
+
+```
+Kampagnen (Zahlen für 09.12.2026, Zustand von heute):
+• TEST Kampagne Eins (TEST_K1): läuft · Ende 31.12.2026 · wählbare Leads 40 (+2 Test)
+  Anrufe 12 (+1 Test) · Gespräche 3 · Angebote 1 · 1.490,00 € netto · Zahlungen 0
+Hinweise:
+🟡 Kampagne endet bald: TEST Kampagne Eins endet am 15.12.2026 (in 5 Tagen).
+```
+
+- Gezeigt werden Kampagnen, die heute laufen (auch nur für Testdaten), und Kampagnen mit Anrufen, Angeboten oder Zahlungen im Zeitraum. Reihenfolge: `Priorität`, dann `Kampagnen-ID`. Höchstens 10 Kampagnen und 15 Hinweise.
+- „läuft“ rechnet der Bericht mit dem Code des Dispatchers (`running`, `pickGuide`): Der Block ist eine wörtliche Kopie aus `dispatcher.ts`, `test_n8n_tagesbericht.py` schlägt fehl, wenn beide auseinanderlaufen. Datumswerte liest er mit `day` aus `follow-up-sequenz.ts` (ebenfalls wörtlich, per Test abgesichert). „Heute“ zählt in `Config.timezone`.
+- Ohne Kampagnen-Daten ändert sich nichts: keine Kampagne, nur Kampagnen im Status `Entwurf`, `Pausiert` oder `Beendet` ohne Zahlen im Zeitraum, oder die Fassung in n8n ohne die neuen Nodes ergeben denselben Bericht wie vor #223 (Test mit dem Wortlaut von `main`).
+
+**Hinweise** gibt es nur für Kampagnen, die heute für echte Leads laufen (Status `Aktiv`, `Start` erreicht, `Ende` nicht vorbei, `Rechtsgrundlage` gesetzt):
+
+| Hinweis | Auslöser | Stufe im Fehler-Log (Vorschlag) |
+| --- | --- | --- |
+| Kampagne endet bald | `Ende` in höchstens `Config.kampagne_ende_warn_tage` Tagen (Vorgabe 7, der letzte Tag zählt mit) | `warn` |
+| Aktion läuft aus | aktive, begonnene Aktion der Kampagne, `Gültig bis` in höchstens `Config.aktion_ende_warn_tage` Tagen (Vorgabe 7) | `warn` |
+| Kampagne ohne wählbare Leads | kein echter Lead der Kampagne ist wählbar; Testdaten-Leads zählen nicht, `Versuche` unter `Config.max_attempts` wie im „Gate“ | `warn` |
+| Leitfaden fehlt | kein gültiger Leitfaden im Status `Aktiv`, oder wählbare Leads ohne Leitfaden (zum Beispiel nur ein Leitfaden für Indeed, keiner für `standard`) | `error` |
+
+- **Im Bericht** steht jeder Hinweis an jedem Werktag, solange er gilt.
+- **Im Fehler-Log** steht jeder Hinweis einmal. Schlüssel (`Kurztext`) und Regeln: `airtable/schema.md`, „Tagesbericht und Hinweise je Kampagne“. Kurz: Ein Schlüssel, der schon im Fehler-Log steht, wird nicht noch einmal geschrieben. „Kampagne ohne wählbare Leads“ und „Leitfaden fehlt“ tragen den Tag, an dem sie auffielen; solange der Eintrag offen ist, entsteht kein neuer. Fällt der Anlass weg, bleibt der Eintrag stehen, bis jemand `Erledigt` setzt, wie bei jedem Eintrag im Fehler-Log.
+- **Über „Alert“** geht nur `error`, also „Leitfaden fehlt“: einmal, im nächsten Lauf nach dem Bericht, über den bestehenden Weg (`Alert gesendet`). Die drei Hinweise mit `warn` stehen im Tagesbericht (gleiche Telegram-Gruppe, gleiche Mail-Adresse) und im Dashboard.
+- **Ruhig bei Fehlern:** Lässt sich eine Tabelle nicht lesen, entfällt nur, was von ihr abhängt; es entsteht kein Hinweis aus fehlenden Daten. Sind die Kampagnen nicht lesbar, steht dafür eine Zeile im Bericht. Ein `Ende` oder `Gültig bis`, das kein Datum ist, erzeugt keinen Hinweis. Höchstens 20 neue Einträge je Lauf.
+- **Keine Personendaten:** Bericht und Einträge nennen Kampagne, Kampagnen-ID, Aktion, Datum und Zahlen. Von Leads lädt der Bericht nur `Kampagne`, `Testdaten`, `Versuche` und `Strategie`.
+
+Folgen nach der Übernahme:
+
+- Am 2026-12-10 stehen laut `airtable/schema.md` zwei Kampagnen im Status `Entwurf` in Airtable, keine Aktion, kein Leitfaden. Dann bleibt der Bericht wie bisher, und es entsteht kein Eintrag.
+- Je Lauf 10 statt 5 Airtable-Anfragen, im Monat 220 statt 110 (22 Werktage); dazu je 100 wählbare Leads über die ersten 100 hinaus eine Anfrage und je neuem Hinweis eine. Eingetragen in `agent/tests/airtable_calls.py`, Tabellen in [`docs/runbooks/airtable-api-verbrauch.md`](../../docs/runbooks/airtable-api-verbrauch.md). „Alert“: unverändert 4 je Lauf.
+- Der Tagesbericht schreibt zum ersten Mal: nur ins `Fehler-Log`, nur neue Hinweise je Kampagne. Die Credential „StepSales Airtable“ schreibt dort schon für „Alert“.
+- Die Schlüssel `kampagne_ende_warn_tage` und `aktion_ende_warn_tage` gibt es in Airtable nicht; es gilt die Vorgabe im Code (je 7). Anlegen ist ein eigener Schritt mit „bestätige“.
+
+Offen (Denis):
+
+1. **Schwellen:** je 7 Tage sind ein Vorschlag. 7 Tage vor dem Ende einer Kampagne ist eine Arbeitswoche Vorlauf. 7 Tage vor dem Ende einer Aktion beginnt die Aktion zu wirken: Ein Angebot gilt höchstens bis zum Ende der Aktion (`Config.angebot_gueltig_tage` = 7), und das dritte Follow-up (Tag 7) entfällt, wenn die Aktion vorher endet.
+2. **Stufen:** `error` nur für „Leitfaden fehlt“ (es wird nicht gewählt), `warn` für die anderen drei. Sollen auch sie als eigene Nachricht über „Alert“ kommen, wäre `error` die einfachste Lösung; dann zählen sie im Bericht und im Dashboard als offene Fehler, bis jemand `Erledigt` setzt.
+3. **„Wählbar“ für den Hinweis:** Gezählt sind echte Leads, die der Dispatcher grundsätzlich wählen dürfte, auch wenn ihr nächster Versuch erst später fällig ist. Testdaten-Leads zählen nicht, der Testbetrieb (`test_mode`) auch nicht.
+4. **Hinweise für Kampagnen im Status `Test`:** nicht gebaut; der Bericht zeigt sie mit Zustand und Zahlen, ohne Hinweise.
+5. **Später Hinweis:** höchstens einen Werktag nach dem Ereignis. Öfter prüfen ginge mit einem eigenen Zeitplan, zum Beispiel stündlich in der Anrufzeit: mindestens 5 Anfragen × 9 Läufe × 22 Tage = 990 im Monat, dazu je Lauf `Config` und Fehler-Log.
+
+Nicht gebaut, weil die Grundlage fehlt: Hinweise „Scraping-Limit erreicht“ und „Kostendeckel erreicht“ (#217, #233).
+
+Nicht geprüft: `validate_workflow` in n8n; echte Antworten von Airtable. Annahmen: Verknüpfte Felder kommen als Liste von Datensatz-IDs und leere Felder fehlen im Datensatz (so rechnen die Nodes aus #212 bis #215 und #231). Ein Airtable-Node mit `onError: continueRegularOutput` gibt bei einem Fehler einen Eintrag ohne `id` aus, üblich mit dem Feld `error` (so prüfen es `alert.ts`, „Mark sent payload“, und `lead-quellen-theirstack.ts`). Der Bericht wertet jeden Eintrag ohne `id`, der nicht leer ist, als Lesefehler; am Quelltext des n8n-Nodes ist die Form nicht nachgelesen.
+
+Geprüft: `agent/tests/test_n8n_tagesbericht.py`, `agent/tests/test_n8n_alert.py`, `agent/tests/test_airtable_calls.py`, `agent/tests/test_config_keys.py`.
 
 ## Quelltext weiter als n8n: Lead-Regeln als Parameter (#216, 2026-12-10)
 
