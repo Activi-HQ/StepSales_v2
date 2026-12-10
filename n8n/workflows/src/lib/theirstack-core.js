@@ -2,7 +2,7 @@
 // Needs lib/lead-core.js pasted before it (cleanText, arr, SOURCES, SIZE_MAX, PHONE_IN_TEXT).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-10.1';
+const THEIRSTACK_CORE_VERSION = '2026-12-10.3';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -45,6 +45,8 @@ function theirStackPots(rules, campaigns, opts) {
     if (cleanText(r['Lieferant']).toLowerCase() !== 'theirstack') continue;
     const name = cleanText(r['Regel']);
     const fail = (error) => out.errors.push({ rule_id: r.id || '', rule: name, error });
+    // The record id keeps the rules apart in theirStackBudget; without it two rules would be one.
+    if (!r.id) { fail('regel_ohne_id'); continue; }
     const links = arr(r['Kampagne']);
     if (!links.length) { fail('kampagne_fehlt'); continue; }
     if (links.length > 1) { fail('kampagne_nicht_eindeutig'); continue; }
@@ -81,6 +83,9 @@ function theirStackPots(rules, campaigns, opts) {
     const window = from > 0 ? from + ' bis ' + to + ' Tage' : 'letzte ' + to + ' Tage';
     fundorte.forEach((f) => {
       const key = campKey + '|' + from + '-' + to + '|' + f;
+      // One rule per campaign, age window and Fundort. Two searches over the same window and
+      // Fundort can deliver the same ad, and every delivery is charged; several search terms
+      // belong into one rule. The second rule is reported, never read.
       if (seen.has(key)) { fail('topf_doppelt:' + key); return; }
       seen.add(key);
       out.pots.push({
@@ -182,33 +187,42 @@ function theirStackBudget(pots, counts, opts) {
   return { budget, total_read: total, unused: budget - total, pots: rows, errors };
 }
 
-// Quell-IDs as stored in Airtable ('ts-<id>') -> TheirStack job ids.
+// Quell-IDs as stored in Airtable ('ts-<id>') -> TheirStack job ids. An id above 2^53 cannot be
+// held exactly as a number; sending it rounded would exclude a different ad, so it is left out.
 function theirStackJobIds(quellIds) {
   const out = [];
   arr(quellIds).forEach((q) => {
     const m = cleanText(q).match(/^ts-(\d+)$/);
-    if (m && !out.includes(Number(m[1]))) out.push(Number(m[1]));
+    if (!m) return;
+    const n = Number(m[1]);
+    if (Number.isSafeInteger(n) && !out.includes(n)) out.push(n);
   });
   return out;
 }
 
-// Request bodies for one pot that reads n ads. Full pages by page number; what is left over
-// (fewer than a page) cannot be paged on the free plan (the offset must stay below 5 x limit) and
-// is returned as `rest`: read it with a second call of this function, n = rest, and the ids just
-// read added to knownQuellIds.
+// Request bodies for one pot that reads exactly n ads, without gap or overlap.
+// Offset-based (API reference "Pagination"). On the free plan the offset must stay below
+// 5 x limit, so the part that does not fill a page is read first (offset 0), full pages after it.
+// Returns { requests: [body], unsafe_ids: stored ids that could not be excluded, error? }.
 function theirStackRequests(pot, n, knownQuellIds) {
   const want = wholeNumber(n) || 0;
-  if (want > THEIRSTACK_PAGE_SIZE * THEIRSTACK_MAX_PAGES) return { requests: [], rest: 0, error: 'mehr_als_eine_suche_liefert' };
-  if (want <= 0) return { requests: [], rest: 0 };
   const ids = theirStackJobIds(knownQuellIds);
-  const body = (page, limit) => {
-    const b = Object.assign({}, pot.filters, { page, limit });
-    if (ids.length) b.job_id_not = ids;
+  const unsafe = new Set();
+  arr(knownQuellIds).forEach((q) => {
+    const m = cleanText(q).match(/^ts-0*(\d+)$/);
+    if (m && !Number.isSafeInteger(Number(m[1]))) unsafe.add(m[1]);
+  });
+  const out = { requests: [], unsafe_ids: unsafe.size };
+  if (want > THEIRSTACK_PAGE_SIZE * THEIRSTACK_MAX_PAGES) return Object.assign(out, { error: 'mehr_als_eine_suche_liefert' });
+  if (want <= 0) return out;
+  // Every body is its own copy: changing one request never changes another or the pot.
+  const body = (offset, limit) => {
+    const b = Object.assign(JSON.parse(JSON.stringify(pot.filters)), { offset, limit });
+    if (ids.length) b.job_id_not = ids.slice();
     return b;
   };
-  if (want <= THEIRSTACK_PAGE_SIZE) return { requests: [body(0, want)], rest: 0 };
-  const full = Math.floor(want / THEIRSTACK_PAGE_SIZE);
-  const requests = [];
-  for (let i = 0; i < full; i++) requests.push(body(i, THEIRSTACK_PAGE_SIZE));
-  return { requests, rest: want - full * THEIRSTACK_PAGE_SIZE };
+  const first = want % THEIRSTACK_PAGE_SIZE;
+  if (first) out.requests.push(body(0, first));
+  for (let offset = first; offset < want; offset += THEIRSTACK_PAGE_SIZE) out.requests.push(body(offset, THEIRSTACK_PAGE_SIZE));
+  return out;
 }

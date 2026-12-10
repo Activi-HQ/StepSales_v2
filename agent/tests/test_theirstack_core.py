@@ -347,59 +347,84 @@ def test_hard_cap_per_run_beats_rules_and_budget() -> None:
 
 @pytest.mark.parametrize("bad", [None, -1, 12.5, "268", float("nan")])
 def test_budget_that_is_not_a_whole_number_reads_nothing(bad: Any) -> None:
-    arg = "NaN" if isinstance(bad, float) and bad != bad else js(bad)
     res = call(
         f"theirStackBudget(theirStackPots({js(THREE_RULES)}, {js(CAMPAIGNS)}, "
         f"{js({'terms': TERMS, 'search': SEARCH})}).pots, {js(COUNTS)}, "
-        f"{{ budget: {arg}, receivers: {js(RECEIVERS)} }})"
+        f"{{ budget: {js(bad)}, receivers: {js(RECEIVERS)} }})"
     )
     assert res["budget"] == 0 and res["total_read"] == 0
 
 
-# ---------- Seiten je Abruf ----------
+# ---------- Abrufe je Topf ----------
 
 
 @pytest.mark.parametrize(
-    ("n", "pages", "rest"),
+    ("n", "requests"),
     [
-        (0, [], 0),
-        (4, [[0, 4]], 0),
-        (25, [[0, 25]], 0),
-        (26, [[0, 25]], 1),
-        (108, [[0, 25], [1, 25], [2, 25], [3, 25]], 8),
-        (125, [[0, 25], [1, 25], [2, 25], [3, 25], [4, 25]], 0),
+        (0, []),
+        (4, [[0, 4]]),
+        (25, [[0, 25]]),
+        (26, [[0, 1], [1, 25]]),
+        (108, [[0, 8], [8, 25], [33, 25], [58, 25], [83, 25]]),
+        (125, [[0, 25], [25, 25], [50, 25], [75, 25], [100, 25]]),
     ],
 )
-def test_pages_and_rest(n: int, pages: list[list[int]], rest: int) -> None:
+def test_requests_read_exactly_n_without_gap_or_overlap(n: int, requests: list[list[int]]) -> None:
     pot = pots([rule()])["pots"][0]
-    res = call(f"theirStackRequests({js(pot)}, {n}, [])")
-    assert [[r["page"], r["limit"]] for r in res["requests"]] == pages
-    assert res["rest"] == rest
-    assert sum(r["limit"] for r in res["requests"]) + res["rest"] == n
+    res = call(f"theirStackRequests({js(pot)}, {n}, [])")["requests"]
+    assert [[r["offset"], r["limit"]] for r in res] == requests
+    assert sum(r["limit"] for r in res) == n
+    assert all("page" not in r for r in res)
+    position = 0
+    for r in res:
+        assert r["offset"] == position
+        # Kostenloser Tarif: der Versatz muss unter dem Fünffachen von limit bleiben.
+        assert r["offset"] < 5 * r["limit"]
+        assert 1 <= r["limit"] <= 25
+        position += r["limit"]
 
 
-def test_more_than_one_search_can_page_is_refused() -> None:
+def test_more_than_one_search_can_deliver_is_refused() -> None:
     pot = pots([rule()])["pots"][0]
     res = call(f"theirStackRequests({js(pot)}, 126, [])")
-    assert res["requests"] == [] and res["rest"] == 0
+    assert res["requests"] == []
     assert res["error"] == "mehr_als_eine_suche_liefert"
 
 
 def test_request_body_carries_filters_and_known_ids() -> None:
     pot = pots([rule()])["pots"][0]
     known = ["ts-111", "ts-222", "stepstone:999", "ts-abc", "", "ts-111"]
-    body = call(f"theirStackRequests({js(pot)}, 30, {js(known)})")["requests"][0]
+    res = call(f"theirStackRequests({js(pot)}, 30, {js(known)})")
+    body = res["requests"][0]
     assert body["job_id_not"] == [111, 222]
     assert body["url_domain_not"] == ["linkedin.com"]
     assert body["posted_at_max_age_days"] == 7
-    assert body["limit"] == 25 and body["page"] == 0
+    assert body["limit"] == 5 and body["offset"] == 0
     assert "include_total_results" not in body
+    assert res["unsafe_ids"] == 0
 
 
 def test_no_known_ids_means_no_exclusion_filter() -> None:
     pot = pots([rule()])["pots"][0]
     body = call(f"theirStackRequests({js(pot)}, 5, [])")["requests"][0]
     assert "job_id_not" not in body
+
+
+def test_id_too_long_for_an_exact_number_is_not_sent_but_counted() -> None:
+    # Über 2^53 rundet JavaScript; in job_id_not stünde dann eine andere Anzeige (Graphify, #278).
+    pot = pots([rule()])["pots"][0]
+    known = ["ts-111", "ts-9007199254740993", "ts-99999999999999999999"]
+    res = call(f"theirStackRequests({js(pot)}, 5, {js(known)})")
+    assert res["requests"][0]["job_id_not"] == [111]
+    assert res["unsafe_ids"] == 2
+    assert call(f"theirStackJobIds({js(known)})") == [111]
+
+
+def test_rule_without_record_id_gives_no_pot() -> None:
+    # Zwei Regeln ohne id würden im Budget als eine Regel gerechnet (Graphify, #278).
+    res = pots([rule(id=None), k2("recREGEL2", 60, 90)])
+    assert {p["rule_id"] for p in res["pots"]} == {"recREGEL2"}
+    assert res["errors"] == [{"rule_id": "", "rule": "TEST K1", "error": "regel_ohne_id"}]
 
 
 # ---------- Startwerte im Repo ----------
@@ -455,3 +480,24 @@ def test_two_rules_for_the_same_pot_read_it_once() -> None:
             "error": "topf_doppelt:K1_TEST|0-7|indeed",
         }
     ]
+
+
+def test_same_ad_stored_under_two_spellings_is_not_counted_as_unsafe() -> None:
+    # Graphify, #287: „ts-01“ neben „ts-1“ ist dieselbe Anzeige und wird ausgeschlossen.
+    pot = pots([rule()])["pots"][0]
+    res = call(f"theirStackRequests({js(pot)}, 5, {js(['ts-1', 'ts-01', 'ts-1'])})")
+    assert res["requests"][0]["job_id_not"] == [1]
+    assert res["unsafe_ids"] == 0
+
+
+def test_request_bodies_share_no_array_with_each_other_or_the_pot() -> None:
+    # Graphify, #287: Wer einen Abruf ändert, darf die anderen nicht mitändern.
+    pot = pots([rule()])["pots"][0]
+    out = call(
+        f"(() => {{ const pot = {js(pot)};"
+        " const r = theirStackRequests(pot, 30, ['ts-1']).requests;"
+        " r[0].job_title_or.push('X'); r[0].job_id_not.push(9); r[0].url_domain_not.push('x.test');"
+        " return [r[1].job_title_or.length, r[1].job_id_not.length, r[1].url_domain_not.length,"
+        " pot.filters.job_title_or.length]; })()"
+    )
+    assert out == [2, 1, 1, 2]

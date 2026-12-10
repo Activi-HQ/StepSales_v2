@@ -4,7 +4,7 @@
 - **Grenzen des Team-Tarifs (Airtable-Hilfe, gelesen 2026-12-06):** 50.000 Datensätze je Base, 100.000 API-Aufrufe je Workspace und Monat (geteilt mit den anderen Bases des Workspace), 5 Anfragen je Sekunde und Base. Am 2026-12-06 hatte die Base 770 Datensätze in 17 Tabellen.
 - **Maschinenlesbar mit allen Feld-IDs:** [`schema.json`](schema.json).
 - **Feldnamen sind Schnittstelle:** Die n8n-Airtable-Nodes lesen und schreiben Felder per **Name** (Formeln ebenso). Ein Feld umzubenennen erfordert eine Änderung der Workflows in `n8n/workflows/` ([ADR-0012](../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)).
-- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md)); Abfrageliste und Fehler-Log 2026-12-01 (Issue #61). `schema.json` wurde am 2026-12-06 mit dem Live-Schema abgeglichen: 17 Tabellen, 253 Felder (Issue #150); seit den acht Feldern aus Issue #149 am selben Tag 261 Felder. Seit den fünf Rechnungsfeldern am Lead vom 2026-12-07 (Issue #145) stehen 266 Felder in `schema.json`; das war kein neuer Gesamtabgleich. Seit #189 (2026-12-08) 269 Felder (drei für Kanal-Angebote: `Angebote.Kanäle`, `Angebote.Positionen`, `Kanäle.Angebote`). Seit dem 2026-12-10 sind es 21 Tabellen und 357 Felder: 79 aus den vier Kampagnen-Tabellen (Issue #209: 72 in den neuen Tabellen, 7 Verknüpfungen in bestehenden) und 9 für TheirStack (Issue #252). Auch das war kein Gesamtabgleich. Seit dem Feld `Lead-Regeln.Lieferant` vom selben Tag, 13:14 Uhr (Issue #254), 358 Felder.
+- **Stand:** 2026-11-30 (Issue #10; Lead-Intelligence-Tabellen Issue #36, [ADR-0015](../docs/adr/0015-lead-intelligence-architektur.md)); Abfrageliste und Fehler-Log 2026-12-01 (Issue #61). `schema.json` wurde am 2026-12-06 mit dem Live-Schema abgeglichen: 17 Tabellen, 253 Felder (Issue #150); seit den acht Feldern aus Issue #149 am selben Tag 261 Felder. Seit den fünf Rechnungsfeldern am Lead vom 2026-12-07 (Issue #145) stehen 266 Felder in `schema.json`; das war kein neuer Gesamtabgleich. Seit #189 (2026-12-08) 269 Felder (drei für Kanal-Angebote: `Angebote.Kanäle`, `Angebote.Positionen`, `Kanäle.Angebote`). Seit dem 2026-12-10 sind es 21 Tabellen und 357 Felder: 79 aus den vier Kampagnen-Tabellen (Issue #209: 72 in den neuen Tabellen, 7 Verknüpfungen in bestehenden) und 9 für TheirStack (Issue #252). Auch das war kein Gesamtabgleich. Seit dem Feld `Lead-Regeln.Lieferant` vom selben Tag, 13:14 Uhr (Issue #254), 358 Felder. Seit den zwei Tabellen für die Berufsgruppen-Vorschläge vom selben Tag, 15:01 Uhr (Issue #205, ADR-0031), 23 Tabellen und 383 Felder: 24 in den neuen Tabellen und 1 Gegenfeld in `Lead-Regeln`; diese Zahl ist gegen Airtable gezählt (alle 23 Tabellen gelesen, Feld-IDs je Tabelle gleich `schema.json`).
 - **Entscheidungen:** [ADR-0004](../docs/adr/0004-airtable-und-n8n-als-system-of-record.md), [ADR-0006](../docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0009](../docs/adr/0009-pakete-in-airtable.md), [ADR-0010](../docs/adr/0010-mail-und-kalender-konfigurierbar.md)
 
 ## Beziehungen
@@ -331,6 +331,7 @@ Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen W
 | Zeitplan | Single select | Werte: `manuell`, `taeglich`, `woechentlich`. Wann abgerufen wird |
 | Notiz | Text, mehrzeilig | Frei, für das Team |
 | Lieferant | Single select | Werte: `apify`, `theirstack`. Über welchen Lieferanten die Regel abgerufen wird; leer zählt als `apify`. Angelegt am 2026-12-10, 13:14 Uhr (`fldbdCSRTIuJi9QQv`, #254). Der Lieferant ist nicht die Quelle (Regel 25) |
+| Suchbegriff-Vorschläge | Link → `Suchbegriff-Vorschläge` | Gegenfeld zu `Suchbegriff-Vorschläge.Lead-Regel`, angelegt am 2026-12-10 (`fldfwHHlPkfHqqMNl`, ADR-0031, #205). Wirkt nicht auf die Suche |
 
 ### `Aktionen`
 
@@ -390,6 +391,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 | `Angebote.Kampagne` | `Kampagnen` | `Angebote` | Von `create_offer` gesetzt (#213) |
 | `Angebote.Aktion` | `Aktionen` | `Angebote` | Die Aktion, die den Rabatt begründet (#213) |
 | `Quell-Läufe.Kampagne` | `Kampagnen` | `Quell-Läufe` | Für welche Kampagne abgerufen wurde (#217) |
+| `Suchbegriff-Vorschläge.Lead-Regel` | `Lead-Regeln` | `Suchbegriff-Vorschläge` | Vorschlag zu den Suchbegriffen genau einer Regel (ADR-0031, #205; angelegt 2026-12-10, 15:01 Uhr). Die Tabelle steht im Abschnitt „Berufsgruppen: Vorschläge und Berichte“ |
 
 ### Übernahme der heutigen Strategien (#211)
 
@@ -417,14 +419,14 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 - „Gilt für: angebot“ ist als einzelnes Paket (`Pakete`) angenommen. Der Owner hat „einzelnes Angebot“ nicht näher bestimmt.
 - Die Formel `Läuft gerade` hat Airtable beim Anlegen als gültig angenommen; bei den zwei Startdatensätzen (Status `Entwurf`) zeigt sie „nein“, mit einer aktiven Kampagne ausprobiert ist sie nicht, und welchen Tageswechsel Airtable für `TODAY()` nimmt, ist nicht geprüft. Für das Wählen zählt nur die Rechnung in n8n.
 - Format der Felder `Fragen`, `Einwände`, `Verboten` (eine Zeile je Eintrag) ist ein Vorschlag; den Leser dafür baut #210 mit Tests.
-- Die Base hat jetzt 21 Tabellen. Die Grenze von 50.000 Datensätzen je Base berührt das nicht (wenige Dutzend Datensätze).
+- Die Base hatte danach 21 Tabellen (seit #205: 23). Die Grenze von 50.000 Datensätzen je Base berührt das nicht (wenige Dutzend Datensätze).
 - Datumsfelder sind mit dem Anzeigeformat „local“ angelegt, die Kostendeckel in US-Dollar mit zwei Nachkommastellen, alle Zahlenfelder ohne Nachkommastellen.
 
 `agent/tests/test_kampagnen_schema.py` prüft die Tabellen in `schema.json` gegen `lead-core.js`, `strategies.py`, die Aufnahme-Datei und diesen Abschnitt.
 
 ## Berufsgruppen: Vorschläge und Berichte (ADR-0031, Issue #205)
 
-**Vorschlag. Am 2026-12-10 noch nicht in Airtable angelegt;** das Anlegen braucht ein eigenes „bestätige“ des Owners. Feld-IDs kommen danach in `schema.json`. Entscheidung und Ablauf: [ADR-0031](../docs/adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md).
+**In Airtable angelegt am 2026-12-10 zwischen 15:01 und 15:02 Uhr** (Freigabe von Denis im Chat, 15:00 Uhr): `Suchbegriff-Vorschläge` (`tblNHhlFqTheKuzhK`, 16 Felder) und `Berufsgruppen-Berichte` (`tblaOE1GWoLvJMkhw`, 8 Felder), beide leer. Dazu das Gegenfeld `Lead-Regeln.Suchbegriff-Vorschläge` (`fldfwHHlPkfHqqMNl`). Die Feld-IDs stehen in `schema.json`. Kein Workflow liest oder schreibt die beiden Tabellen. Die Base hat damit 23 Tabellen und 383 Felder. Entscheidung und Ablauf: [ADR-0031](../docs/adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md).
 
 ```
 Berufsgruppen-Berichte ──< Suchbegriff-Vorschläge >── Lead-Regeln
@@ -466,7 +468,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | Kurzfassung | Text, mehrzeilig | Drei bis fünf Sätze für das Dashboard |
 | Kennzahlen je Sektor | Text, mehrzeilig | JSON: je Sektor Stand, Veränderung zum Vormonat und zum Vorjahr, neu (28 Tage) |
 | TheirStack-Credits | Zahl | Im Lauf verbrauchte Credits (nur Zählungen) |
-| Vorschläge | Link → `Suchbegriff-Vorschläge` | Gegenfeld |
+| Suchbegriff-Vorschläge | Link → `Suchbegriff-Vorschläge` | Gegenfeld zu `Bericht`; den Namen hat Airtable vergeben |
 
 ### Regeln
 
@@ -476,7 +478,8 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 
 - Ob `Kennzahlen` ein Textfeld bleibt oder in einzelne Zahlenfelder zerlegt wird, entscheidet sich beim Bau des Dashboard-Abschnitts (#284).
 - „Nur der Owner“ ist heute dadurch erfüllt, dass nur Denis Zugriff auf die Base hat (gelesen 2026-12-06). Kommt eine weitere Person dazu, braucht es eine Prüfung im Workflow.
-- Startbestand: Die drei Regeln sind leer. Die 38 Begriffe aus `berufsfilter.json` werden einmal eingetragen, bevor ein „streichen“ umgesetzt wird.
+- **Startbestand eingetragen am 2026-12-10, 15:02 Uhr** (dieselbe Freigabe): In den drei Regeln „K1 – letzte 7 Tage“, „K2 – 60 bis 90 Tage“ und „K2 – 91 bis 180 Tage“ stehen in `Suchbegriffe` die 38 Begriffe aus `berufsfilter.json` (`main` `8b8d225`), ein Begriff je Zeile, vor dem Schreiben Zeile für Zeile verglichen. Vorher war das Feld leer. Seitdem gilt für diese Regeln ihre eigene Liste; eine Änderung an `berufsfilter.json` wirkt auf sie nicht mehr. Rückweg: die drei Felder leeren.
+- Datumsfelder im Anzeigeformat „local“, Zeitfelder mit 24 Stunden und Zeitzone Europe/Berlin, `TheirStack-Credits` ohne Nachkommastellen.
 
 ## Config-Schlüssel
 
