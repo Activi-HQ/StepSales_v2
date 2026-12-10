@@ -160,7 +160,7 @@ Regeln:
 32. **Frisch oder alt:** Eine Entscheidung gilt als frisch, wenn `Prüfung am` nach `Geprüft am` liegt. `Prüfung am` darf deshalb nicht durch ein Feld ersetzt werden, das jemand von Hand pflegt.
 33. `lead-core` setzt `Wählbar` weiterhin nie. Solange die Fassung in n8n älter ist als `2026-12-10.10`, überschreibt ein Lauf von „Leads aus Firmen“ eine Freigabe wieder mit `needs_review`; `Wählbar` bleibt dann an, der Dispatcher wählt den Lead aber nicht (er verlangt `eligible`).
 
-Automationen in Airtable (angelegt am 2026-12-10, 16:25 bis 16:30 Uhr, als Entwurf; **ausgeschaltet**, bis Denis sie in Airtable einschaltet):
+Automationen in Airtable (angelegt am 2026-12-10 zwischen 16:21 und 16:25 Uhr, als Entwurf; **ausgeschaltet**, bis Denis sie in Airtable einschaltet):
 
 | Automation | ID | Wenn | Dann |
 | --- | --- | --- | --- |
