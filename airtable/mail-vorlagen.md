@@ -184,6 +184,8 @@ StepSales, eine Marke der Step2Job GmbH
 {{signatur}}
 ```
 
+**Vorschlag #213 (noch nicht in Airtable, braucht „bestätige“):** In `offer_v1` nach „Preis:“ die Zeile `Rabatt: {{rabatt}}` ergänzen. n8n füllt `{{rabatt}}` immer, zum Beispiel „8 % (Aktion Winteraktion: Entscheidung heute)“ oder „kein Rabatt“; die Mail wird also nicht blockiert.
+
 ## `fu3_v1` (fu3)
 
 **Betreff:** Letzte Nachfrage
