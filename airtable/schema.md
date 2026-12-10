@@ -447,7 +447,7 @@ Der Bericht **schreibt** nur ins `Fehler-Log`, per Upsert über `Kurztext` (wie 
 
 ## Mail-Vorlagen und Follow-ups je Kampagne (ADR-0010, ADR-0028, Issue #231) – Vorschlag, in Airtable noch nicht angelegt
 
-**Vorschlag. Am 2026-12-10 ist nichts davon in Airtable angelegt;** das Anlegen braucht ein eigenes „bestätige“ des Owners. Darum stehen die Felder nicht in `schema.json`; die Feld-IDs kommen nach dem Anlegen dorthin. Der Quelltext zu #231 (noch nicht in n8n, siehe `n8n/workflows/README.md`) liest beide Felder per Name und arbeitet ohne sie wie bisher: Jede Vorlage gilt für alle Kampagnen, und die Abstände kommen aus `Config.fu_abstand_tage`.
+**Vorschlag. Am 2026-12-10 ist nichts davon in Airtable angelegt;** das Anlegen braucht ein eigenes „bestätige“ des Owners oder von Adel. Darum stehen die Felder nicht in `schema.json`; die Feld-IDs kommen nach dem Anlegen dorthin. Der Quelltext zu #231 (noch nicht in n8n, siehe `n8n/workflows/README.md`) liest beide Felder per Name und arbeitet ohne sie wie bisher: Jede Vorlage gilt für alle Kampagnen, und die Abstände kommen aus `Config.fu_abstand_tage`.
 
 ```
 Kampagnen ──< Mail-Vorlagen        (leer = Vorlage gilt für alle)
@@ -644,7 +644,7 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 
 **Entfernt am 2026-12-10, 12:12 Uhr MEZ (3, Bestätigung von Denis im Chat, 12:11 Uhr):** `retry_wave_size` (Wert 3), `retry_wave_pause_days` (7), `retry_wave2_gap_days` (2). Sie gehörten zur alten Wellen-Regel, die [ADR-0016](../docs/adr/0016-wiederwahl-bei-nichterreichen.md) ersetzt hat. Vor dem Löschen geprüft: kein Treffer für `retry_wave` im Quelltext (`n8n/workflows/src/`, `agent/`, `dashboard/`) und in keinem der 18 StepSales-Workflows in n8n (gelesen am selben Tag, 12:07 bis 12:12 Uhr). Am Verhalten ändert das Löschen nichts.
 
-**Nachtrag #223 (Quelltext, noch nicht in n8n):** Der „Tagesbericht“ liest zwei weitere Schlüssel, `kampagne_ende_warn_tage` und `aktion_ende_warn_tage`. Beide sind ein Vorschlag und in Airtable **nicht** angelegt; ohne sie gilt die Vorgabe im Code (je 7 Tage). Anlegen braucht ein „bestätige“ von Denis. Der Quelltext liest damit 60 Schlüssel, 58 davon stehen in Airtable. Der „Tagesbericht“ liest außerdem neu die vorhandenen Schlüssel `timezone`, `max_attempts`, `test_mode` und `anzeigenummer` (bei `anzeigenummer` nur, ob ein Wert da ist).
+**Nachtrag #223 (Quelltext, noch nicht in n8n):** Der „Tagesbericht“ liest zwei weitere Schlüssel, `kampagne_ende_warn_tage` und `aktion_ende_warn_tage`. Beide sind ein Vorschlag und in Airtable **nicht** angelegt; ohne sie gilt die Vorgabe im Code (je 7 Tage). Anlegen braucht ein „bestätige“ von Denis oder Adel. Der Quelltext liest damit 60 Schlüssel, 58 davon stehen in Airtable. Der „Tagesbericht“ liest außerdem neu die vorhandenen Schlüssel `timezone`, `max_attempts`, `test_mode` und `anzeigenummer` (bei `anzeigenummer` nur, ob ein Wert da ist).
 
 `agent/tests/test_config_keys.py` prüft, dass jeder Schlüssel, den ein Workflow liest, in der Tabelle oben steht.
 

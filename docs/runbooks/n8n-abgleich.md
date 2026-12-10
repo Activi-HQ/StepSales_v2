@@ -5,7 +5,7 @@ Stand: 2026-12-10 (#283). Belegt, ob ein Workflow in n8n dem Quelltext in `n8n/w
 **Regeln**
 
 - In n8n wird nur gelesen. Erlaubt sind `search_workflows`, `get_workflow_details`, `get_workflow_history`, `get_workflow_version`, `get_workflow_versions_diff` und `search_workflow_executions`.
-- Eine Abweichung wird nicht angeglichen. Jede Änderung in n8n braucht ein eigenes „bestätige“ des Owners (`AGENTS.md` §4).
+- Eine Abweichung wird nicht angeglichen. Jede Änderung in n8n braucht ein eigenes „bestätige“ des Owners oder von Adel (`AGENTS.md` §4).
 - Aus n8n gelesene Definitionen kommen nicht ins Repo, nicht in ein Ticket und nicht in einen PR: sie enthalten Credential-IDs und Namen und können Daten enthalten. Ablage nur außerhalb des Repos, zum Beispiel `/tmp/n8n-abgleich/`.
 
 ## Auslöser

@@ -60,7 +60,7 @@ Die vollständige Liste: [`kill-switch.md`](../runbooks/kill-switch.md), „Was 
 
 ### Freigaben
 
-Ohne „bestätige“ des Owners nie: Deploy auf LiveKit Cloud, Deploy des Dashboards, Aktivieren eines n8n-Workflows, echte Anrufe an externe Nummern, Stripe-Live-Modus, Schreiben in die Produktions-Base, Löschen von Daten, Force-Push ([`AGENTS.md`](../../AGENTS.md) §4).
+Ohne „bestätige“ des Owners oder von Adel nie: Deploy auf LiveKit Cloud, Deploy des Dashboards, Aktivieren eines n8n-Workflows, echte Anrufe an externe Nummern, Stripe-Live-Modus, Schreiben in die Produktions-Base, Löschen von Daten, Force-Push ([`AGENTS.md`](../../AGENTS.md) §4).
 
 Jede Übernahme nach n8n wird in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) protokolliert: was, wann, mit welcher Freigabe, wie geprüft, was nicht geprüft, Rückweg. Laut dieser README bewahrt n8n alte Versionen nicht dauerhaft auf; der sichere Rückweg ist der Quelltext im Repo.
 
