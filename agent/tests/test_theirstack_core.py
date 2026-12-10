@@ -1,0 +1,457 @@
+"""Tests für n8n/workflows/src/lib/theirstack-core.js (#254, ADR-0030). Alle Daten fiktiv.
+
+Geprüft werden die Töpfe aus ``Lead-Regeln``, die Aufteilung des Budgets, die Seiten je Abruf und
+die festen Grenzen, die eine Eingabe in Airtable nicht aufheben darf.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from n8n_code import N8N_DIR, SRC_DIR, run_node
+
+LIB = (SRC_DIR / "lib" / "lead-core.js").read_text(encoding="utf-8")
+TS_PATH = SRC_DIR / "lib" / "theirstack-core.js"
+CONFIG_PATH = N8N_DIR / "config" / "theirstack.json"
+
+CAMPAIGNS = [
+    {"id": "recKAMP1", "Kampagnen-ID": "K1_TEST"},
+    {"id": "recKAMP2", "Kampagnen-ID": "K2_TEST"},
+]
+TERMS = ["TEST Buchhalter", "TEST Sachbearbeiter"]
+SEARCH = {
+    "land": "DE",
+    "nur_offene": True,
+    "nur_direkte_arbeitgeber": True,
+    "telefon_im_text": True,
+}
+RECEIVERS = ["K2_TEST"]
+
+
+def call(expr: str) -> Any:
+    return run_node(LIB + "\n" + TS_PATH.read_text(encoding="utf-8") + "\nreturn " + expr + ";")
+
+
+def js(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def rule(**over: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "id": "recREGEL1",
+        "Regel": "TEST K1",
+        "Kampagne": ["recKAMP1"],
+        "Aktiv": True,
+        "Scraping aktiv": True,
+        "Lieferant": "theirstack",
+        "Quellen": ["indeed", "stepstone", "stellenanzeigen"],
+        "Anzeige Alter bis Tage": 7,
+        "Firmengröße bis": 249,
+        "Limit Anzeigen je Lauf": 134,
+    }
+    base.update(over)
+    return {k: v for k, v in base.items() if v is not None}
+
+
+def k2(rule_id: str, start: int, end: int, limit: int = 67) -> dict[str, Any]:
+    return rule(
+        id=rule_id,
+        Regel=f"TEST K2 {start}-{end}",
+        Kampagne=["recKAMP2"],
+        **{
+            "Anzeige Alter von Tage": start,
+            "Anzeige Alter bis Tage": end,
+            "Limit Anzeigen je Lauf": limit,
+        },
+    )
+
+
+THREE_RULES = [rule(), k2("recREGEL2", 60, 90), k2("recREGEL3", 91, 180)]
+
+
+def pots(rules: list[dict[str, Any]], **opts: Any) -> dict[str, Any]:
+    o = {"terms": TERMS, "search": SEARCH}
+    o.update(opts)
+    return call(f"theirStackPots({js(rules)}, {js(CAMPAIGNS)}, {js(o)})")
+
+
+def budget(
+    rules: list[dict[str, Any]],
+    counts: dict[str, int],
+    total: int,
+    receivers: list[str] | None = None,
+) -> dict[str, Any]:
+    o = {"budget": total, "receivers": RECEIVERS if receivers is None else receivers}
+    p = {"terms": TERMS, "search": SEARCH}
+    return call(
+        f"theirStackBudget(theirStackPots({js(rules)}, {js(CAMPAIGNS)}, {js(p)}).pots, "
+        f"{js(counts)}, {js(o)})"
+    )
+
+
+def by_key(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {p["key"]: p for p in result["pots"]}
+
+
+# Zählung vom 2026-12-10, 00:29 bis 00:32 Uhr (Anzeigen je Topf, vor den Ausschlussregeln).
+COUNTS = {
+    "K1_TEST|0-7|indeed": 1263,
+    "K1_TEST|0-7|stepstone": 4,
+    "K1_TEST|0-7|stellenanzeigen": 2,
+    "K2_TEST|60-90|indeed": 2110,
+    "K2_TEST|60-90|stepstone": 0,
+    "K2_TEST|60-90|stellenanzeigen": 0,
+    "K2_TEST|91-180|indeed": 4243,
+    "K2_TEST|91-180|stepstone": 0,
+    "K2_TEST|91-180|stellenanzeigen": 0,
+}
+
+
+# ---------- Töpfe ----------
+
+
+def test_one_pot_per_rule_and_fundort() -> None:
+    res = pots(THREE_RULES)
+    assert res["errors"] == []
+    assert [p["key"] for p in res["pots"]] == list(COUNTS)
+    first = res["pots"][0]
+    assert first["campaign_id"] == "recKAMP1"
+    assert first["campaign_key"] == "K1_TEST"
+    assert first["rule_id"] == "recREGEL1"
+    assert first["fundort"] == "indeed"
+    assert first["rule_limit"] == 134
+    assert first["label"] == "K1_TEST · letzte 7 Tage · indeed"
+    assert res["pots"][3]["label"] == "K2_TEST · 60 bis 90 Tage · indeed"
+
+
+def test_filters_of_a_fresh_pot() -> None:
+    f = pots([rule()])["pots"][0]["filters"]
+    assert f["job_country_code_or"] == ["DE"]
+    assert f["posted_at_max_age_days"] == 7
+    assert "posted_at_min_age_days" not in f
+    assert f["job_title_or"] == TERMS
+    assert f["url_domain_or"] == ["indeed.com"]
+    assert f["url_domain_not"] == ["linkedin.com"]
+    assert f["company_type"] == "direct_employer"
+    assert f["max_employee_count_or_null"] == 249
+    assert f["is_closed"] is False
+    assert len(f["job_description_pattern_or"]) == 1
+    assert "limit" not in f and "page" not in f
+
+
+def test_filters_of_an_age_window() -> None:
+    f = pots([k2("recREGEL2", 60, 90)])["pots"][0]["filters"]
+    assert f["posted_at_min_age_days"] == 60
+    assert f["posted_at_max_age_days"] == 90
+
+
+def test_phone_pattern_is_the_one_lead_core_uses() -> None:
+    pattern = pots([rule()])["pots"][0]["filters"]["job_description_pattern_or"][0]
+    assert pattern == call("PHONE_IN_TEXT.source")
+
+
+@pytest.mark.parametrize(
+    ("setting", "filter_name"),
+    [
+        ("nur_offene", "is_closed"),
+        ("nur_direkte_arbeitgeber", "company_type"),
+        ("telefon_im_text", "job_description_pattern_or"),
+    ],
+)
+def test_search_settings_switch_their_filter_off(setting: str, filter_name: str) -> None:
+    f = pots([rule()], search={**SEARCH, setting: False})["pots"][0]["filters"]
+    assert filter_name not in f
+
+
+def test_own_search_terms_replace_the_repo_terms_and_lose_commas() -> None:
+    f = pots([rule(Suchbegriffe="TEST Lagerist\n\nTEST Fahrer, Nahverkehr\n")])["pots"][0][
+        "filters"
+    ]
+    assert f["job_title_or"] == ["TEST Lagerist", "TEST Fahrer Nahverkehr"]
+
+
+def test_size_limit_of_the_rule_and_never_a_lower_bound() -> None:
+    f = pots([rule(**{"Firmengröße bis": 100, "Firmengröße von": 10})])["pots"][0]["filters"]
+    assert f["max_employee_count_or_null"] == 100
+    assert not [k for k in f if k.startswith("min_employee")]
+    assert (
+        pots([rule(**{"Firmengröße bis": None})])["pots"][0]["filters"][
+            "max_employee_count_or_null"
+        ]
+        == 249
+    )
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"Lieferant": None},
+        {"Lieferant": "apify"},
+        {"Aktiv": False},
+        {"Scraping aktiv": False},
+        {"Aktiv": None},
+    ],
+)
+def test_rules_that_are_not_for_theirstack_are_left_alone(over: dict[str, Any]) -> None:
+    assert pots([rule(**over)]) == {"pots": [], "errors": []}
+
+
+@pytest.mark.parametrize(
+    ("over", "error"),
+    [
+        ({"Kampagne": []}, "kampagne_fehlt"),
+        ({"Kampagne": ["recKAMP1", "recKAMP2"]}, "kampagne_nicht_eindeutig"),
+        ({"Kampagne": ["recFREMD"]}, "kampagne_unbekannt"),
+        ({"Quellen": []}, "fundorte_fehlen"),
+        ({"Anzeige Alter bis Tage": None}, "alter_bis_fehlt"),
+        ({"Anzeige Alter von Tage": 30}, "alter_von_nach_bis"),
+        ({"Anzeige Alter bis Tage": -1}, "alter_bis_fehlt"),
+        ({"Limit Anzeigen je Lauf": None}, "limit_fehlt"),
+        ({"Limit Anzeigen je Lauf": 0}, "limit_fehlt"),
+        ({"Limit Anzeigen je Lauf": -5}, "limit_fehlt"),
+        ({"Limit Anzeigen je Lauf": 12.5}, "limit_fehlt"),
+        ({"Region": "Bayern"}, "region_nicht_unterstuetzt"),
+    ],
+)
+def test_broken_rule_gives_no_pot_and_an_error(over: dict[str, Any], error: str) -> None:
+    res = pots([rule(**over)])
+    assert res["pots"] == []
+    assert res["errors"] == [{"rule_id": "recREGEL1", "rule": "TEST K1", "error": error}]
+
+
+@pytest.mark.parametrize("region", ["", "bundesweit", "Deutschland", " DE "])
+def test_region_germany_is_accepted(region: str) -> None:
+    assert len(pots([rule(Region=region)])["pots"]) == 3
+
+
+@pytest.mark.parametrize("fundort", ["linkedin", "xing", "karriereseite", "LinkedIn"])
+def test_unknown_or_blocked_fundort_is_off_and_reported(fundort: str) -> None:
+    res = pots([rule(Quellen=["indeed", fundort])])
+    assert [p["fundort"] for p in res["pots"]] == ["indeed"]
+    assert res["errors"] == [
+        {
+            "rule_id": "recREGEL1",
+            "rule": "TEST K1",
+            "error": "fundort_nicht_erlaubt:" + fundort.lower(),
+        }
+    ]
+
+
+def test_linkedin_is_blocked_in_every_filter_whatever_the_rule_says() -> None:
+    res = pots(THREE_RULES)
+    assert all(p["filters"]["url_domain_not"] == ["linkedin.com"] for p in res["pots"])
+    assert not any("linkedin" in d for p in res["pots"] for d in p["filters"]["url_domain_or"])
+
+
+def test_every_fundort_domain_is_recognised_by_the_adapter() -> None:
+    # Was die Suche als Fundort filtert, muss der Adapter (#253) demselben Portal zuordnen.
+    assert call(
+        "Object.keys(THEIRSTACK_FUNDORT_DOMAINS).sort().join() === SOURCES.slice().sort().join()"
+    )
+    pairs = call(
+        "Object.entries(THEIRSTACK_FUNDORT_DOMAINS).map(([k, ds]) => "
+        "[k, ds.map((d) => portalOfUrl('https://de.' + d + '/TEST').portal)])"
+    )
+    for portal, found in pairs:
+        assert found and set(found) == {portal}
+
+
+# ---------- Budget ----------
+
+
+def test_budget_of_the_owner_decision_from_00_31() -> None:
+    res = budget(THREE_RULES, COUNTS, 268)
+    p = by_key(res)
+    assert [p[k]["planned"] for k in COUNTS] == [45, 45, 44, 23, 22, 22, 23, 22, 22]
+    assert [p[k]["read"] for k in COUNTS] == [45, 4, 2, 108, 0, 0, 109, 0, 0]
+    assert [p[k]["moved"] for k in COUNTS] == [0, -41, -42, 85, -22, -22, 86, -22, -22]
+    assert [p[k]["available"] for k in COUNTS] == list(COUNTS.values())
+    assert res["total_read"] == 268
+    assert res["unused"] == 0
+    assert res["budget"] == 268
+
+
+def test_free_credits_never_go_to_a_campaign_that_is_not_a_receiver() -> None:
+    p = by_key(budget(THREE_RULES, COUNTS, 268))
+    assert p["K1_TEST|0-7|indeed"]["read"] == 45  # 1.263 vorhanden, bekommt trotzdem nichts dazu
+
+
+def test_without_receivers_nothing_is_moved() -> None:
+    res = budget(THREE_RULES, COUNTS, 268, receivers=[])
+    assert [p["read"] for p in res["pots"]] == [45, 4, 2, 23, 0, 0, 23, 0, 0]
+    assert res["unused"] == 268 - 97
+
+
+def test_receivers_without_supply_leave_credits_unused() -> None:
+    counts = {**COUNTS, "K2_TEST|60-90|indeed": 10, "K2_TEST|91-180|indeed": 5}
+    res = budget(THREE_RULES, counts, 268)
+    assert res["total_read"] == 51 + 15
+    assert res["unused"] == 268 - 66
+
+
+def test_one_receiver_runs_dry_the_other_takes_the_rest() -> None:
+    counts = {**COUNTS, "K2_TEST|60-90|indeed": 30}
+    p = by_key(budget(THREE_RULES, counts, 268))
+    assert p["K2_TEST|60-90|indeed"]["read"] == 30
+    assert p["K2_TEST|91-180|indeed"]["read"] == 125  # Grenze je Suche, siehe nächster Test
+
+
+def test_a_pot_never_reads_more_than_one_search_can_page() -> None:
+    counts = dict.fromkeys(COUNTS, 0) | {"K2_TEST|91-180|indeed": 4243}
+    res = budget(THREE_RULES, counts, 268)
+    assert by_key(res)["K2_TEST|91-180|indeed"]["read"] == 125
+    assert res["unused"] == 268 - 125
+    assert call("THEIRSTACK_PAGE_SIZE * THEIRSTACK_MAX_PAGES") == 125
+
+
+def test_missing_count_reads_nothing_and_is_reported() -> None:
+    counts = {k: v for k, v in COUNTS.items() if k != "K1_TEST|0-7|indeed"}
+    res = budget(THREE_RULES, counts, 268)
+    pot = by_key(res)["K1_TEST|0-7|indeed"]
+    assert pot["read"] == 0 and pot["available"] is None
+    assert res["errors"] == [{"key": "K1_TEST|0-7|indeed", "error": "zaehlung_fehlt"}]
+
+
+@pytest.mark.parametrize("total", [0, 1, 7, 50, 100, 134, 200, 267, 268])
+def test_never_reads_more_than_the_budget(total: int) -> None:
+    res = budget(THREE_RULES, COUNTS, total)
+    assert res["total_read"] <= total
+    assert res["total_read"] == sum(p["read"] for p in res["pots"])
+    assert all(p["read"] >= 0 and p["read"] <= (p["available"] or 0) for p in res["pots"])
+    assert res["unused"] == res["budget"] - res["total_read"]
+
+
+def test_smaller_budget_keeps_the_shares_of_the_rules() -> None:
+    res = budget(THREE_RULES, COUNTS, 134)
+    planned: dict[str, int] = {}
+    for p in res["pots"]:
+        planned[p["rule_id"]] = planned.get(p["rule_id"], 0) + p["planned"]
+    assert planned == {"recREGEL1": 67, "recREGEL2": 34, "recREGEL3": 33}
+
+
+def test_budget_above_the_sum_of_the_limits_is_not_spent() -> None:
+    res = budget(THREE_RULES, COUNTS, 1000)
+    assert res["total_read"] == 268
+
+
+def test_hard_cap_per_run_beats_rules_and_budget() -> None:
+    cap = call("THEIRSTACK_MAX_CREDITS_PER_RUN")
+    big = [rule(**{"Limit Anzeigen je Lauf": 5000, "Quellen": ["indeed"]})]
+    counts = {"K1_TEST|0-7|indeed": 100000}
+    res = budget(big, counts, 999999)
+    assert res["budget"] == cap
+    assert res["total_read"] <= cap
+
+
+@pytest.mark.parametrize("bad", [None, -1, 12.5, "268", float("nan")])
+def test_budget_that_is_not_a_whole_number_reads_nothing(bad: Any) -> None:
+    arg = "NaN" if isinstance(bad, float) and bad != bad else js(bad)
+    res = call(
+        f"theirStackBudget(theirStackPots({js(THREE_RULES)}, {js(CAMPAIGNS)}, "
+        f"{js({'terms': TERMS, 'search': SEARCH})}).pots, {js(COUNTS)}, "
+        f"{{ budget: {arg}, receivers: {js(RECEIVERS)} }})"
+    )
+    assert res["budget"] == 0 and res["total_read"] == 0
+
+
+# ---------- Seiten je Abruf ----------
+
+
+@pytest.mark.parametrize(
+    ("n", "pages", "rest"),
+    [
+        (0, [], 0),
+        (4, [[0, 4]], 0),
+        (25, [[0, 25]], 0),
+        (26, [[0, 25]], 1),
+        (108, [[0, 25], [1, 25], [2, 25], [3, 25]], 8),
+        (125, [[0, 25], [1, 25], [2, 25], [3, 25], [4, 25]], 0),
+    ],
+)
+def test_pages_and_rest(n: int, pages: list[list[int]], rest: int) -> None:
+    pot = pots([rule()])["pots"][0]
+    res = call(f"theirStackRequests({js(pot)}, {n}, [])")
+    assert [[r["page"], r["limit"]] for r in res["requests"]] == pages
+    assert res["rest"] == rest
+    assert sum(r["limit"] for r in res["requests"]) + res["rest"] == n
+
+
+def test_more_than_one_search_can_page_is_refused() -> None:
+    pot = pots([rule()])["pots"][0]
+    res = call(f"theirStackRequests({js(pot)}, 126, [])")
+    assert res["requests"] == [] and res["rest"] == 0
+    assert res["error"] == "mehr_als_eine_suche_liefert"
+
+
+def test_request_body_carries_filters_and_known_ids() -> None:
+    pot = pots([rule()])["pots"][0]
+    known = ["ts-111", "ts-222", "stepstone:999", "ts-abc", "", "ts-111"]
+    body = call(f"theirStackRequests({js(pot)}, 30, {js(known)})")["requests"][0]
+    assert body["job_id_not"] == [111, 222]
+    assert body["url_domain_not"] == ["linkedin.com"]
+    assert body["posted_at_max_age_days"] == 7
+    assert body["limit"] == 25 and body["page"] == 0
+    assert "include_total_results" not in body
+
+
+def test_no_known_ids_means_no_exclusion_filter() -> None:
+    pot = pots([rule()])["pots"][0]
+    body = call(f"theirStackRequests({js(pot)}, 5, [])")["requests"][0]
+    assert "job_id_not" not in body
+
+
+# ---------- Startwerte im Repo ----------
+
+
+def test_config_start_values_give_the_decided_plan() -> None:
+    cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    start = cfg["startwerte"]
+    res = call(
+        f"theirStackPots({js(start['lead_regeln'])}, {js(start['kampagnen'])}, "
+        f"{js({'terms': TERMS, 'search': cfg['suche']})})"
+    )
+    assert res["errors"] == []
+    assert len(res["pots"]) == 9
+    limits = {p["rule_id"]: p["rule_limit"] for p in res["pots"]}
+    assert sorted(limits.values()) == [67, 67, 134]
+    keys = {p["campaign_key"] for p in res["pots"]}
+    assert keys == {"K1_MULTIPOSTING", "K2_REPOSTING"}
+    assert set(cfg["umlegen_an_kampagnen"]) == {"K2_REPOSTING"}
+    assert cfg["suche"] == SEARCH
+
+
+def test_config_start_values_are_drafts_and_fit_the_hard_cap() -> None:
+    cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    start = cfg["startwerte"]
+    assert all(c["Status"] == "Entwurf" for c in start["kampagnen"])
+    assert all(r["Zeitplan"] == "manuell" for r in start["lead_regeln"])
+    assert all(r["Lieferant"] == "theirstack" for r in start["lead_regeln"])
+    total = sum(r["Limit Anzeigen je Lauf"] for r in start["lead_regeln"])
+    assert total == call("THEIRSTACK_MAX_CREDITS_PER_RUN")
+
+
+def test_config_names_no_secret_and_no_contact_data() -> None:
+    text = CONFIG_PATH.read_text(encoding="utf-8")
+    for needle in ("Bearer", "Authorization", "@", "+49", "api_key", "token"):
+        assert needle not in text
+
+
+def test_rule_without_any_search_term_gives_no_pot() -> None:
+    # Ohne Titel-Filter träfe die Suche jede Anzeige des Fundorts.
+    res = pots([rule()], terms=[])
+    assert res["pots"] == []
+    assert res["errors"][0]["error"] == "suchbegriffe_fehlen"
+
+
+def test_two_rules_for_the_same_pot_read_it_once() -> None:
+    res = pots([rule(), rule(id="recREGEL9", Regel="TEST K1 doppelt", Quellen=["indeed"])])
+    assert [p["key"] for p in res["pots"]].count("K1_TEST|0-7|indeed") == 1
+    assert res["errors"] == [
+        {
+            "rule_id": "recREGEL9",
+            "rule": "TEST K1 doppelt",
+            "error": "topf_doppelt:K1_TEST|0-7|indeed",
+        }
+    ]

@@ -1,0 +1,38 @@
+{
+  "status": "Startwerte und Sucheinstellungen für den Abruf bei TheirStack (#254, ADR-0030 Entscheidung 11)",
+  "stand": "2026-12-10",
+  "hinweis": "Die Regeln stehen in Airtable (Lead-Regeln mit Lieferant = theirstack) und werden dort geändert. Diese Datei hält fest, womit sie am 2026-12-10 um 13:14 Uhr angelegt wurden, und trägt die Einstellungen der Suche, für die es in Airtable kein Feld gibt. Die festen Grenzen stehen in src/lib/theirstack-core.js.",
+  "suche": {
+    "land": "DE",
+    "nur_offene": true,
+    "nur_direkte_arbeitgeber": true,
+    "telefon_im_text": true
+  },
+  "umlegen_an_kampagnen": ["K2_REPOSTING"],
+  "startwerte": {
+    "kampagnen": [
+      { "id": "rec2r6OBbsHsvpVNi", "Kampagne": "Multiposting", "Kampagnen-ID": "K1_MULTIPOSTING", "Status": "Entwurf", "Priorität": 2 },
+      { "id": "rec7y5ZatK1u06iyC", "Kampagne": "Reposting", "Kampagnen-ID": "K2_REPOSTING", "Status": "Entwurf", "Priorität": 1 }
+    ],
+    "lead_regeln": [
+      {
+        "id": "recuhZoq07BWQB15C", "Regel": "K1 – letzte 7 Tage", "Kampagne": ["rec2r6OBbsHsvpVNi"],
+        "Aktiv": true, "Scraping aktiv": true, "Lieferant": "theirstack", "Zeitplan": "manuell",
+        "Quellen": ["indeed", "stepstone", "stellenanzeigen"],
+        "Anzeige Alter bis Tage": 7, "Firmengröße bis": 249, "Max Anzeigen je Firma": 9, "Limit Anzeigen je Lauf": 134
+      },
+      {
+        "id": "rec7EslNiZFTA04D0", "Regel": "K2 – 60 bis 90 Tage", "Kampagne": ["rec7y5ZatK1u06iyC"],
+        "Aktiv": true, "Scraping aktiv": true, "Lieferant": "theirstack", "Zeitplan": "manuell",
+        "Quellen": ["indeed", "stepstone", "stellenanzeigen"],
+        "Anzeige Alter von Tage": 60, "Anzeige Alter bis Tage": 90, "Firmengröße bis": 249, "Max Anzeigen je Firma": 9, "Limit Anzeigen je Lauf": 67
+      },
+      {
+        "id": "rec2gs7dBnAdbZkTd", "Regel": "K2 – 91 bis 180 Tage", "Kampagne": ["rec7y5ZatK1u06iyC"],
+        "Aktiv": true, "Scraping aktiv": true, "Lieferant": "theirstack", "Zeitplan": "manuell",
+        "Quellen": ["indeed", "stepstone", "stellenanzeigen"],
+        "Anzeige Alter von Tage": 91, "Anzeige Alter bis Tage": 180, "Firmengröße bis": 249, "Max Anzeigen je Firma": 9, "Limit Anzeigen je Lauf": 67
+      }
+    ]
+  }
+}
