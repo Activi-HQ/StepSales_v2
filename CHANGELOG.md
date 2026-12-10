@@ -8,6 +8,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 - #136 (2026-12-08): Angebotsmail und Rechnungsposition nennen die Laufzeit nicht doppelt, wenn der Kanalname sie schon enthält (gefunden beim manuellen Test nach der Übernahme in n8n).
 
 ### Added
+- #240 (2026-12-10, Version 0.1.0, nur Repo): Claude-Plugin `stepsales` als Paket der fünf Skills unter `.claude/skills/`. Manifest, README und Bauskript unter `.claude/plugin-src/`; `python .claude/plugin-src/build_plugin.py` schreibt `dist-plugin/stepsales.plugin` (nicht eingecheckt). Test `agent/tests/test_plugin_paket.py`. Installation in einer frischen Session nicht geprüft.
+- #260 (2026-12-10, nur Doku): Skills `stepsales-theirstack-suche`, `-n8n`, `-betrieb` unter `.claude/skills/`, Doku `docs/lead-intelligence/THEIRSTACK_SKILLS.md`.
+- #253 (2026-12-10, nur Quelltext): `lead-core` `2026-12-10.1` mit `mapTheirStackItem` (TheirStack als Lieferant, Quelle bleibt das Portal, ADR-0030). Nicht in n8n übernommen.
 - #244 (2026-12-09, Entwurf 0.1, nur Doku und Test): Aufnahme für neue Kampagnen unter `docs/kampagnen/` (Checkliste, JSON-Vorlage, Schema, README) und Skill `stepsales-neue-kampagne` unter `.claude/skills/`. Legt nichts an; der Import ist #245.
 - #204 (2026-12-09, nur Quelltext): Berufsfilter um die erste Welle erweitert (Bau gewerblich, Zahnmedizin, Instandhaltung und Service, Garten- und Landschaftsbau), 38 statt 22 Suchbegriffe; Grundlage ist die Auswertung aller 45 Sektoren von Indeed Hiring Lab (Datenstand 2026-11-13). `lead-quellen.ts` und `leads-aus-firmen.ts` neu generiert; ADR-0014 ergänzt. Nicht in n8n übernommen.
 - #154 (2026-12-08, Entwurf, nur Quelltext): Löschfrist für Leads ohne Kauf über `Config` (`loeschfrist_nicht_kunde_monate`, `loeschfrist_nicht_kunde_ab`, `loeschung_aktiv`), Workflow `loeschfrist.ts`, ADR-0026. Standard: Probelauf, Platzhalter 60 Monate.
