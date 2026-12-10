@@ -140,10 +140,13 @@ function detectLanguage(text) {
     if (EN_WORDS.includes(w)) enHits += 1;
   }
   // #299 (Entscheidung Adel, A): ein Umlaut zählt nur einfach; ein deutscher Ortsname macht eine englische Anzeige nicht deutsch.
-  if (/[äöüß]/i.test(String(text))) deHits += 1;
   if (/\(m\/w\/d\)|\(w\/m\/d\)|\(m\/w\/x\)/i.test(String(text))) deHits += 2;
+  // Ein Gleichstand geht nur an Deutsch, wenn es deutsche Wörter oder (m/w/d) gibt, nicht allein durch einen Umlaut (Graphify #318).
+  const strong = deHits;
+  if (/[äöüß]/i.test(String(text))) deHits += 1;
   if (deHits === 0 && enHits === 0) return '';
-  return deHits >= enHits ? 'de' : 'en';
+  if (deHits > enHits) return 'de';
+  return deHits === enHits && strong > 0 ? 'de' : 'en';
 }
 
 // Maps one adapter item to a RawPosting (contract §1). Returns { posting, errors }.

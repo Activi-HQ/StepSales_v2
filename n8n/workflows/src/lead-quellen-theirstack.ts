@@ -164,10 +164,13 @@ function detectLanguage(text) {
     if (EN_WORDS.includes(w)) enHits += 1;
   }
   // #299 (Entscheidung Adel, A): ein Umlaut zählt nur einfach; ein deutscher Ortsname macht eine englische Anzeige nicht deutsch.
-  if (/[äöüß]/i.test(String(text))) deHits += 1;
   if (/\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
+  // Ein Gleichstand geht nur an Deutsch, wenn es deutsche Wörter oder (m/w/d) gibt, nicht allein durch einen Umlaut (Graphify #318).
+  const strong = deHits;
+  if (/[äöüß]/i.test(String(text))) deHits += 1;
   if (deHits === 0 && enHits === 0) return '';
-  return deHits >= enHits ? 'de' : 'en';
+  if (deHits > enHits) return 'de';
+  return deHits === enHits && strong > 0 ? 'de' : 'en';
 }
 
 // Maps one adapter item to a RawPosting (contract §1). Returns { posting, errors }.
@@ -1488,10 +1491,8 @@ const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', website_domain_source: r['Website-Domain Quelle'] || '', street: r['Straße'] || '', company_address_text: r['Firmenadresse (Quelle)'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
 // What an earlier run excluded stays excluded: the update replaces the whole field, and an
 // exclusion that only one supplier knows (TheirStack: recruiting agency) must survive the next run.
-// zu_viele_anzeigen und zu_gross hängen nur am aktuellen Lauf und werden neu berechnet, nicht übernommen (Graphify #318).
-const PER_RUN_EXCLUSIONS = ['zu_viele_anzeigen', 'zu_gross'];
 const knownEx = Object.create(null);
-$('Firmen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r.id) knownEx[r.id] = arr(r['Ausschlüsse']).map(cleanText).filter((x) => x && !PER_RUN_EXCLUSIONS.includes(x)); });
+$('Firmen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r.id) knownEx[r.id] = arr(r['Ausschlüsse']).map(cleanText).filter(Boolean); });
 const valid = postings.filter((p) => !p.errors.length);
 const byKey = Object.create(null);
 valid.forEach((p) => { byKey[p.source + ':' + p.source_posting_id] = p; });

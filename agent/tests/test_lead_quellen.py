@@ -376,5 +376,5 @@ def test_build_keeps_exclusions_from_earlier_runs() -> None:
     c = result[0]["json"]["companies"][0]
     assert c["id"] == "recOLDTEST0000001"
     assert "personaldienstleister" in c["exclusions"]
-    # Pro Lauf berechnete Ausschlüsse werden nicht übernommen (Graphify #318).
-    assert "zu_gross" not in c["exclusions"] and "zu_viele_anzeigen" not in c["exclusions"]
+    # Ein Lauf sieht nur neue Anzeigen; gespeicherte Grenzen bleiben (Graphify #318).
+    assert "zu_gross" in c["exclusions"] and "zu_viele_anzeigen" in c["exclusions"]
