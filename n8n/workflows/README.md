@@ -670,6 +670,8 @@ Mit den Zählungen vom 2026-12-10, 00:29 bis 00:32 Uhr, und 268 Credits rechnet 
 - `Credits verbraucht` ist die Zahl der gelieferten Anzeigen (laut TheirStack 1 Credit je Anzeige), nicht aus der Abrechnung gelesen. Die Übersicht meldet, wenn die Differenz der Guthaben davon abweicht.
 - Stürzt ein Node ab, bevor die Übersicht geschrieben ist, steht der Fehler nur in der Ausführung in n8n. Ein Error-Workflow ist nicht angehängt; „Fehler-Stopp“ wäre falsch, weil er das Wählen abschaltet.
 - Liest ein Schreiblauf keine einzige gültige Anzeige, endet er nach „Quell-Läufe speichern“ ohne Zeile im `Fehler-Log` (gleiches Verhalten wie der Apify-Import).
+- Hat ein Schreiblauf nichts zu lesen (alle Zählungen null oder kein Budget), endet er nach „Budget verteilen“. Die Übersicht steht dann nur in der Ausführung in n8n; Quell-Läufe und `Fehler-Log` bleiben unberührt.
+- Ausschlüsse einer bekannten Firma bleiben erhalten: Der Workflow liest `Firmen.Ausschlüsse` und schreibt die alten zusammen mit den neuen zurück. Grund: Das Update ersetzt das ganze Feld, und einen Ausschluss, den nur TheirStack kennt (Personaldienstleister), würde sonst der nächste Lauf löschen. Der Apify-Import ersetzt das Feld weiterhin (Verhalten von vorher, nicht in diesem PR geändert).
 
 **Nicht geprüft**
 

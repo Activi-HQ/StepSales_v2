@@ -60,6 +60,10 @@ def render(sources: dict | None = None, template: str = "lead-quellen") -> str:
     ts_cfg = json.loads((ROOT / "config" / "theirstack.json").read_text(encoding="utf-8"))
     embedded = {k: ts_cfg[k] for k in ("suche", "umlegen_an_kampagnen")}
     out = out.replace("__TS_CONFIG__", _template_escape(json.dumps(embedded, ensure_ascii=False)))
+    # A misspelled placeholder must not yield a workflow without its library or settings.
+    left = sorted(set(re.findall(r"__[A-Z][A-Z_]*__", out)))
+    if left:
+        raise ValueError(f"Platzhalter nicht ersetzt in {template}: {', '.join(left)}")
     return out
 
 

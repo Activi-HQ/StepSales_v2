@@ -249,7 +249,7 @@ const readFirmen = node({
     name: 'Firmen lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Name', 'Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Website-Domain Quelle', 'Straße', 'Firmenadresse (Quelle)', 'Telefone'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Name', 'Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Website-Domain Quelle', 'Straße', 'Firmenadresse (Quelle)', 'Telefone', 'Ausschlüsse'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCOMPTEST00001', Name: 'TEST Alt GmbH', 'Firmen-Schlüssel': 'testalt' } }]
@@ -310,6 +310,10 @@ $('Anzeigen lesen').all().forEach((item) => {
 });
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', website_domain_source: r['Website-Domain Quelle'] || '', street: r['Straße'] || '', company_address_text: r['Firmenadresse (Quelle)'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
+// What an earlier run excluded stays excluded: the update replaces the whole field, and an
+// exclusion that only one supplier knows (TheirStack: recruiting agency) must survive the next run.
+const knownEx = {};
+$('Firmen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r.id) knownEx[r.id] = arr(r['Ausschlüsse']).map(cleanText).filter(Boolean); });
 const valid = postings.filter((p) => !p.errors.length);
 const byKey = {};
 valid.forEach((p) => { byKey[p.source + ':' + p.source_posting_id] = p; });
@@ -320,6 +324,7 @@ const companies = groupCompanies(valid, existing).map((c) => {
   const ex = detectExclusions(c.name, ps.map((p) => p.title), BLOCKLIST);
   // Company data from TheirStack: recruiting agency, more than 9 ads in 30 days (ADR-0030).
   ps.forEach((p) => { ((extras[p.anzeigen_key] || {}).exclusions || []).forEach((x) => ex.push(x)); });
+  (c.id ? knownEx[c.id] || [] : []).forEach((x) => ex.push(x));
   if (c.postings.length > MAX_POSTINGS_PER_COMPANY) ex.push('zu_viele_anzeigen');
   const sz = parseSize(size);
   if (sz && sz.min > SIZE_MAX) ex.push('zu_gross');

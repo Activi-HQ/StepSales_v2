@@ -448,3 +448,62 @@ def test_other_workflows_generate_without_the_theirstack_files(tmp_path: Any) ->
         assert mod.render(template=name) == load_src(f"{name}.ts").replace("\r\n", "\n")
     with pytest.raises(FileNotFoundError):
         mod.render(template=NAME)
+
+
+def test_generator_refuses_a_misspelled_placeholder(tmp_path: Any) -> None:
+    # Graphify, #287: Ein vertippter Platzhalter darf keinen Workflow ohne Bibliothek ergeben.
+    import shutil
+
+    root = tmp_path / "workflows"
+    for part in ("templates", "config", "src/lib"):
+        shutil.copytree(N8N_DIR / part, root / part)
+    tpl = root / "templates" / f"{NAME}.template.ts"
+    tpl.write_text(tpl.read_text("utf-8").replace("__TSLIB__", "__TS_LIB__"), encoding="utf-8")
+    mod = _gen()
+    mod.ROOT = root
+    with pytest.raises(ValueError, match="__TS_LIB__"):
+        mod.render(template=NAME)
+
+
+def test_known_exclusions_of_a_company_are_kept() -> None:
+    # Graphify, #287: Ein neuer Lauf darf einen früheren Ausschluss nicht überschreiben.
+    assert "'Ausschlüsse'" in SRC.split("name: 'Firmen lesen'")[1].split("credentials")[0]
+    planned = plan()
+    key = planned[0]["pot"]["key"]
+    summary = {
+        "_op": "summary",
+        "run": "ts-20261210-140000",
+        "started_at": NOW,
+        "toepfe": [
+            {
+                "key": p["pot"]["key"],
+                "topf": p["pot"]["label"],
+                "vorhanden": 1,
+                "geplant": 1,
+                "umgelegt": 0,
+                "zu_lesen": 1,
+            }
+            for p in planned
+        ],
+    }
+    known = {
+        "id": "recFIRMA1",
+        "Name": "TEST Müller GmbH",
+        "Firmen-Schlüssel": "testmueller",
+        "PLZ": "50667",
+        "Website-Domain": "test-mueller.example.com",
+        "Website-Domain Quelle": "theirstack",
+        "Ausschlüsse": ["personaldienstleister"],
+    }
+    big = ts_item(id=201)
+    big["company_object"]["employee_count"] = 900
+    nodes = {
+        "Budget verteilen": [summary, {"_op": "read", "pot_key": key, "request": 1, "body": {}}],
+        "Töpfe planen": planned,
+        "Anzeigen lesen": [{"data": [big], "metadata": {}}],
+        "Firmen lesen": [known],
+    }
+    out = jsons(run_node(code("Aufbereiten"), nodes=nodes, paired={"Anzeigen lesen": [0]}, now=NOW))
+    companies = out[0]["companies"]
+    assert [c["id"] for c in companies] == ["recFIRMA1"]
+    assert set(companies[0]["exclusions"]) >= {"personaldienstleister", "zu_gross"}
