@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.2';
+const LEAD_CORE_VERSION = '2026-12-10.4';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -728,7 +728,9 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const elig = evaluateEligibility(lead, company, ps, signals, { now });
     if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
     const score = scoreLead(signals, ps);
-    const test = f['Testdaten'] === true || ps.some((p) => p.test);
+    // Testdaten an Firma, Anzeige oder am Lead, der fest mit dieser Firma verknüpft ist (Graphify, PR #270).
+    // Nicht bei Treffer nur über Telefon/Firmen-Schlüssel: sonst käme eine echte Firma in eine Test-Kampagne (PR #276).
+    const test = f['Testdaten'] === true || ps.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
     // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
     const kept = arr(ex['Kampagne'])[0] || '';
     const campaign = kept || pickCampaign(opts && opts.campaigns, opts && opts.leadRules, ps, test, now);
@@ -808,7 +810,7 @@ const readLeads = node({
     name: 'Leads lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne', 'Testdaten'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recLEADTEST00001', Firma: 'TEST Alt GmbH' } }]

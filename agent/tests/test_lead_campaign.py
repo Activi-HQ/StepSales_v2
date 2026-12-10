@@ -132,3 +132,20 @@ def test_dnc_blocks_in_every_campaign() -> None:
     assert r["update"][0]["Eligibility Status"] == "blocked"
     r = build([firma(DNC=True)], [ad()], [], [camp("recKA")], [rule("recKA")])
     assert not r["create"] and r["skipped"]
+
+
+def test_existing_test_lead_gets_test_campaign() -> None:
+    """Graphify (PR #270): Testdaten nur am Lead zählt für Test-Kampagnen."""
+    lead = existing(Testdaten=True)
+    r = build([firma()], [ad()], [lead], [camp("recKA", Status="Test")], [rule("recKA")])
+    assert r["update"][0]["Kampagne"] == ["recKA"]
+    r = build([firma()], [ad()], [existing()], [camp("recKA", Status="Test")], [rule("recKA")])
+    assert "Kampagne" not in r["update"][0]
+
+
+def test_real_firm_matched_to_test_lead_by_phone_is_not_test() -> None:
+    """Graphify (PR #276): Treffer nur über Telefon macht eine echte Firma nicht zu Testdaten."""
+    lead = {"id": "recL9", "Telefon": "+49300000001", "Testdaten": True}
+    firm = firma(**{"Firmen-Schlüssel": "anders"})
+    r = build([firm], [ad()], [lead], [camp("recKA", Status="Test")], [rule("recKA")])
+    assert r["update"][0]["id"] == "recL9" and "Kampagne" not in r["update"][0]
