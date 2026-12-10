@@ -39,12 +39,13 @@ Stand der Quellen: `main` `2d99089`; Airtable, n8n und TheirStack gelesen vom 20
 
 | Thema | Vorschlag | Stand |
 | --- | --- | --- |
-| Portal | aus `source_url` (laut TheirStack-Doku die Adresse, von der die Anzeige gelesen wurde), ersatzweise `url` | PR #259; an echten Datensätzen noch nicht geprüft |
+| Portal | aus `source_url` (laut TheirStack-Doku die Adresse, von der die Anzeige gelesen wurde), ersatzweise `url`. Seit #306 (Entscheidung von Denis, 2026-12-10, 21:47 Uhr): Ist der Fundort kein erlaubtes Portal (Sammelportal), die Anzeige selbst (`url`) liegt aber auf einem erlaubten, zählt sie für dieses Portal | PR #259; #306. Am Grundbestand gemessen (260 Datensätze): 257 Indeed über `source_url`, 3 StepStone über `url` |
 | Schlüssel der Anzeige | `<portal>:ts-<id>`; das `ts-` trennt TheirStack-IDs von denen eines Portal-Scrapers | PR #259 |
 | Unbekannter Fundort | `source_not_permitted`; ein weiterer Fundort braucht einen Eintrag in `SOURCES`, einen Namen in `PORTAL_NAMES` und eine Strategie | PR #259 |
 | Herkunft der Domain | `Firmen.Website-Domain Quelle` = `theirstack`; zählt wie `website` als Schlüssel für den Abgleich | PR #259, Auswahlwert in #252 |
 | Zu viele Anzeigen | `num_jobs_last_30_days` über 9 setzt den Ausschluss `zu_viele_anzeigen`. Die Zahl zählt alle Anzeigen der Firma bei TheirStack, nicht nur die in Airtable | PR #259 |
 | Personaldienstleister | `is_recruiting_agency` setzt den Ausschluss `personaldienstleister`; die Namensregel bleibt | PR #259 |
+| E-Mail | TheirStack liefert kein Feld dafür. Die erste Adresse im Anzeigentext, wie das Telefon; automatische Absender und die Datenschutz-Adresse werden übersprungen (Entscheidung von Denis, 2026-12-10, 21:47 Uhr; die Liste der übersprungenen Adressen ist eine Annahme) | #306 |
 | Felder in Airtable | `Stellenanzeigen.TheirStack Datensatz` (Anhang, JSON), `Stellenanzeigen.Hiring-Team (TheirStack)`, dazu je ein Nachschlagefeld in `Leads` | angelegt am 2026-12-10, 00:30 Uhr, nach „bestätige“; in `airtable/schema.md` mit #252 |
 | Fundorte je Kampagne | Ankreuzliste in `Lead-Regeln` (#209); der Filter greift schon in der Suche (`url_domain_or`), damit abgewählte Fundorte nichts kosten; ein unbekannter Fundort ist aus | #252, #254 |
 

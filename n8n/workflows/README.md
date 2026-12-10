@@ -1179,6 +1179,44 @@ Für die drei bestehenden Workflows ändert sich nach der Übernahme nur der Tex
 
 Offen, bevor ein Workflow damit schreibt: der Auswahlwert `theirstack` in `Firmen.Website-Domain Quelle` (#252; `Firmen.Größe Quelle` ist ein Textfeld und braucht keinen); das ADR (#251).
 
+## Quelltext weiter als n8n: E-Mail aus dem Anzeigentext, Anzeigen von Sammelportalen (2026-12-10, #306)
+
+**Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.11`, in n8n laufen „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ mit `2026-12-10.9`. Die Übernahme braucht ein eigenes „bestätige“. Die Nummer `2026-12-10.10` ist ausgelassen: Der offene PR #323 trägt sie.
+
+Entscheidungen von Denis im Chat, 2026-12-10, 21:47 Uhr (#306, Punkte 1 und 2). Betrifft nur den Adapter für TheirStack (`mapTheirStackItem`); für Apify-Anzeigen ändert sich nichts.
+
+**E-Mail aus dem Anzeigentext**
+
+- TheirStack liefert kein Feld für die E-Mail. Der Adapter liest sie jetzt aus dem Anzeigentext, wie Telefon und Ansprechpartner (ADR-0014 F1): `contactEmailInText(text)` nimmt die erste Adresse im Text.
+- Übersprungen werden automatische Absender und die Datenschutz-Adresse: `noreply@`, `no-reply@`, `donotreply@`, `datenschutz…@`, `dsb@`, `privacy@`. Steht nur eine solche Adresse im Text, bleibt das Feld leer. **Die Liste ist eine Annahme von Claude**, nicht Teil der Entscheidung.
+- `emailsInText(text)` liefert alle Adressen des Texts, klein geschrieben, jede einmal. Dateinamen wie `logo@2x.png` zählen nicht.
+- Die Adresse steht dann in `Stellenanzeigen.Kontakt E-Mail` (der Import schreibt das Feld schon) und beim Anlegen eines Leads in `Leads.E-Mail`. Ihre Domain geht wie beim Apify-Import als Ersatz für eine fehlende Website an die Firma (`company_email_domain`), nie als Schlüssel für den Abgleich.
+- Die Agentin lässt die Adresse weiter im Gespräch bestätigen (`AGENTS.md` §5).
+
+**Anzeigen von Sammelportalen**
+
+- Bisher: Portal aus `source_url` (dort hat TheirStack die Anzeige gelesen), ersatzweise aus `url`, wenn `source_url` fehlt.
+- Neu: Ist der Fundort kein erlaubtes Portal, die Anzeige selbst (`url`) liegt aber auf einem erlaubten Portal, zählt die Anzeige für dieses Portal. Gespeichert wird dann die Adresse der Anzeige auf dem Portal. Ein erlaubtes Portal in `source_url` gewinnt immer.
+- Unverändert: LinkedIn bleibt gesperrt, gleich in welchem der zwei Felder es steht (`linkedin_excluded`, ADR-0015). Die Fundorte der Kampagne gelten auch hier (`fundort_not_allowed`). Liegt die Anzeige auf keiner erlaubten Seite, bleibt es bei `source_not_permitted`. `extra.fundort_host` nennt weiter die Seite, auf der TheirStack die Anzeige gelesen hat.
+
+**Gemessen an den 260 Datensätzen des Grundbestands** (aus der Ausführung `154748`, außerhalb des Repos, nur Zahlen):
+
+| | vorher | mit diesem Stand |
+| --- | ---: | ---: |
+| Anzeigen mit E-Mail | 0 | 160 |
+| davon Sammeladresse (bewerbung@, info@, jobs@ …) | – | 102 |
+| Anzeigen mit mehr als einer Adresse im Text (die erste gilt) | – | 21 |
+| Adresse wegen der Liste übersprungen | – | 0 |
+| Anzeigen mit Quelle StepStone | 0 (drei verworfen) | 3 |
+
+**Grenzen**
+
+- 2 der 160 Adressen sind unbrauchbar: Die Anzeige selbst zeigt sie verschlüsselt (Schutz gegen Sammler). Der Adapter prüft nicht, ob die Endung einer Adresse existiert.
+- Fehlt im Text das Leerzeichen nach der Adresse, kann ein folgendes Wort an der Adresse hängen bleiben.
+- Eine persönliche Adresse ist ein Personendatum. `Leads.E-Mail` leert die Löschfrist; für `Stellenanzeigen.Kontakt E-Mail` gilt wie für den Anzeigentext #153.
+- Für die 260 schon gespeicherten Anzeigen und die 117 Leads daraus wird nichts nachgetragen: Der Import überspringt gelesene Anzeigen, und „Leads aus Firmen“ ändert an bestehenden Leads nur die Felder der Bewertung. Ein Nachtrag wäre aus dem gespeicherten Anzeigentext möglich, ohne Credits, und braucht einen eigenen Auftrag.
+- Nicht entschieden und nicht gebaut: Original-Adresse der Anzeige als Feld, Beschäftigungsart (#306, Punkte 3 und 4).
+
 ## Quelltext weiter als n8n: Ansprechpartner und Mitarbeiterzahl aus dem Anzeigentext (2026-12-10, #279)
 
 **Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.6`, die Eligibility-Regeln auf `2026-12-10.2`. Die Übernahme braucht ein eigenes „bestätige“.

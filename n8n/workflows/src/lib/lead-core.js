@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.9';
+const LEAD_CORE_VERSION = '2026-12-10.11';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -569,6 +569,24 @@ function phonesInText(text) {
   return [...new Set((String(text || '').match(PHONE_IN_TEXT) || []).map(normPhone).filter(Boolean))];
 }
 
+// #306: e-mail addresses printed in the ad text, lower case, in order of appearance, each once.
+// File names like "logo@2x.png" are not addresses.
+const EMAIL_IN_TEXT = /[a-z0-9][a-z0-9._%+-]*@(?:[a-z0-9-]+\.)+[a-z]{2,}/gi;
+const EMAIL_FILE_ENDING = /\.(png|jpe?g|gif|svg|webp|bmp|ico|pdf)$/;
+// Addresses that take no offer: automatic senders and the data protection contact.
+const EMAIL_NO_CONTACT = /^(no-?reply|do-?not-?reply|datenschutz[a-z0-9._-]*|dsb|privacy)@/;
+
+function emailsInText(text) {
+  const all = (String(text || '').match(EMAIL_IN_TEXT) || []).map((e) => e.toLowerCase());
+  return [...new Set(all.filter((e) => !EMAIL_FILE_ENDING.test(e)))];
+}
+
+// The address an offer can go to: the first one in the text that is not an automatic sender or the
+// data protection contact; '' when there is none. Like the phone, never from outside the ad (ADR-0014 F1).
+function contactEmailInText(text) {
+  return emailsInText(text).find((e) => !EMAIL_NO_CONTACT.test(e)) || '';
+}
+
 // Drops street-like or numeric tokens that actors/regex sometimes append to names (F4).
 const STREET_TOKEN = /(str\.?|straße|strasse|weg|platz|allee|gasse|ring|damm|ufer|chaussee)$/i;
 function cleanContactName(name) {
@@ -704,6 +722,9 @@ function mapApifyItem(source, o) {
 // the portal, the provider stays internal (owner decision 2026-12-09). Field meanings as documented
 // by TheirStack (webhook job.new, read 2026-12-10): source_url = the URL TheirStack read the ad
 // from, url = URL of the job post, final_url = the ad on the company's career page.
+// #306 (owner decision 2026-12-10): when TheirStack read the ad on a site that is no permitted portal
+// (an aggregator) but the job post itself stands on a permitted portal, the ad counts for that portal
+// and its URL there is stored. A permitted portal in source_url always wins.
 
 // TheirStack often reports too few employees; a number below this counts as unknown (owner
 // decision 2026-12-10). Only "above SIZE_MAX" excludes. Size hints from other sources keep 10–249.
@@ -744,11 +765,16 @@ function mapTheirStackItem(o, opts) {
   const it = o || {};
   const co = it.company_object || {};
   const found = portalOfUrl(it.source_url || it.url);
+  const post = portalOfUrl(it.url);
+  // The job post's own portal counts only when the place it was found is not a permitted portal.
+  const viaPost = !SOURCES.includes(found.portal) && SOURCES.includes(post.portal);
+  const portal = viaPost ? post.portal : found.portal;
+  const adUrl = viaPost ? it.url : (it.source_url || it.url);
   const errors = [];
   // LinkedIn ads stay out (ADR-0015), whichever of the two URLs points there.
   const linkedin = [it.source_url, it.url].some((u) => portalOfUrl(u).portal === 'linkedin');
   if (linkedin) errors.push('linkedin_excluded');
-  const source = !linkedin && SOURCES.includes(found.portal) ? found.portal : '';
+  const source = !linkedin && SOURCES.includes(portal) ? portal : '';
   const allowed = opts && opts.allowedSources;
   if (source && Array.isArray(allowed) && !allowed.includes(source)) errors.push('fundort_not_allowed');
   const text = stripHtml(it.description || '');
@@ -763,12 +789,13 @@ function mapTheirStackItem(o, opts) {
     source,
     item: {
       // "ts-" keeps the key apart from ids the portal's own scraper would deliver.
-      id: it.id != null ? 'ts-' + it.id : '', url: it.source_url || it.url, title: it.job_title,
+      id: it.id != null ? 'ts-' + it.id : '', url: adUrl, title: it.job_title,
       company: co.name || it.company, description: text,
       city: it.location, postalCode: it.postal_code, location: it.long_location || it.location,
       datePosted: it.date_posted,
-      // Phone and contact person only from the ad text (ADR-0014 F1); hiring_team is never used here.
+      // Phone, e-mail and contact person only from the ad text (ADR-0014 F1); hiring_team is never used here.
       contact_name: contactInText(text, co.name || it.company), contact_phone: phonesInText(text)[0] || '',
+      contact_email: contactEmailInText(text),
       companyUrl: domain, company_url_source: domain ? 'theirstack' : '',
       company_size: sizeHint,
     },

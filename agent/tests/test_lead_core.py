@@ -772,6 +772,141 @@ def test_theirstack_phone_only_from_ad_text() -> None:
     assert ts_posting(no_phone)["posting"]["contact_phone"] == ""
 
 
+# ---- #306: E-Mail aus dem Anzeigentext, Anzeigen von Sammelportalen (2026-12-10) ----
+
+TS_AGGREGATOR = "https://jobs.sammelportal.example.com/anzeige/TEST-1"
+
+
+@pytest.mark.parametrize(
+    ("text", "emails"),
+    [
+        ("Kein Kontakt genannt.", []),
+        ("Mail: Jobs@Test-Mueller.example.com.", ["jobs@test-mueller.example.com"]),
+        (
+            "a@test.example.com oder b@test.example.com, nochmal A@test.example.com",
+            ["a@test.example.com", "b@test.example.com"],
+        ),
+        (
+            "vorname.nachname+jobs@sub.test-firma.example.com",
+            ["vorname.nachname+jobs@sub.test-firma.example.com"],
+        ),
+        # Dateinamen von Bildern sind keine Adressen.
+        ("Logo: bild@2x.png, icon@3x.jpg, banner@2x.webp", []),
+        ("E-Mail:info@test.example.com;Telefon 0221 0000001", ["info@test.example.com"]),
+    ],
+)
+def test_emails_in_text(text: str, emails: list[str]) -> None:
+    assert call(f"emailsInText({js(text)})") == emails
+
+
+def test_theirstack_email_only_from_ad_text() -> None:
+    text = (
+        "Wir suchen für unser Team in Köln einen Buchhalter.\n\n"
+        "Rückfragen unter Telefon 0221 0000001.\n"
+        "Ihre Bewerbung an Bewerbung@Test-Mueller.example.com"
+    )
+    p = ts_posting(ts_item(description=text))["posting"]
+    assert p["contact_email"] == "bewerbung@test-mueller.example.com"
+    assert p["company_email_domain"] == "test-mueller.example.com"
+    # Ohne Adresse im Text bleibt das Feld leer; nichts kommt aus der TheirStack-Datenbank.
+    plain = ts_posting(ts_item())["posting"]
+    assert plain["contact_email"] == "" and plain["company_email_domain"] == ""
+
+
+def test_theirstack_email_takes_the_first_address_like_the_phone() -> None:
+    text = (
+        "Wir suchen für unser Team in Köln einen Buchhalter.\n"
+        "Fragen an personal@test-mueller.example.com, Bewerbung an jobs@test-mueller.example.com."
+    )
+    assert (
+        ts_posting(ts_item(description=text))["posting"]["contact_email"]
+        == "personal@test-mueller.example.com"
+    )
+
+
+@pytest.mark.parametrize(
+    "skipped",
+    [
+        "noreply@test-mueller.example.com",
+        "no-reply@test-mueller.example.com",
+        "donotreply@test-mueller.example.com",
+        "datenschutz@test-mueller.example.com",
+        "Datenschutzbeauftragter@test-mueller.example.com",
+        "dsb@test-mueller.example.com",
+        "privacy@test-mueller.example.com",
+    ],
+)
+def test_theirstack_email_skips_addresses_that_take_no_offer(skipped: str) -> None:
+    base = "Wir suchen für unser Team in Köln einen Buchhalter.\n"
+    only = ts_posting(ts_item(description=base + "Hinweis: " + skipped))["posting"]
+    assert only["contact_email"] == "" and only["company_email_domain"] == ""
+    both = base + "Hinweis: " + skipped + "\nKontakt: personal@test-mueller.example.com"
+    assert (
+        ts_posting(ts_item(description=both))["posting"]["contact_email"]
+        == "personal@test-mueller.example.com"
+    )
+
+
+def test_theirstack_email_from_html_text_not_from_markup() -> None:
+    html = (
+        "<p>Wir suchen für unser Team in Köln einen Buchhalter.</p>"
+        "<p>Kontakt: <b>personal@test-mueller.example.com</b></p>"
+    )
+    assert (
+        ts_posting(ts_item(description=html))["posting"]["contact_email"]
+        == "personal@test-mueller.example.com"
+    )
+
+
+def test_theirstack_aggregator_ad_counts_for_the_portal_it_stands_on() -> None:
+    """Fundort ist ein Sammelportal, die Anzeige selbst liegt auf einem erlaubten Portal."""
+    ad = "https://www.stepstone.de/stellenangebote--TEST-3"
+    res = ts_posting(ts_item(source_url=TS_AGGREGATOR, url=ad))
+    assert res["errors"] == []
+    assert res["posting"]["source"] == "stepstone"
+    # Gespeichert wird die Adresse der Anzeige auf dem Portal, nicht die des Sammelportals.
+    assert res["posting"]["source_url"] == ad
+    # Der Fundort bleibt, was er war: dort hat TheirStack die Anzeige gelesen.
+    assert res["extra"]["fundort_host"] == "jobs.sammelportal.example.com"
+
+
+def test_theirstack_portal_of_the_fundort_wins_over_url() -> None:
+    found = "https://de.indeed.com/viewjob?jk=TESTFIKTIV09"
+    res = ts_posting(
+        ts_item(source_url=found, url="https://www.stepstone.de/stellenangebote--TEST-4")
+    )
+    assert res["errors"] == []
+    assert res["posting"]["source"] == "indeed" and res["posting"]["source_url"] == found
+
+
+def test_theirstack_aggregator_ad_on_unknown_site_stays_rejected() -> None:
+    career = "https://karriere.test-mueller.example.com/jobs/1"
+    res = ts_posting(ts_item(source_url=TS_AGGREGATOR, url=career))
+    assert "source_not_permitted" in res["errors"] and res["posting"]["source"] == ""
+    assert res["posting"]["source_url"] == TS_AGGREGATOR
+
+
+@pytest.mark.parametrize(
+    ("source_url", "url"),
+    [
+        (TS_AGGREGATOR, "https://www.linkedin.com/jobs/view/0000000002"),
+        (
+            "https://www.linkedin.com/jobs/view/0000000003",
+            "https://www.stepstone.de/stellenangebote--TEST-5",
+        ),
+    ],
+)
+def test_theirstack_linkedin_stays_out_for_aggregator_ads(source_url: str, url: str) -> None:
+    res = ts_posting(ts_item(source_url=source_url, url=url))
+    assert "linkedin_excluded" in res["errors"] and res["posting"]["source"] == ""
+
+
+def test_theirstack_aggregator_ad_respects_the_campaigns_fundorte() -> None:
+    item = ts_item(source_url=TS_AGGREGATOR, url="https://www.stepstone.de/stellenangebote--TEST-6")
+    assert "fundort_not_allowed" in ts_map(item, {"allowedSources": ["indeed"]})["errors"]
+    assert ts_map(item, {"allowedSources": ["stepstone"]})["errors"] == []
+
+
 def test_theirstack_hiring_team_is_stored_but_never_a_contact() -> None:
     team = [
         {
