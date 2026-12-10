@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 import dataclasses
+import importlib
 import inspect
 from types import SimpleNamespace
 
@@ -192,9 +194,53 @@ def test_main_tags_both_paths() -> None:
     """Outbound und Inbound setzen die Start-Tags; das Modell hat keinen Zugriff darauf."""
     assert "tag_session_start(ctx, settings, call, state)" in inspect.getsource(main._run_call)
     assert "tag_session_start(ctx, settings, call, state)" in inspect.getsource(main._run_inbound)
-    for module in ("sales_agent", "inbound", "prompts"):
-        src = inspect.getsource(__import__(f"stepsales_agent.{module}", fromlist=["x"]))
-        assert "tagger" not in src
+    for module in MODEL_FACING_MODULES:
+        assert _tag_access(module) == [], module
+
+
+# Module, deren Code das Modell über Tools oder Prompt erreicht: kein Weg zu den Tags
+MODEL_FACING_MODULES = ("sales_agent", "inbound", "prompts")
+_TAG_NAMES = {"session_tags", "tagger", "apply_tags", "tag_session_start", "on_session_end"}
+
+
+def _tag_access(module: str) -> list[str]:
+    """Imports von session_tags und Zugriffe auf Tag-Namen im Syntaxbaum (nicht im Text)."""
+    tree = ast.parse(inspect.getsource(importlib.import_module(f"stepsales_agent.{module}")))
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            names = {node.module or ""} | {a.name for a in node.names}
+            found += [f"import {n}" for n in names if n.split(".")[-1] in _TAG_NAMES]
+        elif isinstance(node, ast.Import):
+            found += [f"import {a.name}" for a in node.names if "session_tags" in a.name]
+        elif isinstance(node, ast.Attribute) and node.attr in _TAG_NAMES:
+            found.append(f".{node.attr}")
+        elif isinstance(node, ast.Name) and node.id in _TAG_NAMES:
+            found.append(node.id)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            # getattr(ctx, "tagger"), importlib.import_module("…session_tags") u. Ä.
+            if node.value.split(".")[-1] in _TAG_NAMES:
+                found.append(repr(node.value))
+    return found
+
+
+def test_tag_access_check_catches_imports_and_calls(monkeypatch) -> None:
+    """Gegenprobe: die Prüfung oben schlägt an, wenn ein Modul doch an die Tags kommt."""
+    fake = (
+        "from .session_tags import apply_tags\n"
+        "import stepsales_agent.session_tags as st\n"
+        "def f(ctx):\n    ctx.tagger.add('x')\n    st.apply_tags(ctx, [])\n"
+        "def g(ctx):\n    getattr(ctx, 'tagger')\n"
+        "    importlib.import_module('stepsales_agent.session_tags')\n"
+    )
+    monkeypatch.setattr(inspect, "getsource", lambda _obj: fake)
+    found = _tag_access("prompts")
+    assert "import session_tags" in found
+    assert "import apply_tags" in found
+    assert "import stepsales_agent.session_tags" in found
+    assert ".tagger" in found and ".apply_tags" in found
+    assert "'tagger'" in found
+    assert "'stepsales_agent.session_tags'" in found
 
 
 def test_end_tags_campaign_only_when_valid() -> None:
