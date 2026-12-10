@@ -67,6 +67,8 @@ eligible = has_phone_from_ad AND size_ok_or_unknown AND no_exclusion_flag
            AND not_in_dnc AND not_previously_objected AND active_recruiting
            AND source_permitted (sources.json) AND language == "de" AND data_age <= 30d
 ```
+`needs_review` instead of `eligible` (a human decides): company match unclear, legal form AG/SE/KGaA without size, or the ad text itself states more than 249 employees (`size_in_ad_text_above_max`, #279; a text pattern, so never a block).
+
 Stored: `eligibility_status` (`eligible` / `blocked` / `needs_review`), `eligibility_reasons[]`, `legal_basis` (`uwg7_b2b_presumed_consent_job_ad`), `checked_at`, `rule_version`. Score never overrides eligibility.
 
 ## 5. Score (prioritization only)

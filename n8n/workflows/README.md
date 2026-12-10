@@ -75,7 +75,7 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 ## Bibliothek `src/lib/`
 
-- `lead-core.js` (T4, [ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)): reine Funktionen für Lead-Adapter – `normalizePosting` (Datenvertrag v1, nur freigegebene Quellen, nur deutsche Anzeigen), `companyKey`, `normPhone`, `normDomain`, `detectLanguage`, `groupCompanies` (Abgleich Domain → Name+PLZ → Telefon; gleicher Name ohne passende PLZ → `needs_review`, kein automatisches Zusammenführen). Wird an den Anfang der jeweiligen Code-Nodes kopiert; Tests: `agent/tests/test_lead_core.py`. T7: `extractSignals` (Signale mit Belegen, `possible_reach_gap` nur als Vermutung, ohne `now` Abbruch) und `scoreLead` (Gewichte laut Datenvertrag §5, Owner D4; nur Priorisierung). T8: `evaluateEligibility` (Pflicht-Gate, Datenvertrag §4: Telefon aus Anzeige, DNC Lead/Firma, früherer Einwand, Ausschlüsse inkl. Textsignale `detectExclusions`, >9 Anzeigen, Größe 10–249 bzw. unbekannt, nur freigegebene Quellen, nur Deutsch, Daten ≤30 Tage, aktiv rekrutierend; Fehler → `blocked`; Firmen-Abgleich `needs_review` → `needs_review`). T10: `routeStrategy` (deterministisch, erste Regel gewinnt: mehrere Portale → `multi_source_v1`, nur Karriereseite → `career_page_v1`, StepStone, Indeed, regional, stellenanzeigen, sonst `default_v1`; IDs = `agent/src/stepsales_agent/strategies.py`, per Test abgeglichen). T5: `mapApifyItem` (Feldzuordnung je Actor, Telefon/Ansprechpartner aus Anzeigentext). #253: `mapTheirStackItem` (TheirStack als Lieferant, siehe „Quelltext weiter als n8n: TheirStack-Adapter“). Verwendet in `src/lead-quellen.ts`; der Dispatcher prüft `Eligibility Status` noch nicht (Änderung braucht Freigabe).
+- `lead-core.js` (T4, [ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)): reine Funktionen für Lead-Adapter – `normalizePosting` (Datenvertrag v1, nur freigegebene Quellen, nur deutsche Anzeigen), `companyKey`, `normPhone`, `normDomain`, `detectLanguage`, `groupCompanies` (Abgleich Domain → Name+PLZ → Telefon; gleicher Name ohne passende PLZ → `needs_review`, kein automatisches Zusammenführen). Wird an den Anfang der jeweiligen Code-Nodes kopiert; Tests: `agent/tests/test_lead_core.py`. T7: `extractSignals` (Signale mit Belegen, `possible_reach_gap` nur als Vermutung, ohne `now` Abbruch) und `scoreLead` (Gewichte laut Datenvertrag §5, Owner D4; nur Priorisierung). T8: `evaluateEligibility` (Pflicht-Gate, Datenvertrag §4: Telefon aus Anzeige, DNC Lead/Firma, früherer Einwand, Ausschlüsse inkl. Textsignale `detectExclusions`, >9 Anzeigen, Größe 10–249 bzw. unbekannt, nur freigegebene Quellen, nur Deutsch, Daten ≤30 Tage, aktiv rekrutierend; Fehler → `blocked`; Firmen-Abgleich `needs_review` → `needs_review`). T10: `routeStrategy` (deterministisch, erste Regel gewinnt: mehrere Portale → `multi_source_v1`, nur Karriereseite → `career_page_v1`, StepStone, Indeed, regional, stellenanzeigen, sonst `default_v1`; IDs = `agent/src/stepsales_agent/strategies.py`, per Test abgeglichen). T5: `mapApifyItem` (Feldzuordnung je Actor, Telefon/Ansprechpartner aus Anzeigentext). #253: `mapTheirStackItem` (TheirStack als Lieferant, siehe „Quelltext weiter als n8n: TheirStack-Adapter“). #279: `contactInText` mit weiteren Formen und `sizeInText` (Mitarbeiterzahl aus dem Anzeigentext, Prüfgrund `size_in_ad_text_above_max`), siehe „Quelltext weiter als n8n: Ansprechpartner und Mitarbeiterzahl“; Tests: `agent/tests/test_lead_text_hints.py`. Verwendet in `src/lead-quellen.ts`; der Dispatcher prüft `Eligibility Status` noch nicht (Änderung braucht Freigabe).
 - `backfill-core.js` (#149): `buildBackfill(postings, anzeigen, firmen)` für den Einmal-Workflow „Anzeigentext nachtragen“. Reine Funktion, braucht `lead-core.js` im selben Code-Node. Bewusst eine eigene Datei: `lead-core.js` ist in Workflows eingebettet, die schon in n8n stehen; eine Änderung dort würde sie vom Repo abweichen lassen. Tests: `agent/tests/test_anzeigentext_nachtragen.py`.
 - `theirstack-core.js` (#254, [ADR-0030](../../docs/adr/0030-theirstack-als-lieferant.md)): `theirStackPots` (Lead-Regeln → Töpfe mit Suchfiltern), `theirStackBudget` (Aufteilung und Umlegen der Credits), `theirStackRequests` (Seiten je Abruf) und die festen Grenzen. Reine Funktionen, brauchen `lead-core.js` im selben Code-Node. Eigene Datei aus demselben Grund wie `backfill-core.js`. Tests: `agent/tests/test_theirstack_core.py`.
 
@@ -648,6 +648,33 @@ Was neu ist:
 Für die drei bestehenden Workflows ändert sich nach der Übernahme nur der Text in `Leads.Regel-Version`. Apify-Anzeigen laufen wie bisher: Ihre Domain trägt `website` oder `email`.
 
 Offen, bevor ein Workflow damit schreibt: der Auswahlwert `theirstack` in `Firmen.Website-Domain Quelle` (#252; `Firmen.Größe Quelle` ist ein Textfeld und braucht keinen); das ADR (#251).
+
+## Quelltext weiter als n8n: Ansprechpartner und Mitarbeiterzahl aus dem Anzeigentext (2026-12-10, #279)
+
+**Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.6`, die Eligibility-Regeln auf `2026-12-10.2`. Die Übernahme braucht ein eigenes „bestätige“.
+
+Was neu ist:
+
+- `contactInText(text, firma)` erkennt mehr Formen, weiter nur aus dem Text der Anzeige (ADR-0014 F1):
+  1. Anrede oder Titel nach „Ansprechpartner“, „Kontakt“, „Fragen“, „Rückfragen“, „Auskunft“, auch bis zu zwei Zeilen tiefer. Nach „Kontakt“, „Fragen“, „Rückfragen“ und „Auskunft“ zählt der Name nur im selben Satz, unter einer Überschrift „Kontakt“ oder mit Telefonnummer oder E-Mail-Adresse in den folgenden Zeilen. Sonst würde eine Person, die im Fließtext nur erwähnt wird, zum Ansprechpartner.
+  2. Anrede direkt vor einer Telefonnummer in derselben Zeile.
+  3. „wenden Sie sich an Vorname Nachname unter …“, „bei Vorname Nachname anrufen: …“, „Ansprechpartnerin, Vorname Nachname, unter …“.
+  4. Zeile nur mit „Kontakt“ oder „Ansprechpartner“, darunter Vor- und Nachname ohne Anrede; oder beides in einer Zeile. Zählt nur, wenn in den folgenden Zeilen eine Telefonnummer oder E-Mail-Adresse steht.
+- Jeder Fund wird geprüft; ist der erste kein Name, wird der nächste versucht.
+- Ein Name ohne Anrede braucht Vor- und Nachname. Wörter wie „Recruiting Team“ oder „Personalabteilung“ sind kein Name. Besteht der Fund nur aus Wörtern des Firmennamens, ist es die Firmenzeile und kein Ansprechpartner.
+- `sizeInText(text)` liefert die größte Mitarbeiterzahl, die der Anzeigentext selbst nennt („über 1.100 Mitarbeitern“), sonst `null`. Zahlen über Kunden und Jahreszahlen zählen nicht.
+- `evaluateEligibility` kennt den neuen Prüfgrund `size_in_ad_text_above_max`: Nennt der Text mehr als 249 Mitarbeitende, wird der Lead `needs_review`. Kein Ausschluss, weil die Zahl aus einem Textmuster stammt und auch die Firmengruppe meinen kann. Sperrt die Größe aus der Quelle schon (`size_out_of_range`), bleibt es dabei.
+- `buildLeadRows` liest die Zahl aus `Stellenanzeigen.Anzeigentext`, aus allen Anzeigen der Firma, auch aus geschlossenen: Die Zahl beschreibt die Firma, wie die Ausschlüsse aus den Titeln. „Stellenanzeigen lesen“ in „Leads aus Firmen“ liest alle Felder; wer die Feldliste dort einschränkt, muss `Anzeigentext` behalten.
+
+Gemessen an den 50 Anzeigen des Messlaufs vom 2026-12-09 (TheirStack, nur lokal, nicht im Repo): Ansprechpartner vorher bei 0, jetzt bei 30 von 50; alle 30 Funde am Text geprüft, kein falscher. Mehr als 249 Mitarbeitende nennt der Text bei 10 von 50.
+
+Folgen nach der Übernahme:
+
+- Neue Anzeigen aus allen Quellen bekommen häufiger einen Ansprechpartner. Für Anzeigen, die schon in Airtable stehen, wird kein Name nachgetragen.
+- Beim nächsten Lauf von „Leads aus Firmen“ kann ein bestehender Lead von `eligible` auf `needs_review` wechseln, wenn sein Anzeigentext eine große Mitarbeiterzahl nennt. Wie viele das im Bestand sind, ist nicht gezählt.
+- `Leads.Regel-Version` nennt die neuen Versionen.
+
+Annahme, nicht entschieden: `needs_review` statt Ausschluss. Bekannte Grenze: `cleanContactName` verwirft Namensteile, die wie ein Straßenname enden („…ring“, „…weg“); das war schon so.
 
 ## Angebot aus Kanälen (2026-12-08, #136 Schritt 5)
 
