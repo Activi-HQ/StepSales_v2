@@ -12,7 +12,7 @@ import re
 from typing import Any
 
 import pytest
-from n8n_code import SRC_DIR, extract_js, first_json, load_src, run_node
+from n8n_code import N8N_DIR, SRC_DIR, extract_js, first_json, load_src, run_node
 
 # Datei -> (Art, Pfad, Prüfung). Stand der Sicherheitsprüfung vom 2026-12-10 (SECURITY.md).
 PUBLIC_ENTRIES: dict[str, tuple[str, str, str]] = {
@@ -23,6 +23,16 @@ PUBLIC_ENTRIES: dict[str, tuple[str, str, str]] = {
     "nach-zahlung.ts": ("form", "stepsales-angaben", "link_token"),
 }
 ENTRY_TYPES = {"n8n-nodes-base.webhook": "webhook", "n8n-nodes-base.formTrigger": "form"}
+# Trigger, die niemand von außen aufrufen kann. Jeder andere Trigger-Typ zählt als Eingang.
+INTERNAL_TRIGGERS = {
+    "n8n-nodes-base.manualTrigger",
+    "n8n-nodes-base.scheduleTrigger",
+    "n8n-nodes-base.executeWorkflowTrigger",
+    "n8n-nodes-base.errorTrigger",
+}
+# Node-Typ in beliebigen Anführungszeichen: „…Trigger“ oder der Webhook-Node selbst.
+TRIGGER_TYPE = re.compile(r"""["'`]((?:@[\w-]+/)?[\w-]+\.(?:\w*Trigger|webhook))["'`]""")
+SOURCE_SUFFIXES = {".ts", ".js", ".mjs", ".py"}
 HEADER_AUTH = "httpHeaderAuth: newCredential('StepSales Tools Secret')"
 
 
@@ -40,8 +50,34 @@ def _entries(src: str) -> list[tuple[str, str, str]]:
     return found
 
 
+def _public_types(src: str) -> list[str]:
+    """Alle Trigger-Typen, die von außen erreichbar sind – unabhängig von der Schreibweise."""
+    return [t for t in TRIGGER_TYPE.findall(src) if t not in INTERNAL_TRIGGERS]
+
+
+def _checked_entries(src: str, label: str) -> list[tuple[str, str, str]]:
+    """Wie ``_entries``, aber mit Gegenzählung: ``_entries`` erkennt nur die übliche Schreibweise
+    (``trigger({ type: '…'``). Steht ein Eingang anders im Quelltext, darf er nicht still fehlen."""
+    entries = _entries(src)
+    public = _public_types(src)
+    assert len(entries) == len(public), (
+        f"{label}: {len(public)} Eingang-Typ(en) im Quelltext ({sorted(set(public))}), "
+        f"aber {len(entries)} erkannt – Schreibweise oder Trigger-Typ prüfen"
+    )
+    return entries
+
+
+def _workflow_sources() -> list[tuple[str, str]]:
+    """(Schlüssel, Quelltext) aller Workflow-Quelltexte unter ``src``, auch in Unterordnern.
+    Schlüssel ist der Pfad relativ zu ``src`` (heute der Dateiname)."""
+    return [
+        (path.relative_to(SRC_DIR).as_posix(), path.read_text(encoding="utf-8"))
+        for path in sorted(SRC_DIR.rglob("*.ts"))
+    ]
+
+
 def _block(filename: str) -> str:
-    entries = _entries(load_src(filename))
+    entries = _checked_entries(load_src(filename), filename)
     assert len(entries) == 1, filename
     return entries[0][2]
 
@@ -59,12 +95,69 @@ def _node(src: str, name: str) -> str:
 
 def test_every_public_entry_is_listed() -> None:
     seen: dict[str, tuple[str, str]] = {}
-    for path in sorted(SRC_DIR.glob("*.ts")):
-        entries = _entries(path.read_text(encoding="utf-8"))
-        assert len(entries) <= 1, f"{path.name}: mehr als ein Eingang, Tabelle erweitern"
+    sources = _workflow_sources()
+    assert sources, "keine Workflow-Quelltexte gefunden"
+    for key, src in sources:
+        entries = _checked_entries(src, key)
+        assert len(entries) <= 1, f"{key}: mehr als ein Eingang, Tabelle erweitern"
         if entries:
-            seen[path.name] = entries[0][:2]
+            seen[key] = entries[0][:2]
     assert seen == {name: entry[:2] for name, entry in PUBLIC_ENTRIES.items()}
+
+
+def test_no_entry_hides_outside_the_workflow_sources() -> None:
+    """Vorlagen, Bibliotheken und Skripte neben ``src``: Ein Eingang dort ist nur in Ordnung,
+    wenn er zu einer Vorlage gehört, deren erzeugte Datei in ``src`` gelistet und geprüft ist."""
+    listed = {key for key, _ in _workflow_sources()}
+    for path in sorted(N8N_DIR.rglob("*")):
+        rel = path.relative_to(N8N_DIR)
+        if "node_modules" in rel.parts or not path.is_file():
+            continue
+        if path.suffix not in SOURCE_SUFFIXES:
+            continue
+        if path.is_relative_to(SRC_DIR) and path.relative_to(SRC_DIR).as_posix() in listed:
+            continue
+        public = _public_types(path.read_text(encoding="utf-8"))
+        if not public:
+            continue
+        generated = path.name.replace(".template.ts", ".ts")
+        assert rel.parts[0] == "templates" and generated in PUBLIC_ENTRIES, (
+            f"{rel.as_posix()}: Eingang {sorted(set(public))} außerhalb der geprüften Quelltexte"
+        )
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        # doppelte Anführungszeichen
+        'const hook = trigger({\n  type: "n8n-nodes-base.webhook",\n  config: {}\n});',
+        # anderes Feld zuerst
+        "const hook = trigger({\n  version: 2.2,\n  type: 'n8n-nodes-base.webhook',\n});",
+        # ohne Leerzeichen nach dem Doppelpunkt
+        "const hook = trigger({\n  type:'n8n-nodes-base.formTrigger',\n});",
+        # als Node statt über trigger() angelegt
+        "const hook = node({\n  type: 'n8n-nodes-base.webhook',\n});",
+        # anderer Trigger mit öffentlicher Adresse, der in ENTRY_TYPES fehlt
+        "const hook = trigger({\n  type: 'n8n-nodes-base.telegramTrigger',\n});",
+        "const chat = trigger({\n  type: '@n8n/n8n-nodes-langchain.chatTrigger',\n});",
+    ],
+)
+def test_unusual_spelling_of_an_entry_is_noticed(src: str) -> None:
+    # Fiktiver Quelltext: _entries erkennt den Eingang nicht, die Gegenzählung schon.
+    assert _entries(src) == []
+    with pytest.raises(AssertionError, match="Schreibweise oder Trigger-Typ prüfen"):
+        _checked_entries(src, "fiktiv.ts")
+
+
+def test_usual_spelling_and_internal_triggers_pass_the_count() -> None:
+    usual = (
+        "const hook = trigger({\n  type: 'n8n-nodes-base.webhook',\n"
+        "  config: { parameters: { path: 'fiktiv' } }\n});\n"
+        "const out = node({ type: 'n8n-nodes-base.respondToWebhook' });"
+    )
+    assert [e[:2] for e in _checked_entries(usual, "fiktiv.ts")] == [("webhook", "fiktiv")]
+    internal = "".join(f"trigger({{ type: '{t}' }});\n" for t in sorted(INTERNAL_TRIGGERS))
+    assert _checked_entries(internal, "fiktiv.ts") == []
 
 
 def test_public_paths_are_unique() -> None:
