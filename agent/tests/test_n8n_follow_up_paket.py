@@ -4,6 +4,7 @@ Kampagne und kein Follow-up nach dem Ende der Aktion (#231). Alle Daten sind fik
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import pytest
@@ -155,6 +156,15 @@ def test_campaign_gaps_must_be_strictly_ascending(src: str, value: str) -> None:
     assert _stages(out) == ["fu1"]
 
 
+@pytest.mark.parametrize("value", ["8,10,12,14", "8,10,12,14,20", "8,10", "8"])
+def test_campaign_gaps_need_exactly_three_values(src: str, value: str) -> None:
+    """Mehr oder weniger als drei Werte: es gilt Config (fu1 nach 7 Tagen fällig). Würden bei vier
+    Werten die ersten drei genommen, käme hier nichts (7 Tage sind weniger als 8)."""
+    camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: value}]
+    out = _plan(src, {"Paket": ["recP"]}, lead={"Kampagne": [CAMP]}, campaigns=camp)
+    assert _stages(out) == ["fu1"]
+
+
 def test_descending_campaign_gaps_do_not_release_later_stages_early(src: str) -> None:
     """„1,3,2“: Nach FU1 und FU2 wäre FU3 schon am Tag 2 fällig. Es gilt Config."""
     camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: "1,3,2"}]
@@ -266,6 +276,26 @@ def test_action_end_with_time_part_is_read_as_date(src: str) -> None:
     assert _plan(src, {"Paket": ["recP"], "Aktion": [AKT]}, actions=[over]) == []
 
 
+@pytest.mark.parametrize("until", ["2026-12-31", "2026-12-08", "2026-12-31T00:00:00.000Z"])
+def test_offer_with_valid_date_gets_fu2(src: str, until: str) -> None:
+    """Ein echtes „Gültig bis“ wird als Datum gelesen: FU2 kommt und nennt es als TT.MM.JJJJ."""
+    out = _plan(src, {"Paket": ["recP"], "Gültig bis": until}, sent_stages=("fu1",))
+    assert _stages(out) == ["fu2"]
+    assert out[0]["vars"]["gueltig_bis"] == f"{until[8:10]}.{until[5:7]}.{until[0:4]}"
+
+
+def test_expired_offer_skips_fu2(src: str) -> None:
+    out = _plan(src, {"Paket": ["recP"], "Gültig bis": "2026-12-07"}, sent_stages=("fu1",))
+    assert _stages(out) == ["fu3"]
+
+
+def test_date_check_reaches_the_code_node_with_single_backslashes(src: str) -> None:
+    """In der .ts-Datei stehen im Template-Literal zwei Backslashes; im Code-Node kommt einer an."""
+    code = extract_js(src, "Plan due follow-ups")
+    assert r"/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(raw)" in code
+    assert "\\\\d" not in code
+
+
 # --- gleichartige Stellen im selben Node: Datumswerte ohne Gültigkeitsprüfung ---------------------
 
 
@@ -320,9 +350,18 @@ def test_offer_without_action_ignores_ended_actions(src: str) -> None:
     assert _stages(out) == ["fu1"]
 
 
+def _node_block(src: str, name: str) -> str:
+    """Quelltext eines Nodes: ab seinem Namen bis zum nächsten ``const … = node(``."""
+    start = src.index(f"name: '{name}'")
+    nxt = re.search(r"\nconst \w+ = node\(", src[start:])
+    assert nxt, name
+    return src[start : start + nxt.start()]
+
+
 def test_new_nodes_do_not_name_fields_missing_in_airtable(src: str) -> None:
     """„Find campaigns“ hat keine Feldliste: ein unbekannter Feldname bräche den Lauf ab."""
-    start = src.index("name: 'Find campaigns'")
-    block = src[start : src.index("const findActions")]
-    assert "fields:" not in block and "filterByFormula" not in block
-    assert "'Aktion', 'Aktiv', 'Gültig bis'" in src[src.index("name: 'Find actions'") :]
+    campaigns = _node_block(src, "Find campaigns")
+    assert "fields:" not in campaigns and "filterByFormula" not in campaigns
+    actions = _node_block(src, "Find actions")
+    assert "fields: ['Aktion', 'Aktiv', 'Gültig bis']" in actions
+    assert "name: 'Plan due follow-ups'" not in actions  # Block endet vor dem nächsten Node

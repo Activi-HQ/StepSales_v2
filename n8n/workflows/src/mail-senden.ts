@@ -112,12 +112,12 @@ const findAction = node({
     name: 'Find action',
     executeOnce: true,
     alwaysOutputData: true,
-    notes: '#231: Aktion des Angebots (Angebote.Aktion, gesetzt von create_offer, #213).',
+    notes: '#231: Aktion des Angebots (Angebote.Aktion, gesetzt von create_offer, #213). „Aktiv“ und „Gültig bis“ für die Prüfung, ob die Aktion noch läuft.',
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi',
       base: BASE, table: T_AKTIONEN, returnAll: false, limit: 1,
       filterByFormula: expr("RECORD_ID()='{{ String([].concat(($('Find offer').first().json.fields || $('Find offer').first().json)['Aktion'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '') || 'none' }}'"),
-      options: { fields: ['Aktion', 'Gültig bis'] }
+      options: { fields: ['Aktion', 'Aktiv', 'Gültig bis'] }
     },
     credentials: { airtableTokenApi: newCredential('StepSales Airtable') }
   },
@@ -180,6 +180,18 @@ if ((cfg.mail_dienst || '') !== 'gmail') return block('mail_service_unsupported'
 
 // #231: Platzhalter der Aktion kommen nur aus dem Angebot der Mail (Angebote.Aktion, #213), nie vom Aufrufer.
 // Ohne Angebot, ohne Aktion oder ohne Wert bleibt der Platzhalter leer und blockiert den Versand (ADR-0010).
+// Läuft die Aktion nicht mehr, bleiben alle drei leer: dieselbe Regel wie in „Plan due follow-ups“ der
+// Follow-up-Sequenz (abgeschaltet, „Gültig bis“ vorbei oder nicht lesbar = vorbei; leer = ohne Ende; der
+// letzte Tag zählt ganz, Config.timezone). So nennt auch eine von Hand ausgelöste Mail keine beendete Aktion.
+// day(): '' = leer, null = nicht lesbar, sonst JJJJ-MM-TT.
+const day = (v) => {
+  if (v == null || v === '') return '';
+  const raw = String(v).trim();
+  const d = /^\\d{4}-\\d{2}-\\d{2}(T.*)?$/.test(raw) ? DateTime.fromISO(raw.slice(0, 10)) : null;
+  return d && d.isValid ? d.toISODate() : null;
+};
+const todayIso = DateTime.now().setZone(cfg.timezone || 'Europe/Berlin').toISODate();
+let aktOver = false;
 const offer = rows('Find offer')[0];
 const action = rows('Find action')[0];
 const akt = { aktion_name: '', aktion_prozent: '', aktion_gueltig_bis: '' };
@@ -191,14 +203,16 @@ const clip = (text, max) => {
   return parts.length <= max ? text : parts.slice(0, max).join('').trim();
 };
 if (offer && action && offer.id === req.angebot_id && links(offer['Lead']).includes(lead.id) && links(offer['Aktion']).includes(action.id)) {
-  akt.aktion_name = clip(String(action['Aktion'] == null ? '' : action['Aktion']).trim(), 80);
-  // Rabatt dieses Angebots (wie {{rabatt}}); bei „verhandlungsrabatt_bis“ nicht die Obergrenze der Aktion
-  const rp = Math.round(Number(offer['Rabatt'] || 0) * 1000) / 10;
-  if (rp > 0) akt.aktion_prozent = String(rp).replace('.', ',') + ' %';
-  // nur ein echtes Datum; „2025-02-30“ oder Text bleibt leer und blockiert (sonst stünde „Invalid DateTime“ in der Mail)
-  const untilRaw = String(action['Gültig bis'] == null ? '' : action['Gültig bis']).trim();
-  const until = /^\\d{4}-\\d{2}-\\d{2}(T.*)?$/.test(untilRaw) ? DateTime.fromISO(untilRaw.slice(0, 10)) : null;
-  if (until && until.isValid) akt.aktion_gueltig_bis = until.toFormat('dd.MM.yyyy');
+  // nur ein echtes Datum; „2025-02-30“ oder Text ist nicht lesbar (sonst stünde „Invalid DateTime“ in der Mail)
+  const until = day(action['Gültig bis']);
+  aktOver = action['Aktiv'] !== true || until === null || !todayIso || (!!until && until < todayIso);
+  if (!aktOver) {
+    akt.aktion_name = clip(String(action['Aktion'] == null ? '' : action['Aktion']).trim(), 80);
+    // Rabatt dieses Angebots (wie {{rabatt}}); bei „verhandlungsrabatt_bis“ nicht die Obergrenze der Aktion
+    const rp = Math.round(Number(offer['Rabatt'] || 0) * 1000) / 10;
+    if (rp > 0) akt.aktion_prozent = String(rp).replace('.', ',') + ' %';
+    if (until) akt.aktion_gueltig_bis = DateTime.fromISO(until).toFormat('dd.MM.yyyy');
+  }
 }
 const vars = Object.assign({
   firma: lead['Firma'],
@@ -218,7 +232,7 @@ const render = (text) => String(text || '').replace(/\\{\\{\\s*([a-z0-9_]+)\\s*\
 });
 const subject = render(tpl['Betreff']);
 const body = render(tpl['Text']);
-if (missing.length) return block('placeholder_missing', 'Fehlende Werte: ' + missing.join(', '));
+if (missing.length) return block('placeholder_missing', 'Fehlende Werte: ' + missing.join(', ') + (aktOver && missing.some((k) => k.indexOf('aktion_') === 0) ? ' (Aktion des Angebots ist vorbei oder abgeschaltet)' : ''));
 if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cfg.absender_adresse || '')) return block('sender_missing', 'Config absender_adresse fehlt oder ungültig');
 
 return out('send', {
@@ -469,7 +483,7 @@ const resultDone = node({
   output: [{ json: { ok: true, data: { fu_id: 'call-TEST-0001:send_followup:3', status: 'sent', duplicate: true } } }]
 });
 
-const note = sticky('## Mail senden\nEin Baustein für alle Mails (Tools, Follow-up-Sequenz, Zahlung).\nEingabe: zweck, lead_id, empfaenger, fu_id, angebot_id, vars.\nVorlage: die der Kampagne des Leads (Mail-Vorlagen.Kampagne), sonst die allgemeine (#231).\nPlatzhalter {{aktion_name}}, {{aktion_prozent}}, {{aktion_gueltig_bis}} kommen aus dem Angebot (Angebote.Aktion).\nBlockiert fail-closed bei fehlendem Platzhalter (auch {{signatur}}), ungültiger Adresse, DNC, Testbetrieb ohne Testdaten-Lead, fehlender Vorlage oder nicht angebundenem mail_dienst.\nFU-ID ist der Idempotenz-Schlüssel: schon gesendet = nicht erneut senden.', [startTrigger, loadConfig, renderMail], { color: 4 });
+const note = sticky('## Mail senden\nEin Baustein für alle Mails (Tools, Follow-up-Sequenz, Zahlung).\nEingabe: zweck, lead_id, empfaenger, fu_id, angebot_id, vars.\nVorlage: die der Kampagne des Leads (Mail-Vorlagen.Kampagne), sonst die allgemeine (#231).\nPlatzhalter {{aktion_name}}, {{aktion_prozent}}, {{aktion_gueltig_bis}} kommen aus dem Angebot (Angebote.Aktion), nur solange die Aktion läuft.\nBlockiert fail-closed bei fehlendem Platzhalter (auch {{signatur}}), ungültiger Adresse, DNC, Testbetrieb ohne Testdaten-Lead, fehlender Vorlage oder nicht angebundenem mail_dienst.\nFU-ID ist der Idempotenz-Schlüssel: schon gesendet = nicht erneut senden.', [startTrigger, loadConfig, renderMail], { color: 4 });
 
 export default workflow('stepsales-mail-senden', 'StepSales – Mail senden')
   .add(startTrigger)

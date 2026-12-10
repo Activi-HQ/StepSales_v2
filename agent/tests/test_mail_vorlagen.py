@@ -107,7 +107,13 @@ OFFER = {
     "Rabatt": 0.08,
     "Aktion": [AKT_REC],
 }
-ACTION = {"id": AKT_REC, "Aktion": "TEST Winteraktion", "Gültig bis": "2026-12-12"}
+ACTION = {
+    "id": AKT_REC,
+    "Aktion": "TEST Winteraktion",
+    "Aktiv": True,
+    "Gültig bis": "2026-12-12",
+}
+OVER_HINT = " (Aktion des Angebots ist vorbei oder abgeschaltet)"
 
 
 @pytest.fixture(scope="module")
@@ -126,6 +132,8 @@ def _render(
     zweck: str = "offer",
     extra_vars: dict[str, Any] | None = None,
     without_new_nodes: bool = False,
+    now: str = "2026-11-26T10:00:00+01:00",
+    config: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     nodes: dict[str, list[dict[str, Any]]] = {
         "Start": [
@@ -144,6 +152,7 @@ def _render(
             mail_signatur="TEST Signatur",
             absender_adresse="noreply@example.invalid",
             absender_name="TEST Absender",
+            **(config or {}),
         ),
         "Find template": templates,
         "Find existing follow-up": [],
@@ -152,7 +161,7 @@ def _render(
     if not without_new_nodes:
         nodes["Find offer"] = [offer] if offer else []
         nodes["Find action"] = [action] if action else []
-    return first_json(run_node(extract_js(mail_src, "Render mail"), nodes=nodes))
+    return first_json(run_node(extract_js(mail_src, "Render mail"), nodes=nodes, now=now))
 
 
 def test_lead_without_campaign_template_gets_general_template(mail_src: str) -> None:
@@ -231,11 +240,6 @@ def test_action_percent_is_the_discount_of_the_offer(mail_src: str) -> None:
         (OFFER, ACTION, "recOFFERTEST0002", ACTION_KEYS),  # anderes Angebot als angefragt
         (OFFER, {**ACTION, "Gültig bis": None}, OFFER_REC, ("aktion_gueltig_bis",)),  # ohne Ende
         (OFFER, {**ACTION, "Aktion": " "}, OFFER_REC, ("aktion_name",)),
-        # sieht aus wie ein Datum, ist keines: nie „Invalid DateTime“ in einer Mail
-        (OFFER, {**ACTION, "Gültig bis": "2025-02-30"}, OFFER_REC, ("aktion_gueltig_bis",)),
-        (OFFER, {**ACTION, "Gültig bis": "2026-13-01"}, OFFER_REC, ("aktion_gueltig_bis",)),
-        (OFFER, {**ACTION, "Gültig bis": "2026-12-12x"}, OFFER_REC, ("aktion_gueltig_bis",)),
-        (OFFER, {**ACTION, "Gültig bis": "bald"}, OFFER_REC, ("aktion_gueltig_bis",)),
         ({**OFFER, "Rabatt": 0}, ACTION, OFFER_REC, ("aktion_prozent",)),
     ],
 )
@@ -253,6 +257,130 @@ def test_missing_action_value_blocks_the_mail(
     error = out["_response"]["error"]
     assert error["code"] == "placeholder_missing"
     assert error["message"] == "Fehlende Werte: " + ", ".join(missing)
+
+
+def _blocked_as_over(out: dict[str, Any]) -> bool:
+    error = out.get("_response", {}).get("error", {})
+    return (
+        out["_action"] == "block"
+        and out["Status"] == "failed"
+        and error.get("code") == "placeholder_missing"
+        and error.get("message") == "Fehlende Werte: " + ", ".join(ACTION_KEYS) + OVER_HINT
+    )
+
+
+def _mail(mail_src: str, action: dict[str, Any], **kw: Any) -> dict[str, Any]:
+    return _render(mail_src, [WITH_ACTION], offer=OFFER, action=action, angebot_id=OFFER_REC, **kw)
+
+
+@pytest.mark.parametrize("until", ["2025-02-30", "2026-13-01", "2026-12-12x", "bald", "  "])
+def test_unreadable_action_end_counts_as_over(mail_src: str, until: str) -> None:
+    """Sieht aus wie ein Datum, ist keines: nie „Invalid DateTime“ in einer Mail; Aktion vorbei."""
+    out = _mail(mail_src, {**ACTION, "Gültig bis": until})
+    assert _blocked_as_over(out)
+    assert "Invalid" not in str(out)
+
+
+# --- Runde 3: auch die von Hand ausgelöste Mail nennt keine beendete Aktion ---------------------
+# Dieselbe Regel wie in „Plan due follow-ups“ (test_n8n_follow_up_paket.py).
+
+
+def test_ended_action_leaves_all_action_placeholders_empty(mail_src: str) -> None:
+    """„Gültig bis“ 2026-12-12, heute 2026-12-13: Vorlage mit Aktions-Platzhaltern bleibt liegen."""
+    assert _blocked_as_over(_mail(mail_src, ACTION, now="2026-12-13T10:00:00+01:00"))
+
+
+def test_action_is_still_named_on_its_last_day(mail_src: str) -> None:
+    out = _mail(mail_src, ACTION, now="2026-12-12T10:00:00+01:00")
+    assert out["_action"] == "send"
+    assert out["_body"] == "TEST 8 % bis 12.12.2026\nTEST Signatur"
+
+
+@pytest.mark.parametrize(
+    ("now", "sent"),
+    [
+        ("2026-12-12T23:30:00+01:00", True),  # noch der 12.12. in Berlin
+        ("2026-12-13T00:30:00+01:00", False),
+        ("2026-12-12T23:30:00Z", False),  # in Berlin schon 00:30 Uhr am 13.12.
+    ],
+)
+def test_last_day_of_action_ends_at_midnight_in_config_timezone(
+    mail_src: str, now: str, sent: bool
+) -> None:
+    out = _mail(mail_src, ACTION, now=now)
+    assert (out["_action"] == "send") is sent
+    assert _blocked_as_over(out) is not sent
+
+
+def test_switched_off_action_leaves_action_placeholders_empty(mail_src: str) -> None:
+    assert _blocked_as_over(_mail(mail_src, {**ACTION, "Aktiv": False}))
+    off = dict(ACTION)
+    del off["Aktiv"]  # Airtable lässt ein leeres Häkchen weg
+    assert _blocked_as_over(_mail(mail_src, off))
+
+
+def test_action_without_end_is_named_while_switched_on(mail_src: str) -> None:
+    """Leeres Enddatum = Aktion ohne Ende: Name und Prozent sind da, nur das Datum fehlt."""
+    template = {**WITH_ACTION, "Text": "TEST {{aktion_prozent}}\n{{signatur}}"}
+    for until in (None, ""):
+        out = _render(
+            mail_src,
+            [template],
+            offer=OFFER,
+            action={**ACTION, "Gültig bis": until},
+            angebot_id=OFFER_REC,
+            now="2027-06-01T10:00:00+02:00",
+        )
+        assert out["_action"] == "send"
+        assert out["_subject"] == "TEST TEST Winteraktion"
+        assert out["_body"] == "TEST 8 %\nTEST Signatur"
+
+
+def test_invalid_timezone_names_no_action(mail_src: str) -> None:
+    """Ohne lesbares „heute“ ist nicht prüfbar, ob die Aktion läuft: fail-closed."""
+    assert _blocked_as_over(_mail(mail_src, ACTION, config={"timezone": "Kaputt/Zone"}))
+
+
+def test_ended_action_does_not_block_templates_without_action_placeholders(mail_src: str) -> None:
+    out = _render(
+        mail_src,
+        [GENERAL],
+        offer=OFFER,
+        action=ACTION,
+        angebot_id=OFFER_REC,
+        now="2026-12-13T10:00:00+01:00",
+    )
+    assert out["_action"] == "send"
+    assert out["_subject"] == "TEST allgemein für TEST Musterbau GmbH"
+
+
+def test_other_missing_placeholder_gets_no_action_hint(mail_src: str) -> None:
+    """Der Hinweis steht nur, wenn ein Aktions-Platzhalter wegen der beendeten Aktion fehlt."""
+    template = {**GENERAL, "Text": "TEST {{unbekannt}}\n{{signatur}}"}
+    out = _render(
+        mail_src,
+        [template],
+        offer=OFFER,
+        action=ACTION,
+        angebot_id=OFFER_REC,
+        now="2026-12-13T10:00:00+01:00",
+    )
+    assert out["_response"]["error"]["message"] == "Fehlende Werte: unbekannt"
+
+
+def _day_helper(src: str, node: str) -> str:
+    code = extract_js(src, node)
+    start = code.index("const day = (v) => {")
+    return code[start : code.index("\n};", start) + 3]
+
+
+def test_date_rule_is_the_same_in_both_workflows(mail_src: str) -> None:
+    """Geplanter und von Hand ausgelöster Weg lesen ein Datum gleich. Im Code-Node kommt die Regex
+    mit einfachen Backslashes an (in der .ts-Datei stehen im Template-Literal zwei)."""
+    mail = _day_helper(mail_src, "Render mail")
+    planner = _day_helper(load_src("follow-up-sequenz.ts"), "Plan due follow-ups")
+    assert mail == planner
+    assert r"/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(raw)" in mail
 
 
 def test_action_end_with_time_part_is_formatted_as_date(mail_src: str) -> None:
@@ -331,7 +459,7 @@ def test_action_lookup_reads_only_existing_fields(mail_src: str) -> None:
     assert "RECORD_ID()=" in offer_block and "angebot_id" in offer_block
     action_start = mail_src.index("name: 'Find action'")
     action_block = mail_src[action_start : mail_src.index("const renderMail")]
-    assert "fields: ['Aktion', 'Gültig bis']" in action_block
+    assert "fields: ['Aktion', 'Aktiv', 'Gültig bis']" in action_block
     assert "$('Find offer')" in action_block
     chain = mail_src[mail_src.index("export default workflow") :]
     assert ".to(getLead)\n  .to(findOffer)\n  .to(findAction)\n  .to(renderMail)" in chain

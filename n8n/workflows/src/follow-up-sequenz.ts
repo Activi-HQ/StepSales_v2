@@ -137,8 +137,8 @@ rows('Find campaigns').forEach((c) => {
   const raw = String(c['Follow-up Abstände Tage'] == null ? '' : c['Follow-up Abstände Tage']).trim();
   if (!raw) return;
   const g = raw.split(',').map((x) => Number(x.trim()));
-  // streng aufsteigend: „10,3,6“ ließe FU2 und FU3 an den Tagen direkt nach FU1 raus
-  if (g.length >= 3 && g.every((n, i) => Number.isFinite(n) && n > 0 && (i === 0 || n > g[i - 1]))) campGaps[c.id] = g;
+  // genau drei Werte, streng aufsteigend: „10,3,6“ ließe FU2 und FU3 an den Tagen direkt nach FU1 raus
+  if (g.length === 3 && g.every((n, i) => Number.isFinite(n) && n > 0 && (i === 0 || n > g[i - 1]))) campGaps[c.id] = g;
 });
 const leadCamp = {};
 rows('Find open leads').forEach((l) => { leadCamp[l.id] = links(l['Kampagne'])[0] || ''; });
