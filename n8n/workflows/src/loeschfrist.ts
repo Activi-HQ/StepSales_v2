@@ -95,6 +95,8 @@ const adsWithData = $('Find ads').all().map((i) => flat(i.json)).filter((a) => a
 const leadsWithAdData = new Set();
 for (const a of adsWithData) for (const l of arr(a['Leads'])) leadsWithAdData.add(l);
 const due = [];
+// DNC-Leads, die sonst schon geleert sind und deren Anzeige noch TheirStack-Daten trägt (#257).
+const dncWithAd = [];
 let skipped = 0;
 for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   if (!r.id || KEEP.includes(r['Status'])) { skipped++; continue; }
@@ -105,27 +107,41 @@ for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   const start = from === 'import' ? created : (last && created ? (last > created ? last : created) : (last || created));
   if (!start || start > cutoff) continue;
   const dnc = r['DNC'] === true || r['Status'] === 'dnc';
-  // DNC ohne weitere Personendaten ist schon geleert: nicht jede Nacht erneut zählen.
-  // Trägt seine Anzeige noch Daten von TheirStack, ist auch ein sonst geleerter DNC-Lead wieder fällig.
-  const rest = ['Ansprechpartner', 'Rolle', 'E-Mail', 'Notizen Team', 'Rechnungsempfänger'].some((k) => String(r[k] || '').trim() !== '') || leadsWithAdData.has(r.id);
-  if (dnc && !rest) continue;
+  const rest = ['Ansprechpartner', 'Rolle', 'E-Mail', 'Notizen Team', 'Rechnungsempfänger'].some((k) => String(r[k] || '').trim() !== '');
   const fields = { id: r.id, 'Ansprechpartner': '', 'Rolle': '', 'E-Mail': '', 'Notizen Team': '', 'Rechnungsempfänger': '', 'Rechnung Straße': '', 'Rechnung PLZ': '', 'Rechnung Ort': '', 'Wählbar': false };
   // DNC: Nummer bleibt, sonst würde die Firma beim nächsten Import wieder angerufen.
   if (!dnc) fields['Telefon'] = '';
-  due.push({ fields: fields, test: r['Testdaten'] === true });
+  const entry = { fields: fields, test: r['Testdaten'] === true };
+  // DNC ohne weitere Personendaten ist schon geleert: nicht jede Nacht erneut zählen.
+  // Ausnahme: Seine Anzeige trägt noch TheirStack-Daten und kann geleert werden (unten entschieden).
+  if (dnc && !rest) { if (leadsWithAdData.has(r.id)) dncWithAd.push(entry); continue; }
+  due.push(entry);
 }
+// Eine Anzeige kann geleert werden, wenn jeder Lead daran in diesem Lauf geleert wird. Ein sonst
+// geleerter DNC-Lead zählt nur dann als fällig, wenn dadurch eine seiner Anzeigen geleert werden kann;
+// sonst stünde er jede Nacht in der Zählung, ohne dass sich etwas ändert.
+const sure = new Set(due.map((d) => d.fields.id));
+const maybe = new Set(dncWithAd.map((d) => d.fields.id));
+const pulled = new Set();
+for (const a of adsWithData) {
+  const leads = arr(a['Leads']);
+  if (leads.length && leads.every((l) => sure.has(l) || maybe.has(l))) leads.forEach((l) => { if (maybe.has(l)) pulled.add(l); });
+}
+dncWithAd.forEach((d) => { if (pulled.has(d.fields.id)) due.push(d); });
 const dueIds = new Set(due.map((d) => d.fields.id));
 const adUpdates = [];
 let adsHeld = 0;
+let adsWaiting = 0;
 let adsNoLead = 0;
 for (const a of adsWithData) {
   const leads = arr(a['Leads']);
   // Ohne Lead greift diese Regel nicht (Fristen je Anzeige: #153). Gezählt, damit es sichtbar bleibt.
   if (!leads.length) { adsNoLead++; continue; }
-  if (!leads.some((l) => dueIds.has(l))) continue;
-  // Ein weiterer Lead an derselben Anzeige, der nicht geleert wird (Kunde, reserviert, Frist läuft noch): Anzeige bleibt.
-  if (!leads.every((l) => dueIds.has(l))) { adsHeld++; continue; }
-  adUpdates.push({ id: a.id, 'TheirStack Datensatz': [], 'Hiring-Team (TheirStack)': '' });
+  if (leads.every((l) => dueIds.has(l))) { adUpdates.push({ id: a.id, 'TheirStack Datensatz': [], 'Hiring-Team (TheirStack)': '' }); continue; }
+  // Ein Lead daran wird geleert, ein anderer nicht (Kunde, reserviert, Frist läuft noch): Anzeige bleibt.
+  if (leads.some((l) => dueIds.has(l))) { adsHeld++; continue; }
+  // Kein Lead daran ist fällig oder steht im Lauf (Frist läuft noch, Kunde, schon geleert): bleibt, wird gezählt.
+  adsWaiting++;
 }
 const label = months + ' Monate ab ' + (from === 'import' ? 'Import' : 'letztem Kontakt');
 return [{ json: {
@@ -137,6 +153,7 @@ return [{ json: {
   updates: due.map((d) => d.fields),
   ad_count: adUpdates.length,
   ads_held: adsHeld,
+  ads_waiting: adsWaiting,
   ads_without_lead: adsNoLead,
   ad_updates: adUpdates,
   log: {
@@ -145,13 +162,13 @@ return [{ json: {
     'Stufe': 'info',
     'Quelle': 'n8n',
     'Workflow': 'StepSales – Löschfrist Leads',
-    'Meldung': (active ? 'Personendaten geleert: ' : 'Probelauf (loeschung_aktiv nicht true), fällig wären: ') + due.length + ' Leads (' + due.filter((d) => d.test).length + ' Test). Frist ' + label + '. Übersprungen (Kunde/reserviert): ' + skipped + '. Anzeigen mit TheirStack-Daten: ' + adUpdates.length + (active ? ' geleert' : ' fällig') + ', zurückgehalten (weiterer Lead): ' + adsHeld + ', ohne Lead: ' + adsNoLead + ' (nicht von dieser Regel erfasst, #153).',
+    'Meldung': (active ? 'Personendaten geleert: ' : 'Probelauf (loeschung_aktiv nicht true), fällig wären: ') + due.length + ' Leads (' + due.filter((d) => d.test).length + ' Test). Frist ' + label + '. Übersprungen (Kunde/reserviert): ' + skipped + '. Anzeigen mit TheirStack-Daten: ' + adUpdates.length + (active ? ' zu leeren' : ' fällig') + ', zurückgehalten (weiterer Lead): ' + adsHeld + ', wartend (kein Lead daran fällig): ' + adsWaiting + ', ohne Lead: ' + adsNoLead + ' (nicht von dieser Regel erfasst, #153).',
     'Testdaten': false,
   },
 } }];`
     }
   },
-  output: [{ json: { active: false, months: 60, from: 'letzter_kontakt', count: 0, skipped: 0, updates: [], ad_count: 0, ads_held: 0, ads_without_lead: 0, ad_updates: [], log: { Kurztext: 'Löschfrist Leads · 2026-12-08', Stufe: 'info' } } }]
+  output: [{ json: { active: false, months: 60, from: 'letzter_kontakt', count: 0, skipped: 0, updates: [], ad_count: 0, ads_held: 0, ads_waiting: 0, ads_without_lead: 0, ad_updates: [], log: { Kurztext: 'Löschfrist Leads · 2026-12-08', Stufe: 'info' } } }]
 });
 
 const logRun = node({
@@ -230,7 +247,7 @@ const updateLeads = node({
   output: [{ json: { id: 'recTESTLEAD000001' } }]
 });
 
-const note = sticky('## Löschfrist Leads (#154)\nNachts: Leads ohne Zahlung und ohne Abschluss, deren Frist abgelaufen ist → Personendaten leeren (Firma bleibt, DNC behält Telefon). Vorher an der verknüpften Anzeige TheirStack-Datensatz und Hiring-Team leeren (#257); Anzeigen ohne Lead bleiben (#153) und werden gezählt.\nConfig: loeschfrist_nicht_kunde_monate (Standard 60), loeschfrist_nicht_kunde_ab (letzter_kontakt | import), loeschung_aktiv (nur „true“ ändert Daten).\nJeder Lauf schreibt eine Zeile ins Fehler-Log (Stufe info).', [nightly, loadConfig, findLeads, plan], { color: 4 });
+const note = sticky('## Löschfrist Leads (#154)\nNachts: Leads ohne Zahlung und ohne Abschluss, deren Frist abgelaufen ist → Personendaten leeren (Firma bleibt, DNC behält Telefon). Vorher an der verknüpften Anzeige TheirStack-Datensatz und Hiring-Team leeren (#257); Anzeigen ohne Lead bleiben (#153) und werden gezählt.\nConfig: loeschfrist_nicht_kunde_monate (Standard 60), loeschfrist_nicht_kunde_ab (letzter_kontakt | import), loeschung_aktiv (nur „true“ ändert Daten).\nJeder Lauf schreibt eine Zeile ins Fehler-Log (Stufe info).', [nightly, loadConfig, findLeads, findAds, plan], { color: 4 });
 
 export default workflow('stepsales-loeschfrist', 'StepSales – Löschfrist Leads')
   .add(nightly)

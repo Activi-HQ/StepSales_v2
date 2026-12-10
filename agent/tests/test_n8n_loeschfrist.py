@@ -200,11 +200,68 @@ def test_cleared_dnc_lead_is_due_again_while_its_ad_holds_data(src: str) -> None
     assert out["ad_updates"] == [{"id": "recAd1", **EMPTY_AD}]
 
 
-def test_ads_are_read_and_cleared_in_the_ad_table_before_the_leads(src: str) -> None:
+def test_ads_are_read_and_cleared_in_the_ad_table(src: str) -> None:
     assert "name: 'Find ads'" in src and "LEFT({Quell-ID}, 3) = 'ts-'" in src
     clear = src[src.index("name: 'Clear ad data'") :]
     assert "table: T_ANZEIGEN" in clear[: clear.index("credentials: AT")]
-    # Erst die Anzeigen, dann die Leads: scheitert das Leeren der Anzeige, bleibt der Lead fällig.
-    chain = src[src.index("export default workflow") :]
-    assert chain.index("updateAds") < chain.index("updateLeads")
+
+
+def test_the_only_way_to_the_leads_runs_through_the_ads(src: str) -> None:
+    # Verbindungen, nicht Reihenfolge im Text: "Clear personal data" hängt nur an "Split updates",
+    # und dorthin führt nur "Clear ad data" oder der Zweig "keine Anzeige zu leeren".
+    # Scheitert das Leeren der Anzeige, stoppt der Lauf vor den Leads; sie bleiben fällig.
+    chain = "".join(src[src.index("export default workflow") :].split())
+    wiring = (
+        ".to(isActive.onTrue(splitAds)).add(splitAds).to(hasAds.onTrue(updateAds).onFalse(split))"
+        ".add(updateAds).to(split).add(split).to(updateLeads).add(note);"
+    )
+    assert wiring in chain
+    assert chain.count("updateLeads") == 1
+
+
+def test_no_error_workflow_is_attached(src: str) -> None:
     assert "errorWorkflow" not in src
+
+
+def test_ads_whose_leads_are_not_due_or_not_in_the_run_are_counted(src: str) -> None:
+    # recKunde hat bezahlt und steht nicht in "Find leads"; recNew ist noch nicht fällig.
+    leads = [_lead("recNew", **{"Erstellt am": "2026-11-01T00:00:00.000Z"})]
+    ads = [_ad("recAd1", ["recKunde"]), _ad("recAd2", ["recNew"])]
+    out = _plan(src, leads, ads, loeschfrist_nicht_kunde_monate="6")
+    assert out["ad_updates"] == [] and out["ads_held"] == 0
+    assert out["ads_waiting"] == 2
+    assert "wartend (kein Lead daran fällig): 2" in out["log"]["Meldung"]
+
+
+def test_cleared_dnc_lead_stays_out_while_its_ad_is_held_by_another_lead(src: str) -> None:
+    # Die Anzeige kann nicht geleert werden (recKunde hängt daran). Der schon geleerte DNC-Lead
+    # darf dann nicht jede Nacht als fällig gezählt werden.
+    lead = {"id": "recD", "Status": "dnc", "Telefon": "+4930123", **OLD}
+    out = _plan(
+        src, [lead], [_ad("recAd1", ["recD", "recKunde"])], loeschfrist_nicht_kunde_monate="1"
+    )
+    assert out["count"] == 0 and out["updates"] == []
+    assert out["ad_updates"] == [] and out["ads_waiting"] == 1
+
+
+def test_two_cleared_dnc_leads_on_one_ad_are_cleared_together(src: str) -> None:
+    leads = [
+        {"id": "recD1", "Status": "dnc", "Telefon": "+4930123", **OLD},
+        {"id": "recD2", "DNC": True, "Status": "new", "Telefon": "+4930456", **OLD},
+    ]
+    out = _plan(src, leads, [_ad("recAd1", ["recD1", "recD2"])], loeschfrist_nicht_kunde_monate="1")
+    assert sorted(u["id"] for u in out["updates"]) == ["recD1", "recD2"]
+    assert out["ad_updates"] == [{"id": "recAd1", **EMPTY_AD}]
+
+
+def test_log_does_not_claim_the_ad_data_is_cleared_before_the_update(src: str) -> None:
+    out = _plan(
+        src,
+        [_lead("recOld", **OLD)],
+        [_ad("recAd1", ["recOld"])],
+        loeschfrist_nicht_kunde_monate="1",
+        loeschung_aktiv="true",
+    )
+    assert out["active"] is True
+    assert "Anzeigen mit TheirStack-Daten: 1 zu leeren" in out["log"]["Meldung"]
+    assert "1 geleert," not in out["log"]["Meldung"]

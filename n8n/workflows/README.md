@@ -721,13 +721,13 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 - Neu „Find ads“: liest die Anzeigen von TheirStack (`Quell-ID` beginnt mit `ts-`) mit `Leads`, `TheirStack Datensatz`, `Hiring-Team (TheirStack)`.
 - „Plan deletion“: Wird ein Lead geleert, werden an jeder Anzeige, die über `Stellenanzeigen.Leads` an ihm hängt und eines der zwei Felder gefüllt hat, beide Felder geleert. Die Firma bleibt. Hängt an der Anzeige ein weiterer Lead, der in diesem Lauf nicht geleert wird (Kunde, reserviert, Frist läuft noch), bleibt die Anzeige; der Lauf zählt sie als „zurückgehalten“.
 - Reihenfolge: zuerst „Clear ad data“, dann „Clear personal data“. Scheitert das Leeren der Anzeige, stoppt der Lauf und der Lead bleibt fällig.
-- Ein DNC-Lead, der sonst schon geleert ist, wird wieder fällig, solange seine Anzeige eines der zwei Felder trägt.
-- Die Zeile im `Fehler-Log` nennt zusätzlich: Anzeigen mit TheirStack-Daten fällig bzw. geleert, zurückgehalten, ohne Lead. Der Probelauf zählt also mit.
+- Ein DNC-Lead, der sonst schon geleert ist, wird wieder fällig, wenn dadurch eine seiner Anzeigen geleert werden kann. Bleibt die Anzeige ohnehin (weiterer Lead daran), zählt er nicht mit.
+- Die Zeile im `Fehler-Log` nennt zusätzlich die Anzeigen mit TheirStack-Daten in vier Gruppen: fällig (im scharfen Lauf „zu leeren“), zurückgehalten (ein Lead daran wird geleert, ein anderer nicht), wartend (kein Lead daran ist fällig oder steht im Lauf), ohne Lead. Der Probelauf zählt also mit. Die Zeile entsteht vor dem Leeren, wie schon bei den Leads: Scheitert ein Update, steht der Fehler in der Ausführung, nicht in dieser Zeile.
 
 **Was die Regel nicht erfasst**
 
 - **Anzeigen ohne Lead.** „Leads aus Firmen“ legt für gesperrte Firmen keinen Lead an und verknüpft je Lead nur eine Anzeige. Die übrigen Anzeigen behalten Datensatz und Hiring-Team, bis es Fristen je Anzeige gibt (#153). Der Lauf zählt sie jede Nacht („ohne Lead“).
-- Einen Lead, der schon vollständig geleert war (auch die Telefonnummer), bevor seine Anzeige die Felder bekam: Er steht nicht mehr in „Find leads“. Bis 2031 kann das nicht eintreten, solange die Frist 60 Monate beträgt.
+- Anzeigen, deren Leads alle außerhalb des Laufs stehen: „Find leads“ liest nur Leads ohne Zahlung, die noch Personendaten tragen. Eine Anzeige, die nur an einem Kunden hängt oder an einem Lead, der schon vollständig geleert war (auch die Telefonnummer), bevor sie die Felder bekam, bleibt. Der Lauf zählt sie als „wartend“. Der zweite Fall kann bis 2031 nicht eintreten, solange die Frist 60 Monate beträgt.
 - Eine Regel, die den Anzeigentext leert, gibt es weiterhin nicht (#153).
 
 **Nicht geprüft:** Ob der Airtable-Node ein Anhangfeld mit einer leeren Liste leert (kein Schreiblauf; laut Airtable-API leert eine leere Liste das Feld). Gegen n8n validiert ist der Aufbau mit 13 Nodes, mit verkürztem Code in „Plan deletion“.
