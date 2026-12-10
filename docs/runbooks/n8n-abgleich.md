@@ -49,9 +49,11 @@ node n8n/workflows/scripts/compare_export.mjs \
 
 Welche Quelldatei zu welcher Workflow-ID gehört, steht in der Übersicht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md).
 
+**Was das Skript ausführt:** Die Datei aus `--export` wird nur als JSON gelesen. Die Datei aus `--source` wird als JavaScript ausgeführt, mit einem Ersatz für das Workflow-SDK, der Nodes und Verbindungen nur aufzeichnet. Das Skript selbst öffnet keine Netzverbindung und schreibt keine Datei; der ausgeführte Quelltext ist dabei aber nicht eingesperrt. Deshalb als `--source` nur Quelltext aus diesem Repo übergeben, nie fremde Dateien (auch keine aus einem Ticket, einer Mail oder einem Download).
+
 ### 4. Ergebnis lesen
 
-Das Skript endet mit `0` (gleich), `1` (Abweichung) oder `2` (Fehler: Datei unlesbar, Quelltext nicht auswertbar). Bei `2` gilt der Workflow als nicht geprüft.
+Das Skript endet mit `0` (gleich), `1` (Abweichung) oder `2` (Fehler: Datei fehlt, ist leer oder unlesbar, Quelltext nicht auswertbar, eine Seite ohne Nodes). Bei `2` gilt der Workflow als nicht geprüft. Ein Vergleich endet nie mit `0`, ohne verglichen zu haben; als Beleg zählt die Zeile „Ergebnis: gleich“ zusammen mit „Code-Nodes: n von n gleich“. `--help` und `--source-only` vergleichen nichts und enden mit `0`, wenn sie ihre Ausgabe schreiben konnten.
 
 | Bereich | Bedeutung |
 | --- | --- |
@@ -93,7 +95,7 @@ Nichts angleichen. Ein Ticket je Abweichung oder je zusammengehöriger Gruppe mi
 
 ## Grenzen
 
-- Das Skript wertet den Quelltext mit einem Nachbau des Workflow-SDK aus, nicht mit n8n selbst. Belegt ist der Nachbau an den neun Workflows vom 2026-12-10: Dort ergaben `.add`, `.to`, `.onTrue`, `.onFalse`, `.onCase`, `.onError` (Node mit einem Ausgang), `.group`, `sticky`, `expr` und `newCredential` genau die Nodes und Verbindungen aus n8n. **Nicht an n8n belegt** sind `.input(n)` und `.output(n)`: nur „Lead-Stichprobe (Apify)“ nutzt `.input`, und dieser Workflow ist archiviert. Unbekannte Bausteine (`merge`, `splitInBatches`, KI-Sub-Nodes, `.to([…])`) führen zu Ende `2`, nicht zu einem geratenen Ergebnis. `validate_workflow` in n8n ersetzt das Skript nicht.
+- Das Skript wertet den Quelltext mit einem Nachbau des Workflow-SDK aus, nicht mit n8n selbst. Belegt ist der Nachbau an den neun Workflows vom 2026-12-10: Dort ergaben `.add`, `.to`, `.onTrue`, `.onFalse`, `.onCase`, `.onError` (Node mit einem Ausgang), `.group`, `sticky`, `expr` und `newCredential` genau die Nodes und Verbindungen aus n8n. **Nicht an n8n belegt** sind `.input(n)` und `.output(n)`: nur „Lead-Stichprobe (Apify)“ nutzt `.input`, und dieser Workflow ist archiviert. Unbekannte Bausteine (`merge`, `splitInBatches`, KI-Sub-Nodes, `.to([…])`) führen zu Ende `2`, nicht zu einem geratenen Ergebnis. Ist ein Mitglied von `.group(…)` eine Kette statt eines einzelnen Nodes, nimmt das Skript alle Nodes der Kette in die Gruppe und schreibt einen Hinweis in die Ausgabe; wie das SDK von n8n diesen Fall behandelt, ist nicht belegt (kein Quelltext in `src/` nutzt ihn). `validate_workflow` in n8n ersetzt das Skript nicht.
 - Verglichen wird der Stand zum Zeitpunkt des Lesens. n8n bewahrt alte Versionen nicht dauerhaft auf (am 2026-12-10 je Workflow genau eine).
 - Nicht verglichen werden: Inhalt und ID von Credentials, Position und Größe auf der Arbeitsfläche, Pin-Daten, Beschreibung und Tags des Workflows, die Einstellungen (Schritt 5 von Hand) und ob ein Workflow läuft.
 - Ein Export über die Oberfläche von n8n („Download“) hat laut Aufbau dieselben Felder `nodes` und `connections`; mit einer solchen Datei ist das Skript nicht erprobt.

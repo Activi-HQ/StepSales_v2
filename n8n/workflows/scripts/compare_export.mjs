@@ -8,7 +8,9 @@
 // Ausgabe je Code-Node: Länge (Zeichen) und SHA-256 für Quelltext und n8n; dazu Unterschiede bei
 // Nodes (Typ, Version, Parameter, Credential-Name, Eigenschaften wie onError oder notes),
 // Verbindungen, Notizen und Gruppen.
-// Ende mit 0 = gleich, 1 = Abweichung, 2 = Fehler (Datei unlesbar, Quelltext nicht auswertbar).
+// Ende mit 0 = gleich, 1 = Abweichung, 2 = Fehler (Datei unlesbar, Quelltext nicht auswertbar, eine
+// Seite ohne Nodes). Wurde nichts verglichen, endet der Vergleich nie mit 0. Nur --help und
+// --source-only vergleichen nichts und enden mit 0, wenn sie ihre Ausgabe schreiben konnten.
 // Schalter: --json (Ergebnis als JSON), --values (abweichende Werte zeigen), --source-only (nur die
 // Code-Nodes des Quelltexts mit Länge und SHA-256, ohne Export).
 //
@@ -18,6 +20,9 @@
 // übergeben. Der Nachbau deckt nur ab, was die Quelltexte in src/ benutzen; bei allem anderen
 // bricht er ab, statt zu raten. Er ersetzt nicht `validate_workflow` von n8n.
 // Schritte und Grenzen: docs/runbooks/n8n-abgleich.md.
+//
+// Nur als Kommandozeile gedacht: Die Datei startet den Vergleich bei jedem Aufruf, gleich unter
+// welchem Pfad oder Link sie liegt. Nicht aus anderem Code importieren.
 //
 // Exportierte Definitionen gehören nicht ins Repo (Credential-IDs, Namen, Daten).
 
@@ -191,9 +196,21 @@ function buildSdk() {
       },
       group(groupName, members, options) {
         if (!Array.isArray(members)) throw new Unsupported('.group() ohne Liste');
+        const nodeNames = [];
+        for (const member of members) {
+          const chain = asChain(member);
+          // Ein Mitglied kann eine Kette sein (a.to(b)): dann gehören alle ihre Nodes zur Gruppe.
+          if (chain.members.size > 1) {
+            warnings.push(`Gruppe „${groupName}“: ein Mitglied ist eine Kette, alle ${chain.members.size} Nodes der Kette aufgenommen (für das SDK nicht an n8n belegt)`);
+          }
+          for (const def of chain.members.values()) {
+            if (def.type === STICKY) throw new Unsupported(`Gruppe „${groupName}“: Notiz als Mitglied ist nicht nachgebaut`);
+            if (!nodeNames.includes(def.name)) nodeNames.push(def.name);
+          }
+        }
         wf.groups.push({
           name: String(groupName),
-          nodeNames: members.map((m) => asChain(m).head.node.name),
+          nodeNames,
           description: options && options.description !== undefined ? String(options.description) : '',
         });
         return builder;
@@ -204,7 +221,7 @@ function buildSdk() {
   return { sdk, warnings };
 }
 
-export function evaluateSource(text, label = 'Quelltext') {
+function evaluateSource(text, label = 'Quelltext') {
   let body = text.replace(/^\s*import\s*\{[^}]*\}\s*from\s*['"]@n8n\/workflow-sdk['"];?\s*$/m, '');
   if (/^\s*import\s/m.test(body)) throw new Unsupported(`${label}: weiterer import, nicht nachgebaut`);
   if (!/^export default /m.test(body)) throw new Unsupported(`${label}: „export default workflow(…)“ fehlt`);
@@ -222,6 +239,7 @@ export function evaluateSource(text, label = 'Quelltext') {
   const nodes = [];
   const stickies = [];
   for (const def of wf.members.values()) (def.type === STICKY ? stickies : nodes).push(def);
+  if (!nodes.length) throw new Unsupported(`${label}: der Workflow enthält keine Nodes, nichts zu vergleichen`);
   return { name: wf.name, nodes, stickies, edges: [...wf.edges.values()], groups: wf.groups, warnings };
 }
 
@@ -253,7 +271,7 @@ function findWorkflow(value, depth = 0) {
   return null;
 }
 
-export function readExport(text, label = 'Export') {
+function readExport(text, label = 'Export') {
   let data;
   try {
     data = JSON.parse(text);
@@ -278,6 +296,8 @@ export function readExport(text, label = 'Export') {
       nodes.push(def);
     }
   }
+  if (!nodes.length) throw new Unsupported(`${label}: die Definition enthält keine Nodes, nichts zu vergleichen`);
+  if (nodes.some((n) => typeof n.name !== 'string' || !n.name)) throw new Unsupported(`${label}: Node ohne Namen`);
   const edges = [];
   for (const [from, byType] of Object.entries(wf.connections)) {
     for (const [type, outputs] of Object.entries(byType || {})) {
@@ -297,7 +317,7 @@ export function readExport(text, label = 'Export') {
 // Vergleichen.
 // ---------------------------------------------------------------------------------------------
 
-export function fingerprint(text) {
+function fingerprint(text) {
   return { length: [...text].length, sha256: createHash('sha256').update(text, 'utf8').digest('hex') };
 }
 
@@ -349,7 +369,7 @@ function stickyKey(s) {
   return JSON.stringify([s.parameters.content, s.parameters.color ?? null]);
 }
 
-export function compare(source, exported) {
+function compare(source, exported) {
   const findings = [];
   const add = (area, text, detail) => findings.push({ area, text, ...(detail ? { detail } : {}) });
 
@@ -521,7 +541,7 @@ const USAGE = [
   '',
 ].join('\n');
 
-export function sourceFingerprints(source) {
+function sourceFingerprints(source) {
   const rows = [];
   for (const n of source.nodes) {
     for (const key of CODE_KEYS) {
@@ -599,6 +619,11 @@ function main(argv) {
   return result.equal ? 0 : 1;
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+// Kein Vergleich von import.meta.url mit process.argv[1]: Der schlug bei Pfaden mit „#“ oder „%“ und
+// bei einem Start über einen Link fehl, und das Skript endete dann mit 0, ohne etwas zu vergleichen.
+try {
   process.exitCode = main(process.argv.slice(2));
+} catch (err) {
+  process.stderr.write(`Fehler: ${err && err.message}\n`);
+  process.exitCode = 2;
 }

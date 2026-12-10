@@ -25,10 +25,10 @@ EXPORT = FIXTURES / "example-export.json"
 FAKE_CREDENTIAL_ID = "FIKTIVcred000001"
 
 
-def _run(*args: str) -> subprocess.CompletedProcess[str]:
+def _run(*args: str, script: Path = SCRIPT) -> subprocess.CompletedProcess[str]:
     if shutil.which("node") is None:
         pytest.skip("node fehlt – Vergleichsskript nicht ausführbar")
-    return subprocess.run(["node", str(SCRIPT), *args], capture_output=True, text=True, check=False)
+    return subprocess.run(["node", str(script), *args], capture_output=True, text=True, check=False)
 
 
 def _export() -> dict[str, Any]:
@@ -306,6 +306,107 @@ def test_source_the_stand_in_cannot_read_ends_with_2_instead_of_guessing(
     assert message in proc.stderr
 
 
+def _changed_export(tmp_path: Path) -> Path:
+    data = _export()
+    _node(data, "Done")["parameters"]["jsCode"] += " // anders"
+    path = tmp_path / "changed.json"
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def _assert_really_compares(script: Path, tmp_path: Path) -> None:
+    """Gleich → 0 mit Ergebniszeile, abweichend → 1. Ein stilles Ende mit 0 fällt hier auf."""
+    same = _run("--export", str(EXPORT), "--source", str(SOURCE), script=script)
+    assert same.returncode == 0, same.stderr
+    assert "Code-Nodes: 2 von 2 gleich" in same.stdout
+    assert "Ergebnis: gleich" in same.stdout
+    changed = _run(
+        "--export", str(_changed_export(tmp_path)), "--source", str(SOURCE), script=script
+    )
+    assert changed.returncode == 1, changed.stdout + changed.stderr
+    assert "ABWEICHUNG Done (jsCode)" in changed.stdout
+
+
+def test_compares_when_started_from_a_path_with_url_special_characters(tmp_path: Path) -> None:
+    folder = tmp_path / "ordner #1 100%"
+    folder.mkdir()
+    script = folder / "compare_export.mjs"
+    shutil.copyfile(SCRIPT, script)
+    _assert_really_compares(script, tmp_path)
+
+
+def test_compares_when_started_through_a_symbolic_link(tmp_path: Path) -> None:
+    link = tmp_path / "abgleich.mjs"
+    try:
+        link.symlink_to(SCRIPT)
+    except OSError:
+        pytest.skip("symbolische Links hier nicht möglich")
+    _assert_really_compares(link, tmp_path)
+
+
+def test_group_member_given_as_chain_contains_all_its_nodes(tmp_path: Path) -> None:
+    text = SOURCE.read_text(encoding="utf-8")
+    old = ".group('Lesen', [readRows, plan],"
+    assert old in text
+    source = tmp_path / "group-chain.ts"
+    source.write_text(text.replace(old, ".group('Lesen', [readRows.to(plan)],"), encoding="utf-8")
+    code, result = _compare(tmp_path, _export(), source=source)
+    assert _texts(result, "Gruppen") == []
+    assert code == 0, result["findings"]
+    assert len(result["warnings"]) == 1
+    assert "Gruppe „Lesen“" in result["warnings"][0]
+    assert "alle 2 Nodes" in result["warnings"][0]
+    # Gegenprobe: fehlt in n8n ein Node der Kette, wird das gemeldet.
+    data = _export()
+    data["workflow"]["nodeGroups"][0]["nodeNames"] = ["Read rows"]
+    code, result = _compare(tmp_path, data, source=source)
+    assert code == 1
+    assert _texts(result, "Gruppen") == ["Lesen: andere Nodes"]
+
+
+EMPTY_SOURCE = (
+    "import { workflow } from '@n8n/workflow-sdk';\n"
+    "export default workflow('leer', 'Beispiel – leer (fiktiv)');\n"
+)
+EMPTY_EXPORT = '{"name": "Beispiel – leer (fiktiv)", "nodes": [], "connections": {}}'
+
+
+@pytest.mark.parametrize(
+    ("empty_source", "empty_export", "message"),
+    [
+        (True, True, "der Workflow enthält keine Nodes"),
+        (True, False, "der Workflow enthält keine Nodes"),
+        (False, True, "die Definition enthält keine Nodes"),
+    ],
+)
+def test_nothing_to_compare_never_ends_with_0(
+    tmp_path: Path, empty_source: bool, empty_export: bool, message: str
+) -> None:
+    source = SOURCE
+    export = EXPORT
+    if empty_source:
+        source = tmp_path / "leer.ts"
+        source.write_text(EMPTY_SOURCE, encoding="utf-8")
+    if empty_export:
+        export = tmp_path / "leer.json"
+        export.write_text(EMPTY_EXPORT, encoding="utf-8")
+    proc = _run("--export", str(export), "--source", str(source))
+    assert proc.returncode == 2, proc.stdout
+    assert message in proc.stderr
+    assert "gleich" not in proc.stdout
+
+
+def test_empty_or_missing_files_end_with_2(tmp_path: Path) -> None:
+    empty = tmp_path / "leer"
+    empty.write_text("", encoding="utf-8")
+    assert _run("--export", str(empty), "--source", str(SOURCE)).returncode == 2
+    assert _run("--export", str(EXPORT), "--source", str(empty)).returncode == 2
+    assert _run("--source-only", "--source", str(empty)).returncode == 2
+    missing = tmp_path / "gibt-es-nicht"
+    assert _run("--export", str(missing), "--source", str(SOURCE)).returncode == 2
+    assert _run("--export", str(EXPORT), "--source", str(missing)).returncode == 2
+
+
 def test_usage_errors_end_with_2() -> None:
     assert _run().returncode == 2
     assert _run("--export", str(EXPORT)).returncode == 2
@@ -323,6 +424,9 @@ def test_script_reads_files_only() -> None:
     ]
     for forbidden in ("fetch(", "writeFile", "process.env", "child_process", "import("):
         assert forbidden not in text, forbidden
+    # Reine Kommandozeile: startet bei jedem Aufruf, exportiert nichts (kein stilles Ende mit 0).
+    assert not [line for line in text.splitlines() if line.startswith("export ")]
+    assert "process.exitCode = main(process.argv.slice(2));" in text
 
 
 def test_fixtures_are_marked_fictitious() -> None:

@@ -271,6 +271,7 @@ Nur gelesen: in n8n wurde nichts geändert, nichts veröffentlicht und nichts au
 - „Zahlung“: Die Antwort von `get_workflow_details` (58 KB) hat das Werkzeug als Datei abgelegt; das Skript hat diese Datei gelesen.
 - Die acht anderen Antworten kamen als Text. Sie wurden von Hand in je eine Datei außerhalb des Repos übertragen (ohne IDs und Positionen der Nodes) und dann vom Skript gelesen. Bei sieben davon war der Quelltext der Code-Nodes vorher nicht gelesen; bei „Löschfrist Leads“ schon, der Beleg ist dort deshalb schwächer. Die Zahl der übertragenen Nodes stimmt bei allen mit `nodeCount` aus n8n überein.
 - Die Definitionen aus n8n liegen nicht im Repo.
+- Nachtrag 2026-12-10, 16:07 Uhr: Nach zwei Korrekturen am Skript aus der Prüfung des PR #301 (Start über Pfade mit „#“ oder „%“ und über Links; Gruppen, deren Mitglied eine Kette ist) liefen alle neun Vergleiche erneut, mit denselben Dateien und denselben Ergebnissen. Keine der gemeldeten Abweichungen bei Gruppen kam von dem Fehler: In `src/loeschfrist.ts` und `src/livekit-ereignisse.ts` gibt es gar kein `.group(…)`, und kein Quelltext in `src/` gibt eine Kette als Gruppenmitglied an.
 
 **Code-Nodes: Länge und SHA-256** (61 Nodes; Quelltext und n8n haben je Node dieselbe Länge und denselben SHA-256, deshalb eine Spalte für beide)
 
