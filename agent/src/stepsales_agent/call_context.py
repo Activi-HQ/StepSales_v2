@@ -12,6 +12,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
+from .campaign import Campaign, CampaignError, parse_campaign
+
 CallType = Literal["erstgespraech", "zweittermin", "rueckruf", "inbound"]
 _E164 = re.compile(r"^\+[1-9]\d{6,14}$")
 
@@ -89,6 +91,8 @@ class CallContext:
     signals: tuple[str, ...] = ()
     facts: tuple[LeadFact, ...] = ()
     context_warnings: tuple[str, ...] = ()
+    # ADR-0028 / #210: Pflicht bei ausgehenden Anrufen; Inbound bekommt sie erst mit der Zuordnung.
+    campaign: Campaign | None = None
 
 
 def _clean(value: object) -> str | None:
@@ -210,6 +214,12 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
     if not isinstance(test, bool):
         raise MetadataError("test fehlt oder ist kein Boolean")
 
+    try:
+        campaign = parse_campaign(data.get("campaign"))
+    except CampaignError as exc:
+        # fail-closed (ADR-0028): ohne gültigen Leitfaden wird nicht gewählt
+        raise MetadataError(str(exc)) from exc
+
     anzeigen_text, anzeigen_url, ad_warnings = _parse_ad(lead_raw)
     lead = LeadInfo(
         firma=_clean(lead_raw.get("firma")) or "",
@@ -231,5 +241,6 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
         lead=lead,
         previous_summary=previous_summary,
         test=test,
+        campaign=campaign,
         **intelligence,
     )

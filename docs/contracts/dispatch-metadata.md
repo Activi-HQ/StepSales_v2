@@ -68,7 +68,53 @@ Der n8n-Dispatcher startet einen Anruf mit `CreateAgentDispatch` (LiveKit API):
 | lead_context.signals | nur bekannte Signal-IDs (Datenvertrag §3); `possible_reach_gap` ist eine Vermutung und wird im Prompt so markiert |
 | lead_context.facts | max. 5, je `text` (Pflicht), `source`, `seen`; nur belegte Fakten aus Anzeigen |
 
-Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abgebrochen**: der Agent nutzt die Standardstrategie und loggt eine Warnung. Alle Werte landen bereinigt im markierten Datenblock des Prompts, nie als Anweisung. Der Agent setzt `strategy_id` in den Prompt um (`agent/src/stepsales_agent/strategies.py`); die Auswahl trifft n8n mit `routeStrategy` aus `n8n/workflows/src/lib/lead-core.js`. Der Dispatcher sendet die Felder noch nicht – das braucht eine Workflow-Änderung mit Freigabe.
+Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abgebrochen**: der Agent nutzt die Standardstrategie und loggt eine Warnung. Alle Werte landen bereinigt im markierten Datenblock des Prompts, nie als Anweisung. Seit #210 bestimmt `strategy_id` den Prompt nicht mehr; an ihre Stelle tritt `campaign`. Früher setzte der Agent `strategy_id` in den Prompt um (`agent/src/stepsales_agent/strategies.py`); die Auswahl trifft n8n mit `routeStrategy` aus `n8n/workflows/src/lib/lead-core.js`. Der Dispatcher sendet die Felder noch nicht – das braucht eine Workflow-Änderung mit Freigabe.
+
+### Pflicht bei ausgehenden Anrufen: Kampagne (ADR-0028, #210)
+
+```json
+"campaign": {
+  "id": "KAMPAGNE_1",
+  "name": "Multiposting",
+  "produkt": "Zusätzliche Reichweite für Stellenanzeigen auf weiteren Jobportalen.",
+  "ziel": "…",
+  "aktionshinweis": "…",
+  "leitfaden": {
+    "name": "Multiposting – Indeed",
+    "einsatz": "indeed",
+    "version": "2026-12-09.1",
+    "ziel": "…",
+    "einstieg": "…",
+    "positionierung": "…",
+    "fragen": "Frage eins?\nFrage zwei?",
+    "einwaende": "Indeed reicht uns => Antwort …",
+    "verboten": "…",
+    "rabatt_modus": "nie_als_einstieg"
+  }
+}
+```
+
+| Feld | Pflicht | Regel (Quelle in Airtable) |
+| --- | --- | --- |
+| campaign.id | ja | `Kampagnen.Kampagnen-ID`: `[A-Z0-9_]`, 3 bis 40 Zeichen |
+| campaign.name | ja | `Kampagnen.Kampagne`, höchstens 120 Zeichen |
+| campaign.produkt | ja | `Kampagnen.Produkt`, höchstens 600 Zeichen. Der Basis-Prompt nennt kein Produkt mehr |
+| campaign.ziel | nein | `Kampagnen.Ziel`, höchstens 600 Zeichen |
+| campaign.aktionshinweis | nein | `Aktionen.Info für die Agentin` der gültigen Aktion (#213), höchstens 600 Zeichen. Keine Preise; die rechnet n8n |
+| leitfaden.name | ja | `Leitfäden.Leitfaden`, höchstens 120 Zeichen |
+| leitfaden.einsatz | nein | `Leitfäden.Einsatz`; fehlt → `standard`; anderer Wert → Abbruch |
+| leitfaden.version | ja | `Leitfäden.Version`, `[A-Za-z0-9._-]`, höchstens 40 Zeichen |
+| leitfaden.ziel, .einstieg, .positionierung | ja | gleichnamige Felder, je höchstens 600 Zeichen |
+| leitfaden.fragen, .verboten | nein | ein Eintrag je Zeile (oder JSON-Liste), höchstens 8 Einträge zu je 300 Zeichen |
+| leitfaden.einwaende | nein | eine Zeile je Einwand im Format `Einwand => Antwort`, sonst Abbruch |
+| leitfaden.rabatt_modus | nein | nur `nie_als_einstieg`. `aktion_darf_genannt_werden` gilt als ungültig, bis der Owner ihn freigibt (#229) |
+
+- **Fail-closed:** Fehlt `campaign` oder ist ein Feld ungültig oder zu lang, beendet der Agent den Job ohne zu wählen. Zu lange Texte werden nicht still gekürzt.
+- Die Texte sind Anweisungen des Owners (ADR-0028), werden im Prompt aber wie Lead-Werte auf eine Zeile ohne Strukturzeichen gebracht. Die vier Verbote für alle Kampagnen (`COMMON_PROHIBITED`) und alle Regeln des Basis-Prompts gelten immer und gehen vor.
+- `Anrufe.Strategie` = `<campaign.id>/<leitfaden.einsatz>`, `Anrufe.Prompt-Version` = `leitfaden.version` (`campaign.call_labels`). Der Dispatcher legt den Datensatz in **Anrufe** vor dem Dispatch an und schreibt die beiden Werte dort (#212); der Agent loggt sie beim Start.
+- **Inbound:** kein `campaign` in den Metadaten. Der Leitfaden kommt nach der Zuordnung über `lookup_caller` (#214); bis dahin steht der Produktsatz von Kampagne 1 im Inbound-Prompt.
+- **Übergang:** Der Dispatcher sendet `campaign` noch nicht (#212). Ein Agent mit diesem Stand wählt deshalb keinen echten Lead, bis #212 übernommen ist. Der Web-Test nutzt den Entwurf von Kampagne 1 aus `strategies.campaign_from_strategy`.
+- `strategy_id` (unten) wird weiter gelesen und geloggt, bestimmt den Prompt aber nicht mehr.
 
 **Fail-closed:** Fehlt ein Pflichtfeld oder ist es ungültig, beendet der Agent den Job ohne zu wählen.
 Solange `STEPSALES_TEST_CALLS_ONLY` nicht `false` ist, werden nur Aufträge mit `test: true` angerufen.

@@ -30,6 +30,7 @@ from livekit.agents import (
 
 from .auto_hangup import AutoHangup
 from .call_context import CallContext, MetadataError, parse_metadata
+from .campaign import call_labels
 from .config import Settings, load_settings
 from .dnc_guard import DNC_FALLBACK_REASON, detects_dnc
 from .inbound import InboundAgent, InboundState, match_to_context
@@ -174,9 +175,16 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         logger.error("invalid dispatch metadata: %s", exc)
         ctx.shutdown("invalid metadata")
         return
+    strategie, leitfaden_version = call_labels(call.campaign) if call.campaign else ("", "")
     logger.info(
-        "call strategy",
-        extra={"strategy_id": call.strategy_id, "prompt_version": call.prompt_version},
+        "call campaign",
+        extra={
+            "campaign_id": call.campaign.id if call.campaign else None,
+            "strategie": strategie,
+            "leitfaden_version": leitfaden_version,
+            "strategy_id": call.strategy_id,
+            "prompt_version": call.prompt_version,
+        },
     )
     for warning in call.context_warnings:
         logger.warning("lead context: %s", warning)
