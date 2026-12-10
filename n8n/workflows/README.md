@@ -21,7 +21,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Import Stichprobe → Leads | `zq90oBsDDCghpxYQ` | Manuell | Stichprobe mit Telefon, ohne Ausschluss → Leads (Wählbar = aus), Dubletten über Telefon/Firmen-Schlüssel, Quelle `src/import-stichprobe.ts` | max. 200 je Lauf |
 | StepSales – Alert | `0ClyhKXnoYzqQi3D` (angelegt 2026-12-02, **aktiv seit 2026-12-03**) | Cron `*/10 * * * *` | Fehler sammeln (Fehler-Log error/critical, Kill-Switch-AUTO-STOP, Gmail-Fehler, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log, eine Nachricht per E-Mail und Telegram (HTML-sicher), danach „Alert gesendet“; Quelle `src/alert.ts` (#64) | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“ (Bot @Verena_StepSales_bot, Gruppe „StepSales Telegram“, `Config.telegram_chat_id`); **Gmail-Credential fehlt** → Mail-Zweig scheitert, Telegram läuft. Getestet 2026-12-02 (Ausführungen 116652, 116657) |
 | StepSales – Tagesbericht | `V3McugqZJLzPvk3I` (angelegt 2026-12-03, **aktiv seit 2026-12-03**, Zeitzone Europe/Berlin) | Cron `30 7 * * 1-5` | Kennzahlen des Vortags (montags Fr–So) aus Airtable: Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler; Testdaten getrennt gezählt; per Telegram (HTML-sicher) und E-Mail. Liest nur. Quelle `src/tagesbericht.ts` (#64) | Credentials wie Alert („StepSales Airtable“, „StepSales Alerts (Telegram)“, Gmail fehlt). Getestet 2026-12-03 (Ausführung 120323): Zeitraumformeln gegen Airtable geprüft, Bericht kam in der Telegram-Gruppe an |
-| StepSales – Löschfrist Leads | `uacEgAhxJw4RBGwt` (angelegt 2026-12-08, **inaktiv**, Zeitzone Europe/Berlin) | Cron `15 3 * * *` | Leads ohne Zahlung/Abschluss nach `loeschfrist_nicht_kunde_monate` (Standard 60): Personendaten leeren, Firma bleibt, DNC behält Telefon; ohne `loeschung_aktiv=true` nur Probelauf. Fehler-Log-Zeile je Lauf. Quelle `src/loeschfrist.ts` (ADR-0026). Quelltext seit #257 weiter als n8n: leert vorher `TheirStack Datensatz` und `Hiring-Team (TheirStack)` der verknüpften Anzeige (Abschnitt „Löschfrist erfasst die TheirStack-Felder“) | Credential „StepSales Airtable“. Config-Zeilen und Workflow am 2026-12-08 angelegt („bestätige“ Adel): Frist 60, ab `letzter_kontakt`, `loeschung_aktiv=false`. Probelauf (Ausführung 144831): 58 Leads gelesen, 0 fällig, Fehler-Log-Zeile geschrieben |
+| StepSales – Löschfrist Leads | `uacEgAhxJw4RBGwt` (angelegt 2026-12-08, **inaktiv**, Zeitzone Europe/Berlin) | Cron `15 3 * * *` | Leads ohne Zahlung/Abschluss nach `loeschfrist_nicht_kunde_monate` (Standard 60): Personendaten leeren, Firma bleibt, DNC behält Telefon; ohne `loeschung_aktiv=true` nur Probelauf. Fehler-Log-Zeile je Lauf. Quelle `src/loeschfrist.ts` (ADR-0026). Quelltext seit #257 weiter als n8n: leert vorher `TheirStack Datensatz` und `Hiring-Team (TheirStack)` der verknüpften Anzeige, ohne deren Inhalt zu lesen (Abschnitt „Löschfrist erfasst die TheirStack-Felder“) | Credential „StepSales Airtable“. Config-Zeilen und Workflow am 2026-12-08 angelegt („bestätige“ Adel): Frist 60, ab `letzter_kontakt`, `loeschung_aktiv=false`. Probelauf (Ausführung 144831): 58 Leads gelesen, 0 fällig, Fehler-Log-Zeile geschrieben |
 | StepSales – Nach Zahlung | `WTifjEUpn48261mn` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Cron `*/10 * * * *`; Formular `/form/stepsales-angaben?token=…` | Zahlung `paid` → Einreichung + Lead `onboarding_pending`, Formular-Link per Mail (`post_sale_request`), Erinnerung nach `onboarding_reminder_days` (3), Fehler-Log-Warnung nach `onboarding_warn_days` (7); Formular-Fragen aus der Abfrageliste, Antworten/Dateien in „Einreichungen“, Telegram-Aufgabe ans Team; Status „veröffentlicht“ (von Hand) → Mail `published_confirmation` + Lead `fulfilled`. Quelle `src/nach-zahlung.ts` (#62) | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“; in „Mail senden“ als Aufrufer erlaubt (callerIds). Getestet 2026-12-03: Formular + Telegram (120383), Planer (120381, 120388); Mail scheitert noch in „Mail senden“ (Gmail fehlt; Lina-Credential seit 2026-12-08 ersetzt). Platzhalter-Fragen blockieren echte Kunden (#72) |
 | StepSales – Zahlung | `w3giwJuK4l2xNV4D` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Sub-Workflow „Create invoice“; Webhook `POST /webhook/stepsales-stripe` (Echtheit per Event-Abfrage bei Stripe); Cron `30 8 * * 1-5` | Stripe-Rechnung mit Zahlungsziel und Bezahlseite, einziger Weg zu `paid`, täglicher Abgleich ([Vertrag](../../docs/contracts/zahlung.md)), Quelle `src/zahlung.ts` | Credentials „StepSales Airtable“, „StepSales Stripe Test“ (Testmodus); keine Server-Variablen nötig; Test: [Runbook](../../docs/runbooks/stripe-test.md). PDF in A4 (#134) seit 2026-12-05 auch in n8n („Invoice: prepare“). Versand durch Stripe (ADR-0024) noch nicht gebaut (#144) |
 | StepSales – Inbound | `jkSywgFAkTd5nmuJ` | Webhook `POST /webhook/stepsales-inbound` (Header-Auth, gleiches Secret wie Agent-Tools) | Anrufer zuordnen: `lookup_caller`, `link_inbound_call`, `create_inbound_lead` ([Vertrag](../../docs/contracts/inbound-webhook.md)), Quelle `src/inbound.ts` | **aktiv**, alle Airtable-Nodes auf „StepSales Airtable“ (gelesen 2026-12-07); kein Error-Workflow, kein Timeout gesetzt |
@@ -838,7 +838,7 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Nur Quelltext. In n8n läuft „Löschfrist Leads“ (`uacEgAhxJw4RBGwt`, inaktiv) ohne diese Erweiterung; in Airtable ist nichts geändert.**
 
-- Neu „Find ads“: liest die Anzeigen von TheirStack (`Quell-ID` beginnt mit `ts-`) mit `Leads`, `TheirStack Datensatz`, `Hiring-Team (TheirStack)`.
+- Neu „Find ads“: fragt Airtable, welche Anzeigen von TheirStack (`Quell-ID` beginnt mit `ts-`) `TheirStack Datensatz` oder `Hiring-Team (TheirStack)` gefüllt haben, und holt von ihnen nur `id` und `Leads`. Den Inhalt der zwei Felder liest der Lauf nicht (Nachzug vom 2026-12-10, siehe unten).
 - „Plan deletion“: Wird ein Lead geleert, werden an jeder Anzeige, die über `Stellenanzeigen.Leads` an ihm hängt und eines der zwei Felder gefüllt hat, beide Felder geleert. Die Firma bleibt. Hängt an der Anzeige ein weiterer Lead, der in diesem Lauf nicht geleert wird (Kunde, reserviert, Frist läuft noch), bleibt die Anzeige; der Lauf zählt sie als „zurückgehalten“.
 - Reihenfolge: zuerst „Clear ad data“, dann „Clear personal data“. Scheitert das Leeren der Anzeige, stoppt der Lauf und der Lead bleibt fällig.
 - Ein DNC-Lead, der sonst schon geleert ist, wird wieder fällig, wenn dadurch eine seiner Anzeigen geleert werden kann. Bleibt die Anzeige ohnehin (weiterer Lead daran), zählt er nicht mit.
@@ -850,9 +850,56 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 - Anzeigen, deren Leads alle außerhalb des Laufs stehen: „Find leads“ liest nur Leads ohne Zahlung, die noch Personendaten tragen. Eine Anzeige, die nur an einem Kunden hängt oder an einem Lead, der schon vollständig geleert war (auch die Telefonnummer), bevor sie die Felder bekam, bleibt. Der Lauf zählt sie als „wartend“. Der zweite Fall kann bis 2031 nicht eintreten, solange die Frist 60 Monate beträgt.
 - Eine Regel, die den Anzeigentext leert, gibt es weiterhin nicht (#153).
 
-**Nicht geprüft:** Ob der Airtable-Node ein Anhangfeld mit einer leeren Liste leert (kein Schreiblauf; laut Airtable-API leert eine leere Liste das Feld). Gegen n8n validiert ist der Aufbau mit 13 Nodes, mit verkürztem Code in „Plan deletion“.
+### Nachzug: Der Lauf liest den Inhalt der zwei Felder nicht (Entscheidung des Owners vom 2026-12-10, 16:24 Uhr)
 
-**Schritte, jeder mit eigenem „bestätige“:** Workflow in n8n auf diesen Stand bringen und mit `main` vergleichen; Probelauf lesen. Das Einschalten (`loeschung_aktiv = true`) ist Löschen von Daten und bleibt eine eigene Freigabe.
+Bis zum Nachzug holte „Find ads“ jede Nacht von allen TheirStack-Anzeigen `TheirStack Datensatz` und `Hiring-Team (TheirStack)`. Namen und LinkedIn-Adressen standen damit in den Ausführungsdaten von n8n. Jetzt:
+
+- „Find ads“ fordert nur noch `Leads` an (Feldliste `['Leads']`). Airtable liefert dazu die `id` der Anzeige.
+- Welche Anzeigen gefüllt sind, entscheidet Airtable über `filterByFormula`:
+  `AND(LEFT({Quell-ID}, 3) = 'ts-', IF(ISERROR(G), TRUE(), G))` mit
+  `G = OR({TheirStack Datensatz}, {Hiring-Team (TheirStack)} != '', LEN({TheirStack Datensatz} & {Hiring-Team (TheirStack)}) > 0)`.
+- „Plan deletion“ behandelt jede Anzeige aus „Find ads“ als gefüllt und liest nur `id` und `Leads`. Geschrieben wird wie bisher: leere Liste und leerer Text.
+- Sonst ist nichts geändert: Schalter, Probelauf, Frist, Kundenschutz, Reservierung, DNC-Regel, Reihenfolge und die Regel „Anzeige bleibt, solange einer ihrer Leads nicht geleert wird“.
+
+**Belege (gelesen am 2026-12-10) und Annahmen**
+
+| Teil der Formel | Beleg | Stand |
+| --- | --- | --- |
+| Airtable liefert nur die genannten Felder | Web-API „List records“, Parameter `fields` | belegt |
+| Ein Datensatz zählt, wenn das Ergebnis nicht `0`, `false`, `""`, `NaN`, `[]` oder `#Error!` ist | Web-API „List records“, Parameter `filterByFormula` | belegt |
+| `OR({Feld 1}, {Feld 2})` ist wahr, wenn ein Feldwert wahr ist | Formelreferenz, `OR()` | belegt; was bei einem Anhang als „wahr“ gilt, steht dort nicht |
+| `{Hiring-Team (TheirStack)} != ''` | Formelreferenz, `!=` („Is not equal to“). Dieselbe Prüfung an Textfeldern nutzt „Find leads“ in diesem Workflow seit #154 (`{Ansprechpartner}!=''`) | Operator belegt; dass ein leeres Textfeld gleich `''` ist, steht in der Formelreferenz nicht ausdrücklich |
+| `LEN(...)`, `&`, `ISERROR(...)`, `IF(...)`, `TRUE()` | Formelreferenz | belegt |
+| Ein Anhang-Feld als Text in einer Formel | Airtable-Hilfe „Attachment URL behavior“ wendet `LEFT()` und `FIND()` auf ein Anhang-Feld an | belegt, dass es geht; das Format des Texts ist nicht beschrieben |
+| **Annahme 1:** Ein gefülltes Anhang-Feld gilt in `OR()` als wahr, ein leeres nicht | nur Airtable-Community (zwei Beiträge mit angenommener Antwort, keine von Airtable selbst) | nicht in der offiziellen Doku |
+| **Annahme 2:** `{Anhang} & {Text}` ergibt bei gefülltem Anhang einen Text mit Länge über 0, bei zwei leeren Feldern Länge 0 | abgeleitet aus `&`, `LEN()` und dem Beispiel der Airtable-Hilfe | nicht ausdrücklich belegt |
+| **Annahme 3:** `IF(ISERROR(G), TRUE(), G)` liefert „wahr“, wenn `G` einen Fehler ergibt | `ISERROR()` und `IF()` sind einzeln beschrieben, die Kombination nicht | nicht ausdrücklich belegt |
+
+Ein Vergleich des Anhang-Felds mit `''` oder `BLANK()` steht bewusst nicht in der Formel: Laut zwei Beiträgen in der Airtable-Community liefert er bei Anhängen nicht das Erwartete.
+
+**Was bei einem Irrtum passiert**
+
+- Für den Anhang gibt es zwei Signale (Wert und Textlänge), für das Hiring-Team ebenfalls (ungleich leer und Textlänge). Eine gefüllte Anzeige fehlt nur, wenn beide Signale ihres Felds falsch „leer“ melden. Bei einer Anzeige, die nur den Anhang trägt, hieße das: Annahme 1 und Annahme 2 sind beide falsch. Dann würde der Lead geleert und der Anhang bliebe, ohne Zählung. Das schließt nur eine Probe mit einem Testdatensatz aus (unten).
+- Meldet ein Signal falsch „gefüllt“, steht eine leere Anzeige in der Zählung und wird beim Leeren ihres Leads noch einmal mit leeren Werten beschrieben. Ein schon geleerter DNC-Lead daran würde jede Nacht wieder fällig. Beides ist im Fehler-Log sichtbar und löscht nichts Zusätzliches.
+- Kann Airtable `G` für eine Anzeige nicht auswerten, zählt sie als gefüllt (Annahme 3). Ohne diese Klammer ließe Airtable sie still weg.
+- Lehnt Airtable die Formel ganz ab, scheitert „Find ads“. Der Lauf stoppt vor „Plan deletion“: keine Zeile im Fehler-Log, nichts geleert. Zu sehen ist das an der fehlgeschlagenen Ausführung und an der fehlenden Zeile.
+
+**Zählung im Fehler-Log**
+
+Die vier Zahlen (fällig bzw. zu leeren, zurückgehalten, wartend, ohne Lead) bedeuten dasselbe wie vorher, mit einer Verschiebung: „Anzeige mit TheirStack-Daten“ heißt jetzt „laut Filter in Airtable gefüllt“, vorher „in n8n nachgesehen“. Unterschied im Ergebnis: Ein Hiring-Team, das nur aus Leerzeichen oder Zeilenumbrüchen besteht, zählte vorher als leer und zählt jetzt als gefüllt. Der Import schreibt laut Quelltext keinen solchen Wert (`hiringTeamText` in `lead-core.js` lässt leere Zeilen weg, geschrieben wird nur ein nicht leerer Text).
+
+**Was weiter in den Ausführungsdaten von n8n steht (nicht geändert, abgeleitet aus Doku und Quelltext des Airtable-Nodes, nicht an einem Lauf geprüft)**
+
+- „Find leads“ liest seit #154 jede Nacht `Ansprechpartner`, `Rolle`, `E-Mail`, `Telefon`, `Notizen Team` und `Rechnungsempfänger` aller Leads ohne Zahlung, die noch Personendaten tragen.
+- „Clear ad data“ und „Clear personal data“ geben aus, was Airtable auf das Update antwortet. Der Airtable-Node kennt keine Option, die Antwort einzuschränken. Hat das Token Leserechte, ist das der Datensatz nach dem Schreiben mit allen gefüllten Feldern. Bei der Anzeige sind das auch `Kontakt Name`, `Kontakt Telefon`, `Kontakt E-Mail` und `Anzeigentext`. Die zwei geleerten Felder sind nicht mehr dabei, sofern Airtable leere Felder auch in dieser Antwort weglässt (für „List records“ belegt, für „Update record“ nicht).
+- Wird ein Lead geleert, dessen Anzeige zurückgehalten wird, zeigt seine Antwort die Nachschlagefelder `TheirStack Datensatz (Anzeige)` und `Hiring-Team (Anzeige)` mit dem Inhalt der Anzeige. Auf diesem Weg kommt das Hiring-Team in diesem einen Fall weiter nach n8n.
+- Wie lange n8n Ausführungsdaten aufbewahrt, ist nicht geprüft.
+
+Mögliche Abhilfen, nicht gebaut, Entscheidung des Owners: für diesen Workflow in n8n „Save successful production executions“ abschalten (dann fehlt der Verlauf erfolgreicher Läufe; die Zeile im Fehler-Log bleibt); ein eigenes Airtable-Token nur mit Schreibrecht für die zwei Update-Nodes (laut Airtable-Doku enthält die Antwort dann nur die geschriebenen Felder); „Find leads“ wie „Find ads“ umbauen.
+
+**Nicht geprüft:** Die Formel ist nie gegen Airtable gelaufen (kein Lesen in Airtable in diesem Schritt). Ob der Airtable-Node ein Anhangfeld mit einer leeren Liste leert (kein Schreiblauf; laut Airtable-API leert eine leere Liste das Feld). Gegen n8n validiert ist der Aufbau mit 13 Nodes aus #297, mit verkürztem Code in „Plan deletion“; der Nachzug ändert weder Nodes noch Verbindungen und ist nicht erneut validiert.
+
+**Schritte, jeder mit eigenem „bestätige“:** Workflow in n8n auf diesen Stand bringen und mit `main` vergleichen; Probelauf lesen. Vor dem Einschalten mit einer fiktiven Testanzeige (`Quell-ID` `ts-…`, `Testdaten`) prüfen: nur Anhang gefüllt → der Probelauf zählt sie; nur Hiring-Team gefüllt → zählt sie; beide leer → zählt sie nicht; und in der Ausführung von „Find ads“ stehen nur `id` und `Leads`. Das Einschalten (`loeschung_aktiv = true`) ist Löschen von Daten und bleibt eine eigene Freigabe.
 
 ## Quelltext weiter als n8n: TheirStack-Adapter in `lead-core` (2026-12-10, #253)
 

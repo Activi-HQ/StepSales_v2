@@ -1,10 +1,15 @@
 """Löschfrist Leads (#154): Frist aus Config, Kunden geschützt, DNC behält die Nummer.
 
 #257: TheirStack-Datensatz und Hiring-Team der verknüpften Anzeige werden mit geleert.
+#257, Nachzug (Entscheidung des Owners vom 2026-12-10, 16:24 Uhr): Der Lauf liest den Inhalt der
+zwei Felder nicht. Airtable filtert, welche Anzeigen gefüllt sind; nach n8n kommen nur ``id`` und
+``Leads``.
 """
 
 from __future__ import annotations
 
+import json
+import re
 from typing import Any
 
 import pytest
@@ -116,19 +121,28 @@ def test_cleared_dnc_lead_not_counted_again(src: str) -> None:
 # ---- #257: TheirStack-Datensatz und Hiring-Team der verknüpften Anzeige ----
 
 OLD = {"Erstellt am": "2020-01-01T00:00:00.000Z"}
-FILE = [{"id": "attTEST0000000001", "filename": "theirstack-indeed-ts-1.json"}]
 EMPTY_AD = {"TheirStack Datensatz": [], "Hiring-Team (TheirStack)": ""}
+CONTENT_FIELDS = ("TheirStack Datensatz", "Hiring-Team (TheirStack)")
+# Fiktiver Inhalt. Nur für den Test, dass "Plan deletion" ihn weder braucht noch weitergibt.
+FICTIONAL_CONTENT = {
+    "TheirStack Datensatz": [
+        {"id": "attTEST0000000001", "filename": "theirstack-indeed-ts-1.json"}
+    ],
+    "Hiring-Team (TheirStack)": "TEST Person – TEST Rolle",
+}
 
 
 def _ad(rid: str, leads: list[str], **f: Any) -> dict[str, Any]:
-    base = {
-        "id": rid,
-        "Leads": leads,
-        "TheirStack Datensatz": FILE,
-        "Hiring-Team (TheirStack)": "TEST Person – TEST Rolle",
-    }
+    # So liefert "Find ads" eine Anzeige: nur id und Leads. Dass sie in der Liste steht, heißt:
+    # Laut Airtable ist mindestens eines der zwei Felder gefüllt.
+    base: dict[str, Any] = {"id": rid, "Leads": leads}
     base.update(f)
     return base
+
+
+def _node_block(src: str, name: str) -> str:
+    start = src.index(f"name: '{name}'")
+    return src[start : src.index("credentials: AT", start)]
 
 
 def test_ad_data_cleared_together_with_its_lead(src: str) -> None:
@@ -144,21 +158,18 @@ def test_ad_data_cleared_together_with_its_lead(src: str) -> None:
     assert [u["id"] for u in out["updates"]] == ["recOld"]
 
 
-@pytest.mark.parametrize(
-    "fields",
-    [{"Hiring-Team (TheirStack)": ""}, {"TheirStack Datensatz": []}],
-    ids=["nur Anhang", "nur Hiring-Team"],
-)
-def test_ad_with_one_of_the_two_fields_is_cleared(src: str, fields: dict[str, Any]) -> None:
-    ads = [_ad("recAd1", ["recOld"], **fields)]
-    out = _plan(src, [_lead("recOld", **OLD)], ads, loeschfrist_nicht_kunde_monate="1")
-    assert out["ad_updates"] == [{"id": "recAd1", **EMPTY_AD}]
+# Dass ein gefülltes Feld reicht (nur Anhang oder nur Hiring-Team), entscheidet seit dem Nachzug der
+# Filter in Airtable: test_find_ads_asks_airtable_which_ads_are_filled. "Plan deletion" sieht nicht
+# mehr, welches der zwei Felder gefüllt ist, und leert immer beide.
 
 
-def test_ad_without_theirstack_data_is_not_touched(src: str) -> None:
-    ads = [_ad("recAd1", ["recOld"], **EMPTY_AD)]
+@pytest.mark.parametrize("ads", [[], [{}]], ids=["keine Items", "leeres Item von n8n"])
+def test_ad_without_theirstack_data_is_not_touched(src: str, ads: list[dict[str, Any]]) -> None:
+    # Eine Anzeige mit zwei leeren Feldern liefert "Find ads" nicht (Filter in Airtable). Findet
+    # der Node nichts, gibt n8n wegen alwaysOutputData ein leeres Item weiter; es zählt nicht.
     out = _plan(src, [_lead("recOld", **OLD)], ads, loeschfrist_nicht_kunde_monate="1")
     assert out["ad_updates"] == [] and out["ad_count"] == 0
+    assert out["ads_held"] == out["ads_waiting"] == out["ads_without_lead"] == 0
     assert out["count"] == 1
 
 
@@ -201,9 +212,9 @@ def test_cleared_dnc_lead_is_due_again_while_its_ad_holds_data(src: str) -> None
 
 
 def test_ads_are_read_and_cleared_in_the_ad_table(src: str) -> None:
-    assert "name: 'Find ads'" in src and "LEFT({Quell-ID}, 3) = 'ts-'" in src
-    clear = src[src.index("name: 'Clear ad data'") :]
-    assert "table: T_ANZEIGEN" in clear[: clear.index("credentials: AT")]
+    find = _node_block(src, "Find ads")
+    assert "table: T_ANZEIGEN" in find and "LEFT({Quell-ID}, 3) = 'ts-'" in find
+    assert "table: T_ANZEIGEN" in _node_block(src, "Clear ad data")
 
 
 def test_the_only_way_to_the_leads_runs_through_the_ads(src: str) -> None:
@@ -265,3 +276,94 @@ def test_log_does_not_claim_the_ad_data_is_cleared_before_the_update(src: str) -
     assert out["active"] is True
     assert "Anzeigen mit TheirStack-Daten: 1 zu leeren" in out["log"]["Meldung"]
     assert "1 geleert," not in out["log"]["Meldung"]
+
+
+# ---- #257, Nachzug: Der Lauf liest den Inhalt der zwei Felder nicht ----
+
+# "gefüllt" aus drei Signalen, von denen eines reicht: Anhang als Wert, Hiring-Team ungleich leer,
+# Länge beider Felder als Text. Kein Vergleich am Anhang-Feld (Belege und Annahmen: README).
+AD_FILLED = (
+    "OR({TheirStack Datensatz}, {Hiring-Team (TheirStack)} != '', "
+    "LEN({TheirStack Datensatz} & {Hiring-Team (TheirStack)}) > 0)"
+)
+# Fail-closed: Kann Airtable die Prüfung für eine Anzeige nicht auswerten, gilt sie als gefüllt.
+# Ohne diese Klammer ließe Airtable einen Datensatz mit #Error! weg (API-Doku zu filterByFormula).
+ADS_FILTER = (
+    "AND(LEFT({Quell-ID}, 3) = 'ts-', IF(ISERROR(" + AD_FILLED + "), TRUE(), " + AD_FILLED + "))"
+)
+
+
+def test_find_ads_does_not_request_the_content_fields(src: str) -> None:
+    find = _node_block(src, "Find ads")
+    assert "options: { fields: ['Leads'] }" in find
+    lists = re.findall(r"fields:\s*\[([^\]]*)\]", find)
+    assert lists == ["'Leads'"]
+
+
+def test_find_ads_asks_airtable_which_ads_are_filled(src: str) -> None:
+    find = _node_block(src, "Find ads")
+    formula = re.search(r'filterByFormula: "([^"]*)"', find)
+    assert formula is not None
+    assert formula.group(1) == ADS_FILTER
+    assert formula.group(1).count("(") == formula.group(1).count(")")
+    # Ein gefülltes Feld reicht (ODER), und das Anhang-Feld wird nie mit '' oder BLANK() verglichen.
+    assert AD_FILLED.startswith("OR(") and all("{" + f + "}" in AD_FILLED for f in CONTENT_FIELDS)
+    assert not re.search(r"\{TheirStack Datensatz\}\s*(!=|=)", ADS_FILTER)
+    assert "BLANK()" not in ADS_FILTER
+
+
+def test_no_node_reads_the_content_of_the_two_fields(src: str) -> None:
+    # 1. Jeder Such-Node nennt seine Felder (ohne Liste liefert Airtable alle), keiner die zwei
+    #    Inhaltsfelder und keiner die Nachschlagefelder am Lead, die denselben Inhalt zeigen.
+    lists = re.findall(r"options: \{ fields: \[([^\]]*)\] \}", src)
+    assert len(lists) == src.count("operation: 'search'") == 3
+    for names in lists:
+        assert "TheirStack" not in names and "Hiring-Team" not in names
+    assert "downloadFields" not in src
+    # 2. In Code und Ausdrücken stehen die Feldnamen nur dort, wo beide Felder geleert werden:
+    #    als Schlüssel mit leerem Wert. Kein Zugriff wie a['TheirStack Datensatz'].
+    code = "\n".join(
+        extract_js(src, name) for name in ("Plan deletion", "Split ad updates", "Split updates")
+    )
+    assert re.findall(r"'TheirStack Datensatz'(.{0,4})", code) == [": []"]
+    assert re.findall(r"'Hiring-Team \(TheirStack\)'(.{0,4})", code) == [": ''"]
+    assert "['TheirStack" not in code and "['Hiring-Team" not in code
+    assert "TheirStack Datensatz (Anzeige)" not in src and "Hiring-Team (Anzeige)" not in src
+    for line in src.splitlines():
+        if "expr(" in line:
+            assert "TheirStack" not in line and "Hiring-Team" not in line
+    # 3. Beispielausgaben: "Find ads" zeigt nur id und Leads; wo die Feldnamen sonst in einer
+    #    Beispielausgabe stehen, sind die Werte leer.
+    outputs = re.findall(r"^  output: (\[.*\])$", src, flags=re.MULTILINE)
+    assert len(outputs) == src.count("output: [") > 0
+    assert "output: [{ json: { id: 'recTESTAD00000001', Leads: ['recTESTLEAD000001'] } }]" in src
+    for sample in outputs:
+        assert re.findall(r"'TheirStack Datensatz': (\S+)", sample) in ([], ["[],"])
+        assert re.findall(r"'Hiring-Team \(TheirStack\)': (\S+)", sample) in ([], ["''"])
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{}, FICTIONAL_CONTENT, EMPTY_AD],
+    ids=["nur id und Leads", "mit Inhalt", "mit leeren Feldern"],
+)
+def test_plan_needs_only_id_and_leads_of_an_ad(src: str, extra: dict[str, Any]) -> None:
+    # Das Ergebnis hängt nicht davon ab, ob und welcher Inhalt mitkommt: "Plan deletion" liest ihn
+    # nicht. Ohne den Nachzug schlägt "nur id und Leads" fehl (die Anzeige galt dann als leer).
+    leads = [_lead("recOld", **OLD), _lead("recNew", **{"Erstellt am": "2026-11-01T00:00:00.000Z"})]
+    ads = [
+        _ad("recAd1", ["recOld"], **extra),
+        _ad("recAd2", ["recOld", "recKunde"], **extra),
+        _ad("recAd3", ["recNew"], **extra),
+        _ad("recAd4", [], **extra),
+    ]
+    out = _plan(src, leads, ads, loeschfrist_nicht_kunde_monate="6")
+    assert out["ad_updates"] == [{"id": "recAd1", **EMPTY_AD}]
+    counts = [out[k] for k in ("ad_count", "ads_held", "ads_waiting", "ads_without_lead")]
+    assert counts == [1, 1, 1, 1]
+    assert (
+        "Anzeigen mit TheirStack-Daten: 1 fällig, zurückgehalten (weiterer Lead): 1, "
+        "wartend (kein Lead daran fällig): 1, ohne Lead: 1" in out["log"]["Meldung"]
+    )
+    dumped = json.dumps(out, ensure_ascii=False)
+    assert "TEST Person" not in dumped and "attTEST" not in dumped

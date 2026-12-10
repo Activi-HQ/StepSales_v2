@@ -8,6 +8,8 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // #257: Mit dem Lead werden an seiner verknüpften Anzeige `TheirStack Datensatz` (Anhang) und
 // `Hiring-Team (TheirStack)` geleert, zuerst die Anzeige, dann der Lead. Hängt ein weiterer Lead an der
 // Anzeige, der nicht geleert wird, bleibt sie. Anzeigen ohne Lead erfasst diese Regel nicht (#153); der Lauf zählt sie.
+// #257, Nachzug (Entscheidung des Owners vom 2026-12-10, 16:24 Uhr): Der Lauf liest den Inhalt der zwei Felder nicht.
+// „Find ads“ fragt Airtable nur, welche Anzeigen gefüllt sind, und holt `id` und `Leads`.
 // In n8n: uacEgAhxJw4RBGwt (inaktiv, angelegt 2026-12-08).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
@@ -57,15 +59,15 @@ const findAds = node({
     name: 'Find ads',
     executeOnce: true,
     alwaysOutputData: true,
-    notes: 'Nur Anzeigen von TheirStack (Quell-ID beginnt mit ts-): nur sie können Datensatz und Hiring-Team tragen (#257).',
+    notes: 'Fragt Airtable, welche Anzeigen von TheirStack (Quell-ID beginnt mit ts-) Datensatz oder Hiring-Team gefüllt haben, und holt nur id und Leads. Der Inhalt der zwei Felder kommt nicht nach n8n (#257). Kann Airtable die Prüfung für eine Anzeige nicht auswerten, gilt sie als gefüllt.',
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANZEIGEN, returnAll: true,
-      filterByFormula: "LEFT({Quell-ID}, 3) = 'ts-'",
-      options: { fields: ['Leads', 'TheirStack Datensatz', 'Hiring-Team (TheirStack)'] }
+      filterByFormula: "AND(LEFT({Quell-ID}, 3) = 'ts-', IF(ISERROR(OR({TheirStack Datensatz}, {Hiring-Team (TheirStack)} != '', LEN({TheirStack Datensatz} & {Hiring-Team (TheirStack)}) > 0)), TRUE(), OR({TheirStack Datensatz}, {Hiring-Team (TheirStack)} != '', LEN({TheirStack Datensatz} & {Hiring-Team (TheirStack)}) > 0)))",
+      options: { fields: ['Leads'] }
     },
     credentials: AT
   },
-  output: [{ json: { id: 'recTESTAD00000001', Leads: ['recTESTLEAD000001'], 'Hiring-Team (TheirStack)': 'TEST Person – TEST Rolle' } }]
+  output: [{ json: { id: 'recTESTAD00000001', Leads: ['recTESTLEAD000001'] } }]
 });
 
 const plan = node({
@@ -90,8 +92,10 @@ const now = DateTime.now();
 const cutoff = now.minus({ months: months });
 const iso = (v) => { const d = v ? DateTime.fromISO(String(v)) : null; return d && d.isValid ? d : null; };
 // #257: Anzeigen, die Daten von TheirStack tragen (Datensatz als Anhang, Hiring-Team), und die Leads daran.
+// Welche das sind, entscheidet der Filter von „Find ads“ in Airtable. Hier kommen nur id und Leads an;
+// der Inhalt der zwei Felder wird nicht gelesen. Ein leeres Item (nichts gefunden) hat keine id.
 const arr = (v) => (Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]));
-const adsWithData = $('Find ads').all().map((i) => flat(i.json)).filter((a) => a.id && (arr(a['TheirStack Datensatz']).length > 0 || String(a['Hiring-Team (TheirStack)'] || '').trim() !== ''));
+const adsWithData = $('Find ads').all().map((i) => flat(i.json)).filter((a) => a.id);
 const leadsWithAdData = new Set();
 for (const a of adsWithData) for (const l of arr(a['Leads'])) leadsWithAdData.add(l);
 const due = [];
