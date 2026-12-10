@@ -2,7 +2,7 @@
 
 ## Secrets
 
-- Nur in `.env` (ignoriert), LiveKit-Cloud-Secrets oder n8n-Credentials. Nie in Code, Issues, PRs, Chats.
+- Nur in `.env` (ignoriert), LiveKit-Cloud-Secrets, n8n-Credentials oder, für das Dashboard, Cloudflare-Worker-Secrets. Nie in Code, Issues, PRs, Chats. Wo welches liegt: Abschnitt „Sicherheits- und Zugriffsprüfung“.
 - Geleaktes Secret: sofort beim Anbieter rotieren, alten Wert sperren, Issue mit Label `security` anlegen (ohne den Wert).
 
 ## Sicherheitsrelevante Regeln
@@ -54,6 +54,80 @@ Was daraus folgt:
 - **Kein Mensch liest zwingend gegen.** Die Prüfungen finden kaputte Tests, Schlüssel im Code und bekannte Lücken, aber keine fachlichen Fehler. Die Freigaben aus AGENTS.md §4 („bestätige“ des Owners vor Deploy, Aktivieren, Schreiben in Produktions-Airtable) gelten unabhängig davon und werden von GitHub nicht durchgesetzt.
 - **Privat heißt nicht: alles darf hinein.** Keine echten Leads, Telefonnummern, E-Mail-Adressen, Transkripte oder Schlüssel einchecken (AGENTS.md §7). Was einmal eingecheckt war, bleibt in der Historie. Bis zum 2026-12-02 war das Repo öffentlich; was bis dahin darin stand, kann kopiert worden sein.
 - **Der Schutz hängt am Tarif.** Regelsätze wirken in privaten Repos nur mit GitHub Pro, Team oder Enterprise Cloud ([GitHub-Doku](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)). Beobachtet am 2026-12-02: Das Repo war schon privat, das Konto noch nicht auf Pro; von spätestens 16:33 bis vor 16:38 CET war `main` ungeschützt (`protected=false`, Regelsatz nicht abrufbar). In dieser Zeit kam kein Commit auf `main`. Läuft der Tarif aus oder schlägt die Zahlung fehl, fällt der Schutz ohne Hinweis weg. Kontrolle: `gh api repos/dsactivi-2/StepSales_v2/branches/main --jq .protected` muss `true` liefern.
+
+## Sicherheits- und Zugriffsprüfung vom 2026-12-10 (Issue #232)
+
+Geprüft von Claude am 2026-12-10, live gelesen zwischen 15:15 und 15:22 Uhr (Europe/Sarajevo). Nur gelesen: nichts abgestellt, keine Rechte, Tokens oder Einstellungen geändert, kein Webhook aufgerufen, kein Secret-Wert gelesen. Befunde nach Schwere, Vorschläge und Folge-Tickets stehen im Kommentar zu Issue #232; hier steht, was dauerhaft gilt.
+
+Quelltext-Stand: Commit `cb51c8f`. `main` war beim Abschluss schon bei `04634f0`; von dort wurde nur die neue Datei `n8n/workflows/src/lead-quellen-theirstack.ts` nachgelesen (manueller Trigger, kein Webhook). Die fünf Dateien mit Webhook oder Formular sind in beiden Ständen gleich.
+
+### Was geprüft wurde
+
+| Bereich | Wie | Ergebnis in einem Satz |
+| --- | --- | --- |
+| Tokens und Secrets im Repo | am Quelltext gelesen (`.env.example`, `agent/src`, `n8n/workflows/src`, `n8n/workflows/README.md`, `dashboard/`, `docs/runbooks/`); Mustersuche nach Schlüsseln über alle eingecheckten Dateien | kein Secret-Wert gefunden; Namen und Orte in der Tabelle unten |
+| Webhooks und Formular | am Quelltext gelesen, je Eingang ein Test in `agent/tests/test_n8n_webhook_auth.py` | alle fünf Eingänge prüfen, bevor sie etwas lesen oder schreiben; Stripe prüft ohne Signatur (Befund in #232) |
+| n8n | live gelesen: Liste der Credentials (Namen, Typen), Zustand der Workflows, Trigger der Webhook-Workflows, „Inbound“ vollständig | aktiv: Alert, Fehler-Stopp, Inbound, Tagesbericht; alle anderen inaktiv, drei archiviert |
+| Airtable | live gelesen: Rechte des verbundenen Kontos, Rechte-Sets, Automationen der Base | Konto hat Ersteller-Rechte; keine Rechte-Sets, keine Automationen |
+| Cloudflare | live gelesen: Worker `stepsales-dashboard` (Bindings nur mit Namen, Adressen), Access-Anwendung und Regel (ohne Adressen), Rollen der Konto-Mitglieder (ohne Namen) | Worker nur unter `vc.activi.io`, Access davor, Regel mit zwei Adressen; Befund zu den Konto-Mitgliedern in #232 |
+| GitHub | live gelesen: Regelsatz „main schutz“, Sichtbarkeit, zuweisbare Konten | Regelsatz aktiv und unverändert gegenüber dem Abschnitt „Schutz von `main`“ |
+
+### Was nicht geprüft wurde
+
+Dafür gab es in der Sitzung kein Werkzeug, oder der Auftrag hat es nicht erlaubt. Das muss Denis oder Adel im jeweiligen System nachsehen; die Liste je System steht in #232.
+
+- Werte und tatsächliche Rechte aller Tokens (Scopes der Airtable-Tokens, Art des Stripe-Schlüssels, Rechte des n8n-API-Schlüssels, des Apify- und des TheirStack-Schlüssels).
+- Ob derselbe Wert an zwei Stellen liegt (zum Beispiel ein Token in n8n und im Dashboard).
+- Personen mit Zugriff: Airtable-Base (Liste der Mitwirkenden), n8n (Benutzer), LiveKit, Stripe, Telegram-Gruppe, OpenAI, Langfuse, Google-Konto für Gmail und Kalender.
+- GitHub: Mitwirkende, Deploy-Keys, Webhooks, Actions-Secrets, installierte Apps (die Schnittstelle der Sitzung sperrt diese Pfade).
+- LiveKit Cloud: Schlüssel des Projekts, eingetragene Webhooks, Secrets der Agents, SIP-Trunk.
+- Die Zuordnung der Credentials in den inaktiven n8n-Workflows (zuletzt am 2026-12-08 geprüft, siehe `n8n/workflows/README.md`).
+
+### Tokens und Secrets: Name und Ort
+
+Nur Namen und Orte. „Rechte laut Repo“ ist das, was Quelltext und Runbooks verlangen, nicht das, was der Token wirklich darf.
+
+| Zugang | Name | Ort | Zweck | Rechte laut Repo |
+| --- | --- | --- | --- | --- |
+| Airtable (n8n) | Credential „StepSales Airtable“ | n8n | alle Airtable-Nodes aller Workflows, lesen und schreiben | nur Base „StepSales“, `data.records:read`, `data.records:write` |
+| Airtable (Dashboard, lesend) | `AIRTABLE_TOKEN` | Cloudflare-Worker-Secret | Dashboard liest | nur Base „StepSales“, `data.records:read`; eigener Token, nicht der von n8n |
+| Airtable (Dashboard, schreibend) | `AIRTABLE_WRITE_TOKEN` | Cloudflare-Worker-Secret, geplant (PR #294, noch nicht in `main`) | vier Schalter im Dashboard | nur Base „StepSales“, lesen und schreiben; eigener Token |
+| Tools-Webhook | Credential „StepSales Tools Secret“ (Header `X-StepSales-Secret`) und `N8N_TOOLS_WEBHOOK_SECRET` | n8n und LiveKit-Cloud-Secrets der Agents | Agents rufen „Agent-Tools“ und „Inbound“ auf | ein gemeinsamer Wert für beide Webhooks und alle Agent-Deployments |
+| LiveKit (Agents) | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` | LiveKit Cloud (setzt die ersten drei selbst), lokal `.env` | Agent meldet sich an und wählt | LiveKit kennt laut Runbook keine eingeschränkten Schlüssel |
+| LiveKit (n8n) | Credential „StepSales LiveKit (Dispatcher)“, in n8n „StepSales LiveKit“ | n8n | Token für `CreateDispatch` (5 Minuten, ein Raum) und Prüfung der Webhook-Signatur | API-Secret des Projekts |
+| LiveKit (Dashboard) | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Cloudflare-Worker-Secret | Räume auflisten (Token 60 Sekunden, nur `roomList`) | eigener Schlüssel `stepsales-dashboard` |
+| Stripe (n8n) | Credential „StepSales Stripe“, in n8n „StepSales Stripe Test“; für live geplant „StepSales Stripe Live“ | n8n | Kunde, Rechnung, Positionen, Finalisieren, Versand, Event abfragen | aus dem Quelltext: Kunden schreiben, Rechnungen schreiben, Events lesen |
+| Stripe (Dashboard) | `STRIPE_API_KEY` | Cloudflare-Worker-Secret | offene und bezahlte Rechnungen zählen | eingeschränkter Schlüssel, nur „Invoices: Read“ |
+| Stripe-Webhook | kein Secret | – | Echtheit über Abfrage des Events bei Stripe | – |
+| Apify (n8n) | Credential „Apify account“ (im Quelltext von „Lead-Stichprobe“: „StepSales Apify“) | n8n | Abruf der Lead-Quellen | nicht festgelegt |
+| Apify (Dashboard) | `APIFY_TOKEN` | Cloudflare-Worker-Secret | Verbrauch gegen Limit | nicht festgelegt (Runbook: „Personal API token“) |
+| TheirStack | Credential „Theirstack“ (Header `Authorization`) | n8n | Abruf über die Schnittstelle (ADR-0030) | nicht festgelegt |
+| Telegram | Credential „StepSales Alerts (Telegram)“ | n8n | Alert, Tagesbericht, Aufgabe nach Zahlung | Bot-Token; Gruppe aus `Config.telegram_chat_id` |
+| Gmail | Credential „StepSales Gmail“ | n8n | Mails an Kunden und Alarm-Mails | OAuth2; Konto aus `Config.absender_adresse` |
+| Google Kalender | Credential „StepSales Google Calendar“ | n8n (am 2026-12-10 nicht vorhanden) | Termin für den Zweitanruf | OAuth2; Kalender aus `Config.kalender_id` |
+| n8n-Schnittstelle | `N8N_API_KEY` | Cloudflare-Worker-Secret | Dashboard zeigt Workflows und Läufe | nur `workflow:list`, `execution:list`, falls n8n Scopes anbietet |
+| OpenAI | `OPENAI_API_KEY` | LiveKit-Cloud-Secret des Agents, nur bei `STEPSALES_GPTLIVE_BACKEND=openai` | GPT-Live direkt bei OpenAI (ADR-0013) | nicht festgelegt |
+| Langfuse | `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | LiveKit-Cloud-Secrets der Agents | Traces mit Transkripten (ADR-0008) | Schlüsselpaar des Projekts |
+| Cloudflare Access | `TEAM_DOMAIN`, `POLICY_AUD`, `ALLOWED_EMAILS` | Cloudflare-Worker-Secrets | Worker prüft das Access-Token selbst | keine Zugangsdaten, aber nicht öffentlich |
+| GitHub Actions | `GITHUB_TOKEN` | von GitHub je Lauf | gitleaks | `contents: read`, `pull-requests: read` |
+
+### Webhooks und Formular
+
+| Workflow | Pfad | Prüfung | Test in `agent/tests/` |
+| --- | --- | --- | --- |
+| Agent-Tools (`agent-tools.ts`) | `POST /webhook/stepsales-tools` | ja: Header-Auth von n8n mit „StepSales Tools Secret“, danach „Validate request“, sonst 400 | `test_n8n_webhook_auth.py::test_tool_webhooks_require_the_secret_header`, `::test_tool_webhooks_validate_before_any_airtable_node`, `test_n8n_workflows.py::test_validate_request_rejects_bad_contract` |
+| Inbound (`inbound.ts`) | `POST /webhook/stepsales-inbound` | ja: dieselbe Header-Auth, danach „Validate inbound“, sonst 400 | dieselben zwei Tests in `test_n8n_webhook_auth.py`, `test_n8n_inbound.py::test_validate_rejects_bad_requests` |
+| LiveKit-Ereignisse (`livekit-ereignisse.ts`) | `POST /webhook/stepsales-livekit` | ja: JWT von LiveKit (HS256, API-Secret) und SHA-256 des Rohtexts; ohne gültige Signatur passiert nichts, die Antwort ist trotzdem 200 | `test_n8n_webhook_auth.py::test_livekit_signature_node_verifies_with_the_livekit_secret`, `::test_livekit_failed_checks_lead_nowhere`, `::test_livekit_event_without_token_or_hash_is_dropped`, `test_n8n_livekit_ereignisse.py::test_signature_must_match_body_hash` |
+| Zahlung (`zahlung.ts`) | `POST /webhook/stepsales-stripe` | keine Signatur, kein Secret; aus dem Aufruf zählt nur die Event-ID, das Event wird bei Stripe abgefragt, sonst 400 | `test_n8n_webhook_auth.py::test_stripe_webhook_trusts_nothing_but_the_event_id`, `::test_stripe_webhook_rejects_before_any_booking`, `::test_stripe_event_id_cannot_change_the_request_to_stripe`, `test_n8n_zahlung.py::test_event_rejected` |
+| Nach Zahlung (`nach-zahlung.ts`) | Formular `/form/stepsales-angaben?token=…` | ja: Token aus der Mail (16 Zufallsbytes), sonst Seite „Link ungültig“ | `test_n8n_webhook_auth.py::test_form_opens_only_with_the_exact_token`, `::test_form_never_falls_back_to_another_submission`, `test_n8n_nach_zahlung.py::test_form_rejects_bad_links` |
+
+Die Tests lesen den Quelltext. Ob n8n einen Aufruf ohne Secret wirklich ablehnt, zeigt nur ein Aufruf gegen den Webhook; der gehört zur Aktivierung (für „Inbound“ am 2026-12-04 gemacht, siehe `docs/runbooks/inbound.md`).
+
+**Neuer Webhook oder neues Formular:** `test_n8n_webhook_auth.py::test_every_public_entry_is_listed` schlägt fehl, bis der Eingang dort eingetragen ist. Zuerst festlegen, wie er die Echtheit prüft, dann eintragen, einen Test ergänzen und die Tabelle oben nachziehen.
+
+### Wiederholen
+
+Vor dem ersten echten Anruf und nach jeder Änderung an Zugängen: Regelsatz (`gh api repos/dsactivi-2/StepSales_v2/rulesets`), Liste der n8n-Credentials und der aktiven Workflows, Bindings des Workers, Access-Regel, Konto-Mitglieder bei Cloudflare, dazu die Punkte aus „Was nicht geprüft wurde“.
 
 ## Personendaten
 

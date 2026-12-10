@@ -138,7 +138,7 @@ Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uh
 
 25. **Quelle bleibt das Portal:** Bei Anzeigen von TheirStack steht in `Stellenanzeigen.Quelle` und `Quell-Läufe.Quelle` das Portal, auf dem die Anzeige gefunden wurde. TheirStack steht nur in `Quell-Läufe.Provider`. `Quell-ID` beginnt mit `ts-`.
 26. **`hiring_team` ist kein Kontakt:** `Hiring-Team (TheirStack)` und der Datensatz-Anhang gehen nie in `Kontakt Name`, `Kontakt Telefon`, `Leads.Ansprechpartner` oder in die Daten für die Agentin. Telefon und Ansprechpartner kommen nur aus dem Anzeigentext (ADR-0014 F1).
-27. **Löschen:** Wer den Anzeigentext einer Anzeige leert, leert auch `TheirStack Datensatz` und `Hiring-Team (TheirStack)`. Die Löschregel muss das können, bevor echte TheirStack-Daten geladen werden (#257).
+27. **Löschen:** Wer den Anzeigentext einer Anzeige leert, leert auch `TheirStack Datensatz` und `Hiring-Team (TheirStack)`. Die Löschregel muss das können, bevor echte TheirStack-Daten geladen werden (#257). Stand #257 (Quelltext, 2026-12-10): „Löschfrist Leads“ leert beide Felder an der Anzeige, die mit dem geleerten Lead verknüpft ist. Eine Regel, die den Anzeigentext leert, gibt es noch nicht (#153); Anzeigen ohne Lead behalten beide Felder bis dahin.
 28. **Domain von TheirStack:** `Website-Domain Quelle` = `theirstack` zählt für den Firmen-Abgleich wie `website` (Entscheidung des Owners vom 2026-12-09). Regel 20 gilt weiter für `email`.
 
 ## Leads in der Prüfung: Entscheidung eines Menschen (ADR-0029 Punkte 4 bis 7, Issue #288)

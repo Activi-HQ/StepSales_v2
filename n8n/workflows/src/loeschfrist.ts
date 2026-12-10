@@ -5,11 +5,15 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // Sicher im Standard: `loeschung_aktiv` leer/false → nur zählen und ins Fehler-Log schreiben, nichts ändern.
 // Leert nur Personendaten am Lead; die Firma bleibt. DNC-Leads behalten die Telefonnummer, damit die Sperre
 // das Löschen überlebt. Anzeigentext und Kontakt in `Stellenanzeigen` regelt #153.
+// #257: Mit dem Lead werden an seiner verknüpften Anzeige `TheirStack Datensatz` (Anhang) und
+// `Hiring-Team (TheirStack)` geleert, zuerst die Anzeige, dann der Lead. Hängt ein weiterer Lead an der
+// Anzeige, der nicht geleert wird, bleibt sie. Anzeigen ohne Lead erfasst diese Regel nicht (#153); der Lauf zählt sie.
 // In n8n: uacEgAhxJw4RBGwt (inaktiv, angelegt 2026-12-08).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
+const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const COND = { caseSensitive: true, leftValue: '', typeValidation: 'strict' };
@@ -46,6 +50,24 @@ const findLeads = node({
   output: [{ json: { id: 'recTESTLEAD000001', Status: 'closed_lost', 'Erstellt am': '2020-01-01T00:00:00.000Z' } }]
 });
 
+const findAds = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find ads',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Nur Anzeigen von TheirStack (Quell-ID beginnt mit ts-): nur sie können Datensatz und Hiring-Team tragen (#257).',
+    parameters: {
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANZEIGEN, returnAll: true,
+      filterByFormula: "LEFT({Quell-ID}, 3) = 'ts-'",
+      options: { fields: ['Leads', 'TheirStack Datensatz', 'Hiring-Team (TheirStack)'] }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTAD00000001', Leads: ['recTESTLEAD000001'], 'Hiring-Team (TheirStack)': 'TEST Person – TEST Rolle' } }]
+});
+
 const plan = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -67,7 +89,14 @@ const KEEP = ['verbally_closed', 'payment_pending', 'paid', 'onboarding_pending'
 const now = DateTime.now();
 const cutoff = now.minus({ months: months });
 const iso = (v) => { const d = v ? DateTime.fromISO(String(v)) : null; return d && d.isValid ? d : null; };
+// #257: Anzeigen, die Daten von TheirStack tragen (Datensatz als Anhang, Hiring-Team), und die Leads daran.
+const arr = (v) => (Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]));
+const adsWithData = $('Find ads').all().map((i) => flat(i.json)).filter((a) => a.id && (arr(a['TheirStack Datensatz']).length > 0 || String(a['Hiring-Team (TheirStack)'] || '').trim() !== ''));
+const leadsWithAdData = new Set();
+for (const a of adsWithData) for (const l of arr(a['Leads'])) leadsWithAdData.add(l);
 const due = [];
+// DNC-Leads, die sonst schon geleert sind und deren Anzeige noch TheirStack-Daten trägt (#257).
+const dncWithAd = [];
 let skipped = 0;
 for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   if (!r.id || KEEP.includes(r['Status'])) { skipped++; continue; }
@@ -78,13 +107,41 @@ for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   const start = from === 'import' ? created : (last && created ? (last > created ? last : created) : (last || created));
   if (!start || start > cutoff) continue;
   const dnc = r['DNC'] === true || r['Status'] === 'dnc';
-  // DNC ohne weitere Personendaten ist schon geleert: nicht jede Nacht erneut zählen.
   const rest = ['Ansprechpartner', 'Rolle', 'E-Mail', 'Notizen Team', 'Rechnungsempfänger'].some((k) => String(r[k] || '').trim() !== '');
-  if (dnc && !rest) continue;
   const fields = { id: r.id, 'Ansprechpartner': '', 'Rolle': '', 'E-Mail': '', 'Notizen Team': '', 'Rechnungsempfänger': '', 'Rechnung Straße': '', 'Rechnung PLZ': '', 'Rechnung Ort': '', 'Wählbar': false };
   // DNC: Nummer bleibt, sonst würde die Firma beim nächsten Import wieder angerufen.
   if (!dnc) fields['Telefon'] = '';
-  due.push({ fields: fields, test: r['Testdaten'] === true });
+  const entry = { fields: fields, test: r['Testdaten'] === true };
+  // DNC ohne weitere Personendaten ist schon geleert: nicht jede Nacht erneut zählen.
+  // Ausnahme: Seine Anzeige trägt noch TheirStack-Daten und kann geleert werden (unten entschieden).
+  if (dnc && !rest) { if (leadsWithAdData.has(r.id)) dncWithAd.push(entry); continue; }
+  due.push(entry);
+}
+// Eine Anzeige kann geleert werden, wenn jeder Lead daran in diesem Lauf geleert wird. Ein sonst
+// geleerter DNC-Lead zählt nur dann als fällig, wenn dadurch eine seiner Anzeigen geleert werden kann;
+// sonst stünde er jede Nacht in der Zählung, ohne dass sich etwas ändert.
+const sure = new Set(due.map((d) => d.fields.id));
+const maybe = new Set(dncWithAd.map((d) => d.fields.id));
+const pulled = new Set();
+for (const a of adsWithData) {
+  const leads = arr(a['Leads']);
+  if (leads.length && leads.every((l) => sure.has(l) || maybe.has(l))) leads.forEach((l) => { if (maybe.has(l)) pulled.add(l); });
+}
+dncWithAd.forEach((d) => { if (pulled.has(d.fields.id)) due.push(d); });
+const dueIds = new Set(due.map((d) => d.fields.id));
+const adUpdates = [];
+let adsHeld = 0;
+let adsWaiting = 0;
+let adsNoLead = 0;
+for (const a of adsWithData) {
+  const leads = arr(a['Leads']);
+  // Ohne Lead greift diese Regel nicht (Fristen je Anzeige: #153). Gezählt, damit es sichtbar bleibt.
+  if (!leads.length) { adsNoLead++; continue; }
+  if (leads.every((l) => dueIds.has(l))) { adUpdates.push({ id: a.id, 'TheirStack Datensatz': [], 'Hiring-Team (TheirStack)': '' }); continue; }
+  // Ein Lead daran wird geleert, ein anderer nicht (Kunde, reserviert, Frist läuft noch): Anzeige bleibt.
+  if (leads.some((l) => dueIds.has(l))) { adsHeld++; continue; }
+  // Kein Lead daran ist fällig oder steht im Lauf (Frist läuft noch, Kunde, schon geleert): bleibt, wird gezählt.
+  adsWaiting++;
 }
 const label = months + ' Monate ab ' + (from === 'import' ? 'Import' : 'letztem Kontakt');
 return [{ json: {
@@ -94,19 +151,24 @@ return [{ json: {
   count: due.length,
   skipped: skipped,
   updates: due.map((d) => d.fields),
+  ad_count: adUpdates.length,
+  ads_held: adsHeld,
+  ads_waiting: adsWaiting,
+  ads_without_lead: adsNoLead,
+  ad_updates: adUpdates,
   log: {
     'Kurztext': 'Löschfrist Leads · ' + now.setZone('Europe/Berlin').toISODate(),
     'Zeit': now.toUTC().toISO(),
     'Stufe': 'info',
     'Quelle': 'n8n',
     'Workflow': 'StepSales – Löschfrist Leads',
-    'Meldung': (active ? 'Personendaten geleert: ' : 'Probelauf (loeschung_aktiv nicht true), fällig wären: ') + due.length + ' Leads (' + due.filter((d) => d.test).length + ' Test). Frist ' + label + '. Übersprungen (Kunde/reserviert): ' + skipped + '.',
+    'Meldung': (active ? 'Personendaten geleert: ' : 'Probelauf (loeschung_aktiv nicht true), fällig wären: ') + due.length + ' Leads (' + due.filter((d) => d.test).length + ' Test). Frist ' + label + '. Übersprungen (Kunde/reserviert): ' + skipped + '. Anzeigen mit TheirStack-Daten: ' + adUpdates.length + (active ? ' zu leeren' : ' fällig') + ', zurückgehalten (weiterer Lead): ' + adsHeld + ', wartend (kein Lead daran fällig): ' + adsWaiting + ', ohne Lead: ' + adsNoLead + ' (nicht von dieser Regel erfasst, #153).',
     'Testdaten': false,
   },
 } }];`
     }
   },
-  output: [{ json: { active: false, months: 60, from: 'letzter_kontakt', count: 0, skipped: 0, updates: [], log: { Kurztext: 'Löschfrist Leads · 2026-12-08', Stufe: 'info' } } }]
+  output: [{ json: { active: false, months: 60, from: 'letzter_kontakt', count: 0, skipped: 0, updates: [], ad_count: 0, ads_held: 0, ads_waiting: 0, ads_without_lead: 0, ad_updates: [], log: { Kurztext: 'Löschfrist Leads · 2026-12-08', Stufe: 'info' } } }]
 });
 
 const logRun = node({
@@ -136,6 +198,34 @@ const isActive = ifElse({
   config: { name: 'Deletion active?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Plan deletion').first().json.active && $('Plan deletion').first().json.count > 0 }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
 });
 
+const splitAds = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Split ad updates',
+    alwaysOutputData: true,
+    parameters: { mode: 'runOnceForAllItems', jsCode: `return ($('Plan deletion').first().json.ad_updates || []).map((u) => ({ json: u }));` }
+  },
+  output: [{ json: { id: 'recTESTAD00000001', 'TheirStack Datensatz': [], 'Hiring-Team (TheirStack)': '' } }]
+});
+
+const hasAds = ifElse({
+  version: 2.2,
+  config: { name: 'Ad data to clear?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ !!$json.id }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+});
+
+const updateAds = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Clear ad data',
+    notes: 'Leert an der Anzeige nur TheirStack Datensatz und Hiring-Team (#257). Ein Fehler hier stoppt den Lauf vor den Leads; sie bleiben fällig.',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANZEIGEN, columns: ID_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTAD00000001' } }]
+});
+
 const split = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -157,9 +247,20 @@ const updateLeads = node({
   output: [{ json: { id: 'recTESTLEAD000001' } }]
 });
 
-const note = sticky('## Löschfrist Leads (#154)\nNachts: Leads ohne Zahlung und ohne Abschluss, deren Frist abgelaufen ist → Personendaten leeren (Firma bleibt, DNC behält Telefon).\nConfig: loeschfrist_nicht_kunde_monate (Standard 60), loeschfrist_nicht_kunde_ab (letzter_kontakt | import), loeschung_aktiv (nur „true“ ändert Daten).\nJeder Lauf schreibt eine Zeile ins Fehler-Log (Stufe info).', [nightly, loadConfig, findLeads, plan], { color: 4 });
+const note = sticky('## Löschfrist Leads (#154)\nNachts: Leads ohne Zahlung und ohne Abschluss, deren Frist abgelaufen ist → Personendaten leeren (Firma bleibt, DNC behält Telefon). Vorher an der verknüpften Anzeige TheirStack-Datensatz und Hiring-Team leeren (#257); Anzeigen ohne Lead bleiben (#153) und werden gezählt.\nConfig: loeschfrist_nicht_kunde_monate (Standard 60), loeschfrist_nicht_kunde_ab (letzter_kontakt | import), loeschung_aktiv (nur „true“ ändert Daten).\nJeder Lauf schreibt eine Zeile ins Fehler-Log (Stufe info).', [nightly, loadConfig, findLeads, findAds, plan], { color: 4 });
 
 export default workflow('stepsales-loeschfrist', 'StepSales – Löschfrist Leads')
   .add(nightly)
-  .to(loadConfig.to(findLeads.to(plan.to(logRun.to(isActive.onTrue(split.to(updateLeads)))))))
+  .to(loadConfig)
+  .to(findLeads)
+  .to(findAds)
+  .to(plan)
+  .to(logRun)
+  .to(isActive.onTrue(splitAds))
+  .add(splitAds)
+  .to(hasAds.onTrue(updateAds).onFalse(split))
+  .add(updateAds)
+  .to(split)
+  .add(split)
+  .to(updateLeads)
   .add(note);
