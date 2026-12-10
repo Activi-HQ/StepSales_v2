@@ -234,8 +234,8 @@ export interface CampaignExtra {
   fetchedAt: string;
   calls: CampaignCall[];
   actions: Action[];
-  /** Quell-Läufe für Kosten je Lead und Budget (#233); nur die Kostenfelder. */
-  runs: CostRun[];
+  /** Quell-Läufe für Kosten je Lead und Budget (#233); nur die Kostenfelder. null = nicht lesbar (Lesefehler). */
+  runs: CostRun[] | null;
   truncated: string[];
 }
 

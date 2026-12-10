@@ -1530,3 +1530,11 @@ def test_stripe_needs_both_prices_and_missing_values_mark_lower_bound(src: str) 
     )
     assert "Stripe: 15,00 € von 100,00 € (15 %) · unvollständig" in text
     assert "Apify: 2,00 USD von 19,00 USD (10 %) · unvollständig" in text
+
+
+def test_month_queries_include_the_first_instant_of_the_month(src: str) -> None:
+    # Untergrenze einschließlich: ein Datensatz genau um 00:00 Uhr am Monatsersten zählt mit.
+    for field in ("Start", "Gestartet", "Bezahlt am"):
+        lower = "NOT(IS_BEFORE({%s}, DATETIME_PARSE('{{ $('Budget window').first().json.from }}')))"
+        assert lower % field in src
+    assert "IS_AFTER({Start}, DATETIME_PARSE('{{ $('Budget window')" not in src

@@ -201,6 +201,7 @@ const findPlaceholders = node({
 });
 
 // ---- #233: Kosten und Monatsbudget. Monat des letzten Berichtstags (Europe/Berlin), bis zum Ende des Zeitraums. ----
+// Untergrenze einschließlich (NOT(IS_BEFORE(...))): ein Datensatz genau um 00:00 Uhr am Monatsersten zählt mit.
 const budgetWindow = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -223,7 +224,7 @@ const findMonthCalls = node({
   config: {
     name: 'Find month calls', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
     notes: '#233: alle Anrufe des Monats bis zum Ende des Zeitraums, nur Start und Dauer (auch Testdaten: Kosten entstehen auch im Test). Ein Lesefehler bricht den Bericht nicht ab.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("AND(IS_AFTER({Start}, DATETIME_PARSE('{{ $('Budget window').first().json.from }}')), IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Budget window').first().json.to }}')))"), options: { fields: ['Start', 'Dauer Sek'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("AND(NOT(IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Budget window').first().json.from }}'))), IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Budget window').first().json.to }}')))"), options: { fields: ['Start', 'Dauer Sek'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCALL0000000001', 'Start': '2026-12-01T09:00:00.000Z', 'Dauer Sek': 120 } }]
@@ -235,7 +236,7 @@ const findMonthRuns = node({
   config: {
     name: 'Find month runs', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
     notes: '#233: Quell-Läufe des Monats, nur Kostenfelder (Kosten USD = Apify, Credits verbraucht = TheirStack, gemessen).',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_RUNS, returnAll: true, filterByFormula: expr("AND(IS_AFTER({Gestartet}, DATETIME_PARSE('{{ $('Budget window').first().json.from }}')), IS_BEFORE({Gestartet}, DATETIME_PARSE('{{ $('Budget window').first().json.to }}')))"), options: { fields: ['Provider', 'Gestartet', 'Kosten USD', 'Credits verbraucht'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_RUNS, returnAll: true, filterByFormula: expr("AND(NOT(IS_BEFORE({Gestartet}, DATETIME_PARSE('{{ $('Budget window').first().json.from }}'))), IS_BEFORE({Gestartet}, DATETIME_PARSE('{{ $('Budget window').first().json.to }}')))"), options: { fields: ['Provider', 'Gestartet', 'Kosten USD', 'Credits verbraucht'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recRUN00000000001', 'Provider': 'theirstack', 'Credits verbraucht': 134 } }]
@@ -247,7 +248,7 @@ const findMonthPayments = node({
   config: {
     name: 'Find month payments', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
     notes: '#233: bezahlte Zahlungen des Monats für die Stripe-Gebühr (gerechnet aus Config.kosten_stripe_*).',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: true, filterByFormula: expr("AND({Status}='paid', IS_AFTER({Bezahlt am}, DATETIME_PARSE('{{ $('Budget window').first().json.from }}')), IS_BEFORE({Bezahlt am}, DATETIME_PARSE('{{ $('Budget window').first().json.to }}')))"), options: { fields: ['Betrag erhalten', 'Bezahlt am'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: true, filterByFormula: expr("AND({Status}='paid', NOT(IS_BEFORE({Bezahlt am}, DATETIME_PARSE('{{ $('Budget window').first().json.from }}'))), IS_BEFORE({Bezahlt am}, DATETIME_PARSE('{{ $('Budget window').first().json.to }}')))"), options: { fields: ['Betrag erhalten', 'Bezahlt am'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recPAY00000000001', 'Betrag erhalten': 990 } }]

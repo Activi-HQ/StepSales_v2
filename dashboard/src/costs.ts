@@ -182,7 +182,8 @@ export function budgetLevel(used: number | null, budget: number | null, threshol
 export interface BudgetInput {
   config: Record<string, string>;
   calls: Pick<CampaignCall, 'start' | 'durationSec'>[];
-  runs: Pick<SourceRun, 'provider' | 'started' | 'costUsd' | 'creditsUsed'>[];
+  /** null = Quell-Läufe nicht lesbar: Apify und TheirStack ohne Wert. */
+  runs: Pick<SourceRun, 'provider' | 'started' | 'costUsd' | 'creditsUsed'>[] | null;
   payments: Pick<Payment, 'status' | 'received' | 'hasReceived' | 'paidAt'>[];
   now: Date;
   timezone: string;
@@ -203,7 +204,7 @@ export function buildBudget(input: BudgetInput): Budget {
   };
   const rates = ratesOf(input.config);
   const calls = callCosts(input.calls.filter((c) => inMonth(c.start)), rates);
-  const runs = input.runs.filter((r) => inMonth(r.started));
+  const runs = (input.runs ?? []).filter((r) => inMonth(r.started));
   const paid = input.payments.filter((p) => p.status === 'paid' && inMonth(p.paidAt));
   // Beide Stripe-Preise müssen eingetragen sein (auch 0 ist ein Wert); einer allein ergibt keine Zahl.
   const stripe = rates.stripePercent === null || rates.stripeFix === null
@@ -222,8 +223,8 @@ export function buildBudget(input: BudgetInput): Budget {
     livekit: calls.livekitUsd,
     telephony: calls.telephonyUsd,
     openai: calls.openaiUsd,
-    apify: runTotal(apifyValues),
-    theirstack: runTotal(creditValues),
+    apify: input.runs === null ? null : runTotal(apifyValues),
+    theirstack: input.runs === null ? null : runTotal(creditValues),
     stripe,
   };
   const thresholds = parseThresholds(input.config[THRESHOLD_KEY]);

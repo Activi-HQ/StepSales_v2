@@ -163,3 +163,9 @@ test('Budget: Stripe nur mit beiden Preisen; Zahlung ohne Betrag und Lauf ohne K
   assert.deepEqual([by.apify.used, by.apify.incomplete], [2, true]);
   assert.equal(by.theirstack.incomplete, false);
 });
+
+test('Budget: Quell-Läufe nicht lesbar = Apify und TheirStack ohne Wert, nicht 0', () => {
+  const b = buildBudget({ config: { [BUDGET_KEYS.apify]: '19', [BUDGET_KEYS.theirstack]: '200' }, calls: [], runs: null, payments: [], now: NOW, timezone: TZ, partial: false });
+  const by = Object.fromEntries(b.items.map((i) => [i.provider, i]));
+  assert.deepEqual([by.apify.used, by.apify.level, by.theirstack.used, by.theirstack.level], [null, 'no_value', null, 'no_value']);
+});

@@ -398,17 +398,26 @@ export async function loadCampaignExtra(client: Client, now: Date): Promise<Camp
   });
   if (actions.truncated) truncated.push('Aktionen');
   // #233: Kosten je Lead und Budget. Nur die Kostenfelder, neueste zuerst; gekürzt = Summen sind Untergrenzen.
-  const runs = await client.list(TABLES.runs, COST_RUNS_LABEL, {
-    fields: ['Provider', 'Gestartet', 'Kosten USD', 'Credits verbraucht', 'Kampagne', 'Testdaten'],
-    sort: [{ field: 'Gestartet', direction: 'desc' }],
-    maxPages: MAX_PAGES.costRuns,
-  });
-  if (runs.truncated) truncated.push(COST_RUNS_LABEL);
+  // Ein Lesefehler hier hält Kampagnen-Seite und Lead-Historie nicht auf: runs = null, die Kostenzahlen fehlen dann.
+  // Es ist die letzte Anfrage dieser Funktion; nach ihr folgt keine weitere, auch nicht nach einem 429.
+  let runs: CostRun[] | null = null;
+  try {
+    const result = await client.list(TABLES.runs, COST_RUNS_LABEL, {
+      fields: ['Provider', 'Gestartet', 'Kosten USD', 'Credits verbraucht', 'Kampagne', 'Testdaten'],
+      sort: [{ field: 'Gestartet', direction: 'desc' }],
+      maxPages: MAX_PAGES.costRuns,
+    });
+    if (result.truncated) truncated.push(COST_RUNS_LABEL);
+    runs = result.records.map(toCostRun);
+  } catch (error) {
+    if (!(error instanceof AirtableError)) throw error;
+    console.log(JSON.stringify({ message: 'airtable_cost_runs', ok: false, status: error.status }));
+  }
   return {
     fetchedAt: now.toISOString(),
     calls: calls.records.map(toCampaignCall),
     actions: actions.records.map(toAction),
-    runs: runs.records.map(toCostRun),
+    runs,
     truncated,
   };
 }

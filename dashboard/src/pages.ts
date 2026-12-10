@@ -129,7 +129,7 @@ export function buildCampaigns(raw: Raw, extra: CampaignExtra, now: Date, scope:
   const actions = group(extra.actions, (a) => campaignOf(a.campaign));
   // #233: Kosten je Anruf (Dauer × Preise aus Config) und je Lead (Quell-Läufe der Kampagne / ihre Leads).
   const rates = ratesOf(raw.config);
-  const runs = group(byScope(extra.runs, scope), (r) => campaignOf(r.campaign));
+  const runs = group(byScope(extra.runs ?? [], scope), (r) => campaignOf(r.campaign));
 
   const numbers = (id: string) => {
     const own = calls.get(id) ?? [];
@@ -139,7 +139,8 @@ export function buildCampaigns(raw: Raw, extra: CampaignExtra, now: Date, scope:
       calls: callStats(own, nowMs, stuckAfterMs),
       callsToday: own.filter((c) => isToday(c.start)).length,
       ...moneyStats(offers.get(id) ?? [], payments.get(id) ?? []),
-      costs: { calls: callCosts(own, rates), leads: leadCosts(runs.get(id) ?? [], leadCount) },
+      // Quell-Läufe nicht lesbar: keine Lead-Kosten statt scheinbar keiner Läufe.
+      costs: { calls: callCosts(own, rates), leads: leadCosts(extra.runs === null ? [] : runs.get(id) ?? [], leadCount) },
     };
   };
 
