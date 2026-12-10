@@ -74,7 +74,10 @@ def test_broken_positions_fall_back_to_package(src: str) -> None:
 
 
 # --- #231: Abstände je Kampagne ---------------------------------------------------------------
-# NOW ist der 2026-12-08, das Angebot ging am 2026-12-01 raus: 7 Tage. Global gilt 2,4,7.
+# Der Planer zählt Kalendertage in Config.timezone (hier der Standard Europe/Berlin), nicht Stunden:
+# NOW ist der 2026-12-08, 10:00 Uhr; das Angebot ging am 2026-12-01 um 10:00 Uhr UTC raus, also um
+# 11:00 Uhr Berliner Zeit. Zwischen den Zeitstempeln liegen 6 Tage und 23 Stunden, gerechnet werden
+# 7 Tage (Tagesanfang 08.12. minus Tagesanfang 01.12.). Global gilt 2,4,7.
 
 CAMP = "recKAMPTEST00001"
 GAP_FIELD = "Follow-up Abstände Tage"
@@ -104,6 +107,44 @@ def test_campaign_gaps_replace_global_gaps(src: str) -> None:
         _plan(src, {"Paket": ["recP"]}, lead=lead, campaigns=early, sent_stages=("fu1", "fu2"))
         == []
     )
+
+
+@pytest.mark.parametrize(
+    ("gaps", "sent", "due"),
+    [
+        ("7,20,30", (), ["fu1"]),  # erste Stufe: Abstand genau erreicht
+        ("8,20,30", (), []),  # ein Tag zu früh
+        ("1,7,30", ("fu1",), ["fu2"]),  # zweite Stufe genau erreicht
+        ("1,8,30", ("fu1",), []),
+        ("1,2,7", ("fu1", "fu2"), ["fu3"]),  # dritte Stufe genau erreicht
+        ("1,2,8", ("fu1", "fu2"), []),
+    ],
+)
+def test_campaign_gap_boundary_is_inclusive(
+    src: str, gaps: str, sent: tuple[str, ...], due: list[str]
+) -> None:
+    """7 Tage seit dem Versand: fällig bei Abstand 7, nicht fällig bei Abstand 8 (je Stufe)."""
+    camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: gaps}]
+    out = _plan(
+        src, {"Paket": ["recP"]}, lead={"Kampagne": [CAMP]}, campaigns=camp, sent_stages=sent
+    )
+    assert _stages(out) == due
+
+
+@pytest.mark.parametrize(
+    ("sent_at", "due"),
+    [
+        ("2026-12-01T22:30:00.000Z", ["fu1"]),  # 23:30 Uhr in Berlin, noch der 01.12.: 7 Tage
+        ("2026-12-01T23:30:00.000Z", []),  # 00:30 Uhr in Berlin, schon der 02.12.: 6 Tage
+    ],
+)
+def test_campaign_gap_counts_calendar_days_in_config_timezone(
+    src: str, sent_at: str, due: list[str]
+) -> None:
+    camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: "7,20,30"}]
+    offer = {"Paket": ["recP"], "Gesendet am": sent_at}
+    out = _plan(src, offer, lead={"Kampagne": [CAMP]}, campaigns=camp)
+    assert _stages(out) == due
 
 
 def test_campaign_gaps_only_for_leads_of_that_campaign(src: str) -> None:
