@@ -10,6 +10,8 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // Anzeige, der nicht geleert wird, bleibt sie. Anzeigen ohne Lead erfasst diese Regel nicht (#153); der Lauf zählt sie.
 // #257, Nachzug (Entscheidung des Owners vom 2026-12-10, 16:24 Uhr): Der Lauf liest den Inhalt der zwei Felder nicht.
 // „Find ads“ fragt Airtable nur, welche Anzeigen gefüllt sind, und holt `id` und `Leads`.
+// #288: Geleert wird auch `Prüfung Notiz` (freier Text der Prüfung, kann Personendaten enthalten). Ein Lead, der nur
+// noch diese Notiz trägt, zählt deshalb als fällig. Entscheidung, Zeitpunkt und Gründe der Prüfung bleiben stehen.
 // In n8n: uacEgAhxJw4RBGwt (inaktiv, angelegt 2026-12-08).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };

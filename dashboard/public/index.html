@@ -225,6 +225,24 @@
       </div>
     </section>
     <section class="grid-2" id="camp-cards"></section>
+    <section class="card">
+      <h2 data-i18n="budget.title">Kosten und Budget im Monat</h2>
+      <p class="card-sub" id="budget-sub"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="budget.col.provider">Anbieter</th>
+            <th class="num" data-i18n="budget.col.used">Verbrauch</th>
+            <th class="num" data-i18n="budget.col.budget">Budget</th>
+            <th class="num" data-i18n="budget.col.percent">Anteil</th>
+            <th data-i18n="budget.col.level">Stufe</th>
+            <th data-i18n="budget.col.source">Quelle</th>
+          </tr></thead>
+          <tbody id="budget-rows"></tbody>
+        </table>
+      </div>
+      <p class="note" data-i18n="budget.note">Gemessen: steht so in Airtable (Quell-Läufe). Gerechnet: Gesprächsdauer × Preis je Minute aus Config, Stripe-Gebühr aus Config × bezahlte Zahlungen. Ohne Preis oder Budget in Config steht ein Strich. Das Budget zählt alle Daten, auch Testdaten.</p>
+    </section>
     <p class="page-note" data-i18n="camp.note">Anrufe, Angebote und Zahlungen zählen über die ganze Laufzeit. Eine Zahlung gehört zur Kampagne ihres Angebots. Das Tageslimit zählt alle Anrufe des Tages, auch Testdaten. Ob eine Kampagne einen gültigen Leitfaden hat, prüft nur der Dispatcher.</p>
   </main>
 
