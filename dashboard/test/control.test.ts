@@ -43,6 +43,13 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
     }
     if (method === 'PATCH') {
       if (over.failPatch) return new Response('{}', { status: over.failPatch });
+      // Gespeicherten Stand nachführen, damit erneutes Lesen den neuen Wert sieht.
+      for (const r of body.records) {
+        const row = config.find((c) => c.id === r.id);
+        if (row) Object.assign(row.fields, r.fields);
+        const rec = records[`${path}/${r.id}`];
+        if (rec) Object.assign(rec.fields, r.fields);
+      }
       return new Response(JSON.stringify({ records: body.records }));
     }
     if (method === 'POST' && path === TABLES.errors) {
@@ -275,4 +282,11 @@ test('Auswahl: nach einem 429 wird Airtable 35 s nicht gefragt', async () => {
   assert.equal((await ask()).status, 502);
   assert.equal((await ask()).status, 503);
   assert.equal(n, 1);
+});
+
+test('Rücknahme nur, wenn noch der eigene Wert steht; Rohwert wird zurückgeschrieben', async () => {
+  const w = world({ failLog: true, config: [['dial_enabled', ''], ['max_parallel_calls', '1'], ['max_parallel_hard_limit', '3']] });
+  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
+  assert.equal((await response.json()).code, 'log_failed_reverted');
+  assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['true', '']);
 });

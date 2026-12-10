@@ -131,6 +131,8 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
   let fields: Record<string, unknown>;
   let oldValue: unknown;
   let label: string;
+  /** Rohwert vor der Änderung, für die Rücknahme. */
+  let rawOld: unknown;
   try {
     if (req.action === 'dial_enabled' || req.action === 'max_parallel_calls') {
       const rows = await w.configRows(['dial_enabled', 'max_parallel_calls', 'max_parallel_hard_limit']);
@@ -141,6 +143,7 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       label = `Config.${req.action}`;
       if (req.action === 'dial_enabled') {
         oldValue = row.value === 'true';
+        rawOld = row.value;
         fields = { Wert: String(req.value) };
         // Ausschalten wird immer geschrieben: ein gleichzeitiges Einschalten darf ein Ausschalten nicht verschlucken.
         if (oldValue === req.value && req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
@@ -151,6 +154,7 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
         const limit = hardLimitOf(hard.value);
         if (req.value > limit) return fail(422, 'over_hard_limit');
         oldValue = /^\d+$/.test(row.value) ? Number(row.value) : row.value;
+        rawOld = row.value;
         fields = { Wert: String(req.value) };
         if (oldValue === req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
       }
@@ -159,6 +163,7 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       id = req.id;
       const rec = await w.get(table, id);
       oldValue = rec.fields['Status'] ?? '';
+      rawOld = oldValue;
       label = `Kampagnen.Status (${String(rec.fields['Kampagnen-ID'] ?? rec.fields['Kampagne'] ?? id)})`;
       if (oldValue === req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
       // Nur pausieren und fortsetzen; Entwurf, Test und Beendet bleiben in Airtable.
@@ -170,6 +175,7 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       id = req.id;
       const rec = await w.get(table, id);
       oldValue = rec.fields['Scraping aktiv'] === true;
+      rawOld = oldValue;
       label = `Lead-Regeln.Scraping aktiv (${String(rec.fields['Regel'] ?? id)})`;
       if (oldValue === req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
       if (req.value && rec.fields['Aktiv'] !== true) return fail(409, 'rule_inactive');
@@ -206,8 +212,14 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
   } catch {
     // Ohne Protokoll keine Änderung: zurücknehmen. Ausnahme: Ausschalten des Wählbetriebs bleibt (sicherer Zustand).
     if (req.action === 'dial_enabled' && !req.value) return { ok: true, changed: true, action: req.action, old: oldValue, new: newValue, logged: false };
-    const back = table === TABLES.config ? { Wert: String(oldValue) } : { [Object.keys(fields)[0]]: oldValue };
+    const key = Object.keys(fields)[0];
+    const back = { [key]: rawOld };
     try {
+      // Nur zurücknehmen, wenn noch der eigene Wert steht: eine neuere Änderung einer anderen Person bleibt.
+      const current = table === TABLES.config
+        ? configValue(await w.configRows([req.action]), req.action)?.value
+        : (await w.get(table, id)).fields[key];
+      if (current !== fields[key]) return fail(409, 'log_failed_newer_value');
       await w.patch(table, id, back);
     } catch {
       return fail(502, 'log_failed_not_reverted');

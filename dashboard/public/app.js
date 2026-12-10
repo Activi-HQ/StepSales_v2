@@ -496,6 +496,7 @@ async function sendControl(body, question) {
   }
   state.controlMessage = message;
   state.controlBusy = false;
+  setTimeout(() => { if (state.controlMessage === message) { state.controlMessage = ''; renderControl(state.control); } }, 15000);
   await loadControl();
   load();
 }
@@ -528,7 +529,7 @@ function renderControl(o) {
     controlButton(t('control.set'), () => {
       const raw = input.value.trim();
       const value = Number(raw);
-      if (!/^\d+$/.test(raw) || value > o.hardLimit) { state.controlMessage = t('control.badLines', { max: o.hardLimit }); renderControl(o); return; }
+      if (!/^\d+$/.test(raw) || value > o.hardLimit) { $('control-status').textContent = t('control.badLines', { max: o.hardLimit }); input.focus(); return; }
       sendControl({ action: 'max_parallel_calls', value }, t('control.confirmLines', { a: o.lines, b: value }));
     }, ro),
   ]));
