@@ -147,6 +147,8 @@ const count = (value) => (value === null || value === undefined ? '–' : int.fo
 const usd = (value) => (value === null || value === undefined ? '–' : money(value, 'USD'));
 /** Betrag in Euro; fehlt er in Airtable (null), ein Strich und nie „0 €“. */
 const euro = (value) => (value === null || value === undefined ? '–' : eur.format(value));
+/** Kleine Beträge je Anruf oder Lead: bis zu vier Nachkommastellen (#233). */
+const usdFine = (value) => (value === null || value === undefined ? '–' : new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 4 }).format(value));
 const dayOnly = (iso) => (iso ? utcDay(iso.slice(0, 10), { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 // Zahl hinter einer Überschrift. Bei 0 steht bewusst nichts, wie bei „Prüfliste“ und „Fehler-Log“ der Übersicht:
 // die leere Liste sagt es schon in ihrer eigenen Zeile.
@@ -207,6 +209,7 @@ function campaignCard(d, c) {
     [t('camp.row.paid'), t('camp.countSum', { n: int.format(c.payments.paid), sum: euro(c.payments.paidAmount) })],
     [t('camp.row.pending'), t('camp.countSum', { n: int.format(c.payments.pending), sum: euro(c.payments.pendingAmount) })],
     c.missingAmounts ? [t('camp.row.missing'), t('camp.missing', { n: int.format(c.missingAmounts) })] : null,
+    ...costRows(c.costs, d.costRunsReadable !== false),
   ].filter(Boolean);
   const actions = c.actions.map((a) => el('li', { class: a.validToday ? '' : 'inactive' }, [
     a.validToday ? badge('good', '●', t('action.valid')) : badge('neutral', '○', a.active ? t('action.outside') : t('action.off')),
@@ -223,7 +226,74 @@ function campaignCard(d, c) {
   ]);
 }
 
+// --- Kosten und Budget (#233) -------------------------------------------------
+
+const PROVIDER_NAME = {
+  livekit: () => t('budget.p.livekit'), telephony: () => t('budget.p.telephony'), openai: () => t('budget.p.openai'),
+  apify: () => t('budget.p.apify'), theirstack: () => t('budget.p.theirstack'), stripe: () => t('budget.p.stripe'),
+};
+const BUDGET_BADGE = {
+  ok: ['good', '●', () => t('budget.level.ok')],
+  warn: ['warn', '▲', () => t('budget.level.warn')],
+  high: ['bad', '▲', () => t('budget.level.high')],
+  over: ['bad', '■', () => t('budget.level.over')],
+  no_value: ['neutral', '○', () => t('budget.level.noValue')],
+  no_budget: ['neutral', '○', () => t('budget.level.noBudget')],
+};
+
+function amount(value, unit) {
+  if (value === null || value === undefined) return '–';
+  if (unit === 'credits') return credits(value);
+  return unit === 'EUR' ? euro(value) : usd(value);
+}
+
+/** „1 Credit“, „1 kredit“, sonst Mehrzahl; Regeln der Sprache aus Intl.PluralRules (bosnisch auch 21, 31 …). */
+function credits(n) {
+  let one = n === 1;
+  try { one = new Intl.PluralRules(locale).select(n) === 'one'; } catch { /* Rückfall: nur 1 ist Einzahl */ }
+  return one ? t('budget.credit', { n: int.format(n) }) : t('budget.credits', { n: int.format(n) });
+}
+
+/** Zeilen „Kosten“ einer Kampagnenkarte: Anrufe gerechnet, Lead-Beschaffung gemessen. */
+function costRows(costs, runsReadable = true) {
+  if (!costs) return [];
+  const calls = costs.calls;
+  const leads = costs.leads;
+  const callText = calls.totalUsd === null
+    ? t('cost.noRates', { min: int.format(Math.round(calls.minutes)) })
+    : t('cost.calls', { sum: usdFine(calls.totalUsd), per: usdFine(calls.perCallUsd), min: int.format(Math.round(calls.minutes)) })
+      + (calls.missingRates.length ? ` · ${t('cost.partial')}` : '');
+  const leadParts = [];
+  if (leads.theirstackCredits !== null) leadParts.push(t('cost.leadCredits', { credits: credits(leads.theirstackCredits), per: count(leads.perLeadCredits) }));
+  if (leads.apifyUsd !== null) leadParts.push(t('cost.leadUsd', { sum: usdFine(leads.apifyUsd), per: usdFine(leads.perLeadUsd) }));
+  return [
+    [t('cost.row.calls'), callText],
+    [t('cost.row.leads'), !runsReadable ? t('cost.runsUnreadable')
+      : (leadParts.length ? leadParts.join(' · ') : t('cost.noRuns')) + (leads.incomplete ? ` ${t('budget.incomplete')}` : '')],
+  ];
+}
+
+function renderBudget(b) {
+  // Ohne Budget in der Antwort nichts Altes stehen lassen.
+  if (!b) { setText('budget-sub', ''); fill('budget-rows', []); return; }
+  setText('budget-sub', t('budget.sub', {
+    month: utcDay(`${b.month}-01`, { month: 'long', year: 'numeric' }), a: int.format(b.thresholds[0]), b: int.format(b.thresholds[1]),
+  }) + (b.partial ? ` ${t('budget.partial')}` : ''));
+  fill('budget-rows', b.items.map((i) => {
+    const [kind, icon, text] = ownOr(BUDGET_BADGE, i.level, BUDGET_BADGE.no_value);
+    return el('tr', {}, [
+      el('td', { text: ownOr(PROVIDER_NAME, i.provider, () => i.provider)() }),
+      el('td', { class: 'num', text: amount(i.used, i.unit) + (i.incomplete ? ` ${t('budget.incomplete')}` : '') }),
+      el('td', { class: 'num', text: amount(i.budget, i.unit) }),
+      el('td', { class: 'num', text: i.percent === null ? '–' : pct.format(i.percent / 100) }),
+      el('td', {}, badge(kind, icon, text())),
+      el('td', { class: 'muted', text: i.source === 'measured' ? t('budget.measured') : t('budget.computed') }),
+    ]);
+  }));
+}
+
 function renderCampaigns(d) {
+  renderBudget(d.budget);
   setText('camp-count', inBrackets(d.campaigns.length));
   setText('camp-sub', t('camp.sub', { date: dayOnly(d.today), tz: d.timezone }));
   const rows = d.campaigns.map((c) => {

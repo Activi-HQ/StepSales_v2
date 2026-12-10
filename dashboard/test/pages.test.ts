@@ -64,7 +64,7 @@ const raw = (over: Partial<Raw> = {}): Raw => ({
   errors: [], campaigns: [campaign(), campaign({ id: K2, name: 'TEST Kampagne Zwei', key: 'TEST_K2', status: 'Entwurf', start: null, legalBasis: '', priority: 2 })],
   placeholderPackage: false, truncated: [], ...over,
 });
-const extra = (over: Partial<CampaignExtra> = {}): CampaignExtra => ({ fetchedAt: NOW.toISOString(), calls: [], actions: [], truncated: [], ...over });
+const extra = (over: Partial<CampaignExtra> = {}): CampaignExtra => ({ fetchedAt: NOW.toISOString(), calls: [], actions: [], runs: [], truncated: [], ...over });
 const scraping = (over: Partial<ScrapingExtra> = {}): ScrapingExtra => ({ fetchedAt: NOW.toISOString(), runs: [], rules: [], truncated: [], ...over });
 const alerts = (over: Partial<AlertsExtra> = {}): AlertsExtra => ({ fetchedAt: NOW.toISOString(), resolved: [], truncated: [], ...over });
 
@@ -619,4 +619,27 @@ test('Berufsgruppen: Felder aus Airtable werden gekürzt und nie als etwas ander
   const terms = toRuleTerms({ id: 'recTESTREGEL0009', fields: { Regel: 'TEST', Suchbegriffe: ` TEST Eins \r\n\n${long}\nTEST Drei\n${Array.from({ length: TERMS_MAX + 20 }, (_, i) => `TEST ${i}`).join('\n')}` } }).terms;
   assert.deepEqual([terms[0], terms[1].length, terms[2], terms.length], ['TEST Eins', TERM_MAX_LENGTH, 'TEST Drei', TERMS_MAX]);
   assert.deepEqual(toRuleTerms({ id: 'recTESTREGEL0008', fields: { Suchbegriffe: ['kein Text'] } }).terms, []);
+});
+
+test('Kampagnen: Kosten je Anruf und je Lead (#233), Budget über alle Daten', () => {
+  const config = { timezone: 'Europe/Berlin', max_call_seconds: '600', kosten_livekit_usd_je_min: '0.01', budget_theirstack_credits_monat: '200' };
+  const page = buildCampaigns(
+    raw({ config, campaigns: [campaign()], leads: [lead(), lead()] }),
+    extra({
+      calls: [call({ durationSec: 120 }), call({ durationSec: 60, test: true }), call({ durationSec: null })],
+      runs: [
+        run({ started: iso(-60), creditsUsed: 100 }),
+        run({ started: iso(-90), creditsUsed: 50, test: true }),
+      ],
+    }),
+    NOW, 'real',
+  );
+  const c = page.campaigns[0].costs;
+  // Echtdaten: ein Anruf mit 2 Minuten, einer ohne Dauer.
+  assert.deepEqual([c.calls.calls, c.calls.withDuration, c.calls.minutes, c.calls.totalUsd, c.calls.perCallUsd], [2, 1, 2, 0.02, 0.02]);
+  assert.deepEqual([c.leads.theirstackCredits, c.leads.perLeadCredits, c.leads.apifyUsd], [100, 50, null]);
+  // Das Budget zählt auch den Testlauf: 150 von 200 Credits.
+  const ts = page.budget.items.find((i) => i.provider === 'theirstack');
+  assert.deepEqual([ts?.used, ts?.percent, ts?.level], [150, 75, 'warn']);
+  assert.equal(page.unassigned.costs.calls.calls, 0);
 });

@@ -201,6 +201,9 @@ Regeln:
     | Berufsgruppen-Berichte (seit #284, Seite „Berufsgruppen“) | `Bericht`, `Erstellt am`, `Datenstand Indeed`, `Indeed veraltet`, `Kurzfassung`, `TheirStack-Credits` |
     | Suchbegriff-Vorschläge (seit #284) | `Begriff`, `Art`, `Lead-Regel`, `Berufsgruppe`, `Begründung`, `Kennzahlen`, `Datenstand`, `Status`, `Verfällt am`, `Entschieden am`, `Umgesetzt am`. Nicht gelesen: `Entschieden von`, `Notiz` |
     | Lead-Regeln, zusätzlich seit #284 | `Suchbegriffe` |
+    | Zahlungen, zusätzlich seit #233 (Stripe-Gebühr im Monat) | `Bezahlt am` |
+    | Quell-Läufe, Seite „Kampagnen“ seit #233 (Kosten je Lead, Budget; eigene Abfrage) | `Provider`, `Gestartet`, `Kosten USD`, `Credits verbraucht`, `Kampagne`, `Testdaten` |
+    | Config, Schlüssel seit #233 | `kosten_*`, `budget_*` (Abschnitt „Config-Schlüssel“); nur diese und die Schlüssel für den Wählzustand verlassen die Abfrage |
 
     Die Zeilen mit „zusätzlich“ ergänzen die Zeile derselben Tabelle weiter oben. `dashboard/test/pages-worker.test.ts` prüft, dass jedes Feld, das das Dashboard liest oder in einer Formel nennt, in `schema.json` steht.
 
@@ -590,6 +593,18 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | alert_max_items | 20 (Standard im Code, 1–50) | Höchstzahl Zeilen je Alert-Nachricht |
 | kampagne_ende_warn_tage | 7 (Vorgabe im Code; **Vorschlag aus #223, Schlüssel in Airtable nicht angelegt, Wert entscheidet Denis**) | Tagesbericht: Hinweis „Kampagne endet bald“, wenn `Kampagnen.Ende` einer laufenden Kampagne in höchstens so vielen Tagen liegt. Der letzte Tag zählt mit, „heute“ in `timezone`. 0 = Hinweis erst am letzten Tag. Leer, keine Zahl oder negativ = 7; mehr als 60 wirkt wie 60 |
 | aktion_ende_warn_tage | 7 (Vorgabe im Code; **Vorschlag aus #223, Schlüssel in Airtable nicht angelegt, Wert entscheidet Denis**) | Tagesbericht: Hinweis „Aktion läuft aus“, wenn `Aktionen.Gültig bis` einer aktiven Aktion in höchstens so vielen Tagen liegt. Gleiche Regeln wie `kampagne_ende_warn_tage` |
+| kosten_livekit_usd_je_min | *(leer; **offen, Preis trägt Denis ein**, #233, #73 Punkt 8; nicht angelegt)* | Preis je Gesprächsminute in USD für LiveKit Cloud (Agent-Minuten). Dashboard (Seite „Kampagnen“) und Tagesbericht rechnen Dauer × Preis. Leer, keine Zahl oder negativ = keine Zahl, nie 0 |
+| kosten_telefonie_usd_je_min | *(leer; **offen, Preis trägt Denis ein**, #233; nicht angelegt)* | Preis je Gesprächsminute in USD für die Telefonie (SIP). Ein Preis in Euro wird vor dem Eintragen umgerechnet; die Rechnung kennt nur USD. Sonst wie `kosten_livekit_usd_je_min` |
+| kosten_openai_usd_je_min | *(leer; **offen, Preis trägt Denis ein**, #233; nicht angelegt)* | Modellkosten (OpenAI) je Gesprächsminute in USD, aus den Token-Preisen umgerechnet. Sonst wie `kosten_livekit_usd_je_min` |
+| kosten_stripe_prozent | *(leer; **offen**, #233; nicht angelegt)* | Stripe-Gebühr in Prozent von `Zahlungen.Betrag erhalten` je bezahlter Zahlung (z. B. `1,5`). Gerechnet wird nur, wenn auch `kosten_stripe_fix_eur` eingetragen ist (0 ist ein Wert) |
+| kosten_stripe_fix_eur | *(leer; **offen**, #233; nicht angelegt)* | Feste Stripe-Gebühr in Euro je bezahlter Zahlung; ohne feste Gebühr `0` eintragen |
+| budget_livekit_usd_monat | *(leer; **offen, Budget entscheidet Denis**, #233; nicht angelegt)* | Monatsbudget LiveKit in USD (Kalendermonat in `timezone`). Leer oder `0` = kein Budget, kein Alert (gilt für alle `budget_*`) |
+| budget_telefonie_usd_monat | *(leer; **offen**, #233; nicht angelegt)* | Monatsbudget Telefonie in USD |
+| budget_openai_usd_monat | *(leer; **offen**, #233; nicht angelegt)* | Monatsbudget OpenAI in USD |
+| budget_apify_usd_monat | *(leer; **offen**, #233; nicht angelegt)* | Monatsbudget Apify in USD (Apify ist nur Reserve, ADR-0030). Verbrauch = Summe `Quell-Läufe.Kosten USD` der Läufe, deren `Provider` nicht `theirstack` ist (gemessen) |
+| budget_theirstack_credits_monat | *(leer; **offen**, #233; nicht angelegt)* | Monatsbudget TheirStack in Credits. Verbrauch = Summe `Quell-Läufe.Credits verbraucht` der Läufe mit `Provider` = `theirstack` (gemessen) |
+| budget_stripe_eur_monat | *(leer; **offen**, #233; nicht angelegt)* | Monatsbudget Stripe-Gebühren in Euro. Verbrauch = bezahlte Zahlungen des Monats (`Bezahlt am`) × `kosten_stripe_prozent` + `kosten_stripe_fix_eur` (gerechnet) |
+| budget_warnstufen_prozent | 60,85 (Vorgabe im Code, aus dem Ticket #233; nicht angelegt) | Zwei Warnstufen in Prozent des Budgets. Ab der ersten nennt der Tagesbericht den Anbieter (🟡), ab der zweiten 🟠, ab 100 % 🔴. Ungültig, nicht steigend oder außerhalb 1–100 = Vorgabe |
 | payment_enabled | *(leer = aus)* | `true` schaltet Rechnungen über Stripe frei (#20) |
 | stripe_tax_rate_id | *(leer → keine Rechnung)* | Stripe-Steuersatz `txr_…` (19 % USt) |
 | zahlungsziel_tage | 14 (Standard im Code, 1–60) | Zahlungsziel der Stripe-Rechnung |
@@ -667,6 +682,8 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 **Entfernt am 2026-12-10, 12:12 Uhr MEZ (3, Bestätigung von Denis im Chat, 12:11 Uhr):** `retry_wave_size` (Wert 3), `retry_wave_pause_days` (7), `retry_wave2_gap_days` (2). Sie gehörten zur alten Wellen-Regel, die [ADR-0016](../docs/adr/0016-wiederwahl-bei-nichterreichen.md) ersetzt hat. Vor dem Löschen geprüft: kein Treffer für `retry_wave` im Quelltext (`n8n/workflows/src/`, `agent/`, `dashboard/`) und in keinem der 18 StepSales-Workflows in n8n (gelesen am selben Tag, 12:07 bis 12:12 Uhr). Am Verhalten ändert das Löschen nichts.
 
 **Nachtrag #223 (Quelltext, noch nicht in n8n):** Der „Tagesbericht“ liest zwei weitere Schlüssel, `kampagne_ende_warn_tage` und `aktion_ende_warn_tage`. Beide sind ein Vorschlag und in Airtable **nicht** angelegt; ohne sie gilt die Vorgabe im Code (je 7 Tage). Anlegen braucht ein „bestätige“ von Denis oder Adel. Der Quelltext liest damit 60 Schlüssel, 58 davon stehen in Airtable. Der „Tagesbericht“ liest außerdem neu die vorhandenen Schlüssel `timezone`, `max_attempts`, `test_mode` und `anzeigenummer` (bei `anzeigenummer` nur, ob ein Wert da ist).
+
+**Nachtrag #233 (Quelltext, noch nicht in n8n):** Dashboard und Tagesbericht lesen zwölf weitere Schlüssel für Kosten und Budget (`kosten_*`, `budget_*`). Alle sind in Airtable **nicht** angelegt und haben **keinen** Wert: Preise und Budgets sind nicht entschieden (#73, Punkt 8) und werden nicht erfunden. Ohne Wert zeigen Dashboard und Bericht keine Kosten (Strich bzw. keine Zeile) und lösen keinen Alert aus. Einzige Vorgabe im Code ist `budget_warnstufen_prozent` = 60,85 aus dem Ticket. Zahlen mit Punkt oder Komma als Dezimaltrenner, **ohne Tausenderpunkt**: „1.500“ ist mehrdeutig und gilt als ungültig (dann `1500` schreiben). Anlegen und Werte eintragen braucht ein „bestätige“ von Denis. Quelle jeder Zahl: [`docs/runbooks/kosten-und-budget.md`](../docs/runbooks/kosten-und-budget.md).
 
 `agent/tests/test_config_keys.py` prüft, dass jeder Schlüssel, den ein Workflow liest, in der Tabelle oben steht.
 

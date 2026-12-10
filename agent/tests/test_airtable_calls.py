@@ -287,10 +287,12 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("zahlung.ts", "invoice", {}, 9),
         ("zahlung.ts", "webhook_paid", {}, 4),
         # seit #223 mit fünf weiteren Lese-Nodes (Kampagnen, Leitfäden, Aktionen, Leads, Angebote)
-        ("tagesbericht.ts", "report", {}, 11),  # mit „Find placeholder packages“
-        ("tagesbericht.ts", "report", {"pc": 4}, 14),
-        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3}, 16),
-        ("tagesbericht.ts", "report_notice", {"m": 4}, 15),
+        # mit „Find placeholder packages“ und den drei Monatsabfragen für Kosten und Budget (#233)
+        ("tagesbericht.ts", "report", {}, 14),
+        ("tagesbericht.ts", "report", {"pc": 4}, 17),
+        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3}, 19),
+        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3, "pm": 20}, 38),
+        ("tagesbericht.ts", "report_notice", {"m": 4}, 18),
         ("livekit-ereignisse.ts", "result_known", {}, 2),
         ("leads-aus-firmen.ts", "build", ac.EXAMPLE_VARS["leads-aus-firmen.ts"], 64),
         ("kampagnen-import.ts", "check", {}, 4),  # „nur prüfen“ liest vier Tabellen

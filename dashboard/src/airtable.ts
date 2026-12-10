@@ -6,9 +6,10 @@
 // Deshalb: alle Anfragen nacheinander, mit Mindestabstand, und nie ein
 // automatischer Wiederholversuch.
 
+import { COST_CONFIG_KEYS } from './costs.ts';
 import type {
-  Action, AlertsExtra, Call, Campaign, CampaignCall, CampaignExtra, ErrorRow, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment, Proposal, Raw,
-  RuleTerms, ScrapingExtra, SourceRun,
+  Action, AlertsExtra, Call, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
+  Proposal, Raw, RuleTerms, ScrapingExtra, SourceRun,
 } from './types.ts';
 
 /** Tabellen-IDs aus airtable/schema.md. Feldnamen sind Schnittstelle (ADR-0012). */
@@ -32,6 +33,8 @@ export const TABLES = {
 const CONFIG_KEYS = new Set([
   'dial_enabled', 'test_mode', 'timezone', 'call_days', 'call_window_start', 'call_window_end', 'sperrtage',
   'max_parallel_calls', 'max_parallel_hard_limit', 'max_attempts', 'max_call_seconds', 'retry_slots', 'anzeigenummer', 'livekit_api_key',
+  // #233: Preise, Budgets und Warnstufen (Zahlen, keine Geheimnisse).
+  ...COST_CONFIG_KEYS,
 ]);
 
 const E164 = /^[+][1-9][0-9]{6,14}$/;
@@ -45,7 +48,12 @@ export const MAX_PAGES = {
   campaignCalls: 20, actions: 1, runs: 2, rules: 1, resolved: 1,
   // Seite Berufsgruppen (#284): ein Bericht je Monat, wenige Vorschläge je Monat.
   reports: 1, proposals: 3,
+  // Kosten je Lead und Budget (#233), Seite „Kampagnen“.
+  costRuns: 5,
 } as const;
+
+/** Name der Abfrage der Quell-Läufe für die Kosten in "truncated". */
+export const COST_RUNS_LABEL = 'Quell-Läufe (Kosten)';
 
 const RECORD_ID = /^rec[A-Za-z0-9]{14}$/;
 export const isRecordId = (value: unknown): value is string => typeof value === 'string' && RECORD_ID.test(value);
@@ -226,6 +234,7 @@ export const toPayment = ({ id, fields: f }: AirtableRecord): Payment => ({
   id, status: text(f, 'Status'), expected: num(f, 'Betrag erwartet'), received: num(f, 'Betrag erhalten'), test: flag(f, 'Testdaten'),
   offer: link(f, 'Angebot'), lead: link(f, 'Lead'),
   hasExpected: numOrNull(f, 'Betrag erwartet') !== null, hasReceived: numOrNull(f, 'Betrag erhalten') !== null,
+  paidAt: date(f, 'Bezahlt am'),
 });
 
 export const toErrorRow = ({ id, fields: f }: AirtableRecord): ErrorRow => ({
@@ -280,7 +289,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     fields: ['Status', 'Endpreis', 'Gültig bis', 'Testdaten', 'Kampagne', 'Lead'], maxPages: MAX_PAGES.offers,
   });
   const payments = await all(TABLES.payments, 'Zahlungen', {
-    fields: ['Status', 'Betrag erwartet', 'Betrag erhalten', 'Testdaten', 'Angebot', 'Lead'], maxPages: MAX_PAGES.payments,
+    fields: ['Status', 'Betrag erwartet', 'Betrag erhalten', 'Testdaten', 'Angebot', 'Lead', 'Bezahlt am'], maxPages: MAX_PAGES.payments,
   });
   const errors = await all(TABLES.errors, 'Fehler-Log', {
     fields: ERROR_FIELDS,
@@ -356,6 +365,11 @@ export const toRun = ({ id, fields: f }: AirtableRecord): SourceRun => ({
   test: flag(f, 'Testdaten'),
 });
 
+export const toCostRun = ({ id, fields: f }: AirtableRecord): CostRun => ({
+  id, provider: text(f, 'Provider'), started: date(f, 'Gestartet'), costUsd: numOrNull(f, 'Kosten USD'),
+  creditsUsed: numOrNull(f, 'Credits verbraucht'), campaign: link(f, 'Kampagne'), test: flag(f, 'Testdaten'),
+});
+
 export const toRule = ({ id, fields: f }: AirtableRecord): LeadRule => ({
   id,
   name: text(f, 'Regel'),
@@ -388,7 +402,31 @@ export async function loadCampaignExtra(client: Client, now: Date): Promise<Camp
     fields: ['Aktion', 'Kampagne', 'Aktiv', 'Prozent', 'Art', 'Gilt für', 'Gültig von', 'Gültig bis'], maxPages: MAX_PAGES.actions,
   });
   if (actions.truncated) truncated.push('Aktionen');
-  return { fetchedAt: now.toISOString(), calls: calls.records.map(toCampaignCall), actions: actions.records.map(toAction), truncated };
+  // #233: Kosten je Lead und Budget. Nur die Kostenfelder, neueste zuerst; gekürzt = Summen sind Untergrenzen.
+  // Ein Lesefehler hier hält Kampagnen-Seite und Lead-Historie nicht auf: runs = null, die Kostenzahlen fehlen dann.
+  // Es ist die letzte Anfrage dieser Funktion; nach ihr folgt keine weitere, auch nicht nach einem 429.
+  let runs: CostRun[] | null = null;
+  try {
+    const result = await client.list(TABLES.runs, COST_RUNS_LABEL, {
+      fields: ['Provider', 'Gestartet', 'Kosten USD', 'Credits verbraucht', 'Kampagne', 'Testdaten'],
+      sort: [{ field: 'Gestartet', direction: 'desc' }],
+      maxPages: MAX_PAGES.costRuns,
+    });
+    if (result.truncated) truncated.push(COST_RUNS_LABEL);
+    runs = result.records.map(toCostRun);
+  } catch (error) {
+    // Auch Zeitüberschreitung oder Netzfehler: die Kosten fehlen dann, die Seite lädt.
+    console.log(JSON.stringify({
+      message: 'airtable_cost_runs', ok: false, status: error instanceof AirtableError ? error.status : 0, error: error instanceof Error ? error.name : 'unknown',
+    }));
+  }
+  return {
+    fetchedAt: now.toISOString(),
+    calls: calls.records.map(toCampaignCall),
+    actions: actions.records.map(toAction),
+    runs,
+    truncated,
+  };
 }
 
 /** Seite „Scraping“: die neuesten Quell-Läufe und die Lead-Regeln mit ihren Grenzen. */

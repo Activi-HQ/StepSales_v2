@@ -144,7 +144,7 @@ function build() {
     fields: {
       Begriff, Art, 'Lead-Regel': [id('RULE', rule)], Status, 'Verfällt am': day(expires), Berufsgruppe, Kennzahlen, 'Begründung': reason, Datenstand: day(-12),
       ...(Status === 'vorgeschlagen' || Status === 'verfallen' ? {} : { 'Entschieden am': at(-3000 + i * 60) }),
-      ...(Status === 'umgesetzt' ? { 'Umgesetzt am': at(-2900) } : {}),
+      ...(Status === 'umgesetzt' ? { 'Umgesetzt am': at(-3000 + i * 60 + 45) } : {}), // 45 Minuten nach der Entscheidung
     },
   }));
   rules[0].fields.Suchbegriffe = 'TEST Bauleiter\nTEST Polier\nTEST Maurer';
