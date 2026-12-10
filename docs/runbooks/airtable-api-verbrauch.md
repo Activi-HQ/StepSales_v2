@@ -90,7 +90,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Lead-Quellen (Apify) | manuell | nach Bedarf | 6 (2 / 4) | 0 | – | 305 (Import aus Apify) | 305 (Import aus Apify) |
 | Lead-Stichprobe (Apify) | manuell | nach Bedarf | 0 | 0 | – | 0 | 0 |
 | Leads aus Firmen | manuell | nach Bedarf | 7 (5 / 2) | 0 | – | 64 (Leads berechnen) | 64 (Leads berechnen) |
-| LiveKit-Ereignisse | Webhook | nach Bedarf | 6 (4 / 2) | 0 | Dispatcher | 2 (room_finished, Ergebnis liegt vor) | 6 (room_finished ohne Ergebnis (der Sofort-Lauf des Dispatchers danach zählt eigens)) |
+| LiveKit-Ereignisse | Webhook | nach Bedarf | 8 (5 / 3) | 0 | Dispatcher | 2 (room_finished, Ergebnis liegt vor) | 7 (room_finished ohne Ergebnis (der Sofort-Lauf des Dispatchers danach zählt eigens)) |
 | Löschfrist Leads | Zeitplan `15 3 * * *` | 1 / 1 | 6 (3 / 3) | 0 | – | 4 (Probelauf) | 6 (ein Lead fällig, eine Anzeige zu leeren) |
 | Mail senden | Sub-Workflow | nach Bedarf | 8 (4 / 4) | 0 | – | 6 (Mail gesendet) | 6 (Mail gesendet) |
 | Nach Zahlung | Zeitplan `*/10 * * * *`, Formular | 144 / 144, sonst nach Bedarf | 14 (9 / 5) | 1 | Mail senden | 6 (Zeitplan, nichts zu tun) | 16 (Zeitplan, eine neue Zahlung) |
@@ -138,7 +138,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Lead-Quellen (Apify) | Import aus Apify (`import`) | 305 | Firmen lesen (3, je pf) + Quell-Läufe speichern (2, je runs) + Firma aktualisieren (14, je known) + Firma anlegen (80, je new) + Firmen neu lesen (6, je pf_again) + Stellenanzeigen speichern (200, je ads_written) |
 | Leads aus Firmen | Leads berechnen (`build`) | 64 | Firmen lesen (3, je pf) + Stellenanzeigen lesen (3, je pa) + Leads lesen (1, je pl) + Kampagnen lesen (1) + Lead-Regeln lesen (1) + Lead aktualisieren (55, je known) + Lead anlegen (0, je new) |
 | LiveKit-Ereignisse | room_finished, Ergebnis liegt vor (`result_known`) | 2 | Find reserved lead (1) + Find call (1) |
-| LiveKit-Ereignisse | room_finished ohne Ergebnis (der Sofort-Lauf des Dispatchers danach zählt eigens) (`release`) | 6 | Find reserved lead (1) + Find call (1) + Re-check call (1) + Re-check lead (1) + Release lead (1) + Mark call failed (1) |
+| LiveKit-Ereignisse | room_finished ohne Ergebnis (der Sofort-Lauf des Dispatchers danach zählt eigens) (`release`) | 7 | Find reserved lead (1) + Find call (1) + Re-check call (1) + Re-check lead (1) + Mark call failed (1) + Re-check lead after call (1) + Release lead (1) |
+| LiveKit-Ereignisse | Ergebnis kam beim Markieren an (#282): Lead bleibt frei, Eintrag im Fehler-Log (`late_outcome`) | 7 | Find reserved lead (1) + Find call (1) + Re-check call (1) + Re-check lead (1) + Mark call failed (1) + Re-check lead after call (1) + Write late outcome log (1) |
 | Löschfrist Leads | Probelauf (`dry_run`) | 4 | Load config (1) + Find leads (1, je pl) + Find ads (1, je pa) + Log run (1) |
 | Löschfrist Leads | ein Lead fällig, eine Anzeige zu leeren (`delete`) | 6 | Load config (1) + Find leads (1, je pl) + Find ads (1, je pa) + Log run (1) + Clear ad data (1, je n) + Clear personal data (1, je n) |
 | Mail senden | Mail gesendet (`sent`) | 6 | Load config (1) + Find template (1) + Find existing follow-up (1) + Get lead (1) + Claim follow-up (1) + Store sent follow-up (1) |
