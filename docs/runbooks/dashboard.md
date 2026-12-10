@@ -147,6 +147,29 @@ Die n8n-Karte zeigt nur Workflows, deren Name mit `N8N_NAME_PREFIX` beginnt (Var
 
 Ein Secret wirkt sofort, ohne neuen Deploy. Agent-Deploy-Status (Running/Down) gibt LiveKit nur mit persönlicher Anmeldung heraus, nicht per API-Schlüssel; dafür bleibt `lk agent status` bzw. die LiveKit-Konsole. Kosten je Anruf (D7, #73) folgen später.
 
+## Stufe 3: Steuerung (Voice Control, Issue #221)
+
+Karte „Steuerung“ oben im Dashboard. Vier Schalter:
+
+| Schalter | Schreibt | Grenzen |
+| --- | --- | --- |
+| Wählbetrieb | `Config.dial_enabled` (`true`/`false`) | Ob wirklich gewählt wird, entscheidet weiter der Dispatcher (Anrufzeit, `test_mode`, Kampagnen, Reservierung). Der Fehler-Stopp kann jederzeit wieder ausschalten. |
+| Leitungen | `Config.max_parallel_calls` | 0 bis `max_parallel_hard_limit` (ohne Wert 3, nie über 20) |
+| Kampagne | `Kampagnen.Status` | nur `Aktiv` ↔ `Pausiert`; Entwurf, Test und Beendet bleiben in Airtable |
+| Scraping | `Lead-Regeln.Scraping aktiv` | Einschalten nur bei aktiver Regel. Startet heute keinen Lauf: den Abruf steuert der TheirStack-Workflow (#217, #254) |
+
+Jede Änderung fragt im Browser nach und nennt die Folge. Danach steht im Fehler-Log ein Eintrag (Stufe `info`, Workflow „Voice Control (Dashboard)“, schon als erledigt markiert) mit wer, wann, was, alt und neu. Gleicher Wert: nichts wird geschrieben. Doppelter oder fehlender Config-Schlüssel: nichts wird geschrieben.
+
+Schutz: nur angemeldet (Access und `ALLOWED_EMAILS`), nur `POST` mit JSON vom eigenen Ursprung (gegen Anfragen fremder Seiten mit dem Access-Cookie).
+
+**Schreib-Token (eigener Token, getrennt vom Lese-Token):** airtable.com/create/tokens → Name „StepSales Dashboard (Steuerung)“ → Scopes `data.records:read`, `data.records:write` → Access nur Base StepSales. Dann:
+
+```
+npx wrangler secret put AIRTABLE_WRITE_TOKEN
+```
+
+Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api/control` antwortet 503. Zurücknehmen: Secret löschen (`npx wrangler secret delete AIRTABLE_WRITE_TOKEN`) oder den Token in Airtable widerrufen.
+
 ## Störungen
 
 | Anzeige | Bedeutung | Vorgehen |

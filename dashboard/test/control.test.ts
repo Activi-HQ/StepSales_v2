@@ -1,0 +1,205 @@
+// Voice Control (#221). Alle Daten fiktiv.
+import assert from 'node:assert/strict';
+import { before, beforeEach, test } from 'node:test';
+
+import { TABLES } from '../src/airtable.ts';
+import { LEAD_RULES_TABLE, parseControl } from '../src/control.ts';
+import { handle, resetStateForTests } from '../src/index.ts';
+import { makeEnv, makeKeys, type Keys } from './helpers.ts';
+
+const NOW = new Date('2026-12-10T10:00:00.000Z');
+const ORIGIN = 'https://dashboard.example.com';
+const CAMPAIGN = 'recTESTKAMPAGNE01';
+const RULE = 'recTESTREGEL00001';
+
+let keys: Keys;
+let token: string;
+before(async () => {
+  keys = await makeKeys();
+  token = await keys.sign();
+});
+beforeEach(() => resetStateForTests());
+
+type Call = { method: string; path: string; body: any; auth: string | null };
+
+function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failLog?: boolean } = {}) {
+  const calls: Call[] = [];
+  const config = (over.config ?? [['dial_enabled', 'false'], ['max_parallel_calls', '1'], ['max_parallel_hard_limit', '3']])
+    .map(([k, v], i) => ({ id: `recCFG${i}`, fields: { Schlüssel: k, Wert: v } }));
+  const records: Record<string, any> = {
+    [`${TABLES.campaigns}/${CAMPAIGN}`]: { id: CAMPAIGN, fields: { 'Kampagnen-ID': 'TEST-K1', Status: 'Aktiv', ...over.campaign } },
+    [`${LEAD_RULES_TABLE}/${RULE}`]: { id: RULE, fields: { Regel: 'TEST Regel', Aktiv: true, ...over.rule } },
+  };
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const path = url.pathname.split('/').slice(3).join('/');
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+    calls.push({ method, path, body, auth: new Headers(init?.headers).get('authorization') });
+    if (path === `${TABLES.config}/listRecords`) return new Response(JSON.stringify({ records: config }));
+    if (method === 'GET') {
+      const rec = records[path];
+      return rec ? new Response(JSON.stringify(rec)) : new Response('{}', { status: 404 });
+    }
+    if (method === 'PATCH') {
+      if (over.failPatch) return new Response('{}', { status: over.failPatch });
+      return new Response(JSON.stringify({ records: body.records }));
+    }
+    if (method === 'POST' && path === TABLES.errors) {
+      if (over.failLog) return new Response('{}', { status: 422 });
+      return new Response(JSON.stringify({ records: [{ id: 'recLOG' }] }));
+    }
+    return new Response('{}', { status: 400 });
+  }) as typeof fetch;
+  const { env } = makeEnv({ AIRTABLE_WRITE_TOKEN: 'write-token-kein-echter' });
+  const deps = { now: () => NOW, fetchImpl, keyResolver: keys.resolver };
+  const post = (body: unknown, headers: Record<string, string> = {}, envOver: Record<string, unknown> = {}) =>
+    handle(
+      new Request(`${ORIGIN}/api/control`, {
+        method: 'POST',
+        headers: { 'Cf-Access-Jwt-Assertion': token, Origin: ORIGIN, 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+      }),
+      { ...env, ...envOver },
+      deps,
+    );
+  return { calls, post, writes: () => calls.filter((c) => c.method === 'PATCH'), logs: () => calls.filter((c) => c.method === 'POST' && c.path === TABLES.errors) };
+}
+
+test('parseControl: ohne Bestätigung, falsche Werte und fremde IDs werden abgelehnt', () => {
+  assert.equal(parseControl({ action: 'dial_enabled', value: true }), 'confirm_missing');
+  assert.equal(parseControl({ action: 'dial_enabled', value: 'true', confirm: true }), 'bad_value');
+  assert.equal(parseControl({ action: 'max_parallel_calls', value: 21, confirm: true }), 'bad_value');
+  assert.equal(parseControl({ action: 'max_parallel_calls', value: 1.5, confirm: true }), 'bad_value');
+  assert.equal(parseControl({ action: 'campaign_status', id: 'x', value: 'Aktiv', confirm: true }), 'bad_id');
+  assert.equal(parseControl({ action: 'campaign_status', id: CAMPAIGN, value: 'Beendet', confirm: true }), 'bad_value');
+  assert.equal(parseControl({ action: 'delete_all', confirm: true }), 'bad_action');
+});
+
+test('ohne Anmeldung, fremden Ursprung oder ohne JSON wird nichts geschrieben', async () => {
+  const w = world();
+  const body = { action: 'dial_enabled', value: true, confirm: true };
+  const anon = await handle(new Request(`${ORIGIN}/api/control`, { method: 'POST', body: JSON.stringify(body) }), makeEnv().env, { keyResolver: keys.resolver });
+  assert.equal(anon.status, 403);
+  assert.equal((await w.post(body, { Origin: 'https://evil.example' })).status, 403);
+  assert.equal((await w.post(body, { Origin: '' })).status, 403);
+  assert.equal((await w.post(body, { 'Content-Type': 'text/plain' })).status, 415);
+  assert.equal(w.calls.length, 0);
+});
+
+test('GET auf /api/control ist nicht erlaubt; andere Pfade bleiben nur lesend', async () => {
+  const w = world();
+  const get = await handle(new Request(`${ORIGIN}/api/control`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), makeEnv().env, { keyResolver: keys.resolver });
+  assert.equal(get.status, 405);
+  const post = await handle(
+    new Request(`${ORIGIN}/api/summary`, { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': token } }),
+    makeEnv().env,
+    { keyResolver: keys.resolver },
+  );
+  assert.equal(post.status, 405);
+  assert.equal(w.calls.length, 0);
+});
+
+test('ohne Schreib-Token: 503, kein Zugriff mit dem Lese-Token', async () => {
+  const w = world();
+  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true }, {}, { AIRTABLE_WRITE_TOKEN: '' });
+  assert.equal(response.status, 503);
+  assert.equal(w.calls.length, 0);
+});
+
+test('Wählbetrieb einschalten: schreibt nur Config.dial_enabled mit dem Schreib-Token und protokolliert', async () => {
+  const w = world();
+  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.deepEqual([result.changed, result.old, result.new, result.logged], [true, false, true, true]);
+  assert.deepEqual(w.writes()[0].body, { records: [{ id: 'recCFG0', fields: { Wert: 'true' } }] });
+  assert.ok(w.calls.every((c) => c.auth === 'Bearer write-token-kein-echter'));
+  const log = w.logs()[0].body.records[0].fields;
+  assert.equal(log.Stufe, 'info');
+  assert.equal(log.Erledigt, true);
+  assert.deepEqual(JSON.parse(log.Meldung), { wer: 'denis@example.com', wann: NOW.toISOString(), was: 'Config.dial_enabled', alt: false, neu: true });
+});
+
+test('gleicher Wert: nichts schreiben, nichts protokollieren', async () => {
+  const w = world();
+  const result = await (await w.post({ action: 'dial_enabled', value: false, confirm: true })).json();
+  assert.equal(result.changed, false);
+  assert.equal(w.writes().length, 0);
+  assert.equal(w.logs().length, 0);
+});
+
+test('doppelter oder fehlender Config-Schlüssel: nicht schreiben', async () => {
+  const dup = world({ config: [['dial_enabled', 'false'], ['dial_enabled', 'true']] });
+  assert.equal((await dup.post({ action: 'dial_enabled', value: true, confirm: true })).status, 409);
+  const missing = world({ config: [] });
+  assert.equal((await missing.post({ action: 'dial_enabled', value: true, confirm: true })).status, 409);
+  assert.equal(dup.writes().length + missing.writes().length, 0);
+});
+
+test('Leitungen: bis max_parallel_hard_limit, darüber abgelehnt; ohne Grenze gilt 3', async () => {
+  const w = world();
+  assert.equal((await w.post({ action: 'max_parallel_calls', value: 3, confirm: true })).status, 200);
+  assert.equal((await w.post({ action: 'max_parallel_calls', value: 4, confirm: true })).status, 422);
+  const noLimit = world({ config: [['max_parallel_calls', '1']] });
+  assert.equal((await noLimit.post({ action: 'max_parallel_calls', value: 4, confirm: true })).status, 422);
+  const high = world({ config: [['max_parallel_calls', '1'], ['max_parallel_hard_limit', '50']] });
+  assert.equal((await high.post({ action: 'max_parallel_calls', value: 20, confirm: true })).status, 200);
+  assert.equal(w.writes().length, 1);
+});
+
+test('Kampagne: nur Aktiv ↔ Pausiert', async () => {
+  const w = world();
+  const paused = await (await w.post({ action: 'campaign_status', id: CAMPAIGN, value: 'Pausiert', confirm: true })).json();
+  assert.equal(paused.old, 'Aktiv');
+  assert.deepEqual(w.writes()[0].body.records[0].fields, { Status: 'Pausiert' });
+  const draft = world({ campaign: { Status: 'Entwurf' } });
+  assert.equal((await draft.post({ action: 'campaign_status', id: CAMPAIGN, value: 'Aktiv', confirm: true })).status, 409);
+  assert.equal(draft.writes().length, 0);
+  const unknown = world();
+  assert.equal((await unknown.post({ action: 'campaign_status', id: 'recUNBEKANNT00001', value: 'Aktiv', confirm: true })).status, 404);
+});
+
+test('Scraping: nur bei aktiver Regel einschalten; ausschalten geht immer', async () => {
+  const off = world({ rule: { Aktiv: false } });
+  assert.equal((await off.post({ action: 'scraping', id: RULE, value: true, confirm: true })).status, 409);
+  const on = world({ rule: { 'Scraping aktiv': true, Aktiv: false } });
+  assert.equal((await on.post({ action: 'scraping', id: RULE, value: false, confirm: true })).status, 200);
+  assert.deepEqual(on.writes()[0].body.records[0].fields, { 'Scraping aktiv': false });
+});
+
+test('Schreibfehler: Fehlercode, kein Protokoll; Protokollfehler wird gemeldet', async () => {
+  const w = world({ failPatch: 403 });
+  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).code, 'auth');
+  assert.equal(w.logs().length, 0);
+  const noLog = world({ failLog: true });
+  const result = await (await noLog.post({ action: 'dial_enabled', value: true, confirm: true })).json();
+  assert.deepEqual([result.changed, result.logged], [true, false]);
+});
+
+test('Auswahl: Kampagnen und Regeln mit dem Lese-Token, ohne Schreib-Token writable = false', async () => {
+  const seen: string[] = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const table = new URL(String(input)).pathname.split('/')[3];
+    seen.push(`${table} ${new Headers(init?.headers).get('authorization')}`);
+    const records = table === TABLES.config
+      ? [{ id: 'recCFG0', fields: { Schlüssel: 'dial_enabled', Wert: 'true' } }, { id: 'recCFG1', fields: { Schlüssel: 'max_parallel_calls', Wert: '2' } }]
+      : table === TABLES.campaigns
+      ? [{ id: CAMPAIGN, fields: { Kampagne: 'TEST Kampagne', Status: 'Pausiert' } }]
+      : [{ id: RULE, fields: { Regel: 'TEST Regel', Aktiv: true } }];
+    return new Response(JSON.stringify({ records }));
+  }) as typeof fetch;
+  const response = await handle(
+    new Request(`${ORIGIN}/api/control/options`, { headers: { 'Cf-Access-Jwt-Assertion': token } }),
+    makeEnv().env,
+    { fetchImpl, keyResolver: keys.resolver, sleep: async () => {} },
+  );
+  const body = await response.json();
+  assert.equal(body.writable, false);
+  assert.deepEqual([body.dialEnabled, body.lines, body.hardLimit], [true, 2, 3]);
+  assert.deepEqual(body.campaigns, [{ id: CAMPAIGN, name: 'TEST Kampagne', status: 'Pausiert' }]);
+  assert.deepEqual(body.rules, [{ id: RULE, name: 'TEST Regel', active: true, scraping: false }]);
+  assert.ok(seen.every((s) => s.endsWith('Bearer test-token-kein-echter')));
+});

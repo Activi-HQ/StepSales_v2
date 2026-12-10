@@ -16,7 +16,7 @@ const MODE = {
 };
 const LEVEL_BADGE = { critical: ['critical', '✕'], error: ['critical', '!'], warn: ['warning', '!'], info: ['neutral', 'i'] };
 
-const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined };
+const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null };
 
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -110,6 +110,7 @@ function setLang(lang, remember) {
   setFormats();
   applyStaticTexts();
   if (state.data) render(state.data);
+  if (state.control) renderControl(state.control);
   renderBanners(state.data, state.fetchError);
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
@@ -473,6 +474,91 @@ async function load() {
   $('refresh').disabled = false;
 }
 
+// --- Steuerung (Voice Control, #221) ---------------------------------------
+
+async function sendControl(body, question) {
+  if (!window.confirm(question)) return;
+  let message;
+  try {
+    const response = await fetch('/api/control', {
+      method: 'POST', redirect: 'manual', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, confirm: true }),
+    });
+    const result = await response.json().catch(() => ({}));
+    message = response.ok
+      ? t(result.changed ? (result.logged ? 'control.done' : 'control.doneNoLog') : 'control.unchanged')
+      : t('control.failed', { code: result.code || String(response.status) });
+  } catch {
+    message = t('control.failed', { code: 'network' });
+  }
+  setText('control-status', message);
+  await loadControl();
+  load();
+}
+
+function controlRow(labelText, current, buttons) {
+  return el('div', { class: 'control-row' }, [el('span', { class: 'control-label', text: labelText }), el('span', { class: 'control-current', text: current }), el('span', { class: 'control-actions' }, buttons)]);
+}
+
+function controlButton(text, onClick, disabled = false) {
+  const button = el('button', { type: 'button', class: 'button', text });
+  if (disabled) button.disabled = true;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function renderControl(o) {
+  const card = $('control-card');
+  if (!o || !o.ok) { card.hidden = true; return; }
+  card.hidden = false;
+  const ro = !o.writable;
+  const rows = [];
+  rows.push(controlRow(t('control.dial'), t(o.dialEnabled ? 'control.on' : 'control.off'), [
+    controlButton(t(o.dialEnabled ? 'control.turnOff' : 'control.turnOn'), () => sendControl(
+      { action: 'dial_enabled', value: !o.dialEnabled }, t(o.dialEnabled ? 'control.confirmDialOff' : 'control.confirmDialOn'),
+    ), ro),
+  ]));
+  const input = el('input', { type: 'number', min: '0', max: String(o.hardLimit), value: String(o.lines), class: 'control-input', 'aria-label': t('control.lines') });
+  if (ro) input.disabled = true;
+  rows.push(controlRow(t('control.lines'), t('control.linesOf', { n: o.lines, max: o.hardLimit }), [input,
+    controlButton(t('control.set'), () => {
+      const value = Number(input.value);
+      sendControl({ action: 'max_parallel_calls', value }, t('control.confirmLines', { a: o.lines, b: value }));
+    }, ro),
+  ]));
+  for (const c of o.campaigns) {
+    const running = c.status === 'Aktiv';
+    rows.push(controlRow(t('control.campaign', { name: c.name }), c.status, [
+      controlButton(t(running ? 'control.pause' : 'control.resume'), () => sendControl(
+        { action: 'campaign_status', id: c.id, value: running ? 'Pausiert' : 'Aktiv' },
+        t(running ? 'control.confirmPause' : 'control.confirmResume', { name: c.name }),
+      ), ro),
+    ]));
+  }
+  for (const r of o.rules) {
+    rows.push(controlRow(t('control.rule', { name: r.name }), t(r.scraping ? 'control.on' : 'control.off'), [
+      controlButton(t(r.scraping ? 'control.turnOff' : 'control.turnOn'), () => sendControl(
+        { action: 'scraping', id: r.id, value: !r.scraping },
+        t(r.scraping ? 'control.confirmScrapeOff' : 'control.confirmScrapeOn', { name: r.name }),
+      ), ro || (!r.scraping && !r.active)),
+    ]));
+  }
+  if (ro) rows.push(el('p', { class: 'note', text: t('control.readOnly') }));
+  rows.push(el('p', { class: 'note', id: 'control-status', 'aria-live': 'polite' }));
+  fill('control', rows);
+}
+
+async function loadControl() {
+  try {
+    const response = await fetch('/api/control/options', { redirect: 'manual', cache: 'no-store' });
+    state.control = response.ok ? await response.json() : null;
+  } catch {
+    state.control = null;
+  }
+  renderControl(state.control);
+}
+
 function schedule() {
   clearInterval(state.timer);
   state.timer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
@@ -495,6 +581,7 @@ async function start() {
   setLang(lang || 'de', false);
   document.documentElement.classList.remove('booting');
   load();
+  loadControl();
   schedule();
 }
 
@@ -502,7 +589,7 @@ document.querySelectorAll('input[name="scope"]').forEach((input) => input.addEve
   state.scope = input.value;
   load();
 }));
-$('refresh').addEventListener('click', () => { load(); schedule(); });
+$('refresh').addEventListener('click', () => { load(); loadControl(); schedule(); });
 $('lang').addEventListener('change', (event) => setLang(event.target.value, true));
 $('theme').addEventListener('click', () => {
   const next = currentTheme() === 'dark' ? 'light' : 'dark';
