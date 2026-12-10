@@ -6,7 +6,9 @@
 // Deshalb: alle Anfragen nacheinander, mit Mindestabstand, und nie ein
 // automatischer Wiederholversuch.
 
-import type { Call, Campaign, ErrorRow, Lead, Offer, Payment, Raw } from './types.ts';
+import type {
+  Action, AlertsExtra, Call, Campaign, CampaignCall, CampaignExtra, ErrorRow, Lead, LeadRule, Offer, Payment, Raw, ScrapingExtra, SourceRun,
+} from './types.ts';
 
 /** Tabellen-IDs aus airtable/schema.md. Feldnamen sind Schnittstelle (ADR-0012). */
 export const TABLES = {
@@ -18,6 +20,9 @@ export const TABLES = {
   payments: 'tbltUaSlEoArrQpgW',
   errors: 'tbl4Bi56YZstrhe6i',
   campaigns: 'tbl0U04ayfsMry4mc',
+  actions: 'tbltwhCG15ttfQ8aY',
+  rules: 'tbl9o4exgU3Wq1DoX',
+  runs: 'tbl0K4k27sAczQhtM',
 } as const;
 
 /** Nur diese Config-Schlüssel verlassen die Abfrage; der Rest (Absender, Kalender …) wird verworfen. */
@@ -31,7 +36,14 @@ const PAGE_SIZE = 100;
 const REQUEST_TIMEOUT_MS = 10_000;
 
 /** Seitengrenzen je Tabelle (je 100 Datensätze). Wird eine erreicht, meldet das Dashboard "gekürzt". */
-export const MAX_PAGES = { config: 2, leads: 20, calls: 20, offers: 10, payments: 10, errors: 1, campaigns: 1 } as const;
+export const MAX_PAGES = {
+  config: 2, leads: 20, calls: 20, offers: 10, payments: 10, errors: 1, campaigns: 1,
+  // Seiten (#222): nur gelesen, wenn die jeweilige Seite offen ist.
+  campaignCalls: 20, actions: 1, runs: 2, rules: 1, resolved: 1,
+} as const;
+
+const RECORD_ID = /^rec[A-Za-z0-9]{14}$/;
+export const isRecordId = (value: unknown): value is string => typeof value === 'string' && RECORD_ID.test(value);
 
 export class AirtableError extends Error {
   readonly status: number;
@@ -57,6 +69,8 @@ export interface ClientOptions {
   apiUrl: string;
   /** Mindestabstand zwischen zwei Anfragen in Millisekunden. */
   spacingMs: number;
+  /** Auch vor der ersten Anfrage warten: wenn kurz davor ein anderer Client dieselbe Base gefragt hat (#222). */
+  spaceFirst?: boolean;
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -87,7 +101,7 @@ export function createClient(options: ClientOptions): Client {
       const records: AirtableRecord[] = [];
       let offset: string | undefined;
       for (let page = 0; page < maxPages; page += 1) {
-        if (requests > 0) await sleep(options.spacingMs);
+        if (requests > 0 || options.spaceFirst) await sleep(options.spacingMs);
         requests += 1;
         let response: Response;
         try {
@@ -127,6 +141,14 @@ const text = (f: Fields, name: string): string => (typeof f[name] === 'string' ?
 const num = (f: Fields, name: string): number => (typeof f[name] === 'number' && Number.isFinite(f[name]) ? (f[name] as number) : 0);
 const flag = (f: Fields, name: string): boolean => f[name] === true;
 const date = (f: Fields, name: string): string | null => (typeof f[name] === 'string' && f[name] ? (f[name] as string) : null);
+/** Wie num, aber ein leeres Feld bleibt null: "keine Angabe" ist nicht 0. */
+const numOrNull = (f: Fields, name: string): number | null => (typeof f[name] === 'number' && Number.isFinite(f[name]) ? (f[name] as number) : null);
+/** Erste Record-ID einer Verknüpfung; n8n schreibt je Link genau einen Datensatz. */
+const link = (f: Fields, name: string): string | null => {
+  const value = f[name];
+  return Array.isArray(value) && typeof value[0] === 'string' ? value[0] : null;
+};
+const links = (f: Fields, name: string): string[] => (Array.isArray(f[name]) ? (f[name] as unknown[]).filter((x): x is string => typeof x === 'string') : []);
 
 export function toLead({ id, fields: f }: AirtableRecord): Lead {
   return {
@@ -153,6 +175,8 @@ export function toLead({ id, fields: f }: AirtableRecord): Lead {
 
 export const toCampaign = ({ id, fields: f }: AirtableRecord): Campaign => ({
   id, status: text(f, 'Status'), start: date(f, 'Start'), end: date(f, 'Ende'), legalBasis: text(f, 'Rechtsgrundlage'),
+  name: text(f, 'Kampagne'), key: text(f, 'Kampagnen-ID'), priority: numOrNull(f, 'Priorität'),
+  lineShare: numOrNull(f, 'Anteil Leitungen %'), dailyLimit: numOrNull(f, 'Tageslimit Anrufe'), test: flag(f, 'Testdaten'),
 });
 
 export const toCall = ({ id, fields: f }: AirtableRecord): Call => ({
@@ -161,10 +185,12 @@ export const toCall = ({ id, fields: f }: AirtableRecord): Call => ({
 
 export const toOffer = ({ id, fields: f }: AirtableRecord): Offer => ({
   id, status: text(f, 'Status'), finalPrice: num(f, 'Endpreis'), validUntil: date(f, 'Gültig bis'), test: flag(f, 'Testdaten'),
+  campaign: link(f, 'Kampagne'), lead: link(f, 'Lead'),
 });
 
 export const toPayment = ({ id, fields: f }: AirtableRecord): Payment => ({
   id, status: text(f, 'Status'), expected: num(f, 'Betrag erwartet'), received: num(f, 'Betrag erhalten'), test: flag(f, 'Testdaten'),
+  offer: link(f, 'Angebot'), lead: link(f, 'Lead'),
 });
 
 export const toErrorRow = ({ id, fields: f }: AirtableRecord): ErrorRow => ({
@@ -181,7 +207,9 @@ export const toErrorRow = ({ id, fields: f }: AirtableRecord): ErrorRow => ({
   test: flag(f, 'Testdaten'),
 });
 
-/** Liest alles, was das Dashboard braucht: im Normalfall acht Anfragen. */
+const ERROR_FIELDS = ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Testdaten'];
+
+/** Liest alles, was die Übersicht braucht: im Normalfall acht Anfragen. Die Seiten lesen ihre Tabellen zusätzlich (unten). */
 export async function loadRaw(client: Client, now: Date): Promise<Raw> {
   const truncated: string[] = [];
   const all = async (table: string, label: string, options: ListOptions): Promise<AirtableRecord[]> => {
@@ -213,20 +241,23 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     filterByFormula: "IS_AFTER({Start}, DATEADD(NOW(), -8, 'days'))",
     maxPages: MAX_PAGES.calls,
   });
-  const offers = await all(TABLES.offers, 'Angebote', { fields: ['Status', 'Endpreis', 'Gültig bis', 'Testdaten'], maxPages: MAX_PAGES.offers });
+  const offers = await all(TABLES.offers, 'Angebote', {
+    fields: ['Status', 'Endpreis', 'Gültig bis', 'Testdaten', 'Kampagne', 'Lead'], maxPages: MAX_PAGES.offers,
+  });
   const payments = await all(TABLES.payments, 'Zahlungen', {
-    fields: ['Status', 'Betrag erwartet', 'Betrag erhalten', 'Testdaten'], maxPages: MAX_PAGES.payments,
+    fields: ['Status', 'Betrag erwartet', 'Betrag erhalten', 'Testdaten', 'Angebot', 'Lead'], maxPages: MAX_PAGES.payments,
   });
   const errors = await all(TABLES.errors, 'Fehler-Log', {
-    fields: ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Testdaten'],
+    fields: ERROR_FIELDS,
     filterByFormula: 'NOT({Erledigt})',
     sort: [{ field: 'Zeit', direction: 'desc' }],
     maxPages: MAX_PAGES.errors,
   });
 
+  // Alle Kampagnen, auch Entwurf, Pausiert und Beendet: die Seite „Kampagnen“ zeigt sie (#222).
+  // Ob eine Kampagne läuft, rechnet summary.ts aus Status, Zeitraum und Rechtsgrundlage.
   const campaigns = await all(TABLES.campaigns, 'Kampagnen', {
-    fields: ['Status', 'Start', 'Ende', 'Rechtsgrundlage'],
-    filterByFormula: "OR({Status}='Aktiv', {Status}='Test')",
+    fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Start', 'Ende', 'Priorität', 'Anteil Leitungen %', 'Tageslimit Anrufe', 'Rechtsgrundlage', 'Testdaten'],
     maxPages: MAX_PAGES.campaigns,
   });
 
@@ -242,4 +273,108 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     placeholderPackage: placeholders.records.length > 0,
     truncated,
   };
+}
+
+// ---- Seiten Kampagnen, Scraping, Fehler und Alerts (#222) ----
+// Jede Funktion liest nur, wenn die Seite offen ist, und über denselben Client wie loadRaw:
+// die Anfragen bleiben nacheinander und mit Abstand.
+
+export const toCampaignCall = ({ id, fields: f }: AirtableRecord): CampaignCall => ({
+  id, start: date(f, 'Start'), outcome: text(f, 'Ergebnis'), test: flag(f, 'Testdaten'), campaign: link(f, 'Kampagne'),
+  lead: link(f, 'Lead'), durationSec: numOrNull(f, 'Dauer Sek'), type: text(f, 'Typ'), agent: text(f, 'Agent'),
+});
+
+export const toAction = ({ id, fields: f }: AirtableRecord): Action => ({
+  id, name: text(f, 'Aktion'), campaign: link(f, 'Kampagne'), active: flag(f, 'Aktiv'), percent: numOrNull(f, 'Prozent'),
+  kind: text(f, 'Art'), level: text(f, 'Gilt für'), from: date(f, 'Gültig von'), to: date(f, 'Gültig bis'),
+});
+
+export const toRun = ({ id, fields: f }: AirtableRecord): SourceRun => ({
+  id,
+  source: text(f, 'Quelle'),
+  provider: text(f, 'Provider'),
+  status: text(f, 'Status'),
+  started: date(f, 'Gestartet'),
+  finished: date(f, 'Beendet'),
+  read: numOrNull(f, 'Anzeigen gelesen'),
+  valid: numOrNull(f, 'Anzeigen gültig'),
+  available: numOrNull(f, 'Anzeigen vorhanden'),
+  costUsd: numOrNull(f, 'Kosten USD'),
+  capUsd: numOrNull(f, 'Kostendeckel USD'),
+  creditsPlanned: numOrNull(f, 'Credits geplant'),
+  creditsMoved: numOrNull(f, 'Credits umgelegt'),
+  creditsUsed: numOrNull(f, 'Credits verbraucht'),
+  pot: text(f, 'Topf'),
+  campaign: link(f, 'Kampagne'),
+  error: text(f, 'Fehler').slice(0, 300),
+  test: flag(f, 'Testdaten'),
+});
+
+export const toRule = ({ id, fields: f }: AirtableRecord): LeadRule => ({
+  id,
+  name: text(f, 'Regel'),
+  campaign: link(f, 'Kampagne'),
+  active: flag(f, 'Aktiv'),
+  scraping: flag(f, 'Scraping aktiv'),
+  supplier: text(f, 'Lieferant') || 'apify',
+  sources: links(f, 'Quellen'),
+  ageFrom: numOrNull(f, 'Anzeige Alter von Tage'),
+  ageTo: numOrNull(f, 'Anzeige Alter bis Tage'),
+  limitPerRun: numOrNull(f, 'Limit Anzeigen je Lauf'),
+  capRunUsd: numOrNull(f, 'Kostendeckel USD je Lauf'),
+  capMonthUsd: numOrNull(f, 'Kostendeckel USD je Monat'),
+  schedule: text(f, 'Zeitplan'),
+});
+
+/**
+ * Seite „Kampagnen“ und Historie eines Leads: alle Anrufe (neueste zuerst, bis zur Seitengrenze) und die Aktionen.
+ * Die Historie nimmt die Anrufe aus diesem Stand: so entsteht keine Abfrage je Lead und keine Formel aus einer Eingabe.
+ */
+export async function loadCampaignExtra(client: Client, now: Date): Promise<CampaignExtra> {
+  const truncated: string[] = [];
+  const calls = await client.list(TABLES.calls, 'Anrufe (Kampagnen)', {
+    fields: ['Start', 'Ergebnis', 'Testdaten', 'Kampagne', 'Lead', 'Dauer Sek', 'Typ', 'Agent'],
+    sort: [{ field: 'Start', direction: 'desc' }],
+    maxPages: MAX_PAGES.campaignCalls,
+  });
+  if (calls.truncated) truncated.push('Anrufe (Kampagnen)');
+  const actions = await client.list(TABLES.actions, 'Aktionen', {
+    fields: ['Aktion', 'Kampagne', 'Aktiv', 'Prozent', 'Art', 'Gilt für', 'Gültig von', 'Gültig bis'], maxPages: MAX_PAGES.actions,
+  });
+  if (actions.truncated) truncated.push('Aktionen');
+  return { fetchedAt: now.toISOString(), calls: calls.records.map(toCampaignCall), actions: actions.records.map(toAction), truncated };
+}
+
+/** Seite „Scraping“: die neuesten Quell-Läufe und die Lead-Regeln mit ihren Grenzen. */
+export async function loadScrapingExtra(client: Client, now: Date): Promise<ScrapingExtra> {
+  const truncated: string[] = [];
+  const runs = await client.list(TABLES.runs, 'Quell-Läufe', {
+    fields: [
+      'Quelle', 'Provider', 'Status', 'Gestartet', 'Beendet', 'Anzeigen gelesen', 'Anzeigen gültig', 'Anzeigen vorhanden', 'Kosten USD',
+      'Kostendeckel USD', 'Credits geplant', 'Credits umgelegt', 'Credits verbraucht', 'Topf', 'Kampagne', 'Fehler', 'Testdaten',
+    ],
+    sort: [{ field: 'Gestartet', direction: 'desc' }],
+    maxPages: MAX_PAGES.runs,
+  });
+  if (runs.truncated) truncated.push('Quell-Läufe');
+  const rules = await client.list(TABLES.rules, 'Lead-Regeln', {
+    fields: [
+      'Regel', 'Kampagne', 'Aktiv', 'Scraping aktiv', 'Lieferant', 'Quellen', 'Anzeige Alter von Tage', 'Anzeige Alter bis Tage',
+      'Limit Anzeigen je Lauf', 'Kostendeckel USD je Lauf', 'Kostendeckel USD je Monat', 'Zeitplan',
+    ],
+    maxPages: MAX_PAGES.rules,
+  });
+  if (rules.truncated) truncated.push('Lead-Regeln');
+  return { fetchedAt: now.toISOString(), runs: runs.records.map(toRun), rules: rules.records.map(toRule), truncated };
+}
+
+/** Seite „Fehler und Alerts“: erledigte Einträge der letzten 7 Tage (die offenen stehen schon in Raw). */
+export async function loadAlertsExtra(client: Client, now: Date): Promise<AlertsExtra> {
+  const resolved = await client.list(TABLES.errors, 'Fehler-Log (erledigt)', {
+    fields: ERROR_FIELDS,
+    filterByFormula: "AND({Erledigt}, IS_AFTER({Zeit}, DATEADD(NOW(), -7, 'days')))",
+    sort: [{ field: 'Zeit', direction: 'desc' }],
+    maxPages: MAX_PAGES.resolved,
+  });
+  return { fetchedAt: now.toISOString(), resolved: resolved.records.map(toErrorRow), truncated: resolved.truncated ? ['Fehler-Log (erledigt)'] : [] };
 }

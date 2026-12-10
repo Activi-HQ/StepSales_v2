@@ -1,0 +1,86 @@
+// Texte und Anschlussstellen der Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222).
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+await import('../public/i18n.js');
+const I18N = (globalThis as any).STEPSALES_I18N as Record<string, Record<string, string>>;
+const read = (name: string) => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
+const schema = JSON.parse(readFileSync(new URL('../../airtable/schema.json', import.meta.url), 'utf8')) as {
+  tables: { name: string; fields: { name: string; choices?: string[] }[] }[];
+};
+/** Auswahlwerte eines Felds, wie sie in Airtable stehen. */
+function choices(table: string, field: string): string[] {
+  const list = schema.tables.find((t) => t.name === table)?.fields.find((f) => f.name === field)?.choices;
+  assert.ok(Array.isArray(list) && list.length > 0, `${table}.${field} hat keine Auswahlwerte in schema.json`);
+  return list;
+}
+
+test('jeder in pages.js und in den Seiten verwendete Schlüssel existiert in allen drei Sprachen', () => {
+  const js = read('pages.js');
+  const html = read('index.html');
+  const used = new Set<string>();
+  for (const m of js.matchAll(/\bt\('([^']+)'/g)) used.add(m[1]);
+  for (const m of js.matchAll(/'(history\.[a-zA-Z]+)'/g)) used.add(m[1]);
+  for (const m of html.matchAll(/data-i18n-placeholder="([^"]+)"/g)) used.add(m[1]);
+  assert.ok(used.size > 80, String(used.size));
+  for (const key of used) for (const lang of ['de', 'en', 'bs']) assert.ok(key in I18N[lang], `${lang}:${key}`);
+});
+
+test('jeder Wert aus Airtable, den die Seiten übersetzen, hat einen Text', () => {
+  const codes: Record<string, string[]> = {
+    // CampaignPhase aus src/types.ts
+    phase: ['running', 'test_running', 'draft', 'paused', 'finished', 'no_legal_basis', 'no_start', 'not_started', 'ended', 'unknown'],
+    phaseNote: ['running', 'test_running', 'draft', 'paused', 'finished', 'no_legal_basis', 'no_start', 'not_started', 'ended', 'unknown'],
+    cstatus: choices('Kampagnen', 'Status'),
+    akind: choices('Aktionen', 'Art'),
+    schedule: choices('Lead-Regeln', 'Zeitplan'),
+    run: choices('Quell-Läufe', 'Status'),
+    ctype: choices('Anrufe', 'Typ'),
+    elig: [...choices('Leads', 'Eligibility Status'), 'none'],
+  };
+  for (const [group, list] of Object.entries(codes)) {
+    for (const code of list) for (const lang of ['de', 'en', 'bs']) assert.ok(`${group}.${code}` in I18N[lang], `${lang}:${group}.${code}`);
+  }
+});
+
+test('der Zustand einer Kampagne in types.ts und in pages.js nennt dieselben Werte', () => {
+  const types = readFileSync(new URL('../src/types.ts', import.meta.url), 'utf8');
+  const declared = /export type CampaignPhase =([^;]+);/.exec(types)?.[1].match(/'([a-z_]+)'/g)?.map((s) => s.slice(1, -1)).sort();
+  const badges = /const PHASE_BADGE = \{([\s\S]*?)\};/.exec(read('pages.js'))?.[1].match(/([a-z_]+): \[/g)?.map((s) => s.replace(': [', '')).sort();
+  assert.ok(declared && declared.length === 10);
+  assert.deepEqual(badges, declared);
+});
+
+test('jede Seite hat einen Eintrag in der Navigation und einen eigenen Bereich', () => {
+  const html = read('index.html');
+  const links = [...html.matchAll(/<a href="#([a-z]+)" data-page="([a-z]+)"/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(links.map(([hash]) => hash), ['overview', 'campaigns', 'leads', 'scraping', 'alerts']);
+  for (const [hash, page] of links) assert.equal(hash, page);
+  assert.match(read('pages.js'), /const PAGES = \['overview', 'campaigns', 'leads', 'scraping', 'alerts'\];/);
+  assert.ok(html.includes('<main id="content" hidden>'));
+  for (const page of ['campaigns', 'leads', 'scraping', 'alerts']) assert.ok(html.includes(`<main id="page-${page}" hidden>`), page);
+});
+
+test('pages.js wird vor app.js geladen und app.js ruft seine Anschlussstellen auf', () => {
+  const html = read('index.html');
+  const order = ['/i18n.js', '/pages.js', '/app.js'].map((file) => html.indexOf(`src="${file}" defer`));
+  assert.ok(order.every((position) => position > 0));
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  const app = read('app.js');
+  const pages = read('pages.js');
+  for (const hook of ['afterLang', 'queueLoad', 'initPages']) {
+    assert.ok(app.includes(`${hook}()`), `app.js ruft ${hook} nicht auf`);
+    assert.ok(pages.includes(`function ${hook}()`), `pages.js definiert ${hook} nicht`);
+  }
+  assert.ok(app.includes('direct !== LOAD_NOW') && pages.includes('load(LOAD_NOW)'));
+});
+
+test('pages.js schreibt nichts als HTML in die Seite und liest nur die eigenen Adressen', () => {
+  const pages = read('pages.js');
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(pages));
+  const fetched = [...pages.matchAll(/\bfetch\((.+?), \{ redirect: 'manual', cache: 'no-store' \}\)/g)].map((m) => m[1]);
+  assert.deepEqual(fetched, ['pageUrl(page)', '`/api/lead?id=${encodeURIComponent(id)}`']);
+  assert.equal(pages.match(/\bfetch\(/g)?.length, 2);
+  assert.ok(!/method:\s*'(POST|PUT|PATCH|DELETE)'/.test(pages), 'nur lesend');
+});

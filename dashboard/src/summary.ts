@@ -5,9 +5,9 @@
 // airtable/schema.md, Regeln 2, 3 und 10. Ändert sich der Dispatcher, muss
 // diese Datei mitgezogen werden.
 
-import type { Call, CallStats, Lead, Raw, ReasonCode, Scope, Summary, TestOnlyReason } from './types.ts';
+import type { Call, CallStats, Campaign, Lead, Raw, ReasonCode, Scope, Summary, TestOnlyReason } from './types.ts';
 
-const DEFAULT_TZ = 'Europe/Berlin';
+export const DEFAULT_TZ = 'Europe/Berlin';
 const DEFAULT_SLOTS = '09:00-11:30,13:00-15:00,15:00-16:45';
 
 /** Lead-Zustände, in denen nicht mehr gewählt wird (Schema-Regel 2). */
@@ -22,12 +22,12 @@ const ANSWERED = new Set([
 const NOT_REACHED = new Set(['voicemail', 'no_answer']);
 const OUTCOME_ORDER = [...ANSWERED, ...NOT_REACHED, 'failed'];
 
-const LEAD_STATUS_ORDER = [
+export const LEAD_STATUS_ORDER = [
   'new', 'reached', 'qualified', 'proposal_pending', 'second_call_scheduled', 'negotiating', 'verbally_closed',
   'payment_pending', 'paid', 'onboarding_pending', 'fulfilled', 'closed_lost', 'no_fit', 'dnc', 'inactive',
 ];
 const OFFER_STATUS_ORDER = ['draft', 'sent', 'accepted', 'payment_pending', 'paid', 'rejected', 'expired'];
-const OFFER_OPEN = new Set(['sent', 'accepted', 'payment_pending']);
+export const OFFER_OPEN = new Set(['sent', 'accepted', 'payment_pending']);
 const PAYMENT_STATUS_ORDER = ['pending', 'paid', 'failed', 'expired', 'refunded', 'amount_mismatch'];
 
 /** Annahme: Ein fälliger Rückruf gilt nach 60 Minuten als überfällig. */
@@ -35,11 +35,11 @@ export const CALLBACK_OVERDUE_MINUTES = 60;
 /** Annahme: Ein offenes Angebot "läuft bald ab", wenn die Frist in höchstens 2 Tagen endet. */
 export const OFFER_EXPIRING_DAYS = 2;
 /** Ein Anruf ohne Ergebnis gilt als hängen geblieben, wenn er so lange über max_call_seconds liegt. */
-const STUCK_GRACE_SECONDS = 300;
+export const STUCK_GRACE_SECONDS = 300;
 const REVIEW_LIMIT = 50;
 const ERROR_LIMIT = 50;
 
-interface LocalTime {
+export interface LocalTime {
   date: string;
   weekday: number;
   minutes: number;
@@ -47,7 +47,7 @@ interface LocalTime {
 
 const WEEKDAYS: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 
-function formatter(tz: string): Intl.DateTimeFormat {
+export function formatter(tz: string): Intl.DateTimeFormat {
   const options: Intl.DateTimeFormatOptions = {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23',
   };
@@ -58,7 +58,7 @@ function formatter(tz: string): Intl.DateTimeFormat {
   }
 }
 
-function localTime(fmt: Intl.DateTimeFormat, d: Date): LocalTime {
+export function localTime(fmt: Intl.DateTimeFormat, d: Date): LocalTime {
   const p: Record<string, string> = {};
   for (const part of fmt.formatToParts(d)) p[part.type] = part.value;
   return {
@@ -79,11 +79,11 @@ function shiftDate(date: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-const time = (value: string | null): number => (value ? Date.parse(value) : NaN);
-const byScope = <T extends { test: boolean }>(rows: T[], scope: Scope): T[] =>
+export const time = (value: string | null): number => (value ? Date.parse(value) : NaN);
+export const byScope = <T extends { test: boolean }>(rows: T[], scope: Scope): T[] =>
   scope === 'all' ? rows : rows.filter((r) => r.test === (scope === 'test'));
 
-function countBy<T>(rows: T[], key: (row: T) => string, order: string[]): { status: string; count: number }[] {
+export function countBy<T>(rows: T[], key: (row: T) => string, order: string[]): { status: string; count: number }[] {
   const counts = new Map<string, number>();
   for (const row of rows) {
     const k = key(row) || '(leer)';
@@ -94,7 +94,7 @@ function countBy<T>(rows: T[], key: (row: T) => string, order: string[]): { stat
   return [...known, ...unknown].map((status) => ({ status, count: counts.get(status) ?? 0 }));
 }
 
-function callStats(calls: Call[], nowMs: number, stuckAfterMs: number): CallStats {
+export function callStats(calls: Pick<Call, 'start' | 'outcome'>[], nowMs: number, stuckAfterMs: number): CallStats {
   const s: CallStats = { total: calls.length, answered: 0, notReached: 0, failed: 0, running: 0, stuck: 0, answerRate: null, failRate: null };
   for (const c of calls) {
     if (!c.outcome) {
@@ -150,6 +150,16 @@ function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
   return result('ready', 'ready');
 }
 
+/**
+ * Läuft die Kampagne an diesem Tag (Datum in Config.timezone)? Wie im Dispatcher (Node "Select calls", #212):
+ * Status Aktiv (Test nur für Testdaten-Leads), Start erreicht, Ende nicht vorbei, Rechtsgrundlage gesetzt.
+ */
+export function campaignRunsOn(c: Pick<Campaign, 'status' | 'start' | 'end' | 'legalBasis'> | undefined, day: string, test: boolean): boolean {
+  if (!c || !c.legalBasis || !c.start) return false;
+  if (!(c.status === 'Aktiv' || (test && c.status === 'Test'))) return false;
+  return c.start.slice(0, 10) <= day && (!c.end || c.end.slice(0, 10) >= day);
+}
+
 function inSlot(slots: { from: number; to: number }[], index: number | null, minutes: number): boolean {
   if (index === null) return true;
   const slot = slots[index];
@@ -195,13 +205,7 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
   // Wie im Dispatcher (#212): nur mit laufender Kampagne. Status Test nur für Testdaten-Leads.
   // Ob die Kampagne einen gültigen Leitfaden hat, prüft nur der Dispatcher.
   const campaigns = new Map((raw.campaigns ?? []).map((c) => [c.id, c]));
-  const campaignRunning = (l: Lead): boolean => {
-    const c = l.campaign ? campaigns.get(l.campaign) : undefined;
-    if (!c || !c.legalBasis || !c.start) return false;
-    if (!(c.status === 'Aktiv' || (l.test && c.status === 'Test'))) return false;
-    const day = local.date;
-    return c.start.slice(0, 10) <= day && (!c.end || c.end.slice(0, 10) >= day);
-  };
+  const campaignRunning = (l: Lead): boolean => campaignRunsOn(l.campaign ? campaigns.get(l.campaign) : undefined, local.date, l.test);
   const mayDial = (l: Lead): boolean =>
     l.dialable && !l.dnc && l.hasPhone && !NO_DIAL_STATUS.has(l.status) && l.attempts < maxAttempts
     && (l.test || l.eligibility === 'eligible') && (!mode.testOnly || l.test) && campaignRunning(l);

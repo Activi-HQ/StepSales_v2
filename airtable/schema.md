@@ -190,6 +190,16 @@ Regeln:
     | Angebote | `Status`, `Endpreis`, `Gültig bis`, `Testdaten` |
     | Zahlungen | `Status`, `Betrag erwartet`, `Betrag erhalten`, `Testdaten` |
     | Fehler-Log | alle außer `Erledigt von`, `Ausführungs-ID`, `Geschrieben am` |
+    | Leads, zusätzlich seit #212 | `Kampagne` |
+    | Kampagnen (seit #212; für die Seite „Kampagnen“ seit #222 alle Kampagnen) | `Kampagne`, `Kampagnen-ID`, `Status`, `Start`, `Ende`, `Priorität`, `Anteil Leitungen %`, `Tageslimit Anrufe`, `Rechtsgrundlage`, `Testdaten` |
+    | Anrufe, zusätzlich seit #222 (Seite „Kampagnen“, Historie eines Leads) | `Kampagne`, `Lead`, `Dauer Sek`, `Typ` |
+    | Angebote, zusätzlich seit #222 | `Kampagne`, `Lead` |
+    | Zahlungen, zusätzlich seit #222 | `Angebot`, `Lead` |
+    | Aktionen (seit #222) | `Aktion`, `Kampagne`, `Aktiv`, `Prozent`, `Art`, `Gilt für`, `Gültig von`, `Gültig bis` |
+    | Lead-Regeln (seit #222) | `Regel`, `Kampagne`, `Aktiv`, `Scraping aktiv`, `Lieferant`, `Quellen`, `Anzeige Alter von Tage`, `Anzeige Alter bis Tage`, `Limit Anzeigen je Lauf`, `Kostendeckel USD je Lauf`, `Kostendeckel USD je Monat`, `Zeitplan` |
+    | Quell-Läufe (seit #222) | `Quelle`, `Provider`, `Status`, `Gestartet`, `Beendet`, `Anzeigen gelesen`, `Anzeigen gültig`, `Anzeigen vorhanden`, `Kosten USD`, `Kostendeckel USD`, `Credits geplant`, `Credits umgelegt`, `Credits verbraucht`, `Topf`, `Kampagne`, `Fehler`, `Testdaten` |
+
+    Die Zeilen mit „zusätzlich“ ergänzen die Zeile derselben Tabelle weiter oben. `dashboard/test/pages-worker.test.ts` prüft, dass jedes Feld, das das Dashboard liest oder in einer Formel nennt, in `schema.json` steht.
 
     Das Dashboard hat einen eigenen Token nur mit Leserecht (`data.records:read`) und schreibt nie.
 

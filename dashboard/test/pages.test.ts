@@ -1,0 +1,404 @@
+// Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222). Alle Daten sind fiktiv (TEST-Firmen, keine echten Leads).
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  buildAlerts, buildCampaigns, buildLeadDetail, buildLeads, buildScraping, campaignPhase, CALLS_LABEL, LEADS_LIMIT, parseLeadsQuery, RUNS_LIMIT,
+} from '../src/pages.ts';
+import { buildSummary, campaignRunsOn } from '../src/summary.ts';
+import type {
+  Action, AlertsExtra, Campaign, CampaignCall, CampaignExtra, ErrorRow, Lead, LeadRule, Offer, Payment, Raw, ScrapingExtra, SourceRun,
+} from '../src/types.ts';
+
+// Donnerstag, 2026-12-10, 10:00 Uhr in Berlin (UTC+1).
+const NOW = new Date('2026-12-10T09:00:00.000Z');
+const TODAY = '2026-12-10';
+const iso = (minutesFromNow: number) => new Date(NOW.getTime() + minutesFromNow * 60_000).toISOString();
+const LEGAL = 'uwg7_b2b_presumed_consent_job_ad';
+const K1 = 'recTESTKAMPAGNE1';
+const K2 = 'recTESTKAMPAGNE2';
+
+let seq = 0;
+const next = (prefix: string) => `rec${prefix}${String(++seq).padStart(14 - prefix.length, '0')}`;
+const campaign = (over: Partial<Campaign> = {}): Campaign => ({
+  id: K1, status: 'Aktiv', start: '2026-11-01', end: null, legalBasis: LEGAL, name: 'TEST Kampagne Eins', key: 'TEST_K1',
+  priority: 1, lineShare: null, dailyLimit: null, test: false, ...over,
+});
+const lead = (over: Partial<Lead> = {}): Lead => ({
+  id: next('LEAD'), firma: 'TEST Musterbau GmbH', status: 'new', nextStep: '', callbackAt: null, dialable: true, dnc: false, hasPhone: true,
+  eligibility: 'eligible', attempts: 0, lastAttempt: null, nextAttempt: null, reservedUntil: null, slot: null, note: '', test: false,
+  campaign: K1, ...over,
+});
+const call = (over: Partial<CampaignCall> = {}): CampaignCall => ({
+  id: next('CALL'), start: iso(-30), outcome: 'no_answer', test: false, campaign: K1, lead: null, durationSec: 30, type: 'erstgespraech',
+  agent: 'stepsales-gptlive', ...over,
+});
+const offer = (over: Partial<Offer> = {}): Offer => ({
+  id: next('OFFER'), status: 'sent', finalPrice: 790, validUntil: '2026-12-20', test: false, campaign: K1, lead: null, ...over,
+});
+const payment = (over: Partial<Payment> = {}): Payment => ({
+  id: next('PAY'), status: 'pending', expected: 790, received: 0, test: false, offer: null, lead: null, ...over,
+});
+const action = (over: Partial<Action> = {}): Action => ({
+  id: next('AKT'), name: 'TEST Aktion', campaign: K1, active: true, percent: 10, kind: 'verhandlungsrabatt_bis', level: 'kampagne', from: null, to: null, ...over,
+});
+const errorRow = (over: Partial<ErrorRow> = {}): ErrorRow => ({
+  id: next('ERR'), time: iso(-5), level: 'error', source: 'n8n', workflow: 'StepSales – Dispatcher', short: 'TEST Fehler', message: 'TEST Meldung',
+  leadId: '', callId: '', alertSent: false, test: false, ...over,
+});
+const run = (over: Partial<SourceRun> = {}): SourceRun => ({
+  id: next('RUN'), source: 'indeed', provider: 'theirstack', status: 'succeeded', started: iso(-60), finished: iso(-58), read: 10, valid: 8,
+  available: null, costUsd: null, capUsd: null, creditsPlanned: null, creditsMoved: null, creditsUsed: 10, pot: '', campaign: K1, error: '', test: false, ...over,
+});
+const rule = (over: Partial<LeadRule> = {}): LeadRule => ({
+  id: next('RULE'), name: 'TEST Regel', campaign: K1, active: true, scraping: true, supplier: 'theirstack', sources: ['indeed'], ageFrom: null,
+  ageTo: 7, limitPerRun: 134, capRunUsd: null, capMonthUsd: null, schedule: 'manuell', ...over,
+});
+const raw = (over: Partial<Raw> = {}): Raw => ({
+  fetchedAt: NOW.toISOString(), config: { timezone: 'Europe/Berlin', max_call_seconds: '600' }, leads: [], calls: [], offers: [], payments: [],
+  errors: [], campaigns: [campaign(), campaign({ id: K2, name: 'TEST Kampagne Zwei', key: 'TEST_K2', status: 'Entwurf', start: null, legalBasis: '', priority: 2 })],
+  placeholderPackage: false, truncated: [], ...over,
+});
+const extra = (over: Partial<CampaignExtra> = {}): CampaignExtra => ({ fetchedAt: NOW.toISOString(), calls: [], actions: [], truncated: [], ...over });
+const scraping = (over: Partial<ScrapingExtra> = {}): ScrapingExtra => ({ fetchedAt: NOW.toISOString(), runs: [], rules: [], truncated: [], ...over });
+const alerts = (over: Partial<AlertsExtra> = {}): AlertsExtra => ({ fetchedAt: NOW.toISOString(), resolved: [], truncated: [], ...over });
+
+// ---- Kampagnen ----
+
+test('Zustand einer Kampagne: Gründe, warum nicht gewählt wird', () => {
+  const phase = (over: Partial<Campaign>) => campaignPhase(campaign(over), TODAY);
+  assert.equal(phase({}), 'running');
+  assert.equal(phase({ end: TODAY }), 'running'); // der letzte Tag zählt ganz
+  assert.equal(phase({ status: 'Test' }), 'test_running');
+  assert.equal(phase({ status: 'Entwurf' }), 'draft');
+  assert.equal(phase({ status: 'Pausiert' }), 'paused');
+  assert.equal(phase({ status: 'Beendet' }), 'finished');
+  assert.equal(phase({ legalBasis: '' }), 'no_legal_basis');
+  assert.equal(phase({ start: null }), 'no_start');
+  assert.equal(phase({ start: '2026-12-11' }), 'not_started');
+  assert.equal(phase({ end: '2026-12-09' }), 'ended');
+  assert.equal(phase({ status: '' }), 'unknown');
+});
+
+test('Zustand „läuft“ ist genau die Regel des Dispatchers (campaignRunsOn)', () => {
+  for (const status of ['Entwurf', 'Test', 'Aktiv', 'Pausiert', 'Beendet', '']) {
+    for (const start of [null, '2026-11-01', TODAY, '2026-12-11']) {
+      for (const end of [null, '2026-12-09', TODAY, '2026-12-31']) {
+        for (const legalBasis of ['', LEGAL]) {
+          const c = campaign({ status, start, end, legalBasis });
+          const phase = campaignPhase(c, TODAY);
+          const label = JSON.stringify({ status, start, end, legalBasis });
+          assert.equal(phase === 'running', campaignRunsOn(c, TODAY, false), label);
+          assert.equal(phase === 'running' || phase === 'test_running', campaignRunsOn(c, TODAY, true), label);
+        }
+      }
+    }
+  }
+});
+
+test('Kampagnen: Leads, Anrufe, Abgehoben, Angebote und Zahlungen je Kampagne', () => {
+  const o1 = offer({ status: 'sent', finalPrice: 790 });
+  const o2 = offer({ status: 'paid', finalPrice: 1490 });
+  const o3 = offer({ status: 'sent', finalPrice: 2490, campaign: null });
+  const page = buildCampaigns(
+    raw({
+      leads: [lead(), lead(), lead({ campaign: K2 }), lead({ campaign: null })],
+      offers: [o1, o2, o3],
+      payments: [
+        payment({ offer: o1.id, status: 'pending', expected: 790 }),
+        payment({ offer: o2.id, status: 'paid', expected: 1490, received: 1490 }),
+        payment({ offer: o3.id, status: 'paid', expected: 2490, received: 2490 }), // Angebot ohne Kampagne
+        payment({ offer: null, status: 'pending', expected: 100 }), // ohne Angebot
+      ],
+    }),
+    extra({
+      calls: [
+        call({ outcome: 'offer_promised' }), call({ outcome: 'no_interest' }), call({ outcome: 'voicemail' }), call({ outcome: 'failed' }),
+        call({ outcome: '', start: iso(-2) }), // läuft noch
+        call({ campaign: null, outcome: 'closed' }),
+      ],
+    }),
+    NOW,
+    'all',
+  );
+
+  assert.equal(page.page, 'campaigns');
+  assert.equal(page.today, TODAY);
+  assert.deepEqual(page.campaigns.map((c) => c.key), ['TEST_K1', 'TEST_K2']);
+  const [k1, k2] = page.campaigns;
+  assert.equal(k1.phase, 'running');
+  assert.equal(k1.leads, 2);
+  assert.deepEqual(
+    { total: k1.calls.total, answered: k1.calls.answered, notReached: k1.calls.notReached, failed: k1.calls.failed, running: k1.calls.running },
+    { total: 5, answered: 2, notReached: 1, failed: 1, running: 1 },
+  );
+  assert.equal(k1.calls.answerRate, 0.5); // 2 von 4 Anrufen mit Ergebnis
+  assert.deepEqual(k1.offers, { total: 2, open: 1, openValue: 790 });
+  assert.deepEqual(k1.payments, { total: 2, paid: 1, paidAmount: 1490, pending: 1, pendingAmount: 790 });
+
+  assert.equal(k2.phase, 'draft');
+  assert.deepEqual([k2.leads, k2.calls.total, k2.offers.total, k2.payments.total], [1, 0, 0, 0]);
+
+  assert.equal(page.unassigned.leads, 1);
+  assert.equal(page.unassigned.calls.total, 1);
+  assert.deepEqual(page.unassigned.offers, { total: 1, open: 1, openValue: 2490 });
+  assert.deepEqual(page.unassigned.payments, { total: 2, paid: 1, paidAmount: 2490, pending: 1, pendingAmount: 100 });
+
+  // Jeder Datensatz steht genau einmal: Summe über alle Zeilen = Gesamtzahl.
+  const rows = [...page.campaigns, page.unassigned];
+  assert.equal(rows.reduce((n, r) => n + r.leads, 0), 4);
+  assert.equal(rows.reduce((n, r) => n + r.calls.total, 0), 6);
+  assert.equal(rows.reduce((n, r) => n + r.offers.total, 0), 3);
+  assert.equal(rows.reduce((n, r) => n + r.payments.total, 0), 4);
+});
+
+test('Kampagnen: „Abgehoben“ zählt wie die Übersicht', () => {
+  const outcomes = ['closed', 'second_appointment_booked', 'offer_promised', 'material_promised', 'callback_agreed', 'no_fit', 'no_interest',
+    'dnc_requested', 'wrong_person', 'voicemail', 'no_answer', 'failed', ''];
+  const calls = outcomes.map((outcome) => call({ outcome, start: iso(-20) }));
+  const summary = buildSummary(raw({ calls: calls.map((c) => ({ id: c.id, start: c.start, outcome: c.outcome, agent: c.agent, test: c.test })) }), NOW, 'all');
+  const page = buildCampaigns(raw(), extra({ calls }), NOW, 'all');
+  assert.deepEqual(page.campaigns[0].calls, summary.calls.today);
+  assert.equal(page.campaigns[0].calls.answered, 9);
+});
+
+test('Kampagnen: Filter Echtdaten und Testdaten; das Tageslimit zählt alle Anrufe des Tages', () => {
+  const data = raw({ leads: [lead(), lead({ test: true })], offers: [offer(), offer({ test: true })] });
+  const calls = extra({
+    calls: [
+      call({ start: iso(-10) }), call({ start: iso(-20), test: true }),
+      call({ start: '2026-12-09T22:59:00.000Z' }), // 23:59 Uhr am Vortag in Berlin
+      call({ start: '2026-12-09T23:01:00.000Z', test: true }), // 00:01 Uhr heute in Berlin
+    ],
+  });
+  const of = (scope: 'all' | 'real' | 'test') => buildCampaigns(data, calls, NOW, scope).campaigns[0];
+  assert.deepEqual([of('all').leads, of('real').leads, of('test').leads], [2, 1, 1]);
+  assert.deepEqual([of('all').calls.total, of('real').calls.total, of('test').calls.total], [4, 2, 2]);
+  assert.deepEqual([of('all').offers.total, of('real').offers.total, of('test').offers.total], [2, 1, 1]);
+  assert.deepEqual([of('all').callsToday, of('real').callsToday, of('test').callsToday], [3, 1, 2]);
+  assert.deepEqual([of('all').callsTodayAll, of('real').callsTodayAll, of('test').callsTodayAll], [3, 3, 3]);
+});
+
+test('Kampagnen: Reihenfolge nach Priorität, dann Kampagnen-ID; unbekannte Verknüpfung zählt als „ohne Kampagne“', () => {
+  const page = buildCampaigns(
+    raw({
+      campaigns: [
+        campaign({ id: 'recTESTKAMPAGNEC', key: 'TEST_C', priority: null }),
+        campaign({ id: 'recTESTKAMPAGNEB', key: 'TEST_B', priority: 2 }),
+        campaign({ id: 'recTESTKAMPAGNEA', key: 'TEST_A', priority: 2 }),
+        campaign({ id: 'recTESTKAMPAGNED', key: 'TEST_D', priority: 1 }),
+      ],
+      leads: [lead({ campaign: 'recGELOESCHT00001' })],
+    }),
+    extra({ calls: [call({ campaign: 'recGELOESCHT00001' })] }),
+    NOW,
+    'all',
+  );
+  assert.deepEqual(page.campaigns.map((c) => c.key), ['TEST_D', 'TEST_A', 'TEST_B', 'TEST_C']);
+  assert.equal(page.unassigned.leads, 1);
+  assert.equal(page.unassigned.calls.total, 1);
+});
+
+test('Kampagnen: Aktion gilt heute nur aktiv und im Zeitraum, der letzte Tag zählt ganz', () => {
+  const page = buildCampaigns(
+    raw(),
+    extra({
+      actions: [
+        action({ name: 'TEST offen' }),
+        action({ name: 'TEST endet heute', to: TODAY }),
+        action({ name: 'TEST vorbei', to: '2026-12-09' }),
+        action({ name: 'TEST kommt', from: '2026-12-11' }),
+        action({ name: 'TEST aus', active: false }),
+        action({ name: 'TEST andere Kampagne', campaign: K2 }),
+      ],
+    }),
+    NOW,
+    'all',
+  );
+  const k1 = page.campaigns[0].actions;
+  assert.deepEqual(k1.filter((a) => a.validToday).map((a) => a.name).sort(), ['TEST endet heute', 'TEST offen']);
+  assert.deepEqual(k1.filter((a) => !a.validToday).map((a) => a.name).sort(), ['TEST aus', 'TEST kommt', 'TEST vorbei']);
+  assert.ok(!('campaign' in k1[0]));
+  assert.deepEqual(page.campaigns[1].actions.map((a) => a.name), ['TEST andere Kampagne']);
+});
+
+test('Kampagnen: Datenstand ist der ältere Teil, gekürzte Tabellen aus beiden Teilen', () => {
+  const page = buildCampaigns(raw({ truncated: ['Leads'] }), extra({ fetchedAt: iso(-3), truncated: [CALLS_LABEL] }), NOW, 'all');
+  assert.equal(page.dataAt, iso(-3));
+  assert.deepEqual(page.truncated, ['Leads', CALLS_LABEL]);
+  assert.equal(page.timezone, 'Europe/Berlin');
+});
+
+// ---- Leads ----
+
+test('Leads: Suche nach Firma ohne Groß- und Kleinschreibung, nach Record-ID, Status und Kampagne', () => {
+  const a = lead({ firma: 'TEST Musterbau GmbH', status: 'new' });
+  const b = lead({ firma: 'TEST Beispiel Pflege AG', status: 'qualified', campaign: K2 });
+  const c = lead({ firma: 'TEST Übung Bäckerei KG', status: 'new', campaign: null });
+  const data = raw({ leads: [a, b, c] });
+  const find = (query: Partial<{ q: string; status: string; campaign: string }>) =>
+    buildLeads(data, NOW, 'all', { q: '', status: '', campaign: '', ...query }).items.map((l) => l.firma);
+  assert.equal(find({}).length, 3);
+  assert.deepEqual(find({ q: 'pflege' }), ['TEST Beispiel Pflege AG']);
+  assert.deepEqual(find({ q: 'BÄCKEREI' }), ['TEST Übung Bäckerei KG']);
+  assert.deepEqual(find({ q: b.id.toLowerCase() }), ['TEST Beispiel Pflege AG']);
+  assert.deepEqual(find({ status: 'new' }).sort(), ['TEST Musterbau GmbH', 'TEST Übung Bäckerei KG']);
+  assert.deepEqual(find({ campaign: K2 }), ['TEST Beispiel Pflege AG']);
+  assert.deepEqual(find({ campaign: 'none' }), ['TEST Übung Bäckerei KG']);
+  assert.deepEqual(find({ q: 'test', status: 'new', campaign: K1 }), ['TEST Musterbau GmbH']);
+  assert.deepEqual(find({ q: 'gibt es nicht' }), []);
+});
+
+test('Leads: zuletzt bearbeitete zuerst, höchstens 100 Zeilen, Zahlen und Auswahl im gewählten Filter', () => {
+  const many = Array.from({ length: LEADS_LIMIT + 5 }, (_, i) => lead({ firma: `TEST Firma ${String(i).padStart(3, '0')}` }));
+  const recent = lead({ firma: 'TEST Zuletzt GmbH', lastAttempt: iso(-5), status: 'reached' });
+  const older = lead({ firma: 'TEST Früher GmbH', lastAttempt: iso(-500), status: 'reached', test: true });
+  const page = buildLeads(raw({ leads: [...many, older, recent] }), NOW, 'all', { q: '', status: '', campaign: '' });
+  assert.equal(page.total, LEADS_LIMIT + 7);
+  assert.equal(page.matches, LEADS_LIMIT + 7);
+  assert.equal(page.items.length, LEADS_LIMIT);
+  assert.deepEqual(page.items.slice(0, 3).map((l) => l.firma), ['TEST Zuletzt GmbH', 'TEST Früher GmbH', 'TEST Firma 000']);
+  assert.deepEqual(page.statuses, [{ status: 'new', count: LEADS_LIMIT + 5 }, { status: 'reached', count: 2 }]);
+  assert.deepEqual(page.campaigns.map((c) => c.name), ['TEST Kampagne Eins', 'TEST Kampagne Zwei']);
+
+  const real = buildLeads(raw({ leads: [older, recent] }), NOW, 'real', { q: '', status: '', campaign: '' });
+  assert.deepEqual([real.total, real.items[0].firma], [1, 'TEST Zuletzt GmbH']);
+});
+
+test('Leads: eine Zeile enthält nur die vorgesehenen Felder', () => {
+  const page = buildLeads(raw({ leads: [lead()] }), NOW, 'all', { q: '', status: '', campaign: '' });
+  assert.deepEqual(Object.keys(page.items[0]).sort(), [
+    'attempts', 'callbackAt', 'campaign', 'dialable', 'dnc', 'eligibility', 'firma', 'hasPhone', 'id', 'lastAttempt', 'nextAttempt', 'nextStep',
+    'note', 'status', 'test',
+  ]);
+});
+
+test('Leads: Eingaben aus der Adresszeile werden gekürzt', () => {
+  const query = parseLeadsQuery(new URLSearchParams({ q: `  ${'x'.repeat(200)}  `, status: ' new ', campaign: K1, sonst: 'egal' }));
+  assert.equal(query.q.length, 80);
+  assert.deepEqual([query.status, query.campaign], ['new', K1]);
+  assert.deepEqual(parseLeadsQuery(new URLSearchParams()), { q: '', status: '', campaign: '' });
+});
+
+test('Historie eines Leads: seine Anrufe neueste zuerst, Angebote und Zahlungen, ohne fremde Datensätze', () => {
+  const mine = lead({ firma: 'TEST Historie GmbH', attempts: 2 });
+  const other = lead();
+  const detail = buildLeadDetail(
+    raw({
+      leads: [mine, other],
+      offers: [offer({ lead: mine.id, status: 'accepted', finalPrice: 1490 }), offer({ lead: other.id })],
+      payments: [payment({ lead: mine.id, status: 'paid', expected: 1490, received: 1490 }), payment({ lead: other.id })],
+    }),
+    extra({
+      calls: [
+        call({ lead: mine.id, start: iso(-600), outcome: 'no_answer' }),
+        call({ lead: mine.id, start: iso(-30), outcome: 'offer_promised', type: 'rueckruf', durationSec: 245 }),
+        call({ lead: other.id }),
+        call({ lead: null }),
+      ],
+    }),
+    mine.id,
+    NOW,
+  );
+  assert.ok(detail);
+  assert.equal(detail.lead.firma, 'TEST Historie GmbH');
+  assert.equal(detail.campaignName, 'TEST Kampagne Eins');
+  assert.deepEqual(detail.calls.map((c) => c.outcome), ['offer_promised', 'no_answer']);
+  assert.deepEqual(Object.keys(detail.calls[0]).sort(), ['agent', 'campaignName', 'durationSec', 'id', 'outcome', 'start', 'test', 'type']);
+  assert.deepEqual([detail.calls[0].type, detail.calls[0].durationSec, detail.calls[0].campaignName], ['rueckruf', 245, 'TEST Kampagne Eins']);
+  assert.deepEqual(detail.offers.map((o) => [o.status, o.finalPrice]), [['accepted', 1490]]);
+  assert.deepEqual(detail.payments.map((p) => [p.status, p.received]), [['paid', 1490]]);
+  assert.equal(detail.callsTruncated, false);
+});
+
+test('Historie eines Leads: unbekannter Lead ergibt nichts; gekürzte Anrufe werden gemeldet', () => {
+  const mine = lead();
+  assert.equal(buildLeadDetail(raw({ leads: [mine] }), extra(), 'recUNBEKANNT00001', NOW), null);
+  assert.equal(buildLeadDetail(raw({ leads: [mine] }), extra({ truncated: [CALLS_LABEL] }), mine.id, NOW)?.callsTruncated, true);
+});
+
+// ---- Scraping ----
+
+test('Scraping: Summen des Monats in der Zeitzone aus Config; fehlende Werte bleiben leer und werden nie 0', () => {
+  const page = buildScraping(
+    raw(),
+    scraping({
+      runs: [
+        run({ source: 'indeed', read: 134, valid: 90, creditsUsed: 134 }),
+        run({ source: 'stepstone', provider: 'apify', status: 'failed', read: 0, valid: 0, creditsUsed: null, costUsd: null }),
+        run({ source: 'stepstone', provider: 'apify', read: 40, valid: 30, creditsUsed: null, costUsd: 0.42 }),
+        run({ source: 'indeed', started: '2026-11-30T22:59:00.000Z', read: 500, valid: 400, creditsUsed: 500 }), // 30.11., 23:59 Uhr in Berlin
+        run({ source: 'indeed', started: '2026-11-30T23:01:00.000Z', read: 7, valid: 7, creditsUsed: 7 }), // 01.12., 00:01 Uhr in Berlin
+      ],
+    }),
+    NOW,
+    'all',
+  );
+  assert.equal(page.month, '2026-12');
+  assert.deepEqual(page.totals.month, { runs: 4, failed: 1, read: 181, valid: 127, costUsd: 0.42, creditsUsed: 141 });
+  assert.deepEqual(page.totals.loaded, { runs: 5, failed: 1, read: 681, valid: 527, costUsd: 0.42, creditsUsed: 641 });
+  assert.deepEqual(page.bySource.map((s) => [s.source, s.runs, s.failed, s.read, s.costUsd, s.creditsUsed]), [
+    ['indeed', 3, 0, 641, null, 641],
+    ['stepstone', 2, 1, 40, 0.42, null],
+  ]);
+
+  const empty = buildScraping(raw(), scraping({ runs: [run({ read: null, valid: null, creditsUsed: null })] }), NOW, 'all');
+  assert.deepEqual(empty.totals.month, { runs: 1, failed: 0, read: null, valid: null, costUsd: null, creditsUsed: null });
+});
+
+test('Scraping: neueste Läufe zuerst, höchstens 50 Zeilen, Name der Kampagne statt ID, Filter Testdaten', () => {
+  const runs = Array.from({ length: RUNS_LIMIT + 3 }, (_, i) => run({ started: iso(-10 - i), test: i % 2 === 0, campaign: i === 0 ? K2 : K1 }));
+  const page = buildScraping(raw(), scraping({ runs: [...runs].reverse() }), NOW, 'all');
+  assert.equal(page.runCount, RUNS_LIMIT + 3);
+  assert.equal(page.runs.length, RUNS_LIMIT);
+  assert.equal(page.runs[0].started, iso(-10));
+  assert.equal(page.runs[0].campaignName, 'TEST Kampagne Zwei');
+  assert.ok(!('campaign' in page.runs[0]));
+  assert.equal(buildScraping(raw(), scraping({ runs }), NOW, 'test').runCount, Math.ceil((RUNS_LIMIT + 3) / 2));
+  assert.equal(buildScraping(raw(), scraping({ runs }), NOW, 'real').runCount, Math.floor((RUNS_LIMIT + 3) / 2));
+});
+
+test('Scraping: Lead-Regeln mit Grenzen, unabhängig vom Filter', () => {
+  const rules = [rule({ name: 'TEST Regel B', capMonthUsd: 20 }), rule({ name: 'TEST Regel A', campaign: null, scraping: false })];
+  const page = buildScraping(raw(), scraping({ rules }), NOW, 'real');
+  assert.deepEqual(page.rules.map((r) => [r.name, r.campaignName, r.scraping, r.limitPerRun, r.capMonthUsd]), [
+    ['TEST Regel A', '', false, 134, null],
+    ['TEST Regel B', 'TEST Kampagne Eins', true, 134, 20],
+  ]);
+});
+
+// ---- Fehler und Alerts ----
+
+test('Fehler und Alerts: Alert steht aus bei offenen Einträgen error und critical ohne „Alert gesendet“ (wie alert.ts)', () => {
+  const page = buildAlerts(
+    raw({
+      errors: [
+        errorRow({ level: 'critical', alertSent: false, time: iso(-1), short: 'TEST neu' }),
+        errorRow({ level: 'error', alertSent: true, workflow: 'StepSales – Alert' }),
+        errorRow({ level: 'error', alertSent: false, source: 'agent', workflow: 'stepsales-gptlive' }),
+        errorRow({ level: 'warn', alertSent: false }),
+        errorRow({ level: 'info', alertSent: false, source: '' }),
+      ],
+    }),
+    alerts({ resolved: [errorRow({ short: 'TEST erledigt alt', time: iso(-900) }), errorRow({ short: 'TEST erledigt neu', time: iso(-100) })] }),
+    NOW,
+    'all',
+  );
+  assert.deepEqual(page.open, { critical: 1, error: 2, warn: 1, info: 1 });
+  assert.equal(page.alertPending, 2);
+  assert.equal(page.alertSent, 1);
+  assert.equal(page.openCount, 5);
+  assert.equal(page.items[0].short, 'TEST neu');
+  assert.ok(!('test' in page.items[0]));
+  assert.deepEqual(page.bySource, [{ status: 'n8n', count: 3 }, { status: '(leer)', count: 1 }, { status: 'agent', count: 1 }]);
+  assert.deepEqual(page.byWorkflow[0], { status: 'StepSales – Dispatcher', count: 3 });
+  assert.equal(page.resolvedCount, 2);
+  assert.deepEqual(page.resolved.map((e) => e.short), ['TEST erledigt neu', 'TEST erledigt alt']);
+});
+
+test('Fehler und Alerts: Filter Echtdaten und Testdaten gilt für offene und erledigte Einträge', () => {
+  const data = raw({ errors: [errorRow(), errorRow({ test: true })] });
+  const done = alerts({ resolved: [errorRow({ test: true })] });
+  assert.deepEqual([buildAlerts(data, done, NOW, 'real').openCount, buildAlerts(data, done, NOW, 'real').resolvedCount], [1, 0]);
+  assert.deepEqual([buildAlerts(data, done, NOW, 'test').openCount, buildAlerts(data, done, NOW, 'test').resolvedCount], [1, 1]);
+});

@@ -1,6 +1,7 @@
 // Oberfläche der StepSales Kommandozentrale. Liest nur /api/me, /api/summary und /api/live.
 // Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
 // Texte stehen in i18n.js; Design und Sprache merkt sich der Browser.
+// Die Seiten Kampagnen, Leads, Scraping, Fehler und Alerts und der Seitenwechsel stehen in pages.js (#222).
 'use strict';
 
 const REFRESH_MS = 60_000;
@@ -113,6 +114,7 @@ function setLang(lang, remember) {
   renderBanners(state.data, state.fetchError);
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
+  afterLang();
 }
 
 // --- Anzeige ---------------------------------------------------------------
@@ -438,7 +440,9 @@ async function loadLive() {
 
 // --- Laden -----------------------------------------------------------------
 
-async function load() {
+async function load(direct) {
+  // Jeder Abruf läuft über die Warteschlange in pages.js; sie ruft für die Übersicht hierher zurück.
+  if (direct !== LOAD_NOW) return queueLoad();
   $('content').classList.add('loading');
   const live = loadLive();
   $('refresh').disabled = true;
@@ -494,6 +498,7 @@ async function start() {
   }
   setLang(lang || 'de', false);
   document.documentElement.classList.remove('booting');
+  initPages();
   load();
   schedule();
 }
