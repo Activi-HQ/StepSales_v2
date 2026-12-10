@@ -340,7 +340,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 | `Aktionen.Kampagne` | `Kampagnen` | `Aktionen` | Genau eine Kampagne je Aktion |
 | `Aktionen.Kanäle` | `Kanäle` | `Aktionen` | Nur bei „kanal“ |
 | `Aktionen.Pakete` | `Pakete` | `Aktionen` | Nur bei „angebot“. Annahme: „einzelnes Angebot“ meint ein einzelnes Paket |
-| `Leads.Kampagne` | `Kampagnen` | `Leads` | Genau eine Kampagne je Lead (Entscheidung 6). Leer bei den heutigen 59 Leads bis #215 |
+| `Leads.Kampagne` | `Kampagnen` | `Leads` | Genau eine Kampagne je Lead (Entscheidung 6). Gesetzt von „Leads aus Firmen“ (#215, Quelltext; noch nicht in n8n): passende laufende Kampagne mit der höchsten Priorität; eine vorhandene Kampagne bleibt |
 | `Anrufe.Kampagne` | `Kampagnen` | `Anrufe` | Vom Dispatcher beim Wählen gesetzt (#212) |
 | `Angebote.Kampagne` | `Kampagnen` | `Angebote` | Von `create_offer` gesetzt (#213) |
 | `Angebote.Aktion` | `Aktionen` | `Angebote` | Die Aktion, die den Rabatt begründet (#213) |
@@ -365,7 +365,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 - Auftritt je Kampagne (Anrufername, Rechnungssteller) und Rufnummer je Kampagne: offen beim Owner (#229), Umsetzung #243.
 - Mail-Vorlagen je Kampagne: #231.
 - Eigene Produktliste für Kampagnen ohne Kanal-Katalog: erst mit einer Kampagne, die sie braucht.
-- Verknüpfung `Leads.Leitfaden`: entscheidet #215.
+- Verknüpfung `Leads.Leitfaden`: nicht angelegt (#215). Der Dispatcher wählt den Leitfaden bei jedem Anruf aus Kampagne und `Leads.Strategie` (#212); ein fester Leitfaden am Lead würde eine neue Version nicht übernehmen.
 
 ### Offen und Annahmen
 
