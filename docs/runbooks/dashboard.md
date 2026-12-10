@@ -137,6 +137,7 @@ Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 | Jede Seite über die Navigation öffnen | Inhalt erscheint, kein roter Hinweis; die Adresse endet auf `#campaigns`, `#leads`, `#scraping`, `#alerts` |
 | Seite „Kampagnen“ gegen Airtable, Tabelle `Kampagnen` | Je Kampagne: Zahl der verknüpften `Leads`, `Anrufe`, `Angebote` stimmt mit den Spalten Leads, Anrufe, Angebote überein (Filter „Alle“). Zahlungen: über `Angebote` → `Zahlungen` nachzählen |
 | Zeile „Ohne Kampagne“ | Leads, Anrufe, Angebote, Zahlungen ohne Kampagne; mit den Zeilen darüber ergibt sich die Gesamtzahl der Tabelle |
+| Seite „Kampagnen“, Kosten und Budget (#233) | Ohne `kosten_*`/`budget_*` in `Config`: Strich bzw. „kein Budget in Config“, kein Fehler. Mit Werten: Stichprobe nach [`kosten-und-budget.md`](kosten-und-budget.md), „Kontrolle danach“ |
 | Seite „Scraping“ gegen `Quell-Läufe` | Zahl der Läufe, „Anzeigen gelesen“ und „Anzeigen gültig“ des Monats stimmen |
 | Seite „Leads“: eine Firma suchen, Historie öffnen | Zahl der Anrufe stimmt mit dem Feld `Anrufe` am Lead überein |
 | `curl -i https://<adresse>/api/campaigns` ohne Anmeldung | Weiterleitung zu Access oder 403, nie Daten |

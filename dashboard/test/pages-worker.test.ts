@@ -67,7 +67,7 @@ test('Kampagnen: Grundstand, dann alle Anrufe und Aktionen, nacheinander und mit
   assert.match(response.headers.get('content-security-policy') ?? '', /default-src 'none'/);
   const body = (await response.json()) as any;
 
-  assert.deepEqual(t.tables(), [...BASE, TABLES.calls, TABLES.actions]);
+  assert.deepEqual(t.tables(), [...BASE, TABLES.calls, TABLES.actions, TABLES.runs]);
   assert.ok(t.airtable.calls.every((c) => c.method === 'POST' && c.authorization === 'Bearer test-token-kein-echter'));
   // Vor jeder Anfrage außer der allerersten liegt die Pause, auch zwischen Grundstand und Zusatztabellen.
   assert.deepEqual(t.sleeps, Array(t.airtable.calls.length - 1).fill(350));
@@ -84,6 +84,10 @@ test('Kampagnen: Grundstand, dann alle Anrufe und Aktionen, nacheinander und mit
   assert.deepEqual([k1.leads, k1.calls.total, k1.calls.answered, k1.offers.total, k1.payments.total, k1.dailyLimit], [1, 1, 1, 1, 1, 20]);
   assert.deepEqual(k1.actions.map((a: any) => [a.name, a.validToday]), [['TEST Aktion', true]]);
   assert.deepEqual([body.unassigned.leads, body.unassigned.calls.total], [2, 1]);
+  // #233: Quell-Läufe nur mit Kostenfeldern; Kosten je Lead aus dem TheirStack-Lauf der Kampagne.
+  assert.deepEqual(t.airtable.calls.at(-1)?.body.fields, ['Provider', 'Gestartet', 'Kosten USD', 'Credits verbraucht', 'Kampagne', 'Testdaten']);
+  assert.deepEqual([k1.costs.leads.theirstackCredits, k1.costs.leads.perLeadCredits, k1.costs.calls.totalUsd], [134, 134, null]);
+  assert.equal(body.budget.items.length, 6);
   assert.equal(body.airtable.tables.campaigns, TABLES.campaigns);
 });
 
@@ -343,7 +347,7 @@ test('Historie eines Leads: Eckdaten der Anrufe, Angebote und Zahlungen', async 
   const response = await t.get(LEAD_PATH);
   assert.equal(response.status, 200);
   const body = (await response.json()) as any;
-  assert.deepEqual(t.tables(), [...BASE, TABLES.calls, TABLES.actions]);
+  assert.deepEqual(t.tables(), [...BASE, TABLES.calls, TABLES.actions, TABLES.runs]);
   assert.equal(body.page, 'lead');
   assert.equal(body.lead.firma, 'TEST Musterbau GmbH');
   assert.equal(body.campaignName, 'TEST Kampagne Eins');

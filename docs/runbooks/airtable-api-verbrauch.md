@@ -94,7 +94,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Löschfrist Leads | Zeitplan `15 3 * * *` | 1 / 1 | 6 (3 / 3) | 0 | – | 4 (Probelauf) | 6 (ein Lead fällig, eine Anzeige zu leeren) |
 | Mail senden | Sub-Workflow | nach Bedarf | 10 (6 / 4) | 0 | – | 8 (Mail gesendet) | 8 (Mail gesendet) |
 | Nach Zahlung | Zeitplan `*/10 * * * *`, Formular | 144 / 144, sonst nach Bedarf | 14 (9 / 5) | 1 | Mail senden | 6 (Zeitplan, nichts zu tun) | 18 (Zeitplan, eine neue Zahlung) |
-| Tagesbericht | Zeitplan `30 7 * * 1-5` | 1 / 0 | 12 (11 / 1) | 0 | – | 11 (Bericht, kein neuer Hinweis je Kampagne) | 12 (Bericht, ein neuer Hinweis je Kampagne) |
+| Tagesbericht | Zeitplan `30 7 * * 1-5` | 1 / 0 | 15 (14 / 1) | 0 | – | 14 (Bericht, kein neuer Hinweis je Kampagne) | 15 (Bericht, ein neuer Hinweis je Kampagne) |
 | Vorschlag umsetzen | Zeitplan `20 8-18 * * 1-5`, manuell | 11 / 0, sonst nach Bedarf | 8 (5 / 3) | 0 | – | 1 (kein offener Vorschlag) | 8 (ein Vorschlag angenommen, eine Regel geändert) |
 | Zahlung | Sub-Workflow, Webhook, Zeitplan `30 8 * * 1-5` | 1 / 0, sonst nach Bedarf | 19 (7 / 12) | 0 | – | 1 (täglicher Abgleich, nichts auffällig) | 10 (Rechnung anlegen, Versand durch Stripe scheitert) |
 
@@ -148,8 +148,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Nach Zahlung | Zeitplan, nichts zu tun (`quiet`) | 6 | Load config (1) + Find paid payments (1) + Find submissions (1) + Find paid leads (1) + Find payment mails (1) + Find questions (1) |
 | Nach Zahlung | Zeitplan, eine neue Zahlung (`new_customer`) | 18 | Load config (1) + Find paid payments (1) + Find submissions (1) + Find paid leads (1) + Find payment mails (1) + Find questions (1) + Create submissions (1, je n) + Mail senden (8) + Update submissions (1, je n) + Update leads (1, je n) + Write warnings (1, je n) |
 | Nach Zahlung | Formular ausgefüllt, eine Datei (`form`) | 5 | Form: load config (1) + Form: find submission (1) + Form: find questions (1) + Save answers (1) + Upload file (1, HTTP) |
-| Tagesbericht | Bericht, kein neuer Hinweis je Kampagne (`report`) | 11 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find placeholder packages (1) |
-| Tagesbericht | Bericht, ein neuer Hinweis je Kampagne (`report_notice`) | 12 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find placeholder packages (1) + Write campaign notices (1, je m) |
+| Tagesbericht | Bericht, kein neuer Hinweis je Kampagne (`report`) | 14 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find placeholder packages (1) + Find month calls (1, je pm) + Find month runs (1) + Find month payments (1) |
+| Tagesbericht | Bericht, ein neuer Hinweis je Kampagne (`report_notice`) | 15 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find placeholder packages (1) + Find month calls (1, je pm) + Find month runs (1) + Find month payments (1) + Write campaign notices (1, je m) |
 | Vorschlag umsetzen | kein offener Vorschlag (`idle`) | 1 | Find open proposals (1) |
 | Vorschlag umsetzen | Vorschläge warten auf die Entscheidung (`waiting`) | 4 | Find open proposals (1) + Load config (1) + Find applied proposals (1) + Find rules (1) |
 | Vorschlag umsetzen | ein Vorschlag angenommen, eine Regel geändert (`apply`) | 8 | Find open proposals (1) + Load config (1) + Find applied proposals (1) + Find rules (1) + Re-read rules (1) + Update rule terms (1, je n) + Update proposals (1, je n) + Log run (1) |
@@ -169,25 +169,25 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Nach Zahlung | 0 | 25.920 | 25.920 |
 | Ergebnisabgleich | 0 | 7.920 | 7.920 |
 | Dispatcher im Takt | 0 | 13.200 | 23.452 |
-| Tagesbericht | 242 | 242 | 242 |
+| Tagesbericht | 308 | 308 | 308 |
 | Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 0 | 186 | 186 |
 | Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 10.560 | 10.560 | 10.560 |
-| **Summe je Monat** | **28.082** | **75.308** | **85.560** |
+| **Summe je Monat** | **28.148** | **75.374** | **85.626** |
 | Anteil an 100.000 | 28 % | 75 % | 86 % |
 
 ### Tabelle D: Hochrechnung, alle Workflows aus `main` aktiv
 
 | Leitungen | Tempo (Umlauf je Versuch) | Versuche je Arbeitstag | Aufrufe je Monat | Anteil an der Grenze | Anfragen je Sekunde in der Anrufzeit (Mittel) | neue Datensätze in `Anrufe` je Monat |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | niedrig (300 s) | 93 | 190.651 | 191 % | 0,2 | 2.046 |
-| 1 | mittel (150 s) | 186 | 276.888 | 277 % | 0,3 | 4.092 |
-| 1 | hoch (75 s) | 372 | 482.182 | 482 % | 0,6 | 8.184 |
-| 3 | niedrig (300 s) | 279 | 387.383 | 387 % | 0,4 | 6.138 |
-| 3 | mittel (150 s) | 558 | 707.666 | 708 % | 0,9 | 12.276 |
-| 3 | hoch (75 s) | 1.116 | 1.564.611 | 1565 % | 2,2 | 24.552 |
-| 5 | niedrig (300 s) | 465 | 606.945 | 607 % | 0,7 | 10.230 |
-| 5 | mittel (150 s) | 930 | 1.245.555 | 1246 % | 1,7 | 20.460 |
-| 5 | hoch (75 s) | 1.860 | 3.174.670 | 3175 % | 4,8 | 40.920 |
+| 1 | niedrig (300 s) | 93 | 191.157 | 191 % | 0,2 | 2.046 |
+| 1 | mittel (150 s) | 186 | 277.834 | 278 % | 0,3 | 4.092 |
+| 1 | hoch (75 s) | 372 | 484.030 | 484 % | 0,6 | 8.184 |
+| 3 | niedrig (300 s) | 279 | 388.791 | 389 % | 0,4 | 6.138 |
+| 3 | mittel (150 s) | 558 | 710.416 | 710 % | 0,9 | 12.276 |
+| 3 | hoch (75 s) | 1.116 | 1.570.067 | 1570 % | 2,2 | 24.552 |
+| 5 | niedrig (300 s) | 465 | 609.255 | 609 % | 0,7 | 10.230 |
+| 5 | mittel (150 s) | 930 | 1.250.109 | 1250 % | 1,7 | 20.460 |
+| 5 | hoch (75 s) | 1.860 | 3.183.734 | 3184 % | 4,8 | 40.920 |
 
 ### Tabelle E: Verbraucher bei mittlerem Tempo, je Monat
 
@@ -203,9 +203,9 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Lead-Nachschub (Import) | 8.717 | 26.152 | 43.586 |
 | LiveKit-Ereignisse | 8.184 | 24.552 | 40.920 |
 | Ergebnisabgleich | 7.920 | 7.920 | 7.920 |
-| Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 5.834 | 16.471 | 27.056 |
+| Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.780 | 19.221 | 31.610 |
 | Inbound (Rückrufe) | 2.046 | 8.102 | 16.777 |
-| **Summe** | **276.888** | **707.666** | **1.245.555** |
+| **Summe** | **277.834** | **710.416** | **1.250.109** |
 
 ### Tabelle F: Vorschläge, Ersparnis bei mittlerem Tempo
 
@@ -218,13 +218,13 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 36.498 | 60.962 | 85.426 |
 | V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 27.456 | 48.576 | 48.576 |
 | | **V1 bis V4 und V6 zusammen** | **114.983** | **267.849** | **499.768** |
-| | Verbrauch danach | 161.905 (162 %) | 439.817 (440 %) | 745.787 (746 %) |
+| | Verbrauch danach | 162.851 (163 %) | 442.567 (443 %) | 750.341 (750 %) |
 
 ### Tabelle G: Wie viele Wählversuche passen in die Grenze
 
 | Budget für StepSales je Monat | Wählversuche je Arbeitstag, Stand `main` | nach V1 bis V4 und V6 |
 | --- | --- | --- |
-| 100.000 (100 % der Grenze) | 0 bis 17 (untere Zahl: die Grundlast liegt über dem Budget) | 85 bis 93 |
+| 100.000 (100 % der Grenze) | 0 bis 17 (untere Zahl: die Grundlast liegt über dem Budget) | 84 bis 92 |
 | 85.000 (85 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 62 bis 69 |
 | 60.000 (60 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 24 bis 32 |
 
@@ -258,7 +258,7 @@ Gelesen über die GitHub-API am Stand `d690455` des PR, nur zum Rechnen. Diese Z
 | --- | --- | --- |
 | Übersicht | 0 (bis 100 Kampagnen) | liest neu alle Kampagnen, höchstens 3 Seiten |
 | Leads | 0 | rechnet aus dem Grundstand |
-| Kampagnen, Historie eines Leads | Seiten(alle Anrufe, höchstens 20) + 1 für Aktionen | wächst mit der Tabelle `Anrufe`: bei 2.000 Anrufen 21 zusätzlich |
+| Kampagnen, Historie eines Leads | Seiten(alle Anrufe, höchstens 20) + 1 für Aktionen + Seiten(Quell-Läufe für Kosten, höchstens 5; seit #233) | wächst mit den Tabellen `Anrufe` und `Quell-Läufe`: bei 2.000 Anrufen und bis 100 Läufen 22 zusätzlich |
 | Scraping | 2 bis 3 | Quell-Läufe (1 bis 2 Seiten), Lead-Regeln (1) |
 | Fehler und Alerts | 1 | erledigte Einträge der letzten 7 Tage |
 

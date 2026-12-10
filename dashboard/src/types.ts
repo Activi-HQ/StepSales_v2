@@ -1,6 +1,8 @@
 // Datentypen des Dashboards. Die Datensätze sind bereits auf das reduziert,
 // was die Auswertung braucht: keine Telefonnummern, keine E-Mail-Adressen.
 
+import type { Budget, CallCosts, LeadCosts } from './costs.ts';
+
 export type Scope = 'all' | 'real' | 'test';
 export type Lang = 'de' | 'en' | 'bs';
 
@@ -84,6 +86,8 @@ export interface Payment {
   /** Betrag erwartet bzw. Betrag erhalten steht in Airtable; sonst bleibt der Wert 0 (für Summen). */
   hasExpected: boolean;
   hasReceived: boolean;
+  /** Zahlungen.Bezahlt am (#233: Stripe-Gebühr im Monat). */
+  paidAt: string | null;
 }
 
 export interface ErrorRow {
@@ -230,6 +234,8 @@ export interface CampaignExtra {
   fetchedAt: string;
   calls: CampaignCall[];
   actions: Action[];
+  /** Quell-Läufe für Kosten je Lead und Budget (#233); nur die Kostenfelder. */
+  runs: CostRun[];
   truncated: string[];
 }
 
@@ -254,6 +260,9 @@ export interface SourceRun {
   error: string;
   test: boolean;
 }
+
+/** Quell-Lauf, soweit die Kosten ihn brauchen (#233). */
+export type CostRun = Pick<SourceRun, 'id' | 'provider' | 'started' | 'costUsd' | 'creditsUsed' | 'campaign' | 'test'>;
 
 /** Lead-Regel, soweit sie den Abruf steuert (Scraping-Felder). */
 export interface LeadRule {
@@ -319,6 +328,13 @@ export interface CampaignRow extends MoneyStats {
   /** Anrufe heute über alle Daten: so zählt der Dispatcher gegen das Tageslimit. */
   callsTodayAll: number;
   actions: (Omit<Action, 'campaign'> & { validToday: boolean })[];
+  /** Kosten je Anruf und je Lead über die ganze Laufzeit, im gewählten Filter (#233). */
+  costs: CampaignCosts;
+}
+
+export interface CampaignCosts {
+  calls: CallCosts;
+  leads: LeadCosts;
 }
 
 /** Kopf jeder Seiten-Antwort. */
@@ -336,7 +352,9 @@ export interface CampaignsPage extends PageBase {
   today: string;
   campaigns: CampaignRow[];
   /** Datensätze ohne Kampagne. */
-  unassigned: MoneyStats & { leads: number; calls: CallStats; callsToday: number };
+  unassigned: MoneyStats & { leads: number; calls: CallStats; callsToday: number; costs: CampaignCosts };
+  /** Monatsbudget je Anbieter, über alle Daten (#233). */
+  budget: Budget;
 }
 
 export interface LeadItem {

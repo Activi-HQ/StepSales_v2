@@ -11,6 +11,7 @@
 // Annahme: Eine Zahlung zählt zu der Kampagne ihres Angebots (Zahlungen.Angebot → Angebote.Kampagne);
 // Zahlungen hat kein eigenes Feld für die Kampagne.
 
+import { buildBudget, callCosts, leadCosts, ratesOf } from './costs.ts';
 import {
   byScope, callStats, campaignRunsOn, countBy, DEFAULT_TZ, formatter, LEAD_STATUS_ORDER, localTime, OFFER_OPEN, STUCK_GRACE_SECONDS, time,
 } from './summary.ts';
@@ -26,6 +27,8 @@ export const WORKFLOWS_LIMIT = 10;
 export const QUERY_MAX_LENGTH = 80;
 /** Wert des Kampagnen-Filters für Leads ohne Kampagne. */
 export const NO_CAMPAIGN = 'none';
+/** Name der Abfrage der Quell-Läufe für die Kosten (airtable.ts, COST_RUNS_LABEL; hier ohne Import, pages.ts bleibt netzfrei). */
+export const COST_RUNS_LABEL = 'Quell-Läufe (Kosten)';
 /** Name der Abfrage aller Anrufe in "truncated" (airtable.ts, loadCampaignExtra). */
 export const CALLS_LABEL = 'Anrufe (Kampagnen)';
 
@@ -124,14 +127,19 @@ export function buildCampaigns(raw: Raw, extra: CampaignExtra, now: Date, scope:
   const offerCampaign = new Map(raw.offers.map((o) => [o.id, campaignOf(o.campaign)]));
   const payments = group(byScope(raw.payments, scope), (p) => (p.offer ? offerCampaign.get(p.offer) ?? '' : ''));
   const actions = group(extra.actions, (a) => campaignOf(a.campaign));
+  // #233: Kosten je Anruf (Dauer × Preise aus Config) und je Lead (Quell-Läufe der Kampagne / ihre Leads).
+  const rates = ratesOf(raw.config);
+  const runs = group(byScope(extra.runs, scope), (r) => campaignOf(r.campaign));
 
   const numbers = (id: string) => {
     const own = calls.get(id) ?? [];
+    const leadCount = (leads.get(id) ?? []).length;
     return {
-      leads: (leads.get(id) ?? []).length,
+      leads: leadCount,
       calls: callStats(own, nowMs, stuckAfterMs),
       callsToday: own.filter((c) => isToday(c.start)).length,
       ...moneyStats(offers.get(id) ?? [], payments.get(id) ?? []),
+      costs: { calls: callCosts(own, rates), leads: leadCosts(runs.get(id) ?? [], leadCount) },
     };
   };
 
@@ -161,7 +169,13 @@ export function buildCampaigns(raw: Raw, extra: CampaignExtra, now: Date, scope:
         .sort((a, b) => Number(b.validToday) - Number(a.validToday) || a.name.localeCompare(b.name)),
     }));
 
-  return { ...base('campaigns', raw, now, scope, extra), page: 'campaigns', today: day, campaigns, unassigned: numbers('') };
+  const head = base('campaigns', raw, now, scope, extra);
+  // Das Budget folgt nicht dem Filter: auch Testanrufe und Testläufe kosten Geld.
+  const budget = buildBudget({
+    config: raw.config, calls: extra.calls, runs: extra.runs, payments: raw.payments, now, timezone: head.timezone,
+    partial: extra.truncated.includes(CALLS_LABEL) || extra.truncated.includes(COST_RUNS_LABEL) || raw.truncated.includes('Zahlungen'),
+  });
+  return { ...head, page: 'campaigns', today: day, campaigns, unassigned: numbers(''), budget };
 }
 
 // ---- Leads ----
