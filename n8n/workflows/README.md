@@ -722,7 +722,7 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 ## Grundbestand geladen: Stand in n8n und Ergebnis (2026-12-10, #256)
 
-Freigabe des Owners im Chat, 15:01 Uhr („bestätige alle Punkte, keiner soll warten wenn es keine Blocker gibt“). Übersicht je Topf, Feldvergleich und Auffälligkeiten stehen im Ticket #256 (Kommentar von 16:45 Uhr). Keine Firmennamen, Personen oder Nummern.
+Freigabe des Owners im Chat, 15:01 Uhr („bestätige alle Punkte, keiner soll warten wenn es keine Blocker gibt“, Tippfehler berichtigt). Übersicht je Topf, Feldvergleich und Auffälligkeiten stehen im Ticket #256 (Kommentar von 16:43 Uhr). Keine Firmennamen, Personen oder Nummern.
 
 **Workflows in n8n**
 
