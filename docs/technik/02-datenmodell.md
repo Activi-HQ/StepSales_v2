@@ -100,7 +100,7 @@ Die Link-Felder und ihre Zieltabellen sind aus `schema.json` gelesen (Typ `multi
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest |
 | --- | --- | --- | --- | --- |
-| `Pakete` | `Paket-ID` | Verkaufbare Pakete, Preise, Rabattgrenze ([ADR-0009](../adr/0009-pakete-in-airtable.md)) | Owner | Agent-Tools, Dispatcher (Platzhalter-Prüfung), Follow-up-Sequenz, Dashboard |
+| `Pakete` | `Paket-ID` | Verkaufbare Pakete, Preise, Rabattgrenze ([ADR-0009](../adr/0009-pakete-in-airtable.md)) | Owner | Agent-Tools, Dispatcher (Platzhalter-Prüfung), Tagesbericht (Platzhalter-Prüfung, seit #223), Follow-up-Sequenz, Dashboard |
 | `Einkaufspreise` | `Leistung` | Einkaufspreise je Leistung, nur intern | Owner | kein Workflow |
 | `Kanäle` | `Kanal` | Katalog einzelner Kanäle mit Einkaufspreis; der Verkaufspreis entsteht in n8n | Owner | Agent-Tools (`kanaele_empfehlen`, `create_offer`) |
 | `Mail-Vorlagen` | `Vorlagen-ID` | Betreff und Text mit Platzhaltern | Owner | Mail senden |

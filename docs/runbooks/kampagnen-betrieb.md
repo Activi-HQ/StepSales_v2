@@ -94,7 +94,7 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 - Jeder Hinweis steht einmal im `Fehler-Log` und jeden Werktag im Bericht, solange er gilt. „Leitfaden fehlt“ und „Kampagne ungültig“ haben die Stufe `error` und kommen deshalb zusätzlich einmal über „Alert“. Die Stufen und die 7 Tage sind ein Vorschlag (README, „Offen“).
 - Ist der Anlass behoben, im `Fehler-Log` `Erledigt` setzen. Der Eintrag verschwindet nicht von selbst. Tritt derselbe Zustand später wieder auf und der alte Eintrag ist noch offen, kommt **kein** neuer Eintrag.
 - Der Hinweis kommt höchstens einen Werktag nach dem Ereignis, nicht sofort.
-- **Testbetrieb:** Ist `Config.test_mode` nicht `false` oder fehlt `Config.anzeigenummer`, steht im Bericht „Testbetrieb: gewählt werden nur Test-Leads“, und echte Leads sind als „im Testbetrieb nicht gewählt“ ausgewiesen. Den dritten Grund für den Testbetrieb, ein aktives Paket mit `Platzhalter`, prüft der Bericht nicht; ihn zeigt das Dashboard. Der Testbetrieb allein löst keinen Hinweis aus.
+- **Testbetrieb:** Ist `Config.test_mode` nicht `false`, hat ein aktives Paket `Platzhalter` oder fehlt `Config.anzeigenummer`, steht im Bericht „Testbetrieb: gewählt werden nur Test-Leads“ mit dem Grund, und echte Leads sind als „im Testbetrieb nicht gewählt“ ausgewiesen. Steht dort „Testbetrieb unklar“, waren die Pakete nicht lesbar: im Dashboard nachsehen. Der Testbetrieb allein löst keinen Hinweis aus.
 - Nicht gemeldet wird: ein erreichtes `Tageslimit Anrufe`, Scraping-Limit und Kostendeckel (#217, #233).
 
 ## 2. Wer darf was

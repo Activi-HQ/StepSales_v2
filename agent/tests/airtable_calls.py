@@ -482,6 +482,8 @@ _REPORT = (
     "Find guides",
     "Find actions",
     Step("Find dialable leads", pages="pl"),
+    # Folge-PR zu #223: aktives Platzhalter-Paket (dritter Grund für den Testbetrieb), ``limit: 1``.
+    "Find placeholder packages",
 )
 
 # Je Datei: Wege mit Namen. ``USUAL`` und ``LONGEST`` unten nennen den üblichen und den längsten.
@@ -1144,7 +1146,9 @@ def project_attempts(
         "Agent-Tools im Gespräch": round(conversations * talk),
         "Inbound (Rückrufe)": round(month * a.inbound_share * inbound),
         "Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist": round(
-            # Obergrenze für „Find dialable leads“: jeder Lead wählbar.
+            # Obergrenze für „Find dialable leads“: jeder Lead wählbar. Nicht eingerechnet: die
+            # Schreibzugriffe für neue Hinweise je Kampagne (Weg ``report_notice``, je Hinweis
+            # eine Anfrage); ihre Zahl hängt an Ereignissen und steht so im Dokument, Abschnitt 6.
             a.workdays * requests("tagesbericht.ts", "report", pc=pages(n), pl=pages(leads))
             + a.workdays * requests("follow-up-sequenz.ts", "nothing_due")
             + offers * a.followups_per_offer * requests("mail-senden.ts", "sent")
