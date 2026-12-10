@@ -289,6 +289,10 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("tagesbericht.ts", "report", {"pc": 4}, 8),
         ("livekit-ereignisse.ts", "result_known", {}, 2),
         ("leads-aus-firmen.ts", "build", ac.EXAMPLE_VARS["leads-aus-firmen.ts"], 64),
+        ("kampagnen-import.ts", "check", {}, 4),  # „nur prüfen“ liest vier Tabellen
+        ("kampagnen-import.ts", "create", {"lf": 1, "ak": 1}, 10),
+        ("kampagnen-import.ts", "create", ac.EXAMPLE_VARS["kampagnen-import.ts"], 58),
+        ("kampagnen-import.ts", "add", {"lf": 2, "ak": 0}, 10),
     ],
 )
 def test_requests_per_path(filename: str, path: str, values: dict[str, int], expected: int) -> None:
