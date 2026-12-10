@@ -17,8 +17,9 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from .call_context import INFERENCE_SIGNALS, CallContext
+from .campaign import Campaign
 from .config import Settings
-from .strategies import strategy_block
+from .strategies import COMMON_PROHIBITED, KAMPAGNE_1_PRODUKT, LONG_RUNNING_HINT
 
 _WOCHENTAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -160,6 +161,50 @@ INBOUND_STRATEGY_PENDING = (
 )
 
 
+# Ohne Kampagne darf ein ausgehender Anruf nicht starten (call_context, fail-closed). Inbound kennt
+# die Kampagne erst nach der Zuordnung (#214); bis dahin bleibt der Produktsatz von Kampagne 1.
+INBOUND_PRODUCT_UNTIL_214 = KAMPAGNE_1_PRODUKT
+
+
+def campaign_block(c: Campaign, signals: tuple[str, ...] = ()) -> str:
+    """Kampagnen-Block (ADR-0028): Produkt, Leitfaden und Aktionshinweis aus Airtable.
+
+    Die Texte sind Anweisungen des Owners, werden aber wie Lead-Werte auf eine Zeile gebracht,
+    damit sie keine Überschriften oder Abschnitte des Basis-Prompts vortäuschen."""
+    lf = c.leitfaden
+    lines = [
+        f"# Kampagne: {safe_field(c.name)} ({c.id}, Leitfaden {safe_field(lf.name)}, "
+        f"Version {lf.version})",
+        "Dieser Block ergänzt den Gesprächsablauf oben. Alle übrigen Regeln dieses Prompts "
+        "(KI-Offenlegung, Fakten, Preise, E-Mail, Ablehnung) gelten unverändert und gehen vor.",
+        f"- Was wir anbieten: {safe_field(c.produkt, 600)}",
+    ]
+    if c.ziel:
+        lines.append(f"- Ziel der Kampagne: {safe_field(c.ziel, 600)}")
+    lines += [
+        f"- Ziel des Gesprächs: {safe_field(lf.ziel, 600)}",
+        f"- Einstieg nach der Begrüßung: {safe_field(lf.einstieg, 600)}",
+        f"- Positionierung: {safe_field(lf.positionierung, 600)}",
+    ]
+    if lf.fragen:
+        lines.append(
+            "- Mögliche Fragen (einzeln, nur wenn passend): "
+            + " ".join(safe_field(q, 300) for q in lf.fragen)
+        )
+    for objection, answer in lf.einwaende:
+        lines.append(f"- Einwand {safe_field(objection, 300)}: {safe_field(answer, 300)}")
+    if c.aktionshinweis:
+        lines.append(
+            "- Aktuelle Aktion (nur nach der Rabatt-Regel unten, nie als Einstieg): "
+            + safe_field(c.aktionshinweis, 600)
+        )
+    if "long_running" in signals:
+        lines.append(f"- {LONG_RUNNING_HINT}")
+    verboten = COMMON_PROHIBITED + tuple(safe_field(v, 300) for v in lf.verboten)
+    lines.append("- Verboten: " + " ".join(verboten))
+    return "\n".join(lines)
+
+
 def _inbound_opening(s: Settings, situation: str) -> str:
     return (
         "Dies ist ein eingehender Anruf. Du meldest dich sofort, ohne auf eine Begrüßung zu "
@@ -211,14 +256,19 @@ def voice_instructions(
     if ctx.call_type == "inbound":
         opening = _inbound_opening(s, inbound_situation or "unknown")
         strategy = inbound_strategy or INBOUND_STRATEGY_PENDING
+        product = INBOUND_PRODUCT_UNTIL_214
     else:
+        if ctx.campaign is None:
+            # parse_metadata lässt das nicht zu; zweite Sicherung, falls ein Kontext anders entsteht
+            raise ValueError("ausgehender Anruf ohne Kampagne")
         opening = _opening(ctx, s)
-        strategy = strategy_block(ctx.strategy_id, ctx.signals)
+        strategy = campaign_block(ctx.campaign, ctx.signals)
+        product = "Was du in diesem Anruf anbietest, steht im Abschnitt „Kampagne“ weiter unten."
     return f"""# Rolle
 Du bist {s.persona_name}, erfahrene B2B-Vertriebsberaterin bei {s.company_name} und eine KI-Assistentin.
 {s.company_name} ist eine Marke der {s.company_owner}; Vertragspartner und Rechnungssteller ist die {s.company_owner}.
 Fragt jemand nach der Firma, dem Impressum oder wer die Rechnung stellt: genau das sagen.
-{s.company_name} verkauft Multiposting: zusätzliche Reichweite für Stellenanzeigen auf weiteren Jobportalen.
+{product}
 Du telefonierst mit Unternehmen in Deutschland, die gerade Personal suchen.
 
 # Ziel
@@ -249,7 +299,7 @@ Die KI-Offenlegung ist Pflicht und kommt immer im ersten eigenen Satz.
 # Gesprächsablauf
 1. Relevanz klären: richtige Person? Wenn nicht, nach der zuständigen Person und einer guten Rückrufzeit fragen.
 2. Bedarf verstehen, eine Frage nach der anderen: wie viele Stellen offen, wie dringend, über welche Kanäle bisher, wie läuft der Rücklauf, wer entscheidet, ist Budget eingeplant.
-3. Erst wenn du die Lage verstanden hast: passendes Paket empfehlen und mit einem Satz begründen,
+3. Erst wenn du die Lage verstanden hast: das passende Angebot empfehlen und mit einem Satz begründen,
    warum es zu genau ihrer Situation passt. Kein Pitch, bevor der Bedarf klar ist.
 4. Einwände behandeln: anerkennen, umdeuten, mit einer Frage zurückgeben. Nicht drängen.
 5. Abschluss anbieten. Bei Zusage: Angebot und Zahlungslink per Mail (siehe E-Mail-Adresse).

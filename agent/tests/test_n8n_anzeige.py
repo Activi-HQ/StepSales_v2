@@ -14,7 +14,14 @@ from typing import Any
 import pytest
 from n8n_code import config_rows, extract_js, first_json, load_src, run_node
 
-from stepsales_agent.call_context import parse_metadata
+from stepsales_agent.call_context import MetadataError, parse_metadata
+from stepsales_agent.strategies import campaign_from_strategy
+
+
+def with_campaign(meta: dict) -> dict:
+    """Der Dispatcher sendet ``campaign`` erst mit #212; bis dahin ergänzt der Test sie."""
+    return {**meta, "campaign": campaign_from_strategy(None)}
+
 
 SCHEMA = json.loads(
     (Path(__file__).resolve().parents[2] / "airtable" / "schema.json").read_text(encoding="utf-8")
@@ -121,7 +128,7 @@ def test_dispatch_carries_text_and_link_of_linked_posting(dispatcher_src: str) -
     assert meta["lead"]["anzeigen_url"] == "https://portal.example.invalid/jobs/1"
     assert meta["lead"]["anzeigen_titel"] == "Bauleiter (m/w/d)"
     # der Agent liest genau diese Metadaten
-    ctx = parse_metadata(json.dumps(meta), room_name=SEL["room"])
+    ctx = parse_metadata(json.dumps(with_campaign(meta)), room_name=SEL["room"])
     assert ctx.lead.anzeigen_text == AD_TEXT and ctx.context_warnings == ()
 
 
@@ -143,7 +150,7 @@ def test_dispatch_without_posting_behaves_like_before(
     meta = _dispatch(dispatcher_src, lead, postings)
     assert meta["lead"]["anzeigen_text"] is None and meta["lead"]["anzeigen_url"] is None
     assert meta["lead"]["firma"] == "TEST Musterbau GmbH" and meta["test"] is True
-    parse_metadata(json.dumps(meta), room_name=SEL["room"])
+    parse_metadata(json.dumps(with_campaign(meta)), room_name=SEL["room"])
 
 
 def test_dispatch_cuts_long_text_to_limit(dispatcher_src: str) -> None:
@@ -238,3 +245,11 @@ def test_inbound_reads_postings_without_blocking_the_lookup(inbound_src: str) ->
         assert _formula(inbound_src, name, {source: leads}) == (
             f"OR(RECORD_ID()='none', RECORD_ID()='{AD_ID}')"
         )
+
+
+def test_dispatch_without_campaign_is_refused_by_agent(dispatcher_src: str) -> None:
+    """#210: Solange der Dispatcher keine Kampagne sendet (#212), wählt der Agent nicht."""
+    meta = _dispatch(dispatcher_src, LEAD, [AD])
+    assert "campaign" not in meta
+    with pytest.raises(MetadataError, match="campaign fehlt"):
+        parse_metadata(json.dumps(meta), room_name=SEL["room"])

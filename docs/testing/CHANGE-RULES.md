@@ -31,7 +31,8 @@ Beim Abgleich am 2026-12-02 gelesen. Alle Pfade unter `agent/src/stepsales_agent
 | Was | Wo |
 | --- | --- |
 | Prompt (Ton, Ablauf, Einwände, Gesprächsende) | `prompts.py` |
-| Strategie je Lead-Quelle | `strategies.py` |
+| Kampagnen-Block im Prompt (seit #210) | `prompts.py` (`campaign_block`), Vertrag in `campaign.py` |
+| Leitfaden je Kampagne (Wortlaut) | Airtable `Leitfäden`; `strategies.py` ist nur noch der Entwurf für Kampagne 1 (#211) |
 | Inbound-Einstieg und Inbound-Strategien | `prompts.py`, `inbound.py` |
 | Anstoß-Sätze beim Gesprächsbeginn | `main.py` (`OPENING_NUDGE`, `INBOUND_NUDGE`) |
 | Modell und Stimme (Voreinstellung) | `config.py` (`DEFAULT_MODELS`, `DEFAULT_VOICES`) |

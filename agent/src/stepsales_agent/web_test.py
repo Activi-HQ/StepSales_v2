@@ -17,6 +17,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from .n8n_client import ToolRejected
+from .strategies import campaign_from_strategy
 
 logger = logging.getLogger("stepsales.webtest")
 
@@ -73,6 +74,8 @@ def default_metadata(room_name: str) -> str:
                 "anzeigen_text": TEST_AD_TEXT,
                 "anzeigen_url": TEST_AD_URL,
             },
+            # #210: ohne Kampagne kein ausgehender Anruf; hier der Entwurf von Kampagne 1
+            "campaign": campaign_from_strategy(None),
             "test": True,
         }
     )
