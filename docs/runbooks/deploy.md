@@ -2,14 +2,24 @@
 
 **Auslöser:** neue Agent-Version, Secret-Änderung, Wechsel Web-Test → Telefonie.
 
-## Stand (2026-12-07, Issues #19, #69, #152, ADR-0021)
+## Stand (2026-12-10; Issues #19, #69, #152, #210, #214; ADR-0021, ADR-0028)
 
 | Agent | Agent-ID | Region | Rolle | Modus | Config-Datei |
 | --- | --- | --- | --- | --- | --- |
 | `stepsales-gptlive` | `CA_hsZnEzmbGUk9` | `eu-central` | Outbound, GPT-Live (`STEPSALES_GPTLIVE_BACKEND=openai`) | Web-Test (kein SIP, simulierte Tools) | `agent/livekit.toml` |
 | `stepsales-inbound` | `CA_ML4PuQ6Ybaw6` | `eu-central` | Inbound, GPT-Live (`STEPSALES_ROLE=inbound`) | Web-Test | `agent/livekit.inbound.toml` |
 
-- **Zuletzt deployt am 2026-12-07 von `main` (`ba80a98`, enthält #152):** gptlive Version `x6sWeA6PDii4`, inbound Version `5cacHdTrt2nc`; beide `Running`, Log `registered worker`. Vor dem Deploy 567 Unit-Tests und ruff grün. Quelle: Bericht der Deploy-Sitzung, vom Owner am 2026-12-07 um 01:52 Uhr im Chat weitergegeben. Die Sitzung, die das hier einträgt, hat keinen Zugang zu LiveKit und hat Versionen und Status nicht selbst gelesen.
+- **Zuletzt deployt am 2026-12-07 von `main` (`ba80a98`, enthält #152; letzter hier eingetragener Deploy):** gptlive Version `x6sWeA6PDii4`, inbound Version `5cacHdTrt2nc`; beide `Running`, Log `registered worker`. Vor dem Deploy 567 Unit-Tests und ruff grün. Quelle: Bericht der Deploy-Sitzung, vom Owner am 2026-12-07 um 01:52 Uhr im Chat weitergegeben. Die Sitzung, die das hier einträgt, hat keinen Zugang zu LiveKit und hat Versionen und Status nicht selbst gelesen.
+- **Auf `main`, aber nicht deployt (Stand 2026-12-10, `main` `7b08d03`):** Seit `ba80a98` hat sich `agent/src` in acht Commits geändert. Ein Deploy danach ist hier nicht eingetragen; in LiveKit hat die Sitzung, die das einträgt, nicht nachgesehen (kein Zugang).
+
+  | Änderung | Tickets | Wirkung nach dem Deploy |
+  | --- | --- | --- |
+  | Tools `kanaele_empfehlen` und `save_billing_address`, `create_offer` mit `kanal_ids` | #136, #143, #189 | Agentin empfiehlt Kanäle und bestätigt die Rechnungsanschrift; braucht die Workflows „Agent-Tools“ und „Zahlung“ auf demselben Stand |
+  | Basis-Prompt ohne Produkt, Abschnitt `# Kampagne` aus dem Pflichtfeld `campaign` | #210, ADR-0028 | **Ohne gültiges `campaign` wählt der Outbound-Agent nicht** (siehe „Deploy mit Kampagnen“) |
+  | Inbound hängt nach der Zuordnung den Kampagnen-Block an | #214 | Wirkt erst, wenn „Inbound“ in n8n `kampagne` liefert |
+  | Ungültiger Typ in `leitfaden.einsatz` oder `rabatt_modus` bricht sauber ab | PR #276 | Fehlerfall, kein neues Verhalten im Gespräch |
+
+- **Kein Deploy nötig** für ADR-0029 (Verwaltung im Airtable-Interface, Steuerung im Dashboard `vc.activi.io`: [dashboard.md](dashboard.md)) und für ADR-0030 (TheirStack als Lieferant): Beide ändern den Agent-Code nicht. Die Agentin bekommt weiter nur den Portalnamen aus `Quelle Portal`; TheirStack wird ihr nicht genannt.
 - Davor: beide am 2026-12-02 von `main` deployt (gptlive: Version `FL5FLuwqMDKC`, inbound: `bz9dEz884PzL`), Log `registered worker` mit richtigem `agent_name`.
 - Der frühere Agent `stepsales-gemini` (`CA_gXnn4uWwoxzz`) wurde am 2026-12-02 von Adel gelöscht (Platz für Inbound, ADR-0021). Ein Gemini-Deployment ist bewusst **noch nicht** angelegt.
 - **Inbound** läuft vorerst über LiveKit Inference (kein `OPENAI_API_KEY`). Für den eigenen Key: Key im Dashboard beim Inbound-Agent eintragen, dann `lk agent update-secrets --config livekit.inbound.toml -y --secrets STEPSALES_GPTLIVE_BACKEND=openai`.
@@ -21,9 +31,33 @@
 
 **Grenze des LiveKit-Plans:** Ship-Plan, 2 produktive Agents (beide belegt) und 2 Non-Production-Deployments je Agent ([ADR-0021](../adr/0021-inbound-rolle-und-deployments.md)).
 
+## Deploy mit Kampagnen (seit #210, ADR-0028)
+
+Seit #210 steht das Produkt nicht mehr im Prompt. Es kommt je Anruf als `campaign` aus den Dispatch-Metadaten ([Vertrag](../contracts/dispatch-metadata.md)). Agent und n8n müssen deshalb zusammenpassen:
+
+| Agent auf LiveKit | Dispatcher in n8n | Ergebnis |
+| --- | --- | --- |
+| vor #210 (Stand `ba80a98`) | vor #212 | wie bisher: alter Prompt mit Produkt |
+| ab #210 | vor #212 | **kein Anruf:** `campaign` fehlt, der Agent beendet den Job ohne zu wählen (fail-closed) |
+| vor #210 | ab #212 | Anruf mit dem alten Prompt; `campaign` wird ignoriert |
+| ab #210 | ab #212 | Soll-Zustand: Basis-Prompt plus Kampagnen-Block |
+
+Der Web-Test ist davon nicht betroffen: Er nutzt den Entwurf von Kampagne 1 aus `strategies.campaign_from_strategy`.
+
+**Reihenfolge.** Die Schritte 1 bis 3 folgen aus den Verträgen und aus `n8n/workflows/README.md`. Schritt 0 ist eine Empfehlung von Claude aus #112, vom Owner nicht entschieden. Jeder Live-Schritt braucht ein eigenes „bestätige“ (`AGENTS.md` §4).
+
+0. **Ausgangswert fahren (#112):** B01 bis B06 gegen den deployten Stand, solange dort noch der Prompt von vor #210 läuft. Nach dem Deploy gibt es keinen Vorher-Wert mehr.
+1. **Airtable:** eine Kampagne und ein Leitfaden im Status `Test` (#211), Testdaten-Leads mit dieser Kampagne (#215). Ohne das wählt der neue Dispatcher niemanden, auch keine Testdaten-Leads.
+2. **Agents deployen** (Outbound und Inbound, Schritte unten). In dieser Reihenfolge kann nichts mit dem falschen Prompt wählen: Bis Schritt 3 gilt Zeile 2 der Tabelle.
+3. **n8n übernehmen,** inaktiv lassen: „Dispatcher“ (#212), „Agent-Tools“ (#213), „Leads aus Firmen“ (#215), danach „Inbound“ (#214). „Inbound“ ist aktiv und wird wie am 2026-12-07 erst nach dem Deploy des Inbound-Agents veröffentlicht. Nicht geprüft: wie der deployte Inbound-Agent mit dem neuen Feld `kampagne` im Tool-Ergebnis umgeht.
+4. **Eintragen:** Version und Commit oben unter „Zuletzt deployt“, Ergebnis der Pflichttests in [`docs/testing/CHANGELOG.md`](../testing/CHANGELOG.md) (Einträge vom 2026-12-07 und 2026-12-10 stehen auf „offen“). Die Basis-Szenarien laufen nach dem Deploy erneut ([CHANGE-RULES](../testing/CHANGE-RULES.md)).
+
+**Was sich ohne Deploy ändert:** Wortlaut der Leitfäden, Aktionen, Grenzen und Status einer Kampagne stehen in Airtable und wirken ab dem nächsten Anruf. Eine Änderung am Leitfaden bleibt eine Prompt-Änderung nach CHANGE-RULES.
+
 ## Voraussetzungen
 
 - LiveKit CLI ≥ 2.20 (`lk --version`), Projekt verbunden: `lk cloud auth` (Browser) oder `lk project add <name> --url … --api-key … --api-secret … --default`.
+- Transkripte und Session-Daten lesen (Coach, [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md)): laut LiveKit-Doku „LiveKit CLI › Authentication“ und „Session analytics“ (gelesen 2026-12-10) nur mit Anmeldung als Nutzer (`lk cloud auth`, gilt 30 Tage) und CLI ab 3.0.0, nicht mit einem API-Schlüssel. Ab 3.0.0 ist die Anmeldung als Nutzer der Standard; für einen API-Schlüssel `--legacy-auth` oder `LIVEKIT_LEGACY_AUTH=1`. Welche CLI-Version lokal installiert ist, ist hier nicht geprüft.
 - Befehle im Ordner `agent/`. `LIVEKIT_URL`, `LIVEKIT_API_KEY` und `LIVEKIT_API_SECRET` setzt LiveKit Cloud im Container selbst (docs.livekit.io/deploy/agents/builds/).
 - Secrets nie ins Repo: Secrets-Datei außerhalb des Repos anlegen (`umask 077`) und nach dem Deploy löschen.
 
@@ -56,16 +90,18 @@ Web-Test und SIP-Trunk schließen sich im Code aus (`load_settings` und `_run_ca
 
 - `lk agent status` → `Running`, Name wie erwartet.
 - `lk agent logs` → `registered worker`, kein `error initializing process`.
+- Kampagne (seit #210): Beim Start eines Anrufs loggt der Agent `call campaign` mit `campaign_id`. In Airtable steht am Anruf `Anrufe.Strategie` = `<Kampagnen-ID>/<Einsatz>` und `Anrufe.Prompt-Version` = Version des Leitfadens; beides schreibt der Dispatcher ab #212.
 - Sprach-Simulation (läuft komplett in LiveKit Cloud, kostet Inference; `-k 3` = jedes Szenario dreimal):
   `lk agent simulate audio --agent-name stepsales-gptlive --scenarios simulations/webtest.yaml -k 3 --concurrency 2 -y`
   Mit mehr als 2 parallelen Läufen sind auf dieser Instanz Fehler aufgetreten (Agent tritt nicht bei, hört nicht).
 - Selbst sprechen: LiveKit-Dashboard → Agents → Agent Console:
   `https://cloud.livekit.io/projects/d_stepsalesv2-walghbs5/agents/console?agentName=stepsales-gptlive&autoStart=false`
-  Im Web-Test eröffnet der Agent, sobald du verbunden bist. Der Lead ist fiktiv („TEST Musterbau GmbH“), die Pakete heißen „TEST-Paket S/M“. Es geht keine Mail raus, nichts wird gespeichert.
+  Im Web-Test eröffnet der Agent, sobald du verbunden bist. Der Lead ist fiktiv („TEST Musterbau GmbH“), die Pakete heißen „TEST-Paket S/M“. Als Kampagne dient der Entwurf von Kampagne 1 aus dem Code, nicht Airtable. Es geht keine Mail raus, nichts wird gespeichert.
 
 ## Rollback
 
 - `lk agent versions` → Version wählen → `lk agent rollback --version <Version>` (Pflichtangabe). Ablauf und Eindämmung: [rollback.md](rollback.md).
+- Rollback auf eine Version vor #210: Der Agent ignoriert `campaign` und spricht wieder mit dem alten Prompt samt Produkt, auch wenn der Dispatcher schon Kampagnen sendet. Soll auch die Auswahl der Leads zurück, zusätzlich den Dispatcher auf `main` `75f5285` zurücknehmen (`n8n/workflows/README.md`, „Kampagnen im Dispatcher“).
 - Notfall: `lk agent delete`. Danach ist die Agent-ID weg und es braucht ein neues `create`.
 
 ## Eskalation
