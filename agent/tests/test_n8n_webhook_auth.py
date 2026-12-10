@@ -222,11 +222,14 @@ def test_livekit_failed_checks_lead_nowhere() -> None:
     src = load_src("livekit-ereignisse.ts")
     chain = _chain("livekit-ereignisse.ts")
     # Fehlerausgänge von „Hash body“ und „Verify signature“ sind nicht verdrahtet.
-    assert ".onError(" not in chain and "onFalse" not in chain
+    assert ".onError(" not in chain
+    # Verzweigungen gibt es nur nach der Signaturprüfung (#282: „Has call?“, „Lock lead?“).
+    assert chain.count("onFalse") == 2
+    assert chain.index("onFalse") > chain.index(".to(checkSig)")
     # Bis zur bestandenen Prüfung liest und schreibt nichts in Airtable und startet keinen Workflow.
     gate = chain.index(".to(checkSig)")
-    for name in ("findLead", "findCall", "updateLead", "updateCall", "refill"):
-        assert chain.index(f".to({name})") > gate, name
+    for name in ("findLead", "findCall", "updateLead", "updateCall", "refill", "writeAlert"):
+        assert chain.index(name) > gate, name
     for name in ("LiveKit webhook", "Hash body", "Check event", "Check signature"):
         assert "credentials:" not in _node(src, name), name
 

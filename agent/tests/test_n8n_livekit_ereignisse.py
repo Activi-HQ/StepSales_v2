@@ -137,14 +137,26 @@ def test_wiring(src: str) -> None:
         "recheckCall",
         "recheckLead",
         "confirmFresh",
-        "leadPayload",
-        "updateLead",
-        "refill",
         "callPayload",
-        "updateCall",
     ]
     pos = [chain.index(f".to({n})") for n in order]
     assert pos == sorted(pos)
+    # #282: Anruf zuerst markieren, dann Lead neu lesen, erst danach sperren.
+    tail = chain[chain.index(".to(callPayload)") :]
+    steps = [
+        ".to(hasCall.onTrue(updateCall).onFalse(recheckAfterCall))",
+        ".add(updateCall)",
+        ".to(recheckAfterCall)",
+        ".to(afterCall)",
+        ".to(isReserved.onTrue(leadPayload).onFalse(alertPayload))",
+        ".add(leadPayload)",
+        ".to(updateLead)",
+        ".to(refill)",
+        ".add(alertPayload)",
+        ".to(writeAlert)",
+    ]
+    idx = [tail.index(x) for x in steps]
+    assert idx == sorted(idx)
 
 
 def _confirm(src: str, leads: list[dict[str, Any]], calls: list[dict[str, Any]]) -> Any:
@@ -173,3 +185,40 @@ def test_confirm_skips_late_outcome(src: str) -> None:
 
 def test_confirm_skips_released_lead(src: str) -> None:
     assert _confirm(src, [{}], [{"id": "recCALL1", "Call-ID": ROOM}]) == []
+
+
+def _after_call(src: str, leads: list[dict[str, Any]]) -> Any:
+    decided = {"lead": {"id": LEAD, "Wählbar": False}, "call": {"id": "recCALL1"}}
+    return run_node(
+        extract_js(src, "Still reserved?"),
+        nodes={
+            "Check event": [{"room": ROOM}],
+            "Decide": [decided],
+            "Re-check lead after call": leads,
+        },
+    )
+
+
+def test_after_call_locks_when_still_reserved(src: str) -> None:
+    out = _after_call(src, [{"id": LEAD, "Reservierung": ROOM}])
+    assert out == [{"json": {"still_reserved": True}}]
+
+
+def test_after_call_outcome_in_window_does_not_lock_and_logs(src: str) -> None:
+    """#282: Ergebnis kam zwischen Prüfung und „Mark call failed“ an (Reservierung weg)."""
+    for leads in ([{}], [{"id": LEAD, "Reservierung": "call-TESTLEAD000001-other1"}]):
+        out = _after_call(src, leads)
+        data = out[0]["json"]
+        assert data["still_reserved"] is False
+        log = data["log"]
+        assert log["Stufe"] == "warn"
+        assert log["Lead-ID"] == LEAD
+        assert log["Call-ID"] == ROOM
+        assert "#282" in log["Meldung"]
+
+
+def test_call_payload_without_call_record_continues(src: str) -> None:
+    out = run_node(
+        extract_js(src, "Call payload"), nodes={"Decide": [{"lead": {"id": LEAD}, "call": None}]}
+    )
+    assert out == [{"json": {"no_call": True}}]
