@@ -1189,7 +1189,7 @@ Entscheidungen von Denis im Chat, 2026-12-10, 21:47 Uhr (#306, Punkte 1 und 2). 
 
 - TheirStack liefert kein Feld für die E-Mail. Der Adapter liest sie jetzt aus dem Anzeigentext, wie Telefon und Ansprechpartner (ADR-0014 F1): `contactEmailInText(text)` nimmt die erste Adresse im Text.
 - Übersprungen werden automatische Absender und die Datenschutz-Adresse: `noreply@`, `no-reply@`, `donotreply@`, `datenschutz…@`, `dsb@`, `privacy@`. Steht nur eine solche Adresse im Text, bleibt das Feld leer. **Die Liste ist eine Annahme von Claude**, nicht Teil der Entscheidung.
-- `emailsInText(text)` liefert alle Adressen des Texts, klein geschrieben, jede einmal. Dateinamen wie `logo@2x.png` zählen nicht.
+- `emailsInText(text)` liefert alle Adressen des Texts, klein geschrieben, jede einmal. Dateinamen wie `logo@2x.png` zählen nicht. Umlaute und andere Buchstaben vor dem @ und im Namen der Domain gehören zur Adresse; sie wird nie verkürzt gespeichert. Mehr als 64 Zeichen vor dem @ sind keine Adresse. Die Suche bleibt auch bei langem Text ohne Leerzeichen schnell (beides aus der Prüfung von PR #344).
 - Die Adresse steht dann in `Stellenanzeigen.Kontakt E-Mail` (der Import schreibt das Feld schon) und beim Anlegen eines Leads in `Leads.E-Mail`. Ihre Domain geht wie beim Apify-Import als Ersatz für eine fehlende Website an die Firma (`company_email_domain`), nie als Schlüssel für den Abgleich.
 - Die Agentin lässt die Adresse weiter im Gespräch bestätigen (`AGENTS.md` §5).
 

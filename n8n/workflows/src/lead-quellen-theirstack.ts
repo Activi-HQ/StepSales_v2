@@ -595,7 +595,10 @@ function phonesInText(text) {
 
 // #306: e-mail addresses printed in the ad text, lower case, in order of appearance, each once.
 // File names like "logo@2x.png" are not addresses.
-const EMAIL_IN_TEXT = /[a-z0-9][a-z0-9._%+-]*@(?:[a-z0-9-]+\\.)+[a-z]{2,}/gi;
+// The part before the @ may carry letters of any script ("müller@…") and has at most 64 characters;
+// it must not continue to the left, so an address is never stored shortened. The length limits and
+// the look-behind also keep the search linear on long text without spaces (Graphify, PR #344).
+const EMAIL_IN_TEXT = /(?<![\\p{L}\\p{N}._%+-])[\\p{L}\\p{N}][\\p{L}\\p{N}._%+-]{0,63}@(?:[\\p{L}\\p{N}-]{1,63}\\.)+[a-z]{2,24}/giu;
 const EMAIL_FILE_ENDING = /\\.(png|jpe?g|gif|svg|webp|bmp|ico|pdf)$/;
 // Addresses that take no offer: automatic senders and the data protection contact.
 const EMAIL_NO_CONTACT = /^(no-?reply|do-?not-?reply|datenschutz[a-z0-9._-]*|dsb|privacy)@/;

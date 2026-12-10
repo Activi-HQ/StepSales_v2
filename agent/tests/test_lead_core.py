@@ -793,10 +793,40 @@ TS_AGGREGATOR = "https://jobs.sammelportal.example.com/anzeige/TEST-1"
         # Dateinamen von Bildern sind keine Adressen.
         ("Logo: bild@2x.png, icon@3x.jpg, banner@2x.webp", []),
         ("E-Mail:info@test.example.com;Telefon 0221 0000001", ["info@test.example.com"]),
+        # Graphify (PR #344): Umlaute gehören zur Adresse; sie wird nie verkürzt gespeichert.
+        ("Kontakt: Müller@test-firma.example.com", ["müller@test-firma.example.com"]),
+        ("Kontakt: jörg.größe@test-firma.example.com", ["jörg.größe@test-firma.example.com"]),
+        ("Kontakt: rené@test-firma.example.com", ["rené@test-firma.example.com"]),
+        ("Kontakt: info@müller-bau.example.com", ["info@müller-bau.example.com"]),
+        # Mehr als 64 Zeichen vor dem @ sind keine Adresse; auch dann wird nichts verkürzt.
+        ("x" * 70 + "@test.example.com", []),
+        ("x" * 64 + "@test.example.com", ["x" * 64 + "@test.example.com"]),
     ],
 )
 def test_emails_in_text(text: str, emails: list[str]) -> None:
     assert call(f"emailsInText({js(text)})") == emails
+
+
+def test_emails_in_text_stays_fast_on_long_unbroken_text() -> None:
+    """Graphify (PR #344): ein langer Text ohne Leerzeichen darf den Lauf nicht aufhalten."""
+    blob = "a" * 60000
+    res = call(
+        f"(() => {{ const t = {js(blob)} + ' personal@test.example.com ' + {js(blob)};"
+        " const t0 = Date.now(); const found = emailsInText(t);"
+        " return { found, ms: Date.now() - t0 }; })()"
+    )
+    assert res["found"] == ["personal@test.example.com"]
+    assert res["ms"] < 500, res["ms"]
+
+
+def test_theirstack_email_with_umlaut_is_stored_whole() -> None:
+    text = (
+        "Wir suchen für unser Team in Köln einen Buchhalter.\n"
+        "Kontakt: müller@test-mueller.example.com"
+    )
+    p = ts_posting(ts_item(description=text))["posting"]
+    assert p["contact_email"] == "müller@test-mueller.example.com"
+    assert p["company_email_domain"] == "test-mueller.example.com"
 
 
 def test_theirstack_email_only_from_ad_text() -> None:
