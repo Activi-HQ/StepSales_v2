@@ -1,6 +1,6 @@
 # n8n-Workflows (n8n.activi.io)
 
-Stand: 2026-11-26 · Stufe 3 · **alle inaktiv** · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
+Stand: 2026-12-10 · Stand je Workflow in der Übersicht (aktiv: Alert, Tagesbericht, Inbound) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
