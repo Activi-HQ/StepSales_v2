@@ -3,11 +3,12 @@
 // hier liegen nur die Tabellen, die eine Seite zusätzlich braucht. Sie werden erst gelesen, wenn die Seite offen ist.
 
 import {
-  AirtableError, createClient, isRecordId, loadAlertsExtra, loadCampaignExtra, loadScrapingExtra, resetPacingForTests, TABLES, type Client,
+  AirtableError, createClient, isRecordId, loadAlertsExtra, loadCampaignExtra, loadJobGroupsExtra, loadScrapingExtra, resetPacingForTests, TABLES,
+  type Client,
 } from './airtable.ts';
 import { INFLIGHT_WAIT_MS, resetInflightForTests, shareInflight } from './inflight.ts';
-import { buildAlerts, buildCampaigns, buildLeadDetail, buildLeads, buildScraping, parseLeadsQuery } from './pages.ts';
-import type { AlertsExtra, CampaignExtra, PageName, Raw, Scope, ScrapingExtra } from './types.ts';
+import { buildAlerts, buildCampaigns, buildJobGroups, buildLeadDetail, buildLeads, buildScraping, parseLeadsQuery } from './pages.ts';
+import type { AlertsExtra, CampaignExtra, JobGroupsExtra, PageName, Raw, Scope, ScrapingExtra } from './types.ts';
 
 /** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
 interface SourceError {
@@ -41,6 +42,7 @@ export interface PageSource {
 
 const PAGES = new Map<string, PageName>([
   ['/api/campaigns', 'campaigns'], ['/api/leads', 'leads'], ['/api/lead', 'lead'], ['/api/scraping', 'scraping'], ['/api/alerts', 'alerts'],
+  ['/api/jobgroups', 'jobgroups'],
 ]);
 
 /** Wie in index.ts: höchstens 3 Anfragen pro Sekunde (der Takt selbst gilt für alle Clients, airtable.ts); nach einem 429 sperrt Airtable die Base 30 Sekunden. */
@@ -58,14 +60,15 @@ interface Slot<T> {
   set: (next: Held<T>) => void;
 }
 // Zwischenspeicher je Worker-Instanz, wie der Grundstand: bereits reduzierte Daten, für alle Angemeldeten gleich.
-const held: { campaigns: Held<CampaignExtra> | null; scraping: Held<ScrapingExtra> | null; alerts: Held<AlertsExtra> | null } = {
-  campaigns: null, scraping: null, alerts: null,
-};
+const held: {
+  campaigns: Held<CampaignExtra> | null; scraping: Held<ScrapingExtra> | null; alerts: Held<AlertsExtra> | null; jobgroups: Held<JobGroupsExtra> | null;
+} = { campaigns: null, scraping: null, alerts: null, jobgroups: null };
 
 export function resetPagesForTests(): void {
   held.campaigns = null;
   held.scraping = null;
   held.alerts = null;
+  held.jobgroups = null;
   resetInflightForTests();
   resetPacingForTests();
 }
@@ -128,7 +131,7 @@ export interface PageResult {
 }
 
 /**
- * Beantwortet /api/campaigns, /api/leads, /api/lead, /api/scraping und /api/alerts; null bei jedem anderen Pfad.
+ * Beantwortet /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts und /api/jobgroups; null bei jedem anderen Pfad.
  * Anmeldung und Methode (nur GET, HEAD) hat index.ts davor geprüft.
  */
 export async function handlePage(pathname: string, request: Request, env: PageEnv, deps: PageDeps, viewer: string, source: PageSource): Promise<PageResult | null> {
@@ -149,7 +152,10 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
 
   const airtable = {
     base: `https://airtable.com/${env.AIRTABLE_BASE_ID}`,
-    tables: { leads: TABLES.leads, errors: TABLES.errors, campaigns: TABLES.campaigns, runs: TABLES.runs, rules: TABLES.rules },
+    tables: {
+      leads: TABLES.leads, errors: TABLES.errors, campaigns: TABLES.campaigns, runs: TABLES.runs, rules: TABLES.rules,
+      proposals: TABLES.proposals, reports: TABLES.reports,
+    },
   };
   const done = (body: object, error: SourceError): PageResult =>
     ({ status: 200, body: { ...body, viewer, source: sourceOf(base.error.code ? base.error : error, true), airtable } });
@@ -180,6 +186,10 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   if (name === 'alerts') {
     const extra = await extraOf('alerts', { get: () => held.alerts, set: (next) => { held.alerts = next; } }, () => loadAlertsExtra(client, now));
     return extra.data ? done(buildAlerts(raw, extra.data, now, scope), extra.error) : failed(extra.error);
+  }
+  if (name === 'jobgroups') {
+    const extra = await extraOf('jobgroups', { get: () => held.jobgroups, set: (next) => { held.jobgroups = next; } }, () => loadJobGroupsExtra(client, now));
+    return extra.data ? done(buildJobGroups(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }
   // Seite „Kampagnen“ und Historie eines Leads teilen sich die Anrufe.
   const extra = await extraOf('campaigns', { get: () => held.campaigns, set: (next) => { held.campaigns = next; } }, () => loadCampaignExtra(client, now));

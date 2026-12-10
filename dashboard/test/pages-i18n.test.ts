@@ -40,6 +40,9 @@ test('jeder Wert aus Airtable, den die Seiten übersetzen, hat einen Text', () =
     run: choices('Quell-Läufe', 'Status'),
     ctype: choices('Anrufe', 'Typ'),
     elig: [...choices('Leads', 'Eligibility Status'), 'none'],
+    // Seite Berufsgruppen (#284)
+    pstatus: choices('Suchbegriff-Vorschläge', 'Status'),
+    pkind: choices('Suchbegriff-Vorschläge', 'Art'),
   };
   for (const [group, list] of Object.entries(codes)) {
     for (const code of list) for (const lang of ['de', 'en', 'bs']) assert.ok(`${group}.${code}` in I18N[lang], `${lang}:${group}.${code}`);
@@ -57,11 +60,11 @@ test('der Zustand einer Kampagne in types.ts und in pages.js nennt dieselben Wer
 test('jede Seite hat einen Eintrag in der Navigation und einen eigenen Bereich', () => {
   const html = read('index.html');
   const links = [...html.matchAll(/<a href="#([a-z]+)" data-page="([a-z]+)"/g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(links.map(([hash]) => hash), ['overview', 'campaigns', 'leads', 'scraping', 'alerts']);
+  assert.deepEqual(links.map(([hash]) => hash), ['overview', 'campaigns', 'leads', 'scraping', 'alerts', 'jobgroups']);
   for (const [hash, page] of links) assert.equal(hash, page);
-  assert.match(read('pages.js'), /const PAGES = \['overview', 'campaigns', 'leads', 'scraping', 'alerts'\];/);
+  assert.match(read('pages.js'), /const PAGES = \['overview', 'campaigns', 'leads', 'scraping', 'alerts', 'jobgroups'\];/);
   assert.ok(html.includes('<main id="content" hidden>'));
-  for (const page of ['campaigns', 'leads', 'scraping', 'alerts']) assert.ok(html.includes(`<main id="page-${page}" hidden>`), page);
+  for (const page of ['campaigns', 'leads', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`<main id="page-${page}" hidden>`), page);
 });
 
 test('pages.js wird vor app.js geladen und app.js ruft seine Anschlussstellen auf', () => {
@@ -128,7 +131,7 @@ test('die Historie schickt den Filter mit und lädt nach einem Filterwechsel neu
 
 /** Lädt pages.js mit einem Ersatz für die wenigen Dinge, die initPages() vom Browser und von app.js braucht. */
 function pagesWith(hash: string, missing: string[] = []) {
-  const ids = ['content', 'page-campaigns', 'page-leads', 'page-scraping', 'page-alerts', 'leads-q', 'leads-status', 'leads-campaign', 'history-close'];
+  const ids = ['content', 'page-campaigns', 'page-leads', 'page-scraping', 'page-alerts', 'page-jobgroups', 'leads-q', 'leads-status', 'leads-campaign', 'history-close'];
   const elements = new Map(ids.filter((id) => !missing.includes(id)).map((id) => [id, { hidden: true, listeners: [] as string[], addEventListener(type: string) { this.listeners.push(type); } }]));
   const windowEvents: string[] = [];
   const context = vm.createContext({
@@ -152,7 +155,7 @@ test('initPages: mit vollständiger Seite gilt die Adresse, und der Seitenwechse
 });
 
 test('initPages: fehlt ein Element, bleibt es bei der Übersicht, auch wenn die Adresse auf eine andere Seite zeigt', () => {
-  for (const missing of ['leads-q', 'history-close', 'page-alerts']) {
+  for (const missing of ['leads-q', 'history-close', 'page-alerts', 'page-jobgroups']) {
     const p = pagesWith('#leads', [missing]);
     assert.throws(() => p.init(), undefined, missing);
     // load() in app.js lädt danach die Seite aus view.page: das muss die Übersicht sein, nicht die halb angeschlossene Seite.

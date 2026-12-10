@@ -1,14 +1,15 @@
-// Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222). Wird vor app.js geladen und benutzt
+// Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) und Berufsgruppen (#284). Wird vor app.js geladen und benutzt
 // dessen Helfer (t, el, fill, badge, int …) erst beim Aufruf. Liest /api/campaigns, /api/leads, /api/lead,
-// /api/scraping und /api/alerts. Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
+// /api/scraping, /api/alerts und /api/jobgroups. Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
 'use strict';
 
-const PAGES = ['overview', 'campaigns', 'leads', 'scraping', 'alerts'];
+const PAGES = ['overview', 'campaigns', 'leads', 'scraping', 'alerts', 'jobgroups'];
 const PHASE_BADGE = {
   running: ['good', '✓'], test_running: ['warning', '!'], draft: ['neutral', '○'], paused: ['neutral', '⏸'], finished: ['neutral', '■'],
   no_legal_basis: ['critical', '✕'], no_start: ['serious', '?'], not_started: ['neutral', '…'], ended: ['neutral', '■'], unknown: ['serious', '?'],
 };
 const RUN_BADGE = { succeeded: ['good', '✓'], partial: ['warning', '!'], failed: ['critical', '✕'], running: ['neutral', '…'] };
+const PROPOSAL_BADGE = { vorgeschlagen: ['warning', '!'], angenommen: ['good', '✓'], abgelehnt: ['neutral', '✕'], verfallen: ['neutral', '…'], umgesetzt: ['good', '●'] };
 const SEARCH_DELAY_MS = 350;
 
 // Zustand der Seiten: Antworten je Seite, Suche der Seite „Leads“, geöffnete Historie.
@@ -146,6 +147,8 @@ const count = (value) => (value === null || value === undefined ? '–' : int.fo
 const usd = (value) => (value === null || value === undefined ? '–' : money(value, 'USD'));
 /** Betrag in Euro; fehlt er in Airtable (null), ein Strich und nie „0 €“. */
 const euro = (value) => (value === null || value === undefined ? '–' : eur.format(value));
+/** Kleine Beträge je Anruf oder Lead: bis zu vier Nachkommastellen (#233). */
+const usdFine = (value) => (value === null || value === undefined ? '–' : new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 4 }).format(value));
 const dayOnly = (iso) => (iso ? utcDay(iso.slice(0, 10), { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 // Zahl hinter einer Überschrift. Bei 0 steht bewusst nichts, wie bei „Prüfliste“ und „Fehler-Log“ der Übersicht:
 // die leere Liste sagt es schon in ihrer eigenen Zeile.
@@ -206,6 +209,7 @@ function campaignCard(d, c) {
     [t('camp.row.paid'), t('camp.countSum', { n: int.format(c.payments.paid), sum: euro(c.payments.paidAmount) })],
     [t('camp.row.pending'), t('camp.countSum', { n: int.format(c.payments.pending), sum: euro(c.payments.pendingAmount) })],
     c.missingAmounts ? [t('camp.row.missing'), t('camp.missing', { n: int.format(c.missingAmounts) })] : null,
+    ...costRows(c.costs, d.costRunsReadable !== false),
   ].filter(Boolean);
   const actions = c.actions.map((a) => el('li', { class: a.validToday ? '' : 'inactive' }, [
     a.validToday ? badge('good', '●', t('action.valid')) : badge('neutral', '○', a.active ? t('action.outside') : t('action.off')),
@@ -222,7 +226,74 @@ function campaignCard(d, c) {
   ]);
 }
 
+// --- Kosten und Budget (#233) -------------------------------------------------
+
+const PROVIDER_NAME = {
+  livekit: () => t('budget.p.livekit'), telephony: () => t('budget.p.telephony'), openai: () => t('budget.p.openai'),
+  apify: () => t('budget.p.apify'), theirstack: () => t('budget.p.theirstack'), stripe: () => t('budget.p.stripe'),
+};
+const BUDGET_BADGE = {
+  ok: ['good', '●', () => t('budget.level.ok')],
+  warn: ['warn', '▲', () => t('budget.level.warn')],
+  high: ['bad', '▲', () => t('budget.level.high')],
+  over: ['bad', '■', () => t('budget.level.over')],
+  no_value: ['neutral', '○', () => t('budget.level.noValue')],
+  no_budget: ['neutral', '○', () => t('budget.level.noBudget')],
+};
+
+function amount(value, unit) {
+  if (value === null || value === undefined) return '–';
+  if (unit === 'credits') return credits(value);
+  return unit === 'EUR' ? euro(value) : usd(value);
+}
+
+/** „1 Credit“, „1 kredit“, sonst Mehrzahl; Regeln der Sprache aus Intl.PluralRules (bosnisch auch 21, 31 …). */
+function credits(n) {
+  let one = n === 1;
+  try { one = new Intl.PluralRules(locale).select(n) === 'one'; } catch { /* Rückfall: nur 1 ist Einzahl */ }
+  return one ? t('budget.credit', { n: int.format(n) }) : t('budget.credits', { n: int.format(n) });
+}
+
+/** Zeilen „Kosten“ einer Kampagnenkarte: Anrufe gerechnet, Lead-Beschaffung gemessen. */
+function costRows(costs, runsReadable = true) {
+  if (!costs) return [];
+  const calls = costs.calls;
+  const leads = costs.leads;
+  const callText = calls.totalUsd === null
+    ? t('cost.noRates', { min: int.format(Math.round(calls.minutes)) })
+    : t('cost.calls', { sum: usdFine(calls.totalUsd), per: usdFine(calls.perCallUsd), min: int.format(Math.round(calls.minutes)) })
+      + (calls.missingRates.length ? ` · ${t('cost.partial')}` : '');
+  const leadParts = [];
+  if (leads.theirstackCredits !== null) leadParts.push(t('cost.leadCredits', { credits: credits(leads.theirstackCredits), per: count(leads.perLeadCredits) }));
+  if (leads.apifyUsd !== null) leadParts.push(t('cost.leadUsd', { sum: usdFine(leads.apifyUsd), per: usdFine(leads.perLeadUsd) }));
+  return [
+    [t('cost.row.calls'), callText],
+    [t('cost.row.leads'), !runsReadable ? t('cost.runsUnreadable')
+      : (leadParts.length ? leadParts.join(' · ') : t('cost.noRuns')) + (leads.incomplete ? ` ${t('budget.incomplete')}` : '')],
+  ];
+}
+
+function renderBudget(b) {
+  // Ohne Budget in der Antwort nichts Altes stehen lassen.
+  if (!b) { setText('budget-sub', ''); fill('budget-rows', []); return; }
+  setText('budget-sub', t('budget.sub', {
+    month: utcDay(`${b.month}-01`, { month: 'long', year: 'numeric' }), a: int.format(b.thresholds[0]), b: int.format(b.thresholds[1]),
+  }) + (b.partial ? ` ${t('budget.partial')}` : ''));
+  fill('budget-rows', b.items.map((i) => {
+    const [kind, icon, text] = ownOr(BUDGET_BADGE, i.level, BUDGET_BADGE.no_value);
+    return el('tr', {}, [
+      el('td', { text: ownOr(PROVIDER_NAME, i.provider, () => i.provider)() }),
+      el('td', { class: 'num', text: amount(i.used, i.unit) + (i.incomplete ? ` ${t('budget.incomplete')}` : '') }),
+      el('td', { class: 'num', text: amount(i.budget, i.unit) }),
+      el('td', { class: 'num', text: i.percent === null ? '–' : pct.format(i.percent / 100) }),
+      el('td', {}, badge(kind, icon, text())),
+      el('td', { class: 'muted', text: i.source === 'measured' ? t('budget.measured') : t('budget.computed') }),
+    ]);
+  }));
+}
+
 function renderCampaigns(d) {
+  renderBudget(d.budget);
   setText('camp-count', inBrackets(d.campaigns.length));
   setText('camp-sub', t('camp.sub', { date: dayOnly(d.today), tz: d.timezone }));
   const rows = d.campaigns.map((c) => {
@@ -484,9 +555,85 @@ function renderAlerts(d) {
   fill('alerts-resolved', d.resolved.length ? d.resolved.map(logRow) : [emptyRow(6, t('alerts.resolvedEmpty'))]);
 }
 
+// --- Berufsgruppen (#284): nur Anzeige ---------------------------------------
+
+/** Regel und Kampagne eines Vorschlags in einer Zelle; ohne Regel ein Strich. */
+const ruleCell = (p) => el('td', {}, [el('span', { text: p.ruleName || '–' }), p.campaignName ? el('span', { class: 'tag', text: p.campaignName }) : null]);
+const kindText = (p) => (p.kind ? label('pkind', p.kind) : '–');
+
+function renderJobGroups(d) {
+  const c = d.counts;
+  setText('jobs-sub', t('jobs.sub', { date: dayOnly(d.today), tz: d.timezone }));
+  fill('jobs-tiles', [
+    tile(t('jobs.open'), int.format(c.vorgeschlagen), t('jobs.openNote')),
+    tile(t('jobs.accepted'), int.format(c.angenommen), t('jobs.acceptedNote')),
+    tile(t('jobs.implemented'), int.format(c.umgesetzt), t('jobs.implementedNote')),
+    tile(t('jobs.closed'), int.format(c.abgelehnt + c.verfallen), t('jobs.closedNote', { rejected: int.format(c.abgelehnt), expired: int.format(c.verfallen) })),
+  ]);
+
+  const r = d.report;
+  setText('jobs-report-sub', r ? t('jobs.reportCount', { n: int.format(d.reportCount) }) : '');
+  fill('jobs-report', r
+    ? [
+      el('tr', {}, [el('td', { text: t('jobs.reportName') }), el('td', {}, recordLink(d, 'reports', r.id, r.name || r.id))]),
+      el('tr', {}, [el('td', { text: t('jobs.reportCreated') }), el('td', { text: r.createdAt ? dateTime(r.createdAt) : '–' })]),
+      el('tr', {}, [el('td', { text: t('jobs.reportData') }), el('td', {}, [
+        el('span', { text: `${dayOnly(r.dataDate) || '–'} ` }),
+        r.stale ? badge('warning', '!', t('jobs.reportStale')) : badge('good', '✓', t('jobs.reportFresh')),
+      ])]),
+      el('tr', {}, [el('td', { text: t('jobs.reportCredits') }), el('td', { text: count(r.credits) })]),
+    ]
+    : [emptyRow(2, t('jobs.reportEmpty'))]);
+  setText('jobs-report-text', r ? r.summary || t('jobs.noSummary') : '');
+
+  setText('jobs-open-count', inBrackets(d.openCount));
+  setText('jobs-open-sub', d.openCount > d.open.length
+    ? `${t('jobs.openSub')} · ${t('jobs.openLimited', { shown: int.format(d.open.length), n: int.format(d.openCount) })}`
+    : t('jobs.openSub'));
+  fill('jobs-open', d.open.length
+    ? d.open.map((p) => el('tr', {}, [
+      el('td', {}, recordLink(d, 'proposals', p.id, p.term || p.id)),
+      el('td', { text: kindText(p) }),
+      ruleCell(p),
+      el('td', { text: p.group || '–' }),
+      el('td', { text: p.metrics || '–' }),
+      el('td', { text: p.reason || '–' }),
+      el('td', { class: 'nowrap' }, [el('span', { text: `${dayOnly(p.expires) || '–'} ` }), p.expired ? badge('serious', '!', t('jobs.expired')) : null]),
+    ]))
+    : [emptyRow(7, t('jobs.openEmpty'))]);
+
+  setText('jobs-history-count', inBrackets(d.historyCount));
+  setText('jobs-history-sub', d.historyCount > d.history.length
+    ? `${t('jobs.historySub')} · ${t('jobs.historyLimited', { shown: int.format(d.history.length), n: int.format(d.historyCount) })}`
+    : t('jobs.historySub'));
+  fill('jobs-history', d.history.length
+    ? d.history.map((p) => {
+      const [kind, icon] = ownOr(PROPOSAL_BADGE, p.status, ['serious', '?']);
+      return el('tr', {}, [
+        el('td', {}, recordLink(d, 'proposals', p.id, p.term || p.id)),
+        el('td', { text: kindText(p) }),
+        ruleCell(p),
+        el('td', {}, badge(kind, icon, p.status ? label('pstatus', p.status) : t('empty'))),
+        el('td', { class: 'nowrap', text: p.decidedAt ? dateTime(p.decidedAt) : '–' }),
+        el('td', { class: 'nowrap', text: p.implementedAt ? dateTime(p.implementedAt) : '–' }),
+        el('td', { class: 'nowrap', text: dayOnly(p.expires) || '–' }),
+      ]);
+    })
+    : [emptyRow(7, t('jobs.historyEmpty'))]);
+
+  fill('jobs-terms', d.rules.length
+    ? d.rules.map((rule) => el('tr', {}, [
+      el('td', {}, recordLink(d, 'rules', rule.id, rule.name || rule.id)),
+      el('td', { text: rule.campaignName || '–' }),
+      el('td', { class: 'num', text: rule.fromRepo ? '–' : int.format(rule.termCount) }),
+      el('td', { class: 'terms', text: rule.fromRepo ? t('jobs.fromRepo') : rule.terms.join(' · ') }),
+    ]))
+    : [emptyRow(4, t('jobs.termsEmpty'))]);
+}
+
 // --- Seitenwechsel ---------------------------------------------------------
 
-const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, scraping: renderScraping, alerts: renderAlerts };
+const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
 
 /** Zeichnet eine Seite aus ihrer Antwort; die Übersicht zeichnet app.js selbst. */
 function renderPage(page, d) {

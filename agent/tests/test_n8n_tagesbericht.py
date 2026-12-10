@@ -1378,3 +1378,163 @@ def test_hint_for_missing_leads_stays_on_real_leads_with_placeholder_package(src
         src, leads=[lead(1, Testdaten=True)], Find_placeholder_packages=PLACEHOLDER
     )
     assert _keys(only_test) == ["Kampagne ohne wählbare Leads · TEST_K1 · 2026-12-10"]
+
+
+# ---- #233: Kosten der Anrufe und Monatsbudget. Preise und Budgets sind fiktive Testwerte. ----
+
+BUDGET_WINDOW = {
+    "from": "2026-11-30T23:00:00.000Z",
+    "to": "2026-12-09T23:00:00.000Z",
+    "month": "2026-12",
+    "label": "Dezember 2026",
+}
+
+
+def _budget_report(src: str, config: dict[str, str], **nodes: list[dict[str, Any]]) -> str:
+    base: dict[str, list[dict[str, Any]]] = {
+        "Report window": [WINDOW],
+        "Load config": config_rows(telegram_chat_id="-100123", **config),
+        "Find calls": [],
+        "Find offers": [],
+        "Find payments": [],
+        "Find errors": [],
+        "Budget window": [BUDGET_WINDOW],
+        "Find month calls": [],
+        "Find month runs": [],
+        "Find month payments": [],
+    }
+    base.update({k.replace("_", " "): v for k, v in nodes.items()})
+    return first_json(run_node(extract_js(src, "Build report"), nodes=base))["text"]
+
+
+def test_no_prices_and_no_budgets_no_cost_lines(src: str) -> None:
+    text = _budget_report(
+        src,
+        {},
+        Find_calls=[{"id": "c1", "Dauer Sek": 120}],
+        Find_month_calls=[{"id": "c1", "Dauer Sek": 120}],
+    )
+    assert "Kosten" not in text
+    assert "Budget" not in text
+
+
+def test_call_costs_of_the_window_from_config_prices(src: str) -> None:
+    text = _budget_report(
+        src,
+        {"kosten_livekit_usd_je_min": "0,01", "kosten_openai_usd_je_min": "0.1"},
+        Find_calls=[{"id": "c1", "Dauer Sek": 90}, {"id": "c2", "Dauer Sek": 30}, {"id": "c3"}],
+    )
+    assert "Kosten Anrufe (gerechnet, alle Daten): 0,22 USD · je Anruf 0,11 USD" in text
+    assert "nicht alle Preise in Config" in text
+
+
+def test_budget_levels_60_85_and_over(src: str) -> None:
+    text = _budget_report(
+        src,
+        {
+            "kosten_livekit_usd_je_min": "0.01",
+            "budget_livekit_usd_monat": "1",
+            "budget_theirstack_credits_monat": "200",
+            "budget_apify_usd_monat": "19",
+            "budget_openai_usd_monat": "5",
+            "kosten_stripe_prozent": "1.5",
+            "kosten_stripe_fix_eur": "0.25",
+            "budget_stripe_eur_monat": "10",
+        },
+        # 90 Minuten im Monat × 0,01 USD = 0,90 USD von 1 USD.
+        Find_month_calls=[{"id": "m1", "Dauer Sek": 5400}],
+        Find_month_runs=[
+            {"id": "r1", "Provider": "theirstack", "Credits verbraucht": 130},
+            {"id": "r2", "Provider": "apify", "Kosten USD": 30},
+        ],
+        Find_month_payments=[{"id": "p1", "Betrag erhalten": 1000}],
+    )
+    assert (
+        "Budget Dezember 2026 (bis Ende des Zeitraums, alle Daten; Stufen 60 % und 85 %):" in text
+    )
+    assert "🟠 LiveKit: 0,90 USD von 1,00 USD (90 %)" in text
+    assert "🟡 TheirStack: 130 Credits von 200 Credits (65 %)" in text
+    assert "🔴 Apify: 30,00 USD von 19,00 USD (157 %) – Budget überschritten" in text
+    assert "⚪ OpenAI: kein Wert (Config.kosten_openai_usd_je_min fehlt)" in text
+    # 1000 € × 1,5 % + 0,25 € = 15,25 € von 10 €.
+    assert "🔴 Stripe: 15,25 € von 10,00 € (152 %)" in text
+    # Ohne Budget keine Zeile.
+    assert "Telefonie" not in text
+
+
+def test_budget_below_first_level_has_no_icon_and_custom_levels(src: str) -> None:
+    text = _budget_report(
+        src,
+        {"budget_theirstack_credits_monat": "200", "budget_warnstufen_prozent": "50,90"},
+        Find_month_runs=[{"id": "r1", "Provider": "theirstack", "Credits verbraucht": 99}],
+    )
+    assert "Stufen 50 % und 90 %" in text
+    assert "\nTheirStack: 99 Credits von 200 Credits (49 %)" in text
+
+
+def test_budget_no_run_in_month_is_zero(src: str) -> None:
+    text = _budget_report(src, {"budget_apify_usd_monat": "19"})
+    assert "Apify: 0,00 USD von 19,00 USD (0 %)" in text
+
+
+def _month_window(src: str, frm: str, to: str) -> dict[str, Any]:
+    window = {"from": frm, "to": to, "label": "x"}
+    return first_json(run_node(extract_js(src, "Budget window"), nodes={"Report window": [window]}))
+
+
+def test_budget_month_window_starts_on_first_of_month(src: str) -> None:
+    out = _month_window(src, "2026-12-03T23:00:00.000Z", "2026-12-04T23:00:00.000Z")
+    assert (out["from"], out["month"]) == ("2026-11-30T23:00:00.000Z", "2026-12")
+    # Dienstag, 1. Dezember: der Vortag (30. November) gehört zum November.
+    out = _month_window(src, "2026-11-29T23:00:00.000Z", "2026-11-30T23:00:00.000Z")
+    assert (out["from"], out["month"]) == ("2026-10-31T23:00:00.000Z", "2026-11")
+
+
+def test_thousands_separator_is_rejected_not_read_as_decimal(src: str) -> None:
+    # „1.500“ hieße sonst 1,5 Credits Budget und ein 1000-fach falscher Alarm.
+    text = _budget_report(
+        src,
+        {"budget_theirstack_credits_monat": "1.500"},
+        Find_month_runs=[{"id": "r1", "Provider": "theirstack", "Credits verbraucht": 100}],
+    )
+    assert "TheirStack" not in text
+    text = _budget_report(
+        src,
+        {"budget_theirstack_credits_monat": "1500"},
+        Find_month_runs=[{"id": "r1", "Provider": "theirstack", "Credits verbraucht": 100}],
+    )
+    assert "TheirStack: 100 Credits von 1.500 Credits (6 %)" in text
+
+
+def test_stripe_needs_both_prices_and_missing_values_mark_lower_bound(src: str) -> None:
+    pay = [{"id": "p1", "Betrag erhalten": 1000}, {"id": "p2"}]
+    text = _budget_report(
+        src,
+        {"kosten_stripe_prozent": "1.5", "budget_stripe_eur_monat": "100"},
+        Find_month_payments=pay,
+    )
+    assert "⚪ Stripe: kein Wert" in text
+    text = _budget_report(
+        src,
+        {
+            "kosten_stripe_prozent": "1.5",
+            "kosten_stripe_fix_eur": "0",
+            "budget_stripe_eur_monat": "100",
+            "budget_apify_usd_monat": "19",
+        },
+        Find_month_payments=pay,
+        Find_month_runs=[
+            {"id": "r1", "Provider": "apify", "Kosten USD": 2},
+            {"id": "r2", "Provider": "apify"},
+        ],
+    )
+    assert "Stripe: 15,00 € von 100,00 € (15 %) · unvollständig" in text
+    assert "Apify: 2,00 USD von 19,00 USD (10 %) · unvollständig" in text
+
+
+def test_month_queries_include_the_first_instant_of_the_month(src: str) -> None:
+    # Untergrenze einschließlich: ein Datensatz genau um 00:00 Uhr am Monatsersten zählt mit.
+    for field in ("Start", "Gestartet", "Bezahlt am"):
+        lower = "NOT(IS_BEFORE({%s}, DATETIME_PARSE('{{ $('Budget window').first().json.from }}')))"
+        assert lower % field in src
+    assert "IS_AFTER({Start}, DATETIME_PARSE('{{ $('Budget window')" not in src

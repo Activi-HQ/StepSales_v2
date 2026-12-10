@@ -202,6 +202,8 @@ tr.selected td { background: var(--wash); }
 .live-list .meta { flex-basis: 100%; }
 .history-money { margin-top: 4px; }
 .history-actions { margin-top: 14px; }
+.report-text { max-width: 90ch; margin: 12px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.terms { max-width: 70ch; color: var(--text-2); overflow-wrap: anywhere; }
 .page-note { max-width: 80ch; color: var(--text-2); font-size: 12.5px; }
 
 @media (max-width: 520px) {

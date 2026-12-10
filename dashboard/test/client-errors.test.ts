@@ -54,9 +54,9 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond }
     return elements.get(id);
   };
   // Wie in index.html: alle Bereiche sind zu Beginn verborgen.
-  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-scraping', 'page-alerts', 'lead-detail']) byId(id).hidden = true;
+  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail']) byId(id).hidden = true;
   const nav = fakeElement();
-  const links = ['overview', 'campaigns', 'leads', 'scraping', 'alerts'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
+  const links = ['overview', 'campaigns', 'leads', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
   const errors: unknown[][] = [];
   const fetched: string[] = [];
   const intervals: number[] = [];
@@ -290,4 +290,55 @@ test('eine abgelaufene Anmeldung zeigt wie bisher den Hinweis zur Anmeldung', as
   await ui.settled();
   assert.ok(ui.banners().includes('Die Anmeldung ist abgelaufen.'), ui.banners());
   assert.ok(!ui.banners().includes('Seite nicht'), ui.banners());
+});
+
+// ---- Seite „Berufsgruppen“ (#284): zeichnet aus der Antwort des Workers, in allen drei Sprachen ----
+
+test('Berufsgruppen: Bericht, offene Vorschläge, Verlauf und Suchbegriffe stehen auf der Seite, ohne Fehler beim Zeichnen', async () => {
+  const ui = boot({ hash: '#jobgroups' });
+  await ui.settled();
+  assert.deepEqual(ui.errors, []);
+  assert.ok(!ui.banners().includes('Seite nicht vollständig dargestellt.'), ui.banners());
+  assert.equal(ui.byId('page-jobgroups').hidden, false);
+  assert.ok(ui.fetched.some((path) => path.startsWith('/api/jobgroups?scope=')), ui.fetched.join(' '));
+  const report = textOf(ui.byId('jobs-report'));
+  assert.ok(report.includes('TEST Bericht 2026-12') && report.includes('Daten aktuell'), report);
+  assert.equal(ui.byId('jobs-report-text').textContent, 'TEST Kurzfassung\nzweite Zeile');
+  const open = textOf(ui.byId('jobs-open'));
+  for (const part of ['TEST Vorschlag Dachdecker', 'aufnehmen', 'streichen', 'TEST Regel', 'TEST Kampagne Eins', 'TEST Bau', 'TEST +12 %', 'TEST Begründung', 'abgelaufen']) {
+    assert.ok(open.includes(part), `${part}: ${open}`);
+  }
+  const history = textOf(ui.byId('jobs-history'));
+  assert.ok(history.includes('TEST Vorschlag Umgesetzt') && history.includes('umgesetzt') && history.includes('abgelehnt'), history);
+  assert.ok(textOf(ui.byId('jobs-terms')).includes('TEST Suchbegriff'));
+  assert.equal(ui.byId('jobs-open-count').textContent, '(2)');
+  // Der Begriff führt zur Zeile in Airtable; die Seite hat keinen Knopf und schickt nichts ab.
+  const link = ui.byId('jobs-open').children[0].children[0].children[0];
+  assert.equal(link.attributes.href, 'https://airtable.com/appTESTBASE0000000/tblNHhlFqTheKuzhK/recTESTVORSCHL02');
+  assert.ok(ui.fetched.every((path) => !path.startsWith('/api/control') || path === '/api/control/options'), ui.fetched.join(' '));
+
+  ui.run("setLang('en', false)");
+  assert.ok(textOf(ui.byId('jobs-open')).includes('expired') && textOf(ui.byId('jobs-history')).includes('applied'));
+  ui.run("setLang('bs', false)");
+  assert.ok(textOf(ui.byId('jobs-history')).includes('provedeno'));
+  assert.deepEqual(ui.errors, []);
+});
+
+test('Berufsgruppen ohne Bericht und ohne Vorschläge: Leerzustand in Worten', async () => {
+  const empty = {
+    page: 'jobgroups', scope: 'all', generatedAt: START.toISOString(), dataAt: START.toISOString(), timezone: 'Europe/Berlin', truncated: [], today: '2026-12-01',
+    report: null, reportCount: 0, counts: { vorgeschlagen: 0, angenommen: 0, abgelehnt: 0, verfallen: 0, umgesetzt: 0, other: 0 },
+    open: [], openCount: 0, history: [], historyCount: 0,
+    rules: [{ id: 'recTESTREGEL0001', name: 'TEST Regel', campaignName: '', terms: [], termCount: 0, fromRepo: true }],
+    viewer: 'denis@example.com', source: { ok: true, stale: false, code: '', status: 0 },
+    airtable: { base: 'https://airtable.com/appTESTBASE0000000', tables: { rules: 'tbl9o4exgU3Wq1DoX', proposals: 'tblNHhlFqTheKuzhK', reports: 'tblaOE1GWoLvJMkhw' } },
+  };
+  const ui = boot({ hash: '#jobgroups', respond: only('jobgroups', () => jsonResponse(200, empty)) });
+  await ui.settled();
+  assert.deepEqual(ui.errors, []);
+  assert.ok(textOf(ui.byId('jobs-report')).includes('Noch kein Monatsbericht angelegt.'));
+  assert.equal(ui.byId('jobs-report-text').textContent, '');
+  assert.ok(textOf(ui.byId('jobs-open')).includes('Keine offenen Vorschläge.'));
+  assert.ok(textOf(ui.byId('jobs-history')).includes('Noch kein Vorschlag entschieden.'));
+  assert.ok(textOf(ui.byId('jobs-terms')).includes('Liste aus dem Quelltext'));
 });

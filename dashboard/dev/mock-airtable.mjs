@@ -15,6 +15,7 @@ const T = {
   config: 'tblF7wK3OESuyDoFJ', packages: 'tblKplkdKcvxC3Lvy', leads: 'tblaT64e3mBSfULhx', calls: 'tblOX9jhoT5mr49jh',
   offers: 'tblysTSwcnTCjcd9p', payments: 'tbltUaSlEoArrQpgW', errors: 'tbl4Bi56YZstrhe6i', campaigns: 'tbl0U04ayfsMry4mc',
   actions: 'tbltwhCG15ttfQ8aY', rules: 'tbl9o4exgU3Wq1DoX', runs: 'tbl0K4k27sAczQhtM',
+  proposals: 'tblNHhlFqTheKuzhK', reports: 'tblaOE1GWoLvJMkhw',
 };
 
 // Fester Startwert: jede Ausführung zeigt dieselben Zahlen.
@@ -126,7 +127,30 @@ function build() {
     { Quelle: 'stellenanzeigen', Provider: 'apify', Status: 'succeeded', Gestartet: at(-60000), Beendet: at(-59998), 'Anzeigen gelesen': 10, 'Anzeigen gültig': 10, 'Kostendeckel USD': 0.3 },
   ].map((fields, i) => ({ id: id('RUN', i + 1), fields: { Testdaten: true, ...fields } }));
 
+  // Seite „Berufsgruppen“ (#284): ein Bericht, Vorschläge in jedem Status. Alles fiktiv.
+  const reports = [
+    { Bericht: 'TEST Bericht ' + day(0).slice(0, 7), 'Erstellt am': at(-2000), 'Datenstand Indeed': day(-12), 'Indeed veraltet': false, Kurzfassung: 'TEST: Bau und Handwerk legen zu, Büroberufe gehen leicht zurück.\nDrei Vorschläge, davon zwei zum Aufnehmen.', 'TheirStack-Credits': 12 },
+  ].map((fields, i) => ({ id: id('REPORT', i + 1), fields }));
+  const proposals = [
+    ['TEST Dachdecker', 'aufnehmen', 1, 'vorgeschlagen', 20, 'TEST Bau', 'TEST: Indeed +12 % zum Vormonat', 'TEST: fehlt bisher in der Liste'],
+    ['TEST Elektroniker', 'aufnehmen', 1, 'vorgeschlagen', 20, 'TEST Elektro', 'TEST: 340 Anzeigen bei TheirStack', 'TEST: hohe Nachfrage'],
+    ['TEST Datentypist', 'streichen', 2, 'vorgeschlagen', -2, 'TEST Büro', 'TEST: Indeed −18 %', 'TEST: kaum noch Anzeigen'],
+    ['TEST Anlagenmechaniker', 'aufnehmen', 1, 'angenommen', 10, 'TEST SHK', '', ''],
+    ['TEST Zahntechniker', 'aufnehmen', 2, 'umgesetzt', -20, 'TEST Zahnmedizin', '', ''],
+    ['TEST Florist', 'aufnehmen', 1, 'abgelehnt', -25, 'TEST Garten', '', ''],
+    ['TEST Reiseverkehr', 'aufnehmen', 2, 'verfallen', -40, 'TEST Reise', '', ''],
+  ].map(([Begriff, Art, rule, Status, expires, Berufsgruppe, Kennzahlen, reason], i) => ({
+    id: id('PROP', i + 1),
+    fields: {
+      Begriff, Art, 'Lead-Regel': [id('RULE', rule)], Status, 'Verfällt am': day(expires), Berufsgruppe, Kennzahlen, 'Begründung': reason, Datenstand: day(-12),
+      ...(Status === 'vorgeschlagen' || Status === 'verfallen' ? {} : { 'Entschieden am': at(-3000 + i * 60) }),
+      ...(Status === 'umgesetzt' ? { 'Umgesetzt am': at(-3000 + i * 60 + 45) } : {}), // 45 Minuten nach der Entscheidung
+    },
+  }));
+  rules[0].fields.Suchbegriffe = 'TEST Bauleiter\nTEST Polier\nTEST Maurer';
+
   return {
+    [T.proposals]: proposals, [T.reports]: reports,
     [T.config]: config, [T.packages]: [{ id: id('PKG', 1), fields: { Platzhalter: true } }], [T.leads]: leads, [T.calls]: calls, [T.offers]: offers,
     [T.payments]: payments, [T.errors]: errors, [T.campaigns]: campaigns, [T.actions]: actions, [T.rules]: rules, [T.runs]: runs,
   };
