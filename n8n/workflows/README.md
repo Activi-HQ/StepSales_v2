@@ -15,7 +15,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Follow-up-Sequenz | `SfS9EqXM6nBJsj1v` | Cron `0 10 * * 1-5` | FU1–FU3 nach versendetem Angebot | Europe/Berlin, Timeout 600 s |
 | StepSales – Fehler-Stopp | `uXKc4PcGND3EImxI` | Error Trigger | `Config.dial_enabled = false`, Ursache in `Config.Beschreibung`, Alarm-Mail | – |
 | StepSales – Lead-Quellen (Apify) | `XTKudoj6KRgFuq69` | Manuell | Apify → Quell-Läufe, Firmen, Stellenanzeigen (keine Leads), Quelle `src/lead-quellen.ts` (generiert) | Testmodus < 0,50 $ |
-| StepSales – Lead-Quellen (TheirStack) | `sfjTkghxLsk9h4iP` (angelegt 2026-12-10, 15:20 Uhr, **inaktiv**, nie aktivieren) | Manuell | TheirStack → Quell-Läufe (je Topf), Firmen, Stellenanzeigen mit Datensatz als Anhang (keine Leads), Quelle `src/lead-quellen-theirstack.ts` (generiert) | Schalter „nur zählen“, Standard an; kein Error-Workflow |
+| StepSales – Lead-Quellen (TheirStack) | `sfjTkghxLsk9h4iP` (angelegt 2026-12-10, 15:20 Uhr, **inaktiv**, nie aktivieren) | Manuell | TheirStack → Quell-Läufe (je Topf), Firmen, Stellenanzeigen mit Datensatz als Anhang (keine Leads), Quelle `src/lead-quellen-theirstack.ts` (generiert) | Schalter „nur zählen“, Standard an; kein Error-Workflow. Zähllauf und Schreiblauf am 2026-12-10 gelaufen (Abschnitt „Grundbestand geladen“) |
 | StepSales – Anzeigentext nachtragen (einmalig) | `voEnN7tYhwFYoCVs` (angelegt 2026-12-06, **inaktiv**; Schreiblauf am 2026-12-07 erledigt, Schalter wieder auf „nur zählen“) | Manuell | Liest gespeicherte Apify-Ergebnisse (kein neuer Actor-Lauf) und füllt leere Felder in Stellenanzeigen und Firmen, Quelle `src/anzeigentext-nachtragen.ts` (generiert) | Standard: nur zählen, schreibt nichts (`NUR_ZAEHLEN = true`) |
 | StepSales – Lead-Stichprobe (Apify) | `hDAtJV0zSiA3ru1p` | Manuell | Apify-Stichprobe → Data Table „StepSales Lead-Stichprobe“ (nicht Leads), Quelle `src/lead-stichprobe.ts` | Kostendeckel je Actor |
 | StepSales – Import Stichprobe → Leads | `zq90oBsDDCghpxYQ` | Manuell | Stichprobe mit Telefon, ohne Ausschluss → Leads (Wählbar = aus), Dubletten über Telefon/Firmen-Schlüssel, Quelle `src/import-stichprobe.ts` | max. 200 je Lauf |
@@ -125,6 +125,8 @@ Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“); die Workflows sin
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis.
 
+**Nachtrag 2026-12-10, 15:37 Uhr:** „Leads aus Firmen“ läuft in n8n mit dem Stand von `main` (`lead-core` `2026-12-10.7`), siehe „Grundbestand geladen“. Für die anderen Workflows gilt der Text unten weiter.
+
 - `lead-core` `2026-12-10.3`, Eligibility `2026-12-10.1`: `evaluateEligibility` nimmt `opts.rule` (eine Lead-Regel). Größe von/bis, höchstens Anzeigen je Firma, Alter bis (Tage) und zusätzliche Ausschlüsse kommen aus der Regel; fehlt ein Wert, gilt die Vorgabe (10–249, 9, 30, keine).
 - Zuordnung (#215) prüft jetzt auch Größe und Anzeigenzahl. Neue Leads bekommen die erste passende Regel ihrer Kampagne (sortiert nach Name); bekannte Leads mit Kampagne die erste passende Regel dieser Kampagne, sonst ihre erste aktive.
 - `Regel-Version` am Lead endet mit „/ regel <Name>“, wenn eine Regel verwendet wurde.
@@ -158,6 +160,8 @@ Rückfall: Quelltext von `main` vor #213 nach n8n übernehmen.
 ## Quelltext weiter als n8n: Kampagne am Lead (#215, 2026-12-10)
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis.
+
+**Nachtrag 2026-12-10, 15:37 Uhr:** „Leads aus Firmen“ läuft in n8n mit dem Stand von `main` (`lead-core` `2026-12-10.7`), siehe „Grundbestand geladen“. Für die anderen Workflows gilt der Text unten weiter. Der erste Lauf danach (16:37 Uhr) hat keinem Lead eine Kampagne gegeben: Beide Kampagnen stehen auf „Entwurf“.
 
 - „Leads aus Firmen“ liest neu `Kampagnen` (Status Aktiv oder Test) und aktive `Lead-Regeln` und gibt sie an `buildLeadRows` (`lead-core` `2026-12-10.2`).
 - Eine Kampagne nimmt neue Leads, wenn sie läuft (Status `Aktiv`, `Test` nur für Testdaten; `Start` erreicht, `Ende` nicht vorbei) und mindestens eine aktive Lead-Regel passt: `Quellen` (leer = alle) enthält die Quelle einer Online-Anzeige, und das Alter der neuesten Anzeige liegt in `Anzeige Alter von/bis Tage`. Seit #216 prüft die Zuordnung auch Größe und Anzeigenzahl der Regel.
@@ -766,7 +770,7 @@ Mit den Zählungen vom 2026-12-10, 00:29 bis 00:32 Uhr, und 268 Credits rechnet 
 
 ## Workflow „Lead-Quellen (TheirStack)“ (2026-12-10, #254, Teil 2)
 
-**Seit 2026-12-10, 15:20 Uhr, in n8n angelegt (`sfjTkghxLsk9h4iP`, inaktiv). Ein Zähllauf ist gelaufen, ein Schreiblauf nicht. In Airtable hat der Workflow nichts geschrieben.** Einzelheiten unter „Stand in n8n“ am Ende dieses Abschnitts.
+**Seit 2026-12-10, 15:20 Uhr, in n8n angelegt (`sfjTkghxLsk9h4iP`, inaktiv). Ein Zähllauf (15:21 Uhr) und ein Schreiblauf (16:25 Uhr) sind gelaufen; der Schalter steht wieder auf „nur zählen“.** Einzelheiten unter „Stand in n8n“ am Ende dieses Abschnitts und unter „Grundbestand geladen“.
 
 `src/lead-quellen-theirstack.ts` ist **generiert**: Vorlage `templates/lead-quellen-theirstack.template.ts`, Generator `python n8n/workflows/scripts/gen_lead_quellen.py`. Eingebettet sind `lib/lead-core.js`, `lib/theirstack-core.js` (`2026-12-10.3`), die Suchbegriffe, die Sperrliste und aus `config/theirstack.json` nur die Sucheinstellungen und die Empfänger freier Credits. Die Startwerte sind nicht eingebettet: Die Regeln liest der Workflow bei jedem Lauf aus Airtable. Tests: `agent/tests/test_lead_quellen_theirstack.py`.
 
@@ -793,12 +797,14 @@ Mit den Zählungen vom 2026-12-10, 00:29 bis 00:32 Uhr, und 268 Credits rechnet 
 - Hat ein Schreiblauf nichts zu lesen (alle Zählungen null oder kein Budget), endet er nach „Budget verteilen“. Die Übersicht steht dann nur in der Ausführung in n8n; Quell-Läufe und `Fehler-Log` bleiben unberührt.
 - Ausschlüsse einer bekannten Firma bleiben erhalten: Der Workflow liest `Firmen.Ausschlüsse` und schreibt die alten zusammen mit den neuen zurück. Grund: Das Update ersetzt das ganze Feld, und einen Ausschluss, den nur TheirStack kennt (Personaldienstleister), würde sonst der nächste Lauf löschen. Der Apify-Import ersetzt das Feld weiterhin (Verhalten von vorher, nicht in diesem PR geändert).
 
-**Nicht geprüft**
+**Nicht geprüft** (Stand nach dem Schreiblauf vom 2026-12-10)
 
-- Alles hinter „Budget verteilen“ ist nie gelaufen: Lesen, Aufbereiten, Speichern, Anhang, Übersicht.
-- Ob Abrufe mit Versatz und ungleichem `limit` so angenommen werden wie nachgelesen, und wie viele Aufrufe je Minute der kostenlose Tarif für die Suche erlaubt. (Das Telefonmuster und die übrigen Filter hat TheirStack im Zähllauf angenommen; für das Zählen meldet die Antwort 60 Aufrufe je Minute.)
-- Ob die Airtable-Credential von n8n im HTTP-Request-Node für `content.airtable.com` gilt. Das zeigt der erste Schreiblauf; ein Fehler dort steht in der Übersicht und lässt die Anzeigen unberührt.
-- Die Speicher-Nodes „Firmen vorbereiten“, „Firma bekannt?“, „Firma aktualisieren“, „Firma anlegen“, „Firmen neu lesen“ und die zwei Upsert-Nodes sind unverändert aus dem Apify-Import übernommen; „Anzeigen vorbereiten“ mit drei Änderungen (Domain von TheirStack zählt für die Zuordnung, `Online`, Hiring-Team).
+- Ein zweiter Schreiblauf: ob schon gelesene Anzeigen ausgelassen werden und eine Anzeige mit Datei keine zweite bekommt, ist nur durch Tests belegt.
+- Ein Lauf, in dem eine Firma schon bekannt ist: Im ersten Lauf waren alle 186 Firmen neu, „Firma aktualisieren“ und das Erhalten der Ausschlüsse liefen also nicht.
+- Fehlerwege: Abruf scheitert, Guthaben reicht nicht, Upload scheitert.
+- Die 260 Anhänge sind in Airtable gezählt, nicht einzeln geöffnet.
+
+Durch den Schreiblauf belegt: Abrufe mit Versatz und ungleichem `limit` werden angenommen (13 Abrufe für 260 Anzeigen); die Airtable-Credential von n8n gilt im HTTP-Request-Node für `content.airtable.com` (260 Dateien); Lesen, Aufbereiten, Speichern und Übersicht laufen.
 
 **Nachgelesen am 2026-12-10:** n8n-SDK-Referenz und Typen des HTTP-Request-Nodes 4.5 über den n8n-MCP; TheirStack „Get Credit Balance“, „Pagination“, „Search Jobs“, „Counting results“; Airtable „Upload attachment“.
 
@@ -806,8 +812,8 @@ Mit den Zählungen vom 2026-12-10, 00:29 bis 00:32 Uhr, und 268 Credits rechnet 
 
 1. Erledigt (2026-12-10, 15:20 Uhr): in n8n angelegt (inaktiv), Code-Nodes gegen `main` geprüft, Credentials richtiggestellt.
 2. Erledigt (2026-12-10, 15:21 Uhr): Zähllauf. Der Schlüssel gilt (#255), die Filter werden angenommen.
-3. Vor dem Schreiblauf: Löschregel für Anhang und Hiring-Team (#257).
-4. Schreiblauf mit `NUR_ZAEHLEN = false`, danach zurück auf `true` (#256).
+3. Erledigt (2026-12-10, 16:22 und 16:24 Uhr): Löschregel für Anhang und Hiring-Team gemergt (#297) und in n8n. Der Nachzug #305 ist seit 16:50 Uhr gemergt, in n8n nicht übernommen.
+4. Erledigt (2026-12-10, 16:25 Uhr): Schreiblauf mit `NUR_ZAEHLEN = false`, danach zurück auf `true` (#256). Ergebnis unter „Grundbestand geladen“.
 
 ### Stand in n8n (2026-12-10, 15:20 bis 15:23 Uhr)
 
@@ -833,6 +839,41 @@ Freigabe des Owners im Chat, 15:01 Uhr, für Anlegen, Zähllauf und die folgende
 | Kampagne 2, 91 bis 180 Tage, stellenanzeigen.de | 0 | 22 | −22 | 0 |
 
 Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `lead-core`. Ein Schreiblauf zählt selbst noch einmal (wieder bis zu 4 Credits) und liest dann entsprechend weniger.
+
+## Grundbestand geladen: Stand in n8n und Ergebnis (2026-12-10, #256)
+
+Freigabe des Owners im Chat, 15:01 Uhr („bestätige alle Punkte, keiner soll warten wenn es keine Blocker gibt“, Tippfehler berichtigt). Übersicht je Topf, Feldvergleich und Auffälligkeiten stehen im Ticket #256 (Kommentar von 16:43 Uhr). Keine Firmennamen, Personen oder Nummern.
+
+**Workflows in n8n**
+
+| Workflow | Stand | Wie geprüft |
+| --- | --- | --- |
+| Lead-Quellen (TheirStack) `sfjTkghxLsk9h4iP` | `main` `690cd53`, Version `9c5c8447-025e-46b3-b2b9-c6e9c44be58a`, inaktiv, Schalter `NUR_ZAEHLEN = true` | nach dem Schreiblauf: Code aller 10 Code-Nodes Zeichen für Zeichen gleich dem Quelltext, Credentials nachgelesen |
+| Leads aus Firmen `sxsIozeOtAoN4TBk` | seit 15:37 Uhr `main` (`lead-core` `2026-12-10.7`, Eligibility `2026-12-10.3`, vorher `2026-12-06.1`), Version `87b736b3-9a55-47d9-b072-0d18120d8ce9`, 14 Nodes, inaktiv | `update_workflow` mit 18 Operationen; Code von „Leads berechnen“ (58.968 Zeichen) Zeichen für Zeichen gleich, Einstellungen, Credentials und Verbindungen nachgelesen. Neu in n8n: „Kampagnen lesen“, „Lead-Regeln lesen“ |
+| Löschfrist Leads `uacEgAhxJw4RBGwt` | seit 16:24 Uhr Stand #297 (`690cd53`); `main` ist seit dem Merge von #305 (16:50 Uhr, `b6d3da2`) einen Schritt weiter. Version `e0d34407-e9c8-4f6b-b01b-f3a2164a30bd`, 13 Nodes, inaktiv, kein Lauf seitdem, `loeschung_aktiv` unverändert `false` | `update_workflow` in einem Aufruf (24 Operationen); Aufbau, Einstellungen der Nodes, Credentials und Verbindungen nachgelesen. Der Code von „Plan deletion“ ist durch Lesen verglichen, nicht über eine Prüfsumme |
+
+„Lead-Quellen (Apify)“ und „Anzeigentext nachtragen“ sind nicht angefasst und laufen mit dem älteren `lead-core`.
+
+**Löschfrist: der Abschnitt darunter ist an einer Stelle überholt.** Dort steht noch, der Workflow laufe in n8n ohne die Erweiterung aus #297; seit 16:24 Uhr hat er sie. Zur selben Zeit hat der Owner in einer anderen Sitzung entschieden, dass der Lauf den Inhalt von `TheirStack Datensatz` und `Hiring-Team (TheirStack)` nicht nach n8n holen soll (#257, Kommentar von 16:26 Uhr; PR #305, gemergt um 16:50 Uhr, Abschnitt „Nachzug“). In n8n steht weiter die Fassung aus #297, die diesen Inhalt lesen würde (in n8n gelesen zwischen 17:26 und 17:27 Uhr: Version unverändert, zuletzt geändert 16:24 Uhr). **Deshalb kein Probelauf von „Löschfrist Leads“, bevor #305 in n8n übernommen ist.** Der Workflow ist inaktiv und seit der Übernahme nicht gelaufen. Auch die Tabelle unter „Stand in n8n: Abgleich mit dem Quelltext“ (#283) zeigt für „Löschfrist Leads“ den Stand vor 16:24 Uhr und führt „Leads aus Firmen“ als nicht verglichen; für diese zwei Workflows gilt dieser Abschnitt. Stand der Daten (16:42 Uhr): 260 Anzeigen tragen einen Datensatz, 117 hängen an einem Lead, 143 nicht; die 143 erfasst die Regel nicht (#153).
+
+**Schreiblauf** (Ausführung `154748`, 16:25:14 bis 16:33:23 Uhr, Erfolg, Lauf-Kennung `ts-20261210-162514`)
+
+- Schalter um 16:25 Uhr auf `false`, um 16:25:21 Uhr zurück auf `true` (der laufende Lauf behält seinen Stand).
+- Guthaben vorher 264, nachher 0 (bei TheirStack gelesen). 4 Credits für die Zählungen, 260 für 260 Anzeigen in 13 Abrufen.
+- In Airtable: 9 Quell-Läufe (alle `succeeded`, `Provider` = `theirstack`; der Auswahlwert entstand beim Schreiben), 260 Stellenanzeigen mit `Quell-ID` `ts-…`, 260 Anhänge, 186 neue Firmen, eine Zeile im `Fehler-Log` (Stufe `info`).
+- Gelesen: Kampagne 1 Indeed 44, StepStone 3, stellenanzeigen.de 0; Kampagne 2 Indeed 106 (60 bis 90 Tage) und 107 (91 bis 180 Tage), sonst 0. 254 Anzeigen gültig; 3 ohne Firmen-Schlüssel, 3 `source_not_permitted`.
+- **Sammelportal:** Die drei StepStone-Anzeigen hat TheirStack bei einem Sammelportal gefunden (`source_url`), die Anzeige liegt bei StepStone (`url`). Der Filter `url_domain_or` trifft beide Felder, `mapTheirStackItem` liest das Portal nur aus `source_url`. Die Anzeigen sind mit Quelle `stepstone` und dem Fehler gespeichert. Ob solche Anzeigen gelten sollen, entscheidet Denis.
+- **Reihenfolge:** TheirStack liefert die neuesten zuerst. Gelesen sind nur Anzeigen von 0 bis 2, 60 bis 62 und 91 bis 92 Tagen.
+- **Grenzen laut Antwort-Headern von TheirStack (kostenloser Tarif, 2026-12-10):** Suche 4 je Sekunde, 10 je Minute, 50 je Stunde, 400 je Tag; Zählen 60 je Minute; Guthaben 20 je Sekunde, 120 je Minute.
+
+**„Leads aus Firmen“** (Ausführung `154789`, 16:37:41 bis 16:39:28 Uhr, Erfolg)
+
+- 117 Leads neu, 55 bestehende neu bewertet (nur Felder der Lead-Bewertung).
+- Neue Leads, in Airtable nachgelesen: alle `Wählbar = aus`, Status `new`, Quelle Indeed, je eine Anzeige; 99 `eligible`, 18 `needs_review` (16 `size_in_ad_text_above_max`, 2 `large_legal_form_unknown_size`). Keine Kampagne (#215).
+- 69 Firmen ohne Lead: 68 mit Ausschluss (`zu_viele_anzeigen` 53, `oeffentlich` 17, `rechtsnah` 1), 1 ohne Telefon.
+- Bestehende Leads danach: 41 `eligible`, 14 `needs_review`. Der Stand davor ist nicht verglichen.
+
+**Was der Import aus dem Datensatz nicht übernimmt** (steht nur in der Datei im Anhang; Zahlen über alle 260): E-Mail-Adresse im Anzeigentext (160, `Kontakt E-Mail` ist bei allen leer), `url`/`final_url` der Karriereseite (260/254), `employment_statuses` (218; 41 als Ausbildung markiert), `num_jobs_last_30_days` als Zahl (260), Branche (105), Bundesland und Koordinaten (257/260). Leer geliefert: `hiring_team`, Gehalt, `date_reposted`, `closed_at`.
 
 ## Quelltext weiter als n8n: Löschfrist erfasst die TheirStack-Felder (2026-12-10, #257)
 
@@ -905,6 +946,8 @@ Mögliche Abhilfen, nicht gebaut, Entscheidung des Owners: für diesen Workflow 
 
 **Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.1`, in n8n laufen „Lead-Quellen“, „Leads aus Firmen“ und „Anzeigentext nachtragen“ weiter mit `2026-12-06.1`. Die Übernahme braucht ein eigenes „bestätige“. Einen Workflow, der TheirStack abruft, gibt es noch nicht (#254).
 
+**Nachtrag 2026-12-10:** Der Workflow für TheirStack ist seit 15:20 Uhr in n8n, „Leads aus Firmen“ läuft seit 15:37 Uhr mit `lead-core` `2026-12-10.7` (siehe „Grundbestand geladen“). „Lead-Quellen (Apify)“ und „Anzeigentext nachtragen“ laufen weiter mit dem älteren Stand.
+
 Was neu ist:
 
 - `mapTheirStackItem(datensatz, { allowedSources })` liefert `{ source, item, errors, extra }`. `item` hat die Form, die `normalizePosting` liest; `source` gehört in dessen Kontext.
@@ -923,6 +966,8 @@ Offen, bevor ein Workflow damit schreibt: der Auswahlwert `theirstack` in `Firme
 ## Quelltext weiter als n8n: Ansprechpartner und Mitarbeiterzahl aus dem Anzeigentext (2026-12-10, #279)
 
 **Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.6`, die Eligibility-Regeln auf `2026-12-10.2`. Die Übernahme braucht ein eigenes „bestätige“.
+
+**Nachtrag 2026-12-10:** Seit 15:20 Uhr im Workflow für TheirStack, seit 15:37 Uhr in „Leads aus Firmen“ (siehe „Grundbestand geladen“). Nach dem Lauf um 16:37 Uhr tragen 11 der 55 bestehenden Leads den Prüfgrund `size_in_ad_text_above_max`; ihr Stand vor dem Lauf ist nicht verglichen.
 
 Was neu ist:
 
