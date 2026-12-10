@@ -5,6 +5,7 @@
 import { authenticate } from './access.ts';
 import { AirtableError, createClient, loadRaw, TABLES } from './airtable.ts';
 import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
+import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { buildSummary } from './summary.ts';
 import type { Lang, Raw, Scope } from './types.ts';
 import { handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
@@ -41,6 +42,8 @@ const BACKOFF_ERROR_MS = 15_000;
 let cache: { raw: Raw; at: number } | null = null;
 let retryNotBefore = 0;
 let lastError: SourceError = { code: '', status: 0 };
+/** Eigene Sperre für die Auswahl der Steuerung, damit ein Fehler dort die Übersicht nicht aufhält. */
+let optionsNotBefore = 0;
 
 /** Fehler als Code; die Oberfläche übersetzt ihn (public/i18n.js, Schlüssel source.*). */
 type SourceError = { code: '' | 'rate_limit' | 'auth' | 'unreachable' | 'error' | 'not_configured'; status: number };
@@ -63,6 +66,7 @@ const pageSource = (env: Env, deps: Deps): PageSource => ({
 export function resetStateForTests(): void {
   cache = null;
   retryNotBefore = 0;
+  optionsNotBefore = 0;
   lastError = NO_ERROR;
   resetLiveForTests();
   resetPagesForTests();
@@ -131,6 +135,80 @@ async function summary(request: Request, env: Env, deps: Deps, viewer: string): 
   });
 }
 
+/** Auswahl für Voice Control: laufende oder pausierte Kampagnen und alle Lead-Regeln. Liest mit dem Lese-Token. */
+async function controlOptions(env: Env, deps: Deps): Promise<Response> {
+  if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) return json({ ok: false, code: 'not_configured' }, 503);
+  // Dieselbe Sperre wie die Übersicht: nach einem 429 oder Fehler nicht erneut fragen.
+  const nowMs = (deps.now ?? (() => new Date()))().getTime();
+  if (nowMs < Math.max(retryNotBefore, optionsNotBefore)) return json({ ok: false, code: 'backoff' }, 503);
+  const client = createClient({
+    token: env.AIRTABLE_TOKEN, baseId: env.AIRTABLE_BASE_ID, apiUrl: env.AIRTABLE_API_URL,
+    spacingMs: SPACING_MS, fetchImpl: deps.fetchImpl, sleep: deps.sleep,
+  });
+  const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+  try {
+    const config = await client.list(TABLES.config, 'Config', {
+      fields: ['Schlüssel', 'Wert'],
+      filterByFormula: "OR({Schlüssel}='dial_enabled', {Schlüssel}='max_parallel_calls', {Schlüssel}='max_parallel_hard_limit')",
+      maxPages: 1,
+    });
+    const cfg = (key: string): string => str(config.records.find((r) => r.fields['Schlüssel'] === key)?.fields['Wert']).trim();
+    const campaigns = await client.list(TABLES.campaigns, 'Kampagnen', {
+      fields: ['Kampagnen-ID', 'Kampagne', 'Status'], filterByFormula: "OR({Status}='Aktiv', {Status}='Pausiert')", maxPages: 3,
+    });
+    const rules = await client.list(LEAD_RULES_TABLE, 'Lead-Regeln', { fields: ['Regel', 'Aktiv', 'Scraping aktiv'], maxPages: 3 });
+    return json({
+      ok: true,
+      writable: !!(env as unknown as { AIRTABLE_WRITE_TOKEN?: string }).AIRTABLE_WRITE_TOKEN,
+      dialEnabled: cfg('dial_enabled') === 'true',
+      lines: Number(cfg('max_parallel_calls')) || 0,
+      hardLimit: hardLimitOf(cfg('max_parallel_hard_limit')),
+      truncated: campaigns.truncated || rules.truncated,
+      campaigns: campaigns.records.map(({ id, fields: f }) => ({ id, name: str(f['Kampagne']) || str(f['Kampagnen-ID']) || id, status: str(f['Status']) })),
+      rules: rules.records.map(({ id, fields: f }) => ({ id, name: str(f['Regel']) || id, active: f['Aktiv'] === true, scraping: f['Scraping aktiv'] === true })),
+    });
+  } catch (error) {
+    const status = error instanceof AirtableError ? error.status : -1;
+    const code = status === 429 ? 'rate_limit' : 'airtable_error';
+    optionsNotBefore = nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
+    // Ein 429 sperrt die ganze Base; dann wartet auch die Übersicht.
+    if (status === 429) retryNotBefore = optionsNotBefore;
+    return json({ ok: false, code }, 502);
+  }
+}
+
+/**
+ * Voice Control (#221). Nur POST mit JSON vom eigenen Ursprung: der Access-Cookie würde sonst
+ * auch bei einer fremden Seite mitgeschickt (CSRF). JSON erzwingt beim fremden Ursprung eine
+ * Vorabanfrage, die der Worker nicht beantwortet.
+ */
+async function control(request: Request, env: Env, deps: Deps, viewer: string): Promise<Response> {
+  if (request.method !== 'POST') {
+    return respond('Nur POST.', { status: 405, headers: { Allow: 'POST', 'Content-Type': 'text/plain; charset=utf-8' } });
+  }
+  const origin = request.headers.get('origin');
+  if (!origin || origin !== new URL(request.url).origin) return json({ ok: false, code: 'bad_origin' }, 403);
+  if (!(request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
+    return json({ ok: false, code: 'bad_content_type' }, 415);
+  }
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ ok: false, code: 'bad_body' }, 400);
+  }
+  const parsed = parseControl(body);
+  if (typeof parsed === 'string') return json({ ok: false, code: parsed }, 400);
+  const now = (deps.now ?? (() => new Date()))();
+  const result = await runControl(parsed, env as unknown as Parameters<typeof runControl>[1], viewer, now, deps.fetchImpl ?? fetch);
+  log(result.ok ? 'log' : 'error', { message: 'control', viewer, action: parsed.action, ...(result.ok ? { changed: result.changed, logged: result.logged } : { code: result.code }) });
+  if (!result.ok) return json({ ok: false, code: result.code }, result.status);
+  // Nach einer Änderung sofort frisch lesen.
+  // Alten Stand behalten, aber beim nächsten Aufruf frisch lesen (auch während einer Sperre bleibt so etwas zu zeigen).
+  if (result.changed && cache) cache = { ...cache, at: 0 };
+  return json(result);
+}
+
 /**
  * Voreingestellte Sprache je Person: in ALLOWED_EMAILS hinter der Adresse
  * ("a@example.com,b@example.com=bs"). Ohne Angabe Deutsch. Die eigene Wahl im Browser hat Vorrang.
@@ -152,6 +230,9 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
       : 'Kein Zugriff. Bitte über Cloudflare Access anmelden.';
     return respond(text, { status: auth.status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   }
+  const { pathname: path } = new URL(request.url);
+  if (path === '/api/control') return control(request, env, deps, auth.email);
+  if (path === '/api/control/options' && request.method === 'GET') return controlOptions(env, deps);
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return respond('Nur lesender Zugriff.', { status: 405, headers: { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' } });
   }
