@@ -1,9 +1,18 @@
-"""Mail-Vorlagen nennen Marke und Firma einheitlich (#66, ADR-0017)."""
+"""Mail-Vorlagen nennen Marke und Firma einheitlich (#66, ADR-0017).
+
+Ab „#231“: „Mail senden“ wählt die Vorlage der Kampagne des Leads, sonst die allgemeine, und
+füllt die Platzhalter der Aktion aus dem Angebot. Alle Vorlagen und Daten in diesen Tests sind
+fiktiv („TEST …“) und keine freigegebenen Texte.
+"""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
+
+import pytest
+from n8n_code import config_rows, extract_js, first_json, load_src, run_node
 
 DOC = Path(__file__).resolve().parents[2] / "airtable" / "mail-vorlagen.md"
 BRAND = "StepSales, eine Marke der Step2Job GmbH"
@@ -50,3 +59,418 @@ def test_payment_link_names_only_offered_payment_methods() -> None:
     assert "per Karte oder Überweisung" in body
     assert "SEPA" not in body
     assert "{{link}}" in body
+
+
+# --- #231: Vorlage je Kampagne -----------------------------------------------------------------
+
+CAMP_A = "recKAMPTEST00001"
+CAMP_B = "recKAMPTEST00002"
+OFFER_REC = "recOFFERTEST0001"
+AKT_REC = "recAKTTEST000001"
+ACTION_KEYS = ("aktion_name", "aktion_prozent", "aktion_gueltig_bis")
+
+LEAD: dict[str, Any] = {
+    "id": "recTESTLEAD000001",
+    "Firma": "TEST Musterbau GmbH",
+    "Ansprechpartner": "Anna Test",
+    "Telefon": "+4930123456789",
+    "Testdaten": True,
+    "DNC": False,
+}
+GENERAL = {
+    "id": "recTPLTEST000001",
+    "Vorlagen-ID": "test_allgemein",
+    "Betreff": "TEST allgemein für {{firma}}",
+    "Text": "TEST allgemein\n{{signatur}}",
+    "Aktiv": True,
+}
+FOR_A = {
+    "id": "recTPLTEST000002",
+    "Vorlagen-ID": "test_kampagne_a",
+    "Betreff": "TEST Kampagne A für {{firma}}",
+    "Text": "TEST Kampagne A\n{{signatur}}",
+    "Aktiv": True,
+    "Kampagne": [CAMP_A],
+}
+FOR_B = {**FOR_A, "id": "recTPLTEST000003", "Vorlagen-ID": "test_kampagne_b", "Kampagne": [CAMP_B]}
+WITH_ACTION = {
+    "id": "recTPLTEST000004",
+    "Vorlagen-ID": "test_aktion",
+    "Betreff": "TEST {{aktion_name}}",
+    "Text": "TEST {{aktion_prozent}} bis {{aktion_gueltig_bis}}\n{{signatur}}",
+    "Aktiv": True,
+}
+OFFER = {
+    "id": OFFER_REC,
+    "Angebot-ID": "call-TEST-0001:create_offer:2",
+    "Lead": [LEAD["id"]],
+    "Rabatt": 0.08,
+    "Aktion": [AKT_REC],
+}
+ACTION = {
+    "id": AKT_REC,
+    "Aktion": "TEST Winteraktion",
+    "Aktiv": True,
+    "Gültig bis": "2026-12-12",
+}
+OVER_HINT = " (Aktion des Angebots ist vorbei oder abgeschaltet)"
+
+
+@pytest.fixture(scope="module")
+def mail_src() -> str:
+    return load_src("mail-senden.ts")
+
+
+def _render(
+    mail_src: str,
+    templates: list[dict[str, Any]],
+    *,
+    lead: dict[str, Any] | None = None,
+    offer: dict[str, Any] | None = None,
+    action: dict[str, Any] | None = None,
+    angebot_id: str = "",
+    zweck: str = "offer",
+    extra_vars: dict[str, Any] | None = None,
+    without_new_nodes: bool = False,
+    now: str = "2026-11-26T10:00:00+01:00",
+    config: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    nodes: dict[str, list[dict[str, Any]]] = {
+        "Start": [
+            {
+                "zweck": zweck,
+                "lead_id": LEAD["id"],
+                "empfaenger": "anna@example.invalid",
+                "fu_id": "call-TEST-0001:send_followup:3",
+                "angebot_id": angebot_id,
+                "vars": extra_vars or {},
+            }
+        ],
+        "Load config": config_rows(
+            test_mode="true",
+            mail_dienst="gmail",
+            mail_signatur="TEST Signatur",
+            absender_adresse="noreply@example.invalid",
+            absender_name="TEST Absender",
+            **(config or {}),
+        ),
+        "Find template": templates,
+        "Find existing follow-up": [],
+        "Get lead": [{**LEAD, **(lead or {})}],
+    }
+    if not without_new_nodes:
+        nodes["Find offer"] = [offer] if offer else []
+        nodes["Find action"] = [action] if action else []
+    return first_json(run_node(extract_js(mail_src, "Render mail"), nodes=nodes, now=now))
+
+
+def test_lead_without_campaign_template_gets_general_template(mail_src: str) -> None:
+    """Akzeptanzkriterium #231."""
+    out = _render(mail_src, [FOR_B, GENERAL], lead={"Kampagne": [CAMP_A]})
+    assert out["_action"] == "send"
+    assert out["Vorlage"] == [GENERAL["id"]]
+    assert out["_subject"] == "TEST allgemein für TEST Musterbau GmbH"
+
+
+@pytest.mark.parametrize("order", [(GENERAL, FOR_A), (FOR_A, GENERAL), (FOR_B, GENERAL, FOR_A)])
+def test_campaign_template_wins_over_general(mail_src: str, order: tuple[dict, ...]) -> None:
+    out = _render(mail_src, list(order), lead={"Kampagne": [CAMP_A]})
+    assert out["_action"] == "send"
+    assert out["Vorlage"] == [FOR_A["id"]]
+    assert out["_body"].startswith("TEST Kampagne A")
+
+
+def test_lead_without_campaign_gets_general_template(mail_src: str) -> None:
+    out = _render(mail_src, [FOR_A, GENERAL])
+    assert out["Vorlage"] == [GENERAL["id"]]
+
+
+def test_template_of_other_campaign_is_never_used(mail_src: str) -> None:
+    for lead in ({"Kampagne": [CAMP_A]}, {}):
+        out = _render(mail_src, [FOR_B], lead=lead)
+        assert out["_action"] == "block"
+        assert out["_response"]["error"]["code"] == "template_missing"
+        assert "Vorlage" not in out
+
+
+def test_without_field_in_airtable_everything_is_general(mail_src: str) -> None:
+    """Solange „Mail-Vorlagen.Kampagne“ fehlt, liefert Airtable den Schlüssel nie: wie vor #231."""
+    second = {**GENERAL, "id": "recTPLTEST000009"}
+    for lead in ({"Kampagne": [CAMP_A]}, {}):
+        out = _render(mail_src, [GENERAL, second], lead=lead, without_new_nodes=True)
+        assert out["_action"] == "send"
+        assert out["Vorlage"] == [GENERAL["id"]]
+
+
+def test_template_lookup_works_without_the_new_field(mail_src: str) -> None:
+    """Die Formel darf „Kampagne“ nicht nennen: ein unbekanntes Feld bräche jede Mail ab."""
+    start = mail_src.index("name: 'Find template'")
+    block = mail_src[start : mail_src.index("const findExisting")]
+    assert "{Kampagne}" not in block and "fields:" not in block
+    assert "returnAll: true" in block and "limit:" not in block
+    assert "{Zweck}=" in block and "{Aktiv}" in block
+
+
+# --- #231: Platzhalter der Aktion --------------------------------------------------------------
+
+
+def test_action_placeholders_come_from_offer_and_action(mail_src: str) -> None:
+    out = _render(mail_src, [WITH_ACTION], offer=OFFER, action=ACTION, angebot_id=OFFER_REC)
+    assert out["_action"] == "send"
+    assert out["_subject"] == "TEST TEST Winteraktion"
+    assert out["_body"] == "TEST 8 % bis 12.12.2026\nTEST Signatur"
+
+
+def test_action_percent_is_the_discount_of_the_offer(mail_src: str) -> None:
+    """Bei „verhandlungsrabatt_bis“ zählt der Rabatt des Angebots, nicht die Obergrenze."""
+    offer = {**OFFER, "Rabatt": 0.075}
+    action = {**ACTION, "Prozent": 10}
+    out = _render(mail_src, [WITH_ACTION], offer=offer, action=action, angebot_id=OFFER_REC)
+    assert out["_body"].startswith("TEST 7,5 % bis ")
+
+
+@pytest.mark.parametrize(
+    ("offer", "action", "angebot_id", "missing"),
+    [
+        (None, None, "", ACTION_KEYS),  # Mail ohne Angebot, z. B. recap
+        ({**OFFER, "Aktion": []}, None, OFFER_REC, ACTION_KEYS),  # Angebot ohne Aktion
+        (OFFER, None, OFFER_REC, ACTION_KEYS),  # Aktion nicht lesbar
+        (OFFER, {**ACTION, "id": "recAKTTEST000002"}, OFFER_REC, ACTION_KEYS),  # falsche Aktion
+        ({**OFFER, "Lead": ["recTESTLEAD000002"]}, ACTION, OFFER_REC, ACTION_KEYS),  # fremd
+        (OFFER, ACTION, "recOFFERTEST0002", ACTION_KEYS),  # anderes Angebot als angefragt
+        (OFFER, {**ACTION, "Gültig bis": None}, OFFER_REC, ("aktion_gueltig_bis",)),  # ohne Ende
+        (OFFER, {**ACTION, "Aktion": " "}, OFFER_REC, ("aktion_name",)),
+        ({**OFFER, "Rabatt": 0}, ACTION, OFFER_REC, ("aktion_prozent",)),
+    ],
+)
+def test_missing_action_value_blocks_the_mail(
+    mail_src: str,
+    offer: dict[str, Any] | None,
+    action: dict[str, Any] | None,
+    angebot_id: str,
+    missing: tuple[str, ...],
+) -> None:
+    """ADR-0010: kein halb gefülltes Mail."""
+    out = _render(mail_src, [WITH_ACTION], offer=offer, action=action, angebot_id=angebot_id)
+    assert out["_action"] == "block"
+    assert out["Status"] == "failed"
+    error = out["_response"]["error"]
+    assert error["code"] == "placeholder_missing"
+    assert error["message"] == "Fehlende Werte: " + ", ".join(missing)
+
+
+def _blocked_as_over(out: dict[str, Any]) -> bool:
+    error = out.get("_response", {}).get("error", {})
+    return (
+        out["_action"] == "block"
+        and out["Status"] == "failed"
+        and error.get("code") == "placeholder_missing"
+        and error.get("message") == "Fehlende Werte: " + ", ".join(ACTION_KEYS) + OVER_HINT
+    )
+
+
+def _mail(mail_src: str, action: dict[str, Any], **kw: Any) -> dict[str, Any]:
+    return _render(mail_src, [WITH_ACTION], offer=OFFER, action=action, angebot_id=OFFER_REC, **kw)
+
+
+@pytest.mark.parametrize("until", ["2025-02-30", "2026-13-01", "2026-12-12x", "bald", "  "])
+def test_unreadable_action_end_counts_as_over(mail_src: str, until: str) -> None:
+    """Sieht aus wie ein Datum, ist keines: nie „Invalid DateTime“ in einer Mail; Aktion vorbei."""
+    out = _mail(mail_src, {**ACTION, "Gültig bis": until})
+    assert _blocked_as_over(out)
+    assert "Invalid" not in str(out)
+
+
+# --- Runde 3: auch die von Hand ausgelöste Mail nennt keine beendete Aktion ---------------------
+# Dieselbe Regel wie in „Plan due follow-ups“ (test_n8n_follow_up_paket.py).
+
+
+def test_ended_action_leaves_all_action_placeholders_empty(mail_src: str) -> None:
+    """„Gültig bis“ 2026-12-12, heute 2026-12-13: Vorlage mit Aktions-Platzhaltern bleibt liegen."""
+    assert _blocked_as_over(_mail(mail_src, ACTION, now="2026-12-13T10:00:00+01:00"))
+
+
+def test_action_is_still_named_on_its_last_day(mail_src: str) -> None:
+    out = _mail(mail_src, ACTION, now="2026-12-12T10:00:00+01:00")
+    assert out["_action"] == "send"
+    assert out["_body"] == "TEST 8 % bis 12.12.2026\nTEST Signatur"
+
+
+@pytest.mark.parametrize(
+    ("now", "sent"),
+    [
+        ("2026-12-12T23:30:00+01:00", True),  # noch der 12.12. in Berlin
+        ("2026-12-13T00:30:00+01:00", False),
+        ("2026-12-12T23:30:00Z", False),  # in Berlin schon 00:30 Uhr am 13.12.
+    ],
+)
+def test_last_day_of_action_ends_at_midnight_in_config_timezone(
+    mail_src: str, now: str, sent: bool
+) -> None:
+    out = _mail(mail_src, ACTION, now=now)
+    assert (out["_action"] == "send") is sent
+    assert _blocked_as_over(out) is not sent
+
+
+def test_switched_off_action_leaves_action_placeholders_empty(mail_src: str) -> None:
+    assert _blocked_as_over(_mail(mail_src, {**ACTION, "Aktiv": False}))
+    off = dict(ACTION)
+    del off["Aktiv"]  # Airtable lässt ein leeres Häkchen weg
+    assert _blocked_as_over(_mail(mail_src, off))
+
+
+def test_action_without_end_is_named_while_switched_on(mail_src: str) -> None:
+    """Leeres Enddatum = Aktion ohne Ende: Name und Prozent sind da, nur das Datum fehlt."""
+    template = {**WITH_ACTION, "Text": "TEST {{aktion_prozent}}\n{{signatur}}"}
+    for until in (None, ""):
+        out = _render(
+            mail_src,
+            [template],
+            offer=OFFER,
+            action={**ACTION, "Gültig bis": until},
+            angebot_id=OFFER_REC,
+            now="2027-06-01T10:00:00+02:00",
+        )
+        assert out["_action"] == "send"
+        assert out["_subject"] == "TEST TEST Winteraktion"
+        assert out["_body"] == "TEST 8 %\nTEST Signatur"
+
+
+def test_invalid_timezone_names_no_action(mail_src: str) -> None:
+    """Ohne lesbares „heute“ ist nicht prüfbar, ob die Aktion läuft: fail-closed."""
+    assert _blocked_as_over(_mail(mail_src, ACTION, config={"timezone": "Kaputt/Zone"}))
+
+
+def test_ended_action_does_not_block_templates_without_action_placeholders(mail_src: str) -> None:
+    out = _render(
+        mail_src,
+        [GENERAL],
+        offer=OFFER,
+        action=ACTION,
+        angebot_id=OFFER_REC,
+        now="2026-12-13T10:00:00+01:00",
+    )
+    assert out["_action"] == "send"
+    assert out["_subject"] == "TEST allgemein für TEST Musterbau GmbH"
+
+
+def test_other_missing_placeholder_gets_no_action_hint(mail_src: str) -> None:
+    """Der Hinweis steht nur, wenn ein Aktions-Platzhalter wegen der beendeten Aktion fehlt."""
+    template = {**GENERAL, "Text": "TEST {{unbekannt}}\n{{signatur}}"}
+    out = _render(
+        mail_src,
+        [template],
+        offer=OFFER,
+        action=ACTION,
+        angebot_id=OFFER_REC,
+        now="2026-12-13T10:00:00+01:00",
+    )
+    assert out["_response"]["error"]["message"] == "Fehlende Werte: unbekannt"
+
+
+def _day_helper(src: str, node: str) -> str:
+    code = extract_js(src, node)
+    start = code.index("const day = (v) => {")
+    return code[start : code.index("\n};", start) + 3]
+
+
+def test_date_rule_is_the_same_in_both_workflows(mail_src: str) -> None:
+    """Geplanter und von Hand ausgelöster Weg lesen ein Datum gleich. Im Code-Node kommt die Regex
+    mit einfachen Backslashes an (in der .ts-Datei stehen im Template-Literal zwei)."""
+    mail = _day_helper(mail_src, "Render mail")
+    planner = _day_helper(load_src("follow-up-sequenz.ts"), "Plan due follow-ups")
+    assert mail == planner
+    assert r"/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(raw)" in mail
+
+
+def test_action_end_with_time_part_is_formatted_as_date(mail_src: str) -> None:
+    action = {**ACTION, "Gültig bis": "2026-12-12T00:00:00.000Z"}
+    out = _render(mail_src, [WITH_ACTION], offer=OFFER, action=action, angebot_id=OFFER_REC)
+    assert out["_body"] == "TEST 8 % bis 12.12.2026\nTEST Signatur"
+
+
+FAMILY = "\U0001f468\u200d\U0001f469\u200d\U0001f467"  # ein Zeichen aus fünf Codepunkten
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("TEST Winteraktion", "TEST Winteraktion"),
+        ("A" * 80, "A" * 80),
+        ("A" * 81, "A" * 80),
+        # das 80. Zeichen ist ein Emoji: es bleibt ganz, statt in der Mitte geteilt zu werden
+        ("A" * 79 + "\U0001f600" + "B" * 5, "A" * 79 + "\U0001f600"),
+        ("A" * 79 + FAMILY + "B" * 5, "A" * 79 + FAMILY),
+        ("A" * 79 + "e\u0301" + "B" * 5, "A" * 79 + "e\u0301"),  # e mit Akzent als Zusatzzeichen
+        # das 81. Zeichen ist ein Emoji: es fällt ganz weg
+        ("A" * 80 + "\U0001f600", "A" * 80),
+    ],
+)
+def test_action_name_is_cut_at_80_characters_without_splitting_one(
+    mail_src: str, name: str, expected: str
+) -> None:
+    """Ohne Marker am Ende; ob einer stehen soll, entscheidet Denis."""
+    action = {**ACTION, "Aktion": name}
+    out = _render(mail_src, [WITH_ACTION], offer=OFFER, action=action, angebot_id=OFFER_REC)
+    assert out["_action"] == "send"
+    assert out["_subject"] == "TEST " + expected
+    out["_subject"].encode("utf-8")  # kein halbes Zeichen (einzelnes Surrogat)
+
+
+def test_gmail_error_text_is_cut_without_splitting_a_character(mail_src: str) -> None:
+    code = extract_js(mail_src, "Prepare failed record")
+    message = "x" * 499 + "\U0001f600" + "y" * 10
+    out = first_json(
+        run_node(
+            code,
+            nodes={"Render mail": [{"FU-ID": "call-TEST-0001:send_followup:3", "Status": "sent"}]},
+            input_json={"error": {"message": message}},
+        )
+    )
+    assert out["Fehler"] == "mail_failed: " + "x" * 499 + "\U0001f600"
+    assert out["Status"] == "failed"
+
+
+def test_caller_cannot_set_action_placeholders(mail_src: str) -> None:
+    forged = {"aktion_name": "TEST erfunden", "aktion_prozent": "99 %", "aktion_gueltig_bis": "x"}
+    blocked = _render(mail_src, [WITH_ACTION], extra_vars=forged)
+    assert blocked["_response"]["error"]["code"] == "placeholder_missing"
+    sent = _render(
+        mail_src,
+        [WITH_ACTION],
+        offer=OFFER,
+        action=ACTION,
+        angebot_id=OFFER_REC,
+        extra_vars=forged,
+    )
+    assert sent["_subject"] == "TEST TEST Winteraktion"
+    assert "99" not in sent["_body"]
+
+
+def test_template_without_action_placeholders_is_sent_without_offer(mail_src: str) -> None:
+    out = _render(mail_src, [GENERAL], zweck="recap")
+    assert out["_action"] == "send"
+
+
+def test_action_lookup_reads_only_existing_fields(mail_src: str) -> None:
+    offer_start = mail_src.index("name: 'Find offer'")
+    offer_block = mail_src[offer_start : mail_src.index("const findAction")]
+    assert "fields: ['Angebot-ID', 'Lead', 'Rabatt', 'Aktion']" in offer_block
+    assert "RECORD_ID()=" in offer_block and "angebot_id" in offer_block
+    action_start = mail_src.index("name: 'Find action'")
+    action_block = mail_src[action_start : mail_src.index("const renderMail")]
+    assert "fields: ['Aktion', 'Aktiv', 'Gültig bis']" in action_block
+    assert "$('Find offer')" in action_block
+    chain = mail_src[mail_src.index("export default workflow") :]
+    assert ".to(getLead)\n  .to(findOffer)\n  .to(findAction)\n  .to(renderMail)" in chain
+
+
+def test_action_placeholders_are_documented(mail_src: str) -> None:
+    doc = DOC.read_text(encoding="utf-8")
+    code = extract_js(mail_src, "Render mail")
+    for key in ACTION_KEYS:
+        assert f"akt.{key} = " in code, key
+        assert f"`{{{{{key}}}}}`" in doc, key
+    # kein Text einer Vorlage nutzt die neuen Platzhalter, solange der Owner keinen freigegeben hat
+    for vid, body in _templates().items():
+        assert "{{aktion_" not in body, vid

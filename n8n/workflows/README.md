@@ -145,6 +145,49 @@ Noch **nicht** in n8n übernommen. Reihenfolge: erst Agent mit dem neuen Code de
 
 Rückfall: Quelltext von `main` vor #214 nach n8n übernehmen; der Agent kommt ohne `kampagne` zurecht.
 
+## Quelltext weiter als n8n: Mail-Vorlagen und Follow-ups je Kampagne (#231, 2026-12-10)
+
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis. Die zwei Felder dazu (`Mail-Vorlagen.Kampagne`, `Kampagnen.Follow-up Abstände Tage`) sind in Airtable noch nicht angelegt (Vorschlag in `airtable/schema.md`). Der Quelltext liest sie per Name und läuft ohne sie wie bisher.
+
+| Workflow | Node | Änderung im Quelltext |
+| --- | --- | --- |
+| Mail senden | Find template | liest alle aktiven Vorlagen des Zwecks statt nur der ersten; die Formel ist unverändert und nennt `Kampagne` nicht |
+| Mail senden | Find offer, Find action | neu, nach „Get lead“: das Angebot zu `angebot_id` (`Angebot-ID`, `Lead`, `Rabatt`, `Aktion`) und dessen Aktion (`Aktion`, `Aktiv`, `Gültig bis`). Ohne `angebot_id` suchen beide nach `none` und liefern nichts |
+| Mail senden | Render mail | wählt die Vorlage der Kampagne des Leads (`Leads.Kampagne`), sonst die allgemeine (Feld `Kampagne` leer); füllt `{{aktion_name}}`, `{{aktion_prozent}}`, `{{aktion_gueltig_bis}}` aus Angebot und Aktion, aber nur, solange die Aktion läuft (gleiche Regel wie in „Plan due follow-ups“) |
+| Follow-up-Sequenz | Find sent offers, Find open leads | lesen zusätzlich `Aktion` bzw. `Kampagne` (beide Felder gibt es seit 2026-12-10) |
+| Follow-up-Sequenz | Find campaigns, Find actions | neu: alle Kampagnen (ohne Feldliste, damit das noch fehlende Feld den Lauf nicht abbricht) und alle Aktionen, auch abgeschaltete (`Aktion`, `Aktiv`, `Gültig bis`) |
+| Follow-up-Sequenz | Plan due follow-ups | Abstände aus `Kampagnen.Follow-up Abstände Tage` der Kampagne des Leads, sonst `Config.fu_abstand_tage`; kein Follow-up, wenn die Aktion des Angebots vorbei, abgeschaltet oder nicht lesbar ist |
+
+Regeln:
+
+- **Vorlage:** Kampagne des Leads, sonst allgemein. Eine Vorlage nur für eine andere Kampagne wird nie genommen; ohne allgemeine Vorlage dann `template_missing`. Ein Lead ohne Kampagne bekommt die allgemeine Vorlage.
+- **Platzhalter der Aktion:** Quelle und Format in `airtable/mail-vorlagen.md`. Es gibt sie nur für Mails mit Angebot (`offer`, `fu1` bis `fu3`). Fehlt ein Wert, blockiert „Mail senden“ mit `placeholder_missing` wie bei jedem Platzhalter (ADR-0010). Werte mit diesen Namen aus `vars` des Aufrufers zählen nicht. Ein `Gültig bis`, das kein Datum ist (zum Beispiel `2025-02-30`), bleibt leer und blockiert. Der Name wird nach 80 ganzen Zeichen gekürzt, ohne Marker am Ende.
+- **Datumswerte ohne Datum (im selben Zug abgesichert):** Ist `Angebote.Gesendet am` oder `Config.timezone` nicht lesbar, plant die Sequenz für das Angebot nichts; vorher galt dann jeder Abstand als erreicht. Ist `Angebote.Gültig bis` kein Datum, entfällt FU2 wie bei einem abgelaufenen Angebot, und `{{gueltig_bis}}` bleibt leer statt „Invalid DateTime“.
+- **Abstände:** genau drei Zahlen größer 0, streng aufsteigend, mit Komma getrennt. Leer, ungültig (auch `10,3,6`, `3,3,6` oder mehr oder weniger als drei Werte, zum Beispiel `3,6,10,14`) oder Feld nicht vorhanden = `Config.fu_abstand_tage`. Kommazahlen mit Punkt nimmt der Workflow an, wie bei `Config.fu_abstand_tage`; weil ganze Kalendertage gezählt werden, wirkt `2.5` wie 3. Maßgeblich ist die Kampagne des Leads, nicht `Angebote.Kampagne`. Der Wert in `Config` wird weiter nicht auf die Reihenfolge geprüft.
+- **Ende der Aktion, jede Mail:** Die Regel unten gilt auch in „Mail senden“, also auch für eine Mail, die die Agentin über `send_followup` auslöst. Läuft die Aktion des Angebots nicht mehr (abgeschaltet, `Gültig bis` vorbei oder kein Datum; „heute“ in `Config.timezone`, ist die Zeitzone nicht lesbar, gilt die Aktion als vorbei), bleiben `{{aktion_name}}`, `{{aktion_prozent}}` und `{{aktion_gueltig_bis}}` leer. Eine Vorlage, die einen davon nutzt, wird dann nicht gesendet: `placeholder_missing` mit dem Zusatz „(Aktion des Angebots ist vorbei oder abgeschaltet)“. Vorlagen ohne diese Platzhalter gehen weiter raus; die Angebotsmail selbst sperrt „Mail senden“ nicht. Der Baustein, der ein Datum liest (`day`), ist in beiden Workflows wörtlich gleich; `test_mail_vorlagen.py` schlägt fehl, wenn sie auseinanderlaufen.
+- **Ende der Aktion, Follow-ups:** Hat ein Angebot eine Aktion, gibt es FU1 bis FU3 nur, solange die Aktion `Aktiv` ist und `Gültig bis` nicht vorbei ist (der letzte Tag zählt ganz, `Config.timezone`, wie #213). Ein `Gültig bis`, das kein Datum ist, zählt als vorbei; ein leeres heißt Aktion ohne Ende. Der Lead bleibt in seinem Status; eine Meldung dazu gibt es nicht. Angebote ohne Aktion laufen wie bisher (FU2 nur, solange das Angebot gilt).
+
+Folgen nach der Übernahme:
+
+- Im Repo ist am 2026-12-10 keine Vorlage mit Kampagne, kein Abstand je Kampagne und laut `airtable/schema.md` keine Aktion eingetragen. Dann ändert sich am Versand nichts.
+- Je Mail zwei Airtable-Abfragen mehr (8 statt 6 bei einer gesendeten Mail), je Lauf der Follow-up-Sequenz mit versendeten Angeboten ebenfalls zwei (7 statt 5). In die Zählung eingetragen: `agent/tests/airtable_calls.py`, Tabellen in [`docs/runbooks/airtable-api-verbrauch.md`](../../docs/runbooks/airtable-api-verbrauch.md). „Mail senden“ liest neu `Config.timezone`.
+- Reihenfolge: erst beide Workflows übernehmen, dann die Felder anlegen, dann Vorlagen einer Kampagne zuordnen. Die Fassung vor #231 nimmt je Zweck die erste aktive Vorlage ohne Blick auf die Kampagne.
+- Eine Vorlage mit Platzhaltern der Aktion passt nur zu Angeboten mit Aktion. Für ein Angebot ohne Aktion wird sie blockiert; das Follow-up steht dann mit `failed` in `Follow-ups`, und die Sequenz versucht es am nächsten Werktag erneut.
+
+Offen (Denis):
+
+1. Laufendes Follow-up, wenn die Aktion endet: stoppen (gebaut), nur noch FU3 ohne Preis, oder mit Normalpreis weiter (bräuchte ein neues Angebot; nicht gebaut). Dieselbe Entscheidung gilt für eine von Hand ausgelöste Mail: Gebaut ist, dass sie eine beendete Aktion nicht mehr nennt. Die Angebotsmail ohne Aktions-Platzhalter geht nach dem Ende der Aktion weiter raus.
+2. `{{aktion_prozent}}`: Rabatt des Angebots (gebaut) oder Prozentwert der Aktion. Bei `fester_aktionsrabatt` ist beides gleich, bei `verhandlungsrabatt_bis` wäre der Wert der Aktion die Obergrenze.
+3. Abgeschaltete Aktion (`Aktiv` aus) vor ihrem Enddatum: zählt als beendet (gebaut, für Follow-ups und für die Platzhalter in jeder Mail) oder laufen die Follow-ups bis `Gültig bis` weiter.
+4. Soll ein Recap ohne Angebot eine Aktion nennen können? Heute nicht möglich: ohne Angebot gibt es keine Aktion.
+5. Die Texte der Vorlagen je Kampagne und die Abstände je Kampagne.
+
+Nicht geprüft: `validate_workflow` in n8n; echte Antworten von Airtable. Annahmen: Verknüpfte Felder kommen als Liste von Datensatz-IDs und leere Felder fehlen im Datensatz (so rechnen die Nodes aus #212 bis #215); `RECORD_ID()` in der Formel wie im Dispatcher.
+
+Rückfall: Quelltext von `main` vor #231 nach n8n übernehmen. Sind dann schon Vorlagen einer Kampagne zugeordnet, vorher deren Feld `Kampagne` leeren oder sie auf inaktiv setzen.
+
+Geprüft: `agent/tests/test_mail_vorlagen.py`, `agent/tests/test_n8n_follow_up_paket.py`.
+
 ## Quelltext weiter als n8n: Aktionen im Angebot (#213, 2026-12-10)
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis.

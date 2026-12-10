@@ -180,10 +180,10 @@ Der Code, der die Kampagne auswählt, ist eine wörtliche Kopie aus `dispatcher.
 | --- | --- |
 | **Zweck** | Der einzige Baustein, der Mails an Kunden verschickt |
 | **Auslöser** | Sub-Workflow. Aufrufer: Agent-Tools, Follow-up-Sequenz, Nach Zahlung |
-| **Eingaben** | `zweck` (zum Beispiel `offer`, `recap`, `material`, `fu1` bis `fu3`, `appointment_confirmation`, `post_sale_request`, `published_confirmation`), `lead_id`, `empfaenger`, `fu_id`, `angebot_id`, `vars`. Aus Airtable: `Config`, aktive Vorlage zum Zweck, vorhandener Follow-up mit dieser `FU-ID`, der Lead |
+| **Eingaben** | `zweck` (zum Beispiel `offer`, `recap`, `material`, `fu1` bis `fu3`, `appointment_confirmation`, `post_sale_request`, `published_confirmation`), `lead_id`, `empfaenger`, `fu_id`, `angebot_id`, `vars`. Aus Airtable: `Config`, aktive Vorlagen zum Zweck (genommen wird die der Kampagne des Leads, sonst die allgemeine), vorhandener Follow-up mit dieser `FU-ID`, der Lead, das Angebot zu `angebot_id` und dessen Aktion für die Platzhalter der Aktion (#231, [`n8n/workflows/README.md`](../../n8n/workflows/README.md)) |
 | **Ausgaben** | Versand über die Gmail-API. `Follow-ups`: Upsert über `FU-ID` mit Status `planned`, dann `sent` oder `failed`. Antwort `{ok, data: {fu_id, status}}` |
-| **Fehlerfall** | Blockiert ohne Versand und mit `ok: false` (Code in Klammern): `FU-ID` fehlt (`fu_id_missing`), Adresse des Empfängers ungültig (`invalid_email`), Lead auf DNC (`lead_dnc`), Testbetrieb ohne Testdaten-Lead (`test_mode`), keine aktive Vorlage (`template_missing`), `mail_dienst` nicht `gmail` (`mail_service_unsupported`), ein Platzhalter ohne Wert, auch `{{signatur}}` (`placeholder_missing`), `Config.absender_adresse` fehlt oder ist ungültig (`sender_missing`). Kein zweiter Versand, Antwort `ok: true` mit `duplicate: true`: Follow-up mit dieser `FU-ID` ist schon `sent` (Status `sent`), oder er ist `planned` und jünger als fünf Minuten (Status `sending`). Fehler bei Gmail: Follow-up `failed`, Antwort `mail_failed`; den Eintrag meldet der Alert |
-| **Config** | `mail_dienst`, `absender_name`, `absender_adresse`, `reply_to`, `mail_bcc_intern`, `mail_signatur`, `test_mode` |
+| **Fehlerfall** | Blockiert ohne Versand und mit `ok: false` (Code in Klammern): `FU-ID` fehlt (`fu_id_missing`), Adresse des Empfängers ungültig (`invalid_email`), Lead auf DNC (`lead_dnc`), Testbetrieb ohne Testdaten-Lead (`test_mode`), keine aktive Vorlage (`template_missing`), `mail_dienst` nicht `gmail` (`mail_service_unsupported`), ein Platzhalter ohne Wert, auch `{{signatur}}` und die Platzhalter einer Aktion, die nicht mehr läuft (`placeholder_missing`), `Config.absender_adresse` fehlt oder ist ungültig (`sender_missing`). Kein zweiter Versand, Antwort `ok: true` mit `duplicate: true`: Follow-up mit dieser `FU-ID` ist schon `sent` (Status `sent`), oder er ist `planned` und jünger als fünf Minuten (Status `sending`). Fehler bei Gmail: Follow-up `failed`, Antwort `mail_failed`; den Eintrag meldet der Alert |
+| **Config** | `mail_dienst`, `absender_name`, `absender_adresse`, `reply_to`, `mail_bcc_intern`, `mail_signatur`, `test_mode`, `timezone` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“ |
 
 Die Vorlagen stehen in der Tabelle `Mail-Vorlagen`; ihre Texte sind in [`airtable/mail-vorlagen.md`](../../airtable/mail-vorlagen.md) versioniert. Entscheidung: [ADR-0010](../adr/0010-mail-und-kalender-konfigurierbar.md).
@@ -194,9 +194,9 @@ Die Vorlagen stehen in der Tabelle `Mail-Vorlagen`; ihre Texte sind in [`airtabl
 | --- | --- |
 | **Zweck** | Schickt nach einem versendeten Angebot bis zu drei Erinnerungen (FU1 bis FU3) |
 | **Auslöser** | Zeitplan `0 10 * * 1-5` |
-| **Eingaben** | `Config`, Angebote mit Status `sent`, vorhandene `Follow-ups`, offene Leads (`proposal_pending`, `negotiating`, `verbally_closed`, kein DNC), `Pakete` |
+| **Eingaben** | `Config`, Angebote mit Status `sent`, vorhandene `Follow-ups`, offene Leads (`proposal_pending`, `negotiating`, `verbally_closed`, kein DNC), `Pakete`, `Kampagnen` (Abstände je Kampagne) und `Aktionen` (#231) |
 | **Ausgaben** | Je Angebot höchstens eine Mail je Lauf über „Mail senden“. `FU-ID` = `fu:<Angebot-ID>:fuN` |
-| **Fehlerfall** | Hat `fu_abstand_tage` keine drei Werte, bricht der Lauf mit Fehler ab. FU2 entfällt, wenn das Angebot abgelaufen ist. Antworten von Kunden wertet niemand automatisch aus; den Lead-Status pflegt ein Mensch |
+| **Fehlerfall** | Hat `fu_abstand_tage` keine drei Werte, bricht der Lauf mit Fehler ab. FU2 entfällt, wenn das Angebot abgelaufen ist. Hat das Angebot eine Aktion, die vorbei, abgeschaltet oder nicht lesbar ist, gibt es kein Follow-up mehr; ebenso, wenn das Versanddatum oder die Zeitzone nicht lesbar ist (#231). Antworten von Kunden wertet niemand automatisch aus; den Lead-Status pflegt ein Mensch |
 | **Config** | `fu_abstand_tage`, `timezone` |
 | **Credentials im Quelltext** | „StepSales Airtable“ |
 
@@ -368,7 +368,7 @@ Ermittelt mit derselben Suche wie in [`agent/tests/test_config_keys.py`](../../a
 | --- | --- | --- |
 | Agent-Tools | 23 | siehe [Agent-Tools](#agent-tools) |
 | Dispatcher | 17 | siehe [Dispatcher](#dispatcher) |
-| Mail senden | 7 | `mail_dienst`, `absender_name`, `absender_adresse`, `reply_to`, `mail_bcc_intern`, `mail_signatur`, `test_mode` |
+| Mail senden | 8 | `mail_dienst`, `absender_name`, `absender_adresse`, `reply_to`, `mail_bcc_intern`, `mail_signatur`, `test_mode`, `timezone` (seit #231) |
 | Zahlung | 7 | `payment_enabled`, `stripe_tax_rate_id`, `zahlungsziel_tage`, `rechnung_fusszeile`, `rechnung_position`, `test_mode`, `timezone` |
 | Alert | 6 | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled` |
 | Inbound | 5 | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name` |
