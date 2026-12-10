@@ -339,3 +339,41 @@ def test_ad_stays_unlinked_when_several_rows_without_postal_code_share_the_name(
     )
     r = _ad_links([without_plz], known)
     assert r["firma"]["stepstone:2"] is None
+
+
+def test_build_keeps_exclusions_from_earlier_runs() -> None:
+    """#299: Ausschlüsse früherer Läufe (z. B. TheirStack) bleiben beim Apify-Import."""
+    code = extract_js(load_src("lead-quellen.ts"), "Aufbereiten")
+    plans = [
+        {
+            "source": "stellenanzeigen",
+            "actor": "a",
+            "run_id": "stellenanzeigen:n8n-T",
+            "started_at": NOW,
+            "cap_total": 3,
+        }
+    ]
+    known = [
+        {
+            "id": "recOLDTEST0000001",
+            "Name": "TEST Muster GmbH",
+            "Firmen-Schlüssel": "testmuster",
+            "PLZ": "50667",
+            "Telefone": "+492210000001",
+            "Ausschlüsse": ["personaldienstleister"],
+        }
+    ]
+    result = run_node(
+        code,
+        now=NOW,
+        nodes={
+            "Quellen planen": plans,
+            "Apify-Actor ausführen": [_stellen_item()],
+            "Firmen lesen": known,
+        },
+        paired={"Apify-Actor ausführen": [0]},
+    )
+    c = result[0]["json"]["companies"][0]
+    assert c["id"] == "recOLDTEST0000001"
+    assert "personaldienstleister" in c["exclusions"]
+    assert "'Ausschlüsse'] } }" in load_src("lead-quellen.ts")

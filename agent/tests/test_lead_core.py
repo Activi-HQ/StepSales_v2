@@ -868,3 +868,28 @@ def test_existing_theirstack_domain_keeps_its_origin_and_matches() -> None:
     res = call(f"groupCompanies({js([ts_posting(ts_item())['posting']])}, {js(existing)})")
     assert res[0]["id"] == "recCOMPTEST00021" and res[0]["match"] == "domain"
     assert res[0]["website_domain_source"] == "theirstack"
+
+
+def test_group_companies_handles_prototype_key_names() -> None:
+    """#299: ein Firmen-Schlüssel wie „constructor“ darf den Lauf nicht abbrechen."""
+    ps = [
+        posting(
+            source_posting_id=f"SS-{i}",
+            company_name=name,
+            company_key=key,
+            company_website_domain="",
+            contact_phone="",
+        )
+        for i, (name, key) in enumerate(
+            [
+                ("Constructor", "constructor"),
+                ("Constructor", "constructor"),
+                ("Proto", "__proto__"),
+                ("ToString", "tostring"),
+            ]
+        )
+    ]
+    existing = [{"id": "recOLDTEST0000001", "name": "Constructor", "company_key": "constructor"}]
+    res = call(f"groupCompanies({js(ps)}, {js(existing)})")
+    keys = sorted(c["company_key"] for c in res)
+    assert keys.count("constructor") >= 1 and "__proto__" in keys and "tostring" in keys

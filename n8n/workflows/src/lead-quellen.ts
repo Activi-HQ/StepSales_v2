@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.7';
+const LEAD_CORE_VERSION = '2026-12-10.8';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -223,10 +223,10 @@ function normalizePosting(item, ctx) {
 // flagged needs_review and linked to the candidate.
 function groupCompanies(postings, existing) {
   const companies = [];
-  const byDomain = {};
-  const byKeyPlz = {};
-  const byPhone = {};
-  const byKey = {};
+  const byDomain = Object.create(null);
+  const byKeyPlz = Object.create(null);
+  const byPhone = Object.create(null);
+  const byKey = Object.create(null);
   const index = (c) => {
     if (c.website_domain && c.website_domain_source !== 'email') byDomain[c.website_domain] = c;
     if (c.company_key && c.postal_code) byKeyPlz[c.company_key + '|' + c.postal_code] = c;
@@ -325,14 +325,14 @@ function extractSignals(postings, opts) {
   const add = (id, kind, list) => { if (list.length) out.push({ id, kind, evidence: ev(list) }); };
 
   add('active_recruiting', 'fact', live);
-  const byTitle = {};
+  const byTitle = Object.create(null);
   for (const p of live) { const k = titleKey(p.title); if (k) (byTitle[k] = byTitle[k] || []).push(p); }
   if (Object.keys(byTitle).length >= 2) add('multiple_openings', 'fact', Object.values(byTitle).map((l) => l[0]));
-  const bySource = {};
+  const bySource = Object.create(null);
   for (const p of ps) (bySource[p.source] = bySource[p.source] || []).push(p);
   if (Object.keys(bySource).length >= 2) add('multi_platform', 'fact', Object.values(bySource).map((l) => l[0]));
 
-  const allByTitle = {};
+  const allByTitle = Object.create(null);
   for (const p of ps) { const k = titleKey(p.title); if (k) (allByTitle[k] = allByTitle[k] || []).push(p); }
   const recurring = [];
   for (const list of Object.values(allByTitle)) {
@@ -1037,7 +1037,7 @@ const readFirmen = node({
     name: 'Firmen lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Name', 'Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Website-Domain Quelle', 'Straße', 'Firmenadresse (Quelle)', 'Telefone'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Name', 'Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Website-Domain Quelle', 'Straße', 'Firmenadresse (Quelle)', 'Telefone', 'Ausschlüsse'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCOMPTEST00001', Name: 'TEST Alt GmbH', 'Firmen-Schlüssel': 'testalt' } }]
@@ -1054,7 +1054,7 @@ const build = node({
 const BLOCKLIST = {"personaldienstleister": ["DIS AG", "Randstad", "Adecco", "Hays", "Manpower", "Orizon", "Tempton", "Timepartner", "Amadeus Fire", "Gi Group", "Persona Service", "Piening", "Robert Half", "Michael Page", "Page Personnel", "Avanti", "I.K. Hofmann", "Brunel", "Ferchau", "Expertum", "Jobactive"], "konzern_verbund": ["Deutsche Bahn", "EDEKA", "REWE", "Lidl", "Kaufland", "Aldi", "Siemens", "Bosch", "Deutsche Telekom", "Deutsche Post", "DHL", "Salzgitter", "Thyssenkrupp", "ODDO BHF", "Volkswagen", "BMW", "Mercedes-Benz", "BASF", "Bayer", "Allianz", "Commerzbank", "Deutsche Bank"]};
 const plans = $('Quellen planen').all().map((i) => i.json);
 const nowIso = DateTime.now().toISO();
-const runs = {};
+const runs = Object.create(null);
 plans.forEach((p) => { runs[p.run_id] = runs[p.run_id] || { run_id: p.run_id, source: p.source, actor: p.actor, started_at: p.started_at, cap_total: p.cap_total, read: 0, valid: 0, errors: [] }; });
 const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
 const postings = [];
@@ -1079,8 +1079,12 @@ $('Apify-Actor ausführen').all().forEach((item) => {
 });
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', website_domain_source: r['Website-Domain Quelle'] || '', street: r['Straße'] || '', company_address_text: r['Firmenadresse (Quelle)'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
+// #299: Was ein früherer Lauf ausgeschlossen hat, bleibt ausgeschlossen (das Update ersetzt das ganze Feld;
+// TheirStack kennt z. B. personaldienstleister, Apify nicht). Gleiche Vereinigung wie im TheirStack-Import.
+const knownEx = Object.create(null);
+$('Firmen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r.id) knownEx[r.id] = arr(r['Ausschlüsse']).map(cleanText).filter(Boolean); });
 const valid = postings.filter((p) => !p.errors.length);
-const byKey = {};
+const byKey = Object.create(null);
 valid.forEach((p) => { byKey[p.source + ':' + p.source_posting_id] = p; });
 const companies = groupCompanies(valid, existing).map((c) => {
   const ps = c.postings.map((k) => byKey[k]).filter(Boolean).map((p) => Object.assign({}, p, { last_seen_at: p.fetched_at, online: true }));
@@ -1093,6 +1097,7 @@ const companies = groupCompanies(valid, existing).map((c) => {
     size_source: size ? (ps.find((p) => p.company_size_hint) || {}).source : '',
     exclusions: (() => {
       const ex = detectExclusions(c.name, ps.map((p) => p.title), BLOCKLIST);
+      (c.id ? knownEx[c.id] || [] : []).forEach((x) => ex.push(x));
       if (c.postings.length > MAX_POSTINGS_PER_COMPANY) ex.push('zu_viele_anzeigen');
       const sz = parseSize(size);
       if (sz && sz.min > SIZE_MAX) ex.push('zu_gross');
@@ -1114,7 +1119,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.7';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.8';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,
@@ -1240,9 +1245,9 @@ const postingRows = node({
       jsCode: `const b = $('Aufbereiten').first().json;
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const firmen = $('Firmen neu lesen').all().map((i) => flat(i.json)).filter((r) => r.id);
-const runIds = {};
+const runIds = Object.create(null);
 $('Quell-Läufe speichern').all().map((i) => flat(i.json)).forEach((r) => { if (r.id && r['Lauf-ID']) runIds[r['Lauf-ID']] = r.id; });
-const firmaFor = {};
+const firmaFor = Object.create(null);
 b.companies.forEach((c) => {
   let f = c.id ? firmen.find((x) => x.id === c.id) : null;
   // An e-mail-derived domain is not a company key: one recruiter address can stand for several companies.

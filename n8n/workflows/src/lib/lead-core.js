@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.7';
+const LEAD_CORE_VERSION = '2026-12-10.8';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -205,10 +205,10 @@ function normalizePosting(item, ctx) {
 // flagged needs_review and linked to the candidate.
 function groupCompanies(postings, existing) {
   const companies = [];
-  const byDomain = {};
-  const byKeyPlz = {};
-  const byPhone = {};
-  const byKey = {};
+  const byDomain = Object.create(null);
+  const byKeyPlz = Object.create(null);
+  const byPhone = Object.create(null);
+  const byKey = Object.create(null);
   const index = (c) => {
     if (c.website_domain && c.website_domain_source !== 'email') byDomain[c.website_domain] = c;
     if (c.company_key && c.postal_code) byKeyPlz[c.company_key + '|' + c.postal_code] = c;
@@ -307,14 +307,14 @@ function extractSignals(postings, opts) {
   const add = (id, kind, list) => { if (list.length) out.push({ id, kind, evidence: ev(list) }); };
 
   add('active_recruiting', 'fact', live);
-  const byTitle = {};
+  const byTitle = Object.create(null);
   for (const p of live) { const k = titleKey(p.title); if (k) (byTitle[k] = byTitle[k] || []).push(p); }
   if (Object.keys(byTitle).length >= 2) add('multiple_openings', 'fact', Object.values(byTitle).map((l) => l[0]));
-  const bySource = {};
+  const bySource = Object.create(null);
   for (const p of ps) (bySource[p.source] = bySource[p.source] || []).push(p);
   if (Object.keys(bySource).length >= 2) add('multi_platform', 'fact', Object.values(bySource).map((l) => l[0]));
 
-  const allByTitle = {};
+  const allByTitle = Object.create(null);
   for (const p of ps) { const k = titleKey(p.title); if (k) (allByTitle[k] = allByTitle[k] || []).push(p); }
   const recurring = [];
   for (const list of Object.values(allByTitle)) {
