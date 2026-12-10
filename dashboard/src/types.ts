@@ -37,6 +37,16 @@ export interface Campaign {
   start: string | null;
   end: string | null;
   legalBasis: string;
+  // Ab hier für die Seite „Kampagnen“ (#222).
+  name: string;
+  /** Kampagnen-ID, der feste Schlüssel aus Dispatch-Metadaten und Logs. */
+  key: string;
+  priority: number | null;
+  /** Anteil Leitungen %; null = keine eigene Grenze. */
+  lineShare: number | null;
+  /** Tageslimit Anrufe; null = keine eigene Grenze. */
+  dailyLimit: number | null;
+  test: boolean;
 }
 
 export interface Call {
@@ -53,6 +63,12 @@ export interface Offer {
   finalPrice: number;
   validUntil: string | null;
   test: boolean;
+  /** Record-ID aus Angebote.Kampagne (von create_offer gesetzt, #213); null = keine. */
+  campaign: string | null;
+  /** Record-ID aus Angebote.Lead. */
+  lead: string | null;
+  /** Endpreis steht in Airtable. Ist das Feld leer, bleibt finalPrice 0 (für Summen); die Historie zeigt dann einen Strich. */
+  hasPrice: boolean;
 }
 
 export interface Payment {
@@ -61,6 +77,13 @@ export interface Payment {
   expected: number;
   received: number;
   test: boolean;
+  /** Record-ID aus Zahlungen.Angebot; darüber kommt die Zahlung zu ihrer Kampagne. */
+  offer: string | null;
+  /** Record-ID aus Zahlungen.Lead. */
+  lead: string | null;
+  /** Betrag erwartet bzw. Betrag erhalten steht in Airtable; sonst bleibt der Wert 0 (für Summen). */
+  hasExpected: boolean;
+  hasReceived: boolean;
 }
 
 export interface ErrorRow {
@@ -85,7 +108,7 @@ export interface Raw {
   offers: Offer[];
   payments: Payment[];
   errors: ErrorRow[];
-  /** Kampagnen im Status Aktiv oder Test. */
+  /** Alle Kampagnen, in jedem Status (seit #222; welche läuft, rechnet summary.ts). */
   campaigns: Campaign[];
   /** Es gibt ein aktives Paket mit Platzhalter = an (sperrt den Echtbetrieb, Schema-Regel 3). */
   placeholderPackage: boolean;
@@ -164,4 +187,239 @@ export interface Summary {
     items: Omit<ErrorRow, 'test'>[];
   };
   truncated: string[];
+}
+
+// ---- Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) ----
+
+/** Jede Antwort einer Seite nennt sich im Feld page; „lead“ ist die Historie eines Leads. */
+export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts';
+
+/**
+ * Ein Anruf für die Zahlen je Kampagne und die Historie eines Leads: alle Anrufe bis zur Seitengrenze,
+ * nicht nur die letzten 7 Tage. Nur Eckdaten, keine Zusammenfassung, keine Nummer.
+ */
+export interface CampaignCall {
+  id: string;
+  start: string | null;
+  outcome: string;
+  test: boolean;
+  /** Record-ID aus Anrufe.Kampagne (vom Dispatcher gesetzt, #212); null = keine. */
+  campaign: string | null;
+  /** Record-ID aus Anrufe.Lead. */
+  lead: string | null;
+  durationSec: number | null;
+  type: string;
+  agent: string;
+}
+
+/** Aktion (benannter Rabatt mit Zeitraum). Ohne „Info für die Agentin“. */
+export interface Action {
+  id: string;
+  name: string;
+  campaign: string | null;
+  active: boolean;
+  /** Ganze Zahl: 10 = 10 %. */
+  percent: number | null;
+  kind: string;
+  level: string;
+  from: string | null;
+  to: string | null;
+}
+
+export interface CampaignExtra {
+  fetchedAt: string;
+  calls: CampaignCall[];
+  actions: Action[];
+  truncated: string[];
+}
+
+/** Ein Abruf einer Quelle (Tabelle Quell-Läufe). Fehlende Zahlen bleiben null und werden nie zu 0. */
+export interface SourceRun {
+  id: string;
+  source: string;
+  provider: string;
+  status: string;
+  started: string | null;
+  finished: string | null;
+  read: number | null;
+  valid: number | null;
+  available: number | null;
+  costUsd: number | null;
+  capUsd: number | null;
+  creditsPlanned: number | null;
+  creditsMoved: number | null;
+  creditsUsed: number | null;
+  pot: string;
+  campaign: string | null;
+  error: string;
+  test: boolean;
+}
+
+/** Lead-Regel, soweit sie den Abruf steuert (Scraping-Felder). */
+export interface LeadRule {
+  id: string;
+  name: string;
+  campaign: string | null;
+  active: boolean;
+  scraping: boolean;
+  /** Leer zählt als apify (airtable/schema.md, Lead-Regeln.Lieferant). */
+  supplier: string;
+  sources: string[];
+  ageFrom: number | null;
+  ageTo: number | null;
+  limitPerRun: number | null;
+  capRunUsd: number | null;
+  capMonthUsd: number | null;
+  schedule: string;
+}
+
+export interface ScrapingExtra {
+  fetchedAt: string;
+  runs: SourceRun[];
+  rules: LeadRule[];
+  truncated: string[];
+}
+
+export interface AlertsExtra {
+  fetchedAt: string;
+  /** Erledigte Einträge der letzten 7 Tage. */
+  resolved: ErrorRow[];
+  truncated: string[];
+}
+
+export type CampaignPhase =
+  | 'running' | 'test_running' | 'draft' | 'paused' | 'finished' | 'no_legal_basis' | 'no_start' | 'not_started' | 'ended' | 'unknown';
+
+export interface MoneyStats {
+  offers: { total: number; open: number; openValue: number };
+  payments: { total: number; paid: number; paidAmount: number; pending: number; pendingAmount: number };
+  /**
+   * Datensätze, deren Betrag in Airtable fehlt und deshalb mit 0 in einer Summe steht: offene Angebote ohne Endpreis,
+   * bezahlte Zahlungen ohne „Betrag erhalten“, offene Zahlungen ohne „Betrag erwartet“. Über 0 sind die Summen Untergrenzen.
+   */
+  missingAmounts: number;
+}
+
+export interface CampaignRow extends MoneyStats {
+  id: string;
+  name: string;
+  key: string;
+  status: string;
+  phase: CampaignPhase;
+  start: string | null;
+  end: string | null;
+  priority: number | null;
+  lineShare: number | null;
+  dailyLimit: number | null;
+  test: boolean;
+  leads: number;
+  calls: CallStats;
+  /** Anrufe heute im gewählten Filter. */
+  callsToday: number;
+  /** Anrufe heute über alle Daten: so zählt der Dispatcher gegen das Tageslimit. */
+  callsTodayAll: number;
+  actions: (Omit<Action, 'campaign'> & { validToday: boolean })[];
+}
+
+/** Kopf jeder Seiten-Antwort. */
+export interface PageBase {
+  page: PageName;
+  scope: Scope;
+  generatedAt: string;
+  dataAt: string;
+  timezone: string;
+  truncated: string[];
+}
+
+export interface CampaignsPage extends PageBase {
+  page: 'campaigns';
+  today: string;
+  campaigns: CampaignRow[];
+  /** Datensätze ohne Kampagne. */
+  unassigned: MoneyStats & { leads: number; calls: CallStats; callsToday: number };
+}
+
+export interface LeadItem {
+  id: string;
+  firma: string;
+  status: string;
+  nextStep: string;
+  eligibility: string;
+  attempts: number;
+  lastAttempt: string | null;
+  nextAttempt: string | null;
+  callbackAt: string | null;
+  dialable: boolean;
+  dnc: boolean;
+  hasPhone: boolean;
+  campaign: string | null;
+  note: string;
+  test: boolean;
+}
+
+export interface LeadsQuery {
+  q: string;
+  status: string;
+  campaign: string;
+}
+
+export interface LeadsPage extends PageBase {
+  page: 'leads';
+  query: LeadsQuery;
+  /** Leads im gewählten Filter (Alle / Echtdaten / Testdaten), vor Suche und Status. */
+  total: number;
+  matches: number;
+  limit: number;
+  items: LeadItem[];
+  statuses: { status: string; count: number }[];
+  campaigns: { id: string; name: string }[];
+}
+
+export interface LeadDetail extends PageBase {
+  page: 'lead';
+  lead: LeadItem;
+  campaignName: string;
+  calls: (Omit<CampaignCall, 'campaign' | 'lead'> & { campaignName: string })[];
+  /** Die Tabelle Anrufe ist größer als die Abfragegrenze: ältere Anrufe können fehlen. */
+  callsTruncated: boolean;
+  /** Ein Betrag, der in Airtable fehlt, ist null und erscheint als Strich, nie als 0 €. */
+  offers: { id: string; status: string; finalPrice: number | null; validUntil: string | null; test: boolean }[];
+  payments: { id: string; status: string; expected: number | null; received: number | null; test: boolean }[];
+}
+
+export interface RunTotals {
+  runs: number;
+  failed: number;
+  /** null = kein Lauf hat den Wert. */
+  read: number | null;
+  valid: number | null;
+  costUsd: number | null;
+  creditsUsed: number | null;
+}
+
+export interface ScrapingPage extends PageBase {
+  page: 'scraping';
+  month: string;
+  totals: { month: RunTotals; loaded: RunTotals };
+  bySource: ({ source: string } & RunTotals)[];
+  runCount: number;
+  runs: (Omit<SourceRun, 'campaign'> & { campaignName: string })[];
+  rules: (Omit<LeadRule, 'campaign'> & { campaignName: string })[];
+}
+
+export interface AlertsPage extends PageBase {
+  page: 'alerts';
+  /** other = offene Einträge mit leerer oder unbekannter Stufe; sie lösen keinen Alert aus. */
+  open: { critical: number; error: number; warn: number; info: number; other: number };
+  /** Offene Einträge error/critical ohne „Alert gesendet“: der Workflow „Alert“ meldet sie beim nächsten Lauf. */
+  alertPending: number;
+  alertSent: number;
+  bySource: { status: string; count: number }[];
+  /** Die häufigsten Workflows; workflowCount nennt, wie viele es insgesamt sind. */
+  byWorkflow: { status: string; count: number }[];
+  workflowCount: number;
+  openCount: number;
+  items: Omit<ErrorRow, 'test'>[];
+  resolvedCount: number;
+  resolved: Omit<ErrorRow, 'test'>[];
 }
