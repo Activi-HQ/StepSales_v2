@@ -49,10 +49,15 @@ def _md_section() -> str:
 
 
 def _md_table(table: str) -> str:
-    """Der Unterabschnitt genau einer Tabelle, damit ein Treffer bei der anderen nicht zählt."""
-    parts = _md_section().split(f"\n### `{table}`\n")
+    """Der Unterabschnitt genau einer Tabelle, damit ein Treffer bei der anderen nicht zählt.
+
+    Die beiden neuen Tabellen stehen im Abschnitt „Berufsgruppen“. Jede andere Tabelle (Ziel einer
+    Verknüpfung, etwa ``Lead-Regeln``) wird in der ganzen Datei gesucht.
+    """
+    text = _md_section() if table in TABLES else SCHEMA_MD.read_text(encoding="utf-8")
+    parts = text.split(f"\n### `{table}`\n")
     assert len(parts) == 2, f"Abschnitt für {table} fehlt oder steht doppelt in schema.md"
-    return parts[1].split("\n### ", 1)[0]
+    return re.split(r"\n#{2,3} ", parts[1], maxsplit=1)[0]
 
 
 def _md_rows(table: str) -> dict[str, list[str]]:
@@ -117,8 +122,8 @@ def test_schema_md_names_the_table_ids_from_schema_json() -> None:
 def test_schema_md_documents_every_link_at_its_field() -> None:
     for (table, name), (target, back) in LINKS.items():
         assert _md_rows(table)[name][1] == f"Link → `{target}`", f"{table}.{name}"
-        if target in TABLES:
-            assert _md_rows(target)[back][1] == f"Link → `{table}`", f"{target}.{back}"
+        # Auch das Gegenfeld in einer Tabelle außerhalb von TABLES (Lead-Regeln) wird geprüft.
+        assert _md_rows(target)[back][1] == f"Link → `{table}`", f"{target}.{back}"
 
 
 def test_rule_field_the_workflow_will_write_exists() -> None:
