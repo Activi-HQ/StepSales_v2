@@ -387,8 +387,15 @@ def test_proposal_workflow_is_counted_but_not_yet_in_the_sums() -> None:
     assert runs * ac.requests("vorschlag-umsetzen.ts", "idle") == 242
     assert runs * ac.requests("vorschlag-umsetzen.ts", "waiting") == 968
     assert ac.requests("vorschlag-umsetzen.ts", "apply") == 8
-    text = ac.DOC.read_text(encoding="utf-8")
-    assert "11 × 22 × 1" in text and "11 × 22 × 4" in text and "242" in text and "968" in text
+    # Die Zahlen stehen in genau einer Zeile unter „Offen“, mit ihrer Rechnung.
+    rows = [
+        line
+        for line in ac.DOC.read_text(encoding="utf-8").splitlines()
+        if line.startswith("| „Vorschlag umsetzen“ in den Summen (#205) |")
+    ]
+    assert len(rows) == 1
+    assert "242 Anfragen im Monat ohne offene Vorschläge (11 × 22 × 1)" in rows[0]
+    assert "höchstens 968" in rows[0] and "(11 × 22 × 4)" in rows[0]
     assert not any("Vorschlag" in key for key in ac.fixed_base(a, "on"))
 
 
