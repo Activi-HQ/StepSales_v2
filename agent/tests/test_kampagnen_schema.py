@@ -42,6 +42,8 @@ LINKS = {
     ("Angebote", "Kampagne"): ("Kampagnen", "Angebote"),
     ("Angebote", "Aktion"): ("Aktionen", "Angebote"),
     ("Quell-Läufe", "Kampagne"): ("Kampagnen", "Quell-Läufe"),
+    # Vorschläge zu den Suchbegriffen einer Regel (ADR-0031, #205)
+    ("Suchbegriff-Vorschläge", "Lead-Regel"): ("Lead-Regeln", "Suchbegriff-Vorschläge"),
 }
 
 
