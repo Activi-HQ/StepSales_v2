@@ -288,7 +288,7 @@ Wie die Agentin in einer Kampagne vorgeht; ersetzt die Strategien im Code. Schre
 
 ### `Lead-Regeln`
 
-Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen Werte in `lead-core.js`. Schreibt: Owner (Airtable-Interface); Voice Control schaltet Scraping (#217, #221); Import (#245).
+Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen Werte in `lead-core.js` (#216, Quelltext; noch nicht in n8n). Leere oder ungültige Zahlen = Vorgabe aus `lead-core.js`. Ohne Regel gelten die Vorgaben. Global und nicht je Regel änderbar: DNC, frühere Ablehnung, harte Ausschlüsse (rechtsnah, öffentlich, Konzern, Personaldienstleister), Sperrliste, erlaubte Quellen (`SOURCES`), Sprache Deutsch, „aktiv am Rekrutieren“. `Suchbegriffe`, `Region` und die Scraping-Felder liest `lead-core` noch nicht (#204, #205, #217). „Anzeige Alter bis Tage“ gilt für die Zuordnung (Alter der neuesten Anzeige) und für `data_too_old` (zuletzt gesehen); mehr als 14 Tage wirkt nicht, weil „aktiv am Rekrutieren“ (14 Tage) global bleibt. Schreibt: Owner (Airtable-Interface); Voice Control schaltet Scraping (#217, #221); Import (#245).
 
 | Feld | Typ | Zweck |
 |---|---|---|
@@ -302,7 +302,7 @@ Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen W
 | Firmengröße von | Zahl | Heute 10 (`SIZE_MIN`) |
 | Firmengröße bis | Zahl | Heute 249 (`SIZE_MAX`) |
 | Max Anzeigen je Firma | Zahl | Heute 9 (`MAX_POSTINGS_PER_COMPANY`) |
-| Zusätzliche Ausschlüsse | Text, mehrzeilig | Ein Ausschluss je Zeile. Die harten Ausschlüsse und die Sperrliste bleiben für alle Kampagnen gleich im Code |
+| Zusätzliche Ausschlüsse | Text, mehrzeilig | Ein Ausschluss je Zeile, mindestens 3 Zeichen, verglichen mit dem Firmennamen wie die Sperrliste; Grund `excluded_kampagne`. Die harten Ausschlüsse und die Sperrliste bleiben für alle Kampagnen gleich im Code |
 | Scraping aktiv | Checkbox | Aus = für diese Regel wird nichts abgerufen |
 | Limit Anzeigen je Lauf | Zahl | Obergrenze je Abruf |
 | Kostendeckel USD je Lauf | Währung | Wie `Quell-Läufe.Kostendeckel USD` |
@@ -400,6 +400,62 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 - Datumsfelder sind mit dem Anzeigeformat „local“ angelegt, die Kostendeckel in US-Dollar mit zwei Nachkommastellen, alle Zahlenfelder ohne Nachkommastellen.
 
 `agent/tests/test_kampagnen_schema.py` prüft die Tabellen in `schema.json` gegen `lead-core.js`, `strategies.py`, die Aufnahme-Datei und diesen Abschnitt.
+
+## Berufsgruppen: Vorschläge und Berichte (ADR-0031, Issue #205)
+
+**Vorschlag. Am 2026-12-10 noch nicht in Airtable angelegt;** das Anlegen braucht ein eigenes „bestätige“ des Owners. Feld-IDs kommen danach in `schema.json`. Entscheidung und Ablauf: [ADR-0031](../docs/adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md).
+
+```
+Berufsgruppen-Berichte ──< Suchbegriff-Vorschläge >── Lead-Regeln
+```
+
+### `Suchbegriff-Vorschläge`
+
+Eine Zeile je Vorschlag aus dem Monatslauf. Schreibt: Monatslauf (anlegen), Owner (`Status` auf `angenommen` oder `abgelehnt`), Workflow „Vorschlag umsetzen“ (`umgesetzt`, `verfallen`, Protokollfelder). Liest: Dashboard (#284).
+
+| Feld | Typ | Zweck |
+|---|---|---|
+| Vorschlag | Text (primär) | Kurztext, zum Beispiel „aufnehmen: Physiotherapeut (K1 – letzte 7 Tage)“ |
+| Begriff | Text | Der Suchbegriff, genau so, wie er in die Regel geschrieben wird |
+| Art | Single select | Werte: `aufnehmen`, `streichen` |
+| Lead-Regel | Link → `Lead-Regeln` | Genau eine Regel; die Kampagne ergibt sich daraus |
+| Berufsgruppe | Text | Zum Beispiel „Bau gewerblich“ |
+| Indeed-Sektor | Text | Name des Sektors bei Indeed Hiring Lab |
+| Begründung | Text, mehrzeilig | Ein bis zwei Sätze |
+| Kennzahlen | Text, mehrzeilig | Indeed: Stand und Veränderung; TheirStack: Anzeigen und Firmen; eigene Zahlen. Nur Zahlen, keine Firmen- oder Personennamen |
+| Datenstand | Datum | Letzter Datentag der Quellen |
+| Bericht | Link → `Berufsgruppen-Berichte` | Der Monatslauf, aus dem der Vorschlag stammt |
+| Status | Single select | Werte: `vorgeschlagen`, `angenommen`, `abgelehnt`, `verfallen`, `umgesetzt` |
+| Verfällt am | Datum | Anlagedatum plus Frist (`Config`, heute geplant 14 Tage) |
+| Entschieden von | Text | Kürzel der Person |
+| Entschieden am | Datum mit Uhrzeit | Gesetzt vom Workflow, wenn er die Entscheidung liest |
+| Umgesetzt am | Datum mit Uhrzeit | Zeitpunkt, zu dem der Begriff in die Regel geschrieben wurde |
+| Notiz | Text, mehrzeilig | Frei, für das Team |
+
+### `Berufsgruppen-Berichte`
+
+Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
+
+| Feld | Typ | Zweck |
+|---|---|---|
+| Bericht | Text (primär) | Zum Beispiel „2027-01“ |
+| Erstellt am | Datum mit Uhrzeit | Zeitpunkt des Laufs |
+| Datenstand Indeed | Datum | Letzter Datentag der Indeed-Daten |
+| Indeed veraltet | Checkbox | An = letzter Datentag älter als 21 Tage; dann gibt es keine Vorschläge aus Indeed |
+| Kurzfassung | Text, mehrzeilig | Drei bis fünf Sätze für das Dashboard |
+| Kennzahlen je Sektor | Text, mehrzeilig | JSON: je Sektor Stand, Veränderung zum Vormonat und zum Vorjahr, neu (28 Tage) |
+| TheirStack-Credits | Zahl | Im Lauf verbrauchte Credits (nur Zählungen) |
+| Vorschläge | Link → `Suchbegriff-Vorschläge` | Gegenfeld |
+
+### Regeln
+
+29. **Vorschläge wirken nie direkt:** Kein Abruf und kein Workflow liest Suchbegriffe aus `Suchbegriff-Vorschläge`. Wirksam ist nur, was in `Lead-Regeln.Suchbegriffe` steht (leer = Liste aus dem Repo). Dorthin schreibt der Workflow „Vorschlag umsetzen“ nur Zeilen mit `Status = angenommen`, und nur der Owner setzt diesen Status.
+
+### Offen und Annahmen
+
+- Ob `Kennzahlen` ein Textfeld bleibt oder in einzelne Zahlenfelder zerlegt wird, entscheidet sich beim Bau des Dashboard-Abschnitts (#284).
+- „Nur der Owner“ ist heute dadurch erfüllt, dass nur Denis Zugriff auf die Base hat (gelesen 2026-12-06). Kommt eine weitere Person dazu, braucht es eine Prüfung im Workflow.
+- Startbestand: Die drei Regeln sind leer. Die 38 Begriffe aus `berufsfilter.json` werden einmal eingetragen, bevor ein „streichen“ umgesetzt wird.
 
 ## Config-Schlüssel
 

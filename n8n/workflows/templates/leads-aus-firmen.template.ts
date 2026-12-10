@@ -88,8 +88,8 @@ const readRegeln = node({
     name: 'Lead-Regeln lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    notes: 'Aktive Lead-Regeln (#215): Quellen und Alter der Anzeige entscheiden, ob eine Firma zur Kampagne passt.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEAD_REGELN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kampagne', 'Aktiv', 'Quellen', 'Anzeige Alter von Tage', 'Anzeige Alter bis Tage'] } },
+    notes: 'Aktive Lead-Regeln (#215, #216): entscheiden, ob eine Firma zur Kampagne passt, und liefern Größe, Alter, Anzeigenzahl und zusätzliche Ausschlüsse für die Eligibility.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEAD_REGELN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Regel', 'Kampagne', 'Aktiv', 'Quellen', 'Anzeige Alter von Tage', 'Anzeige Alter bis Tage', 'Firmengröße von', 'Firmengröße bis', 'Max Anzeigen je Firma', 'Zusätzliche Ausschlüsse'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recREGELTEST0001', Kampagne: ['recKAMPTEST00001'], Aktiv: true } }]
