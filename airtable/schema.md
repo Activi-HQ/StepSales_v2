@@ -199,6 +199,156 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 
 198 Einträge, 11 aktiv (Stand 2026-12-07). Verkaufspreis = `Einkauf netto` × (1 + `Config.aufschlag_prozent`/100), aufgerundet auf volle Euro; berechnet nur in n8n (`kanaele_empfehlen`). Kanäle ohne Einkaufspreis (0 € oder leer) werden nie angeboten.
 
+## Kampagnen (ADR-0028, Issue #209) – Vorschlag, in Airtable noch nicht angelegt
+
+Vier neue Tabellen und zehn Verknüpfungen für das Kampagnen-Modell ([ADR-0028](../docs/adr/0028-kampagnen-modell.md)). **Stand 2026-12-09: nichts davon ist in Airtable angelegt.** Darum stehen die Tabellen noch nicht in der Übersicht oben und nicht in `schema.json`. Maschinenlesbar: [`kampagnen.vorschlag.json`](kampagnen.vorschlag.json). Nach dem Anlegen (eigenes „bestätige“) wandern Tabellen und Feld-IDs nach `schema.json`, und die Vorschlags-Datei entfällt.
+
+```
+Kampagnen ─┬─< Leitfäden
+           ├─< Lead-Regeln
+           ├─< Aktionen >── Kanäle, Pakete
+           ├─< Leads
+           ├─< Anrufe
+           ├─< Angebote >── Aktionen
+           └─< Quell-Läufe
+```
+
+Feldnamen sind Schnittstelle (siehe oben). Auswahlwerte, die n8n liest, sind klein und ohne Umlaute geschrieben und gleich wie in der Aufnahme-Datei (`docs/kampagnen/`, #244), damit der Import (#245) sie eins zu eins übernimmt.
+
+### `Kampagnen`
+
+Ein Datensatz je Kampagne: Zeitraum, Priorität, Grenzen, Status. Schreibt: Owner (Airtable-Interface, #220); Voice Control setzt Status und Grenzen (#221); Import (#245).
+
+| Feld | Typ | Zweck |
+|---|---|---|
+| Kampagne | Text (primär) | Name, wie ihn Menschen lesen |
+| Kampagnen-ID | Text | Fester Schlüssel aus Großbuchstaben, Ziffern und Unterstrich (3 bis 40 Zeichen). Steht in Dispatch-Metadaten und Logs und ändert sich nie. Ergänzt gegenüber ADR-0028 |
+| Status | Single select | Werte: `Entwurf`, `Test`, `Aktiv`, `Pausiert`, `Beendet`. Gewählt wird nur bei „Aktiv“; „Test“ nur mit Testdaten-Leads (CHANGE-RULES) |
+| Ziel | Text, mehrzeilig | Was die Kampagne erreichen soll, ein Satz. Ergänzt gegenüber ADR-0028 |
+| Produkt | Text, mehrzeilig | Was verkauft wird, zwei Sätze. Kommt in den Kampagnen-Block der Agentin, weil der Basis-Prompt kein Produkt mehr nennt. Keine Preise. Ergänzt gegenüber ADR-0028 |
+| Verantwortlich | Text | Ansprechperson für die Kampagne. Ergänzt gegenüber ADR-0028 |
+| Start | Datum | Erster Tag, an dem gewählt werden darf |
+| Ende | Datum | Letzter Tag; leer = offen |
+| Priorität | Zahl | Ganze Zahl, 1 = zuerst. Entscheidet, in welche Kampagne ein Lead kommt, der zu mehreren passt (ADR-0028, Entscheidung 6) |
+| Anteil Leitungen % | Zahl | 0 bis 100; Anteil der gleichzeitigen Anrufe (`Config.max_parallel_calls`). Leer = keine eigene Grenze |
+| Tageslimit Anrufe | Zahl | Höchstens so viele Wählversuche je Tag. Leer = keine eigene Grenze |
+| Rechtsgrundlage | Single select | Werte: `uwg7_b2b_presumed_consent_job_ad`. Gleiche Werte wie `Leads.Rechtsgrundlage`. Leer = es wird nicht gewählt. Ein neuer Wert braucht eine Entscheidung des Owners (#229) |
+| Inbound-Bezug | Text, mehrzeilig | Worauf sich die Agentin bei einem Rückruf bezieht (#214). Ergänzt gegenüber ADR-0028 |
+| Inbound-Hinweise | Text, mehrzeilig | Eine Zeile je Hinweis für eingehende Anrufe (#214). Ergänzt gegenüber ADR-0028 |
+| Läuft gerade | Formel | Nur Anzeige. n8n rechnet selbst mit `Config.timezone`. Formel ist ein Entwurf und wird beim Anlegen geprüft. Formel: `IF(AND({Status} = 'Aktiv', {Start}, {Start} <= TODAY(), OR(NOT({Ende}), {Ende} >= TODAY())), 'ja', 'nein')` |
+| Testdaten | Checkbox | Wie in den anderen Tabellen |
+| Notiz | Text, mehrzeilig | Frei, für das Team |
+
+### `Leitfäden`
+
+Wie die Agentin in einer Kampagne vorgeht; ersetzt die Strategien im Code. Schreibt: Owner (Wortlaut, ADR-0022); Import (#245).
+
+| Feld | Typ | Zweck |
+|---|---|---|
+| Leitfaden | Text (primär) | Name, zum Beispiel „Multiposting – Indeed“ |
+| Einsatz | Single select | Werte: `standard`, `indeed`, `stepstone`, `jobboerse`, `regional`, `karriereseite`, `mehrere_quellen`. Für welchen Fall der Leitfaden gilt. Entspricht den sieben heutigen Strategien; „standard“ gilt, wenn kein anderer passt. Steht in ADR-0028 als „Portal (optional)“; die heutige Auswahl hängt aber auch an Karriereseite und mehreren Quellen |
+| Ziel | Text, mehrzeilig | Heute `Strategy.objective` |
+| Einstieg | Text, mehrzeilig | Heute `Strategy.opening_angle`. KI-Offenlegung und Marke kommen weiter aus dem Basis-Prompt |
+| Fragen | Text, mehrzeilig | Eine Frage je Zeile. Heute `Strategy.questions` |
+| Positionierung | Text, mehrzeilig | Heute `Strategy.positioning` |
+| Einwände | Text, mehrzeilig | Eine Zeile je Einwand: `Einwand => Antwort`. Heute `Strategy.objections` |
+| Verboten | Text, mehrzeilig | Eine Zeile je Verbot. Die vier Verbote für alle Leitfäden (`COMMON_PROHIBITED`) bleiben im Code |
+| Rabatt-Modus | Single select | Werte: `nie_als_einstieg`, `aktion_darf_genannt_werden`. „nie_als_einstieg“ ist die heutige Regel (AGENTS.md §5). Der zweite Wert ist erst nutzbar, wenn der Owner ihn freigibt (#229) |
+| Version | Text | Zum Beispiel `2026-12-09.1`. Wird am Anruf festgehalten (`Anrufe.Strategie`, `Anrufe.Prompt-Version`) |
+| Status | Single select | Werte: `Entwurf`, `Test`, `Aktiv`, `Archiv`. Nur „Aktiv“ geht an echte Anrufe. Änderung = Prompt-Änderung (CHANGE-RULES) |
+| Freigegeben am | Datum | Tag der Freigabe durch den Owner |
+| Freigegeben von | Text | Wer freigegeben hat |
+
+### `Lead-Regeln`
+
+Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen Werte in `lead-core.js`. Schreibt: Owner (Airtable-Interface); Voice Control schaltet Scraping (#217, #221); Import (#245).
+
+| Feld | Typ | Zweck |
+|---|---|---|
+| Regel | Text (primär) | Name der Regel |
+| Aktiv | Checkbox | Nur aktive Regeln werden angewendet |
+| Quellen | Multi select | Werte: `stellenanzeigen`, `stepstone`, `indeed`. Gleiche Werte wie `Quell-Läufe.Quelle` und `SOURCES` in `lead-core.js` |
+| Suchbegriffe | Text, mehrzeilig | Ein Begriff je Zeile. Leer = Berufsfilter aus dem Quelltext |
+| Region | Text | Zum Beispiel „bundesweit“ |
+| Anzeige Alter von Tage | Zahl | Heute 0 |
+| Anzeige Alter bis Tage | Zahl | Heute 30 (`MAX_DATA_AGE_DAYS`) |
+| Firmengröße von | Zahl | Heute 10 (`SIZE_MIN`) |
+| Firmengröße bis | Zahl | Heute 249 (`SIZE_MAX`) |
+| Max Anzeigen je Firma | Zahl | Heute 9 (`MAX_POSTINGS_PER_COMPANY`) |
+| Zusätzliche Ausschlüsse | Text, mehrzeilig | Ein Ausschluss je Zeile. Die harten Ausschlüsse und die Sperrliste bleiben für alle Kampagnen gleich im Code |
+| Scraping aktiv | Checkbox | Aus = für diese Regel wird nichts abgerufen |
+| Limit Anzeigen je Lauf | Zahl | Obergrenze je Abruf |
+| Kostendeckel USD je Lauf | Währung | Wie `Quell-Läufe.Kostendeckel USD` |
+| Kostendeckel USD je Monat | Währung | Summe aller Läufe der Regel im Kalendermonat |
+| Zeitplan | Single select | Werte: `manuell`, `taeglich`, `woechentlich`. Wann abgerufen wird |
+| Notiz | Text, mehrzeilig | Frei, für das Team |
+
+### `Aktionen`
+
+Benannte Rabatte mit Zeitraum (ADR-0028, Entscheidung 7). Schreibt: Owner (Airtable-Interface); Import (#245).
+
+| Feld | Typ | Zweck |
+|---|---|---|
+| Aktion | Text (primär) | Name, zum Beispiel „Weihnachtsrabatt“ |
+| Aktiv | Checkbox | Aus = Aktion gilt nicht, auch im Zeitraum |
+| Info für die Agentin | Text, mehrzeilig | Was die Agentin zur Aktion sagen darf. Keine Preise; die rechnet n8n |
+| Prozent | Zahl | Ganze Zahl: 10 = 10 %, wie in `Config`. Anders als `Angebote.Rabatt` (dort Bruch). Der Deckel in `Config` gilt weiter; mehr als 10 % ist nicht entschieden (#229) |
+| Art | Single select | Werte: `verhandlungsrabatt_bis`, `fester_aktionsrabatt`. „bis“ = Obergrenze, über die die Agentin verhandeln darf; „fest“ = gilt für jedes Angebot im Zeitraum |
+| Gültig von | Datum | Erster Tag |
+| Gültig bis | Datum | Letzter Tag. Ein Angebot gilt höchstens bis hierhin |
+| Gilt für | Single select | Werte: `kampagne`, `portal`, `kanal_art`, `kanal`, `angebot`. Ebene. Bei mehreren passenden Aktionen gewinnt die speziellste: angebot, kanal, kanal_art, portal, kampagne |
+| Portal | Text | Nur bei „portal“: Wert wie in `Leads.Quelle Portal` |
+| Kanal-Art | Single select | Werte: `Basis`, `Jobbörse`, `Social Media`, `Programmatic`, `Regional`, `Fachportal`, `Bundle`. Nur bei „kanal_art“: gleiche Werte wie `Kanäle.Art` |
+| Priorität | Zahl | Ganze Zahl, 1 = zuerst; entscheidet bei gleicher Ebene |
+| Notiz | Text, mehrzeilig | Frei, für das Team |
+
+### Verknüpfungen
+
+Jede Verknüpfung legt Airtable auf beiden Seiten an. n8n schreibt je Link genau einen Datensatz.
+
+| Tabelle.Feld | Zeigt auf | Gegenfeld dort | Zweck |
+|---|---|---|---|
+| `Leitfäden.Kampagne` | `Kampagnen` | `Leitfäden` | Genau eine Kampagne je Leitfaden |
+| `Lead-Regeln.Kampagne` | `Kampagnen` | `Lead-Regeln` | Genau eine Kampagne je Regel |
+| `Aktionen.Kampagne` | `Kampagnen` | `Aktionen` | Genau eine Kampagne je Aktion |
+| `Aktionen.Kanäle` | `Kanäle` | `Aktionen` | Nur bei „kanal“ |
+| `Aktionen.Pakete` | `Pakete` | `Aktionen` | Nur bei „angebot“. Annahme: „einzelnes Angebot“ meint ein einzelnes Paket |
+| `Leads.Kampagne` | `Kampagnen` | `Leads` | Genau eine Kampagne je Lead (Entscheidung 6). Leer bei den heutigen 59 Leads bis #215 |
+| `Anrufe.Kampagne` | `Kampagnen` | `Anrufe` | Vom Dispatcher beim Wählen gesetzt (#212) |
+| `Angebote.Kampagne` | `Kampagnen` | `Angebote` | Von `create_offer` gesetzt (#213) |
+| `Angebote.Aktion` | `Aktionen` | `Angebote` | Die Aktion, die den Rabatt begründet (#213) |
+| `Quell-Läufe.Kampagne` | `Kampagnen` | `Quell-Läufe` | Für welche Kampagne abgerufen wurde (#217) |
+
+### Übernahme der heutigen Strategien (#211)
+
+| Strategie im Code | `Leitfäden.Einsatz` |
+|---|---|
+| `default_v1` | `standard` |
+| `indeed_v1` | `indeed` |
+| `stepstone_v1` | `stepstone` |
+| `jobboard_generic_v1` | `jobboerse` |
+| `regional_v1` | `regional` |
+| `career_page_v1` | `karriereseite` |
+| `multi_source_v1` | `mehrere_quellen` |
+
+`Leads.Strategie` bleibt vorerst bestehen; der Dispatcher wählt den Leitfaden aus Kampagne und `Einsatz` (#212).
+
+### Bewusst nicht in diesem Schritt
+
+- Auftritt je Kampagne (Anrufername, Rechnungssteller) und Rufnummer je Kampagne: offen beim Owner (#229), Umsetzung #243.
+- Mail-Vorlagen je Kampagne: #231.
+- Eigene Produktliste für Kampagnen ohne Kanal-Katalog: erst mit einer Kampagne, die sie braucht.
+- Verknüpfung `Leads.Leitfaden`: entscheidet #215.
+
+### Offen und Annahmen
+
+- „Gilt für: angebot“ ist als einzelnes Paket (`Pakete`) angenommen. Der Owner hat „einzelnes Angebot“ nicht näher bestimmt.
+- Die Formel `Läuft gerade` ist ein Entwurf; welchen Tageswechsel Airtable für `TODAY()` nimmt, ist nicht geprüft. Für das Wählen zählt nur die Rechnung in n8n.
+- Format der Felder `Fragen`, `Einwände`, `Verboten` (eine Zeile je Eintrag) ist ein Vorschlag; den Leser dafür baut #210 mit Tests.
+- Mit vier Tabellen hat die Base 21 Tabellen. Die Grenze von 50.000 Datensätzen je Base berührt das nicht (wenige Dutzend Datensätze).
+
+`agent/tests/test_kampagnen_schema.py` prüft den Vorschlag gegen `schema.json`, `lead-core.js` und `strategies.py`.
+
 ## Config-Schlüssel
 
 | Schlüssel | Startwert | Bedeutung |
