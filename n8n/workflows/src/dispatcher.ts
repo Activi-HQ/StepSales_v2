@@ -265,7 +265,7 @@ const guides = rows('Find guides');
 const pickGuide = (c, lead, test) => {
   const usable = guides.filter((lf) => [].concat(lf['Kampagne'] || []).includes(c.id)
     && (lf['Status'] === 'Aktiv' || (test && lf['Status'] === 'Test')) && guideOk(lf));
-  const best = (e) => usable.filter((lf) => (lf['Einsatz'] || 'standard') === e).sort((a, b) => str(b['Version']).localeCompare(str(a['Version'])))[0];
+  const best = (e) => usable.filter((lf) => (lf['Einsatz'] || 'standard') === e).sort((a, b) => str(b['Version']).localeCompare(str(a['Version']), 'en', { numeric: true }))[0];
   return best(EINSATZ[lead['Strategie']] || 'standard') || best('standard') || null;
 };
 // Aktionshinweis: aktive Aktion der Kampagne im Zeitraum; Portal vor Kampagne, dann Priorität (1 = zuerst).
@@ -302,7 +302,13 @@ rows('Find calls today').forEach((a) => {
   if (k && a['Start'] && DateTime.fromISO(a['Start']).setZone(g.timezone || 'Europe/Berlin').toISODate() === today) callsToday[k] = (callsToday[k] || 0) + 1;
 });
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const lineCap = (c) => (isNum(c['Anteil Leitungen %']) ? Math.floor((g.max_parallel * Math.min(100, Math.max(0, c['Anteil Leitungen %']))) / 100) : Infinity);
+// Abgerundet, aber mindestens eine Leitung, sobald der Anteil über 0 liegt: sonst wählt eine Kampagne mit
+// 50 % bei einer Leitung (Testbetrieb) nie. 0 % heißt bewusst: keine Leitung.
+const lineCap = (c) => {
+  if (!isNum(c['Anteil Leitungen %'])) return Infinity;
+  const pct = Math.min(100, Math.max(0, c['Anteil Leitungen %']));
+  return pct > 0 ? Math.max(1, Math.floor((g.max_parallel * pct) / 100)) : 0;
+};
 const dayCap = (c) => (isNum(c['Tageslimit Anrufe']) ? Math.max(0, Math.floor(c['Tageslimit Anrufe'])) : Infinity);
 rows('Find eligible leads').forEach((r) => {
   const phone = norm(r['Telefon']);

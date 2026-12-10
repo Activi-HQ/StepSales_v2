@@ -327,3 +327,24 @@ def test_campaign_nodes_read_only_needed_fields() -> None:
         cfg = cfg[: cfg.find("\nconst ")]
         assert "executeOnce: true" in cfg and "alwaysOutputData: true" in cfg and "fields: [" in cfg
     assert "{Kampagne}!=''" in src[src.index("name: 'Find eligible leads'") :]
+
+
+@pytest.mark.parametrize(
+    ("lines", "pct", "expected"), [(1, 50, 1), (3, 30, 1), (4, 50, 2), (4, 0, 0)]
+)
+def test_positive_share_gets_at_least_one_line(
+    select_code: str, lines: int, pct: int, expected: int
+) -> None:
+    """Double check #269: abgerundet auf 0 würde eine Kampagne mit 50 % bei 1 Leitung nie wählen."""
+    leads = [lead(1), lead(2), lead(3)]
+    gate = {**GATE, "max_parallel": lines}
+    out = pick(select_code, leads, gate=gate, campaigns=[camp(**{"Anteil Leitungen %": pct})])
+    assert len(out) == expected
+
+
+def test_guide_version_compares_numbers(select_code: str) -> None:
+    guides = [guide(Version="2026-12-10.9"), guide(id="recLEITFADEN0002", Version="2026-12-10.10")]
+    assert (
+        pick(select_code, [lead(1)], guides=guides)[0]["campaign"]["leitfaden"]["version"]
+        == "2026-12-10.10"
+    )
