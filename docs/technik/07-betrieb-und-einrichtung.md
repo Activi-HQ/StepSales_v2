@@ -23,7 +23,7 @@
 | Workflow nach n8n übernehmen, aktivieren, zurücknehmen | [`n8n/workflows/README.md`](../../n8n/workflows/README.md); ein eigenes Runbook dafür gibt es nicht |
 | Prompt oder Agent-Einstellungen ändern und testen | [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md), [`docs/testing/COACH.md`](../testing/COACH.md) |
 
-Ein Runbook für den Kampagnen-Betrieb, Backup und Wiederherstellung ist als Ticket #227 offen.
+Kampagnen-Betrieb und Notfall: [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md). Backup und Wiederherstellung: [`backup-wiederherstellung.md`](../runbooks/backup-wiederherstellung.md). Beide kamen mit #227 nach Commit `cb51c8f` dazu; die Probe der Wiederherstellung ist dort noch offen.
 
 ### Die drei Notschalter
 

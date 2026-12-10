@@ -6,6 +6,8 @@ Betriebsanleitungen. Werden mit den jeweiligen Stufen angelegt:
 | --- | --- | --- |
 | [`kill-switch.md`](kill-switch.md) | 3 ✓ | Wählen sofort stoppen und wieder freigeben |
 | [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md) | – | Kampagnen, Leitfäden, Lead-Regeln, Aktionen im Airtable-Interface pflegen (#220) |
+| [`kampagnen-betrieb.md`](kampagnen-betrieb.md) | – (nur Quelltext, wirkt nach #281) | Kampagne anlegen, testen, aktivieren, pausieren, beenden; Aktion anlegen; Leitfaden ändern; Notfall bei falschem Leitfaden oder Rabatt (#227) |
+| [`backup-wiederherstellung.md`](backup-wiederherstellung.md) | – (nicht geprobt) | Airtable: Papierkorb, Revisionsverlauf, Snapshots, Export; n8n: Rückfall über das Repo; was nicht gesichert ist; Probe mit Testdaten (#227) |
 | [`deploy.md`](deploy.md) | 4 ✓ (Web-Test) | Agent auf LiveKit Cloud deployen, prüfen, Rollback-Befehle |
 | [`dashboard.md`](dashboard.md) | – ✓ (einmal ausgeführt, 2026-12-01) | Dashboard deployen, Cloudflare Access einrichten, Störungen, Rollback |
 | [`airtable-api-verbrauch.md`](airtable-api-verbrauch.md) | 6 | Airtable-API-Aufrufe je Workflow-Lauf (aus dem Quelltext gezählt), Hochrechnung für 1, 3 und 5 Leitungen, Vorschläge, Ablesen des Monatsstands, Entscheidungsvorlage zum Speicher (#226) |
