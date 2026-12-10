@@ -124,10 +124,11 @@ def parse_campaign(raw: object) -> Campaign:
     if not isinstance(version, str) or not LEITFADEN_VERSION.match(version):
         raise CampaignError(f"{w}.version fehlt oder ist ungültig")
     einsatz = lf.get("einsatz") or "standard"
-    if einsatz not in EINSATZ:
+    # erst Typ prüfen: Liste oder Objekt wäre nicht hashbar (TypeError statt CampaignError)
+    if not isinstance(einsatz, str) or einsatz not in EINSATZ:
         raise CampaignError(f"{w}.einsatz unbekannt")
     rabatt = lf.get("rabatt_modus") or "nie_als_einstieg"
-    if rabatt not in RABATT_MODI:
+    if not isinstance(rabatt, str) or rabatt not in RABATT_MODI:
         raise CampaignError(f"{w}.rabatt_modus nicht freigegeben")
     leitfaden = Leitfaden(
         name=_text(lf, "name", NAME_MAX, required=True, where=w) or "",

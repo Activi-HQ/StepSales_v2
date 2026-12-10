@@ -132,3 +132,12 @@ def test_dnc_blocks_in_every_campaign() -> None:
     assert r["update"][0]["Eligibility Status"] == "blocked"
     r = build([firma(DNC=True)], [ad()], [], [camp("recKA")], [rule("recKA")])
     assert not r["create"] and r["skipped"]
+
+
+def test_existing_test_lead_gets_test_campaign() -> None:
+    """Graphify (PR #270): Testdaten nur am Lead zählt für Test-Kampagnen."""
+    lead = existing(Testdaten=True)
+    r = build([firma()], [ad()], [lead], [camp("recKA", Status="Test")], [rule("recKA")])
+    assert r["update"][0]["Kampagne"] == ["recKA"]
+    r = build([firma()], [ad()], [existing()], [camp("recKA", Status="Test")], [rule("recKA")])
+    assert "Kampagne" not in r["update"][0]

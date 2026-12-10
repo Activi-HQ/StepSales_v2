@@ -11,7 +11,14 @@ import pytest
 from conftest import ROOM, make_metadata, make_settings
 
 from stepsales_agent.call_context import MetadataError, parse_metadata
-from stepsales_agent.campaign import ITEM_MAX, LIST_MAX, TEXT_MAX, call_labels
+from stepsales_agent.campaign import (
+    ITEM_MAX,
+    LIST_MAX,
+    TEXT_MAX,
+    CampaignError,
+    call_labels,
+    parse_campaign,
+)
 from stepsales_agent.inbound import match_to_context
 from stepsales_agent.prompts import combined_instructions, voice_instructions
 from stepsales_agent.strategies import KAMPAGNE_1_PRODUKT, campaign_from_strategy
@@ -196,3 +203,20 @@ def test_quoted_example_sentences_keep_their_quotes() -> None:
     raw["leitfaden"]["einstieg"] = "„Ich habe Ihre Anzeige gesehen.“ <b>#x</b>"
     text = prompt(raw)
     assert "Einstieg nach der Begrüßung: „Ich habe Ihre Anzeige gesehen.“ b x /b" in text
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("einsatz", ["standard"]),
+        ("einsatz", {"x": 1}),
+        ("rabatt_modus", {"x": 1}),
+        ("rabatt_modus", ["a"]),
+    ],
+)
+def test_unhashable_enum_values_are_rejected_cleanly(key: str, value: object) -> None:
+    """Graphify (PR #268): Liste oder Objekt statt Text → CampaignError, kein TypeError."""
+    raw = campaign_from_strategy("default_v1")
+    raw["leitfaden"][key] = value
+    with pytest.raises(CampaignError):
+        parse_campaign(raw)

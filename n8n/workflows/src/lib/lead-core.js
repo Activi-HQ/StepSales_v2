@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.2';
+const LEAD_CORE_VERSION = '2026-12-10.4';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -708,7 +708,8 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const elig = evaluateEligibility(lead, company, ps, signals, { now });
     if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
     const score = scoreLead(signals, ps);
-    const test = f['Testdaten'] === true || ps.some((p) => p.test);
+    // Testdaten an Firma, Anzeige oder am bekannten Lead (Graphify, PR #270)
+    const test = f['Testdaten'] === true || ps.some((p) => p.test) || ex['Testdaten'] === true;
     // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
     const kept = arr(ex['Kampagne'])[0] || '';
     const campaign = kept || pickCampaign(opts && opts.campaigns, opts && opts.leadRules, ps, test, now);
