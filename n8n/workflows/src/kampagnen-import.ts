@@ -33,7 +33,7 @@ const PRE = `// StepSales Kampagnen-Import core (#245, ADR-0028). Pure functions
 //   get Aktiv = false, Scraping aktiv = false. Rechtsgrundlage and Leitfaden-Version are never set.
 // - Nothing is overwritten and nothing is deleted.
 
-const KAMPAGNEN_IMPORT_VERSION = '2026-12-10.1';
+const KAMPAGNEN_IMPORT_VERSION = '2026-12-10.2';
 
 // The keywords docs/kampagnen/kampagne.schema.json uses. Same list as KNOWN in
 // agent/tests/test_kampagne_vorlage.py; a test compares both. An unknown keyword throws: a rule
@@ -437,7 +437,8 @@ function kiRequest(body, schema, choices, nowStamp) {
     else testdaten = body.testdaten;
   }
   let dateiName = '';
-  if (kiHas(body, 'datei_name') && body.datei_name !== null) {
+  // An empty name means "no name", like a missing one.
+  if (kiHas(body, 'datei_name') && body.datei_name !== null && body.datei_name !== '') {
     if (typeof body.datei_name !== 'string' || !/^[A-Za-z0-9._ -]{1,120}$/.test(body.datei_name)) errs.push({ pfad: 'anfrage.datei_name', art: 'muster' });
     else dateiName = body.datei_name.trim();
   }

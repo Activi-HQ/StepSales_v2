@@ -31,7 +31,7 @@ Workflow „StepSales – Kampagnen-Import“, Quelle [`n8n/workflows/src/kampag
 | `nur_pruefen` | nein | `true` oder `false`. Fehlt das Feld, gilt `true`. Geschrieben wird nur bei ausdrücklichem `false` |
 | `bei_vorhandener_kampagne` | nein | `nichts` (Vorgabe) oder `fehlendes_ergaenzen`. Gilt nur, wenn es die Kampagnen-ID schon gibt |
 | `ausgeloest_von` | bei `nur_pruefen` = `false` | Wer den Lauf auslöst, 2 bis 120 Zeichen. Steht im Protokoll. Der Aufrufer nennt den Wert; das Secret unterscheidet keine Personen |
-| `datei_name` | nein | Name der Datei für das Protokoll: Buchstaben, Ziffern, Punkt, Unterstrich, Bindestrich, Leerzeichen, höchstens 120 Zeichen |
+| `datei_name` | nein | Name der Datei für das Protokoll: Buchstaben, Ziffern, Punkt, Unterstrich, Bindestrich, Leerzeichen, höchstens 120 Zeichen. Leer oder `null` zählt wie nicht angegeben |
 | `testdaten` | nein | `true` setzt `Kampagnen.Testdaten` und `Fehler-Log.Testdaten`. Vorgabe `false` |
 
 Unbekannte Felder in der Anfrage werden abgelehnt.
@@ -119,5 +119,5 @@ Aufräumen, zwei Wege:
 ## Grenzen
 
 - Die Datei steht in den Ausführungsdaten von n8n (Eingang des Webhooks, Zwischenschritte, Antwort bei „nur prüfen“). Sie kann Geschäftsdaten enthalten (Preise, Rabatte).
-- Zwei gleichzeitige Aufrufe mit derselben neuen Kampagnen-ID können beide anlegen: Airtable kennt kein eindeutiges Feld. Der nächste Aufruf meldet dann `kampagnen_id_nicht_eindeutig`.
+- Zwei gleichzeitige Aufrufe mit derselben neuen Kampagnen-ID können beide anlegen: Airtable kennt kein eindeutiges Feld. Der nächste Aufruf meldet dann `kampagnen_id_nicht_eindeutig`. Dasselbe gilt für zwei gleichzeitige Läufe mit `fehlendes_ergaenzen` (doppelte Leitfäden, Lead-Regeln oder Aktionen). Deshalb darf der Workflow nur einen Lauf zugleich ausführen; wie das in n8n eingestellt wird, ist vor der Übernahme zu prüfen (README, „Nur Quelltext: Kampagnen-Import“).
 - Der Aufbau des Workflows ist mit dem Nachbau des SDK im Repo gelesen (`scripts/compare_export.mjs`), nicht mit `validate_workflow` von n8n.

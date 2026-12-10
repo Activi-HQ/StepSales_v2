@@ -1186,8 +1186,9 @@ Vor der Übernahme nach n8n (je ein „bestätige“ von Denis):
 1. Entscheiden, wer den Import auslösen darf und wo die Datei liegt (offen, #245).
 2. Credential „StepSales Kampagnen-Import Secret“ (Header Auth) mit einem neuen, eigenen Wert anlegen.
 3. Workflow mit `validate_workflow` prüfen, dann anlegen; alle Airtable-Nodes auf „StepSales Airtable“ stellen (Abschnitt „Credentials“).
-4. Erster Lauf nur mit `nur_pruefen` = `true`. Erster Schreiblauf mit einer TEST-Datei und `testdaten` = `true`; die Testdatensätze danach von Hand löschen.
-5. In n8n für diesen Workflow klären, wie lange Ausführungsdaten gespeichert werden: Sie enthalten die Datei.
+4. **Pflicht: nur ein Lauf zugleich.** Zwei gleichzeitige Schreibläufe können dieselbe Kampagne oder dieselben Leitfäden, Lead-Regeln und Aktionen doppelt anlegen: Beide lesen den Bestand, bevor einer schreibt, und Airtable kennt kein eindeutiges Feld. Der Quelltext verhindert das nicht. Beim Anlegen in n8n prüfen, ob sich der Workflow auf einen Lauf zugleich begrenzen lässt. **Zu prüfen, nicht belegt:** Die n8n-Doku „Concurrency control“ (gelesen 2026-12-10) nennt nur eine Grenze für die ganze Instanz (`N8N_CONCURRENCY_PRODUCTION_LIMIT`, gilt für alle Läufe aus Webhooks und Triggern, Vorgabe aus) und keine Einstellung je Workflow; die Grenze der Instanz würde auch Agent-Tools und Inbound bremsen und ist deshalb kein Ersatz. Solange es keine technische Sperre gibt: Den Import löst immer nur eine Person aus und wartet die Antwort ab; ein Aufrufer in #220 oder #221 sperrt seinen Knopf, bis die Antwort da ist. Doppelte Datensätze erkennt man daran, dass der nächste Aufruf `kampagnen_id_nicht_eindeutig` meldet.
+5. Erster Lauf nur mit `nur_pruefen` = `true`. Erster Schreiblauf mit einer TEST-Datei und `testdaten` = `true`; die Testdatensätze danach von Hand löschen.
+6. In n8n für diesen Workflow klären, wie lange Ausführungsdaten gespeichert werden: Sie enthalten die Datei.
 
 ## Angebot aus Kanälen (2026-12-08, #136 Schritt 5)
 

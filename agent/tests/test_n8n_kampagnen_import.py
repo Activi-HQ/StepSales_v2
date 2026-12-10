@@ -605,6 +605,25 @@ def test_bad_request_is_refused(body: Any, path: str, art: str) -> None:
     ).items()
 
 
+def test_empty_file_name_counts_as_missing() -> None:
+    """Ein leerer ``datei_name`` ist „kein Name“, kein Musterfehler."""
+    for name in ("", None):
+        out = request({"datei": datei(), "datei_name": name})
+        assert out["valid"] is True and out["datei_name"] == "", name
+    assert req()["datei_name"] == ""
+    # Ein Name mit unerlaubten Zeichen bleibt ein Fehler.
+    assert request({"datei": datei(), "datei_name": "a/b"})["valid"] is False
+
+
+@pytest.mark.parametrize("campaign_id", ["test_import_1", "Test_Import_1", "TEST_IMPORT_1 "])
+def test_lower_case_campaign_id_is_refused_before_anything_is_looked_up(campaign_id: str) -> None:
+    """Das Schema verlangt ``^[A-Z0-9_]{3,40}$``. Eine klein geschriebene ID kommt deshalb nie bis
+    zur Suche in Airtable; der Vergleich dort muss sie nicht behandeln."""
+    out = request({"datei": put(datei(), ("kampagne", "id"), campaign_id)})
+    assert out["valid"] is False and "plan" not in out and "kampagnen_id" not in out
+    assert out["response"]["error"]["fehler"] == [{"pfad": "$.kampagne.id", "art": "muster"}]
+
+
 def test_only_an_explicit_false_switches_to_writing() -> None:
     assert req()["nur_pruefen"] is True
     assert req(nur_pruefen=True)["nur_pruefen"] is True

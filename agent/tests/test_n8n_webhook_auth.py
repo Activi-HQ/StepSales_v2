@@ -8,6 +8,7 @@ dann zuerst festlegen, wie der Eingang die Echtheit prüft, und ihn mit einem Te
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -228,6 +229,11 @@ def test_campaign_import_validates_before_any_airtable_node() -> None:
     # Ohne Body (leerer POST) ebenso.
     out = first_json(run_node(code, input_json={"headers": {}}))
     assert out["valid"] is False
+    # Gegenprobe: Eine gültige Anfrage kommt durch, sonst bewiese die Ablehnung oben nichts.
+    template = N8N_DIR.parents[1] / "docs" / "kampagnen" / "kampagne.vorlage.json"
+    body = {"datei": json.loads(template.read_text(encoding="utf-8"))}
+    out = first_json(run_node(code, input_json={"body": body}))
+    assert out["valid"] is True and out["nur_pruefen"] is True and "response" not in out
 
 
 # ---------- LiveKit: signiertes JWT und Prüfsumme des Rohtexts ----------
