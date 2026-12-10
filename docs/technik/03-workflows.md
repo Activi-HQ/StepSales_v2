@@ -328,7 +328,7 @@ Regeln der Töpfe und des Budgets: README, Abschnitte „Töpfe und Budget für 
 | **Config** | keine |
 | **Credentials im Quelltext** | „StepSales Airtable“ |
 
-Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus der Anzeige, kein DNC an Lead oder Firma, kein Ausschluss (rechtsnah, öffentlich, Konzern, Personaldienstleister, Sperrliste), Größe und Anzahl der Anzeigen im Rahmen der Lead-Regel, freigegebene Quelle, deutsche Anzeige, frische Daten, mindestens eine Anzeige, die keine Ausbildung und kein Praktikum ist (#320, nur für neue Leads; Quelltext, noch nicht in n8n). Die genaue Liste steht in der README (Abschnitt „Bibliothek `src/lib/`“) und im [Datenvertrag](../lead-intelligence/LEAD_DATA_CONTRACT.md).
+Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus der Anzeige, kein DNC an Lead oder Firma, kein Ausschluss (rechtsnah, öffentlich, Konzern, Personaldienstleister, Sperrliste), Größe und Anzahl der Anzeigen im Rahmen der Lead-Regel, freigegebene Quelle, deutsche Anzeige, frische Daten, mindestens eine Anzeige, die keine Ausbildung, kein Praktikum, kein duales Studium, keine Werkstudenten- oder Trainee-Stelle und keine Abschlussarbeit ist (#320, nur für neue Leads; Quelltext, noch nicht in n8n). Die genaue Liste steht in der README (Abschnitt „Bibliothek `src/lib/`“) und im [Datenvertrag](../lead-intelligence/LEAD_DATA_CONTRACT.md).
 
 ### Anzeigentext nachtragen (einmalig)
 

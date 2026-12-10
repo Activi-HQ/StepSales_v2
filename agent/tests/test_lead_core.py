@@ -1089,7 +1089,7 @@ def test_company_with_only_training_ads_gets_no_lead(title: str, kind: str) -> N
 
 
 def test_existing_lead_is_still_found_by_the_phone_of_a_training_ad() -> None:
-    # Unverändert gegenüber dem Stand vor #320: Der Abgleich mit vorhandenen Leads nutzt alle Anzeigen.
+    # Wie vor #320: Der Abgleich mit vorhandenen Leads nutzt alle Anzeigen der Firma.
     lead = {"id": "recL9", "Status": "new", "Telefon": "+49300000002"}
     ads = [
         _ad("recA1", "Buchhalter (m/w/d)", **{"Kontakt Telefon": ""}),
