@@ -230,14 +230,22 @@ def test_the_only_way_to_the_leads_runs_through_the_ads(src: str) -> None:
     wired = chain.split(".group(")[0]
     assert wired.endswith(wiring)
     assert wired.count("updateLeads") == 1
+    # Kein weiterer Weg zu den Leads oder an "Clear ad data" vorbei, auch nicht weiter vorn:
+    # split und updateAds kommen nur an den Stellen der Verdrahtung oben vor.
+    assert wired.count("(split)") == 3
+    assert wired.count("(updateAds)") == 2
 
 
-def test_group_matches_n8n(src: str) -> None:
-    # #334: Die Gruppe steht in n8n (uacEgAhxJw4RBGwt) und jetzt auch im Quelltext,
-    # mit allen elf Nodes hinter dem Trigger.
+def test_group_as_read_from_n8n(src: str) -> None:
+    # #334: Die Gruppe wurde am 2026-12-10 aus n8n gelesen (uacEgAhxJw4RBGwt, Version e0d34407…)
+    # und steht seitdem auch im Quelltext. Der Test liest n8n nicht (Exporte gehören nicht ins
+    # Repo); den Vergleich mit n8n macht scripts/compare_export.mjs.
     chain = "".join(src[src.index("export default workflow") :].split())
     assert chain.count(".group(") == 1
     members = chain.split(".group('Löschfrist',[")[1].split("]")[0].split(",")
+    # Jeder Node der Verdrahtung außer Trigger und Notiz steht in der Gruppe.
+    wired_nodes = set(re.findall(r"\.(?:add|to|onTrue|onFalse)\((\w+)", chain.split(".group(")[0]))
+    assert wired_nodes - {"nightly", "note"} == set(members)
     assert members == [
         "loadConfig", "findLeads", "findAds", "plan", "logRun", "isActive",
         "splitAds", "hasAds", "updateAds", "split", "updateLeads",
