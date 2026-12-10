@@ -192,9 +192,19 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
     return { from: hm(from, '00:00'), to: hm(to || from, '23:59') };
   });
 
+  // Wie im Dispatcher (#212): nur mit laufender Kampagne. Status Test nur für Testdaten-Leads.
+  // Ob die Kampagne einen gültigen Leitfaden hat, prüft nur der Dispatcher.
+  const campaigns = new Map((raw.campaigns ?? []).map((c) => [c.id, c]));
+  const campaignRunning = (l: Lead): boolean => {
+    const c = l.campaign ? campaigns.get(l.campaign) : undefined;
+    if (!c || !c.legalBasis || !c.start) return false;
+    if (!(c.status === 'Aktiv' || (l.test && c.status === 'Test'))) return false;
+    const day = local.date;
+    return c.start.slice(0, 10) <= day && (!c.end || c.end.slice(0, 10) >= day);
+  };
   const mayDial = (l: Lead): boolean =>
     l.dialable && !l.dnc && l.hasPhone && !NO_DIAL_STATUS.has(l.status) && l.attempts < maxAttempts
-    && (l.test || l.eligibility === 'eligible') && (!mode.testOnly || l.test);
+    && (l.test || l.eligibility === 'eligible') && (!mode.testOnly || l.test) && campaignRunning(l);
   const isCallback = (l: Lead): boolean => l.nextStep === 'callback_agreed' && !!l.callbackAt;
 
   const queue: Summary['queue'] = {

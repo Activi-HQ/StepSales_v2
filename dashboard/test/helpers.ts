@@ -41,7 +41,7 @@ export function fixtures(now: Date): Record<string, { id: string; fields: Record
     [TABLES.packages]: [[{ id: 'recPKG1', fields: { Platzhalter: true } }]],
     [TABLES.leads]: [
       [
-        { id: 'recTESTLEAD000001', fields: { Firma: 'TEST Musterbau GmbH', Status: 'new', Wählbar: true, Telefon: '+4930123456789', 'E-Mail': 'kontakt@example.com', Testdaten: true } },
+        { id: 'recTESTLEAD000001', fields: { Firma: 'TEST Musterbau GmbH', Status: 'new', Wählbar: true, Telefon: '+4930123456789', 'E-Mail': 'kontakt@example.com', Testdaten: true, Kampagne: ['recTESTKAMPAGNE1'] } },
         { id: 'recTESTLEAD000002', fields: { Firma: 'TEST Beispiel AG', Status: 'reached', Testdaten: true, 'Reserviert bis': at(8), Telefon: '+4930123456789' } },
       ],
       [
@@ -54,6 +54,7 @@ export function fixtures(now: Date): Record<string, { id: string; fields: Record
     ]],
     [TABLES.offers]: [[{ id: 'recTESTOFFER1', fields: { Status: 'sent', Endpreis: 790, 'Gültig bis': '2026-12-10', Testdaten: true } }]],
     [TABLES.payments]: [[{ id: 'recTESTPAY1', fields: { Status: 'pending', 'Betrag erwartet': 790, Testdaten: true } }]],
+    [TABLES.campaigns]: [[{ id: 'recTESTKAMPAGNE1', fields: { Status: 'Aktiv', Start: '2026-11-01', Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad' } }]],
     [TABLES.errors]: [[{ id: 'recTESTERR1', fields: { Kurztext: 'TEST Dispatch-Fehler', Zeit: at(-5), Stufe: 'error', Quelle: 'n8n', Workflow: 'StepSales – Dispatcher', Meldung: 'TEST', Testdaten: true } }]],
   };
 }

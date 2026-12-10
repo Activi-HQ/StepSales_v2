@@ -26,6 +26,17 @@ export interface Lead {
   slot: number | null;
   note: string;
   test: boolean;
+  /** Record-ID aus Leads.Kampagne; null = keine Kampagne, wird nicht gewählt (#212). */
+  campaign: string | null;
+}
+
+/** Kampagne, soweit der Dispatcher sie zum Wählen prüft (#212). */
+export interface Campaign {
+  id: string;
+  status: string;
+  start: string | null;
+  end: string | null;
+  legalBasis: string;
 }
 
 export interface Call {
@@ -74,6 +85,8 @@ export interface Raw {
   offers: Offer[];
   payments: Payment[];
   errors: ErrorRow[];
+  /** Kampagnen im Status Aktiv oder Test. */
+  campaigns: Campaign[];
   /** Es gibt ein aktives Paket mit Platzhalter = an (sperrt den Echtbetrieb, Schema-Regel 3). */
   placeholderPackage: boolean;
   /** Tabellen, bei denen die Seitengrenze erreicht wurde: Zahlen sind dann Untergrenzen. */

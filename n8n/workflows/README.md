@@ -119,6 +119,29 @@ Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“); die Workflows sin
 - **Ergebnisabgleich, Gruppe „Überfällige Rückrufe“:** Leads mit `Nächster Schritt = callback_agreed`, deren `Rückruf am` mehr als `callback_overdue_minutes` (30) zurückliegt (max. 7 Tage) und die seitdem nicht gewählt wurden → Eintrag im Fehler-Log (`Stufe = error`, Upsert über `Kurztext`, daher einmal je Lead und Rückrufzeit). Den Alert per Mail/Telegram sendet erst der Baustein aus #64.
 - Standardwerte 10:00 und 7 Tage sind ein Vorschlag; Bestätigung durch Denis offen (#60).
 
+## Quelltext weiter als n8n: Kampagnen im Dispatcher (#212, 2026-12-10)
+
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis, inaktiv lassen.
+
+| Node | Änderung im Quelltext |
+| --- | --- |
+| Find active calls | liest zusätzlich `Kampagne` (Leitungen je Kampagne) |
+| Find eligible leads | Formel verlangt `{Kampagne}!=''`: Leads ohne Kampagne werden nicht gelesen |
+| Find campaigns, Find guides, Find actions, Find calls today | neu: `Kampagnen` und `Leitfäden` (Status Aktiv oder Test), aktive `Aktionen`, Anrufe der letzten zwei Tage mit Kampagne |
+| Select calls | nur laufende Kampagnen mit gültigem Leitfaden; `Anteil Leitungen %` und `Tageslimit Anrufe` je Kampagne; gibt `campaign` und `campaign_record_id` weiter |
+| Build dispatch | `campaign` in die Metadaten (Vertrag `docs/contracts/dispatch-metadata.md`); `Kampagne`, `Strategie`, `Prompt-Version` für **Anrufe**; ohne Kampagne Fehler (fail-closed) |
+
+Folgen nach der Übernahme:
+
+- Heute hat kein Lead eine Kampagne (`Leads.Kampagne` leer bis #215) und es gibt keine Kampagne und keinen Leitfaden (#211). Der Dispatcher wählt dann **niemanden**, auch keine Testdaten-Leads. Für einen Test braucht es eine Kampagne im Status `Test`, einen Leitfaden im Status `Test` und Testdaten-Leads mit dieser Kampagne.
+- Der Agent muss mindestens den Stand aus #210 haben, sonst ignoriert er `campaign`. Umgekehrt wählt ein Agent mit #210 keinen echten Lead, solange der alte Dispatcher läuft.
+- Ein Leitfaden mit ungültigen Feldern (zu lang, `Einwände` ohne `=>`, Rabatt-Modus nicht freigegeben) wird still übergangen; die Leads seiner Kampagne werden dann nicht gewählt. Eine Meldung dafür gibt es noch nicht.
+- Je Lauf vier Airtable-Abfragen mehr.
+
+Rückfall: Quelltext von `main` `75f5285` (vor #212) nach n8n übernehmen.
+
+Geprüft: `agent/tests/test_n8n_dispatcher_kampagne.py` (neu), angepasste Dispatcher-Tests in `test_n8n_workflows.py` und `test_n8n_anzeige.py`, Dashboard-Tests.
+
 ## Sofort nachfüllen und Obergrenze der Leitungen (ADR-0020, 2026-12-01, #59)
 
 Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“). Entscheidung und Begründung: [ADR-0020](../../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md).

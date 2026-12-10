@@ -1,0 +1,350 @@
+"""#212: Dispatcher wählt nur laufende Kampagnen, mit Anteil und Tageslimit je Kampagne.
+
+Alle Daten fiktiv. „Heute“ ist der 2026-12-10 in Europe/Berlin.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from typing import Any
+
+import pytest
+from kampagne_fixture import CAMPAIGN_REC, CAMPAIGN_ROW, GUIDE_ROW, SEL_CAMPAIGN, with_campaign
+from n8n_code import extract_js, first_json, load_src, run_node
+
+from stepsales_agent.call_context import parse_metadata
+from stepsales_agent.campaign import call_labels
+
+NOW = "2026-12-10T10:00:00+01:00"
+GATE = {
+    "max_parallel": 4,
+    "max_call_seconds": 600,
+    "ab_split": 100,
+    "retry_slots": "",
+    "timezone": "Europe/Berlin",
+}
+
+
+@pytest.fixture(scope="module")
+def select_code() -> str:
+    return extract_js(load_src("dispatcher.ts"), "Select calls")
+
+
+@pytest.fixture(scope="module")
+def build_code() -> str:
+    return extract_js(load_src("dispatcher.ts"), "Build dispatch")
+
+
+def lead(n: int, **extra: Any) -> dict[str, Any]:
+    return {
+        "id": f"recLEAD{n:010d}",
+        "Telefon": f"+49301000000{n:02d}",
+        "Status": "new",
+        "Agent": "stepsales-gptlive",
+        **extra,
+    }
+
+
+def pick(
+    code: str,
+    leads: list[dict[str, Any]],
+    gate: dict[str, Any] | None = None,
+    active: list | None = None,
+    **kw: Any,
+) -> list[dict[str, Any]]:
+    nodes = with_campaign(
+        {
+            "Gate": [gate or GATE],
+            "Find active calls": active or [],
+            "Find due appointments": [],
+            "Find eligible leads": leads,
+        },
+        **kw,
+    )
+    return [i["json"] for i in run_node(code, nodes=nodes, now=NOW)]
+
+
+def camp(**changes: Any) -> dict[str, Any]:
+    c = copy.deepcopy(CAMPAIGN_ROW)
+    for k, v in changes.items():
+        if v is None:
+            c.pop(k, None)
+        else:
+            c[k] = v
+    return c
+
+
+def guide(**changes: Any) -> dict[str, Any]:
+    g = copy.deepcopy(GUIDE_ROW)
+    g.update(changes)
+    return g
+
+
+def test_running_campaign_is_dialed_with_campaign_block(select_code: str) -> None:
+    out = pick(select_code, [lead(1)])
+    assert len(out) == 1
+    assert out[0]["campaign_record_id"] == CAMPAIGN_REC
+    assert out[0]["campaign"] == SEL_CAMPAIGN["campaign"]
+
+
+def test_lead_without_campaign_is_not_dialed(select_code: str) -> None:
+    assert pick(select_code, [lead(1, Kampagne=[])]) == []
+    assert pick(select_code, [lead(1, Kampagne=["recANDEREKAMPAGNE"])]) == []
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"Status": "Entwurf"},
+        {"Status": "Pausiert"},
+        {"Status": "Beendet"},
+        {"Start": "2026-12-11"},  # beginnt erst morgen
+        {"Start": None},
+        {"Ende": "2026-12-09"},  # gestern beendet
+        {"Rechtsgrundlage": None},
+        {"Kampagnen-ID": "test-klein"},
+        {"Produkt": None},
+        {"Produkt": "x" * 601},
+    ],
+)
+def test_not_running_or_invalid_campaign_is_not_dialed(
+    select_code: str, changes: dict[str, Any]
+) -> None:
+    assert pick(select_code, [lead(1)], campaigns=[camp(**changes)]) == []
+
+
+def test_campaign_ending_today_still_runs(select_code: str) -> None:
+    assert len(pick(select_code, [lead(1)], campaigns=[camp(Ende="2026-12-10")])) == 1
+
+
+def test_test_status_only_for_test_leads(select_code: str) -> None:
+    c = [camp(Status="Test")]
+    assert pick(select_code, [lead(1)], campaigns=c) == []
+    assert len(pick(select_code, [lead(1, Testdaten=True)], campaigns=c)) == 1
+
+
+def test_guide_in_test_status_only_for_test_leads(select_code: str) -> None:
+    g = [guide(Status="Test")]
+    assert pick(select_code, [lead(1)], guides=g) == []
+    assert len(pick(select_code, [lead(1, Testdaten=True)], guides=g)) == 1
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"Kampagne": ["recANDEREKAMPAGNE"]},
+        {"Version": "1 2"},
+        {"Einstieg": ""},
+        {"Einwände": "ohne Pfeil"},
+        {"Rabatt-Modus": "aktion_darf_genannt_werden"},
+        {"Fragen": "\n".join(["F?"] * 9)},
+    ],
+)
+def test_without_valid_guide_no_call(select_code: str, changes: dict[str, Any]) -> None:
+    assert pick(select_code, [lead(1)], guides=[guide(**changes)]) == []
+
+
+def test_guide_follows_lead_strategy_else_standard(select_code: str) -> None:
+    guides = [
+        guide(),
+        guide(
+            id="recLEITFADEN0002", Einsatz="indeed", Leitfaden="TEST Indeed", Version="2026-12-10.2"
+        ),
+    ]
+    by_lead = {
+        o["lead_id"]: o["campaign"]["leitfaden"]["einsatz"]
+        for o in pick(
+            select_code,
+            [lead(1, Strategie="indeed_v1"), lead(2, Strategie="stepstone_v1"), lead(3)],
+            guides=guides,
+        )
+    }
+    assert by_lead == {
+        "recLEAD0000000001": "indeed",
+        "recLEAD0000000002": "standard",
+        "recLEAD0000000003": "standard",
+    }
+
+
+def test_highest_guide_version_wins(select_code: str) -> None:
+    guides = [guide(Version="2026-12-09.1"), guide(id="recLEITFADEN0002", Version="2026-12-10.3")]
+    assert (
+        pick(select_code, [lead(1)], guides=guides)[0]["campaign"]["leitfaden"]["version"]
+        == "2026-12-10.3"
+    )
+
+
+def test_guide_lines_become_lists(select_code: str) -> None:
+    g = guide(Fragen="A?\r\n\nB?", Einwände="Zu teuer => Antwort", Verboten="Nie X")
+    lf = pick(select_code, [lead(1)], guides=[g])[0]["campaign"]["leitfaden"]
+    assert (lf["fragen"], lf["einwaende"], lf["verboten"]) == (
+        ["A?", "B?"],
+        ["Zu teuer => Antwort"],
+        ["Nie X"],
+    )
+
+
+def action(**extra: Any) -> dict[str, Any]:
+    return {
+        "id": "recAKTION0000001",
+        "Aktion": "TEST Winter",
+        "Kampagne": [CAMPAIGN_REC],
+        "Aktiv": True,
+        "Info für die Agentin": "TEST Winteraktion.",
+        "Gilt für": "kampagne",
+        **extra,
+    }
+
+
+def test_action_hint_portal_before_campaign_and_by_priority(select_code: str) -> None:
+    actions = [
+        action(id="recAKTION0000001", **{"Info für die Agentin": "Kampagne P2", "Priorität": 2}),
+        action(id="recAKTION0000002", **{"Info für die Agentin": "Kampagne P1", "Priorität": 1}),
+        action(
+            id="recAKTION0000003",
+            **{"Info für die Agentin": "Portal Indeed", "Gilt für": "portal", "Portal": "indeed"},
+        ),
+    ]
+    out = {
+        o["lead_id"]: o["campaign"]["aktionshinweis"]
+        for o in pick(
+            select_code,
+            [lead(1, **{"Quelle Portal": "indeed"}), lead(2, **{"Quelle Portal": "stepstone"})],
+            actions=actions,
+        )
+    }
+    assert out == {"recLEAD0000000001": "Portal Indeed", "recLEAD0000000002": "Kampagne P1"}
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"Aktiv": False},
+        {"Gültig von": "2026-12-11"},
+        {"Gültig bis": "2026-12-09"},
+        {"Kampagne": ["recANDEREKAMPAGNE"]},
+        {"Gilt für": "kanal"},  # gilt nur fürs Angebot (#213), kein Hinweis beim Anruf
+        {"Info für die Agentin": ""},
+    ],
+)
+def test_action_not_hinted(select_code: str, extra: dict[str, Any]) -> None:
+    assert (
+        pick(select_code, [lead(1)], actions=[action(**extra)])[0]["campaign"]["aktionshinweis"]
+        is None
+    )
+
+
+def test_line_share_per_campaign(select_code: str) -> None:
+    # 4 Leitungen, Anteil 50 % → höchstens 2 gleichzeitig; einer läuft schon.
+    active = [
+        {
+            "id": "recBUSY000000001",
+            "Reserviert bis": "2026-12-10T12:00:00Z",
+            "Telefon normalisiert": "+4930999",
+            "Kampagne": [CAMPAIGN_REC],
+        }
+    ]
+    out = pick(
+        select_code,
+        [lead(1), lead(2), lead(3)],
+        active=active,
+        campaigns=[camp(**{"Anteil Leitungen %": 50})],
+    )
+    assert len(out) == 1
+
+
+def test_zero_share_dials_nothing(select_code: str) -> None:
+    assert pick(select_code, [lead(1)], campaigns=[camp(**{"Anteil Leitungen %": 0})]) == []
+
+
+def test_daily_limit_counts_only_today_in_timezone(select_code: str) -> None:
+    calls = [
+        {"id": "recCALLA00000001", "Start": "2026-12-10T07:00:00Z", "Kampagne": [CAMPAIGN_REC]},
+        # 23:30 UTC am 9. ist 00:30 am 10. in Berlin → zählt
+        {"id": "recCALLB00000001", "Start": "2026-12-09T23:30:00Z", "Kampagne": [CAMPAIGN_REC]},
+        # gestern in Berlin → zählt nicht
+        {"id": "recCALLC00000001", "Start": "2026-12-09T20:00:00Z", "Kampagne": [CAMPAIGN_REC]},
+    ]
+    c = [camp(**{"Tageslimit Anrufe": 3})]
+    assert len(pick(select_code, [lead(1), lead(2), lead(3)], campaigns=c, calls_today=calls)) == 1
+    assert (
+        pick(
+            select_code, [lead(1)], campaigns=[camp(**{"Tageslimit Anrufe": 2})], calls_today=calls
+        )
+        == []
+    )
+
+
+def test_limits_are_per_campaign(select_code: str) -> None:
+    other = camp(
+        id="recKAMPAGNE00002", **{"Kampagnen-ID": "TEST_KAMPAGNE_2", "Tageslimit Anrufe": 0}
+    )
+    guides = [guide(), guide(id="recLEITFADEN0002", Kampagne=["recKAMPAGNE00002"])]
+    out = pick(
+        select_code,
+        [lead(1, Kampagne=["recKAMPAGNE00002"]), lead(2)],
+        campaigns=[camp(), other],
+        guides=guides,
+    )
+    assert [o["lead_id"] for o in out] == ["recLEAD0000000002"]
+
+
+def test_build_dispatch_writes_campaign_to_call_and_metadata(build_code: str) -> None:
+    sel = {
+        "lead_id": "recLEAD0000000001",
+        "phone": "+4930100000001",
+        "room": "call-LEAD0000000001-x",
+        "agent": "stepsales-gptlive",
+        "call_type": "erstgespraech",
+        **SEL_CAMPAIGN,
+    }
+    out = first_json(
+        run_node(
+            build_code,
+            nodes={
+                "Select calls": [sel],
+                "Find first calls": [],
+                "Find postings": [],
+                "Confirm reservation": [
+                    {"id": "recLEAD0000000001", "Firma": "TEST GmbH", "Testdaten": True}
+                ],
+            },
+        )
+    )
+    assert out["Kampagne"] == [CAMPAIGN_REC]
+    ctx = parse_metadata(out["_metadata"], room_name=sel["room"])
+    assert ctx.campaign is not None
+    # gleiches Format wie im Agent
+    assert (out["Strategie"], out["Prompt-Version"]) == call_labels(ctx.campaign)
+    assert json.loads(out["_metadata"])["campaign"]["id"] == "TEST_KAMPAGNE_1"
+
+
+def test_campaign_nodes_read_only_needed_fields() -> None:
+    src = load_src("dispatcher.ts")
+    for name in ("Find campaigns", "Find guides", "Find actions", "Find calls today"):
+        cfg = src[src.index(f"name: '{name}'") :]
+        cfg = cfg[: cfg.find("\nconst ")]
+        assert "executeOnce: true" in cfg and "alwaysOutputData: true" in cfg and "fields: [" in cfg
+    assert "{Kampagne}!=''" in src[src.index("name: 'Find eligible leads'") :]
+
+
+@pytest.mark.parametrize(
+    ("lines", "pct", "expected"), [(1, 50, 1), (3, 30, 1), (4, 50, 2), (4, 0, 0)]
+)
+def test_positive_share_gets_at_least_one_line(
+    select_code: str, lines: int, pct: int, expected: int
+) -> None:
+    """Double check #269: abgerundet auf 0 würde eine Kampagne mit 50 % bei 1 Leitung nie wählen."""
+    leads = [lead(1), lead(2), lead(3)]
+    gate = {**GATE, "max_parallel": lines}
+    out = pick(select_code, leads, gate=gate, campaigns=[camp(**{"Anteil Leitungen %": pct})])
+    assert len(out) == expected
+
+
+def test_guide_version_compares_numbers(select_code: str) -> None:
+    guides = [guide(Version="2026-12-10.9"), guide(id="recLEITFADEN0002", Version="2026-12-10.10")]
+    assert (
+        pick(select_code, [lead(1)], guides=guides)[0]["campaign"]["leitfaden"]["version"]
+        == "2026-12-10.10"
+    )
