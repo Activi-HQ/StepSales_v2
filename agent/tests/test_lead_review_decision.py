@@ -234,3 +234,33 @@ def test_recorded_reasons_shrink_to_what_still_applies() -> None:
     )
     assert row["Eligibility Status"] == "eligible"
     assert row["Prüfung Gründe"] == MATCH
+
+
+def test_block_drops_the_recorded_reasons_so_a_later_review_needs_a_new_click() -> None:
+    # Graphify, PR #293: Während einer harten Sperre ist nicht bekannt,
+    # ob der Prüfgrund weiter besteht.
+    old = {"Prüfung am": BEFORE_LAST_RUN, "Prüfung Gründe": SIZE}
+    blocked = update(approved(**old, DNC=True))
+    assert blocked["Eligibility Status"] == "blocked"
+    assert blocked["Prüfung Gründe"] == ""
+    assert "Prüfung Entscheidung" not in blocked
+    after = update(
+        approved(
+            **{
+                "Prüfung am": BEFORE_LAST_RUN,
+                "Prüfung Gründe": blocked["Prüfung Gründe"],
+                "Eligibility Status": blocked["Eligibility Status"],
+                "Eligibility Gründe": blocked["Eligibility Gründe"],
+            }
+        )
+    )
+    assert after["Eligibility Status"] == "needs_review"
+    assert after["Prüfung Entscheidung"] is None
+
+
+def test_decision_time_from_airtable_is_a_full_timestamp() -> None:
+    # Graphify fragte nach einem reinen Datum: "Prüfung am" ist in Airtable "zuletzt geändert am"
+    # mit Uhrzeit (schema.json). Ein Klick am selben Tag nach dem letzten Lauf gilt als frisch.
+    same_day_later = "2026-11-30T09:00:01.000Z"  # LAST_RUN ist 2026-11-30T10:00:00+01:00
+    row = update(approved(**{"Prüfung am": same_day_later}))
+    assert row["Eligibility Status"] == "eligible"

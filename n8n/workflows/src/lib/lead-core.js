@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.11';
+const LEAD_CORE_VERSION = '2026-12-10.12';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -502,13 +502,13 @@ function applyReviewDecision(elig, existing) {
   if (decision !== 'freigegeben') return out;
   const lines = (v) => String(v == null ? '' : v).split('\n').map(cleanText).filter(Boolean);
   const recorded = lines(ex['Prüfung Gründe']);
-  // No review reason left: the snapshot is dropped, so a reason that returns later needs a new click
-  // (Graphify, PR #293). The decision itself stays as the record of who approved.
-  if (elig.status === 'eligible') {
+  // Not in review now (no review reason left, or a hard block that hides them): the snapshot is
+  // dropped, so a reason that shows up later needs a new click (Graphify, PR #293). The decision
+  // itself stays as the record of who approved.
+  if (elig.status !== 'needs_review') {
     if (recorded.length) out.fields['Prüfung Gründe'] = '';
     return out;
   }
-  if (elig.status !== 'needs_review') return out;
   // 'review_approved: a, b' (written below) lists the reasons of an earlier approval; other review_ lines are markers.
   const shown = [];
   for (const line of lines(ex['Eligibility Gründe'])) {
