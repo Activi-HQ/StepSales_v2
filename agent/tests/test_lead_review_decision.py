@@ -132,8 +132,8 @@ def test_second_approval_replaces_the_recorded_reasons() -> None:
 
 
 def test_approval_older_than_the_last_run_without_recorded_reasons_does_not_count() -> None:
-    # Graphify, PR #293 (P1): Seit dem Klick lief schon ein Lauf, festgehalten ist nichts. Was jetzt in
-    # den Gründen steht, kann neuer sein als der Klick. Dann zählt die Freigabe nicht: neu klicken.
+    # Graphify, PR #293 (P1): Seit dem Klick lief schon ein Lauf, festgehalten ist nichts.
+    # Was jetzt in den Gründen steht, kann neuer sein als der Klick. Die Freigabe zählt dann nicht.
     row = update(approved(**{"Prüfung am": BEFORE_LAST_RUN}))
     assert row["Eligibility Status"] == "needs_review"
     assert row["Eligibility Gründe"] == SIZE
