@@ -12,7 +12,7 @@ const RUN_BADGE = { succeeded: ['good', '✓'], partial: ['warning', '!'], faile
 const SEARCH_DELAY_MS = 350;
 
 // Zustand der Seiten: Antworten je Seite, Suche der Seite „Leads“, geöffnete Historie.
-const view = { page: 'overview', data: {}, query: { q: '', status: '', campaign: '' }, detailId: '', detail: null, detailError: '', searchTimer: null, pending: null };
+const view = { page: 'overview', data: {}, query: { q: '', status: '', campaign: '' }, detailId: '', detail: null, detailError: '', detailScope: '', searchTimer: null, pending: null };
 /** Kennzeichen, mit dem die Warteschlange load() in app.js wirklich laufen lässt. */
 const LOAD_NOW = Symbol('load-now');
 
@@ -93,6 +93,10 @@ async function loadPage(page) {
 
 // --- Helfer ----------------------------------------------------------------
 
+/** Eintrag einer Tabelle wie PHASE_BADGE; nur eigene Schlüssel zählen ("toString" ist sonst auch einer). */
+const ownOr = (map, key, fallback) => (Object.hasOwn(map, key) ? map[key] : fallback);
+const phaseOf = (c) => (Object.hasOwn(PHASE_BADGE, c.phase) ? c.phase : 'unknown');
+
 const count = (value) => (value === null || value === undefined ? '–' : int.format(value));
 const usd = (value) => (value === null || value === undefined ? '–' : money(value, 'USD'));
 const dayOnly = (iso) => (iso ? utcDay(iso.slice(0, 10), { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
@@ -137,7 +141,7 @@ function campaignCells(c) {
 }
 
 function campaignCard(d, c) {
-  const [kind, icon] = PHASE_BADGE[c.phase] || PHASE_BADGE.unknown;
+  const [kind, icon] = PHASE_BADGE[phaseOf(c)];
   const noOutcome = c.calls.running + c.calls.stuck;
   const rows = [
     [t('camp.row.status'), label('cstatus', c.status)],
@@ -160,7 +164,7 @@ function campaignCard(d, c) {
   return el('article', { class: 'card' }, [
     el('h2', {}, [recordLink(d, 'campaigns', c.id, c.name || c.key || c.id), testTag(c.test)]),
     el('p', { class: 'card-sub', text: [c.key, c.priority === null ? '' : t('camp.priority', { n: int.format(c.priority) })].filter(Boolean).join(' · ') }),
-    el('p', { class: 'phase' }, [badge(kind, icon, t(`phase.${c.phase in PHASE_BADGE ? c.phase : 'unknown'}`)), el('span', { class: 'note', text: ` ${t(`phaseNote.${c.phase in PHASE_BADGE ? c.phase : 'unknown'}`)}` })]),
+    el('p', { class: 'phase' }, [badge(kind, icon, t(`phase.${phaseOf(c)}`)), el('span', { class: 'note', text: ` ${t(`phaseNote.${phaseOf(c)}`)}` })]),
     el('table', { class: 'kv' }, el('tbody', {}, kvRows(rows))),
     el('h3', { text: t('action.title') }),
     actions.length ? el('ul', { class: 'live-list' }, actions) : el('p', { class: 'note', text: t('action.none') }),
@@ -171,10 +175,10 @@ function renderCampaigns(d) {
   setText('camp-count', inBrackets(d.campaigns.length));
   setText('camp-sub', t('camp.sub', { date: dayOnly(d.today), tz: d.timezone }));
   const rows = d.campaigns.map((c) => {
-    const [kind, icon] = PHASE_BADGE[c.phase] || PHASE_BADGE.unknown;
+    const [kind, icon] = PHASE_BADGE[phaseOf(c)];
     return el('tr', {}, [
       el('td', {}, [document.createTextNode(c.name || c.key || c.id), testTag(c.test)]),
-      el('td', {}, badge(kind, icon, t(`phase.${c.phase in PHASE_BADGE ? c.phase : 'unknown'}`))),
+      el('td', {}, badge(kind, icon, t(`phase.${phaseOf(c)}`))),
       el('td', { class: 'nowrap', text: period(c.start, c.end) }),
       ...campaignCells(c),
     ]);
@@ -274,7 +278,10 @@ function renderLeadDetail() {
 }
 
 function openLead(id) {
+  // Die Historie folgt dem Filter Alle, Echtdaten, Testdaten; nach einem Filterwechsel wird sie neu geladen (renderPage).
+  const scope = state.scope;
   view.detailId = id;
+  view.detailScope = scope;
   view.detail = null;
   view.detailError = '';
   if (view.data.leads) renderLeads(view.data.leads);
@@ -283,11 +290,11 @@ function openLead(id) {
     let detail = null;
     let error = 'history.error';
     try {
-      const response = await fetch(`/api/lead?id=${encodeURIComponent(id)}`, { redirect: 'manual', cache: 'no-store' });
+      const response = await fetch(`/api/lead?id=${encodeURIComponent(id)}&scope=${encodeURIComponent(scope)}`, { redirect: 'manual', cache: 'no-store' });
       if (response.status === 404) error = 'history.gone';
       else if (response.ok) detail = await response.json();
     } catch { /* bleibt bei history.error */ }
-    if (view.detailId !== id) return; // inzwischen wurde ein anderer Lead geöffnet
+    if (view.detailId !== id || view.detailScope !== scope) return; // inzwischen anderer Lead oder anderer Filter
     view.detail = detail && detail.page === 'lead' ? detail : null;
     view.detailError = view.detail ? '' : error;
     if (view.detail) state.timezone = view.detail.timezone;
@@ -360,7 +367,7 @@ function renderScraping(d) {
   setText('runs-sub', d.runCount > d.runs.length ? t('runs.subLimited', { shown: int.format(d.runs.length), n: int.format(d.runCount) }) : t('runs.sub'));
   fill('runs-rows', d.runs.length
     ? d.runs.map((r) => {
-      const [kind, icon] = RUN_BADGE[r.status] || ['neutral', '?'];
+      const [kind, icon] = ownOr(RUN_BADGE, r.status, ['neutral', '?']);
       const credits = r.creditsUsed === null && r.creditsPlanned === null
         ? '–'
         : t('runs.credits', { used: count(r.creditsUsed), planned: count(r.creditsPlanned) });
@@ -385,7 +392,8 @@ function renderScraping(d) {
 
 /** Eine Zeile des Fehler-Logs, gleich aufgebaut wie in der Übersicht (renderErrors in app.js). */
 function logRow(e) {
-  const [kind, icon] = LEVEL_BADGE[e.level] || LEVEL_BADGE.info;
+  // Eine unbekannte Stufe erscheint mit ihrem Wert aus Airtable und neutralem Zeichen.
+  const [kind, icon] = ownOr(LEVEL_BADGE, e.level, LEVEL_BADGE.info);
   const detail = [e.short, e.message].filter(Boolean).join(' – ');
   const ids = [e.leadId && t('log.lead', { id: e.leadId }), e.callId && t('log.call', { id: e.callId })].filter(Boolean).join(' · ');
   return el('tr', {}, [
@@ -403,17 +411,25 @@ function renderAlerts(d) {
     tile(t('level.critical'), int.format(d.open.critical), t('alerts.openNote')),
     tile(t('level.error'), int.format(d.open.error), t('alerts.openNote')),
     tile(t('level.warn'), int.format(d.open.warn), t('alerts.noAlertNote')),
+    // Info und Einträge mit leerer oder unbekannter Stufe lösen keinen Alert aus; die Kachel erscheint nur, wenn es welche gibt.
+    d.open.info + d.open.other ? tile(t('alerts.other'), int.format(d.open.info + d.open.other), t('alerts.otherNote')) : null,
     tile(t('alerts.pending'), int.format(d.alertPending), d.alertPending ? t('alerts.pendingNote') : t('alerts.pendingNone')),
     tile(t('alerts.sent'), int.format(d.alertSent), t('alerts.sentNote')),
     tile(t('alerts.resolved'), int.format(d.resolvedCount), t('alerts.resolvedNote')),
-  ]);
+  ].filter(Boolean));
   const bars = (rows) => rows.map((r) => ({ label: r.status === '(leer)' ? t('empty') : r.status, count: r.count }));
   hbars('alerts-sources', bars(d.bySource), t('log.empty'));
   hbars('alerts-workflows', bars(d.byWorkflow), t('log.empty'));
+  setText('alerts-workflows-sub', d.workflowCount > d.byWorkflow.length
+    ? t('alerts.workflowsLimited', { shown: int.format(d.byWorkflow.length), n: int.format(d.workflowCount) })
+    : '');
   setText('alerts-open-count', inBrackets(d.openCount));
   setText('alerts-open-sub', d.openCount > d.items.length ? t('alerts.openLimited', { shown: int.format(d.items.length), n: int.format(d.openCount) }) : t('log.sub'));
   fill('alerts-open', d.items.length ? d.items.map(logRow) : [emptyRow(6, t('log.empty'))]);
   setText('alerts-resolved-count', inBrackets(d.resolvedCount));
+  setText('alerts-resolved-sub', d.resolvedCount > d.resolved.length
+    ? `${t('alerts.resolvedSub')} · ${t('alerts.resolvedLimited', { shown: int.format(d.resolved.length), n: int.format(d.resolvedCount) })}`
+    : t('alerts.resolvedSub'));
   fill('alerts-resolved', d.resolved.length ? d.resolved.map(logRow) : [emptyRow(6, t('alerts.resolvedEmpty'))]);
 }
 
@@ -425,7 +441,10 @@ const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, scraping: 
 function renderPage(page, d) {
   state.timezone = d.timezone;
   PAGE_RENDER[page](d);
-  if (page === 'leads') renderLeadDetail();
+  if (page === 'leads') {
+    if (view.detailId && view.detailScope !== state.scope) openLead(view.detailId);
+    else renderLeadDetail();
+  }
   pageView(page).hidden = false;
 }
 

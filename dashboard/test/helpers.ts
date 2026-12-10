@@ -86,8 +86,12 @@ export interface MockAirtable {
   failWith: number | null;
 }
 
-export function mockAirtable(now: Date): MockAirtable {
+type Fixtures = ReturnType<typeof fixtures>;
+
+/** `adjust` ändert die Antworten vor dem Start, zum Beispiel für eine Tabelle mit vielen Seiten. */
+export function mockAirtable(now: Date, adjust?: (data: Fixtures) => void): MockAirtable {
   const data = fixtures(now);
+  adjust?.(data);
   const mock: MockAirtable = {
     calls: [],
     failWith: null,
@@ -103,6 +107,10 @@ export function mockAirtable(now: Date): MockAirtable {
       if (table === TABLES.errors) {
         const resolved = String(body.filterByFormula ?? '').startsWith('AND({Erledigt}');
         pages = pages.map((page) => page.filter((record) => (record.fields.Erledigt === true) === resolved));
+      }
+      // Zweite Stelle, an der der Nachbau die Formel beachtet: nur Kampagnen, die gewählt werden können.
+      if (table === TABLES.campaigns && String(body.filterByFormula ?? '').includes("{Status}='Aktiv'")) {
+        pages = [pages.flat().filter((record) => record.fields.Status === 'Aktiv' || record.fields.Status === 'Test')];
       }
       const index = body.offset ? Number(body.offset) : 0;
       const next = index + 1 < pages.length ? String(index + 1) : undefined;

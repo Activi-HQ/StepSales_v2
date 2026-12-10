@@ -134,8 +134,11 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
 
   const scope = scopeOf(url);
   if (name === 'leads') return done(buildLeads(raw, now, scope, parseLeadsQuery(url.searchParams)), NO_ERROR);
-  // Erst prüfen, dann lesen: für einen Lead, der nicht im Grundstand steht, wird Airtable nicht gefragt.
-  if (!name && !raw.leads.some((l) => l.id === leadId)) return { status: 404, body: { error: 'not_found' } };
+  // Erst prüfen, dann lesen: für einen Lead, der nicht im Grundstand steht oder nicht zum gewählten Filter
+  // (Echtdaten, Testdaten) gehört, wird Airtable nicht gefragt.
+  if (!name && !raw.leads.some((l) => l.id === leadId && (scope === 'all' || l.test === (scope === 'test')))) {
+    return { status: 404, body: { error: 'not_found' } };
+  }
 
   // Eigener Client für die Zusatztabellen. Er wartet auch vor der ersten Anfrage: der Grundstand kann
   // in derselben Anfrage gerade erst gelesen worden sein.
@@ -161,6 +164,6 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   const extra = await extraOf('campaigns', held.campaigns, (next) => { held.campaigns = next; }, () => loadCampaignExtra(client, now));
   if (!extra.data) return failed(extra.error);
   if (name === 'campaigns') return done(buildCampaigns(raw, extra.data, now, scope), extra.error);
-  const detail = buildLeadDetail(raw, extra.data, leadId as string, now);
+  const detail = buildLeadDetail(raw, extra.data, leadId as string, now, scope);
   return detail ? done(detail, extra.error) : { status: 404, body: { error: 'not_found' } };
 }

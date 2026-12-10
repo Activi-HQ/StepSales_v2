@@ -366,6 +366,7 @@ export interface LeadsPage extends PageBase {
 
 export interface LeadDetail {
   page: 'lead';
+  scope: Scope;
   generatedAt: string;
   dataAt: string;
   timezone: string;
@@ -400,12 +401,15 @@ export interface ScrapingPage extends PageBase {
 
 export interface AlertsPage extends PageBase {
   page: 'alerts';
-  open: { critical: number; error: number; warn: number; info: number };
+  /** other = offene Einträge mit leerer oder unbekannter Stufe; sie lösen keinen Alert aus. */
+  open: { critical: number; error: number; warn: number; info: number; other: number };
   /** Offene Einträge error/critical ohne „Alert gesendet“: der Workflow „Alert“ meldet sie beim nächsten Lauf. */
   alertPending: number;
   alertSent: number;
   bySource: { status: string; count: number }[];
+  /** Die häufigsten Workflows; workflowCount nennt, wie viele es insgesamt sind. */
   byWorkflow: { status: string; count: number }[];
+  workflowCount: number;
   openCount: number;
   items: Omit<ErrorRow, 'test'>[];
   resolvedCount: number;

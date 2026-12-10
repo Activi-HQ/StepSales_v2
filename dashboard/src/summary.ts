@@ -267,7 +267,7 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
 
   const errors = byScope(raw.errors, scope).sort((a, b) => (time(b.time) || 0) - (time(a.time) || 0));
   const open = { critical: 0, error: 0, warn: 0, info: 0 };
-  for (const e of errors) if (e.level in open) open[e.level as keyof typeof open] += 1;
+  for (const e of errors) if (Object.hasOwn(open, e.level)) open[e.level as keyof typeof open] += 1;
 
   const statusCount = (status: string): number => leads.filter((l) => l.status === status).length;
 

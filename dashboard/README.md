@@ -37,6 +37,8 @@ Die Navigation oben wechselt zwischen fünf Seiten. Die Adresse merkt sich die S
 
 Nicht auf diesen Seiten: die Liste „Leads in Prüfung“ mit Freigabe (#288), die Schalter (#221), der Abschnitt „Berufsgruppen“ (#284).
 
+Ein Lead, dessen Kampagne es nicht mehr gibt, zählt auf der Seite „Kampagnen“ und in der Auswahl „Ohne Kampagne“ der Seite „Leads“ gleich: als ohne Kampagne.
+
 **Zustand einer Kampagne.** „Läuft“ und „Läuft im Test“ sind genau die Fälle, in denen der Dispatcher Leads der Kampagne wählen darf (`campaignRunsOn` in `src/summary.ts`, gleich dem Node „Select calls“ in `n8n/workflows/src/dispatcher.ts`): Status `Aktiv` (bei `Test` nur Testdaten-Leads), Start erreicht, Ende nicht vorbei, Rechtsgrundlage gesetzt. Jeder andere Zustand nennt den Grund, warum nicht gewählt wird. Ob die Kampagne einen gültigen Leitfaden hat, prüft nur der Dispatcher.
 
 **Was die Seiten nicht zeigen.** Telefonnummern, E-Mail-Adressen, Ansprechpartner, Gesprächsinhalte (`Anrufe.Zusammenfassung`, `Leads.Anrufhistorie`), Suchbegriffe der Lead-Regeln, „Info für die Agentin“ der Aktionen und `Fehler-Log.Erledigt von`. Diese Felder werden nicht gelesen.
@@ -52,6 +54,9 @@ Annahmen von Claude zu den Seiten, nicht vom Owner entschieden:
 | Eine Verknüpfung auf eine Kampagne, die es nicht mehr gibt, zählt unter „Ohne Kampagne“ | `src/pages.ts`, `buildCampaigns` |
 | Die Summen der Seite „Scraping“ gelten für den Kalendermonat in `Config.timezone`; ein leeres Feld (zum Beispiel `Kosten USD` bei den bisherigen Apify-Läufen) erscheint als Strich, nie als 0 | `src/pages.ts`, `buildScraping` |
 | Welche Lead-Regel ihren Monatsdeckel wie weit ausgeschöpft hat, wird nicht gezeigt: `Quell-Läufe` ist mit der Kampagne verknüpft, nicht mit der Regel | – |
+| Alle Kampagnen stehen in jedem Filter (Alle, Echtdaten, Testdaten); der Filter gilt für die gezählten Leads, Anrufe, Angebote und Zahlungen. Eine Kampagne mit `Testdaten` trägt das Kennzeichen „Test“ | `src/pages.ts`, `buildCampaigns` |
+| Ein Eintrag im Fehler-Log mit leerer oder unbekannter Stufe zählt unter „Info oder andere Stufe“, steht in der Liste mit seinem Wert aus Airtable und löst keinen Alert aus (`alert.ts` kennt nur `error` und `critical`) | `src/pages.ts`, `buildAlerts` |
+| Die Historie folgt dem Filter: Gehört der Lead nicht zum gewählten Filter, gibt es keine Historie (der Worker antwortet 404, die Seite sagt es); Anrufe, Angebote und Zahlungen folgen ihrem eigenen Kennzeichen `Testdaten` | `src/pages.ts`, `buildLeadDetail` |
 | Die Historie zeigt nur Eckdaten der Anrufe. `Leads.Anrufhistorie` wird nicht benutzt, weil der Inhalt der Formel `Anrufe.Log-Zeile` nicht in `schema.json` steht | `src/pages.ts`, `buildLeadDetail` |
 
 ## Design und Sprache (Issue #86)
@@ -97,7 +102,11 @@ Airtable erlaubt [5 Anfragen pro Sekunde je Base](https://airtable.com/developer
 
 Im Testbetrieb sind das acht Anfragen je Abruf (seit #212 auch `Kampagnen`, um „jetzt wählbar“ wie der Dispatcher zu zählen). Mit vielen tausend Leads reicht dieser Ansatz nicht mehr; das ist vor dem Hochsetzen der Leitungen zu messen (Risiko in ADR-0019).
 
-Die Seiten (#222) lesen ihre Tabellen nur, wenn die Seite offen ist, und halten sie ebenfalls 60 Sekunden. Die Übersicht bleibt bei acht Anfragen. Dazu kommen je Abruf:
+Die Seiten (#222) lesen ihre Tabellen nur, wenn die Seite offen ist, und halten sie ebenfalls 60 Sekunden. Die Übersicht bleibt bei acht Anfragen, solange es höchstens 100 Kampagnen gibt (heute 2).
+
+Seit #222 liest der Grundstand **alle** Kampagnen, nicht nur `Aktiv` und `Test`, in fester Reihenfolge (nach `Kampagnen-ID`), je 100 eine Anfrage, höchstens 300. Bei 101 bis 200 Kampagnen sind es also neun Anfragen, bei 201 bis 300 zehn. Über 300 meldet das Dashboard „Abfragegrenze erreicht“ (Kampagnen) und liest die Kampagnen im Status `Aktiv` und `Test` zusätzlich eigens (eine bis drei Anfragen): Eine Kampagne, die gewählt werden kann, fehlt deshalb nie, und „jetzt wählbar“ bleibt richtig. Es fehlen dann nur Kampagnen in anderen Zuständen auf den Seiten. Erst über 300 Kampagnen im Status `Aktiv` oder `Test` könnte eine laufende fehlen; auch das steht dann unter „Abfragegrenze erreicht“.
+
+Je Abruf einer Seite kommen dazu:
 
 | Seite | zusätzliche Anfragen | Seitengrenze |
 | --- | --- | --- |

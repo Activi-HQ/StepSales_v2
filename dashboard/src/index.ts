@@ -50,8 +50,11 @@ const LANGS: readonly Lang[] = ['de', 'en', 'bs'];
 const pageSource = (env: Env, deps: Deps): PageSource => ({
   raw: (now) => currentRaw(env, deps, now),
   pausedBy: (nowMs) => (nowMs < retryNotBefore ? lastError : null),
+  // Der gemeldete Fehler gehört zur längsten laufenden Pause: Eine kürzere Pause (zwei Abrufe zur selben Zeit,
+  // der zweite scheitert milder) ändert weder das Ende noch den Fehler.
   pause: (until, error) => {
-    retryNotBefore = Math.max(retryNotBefore, until);
+    if (until < retryNotBefore) return;
+    retryNotBefore = until;
     lastError = error as SourceError;
   },
 });

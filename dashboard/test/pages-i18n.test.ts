@@ -80,7 +80,26 @@ test('pages.js schreibt nichts als HTML in die Seite und liest nur die eigenen A
   const pages = read('pages.js');
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(pages));
   const fetched = [...pages.matchAll(/\bfetch\((.+?), \{ redirect: 'manual', cache: 'no-store' \}\)/g)].map((m) => m[1]);
-  assert.deepEqual(fetched, ['pageUrl(page)', '`/api/lead?id=${encodeURIComponent(id)}`']);
+  assert.deepEqual(fetched, ['pageUrl(page)', '`/api/lead?id=${encodeURIComponent(id)}&scope=${encodeURIComponent(scope)}`']);
   assert.equal(pages.match(/\bfetch\(/g)?.length, 2);
   assert.ok(!/method:\s*'(POST|PUT|PATCH|DELETE)'/.test(pages), 'nur lesend');
+});
+
+test('Werte aus Airtable schlagen nie direkt in einer Tabelle nach (geerbte Schlüssel wie „toString“)', () => {
+  const pages = read('pages.js');
+  // Erlaubt ist nur der Zugriff über phaseOf() bzw. ownOr(); beide prüfen mit Object.hasOwn.
+  assert.deepEqual(pages.match(/\b[A-Z_]+_BADGE\[[^\]]*\]/g), ['PHASE_BADGE[phaseOf(c)]', 'PHASE_BADGE[phaseOf(c)]']);
+  assert.ok(!/ in [A-Z_]+_BADGE\b/.test(pages));
+  assert.match(pages, /const ownOr = \(map, key, fallback\) => \(Object\.hasOwn\(map, key\) \? map\[key\] : fallback\);/);
+  assert.match(pages, /const phaseOf = \(c\) => \(Object\.hasOwn\(PHASE_BADGE, c\.phase\) \? c\.phase : 'unknown'\);/);
+  // Dieselbe Stelle in der Übersicht: Stufe eines Eintrags im Fehler-Log.
+  const app = read('app.js');
+  assert.ok(!/LEVEL_BADGE\[e\.level\] \|\|/.test(app));
+  assert.ok(app.includes('Object.hasOwn(LEVEL_BADGE, e.level)'));
+});
+
+test('die Historie schickt den Filter mit und lädt nach einem Filterwechsel neu', () => {
+  const pages = read('pages.js');
+  assert.ok(pages.includes('&scope=${encodeURIComponent(scope)}'));
+  assert.ok(pages.includes('if (view.detailId && view.detailScope !== state.scope) openLead(view.detailId);'));
 });

@@ -142,6 +142,12 @@ Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 | `curl -i https://<adresse>/api/campaigns` ohne Anmeldung | Weiterleitung zu Access oder 403, nie Daten |
 | Workers-Logs: `airtable_refresh` | je Abruf ein Eintrag mit `ok: true`; für die Seiten zusätzlich einer mit `part` = `campaigns`, `scraping` oder `alerts` |
 
+Verhalten, das bei der Kontrolle auffallen kann:
+
+- **Historie und Filter.** Die Historie eines Leads folgt dem Filter Alle, Echtdaten, Testdaten. Steht der Filter auf „Echtdaten“ und der Lead hat `Testdaten` = an (oder umgekehrt), zeigt die Seite „Dieser Lead steht nicht im aktuellen Datenstand oder gehört nicht zum gewählten Filter“; `/api/lead` antwortet dann mit 404 und fragt Airtable nicht. Anrufe, Angebote und Zahlungen erscheinen nur, wenn ihr eigenes Kennzeichen `Testdaten` zum Filter passt. Nach einem Filterwechsel lädt die offene Historie neu.
+- **Mehr als 300 Kampagnen.** Der Hinweis „Abfragegrenze erreicht“ nennt dann „Kampagnen“. Kampagnen im Status `Aktiv` und `Test` werden in diesem Fall eigens gelesen und fehlen nie; „jetzt wählbar“ bleibt richtig. Auf den Seiten fehlen nur Kampagnen in anderen Zuständen.
+- **Unbekannte Stufe im Fehler-Log.** Ein Eintrag mit leerer oder unbekannter `Stufe` steht in der Liste und zählt in der Kachel „Info oder andere Stufe“, nicht bei Kritisch, Fehler oder Warnung.
+
 Stichprobe vom 2026-12-10, 15:42 Uhr (Europe/Sarajevo), ohne laufendes Dashboard: Die Werte unten wurden über den Airtable-Zugang von Claude gelesen (nur Zahlen, Status und Kennzeichen) und durch die Auswertung aus `dashboard/src/pages.ts` geschickt. Das prüft die Rechnung, nicht den Abruf des Workers mit seinem Token.
 
 | Was | Airtable | Auswertung |

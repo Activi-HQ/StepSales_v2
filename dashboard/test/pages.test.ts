@@ -299,6 +299,7 @@ test('Historie eines Leads: seine Anrufe neueste zuerst, Angebote und Zahlungen,
     }),
     mine.id,
     NOW,
+    'all',
   );
   assert.ok(detail);
   assert.equal(detail.lead.firma, 'TEST Historie GmbH');
@@ -313,8 +314,41 @@ test('Historie eines Leads: seine Anrufe neueste zuerst, Angebote und Zahlungen,
 
 test('Historie eines Leads: unbekannter Lead ergibt nichts; gekürzte Anrufe werden gemeldet', () => {
   const mine = lead();
-  assert.equal(buildLeadDetail(raw({ leads: [mine] }), extra(), 'recUNBEKANNT00001', NOW), null);
-  assert.equal(buildLeadDetail(raw({ leads: [mine] }), extra({ truncated: [CALLS_LABEL] }), mine.id, NOW)?.callsTruncated, true);
+  assert.equal(buildLeadDetail(raw({ leads: [mine] }), extra(), 'recUNBEKANNT00001', NOW, 'all'), null);
+  assert.equal(buildLeadDetail(raw({ leads: [mine] }), extra({ truncated: [CALLS_LABEL] }), mine.id, NOW, 'all')?.callsTruncated, true);
+});
+
+test('Historie eines Leads folgt dem Filter: Lead außerhalb des Filters ergibt nichts, verknüpfte Datensätze nach eigenem Kennzeichen', () => {
+  const real = lead({ firma: 'TEST Echt GmbH' });
+  const data = raw({
+    leads: [real],
+    offers: [offer({ lead: real.id, finalPrice: 790 }), offer({ lead: real.id, finalPrice: 1490, test: true })],
+    payments: [payment({ lead: real.id, expected: 790 }), payment({ lead: real.id, expected: 1490, test: true })],
+  });
+  const calls = extra({ calls: [call({ lead: real.id, outcome: 'no_answer' }), call({ lead: real.id, outcome: 'closed', test: true })] });
+  const of = (scope: 'all' | 'real' | 'test') => buildLeadDetail(data, calls, real.id, NOW, scope);
+
+  assert.deepEqual([of('all')?.calls.length, of('all')?.offers.length, of('all')?.payments.length, of('all')?.scope], [2, 2, 2, 'all']);
+  assert.deepEqual(of('real')?.calls.map((c) => c.outcome), ['no_answer']);
+  assert.deepEqual(of('real')?.offers.map((o) => o.finalPrice), [790]);
+  assert.deepEqual(of('real')?.payments.map((p) => p.expected), [790]);
+  assert.equal(of('test'), null); // der Lead selbst ist kein Test-Lead
+
+  const testLead = lead({ test: true });
+  const other = raw({ leads: [testLead] });
+  assert.equal(buildLeadDetail(other, extra(), testLead.id, NOW, 'real'), null);
+  assert.equal(buildLeadDetail(other, extra(), testLead.id, NOW, 'test')?.lead.id, testLead.id);
+});
+
+test('Leads: „ohne Kampagne“ trifft auch eine Verknüpfung auf eine unbekannte Kampagne, wie die Seite „Kampagnen“', () => {
+  const none = lead({ firma: 'TEST Ohne GmbH', campaign: null });
+  const gone = lead({ firma: 'TEST Gelöscht GmbH', campaign: 'recGELOESCHT00001' });
+  const assigned = lead({ firma: 'TEST Zugeordnet GmbH', campaign: K1 });
+  const data = raw({ leads: [none, gone, assigned] });
+  const page = buildLeads(data, NOW, 'all', { q: '', status: '', campaign: 'none' });
+  assert.deepEqual(page.items.map((l) => l.firma).sort(), ['TEST Gelöscht GmbH', 'TEST Ohne GmbH']);
+  assert.equal(page.matches, buildCampaigns(data, extra(), NOW, 'all').unassigned.leads);
+  assert.deepEqual(buildLeads(data, NOW, 'all', { q: '', status: '', campaign: K1 }).items.map((l) => l.firma), ['TEST Zugeordnet GmbH']);
 });
 
 // ---- Scraping ----
@@ -384,8 +418,9 @@ test('Fehler und Alerts: Alert steht aus bei offenen Einträgen error und critic
     NOW,
     'all',
   );
-  assert.deepEqual(page.open, { critical: 1, error: 2, warn: 1, info: 1 });
+  assert.deepEqual(page.open, { critical: 1, error: 2, warn: 1, info: 1, other: 0 });
   assert.equal(page.alertPending, 2);
+  assert.equal(page.workflowCount, 3);
   assert.equal(page.alertSent, 1);
   assert.equal(page.openCount, 5);
   assert.equal(page.items[0].short, 'TEST neu');
@@ -401,4 +436,37 @@ test('Fehler und Alerts: Filter Echtdaten und Testdaten gilt für offene und erl
   const done = alerts({ resolved: [errorRow({ test: true })] });
   assert.deepEqual([buildAlerts(data, done, NOW, 'real').openCount, buildAlerts(data, done, NOW, 'real').resolvedCount], [1, 0]);
   assert.deepEqual([buildAlerts(data, done, NOW, 'test').openCount, buildAlerts(data, done, NOW, 'test').resolvedCount], [1, 1]);
+});
+
+test('Fehler und Alerts: nur die vier Stufen zählen; „toString“ oder eine leere Stufe verfälscht nichts und verschwindet nicht', () => {
+  const page = buildAlerts(
+    raw({
+      errors: [
+        errorRow({ level: 'error' }), errorRow({ level: 'toString', short: 'TEST seltsame Stufe' }), errorRow({ level: 'constructor' }),
+        errorRow({ level: '' }), errorRow({ level: 'other' }), errorRow({ level: 'fatal' }),
+      ],
+    }),
+    alerts(),
+    NOW,
+    'all',
+  );
+  assert.deepEqual(page.open, { critical: 0, error: 1, warn: 0, info: 0, other: 5 });
+  assert.deepEqual(JSON.parse(JSON.stringify(page.open)), { critical: 0, error: 1, warn: 0, info: 0, other: 5 });
+  assert.equal(page.openCount, 6);
+  assert.equal(page.items.length, 6);
+  assert.ok(page.items.some((e) => e.level === 'toString' && e.short === 'TEST seltsame Stufe'));
+  assert.equal(page.alertPending, 1); // unbekannte Stufen lösen keinen Alert aus (alert.ts: nur error und critical)
+});
+
+test('Übersicht: eine Stufe wie „toString“ verfälscht die Zähler der offenen Fehler nicht', () => {
+  const summary = buildSummary(raw({ errors: [errorRow({ level: 'warn' }), errorRow({ level: 'toString' }), errorRow({ level: 'constructor' })] }), NOW, 'all');
+  assert.deepEqual(summary.errors.open, { critical: 0, error: 0, warn: 1, info: 0 });
+  assert.deepEqual(Object.keys(summary.errors.open), ['critical', 'error', 'warn', 'info']);
+  assert.equal(summary.errors.items.length, 3); // in der Liste bleiben sie stehen
+});
+
+test('Fehler und Alerts: mehr Workflows als gezeigt werden, wird gemeldet', () => {
+  const errors = Array.from({ length: 12 }, (_, i) => errorRow({ workflow: `TEST Workflow ${String(i).padStart(2, '0')}` }));
+  const page = buildAlerts(raw({ errors }), alerts(), NOW, 'all');
+  assert.deepEqual([page.byWorkflow.length, page.workflowCount], [10, 12]);
 });

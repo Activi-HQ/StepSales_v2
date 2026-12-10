@@ -37,7 +37,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 /** Seitengrenzen je Tabelle (je 100 Datensätze). Wird eine erreicht, meldet das Dashboard "gekürzt". */
 export const MAX_PAGES = {
-  config: 2, leads: 20, calls: 20, offers: 10, payments: 10, errors: 1, campaigns: 1,
+  config: 2, leads: 20, calls: 20, offers: 10, payments: 10, errors: 1, campaigns: 3,
   // Seiten (#222): nur gelesen, wenn die jeweilige Seite offen ist.
   campaignCalls: 20, actions: 1, runs: 2, rules: 1, resolved: 1,
 } as const;
@@ -256,10 +256,21 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
 
   // Alle Kampagnen, auch Entwurf, Pausiert und Beendet: die Seite „Kampagnen“ zeigt sie (#222).
   // Ob eine Kampagne läuft, rechnet summary.ts aus Status, Zeitraum und Rechtsgrundlage.
-  const campaigns = await all(TABLES.campaigns, 'Kampagnen', {
+  // Feste Reihenfolge, damit eine Kürzung bei jedem Abruf dieselben Kampagnen trifft.
+  const campaignQuery = {
     fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Start', 'Ende', 'Priorität', 'Anteil Leitungen %', 'Tageslimit Anrufe', 'Rechtsgrundlage', 'Testdaten'],
+    sort: [{ field: 'Kampagnen-ID', direction: 'asc' as const }],
     maxPages: MAX_PAGES.campaigns,
-  });
+  };
+  let campaigns = await all(TABLES.campaigns, 'Kampagnen', campaignQuery);
+  if (truncated.includes('Kampagnen')) {
+    // Die Seitengrenze darf nie eine Kampagne kosten, die gewählt werden kann: sonst gälten ihre Leads in der
+    // Übersicht als nicht wählbar. Deshalb diese Kampagnen eigens lesen (die Abfrage vor #222) und voranstellen.
+    // Nur in diesem Fall kostet der Grundstand mehr als eine Anfrage für die Kampagnen.
+    const dialable = await client.list(TABLES.campaigns, 'Kampagnen', { ...campaignQuery, filterByFormula: "OR({Status}='Aktiv', {Status}='Test')" });
+    const first = new Set(dialable.records.map((record) => record.id));
+    campaigns = [...dialable.records, ...campaigns.filter((record) => !first.has(record.id))];
+  }
 
   return {
     fetchedAt: now.toISOString(),

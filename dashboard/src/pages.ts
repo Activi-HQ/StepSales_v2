@@ -22,6 +22,7 @@ export const LEADS_LIMIT = 100;
 export const RUNS_LIMIT = 50;
 export const ALERT_ITEMS_LIMIT = 100;
 export const RESOLVED_LIMIT = 50;
+export const WORKFLOWS_LIMIT = 10;
 export const QUERY_MAX_LENGTH = 80;
 /** Wert des Kampagnen-Filters für Leads ohne Kampagne. */
 export const NO_CAMPAIGN = 'none';
@@ -176,9 +177,12 @@ export function parseLeadsQuery(params: URLSearchParams): LeadsQuery {
 export function buildLeads(raw: Raw, now: Date, scope: Scope, query: LeadsQuery): LeadsPage {
   const inScope = byScope(raw.leads, scope);
   const needle = query.q.toLocaleLowerCase('de');
+  // Wie auf der Seite „Kampagnen“: eine Verknüpfung auf eine unbekannte Kampagne zählt als „ohne Kampagne“.
+  const known = new Set(raw.campaigns.map((c) => c.id));
+  const unassigned = (l: Lead): boolean => !l.campaign || !known.has(l.campaign);
   const matches = inScope
     .filter((l) => !query.status || l.status === query.status)
-    .filter((l) => !query.campaign || (query.campaign === NO_CAMPAIGN ? !l.campaign : l.campaign === query.campaign))
+    .filter((l) => !query.campaign || (query.campaign === NO_CAMPAIGN ? unassigned(l) : l.campaign === query.campaign))
     .filter((l) => !needle || l.firma.toLocaleLowerCase('de').includes(needle) || l.id.toLocaleLowerCase('de') === needle)
     // Zuletzt bearbeitete zuerst, Leads ohne Versuch nach Name.
     .sort((a, b) => (time(b.lastAttempt) || 0) - (time(a.lastAttempt) || 0) || a.firma.localeCompare(b.firma, 'de') || a.id.localeCompare(b.id));
@@ -196,26 +200,31 @@ export function buildLeads(raw: Raw, now: Date, scope: Scope, query: LeadsQuery)
   };
 }
 
-/** Historie eines Leads: seine Anrufe aus dem Stand der Seite „Kampagnen“, dazu Angebote und Zahlungen. */
-export function buildLeadDetail(raw: Raw, extra: CampaignExtra, leadId: string, now: Date): LeadDetail | null {
-  const lead = raw.leads.find((l) => l.id === leadId);
+/**
+ * Historie eines Leads: seine Anrufe aus dem Stand der Seite „Kampagnen“, dazu Angebote und Zahlungen.
+ * Der Filter Alle, Echtdaten, Testdaten gilt wie überall: Gehört der Lead nicht zum gewählten Filter, gibt es
+ * keine Historie (null, der Worker antwortet 404); Anrufe, Angebote und Zahlungen folgen ihrem eigenen Kennzeichen.
+ */
+export function buildLeadDetail(raw: Raw, extra: CampaignExtra, leadId: string, now: Date, scope: Scope): LeadDetail | null {
+  const lead = byScope(raw.leads, scope).find((l) => l.id === leadId);
   if (!lead) return null;
   const names = new Map(raw.campaigns.map((c) => [c.id, c.name || c.key]));
   const nameOf = (id: string | null): string => (id ? names.get(id) ?? '' : '');
   return {
     page: 'lead',
+    scope,
     generatedAt: now.toISOString(),
     dataAt: older(raw.fetchedAt, extra.fetchedAt),
     timezone: raw.config.timezone || DEFAULT_TZ,
     lead: toItem(lead),
     campaignName: nameOf(lead.campaign),
-    calls: extra.calls.filter((c) => c.lead === leadId)
+    calls: byScope(extra.calls, scope).filter((c) => c.lead === leadId)
       .sort((a, b) => (time(b.start) || 0) - (time(a.start) || 0))
       .map(({ campaign, lead: _lead, ...c }) => ({ ...c, campaignName: nameOf(campaign) })),
     callsTruncated: extra.truncated.includes(CALLS_LABEL),
-    offers: raw.offers.filter((o) => o.lead === leadId)
+    offers: byScope(raw.offers, scope).filter((o) => o.lead === leadId)
       .map((o) => ({ id: o.id, status: o.status, finalPrice: o.finalPrice, validUntil: o.validUntil, test: o.test })),
-    payments: raw.payments.filter((p) => p.lead === leadId)
+    payments: byScope(raw.payments, scope).filter((p) => p.lead === leadId)
       .map((p) => ({ id: p.id, status: p.status, expected: p.expected, received: p.received, test: p.test })),
   };
 }
@@ -269,8 +278,11 @@ const newestFirst = (rows: ErrorRow[]): ErrorRow[] => [...rows].sort((a, b) => (
 export function buildAlerts(raw: Raw, extra: AlertsExtra, now: Date, scope: Scope): AlertsPage {
   const errors = newestFirst(byScope(raw.errors, scope));
   const resolved = newestFirst(byScope(extra.resolved, scope));
-  const open = { critical: 0, error: 0, warn: 0, info: 0 };
-  for (const e of errors) if (e.level in open) open[e.level as keyof typeof open] += 1;
+  // Nur die vier eigenen Schlüssel zählen ("toString" in open wäre sonst wahr). Ein Eintrag mit leerer oder
+  // unbekannter Stufe verschwindet nicht: Er zählt unter "other", steht in openCount und in der Liste.
+  const open = { critical: 0, error: 0, warn: 0, info: 0, other: 0 };
+  for (const e of errors) open[Object.hasOwn(open, e.level) && e.level !== 'other' ? (e.level as keyof typeof open) : 'other'] += 1;
+  const workflows = countBy(errors, (e) => e.workflow, []);
   const byCount = (rows: { status: string; count: number }[]) => rows.sort((a, b) => b.count - a.count || a.status.localeCompare(b.status));
 
   return {
@@ -280,7 +292,8 @@ export function buildAlerts(raw: Raw, extra: AlertsExtra, now: Date, scope: Scop
     alertPending: errors.filter((e) => (e.level === 'error' || e.level === 'critical') && !e.alertSent).length,
     alertSent: errors.filter((e) => e.alertSent).length,
     bySource: byCount(countBy(errors, (e) => e.source, [])),
-    byWorkflow: byCount(countBy(errors, (e) => e.workflow, [])).slice(0, 10),
+    byWorkflow: byCount(workflows).slice(0, WORKFLOWS_LIMIT),
+    workflowCount: workflows.length,
     openCount: errors.length,
     items: errors.slice(0, ALERT_ITEMS_LIMIT).map(withoutTest),
     resolvedCount: resolved.length,

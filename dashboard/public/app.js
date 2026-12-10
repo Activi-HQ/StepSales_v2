@@ -322,7 +322,7 @@ function renderErrors(d) {
     return;
   }
   fill('errors', items.map((e) => {
-    const [kind, icon] = LEVEL_BADGE[e.level] || LEVEL_BADGE.info;
+    const [kind, icon] = Object.hasOwn(LEVEL_BADGE, e.level) ? LEVEL_BADGE[e.level] : LEVEL_BADGE.info;
     const detail = [e.short, e.message].filter(Boolean).join(' – ');
     const ids = [e.leadId && t('log.lead', { id: e.leadId }), e.callId && t('log.call', { id: e.callId })].filter(Boolean).join(' · ');
     return el('tr', {}, [

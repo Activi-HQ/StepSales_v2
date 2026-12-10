@@ -21,16 +21,17 @@ before(async () => {
 });
 beforeEach(() => resetStateForTests());
 
-function setup(envOver: Record<string, unknown> = {}) {
-  const airtable = mockAirtable(START);
+function setup(envOver: Record<string, unknown> = {}, adjust?: Parameters<typeof mockAirtable>[1]) {
+  const airtable = mockAirtable(START, adjust);
   const { env } = makeEnv(envOver);
   const sleeps: number[] = [];
   let now = START;
   const deps = { now: () => now, fetchImpl: airtable.fetchImpl, sleep: async (ms: number) => { sleeps.push(ms); }, keyResolver: keys.resolver };
+  const use = (fetchImpl: typeof fetch) => { deps.fetchImpl = fetchImpl; };
   const get = (path: string, init: RequestInit = {}, withToken = true) =>
     handle(new Request(`https://dashboard.example.com${path}`, { ...init, headers: withToken ? { 'Cf-Access-Jwt-Assertion': token } : {} }), env, deps);
   const body = async (path: string) => (await (await get(path)).json()) as any;
-  return { airtable, sleeps, get, body, tables: () => airtable.calls.map((c) => c.table), advance: (seconds: number) => { now = new Date(now.getTime() + seconds * 1000); } };
+  return { airtable, sleeps, get, body, use, tables: () => airtable.calls.map((c) => c.table), advance: (seconds: number) => { now = new Date(now.getTime() + seconds * 1000); } };
 }
 
 test('ohne Anmeldung gibt es keine Seite, und Airtable wird nicht gefragt', async () => {
@@ -101,6 +102,67 @@ test('die Übersicht liest die Tabellen der Seiten nicht mit', async () => {
   assert.equal(campaigns.filterByFormula, undefined); // alle Kampagnen, auch Entwurf: die Seite „Kampagnen“ zeigt sie
 });
 
+/** Viele Kampagnen: `others` beendete, dazu die laufende Kampagne der Test-Leads ganz am Ende (Seiten zu je 100). */
+const manyCampaigns = (others: number): Parameters<typeof mockAirtable>[1] => (data) => {
+  const running = data[TABLES.campaigns][0][0];
+  const rows = Array.from({ length: others }, (_, i) => ({
+    id: `recTESTALT${String(i).padStart(7, '0')}`,
+    fields: { Kampagne: `TEST Alte Kampagne ${i}`, 'Kampagnen-ID': `TEST_ALT_${String(i).padStart(4, '0')}`, Status: 'Beendet' },
+  }));
+  const all = [...rows, running];
+  data[TABLES.campaigns] = Array.from({ length: Math.ceil(all.length / 100) }, (_, page) => all.slice(page * 100, page * 100 + 100));
+};
+
+test('Kampagnen über der Seitengrenze: die laufende Kampagne fehlt nie, die Kürzung wird gemeldet', async () => {
+  // 350 beendete Kampagnen, die laufende steht auf der vierten Seite; gelesen werden höchstens drei.
+  const t = setup({}, manyCampaigns(350));
+  const body = await t.body('/api/summary');
+  const kampagnen = t.airtable.calls.filter((c) => c.table === TABLES.campaigns);
+  assert.deepEqual(kampagnen.map((c) => c.body.filterByFormula ?? ''), ['', '', '', "OR({Status}='Aktiv', {Status}='Test')"]);
+  assert.ok(kampagnen.every((c) => JSON.stringify(c.body.sort) === JSON.stringify([{ field: 'Kampagnen-ID', direction: 'asc' }])));
+  assert.deepEqual(body.truncated, ['Kampagnen']);
+  assert.equal(body.queue.dialableNow, 1); // der Lead der laufenden Kampagne bleibt wählbar
+
+  const page = await t.body('/api/campaigns');
+  assert.equal(page.campaigns.length, 301);
+  assert.equal(page.campaigns.filter((c: any) => c.key === 'TEST_K1' && c.phase === 'running').length, 1);
+  assert.ok(page.truncated.includes('Kampagnen'));
+});
+
+test('Kampagnen unter der Seitengrenze: weiter blättern, keine zweite Abfrage, nichts gekürzt', async () => {
+  const t = setup({}, manyCampaigns(150));
+  const body = await t.body('/api/summary');
+  const kampagnen = t.airtable.calls.filter((c) => c.table === TABLES.campaigns);
+  assert.deepEqual(kampagnen.map((c) => c.body.filterByFormula ?? ''), ['', '']);
+  assert.deepEqual(body.truncated, []);
+  assert.equal(body.queue.dialableNow, 1);
+  assert.equal((await t.body('/api/campaigns')).campaigns.length, 151);
+});
+
+test('zwei Abrufe zur selben Zeit: der gemeldete Fehler gehört zur längsten laufenden Pause', async () => {
+  const t = setup();
+  await t.get('/api/summary'); // Grundstand liegt vor; danach lesen die Seiten nur ihre Zusatztabellen
+  let release = (): void => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  t.use((async (input: RequestInfo | URL) => {
+    const table = new URL(String(input)).pathname.split('/')[3];
+    if (table === TABLES.runs) {
+      await gate; // Scraping wartet, bis die Seite „Kampagnen“ gescheitert ist
+      return new Response(JSON.stringify({ error: { type: 'SERVER_ERROR' } }), { status: 500 });
+    }
+    return new Response(JSON.stringify({ error: { type: 'RATE_LIMIT' } }), { status: 429 });
+  }) as typeof fetch);
+
+  const scraping = t.get('/api/scraping'); // unterwegs, noch ohne Antwort
+  assert.deepEqual(((await (await t.get('/api/campaigns')).json()) as any).source, { ok: false, stale: false, code: 'rate_limit', status: 429 });
+  release();
+  assert.equal(((await (await scraping).json()) as any).source.code, 'error'); // der eigene Fehler dieses Abrufs: 15 Sekunden
+  t.advance(20); // die Pause nach dem 500 wäre vorbei, die nach dem 429 läuft noch 15 Sekunden
+  for (const path of ['/api/campaigns', '/api/scraping']) {
+    assert.deepEqual(((await (await t.get(path)).json()) as any).source, { ok: false, stale: false, code: 'rate_limit', status: 429 }, path);
+  }
+});
+
 test('Leads: Suche, Status und Kampagne aus dem Grundstand, ohne weitere Anfrage und ohne Formel aus der Eingabe', async () => {
   const t = setup();
   const all = await t.body('/api/leads');
@@ -131,6 +193,16 @@ test('Historie eines Leads: Eckdaten der Anrufe, Angebote und Zahlungen', async 
   assert.deepEqual(body.calls.map((c: any) => [c.outcome, c.type, c.durationSec, c.agent]), [['offer_promised', 'erstgespraech', 184, 'stepsales-gemini']]);
   assert.deepEqual(body.offers.map((o: any) => [o.status, o.finalPrice]), [['sent', 790]]);
   assert.deepEqual(body.payments.map((p: any) => [p.status, p.expected]), [['pending', 790]]);
+});
+
+test('Historie eines Leads folgt dem Filter: Lead außerhalb des Filters 404 ohne Abfrage der Anrufe', async () => {
+  const t = setup();
+  // Alle Leads des Nachbaus sind Testdaten.
+  assert.equal((await t.get(`${LEAD_PATH}&scope=real`)).status, 404);
+  assert.deepEqual(t.tables(), BASE);
+  const inTest = await t.body(`${LEAD_PATH}&scope=test`);
+  assert.deepEqual([inTest.page, inTest.scope, inTest.calls.length, inTest.offers.length, inTest.payments.length], ['lead', 'test', 1, 1, 1]);
+  assert.equal((await t.body(`${LEAD_PATH}&scope=unsinn`)).scope, 'all');
 });
 
 test('Historie eines Leads: ungültige ID 400, unbekannter Lead 404 ohne Abfrage der Anrufe', async () => {
@@ -166,7 +238,7 @@ test('Fehler und Alerts: offene Einträge aus dem Grundstand, erledigte der letz
   assert.equal(t.airtable.calls[BASE.length - 2].body.filterByFormula, 'NOT({Erledigt})');
   assert.equal(t.airtable.calls[BASE.length].body.filterByFormula, "AND({Erledigt}, IS_AFTER({Zeit}, DATEADD(NOW(), -7, 'days')))");
   assert.equal(body.page, 'alerts');
-  assert.deepEqual(body.open, { critical: 0, error: 1, warn: 0, info: 0 });
+  assert.deepEqual(body.open, { critical: 0, error: 1, warn: 0, info: 0, other: 0 });
   assert.deepEqual([body.alertPending, body.alertSent, body.openCount, body.resolvedCount], [1, 0, 1, 1]);
   assert.deepEqual(body.resolved.map((e: any) => [e.short, e.level, e.alertSent]), [['TEST erledigter Fehler', 'critical', true]]);
 });
