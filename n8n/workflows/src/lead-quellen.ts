@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.9';
+const LEAD_CORE_VERSION = '2026-12-10.10';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -509,7 +509,10 @@ function applyReviewDecision(elig, existing) {
   if (decision === 'abgelehnt') {
     out.status = 'blocked';
     // The review reasons stay listed: a later approval covers what is shown at the click (Graphify, PR #293).
-    out.reasons = elig.status === 'eligible' ? ['review_rejected'] : ['review_rejected'].concat(elig.reasons);
+    // The marker stands only when the rejection alone blocks; the Airtable automation
+    // "Prüfung: Freigabe nach Ablehnung" relies on that and must never lift a hard block.
+    if (elig.status === 'needs_review') out.reasons = ['review_rejected'].concat(elig.reasons);
+    else if (elig.status === 'eligible') out.reasons = ['review_rejected'];
     out.legal_basis = '';
     return out;
   }
@@ -1163,7 +1166,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.9';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.10';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,

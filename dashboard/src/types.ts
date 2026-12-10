@@ -32,6 +32,8 @@ export interface Lead {
   eligibilityReasons: string[];
   /** Leads.Geprüft am: letzter Lauf von „Leads aus Firmen“ für diesen Lead. */
   checkedAt: string | null;
+  /** Leads.Prüfung Entscheidung: '' | freigegeben | abgelehnt (#288). */
+  reviewDecision: string;
 }
 
 /** Kampagne, soweit der Dispatcher sie zum Wählen prüft (#212). */

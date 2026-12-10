@@ -191,3 +191,12 @@ def test_approved_then_rejected_then_approved_again_between_two_runs() -> None:
     row = update(approved(**{"Eligibility Gründe": "review_approved: " + SIZE}))
     assert row["Eligibility Status"] == "eligible"
     assert row["Prüfung Gründe"] == SIZE
+
+
+def test_rejection_marker_only_when_nothing_else_blocks() -> None:
+    # Die Automation "Freigabe nach Ablehnung" verlässt sich darauf: review_rejected steht nur da,
+    # wenn allein die Ablehnung sperrt. Bei einer harten Sperre bleibt es bei deren Gründen.
+    row = update(lead(**{"Prüfung Entscheidung": "abgelehnt", "DNC": True}))
+    assert row["Eligibility Status"] == "blocked"
+    reasons = row["Eligibility Gründe"].split("\n")
+    assert "dnc" in reasons and "review_rejected" not in reasons

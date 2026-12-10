@@ -239,8 +239,10 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
     .sort((a, b) => (time(b.lastAttempt) || 0) - (time(a.lastAttempt) || 0));
 
   // #288: Leads, die auf die Entscheidung eines Menschen warten. Neueste Prüfung zuerst.
+  // Abgelehnte fallen sofort heraus: die Automation schaltet nur Wählbar aus, blocked setzt lead-core
+  // erst beim nächsten Lauf. Ein freigegebener Lead, der noch needs_review trägt, bleibt sichtbar.
   const inReviewAll = leads
-    .filter((l) => l.eligibility === 'needs_review' && !SETTLED_STATUS.has(l.status))
+    .filter((l) => l.eligibility === 'needs_review' && l.reviewDecision !== 'abgelehnt' && !SETTLED_STATUS.has(l.status))
     .sort((a, b) => (time(b.checkedAt) || 0) - (time(a.checkedAt) || 0));
 
   // Anrufe: heute und die letzten 7 Kalendertage in der Zeitzone aus Config.

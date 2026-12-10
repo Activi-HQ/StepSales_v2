@@ -45,6 +45,7 @@ const lead = (over: Partial<Lead> = {}): Lead => ({
   campaign: 'recTESTKAMPAGNE1',
   eligibilityReasons: [],
   checkedAt: null,
+  reviewDecision: '',
   ...over,
 });
 const call = (over: Partial<Call> = {}): Call => ({ id: `recTESTCALL${++seq}`, start: iso(-30), outcome: 'no_answer', agent: 'stepsales-gemini', test: false, ...over });
@@ -390,4 +391,20 @@ test('Leads in Prüfung: Testdaten folgen dem gewählten Bereich', () => {
   assert.equal(buildSummary(raw({ leads }), NOW, 'real').inReview.count, 1);
   assert.equal(buildSummary(raw({ leads }), NOW, 'test').inReview.count, 1);
   assert.equal(buildSummary(raw({ leads }), NOW, 'all').inReview.count, 2);
+});
+
+test('Leads in Prüfung: ein abgelehnter Lead zählt nicht mehr, ein freigegebener ohne neuen Status schon', () => {
+  // Abgelehnt: die Automation schaltet nur Wählbar aus; blocked setzt lead-core erst beim nächsten Lauf.
+  const s = buildSummary(
+    raw({
+      leads: [
+        lead({ firma: 'TEST Abgelehnt GmbH', eligibility: 'needs_review', reviewDecision: 'abgelehnt' }),
+        lead({ firma: 'TEST Haengt GmbH', eligibility: 'needs_review', reviewDecision: 'freigegeben' }),
+        lead({ firma: 'TEST Offen GmbH', eligibility: 'needs_review' }),
+      ],
+    }),
+    NOW,
+    'all',
+  );
+  assert.deepEqual(s.inReview.items.map((i) => i.firma).sort(), ['TEST Haengt GmbH', 'TEST Offen GmbH']);
 });

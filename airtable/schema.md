@@ -155,12 +155,22 @@ Angelegt am 2026-12-10 zwischen 15:03 und 15:05 Uhr (Europe/Sarajevo) nach der F
 
 Regeln:
 
-30. **Freigeben** setzt in einem Klick `Prüfung Entscheidung` = `freigegeben`, `Eligibility Status` = `eligible` und `Wählbar` = an (ADR-0029 Punkt 6). Alle anderen Sperren aus Regel 2 und der Kill-Switch gelten weiter. **Ablehnen** setzt `Prüfung Entscheidung` = `abgelehnt`, `Eligibility Status` = `blocked` und `Wählbar` = aus.
-31. **`lead-core` beachtet die Entscheidung** (`applyReviewDecision`, ab `2026-12-10.9`): Eine Freigabe hebt `needs_review` nur für die Gründe auf, die beim Klick in `Eligibility Gründe` standen. Sie werden in `Prüfung Gründe` festgehalten. Kommt ein Grund dazu, den die Freigabe nicht abdeckt, geht der Lead zurück auf `needs_review` und `Prüfung Entscheidung` wird geleert, damit ein neuer Klick zählt. `blocked` und DNC hebt eine Freigabe nie auf. `abgelehnt` hält den Lead auf `blocked` (Grund `review_rejected`), solange der Wert steht.
+30. **Freigeben** heißt: ein Mensch setzt `Prüfung Entscheidung` = `freigegeben`. Eine Automation in Airtable setzt daraufhin `Eligibility Status` = `eligible` und `Wählbar` = an (ADR-0029 Punkt 6; Weg A, Entscheidung von Denis am 2026-12-10, 16:21 Uhr). Alle anderen Sperren aus Regel 2 und der Kill-Switch gelten weiter. **Ablehnen** heißt: `Prüfung Entscheidung` = `abgelehnt`; die Automation setzt `Wählbar` = aus, `blocked` setzt `lead-core` beim nächsten Lauf.
+31. **`lead-core` beachtet die Entscheidung** (`applyReviewDecision`, ab `2026-12-10.10`): Eine Freigabe hebt `needs_review` nur für die Gründe auf, die beim Klick in `Eligibility Gründe` standen. Sie werden in `Prüfung Gründe` festgehalten. Kommt ein Grund dazu, den die Freigabe nicht abdeckt, geht der Lead zurück auf `needs_review` und `Prüfung Entscheidung` wird geleert, damit ein neuer Klick zählt. `blocked` und DNC hebt eine Freigabe nie auf. `abgelehnt` hält den Lead auf `blocked` (Grund `review_rejected`), solange der Wert steht.
 32. **Frisch oder alt:** Eine Entscheidung gilt als frisch, wenn `Prüfung am` nach `Geprüft am` liegt. `Prüfung am` darf deshalb nicht durch ein Feld ersetzt werden, das jemand von Hand pflegt.
-33. `lead-core` setzt `Wählbar` weiterhin nie. Solange die Fassung in n8n älter ist als `2026-12-10.9`, überschreibt ein Lauf von „Leads aus Firmen“ eine Freigabe wieder mit `needs_review`; `Wählbar` bleibt dann an, der Dispatcher wählt den Lead aber nicht (er verlangt `eligible`).
+33. `lead-core` setzt `Wählbar` weiterhin nie. Solange die Fassung in n8n älter ist als `2026-12-10.10`, überschreibt ein Lauf von „Leads aus Firmen“ eine Freigabe wieder mit `needs_review`; `Wählbar` bleibt dann an, der Dispatcher wählt den Lead aber nicht (er verlangt `eligible`).
 
-Annahmen von Claude, nicht einzeln entschieden: Namen und Typen der fünf Felder; das fünfte Feld `Prüfung Gründe` (im Ticket standen vier); dass „Ablehnen“ `Wählbar` ausschaltet.
+Automationen in Airtable (angelegt am 2026-12-10, 16:25 bis 16:30 Uhr, als Entwurf; **ausgeschaltet**, bis Denis sie in Airtable einschaltet):
+
+| Automation | ID | Wenn | Dann |
+| --- | --- | --- | --- |
+| StepSales – Prüfung: Freigabe | `wflvIG3GWI3jLuswv` | `Prüfung Entscheidung` = `freigegeben` und `Eligibility Status` = `needs_review` und `DNC` aus | `Eligibility Status` = `eligible`, `Wählbar` = an |
+| StepSales – Prüfung: Freigabe nach Ablehnung | `wflmEIM6tEJACNGeQ` | `Prüfung Entscheidung` = `freigegeben` und `Eligibility Status` = `blocked` und `Eligibility Gründe` enthält `review_rejected` und `DNC` aus | wie oben |
+| StepSales – Prüfung: Ablehnung | `wfl606WX5myR3C5pj` | `Prüfung Entscheidung` = `abgelehnt` | `Wählbar` = aus |
+
+`review_rejected` schreibt `lead-core` nur, wenn allein die Ablehnung sperrt. Darauf verlässt sich die zweite Automation: Eine harte Sperre hebt sie nie auf. Die Automationen fragen nicht nach; die Nachfrage aus ADR-0029 gibt es erst bei den Knöpfen im Dashboard. Nicht live getestet.
+
+Annahmen von Claude, nicht einzeln entschieden: Namen und Typen der fünf Felder; drei Automationen statt einer (der Filter kennt keine verschachtelten Bedingungen); das fünfte Feld `Prüfung Gründe` (im Ticket standen vier); dass „Ablehnen“ `Wählbar` ausschaltet.
 
 ## Rechnungsanschrift am Lead (ADR-0025, Issues #144, #145)
 
@@ -206,7 +216,7 @@ Regeln:
     | --- | --- |
     | Config | `Schlüssel`, `Wert` |
     | Pakete | `Aktiv`, `Platzhalter` |
-    | Leads | `Firma`, `Status`, `Nächster Schritt`, `Rückruf am`, `Wählbar`, `DNC`, `Telefon` (nur „vorhanden“), `Eligibility Status`, `Eligibility Gründe`, `Geprüft am` (beide seit #288), `Versuche`, `Letzter Versuch`, `Nächster Versuch`, `Reserviert bis`, `Slot`, `Fehlernotiz`, `Testdaten` |
+    | Leads | `Firma`, `Status`, `Nächster Schritt`, `Rückruf am`, `Wählbar`, `DNC`, `Telefon` (nur „vorhanden“), `Eligibility Status`, `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung` (alle drei seit #288), `Versuche`, `Letzter Versuch`, `Nächster Versuch`, `Reserviert bis`, `Slot`, `Fehlernotiz`, `Testdaten` |
     | Anrufe | `Start`, `Ergebnis`, `Agent`, `Testdaten` |
     | Angebote | `Status`, `Endpreis`, `Gültig bis`, `Testdaten` |
     | Zahlungen | `Status`, `Betrag erwartet`, `Betrag erhalten`, `Testdaten` |
