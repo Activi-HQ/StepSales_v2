@@ -119,7 +119,7 @@ globalThis.STEPSALES_I18N = {
     'inreview.empty': 'Kein Lead wartet auf eine Prüfung.',
     'inreview.reason.company_match_needs_review': 'Firma nicht sicher zugeordnet',
     'inreview.reason.large_legal_form_unknown_size': 'AG, SE oder KGaA ohne bekannte Größe',
-    'inreview.reason.size_in_ad_text_above_max': 'Anzeige nennt mehr als 249 Mitarbeitende',
+    'inreview.reason.size_in_ad_text_above_max': 'Anzeige nennt mehr Mitarbeitende, als die Lead-Regel erlaubt',
     'inreview.reason.multiple_existing_leads': 'Mehrere bestehende Leads passen',
 
     'offers.title': 'Angebote',
@@ -357,7 +357,7 @@ globalThis.STEPSALES_I18N = {
     'inreview.empty': 'No lead is waiting for a review.',
     'inreview.reason.company_match_needs_review': 'Company not matched with certainty',
     'inreview.reason.large_legal_form_unknown_size': 'AG, SE or KGaA without a known size',
-    'inreview.reason.size_in_ad_text_above_max': 'Ad states more than 249 employees',
+    'inreview.reason.size_in_ad_text_above_max': 'Ad states more employees than the lead rule allows',
     'inreview.reason.multiple_existing_leads': 'Several existing leads match',
 
     'offers.title': 'Offers',
@@ -596,7 +596,7 @@ globalThis.STEPSALES_I18N = {
     'inreview.empty': 'Nijedan lead ne čeka na provjeru.',
     'inreview.reason.company_match_needs_review': 'Firma nije sigurno prepoznata',
     'inreview.reason.large_legal_form_unknown_size': 'AG, SE ili KGaA bez poznate veličine',
-    'inreview.reason.size_in_ad_text_above_max': 'Oglas navodi više od 249 zaposlenih',
+    'inreview.reason.size_in_ad_text_above_max': 'Oglas navodi više zaposlenih nego što pravilo dozvoljava',
     'inreview.reason.multiple_existing_leads': 'Odgovara više postojećih leadova',
 
     'offers.title': 'Ponude',

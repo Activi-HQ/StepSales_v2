@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.8';
+const LEAD_CORE_VERSION = '2026-12-10.9';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -510,14 +510,20 @@ function applyReviewDecision(elig, existing) {
   const decision = cleanText(ex['Prüfung Entscheidung']);
   if (decision === 'abgelehnt') {
     out.status = 'blocked';
-    out.reasons = elig.status === 'blocked' ? elig.reasons.concat('review_rejected') : ['review_rejected'];
+    // The review reasons stay listed: a later approval covers what is shown at the click (Graphify, PR #293).
+    out.reasons = elig.status === 'eligible' ? ['review_rejected'] : ['review_rejected'].concat(elig.reasons);
     out.legal_basis = '';
     return out;
   }
   if (decision !== 'freigegeben' || elig.status !== 'needs_review') return out;
   const lines = (v) => String(v == null ? '' : v).split('\\n').map(cleanText).filter(Boolean);
   const recorded = lines(ex['Prüfung Gründe']);
-  const shown = lines(ex['Eligibility Gründe']).filter((r) => !r.startsWith('review_'));
+  // 'review_approved: a, b' (written below) lists the reasons of an earlier approval; other review_ lines are markers.
+  const shown = [];
+  for (const line of lines(ex['Eligibility Gründe'])) {
+    if (line.startsWith('review_approved:')) shown.push(...line.slice('review_approved:'.length).split(',').map(cleanText).filter(Boolean));
+    else if (!line.startsWith('review_')) shown.push(line);
+  }
   const decidedAt = Date.parse(ex['Prüfung am'] || '');
   const checkedAt = Date.parse(ex['Geprüft am'] || '');
   const fresh = Number.isFinite(decidedAt) && (!Number.isFinite(checkedAt) || decidedAt > checkedAt);

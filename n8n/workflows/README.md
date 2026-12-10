@@ -737,11 +737,11 @@ Annahme, nicht entschieden: `needs_review` statt Ausschluss. Bekannte Grenze: `c
 
 ## Quelltext weiter als n8n: Entscheidung der Prüfung (2026-12-10, #288)
 
-**Nur Quelltext. In n8n ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.8`, die Eligibility-Regeln auf `2026-12-10.4`. In Airtable sind fünf Felder an `Leads` angelegt (`airtable/schema.md`, Abschnitt „Leads in der Prüfung“). Die Übernahme nach n8n braucht ein eigenes „bestätige“.
+**Nur Quelltext. In n8n ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.9`, die Eligibility-Regeln auf `2026-12-10.4`. In Airtable sind fünf Felder an `Leads` angelegt (`airtable/schema.md`, Abschnitt „Leads in der Prüfung“). Die Übernahme nach n8n braucht ein eigenes „bestätige“.
 
 Was neu ist:
 
-- `applyReviewDecision(elig, lead)`: beachtet `Leads.Prüfung Entscheidung`. `freigegeben` hebt `needs_review` für die Gründe auf, die beim Klick in `Eligibility Gründe` standen, und hält sie in `Prüfung Gründe` fest. Ein neuer Grund bringt den Lead zurück in die Prüfung und leert die Entscheidung. `abgelehnt` hält den Lead auf `blocked` (Grund `review_rejected`). `blocked` und DNC hebt eine Freigabe nie auf.
+- `applyReviewDecision(elig, lead)`: beachtet `Leads.Prüfung Entscheidung`. `freigegeben` hebt `needs_review` für die Gründe auf, die beim Klick in `Eligibility Gründe` standen, und hält sie in `Prüfung Gründe` fest. Ein neuer Grund bringt den Lead zurück in die Prüfung und leert die Entscheidung. `abgelehnt` hält den Lead auf `blocked` (Grund `review_rejected`); die Prüfgründe bleiben darunter stehen, damit eine spätere Freigabe weiß, was sie abdeckt. `blocked` und DNC hebt eine Freigabe nie auf.
 - `buildLeadRows` ruft die Regel für bestehende Leads auf und schreibt bei Bedarf `Prüfung Gründe` oder leert `Prüfung Entscheidung`. `Wählbar` fasst es weiterhin nicht an.
 - „Leads lesen“ in „Leads aus Firmen“ liest zusätzlich `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung`, `Prüfung am` und `Prüfung Gründe` (Vorlage `templates/leads-aus-firmen.template.ts`). Fehlt eines davon in der Feldliste, wirkt die Regel nicht.
 - Ein freigegebener Lead trägt in `Eligibility Gründe` den Text `review_approved: <Gründe>`.

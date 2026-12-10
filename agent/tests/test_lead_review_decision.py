@@ -149,7 +149,8 @@ def test_rejected_lead_stays_blocked() -> None:
     rejected = lead(**{"Prüfung Entscheidung": "abgelehnt", "Prüfung am": AFTER_LAST_RUN})
     row = update(rejected)
     assert row["Eligibility Status"] == "blocked"
-    assert row["Eligibility Gründe"] == "review_rejected"
+    # die Prüfgründe bleiben sichtbar, damit eine spätere Freigabe weiß, was sie abdeckt
+    assert row["Eligibility Gründe"] == "review_rejected\n" + SIZE
     assert row["Rechtsgrundlage"] is None
     # auch wenn die Regeln den Lead inzwischen durchlassen würden
     row = update(rejected, ad=SMALL_AD)
@@ -167,3 +168,26 @@ def test_approval_is_idle_when_the_rules_pass_anyway() -> None:
 def test_the_lead_builder_never_sets_the_dial_switch_on_existing_leads() -> None:
     for existing in (lead(), approved(), lead(**{"Prüfung Entscheidung": "abgelehnt"})):
         assert "Wählbar" not in update(existing)
+
+
+def test_rejected_then_approved_counts_on_the_first_run_after_the_click() -> None:
+    # Graphify, PR #293: nach einer Ablehnung stand nur review_rejected in den Gründen.
+    after_rejection = update(lead(**{"Prüfung Entscheidung": "abgelehnt"}))
+    row = update(
+        approved(
+            **{
+                "Eligibility Status": after_rejection["Eligibility Status"],
+                "Eligibility Gründe": after_rejection["Eligibility Gründe"],
+            }
+        )
+    )
+    assert row["Eligibility Status"] == "eligible"
+    assert row["Prüfung Gründe"] == SIZE
+    assert "Prüfung Entscheidung" not in row
+
+
+def test_approved_then_rejected_then_approved_again_between_two_runs() -> None:
+    # Beim Klick stand der Text der alten Freigabe da.
+    row = update(approved(**{"Eligibility Gründe": "review_approved: " + SIZE}))
+    assert row["Eligibility Status"] == "eligible"
+    assert row["Prüfung Gründe"] == SIZE
