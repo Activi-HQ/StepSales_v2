@@ -20,7 +20,7 @@ from livekit.agents import RunContext, function_tool
 from livekit.agents.llm import ToolError
 
 from .call_context import CallContext, LeadInfo, ad_text, ad_url
-from .campaign import CampaignError, call_labels, parse_campaign
+from .campaign import Campaign, CampaignError, call_labels, parse_campaign
 from .n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
 from .prompts import campaign_block, inbound_campaign_lines
 from .sales_agent import UNAVAILABLE_MESSAGE, CallState, SalesAgent
@@ -120,18 +120,24 @@ def inbound_strategy_block(strategy_id: str, dnc: bool) -> str:
     return "\n".join(lines)
 
 
-def inbound_campaign_block(raw: Any, lead_id: str) -> str | None:
+def inbound_campaign(raw: Any, lead_id: str) -> Campaign | None:
+    """Geprüfte Kampagne eines zugeordneten Inbound-Anrufers oder None (fehlt, ungültig)."""
+    if raw is None:
+        return None
+    try:
+        return parse_campaign(raw)
+    except CampaignError as exc:
+        logger.warning("inbound campaign invalid", extra={"lead_id": lead_id, "error": str(exc)})
+        return None
+
+
+def inbound_campaign_block(c: Campaign | None, lead_id: str) -> str | None:
     """Kampagnen-Block für einen zugeordneten Inbound-Anrufer (#214).
 
     n8n schickt die Kampagne nur, wenn sie läuft und einen gültigen Leitfaden hat. Fehlt sie oder
     ist sie ungültig, bleibt die Agentin im neutralen Inbound-Ablauf (kein Abbruch: der Kunde
     hat selbst angerufen)."""
-    if raw is None:
-        return None
-    try:
-        c = parse_campaign(raw)
-    except CampaignError as exc:
-        logger.warning("inbound campaign invalid", extra={"lead_id": lead_id, "error": str(exc)})
+    if c is None:
         return None
     strategie, version = call_labels(c)
     logger.info(
@@ -237,7 +243,11 @@ class InboundAgent(SalesAgent):
         sid = strategy_id or inbound_strategy_id(status, known=True)
         logger.info("inbound lead linked", extra={"lead_id": lead_id, "strategy_id": sid})
         block = inbound_strategy_block(sid, dnc)
-        extra = None if dnc else inbound_campaign_block(campaign, lead_id)
+        c = None if dnc else inbound_campaign(campaign, lead_id)
+        if c is not None:
+            # Code-Zustand für den Session Tag am Ende (#327); nur die geprüfte ID
+            self._state.campaign_id = c.id
+        extra = inbound_campaign_block(c, lead_id)
         return f"{block}\n\n{extra}" if extra else block
 
     async def _inbound_call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
