@@ -198,6 +198,9 @@ Regeln:
     | Aktionen (seit #222) | `Aktion`, `Kampagne`, `Aktiv`, `Prozent`, `Art`, `Gilt für`, `Gültig von`, `Gültig bis` |
     | Lead-Regeln (seit #222) | `Regel`, `Kampagne`, `Aktiv`, `Scraping aktiv`, `Lieferant`, `Quellen`, `Anzeige Alter von Tage`, `Anzeige Alter bis Tage`, `Limit Anzeigen je Lauf`, `Kostendeckel USD je Lauf`, `Kostendeckel USD je Monat`, `Zeitplan` |
     | Quell-Läufe (seit #222) | `Quelle`, `Provider`, `Status`, `Gestartet`, `Beendet`, `Anzeigen gelesen`, `Anzeigen gültig`, `Anzeigen vorhanden`, `Kosten USD`, `Kostendeckel USD`, `Credits geplant`, `Credits umgelegt`, `Credits verbraucht`, `Topf`, `Kampagne`, `Fehler`, `Testdaten` |
+    | Berufsgruppen-Berichte (seit #284, Seite „Berufsgruppen“) | `Bericht`, `Erstellt am`, `Datenstand Indeed`, `Indeed veraltet`, `Kurzfassung`, `TheirStack-Credits` |
+    | Suchbegriff-Vorschläge (seit #284) | `Begriff`, `Art`, `Lead-Regel`, `Berufsgruppe`, `Begründung`, `Kennzahlen`, `Datenstand`, `Status`, `Verfällt am`, `Entschieden am`, `Umgesetzt am`. Nicht gelesen: `Entschieden von`, `Notiz` |
+    | Lead-Regeln, zusätzlich seit #284 | `Suchbegriffe` |
 
     Die Zeilen mit „zusätzlich“ ergänzen die Zeile derselben Tabelle weiter oben. `dashboard/test/pages-worker.test.ts` prüft, dass jedes Feld, das das Dashboard liest oder in einer Formel nennt, in `schema.json` steht.
 

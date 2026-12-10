@@ -22,7 +22,7 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | Element | Bedeutung |
 | --- | --- |
 | Datenstand | Zeitpunkt der Zahlen. Das Dashboard liest Airtable höchstens einmal je Minute |
-| Navigation | Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts |
+| Navigation | Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; im Repo seit #284 zusätzlich Berufsgruppen (noch nicht deployt, nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel) |
 | Alle / Echtdaten / Testdaten | Filter nach dem Häkchen `Testdaten`. Gilt für alles außer den Leitungen |
 | Aktualisieren | Zahlen neu holen |
 | Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |

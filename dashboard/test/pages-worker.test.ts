@@ -8,7 +8,7 @@ import { handle, resetStateForTests } from '../src/index.ts';
 import { CONTENT_MARKERS, makeEnv, makeKeys, mockAirtable, SECRET_MARKERS, type Keys } from './helpers.ts';
 
 const START = new Date('2026-12-01T09:00:00.000Z');
-const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts'];
+const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts', '/api/jobgroups'];
 const LEAD_PATH = '/api/lead?id=recTESTLEAD000001';
 // Config, Pakete, Leads (2 Seiten), Anrufe, Angebote, Zahlungen, Fehler-Log, Kampagnen: der Grundstand der Übersicht.
 const BASE = [TABLES.config, TABLES.packages, TABLES.leads, TABLES.leads, TABLES.calls, TABLES.offers, TABLES.payments, TABLES.errors, TABLES.campaigns];
@@ -388,6 +388,48 @@ test('Scraping: Quell-Läufe und Lead-Regeln', async () => {
   assert.equal((await t.body('/api/scraping?scope=real')).runCount, 0);
 });
 
+test('Berufsgruppen: Berichte, Vorschläge und Suchbegriffe je Regel, drei Anfragen, nur Anzeige', async () => {
+  const t = setup();
+  const body = await t.body('/api/jobgroups');
+  assert.deepEqual(t.tables(), [...BASE, TABLES.reports, TABLES.proposals, TABLES.rules]);
+  const [reports, proposals, rules] = t.airtable.calls.slice(BASE.length);
+  assert.deepEqual(reports.body.sort, [{ field: 'Erstellt am', direction: 'desc' }]);
+  // Wer entschieden hat, die Notiz und die Kennzahlen je Sektor werden nicht einmal gelesen.
+  for (const call of [reports, proposals, rules]) {
+    for (const field of ['Entschieden von', 'Notiz', 'Kennzahlen je Sektor']) assert.ok(!(call.body.fields as string[]).includes(field), field);
+    assert.equal(call.method, 'POST'); // listRecords: lesen
+    assert.equal(call.body.filterByFormula, undefined);
+  }
+  assert.equal(body.page, 'jobgroups');
+  assert.deepEqual([body.report.name, body.report.dataDate, body.report.stale, body.report.credits, body.reportCount], ['TEST Bericht 2026-12', '2026-11-28', false, 12, 2]);
+  assert.equal(body.report.summary, 'TEST Kurzfassung\nzweite Zeile');
+  assert.deepEqual(body.counts, { vorgeschlagen: 2, angenommen: 0, abgelehnt: 1, verfallen: 0, umgesetzt: 1, other: 0 });
+  // Offene: der früher verfallende zuerst; am 2026-12-01 ist der vom 15.11. abgelaufen.
+  assert.deepEqual(body.open.map((p: any) => [p.term, p.kind, p.ruleName, p.campaignName, p.expires, p.expired]), [
+    ['TEST Vorschlag Alt', 'streichen', 'TEST Regel', 'TEST Kampagne Eins', '2026-11-15', true],
+    ['TEST Vorschlag Dachdecker', 'aufnehmen', 'TEST Regel', 'TEST Kampagne Eins', '2026-12-31', false],
+  ]);
+  assert.deepEqual(body.history.map((p: any) => [p.term, p.status, p.ruleName]), [['TEST Vorschlag Abgelehnt', 'abgelehnt', ''], ['TEST Vorschlag Umgesetzt', 'umgesetzt', 'TEST Regel']]);
+  assert.deepEqual(body.rules, [{ id: 'recTESTREGEL0001', name: 'TEST Regel', campaignName: 'TEST Kampagne Eins', terms: ['TEST Suchbegriff'], termCount: 1, fromRepo: false }]);
+  assert.deepEqual([body.airtable.tables.proposals, body.airtable.tables.reports], [TABLES.proposals, TABLES.reports]);
+  // Die Tabellen haben kein Feld „Testdaten“: Der Filter ändert die Seite nicht.
+  assert.equal((await t.body('/api/jobgroups?scope=real')).openCount, 2);
+  // Zwischenspeicher: innerhalb von 60 Sekunden keine weitere Anfrage.
+  assert.equal(t.tables().length, BASE.length + 3);
+});
+
+test('Berufsgruppen ohne Bericht und ohne Vorschläge: klarer Leerzustand statt Fehler', async () => {
+  const t = setup({}, (data) => {
+    data[TABLES.reports] = [[]];
+    data[TABLES.proposals] = [[]];
+    data[TABLES.rules][0][0].fields.Suchbegriffe = '';
+  });
+  const body = await t.body('/api/jobgroups');
+  assert.equal(body.source.ok, true);
+  assert.deepEqual([body.report, body.reportCount, body.openCount, body.historyCount, body.open, body.history], [null, 0, 0, 0, [], []]);
+  assert.deepEqual(body.rules.map((r: any) => [r.terms, r.termCount, r.fromRepo]), [[[], 0, true]]);
+});
+
 test('Fehler und Alerts: offene Einträge aus dem Grundstand, erledigte der letzten 7 Tage eigens gelesen', async () => {
   const t = setup();
   const body = await t.body('/api/alerts');
@@ -404,7 +446,11 @@ test('keine Seite gibt Telefonnummern, E-Mail-Adressen, Gesprächsinhalte oder C
   const t = setup();
   for (const path of [...PAGE_PATHS, LEAD_PATH, '/api/lead?id=recTESTLEAD000002']) {
     const text = await (await t.get(path)).text();
-    for (const marker of [...SECRET_MARKERS, ...CONTENT_MARKERS]) assert.ok(!text.includes(marker), `${path}: ${marker}`);
+    // Suchbegriffe zeigt nur die Seite „Berufsgruppen“ (#284, Entscheidung von Denis: Stufe 1 mit den aktiven Suchbegriffen je Lead-Regel).
+    const allowed = path === '/api/jobgroups' ? ['TEST Suchbegriff'] : [];
+    for (const marker of [...SECRET_MARKERS, ...CONTENT_MARKERS]) {
+      if (!allowed.includes(marker)) assert.ok(!text.includes(marker), `${path}: ${marker}`);
+    }
     assert.ok(!text.includes('test-token-kein-echter'), path);
   }
 });

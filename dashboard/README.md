@@ -42,8 +42,11 @@ Die Navigation oben wechselt zwischen fünf Seiten. Die Adresse merkt sich die S
 | Leads | Suche nach Firma, Auswahl nach Status und Kampagne, höchstens 100 Zeilen. Ein Klick auf die Firma öffnet die Historie: Anrufe (Zeit, Art, Ergebnis, Dauer, Agent, Kampagne), Angebote, Zahlungen | `Leads`, `Anrufe`, `Angebote`, `Zahlungen`, `Kampagnen` | `/api/leads`, `/api/lead?id=…` |
 | Scraping | Läufe des Monats, Anzeigen gelesen und gültig, Kosten in US-Dollar bzw. Credits, je Quelle; Lead-Regeln mit Limit je Lauf und Kostendeckeln; die neuesten 50 Läufe | `Quell-Läufe`, `Lead-Regeln`, `Kampagnen` | `/api/scraping` |
 | Fehler und Alerts | offene Einträge nach Stufe, Quelle und Workflow; „Alert steht aus“ und „Alert gesendet“; erledigte Einträge der letzten 7 Tage | `Fehler-Log` | `/api/alerts` |
+| Berufsgruppen (#284, nur Anzeige) | letzter Monatsbericht (Datenstand, Kurzfassung, Hinweis bei veralteten Daten), offene Vorschläge zu den Suchbegriffen mit Regel, Kampagne, Kennzahlen, Begründung und Verfallsdatum, Verlauf (angenommen, abgelehnt, verfallen, umgesetzt), aktive Suchbegriffe je Lead-Regel. Der Begriff führt zur Zeile in Airtable; angenommen und abgelehnt wird dort | `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge`, `Lead-Regeln`, `Kampagnen` | `/api/jobgroups` |
 
-Nicht auf diesen Seiten: die Liste „Leads in Prüfung“ mit Freigabe (#288), die Schalter (#221), der Abschnitt „Berufsgruppen“ (#284).
+Nicht auf diesen Seiten: die Liste „Leads in Prüfung“ mit Freigabe (#288), die Schalter (#221).
+
+**Seite „Berufsgruppen“ (#284).** Drei Airtable-Anfragen, nur wenn die Seite offen ist, mit demselben Zwischenspeicher wie die anderen Seiten. Die drei Tabellen haben kein Feld `Testdaten`; der Filter Alle / Echtdaten / Testdaten ändert die Seite nicht. Lange Texte sind gekürzt (Kurzfassung 4.000 Zeichen, Begründung und Kennzahlen je 600, höchstens 200 Suchbegriffe je Regel). Die Seite schreibt nichts und hat keinen Knopf (ADR-0029: „Alles andere bleibt Anzeige“; Entscheidung von Denis vom 2026-12-10, 14:04 Uhr). Nicht gebaut: die Zahl der offenen Vorschläge auf der Übersicht. Sie bräuchte bei jedem Abruf der Übersicht eine weitere Airtable-Anfrage (#226); das entscheidet Denis in #284.
 
 Ein Lead, dessen Kampagne es nicht mehr gibt, zählt auf der Seite „Kampagnen“ und in der Auswahl „Ohne Kampagne“ der Seite „Leads“ gleich: als ohne Kampagne.
 

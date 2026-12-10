@@ -15,7 +15,9 @@ import {
   byScope, callStats, campaignRunsOn, countBy, DEFAULT_TZ, formatter, LEAD_STATUS_ORDER, localTime, OFFER_OPEN, STUCK_GRACE_SECONDS, time,
 } from './summary.ts';
 import type {
-  AlertsExtra, AlertsPage, Campaign, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, Lead, LeadDetail, LeadItem, LeadsPage, LeadsQuery, MoneyStats, Offer, PageBase, PageName, Payment, Raw, RunTotals, Scope, ScrapingExtra, ScrapingPage, SourceRun,
+  AlertsExtra, AlertsPage, Campaign, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, JobGroupsExtra, JobGroupsPage, Lead,
+  LeadDetail, LeadItem, LeadsPage, LeadsQuery, MoneyStats, Offer, PageBase, PageName, Payment, Proposal, ProposalRow, ProposalStatus, Raw, RunTotals,
+  Scope, ScrapingExtra, ScrapingPage, SourceRun,
 } from './types.ts';
 
 export const LEADS_LIMIT = 100;
@@ -23,6 +25,8 @@ export const RUNS_LIMIT = 50;
 export const ALERT_ITEMS_LIMIT = 100;
 export const RESOLVED_LIMIT = 50;
 export const WORKFLOWS_LIMIT = 10;
+export const PROPOSALS_LIMIT = 100;
+export const PROPOSAL_HISTORY_LIMIT = 50;
 export const QUERY_MAX_LENGTH = 80;
 /** Wert des Kampagnen-Filters für Leads ohne Kampagne. */
 export const NO_CAMPAIGN = 'none';
@@ -301,5 +305,58 @@ export function buildAlerts(raw: Raw, extra: AlertsExtra, now: Date, scope: Scop
     items: errors.slice(0, ALERT_ITEMS_LIMIT).map(withoutTest),
     resolvedCount: resolved.length,
     resolved: resolved.slice(0, RESOLVED_LIMIT).map(withoutTest),
+  };
+}
+
+// ---- Berufsgruppen (#284, ADR-0031): nur Anzeige ----
+
+const PROPOSAL_STATUSES: ProposalStatus[] = ['vorgeschlagen', 'angenommen', 'abgelehnt', 'verfallen', 'umgesetzt'];
+const isProposalStatus = (value: string): value is ProposalStatus => (PROPOSAL_STATUSES as string[]).includes(value);
+
+/**
+ * Letzter Monatsbericht, Vorschläge zu den Suchbegriffen und die Suchbegriffe je Lead-Regel. Die drei Tabellen
+ * kennen kein Feld „Testdaten“: Der Filter Echtdaten / Testdaten ändert an dieser Seite nichts.
+ * Wirksam ist nur, was in Lead-Regeln.Suchbegriffe steht (airtable/schema.md, Regel 29); die Seite schreibt nichts.
+ */
+export function buildJobGroups(raw: Raw, extra: JobGroupsExtra, now: Date, scope: Scope): JobGroupsPage {
+  const { date: day } = today(raw, now);
+  const campaigns = new Map(raw.campaigns.map((c) => [c.id, c.name || c.key]));
+  const rules = new Map(extra.rules.map((r) => [r.id, r]));
+  const row = ({ rule, ...p }: Proposal): ProposalRow => {
+    const found = rule ? rules.get(rule) : undefined;
+    return { ...p, ruleName: found?.name ?? '', campaignName: found?.campaign ? campaigns.get(found.campaign) ?? '' : '' };
+  };
+
+  const counts: JobGroupsPage['counts'] = { vorgeschlagen: 0, angenommen: 0, abgelehnt: 0, verfallen: 0, umgesetzt: 0, other: 0 };
+  for (const p of extra.proposals) counts[isProposalStatus(p.status) ? p.status : 'other'] += 1;
+
+  // Ein Vorschlag mit leerem oder unbekanntem Status verschwindet nicht: Er steht im Verlauf und zählt unter "other".
+  const open = extra.proposals.filter((p) => p.status === 'vorgeschlagen')
+    .sort((a, b) => (a.expires ?? '9999').localeCompare(b.expires ?? '9999') || a.term.localeCompare(b.term, 'de'));
+  // Letzte Änderung: umgesetzt oder entschieden; ein verfallener Vorschlag zählt ab seinem Verfallstag.
+  // „Verfällt am“ eines entschiedenen Vorschlags liegt oft in der Zukunft und sagt nichts über die Reihenfolge.
+  const lastChange = (p: Proposal): number =>
+    Math.max(time(p.implementedAt) || 0, time(p.decidedAt) || 0) || (p.status === 'verfallen' ? time(p.expires) || 0 : 0);
+  const history = extra.proposals.filter((p) => p.status !== 'vorgeschlagen')
+    .sort((a, b) => lastChange(b) - lastChange(a) || a.term.localeCompare(b.term, 'de'));
+  const reports = [...extra.reports].sort((a, b) => (time(b.createdAt) || 0) - (time(a.createdAt) || 0));
+
+  return {
+    ...base('jobgroups', raw, now, scope, extra),
+    page: 'jobgroups',
+    today: day,
+    report: reports[0] ?? null,
+    reportCount: reports.length,
+    counts,
+    open: open.slice(0, PROPOSALS_LIMIT).map((p) => ({ ...row(p), expired: !!p.expires && p.expires.slice(0, 10) < day })),
+    openCount: open.length,
+    history: history.slice(0, PROPOSAL_HISTORY_LIMIT).map(row),
+    historyCount: history.length,
+    rules: [...extra.rules]
+      .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+      .map((r) => ({
+        id: r.id, name: r.name, campaignName: r.campaign ? campaigns.get(r.campaign) ?? '' : '', terms: r.terms, termCount: r.terms.length,
+        fromRepo: r.terms.length === 0,
+      })),
   };
 }
