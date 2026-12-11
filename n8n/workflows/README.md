@@ -1045,6 +1045,7 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Grenzen**
 
+- Quell-Läufe von vor #217 (Schreiblauf vom 2026-12-10) zählen in `Credits verbraucht` nur die gelesenen Anzeigen, ohne die Zählungen; im Dezember 2026 fehlen dem Monatsstand dadurch 4 Credits (Zählungen jenes Laufs laut Abschnitt „Grundbestand geladen“).
 - Zählungen eines Laufs „nur zählen“ schreiben keinen Quell-Lauf; ihre Credits (höchstens 1 je Topf) fehlen in der Summe des Monats.
 - „Stopp“ heißt: `Scraping aktiv` aus oder `scraping_enabled` aus; der nächste Start liest nichts. Eine laufende Ausführung bricht nur ein Abbruch in n8n ab.
 - Die Sperre (siehe oben) hält 30 Minuten. Ein Lauf, der länger dauert, ist danach nicht mehr geschützt (bisher längster Lauf: 8 Minuten). Kommt die Zeile eines zweiten Starts erst nach den 10 Sekunden Wartezeit in Airtable an, sieht der erste Start sie nicht; der zweite sieht beide und bricht ab, solange die Reihenfolge der Zeilen stimmt.

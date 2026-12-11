@@ -140,7 +140,7 @@ def test_storage_code_is_the_same_as_in_the_apify_import(node: str) -> None:
 def test_count_only_is_the_default_of_the_manual_start() -> None:
     assert "const NUR_ZAEHLEN = true;" in code("Einstellungen")
     out = jsons(run_node(code("Einstellungen"), now=NOW))
-    assert out == [dict(SETTINGS, started_at=out[0]["started_at"])]
+    assert out == [dict(SETTINGS, started_at="2026-12-10T14:00:00.000+01:00")]
 
 
 def test_three_starts_and_only_the_webhook_is_public() -> None:

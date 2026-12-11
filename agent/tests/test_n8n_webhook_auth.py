@@ -184,7 +184,18 @@ def test_scraping_start_requires_its_own_secret_header() -> None:
 def test_scraping_start_validates_before_any_airtable_or_theirstack_node() -> None:
     chain = _chain("lead-quellen-theirstack.ts")
     head = chain[: chain.index(".add(respondAccepted)")]
-    assert ".add(hook)\n  .to(checkRequest)\n  .to(isValidRequest" in head
+    gate = (
+        ".add(hook)\n  .to(checkRequest)\n"
+        "  .to(isValidRequest.onTrue(respondAccepted).onFalse(respond400))\n"
+        "  .add(respondAccepted)\n  .to(settings)\n"
+    )
+    assert gate in chain
+    # Der Webhook hat genau einen Ausgang (die Prüfung), und nur der gültige Zweig führt weiter:
+    # hook, checkRequest, isValidRequest und respondAccepted stehen nirgends sonst in der Kette.
+    wiring = chain[: chain.index(".group(")]
+    for var in ("hook", "checkRequest", "isValidRequest", "respondAccepted", "respond400"):
+        word = re.compile(rf"\b{var}\b")
+        assert len(word.findall(wiring)) == len(word.findall(gate)), var
     assert ".onFalse(respond400)" in head
     src = load_src("lead-quellen-theirstack.ts")
     for name in ("Anfrage prüfen", "Anfrage gültig?", "Antwort 202", "Antwort 400"):
