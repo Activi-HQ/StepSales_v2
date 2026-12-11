@@ -752,6 +752,18 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Stellenanzeigen speichern", items="ads_written"),
             Http("Datensatz hochladen", items="ads"),
             "Lauf protokollieren",
+            "Sperre lösen",
+        ),
+        "count_only": _p(
+            "Nur zählen (Webhook oder Zeitplan ohne scraping_schreiben)",
+            "Config lesen",
+            "Sperre setzen",
+            "Sperren lesen",
+            "Kampagnen lesen",
+            "Lead-Regeln lesen",
+            Step("Stellenanzeigen lesen", pages="pa"),
+            Step("Quell-Läufe des Monats lesen", pages="pm"),
+            "Sperre lösen",
         ),
         # #217: der Zeitplan läuft stündlich; fällig ist nur die Stunde aus Config.
         "tick_idle": _p("Zeitplan, nicht fällig oder Scraping aus", "Config lesen"),
@@ -775,6 +787,7 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Stellenanzeigen lesen", pages="pa"),
             Step("Quell-Läufe des Monats lesen", pages="pm"),
             "Planung melden",
+            "Sperre lösen",
         ),
     },
     "leads-aus-firmen.ts": {

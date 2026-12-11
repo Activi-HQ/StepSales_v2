@@ -275,7 +275,8 @@ def test_unreadable_month_runs_stop_every_rule() -> None:
 
 def test_paused_campaign_is_not_scraped_and_nothing_due_is_silent() -> None:
     campaigns = [dict(c, Status="Pausiert") for c in START["kampagnen"]]
-    assert plan(rules=capped_rules(), start=auto_start(), campaigns=campaigns) == []
+    # Nichts fällig: kein Eintrag im Fehler-Log, nur das Signal zum Freigeben der Sperre.
+    assert plan(rules=capped_rules(), start=auto_start(), campaigns=campaigns) == [{"_op": "frei"}]
     with pytest.raises(RuntimeError, match="kampagne_pausiert"):
         plan(campaigns=campaigns)
 
@@ -356,6 +357,63 @@ def test_only_the_first_start_goes_on() -> None:
     refused = lock_check([mine, other])
     assert "_op" not in refused and refused["Stufe"] == "warn"
     assert "anderer_lauf_aktiv" in refused["Kurztext"] and OTHER in refused["Meldung"]
+
+
+def release(executed: dict[str, bool], nodes: dict[str, list[dict[str, Any]]]) -> list[Any]:
+    base = {
+        "Einstellungen": [dict(SETTINGS, ausfuehrung="1001")],
+        "Sperre setzen": [{"id": "recLOCK1"}],
+    }
+    flags = {
+        n: False
+        for n in ("Budget verteilen", "Aufbereiten", "Quell-Läufe speichern", "Lauf protokollieren")
+    }
+    flags.update({"Einstellungen": True, "Sperre setzen": True, **executed})
+    return jsons(
+        run_node(code("Freigabe vorbereiten"), nodes={**base, **nodes}, executed=flags, now=NOW)
+    )
+
+
+def test_lock_is_released_after_planning_and_after_a_count_run() -> None:
+    out = release({}, {})
+    assert out == [
+        {
+            "id": "recLOCK1",
+            "Kurztext": "Lead-Quellen (TheirStack) · Ende · ts-20261210-140000 · 1001",
+            "Meldung": out[0]["Meldung"],
+        }
+    ]
+    # Der neue Kurztext fällt aus dem Filter der Sperren heraus.
+    assert not out[0]["Kurztext"].startswith("Lead-Quellen (TheirStack) · Start · ")
+    count_run = release({"Budget verteilen": True}, {"Budget verteilen": [{"_op": "summary"}]})
+    assert len(count_run) == 1
+
+
+def test_write_run_keeps_the_lock_until_it_has_logged() -> None:
+    summary = [{"_op": "summary"}, {"_op": "read", "body": {}}]
+    valid = {"postings": [{"errors": []}]}
+    assert release({"Budget verteilen": True}, {"Budget verteilen": summary}) == []
+    mid = {"Budget verteilen": True, "Aufbereiten": True, "Quell-Läufe speichern": True}
+    nodes = {"Budget verteilen": summary, "Aufbereiten": [valid], "Quell-Läufe speichern": [{}]}
+    assert release(mid, nodes) == []
+    # Ohne gültige Anzeige endet der Lauf nach „Quell-Läufe speichern“: dort freigeben.
+    nodes_none = dict(nodes, **{"Aufbereiten": [{"postings": [{"errors": ["x"]}]}]})
+    assert len(release(mid, nodes_none)) == 1
+    done = dict(mid, **{"Lauf protokollieren": True})
+    assert len(release(done, dict(nodes, **{"Lauf protokollieren": [{}]}))) == 1
+
+
+def test_every_regular_end_leads_to_the_release() -> None:
+    chain = SRC[SRC.index("export default") :]
+    for part in (
+        ".onFalse(hasNotice.onTrue(logPlan).onFalse(releaseRow))",
+        ".add(logPlan)\n  .to(releaseRow)",
+        ".to(isRead.onTrue(readAds).onFalse(releaseRow))",
+        ".to(saveRuns)\n  .to(releaseRow)",
+        ".to(logRun)\n  .to(releaseRow)",
+        ".add(releaseRow)\n  .to(release)",
+    ):
+        assert part in chain, part
 
 
 @pytest.mark.parametrize(

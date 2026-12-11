@@ -385,7 +385,8 @@ if (capped.pots.length) {
     out.push({ json: { pot: p, count_body: body, plan_errors: planErrors } });
   });
 } else if (!auto) {
-  // Fail closed and visible: without a pot a manual run stops here.
+  // Fail closed and visible: without a pot a manual run stops here. The lock runs out after
+  // THEIRSTACK_LOCK_MINUTES.
   throw new Error('Kein Topf für TheirStack. ' + (planErrors.join('; ') || capped.skipped.map((x) => x.rule + ': ' + x.reason).join('; ') || 'Keine aktive Regel mit Lieferant theirstack und Scraping aktiv.'));
 }
 // Webhook and schedule: a rule stopped by a cap or a missing value goes to the Fehler-Log as
@@ -401,6 +402,8 @@ if (auto && planErrors.length) {
     'Testdaten': false,
   } });
 }
+// Nothing to count and nothing to report: one item so that the lock is released.
+if (!out.length) out.push({ json: { _op: 'frei' } });
 return out;`
     }
   },
@@ -415,6 +418,16 @@ const hasPot = node({
     parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !!$json.pot }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
   },
   output: [{ json: { pot: { key: 'K1_TEST|0-7|indeed' } } }]
+});
+
+const hasNotice = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Meldung?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !!$json.Kurztext }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: { Kurztext: 'Lead-Quellen (TheirStack) · Regel gestoppt · 1' } }]
 });
 
 const logPlan = node({
@@ -978,6 +991,52 @@ return [{ json: {
   output: [{ json: { Kurztext: 'Lead-Quellen (TheirStack) · ts-20261210-140000', Stufe: 'info', Quelle: 'n8n', Workflow: 'StepSales – Lead-Quellen (TheirStack)', Meldung: 'Lauf ts-20261210-140000' } }]
 });
 
+const releaseRow = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Freigabe vorbereiten',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `// Releases the lock of this run as soon as nothing more is read or written that the next
+// start must see (#217). Reached from every regular end; a run that stops with an error keeps
+// the lock until THEIRSTACK_LOCK_MINUTES have passed.
+const ran = (name) => { try { return $(name).isExecuted; } catch (e) { return false; } };
+let done = true;
+if (ran('Budget verteilen') && !ran('Lauf protokollieren')) {
+  const reads = $('Budget verteilen').all().some((i) => i.json && i.json._op === 'read');
+  if (reads) {
+    // A write run: free only when it ends early because no posting is valid; otherwise
+    // "Lauf protokollieren" frees it at the end.
+    const b = ran('Aufbereiten') ? $('Aufbereiten').first().json : null;
+    done = !!b && ran('Quell-Läufe speichern') && !b.postings.some((x) => !x.errors.length);
+  }
+}
+if (!done) return [];
+const lock = $('Sperre setzen').first().json;
+const einst = $('Einstellungen').first().json;
+if (!lock || !lock.id) return [];
+return [{ json: {
+  id: lock.id,
+  'Kurztext': 'Lead-Quellen (TheirStack) · Ende · ts-' + einst.stamp + ' · ' + einst.ausfuehrung,
+  'Meldung': 'Start über ' + einst.trigger + '. Sperre freigegeben ' + DateTime.now().toUTC().toISO() + '.',
+} }];`
+    }
+  },
+  output: [{ json: { id: 'recLOCKTEST00001', Kurztext: 'Lead-Quellen (TheirStack) · Ende · ts-20261210-140000 · 1001' } }]
+});
+
+const release = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Sperre lösen',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: ID_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOCKTEST00001' } }]
+});
+
 const logRun = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -1017,15 +1076,19 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .to(readKnown)
   .to(readMonthRuns)
   .to(plan)
-  .to(hasPot.onTrue(count).onFalse(logPlan))
+  .to(hasPot.onTrue(count).onFalse(hasNotice.onTrue(logPlan).onFalse(releaseRow)))
+  .add(logPlan)
+  .to(releaseRow)
   .add(count)
   .to(allocate)
-  .to(isRead.onTrue(readAds))
+  .to(isRead.onTrue(readAds).onFalse(releaseRow))
   .add(readAds)
   .to(readFirmen)
   .to(build)
   .to(runRows)
   .to(saveRuns)
+  .to(releaseRow)
+  .add(saveRuns)
   .to(companyRows)
   .to(isExisting.onTrue(updateFirma).onFalse(createFirma))
   .add(updateFirma)
@@ -1042,9 +1105,12 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .add(balanceAfter)
   .to(overview)
   .to(logRun)
+  .to(releaseRow)
+  .add(releaseRow)
+  .to(release)
   .add(note)
   .group('Start', [checkRequest, isValidRequest, respondAccepted, respond400, settings, readConfig, startCheck, isGo, lockRow, lockWrite, lockWait, lockRead, lockCheck, isLockFree, logRefused], { description: 'Hand-Start, Webhook mit Secret oder Zeitplan. Webhook und Zeitplan nur mit Config scraping_enabled = true. Sperre: läuft schon ein anderer Start (30 Minuten), bricht dieser ab. Ablehnungen ins Fehler-Log.' })
-  .group('Planen', [balanceBefore, readCampaigns, readRules, readKnown, readMonthRuns, plan, hasPot, logPlan, count, allocate], { description: 'Guthaben, Regeln aus Airtable, Kostendeckel je Lauf und Monat, je Topf zählen, Budget aufteilen. Im Modus „nur zählen“ endet der Lauf hier.' })
+  .group('Planen', [balanceBefore, readCampaigns, readRules, readKnown, readMonthRuns, plan, hasPot, hasNotice, logPlan, count, allocate], { description: 'Guthaben, Regeln aus Airtable, Kostendeckel je Lauf und Monat, je Topf zählen, Budget aufteilen. Im Modus „nur zählen“ endet der Lauf hier.' })
   .group('Lesen und aufbereiten', [isRead, readAds, readFirmen, build], { description: 'Anzeigen je Topf lesen, über lead-core abbilden, Firmen abgleichen. Unpassende Anzeigen bleiben mit Grund erhalten.' })
   .group('Speichern', [runRows, saveRuns, companyRows, isExisting, updateFirma, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Quell-Läufe je Topf, Firmen, Stellenanzeigen mit Links.' })
-  .group('Anhang und Übersicht', [attachRows, hasUpload, upload, balanceAfter, overview, logRun], { description: 'Datensatz als JSON-Datei an die Anzeige, Guthaben nachher, Übersicht ins Fehler-Log.' });
+  .group('Anhang und Übersicht', [attachRows, hasUpload, upload, balanceAfter, overview, logRun, releaseRow, release], { description: 'Datensatz als JSON-Datei an die Anzeige, Guthaben nachher, Übersicht ins Fehler-Log, Sperre freigeben.' });
