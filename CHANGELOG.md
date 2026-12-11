@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ## [Unreleased]
 
+### Added
+- #217 (2026-12-11, nur Quelltext, Plan freigegeben von Adel): „Lead-Quellen (TheirStack)“ startet zusätzlich per Webhook `POST /webhook/stepsales-scraping-start` (Header-Auth „StepSales Scraping Secret“, Body nur `regel_ids`) und stündlich nach Zeitplan (fällig in der Stunde `Config.scraping_zeitplan_stunde`, wöchentliche Regeln am Tag `scraping_zeitplan_wochentag`). Beide nur mit `Config.scraping_enabled = true`, schreiben nur mit `scraping_schreiben = true`. Kostendeckel je Lauf und je Monat aus der Lead-Regel, umgerechnet mit `theirstack_usd_je_credit`, fail-closed vor jeder Zählung; gestoppte Regeln als `error` im Fehler-Log. Kampagnen `Pausiert` und `Beendet` werden ausgelassen. `Credits verbraucht` zählt die Zählung mit, `Kosten USD` und `Kostendeckel USD` werden geschrieben. `theirstack-core` `2026-12-11.1`. Fünf Config-Schlüssel ohne Wert (offen), Credential nicht angelegt, nichts in n8n oder Airtable geändert. Apify wird nicht gesteuert (Entscheidung Adel, 2026-12-10).
+
 ### Fixed
 - #136 (2026-12-08): Angebotsmail und Rechnungsposition nennen die Laufzeit nicht doppelt, wenn der Kanalname sie schon enthält (gefunden beim manuellen Test nach der Übernahme in n8n).
 - #257 (2026-12-10, nur Quelltext, PR #305): „Löschfrist Leads“ liest den Inhalt von `TheirStack Datensatz` und `Hiring-Team (TheirStack)` nicht mehr nach n8n (Entscheidung von Denis, 16:24 Uhr; ADR-0026, Nachtrag). „Find ads“ holt nur `Leads`; welche Anzeigen gefüllt sind, entscheidet eine Formel in Airtable. Die Formel ist nicht gegen Airtable gelaufen; die Annahmen zum Anhang-Feld stehen in `n8n/workflows/README.md`. Nicht in n8n übernommen.

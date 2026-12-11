@@ -20,7 +20,29 @@ NAME = "lead-quellen-theirstack"
 NOW = "2026-12-10T14:00:00+01:00"
 CONFIG = json.loads((N8N_DIR / "config" / "theirstack.json").read_text(encoding="utf-8"))
 START = CONFIG["startwerte"]
-SETTINGS = {"nur_zaehlen": True, "started_at": NOW, "stamp": "20261210-140000"}
+SETTINGS = {
+    "nur_zaehlen": True,
+    "trigger": "manuell",
+    "regel_ids": [],
+    "started_at": NOW,
+    "stamp": "20261210-140000",
+    "monat": "2026-12",
+    "clock": {"hour": 14, "weekday": 4},
+}
+# Ausgabe von „Start prüfen“ beim Hand-Start ohne Config-Werte.
+START_MANUAL = {
+    "_op": "go",
+    "go": True,
+    "reason": "",
+    "log": False,
+    "trigger": "manuell",
+    "nur_zaehlen": True,
+    "usd_per_credit": None,
+    "weekday": None,
+    "regel_ids": [],
+    "clock": {"hour": 14, "weekday": 4},
+    "monat": "2026-12",
+}
 
 # Zählung vom 2026-12-10, 00:29 bis 00:32 Uhr, in der Reihenfolge der Töpfe.
 NIGHT = [1263, 4, 2, 2110, 0, 0, 4243, 0, 0]
@@ -45,11 +67,21 @@ def jsons(items: Any) -> list[dict[str, Any]]:
     return [i["json"] for i in items]
 
 
-def plan(known: list[dict[str, Any]] | None = None, rules: Any = None) -> list[dict[str, Any]]:
+def plan(
+    known: list[dict[str, Any]] | None = None,
+    rules: Any = None,
+    *,
+    start: dict[str, Any] | None = None,
+    runs: list[dict[str, Any]] | None = None,
+    campaigns: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     nodes = {
+        "Einstellungen": [SETTINGS],
+        "Start prüfen": [START_MANUAL if start is None else start],
         "Lead-Regeln lesen": START["lead_regeln"] if rules is None else rules,
-        "Kampagnen lesen": START["kampagnen"],
+        "Kampagnen lesen": START["kampagnen"] if campaigns is None else campaigns,
         "Stellenanzeigen lesen": known or [],
+        "Quell-Läufe des Monats lesen": runs or [],
     }
     return jsons(run_node(code("Töpfe planen"), nodes=nodes, now=NOW))
 
@@ -62,8 +94,10 @@ def allocate(
     known: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     planned = plan(known)
+    einst = SETTINGS if settings is None else settings
     nodes = {
-        "Einstellungen": [SETTINGS if settings is None else settings],
+        "Einstellungen": [einst],
+        "Start prüfen": [dict(START_MANUAL, nur_zaehlen=einst["nur_zaehlen"])],
         "Töpfe planen": planned,
         "Zählen": [
             c if isinstance(c, dict) else {"total_jobs": c, "total_companies": 0} for c in counts
@@ -102,14 +136,175 @@ def test_storage_code_is_the_same_as_in_the_apify_import(node: str) -> None:
     assert code(node) == extract_js(load_src("lead-quellen.ts"), node)
 
 
-def test_count_only_is_the_default_and_manual_is_the_only_trigger() -> None:
+def test_count_only_is_the_default_of_the_manual_start() -> None:
     assert "const NUR_ZAEHLEN = true;" in code("Einstellungen")
     out = jsons(run_node(code("Einstellungen"), now=NOW))
-    assert out == [
-        {"nur_zaehlen": True, "started_at": out[0]["started_at"], "stamp": "20261210-140000"}
+    assert out == [dict(SETTINGS, started_at=out[0]["started_at"])]
+
+
+def test_three_starts_and_only_the_webhook_is_public() -> None:
+    assert SRC.count("trigger({") == 3
+    assert "n8n-nodes-base.manualTrigger" in SRC and "n8n-nodes-base.scheduleTrigger" in SRC
+    # Stündlich; ob ein Lauf fällig ist, entscheidet Config scraping_zeitplan_stunde.
+    assert "field: 'cronExpression', expression: '5 * * * *'" in SRC
+    assert SRC.count("path: 'stepsales-scraping-start'") == 1
+
+
+@pytest.mark.parametrize(
+    ("executed", "trigger", "ids"),
+    [
+        ({}, "manuell", []),
+        ({"Zeitplan": True}, "zeitplan", []),
+        ({"Start per Webhook": True}, "webhook", ["recREGELTEST0001"]),
+    ],
+)
+def test_settings_know_which_start_ran(
+    executed: dict[str, bool], trigger: str, ids: list[str]
+) -> None:
+    nodes = {"Anfrage prüfen": [{"ok": True, "regel_ids": ["recREGELTEST0001"]}]}
+    flags = {"Start per Webhook": False, "Zeitplan": False, "Anfrage prüfen": True, **executed}
+    for name in ("Start per Webhook", "Zeitplan"):
+        nodes[name] = [{}]
+    out = jsons(run_node(code("Einstellungen"), nodes=nodes, executed=flags, now=NOW))[0]
+    assert (out["trigger"], out["regel_ids"]) == (trigger, ids)
+    assert out["clock"] == {"hour": 14, "weekday": 4} and out["monat"] == "2026-12"
+
+
+def cfg_rows(**values: str) -> list[dict[str, Any]]:
+    return [
+        {"id": f"recCFG{i:011d}", "Schlüssel": k, "Wert": v}
+        for i, (k, v) in enumerate(values.items())
     ]
-    assert SRC.count("trigger({") == 1 and "n8n-nodes-base.manualTrigger" in SRC
-    assert "scheduleTrigger" not in SRC and "n8n-nodes-base.webhook" not in SRC
+
+
+def start_check(trigger: str, rows: list[dict[str, Any]], hour: int = 14) -> list[dict[str, Any]]:
+    einst = dict(SETTINGS, trigger=trigger, clock={"hour": hour, "weekday": 4})
+    nodes = {"Einstellungen": [einst], "Config lesen": rows}
+    return jsons(run_node(code("Start prüfen"), nodes=nodes, now=NOW))
+
+
+def test_manual_start_needs_no_config_and_keeps_its_switch() -> None:
+    out = start_check("manuell", [])
+    assert out[0]["_op"] == "go" and out[0]["nur_zaehlen"] is True
+
+
+@pytest.mark.parametrize("value", [None, "false", "ja", "1"])
+def test_webhook_without_scraping_enabled_is_refused_and_logged(value: Any) -> None:
+    rows = cfg_rows(scraping_enabled=value) if value is not None else []
+    out = start_check("webhook", rows)
+    assert len(out) == 1 and "_op" not in out[0]
+    assert out[0]["Stufe"] == "warn" and "scraping_enabled_aus" in out[0]["Kurztext"]
+
+
+def test_unreadable_config_refuses_the_webhook() -> None:
+    out = start_check("webhook", [{"error": {"message": "TEST 500"}}])
+    assert "Config nicht lesbar" in out[0]["Meldung"]
+
+
+def test_schedule_tick_outside_the_hour_does_nothing_and_logs_nothing() -> None:
+    rows = cfg_rows(scraping_enabled="true", scraping_zeitplan_stunde="6")
+    assert start_check("zeitplan", rows, hour=14) == []
+    assert start_check("zeitplan", cfg_rows(scraping_enabled="true"), hour=14) == []
+
+
+@pytest.mark.parametrize(("write", "count_only"), [("true", False), (None, True), ("nein", True)])
+def test_automatic_start_writes_only_with_scraping_schreiben(write: Any, count_only: bool) -> None:
+    values = {"scraping_enabled": "true", "scraping_zeitplan_stunde": "14"}
+    if write is not None:
+        values["scraping_schreiben"] = write
+    out = start_check("zeitplan", cfg_rows(**values), hour=14)
+    assert out[0]["_op"] == "go" and out[0]["nur_zaehlen"] is count_only
+
+
+def auto_start(**over: Any) -> dict[str, Any]:
+    base = dict(START_MANUAL, trigger="zeitplan", nur_zaehlen=True, usd_per_credit=0.01, weekday=1)
+    base.update(over)
+    return base
+
+
+def capped_rules(**over: Any) -> list[dict[str, Any]]:
+    return [
+        dict(r, Zeitplan="taeglich", **{"Kostendeckel USD je Monat": 5.0}, **over)
+        for r in START["lead_regeln"]
+    ]
+
+
+def test_automatic_plan_without_monthly_cap_reads_nothing_and_alerts() -> None:
+    out = plan(
+        rules=[dict(r, Zeitplan="taeglich") for r in START["lead_regeln"]], start=auto_start()
+    )
+    assert len(out) == 1 and "pot" not in out[0]
+    assert out[0]["Stufe"] == "error" and "monatsdeckel_fehlt" in out[0]["Meldung"]
+
+
+def test_automatic_plan_with_caps_limits_the_rule() -> None:
+    runs = [
+        {
+            "id": "recRUN1",
+            "Lauf-ID": "indeed:ts-20261201-060500-K1_MULTIPOSTING-0-7",
+            "Credits verbraucht": 498,
+        }
+    ]
+    out = plan(rules=capped_rules(), start=auto_start(), runs=runs)
+    pots = [o["pot"] for o in out if "pot" in o]
+    assert (
+        len(pots) == 6 and len(out) == 7
+    )  # K1 hat den Monatsdeckel (500 Credits) bis auf 2 verbraucht, 3 Zählungen passen nicht mehr
+    assert {p["rule_limit"] for p in pots} == {67}
+    assert "K1 – letzte 7 Tage: monatsdeckel_erreicht" in out[-1]["Meldung"]
+
+
+def test_unreadable_month_runs_stop_every_rule() -> None:
+    out = plan(rules=capped_rules(), start=auto_start(), runs=[{"error": {"message": "TEST"}}])
+    assert len(out) == 1 and "quell_laeufe_nicht_lesbar" in out[0]["Meldung"]
+
+
+def test_paused_campaign_is_not_scraped_and_nothing_due_is_silent() -> None:
+    campaigns = [dict(c, Status="Pausiert") for c in START["kampagnen"]]
+    assert plan(rules=capped_rules(), start=auto_start(), campaigns=campaigns) == []
+    with pytest.raises(RuntimeError, match="kampagne_pausiert"):
+        plan(campaigns=campaigns)
+
+
+def test_run_rows_carry_cost_and_cap_when_the_price_is_known() -> None:
+    b = build()
+    start = dict(START_MANUAL, usd_per_credit=0.02)
+    planned = plan()
+    planned[0]["pot"]["cap_run_usd"] = 3.0
+    nodes = {"Aufbereiten": [b], "Start prüfen": [start], "Töpfe planen": planned}
+    first = jsons(run_node(code("Läufe vorbereiten"), nodes=nodes, now=NOW))[0]
+    assert first["Kosten USD"] == 0.1 and first["Kostendeckel USD"] == 3.0
+
+
+# ---------- Webhook ----------
+
+
+@pytest.mark.parametrize(
+    ("body", "ok"),
+    [
+        ({}, True),
+        (None, True),
+        ({"regel_ids": ["recREGELTEST00001"]}, True),
+        ({"regel_ids": "recREGELTEST0001"}, False),
+        ({"regel_ids": ["DROP TABLE"]}, False),
+        ({"nur_zaehlen": False}, False),
+        ([], False),
+    ],
+)
+def test_webhook_body_is_checked_before_anything_runs(body: Any, ok: bool) -> None:
+    out = jsons(run_node(code("Anfrage prüfen"), input_json={"body": body}, now=NOW))[0]
+    assert out["ok"] is ok
+
+
+def test_webhook_answers_before_the_run_and_refuses_a_bad_body() -> None:
+    chain = SRC[SRC.index("export default") :]
+    assert (
+        ".add(hook)\n  .to(checkRequest)\n"
+        "  .to(isValidRequest.onTrue(respondAccepted).onFalse(respond400))" in chain
+    )
+    assert ".add(respondAccepted)\n  .to(settings)" in chain
+    # Kein Abruf und kein Schreiben vor „Start frei?“.
+    assert ".to(startCheck)\n  .to(isGo.onTrue(balanceBefore).onFalse(logRefused))" in chain
 
 
 def test_no_secret_and_no_error_workflow_in_the_source() -> None:
@@ -305,7 +500,8 @@ def test_hiring_team_never_becomes_a_contact() -> None:
 
 def test_run_rows_use_the_exact_provider_value_and_one_row_per_pot() -> None:
     b = build()
-    rows = jsons(run_node(code("Läufe vorbereiten"), nodes={"Aufbereiten": [b]}, now=NOW))
+    nodes = {"Aufbereiten": [b], "Start prüfen": [START_MANUAL], "Töpfe planen": plan()}
+    rows = jsons(run_node(code("Läufe vorbereiten"), nodes=nodes, now=NOW))
     assert len(rows) == 9
     first = rows[0]
     # Airtable legt den Auswahlwert beim ersten Schreiben an (typecast, #252): genaue Schreibweise.
@@ -318,10 +514,11 @@ def test_run_rows_use_the_exact_provider_value_and_one_row_per_pot() -> None:
         3,
         0,
     )
-    assert first["Credits verbraucht"] == first["Anzeigen gelesen"] == 4
+    # Gelesene Anzeigen plus 1 Credit für die Zählung mit Treffern.
+    assert (first["Anzeigen gelesen"], first["Credits verbraucht"]) == (4, 5)
     assert "Anzeigen vorhanden" not in rows[8]
     assert rows[1]["Status"] == "succeeded" and rows[1]["Anzeigen gelesen"] == 0
-    assert "Actor" not in first and "Kostendeckel USD" not in first
+    assert "Actor" not in first and "Kostendeckel USD" not in first and "Kosten USD" not in first
 
 
 def test_company_rows_write_the_exact_domain_source_value() -> None:

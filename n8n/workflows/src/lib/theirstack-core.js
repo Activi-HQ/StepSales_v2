@@ -2,7 +2,7 @@
 // Needs lib/lead-core.js pasted before it (cleanText, arr, SOURCES, SIZE_MAX, PHONE_IN_TEXT).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-10.3';
+const THEIRSTACK_CORE_VERSION = '2026-12-11.1';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -224,5 +224,173 @@ function theirStackRequests(pot, n, knownQuellIds) {
   const first = want % THEIRSTACK_PAGE_SIZE;
   if (first) out.requests.push(body(0, first));
   for (let offset = first; offset < want; offset += THEIRSTACK_PAGE_SIZE) out.requests.push(body(offset, THEIRSTACK_PAGE_SIZE));
+  return out;
+}
+
+// ---------- Start, Zeitplan und Kostendeckel (#217) ----------
+
+// Config keys read by the workflow (airtable/schema.md, "Config-Schlüssel"). Values are open:
+// without a value an automatic start does nothing (fail-closed).
+const THEIRSTACK_CONFIG_KEYS = [
+  'scraping_enabled', 'scraping_schreiben', 'theirstack_usd_je_credit',
+  'scraping_zeitplan_stunde', 'scraping_zeitplan_wochentag',
+];
+const THEIRSTACK_TRIGGERS = ['manuell', 'webhook', 'zeitplan'];
+const THEIRSTACK_CAMPAIGN_STOPPED = ['Pausiert', 'Beendet'];
+const THEIRSTACK_MAX_RULE_IDS = 20;
+
+// Config rows [{ Schlüssel, Wert }] -> { key: value } for the keys above. A key that is missing,
+// empty or present twice is null: an unclear value never counts as "on".
+function theirStackConfig(rows) {
+  const seen = {};
+  arr(rows).forEach((r) => {
+    const k = cleanText(r && r['Schlüssel']);
+    if (!THEIRSTACK_CONFIG_KEYS.includes(k)) return;
+    const v = cleanText(r['Wert']);
+    seen[k] = k in seen ? null : (v === '' ? null : v);
+  });
+  const out = {};
+  THEIRSTACK_CONFIG_KEYS.forEach((k) => { out[k] = k in seen ? seen[k] : null; });
+  return out;
+}
+
+function theirStackDecimal(v) {
+  const s = cleanText(v).replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  return n > 0 ? n : null;
+}
+
+function theirStackIntIn(v, lo, hi) {
+  const s = cleanText(v);
+  if (!/^\d{1,2}$/.test(s)) return null;
+  const n = Number(s);
+  return n >= lo && n <= hi ? n : null;
+}
+
+// Body of the start webhook: {} or { regel_ids: ['rec…'] }. Anything else is refused.
+// Returns { ok, regel_ids, error }.
+function theirStackStartRequest(body) {
+  const b = body == null ? {} : body;
+  if (typeof b !== 'object' || Array.isArray(b)) return { ok: false, regel_ids: [], error: 'body_kein_objekt' };
+  const extra = Object.keys(b).filter((k) => k !== 'regel_ids');
+  if (extra.length) return { ok: false, regel_ids: [], error: 'unbekanntes_feld:' + extra.sort().join(',') };
+  if (!('regel_ids' in b)) return { ok: true, regel_ids: [] };
+  const ids = b.regel_ids;
+  if (!Array.isArray(ids) || ids.length > THEIRSTACK_MAX_RULE_IDS) return { ok: false, regel_ids: [], error: 'regel_ids_ungueltig' };
+  if (!ids.every((x) => typeof x === 'string' && /^rec[A-Za-z0-9]{14}$/.test(x))) return { ok: false, regel_ids: [], error: 'regel_ids_ungueltig' };
+  return { ok: true, regel_ids: [...new Set(ids)] };
+}
+
+// Decides whether a run starts. trigger: 'manuell' | 'webhook' | 'zeitplan'.
+// clock: { hour 0–23, weekday 1–7 (1 = Monday), both Europe/Berlin }.
+// Manual: always starts; the switch NUR_ZAEHLEN in the workflow decides about writing.
+// Webhook and Zeitplan: only with scraping_enabled = true; they write only with
+// scraping_schreiben = true, otherwise they only count. Zeitplan: only in the hour
+// scraping_zeitplan_stunde. Returns { go, reason, log, nur_zaehlen, usd_per_credit, weekday }.
+function theirStackStart(cfg, trigger, clock, manualCountOnly) {
+  const c = cfg || {};
+  const t = THEIRSTACK_TRIGGERS.includes(trigger) ? trigger : null;
+  const usd = theirStackDecimal(c.theirstack_usd_je_credit);
+  const weekday = theirStackIntIn(c.scraping_zeitplan_wochentag, 1, 7);
+  const out = { go: false, reason: '', log: false, trigger: t, nur_zaehlen: true, usd_per_credit: usd, weekday };
+  if (!t) return Object.assign(out, { reason: 'trigger_unbekannt', log: true });
+  if (t === 'manuell') return Object.assign(out, { go: true, nur_zaehlen: manualCountOnly !== false });
+  const on = (v) => cleanText(v).toLowerCase() === 'true';
+  // A webhook call that is refused is written to the Fehler-Log; an hourly schedule tick is not.
+  if (!on(c.scraping_enabled)) return Object.assign(out, { reason: 'scraping_enabled_aus', log: t === 'webhook' });
+  if (t === 'zeitplan') {
+    const hour = theirStackIntIn(c.scraping_zeitplan_stunde, 0, 23);
+    if (hour === null) return Object.assign(out, { reason: 'zeitplan_stunde_fehlt' });
+    if (!clock || clock.hour !== hour) return Object.assign(out, { reason: 'nicht_faellig' });
+  }
+  return Object.assign(out, { go: true, nur_zaehlen: !on(c.scraping_schreiben) });
+}
+
+// Lauf-ID of a TheirStack run ('<fundort>:ts-YYYYMMDD-HHmmss-<Kampagnen-ID>-<von>-<bis>')
+// -> '<Kampagnen-ID>|<von>-<bis>', the rule it belongs to. Other ids -> null.
+function theirStackRunRule(laufId) {
+  const m = cleanText(laufId).match(/^[a-z0-9]+:ts-\d{8}-\d{6}-(.+)-(\d+)-(\d+)$/);
+  return m ? m[1] + '|' + m[2] + '-' + m[3] : null;
+}
+
+function theirStackUsd(v) {
+  return typeof v === 'number' && isFinite(v) && v > 0 ? v : null;
+}
+
+// Filters and limits the pots of theirStackPots before anything is counted.
+// pots: from theirStackPots; rules, campaigns: flat Airtable rows; monthRuns: Quell-Läufe of the
+// current calendar month (Europe/Berlin) with Provider = theirstack; start: from theirStackStart,
+// plus regel_ids from the webhook and clock.weekday.
+// - Campaign Pausiert or Beendet: no pot.
+// - Webhook with regel_ids: only those rules. Zeitplan: rules with Zeitplan taeglich, and
+//   woechentlich on the weekday scraping_zeitplan_wochentag. Manual: all rules.
+// - Cost caps (Kostendeckel USD je Lauf / je Monat), converted with theirstack_usd_je_credit.
+//   A cap that cannot be converted stops the rule. An automatic start needs a monthly cap.
+//   Each pot reserves one credit for its count. The rule limit becomes the smallest of
+//   Limit Anzeigen je Lauf, the run cap and what is left of the month.
+// Returns { pots, errors: [{ rule_id, rule, error }], skipped: [{ rule_id, rule, reason }] }.
+// errors stop a rule that should have run; skipped rules were simply not due.
+function theirStackCaps(pots, rules, campaigns, monthRuns, start) {
+  const s = start || {};
+  const auto = s.trigger === 'webhook' || s.trigger === 'zeitplan';
+  const out = { pots: [], errors: [], skipped: [] };
+  const ruleById = {};
+  arr(rules).forEach((r) => { if (r && r.id) ruleById[r.id] = r; });
+  const campById = {};
+  arr(campaigns).forEach((c) => { if (c && c.id) campById[c.id] = c; });
+  const wanted = arr(s.regel_ids);
+  const spent = {};
+  arr(monthRuns).forEach((r) => {
+    const key = theirStackRunRule(r && r['Lauf-ID']);
+    const n = r ? r['Credits verbraucht'] : null;
+    if (key && typeof n === 'number' && n > 0) spent[key] = (spent[key] || 0) + n;
+  });
+  const byRule = {};
+  const order = [];
+  arr(pots).forEach((p) => { if (!(p.rule_id in byRule)) { byRule[p.rule_id] = []; order.push(p.rule_id); } byRule[p.rule_id].push(p); });
+  if (s.trigger === 'webhook') {
+    wanted.filter((id) => !(id in byRule)).forEach((id) => out.errors.push({ rule_id: id, rule: id, error: 'regel_nicht_planbar' }));
+  }
+  order.forEach((id) => {
+    const mine = byRule[id];
+    const r = ruleById[id] || {};
+    const name = mine[0].rule;
+    const fail = (error) => out.errors.push({ rule_id: id, rule: name, error });
+    const skip = (reason) => out.skipped.push({ rule_id: id, rule: name, reason });
+    const status = cleanText((campById[mine[0].campaign_id] || {})['Status']);
+    if (THEIRSTACK_CAMPAIGN_STOPPED.includes(status)) return skip('kampagne_' + status.toLowerCase());
+    if (s.trigger === 'webhook' && wanted.length && !wanted.includes(id)) return skip('nicht_angefragt');
+    if (s.trigger === 'zeitplan') {
+      const plan = cleanText(r['Zeitplan']).toLowerCase();
+      if (plan === 'woechentlich') {
+        if (s.weekday == null) return fail('zeitplan_wochentag_fehlt');
+        if (!s.clock || s.clock.weekday !== s.weekday) return skip('nicht_faellig');
+      } else if (plan !== 'taeglich') return skip('nicht_im_zeitplan');
+    }
+    const runCap = theirStackUsd(r['Kostendeckel USD je Lauf']);
+    const monthCap = theirStackUsd(r['Kostendeckel USD je Monat']);
+    if (auto && monthCap === null) return fail('monatsdeckel_fehlt');
+    const usd = s.usd_per_credit;
+    if ((runCap !== null || monthCap !== null) && !(typeof usd === 'number' && usd > 0)) return fail('usd_je_credit_fehlt');
+    const reserve = mine.length;
+    const credits = (cap) => Math.floor(cap / usd + 1e-9);
+    let limit = mine[0].rule_limit;
+    let left = null;
+    if (runCap !== null) limit = Math.min(limit, credits(runCap) - reserve);
+    if (monthCap !== null) {
+      const used = spent[mine[0].campaign_key + '|' + mine[0].age_from + '-' + mine[0].age_to] || 0;
+      left = credits(monthCap) - used;
+      if (left - reserve <= 0) return fail('monatsdeckel_erreicht');
+      limit = Math.min(limit, left - reserve);
+    }
+    if (limit <= 0) return fail('laufdeckel_zu_klein');
+    mine.forEach((p) => out.pots.push(Object.assign({}, p, {
+      rule_limit: limit,
+      cap_run_usd: runCap,
+      cap_month_usd: monthCap,
+      month_left_credits: left,
+    })));
+  });
   return out;
 }

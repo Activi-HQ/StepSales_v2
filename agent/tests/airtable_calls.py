@@ -726,9 +726,11 @@ PATHS: dict[str, dict[str, Route]] = {
     "lead-quellen-theirstack.ts": {
         "import": _p(
             "Import aus TheirStack",
+            "Config lesen",
             "Kampagnen lesen",
             "Lead-Regeln lesen",
             Step("Stellenanzeigen lesen", pages="pa"),
+            Step("Quell-Läufe des Monats lesen", pages="pm"),
             Step("Firmen lesen", pages="pf"),
             Step("Quell-Läufe speichern", items="runs"),
             Step("Firma aktualisieren", items="known"),
@@ -737,6 +739,20 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Stellenanzeigen speichern", items="ads_written"),
             Http("Datensatz hochladen", items="ads"),
             "Lauf protokollieren",
+        ),
+        # #217: der Zeitplan läuft stündlich; fällig ist nur die Stunde aus Config.
+        "tick_idle": _p("Zeitplan, nicht fällig oder Scraping aus", "Config lesen"),
+        "start_refused": _p(
+            "Webhook abgelehnt (Scraping aus)", "Config lesen", "Abbruch protokollieren"
+        ),
+        "plan_stopped": _p(
+            "Automatischer Start, jede Regel durch Deckel oder fehlenden Wert gestoppt",
+            "Config lesen",
+            "Kampagnen lesen",
+            "Lead-Regeln lesen",
+            Step("Stellenanzeigen lesen", pages="pa"),
+            Step("Quell-Läufe des Monats lesen", pages="pm"),
+            "Planung melden",
         ),
     },
     "leads-aus-firmen.ts": {
@@ -823,6 +839,7 @@ EXAMPLE_VARS: dict[str, dict[str, int]] = {
     # Voller Lauf: 268 Anzeigen, 5 Töpfe, 251 Firmen, bekannte und neue Firmen im Lauf.
     "lead-quellen-theirstack.ts": {
         "pa": 3,
+        "pm": 1,
         "pf": 3,
         "runs": 5,
         "known": 51,
@@ -1044,6 +1061,11 @@ def fixed_base(a: Assumptions, mode: str) -> dict[str, int]:
             + on("zahlung.ts") * a.workdays * requests("zahlung.ts", "daily")
             + on("loeschfrist.ts") * _monthly("loeschfrist.ts", a) * usual("loeschfrist.ts")
         ),
+        # #217: Zeitplan stündlich, je Takt eine Abfrage von Config; der fällige Lauf ist der
+        # Import (manuell gezählt, nicht hier).
+        "Lead-Quellen (TheirStack), Zeitplan stündlich": on("lead-quellen-theirstack.ts")
+        * _monthly("lead-quellen-theirstack.ts", a)
+        * requests("lead-quellen-theirstack.ts", "tick_idle"),
         # Das Dashboard läuft unabhängig von n8n (seit 2026-12-01 auf vc.activi.io).
         "Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme)": round(
             a.workdays

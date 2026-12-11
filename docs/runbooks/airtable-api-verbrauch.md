@@ -86,7 +86,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Follow-up-Sequenz | Zeitplan `0 10 * * 1-5` | 1 / 0 | 7 (7 / 0) | 0 | Mail senden | 7 (Angebote da, kein Follow-up fällig) | 15 (ein Follow-up fällig) |
 | Import Stichprobe → Leads | manuell | nach Bedarf | 2 (1 / 1) | 0 | – | 201 (Stichprobe importieren) | 201 (Stichprobe importieren) |
 | Inbound | Webhook | nach Bedarf | 16 (10 / 6) | 0 | – | 9 (lookup_caller, Anrufer bekannt) | 9 (lookup_caller, Anrufer bekannt) |
-| Lead-Quellen (TheirStack) | manuell | nach Bedarf | 10 (5 / 5) | 1 | – | 1.079 (Import aus TheirStack) | 1.079 (Import aus TheirStack) |
+| Lead-Quellen (TheirStack) | manuell, Webhook, Zeitplan `5 * * * *` | 24 / 24, sonst nach Bedarf | 14 (7 / 7) | 1 | – | 1.081 (Import aus TheirStack) | 1.081 (Import aus TheirStack) |
 | Lead-Quellen (Apify) | manuell | nach Bedarf | 6 (2 / 4) | 0 | – | 305 (Import aus Apify) | 305 (Import aus Apify) |
 | Lead-Stichprobe (Apify) | manuell | nach Bedarf | 0 | 0 | – | 0 | 0 |
 | Leads aus Firmen | manuell | nach Bedarf | 7 (5 / 2) | 0 | – | 64 (Leads berechnen) | 64 (Leads berechnen) |
@@ -134,7 +134,10 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Inbound | lookup_caller, Anrufer bekannt (`lookup_known`) | 9 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Lookup: find leads (1) + Lookup: find postings (1) + Lookup: store call (1) + Lookup: block dispatcher (1) |
 | Inbound | link_inbound_call (`link`) | 9 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Link: get lead (1) + Link: find posting (1) + Link: store call (1) + Link: block dispatcher (1) |
 | Inbound | create_inbound_lead, neuer Lead (`create`) | 8 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Create: find by phone (1) + Create: lead record (1) + Create: store call (1) |
-| Lead-Quellen (TheirStack) | Import aus TheirStack (`import`) | 1.079 | Kampagnen lesen (1) + Lead-Regeln lesen (1) + Stellenanzeigen lesen (3, je pa) + Firmen lesen (3, je pf) + Quell-Läufe speichern (5, je runs) + Firma aktualisieren (51, je known) + Firma anlegen (200, je new) + Firmen neu lesen (10, je pf_again) + Stellenanzeigen speichern (536, je ads_written) + Datensatz hochladen (268, HTTP) + Lauf protokollieren (1) |
+| Lead-Quellen (TheirStack) | Import aus TheirStack (`import`) | 1.081 | Config lesen (1) + Kampagnen lesen (1) + Lead-Regeln lesen (1) + Stellenanzeigen lesen (3, je pa) + Quell-Läufe des Monats lesen (1, je pm) + Firmen lesen (3, je pf) + Quell-Läufe speichern (5, je runs) + Firma aktualisieren (51, je known) + Firma anlegen (200, je new) + Firmen neu lesen (10, je pf_again) + Stellenanzeigen speichern (536, je ads_written) + Datensatz hochladen (268, HTTP) + Lauf protokollieren (1) |
+| Lead-Quellen (TheirStack) | Zeitplan, nicht fällig oder Scraping aus (`tick_idle`) | 1 | Config lesen (1) |
+| Lead-Quellen (TheirStack) | Webhook abgelehnt (Scraping aus) (`start_refused`) | 2 | Config lesen (1) + Abbruch protokollieren (1) |
+| Lead-Quellen (TheirStack) | Automatischer Start, jede Regel durch Deckel oder fehlenden Wert gestoppt (`plan_stopped`) | 8 | Config lesen (1) + Kampagnen lesen (1) + Lead-Regeln lesen (1) + Stellenanzeigen lesen (3, je pa) + Quell-Läufe des Monats lesen (1, je pm) + Planung melden (1) |
 | Lead-Quellen (Apify) | Import aus Apify (`import`) | 305 | Firmen lesen (3, je pf) + Quell-Läufe speichern (2, je runs) + Firma aktualisieren (14, je known) + Firma anlegen (80, je new) + Firmen neu lesen (6, je pf_again) + Stellenanzeigen speichern (200, je ads_written) |
 | Leads aus Firmen | Leads berechnen (`build`) | 64 | Firmen lesen (3, je pf) + Stellenanzeigen lesen (3, je pa) + Leads lesen (1, je pl) + Kampagnen lesen (1) + Lead-Regeln lesen (1) + Lead aktualisieren (55, je known) + Lead anlegen (0, je new) |
 | LiveKit-Ereignisse | room_finished, Ergebnis liegt vor (`result_known`) | 2 | Find reserved lead (1) + Find call (1) |
@@ -171,9 +174,10 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Dispatcher im Takt | 0 | 13.200 | 23.452 |
 | Tagesbericht | 220 | 220 | 220 |
 | Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 0 | 186 | 186 |
+| Lead-Quellen (TheirStack), Zeitplan stündlich | 0 | 720 | 720 |
 | Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 10.560 | 10.560 | 10.560 |
-| **Summe je Monat** | **28.060** | **75.286** | **85.538** |
-| Anteil an 100.000 | 28 % | 75 % | 86 % |
+| **Summe je Monat** | **28.060** | **76.006** | **86.258** |
+| Anteil an 100.000 | 28 % | 76 % | 86 % |
 
 ### Tabelle D: Hochrechnung, alle Workflows aus `main` aktiv
 

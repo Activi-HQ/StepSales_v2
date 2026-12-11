@@ -212,9 +212,9 @@ def test_schedules_in_source_match_the_readme() -> None:
     """Der Cron-Ausdruck steht an zwei Stellen: im Quelltext und in der Übersicht des README."""
     readme = N8N_README.read_text(encoding="utf-8")
     scheduled = ac.cron_triggers(FILES)
-    # Heute hat jede der neun Dateien genau einen Zeitplan.
-    assert len(scheduled) == 9
-    assert len({f for f, _ in scheduled}) == 9
+    # Heute hat jede der zehn Dateien genau einen Zeitplan.
+    assert len(scheduled) == 10
+    assert len({f for f, _ in scheduled}) == 10
     for filename, cron in scheduled:
         assert f"Cron `{cron}`" in readme, f"{filename}: {cron} fehlt im README"
         assert ac.cron_of(filename) == ac.Schedule.of(cron)
