@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-11.4';
+const LEAD_CORE_VERSION = '2026-12-11.5';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -377,7 +377,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-11.1';
+const ELIGIBILITY_RULES_VERSION = '2026-12-11.2';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -616,6 +616,12 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
       const pubAge = adAge(ps, now, rp.callableDays !== null);
       // no date at all is already data_too_old; do not call it "too new" (Graphify #275)
       if (pubAge !== null && pubAge < rp.minAgeDays) reasons.push('anzeige_zu_neu');
+    }
+    // #215 (Graphify, PR #356): a rule that counts at the sighting also holds its upper age for a lead
+    // that keeps its campaign. Without this an ad seen again at 40 days stays callable in a "fresh ads" campaign.
+    if (rp.callableDays !== null && !adAgeNeedsHuman(rp, ps)) {
+      const seenAge = adAge(ps, now, true);
+      if (seenAge !== null && seenAge > rp.maxAgeDays) reasons.push('anzeige_zu_alt');
     }
     if (!(signals || []).some((s) => s.id === 'active_recruiting')) reasons.push('not_active_recruiting');
     if (c.match_status === 'needs_review') { review = true; reviewReasons.push('company_match_needs_review'); }
