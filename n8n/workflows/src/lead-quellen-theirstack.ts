@@ -1119,7 +1119,14 @@ function theirStackBudget(pots, counts, opts) {
   });
   const ruleIds = [];
   const limitOf = {};
-  (pots || []).forEach((p) => { if (!(p.rule_id in limitOf)) { ruleIds.push(p.rule_id); limitOf[p.rule_id] = p.rule_limit; } });
+  // Hard cap of a rule from its cost caps (theirStackCaps): moving free credits never goes above it.
+  const hardOf = {};
+  (pots || []).forEach((p) => {
+    if (p.rule_id in limitOf) return;
+    ruleIds.push(p.rule_id);
+    limitOf[p.rule_id] = p.rule_limit;
+    hardOf[p.rule_id] = wholeNumber(p.rule_hard_cap) !== null && p.rule_hard_cap >= 0 ? p.rule_hard_cap : null;
+  });
   const potsOf = (id) => rows.filter((r) => r.rule_id === id);
   const supply = (id) => potsOf(id).reduce((s, r) => s + (r.available || 0), 0);
   // 1. Limits of the rules; a smaller budget keeps their shares.
@@ -1146,7 +1153,11 @@ function theirStackBudget(pots, counts, opts) {
   // 3. What a pot cannot use goes to the receiver rules, in equal parts.
   let pool = rows.reduce((s, r) => s + (r.planned - r.read), 0);
   const headroom = (r) => r.room - r.read;
-  const ruleRoom = (id) => potsOf(id).reduce((s, r) => s + headroom(r), 0);
+  const ruleRoom = (id) => {
+    const room = potsOf(id).reduce((s, r) => s + headroom(r), 0);
+    if (hardOf[id] === null) return room;
+    return Math.max(0, Math.min(room, hardOf[id] - potsOf(id).reduce((s, r) => s + r.read, 0)));
+  };
   const recvRules = ruleIds.filter((id) => potsOf(id).some((r) => receivers.includes(r.campaign_key)));
   while (pool > 0) {
     const open = recvRules.filter((id) => ruleRoom(id) > 0);
@@ -1157,6 +1168,7 @@ function theirStackBudget(pots, counts, opts) {
       pool -= give;
       while (give > 0) {
         const potsOpen = potsOf(id).filter((r) => headroom(r) > 0);
+        if (!potsOpen.length) break;
         const parts = splitEven(give, potsOpen, (r) => r.available || 0);
         potsOpen.forEach((r, j) => { const g = Math.min(parts[j], headroom(r)); r.read += g; give -= g; });
       }
@@ -1248,7 +1260,8 @@ function theirStackIntIn(v, lo, hi) {
   return n >= lo && n <= hi ? n : null;
 }
 
-// Body of the start webhook: {} or { regel_ids: ['rec…'] }. Anything else is refused.
+// Body of the start webhook: {} (all rules) or { regel_ids: ['rec…'] } with 1 to 20 ids.
+// Anything else is refused; an empty list is refused too, so it never means "all rules".
 // Returns { ok, regel_ids, error }.
 function theirStackStartRequest(body) {
   const b = body == null ? {} : body;
@@ -1257,7 +1270,7 @@ function theirStackStartRequest(body) {
   if (extra.length) return { ok: false, regel_ids: [], error: 'unbekanntes_feld:' + extra.sort().join(',') };
   if (!('regel_ids' in b)) return { ok: true, regel_ids: [] };
   const ids = b.regel_ids;
-  if (!Array.isArray(ids) || ids.length > THEIRSTACK_MAX_RULE_IDS) return { ok: false, regel_ids: [], error: 'regel_ids_ungueltig' };
+  if (!Array.isArray(ids) || !ids.length || ids.length > THEIRSTACK_MAX_RULE_IDS) return { ok: false, regel_ids: [], error: 'regel_ids_ungueltig' };
   if (!ids.every((x) => typeof x === 'string' && /^rec[A-Za-z0-9]{14}$/.test(x))) return { ok: false, regel_ids: [], error: 'regel_ids_ungueltig' };
   return { ok: true, regel_ids: [...new Set(ids)] };
 }
@@ -1355,18 +1368,21 @@ function theirStackCaps(pots, rules, campaigns, monthRuns, start) {
     if ((runCap !== null || monthCap !== null) && !(typeof usd === 'number' && usd > 0)) return fail('usd_je_credit_fehlt');
     const reserve = mine.length;
     const credits = (cap) => Math.floor(cap / usd + 1e-9);
-    let limit = mine[0].rule_limit;
+    // hard: what the caps allow in this run for the whole rule (all its Fundorte together).
+    let hard = null;
     let left = null;
-    if (runCap !== null) limit = Math.min(limit, credits(runCap) - reserve);
+    if (runCap !== null) hard = credits(runCap) - reserve;
     if (monthCap !== null) {
       const used = spent[mine[0].campaign_key + '|' + mine[0].age_from + '-' + mine[0].age_to] || 0;
       left = credits(monthCap) - used;
       if (left - reserve <= 0) return fail('monatsdeckel_erreicht');
-      limit = Math.min(limit, left - reserve);
+      hard = hard === null ? left - reserve : Math.min(hard, left - reserve);
     }
-    if (limit <= 0) return fail('laufdeckel_zu_klein');
+    if (hard !== null && hard <= 0) return fail('laufdeckel_zu_klein');
+    const limit = hard === null ? mine[0].rule_limit : Math.min(mine[0].rule_limit, hard);
     mine.forEach((p) => out.pots.push(Object.assign({}, p, {
       rule_limit: limit,
+      rule_hard_cap: hard,
       cap_run_usd: runCap,
       cap_month_usd: monthCap,
       month_left_credits: left,
@@ -1408,7 +1424,7 @@ const checkRequest = node({
     name: 'Anfrage prüfen',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `// Body: {} or { regel_ids: ['rec…'] }. Anything else gets 400 and starts nothing.
+      jsCode: PRE + `// Body: {} or { regel_ids: ['rec…'] } with 1 to 20 ids. Anything else gets 400 and starts nothing.
 const res = theirStackStartRequest(($input.first().json || {}).body);
 return [{ json: res }];`
     }

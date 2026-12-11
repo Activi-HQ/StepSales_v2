@@ -685,7 +685,7 @@ def test_paused_or_ended_campaign_gives_no_pot(status: str, reason: str) -> None
         ({}, True, []),
         (None, True, []),
         ({"regel_ids": ["recABCDEFGHIJ1234", "recABCDEFGHIJ1234"]}, True, ["recABCDEFGHIJ1234"]),
-        ({"regel_ids": []}, True, []),
+        ({"regel_ids": []}, False, []),
         ({"regel_ids": ["recKURZ"]}, False, []),
         ({"regel_ids": ["recABCDEFGHIJ1234"] * 21}, False, []),
         ({"trigger": "zeitplan"}, False, []),
@@ -695,3 +695,24 @@ def test_paused_or_ended_campaign_gives_no_pot(status: str, reason: str) -> None
 def test_start_request_accepts_only_rule_ids(body: Any, ok: bool, ids: list[str]) -> None:
     out = call(f"theirStackStartRequest({js(body)})")
     assert (out["ok"], out["regel_ids"]) == (ok, ids)
+
+
+def test_moving_free_credits_never_exceeds_the_cost_cap_of_a_rule() -> None:
+    # K1 findet nichts; freie Credits gehen an K2 (Empfänger), aber nie über dessen Laufdeckel.
+    cap = {"Kostendeckel USD je Lauf": 0.13}  # 13 Credits, 3 für die Zählungen → 10 zum Lesen
+    rules = [rule(), k2("recREGEL2", 60, 90, limit=10) | cap]
+    out = caps(rules, usd_per_credit=0.01)
+    k2_pots = [p for p in out["pots"] if p["rule_id"] == "recREGEL2"]
+    assert {p["rule_hard_cap"] for p in k2_pots} == {10}
+    counts = {p["key"]: (0 if p["rule_id"] == "recREGEL1" else 500) for p in out["pots"]}
+    res = call(
+        f"theirStackBudget({js(out['pots'])}, {js(counts)}, "
+        f"{{ budget: 268, receivers: {js(RECEIVERS)} }})"
+    )
+    assert sum(p["read"] for p in res["pots"] if p["rule_id"] == "recREGEL2") == 10
+    # Ohne Deckel nimmt K2 die freien Credits auf (Verhalten aus #254).
+    free = call(
+        f"theirStackBudget({js(caps([rule(), k2('recREGEL2', 60, 90, limit=10)])['pots'])}, "
+        f"{js(counts)}, {{ budget: 268, receivers: {js(RECEIVERS)} }})"
+    )
+    assert sum(p["read"] for p in free["pots"] if p["rule_id"] == "recREGEL2") > 10

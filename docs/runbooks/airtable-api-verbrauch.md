@@ -86,7 +86,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Follow-up-Sequenz | Zeitplan `0 10 * * 1-5` | 1 / 0 | 7 (7 / 0) | 0 | Mail senden | 7 (Angebote da, kein Follow-up fällig) | 15 (ein Follow-up fällig) |
 | Import Stichprobe → Leads | manuell | nach Bedarf | 2 (1 / 1) | 0 | – | 201 (Stichprobe importieren) | 201 (Stichprobe importieren) |
 | Inbound | Webhook | nach Bedarf | 16 (10 / 6) | 0 | – | 9 (lookup_caller, Anrufer bekannt) | 9 (lookup_caller, Anrufer bekannt) |
-| Lead-Quellen (TheirStack) | manuell, Webhook, Zeitplan `5 * * * *` | 24 / 24, sonst nach Bedarf | 14 (7 / 7) | 1 | – | 1.081 (Import aus TheirStack) | 1.081 (Import aus TheirStack) |
+| Lead-Quellen (TheirStack) | manuell, Webhook, Zeitplan `5 * * * *` | 24 / 24, sonst nach Bedarf | 14 (7 / 7) | 1 | – | 1 (Zeitplan, nicht fällig oder Scraping aus) | 1.081 (Import aus TheirStack) |
 | Lead-Quellen (Apify) | manuell | nach Bedarf | 6 (2 / 4) | 0 | – | 305 (Import aus Apify) | 305 (Import aus Apify) |
 | Lead-Stichprobe (Apify) | manuell | nach Bedarf | 0 | 0 | – | 0 | 0 |
 | Leads aus Firmen | manuell | nach Bedarf | 7 (5 / 2) | 0 | – | 64 (Leads berechnen) | 64 (Leads berechnen) |

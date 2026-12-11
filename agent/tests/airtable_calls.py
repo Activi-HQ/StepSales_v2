@@ -803,7 +803,8 @@ USUAL: dict[str, str] = {
     "fehler-stopp.ts": "stop",
     "livekit-ereignisse.ts": "result_known",
     "lead-quellen.ts": "import",
-    "lead-quellen-theirstack.ts": "import",
+    # Seit #217 ist der stündliche Takt ohne fälligen Lauf der häufigste Weg.
+    "lead-quellen-theirstack.ts": "tick_idle",
     "leads-aus-firmen.ts": "build",
     "anzeigentext-nachtragen.ts": "backfill",
     "import-stichprobe.ts": "import",
@@ -821,6 +822,7 @@ LONGEST: dict[str, str] = {
     "loeschfrist.ts": "delete",
     "vorschlag-umsetzen.ts": "apply",
     "livekit-ereignisse.ts": "release",
+    "lead-quellen-theirstack.ts": "import",
 }
 # Beispielmengen für die manuellen Importe. Stand der Tabellen laut n8n/workflows/README.md
 # (2026-12-07): 202 Firmen, 216 Stellenanzeigen, 59 Leads, davon 55 echte. Höchstens 268 Anzeigen

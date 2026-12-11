@@ -62,7 +62,7 @@ const checkRequest = node({
     name: 'Anfrage prüfen',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `// Body: {} or { regel_ids: ['rec…'] }. Anything else gets 400 and starts nothing.
+      jsCode: PRE + `// Body: {} or { regel_ids: ['rec…'] } with 1 to 20 ids. Anything else gets 400 and starts nothing.
 const res = theirStackStartRequest(($input.first().json || {}).body);
 return [{ json: res }];`
     }

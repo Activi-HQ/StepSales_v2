@@ -155,13 +155,13 @@ def test_three_starts_and_only_the_webhook_is_public() -> None:
     [
         ({}, "manuell", []),
         ({"Zeitplan": True}, "zeitplan", []),
-        ({"Start per Webhook": True}, "webhook", ["recREGELTEST0001"]),
+        ({"Start per Webhook": True}, "webhook", ["recREGELTEST00001"]),
     ],
 )
 def test_settings_know_which_start_ran(
     executed: dict[str, bool], trigger: str, ids: list[str]
 ) -> None:
-    nodes = {"Anfrage prüfen": [{"ok": True, "regel_ids": ["recREGELTEST0001"]}]}
+    nodes = {"Anfrage prüfen": [{"ok": True, "regel_ids": ["recREGELTEST00001"]}]}
     flags = {"Start per Webhook": False, "Zeitplan": False, "Anfrage prüfen": True, **executed}
     for name in ("Start per Webhook", "Zeitplan"):
         nodes[name] = [{}]
@@ -252,6 +252,8 @@ def test_automatic_plan_with_caps_limits_the_rule() -> None:
     )  # K1 hat den Monatsdeckel (500 Credits) bis auf 2 verbraucht, 3 Zählungen passen nicht mehr
     assert {p["rule_limit"] for p in pots} == {67}
     assert "K1 – letzte 7 Tage: monatsdeckel_erreicht" in out[-1]["Meldung"]
+    # Echter Zeilenumbruch, kein „\\n“ als Text.
+    assert "\n- K1 – letzte 7 Tage" in out[-1]["Meldung"] and "\\n" not in out[-1]["Meldung"]
 
 
 def test_unreadable_month_runs_stop_every_rule() -> None:
