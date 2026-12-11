@@ -254,7 +254,7 @@ def test_livekit_signature_node_verifies_with_the_livekit_secret() -> None:
     node = _node(load_src("livekit-ereignisse.ts"), "Verify signature")
     assert "operation: 'verify'" in node
     assert "algorithm: 'HS256'" in node
-    assert "jwtAuth: newCredential('StepSales LiveKit (Dispatcher)')" in node
+    assert "jwtAuth: newCredential('StepSales LiveKit')" in node
     # Ablauf und Gültigkeitsbeginn des Tokens bleiben geprüft (n8n-Standard: false).
     assert "ignoreExpiration" not in node and "ignoreNotBefore" not in node
     tolerance = re.search(r"clockTolerance: (\d+)", node)
