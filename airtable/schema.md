@@ -335,7 +335,7 @@ Wie die Agentin in einer Kampagne vorgeht; ersetzt die Strategien im Code. Schre
 
 ### `Lead-Regeln`
 
-Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen Werte in `lead-core.js` (#216, Quelltext; noch nicht in n8n). Leere oder ungültige Zahlen = Vorgabe aus `lead-core.js`. Ohne Regel gelten die Vorgaben. Global und nicht je Regel änderbar: DNC, frühere Ablehnung, harte Ausschlüsse (rechtsnah, öffentlich, Konzern, Personaldienstleister), Sperrliste, erlaubte Quellen (`SOURCES`), Sprache Deutsch, „aktiv am Rekrutieren“. `Suchbegriffe`, `Region` und die Scraping-Felder liest `lead-core` noch nicht (#204, #205, #217). „Anzeige Alter bis Tage“ gilt für die Zuordnung (Alter der neuesten Anzeige) und für `data_too_old` (zuletzt gesehen); mehr als 14 Tage wirkt nicht, weil „aktiv am Rekrutieren“ (14 Tage) global bleibt. Schreibt: Owner (Airtable-Interface); Voice Control schaltet Scraping (#217, #221); Import (#245).
+Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen Werte in `lead-core.js` (#216, Quelltext; noch nicht in n8n). Leere oder ungültige Zahlen = Vorgabe aus `lead-core.js`. Ohne Regel gelten die Vorgaben. Global und nicht je Regel änderbar: DNC, frühere Ablehnung, harte Ausschlüsse (rechtsnah, öffentlich, Konzern, Personaldienstleister), Sperrliste, erlaubte Quellen (`SOURCES`), Sprache Deutsch, „aktiv am Rekrutieren“. `Suchbegriffe`, `Region` und die Scraping-Felder liest `lead-core` noch nicht (#204, #205, #217). „Anzeige Alter bis Tage“ gilt für die Zuordnung (Alter der neuesten Anzeige) und für `data_too_old` (zuletzt gesehen); mehr als 14 Tage wirkt nicht, weil „aktiv am Rekrutieren“ ohne das folgende Feld bei 14 Tagen bleibt. **Seit #215 (Entscheidung Denis, 2026-12-11; Quelltext, noch nicht in n8n):** Steht in „Anrufbar Tage nach Abruf“ eine ganze Zahl von 1 bis 90, zählt das Alter der Anzeige am Tag, an dem sie zuletzt gesehen wurde, statt am Tag der Bewertung, und dieser Wert ersetzt für die Regel beide Fristen nach dem Abruf (`data_too_old` und die 14 Tage von „aktiv am Rekrutieren“). Leer oder ungültig = Verhalten wie bisher. Schreibt: Owner (Airtable-Interface); Voice Control schaltet Scraping (#217, #221); Import (#245).
 
 | Feld | Typ | Zweck |
 |---|---|---|
@@ -346,6 +346,7 @@ Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen W
 | Region | Text | Zum Beispiel „bundesweit“ |
 | Anzeige Alter von Tage | Zahl | Heute 0 |
 | Anzeige Alter bis Tage | Zahl | Heute 30 (`MAX_DATA_AGE_DAYS`) |
+| Anrufbar Tage nach Abruf | Zahl (ganz) | **Vorschlag aus #215, in Airtable nicht angelegt.** So viele Tage nach dem letzten Abruf der Anzeige bleibt ein Lead der Regel anrufbar; 1 bis 90 (`MAX_CALLABLE_DAYS`). Entschieden von Denis am 2026-12-11: 30 für Kampagne 1 und 2. Mehr als 14 Tage geht über die bisherige Grenze von „aktiv am Rekrutieren“ hinaus (#229). „Leads aus Firmen“ fragt das Feld ab: erst anlegen, dann den Workflow übernehmen. Feld-ID kommt nach dem Anlegen in `schema.json` |
 | Firmengröße von | Zahl | Heute 10 (`SIZE_MIN`) |
 | Firmengröße bis | Zahl | Heute 249 (`SIZE_MAX`) |
 | Max Anzeigen je Firma | Zahl | Heute 9 (`MAX_POSTINGS_PER_COMPANY`) |

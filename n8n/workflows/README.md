@@ -312,6 +312,34 @@ Bestand: Die echten Leads bekommen Kampagne 1 beim ersten Lauf nach der Übernah
 
 Rückfall: Quelltext von `main` vor #215 nach n8n übernehmen.
 
+### Frist nach dem Abruf je Lead-Regel (#215, 2026-12-11) – nur Quelltext
+
+Entscheidung von Denis im Chat am 2026-12-11: Das Alter der Anzeige und die Frist nach dem Abruf sind zwei Fragen und werden je Kampagne beantwortet. Kampagne 1 nimmt Anzeigen bis 14 Tage, Kampagne 2 ab 90 Tagen, und in beiden bleibt ein Lead 30 Tage nach dem Abruf anrufbar. Damit sind „Weg 1“ und die Wege A bis D aus #215 überholt.
+
+Vorher (`lead-core` bis `2026-12-10.13`): „Anzeige Alter bis Tage“ entschied zugleich, welche Anzeige zur Regel passt und ab wann die Daten als zu alt gelten; das Alter zählte am Tag der Bewertung; „aktiv am Rekrutieren“ galt fest 14 Tage nach dem letzten Abruf. Ein Lead der Kampagne 1 fiel deshalb wenige Tage nach dem Abruf aus der Regel und war nach 7 Tagen gesperrt, ein Lead der Kampagne 2 nach 14 Tagen.
+
+Neu (`lead-core` `2026-12-11.4`, Eligibility `2026-12-11.1`): Feld `Lead-Regeln.Anrufbar Tage nach Abruf` (ganze Zahl 1 bis 90).
+
+- **Gesetzt:** Das Alter der Anzeige zählt am Tag, an dem sie zuletzt gesehen wurde (`adAge`, in `ruleFits` und bei `anzeige_zu_neu`). Die Regel nimmt keine Firma, deren Anzeigen länger als der Wert nicht gesehen wurden. `data_too_old` und das Fenster von „aktiv am Rekrutieren“ (`extractSignals`, `activeDays`) benutzen den Wert.
+- **Leer oder ungültig** (0, negativ, über 90, keine ganze Zahl): alles wie vorher.
+- **Anzeige ohne Veröffentlichungsdatum (Entscheidung Denis, 2026-12-11):** Verlangt die Regel ein Mindestalter, bekommt der Lead die Kampagne und geht mit dem Grund `ad_age_unknown` in die Prüfung (`needs_review`); ein Mensch sieht nach, wie alt die Anzeige ist, und gibt frei oder lehnt ab (#288). Eine Regel ohne Mindestalter nimmt die Anzeige ohne Prüfung (sie zählt als 0 Tage alt). Zu alte Daten sperren weiter. Nimmt eine Kampagne mit höherer Priorität den Lead so in die Prüfung, bekommt ihn keine andere. Voice Control zeigt den Grund in drei Sprachen (`dashboard/public/i18n.js`). Am 2026-12-11 hatte keine von 476 Anzeigen ein leeres Datum.
+- **Randfälle (Graphify an PR #356):** Eine Anzeige ohne eigenes „zuletzt gesehen“ zählt am jüngsten Abruf der Firma, nie an heute. Das Alter ist nie negativ; das gilt auch ohne das Feld (vorher fiel eine Anzeige mit Datum nach dem Abruf aus einer Regel mit „von“ 0). Gezählt werden Kalendertage (Datum gegen Datum), damit ein Zeitstempel mit Zeitzone keinen Tag kostet; auch das gilt ohne das Feld.
+- **„Anzeige Alter bis Tage“ leer:** Für die Zuordnung gilt dann weiter die Vorgabe von 30 Tagen, auch wenn „Anrufbar Tage nach Abruf“ gesetzt ist. Die zwei Felder beantworten verschiedene Fragen; eine ältere Anzeige passt nicht zur Regel, und der Lead bleibt ohne Kampagne.
+- „Leads aus Firmen“ liest das Feld im Node „Lead-Regeln lesen“. Die Signale werden jetzt nach der Wahl der Regel berechnet.
+- Die Signale beim Abruf (`lead-quellen.ts`, `lead-quellen-theirstack.ts`) und im Nachtrag sind unverändert; dort gibt es keine Regel. Diese drei Dateien sind nur neu erzeugt.
+- Aufnahme neuer Kampagnen: Frage und Schlüssel `lead_regel.anrufbar_tage_nach_abruf`. Der Import schreibt den Wert noch nicht (`feld_nicht_angelegt`).
+- Tests: `agent/tests/test_lead_rules.py`, Abschnitt #215.
+
+**Der Dispatcher prüft das Alter nicht.** Er liest den gespeicherten `Eligibility Status`. Die Frist wirkt nur, wenn „Leads aus Firmen“ läuft; ohne neuen Lauf bleibt ein Lead über die 30 Tage hinaus wählbar. Offen, nicht Teil dieser Änderung.
+
+**Schritte, jeder mit eigenem „bestätige“, in dieser Reihenfolge:**
+
+1. Airtable: Feld `Anrufbar Tage nach Abruf` (Zahl, ganz) in `Lead-Regeln` anlegen, Feld-ID nach `schema.json`. Vor Schritt 3, sonst bricht „Lead-Regeln lesen“ mit einem unbekannten Feld ab.
+2. Airtable, Werte laut Entscheidung: Regel K1 „Anzeige Alter bis Tage“ 7 → 14 und 30 Tage anrufbar; Regel K2 „91 bis 180“ auf „von“ 90 und 30 Tage anrufbar; Regel K2 „60 bis 90“ `Aktiv` und `Scraping aktiv` aus. Die Regeln heißen danach nicht mehr wie ihr Inhalt.
+3. „Leads aus Firmen“ in n8n auf diesen Stand bringen und mit `main` vergleichen (`docs/runbooks/n8n-abgleich.md`).
+
+Die Startwerte in `config/theirstack.json` (7, 60 bis 90, 91 bis 180) sind nicht geändert; maßgeblich sind die Regeln in Airtable.
+
 ## Quelltext weiter als n8n: Kampagnen im Dispatcher (#212, 2026-12-10)
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel, inaktiv lassen.
