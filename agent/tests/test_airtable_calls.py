@@ -213,10 +213,10 @@ def test_schedules_in_source_match_the_readme() -> None:
     """Der Cron-Ausdruck steht an zwei Stellen: im Quelltext und in der Übersicht des README."""
     readme = N8N_README.read_text(encoding="utf-8")
     scheduled = ac.cron_triggers(FILES)
-    # Neun Dateien haben genau einen Zeitplan, „TheirStack-Import“ (#258) zwei:
-    # Import und Überwachung.
-    assert len(scheduled) == 11
-    assert len({f for f, _ in scheduled}) == 10
+    # Zehn Dateien haben genau einen Zeitplan, „TheirStack-Import“ (#258) zwei:
+    # Import und Überwachung. Seit #217 hat auch „Lead-Quellen (TheirStack)“ einen.
+    assert len(scheduled) == 12
+    assert len({f for f, _ in scheduled}) == 11
     for filename, cron in scheduled:
         assert f"Cron `{cron}`" in readme, f"{filename}: {cron} fehlt im README"
         if filename != "theirstack-import.ts":

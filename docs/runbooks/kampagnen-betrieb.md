@@ -68,7 +68,7 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 | Vereinbarter Rückruf | Wird nicht gewählt. Der Ergebnisabgleich schreibt nach `Config.callback_overdue_minutes` einen Eintrag ins Fehler-Log | `dispatcher.ts` Z. 319; `ergebnisabgleich.ts`, „Find overdue callbacks“ Z. 229 ff. |
 | Follow-up-Mails (FU1 bis FU3) | **Laufen weiter.** Die Follow-up-Sequenz kennt keine Kampagne und keinen Kill-Switch. Sie schreibt an jedes Angebot mit `Status` = `sent`, dessen Lead offen ist und kein DNC hat | [`follow-up-sequenz.ts`](../../n8n/workflows/src/follow-up-sequenz.ts) Z. 37, Z. 63, Z. 112 |
 | Aktionen im Angebot | **Gelten weiter.** `create_offer` und `kanaele_empfehlen` prüfen die Aktion, nicht den Status der Kampagne. Das betrifft laufende Gespräche und Rückrufe | [`agent-tools.ts`](../../n8n/workflows/src/agent-tools.ts), `pickAktion`, Z. 42–68, Aufruf Z. 412 |
-| Abruf neuer Anzeigen (TheirStack) | Prüft den Status der Kampagne nicht. Abgerufen wird je Lead-Regel mit `Aktiv` und `Scraping aktiv` | [`theirstack-core.js`](../../n8n/workflows/src/lib/theirstack-core.js) Z. 44 |
+| Abruf neuer Anzeigen (TheirStack) | Bis #217: prüft den Status der Kampagne nicht. Im Quelltext seit #217 (noch nicht in n8n): `Pausiert` und `Beendet` werden ausgelassen. Abgerufen wird je Lead-Regel mit `Aktiv` und `Scraping aktiv` | [`theirstack-core.js`](../../n8n/workflows/src/lib/theirstack-core.js) Z. 44 |
 | Rechnungen und Zahlung | Unverändert. Schalter dafür ist `Config.payment_enabled` | [`zahlung.ts`](../../n8n/workflows/src/zahlung.ts) Z. 98 |
 
 ### 1.4 Ab wann eine Änderung wirkt
@@ -95,7 +95,7 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 - Ist der Anlass behoben, im `Fehler-Log` `Erledigt` setzen. Der Eintrag verschwindet nicht von selbst. Tritt derselbe Zustand später wieder auf und der alte Eintrag ist noch offen, kommt **kein** neuer Eintrag.
 - Der Hinweis kommt höchstens einen Werktag nach dem Ereignis, nicht sofort.
 - **Testbetrieb:** Ist `Config.test_mode` nicht `false`, hat ein aktives Paket `Platzhalter` oder fehlt `Config.anzeigenummer`, steht im Bericht „Testbetrieb: gewählt werden nur Test-Leads“ mit dem Grund, und echte Leads sind als „im Testbetrieb nicht gewählt“ ausgewiesen. Steht dort „Testbetrieb unklar“, waren die Pakete nicht lesbar: im Dashboard nachsehen. Der Testbetrieb allein löst keinen Hinweis aus.
-- Nicht gemeldet wird: ein erreichtes `Tageslimit Anrufe`, Scraping-Limit und Kostendeckel (#217, #233).
+- Nicht gemeldet wird: ein erreichtes `Tageslimit Anrufe` (#233). Kostendeckel des Scrapings: im Quelltext seit #217 bei Webhook und Zeitplan als `error` im Fehler-Log, also im Alert; noch nicht in n8n.
 
 ## 2. Wer darf was
 
