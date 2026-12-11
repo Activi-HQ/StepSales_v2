@@ -224,6 +224,10 @@ def test_schedules_in_source_match_the_readme() -> None:
     # Graphify, PR #349: auch die zwei Zeitpläne des TheirStack-Imports gegen das Modell prüfen.
     ts = [c for f, c in scheduled if f == "theirstack-import.ts"]
     assert ts == ["7 * * * *", "41 6 * * *"]
+    # cron_of kennt genau einen Zeitplan je Datei und lehnt diese Datei ab (Graphify, PR #349);
+    # die zwei Zeitpläne werden stattdessen einzeln über Schedule.of geprüft.
+    with pytest.raises(AssertionError, match="genau ein Zeitplan"):
+        ac.cron_of("theirstack-import.ts")
     hourly, daily = (ac.Schedule.of(c) for c in ts)
     assert (hourly.per_workday, hourly.per_saturday, hourly.per_sunday) == (24, 24, 24)
     assert (daily.per_workday, daily.per_saturday, daily.per_sunday) == (1, 1, 1)

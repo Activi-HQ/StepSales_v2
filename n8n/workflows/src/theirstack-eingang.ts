@@ -110,6 +110,8 @@ const findEvent = node({
   config: {
     name: 'Puffer prüfen',
     alwaysOutputData: true,
+    // Puffer nicht lesbar (z. B. Data Table fehlt): 500, TheirStack wiederholt stündlich (Graphify, PR #349).
+    onError: 'continueErrorOutput',
     notes: 'TheirStack stellt mindestens einmal zu; eine Wiederholung trägt dieselbe Ereignis-id.',
     parameters: {
       resource: 'row', operation: 'get', dataTableId: BUFFER, matchType: 'allConditions', returnAll: false, limit: 1,
@@ -246,6 +248,7 @@ export default workflow('stepsales-theirstack-eingang', 'StepSales – TheirStac
   .add(saveEvent)
   .to(respond200)
   .add(signBody.onError(respond403))
+  .add(findEvent.onError(respond500))
   .add(saveEvent.onError(respond500))
   .add(respond403)
   .to(sigLog)

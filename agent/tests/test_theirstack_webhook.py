@@ -88,6 +88,8 @@ def test_receiver_answers_200_right_after_storing_and_once_per_event_id() -> Non
     assert pos == sorted(pos)
     assert ".to(isNew.onTrue(saveEvent).onFalse(respond200dup))" in c
     assert ".add(saveEvent.onError(respond500))" in c
+    # Graphify, PR #349: auch ein Fehler beim Lesen des Puffers endet mit 500, nie ohne Antwort.
+    assert ".add(findEvent.onError(respond500))" in c
     # Nach der Antwort folgt auf dem gültigen Weg nichts mehr (TheirStack wartet 5 Sekunden).
     assert ".to(respond200)\n  .add(" in c
     find = EINGANG[EINGANG.index("name: 'Puffer prüfen'") :]
@@ -499,3 +501,7 @@ def test_failed_deliveries_are_an_error() -> None:
     assert rows[0]["Kurztext"].startswith("TheirStack-Zustellungen nicht lesbar")
     # Ohne ID wird nicht gefragt und nichts gemeldet.
     assert check({}, failed=None)["rows"] == []
+    # Graphify, PR #349: auch eine 12-stellige ID wird geprüft, wie in „Webhook-ID“.
+    big = 123456789012
+    rows = check({"theirstack_webhook_id": str(big)}, failed=[failed_event(4, 500, webhook=big)])
+    assert len(rows["rows"]) == 1

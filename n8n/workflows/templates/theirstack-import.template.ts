@@ -793,8 +793,9 @@ const check = node({
       jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const cfg = {};
 $('Config lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r['Schlüssel']) cfg[r['Schlüssel']] = r; });
-// Whole number >= 0 from Config, else null (= check off). No default: the thresholds are open (#258).
-const num = (k) => { const v = String((cfg[k] && cfg[k]['Wert']) || '').trim(); return /^[0-9]{1,9}$/.test(v) ? Number(v) : null; };
+// Whole number >= 0 from Config (up to 12 digits, like the webhook id in „Webhook-ID“), else null
+// (= check off). No default: the thresholds are open (#258).
+const num = (k) => { const v = String((cfg[k] && cfg[k]['Wert']) || '').trim(); return /^[0-9]{1,12}$/.test(v) ? Number(v) : null; };
 const minCredits = num('theirstack_min_credits');
 const maxQuiet = num('theirstack_max_tage_ohne_ereignis');
 const keepDays = num('theirstack_puffer_tage');
