@@ -9,8 +9,11 @@
 // Stellenanzeigen (dataset attached), switches Stellenanzeigen.Online off for job.closed, marks the
 // events as processed and writes one line to Fehler-Log. Creates no Leads, does not dial.
 // Trigger 2 (daily): monitoring – credits below Config.theirstack_min_credits, days without an event
-// above Config.theirstack_max_tage_ohne_ereignis (both open, no value: check off) → Fehler-Log
-// (error); "Alert" sends it. Cleans processed buffer rows after Config.theirstack_puffer_tage (open).
+// above Config.theirstack_max_tage_ohne_ereignis, failed deliveries of the webhook
+// Config.theirstack_webhook_id (all open, no value: check off) → Fehler-Log (error); "Alert" sends it.
+// Cleans processed buffer rows after Config.theirstack_puffer_tage (open).
+// TheirStack docs read 2026-12-11: "Receive TheirStack events", "Verify webhook signatures",
+// "Test and recover webhook deliveries", API "List Webhook Events" (GET /v0/webhooks/{id}/events).
 import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workflow-sdk';
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
@@ -697,6 +700,55 @@ const balance = node({
   output: [{ json: { credits: 350, used_credits: 92, credits_left: 258 } }]
 });
 
+const webhookIdNode = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Webhook-ID',
+    executeOnce: true,
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const row = $('Config lesen').all().map((i) => flat(i.json)).find((r) => r['Schlüssel'] === 'theirstack_webhook_id') || {};
+const v = String(row['Wert'] || '').trim();
+// Empty or not a number: no request to TheirStack at all.
+return [{ json: { webhook_id: /^[0-9]{1,12}$/.test(v) ? v : '' } }];`
+    }
+  },
+  output: [{ json: { webhook_id: '123' } }]
+});
+
+const hasWebhookId = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Webhook-ID gesetzt?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !!$json.webhook_id }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: { webhook_id: '123' } }]
+});
+
+const failedEvents = node({
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.5,
+  config: {
+    name: 'Fehlzustellungen lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    notes: 'GET /v0/webhooks/{id}/events?status=FAILED (API-Referenz „List Webhook Events“, gelesen 2026-12-11): Liste von WebhookEvent mit status, response_status_code, response_body. Ein Aufruf am Tag; ob er Credits kostet, sagt die Referenz nicht.',
+    parameters: {
+      method: 'GET',
+      url: expr('https://api.theirstack.com/v0/webhooks/{{ $json.webhook_id }}/events'),
+      authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth',
+      sendQuery: true, queryParameters: { parameters: [{ name: 'status', value: 'FAILED' }, { name: 'limit', value: '100' }] },
+      options: {}
+    },
+    credentials: TS
+  },
+  output: [{ json: { id: 7, webhook_id: 123, event_type: 'job.new', status: 'FAILED', response_status_code: 500, response_body: 'TEST', triggered_at: '2026-12-11T08:00:00Z' } }]
+});
+
 const lastEvent = node({
   type: 'n8n-nodes-base.dataTable',
   version: 1.1,
@@ -714,7 +766,7 @@ const check = node({
   version: 2,
   config: {
     name: 'Prüfen',
-    notes: 'Schwellen aus Config. Ohne Wert ist die Prüfung aus (Werte entscheidet Denis). Meldungen als Fehler-Log-Zeilen mit Stufe error; „Alert“ sendet sie.',
+    notes: 'Schwellen und Webhook-ID aus Config. Ohne Wert ist die Prüfung aus (Werte entscheidet Denis). Meldungen als Fehler-Log-Zeilen mit Stufe error; „Alert“ sendet sie.',
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
@@ -725,6 +777,7 @@ const num = (k) => { const v = String((cfg[k] && cfg[k]['Wert']) || '').trim(); 
 const minCredits = num('theirstack_min_credits');
 const maxQuiet = num('theirstack_max_tage_ohne_ereignis');
 const keepDays = num('theirstack_puffer_tage');
+const webhookId = num('theirstack_webhook_id');
 const now = DateTime.now();
 const day = now.setZone('Europe/Berlin').toFormat('yyyy-LL-dd');
 const rows = [];
@@ -741,6 +794,18 @@ if (maxQuiet !== null) {
   const quiet = lastAt && lastAt.isValid ? Math.floor(now.diff(lastAt, 'days').days) : null;
   if (quiet === null) add('TheirStack: noch kein Ereignis', 'Im Puffer liegt kein Ereignis. Webhook aktiv? Guthaben? Tageslimit? Suche trifft Neues? (Skill stepsales-theirstack-betrieb)');
   else if (quiet > maxQuiet) add('TheirStack: ' + quiet + ' Tage ohne Ereignis', 'Letztes Ereignis am ' + lastAt.setZone('Europe/Berlin').toFormat('dd.LL.yyyy HH:mm') + ', Schwelle ' + maxQuiet + ' Tage (Config.theirstack_max_tage_ohne_ereignis).');
+}
+// Failed deliveries (status FAILED): TheirStack retries hourly for 2 days, then they stay failed until
+// resent. Any failed event is reported; there is no threshold to decide here.
+if (webhookId !== null && $('Fehlzustellungen lesen').isExecuted) {
+  const got = $('Fehlzustellungen lesen').all().map((i) => i.json || {});
+  const failed = got.filter((e) => e.status === 'FAILED' && e.webhook_id === webhookId);
+  if (got.some((e) => e.error)) add('TheirStack-Zustellungen nicht lesbar', 'Die Abfrage der fehlgeschlagenen Zustellungen von Webhook ' + webhookId + ' ist gescheitert. Credential „Theirstack“ und Config.theirstack_webhook_id prüfen.');
+  else if (failed.length) {
+    const codes = [...new Set(failed.map((e) => String(e.response_status_code == null ? 'keine Antwort' : e.response_status_code)))].slice(0, 5).join(', ');
+    const last = failed.map((e) => String(e.triggered_at || '')).sort().pop() || '';
+    add('TheirStack: ' + (failed.length >= 100 ? 'mindestens 100' : failed.length) + ' fehlgeschlagene Zustellungen', 'Webhook ' + webhookId + ': Status FAILED, Antworten ' + codes + ', letzte ' + last + '. Wird 2 Tage stündlich wiederholt, danach nur von Hand nachsenden (Skill stepsales-theirstack-betrieb).');
+  }
 }
 // Cleanup of processed buffer rows only with a value; empty = keep everything.
 const cutoff = keepDays !== null && keepDays > 0 ? now.minus({ days: keepDays }).toUTC().toISO() : '';
@@ -799,7 +864,7 @@ const writeAlerts = node({
   output: [{ json: { id: 'recLOGTEST000002' } }]
 });
 
-const note = sticky('## StepSales – TheirStack-Import (#258)\nStündlich: offene Ereignisse aus dem Puffer (gefüllt von „TheirStack-Eingang“) → lead-core → Quell-Läufe, Firmen, Stellenanzeigen mit Datensatz; job.closed → Online aus. Danach Ereignisse als verarbeitet markieren und eine Zeile ins Fehler-Log. Legt KEINE Leads an und wählt nicht.\nTäglich: Guthaben und Tage ohne Ereignis gegen Config (theirstack_min_credits, theirstack_max_tage_ohne_ereignis; ohne Wert aus) → Fehler-Log (error), „Alert“ meldet. Puffer aufräumen nur mit Config.theirstack_puffer_tage.\nKein Error-Workflow „Fehler-Stopp“ anhängen: er würde das Wählen abschalten.', { color: 4 });
+const note = sticky('## StepSales – TheirStack-Import (#258)\nStündlich: offene Ereignisse aus dem Puffer (gefüllt von „TheirStack-Eingang“) → lead-core → Quell-Läufe, Firmen, Stellenanzeigen mit Datensatz; job.closed → Online aus. Danach Ereignisse als verarbeitet markieren und eine Zeile ins Fehler-Log. Legt KEINE Leads an und wählt nicht.\nTäglich: Guthaben, fehlgeschlagene Zustellungen und Tage ohne Ereignis gegen Config (theirstack_min_credits, theirstack_webhook_id, theirstack_max_tage_ohne_ereignis; ohne Wert aus) → Fehler-Log (error), „Alert“ meldet. Puffer aufräumen nur mit Config.theirstack_puffer_tage.\nKein Error-Workflow „Fehler-Stopp“ anhängen: er würde das Wählen abschalten.', { color: 4 });
 
 export default workflow('stepsales-theirstack-import', 'StepSales – TheirStack-Import')
   .add(hourly)
@@ -840,7 +905,11 @@ export default workflow('stepsales-theirstack-import', 'StepSales – TheirStack
   .add(daily)
   .to(loadConfig)
   .to(balance)
+  .to(webhookIdNode)
+  .to(hasWebhookId.onTrue(failedEvents).onFalse(lastEvent))
+  .add(failedEvents)
   .to(lastEvent)
+  .add(lastEvent)
   .to(check)
   .to(isCleanup.onTrue(cleanup).onFalse(alertRows))
   .add(cleanup)
@@ -851,4 +920,4 @@ export default workflow('stepsales-theirstack-import', 'StepSales – TheirStack
   .group('Lesen und aufbereiten', [readBuffer, readClosed, readKnown, readFirmen, build], { description: 'Offene Ereignisse, alle job.closed, TheirStack-Anzeigen und Firmen lesen; über lead-core abbilden.' })
   .group('Speichern', [runRows, hasRuns, saveRuns, knownRows, hasKnown, updateFirma, newRows, hasNew, createFirma, rereadFirmen, postingRows, hasPostings, savePostings, attachRows, hasUpload, upload], { description: 'Quell-Läufe je Fundort, Firmen, Stellenanzeigen, Datensatz als Anhang. Jede Stufe läuft genau einmal.' })
   .group('Geschlossen und Abschluss', [closeRows, hasClose, setOffline, bufferRows, markBuffer, overview, logRun], { description: 'job.closed → Online aus, Ereignisse markieren, Übersicht ins Fehler-Log.' })
-  .group('Überwachung', [loadConfig, balance, lastEvent, check, isCleanup, cleanup, alertRows, writeAlerts], { description: 'Guthaben und Tage ohne Ereignis gegen Config; Meldung als error ins Fehler-Log.' });
+  .group('Überwachung', [loadConfig, balance, webhookIdNode, hasWebhookId, failedEvents, lastEvent, check, isCleanup, cleanup, alertRows, writeAlerts], { description: 'Guthaben, fehlgeschlagene Zustellungen und Tage ohne Ereignis gegen Config; Meldung als error ins Fehler-Log.' });

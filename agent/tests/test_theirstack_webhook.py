@@ -142,6 +142,8 @@ def test_import_embeds_both_libraries_and_no_secret() -> None:
     assert urls == {
         "https://content.airtable.com/v0/appLXW1HK6fe213yO/{{",
         "https://api.theirstack.com/v1/billing/credit-balance",
+        # API-Referenz „List Webhook Events“, gelesen 2026-12-11.
+        "https://api.theirstack.com/v0/webhooks/{{",
     }
 
 
@@ -361,13 +363,34 @@ def test_overview_counts_credits_per_delivery() -> None:
 # ---------- Überwachung ----------
 
 
-def check(cfg: dict[str, str], *, balance: dict[str, Any] | None = None, last: str | None = None):
+def check(
+    cfg: dict[str, str],
+    *,
+    balance: dict[str, Any] | None = None,
+    last: str | None = None,
+    failed: list[dict[str, Any]] | None = None,
+):
     nodes = {
         "Config lesen": config_rows(**cfg) or [{}],
         "Guthaben lesen": [balance if balance is not None else {"credits_left": 50}],
         "Letztes Ereignis": [{"received_at": last} if last else {}],
+        "Fehlzustellungen lesen": failed if failed is not None else [{}],
     }
-    return jsons(run_node(extract_js(IMPORT, "Prüfen"), nodes=nodes, now=NOW))[0]
+    executed = {"Fehlzustellungen lesen": failed is not None}
+    return jsons(run_node(extract_js(IMPORT, "Prüfen"), nodes=nodes, executed=executed, now=NOW))[0]
+
+
+def failed_event(eid: int, code: int | None = 500, webhook: int = 123) -> dict[str, Any]:
+    """Ein Eintrag aus GET /v0/webhooks/{id}/events (OpenAPI „WebhookEvent“), fiktiv."""
+    return {
+        "id": eid,
+        "webhook_id": webhook,
+        "event_type": "job.new",
+        "status": "FAILED",
+        "response_status_code": code,
+        "response_body": "TEST",
+        "triggered_at": f"2026-12-11T0{eid % 10}:00:00Z",
+    }
 
 
 def test_without_thresholds_nothing_is_reported_and_nothing_deleted() -> None:
@@ -402,3 +425,35 @@ def test_buffer_cleanup_only_with_a_value() -> None:
     node = node[: node.index("\n});")]
     assert "keyName: 'processed', condition: 'isTrue'" in node
     assert ".to(isCleanup.onTrue(cleanup).onFalse(alertRows))" in chain(IMPORT)
+
+
+def test_webhook_id_decides_whether_theirstack_is_asked() -> None:
+    code = extract_js(IMPORT, "Webhook-ID")
+    for value, expected in (("123", "123"), ("", ""), ("abc", ""), (" 42 ", "42")):
+        out = jsons(
+            run_node(code, nodes={"Config lesen": config_rows(theirstack_webhook_id=value)})
+        )
+        assert out == [{"webhook_id": expected}], value
+    c = chain(IMPORT)
+    assert ".to(hasWebhookId.onTrue(failedEvents).onFalse(lastEvent))" in c
+    node = IMPORT[IMPORT.index("name: 'Fehlzustellungen lesen'") :]
+    node = node[: node.index("\n});")]
+    assert "{ name: 'status', value: 'FAILED' }" in node and "credentials: TS" in node
+    assert "alwaysOutputData: true" in node and "onError: 'continueRegularOutput'" in node
+
+
+def test_failed_deliveries_are_an_error() -> None:
+    cfg = {"theirstack_webhook_id": "123"}
+    rows = check(cfg, failed=[failed_event(1, 500), failed_event(2, None)])["rows"]
+    assert [r["Kurztext"] for r in rows] == [
+        "TheirStack: 2 fehlgeschlagene Zustellungen · 2026-12-11"
+    ]
+    assert "500" in rows[0]["Meldung"] and "keine Antwort" in rows[0]["Meldung"]
+    # Leere Liste (HTTP-Node gibt dann ein leeres Item aus): nichts zu melden.
+    assert check(cfg, failed=[{}])["rows"] == []
+    # Einträge eines anderen Webhooks zählen nicht.
+    assert check(cfg, failed=[failed_event(3, 500, webhook=999)])["rows"] == []
+    rows = check(cfg, failed=[{"error": {"message": "401"}}])["rows"]
+    assert rows[0]["Kurztext"].startswith("TheirStack-Zustellungen nicht lesbar")
+    # Ohne ID wird nicht gefragt und nichts gemeldet.
+    assert check({}, failed=None)["rows"] == []

@@ -4,8 +4,10 @@ import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workf
 // Nimmt Zustellungen des TheirStack-Webhooks an (job.new, job.closed), prüft die Signatur über den
 // Rohtext, legt das Ereignis im Puffer ab und antwortet sofort. Ausgewertet wird gesammelt in
 // „StepSales – TheirStack-Import“; hier gibt es keinen Airtable-Zugriff außer der Zeile bei falscher Signatur.
-// Echtheit: X-TheirStack-Signature-256 = "sha256=" + HMAC-SHA256(Secret, Rohtext) als Hex
-// (Skill stepsales-theirstack-n8n, aus der TheirStack-Doku „Webhooks“; vor dem Anlegen in n8n neu gegen die Doku prüfen).
+// Echtheit: X-TheirStack-Signature-256 = "sha256=" + HMAC-SHA256(Secret, Rohtext) als Hex.
+// TheirStack-Doku gelesen am 2026-12-11: „Verify webhook signatures“ (Header, Format, Rohtext, 403,
+// Vergleich in fester Laufzeit) und „Receive TheirStack events“ (Umschlag { id, type, version, payload },
+// 5 Sekunden, Wiederholung stündlich 2 Tage, mindestens einmal, Reihenfolge nicht garantiert).
 // Vorbild für die Prüfung über den Rohtext: livekit-ereignisse.ts.
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };

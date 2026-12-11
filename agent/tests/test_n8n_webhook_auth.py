@@ -408,8 +408,7 @@ def test_form_token_is_random_and_cleaned_before_the_lookup() -> None:
 
 # ---------- TheirStack: HMAC-SHA256 über den Rohtext (#258) ----------
 
-# Beispiel aus der TheirStack-Doku „Webhooks“, übernommen aus dem Skill stepsales-theirstack-n8n
-# (dort aus der Doku gelesen am 2026-12-09/10; in dieser Sitzung war die Doku nicht erreichbar).
+# Testwerte aus der TheirStack-Doku „Verify webhook signatures“, gelesen am 2026-12-11.
 TS_DOC_SECRET = "It's a Secret to Everybody"
 TS_DOC_BODY = "Hello, World!"
 TS_DOC_SIGNATURE = "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17"
