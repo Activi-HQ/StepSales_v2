@@ -138,3 +138,7 @@ Transkripte und Leads liegen in Langfuse und Airtable, nie im Repo. Löschfriste
 ## Meldung
 
 Sicherheitsprobleme direkt an den Owner (@dsactivi-2), nicht öffentlich als Issue mit Details.
+
+## Cognee-GitHub-Quelle (#310)
+
+Stand 2026-12-11: In diesem Arbeitsschritt wurde keine Cognee-GitHub-App installiert und keine Verbindung hergestellt. Die Cognee-UI zeigt nach Anmeldung eine bestehende GitHub-Verbindung zu `dsactivi-2` mit einem Repository; Adel kann sie als Member nicht verwalten. Zielrepo, App-Identität und Rechte sind nicht verifiziert (`GET /user/installations`: 403). App-Name/Slug und Rechte bleiben bis zur Einsicht in den konkreten Grant offen. Nur `dsactivi-2/StepSales_v2` auf GitHub- und Cognee-Seite; keine Schreibrechte ohne neue Owner-Entscheidung, kein Grant ohne konkretes „bestätige“. Cognee kann das ganze ausgewählte Repo lesen. Disconnect behält GitHub-Inhalte und App; Dataset-Löschung und Deinstallation brauchen eigene Freigaben. Ablauf, Nachweise und offene Punkte: [Cognee-Prüfung](docs/cognee/README.md), [ADR-0032](docs/adr/0032-cognee-github-wissensindex.md).
