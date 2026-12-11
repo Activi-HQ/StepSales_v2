@@ -8,6 +8,8 @@ dann zuerst festlegen, wie der Eingang die Echtheit prüft, und ihn mit einem Te
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import re
 from typing import Any
@@ -24,6 +26,8 @@ PUBLIC_ENTRIES: dict[str, tuple[str, str, str]] = {
     "nach-zahlung.ts": ("form", "stepsales-angaben", "link_token"),
     # #245, nur Quelltext: eigenes Secret, nicht das der Agents.
     "kampagnen-import.ts": ("webhook", "stepsales-kampagnen-import", "header_secret_own"),
+    # #258, nur Quelltext: TheirStack kann keinen eigenen Header senden; HMAC über den Rohtext.
+    "theirstack-eingang.ts": ("webhook", "stepsales-theirstack-2fbee4dad6b4", "hmac_signature"),
 }
 ENTRY_TYPES = {"n8n-nodes-base.webhook": "webhook", "n8n-nodes-base.formTrigger": "form"}
 # Trigger, die niemand von außen aufrufen kann. Jeder andere Trigger-Typ zählt als Eingang.
@@ -400,3 +404,128 @@ def test_form_token_is_random_and_cleaned_before_the_lookup() -> None:
     assert form.index("formSub") < form.index("buildForm") < form.index("isValid")
     assert form.index("isValid") < form.index("formPage") < form.index("saveSub")
     assert ".onFalse(invalid)" in form
+
+
+# ---------- TheirStack: HMAC-SHA256 über den Rohtext (#258) ----------
+
+# Beispiel aus der TheirStack-Doku „Webhooks“, übernommen aus dem Skill stepsales-theirstack-n8n
+# (dort aus der Doku gelesen am 2026-12-09/10; in dieser Sitzung war die Doku nicht erreichbar).
+TS_DOC_SECRET = "It's a Secret to Everybody"
+TS_DOC_BODY = "Hello, World!"
+TS_DOC_SIGNATURE = "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17"
+TS_FILE = "theirstack-eingang.ts"
+
+
+def _ts_hmac(secret: str, body: str) -> str:
+    return hmac.new(secret.encode(), body.encode(), hashlib.sha256).hexdigest()
+
+
+def _ts_check(headers: dict[str, Any], body_hmac: str, body: str) -> dict[str, Any]:
+    """„Check signature“ wie in n8n: body_hmac kommt aus dem Crypto-Node, der Rohtext als Binary."""
+    code = extract_js(load_src(TS_FILE), "Check signature")
+    return first_json(
+        run_node(
+            code,
+            nodes={"TheirStack webhook": [{"headers": headers}]},
+            input_json={"body_hmac": body_hmac},
+            binary={"data": body},
+        )
+    )
+
+
+def test_theirstack_doc_example_gives_the_documented_signature() -> None:
+    # Die Rechnung des Crypto-Nodes (HMAC-SHA256, Hex) ergibt mit den Doku-Werten den Doku-Wert.
+    assert "sha256=" + _ts_hmac(TS_DOC_SECRET, TS_DOC_BODY) == TS_DOC_SIGNATURE
+
+
+def test_theirstack_webhook_has_no_header_auth_and_keeps_the_raw_body() -> None:
+    block = _block(TS_FILE)
+    assert "authentication: 'none'" in block and "httpMethod: 'POST'" in block
+    assert "rawBody: true" in block and "responseMode: 'responseNode'" in block
+    assert "multipleMethods" not in block
+
+
+def test_theirstack_signature_is_an_hmac_with_its_own_secret() -> None:
+    src = load_src(TS_FILE)
+    sign = _node(src, "Sign body")
+    for part in (
+        "action: 'hmac'",
+        "type: 'SHA256'",
+        "binaryData: true",
+        "binaryPropertyName: 'data'",
+        "encoding: 'hex'",
+        "credentials: SECRET",
+    ):
+        assert part in sign, part
+    assert "const SECRET = { crypto: newCredential('StepSales TheirStack Webhook Secret') };" in src
+    # Nicht das Secret der Agents und nicht der API-Schlüssel von TheirStack.
+    assert "StepSales Tools Secret" not in src and "Theirstack')" not in src
+
+
+def test_theirstack_correct_signature_with_the_doc_values_passes() -> None:
+    hex_ = _ts_hmac(TS_DOC_SECRET, TS_DOC_BODY)
+    out = _ts_check({"x-theirstack-signature-256": TS_DOC_SIGNATURE}, hex_, TS_DOC_BODY)
+    assert out["valid"] is True
+    # Signiert, aber kein JSON: wird mit Schlüssel aus der Prüfsumme gespeichert, nicht verworfen.
+    assert out["event_id"] == "hmac-" + hex_[:32] and out["event_type"] == "unlesbar"
+    assert out["body"] == TS_DOC_BODY
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        None,
+        "",
+        "sha256=",
+        TS_DOC_SIGNATURE[:-1] + "0",
+        TS_DOC_SIGNATURE.replace("sha256=", "sha1="),
+        TS_DOC_SIGNATURE.replace("sha256=", ""),
+        "sha256=" + _ts_hmac("falsches Secret", TS_DOC_BODY),
+        "sha256=" + _ts_hmac(TS_DOC_SECRET, TS_DOC_BODY + " "),
+    ],
+)
+def test_theirstack_wrong_signature_is_rejected(header: Any) -> None:
+    headers = {} if header is None else {"x-theirstack-signature-256": header}
+    out = _ts_check(headers, _ts_hmac(TS_DOC_SECRET, TS_DOC_BODY), TS_DOC_BODY)
+    assert out["valid"] is False
+    assert "body" not in out and "event_id" not in out
+
+
+def test_theirstack_signature_is_over_the_raw_text_not_the_parsed_json() -> None:
+    raw = '{"id": 7, "type": "job.new",  "payload": {"id": 900001}}'
+    compact = json.dumps(json.loads(raw), separators=(",", ":"))
+    good = _ts_hmac(TS_DOC_SECRET, raw)
+    out = _ts_check({"x-theirstack-signature-256": "sha256=" + good}, good, raw)
+    assert out["valid"] is True and out["event_id"] == "7" and out["job_id"] == "900001"
+    # Eine Signatur über das neu serialisierte JSON passt nicht zur Prüfsumme des Rohtexts.
+    other = "sha256=" + _ts_hmac(TS_DOC_SECRET, compact)
+    assert _ts_check({"x-theirstack-signature-256": other}, good, raw)["valid"] is False
+
+
+def test_theirstack_without_hmac_nothing_passes() -> None:
+    # Fehlt die Prüfsumme (z. B. leerer Body), gilt auch ein „passender“ leerer Header nicht.
+    for got in ("", "sha256="):
+        assert _ts_check({"x-theirstack-signature-256": got}, "", "")["valid"] is False
+    assert _ts_check({"x-theirstack-signature-256": "sha256=zz"}, "zz", "x")["valid"] is False
+
+
+def test_theirstack_rejects_with_403_before_anything_is_stored() -> None:
+    src = load_src(TS_FILE)
+    chain = _chain(TS_FILE)
+    assert ".to(isValid.onTrue(findEvent).onFalse(respond403))" in chain
+    assert ".add(signBody.onError(respond403))" in chain
+    assert "responseCode: 403" in _node(src, "Antwort 403")
+    # Bis zur bestandenen Prüfung kein Puffer und kein Airtable.
+    head = chain[: chain.index(".to(isValid")]
+    for name in ("findEvent", "saveEvent", "writeSigLog"):
+        assert name not in head, name
+    for name in ("TheirStack webhook", "Sign body", "Check signature", "Signatur gültig?"):
+        node = _node(src, name)
+        assert "airtableTokenApi" not in node and "dataTable" not in node, name
+    # Der Fehler-Log-Eintrag kommt erst nach der Antwort und höchstens einmal je Stunde.
+    assert (
+        chain.index(".add(respond403)")
+        < chain.index(".to(sigLog)")
+        < chain.index(".to(writeSigLog)")
+    )
+    assert "$getWorkflowStaticData('global')" in extract_js(src, "Signatur-Fehler")

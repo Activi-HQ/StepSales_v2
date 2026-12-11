@@ -96,6 +96,8 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Mail senden | Sub-Workflow | nach Bedarf | 10 (6 / 4) | 0 | – | 8 (Mail gesendet) | 8 (Mail gesendet) |
 | Nach Zahlung | Zeitplan `*/10 * * * *`, Formular | 144 / 144, sonst nach Bedarf | 14 (9 / 5) | 1 | Mail senden | 6 (Zeitplan, nichts zu tun) | 18 (Zeitplan, eine neue Zahlung) |
 | Tagesbericht | Zeitplan `30 7 * * 1-5` | 1 / 0 | 15 (14 / 1) | 0 | – | 14 (Bericht, kein neuer Hinweis je Kampagne) | 15 (Bericht, ein neuer Hinweis je Kampagne) |
+| TheirStack-Eingang | Webhook | nach Bedarf | 1 (0 / 1) | 0 | – | 1 (Falsche Signatur (höchstens einmal je Stunde protokolliert)) | 1 (Falsche Signatur (höchstens einmal je Stunde protokolliert)) |
+| TheirStack-Import | Zeitplan `7 * * * *`, Zeitplan `41 6 * * *` | 24 / 24 + 1 / 1 | 11 (4 / 7) | 1 | – | 313 (Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse)) | 313 (Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse)) |
 | Vorschlag umsetzen | Zeitplan `20 8-18 * * 1-5`, manuell | 11 / 0, sonst nach Bedarf | 8 (5 / 3) | 0 | – | 1 (kein offener Vorschlag) | 8 (ein Vorschlag angenommen, eine Regel geändert) |
 | Zahlung | Sub-Workflow, Webhook, Zeitplan `30 8 * * 1-5` | 1 / 0, sonst nach Bedarf | 19 (7 / 12) | 0 | – | 1 (täglicher Abgleich, nichts auffällig) | 10 (Rechnung anlegen, Versand durch Stripe scheitert) |
 
@@ -154,6 +156,9 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Nach Zahlung | Formular ausgefüllt, eine Datei (`form`) | 5 | Form: load config (1) + Form: find submission (1) + Form: find questions (1) + Save answers (1) + Upload file (1, HTTP) |
 | Tagesbericht | Bericht, kein neuer Hinweis je Kampagne (`report`) | 14 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find placeholder packages (1) + Find month calls (1, je pm) + Find month runs (1) + Find month payments (1) |
 | Tagesbericht | Bericht, ein neuer Hinweis je Kampagne (`report_notice`) | 15 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find placeholder packages (1) + Find month calls (1, je pm) + Find month runs (1) + Find month payments (1) + Write campaign notices (1, je m) |
+| TheirStack-Eingang | Falsche Signatur (höchstens einmal je Stunde protokolliert) (`bad_signature`) | 1 | Signatur-Fehler protokollieren (1) |
+| TheirStack-Import | Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse) (`import`) | 313 | Stellenanzeigen lesen (3, je pa) + Firmen lesen (3, je pf) + Quell-Läufe speichern (3, je runs) + Firma aktualisieren (10, je known) + Firma anlegen (80, je new) + Firmen neu lesen (3, je pf_again) + Stellenanzeigen speichern (100, je ads) + Datensatz hochladen (100, HTTP) + Online aus (10, je closed) + Import protokollieren (1) |
+| TheirStack-Import | Tägliche Überwachung (Guthaben, Tage ohne Ereignis) (`monitor`) | 2 | Config lesen (1) + Meldungen schreiben (1, je m) |
 | Vorschlag umsetzen | kein offener Vorschlag (`idle`) | 1 | Find open proposals (1) |
 | Vorschlag umsetzen | Vorschläge warten auf die Entscheidung (`waiting`) | 4 | Find open proposals (1) + Load config (1) + Find applied proposals (1) + Find rules (1) |
 | Vorschlag umsetzen | ein Vorschlag angenommen, eine Regel geändert (`apply`) | 8 | Find open proposals (1) + Load config (1) + Find applied proposals (1) + Find rules (1) + Re-read rules (1) + Update rule terms (1, je n) + Update proposals (1, je n) + Log run (1) |

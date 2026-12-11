@@ -3,7 +3,8 @@
 Bettet lib/lead-core.js (als PRE), config/sources.json und die Suchbegriffe aus
 config/berufsfilter.json ein; für den Nachtrag zusätzlich lib/backfill-core.js, für den
 TheirStack-Abruf lib/theirstack-core.js und aus config/theirstack.json die Sucheinstellungen
-und die Empfänger freier Credits (nicht die Startwerte: die Regeln stehen in Airtable).
+und die Empfänger freier Credits (nicht die Startwerte: die Regeln stehen in Airtable); für den
+TheirStack-Import aus dem Webhook-Puffer (#258) lib/theirstack-core.js ohne Sucheinstellungen.
 Für den Kampagnen-Import (#245) lib/kampagnen-import-core.js, das Schema der Aufnahme-Datei
 (docs/kampagnen/kampagne.schema.json) und die Auswahlwerte aus airtable/schema.json.
 Aufruf: python n8n/workflows/scripts/gen_lead_quellen.py
@@ -119,6 +120,7 @@ if __name__ == "__main__":
         "anzeigentext-nachtragen",
         "lead-quellen-theirstack",
         "kampagnen-import",
+        "theirstack-import",
     ):
         target = ROOT / "src" / f"{name}.ts"
         target.write_text(render(template=name), encoding="utf-8", newline="\n")

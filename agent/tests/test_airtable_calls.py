@@ -115,6 +115,7 @@ def test_direct_http_calls_to_airtable() -> None:
     assert {f: names for f, names in found.items() if names} == {
         "lead-quellen-theirstack.ts": ["Datensatz hochladen"],
         "nach-zahlung.ts": ["Upload file"],
+        "theirstack-import.ts": ["Datensatz hochladen"],
     }
 
 
@@ -212,12 +213,14 @@ def test_schedules_in_source_match_the_readme() -> None:
     """Der Cron-Ausdruck steht an zwei Stellen: im Quelltext und in der Übersicht des README."""
     readme = N8N_README.read_text(encoding="utf-8")
     scheduled = ac.cron_triggers(FILES)
-    # Heute hat jede der neun Dateien genau einen Zeitplan.
-    assert len(scheduled) == 9
-    assert len({f for f, _ in scheduled}) == 9
+    # Neun Dateien haben genau einen Zeitplan, „TheirStack-Import“ (#258) zwei:
+    # Import und Überwachung.
+    assert len(scheduled) == 11
+    assert len({f for f, _ in scheduled}) == 10
     for filename, cron in scheduled:
         assert f"Cron `{cron}`" in readme, f"{filename}: {cron} fehlt im README"
-        assert ac.cron_of(filename) == ac.Schedule.of(cron)
+        if filename != "theirstack-import.ts":
+            assert ac.cron_of(filename) == ac.Schedule.of(cron)
 
 
 def test_every_cron_trigger_of_a_file_is_listed(
