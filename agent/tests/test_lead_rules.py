@@ -288,12 +288,41 @@ def test_signals_default_window_is_14_days() -> None:
     assert run_node(LIB + "\nreturn " + expr + ";") == [True, False]
 
 
-def test_ad_without_publication_date_is_not_old_enough_for_a_minimum_age() -> None:
-    """Graphify (PR #356): ohne Veröffentlichungsdatum ist nicht belegt, dass die Anzeige alt genug
-    ist. Eine Regel mit Mindestalter nimmt sie nicht; eine Regel ohne Mindestalter nimmt sie."""
+def test_ad_without_publication_date_goes_to_a_human_under_a_minimum_age() -> None:
+    """Entscheidung Denis (2026-12-11): Ohne Veröffentlichungsdatum ist nicht belegt, dass die
+    Anzeige alt genug ist. Der Lead bekommt die Kampagne und geht in die Prüfung, statt
+    auszuscheiden. Eine Regel ohne Mindestalter nimmt ihn wie bisher ohne Prüfung."""
     ads = seen_ad("", "2026-11-20")
-    assert "Kampagne" not in lead_of([k2(**{CALLABLE: 30})], anzeigen=ads)
-    assert lead_of([k1(**{CALLABLE: 30})], anzeigen=ads)["Kampagne"] == ["recKA"]
+    lead = lead_of([k2(**{CALLABLE: 30})], anzeigen=ads)
+    assert lead["Kampagne"] == ["recKA"] and lead["Eligibility Status"] == "needs_review"
+    assert lead["Eligibility Gründe"] == "ad_age_unknown" and lead["Wählbar"] is False
+    fresh = lead_of([k1(**{CALLABLE: 30})], anzeigen=ads)
+    assert fresh["Kampagne"] == ["recKA"] and fresh["Eligibility Status"] == "eligible"
+    # ohne „Anrufbar Tage nach Abruf“ bleibt es beim alten Verhalten: keine Kampagne
+    assert "Kampagne" not in lead_of([k2()], anzeigen=ads)
+
+
+def test_unknown_ad_age_of_an_existing_lead_and_its_release() -> None:
+    ads = seen_ad("", "2026-11-20")
+    rules = [k2(**{CALLABLE: 30})]
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    upd = build([firma()], ads, [existing], [camp("recKA")], rules)["update"][0]
+    assert upd["Eligibility Status"] == "needs_review"
+    assert upd["Eligibility Gründe"] == "ad_age_unknown"
+    # zu alte Daten sperren weiter, auch wenn das Alter der Anzeige unbekannt ist
+    stale = build([firma()], seen_ad("", "2026-10-20"), [existing], [camp("recKA")], rules)
+    assert stale["update"][0]["Eligibility Status"] == "blocked"
+    # ein Mensch gibt frei (#288): der Lead wird anrufbar
+    released = {
+        **existing,
+        "Eligibility Status": "needs_review",
+        "Eligibility Gründe": "ad_age_unknown",
+        "Geprüft am": "2026-11-30T10:00:00+01:00",
+        "Prüfung Entscheidung": "freigegeben",
+        "Prüfung am": "2026-11-30T15:00:00.000Z",
+    }
+    upd = build([firma()], ads, [released], [camp("recKA")], rules)["update"][0]
+    assert upd["Eligibility Status"] == "eligible"
 
 
 def test_publication_after_the_sighting_counts_as_zero_days() -> None:

@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-11.3';
+const LEAD_CORE_VERSION = '2026-12-11.4';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -500,24 +500,27 @@ function trainingAdKind(title) {
   return '';
 }
 
-// companyName: as printed; titles: job titles of the company's postings (optional);
-// blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
+// Newest posting by publication date (else the day it was last seen): { d, seen, dated }.
+// dated = false: that posting has no publication date. null = no date at all.
+function adAgeTop(postings) {
+  const seenOf = (p) => p.last_seen_at || p.fetched_at || '';
+  const rows = (postings || []).map((p) => ({ d: toIsoDate(p.published_at) || toIsoDate(seenOf(p)), seen: seenOf(p), dated: !!toIsoDate(p.published_at) }))
+    .filter((x) => x.d).sort((a, b) => a.d.localeCompare(b.d) || String(a.seen).localeCompare(String(b.seen)));
+  return rows.pop() || null;
+}
+
 // Age in days of the newest posting (publication date, else the day it was last seen). atSeen = true
 // measures on the day that posting was last seen (#215), false on the day of \`now\`. null = no date.
 // With atSeen: a posting without its own last-seen date uses the newest sighting of all postings, never
 // \`now\` (its age must not grow with the calendar), and null when nothing was ever seen. An ad without a
-// publication date counts as 0 days old on the day it was seen: a rule with a minimum age does not
-// take it, because nothing shows that it is old enough (fail-closed). Never negative: a publication
-// date later than the sighting (time zones, date-only values) counts as 0.
+// publication date counts as 0 days old on the day it was seen. Never negative: a publication date
+// later than the sighting (time zones, date-only values) counts as 0.
 function adAge(postings, now, atSeen) {
-  const seenOf = (p) => p.last_seen_at || p.fetched_at || '';
-  const rows = (postings || []).map((p) => ({ d: toIsoDate(p.published_at) || toIsoDate(seenOf(p)), seen: seenOf(p) }))
-    .filter((x) => x.d).sort((a, b) => a.d.localeCompare(b.d) || String(a.seen).localeCompare(String(b.seen)));
-  const top = rows.pop();
+  const top = adAgeTop(postings);
   if (!top) return null;
   let ref = now;
   if (atSeen) {
-    ref = top.seen || (postings || []).map(seenOf).filter(Boolean).sort().pop() || '';
+    ref = top.seen || (postings || []).map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop() || '';
     if (!ref) return null;
   }
   // calendar days: both sides as dates, so a time zone offset in the timestamp cannot cost a day (Graphify, PR #356)
@@ -525,6 +528,17 @@ function adAge(postings, now, atSeen) {
   return age === null ? null : Math.max(0, age);
 }
 
+// #215 (owner decision 2026-12-11): a rule that counts the age at the sighting and asks for a minimum
+// age cannot judge an ad without a publication date. Such a lead is not dropped: it gets the campaign
+// and goes to a human (needs_review, reason ad_age_unknown), who looks up how old the ad is.
+function adAgeNeedsHuman(rp, postings) {
+  if (rp.callableDays === null || rp.minAgeDays === null || rp.minAgeDays <= 0) return false;
+  const top = adAgeTop(postings);
+  return !!top && !top.dated;
+}
+
+// companyName: as printed; titles: job titles of the company's postings (optional);
+// blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
 function detectExclusions(companyName, titles, blocklist) {
   const n = cleanText(companyName);
   const out = EXCLUSION_PATTERNS.filter(([, re]) => re.test(n)).map(([id]) => id);
@@ -594,7 +608,9 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     // #215: with "Anrufbar Tage nach Abruf" the rule's own value decides how long the data counts
     if (age === null || age > (rp.callableDays !== null ? rp.callableDays : rp.maxAgeDays)) reasons.push('data_too_old');
     // #216: minimum ad age of the rule (same measure as ruleFits: newest publication date, else last seen)
-    if (rp.minAgeDays !== null) {
+    if (adAgeNeedsHuman(rp, ps)) {
+      review = true; reviewReasons.push('ad_age_unknown');
+    } else if (rp.minAgeDays !== null) {
       const pubAge = adAge(ps, now, rp.callableDays !== null);
       // no date at all is already data_too_old; do not call it "too new" (Graphify #275)
       if (pubAge !== null && pubAge < rp.minAgeDays) reasons.push('anzeige_zu_neu');
@@ -1122,6 +1138,8 @@ function ruleFits(rule, postings, now, company) {
   const from = rp.minAgeDays;
   const to = rp.maxAgeDays;
   if (from === null && to === null) return true;
+  // #215: age unknown under a minimum age: the rule takes the company, the gate sends it to a human
+  if (adAgeNeedsHuman(rp, postings)) return true;
   const age = adAge(postings, now, rp.callableDays !== null);
   if (age === null) return false;
   return (from === null || age >= from) && (to === null || age <= to);
@@ -1413,7 +1431,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-11.3';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-11.4';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,

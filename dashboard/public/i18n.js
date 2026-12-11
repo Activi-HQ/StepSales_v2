@@ -121,6 +121,7 @@ globalThis.STEPSALES_I18N = {
     'inreview.reason.large_legal_form_unknown_size': 'AG, SE oder KGaA ohne bekannte Größe',
     'inreview.reason.size_in_ad_text_above_max': 'Anzeige nennt mehr Mitarbeitende, als die Lead-Regel erlaubt',
     'inreview.reason.multiple_existing_leads': 'Mehrere bestehende Leads passen',
+    'inreview.reason.ad_age_unknown': 'Anzeige ohne Veröffentlichungsdatum: Alter für die Kampagne prüfen',
 
     'offers.title': 'Angebote',
     'offers.sub': '{n} offen, zusammen {sum}',
@@ -694,6 +695,7 @@ globalThis.STEPSALES_I18N = {
     'inreview.reason.large_legal_form_unknown_size': 'AG, SE or KGaA without a known size',
     'inreview.reason.size_in_ad_text_above_max': 'Ad states more employees than the lead rule allows',
     'inreview.reason.multiple_existing_leads': 'Several existing leads match',
+    'inreview.reason.ad_age_unknown': 'Ad without a publication date: check its age for the campaign',
 
     'offers.title': 'Offers',
     'offers.sub': '{n} open, {sum} in total',
@@ -1268,6 +1270,7 @@ globalThis.STEPSALES_I18N = {
     'inreview.reason.large_legal_form_unknown_size': 'AG, SE ili KGaA bez poznate veličine',
     'inreview.reason.size_in_ad_text_above_max': 'Oglas navodi više zaposlenih nego što pravilo dozvoljava',
     'inreview.reason.multiple_existing_leads': 'Odgovara više postojećih leadova',
+    'inreview.reason.ad_age_unknown': 'Oglas bez datuma objave: provjeriti starost za kampanju',
 
     'offers.title': 'Ponude',
     'offers.sub': 'otvoreno: {n}, ukupno {sum}',
