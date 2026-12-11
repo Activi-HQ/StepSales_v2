@@ -4,7 +4,7 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // `Suchbegriff-Vorschläge` in `Lead-Regeln.Suchbegriffe` und lässt unbeantwortete verfallen.
 // An einer Regel ändert der Lauf nur das Feld `Suchbegriffe`. Er nimmt nichts von selbst an.
 // Sicher im Standard: `suchbegriffe_automatik_aktiv` leer/false → nur zählen (Fehler-Log), nichts ändern.
-// In n8n: noch nicht angelegt (Stand 2026-12-10). Übernahme und Aktivierung nur nach „bestätige“.
+// In n8n: jfw9JJvg2hwUOhOq, angelegt 2026-12-10, inaktiv. Veröffentlichen nur nach „bestätige“.
 // Schreibweise in den Code-Nodes: Der Code steht in einem Template-Literal. `\\n`, `\\s` und `\\d` im
 // Quelltext kommen in n8n als `\n`, `\s` und `\d` an (wie in den anderen Workflows). Dass der getestete
 // Code Zeichen für Zeichen der von JavaScript ausgewertete ist, prüft `test_n8n_compare_export.py`.

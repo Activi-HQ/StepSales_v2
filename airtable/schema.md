@@ -541,7 +541,7 @@ Offen und Annahmen:
 
 ## Berufsgruppen: Vorschläge und Berichte (ADR-0031, Issue #205)
 
-**In Airtable angelegt am 2026-12-10 zwischen 15:01 und 15:02 Uhr** (Freigabe von Denis im Chat, 15:00 Uhr): `Suchbegriff-Vorschläge` (`tblNHhlFqTheKuzhK`, 16 Felder) und `Berufsgruppen-Berichte` (`tblaOE1GWoLvJMkhw`, 8 Felder), beide leer. Dazu das Gegenfeld `Lead-Regeln.Suchbegriff-Vorschläge` (`fldfwHHlPkfHqqMNl`). Die Feld-IDs stehen in `schema.json`. Im Betrieb liest oder schreibt kein Workflow die beiden Tabellen: „Vorschlag umsetzen“ (`n8n/workflows/src/vorschlag-umsetzen.ts`, seit 2026-12-10) gibt es nur als Quelltext, nicht in n8n. Die Base hat damit 23 Tabellen und 383 Felder. Entscheidung und Ablauf: [ADR-0031](../docs/adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md).
+**In Airtable angelegt am 2026-12-10 zwischen 15:01 und 15:02 Uhr** (Freigabe von Denis im Chat, 15:00 Uhr): `Suchbegriff-Vorschläge` (`tblNHhlFqTheKuzhK`, 16 Felder) und `Berufsgruppen-Berichte` (`tblaOE1GWoLvJMkhw`, 8 Felder), beide leer. Dazu das Gegenfeld `Lead-Regeln.Suchbegriff-Vorschläge` (`fldfwHHlPkfHqqMNl`). Die Feld-IDs stehen in `schema.json`. Im Betrieb liest oder schreibt kein Workflow die beiden Tabellen: „Vorschlag umsetzen“ (`n8n/workflows/src/vorschlag-umsetzen.ts`, seit 2026-12-10) ist seit 2026-12-10 in n8n angelegt (`jfw9JJvg2hwUOhOq`), aber inaktiv und nie gelaufen. Die Base hat damit 23 Tabellen und 383 Felder. Entscheidung und Ablauf: [ADR-0031](../docs/adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md).
 
 ```
 Berufsgruppen-Berichte ──< Suchbegriff-Vorschläge >── Lead-Regeln
@@ -655,14 +655,14 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | loeschfrist_nicht_kunde_monate | 60 (gesetzt 2026-12-08, Platzhalter wie #153; leer → 60) | Monate bis zum Leeren der Personendaten von Leads ohne Kauf, 1–120 (#154, ADR-0026) |
 | loeschfrist_nicht_kunde_ab | letzter_kontakt (gesetzt 2026-12-08) | Startpunkt der Frist: `letzter_kontakt` oder `import` (#154) |
 | loeschung_aktiv | false (gesetzt 2026-12-08; leer = Probelauf) | Nur `true` leert Daten; sonst nur Zählung im Fehler-Log (#154) |
-| suchbegriffe_automatik_aktiv | *(nicht angelegt; leer = Probelauf)* | Nur `true` lässt „Vorschlag umsetzen“ schreiben (Suchbegriffe einer Lead-Regel, Status der Vorschläge); sonst zählt der Lauf nur und schreibt eine Zeile je Tag ins Fehler-Log (#205, ADR-0031) |
-| suchbegriffe_max_aenderungen_monat | 8 (Standard im Code, 1–50; nicht angelegt) | Höchstens so viele Begriffe nimmt „Vorschlag umsetzen“ je Kalendermonat (Europe/Berlin) auf oder streicht sie, alle Regeln zusammen. Was darüber liegt, wartet bis zum nächsten Monat (#205) |
+| suchbegriffe_automatik_aktiv | false | Nur `true` lässt „Vorschlag umsetzen“ schreiben (Suchbegriffe einer Lead-Regel, Status der Vorschläge); sonst zählt der Lauf nur und schreibt eine Zeile je Tag ins Fehler-Log (#205, ADR-0031) |
+| suchbegriffe_max_aenderungen_monat | 8 (erlaubt 1–50, sonst gilt 8) | Höchstens so viele Begriffe nimmt „Vorschlag umsetzen“ je Kalendermonat (Europe/Berlin) auf oder streicht sie, alle Regeln zusammen. Was darüber liegt, wartet bis zum nächsten Monat (#205) |
 | scraping_enabled | *(offen, nicht angelegt; leer = aus)* | Nur `true` erlaubt Webhook und Zeitplan von „Lead-Quellen (TheirStack)“. Der Hand-Start braucht ihn nicht (#217) |
 | scraping_schreiben | *(offen, nicht angelegt; leer = nur zählen)* | Nur `true` lässt einen Start per Webhook oder Zeitplan Anzeigen lesen und schreiben; sonst zählt er nur (#217) |
 | theirstack_usd_je_credit | *(offen, nicht angelegt; Wert entscheidet Denis)* | Preis eines TheirStack-Credits in USD (Dezimalzahl, Punkt oder Komma, > 0). Rechnet `Lead-Regeln.Kostendeckel USD je Lauf/je Monat` in Credits um und füllt `Quell-Läufe.Kosten USD`. Leer: jede Regel mit Kostendeckel liest nichts, ein automatischer Start liest gar nichts (#217) |
 | scraping_zeitplan_stunde | *(offen, nicht angelegt)* | Stunde 0–23 (Europe/Berlin), in der der stündliche Zeitplan von „Lead-Quellen (TheirStack)“ fällig ist. Leer oder ungültig: kein Lauf nach Zeitplan (#217) |
 | scraping_zeitplan_wochentag | *(offen, nicht angelegt)* | Tag 1–7 (1 = Montag) für Regeln mit `Zeitplan` = `woechentlich`. Leer: solche Regeln laufen nicht und werden im Fehler-Log gemeldet (#217) |
-| suchbegriffe_max_je_regel | 50 (Standard im Code, 1–200; nicht angelegt) | Höchstzahl verschiedener Suchbegriffe je Lead-Regel; ist sie erreicht, wird „aufnehmen“ nicht umgesetzt (#205) |
+| suchbegriffe_max_je_regel | 50 (erlaubt 1–200, sonst gilt 50) | Höchstzahl verschiedener Suchbegriffe je Lead-Regel; ist sie erreicht, wird „aufnehmen“ nicht umgesetzt (#205) |
 | max_call_seconds | 600 | Harte Gesprächsgrenze |
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
@@ -699,6 +699,8 @@ Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_s
 `Config` hat 58 Einträge. Die Workflows lesen 58 Schlüssel; alle 58 stehen in Airtable, und kein weiterer Eintrag ist übrig.
 
 **Nachtrag 2026-12-10, 17:02 Uhr MEZ (#205, nur Quelltext):** „Vorschlag umsetzen“ liest drei weitere Schlüssel (`suchbegriffe_automatik_aktiv`, `suchbegriffe_max_aenderungen_monat`, `suchbegriffe_max_je_regel`). Sie sind in Airtable nicht angelegt (keine Freigabe; `Config` wurde dafür nicht neu gelesen), und der Workflow ist nicht in n8n. Fehlen sie, gilt der Standard im Code: Schalter aus, 8 je Monat, 50 je Regel. Angelegt werden sie mit der Übernahme nach n8n.
+
+**Nachtrag 2026-12-10, 20:30 Uhr MEZ (#205 Schritt 4, „bestätige“ des Owners um 20:24 Uhr):** Die drei Schlüssel sind angelegt (20:27 Uhr): `suchbegriffe_automatik_aktiv` = `false`, `suchbegriffe_max_aenderungen_monat` = `8`, `suchbegriffe_max_je_regel` = `50`, jeweils mit Beschreibung. `Config` hat danach 61 Einträge (gelesen 20:30 Uhr). Der Workflow ist in n8n angelegt (`jfw9JJvg2hwUOhOq`, inaktiv). Rückweg: die drei Einträge löschen; dann gilt wieder der Standard im Code.
 
 **Angelegt am 2026-12-10, 01:15 Uhr MEZ (17, Freigabe von Denis im Chat, 01:13 Uhr).** Bis dahin galt nur der Standard im Code. Eingetragen ist genau dieser Standard, damit sich nichts ändert; `sperrtage` und `alarm_email` sind wie bisher leer:
 
