@@ -86,7 +86,7 @@ Gibt es die Kampagnen-ID schon, schreibt der Import nichts und sagt das. Mit der
 | `leitfaeden[]`: `name`, `ziel`, `einstieg`, `fragen`, `positionierung`, `verboten`, `rabatt_modus` | `Leitfäden`: `Leitfaden`, `Ziel`, `Einstieg`, `Fragen`, `Positionierung`, `Verboten`, `Rabatt-Modus` | Listen: ein Eintrag je Zeile. `Status` immer `Entwurf`; `Version` und Freigabe bleiben leer |
 | `leitfaeden[].portal` | `Leitfäden.Einsatz` | leer = `standard`; sonst muss der Text einer der Auswahlwerte sein (`indeed`, `stepstone`, `jobboerse`, `regional`, `karriereseite`, `mehrere_quellen`), Groß- und Kleinschreibung egal |
 | `leitfaeden[].einwaende[]` | `Leitfäden.Einwände` | je Zeile `Einwand => Antwort` |
-| `lead_regel`: `quellen`, `suchbegriffe`, `region`, `anzeige_alter_tage`, `firmengroesse`, `max_anzeigen_je_firma`, `zusaetzliche_ausschluesse` | `Lead-Regeln`: `Quellen`, `Suchbegriffe`, `Region`, `Anzeige Alter von/bis Tage`, `Firmengröße von/bis`, `Max Anzeigen je Firma`, `Zusätzliche Ausschlüsse` | eine Regel je Datei, Name `<Kampagnen-ID> – Lead-Regel`. `Aktiv` immer aus. `quellen` nur Werte, die Airtable kennt |
+| `lead_regel`: `quellen`, `suchbegriffe`, `region`, `anzeige_alter_tage`, `anrufbar_tage_nach_abruf`, `firmengroesse`, `max_anzeigen_je_firma`, `zusaetzliche_ausschluesse` | `Lead-Regeln`: `Quellen`, `Suchbegriffe`, `Region`, `Anzeige Alter von/bis Tage`, `Anrufbar Tage nach Abruf` (leer = nicht geschrieben), `Firmengröße von/bis`, `Max Anzeigen je Firma`, `Zusätzliche Ausschlüsse` | eine Regel je Datei, Name `<Kampagnen-ID> – Lead-Regel`. `Aktiv` immer aus. `quellen` nur Werte, die Airtable kennt |
 | `lead_regel.scraping`: `limit_anzeigen_je_lauf`, `kostendeckel_usd_je_lauf`, `kostendeckel_usd_je_monat`, `zeitplan` | `Lead-Regeln`: `Limit Anzeigen je Lauf`, `Kostendeckel USD je Lauf`, `Kostendeckel USD je Monat`, `Zeitplan` | `Scraping aktiv` immer aus. `Lieferant` bleibt leer |
 | `aktionen[]`: `name`, `info_fuer_agentin`, `prozent`, `art`, `gueltig_von`, `gueltig_bis`, `gilt_fuer.ebene` | `Aktionen`: `Aktion`, `Info für die Agentin`, `Prozent`, `Art`, `Gültig von`, `Gültig bis`, `Gilt für` | `Aktiv` immer aus. Der Import prüft keine Rabattregel; Höhe und Regeln entscheidet Denis (#229) |
 | `aktionen[].gilt_fuer.wert` | `Aktionen.Portal` (Ebene `portal`) oder `Aktionen.Kanal-Art` (Ebene `kanal_art`) | Ebene `kanal` und `angebot`: Die Verknüpfung zu `Kanäle` bzw. `Pakete` setzt ein Mensch; ohne sie passt die Aktion auf kein Angebot |
@@ -103,7 +103,6 @@ Für diese Angaben gibt es heute kein Feld. Der Import lässt sie weg und nennt 
 | `anrufregeln.abweichende_anrufzeiten` | kein Feld |
 | `mails.eigene_vorlagen` | kein Feld |
 | `mails.follow_up_abstand_tage` | Feld `Kampagnen.Follow-up Abstände Tage` ist vorgeschlagen, aber nicht angelegt (#231) |
-| `lead_regel.anrufbar_tage_nach_abruf` | Feld `Lead-Regeln.Anrufbar Tage nach Abruf` ist vorgeschlagen, aber nicht angelegt (#215). Nach dem Anlegen kommt der Wert in die Zuordnung des Imports |
 | `tests`, `erfolg`, `offene_punkte` | kein Feld |
 
 `kampagne.sprache` ist im Schema fest `de` und wird nicht gespeichert.
