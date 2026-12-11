@@ -820,6 +820,15 @@ TS_AGGREGATOR = "https://jobs.sammelportal.example.com/anzeige/TEST-1"
         ("Kontakt: Info@Jobs.Test-Firma.De", ["info@jobs.test-firma.de"]),
         ("Kontakt: info@jobs.test-firma.De", ["info@jobs.test-firma.de"]),
         ("Kontakt: info@test-firma.co.Uk", ["info@test-firma.co.uk"]),
+        # Wort ohne Punkt direkt an der Endung: am Wechsel von klein zu groß endet sie (6. Prüfung)
+        ("Schreiben Sie an max@test-firma.deWir freuen uns", ["max@test-firma.de"]),
+        (
+            "An bewerbung@test-firma.example.comBitte mit Lebenslauf",
+            ["bewerbung@test-firma.example.com"],
+        ),
+        # ... eine ganz groß oder mit großem Anfang geschriebene Endung bleibt
+        ("Kontakt: INFO@TEST-FIRMA.DE", ["info@test-firma.de"]),
+        ("Kontakt: info@test-firma.De", ["info@test-firma.de"]),
     ],
 )
 def test_emails_in_text(text: str, emails: list[str]) -> None:
