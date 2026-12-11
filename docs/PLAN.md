@@ -316,7 +316,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 | #255 | Denis | TheirStack-Zugangsdaten in n8n | offen | – |
 | #256 | Claude | Grundbestand laden | geschlossen 2026-12-10 | #307 |
 | #257 | Claude | Löschfrist und Art. 14 für die neuen Felder | offen | #297, #305. Offen: #305 nach n8n übernehmen, Probe mit einer fiktiven Testanzeige |
-| #258 | Claude | Später: Webhook und Überwachung | offen | – |
+| #258 | Claude | Später: Webhook und Überwachung | Quelltext in Arbeit (2026-12-11, Branch `feat/258-theirstack-webhook`); live offen | – |
 | #260 | Claude | TheirStack-Skills ins Repo | geschlossen 2026-12-10 | #261 |
 | #279 | Claude | Ansprechpartner und Größe aus dem Anzeigentext | geschlossen 2026-12-10 | #280 |
 | #299 | Claude | Fehler in `lead-core` (Firmen-Schlüssel, Spracherkennung) | offen | #318 ist offen |
