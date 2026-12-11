@@ -221,6 +221,12 @@ def test_schedules_in_source_match_the_readme() -> None:
         assert f"Cron `{cron}`" in readme, f"{filename}: {cron} fehlt im README"
         if filename != "theirstack-import.ts":
             assert ac.cron_of(filename) == ac.Schedule.of(cron)
+    # Graphify, PR #349: auch die zwei Zeitpläne des TheirStack-Imports gegen das Modell prüfen.
+    ts = [c for f, c in scheduled if f == "theirstack-import.ts"]
+    assert ts == ["7 * * * *", "41 6 * * *"]
+    hourly, daily = (ac.Schedule.of(c) for c in ts)
+    assert (hourly.per_workday, hourly.per_saturday, hourly.per_sunday) == (24, 24, 24)
+    assert (daily.per_workday, daily.per_saturday, daily.per_sunday) == (1, 1, 1)
 
 
 def test_every_cron_trigger_of_a_file_is_listed(

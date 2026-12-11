@@ -49,7 +49,8 @@ def event(eid: Any, typ: str, payload: dict[str, Any], **row: Any) -> dict[str, 
     """Eine Zeile im Puffer, wie „Ereignis speichern“ sie schreibt."""
     body = json.dumps({"id": eid, "type": typ, "version": "1", "payload": payload})
     base = {
-        "id": abs(hash((eid, typ))) % 10_000,
+        # Fest aus der Ereignis-id (Graphify, PR #349: hash() wechselt je Prozess).
+        "id": (int(eid) if str(eid).isdigit() else 9_000) + (5_000 if typ == "job.closed" else 0),
         "event_id": str(eid),
         "event_type": typ,
         "job_id": str(payload.get("id", "")),
@@ -183,7 +184,8 @@ def test_same_event_twice_gives_one_row() -> None:
     ev = event(5, "job.new", ts_item(id=105))
     b = build([ev, dict(ev, id=999)])
     assert len(b["postings"]) == 1
-    # Beide Zeilen tragen dieselbe id; „Puffer markieren“ setzt sie über die id gemeinsam.
+    # Zwei Puffer-Zeilen (Zeilen-id 1 und 999) mit derselben Ereignis-id „5“: so sieht eine
+    # doppelt gespeicherte Zustellung aus. „Puffer markieren“ setzt beide über die Ereignis-id.
     assert [r["event_id"] for r in b["results"]] == ["5", "5"]
 
 
@@ -462,6 +464,8 @@ def test_buffer_cleanup_only_with_a_value() -> None:
     node = IMPORT[IMPORT.index("name: 'Puffer aufräumen'") :]
     node = node[: node.index("\n});")]
     assert "keyName: 'processed', condition: 'isTrue'" in node
+    # job.closed bleibt im Puffer, sonst könnte ein spätes job.new die Anzeige wieder öffnen.
+    assert "keyName: 'event_type', condition: 'neq', keyValue: 'job.closed'" in node
     assert ".to(isCleanup.onTrue(cleanup).onFalse(alertRows))" in chain(IMPORT)
 
 

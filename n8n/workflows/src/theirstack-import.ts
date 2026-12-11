@@ -2192,10 +2192,10 @@ const cleanup = node({
     name: 'Puffer aufräumen',
     executeOnce: true,
     alwaysOutputData: true,
-    notes: 'Löscht nur verarbeitete Ereignisse, die älter als Config.theirstack_puffer_tage sind. Ohne Wert läuft dieser Node nicht.',
+    notes: 'Löscht nur verarbeitete Ereignisse, die älter als Config.theirstack_puffer_tage sind, nie job.closed: geschlossen bleibt geschlossen, auch wenn job.new erst Wochen später kommt (Graphify, PR #349). job.closed trägt nur id und closed_at. Ohne Wert läuft dieser Node nicht.',
     parameters: {
       resource: 'row', operation: 'deleteRows', dataTableId: BUFFER, matchType: 'allConditions',
-      filters: { conditions: [{ keyName: 'processed', condition: 'isTrue' }, { keyName: 'received_at', condition: 'lt', keyValue: expr("{{ $('Prüfen').first().json.cutoff }}") }] }
+      filters: { conditions: [{ keyName: 'processed', condition: 'isTrue' }, { keyName: 'event_type', condition: 'neq', keyValue: 'job.closed' }, { keyName: 'received_at', condition: 'lt', keyValue: expr("{{ $('Prüfen').first().json.cutoff }}") }] }
     }
   },
   output: [{ json: { id: 1 } }]

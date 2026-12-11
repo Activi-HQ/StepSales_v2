@@ -457,8 +457,11 @@ def test_theirstack_signature_is_an_hmac_with_its_own_secret() -> None:
     ):
         assert part in sign, part
     assert "const SECRET = { crypto: newCredential('StepSales TheirStack Webhook Secret') };" in src
-    # Nicht das Secret der Agents und nicht der API-Schlüssel von TheirStack.
-    assert "StepSales Tools Secret" not in src and "Theirstack')" not in src
+    # Nicht das Secret der Agents und nicht der API-Schlüssel von TheirStack, gleich in welcher
+    # Schreibweise (Graphify, PR #349): die einzigen Credentials sind dieses Secret und Airtable.
+    creds = set(re.findall(r"newCredential\(\s*['\"`]([^'\"`]+)['\"`]", src))
+    assert creds == {"StepSales TheirStack Webhook Secret", "StepSales Airtable"}
+    assert "httpHeaderAuth" not in src and "StepSales Tools Secret" not in src
 
 
 def test_theirstack_correct_signature_with_the_doc_values_passes() -> None:
@@ -530,3 +533,24 @@ def test_theirstack_rejects_with_403_before_anything_is_stored() -> None:
         < chain.index(".to(writeSigLog)")
     )
     assert "$getWorkflowStaticData('global')" in extract_js(src, "Signatur-Fehler")
+
+
+def test_theirstack_signature_log_is_written_at_most_once_per_hour() -> None:
+    """Graphify, PR #349: die Grenze „einmal je Stunde“ am Verhalten prüfen, nicht nur am Text.
+
+    Der Test-Runner kennt ``$getWorkflowStaticData`` nicht; hier wird es nachgebildet und der
+    Node dreimal ausgeführt: zweimal in derselben Stunde, einmal in der nächsten.
+    """
+    code = extract_js(load_src(TS_FILE), "Signatur-Fehler")
+    runner = (
+        "const store = {};\n"
+        "const $getWorkflowStaticData = () => store;\n"
+        "const once = async () => { " + code + " };\n"
+        "const first = await once();\n"
+        "const second = await once();\n"
+        "store.sig_error_hour = 'vorige Stunde';\n"
+        "const third = await once();\n"
+        "return [{ json: { counts: [first.length, second.length, third.length] } }];"
+    )
+    nodes = {"TheirStack webhook": [{"headers": {"x-theirstack-signature-256": "sha256=00"}}]}
+    assert first_json(run_node(runner, nodes=nodes))["counts"] == [1, 0, 1]
