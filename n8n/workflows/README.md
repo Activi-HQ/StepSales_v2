@@ -987,6 +987,7 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 - Zählungen eines Laufs „nur zählen“ schreiben keinen Quell-Lauf; ihre Credits (höchstens 1 je Topf) fehlen in der Summe des Monats.
 - „Stopp“ heißt: `Scraping aktiv` aus oder `scraping_enabled` aus; der nächste Start liest nichts. Eine laufende Ausführung bricht nur ein Abbruch in n8n ab.
+- Zwei Starts, die sich zeitlich überschneiden (zwei Webhook-Aufrufe kurz nacheinander oder Webhook und Zeitplan in derselben Stunde), lesen beide denselben Monatsstand, weil die Quell-Läufe erst am Ende eines Laufs gespeichert werden. Zusammen können sie den Monatsdeckel einer Regel überschreiten, höchstens um den Rest des Monats; jeder Lauf bleibt unter seinem Laufdeckel und unter 268 Credits. Eine Sperre gegen parallele Läufe ist nicht gebaut (Befund Graphify zu PR #350).
 - Zuordnung der Läufe zur Regel über Kampagne und Altersfenster: Zwei Regeln mit gleicher Kampagne und gleichem Fenster (verschiedene Fundorte) teilen sich den Monatsverbrauch.
 - Die Werte der Schlüssel sind offen; ohne sie läuft nur der Hand-Start.
 
