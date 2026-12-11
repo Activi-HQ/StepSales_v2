@@ -60,7 +60,8 @@ Stand der Quellen: `main` `2d99089`; Airtable, n8n und TheirStack gelesen vom 20
 
 - Löschfrist für den Datensatz-Anhang und `hiring_team` sowie die Information nach Art. 14 DSGVO (#257, dazu #153, #154, #155). Voraussetzung, bevor echte Daten geladen werden.
 - Ob der TheirStack-Tarif erhöht wird, entscheidet Denis, sobald die ersten Leads stehen und das Guthaben verbraucht ist (2026-12-10, 00:23 Uhr).
-- Ausbildung und Praktikum ausschließen; Mitarbeiterzahl aus dem Anzeigentext lesen (Vorschläge aus dem Messlauf, #253).
+- Ausbildung und Praktikum: entschieden am 2026-12-10, 20:17 Uhr („ausschließen“, #320); um 20:46 Uhr dazu: duales Studium, Werkstudent, Trainee und Abschlussarbeit ebenfalls, Lehrstelle, Lehrling, Umschulung, FSJ, BFD und Volontariat nicht; um 20:56 Uhr: „… möglich“ nach dem Wort schließt nicht aus, „Dualstudium“ und „Diplomarbeit“ zählen mit, Studienarbeit und Praxissemester nicht. Gebaut als Quelltext: erkannt am Titel der Anzeige, die Anzeige wird weiter gespeichert, führt aber zu keinem neuen Lead. Offen: die Wortliste (Vorschlag im PR zu #320), die Übernahme nach n8n, ob bestehende Leads aus solchen Anzeigen gesperrt werden (erst zählen) und ein Filter schon in der TheirStack-Suche (#325). Das Feld `employment_statuses` von TheirStack wird dafür nicht gelesen: Der Import speichert es nicht in Airtable.
+- Mitarbeiterzahl aus dem Anzeigentext lesen: gebaut mit #279.
 - Mit den drei Start-Fundorten liefert TheirStack fast nur Anzeigen von Indeed (Zählung vom 2026-12-10, vor den Ausschlussregeln). Ob weitere Fundorte zugelassen werden, entscheidet Denis je Kampagne.
 
 ## Konsequenzen

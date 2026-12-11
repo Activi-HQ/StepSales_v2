@@ -1204,6 +1204,350 @@ def test_existing_theirstack_domain_keeps_its_origin_and_matches() -> None:
     assert res[0]["website_domain_source"] == "theirstack"
 
 
+# ---- #320: Anzeigen für Ausbildung, Praktikum, duales Studium, Werkstudenten, Trainees und
+# Abschlussarbeiten führen zu keinem neuen Lead ----
+# Alle Titel und Firmen sind erfunden (TEST).
+
+
+@pytest.mark.parametrize(
+    ("title", "kind"),
+    [
+        # Ausbildung
+        ("Ausbildung zum Industriekaufmann (m/w/d) TEST", "ausbildung"),
+        ("Ausbildung zur Kauffrau für Büromanagement (m/w/d) 2027", "ausbildung"),
+        ("Ausbildung Fachinformatiker (m/w/d)", "ausbildung"),
+        ("Ausbildung als Koch (m/w/d)", "ausbildung"),
+        ("Duale Ausbildung Mechatroniker (m/w/d)", "ausbildung"),
+        ("Berufsausbildung zum Elektroniker (m/w/d)", "ausbildung"),
+        ("Start 2027: Ausbildung zum Koch (m/w/d)", "ausbildung"),
+        ("Industriekaufmann (m/w/d) – Ausbildung 2027", "ausbildung"),
+        ("Ausbildungsplatz Bankkaufmann (m/w/d)", "ausbildung"),
+        ("Freie Ausbildungsplätze 2027", "ausbildung"),
+        ("Ausbildungsstelle Tischler (m/w/d)", "ausbildung"),
+        ("Azubi Kaufmann im Einzelhandel (m/w/d)", "ausbildung"),
+        ("Azubis gesucht (m/w/d)", "ausbildung"),
+        ("Auszubildende/r Industriemechaniker", "ausbildung"),
+        ("Auszubildender zum Fachlageristen (m/w/d)", "ausbildung"),
+        ("Auszubildende (m/w/d) Hotelfach", "ausbildung"),
+        ("AUSBILDUNG ZUM KOCH (M/W/D)", "ausbildung"),
+        # Praktikum
+        ("Praktikum im Marketing (m/w/d)", "praktikum"),
+        ("Pflichtpraktikum Personalwesen", "praktikum"),
+        ("Schülerpraktikum Werkstatt", "praktikum"),
+        ("Praktikant/in Controlling", "praktikum"),
+        ("Praktikant*in Vertrieb", "praktikum"),
+        ("Praktikant (m/w/d) Einkauf", "praktikum"),
+        ("Praktikantin im Bereich Finanzen", "praktikum"),
+        ("Praktikanten (m/w/d) gesucht", "praktikum"),
+        ("Praktikumsplatz Buchhaltung", "praktikum"),
+        ("Praktika im Sommer 2027", "praktikum"),
+        ("Praktikum / Werkstudent (m/w/d) Vertrieb", "praktikum"),
+        # Personal, das ausbildet oder betreut: keine Azubi- oder Praktikumsstelle
+        ("Ausbilder/in Metalltechnik", ""),
+        ("Ausbilder (m/w/d) für unsere Azubis", ""),
+        ("Ausbildungsleiter (m/w/d)", ""),
+        ("Ausbildungsbeauftragte/r Pflege", ""),
+        ("Azubi-Betreuer (m/w/d)", ""),
+        ("Azubi Recruiter (m/w/d)", ""),
+        ("Praktikumsbetreuer (m/w/d)", ""),
+        ("Praktikantenbetreuer (m/w/d)", ""),
+        ("Referent Ausbildung (m/w/d)", ""),
+        ("Leiter Aus- und Weiterbildung (m/w/d)", ""),
+        # Ausbildung als Voraussetzung im Titel
+        ("Elektriker (m/w/d) mit abgeschlossener Ausbildung", ""),
+        ("Abgeschlossene Ausbildung als Kaufmann (m/w/d)", ""),
+        ("Mitarbeiter (m/w/d) mit abgeschlossener Ausbildung zur MFA", ""),
+        ("Quereinsteiger mit Ausbildung zum Kaufmann (m/w/d)", ""),
+        # Entscheidung vom 2026-12-10, 20:46 Uhr: diese vier Gruppen ebenfalls
+        ("Duales Studium BWL (m/w/d)", "duales_studium"),
+        ("Werkstudent (m/w/d) Controlling", "werkstudent"),
+        ("Trainee Vertrieb (m/w/d)", "trainee"),
+        ("Abschlussarbeit Bachelor / Master Logistik", "abschlussarbeit"),
+        ("Duales Bachelorstudium Informatik (m/w/d)", "duales_studium"),
+        ("Dualer Student/Duale Studentin BWL", "duales_studium"),
+        ("Duale Studentin (m/w/d) Wirtschaftsinformatik", "duales_studium"),
+        ("Dual Studierende (m/w/d) Maschinenbau", "duales_studium"),
+        ("Informatik (B.Sc.) – Duales Studium 2027", "duales_studium"),
+        ("Werkstudent/in Marketing", "werkstudent"),
+        ("Werkstudentin (m/w/d) Personal", "werkstudent"),
+        ("Werkstudierende (m/w/d) Einkauf", "werkstudent"),
+        ("Working Student (m/w/d) Finance", "werkstudent"),
+        ("Controlling: Werkstudent (m/w/d)", "werkstudent"),
+        ("Werkstudent Management Consulting (m/w/d)", "werkstudent"),
+        ("Trainee (m/w/d)", "trainee"),
+        ("Traineeprogramm Vertrieb (m/w/d)", "trainee"),
+        ("Trainee-Programm Finanzen", "trainee"),
+        ("Trainee Management (m/w/d)", "trainee"),
+        ("Bachelorarbeit im Bereich Logistik", "abschlussarbeit"),
+        ("Masterarbeit Produktionsplanung", "abschlussarbeit"),
+        ("Bachelor-/Masterarbeit Qualitätsmanagement", "abschlussarbeit"),
+        ("Bachelorand (m/w/d) Entwicklung", "abschlussarbeit"),
+        ("Masterand/in Controlling", "abschlussarbeit"),
+        ("Thesis im Bereich Vertrieb", "abschlussarbeit"),
+        ("Master Thesis Supply Chain", "abschlussarbeit"),
+        ("Masterthesis Supply Chain", "abschlussarbeit"),
+        # Gegenproben zu den vier Gruppen
+        ("Trainer (m/w/d) Vertrieb", ""),
+        ("Trainee-Betreuer (m/w/d)", ""),
+        ("Betreuer Werkstudenten (m/w/d)", ""),
+        ("Referent Duales Studium (m/w/d)", ""),
+        ("Ingenieur (m/w/d) – abgeschlossenes duales Studium", ""),
+        ("Abgeschlossenes duales Studium BWL (m/w/d)", ""),
+        ("Entwickler (m/w/d) – Masterarbeit von Vorteil", ""),
+        ("Bachelor Professional Vertrieb (m/w/d)", ""),
+        ("Master of Science Informatik (m/w/d)", ""),
+        ("Studentische Aushilfe (m/w/d)", ""),
+        # Entscheidung vom 2026-12-10, 20:46 Uhr: bleiben drin
+        ("Lehrstelle Koch (m/w/d)", ""),
+        ("Lehrling Tischler (m/w/d)", ""),
+        ("Umschulung zum Kaufmann (m/w/d)", ""),
+        ("FSJ im Rettungsdienst", ""),
+        ("BFD in der Pflege", ""),
+        ("Volontariat Redaktion (m/w/d)", ""),
+        # Das Wort ist nur Anforderung oder Zusatz, nicht das Angebot (Graphify, PR #323)
+        ("Buchhalter (m/w/d) – Praktikum von Vorteil", ""),
+        ("Sachbearbeiter (m/w/d) - mit Praktikum im Vertrieb", ""),
+        ("Pflegefachkraft (m/w/d) – Ausbildung zur Pflegefachkraft erwünscht", ""),
+        ("Lagerist – eine Ausbildung zum Fachlagerist", ""),
+        ("Kaufmann (m/w/d) - mit einer Berufsausbildung zur Kauffrau", ""),
+        ("Azubi Betreuer (m/w/d)", ""),
+        # Entscheidung 2026-12-10, 20:56 Uhr: „… möglich“ direkt nach dem Wort ist Zusatzangabe
+        ("Mitarbeiter Vertrieb, Werkstudent möglich", ""),
+        ("Buchhalter – Praktikum möglich", ""),
+        ("Sachbearbeiter (m/w/d) / Werkstudent/in möglich", ""),
+        ("Kaufmann (m/w/d) – Ausbildung auch möglich", ""),
+        # … aber nicht, wenn der Titelteil selbst das Angebot ist
+        ("Praktikum im Marketing – Übernahme möglich", "praktikum"),
+        ("Praktikum im Marketing mit Übernahme möglich", "praktikum"),
+        ("Ausbildung zum Koch, Teilzeit möglich", "ausbildung"),
+        ("Werkstudent Vertrieb (m/w/d) Homeoffice möglich", "werkstudent"),
+        # Entscheidung vom 2026-12-10, 20:56 Uhr: zwei weitere Schreibweisen, zwei bleiben draußen
+        ("Dualstudium BWL (m/w/d)", "duales_studium"),
+        ("Dualstudium 2027: Wirtschaftsinformatik", "duales_studium"),
+        ("Diplomarbeit Logistik", "abschlussarbeit"),
+        ("Bachelor-/Master-/Diplomarbeit Konstruktion", "abschlussarbeit"),
+        ("Studienarbeit Technik", ""),
+        ("Praxissemester Marketing", ""),
+        # Dritte Fassung: Tätigkeitsfeld nach dem Wort ist kein Personal
+        ("Werkstudent Recruiting (m/w/d)", "werkstudent"),
+        ("Werkstudent Koordination Events", "werkstudent"),
+        ("Trainee Leitung Logistik (m/w/d)", "trainee"),
+        ("Praktikant Coaching und Entwicklung", "praktikum"),
+        # … eine Rolle, die solche Leute betreut, schon
+        ("Werkstudent Betreuer (m/w/d)", ""),
+        # Graphify, PR #323: a staff role after the word, also with a space or hyphen
+        ("Praktikum Betreuer (m/w/d)", ""),
+        ("Praktikum-Betreuer (m/w/d)", ""),
+        ("Praktikanten Betreuer (m/w/d)", ""),
+        ("Praktikumsplatz Koordinator (m/w/d)", ""),
+        ("Ausbildung Leiter (m/w/d)", ""),
+        ("Ausbildung Koordinatorin (m/w/d)", ""),
+        ("Berufsausbildung Verantwortlicher (m/w/d)", ""),
+        ("Ausbildung zum Koch - Ausbildungsbeauftragter", "ausbildung"),
+        ("Praktikum Marketing", "praktikum"),
+        ("Ausbildung Kaufmann 2027", "ausbildung"),
+        ("Azubi-Koordinator/in", ""),
+        ("Trainee Manager (m/w/d)", ""),
+        ("Azubi Leiter (m/w/d)", ""),
+        ("Werkstudentenbetreuer (m/w/d)", ""),
+        # Zusammensetzungen
+        ("Werkstudentenstelle Marketing", "werkstudent"),
+        ("Werkstudentenjob im Einkauf", "werkstudent"),
+        ("Praktikantenstelle Buchhaltung", "praktikum"),
+        ("Traineeship Finance (m/w/d)", "trainee"),
+        # Muster aus dem Bestand (Titel erfunden): Adjektive vor „Ausbildung zum/zur/als“
+        ("Praxisintegrierte vergütete Ausbildung zur Erzieherin (m/w/d)", "ausbildung"),
+        ("Kaufmännische Ausbildung als Industriekaufmann", "ausbildung"),
+        ("Verkürzte Berufsausbildung zum Koch (m/w/d)", "ausbildung"),
+        # Vorsilbe mit Bindestrich
+        ("IHK-Berufsausbildung Fachinformatiker (m/w/d)", "ausbildung"),
+        ("IHK-Ausbildung zum Koch", "ausbildung"),
+        # „für … Ausbildung zum …“
+        ("Teilnehmer (m/w/d) für berufsbegleitende Ausbildung zum Erzieher", "ausbildung"),
+        # werbender Vorspann
+        ("Jumpstart in Deine Ausbildung zum Kaufmann (m/w/d)", "ausbildung"),
+        ("Starte deine Ausbildung als Koch (m/w/d)", "ausbildung"),
+        ("Starte Ihre duale Berufsausbildung zur Kauffrau", "ausbildung"),
+        ("Student (m/w/d) zur Erstellung einer Abschlussarbeit", "abschlussarbeit"),
+        ("Studentin für die Anfertigung einer Masterarbeit", "abschlussarbeit"),
+        # Gegenproben zur dritten Fassung
+        ("Helfer ohne Ausbildung als Lagerhelfer", ""),
+        ("Meister oder Ausbildung als Techniker", ""),
+        ("Leiter Ausbildung als Stabsstelle (m/w/d)", ""),
+        ("Lehrkraft für praktische Ausbildung zur Pflegefachkraft", ""),
+        ("Ausbilder für die Ausbildung zum Koch", ""),
+        ("Kaufmann – Ihre Ausbildung als Kaufmann ist Voraussetzung", ""),
+        ("Student Assistant Vertrieb", ""),
+        ("Fachkraft für Abschlussarbeiten im Jahresabschluss", ""),
+        # Das Angebot trägt den Titel; Wörter für Personal im Rest heben es nicht auf
+        ("Ausbildung zum Industriekaufmann – Ausbilderschein vorteilhaft", "ausbildung"),
+        ("Ausbildung zum Kaufmann – Ausbildungsbeauftragter", "ausbildung"),
+        ("Kaufmann – Ausbildung zur Kauffrau", "ausbildung"),
+        ("Duale Ausbildung zum Koch", "ausbildung"),
+        ("Praktikum / Werkstudent Vertrieb", "praktikum"),
+        # gewöhnliche Stellen
+        ("Buchhalter (m/w/d)", ""),
+        ("Kaufmann für Büromanagement (m/w/d)", ""),
+        ("", ""),
+    ],
+)
+def test_training_ad_kind(title: str, kind: str) -> None:
+    assert call(f"trainingAdKind({js(title)})") == kind
+
+
+def test_training_ad_kind_handles_missing_title() -> None:
+    assert call("trainingAdKind(null)") == ""
+    assert call("trainingAdKind(undefined)") == ""
+
+
+AZUBI = "Ausbildung zum Industriekaufmann (m/w/d) TEST"
+PRAKTIKUM = "Praktikum im Marketing (m/w/d) TEST"
+TRAINEE = "Trainee Vertrieb (m/w/d) TEST"
+
+
+def test_only_training_ads_block_with_own_reason() -> None:
+    r = elig(postings=[pst(language="de", title=AZUBI), pst(language="de", title=PRAKTIKUM)])
+    assert r["status"] == "blocked"
+    assert "only_training_ads" in r["reasons"]
+    # welche Gruppen trafen, steht dabei
+    assert "training_ad_ausbildung" in r["reasons"] and "training_ad_praktikum" in r["reasons"]
+    assert "training_ad_trainee" not in r["reasons"]
+    assert "no_posting" not in r["reasons"]
+    assert r["legal_basis"] == ""
+
+
+def test_training_ad_next_to_a_regular_ad_does_not_block() -> None:
+    r = elig(postings=[pst(language="de", title=AZUBI), pst(language="de")])
+    assert r["status"] == "eligible" and r["reasons"] == []
+
+
+def test_training_ad_does_not_count_for_the_other_checks() -> None:
+    # Die englische Praktikumsanzeige zählt nicht mit, die deutsche Stelle trägt den Lead.
+    r = elig(postings=[pst(language="en", title="Praktikum Sales TEST"), pst(language="de")])
+    assert r["status"] == "eligible"
+
+
+def test_keep_training_ads_judges_like_before() -> None:
+    # Für Leads, die es schon gibt: Bewertung wie vor #320.
+    r = call(
+        f"evaluateEligibility({js({'phone_from_ad': '+492210000001', 'status': 'new'})}, "
+        f"{js({'name': 'TEST Muster GmbH', 'match_status': 'ok'})}, "
+        f"{js([pst(language='de', title=AZUBI)])}, {js([{'id': 'active_recruiting'}])}, "
+        f"{js({'now': NOW, 'keepTrainingAds': True})})"
+    )
+    assert r["status"] == "eligible" and r["reasons"] == []
+
+
+def _firma(**kw: Any) -> dict[str, Any]:
+    base = {
+        "id": "recF1",
+        "Name": "TEST Muster GmbH",
+        "Firmen-Schlüssel": "testmuster",
+        "Abgleich": "ok",
+        "Größe": "50-249",
+    }
+    return base | kw
+
+
+def _ad(aid: str, title: str, **kw: Any) -> dict[str, Any]:
+    base = {
+        "id": aid,
+        "Quelle": "stepstone",
+        "Titel": title,
+        "URL": f"https://example.test/{aid}",
+        "Veröffentlicht am": "2026-11-25",
+        "Abgerufen am": "2026-11-30T09:00:00+01:00",
+        "Zuletzt gesehen": "2026-11-30T09:00:00+01:00",
+        "Online": True,
+        "Sprache": "de",
+        "Kontakt Name": "Frau Test",
+        "Kontakt Telefon": "030 0000001",
+        "Firma": ["recF1"],
+    }
+    return base | kw
+
+
+def _build(firmen: list, anzeigen: list, leads: list) -> Any:
+    args = ", ".join(js(x) for x in (firmen, anzeigen, leads))
+    return call(f"buildLeadRows({args}, {{ now: {js(NOW)} }})")
+
+
+@pytest.mark.parametrize(
+    ("title", "kind"),
+    [
+        (AZUBI, "ausbildung"),
+        (PRAKTIKUM, "praktikum"),
+        (TRAINEE, "trainee"),
+        ("Duales Studium BWL (m/w/d) TEST", "duales_studium"),
+        ("Werkstudent (m/w/d) Controlling TEST", "werkstudent"),
+        ("Masterarbeit Produktionsplanung TEST", "abschlussarbeit"),
+    ],
+)
+def test_company_with_only_training_ads_gets_no_lead(title: str, kind: str) -> None:
+    r = _build([_firma()], [_ad("recA1", title)], [])
+    assert not r["create"] and not r["update"]
+    reasons = r["skipped"][0]["reasons"]
+    assert "only_training_ads" in reasons and f"training_ad_{kind}" in reasons
+
+
+def test_existing_lead_is_still_found_by_the_phone_of_a_training_ad() -> None:
+    # Wie vor #320: Der Abgleich mit vorhandenen Leads nutzt alle Anzeigen der Firma.
+    lead = {"id": "recL9", "Status": "new", "Telefon": "+49300000002"}
+    ads = [
+        _ad("recA1", "Buchhalter (m/w/d)", **{"Kontakt Telefon": ""}),
+        _ad("recA2", AZUBI, **{"Kontakt Telefon": "030 0000002"}),
+    ]
+    r = _build([_firma()], ads, [lead])
+    assert not r["create"] and r["update"][0]["id"] == "recL9"
+
+
+def test_new_lead_is_built_from_the_regular_ad_only() -> None:
+    # Die Azubi-Anzeige ist die neuere und hat einen eigenen Kontakt; der Lead nimmt die Stelle.
+    azubi = _ad(
+        "recA2",
+        AZUBI,
+        **{
+            "Zuletzt gesehen": "2026-11-30T12:00:00+01:00",
+            "Kontakt Name": "Herr Testausbilder",
+            "Kontakt Telefon": "030 0000002",
+        },
+    )
+    r = _build([_firma()], [_ad("recA1", "Buchhalter (m/w/d)"), azubi], [])
+    assert len(r["create"]) == 1
+    lead = r["create"][0]
+    assert lead["Eligibility Status"] == "eligible"
+    assert lead["Anzeigen-Titel"] == "Buchhalter (m/w/d)"
+    assert lead["Anzeige"] == ["recA1"]
+    assert lead["Offene Rollen"] == "Buchhalter (m/w/d)"
+    assert lead["Anzahl Rollen"] == 1
+    assert lead["Ansprechpartner"] == "Frau Test"
+    assert lead["Telefon"] == "+49300000001"
+
+
+def test_training_ads_still_count_for_too_many_ads() -> None:
+    # 9 Stellen und 1 Azubi-Anzeige sind 10 Anzeigen: die Grenze von 9 zählt weiter alle.
+    ads = [_ad(f"recA{i}", f"TEST Stelle {i} (m/w/d)") for i in range(9)]
+    r = _build([_firma()], [*ads, _ad("recAz", AZUBI)], [])
+    assert not r["create"]
+    assert "excluded_zu_viele_anzeigen" in r["skipped"][0]["reasons"]
+
+
+def test_existing_lead_from_a_training_ad_is_not_changed_by_the_new_rule() -> None:
+    lead = {
+        "id": "recL1",
+        "Firma (Datensatz)": ["recF1"],
+        "Status": "new",
+        "Telefon": "+49300000001",
+        "Anzeigen-Titel": AZUBI,
+    }
+    r = _build([_firma()], [_ad("recA1", AZUBI)], [lead])
+    assert not r["create"] and not r["skipped"]
+    upd = r["update"][0]
+    assert upd["Eligibility Status"] == "eligible"
+    assert upd["Eligibility Gründe"] == ""
+    assert upd["Anzeige"] == ["recA1"]
+
+
 def test_group_companies_handles_prototype_key_names() -> None:
     """#299: ein Firmen-Schlüssel wie „constructor“ darf den Lauf nicht abbrechen."""
     ps = [
@@ -1227,3 +1571,25 @@ def test_group_companies_handles_prototype_key_names() -> None:
     res = call(f"groupCompanies({js(ps)}, {js(existing)})")
     keys = sorted(c["company_key"] for c in res)
     assert keys.count("constructor") >= 1 and "__proto__" in keys and "tostring" in keys
+
+
+def test_only_training_ads_never_create_a_lead_even_with_ambiguous_match() -> None:
+    # Zwei vorhandene Leads mit demselben Firmen-Schlüssel: sonst „needs_review“ und ein neuer Lead.
+    leads = [
+        {"id": "recL1", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+        {"id": "recL2", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+    ]
+    r = _build([_firma()], [_ad("recA1", AZUBI)], leads)
+    assert not r["create"] and not r["update"]
+    assert "only_training_ads" in r["skipped"][0]["reasons"]
+
+
+def test_ambiguous_match_with_a_regular_ad_still_needs_review() -> None:
+    leads = [
+        {"id": "recL1", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+        {"id": "recL2", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+    ]
+    r = _build([_firma()], [_ad("recA1", "Buchhalter (m/w/d)"), _ad("recA2", AZUBI)], leads)
+    assert len(r["create"]) == 1
+    assert r["create"][0]["Eligibility Status"] == "needs_review"
+    assert r["create"][0]["Eligibility Gründe"] == "multiple_existing_leads"
