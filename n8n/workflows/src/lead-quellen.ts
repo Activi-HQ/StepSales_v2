@@ -704,8 +704,23 @@ const EMAIL_FILE_ENDING = /\\.(png|jpe?g|gif|svg|webp|bmp|ico|pdf)$/;
 // Addresses that take no offer: automatic senders and the data protection contact.
 const EMAIL_NO_CONTACT = /^(no-?reply|do-?not-?reply|datenschutz[a-z0-9._-]*|dsb|privacy)@/;
 
+// A sentence that ends right after the address without a space ("… max@firma.de.Wir freuen uns")
+// makes the next word look like the ending. It is cut off when it is a capitalised word that follows
+// one of the common endings written in lower case. A capitalised ending after a company name
+// ("info@jobs.firma.De") stays. A lower-case word glued on ("…firma.de.wir") cannot be told apart
+// from an ending and stays as well (Graphify, PR #344).
+const EMAIL_COMMON_ENDINGS = ['de', 'com', 'net', 'org', 'eu', 'at', 'ch', 'info', 'biz'];
+function dropGluedWord(email) {
+  const last = email.lastIndexOf('.');
+  const prev = email.lastIndexOf('.', last - 1);
+  if (prev < email.indexOf('@')) return email;
+  if (!/^\\p{Lu}\\p{Ll}+$/u.test(email.slice(last + 1))) return email;
+  return EMAIL_COMMON_ENDINGS.includes(email.slice(prev + 1, last)) ? email.slice(0, last) : email;
+}
+
 function emailsInText(text) {
-  const all = (String(text || '').match(EMAIL_IN_TEXT) || []).map((e) => e.toLowerCase());
+  const found = String(text || '').match(EMAIL_IN_TEXT) || [];
+  const all = found.map((e) => dropGluedWord(e).toLowerCase());
   return [...new Set(all.filter((e) => !EMAIL_FILE_ENDING.test(e)))];
 }
 

@@ -810,6 +810,16 @@ TS_AGGREGATOR = "https://jobs.sammelportal.example.com/anzeige/TEST-1"
         # Endung in Punycode-Schreibweise: ganz, nicht bei „xn“ abgeschnitten (4. Prüfung)
         ("Kontakt: info@test-firma.xn--p1ai.", ["info@test-firma.xn--p1ai"]),
         ("Kontakt: info@test-firma.xn--80asehdb", ["info@test-firma.xn--80asehdb"]),
+        # Satzende ohne Leerzeichen: das nächste Wort gehört nicht zur Adresse (5. Prüfung)
+        ("Schreiben Sie an max@test-firma.de.Wir freuen uns", ["max@test-firma.de"]),
+        (
+            "An bewerbung@test-firma.example.com.Bitte mit Lebenslauf",
+            ["bewerbung@test-firma.example.com"],
+        ),
+        # ... aber eine groß geschriebene Endung nach einem Firmennamen bleibt Teil der Adresse
+        ("Kontakt: Info@Jobs.Test-Firma.De", ["info@jobs.test-firma.de"]),
+        ("Kontakt: info@jobs.test-firma.De", ["info@jobs.test-firma.de"]),
+        ("Kontakt: info@test-firma.co.Uk", ["info@test-firma.co.uk"]),
     ],
 )
 def test_emails_in_text(text: str, emails: list[str]) -> None:
