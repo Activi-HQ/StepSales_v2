@@ -432,6 +432,76 @@ function blocklistHit(name, list) {
   });
 }
 
+// ---- #320: ads for trainees of any kind do not lead to a lead (owner decisions 2026-12-10) ----
+// Groups: Ausbildung, Praktikum (20:17), Duales Studium, Werkstudent, Trainee, Abschlussarbeit (20:46).
+// Not covered by decision: Lehrstelle, Lehrling, Umschulung, FSJ, BFD, Volontariat.
+// Recognised by the job title only: the one field every source delivers and Airtable stores
+// (Stellenanzeigen.Titel). The rule: the word must carry the title. The title is cut into parts at
+// ":", "/", "|", ",", ";" and at a dash with spaces; a part counts when it STARTS with one of the
+// words below (after "Duale", "Freie", a year) and does not read as a requirement ("erwünscht",
+// "von Vorteil", "abgeschlossen", …). "mit Praktikum", "eine Ausbildung zum …" do not start with the
+// word, so they do not count. Conservative on purpose: in doubt the ad stays a regular job.
+const TRAINING_AD_LEAD_IN = '(?:(?:duale|betriebliche|freie[rn]?|20\\\\d\\\\d)\\\\s+)*';
+// Any adjectives ("Praxisintegrierte vergütete …") may stand before "Ausbildung zum/zur/als". Words that
+// end like an adjective but turn the part into a requirement or a staff title are left out.
+const TRAINING_AD_ADJECTIVES = '(?:(?!(?:k?eine[rnms]?|ohne|oder|gerne|idealerweise|(?:leiter|ausbilder|trainer|betreuer|manager)(?:in)?)\\\\s)[a-z]+(?:e|er|es|en)\\\\s+)*';
+const TRAINING_AD_TO = '(?:berufs)?ausbildung\\\\s+(?:zum|zur|als)(?![a-z])';
+// A role that looks after trainees ("Azubi-Betreuer", "Trainee Manager"): only checked right after a
+// word for a person. A field of work ("Werkstudent Recruiting", "Trainee Management") is not a role.
+// An offer like "Ausbildung zum …" is never undone by words later in the title.
+const TRAINING_STAFF_AFTER = '(?![-\\\\s]*(?:betreuer|coach|recruiter|koordinator|mentor|beauftragte|verantwortliche|ausbilder|leiter|manager)(?:[rn]|in|innen|en)?(?![a-z]))';
+const TRAINING_AD_HEADS = [
+  // "IHK-Berufsausbildung": a prefix with a hyphen belongs to the word
+  ['ausbildung', TRAINING_AD_LEAD_IN + '(?:[a-z0-9]+-)?(?:berufs)?ausbildung(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['ausbildung', TRAINING_AD_ADJECTIVES + TRAINING_AD_TO],
+  ['ausbildung', TRAINING_AD_LEAD_IN + 'ausbildungs(?:platz|plaetze|stellen?)(?![a-z])'],
+  ['ausbildung', TRAINING_AD_LEAD_IN + '(?:azubis?|auszubildende[rn]?)(?![a-z])' + TRAINING_STAFF_AFTER],
+  // also as the end of a compound: Pflichtpraktikum, Schülerpraktikum; not Praktikumsbetreuer, not "Praktikum Betreuer"
+  ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktik(?:um|a)(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['praktikum', TRAINING_AD_LEAD_IN + '(?:praktikums(?:platz|plaetze|stellen?)|praktikanten(?:stellen?|job|platz))(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktikant(?:en|in|innen)?(?![a-z])' + TRAINING_STAFF_AFTER],
+  // "Duales Studium", "Duales Bachelorstudium", "Dualstudium", "Dualer Student", "Dual Studierende"
+  ['duales_studium', TRAINING_AD_LEAD_IN + '(?:duales\\\\s+[a-z]*studium|dualstudium)(?![a-z])'],
+  ['duales_studium', TRAINING_AD_LEAD_IN + 'duale?[rn]?\\\\s+(?:student(?:en|in|innen)?|studierende[rn]?)(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['werkstudent', TRAINING_AD_LEAD_IN + 'werkstudenten(?:stellen?|job|taetigkeit)(?![a-z])'],
+  ['werkstudent', TRAINING_AD_LEAD_IN + '(?:werkstudent(?:en|in|innen)?|werkstudierende[rn]?|working\\\\s+students?)(?![a-z])' + TRAINING_STAFF_AFTER],
+  // "Trainee", "Traineeprogramm", "Trainee-Programm", "Traineeship"; not "Trainer"
+  ['trainee', TRAINING_AD_LEAD_IN + 'trainee(?:-?programm|stelle|ship)?(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + '(?:abschluss|diplom)arbeit(?:en)?(?![a-z])'],
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + '(?:bachelor|master)(?:arbeit(?:en)?|and(?:en|in|innen)?|[-\\\\s]?thesis)(?![a-z])'],
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + 'thesis(?![a-z])'],
+  // "Student zur Erstellung einer Abschlussarbeit"
+  ['abschlussarbeit', 'student(?:en|in|innen)?\\\\s+(?:zur|fuer\\\\s+die)\\\\s+(?:erstellung|anfertigung)\\\\s+(?:einer|ihrer|seiner|der)\\\\s+(?:(?:abschluss|diplom|bachelor|master)arbeit|thesis)(?![a-z])'],
+  // advertising lead-in: "Starte deine Ausbildung als …", "Jumpstart in Deine Ausbildung zum …"
+  ['ausbildung', '.*(?<![a-z])(?:deine|ihre|eure|unsere)\\\\s+' + TRAINING_AD_ADJECTIVES + TRAINING_AD_TO],
+  // "Teilnehmer für berufsbegleitende Ausbildung zum …": needs an adjective and no teaching staff before "für"
+  ['ausbildung', '(?!.*(?:ausbild|lehr|dozent|praxisanleit|trainer|referent|leit|koordinat|betreu|paedagog|coach|mentor)[a-z]*\\\\s.*fuer\\\\s).*(?<![a-z])fuer\\\\s+(?!(?:k?eine[rnms]?|die|den|der)\\\\s)[a-z]+(?:e|er|es|en)\\\\s+' + TRAINING_AD_ADJECTIVES + TRAINING_AD_TO],
+].map(([kind, head]) => [kind, new RegExp('^' + head)]);
+// The title part names the word as a requirement or an extra, not as the offer.
+const TRAINING_AD_REQUIREMENT = /erwuenscht|wuenschenswert|von vorteil|vorteilhaft|vorausgesetzt|voraussetzung|erforderlich|notwendig|bevorzugt|abgeschlossen/;
+// "Werkstudent möglich", "Praktikum auch möglich": right after the word it is an extra to a regular job
+// (owner decision 2026-12-10, 20:56). Later in the part ("Praktikum im Marketing mit Übernahme
+// möglich") it describes the offer and changes nothing.
+const TRAINING_AD_OPTIONAL = /^\\s*(?:(?:ist|sind|auch|ebenfalls|gerne)\\s+)*moeglich(?![a-z])/;
+// Gender endings ("Werkstudent/in", "Auszubildende/r", "Praktikant*in") are cut before the title is split at "/".
+const GENDER_ENDING = /[\\/*:_](?:innen|in|r|n|e)(?![a-z])/g;
+const TRAINING_AD_SPLIT = new RegExp('[:/|,;' + String.fromCharCode(8211) + String.fromCharCode(8212) + ']|\\\\s-\\\\s');
+
+// 'ausbildung', 'praktikum', 'duales_studium', 'werkstudent', 'trainee' or 'abschlussarbeit' when the
+// job title offers such a position, else ''. The first title part that counts decides.
+function trainingAdKind(title) {
+  const t = foldUmlauts(cleanText(title)).replace(/\\([^)]*\\)/g, ' ').replace(GENDER_ENDING, '');
+  for (const raw of t.split(TRAINING_AD_SPLIT)) {
+    const part = raw.replace(/\\s+/g, ' ').trim();
+    if (!part || TRAINING_AD_REQUIREMENT.test(part)) continue;
+    for (const [kind, re] of TRAINING_AD_HEADS) {
+      const m = re.exec(part);
+      if (m && !TRAINING_AD_OPTIONAL.test(part.slice(m[0].length))) return kind;
+    }
+  }
+  return '';
+}
+
 // companyName: as printed; titles: job titles of the company's postings (optional);
 // blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
 // Age in days of the newest posting (publication date, else the day it was last seen). atSeen = true
@@ -481,6 +551,10 @@ function parseSize(hint) {
 // lead:    { phone_from_ad, status, next_step, dnc }
 // company: { name, size_hint, size_in_text, exclusions[], match_status ('ok'|'needs_review'), dnc, posting_count }
 // postings: RawPostings of this company; signals: from extractSignals; opts: { now, rule } (rule: Lead-Regel, #216)
+// #320: ads for trainees (trainingAdKind: Ausbildung, Praktikum, Duales Studium, Werkstudent, Trainee,
+// Abschlussarbeit) do not count. A company with only such ads is blocked with 'only_training_ads' plus
+// one 'training_ad_<kind>' per group found. opts.keepTrainingAds = true judges as before #320 (used
+// for leads that already exist: nothing is changed in retrospect).
 function evaluateEligibility(lead, company, postings, signals, opts) {
   const reasons = [];
   const reviewReasons = [];
@@ -490,7 +564,8 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     if (!now) throw new Error('now_missing');
     const l = lead || {};
     const c = company || {};
-    const ps = postings || [];
+    const all = postings || [];
+    const ps = opts.keepTrainingAds === true ? all : all.filter((p) => !trainingAdKind(p && p.title));
     const rp = ruleParams(opts.rule);
     if (!normPhone(l.phone_from_ad)) reasons.push('no_phone_from_ad');
     if (l.dnc || c.dnc) reasons.push('dnc');
@@ -500,7 +575,8 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     const excl = [...new Set([...(c.exclusions || []), ...detectExclusions(c.name)])];
     for (const e of excl) reasons.push('excluded_' + e);
     if (blocklistHit(c.name, rp.extraExclusions)) reasons.push('excluded_kampagne');
-    const count = c.posting_count != null ? c.posting_count : ps.length;
+    // all ads count here, also the training ads: the number describes the company
+    const count = c.posting_count != null ? c.posting_count : all.length;
     if (count > rp.maxPostings) reasons.push('excluded_zu_viele_anzeigen');
     const size = parseSize(c.size_hint);
     if (size && (size.max < rp.sizeMin || size.min > rp.sizeMax)) reasons.push('size_out_of_range');
@@ -509,7 +585,10 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     // #279: the ad text itself states more employees than allowed. The number comes from a text pattern
     // and may describe the group, so a human decides (never a block). Skipped when the size already blocks.
     if (typeof c.size_in_text === 'number' && c.size_in_text > rp.sizeMax && !reasons.includes('size_out_of_range')) { review = true; reviewReasons.push('size_in_ad_text_above_max'); }
-    if (!ps.length) reasons.push('no_posting');
+    if (!ps.length && all.length) {
+      reasons.push('only_training_ads');
+      for (const k of [...new Set(all.map((p) => trainingAdKind(p && p.title)))].sort()) reasons.push('training_ad_' + k);
+    } else if (!ps.length) reasons.push('no_posting');
     if (ps.some((p) => !SOURCES.includes(p.source))) reasons.push('source_not_permitted');
     if (ps.some((p) => p.language !== 'de')) reasons.push('language_not_de');
     const newest = ps.map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop();
@@ -1101,28 +1180,34 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
   const ls = leads || [];
   const out = { create: [], update: [], skipped: [] };
   for (const f of firmen || []) {
-    const ps = postings.filter((p) => p.firm_ids.includes(f.id));
+    const allPs = postings.filter((p) => p.firm_ids.includes(f.id));
     const byLink = ls.find((l) => arr(l['Firma (Datensatz)']).includes(f.id));
     const key = cleanText(f['Firmen-Schlüssel']);
     const byKey = !byLink && key ? ls.filter((l) => cleanText(l['Firmen-Schlüssel']) === key) : [];
-    const newest = ps.slice().sort((a, b) => String(b.last_seen_at || b.fetched_at).localeCompare(String(a.last_seen_at || a.fetched_at)));
-    const withPhone = newest.find((p) => normPhone(p.contact_phone));
+    const byNewest = (list) => list.slice().sort((a, b) => String(b.last_seen_at || b.fetched_at).localeCompare(String(a.last_seen_at || a.fetched_at)));
+    const phoneOf = (list) => { const w = list.find((p) => normPhone(p.contact_phone)); return w ? normPhone(w.contact_phone) : ''; };
     const firmPhone = String(f['Telefone'] || '').split('\\n').map(normPhone).find(Boolean) || '';
-    const phone = withPhone ? normPhone(withPhone.contact_phone) : firmPhone;
-    const byPhone = !byLink && !byKey.length && phone ? ls.filter((l) => normPhone(l['Telefon']) === phone) : [];
+    // The match with existing leads uses all ads, as before #320: a lead found so far stays found.
+    const matchPhone = phoneOf(byNewest(allPs)) || firmPhone;
+    const byPhone = !byLink && !byKey.length && matchPhone ? ls.filter((l) => normPhone(l['Telefon']) === matchPhone) : [];
     const existing = byLink || (byKey.length === 1 ? byKey[0] : null) || (byPhone.length === 1 ? byPhone[0] : null);
+    // #320: a new lead is built from the regular ads only (title, contact, phone, signals, campaign).
+    // A lead that already exists is judged from all ads as before: nothing is changed in retrospect.
+    const ps = existing ? allPs : allPs.filter((p) => !trainingAdKind(p.title));
+    const newest = byNewest(ps);
+    const phone = existing ? matchPhone : (phoneOf(newest) || firmPhone);
     const ex = existing || {};
     const lead = { phone_from_ad: phone, status: cleanText(ex['Status']), next_step: cleanText(ex['Nächster Schritt']), dnc: ex['DNC'] === true };
     const company = {
       name: cleanText(f['Name']), size_hint: cleanText(f['Größe']), legal_form: cleanText(f['Rechtsform']),
-      exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], ps.map((p) => p.title), opts && opts.blocklist)],
-      match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: ps.length,
-      // all postings, also closed ones: the head count describes the company, like the exclusions above
-      size_in_text: ps.reduce((mx, p) => (typeof p.size_in_text === 'number' && p.size_in_text > mx ? p.size_in_text : mx), 0) || null,
+      exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], allPs.map((p) => p.title), opts && opts.blocklist)],
+      match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: allPs.length,
+      // all postings, also closed ones and training ads: the head count describes the company, like the exclusions above
+      size_in_text: allPs.reduce((mx, p) => (typeof p.size_in_text === 'number' && p.size_in_text > mx ? p.size_in_text : mx), 0) || null,
     };
     // Testdaten an Firma, Anzeige oder am Lead, der fest mit dieser Firma verknüpft ist (Graphify, PR #270).
     // Nicht bei Treffer nur über Telefon/Firmen-Schlüssel: sonst käme eine echte Firma in eine Test-Kampagne (PR #276).
-    const test = f['Testdaten'] === true || ps.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
+    const test = f['Testdaten'] === true || allPs.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
     // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
     // #216: the campaign's Lead-Regel sets the eligibility parameters; no rule = defaults.
     const kept = arr(ex['Kampagne'])[0] || '';
@@ -1133,8 +1218,9 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const rule = picked.rule;
     // #215: the rule decides how long after the last sighting an ad still counts as live
     const signals = extractSignals(ps, { now, shortageTerms: (opts && opts.shortageTerms) || [], activeDays: ruleParams(rule).callableDays });
-    const elig = evaluateEligibility(lead, company, ps, signals, { now, rule });
-    if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
+    const elig = evaluateEligibility(lead, company, allPs, signals, { now, rule, keepTrainingAds: !!existing });
+    // #320: a company with only training ads stays blocked, also with an ambiguous match (no new lead).
+    if (!existing && (byKey.length > 1 || byPhone.length > 1) && !elig.reasons.includes('only_training_ads')) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
     // #288: the decision of a human on a lead in review
     const decided = existing ? applyReviewDecision(elig, existing) : { fields: {} };
     if (existing) { elig.status = decided.status; elig.reasons = decided.reasons; elig.legal_basis = decided.legal_basis; }

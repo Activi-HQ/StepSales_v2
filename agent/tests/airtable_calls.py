@@ -750,6 +750,35 @@ PATHS: dict[str, dict[str, Route]] = {
             "Lauf protokollieren",
         ),
     },
+    # #258, nur Quelltext. Der Eingang schreibt nur bei falscher Signatur (höchstens eine Zeile je
+    # Stunde); eine gültige Zustellung geht nur in den Puffer (n8n-Data-Table, kein Airtable).
+    "theirstack-eingang.ts": {
+        "bad_signature": _p(
+            "Falsche Signatur (höchstens einmal je Stunde protokolliert)",
+            "Signatur-Fehler protokollieren",
+        ),
+    },
+    # Stündlich; ohne offenes Ereignis im Puffer endet der Lauf vor dem ersten Airtable-Node.
+    "theirstack-import.ts": {
+        "import": _p(
+            "Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse)",
+            Step("Stellenanzeigen lesen", pages="pa"),
+            Step("Firmen lesen", pages="pf"),
+            Step("Quell-Läufe speichern", items="runs"),
+            Step("Firma aktualisieren", items="known"),
+            Step("Firma anlegen", items="new"),
+            Step("Firmen neu lesen", pages="pf_again"),
+            Step("Stellenanzeigen speichern", items="ads"),
+            Http("Datensatz hochladen", items="ads"),
+            Step("Online aus", items="closed"),
+            "Import protokollieren",
+        ),
+        "monitor": _p(
+            "Tägliche Überwachung (Guthaben, Tage ohne Ereignis)",
+            "Config lesen",
+            Step("Meldungen schreiben", items="m"),
+        ),
+    },
     "leads-aus-firmen.ts": {
         "build": _p(
             "Leads berechnen",
@@ -825,6 +854,8 @@ USUAL: dict[str, str] = {
     "lead-quellen.ts": "import",
     "lead-quellen-theirstack.ts": "import",
     "leads-aus-firmen.ts": "build",
+    "theirstack-eingang.ts": "bad_signature",
+    "theirstack-import.ts": "import",
     "anzeigentext-nachtragen.ts": "backfill",
     "import-stichprobe.ts": "import",
     "kampagnen-import.ts": "check",
@@ -868,6 +899,19 @@ EXAMPLE_VARS: dict[str, dict[str, int]] = {
         "pf_again": 10,
         "ads_written": 536,
         "ads": 268,
+    },
+    # Voller Sammel-Import (#258): 100 job.new von 90 Firmen, davon 10 bekannt, 3 Fundorte,
+    # 10 job.closed für gespeicherte Anzeigen. Keine Doppelung von pf_again und ads: jede Stufe
+    # läuft genau einmal (README, „TheirStack-Import“).
+    "theirstack-import.ts": {
+        "pa": 3,
+        "pf": 3,
+        "runs": 3,
+        "known": 10,
+        "new": 80,
+        "pf_again": 3,
+        "ads": 100,
+        "closed": 10,
     },
     # Lauf vom 2026-12-07: 55 Leads aktualisiert, keiner neu.
     "leads-aus-firmen.ts": {"pf": 3, "pa": 3, "pl": 1, "known": 55, "new": 0},
@@ -1309,7 +1353,8 @@ def table_workflows() -> str:
     for f in workflow_files():
         wf = workflow(f)
         triggers = []
-        runs = "nach Bedarf"
+        # Mehrere Zeitpläne in einer Datei (TheirStack-Import, #258): je Zeitplan eine Angabe.
+        scheduled = []
         for t in wf.triggers:
             triggers.append(f"{t.kind} `{t.cron}`" if t.cron else t.kind)
             if t.cron:
@@ -1319,9 +1364,10 @@ def table_workflows() -> str:
                     if s.per_saturday == s.per_sunday
                     else f"Sa {s.per_saturday}, So {s.per_sunday}"
                 )
-                runs = f"{s.per_workday} / {weekend}"
-                if len(wf.triggers) > 1:
-                    runs += ", sonst nach Bedarf"
+                scheduled.append(f"{s.per_workday} / {weekend}")
+        runs = " + ".join(scheduled) if scheduled else "nach Bedarf"
+        if scheduled and len(scheduled) < len(wf.triggers):
+            runs += ", sonst nach Bedarf"
         if not wf.airtable:
             rows.append(f"| {wf.title} | {', '.join(triggers)} | {runs} | 0 | 0 | – | 0 | 0 |")
             continue

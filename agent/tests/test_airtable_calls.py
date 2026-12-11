@@ -115,6 +115,7 @@ def test_direct_http_calls_to_airtable() -> None:
     assert {f: names for f, names in found.items() if names} == {
         "lead-quellen-theirstack.ts": ["Datensatz hochladen"],
         "nach-zahlung.ts": ["Upload file"],
+        "theirstack-import.ts": ["Datensatz hochladen"],
     }
 
 
@@ -212,12 +213,24 @@ def test_schedules_in_source_match_the_readme() -> None:
     """Der Cron-Ausdruck steht an zwei Stellen: im Quelltext und in der Übersicht des README."""
     readme = N8N_README.read_text(encoding="utf-8")
     scheduled = ac.cron_triggers(FILES)
-    # Heute hat jede der neun Dateien genau einen Zeitplan.
-    assert len(scheduled) == 9
-    assert len({f for f, _ in scheduled}) == 9
+    # Neun Dateien haben genau einen Zeitplan, „TheirStack-Import“ (#258) zwei:
+    # Import und Überwachung.
+    assert len(scheduled) == 11
+    assert len({f for f, _ in scheduled}) == 10
     for filename, cron in scheduled:
         assert f"Cron `{cron}`" in readme, f"{filename}: {cron} fehlt im README"
-        assert ac.cron_of(filename) == ac.Schedule.of(cron)
+        if filename != "theirstack-import.ts":
+            assert ac.cron_of(filename) == ac.Schedule.of(cron)
+    # Graphify, PR #349: auch die zwei Zeitpläne des TheirStack-Imports gegen das Modell prüfen.
+    ts = [c for f, c in scheduled if f == "theirstack-import.ts"]
+    assert ts == ["7 * * * *", "41 6 * * *"]
+    # cron_of kennt genau einen Zeitplan je Datei und lehnt diese Datei ab (Graphify, PR #349);
+    # die zwei Zeitpläne werden stattdessen einzeln über Schedule.of geprüft.
+    with pytest.raises(AssertionError, match="genau ein Zeitplan"):
+        ac.cron_of("theirstack-import.ts")
+    hourly, daily = (ac.Schedule.of(c) for c in ts)
+    assert (hourly.per_workday, hourly.per_saturday, hourly.per_sunday) == (24, 24, 24)
+    assert (daily.per_workday, daily.per_saturday, daily.per_sunday) == (1, 1, 1)
 
 
 def test_every_cron_trigger_of_a_file_is_listed(
