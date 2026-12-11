@@ -162,6 +162,7 @@ def test_storage_code_matches_the_api_import() -> None:
 def test_new_ad_is_mapped_through_lead_core() -> None:
     b = build([event(1, "job.new", ts_item(id=101))])
     assert [p["anzeigen_key"] for p in b["postings"]] == ["indeed:ts-101"]
+    assert b["event_of"] == {"indeed:ts-101": "1"}
     p = b["postings"][0]
     assert p["source"] == "indeed" and p["errors"] == [] and p["online"] is True
     assert b["raw"]["indeed:ts-101"]["id"] == 101
@@ -336,10 +337,47 @@ def test_buffer_result_marks_every_read_event() -> None:
         ]
     }
     out = jsons(
-        run_node(extract_js(IMPORT, "Puffer-Ergebnis"), nodes={"Aufbereiten": [b]}, now=NOW)
+        run_node(
+            extract_js(IMPORT, "Puffer-Ergebnis"),
+            nodes={"Aufbereiten": [b]},
+            executed={"Datensatz hochladen": False},
+            now=NOW,
+        )
     )
     assert [o["event_id"] for o in out] == ["1", "2"]
+    assert all(o["processed"] is True for o in out)
     assert len(out[1]["result"]) == 500
+
+
+def test_failed_upload_leaves_its_event_open() -> None:
+    """Graphify, PR #349: Ein gescheiterter Anhang lässt das Ereignis offen."""
+    b = {
+        "results": [
+            {"event_id": "1", "result": "gespeichert"},
+            {"event_id": "2", "result": "gespeichert"},
+        ],
+        "event_of": {"indeed:ts-1": "1", "indeed:ts-2": "2"},
+    }
+    sent = [
+        {"record_id": "recAD000000000001", "anzeigen_key": "indeed:ts-1"},
+        {"record_id": "recAD000000000002", "anzeigen_key": "indeed:ts-2"},
+    ]
+    nodes = {
+        "Aufbereiten": [b],
+        "Anhänge vorbereiten": sent,
+        "Datensatz hochladen": [{"id": "recAD000000000001"}, {"error": {"message": "TEST"}}],
+    }
+    out = jsons(
+        run_node(
+            extract_js(IMPORT, "Puffer-Ergebnis"),
+            nodes=nodes,
+            paired={"Datensatz hochladen": [0, 1]},
+            now=NOW,
+        )
+    )
+    assert [(o["event_id"], o["processed"]) for o in out] == [("1", True), ("2", False)]
+    assert out[1]["processed_at"] == "" and "nächster Lauf" in out[1]["result"]
+    assert "value: { processed: expr('{{ $json.processed }}')" in IMPORT
 
 
 def test_overview_counts_credits_per_delivery() -> None:
@@ -414,7 +452,7 @@ def test_days_without_event() -> None:
     assert check(cfg, last="2026-12-10T08:00:00.000Z")["rows"] == []
     rows = check(cfg, last="2026-12-07T08:00:00.000Z")["rows"]
     assert rows[0]["Kurztext"] == "TheirStack: 4 Tage ohne Ereignis · 2026-12-11"
-    assert check(cfg)["rows"][0]["Kurztext"].startswith("TheirStack: noch kein Ereignis")
+    assert check(cfg)["rows"][0]["Kurztext"].startswith("TheirStack: kein Ereignis im Puffer")
 
 
 def test_buffer_cleanup_only_with_a_value() -> None:

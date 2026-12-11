@@ -496,6 +496,8 @@ def test_theirstack_signature_is_over_the_raw_text_not_the_parsed_json() -> None
     good = _ts_hmac(TS_DOC_SECRET, raw)
     out = _ts_check({"x-theirstack-signature-256": "sha256=" + good}, good, raw)
     assert out["valid"] is True and out["event_id"] == "7" and out["job_id"] == "900001"
+    # Graphify, PR #349: die Art wird erkannt, nicht als „unlesbar“ gespeichert.
+    assert out["event_type"] == "job.new"
     # Eine Signatur über das neu serialisierte JSON passt nicht zur Prüfsumme des Rohtexts.
     other = "sha256=" + _ts_hmac(TS_DOC_SECRET, compact)
     assert _ts_check({"x-theirstack-signature-256": other}, good, raw)["valid"] is False

@@ -159,6 +159,7 @@ const runOf = (f) => (runs[f] = runs[f] || { fundort: f, run_id: f + ':' + run, 
 const postings = [];
 const extras = Object.create(null);
 const raw = Object.create(null);
+const eventOf = Object.create(null);
 jobs.forEach(({ event_id, job }) => {
   const m = mapTheirStackItem(job, {});
   // Every delivered ad is paid, so it is stored with its reason when it does not fit (like the API import).
@@ -183,6 +184,7 @@ jobs.forEach(({ event_id, job }) => {
   postings.push(res.posting);
   extras[key] = m.extra;
   raw[key] = job;
+  eventOf[key] = event_id;
   result[event_id] = res.posting.errors.length ? 'gespeichert mit Fehler: ' + res.posting.errors.join(', ') : 'gespeichert';
 });
 const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', website_domain_source: r['Website-Domain Quelle'] || '', street: r['Straße'] || '', company_address_text: r['Firmenadresse (Quelle)'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
@@ -222,6 +224,7 @@ return [{ json: {
   now: nowIso, run: run, runs: Object.values(runs), postings: postings, companies: companies, raw: raw,
   close_rows: closeRows, closed_unknown: closedUnknown, count: count,
   results: buffer.map((r) => ({ event_id: r.event_id, result: result[r.event_id] || 'unbekannt' })),
+  event_of: eventOf,
 } }];`
     }
   },
@@ -584,10 +587,28 @@ const bufferRows = node({
       mode: 'runOnceForAllItems',
       jsCode: `const b = $('Aufbereiten').first().json;
 const at = DateTime.now().toUTC().toISO();
-return b.results.map((r) => ({ json: { event_id: r.event_id, processed_at: at, result: String(r.result).slice(0, 500) } }));`
+const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
+// A failed upload leaves its event open: the next run upserts the same ad again and uploads the
+// dataset then (the ad has no attachment yet, so no second one).
+const retry = new Set();
+if ($('Datensatz hochladen').isExecuted) {
+  const sent = $('Anhänge vorbereiten').all();
+  $('Datensatz hochladen').all().forEach((it) => {
+    if (!(it.json && it.json.error)) return;
+    const key = ((sent[idxOf(it.pairedItem)] || {}).json || {}).anzeigen_key;
+    const ev = key && (b.event_of || {})[key];
+    if (ev) retry.add(ev);
+  });
+}
+return b.results.map((r) => ({ json: {
+  event_id: r.event_id,
+  processed: !retry.has(r.event_id),
+  processed_at: retry.has(r.event_id) ? '' : at,
+  result: retry.has(r.event_id) ? 'Anhang nicht hochgeladen, nächster Lauf versucht es wieder' : String(r.result).slice(0, 500),
+} }));`
     }
   },
-  output: [{ json: { event_id: '1', processed_at: '2026-12-11T09:08:00.000Z', result: 'gespeichert' } }]
+  output: [{ json: { event_id: '1', processed: true, processed_at: '2026-12-11T09:08:00.000Z', result: 'gespeichert' } }]
 });
 
 const markBuffer = node({
@@ -601,7 +622,7 @@ const markBuffer = node({
       filters: { conditions: [{ keyName: 'event_id', condition: 'eq', keyValue: expr('{{ $json.event_id }}') }] },
       columns: {
         mappingMode: 'defineBelow',
-        value: { processed: true, processed_at: expr('{{ $json.processed_at }}'), result: expr('{{ $json.result }}') },
+        value: { processed: expr('{{ $json.processed }}'), processed_at: expr('{{ $json.processed_at }}'), result: expr('{{ $json.result }}') },
         schema: [
           { id: 'processed', displayName: 'processed', required: false, defaultMatch: false, display: true, type: 'boolean', canBeUsedToMatch: true },
           { id: 'processed_at', displayName: 'processed_at', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true },
@@ -629,7 +650,7 @@ if ($('Datensatz hochladen').isExecuted) $('Datensatz hochladen').all().forEach(
 const read = b.runs.reduce((s, r) => s + r.gelesen, 0);
 const valid = b.runs.reduce((s, r) => s + r.gueltig, 0);
 const problems = b.runs.reduce((s, r) => s.concat(r.errors), []);
-if (uploadErrors) problems.push('Anhänge nicht hochgeladen: ' + uploadErrors);
+if (uploadErrors) problems.push('Anhänge nicht hochgeladen: ' + uploadErrors + ' (Ereignisse bleiben offen, nächster Lauf versucht es wieder)');
 if (c.nicht_gespeichert) problems.push('job.new ohne erlaubten Fundort (kein Portal aus SOURCES), nicht gespeichert: ' + c.nicht_gespeichert);
 if (c.andere) problems.push('Ereignisse unlesbar oder anderer Art: ' + c.andere);
 const lines = [
@@ -792,7 +813,8 @@ const last = ($('Letztes Ereignis').first().json || {}).received_at;
 const lastAt = last ? DateTime.fromISO(String(last)) : null;
 if (maxQuiet !== null) {
   const quiet = lastAt && lastAt.isValid ? Math.floor(now.diff(lastAt, 'days').days) : null;
-  if (quiet === null) add('TheirStack: noch kein Ereignis', 'Im Puffer liegt kein Ereignis. Webhook aktiv? Guthaben? Tageslimit? Suche trifft Neues? (Skill stepsales-theirstack-betrieb)');
+  // Empty buffer: no event yet, or the cleanup removed the last one (older than theirstack_puffer_tage).
+  if (quiet === null) add('TheirStack: kein Ereignis im Puffer', 'Im Puffer liegt kein Ereignis: noch keins angekommen oder alle älter als Config.theirstack_puffer_tage und gelöscht. Webhook aktiv? Guthaben? Tageslimit? Suche trifft Neues? (Skill stepsales-theirstack-betrieb)');
   else if (quiet > maxQuiet) add('TheirStack: ' + quiet + ' Tage ohne Ereignis', 'Letztes Ereignis am ' + lastAt.setZone('Europe/Berlin').toFormat('dd.LL.yyyy HH:mm') + ', Schwelle ' + maxQuiet + ' Tage (Config.theirstack_max_tage_ohne_ereignis).');
 }
 // Failed deliveries (status FAILED): TheirStack retries hourly for 2 days, then they stay failed until
