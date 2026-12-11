@@ -441,13 +441,13 @@ const TRAINING_AD_TO = '(?:berufs)?ausbildung\\\\s+(?:zum|zur|als)(?![a-z])';
 const TRAINING_STAFF_AFTER = '(?![-\\\\s]*(?:betreuer|coach|recruiter|koordinator|mentor|beauftragte|verantwortliche|ausbilder|leiter|manager)(?:[rn]|in|innen|en)?(?![a-z]))';
 const TRAINING_AD_HEADS = [
   // "IHK-Berufsausbildung": a prefix with a hyphen belongs to the word
-  ['ausbildung', TRAINING_AD_LEAD_IN + '(?:[a-z0-9]+-)?(?:berufs)?ausbildung(?![a-z])'],
+  ['ausbildung', TRAINING_AD_LEAD_IN + '(?:[a-z0-9]+-)?(?:berufs)?ausbildung(?![a-z])' + TRAINING_STAFF_AFTER],
   ['ausbildung', TRAINING_AD_ADJECTIVES + TRAINING_AD_TO],
   ['ausbildung', TRAINING_AD_LEAD_IN + 'ausbildungs(?:platz|plaetze|stellen?)(?![a-z])'],
   ['ausbildung', TRAINING_AD_LEAD_IN + '(?:azubis?|auszubildende[rn]?)(?![a-z])' + TRAINING_STAFF_AFTER],
-  // also as the end of a compound: Pflichtpraktikum, Schülerpraktikum; not Praktikumsbetreuer
-  ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktik(?:um|a)(?![a-z])'],
-  ['praktikum', TRAINING_AD_LEAD_IN + '(?:praktikums(?:platz|plaetze|stellen?)|praktikanten(?:stellen?|job|platz))(?![a-z])'],
+  // also as the end of a compound: Pflichtpraktikum, Schülerpraktikum; not Praktikumsbetreuer, not "Praktikum Betreuer"
+  ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktik(?:um|a)(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['praktikum', TRAINING_AD_LEAD_IN + '(?:praktikums(?:platz|plaetze|stellen?)|praktikanten(?:stellen?|job|platz))(?![a-z])' + TRAINING_STAFF_AFTER],
   ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktikant(?:en|in|innen)?(?![a-z])' + TRAINING_STAFF_AFTER],
   // "Duales Studium", "Duales Bachelorstudium", "Dualstudium", "Dualer Student", "Dual Studierende"
   ['duales_studium', TRAINING_AD_LEAD_IN + '(?:duales\\\\s+[a-z]*studium|dualstudium)(?![a-z])'],

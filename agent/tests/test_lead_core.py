@@ -1335,6 +1335,17 @@ def test_existing_theirstack_domain_keeps_its_origin_and_matches() -> None:
         ("Praktikant Coaching und Entwicklung", "praktikum"),
         # … eine Rolle, die solche Leute betreut, schon
         ("Werkstudent Betreuer (m/w/d)", ""),
+        # Graphify, PR #323: a staff role after the word, also with a space or hyphen
+        ("Praktikum Betreuer (m/w/d)", ""),
+        ("Praktikum-Betreuer (m/w/d)", ""),
+        ("Praktikanten Betreuer (m/w/d)", ""),
+        ("Praktikumsplatz Koordinator (m/w/d)", ""),
+        ("Ausbildung Leiter (m/w/d)", ""),
+        ("Ausbildung Koordinatorin (m/w/d)", ""),
+        ("Berufsausbildung Verantwortlicher (m/w/d)", ""),
+        ("Ausbildung zum Koch - Ausbildungsbeauftragter", "ausbildung"),
+        ("Praktikum Marketing", "praktikum"),
+        ("Ausbildung Kaufmann 2027", "ausbildung"),
         ("Azubi-Koordinator/in", ""),
         ("Trainee Manager (m/w/d)", ""),
         ("Azubi Leiter (m/w/d)", ""),
