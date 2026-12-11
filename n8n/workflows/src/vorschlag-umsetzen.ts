@@ -5,6 +5,8 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // An einer Regel ändert der Lauf nur das Feld `Suchbegriffe`. Er nimmt nichts von selbst an.
 // Sicher im Standard: `suchbegriffe_automatik_aktiv` leer/false → nur zählen (Fehler-Log), nichts ändern.
 // In n8n: jfw9JJvg2hwUOhOq, angelegt 2026-12-10, inaktiv. Veröffentlichen nur nach „bestätige“.
+// Quelltext weiter als n8n: Der Vermerk vor dem Schreiben der Regel („Split pre-marks“, „Mark proposals
+// before write“, „Rule updates after mark“) steht dort noch nicht. Übernahme nur nach „bestätige“.
 // Schreibweise in den Code-Nodes: Der Code steht in einem Template-Literal. `\\n`, `\\s` und `\\d` im
 // Quelltext kommen in n8n als `\n`, `\s` und `\d` an (wie in den anderen Workflows). Dass der getestete
 // Code Zeichen für Zeichen der von JavaScript ausgewertete ist, prüft `test_n8n_compare_export.py`.
@@ -42,7 +44,7 @@ const findOpen = node({
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_VORSCHLAEGE, returnAll: true,
       filterByFormula: "OR({Status}='angenommen', {Status}='vorgeschlagen', AND({Status}='abgelehnt', {Entschieden am}=BLANK()))",
-      options: { fields: ['Vorschlag', 'Begriff', 'Art', 'Lead-Regel', 'Status', 'Verfällt am', 'Entschieden am', 'Notiz'] }
+      options: { fields: ['Vorschlag', 'Begriff', 'Art', 'Lead-Regel', 'Status', 'Verfällt am', 'Entschieden am', 'Umgesetzt am', 'Notiz'] }
     },
     credentials: AT
   },
@@ -148,7 +150,10 @@ const TEXT = {
 const open = rows('Find open proposals');
 const results = [];
 const propUpdates = [];
-const summary = { applied: 0, noop: 0, blocked: 0, expired: 0, stamped: 0 };
+const summary = { applied: 0, noop: 0, resumed: 0, blocked: 0, expired: 0, stamped: 0 };
+// Vermerk vor dem Schreiben der Regel: Bricht der Lauf danach ab, erkennt der nächste Lauf daran,
+// dass er die Regel selbst geändert hat, und zählt die Änderung für den Monat des Vermerks.
+const premarks = [];
 let newNotes = 0;
 const base = (p) => ({ id: p.id, vorschlag: clean(p['Vorschlag']), begriff: clean(p['Begriff']), art: clean(p['Art']), regel: '' });
 // Die Notiz gehört dem Team: Der Lauf hängt nur Zeilen mit „[Automatik]“ an.
@@ -192,6 +197,15 @@ for (const x of checked) {
   (arts[k] = arts[k] || new Set()).add(x.c.art);
 }
 let changes = appliedBefore;
+// Nachholen zuerst zählen: Vermerk gesetzt und die Regel ist schon so, wie der Vorschlag sie will.
+const monthOf = (v) => { const d = DateTime.fromISO(String(v || '')); return d.isValid ? d.setZone(ZONE).toFormat('yyyy-MM') : ''; };
+for (const x of checked) {
+  const c = x.c;
+  if (c.reason || !x.p['Umgesetzt am'] || arts[c.rule.id + '|' + key(c.term)].size > 1) continue;
+  if ((c.art === 'aufnehmen') !== has(c.rule, c.term)) continue;
+  x.resumed = true;
+  if (monthOf(x.p['Umgesetzt am']) === month) changes++;
+}
 for (const x of checked) {
   const p = x.p;
   let c = x.c;
@@ -200,6 +214,14 @@ for (const x of checked) {
   if (!p['Entschieden am']) upd['Entschieden am'] = nowIso;
   if (c.rule) res.regel = c.rule.name;
   if (!c.reason && arts[c.rule.id + '|' + key(c.term)].size > 1) c = { reason: 'widerspruch', rule: c.rule };
+  if (x.resumed) {
+    summary.resumed++;
+    upd['Status'] = 'umgesetzt';
+    upd['Notiz'] = withNote(p, '[Automatik] Abschluss nachgeholt: Regel war schon geändert, Vermerk vom ' + String(p['Umgesetzt am']).slice(0, 10) + ' · ' + today);
+    results.push(Object.assign(res, { outcome: 'nachgeholt', reason: '' }));
+    push(upd);
+    continue;
+  }
   if (!c.reason) {
     const present = has(c.rule, c.term);
     const rest = c.rule.lines.filter((l) => key(l) !== key(c.term));
@@ -224,6 +246,7 @@ for (const x of checked) {
       summary.applied++;
       upd['Status'] = 'umgesetzt';
       upd['Umgesetzt am'] = nowIso;
+      premarks.push({ id: p.id, 'Umgesetzt am': nowIso });
       results.push(Object.assign(res, { outcome: 'umgesetzt', reason: '' }));
       push(upd);
       continue;
@@ -260,9 +283,10 @@ Object.values(rules).filter((r) => r.changed).forEach((r) => { ruleBefore[r.id] 
 const q = (s) => '„' + s + '“';
 const list = (outcomes, fmt) => results.filter((r) => outcomes.includes(r.outcome)).slice(0, 20).map(fmt).join('; ');
 let log = null;
-if (summary.applied || summary.noop || summary.expired || newNotes) {
+if (summary.applied || summary.noop || summary.resumed || summary.expired || newNotes) {
   const parts = [];
   if (summary.applied) parts.push('Umgesetzt: ' + summary.applied + ' (' + list(['umgesetzt'], (r) => r.art + ' ' + q(r.begriff) + ' in ' + q(r.regel)) + ')');
+  if (summary.resumed) parts.push('Abschluss nachgeholt: ' + summary.resumed + ' (' + list(['nachgeholt'], (r) => q(r.begriff)) + ')');
   if (summary.noop) parts.push('Ohne Änderung erledigt: ' + summary.noop + ' (' + list(['ohne_aenderung'], (r) => q(r.begriff)) + ')');
   if (summary.blocked) parts.push('Nicht umgesetzt oder wartend: ' + summary.blocked + ' (' + list(['nicht_umgesetzt', 'wartet', 'offen'], (r) => q(r.begriff) + ': ' + TEXT[r.reason]) + ')');
   if (summary.expired) parts.push('Verfallen: ' + summary.expired);
@@ -288,13 +312,14 @@ return [{ json: {
   results: results,
   rule_updates: active ? ruleUpdates : [],
   rule_before: ruleBefore,
+  premarks: active ? premarks : [],
   proposal_updates: active ? propUpdates : [],
-  planned: { rule_updates: ruleUpdates, proposal_updates: propUpdates },
+  planned: { rule_updates: ruleUpdates, premarks: premarks, proposal_updates: propUpdates },
   log: log,
 } }];`
     }
   },
-  output: [{ json: { active: false, max_month: 8, max_per_rule: 50, applied_this_month: 0, summary: { applied: 0, noop: 0, blocked: 0, expired: 0, stamped: 0 }, results: [], rule_updates: [], proposal_updates: [], log: null } }]
+  output: [{ json: { active: false, max_month: 8, max_per_rule: 50, applied_this_month: 0, summary: { applied: 0, noop: 0, resumed: 0, blocked: 0, expired: 0, stamped: 0 }, results: [], rule_updates: [], premarks: [], proposal_updates: [], log: null } }]
 });
 
 const splitRules = node({
@@ -311,6 +336,44 @@ const splitRules = node({
 const hasRules = ifElse({
   version: 2.2,
   config: { name: 'Rule to change?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ !!$json.id }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+});
+
+const splitMarks = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Split pre-marks',
+    notes: 'Läuft nur, wenn eine Regel geändert werden soll, und erst nach der Prüfung. Gibt je Vorschlag, der die Regel ändert, den Vermerk weiter.',
+    parameters: { mode: 'runOnceForAllItems', jsCode: `const plan = $('Plan changes').first().json;
+const marks = plan.premarks || [];
+// Jede Regeländerung gehört zu mindestens einem Vorschlag. Fehlt der Vermerk, wird nichts geschrieben.
+if (!marks.length) throw new Error('Regeländerung ohne Vermerk am Vorschlag. Nichts geschrieben.');
+return marks.map((u) => ({ json: u }));` }
+  },
+  output: [{ json: { id: 'recTESTVORSCHLAG1', 'Umgesetzt am': '2026-12-10T13:20:00.000Z' } }]
+});
+
+const markProposals = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Mark proposals before write',
+    notes: 'Setzt „Umgesetzt am“ am Vorschlag: nach der Prüfung, direkt bevor die Regel geschrieben wird. Der Status bleibt angenommen. Bricht der Lauf danach ab, holt der nächste Lauf den Abschluss nach und zählt die Änderung richtig.',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_VORSCHLAEGE, columns: ID_MATCH, options: {} },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTVORSCHLAG1' } }]
+});
+
+const rulesAfterMark = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Rule updates after mark',
+    notes: 'Nach dem Vermerk kommen Vorschläge aus Airtable zurück. Dieser Node gibt wieder die geprüften Änderungen der Regeln weiter, damit „Update rule terms“ nur Regeln schreibt.',
+    parameters: { mode: 'runOnceForAllItems', jsCode: `return ($('Plan changes').first().json.rule_updates || []).map((u) => ({ json: u }));` }
+  },
+  output: [{ json: { id: 'recTESTREGEL00001', Suchbegriffe: 'TEST Maurer\nTEST Zimmerer\nTEST Beruf' } }]
 });
 
 const reReadRules = node({
@@ -332,7 +395,7 @@ const verifyRules = node({
   version: 2,
   config: {
     name: 'Verify rules unchanged',
-    notes: 'Stehen in einer Regel nicht mehr die Begriffe, mit denen geplant wurde (anderer Lauf, Änderung von Hand), bricht der Lauf hier ab, bevor etwas geschrieben ist. Airtable kennt kein bedingtes Schreiben; die Prüfung verkleinert das Zeitfenster, sie schließt es nicht.',
+    notes: 'Stehen in einer Regel nicht mehr die Begriffe, mit denen geplant wurde (anderer Lauf, Änderung von Hand), bricht der Lauf hier ab, bevor etwas geschrieben ist: kein Vermerk, keine Regel, kein Status. Airtable kennt kein bedingtes Schreiben; die Prüfung verkleinert das Zeitfenster, sie schließt es nicht.',
     parameters: { mode: 'runOnceForAllItems', jsCode: `const plan = $('Plan changes').first().json;
 const norm = (v) => String(v || '').split('\\n').map((l) => l.trim()).filter(Boolean).join('\\n');
 const current = {};
@@ -436,6 +499,9 @@ export default workflow('stepsales-vorschlag-umsetzen', 'StepSales – Vorschlag
   .to(findOpen)
   .add(reReadRules)
   .to(verifyRules)
+  .to(splitMarks)
+  .to(markProposals)
+  .to(rulesAfterMark)
   .to(updateRules)
   .to(splitProposals)
   .add(splitProposals)
