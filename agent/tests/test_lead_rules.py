@@ -317,3 +317,22 @@ def test_ad_age_never_uses_today_when_the_rule_counts_at_the_sighting() -> None:
         " adAge([{published_at: '2026-11-10'}], '2026-12-01T10:00:00+01:00', false)]"
     )
     assert run_node(LIB + "\nreturn " + expr + ";") == [3, None, 21]
+
+
+def test_ad_age_counts_calendar_days_with_a_time_zone_offset() -> None:
+    """Graphify (PR #356): 00:30 Uhr Ortszeit ist in UTC noch der Vortag. Gezählt wird Datum
+    gegen Datum, sonst wäre die Anzeige einen Tag zu jung."""
+    expr = (
+        "[adAge([{published_at: '2026-12-01', last_seen_at: '2026-12-10T00:30:00+01:00'}],"
+        " '2026-12-20T10:00:00+01:00', true),"
+        " adAge([{published_at: '2026-12-01'}], '2026-12-10T00:30:00+01:00', false)]"
+    )
+    assert run_node(LIB + "\nreturn " + expr + ";") == [9, 9]
+
+
+def test_empty_upper_age_keeps_the_default_of_30_days_for_the_fit() -> None:
+    """Graphify (PR #356): „Anrufbar Tage nach Abruf“ ersetzt nicht das Höchstalter der Anzeige.
+    Ohne „bis“ gilt die Vorgabe 30: eine Anzeige, die beim Abruf 40 Tage alt war, passt nicht."""
+    r = rule("recKA", **{CALLABLE: 60})
+    assert "Kampagne" not in lead_of([r], anzeigen=seen_ad("2026-10-11", "2026-11-20"))
+    assert lead_of([r], anzeigen=seen_ad("2026-10-25", "2026-11-20"))["Kampagne"] == ["recKA"]

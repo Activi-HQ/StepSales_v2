@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-11.2';
+const LEAD_CORE_VERSION = '2026-12-11.3';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -432,7 +432,8 @@ function adAge(postings, now, atSeen) {
     ref = top.seen || (postings || []).map(seenOf).filter(Boolean).sort().pop() || '';
     if (!ref) return null;
   }
-  const age = daysBetween(top.d, ref);
+  // calendar days: both sides as dates, so a time zone offset in the timestamp cannot cost a day (Graphify, PR #356)
+  const age = daysBetween(top.d, toIsoDate(ref) || ref);
   return age === null ? null : Math.max(0, age);
 }
 
