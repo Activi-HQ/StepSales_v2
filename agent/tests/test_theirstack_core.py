@@ -570,7 +570,10 @@ def test_price_per_credit_is_a_positive_number_or_nothing(value: str, usd: Any) 
 
 
 def test_run_id_maps_to_campaign_and_age_window() -> None:
-    assert call("theirStackRunRule('indeed:ts-20261210-162514-K2_TEST-60-90')") == "K2_TEST|60-90"
+    assert (
+        call("theirStackRunRule('indeed:ts-20261210-162514-K2_TEST-60-90')")
+        == "K2_TEST|60-90|indeed"
+    )
     assert call("theirStackRunRule('stepstone:n8n-1234')") is None
 
 
@@ -777,3 +780,16 @@ def test_lock_without_own_line_does_not_go_on() -> None:
         "winner": None,
     }
     assert winner([], LOCK + "b")["go"] is False
+
+
+def test_month_spend_of_another_rule_with_other_fundorte_does_not_count() -> None:
+    month = {"Kostendeckel USD je Monat": 1.0}
+    indeed = rule(id="recREGEL1", Quellen=["indeed"], **month)
+    stepstone = rule(id="recREGEL3", Regel="TEST K1 StepStone", Quellen=["stepstone"], **month)
+    runs = [{"Lauf-ID": "stepstone:ts-20261201-060500-K1_TEST-0-7", "Credits verbraucht": 99}]
+    out = caps([indeed, stepstone], runs, usd_per_credit=0.01)
+    assert [p["rule_id"] for p in out["pots"]] == ["recREGEL1"]
+    assert out["pots"][0]["rule_limit"] == 99  # 100 − 0 − 1 Zählung
+    assert [(e["rule_id"], e["error"]) for e in out["errors"]] == [
+        ("recREGEL3", "monatsdeckel_erreicht")
+    ]

@@ -2,7 +2,7 @@
 // Needs lib/lead-core.js pasted before it (cleanText, arr, SOURCES, SIZE_MAX, PHONE_IN_TEXT).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-11.1';
+const THEIRSTACK_CORE_VERSION = '2026-12-11.2';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -321,10 +321,11 @@ function theirStackStart(cfg, trigger, clock, manualCountOnly) {
 }
 
 // Lauf-ID of a TheirStack run ('<fundort>:ts-YYYYMMDD-HHmmss-<Kampagnen-ID>-<von>-<bis>')
-// -> '<Kampagnen-ID>|<von>-<bis>', the rule it belongs to. Other ids -> null.
+// -> '<Kampagnen-ID>|<von>-<bis>|<fundort>', the same key as the pot. theirStackPots allows one
+// rule per key, so the key names exactly one rule. Other ids -> null.
 function theirStackRunRule(laufId) {
-  const m = cleanText(laufId).match(/^[a-z0-9]+:ts-\d{8}-\d{6}-(.+)-(\d+)-(\d+)$/);
-  return m ? m[1] + '|' + m[2] + '-' + m[3] : null;
+  const m = cleanText(laufId).match(/^([a-z0-9]+):ts-\d{8}-\d{6}-(.+)-(\d+)-(\d+)$/);
+  return m ? m[2] + '|' + m[3] + '-' + m[4] + '|' + m[1] : null;
 }
 
 function theirStackUsd(v) {
@@ -393,7 +394,9 @@ function theirStackCaps(pots, rules, campaigns, monthRuns, start) {
     let left = null;
     if (runCap !== null) hard = credits(runCap) - reserve;
     if (monthCap !== null) {
-      const used = spent[mine[0].campaign_key + '|' + mine[0].age_from + '-' + mine[0].age_to] || 0;
+      // Only the runs of this rule's own pots: another rule with the same campaign and window
+      // but other Fundorte keeps its own spend.
+      const used = mine.reduce((s, p) => s + (spent[p.key] || 0), 0);
       left = credits(monthCap) - used;
       if (left - reserve <= 0) return fail('monatsdeckel_erreicht');
       hard = hard === null ? left - reserve : Math.min(hard, left - reserve);

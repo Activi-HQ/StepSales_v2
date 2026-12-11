@@ -208,6 +208,19 @@ def test_schedule_tick_outside_the_hour_does_nothing_and_logs_nothing() -> None:
     assert start_check("zeitplan", cfg_rows(scraping_enabled="true"), hour=14) == []
 
 
+def test_price_per_credit_is_read_by_the_embedded_code() -> None:
+    # Prüft das Escaping der eingebetteten Bibliothek im Template-Literal (Befund Graphify).
+    for value, usd in (("0.02", 0.02), ("0,5", 0.5), ("abc", None)):
+        out = start_check("manuell", cfg_rows(theirstack_usd_je_credit=value))
+        assert out[0]["usd_per_credit"] == usd
+
+
+def test_capped_rules_overrides_replace_the_defaults() -> None:
+    rules = capped_rules(Zeitplan="woechentlich", **{"Kostendeckel USD je Monat": 1.0})
+    assert {r["Zeitplan"] for r in rules} == {"woechentlich"}
+    assert {r["Kostendeckel USD je Monat"] for r in rules} == {1.0}
+
+
 @pytest.mark.parametrize(("write", "count_only"), [("true", False), (None, True), ("nein", True)])
 def test_automatic_start_writes_only_with_scraping_schreiben(write: Any, count_only: bool) -> None:
     values = {"scraping_enabled": "true", "scraping_zeitplan_stunde": "14"}
@@ -224,10 +237,8 @@ def auto_start(**over: Any) -> dict[str, Any]:
 
 
 def capped_rules(**over: Any) -> list[dict[str, Any]]:
-    return [
-        dict(r, Zeitplan="taeglich", **{"Kostendeckel USD je Monat": 5.0}, **over)
-        for r in START["lead_regeln"]
-    ]
+    base = {"Zeitplan": "taeglich", "Kostendeckel USD je Monat": 5.0}
+    return [{**r, **base, **over} for r in START["lead_regeln"]]
 
 
 def test_automatic_plan_without_monthly_cap_reads_nothing_and_alerts() -> None:
