@@ -83,6 +83,45 @@ Dafür gab es in der Sitzung kein Werkzeug, oder der Auftrag hat es nicht erlaub
 - LiveKit Cloud: Schlüssel des Projekts, eingetragene Webhooks, Secrets der Agents, SIP-Trunk.
 - Die Zuordnung der Credentials in den inaktiven n8n-Workflows (zuletzt am 2026-12-08 geprüft, siehe `n8n/workflows/README.md`).
 
+### Nachprüfung vom 2026-12-11 (Teil von #232)
+
+Nur lesende Nachprüfung durch Codex, 13:29–13:32 Uhr (Europe/Sarajevo), Repo-Stand `7473410`. Grundlage sind der Befundkommentar in [#232](https://github.com/dsactivi-2/StepSales_v2/issues/232) und der bereits gemergte PR #295. Kein neuer allgemeiner Security-Scan. Keine Rechte, Secrets oder Betriebszustände geändert, keine Secret-Werte oder `.env` gelesen. Credential-Namen (#335) und archivierte Workflows (#337) bleiben außerhalb dieses Durchgangs.
+
+#### H1 Cloudflare: weiterhin offen, nicht erneut live bestätigt
+
+Der Befund vom 2026-12-10 meldete vier akzeptierte Mitglieder: drei „Super Administrator – All Privileges“, ein „Administrator“, jeweils `two_factor_authentication_enabled: false`. Das Feld allein belegt keine fehlende MFA bei Anmeldung über einen externen Identitätsanbieter. Eine Behebung ist in den gelesenen Kommentaren nicht dokumentiert. Die damalige Access-Konfiguration (E-Mail-Einmalcode, 24 Stunden, zwei zugelassene Adressen) ist ebenfalls nur ein historischer Befund.
+
+In dieser Sitzung ist kein Cloudflare-Werkzeug geladen; die Plugin-Suche nach „Cloudflare“ lieferte kein Ergebnis. Adel hat eine zusätzliche Verbindung bzw. gemeinsame Durchsicht angeboten. Bis zu deren Prüfung gilt H1 als **offen und aktuell unbestätigt**, nicht als behoben und nicht als neue Live-Feststellung.
+
+Für den Abschluss benötigt Adel oder Denis einen datierten, anonymisierten Nachweis:
+
+- Anzahl akzeptierter und eingeladener Mitglieder je Rolle; welche privilegierten Rollen weiterhin erforderlich sind.
+- MFA je privilegiertem Mitglied bzw. Nachweis der MFA-Durchsetzung im externen Identitätsanbieter und der kontoweiten Vorgabe.
+- Access-Anwendung für `vc.activi.io`: Regeln, Ausnahmen und Service-Tokens, Anmeldeverfahren, MFA-Anforderung und Sitzungsdauer.
+- Metadaten der verwendeten API-Tokens: Zweck, Besitzerrolle, Ressourcen und Berechtigungen; keine Werte. Worker-Bindings nur mit Namen sowie Zustand von `workers.dev`, Vorschau-Adressen und `DEV_NO_AUTH` erneut prüfen.
+
+Die Prüfung und die Entscheidung über erforderliche Rollen müssen vor einer Bereinigung getrennt vorliegen. Jede Änderung von Mitgliedern, Rollen, MFA, Access oder Tokens braucht ein eigenes konkretes „bestätige“ von Adel oder Denis.
+
+#### Neu gelesene Evidenz und Grenzen
+
+| Bereich | Lesender Zugriff | Ergebnis und Grenze |
+| --- | --- | --- |
+| GitHub | `gh api`: `collaborators`, `branches/main`, `rulesets` | Zwei Mitwirkende, Rollen `admin` und `write`; `main` geschützt, Regelsatz „main schutz“ aktiv. Die vollständigen Regeldetails wurden diesmal nicht erneut geprüft. MFA der Konten bleibt ungeprüft. |
+| GitHub Actions | `actions/secrets`, `actions/variables`, `environments` | Jeweils 0 auf Repository-Ebene bzw. keine Environments. Das beweist nichts über verfügbare Organisations-Secrets oder automatisch bereitgestellte Tokens. Keine Werte gelesen. |
+| GitHub, weitere Zugänge | `keys`, `hooks`, `invitations`, `installation` | Deploy-Keys und Hooks: HTTP 404; für Hooks meldet `gh` fehlenden Scope `admin:repo_hook`. Einladungen: HTTP 403 (Adminrecht fehlt). Installation: HTTP 401 (JWT erforderlich). Keines dieser Ergebnisse beweist eine leere Liste. Installierte Apps und deren Rechte bleiben offen. |
+| n8n MCP | `search_projects`, `list_credentials` (Limit 200, 14 Ergebnisse) | Verbindung funktioniert. Kein Projekt namens „StepSales“ gefunden; Teamprojekte nicht freigeschaltet. Alle 14 sichtbaren Credentials liegen in persönlichen Projekten, `isGlobal: false`; die Verbindung hat u. a. `credential:update`, `credential:delete`, `credential:share` und `credential:use`. Damit bleibt die breite Berechtigung aus M5 bestätigt. Nicht global geteilt bedeutet nicht exklusiver Zugriff. Benutzer, Rollen, einzelne Freigaben und Scopes des Dashboard-API-Schlüssels sind nicht geprüft. Credential-Scopes hier sind Rechte der n8n-Verbindung, keine Scopes der darin gespeicherten Provider-Tokens. |
+| LiveKit Cloud | `lk` 2.20.1, Projekt `stepsalesv2`, `agent list`, `agent secrets --id …` | Zwei Agents (`stepsales-inbound`, `stepsales-gptlive`), jeweils Deployment `production`. Secrets nur als Namen und Zeitstempel gelesen; keine Werte und keine Funktionsprüfung. Das Deployment-Label belegt keinen Telefonbetrieb. Mitglieder, API-Schlüssel, Webhooks und SIP-Berechtigungen bleiben ungeprüft. |
+| Airtable | `get_additional_instructions` | Aufruf liefert „This tool is not available“. Katalogeinträge allein sind kein funktionierender Zugriff. Der historische Ersteller-Zugriff ist diesmal nicht bestätigt; Mitwirkende, Freigaben und Token-Scopes bleiben offen. |
+| LiveKit Docs und GitHub-Konnektor | Docs-Übersicht bzw. Profilaufruf | Beide erreichbar. Erreichbarkeit von Dokumentation oder Profil bestätigt keine administrativen Leserechte im jeweiligen Projekt. |
+
+LiveKit-Namen: Beide Agent-Listen enthalten `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `STEPSALES_VARIANT`, `STEPSALES_WEB_TEST` und `STEPSALES_TEST_CALLS_ONLY`. Inbound zusätzlich `STEPSALES_ROLE`; GPT-Live zusätzlich `OPENAI_API_KEY`, `STEPSALES_GPTLIVE_BACKEND`, `STEPSALES_TOOLS_SECRET` und `STEPSALES_VOICE`. `N8N_TOOLS_WEBHOOK_SECRET` steht in keiner der beiden zurückgegebenen Listen, wird aber in `agent/src/stepsales_agent/config.py` gelesen. Das ist eine Abgleichfrage vor echtem Betrieb; aus Namen allein folgt weder ein Laufzeitfehler noch eine erfolgreiche Konfiguration. Kein Secret wurde umbenannt oder gesetzt.
+
+#### Noch benötigte Nachweise
+
+Die Liste „Was nicht geprüft wurde“ bleibt für tatsächliche Token-Rechte und Personenlisten bestehen, außer den oben ausdrücklich nachgeprüften GitHub-Repository-Metadaten und LiveKit-Secret-Namen. Für Stripe, Google, Telegram, OpenAI, Langfuse, Apify und TheirStack fehlen weiterhin datierte Nachweise zu Mitgliedern/Rollen, Token-Besitz und minimalen Rechten; zusätzlich gelten die systemspezifischen Fragen aus Abschnitt 5 des Befundkommentars in #232. Keine Werte zum Vergleich mehrfach verwendeter Tokens anfordern. Eine eventuelle Rotation bleibt ein separat freizugebender Betriebsschritt.
+
+#232 bleibt offen: PR #295 hat Dokumentation und Webhook-Tests geliefert; diese Nachprüfung schließt weder H1 noch sämtliche Zugriffslisten oder die Zuordnung aller Befunde zu Folgetickets ab.
+
 ### Tokens und Secrets: Name und Ort
 
 Nur Namen und Orte. „Rechte laut Repo“ ist das, was Quelltext und Runbooks verlangen, nicht das, was der Token wirklich darf.
