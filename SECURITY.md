@@ -87,20 +87,19 @@ Dafür gab es in der Sitzung kein Werkzeug, oder der Auftrag hat es nicht erlaub
 
 Nur lesende Nachprüfung durch Codex, 13:29–13:32 Uhr (Europe/Sarajevo), Repo-Stand `7473410`. Grundlage sind der Befundkommentar in [#232](https://github.com/dsactivi-2/StepSales_v2/issues/232) und der bereits gemergte PR #295. Kein neuer allgemeiner Security-Scan. Keine Rechte, Secrets oder Betriebszustände geändert, keine Secret-Werte oder `.env` gelesen. Credential-Namen (#335) und archivierte Workflows (#337) bleiben außerhalb dieses Durchgangs.
 
-#### H1 Cloudflare: weiterhin offen, nicht erneut live bestätigt
+#### H1 Cloudflare: am 2026-12-11 erneut bestätigt, weiterhin offen
 
-Der Befund vom 2026-12-10 meldete vier akzeptierte Mitglieder: drei „Super Administrator – All Privileges“, ein „Administrator“, jeweils `two_factor_authentication_enabled: false`. Das Feld allein belegt keine fehlende MFA bei Anmeldung über einen externen Identitätsanbieter. Eine Behebung ist in den gelesenen Kommentaren nicht dokumentiert. Die damalige Access-Konfiguration (E-Mail-Einmalcode, 24 Stunden, zwei zugelassene Adressen) ist ebenfalls nur ein historischer Befund.
+Nach Verbindung des Cloudflare API MCP am 2026-12-11 um 14:06 Uhr (Europe/Sarajevo) ausschließlich GET-Aufrufe auf dem Konto mit dem Worker `stepsales-dashboard`. Keine Änderungen und keine Secret-Werte gelesen. Die vorher fehlende Verbindung ist damit verfügbar.
 
-In dieser Sitzung ist kein Cloudflare-Werkzeug geladen; die Plugin-Suche nach „Cloudflare“ lieferte kein Ergebnis. Adel hat eine zusätzliche Verbindung bzw. gemeinsame Durchsicht angeboten. Bis zu deren Prüfung gilt H1 als **offen und aktuell unbestätigt**, nicht als behoben und nicht als neue Live-Feststellung.
+- `GET /accounts/{account_id}/members`: vier akzeptierte Mitglieder, vollständige Seite (4 von 4), keine weiteren Einladungen in dieser Liste. Ein Mitglied hat „Administrator“, eines „Super Administrator - All Privileges“; die beiden anderen haben umfangreiche Rollenlisten, jeweils einschließlich „Super Administrator - All Privileges“ und „Administrator“. Für alle vier liefert `user.two_factor_authentication_enabled` den Wert `false`. Namen und Adressen werden nicht dokumentiert. Das Feld allein belegt keine fehlende MFA bei einem externen Identitätsanbieter.
+- `GET /accounts/{account_id}`: `settings.enforce_twofactor=false`, `enforce_twofactor_read_only=false`, `enforce_twofactor_managed_by=null`. Die kontoweite Zwei-Faktor-Pflicht ist nicht eingeschaltet. Ob für einzelne Konten ein externer Identitätsanbieter MFA erzwingt, bleibt eine Frage an Adel oder Denis; Access-Identitätsanbieter sind kein Beleg für den Login der Cloudflare-Kontomitglieder.
+- Access für `vc.activi.io`: genau eine gefundene Self-Hosted-Anwendung, Sitzung `24h`, ein erlaubter Identitätsanbieter vom Typ `onetimepin`. Die vollständig gelesene Anwendungspolitik ist eine `allow`-Regel mit zwei E-Mail-Einträgen, leeren `exclude`- und `require`-Listen. Keine zusätzliche MFA-Anforderung in dieser Regel. Die kontoweite Liste der Access-Service-Tokens ist leer (0). Andere Anwendungen und deren Regeln sind nicht Teil dieser Aussage.
+- Worker: Custom Domain `vc.activi.io` aktiv; `workers.dev` und Vorschau-Adressen deaktiviert. `DEV_NO_AUTH=false`. Neun Bindings vom Typ `secret_text`: `AIRTABLE_TOKEN`, `ALLOWED_EMAILS`, `APIFY_TOKEN`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `POLICY_AUD`, `STRIPE_API_KEY`, `TEAM_DOMAIN`. `AIRTABLE_WRITE_TOKEN` ist in der gelesenen Binding-Liste nicht vorhanden. Der letzte gelesene Deploy stammt vom 2026-12-10, 16:23 UTC; das ersetzt den historischen Deploy-Stand vom 2026-12-04. Der Architektur-Leseaufruf bestätigt Konfiguration, nicht beobachteten Verkehr oder ausschließliche Erreichbarkeit.
+- `GET /accounts/{account_id}/tokens`: HTTP 403, Token-Metadaten bleiben ungeprüft. Die geladene API-Spezifikation nennt „Account API Tokens Read“ und „Account API Tokens Write“ als akzeptierte Rechte; die Fehlerhilfe fordert dagegen ausschließlich `account-api-tokens.write`. Es wurden keine Schreibrechte angefordert und kein Full Access eingerichtet. Für diese Liste einen funktionierenden Lesezugriff oder einen anonymisierten Nachweis aus dem Dashboard verwenden.
 
-Für den Abschluss benötigt Adel oder Denis einen datierten, anonymisierten Nachweis:
+**Bewertung:** H1 bleibt hoch und offen: vier privilegierte Mitglieder, keine kontoweit erzwungene Zwei-Faktor-Anmeldung; die API meldet für alle vier `false`. Rollenbedarf und gegebenenfalls externe MFA müssen Adel oder Denis bestätigen. Für Access sind E-Mail-Einmalcode und 24 Stunden erneut belegt; ob das für den geplanten Schreibzugriff genügt, ist separat zu entscheiden.
 
-- Anzahl akzeptierter und eingeladener Mitglieder je Rolle; welche privilegierten Rollen weiterhin erforderlich sind.
-- MFA je privilegiertem Mitglied bzw. Nachweis der MFA-Durchsetzung im externen Identitätsanbieter und der kontoweiten Vorgabe.
-- Access-Anwendung für `vc.activi.io`: Regeln, Ausnahmen und Service-Tokens, Anmeldeverfahren, MFA-Anforderung und Sitzungsdauer.
-- Metadaten der verwendeten API-Tokens: Zweck, Besitzerrolle, Ressourcen und Berechtigungen; keine Werte. Worker-Bindings nur mit Namen sowie Zustand von `workers.dev`, Vorschau-Adressen und `DEV_NO_AUTH` erneut prüfen.
-
-Die Prüfung und die Entscheidung über erforderliche Rollen müssen vor einer Bereinigung getrennt vorliegen. Jede Änderung von Mitgliedern, Rollen, MFA, Access oder Tokens braucht ein eigenes konkretes „bestätige“ von Adel oder Denis.
+**Nächster Schritt:** Adel oder Denis entscheidet, welche Mitglieder und Rollen nötig bleiben, weist externe MFA nach oder plant die Einführung der kontoweiten MFA-Pflicht, und entscheidet über Access-Anmeldeverfahren und Sitzungsdauer. Vor einer Umsetzung müssen die konkreten Änderungen prüfbar vorliegen. Jede Änderung von Mitgliedern, Rollen, MFA, Access oder Tokens braucht ein eigenes konkretes „bestätige“. Diese Nachprüfung ändert keinen Zugang.
 
 #### Neu gelesene Evidenz und Grenzen
 
@@ -118,7 +117,7 @@ LiveKit-Namen: Beide Agent-Listen enthalten `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLI
 
 #### Noch benötigte Nachweise
 
-Die Liste „Was nicht geprüft wurde“ bleibt für tatsächliche Token-Rechte und Personenlisten bestehen, außer den oben ausdrücklich nachgeprüften GitHub-Repository-Metadaten und LiveKit-Secret-Namen. Für Stripe, Google, Telegram, OpenAI, Langfuse, Apify und TheirStack fehlen weiterhin datierte Nachweise zu Mitgliedern/Rollen, Token-Besitz und minimalen Rechten; zusätzlich gelten die systemspezifischen Fragen aus Abschnitt 5 des Befundkommentars in #232. Keine Werte zum Vergleich mehrfach verwendeter Tokens anfordern. Eine eventuelle Rotation bleibt ein separat freizugebender Betriebsschritt.
+Die Liste „Was nicht geprüft wurde“ bleibt für tatsächliche Token-Rechte und Personenlisten bestehen, außer den oben ausdrücklich nachgeprüften GitHub-Repository-Metadaten, LiveKit-Secret-Namen und Cloudflare-Mitgliedern/Access-/Worker-Metadaten. Für Stripe, Google, Telegram, OpenAI, Langfuse, Apify und TheirStack fehlen weiterhin datierte Nachweise zu Mitgliedern/Rollen, Token-Besitz und minimalen Rechten; zusätzlich gelten die systemspezifischen Fragen aus Abschnitt 5 des Befundkommentars in #232. Keine Werte zum Vergleich mehrfach verwendeter Tokens anfordern. Eine eventuelle Rotation bleibt ein separat freizugebender Betriebsschritt.
 
 #232 bleibt offen: PR #295 hat Dokumentation und Webhook-Tests geliefert; diese Nachprüfung schließt weder H1 noch sämtliche Zugriffslisten oder die Zuordnung aller Befunde zu Folgetickets ab.
 
