@@ -316,10 +316,11 @@ Entscheidung von Denis im Chat am 2026-12-11: Das Alter der Anzeige und die Fris
 
 Vorher (`lead-core` bis `2026-12-10.13`): „Anzeige Alter bis Tage“ entschied zugleich, welche Anzeige zur Regel passt und ab wann die Daten als zu alt gelten; das Alter zählte am Tag der Bewertung; „aktiv am Rekrutieren“ galt fest 14 Tage nach dem letzten Abruf. Ein Lead der Kampagne 1 fiel deshalb wenige Tage nach dem Abruf aus der Regel und war nach 7 Tagen gesperrt, ein Lead der Kampagne 2 nach 14 Tagen.
 
-Neu (`lead-core` `2026-12-11.1`, Eligibility `2026-12-11.1`): Feld `Lead-Regeln.Anrufbar Tage nach Abruf` (ganze Zahl 1 bis 90).
+Neu (`lead-core` `2026-12-11.2`, Eligibility `2026-12-11.1`): Feld `Lead-Regeln.Anrufbar Tage nach Abruf` (ganze Zahl 1 bis 90).
 
 - **Gesetzt:** Das Alter der Anzeige zählt am Tag, an dem sie zuletzt gesehen wurde (`adAge`, in `ruleFits` und bei `anzeige_zu_neu`). Die Regel nimmt keine Firma, deren Anzeigen länger als der Wert nicht gesehen wurden. `data_too_old` und das Fenster von „aktiv am Rekrutieren“ (`extractSignals`, `activeDays`) benutzen den Wert.
 - **Leer oder ungültig** (0, negativ, über 90, keine ganze Zahl): alles wie vorher.
+- **Randfälle (Graphify an PR #356):** Eine Anzeige ohne Veröffentlichungsdatum zählt am Tag des Abrufs als 0 Tage alt; eine Regel mit Mindestalter nimmt sie nicht, weil nichts belegt, dass sie alt genug ist. Eine Anzeige ohne eigenes „zuletzt gesehen“ zählt am jüngsten Abruf der Firma, nie an heute. Das Alter ist nie negativ; das gilt auch ohne das Feld (vorher fiel eine Anzeige mit Datum nach dem Abruf aus einer Regel mit „von“ 0).
 - „Leads aus Firmen“ liest das Feld im Node „Lead-Regeln lesen“. Die Signale werden jetzt nach der Wahl der Regel berechnet.
 - Die Signale beim Abruf (`lead-quellen.ts`, `lead-quellen-theirstack.ts`) und im Nachtrag sind unverändert; dort gibt es keine Regel. Diese drei Dateien sind nur neu erzeugt.
 - Aufnahme neuer Kampagnen: Frage und Schlüssel `lead_regel.anrufbar_tage_nach_abruf`. Der Import schreibt den Wert noch nicht (`feld_nicht_angelegt`).

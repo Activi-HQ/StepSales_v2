@@ -286,3 +286,34 @@ def test_signals_default_window_is_14_days() -> None:
         ".some((s) => s.id === 'active_recruiting'))"
     )
     assert run_node(LIB + "\nreturn " + expr + ";") == [True, False]
+
+
+def test_ad_without_publication_date_is_not_old_enough_for_a_minimum_age() -> None:
+    """Graphify (PR #356): ohne Veröffentlichungsdatum ist nicht belegt, dass die Anzeige alt genug
+    ist. Eine Regel mit Mindestalter nimmt sie nicht; eine Regel ohne Mindestalter nimmt sie."""
+    ads = seen_ad("", "2026-11-20")
+    assert "Kampagne" not in lead_of([k2(**{CALLABLE: 30})], anzeigen=ads)
+    assert lead_of([k1(**{CALLABLE: 30})], anzeigen=ads)["Kampagne"] == ["recKA"]
+
+
+def test_publication_after_the_sighting_counts_as_zero_days() -> None:
+    """Graphify (PR #356): Datum ohne Uhrzeit gegen einen Zeitstempel kann −1 Tage ergeben.
+    Eine Regel mit „von“ 0 (Vorgabe der Aufnahme-Datei) muss die Anzeige trotzdem nehmen."""
+    seen = "2026-11-30T23:30:00+01:00"
+    ads = [ad(**{"Veröffentlicht am": "2026-12-01", "Abgerufen am": seen, "Zuletzt gesehen": seen})]
+    rules = [
+        rule("recKA", **{"Anzeige Alter von Tage": 0, "Anzeige Alter bis Tage": 14, CALLABLE: 30})
+    ]
+    assert lead_of(rules, anzeigen=ads)["Kampagne"] == ["recKA"]
+
+
+def test_ad_age_never_uses_today_when_the_rule_counts_at_the_sighting() -> None:
+    """Graphify (PR #356): eine Anzeige ohne eigenes „zuletzt gesehen“ zählt am jüngsten Abruf
+    der Firma, nicht an heute; ganz ohne Abruf ist das Alter unbekannt."""
+    expr = (
+        "[adAge([{published_at: '2026-11-10'}, {published_at: '2026-11-01',"
+        " last_seen_at: '2026-11-13T09:00:00+01:00'}], '2026-12-01T10:00:00+01:00', true),"
+        " adAge([{published_at: '2026-11-10'}], '2026-12-01T10:00:00+01:00', true),"
+        " adAge([{published_at: '2026-11-10'}], '2026-12-01T10:00:00+01:00', false)]"
+    )
+    assert run_node(LIB + "\nreturn " + expr + ";") == [3, None, 21]

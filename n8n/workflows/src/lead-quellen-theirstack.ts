@@ -27,7 +27,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-11.1';
+const LEAD_CORE_VERSION = '2026-12-11.2';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -440,12 +440,24 @@ function blocklistHit(name, list) {
 // blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
 // Age in days of the newest posting (publication date, else the day it was last seen). atSeen = true
 // measures on the day that posting was last seen (#215), false on the day of \`now\`. null = no date.
+// With atSeen: a posting without its own last-seen date uses the newest sighting of all postings, never
+// \`now\` (its age must not grow with the calendar), and null when nothing was ever seen. An ad without a
+// publication date counts as 0 days old on the day it was seen: a rule with a minimum age does not
+// take it, because nothing shows that it is old enough (fail-closed). Never negative: a publication
+// date later than the sighting (time zones, date-only values) counts as 0.
 function adAge(postings, now, atSeen) {
-  const rows = (postings || []).map((p) => ({ d: toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at), seen: p.last_seen_at || p.fetched_at || '' }))
+  const seenOf = (p) => p.last_seen_at || p.fetched_at || '';
+  const rows = (postings || []).map((p) => ({ d: toIsoDate(p.published_at) || toIsoDate(seenOf(p)), seen: seenOf(p) }))
     .filter((x) => x.d).sort((a, b) => a.d.localeCompare(b.d) || String(a.seen).localeCompare(String(b.seen)));
   const top = rows.pop();
   if (!top) return null;
-  return daysBetween(top.d, atSeen && top.seen ? top.seen : now);
+  let ref = now;
+  if (atSeen) {
+    ref = top.seen || (postings || []).map(seenOf).filter(Boolean).sort().pop() || '';
+    if (!ref) return null;
+  }
+  const age = daysBetween(top.d, ref);
+  return age === null ? null : Math.max(0, age);
 }
 
 function detectExclusions(companyName, titles, blocklist) {
@@ -1719,7 +1731,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-11.1';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-11.2';
 const THEIRSTACK_CORE_VERSION = '2026-12-10.3';
 const b = $('Aufbereiten').first().json;
 // One run per pot, also for a pot that read nothing: the overview needs planned, available and moved.
