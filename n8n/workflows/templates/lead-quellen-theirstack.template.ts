@@ -3,8 +3,11 @@
 // (embeds lib/lead-core.js, lib/theirstack-core.js, config/theirstack.json, search terms, blocklist).
 // Test agent/tests/test_lead_quellen_theirstack.py checks it is up to date.
 //
-// "StepSales – Lead-Quellen (TheirStack)" (#254, ADR-0030). Manual only, never activated.
-// Default NUR_ZAEHLEN = true: counts and plans, reads no ad, writes nothing.
+// "StepSales – Lead-Quellen (TheirStack)" (#254, #217, ADR-0030). Three starts: manual, webhook
+// (header secret) and an hourly schedule that runs only in the hour from Config.
+// Manual: NUR_ZAEHLEN = true counts and plans, reads no ad, writes nothing.
+// Webhook and schedule: only with Config scraping_enabled = true; they write only with
+// scraping_schreiben = true. Cost caps of the rules are checked before anything is counted.
 // Rules come from Airtable (Lead-Regeln with Lieferant = theirstack); hard limits live in theirstack-core.js.
 // Writes Quell-Läufe, Firmen, Stellenanzeigen and one info line in Fehler-Log. Creates no Leads, does not dial.
 import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workflow-sdk';
@@ -16,6 +19,7 @@ const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedR
 const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
 const T_REGELN = { __rl: true, mode: 'id', value: 'tbl9o4exgU3Wq1DoX', cachedResultName: 'Lead-Regeln' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
+const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const TS = { httpHeaderAuth: newCredential('Theirstack') };
 const RUN_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Lauf-ID'], schema: [{ id: 'Lauf-ID', displayName: 'Lauf-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
@@ -33,6 +37,67 @@ const start = trigger({
   output: [{ json: {} }]
 });
 
+const hook = trigger({
+  type: 'n8n-nodes-base.webhook',
+  version: 2.2,
+  config: {
+    name: 'Start per Webhook',
+    parameters: { httpMethod: 'POST', path: 'stepsales-scraping-start', authentication: 'headerAuth', responseMode: 'responseNode', options: {} },
+    credentials: { httpHeaderAuth: newCredential('StepSales Scraping Secret') }
+  },
+  output: [{ json: { headers: {}, body: { regel_ids: ['recREGELTEST00001'] } } }]
+});
+
+const tick = trigger({
+  type: 'n8n-nodes-base.scheduleTrigger',
+  version: 1.4,
+  config: { name: 'Zeitplan', parameters: { rule: { interval: [{ field: 'cronExpression', expression: '5 * * * *' }] }, misfirePolicy: 'skip' } },
+  output: [{ json: {} }]
+});
+
+const checkRequest = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Anfrage prüfen',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `// Body: {} or { regel_ids: ['rec…'] } with 1 to 20 ids. Anything else gets 400 and starts nothing.
+const res = theirStackStartRequest(($input.first().json || {}).body);
+return [{ json: res }];`
+    }
+  },
+  output: [{ json: { ok: true, regel_ids: ['recREGELTEST00001'] } }]
+});
+
+const isValidRequest = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Anfrage gültig?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ $json.ok === true }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: { ok: true, regel_ids: [] } }]
+});
+
+const respondAccepted = node({
+  type: 'n8n-nodes-base.respondToWebhook',
+  version: 1.5,
+  config: {
+    name: 'Antwort 202',
+    parameters: { respondWith: 'json', responseBody: expr('{{ { angenommen: true, regel_ids: $json.regel_ids } }}'), options: { responseCode: 202 } }
+  }
+});
+
+const respond400 = node({
+  type: 'n8n-nodes-base.respondToWebhook',
+  version: 1.5,
+  config: {
+    name: 'Antwort 400',
+    parameters: { respondWith: 'json', responseBody: expr('{{ { angenommen: false, fehler: $json.error } }}'), options: { responseCode: 400 } }
+  }
+});
+
 const settings = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -42,12 +107,194 @@ const settings = node({
       mode: 'runOnceForAllItems',
       jsCode: `// Schalter: true = nur zählen und rechnen. Liest keine Anzeige, schreibt nichts.
 // Für den Schreiblauf in n8n auf false stellen (eigene Freigabe des Owners). Im Repo bleibt der Wert true.
+// Gilt nur für den Hand-Start. Webhook und Zeitplan schreiben nur mit Config scraping_schreiben = true.
 const NUR_ZAEHLEN = true;
+const trigger = $('Start per Webhook').isExecuted ? 'webhook' : ($('Zeitplan').isExecuted ? 'zeitplan' : 'manuell');
+const regelIds = trigger === 'webhook' ? ($('Anfrage prüfen').first().json.regel_ids || []) : [];
 const now = DateTime.now();
-return [{ json: { nur_zaehlen: NUR_ZAEHLEN, started_at: now.toISO(), stamp: now.setZone('Europe/Berlin').toFormat('yyyyLLdd-HHmmss') } }];`
+const berlin = now.setZone('Europe/Berlin');
+const exec = typeof $execution !== 'undefined' && $execution && $execution.id ? String($execution.id) : 'ohne-id';
+return [{ json: { nur_zaehlen: NUR_ZAEHLEN, trigger: trigger, regel_ids: regelIds, started_at: now.toISO(), stamp: berlin.toFormat('yyyyLLdd-HHmmss'), monat: berlin.toFormat('yyyy-LL'), clock: { hour: berlin.hour, weekday: berlin.weekday }, ausfuehrung: exec } }];`
     }
   },
-  output: [{ json: { nur_zaehlen: true, started_at: '2026-12-10T14:00:00.000+01:00', stamp: '20261210-140000' } }]
+  output: [{ json: { nur_zaehlen: true, trigger: 'manuell', regel_ids: [], started_at: '2026-12-10T14:00:00.000+01:00', stamp: '20261210-140000', monat: '2026-12', clock: { hour: 14, weekday: 4 }, ausfuehrung: '1001' } }]
+});
+
+const readConfig = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Config lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "OR({Schlüssel} = 'scraping_enabled', {Schlüssel} = 'scraping_schreiben', {Schlüssel} = 'theirstack_usd_je_credit', {Schlüssel} = 'scraping_zeitplan_stunde', {Schlüssel} = 'scraping_zeitplan_wochentag')", options: { fields: ['Schlüssel', 'Wert'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCFGTEST000001', 'Schlüssel': 'scraping_enabled', Wert: 'false' } }]
+});
+
+const startCheck = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Start prüfen',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const einst = $('Einstellungen').first().json;
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const items = $('Config lesen').all().map((i) => i.json || {});
+// Fail closed: an unreadable Config is "off" for webhook and schedule.
+const broken = items.some((j) => j.error);
+const cfg = theirStackConfig(broken ? [] : items.map(flat));
+const start = theirStackStart(cfg, einst.trigger, einst.clock, einst.nur_zaehlen);
+if (start.go) return [{ json: Object.assign({ _op: 'go', regel_ids: einst.regel_ids, clock: einst.clock, monat: einst.monat }, start) }];
+if (!start.log) return [];
+return [{ json: {
+  'Kurztext': 'Lead-Quellen (TheirStack) · Start abgelehnt · ' + start.reason,
+  'Zeit': DateTime.now().toUTC().toISO(),
+  'Stufe': 'warn',
+  'Quelle': 'n8n',
+  'Workflow': 'StepSales – Lead-Quellen (TheirStack)',
+  'Meldung': 'Start über ' + (einst.trigger || '?') + ' abgelehnt: ' + start.reason + (broken ? ' (Config nicht lesbar)' : ''),
+  'Testdaten': false,
+} }];`
+    }
+  },
+  output: [{ json: { _op: 'go', go: true, trigger: 'manuell', nur_zaehlen: true, usd_per_credit: null, weekday: null, regel_ids: [], clock: { hour: 14, weekday: 4 }, monat: '2026-12' } }]
+});
+
+const isGo = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Start frei?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ $json._op === 'go' }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: { _op: 'go' } }]
+});
+
+const lockRow = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Sperre vorbereiten',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `// Sperre gegen parallele Läufe: eine Zeile je Start, der früheste Start der letzten
+// THEIRSTACK_LOCK_MINUTES läuft, jeder andere bricht ab.
+const einst = $('Einstellungen').first().json;
+return [{ json: {
+  'Kurztext': THEIRSTACK_LOCK_PREFIX + 'ts-' + einst.stamp + ' · ' + einst.ausfuehrung,
+  'Zeit': DateTime.now().toUTC().toISO(),
+  'Stufe': 'info',
+  'Quelle': 'n8n',
+  'Workflow': 'StepSales – Lead-Quellen (TheirStack)',
+  'Meldung': 'Start über ' + einst.trigger + '. Sperre für andere Starts: ' + THEIRSTACK_LOCK_MINUTES + ' Minuten.',
+  'Ausführungs-ID': einst.ausfuehrung,
+  'Erledigt': true,
+  'Testdaten': false,
+} }];`
+    }
+  },
+  output: [{ json: { Kurztext: 'Lead-Quellen (TheirStack) · Start · ts-20261210-140000 · 1001', Stufe: 'info' } }]
+});
+
+const lockWrite = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Sperre setzen',
+    parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: { mappingMode: 'autoMapInputData', value: {} }, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOCKTEST00001' } }]
+});
+
+const lockWait = node({
+  type: 'n8n-nodes-base.wait',
+  version: 1.1,
+  config: { name: 'Warten', parameters: { resume: 'timeInterval', amount: 10, unit: 'seconds' } },
+  output: [{ json: { id: 'recLOCKTEST00001' } }]
+});
+
+const lockRead = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Sperren lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "AND({Workflow} = 'StepSales – Lead-Quellen (TheirStack)', FIND('Lead-Quellen (TheirStack) · Start · ', {Kurztext}) = 1, IS_AFTER({Zeit}, DATEADD(NOW(), -30, 'minutes')))", options: { fields: ['Kurztext', 'Zeit'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOCKTEST00001', Kurztext: 'Lead-Quellen (TheirStack) · Start · ts-20261210-140000 · 1001', Zeit: '2026-12-10T13:00:00.000Z' } }]
+});
+
+const lockCheck = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Sperre prüfen',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const mine = $('Sperre vorbereiten').first().json['Kurztext'];
+const flat = (j) => Object.assign({ id: j.id, createdTime: j.createdTime }, j.fields || j);
+const items = $('Sperren lesen').all().map((i) => i.json || {});
+// Fail closed: unreadable locks or a failed write stop this run.
+const wrote = $('Sperre setzen').all().some((i) => i.json && i.json.id && !i.json.error);
+const res = items.some((j) => j.error) || !wrote
+  ? { go: false, reason: 'sperre_nicht_lesbar', winner: null }
+  : theirStackLockWinner(items.map(flat), mine, DateTime.now().toISO());
+if (res.go) return [{ json: { _op: 'go' } }];
+const einst = $('Einstellungen').first().json;
+return [{ json: {
+  'Kurztext': 'Lead-Quellen (TheirStack) · Start abgelehnt · ' + res.reason,
+  'Zeit': DateTime.now().toUTC().toISO(),
+  'Stufe': 'warn',
+  'Quelle': 'n8n',
+  'Workflow': 'StepSales – Lead-Quellen (TheirStack)',
+  'Meldung': 'Start über ' + einst.trigger + ' abgebrochen: ' + res.reason + (res.winner ? ' (läuft: ' + res.winner + ')' : ''),
+  'Ausführungs-ID': einst.ausfuehrung,
+  'Testdaten': false,
+} }];`
+    }
+  },
+  output: [{ json: { _op: 'go' } }]
+});
+
+const isLockFree = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Sperre frei?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ $json._op === 'go' }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: { _op: 'go' } }]
+});
+
+// Own node, not "Abbruch protokollieren": after a refused lock the run must free its own line.
+const logLockRefused = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Sperre-Abbruch protokollieren',
+    parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: { mappingMode: 'autoMapInputData', value: {} }, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOGTEST000004' } }]
+});
+
+const logRefused = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Abbruch protokollieren',
+    parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: { mappingMode: 'autoMapInputData', value: {} }, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOGTEST000002' } }]
 });
 
 const balanceBefore = node({
@@ -102,6 +349,20 @@ const readKnown = node({
   output: [{ json: { id: 'recADTEST0000001', 'Anzeigen-Key': 'indeed:ts-1', 'Quell-ID': 'ts-1' } }]
 });
 
+const readMonthRuns = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Quell-Läufe des Monats lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_RUNS, returnAll: true, filterByFormula: expr("AND({Provider} = 'theirstack', DATETIME_FORMAT(SET_TIMEZONE({Gestartet}, 'Europe/Berlin'), 'YYYY-MM') = '{{ $('Einstellungen').first().json.monat }}')"), options: { fields: ['Lauf-ID', 'Credits verbraucht', 'Gestartet'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recRUNTEST000002', 'Lauf-ID': 'indeed:ts-20261201-060500-K1_TEST-0-7', 'Credits verbraucht': 12 } }]
+});
+
 const plan = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -113,21 +374,83 @@ const plan = node({
 const CFG = __TS_CONFIG__;
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const rows = (name) => $(name).all().map((i) => flat(i.json)).filter((r) => r.id);
-const res = theirStackPots(rows('Lead-Regeln lesen'), rows('Kampagnen lesen'), { terms: TERMS, search: CFG.suche });
-const planErrors = res.errors.map((e) => e.rule + ': ' + e.error);
-// Fail closed and visible: without a pot the run stops here.
-if (!res.pots.length) throw new Error('Kein Topf für TheirStack. ' + (planErrors.join('; ') || 'Keine aktive Regel mit Lieferant theirstack und Scraping aktiv.'));
-const known = rows('Stellenanzeigen lesen').map((r) => r['Quell-ID']).filter(Boolean);
-const ids = theirStackJobIds(known);
-return res.pots.map((p) => {
-  // Already stored ads are not counted: the count is what a read could still deliver.
-  const body = Object.assign({}, p.filters);
-  if (ids.length) body.job_id_not = ids;
-  return { json: { pot: p, count_body: body, plan_errors: planErrors } };
-});`
+const start = $('Start prüfen').first().json;
+const auto = start.trigger !== 'manuell';
+const rules = rows('Lead-Regeln lesen');
+const campaigns = rows('Kampagnen lesen');
+const res = theirStackPots(rules, campaigns, { terms: TERMS, search: CFG.suche });
+// Fail closed: without the runs of this month no cap can be checked.
+const runItems = $('Quell-Läufe des Monats lesen').all().map((i) => i.json || {});
+const runsBroken = runItems.some((j) => j.error);
+const capped = runsBroken
+  ? { pots: [], skipped: [], errors: [{ rule: 'alle Regeln', error: 'quell_laeufe_nicht_lesbar' }] }
+  : theirStackCaps(res.pots, rules, campaigns, runItems.map(flat).filter((r) => r.id), start);
+const planErrors = res.errors.concat(capped.errors).map((e) => e.rule + ': ' + e.error);
+const out = [];
+if (capped.pots.length) {
+  const known = rows('Stellenanzeigen lesen').map((r) => r['Quell-ID']).filter(Boolean);
+  const ids = theirStackJobIds(known);
+  capped.pots.forEach((p) => {
+    // Already stored ads are not counted: the count is what a read could still deliver.
+    const body = Object.assign({}, p.filters);
+    if (ids.length) body.job_id_not = ids;
+    out.push({ json: { pot: p, count_body: body, plan_errors: planErrors } });
+  });
+} else if (!auto) {
+  // Fail closed and visible: without a pot a manual run stops here. The lock runs out after
+  // THEIRSTACK_LOCK_MINUTES.
+  throw new Error('Kein Topf für TheirStack. ' + (planErrors.join('; ') || capped.skipped.map((x) => x.rule + ': ' + x.reason).join('; ') || 'Keine aktive Regel mit Lieferant theirstack und Scraping aktiv.'));
+}
+// Webhook and schedule: a rule stopped by a cap or a missing value goes to the Fehler-Log as
+// error, so "Alert" reports it. The line comes last: the pots keep their item index for "Zählen".
+if (auto && planErrors.length) {
+  out.push({ json: {
+    'Kurztext': 'Lead-Quellen (TheirStack) · Regel gestoppt · ' + planErrors.length,
+    'Zeit': DateTime.now().toUTC().toISO(),
+    'Stufe': 'error',
+    'Quelle': 'n8n',
+    'Workflow': 'StepSales – Lead-Quellen (TheirStack)',
+    'Meldung': ('Start über ' + start.trigger + ', Lauf ts-' + $('Einstellungen').first().json.stamp + '\\n' + planErrors.map((e) => '- ' + e).join('\\n')).slice(0, 90000),
+    'Testdaten': false,
+  } });
+}
+// Nothing to count and nothing to report: one item so that the lock is released.
+if (!out.length) out.push({ json: { _op: 'frei' } });
+return out;`
     }
   },
   output: [{ json: { pot: { key: 'K1_TEST|0-7|indeed', label: 'K1_TEST · letzte 7 Tage · indeed', fundort: 'indeed', rule_limit: 10 }, count_body: { job_country_code_or: ['DE'], posted_at_max_age_days: 7 }, plan_errors: [] } }]
+});
+
+const hasPot = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Topf?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !!$json.pot }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: { pot: { key: 'K1_TEST|0-7|indeed' } } }]
+});
+
+const hasNotice = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Meldung?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !!$json.Kurztext }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: { Kurztext: 'Lead-Quellen (TheirStack) · Regel gestoppt · 1' } }]
+});
+
+const logPlan = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Planung melden',
+    parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: { mappingMode: 'autoMapInputData', value: {} }, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOGTEST000003' } }]
 });
 
 const count = node({
@@ -155,10 +478,12 @@ const allocate = node({
       mode: 'runOnceForAllItems',
       jsCode: PRE + `const CFG = __TS_CONFIG__;
 const einst = $('Einstellungen').first().json;
-const planned = $('Töpfe planen').all().map((i) => i.json);
+const start = $('Start prüfen').first().json;
+// Pots come first in "Töpfe planen"; a Fehler-Log line, if any, is last and has no pot.
+const planned = $('Töpfe planen').all().map((i) => i.json).filter((j) => j.pot);
 const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
 const errText = (o) => String((o.error && (o.error.message || o.error.description)) || o.error || 'keine Zahl').slice(0, 200);
-const counts = {};
+const counts = Object.create(null);
 const errors = (planned[0] && planned[0].plan_errors || []).slice();
 let countCost = 0;
 $('Zählen').all().forEach((item) => {
@@ -180,7 +505,7 @@ const alloc = theirStackBudget(pots, counts, { budget: budget, receivers: CFG.um
 alloc.errors.forEach((e) => { if (!(e.key in counts) && !errors.some((x) => x.indexOf('Zählung ' + e.key + ':') === 0)) errors.push(e.key + ': ' + e.error); });
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const known = $('Stellenanzeigen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => r['Quell-ID']).filter(Boolean);
-const byKey = {};
+const byKey = Object.create(null);
 pots.forEach((p) => { byKey[p.key] = p; });
 const requests = [];
 let unsafe = 0;
@@ -192,7 +517,8 @@ alloc.pots.forEach((a) => {
 });
 const summary = {
   _op: 'summary',
-  nur_zaehlen: einst.nur_zaehlen !== false,
+  nur_zaehlen: start.nur_zaehlen !== false,
+  trigger: start.trigger,
   run: 'ts-' + einst.stamp,
   started_at: einst.started_at,
   guthaben_vorher: before,
@@ -209,7 +535,7 @@ const summary = {
 };
 const out = [{ json: summary }];
 // Fail closed: only an explicit false reads and writes.
-if (einst.nur_zaehlen !== false) return out;
+if (start.nur_zaehlen !== false) return out;
 return out.concat(requests);`
     }
   },
@@ -266,16 +592,17 @@ const build = node({
 const BLOCKLIST = __BLOCKLIST__;
 const sum = $('Budget verteilen').first().json;
 const reqs = $('Budget verteilen').all().map((i) => i.json).filter((j) => j._op === 'read');
-const planned = {};
-$('Töpfe planen').all().forEach((i) => { planned[i.json.pot.key] = i.json.pot; });
+const planned = Object.create(null);
+$('Töpfe planen').all().forEach((i) => { if (i.json.pot) planned[i.json.pot.key] = i.json.pot; });
 const nowIso = DateTime.now().toISO();
 const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
-const runId = (key) => planned[key].fundort + ':' + sum.run + '-' + planned[key].campaign_key + '-' + planned[key].age_from + '-' + planned[key].age_to;
-const pots = {};
+// The rule id at the end keeps the monthly spend with the rule (theirStackRunRule, #217).
+const runId = (key) => planned[key].fundort + ':' + sum.run + '-' + planned[key].campaign_key + '-' + planned[key].age_from + '-' + planned[key].age_to + '-' + planned[key].rule_id;
+const pots = Object.create(null);
 sum.toepfe.forEach((t) => { pots[t.key] = Object.assign({}, t, { run_id: runId(t.key), fundort: planned[t.key].fundort, campaign_id: planned[t.key].campaign_id, gelesen: 0, gueltig: 0, errors: [] }); });
 const postings = [];
-const extras = {};
-const raw = {};
+const extras = Object.create(null);
+const raw = Object.create(null);
 const seen = new Set();
 $('Anzeigen lesen').all().forEach((item) => {
   const rq = reqs[idxOf(item.pairedItem)];
@@ -312,10 +639,10 @@ const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', website_domain_source: r['Website-Domain Quelle'] || '', street: r['Straße'] || '', company_address_text: r['Firmenadresse (Quelle)'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
 // What an earlier run excluded stays excluded: the update replaces the whole field, and an
 // exclusion that only one supplier knows (TheirStack: recruiting agency) must survive the next run.
-const knownEx = {};
+const knownEx = Object.create(null);
 $('Firmen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r.id) knownEx[r.id] = arr(r['Ausschlüsse']).map(cleanText).filter(Boolean); });
 const valid = postings.filter((p) => !p.errors.length);
-const byKey = {};
+const byKey = Object.create(null);
 valid.forEach((p) => { byKey[p.source + ':' + p.source_posting_id] = p; });
 const companies = groupCompanies(valid, existing).map((c) => {
   const ps = c.postings.map((k) => byKey[k]).filter(Boolean).map((p) => Object.assign({}, p, { last_seen_at: p.fetched_at }));
@@ -353,8 +680,15 @@ const runRows = node({
       jsCode: `const LEAD_CORE_VERSION = '__LIB_VERSION__';
 const THEIRSTACK_CORE_VERSION = '__TS_VERSION__';
 const b = $('Aufbereiten').first().json;
+const start = $('Start prüfen').first().json;
+const usd = typeof start.usd_per_credit === 'number' && start.usd_per_credit > 0 ? start.usd_per_credit : null;
+const capOf = Object.create(null);
+$('Töpfe planen').all().forEach((i) => { if (i.json.pot) capOf[i.json.pot.key] = i.json.pot.cap_run_usd; });
 // One run per pot, also for a pot that read nothing: the overview needs planned, available and moved.
 return b.pots.map((r) => {
+  // One credit per delivered ad and one for a count with hits (API reference "Credits and
+  // metering"); computed, not read from the invoice. The monthly cap adds these up.
+  const credits = r.gelesen + (typeof r.vorhanden === 'number' && r.vorhanden > 0 ? 1 : 0);
   const row = {
     'Lauf-ID': r.run_id,
     'Quelle': r.fundort,
@@ -371,11 +705,12 @@ return b.pots.map((r) => {
     'Topf': r.topf,
     'Credits geplant': r.geplant,
     'Credits umgelegt': r.umgelegt,
-    // One credit per delivered ad (API reference "Credits and metering"); computed, not read from the invoice.
-    'Credits verbraucht': r.gelesen,
+    'Credits verbraucht': credits,
     'Kampagne': [r.campaign_id],
   };
   if (typeof r.vorhanden === 'number') row['Anzeigen vorhanden'] = r.vorhanden;
+  if (usd !== null) row['Kosten USD'] = Math.round(credits * usd * 10000) / 10000;
+  if (typeof capOf[r.key] === 'number') row['Kostendeckel USD'] = capOf[r.key];
   return { json: row };
 });`
     }
@@ -486,9 +821,9 @@ const postingRows = node({
       jsCode: `const b = $('Aufbereiten').first().json;
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const firmen = $('Firmen neu lesen').all().map((i) => flat(i.json)).filter((r) => r.id);
-const runIds = {};
+const runIds = Object.create(null);
 $('Quell-Läufe speichern').all().map((i) => flat(i.json)).forEach((r) => { if (r.id && r['Lauf-ID']) runIds[r['Lauf-ID']] = r.id; });
-const firmaFor = {};
+const firmaFor = Object.create(null);
 b.companies.forEach((c) => {
   let f = c.id ? firmen.find((x) => x.id === c.id) : null;
   // An e-mail-derived domain is not a company key: one recruiter address can stand for several companies.
@@ -561,7 +896,7 @@ const attachRows = node({
       jsCode: `const b = $('Aufbereiten').first().json;
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 // The upload adds a file; an ad that already has its dataset gets no second one.
-const has = {};
+const has = Object.create(null);
 $('Stellenanzeigen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r['Anzeigen-Key'] && Array.isArray(r['TheirStack Datensatz']) && r['TheirStack Datensatz'].length) has[r['Anzeigen-Key']] = true; });
 const out = [];
 $('Stellenanzeigen speichern').all().map((i) => flat(i.json)).forEach((r) => {
@@ -669,6 +1004,52 @@ return [{ json: {
   output: [{ json: { Kurztext: 'Lead-Quellen (TheirStack) · ts-20261210-140000', Stufe: 'info', Quelle: 'n8n', Workflow: 'StepSales – Lead-Quellen (TheirStack)', Meldung: 'Lauf ts-20261210-140000' } }]
 });
 
+const releaseRow = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Freigabe vorbereiten',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `// Releases the lock of this run as soon as nothing more is read or written that the next
+// start must see (#217). Reached from every regular end; a run that stops with an error keeps
+// the lock until THEIRSTACK_LOCK_MINUTES have passed.
+const ran = (name) => { try { return $(name).isExecuted; } catch (e) { return false; } };
+let done = true;
+if (ran('Budget verteilen') && !ran('Lauf protokollieren')) {
+  const reads = $('Budget verteilen').all().some((i) => i.json && i.json._op === 'read');
+  if (reads) {
+    // A write run: free only when it ends early because no posting is valid; otherwise
+    // "Lauf protokollieren" frees it at the end.
+    const b = ran('Aufbereiten') ? $('Aufbereiten').first().json : null;
+    done = !!b && ran('Quell-Läufe speichern') && !b.postings.some((x) => !x.errors.length);
+  }
+}
+if (!done || !ran('Sperre setzen')) return [];
+const lock = $('Sperre setzen').first().json;
+const einst = $('Einstellungen').first().json;
+if (!lock || !lock.id) return [];
+return [{ json: {
+  id: lock.id,
+  'Kurztext': 'Lead-Quellen (TheirStack) · Ende · ts-' + einst.stamp + ' · ' + einst.ausfuehrung,
+  'Meldung': 'Start über ' + einst.trigger + '. Sperre freigegeben ' + DateTime.now().toUTC().toISO() + '.',
+} }];`
+    }
+  },
+  output: [{ json: { id: 'recLOCKTEST00001', Kurztext: 'Lead-Quellen (TheirStack) · Ende · ts-20261210-140000 · 1001' } }]
+});
+
+const release = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Sperre lösen',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: ID_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOCKTEST00001' } }]
+});
+
 const logRun = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -680,24 +1061,49 @@ const logRun = node({
   output: [{ json: { id: 'recLOGTEST000001' } }]
 });
 
-const note = sticky('## StepSales – Lead-Quellen (TheirStack)\nNur manuell, nie aktivieren (#254, ADR-0030). Schalter NUR_ZAEHLEN im Node „Einstellungen“: Standard true = zählen und rechnen, keine Anzeige lesen, nichts schreiben.\nRegeln: Airtable „Lead-Regeln“ mit Lieferant = theirstack. Feste Grenzen (Credits je Lauf, LinkedIn gesperrt, Fundorte): theirstack-core.js im Repo.\nSchreiblauf: Quell-Läufe (je Topf), Firmen, Stellenanzeigen mit Datensatz als Anhang, eine Zeile im Fehler-Log. Legt KEINE Leads an und wählt nicht.\nKein Error-Workflow „Fehler-Stopp“ anhängen: er würde das Wählen abschalten.', { color: 4 });
+const note = sticky('## StepSales – Lead-Quellen (TheirStack)\nStart von Hand, per Webhook (Header-Secret „StepSales Scraping Secret“) oder stündlich nach Zeitplan (#254, #217, ADR-0030). Aktivieren nur mit eigenem „bestätige“.\nHand-Start: Schalter NUR_ZAEHLEN im Node „Einstellungen“, Standard true = zählen und rechnen, keine Anzeige lesen, nichts schreiben.\nWebhook und Zeitplan: nur mit Config scraping_enabled = true, schreiben nur mit scraping_schreiben = true. Zeitplan läuft in der Stunde scraping_zeitplan_stunde (Europe/Berlin); Regeln mit Zeitplan taeglich, woechentlich am Tag scraping_zeitplan_wochentag. Ohne Kostendeckel USD je Monat und theirstack_usd_je_credit liest ein automatischer Start nichts.\nRegeln: Airtable „Lead-Regeln“ mit Lieferant = theirstack. Feste Grenzen (Credits je Lauf, LinkedIn gesperrt, Fundorte): theirstack-core.js im Repo.\nSchreiblauf: Quell-Läufe (je Topf), Firmen, Stellenanzeigen mit Datensatz als Anhang, eine Zeile im Fehler-Log. Legt KEINE Leads an und wählt nicht.\nKein Error-Workflow „Fehler-Stopp“ anhängen: er würde das Wählen abschalten.', { color: 4 });
 
 export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead-Quellen (TheirStack)')
   .add(start)
   .to(settings)
-  .to(balanceBefore)
+  .add(tick)
+  .to(settings)
+  .add(hook)
+  .to(checkRequest)
+  .to(isValidRequest.onTrue(respondAccepted).onFalse(respond400))
+  .add(respondAccepted)
+  .to(settings)
+  .add(settings)
+  .to(readConfig)
+  .to(startCheck)
+  .to(isGo.onTrue(lockRow).onFalse(logRefused))
+  .add(lockRow)
+  .to(lockWrite)
+  .to(lockWait)
+  .to(lockRead)
+  .to(lockCheck)
+  .to(isLockFree.onTrue(balanceBefore).onFalse(logLockRefused))
+  .add(logLockRefused)
+  .to(releaseRow)
+  .add(balanceBefore)
   .to(readCampaigns)
   .to(readRules)
   .to(readKnown)
+  .to(readMonthRuns)
   .to(plan)
-  .to(count)
+  .to(hasPot.onTrue(count).onFalse(hasNotice.onTrue(logPlan).onFalse(releaseRow)))
+  .add(logPlan)
+  .to(releaseRow)
+  .add(count)
   .to(allocate)
-  .to(isRead.onTrue(readAds))
+  .to(isRead.onTrue(readAds).onFalse(releaseRow))
   .add(readAds)
   .to(readFirmen)
   .to(build)
   .to(runRows)
   .to(saveRuns)
+  .to(releaseRow)
+  .add(saveRuns)
   .to(companyRows)
   .to(isExisting.onTrue(updateFirma).onFalse(createFirma))
   .add(updateFirma)
@@ -714,8 +1120,12 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .add(balanceAfter)
   .to(overview)
   .to(logRun)
+  .to(releaseRow)
+  .add(releaseRow)
+  .to(release)
   .add(note)
-  .group('Planen', [settings, balanceBefore, readCampaigns, readRules, readKnown, plan, count, allocate], { description: 'Guthaben, Regeln aus Airtable, je Topf zählen, Budget aufteilen. Im Modus „nur zählen“ endet der Lauf hier.' })
+  .group('Start', [checkRequest, isValidRequest, respondAccepted, respond400, settings, readConfig, startCheck, isGo, lockRow, lockWrite, lockWait, lockRead, lockCheck, isLockFree, logLockRefused, logRefused], { description: 'Hand-Start, Webhook mit Secret oder Zeitplan. Webhook und Zeitplan nur mit Config scraping_enabled = true. Sperre: läuft schon ein anderer Start (30 Minuten), bricht dieser ab. Ablehnungen ins Fehler-Log.' })
+  .group('Planen', [balanceBefore, readCampaigns, readRules, readKnown, readMonthRuns, plan, hasPot, hasNotice, logPlan, count, allocate], { description: 'Guthaben, Regeln aus Airtable, Kostendeckel je Lauf und Monat, je Topf zählen, Budget aufteilen. Im Modus „nur zählen“ endet der Lauf hier.' })
   .group('Lesen und aufbereiten', [isRead, readAds, readFirmen, build], { description: 'Anzeigen je Topf lesen, über lead-core abbilden, Firmen abgleichen. Unpassende Anzeigen bleiben mit Grund erhalten.' })
   .group('Speichern', [runRows, saveRuns, companyRows, isExisting, updateFirma, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Quell-Läufe je Topf, Firmen, Stellenanzeigen mit Links.' })
-  .group('Anhang und Übersicht', [attachRows, hasUpload, upload, balanceAfter, overview, logRun], { description: 'Datensatz als JSON-Datei an die Anzeige, Guthaben nachher, Übersicht ins Fehler-Log.' });
+  .group('Anhang und Übersicht', [attachRows, hasUpload, upload, balanceAfter, overview, logRun, releaseRow, release], { description: 'Datensatz als JSON-Datei an die Anzeige, Guthaben nachher, Übersicht ins Fehler-Log, Sperre freigeben.' });

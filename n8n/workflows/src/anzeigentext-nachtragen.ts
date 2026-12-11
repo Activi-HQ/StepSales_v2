@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.7';
+const LEAD_CORE_VERSION = '2026-12-11.4';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -159,7 +159,11 @@ function detectLanguage(text) {
     if (de.includes(w)) deHits += 1;
     if (EN_WORDS.includes(w)) enHits += 1;
   }
-  if (/[äöüß]/i.test(String(text)) || /\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
+  // #299 (Entscheidung Adel, A): ein Umlaut zählt nur einfach; ein deutscher Ortsname macht eine englische Anzeige nicht deutsch.
+  if (/\\(m\\/w\\/d\\)|\\(w\\/m\\/d\\)|\\(m\\/w\\/x\\)/i.test(String(text))) deHits += 2;
+  // Ein Umlaut verstärkt nur ein vorhandenes deutsches Signal (Wörter, (m/w/d)); allein entscheidet er nichts,
+  // weil ein deutscher Ortsname auch in englischen Anzeigen steht (#299, Graphify #318).
+  if (deHits > 0 && /[äöüß]/i.test(String(text))) deHits += 1;
   if (deHits === 0 && enHits === 0) return '';
   return deHits >= enHits ? 'de' : 'en';
 }
@@ -225,10 +229,10 @@ function normalizePosting(item, ctx) {
 // flagged needs_review and linked to the candidate.
 function groupCompanies(postings, existing) {
   const companies = [];
-  const byDomain = {};
-  const byKeyPlz = {};
-  const byPhone = {};
-  const byKey = {};
+  const byDomain = Object.create(null);
+  const byKeyPlz = Object.create(null);
+  const byPhone = Object.create(null);
+  const byKey = Object.create(null);
   const index = (c) => {
     if (c.website_domain && c.website_domain_source !== 'email') byDomain[c.website_domain] = c;
     if (c.company_key && c.postal_code) byKeyPlz[c.company_key + '|' + c.postal_code] = c;
@@ -292,7 +296,7 @@ function groupCompanies(postings, existing) {
 
 // ---- T7: recruitment signals and score (contract §3, §5; owner D4 = proposed values) ----
 
-const SIGNAL_RULES_VERSION = '2026-11-30.1';
+const SIGNAL_RULES_VERSION = '2026-12-11.1';
 const SIGNAL_DAYS = { active: 14, longRunning: 30, recurringGap: 30 };
 const SCORE_WEIGHTS = { active_recruiting: 30, multiple_openings: 15, multi_platform: 15, long_running: 15, shortage_occupation: 15, contact_name: 10 };
 
@@ -313,7 +317,9 @@ function matchesShortage(title, terms) {
 }
 
 // postings: [{source, title, published_at, first_seen_at, last_seen_at, online, source_url, fetched_at, contact_name}]
-// opts: { now: ISO string (required), shortageTerms: [] }
+// opts: { now: ISO string (required), shortageTerms: [], activeDays: number (optional) }
+// activeDays (#215): how many days after it was last seen a posting still counts as live. Comes from the
+// Lead-Regel ("Anrufbar Tage nach Abruf"); missing or invalid = SIGNAL_DAYS.active.
 // Returns [{id, kind: 'fact'|'inference', evidence: [{source_url, fetched_at}]}] – never invents data.
 function extractSignals(postings, opts) {
   const now = opts && opts.now;
@@ -322,19 +328,20 @@ function extractSignals(postings, opts) {
   const ev = (list) => list.map((p) => ({ source_url: p.source_url, fetched_at: p.fetched_at || '' }));
   const seenAt = (p) => p.last_seen_at || p.fetched_at || '';
   const startAt = (p) => p.published_at || p.first_seen_at || '';
-  const live = ps.filter((p) => p.online !== false && daysBetween(seenAt(p), now) !== null && daysBetween(seenAt(p), now) <= SIGNAL_DAYS.active);
+  const activeDays = opts && typeof opts.activeDays === 'number' && Number.isFinite(opts.activeDays) && opts.activeDays > 0 ? opts.activeDays : SIGNAL_DAYS.active;
+  const live = ps.filter((p) => p.online !== false && daysBetween(seenAt(p), now) !== null && daysBetween(seenAt(p), now) <= activeDays);
   const out = [];
   const add = (id, kind, list) => { if (list.length) out.push({ id, kind, evidence: ev(list) }); };
 
   add('active_recruiting', 'fact', live);
-  const byTitle = {};
+  const byTitle = Object.create(null);
   for (const p of live) { const k = titleKey(p.title); if (k) (byTitle[k] = byTitle[k] || []).push(p); }
   if (Object.keys(byTitle).length >= 2) add('multiple_openings', 'fact', Object.values(byTitle).map((l) => l[0]));
-  const bySource = {};
+  const bySource = Object.create(null);
   for (const p of ps) (bySource[p.source] = bySource[p.source] || []).push(p);
   if (Object.keys(bySource).length >= 2) add('multi_platform', 'fact', Object.values(bySource).map((l) => l[0]));
 
-  const allByTitle = {};
+  const allByTitle = Object.create(null);
   for (const p of ps) { const k = titleKey(p.title); if (k) (allByTitle[k] = allByTitle[k] || []).push(p); }
   const recurring = [];
   for (const list of Object.values(allByTitle)) {
@@ -370,21 +377,33 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-10.3';
+const ELIGIBILITY_RULES_VERSION = '2026-12-11.1';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
 const SIZE_MIN = 10;
 const SIZE_MAX = 249;
+// #215: upper bound for "Anrufbar Tage nach Abruf" of a Lead-Regel. A larger or invalid value is ignored
+// (the rule then behaves as if the field were empty), so a typo cannot keep leads callable for years.
+const MAX_CALLABLE_DAYS = 90;
 
 // #216: per-campaign parameters from a Lead-Regel. Missing values = today's defaults above.
 // Not adjustable per campaign (global, legal or owner rules): DNC, objections, EXCLUSION_PATTERNS
-// (rechtsnah, öffentlich, …), the blocklist, permitted SOURCES, German language, active recruiting.
+// (rechtsnah, öffentlich, …), the blocklist, permitted SOURCES, German language.
 // A rule can only ADD exclusions ("Zusätzliche Ausschlüsse", one term per line, matched like the blocklist).
+// #215 (owner decision 2026-12-11): "Anrufbar Tage nach Abruf" separates two questions that the age field
+// answered together. With the field set (whole number 1..MAX_CALLABLE_DAYS):
+//   - "Anzeige Alter von/bis Tage" is the age of the ad on the day it was last seen (not on the day of
+//     the evaluation), so a lead does not drop out of its campaign just because time passes;
+//   - the lead stays callable for that many days after the ad was last seen (data_too_old and the
+//     "active recruiting" window use this value instead of "Anzeige Alter bis Tage" and 14 days).
+// Without the field everything is as before.
 function ruleParams(rule) {
   const r = rule || {};
   const num = (k, d) => (typeof r[k] === 'number' && Number.isFinite(r[k]) && r[k] >= 0 ? r[k] : d);
+  const cd = r['Anrufbar Tage nach Abruf'];
   return {
+    callableDays: typeof cd === 'number' && Number.isInteger(cd) && cd >= 1 && cd <= MAX_CALLABLE_DAYS ? cd : null,
     maxAgeDays: num('Anzeige Alter bis Tage', MAX_DATA_AGE_DAYS),
     minAgeDays: num('Anzeige Alter von Tage', null),
     sizeMin: num('Firmengröße von', SIZE_MIN),
@@ -413,6 +432,113 @@ function blocklistHit(name, list) {
   });
 }
 
+// ---- #320: ads for trainees of any kind do not lead to a lead (owner decisions 2026-12-10) ----
+// Groups: Ausbildung, Praktikum (20:17), Duales Studium, Werkstudent, Trainee, Abschlussarbeit (20:46).
+// Not covered by decision: Lehrstelle, Lehrling, Umschulung, FSJ, BFD, Volontariat.
+// Recognised by the job title only: the one field every source delivers and Airtable stores
+// (Stellenanzeigen.Titel). The rule: the word must carry the title. The title is cut into parts at
+// ":", "/", "|", ",", ";" and at a dash with spaces; a part counts when it STARTS with one of the
+// words below (after "Duale", "Freie", a year) and does not read as a requirement ("erwünscht",
+// "von Vorteil", "abgeschlossen", …). "mit Praktikum", "eine Ausbildung zum …" do not start with the
+// word, so they do not count. Conservative on purpose: in doubt the ad stays a regular job.
+const TRAINING_AD_LEAD_IN = '(?:(?:duale|betriebliche|freie[rn]?|20\\\\d\\\\d)\\\\s+)*';
+// Any adjectives ("Praxisintegrierte vergütete …") may stand before "Ausbildung zum/zur/als". Words that
+// end like an adjective but turn the part into a requirement or a staff title are left out.
+const TRAINING_AD_ADJECTIVES = '(?:(?!(?:k?eine[rnms]?|ohne|oder|gerne|idealerweise|(?:leiter|ausbilder|trainer|betreuer|manager)(?:in)?)\\\\s)[a-z]+(?:e|er|es|en)\\\\s+)*';
+const TRAINING_AD_TO = '(?:berufs)?ausbildung\\\\s+(?:zum|zur|als)(?![a-z])';
+// A role that looks after trainees ("Azubi-Betreuer", "Trainee Manager"): only checked right after a
+// word for a person. A field of work ("Werkstudent Recruiting", "Trainee Management") is not a role.
+// An offer like "Ausbildung zum …" is never undone by words later in the title.
+const TRAINING_STAFF_AFTER = '(?![-\\\\s]*(?:betreuer|coach|recruiter|koordinator|mentor|beauftragte|verantwortliche|ausbilder|leiter|manager)(?:[rn]|in|innen|en)?(?![a-z]))';
+const TRAINING_AD_HEADS = [
+  // "IHK-Berufsausbildung": a prefix with a hyphen belongs to the word
+  ['ausbildung', TRAINING_AD_LEAD_IN + '(?:[a-z0-9]+-)?(?:berufs)?ausbildung(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['ausbildung', TRAINING_AD_ADJECTIVES + TRAINING_AD_TO],
+  ['ausbildung', TRAINING_AD_LEAD_IN + 'ausbildungs(?:platz|plaetze|stellen?)(?![a-z])'],
+  ['ausbildung', TRAINING_AD_LEAD_IN + '(?:azubis?|auszubildende[rn]?)(?![a-z])' + TRAINING_STAFF_AFTER],
+  // also as the end of a compound: Pflichtpraktikum, Schülerpraktikum; not Praktikumsbetreuer, not "Praktikum Betreuer"
+  ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktik(?:um|a)(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['praktikum', TRAINING_AD_LEAD_IN + '(?:praktikums(?:platz|plaetze|stellen?)|praktikanten(?:stellen?|job|platz))(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktikant(?:en|in|innen)?(?![a-z])' + TRAINING_STAFF_AFTER],
+  // "Duales Studium", "Duales Bachelorstudium", "Dualstudium", "Dualer Student", "Dual Studierende"
+  ['duales_studium', TRAINING_AD_LEAD_IN + '(?:duales\\\\s+[a-z]*studium|dualstudium)(?![a-z])'],
+  ['duales_studium', TRAINING_AD_LEAD_IN + 'duale?[rn]?\\\\s+(?:student(?:en|in|innen)?|studierende[rn]?)(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['werkstudent', TRAINING_AD_LEAD_IN + 'werkstudenten(?:stellen?|job|taetigkeit)(?![a-z])'],
+  ['werkstudent', TRAINING_AD_LEAD_IN + '(?:werkstudent(?:en|in|innen)?|werkstudierende[rn]?|working\\\\s+students?)(?![a-z])' + TRAINING_STAFF_AFTER],
+  // "Trainee", "Traineeprogramm", "Trainee-Programm", "Traineeship"; not "Trainer"
+  ['trainee', TRAINING_AD_LEAD_IN + 'trainee(?:-?programm|stelle|ship)?(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + '(?:abschluss|diplom)arbeit(?:en)?(?![a-z])'],
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + '(?:bachelor|master)(?:arbeit(?:en)?|and(?:en|in|innen)?|[-\\\\s]?thesis)(?![a-z])'],
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + 'thesis(?![a-z])'],
+  // "Student zur Erstellung einer Abschlussarbeit"
+  ['abschlussarbeit', 'student(?:en|in|innen)?\\\\s+(?:zur|fuer\\\\s+die)\\\\s+(?:erstellung|anfertigung)\\\\s+(?:einer|ihrer|seiner|der)\\\\s+(?:(?:abschluss|diplom|bachelor|master)arbeit|thesis)(?![a-z])'],
+  // advertising lead-in: "Starte deine Ausbildung als …", "Jumpstart in Deine Ausbildung zum …"
+  ['ausbildung', '.*(?<![a-z])(?:deine|ihre|eure|unsere)\\\\s+' + TRAINING_AD_ADJECTIVES + TRAINING_AD_TO],
+  // "Teilnehmer für berufsbegleitende Ausbildung zum …": needs an adjective and no teaching staff before "für"
+  ['ausbildung', '(?!.*(?:ausbild|lehr|dozent|praxisanleit|trainer|referent|leit|koordinat|betreu|paedagog|coach|mentor)[a-z]*\\\\s.*fuer\\\\s).*(?<![a-z])fuer\\\\s+(?!(?:k?eine[rnms]?|die|den|der)\\\\s)[a-z]+(?:e|er|es|en)\\\\s+' + TRAINING_AD_ADJECTIVES + TRAINING_AD_TO],
+].map(([kind, head]) => [kind, new RegExp('^' + head)]);
+// The title part names the word as a requirement or an extra, not as the offer.
+const TRAINING_AD_REQUIREMENT = /erwuenscht|wuenschenswert|von vorteil|vorteilhaft|vorausgesetzt|voraussetzung|erforderlich|notwendig|bevorzugt|abgeschlossen/;
+// "Werkstudent möglich", "Praktikum auch möglich": right after the word it is an extra to a regular job
+// (owner decision 2026-12-10, 20:56). Later in the part ("Praktikum im Marketing mit Übernahme
+// möglich") it describes the offer and changes nothing.
+const TRAINING_AD_OPTIONAL = /^\\s*(?:(?:ist|sind|auch|ebenfalls|gerne)\\s+)*moeglich(?![a-z])/;
+// Gender endings ("Werkstudent/in", "Auszubildende/r", "Praktikant*in") are cut before the title is split at "/".
+const GENDER_ENDING = /[\\/*:_](?:innen|in|r|n|e)(?![a-z])/g;
+const TRAINING_AD_SPLIT = new RegExp('[:/|,;' + String.fromCharCode(8211) + String.fromCharCode(8212) + ']|\\\\s-\\\\s');
+
+// 'ausbildung', 'praktikum', 'duales_studium', 'werkstudent', 'trainee' or 'abschlussarbeit' when the
+// job title offers such a position, else ''. The first title part that counts decides.
+function trainingAdKind(title) {
+  const t = foldUmlauts(cleanText(title)).replace(/\\([^)]*\\)/g, ' ').replace(GENDER_ENDING, '');
+  for (const raw of t.split(TRAINING_AD_SPLIT)) {
+    const part = raw.replace(/\\s+/g, ' ').trim();
+    if (!part || TRAINING_AD_REQUIREMENT.test(part)) continue;
+    for (const [kind, re] of TRAINING_AD_HEADS) {
+      const m = re.exec(part);
+      if (m && !TRAINING_AD_OPTIONAL.test(part.slice(m[0].length))) return kind;
+    }
+  }
+  return '';
+}
+
+// Newest posting by publication date (else the day it was last seen): { d, seen, dated }.
+// dated = false: that posting has no publication date. null = no date at all.
+function adAgeTop(postings) {
+  const seenOf = (p) => p.last_seen_at || p.fetched_at || '';
+  const rows = (postings || []).map((p) => ({ d: toIsoDate(p.published_at) || toIsoDate(seenOf(p)), seen: seenOf(p), dated: !!toIsoDate(p.published_at) }))
+    .filter((x) => x.d).sort((a, b) => a.d.localeCompare(b.d) || String(a.seen).localeCompare(String(b.seen)));
+  return rows.pop() || null;
+}
+
+// Age in days of the newest posting (publication date, else the day it was last seen). atSeen = true
+// measures on the day that posting was last seen (#215), false on the day of \`now\`. null = no date.
+// With atSeen: a posting without its own last-seen date uses the newest sighting of all postings, never
+// \`now\` (its age must not grow with the calendar), and null when nothing was ever seen. An ad without a
+// publication date counts as 0 days old on the day it was seen. Never negative: a publication date
+// later than the sighting (time zones, date-only values) counts as 0.
+function adAge(postings, now, atSeen) {
+  const top = adAgeTop(postings);
+  if (!top) return null;
+  let ref = now;
+  if (atSeen) {
+    ref = top.seen || (postings || []).map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop() || '';
+    if (!ref) return null;
+  }
+  // calendar days: both sides as dates, so a time zone offset in the timestamp cannot cost a day (Graphify, PR #356)
+  const age = daysBetween(top.d, toIsoDate(ref) || ref);
+  return age === null ? null : Math.max(0, age);
+}
+
+// #215 (owner decision 2026-12-11): a rule that counts the age at the sighting and asks for a minimum
+// age cannot judge an ad without a publication date. Such a lead is not dropped: it gets the campaign
+// and goes to a human (needs_review, reason ad_age_unknown), who looks up how old the ad is.
+function adAgeNeedsHuman(rp, postings) {
+  if (rp.callableDays === null || rp.minAgeDays === null || rp.minAgeDays <= 0) return false;
+  const top = adAgeTop(postings);
+  return !!top && !top.dated;
+}
+
 // companyName: as printed; titles: job titles of the company's postings (optional);
 // blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
 function detectExclusions(companyName, titles, blocklist) {
@@ -439,6 +565,10 @@ function parseSize(hint) {
 // lead:    { phone_from_ad, status, next_step, dnc }
 // company: { name, size_hint, size_in_text, exclusions[], match_status ('ok'|'needs_review'), dnc, posting_count }
 // postings: RawPostings of this company; signals: from extractSignals; opts: { now, rule } (rule: Lead-Regel, #216)
+// #320: ads for trainees (trainingAdKind: Ausbildung, Praktikum, Duales Studium, Werkstudent, Trainee,
+// Abschlussarbeit) do not count. A company with only such ads is blocked with 'only_training_ads' plus
+// one 'training_ad_<kind>' per group found. opts.keepTrainingAds = true judges as before #320 (used
+// for leads that already exist: nothing is changed in retrospect).
 function evaluateEligibility(lead, company, postings, signals, opts) {
   const reasons = [];
   const reviewReasons = [];
@@ -448,7 +578,8 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     if (!now) throw new Error('now_missing');
     const l = lead || {};
     const c = company || {};
-    const ps = postings || [];
+    const all = postings || [];
+    const ps = opts.keepTrainingAds === true ? all : all.filter((p) => !trainingAdKind(p && p.title));
     const rp = ruleParams(opts.rule);
     if (!normPhone(l.phone_from_ad)) reasons.push('no_phone_from_ad');
     if (l.dnc || c.dnc) reasons.push('dnc');
@@ -458,7 +589,8 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     const excl = [...new Set([...(c.exclusions || []), ...detectExclusions(c.name)])];
     for (const e of excl) reasons.push('excluded_' + e);
     if (blocklistHit(c.name, rp.extraExclusions)) reasons.push('excluded_kampagne');
-    const count = c.posting_count != null ? c.posting_count : ps.length;
+    // all ads count here, also the training ads: the number describes the company
+    const count = c.posting_count != null ? c.posting_count : all.length;
     if (count > rp.maxPostings) reasons.push('excluded_zu_viele_anzeigen');
     const size = parseSize(c.size_hint);
     if (size && (size.max < rp.sizeMin || size.min > rp.sizeMax)) reasons.push('size_out_of_range');
@@ -467,16 +599,21 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     // #279: the ad text itself states more employees than allowed. The number comes from a text pattern
     // and may describe the group, so a human decides (never a block). Skipped when the size already blocks.
     if (typeof c.size_in_text === 'number' && c.size_in_text > rp.sizeMax && !reasons.includes('size_out_of_range')) { review = true; reviewReasons.push('size_in_ad_text_above_max'); }
-    if (!ps.length) reasons.push('no_posting');
+    if (!ps.length && all.length) {
+      reasons.push('only_training_ads');
+      for (const k of [...new Set(all.map((p) => trainingAdKind(p && p.title)))].sort()) reasons.push('training_ad_' + k);
+    } else if (!ps.length) reasons.push('no_posting');
     if (ps.some((p) => !SOURCES.includes(p.source))) reasons.push('source_not_permitted');
     if (ps.some((p) => p.language !== 'de')) reasons.push('language_not_de');
     const newest = ps.map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop();
     const age = newest ? daysBetween(newest, now) : null;
-    if (age === null || age > rp.maxAgeDays) reasons.push('data_too_old');
+    // #215: with "Anrufbar Tage nach Abruf" the rule's own value decides how long the data counts
+    if (age === null || age > (rp.callableDays !== null ? rp.callableDays : rp.maxAgeDays)) reasons.push('data_too_old');
     // #216: minimum ad age of the rule (same measure as ruleFits: newest publication date, else last seen)
-    if (rp.minAgeDays !== null) {
-      const pub = ps.map((p) => toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at)).filter(Boolean).sort().pop();
-      const pubAge = pub ? daysBetween(pub, now) : null;
+    if (adAgeNeedsHuman(rp, ps)) {
+      review = true; reviewReasons.push('ad_age_unknown');
+    } else if (rp.minAgeDays !== null) {
+      const pubAge = adAge(ps, now, rp.callableDays !== null);
       // no date at all is already data_too_old; do not call it "too new" (Graphify #275)
       if (pubAge !== null && pubAge < rp.minAgeDays) reasons.push('anzeige_zu_neu');
     }
@@ -492,6 +629,67 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     legal_basis: status === 'eligible' ? LEGAL_BASIS : '',
     version: ELIGIBILITY_RULES_VERSION,
   };
+}
+
+// ---- #288: a human's decision on a lead in review (ADR-0029, points 4 to 7) ----
+// existing: the Leads row with 'Prüfung Entscheidung' (freigegeben | abgelehnt), 'Prüfung am' (set by
+// Airtable when the decision changes), 'Prüfung Gründe' (written here), 'Eligibility Gründe', 'Geprüft am'.
+// Returns { status, reasons, legal_basis, fields }; fields are extra columns for the update.
+// - abgelehnt: blocked for as long as the decision stands.
+// - freigegeben: lifts needs_review for the reasons the human saw, never a block. A decision made after
+//   the last run covers the reasons shown then ('Eligibility Gründe'); they are recorded in 'Prüfung Gründe'
+//   and shrink to what still applies. A reason that is not covered sends the lead back to review and
+//   clears the decision, so the next click counts as a new one.
+//   Known limit: a click made while a run is in flight can be overwritten by that run's update.
+// Wählbar is never touched here.
+function applyReviewDecision(elig, existing) {
+  const ex = existing || {};
+  const out = { status: elig.status, reasons: elig.reasons, legal_basis: elig.legal_basis, fields: {} };
+  const decision = cleanText(ex['Prüfung Entscheidung']);
+  if (decision === 'abgelehnt') {
+    out.status = 'blocked';
+    // The review reasons stay listed: a later approval covers what is shown at the click (Graphify, PR #293).
+    // The marker stands only when the rejection alone blocks; the Airtable automation
+    // "Prüfung: Freigabe nach Ablehnung" relies on that and must never lift a hard block.
+    if (elig.status === 'needs_review') out.reasons = ['review_rejected'].concat(elig.reasons);
+    else if (elig.status === 'eligible') out.reasons = ['review_rejected'];
+    out.legal_basis = '';
+    return out;
+  }
+  if (decision !== 'freigegeben') return out;
+  const lines = (v) => String(v == null ? '' : v).split('\\n').map(cleanText).filter(Boolean);
+  const recorded = lines(ex['Prüfung Gründe']);
+  // Not in review now (no review reason left, or a hard block that hides them): the snapshot is
+  // dropped, so a reason that shows up later needs a new click (Graphify, PR #293). The decision
+  // itself stays as the record of who approved.
+  if (elig.status !== 'needs_review') {
+    if (recorded.length) out.fields['Prüfung Gründe'] = '';
+    return out;
+  }
+  // 'review_approved: a, b' (written below) lists the reasons of an earlier approval; other review_ lines are markers.
+  const shown = [];
+  for (const line of lines(ex['Eligibility Gründe'])) {
+    if (line.startsWith('review_approved:')) shown.push(...line.slice('review_approved:'.length).split(',').map(cleanText).filter(Boolean));
+    else if (!line.startsWith('review_')) shown.push(line);
+  }
+  const decidedAt = Date.parse(ex['Prüfung am'] || '');
+  const checkedAt = Date.parse(ex['Geprüft am'] || '');
+  const fresh = Number.isFinite(decidedAt) && (!Number.isFinite(checkedAt) || decidedAt > checkedAt);
+  // A click since the last run covers what was shown then. An older click covers only what was recorded
+  // for it; with nothing recorded it covers nothing (fail-closed: the reasons shown now may be newer
+  // than the click, Graphify P1 on PR #293).
+  const covered = fresh ? shown : recorded;
+  if (!elig.reasons.every((r) => covered.includes(r))) {
+    out.fields['Prüfung Entscheidung'] = null;
+    return out;
+  }
+  out.status = 'eligible';
+  out.legal_basis = LEGAL_BASIS;
+  out.reasons = ['review_approved: ' + elig.reasons.join(', ')];
+  // keep only what still applies: a reason that went away is no longer covered when it returns
+  const kept = covered.filter((r) => elig.reasons.includes(r));
+  if (kept.join('\\n') !== recorded.join('\\n')) out.fields['Prüfung Gründe'] = kept.join('\\n');
+  return out;
 }
 
 // ---- T10: deterministic strategy routing (SALES_STRATEGY_DESIGN §2) ----
@@ -577,12 +775,98 @@ const SIZE_IN_TEXT = new RegExp('(?:^|[^\\\\d.,])(\\\\d{1,3}(?:' + THOUSANDS_SEP
 const SIZE_OF_OTHERS = /(kunden|kundinnen|mandanten|klienten|auftraggeber|patienten|bewohner)[^.\\n]{0,40}$/i;
 const SIZE_IS_YEAR = /(seit|jahr|jahre|gegr(?:ü|ue)ndet)\\s*$/i;
 
+// Removes what a reader of the ad never sees: HTML comments and <script>/<style> blocks with their
+// content. Only visible text may yield a phone number, a contact or an e-mail address (Graphify,
+// PR #344). As in a browser, a block ends only at its own closing tag ("</scriptx>" does not end it),
+// "<script>" inside a comment opens no block, and a comment or block that is never closed hides the
+// rest of the text: rather too little text than a hidden address as contact.
+// Positions are taken from the text itself, never from a lower-cased copy ("İ" changes its length
+// there). One pass, no nested quantifiers.
+function dropHiddenBlocks(html) {
+  const s = String(html == null ? '' : html);
+  const open = /<!--|<(script|style)(?![a-z0-9-])/gi;
+  const closers = { script: /<\\/script(?![a-z0-9-])/gi, style: /<\\/style(?![a-z0-9-])/gi };
+  let out = '';
+  let from = 0;
+  let m;
+  while ((m = open.exec(s))) {
+    out += s.slice(from, m.index);
+    let end;
+    if (!m[1]) {
+      const close = s.indexOf('-->', open.lastIndex);
+      end = close < 0 ? -1 : close + 2;
+    } else {
+      const closer = closers[m[1].toLowerCase()];
+      closer.lastIndex = open.lastIndex;
+      end = closer.exec(s) ? s.indexOf('>', closer.lastIndex) : -1;
+    }
+    if (end < 0) return out;
+    from = end + 1;
+    open.lastIndex = from;
+  }
+  return out + s.slice(from);
+}
+
+// Character references the reader sees as plain characters: &nbsp;, &amp; and numeric ones such as
+// "&#64;" for "@" (Graphify, PR #344). One pass, after the tags are gone: a decoded "<" stays text,
+// and "&amp;#64;" stays "&#64;". Invalid numbers are left as they are.
+function decodeCharRefs(text) {
+  return text.replace(/&(?:(nbsp|amp)|#(x[0-9a-f]{1,6}|[0-9]{1,7}));/gi, (m, named, num) => {
+    if (named) return named === 'nbsp' ? ' ' : (named === 'amp' ? '&' : m);
+    const n = /^x/i.test(num) ? parseInt(num.slice(1), 16) : parseInt(num, 10);
+    return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : m;
+  });
+}
+
 function stripHtml(html) {
-  return String(html == null ? '' : html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|li|div|h\\d)>/gi, '\\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  return decodeCharRefs(dropHiddenBlocks(html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|li|div|h\\d)>/gi, '\\n').replace(/<[^>]+>/g, ' '));
 }
 
 function phonesInText(text) {
   return [...new Set((String(text || '').match(PHONE_IN_TEXT) || []).map(normPhone).filter(Boolean))];
+}
+
+// #306: e-mail addresses printed in the ad text, lower case, in order of appearance, each once.
+// File names like "logo@2x.png" are not addresses.
+// The part before the @ may carry letters of any script ("müller@…") and has at most 64 characters;
+// it must not continue to the left, so an address is never stored shortened there. On the right the
+// address ends with the last letter of its ending (an ending has letters only, or the punycode
+// form "xn--…"): "max@firma.de-Team" gives "max@firma.de". A boundary on the right would drop such
+// addresses altogether. The length
+// limits and the look-behind also keep the search linear on long text without spaces (Graphify, PR #344).
+const EMAIL_IN_TEXT = /(?<![\\p{L}\\p{N}._%+-])[\\p{L}\\p{N}][\\p{L}\\p{N}._%+-]{0,63}@(?:[\\p{L}\\p{N}-]{1,63}\\.)+(?:xn--[a-z0-9]{2,59}|[a-z]{2,24})/giu;
+const EMAIL_FILE_ENDING = /\\.(png|jpe?g|gif|svg|webp|bmp|ico|pdf)$/;
+// Addresses that take no offer: automatic senders and the data protection contact.
+const EMAIL_NO_CONTACT = /^(no-?reply|do-?not-?reply|datenschutz[a-z0-9._-]*|dsb|privacy)@/;
+
+// Text that follows the address without a space must not end up in it (Graphify, PR #344):
+// - "…@firma.deWir freuen uns": an ending is written in one case, so it stops where lower case
+//   turns into upper case.
+// - "…@firma.de.Wir freuen uns": a capitalised word after one of the common endings written in
+//   lower case is cut off. A capitalised ending after a company name ("info@jobs.firma.De") stays.
+// Lower-case text glued on ("…firma.dewir", "…firma.de.wir") cannot be told apart from an ending
+// without a list of all valid endings and stays part of the address.
+const EMAIL_COMMON_ENDINGS = ['de', 'com', 'net', 'org', 'eu', 'at', 'ch', 'info', 'biz'];
+function dropGluedWord(email) {
+  const last = email.lastIndexOf('.');
+  const camel = email.slice(last + 1).match(/^\\p{Ll}{2,}(?=\\p{Lu})/u);
+  if (camel) return email.slice(0, last + 1 + camel[0].length);
+  const prev = email.lastIndexOf('.', last - 1);
+  if (prev < email.indexOf('@')) return email;
+  if (!/^\\p{Lu}\\p{Ll}+$/u.test(email.slice(last + 1))) return email;
+  return EMAIL_COMMON_ENDINGS.includes(email.slice(prev + 1, last)) ? email.slice(0, last) : email;
+}
+
+function emailsInText(text) {
+  const found = String(text || '').match(EMAIL_IN_TEXT) || [];
+  const all = found.map((e) => dropGluedWord(e).toLowerCase());
+  return [...new Set(all.filter((e) => !EMAIL_FILE_ENDING.test(e)))];
+}
+
+// The address an offer can go to: the first one in the text that is not an automatic sender or the
+// data protection contact; '' when there is none. Like the phone, never from outside the ad (ADR-0014 F1).
+function contactEmailInText(text) {
+  return emailsInText(text).find((e) => !EMAIL_NO_CONTACT.test(e)) || '';
 }
 
 // Drops street-like or numeric tokens that actors/regex sometimes append to names (F4).
@@ -720,6 +1004,10 @@ function mapApifyItem(source, o) {
 // the portal, the provider stays internal (owner decision 2026-12-09). Field meanings as documented
 // by TheirStack (webhook job.new, read 2026-12-10): source_url = the URL TheirStack read the ad
 // from, url = URL of the job post, final_url = the ad on the company's career page.
+// #306 (owner decision 2026-12-10): when TheirStack read the ad on a site that is no permitted portal
+// (an aggregator, or any other site) but the job post itself stands on a permitted portal, the ad
+// counts for that portal and its URL there is stored: what decides is where the ad stands, not
+// what kind of site it was found on. A permitted portal in source_url always wins.
 
 // TheirStack often reports too few employees; a number below this counts as unknown (owner
 // decision 2026-12-10). Only "above SIZE_MAX" excludes. Size hints from other sources keep 10–249.
@@ -760,11 +1048,16 @@ function mapTheirStackItem(o, opts) {
   const it = o || {};
   const co = it.company_object || {};
   const found = portalOfUrl(it.source_url || it.url);
+  const post = portalOfUrl(it.url);
+  // The job post's own portal counts only when the place it was found is not a permitted portal.
+  const viaPost = !SOURCES.includes(found.portal) && SOURCES.includes(post.portal);
+  const portal = viaPost ? post.portal : found.portal;
+  const adUrl = viaPost ? it.url : (it.source_url || it.url);
   const errors = [];
   // LinkedIn ads stay out (ADR-0015), whichever of the two URLs points there.
   const linkedin = [it.source_url, it.url].some((u) => portalOfUrl(u).portal === 'linkedin');
   if (linkedin) errors.push('linkedin_excluded');
-  const source = !linkedin && SOURCES.includes(found.portal) ? found.portal : '';
+  const source = !linkedin && SOURCES.includes(portal) ? portal : '';
   const allowed = opts && opts.allowedSources;
   if (source && Array.isArray(allowed) && !allowed.includes(source)) errors.push('fundort_not_allowed');
   const text = stripHtml(it.description || '');
@@ -779,12 +1072,13 @@ function mapTheirStackItem(o, opts) {
     source,
     item: {
       // "ts-" keeps the key apart from ids the portal's own scraper would deliver.
-      id: it.id != null ? 'ts-' + it.id : '', url: it.source_url || it.url, title: it.job_title,
+      id: it.id != null ? 'ts-' + it.id : '', url: adUrl, title: it.job_title,
       company: co.name || it.company, description: text,
       city: it.location, postalCode: it.postal_code, location: it.long_location || it.location,
       datePosted: it.date_posted,
-      // Phone and contact person only from the ad text (ADR-0014 F1); hiring_team is never used here.
+      // Phone, e-mail and contact person only from the ad text (ADR-0014 F1); hiring_team is never used here.
       contact_name: contactInText(text, co.name || it.company), contact_phone: phonesInText(text)[0] || '',
+      contact_email: contactEmailInText(text),
       companyUrl: domain, company_url_source: domain ? 'theirstack' : '',
       company_size: sizeHint,
     },
@@ -815,7 +1109,7 @@ const LEAD_BUILD_VERSION = '2026-12-10.1';
 // "Anzeige Alter von/bis Tage". Size and max postings stay global in evaluateEligibility until #216.
 // The lowest Priorität wins (1 = first; empty = last), then the Kampagnen-ID. A lead that already has
 // a campaign keeps it: when a lead may move to another campaign is the owner's decision (#215, #73).
-const CAMPAIGN_ASSIGN_VERSION = '2026-12-10.1';
+const CAMPAIGN_ASSIGN_VERSION = '2026-12-11.1';
 
 function campaignOpen(c, test, today) {
   const day = (v) => String(v || '').slice(0, 10);
@@ -835,14 +1129,21 @@ function ruleFits(rule, postings, now, company) {
   const live = postings.filter((p) => p.online);
   const sources = arr(rule['Quellen']).map((x) => cleanText(x).toLowerCase()).filter(Boolean);
   if (sources.length && !live.some((p) => sources.includes(p.source))) return false;
-  const dates = postings.map((p) => toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at)).filter(Boolean).sort();
-  const newest = dates.pop();
+  // #215: a rule with "Anrufbar Tage nach Abruf" takes no company whose ads were last seen longer ago,
+  // and measures the ad's age on the day it was last seen instead of today
+  if (rp.callableDays !== null) {
+    const seen = postings.map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop();
+    const since = seen ? daysBetween(seen, now) : null;
+    if (since === null || since > rp.callableDays) return false;
+  }
   // same values as the eligibility gate (ruleParams): empty "bis" = 30 days (Graphify, #275)
   const from = rp.minAgeDays;
   const to = rp.maxAgeDays;
   if (from === null && to === null) return true;
-  if (!newest) return false;
-  const age = daysBetween(newest, now);
+  // #215: age unknown under a minimum age: the rule takes the company, the gate sends it to a human
+  if (adAgeNeedsHuman(rp, postings)) return true;
+  const age = adAge(postings, now, rp.callableDays !== null);
+  if (age === null) return false;
   return (from === null || age >= from) && (to === null || age <= to);
 }
 
@@ -897,29 +1198,34 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
   const ls = leads || [];
   const out = { create: [], update: [], skipped: [] };
   for (const f of firmen || []) {
-    const ps = postings.filter((p) => p.firm_ids.includes(f.id));
+    const allPs = postings.filter((p) => p.firm_ids.includes(f.id));
     const byLink = ls.find((l) => arr(l['Firma (Datensatz)']).includes(f.id));
     const key = cleanText(f['Firmen-Schlüssel']);
     const byKey = !byLink && key ? ls.filter((l) => cleanText(l['Firmen-Schlüssel']) === key) : [];
-    const newest = ps.slice().sort((a, b) => String(b.last_seen_at || b.fetched_at).localeCompare(String(a.last_seen_at || a.fetched_at)));
-    const withPhone = newest.find((p) => normPhone(p.contact_phone));
+    const byNewest = (list) => list.slice().sort((a, b) => String(b.last_seen_at || b.fetched_at).localeCompare(String(a.last_seen_at || a.fetched_at)));
+    const phoneOf = (list) => { const w = list.find((p) => normPhone(p.contact_phone)); return w ? normPhone(w.contact_phone) : ''; };
     const firmPhone = String(f['Telefone'] || '').split('\\n').map(normPhone).find(Boolean) || '';
-    const phone = withPhone ? normPhone(withPhone.contact_phone) : firmPhone;
-    const byPhone = !byLink && !byKey.length && phone ? ls.filter((l) => normPhone(l['Telefon']) === phone) : [];
+    // The match with existing leads uses all ads, as before #320: a lead found so far stays found.
+    const matchPhone = phoneOf(byNewest(allPs)) || firmPhone;
+    const byPhone = !byLink && !byKey.length && matchPhone ? ls.filter((l) => normPhone(l['Telefon']) === matchPhone) : [];
     const existing = byLink || (byKey.length === 1 ? byKey[0] : null) || (byPhone.length === 1 ? byPhone[0] : null);
-    const signals = extractSignals(ps, { now, shortageTerms: (opts && opts.shortageTerms) || [] });
+    // #320: a new lead is built from the regular ads only (title, contact, phone, signals, campaign).
+    // A lead that already exists is judged from all ads as before: nothing is changed in retrospect.
+    const ps = existing ? allPs : allPs.filter((p) => !trainingAdKind(p.title));
+    const newest = byNewest(ps);
+    const phone = existing ? matchPhone : (phoneOf(newest) || firmPhone);
     const ex = existing || {};
     const lead = { phone_from_ad: phone, status: cleanText(ex['Status']), next_step: cleanText(ex['Nächster Schritt']), dnc: ex['DNC'] === true };
     const company = {
       name: cleanText(f['Name']), size_hint: cleanText(f['Größe']), legal_form: cleanText(f['Rechtsform']),
-      exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], ps.map((p) => p.title), opts && opts.blocklist)],
-      match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: ps.length,
-      // all postings, also closed ones: the head count describes the company, like the exclusions above
-      size_in_text: ps.reduce((mx, p) => (typeof p.size_in_text === 'number' && p.size_in_text > mx ? p.size_in_text : mx), 0) || null,
+      exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], allPs.map((p) => p.title), opts && opts.blocklist)],
+      match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: allPs.length,
+      // all postings, also closed ones and training ads: the head count describes the company, like the exclusions above
+      size_in_text: allPs.reduce((mx, p) => (typeof p.size_in_text === 'number' && p.size_in_text > mx ? p.size_in_text : mx), 0) || null,
     };
     // Testdaten an Firma, Anzeige oder am Lead, der fest mit dieser Firma verknüpft ist (Graphify, PR #270).
     // Nicht bei Treffer nur über Telefon/Firmen-Schlüssel: sonst käme eine echte Firma in eine Test-Kampagne (PR #276).
-    const test = f['Testdaten'] === true || ps.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
+    const test = f['Testdaten'] === true || allPs.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
     // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
     // #216: the campaign's Lead-Regel sets the eligibility parameters; no rule = defaults.
     const kept = arr(ex['Kampagne'])[0] || '';
@@ -928,8 +1234,14 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       : pickCampaign(opts && opts.campaigns, rules, ps, test, now, company);
     const campaign = picked.id;
     const rule = picked.rule;
-    const elig = evaluateEligibility(lead, company, ps, signals, { now, rule });
-    if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
+    // #215: the rule decides how long after the last sighting an ad still counts as live
+    const signals = extractSignals(ps, { now, shortageTerms: (opts && opts.shortageTerms) || [], activeDays: ruleParams(rule).callableDays });
+    const elig = evaluateEligibility(lead, company, allPs, signals, { now, rule, keepTrainingAds: !!existing });
+    // #320: a company with only training ads stays blocked, also with an ambiguous match (no new lead).
+    if (!existing && (byKey.length > 1 || byPhone.length > 1) && !elig.reasons.includes('only_training_ads')) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
+    // #288: the decision of a human on a lead in review
+    const decided = existing ? applyReviewDecision(elig, existing) : { fields: {} };
+    if (existing) { elig.status = decided.status; elig.reasons = decided.reasons; elig.legal_basis = decided.legal_basis; }
     const score = scoreLead(signals, ps);
     const strat = routeStrategy(ps.filter((p) => p.online).map((p) => p.source), signals);
     const common = {
@@ -945,7 +1257,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       // Link the posting the lead was created for (same title), only where no link exists yet.
       const exTitle = cleanText(existing['Anzeigen-Titel']);
       const linked = !arr(existing['Anzeige']).length && exTitle ? newest.find((p) => p.title === exTitle) : null;
-      out.update.push(Object.assign({ id: existing.id }, common, linked && linked.id ? { 'Anzeige': [linked.id] } : {}));
+      out.update.push(Object.assign({ id: existing.id }, common, decided.fields, linked && linked.id ? { 'Anzeige': [linked.id] } : {}));
       continue;
     }
     if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }
@@ -1132,7 +1444,7 @@ const pick = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const cfg = $('Einstellungen').first().json;
-const known = {};
+const known = Object.create(null);
 $('Einstellungen').all().forEach((i) => { known[i.json.act_id] = i.json.source; });
 // The Apify node may return one item per run or one item with the list; accept both.
 const runs = [];
@@ -1228,7 +1540,7 @@ const eintraege = $('Einträge lesen').all();
 // so stop instead of filling only a part. Counted per dataset when n8n tells which dataset an item
 // came from, otherwise over all items.
 const LIMIT = Number(cfg.eintraege_limit) > 0 ? Number(cfg.eintraege_limit) : 1000;
-const jeDatensatz = {};
+const jeDatensatz = Object.create(null);
 let zugeordnet = true;
 eintraege.forEach((item) => {
   const pi = Array.isArray(item.pairedItem) ? item.pairedItem[0] : item.pairedItem;

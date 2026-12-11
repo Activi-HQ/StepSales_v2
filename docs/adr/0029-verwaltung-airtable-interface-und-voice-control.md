@@ -60,7 +60,7 @@ Gemeint sind Leads mit `Leads.Eligibility Status` = `needs_review`. Entscheidung
 - Die Freigabe ist die erste Aktion, die im Interface und später im Dashboard einen Anruf auslösen kann (Entscheidung 6). Der Knopf nennt diese Folge und fragt nach, an beiden Orten.
 - Alle anderen Sperren gelten weiter: DNC, Telefon vorhanden, Kampagne läuft, `dial_enabled`, Anrufzeiten, Max-Versuche. Die Freigabe umgeht keine davon. `lead-core` setzt `Wählbar` weiterhin nie selbst.
 - Beide Wege schreiben dieselben Felder, damit es nur eine Wahrheit gibt. Am Lead steht, wer wann entschieden hat (Entscheidung 5).
-- Mit derselben Rolle wie Denis kann Adel die Base technisch frei ändern (Entscheidung 7). Felder in der Produktions-Base brauchen trotzdem je ein „bestätige“ von Denis (`AGENTS.md` §4).
+- Mit derselben Rolle wie Denis kann Adel die Base technisch frei ändern (Entscheidung 7). Felder in der Produktions-Base brauchen trotzdem je ein „bestätige“ von Denis (`AGENTS.md` §4). Nachtrag 2026-12-10: Ein „bestätige“ von Adel gilt wie das von Denis (Entscheidung Denis, Chat, 2026-12-10, 21:29 Uhr; `AGENTS.md` §4).
 - Stand 2026-12-10: `buildLeadRows` in `lead-core` schreibt `Eligibility Status` bei jedem Lauf neu; eine Freigabe von Hand hält deshalb nicht. Vorschlag von Claude in #288, nicht entschieden: eigene Felder für die Entscheidung an `Leads`, und `lead-core` beachtet sie. Ein freigegebener Lead mit neuem Prüfgrund geht zurück in die Prüfung; `blocked` und DNC hebt eine Freigabe nie auf.
 - Die Seite „Leads in Prüfung“ wird nur in #288 gebaut; #220 und #222 sind entsprechend angepasst.
 

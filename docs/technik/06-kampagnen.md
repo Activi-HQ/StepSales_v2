@@ -83,7 +83,7 @@ Weitere Regeln:
 - **Eine vorhandene Kampagne bleibt.** Neue Leads und bekannte Leads ohne Kampagne bekommen eine. Wann ein Lead wechseln darf, ist nicht entschieden (README, „Kampagne am Lead“).
 - **Passt keine Kampagne, bleibt `Leads.Kampagne` leer.** Der Dispatcher wählt den Lead dann nicht.
 - **Die Regel liefert die Werte für die Pflichtprüfung.** Größe, Höchstzahl der Anzeigen, Alter und zusätzliche Ausschlüsse kommen aus der Regel; fehlt ein Wert, gilt die Vorgabe aus `lead-core.js`. Die verwendete Regel steht am Ende von `Leads.Regel-Version`.
-- **Für alle Kampagnen gleich und nicht je Regel änderbar:** DNC, frühere Ablehnung, die harten Ausschlüsse (rechtsnah, öffentlich, Konzern, Personaldienstleister), die Sperrliste, die erlaubten Quellen, Sprache Deutsch, „aktiv am Rekrutieren“ (`schema.md`, Abschnitt `Lead-Regeln`).
+- **Für alle Kampagnen gleich und nicht je Regel änderbar:** DNC, frühere Ablehnung, die harten Ausschlüsse (rechtsnah, öffentlich, Konzern, Personaldienstleister), die Sperrliste, die erlaubten Quellen, Sprache Deutsch, „aktiv am Rekrutieren“ (`schema.md`, Abschnitt `Lead-Regeln`), und dass Anzeigen für Ausbildung, Praktikum, duales Studium, Werkstudenten, Trainees und Abschlussarbeiten zu keinem neuen Lead führen (#320; Quelltext, noch nicht in n8n).
 
 Das Feld `Lieferant` der Regel sagt, über wen die Anzeigen abgerufen werden (`theirstack` oder `apify`). Es ist nicht die Quelle: Die Quelle bleibt das Portal ([ADR-0030](../adr/0030-theirstack-als-lieferant.md)).
 
@@ -190,7 +190,7 @@ Stand des Quelltexts bei Commit `cb51c8f`: Das Dashboard liest nur und hat keine
 
 ## Eine neue Kampagne aufnehmen
 
-Der Ordner [`docs/kampagnen/`](../kampagnen/README.md) enthält die Checkliste aller Fragen ([`AUFNAHME.md`](../kampagnen/AUFNAHME.md)), eine Vorlage und ein Schema für die Aufnahme-Datei. Ein Skill führt durch die Fragen und erzeugt die Datei. Der Import der Datei nach Airtable ist laut dieser README noch nicht gebaut (#245); angelegt wird von Hand.
+Der Ordner [`docs/kampagnen/`](../kampagnen/README.md) enthält die Checkliste aller Fragen ([`AUFNAHME.md`](../kampagnen/AUFNAHME.md)), eine Vorlage und ein Schema für die Aufnahme-Datei. Ein Skill führt durch die Fragen und erzeugt die Datei. Den Import der Datei nach Airtable gibt es seit #245 als Quelltext ([03 Workflows](03-workflows.md#kampagnen-import)); in n8n ist er laut README nicht angelegt, deshalb wird weiter von Hand angelegt. Er legt nur Entwürfe an und schaltet nichts ein.
 
 ## Offen
 

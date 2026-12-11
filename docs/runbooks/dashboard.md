@@ -1,9 +1,10 @@
-# Runbook: Dashboard „Kommandozentrale“ (Stufe 1)
+# Runbook: Dashboard „Kommandozentrale“ (Voice Control, Stufen 1 bis 3)
 
 - **Stand:** 2026-12-01, 23:00 CET. Das Dashboard läuft auf `https://vc.activi.io` (erster Deploy durch den Owner am 2026-12-01, 22:51 CET, Version `15526c77`). Dieses Runbook wurde dabei einmal ausgeführt; Abweichungen sind eingearbeitet.
 - **Adresse:** `https://vc.activi.io` (Entscheidung des Owners im Chat, 2026-12-01, 22:38 CET).
-- **Freigabe:** Deploy nur nach „bestätige“ des Owners (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
+- **Freigabe:** Deploy nur nach „bestätige“ des Owners oder von Adel (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
 - **Code und Hintergründe:** [`dashboard/README.md`](../../dashboard/README.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
+- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: 2026-12-10 von `main` `9a4c3a7`, Version `5f24a680-abe9-4344-be87-86327535f91c`, ohne `AIRTABLE_WRITE_TOKEN` (Kommentar in #221). Die Seiten (#222) sind danach gemergt und nicht deployt. Der Stand in Cloudflare selbst ist hier nicht gelesen (2026-12-10, #315).
 
 ## Auslöser
 
@@ -105,7 +106,7 @@ npx wrangler secret put AIRTABLE_TOKEN
 | Mit zugelassener Adresse anmelden | Dashboard mit Datenstand und der eigenen Adresse oben rechts |
 | Mit nicht zugelassener Adresse versuchen | kein Code kommt an, kein Zugang |
 | `curl -i https://<adresse>/api/summary` ohne Anmeldung | Weiterleitung zu Access oder 403, nie Daten |
-| Zahlen stichprobenartig mit Airtable vergleichen | Leitungen, offene Fehler, Prüfliste stimmen |
+| Zahlen stichprobenartig mit Airtable vergleichen | Leitungen, offene Fehler, Prüfliste und „Leads in Prüfung“ (Leads mit `Eligibility Status` = `needs_review`, #288) stimmen |
 | Workers-Logs: `airtable_refresh` | `ok: true`, im Testbetrieb 7 Anfragen |
 
 Bleibt es nach der Anmeldung bei „Kein Zugriff“: in den Workers-Logs den Eintrag `access_denied` ansehen. `ERR_JWT_CLAIM_VALIDATION_FAILED` heißt falscher AUD-Tag oder falsche Team-Domain, `email_not_allowed` heißt die Adresse fehlt in `ALLOWED_EMAILS`.
@@ -126,7 +127,7 @@ Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das For
 
 ## Seiten je Bereich (Issue #222)
 
-Stand 2026-12-10: im Repo, noch nicht deployt. Deploy wie unter „Neue Version“, erst nach „bestätige“ des Owners.
+Stand 2026-12-10: im Repo, noch nicht deployt. Deploy wie unter „Neue Version“, erst nach „bestätige“ des Owners oder von Adel.
 
 Seit #222 hat das Dashboard fünf Seiten: Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln` und `Quell-Läufe`.
 
@@ -137,10 +138,27 @@ Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 | Jede Seite über die Navigation öffnen | Inhalt erscheint, kein roter Hinweis; die Adresse endet auf `#campaigns`, `#leads`, `#scraping`, `#alerts` |
 | Seite „Kampagnen“ gegen Airtable, Tabelle `Kampagnen` | Je Kampagne: Zahl der verknüpften `Leads`, `Anrufe`, `Angebote` stimmt mit den Spalten Leads, Anrufe, Angebote überein (Filter „Alle“). Zahlungen: über `Angebote` → `Zahlungen` nachzählen |
 | Zeile „Ohne Kampagne“ | Leads, Anrufe, Angebote, Zahlungen ohne Kampagne; mit den Zeilen darüber ergibt sich die Gesamtzahl der Tabelle |
+| Seite „Kampagnen“, Kosten und Budget (#233) | Ohne `kosten_*`/`budget_*` in `Config`: Strich bzw. „kein Budget in Config“, kein Fehler. Mit Werten: Stichprobe nach [`kosten-und-budget.md`](kosten-und-budget.md), „Kontrolle danach“ |
 | Seite „Scraping“ gegen `Quell-Läufe` | Zahl der Läufe, „Anzeigen gelesen“ und „Anzeigen gültig“ des Monats stimmen |
 | Seite „Leads“: eine Firma suchen, Historie öffnen | Zahl der Anrufe stimmt mit dem Feld `Anrufe` am Lead überein |
 | `curl -i https://<adresse>/api/campaigns` ohne Anmeldung | Weiterleitung zu Access oder 403, nie Daten |
 | Workers-Logs: `airtable_refresh` | je Abruf ein Eintrag mit `ok: true`; für die Seiten zusätzlich einer mit `part` = `campaigns`, `scraping` oder `alerts` |
+
+### Seite „Berufsgruppen“ (Issue #284)
+
+Stand 2026-12-10: im Repo, noch nicht deployt. Sechste Seite, Adresse endet auf `#jobgroups`, Daten von `/api/jobgroups`. Sie liest `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge` und `Lead-Regeln` (drei Anfragen, nur wenn die Seite offen ist) mit dem vorhandenen Lese-Token; kein neues Secret. Sie schreibt nichts und hat keinen Knopf: Angenommen und abgelehnt wird in Airtable, der Begriff führt zur Zeile.
+
+Kontrolle nach dem Deploy:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Seite über die Navigation öffnen | Inhalt erscheint, kein roter Hinweis. Ohne Bericht und ohne Vorschläge stehen dort „Noch kein Monatsbericht angelegt.“ und „Keine offenen Vorschläge.“ |
+| Kacheln gegen `Suchbegriff-Vorschläge`, gruppiert nach `Status` | Zahlen für vorgeschlagen, angenommen, umgesetzt, abgelehnt und verfallen stimmen |
+| „Aktive Suchbegriffe je Lead-Regel“ gegen `Lead-Regeln.Suchbegriffe` | Anzahl je Regel stimmt (ein Begriff je Zeile); leeres Feld zeigt „Liste aus dem Quelltext“ |
+| Begriff eines Vorschlags anklicken | Airtable öffnet die Zeile in `Suchbegriff-Vorschläge` |
+| Workers-Logs: `airtable_refresh` | zusätzlich ein Eintrag mit `part` = `jobgroups` |
+
+Der Filter Alle / Echtdaten / Testdaten wirkt auf dieser Seite nicht (die Tabellen haben kein Feld `Testdaten`).
 
 Verhalten, das bei der Kontrolle auffallen kann:
 
@@ -220,6 +238,9 @@ Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api
 | „Abfragegrenze erreicht“ | Eine Tabelle ist größer als die Seitengrenze | Zahlen sind Untergrenzen. Issue anlegen, Abfrage umbauen (README, „Schutz der Airtable-Base“) |
 | 503 „Zugangsprüfung ist nicht eingerichtet“ | Ein Secret fehlt oder `TEAM_DOMAIN` hat die falsche Form | Schritt 4 |
 | Zahlen passen nicht zu dem, was gewählt wird | Dispatcher-Regeln wurden geändert, `summary.ts` nicht | Issue anlegen, beide angleichen |
+| „Seite nicht geladen. Der Server antwortet mit einem Fehler (…)“ | Der Worker hat geantwortet, aber weder die Seite noch eine Airtable-Meldung geliefert. In der Klammer stehen der Status und, falls vorhanden, der Fehlercode (zum Beispiel `404, not_found`: Oberfläche und Worker sind kurz nach einem Deploy nicht auf demselben Stand; `500`: Fehler im Worker) | Seite neu laden. Bleibt es dabei: Workers-Logs ansehen (Eintrag `unhandled`), im Issue melden |
+| „Seite nicht vollständig dargestellt“ | Die Daten kamen an, das Zeichnen im Browser ist gescheitert. Kein Netzfehler | Konsole des Browsers öffnen, den Eintrag `renderPage` mit Seite und Fehler ins Issue kopieren (ohne Firmennamen) |
+| Navigation fehlt, nur die Übersicht ist da | `pages.js` wurde nicht geladen oder passt nicht zur `index.html` (in der Konsole steht `initPages`). Die Übersicht mit der Karte „Steuerung“ läuft trotzdem | Seite neu laden; bleibt es dabei, Deploy prüfen |
 
 ## Rollback
 
@@ -227,7 +248,7 @@ Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api
 npx wrangler rollback            # vorherige Version wieder aktiv
 ```
 
-Das Dashboard schreibt nirgends. Ein Ausfall oder Rollback hat keine Wirkung auf Anrufe, n8n oder Airtable. Ganz abschalten: Worker im Cloudflare-Dashboard deaktivieren und den Airtable-Token widerrufen.
+Geschrieben wird nur über die Karte „Steuerung“ und nur mit `AIRTABLE_WRITE_TOKEN` (Stufe 3). Ein Ausfall oder Rollback des Dashboards ändert an Anrufen, n8n und Airtable nichts; was über die Schalter schon geschrieben ist, bleibt in Airtable stehen und steht im Fehler-Log. Rollback auf eine Version vor #221 entfernt die Schalter. Ganz abschalten: Worker im Cloudflare-Dashboard deaktivieren und beide Airtable-Tokens widerrufen (Lese-Token und `AIRTABLE_WRITE_TOKEN`).
 
 ## Eskalation
 

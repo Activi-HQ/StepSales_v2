@@ -115,7 +115,7 @@ function setLang(lang, remember) {
   renderBanners(state.data, state.fetchError);
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
-  afterLang();
+  if (typeof afterLang === 'function') afterLang(); // fehlt pages.js, läuft die Übersicht ohne die Seiten
 }
 
 // --- Anzeige ---------------------------------------------------------------
@@ -289,6 +289,19 @@ function renderReview(d) {
   ])));
 }
 
+function renderInReview(d) {
+  setText('inreview-count', d.inReview.count ? `(${int.format(d.inReview.count)})` : '');
+  if (!d.inReview.items.length) {
+    fill('inreview', [el('tr', {}, el('td', { colspan: '3', class: 'empty', text: t('inreview.empty') }))]);
+    return;
+  }
+  fill('inreview', d.inReview.items.map((r) => el('tr', {}, [
+    el('td', {}, [leadLink(d, r.id, r.firma), r.test ? el('span', { class: 'tag', text: t('tag.test') }) : null]),
+    el('td', { class: 'wide', text: r.reasons.length ? r.reasons.map((code) => label('inreview.reason', code)).join(' · ') : t('empty') }),
+    el('td', { class: 'nowrap', text: dateTime(r.checkedAt) }),
+  ])));
+}
+
 const kv = (id, rows, emptyText) => fill(id, rows.length
   ? rows.map(([k, v]) => el('tr', {}, [el('td', { text: k }), el('td', { text: v })]))
   : [el('tr', {}, el('td', { class: 'empty', text: emptyText }))]);
@@ -346,6 +359,7 @@ function render(d) {
   hbars('outcomes', d.calls.outcomes.map((o) => ({ label: label('outcome', o.key), count: o.count })), t('outcomes.empty'));
   renderQueue(d);
   renderReview(d);
+  renderInReview(d);
   renderMoney(d);
   const totalLeads = d.pipeline.reduce((sum, p) => sum + p.count, 0);
   setText('pipeline-sub', t('pipeline.sub', { n: int.format(totalLeads) }));
@@ -443,7 +457,7 @@ async function loadLive() {
 
 async function load(direct) {
   // Jeder Abruf läuft über die Warteschlange in pages.js; sie ruft für die Übersicht hierher zurück.
-  if (direct !== LOAD_NOW) return queueLoad();
+  if (typeof queueLoad === 'function' && direct !== LOAD_NOW) return queueLoad();
   $('content').classList.add('loading');
   const live = loadLive();
   $('refresh').disabled = true;
@@ -596,6 +610,7 @@ async function start() {
   } catch (error) {
     // Die Seiten-Navigation ist dann ausgefallen (zum Beispiel alte index.html mit neuem pages.js); die Übersicht lädt trotzdem.
     console.error('initPages', error);
+    document.querySelector('.pages')?.setAttribute('hidden', ''); // keine Navigation anbieten, die nichts tut
   }
   load();
   loadControl();

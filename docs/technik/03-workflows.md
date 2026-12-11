@@ -47,6 +47,7 @@
 | [Anzeigentext nachtragen](#anzeigentext-nachtragen-einmalig) | `anzeigentext-nachtragen.ts` | von Hand | Lead-Beschaffung |
 | [Lead-Stichprobe (Apify)](#lead-stichprobe-und-import-stichprobe) | `lead-stichprobe.ts` | von Hand | Lead-Beschaffung, älter |
 | [Import Stichprobe → Leads](#lead-stichprobe-und-import-stichprobe) | `import-stichprobe.ts` | von Hand | Lead-Beschaffung, älter |
+| [Kampagnen-Import](#kampagnen-import) | `kampagnen-import.ts` (seit #245, nur Quelltext) | Webhook | Kampagnen anlegen |
 
 Wer wen als Sub-Workflow aufruft:
 
@@ -250,10 +251,10 @@ Entscheidung: [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md).
 | --- | --- |
 | **Zweck** | Kennzahlen des Vortags (montags Freitag bis Sonntag) |
 | **Auslöser** | Zeitplan `30 7 * * 1-5` |
-| **Eingaben** | `Config`, `Anrufe`, `Angebote`, `Zahlungen`, `Fehler-Log` im Zeitraum |
-| **Ausgaben** | Ein Bericht per Telegram und E-Mail: Anrufe, Ergebnisse, mittlere Gesprächsdauer, Angebote, Zahlungen, Fehler. Testdaten getrennt gezählt. Schreibt nichts in Airtable |
-| **Fehlerfall** | Ein Fehler eines Versandwegs bricht den Lauf nicht ab |
-| **Config** | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url` |
+| **Eingaben** | `Config`, `Anrufe`, `Angebote`, `Zahlungen`, `Fehler-Log` im Zeitraum. Seit #223 dazu: ein aktives Paket mit `Platzhalter` (wie der Dispatcher), `Kampagnen`, `Leitfäden` (Aktiv, Test), aktive `Aktionen`, wählbare `Leads` (nur `Kampagne`, `Testdaten`, `Versuche`, `Strategie`), die Angebote der Zahlungen im Zeitraum und die früheren Einträge des Berichts im `Fehler-Log` |
+| **Ausgaben** | Ein Bericht per Telegram und E-Mail: Anrufe, Ergebnisse, mittlere Gesprächsdauer, Angebote, Zahlungen, Fehler. Testdaten getrennt gezählt. Seit #223 dazu je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums sowie die Hinweise „Kampagne endet bald“, „Aktion läuft aus“, „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“, im Testbetrieb eine Zeile dazu. Neue Hinweise schreibt er einmal ins `Fehler-Log` (Upsert über `Kurztext`); sonst schreibt er nichts in Airtable. Einzelheiten: [README](../../n8n/workflows/README.md), „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“ |
+| **Fehlerfall** | Ein Fehler eines Versandwegs bricht den Lauf nicht ab. Seit #223: Ein Fehler beim Lesen der Kampagnen-Daten oder beim Schreiben der Hinweise bricht den Lauf nicht ab und erzeugt keinen Hinweis |
+| **Config** | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`; seit #223 `timezone`, `max_attempts`, `test_mode`, `anzeigenummer`, `kampagne_ende_warn_tage`, `aktion_ende_warn_tage` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“, „StepSales Alerts (Telegram)“ |
 
 Entscheidung für Alert und Tagesbericht: [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
@@ -328,7 +329,7 @@ Regeln der Töpfe und des Budgets: README, Abschnitte „Töpfe und Budget für 
 | **Config** | keine |
 | **Credentials im Quelltext** | „StepSales Airtable“ |
 
-Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus der Anzeige, kein DNC an Lead oder Firma, kein Ausschluss (rechtsnah, öffentlich, Konzern, Personaldienstleister, Sperrliste), Größe und Anzahl der Anzeigen im Rahmen der Lead-Regel, freigegebene Quelle, deutsche Anzeige, frische Daten. Die genaue Liste steht in der README (Abschnitt „Bibliothek `src/lib/`“) und im [Datenvertrag](../lead-intelligence/LEAD_DATA_CONTRACT.md).
+Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus der Anzeige, kein DNC an Lead oder Firma, kein Ausschluss (rechtsnah, öffentlich, Konzern, Personaldienstleister, Sperrliste), Größe und Anzahl der Anzeigen im Rahmen der Lead-Regel, freigegebene Quelle, deutsche Anzeige, frische Daten, mindestens eine Anzeige, die keine Ausbildung, kein Praktikum, kein duales Studium, keine Werkstudenten- oder Trainee-Stelle und keine Abschlussarbeit ist (#320, nur für neue Leads; Quelltext, noch nicht in n8n). Die genaue Liste steht in der README (Abschnitt „Bibliothek `src/lib/`“) und im [Datenvertrag](../lead-intelligence/LEAD_DATA_CONTRACT.md).
 
 ### Anzeigentext nachtragen (einmalig)
 
@@ -360,6 +361,26 @@ Zwei ältere Workflows aus dem ersten Lead-Pilot. Sie sind ein Export eines frü
 
 ---
 
+## Kampagnen anlegen
+
+### Kampagnen-Import
+
+> Diese Datei kam mit #245 dazu (`n8n/workflows/src/kampagnen-import.ts`, generiert aus `templates/kampagnen-import.template.ts`). Laut README steht der Workflow nur im Repo: in n8n nicht angelegt, nie gelaufen.
+
+| | |
+| --- | --- |
+| **Zweck** | Prüft eine Aufnahme-Datei ([`docs/kampagnen/`](../kampagnen/README.md)) und legt daraus eine Kampagne als Entwurf an: Kampagne, Leitfäden, eine Lead-Regel, Aktionen, Verknüpfungen |
+| **Auslöser** | Webhook `POST /webhook/stepsales-kampagnen-import` mit eigenem Secret. Kein Agent ruft ihn auf. Ein Aufrufer im Airtable-Interface oder in Voice Control ist nicht gebaut |
+| **Eingaben** | Im Aufruf: die Datei, `nur_pruefen` (Vorgabe `true`), `bei_vorhandener_kampagne` (Vorgabe `nichts`), `ausgeloest_von`, `datei_name`, `testdaten`. Aus Airtable: die Kampagne mit dieser Kampagnen-ID, dazu `Leitfäden`, `Lead-Regeln`, `Aktionen` (nur Name und Kampagne) |
+| **Ausgaben** | Mit „nur prüfen“: nur die Antwort, was angelegt würde. Mit `nur_pruefen` = `false`: Datensätze in `Kampagnen` (`Status` = `Entwurf`), `Leitfäden` (`Status` = `Entwurf`), `Lead-Regeln` und `Aktionen` (`Aktiv` aus, `Scraping aktiv` aus), eine Notiz an der Kampagne, eine Zeile im `Fehler-Log` |
+| **Fehlerfall** | Ungültige Anfrage oder Datei: Antwort 400 vor dem ersten Airtable-Node. Kampagnen-ID schon vorhanden: ohne ausdrückliche Wahl wird nichts geschrieben; Status nicht `Entwurf`: nie. Bricht ein Schreibschritt ab, läuft kein weiterer; Antwort 500, Eintrag der Stufe `error` im Fehler-Log, Notiz `Import unvollständig` an der Kampagne. Der Import löscht nichts. Kein Error-Workflow: Der Fehler-Stopp würde das Wählen abschalten |
+| **Config** | keine |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Kampagnen-Import Secret“ (Header-Auth, noch nicht angelegt) |
+
+Die Prüfung nutzt das Schema `docs/kampagnen/kampagne.schema.json`; der Generator bettet es ein, ein Test prüft den Gleichlauf. Vertrag mit allen Antworten: [`kampagnen-import.md`](../contracts/kampagnen-import.md). Regeln im Einzelnen: README, Abschnitt „Nur Quelltext: Kampagnen-Import“. Entscheidung zum Modell: [ADR-0028](../adr/0028-kampagnen-modell.md).
+
+---
+
 ## Config-Schlüssel je Workflow auf einen Blick
 
 Ermittelt mit derselben Suche wie in [`agent/tests/test_config_keys.py`](../../agent/tests/test_config_keys.py) (58 Schlüssel im Quelltext auf `cb51c8f`).
@@ -368,12 +389,12 @@ Ermittelt mit derselben Suche wie in [`agent/tests/test_config_keys.py`](../../a
 | --- | --- | --- |
 | Agent-Tools | 23 | siehe [Agent-Tools](#agent-tools) |
 | Dispatcher | 17 | siehe [Dispatcher](#dispatcher) |
+| Tagesbericht | 10 | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`; seit #223 `timezone`, `max_attempts`, `test_mode`, `anzeigenummer`, `kampagne_ende_warn_tage`, `aktion_ende_warn_tage` (die letzten zwei sind ein Vorschlag und in Airtable nicht angelegt) |
 | Mail senden | 8 | `mail_dienst`, `absender_name`, `absender_adresse`, `reply_to`, `mail_bcc_intern`, `mail_signatur`, `test_mode`, `timezone` (seit #231) |
 | Zahlung | 7 | `payment_enabled`, `stripe_tax_rate_id`, `zahlungsziel_tage`, `rechnung_fusszeile`, `rechnung_position`, `test_mode`, `timezone` |
 | Alert | 6 | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled` |
 | Inbound | 5 | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name` |
 | Nach Zahlung | 4 | `angaben_form_url`, `onboarding_reminder_days`, `onboarding_warn_days`, `telegram_chat_id` |
-| Tagesbericht | 4 | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url` |
 | Fehler-Stopp | 3 | `dial_enabled`, `alarm_email`, `absender_adresse` |
 | Löschfrist Leads | 3 | `loeschfrist_nicht_kunde_monate`, `loeschfrist_nicht_kunde_ab`, `loeschung_aktiv` |
 | Ergebnisabgleich | 2 | `max_call_seconds`, `callback_overdue_minutes` |

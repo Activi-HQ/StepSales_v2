@@ -225,7 +225,7 @@ Für einen Rückfall folgt daraus (README, Abweichungen 1 und 2): Die Gruppen in
 
 **Stand: nicht durchgeführt.** Das Akzeptanzkriterium aus #227 („Wiederherstellung einmal mit Testdaten durchgeführt und im Ticket belegt“) ist offen.
 
-Die Probe schreibt und löscht in der Produktions-Base. Sie braucht ein „bestätige“ von Denis für: fiktive Datensätze anlegen, ändern und löschen, einen Snapshot nehmen, eine Base aus dem Snapshot anlegen und diese Base wieder löschen (`AGENTS.md` §4: Schreiben in Produktions-Airtable, Löschen von Daten). Teil D braucht ein zweites „bestätige“ für n8n.
+Die Probe schreibt und löscht in der Produktions-Base. Sie braucht ein „bestätige“ von Denis oder Adel für: fiktive Datensätze anlegen, ändern und löschen, einen Snapshot nehmen, eine Base aus dem Snapshot anlegen und diese Base wieder löschen (`AGENTS.md` §4: Schreiben in Produktions-Airtable, Löschen von Daten). Teil D braucht ein zweites „bestätige“ für n8n.
 
 ### Vorbereitung
 

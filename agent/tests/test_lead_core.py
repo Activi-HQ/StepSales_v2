@@ -74,6 +74,12 @@ def test_norm_domain_ignores_job_boards() -> None:
         ("Sachbearbeiter Versicherung und Vertrieb", "de"),
         ("Accountant – join our team and grow your skills", "en"),
         ("", ""),
+        # #299 (A): ein Umlaut zählt einfach; Ortsname allein macht Englisch nicht deutsch.
+        ("Engineer for München team", "en"),
+        ("Büro", ""),
+        ("Engineer Düsseldorf", ""),
+        ("Büro und Verwaltung", "de"),
+        ("Manager, Standort Köln", "en"),
     ],
 )
 def test_detect_language(text: str, lang: str) -> None:
@@ -766,6 +772,334 @@ def test_theirstack_phone_only_from_ad_text() -> None:
     assert ts_posting(no_phone)["posting"]["contact_phone"] == ""
 
 
+# ---- #306: E-Mail aus dem Anzeigentext, Anzeigen von Sammelportalen (2026-12-10) ----
+
+TS_AGGREGATOR = "https://jobs.sammelportal.example.com/anzeige/TEST-1"
+
+
+@pytest.mark.parametrize(
+    ("text", "emails"),
+    [
+        ("Kein Kontakt genannt.", []),
+        ("Mail: Jobs@Test-Mueller.example.com.", ["jobs@test-mueller.example.com"]),
+        (
+            "a@test.example.com oder b@test.example.com, nochmal A@test.example.com",
+            ["a@test.example.com", "b@test.example.com"],
+        ),
+        (
+            "vorname.nachname+jobs@sub.test-firma.example.com",
+            ["vorname.nachname+jobs@sub.test-firma.example.com"],
+        ),
+        # Dateinamen von Bildern sind keine Adressen.
+        ("Logo: bild@2x.png, icon@3x.jpg, banner@2x.webp", []),
+        ("E-Mail:info@test.example.com;Telefon 0221 0000001", ["info@test.example.com"]),
+        # Graphify (PR #344): Umlaute gehören zur Adresse; sie wird nie verkürzt gespeichert.
+        ("Kontakt: Müller@test-firma.example.com", ["müller@test-firma.example.com"]),
+        ("Kontakt: jörg.größe@test-firma.example.com", ["jörg.größe@test-firma.example.com"]),
+        ("Kontakt: rené@test-firma.example.com", ["rené@test-firma.example.com"]),
+        ("Kontakt: info@müller-bau.example.com", ["info@müller-bau.example.com"]),
+        # Mehr als 64 Zeichen vor dem @ sind keine Adresse; auch dann wird nichts verkürzt.
+        ("x" * 70 + "@test.example.com", []),
+        ("x" * 64 + "@test.example.com", ["x" * 64 + "@test.example.com"]),
+        # Rechts endet die Adresse mit dem letzten Buchstaben ihrer Endung (eine Endung hat nur
+        # Buchstaben). Was ohne Leerzeichen folgt, gehört zum Text. Bewusst so (Graphify, PR #344,
+        # 3. Prüfung): Eine Grenze nach rechts würde diese Adressen ganz verwerfen.
+        ("Mail an max@test-firma.example.com-Team", ["max@test-firma.example.com"]),
+        ("Bewerbung: jobs@test-firma.example.com_2026", ["jobs@test-firma.example.com"]),
+        ("Kontakt (jobs@test-firma.example.com)/Telefon", ["jobs@test-firma.example.com"]),
+        # Endung in Punycode-Schreibweise: ganz, nicht bei „xn“ abgeschnitten (4. Prüfung)
+        ("Kontakt: info@test-firma.xn--p1ai.", ["info@test-firma.xn--p1ai"]),
+        ("Kontakt: info@test-firma.xn--80asehdb", ["info@test-firma.xn--80asehdb"]),
+        # Satzende ohne Leerzeichen: das nächste Wort gehört nicht zur Adresse (5. Prüfung)
+        ("Schreiben Sie an max@test-firma.de.Wir freuen uns", ["max@test-firma.de"]),
+        (
+            "An bewerbung@test-firma.example.com.Bitte mit Lebenslauf",
+            ["bewerbung@test-firma.example.com"],
+        ),
+        # ... aber eine groß geschriebene Endung nach einem Firmennamen bleibt Teil der Adresse
+        ("Kontakt: Info@Jobs.Test-Firma.De", ["info@jobs.test-firma.de"]),
+        ("Kontakt: info@jobs.test-firma.De", ["info@jobs.test-firma.de"]),
+        ("Kontakt: info@test-firma.co.Uk", ["info@test-firma.co.uk"]),
+        # Wort ohne Punkt direkt an der Endung: am Wechsel von klein zu groß endet sie (6. Prüfung)
+        ("Schreiben Sie an max@test-firma.deWir freuen uns", ["max@test-firma.de"]),
+        (
+            "An bewerbung@test-firma.example.comBitte mit Lebenslauf",
+            ["bewerbung@test-firma.example.com"],
+        ),
+        # ... eine ganz groß oder mit großem Anfang geschriebene Endung bleibt
+        ("Kontakt: INFO@TEST-FIRMA.DE", ["info@test-firma.de"]),
+        ("Kontakt: info@test-firma.De", ["info@test-firma.de"]),
+    ],
+)
+def test_emails_in_text(text: str, emails: list[str]) -> None:
+    assert call(f"emailsInText({js(text)})") == emails
+
+
+def test_emails_in_text_stays_fast_on_long_unbroken_text() -> None:
+    """Graphify (PR #344): ein langer Text ohne Leerzeichen darf den Lauf nicht aufhalten.
+
+    Die Grenze ist bewusst weit: Die Suche braucht für diesen Text wenige Millisekunden, die
+    frühere Fassung (jede Stelle neu von vorn) brauchte dafür über 30 Sekunden. Eine langsame
+    oder belastete Maschine lässt den Test deshalb nicht scheitern.
+    """
+    blob = "a" * 200000
+    res = call(
+        f"(() => {{ const t = {js(blob)} + ' personal@test.example.com ' + {js(blob)};"
+        " const t0 = Date.now(); const found = emailsInText(t);"
+        " return { found, ms: Date.now() - t0 }; })()"
+    )
+    assert res["found"] == ["personal@test.example.com"]
+    assert res["ms"] < 5000, res["ms"]
+
+
+def test_theirstack_email_with_umlaut_is_stored_whole() -> None:
+    text = (
+        "Wir suchen für unser Team in Köln einen Buchhalter.\n"
+        "Kontakt: müller@test-mueller.example.com"
+    )
+    p = ts_posting(ts_item(description=text))["posting"]
+    assert p["contact_email"] == "müller@test-mueller.example.com"
+    assert p["company_email_domain"] == "test-mueller.example.com"
+
+
+def test_theirstack_email_only_from_ad_text() -> None:
+    text = (
+        "Wir suchen für unser Team in Köln einen Buchhalter.\n\n"
+        "Rückfragen unter Telefon 0221 0000001.\n"
+        "Ihre Bewerbung an Bewerbung@Test-Mueller.example.com"
+    )
+    p = ts_posting(ts_item(description=text))["posting"]
+    assert p["contact_email"] == "bewerbung@test-mueller.example.com"
+    assert p["company_email_domain"] == "test-mueller.example.com"
+    # Ohne Adresse im Text bleibt das Feld leer; nichts kommt aus der TheirStack-Datenbank.
+    plain = ts_posting(ts_item())["posting"]
+    assert plain["contact_email"] == "" and plain["company_email_domain"] == ""
+
+
+def test_theirstack_email_takes_the_first_address_like_the_phone() -> None:
+    text = (
+        "Wir suchen für unser Team in Köln einen Buchhalter.\n"
+        "Fragen an personal@test-mueller.example.com, Bewerbung an jobs@test-mueller.example.com."
+    )
+    assert (
+        ts_posting(ts_item(description=text))["posting"]["contact_email"]
+        == "personal@test-mueller.example.com"
+    )
+
+
+@pytest.mark.parametrize(
+    "skipped",
+    [
+        "noreply@test-mueller.example.com",
+        "no-reply@test-mueller.example.com",
+        "donotreply@test-mueller.example.com",
+        "datenschutz@test-mueller.example.com",
+        "Datenschutzbeauftragter@test-mueller.example.com",
+        "dsb@test-mueller.example.com",
+        "privacy@test-mueller.example.com",
+    ],
+)
+def test_theirstack_email_skips_addresses_that_take_no_offer(skipped: str) -> None:
+    base = "Wir suchen für unser Team in Köln einen Buchhalter.\n"
+    only = ts_posting(ts_item(description=base + "Hinweis: " + skipped))["posting"]
+    assert only["contact_email"] == "" and only["company_email_domain"] == ""
+    both = base + "Hinweis: " + skipped + "\nKontakt: personal@test-mueller.example.com"
+    assert (
+        ts_posting(ts_item(description=both))["posting"]["contact_email"]
+        == "personal@test-mueller.example.com"
+    )
+
+
+def test_theirstack_email_from_html_text_not_from_markup() -> None:
+    html = (
+        "<p>Wir suchen für unser Team in Köln einen Buchhalter.</p>"
+        "<p>Kontakt: <b>personal@test-mueller.example.com</b></p>"
+    )
+    assert (
+        ts_posting(ts_item(description=html))["posting"]["contact_email"]
+        == "personal@test-mueller.example.com"
+    )
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        "<p>Hallo</p><script>var a = 'versteckt@test.example.com';</script><p>Welt</p>",
+        '<p>Hallo</p><SCRIPT type="module">versteckt@test.example.com</SCRIPT ><p>Welt</p>',
+        "<p>Hallo</p><style>.versteckt@test.example.com { color: red }</style><p>Welt</p>",
+    ],
+)
+def test_strip_html_drops_script_and_style_blocks(html: str) -> None:
+    """Graphify (PR #344): nur sichtbarer Text der Anzeige zählt."""
+    text = call(f"stripHtml({js(html)})")
+    assert "Hallo" in text and "Welt" in text
+    assert "versteckt" not in text and "color" not in text and "var a" not in text
+
+
+def test_strip_html_keeps_text_that_only_mentions_script() -> None:
+    text = call("stripHtml(" + js("<p>Kenntnisse in JavaScript und <b>Style-Guides</b></p>") + ")")
+    assert "JavaScript" in text and "Style-Guides" in text
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        # nie geschlossen: wie im Browser ist der Rest versteckt
+        "<p>Hallo</p><script>versteckt@test.example.com",
+        # „</scriptx>“ schließt den Block nicht (Graphify, PR #344, zweite Prüfung)
+        "<p>Hallo</p><script>versteckt@test.example.com</scriptx><p>auch versteckt</p>",
+        "<p>Hallo</p><style>versteckt@test.example.com</style-x>",
+        # das „>“ des Endes fehlt
+        "<p>Hallo</p><script>versteckt@test.example.com</script",
+    ],
+)
+def test_strip_html_hides_the_rest_after_a_block_that_is_never_closed(html: str) -> None:
+    text = call(f"stripHtml({js(html)})")
+    assert "Hallo" in text and "versteckt" not in text
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        # „<script>“ in einem Kommentar ist kein Block (Graphify, PR #344, 4. Prüfung)
+        "<p>Hallo</p><!-- <script> --><p>Welt</p>",
+        "<p>Hallo</p><!-- <style> alt --><p>Welt</p>",
+        # ein „>“ im Kommentar beendet ihn nicht
+        "<p>Hallo</p><!-- versteckt > auch versteckt --><p>Welt</p>",
+        # Kommentar aus einer Textverarbeitung mit style-Block
+        "<p>Hallo</p><!--[if gte mso 9]><style>p { versteckt }</style><![endif]--><p>Welt</p>",
+        # ein Kommentar-Anfang im script-Block gehört zum Block
+        "<p>Hallo</p><script><!-- versteckt --> auch versteckt</script><p>Welt</p>",
+    ],
+)
+def test_strip_html_drops_comments_and_reads_no_blocks_in_them(html: str) -> None:
+    text = call(f"stripHtml({js(html)})")
+    assert "Hallo" in text and "Welt" in text
+    assert "versteckt" not in text and "script" not in text and "-->" not in text
+
+
+def test_strip_html_hides_the_rest_after_a_comment_that_is_never_closed() -> None:
+    html = "<p>Hallo</p><!-- offen <p>versteckt@test.example.com</p>"
+    text = call(f"stripHtml({js(html)})")
+    assert "Hallo" in text and "versteckt" not in text
+
+
+def test_strip_html_wrong_closer_does_not_end_the_block() -> None:
+    html = "<script>eins@test.example.com</scriptx>zwei@test.example.com</script><p>Welt</p>"
+    text = call(f"stripHtml({js(html)})")
+    assert "Welt" in text and "eins" not in text and "zwei" not in text
+
+
+def test_strip_html_other_tags_starting_like_script_or_style_stay() -> None:
+    html = "<p>Hallo</p><styled-box>sichtbar</styled-box><scripts>auch sichtbar</scripts>"
+    text = call(f"stripHtml({js(html)})")
+    assert "sichtbar" in text and "auch sichtbar" in text
+
+
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        # „İ“ wird klein geschrieben zwei Zeichen lang; die Schnittstellen dürfen nicht wandern.
+        ("İ<script>versteckt@test.example.com</script>Tel sichtbar", "İTel sichtbar"),
+        ("İİİ<STYLE>x</STYLE>A<script>y</script>B", "İİİAB"),
+    ],
+)
+def test_strip_html_cuts_at_the_right_place_after_special_letters(html: str, expected: str) -> None:
+    """Graphify (PR #344, zweite Prüfung)."""
+    assert call(f"stripHtml({js(html)})") == expected
+
+
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        ("Kontakt: personal&#64;test.example.com", "Kontakt: personal@test.example.com"),
+        ("Kontakt: personal&#x40;test.example.com", "Kontakt: personal@test.example.com"),
+        ("Kontakt: personal&#X40;test.example.com", "Kontakt: personal@test.example.com"),
+        ("Tel. &#43;49 221 0000001", "Tel. +49 221 0000001"),
+        ("K&#246;ln &#38; Bonn", "Köln & Bonn"),
+        # doppelt kodiert: der Text zeigt „&#64;“, also bleibt es so stehen
+        ("Schreibweise: &amp;#64;", "Schreibweise: &#64;"),
+        # keine gültigen Zeichen: unverändert
+        ("a&#0;b &#xD800; &#99999999; &#; &#x;", "a&#0;b &#xD800; &#99999999; &#; &#x;"),
+        # ein kodiertes „<“ ist sichtbarer Text und wird nicht als Tag gelesen
+        ("&#60;script&#62;sichtbar&#60;/script&#62;", "<script>sichtbar</script>"),
+    ],
+)
+def test_strip_html_decodes_numeric_character_references(html: str, expected: str) -> None:
+    """Graphify (PR #344, 3. Prüfung): kodierte Zeichen sind sichtbarer Text der Anzeige."""
+    assert call(f"stripHtml({js(html)})") == expected
+
+
+def test_theirstack_email_with_encoded_at_sign_is_read() -> None:
+    html = (
+        "<p>Wir suchen für unser Team in Köln einen Buchhalter.</p>"
+        "<p>Kontakt: personal&#64;test-mueller.example.com</p>"
+    )
+    p = ts_posting(ts_item(description=html))["posting"]
+    assert p["contact_email"] == "personal@test-mueller.example.com"
+    assert p["company_email_domain"] == "test-mueller.example.com"
+
+
+def test_theirstack_email_in_hidden_html_is_never_the_contact() -> None:
+    base = "<p>Wir suchen für unser Team in Köln einen Buchhalter.</p>"
+    hidden = "<script>var t = 'tracking@test-dienst.example.com';</script>"
+    only = ts_posting(ts_item(description=base + hidden))["posting"]
+    assert only["contact_email"] == "" and only["company_email_domain"] == ""
+    both = base + hidden + "<p>Kontakt: personal@test-mueller.example.com</p>"
+    assert ts_posting(ts_item(description=both))["posting"]["contact_email"] == (
+        "personal@test-mueller.example.com"
+    )
+
+
+def test_theirstack_aggregator_ad_counts_for_the_portal_it_stands_on() -> None:
+    """Fundort ist ein Sammelportal, die Anzeige selbst liegt auf einem erlaubten Portal."""
+    ad = "https://www.stepstone.de/stellenangebote--TEST-3"
+    res = ts_posting(ts_item(source_url=TS_AGGREGATOR, url=ad))
+    assert res["errors"] == []
+    assert res["posting"]["source"] == "stepstone"
+    # Gespeichert wird die Adresse der Anzeige auf dem Portal, nicht die des Sammelportals.
+    assert res["posting"]["source_url"] == ad
+    # Der Fundort bleibt, was er war: dort hat TheirStack die Anzeige gelesen.
+    assert res["extra"]["fundort_host"] == "jobs.sammelportal.example.com"
+
+
+def test_theirstack_portal_of_the_fundort_wins_over_url() -> None:
+    found = "https://de.indeed.com/viewjob?jk=TESTFIKTIV09"
+    res = ts_posting(
+        ts_item(source_url=found, url="https://www.stepstone.de/stellenangebote--TEST-4")
+    )
+    assert res["errors"] == []
+    assert res["posting"]["source"] == "indeed" and res["posting"]["source_url"] == found
+
+
+def test_theirstack_aggregator_ad_on_unknown_site_stays_rejected() -> None:
+    career = "https://karriere.test-mueller.example.com/jobs/1"
+    res = ts_posting(ts_item(source_url=TS_AGGREGATOR, url=career))
+    assert "source_not_permitted" in res["errors"] and res["posting"]["source"] == ""
+    assert res["posting"]["source_url"] == TS_AGGREGATOR
+
+
+@pytest.mark.parametrize(
+    ("source_url", "url"),
+    [
+        (TS_AGGREGATOR, "https://www.linkedin.com/jobs/view/0000000002"),
+        (
+            "https://www.linkedin.com/jobs/view/0000000003",
+            "https://www.stepstone.de/stellenangebote--TEST-5",
+        ),
+    ],
+)
+def test_theirstack_linkedin_stays_out_for_aggregator_ads(source_url: str, url: str) -> None:
+    res = ts_posting(ts_item(source_url=source_url, url=url))
+    assert "linkedin_excluded" in res["errors"] and res["posting"]["source"] == ""
+
+
+def test_theirstack_aggregator_ad_respects_the_campaigns_fundorte() -> None:
+    item = ts_item(source_url=TS_AGGREGATOR, url="https://www.stepstone.de/stellenangebote--TEST-6")
+    assert "fundort_not_allowed" in ts_map(item, {"allowedSources": ["indeed"]})["errors"]
+    assert ts_map(item, {"allowedSources": ["stepstone"]})["errors"] == []
+
+
 def test_theirstack_hiring_team_is_stored_but_never_a_contact() -> None:
     team = [
         {
@@ -868,3 +1202,394 @@ def test_existing_theirstack_domain_keeps_its_origin_and_matches() -> None:
     res = call(f"groupCompanies({js([ts_posting(ts_item())['posting']])}, {js(existing)})")
     assert res[0]["id"] == "recCOMPTEST00021" and res[0]["match"] == "domain"
     assert res[0]["website_domain_source"] == "theirstack"
+
+
+# ---- #320: Anzeigen für Ausbildung, Praktikum, duales Studium, Werkstudenten, Trainees und
+# Abschlussarbeiten führen zu keinem neuen Lead ----
+# Alle Titel und Firmen sind erfunden (TEST).
+
+
+@pytest.mark.parametrize(
+    ("title", "kind"),
+    [
+        # Ausbildung
+        ("Ausbildung zum Industriekaufmann (m/w/d) TEST", "ausbildung"),
+        ("Ausbildung zur Kauffrau für Büromanagement (m/w/d) 2027", "ausbildung"),
+        ("Ausbildung Fachinformatiker (m/w/d)", "ausbildung"),
+        ("Ausbildung als Koch (m/w/d)", "ausbildung"),
+        ("Duale Ausbildung Mechatroniker (m/w/d)", "ausbildung"),
+        ("Berufsausbildung zum Elektroniker (m/w/d)", "ausbildung"),
+        ("Start 2027: Ausbildung zum Koch (m/w/d)", "ausbildung"),
+        ("Industriekaufmann (m/w/d) – Ausbildung 2027", "ausbildung"),
+        ("Ausbildungsplatz Bankkaufmann (m/w/d)", "ausbildung"),
+        ("Freie Ausbildungsplätze 2027", "ausbildung"),
+        ("Ausbildungsstelle Tischler (m/w/d)", "ausbildung"),
+        ("Azubi Kaufmann im Einzelhandel (m/w/d)", "ausbildung"),
+        ("Azubis gesucht (m/w/d)", "ausbildung"),
+        ("Auszubildende/r Industriemechaniker", "ausbildung"),
+        ("Auszubildender zum Fachlageristen (m/w/d)", "ausbildung"),
+        ("Auszubildende (m/w/d) Hotelfach", "ausbildung"),
+        ("AUSBILDUNG ZUM KOCH (M/W/D)", "ausbildung"),
+        # Praktikum
+        ("Praktikum im Marketing (m/w/d)", "praktikum"),
+        ("Pflichtpraktikum Personalwesen", "praktikum"),
+        ("Schülerpraktikum Werkstatt", "praktikum"),
+        ("Praktikant/in Controlling", "praktikum"),
+        ("Praktikant*in Vertrieb", "praktikum"),
+        ("Praktikant (m/w/d) Einkauf", "praktikum"),
+        ("Praktikantin im Bereich Finanzen", "praktikum"),
+        ("Praktikanten (m/w/d) gesucht", "praktikum"),
+        ("Praktikumsplatz Buchhaltung", "praktikum"),
+        ("Praktika im Sommer 2027", "praktikum"),
+        ("Praktikum / Werkstudent (m/w/d) Vertrieb", "praktikum"),
+        # Personal, das ausbildet oder betreut: keine Azubi- oder Praktikumsstelle
+        ("Ausbilder/in Metalltechnik", ""),
+        ("Ausbilder (m/w/d) für unsere Azubis", ""),
+        ("Ausbildungsleiter (m/w/d)", ""),
+        ("Ausbildungsbeauftragte/r Pflege", ""),
+        ("Azubi-Betreuer (m/w/d)", ""),
+        ("Azubi Recruiter (m/w/d)", ""),
+        ("Praktikumsbetreuer (m/w/d)", ""),
+        ("Praktikantenbetreuer (m/w/d)", ""),
+        ("Referent Ausbildung (m/w/d)", ""),
+        ("Leiter Aus- und Weiterbildung (m/w/d)", ""),
+        # Ausbildung als Voraussetzung im Titel
+        ("Elektriker (m/w/d) mit abgeschlossener Ausbildung", ""),
+        ("Abgeschlossene Ausbildung als Kaufmann (m/w/d)", ""),
+        ("Mitarbeiter (m/w/d) mit abgeschlossener Ausbildung zur MFA", ""),
+        ("Quereinsteiger mit Ausbildung zum Kaufmann (m/w/d)", ""),
+        # Entscheidung vom 2026-12-10, 20:46 Uhr: diese vier Gruppen ebenfalls
+        ("Duales Studium BWL (m/w/d)", "duales_studium"),
+        ("Werkstudent (m/w/d) Controlling", "werkstudent"),
+        ("Trainee Vertrieb (m/w/d)", "trainee"),
+        ("Abschlussarbeit Bachelor / Master Logistik", "abschlussarbeit"),
+        ("Duales Bachelorstudium Informatik (m/w/d)", "duales_studium"),
+        ("Dualer Student/Duale Studentin BWL", "duales_studium"),
+        ("Duale Studentin (m/w/d) Wirtschaftsinformatik", "duales_studium"),
+        ("Dual Studierende (m/w/d) Maschinenbau", "duales_studium"),
+        ("Informatik (B.Sc.) – Duales Studium 2027", "duales_studium"),
+        ("Werkstudent/in Marketing", "werkstudent"),
+        ("Werkstudentin (m/w/d) Personal", "werkstudent"),
+        ("Werkstudierende (m/w/d) Einkauf", "werkstudent"),
+        ("Working Student (m/w/d) Finance", "werkstudent"),
+        ("Controlling: Werkstudent (m/w/d)", "werkstudent"),
+        ("Werkstudent Management Consulting (m/w/d)", "werkstudent"),
+        ("Trainee (m/w/d)", "trainee"),
+        ("Traineeprogramm Vertrieb (m/w/d)", "trainee"),
+        ("Trainee-Programm Finanzen", "trainee"),
+        ("Trainee Management (m/w/d)", "trainee"),
+        ("Bachelorarbeit im Bereich Logistik", "abschlussarbeit"),
+        ("Masterarbeit Produktionsplanung", "abschlussarbeit"),
+        ("Bachelor-/Masterarbeit Qualitätsmanagement", "abschlussarbeit"),
+        ("Bachelorand (m/w/d) Entwicklung", "abschlussarbeit"),
+        ("Masterand/in Controlling", "abschlussarbeit"),
+        ("Thesis im Bereich Vertrieb", "abschlussarbeit"),
+        ("Master Thesis Supply Chain", "abschlussarbeit"),
+        ("Masterthesis Supply Chain", "abschlussarbeit"),
+        # Gegenproben zu den vier Gruppen
+        ("Trainer (m/w/d) Vertrieb", ""),
+        ("Trainee-Betreuer (m/w/d)", ""),
+        ("Betreuer Werkstudenten (m/w/d)", ""),
+        ("Referent Duales Studium (m/w/d)", ""),
+        ("Ingenieur (m/w/d) – abgeschlossenes duales Studium", ""),
+        ("Abgeschlossenes duales Studium BWL (m/w/d)", ""),
+        ("Entwickler (m/w/d) – Masterarbeit von Vorteil", ""),
+        ("Bachelor Professional Vertrieb (m/w/d)", ""),
+        ("Master of Science Informatik (m/w/d)", ""),
+        ("Studentische Aushilfe (m/w/d)", ""),
+        # Entscheidung vom 2026-12-10, 20:46 Uhr: bleiben drin
+        ("Lehrstelle Koch (m/w/d)", ""),
+        ("Lehrling Tischler (m/w/d)", ""),
+        ("Umschulung zum Kaufmann (m/w/d)", ""),
+        ("FSJ im Rettungsdienst", ""),
+        ("BFD in der Pflege", ""),
+        ("Volontariat Redaktion (m/w/d)", ""),
+        # Das Wort ist nur Anforderung oder Zusatz, nicht das Angebot (Graphify, PR #323)
+        ("Buchhalter (m/w/d) – Praktikum von Vorteil", ""),
+        ("Sachbearbeiter (m/w/d) - mit Praktikum im Vertrieb", ""),
+        ("Pflegefachkraft (m/w/d) – Ausbildung zur Pflegefachkraft erwünscht", ""),
+        ("Lagerist – eine Ausbildung zum Fachlagerist", ""),
+        ("Kaufmann (m/w/d) - mit einer Berufsausbildung zur Kauffrau", ""),
+        ("Azubi Betreuer (m/w/d)", ""),
+        # Entscheidung 2026-12-10, 20:56 Uhr: „… möglich“ direkt nach dem Wort ist Zusatzangabe
+        ("Mitarbeiter Vertrieb, Werkstudent möglich", ""),
+        ("Buchhalter – Praktikum möglich", ""),
+        ("Sachbearbeiter (m/w/d) / Werkstudent/in möglich", ""),
+        ("Kaufmann (m/w/d) – Ausbildung auch möglich", ""),
+        # … aber nicht, wenn der Titelteil selbst das Angebot ist
+        ("Praktikum im Marketing – Übernahme möglich", "praktikum"),
+        ("Praktikum im Marketing mit Übernahme möglich", "praktikum"),
+        ("Ausbildung zum Koch, Teilzeit möglich", "ausbildung"),
+        ("Werkstudent Vertrieb (m/w/d) Homeoffice möglich", "werkstudent"),
+        # Entscheidung vom 2026-12-10, 20:56 Uhr: zwei weitere Schreibweisen, zwei bleiben draußen
+        ("Dualstudium BWL (m/w/d)", "duales_studium"),
+        ("Dualstudium 2027: Wirtschaftsinformatik", "duales_studium"),
+        ("Diplomarbeit Logistik", "abschlussarbeit"),
+        ("Bachelor-/Master-/Diplomarbeit Konstruktion", "abschlussarbeit"),
+        ("Studienarbeit Technik", ""),
+        ("Praxissemester Marketing", ""),
+        # Dritte Fassung: Tätigkeitsfeld nach dem Wort ist kein Personal
+        ("Werkstudent Recruiting (m/w/d)", "werkstudent"),
+        ("Werkstudent Koordination Events", "werkstudent"),
+        ("Trainee Leitung Logistik (m/w/d)", "trainee"),
+        ("Praktikant Coaching und Entwicklung", "praktikum"),
+        # … eine Rolle, die solche Leute betreut, schon
+        ("Werkstudent Betreuer (m/w/d)", ""),
+        # Graphify, PR #323: a staff role after the word, also with a space or hyphen
+        ("Praktikum Betreuer (m/w/d)", ""),
+        ("Praktikum-Betreuer (m/w/d)", ""),
+        ("Praktikanten Betreuer (m/w/d)", ""),
+        ("Praktikumsplatz Koordinator (m/w/d)", ""),
+        ("Ausbildung Leiter (m/w/d)", ""),
+        ("Ausbildung Koordinatorin (m/w/d)", ""),
+        ("Berufsausbildung Verantwortlicher (m/w/d)", ""),
+        ("Ausbildung zum Koch - Ausbildungsbeauftragter", "ausbildung"),
+        ("Praktikum Marketing", "praktikum"),
+        ("Ausbildung Kaufmann 2027", "ausbildung"),
+        ("Azubi-Koordinator/in", ""),
+        ("Trainee Manager (m/w/d)", ""),
+        ("Azubi Leiter (m/w/d)", ""),
+        ("Werkstudentenbetreuer (m/w/d)", ""),
+        # Zusammensetzungen
+        ("Werkstudentenstelle Marketing", "werkstudent"),
+        ("Werkstudentenjob im Einkauf", "werkstudent"),
+        ("Praktikantenstelle Buchhaltung", "praktikum"),
+        ("Traineeship Finance (m/w/d)", "trainee"),
+        # Muster aus dem Bestand (Titel erfunden): Adjektive vor „Ausbildung zum/zur/als“
+        ("Praxisintegrierte vergütete Ausbildung zur Erzieherin (m/w/d)", "ausbildung"),
+        ("Kaufmännische Ausbildung als Industriekaufmann", "ausbildung"),
+        ("Verkürzte Berufsausbildung zum Koch (m/w/d)", "ausbildung"),
+        # Vorsilbe mit Bindestrich
+        ("IHK-Berufsausbildung Fachinformatiker (m/w/d)", "ausbildung"),
+        ("IHK-Ausbildung zum Koch", "ausbildung"),
+        # „für … Ausbildung zum …“
+        ("Teilnehmer (m/w/d) für berufsbegleitende Ausbildung zum Erzieher", "ausbildung"),
+        # werbender Vorspann
+        ("Jumpstart in Deine Ausbildung zum Kaufmann (m/w/d)", "ausbildung"),
+        ("Starte deine Ausbildung als Koch (m/w/d)", "ausbildung"),
+        ("Starte Ihre duale Berufsausbildung zur Kauffrau", "ausbildung"),
+        ("Student (m/w/d) zur Erstellung einer Abschlussarbeit", "abschlussarbeit"),
+        ("Studentin für die Anfertigung einer Masterarbeit", "abschlussarbeit"),
+        # Gegenproben zur dritten Fassung
+        ("Helfer ohne Ausbildung als Lagerhelfer", ""),
+        ("Meister oder Ausbildung als Techniker", ""),
+        ("Leiter Ausbildung als Stabsstelle (m/w/d)", ""),
+        ("Lehrkraft für praktische Ausbildung zur Pflegefachkraft", ""),
+        ("Ausbilder für die Ausbildung zum Koch", ""),
+        ("Kaufmann – Ihre Ausbildung als Kaufmann ist Voraussetzung", ""),
+        ("Student Assistant Vertrieb", ""),
+        ("Fachkraft für Abschlussarbeiten im Jahresabschluss", ""),
+        # Das Angebot trägt den Titel; Wörter für Personal im Rest heben es nicht auf
+        ("Ausbildung zum Industriekaufmann – Ausbilderschein vorteilhaft", "ausbildung"),
+        ("Ausbildung zum Kaufmann – Ausbildungsbeauftragter", "ausbildung"),
+        ("Kaufmann – Ausbildung zur Kauffrau", "ausbildung"),
+        ("Duale Ausbildung zum Koch", "ausbildung"),
+        ("Praktikum / Werkstudent Vertrieb", "praktikum"),
+        # gewöhnliche Stellen
+        ("Buchhalter (m/w/d)", ""),
+        ("Kaufmann für Büromanagement (m/w/d)", ""),
+        ("", ""),
+    ],
+)
+def test_training_ad_kind(title: str, kind: str) -> None:
+    assert call(f"trainingAdKind({js(title)})") == kind
+
+
+def test_training_ad_kind_handles_missing_title() -> None:
+    assert call("trainingAdKind(null)") == ""
+    assert call("trainingAdKind(undefined)") == ""
+
+
+AZUBI = "Ausbildung zum Industriekaufmann (m/w/d) TEST"
+PRAKTIKUM = "Praktikum im Marketing (m/w/d) TEST"
+TRAINEE = "Trainee Vertrieb (m/w/d) TEST"
+
+
+def test_only_training_ads_block_with_own_reason() -> None:
+    r = elig(postings=[pst(language="de", title=AZUBI), pst(language="de", title=PRAKTIKUM)])
+    assert r["status"] == "blocked"
+    assert "only_training_ads" in r["reasons"]
+    # welche Gruppen trafen, steht dabei
+    assert "training_ad_ausbildung" in r["reasons"] and "training_ad_praktikum" in r["reasons"]
+    assert "training_ad_trainee" not in r["reasons"]
+    assert "no_posting" not in r["reasons"]
+    assert r["legal_basis"] == ""
+
+
+def test_training_ad_next_to_a_regular_ad_does_not_block() -> None:
+    r = elig(postings=[pst(language="de", title=AZUBI), pst(language="de")])
+    assert r["status"] == "eligible" and r["reasons"] == []
+
+
+def test_training_ad_does_not_count_for_the_other_checks() -> None:
+    # Die englische Praktikumsanzeige zählt nicht mit, die deutsche Stelle trägt den Lead.
+    r = elig(postings=[pst(language="en", title="Praktikum Sales TEST"), pst(language="de")])
+    assert r["status"] == "eligible"
+
+
+def test_keep_training_ads_judges_like_before() -> None:
+    # Für Leads, die es schon gibt: Bewertung wie vor #320.
+    r = call(
+        f"evaluateEligibility({js({'phone_from_ad': '+492210000001', 'status': 'new'})}, "
+        f"{js({'name': 'TEST Muster GmbH', 'match_status': 'ok'})}, "
+        f"{js([pst(language='de', title=AZUBI)])}, {js([{'id': 'active_recruiting'}])}, "
+        f"{js({'now': NOW, 'keepTrainingAds': True})})"
+    )
+    assert r["status"] == "eligible" and r["reasons"] == []
+
+
+def _firma(**kw: Any) -> dict[str, Any]:
+    base = {
+        "id": "recF1",
+        "Name": "TEST Muster GmbH",
+        "Firmen-Schlüssel": "testmuster",
+        "Abgleich": "ok",
+        "Größe": "50-249",
+    }
+    return base | kw
+
+
+def _ad(aid: str, title: str, **kw: Any) -> dict[str, Any]:
+    base = {
+        "id": aid,
+        "Quelle": "stepstone",
+        "Titel": title,
+        "URL": f"https://example.test/{aid}",
+        "Veröffentlicht am": "2026-11-25",
+        "Abgerufen am": "2026-11-30T09:00:00+01:00",
+        "Zuletzt gesehen": "2026-11-30T09:00:00+01:00",
+        "Online": True,
+        "Sprache": "de",
+        "Kontakt Name": "Frau Test",
+        "Kontakt Telefon": "030 0000001",
+        "Firma": ["recF1"],
+    }
+    return base | kw
+
+
+def _build(firmen: list, anzeigen: list, leads: list) -> Any:
+    args = ", ".join(js(x) for x in (firmen, anzeigen, leads))
+    return call(f"buildLeadRows({args}, {{ now: {js(NOW)} }})")
+
+
+@pytest.mark.parametrize(
+    ("title", "kind"),
+    [
+        (AZUBI, "ausbildung"),
+        (PRAKTIKUM, "praktikum"),
+        (TRAINEE, "trainee"),
+        ("Duales Studium BWL (m/w/d) TEST", "duales_studium"),
+        ("Werkstudent (m/w/d) Controlling TEST", "werkstudent"),
+        ("Masterarbeit Produktionsplanung TEST", "abschlussarbeit"),
+    ],
+)
+def test_company_with_only_training_ads_gets_no_lead(title: str, kind: str) -> None:
+    r = _build([_firma()], [_ad("recA1", title)], [])
+    assert not r["create"] and not r["update"]
+    reasons = r["skipped"][0]["reasons"]
+    assert "only_training_ads" in reasons and f"training_ad_{kind}" in reasons
+
+
+def test_existing_lead_is_still_found_by_the_phone_of_a_training_ad() -> None:
+    # Wie vor #320: Der Abgleich mit vorhandenen Leads nutzt alle Anzeigen der Firma.
+    lead = {"id": "recL9", "Status": "new", "Telefon": "+49300000002"}
+    ads = [
+        _ad("recA1", "Buchhalter (m/w/d)", **{"Kontakt Telefon": ""}),
+        _ad("recA2", AZUBI, **{"Kontakt Telefon": "030 0000002"}),
+    ]
+    r = _build([_firma()], ads, [lead])
+    assert not r["create"] and r["update"][0]["id"] == "recL9"
+
+
+def test_new_lead_is_built_from_the_regular_ad_only() -> None:
+    # Die Azubi-Anzeige ist die neuere und hat einen eigenen Kontakt; der Lead nimmt die Stelle.
+    azubi = _ad(
+        "recA2",
+        AZUBI,
+        **{
+            "Zuletzt gesehen": "2026-11-30T12:00:00+01:00",
+            "Kontakt Name": "Herr Testausbilder",
+            "Kontakt Telefon": "030 0000002",
+        },
+    )
+    r = _build([_firma()], [_ad("recA1", "Buchhalter (m/w/d)"), azubi], [])
+    assert len(r["create"]) == 1
+    lead = r["create"][0]
+    assert lead["Eligibility Status"] == "eligible"
+    assert lead["Anzeigen-Titel"] == "Buchhalter (m/w/d)"
+    assert lead["Anzeige"] == ["recA1"]
+    assert lead["Offene Rollen"] == "Buchhalter (m/w/d)"
+    assert lead["Anzahl Rollen"] == 1
+    assert lead["Ansprechpartner"] == "Frau Test"
+    assert lead["Telefon"] == "+49300000001"
+
+
+def test_training_ads_still_count_for_too_many_ads() -> None:
+    # 9 Stellen und 1 Azubi-Anzeige sind 10 Anzeigen: die Grenze von 9 zählt weiter alle.
+    ads = [_ad(f"recA{i}", f"TEST Stelle {i} (m/w/d)") for i in range(9)]
+    r = _build([_firma()], [*ads, _ad("recAz", AZUBI)], [])
+    assert not r["create"]
+    assert "excluded_zu_viele_anzeigen" in r["skipped"][0]["reasons"]
+
+
+def test_existing_lead_from_a_training_ad_is_not_changed_by_the_new_rule() -> None:
+    lead = {
+        "id": "recL1",
+        "Firma (Datensatz)": ["recF1"],
+        "Status": "new",
+        "Telefon": "+49300000001",
+        "Anzeigen-Titel": AZUBI,
+    }
+    r = _build([_firma()], [_ad("recA1", AZUBI)], [lead])
+    assert not r["create"] and not r["skipped"]
+    upd = r["update"][0]
+    assert upd["Eligibility Status"] == "eligible"
+    assert upd["Eligibility Gründe"] == ""
+    assert upd["Anzeige"] == ["recA1"]
+
+
+def test_group_companies_handles_prototype_key_names() -> None:
+    """#299: ein Firmen-Schlüssel wie „constructor“ darf den Lauf nicht abbrechen."""
+    ps = [
+        posting(
+            source_posting_id=f"SS-{i}",
+            company_name=name,
+            company_key=key,
+            company_website_domain="",
+            contact_phone="",
+        )
+        for i, (name, key) in enumerate(
+            [
+                ("Constructor", "constructor"),
+                ("Constructor", "constructor"),
+                ("Proto", "__proto__"),
+                ("ToString", "tostring"),
+            ]
+        )
+    ]
+    existing = [{"id": "recOLDTEST0000001", "name": "Constructor", "company_key": "constructor"}]
+    res = call(f"groupCompanies({js(ps)}, {js(existing)})")
+    keys = sorted(c["company_key"] for c in res)
+    assert keys.count("constructor") >= 1 and "__proto__" in keys and "tostring" in keys
+
+
+def test_only_training_ads_never_create_a_lead_even_with_ambiguous_match() -> None:
+    # Zwei vorhandene Leads mit demselben Firmen-Schlüssel: sonst „needs_review“ und ein neuer Lead.
+    leads = [
+        {"id": "recL1", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+        {"id": "recL2", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+    ]
+    r = _build([_firma()], [_ad("recA1", AZUBI)], leads)
+    assert not r["create"] and not r["update"]
+    assert "only_training_ads" in r["skipped"][0]["reasons"]
+
+
+def test_ambiguous_match_with_a_regular_ad_still_needs_review() -> None:
+    leads = [
+        {"id": "recL1", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+        {"id": "recL2", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+    ]
+    r = _build([_firma()], [_ad("recA1", "Buchhalter (m/w/d)"), _ad("recA2", AZUBI)], leads)
+    assert len(r["create"]) == 1
+    assert r["create"][0]["Eligibility Status"] == "needs_review"
+    assert r["create"][0]["Eligibility Gründe"] == "multiple_existing_leads"

@@ -22,7 +22,8 @@ test('jeder in pages.js und in den Seiten verwendete Schlüssel existiert in all
   const html = read('index.html');
   const used = new Set<string>();
   for (const m of js.matchAll(/\bt\('([^']+)'/g)) used.add(m[1]);
-  for (const m of js.matchAll(/'(history\.[a-zA-Z]+)'/g)) used.add(m[1]);
+  for (const m of js.matchAll(/'(history\.[a-zA-Z0-9_]+)'/g)) used.add(m[1]);
+  for (const m of js.matchAll(/'(page\.[a-zA-Z0-9_]+)'/g)) used.add(m[1]); // Meldungen einer Seite (view.problem)
   for (const m of html.matchAll(/data-i18n-placeholder="([^"]+)"/g)) used.add(m[1]);
   assert.ok(used.size > 80, String(used.size));
   for (const key of used) for (const lang of ['de', 'en', 'bs']) assert.ok(key in I18N[lang], `${lang}:${key}`);
@@ -39,6 +40,9 @@ test('jeder Wert aus Airtable, den die Seiten übersetzen, hat einen Text', () =
     run: choices('Quell-Läufe', 'Status'),
     ctype: choices('Anrufe', 'Typ'),
     elig: [...choices('Leads', 'Eligibility Status'), 'none'],
+    // Seite Berufsgruppen (#284)
+    pstatus: choices('Suchbegriff-Vorschläge', 'Status'),
+    pkind: choices('Suchbegriff-Vorschläge', 'Art'),
   };
   for (const [group, list] of Object.entries(codes)) {
     for (const code of list) for (const lang of ['de', 'en', 'bs']) assert.ok(`${group}.${code}` in I18N[lang], `${lang}:${group}.${code}`);
@@ -56,11 +60,11 @@ test('der Zustand einer Kampagne in types.ts und in pages.js nennt dieselben Wer
 test('jede Seite hat einen Eintrag in der Navigation und einen eigenen Bereich', () => {
   const html = read('index.html');
   const links = [...html.matchAll(/<a href="#([a-z]+)" data-page="([a-z]+)"/g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(links.map(([hash]) => hash), ['overview', 'campaigns', 'leads', 'scraping', 'alerts']);
+  assert.deepEqual(links.map(([hash]) => hash), ['overview', 'campaigns', 'leads', 'scraping', 'alerts', 'jobgroups']);
   for (const [hash, page] of links) assert.equal(hash, page);
-  assert.match(read('pages.js'), /const PAGES = \['overview', 'campaigns', 'leads', 'scraping', 'alerts'\];/);
+  assert.match(read('pages.js'), /const PAGES = \['overview', 'campaigns', 'leads', 'scraping', 'alerts', 'jobgroups'\];/);
   assert.ok(html.includes('<main id="content" hidden>'));
-  for (const page of ['campaigns', 'leads', 'scraping', 'alerts']) assert.ok(html.includes(`<main id="page-${page}" hidden>`), page);
+  for (const page of ['campaigns', 'leads', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`<main id="page-${page}" hidden>`), page);
 });
 
 test('pages.js wird vor app.js geladen und app.js ruft seine Anschlussstellen auf', () => {
@@ -127,7 +131,7 @@ test('die Historie schickt den Filter mit und lädt nach einem Filterwechsel neu
 
 /** Lädt pages.js mit einem Ersatz für die wenigen Dinge, die initPages() vom Browser und von app.js braucht. */
 function pagesWith(hash: string, missing: string[] = []) {
-  const ids = ['content', 'page-campaigns', 'page-leads', 'page-scraping', 'page-alerts', 'leads-q', 'leads-status', 'leads-campaign', 'history-close'];
+  const ids = ['content', 'page-campaigns', 'page-leads', 'page-scraping', 'page-alerts', 'page-jobgroups', 'leads-q', 'leads-status', 'leads-campaign', 'history-close'];
   const elements = new Map(ids.filter((id) => !missing.includes(id)).map((id) => [id, { hidden: true, listeners: [] as string[], addEventListener(type: string) { this.listeners.push(type); } }]));
   const windowEvents: string[] = [];
   const context = vm.createContext({
@@ -151,7 +155,7 @@ test('initPages: mit vollständiger Seite gilt die Adresse, und der Seitenwechse
 });
 
 test('initPages: fehlt ein Element, bleibt es bei der Übersicht, auch wenn die Adresse auf eine andere Seite zeigt', () => {
-  for (const missing of ['leads-q', 'history-close', 'page-alerts']) {
+  for (const missing of ['leads-q', 'history-close', 'page-alerts', 'page-jobgroups']) {
     const p = pagesWith('#leads', [missing]);
     assert.throws(() => p.init(), undefined, missing);
     // load() in app.js lädt danach die Seite aus view.page: das muss die Übersicht sein, nicht die halb angeschlossene Seite.
@@ -160,11 +164,20 @@ test('initPages: fehlt ein Element, bleibt es bei der Übersicht, auch wenn die 
   }
 });
 
+/** Der catch um initPages() meldet den Fehler und verlässt start() nicht: kein throw, kein return. */
+const START_CATCH_OK = (body: string) => body.includes("console.error('initPages', error);") && !/\b(throw|return)\b/.test(body.replace(/\/\/.*$/gm, ''));
+
 test('start() in app.js: ein Fehler in initPages() verhindert weder load() noch schedule()', () => {
   const start = /async function start\(\) \{([\s\S]*?)\n\}\n/.exec(read('app.js'))?.[1] ?? '';
   assert.ok(start.includes('initPages()'));
   // initPages() steht in einem try, der Fehler wird gemeldet, und load() und schedule() folgen außerhalb davon.
-  assert.match(start, /\n  try \{\n    initPages\(\);\n  \} catch \(error\) \{\n[^}]*console\.error\('initPages', error\);\n  \}\n  load\(\);/);
+  const guarded = /\n  try \{\n    initPages\(\);\n  \} catch \(error\) \{\n([^}]*)\}\n  load\(\);/.exec(start);
+  assert.ok(guarded, 'initPages() steht nicht in einem try direkt vor load()');
+  assert.ok(START_CATCH_OK(guarded[1]), guarded[1]);
+  // Die Prüfung selbst: ein erneutes Werfen oder ein return im catch fällt auf.
+  assert.ok(!START_CATCH_OK("    console.error('initPages', error);\n    throw error;\n"));
+  assert.ok(!START_CATCH_OK("    console.error('initPages', error);\n    return;\n"));
+  assert.ok(!START_CATCH_OK("    document.querySelector('.pages');\n"));
   assert.ok(start.indexOf('\n  schedule();') > start.indexOf('\n  load();'));
   assert.ok(!/^\s*initPages\(\);\n  load\(\);/m.test(start));
 });

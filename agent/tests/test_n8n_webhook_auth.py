@@ -8,6 +8,9 @@ dann zuerst festlegen, wie der Eingang die Echtheit prüft, und ihn mit einem Te
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import re
 from typing import Any
 
@@ -21,6 +24,11 @@ PUBLIC_ENTRIES: dict[str, tuple[str, str, str]] = {
     "livekit-ereignisse.ts": ("webhook", "stepsales-livekit", "jwt_signature"),
     "zahlung.ts": ("webhook", "stepsales-stripe", "event_lookup"),
     "nach-zahlung.ts": ("form", "stepsales-angaben", "link_token"),
+    "lead-quellen-theirstack.ts": ("webhook", "stepsales-scraping-start", "header_secret_own"),
+    # #245, nur Quelltext: eigenes Secret, nicht das der Agents.
+    "kampagnen-import.ts": ("webhook", "stepsales-kampagnen-import", "header_secret_own"),
+    # #258, nur Quelltext: TheirStack kann keinen eigenen Header senden; HMAC über den Rohtext.
+    "theirstack-eingang.ts": ("webhook", "stepsales-theirstack-2fbee4dad6b4", "hmac_signature"),
 }
 ENTRY_TYPES = {"n8n-nodes-base.webhook": "webhook", "n8n-nodes-base.formTrigger": "form"}
 # Trigger, die niemand von außen aufrufen kann. Jeder andere Trigger-Typ zählt als Eingang.
@@ -165,6 +173,41 @@ def test_public_paths_are_unique() -> None:
     assert len(paths) == len(set(paths))
 
 
+# ---------- Header-Secret: Start des TheirStack-Abrufs (#217) ----------
+
+
+def test_scraping_start_requires_its_own_secret_header() -> None:
+    block = _block("lead-quellen-theirstack.ts")
+    assert "httpMethod: 'POST'" in block
+    assert "authentication: 'headerAuth'" in block
+    # Eigenes Secret: wer den Abruf starten darf, darf nicht auch die Agent-Tools aufrufen.
+    assert "httpHeaderAuth: newCredential('StepSales Scraping Secret')" in block
+    assert "multipleMethods" not in block
+
+
+def test_scraping_start_validates_before_any_airtable_or_theirstack_node() -> None:
+    chain = _chain("lead-quellen-theirstack.ts")
+    head = chain[: chain.index(".add(respondAccepted)")]
+    gate = (
+        ".add(hook)\n  .to(checkRequest)\n"
+        "  .to(isValidRequest.onTrue(respondAccepted).onFalse(respond400))\n"
+        "  .add(respondAccepted)\n  .to(settings)\n"
+    )
+    assert gate in chain
+    # Der Webhook hat genau einen Ausgang (die Prüfung), und nur der gültige Zweig führt weiter:
+    # hook, checkRequest, isValidRequest und respondAccepted stehen nirgends sonst in der Kette.
+    wiring = chain[: chain.index(".group(")]
+    for var in ("hook", "checkRequest", "isValidRequest", "respondAccepted", "respond400"):
+        word = re.compile(rf"\b{var}\b")
+        assert len(word.findall(wiring)) == len(word.findall(gate)), var
+    assert ".onFalse(respond400)" in head
+    src = load_src("lead-quellen-theirstack.ts")
+    for name in ("Anfrage prüfen", "Anfrage gültig?", "Antwort 202", "Antwort 400"):
+        assert "credentials:" not in _node(src, name), name
+    # Der Body wählt nur Regeln aus; Schalter und Schreibmodus kommen allein aus Config.
+    assert "theirStackStartRequest(" in _node(src, "Anfrage prüfen")
+
+
 # ---------- Header-Secret: Agent-Tools und Inbound ----------
 
 
@@ -197,6 +240,42 @@ def test_tool_webhooks_validate_before_any_airtable_node(
             assert "credentials:" not in _node(src, name), name
 
 
+# ---------- Kampagnen-Import: eigenes Header-Secret (#245) ----------
+
+
+def test_campaign_import_requires_its_own_secret_header() -> None:
+    """Der Import schreibt Texte, die später Anweisungen an die Agentin sind (ADR-0028). Das Secret
+    der Agents („StepSales Tools Secret“) darf ihn deshalb nicht auslösen können."""
+    block = _block("kampagnen-import.ts")
+    assert "httpMethod: 'POST'" in block
+    assert "authentication: 'headerAuth'" in block
+    assert "httpHeaderAuth: newCredential('StepSales Kampagnen-Import Secret')" in block
+    assert "multipleMethods" not in block
+    assert "StepSales Tools Secret" not in load_src("kampagnen-import.ts")
+
+
+def test_campaign_import_validates_before_any_airtable_node() -> None:
+    src = load_src("kampagnen-import.ts")
+    chain = _chain("kampagnen-import.ts")
+    head = chain[: chain.index(".onTrue(")]
+    assert ".add(importCall)" in head and ".to(validate)" in head and ".to(isValid" in head
+    assert ".onFalse(respondBad)" in chain
+    for name in ("Anfrage prüfen", "Anfrage gültig?", "Antwort 400"):
+        assert "credentials:" not in _node(src, name), name
+    code = extract_js(src, "Anfrage prüfen")
+    for body in ({}, {"datei": {}}, {"datei": "x", "nur_pruefen": False}, None, "text"):
+        out = first_json(run_node(code, input_json={"body": body}))
+        assert out["valid"] is False and out["response"]["error"]["code"] == "bad_request"
+    # Ohne Body (leerer POST) ebenso.
+    out = first_json(run_node(code, input_json={"headers": {}}))
+    assert out["valid"] is False
+    # Gegenprobe: Eine gültige Anfrage kommt durch, sonst bewiese die Ablehnung oben nichts.
+    template = N8N_DIR.parents[1] / "docs" / "kampagnen" / "kampagne.vorlage.json"
+    body = {"datei": json.loads(template.read_text(encoding="utf-8"))}
+    out = first_json(run_node(code, input_json={"body": body}))
+    assert out["valid"] is True and out["nur_pruefen"] is True and "response" not in out
+
+
 # ---------- LiveKit: signiertes JWT und Prüfsumme des Rohtexts ----------
 
 
@@ -211,7 +290,7 @@ def test_livekit_signature_node_verifies_with_the_livekit_secret() -> None:
     node = _node(load_src("livekit-ereignisse.ts"), "Verify signature")
     assert "operation: 'verify'" in node
     assert "algorithm: 'HS256'" in node
-    assert "jwtAuth: newCredential('StepSales LiveKit (Dispatcher)')" in node
+    assert "jwtAuth: newCredential('StepSales LiveKit')" in node
     # Ablauf und Gültigkeitsbeginn des Tokens bleiben geprüft (n8n-Standard: false).
     assert "ignoreExpiration" not in node and "ignoreNotBefore" not in node
     tolerance = re.search(r"clockTolerance: (\d+)", node)
@@ -361,3 +440,162 @@ def test_form_token_is_random_and_cleaned_before_the_lookup() -> None:
     assert form.index("formSub") < form.index("buildForm") < form.index("isValid")
     assert form.index("isValid") < form.index("formPage") < form.index("saveSub")
     assert ".onFalse(invalid)" in form
+
+
+# ---------- TheirStack: HMAC-SHA256 über den Rohtext (#258) ----------
+
+# Testwerte aus der TheirStack-Doku „Verify webhook signatures“, gelesen am 2026-12-11.
+TS_DOC_SECRET = "It's a Secret to Everybody"
+TS_DOC_BODY = "Hello, World!"
+TS_DOC_SIGNATURE = "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17"
+TS_FILE = "theirstack-eingang.ts"
+
+
+def _ts_hmac(secret: str, body: str) -> str:
+    return hmac.new(secret.encode(), body.encode(), hashlib.sha256).hexdigest()
+
+
+def _ts_check(headers: dict[str, Any], body_hmac: str, body: str) -> dict[str, Any]:
+    """„Check signature“ wie in n8n: body_hmac kommt aus dem Crypto-Node, der Rohtext als Binary."""
+    code = extract_js(load_src(TS_FILE), "Check signature")
+    return first_json(
+        run_node(
+            code,
+            nodes={"TheirStack webhook": [{"headers": headers}]},
+            input_json={"body_hmac": body_hmac},
+            binary={"data": body},
+        )
+    )
+
+
+def test_theirstack_doc_example_gives_the_documented_signature() -> None:
+    # Die Rechnung des Crypto-Nodes (HMAC-SHA256, Hex) ergibt mit den Doku-Werten den Doku-Wert.
+    assert "sha256=" + _ts_hmac(TS_DOC_SECRET, TS_DOC_BODY) == TS_DOC_SIGNATURE
+
+
+def test_theirstack_webhook_has_no_header_auth_and_keeps_the_raw_body() -> None:
+    block = _block(TS_FILE)
+    assert "authentication: 'none'" in block and "httpMethod: 'POST'" in block
+    assert "rawBody: true" in block and "responseMode: 'responseNode'" in block
+    assert "multipleMethods" not in block
+
+
+def test_theirstack_signature_is_an_hmac_with_its_own_secret() -> None:
+    src = load_src(TS_FILE)
+    sign = _node(src, "Sign body")
+    for part in (
+        "action: 'hmac'",
+        "type: 'SHA256'",
+        "binaryData: true",
+        "binaryPropertyName: 'data'",
+        "encoding: 'hex'",
+        "credentials: SECRET",
+    ):
+        assert part in sign, part
+    assert "const SECRET = { crypto: newCredential('StepSales TheirStack Webhook Secret') };" in src
+    # Nicht das Secret der Agents und nicht der API-Schlüssel von TheirStack, gleich in welcher
+    # Schreibweise (Graphify, PR #349): die einzigen Credentials sind dieses Secret und Airtable.
+    creds = set(re.findall(r"newCredential\(\s*['\"`]([^'\"`]+)['\"`]", src))
+    assert creds == {"StepSales TheirStack Webhook Secret", "StepSales Airtable"}
+    assert "httpHeaderAuth" not in src and "StepSales Tools Secret" not in src
+
+
+def test_theirstack_correct_signature_with_the_doc_values_passes() -> None:
+    hex_ = _ts_hmac(TS_DOC_SECRET, TS_DOC_BODY)
+    out = _ts_check({"x-theirstack-signature-256": TS_DOC_SIGNATURE}, hex_, TS_DOC_BODY)
+    assert out["valid"] is True
+    # Signiert, aber kein JSON: wird mit Schlüssel aus der Prüfsumme gespeichert, nicht verworfen.
+    assert out["event_id"] == "hmac-" + hex_[:32] and out["event_type"] == "unlesbar"
+    assert out["body"] == TS_DOC_BODY
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        None,
+        "",
+        "sha256=",
+        TS_DOC_SIGNATURE[:-1] + "0",
+        TS_DOC_SIGNATURE.replace("sha256=", "sha1="),
+        TS_DOC_SIGNATURE.replace("sha256=", ""),
+        "sha256=" + _ts_hmac("falsches Secret", TS_DOC_BODY),
+        "sha256=" + _ts_hmac(TS_DOC_SECRET, TS_DOC_BODY + " "),
+    ],
+)
+def test_theirstack_wrong_signature_is_rejected(header: Any) -> None:
+    headers = {} if header is None else {"x-theirstack-signature-256": header}
+    out = _ts_check(headers, _ts_hmac(TS_DOC_SECRET, TS_DOC_BODY), TS_DOC_BODY)
+    assert out["valid"] is False
+    assert "body" not in out and "event_id" not in out
+
+
+def test_theirstack_signature_is_over_the_raw_text_not_the_parsed_json() -> None:
+    raw = '{"id": 7, "type": "job.new",  "payload": {"id": 900001}}'
+    compact = json.dumps(json.loads(raw), separators=(",", ":"))
+    good = _ts_hmac(TS_DOC_SECRET, raw)
+    out = _ts_check({"x-theirstack-signature-256": "sha256=" + good}, good, raw)
+    assert out["valid"] is True and out["event_id"] == "7" and out["job_id"] == "900001"
+    # Graphify, PR #349: die Art wird erkannt, nicht als „unlesbar“ gespeichert.
+    assert out["event_type"] == "job.new"
+    # Eine Signatur über das neu serialisierte JSON passt nicht zur Prüfsumme des Rohtexts.
+    other = "sha256=" + _ts_hmac(TS_DOC_SECRET, compact)
+    assert _ts_check({"x-theirstack-signature-256": other}, good, raw)["valid"] is False
+
+
+def test_theirstack_without_hmac_nothing_passes() -> None:
+    # Fehlt die Prüfsumme (z. B. leerer Body), gilt auch ein „passender“ leerer Header nicht.
+    for got in ("", "sha256="):
+        assert _ts_check({"x-theirstack-signature-256": got}, "", "")["valid"] is False
+    assert _ts_check({"x-theirstack-signature-256": "sha256=zz"}, "zz", "x")["valid"] is False
+
+
+def test_theirstack_rejects_with_403_before_anything_is_stored() -> None:
+    src = load_src(TS_FILE)
+    chain = _chain(TS_FILE)
+    assert ".to(isValid.onTrue(findEvent).onFalse(respond403))" in chain
+    assert ".add(signBody.onError(respond403))" in chain
+    assert "responseCode: 403" in _node(src, "Antwort 403")
+    # Bis zur bestandenen Prüfung kein Puffer und kein Airtable.
+    head = chain[: chain.index(".to(isValid")]
+    for name in ("findEvent", "saveEvent", "writeSigLog"):
+        assert name not in head, name
+    for name in ("TheirStack webhook", "Sign body", "Check signature", "Signatur gültig?"):
+        node = _node(src, name)
+        assert "airtableTokenApi" not in node and "dataTable" not in node, name
+    # Der Fehler-Log-Eintrag kommt erst nach der Antwort und höchstens einmal je Stunde.
+    assert (
+        chain.index(".add(respond403)")
+        < chain.index(".to(sigLog)")
+        < chain.index(".to(writeSigLog)")
+    )
+    assert "$getWorkflowStaticData('global')" in extract_js(src, "Signatur-Fehler")
+
+
+def test_theirstack_signature_log_is_written_at_most_once_per_hour() -> None:
+    """Graphify, PR #349: die Grenze „einmal je Stunde“ am Verhalten prüfen, nicht nur am Text.
+
+    Der Test-Runner kennt ``$getWorkflowStaticData`` nicht; hier wird es nachgebildet und der
+    Node dreimal ausgeführt: zweimal in derselben Stunde, einmal in der nächsten.
+    """
+    code = extract_js(load_src(TS_FILE), "Signatur-Fehler")
+    runner = (
+        "const store = {};\n"
+        "const $getWorkflowStaticData = () => store;\n"
+        "const once = async () => { " + code + " };\n"
+        "const first = await once();\n"
+        "const second = await once();\n"
+        "store.sig_error_hour = 'vorige Stunde';\n"
+        "const third = await once();\n"
+        "return [{ json: { counts: [first.length, second.length, third.length] } }];"
+    )
+    nodes = {"TheirStack webhook": [{"headers": {"x-theirstack-signature-256": "sha256=00"}}]}
+    assert first_json(run_node(runner, nodes=nodes))["counts"] == [1, 0, 1]
+
+
+def test_theirstack_unreadable_body_is_not_stored() -> None:
+    """Graphify, PR #349: passt die Signatur, ist der Rohtext aber leer oder nicht lesbar,
+    wird nichts gespeichert (sonst gälte jede Wiederholung als Dublette)."""
+    hex_ = _ts_hmac(TS_DOC_SECRET, "")
+    out = _ts_check({"x-theirstack-signature-256": "sha256=" + hex_}, hex_, "")
+    assert out["valid"] is False and out.get("body_unreadable") is True
+    assert "event_id" not in out and "body" not in out

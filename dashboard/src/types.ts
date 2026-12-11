@@ -1,6 +1,8 @@
 // Datentypen des Dashboards. Die Datensätze sind bereits auf das reduziert,
 // was die Auswertung braucht: keine Telefonnummern, keine E-Mail-Adressen.
 
+import type { Budget, CallCosts, LeadCosts } from './costs.ts';
+
 export type Scope = 'all' | 'real' | 'test';
 export type Lang = 'de' | 'en' | 'bs';
 
@@ -28,6 +30,12 @@ export interface Lead {
   test: boolean;
   /** Record-ID aus Leads.Kampagne; null = keine Kampagne, wird nicht gewählt (#212). */
   campaign: string | null;
+  /** Codes aus Leads.Eligibility Gründe, einer je Zeile (#288). */
+  eligibilityReasons: string[];
+  /** Leads.Geprüft am: letzter Lauf von „Leads aus Firmen“ für diesen Lead. */
+  checkedAt: string | null;
+  /** Leads.Prüfung Entscheidung: '' | freigegeben | abgelehnt (#288). */
+  reviewDecision: string;
 }
 
 /** Kampagne, soweit der Dispatcher sie zum Wählen prüft (#212). */
@@ -84,6 +92,8 @@ export interface Payment {
   /** Betrag erwartet bzw. Betrag erhalten steht in Airtable; sonst bleibt der Wert 0 (für Summen). */
   hasExpected: boolean;
   hasReceived: boolean;
+  /** Zahlungen.Bezahlt am (#233: Stripe-Gebühr im Monat). */
+  paidAt: string | null;
 }
 
 export interface ErrorRow {
@@ -166,6 +176,11 @@ export interface Summary {
     count: number;
     items: { id: string; firma: string; status: string; note: string; lastAttempt: string | null; attempts: number; test: boolean }[];
   };
+  /** Leads mit Eligibility Status = needs_review: ein Mensch gibt frei oder lehnt ab (#288, ADR-0029). */
+  inReview: {
+    count: number;
+    items: { id: string; firma: string; reasons: string[]; checkedAt: string | null; test: boolean }[];
+  };
   pipeline: { status: string; count: number }[];
   offers: {
     byStatus: { status: string; count: number }[];
@@ -192,7 +207,7 @@ export interface Summary {
 // ---- Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) ----
 
 /** Jede Antwort einer Seite nennt sich im Feld page; „lead“ ist die Historie eines Leads. */
-export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts';
+export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups';
 
 /**
  * Ein Anruf für die Zahlen je Kampagne und die Historie eines Leads: alle Anrufe bis zur Seitengrenze,
@@ -230,6 +245,8 @@ export interface CampaignExtra {
   fetchedAt: string;
   calls: CampaignCall[];
   actions: Action[];
+  /** Quell-Läufe für Kosten je Lead und Budget (#233); nur die Kostenfelder. null = nicht lesbar (Lesefehler). */
+  runs: CostRun[] | null;
   truncated: string[];
 }
 
@@ -254,6 +271,9 @@ export interface SourceRun {
   error: string;
   test: boolean;
 }
+
+/** Quell-Lauf, soweit die Kosten ihn brauchen (#233). */
+export type CostRun = Pick<SourceRun, 'id' | 'provider' | 'started' | 'costUsd' | 'creditsUsed' | 'campaign' | 'test'>;
 
 /** Lead-Regel, soweit sie den Abruf steuert (Scraping-Felder). */
 export interface LeadRule {
@@ -319,6 +339,13 @@ export interface CampaignRow extends MoneyStats {
   /** Anrufe heute über alle Daten: so zählt der Dispatcher gegen das Tageslimit. */
   callsTodayAll: number;
   actions: (Omit<Action, 'campaign'> & { validToday: boolean })[];
+  /** Kosten je Anruf und je Lead über die ganze Laufzeit, im gewählten Filter (#233). */
+  costs: CampaignCosts;
+}
+
+export interface CampaignCosts {
+  calls: CallCosts;
+  leads: LeadCosts;
 }
 
 /** Kopf jeder Seiten-Antwort. */
@@ -336,7 +363,11 @@ export interface CampaignsPage extends PageBase {
   today: string;
   campaigns: CampaignRow[];
   /** Datensätze ohne Kampagne. */
-  unassigned: MoneyStats & { leads: number; calls: CallStats; callsToday: number };
+  unassigned: MoneyStats & { leads: number; calls: CallStats; callsToday: number; costs: CampaignCosts };
+  /** Monatsbudget je Anbieter, über alle Daten (#233). */
+  budget: Budget;
+  /** false = Quell-Läufe für die Kosten nicht lesbar; Lead-Kosten fehlen dann, statt „keine Läufe“ zu zeigen. */
+  costRunsReadable: boolean;
 }
 
 export interface LeadItem {
@@ -422,4 +453,74 @@ export interface AlertsPage extends PageBase {
   items: Omit<ErrorRow, 'test'>[];
   resolvedCount: number;
   resolved: Omit<ErrorRow, 'test'>[];
+}
+
+// ---- Seite Berufsgruppen (#284, ADR-0031): nur Anzeige ----
+
+/** Status eines Vorschlags wie in Airtable (Suchbegriff-Vorschläge.Status). */
+export type ProposalStatus = 'vorgeschlagen' | 'angenommen' | 'abgelehnt' | 'verfallen' | 'umgesetzt';
+
+/** Ein Vorschlag zu den Suchbegriffen einer Lead-Regel. Ohne „Entschieden von“ und ohne „Notiz“. */
+export interface Proposal {
+  id: string;
+  term: string;
+  /** aufnehmen | streichen; leer, wenn in Airtable nichts gewählt ist. */
+  kind: string;
+  rule: string | null;
+  group: string;
+  reason: string;
+  metrics: string;
+  dataDate: string | null;
+  status: string;
+  expires: string | null;
+  decidedAt: string | null;
+  implementedAt: string | null;
+}
+
+export interface JobReport {
+  id: string;
+  name: string;
+  createdAt: string | null;
+  dataDate: string | null;
+  /** Indeed hatte beim Lauf keinen neueren Stand als im Vormonat. */
+  stale: boolean;
+  summary: string;
+  credits: number | null;
+}
+
+/** Lead-Regel mit ihren Suchbegriffen (ein Begriff je Zeile; leer = Liste aus dem Quelltext). */
+export interface RuleTerms {
+  id: string;
+  name: string;
+  campaign: string | null;
+  terms: string[];
+}
+
+export interface JobGroupsExtra {
+  fetchedAt: string;
+  reports: JobReport[];
+  proposals: Proposal[];
+  rules: RuleTerms[];
+  truncated: string[];
+}
+
+export interface ProposalRow extends Omit<Proposal, 'rule'> {
+  ruleName: string;
+  campaignName: string;
+}
+
+export interface JobGroupsPage extends PageBase {
+  page: 'jobgroups';
+  today: string;
+  /** Der neueste Bericht; null, solange keiner angelegt ist. */
+  report: JobReport | null;
+  reportCount: number;
+  counts: Record<ProposalStatus, number> & { other: number };
+  /** Offene Vorschläge, die am frühesten verfallen, zuerst. expired: „Verfällt am“ liegt vor heute. */
+  open: (ProposalRow & { expired: boolean })[];
+  openCount: number;
+  /** Entschiedene, verfallene und umgesetzte Vorschläge, neueste zuerst. */
+  history: ProposalRow[];
+  historyCount: number;
+  rules: { id: string; name: string; campaignName: string; terms: string[]; termCount: number; fromRepo: boolean }[];
 }

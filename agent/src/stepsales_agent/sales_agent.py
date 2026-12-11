@@ -49,6 +49,8 @@ class CallState:
     outcome: str | None = None
     offer_ids: list[str] = field(default_factory=list)
     tool_failures: int = 0
+    # nur Inbound: geprüfte Kampagnen-ID nach der Zuordnung (Session Tag am Ende, #327)
+    campaign_id: str | None = None
 
 
 class SalesAgent(Agent):

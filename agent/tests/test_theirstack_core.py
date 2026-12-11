@@ -501,3 +501,326 @@ def test_request_bodies_share_no_array_with_each_other_or_the_pot() -> None:
         " pot.filters.job_title_or.length]; })()"
     )
     assert out == [2, 1, 1, 2]
+
+
+# ---------- Start, Zeitplan und Kostendeckel (#217) ----------
+
+
+def cfg(**values: Any) -> list[dict[str, Any]]:
+    return [{"Schlüssel": k, "Wert": v} for k, v in values.items()]
+
+
+def test_config_keeps_only_known_keys_and_a_double_key_is_unclear() -> None:
+    rows = cfg(scraping_enabled="true", dial_enabled="true") + cfg(scraping_schreiben="true")
+    rows += cfg(scraping_schreiben="false")
+    out = call(f"theirStackConfig({js(rows)})")
+    assert out["scraping_enabled"] == "true" and out["scraping_schreiben"] is None
+    assert "dial_enabled" not in out and out["theirstack_usd_je_credit"] is None
+
+
+@pytest.mark.parametrize(
+    ("trigger", "values", "hour", "go", "reason"),
+    [
+        ("manuell", {}, 3, True, ""),
+        ("webhook", {}, 3, False, "scraping_enabled_aus"),
+        ("webhook", {"scraping_enabled": "TRUE"}, 3, True, ""),
+        ("zeitplan", {"scraping_enabled": "true"}, 6, False, "zeitplan_stunde_fehlt"),
+        (
+            "zeitplan",
+            {"scraping_enabled": "true", "scraping_zeitplan_stunde": "24"},
+            6,
+            False,
+            "zeitplan_stunde_fehlt",
+        ),
+        (
+            "zeitplan",
+            {"scraping_enabled": "true", "scraping_zeitplan_stunde": "6"},
+            7,
+            False,
+            "nicht_faellig",
+        ),
+        ("zeitplan", {"scraping_enabled": "true", "scraping_zeitplan_stunde": "06"}, 6, True, ""),
+        ("sonstwas", {"scraping_enabled": "true"}, 6, False, "trigger_unbekannt"),
+    ],
+)
+def test_start_is_fail_closed_for_webhook_and_schedule(
+    trigger: str, values: dict[str, str], hour: int, go: bool, reason: str
+) -> None:
+    c = call(f"theirStackConfig({js(cfg(**values))})")
+    out = call(f"theirStackStart({js(c)}, {js(trigger)}, {js({'hour': hour, 'weekday': 1})}, true)")
+    assert (out["go"], out["reason"]) == (go, reason)
+
+
+def test_manual_start_keeps_its_own_switch_and_automatic_needs_scraping_schreiben() -> None:
+    c = call(f"theirStackConfig({js(cfg(scraping_enabled='true', scraping_schreiben='true'))})")
+    assert call(f"theirStackStart({js(c)}, 'manuell', null, false)")["nur_zaehlen"] is False
+    assert call(f"theirStackStart({js(c)}, 'manuell', null, true)")["nur_zaehlen"] is True
+    assert call(f"theirStackStart({js(c)}, 'webhook', null, true)")["nur_zaehlen"] is False
+    c2 = call(f"theirStackConfig({js(cfg(scraping_enabled='true'))})")
+    assert call(f"theirStackStart({js(c2)}, 'webhook', null, false)")["nur_zaehlen"] is True
+
+
+@pytest.mark.parametrize(
+    ("value", "usd"),
+    [("0,012", 0.012), ("0.5", 0.5), ("0", None), ("-1", None), ("abc", None), ("", None)],
+)
+def test_price_per_credit_is_a_positive_number_or_nothing(value: str, usd: Any) -> None:
+    c = call(f"theirStackConfig({js(cfg(theirstack_usd_je_credit=value))})")
+    assert call(f"theirStackStart({js(c)}, 'manuell', null, true)")["usd_per_credit"] == usd
+
+
+def test_run_id_maps_to_campaign_and_age_window() -> None:
+    # Läufe von vor #217 tragen keine Regel-ID; seitdem steht sie am Ende.
+    old = call("theirStackRunRule('indeed:ts-20261210-162514-K2_TEST-60-90')")
+    assert old == {"key": "K2_TEST|60-90|indeed", "rule_id": None}
+    new = call("theirStackRunRule('indeed:ts-20261211-060500-K2_TEST-60-90-recABCDEFGHIJ1234')")
+    assert new == {"key": "K2_TEST|60-90|indeed", "rule_id": "recABCDEFGHIJ1234"}
+    assert call("theirStackRunRule('stepstone:n8n-1234')") is None
+
+
+def test_month_spend_follows_the_rule_when_its_window_or_fundorte_change() -> None:
+    month = {"Kostendeckel USD je Monat": 1.0}
+    r = rule(id="recABCDEFGHIJ1234", **month)  # heute: letzte 7 Tage
+    runs = [
+        # derselbe Monat, als die Regel noch „letzte 14 Tage“ und nur StepStone hatte
+        {
+            "Lauf-ID": "stepstone:ts-20261201-060500-K1_TEST-0-14-recABCDEFGHIJ1234",
+            "Credits verbraucht": 98,
+        },
+    ]
+    out = caps([r], runs, usd_per_credit=0.01)
+    assert out["pots"] == [] and out["errors"][0]["error"] == "monatsdeckel_erreicht"
+
+
+def caps(
+    rules: list[dict[str, Any]],
+    runs: list[dict[str, Any]] | None = None,
+    campaigns: list[dict[str, Any]] | None = None,
+    **start: Any,
+) -> dict[str, Any]:
+    camps = CAMPAIGNS if campaigns is None else campaigns
+    pots = call(
+        f"theirStackPots({js(rules)}, {js(camps)}, {{ terms: {js(TERMS)}, search: {js(SEARCH)} }})"
+    )["pots"]
+    s = {
+        "trigger": "manuell",
+        "usd_per_credit": None,
+        "weekday": None,
+        "regel_ids": [],
+        "clock": {"hour": 6, "weekday": 1},
+    }
+    s.update(start)
+    return call(f"theirStackCaps({js(pots)}, {js(rules)}, {js(camps)}, {js(runs or [])}, {js(s)})")
+
+
+def test_manual_start_without_caps_keeps_the_rule_limit() -> None:
+    out = caps([rule()])
+    assert len(out["pots"]) == 3 and {p["rule_limit"] for p in out["pots"]} == {134}
+    assert out["errors"] == []
+
+
+def test_cap_without_price_stops_the_rule() -> None:
+    out = caps([rule(**{"Kostendeckel USD je Lauf": 1.0})])
+    assert out["pots"] == [] and out["errors"][0]["error"] == "usd_je_credit_fehlt"
+
+
+def test_run_cap_and_month_left_lower_the_limit_with_one_credit_per_count() -> None:
+    r = rule(**{"Kostendeckel USD je Lauf": 1.0, "Kostendeckel USD je Monat": 2.0})
+    out = caps([r], usd_per_credit=0.01)
+    assert {p["rule_limit"] for p in out["pots"]} == {
+        97
+    }  # 100 Credits je Lauf, 3 für die Zählungen
+    runs = [
+        {"Lauf-ID": "indeed:ts-20261201-060500-K1_TEST-0-7", "Credits verbraucht": 120},
+        {"Lauf-ID": "stepstone:ts-20261202-060500-K1_TEST-0-7", "Credits verbraucht": 30},
+        {"Lauf-ID": "indeed:ts-20261202-060500-K2_TEST-0-7", "Credits verbraucht": 99},
+    ]
+    out = caps([r], runs, usd_per_credit=0.01)
+    assert {p["rule_limit"] for p in out["pots"]} == {47}  # 200 − 150 − 3
+    assert out["pots"][0]["month_left_credits"] == 50
+
+
+def test_month_cap_reached_stops_the_rule_before_any_count() -> None:
+    r = rule(**{"Kostendeckel USD je Monat": 1.0})
+    runs = [{"Lauf-ID": "indeed:ts-20261201-060500-K1_TEST-0-7", "Credits verbraucht": 98}]
+    out = caps([r], runs, usd_per_credit=0.01)
+    assert out["pots"] == [] and out["errors"][0]["error"] == "monatsdeckel_erreicht"
+
+
+def test_automatic_start_needs_a_month_cap() -> None:
+    out = caps([rule(Zeitplan="taeglich")], trigger="zeitplan", usd_per_credit=0.01)
+    assert out["pots"] == [] and out["errors"][0]["error"] == "monatsdeckel_fehlt"
+
+
+@pytest.mark.parametrize(
+    ("plan", "weekday", "clock_day", "pots", "outcome"),
+    [
+        ("taeglich", None, 3, 3, None),
+        ("woechentlich", 1, 1, 3, None),
+        ("woechentlich", 1, 2, 0, "nicht_faellig"),
+        ("woechentlich", None, 1, 0, "zeitplan_wochentag_fehlt"),
+        ("manuell", 1, 1, 0, "nicht_im_zeitplan"),
+        (None, 1, 1, 0, "nicht_im_zeitplan"),
+    ],
+)
+def test_schedule_takes_only_the_rules_that_are_due(
+    plan: Any, weekday: Any, clock_day: int, pots: int, outcome: Any
+) -> None:
+    r = rule(Zeitplan=plan, **{"Kostendeckel USD je Monat": 5.0})
+    out = caps(
+        [r],
+        trigger="zeitplan",
+        usd_per_credit=0.01,
+        weekday=weekday,
+        clock={"hour": 6, "weekday": clock_day},
+    )
+    assert len(out["pots"]) == pots
+    found = [e["error"] for e in out["errors"]] + [s["reason"] for s in out["skipped"]]
+    assert found == ([outcome] if outcome else [])
+
+
+def test_webhook_takes_only_the_asked_rules_and_reports_unknown_ones() -> None:
+    month = {"Kostendeckel USD je Monat": 5.0}
+    rules = [rule(**month), k2("recREGEL2", 60, 90) | month]
+    out = caps(rules, trigger="webhook", usd_per_credit=0.01, regel_ids=["recREGEL2", "recFEHLT"])
+    assert {p["rule_id"] for p in out["pots"]} == {"recREGEL2"}
+    assert [e["error"] for e in out["errors"]] == ["regel_nicht_planbar"]
+    assert [s["reason"] for s in out["skipped"]] == ["nicht_angefragt"]
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"), [("Pausiert", "kampagne_pausiert"), ("Beendet", "kampagne_beendet")]
+)
+def test_paused_or_ended_campaign_gives_no_pot(status: str, reason: str) -> None:
+    campaigns = [dict(CAMPAIGNS[0], Status=status), CAMPAIGNS[1]]
+    out = caps([rule()], campaigns=campaigns)
+    assert out["pots"] == [] and out["skipped"][0]["reason"] == reason
+
+
+@pytest.mark.parametrize(
+    ("body", "ok", "ids"),
+    [
+        ({}, True, []),
+        (None, True, []),
+        ({"regel_ids": ["recABCDEFGHIJ1234", "recABCDEFGHIJ1234"]}, True, ["recABCDEFGHIJ1234"]),
+        ({"regel_ids": []}, False, []),
+        ({"regel_ids": ["recKURZ"]}, False, []),
+        ({"regel_ids": ["recABCDEFGHIJ1234"] * 21}, False, []),
+        ({"trigger": "zeitplan"}, False, []),
+        ("text", False, []),
+    ],
+)
+def test_start_request_accepts_only_rule_ids(body: Any, ok: bool, ids: list[str]) -> None:
+    out = call(f"theirStackStartRequest({js(body)})")
+    assert (out["ok"], out["regel_ids"]) == (ok, ids)
+
+
+def test_moving_free_credits_never_exceeds_the_cost_cap_of_a_rule() -> None:
+    # K1 findet nichts; freie Credits gehen an K2 (Empfänger), aber nie über dessen Laufdeckel.
+    cap = {"Kostendeckel USD je Lauf": 0.13}  # 13 Credits, 3 für die Zählungen → 10 zum Lesen
+    rules = [rule(), k2("recREGEL2", 60, 90, limit=10) | cap]
+    out = caps(rules, usd_per_credit=0.01)
+    k2_pots = [p for p in out["pots"] if p["rule_id"] == "recREGEL2"]
+    assert {p["rule_hard_cap"] for p in k2_pots} == {10}
+    counts = {p["key"]: (0 if p["rule_id"] == "recREGEL1" else 500) for p in out["pots"]}
+    res = call(
+        f"theirStackBudget({js(out['pots'])}, {js(counts)}, "
+        f"{{ budget: 268, receivers: {js(RECEIVERS)} }})"
+    )
+    assert sum(p["read"] for p in res["pots"] if p["rule_id"] == "recREGEL2") == 10
+    # Ohne Deckel nimmt K2 die freien Credits auf (Verhalten aus #254).
+    free = call(
+        f"theirStackBudget({js(caps([rule(), k2('recREGEL2', 60, 90, limit=10)])['pots'])}, "
+        f"{js(counts)}, {{ budget: 268, receivers: {js(RECEIVERS)} }})"
+    )
+    assert sum(p["read"] for p in free["pots"] if p["rule_id"] == "recREGEL2") > 10
+
+
+# ---------- Sperre gegen parallele Läufe ----------
+
+LOCK = "Lead-Quellen (TheirStack) · Start · "
+
+
+def winner(rows: list[dict[str, Any]], mine: str) -> dict[str, Any]:
+    return call(f"theirStackLockWinner({js(rows)}, {js(mine)}, '2026-12-10T13:00:00.000Z')")
+
+
+def test_lock_earliest_line_wins_and_ties_go_by_record_id() -> None:
+    a = {"id": "recA", "Kurztext": LOCK + "a", "Zeit": "2026-12-10T12:59:00.000Z"}
+    b = {"id": "recB", "Kurztext": LOCK + "b", "Zeit": "2026-12-10T12:59:30.000Z"}
+    assert winner([b, a], LOCK + "a")["go"] is True
+    assert winner([b, a], LOCK + "b") == {
+        "go": False,
+        "reason": "anderer_lauf_aktiv",
+        "winner": LOCK + "a",
+    }
+    same = dict(b, Zeit=a["Zeit"])
+    assert (
+        winner([same, a], LOCK + "a")["go"] is True and winner([same, a], LOCK + "b")["go"] is False
+    )
+
+
+def test_lock_created_time_of_airtable_beats_the_written_time() -> None:
+    a = {
+        "id": "recA",
+        "Kurztext": LOCK + "a",
+        "Zeit": "2026-12-10T12:59:00.000Z",
+        "createdTime": "2026-12-10T12:59:40.000Z",
+    }
+    b = {
+        "id": "recB",
+        "Kurztext": LOCK + "b",
+        "Zeit": "2026-12-10T12:59:30.000Z",
+        "createdTime": "2026-12-10T12:59:35.000Z",
+    }
+    assert winner([a, b], LOCK + "b")["go"] is True
+
+
+def test_lock_older_than_30_minutes_and_other_lines_do_not_count() -> None:
+    old = {"id": "recA", "Kurztext": LOCK + "a", "Zeit": "2026-12-10T12:29:00.000Z"}
+    other = {
+        "id": "recC",
+        "Kurztext": "Lead-Quellen (TheirStack) · ts-1",
+        "Zeit": "2026-12-10T12:50:00.000Z",
+    }
+    mine = {"id": "recB", "Kurztext": LOCK + "b", "Zeit": "2026-12-10T12:59:30.000Z"}
+    assert winner([old, other, mine], LOCK + "b")["go"] is True
+
+
+def test_lock_without_own_line_does_not_go_on() -> None:
+    a = {"id": "recA", "Kurztext": LOCK + "a", "Zeit": "2026-12-10T12:59:00.000Z"}
+    assert winner([a], LOCK + "b") == {
+        "go": False,
+        "reason": "sperre_nicht_gelesen",
+        "winner": None,
+    }
+    assert winner([], LOCK + "b")["go"] is False
+
+
+def test_month_spend_of_another_rule_with_other_fundorte_does_not_count() -> None:
+    month = {"Kostendeckel USD je Monat": 1.0}
+    indeed = rule(id="recREGEL1", Quellen=["indeed"], **month)
+    stepstone = rule(id="recREGEL3", Regel="TEST K1 StepStone", Quellen=["stepstone"], **month)
+    runs = [{"Lauf-ID": "stepstone:ts-20261201-060500-K1_TEST-0-7", "Credits verbraucht": 99}]
+    out = caps([indeed, stepstone], runs, usd_per_credit=0.01)
+    assert [p["rule_id"] for p in out["pots"]] == ["recREGEL1"]
+    assert out["pots"][0]["rule_limit"] == 99  # 100 − 0 − 1 Zählung
+    assert [(e["rule_id"], e["error"]) for e in out["errors"]] == [
+        ("recREGEL3", "monatsdeckel_erreicht")
+    ]
+
+
+def test_lock_window_uses_zeit_like_the_airtable_filter() -> None:
+    # Zeit im Fenster (wie der Filter in Airtable), createdTime älter: die Zeile zählt trotzdem.
+    other = {
+        "id": "recA",
+        "Kurztext": LOCK + "a",
+        "Zeit": "2026-12-10T12:45:00.000Z",
+        "createdTime": "2026-12-10T12:20:00.000Z",
+    }
+    mine = {"id": "recB", "Kurztext": LOCK + "b", "Zeit": "2026-12-10T12:59:30.000Z"}
+    assert winner([other, mine], LOCK + "b") == {
+        "go": False,
+        "reason": "anderer_lauf_aktiv",
+        "winner": LOCK + "a",
+    }
