@@ -47,9 +47,10 @@ docs/analysis.md     Verifizierung, Lücken, Risiken
 docs/adr/            Architecture Decision Records (NNNN-titel.md)
 docs/agent-pack/     Fachliche Aufgabe
 docs/technik/        Technische Doku für Neue: Überblick, Datenmodell, Workflows, Verträge, Agent, Kampagnen, Betrieb; beschreibt den Quelltext (#236)
+docs/handbuch/       Handbuch für Nutzer: Kampagnen, Voice Control, Alerts und Tagesbericht, Leads und DNC, Fehlerfälle; Bildschirmfotos mit fiktiven Daten (#237)
 docs/kampagnen/      Aufnahme einer neuen Kampagne (Checkliste, Vorlage, Schema; #244) und Plan für die Pakete für AI-Agents (#239)
 docs/lead-intelligence/  Lead-Beschaffung: Entwurf, Datenvertrag, Backlog, TheirStack-Skills (ADR-0015, ADR-0030)
-docs/runbooks/       Betrieb: Kill-Switch, Deploy, Rollback, Incidents, Inbound, Dashboard, Stripe-Test, Kampagnen-Verwaltung, Kampagnen-Betrieb, Backup und Wiederherstellung, n8n-Abgleich, Airtable-API-Verbrauch (Liste: docs/runbooks/README.md)
+docs/runbooks/       Betrieb: Kill-Switch, Deploy, Rollback, Incidents, Inbound, Dashboard, Stripe-Test, Kampagnen-Verwaltung, Kampagnen-Betrieb, Backup und Wiederherstellung, n8n-Abgleich, Airtable-API-Verbrauch, Kosten und Budget (Liste: docs/runbooks/README.md)
 docs/testing/        Tester und Coach: Szenarien, Coach-Runbook, Änderungsregeln, Testläufe (ADR-0022)
 .github/             Issue-/PR-Templates, CODEOWNERS, CI-Workflows
 .claude/             settings.json (Freigaben, §4), skills/ (fünf Skills), plugin-src/ (Bauskript für das Claude-Plugin, #240)

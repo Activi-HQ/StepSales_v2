@@ -69,6 +69,8 @@ eligible = has_phone_from_ad AND size_ok_or_unknown AND no_exclusion_flag
 ```
 `needs_review` instead of `eligible` (a human decides): company match unclear, legal form AG/SE/KGaA without size, or the ad text itself states more than 249 employees (`size_in_ad_text_above_max`, #279; a text pattern, so never a block).
 
+A human resolves `needs_review` (#288, ADR-0029 points 4 to 7): `Leads.Prüfung Entscheidung` = `freigegeben` makes the lead `eligible` for the reasons shown at the click (recorded in `Prüfung Gründe`); a reason that comes later sends it back to review. `abgelehnt` keeps it `blocked` (`review_rejected`). An approval never lifts a block.
+
 Stored: `eligibility_status` (`eligible` / `blocked` / `needs_review`), `eligibility_reasons[]`, `legal_basis` (`uwg7_b2b_presumed_consent_job_ad`), `checked_at`, `rule_version`. Score never overrides eligibility.
 
 ## 5. Score (prioritization only)

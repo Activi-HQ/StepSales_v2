@@ -24,6 +24,7 @@ Drei Angaben halten das zusammen:
 | [`TESTER-AGENTS.md`](TESTER-AGENTS.md) | Anweisung für das Tester-Projekt (dort als `AGENTS.md` ablegen) |
 | [`TESTER-PROJEKTANWEISUNG.md`](TESTER-PROJEKTANWEISUNG.md) | Projektanweisung für Codex bzw. ChatGPT |
 | [`COACH.md`](COACH.md) | Coach-Runbook und Bewertungsmatrix |
+| [`EVALS.md`](EVALS.md) | Katalog der Evals in LiveKit (Vorprüfung für den Coach, #328): „Pflichtregeln v1“, Fragen, Kosten, Stand der Eichung |
 | [`CHANGE-RULES.md`](CHANGE-RULES.md) | Regeln bei jeder Änderung an Prompt oder Agent-Einstellungen |
 | [`CHANGELOG.md`](CHANGELOG.md) | Änderungsliste zu Prompt und Agent-Einstellungen |
 | [`TESTLAUF-VORLAGE.md`](TESTLAUF-VORLAGE.md) | Vorlage für Laufdatei und Pull-Request-Text |

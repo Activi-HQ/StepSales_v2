@@ -1,0 +1,200 @@
+# 01 Kampagnen
+
+- **Stand:** 2026-12-10, `main` `e632554`.
+- **Belege:** [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md) (wo man klickt), [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md) (was danach passiert), [`airtable/schema.md`](../../airtable/schema.md) (Abschnitt „Kampagnen“), [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts) (Prüfungen beim Wählen). Technik dazu: [06 Kampagnen](../technik/06-kampagnen.md).
+
+> **Wichtig:** Pflegen geht schon. **Wirkung auf das Wählen erst nach #281.** Bis dahin kennt der Dispatcher in n8n keine Kampagnen, und es gibt keine Anrufe an echte Nummern. Jeder Schritt mit dem Zeichen ⏳ wirkt erst nach #281.
+
+Gearbeitet wird im Airtable-Interface **„Kampagnen-Verwaltung“** der Base StepSales. Es hat fünf Seiten: Kampagnen, Leitfäden, Lead-Regeln, Aktionen, Leads ([`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md), „Seiten“). Das Interface prüft Eingaben nicht selbst; die Regeln unten bitte von Hand einhalten.
+
+## Überblick: Lebenslauf einer Kampagne
+
+```
+Entwurf ──► Test ──► Aktiv ◄──► Pausiert
+                        │
+                        └──► Beendet
+```
+
+| Status | Was passiert |
+| --- | --- |
+| `Entwurf` | nichts. Kein Workflow liest die Kampagne |
+| `Test` | ⏳ nur Leads mit Häkchen `Testdaten` werden gewählt |
+| `Aktiv` | ⏳ die Leads der Kampagne werden gewählt, wenn alle Bedingungen stimmen (Schritt 4) |
+| `Pausiert`, `Beendet` | ⏳ keine neuen Anrufe. Für das System sind beide gleich; der Unterschied ist nur eine Auskunft für Menschen |
+
+Ein Status ändert sich **nie von selbst**, auch nicht nach dem Enddatum. Quelle: [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 1.2.
+
+## 1. Kampagne vorbereiten
+
+Vor dem Anlegen alle Angaben sammeln. Dafür gibt es die Checkliste [`docs/kampagnen/AUFNAHME.md`](../kampagnen/AUFNAHME.md) mit zwölf Fragegruppen. Einfacher geht es mit dem Skill **„stepsales-neue-kampagne“** in Claude: Er fragt alles ab und erzeugt eine Datei mit den Antworten und den offenen Punkten ([`docs/kampagnen/README.md`](../kampagnen/README.md)).
+
+- Der Skill legt nichts in Airtable an. Den Import der Datei gibt es noch nicht (#245). Angelegt wird von Hand, wie unten.
+- Preise, Rabatte, Rechtsgrundlage und Wortlaut des Leitfadens kommen nur von Denis. Fehlt etwas, bleibt die Kampagne `Entwurf`.
+
+## 2. Kampagne anlegen
+
+1. Interface „Kampagnen-Verwaltung“ → Seite **Kampagnen**.
+2. In der Spalte **„Entwurf“** auf **„+“**.
+3. Ausfüllen:
+
+| Feld | Pflicht | Was eintragen |
+| --- | --- | --- |
+| Kampagne | ja | Name, höchstens 120 Zeichen |
+| Kampagnen-ID | ja | nur Großbuchstaben, Ziffern und `_`, 3 bis 40 Zeichen, z. B. `K3_FRUEHJAHR`. Wird nie mehr geändert |
+| Produkt | ja | was verkauft wird, zwei Sätze, höchstens 600 Zeichen, **ohne Preise** |
+| Ziel | empfohlen | ein Satz, höchstens 600 Zeichen |
+| Start | ja | erster Tag, an dem gewählt werden darf |
+| Ende | nein | letzter Tag; leer = offen. Nicht vor dem Start |
+| Rechtsgrundlage | ja | Auswahl; ohne sie wird nie gewählt. Ein neuer Wert braucht eine Entscheidung von Denis |
+| Priorität | empfohlen | 1 = zuerst. Entscheidet, in welche Kampagne ein Lead kommt, der zu mehreren passt |
+| Anteil Leitungen % | nein | 0 bis 100. Leer = keine eigene Grenze, `0` = keine Leitung |
+| Tageslimit Anrufe | nein | Höchstzahl Wählversuche je Tag. Leer = keine Grenze, `0` = kein Anruf |
+| Inbound-Bezug, Inbound-Hinweise | nein | worauf sich die Agentin bei einem Rückruf des Kunden bezieht |
+| Verantwortlich, Notiz | nein | frei |
+
+4. Danach auf den Seiten **Leitfäden** und **Lead-Regeln** je einen Datensatz anlegen und mit der Kampagne verknüpfen (Schritt 6 und 8).
+
+**Ergebnis:** Die Karte steht in der Spalte „Entwurf“, das Feld `Läuft gerade` zeigt „nein“. Es passiert nichts.
+
+**Achtung:** Eine Lead-Regel mit `Aktiv` und `Scraping aktiv` wird beim Abruf von Anzeigen auch für eine Kampagne im `Entwurf` verwendet. Beim Anlegen `Scraping aktiv` aus lassen, bis der Abruf gewollt ist ([`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), 3.1).
+
+## 3. Kampagne testen ⏳
+
+Der Test braucht echte Technik und deshalb Freigaben. Wer was darf: [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 3.
+
+1. Karte in die Spalte **„Test“** ziehen.
+2. Leitfaden der Kampagne auf `Status` = `Test` oder `Aktiv`.
+3. Einen Test-Lead vorbereiten: `Testdaten` = an, `Kampagne` verknüpft, `Wählbar` = an, interne Testnummer.
+4. `Config.test_mode` bleibt `true`. Dann kommen nur Test-Leads dran.
+5. Technik (Dispatcher in n8n, Agent mit Telefon) und das Einschalten des Wählbetriebs nur nach „bestätige“ von Denis. Danach Wählbetrieb wieder aus.
+
+**Ergebnis:** In der Tabelle `Anrufe` steht eine neue Zeile mit dieser Kampagne und der Version des Leitfadens unter `Prompt-Version`. In Voice Control steht die Kampagne als „Läuft im Test“.
+
+Der Web-Test im Browser nimmt **nicht** den Leitfaden aus Airtable, sondern einen Entwurf im Code ([`deploy.md`](../runbooks/deploy.md), „Deploy mit Kampagnen“).
+
+## 4. Kampagne starten ⏳
+
+**Braucht „bestätige“ von Denis:** Danach gehen echte Anrufe raus.
+
+Vorher prüfen ([`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), 3.3):
+
+- [ ] Tests aus Schritt 3 gelaufen und in [`docs/testing/CHANGELOG.md`](../testing/CHANGELOG.md) eingetragen.
+- [ ] Mindestens ein Leitfaden der Kampagne mit `Status` = `Aktiv` (ein Leitfaden im `Test` zählt für echte Leads nicht).
+- [ ] `Start` erreicht, `Rechtsgrundlage`, `Produkt`, `Kampagnen-ID` gesetzt.
+- [ ] Die Leads haben die Kampagne. Das macht der n8n-Lauf „Leads aus Firmen“; er wird von Hand gestartet und braucht ein eigenes „bestätige“.
+- [ ] Kill-Switch, Testbetrieb, Anrufzeiten sind gewollt offen ([`kill-switch.md`](../runbooks/kill-switch.md)).
+
+Dann die Karte in die Spalte **„Aktiv“** ziehen.
+
+**Ergebnis:** Nach dem nächsten Dispatcher-Lauf in der Anrufzeit stehen in `Anrufe` neue Zeilen mit dieser Kampagne. In Voice Control (Seite Kampagnen) steht „Läuft“.
+
+**Kommt kein Anruf?** Der Reihe nach prüfen: Status, Start und Ende, Rechtsgrundlage, gültiger aktiver Leitfaden, Tageslimit und Anteil Leitungen nicht erreicht, Leads mit Kampagne und `Wählbar` = an, Kill-Switch. Ein Leitfaden mit ungültigem Feld wird **still übergangen**; eine Meldung gibt es dafür heute nicht (#223 bringt sie, nur Quelltext). Siehe [05 Fehlerfälle](05-fehlerfaelle.md).
+
+## 5. Pausieren, fortsetzen, beenden ⏳
+
+| Was | Wo | Wirkung |
+| --- | --- | --- |
+| Pausieren | Interface: Karte nach „Pausiert“ ziehen. Oder Voice Control, Karte „Steuerung“, Knopf **„Pausieren“** (Kapitel [02](02-voice-control.md)) | ab dem nächsten Dispatcher-Lauf keine neuen Anrufe dieser Kampagne |
+| Fortsetzen | Karte nach „Aktiv“, oder Knopf **„Fortsetzen“** | wie Starten; braucht „bestätige“ |
+| Beenden | Karte nach „Beendet“, oder `Ende` setzen | wie Pausieren |
+
+Was beim Pausieren und Beenden **weiterläuft** ([`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), 1.3):
+
+- laufende Gespräche;
+- Follow-up-Mails zu verschickten Angeboten;
+- Rabatte aus Aktionen der Kampagne, auch bei Rückrufen;
+- der Abruf von Anzeigen für ihre Lead-Regeln.
+
+Vereinbarte Rückrufe und Zweittermine der Kampagne werden während der Pause **nicht** gewählt. Ein Zweittermin wird 45 Minuten nach Beginn auf `rescheduled` gesetzt und der Lead gesperrt (`Wählbar` = aus, Fehlernotiz). Vor dem Pausieren deshalb offene Rückrufe und Zweittermine ansehen; nach dem Fortsetzen gesperrte Leads prüfen ([04](04-leads-rueckrufe-dnc.md)).
+
+Beim **Beenden** zusätzlich von Hand, weil es kein Workflow tut:
+
+1. `Status` auf `Beendet`, auch wenn `Ende` schon vorbei ist.
+2. Aktionen der Kampagne: `Aktiv` aus.
+3. Lead-Regeln der Kampagne: `Scraping aktiv` aus.
+4. Offene Rückrufe und Zweittermine klären.
+
+Was mit Leads, Angeboten und Follow-ups einer beendeten Kampagne geschehen soll, ist **nicht entschieden** ([`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 5, Fragen 2 bis 6).
+
+## 6. Leitfaden pflegen ⏳
+
+Den Wortlaut bestimmt und gibt **Denis** frei. Eine Änderung am Leitfaden gilt als Änderung am Prompt: Test nach [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md) und Eintrag in [`docs/testing/CHANGELOG.md`](../testing/CHANGELOG.md).
+
+**Neuen Leitfaden anlegen:** Seite **Leitfäden** → „+“.
+
+| Feld | Regel, sonst wird der Leitfaden still übergangen |
+| --- | --- |
+| Leitfaden (Name) | Pflicht, höchstens 120 Zeichen |
+| Kampagne | genau eine |
+| Einsatz | `standard` gilt, wenn kein anderer passt. Ohne Leitfaden für `standard` werden Leads, für deren Einsatz es keinen eigenen Leitfaden gibt, nicht gewählt |
+| Ziel, Einstieg, Positionierung | Pflicht, je höchstens 600 Zeichen |
+| Fragen, Verboten | je Zeile ein Eintrag, höchstens 8 Zeilen, je Zeile höchstens 300 Zeichen |
+| Einwände | wie Fragen; jede Zeile `Einwand => Antwort` |
+| Rabatt-Modus | leer oder `nie_als_einstieg`. Der andere Wert ist noch nicht freigegeben (#229) |
+| Version | Pflicht, nur Buchstaben, Ziffern, `.`, `_`, `-`, z. B. `2026-12-10.1` |
+| Status | `Entwurf`, `Test`, `Aktiv`, `Archiv`. Nur `Aktiv` geht an echte Kunden |
+| Freigegeben am, Freigegeben von | nach der Freigabe durch Denis |
+
+Belege: `dispatcher.ts`, `guideOk` und `pickGuide`; Einzelheiten [06 Kampagnen](../technik/06-kampagnen.md), Abschnitt 3.
+
+**Leitfaden ändern: nie den aktiven überschreiben.** Jede Änderung an einem aktiven Leitfaden geht ohne Test an echte Kunden. So geht es richtig ([`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), 3.8):
+
+1. Neuen Datensatz anlegen: gleiche Kampagne, gleicher Einsatz, **höhere Version**, Status `Test`.
+2. Testen wie in Schritt 3. Test-Leads bekommen die neue Fassung, echte Leads weiter die alte.
+3. Nach Freigabe durch Denis: neuen Leitfaden auf `Aktiv` und Freigabe-Felder füllen, den alten auf `Archiv`.
+
+**Ergebnis:** In `Anrufe` zeigt `Prompt-Version` bei neuen Anrufen die neue Version. Zeigt sie weiter die alte, ist die neue ungültig (Tabelle oben prüfen).
+
+Ein laufendes Gespräch behält immer den Leitfaden, mit dem es begonnen hat.
+
+## 7. Aktion (Rabatt) pflegen ⏳
+
+> **Offen (#229):** Höhe und Regeln des Rabatts sind nicht entschieden. Bis dahin: höchstens **10 %**. Eine Aktion über dem Deckel wird **still verworfen**. Prozent und Zeitraum kommen von Denis.
+
+**Anlegen:** Seite **Aktionen** (Kalender) → Tag anklicken oder „+“.
+
+| Feld | Was eintragen |
+| --- | --- |
+| Aktion | Name, z. B. „Weihnachtsaktion“ |
+| Kampagne | genau eine |
+| Aktiv | an |
+| Prozent | ganze Zahl, `10` = 10 %. Größer als 0, nicht über dem Deckel |
+| Art | `verhandlungsrabatt_bis` (Obergrenze für die Verhandlung) oder `fester_aktionsrabatt` (gilt für jedes Angebot im Zeitraum) |
+| Gültig von, Gültig bis | Zeitraum; Ende nicht vor Anfang. Ein Angebot gilt höchstens bis „Gültig bis“ |
+| Gilt für | `kampagne`, `portal`, `kanal_art`, `kanal` oder `angebot`; dazu das passende Feld (`Portal`, `Kanal-Art`, `Kanäle`, `Pakete`) |
+| Info für die Agentin | was die Agentin sagen darf, **ohne Preise**, höchstens 600 Zeichen |
+| Priorität | 1 = zuerst, bei mehreren Aktionen gleicher Ebene |
+
+Belege: [`airtable/schema.md`](../../airtable/schema.md), Tabelle `Aktionen`; [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), 3.7.
+
+**Ergebnis:** Das nächste Angebot mit Rabatt für einen Lead dieser Kampagne trägt die Aktion; der Rabattgrund beginnt mit „Aktion“. In Voice Control (Seite Kampagnen) steht die Aktion mit „gilt heute“.
+
+**Beenden:** `Aktiv` aus. Wirkt ab dem nächsten Angebot, auch in laufenden Gesprächen. Schon verschickte Angebote bleiben.
+
+## 8. Lead-Regeln und Scraping-Limit setzen
+
+Eine Lead-Regel bestimmt, welche Firmen in die Kampagne kommen und wie Anzeigen gesucht werden. Seite **Lead-Regeln** → „+“ oder bestehende Regel öffnen.
+
+| Feld | Bedeutung | Wirkt heute? |
+| --- | --- | --- |
+| Regel, Kampagne | Name, genau eine Kampagne | – |
+| Aktiv | nur aktive Regeln zählen | ja (TheirStack-Abruf) |
+| Lieferant | `theirstack` oder `apify`; leer = `apify`. Der TheirStack-Abruf nimmt nur Regeln mit `theirstack` | ja (TheirStack-Abruf) |
+| Quellen | `indeed`, `stepstone`, `stellenanzeigen` | ja (TheirStack-Abruf) |
+| Suchbegriffe | ein Begriff je Zeile | ja (TheirStack-Abruf) |
+| Anzeige Alter von / bis Tage | Alter der Anzeige. Wer „von“ setzt, setzt auch „bis“ (#216) | ja, bei der Zuordnung neuer Leads zur Kampagne (Lauf „Leads aus Firmen“, von Hand) |
+| Firmengröße von / bis, Max Anzeigen je Firma, Zusätzliche Ausschlüsse | Filter für Firmen | ja, wie die Zeile darüber |
+| **Scraping aktiv** | aus = für diese Regel wird nichts abgerufen | ja |
+| **Limit Anzeigen je Lauf** | Obergrenze je Abruf | ja (TheirStack-Abruf) |
+| Kostendeckel USD je Lauf / je Monat | Kostendeckel | **nein**, liest heute kein Workflow (#233) |
+| Zeitplan | `manuell`, `taeglich`, `woechentlich` | **nein**: Abgerufen wird heute nur von Hand |
+
+Belege: [`airtable/schema.md`](../../airtable/schema.md), Tabelle `Lead-Regeln`; [`theirstack-core.js`](../../n8n/workflows/src/lib/theirstack-core.js) liest `Aktiv`, `Scraping aktiv`, `Lieferant`, `Limit Anzeigen je Lauf`, `Suchbegriffe` und `Quellen`; [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Töpfe und Budget für den TheirStack-Abruf“; Zuordnung: dort „Kampagne am Lead“, Nachtrag 15:37 Uhr (in n8n seit 2026-12-10, nur für Kampagnen im Status `Aktiv` oder `Test`). Was für alle Kampagnen gleich bleibt (Sperrliste, DNC, harte Ausschlüsse): `schema.md`, Einleitung zu `Lead-Regeln`.
+
+**„Scraping aktiv“ startet nichts.** Der Abruf bei TheirStack läuft nur von Hand in n8n, zuerst im Modus „nur zählen“, und kostet Credits. Starten nur nach „bestätige“. Ein- und ausschalten geht auch in Voice Control (Kapitel [02](02-voice-control.md)).
+
+Neue Vorschläge für Suchbegriffe annehmen: [`suchbegriffe-vorschlaege.md`](../runbooks/suchbegriffe-vorschlaege.md) (Workflow noch nicht in n8n).
+
+## Notfall
+
+Falscher Leitfaden oder falscher Rabatt ist live: [03 Alerts und Tagesbericht](03-alerts-und-tagesbericht.md), „Not-Stopp“, und [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 4.

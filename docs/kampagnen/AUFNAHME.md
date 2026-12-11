@@ -7,7 +7,7 @@
 
 1. Fragen unten beantworten, am einfachsten mit dem Skill `stepsales-neue-kampagne` (`.claude/skills/`). Er fragt Gruppe für Gruppe.
 2. Ergebnis ist eine Datei nach [`kampagne.vorlage.json`](kampagne.vorlage.json), geprüft gegen [`kampagne.schema.json`](kampagne.schema.json).
-3. Der Import (#245) legt daraus Kampagne, Leitfäden, Lead-Regel und Aktionen in Airtable an. **Den Import gibt es noch nicht.** Bis dahin ist die Datei die Vorlage für das Anlegen von Hand.
+3. Der Import (#245) legt daraus Kampagne, Leitfäden, Lead-Regel und Aktionen in Airtable an. **Den Import gibt es als Quelltext; in n8n ist er nicht angelegt** (Stand 2026-12-10, [`README.md`](README.md), Abschnitt „Der Import“). Bis dahin ist die Datei die Vorlage für das Anlegen von Hand.
 
 Der Import legt immer nur einen **Entwurf** an. Er startet kein Scraping und keinen Anruf. Auf „Test“ und „Aktiv“ stellt ein Mensch um, nach den Regeln in `docs/testing/CHANGE-RULES.md`.
 
