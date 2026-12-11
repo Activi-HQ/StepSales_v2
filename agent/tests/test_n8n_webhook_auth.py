@@ -554,3 +554,12 @@ def test_theirstack_signature_log_is_written_at_most_once_per_hour() -> None:
     )
     nodes = {"TheirStack webhook": [{"headers": {"x-theirstack-signature-256": "sha256=00"}}]}
     assert first_json(run_node(runner, nodes=nodes))["counts"] == [1, 0, 1]
+
+
+def test_theirstack_unreadable_body_is_not_stored() -> None:
+    """Graphify, PR #349: passt die Signatur, ist der Rohtext aber leer oder nicht lesbar,
+    wird nichts gespeichert (sonst gälte jede Wiederholung als Dublette)."""
+    hex_ = _ts_hmac(TS_DOC_SECRET, "")
+    out = _ts_check({"x-theirstack-signature-256": "sha256=" + hex_}, hex_, "")
+    assert out["valid"] is False and out.get("body_unreadable") is True
+    assert "event_id" not in out and "body" not in out

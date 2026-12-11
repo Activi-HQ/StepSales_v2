@@ -68,6 +68,9 @@ const now = DateTime.now().toUTC().toISO();
 if (!same(got, want)) return [{ json: { valid: false, has_header: !!got, received_at: now } }];
 let text = '';
 try { text = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8'); } catch (e) { text = ''; }
+// Rohtext nicht lesbar oder leer: nichts speichern und ablehnen, damit TheirStack später wiederholt
+// (Graphify, PR #349). Eine echte Zustellung hat immer einen JSON-Body.
+if (!text) return [{ json: { valid: false, has_header: true, body_unreadable: true, received_at: now } }];
 let ev = null;
 try { ev = JSON.parse(text); } catch (e) { ev = null; }
 const obj = ev && typeof ev === 'object' && !Array.isArray(ev) ? ev : {};
