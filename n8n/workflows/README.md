@@ -327,15 +327,15 @@ Neu (`lead-core` `2026-12-11.4`, Eligibility `2026-12-11.1`): Feld `Lead-Regeln.
 - **„Anzeige Alter bis Tage“ leer:** Für die Zuordnung gilt dann weiter die Vorgabe von 30 Tagen, auch wenn „Anrufbar Tage nach Abruf“ gesetzt ist. Die zwei Felder beantworten verschiedene Fragen; eine ältere Anzeige passt nicht zur Regel, und der Lead bleibt ohne Kampagne.
 - „Leads aus Firmen“ liest das Feld im Node „Lead-Regeln lesen“. Die Signale werden jetzt nach der Wahl der Regel berechnet.
 - Die Signale beim Abruf (`lead-quellen.ts`, `lead-quellen-theirstack.ts`) und im Nachtrag sind unverändert; dort gibt es keine Regel. Diese drei Dateien sind nur neu erzeugt.
-- Aufnahme neuer Kampagnen: Frage und Schlüssel `lead_regel.anrufbar_tage_nach_abruf`. Der Import schreibt den Wert noch nicht (`feld_nicht_angelegt`).
+- Aufnahme neuer Kampagnen: Frage und Schlüssel `lead_regel.anrufbar_tage_nach_abruf`. Seit das Feld angelegt ist (2026-12-11), schreibt der Kampagnen-Import den Wert in die Lead-Regel (nur Quelltext; den Import gibt es nicht in n8n).
 - Tests: `agent/tests/test_lead_rules.py`, Abschnitt #215.
 
 **Der Dispatcher prüft das Alter nicht.** Er liest den gespeicherten `Eligibility Status`. Die Frist wirkt nur, wenn „Leads aus Firmen“ läuft; ohne neuen Lauf bleibt ein Lead über die 30 Tage hinaus wählbar. Offen, nicht Teil dieser Änderung.
 
 **Schritte, jeder mit eigenem „bestätige“, in dieser Reihenfolge:**
 
-1. Airtable: Feld `Anrufbar Tage nach Abruf` (Zahl, ganz) in `Lead-Regeln` anlegen, Feld-ID nach `schema.json`. Vor Schritt 3, sonst bricht „Lead-Regeln lesen“ mit einem unbekannten Feld ab.
-2. Airtable, Werte laut Entscheidung: Regel K1 „Anzeige Alter bis Tage“ 7 → 14 und 30 Tage anrufbar; Regel K2 „91 bis 180“ auf „von“ 90 und 30 Tage anrufbar; Regel K2 „60 bis 90“ `Aktiv` und `Scraping aktiv` aus. Die Regeln heißen danach nicht mehr wie ihr Inhalt.
+1. **Erledigt am 2026-12-11, gegen 18:10 Uhr** (Freigabe von Denis im Chat): Feld `Anrufbar Tage nach Abruf` in `Lead-Regeln` angelegt (`fldEW1L1cdkiM36HA`), Feld-ID in `schema.json`.
+2. **Erledigt am 2026-12-11, gegen 18:10 Uhr** (dieselbe Freigabe): Regel K1 „Anzeige Alter bis Tage“ 7 → 14 und 30 Tage anrufbar; Regel K2 „91 bis 180“ auf „von“ 90 und 30 Tage anrufbar; Regel K2 „60 bis 90“ `Aktiv` und `Scraping aktiv` aus. Nach dem Schreiben nachgelesen. Die Regeln heißen nicht mehr wie ihr Inhalt. Der Wert 14 gilt für K1 sofort auch für den TheirStack-Abruf und, solange n8n den alten Stand hat, als Grenze für zu alte Daten.
 3. „Leads aus Firmen“ in n8n auf diesen Stand bringen und mit `main` vergleichen (`docs/runbooks/n8n-abgleich.md`).
 
 Die Startwerte in `config/theirstack.json` (7, 60 bis 90, 91 bis 180) sind nicht geändert; maßgeblich sind die Regeln in Airtable.

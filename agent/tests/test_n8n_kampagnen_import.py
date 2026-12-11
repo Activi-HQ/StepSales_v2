@@ -1418,3 +1418,20 @@ def test_campaign_search_cannot_be_bent_by_the_request() -> None:
     assert "UPPER(TRIM({Kampagnen-ID}))='{{" in node
     assert ".replace(/[^A-Z0-9_]/g, '') || '-' }}'" in node
     assert "executeOnce: true" in node and "limit: 10" in node
+
+
+def test_callable_days_go_into_the_lead_rule() -> None:
+    """#215: Das Feld ist seit 2026-12-11 angelegt. Eine Zahl kommt in die Lead-Regel,
+    eine leere Angabe wird nicht geschrieben und nicht als „nicht übernommen“ gemeldet."""
+    plan = req()["plan"]
+    assert "Anrufbar Tage nach Abruf" not in plan["lead_regel"]
+    assert "lead_regel.anrufbar_tage_nach_abruf" not in {
+        n["pfad"] for n in plan["nicht_uebernommen"]
+    }
+    data = datei()
+    data["lead_regel"]["anrufbar_tage_nach_abruf"] = 30
+    plan = req(data)["plan"]
+    assert plan["lead_regel"]["Anrufbar Tage nach Abruf"] == 30
+    assert "lead_regel.anrufbar_tage_nach_abruf" not in {
+        n["pfad"] for n in plan["nicht_uebernommen"]
+    }
