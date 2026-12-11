@@ -24,6 +24,7 @@ PUBLIC_ENTRIES: dict[str, tuple[str, str, str]] = {
     "livekit-ereignisse.ts": ("webhook", "stepsales-livekit", "jwt_signature"),
     "zahlung.ts": ("webhook", "stepsales-stripe", "event_lookup"),
     "nach-zahlung.ts": ("form", "stepsales-angaben", "link_token"),
+    "lead-quellen-theirstack.ts": ("webhook", "stepsales-scraping-start", "header_secret_own"),
     # #245, nur Quelltext: eigenes Secret, nicht das der Agents.
     "kampagnen-import.ts": ("webhook", "stepsales-kampagnen-import", "header_secret_own"),
     # #258, nur Quelltext: TheirStack kann keinen eigenen Header senden; HMAC über den Rohtext.
@@ -170,6 +171,41 @@ def test_usual_spelling_and_internal_triggers_pass_the_count() -> None:
 def test_public_paths_are_unique() -> None:
     paths = [entry[1] for entry in PUBLIC_ENTRIES.values()]
     assert len(paths) == len(set(paths))
+
+
+# ---------- Header-Secret: Start des TheirStack-Abrufs (#217) ----------
+
+
+def test_scraping_start_requires_its_own_secret_header() -> None:
+    block = _block("lead-quellen-theirstack.ts")
+    assert "httpMethod: 'POST'" in block
+    assert "authentication: 'headerAuth'" in block
+    # Eigenes Secret: wer den Abruf starten darf, darf nicht auch die Agent-Tools aufrufen.
+    assert "httpHeaderAuth: newCredential('StepSales Scraping Secret')" in block
+    assert "multipleMethods" not in block
+
+
+def test_scraping_start_validates_before_any_airtable_or_theirstack_node() -> None:
+    chain = _chain("lead-quellen-theirstack.ts")
+    head = chain[: chain.index(".add(respondAccepted)")]
+    gate = (
+        ".add(hook)\n  .to(checkRequest)\n"
+        "  .to(isValidRequest.onTrue(respondAccepted).onFalse(respond400))\n"
+        "  .add(respondAccepted)\n  .to(settings)\n"
+    )
+    assert gate in chain
+    # Der Webhook hat genau einen Ausgang (die Prüfung), und nur der gültige Zweig führt weiter:
+    # hook, checkRequest, isValidRequest und respondAccepted stehen nirgends sonst in der Kette.
+    wiring = chain[: chain.index(".group(")]
+    for var in ("hook", "checkRequest", "isValidRequest", "respondAccepted", "respond400"):
+        word = re.compile(rf"\b{var}\b")
+        assert len(word.findall(wiring)) == len(word.findall(gate)), var
+    assert ".onFalse(respond400)" in head
+    src = load_src("lead-quellen-theirstack.ts")
+    for name in ("Anfrage prüfen", "Anfrage gültig?", "Antwort 202", "Antwort 400"):
+        assert "credentials:" not in _node(src, name), name
+    # Der Body wählt nur Regeln aus; Schalter und Schreibmodus kommen allein aus Config.
+    assert "theirStackStartRequest(" in _node(src, "Anfrage prüfen")
 
 
 # ---------- Header-Secret: Agent-Tools und Inbound ----------

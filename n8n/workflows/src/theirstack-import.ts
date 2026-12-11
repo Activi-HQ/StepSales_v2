@@ -40,7 +40,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.13';
+const LEAD_CORE_VERSION = '2026-12-10.14';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -434,6 +434,76 @@ function blocklistHit(name, list) {
   });
 }
 
+// ---- #320: ads for trainees of any kind do not lead to a lead (owner decisions 2026-12-10) ----
+// Groups: Ausbildung, Praktikum (20:17), Duales Studium, Werkstudent, Trainee, Abschlussarbeit (20:46).
+// Not covered by decision: Lehrstelle, Lehrling, Umschulung, FSJ, BFD, Volontariat.
+// Recognised by the job title only: the one field every source delivers and Airtable stores
+// (Stellenanzeigen.Titel). The rule: the word must carry the title. The title is cut into parts at
+// ":", "/", "|", ",", ";" and at a dash with spaces; a part counts when it STARTS with one of the
+// words below (after "Duale", "Freie", a year) and does not read as a requirement ("erwünscht",
+// "von Vorteil", "abgeschlossen", …). "mit Praktikum", "eine Ausbildung zum …" do not start with the
+// word, so they do not count. Conservative on purpose: in doubt the ad stays a regular job.
+const TRAINING_AD_LEAD_IN = '(?:(?:duale|betriebliche|freie[rn]?|20\\\\d\\\\d)\\\\s+)*';
+// Any adjectives ("Praxisintegrierte vergütete …") may stand before "Ausbildung zum/zur/als". Words that
+// end like an adjective but turn the part into a requirement or a staff title are left out.
+const TRAINING_AD_ADJECTIVES = '(?:(?!(?:k?eine[rnms]?|ohne|oder|gerne|idealerweise|(?:leiter|ausbilder|trainer|betreuer|manager)(?:in)?)\\\\s)[a-z]+(?:e|er|es|en)\\\\s+)*';
+const TRAINING_AD_TO = '(?:berufs)?ausbildung\\\\s+(?:zum|zur|als)(?![a-z])';
+// A role that looks after trainees ("Azubi-Betreuer", "Trainee Manager"): only checked right after a
+// word for a person. A field of work ("Werkstudent Recruiting", "Trainee Management") is not a role.
+// An offer like "Ausbildung zum …" is never undone by words later in the title.
+const TRAINING_STAFF_AFTER = '(?![-\\\\s]*(?:betreuer|coach|recruiter|koordinator|mentor|beauftragte|verantwortliche|ausbilder|leiter|manager)(?:[rn]|in|innen|en)?(?![a-z]))';
+const TRAINING_AD_HEADS = [
+  // "IHK-Berufsausbildung": a prefix with a hyphen belongs to the word
+  ['ausbildung', TRAINING_AD_LEAD_IN + '(?:[a-z0-9]+-)?(?:berufs)?ausbildung(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['ausbildung', TRAINING_AD_ADJECTIVES + TRAINING_AD_TO],
+  ['ausbildung', TRAINING_AD_LEAD_IN + 'ausbildungs(?:platz|plaetze|stellen?)(?![a-z])'],
+  ['ausbildung', TRAINING_AD_LEAD_IN + '(?:azubis?|auszubildende[rn]?)(?![a-z])' + TRAINING_STAFF_AFTER],
+  // also as the end of a compound: Pflichtpraktikum, Schülerpraktikum; not Praktikumsbetreuer, not "Praktikum Betreuer"
+  ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktik(?:um|a)(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['praktikum', TRAINING_AD_LEAD_IN + '(?:praktikums(?:platz|plaetze|stellen?)|praktikanten(?:stellen?|job|platz))(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktikant(?:en|in|innen)?(?![a-z])' + TRAINING_STAFF_AFTER],
+  // "Duales Studium", "Duales Bachelorstudium", "Dualstudium", "Dualer Student", "Dual Studierende"
+  ['duales_studium', TRAINING_AD_LEAD_IN + '(?:duales\\\\s+[a-z]*studium|dualstudium)(?![a-z])'],
+  ['duales_studium', TRAINING_AD_LEAD_IN + 'duale?[rn]?\\\\s+(?:student(?:en|in|innen)?|studierende[rn]?)(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['werkstudent', TRAINING_AD_LEAD_IN + 'werkstudenten(?:stellen?|job|taetigkeit)(?![a-z])'],
+  ['werkstudent', TRAINING_AD_LEAD_IN + '(?:werkstudent(?:en|in|innen)?|werkstudierende[rn]?|working\\\\s+students?)(?![a-z])' + TRAINING_STAFF_AFTER],
+  // "Trainee", "Traineeprogramm", "Trainee-Programm", "Traineeship"; not "Trainer"
+  ['trainee', TRAINING_AD_LEAD_IN + 'trainee(?:-?programm|stelle|ship)?(?![a-z])' + TRAINING_STAFF_AFTER],
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + '(?:abschluss|diplom)arbeit(?:en)?(?![a-z])'],
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + '(?:bachelor|master)(?:arbeit(?:en)?|and(?:en|in|innen)?|[-\\\\s]?thesis)(?![a-z])'],
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + 'thesis(?![a-z])'],
+  // "Student zur Erstellung einer Abschlussarbeit"
+  ['abschlussarbeit', 'student(?:en|in|innen)?\\\\s+(?:zur|fuer\\\\s+die)\\\\s+(?:erstellung|anfertigung)\\\\s+(?:einer|ihrer|seiner|der)\\\\s+(?:(?:abschluss|diplom|bachelor|master)arbeit|thesis)(?![a-z])'],
+  // advertising lead-in: "Starte deine Ausbildung als …", "Jumpstart in Deine Ausbildung zum …"
+  ['ausbildung', '.*(?<![a-z])(?:deine|ihre|eure|unsere)\\\\s+' + TRAINING_AD_ADJECTIVES + TRAINING_AD_TO],
+  // "Teilnehmer für berufsbegleitende Ausbildung zum …": needs an adjective and no teaching staff before "für"
+  ['ausbildung', '(?!.*(?:ausbild|lehr|dozent|praxisanleit|trainer|referent|leit|koordinat|betreu|paedagog|coach|mentor)[a-z]*\\\\s.*fuer\\\\s).*(?<![a-z])fuer\\\\s+(?!(?:k?eine[rnms]?|die|den|der)\\\\s)[a-z]+(?:e|er|es|en)\\\\s+' + TRAINING_AD_ADJECTIVES + TRAINING_AD_TO],
+].map(([kind, head]) => [kind, new RegExp('^' + head)]);
+// The title part names the word as a requirement or an extra, not as the offer.
+const TRAINING_AD_REQUIREMENT = /erwuenscht|wuenschenswert|von vorteil|vorteilhaft|vorausgesetzt|voraussetzung|erforderlich|notwendig|bevorzugt|abgeschlossen/;
+// "Werkstudent möglich", "Praktikum auch möglich": right after the word it is an extra to a regular job
+// (owner decision 2026-12-10, 20:56). Later in the part ("Praktikum im Marketing mit Übernahme
+// möglich") it describes the offer and changes nothing.
+const TRAINING_AD_OPTIONAL = /^\\s*(?:(?:ist|sind|auch|ebenfalls|gerne)\\s+)*moeglich(?![a-z])/;
+// Gender endings ("Werkstudent/in", "Auszubildende/r", "Praktikant*in") are cut before the title is split at "/".
+const GENDER_ENDING = /[\\/*:_](?:innen|in|r|n|e)(?![a-z])/g;
+const TRAINING_AD_SPLIT = new RegExp('[:/|,;' + String.fromCharCode(8211) + String.fromCharCode(8212) + ']|\\\\s-\\\\s');
+
+// 'ausbildung', 'praktikum', 'duales_studium', 'werkstudent', 'trainee' or 'abschlussarbeit' when the
+// job title offers such a position, else ''. The first title part that counts decides.
+function trainingAdKind(title) {
+  const t = foldUmlauts(cleanText(title)).replace(/\\([^)]*\\)/g, ' ').replace(GENDER_ENDING, '');
+  for (const raw of t.split(TRAINING_AD_SPLIT)) {
+    const part = raw.replace(/\\s+/g, ' ').trim();
+    if (!part || TRAINING_AD_REQUIREMENT.test(part)) continue;
+    for (const [kind, re] of TRAINING_AD_HEADS) {
+      const m = re.exec(part);
+      if (m && !TRAINING_AD_OPTIONAL.test(part.slice(m[0].length))) return kind;
+    }
+  }
+  return '';
+}
+
 // companyName: as printed; titles: job titles of the company's postings (optional);
 // blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
 function detectExclusions(companyName, titles, blocklist) {
@@ -460,6 +530,10 @@ function parseSize(hint) {
 // lead:    { phone_from_ad, status, next_step, dnc }
 // company: { name, size_hint, size_in_text, exclusions[], match_status ('ok'|'needs_review'), dnc, posting_count }
 // postings: RawPostings of this company; signals: from extractSignals; opts: { now, rule } (rule: Lead-Regel, #216)
+// #320: ads for trainees (trainingAdKind: Ausbildung, Praktikum, Duales Studium, Werkstudent, Trainee,
+// Abschlussarbeit) do not count. A company with only such ads is blocked with 'only_training_ads' plus
+// one 'training_ad_<kind>' per group found. opts.keepTrainingAds = true judges as before #320 (used
+// for leads that already exist: nothing is changed in retrospect).
 function evaluateEligibility(lead, company, postings, signals, opts) {
   const reasons = [];
   const reviewReasons = [];
@@ -469,7 +543,8 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     if (!now) throw new Error('now_missing');
     const l = lead || {};
     const c = company || {};
-    const ps = postings || [];
+    const all = postings || [];
+    const ps = opts.keepTrainingAds === true ? all : all.filter((p) => !trainingAdKind(p && p.title));
     const rp = ruleParams(opts.rule);
     if (!normPhone(l.phone_from_ad)) reasons.push('no_phone_from_ad');
     if (l.dnc || c.dnc) reasons.push('dnc');
@@ -479,7 +554,8 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     const excl = [...new Set([...(c.exclusions || []), ...detectExclusions(c.name)])];
     for (const e of excl) reasons.push('excluded_' + e);
     if (blocklistHit(c.name, rp.extraExclusions)) reasons.push('excluded_kampagne');
-    const count = c.posting_count != null ? c.posting_count : ps.length;
+    // all ads count here, also the training ads: the number describes the company
+    const count = c.posting_count != null ? c.posting_count : all.length;
     if (count > rp.maxPostings) reasons.push('excluded_zu_viele_anzeigen');
     const size = parseSize(c.size_hint);
     if (size && (size.max < rp.sizeMin || size.min > rp.sizeMax)) reasons.push('size_out_of_range');
@@ -488,7 +564,10 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     // #279: the ad text itself states more employees than allowed. The number comes from a text pattern
     // and may describe the group, so a human decides (never a block). Skipped when the size already blocks.
     if (typeof c.size_in_text === 'number' && c.size_in_text > rp.sizeMax && !reasons.includes('size_out_of_range')) { review = true; reviewReasons.push('size_in_ad_text_above_max'); }
-    if (!ps.length) reasons.push('no_posting');
+    if (!ps.length && all.length) {
+      reasons.push('only_training_ads');
+      for (const k of [...new Set(all.map((p) => trainingAdKind(p && p.title)))].sort()) reasons.push('training_ad_' + k);
+    } else if (!ps.length) reasons.push('no_posting');
     if (ps.some((p) => !SOURCES.includes(p.source))) reasons.push('source_not_permitted');
     if (ps.some((p) => p.language !== 'de')) reasons.push('language_not_de');
     const newest = ps.map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop();
@@ -1075,29 +1154,35 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
   const ls = leads || [];
   const out = { create: [], update: [], skipped: [] };
   for (const f of firmen || []) {
-    const ps = postings.filter((p) => p.firm_ids.includes(f.id));
+    const allPs = postings.filter((p) => p.firm_ids.includes(f.id));
     const byLink = ls.find((l) => arr(l['Firma (Datensatz)']).includes(f.id));
     const key = cleanText(f['Firmen-Schlüssel']);
     const byKey = !byLink && key ? ls.filter((l) => cleanText(l['Firmen-Schlüssel']) === key) : [];
-    const newest = ps.slice().sort((a, b) => String(b.last_seen_at || b.fetched_at).localeCompare(String(a.last_seen_at || a.fetched_at)));
-    const withPhone = newest.find((p) => normPhone(p.contact_phone));
+    const byNewest = (list) => list.slice().sort((a, b) => String(b.last_seen_at || b.fetched_at).localeCompare(String(a.last_seen_at || a.fetched_at)));
+    const phoneOf = (list) => { const w = list.find((p) => normPhone(p.contact_phone)); return w ? normPhone(w.contact_phone) : ''; };
     const firmPhone = String(f['Telefone'] || '').split('\\n').map(normPhone).find(Boolean) || '';
-    const phone = withPhone ? normPhone(withPhone.contact_phone) : firmPhone;
-    const byPhone = !byLink && !byKey.length && phone ? ls.filter((l) => normPhone(l['Telefon']) === phone) : [];
+    // The match with existing leads uses all ads, as before #320: a lead found so far stays found.
+    const matchPhone = phoneOf(byNewest(allPs)) || firmPhone;
+    const byPhone = !byLink && !byKey.length && matchPhone ? ls.filter((l) => normPhone(l['Telefon']) === matchPhone) : [];
     const existing = byLink || (byKey.length === 1 ? byKey[0] : null) || (byPhone.length === 1 ? byPhone[0] : null);
+    // #320: a new lead is built from the regular ads only (title, contact, phone, signals, campaign).
+    // A lead that already exists is judged from all ads as before: nothing is changed in retrospect.
+    const ps = existing ? allPs : allPs.filter((p) => !trainingAdKind(p.title));
+    const newest = byNewest(ps);
+    const phone = existing ? matchPhone : (phoneOf(newest) || firmPhone);
     const signals = extractSignals(ps, { now, shortageTerms: (opts && opts.shortageTerms) || [] });
     const ex = existing || {};
     const lead = { phone_from_ad: phone, status: cleanText(ex['Status']), next_step: cleanText(ex['Nächster Schritt']), dnc: ex['DNC'] === true };
     const company = {
       name: cleanText(f['Name']), size_hint: cleanText(f['Größe']), legal_form: cleanText(f['Rechtsform']),
-      exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], ps.map((p) => p.title), opts && opts.blocklist)],
-      match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: ps.length,
-      // all postings, also closed ones: the head count describes the company, like the exclusions above
-      size_in_text: ps.reduce((mx, p) => (typeof p.size_in_text === 'number' && p.size_in_text > mx ? p.size_in_text : mx), 0) || null,
+      exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], allPs.map((p) => p.title), opts && opts.blocklist)],
+      match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: allPs.length,
+      // all postings, also closed ones and training ads: the head count describes the company, like the exclusions above
+      size_in_text: allPs.reduce((mx, p) => (typeof p.size_in_text === 'number' && p.size_in_text > mx ? p.size_in_text : mx), 0) || null,
     };
     // Testdaten an Firma, Anzeige oder am Lead, der fest mit dieser Firma verknüpft ist (Graphify, PR #270).
     // Nicht bei Treffer nur über Telefon/Firmen-Schlüssel: sonst käme eine echte Firma in eine Test-Kampagne (PR #276).
-    const test = f['Testdaten'] === true || ps.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
+    const test = f['Testdaten'] === true || allPs.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
     // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
     // #216: the campaign's Lead-Regel sets the eligibility parameters; no rule = defaults.
     const kept = arr(ex['Kampagne'])[0] || '';
@@ -1106,8 +1191,9 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       : pickCampaign(opts && opts.campaigns, rules, ps, test, now, company);
     const campaign = picked.id;
     const rule = picked.rule;
-    const elig = evaluateEligibility(lead, company, ps, signals, { now, rule });
-    if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
+    const elig = evaluateEligibility(lead, company, allPs, signals, { now, rule, keepTrainingAds: !!existing });
+    // #320: a company with only training ads stays blocked, also with an ambiguous match (no new lead).
+    if (!existing && (byKey.length > 1 || byPhone.length > 1) && !elig.reasons.includes('only_training_ads')) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
     // #288: the decision of a human on a lead in review
     const decided = existing ? applyReviewDecision(elig, existing) : { fields: {} };
     if (existing) { elig.status = decided.status; elig.reasons = decided.reasons; elig.legal_basis = decided.legal_basis; }
@@ -1151,7 +1237,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
 // Needs lib/lead-core.js pasted before it (cleanText, arr, SOURCES, SIZE_MAX, PHONE_IN_TEXT).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-10.3';
+const THEIRSTACK_CORE_VERSION = '2026-12-11.3';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -1288,7 +1374,14 @@ function theirStackBudget(pots, counts, opts) {
   });
   const ruleIds = [];
   const limitOf = {};
-  (pots || []).forEach((p) => { if (!(p.rule_id in limitOf)) { ruleIds.push(p.rule_id); limitOf[p.rule_id] = p.rule_limit; } });
+  // Hard cap of a rule from its cost caps (theirStackCaps): moving free credits never goes above it.
+  const hardOf = {};
+  (pots || []).forEach((p) => {
+    if (p.rule_id in limitOf) return;
+    ruleIds.push(p.rule_id);
+    limitOf[p.rule_id] = p.rule_limit;
+    hardOf[p.rule_id] = wholeNumber(p.rule_hard_cap) !== null && p.rule_hard_cap >= 0 ? p.rule_hard_cap : null;
+  });
   const potsOf = (id) => rows.filter((r) => r.rule_id === id);
   const supply = (id) => potsOf(id).reduce((s, r) => s + (r.available || 0), 0);
   // 1. Limits of the rules; a smaller budget keeps their shares.
@@ -1315,7 +1408,11 @@ function theirStackBudget(pots, counts, opts) {
   // 3. What a pot cannot use goes to the receiver rules, in equal parts.
   let pool = rows.reduce((s, r) => s + (r.planned - r.read), 0);
   const headroom = (r) => r.room - r.read;
-  const ruleRoom = (id) => potsOf(id).reduce((s, r) => s + headroom(r), 0);
+  const ruleRoom = (id) => {
+    const room = potsOf(id).reduce((s, r) => s + headroom(r), 0);
+    if (hardOf[id] === null) return room;
+    return Math.max(0, Math.min(room, hardOf[id] - potsOf(id).reduce((s, r) => s + r.read, 0)));
+  };
   const recvRules = ruleIds.filter((id) => potsOf(id).some((r) => receivers.includes(r.campaign_key)));
   while (pool > 0) {
     const open = recvRules.filter((id) => ruleRoom(id) > 0);
@@ -1326,6 +1423,7 @@ function theirStackBudget(pots, counts, opts) {
       pool -= give;
       while (give > 0) {
         const potsOpen = potsOf(id).filter((r) => headroom(r) > 0);
+        if (!potsOpen.length) break;
         const parts = splitEven(give, potsOpen, (r) => r.available || 0);
         potsOpen.forEach((r, j) => { const g = Math.min(parts[j], headroom(r)); r.read += g; give -= g; });
       }
@@ -1374,6 +1472,213 @@ function theirStackRequests(pot, n, knownQuellIds) {
   if (first) out.requests.push(body(0, first));
   for (let offset = first; offset < want; offset += THEIRSTACK_PAGE_SIZE) out.requests.push(body(offset, THEIRSTACK_PAGE_SIZE));
   return out;
+}
+
+// ---------- Start, Zeitplan und Kostendeckel (#217) ----------
+
+// Config keys read by the workflow (airtable/schema.md, "Config-Schlüssel"). Values are open:
+// without a value an automatic start does nothing (fail-closed).
+const THEIRSTACK_CONFIG_KEYS = [
+  'scraping_enabled', 'scraping_schreiben', 'theirstack_usd_je_credit',
+  'scraping_zeitplan_stunde', 'scraping_zeitplan_wochentag',
+];
+const THEIRSTACK_TRIGGERS = ['manuell', 'webhook', 'zeitplan'];
+const THEIRSTACK_CAMPAIGN_STOPPED = ['Pausiert', 'Beendet'];
+const THEIRSTACK_MAX_RULE_IDS = 20;
+
+// Config rows [{ Schlüssel, Wert }] -> { key: value } for the keys above. A key that is missing,
+// empty or present twice is null: an unclear value never counts as "on".
+function theirStackConfig(rows) {
+  const seen = {};
+  arr(rows).forEach((r) => {
+    const k = cleanText(r && r['Schlüssel']);
+    if (!THEIRSTACK_CONFIG_KEYS.includes(k)) return;
+    const v = cleanText(r['Wert']);
+    seen[k] = k in seen ? null : (v === '' ? null : v);
+  });
+  const out = {};
+  THEIRSTACK_CONFIG_KEYS.forEach((k) => { out[k] = k in seen ? seen[k] : null; });
+  return out;
+}
+
+function theirStackDecimal(v) {
+  const s = cleanText(v).replace(',', '.');
+  if (!/^\\d+(\\.\\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  return n > 0 ? n : null;
+}
+
+function theirStackIntIn(v, lo, hi) {
+  const s = cleanText(v);
+  if (!/^\\d{1,2}$/.test(s)) return null;
+  const n = Number(s);
+  return n >= lo && n <= hi ? n : null;
+}
+
+// Body of the start webhook: {} (all rules) or { regel_ids: ['rec…'] } with 1 to 20 ids.
+// Anything else is refused; an empty list is refused too, so it never means "all rules".
+// Returns { ok, regel_ids, error }.
+function theirStackStartRequest(body) {
+  const b = body == null ? {} : body;
+  if (typeof b !== 'object' || Array.isArray(b)) return { ok: false, regel_ids: [], error: 'body_kein_objekt' };
+  const extra = Object.keys(b).filter((k) => k !== 'regel_ids');
+  if (extra.length) return { ok: false, regel_ids: [], error: 'unbekanntes_feld:' + extra.sort().join(',') };
+  if (!('regel_ids' in b)) return { ok: true, regel_ids: [] };
+  const ids = b.regel_ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > THEIRSTACK_MAX_RULE_IDS) return { ok: false, regel_ids: [], error: 'regel_ids_ungueltig' };
+  if (!ids.every((x) => typeof x === 'string' && /^rec[A-Za-z0-9]{14}$/.test(x))) return { ok: false, regel_ids: [], error: 'regel_ids_ungueltig' };
+  return { ok: true, regel_ids: [...new Set(ids)] };
+}
+
+// Decides whether a run starts. trigger: 'manuell' | 'webhook' | 'zeitplan'.
+// clock: { hour 0–23, weekday 1–7 (1 = Monday), both Europe/Berlin }.
+// Manual: always starts; the switch NUR_ZAEHLEN in the workflow decides about writing.
+// Webhook and Zeitplan: only with scraping_enabled = true; they write only with
+// scraping_schreiben = true, otherwise they only count. Zeitplan: only in the hour
+// scraping_zeitplan_stunde. Returns { go, reason, log, nur_zaehlen, usd_per_credit, weekday }.
+function theirStackStart(cfg, trigger, clock, manualCountOnly) {
+  const c = cfg || {};
+  const t = THEIRSTACK_TRIGGERS.includes(trigger) ? trigger : null;
+  const usd = theirStackDecimal(c.theirstack_usd_je_credit);
+  const weekday = theirStackIntIn(c.scraping_zeitplan_wochentag, 1, 7);
+  const out = { go: false, reason: '', log: false, trigger: t, nur_zaehlen: true, usd_per_credit: usd, weekday };
+  if (!t) return Object.assign(out, { reason: 'trigger_unbekannt', log: true });
+  if (t === 'manuell') return Object.assign(out, { go: true, nur_zaehlen: manualCountOnly !== false });
+  const on = (v) => cleanText(v).toLowerCase() === 'true';
+  // A webhook call that is refused is written to the Fehler-Log; an hourly schedule tick is not.
+  if (!on(c.scraping_enabled)) return Object.assign(out, { reason: 'scraping_enabled_aus', log: t === 'webhook' });
+  if (t === 'zeitplan') {
+    const hour = theirStackIntIn(c.scraping_zeitplan_stunde, 0, 23);
+    if (hour === null) return Object.assign(out, { reason: 'zeitplan_stunde_fehlt' });
+    if (!clock || clock.hour !== hour) return Object.assign(out, { reason: 'nicht_faellig' });
+  }
+  return Object.assign(out, { go: true, nur_zaehlen: !on(c.scraping_schreiben) });
+}
+
+// Lauf-ID of a TheirStack run: '<fundort>:ts-YYYYMMDD-HHmmss-<Kampagnen-ID>-<von>-<bis>-<rule id>'
+// since #217, without '-<rule id>' before. -> { key: '<Kampagnen-ID>|<von>-<bis>|<fundort>' (the
+// pot), rule_id: 'rec…' or null }. The rule id keeps the monthly spend with the rule when its
+// window or Fundorte change; older runs fall back to the pot key. Other ids -> null.
+function theirStackRunRule(laufId) {
+  const m = cleanText(laufId).match(/^([a-z0-9]+):ts-\\d{8}-\\d{6}-(.+?)-(\\d+)-(\\d+)(?:-(rec[A-Za-z0-9]{14}))?$/);
+  return m ? { key: m[2] + '|' + m[3] + '-' + m[4] + '|' + m[1], rule_id: m[5] || null } : null;
+}
+
+function theirStackUsd(v) {
+  return typeof v === 'number' && isFinite(v) && v > 0 ? v : null;
+}
+
+// Filters and limits the pots of theirStackPots before anything is counted.
+// pots: from theirStackPots; rules, campaigns: flat Airtable rows; monthRuns: Quell-Läufe of the
+// current calendar month (Europe/Berlin) with Provider = theirstack; start: from theirStackStart,
+// plus regel_ids from the webhook and clock.weekday.
+// - Campaign Pausiert or Beendet: no pot.
+// - Webhook with regel_ids: only those rules. Zeitplan: rules with Zeitplan taeglich, and
+//   woechentlich on the weekday scraping_zeitplan_wochentag. Manual: all rules.
+// - Cost caps (Kostendeckel USD je Lauf / je Monat), converted with theirstack_usd_je_credit.
+//   A cap that cannot be converted stops the rule. An automatic start needs a monthly cap.
+//   Each pot reserves one credit for its count. The rule limit becomes the smallest of
+//   Limit Anzeigen je Lauf, the run cap and what is left of the month.
+// Returns { pots, errors: [{ rule_id, rule, error }], skipped: [{ rule_id, rule, reason }] }.
+// errors stop a rule that should have run; skipped rules were simply not due.
+function theirStackCaps(pots, rules, campaigns, monthRuns, start) {
+  const s = start || {};
+  const auto = s.trigger === 'webhook' || s.trigger === 'zeitplan';
+  const out = { pots: [], errors: [], skipped: [] };
+  const ruleById = {};
+  arr(rules).forEach((r) => { if (r && r.id) ruleById[r.id] = r; });
+  const campById = {};
+  arr(campaigns).forEach((c) => { if (c && c.id) campById[c.id] = c; });
+  const wanted = arr(s.regel_ids);
+  const spentByRule = {};
+  const spentByKey = {};
+  arr(monthRuns).forEach((r) => {
+    const run = theirStackRunRule(r && r['Lauf-ID']);
+    const n = r ? r['Credits verbraucht'] : null;
+    if (!run || typeof n !== 'number' || n <= 0) return;
+    if (run.rule_id) spentByRule[run.rule_id] = (spentByRule[run.rule_id] || 0) + n;
+    else spentByKey[run.key] = (spentByKey[run.key] || 0) + n;
+  });
+  const byRule = {};
+  const order = [];
+  arr(pots).forEach((p) => { if (!(p.rule_id in byRule)) { byRule[p.rule_id] = []; order.push(p.rule_id); } byRule[p.rule_id].push(p); });
+  if (s.trigger === 'webhook') {
+    wanted.filter((id) => !(id in byRule)).forEach((id) => out.errors.push({ rule_id: id, rule: id, error: 'regel_nicht_planbar' }));
+  }
+  order.forEach((id) => {
+    const mine = byRule[id];
+    const r = ruleById[id] || {};
+    const name = mine[0].rule;
+    const fail = (error) => out.errors.push({ rule_id: id, rule: name, error });
+    const skip = (reason) => out.skipped.push({ rule_id: id, rule: name, reason });
+    const status = cleanText((campById[mine[0].campaign_id] || {})['Status']);
+    if (THEIRSTACK_CAMPAIGN_STOPPED.includes(status)) return skip('kampagne_' + status.toLowerCase());
+    if (s.trigger === 'webhook' && wanted.length && !wanted.includes(id)) return skip('nicht_angefragt');
+    if (s.trigger === 'zeitplan') {
+      const plan = cleanText(r['Zeitplan']).toLowerCase();
+      if (plan === 'woechentlich') {
+        if (s.weekday == null) return fail('zeitplan_wochentag_fehlt');
+        if (!s.clock || s.clock.weekday !== s.weekday) return skip('nicht_faellig');
+      } else if (plan !== 'taeglich') return skip('nicht_im_zeitplan');
+    }
+    const runCap = theirStackUsd(r['Kostendeckel USD je Lauf']);
+    const monthCap = theirStackUsd(r['Kostendeckel USD je Monat']);
+    if (auto && monthCap === null) return fail('monatsdeckel_fehlt');
+    const usd = s.usd_per_credit;
+    if ((runCap !== null || monthCap !== null) && !(typeof usd === 'number' && usd > 0)) return fail('usd_je_credit_fehlt');
+    const reserve = mine.length;
+    const credits = (cap) => Math.floor(cap / usd + 1e-9);
+    // hard: what the caps allow in this run for the whole rule (all its Fundorte together).
+    let hard = null;
+    let left = null;
+    if (runCap !== null) hard = credits(runCap) - reserve;
+    if (monthCap !== null) {
+      // Runs of this rule by its id (since #217), older runs by the keys of its current pots.
+      const used = (spentByRule[id] || 0) + mine.reduce((s, p) => s + (spentByKey[p.key] || 0), 0);
+      left = credits(monthCap) - used;
+      if (left - reserve <= 0) return fail('monatsdeckel_erreicht');
+      hard = hard === null ? left - reserve : Math.min(hard, left - reserve);
+    }
+    if (hard !== null && hard <= 0) return fail('laufdeckel_zu_klein');
+    const limit = hard === null ? mine[0].rule_limit : Math.min(mine[0].rule_limit, hard);
+    mine.forEach((p) => out.pots.push(Object.assign({}, p, {
+      rule_limit: limit,
+      rule_hard_cap: hard,
+      cap_run_usd: runCap,
+      cap_month_usd: monthCap,
+      month_left_credits: left,
+    })));
+  });
+  return out;
+}
+
+// ---------- Sperre gegen parallele Läufe (#217) ----------
+
+// Every start writes one line into Fehler-Log (Kurztext = THEIRSTACK_LOCK_PREFIX + run + execution),
+// waits, then reads the lines of the last THEIRSTACK_LOCK_MINUTES. Only the run whose line was
+// written first goes on. 30 minutes: assumption of Claude, longer than the longest run so far
+// (8 minutes on 2026-12-10) and shorter than the hourly schedule. A run that takes longer than
+// that is no longer protected.
+const THEIRSTACK_LOCK_PREFIX = 'Lead-Quellen (TheirStack) · Start · ';
+const THEIRSTACK_LOCK_MINUTES = 30;
+
+// rows: flat Fehler-Log rows (id, Kurztext, Zeit, optional createdTime from Airtable).
+// mine: the Kurztext this run wrote. nowIso: now. Returns { go, reason, winner }.
+// Fail closed: without its own line a run does not go on.
+function theirStackLockWinner(rows, mine, nowIso) {
+  const now = Date.parse(nowIso);
+  const since = now - THEIRSTACK_LOCK_MINUTES * 60000;
+  const ms = (v) => { const t = Date.parse(v || ''); return isNaN(t) ? null : t; };
+  // Window by Zeit, the same field the Airtable filter uses ("Sperren lesen"), so both agree on
+  // which lines count. Order by Airtable's createdTime when present (one clock for all runs).
+  const at = (r) => { const c = ms(r.createdTime); return c !== null ? c : ms(r['Zeit']); };
+  const locks = arr(rows).filter((r) => r && r.id && String(r['Kurztext'] || '').indexOf(THEIRSTACK_LOCK_PREFIX) === 0)
+    .filter((r) => { const z = ms(r['Zeit']); return z !== null && z >= since && at(r) !== null; });
+  if (!locks.some((r) => r['Kurztext'] === mine)) return { go: false, reason: 'sperre_nicht_gelesen', winner: null };
+  // Earliest line wins; the record id breaks a tie, so every run picks the same winner.
+  locks.sort((a, b) => at(a) - at(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const winner = locks[0]['Kurztext'];
+  return winner === mine ? { go: true, reason: '', winner } : { go: false, reason: 'anderer_lauf_aktiv', winner };
 }
 `;
 
@@ -1576,8 +1881,8 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.13';
-const THEIRSTACK_CORE_VERSION = '2026-12-10.3';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.14';
+const THEIRSTACK_CORE_VERSION = '2026-12-11.3';
 const b = $('Aufbereiten').first().json;
 // One run per Fundort and import, like one run per pot in "Lead-Quellen (TheirStack)".
 const out = b.runs.map((r) => ({

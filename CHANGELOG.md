@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ## [Unreleased]
 
+### Added
+- #217 (2026-12-11, nur Quelltext, Plan freigegeben von Adel): „Lead-Quellen (TheirStack)“ startet zusätzlich per Webhook `POST /webhook/stepsales-scraping-start` (Header-Auth „StepSales Scraping Secret“, Body nur `regel_ids`) und stündlich nach Zeitplan (fällig in der Stunde `Config.scraping_zeitplan_stunde`, wöchentliche Regeln am Tag `scraping_zeitplan_wochentag`). Beide nur mit `Config.scraping_enabled = true`, schreiben nur mit `scraping_schreiben = true`. Kostendeckel je Lauf und je Monat aus der Lead-Regel, umgerechnet mit `theirstack_usd_je_credit`, fail-closed vor jeder Zählung; gestoppte Regeln als `error` im Fehler-Log. Kampagnen `Pausiert` und `Beendet` werden ausgelassen. Sperre gegen parallele Läufe: eine Zeile je Start im Fehler-Log, nur der früheste Start läuft; freigegeben am Ende des Laufs, nach einem Fehler spätestens nach 30 Minuten. `Credits verbraucht` zählt die Zählung mit, `Kosten USD` und `Kostendeckel USD` werden geschrieben. `theirstack-core` `2026-12-11.3`. Fünf Config-Schlüssel ohne Wert (offen), Credential nicht angelegt, nichts in n8n oder Airtable geändert. Apify wird nicht gesteuert (Entscheidung Adel, 2026-12-10).
+
 ### Fixed
 - #336 (2026-12-11, n8n, „bestätige“ von Adel): Hinweis (`notes`) am Node „Build missed updates“ im „Ergebnisabgleich“ (`1uidBkcPnCccRKnb`) auf den Text aus `src/ergebnisabgleich.ts` gesetzt: Gespräch geführt → `done`, sonst `rescheduled`. Neue Version `7caa7823…` (10:23 Uhr), `compare_export.mjs`: gleich. Workflow weiter inaktiv, nichts veröffentlicht oder ausgeführt; kein Einfluss auf den Ablauf.
 - #136 (2026-12-08): Angebotsmail und Rechnungsposition nennen die Laufzeit nicht doppelt, wenn der Kanalname sie schon enthält (gefunden beim manuellen Test nach der Übernahme in n8n).

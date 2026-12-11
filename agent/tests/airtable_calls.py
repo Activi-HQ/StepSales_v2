@@ -737,9 +737,13 @@ PATHS: dict[str, dict[str, Route]] = {
     "lead-quellen-theirstack.ts": {
         "import": _p(
             "Import aus TheirStack",
+            "Config lesen",
+            "Sperre setzen",
+            "Sperren lesen",
             "Kampagnen lesen",
             "Lead-Regeln lesen",
             Step("Stellenanzeigen lesen", pages="pa"),
+            Step("Quell-Läufe des Monats lesen", pages="pm"),
             Step("Firmen lesen", pages="pf"),
             Step("Quell-Läufe speichern", items="runs"),
             Step("Firma aktualisieren", items="known"),
@@ -748,6 +752,43 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Stellenanzeigen speichern", items="ads_written"),
             Http("Datensatz hochladen", items="ads"),
             "Lauf protokollieren",
+            "Sperre lösen",
+        ),
+        "count_only": _p(
+            "Nur zählen (Webhook oder Zeitplan ohne scraping_schreiben)",
+            "Config lesen",
+            "Sperre setzen",
+            "Sperren lesen",
+            "Kampagnen lesen",
+            "Lead-Regeln lesen",
+            Step("Stellenanzeigen lesen", pages="pa"),
+            Step("Quell-Läufe des Monats lesen", pages="pm"),
+            "Sperre lösen",
+        ),
+        # #217: der Zeitplan läuft stündlich; fällig ist nur die Stunde aus Config.
+        "tick_idle": _p("Zeitplan, nicht fällig oder Scraping aus", "Config lesen"),
+        "start_refused": _p(
+            "Webhook abgelehnt (Scraping aus)", "Config lesen", "Abbruch protokollieren"
+        ),
+        "locked": _p(
+            "Abbruch, weil ein anderer Lauf die Sperre hat",
+            "Config lesen",
+            "Sperre setzen",
+            "Sperren lesen",
+            "Sperre-Abbruch protokollieren",
+            "Sperre lösen",
+        ),
+        "plan_stopped": _p(
+            "Automatischer Start, jede Regel durch Deckel oder fehlenden Wert gestoppt",
+            "Config lesen",
+            "Sperre setzen",
+            "Sperren lesen",
+            "Kampagnen lesen",
+            "Lead-Regeln lesen",
+            Step("Stellenanzeigen lesen", pages="pa"),
+            Step("Quell-Läufe des Monats lesen", pages="pm"),
+            "Planung melden",
+            "Sperre lösen",
         ),
     },
     # #258, nur Quelltext. Der Eingang schreibt nur bei falscher Signatur (höchstens eine Zeile je
@@ -852,7 +893,8 @@ USUAL: dict[str, str] = {
     "fehler-stopp.ts": "stop",
     "livekit-ereignisse.ts": "result_known",
     "lead-quellen.ts": "import",
-    "lead-quellen-theirstack.ts": "import",
+    # Seit #217 ist der stündliche Takt ohne fälligen Lauf der häufigste Weg.
+    "lead-quellen-theirstack.ts": "tick_idle",
     "leads-aus-firmen.ts": "build",
     "theirstack-eingang.ts": "bad_signature",
     "theirstack-import.ts": "import",
@@ -873,6 +915,7 @@ LONGEST: dict[str, str] = {
     "loeschfrist.ts": "delete",
     "vorschlag-umsetzen.ts": "apply",
     "livekit-ereignisse.ts": "release",
+    "lead-quellen-theirstack.ts": "import",
     "kampagnen-import.ts": "create",
 }
 # Beispielmengen für die manuellen Importe. Stand der Tabellen laut n8n/workflows/README.md
@@ -892,6 +935,7 @@ EXAMPLE_VARS: dict[str, dict[str, int]] = {
     # Voller Lauf: 268 Anzeigen, 5 Töpfe, 251 Firmen, bekannte und neue Firmen im Lauf.
     "lead-quellen-theirstack.ts": {
         "pa": 3,
+        "pm": 1,
         "pf": 3,
         "runs": 5,
         "known": 51,
@@ -1128,6 +1172,11 @@ def fixed_base(a: Assumptions, mode: str) -> dict[str, int]:
             + on("zahlung.ts") * a.workdays * requests("zahlung.ts", "daily")
             + on("loeschfrist.ts") * _monthly("loeschfrist.ts", a) * usual("loeschfrist.ts")
         ),
+        # #217: Zeitplan stündlich, je Takt eine Abfrage von Config; der fällige Lauf ist der
+        # Import (manuell gezählt, nicht hier).
+        "Lead-Quellen (TheirStack), Zeitplan stündlich": on("lead-quellen-theirstack.ts")
+        * _monthly("lead-quellen-theirstack.ts", a)
+        * requests("lead-quellen-theirstack.ts", "tick_idle"),
         # Das Dashboard läuft unabhängig von n8n (seit 2026-12-01 auf vc.activi.io).
         "Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme)": round(
             a.workdays

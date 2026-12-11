@@ -15,7 +15,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Follow-up-Sequenz | `SfS9EqXM6nBJsj1v` | Cron `0 10 * * 1-5` | FU1–FU3 nach versendetem Angebot | Europe/Berlin, Timeout 600 s |
 | StepSales – Fehler-Stopp | `uXKc4PcGND3EImxI` | Error Trigger | `Config.dial_enabled = false`, Ursache in `Config.Beschreibung`, Alarm-Mail | – |
 | StepSales – Lead-Quellen (Apify) | `XTKudoj6KRgFuq69` | Manuell | Apify → Quell-Läufe, Firmen, Stellenanzeigen (keine Leads), Quelle `src/lead-quellen.ts` (generiert) | Testmodus < 0,50 $ |
-| StepSales – Lead-Quellen (TheirStack) | `sfjTkghxLsk9h4iP` (angelegt 2026-12-10, 15:20 Uhr, **inaktiv**, nie aktivieren) | Manuell | TheirStack → Quell-Läufe (je Topf), Firmen, Stellenanzeigen mit Datensatz als Anhang (keine Leads), Quelle `src/lead-quellen-theirstack.ts` (generiert) | Schalter „nur zählen“, Standard an; kein Error-Workflow. Zähllauf und Schreiblauf am 2026-12-10 gelaufen (Abschnitt „Grundbestand geladen“) |
+| StepSales – Lead-Quellen (TheirStack) | `sfjTkghxLsk9h4iP` (angelegt 2026-12-10, 15:20 Uhr, **inaktiv**; Aktivieren nur mit eigenem „bestätige“) | Manuell; im Quelltext seit #217 zusätzlich Webhook `POST /webhook/stepsales-scraping-start` (Header-Auth „StepSales Scraping Secret“) und Cron `5 * * * *` (stündlich, fällig nur in der Stunde `Config.scraping_zeitplan_stunde`) | TheirStack → Quell-Läufe (je Topf), Firmen, Stellenanzeigen mit Datensatz als Anhang (keine Leads), Quelle `src/lead-quellen-theirstack.ts` (generiert) | Hand-Start: Schalter „nur zählen“, Standard an. Webhook und Zeitplan nur mit `scraping_enabled = true`, schreiben nur mit `scraping_schreiben = true`; Kostendeckel je Lauf und Monat aus der Lead-Regel (Abschnitt „Start, Zeitplan und Kostendeckel“). Kein Error-Workflow. Zähllauf und Schreiblauf am 2026-12-10 gelaufen (Abschnitt „Grundbestand geladen“). In n8n steht noch der Stand ohne #217 |
 | StepSales – Anzeigentext nachtragen (einmalig) | `voEnN7tYhwFYoCVs` (angelegt 2026-12-06, **inaktiv**; Schreiblauf am 2026-12-07 erledigt, Schalter wieder auf „nur zählen“) | Manuell | Liest gespeicherte Apify-Ergebnisse (kein neuer Actor-Lauf) und füllt leere Felder in Stellenanzeigen und Firmen, Quelle `src/anzeigentext-nachtragen.ts` (generiert) | Standard: nur zählen, schreibt nichts (`NUR_ZAEHLEN = true`) |
 | StepSales – Lead-Stichprobe (Apify) | `hDAtJV0zSiA3ru1p` | Manuell | Apify-Stichprobe → Data Table „StepSales Lead-Stichprobe“ (nicht Leads), Quelle `src/lead-stichprobe.ts` | Kostendeckel je Actor |
 | StepSales – Import Stichprobe → Leads | `zq90oBsDDCghpxYQ` | Manuell | Stichprobe mit Telefon, ohne Ausschluss → Leads (Wählbar = aus), Dubletten über Telefon/Firmen-Schlüssel, Quelle `src/import-stichprobe.ts` | max. 200 je Lauf |
@@ -969,7 +969,7 @@ Mit den Zählungen vom 2026-12-10, 00:29 bis 00:32 Uhr, und 268 Credits rechnet 
 
 **Seit 2026-12-10, 15:20 Uhr, in n8n angelegt (`sfjTkghxLsk9h4iP`, inaktiv). Ein Zähllauf (15:21 Uhr) und ein Schreiblauf (16:25 Uhr) sind gelaufen; der Schalter steht wieder auf „nur zählen“.** Einzelheiten unter „Stand in n8n“ am Ende dieses Abschnitts und unter „Grundbestand geladen“.
 
-`src/lead-quellen-theirstack.ts` ist **generiert**: Vorlage `templates/lead-quellen-theirstack.template.ts`, Generator `python n8n/workflows/scripts/gen_lead_quellen.py`. Eingebettet sind `lib/lead-core.js`, `lib/theirstack-core.js` (`2026-12-10.3`), die Suchbegriffe, die Sperrliste und aus `config/theirstack.json` nur die Sucheinstellungen und die Empfänger freier Credits. Die Startwerte sind nicht eingebettet: Die Regeln liest der Workflow bei jedem Lauf aus Airtable. Tests: `agent/tests/test_lead_quellen_theirstack.py`.
+`src/lead-quellen-theirstack.ts` ist **generiert**: Vorlage `templates/lead-quellen-theirstack.template.ts`, Generator `python n8n/workflows/scripts/gen_lead_quellen.py`. Eingebettet sind `lib/lead-core.js`, `lib/theirstack-core.js` (`2026-12-11.3`, seit #217), die Suchbegriffe, die Sperrliste und aus `config/theirstack.json` nur die Sucheinstellungen und die Empfänger freier Credits. Die Startwerte sind nicht eingebettet: Die Regeln liest der Workflow bei jedem Lauf aus Airtable. Tests: `agent/tests/test_lead_quellen_theirstack.py`.
 
 **Ablauf**
 
@@ -1036,6 +1036,46 @@ Freigabe des Owners im Chat, 15:01 Uhr, für Anlegen, Zähllauf und die folgende
 | Kampagne 2, 91 bis 180 Tage, stellenanzeigen.de | 0 | 22 | −22 | 0 |
 
 Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `lead-core`. Ein Schreiblauf zählt selbst noch einmal (wieder bis zu 4 Credits) und liest dann entsprechend weniger.
+
+## Quelltext weiter als n8n: Start, Zeitplan und Kostendeckel (2026-12-11, #217)
+
+**Nur Quelltext. In n8n läuft „Lead-Quellen (TheirStack)“ (`sfjTkghxLsk9h4iP`, inaktiv) ohne diese Erweiterung; in Airtable sind weder die Config-Schlüssel noch Werte angelegt, die Credential „StepSales Scraping Secret“ gibt es nicht.** Freigabe des Plans: Adel im Chat, 2026-12-11 („bestätige“; Antworten: `scraping_enabled`, `scraping_schreiben`, `theirstack_usd_je_credit`, Zeitplan über Config, pausierte und beendete Kampagnen auslassen). Apify wird nicht gesteuert (Entscheidung Adel, 2026-12-10, ADR-0030).
+
+`theirstack-core` `2026-12-11.3`: neu `theirStackConfig`, `theirStackStartRequest`, `theirStackStart`, `theirStackRunRule`, `theirStackCaps`. Tests: `agent/tests/test_theirstack_core.py`, `test_lead_quellen_theirstack.py`, `test_n8n_webhook_auth.py`.
+
+**Drei Starts**
+
+| Start | Wann er liest | Schreibt? |
+| --- | --- | --- |
+| Hand („Lauf starten“) | immer; alle Regeln mit `Aktiv` und `Scraping aktiv` | nur mit `NUR_ZAEHLEN = false` im Node „Einstellungen“ (wie bisher) |
+| Webhook `POST /webhook/stepsales-scraping-start` | nur mit `Config.scraping_enabled = true`. Body `{}` (alle Regeln) oder `{ "regel_ids": ["rec…"] }` (1 bis 20); eine leere Liste oder jedes andere Feld → `400`. Antwort `202` sofort, der Lauf folgt danach | nur mit `Config.scraping_schreiben = true`, sonst nur zählen |
+| Zeitplan (Cron `5 * * * *`) | nur mit `scraping_enabled = true` und nur in der Stunde `scraping_zeitplan_stunde` (0–23, Europe/Berlin). Regeln mit `Zeitplan` = `taeglich`; `woechentlich` nur am Tag `scraping_zeitplan_wochentag` (1 = Montag … 7 = Sonntag); `manuell` nie | wie Webhook |
+
+**Fail-closed**
+
+- Fehlt ein Schlüssel, steht er doppelt oder ist der Wert unklar, gilt er als nicht gesetzt: kein automatischer Start, nur zählen, keine Stunde.
+- Ist `Config` nicht lesbar, startet weder Webhook noch Zeitplan. Ein abgelehnter Webhook schreibt eine Zeile (`warn`) ins `Fehler-Log`; ein nicht fälliger Zeitplan-Takt schreibt nichts.
+- Kampagne `Pausiert` oder `Beendet`: ihre Regeln ergeben keinen Topf, bei jedem Start.
+- Kostendeckel: `Kostendeckel USD je Lauf` und `je Monat` aus der Lead-Regel, umgerechnet mit `Config.theirstack_usd_je_credit`. Ein Deckel ohne Preis je Credit stoppt die Regel. Ein automatischer Start braucht den Monatsdeckel. Jeder Topf hält 1 Credit für seine Zählung zurück. Der Monat ist der Kalendermonat in Europe/Berlin; verbraucht ist die Summe `Credits verbraucht` der Quell-Läufe des Monats, die zur Regel gehören: seit #217 über die Regel-ID am Ende der `Lauf-ID` (`<fundort>:ts-<Zeit>-<Kampagne>-<von>-<bis>-<Regel-ID>`), ältere Läufe über Kampagne, Altersfenster und Fundort der heutigen Töpfe. Sind die Quell-Läufe nicht lesbar, liest keine Regel. Die Grenze der Regel wird das Kleinste aus `Limit Anzeigen je Lauf`, Laufdeckel und Rest des Monats, für alle Fundorte der Regel zusammen; auch das Umlegen freier Credits geht nicht über die Deckel. Die feste Grenze von 268 Credits je Lauf bleibt.
+- Wird eine Regel bei Webhook oder Zeitplan gestoppt (Deckel erreicht, Wert fehlt, Regel unbekannt), schreibt „Planung melden“ eine Zeile mit Stufe `error` ins `Fehler-Log`; „Alert“ meldet sie. Beim Hand-Start stehen dieselben Gründe in der Übersicht, ohne Topf bricht er wie bisher mit Meldung ab.
+
+**Sperre gegen parallele Läufe** (alle drei Starts, nach „Start frei?“ und vor dem ersten Aufruf bei TheirStack; Befund Graphify zu PR #350, Auftrag Adel 2026-12-11): Grund ist, dass die Quell-Läufe erst am Ende eines Laufs gespeichert werden; zwei gleichzeitige Starts läsen sonst denselben Monatsstand und könnten zusammen den Monatsdeckel überschreiten. Ablauf: „Sperre setzen“ schreibt eine Zeile ins `Fehler-Log` (`Kurztext` = `Lead-Quellen (TheirStack) · Start · ts-<Zeit> · <Ausführung>`, Stufe `info`, `Erledigt` an), „Warten“ 10 Sekunden, „Sperren lesen“ holt die Zeilen der letzten 30 Minuten. Weiter läuft nur der Start mit der frühesten Zeile (Zeitpunkt aus Airtable, sonst `Zeit`; bei Gleichstand die Datensatz-ID). Jeder andere Start bricht ab, schreibt eine Zeile `warn` („Sperre-Abbruch protokollieren“) und gibt seine eigene Sperrzeile sofort frei. Ist die Zeile nicht geschrieben oder sind die Sperren nicht lesbar, bricht der Start ebenfalls ab. Am Ende gibt „Freigabe vorbereiten“ → „Sperre lösen“ die Sperre frei (Entscheidung Adel, 2026-12-11): Die Zeile bekommt den Kurztext `Lead-Quellen (TheirStack) · Ende · …` und zählt nicht mehr. Freigegeben wird nach der Planung ohne Topf (mit oder ohne Meldung), nach einem Lauf „nur zählen“ oder ohne etwas zu lesen, nach „Quell-Läufe speichern“, wenn keine Anzeige gültig ist, und sonst nach „Lauf protokollieren“. Bricht ein Lauf mit Fehler ab (auch der Hand-Start ohne Topf), bleibt die Sperre bis zum Ablauf der 30 Minuten. Die 30 Minuten sind eine Annahme von Claude (länger als der bisher längste Lauf, kürzer als der Takt des Zeitplans).
+
+**Geändert im Speichern:** `Credits verbraucht` = gelesene Anzeigen plus 1 für eine Zählung mit Treffern (vorher nur die gelesenen Anzeigen). `Kosten USD` und `Kostendeckel USD` werden geschrieben, wenn der Preis je Credit bzw. der Laufdeckel bekannt ist.
+
+**Grenzen**
+
+- Quell-Läufe von vor #217 (Schreiblauf vom 2026-12-10) zählen in `Credits verbraucht` nur die gelesenen Anzeigen, ohne die Zählungen; im Dezember 2026 fehlen dem Monatsstand dadurch 4 Credits (Zählungen jenes Laufs laut Abschnitt „Grundbestand geladen“).
+- Quell-Läufe des Webhook-Imports „TheirStack-Import“ (#258) haben keine Regel im Lauf-Schlüssel und zählen nicht zum Monatsdeckel einer Lead-Regel; dessen Kosten begrenzt `max_events_per_day` des Webhooks.
+- Zählungen eines Laufs „nur zählen“ schreiben keinen Quell-Lauf; ihre Credits (höchstens 1 je Topf) fehlen in der Summe des Monats.
+- „Stopp“ heißt: `Scraping aktiv` aus oder `scraping_enabled` aus; der nächste Start liest nichts. Eine laufende Ausführung bricht nur ein Abbruch in n8n ab.
+- Die Sperre (siehe oben) hält höchstens 30 Minuten. Ein Lauf, der länger dauert, ist danach nicht mehr geschützt (bisher längster Lauf: 8 Minuten). Kommt die Zeile eines zweiten Starts erst nach den 10 Sekunden Wartezeit in Airtable an, sieht der erste Start sie nicht; der zweite sieht beide und bricht ab, solange die Reihenfolge der Zeilen stimmt.
+- Zuordnung der Läufe zur Regel: seit #217 über die Regel-ID in der `Lauf-ID`, auch wenn sich Fenster oder Fundorte der Regel im Monat ändern. Läufe von vorher (ohne Regel-ID) zählen nur, wenn ihr Topf (Kampagne, Fenster, Fundort) zu einem heutigen Topf der Regel passt.
+- Die Werte der Schlüssel sind offen; ohne sie läuft nur der Hand-Start.
+
+**Nicht geprüft:** in n8n weder angelegt noch mit `validate_workflow` geprüft; die Airtable-Formel für die Quell-Läufe des Monats ist nicht gegen Airtable gelaufen. Parameter von Webhook 2.2, Respond to Webhook 1.5 und Schedule Trigger 1.4 am 2026-12-11 über `get_node_types` nachgelesen.
+
+**Schritte bis zum Betrieb, jeder mit eigenem „bestätige“:** Credential „StepSales Scraping Secret“ in n8n anlegen; fünf Config-Zeilen mit Werten (Denis); Kostendeckel je Regel setzen; Workflow in n8n übernehmen und Credentials prüfen; Webhook mit und ohne Secret aufrufen (ohne → 403); Aktivieren.
 
 ## Stand in n8n: Lead-Workflows auf `main` `6291dbd` (2026-12-10, #299)
 
