@@ -1338,6 +1338,10 @@ Ursprünglicher Stand des Quelltexts: Die Felder `Angebote.Kanäle` und `Angebot
 
 ## Credentials (vom Owner in n8n anzulegen)
 
+Stand #335 (2026-12-11): Adel hat die vorhandenen n8n-Namen „StepSales LiveKit“ (Dispatcher und LiveKit-Ereignisse) und „StepSales Stripe Test“ (Zahlung, Testmodus) als kanonische Namen akzeptiert. Quelltext und Stripe-Test-Runbook verwenden diese Namen. Historische Abgleichsberichte oben beschreiben den damaligen Stand. Keine Credential umbenannt, kein Workflow geändert oder aktiviert. Die in #335 verlangte Entscheidung von Denis im Issue bleibt separat nachzuweisen. Stripe Live (#122) und Kampagnen-Deploy (#281) gehören nicht zu dieser Änderung.
+
+Lesender Abgleich mit `compare_export.mjs` am 2026-12-11 (#335): Zahlung (Version `8f316a2c-1129-4de3-a441-891bd03ff283`) vollständig gleich, 21/21 Code-Nodes. LiveKit-Ereignisse (Version `f17c95fd-dd16-4573-a13e-546bd8ebfc03`): keine Credential-Abweichung, 8/8 Code-Nodes gleich; nur die Notiz unterscheidet sich, weil der Credential-Name dort im Quelltext ebenfalls korrigiert ist. Dispatcher zusätzlich geprüft: keine Credential-Abweichung; übrige Abweichungen bleiben bei #281. Alle drei Workflows waren inaktiv; Exporte nur außerhalb des Repos abgelegt.
+
 | Name in n8n | Typ | Wofür | Hinweis |
 | --- | --- | --- | --- |
 | StepSales Airtable | Airtable Personal Access Token | alle Airtable-Nodes | Token **nur** für Base `appLXW1HK6fe213yO`, Scopes `data.records:read`, `data.records:write` |
@@ -1346,7 +1350,8 @@ Ursprünglicher Stand des Quelltexts: Die Felder `Angebote.Kanäle` und `Angebot
 | StepSales Kampagnen-Import Secret | Header Auth | Webhook „Import-Aufruf“ (#245, nur Quelltext) | **noch nicht angelegt.** Eigener Wert, nicht der von „StepSales Tools Secret“. Header-Name beim Anlegen festlegen und im Vertrag nachtragen |
 | StepSales Gmail | Gmail OAuth2 | Mail senden, Fehler-Stopp-Alarm | Konto laut `Config.absender_adresse` |
 | StepSales Google Calendar | Google Calendar OAuth2 | `schedule_second_call` | Kalender laut `Config.kalender_id` |
-| StepSales LiveKit (Dispatcher); in n8n „StepSales LiveKit“ | JWT (Passphrase, HS256) | Token für `CreateDispatch` | Secret = API-Secret des LiveKit-Projekts StepSales |
+| StepSales Stripe Test | Stripe API | Zahlung: alle acht Stripe-Nodes | Nur Testmodus; Stripe Live bleibt #122 |
+| StepSales LiveKit | JWT (Passphrase, HS256) | Dispatcher-Token für `CreateDispatch` und Signaturprüfung in LiveKit-Ereignisse | Secret = API-Secret des LiveKit-Projekts StepSales |
 
 **Achtung:** Beim Anlegen hat n8n den Airtable-Nodes automatisch die Credential „Airtable – Lina Outbound“ und dem Token-Node „LiveKit lina-oai“ zugewiesen. Beide gehören zu anderen Projekten. Ein Testlauf hat gezeigt, dass der Lina-Token keinen Zugriff auf die StepSales-Base hat (403). Vor jeder Aktivierung müssen alle Nodes auf die StepSales-Credentials umgestellt werden (Schritt 2).
 

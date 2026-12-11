@@ -655,7 +655,7 @@ const signToken = node({
       claimsJson: expr("{{ ({ iss: $('Gate').first().json.livekit_api_key, sub: 'stepsales-n8n-dispatcher', nbf: Math.floor(Date.now() / 1000) - 10, exp: Math.floor(Date.now() / 1000) + 300, video: { room: $('Build dispatch').item.json['Call-ID'], roomAdmin: true, roomCreate: true } }) }}"),
       options: { algorithm: 'HS256' }
     },
-    credentials: { jwtAuth: newCredential('StepSales LiveKit (Dispatcher)') }
+    credentials: { jwtAuth: newCredential('StepSales LiveKit') }
   },
   output: [{ json: { token: 'eyJ.x.y' } }]
 });

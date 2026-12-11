@@ -36,7 +36,7 @@ const verifyJwt = node({
       token: expr("{{ $json.token }}"),
       options: { algorithm: 'HS256', clockTolerance: 60 }
     },
-    credentials: { jwtAuth: newCredential('StepSales LiveKit (Dispatcher)') }
+    credentials: { jwtAuth: newCredential('StepSales LiveKit') }
   },
   output: [{ json: { iss: 'APIxxxxxxxxxxxx', sha256: 'abc=' } }]
 });
@@ -346,7 +346,7 @@ const refill = node({
   output: [{ json: { executionId: '1234' } }]
 });
 
-const note = sticky('## StepSales – LiveKit-Ereignisse (#201)\nRückfall, wenn ein Anruf ohne Ergebnis endet: Auf room_finished (Signatur und SHA-256 geprüft) wird die Reservierung des Leads freigegeben, der Lead zur Prüfung gesperrt (Wählbar = false), der Anruf auf failed gesetzt und der Dispatcher gestartet.\nNormalfall mit Ergebnis: nichts zu tun (Reservierung ist schon weg).\nReihenfolge (#282): erst Anruf auf failed, dann Lead neu lesen. Ist die Reservierung dann weg, kam log_call_outcome dazwischen: Lead nicht sperren, Fehler-Log (warn) zur Prüfung des Anrufs.\nIn LiveKit Cloud: Webhook-URL https://n8n.activi.io/webhook/stepsales-livekit, signiert mit dem API-Key der Credential „StepSales LiveKit (Dispatcher)“.\nAbschalten = Workflow deaktivieren; dann gilt wieder der Ergebnisabgleich (bis 20 Min.).', [hook, hashBody, checkEvent, verifyJwt, checkSig], { color: 4 });
+const note = sticky('## StepSales – LiveKit-Ereignisse (#201)\nRückfall, wenn ein Anruf ohne Ergebnis endet: Auf room_finished (Signatur und SHA-256 geprüft) wird die Reservierung des Leads freigegeben, der Lead zur Prüfung gesperrt (Wählbar = false), der Anruf auf failed gesetzt und der Dispatcher gestartet.\nNormalfall mit Ergebnis: nichts zu tun (Reservierung ist schon weg).\nReihenfolge (#282): erst Anruf auf failed, dann Lead neu lesen. Ist die Reservierung dann weg, kam log_call_outcome dazwischen: Lead nicht sperren, Fehler-Log (warn) zur Prüfung des Anrufs.\nIn LiveKit Cloud: Webhook-URL https://n8n.activi.io/webhook/stepsales-livekit, signiert mit dem API-Key der Credential „StepSales LiveKit“.\nAbschalten = Workflow deaktivieren; dann gilt wieder der Ergebnisabgleich (bis 20 Min.).', [hook, hashBody, checkEvent, verifyJwt, checkSig], { color: 4 });
 
 export default workflow('stepsales-livekit-ereignisse', 'StepSales – LiveKit-Ereignisse')
   .add(hook)
