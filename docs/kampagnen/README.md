@@ -103,6 +103,7 @@ Für diese Angaben gibt es heute kein Feld. Der Import lässt sie weg und nennt 
 | `anrufregeln.abweichende_anrufzeiten` | kein Feld |
 | `mails.eigene_vorlagen` | kein Feld |
 | `mails.follow_up_abstand_tage` | Feld `Kampagnen.Follow-up Abstände Tage` ist vorgeschlagen, aber nicht angelegt (#231) |
+| `lead_regel.anrufbar_tage_nach_abruf` | Feld `Lead-Regeln.Anrufbar Tage nach Abruf` ist vorgeschlagen, aber nicht angelegt (#215). Nach dem Anlegen kommt der Wert in die Zuordnung des Imports |
 | `tests`, `erfolg`, `offene_punkte` | kein Feld |
 
 `kampagne.sprache` ist im Schema fest `de` und wird nicht gespeichert.

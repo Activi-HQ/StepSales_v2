@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.13';
+const LEAD_CORE_VERSION = '2026-12-11.1';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -296,7 +296,7 @@ function groupCompanies(postings, existing) {
 
 // ---- T7: recruitment signals and score (contract §3, §5; owner D4 = proposed values) ----
 
-const SIGNAL_RULES_VERSION = '2026-11-30.1';
+const SIGNAL_RULES_VERSION = '2026-12-11.1';
 const SIGNAL_DAYS = { active: 14, longRunning: 30, recurringGap: 30 };
 const SCORE_WEIGHTS = { active_recruiting: 30, multiple_openings: 15, multi_platform: 15, long_running: 15, shortage_occupation: 15, contact_name: 10 };
 
@@ -317,7 +317,9 @@ function matchesShortage(title, terms) {
 }
 
 // postings: [{source, title, published_at, first_seen_at, last_seen_at, online, source_url, fetched_at, contact_name}]
-// opts: { now: ISO string (required), shortageTerms: [] }
+// opts: { now: ISO string (required), shortageTerms: [], activeDays: number (optional) }
+// activeDays (#215): how many days after it was last seen a posting still counts as live. Comes from the
+// Lead-Regel ("Anrufbar Tage nach Abruf"); missing or invalid = SIGNAL_DAYS.active.
 // Returns [{id, kind: 'fact'|'inference', evidence: [{source_url, fetched_at}]}] – never invents data.
 function extractSignals(postings, opts) {
   const now = opts && opts.now;
@@ -326,7 +328,8 @@ function extractSignals(postings, opts) {
   const ev = (list) => list.map((p) => ({ source_url: p.source_url, fetched_at: p.fetched_at || '' }));
   const seenAt = (p) => p.last_seen_at || p.fetched_at || '';
   const startAt = (p) => p.published_at || p.first_seen_at || '';
-  const live = ps.filter((p) => p.online !== false && daysBetween(seenAt(p), now) !== null && daysBetween(seenAt(p), now) <= SIGNAL_DAYS.active);
+  const activeDays = opts && typeof opts.activeDays === 'number' && Number.isFinite(opts.activeDays) && opts.activeDays > 0 ? opts.activeDays : SIGNAL_DAYS.active;
+  const live = ps.filter((p) => p.online !== false && daysBetween(seenAt(p), now) !== null && daysBetween(seenAt(p), now) <= activeDays);
   const out = [];
   const add = (id, kind, list) => { if (list.length) out.push({ id, kind, evidence: ev(list) }); };
 
@@ -374,21 +377,33 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-10.4';
+const ELIGIBILITY_RULES_VERSION = '2026-12-11.1';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
 const SIZE_MIN = 10;
 const SIZE_MAX = 249;
+// #215: upper bound for "Anrufbar Tage nach Abruf" of a Lead-Regel. A larger or invalid value is ignored
+// (the rule then behaves as if the field were empty), so a typo cannot keep leads callable for years.
+const MAX_CALLABLE_DAYS = 90;
 
 // #216: per-campaign parameters from a Lead-Regel. Missing values = today's defaults above.
 // Not adjustable per campaign (global, legal or owner rules): DNC, objections, EXCLUSION_PATTERNS
-// (rechtsnah, öffentlich, …), the blocklist, permitted SOURCES, German language, active recruiting.
+// (rechtsnah, öffentlich, …), the blocklist, permitted SOURCES, German language.
 // A rule can only ADD exclusions ("Zusätzliche Ausschlüsse", one term per line, matched like the blocklist).
+// #215 (owner decision 2026-12-11): "Anrufbar Tage nach Abruf" separates two questions that the age field
+// answered together. With the field set (whole number 1..MAX_CALLABLE_DAYS):
+//   - "Anzeige Alter von/bis Tage" is the age of the ad on the day it was last seen (not on the day of
+//     the evaluation), so a lead does not drop out of its campaign just because time passes;
+//   - the lead stays callable for that many days after the ad was last seen (data_too_old and the
+//     "active recruiting" window use this value instead of "Anzeige Alter bis Tage" and 14 days).
+// Without the field everything is as before.
 function ruleParams(rule) {
   const r = rule || {};
   const num = (k, d) => (typeof r[k] === 'number' && Number.isFinite(r[k]) && r[k] >= 0 ? r[k] : d);
+  const cd = r['Anrufbar Tage nach Abruf'];
   return {
+    callableDays: typeof cd === 'number' && Number.isInteger(cd) && cd >= 1 && cd <= MAX_CALLABLE_DAYS ? cd : null,
     maxAgeDays: num('Anzeige Alter bis Tage', MAX_DATA_AGE_DAYS),
     minAgeDays: num('Anzeige Alter von Tage', null),
     sizeMin: num('Firmengröße von', SIZE_MIN),
@@ -419,6 +434,16 @@ function blocklistHit(name, list) {
 
 // companyName: as printed; titles: job titles of the company's postings (optional);
 // blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
+// Age in days of the newest posting (publication date, else the day it was last seen). atSeen = true
+// measures on the day that posting was last seen (#215), false on the day of \`now\`. null = no date.
+function adAge(postings, now, atSeen) {
+  const rows = (postings || []).map((p) => ({ d: toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at), seen: p.last_seen_at || p.fetched_at || '' }))
+    .filter((x) => x.d).sort((a, b) => a.d.localeCompare(b.d) || String(a.seen).localeCompare(String(b.seen)));
+  const top = rows.pop();
+  if (!top) return null;
+  return daysBetween(top.d, atSeen && top.seen ? top.seen : now);
+}
+
 function detectExclusions(companyName, titles, blocklist) {
   const n = cleanText(companyName);
   const out = EXCLUSION_PATTERNS.filter(([, re]) => re.test(n)).map(([id]) => id);
@@ -476,11 +501,11 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     if (ps.some((p) => p.language !== 'de')) reasons.push('language_not_de');
     const newest = ps.map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop();
     const age = newest ? daysBetween(newest, now) : null;
-    if (age === null || age > rp.maxAgeDays) reasons.push('data_too_old');
+    // #215: with "Anrufbar Tage nach Abruf" the rule's own value decides how long the data counts
+    if (age === null || age > (rp.callableDays !== null ? rp.callableDays : rp.maxAgeDays)) reasons.push('data_too_old');
     // #216: minimum ad age of the rule (same measure as ruleFits: newest publication date, else last seen)
     if (rp.minAgeDays !== null) {
-      const pub = ps.map((p) => toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at)).filter(Boolean).sort().pop();
-      const pubAge = pub ? daysBetween(pub, now) : null;
+      const pubAge = adAge(ps, now, rp.callableDays !== null);
       // no date at all is already data_too_old; do not call it "too new" (Graphify #275)
       if (pubAge !== null && pubAge < rp.minAgeDays) reasons.push('anzeige_zu_neu');
     }
@@ -976,7 +1001,7 @@ const LEAD_BUILD_VERSION = '2026-12-10.1';
 // "Anzeige Alter von/bis Tage". Size and max postings stay global in evaluateEligibility until #216.
 // The lowest Priorität wins (1 = first; empty = last), then the Kampagnen-ID. A lead that already has
 // a campaign keeps it: when a lead may move to another campaign is the owner's decision (#215, #73).
-const CAMPAIGN_ASSIGN_VERSION = '2026-12-10.1';
+const CAMPAIGN_ASSIGN_VERSION = '2026-12-11.1';
 
 function campaignOpen(c, test, today) {
   const day = (v) => String(v || '').slice(0, 10);
@@ -996,14 +1021,19 @@ function ruleFits(rule, postings, now, company) {
   const live = postings.filter((p) => p.online);
   const sources = arr(rule['Quellen']).map((x) => cleanText(x).toLowerCase()).filter(Boolean);
   if (sources.length && !live.some((p) => sources.includes(p.source))) return false;
-  const dates = postings.map((p) => toIsoDate(p.published_at) || toIsoDate(p.last_seen_at || p.fetched_at)).filter(Boolean).sort();
-  const newest = dates.pop();
+  // #215: a rule with "Anrufbar Tage nach Abruf" takes no company whose ads were last seen longer ago,
+  // and measures the ad's age on the day it was last seen instead of today
+  if (rp.callableDays !== null) {
+    const seen = postings.map((p) => p.last_seen_at || p.fetched_at || '').filter(Boolean).sort().pop();
+    const since = seen ? daysBetween(seen, now) : null;
+    if (since === null || since > rp.callableDays) return false;
+  }
   // same values as the eligibility gate (ruleParams): empty "bis" = 30 days (Graphify, #275)
   const from = rp.minAgeDays;
   const to = rp.maxAgeDays;
   if (from === null && to === null) return true;
-  if (!newest) return false;
-  const age = daysBetween(newest, now);
+  const age = adAge(postings, now, rp.callableDays !== null);
+  if (age === null) return false;
   return (from === null || age >= from) && (to === null || age <= to);
 }
 
@@ -1068,7 +1098,6 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const phone = withPhone ? normPhone(withPhone.contact_phone) : firmPhone;
     const byPhone = !byLink && !byKey.length && phone ? ls.filter((l) => normPhone(l['Telefon']) === phone) : [];
     const existing = byLink || (byKey.length === 1 ? byKey[0] : null) || (byPhone.length === 1 ? byPhone[0] : null);
-    const signals = extractSignals(ps, { now, shortageTerms: (opts && opts.shortageTerms) || [] });
     const ex = existing || {};
     const lead = { phone_from_ad: phone, status: cleanText(ex['Status']), next_step: cleanText(ex['Nächster Schritt']), dnc: ex['DNC'] === true };
     const company = {
@@ -1089,6 +1118,8 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       : pickCampaign(opts && opts.campaigns, rules, ps, test, now, company);
     const campaign = picked.id;
     const rule = picked.rule;
+    // #215: the rule decides how long after the last sighting an ad still counts as live
+    const signals = extractSignals(ps, { now, shortageTerms: (opts && opts.shortageTerms) || [], activeDays: ruleParams(rule).callableDays });
     const elig = evaluateEligibility(lead, company, ps, signals, { now, rule });
     if (!existing && (byKey.length > 1 || byPhone.length > 1)) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
     // #288: the decision of a human on a lead in review
@@ -1200,7 +1231,7 @@ const readRegeln = node({
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Aktive Lead-Regeln (#215, #216): entscheiden, ob eine Firma zur Kampagne passt, und liefern Größe, Alter, Anzeigenzahl und zusätzliche Ausschlüsse für die Eligibility.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEAD_REGELN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Regel', 'Kampagne', 'Aktiv', 'Quellen', 'Anzeige Alter von Tage', 'Anzeige Alter bis Tage', 'Firmengröße von', 'Firmengröße bis', 'Max Anzeigen je Firma', 'Zusätzliche Ausschlüsse'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEAD_REGELN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Regel', 'Kampagne', 'Aktiv', 'Quellen', 'Anzeige Alter von Tage', 'Anzeige Alter bis Tage', 'Firmengröße von', 'Firmengröße bis', 'Max Anzeigen je Firma', 'Zusätzliche Ausschlüsse', 'Anrufbar Tage nach Abruf'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recREGELTEST0001', Kampagne: ['recKAMPTEST00001'], Aktiv: true } }]

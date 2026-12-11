@@ -93,7 +93,7 @@ const KI_MAP_SPECIAL = ['leitfaeden[].portal', 'leitfaeden[].einwaende[].einwand
 // The schema fixes these to one value; the import sets the matching Airtable value itself or needs none.
 const KI_FIXED = ['format_version', 'kampagne.status', 'kampagne.sprache', 'lead_regel.scraping.aktiv'];
 // Intake fields that have no place in Airtable today. They are reported, never dropped silently.
-// kein_feld: no field in airtable/schema.md. feld_nicht_angelegt: field proposed, not created (#231).
+// kein_feld: no field in airtable/schema.md. feld_nicht_angelegt: field proposed, not created (#231, #215).
 // setzt_der_owner: the field exists, but the value is an owner decision (Kampagnen.Rechtsgrundlage).
 const KI_NOT_STORED = [
   ['auftritt.anrufer_name', 'kein_feld'],
@@ -109,6 +109,7 @@ const KI_NOT_STORED = [
   ['produkt.abschlussweg', 'kein_feld'],
   ['produkt.nach_dem_kauf', 'kein_feld'],
   ['lead_regel.rechtsgrundlage', 'setzt_der_owner'],
+  ['lead_regel.anrufbar_tage_nach_abruf', 'feld_nicht_angelegt'],
   ['anrufregeln.abweichende_anrufzeiten', 'kein_feld'],
   ['mails.eigene_vorlagen', 'kein_feld'],
   ['mails.follow_up_abstand_tage', 'feld_nicht_angelegt'],

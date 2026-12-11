@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from n8n_code import run_node
 from test_lead_campaign import build, camp, rule
-from test_lead_creation import ad, firma
+from test_lead_creation import LIB, ad, firma
 
 
 def lead_of(
@@ -183,3 +184,105 @@ def test_rule_without_age_uses_default_30_days_for_fit() -> None:
     existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"]}
     r = build([firma()], stale, [existing], [camp("recKA")], [rule("recKA")])
     assert "Kampagne" not in r["update"][0]
+
+
+# ---- #215: „Anrufbar Tage nach Abruf“ trennt Alter der Anzeige und Frist nach dem Abruf ----
+
+CALLABLE = "Anrufbar Tage nach Abruf"
+
+
+def seen_ad(published: str, seen_day: str) -> list:
+    """Eine Anzeige, veröffentlicht am Tag `published`, zuletzt gesehen am Tag `seen_day`."""
+    seen = seen_day + "T09:00:00+01:00"
+    return [ad(**{"Veröffentlicht am": published, "Abgerufen am": seen, "Zuletzt gesehen": seen})]
+
+
+def k1(**kw: Any) -> dict:
+    return rule("recKA", **{"Anzeige Alter bis Tage": 14, **kw})
+
+
+def k2(**kw: Any) -> dict:
+    return rule("recKA", **{"Anzeige Alter von Tage": 90, "Anzeige Alter bis Tage": 180, **kw})
+
+
+def test_fresh_campaign_keeps_lead_after_the_age_limit_has_passed() -> None:
+    """Beim Abruf 3 Tage alt, bewertet 18 Tage später (heute 2026-12-01): mit dem Feld bleibt der
+    Lead in der Kampagne und anrufbar; ohne das Feld passt die Anzeige nicht mehr (21 Tage > 14)."""
+    ads = seen_ad("2026-11-10", "2026-11-13")
+    lead = lead_of([k1(**{CALLABLE: 30})], anzeigen=ads)
+    assert lead["Kampagne"] == ["recKA"] and lead["Eligibility Status"] == "eligible"
+    assert lead["Aktiv am Rekrutieren"] is True
+    assert lead_of([k1()], anzeigen=ads) == {"skipped": ["not_active_recruiting"]}
+
+
+def test_old_ad_campaign_is_callable_beyond_14_days_after_the_fetch() -> None:
+    """Kampagne für alte Anzeigen: beim Abruf 120 Tage alt, Abruf vor 20 Tagen."""
+    ads = seen_ad("2026-07-14", "2026-11-11")
+    lead = lead_of([k2(**{CALLABLE: 30})], anzeigen=ads)
+    assert lead["Kampagne"] == ["recKA"] and lead["Eligibility Status"] == "eligible"
+    assert lead_of([k2()], anzeigen=ads) == {"skipped": ["not_active_recruiting"]}
+
+
+def test_callable_days_end_the_lead() -> None:
+    """Zuletzt gesehen vor 31 Tagen, erlaubt sind 30: neue Firma bekommt die Kampagne nicht,
+    ein Lead der Kampagne wird gesperrt."""
+    ads = seen_ad("2026-10-29", "2026-10-31")
+    rules = [k1(**{CALLABLE: 30})]
+    assert lead_of(rules, anzeigen=ads) == {"skipped": ["data_too_old", "not_active_recruiting"]}
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    upd = build([firma()], ads, [existing], [camp("recKA")], rules)["update"][0]
+    assert upd["Eligibility Status"] == "blocked"
+    assert "data_too_old" in upd["Eligibility Gründe"]
+    assert "not_active_recruiting" in upd["Eligibility Gründe"]
+    # am 30. Tag gilt die Frist noch
+    assert lead_of(rules, anzeigen=seen_ad("2026-10-29", "2026-11-01"))["Kampagne"] == ["recKA"]
+
+
+@pytest.mark.parametrize(
+    ("published", "fits"),
+    [
+        ("2026-08-22", True),  # am Tag des Abrufs 90 Tage alt
+        ("2026-08-27", False),  # 85 Tage beim Abruf, heute 96: zählt nicht als alt genug
+        ("2026-05-24", True),  # 180 Tage
+        ("2026-05-23", False),  # 181 Tage
+    ],
+)
+def test_ad_age_counts_on_the_day_it_was_seen(published: str, fits: bool) -> None:
+    """Abruf am 2026-11-20, heute 2026-12-01. Das Alter zählt am Tag des Abrufs, nicht heute."""
+    lead = lead_of([k2(**{CALLABLE: 30})], anzeigen=seen_ad(published, "2026-11-20"))
+    assert (lead.get("Kampagne") == ["recKA"]) is fits
+
+
+def test_min_age_of_existing_lead_counts_on_the_day_it_was_seen() -> None:
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    young = seen_ad("2026-08-27", "2026-11-20")  # 85 Tage beim Abruf
+    rules = [k2(**{CALLABLE: 30})]
+    upd = build([firma()], young, [existing], [camp("recKA")], rules)["update"][0]
+    assert upd["Eligibility Status"] == "blocked" and "anzeige_zu_neu" in upd["Eligibility Gründe"]
+
+
+@pytest.mark.parametrize("value", [0, -5, 91, 7.5, "30", None, True])
+def test_invalid_callable_days_behave_like_an_empty_field(value: Any) -> None:
+    ads = seen_ad("2026-11-10", "2026-11-13")
+    assert lead_of([k1(**{CALLABLE: value})], anzeigen=ads) == lead_of([k1()], anzeigen=ads)
+
+
+def test_rule_without_the_field_is_unchanged() -> None:
+    """Ohne das Feld: Alter am Tag der Bewertung, und „Alter bis“ begrenzt die Daten."""
+    ads = seen_ad("2026-11-20", "2026-11-22")  # heute 11 Tage alt, vor 9 Tagen gesehen
+    assert "Kampagne" not in lead_of([rule("recKA", **{"Anzeige Alter bis Tage": 7})], anzeigen=ads)
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    strict = rule("recKA", **{"Anzeige Alter bis Tage": 7})
+    upd = build([firma()], ads, [existing], [camp("recKA")], [strict])["update"][0]
+    assert upd["Eligibility Status"] == "blocked" and "data_too_old" in upd["Eligibility Gründe"]
+
+
+def test_signals_default_window_is_14_days() -> None:
+    expr = (
+        "['2026-11-17', '2026-11-16'].map((day) => extractSignals("
+        "[{source: 'stepstone', source_url: 'https://example.test/a', online: true,"
+        " last_seen_at: day + 'T09:00:00+01:00'}],"
+        " {now: '2026-12-01T10:00:00+01:00', activeDays: null})"
+        ".some((s) => s.id === 'active_recruiting'))"
+    )
+    assert run_node(LIB + "\nreturn " + expr + ";") == [True, False]
