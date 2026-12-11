@@ -48,6 +48,8 @@ test('jeder Code, den der Server liefert, hat einen Text', () => {
     outcome: ['closed', 'second_appointment_booked', 'offer_promised', 'material_promised', 'callback_agreed', 'no_fit', 'no_interest', 'dnc_requested', 'wrong_person', 'voicemail', 'no_answer', 'failed'],
     offer: ['draft', 'sent', 'accepted', 'payment_pending', 'paid', 'rejected', 'expired'],
     payment: ['pending', 'paid', 'failed', 'expired', 'refunded', 'amount_mismatch'],
+    // Prüfgründe aus lead-core (evaluateEligibility, buildLeadRows), #288
+    'inreview.reason': ['company_match_needs_review', 'large_legal_form_unknown_size', 'size_in_ad_text_above_max', 'multiple_existing_leads', 'ad_age_unknown'],
   };
   for (const [group, list] of Object.entries(codes)) for (const code of list) assert.ok(`${group}.${code}` in I18N.de, `${group}.${code}`);
 });

@@ -48,7 +48,7 @@ Decided by the owner: source = portal, full use of company data, contact only fr
 
 | Signal | Rule (v1) | Kind |
 | --- | --- | --- |
-| `active_recruiting` | ≥1 posting seen in last 14 days | fact |
+| `active_recruiting` | ≥1 posting seen in last 14 days; with a Lead-Regel that sets `Anrufbar Tage nach Abruf` (#215, owner decision 2026-12-11) in that many days instead (1–90) | fact |
 | `multiple_openings` | ≥2 distinct titles currently live | fact |
 | `multi_platform` | same company on ≥2 sources | fact |
 | `recurring` | same/similar title seen again after ≥30 days gap | fact (from our history) |
@@ -67,7 +67,10 @@ eligible = has_phone_from_ad AND size_ok_or_unknown AND no_exclusion_flag
            AND not_in_dnc AND not_previously_objected AND active_recruiting
            AND source_permitted (sources.json) AND language == "de" AND data_age <= 30d
 ```
-`needs_review` instead of `eligible` (a human decides): company match unclear, legal form AG/SE/KGaA without size, or the ad text itself states more than 249 employees (`size_in_ad_text_above_max`, #279; a text pattern, so never a block).
+Since #216 a Lead-Regel replaces `data_age <= 30d` with its own „Anzeige Alter bis Tage“; since #215 a rule with `Anrufbar Tage nach Abruf` uses that value for `data_age` and for `active_recruiting`, and measures the ad's age on the day it was last seen.
+`needs_review` instead of `eligible` (a human decides): company match unclear, legal form AG/SE/KGaA without size, an ad without a publication date under a rule with `Anrufbar Tage nach Abruf` and a minimum ad age (`ad_age_unknown`, #215), or the ad text itself states more than 249 employees (`size_in_ad_text_above_max`, #279; a text pattern, so never a block).
+
+A human resolves `needs_review` (#288, ADR-0029 points 4 to 7): `Leads.Prüfung Entscheidung` = `freigegeben` makes the lead `eligible` for the reasons shown at the click (recorded in `Prüfung Gründe`); a reason that comes later sends it back to review. `abgelehnt` keeps it `blocked` (`review_rejected`). An approval never lifts a block.
 
 Stored: `eligibility_status` (`eligible` / `blocked` / `needs_review`), `eligibility_reasons[]`, `legal_basis` (`uwg7_b2b_presumed_consent_job_ad`), `checked_at`, `rule_version`. Score never overrides eligibility.
 

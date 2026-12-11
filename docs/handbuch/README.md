@@ -31,7 +31,7 @@ Viele Teile sind gebaut, aber noch nicht eingeschaltet. Jede Seite markiert das.
 | Voice Control: Seiten Kampagnen, Leads, Scraping, Fehler und Alerts | im Repo, **noch nicht deployt** | #222; [`dashboard.md`](../runbooks/dashboard.md), „Seiten je Bereich“ |
 | Alert und Tagesbericht | in n8n aktiv. Telegram kommt an; die Mail scheitert, weil in n8n die Gmail-Anmeldung fehlt | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Übersicht |
 | Tagesbericht je Kampagne mit Hinweisen | **nur Quelltext** (#223) | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Berichte und Hinweise je Kampagne“ |
-| Leads in Prüfung freigeben | **nicht gebaut** (#288, PR offen) | – |
+| Leads in Prüfung freigeben | **noch nicht wirksam** (#288): Quelltext gemergt; Dashboard nicht deployt, Automationen in Airtable aus, `lead-core` nicht in n8n | – |
 | Kampagne aus einer Datei importieren | **nicht gebaut** (#245, PR offen). Angelegt wird von Hand | – |
 | Höhe und Regeln des Rabatts | **nicht entschieden** (#229). Bis dahin höchstens 10 % je Aktion | [`AGENTS.md`](../../AGENTS.md) §5 |
 
