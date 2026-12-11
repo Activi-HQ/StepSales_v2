@@ -808,3 +808,19 @@ def test_month_spend_of_another_rule_with_other_fundorte_does_not_count() -> Non
     assert [(e["rule_id"], e["error"]) for e in out["errors"]] == [
         ("recREGEL3", "monatsdeckel_erreicht")
     ]
+
+
+def test_lock_window_uses_zeit_like_the_airtable_filter() -> None:
+    # Zeit im Fenster (wie der Filter in Airtable), createdTime älter: die Zeile zählt trotzdem.
+    other = {
+        "id": "recA",
+        "Kurztext": LOCK + "a",
+        "Zeit": "2026-12-10T12:45:00.000Z",
+        "createdTime": "2026-12-10T12:20:00.000Z",
+    }
+    mine = {"id": "recB", "Kurztext": LOCK + "b", "Zeit": "2026-12-10T12:59:30.000Z"}
+    assert winner([other, mine], LOCK + "b") == {
+        "go": False,
+        "reason": "anderer_lauf_aktiv",
+        "winner": LOCK + "a",
+    }

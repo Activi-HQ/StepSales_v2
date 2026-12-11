@@ -2,7 +2,7 @@
 // Needs lib/lead-core.js pasted before it (cleanText, arr, SOURCES, SIZE_MAX, PHONE_IN_TEXT).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-11.2';
+const THEIRSTACK_CORE_VERSION = '2026-12-11.3';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -433,12 +433,12 @@ const THEIRSTACK_LOCK_MINUTES = 30;
 function theirStackLockWinner(rows, mine, nowIso) {
   const now = Date.parse(nowIso);
   const since = now - THEIRSTACK_LOCK_MINUTES * 60000;
-  const at = (r) => {
-    const t = Date.parse(r.createdTime || r['Zeit'] || '');
-    return isNaN(t) ? null : t;
-  };
+  const ms = (v) => { const t = Date.parse(v || ''); return isNaN(t) ? null : t; };
+  // Window by Zeit, the same field the Airtable filter uses ("Sperren lesen"), so both agree on
+  // which lines count. Order by Airtable's createdTime when present (one clock for all runs).
+  const at = (r) => { const c = ms(r.createdTime); return c !== null ? c : ms(r['Zeit']); };
   const locks = arr(rows).filter((r) => r && r.id && String(r['Kurztext'] || '').indexOf(THEIRSTACK_LOCK_PREFIX) === 0)
-    .filter((r) => { const t = at(r); return t !== null && t >= since; });
+    .filter((r) => { const z = ms(r['Zeit']); return z !== null && z >= since && at(r) !== null; });
   if (!locks.some((r) => r['Kurztext'] === mine)) return { go: false, reason: 'sperre_nicht_gelesen', winner: null };
   // Earliest line wins; the record id breaks a tie, so every run picks the same winner.
   locks.sort((a, b) => at(a) - at(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

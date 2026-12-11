@@ -969,7 +969,7 @@ Mit den Zählungen vom 2026-12-10, 00:29 bis 00:32 Uhr, und 268 Credits rechnet 
 
 **Seit 2026-12-10, 15:20 Uhr, in n8n angelegt (`sfjTkghxLsk9h4iP`, inaktiv). Ein Zähllauf (15:21 Uhr) und ein Schreiblauf (16:25 Uhr) sind gelaufen; der Schalter steht wieder auf „nur zählen“.** Einzelheiten unter „Stand in n8n“ am Ende dieses Abschnitts und unter „Grundbestand geladen“.
 
-`src/lead-quellen-theirstack.ts` ist **generiert**: Vorlage `templates/lead-quellen-theirstack.template.ts`, Generator `python n8n/workflows/scripts/gen_lead_quellen.py`. Eingebettet sind `lib/lead-core.js`, `lib/theirstack-core.js` (`2026-12-11.2`, seit #217), die Suchbegriffe, die Sperrliste und aus `config/theirstack.json` nur die Sucheinstellungen und die Empfänger freier Credits. Die Startwerte sind nicht eingebettet: Die Regeln liest der Workflow bei jedem Lauf aus Airtable. Tests: `agent/tests/test_lead_quellen_theirstack.py`.
+`src/lead-quellen-theirstack.ts` ist **generiert**: Vorlage `templates/lead-quellen-theirstack.template.ts`, Generator `python n8n/workflows/scripts/gen_lead_quellen.py`. Eingebettet sind `lib/lead-core.js`, `lib/theirstack-core.js` (`2026-12-11.3`, seit #217), die Suchbegriffe, die Sperrliste und aus `config/theirstack.json` nur die Sucheinstellungen und die Empfänger freier Credits. Die Startwerte sind nicht eingebettet: Die Regeln liest der Workflow bei jedem Lauf aus Airtable. Tests: `agent/tests/test_lead_quellen_theirstack.py`.
 
 **Ablauf**
 
@@ -1041,7 +1041,7 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Nur Quelltext. In n8n läuft „Lead-Quellen (TheirStack)“ (`sfjTkghxLsk9h4iP`, inaktiv) ohne diese Erweiterung; in Airtable sind weder die Config-Schlüssel noch Werte angelegt, die Credential „StepSales Scraping Secret“ gibt es nicht.** Freigabe des Plans: Adel im Chat, 2026-12-11 („bestätige“; Antworten: `scraping_enabled`, `scraping_schreiben`, `theirstack_usd_je_credit`, Zeitplan über Config, pausierte und beendete Kampagnen auslassen). Apify wird nicht gesteuert (Entscheidung Adel, 2026-12-10, ADR-0030).
 
-`theirstack-core` `2026-12-11.2`: neu `theirStackConfig`, `theirStackStartRequest`, `theirStackStart`, `theirStackRunRule`, `theirStackCaps`. Tests: `agent/tests/test_theirstack_core.py`, `test_lead_quellen_theirstack.py`, `test_n8n_webhook_auth.py`.
+`theirstack-core` `2026-12-11.3`: neu `theirStackConfig`, `theirStackStartRequest`, `theirStackStart`, `theirStackRunRule`, `theirStackCaps`. Tests: `agent/tests/test_theirstack_core.py`, `test_lead_quellen_theirstack.py`, `test_n8n_webhook_auth.py`.
 
 **Drei Starts**
 
