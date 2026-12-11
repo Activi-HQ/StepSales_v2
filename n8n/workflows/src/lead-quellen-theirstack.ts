@@ -27,7 +27,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-10.12';
+const LEAD_CORE_VERSION = '2026-12-10.13';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -646,12 +646,98 @@ const SIZE_IN_TEXT = new RegExp('(?:^|[^\\\\d.,])(\\\\d{1,3}(?:' + THOUSANDS_SEP
 const SIZE_OF_OTHERS = /(kunden|kundinnen|mandanten|klienten|auftraggeber|patienten|bewohner)[^.\\n]{0,40}$/i;
 const SIZE_IS_YEAR = /(seit|jahr|jahre|gegr(?:ü|ue)ndet)\\s*$/i;
 
+// Removes what a reader of the ad never sees: HTML comments and <script>/<style> blocks with their
+// content. Only visible text may yield a phone number, a contact or an e-mail address (Graphify,
+// PR #344). As in a browser, a block ends only at its own closing tag ("</scriptx>" does not end it),
+// "<script>" inside a comment opens no block, and a comment or block that is never closed hides the
+// rest of the text: rather too little text than a hidden address as contact.
+// Positions are taken from the text itself, never from a lower-cased copy ("İ" changes its length
+// there). One pass, no nested quantifiers.
+function dropHiddenBlocks(html) {
+  const s = String(html == null ? '' : html);
+  const open = /<!--|<(script|style)(?![a-z0-9-])/gi;
+  const closers = { script: /<\\/script(?![a-z0-9-])/gi, style: /<\\/style(?![a-z0-9-])/gi };
+  let out = '';
+  let from = 0;
+  let m;
+  while ((m = open.exec(s))) {
+    out += s.slice(from, m.index);
+    let end;
+    if (!m[1]) {
+      const close = s.indexOf('-->', open.lastIndex);
+      end = close < 0 ? -1 : close + 2;
+    } else {
+      const closer = closers[m[1].toLowerCase()];
+      closer.lastIndex = open.lastIndex;
+      end = closer.exec(s) ? s.indexOf('>', closer.lastIndex) : -1;
+    }
+    if (end < 0) return out;
+    from = end + 1;
+    open.lastIndex = from;
+  }
+  return out + s.slice(from);
+}
+
+// Character references the reader sees as plain characters: &nbsp;, &amp; and numeric ones such as
+// "&#64;" for "@" (Graphify, PR #344). One pass, after the tags are gone: a decoded "<" stays text,
+// and "&amp;#64;" stays "&#64;". Invalid numbers are left as they are.
+function decodeCharRefs(text) {
+  return text.replace(/&(?:(nbsp|amp)|#(x[0-9a-f]{1,6}|[0-9]{1,7}));/gi, (m, named, num) => {
+    if (named) return named === 'nbsp' ? ' ' : (named === 'amp' ? '&' : m);
+    const n = /^x/i.test(num) ? parseInt(num.slice(1), 16) : parseInt(num, 10);
+    return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : m;
+  });
+}
+
 function stripHtml(html) {
-  return String(html == null ? '' : html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|li|div|h\\d)>/gi, '\\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  return decodeCharRefs(dropHiddenBlocks(html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|li|div|h\\d)>/gi, '\\n').replace(/<[^>]+>/g, ' '));
 }
 
 function phonesInText(text) {
   return [...new Set((String(text || '').match(PHONE_IN_TEXT) || []).map(normPhone).filter(Boolean))];
+}
+
+// #306: e-mail addresses printed in the ad text, lower case, in order of appearance, each once.
+// File names like "logo@2x.png" are not addresses.
+// The part before the @ may carry letters of any script ("müller@…") and has at most 64 characters;
+// it must not continue to the left, so an address is never stored shortened there. On the right the
+// address ends with the last letter of its ending (an ending has letters only, or the punycode
+// form "xn--…"): "max@firma.de-Team" gives "max@firma.de". A boundary on the right would drop such
+// addresses altogether. The length
+// limits and the look-behind also keep the search linear on long text without spaces (Graphify, PR #344).
+const EMAIL_IN_TEXT = /(?<![\\p{L}\\p{N}._%+-])[\\p{L}\\p{N}][\\p{L}\\p{N}._%+-]{0,63}@(?:[\\p{L}\\p{N}-]{1,63}\\.)+(?:xn--[a-z0-9]{2,59}|[a-z]{2,24})/giu;
+const EMAIL_FILE_ENDING = /\\.(png|jpe?g|gif|svg|webp|bmp|ico|pdf)$/;
+// Addresses that take no offer: automatic senders and the data protection contact.
+const EMAIL_NO_CONTACT = /^(no-?reply|do-?not-?reply|datenschutz[a-z0-9._-]*|dsb|privacy)@/;
+
+// Text that follows the address without a space must not end up in it (Graphify, PR #344):
+// - "…@firma.deWir freuen uns": an ending is written in one case, so it stops where lower case
+//   turns into upper case.
+// - "…@firma.de.Wir freuen uns": a capitalised word after one of the common endings written in
+//   lower case is cut off. A capitalised ending after a company name ("info@jobs.firma.De") stays.
+// Lower-case text glued on ("…firma.dewir", "…firma.de.wir") cannot be told apart from an ending
+// without a list of all valid endings and stays part of the address.
+const EMAIL_COMMON_ENDINGS = ['de', 'com', 'net', 'org', 'eu', 'at', 'ch', 'info', 'biz'];
+function dropGluedWord(email) {
+  const last = email.lastIndexOf('.');
+  const camel = email.slice(last + 1).match(/^\\p{Ll}{2,}(?=\\p{Lu})/u);
+  if (camel) return email.slice(0, last + 1 + camel[0].length);
+  const prev = email.lastIndexOf('.', last - 1);
+  if (prev < email.indexOf('@')) return email;
+  if (!/^\\p{Lu}\\p{Ll}+$/u.test(email.slice(last + 1))) return email;
+  return EMAIL_COMMON_ENDINGS.includes(email.slice(prev + 1, last)) ? email.slice(0, last) : email;
+}
+
+function emailsInText(text) {
+  const found = String(text || '').match(EMAIL_IN_TEXT) || [];
+  const all = found.map((e) => dropGluedWord(e).toLowerCase());
+  return [...new Set(all.filter((e) => !EMAIL_FILE_ENDING.test(e)))];
+}
+
+// The address an offer can go to: the first one in the text that is not an automatic sender or the
+// data protection contact; '' when there is none. Like the phone, never from outside the ad (ADR-0014 F1).
+function contactEmailInText(text) {
+  return emailsInText(text).find((e) => !EMAIL_NO_CONTACT.test(e)) || '';
 }
 
 // Drops street-like or numeric tokens that actors/regex sometimes append to names (F4).
@@ -789,6 +875,10 @@ function mapApifyItem(source, o) {
 // the portal, the provider stays internal (owner decision 2026-12-09). Field meanings as documented
 // by TheirStack (webhook job.new, read 2026-12-10): source_url = the URL TheirStack read the ad
 // from, url = URL of the job post, final_url = the ad on the company's career page.
+// #306 (owner decision 2026-12-10): when TheirStack read the ad on a site that is no permitted portal
+// (an aggregator, or any other site) but the job post itself stands on a permitted portal, the ad
+// counts for that portal and its URL there is stored: what decides is where the ad stands, not
+// what kind of site it was found on. A permitted portal in source_url always wins.
 
 // TheirStack often reports too few employees; a number below this counts as unknown (owner
 // decision 2026-12-10). Only "above SIZE_MAX" excludes. Size hints from other sources keep 10–249.
@@ -829,11 +919,16 @@ function mapTheirStackItem(o, opts) {
   const it = o || {};
   const co = it.company_object || {};
   const found = portalOfUrl(it.source_url || it.url);
+  const post = portalOfUrl(it.url);
+  // The job post's own portal counts only when the place it was found is not a permitted portal.
+  const viaPost = !SOURCES.includes(found.portal) && SOURCES.includes(post.portal);
+  const portal = viaPost ? post.portal : found.portal;
+  const adUrl = viaPost ? it.url : (it.source_url || it.url);
   const errors = [];
   // LinkedIn ads stay out (ADR-0015), whichever of the two URLs points there.
   const linkedin = [it.source_url, it.url].some((u) => portalOfUrl(u).portal === 'linkedin');
   if (linkedin) errors.push('linkedin_excluded');
-  const source = !linkedin && SOURCES.includes(found.portal) ? found.portal : '';
+  const source = !linkedin && SOURCES.includes(portal) ? portal : '';
   const allowed = opts && opts.allowedSources;
   if (source && Array.isArray(allowed) && !allowed.includes(source)) errors.push('fundort_not_allowed');
   const text = stripHtml(it.description || '');
@@ -848,12 +943,13 @@ function mapTheirStackItem(o, opts) {
     source,
     item: {
       // "ts-" keeps the key apart from ids the portal's own scraper would deliver.
-      id: it.id != null ? 'ts-' + it.id : '', url: it.source_url || it.url, title: it.job_title,
+      id: it.id != null ? 'ts-' + it.id : '', url: adUrl, title: it.job_title,
       company: co.name || it.company, description: text,
       city: it.location, postalCode: it.postal_code, location: it.long_location || it.location,
       datePosted: it.date_posted,
-      // Phone and contact person only from the ad text (ADR-0014 F1); hiring_team is never used here.
+      // Phone, e-mail and contact person only from the ad text (ADR-0014 F1); hiring_team is never used here.
       contact_name: contactInText(text, co.name || it.company), contact_phone: phonesInText(text)[0] || '',
+      contact_email: contactEmailInText(text),
       companyUrl: domain, company_url_source: domain ? 'theirstack' : '',
       company_size: sizeHint,
     },
@@ -1592,7 +1688,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.12';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-10.13';
 const THEIRSTACK_CORE_VERSION = '2026-12-10.3';
 const b = $('Aufbereiten').first().json;
 // One run per pot, also for a pot that read nothing: the overview needs planned, available and moved.

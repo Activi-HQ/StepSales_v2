@@ -320,7 +320,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 | #260 | Claude | TheirStack-Skills ins Repo | geschlossen 2026-12-10 | #261 |
 | #279 | Claude | Ansprechpartner und Größe aus dem Anzeigentext | geschlossen 2026-12-10 | #280 |
 | #299 | Claude | Fehler in `lead-core` (Firmen-Schlüssel, Spracherkennung) | offen | #318 ist offen |
-| #306 | Denis | TheirStack-Import: E-Mail aus dem Text, Sammelportale | offen | – |
+| #306 | Denis | TheirStack-Import: E-Mail aus dem Text, Sammelportale | offen | Punkte 1 und 2 entschieden (2026-12-10, 21:47 Uhr) und als Quelltext gebaut. Offen: Übernahme nach n8n, Punkte 3 und 4 |
 | #235 | – | Epic Dokumentation, Abnahme, Pakete für AI-Agents | offen | – |
 | #236 | Claude | Technische Dokumentation | offen | #298. Offen: Nachzug auf den Stand nach `cb51c8f` |
 | #237 | Claude | Handbuch für Nutzer | offen | – |
@@ -340,7 +340,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 - #211: Wortlaut der Leitfäden für Kampagne 1. Ohne Leitfaden im Status „Test“ oder „Aktiv“ wählt der neue Dispatcher niemanden.
 - #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
 - #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #226: Monatswert der Airtable-API ablesen. #232: Befunde der Sicherheitsprüfung. #239: sechs Entscheidungen zu den Paketen. #216: Frische der Daten. #283: vier Folge-Tickets.
-- #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne? #306: Sammelportale und E-Mail aus dem Anzeigentext beim TheirStack-Import.
+- #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne? #306: Original-Adresse der Anzeige und Beschäftigungsart beim TheirStack-Import (Sammelportale und E-Mail sind entschieden).
 
 Die Liste „Offene Punkte“ unten ist älter als dieser Abschnitt. Was davon am 2026-12-10 überholt ist, steht an ihrem Ende.
 

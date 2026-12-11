@@ -1192,6 +1192,52 @@ Für die drei bestehenden Workflows ändert sich nach der Übernahme nur der Tex
 
 Offen, bevor ein Workflow damit schreibt: der Auswahlwert `theirstack` in `Firmen.Website-Domain Quelle` (#252; `Firmen.Größe Quelle` ist ein Textfeld und braucht keinen); das ADR (#251).
 
+## Quelltext weiter als n8n: E-Mail aus dem Anzeigentext, Anzeigen von Sammelportalen (2026-12-10, #306)
+
+**Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.13`, in n8n laufen „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ mit `2026-12-10.9`. Die Übernahme braucht ein eigenes „bestätige“. Die Nummern `.11` und `.12` kamen mit #293 (Leads in Prüfung); `.10` trägt der offene PR #323.
+
+Entscheidungen von Denis im Chat, 2026-12-10, 21:47 Uhr (#306, Punkte 1 und 2). Betrifft nur den Adapter für TheirStack (`mapTheirStackItem`); für Apify-Anzeigen ändert sich nichts.
+
+**E-Mail aus dem Anzeigentext**
+
+- TheirStack liefert kein Feld für die E-Mail. Der Adapter liest sie jetzt aus dem Anzeigentext, wie Telefon und Ansprechpartner (ADR-0014 F1): `contactEmailInText(text)` nimmt die erste Adresse im Text.
+- Übersprungen werden automatische Absender und die Datenschutz-Adresse: `noreply@`, `no-reply@`, `donotreply@`, `datenschutz…@`, `dsb@`, `privacy@`. Steht nur eine solche Adresse im Text, bleibt das Feld leer. **Die Liste ist eine Annahme von Claude**, nicht Teil der Entscheidung.
+- `emailsInText(text)` liefert alle Adressen des Texts, klein geschrieben, jede einmal. Dateinamen wie `logo@2x.png` zählen nicht. Umlaute und andere Buchstaben vor dem @ und im Namen der Domain gehören zur Adresse; sie wird nie verkürzt gespeichert. Mehr als 64 Zeichen vor dem @ sind keine Adresse. Die Suche bleibt auch bei langem Text ohne Leerzeichen schnell (beides aus der Prüfung von PR #344).
+- `stripHtml` entfernt jetzt `<script>`- und `<style>`-Blöcke samt Inhalt, bevor Telefon, Ansprechpartner und E-Mail gelesen werden: Nur sichtbarer Text zählt (ebenfalls aus der Prüfung). Das gilt für alle Quellen, auch Apify. Wie im Browser endet ein Block nur an seinem eigenen Ende (`</scriptx>` schließt ihn nicht), und ein Block, der nie geschlossen wird, verbirgt den Rest des Texts: lieber zu wenig Text als eine versteckte Adresse als Kontakt (zweite Prüfung von PR #344). Folge: Nennt ein Anzeigentext „<script>“ oder „<style>“ wörtlich und ohne Ende, fehlt der Text danach in `Anzeigentext`; der unveränderte Datensatz liegt bei TheirStack-Anzeigen im Anhang. Im Grundbestand enthält keiner der 260 Anzeigentexte HTML.
+- `stripHtml` wandelt jetzt auch Zeichen in Zahlenschreibweise um (`&#64;` wird `@`, `&#43;` wird `+`), in einem Durchgang zusammen mit `&nbsp;` und `&amp;` (dritte Prüfung). Benannte Schreibweisen wie `&commat;` bleiben stehen.
+- HTML-Kommentare werden ganz entfernt; ein „<script>“ in einem Kommentar zählt nicht als Block. Ein Kommentar, der nie geschlossen wird, verbirgt wie im Browser den Rest (vierte Prüfung).
+- Eine Endung in Punycode-Schreibweise (`xn--…`) gehört ganz zur Adresse (vierte Prüfung).
+- Text, der ohne Leerzeichen auf die Adresse folgt, gehört nicht zur Adresse (fünfte und sechste Prüfung). Zwei Fälle werden erkannt: Die Endung hört dort auf, wo Kleinschreibung in Großschreibung wechselt („…@firma.deWir freuen uns“ ergibt `…@firma.de`). Und ein groß geschriebenes Wort nach einem Punkt hinter einer der gängigen, klein geschriebenen Endungen (`de`, `com`, `net`, `org`, `eu`, `at`, `ch`, `info`, `biz`) wird abgeschnitten („…@firma.de.Wir freuen uns“). Grenze: Klein geschriebener Text („…@firma.dewir“, „…@firma.de.wir“) lässt sich ohne eine Liste aller gültigen Endungen nicht von einer Endung unterscheiden und bleibt Teil der Adresse; eine solche Liste ist nicht eingebaut. In den 260 Datensätzen kommt keiner dieser Fälle vor (215 Adressen im Text: 214 Endungen klein, eine ganz groß geschrieben).
+- Bewusst nicht gebaut: groß geschriebene benannte Zeichen (`&AMP;`, `&NBSP;`) bleiben wie bisher stehen.
+- Bewusst nicht gebaut: Aus einer Adresse mit Umlaut in der Domain entsteht keine Firmen-Domain (`emailDomain`, Bestand von vor diesem PR). Die Adresse selbst wird gespeichert, falsch gespeichert wird nichts.
+- Rechts endet eine Adresse mit dem letzten Buchstaben ihrer Endung: Aus „max@firma.de-Team“ wird `max@firma.de`. Das ist gewollt; eine Grenze nach rechts würde solche Adressen ganz verwerfen.
+- Die Adresse steht dann in `Stellenanzeigen.Kontakt E-Mail` (der Import schreibt das Feld schon) und beim Anlegen eines Leads in `Leads.E-Mail`. Ihre Domain geht wie beim Apify-Import als Ersatz für eine fehlende Website an die Firma (`company_email_domain`), nie als Schlüssel für den Abgleich.
+- Die Agentin lässt die Adresse weiter im Gespräch bestätigen (`AGENTS.md` §5).
+
+**Anzeigen von Sammelportalen**
+
+- Bisher: Portal aus `source_url` (dort hat TheirStack die Anzeige gelesen), ersatzweise aus `url`, wenn `source_url` fehlt.
+- Neu: Ist der Fundort kein erlaubtes Portal, die Anzeige selbst (`url`) liegt aber auf einem erlaubten Portal, zählt die Anzeige für dieses Portal. Gespeichert wird dann die Adresse der Anzeige auf dem Portal. Ein erlaubtes Portal in `source_url` gewinnt immer.
+- Unverändert: LinkedIn bleibt gesperrt, gleich in welchem der zwei Felder es steht (`linkedin_excluded`, ADR-0015). Die Fundorte der Kampagne gelten auch hier (`fundort_not_allowed`). Liegt die Anzeige auf keiner erlaubten Seite, bleibt es bei `source_not_permitted`. `extra.fundort_host` nennt weiter die Seite, auf der TheirStack die Anzeige gelesen hat.
+
+**Gemessen an den 260 Datensätzen des Grundbestands** (aus der Ausführung `154748`, außerhalb des Repos, nur Zahlen):
+
+| | vorher | mit diesem Stand |
+| --- | ---: | ---: |
+| Anzeigen mit E-Mail | 0 | 160 |
+| davon Sammeladresse (bewerbung@, info@, jobs@ …) | – | 102 |
+| Anzeigen mit mehr als einer Adresse im Text (die erste gilt) | – | 21 |
+| Adresse wegen der Liste übersprungen | – | 0 |
+| Anzeigen mit Quelle StepStone | 0 (drei verworfen) | 3 |
+
+**Grenzen**
+
+- 2 der 160 Adressen sind unbrauchbar: Die Anzeige selbst zeigt sie verschlüsselt (Schutz gegen Sammler). Der Adapter prüft nicht, ob die Endung einer Adresse existiert.
+- Fehlt im Text das Leerzeichen nach der Adresse, kann ein folgendes Wort an der Adresse hängen bleiben.
+- Eine persönliche Adresse ist ein Personendatum. `Leads.E-Mail` leert die Löschfrist; für `Stellenanzeigen.Kontakt E-Mail` gilt wie für den Anzeigentext #153.
+- Für die 260 schon gespeicherten Anzeigen und die 117 Leads daraus wird nichts nachgetragen: Der Import überspringt gelesene Anzeigen, und „Leads aus Firmen“ ändert an bestehenden Leads nur die Felder der Bewertung. Ein Nachtrag wäre aus dem gespeicherten Anzeigentext möglich, ohne Credits, und braucht einen eigenen Auftrag.
+- Nicht entschieden und nicht gebaut: Original-Adresse der Anzeige als Feld, Beschäftigungsart (#306, Punkte 3 und 4).
+
 ## Quelltext weiter als n8n: Ansprechpartner und Mitarbeiterzahl aus dem Anzeigentext (2026-12-10, #279)
 
 **Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.6`, die Eligibility-Regeln auf `2026-12-10.2`. Die Übernahme braucht ein eigenes „bestätige“.
