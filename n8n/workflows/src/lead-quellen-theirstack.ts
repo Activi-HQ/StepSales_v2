@@ -1390,6 +1390,35 @@ function theirStackCaps(pots, rules, campaigns, monthRuns, start) {
   });
   return out;
 }
+
+// ---------- Sperre gegen parallele Läufe (#217) ----------
+
+// Every start writes one line into Fehler-Log (Kurztext = THEIRSTACK_LOCK_PREFIX + run + execution),
+// waits, then reads the lines of the last THEIRSTACK_LOCK_MINUTES. Only the run whose line was
+// written first goes on. 30 minutes: assumption of Claude, longer than the longest run so far
+// (8 minutes on 2026-12-10) and shorter than the hourly schedule. A run that takes longer than
+// that is no longer protected.
+const THEIRSTACK_LOCK_PREFIX = 'Lead-Quellen (TheirStack) · Start · ';
+const THEIRSTACK_LOCK_MINUTES = 30;
+
+// rows: flat Fehler-Log rows (id, Kurztext, Zeit, optional createdTime from Airtable).
+// mine: the Kurztext this run wrote. nowIso: now. Returns { go, reason, winner }.
+// Fail closed: without its own line a run does not go on.
+function theirStackLockWinner(rows, mine, nowIso) {
+  const now = Date.parse(nowIso);
+  const since = now - THEIRSTACK_LOCK_MINUTES * 60000;
+  const at = (r) => {
+    const t = Date.parse(r.createdTime || r['Zeit'] || '');
+    return isNaN(t) ? null : t;
+  };
+  const locks = arr(rows).filter((r) => r && r.id && String(r['Kurztext'] || '').indexOf(THEIRSTACK_LOCK_PREFIX) === 0)
+    .filter((r) => { const t = at(r); return t !== null && t >= since; });
+  if (!locks.some((r) => r['Kurztext'] === mine)) return { go: false, reason: 'sperre_nicht_gelesen', winner: null };
+  // Earliest line wins; the record id breaks a tie, so every run picks the same winner.
+  locks.sort((a, b) => at(a) - at(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const winner = locks[0]['Kurztext'];
+  return winner === mine ? { go: true, reason: '', winner } : { go: false, reason: 'anderer_lauf_aktiv', winner };
+}
 `;
 
 const start = trigger({
@@ -1475,10 +1504,11 @@ const trigger = $('Start per Webhook').isExecuted ? 'webhook' : ($('Zeitplan').i
 const regelIds = trigger === 'webhook' ? ($('Anfrage prüfen').first().json.regel_ids || []) : [];
 const now = DateTime.now();
 const berlin = now.setZone('Europe/Berlin');
-return [{ json: { nur_zaehlen: NUR_ZAEHLEN, trigger: trigger, regel_ids: regelIds, started_at: now.toISO(), stamp: berlin.toFormat('yyyyLLdd-HHmmss'), monat: berlin.toFormat('yyyy-LL'), clock: { hour: berlin.hour, weekday: berlin.weekday } } }];`
+const exec = typeof $execution !== 'undefined' && $execution && $execution.id ? String($execution.id) : 'ohne-id';
+return [{ json: { nur_zaehlen: NUR_ZAEHLEN, trigger: trigger, regel_ids: regelIds, started_at: now.toISO(), stamp: berlin.toFormat('yyyyLLdd-HHmmss'), monat: berlin.toFormat('yyyy-LL'), clock: { hour: berlin.hour, weekday: berlin.weekday }, ausfuehrung: exec } }];`
     }
   },
-  output: [{ json: { nur_zaehlen: true, trigger: 'manuell', regel_ids: [], started_at: '2026-12-10T14:00:00.000+01:00', stamp: '20261210-140000', monat: '2026-12', clock: { hour: 14, weekday: 4 } } }]
+  output: [{ json: { nur_zaehlen: true, trigger: 'manuell', regel_ids: [], started_at: '2026-12-10T14:00:00.000+01:00', stamp: '20261210-140000', monat: '2026-12', clock: { hour: 14, weekday: 4 }, ausfuehrung: '1001' } }]
 });
 
 const readConfig = node({
@@ -1530,6 +1560,106 @@ const isGo = node({
   version: 2.2,
   config: {
     name: 'Start frei?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ $json._op === 'go' }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: { _op: 'go' } }]
+});
+
+const lockRow = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Sperre vorbereiten',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `// Sperre gegen parallele Läufe: eine Zeile je Start, der früheste Start der letzten
+// THEIRSTACK_LOCK_MINUTES läuft, jeder andere bricht ab.
+const einst = $('Einstellungen').first().json;
+return [{ json: {
+  'Kurztext': THEIRSTACK_LOCK_PREFIX + 'ts-' + einst.stamp + ' · ' + einst.ausfuehrung,
+  'Zeit': DateTime.now().toUTC().toISO(),
+  'Stufe': 'info',
+  'Quelle': 'n8n',
+  'Workflow': 'StepSales – Lead-Quellen (TheirStack)',
+  'Meldung': 'Start über ' + einst.trigger + '. Sperre für andere Starts: ' + THEIRSTACK_LOCK_MINUTES + ' Minuten.',
+  'Ausführungs-ID': einst.ausfuehrung,
+  'Erledigt': true,
+  'Testdaten': false,
+} }];`
+    }
+  },
+  output: [{ json: { Kurztext: 'Lead-Quellen (TheirStack) · Start · ts-20261210-140000 · 1001', Stufe: 'info' } }]
+});
+
+const lockWrite = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Sperre setzen',
+    parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: { mappingMode: 'autoMapInputData', value: {} }, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOCKTEST00001' } }]
+});
+
+const lockWait = node({
+  type: 'n8n-nodes-base.wait',
+  version: 1.1,
+  config: { name: 'Warten', parameters: { resume: 'timeInterval', amount: 10, unit: 'seconds' } },
+  output: [{ json: { id: 'recLOCKTEST00001' } }]
+});
+
+const lockRead = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Sperren lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "AND({Workflow} = 'StepSales – Lead-Quellen (TheirStack)', FIND('Lead-Quellen (TheirStack) · Start · ', {Kurztext}) = 1, IS_AFTER({Zeit}, DATEADD(NOW(), -30, 'minutes')))", options: { fields: ['Kurztext', 'Zeit'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOCKTEST00001', Kurztext: 'Lead-Quellen (TheirStack) · Start · ts-20261210-140000 · 1001', Zeit: '2026-12-10T13:00:00.000Z' } }]
+});
+
+const lockCheck = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Sperre prüfen',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `const mine = $('Sperre vorbereiten').first().json['Kurztext'];
+const flat = (j) => Object.assign({ id: j.id, createdTime: j.createdTime }, j.fields || j);
+const items = $('Sperren lesen').all().map((i) => i.json || {});
+// Fail closed: unreadable locks or a failed write stop this run.
+const wrote = $('Sperre setzen').all().some((i) => i.json && i.json.id && !i.json.error);
+const res = items.some((j) => j.error) || !wrote
+  ? { go: false, reason: 'sperre_nicht_lesbar', winner: null }
+  : theirStackLockWinner(items.map(flat), mine, DateTime.now().toISO());
+if (res.go) return [{ json: { _op: 'go' } }];
+const einst = $('Einstellungen').first().json;
+return [{ json: {
+  'Kurztext': 'Lead-Quellen (TheirStack) · Start abgelehnt · ' + res.reason,
+  'Zeit': DateTime.now().toUTC().toISO(),
+  'Stufe': 'warn',
+  'Quelle': 'n8n',
+  'Workflow': 'StepSales – Lead-Quellen (TheirStack)',
+  'Meldung': 'Start über ' + einst.trigger + ' abgebrochen: ' + res.reason + (res.winner ? ' (läuft: ' + res.winner + ')' : ''),
+  'Ausführungs-ID': einst.ausfuehrung,
+  'Testdaten': false,
+} }];`
+    }
+  },
+  output: [{ json: { _op: 'go' } }]
+});
+
+const isLockFree = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Sperre frei?',
     parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ $json._op === 'go' }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
   },
   output: [{ json: { _op: 'go' } }]
@@ -2265,7 +2395,13 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .add(settings)
   .to(readConfig)
   .to(startCheck)
-  .to(isGo.onTrue(balanceBefore).onFalse(logRefused))
+  .to(isGo.onTrue(lockRow).onFalse(logRefused))
+  .add(lockRow)
+  .to(lockWrite)
+  .to(lockWait)
+  .to(lockRead)
+  .to(lockCheck)
+  .to(isLockFree.onTrue(balanceBefore).onFalse(logRefused))
   .add(balanceBefore)
   .to(readCampaigns)
   .to(readRules)
@@ -2298,7 +2434,7 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .to(overview)
   .to(logRun)
   .add(note)
-  .group('Start', [checkRequest, isValidRequest, respondAccepted, respond400, settings, readConfig, startCheck, isGo, logRefused], { description: 'Hand-Start, Webhook mit Secret oder Zeitplan. Webhook und Zeitplan nur mit Config scraping_enabled = true; Ablehnung eines Webhooks ins Fehler-Log.' })
+  .group('Start', [checkRequest, isValidRequest, respondAccepted, respond400, settings, readConfig, startCheck, isGo, lockRow, lockWrite, lockWait, lockRead, lockCheck, isLockFree, logRefused], { description: 'Hand-Start, Webhook mit Secret oder Zeitplan. Webhook und Zeitplan nur mit Config scraping_enabled = true. Sperre: läuft schon ein anderer Start (30 Minuten), bricht dieser ab. Ablehnungen ins Fehler-Log.' })
   .group('Planen', [balanceBefore, readCampaigns, readRules, readKnown, readMonthRuns, plan, hasPot, logPlan, count, allocate], { description: 'Guthaben, Regeln aus Airtable, Kostendeckel je Lauf und Monat, je Topf zählen, Budget aufteilen. Im Modus „nur zählen“ endet der Lauf hier.' })
   .group('Lesen und aufbereiten', [isRead, readAds, readFirmen, build], { description: 'Anzeigen je Topf lesen, über lead-core abbilden, Firmen abgleichen. Unpassende Anzeigen bleiben mit Grund erhalten.' })
   .group('Speichern', [runRows, saveRuns, companyRows, isExisting, updateFirma, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Quell-Läufe je Topf, Firmen, Stellenanzeigen mit Links.' })

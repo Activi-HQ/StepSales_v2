@@ -727,6 +727,8 @@ PATHS: dict[str, dict[str, Route]] = {
         "import": _p(
             "Import aus TheirStack",
             "Config lesen",
+            "Sperre setzen",
+            "Sperren lesen",
             "Kampagnen lesen",
             "Lead-Regeln lesen",
             Step("Stellenanzeigen lesen", pages="pa"),
@@ -745,9 +747,18 @@ PATHS: dict[str, dict[str, Route]] = {
         "start_refused": _p(
             "Webhook abgelehnt (Scraping aus)", "Config lesen", "Abbruch protokollieren"
         ),
+        "locked": _p(
+            "Abbruch, weil ein anderer Lauf die Sperre hat",
+            "Config lesen",
+            "Sperre setzen",
+            "Sperren lesen",
+            "Abbruch protokollieren",
+        ),
         "plan_stopped": _p(
             "Automatischer Start, jede Regel durch Deckel oder fehlenden Wert gestoppt",
             "Config lesen",
+            "Sperre setzen",
+            "Sperren lesen",
             "Kampagnen lesen",
             "Lead-Regeln lesen",
             Step("Stellenanzeigen lesen", pages="pa"),

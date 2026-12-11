@@ -28,6 +28,7 @@ SETTINGS = {
     "stamp": "20261210-140000",
     "monat": "2026-12",
     "clock": {"hour": 14, "weekday": 4},
+    "ausfuehrung": "ohne-id",
 }
 # Ausgabe von „Start prüfen“ beim Hand-Start ohne Config-Werte.
 START_MANUAL = {
@@ -306,7 +307,53 @@ def test_webhook_answers_before_the_run_and_refuses_a_bad_body() -> None:
     )
     assert ".add(respondAccepted)\n  .to(settings)" in chain
     # Kein Abruf und kein Schreiben vor „Start frei?“.
-    assert ".to(startCheck)\n  .to(isGo.onTrue(balanceBefore).onFalse(logRefused))" in chain
+    assert ".to(startCheck)\n  .to(isGo.onTrue(lockRow).onFalse(logRefused))" in chain
+    # Sperre gegen parallele Läufe vor dem ersten Aufruf bei TheirStack.
+    assert (
+        ".add(lockRow)\n  .to(lockWrite)\n  .to(lockWait)\n  .to(lockRead)\n  .to(lockCheck)\n"
+        "  .to(isLockFree.onTrue(balanceBefore).onFalse(logRefused))"
+    ) in chain
+
+
+MINE = "Lead-Quellen (TheirStack) · Start · ts-20261210-140000 · 1001"
+OTHER = "Lead-Quellen (TheirStack) · Start · ts-20261210-135959 · 1000"
+
+
+def lock_check(
+    read: list[dict[str, Any]], wrote: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    nodes = {
+        "Einstellungen": [dict(SETTINGS, ausfuehrung="1001")],
+        "Sperre vorbereiten": [{"Kurztext": MINE}],
+        "Sperre setzen": [{"id": "recLOCK1"}] if wrote is None else wrote,
+        "Sperren lesen": read,
+    }
+    return jsons(run_node(code("Sperre prüfen"), nodes=nodes, now=NOW))[0]
+
+
+def test_lock_row_names_run_and_execution() -> None:
+    nodes = {"Einstellungen": [dict(SETTINGS, ausfuehrung="1001")]}
+    row = jsons(run_node(code("Sperre vorbereiten"), nodes=nodes, now=NOW))[0]
+    assert row["Kurztext"] == MINE and row["Ausführungs-ID"] == "1001"
+    assert row["Stufe"] == "info" and row["Erledigt"] is True and "_op" not in row
+
+
+def test_only_the_first_start_goes_on() -> None:
+    mine = {"id": "recLOCK2", "Kurztext": MINE, "Zeit": "2026-12-10T12:59:58.000Z"}
+    other = {"id": "recLOCK1", "Kurztext": OTHER, "Zeit": "2026-12-10T12:59:50.000Z"}
+    assert lock_check([mine]) == {"_op": "go"}
+    refused = lock_check([mine, other])
+    assert "_op" not in refused and refused["Stufe"] == "warn"
+    assert "anderer_lauf_aktiv" in refused["Kurztext"] and OTHER in refused["Meldung"]
+
+
+@pytest.mark.parametrize(
+    ("read", "wrote"),
+    [([{"error": {"message": "TEST 500"}}], None), ([], None), ([], [{"error": "TEST"}])],
+)
+def test_lock_fails_closed(read: list[dict[str, Any]], wrote: Any) -> None:
+    out = lock_check(read, wrote)
+    assert "_op" not in out and out["Stufe"] == "warn"
 
 
 def test_no_secret_and_no_error_workflow_in_the_source() -> None:

@@ -716,3 +716,64 @@ def test_moving_free_credits_never_exceeds_the_cost_cap_of_a_rule() -> None:
         f"{js(counts)}, {{ budget: 268, receivers: {js(RECEIVERS)} }})"
     )
     assert sum(p["read"] for p in free["pots"] if p["rule_id"] == "recREGEL2") > 10
+
+
+# ---------- Sperre gegen parallele Läufe ----------
+
+LOCK = "Lead-Quellen (TheirStack) · Start · "
+
+
+def winner(rows: list[dict[str, Any]], mine: str) -> dict[str, Any]:
+    return call(f"theirStackLockWinner({js(rows)}, {js(mine)}, '2026-12-10T13:00:00.000Z')")
+
+
+def test_lock_earliest_line_wins_and_ties_go_by_record_id() -> None:
+    a = {"id": "recA", "Kurztext": LOCK + "a", "Zeit": "2026-12-10T12:59:00.000Z"}
+    b = {"id": "recB", "Kurztext": LOCK + "b", "Zeit": "2026-12-10T12:59:30.000Z"}
+    assert winner([b, a], LOCK + "a")["go"] is True
+    assert winner([b, a], LOCK + "b") == {
+        "go": False,
+        "reason": "anderer_lauf_aktiv",
+        "winner": LOCK + "a",
+    }
+    same = dict(b, Zeit=a["Zeit"])
+    assert (
+        winner([same, a], LOCK + "a")["go"] is True and winner([same, a], LOCK + "b")["go"] is False
+    )
+
+
+def test_lock_created_time_of_airtable_beats_the_written_time() -> None:
+    a = {
+        "id": "recA",
+        "Kurztext": LOCK + "a",
+        "Zeit": "2026-12-10T12:59:00.000Z",
+        "createdTime": "2026-12-10T12:59:40.000Z",
+    }
+    b = {
+        "id": "recB",
+        "Kurztext": LOCK + "b",
+        "Zeit": "2026-12-10T12:59:30.000Z",
+        "createdTime": "2026-12-10T12:59:35.000Z",
+    }
+    assert winner([a, b], LOCK + "b")["go"] is True
+
+
+def test_lock_older_than_30_minutes_and_other_lines_do_not_count() -> None:
+    old = {"id": "recA", "Kurztext": LOCK + "a", "Zeit": "2026-12-10T12:29:00.000Z"}
+    other = {
+        "id": "recC",
+        "Kurztext": "Lead-Quellen (TheirStack) · ts-1",
+        "Zeit": "2026-12-10T12:50:00.000Z",
+    }
+    mine = {"id": "recB", "Kurztext": LOCK + "b", "Zeit": "2026-12-10T12:59:30.000Z"}
+    assert winner([old, other, mine], LOCK + "b")["go"] is True
+
+
+def test_lock_without_own_line_does_not_go_on() -> None:
+    a = {"id": "recA", "Kurztext": LOCK + "a", "Zeit": "2026-12-10T12:59:00.000Z"}
+    assert winner([a], LOCK + "b") == {
+        "go": False,
+        "reason": "sperre_nicht_gelesen",
+        "winner": None,
+    }
+    assert winner([], LOCK + "b")["go"] is False

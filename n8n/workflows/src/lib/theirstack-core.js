@@ -410,3 +410,32 @@ function theirStackCaps(pots, rules, campaigns, monthRuns, start) {
   });
   return out;
 }
+
+// ---------- Sperre gegen parallele Läufe (#217) ----------
+
+// Every start writes one line into Fehler-Log (Kurztext = THEIRSTACK_LOCK_PREFIX + run + execution),
+// waits, then reads the lines of the last THEIRSTACK_LOCK_MINUTES. Only the run whose line was
+// written first goes on. 30 minutes: assumption of Claude, longer than the longest run so far
+// (8 minutes on 2026-12-10) and shorter than the hourly schedule. A run that takes longer than
+// that is no longer protected.
+const THEIRSTACK_LOCK_PREFIX = 'Lead-Quellen (TheirStack) · Start · ';
+const THEIRSTACK_LOCK_MINUTES = 30;
+
+// rows: flat Fehler-Log rows (id, Kurztext, Zeit, optional createdTime from Airtable).
+// mine: the Kurztext this run wrote. nowIso: now. Returns { go, reason, winner }.
+// Fail closed: without its own line a run does not go on.
+function theirStackLockWinner(rows, mine, nowIso) {
+  const now = Date.parse(nowIso);
+  const since = now - THEIRSTACK_LOCK_MINUTES * 60000;
+  const at = (r) => {
+    const t = Date.parse(r.createdTime || r['Zeit'] || '');
+    return isNaN(t) ? null : t;
+  };
+  const locks = arr(rows).filter((r) => r && r.id && String(r['Kurztext'] || '').indexOf(THEIRSTACK_LOCK_PREFIX) === 0)
+    .filter((r) => { const t = at(r); return t !== null && t >= since; });
+  if (!locks.some((r) => r['Kurztext'] === mine)) return { go: false, reason: 'sperre_nicht_gelesen', winner: null };
+  // Earliest line wins; the record id breaks a tie, so every run picks the same winner.
+  locks.sort((a, b) => at(a) - at(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const winner = locks[0]['Kurztext'];
+  return winner === mine ? { go: true, reason: '', winner } : { go: false, reason: 'anderer_lauf_aktiv', winner };
+}
