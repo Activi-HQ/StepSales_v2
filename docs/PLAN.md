@@ -231,6 +231,7 @@ Einstieg: Epic #207. Modell: [ADR-0028](adr/0028-kampagnen-modell.md). Verwaltun
 | 51 | Leads in Prüfung (2026-12-10, 14:31 bis 14:37) | Freigabe zuerst im Airtable-Interface, später auch im Dashboard. Freigeben dürfen Denis und Adel. Eine Freigabe gibt den Lead auch zum Anruf frei. Adel bekommt in Airtable dieselbe Rolle wie Denis (ADR-0029, Ergänzung; #289, #288) |
 | 52 | Löschfrist und TheirStack-Felder (2026-12-10, 16:24) | Der Lauf liest den Inhalt von `TheirStack Datensatz` und `Hiring-Team (TheirStack)` nicht nach n8n ([ADR-0026](adr/0026-loeschfrist-leads-ueber-config.md), Nachtrag; #257) |
 | 53 | Rabatt-Regel (2026-12-10, 18:04) | Höhe und Regeln des Rabatts sind noch nicht entschieden. Rabatte kommen als Aktionen aus Airtable (Beispiele von Denis: Weihnachtsaktion mit 20 %, Frühjahrsaktion mit 10 %) und werden dort angepasst; die Struktur dafür wird noch gebaut. Der Satz „Rabatt ≤ `max_rabatt_prozent` des Pakets (Default 10 %), Begründung Pflicht“ in `AGENTS.md` §5 war ein Platzhalter (Chat; `AGENTS.md` §5, PR #317). Ergänzt Entscheidung 42 |
+| 54 | Freigaben von Adel (2026-12-10, 20:11 und 21:29) | Ein „bestätige“ von Adel gilt wie das von Denis, für Stufen und für alle Live-Schritte, auch für echte Anrufe und Stripe live. Entscheidungen über Geschäftsregeln, Preise, Rechtsgrundlagen und Prompting sind davon nicht berührt ([`AGENTS.md`](../AGENTS.md) §4; #228) |
 
 Entscheidung 35 ersetzt die Paketfrage hinter Entscheidung 5; „leicht änderbar, ohne Code-Deploy“ gilt weiter. ADR-0021 hat Entscheidung 10 (Zufallsaufteilung auf zwei Agents) pausiert.
 
@@ -257,7 +258,7 @@ Mittlere Spalte: am Repo geprüft (`main` `4ea28dd`). Rechte Spalte: was README,
 | Voice Control: vier Schalter mit Nachfrage und Protokoll (#221) | PR #294 (`dashboard/src/control.ts`) | Laut Kommentar in #221 am 2026-12-10 deployt. Ohne das Secret `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“). In keinem Runbook ist dieser Deploy eingetragen |
 | Voice Control: Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) | PR #300 (`dashboard/src/pages.ts`, `page-routes.ts`); alle Seiten lesen nur | Nicht deployt ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Seiten je Bereich“) |
 | Leads in Prüfung (#288) | PR #293 ist offen | – |
-| Aufnahme neuer Kampagnen (#244) | `docs/kampagnen/`, Skill `stepsales-neue-kampagne` (PR #246) | Import nach Airtable ist nicht gebaut (#245) |
+| Aufnahme neuer Kampagnen (#244) | `docs/kampagnen/`, Skill `stepsales-neue-kampagne` (PR #246) | Import nach Airtable: Quelltext im PR zu #245, in n8n nicht angelegt |
 | TheirStack: Adapter, Töpfe, Workflow „Lead-Quellen (TheirStack)“ (#253, #254) | PR #259, #278, #287 | Workflow am 2026-12-10 um 15:20 Uhr in n8n angelegt, inaktiv; Zähllauf um 15:21 Uhr: 4 Credits, nichts geschrieben. Grundbestand (#256) am selben Tag geladen: Schreiblauf um 16:25 Uhr mit 260 Anzeigen, 186 neuen Firmen, Guthaben 264 → 0; „Leads aus Firmen“ um 16:37 Uhr mit 117 neuen Leads, alle `Wählbar` = aus und ohne Kampagne (README, „Grundbestand geladen“) |
 | Löschfrist leert die TheirStack-Felder, ohne ihren Inhalt zu lesen (#257) | PR #297, #305 | In n8n seit dem 2026-12-10, 16:24 Uhr, der Stand von #297: inaktiv, kein Lauf seitdem. Der Nachzug #305 ist nicht übernommen (README, „Grundbestand geladen“) |
 | Suchbegriffe: Vorschläge mit Freigabe (#205) | ADR-0031, Schema (PR #286, #292); Workflow „Vorschlag umsetzen“ im offenen PR #309 | Zwei Tabellen am 2026-12-10 angelegt, leer; die 38 Suchbegriffe stehen in den drei Lead-Regeln ([`airtable/schema.md`](../airtable/schema.md)) |
@@ -299,7 +300,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 | #233 | Claude | Kosten je Anruf und Budget-Alerts | offen | – |
 | #243 | Claude | Rufnummern getrennt je Projekt | offen | – |
 | #244 | Claude | Kampagnen-Aufnahme und Skill | geschlossen 2026-12-10 | #246 |
-| #245 | Claude | Import aus der Aufnahme-Datei | offen, blockiert | – |
+| #245 | Claude | Import aus der Aufnahme-Datei | Quelltext im PR (nur Repo); offen: Übernahme nach n8n, Aufrufer in #220/#221, Entscheidungen zu Ablageort und Auslöser | – |
 | #281 | Claude | Kampagnen-Stand live nehmen | offen | #285 (Reihenfolge im Runbook). Jeder Schritt braucht ein eigenes „bestätige“ |
 | #283 | Claude | n8n gegen Quelltext abgleichen | offen | #301. Offen: Folge-Tickets für vier Abweichungen |
 | #284 | Claude | Voice Control: Abschnitt „Berufsgruppen“ | offen | – |
@@ -319,7 +320,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 | #260 | Claude | TheirStack-Skills ins Repo | geschlossen 2026-12-10 | #261 |
 | #279 | Claude | Ansprechpartner und Größe aus dem Anzeigentext | geschlossen 2026-12-10 | #280 |
 | #299 | Claude | Fehler in `lead-core` (Firmen-Schlüssel, Spracherkennung) | offen | #318 ist offen |
-| #306 | Denis | TheirStack-Import: E-Mail aus dem Text, Sammelportale | offen | – |
+| #306 | Denis | TheirStack-Import: E-Mail aus dem Text, Sammelportale | offen | Punkte 1 und 2 entschieden (2026-12-10, 21:47 Uhr) und als Quelltext gebaut. Offen: Übernahme nach n8n, Punkte 3 und 4 |
 | #235 | – | Epic Dokumentation, Abnahme, Pakete für AI-Agents | offen | – |
 | #236 | Claude | Technische Dokumentation | offen | #298. Offen: Nachzug auf den Stand nach `cb51c8f` |
 | #237 | Claude | Handbuch für Nutzer | offen | – |
@@ -339,7 +340,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 - #211: Wortlaut der Leitfäden für Kampagne 1. Ohne Leitfaden im Status „Test“ oder „Aktiv“ wählt der neue Dispatcher niemanden.
 - #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
 - #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #226: Monatswert der Airtable-API ablesen. #232: Befunde der Sicherheitsprüfung. #239: sechs Entscheidungen zu den Paketen. #216: Frische der Daten. #283: vier Folge-Tickets.
-- #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne? #306: Sammelportale und E-Mail aus dem Anzeigentext beim TheirStack-Import.
+- #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne? #306: Original-Adresse der Anzeige und Beschäftigungsart beim TheirStack-Import (Sammelportale und E-Mail sind entschieden).
 
 Die Liste „Offene Punkte“ unten ist älter als dieser Abschnitt. Was davon am 2026-12-10 überholt ist, steht an ihrem Ende.
 

@@ -188,6 +188,7 @@ def _camp_report(
         "Find guides": [guide()] if guides is None else guides,
         "Find actions": actions or [],
         "Find dialable leads": [lead(1)] if leads is None else leads,
+        "Find placeholder packages": [],
     }
     base.update({k.replace("_", " "): v for k, v in nodes.items()})
     return first_json(run_node(extract_js(src, "Build report"), nodes=base, now=now))
@@ -770,8 +771,8 @@ def test_missing_config_keys_count_as_test_mode_like_in_the_gate(src: str) -> No
         "Testbetrieb: gewählt werden nur Test-Leads. Grund: Config.test_mode ist nicht „false“;"
         " Config.anzeigenummer fehlt." in text
     )
-    # Die dritte Bedingung des „Gate“ (Platzhalter-Pakete) kennt der Bericht nicht: kein Lese-Node.
-    assert "Pakete" not in src.split("const daily = trigger(")[0]
+    # Der Grund aus Config steht fest; die nicht gelesenen Pakete ändern daran nichts.
+    assert "unklar" not in text
 
 
 def test_no_test_mode_line_outside_test_mode_and_without_campaigns(src: str) -> None:
@@ -1011,6 +1012,7 @@ def test_new_read_nodes_load_fixed_fields_without_personal_data(src: str) -> Non
     assert fields["Find actions"] == ["Aktion", "Kampagne", "Aktiv", "Gültig von", "Gültig bis"]
     assert fields["Find paid offers"] == ["Kampagne"]
     assert fields["Find errors"] == ["Zeit", "Stufe", "Erledigt", "Testdaten", "Kurztext"]
+    assert fields["Find placeholder packages"] == ["Paket-ID"]
 
 
 def test_campaign_names_are_html_safe_for_telegram(src: str) -> None:
@@ -1193,6 +1195,7 @@ def test_new_nodes_cannot_stop_the_report(src: str) -> None:
         "Find guides",
         "Find actions",
         "Find dialable leads",
+        "Find placeholder packages",
     ):
         block = _node_block(src, name)
         assert "onError: 'continueRegularOutput'" in block, name
@@ -1214,6 +1217,7 @@ def test_new_nodes_cannot_stop_the_report(src: str) -> None:
         "findGuides",
         "findActions",
         "findDialableLeads",
+        "findPlaceholders",
         "buildReport",
         "noticePayload",
         "hasNotices",
@@ -1233,3 +1237,304 @@ def test_known_log_entries_of_the_report_are_read_back(src: str) -> None:
     formula = _node_block(src, "Find errors")
     assert "{Workflow}='StepSales – Tagesbericht'" in formula
     assert "'Workflow': 'StepSales – Tagesbericht'" in extract_js(src, "Build report")
+
+
+# --- Testbetrieb, dritter Grund: aktives Platzhalter-Paket (Folge-PR zu #223) --------------------
+
+PLACEHOLDER = [{"id": "recPAKETTEST00001", "Paket-ID": "TEST_PAKET_GEHEIM"}]
+UNREADABLE_LINE = (
+    "Testbetrieb unklar: Die Pakete waren nicht lesbar. Ist ein aktives Paket noch Platzhalter,"
+    " wählt der Dispatcher nur Test-Leads."
+)
+
+
+def test_placeholder_query_is_the_one_of_the_dispatcher_and_the_dashboard(src: str) -> None:
+    """Gleiche Tabelle, Formel, Grenze und Feldliste wie „Find placeholder packages“ im Dispatcher;
+    gleiche Formel wie im Dashboard. Läuft eine Seite davon, schlägt der Test fehl."""
+    disp = load_src("dispatcher.ts")
+
+    def params(text: str) -> str:
+        block = _node_block(text, "Find placeholder packages")
+        found = re.search(r"parameters: (\{.*\}), *\n? *credentials", block, re.S)
+        assert found
+        return found.group(1).rstrip(", \n")
+
+    assert params(src) == params(disp)
+    assert "filterByFormula: 'AND({Aktiv}, {Platzhalter})'" in params(src)
+    assert "returnAll: false, limit: 1" in params(src)
+    tables = r"const T_PAKETE = \{[^\n]*\};"
+    assert re.search(tables, src).group(0) == re.search(tables, disp).group(0)  # type: ignore[union-attr]
+    dashboard = (SRC_DIR.parents[2] / "dashboard" / "src" / "airtable.ts").read_text("utf-8")
+    assert "filterByFormula: 'AND({Aktiv}, {Platzhalter})', maxRecords: 1" in dashboard
+    # Bedingung: Testbetrieb, sobald die Abfrage einen Datensatz liefert, wie im „Gate“.
+    gate = extract_js(disp, "Gate")
+    assert (
+        "const placeholders = $('Find placeholder packages').all().map((i) => flat(i.json))"
+        ".filter((r) => r.id).length > 0;" in gate
+    )
+    assert (
+        "const testOnly = cfg.test_mode !== 'false' || placeholders || !cfg.anzeigenummer;" in gate
+    )
+    code = extract_js(src, "Build report")
+    assert "const placeholders = rows('Find placeholder packages').length > 0;" in code
+    assert (
+        "const rows = (name) => { try { return $(name).all().map((i) => flat(i.json))"
+        ".filter((r) => r.id); }" in code
+    )
+    assert "if (placeholders) testReasons.push(" in code
+
+
+@pytest.mark.parametrize(
+    ("config", "reason"),
+    [
+        ({}, "ein aktives Paket ist noch Platzhalter"),
+        (
+            {"test_mode": "true"},
+            "Config.test_mode ist nicht „false“; ein aktives Paket ist noch Platzhalter",
+        ),
+        (
+            {"anzeigenummer": ""},
+            "ein aktives Paket ist noch Platzhalter; Config.anzeigenummer fehlt",
+        ),
+    ],
+)
+def test_placeholder_package_means_test_mode(src: str, config: dict[str, str], reason: str) -> None:
+    leads = [lead(1), lead(2), lead(3, Testdaten=True)]
+    out = _camp_report(src, leads=leads, config=config, Find_placeholder_packages=PLACEHOLDER)
+    assert (
+        f"Testbetrieb: gewählt werden nur Test-Leads. Grund: {reason}.\n"
+        "• TEST Kampagne Eins (TEST_K1): läuft · wählbare Test-Leads 1 · echte Leads 2"
+        " (im Testbetrieb nicht gewählt)\n" in out["text"]
+    )
+    assert "unklar" not in out["text"]
+    # Der Testbetrieb allein löst keinen Hinweis aus; das Paket selbst steht nirgends.
+    assert "Hinweise:" not in out["text"] and out["log_entries"] == []
+    assert "GEHEIM" not in json.dumps(out, ensure_ascii=False)
+
+
+def test_dispatcher_and_report_agree_on_test_mode(src: str) -> None:
+    """Gleiche Config und gleiche Pakete an „Gate“ und Bericht: test_only und die Zeile stimmen."""
+    gate = extract_js(load_src("dispatcher.ts"), "Gate")
+    base = {
+        "dial_enabled": "true",
+        "livekit_api_key": "APITESTKEY0001",
+        "timezone": "Europe/Berlin",
+    }
+    cases = [
+        (LIVE, [], False),
+        (LIVE, PLACEHOLDER, True),
+        ({**LIVE, "test_mode": "true"}, [], True),
+        ({**LIVE, "anzeigenummer": ""}, [], True),
+        ({"test_mode": "false"}, [], True),  # anzeigenummer fehlt ganz
+    ]
+    for config, packages, expected in cases:
+        nodes = {
+            "Load config": config_rows(**{**base, **config}),
+            "Find placeholder packages": packages,
+        }
+        out = first_json(run_node(gate, nodes=nodes, now="2026-12-10T10:00:00+01:00"))
+        assert out["test_only"] is expected, config
+        text = _camp_report(src, config=config, Find_placeholder_packages=packages)["text"]
+        if "anzeigenummer" not in config:
+            continue  # _camp_report setzt die Nummer; dieser Fall zählt nur für das „Gate“
+        assert ("Testbetrieb: gewählt werden nur Test-Leads." in text) is expected, config
+
+
+@pytest.mark.parametrize("err", ERR_SHAPES)
+def test_unreadable_packages_are_named_and_no_claim_is_made(
+    src: str, err: list[dict[str, Any]]
+) -> None:
+    out = _camp_report(src, leads=[lead(1), lead(2, Testdaten=True)], Find_placeholder_packages=err)
+    assert (
+        "Kampagnen (Zahlen für 09.12.2026, Zustand von heute):\n"
+        f"{UNREADABLE_LINE}\n"
+        "• TEST Kampagne Eins (TEST_K1): läuft · wählbare Leads 1 (+1 Test)\n" in out["text"]
+    )
+    assert "Testbetrieb: gewählt werden nur Test-Leads" not in out["text"]
+    assert "Hinweise:" not in out["text"] and out["log_entries"] == []
+
+
+def test_unreadable_packages_do_not_hide_a_known_reason(src: str) -> None:
+    out = _camp_report(src, config={"test_mode": "true"}, Find_placeholder_packages=ERR)
+    assert (
+        "Testbetrieb: gewählt werden nur Test-Leads. Grund: Config.test_mode ist nicht „false“."
+        in out["text"]
+    )
+    assert "wählbare Test-Leads 0 · echte Leads 1 (im Testbetrieb nicht gewählt)" in out["text"]
+    assert "unklar" not in out["text"]
+
+
+def test_packages_do_not_touch_the_report_without_campaigns(src: str) -> None:
+    for packages in (PLACEHOLDER, ERR):
+        out = _report(src, **LEGACY_NODES, Find_placeholder_packages=packages)
+        assert out["text"] == LEGACY_TEXT
+
+
+def test_hint_for_missing_leads_stays_on_real_leads_with_placeholder_package(src: str) -> None:
+    """Stand wie dokumentiert: Der Hinweis hängt am Bestand echter Leads, auch im Testbetrieb."""
+    with_real = _camp_report(src, Find_placeholder_packages=PLACEHOLDER)
+    assert with_real["log_entries"] == []
+    only_test = _camp_report(
+        src, leads=[lead(1, Testdaten=True)], Find_placeholder_packages=PLACEHOLDER
+    )
+    assert _keys(only_test) == ["Kampagne ohne wählbare Leads · TEST_K1 · 2026-12-10"]
+
+
+# ---- #233: Kosten der Anrufe und Monatsbudget. Preise und Budgets sind fiktive Testwerte. ----
+
+BUDGET_WINDOW = {
+    "from": "2026-11-30T23:00:00.000Z",
+    "to": "2026-12-09T23:00:00.000Z",
+    "month": "2026-12",
+    "label": "Dezember 2026",
+}
+
+
+def _budget_report(src: str, config: dict[str, str], **nodes: list[dict[str, Any]]) -> str:
+    base: dict[str, list[dict[str, Any]]] = {
+        "Report window": [WINDOW],
+        "Load config": config_rows(telegram_chat_id="-100123", **config),
+        "Find calls": [],
+        "Find offers": [],
+        "Find payments": [],
+        "Find errors": [],
+        "Budget window": [BUDGET_WINDOW],
+        "Find month calls": [],
+        "Find month runs": [],
+        "Find month payments": [],
+    }
+    base.update({k.replace("_", " "): v for k, v in nodes.items()})
+    return first_json(run_node(extract_js(src, "Build report"), nodes=base))["text"]
+
+
+def test_no_prices_and_no_budgets_no_cost_lines(src: str) -> None:
+    text = _budget_report(
+        src,
+        {},
+        Find_calls=[{"id": "c1", "Dauer Sek": 120}],
+        Find_month_calls=[{"id": "c1", "Dauer Sek": 120}],
+    )
+    assert "Kosten" not in text
+    assert "Budget" not in text
+
+
+def test_call_costs_of_the_window_from_config_prices(src: str) -> None:
+    text = _budget_report(
+        src,
+        {"kosten_livekit_usd_je_min": "0,01", "kosten_openai_usd_je_min": "0.1"},
+        Find_calls=[{"id": "c1", "Dauer Sek": 90}, {"id": "c2", "Dauer Sek": 30}, {"id": "c3"}],
+    )
+    assert "Kosten Anrufe (gerechnet, alle Daten): 0,22 USD · je Anruf 0,11 USD" in text
+    assert "nicht alle Preise in Config" in text
+
+
+def test_budget_levels_60_85_and_over(src: str) -> None:
+    text = _budget_report(
+        src,
+        {
+            "kosten_livekit_usd_je_min": "0.01",
+            "budget_livekit_usd_monat": "1",
+            "budget_theirstack_credits_monat": "200",
+            "budget_apify_usd_monat": "19",
+            "budget_openai_usd_monat": "5",
+            "kosten_stripe_prozent": "1.5",
+            "kosten_stripe_fix_eur": "0.25",
+            "budget_stripe_eur_monat": "10",
+        },
+        # 90 Minuten im Monat × 0,01 USD = 0,90 USD von 1 USD.
+        Find_month_calls=[{"id": "m1", "Dauer Sek": 5400}],
+        Find_month_runs=[
+            {"id": "r1", "Provider": "theirstack", "Credits verbraucht": 130},
+            {"id": "r2", "Provider": "apify", "Kosten USD": 30},
+        ],
+        Find_month_payments=[{"id": "p1", "Betrag erhalten": 1000}],
+    )
+    assert (
+        "Budget Dezember 2026 (bis Ende des Zeitraums, alle Daten; Stufen 60 % und 85 %):" in text
+    )
+    assert "🟠 LiveKit: 0,90 USD von 1,00 USD (90 %)" in text
+    assert "🟡 TheirStack: 130 Credits von 200 Credits (65 %)" in text
+    assert "🔴 Apify: 30,00 USD von 19,00 USD (157 %) – Budget überschritten" in text
+    assert "⚪ OpenAI: kein Wert (Config.kosten_openai_usd_je_min fehlt)" in text
+    # 1000 € × 1,5 % + 0,25 € = 15,25 € von 10 €.
+    assert "🔴 Stripe: 15,25 € von 10,00 € (152 %)" in text
+    # Ohne Budget keine Zeile.
+    assert "Telefonie" not in text
+
+
+def test_budget_below_first_level_has_no_icon_and_custom_levels(src: str) -> None:
+    text = _budget_report(
+        src,
+        {"budget_theirstack_credits_monat": "200", "budget_warnstufen_prozent": "50,90"},
+        Find_month_runs=[{"id": "r1", "Provider": "theirstack", "Credits verbraucht": 99}],
+    )
+    assert "Stufen 50 % und 90 %" in text
+    assert "\nTheirStack: 99 Credits von 200 Credits (49 %)" in text
+
+
+def test_budget_no_run_in_month_is_zero(src: str) -> None:
+    text = _budget_report(src, {"budget_apify_usd_monat": "19"})
+    assert "Apify: 0,00 USD von 19,00 USD (0 %)" in text
+
+
+def _month_window(src: str, frm: str, to: str) -> dict[str, Any]:
+    window = {"from": frm, "to": to, "label": "x"}
+    return first_json(run_node(extract_js(src, "Budget window"), nodes={"Report window": [window]}))
+
+
+def test_budget_month_window_starts_on_first_of_month(src: str) -> None:
+    out = _month_window(src, "2026-12-03T23:00:00.000Z", "2026-12-04T23:00:00.000Z")
+    assert (out["from"], out["month"]) == ("2026-11-30T23:00:00.000Z", "2026-12")
+    # Dienstag, 1. Dezember: der Vortag (30. November) gehört zum November.
+    out = _month_window(src, "2026-11-29T23:00:00.000Z", "2026-11-30T23:00:00.000Z")
+    assert (out["from"], out["month"]) == ("2026-10-31T23:00:00.000Z", "2026-11")
+
+
+def test_thousands_separator_is_rejected_not_read_as_decimal(src: str) -> None:
+    # „1.500“ hieße sonst 1,5 Credits Budget und ein 1000-fach falscher Alarm.
+    text = _budget_report(
+        src,
+        {"budget_theirstack_credits_monat": "1.500"},
+        Find_month_runs=[{"id": "r1", "Provider": "theirstack", "Credits verbraucht": 100}],
+    )
+    assert "TheirStack" not in text
+    text = _budget_report(
+        src,
+        {"budget_theirstack_credits_monat": "1500"},
+        Find_month_runs=[{"id": "r1", "Provider": "theirstack", "Credits verbraucht": 100}],
+    )
+    assert "TheirStack: 100 Credits von 1.500 Credits (6 %)" in text
+
+
+def test_stripe_needs_both_prices_and_missing_values_mark_lower_bound(src: str) -> None:
+    pay = [{"id": "p1", "Betrag erhalten": 1000}, {"id": "p2"}]
+    text = _budget_report(
+        src,
+        {"kosten_stripe_prozent": "1.5", "budget_stripe_eur_monat": "100"},
+        Find_month_payments=pay,
+    )
+    assert "⚪ Stripe: kein Wert" in text
+    text = _budget_report(
+        src,
+        {
+            "kosten_stripe_prozent": "1.5",
+            "kosten_stripe_fix_eur": "0",
+            "budget_stripe_eur_monat": "100",
+            "budget_apify_usd_monat": "19",
+        },
+        Find_month_payments=pay,
+        Find_month_runs=[
+            {"id": "r1", "Provider": "apify", "Kosten USD": 2},
+            {"id": "r2", "Provider": "apify"},
+        ],
+    )
+    assert "Stripe: 15,00 € von 100,00 € (15 %) · unvollständig" in text
+    assert "Apify: 2,00 USD von 19,00 USD (10 %) · unvollständig" in text
+
+
+def test_month_queries_include_the_first_instant_of_the_month(src: str) -> None:
+    # Untergrenze einschließlich: ein Datensatz genau um 00:00 Uhr am Monatsersten zählt mit.
+    for field in ("Start", "Gestartet", "Bezahlt am"):
+        lower = "NOT(IS_BEFORE({%s}, DATETIME_PARSE('{{ $('Budget window').first().json.from }}')))"
+        assert lower % field in src
+    assert "IS_AFTER({Start}, DATETIME_PARSE('{{ $('Budget window')" not in src

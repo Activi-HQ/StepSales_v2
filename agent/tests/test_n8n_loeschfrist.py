@@ -224,10 +224,32 @@ def test_the_only_way_to_the_leads_runs_through_the_ads(src: str) -> None:
     chain = "".join(src[src.index("export default workflow") :].split())
     wiring = (
         ".to(isActive.onTrue(splitAds)).add(splitAds).to(hasAds.onTrue(updateAds).onFalse(split))"
-        ".add(updateAds).to(split).add(split).to(updateLeads).add(note);"
+        ".add(updateAds).to(split).add(split).to(updateLeads).add(note)"
     )
-    assert wiring in chain
-    assert chain.count("updateLeads") == 1
+    # Die Gruppe (#334) nennt die Nodes noch einmal, verbindet aber nichts: gezählt wird davor.
+    wired = chain.split(".group(")[0]
+    assert wired.endswith(wiring)
+    assert wired.count("updateLeads") == 1
+    # Kein weiterer Weg zu den Leads oder an "Clear ad data" vorbei, auch nicht weiter vorn:
+    # split und updateAds kommen nur an den Stellen der Verdrahtung oben vor.
+    assert wired.count("(split)") == 3
+    assert wired.count("(updateAds)") == 2
+
+
+def test_group_as_read_from_n8n(src: str) -> None:
+    # #334: Die Gruppe wurde am 2026-12-10 aus n8n gelesen (uacEgAhxJw4RBGwt, Version e0d34407…)
+    # und steht seitdem auch im Quelltext. Der Test liest n8n nicht (Exporte gehören nicht ins
+    # Repo); den Vergleich mit n8n macht scripts/compare_export.mjs.
+    chain = "".join(src[src.index("export default workflow") :].split())
+    assert chain.count(".group(") == 1
+    members = chain.split(".group('Löschfrist',[")[1].split("]")[0].split(",")
+    # Jeder Node der Verdrahtung außer Trigger und Notiz steht in der Gruppe.
+    wired_nodes = set(re.findall(r"\.(?:add|to|onTrue|onFalse)\((\w+)", chain.split(".group(")[0]))
+    assert wired_nodes - {"nightly", "note"} == set(members)
+    assert members == [
+        "loadConfig", "findLeads", "findAds", "plan", "logRun", "isActive",
+        "splitAds", "hasAds", "updateAds", "split", "updateLeads",
+    ]  # fmt: skip
 
 
 def test_no_error_workflow_is_attached(src: str) -> None:
@@ -367,3 +389,25 @@ def test_plan_needs_only_id_and_leads_of_an_ad(src: str, extra: dict[str, Any]) 
     )
     dumped = json.dumps(out, ensure_ascii=False)
     assert "TEST Person" not in dumped and "attTEST" not in dumped
+
+
+# ---- #288: freie Notiz zur Prüfung ----
+
+
+def test_review_note_is_cleared_with_the_lead(src: str) -> None:
+    lead = _lead("recOld", **OLD, **{"Prüfung Notiz": "TEST Notiz mit Namen"})
+    out = _plan(src, [lead], loeschfrist_nicht_kunde_monate="6", loeschung_aktiv="true")
+    assert out["updates"][0]["Prüfung Notiz"] == ""
+
+
+def test_cleared_dnc_lead_with_only_a_review_note_is_due(src: str) -> None:
+    # Bei DNC bleibt die Nummer; steht nur noch die Notiz da, muss der Lead trotzdem fällig sein.
+    lead = {"id": "recD", "Status": "dnc", "Telefon": "+4930123", "Prüfung Notiz": "TEST", **OLD}
+    out = _plan(src, [lead], loeschfrist_nicht_kunde_monate="1")
+    assert out["count"] == 1
+
+
+def test_review_note_is_read_and_part_of_the_filter(src: str) -> None:
+    node = src.split("name: 'Find leads'")[1].split("name: '")[0]
+    assert "{Prüfung Notiz}!=''" in node
+    assert "'Prüfung Notiz'" in node.split("fields:")[1]

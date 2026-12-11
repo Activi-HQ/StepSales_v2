@@ -8,7 +8,7 @@ import { handle, resetStateForTests } from '../src/index.ts';
 import { CONTENT_MARKERS, makeEnv, makeKeys, mockAirtable, SECRET_MARKERS, type Keys } from './helpers.ts';
 
 const START = new Date('2026-12-01T09:00:00.000Z');
-const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts'];
+const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts', '/api/jobgroups'];
 const LEAD_PATH = '/api/lead?id=recTESTLEAD000001';
 // Config, Pakete, Leads (2 Seiten), Anrufe, Angebote, Zahlungen, Fehler-Log, Kampagnen: der Grundstand der Übersicht.
 const BASE = [TABLES.config, TABLES.packages, TABLES.leads, TABLES.leads, TABLES.calls, TABLES.offers, TABLES.payments, TABLES.errors, TABLES.campaigns];
@@ -67,7 +67,7 @@ test('Kampagnen: Grundstand, dann alle Anrufe und Aktionen, nacheinander und mit
   assert.match(response.headers.get('content-security-policy') ?? '', /default-src 'none'/);
   const body = (await response.json()) as any;
 
-  assert.deepEqual(t.tables(), [...BASE, TABLES.calls, TABLES.actions]);
+  assert.deepEqual(t.tables(), [...BASE, TABLES.calls, TABLES.actions, TABLES.runs]);
   assert.ok(t.airtable.calls.every((c) => c.method === 'POST' && c.authorization === 'Bearer test-token-kein-echter'));
   // Vor jeder Anfrage außer der allerersten liegt die Pause, auch zwischen Grundstand und Zusatztabellen.
   assert.deepEqual(t.sleeps, Array(t.airtable.calls.length - 1).fill(350));
@@ -84,6 +84,10 @@ test('Kampagnen: Grundstand, dann alle Anrufe und Aktionen, nacheinander und mit
   assert.deepEqual([k1.leads, k1.calls.total, k1.calls.answered, k1.offers.total, k1.payments.total, k1.dailyLimit], [1, 1, 1, 1, 1, 20]);
   assert.deepEqual(k1.actions.map((a: any) => [a.name, a.validToday]), [['TEST Aktion', true]]);
   assert.deepEqual([body.unassigned.leads, body.unassigned.calls.total], [2, 1]);
+  // #233: Quell-Läufe nur mit Kostenfeldern; Kosten je Lead aus dem TheirStack-Lauf der Kampagne.
+  assert.deepEqual(t.airtable.calls.at(-1)?.body.fields, ['Provider', 'Gestartet', 'Kosten USD', 'Credits verbraucht', 'Kampagne', 'Testdaten']);
+  assert.deepEqual([k1.costs.leads.theirstackCredits, k1.costs.leads.perLeadCredits, k1.costs.calls.totalUsd], [134, 134, null]);
+  assert.equal(body.budget.items.length, 6);
   assert.equal(body.airtable.tables.campaigns, TABLES.campaigns);
 });
 
@@ -343,7 +347,7 @@ test('Historie eines Leads: Eckdaten der Anrufe, Angebote und Zahlungen', async 
   const response = await t.get(LEAD_PATH);
   assert.equal(response.status, 200);
   const body = (await response.json()) as any;
-  assert.deepEqual(t.tables(), [...BASE, TABLES.calls, TABLES.actions]);
+  assert.deepEqual(t.tables(), [...BASE, TABLES.calls, TABLES.actions, TABLES.runs]);
   assert.equal(body.page, 'lead');
   assert.equal(body.lead.firma, 'TEST Musterbau GmbH');
   assert.equal(body.campaignName, 'TEST Kampagne Eins');
@@ -388,6 +392,59 @@ test('Scraping: Quell-Läufe und Lead-Regeln', async () => {
   assert.equal((await t.body('/api/scraping?scope=real')).runCount, 0);
 });
 
+test('Berufsgruppen: Berichte, Vorschläge und Suchbegriffe je Regel, drei Anfragen, nur Anzeige', async () => {
+  const t = setup();
+  const body = await t.body('/api/jobgroups');
+  assert.deepEqual(t.tables(), [...BASE, TABLES.reports, TABLES.proposals, TABLES.rules]);
+  const [reports, proposals, rules] = t.airtable.calls.slice(BASE.length);
+  assert.deepEqual(reports.body.sort, [{ field: 'Erstellt am', direction: 'desc' }]);
+  // Über der Seitengrenze bleiben die Vorschläge, die am spätesten verfallen: die neuesten.
+  assert.deepEqual(proposals.body.sort, [{ field: 'Verfällt am', direction: 'desc' }]);
+  // Wer entschieden hat, die Notiz und die Kennzahlen je Sektor werden nicht einmal gelesen.
+  for (const call of [reports, proposals, rules]) {
+    for (const field of ['Entschieden von', 'Notiz', 'Kennzahlen je Sektor']) assert.ok(!(call.body.fields as string[]).includes(field), field);
+    assert.equal(call.method, 'POST'); // listRecords: lesen
+    assert.equal(call.body.filterByFormula, undefined);
+  }
+  assert.equal(body.page, 'jobgroups');
+  assert.deepEqual([body.report.name, body.report.dataDate, body.report.stale, body.report.credits, body.reportCount], ['TEST Bericht 2026-12', '2026-11-28', false, 12, 2]);
+  assert.equal(body.report.summary, 'TEST Kurzfassung\nzweite Zeile');
+  assert.deepEqual(body.counts, { vorgeschlagen: 2, angenommen: 0, abgelehnt: 1, verfallen: 0, umgesetzt: 1, other: 0 });
+  // Offene: der früher verfallende zuerst; am 2026-12-01 ist der vom 15.11. abgelaufen.
+  assert.deepEqual(body.open.map((p: any) => [p.term, p.kind, p.ruleName, p.campaignName, p.expires, p.expired]), [
+    ['TEST Vorschlag Alt', 'streichen', 'TEST Regel', 'TEST Kampagne Eins', '2026-11-15', true],
+    ['TEST Vorschlag Dachdecker', 'aufnehmen', 'TEST Regel', 'TEST Kampagne Eins', '2026-12-31', false],
+  ]);
+  assert.deepEqual(body.history.map((p: any) => [p.term, p.status, p.ruleName]), [['TEST Vorschlag Abgelehnt', 'abgelehnt', ''], ['TEST Vorschlag Umgesetzt', 'umgesetzt', 'TEST Regel']]);
+  assert.deepEqual(body.rules, [{ id: 'recTESTREGEL0001', name: 'TEST Regel', campaignName: 'TEST Kampagne Eins', terms: ['TEST Suchbegriff'], termCount: 1, fromRepo: false }]);
+  assert.deepEqual([body.airtable.tables.proposals, body.airtable.tables.reports], [TABLES.proposals, TABLES.reports]);
+  // Die Tabellen haben kein Feld „Testdaten“: Der Filter ändert die Seite nicht.
+  assert.equal((await t.body('/api/jobgroups?scope=real')).openCount, 2);
+  // Zwischenspeicher: innerhalb von 60 Sekunden keine weitere Anfrage.
+  assert.equal(t.tables().length, BASE.length + 3);
+});
+
+test('Berufsgruppen über der Seitengrenze: höchstens drei Seiten Vorschläge, die Kürzung wird gemeldet', async () => {
+  const page = (n: number) => Array.from({ length: 2 }, (_, i) => ({ id: `recTESTVIELE${n}${i}00`, fields: { Begriff: `TEST viele ${n}${i}`, Status: 'vorgeschlagen' } }));
+  const t = setup({}, (data) => { data[TABLES.proposals] = [page(1), page(2), page(3), page(4)]; });
+  const body = await t.body('/api/jobgroups');
+  assert.equal(t.tables().filter((table) => table === TABLES.proposals).length, 3);
+  assert.equal(body.openCount, 6);
+  assert.ok(body.truncated.includes('Suchbegriff-Vorschläge'), JSON.stringify(body.truncated));
+});
+
+test('Berufsgruppen ohne Bericht und ohne Vorschläge: klarer Leerzustand statt Fehler', async () => {
+  const t = setup({}, (data) => {
+    data[TABLES.reports] = [[]];
+    data[TABLES.proposals] = [[]];
+    data[TABLES.rules][0][0].fields.Suchbegriffe = '';
+  });
+  const body = await t.body('/api/jobgroups');
+  assert.equal(body.source.ok, true);
+  assert.deepEqual([body.report, body.reportCount, body.openCount, body.historyCount, body.open, body.history], [null, 0, 0, 0, [], []]);
+  assert.deepEqual(body.rules.map((r: any) => [r.terms, r.termCount, r.fromRepo]), [[[], 0, true]]);
+});
+
 test('Fehler und Alerts: offene Einträge aus dem Grundstand, erledigte der letzten 7 Tage eigens gelesen', async () => {
   const t = setup();
   const body = await t.body('/api/alerts');
@@ -404,7 +461,11 @@ test('keine Seite gibt Telefonnummern, E-Mail-Adressen, Gesprächsinhalte oder C
   const t = setup();
   for (const path of [...PAGE_PATHS, LEAD_PATH, '/api/lead?id=recTESTLEAD000002']) {
     const text = await (await t.get(path)).text();
-    for (const marker of [...SECRET_MARKERS, ...CONTENT_MARKERS]) assert.ok(!text.includes(marker), `${path}: ${marker}`);
+    // Suchbegriffe zeigt nur die Seite „Berufsgruppen“ (#284, Entscheidung von Denis: Stufe 1 mit den aktiven Suchbegriffen je Lead-Regel).
+    const allowed = path === '/api/jobgroups' ? ['TEST Suchbegriff'] : [];
+    for (const marker of [...SECRET_MARKERS, ...CONTENT_MARKERS]) {
+      if (!allowed.includes(marker)) assert.ok(!text.includes(marker), `${path}: ${marker}`);
+    }
     assert.ok(!text.includes('test-token-kein-echter'), path);
   }
 });
@@ -506,4 +567,39 @@ test('jedes Feld, das das Dashboard liest oder in einer Formel nennt, steht in a
     }
   }
   assert.ok(checked > 100);
+});
+
+test('#233: Quell-Läufe für die Kosten nicht lesbar: Kampagnen-Seite und Lead-Historie laden trotzdem, Kosten ohne Wert', async () => {
+  const t = setup();
+  const inner = t.airtable.fetchImpl;
+  // Nur die Abfrage der Kosten scheitert (sie fragt nach „Provider“, die Seite „Scraping“ nicht).
+  t.use((async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as { fields?: string[] };
+    if (String(input).includes(TABLES.runs) && body.fields?.[0] === 'Provider') {
+      return new Response(JSON.stringify({ error: { type: 'SERVER_ERROR' } }), { status: 500 });
+    }
+    return inner(input, init);
+  }) as typeof fetch);
+  const page = await t.get('/api/campaigns');
+  assert.equal(page.status, 200);
+  const body = (await page.json()) as any;
+  assert.equal(body.campaigns[0].costs.leads.theirstackCredits, null);
+  assert.equal(body.costRunsReadable, false);
+  const ts = body.budget.items.find((i: any) => i.provider === 'theirstack');
+  assert.equal(ts.used, null);
+  const lead = await t.get(LEAD_PATH);
+  assert.equal(lead.status, 200);
+});
+
+test('#233: Netzfehler bei den Kosten-Läufen (kein Airtable-Fehler) hält die Seite nicht auf', async () => {
+  const t = setup();
+  const inner = t.airtable.fetchImpl;
+  t.use((async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as { fields?: string[] };
+    if (String(input).includes(TABLES.runs) && body.fields?.[0] === 'Provider') throw new TypeError('network down');
+    return inner(input, init);
+  }) as typeof fetch);
+  const page = await t.get('/api/campaigns');
+  assert.equal(page.status, 200);
+  assert.equal(((await page.json()) as any).costRunsReadable, false);
 });

@@ -8,6 +8,7 @@ dann zuerst festlegen, wie der Eingang die Echtheit prüft, und ihn mit einem Te
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -21,7 +22,9 @@ PUBLIC_ENTRIES: dict[str, tuple[str, str, str]] = {
     "livekit-ereignisse.ts": ("webhook", "stepsales-livekit", "jwt_signature"),
     "zahlung.ts": ("webhook", "stepsales-stripe", "event_lookup"),
     "nach-zahlung.ts": ("form", "stepsales-angaben", "link_token"),
-    "lead-quellen-theirstack.ts": ("webhook", "stepsales-scraping-start", "header_secret"),
+    "lead-quellen-theirstack.ts": ("webhook", "stepsales-scraping-start", "header_secret_own"),
+    # #245, nur Quelltext: eigenes Secret, nicht das der Agents.
+    "kampagnen-import.ts": ("webhook", "stepsales-kampagnen-import", "header_secret_own"),
 }
 ENTRY_TYPES = {"n8n-nodes-base.webhook": "webhook", "n8n-nodes-base.formTrigger": "form"}
 # Trigger, die niemand von außen aufrufen kann. Jeder andere Trigger-Typ zählt als Eingang.
@@ -220,6 +223,42 @@ def test_tool_webhooks_validate_before_any_airtable_node(
     for name in ("Validate request", "Validate inbound", "Request valid?", "Respond 400"):
         if f"name: '{name}'" in src:
             assert "credentials:" not in _node(src, name), name
+
+
+# ---------- Kampagnen-Import: eigenes Header-Secret (#245) ----------
+
+
+def test_campaign_import_requires_its_own_secret_header() -> None:
+    """Der Import schreibt Texte, die später Anweisungen an die Agentin sind (ADR-0028). Das Secret
+    der Agents („StepSales Tools Secret“) darf ihn deshalb nicht auslösen können."""
+    block = _block("kampagnen-import.ts")
+    assert "httpMethod: 'POST'" in block
+    assert "authentication: 'headerAuth'" in block
+    assert "httpHeaderAuth: newCredential('StepSales Kampagnen-Import Secret')" in block
+    assert "multipleMethods" not in block
+    assert "StepSales Tools Secret" not in load_src("kampagnen-import.ts")
+
+
+def test_campaign_import_validates_before_any_airtable_node() -> None:
+    src = load_src("kampagnen-import.ts")
+    chain = _chain("kampagnen-import.ts")
+    head = chain[: chain.index(".onTrue(")]
+    assert ".add(importCall)" in head and ".to(validate)" in head and ".to(isValid" in head
+    assert ".onFalse(respondBad)" in chain
+    for name in ("Anfrage prüfen", "Anfrage gültig?", "Antwort 400"):
+        assert "credentials:" not in _node(src, name), name
+    code = extract_js(src, "Anfrage prüfen")
+    for body in ({}, {"datei": {}}, {"datei": "x", "nur_pruefen": False}, None, "text"):
+        out = first_json(run_node(code, input_json={"body": body}))
+        assert out["valid"] is False and out["response"]["error"]["code"] == "bad_request"
+    # Ohne Body (leerer POST) ebenso.
+    out = first_json(run_node(code, input_json={"headers": {}}))
+    assert out["valid"] is False
+    # Gegenprobe: Eine gültige Anfrage kommt durch, sonst bewiese die Ablehnung oben nichts.
+    template = N8N_DIR.parents[1] / "docs" / "kampagnen" / "kampagne.vorlage.json"
+    body = {"datei": json.loads(template.read_text(encoding="utf-8"))}
+    out = first_json(run_node(code, input_json={"body": body}))
+    assert out["valid"] is True and out["nur_pruefen"] is True and "response" not in out
 
 
 # ---------- LiveKit: signiertes JWT und Prüfsumme des Rohtexts ----------

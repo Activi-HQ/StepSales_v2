@@ -20,13 +20,14 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Lead-Stichprobe (Apify) | `hDAtJV0zSiA3ru1p` | Manuell | Apify-Stichprobe → Data Table „StepSales Lead-Stichprobe“ (nicht Leads), Quelle `src/lead-stichprobe.ts` | Kostendeckel je Actor |
 | StepSales – Import Stichprobe → Leads | `zq90oBsDDCghpxYQ` | Manuell | Stichprobe mit Telefon, ohne Ausschluss → Leads (Wählbar = aus), Dubletten über Telefon/Firmen-Schlüssel, Quelle `src/import-stichprobe.ts` | max. 200 je Lauf |
 | StepSales – Alert | `0ClyhKXnoYzqQi3D` (angelegt 2026-12-02, **aktiv seit 2026-12-03**) | Cron `*/10 * * * *` | Fehler sammeln (Fehler-Log error/critical, Kill-Switch-AUTO-STOP, Gmail-Fehler, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log, eine Nachricht per E-Mail und Telegram (HTML-sicher), danach „Alert gesendet“; Quelle `src/alert.ts` (#64). Für #223 nicht geändert: Hinweise je Kampagne schreibt der Tagesbericht ins Fehler-Log, „Alert“ meldet davon die Einträge mit `error` über den bestehenden Weg | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“ (Bot @Verena_StepSales_bot, Gruppe „StepSales Telegram“, `Config.telegram_chat_id`); **Gmail-Credential fehlt** → Mail-Zweig scheitert, Telegram läuft. Getestet 2026-12-02 (Ausführungen 116652, 116657) |
-| StepSales – Tagesbericht | `V3McugqZJLzPvk3I` (angelegt 2026-12-03, **aktiv seit 2026-12-03**, Zeitzone Europe/Berlin) | Cron `30 7 * * 1-5` | Kennzahlen des Vortags (montags Fr–So) aus Airtable: Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler; Testdaten getrennt gezählt; per Telegram (HTML-sicher) und E-Mail. Liest nur. Quelle `src/tagesbericht.ts` (#64). **Quelltext seit #223 weiter als n8n:** Kennzahlen und Hinweise je Kampagne, schreibt neue Hinweise ins Fehler-Log (Abschnitt „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“) | Credentials wie Alert („StepSales Airtable“, „StepSales Alerts (Telegram)“, Gmail fehlt). Getestet 2026-12-03 (Ausführung 120323): Zeitraumformeln gegen Airtable geprüft, Bericht kam in der Telegram-Gruppe an |
+| StepSales – Tagesbericht | `V3McugqZJLzPvk3I` (angelegt 2026-12-03, **aktiv seit 2026-12-03**, Zeitzone Europe/Berlin) | Cron `30 7 * * 1-5` | Kennzahlen des Vortags (montags Fr–So) aus Airtable: Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler; Testdaten getrennt gezählt; per Telegram (HTML-sicher) und E-Mail. Liest nur. Quelle `src/tagesbericht.ts` (#64). **Quelltext seit #223 weiter als n8n:** Kennzahlen und Hinweise je Kampagne, schreibt neue Hinweise ins Fehler-Log (Abschnitt „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“). **Seit #233 außerdem:** Kosten der Anrufe im Zeitraum und Monatsbudget je Anbieter mit Warnstufen (Abschnitt „Quelltext weiter als n8n: Kosten und Budget (#233)“) | Credentials wie Alert („StepSales Airtable“, „StepSales Alerts (Telegram)“, Gmail fehlt). Getestet 2026-12-03 (Ausführung 120323): Zeitraumformeln gegen Airtable geprüft, Bericht kam in der Telegram-Gruppe an |
 | StepSales – Löschfrist Leads | `uacEgAhxJw4RBGwt` (angelegt 2026-12-08, **inaktiv**, Zeitzone Europe/Berlin) | Cron `15 3 * * *` | Leads ohne Zahlung/Abschluss nach `loeschfrist_nicht_kunde_monate` (Standard 60): Personendaten leeren, Firma bleibt, DNC behält Telefon; ohne `loeschung_aktiv=true` nur Probelauf. Fehler-Log-Zeile je Lauf. Quelle `src/loeschfrist.ts` (ADR-0026). Quelltext seit #257 weiter als n8n: leert vorher `TheirStack Datensatz` und `Hiring-Team (TheirStack)` der verknüpften Anzeige, ohne deren Inhalt zu lesen (Abschnitt „Löschfrist erfasst die TheirStack-Felder“) | Credential „StepSales Airtable“. Config-Zeilen und Workflow am 2026-12-08 angelegt („bestätige“ Adel): Frist 60, ab `letzter_kontakt`, `loeschung_aktiv=false`. Probelauf (Ausführung 144831): 58 Leads gelesen, 0 fällig, Fehler-Log-Zeile geschrieben |
 | StepSales – Vorschlag umsetzen | *(nicht in n8n; nur Quelltext seit 2026-12-10)* | Cron `20 8-18 * * 1-5`; manuell | Angenommene Vorschläge aus `Suchbegriff-Vorschläge` in `Lead-Regeln.Suchbegriffe` der einen verknüpften Regel aufnehmen oder streichen, dann `umgesetzt`; offene Vorschläge nach `Verfällt am` → `verfallen`. Ohne `suchbegriffe_automatik_aktiv=true` nur Probelauf. Quelle `src/vorschlag-umsetzen.ts` (#205, ADR-0031; Abschnitt „Nur Quelltext: Vorschlag umsetzen“) | Europe/Berlin; Credential „StepSales Airtable“; **kein** Error-Workflow „Fehler-Stopp“ (der würde das Wählen stoppen) |
 | StepSales – Nach Zahlung | `WTifjEUpn48261mn` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Cron `*/10 * * * *`; Formular `/form/stepsales-angaben?token=…` | Zahlung `paid` → Einreichung + Lead `onboarding_pending`, Formular-Link per Mail (`post_sale_request`), Erinnerung nach `onboarding_reminder_days` (3), Fehler-Log-Warnung nach `onboarding_warn_days` (7); Formular-Fragen aus der Abfrageliste, Antworten/Dateien in „Einreichungen“, Telegram-Aufgabe ans Team; Status „veröffentlicht“ (von Hand) → Mail `published_confirmation` + Lead `fulfilled`. Quelle `src/nach-zahlung.ts` (#62) | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“; in „Mail senden“ als Aufrufer erlaubt (callerIds). Getestet 2026-12-03: Formular + Telegram (120383), Planer (120381, 120388); Mail scheitert noch in „Mail senden“ (Gmail fehlt; Lina-Credential seit 2026-12-08 ersetzt). Platzhalter-Fragen blockieren echte Kunden (#72) |
 | StepSales – Zahlung | `w3giwJuK4l2xNV4D` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Sub-Workflow „Create invoice“; Webhook `POST /webhook/stepsales-stripe` (Echtheit per Event-Abfrage bei Stripe); Cron `30 8 * * 1-5` | Stripe-Rechnung mit Zahlungsziel und Bezahlseite, einziger Weg zu `paid`, täglicher Abgleich ([Vertrag](../../docs/contracts/zahlung.md)), Quelle `src/zahlung.ts` | Credentials „StepSales Airtable“, „StepSales Stripe Test“ (Testmodus); keine Server-Variablen nötig; Test: [Runbook](../../docs/runbooks/stripe-test.md). PDF in A4 (#134) seit 2026-12-05 auch in n8n („Invoice: prepare“). Versand durch Stripe (ADR-0024) noch nicht gebaut (#144) |
 | StepSales – Inbound | `jkSywgFAkTd5nmuJ` | Webhook `POST /webhook/stepsales-inbound` (Header-Auth, gleiches Secret wie Agent-Tools) | Anrufer zuordnen: `lookup_caller`, `link_inbound_call`, `create_inbound_lead` ([Vertrag](../../docs/contracts/inbound-webhook.md)), Quelle `src/inbound.ts` | **aktiv**, alle Airtable-Nodes auf „StepSales Airtable“ (gelesen 2026-12-07); kein Error-Workflow, kein Timeout gesetzt |
 | StepSales – LiveKit-Ereignisse | `xuCd3R8o3PcI3Rjp` (angelegt 2026-12-09, **inaktiv**: lässt sich erst veröffentlichen, wenn der Dispatcher veröffentlicht ist) | Webhook `POST /webhook/stepsales-livekit` (LiveKit-Signatur: JWT mit API-Secret + SHA-256 des Rohtexts) | Rückfall bei `room_finished` ohne Ergebnis: Reservierung freigeben, Lead zur Prüfung sperren, Anruf `failed`, Dispatcher starten. Quelle `src/livekit-ereignisse.ts` | Credentials „StepSales Airtable“, „StepSales LiveKit (Dispatcher)“ (dieselbe wie im Dispatcher); in LiveKit Cloud Webhook-URL eintragen; Dispatcher muss den Aufruf erlauben |
+| StepSales – Kampagnen-Import | – (**nur Quelltext**, in n8n nicht angelegt, nie gelaufen; #245) | Webhook `POST /webhook/stepsales-kampagnen-import` (Header-Auth, eigenes Secret) | Aufnahme-Datei prüfen und als Entwurf anlegen: Kampagne, Leitfäden, Lead-Regel, Aktionen, Verknüpfungen, eine Zeile im Fehler-Log ([Vertrag](../../docs/contracts/kampagnen-import.md)), Quelle `src/kampagnen-import.ts` (generiert) | Vorgabe „nur prüfen“; geschrieben wird nur mit `nur_pruefen` = `false`. Kein Error-Workflow. Credentials „StepSales Airtable“, „StepSales Kampagnen-Import Secret“ (noch nicht angelegt) |
 
 \* n8n akzeptiert einen Error-Workflow erst, wenn er veröffentlicht ist. Das Verknüpfen ist deshalb Teil der Aktivierung (Schritt 4 unten).
 
@@ -64,7 +65,7 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 `src/anzeigentext-nachtragen.ts` – „StepSales – Anzeigentext nachtragen (einmalig)“, **generiert**: Vorlage `templates/anzeigentext-nachtragen.template.ts`, derselbe Generator (bettet `src/lib/lead-core.js` und `src/lib/backfill-core.js` ein). Folgearbeit aus [ADR-0023](../../docs/adr/0023-anzeigentext-anschrift-und-domain-aus-email.md): Die Anzeigen der Läufe vom 2026-12-01 und 2026-12-04 stehen ohne Text und Anschrift in Airtable, weil der Import diese Felder damals noch nicht schrieb.
 
-- **Stand 2026-12-07: erledigt.** In n8n angelegt als `voEnN7tYhwFYoCVs`, inaktiv. Zähllauf und Schreiblauf sind gelaufen (Zahlen unter „Stand in n8n: Anzeigentext nachtragen“). Der Schalter steht wieder auf „nur zählen“. Ein weiterer Schreiblauf braucht eine neue Freigabe des Owners.
+- **Stand 2026-12-07: erledigt.** In n8n angelegt als `voEnN7tYhwFYoCVs`, inaktiv. Zähllauf und Schreiblauf sind gelaufen (Zahlen unter „Stand in n8n: Anzeigentext nachtragen“). Der Schalter steht wieder auf „nur zählen“. Ein weiterer Schreiblauf braucht eine neue Freigabe des Owners oder von Adel.
 - Manuell, kein Zeitplan, kein Webhook. Startet **keinen** Actor: liest die Liste der Läufe der beiden Actors („Actor runs → Get runs“) und die gespeicherten Einträge („Datasets → Get items“). Datensatz-IDs kommen zur Laufzeit aus Apify und stehen nicht im Quelltext.
 - Schalter im Node „Einstellungen“: `NUR_ZAEHLEN = true` (Standard, so bleibt es im Repo): Der Lauf rechnet alles aus, schreibt nichts und zeigt die Zahlen im Node „Ergebnis“. Geschrieben wird nur bei ausdrücklichem `false`; fehlt der Wert oder ist er etwas anderes, bleibt es beim Zählen. `VON`/`BIS` begrenzen die Läufe auf ihren Starttag (UTC).
 - Zuordnung über `Anzeigen-Key` (`<quelle>:<Quell-ID>`, wie im Import). Die Quelle eines Eintrags wird an seiner Form erkannt; Einträge ohne ID oder mit unklarer Form werden gezählt und übersprungen. Gleiche Feldzuordnung wie im Import (`mapApifyItem`, `normalizePosting`).
@@ -80,6 +81,7 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 - `lead-core.js` (T4, [ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)): reine Funktionen für Lead-Adapter – `normalizePosting` (Datenvertrag v1, nur freigegebene Quellen, nur deutsche Anzeigen), `companyKey`, `normPhone`, `normDomain`, `detectLanguage`, `groupCompanies` (Abgleich Domain → Name+PLZ → Telefon; gleicher Name ohne passende PLZ → `needs_review`, kein automatisches Zusammenführen). Wird an den Anfang der jeweiligen Code-Nodes kopiert; Tests: `agent/tests/test_lead_core.py`. T7: `extractSignals` (Signale mit Belegen, `possible_reach_gap` nur als Vermutung, ohne `now` Abbruch) und `scoreLead` (Gewichte laut Datenvertrag §5, Owner D4; nur Priorisierung). T8: `evaluateEligibility` (Pflicht-Gate, Datenvertrag §4: Telefon aus Anzeige, DNC Lead/Firma, früherer Einwand, Ausschlüsse inkl. Textsignale `detectExclusions`, >9 Anzeigen, Größe 10–249 bzw. unbekannt, nur freigegebene Quellen, nur Deutsch, Daten ≤30 Tage, aktiv rekrutierend; Fehler → `blocked`; Firmen-Abgleich `needs_review` → `needs_review`). T10: `routeStrategy` (deterministisch, erste Regel gewinnt: mehrere Portale → `multi_source_v1`, nur Karriereseite → `career_page_v1`, StepStone, Indeed, regional, stellenanzeigen, sonst `default_v1`; IDs = `agent/src/stepsales_agent/strategies.py`, per Test abgeglichen). T5: `mapApifyItem` (Feldzuordnung je Actor, Telefon/Ansprechpartner aus Anzeigentext). #253: `mapTheirStackItem` (TheirStack als Lieferant, siehe „Quelltext weiter als n8n: TheirStack-Adapter“). #279: `contactInText` mit weiteren Formen und `sizeInText` (Mitarbeiterzahl aus dem Anzeigentext, Prüfgrund `size_in_ad_text_above_max`), siehe „Quelltext weiter als n8n: Ansprechpartner und Mitarbeiterzahl“; Tests: `agent/tests/test_lead_text_hints.py`. Verwendet in `src/lead-quellen.ts`; der Dispatcher prüft `Eligibility Status` noch nicht (Änderung braucht Freigabe).
 - `backfill-core.js` (#149): `buildBackfill(postings, anzeigen, firmen)` für den Einmal-Workflow „Anzeigentext nachtragen“. Reine Funktion, braucht `lead-core.js` im selben Code-Node. Bewusst eine eigene Datei: `lead-core.js` ist in Workflows eingebettet, die schon in n8n stehen; eine Änderung dort würde sie vom Repo abweichen lassen. Tests: `agent/tests/test_anzeigentext_nachtragen.py`.
 - `theirstack-core.js` (#254, [ADR-0030](../../docs/adr/0030-theirstack-als-lieferant.md)): `theirStackPots` (Lead-Regeln → Töpfe mit Suchfiltern), `theirStackBudget` (Aufteilung und Umlegen der Credits), `theirStackRequests` (Seiten je Abruf) und die festen Grenzen. Reine Funktionen, brauchen `lead-core.js` im selben Code-Node. Eigene Datei aus demselben Grund wie `backfill-core.js`. Tests: `agent/tests/test_theirstack_core.py`.
+- `kampagnen-import-core.js` (#245, [ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Prüfer für das Schema der Aufnahme-Datei (`kiSchemaErrors`, nur die Schlüsselwörter, die `docs/kampagnen/kampagne.schema.json` benutzt; ein unbekanntes Schlüsselwort ist ein Fehler), Zusatzprüfungen (`kiExtraErrors`), Abbildung auf Airtable-Zeilen (`kiPlan`), Entscheidung bei vorhandener Kampagne (`kiDecide`), Fortschritt der Schreibkette (`kiProgress`), Protokollzeile und Antwort (`kiLogRow`, `kiResult`). Reine Funktionen ohne `lead-core.js`. Tests: `agent/tests/test_n8n_kampagnen_import.py`.
 
 ## Eligibility-Gate im Dispatcher (2026-11-30, Owner-Freigabe)
 
@@ -124,14 +126,27 @@ Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“); die Workflows sin
 
 ## Quelltext weiter als n8n: Berichte und Hinweise je Kampagne (#223, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. „Tagesbericht“ ist in n8n aktiv; die Übernahme braucht ein „bestätige“ von Denis. „Alert“ ist für #223 **nicht geändert** und braucht keine Übernahme.
+Noch **nicht** in n8n übernommen. „Tagesbericht“ ist in n8n aktiv; die Übernahme braucht ein „bestätige“ von Denis oder Adel. „Alert“ ist für #223 **nicht geändert** und braucht keine Übernahme.
 
 | Workflow | Datei | Stand | Rückfall |
 | --- | --- | --- | --- |
 | Tagesbericht `V3McugqZJLzPvk3I` | `src/tagesbericht.ts` | geändert | Quelltext von `main` `266ec7b` (letzter Commit an der Datei vor #223, 2026-12-03) nach n8n übernehmen. Laut Abgleich vom 2026-12-10 (Tabelle „Stand in n8n: Abgleich mit dem Quelltext“ unten) ist das in n8n die Version `b53777f2-59fc-4ec4-9387-c7313c507c8e`; ob n8n sie nach der Übernahme noch aufbewahrt, ist nicht sicher („Nachtrag 2026-12-06“ unten), deshalb zählt der Quelltext |
 | Alert `0ClyhKXnoYzqQi3D` | `src/alert.ts` | unverändert, letzter Commit an der Datei `6a04bf3` (2026-12-02) | entfällt |
 
-**Warum im Tagesbericht und nicht in „Alert“:** „Alert“ läuft 144-mal am Tag, 4.320-mal im Monat. Jeder zusätzliche Lese-Node dort kostet 4.320 Anfragen im Monat; die fünf neuen wären 21.600 und mehr (heute braucht „Alert“ 17.280). Im Tagesbericht laufen sie einmal je Werktag: 5 × 22 = 110 Anfragen im Monat. Der Preis: Ein Hinweis kommt erst mit dem nächsten Bericht (Mo–Fr 07:30), nicht innerhalb von 10 Minuten. Gewählt wird nur Mo–Fr; am Wochenende geht dadurch nichts verloren.
+### Quelltext weiter als n8n: Kosten und Budget (#233)
+
+Noch **nicht** in n8n übernommen; die Übernahme braucht ein „bestätige“ von Denis und geht zusammen mit dem Stand aus #223. Neue Nodes in „Tagesbericht“ (`src/tagesbericht.ts`), alle nur lesend, `executeOnce`, `alwaysOutputData`, Fehler halten den Bericht nicht auf:
+
+| Node | Was |
+| --- | --- |
+| Budget window | Code: Monat des letzten Berichtstags (Europe/Berlin), vom Monatsersten bis zum Ende des Zeitraums |
+| Find month calls | Anrufe des Monats, nur `Start` und `Dauer Sek` (alle Daten, auch Testdaten) |
+| Find month runs | Quell-Läufe des Monats, nur `Provider`, `Gestartet`, `Kosten USD`, `Credits verbraucht` |
+| Find month payments | bezahlte Zahlungen des Monats (`Bezahlt am`), nur `Betrag erhalten`, `Bezahlt am` |
+
+„Build report“ rechnet daraus die Kosten der Anrufe im Zeitraum und den Monatsverbrauch je Anbieter und nennt ab 60 % (🟡), 85 % (🟠) und 100 % (🔴) des Budgets eine Zeile. Preise und Budgets kommen aus `Config` (`kosten_*`, `budget_*`, `budget_warnstufen_prozent`), alle in Airtable **nicht** angelegt und ohne Wert (#73, Punkt 8): Bis Denis sie einträgt, bleibt der Bericht wie bisher. Kosten: drei Anfragen mehr je Lauf, bei vielen Anrufen eine weitere je 100 Anrufe des Monats (`docs/runbooks/airtable-api-verbrauch.md`). Quelle jeder Zahl: [`docs/runbooks/kosten-und-budget.md`](../../docs/runbooks/kosten-und-budget.md).
+
+**Warum im Tagesbericht und nicht in „Alert“:** „Alert“ läuft 144-mal am Tag, 4.320-mal im Monat. Jeder zusätzliche Lese-Node dort kostet 4.320 Anfragen im Monat; die fünf neuen wären 21.600 und mehr (heute braucht „Alert“ 17.280). Im Tagesbericht laufen sie einmal je Werktag: 5 × 22 = 110 Anfragen im Monat (mit der Abfrage der Platzhalter-Pakete aus dem Folge-PR 6 × 22 = 132). Der Preis: Ein Hinweis kommt erst mit dem nächsten Bericht (Mo–Fr 07:30), nicht innerhalb von 10 Minuten. Gewählt wird nur Mo–Fr; am Wochenende geht dadurch nichts verloren.
 
 | Node | Änderung im Quelltext |
 | --- | --- |
@@ -139,6 +154,7 @@ Noch **nicht** in n8n übernommen. „Tagesbericht“ ist in n8n aktiv; die Übe
 | Find payments | liest zusätzlich `Angebot` |
 | Find errors | Formel um `{Workflow}='StepSales – Tagesbericht'` ergänzt, liest zusätzlich `Kurztext`: So findet der Bericht seine früheren Hinweise wieder, auch erledigte. Die Zahlen in der Zeile „Fehler“ rechnet der Code unverändert |
 | Paid offer filter (Code), Find paid offers | neu: die Angebote der Zahlungen im Zeitraum, nur das Feld `Kampagne`. `Zahlungen` hat kein Feld für die Kampagne; sie kommt vom Angebot (wie im Dashboard). Ohne Zahlung sucht der Node nach `none`. Höchstens 100 Angebote je Bericht (Länge der Formel); gibt es mehr, nennt der Bericht die Zahl der Zahlungen, die deshalb bei den Kampagnen fehlen. Die Summe oben bleibt vollständig |
+| Find placeholder packages | neu (Folge-PR zu #223): aktives Paket mit `Platzhalter`, dritter Grund für den Testbetrieb. Parameter wörtlich wie im Dispatcher, dazu `onError: continueRegularOutput` |
 | Find campaigns, Find guides, Find actions, Find dialable leads | neu: alle Kampagnen (mit `Ziel` und `Produkt`, nur für die Gültigkeitsprüfung `campaignOk`; ihr Inhalt steht nie im Bericht oder im Fehler-Log); Leitfäden wie im Dispatcher; aktive Aktionen; Leads, die der Dispatcher grundsätzlich wählen dürfte (seine Formel aus „Find eligible leads“ ohne die drei Bedingungen, die vom Zeitpunkt abhängen). Feste Feldlisten ohne Personendaten, siehe `airtable/schema.md`, „Tagesbericht und Hinweise je Kampagne“ |
 | Build report | Abschnitt „Kampagnen“ mit Zustand, wählbaren Leads und Zahlen des Zeitraums; Abschnitt „Hinweise“; gibt neue Fehler-Log-Einträge als `log_entries` aus |
 | Campaign notice payload, New campaign notices?, Write campaign notices | neu: Upsert ins Fehler-Log über `Kurztext`, nur wenn ein Hinweis neu ist. Der Bericht geht in beiden Zweigen raus |
@@ -157,7 +173,7 @@ Hinweise:
 
 - Gezeigt werden Kampagnen, die heute laufen (auch nur für Testdaten), und Kampagnen mit Anrufen, Angeboten oder Zahlungen im Zeitraum. Reihenfolge: `Priorität`, dann `Kampagnen-ID`. Höchstens 10 Kampagnen und 15 Hinweise.
 - „läuft“ rechnet der Bericht mit dem Code des Dispatchers (`running`, `campaignOk`, `pickGuide`): Eine Kampagne gilt nur als laufend, wenn auch ihre eigenen Angaben gültig sind (`Kampagnen-ID`, `Kampagne`, `Produkt`, `Ziel`), sonst steht dort „läuft nicht (Angaben der Kampagne ungültig)“ und keine Zahl wählbarer Leads. Der Block ist eine wörtliche Kopie aus `dispatcher.ts`, `test_n8n_tagesbericht.py` schlägt fehl, wenn beide auseinanderlaufen. Datumswerte liest er mit `day` aus `follow-up-sequenz.ts` (ebenfalls wörtlich, per Test abgesichert). „Heute“ zählt in `Config.timezone`.
-- **Testbetrieb:** Im Testbetrieb wählt der Dispatcher nur Test-Leads (`testOnly` im „Gate“, gespiegelt in `dashboard/src/summary.ts`). Der Bericht kennt zwei der drei Gründe aus `Config`: `test_mode` ist nicht `false`, oder `anzeigenummer` fehlt. Dann steht im Block die Zeile „Testbetrieb: gewählt werden nur Test-Leads. Grund: …“, und je Kampagne heißt es „wählbare Test-Leads N · echte Leads M (im Testbetrieb nicht gewählt)“ statt „wählbare Leads M (+N Test)“. **Den dritten Grund, ein aktives Paket mit `Platzhalter`, prüft der Bericht nicht:** Das wäre eine weitere Airtable-Abfrage. In diesem Fall fehlt die Zeile, obwohl der Dispatcher nur Test-Leads wählt; das Dashboard zeigt den Grund.
+- **Testbetrieb:** Im Testbetrieb wählt der Dispatcher nur Test-Leads (`testOnly` im „Gate“, gespiegelt in `dashboard/src/summary.ts`). Der Bericht prüft dieselben drei Gründe: `Config.test_mode` ist nicht `false`, ein aktives Paket hat `Platzhalter` (Node „Find placeholder packages“, dieselbe Abfrage wie im Dispatcher: Formel `AND({Aktiv}, {Platzhalter})`, höchstens ein Datensatz, nur `Paket-ID`; ein Test schlägt fehl, wenn die Abfragen auseinanderlaufen), oder `Config.anzeigenummer` fehlt. Dann steht im Block die Zeile „Testbetrieb: gewählt werden nur Test-Leads. Grund: …“, und je Kampagne heißt es „wählbare Test-Leads N · echte Leads M (im Testbetrieb nicht gewählt)“ statt „wählbare Leads M (+N Test)“. Lassen sich die Pakete nicht lesen und ist kein anderer Grund bekannt, behauptet der Bericht nicht „kein Testbetrieb“, sondern schreibt: „Testbetrieb unklar: Die Pakete waren nicht lesbar. …“. Der Hinweis „Kampagne ohne wählbare Leads“ hängt auch im Testbetrieb nur am Bestand echter Leads: Der Testbetrieb löst ihn nicht aus und unterdrückt ihn nicht.
 - Ohne Kampagnen-Daten ändert sich nichts: keine Kampagne, nur Kampagnen im Status `Entwurf`, `Pausiert` oder `Beendet` ohne Zahlen im Zeitraum, oder die Fassung in n8n ohne die neuen Nodes ergeben denselben Bericht wie vor #223 (Test mit dem Wortlaut von `main`).
 
 **Hinweise** gibt es nur für Kampagnen, die heute für echte Leads laufen (Status `Aktiv`, `Start` erreicht, `Ende` nicht vorbei, `Rechtsgrundlage` gesetzt):
@@ -179,7 +195,7 @@ Hinweise:
 Folgen nach der Übernahme:
 
 - Am 2026-12-10 stehen laut `airtable/schema.md` zwei Kampagnen im Status `Entwurf` in Airtable, keine Aktion, kein Leitfaden. Dann bleibt der Bericht wie bisher, und es entsteht kein Eintrag.
-- Je Lauf 10 statt 5 Airtable-Anfragen, im Monat 220 statt 110 (22 Werktage); dazu je 100 wählbare Leads über die ersten 100 hinaus eine Anfrage und je neuem Hinweis eine. Eingetragen in `agent/tests/airtable_calls.py`, Tabellen in [`docs/runbooks/airtable-api-verbrauch.md`](../../docs/runbooks/airtable-api-verbrauch.md). „Alert“: unverändert 4 je Lauf.
+- Je Lauf 11 statt 5 Airtable-Anfragen, im Monat 242 statt 110 (22 Werktage); dazu je 100 wählbare Leads über die ersten 100 hinaus eine Anfrage und je neuem Hinweis eine. Eingetragen in `agent/tests/airtable_calls.py`, Tabellen in [`docs/runbooks/airtable-api-verbrauch.md`](../../docs/runbooks/airtable-api-verbrauch.md). „Alert“: unverändert 4 je Lauf.
 - Der Tagesbericht schreibt zum ersten Mal: nur ins `Fehler-Log`, nur neue Hinweise je Kampagne. Die Credential „StepSales Airtable“ schreibt dort schon für „Alert“.
 - Der Bericht liest neu die vorhandenen Schlüssel `timezone`, `max_attempts`, `test_mode` und `anzeigenummer` (nur „vorhanden“, die Nummer steht nie im Bericht). Die Schlüssel `kampagne_ende_warn_tage` und `aktion_ende_warn_tage` gibt es in Airtable nicht; es gilt die Vorgabe im Code (je 7). Anlegen ist ein eigener Schritt mit „bestätige“.
 
@@ -199,7 +215,7 @@ Geprüft: `agent/tests/test_n8n_tagesbericht.py`, `agent/tests/test_n8n_alert.py
 
 ## Quelltext weiter als n8n: Lead-Regeln als Parameter (#216, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis.
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
 
 **Nachtrag 2026-12-10, 15:37 Uhr:** „Leads aus Firmen“ läuft in n8n mit dem Stand von `main` (`lead-core` `2026-12-10.7`), siehe „Grundbestand geladen“. Für die anderen Workflows gilt der Text unten weiter.
 
@@ -213,7 +229,7 @@ Rückfall: Quelltext von `main` vor #216 nach n8n übernehmen.
 
 ## Quelltext weiter als n8n: Kampagne im Inbound (#214, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Reihenfolge: erst Agent mit dem neuen Code deployen, dann „Inbound“ in n8n veröffentlichen; beides nur nach „bestätige“ von Denis. Umgekehrt käme `kampagne` bei einem alten Agent an, der sie ignoriert; das ist harmlos, aber ohne Nutzen.
+Noch **nicht** in n8n übernommen. Reihenfolge: erst Agent mit dem neuen Code deployen, dann „Inbound“ in n8n veröffentlichen; beides nur nach „bestätige“ von Denis oder Adel. Umgekehrt käme `kampagne` bei einem alten Agent an, der sie ignoriert; das ist harmlos, aber ohne Nutzen.
 
 - Neue Nodes „Find campaigns“, „Find guides“, „Find actions“ nach „Find call“ (mit `onError: continueRegularOutput`: ein Lesefehler führt zum neutralen Ablauf, nicht zum Abbruch).
 - „Lookup: build“ und „Link: build“ geben `kampagne` zurück (Vertrag: `docs/contracts/inbound-webhook.md`). Der Auswahl-Code ist eine wörtliche Kopie aus `dispatcher.ts`; `test_n8n_inbound_kampagne.py` schlägt fehl, wenn beide auseinanderlaufen.
@@ -223,7 +239,7 @@ Rückfall: Quelltext von `main` vor #214 nach n8n übernehmen; der Agent kommt o
 
 ## Quelltext weiter als n8n: Mail-Vorlagen und Follow-ups je Kampagne (#231, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis. Die zwei Felder dazu (`Mail-Vorlagen.Kampagne`, `Kampagnen.Follow-up Abstände Tage`) sind in Airtable noch nicht angelegt (Vorschlag in `airtable/schema.md`). Der Quelltext liest sie per Name und läuft ohne sie wie bisher.
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel. Die zwei Felder dazu (`Mail-Vorlagen.Kampagne`, `Kampagnen.Follow-up Abstände Tage`) sind in Airtable noch nicht angelegt (Vorschlag in `airtable/schema.md`). Der Quelltext liest sie per Name und läuft ohne sie wie bisher.
 
 | Workflow | Node | Änderung im Quelltext |
 | --- | --- | --- |
@@ -266,7 +282,7 @@ Geprüft: `agent/tests/test_mail_vorlagen.py`, `agent/tests/test_n8n_follow_up_p
 
 ## Quelltext weiter als n8n: Aktionen im Angebot (#213, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis.
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
 
 - „Agent-Tools“: neue Nodes „Offer: find actions“ und „Channels: find actions“ (Tabelle `Aktionen`, nur `Aktiv`). `pickAktion` steht in `PRE` und wird von „Offer: calculate“ und „Channels result“ benutzt. „Offer: find channels“ liest zusätzlich `Art`.
 - Regeln: `docs/contracts/tools-webhook.md`, Abschnitt „Aktionen“. Ohne Aktion bleibt alles wie bisher.
@@ -278,7 +294,7 @@ Rückfall: Quelltext von `main` vor #213 nach n8n übernehmen.
 
 ## Quelltext weiter als n8n: Kampagne am Lead (#215, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis.
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
 
 **Nachtrag 2026-12-10, 15:37 Uhr:** „Leads aus Firmen“ läuft in n8n mit dem Stand von `main` (`lead-core` `2026-12-10.7`), siehe „Grundbestand geladen“. Für die anderen Workflows gilt der Text unten weiter. Der erste Lauf danach (16:37 Uhr) hat keinem Lead eine Kampagne gegeben: Beide Kampagnen stehen auf „Entwurf“.
 
@@ -296,7 +312,7 @@ Rückfall: Quelltext von `main` vor #215 nach n8n übernehmen.
 
 ## Quelltext weiter als n8n: Kampagnen im Dispatcher (#212, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis, inaktiv lassen.
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel, inaktiv lassen.
 
 | Node | Änderung im Quelltext |
 | --- | --- |
@@ -370,7 +386,49 @@ Stand in n8n (2026-12-09, „bestätige“ Adel):
 
 ## Stand in n8n: Abgleich mit dem Quelltext (2026-12-10, #283)
 
-Nur gelesen: in n8n wurde nichts geändert, nichts veröffentlicht und nichts ausgeführt. Verglichen wurde der Stand von `main` (`04634f0`) mit dem Stand in n8n, gelesen am 2026-12-10 zwischen 15:36 und 15:50 Uhr (Europe/Sarajevo). Wiederholen: [`docs/runbooks/n8n-abgleich.md`](../../docs/runbooks/n8n-abgleich.md), Skript [`scripts/compare_export.mjs`](scripts/compare_export.mjs).
+Wiederholen: [`docs/runbooks/n8n-abgleich.md`](../../docs/runbooks/n8n-abgleich.md), Skript [`scripts/compare_export.mjs`](scripts/compare_export.mjs). Die jüngste Tabelle steht oben; die erste („Erster Abgleich“) bleibt darunter als Beleg.
+
+### Nachzug Ergebnisabgleich (2026-12-11, 10:23 Uhr, #336)
+
+Live-Schritt nach „bestätige“ von Adel im Chat (2026-12-11). Geändert wurde in n8n nur der Hinweis (`notes`) am Node „Build missed updates“ im „Ergebnisabgleich“ (`1uidBkcPnCccRKnb`); der Text kommt aus `src/ergebnisabgleich.ts`. Nichts veröffentlicht, nichts aktiviert, nichts ausgeführt; der Workflow bleibt inaktiv (`activeVersionId` leer).
+
+| Workflow | Stand in n8n | Version in n8n (gespeichert) | Commit des Quelltexts | Ergebnis | Verglichen (Europe/Sarajevo) |
+| --- | --- | --- | --- | --- | --- |
+| Ergebnisabgleich `1uidBkcPnCccRKnb` | inaktiv | vorher `b2bbe029…` (2026-12-08, 15:08); **neu:** `7caa7823-2c93-488a-947d-fdcca5d00dc5` (2026-12-11, 10:23, „Hinweis an „Build missed updates“ wie Quelltext (#336)“) | unverändert `fd00bac` | Vorher: Code 5 von 5 gleich, einzige Abweichung `notes` an „Build missed updates“. Nachher Skript: **gleich** (Code 5 von 5, 17 Nodes, 16 Verbindungen, Notiz 1/1, Gruppen 3/3) | 2026-12-11, 10:23 |
+
+**Wie geändert:** `update_workflow` kennt keine Operation nur für `notes` eines Nodes; `notes` nimmt nur `addNode` an. Deshalb in einem atomaren Aufruf: Node entfernt und mit derselben ID, demselben Namen, derselben Position, denselben Parametern und demselben Code (645 Zeichen, `5f4190ab84c0`) und dem neuen Hinweis wieder angelegt; die zwei Verbindungen („Find second calls“ → „Build missed updates“ → „Mark appointments rescheduled“) und die Gruppe „Verpasste Zweittermine“ wiederhergestellt. Einstellungen danach unverändert (Europe/Berlin, Timeout 120 s, `callerPolicy: none`, kein Error-Workflow). Die Definition nach der Änderung lag nur außerhalb des Repos.
+
+### Zweiter Abgleich (2026-12-10, 21:16 Uhr)
+
+Nur gelesen: in n8n wurde nichts geändert, nichts veröffentlicht, nichts aktiviert und nichts ausgeführt. Stand von `main`: `e632554`. n8n gelesen am 2026-12-10 zwischen 21:13 und 21:16 Uhr (Europe/Sarajevo): `search_workflows`, je Workflow `get_workflow_history`, für vier Workflows `get_workflow_details`. Vorgehen nach dem Runbook, Abschnitt „Tägliche Prüfung, kurz“: Ist die Version in n8n gleich wie beim ersten Abgleich, gilt dessen Vergleich weiter; ist die Version anders, lief der Vergleich mit dem Skript neu. „Fehler-Stopp“ ist neu in der Tabelle (aktiv, Error-Workflow).
+
+| Workflow | Stand in n8n | Version in n8n (gespeichert) | Commit des Quelltexts | Ergebnis | Verglichen (Europe/Sarajevo) |
+| --- | --- | --- | --- | --- | --- |
+| Löschfrist Leads `uacEgAhxJw4RBGwt` | inaktiv | **neu:** `e0d34407-e9c8-4f6b-b01b-f3a2164a30bd` (2026-12-10, 16:24, „Stand main 690cd53“) | `f7b3628` (2026-12-10, 16:44, #305) | Skript neu: Code 2 von 3 gleich. **Quelltext weiter als n8n:** „Plan deletion“ (Code) und „Find ads“ (Formel, Feldliste, Hinweis) stammen in n8n aus #297, im Quelltext aus #305. Gegen den Quelltext von `690cd53` ist n8n gleich (Code 3 von 3, 12 Nodes, 12 Verbindungen) bis auf die Gruppe „Löschfrist“ (nur in n8n, wie beim ersten Abgleich). Übernahme von #305 steht in #257 („Offen“, Punkt 2) | 2026-12-10, 21:15 |
+| Mail senden `9uPWJkD0fqWwTC2R` | inaktiv | unverändert `0721bdcd…` | `8573c7b` (2026-12-10, 17:00, #231) | n8n gleich dem Quelltext von `99878c5` (erster Abgleich, Version unverändert; Definition um 21:14 erneut gelesen, `versionId` gleich). **Quelltext weiter als n8n:** drei Commits aus #231 (PR #296), laut CHANGELOG „nicht in n8n übernommen“ | 2026-12-10, 21:14 |
+| Nach Zahlung `WTifjEUpn48261mn` | inaktiv | unverändert `f32ea799…` | unverändert `a544736` | **gleich** (erster Abgleich gilt weiter) | 2026-12-10, 21:14 |
+| Lead-Stichprobe (Apify) `hDAtJV0zSiA3ru1p` | archiviert | nicht lesbar | unverändert `a7ae9b2` | **nicht geprüft** (archiviert, „is archived and cannot be accessed“) | 2026-12-10, 21:14 (Leseversuch) |
+| LiveKit-Ereignisse `xuCd3R8o3PcI3Rjp` | inaktiv | **neu:** `f17c95fd-dd16-4573-a13e-546bd8ebfc03` (2026-12-10, 18:19, „#282“, aus `main` `2aea084`) | `b2b2b97` (2026-12-10, 18:03, #282) | Skript neu: Code gleich (8 von 8), 23 Nodes und 23 Verbindungen gleich. **Abweichungen wie beim ersten Abgleich:** Credential-Name an „Verify signature“; drei Gruppen nur in n8n. Damit ist auch die Übernahme aus #282 belegt (CHANGELOG nannte sie nur aus dem Kommentar in #282) | 2026-12-10, 21:14 |
+| Follow-up-Sequenz `SfS9EqXM6nBJsj1v` | inaktiv | unverändert `a9d10e17…` | `8573c7b` (2026-12-10, 17:00, #231) | n8n gleich dem Quelltext von `0f604bf` (erster Abgleich, Version unverändert). **Quelltext weiter als n8n:** drei Commits aus #231, nicht übernommen | 2026-12-10, 21:14 |
+| Zahlung `w3giwJuK4l2xNV4D` | inaktiv | unverändert `8f316a2c…` | unverändert `95ebb57` | wie erster Abgleich: Code gleich (21 von 21); **Abweichung:** Credential-Name an acht Stripe-Nodes | 2026-12-10, 21:14 |
+| Ergebnisabgleich `1uidBkcPnCccRKnb` | inaktiv | unverändert `b2bbe029…` | unverändert `fd00bac` | wie erster Abgleich: Code gleich (5 von 5); **Abweichung:** Hinweistext an „Build missed updates“ | 2026-12-10, 21:14 |
+| Import Stichprobe → Leads `zq90oBsDDCghpxYQ` | archiviert | nicht lesbar | unverändert `bd6f670` | **nicht geprüft** (archiviert) | 2026-12-10, 21:14 (Leseversuch) |
+| Alert `0ClyhKXnoYzqQi3D` | **aktiv** | unverändert `62d8a9a7…` | unverändert `6a04bf3` | **gleich** (erster Abgleich gilt weiter) | 2026-12-10, 21:14 |
+| Tagesbericht `V3McugqZJLzPvk3I` | **aktiv** | unverändert `b53777f2…` | `a25e5f0` (2026-12-10, 21:03, #223) | n8n gleich dem Quelltext von `266ec7b` (erster Abgleich, Version unverändert). **Quelltext weiter als n8n:** vier Commits aus #223 (PR #319, #329); Übernahme laut Abschnitt „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“ offen, braucht „bestätige“ | 2026-12-10, 21:14 |
+| Fehler-Stopp `uXKc4PcGND3EImxI` | **aktiv**, aktive Version = gespeicherte Version | `31a12aa6-69b4-4681-b961-9a51ea99c148` (2026-12-03, 15:37) | `49c12db` (2026-11-26, 00:19) | Skript: **gleich** (Code 1 von 1, „Build stop“ 1478 Zeichen, `4bd22c96f02a`; 5 Nodes, 4 Verbindungen) | 2026-12-10, 21:16 |
+
+**Wie verglichen (zweiter Abgleich)**
+
+- Die drei Antworten von `get_workflow_details` (LiveKit-Ereignisse, Löschfrist Leads, Fehler-Stopp) kamen als Text und wurden in Dateien außerhalb des Repos übertragen, ohne IDs, Positionen und Webhook-IDs. Die Quelltexte dieser drei Dateien waren vorher in dieser Sitzung nicht gelesen. Die Zahl der Nodes stimmt mit `nodeCount` überein (24, 13, 6).
+- Mail senden, Follow-up-Sequenz und Tagesbericht: Version in n8n unverändert, nur der Quelltext ist neuer. Das Skript lief hier nicht gegen den neuen Quelltext; es würde nur die Commits aus #231 und #223 als Abweichung zeigen, die laut CHANGELOG und Tickets nicht übernommen sind. Belegt ist damit: n8n entspricht dem Stand des ersten Abgleichs, nicht `main`.
+- „Löschfrist Leads“ zusätzlich gegen `git show 690cd53:n8n/workflows/src/loeschfrist.ts` verglichen (Datei nur für den Lauf angelegt und wieder gelöscht).
+- Einstellungen gegen den ersten Abgleich: unverändert (LiveKit-Ereignisse: Error-Workflow Fehler-Stopp, Timeout 120 s, Europe/Berlin; Löschfrist: Europe/Berlin, kein Error-Workflow; Fehler-Stopp: Europe/Berlin, fehlerhafte Ausführungen speichern). „Anzeigentext nachtragen (einmalig)“ `voEnN7tYhwFYoCVs` ist ebenfalls archiviert (Leseversuch 21:16) und nicht in der Tabelle.
+
+**Ergebnis in einem Satz:** Kein Code-Node in n8n weicht von dem Stand des Quelltexts ab, aus dem er übernommen wurde. Vier Workflows sind hinter `main`, weil gemergter Quelltext noch nicht übernommen ist (Löschfrist #305, Mail senden und Follow-up-Sequenz #231, Tagesbericht #223); die Abweichungen außerhalb des Codes sind dieselben vier wie beim ersten Abgleich, mit Folge-Tickets #334 bis #337 (angelegt 2026-12-10). Neue Abweichungen gibt es nicht.
+
+### Erster Abgleich (2026-12-10, 15:53 Uhr)
+
+Nur gelesen: in n8n wurde nichts geändert, nichts veröffentlicht und nichts ausgeführt. Verglichen wurde der Stand von `main` (`04634f0`) mit dem Stand in n8n, gelesen am 2026-12-10 zwischen 15:36 und 15:50 Uhr (Europe/Sarajevo).
 
 | Workflow | Stand in n8n | Version in n8n (gespeichert) | Commit des Quelltexts | Ergebnis | Verglichen (Europe/Sarajevo) |
 | --- | --- | --- | --- | --- | --- |
@@ -468,10 +526,10 @@ Für die zwei archivierten Workflows nur der Quelltext, als Vergleichswert für 
 
 Welche Seite richtig ist, ist jeweils eine Einschätzung aus den Commits der Quelldatei und dem Zeitpunkt und Namen der Version in n8n. Die Entscheidung liegt beim Owner.
 
-1. **Gruppen nur in n8n.** „Löschfrist Leads“ hat in n8n die Gruppe „Löschfrist“ (7 Nodes), „LiveKit-Ereignisse“ die Gruppen „Echtheit“ (4), „Prüfen“ (7) und „Freigeben“ (5). In `src/loeschfrist.ts` und `src/livekit-ereignisse.ts` fehlt `.group(…)`. Die Versionen in n8n heißen „Credential StepSales Airtable, Gruppe, Zeitzone“ und „Credentials StepSales, Fehler-Stopp, Zeitzone, Gruppen“, die Gruppen wurden dort also bewusst angelegt. Einschätzung: n8n ist richtig, der Quelltext ist nachzuziehen. Gruppen ändern den Ablauf nicht (SDK-Referenz von n8n). Vorschlag Folge-Ticket: **„Quelltext nachziehen: Gruppen aus n8n in Löschfrist und LiveKit-Ereignisse“** – Die vier Gruppen stehen nur in n8n; wer den Workflow aus dem Quelltext neu anlegt, verliert sie. `.group(…)` mit Namen, Nodes und Beschreibung aus n8n in beide Quelldateien übernehmen und mit dem Skript gegenprüfen.
-2. **Credential-Namen.** „Verify signature“ in LiveKit-Ereignisse: Quelltext „StepSales LiveKit (Dispatcher)“, n8n „StepSales LiveKit“ (so auch in der Tabelle „Credentials“ unten vermerkt). Acht Stripe-Nodes in „Zahlung“: Quelltext „StepSales Stripe“, n8n „StepSales Stripe Test“; [`docs/runbooks/stripe-test.md`](../../docs/runbooks/stripe-test.md) nennt „StepSales Stripe“, die Übersicht oben „StepSales Stripe Test“. Einschätzung: n8n ist richtig, weil die Credentials dort unter diesen Namen zugewiesen sind (LiveKit am 2026-12-09 von Hand, siehe „Rückfall bei Anrufen ohne Ergebnis“); ob es in n8n daneben Credentials mit den Namen aus dem Quelltext gibt, ist nicht geprüft. Folge beim Neuanlegen aus dem Quelltext: n8n weist eine andere Credential zu (so geschehen am 2026-12-09). Vorschlag Folge-Ticket: **„Credential-Namen in Quelltext und n8n auf einen Stand bringen (LiveKit, Stripe)“** – Quelltext und Runbook nennen andere Namen als n8n. Denis entscheidet je Credential den gültigen Namen; danach Quelltext und Doku anpassen oder die Credential in n8n umbenennen (Live-Schritt, eigenes „bestätige“). `src/dispatcher.ts` nutzt denselben LiveKit-Namen und gehört dazu (Stand in n8n: #281).
-3. **Hinweistext am Node „Build missed updates“ (Ergebnisabgleich).** Quelltext (seit `898f15b`, 2026-12-02): Termin mit geführtem Gespräch wird `done`, sonst `rescheduled`. n8n: älterer Text, der nur `rescheduled` nennt. Der Code des Nodes ist auf beiden Seiten gleich und setzt `done` oder `rescheduled`. Einschätzung: der Quelltext ist richtig, in n8n wurde am 2026-12-02 der Code ersetzt, der Hinweis nicht. Vorschlag Folge-Ticket: **„Ergebnisabgleich: Hinweistext an ‚Build missed updates‘ in n8n nachziehen“** – Der Hinweis in n8n beschreibt den Node unvollständig. Bei der nächsten Übernahme das Feld `notes` aus dem Quelltext setzen (Live-Schritt, nach „bestätige“); ohne Wirkung auf den Ablauf.
-4. **Zwei Workflows nicht prüfbar.** „Lead-Stichprobe (Apify)“ und „Import Stichprobe → Leads“ wurden am 2026-12-10 archiviert (#219), bevor ihr Inhalt verglichen war. Vorschlag Folge-Ticket: **„Archivierte Stichproben-Workflows: Quelltext als außer Betrieb kennzeichnen oder vor dem Löschen vergleichen“** – Gleichheit von n8n und `src/lead-stichprobe.ts` bzw. `src/import-stichprobe.ts` ist nicht belegt. Denis entscheidet: Quelltext als historischen Export kennzeichnen, oder die Workflows kurz zurückholen („Unarchive“, Live-Schritt), vergleichen und wieder archivieren.
+1. **Gruppen nur in n8n.** „Löschfrist Leads“ hat in n8n die Gruppe „Löschfrist“ (7 Nodes), „LiveKit-Ereignisse“ die Gruppen „Echtheit“ (4), „Prüfen“ (7) und „Freigeben“ (5). In `src/loeschfrist.ts` und `src/livekit-ereignisse.ts` fehlt `.group(…)`. Die Versionen in n8n heißen „Credential StepSales Airtable, Gruppe, Zeitzone“ und „Credentials StepSales, Fehler-Stopp, Zeitzone, Gruppen“, die Gruppen wurden dort also bewusst angelegt. Einschätzung: n8n ist richtig, der Quelltext ist nachzuziehen. Gruppen ändern den Ablauf nicht (SDK-Referenz von n8n). Folge-Ticket #334: **„Quelltext nachziehen: Gruppen aus n8n in Löschfrist und LiveKit-Ereignisse“** – Die vier Gruppen stehen nur in n8n; wer den Workflow aus dem Quelltext neu anlegt, verliert sie. `.group(…)` mit Namen, Nodes und Beschreibung aus n8n in beide Quelldateien übernehmen und mit dem Skript gegenprüfen. **Erledigt im Quelltext am 2026-12-10 (#334):** Beide Dateien tragen die Gruppen mit denselben Namen, Nodes und Beschreibungen wie n8n (dort gelesen gegen 22:10 Uhr). Belegt über die Gruppenliste aus dem Nachbau des Skripts; ein voller Vergleich gegen einen Export folgt beim nächsten Abgleich.
+2. **Credential-Namen.** „Verify signature“ in LiveKit-Ereignisse: Quelltext „StepSales LiveKit (Dispatcher)“, n8n „StepSales LiveKit“ (so auch in der Tabelle „Credentials“ unten vermerkt). Acht Stripe-Nodes in „Zahlung“: Quelltext „StepSales Stripe“, n8n „StepSales Stripe Test“; [`docs/runbooks/stripe-test.md`](../../docs/runbooks/stripe-test.md) nennt „StepSales Stripe“, die Übersicht oben „StepSales Stripe Test“. Einschätzung: n8n ist richtig, weil die Credentials dort unter diesen Namen zugewiesen sind (LiveKit am 2026-12-09 von Hand, siehe „Rückfall bei Anrufen ohne Ergebnis“); ob es in n8n daneben Credentials mit den Namen aus dem Quelltext gibt, ist nicht geprüft. Folge beim Neuanlegen aus dem Quelltext: n8n weist eine andere Credential zu (so geschehen am 2026-12-09). Folge-Ticket #335: **„Credential-Namen in Quelltext und n8n auf einen Stand bringen (LiveKit, Stripe)“** – Quelltext und Runbook nennen andere Namen als n8n. Denis entscheidet je Credential den gültigen Namen; danach Quelltext und Doku anpassen oder die Credential in n8n umbenennen (Live-Schritt, eigenes „bestätige“). `src/dispatcher.ts` nutzt denselben LiveKit-Namen und gehört dazu (Stand in n8n: #281).
+3. **Hinweistext am Node „Build missed updates“ (Ergebnisabgleich).** Quelltext (seit `898f15b`, 2026-12-02): Termin mit geführtem Gespräch wird `done`, sonst `rescheduled`. n8n: älterer Text, der nur `rescheduled` nennt. Der Code des Nodes ist auf beiden Seiten gleich und setzt `done` oder `rescheduled`. Einschätzung: der Quelltext ist richtig, in n8n wurde am 2026-12-02 der Code ersetzt, der Hinweis nicht. Folge-Ticket #336: **„Ergebnisabgleich: Hinweistext an ‚Build missed updates‘ in n8n nachziehen“** – Der Hinweis in n8n beschreibt den Node unvollständig. Bei der nächsten Übernahme das Feld `notes` aus dem Quelltext setzen (Live-Schritt, nach „bestätige“); ohne Wirkung auf den Ablauf. **Erledigt in n8n am 2026-12-11, 10:23 Uhr (#336):** Version `7caa7823…`, Skript „gleich“, siehe „Nachzug Ergebnisabgleich“.
+4. **Zwei Workflows nicht prüfbar.** „Lead-Stichprobe (Apify)“ und „Import Stichprobe → Leads“ wurden am 2026-12-10 archiviert (#219), bevor ihr Inhalt verglichen war. Folge-Ticket #337: **„Archivierte Stichproben-Workflows: Quelltext als außer Betrieb kennzeichnen oder vor dem Löschen vergleichen“** – Gleichheit von n8n und `src/lead-stichprobe.ts` bzw. `src/import-stichprobe.ts` ist nicht belegt. Denis entscheidet: Quelltext als historischen Export kennzeichnen, oder die Workflows kurz zurückholen („Unarchive“, Live-Schritt), vergleichen und wieder archivieren.
 
 **Einstellungen gegen die Übersicht oben** (stehen nicht im Quelltext, von Hand gelesen)
 
@@ -997,6 +1055,18 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Schritte bis zum Betrieb, jeder mit eigenem „bestätige“:** Credential „StepSales Scraping Secret“ in n8n anlegen; fünf Config-Zeilen mit Werten (Denis); Kostendeckel je Regel setzen; Workflow in n8n übernehmen und Credentials prüfen; Webhook mit und ohne Secret aufrufen (ohne → 403); Aktivieren.
 
+## Stand in n8n: Lead-Workflows auf `main` `6291dbd` (2026-12-10, #299)
+
+Freigabe von Adel im Chat („bestätige 1–3“). In n8n nur den Code der Code-Nodes ersetzt und bei Apify ein Feld in „Firmen lesen“ ergänzt. Kein Workflow aktiviert oder ausgeführt, keine Credits verbraucht, nichts in Airtable geschrieben. Vor jeder Änderung geprüft, dass in n8n nichts von Hand geändert war: Der Code in n8n war gleich dem Code eines früheren Commits.
+
+| Workflow | Stand in n8n vorher | Geändert | Version danach | Zeit (Europe/Sarajevo) | Abgleich danach |
+| --- | --- | --- | --- | --- | --- |
+| Lead-Quellen (TheirStack) `sfjTkghxLsk9h4iP` | Code gleich `defd41c` | Töpfe planen, Läufe vorbereiten, Anzeigen vorbereiten, Anhänge vorbereiten, Budget verteilen, Aufbereiten | `18fa6acc-066f-4832-a232-2d078fe47e48`, inaktiv | 21:11 | Code aller 9 Code-Nodes gleich; abweichend nur die bekannte Notiz |
+| Leads aus Firmen `sxsIozeOtAoN4TBk` | Code gleich `7df0349` | Leads berechnen | `9dc56226-d307-4d98-a5b2-fd82276b51f7`, inaktiv | 21:15 | Code aller 3 Code-Nodes gleich; abweichend nur die Gruppe „Lesen“, die nur in n8n besteht (nicht angefasst) |
+| Lead-Quellen (Apify) `XTKudoj6KRgFuq69` | Code gleich `c6690a5` (Stand vom 2026-12-09; damit kommen auch #275 und #279 nach n8n) | Aufbereiten, Läufe vorbereiten, Anzeigen vorbereiten; „Firmen lesen“ liest jetzt auch `Ausschlüsse` | `140538c7-8a66-44e4-bb5f-dd7aaa035fb7`, inaktiv | 21:20 | Code aller 5 Code-Nodes gleich, Felder von „Firmen lesen“ gleich; abweichend nur Parameter mit Standardwert, die n8n nicht speichert, und die Gruppe „Abruf“ (wie vorher) |
+
+`lead-core` ist in allen drei Workflows jetzt `2026-12-10.9`. „Anzeigentext nachtragen“ (`voEnN7tYhwFYoCVs`) ist archiviert und nicht übernommen.
+
 ## Grundbestand geladen: Stand in n8n und Ergebnis (2026-12-10, #256)
 
 Freigabe des Owners im Chat, 15:01 Uhr („bestätige alle Punkte, keiner soll warten wenn es keine Blocker gibt“, Tippfehler berichtigt). Übersicht je Topf, Feldvergleich und Auffälligkeiten stehen im Ticket #256 (Kommentar von 16:43 Uhr). Keine Firmennamen, Personen oder Nummern.
@@ -1009,9 +1079,9 @@ Freigabe des Owners im Chat, 15:01 Uhr („bestätige alle Punkte, keiner soll w
 | Leads aus Firmen `sxsIozeOtAoN4TBk` | seit 15:37 Uhr `main` (`lead-core` `2026-12-10.7`, Eligibility `2026-12-10.3`, vorher `2026-12-06.1`), Version `87b736b3-9a55-47d9-b072-0d18120d8ce9`, 14 Nodes, inaktiv | `update_workflow` mit 18 Operationen; Code von „Leads berechnen“ (58.968 Zeichen) Zeichen für Zeichen gleich, Einstellungen, Credentials und Verbindungen nachgelesen. Neu in n8n: „Kampagnen lesen“, „Lead-Regeln lesen“ |
 | Löschfrist Leads `uacEgAhxJw4RBGwt` | seit 16:24 Uhr Stand #297 (`690cd53`); `main` ist seit dem Merge von #305 (16:50 Uhr, `b6d3da2`) einen Schritt weiter. Version `e0d34407-e9c8-4f6b-b01b-f3a2164a30bd`, 13 Nodes, inaktiv, kein Lauf seitdem, `loeschung_aktiv` unverändert `false` | `update_workflow` in einem Aufruf (24 Operationen); Aufbau, Einstellungen der Nodes, Credentials und Verbindungen nachgelesen. Der Code von „Plan deletion“ ist durch Lesen verglichen, nicht über eine Prüfsumme |
 
-„Lead-Quellen (Apify)“ und „Anzeigentext nachtragen“ sind nicht angefasst und laufen mit dem älteren `lead-core`.
+„Lead-Quellen (Apify)“ und „Anzeigentext nachtragen“ sind nicht angefasst und laufen mit dem älteren `lead-core`. Überholt: seit 21:20 Uhr ist Apify auf `main` `6291dbd` (siehe „Stand in n8n: Lead-Workflows auf `main` `6291dbd`“).
 
-**Löschfrist: der Abschnitt darunter ist an einer Stelle überholt.** Dort steht noch, der Workflow laufe in n8n ohne die Erweiterung aus #297; seit 16:24 Uhr hat er sie. Zur selben Zeit hat der Owner in einer anderen Sitzung entschieden, dass der Lauf den Inhalt von `TheirStack Datensatz` und `Hiring-Team (TheirStack)` nicht nach n8n holen soll (#257, Kommentar von 16:26 Uhr; PR #305, gemergt um 16:50 Uhr, Abschnitt „Nachzug“). In n8n steht weiter die Fassung aus #297, die diesen Inhalt lesen würde (in n8n gelesen zwischen 17:26 und 17:27 Uhr: Version unverändert, zuletzt geändert 16:24 Uhr). **Deshalb kein Probelauf von „Löschfrist Leads“, bevor #305 in n8n übernommen ist.** Der Workflow ist inaktiv und seit der Übernahme nicht gelaufen. Auch die Tabelle unter „Stand in n8n: Abgleich mit dem Quelltext“ (#283) zeigt für „Löschfrist Leads“ den Stand vor 16:24 Uhr und führt „Leads aus Firmen“ als nicht verglichen; für diese zwei Workflows gilt dieser Abschnitt. Stand der Daten (16:42 Uhr): 260 Anzeigen tragen einen Datensatz, 117 hängen an einem Lead, 143 nicht; die 143 erfasst die Regel nicht (#153).
+**Löschfrist: der Abschnitt darunter ist an einer Stelle überholt.** Dort steht noch, der Workflow laufe in n8n ohne die Erweiterung aus #297; seit 16:24 Uhr hat er sie. Zur selben Zeit hat der Owner in einer anderen Sitzung entschieden, dass der Lauf den Inhalt von `TheirStack Datensatz` und `Hiring-Team (TheirStack)` nicht nach n8n holen soll (#257, Kommentar von 16:26 Uhr; PR #305, gemergt um 16:50 Uhr, Abschnitt „Nachzug“). In n8n steht weiter die Fassung aus #297, die diesen Inhalt lesen würde (in n8n gelesen zwischen 17:26 und 17:27 Uhr: Version unverändert, zuletzt geändert 16:24 Uhr). **Deshalb kein Probelauf von „Löschfrist Leads“, bevor #305 in n8n übernommen ist.** Der Workflow ist inaktiv und seit der Übernahme nicht gelaufen. Die erste Tabelle unter „Stand in n8n: Abgleich mit dem Quelltext“ (#283) zeigt für „Löschfrist Leads“ den Stand vor 16:24 Uhr; der zweite Abgleich (21:16 Uhr) belegt die Fassung aus #297 in n8n. „Leads aus Firmen“ ist dort nicht verglichen; dafür gilt dieser Abschnitt. Stand der Daten (16:42 Uhr): 260 Anzeigen tragen einen Datensatz, 117 hängen an einem Lead, 143 nicht; die 143 erfasst die Regel nicht (#153).
 
 **Schreiblauf** (Ausführung `154748`, 16:25:14 bis 16:33:23 Uhr, Erfolg, Lauf-Kennung `ts-20261210-162514`)
 
@@ -1170,6 +1240,52 @@ Für die drei bestehenden Workflows ändert sich nach der Übernahme nur der Tex
 
 Offen, bevor ein Workflow damit schreibt: der Auswahlwert `theirstack` in `Firmen.Website-Domain Quelle` (#252; `Firmen.Größe Quelle` ist ein Textfeld und braucht keinen); das ADR (#251).
 
+## Quelltext weiter als n8n: E-Mail aus dem Anzeigentext, Anzeigen von Sammelportalen (2026-12-10, #306)
+
+**Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.13`, in n8n laufen „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ mit `2026-12-10.9`. Die Übernahme braucht ein eigenes „bestätige“. Die Nummern `.11` und `.12` kamen mit #293 (Leads in Prüfung); `.10` trägt der offene PR #323.
+
+Entscheidungen von Denis im Chat, 2026-12-10, 21:47 Uhr (#306, Punkte 1 und 2). Betrifft nur den Adapter für TheirStack (`mapTheirStackItem`); für Apify-Anzeigen ändert sich nichts.
+
+**E-Mail aus dem Anzeigentext**
+
+- TheirStack liefert kein Feld für die E-Mail. Der Adapter liest sie jetzt aus dem Anzeigentext, wie Telefon und Ansprechpartner (ADR-0014 F1): `contactEmailInText(text)` nimmt die erste Adresse im Text.
+- Übersprungen werden automatische Absender und die Datenschutz-Adresse: `noreply@`, `no-reply@`, `donotreply@`, `datenschutz…@`, `dsb@`, `privacy@`. Steht nur eine solche Adresse im Text, bleibt das Feld leer. **Die Liste ist eine Annahme von Claude**, nicht Teil der Entscheidung.
+- `emailsInText(text)` liefert alle Adressen des Texts, klein geschrieben, jede einmal. Dateinamen wie `logo@2x.png` zählen nicht. Umlaute und andere Buchstaben vor dem @ und im Namen der Domain gehören zur Adresse; sie wird nie verkürzt gespeichert. Mehr als 64 Zeichen vor dem @ sind keine Adresse. Die Suche bleibt auch bei langem Text ohne Leerzeichen schnell (beides aus der Prüfung von PR #344).
+- `stripHtml` entfernt jetzt `<script>`- und `<style>`-Blöcke samt Inhalt, bevor Telefon, Ansprechpartner und E-Mail gelesen werden: Nur sichtbarer Text zählt (ebenfalls aus der Prüfung). Das gilt für alle Quellen, auch Apify. Wie im Browser endet ein Block nur an seinem eigenen Ende (`</scriptx>` schließt ihn nicht), und ein Block, der nie geschlossen wird, verbirgt den Rest des Texts: lieber zu wenig Text als eine versteckte Adresse als Kontakt (zweite Prüfung von PR #344). Folge: Nennt ein Anzeigentext „<script>“ oder „<style>“ wörtlich und ohne Ende, fehlt der Text danach in `Anzeigentext`; der unveränderte Datensatz liegt bei TheirStack-Anzeigen im Anhang. Im Grundbestand enthält keiner der 260 Anzeigentexte HTML.
+- `stripHtml` wandelt jetzt auch Zeichen in Zahlenschreibweise um (`&#64;` wird `@`, `&#43;` wird `+`), in einem Durchgang zusammen mit `&nbsp;` und `&amp;` (dritte Prüfung). Benannte Schreibweisen wie `&commat;` bleiben stehen.
+- HTML-Kommentare werden ganz entfernt; ein „<script>“ in einem Kommentar zählt nicht als Block. Ein Kommentar, der nie geschlossen wird, verbirgt wie im Browser den Rest (vierte Prüfung).
+- Eine Endung in Punycode-Schreibweise (`xn--…`) gehört ganz zur Adresse (vierte Prüfung).
+- Text, der ohne Leerzeichen auf die Adresse folgt, gehört nicht zur Adresse (fünfte und sechste Prüfung). Zwei Fälle werden erkannt: Die Endung hört dort auf, wo Kleinschreibung in Großschreibung wechselt („…@firma.deWir freuen uns“ ergibt `…@firma.de`). Und ein groß geschriebenes Wort nach einem Punkt hinter einer der gängigen, klein geschriebenen Endungen (`de`, `com`, `net`, `org`, `eu`, `at`, `ch`, `info`, `biz`) wird abgeschnitten („…@firma.de.Wir freuen uns“). Grenze: Klein geschriebener Text („…@firma.dewir“, „…@firma.de.wir“) lässt sich ohne eine Liste aller gültigen Endungen nicht von einer Endung unterscheiden und bleibt Teil der Adresse; eine solche Liste ist nicht eingebaut. In den 260 Datensätzen kommt keiner dieser Fälle vor (215 Adressen im Text: 214 Endungen klein, eine ganz groß geschrieben).
+- Bewusst nicht gebaut: groß geschriebene benannte Zeichen (`&AMP;`, `&NBSP;`) bleiben wie bisher stehen.
+- Bewusst nicht gebaut: Aus einer Adresse mit Umlaut in der Domain entsteht keine Firmen-Domain (`emailDomain`, Bestand von vor diesem PR). Die Adresse selbst wird gespeichert, falsch gespeichert wird nichts.
+- Rechts endet eine Adresse mit dem letzten Buchstaben ihrer Endung: Aus „max@firma.de-Team“ wird `max@firma.de`. Das ist gewollt; eine Grenze nach rechts würde solche Adressen ganz verwerfen.
+- Die Adresse steht dann in `Stellenanzeigen.Kontakt E-Mail` (der Import schreibt das Feld schon) und beim Anlegen eines Leads in `Leads.E-Mail`. Ihre Domain geht wie beim Apify-Import als Ersatz für eine fehlende Website an die Firma (`company_email_domain`), nie als Schlüssel für den Abgleich.
+- Die Agentin lässt die Adresse weiter im Gespräch bestätigen (`AGENTS.md` §5).
+
+**Anzeigen von Sammelportalen**
+
+- Bisher: Portal aus `source_url` (dort hat TheirStack die Anzeige gelesen), ersatzweise aus `url`, wenn `source_url` fehlt.
+- Neu: Ist der Fundort kein erlaubtes Portal, die Anzeige selbst (`url`) liegt aber auf einem erlaubten Portal, zählt die Anzeige für dieses Portal. Gespeichert wird dann die Adresse der Anzeige auf dem Portal. Ein erlaubtes Portal in `source_url` gewinnt immer.
+- Unverändert: LinkedIn bleibt gesperrt, gleich in welchem der zwei Felder es steht (`linkedin_excluded`, ADR-0015). Die Fundorte der Kampagne gelten auch hier (`fundort_not_allowed`). Liegt die Anzeige auf keiner erlaubten Seite, bleibt es bei `source_not_permitted`. `extra.fundort_host` nennt weiter die Seite, auf der TheirStack die Anzeige gelesen hat.
+
+**Gemessen an den 260 Datensätzen des Grundbestands** (aus der Ausführung `154748`, außerhalb des Repos, nur Zahlen):
+
+| | vorher | mit diesem Stand |
+| --- | ---: | ---: |
+| Anzeigen mit E-Mail | 0 | 160 |
+| davon Sammeladresse (bewerbung@, info@, jobs@ …) | – | 102 |
+| Anzeigen mit mehr als einer Adresse im Text (die erste gilt) | – | 21 |
+| Adresse wegen der Liste übersprungen | – | 0 |
+| Anzeigen mit Quelle StepStone | 0 (drei verworfen) | 3 |
+
+**Grenzen**
+
+- 2 der 160 Adressen sind unbrauchbar: Die Anzeige selbst zeigt sie verschlüsselt (Schutz gegen Sammler). Der Adapter prüft nicht, ob die Endung einer Adresse existiert.
+- Fehlt im Text das Leerzeichen nach der Adresse, kann ein folgendes Wort an der Adresse hängen bleiben.
+- Eine persönliche Adresse ist ein Personendatum. `Leads.E-Mail` leert die Löschfrist; für `Stellenanzeigen.Kontakt E-Mail` gilt wie für den Anzeigentext #153.
+- Für die 260 schon gespeicherten Anzeigen und die 117 Leads daraus wird nichts nachgetragen: Der Import überspringt gelesene Anzeigen, und „Leads aus Firmen“ ändert an bestehenden Leads nur die Felder der Bewertung. Ein Nachtrag wäre aus dem gespeicherten Anzeigentext möglich, ohne Credits, und braucht einen eigenen Auftrag.
+- Nicht entschieden und nicht gebaut: Original-Adresse der Anzeige als Feld, Beschäftigungsart (#306, Punkte 3 und 4).
+
 ## Quelltext weiter als n8n: Ansprechpartner und Mitarbeiterzahl aus dem Anzeigentext (2026-12-10, #279)
 
 **Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.6`, die Eligibility-Regeln auf `2026-12-10.2`. Die Übernahme braucht ein eigenes „bestätige“.
@@ -1199,6 +1315,52 @@ Folgen nach der Übernahme:
 
 Annahme, nicht entschieden: `needs_review` statt Ausschluss. Bekannte Grenze: `cleanContactName` verwirft Namensteile, die wie ein Straßenname enden („…ring“, „…weg“); das war schon so.
 
+## Quelltext weiter als n8n: Entscheidung der Prüfung (2026-12-10, #288)
+
+**Nur Quelltext. In n8n ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.12`, die Eligibility-Regeln auf `2026-12-10.4`. In Airtable sind fünf Felder an `Leads` angelegt (`airtable/schema.md`, Abschnitt „Leads in der Prüfung“). Die Übernahme nach n8n braucht ein eigenes „bestätige“.
+
+Was neu ist:
+
+- `applyReviewDecision(elig, lead)`: beachtet `Leads.Prüfung Entscheidung`. `freigegeben` hebt `needs_review` für die Gründe auf, die beim Klick in `Eligibility Gründe` standen, und hält sie in `Prüfung Gründe` fest. Ein neuer Grund bringt den Lead zurück in die Prüfung und leert die Entscheidung. `abgelehnt` hält den Lead auf `blocked` (Grund `review_rejected`); die Prüfgründe bleiben darunter stehen, damit eine spätere Freigabe weiß, was sie abdeckt. Sperrt noch etwas anderes, steht `review_rejected` nicht dabei: Die Automation „Prüfung: Freigabe nach Ablehnung“ in Airtable verlässt sich darauf (`airtable/schema.md`). `blocked` und DNC hebt eine Freigabe nie auf.
+- `buildLeadRows` ruft die Regel für bestehende Leads auf und schreibt bei Bedarf `Prüfung Gründe` oder leert `Prüfung Entscheidung`. `Wählbar` fasst es weiterhin nicht an.
+- „Leads lesen“ in „Leads aus Firmen“ liest zusätzlich `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung`, `Prüfung am` und `Prüfung Gründe` (Vorlage `templates/leads-aus-firmen.template.ts`). Fehlt eines davon in der Feldliste, wirkt die Regel nicht.
+- Ein freigegebener Lead trägt in `Eligibility Gründe` den Text `review_approved: <Gründe>`.
+
+Folgen bis zur Übernahme: „Leads aus Firmen“ ist manuell und inaktiv (gelesen am 2026-12-10, 15:02 Uhr). Startet jemand den Workflow mit der alten Fassung, schreibt er einen freigegebenen Lead wieder auf `needs_review`. `Wählbar` bleibt dann an; der Dispatcher wählt den Lead trotzdem nicht, weil er `eligible` verlangt. Eine solche Freigabe zählt auch nach der Übernahme nicht mehr, weil seit dem Klick schon ein Lauf lief und nichts festgehalten ist: Der Lead geht zurück in die Prüfung, die Entscheidung wird geleert, ein Mensch klickt neu (fail-closed, Graphify P1 an PR #293).
+
+Weitere Regeln seit `2026-12-10.11`: Verschwindet ein freigegebener Grund, wird er aus `Prüfung Gründe` gestrichen; kommt er wieder, braucht es einen neuen Klick. Seit `2026-12-10.12` gilt das auch für eine harte Sperre: Solange der Lead gesperrt ist, sind die festgehaltenen Gründe gestrichen; landet er danach wieder in der Prüfung, klickt ein Mensch neu. Bekannte Grenze: Ändert jemand die Entscheidung, während „Leads aus Firmen“ läuft, kann der Lauf die Änderung überschreiben. Der Workflow läuft von Hand; nicht starten, solange jemand prüft.
+
+„Löschfrist Leads“ (`src/loeschfrist.ts`) leert seit #288 auch `Leads.Prüfung Notiz`: Das Feld ist freier Text wie `Notizen Team` und kann Personendaten enthalten. Auch das ist nur Quelltext; der Workflow in n8n ist inaktiv und läuft ohne diese Erweiterung.
+
+Tests: `agent/tests/test_lead_review_decision.py`, `agent/tests/test_n8n_loeschfrist.py`.
+
+## Nur Quelltext: Kampagnen-Import (2026-12-10, #245)
+
+`src/kampagnen-import.ts` – „StepSales – Kampagnen-Import“, **generiert**: Vorlage `templates/kampagnen-import.template.ts`, derselbe Generator (`python n8n/workflows/scripts/gen_lead_quellen.py`). Er bettet `src/lib/kampagnen-import-core.js`, das Schema `docs/kampagnen/kampagne.schema.json` und die Auswahlwerte von `Lead-Regeln.Quellen`, `Leitfäden.Einsatz` und `Aktionen.Kanal-Art` aus `airtable/schema.json` ein. Vertrag: [`docs/contracts/kampagnen-import.md`](../../docs/contracts/kampagnen-import.md). Feldzuordnung: [`docs/kampagnen/README.md`](../../docs/kampagnen/README.md), „Was der Import schreibt“.
+
+**Stand 2026-12-10: nur im Repo.** In n8n nicht angelegt, kein Credential, nie gelaufen, nichts in Airtable geschrieben. Der Aufbau ist mit `scripts/compare_export.mjs --source-only` gelesen (32 Nodes, 38 Verbindungen), **nicht** mit `validate_workflow` von n8n geprüft.
+
+- **Eingang:** Webhook `POST /webhook/stepsales-kampagnen-import`, Header-Auth mit dem eigenen Credential „StepSales Kampagnen-Import Secret“. Bewusst nicht „StepSales Tools Secret“: Das kennen die Agents, und der Import schreibt Texte, die später Anweisungen an die Agentin sind (ADR-0028). Wer das Secret bekommt, entscheidet Denis.
+- **Erst prüfen:** „Anfrage prüfen“ prüft Anfrage und Datei, bevor ein Airtable-Node läuft. Ungültig: Antwort 400 mit Feldpfad und Art je Fehler, ohne Inhalt der Datei; 0 Airtable-Anfragen.
+- **Vorgabe „nur prüfen“:** Ohne `nur_pruefen` = `false` endet der Lauf nach dem Lesen (4 Anfragen: „Kampagne suchen“, „Leitfäden lesen“, „Lead-Regeln lesen“, „Aktionen lesen“) und zeigt, was angelegt würde.
+- **Schreiben:** Kampagne (`Status` = `Entwurf`), Leitfäden (`Status` = `Entwurf`, ohne `Version`), eine Lead-Regel (`Aktiv` und `Scraping aktiv` aus, `Lieferant` leer), Aktionen (`Aktiv` aus), je verknüpft über `Kampagne`. Danach die Notiz der Kampagne und eine Zeile im Fehler-Log. `Rechtsgrundlage` setzt der Import nie. Ohne `typecast`: Ein Auswahlwert, den Airtable nicht kennt, wird vor dem Schreiben abgelehnt und nie neu angelegt.
+- **Anfragen je Lauf:** nur prüfen 4. Neue Kampagne: 4 lesen + 1 Kampagne + 1 je Leitfaden + 1 Lead-Regel + 1 je Aktion + 1 Notiz + 1 Fehler-Log, also 8 + Leitfäden + Aktionen (Vorlage mit einem Leitfaden und einer Aktion: 10; Obergrenze der Datei mit 20 Leitfäden und 30 Aktionen: 58). Zählung: `agent/tests/airtable_calls.py`.
+- **Vorhandene Kampagnen-ID:** ohne Wahl nichts schreiben (`kampagne_vorhanden`). Mit `bei_vorhandener_kampagne` = `fehlendes_ergaenzen`: nur fehlende Leitfäden, Lead-Regel und Aktionen anlegen (Abgleich über den Namen) und leere Felder der Kampagne füllen. Kein Überschreiben, kein Löschen. Status nicht `Entwurf`: immer abgelehnt (`kampagne_nicht_entwurf`).
+- **Abbruch mittendrin:** Jeder Schreib-Node hat `onError: continueRegularOutput`; ein Schritt zählt nur, wenn jeder Datensatz mit ID zurückkam. Nach dem ersten Fehler schreibt kein weiterer Schritt. Antwort 500 mit den Datensatz-IDs, Fehler-Log-Eintrag der Stufe `error` (der Workflow „Alert“ meldet ihn), Notiz `Import unvollständig` an der Kampagne. Aufräumen: Aufruf mit `fehlendes_ergaenzen` wiederholen oder die genannten Datensätze von Hand löschen. Der Import löscht nichts.
+- **Protokoll:** Fehler-Log, `Kurztext` „Kampagnen-Import: …“, `Meldung` als JSON (wer, wann, Datei mit Name und SHA-256, Datensatz-IDs). Kein Inhalt der Datei.
+- **Kein Error-Workflow „Fehler-Stopp“ anhängen:** Er würde das Wählen abschalten.
+- **Gleichlauf mit dem Schema:** Das Schema ist eingebettet; `test_generated_source_is_up_to_date` schlägt fehl, wenn `kampagne.schema.json` geändert und nicht neu generiert wurde. `test_js_checker_agrees_with_the_reference_checker_on_every_variant` vergleicht den Prüfer im Workflow mit dem Prüfer aus `test_kampagne_vorlage.py` an rund 1.900 Abwandlungen einer Datei.
+- **Tests:** `agent/tests/test_n8n_kampagnen_import.py` (gültige, unvollständige und fehlerhafte Datei; nichts wird aktiviert, gegengeprüft an „Select calls“ des Dispatchers, `pickCampaign`, `theirStackPots` und `create_offer`; vorhandene Kampagne; Abbruch; Protokoll ohne Inhalt), `test_n8n_webhook_auth.py` (eigenes Secret, Prüfung vor Airtable). Nur fiktive Daten.
+
+Vor der Übernahme nach n8n (je ein „bestätige“ von Denis):
+
+1. Entscheiden, wer den Import auslösen darf und wo die Datei liegt (offen, #245).
+2. Credential „StepSales Kampagnen-Import Secret“ (Header Auth) mit einem neuen, eigenen Wert anlegen.
+3. Workflow mit `validate_workflow` prüfen, dann anlegen; alle Airtable-Nodes auf „StepSales Airtable“ stellen (Abschnitt „Credentials“).
+4. **Pflicht: nur ein Lauf zugleich.** Zwei gleichzeitige Schreibläufe können dieselbe Kampagne oder dieselben Leitfäden, Lead-Regeln und Aktionen doppelt anlegen: Beide lesen den Bestand, bevor einer schreibt, und Airtable kennt kein eindeutiges Feld. Der Quelltext verhindert das nicht. Beim Anlegen in n8n prüfen, ob sich der Workflow auf einen Lauf zugleich begrenzen lässt. **Zu prüfen, nicht belegt:** Die n8n-Doku „Concurrency control“ (gelesen 2026-12-10) nennt nur eine Grenze für die ganze Instanz (`N8N_CONCURRENCY_PRODUCTION_LIMIT`, gilt für alle Läufe aus Webhooks und Triggern, Vorgabe aus) und keine Einstellung je Workflow; die Grenze der Instanz würde auch Agent-Tools und Inbound bremsen und ist deshalb kein Ersatz. Solange es keine technische Sperre gibt: Den Import löst immer nur eine Person aus und wartet die Antwort ab; ein Aufrufer in #220 oder #221 sperrt seinen Knopf, bis die Antwort da ist. Doppelte Datensätze erkennt man daran, dass der nächste Aufruf `kampagnen_id_nicht_eindeutig` meldet.
+5. Erster Lauf nur mit `nur_pruefen` = `true`. Erster Schreiblauf mit einer TEST-Datei und `testdaten` = `true`; die Testdatensätze danach von Hand löschen.
+6. In n8n für diesen Workflow klären, wie lange Ausführungsdaten gespeichert werden: Sie enthalten die Datei.
+
 ## Angebot aus Kanälen (2026-12-08, #136 Schritt 5)
 
 **In n8n übernommen am 2026-12-08** („bestätige“ von Adel), beide Workflows weiter inaktiv: „Zahlung“ (neuer Node „Invoice: items“, „Invoice: prepare“ neu, „Stripe: add item“ je Position, „Stripe: finalize invoice“ `executeOnce`), danach „Agent-Tools“ (neuer Node „Offer: find channels“ mit Credential „StepSales Airtable“, „Offer: calculate“ und „Follow-up: prepare“ neu; Gruppe `create_offer` neu angelegt). Manuell geprüft mit Test-Lead: `create_offer` mit zwei Kanälen → 686 € Liste, 5 % → 651,70 €, `Kanäle` und `Positionen` gesetzt (Ausführung 144289); `send_followup` offer → Mail mit beiden Kanälen an die Testadresse (144290); `send_payment_link` → `payment_not_enabled`, weil `payment_enabled=false` (144293). Gefunden im Test: Laufzeit doppelt, wenn der Kanalname sie schon enthält („60 Tage, 60 Tage“); behoben in #192 und in n8n übernommen. **Testrechnung am 2026-12-08** (`payment_enabled` nur für den Test auf `true`, danach sofort wieder `false`): `send_payment_link` (Ausführung 144371, Zahlung 144372) → Stripe-Testrechnung SA-0003 mit drei Positionen: stellenanzeigen.de 60 Tage 630,00 €, Kleinanzeigen + Google for Jobs 30 Tage 56,00 €, Rabatt 5 % −34,30 €; netto 651,70 €, USt 19 % 123,82 €, gesamt 775,52 €. Laufzeit nicht doppelt. Agent-Tools-Ausführung 144371 erfolgreich nach 10 s, Antwort `ok: true`, `status: sent`, Betrag 775,52 €, fällig 2026-12-22.
@@ -1219,6 +1381,7 @@ Ursprünglicher Stand des Quelltexts: Die Felder `Angebote.Kanäle` und `Angebot
 | StepSales Airtable | Airtable Personal Access Token | alle Airtable-Nodes | Token **nur** für Base `appLXW1HK6fe213yO`, Scopes `data.records:read`, `data.records:write` |
 | StepSales Airtable | Airtable Personal Access Token | Lead-Quellen (angelegt 2026-11-30, `4mKooIbYfKHIPPlE`) | seit 2026-12-08 in allen StepSales-Workflows |
 | StepSales Tools Secret | Header Auth | Webhook „Tool call“ | Name `X-StepSales-Secret`, Wert = `N8N_TOOLS_WEBHOOK_SECRET` des Agents |
+| StepSales Kampagnen-Import Secret | Header Auth | Webhook „Import-Aufruf“ (#245, nur Quelltext) | **noch nicht angelegt.** Eigener Wert, nicht der von „StepSales Tools Secret“. Header-Name beim Anlegen festlegen und im Vertrag nachtragen |
 | StepSales Gmail | Gmail OAuth2 | Mail senden, Fehler-Stopp-Alarm | Konto laut `Config.absender_adresse` |
 | StepSales Google Calendar | Google Calendar OAuth2 | `schedule_second_call` | Kalender laut `Config.kalender_id` |
 | StepSales LiveKit (Dispatcher); in n8n „StepSales LiveKit“ | JWT (Passphrase, HS256) | Token für `CreateDispatch` | Secret = API-Secret des LiveKit-Projekts StepSales |

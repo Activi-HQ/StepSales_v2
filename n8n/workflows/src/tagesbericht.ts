@@ -4,6 +4,8 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // Ergänzt die tägliche Prüfung (geplante Claude-Aufgabe, liest GitHub) um Zahlen, die nur in Airtable stehen.
 // #223: Kennzahlen und Hinweise je Kampagne (endet bald, Aktion läuft aus, ohne wählbare Leads, Leitfaden fehlt,
 // Kampagne ungültig).
+// #233: Kosten der Anrufe im Zeitraum (gerechnet aus Config-Preisen) und Monatsbudget je Anbieter mit Warnstufen
+// (Config.budget_*, budget_warnstufen_prozent); ohne Preis oder Budget in Config keine Zeile.
 // Schreibt nur neue Hinweise je Kampagne ins Fehler-Log (Upsert über „Kurztext“); alles andere wird nur gelesen.
 // In n8n: V3McugqZJLzPvk3I (Einstellung Zeitzone Europe/Berlin). Stand der Übernahme: n8n/workflows/README.md.
 
@@ -13,10 +15,12 @@ const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedRes
 const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
 const T_ZAHLUNGEN = { __rl: true, mode: 'id', value: 'tbltUaSlEoArrQpgW', cachedResultName: 'Zahlungen' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
+const T_PAKETE = { __rl: true, mode: 'id', value: 'tblKplkdKcvxC3Lvy', cachedResultName: 'Pakete' };
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
 const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
 const T_LEITFAEDEN = { __rl: true, mode: 'id', value: 'tbl7dLbcDiAVM7ync', cachedResultName: 'Leitfäden' };
 const T_AKTIONEN = { __rl: true, mode: 'id', value: 'tbltwhCG15ttfQ8aY', cachedResultName: 'Aktionen' };
+const T_RUNS = { __rl: true, mode: 'id', value: 'tbl0K4k27sAczQhtM', cachedResultName: 'Quell-Läufe' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 // Wie in alert.ts: ein Eintrag je „Kurztext“, ein zweiter Lauf legt keinen zweiten an.
 const LOG_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Kurztext'], schema: [{ id: 'Kurztext', displayName: 'Kurztext', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
@@ -177,11 +181,77 @@ const findDialableLeads = node({
   version: 2.2,
   config: {
     name: 'Find dialable leads', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
-    notes: '#223: Leads, die der Dispatcher grundsätzlich wählen dürfte: seine Formel aus „Find eligible leads“ ohne die Teile, die vom Zeitpunkt abhängen (Versuche, Nächster Versuch, Reserviert bis). Geladen werden nur Kampagne, Testdaten, Versuche und Strategie, keine Personendaten. Den Testbetrieb (nur Test-Leads) kennt die Formel nicht; „Build report“ nennt ihn aus Config.test_mode und Config.anzeigenummer. Platzhalter-Pakete prüft der Bericht nicht.',
+    notes: '#223: Leads, die der Dispatcher grundsätzlich wählen dürfte: seine Formel aus „Find eligible leads“ ohne die Teile, die vom Zeitpunkt abhängen (Versuche, Nächster Versuch, Reserviert bis). Geladen werden nur Kampagne, Testdaten, Versuche und Strategie, keine Personendaten. Den Testbetrieb (nur Test-Leads) kennt die Formel nicht; „Build report“ nennt ihn aus Config.test_mode, Config.anzeigenummer und „Find placeholder packages“.',
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: "AND({Wählbar}, NOT({DNC}), {Telefon}!='', {Kampagne}!='', OR({Testdaten}, {Eligibility Status}='eligible'), NOT(OR({Status}='paid', {Status}='onboarding_pending', {Status}='fulfilled', {Status}='closed_lost', {Status}='no_fit', {Status}='dnc')))", options: { fields: ['Kampagne', 'Testdaten', 'Versuche', 'Strategie'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recTESTLEAD000001', Kampagne: ['recKAMPTEST00001'], Testdaten: true, Versuche: 0 } }]
+});
+
+const findPlaceholders = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find placeholder packages', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
+    notes: 'Dritter Grund für den Testbetrieb, dieselbe Abfrage wie im Dispatcher („Gate“): ein aktives Paket mit Platzhalter. Höchstens ein Datensatz, nur das Feld Paket-ID; sein Inhalt steht nie im Bericht. Bei einem Lesefehler sagt der Bericht, dass die Pakete nicht lesbar waren.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_PAKETE, returnAll: false, limit: 1, filterByFormula: 'AND({Aktiv}, {Platzhalter})', options: { fields: ['Paket-ID'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
+// ---- #233: Kosten und Monatsbudget. Monat des letzten Berichtstags (Europe/Berlin), bis zum Ende des Zeitraums. ----
+// Untergrenze einschließlich (NOT(IS_BEFORE(...))): ein Datensatz genau um 00:00 Uhr am Monatsersten zählt mit.
+const budgetWindow = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Budget window',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const w = $('Report window').first().json;
+const end = DateTime.fromISO(w.to).setZone('Europe/Berlin');
+const start = end.minus({ days: 1 }).startOf('month');
+return [{ json: { from: start.toUTC().toISO(), to: w.to, month: start.toFormat('yyyy-MM'), label: start.setLocale('de').toFormat('LLLL yyyy') } }];`
+    }
+  },
+  output: [{ json: { from: '2026-11-30T23:00:00.000Z', to: '2026-12-02T23:00:00.000Z', month: '2026-12', label: 'Dezember 2026' } }]
+});
+
+const findMonthCalls = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find month calls', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
+    notes: '#233: alle Anrufe des Monats bis zum Ende des Zeitraums, nur Start und Dauer (auch Testdaten: Kosten entstehen auch im Test). Ein Lesefehler bricht den Bericht nicht ab.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("AND(NOT(IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Budget window').first().json.from }}'))), IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Budget window').first().json.to }}')))"), options: { fields: ['Start', 'Dauer Sek'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCALL0000000001', 'Start': '2026-12-01T09:00:00.000Z', 'Dauer Sek': 120 } }]
+});
+
+const findMonthRuns = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find month runs', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
+    notes: '#233: Quell-Läufe des Monats, nur Kostenfelder (Kosten USD = Apify, Credits verbraucht = TheirStack, gemessen).',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_RUNS, returnAll: true, filterByFormula: expr("AND(NOT(IS_BEFORE({Gestartet}, DATETIME_PARSE('{{ $('Budget window').first().json.from }}'))), IS_BEFORE({Gestartet}, DATETIME_PARSE('{{ $('Budget window').first().json.to }}')))"), options: { fields: ['Provider', 'Gestartet', 'Kosten USD', 'Credits verbraucht'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recRUN00000000001', 'Provider': 'theirstack', 'Credits verbraucht': 134 } }]
+});
+
+const findMonthPayments = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find month payments', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
+    notes: '#233: bezahlte Zahlungen des Monats für die Stripe-Gebühr (gerechnet aus Config.kosten_stripe_*).',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: true, filterByFormula: expr("AND({Status}='paid', NOT(IS_BEFORE({Bezahlt am}, DATETIME_PARSE('{{ $('Budget window').first().json.from }}'))), IS_BEFORE({Bezahlt am}, DATETIME_PARSE('{{ $('Budget window').first().json.to }}')))"), options: { fields: ['Betrag erhalten', 'Bezahlt am'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recPAY00000000001', 'Betrag erhalten': 990 } }]
 });
 
 const buildReport = node({
@@ -349,12 +419,16 @@ const pickGuide = (c, lead, test) => {
     ['Produkt', d.okText(c['Produkt'], 600, true)], ['Ziel', d.okText(c['Ziel'], 600, false)],
   ].filter((x) => !x[1]).map((x) => x[0]);
   // Testbetrieb wie im „Gate“ des Dispatchers und im Dashboard (summary.ts): dann wählt der Dispatcher nur
-  // Test-Leads. Aus Config bekannt sind zwei der drei Gründe; Platzhalter-Pakete prüft der Bericht nicht
-  // (das wäre eine weitere Airtable-Abfrage).
+  // Test-Leads. Drei Gründe: test_mode, ein aktives Paket mit Platzhalter (Abfrage wie im Dispatcher),
+  // anzeigenummer. Sind die Pakete nicht lesbar und kein anderer Grund bekannt, bleibt es offen: Der Bericht
+  // sagt das, statt „kein Testbetrieb“ zu behaupten.
+  const placeholders = rows('Find placeholder packages').length > 0;
   const testReasons = [];
   if (cfg.test_mode !== 'false') testReasons.push('Config.test_mode ist nicht „false“');
+  if (placeholders) testReasons.push('ein aktives Paket ist noch Platzhalter');
   if (!cfg.anzeigenummer) testReasons.push('Config.anzeigenummer fehlt');
   const testOnly = testReasons.length > 0;
+  const testUnknown = !testOnly && !readable('Find placeholder packages');
   const order = (c) => (typeof c['Priorität'] === 'number' && Number.isFinite(c['Priorität']) ? c['Priorität'] : Number.MAX_SAFE_INTEGER);
   const sorted = campRows.slice().sort((a, b) => order(a) - order(b) || kid(a).localeCompare(kid(b)));
   const live = sorted.filter((c) => d.running(c, false));
@@ -403,6 +477,7 @@ const pickGuide = (c, lead, test) => {
   if (shown.length) {
     campLines.push('Kampagnen (Zahlen für ' + w.label + ', Zustand von heute):');
     if (testOnly) campLines.push('Testbetrieb: gewählt werden nur Test-Leads. Grund: ' + testReasons.join('; ') + '.');
+    else if (testUnknown) campLines.push('Testbetrieb unklar: Die Pakete waren nicht lesbar. Ist ein aktives Paket noch Platzhalter, wählt der Dispatcher nur Test-Leads.');
     shown.slice(0, 10).forEach((c) => {
       const s = stat(c.id);
       const end = day(c['Ende']);
@@ -424,6 +499,59 @@ const pickGuide = (c, lead, test) => {
   }
 }
 if (campLines.length) { lines.push(''); campLines.forEach((l) => lines.push(l)); }
+// ---- #233: Kosten und Monatsbudget. Ohne Preis oder Budget in Config keine Zeile (Werte entscheidet Denis, #73 Punkt 8). ----
+// Gleiche Regeln wie dashboard/src/costs.ts: Dauer sekundengenau × Preis je Minute; Budget über alle Daten, auch Testdaten.
+// Ohne Tausenderpunkt: „1.500“ (mehrdeutig) und Werte mit Punkt und Komma gelten als ungültig, „0.015“ bleibt gültig.
+const cnum = (v) => { const t0 = String(v == null ? '' : v).trim(); if (t0 === '' || /^[1-9][0-9]{0,2}([.][0-9]{3})+$/.test(t0) || (t0.includes('.') && t0.includes(','))) return null; const r = t0.replace(',', '.'); if (!/^[0-9]+([.][0-9]+)?$/.test(r)) return null; const n = Number(r); return Number.isFinite(n) ? n : null; };
+const rate = { livekit: cnum(cfg.kosten_livekit_usd_je_min), telephony: cnum(cfg.kosten_telefonie_usd_je_min), openai: cnum(cfg.kosten_openai_usd_je_min) };
+const usd = (v) => (Math.round(v * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' USD';
+const usd4 = (v) => (Math.round(v * 10000) / 10000).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + ' USD';
+const minutesOf = (list) => list.map((c) => Number(c['Dauer Sek']) || 0).filter((x) => x > 0);
+const costOf = (mins) => { const parts = ['livekit', 'telephony', 'openai'].filter((k) => rate[k] !== null); return parts.length ? parts.reduce((s2, k) => s2 + mins * rate[k], 0) : null; };
+const costLines = [];
+const daySecs = minutesOf(calls);
+const dayCost = costOf(daySecs.reduce((a, b) => a + b, 0) / 60);
+if (dayCost !== null) costLines.push('Kosten Anrufe (gerechnet, alle Daten): ' + usd(dayCost) + (daySecs.length ? ' · je Anruf ' + usd4(dayCost / daySecs.length) : '') + (Object.keys(rate).some((k) => rate[k] === null) ? ' · nicht alle Preise in Config' : ''));
+const bw = (() => { try { return $('Budget window').first().json; } catch (e) { return { label: '' }; } })();
+const steps = (() => { const p = String(cfg.budget_warnstufen_prozent || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean).map(Number); return p.length === 2 && p.every((x) => Number.isInteger(x) && x >= 1 && x <= 100) && p[0] < p[1] ? p : [60, 85]; })();
+const monthSecs = minutesOf(rows('Find month calls')).reduce((a, b) => a + b, 0) / 60;
+const runs = rows('Find month runs');
+const ts = (r) => r['Provider'] === 'theirstack';
+const has = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v));
+const runSum = (list, field) => { if (!list.length) return 0; const k = list.map((r) => r[field]).filter(has).map(Number); return k.length ? k.reduce((a, b) => a + b, 0) : null; };
+// Ein Datensatz ohne Wert macht die Summe zur Untergrenze.
+const gaps = (list, field) => list.some((r) => !has(r[field]));
+const stripePct = cnum(cfg.kosten_stripe_prozent);
+const stripeFix = cnum(cfg.kosten_stripe_fix_eur);
+const paidMonth = rows('Find month payments');
+const budgets = [
+  ['LiveKit', 'budget_livekit_usd_monat', 'USD', readable('Find month calls') ? (rate.livekit === null ? null : monthSecs * rate.livekit) : undefined, 'Config.kosten_livekit_usd_je_min fehlt', false],
+  ['Telefonie', 'budget_telefonie_usd_monat', 'USD', readable('Find month calls') ? (rate.telephony === null ? null : monthSecs * rate.telephony) : undefined, 'Config.kosten_telefonie_usd_je_min fehlt', false],
+  ['OpenAI', 'budget_openai_usd_monat', 'USD', readable('Find month calls') ? (rate.openai === null ? null : monthSecs * rate.openai) : undefined, 'Config.kosten_openai_usd_je_min fehlt', false],
+  ['Apify', 'budget_apify_usd_monat', 'USD', readable('Find month runs') ? runSum(runs.filter((r) => !ts(r)), 'Kosten USD') : undefined, 'kein Lauf hat Kosten gespeichert', gaps(runs.filter((r) => !ts(r)), 'Kosten USD')],
+  ['TheirStack', 'budget_theirstack_credits_monat', 'Credits', readable('Find month runs') ? runSum(runs.filter(ts), 'Credits verbraucht') : undefined, 'kein Lauf hat Credits gespeichert', gaps(runs.filter(ts), 'Credits verbraucht')],
+  // Beide Stripe-Preise müssen eingetragen sein (auch 0 ist ein Wert).
+  ['Stripe', 'budget_stripe_eur_monat', 'EUR', readable('Find month payments') ? (stripePct === null || stripeFix === null ? null : paidMonth.reduce((a, pm) => a + stripeFix + (Number(pm['Betrag erhalten']) || 0) * stripePct / 100, 0)) : undefined, 'Config.kosten_stripe_prozent oder kosten_stripe_fix_eur fehlt', stripePct !== null && stripePct > 0 && gaps(paidMonth, 'Betrag erhalten')],
+];
+const amt = (v, unit) => (unit === 'USD' ? usd(v) : unit === 'EUR' ? eur(v) : Math.round(v).toLocaleString('de-DE') + ' Credits');
+const budgetLines = [];
+budgets.forEach(([name, key, unit, used, missing, partial]) => {
+  const limit = cnum(cfg[key]);
+  if (limit === null || limit <= 0) return;
+  if (used === undefined) { budgetLines.push('⚪ ' + name + ': Verbrauch nicht lesbar (Airtable)'); return; }
+  if (used === null) { budgetLines.push('⚪ ' + name + ': kein Wert (' + missing + ') · Budget ' + amt(limit, unit)); return; }
+  const pct = Math.floor((used / limit) * 100);
+  const icon = pct >= 100 ? '🔴 ' : pct >= steps[1] ? '🟠 ' : pct >= steps[0] ? '🟡 ' : '';
+  budgetLines.push(icon + name + ': ' + amt(used, unit) + ' von ' + amt(limit, unit) + ' (' + pct + ' %)' + (pct >= 100 ? ' – Budget überschritten' : '') + (partial ? ' · unvollständig (Datensatz ohne Wert), Untergrenze' : ''));
+});
+if (costLines.length || budgetLines.length) {
+  lines.push('');
+  costLines.forEach((l) => lines.push(l));
+  if (budgetLines.length) {
+    lines.push('Budget ' + bw.label + ' (bis Ende des Zeitraums, alle Daten; Stufen ' + steps[0] + ' % und ' + steps[1] + ' %):');
+    budgetLines.forEach((l) => lines.push(l));
+  }
+}
 lines.push('');
 lines.push('Dashboard: ' + (cfg.dashboard_url || 'https://vc.activi.io'));
 const text = lines.join('\\n');
@@ -511,14 +639,14 @@ const sendTelegram = node({
   output: [{ json: { ok: true } }]
 });
 
-const note = sticky('## StepSales – Tagesbericht (#64, #223)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\nTestbetrieb: Der Bericht nennt ihn aus Config.test_mode und Config.anzeigenummer. Platzhalter-Pakete (dritter Grund im Dispatcher) prüft er nicht.', [daily, buildReport], { color: 4 });
+const note = sticky('## StepSales – Tagesbericht (#64, #223)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\nTestbetrieb: Der Bericht nennt ihn mit Grund, wie der Dispatcher: Config.test_mode, aktives Paket mit Platzhalter, Config.anzeigenummer. Sind die Pakete nicht lesbar, sagt er das.\n#233: Kosten der Anrufe im Zeitraum (Dauer × Config.kosten_*_usd_je_min) und Monatsbudget je Anbieter (Config.budget_*): 🟡 ab der ersten, 🟠 ab der zweiten Stufe (Config.budget_warnstufen_prozent, Vorgabe 60,85), 🔴 ab 100 %. Ohne Preis oder Budget in Config keine Zeile.', [daily, buildReport], { color: 4 });
 
 // Der Bericht geht in beiden Fällen raus; die Sende-Nodes lesen aus „Build report“, nicht aus dem Vorgänger.
 const sendBranch = sendMail.to(hasTelegram.onTrue(sendTelegram));
 
 export default workflow('stepsales-tagesbericht', 'StepSales – Tagesbericht')
   .add(daily)
-  .to(reportWindow.to(loadConfig.to(findCalls.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(buildReport.to(noticePayload.to(hasNotices
+  .to(reportWindow.to(loadConfig.to(findCalls.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findPlaceholders.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
     .onTrue(writeNotices.to(sendBranch))
-    .onFalse(sendBranch))))))))))))))))
+    .onFalse(sendBranch)))))))))))))))))))))
   .add(note);

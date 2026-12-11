@@ -47,6 +47,7 @@
 | [Anzeigentext nachtragen](#anzeigentext-nachtragen-einmalig) | `anzeigentext-nachtragen.ts` | von Hand | Lead-Beschaffung |
 | [Lead-Stichprobe (Apify)](#lead-stichprobe-und-import-stichprobe) | `lead-stichprobe.ts` | von Hand | Lead-Beschaffung, älter |
 | [Import Stichprobe → Leads](#lead-stichprobe-und-import-stichprobe) | `import-stichprobe.ts` | von Hand | Lead-Beschaffung, älter |
+| [Kampagnen-Import](#kampagnen-import) | `kampagnen-import.ts` (seit #245, nur Quelltext) | Webhook | Kampagnen anlegen |
 
 Wer wen als Sub-Workflow aufruft:
 
@@ -250,7 +251,7 @@ Entscheidung: [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md).
 | --- | --- |
 | **Zweck** | Kennzahlen des Vortags (montags Freitag bis Sonntag) |
 | **Auslöser** | Zeitplan `30 7 * * 1-5` |
-| **Eingaben** | `Config`, `Anrufe`, `Angebote`, `Zahlungen`, `Fehler-Log` im Zeitraum. Seit #223 dazu: `Kampagnen`, `Leitfäden` (Aktiv, Test), aktive `Aktionen`, wählbare `Leads` (nur `Kampagne`, `Testdaten`, `Versuche`, `Strategie`), die Angebote der Zahlungen im Zeitraum und die früheren Einträge des Berichts im `Fehler-Log` |
+| **Eingaben** | `Config`, `Anrufe`, `Angebote`, `Zahlungen`, `Fehler-Log` im Zeitraum. Seit #223 dazu: ein aktives Paket mit `Platzhalter` (wie der Dispatcher), `Kampagnen`, `Leitfäden` (Aktiv, Test), aktive `Aktionen`, wählbare `Leads` (nur `Kampagne`, `Testdaten`, `Versuche`, `Strategie`), die Angebote der Zahlungen im Zeitraum und die früheren Einträge des Berichts im `Fehler-Log` |
 | **Ausgaben** | Ein Bericht per Telegram und E-Mail: Anrufe, Ergebnisse, mittlere Gesprächsdauer, Angebote, Zahlungen, Fehler. Testdaten getrennt gezählt. Seit #223 dazu je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums sowie die Hinweise „Kampagne endet bald“, „Aktion läuft aus“, „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“, im Testbetrieb eine Zeile dazu. Neue Hinweise schreibt er einmal ins `Fehler-Log` (Upsert über `Kurztext`); sonst schreibt er nichts in Airtable. Einzelheiten: [README](../../n8n/workflows/README.md), „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“ |
 | **Fehlerfall** | Ein Fehler eines Versandwegs bricht den Lauf nicht ab. Seit #223: Ein Fehler beim Lesen der Kampagnen-Daten oder beim Schreiben der Hinweise bricht den Lauf nicht ab und erzeugt keinen Hinweis |
 | **Config** | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`; seit #223 `timezone`, `max_attempts`, `test_mode`, `anzeigenummer`, `kampagne_ende_warn_tage`, `aktion_ende_warn_tage` |
@@ -357,6 +358,26 @@ Zwei ältere Workflows aus dem ersten Lead-Pilot. Sie sind ein Export eines frü
 | **Fehlerfall** | Der Fehler eines Portals stoppt das andere nicht | Dubletten über Telefonnummer und Firmen-Schlüssel werden übersprungen. Nicht zwei Läufe gleichzeitig starten |
 | **Config** | keine | keine |
 | **Credentials im Quelltext** | „StepSales Apify“ | „StepSales Airtable“ |
+
+---
+
+## Kampagnen anlegen
+
+### Kampagnen-Import
+
+> Diese Datei kam mit #245 dazu (`n8n/workflows/src/kampagnen-import.ts`, generiert aus `templates/kampagnen-import.template.ts`). Laut README steht der Workflow nur im Repo: in n8n nicht angelegt, nie gelaufen.
+
+| | |
+| --- | --- |
+| **Zweck** | Prüft eine Aufnahme-Datei ([`docs/kampagnen/`](../kampagnen/README.md)) und legt daraus eine Kampagne als Entwurf an: Kampagne, Leitfäden, eine Lead-Regel, Aktionen, Verknüpfungen |
+| **Auslöser** | Webhook `POST /webhook/stepsales-kampagnen-import` mit eigenem Secret. Kein Agent ruft ihn auf. Ein Aufrufer im Airtable-Interface oder in Voice Control ist nicht gebaut |
+| **Eingaben** | Im Aufruf: die Datei, `nur_pruefen` (Vorgabe `true`), `bei_vorhandener_kampagne` (Vorgabe `nichts`), `ausgeloest_von`, `datei_name`, `testdaten`. Aus Airtable: die Kampagne mit dieser Kampagnen-ID, dazu `Leitfäden`, `Lead-Regeln`, `Aktionen` (nur Name und Kampagne) |
+| **Ausgaben** | Mit „nur prüfen“: nur die Antwort, was angelegt würde. Mit `nur_pruefen` = `false`: Datensätze in `Kampagnen` (`Status` = `Entwurf`), `Leitfäden` (`Status` = `Entwurf`), `Lead-Regeln` und `Aktionen` (`Aktiv` aus, `Scraping aktiv` aus), eine Notiz an der Kampagne, eine Zeile im `Fehler-Log` |
+| **Fehlerfall** | Ungültige Anfrage oder Datei: Antwort 400 vor dem ersten Airtable-Node. Kampagnen-ID schon vorhanden: ohne ausdrückliche Wahl wird nichts geschrieben; Status nicht `Entwurf`: nie. Bricht ein Schreibschritt ab, läuft kein weiterer; Antwort 500, Eintrag der Stufe `error` im Fehler-Log, Notiz `Import unvollständig` an der Kampagne. Der Import löscht nichts. Kein Error-Workflow: Der Fehler-Stopp würde das Wählen abschalten |
+| **Config** | keine |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Kampagnen-Import Secret“ (Header-Auth, noch nicht angelegt) |
+
+Die Prüfung nutzt das Schema `docs/kampagnen/kampagne.schema.json`; der Generator bettet es ein, ein Test prüft den Gleichlauf. Vertrag mit allen Antworten: [`kampagnen-import.md`](../contracts/kampagnen-import.md). Regeln im Einzelnen: README, Abschnitt „Nur Quelltext: Kampagnen-Import“. Entscheidung zum Modell: [ADR-0028](../adr/0028-kampagnen-modell.md).
 
 ---
 

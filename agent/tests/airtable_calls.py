@@ -461,6 +461,9 @@ _FU = (
     "Find campaigns",
     "Find actions",
 )
+# Kampagnen-Import (#245): Die vier Lese-Nodes laufen bei jedem gültigen Aufruf, auch bei „nur
+# prüfen“. Eine ungültige Anfrage oder Datei endet vor dem ersten Airtable-Node (0 Anfragen).
+_KI_READ = ("Kampagne suchen", "Leitfäden lesen", "Lead-Regeln lesen", "Aktionen lesen")
 _VORSCHLAG = ("Find open proposals", "Load config", "Find applied proposals", "Find rules")
 
 # #223: Der Tagesbericht liest je Lauf zusätzlich die Angebote der Zahlungen im Zeitraum („Find paid
@@ -482,6 +485,14 @@ _REPORT = (
     "Find guides",
     "Find actions",
     Step("Find dialable leads", pages="pl"),
+    # Folge-PR zu #223: aktives Platzhalter-Paket (dritter Grund für den Testbetrieb), ``limit: 1``.
+    "Find placeholder packages",
+    # #233: Kosten und Monatsbudget. Alle Anrufe des Monats bis zum Ende des Zeitraums (je 100 eine
+    # Anfrage, ``pm``), Quell-Läufe und bezahlte Zahlungen des Monats (je eine Seite gerechnet).
+    # Alle drei laufen bei jedem Lauf einmal (``executeOnce``, ``alwaysOutputData``).
+    Step("Find month calls", pages="pm"),
+    "Find month runs",
+    "Find month payments",
 )
 
 # Je Datei: Wege mit Namen. ``USUAL`` und ``LONGEST`` unten nennen den üblichen und den längsten.
@@ -795,6 +806,31 @@ PATHS: dict[str, dict[str, Route]] = {
         ),
     },
     "lead-stichprobe.ts": {},
+    "kampagnen-import.ts": {
+        "check": _p(
+            "nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt", *_KI_READ
+        ),
+        "create": _p(
+            "neue Kampagne anlegen",
+            *_KI_READ,
+            "Kampagne anlegen",
+            Step("Leitfäden anlegen", items="lf"),
+            "Lead-Regel anlegen",
+            Step("Aktionen anlegen", items="ak"),
+            "Kampagne abschließen",
+            "Import protokollieren",
+        ),
+        "add": _p(
+            "vorhandenen Entwurf ergänzen",
+            *_KI_READ,
+            "Kampagne ergänzen",
+            Step("Leitfäden anlegen", items="lf"),
+            "Lead-Regel anlegen",
+            Step("Aktionen anlegen", items="ak"),
+            "Kampagne abschließen",
+            "Import protokollieren",
+        ),
+    },
 }
 
 # Üblicher und längster Weg je Datei (Namen aus PATHS). Variablen ohne Wert stehen auf 1.
@@ -819,6 +855,7 @@ USUAL: dict[str, str] = {
     "leads-aus-firmen.ts": "build",
     "anzeigentext-nachtragen.ts": "backfill",
     "import-stichprobe.ts": "import",
+    "kampagnen-import.ts": "check",
 }
 LONGEST: dict[str, str] = {
     **USUAL,
@@ -834,6 +871,7 @@ LONGEST: dict[str, str] = {
     "vorschlag-umsetzen.ts": "apply",
     "livekit-ereignisse.ts": "release",
     "lead-quellen-theirstack.ts": "import",
+    "kampagnen-import.ts": "create",
 }
 # Beispielmengen für die manuellen Importe. Stand der Tabellen laut n8n/workflows/README.md
 # (2026-12-07): 202 Firmen, 216 Stellenanzeigen, 59 Leads, davon 55 echte. Höchstens 268 Anzeigen
@@ -867,6 +905,8 @@ EXAMPLE_VARS: dict[str, dict[str, int]] = {
     "anzeigentext-nachtragen.ts": {"pa": 3, "pf": 3, "ads": 216, "known": 202},
     # Obergrenze des Workflows: 200 Leads je Lauf.
     "import-stichprobe.ts": {"pl": 1, "new": 200},
+    # Obergrenze der Aufnahme-Datei (kampagne.schema.json): 20 Leitfäden, 30 Aktionen.
+    "kampagnen-import.ts": {"lf": 20, "ak": 30},
 }
 
 
@@ -1179,8 +1219,12 @@ def project_attempts(
         "Agent-Tools im Gespräch": round(conversations * talk),
         "Inbound (Rückrufe)": round(month * a.inbound_share * inbound),
         "Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist": round(
-            # Obergrenze für „Find dialable leads“: jeder Lead wählbar.
-            a.workdays * requests("tagesbericht.ts", "report", pc=pages(n), pl=pages(leads))
+            # Obergrenze für „Find dialable leads“: jeder Lead wählbar. Nicht eingerechnet: die
+            # Schreibzugriffe für neue Hinweise je Kampagne (Weg ``report_notice``, je Hinweis
+            # eine Anfrage); ihre Zahl hängt an Ereignissen und steht so im Dokument, Abschnitt 6.
+            # „Find month calls“ (#233): Obergrenze alle Anrufe eines Monats.
+            a.workdays
+            * requests("tagesbericht.ts", "report", pc=pages(n), pl=pages(leads), pm=pages(month))
             + a.workdays * requests("follow-up-sequenz.ts", "nothing_due")
             + offers * a.followups_per_offer * requests("mail-senden.ts", "sent")
             + a.workdays * requests("zahlung.ts", "daily")
