@@ -1460,12 +1460,13 @@ function theirStackStart(cfg, trigger, clock, manualCountOnly) {
   return Object.assign(out, { go: true, nur_zaehlen: !on(c.scraping_schreiben) });
 }
 
-// Lauf-ID of a TheirStack run ('<fundort>:ts-YYYYMMDD-HHmmss-<Kampagnen-ID>-<von>-<bis>')
-// -> '<Kampagnen-ID>|<von>-<bis>|<fundort>', the same key as the pot. theirStackPots allows one
-// rule per key, so the key names exactly one rule. Other ids -> null.
+// Lauf-ID of a TheirStack run: '<fundort>:ts-YYYYMMDD-HHmmss-<Kampagnen-ID>-<von>-<bis>-<rule id>'
+// since #217, without '-<rule id>' before. -> { key: '<Kampagnen-ID>|<von>-<bis>|<fundort>' (the
+// pot), rule_id: 'rec…' or null }. The rule id keeps the monthly spend with the rule when its
+// window or Fundorte change; older runs fall back to the pot key. Other ids -> null.
 function theirStackRunRule(laufId) {
-  const m = cleanText(laufId).match(/^([a-z0-9]+):ts-\\d{8}-\\d{6}-(.+)-(\\d+)-(\\d+)$/);
-  return m ? m[2] + '|' + m[3] + '-' + m[4] + '|' + m[1] : null;
+  const m = cleanText(laufId).match(/^([a-z0-9]+):ts-\\d{8}-\\d{6}-(.+?)-(\\d+)-(\\d+)(?:-(rec[A-Za-z0-9]{14}))?$/);
+  return m ? { key: m[2] + '|' + m[3] + '-' + m[4] + '|' + m[1], rule_id: m[5] || null } : null;
 }
 
 function theirStackUsd(v) {
@@ -1494,11 +1495,14 @@ function theirStackCaps(pots, rules, campaigns, monthRuns, start) {
   const campById = {};
   arr(campaigns).forEach((c) => { if (c && c.id) campById[c.id] = c; });
   const wanted = arr(s.regel_ids);
-  const spent = {};
+  const spentByRule = {};
+  const spentByKey = {};
   arr(monthRuns).forEach((r) => {
-    const key = theirStackRunRule(r && r['Lauf-ID']);
+    const run = theirStackRunRule(r && r['Lauf-ID']);
     const n = r ? r['Credits verbraucht'] : null;
-    if (key && typeof n === 'number' && n > 0) spent[key] = (spent[key] || 0) + n;
+    if (!run || typeof n !== 'number' || n <= 0) return;
+    if (run.rule_id) spentByRule[run.rule_id] = (spentByRule[run.rule_id] || 0) + n;
+    else spentByKey[run.key] = (spentByKey[run.key] || 0) + n;
   });
   const byRule = {};
   const order = [];
@@ -1534,9 +1538,8 @@ function theirStackCaps(pots, rules, campaigns, monthRuns, start) {
     let left = null;
     if (runCap !== null) hard = credits(runCap) - reserve;
     if (monthCap !== null) {
-      // Only the runs of this rule's own pots: another rule with the same campaign and window
-      // but other Fundorte keeps its own spend.
-      const used = mine.reduce((s, p) => s + (spent[p.key] || 0), 0);
+      // Runs of this rule by its id (since #217), older runs by the keys of its current pots.
+      const used = (spentByRule[id] || 0) + mine.reduce((s, p) => s + (spentByKey[p.key] || 0), 0);
       left = credits(monthCap) - used;
       if (left - reserve <= 0) return fail('monatsdeckel_erreicht');
       hard = hard === null ? left - reserve : Math.min(hard, left - reserve);
@@ -1826,6 +1829,18 @@ const isLockFree = node({
     parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ $json._op === 'go' }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
   },
   output: [{ json: { _op: 'go' } }]
+});
+
+// Own node, not "Abbruch protokollieren": after a refused lock the run must free its own line.
+const logLockRefused = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Sperre-Abbruch protokollieren',
+    parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: { mappingMode: 'autoMapInputData', value: {} }, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOGTEST000004' } }]
 });
 
 const logRefused = node({
@@ -2138,7 +2153,8 @@ const planned = Object.create(null);
 $('Töpfe planen').all().forEach((i) => { if (i.json.pot) planned[i.json.pot.key] = i.json.pot; });
 const nowIso = DateTime.now().toISO();
 const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
-const runId = (key) => planned[key].fundort + ':' + sum.run + '-' + planned[key].campaign_key + '-' + planned[key].age_from + '-' + planned[key].age_to;
+// The rule id at the end keeps the monthly spend with the rule (theirStackRunRule, #217).
+const runId = (key) => planned[key].fundort + ':' + sum.run + '-' + planned[key].campaign_key + '-' + planned[key].age_from + '-' + planned[key].age_to + '-' + planned[key].rule_id;
 const pots = Object.create(null);
 sum.toepfe.forEach((t) => { pots[t.key] = Object.assign({}, t, { run_id: runId(t.key), fundort: planned[t.key].fundort, campaign_id: planned[t.key].campaign_id, gelesen: 0, gueltig: 0, errors: [] }); });
 const postings = [];
@@ -2566,7 +2582,7 @@ if (ran('Budget verteilen') && !ran('Lauf protokollieren')) {
     done = !!b && ran('Quell-Läufe speichern') && !b.postings.some((x) => !x.errors.length);
   }
 }
-if (!done) return [];
+if (!done || !ran('Sperre setzen')) return [];
 const lock = $('Sperre setzen').first().json;
 const einst = $('Einstellungen').first().json;
 if (!lock || !lock.id) return [];
@@ -2623,7 +2639,9 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .to(lockWait)
   .to(lockRead)
   .to(lockCheck)
-  .to(isLockFree.onTrue(balanceBefore).onFalse(logRefused))
+  .to(isLockFree.onTrue(balanceBefore).onFalse(logLockRefused))
+  .add(logLockRefused)
+  .to(releaseRow)
   .add(balanceBefore)
   .to(readCampaigns)
   .to(readRules)
@@ -2663,7 +2681,7 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .add(releaseRow)
   .to(release)
   .add(note)
-  .group('Start', [checkRequest, isValidRequest, respondAccepted, respond400, settings, readConfig, startCheck, isGo, lockRow, lockWrite, lockWait, lockRead, lockCheck, isLockFree, logRefused], { description: 'Hand-Start, Webhook mit Secret oder Zeitplan. Webhook und Zeitplan nur mit Config scraping_enabled = true. Sperre: läuft schon ein anderer Start (30 Minuten), bricht dieser ab. Ablehnungen ins Fehler-Log.' })
+  .group('Start', [checkRequest, isValidRequest, respondAccepted, respond400, settings, readConfig, startCheck, isGo, lockRow, lockWrite, lockWait, lockRead, lockCheck, isLockFree, logLockRefused, logRefused], { description: 'Hand-Start, Webhook mit Secret oder Zeitplan. Webhook und Zeitplan nur mit Config scraping_enabled = true. Sperre: läuft schon ein anderer Start (30 Minuten), bricht dieser ab. Ablehnungen ins Fehler-Log.' })
   .group('Planen', [balanceBefore, readCampaigns, readRules, readKnown, readMonthRuns, plan, hasPot, hasNotice, logPlan, count, allocate], { description: 'Guthaben, Regeln aus Airtable, Kostendeckel je Lauf und Monat, je Topf zählen, Budget aufteilen. Im Modus „nur zählen“ endet der Lauf hier.' })
   .group('Lesen und aufbereiten', [isRead, readAds, readFirmen, build], { description: 'Anzeigen je Topf lesen, über lead-core abbilden, Firmen abgleichen. Unpassende Anzeigen bleiben mit Grund erhalten.' })
   .group('Speichern', [runRows, saveRuns, companyRows, isExisting, updateFirma, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Quell-Läufe je Topf, Firmen, Stellenanzeigen mit Links.' })

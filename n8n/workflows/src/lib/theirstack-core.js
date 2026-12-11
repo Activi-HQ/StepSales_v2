@@ -320,12 +320,13 @@ function theirStackStart(cfg, trigger, clock, manualCountOnly) {
   return Object.assign(out, { go: true, nur_zaehlen: !on(c.scraping_schreiben) });
 }
 
-// Lauf-ID of a TheirStack run ('<fundort>:ts-YYYYMMDD-HHmmss-<Kampagnen-ID>-<von>-<bis>')
-// -> '<Kampagnen-ID>|<von>-<bis>|<fundort>', the same key as the pot. theirStackPots allows one
-// rule per key, so the key names exactly one rule. Other ids -> null.
+// Lauf-ID of a TheirStack run: '<fundort>:ts-YYYYMMDD-HHmmss-<Kampagnen-ID>-<von>-<bis>-<rule id>'
+// since #217, without '-<rule id>' before. -> { key: '<Kampagnen-ID>|<von>-<bis>|<fundort>' (the
+// pot), rule_id: 'rec…' or null }. The rule id keeps the monthly spend with the rule when its
+// window or Fundorte change; older runs fall back to the pot key. Other ids -> null.
 function theirStackRunRule(laufId) {
-  const m = cleanText(laufId).match(/^([a-z0-9]+):ts-\d{8}-\d{6}-(.+)-(\d+)-(\d+)$/);
-  return m ? m[2] + '|' + m[3] + '-' + m[4] + '|' + m[1] : null;
+  const m = cleanText(laufId).match(/^([a-z0-9]+):ts-\d{8}-\d{6}-(.+?)-(\d+)-(\d+)(?:-(rec[A-Za-z0-9]{14}))?$/);
+  return m ? { key: m[2] + '|' + m[3] + '-' + m[4] + '|' + m[1], rule_id: m[5] || null } : null;
 }
 
 function theirStackUsd(v) {
@@ -354,11 +355,14 @@ function theirStackCaps(pots, rules, campaigns, monthRuns, start) {
   const campById = {};
   arr(campaigns).forEach((c) => { if (c && c.id) campById[c.id] = c; });
   const wanted = arr(s.regel_ids);
-  const spent = {};
+  const spentByRule = {};
+  const spentByKey = {};
   arr(monthRuns).forEach((r) => {
-    const key = theirStackRunRule(r && r['Lauf-ID']);
+    const run = theirStackRunRule(r && r['Lauf-ID']);
     const n = r ? r['Credits verbraucht'] : null;
-    if (key && typeof n === 'number' && n > 0) spent[key] = (spent[key] || 0) + n;
+    if (!run || typeof n !== 'number' || n <= 0) return;
+    if (run.rule_id) spentByRule[run.rule_id] = (spentByRule[run.rule_id] || 0) + n;
+    else spentByKey[run.key] = (spentByKey[run.key] || 0) + n;
   });
   const byRule = {};
   const order = [];
@@ -394,9 +398,8 @@ function theirStackCaps(pots, rules, campaigns, monthRuns, start) {
     let left = null;
     if (runCap !== null) hard = credits(runCap) - reserve;
     if (monthCap !== null) {
-      // Only the runs of this rule's own pots: another rule with the same campaign and window
-      // but other Fundorte keeps its own spend.
-      const used = mine.reduce((s, p) => s + (spent[p.key] || 0), 0);
+      // Runs of this rule by its id (since #217), older runs by the keys of its current pots.
+      const used = (spentByRule[id] || 0) + mine.reduce((s, p) => s + (spentByKey[p.key] || 0), 0);
       left = credits(monthCap) - used;
       if (left - reserve <= 0) return fail('monatsdeckel_erreicht');
       hard = hard === null ? left - reserve : Math.min(hard, left - reserve);

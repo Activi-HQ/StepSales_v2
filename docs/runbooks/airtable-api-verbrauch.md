@@ -87,7 +87,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Import Stichprobe → Leads | manuell | nach Bedarf | 2 (1 / 1) | 0 | – | 201 (Stichprobe importieren) | 201 (Stichprobe importieren) |
 | Inbound | Webhook | nach Bedarf | 16 (10 / 6) | 0 | – | 9 (lookup_caller, Anrufer bekannt) | 9 (lookup_caller, Anrufer bekannt) |
 | Kampagnen-Import | Webhook | nach Bedarf | 11 (4 / 7) | 0 | – | 4 (nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt) | 58 (neue Kampagne anlegen) |
-| Lead-Quellen (TheirStack) | manuell, Webhook, Zeitplan `5 * * * *` | 24 / 24, sonst nach Bedarf | 17 (8 / 9) | 1 | – | 1 (Zeitplan, nicht fällig oder Scraping aus) | 1.084 (Import aus TheirStack) |
+| Lead-Quellen (TheirStack) | manuell, Webhook, Zeitplan `5 * * * *` | 24 / 24, sonst nach Bedarf | 18 (8 / 10) | 1 | – | 1 (Zeitplan, nicht fällig oder Scraping aus) | 1.084 (Import aus TheirStack) |
 | Lead-Quellen (Apify) | manuell | nach Bedarf | 6 (2 / 4) | 0 | – | 305 (Import aus Apify) | 305 (Import aus Apify) |
 | Lead-Stichprobe (Apify) | manuell | nach Bedarf | 0 | 0 | – | 0 | 0 |
 | Leads aus Firmen | manuell | nach Bedarf | 7 (5 / 2) | 0 | – | 64 (Leads berechnen) | 64 (Leads berechnen) |
@@ -142,7 +142,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Lead-Quellen (TheirStack) | Nur zählen (Webhook oder Zeitplan ohne scraping_schreiben) (`count_only`) | 10 | Config lesen (1) + Sperre setzen (1) + Sperren lesen (1) + Kampagnen lesen (1) + Lead-Regeln lesen (1) + Stellenanzeigen lesen (3, je pa) + Quell-Läufe des Monats lesen (1, je pm) + Sperre lösen (1) |
 | Lead-Quellen (TheirStack) | Zeitplan, nicht fällig oder Scraping aus (`tick_idle`) | 1 | Config lesen (1) |
 | Lead-Quellen (TheirStack) | Webhook abgelehnt (Scraping aus) (`start_refused`) | 2 | Config lesen (1) + Abbruch protokollieren (1) |
-| Lead-Quellen (TheirStack) | Abbruch, weil ein anderer Lauf die Sperre hat (`locked`) | 4 | Config lesen (1) + Sperre setzen (1) + Sperren lesen (1) + Abbruch protokollieren (1) |
+| Lead-Quellen (TheirStack) | Abbruch, weil ein anderer Lauf die Sperre hat (`locked`) | 5 | Config lesen (1) + Sperre setzen (1) + Sperren lesen (1) + Sperre-Abbruch protokollieren (1) + Sperre lösen (1) |
 | Lead-Quellen (TheirStack) | Automatischer Start, jede Regel durch Deckel oder fehlenden Wert gestoppt (`plan_stopped`) | 11 | Config lesen (1) + Sperre setzen (1) + Sperren lesen (1) + Kampagnen lesen (1) + Lead-Regeln lesen (1) + Stellenanzeigen lesen (3, je pa) + Quell-Läufe des Monats lesen (1, je pm) + Planung melden (1) + Sperre lösen (1) |
 | Lead-Quellen (Apify) | Import aus Apify (`import`) | 305 | Firmen lesen (3, je pf) + Quell-Läufe speichern (2, je runs) + Firma aktualisieren (14, je known) + Firma anlegen (80, je new) + Firmen neu lesen (6, je pf_again) + Stellenanzeigen speichern (200, je ads_written) |
 | Leads aus Firmen | Leads berechnen (`build`) | 64 | Firmen lesen (3, je pf) + Stellenanzeigen lesen (3, je pa) + Leads lesen (1, je pl) + Kampagnen lesen (1) + Lead-Regeln lesen (1) + Lead aktualisieren (55, je known) + Lead anlegen (0, je new) |

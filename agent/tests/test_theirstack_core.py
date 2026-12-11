@@ -570,11 +570,26 @@ def test_price_per_credit_is_a_positive_number_or_nothing(value: str, usd: Any) 
 
 
 def test_run_id_maps_to_campaign_and_age_window() -> None:
-    assert (
-        call("theirStackRunRule('indeed:ts-20261210-162514-K2_TEST-60-90')")
-        == "K2_TEST|60-90|indeed"
-    )
+    # Läufe von vor #217 tragen keine Regel-ID; seitdem steht sie am Ende.
+    old = call("theirStackRunRule('indeed:ts-20261210-162514-K2_TEST-60-90')")
+    assert old == {"key": "K2_TEST|60-90|indeed", "rule_id": None}
+    new = call("theirStackRunRule('indeed:ts-20261211-060500-K2_TEST-60-90-recABCDEFGHIJ1234')")
+    assert new == {"key": "K2_TEST|60-90|indeed", "rule_id": "recABCDEFGHIJ1234"}
     assert call("theirStackRunRule('stepstone:n8n-1234')") is None
+
+
+def test_month_spend_follows_the_rule_when_its_window_or_fundorte_change() -> None:
+    month = {"Kostendeckel USD je Monat": 1.0}
+    r = rule(id="recABCDEFGHIJ1234", **month)  # heute: letzte 7 Tage
+    runs = [
+        # derselbe Monat, als die Regel noch „letzte 14 Tage“ und nur StepStone hatte
+        {
+            "Lauf-ID": "stepstone:ts-20261201-060500-K1_TEST-0-14-recABCDEFGHIJ1234",
+            "Credits verbraucht": 98,
+        },
+    ]
+    out = caps([r], runs, usd_per_credit=0.01)
+    assert out["pots"] == [] and out["errors"][0]["error"] == "monatsdeckel_erreicht"
 
 
 def caps(

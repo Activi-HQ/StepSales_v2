@@ -775,7 +775,8 @@ PATHS: dict[str, dict[str, Route]] = {
             "Config lesen",
             "Sperre setzen",
             "Sperren lesen",
-            "Abbruch protokollieren",
+            "Sperre-Abbruch protokollieren",
+            "Sperre lösen",
         ),
         "plan_stopped": _p(
             "Automatischer Start, jede Regel durch Deckel oder fehlenden Wert gestoppt",

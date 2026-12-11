@@ -323,7 +323,8 @@ def test_webhook_answers_before_the_run_and_refuses_a_bad_body() -> None:
     # Sperre gegen parallele Läufe vor dem ersten Aufruf bei TheirStack.
     assert (
         ".add(lockRow)\n  .to(lockWrite)\n  .to(lockWait)\n  .to(lockRead)\n  .to(lockCheck)\n"
-        "  .to(isLockFree.onTrue(balanceBefore).onFalse(logRefused))"
+        "  .to(isLockFree.onTrue(balanceBefore).onFalse(logLockRefused))\n"
+        "  .add(logLockRefused)\n  .to(releaseRow)"
     ) in chain
 
 
@@ -387,6 +388,15 @@ def test_lock_is_released_after_planning_and_after_a_count_run() -> None:
     assert not out[0]["Kurztext"].startswith("Lead-Quellen (TheirStack) · Start · ")
     count_run = release({"Budget verteilen": True}, {"Budget verteilen": [{"_op": "summary"}]})
     assert len(count_run) == 1
+
+
+def test_refused_start_frees_its_own_lock_line() -> None:
+    # Abbruch wegen fremder Sperre: die eigene Zeile wird sofort freigegeben, sonst sperrte sie
+    # spätere Starts bis zu 30 Minuten.
+    out = release({"Sperre-Abbruch protokollieren": True}, {})
+    assert len(out) == 1 and out[0]["id"] == "recLOCK1"
+    # Ohne geschriebene Sperre (Ablehnung vor dem Setzen) gibt es nichts freizugeben.
+    assert release({"Sperre setzen": False}, {"Sperre setzen": []}) == []
 
 
 def test_write_run_keeps_the_lock_until_it_has_logged() -> None:
@@ -598,7 +608,8 @@ def test_build_stores_every_paid_ad_with_its_reason() -> None:
     pot = b["pots"][0]
     assert pot["gelesen"] == 4 and pot["gueltig"] == 2
     assert pot["errors"] == ["doppelt geliefert: indeed:ts-101", "Abruf 2: 402 TEST"]
-    assert pot["run_id"] == "indeed:ts-20261210-140000-K1_MULTIPOSTING-0-7"
+    # Regel-ID am Ende: der Monatsverbrauch bleibt bei der Regel (#217).
+    assert pot["run_id"] == "indeed:ts-20261210-140000-K1_MULTIPOSTING-0-7-recuhZoq07BWQB15C"
 
 
 def test_build_groups_the_company_with_the_domain_from_theirstack() -> None:
