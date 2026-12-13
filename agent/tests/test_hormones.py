@@ -231,7 +231,35 @@ async def test_invalid_values_fall_back_and_failures_never_raise() -> None:
     assert await c.report("panik", "extrem") == {"notiert": True, "sagen": "nichts"}  # type: ignore[arg-type]
     assert c.state.profile == "standard"
     await c.report("gereizt", "hoch")  # Fehler beim Anhängen wird nur geloggt
-    assert c.state.profile == "deeskalation"
+    # nicht angekommen: Profil bleibt, was die Sprecherin kennt
+    assert c.state.profile == "standard"
+    assert c.state.hints_sent == 0 and c.state.reached == []
+
+
+async def test_failed_hint_is_sent_again_on_the_next_report() -> None:
+    class Flaky:
+        def __init__(self) -> None:
+            self.fail = True
+            self.appended: list[str] = []
+
+        @property
+        def duplex_session(self) -> Any:
+            return self
+
+        def append_instructions(self, text: str) -> None:
+            if self.fail:
+                raise RuntimeError("Verbindung weg")
+            self.appended.append(text)
+
+    c = HormoneController()
+    agent = Flaky()
+    c.bind(agent)
+    await c.report("gereizt", "mittel")
+    assert agent.appended == [] and c.state.profile == "standard"
+    agent.fail = False
+    await c.report("gereizt", "niedrig")  # Ärger hält an: Hinweis kommt jetzt
+    assert agent.appended == [HINT_PREFIX + DIRECTIVES["deeskalation"]]
+    assert c.state.profile == "deeskalation" and c.state.reached == ["deeskalation"]
 
 
 async def test_reason_is_not_kept(caplog: pytest.LogCaptureFixture) -> None:
@@ -294,6 +322,8 @@ def test_prompt_unchanged_when_off() -> None:
     explicit_off = parse_metadata(make_metadata(hormones_enabled=False), room_name=ROOM)
     assert voice_instructions(off, s) == voice_instructions(explicit_off, s)
     assert "# Gesprächslage" not in voice_instructions(off, s)
+    # kein zusätzlicher Leerabsatz an der Stelle des Moduls (Graphify-Hinweis zu #361)
+    assert "selbst auflegen will.\n\n# Kontext zu diesem Anruf" in voice_instructions(off, s)
     assert backend_instructions(s) == backend_instructions(s, hormones=False)
     assert "update_hormones" not in backend_instructions(s)
     assert "update_hormones" not in combined_instructions(off, make_settings("gemini"))
