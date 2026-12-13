@@ -299,6 +299,8 @@ return [{ json: { callRec: callRec, hold: hold, response: ok({
   matches: matches,
   hint: hint,
   kampagne: auto ? campaignFor(auto) : null,
+  // #360: Hormon-Modul der Agentin; der Agent liest es nur aus der ersten Suche
+  hormones_enabled: cfg.hormones_enabled === 'true',
 }) } }];` } }
 });
 
