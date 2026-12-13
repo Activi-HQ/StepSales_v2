@@ -116,6 +116,14 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 - **Übergang:** Der Quelltext des Dispatchers sendet `campaign` seit #212 (siehe unten). Solange er nicht nach n8n übernommen ist, wählt ein Agent mit dem Stand aus #210 keinen echten Lead. Der Web-Test nutzt den Entwurf von Kampagne 1 aus `strategies.campaign_from_strategy`.
 - `strategy_id` (unten) wird weiter gelesen und geloggt, bestimmt den Prompt aber nicht mehr.
 
+### Optional: Hormon-Modul (#360, ADR-0033)
+
+| Feld | Regel |
+| --- | --- |
+| hormones_enabled | Boolean aus `Config.hormones_enabled`. Nur `true` schaltet das Hormon-Modul für diesen Anruf ein. Fehlt das Feld oder ist es kein Boolean, bleibt das Modul aus; ein ungültiger Wert erscheint als Warnung im Log, der Anruf läuft normal weiter. |
+
+Was das Modul tut: [`docs/technik/08-hormone.md`](../technik/08-hormone.md). Der Dispatcher sendet das Feld noch nicht (PR 2 zu #360).
+
 **Fail-closed:** Fehlt ein Pflichtfeld oder ist es ungültig, beendet der Agent den Job ohne zu wählen.
 Solange `STEPSALES_TEST_CALLS_ONLY` nicht `false` ist, werden nur Aufträge mit `test: true` angerufen.
 

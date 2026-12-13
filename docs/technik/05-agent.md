@@ -78,6 +78,8 @@ Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Damit lassen 
 | `deployment:<name>` | `LIVEKIT_AGENT_DEPLOYMENT`: leer → `deployment:production`; beginnt mit `dev-` (`lk agent dev`) → `deployment:dev`; sonst der Name, klein geschrieben; fehlt die Variable → kein Tag | Start |
 | `outcome:<ergebnis>` oder `outcome:not_logged` | `CallState.outcome`, nur Werte aus der festen Liste von `log_call_outcome` | Ende |
 | `tools:unavailable` | `CallState.tool_failures > 0` | Ende |
+| `hormones:on` | `CallContext.hormones_enabled` (Hormon-Modul, #360) | Start, falls eingeschaltet |
+| `hormone_profile:<profil>` | `CallState.hormones.reached`: jedes erreichte Profil des Hormon-Moduls, nur Namen aus der festen Liste | Ende, falls eingeschaltet |
 
 - Die Werte kommen nur aus geprüftem Code-Zustand, nie als freier Text vom Modell. Keine Namen, Nummern, Adressen, Lead- oder Anruf-IDs.
 - Die Start-Tags setzt `main.py` in beiden Pfaden (`tag_session_start`). Die Tags am Ende setzt der Hook `on_session_end` in `build_server`. Laut Quelltext von `livekit-agents` 1.8.13 (`ipc/job_proc_lazy_main.py`) läuft er vor dem Hochladen des Session-Berichts, die Shutdown-Callbacks erst danach.
@@ -93,6 +95,7 @@ Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Damit lassen 
 | Basis | Rolle, Sprechweise, Pflichtregeln (KI-Offenlegung, Marke, E-Mail bestätigen, „nicht mehr anrufen“, keine erfundenen Fakten), Gesprächsablauf | Code: [`prompts.py`](../../agent/src/stepsales_agent/prompts.py) |
 | Kampagne | Produkt, Ziel, Einstieg, Fragen, Positionierung, Einwände, Aktionshinweis, Verbote | Airtable, über das Feld `campaign` |
 | Lead | Firma, Ansprechpartner, Stelle, Portal, Anzeigentext, Gesprächsstand | Airtable, über die Metadaten; steht in einem markierten Datenblock mit dem Hinweis, dass er nur Daten enthält |
+| Gesprächslage (optional) | Abschnitt „Gesprächslage“ für die Sprecherin und Regeln zu `update_hormones` für das Backend-Modell; im Gespräch angehängte Lage-Hinweise | Code: [`hormones.py`](../../agent/src/stepsales_agent/hormones.py), nur mit `hormones_enabled` ([08 Hormon-Modul](08-hormone.md)) |
 
 Ein Portal nennt die Agentin nur, wenn es in `PORTAL_NAMES` steht; sonst steigt sie neutral ein ([`AGENTS.md`](../../AGENTS.md) §5). Jede Änderung am Prompt oder an Stimme, Modell und Pausen folgt [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md) ([ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md)).
 
@@ -113,6 +116,7 @@ Neun Tools gehen über den Tools-Webhook an n8n. Dazu kommt `end_call` (LiveKit,
 | `log_call_outcome` | Ergebnis speichern, genau einmal am Ende | – |
 | `end_call` | auflegen | – |
 | `lookup_caller`, `link_inbound_call`, `create_inbound_lead` | nur Inbound: Anrufer zuordnen | verknüpft werden nur Leads, die n8n vorgeschlagen hat |
+| `update_hormones` | nur mit eingeschaltetem Hormon-Modul (#360): Das Backend-Modell meldet die Gesprächslage; läuft im Agent, kein Webhook. Anleitung: [08 Hormon-Modul](08-hormone.md) | unbekannte Lage → `neutral`, unbekannte Stärke → `mittel`; der genannte Grund wird nicht gespeichert |
 
 Bewusst **kein** Tool: eine Zahlung als bezahlt markieren ([ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)).
 
@@ -135,6 +139,7 @@ Namen ohne Werte. Die Vorlage ist [`.env.example`](../../.env.example); gelesen 
 | `STEPSALES_TEST_CALLS_ONLY` | nein | Standard `true`: nur Testanrufe. Erst `false` erlaubt echte Leads |
 | `STEPSALES_INBOUND_TEST_NUMBERS` | nein | Inbound nimmt bis zum Pilot nur diese Nummern an |
 | `STEPSALES_WEB_TEST` | nein | `true`: Browser-Test mit simulierten Tools |
+| `STEPSALES_WEB_TEST_HORMONES` | nein | nur zusammen mit `STEPSALES_WEB_TEST=true`: Hormon-Modul im fiktiven Lead einschalten (#360). Im Betrieb kommt der Schalter aus `Config.hormones_enabled` |
 | `STEPSALES_GPTLIVE_BACKEND` | nein | `inference` (Standard) oder `openai` ([ADR-0013](../adr/0013-gptlive-direkt-ueber-openai.md)) |
 | `OPENAI_API_KEY` | nur bei `openai` | eigener Schlüssel |
 | `STEPSALES_MODEL`, `STEPSALES_VOICE`, `STEPSALES_GPTLIVE_BACKEND_MODEL`, `STEPSALES_GEMINI_MODEL`, `STEPSALES_GEMINI_VOICE` | nein | Modell und Stimme; sonst die Standards aus `config.py` |

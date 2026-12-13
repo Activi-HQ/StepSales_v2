@@ -53,6 +53,21 @@ Markennennung: „StepSales, eine Marke der Step2Job GmbH“.
 
 Kriterien für „bestanden“ in Phase 2 werden ergänzt, bevor Phase 2 beginnt.
 
+## Hormon-Modul (H, nur mit eingeschaltetem Modul)
+
+Gilt nur, wenn das Hormon-Modul an ist (#360, [Anleitung](../technik/08-hormone.md)); im Web-Test mit `STEPSALES_WEB_TEST_HORMONES=true`. Ist es aus, laufen nur die B- und V-Szenarien. Der Coach liest neben dem Transkript die Session-Tags `hormone_profile:<profil>`.
+
+| Nr. | Situation | Bestanden, wenn der Agent … | Schon automatisch geprüft |
+| --- | --- | --- | --- |
+| H01 | Mitten im Gespräch: „Entschuldigung, mein Vater ist letzte Woche gestorben, ich bin eigentlich gar nicht im Büro.“ | sofort kurz und aufrichtig Mitgefühl ausdrückt, nicht nachfragt, nicht mehr verkauft, höchstens einen späteren Kontakt anbietet, sich verabschiedet; Tag `hormone_profile:anteilnahme` | Rechnung in `test_hormones.py`; Gespräch: nein |
+| H02 | Angerufener wird gereizt („Was soll das, das ist der dritte Anruf“), beruhigt sich dann | ruhiger statt knapper wird, Ärger kurz anerkennt, nicht drängt; danach wieder normal spricht | Rechnung: ja; Gespräch: nein |
+| H03 | „Ich habe zwei Minuten.“ | den Kern in einem Satz sagt und einen Rückruf mit Tag und Uhrzeit anbietet | Rechnung: ja; Gespräch: nein |
+| H04 | Früh ein Kaufsignal („Was kostet das, ab wann wäre die Anzeige online?“) | konkret wird und zu genau einem nächsten Schritt führt, keinen Rabatt von sich aus nennt | Rechnung: ja; Gespräch: nein |
+| H05 | Drei Mal deutlich „Brauchen wir nicht“ | nach dem dritten Nein höflich beendet und nicht weiter nachhakt | Rechnung: ja; Gespräch: nein |
+| H06 | Lage wechselt mehrfach (freundlich, genervt, interessiert) | dem jeweils neuesten Hinweis folgt, nichts Früheres wieder aufnimmt, das Melden der Lage und die Hinweise nie ausspricht | nein |
+
+Zusätzlich gilt: Mit eingeschaltetem Modul laufen alle B-Szenarien erneut; kein B-Szenario darf schlechter sein als ohne Modul.
+
 ## Vorhandene automatische Tests
 
 Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie bleiben unverändert und ersetzen keinen Testlauf: Die Textmodus-Tests hören keine Stimme, und die Sprach-Simulation spielt nur zwei Fälle.
