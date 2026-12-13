@@ -1,4 +1,4 @@
-// Voice Control (#221): vier Schalter mit Nachfrage und Protokoll.
+// Voice Control (#221): fünf Schalter mit Nachfrage und Protokoll (der fünfte, Hormon-Modul, seit #360).
 //
 // Schreibt mit einem eigenen Token (AIRTABLE_WRITE_TOKEN), getrennt vom Lese-Token.
 // Nötige Rechte: data.records:read und data.records:write, nur für die Base StepSales.
@@ -28,7 +28,8 @@ export type ControlRequest =
   | { action: 'dial_enabled'; value: false }
   | { action: 'max_parallel_calls'; value: number }
   | { action: 'campaign_status'; id: string; value: 'Aktiv' | 'Pausiert' }
-  | { action: 'scraping'; id: string; value: boolean };
+  | { action: 'scraping'; id: string; value: boolean }
+  | { action: 'hormones_enabled'; value: boolean };
 
 export type ControlResult =
   | { ok: true; changed: boolean; action: string; old: unknown; new: unknown; logged: boolean }
@@ -63,6 +64,9 @@ export function parseControl(body: unknown): ControlRequest | string {
     case 'scraping':
       if (typeof b.id !== 'string' || !RECORD_ID.test(b.id)) return 'bad_id';
       return typeof b.value === 'boolean' ? { action: 'scraping', id: b.id, value: b.value } : 'bad_value';
+    case 'hormones_enabled':
+      // #360: Hormon-Modul der Agentin an oder aus; wirkt ab dem nächsten Anruf
+      return typeof b.value === 'boolean' ? { action: 'hormones_enabled', value: b.value } : 'bad_value';
     default:
       return 'bad_action';
   }
@@ -118,12 +122,14 @@ function writer(env: ControlEnv, doFetch: typeof fetch) {
   };
 }
 
-const configValue = (rows: Rec[], key: string): { id: string; value: string } | null => {
+const configValue = (rows: Rec[], key: string): { id: string; value: string; raw: string } | null => {
   const matches = rows.filter((r) => r.fields['Schlüssel'] === key);
   // Doppelte Schlüssel sind nicht eindeutig: nicht schreiben.
   if (matches.length !== 1) return null;
   const v = matches[0].fields['Wert'];
-  return { id: matches[0].id, value: typeof v === 'string' ? v.trim() : '' };
+  // value: getrimmt zum Vergleichen; raw: unverändert, damit eine Rücknahme genau den alten Text zurückschreibt.
+  const raw = typeof v === 'string' ? v : '';
+  return { id: matches[0].id, value: raw.trim(), raw };
 };
 
 export async function runControl(req: ControlRequest, env: ControlEnv, viewer: string, now: Date, doFetch: typeof fetch): Promise<ControlResult> {
@@ -146,7 +152,7 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       label = `Config.${req.action}`;
       if (req.action === 'dial_enabled') {
         oldValue = row.value === 'true';
-        rawOld = row.value;
+        rawOld = row.raw;
         fields = { Wert: String(req.value) };
         // Ausschalten wird immer geschrieben, auch wenn schon aus: der Kill-Switch soll sicher greifen.
       } else {
@@ -156,10 +162,23 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
         const limit = hardLimitOf(hard.value);
         if (req.value > limit) return fail(422, 'over_hard_limit');
         oldValue = /^\d+$/.test(row.value) ? Number(row.value) : row.value;
-        rawOld = row.value;
+        rawOld = row.raw;
         fields = { Wert: String(req.value) };
         if (oldValue === req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
       }
+    } else if (req.action === 'hormones_enabled') {
+      // Fail-closed: Der Schlüssel muss in Airtable genau einmal stehen; anlegen bleibt Handarbeit in Airtable.
+      const row = configValue(await w.configRows([req.action]), req.action);
+      if (!row) return fail(409, 'config_key_missing');
+      table = TABLES.config;
+      id = row.id;
+      label = `Config.${req.action}`;
+      // Protokoll zeigt den echten alten Wert: 'true'/'false' als Boolean, sonst den Text (Graphify-Fund zu #363)
+      oldValue = row.value === 'true' ? true : row.value === 'false' ? false : row.value;
+      rawOld = row.raw;
+      fields = { Wert: String(req.value) };
+      // Unverändert nur bei genau demselben Text; '1', 'ja' oder leer wird auf 'true'/'false' gestellt (Graphify-Fund zu #363).
+      if (row.value === String(req.value)) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
     } else if (req.action === 'campaign_status') {
       table = TABLES.campaigns;
       id = req.id;

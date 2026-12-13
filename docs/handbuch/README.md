@@ -12,7 +12,7 @@ Für wen: alle, die StepSales bedienen, ohne Technikwissen. Was hier steht: wo m
 | Seite | Antwortet auf |
 | --- | --- |
 | [01 Kampagnen](01-kampagnen.md) | Wie lege ich eine Kampagne an, teste, starte, pausiere und beende sie? Wie pflege ich Leitfaden, Aktion, Lead-Regel und Scraping-Limit? |
-| [02 Voice Control](02-voice-control.md) | Was zeigt `vc.activi.io` auf welcher Seite? Was tun die vier Schalter? |
+| [02 Voice Control](02-voice-control.md) | Was zeigt `vc.activi.io` auf welcher Seite? Was tun die fünf Schalter? |
 | [03 Alerts und Tagesbericht](03-alerts-und-tagesbericht.md) | Welche Nachrichten kommen wann? Was tue ich bei welchem Alarm? Wie stoppe ich alles sofort? |
 | [04 Leads, Rückrufe, „nicht mehr anrufen“](04-leads-rueckrufe-dnc.md) | Wie prüfe und gebe ich Leads frei? Was passiert mit Rückrufen? Was tun, wenn jemand nicht mehr angerufen werden will? |
 | [05 Fehlerfälle](05-fehlerfaelle.md) | Ich sehe eine Meldung oder etwas stimmt nicht: Was bedeutet das, was tue ich? |

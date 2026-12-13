@@ -149,7 +149,7 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
   try {
     const config = await client.list(TABLES.config, 'Config', {
       fields: ['Schlüssel', 'Wert'],
-      filterByFormula: "OR({Schlüssel}='dial_enabled', {Schlüssel}='max_parallel_calls', {Schlüssel}='max_parallel_hard_limit')",
+      filterByFormula: "OR({Schlüssel}='dial_enabled', {Schlüssel}='max_parallel_calls', {Schlüssel}='max_parallel_hard_limit', {Schlüssel}='hormones_enabled')",
       maxPages: 1,
     });
     const cfg = (key: string): string => str(config.records.find((r) => r.fields['Schlüssel'] === key)?.fields['Wert']).trim();
@@ -163,6 +163,10 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
       dialEnabled: cfg('dial_enabled') === 'true',
       lines: Number(cfg('max_parallel_calls')) || 0,
       hardLimit: hardLimitOf(cfg('max_parallel_hard_limit')),
+      // #360: Hormon-Modul. Bekannt nur bei genau einer Zeile, wie beim Schreiben (doppelt = 409);
+      // sonst zeigt die Karte nur einen Hinweis statt eines Knopfs, der nicht speichern kann.
+      hormonesKnown: config.records.filter((r) => r.fields['Schlüssel'] === 'hormones_enabled').length === 1,
+      hormones: cfg('hormones_enabled') === 'true',
       truncated: campaigns.truncated || rules.truncated,
       campaigns: campaigns.records.map(({ id, fields: f }) => ({ id, name: str(f['Kampagne']) || str(f['Kampagnen-ID']) || id, status: str(f['Status']) })),
       rules: rules.records.map(({ id, fields: f }) => ({ id, name: str(f['Regel']) || id, active: f['Aktiv'] === true, scraping: f['Scraping aktiv'] === true })),
