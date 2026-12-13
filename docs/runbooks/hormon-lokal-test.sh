@@ -13,8 +13,6 @@ case "$MODE" in
   ohne) HORMONES=false ;;
   *) echo "Bitte 'mit' oder 'ohne' angeben."; exit 1 ;;
 esac
-# Log in einer neuen Datei mit Zufallsnamen: folgt keinem vorher angelegten Symlink
-LOG="$(mktemp "${TMPDIR:-/tmp}/stepsales-hormon-${MODE}.XXXXXX")"
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Fehlt: $1 ($2)"; exit 1; }; }
 need git "Xcode Command Line Tools"
@@ -37,7 +35,8 @@ cd "$REPO"
 if [ -n "$(git status --porcelain)" ]; then
   echo "Achtung: lokale Änderungen in $REPO – ich wechsle nicht den Branch. Bitte erst sichern."; exit 1
 fi
-GIT_TERMINAL_PROMPT=0 git fetch -q origin && git checkout -q main && git merge -q --ff-only origin/main
+{ GIT_TERMINAL_PROMPT=0 git fetch -q origin && git checkout -q main && git merge -q --ff-only origin/main; } \
+  || { echo "Konnte main nicht aktualisieren (Netz, Anmeldung oder lokaler Stand weicht ab). Bitte 'git status' prüfen."; exit 1; }
 grep -q "^class HormoneController" agent/src/stepsales_agent/hormones.py 2>/dev/null \
   && grep -q "STEPSALES_WEB_TEST_HORMONES" agent/src/stepsales_agent/config.py \
   || { echo "Hormon-Modul oder sein Schalter fehlt auf main."; exit 1; }
@@ -61,6 +60,8 @@ export LIVEKIT_AGENT_DEPLOYMENT="$DEPLOYMENT"
 # 4. Abhängigkeiten
 ( cd agent && uv sync -q )
 
+# Log in einer neuen Datei mit Zufallsnamen: folgt keinem vorher angelegten Symlink
+LOG="$(mktemp "${TMPDIR:-/tmp}/stepsales-hormon-${MODE}.XXXXXX")"
 # 5. Agent lokal starten (im Hintergrund, Log in $LOG)
 echo "Starte Agent: Hormon-Modul $MODE, Deployment $DEPLOYMENT, Log: $LOG"
 ( cd agent && exec uv run python -m stepsales_agent.main dev ) >"$LOG" 2>&1 &
