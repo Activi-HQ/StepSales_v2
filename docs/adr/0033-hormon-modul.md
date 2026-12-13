@@ -28,7 +28,7 @@ Vorlauf: Claude-Doc „StepSales – Hormon-Steuerung vs. Gesprächslage“ (202
 ## Vorschlag (mit dem Bau, zu bestätigen)
 
 - Fünf Hormone mit Grundwert: `cortisol`, `dopamin`, `oxytocin`, `adrenalin`, `gaba`. Elf Lagen, die das Backend-Modell meldet, drei Stärken. Sieben Profile mit fester Reihenfolge; `anteilnahme` und `beenden` sind endgültig. Alle Zahlen in [`docs/technik/08-hormone.md`](../technik/08-hormone.md), erzeugt aus `hormones.py`.
-- Ein Hinweis nur bei Profilwechsel, mit dem Satz „gilt ab jetzt und ersetzt alle früheren Lage-Hinweise“. Höchstens 8 Hinweise je Gespräch; endgültige Profile gehen immer durch.
+- Ein Hinweis nur bei Profilwechsel, mit dem Satz „gilt ab jetzt und ersetzt alle früheren Lage-Hinweise“. Höchstens 8 Hinweise je Gespräch; danach bleibt das zuletzt gemeldete Profil. Endgültige Profile gehen immer durch; eine schlechte Nachricht wechselt auch nach `beenden` noch zu `anteilnahme`.
 - Fehlt der Schalter oder ist er kein Boolean, bleibt das Modul aus (fail-closed). Ist es aus, bleiben Prompt und Tools Zeichen für Zeichen wie vorher.
 - Nur Text als Signal; das Backend-Modell soll nicht aus der Stimme auf Gefühle schließen. Den Grund, den es nennt, speichert und loggt der Code nicht.
 - Im Web-Test schaltet `STEPSALES_WEB_TEST_HORMONES=true` das Modul im fiktiven Lead ein.

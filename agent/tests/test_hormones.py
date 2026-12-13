@@ -84,12 +84,12 @@ def test_intensity_changes_the_result() -> None:
 
 
 def test_interest_builds_up_to_closing() -> None:
-    state, steps = run(("interesse", "mittel"), ("interesse", "mittel"))
+    _, steps = run(("interesse", "mittel"), ("interesse", "mittel"))
     assert [s.profile for s in steps] == ["standard", "abschluss"]
 
 
 def test_back_to_standard_after_calm_down() -> None:
-    state, steps = run(("gereizt", "mittel"), ("neutral", "mittel"))
+    _, steps = run(("gereizt", "mittel"), ("neutral", "mittel"))
     assert [s.profile for s in steps] == ["deeskalation", "standard"]
     assert steps[1].hint == HINT_PREFIX + DIRECTIVES["standard"]
 
@@ -120,11 +120,22 @@ def test_bad_news_overrides_any_mood() -> None:
     assert state.levels["dopamin"] == 0.0
 
 
-def test_hint_cap_but_terminal_always_goes_through() -> None:
+def test_hint_cap_keeps_the_profile_the_speaker_knows() -> None:
     state = HormoneState(hints_sent=MAX_HINTS)
     step = advance(state, "gereizt", "mittel")
-    assert step.changed and step.profile == "deeskalation" and step.hint is None
+    assert not step.changed and step.hint is None
+    assert state.profile == "standard" and state.reached == []
+    assert state.levels["cortisol"] == 0.6  # die Werte rechnen weiter
     assert advance(state, "schlechte_nachricht", "mittel").hint is not None
+
+
+def test_bad_news_after_ending_still_brings_sympathy() -> None:
+    state, steps = run(("endgueltiges_nein", "mittel"), ("schlechte_nachricht", "mittel"))
+    assert [s.profile for s in steps] == ["beenden", "anteilnahme"]
+    assert steps[1].hint == HINT_PREFIX + DIRECTIVES["anteilnahme"]
+    # und danach bleibt es dabei
+    assert advance(state, "schlechte_nachricht", "hoch").hint is None
+    assert advance(state, "endgueltiges_nein", "hoch").profile == "anteilnahme"
 
 
 def test_anger_accumulates_and_needs_more_calm() -> None:

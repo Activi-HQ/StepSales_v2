@@ -67,7 +67,7 @@ Werte in der Tabelle gelten für die Stärke „mittel“. Bei „niedrig“ zä
 
 ## 5. Welches Profil gilt und was die Sprecherin dann tut
 
-Geprüft wird von oben nach unten; das erste passende Profil gilt. `anteilnahme` und `beenden` sind endgültig: Danach ändern sich bis zum Gesprächsende weder Werte noch Hinweise.
+Geprüft wird von oben nach unten; das erste passende Profil gilt. `anteilnahme` und `beenden` sind endgültig: Danach ändern sich bis zum Gesprächsende weder Werte noch Hinweise. Einzige Ausnahme: Kommt nach `beenden` eine schlechte Nachricht, wechselt das Profil noch zu `anteilnahme`.
 
 | Reihenfolge | Profil | Bedingung | Hinweis an die Sprecherin |
 | --- | --- | --- | --- |
@@ -79,7 +79,7 @@ Geprüft wird von oben nach unten; das erste passende Profil gilt. `anteilnahme`
 | 5 | `waerme` | oxytocin ≥ 0,65 | Gute Gesprächsbasis. Etwas wärmer und persönlicher, nimm Bezug auf das, was die Person erzählt hat. Bleib bei der Sie-Form und beim Thema. |
 | 6 | `standard` | sonst | Normale Lage. Sprich wieder wie im Abschnitt „Stimme und Sprechweise“ beschrieben und führe das Gespräch normal weiter. |
 
-Je Gespräch gehen höchstens 8 Hinweise raus, damit sich nichts ansammelt. `anteilnahme` und `beenden` gehen immer durch.
+Je Gespräch gehen höchstens 8 Hinweise raus, damit sich nichts ansammelt. Danach bleibt das zuletzt gemeldete Profil stehen, damit Code und Sprecherin dasselbe annehmen; die Werte rechnen weiter. `anteilnahme` und `beenden` gehen immer durch.
 
 ## 6. Beispiele ab Gesprächsbeginn
 
