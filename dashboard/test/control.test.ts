@@ -296,12 +296,16 @@ test('Hormon-Modul (#360): ein- und ausschalten schreibt nur Config.hormones_ena
   const on = world({ config: [['hormones_enabled', 'false']] });
   const r1 = await (await on.post({ action: 'hormones_enabled', value: true, confirm: true })).json();
   assert.deepEqual([r1.changed, r1.old, r1.new, r1.logged], [true, false, true, true]);
+  assert.equal(on.writes().length, 1);
+  assert.equal(on.logs().length, 1);
   assert.deepEqual(on.writes()[0].body, { records: [{ id: 'recCFG0', fields: { Wert: 'true' } }] });
   assert.equal(JSON.parse(on.logs()[0].body.records[0].fields.Meldung).was, 'Config.hormones_enabled');
 
   const off = world({ config: [['hormones_enabled', 'true']] });
   const r2 = await (await off.post({ action: 'hormones_enabled', value: false, confirm: true })).json();
   assert.deepEqual([r2.changed, r2.old, r2.new], [true, true, false]);
+  assert.equal(off.writes().length, 1);
+  assert.equal(off.logs().length, 1);
   assert.deepEqual(off.writes()[0].body, { records: [{ id: 'recCFG0', fields: { Wert: 'false' } }] });
 });
 
@@ -343,4 +347,8 @@ test('Auswahl: Hormon-Modul nur bekannt, wenn der Schlüssel in Airtable steht',
   assert.deepEqual(await options([]), [false, false]);
   assert.deepEqual(await options([{ Schlüssel: 'hormones_enabled', Wert: 'false' }]), [true, false]);
   assert.deepEqual(await options([{ Schlüssel: 'hormones_enabled', Wert: 'true' }]), [true, true]);
+  // doppelt: nicht eindeutig, wie beim Schreiben; kein Knopf
+  assert.equal((await options([
+    { Schlüssel: 'hormones_enabled', Wert: 'false' }, { Schlüssel: 'hormones_enabled', Wert: 'true' },
+  ]))[0], false);
 });

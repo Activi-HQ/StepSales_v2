@@ -163,8 +163,9 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
       dialEnabled: cfg('dial_enabled') === 'true',
       lines: Number(cfg('max_parallel_calls')) || 0,
       hardLimit: hardLimitOf(cfg('max_parallel_hard_limit')),
-      // #360: Hormon-Modul; ohne Schlüssel in Airtable zeigt die Karte nur einen Hinweis
-      hormonesKnown: config.records.some((r) => r.fields['Schlüssel'] === 'hormones_enabled'),
+      // #360: Hormon-Modul. Bekannt nur bei genau einer Zeile, wie beim Schreiben (doppelt = 409);
+      // sonst zeigt die Karte nur einen Hinweis statt eines Knopfs, der nicht speichern kann.
+      hormonesKnown: config.records.filter((r) => r.fields['Schlüssel'] === 'hormones_enabled').length === 1,
       hormones: cfg('hormones_enabled') === 'true',
       truncated: campaigns.truncated || rules.truncated,
       campaigns: campaigns.records.map(({ id, fields: f }) => ({ id, name: str(f['Kampagne']) || str(f['Kampagnen-ID']) || id, status: str(f['Status']) })),
