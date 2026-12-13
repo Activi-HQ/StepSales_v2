@@ -208,6 +208,8 @@ Ein Secret wirkt sofort, ohne neuen Deploy. Agent-Deploy-Status (Running/Down) g
 
 Karte „Steuerung“ oben im Dashboard. Fünf Schalter (der fünfte, Hormon-Modul, seit #360):
 
+Stand 2026-12-14: Der Schalter Hormon-Modul ist im Quelltext, noch nicht deployt (Issue #367). Das Dashboard auf Cloudflare stammt vom 2026-12-10 und zeigt nur vier Schalter.
+
 | Schalter | Schreibt | Grenzen |
 | --- | --- | --- |
 | Wählbetrieb | `Config.dial_enabled` = `false` | **Nur ausschalten** (Entscheidung Adel, 2026-12-10). Einschalten bleibt in Airtable (`docs/runbooks/kill-switch.md`), damit das Dashboard ein Ausschalten nie aufheben kann. |
