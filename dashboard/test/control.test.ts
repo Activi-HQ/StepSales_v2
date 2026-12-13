@@ -314,6 +314,8 @@ test('Hormon-Modul: gleicher Wert, fehlender oder doppelter Schlüssel, falscher
   const odd = world({ config: [['hormones_enabled', '1']] });
   const r = await (await odd.post({ action: 'hormones_enabled', value: false, confirm: true })).json();
   assert.equal(r.changed, true);
+  assert.equal(r.old, '1');
+  assert.deepEqual(JSON.parse(odd.logs()[0].body.records[0].fields.Meldung).alt, '1');
   assert.deepEqual(odd.writes()[0].body, { records: [{ id: 'recCFG0', fields: { Wert: 'false' } }] });
   const same = world({ config: [['hormones_enabled', 'true']] });
   assert.equal((await (await same.post({ action: 'hormones_enabled', value: true, confirm: true })).json()).changed, false);

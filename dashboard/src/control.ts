@@ -171,7 +171,8 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       table = TABLES.config;
       id = row.id;
       label = `Config.${req.action}`;
-      oldValue = row.value === 'true';
+      // Protokoll zeigt den echten alten Wert: 'true'/'false' als Boolean, sonst den Text (Graphify-Fund zu #363)
+      oldValue = row.value === 'true' ? true : row.value === 'false' ? false : row.value;
       rawOld = row.value;
       fields = { Wert: String(req.value) };
       // Unverändert nur bei genau demselben Text; '1', 'ja' oder leer wird auf 'true'/'false' gestellt (Graphify-Fund zu #363).
