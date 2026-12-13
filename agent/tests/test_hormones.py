@@ -481,3 +481,19 @@ async def test_reports_run_one_after_another() -> None:
     # die erste Meldung scheitert und rechnet zurück; die zweite überschreibt sie nicht rückwärts
     assert c.state.profile == "tempo" and c.state.reached == ["tempo"]
     assert c.state.hints_sent == 1
+
+
+def test_web_test_switch_decides_alone_outbound() -> None:
+    import dataclasses as dc
+
+    from stepsales_agent.main import web_test_hormones
+
+    s = make_settings()
+    on_meta = parse_metadata(make_metadata(hormones_enabled=True), room_name=ROOM)
+    off_meta = parse_metadata(make_metadata(), room_name=ROOM)
+    # Betrieb: Metadaten entscheiden
+    assert web_test_hormones(on_meta, s).hormones_enabled is True
+    web_off = dc.replace(s, web_test=True, web_test_hormones=False)
+    web_on = dc.replace(s, web_test=True, web_test_hormones=True)
+    assert web_test_hormones(on_meta, web_off).hormones_enabled is False
+    assert web_test_hormones(off_meta, web_on).hormones_enabled is True

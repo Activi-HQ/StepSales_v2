@@ -286,7 +286,7 @@ def voice_instructions(
         strategy = campaign_block(ctx.campaign, ctx.signals)
         product = "Was du in diesem Anruf anbietest, steht im Abschnitt „Kampagne“ weiter unten."
     # #360: nur mit eingeschaltetem Hormon-Modul; sonst bleibt der Prompt Zeichen für Zeichen gleich
-    hormone_part = VOICE_SECTION if ctx.hormones_enabled else ""
+    hormone_part = VOICE_SECTION.lstrip("\n") + "\n" if ctx.hormones_enabled else ""
     return f"""# Rolle
 Du bist {s.persona_name}, erfahrene B2B-Vertriebsberaterin bei {s.company_name} und eine KI-Assistentin.
 {s.company_name} ist eine Marke der {s.company_owner}; Vertragspartner und Rechnungssteller ist die {s.company_owner}.
@@ -375,8 +375,8 @@ und biete an, es per Mail nachzuholen.
 5. Erst nach der Verabschiedung auflegen. Nie mitten im Satz oder direkt nach einer Mail auflegen.
 Bei „nicht mehr anrufen“ entfallen Schritt 1 und 2; Schritt 3 bis 5 gelten immer.
 Das Speichern und Auflegen gilt für jedes Gesprächsende, auch wenn die Person selbst auflegen will.
-{hormone_part}
-# Kontext zu diesem Anruf
+
+{hormone_part}# Kontext zu diesem Anruf
 Heute ist {_now_text(s.timezone, now)}.
 {lead_block(ctx)}
 """
