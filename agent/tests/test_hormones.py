@@ -106,6 +106,12 @@ def test_repeated_rejection_ends_the_call() -> None:
     assert [s.profile for s in steps] == ["standard", "standard", "beenden"]
 
 
+@pytest.mark.parametrize("intensity", ["niedrig", "mittel", "hoch"])
+def test_final_no_ends_at_any_intensity(intensity: str) -> None:
+    state, (step,) = run(("endgueltiges_nein", intensity))
+    assert step.profile == "beenden" and state.levels["gaba"] == 1.0
+
+
 @pytest.mark.parametrize("first", ["schlechte_nachricht", "endgueltiges_nein"])
 def test_terminal_profiles_stay(first: str) -> None:
     state, steps = run((first, "mittel"), ("kaufsignal", "hoch"), ("vertrauen", "hoch"))
@@ -257,7 +263,7 @@ async def test_failed_hint_is_sent_again_on_the_next_report() -> None:
     await c.report("gereizt", "mittel")
     assert agent.appended == [] and c.state.profile == "standard"
     agent.fail = False
-    await c.report("gereizt", "niedrig")  # Ärger hält an: Hinweis kommt jetzt
+    await c.report("gereizt", "mittel")  # Meldung wurde zurückgerechnet; jetzt kommt der Hinweis
     assert agent.appended == [HINT_PREFIX + DIRECTIVES["deeskalation"]]
     assert c.state.profile == "deeskalation" and c.state.reached == ["deeskalation"]
 
@@ -406,3 +412,72 @@ def test_guide_examples_match_the_code() -> None:
     assert run(*[("zeitdruck", "mittel")], *[("neutral", "mittel")] * 2)[0].profile == "standard"
     state, _ = run(("kaufsignal", "mittel"))
     assert (state.levels["dopamin"], state.levels["cortisol"]) == (0.75, 0.1)
+
+
+async def test_failed_sympathy_hint_keeps_no_selling_and_is_resent() -> None:
+    class Flaky:
+        def __init__(self) -> None:
+            self.fail = True
+            self.appended: list[str] = []
+
+        @property
+        def duplex_session(self) -> Any:
+            return self
+
+        def append_instructions(self, text: str) -> None:
+            if self.fail:
+                raise RuntimeError("Verbindung weg")
+            self.appended.append(text)
+
+    c = HormoneController()
+    agent = Flaky()
+    c.bind(agent)
+    await c.report("schlechte_nachricht", "mittel")
+    assert c.state.profile == "anteilnahme" and agent.appended == []
+    await c.report("neutral", "mittel")  # noch kaputt: bleibt Anteilnahme, kein Wechsel
+    assert c.state.profile == "anteilnahme" and agent.appended == []
+    agent.fail = False
+    await c.report("vertrauen", "hoch")
+    assert agent.appended == [HINT_PREFIX + DIRECTIVES["anteilnahme"]]
+    assert c.state.profile == "anteilnahme" and c.state.pending_hint is None
+
+
+async def test_failed_hint_rolls_back_levels_too() -> None:
+    class Broken:
+        @property
+        def duplex_session(self) -> Any:
+            return self
+
+        def append_instructions(self, text: str) -> None:
+            raise RuntimeError("Verbindung weg")
+
+    c = HormoneController()
+    c.bind(Broken())
+    await c.report("vertrauen", "hoch")
+    assert c.state.levels == BASELINE and c.state.profile == "standard"
+
+
+async def test_reports_run_one_after_another() -> None:
+    import asyncio
+
+    class Slow:
+        def __init__(self) -> None:
+            self.instructions = "BASIS"
+            self.calls = 0
+
+        @property
+        def duplex_session(self) -> Any:
+            raise RuntimeError("no duplex session")
+
+        async def update_instructions(self, text: str) -> None:
+            self.calls += 1
+            await asyncio.sleep(0.01)
+            if self.calls == 1:
+                raise RuntimeError("erster Versuch scheitert")
+
+    c = HormoneController()
+    c.bind(Slow())
+    await asyncio.gather(c.report("gereizt", "mittel"), c.report("zeitdruck", "hoch"))
+    # die erste Meldung scheitert und rechnet zurück; die zweite überschreibt sie nicht rückwärts
+    assert c.state.profile == "tempo" and c.state.reached == ["tempo"]
+    assert c.state.hints_sent == 1
