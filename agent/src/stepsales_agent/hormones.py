@@ -146,7 +146,8 @@ PROFILE_RULES: tuple[tuple[Profile, str, Callable[[Levels], bool]], ...] = (
 # Profile, die bis zum Gesprächsende bleiben.
 TERMINAL: frozenset[Profile] = frozenset({"beenden", "anteilnahme"})
 
-# Höchstzahl Hinweise je Gespräch, damit sich nichts ansammelt. Endgültige Profile gehen immer.
+# Höchstzahl Hinweise je Gespräch, damit sich nichts ansammelt. Danach bleibt das zuletzt
+# gemeldete Profil stehen (die Werte rechnen weiter). Endgültige Profile gehen immer.
 MAX_HINTS = 8
 
 HINT_PREFIX = "Lage-Hinweis (gilt ab jetzt und ersetzt alle früheren Lage-Hinweise): "
@@ -226,11 +227,13 @@ def advance(state: HormoneState, situation: Situation, intensity: Intensity) -> 
     """Reine Rechnung: Abklingen, Änderung anwenden, Profil bestimmen. Ändert ``state``."""
     if situation not in DELTAS or intensity not in FACTOR:
         raise ValueError(f"unbekannte Lage oder Stärke: {situation}/{intensity}")
-    if state.terminal:
+    # Anteilnahme ist das letzte Wort: sie gilt auch nach „beenden“ (Graphify-Fund zu PR #361)
+    grief = situation == "schlechte_nachricht" and state.profile != "anteilnahme"
+    if state.terminal and not grief:
         # endgültig: keine Werte mehr ändern, keinen Hinweis mehr schicken
         return Step(profile=state.profile, changed=False, hint=None)
 
-    if situation == "schlechte_nachricht":
+    if grief:
         state.levels = dict(GRIEF_LEVELS)
         new: Profile = "anteilnahme"
     else:
@@ -243,12 +246,13 @@ def advance(state: HormoneState, situation: Situation, intensity: Intensity) -> 
 
     if new == state.profile:
         return Step(profile=new, changed=False, hint=None)
+    if new not in TERMINAL and state.hints_sent >= MAX_HINTS:
+        # Obergrenze: Profil bleibt, was die Sprecherin zuletzt gehört hat (Graphify-Fund zu #361)
+        logger.info("hormone hint cap reached", extra={"profile": new})
+        return Step(profile=state.profile, changed=False, hint=None)
     state.profile = new
     if new not in state.reached:
         state.reached.append(new)
-    if new not in TERMINAL and state.hints_sent >= MAX_HINTS:
-        logger.info("hormone hint cap reached", extra={"profile": new})
-        return Step(profile=new, changed=True, hint=None)
     state.hints_sent += 1
     return Step(profile=new, changed=True, hint=HINT_PREFIX + DIRECTIVES[new])
 
