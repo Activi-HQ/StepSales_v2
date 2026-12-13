@@ -44,10 +44,11 @@ grep -q "^class HormoneController" agent/src/stepsales_agent/hormones.py 2>/dev/
 
 # 2. Secrets nur aus der .env im Repo-Wurzelordner (werden nicht angezeigt)
 [ -f .env ] || { echo "Keine .env in $REPO. Bitte LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET eintragen."; exit 1; }
-for k in LIVEKIT_URL LIVEKIT_API_KEY LIVEKIT_API_SECRET; do
-  grep -q "^${k}=..*" .env || { echo "In .env fehlt ${k}"; exit 1; }
-done
 set -a; . ./.env; set +a
+# erst nach dem Laden prüfen: so zählt jede Schreibweise, die die Shell versteht (auch mit export)
+for k in LIVEKIT_URL LIVEKIT_API_KEY LIVEKIT_API_SECRET; do
+  [ -n "${!k:-}" ] || { echo "In .env fehlt ${k}"; exit 1; }
+done
 
 # 3. Testbetrieb erzwingen: kein Telefon, simulierte Tools, Modul an/aus
 export STEPSALES_VARIANT=gptlive
