@@ -293,21 +293,25 @@ class HormoneController:
             situation = "neutral"
         if intensity not in FACTOR:
             intensity = "mittel"
+        before = (self.state.profile, self.state.hints_sent, list(self.state.reached))
         step = advance(self.state, situation, intensity)
         logger.info(
             "hormone update",
             extra={"situation": situation, "intensity": intensity, "profile": step.profile},
         )
-        if step.hint:
-            await self._send(step.hint)
+        if step.hint and not await self._send(step.hint):
+            # Nicht angekommen: Profil zurück, damit die nächste Meldung den Hinweis erneut
+            # schickt (Graphify-Fund zu #361). Die Werte bleiben gerechnet.
+            self.state.profile, self.state.hints_sent, self.state.reached[:] = before
         # bewusst ohne Inhalt: die Sprecherin soll dazu nichts sagen
         return {"notiert": True, "sagen": "nichts"}
 
-    async def _send(self, hint: str) -> None:
+    async def _send(self, hint: str) -> bool:
+        """Schickt den Hinweis; ``False``, wenn er nicht angekommen ist."""
         agent = self._agent
         if agent is None:
             logger.warning("hormone hint dropped: no agent bound")
-            return
+            return False
         try:
             duplex = agent.duplex_session
         except RuntimeError:
@@ -315,7 +319,7 @@ class HormoneController:
         try:
             if duplex is not None:
                 duplex.append_instructions(hint)
-                return
+                return True
             # ohne Duplex-Modell (Gemini): Basis + aktueller Hinweis, ersetzt den vorigen
             if self._base_instructions is None:
                 self._base_instructions = str(agent.instructions)
@@ -324,6 +328,8 @@ class HormoneController:
             )
         except Exception:  # noqa: BLE001 - ein Hinweis darf nie das Gespräch abbrechen
             logger.warning("hormone hint failed", exc_info=True)
+            return False
+        return True
 
 
 def _num(x: float) -> str:
