@@ -69,6 +69,13 @@ INBOUND_JOIN_TIMEOUT_S = 30.0
 _ROOM_SAFE = re.compile(r"[^A-Za-z0-9_-]")
 
 
+def web_test_hormones(call: CallContext, settings: Settings) -> CallContext:
+    """Web-Test: STEPSALES_WEB_TEST_HORMONES entscheidet allein, wie im Inbound (#360)."""
+    if not settings.web_test:
+        return call
+    return replace(call, hormones_enabled=settings.web_test_hormones)
+
+
 def inbound_call_id(room_name: str) -> str:
     """Call-ID für n8n aus dem Raumnamen (Vertrag: ^[A-Za-z0-9_-]{1,100}$)."""
     return (_ROOM_SAFE.sub("-", room_name) or "inbound")[:100]
@@ -174,9 +181,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         raw_metadata = default_metadata(ctx.room.name, hormones=settings.web_test_hormones)
     try:
         call: CallContext = parse_metadata(raw_metadata, room_name=ctx.room.name)
-        if settings.web_test_hormones and not call.hormones_enabled:
-            # Web-Test: Schalter gilt wie im Inbound auch bei mitgebrachten Metadaten (#360)
-            call = replace(call, hormones_enabled=True)
+        call = web_test_hormones(call, settings)
     except MetadataError as exc:
         # ohne gültigen Auftrag wird nie gewählt
         logger.error("invalid dispatch metadata: %s", exc)
