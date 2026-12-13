@@ -23,7 +23,7 @@ Den Agenten mit und ohne Hormon-Modul vergleichen, bevor etwas deployt wird. Lä
    ```
    bash ~/StepSales_v2/docs/runbooks/hormon-lokal-test.sh mit
    ```
-   Das Skript [`hormon-lokal-test.sh`](hormon-lokal-test.sh) holt `main`, setzt den Web-Test (`STEPSALES_WEB_TEST=true`, SIP-Trunk leer, `STEPSALES_WEB_TEST_HORMONES=true`), startet den Agenten unter dem Deployment `dev-denis` und öffnet die Agent Console im Browser (`lk token create … --agent stepsales-gptlive --deployment dev-denis --open console`). Mit Ctrl+C im Terminal beenden.
+   Das Skript [`hormon-lokal-test.sh`](hormon-lokal-test.sh) holt `main`, setzt den Web-Test (`STEPSALES_WEB_TEST=true`, SIP-Trunk leer, `STEPSALES_WEB_TEST_HORMONES=true`), startet den Agenten unter dem Deployment `dev-denis-mit` bzw. `dev-denis-ohne` und öffnet die Agent Console im Browser (`lk token create … --agent stepsales-gptlive --deployment dev-denis --open console`). Mit Ctrl+C im Terminal beenden.
 3. Dasselbe Gespräch ohne Modul:
    ```
    bash ~/StepSales_v2/docs/runbooks/hormon-lokal-test.sh ohne

@@ -45,7 +45,7 @@ Alle lokalen Befehle gehen davon aus, dass das Repo unter `~/StepSales_v2` liegt
   ```
   https://cloud.livekit.io/projects/d_stepsalesv2-walghbs5/agents/console?agentName=stepsales-gptlive&autoStart=false
   ```
-- **Hinweis:** Läuft gleichzeitig A1 oder A2 ohne eigenes Deployment, landen Gespräche mal lokal, mal in der Cloud. Das Skript nutzt deshalb immer `dev-denis`.
+- **Hinweis:** Läuft gleichzeitig A1 oder A2 ohne eigenes Deployment, landen Gespräche mal lokal, mal in der Cloud. Das Skript nutzt deshalb eigene Deployments `dev-denis-mit` und `dev-denis-ohne`; so landen auch zwei gleichzeitige Läufe nie beim falschen Modus.
 
 <a id="c2"></a>
 ## C2 – Inbound in LiveKit Cloud

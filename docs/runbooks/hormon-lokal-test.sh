@@ -5,7 +5,7 @@ set -euo pipefail
 
 MODE="${1:-mit}"
 REPO="${REPO:-$HOME/StepSales_v2}"          # anderer Ort: REPO=/pfad bash hormon-lokal-test.sh mit
-DEPLOYMENT="${DEPLOYMENT:-dev-denis}"         # eigener Name, damit nichts beim Cloud-Agenten landet
+DEPLOYMENT="${DEPLOYMENT:-dev-denis-${MODE}}"  # eigener Name je Modus: nichts landet beim Cloud-Agenten oder beim anderen Modus
 AGENT_NAME="stepsales-gptlive"
 LOG="/tmp/stepsales-hormon-${MODE}.log"
 
@@ -37,7 +37,9 @@ if [ -n "$(git status --porcelain)" ]; then
   echo "Achtung: lokale Änderungen in $REPO – ich wechsle nicht den Branch. Bitte erst sichern."; exit 1
 fi
 GIT_TERMINAL_PROMPT=0 git fetch -q origin && git checkout -q main && git merge -q --ff-only origin/main
-grep -q "hormones" agent/src/stepsales_agent/hormones.py || { echo "Hormon-Modul fehlt auf main?"; exit 1; }
+grep -q "^class HormoneController" agent/src/stepsales_agent/hormones.py 2>/dev/null \
+  && grep -q "STEPSALES_WEB_TEST_HORMONES" agent/src/stepsales_agent/config.py \
+  || { echo "Hormon-Modul oder sein Schalter fehlt auf main."; exit 1; }
 
 # 2. Secrets nur aus der .env im Repo-Wurzelordner (werden nicht angezeigt)
 [ -f .env ] || { echo "Keine .env in $REPO. Bitte LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET eintragen."; exit 1; }
