@@ -22,14 +22,21 @@ need lk  "brew install livekit-cli"
 
 # 1. Repo holen bzw. auf main aktualisieren
 if [ ! -d "$REPO/.git" ]; then
+  # Repo ist privat: über gh klonen; ohne gh bricht git sofort ab statt still auf eine Anmeldung zu warten
   echo "Klone Repo nach $REPO ..."
-  git clone https://github.com/dsactivi-2/StepSales_v2.git "$REPO"
+  if command -v gh >/dev/null 2>&1; then
+    gh auth status >/dev/null 2>&1 || { echo "Erst anmelden: gh auth login"; exit 1; }
+    gh repo clone dsactivi-2/StepSales_v2 "$REPO"
+  else
+    GIT_TERMINAL_PROMPT=0 git clone https://github.com/dsactivi-2/StepSales_v2.git "$REPO" \
+      || { echo "Klonen fehlgeschlagen. GitHub CLI installieren (brew install gh) und gh auth login."; exit 1; }
+  fi
 fi
 cd "$REPO"
 if [ -n "$(git status --porcelain)" ]; then
   echo "Achtung: lokale Änderungen in $REPO – ich wechsle nicht den Branch. Bitte erst sichern."; exit 1
 fi
-git fetch -q origin && git checkout -q main && git pull -q --ff-only
+GIT_TERMINAL_PROMPT=0 git fetch -q origin && git checkout -q main && git merge -q --ff-only origin/main
 grep -q "hormones" agent/src/stepsales_agent/hormones.py || { echo "Hormon-Modul fehlt auf main?"; exit 1; }
 
 # 2. Secrets nur aus der .env im Repo-Wurzelordner (werden nicht angezeigt)
