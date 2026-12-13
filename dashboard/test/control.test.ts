@@ -289,7 +289,7 @@ test('Rücknahme nur, wenn noch der eigene Wert steht; Rohwert wird zurückgesch
   const w = world({ failLog: true, config: [['max_parallel_calls', ' 01 '], ['max_parallel_hard_limit', '3']] });
   const response = await w.post({ action: 'max_parallel_calls', value: 2, confirm: true });
   assert.equal((await response.json()).code, 'log_failed_reverted');
-  assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['2', '01']);
+  assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['2', ' 01 ']);
 });
 
 test('Hormon-Modul (#360): ein- und ausschalten schreibt nur Config.hormones_enabled und protokolliert', async () => {
@@ -333,6 +333,10 @@ test('Hormon-Modul: Protokollfehler nimmt die Änderung zurück', async () => {
   const response = await w.post({ action: 'hormones_enabled', value: true, confirm: true });
   assert.equal(response.status, 502);
   assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['true', 'false']);
+  // Rücknahme schreibt den alten Text genau zurück, auch mit Leerzeichen (Graphify-Fund zu #363)
+  const padded = world({ config: [['hormones_enabled', ' false ']], failLog: true });
+  assert.equal((await padded.post({ action: 'hormones_enabled', value: true, confirm: true })).status, 502);
+  assert.deepEqual(padded.writes().map((c) => c.body.records[0].fields.Wert), ['true', ' false ']);
 });
 
 test('Auswahl: Hormon-Modul nur bekannt, wenn der Schlüssel in Airtable steht', async () => {

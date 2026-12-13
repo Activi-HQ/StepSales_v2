@@ -122,12 +122,14 @@ function writer(env: ControlEnv, doFetch: typeof fetch) {
   };
 }
 
-const configValue = (rows: Rec[], key: string): { id: string; value: string } | null => {
+const configValue = (rows: Rec[], key: string): { id: string; value: string; raw: string } | null => {
   const matches = rows.filter((r) => r.fields['Schlüssel'] === key);
   // Doppelte Schlüssel sind nicht eindeutig: nicht schreiben.
   if (matches.length !== 1) return null;
   const v = matches[0].fields['Wert'];
-  return { id: matches[0].id, value: typeof v === 'string' ? v.trim() : '' };
+  // value: getrimmt zum Vergleichen; raw: unverändert, damit eine Rücknahme genau den alten Text zurückschreibt.
+  const raw = typeof v === 'string' ? v : '';
+  return { id: matches[0].id, value: raw.trim(), raw };
 };
 
 export async function runControl(req: ControlRequest, env: ControlEnv, viewer: string, now: Date, doFetch: typeof fetch): Promise<ControlResult> {
@@ -150,7 +152,7 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       label = `Config.${req.action}`;
       if (req.action === 'dial_enabled') {
         oldValue = row.value === 'true';
-        rawOld = row.value;
+        rawOld = row.raw;
         fields = { Wert: String(req.value) };
         // Ausschalten wird immer geschrieben, auch wenn schon aus: der Kill-Switch soll sicher greifen.
       } else {
@@ -160,7 +162,7 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
         const limit = hardLimitOf(hard.value);
         if (req.value > limit) return fail(422, 'over_hard_limit');
         oldValue = /^\d+$/.test(row.value) ? Number(row.value) : row.value;
-        rawOld = row.value;
+        rawOld = row.raw;
         fields = { Wert: String(req.value) };
         if (oldValue === req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
       }
@@ -173,7 +175,7 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       label = `Config.${req.action}`;
       // Protokoll zeigt den echten alten Wert: 'true'/'false' als Boolean, sonst den Text (Graphify-Fund zu #363)
       oldValue = row.value === 'true' ? true : row.value === 'false' ? false : row.value;
-      rawOld = row.value;
+      rawOld = row.raw;
       fields = { Wert: String(req.value) };
       // Unverändert nur bei genau demselben Text; '1', 'ja' oder leer wird auf 'true'/'false' gestellt (Graphify-Fund zu #363).
       if (row.value === String(req.value)) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
