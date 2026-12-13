@@ -174,6 +174,9 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         raw_metadata = default_metadata(ctx.room.name, hormones=settings.web_test_hormones)
     try:
         call: CallContext = parse_metadata(raw_metadata, room_name=ctx.room.name)
+        if settings.web_test_hormones and not call.hormones_enabled:
+            # Web-Test: Schalter gilt wie im Inbound auch bei mitgebrachten Metadaten (#360)
+            call = replace(call, hormones_enabled=True)
     except MetadataError as exc:
         # ohne gültigen Auftrag wird nie gewählt
         logger.error("invalid dispatch metadata: %s", exc)

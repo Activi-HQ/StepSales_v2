@@ -25,6 +25,7 @@ Persönliches enthalten, z. B. einen Todesfall). Geloggt werden nur Lage und Pro
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -115,7 +116,7 @@ DELTAS: dict[Situation, dict[Hormone, float]] = {
     "skepsis": {"cortisol": 0.20, "oxytocin": -0.05},
     "vertrauen": {"cortisol": -0.15, "oxytocin": 0.30},
     "schlechte_nachricht": {},  # setzt feste Werte, siehe GRIEF_LEVELS
-    "endgueltiges_nein": {"gaba": 1.00},
+    "endgueltiges_nein": {},  # setzt gaba fest auf 1,00, siehe advance
 }
 
 # Feste Werte bei einer schlechten Nachricht, unabhängig von Stärke und Vorgeschichte.
@@ -208,6 +209,8 @@ class HormoneState:
     hints_sent: int = 0
     # erreichte Profile in Reihenfolge, ohne Wiederholung (für Session-Tags)
     reached: list[Profile] = field(default_factory=list)
+    # Hinweis eines endgültigen Profils, der noch nicht angekommen ist; wird erneut geschickt
+    pending_hint: str | None = None
 
     @property
     def terminal(self) -> bool:
@@ -236,6 +239,10 @@ def advance(state: HormoneState, situation: Situation, intensity: Intensity) -> 
     if grief:
         state.levels = dict(GRIEF_LEVELS)
         new: Profile = "anteilnahme"
+    elif situation == "endgueltiges_nein":
+        # endgültig unabhängig von der Stärke (Graphify-Fund zu #361)
+        state.levels = {**state.levels, "gaba": 1.0}
+        new = "beenden"
     else:
         factor = FACTOR[intensity]
         levels = {h: BASELINE[h] + (state.levels[h] - BASELINE[h]) * (1 - DECAY) for h in HORMONES}
@@ -264,6 +271,8 @@ class HormoneController:
         self.state = HormoneState()
         self._agent: Any = None
         self._base_instructions: str | None = None
+        # Meldungen nacheinander, damit eine Rücknahme nie eine spätere Meldung überschreibt
+        self._lock = asyncio.Lock()
 
     def bind(self, agent: Any) -> None:
         self._agent = agent
@@ -293,18 +302,34 @@ class HormoneController:
             situation = "neutral"
         if intensity not in FACTOR:
             intensity = "mittel"
-        before = (self.state.profile, self.state.hints_sent, list(self.state.reached))
-        step = advance(self.state, situation, intensity)
+        async with self._lock:
+            await self._report(situation, intensity)
+        # bewusst ohne Inhalt: die Sprecherin soll dazu nichts sagen
+        return {"notiert": True, "sagen": "nichts"}
+
+    async def _report(self, situation: Situation, intensity: Intensity) -> None:
+        state = self.state
+        # ein noch nicht angekommener Hinweis eines endgültigen Profils zuerst
+        if state.pending_hint and await self._send(state.pending_hint):
+            state.pending_hint = None
+        before = (state.profile, state.hints_sent, list(state.reached), dict(state.levels))
+        step = advance(state, situation, intensity)
         logger.info(
             "hormone update",
             extra={"situation": situation, "intensity": intensity, "profile": step.profile},
         )
-        if step.hint and not await self._send(step.hint):
-            # Nicht angekommen: Profil zurück, damit die nächste Meldung den Hinweis erneut
-            # schickt (Graphify-Fund zu #361). Die Werte bleiben gerechnet.
-            self.state.profile, self.state.hints_sent, self.state.reached[:] = before
-        # bewusst ohne Inhalt: die Sprecherin soll dazu nichts sagen
-        return {"notiert": True, "sagen": "nichts"}
+        if not step.hint or await self._send(step.hint):
+            if step.hint:
+                state.pending_hint = None
+            return
+        if step.profile in TERMINAL:
+            # endgültig bleibt endgültig: kein Verkauf mehr, Hinweis bei der nächsten Meldung
+            # erneut schicken (Graphify-Fund zu #361)
+            state.pending_hint = step.hint
+            return
+        # nicht angekommen: ganz zurück, damit die nächste Meldung neu rechnet und den
+        # Hinweis erneut schickt (Graphify-Fund zu #361)
+        state.profile, state.hints_sent, state.reached[:], state.levels = before
 
     async def _send(self, hint: str) -> bool:
         """Schickt den Hinweis; ``False``, wenn er nicht angekommen ist."""
@@ -344,6 +369,8 @@ def guide_tables() -> str:
     for s in SITUATIONS:
         if s == "schlechte_nachricht":
             vals = [f"={GRIEF_LEVELS[h]:.2f}".replace(".", ",") for h in HORMONES]
+        elif s == "endgueltiges_nein":
+            vals = ["=1,00" if h == "gaba" else "–" for h in HORMONES]
         else:
             vals = [_num(DELTAS[s].get(h, 0.0)) for h in HORMONES]
         rows.append(f"| `{s}` | {SITUATION_TEXT[s]} | " + " | ".join(vals) + " |")

@@ -49,7 +49,7 @@ Vor jeder Meldung rückt jeder Wert um 30 % zum Grundwert zurück. Alle Werte bl
 
 ## 4. In welcher Lage welche Werte
 
-Werte in der Tabelle gelten für die Stärke „mittel“. Bei „niedrig“ zählt die Hälfte (0.5), bei „hoch“ das Anderthalbfache (1.5). `=` heißt: Der Wert wird fest gesetzt, unabhängig von Stärke und Vorgeschichte.
+Werte in der Tabelle gelten für die Stärke „mittel“. Bei „niedrig“ zählt die Hälfte (0.5), bei „hoch“ das Anderthalbfache (1.5). `=` heißt: Der Wert wird fest gesetzt, unabhängig von Stärke und Vorgeschichte. `schlechte_nachricht` und `endgueltiges_nein` wirken deshalb schon bei Stärke „niedrig“.
 
 | Lage | Wann melden | cortisol | dopamin | oxytocin | adrenalin | gaba |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -63,7 +63,7 @@ Werte in der Tabelle gelten für die Stärke „mittel“. Bei „niedrig“ zä
 | `skepsis` | misstrauisch: fragt, ob KI, woher die Nummer, was mit den Daten passiert | +0,20 | – | -0,05 | – | – |
 | `vertrauen` | freundlich, persönlich, lacht, erzählt etwas von sich | -0,15 | – | +0,30 | – | – |
 | `schlechte_nachricht` | nennt ein echtes Unglück: Todesfall, Unfall, schwere Krankheit, Notfall (nicht: schlechte Geschäftszahlen) | =0,30 | =0,00 | =0,90 | =0,00 | =0,90 |
-| `endgueltiges_nein` | endgültig kein Interesse oder „nicht mehr anrufen“ | – | – | – | – | +1,00 |
+| `endgueltiges_nein` | endgültig kein Interesse oder „nicht mehr anrufen“ | – | – | – | – | =1,00 |
 
 ## 5. Welches Profil gilt und was die Sprecherin dann tut
 
@@ -79,6 +79,8 @@ Geprüft wird von oben nach unten; das erste passende Profil gilt. `anteilnahme`
 | 5 | `waerme` | oxytocin ≥ 0,65 | Gute Gesprächsbasis. Etwas wärmer und persönlicher, nimm Bezug auf das, was die Person erzählt hat. Bleib bei der Sie-Form und beim Thema. |
 | 6 | `standard` | sonst | Normale Lage. Sprich wieder wie im Abschnitt „Stimme und Sprechweise“ beschrieben und führe das Gespräch normal weiter. |
 
+Kommt ein Hinweis nicht an (Verbindungsfehler), rechnet der Code die Meldung zurück; die nächste Meldung schickt ihn erneut. Ausnahme: `anteilnahme` und `beenden` bleiben stehen, und ihr Hinweis wird bei der nächsten Meldung erneut geschickt. Meldungen laufen nacheinander, nie gleichzeitig.
+
 Je Gespräch gehen höchstens 8 Hinweise raus, damit sich nichts ansammelt. Danach bleibt das zuletzt gemeldete Profil stehen, damit Code und Sprecherin dasselbe annehmen; die Werte rechnen weiter. `anteilnahme` und `beenden` gehen immer durch.
 
 ## 6. Beispiele ab Gesprächsbeginn
@@ -93,7 +95,7 @@ Nachgerechnet in [`agent/tests/test_hormones.py`](../../agent/tests/test_hormone
 | „Ich habe zwei Minuten.“ | `zeitdruck`, mittel | adrenalin 0,20 → 0,65 | `tempo`; erst nach zwei ruhigen Meldungen wieder `standard` |
 | „Was kostet das, und ab wann wäre die Anzeige online?“ | `kaufsignal`, mittel | dopamin 0,40 → 0,75, cortisol 0,10 | `abschluss` |
 | dreimal deutlich „Wir brauchen das nicht“ | `ablehnung`, hoch | gaba 0,10 → 0,47 → 0,74 → 0,92 (gerundet) | `beenden` nach der dritten Meldung |
-| „Nicht mehr anrufen!“ | `endgueltiges_nein` | gaba 1,00 | `beenden`, endgültig; die Sperrliste regelt weiter „Ablehnung und Grenzen“ |
+| „Nicht mehr anrufen!“ | `endgueltiges_nein`, jede Stärke | gaba fest 1,00 | `beenden`, endgültig; die Sperrliste regelt weiter „Ablehnung und Grenzen“ |
 
 ## 7. Was das Modul nicht tut
 
