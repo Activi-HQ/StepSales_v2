@@ -174,7 +174,8 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       oldValue = row.value === 'true';
       rawOld = row.value;
       fields = { Wert: String(req.value) };
-      if (oldValue === req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
+      // Unverändert nur bei genau demselben Text; '1', 'ja' oder leer wird auf 'true'/'false' gestellt (Graphify-Fund zu #363).
+      if (row.value === String(req.value)) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
     } else if (req.action === 'campaign_status') {
       table = TABLES.campaigns;
       id = req.id;
