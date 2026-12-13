@@ -432,14 +432,44 @@ async def test_failed_sympathy_hint_keeps_no_selling_and_is_resent() -> None:
     c = HormoneController()
     agent = Flaky()
     c.bind(agent)
-    await c.report("schlechte_nachricht", "mittel")
+    hint = HINT_PREFIX + DIRECTIVES["anteilnahme"]
+    result = await c.report("schlechte_nachricht", "mittel")
     assert c.state.profile == "anteilnahme" and agent.appended == []
-    await c.report("neutral", "mittel")  # noch kaputt: bleibt Anteilnahme, kein Wechsel
+    # nicht angekommen: das entscheidende Modell bekommt den Hinweis im Tool-Ergebnis
+    assert result["lage_hinweis"] == hint
+    result = await c.report("neutral", "mittel")  # noch kaputt: bleibt Anteilnahme, kein Wechsel
     assert c.state.profile == "anteilnahme" and agent.appended == []
+    assert result["lage_hinweis"] == hint
     agent.fail = False
-    await c.report("vertrauen", "hoch")
-    assert agent.appended == [HINT_PREFIX + DIRECTIVES["anteilnahme"]]
+    result = await c.report("vertrauen", "hoch")
+    assert agent.appended == [hint]
     assert c.state.profile == "anteilnahme" and c.state.pending_hint is None
+    assert "lage_hinweis" not in result
+
+
+async def test_terminal_hint_is_retried_at_once() -> None:
+    class OnceBroken:
+        def __init__(self) -> None:
+            self.calls = 0
+            self.appended: list[str] = []
+
+        @property
+        def duplex_session(self) -> Any:
+            return self
+
+        def append_instructions(self, text: str) -> None:
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("kurz weg")
+            self.appended.append(text)
+
+    c = HormoneController()
+    agent = OnceBroken()
+    c.bind(agent)
+    result = await c.report("endgueltiges_nein", "mittel")
+    # zweiter Versuch in derselben Meldung, ohne auf eine weitere Meldung zu warten
+    assert agent.appended == [HINT_PREFIX + DIRECTIVES["beenden"]]
+    assert c.state.pending_hint is None and "lage_hinweis" not in result
 
 
 async def test_failed_hint_rolls_back_levels_too() -> None:
