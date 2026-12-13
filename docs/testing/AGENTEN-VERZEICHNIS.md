@@ -23,7 +23,7 @@ Alle lokalen Befehle gehen davon aus, dass das Repo unter `~/StepSales_v2` liegt
   ```
   bash ~/StepSales_v2/docs/runbooks/hormon-lokal-test.sh ohne
   ```
-- **Beenden:** Ctrl+C im Terminal. Protokoll: `/tmp/stepsales-hormon-ohne.log`.
+- **Beenden:** Ctrl+C im Terminal. Den Pfad des Protokolls nennt das Skript beim Start.
 
 <a id="a2"></a>
 ## A2 – Outbound mit Hormon-Modul, lokal
@@ -34,7 +34,7 @@ Alle lokalen Befehle gehen davon aus, dass das Repo unter `~/StepSales_v2` liegt
   ```
   bash ~/StepSales_v2/docs/runbooks/hormon-lokal-test.sh mit
   ```
-- **Beenden:** Ctrl+C im Terminal. Protokoll: `/tmp/stepsales-hormon-mit.log`.
+- **Beenden:** Ctrl+C im Terminal. Den Pfad des Protokolls nennt das Skript beim Start.
 - **Getestet:** 2026-12-13 von Denis, kurze Szene mit schlechter Nachricht (Todesfall bzw. Unfall), Verhalten nach Aussage von Denis wie erwartet; Transkript nicht ausgewertet.
 
 <a id="c1"></a>

@@ -7,13 +7,14 @@ MODE="${1:-mit}"
 REPO="${REPO:-$HOME/StepSales_v2}"          # anderer Ort: REPO=/pfad bash hormon-lokal-test.sh mit
 DEPLOYMENT="${DEPLOYMENT:-dev-denis-${MODE}}"  # eigener Name je Modus: nichts landet beim Cloud-Agenten oder beim anderen Modus
 AGENT_NAME="stepsales-gptlive"
-LOG="/tmp/stepsales-hormon-${MODE}.log"
 
 case "$MODE" in
   mit)  HORMONES=true ;;
   ohne) HORMONES=false ;;
   *) echo "Bitte 'mit' oder 'ohne' angeben."; exit 1 ;;
 esac
+# Log in einer neuen Datei mit Zufallsnamen: folgt keinem vorher angelegten Symlink
+LOG="$(mktemp "${TMPDIR:-/tmp}/stepsales-hormon-${MODE}.XXXXXX")"
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Fehlt: $1 ($2)"; exit 1; }; }
 need git "Xcode Command Line Tools"

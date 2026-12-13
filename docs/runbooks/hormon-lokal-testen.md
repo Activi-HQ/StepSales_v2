@@ -35,7 +35,7 @@ Warum ein eigenes Deployment: Ohne `LIVEKIT_AGENT_DEPLOYMENT` meldet sich der lo
 ## Kontrolle danach
 
 - In LiveKit Cloud → Sessions: die Sitzung mit Modul trägt das Tag `hormones:on` und am Ende `hormone_profile:<profil>`, die ohne Modul nicht.
-- Protokoll des Agenten: `/tmp/stepsales-hormon-mit.log` bzw. `/tmp/stepsales-hormon-ohne.log`.
+- Protokoll des Agenten: eine neue Datei `stepsales-hormon-mit.XXXXXX` bzw. `stepsales-hormon-ohne.XXXXXX` im temporären Ordner; den genauen Pfad nennt das Skript beim Start und beim Beenden.
 - Beide Transkripte dem Coach geben ([`../testing/COACH.md`](../testing/COACH.md)).
 
 ## Eskalation
