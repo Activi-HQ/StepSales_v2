@@ -206,7 +206,7 @@ Ein Secret wirkt sofort, ohne neuen Deploy. Agent-Deploy-Status (Running/Down) g
 
 ## Stufe 3: Steuerung (Voice Control, Issue #221)
 
-Karte „Steuerung“ oben im Dashboard. Vier Schalter:
+Karte „Steuerung“ oben im Dashboard. Fünf Schalter (der fünfte, Hormon-Modul, seit #360):
 
 | Schalter | Schreibt | Grenzen |
 | --- | --- | --- |
@@ -214,6 +214,7 @@ Karte „Steuerung“ oben im Dashboard. Vier Schalter:
 | Leitungen | `Config.max_parallel_calls` | 0 bis `max_parallel_hard_limit` (nie über 20). Fehlt die Grenze, steht sie doppelt oder ist sie keine Zahl, wird nichts geschrieben |
 | Kampagne | `Kampagnen.Status` | nur `Aktiv` ↔ `Pausiert`; Entwurf, Test und Beendet bleiben in Airtable |
 | Scraping | `Lead-Regeln.Scraping aktiv` | Einschalten nur bei aktiver Regel. Startet heute keinen Lauf: den Abruf steuert der TheirStack-Workflow (#217, #254) |
+| Hormon-Modul | `Config.hormones_enabled` = `true`/`false` | Seit #360. Wirkt ab dem nächsten Anruf, nicht auf laufende Gespräche. Der Schlüssel muss in Airtable genau einmal stehen; fehlt er, zeigt die Karte nur einen Hinweis und schreibt nichts. Was das Modul tut: [`docs/technik/08-hormone.md`](../technik/08-hormone.md) |
 
 Jede Änderung fragt im Browser nach und nennt die Folge. Danach steht im Fehler-Log ein Eintrag (Stufe `info`, Workflow „Voice Control (Dashboard)“, schon als erledigt markiert) mit wer, wann, was, alt und neu. Gleicher Wert: nichts wird geschrieben (Ausschalten wird immer geschrieben). Doppelter oder fehlender Config-Schlüssel: nichts wird geschrieben. Klappt der Eintrag im Fehler-Log nicht, wird die Änderung zurückgenommen; nur ein Ausschalten des Wählbetriebs bleibt stehen.
 

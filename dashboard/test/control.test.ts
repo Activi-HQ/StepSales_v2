@@ -291,3 +291,56 @@ test('Rücknahme nur, wenn noch der eigene Wert steht; Rohwert wird zurückgesch
   assert.equal((await response.json()).code, 'log_failed_reverted');
   assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['2', '01']);
 });
+
+test('Hormon-Modul (#360): ein- und ausschalten schreibt nur Config.hormones_enabled und protokolliert', async () => {
+  const on = world({ config: [['hormones_enabled', 'false']] });
+  const r1 = await (await on.post({ action: 'hormones_enabled', value: true, confirm: true })).json();
+  assert.deepEqual([r1.changed, r1.old, r1.new, r1.logged], [true, false, true, true]);
+  assert.deepEqual(on.writes()[0].body, { records: [{ id: 'recCFG0', fields: { Wert: 'true' } }] });
+  assert.equal(JSON.parse(on.logs()[0].body.records[0].fields.Meldung).was, 'Config.hormones_enabled');
+
+  const off = world({ config: [['hormones_enabled', 'true']] });
+  const r2 = await (await off.post({ action: 'hormones_enabled', value: false, confirm: true })).json();
+  assert.deepEqual([r2.changed, r2.old, r2.new], [true, true, false]);
+  assert.deepEqual(off.writes()[0].body, { records: [{ id: 'recCFG0', fields: { Wert: 'false' } }] });
+});
+
+test('Hormon-Modul: gleicher Wert, fehlender oder doppelter Schlüssel, falscher Wert', async () => {
+  const same = world({ config: [['hormones_enabled', 'true']] });
+  assert.equal((await (await same.post({ action: 'hormones_enabled', value: true, confirm: true })).json()).changed, false);
+  const missing = world({ config: [['dial_enabled', 'false']] });
+  assert.equal((await missing.post({ action: 'hormones_enabled', value: true, confirm: true })).status, 409);
+  const dup = world({ config: [['hormones_enabled', 'false'], ['hormones_enabled', 'true']] });
+  assert.equal((await dup.post({ action: 'hormones_enabled', value: true, confirm: true })).status, 409);
+  assert.equal(same.writes().length + missing.writes().length + dup.writes().length, 0);
+  assert.equal(parseControl({ action: 'hormones_enabled', value: 'true', confirm: true }), 'bad_value');
+  assert.equal(parseControl({ action: 'hormones_enabled', value: true }), 'confirm_missing');
+});
+
+test('Hormon-Modul: Protokollfehler nimmt die Änderung zurück', async () => {
+  const w = world({ config: [['hormones_enabled', 'false']], failLog: true });
+  const response = await w.post({ action: 'hormones_enabled', value: true, confirm: true });
+  assert.equal(response.status, 502);
+  assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['true', 'false']);
+});
+
+test('Auswahl: Hormon-Modul nur bekannt, wenn der Schlüssel in Airtable steht', async () => {
+  const options = async (config: { Schlüssel: string; Wert: string }[]) => {
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const table = new URL(String(input)).pathname.split('/')[3];
+      const records = table === TABLES.config ? config.map((fields, i) => ({ id: `recCFG${i}`, fields })) : [];
+      return new Response(JSON.stringify({ records }));
+    }) as typeof fetch;
+    resetStateForTests();
+    const response = await handle(
+      new Request(`${ORIGIN}/api/control/options`, { headers: { 'Cf-Access-Jwt-Assertion': token } }),
+      makeEnv().env,
+      { fetchImpl, keyResolver: keys.resolver, sleep: async () => {} },
+    );
+    const body = await response.json();
+    return [body.hormonesKnown, body.hormones];
+  };
+  assert.deepEqual(await options([]), [false, false]);
+  assert.deepEqual(await options([{ Schlüssel: 'hormones_enabled', Wert: 'false' }]), [true, false]);
+  assert.deepEqual(await options([{ Schlüssel: 'hormones_enabled', Wert: 'true' }]), [true, true]);
+});

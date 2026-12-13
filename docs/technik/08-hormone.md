@@ -12,7 +12,7 @@ Das Hormon-Modul ist optional und standardmäßig **aus**. Ist es an, meldet das
 | --- | --- | --- |
 | Betrieb, ausgehend | `Config.hormones_enabled` in Airtable (`true`/`false`); der Dispatcher gibt ihn als `hormones_enabled` in den Dispatch-Metadaten mit (Quelltext seit PR 2 zu #360, in n8n noch nicht übernommen) | nächster Anruf |
 | Betrieb, eingehend | derselbe Schlüssel; n8n gibt ihn in der Antwort von `lookup_caller` mit (Quelltext seit PR 2 zu #360, in n8n noch nicht übernommen) | nächster Anruf |
-| Dashboard Voice Control | Schalter „Hormon-Modul“ (PR 3 zu #360) | nächster Anruf |
+| Dashboard Voice Control | Schalter „Hormon-Modul der Agentin“ in der Karte „Steuerung“ (seit PR 3 zu #360, nicht deployt); schreibt `Config.hormones_enabled`, nur wenn der Schlüssel genau einmal in Airtable steht | nächster Anruf |
 | Web-Test (Agent Console) | Umgebungsvariable `STEPSALES_WEB_TEST_HORMONES=true`, nur zusammen mit `STEPSALES_WEB_TEST=true` | nach Neustart des Agents |
 
 Regeln:

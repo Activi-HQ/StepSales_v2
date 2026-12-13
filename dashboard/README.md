@@ -1,12 +1,12 @@
 # Dashboard „Kommandozentrale“ (Voice Control)
 
-Gemeinsame Sicht für Denis und Adel auf den Betrieb, mit vier Schaltern. „Voice Control“ ist der Name des Dashboards, keine Sprachsteuerung ([ADR-0029](../docs/adr/0029-verwaltung-airtable-interface-und-voice-control.md)). Gebaut in drei Stufen ([ADR-0019](../docs/adr/0019-monitoring-dashboard-und-alerts.md)):
+Gemeinsame Sicht für Denis und Adel auf den Betrieb, mit fünf Schaltern. „Voice Control“ ist der Name des Dashboards, keine Sprachsteuerung ([ADR-0029](../docs/adr/0029-verwaltung-airtable-interface-und-voice-control.md)). Gebaut in drei Stufen ([ADR-0019](../docs/adr/0019-monitoring-dashboard-und-alerts.md)):
 
 | Stufe | Inhalt | Quelltext | Issue |
 | --- | --- | --- | --- |
 | 1 | Auswertung aus Airtable, nur lesend (Abschnitt „Was es zeigt“) | `src/summary.ts`, `src/airtable.ts` | #63 |
 | 2 | Karte „Systeme live“: Live-Zustand aus LiveKit, n8n, Apify und Stripe, nur lesend | `src/live.ts`, Adresse `/api/live` | #67 |
-| 3 | Karte „Steuerung“: vier Schalter, die in Airtable schreiben, mit eigenem Schreib-Token | `src/control.ts`, Adressen `/api/control`, `/api/control/options` | #221 |
+| 3 | Karte „Steuerung“: fünf Schalter, die in Airtable schreiben, mit eigenem Schreib-Token | `src/control.ts`, Adressen `/api/control`, `/api/control/options` | #221 |
 
 Dazu kommen die Seiten je Bereich (#222, Abschnitt „Seiten“). Betrieb, Secrets und Kontrolle aller Stufen stehen im Runbook [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md); dieses README beschreibt den Quelltext.
 
@@ -96,7 +96,7 @@ Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die S
 
 ## Steuerung (Stufe 3, #221)
 
-Karte „Steuerung“ (`src/control.ts`). Vier Schalter: Wählbetrieb (`Config.dial_enabled`, **nur ausschalten**), Leitungen (`Config.max_parallel_calls`, 0 bis zur wirksamen Obergrenze), Kampagne (`Kampagnen.Status`, nur `Aktiv` ↔ `Pausiert`), Scraping (`Lead-Regeln.Scraping aktiv`). Jede Änderung fragt im Browser nach und steht danach im Fehler-Log (Stufe `info`, schon als erledigt markiert). Was nicht eindeutig geprüft werden kann, wird nicht geschrieben.
+Karte „Steuerung“ (`src/control.ts`). Fünf Schalter: Wählbetrieb (`Config.dial_enabled`, **nur ausschalten**), Leitungen (`Config.max_parallel_calls`, 0 bis zur wirksamen Obergrenze), Kampagne (`Kampagnen.Status`, nur `Aktiv` ↔ `Pausiert`), Scraping (`Lead-Regeln.Scraping aktiv`), Hormon-Modul (`Config.hormones_enabled`, an und aus, nur wenn der Schlüssel genau einmal in Airtable steht; #360). Jede Änderung fragt im Browser nach und steht danach im Fehler-Log (Stufe `info`, schon als erledigt markiert). Was nicht eindeutig geprüft werden kann, wird nicht geschrieben.
 
 Geschrieben wird nur mit dem eigenen Secret `AIRTABLE_WRITE_TOKEN`, getrennt vom Lese-Token `AIRTABLE_TOKEN`. Ohne ihn zeigt die Karte nur an, und `/api/control` antwortet 503. Grenzen, Reihenfolge und Rücknahme der Schalter stehen im Runbook, „Stufe 3: Steuerung“. Außer `/api/control` nimmt der Worker nur `GET` und `HEAD` an.
 
@@ -176,7 +176,7 @@ src/access.ts     Prüfung des Access-Tokens (jose), Adressliste, fail-closed
 src/airtable.ts   Lesender Airtable-Zugriff, Tabellen-IDs, Feldnamen, Seitengrenzen
 src/summary.ts    Auswertung als reine Funktionen
 src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quelle mit eigenem Zustand (#67)
-src/control.ts    Karte „Steuerung“: vier Schalter, Prüfung, Schreiben mit AIRTABLE_WRITE_TOKEN, Protokoll im Fehler-Log (#221)
+src/control.ts    Karte „Steuerung“: fünf Schalter, Prüfung, Schreiben mit AIRTABLE_WRITE_TOKEN, Protokoll im Fehler-Log (#221)
 src/pages.ts      Auswertung der Seiten Kampagnen, Leads, Scraping, Fehler und Alerts als reine Funktionen (#222)
 src/page-routes.ts  Antworten der Seiten: /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts; Zwischenspeicher der Zusatztabellen
 src/inflight.ts   Laufende Abrufe teilen: gleichzeitige Anfragen lesen dieselben Tabellen nur einmal

@@ -551,6 +551,15 @@ function renderControl(o) {
       sendControl({ action: 'max_parallel_calls', value }, t('control.confirmLines', { a: o.lines, b: value }));
     }, ro),
   ]));
+  // #360: Hormon-Modul der Agentin, wirkt ab dem nächsten Anruf
+  rows.push(controlRow(t('control.hormones'), o.hormonesKnown ? t(o.hormones ? 'control.on' : 'control.off') : '–', [
+    o.hormonesKnown
+      ? controlButton(t(o.hormones ? 'control.turnOff' : 'control.turnOn'), () => sendControl(
+        { action: 'hormones_enabled', value: !o.hormones },
+        t(o.hormones ? 'control.confirmHormonesOff' : 'control.confirmHormonesOn'),
+      ), ro)
+      : el('span', { class: 'note', text: t('control.hormonesMissing') }),
+  ]));
   for (const c of o.campaigns) {
     const running = c.status === 'Aktiv';
     rows.push(controlRow(t('control.campaign', { name: c.name }), c.status, [

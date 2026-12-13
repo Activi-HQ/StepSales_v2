@@ -38,6 +38,7 @@ Vorlauf: Claude-Doc „StepSales – Hormon-Steuerung vs. Gesprächslage“ (202
 - Gut: Die Agentin kann auf Lagen reagieren, die der Basis-Prompt nicht kennt; die Steuerung ist nachvollziehbar (Tabellen, Tests, Session-Tags `hormones:on` und `hormone_profile:<profil>`).
 - Kosten: ein zusätzlicher Tool-Aufruf des Backend-Modells je gemeldeter Lage; die Sprecherin delegiert dafür.
 - Risiken, nicht geprüft: ob GPT-Live die Lage zuverlässig melden lässt; ob die Sprecherin das Melden oder den Hinweis ausspricht; Verzögerung zwischen Äußerung und Hinweis. Prüfbar erst mit Testläufen (#112) und den Szenarien H01 bis H06.
+- Der Schalter im Dashboard ist ein fünfter schreibender Eingriff neben den vier aus [ADR-0029](0029-verwaltung-airtable-interface-und-voice-control.md) („Zum Pilot nur vier Schalter“); Denis hat ihn am 2026-12-13 ausdrücklich gewählt.
 - Viele Stellschrauben: Jede Änderung an Werten oder Hinweisen ist eine Änderung nach `docs/testing/CHANGE-RULES.md`.
 - Rechtlich offen (Denis): ob eine Prompt-Regel wie „auf Ärger reagieren“ bei einem Sprachmodell als Emotionserkennung nach EU AI Act gilt. Das Modul selbst wertet keine Stimme aus.
 - Offen (Denis): was nach einer schlechten Nachricht mit dem Lead passiert.

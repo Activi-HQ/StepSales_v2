@@ -1,4 +1,4 @@
-// Voice Control (#221): vier Schalter mit Nachfrage und Protokoll.
+// Voice Control (#221): fünf Schalter mit Nachfrage und Protokoll (der fünfte, Hormon-Modul, seit #360).
 //
 // Schreibt mit einem eigenen Token (AIRTABLE_WRITE_TOKEN), getrennt vom Lese-Token.
 // Nötige Rechte: data.records:read und data.records:write, nur für die Base StepSales.
@@ -28,7 +28,8 @@ export type ControlRequest =
   | { action: 'dial_enabled'; value: false }
   | { action: 'max_parallel_calls'; value: number }
   | { action: 'campaign_status'; id: string; value: 'Aktiv' | 'Pausiert' }
-  | { action: 'scraping'; id: string; value: boolean };
+  | { action: 'scraping'; id: string; value: boolean }
+  | { action: 'hormones_enabled'; value: boolean };
 
 export type ControlResult =
   | { ok: true; changed: boolean; action: string; old: unknown; new: unknown; logged: boolean }
@@ -63,6 +64,9 @@ export function parseControl(body: unknown): ControlRequest | string {
     case 'scraping':
       if (typeof b.id !== 'string' || !RECORD_ID.test(b.id)) return 'bad_id';
       return typeof b.value === 'boolean' ? { action: 'scraping', id: b.id, value: b.value } : 'bad_value';
+    case 'hormones_enabled':
+      // #360: Hormon-Modul der Agentin an oder aus; wirkt ab dem nächsten Anruf
+      return typeof b.value === 'boolean' ? { action: 'hormones_enabled', value: b.value } : 'bad_value';
     default:
       return 'bad_action';
   }
@@ -160,6 +164,17 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
         fields = { Wert: String(req.value) };
         if (oldValue === req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
       }
+    } else if (req.action === 'hormones_enabled') {
+      // Fail-closed: Der Schlüssel muss in Airtable genau einmal stehen; anlegen bleibt Handarbeit in Airtable.
+      const row = configValue(await w.configRows([req.action]), req.action);
+      if (!row) return fail(409, 'config_key_missing');
+      table = TABLES.config;
+      id = row.id;
+      label = `Config.${req.action}`;
+      oldValue = row.value === 'true';
+      rawOld = row.value;
+      fields = { Wert: String(req.value) };
+      if (oldValue === req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
     } else if (req.action === 'campaign_status') {
       table = TABLES.campaigns;
       id = req.id;
