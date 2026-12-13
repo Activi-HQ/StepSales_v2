@@ -56,8 +56,10 @@ TEST_AD_TEXT = (
 TEST_AD_URL = "https://test-portal.example.invalid/jobs/TEST-0001"
 
 
-def default_metadata(room_name: str) -> str:
-    """Fiktiver Lead, wenn das Browser-Token keine Job-Metadaten mitbringt."""
+def default_metadata(room_name: str, *, hormones: bool = False) -> str:
+    """Fiktiver Lead, wenn das Browser-Token keine Job-Metadaten mitbringt.
+
+    ``hormones`` schaltet das Hormon-Modul im Web-Test ein (#360, STEPSALES_WEB_TEST_HORMONES)."""
     return json.dumps(
         {
             "lead_id": "recWEBTEST00001",
@@ -77,6 +79,7 @@ def default_metadata(room_name: str) -> str:
             # #210: ohne Kampagne kein ausgehender Anruf; hier der Entwurf von Kampagne 1
             "campaign": campaign_from_strategy(None),
             "test": True,
+            **({"hormones_enabled": True} if hormones else {}),
         }
     )
 
@@ -176,9 +179,10 @@ class FakeInboundClient:
         "anzeigen_url": TEST_AD_URL,
     }
 
-    def __init__(self, *, call_id: str) -> None:
+    def __init__(self, *, call_id: str, hormones: bool = False) -> None:
         self.call_id = call_id
         self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.hormones = hormones
 
     async def aclose(self) -> None:
         return None
@@ -194,6 +198,7 @@ class FakeInboundClient:
                 "confirm_needed": True,
                 "matches": [self.LEAD] if hit else [],
                 "hint": "Testmodus",
+                **({"hormones_enabled": True} if self.hormones else {}),
             }
         if tool == "link_inbound_call":
             return {"linked": True, "lead": dict(self.LEAD, match="bestaetigt"), "dnc": False}

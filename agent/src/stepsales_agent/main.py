@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from dataclasses import replace
 from typing import Any
 
 from dotenv import load_dotenv
@@ -29,10 +30,11 @@ from livekit.agents import (
 )
 
 from .auto_hangup import AutoHangup
-from .call_context import CallContext, MetadataError, parse_metadata
+from .call_context import CallContext, MetadataError, hormones_flag, parse_metadata
 from .campaign import call_labels
 from .config import Settings, load_settings
 from .dnc_guard import DNC_FALLBACK_REASON, detects_dnc
+from .hormones import HormoneController
 from .inbound import InboundAgent, InboundState, match_to_context
 from .models import build_llm, build_vad
 from .n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
@@ -169,7 +171,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
 
     raw_metadata = ctx.job.metadata
     if settings.web_test and not raw_metadata:
-        raw_metadata = default_metadata(ctx.room.name)
+        raw_metadata = default_metadata(ctx.room.name, hormones=settings.web_test_hormones)
     try:
         call: CallContext = parse_metadata(raw_metadata, room_name=ctx.room.name)
     except MetadataError as exc:
@@ -257,7 +259,8 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     else:
         instructions = combined_instructions(call, settings)
 
-    session_kwargs = {"llm": build_llm(settings, backend_instructions(settings)), "userdata": state}
+    backend = backend_instructions(settings, hormones=call.hormones_enabled)
+    session_kwargs = {"llm": build_llm(settings, backend), "userdata": state}
     vad = build_vad(settings)
     if vad is not None:
         session_kwargs["vad"] = vad
@@ -279,7 +282,12 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     def _on_item(ev: Any) -> None:
         on_conversation_item(ev.item, technical)
 
-    agent = SalesAgent(instructions=instructions, tools_client=client, state=state)  # type: ignore[arg-type]
+    agent = SalesAgent(
+        instructions=instructions,
+        tools_client=client,  # type: ignore[arg-type]
+        state=state,
+        hormones=HormoneController() if call.hormones_enabled else None,
+    )
     await session.start(
         agent=agent,
         room=ctx.room,
@@ -402,7 +410,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     inbound_client: InboundClient | FakeInboundClient
     if settings.web_test:
         tools_client = FakeToolsClient(call_id=call_id, timezone=settings.timezone, lead_id="")
-        inbound_client = FakeInboundClient(call_id=call_id)
+        inbound_client = FakeInboundClient(call_id=call_id, hormones=settings.web_test_hormones)
     else:
         tools_client = ToolsClient(
             url=settings.tools_webhook_url,
@@ -444,18 +452,23 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
             lookup = await inbound_client.call("lookup_caller", {"caller_number": caller_number})
         except (ToolRejected, ToolsUnavailable):
             logger.exception("inbound lookup failed – continue as unknown caller")
+    # #360: Schalter des Hormon-Moduls aus der ersten Suche (Config.hormones_enabled über n8n)
+    hormones_on, hormone_warnings = hormones_flag(lookup.get("hormones_enabled"))
+    for warning in hormone_warnings:
+        logger.warning("inbound context: %s", warning)
     agent = InboundAgent(
         instructions="",
         tools_client=tools_client,  # type: ignore[arg-type]
         inbound_client=inbound_client,  # type: ignore[arg-type]
         state=state,
         inbound=inbound,
+        hormones=HormoneController() if hormones_on else None,
     )
     lookup = agent._after_lookup(lookup)  # noqa: SLF001 - gleiche Logik wie das Tool
     match = next(
         (m for m in lookup.get("matches") or [] if m.get("lead_id") == inbound.lead_id), None
     )
-    call = match_to_context(call_id, caller_number, match)
+    call = replace(match_to_context(call_id, caller_number, match), hormones_enabled=hormones_on)
     tag_session_start(ctx, settings, call, state)
     kwargs = {
         "inbound_situation": inbound_situation(lookup),
@@ -471,7 +484,8 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         extra={"situation": kwargs["inbound_situation"], "lead_id": inbound.lead_id or None},
     )
 
-    session_kwargs = {"llm": build_llm(settings, backend_instructions(settings)), "userdata": state}
+    backend = backend_instructions(settings, hormones=call.hormones_enabled)
+    session_kwargs = {"llm": build_llm(settings, backend), "userdata": state}
     vad = build_vad(settings)
     if vad is not None:
         session_kwargs["vad"] = vad

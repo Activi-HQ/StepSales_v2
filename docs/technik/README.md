@@ -17,6 +17,7 @@ Für wen: Entwicklerinnen und Entwickler, die neu dazukommen. Nach diesen Seiten
 | [05 Agent](05-agent.md) | Wie ist der Agent-Code aufgebaut? Welche Tools hat die Agentin? Welche Umgebungsvariablen gibt es? |
 | [06 Kampagnen](06-kampagnen.md) | Wie kommt ein Lead in eine Kampagne? Wie kommt der Leitfaden zur Agentin? Wie wirken Aktionen? |
 | [07 Betrieb und Einrichtung](07-betrieb-und-einrichtung.md) | Welches Runbook gilt wann? Wie richtet man alles von Grund auf ein? Welche Tests gibt es? |
+| [08 Hormon-Modul](08-hormone.md) | Was steuert das optionale Hormon-Modul wann und wie? Welche Lage ergibt welche Werte und welches Verhalten? (#360) |
 
 ## So liest man diese Doku
 

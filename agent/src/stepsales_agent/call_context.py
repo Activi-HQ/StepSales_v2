@@ -93,6 +93,17 @@ class CallContext:
     context_warnings: tuple[str, ...] = ()
     # ADR-0028 / #210: Pflicht bei ausgehenden Anrufen; Inbound bekommt sie erst mit der Zuordnung.
     campaign: Campaign | None = None
+    # #360: optionales Hormon-Modul. Fehlt das Feld oder ist es kein Boolean → aus.
+    hormones_enabled: bool = False
+
+
+def hormones_flag(value: object) -> tuple[bool, tuple[str, ...]]:
+    """``hormones_enabled`` aus Metadaten oder Inbound-Antwort: nur ``true`` schaltet ein."""
+    if value is None or value is False:
+        return False, ()
+    if value is True:
+        return True, ()
+    return False, ("hormones_enabled ist kein Boolean – Hormon-Modul bleibt aus",)
 
 
 def _clean(value: object) -> str | None:
@@ -231,8 +242,13 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
         anzeigen_text=anzeigen_text,
         anzeigen_url=anzeigen_url,
     )
+    hormones, hormone_warnings = hormones_flag(data.get("hormones_enabled"))
     intelligence = _parse_lead_intelligence(data)
-    intelligence["context_warnings"] = (*intelligence["context_warnings"], *ad_warnings)
+    intelligence["context_warnings"] = (
+        *intelligence["context_warnings"],
+        *ad_warnings,
+        *hormone_warnings,
+    )
     return CallContext(
         call_id=call_id,
         lead_id=lead_id,
@@ -242,5 +258,6 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
         previous_summary=previous_summary,
         test=test,
         campaign=campaign,
+        hormones_enabled=hormones,
         **intelligence,
     )
