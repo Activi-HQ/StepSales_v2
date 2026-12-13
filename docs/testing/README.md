@@ -20,6 +20,7 @@ Drei Angaben halten das zusammen:
 
 | Datei | Inhalt |
 | --- | --- |
+| [`AGENTEN-VERZEICHNIS.md`](AGENTEN-VERZEICHNIS.md) | welche Agenten und Versionen es zum Testen gibt, mit den Befehlen zum Starten |
 | [`SCENARIOS.md`](SCENARIOS.md) | Szenarien mit Kriterien für „bestanden“ |
 | [`TESTER-AGENTS.md`](TESTER-AGENTS.md) | Anweisung für das Tester-Projekt (dort als `AGENTS.md` ablegen) |
 | [`TESTER-PROJEKTANWEISUNG.md`](TESTER-PROJEKTANWEISUNG.md) | Projektanweisung für Codex bzw. ChatGPT |
