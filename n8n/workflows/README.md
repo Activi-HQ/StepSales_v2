@@ -239,6 +239,18 @@ Noch **nicht** in n8n übernommen. Reihenfolge: erst Agent mit dem neuen Code de
 
 Rückfall: Quelltext von `main` vor #214 nach n8n übernehmen; der Agent kommt ohne `kampagne` zurecht.
 
+## Quelltext weiter als n8n: Schalter des Hormon-Moduls (#360, 2026-12-13)
+
+Noch **nicht** in n8n übernommen; `Config.hormones_enabled` ist in Airtable nicht angelegt. Übernahme und Anlegen nur nach „bestätige“ von Denis oder Adel.
+
+- „Dispatcher“: „Gate“ gibt `hormones_enabled` aus (`true` nur bei genau `true` in `Config`), „Build dispatch“ schreibt es als Boolean in die Metadaten (fehlt die Ausgabe des Gate: `false`).
+- „Inbound“: „Lookup: build“ gibt `hormones_enabled` in der Antwort von `lookup_caller` zurück.
+- Kein neuer Node, kein neuer Airtable-Aufruf: `Config` wird schon gelesen.
+- Reihenfolge: zuerst den Agent mit #360 Teil 1 deployen, dann die Workflows übernehmen, dann den Schlüssel in Airtable auf `true` setzen. Ein alter Agent ignoriert das Feld; das ist harmlos.
+- Tests: `agent/tests/test_n8n_hormone.py`.
+
+Rückfall: `Config.hormones_enabled` auf `false` setzen oder löschen (wirkt ab dem nächsten Anruf); sonst Quelltext von `main` vor diesem PR übernehmen.
+
 ## Quelltext weiter als n8n: Mail-Vorlagen und Follow-ups je Kampagne (#231, 2026-12-10)
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel. Die zwei Felder dazu (`Mail-Vorlagen.Kampagne`, `Kampagnen.Follow-up Abstände Tage`) sind in Airtable noch nicht angelegt (Vorschlag in `airtable/schema.md`). Der Quelltext liest sie per Name und läuft ohne sie wie bisher.

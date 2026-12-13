@@ -688,6 +688,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | sperrtage | *(optional)* | `YYYY-MM-DD,…` ohne Anrufe (z. B. Feiertage) |
 | alarm_email | *(optional)* | Empfänger der Fehler-Stopp-Mail; sonst `absender_adresse` |
 | angaben_form_url | *(optional)* | Adresse des Formulars in der Mail nach der Zahlung („Nach Zahlung“, #62). Standard `https://n8n.activi.io/form/stepsales-angaben` |
+| hormones_enabled | false (in Airtable noch nicht angelegt; fehlt der Schlüssel, gilt aus) | Hormon-Modul der Agentin (#360, [ADR-0033](../docs/adr/0033-hormon-modul.md)): nur `true` schaltet ein. „Dispatcher“ gibt den Wert je Anruf als `hormones_enabled` in die Metadaten, „Inbound“ in die Antwort von `lookup_caller`; wirkt ab dem nächsten Anruf. Anleitung: [`docs/technik/08-hormone.md`](../docs/technik/08-hormone.md) |
 | inbound_hold_minutes | 60 | So lange sperrt ein eingehender Anruf den Lead für den Dispatcher („Inbound“); Standard im Code 60 |
 | onboarding_reminder_days | *(optional)* | Nach so vielen Tagen ohne ausgefülltes Formular geht einmal eine Erinnerung an den Kunden („Nach Zahlung“, #62). Standard im Code 3 |
 | onboarding_warn_days | *(optional)* | Ab so vielen Tagen ohne ausgefülltes Formular schreibt „Nach Zahlung“ eine Warnung ins Fehler-Log. Standard im Code 7 |

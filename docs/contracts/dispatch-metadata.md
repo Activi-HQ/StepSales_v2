@@ -122,7 +122,7 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 | --- | --- |
 | hormones_enabled | Boolean aus `Config.hormones_enabled`. Nur `true` schaltet das Hormon-Modul für diesen Anruf ein. Fehlt das Feld oder ist es kein Boolean, bleibt das Modul aus; ein ungültiger Wert erscheint als Warnung im Log, der Anruf läuft normal weiter. |
 
-Was das Modul tut: [`docs/technik/08-hormone.md`](../technik/08-hormone.md). Der Dispatcher sendet das Feld noch nicht (PR 2 zu #360).
+Was das Modul tut: [`docs/technik/08-hormone.md`](../technik/08-hormone.md). Der Quelltext des Dispatchers sendet das Feld seit PR 2 zu #360 immer als Boolean („Gate“ → „Build dispatch“); in n8n ist das noch nicht übernommen.
 
 **Fail-closed:** Fehlt ein Pflichtfeld oder ist es ungültig, beendet der Agent den Job ohne zu wählen.
 Solange `STEPSALES_TEST_CALLS_ONLY` nicht `false` ist, werden nur Aufträge mit `test: true` angerufen.
