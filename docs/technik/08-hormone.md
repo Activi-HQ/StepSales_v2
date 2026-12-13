@@ -79,7 +79,7 @@ Geprüft wird von oben nach unten; das erste passende Profil gilt. `anteilnahme`
 | 5 | `waerme` | oxytocin ≥ 0,65 | Gute Gesprächsbasis. Etwas wärmer und persönlicher, nimm Bezug auf das, was die Person erzählt hat. Bleib bei der Sie-Form und beim Thema. |
 | 6 | `standard` | sonst | Normale Lage. Sprich wieder wie im Abschnitt „Stimme und Sprechweise“ beschrieben und führe das Gespräch normal weiter. |
 
-Kommt ein Hinweis nicht an (Verbindungsfehler), rechnet der Code die Meldung zurück; die nächste Meldung schickt ihn erneut. Ausnahme: `anteilnahme` und `beenden` bleiben stehen, und ihr Hinweis wird bei der nächsten Meldung erneut geschickt. Meldungen laufen nacheinander, nie gleichzeitig.
+Kommt ein Hinweis nicht an (Verbindungsfehler), rechnet der Code die Meldung zurück; die nächste Meldung schickt ihn erneut. Ausnahme: `anteilnahme` und `beenden` bleiben stehen. Ihr Hinweis wird sofort ein zweites Mal geschickt; kommt er auch dann nicht an, gibt `update_hormones` ihn als `lage_hinweis` im Tool-Ergebnis an das Backend-Modell zurück und schickt ihn bei der nächsten Meldung erneut. Meldungen laufen nacheinander, nie gleichzeitig.
 
 Je Gespräch gehen höchstens 8 Hinweise raus, damit sich nichts ansammelt. Danach bleibt das zuletzt gemeldete Profil stehen, damit Code und Sprecherin dasselbe annehmen; die Werte rechnen weiter. `anteilnahme` und `beenden` gehen immer durch.
 

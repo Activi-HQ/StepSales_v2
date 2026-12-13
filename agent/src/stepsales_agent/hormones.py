@@ -304,8 +304,14 @@ class HormoneController:
             intensity = "mittel"
         async with self._lock:
             await self._report(situation, intensity)
+            pending = self.state.pending_hint
         # bewusst ohne Inhalt: die Sprecherin soll dazu nichts sagen
-        return {"notiert": True, "sagen": "nichts"}
+        result: dict[str, Any] = {"notiert": True, "sagen": "nichts"}
+        if pending:
+            # Hinweis eines endgültigen Profils kam nicht an: das entscheidende Modell bekommt
+            # ihn direkt im Tool-Ergebnis und hält sich daran (Graphify-Fund zu #361)
+            result["lage_hinweis"] = pending
+        return result
 
     async def _report(self, situation: Situation, intensity: Intensity) -> None:
         state = self.state
@@ -323,9 +329,9 @@ class HormoneController:
                 state.pending_hint = None
             return
         if step.profile in TERMINAL:
-            # endgültig bleibt endgültig: kein Verkauf mehr, Hinweis bei der nächsten Meldung
-            # erneut schicken (Graphify-Fund zu #361)
-            state.pending_hint = step.hint
+            # endgültig bleibt endgültig: sofort ein zweiter Versuch; klappt der nicht, bei der
+            # nächsten Meldung erneut schicken und im Tool-Ergebnis mitgeben (Graphify-Fund zu #361)
+            state.pending_hint = None if await self._send(step.hint) else step.hint
             return
         # nicht angekommen: ganz zurück, damit die nächste Meldung neu rechnet und den
         # Hinweis erneut schickt (Graphify-Fund zu #361)
