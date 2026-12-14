@@ -14,3 +14,6 @@ node_modules/
 .dev.vars
 .wrangler/
 worker-configuration.d.ts
+
+# Gebautes Claude-Plugin (#240), wird nicht eingecheckt
+dist-plugin/

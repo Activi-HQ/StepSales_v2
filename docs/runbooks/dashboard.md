@@ -1,9 +1,10 @@
-# Runbook: Dashboard „Kommandozentrale“ (Stufe 1)
+# Runbook: Dashboard „Kommandozentrale“ (Voice Control, Stufen 1 bis 3)
 
 - **Stand:** 2026-12-01, 23:00 CET. Das Dashboard läuft auf `https://vc.activi.io` (erster Deploy durch den Owner am 2026-12-01, 22:51 CET, Version `15526c77`). Dieses Runbook wurde dabei einmal ausgeführt; Abweichungen sind eingearbeitet.
 - **Adresse:** `https://vc.activi.io` (Entscheidung des Owners im Chat, 2026-12-01, 22:38 CET).
-- **Freigabe:** Deploy nur nach „bestätige“ des Owners (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
+- **Freigabe:** Deploy nur nach „bestätige“ des Owners oder von Adel (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
 - **Code und Hintergründe:** [`dashboard/README.md`](../../dashboard/README.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
+- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: 2026-12-10 von `main` `9a4c3a7`, Version `5f24a680-abe9-4344-be87-86327535f91c`, ohne `AIRTABLE_WRITE_TOKEN` (Kommentar in #221). Die Seiten (#222) sind danach gemergt und nicht deployt. Der Stand in Cloudflare selbst ist hier nicht gelesen (2026-12-10, #315).
 
 ## Auslöser
 
@@ -105,7 +106,7 @@ npx wrangler secret put AIRTABLE_TOKEN
 | Mit zugelassener Adresse anmelden | Dashboard mit Datenstand und der eigenen Adresse oben rechts |
 | Mit nicht zugelassener Adresse versuchen | kein Code kommt an, kein Zugang |
 | `curl -i https://<adresse>/api/summary` ohne Anmeldung | Weiterleitung zu Access oder 403, nie Daten |
-| Zahlen stichprobenartig mit Airtable vergleichen | Leitungen, offene Fehler, Prüfliste stimmen |
+| Zahlen stichprobenartig mit Airtable vergleichen | Leitungen, offene Fehler, Prüfliste und „Leads in Prüfung“ (Leads mit `Eligibility Status` = `needs_review`, #288) stimmen |
 | Workers-Logs: `airtable_refresh` | `ok: true`, im Testbetrieb 7 Anfragen |
 
 Bleibt es nach der Anmeldung bei „Kein Zugriff“: in den Workers-Logs den Eintrag `access_denied` ansehen. `ERR_JWT_CLAIM_VALIDATION_FAILED` heißt falscher AUD-Tag oder falsche Team-Domain, `email_not_allowed` heißt die Adresse fehlt in `ALLOWED_EMAILS`.
@@ -123,6 +124,62 @@ Secrets bleiben erhalten. Kontrolle wie oben, mindestens Anmeldung und Datenstan
 Immer an **beiden** Stellen: Access-Regel und `ALLOWED_EMAILS` (`npx wrangler secret put ALLOWED_EMAILS`). Format: kommagetrennt, je Adresse optional die voreingestellte Sprache, z. B. `a@example.com,b@example.com=bs` (`de`, `en`, `bs`; ohne Angabe Deutsch).
 
 Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das Format kennt (ab Issue #86), dann das Secret ändern. Eine ältere Version liest `adresse=bs` als Adresse und sperrt die Person aus. Eine Person entfernen heißt zusätzlich: in Zero Trust ihre aktive Sitzung widerrufen.
+
+## Seiten je Bereich (Issue #222)
+
+Stand 2026-12-10: im Repo, noch nicht deployt. Deploy wie unter „Neue Version“, erst nach „bestätige“ des Owners oder von Adel.
+
+Seit #222 hat das Dashboard fünf Seiten: Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln` und `Quell-Läufe`.
+
+Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Jede Seite über die Navigation öffnen | Inhalt erscheint, kein roter Hinweis; die Adresse endet auf `#campaigns`, `#leads`, `#scraping`, `#alerts` |
+| Seite „Kampagnen“ gegen Airtable, Tabelle `Kampagnen` | Je Kampagne: Zahl der verknüpften `Leads`, `Anrufe`, `Angebote` stimmt mit den Spalten Leads, Anrufe, Angebote überein (Filter „Alle“). Zahlungen: über `Angebote` → `Zahlungen` nachzählen |
+| Zeile „Ohne Kampagne“ | Leads, Anrufe, Angebote, Zahlungen ohne Kampagne; mit den Zeilen darüber ergibt sich die Gesamtzahl der Tabelle |
+| Seite „Kampagnen“, Kosten und Budget (#233) | Ohne `kosten_*`/`budget_*` in `Config`: Strich bzw. „kein Budget in Config“, kein Fehler. Mit Werten: Stichprobe nach [`kosten-und-budget.md`](kosten-und-budget.md), „Kontrolle danach“ |
+| Seite „Scraping“ gegen `Quell-Läufe` | Zahl der Läufe, „Anzeigen gelesen“ und „Anzeigen gültig“ des Monats stimmen |
+| Seite „Leads“: eine Firma suchen, Historie öffnen | Zahl der Anrufe stimmt mit dem Feld `Anrufe` am Lead überein |
+| `curl -i https://<adresse>/api/campaigns` ohne Anmeldung | Weiterleitung zu Access oder 403, nie Daten |
+| Workers-Logs: `airtable_refresh` | je Abruf ein Eintrag mit `ok: true`; für die Seiten zusätzlich einer mit `part` = `campaigns`, `scraping` oder `alerts` |
+
+### Seite „Berufsgruppen“ (Issue #284)
+
+Stand 2026-12-10: im Repo, noch nicht deployt. Sechste Seite, Adresse endet auf `#jobgroups`, Daten von `/api/jobgroups`. Sie liest `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge` und `Lead-Regeln` (drei Anfragen, nur wenn die Seite offen ist) mit dem vorhandenen Lese-Token; kein neues Secret. Sie schreibt nichts und hat keinen Knopf: Angenommen und abgelehnt wird in Airtable, der Begriff führt zur Zeile.
+
+Kontrolle nach dem Deploy:
+
+| Prüfung | Erwartet |
+| --- | --- |
+| Seite über die Navigation öffnen | Inhalt erscheint, kein roter Hinweis. Ohne Bericht und ohne Vorschläge stehen dort „Noch kein Monatsbericht angelegt.“ und „Keine offenen Vorschläge.“ |
+| Kacheln gegen `Suchbegriff-Vorschläge`, gruppiert nach `Status` | Zahlen für vorgeschlagen, angenommen, umgesetzt, abgelehnt und verfallen stimmen |
+| „Aktive Suchbegriffe je Lead-Regel“ gegen `Lead-Regeln.Suchbegriffe` | Anzahl je Regel stimmt (ein Begriff je Zeile); leeres Feld zeigt „Liste aus dem Quelltext“ |
+| Begriff eines Vorschlags anklicken | Airtable öffnet die Zeile in `Suchbegriff-Vorschläge` |
+| Workers-Logs: `airtable_refresh` | zusätzlich ein Eintrag mit `part` = `jobgroups` |
+
+Der Filter Alle / Echtdaten / Testdaten wirkt auf dieser Seite nicht (die Tabellen haben kein Feld `Testdaten`).
+
+Verhalten, das bei der Kontrolle auffallen kann:
+
+- **Historie und Filter.** Die Historie eines Leads folgt dem Filter Alle, Echtdaten, Testdaten. Steht der Filter auf „Echtdaten“ und der Lead hat `Testdaten` = an (oder umgekehrt), zeigt die Seite „Dieser Lead steht nicht im aktuellen Datenstand oder gehört nicht zum gewählten Filter“; `/api/lead` antwortet dann mit 404 und fragt Airtable nicht. Anrufe, Angebote und Zahlungen erscheinen nur, wenn ihr eigenes Kennzeichen `Testdaten` zum Filter passt. Nach einem Filterwechsel lädt die offene Historie neu.
+- **Mehr als 300 Kampagnen.** Der Hinweis „Abfragegrenze erreicht“ nennt dann „Kampagnen“. Kampagnen im Status `Aktiv` und `Test` werden in diesem Fall eigens gelesen und fehlen nie; „jetzt wählbar“ bleibt richtig. Auf den Seiten fehlen nur Kampagnen in anderen Zuständen.
+- **Zwei Personen gleichzeitig.** Alle Airtable-Anfragen einer Worker-Instanz laufen in einem gemeinsamen Takt (350 ms Abstand), und gleichzeitige Anfragen an dieselbe Seite teilen sich einen Abruf. Eine Seite kann deshalb einige Sekunden länger laden, wenn gerade jemand anderes lädt. Das gilt je Instanz: Startet Cloudflare mehrere Instanzen des Workers, teilen sie weder Takt noch Zwischenspeicher. Tritt „Airtable-Ratenlimit erreicht (429)“ auf, obwohl nur das Dashboard offen ist, ist das der erste Verdacht; in den Workers-Logs zeigen dann mehrere `airtable_refresh`-Einträge zur selben Sekunde darauf.
+- **Betrag fehlt.** Ein Strich in der Historie heißt: Das Feld ist in Airtable leer. Auf einer Kampagnen-Karte nennt die Zeile „Ohne Betrag in Airtable“, wie viele Datensätze mit 0 in den Summen stehen.
+- **Unbekannte Stufe im Fehler-Log.** Ein Eintrag mit leerer oder unbekannter `Stufe` steht in der Liste und zählt in der Kachel „Info oder andere Stufe“, nicht bei Kritisch, Fehler oder Warnung.
+
+Stichprobe vom 2026-12-10, 15:42 Uhr (Europe/Sarajevo), ohne laufendes Dashboard: Die Werte unten wurden über den Airtable-Zugang von Claude gelesen (nur Zahlen, Status und Kennzeichen) und durch die Auswertung aus `dashboard/src/pages.ts` geschickt. Das prüft die Rechnung, nicht den Abruf des Workers mit seinem Token.
+
+| Was | Airtable | Auswertung |
+| --- | --- | --- |
+| Kampagnen | 2, beide `Entwurf`, ohne verknüpfte Leads, Anrufe, Angebote, Quell-Läufe | 2 Zeilen, Zustand „Entwurf“, alle Zahlen 0 |
+| Leads ohne Kampagne | 59, davon 4 mit `Testdaten` | 59 (Alle), 55 (Echtdaten), 4 (Testdaten) |
+| Anrufe ohne Kampagne | 6, alle `Testdaten`, einer mit Ergebnis `no_answer` | 6, abgehoben 0, nicht erreicht 1 |
+| Angebote ohne Kampagne | 6, davon 2 `payment_pending` mit zusammen 1.141,70 € | 6, offen 2 · 1.141,70 € |
+| Zahlungen ohne Kampagne | 6: 4 `paid` mit zusammen 4.117,40 €, 2 `pending` mit zusammen 1.358,62 € | bezahlt 4 · 4.117,40 €, offen 2 · 1.358,62 € |
+| Quell-Läufe | 12, alle über Apify, 5 `failed`; im Dezember 8 Läufe mit 257 gelesenen und 235 gültigen Anzeigen; `Kosten USD` überall leer | 12 geladen, 5 fehlgeschlagen; Dezember: 8 Läufe, 257 gelesen, 235 gültig, Kosten „–“ |
+
+Keine Kampagne hat bisher Leads oder Anrufe. Ob die Zahlen je Kampagne stimmen, sobald welche zugeordnet sind, zeigt erst die Kontrolle oben am laufenden Dashboard.
 
 ## Stufe 2: Systeme live (Issue #67)
 
@@ -147,6 +204,34 @@ Die n8n-Karte zeigt nur Workflows, deren Name mit `N8N_NAME_PREFIX` beginnt (Var
 
 Ein Secret wirkt sofort, ohne neuen Deploy. Agent-Deploy-Status (Running/Down) gibt LiveKit nur mit persönlicher Anmeldung heraus, nicht per API-Schlüssel; dafür bleibt `lk agent status` bzw. die LiveKit-Konsole. Kosten je Anruf (D7, #73) folgen später.
 
+## Stufe 3: Steuerung (Voice Control, Issue #221)
+
+Karte „Steuerung“ oben im Dashboard. Fünf Schalter (der fünfte, Hormon-Modul, seit #360):
+
+Stand 2026-12-14: Der Schalter Hormon-Modul ist im Quelltext, noch nicht deployt (Issue #367). Das Dashboard auf Cloudflare stammt vom 2026-12-10 und zeigt nur vier Schalter.
+
+| Schalter | Schreibt | Grenzen |
+| --- | --- | --- |
+| Wählbetrieb | `Config.dial_enabled` = `false` | **Nur ausschalten** (Entscheidung Adel, 2026-12-10). Einschalten bleibt in Airtable (`docs/runbooks/kill-switch.md`), damit das Dashboard ein Ausschalten nie aufheben kann. |
+| Leitungen | `Config.max_parallel_calls` | 0 bis `max_parallel_hard_limit` (nie über 20). Fehlt die Grenze, steht sie doppelt oder ist sie keine Zahl, wird nichts geschrieben |
+| Kampagne | `Kampagnen.Status` | nur `Aktiv` ↔ `Pausiert`; Entwurf, Test und Beendet bleiben in Airtable |
+| Scraping | `Lead-Regeln.Scraping aktiv` | Einschalten nur bei aktiver Regel. Startet heute keinen Lauf: den Abruf steuert der TheirStack-Workflow (#217, #254) |
+| Hormon-Modul | `Config.hormones_enabled` = `true`/`false` | Seit #360. Wirkt ab dem nächsten Anruf, nicht auf laufende Gespräche. Der Schlüssel muss in Airtable genau einmal stehen; fehlt er, zeigt die Karte nur einen Hinweis und schreibt nichts. Was das Modul tut: [`docs/technik/08-hormone.md`](../technik/08-hormone.md) |
+
+Jede Änderung fragt im Browser nach und nennt die Folge. Danach steht im Fehler-Log ein Eintrag (Stufe `info`, Workflow „Voice Control (Dashboard)“, schon als erledigt markiert) mit wer, wann, was, alt und neu. Gleicher Wert: nichts wird geschrieben (Ausschalten wird immer geschrieben). Doppelter oder fehlender Config-Schlüssel: nichts wird geschrieben. Klappt der Eintrag im Fehler-Log nicht, wird die Änderung zurückgenommen; nur ein Ausschalten des Wählbetriebs bleibt stehen.
+
+Grenze: Airtable kennt kein bedingtes Schreiben. Ändern zwei Personen Leitungen, Kampagne oder Scraping fast gleichzeitig, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log. Den Wählbetrieb betrifft das nicht, weil das Dashboard ihn nur ausschaltet.
+
+Schutz: nur angemeldet (Access und `ALLOWED_EMAILS`), nur `POST` mit JSON vom eigenen Ursprung (gegen Anfragen fremder Seiten mit dem Access-Cookie).
+
+**Schreib-Token (eigener Token, getrennt vom Lese-Token):** airtable.com/create/tokens → Name „StepSales Dashboard (Steuerung)“ → Scopes `data.records:read`, `data.records:write` → Access nur Base StepSales. Dann:
+
+```
+npx wrangler secret put AIRTABLE_WRITE_TOKEN
+```
+
+Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api/control` antwortet 503. Zurücknehmen: Secret löschen (`npx wrangler secret delete AIRTABLE_WRITE_TOKEN`) oder den Token in Airtable widerrufen.
+
 ## Störungen
 
 | Anzeige | Bedeutung | Vorgehen |
@@ -156,6 +241,9 @@ Ein Secret wirkt sofort, ohne neuen Deploy. Agent-Deploy-Status (Running/Down) g
 | „Abfragegrenze erreicht“ | Eine Tabelle ist größer als die Seitengrenze | Zahlen sind Untergrenzen. Issue anlegen, Abfrage umbauen (README, „Schutz der Airtable-Base“) |
 | 503 „Zugangsprüfung ist nicht eingerichtet“ | Ein Secret fehlt oder `TEAM_DOMAIN` hat die falsche Form | Schritt 4 |
 | Zahlen passen nicht zu dem, was gewählt wird | Dispatcher-Regeln wurden geändert, `summary.ts` nicht | Issue anlegen, beide angleichen |
+| „Seite nicht geladen. Der Server antwortet mit einem Fehler (…)“ | Der Worker hat geantwortet, aber weder die Seite noch eine Airtable-Meldung geliefert. In der Klammer stehen der Status und, falls vorhanden, der Fehlercode (zum Beispiel `404, not_found`: Oberfläche und Worker sind kurz nach einem Deploy nicht auf demselben Stand; `500`: Fehler im Worker) | Seite neu laden. Bleibt es dabei: Workers-Logs ansehen (Eintrag `unhandled`), im Issue melden |
+| „Seite nicht vollständig dargestellt“ | Die Daten kamen an, das Zeichnen im Browser ist gescheitert. Kein Netzfehler | Konsole des Browsers öffnen, den Eintrag `renderPage` mit Seite und Fehler ins Issue kopieren (ohne Firmennamen) |
+| Navigation fehlt, nur die Übersicht ist da | `pages.js` wurde nicht geladen oder passt nicht zur `index.html` (in der Konsole steht `initPages`). Die Übersicht mit der Karte „Steuerung“ läuft trotzdem | Seite neu laden; bleibt es dabei, Deploy prüfen |
 
 ## Rollback
 
@@ -163,7 +251,7 @@ Ein Secret wirkt sofort, ohne neuen Deploy. Agent-Deploy-Status (Running/Down) g
 npx wrangler rollback            # vorherige Version wieder aktiv
 ```
 
-Das Dashboard schreibt nirgends. Ein Ausfall oder Rollback hat keine Wirkung auf Anrufe, n8n oder Airtable. Ganz abschalten: Worker im Cloudflare-Dashboard deaktivieren und den Airtable-Token widerrufen.
+Geschrieben wird nur über die Karte „Steuerung“ und nur mit `AIRTABLE_WRITE_TOKEN` (Stufe 3). Ein Ausfall oder Rollback des Dashboards ändert an Anrufen, n8n und Airtable nichts; was über die Schalter schon geschrieben ist, bleibt in Airtable stehen und steht im Fehler-Log. Rollback auf eine Version vor #221 entfernt die Schalter. Ganz abschalten: Worker im Cloudflare-Dashboard deaktivieren und beide Airtable-Tokens widerrufen (Lese-Token und `AIRTABLE_WRITE_TOKEN`).
 
 ## Eskalation
 

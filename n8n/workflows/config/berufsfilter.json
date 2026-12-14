@@ -1,6 +1,7 @@
 {
   "status": "freigegeben",
   "freigabe": "Owner 2026-11-27 (Suchbegriffe)",
+  "freigabe_erweiterung": "Owner 2026-12-09 (erste Welle: Bau gewerblich, Zahnmedizin, Instandhaltung und Service, Garten- und Landschaftsbau; Issue #204)",
   "stand_daten": "2026-11-13",
   "quelle": "Indeed Hiring Lab, job_postings_by_sector_DE.csv, CC BY 4.0",
   "adr": "docs/adr/0014-lead-pilot-quellen-und-berufsfilter.md",
@@ -17,7 +18,8 @@
     "mitarbeitende_min": 10,
     "mitarbeitende_max": 249,
     "quelle": "Owner 2026-11-26",
-    "wenn_unbekannt": "behalten, sofern keine Ausschlussregel greift"
+    "wenn_unbekannt": "behalten, sofern keine Ausschlussregel greift",
+    "bestaetigt": "Owner 2026-12-09: 10–249 bleibt, auch für Zahnarzt- und Therapiepraxen (#204)"
   },
   "sektoren": [
     {
@@ -126,6 +128,62 @@
         "Anlagenmechaniker SHK"
       ],
       "hinweis": "Owner 2026-11-27 aufgenommen; Lead-Quote mit Telefon noch nicht gemessen"
+    },
+    {
+      "indeed_sektor": "Construction",
+      "index_gesamt": 161.3,
+      "gesamt_ggue_vorjahr_prozent": 4.7,
+      "index_neu_28_tage": 118.4,
+      "neu_ggue_vorjahr_prozent": 12.9,
+      "suchbegriffe": [
+        "Maurer",
+        "Zimmerer",
+        "Dachdecker",
+        "Straßenbauer",
+        "Tiefbaufacharbeiter",
+        "Baugeräteführer",
+        "Polier"
+      ],
+      "hinweis": "Owner 2026-12-09 freigegeben (#204, erste Welle); Lead-Quote mit Telefon noch nicht gemessen"
+    },
+    {
+      "indeed_sektor": "Dental",
+      "index_gesamt": 270.5,
+      "gesamt_ggue_vorjahr_prozent": 44.3,
+      "index_neu_28_tage": 198.3,
+      "neu_ggue_vorjahr_prozent": 7.5,
+      "suchbegriffe": [
+        "Zahnmedizinische Fachangestellte",
+        "Zahnmedizinische Prophylaxeassistentin",
+        "Zahntechniker"
+      ],
+      "hinweis": "Owner 2026-12-09 freigegeben (#204, erste Welle); Lead-Quote mit Telefon noch nicht gemessen; Firmengröße 10–249 gilt auch für Praxen (Owner 2026-12-09)"
+    },
+    {
+      "indeed_sektor": "Installation & Maintenance",
+      "index_gesamt": 133.7,
+      "gesamt_ggue_vorjahr_prozent": 0.5,
+      "index_neu_28_tage": 109.6,
+      "neu_ggue_vorjahr_prozent": -3.4,
+      "suchbegriffe": [
+        "Servicetechniker",
+        "Mechatroniker",
+        "Industriemechaniker",
+        "Mechatroniker für Kältetechnik"
+      ],
+      "hinweis": "Owner 2026-12-09 freigegeben (#204, erste Welle); Lead-Quote mit Telefon noch nicht gemessen"
+    },
+    {
+      "indeed_sektor": "Agriculture & Forestry",
+      "index_gesamt": 151.0,
+      "gesamt_ggue_vorjahr_prozent": 15.5,
+      "index_neu_28_tage": 134.9,
+      "neu_ggue_vorjahr_prozent": 13.6,
+      "suchbegriffe": [
+        "Landschaftsgärtner",
+        "Gärtner"
+      ],
+      "hinweis": "Owner 2026-12-09 freigegeben (#204, erste Welle); Lead-Quote mit Telefon noch nicht gemessen; als Test, Menge unbekannt"
     }
   ],
   "ausschluss": {

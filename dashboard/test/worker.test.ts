@@ -78,12 +78,12 @@ test('Zusammenfassung: lesende Anfragen nacheinander, mit Abstand und Token', as
   assert.equal(response.status, 200);
   const body = (await response.json()) as any;
 
-  // Config, Pakete, Leads (2 Seiten), Anrufe, Angebote, Zahlungen, Fehler-Log
+  // Config, Pakete, Leads (2 Seiten), Anrufe, Angebote, Zahlungen, Fehler-Log, Kampagnen
   assert.deepEqual(t.airtable.calls.map((c) => c.table), [
-    TABLES.config, TABLES.packages, TABLES.leads, TABLES.leads, TABLES.calls, TABLES.offers, TABLES.payments, TABLES.errors,
+    TABLES.config, TABLES.packages, TABLES.leads, TABLES.leads, TABLES.calls, TABLES.offers, TABLES.payments, TABLES.errors, TABLES.campaigns,
   ]);
   assert.ok(t.airtable.calls.every((c) => c.method === 'POST' && c.authorization === 'Bearer test-token-kein-echter'));
-  assert.deepEqual(t.sleeps, Array(7).fill(350));
+  assert.deepEqual(t.sleeps, Array(8).fill(350));
   assert.equal(t.airtable.calls[3].body.offset, '1');
 
   assert.equal(body.viewer, 'denis@example.com');

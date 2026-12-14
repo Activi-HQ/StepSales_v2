@@ -1,0 +1,172 @@
+# 02 Voice Control (`vc.activi.io`)
+
+- **Stand:** 2026-12-10, `main` `e632554`.
+- **Belege:** [`dashboard/README.md`](../../dashboard/README.md), [`docs/runbooks/dashboard.md`](../runbooks/dashboard.md), Texte der Oberfläche in [`dashboard/public/i18n.js`](../../dashboard/public/i18n.js), Schalter in [`dashboard/src/control.ts`](../../dashboard/src/control.ts), Kommentare in #221 und #222. Entscheidung: [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md).
+
+„Voice Control“ heißt das Dashboard. Es ist **keine Sprachsteuerung**. Es zeigt, was in Airtable steht, und hat fünf Schalter. Inhalte (Kampagnen, Leitfäden, Aktionen) pflegt man nicht hier, sondern im Airtable-Interface ([01 Kampagnen](01-kampagnen.md)).
+
+> **Stand auf `vc.activi.io`** (laut letztem eingetragenem Deploy, Kommentar in #221; den Stand in Cloudflare selbst hat niemand für dieses Handbuch gelesen): deployt ist die Übersicht mit der Karte „Steuerung“ (Version von `main` `9a4c3a7`). Die Schalter zeigen **nur an**, weil der Schreib-Token `AIRTABLE_WRITE_TOKEN` danach noch nicht gesetzt war. Die Seiten Kampagnen, Leads, Scraping, Fehler und Alerts sind im Repo, aber **noch nicht deployt**; das braucht ein „bestätige“. Die Bilder unten zeigen den Stand von `main` mit fiktiven Testdaten.
+
+## Anmelden
+
+1. `https://vc.activi.io` öffnen.
+2. Cloudflare fragt nach der E-Mail-Adresse und schickt einen Einmal-Code. Zugelassen sind nur die Adressen von Denis und Adel.
+3. Code eingeben. Die Anmeldung gilt 24 Stunden.
+
+Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerfaelle.md).
+
+## Kopfzeile: gilt auf jeder Seite
+
+![Kopfzeile mit Navigation, Filter, Sprache und Design](bilder/01-kopf.png)
+
+| Element | Bedeutung |
+| --- | --- |
+| Datenstand | Zeitpunkt der Zahlen. Das Dashboard liest Airtable höchstens einmal je Minute |
+| Navigation | Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; im Repo seit #284 zusätzlich Berufsgruppen (noch nicht deployt, nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel) |
+| Alle / Echtdaten / Testdaten | Filter nach dem Häkchen `Testdaten`. Gilt für alles außer den Leitungen |
+| Aktualisieren | Zahlen neu holen |
+| Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |
+| Dunkles / Helles Design | Darstellung |
+| Blauer Hinweis „Testbetrieb.“ | Der Dispatcher wählt nur Test-Leads, mit dem Grund: `test_mode` ist nicht „false“, ein aktives Paket ist noch Platzhalter, oder `anzeigenummer` ist leer |
+| Roter Hinweis | Airtable war nicht lesbar. Die Zahlen darunter sind älter; der Hinweis nennt, seit wann. Siehe [05 Fehlerfälle](05-fehlerfaelle.md) |
+
+Was Voice Control **nie** zeigt: Telefonnummern, E-Mail-Adressen, Ansprechpartner, Gesprächsinhalte.
+
+## Seite „Übersicht“
+
+### Karte „Steuerung“: die fünf Schalter
+
+![Karte Steuerung](bilder/02-steuerung.png)
+
+Jede Änderung fragt vorher nach und nennt die Folge. Danach steht im Fehler-Log ein Eintrag (Stufe `info`, Workflow „Voice Control (Dashboard)“, schon als erledigt markiert) mit wer, wann, was, alt und neu.
+
+| Schalter | Knopf | Was passiert | Grenzen |
+| --- | --- | --- | --- |
+| **Wählbetrieb** (`dial_enabled`) | „Ausschalten“ | setzt den Kill-Switch auf `false`: Ab dem nächsten Dispatcher-Lauf startet kein neuer Anruf. Laufende Gespräche enden normal | **Nur ausschalten.** Einschalten geht nur in Airtable ([`kill-switch.md`](../runbooks/kill-switch.md), „Wieder freigeben“), nach Prüfung und „bestätige“ |
+| **Leitungen** (`max_parallel_calls`) | Zahl eingeben, „Setzen“ | so viele Anrufe gleichzeitig | 0 bis zur Obergrenze `max_parallel_hard_limit` (nie über 20). Mehr Leitungen heißt mehr gleichzeitige Anrufe und Kosten |
+| **Kampagne …** | „Pausieren“ / „Fortsetzen“ | setzt den Status `Aktiv` ↔ `Pausiert` | ⏳ wirkt auf das Wählen erst nach #281. Nur zwischen `Aktiv` und `Pausiert`. Bei `Entwurf`, `Test` oder `Beendet` steht zwar „Fortsetzen“ da, gespeichert wird aber nichts (Meldung „Nicht gespeichert (status_transition_not_allowed)“). Diese Status ändert man im Airtable-Interface. Fortsetzen heißt: echte Anrufe, also „bestätige“ von Denis |
+| **Scraping: …** (je Lead-Regel) | „Einschalten“ / „Ausschalten“ | setzt `Scraping aktiv` der Regel | Einschalten nur bei aktiver Regel. **Startet keinen Abruf**; der läuft nur von Hand in n8n und kostet Credits |
+| **Hormon-Modul der Agentin** (`hormones_enabled`) | „Einschalten“ / „Ausschalten“ | Die Agentin passt sich ab dem nächsten Anruf der Gesprächslage an, zum Beispiel mit Anteilnahme nach einer schlimmen Nachricht ([Anleitung](../technik/08-hormone.md)) | Wirkt nicht auf laufende Gespräche. Fehlt der Schlüssel in Airtable, steht dort nur ein Hinweis. ⏳ wirkt erst, wenn Agent und Workflows aus #360 übernommen sind. Einschalten im Betrieb heißt verändertes Gesprächsverhalten, also vorher Testläufe H01 bis H06 und „bestätige“ |
+
+Meldungen nach dem Klick:
+
+| Meldung | Bedeutung |
+| --- | --- |
+| „Gespeichert und protokolliert.“ | erledigt |
+| „Keine Änderung, der Wert war schon so.“ | nichts geschrieben. Ausnahme: „Ausschalten“ des Wählbetriebs wird immer geschrieben |
+| „Gespeichert, aber der Eintrag im Fehler-Log fehlt.“ | nur beim Ausschalten des Wählbetriebs möglich: Das Ausschalten bleibt, weil es der sichere Zustand ist |
+| „Nicht gespeichert (…)“ | nichts geändert. Der Code in der Klammer sagt warum, siehe [05 Fehlerfälle](05-fehlerfaelle.md) |
+| „Nur Anzeige: Schreib-Token ist nicht eingerichtet.“ | Schalter sind gesperrt. Heute der Stand auf `vc.activi.io` |
+
+Ändern zwei Personen fast gleichzeitig Leitungen, Kampagne oder Scraping, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log.
+
+### Karte „Systeme live“
+
+Zustand von LiveKit (Gespräche jetzt), n8n (Workflows aktiv, Fehler in 24 h), Apify (Verbrauch) und Stripe (offene Rechnungen). „Nicht eingerichtet“ heißt: Für diese Quelle ist kein Schlüssel hinterlegt; das sagt nichts über ihren Zustand.
+
+### Kacheln
+
+![Kacheln der Übersicht](bilder/03-kacheln.png)
+
+| Kachel | Bedeutung |
+| --- | --- |
+| **Wählbetrieb laut Config** | „Wählbereit“: freigegeben und in der Anrufzeit. „Gestoppt“: Kill-Switch ist nicht `true`. „Pause“: außerhalb der Anrufzeit, kein Anruftag oder Sperrtag. „Config-Fehler“: `livekit_api_key` fehlt oder ist ungültig. „Unbekannt“: `dial_enabled` fehlt in Config. Die Kachel liest nur Airtable; ob der Dispatcher in n8n läuft, zeigt „Systeme live“ |
+| **Leitungen** | belegt, frei, eingestellt. „eingestellt X, Obergrenze Y“: Der Wunsch liegt über der Obergrenze, gewählt wird höchstens Y |
+| **Anrufe heute** | Anrufversuche heute, davon abgehoben, nicht erreicht, laufend, ohne Ergebnis |
+| **Abgehoben heute / Fehlgeschlagen heute** | Anteil an den Anrufen mit Ergebnis. „Abgehoben“ heißt: Ein Mensch hat angenommen |
+| **Offene Fehler** | offene Einträge im Fehler-Log nach Stufe |
+
+### Warteliste
+
+![Warteliste](bilder/04-warteliste.png)
+
+| Feld | Bedeutung | Was tun |
+| --- | --- | --- |
+| Jetzt wählbar | Leads, die der Dispatcher jetzt wählen darf | – |
+| Später geplant | nächster Versuch liegt in der Zukunft | – |
+| Rückrufe fällig | vereinbarte Rückrufe, deren Zeit erreicht ist; „länger als 60 Minuten überfällig“ zählt extra | Überfällige ansehen: Läuft der Wählbetrieb? Ist die Kampagne pausiert? |
+| Rückrufe geplant | Zeitpunkt noch nicht erreicht | – |
+| **Rückruf vereinbart, Lead gesperrt** | Der Kunde erwartet einen Anruf, der Lead hat aber `Wählbar` = aus | **Prüfen.** Wird nicht angerufen ([04](04-leads-rueckrufe-dnc.md)) |
+| Zweittermine | Leads mit vereinbartem Zweittermin | – |
+
+### Prüfliste
+
+![Prüfliste](bilder/05-pruefliste.png)
+
+Gesperrte Leads mit Fehlernotiz. **Hier muss ein Mensch entscheiden.** Ein Klick auf die Firma öffnet den Datensatz in Airtable. Vorgehen: [04 Leads](04-leads-rueckrufe-dnc.md), „Gesperrte Leads prüfen“.
+
+### Angebote, Zahlungen, Nach der Zahlung, Leads nach Status
+
+Zahlen je Status, so wie sie in Airtable stehen. Hinweise wie „laufen in 2 Tagen ab“, „mit abgelaufener Frist noch offen“ oder „mit abweichendem Betrag“ sind Anlass, den Datensatz anzusehen. Über Rückerstattungen entscheidet Denis ([`incident.md`](../runbooks/incident.md)).
+
+### Fehler-Log
+
+![Fehler-Log auf der Übersicht](bilder/06-fehler-log.png)
+
+Offene Einträge, neueste zuerst, mit Stufe, Quelle, Workflow, Meldung und ob ein Alert gesendet wurde. Bedeutung und Vorgehen: [03 Alerts und Tagesbericht](03-alerts-und-tagesbericht.md).
+
+## Seite „Kampagnen“ (noch nicht deployt)
+
+![Seite Kampagnen](bilder/07-kampagnen.png)
+
+Oben eine Tabelle aller Kampagnen, darunter je Kampagne eine Karte. Die Zeile „Ohne Kampagne“ zeigt Leads, Anrufe, Angebote und Zahlungen ohne Kampagne.
+
+**Zustand** heißt: Darf der Dispatcher jetzt Leads dieser Kampagne wählen?
+
+| Zustand | Bedeutung |
+| --- | --- |
+| Läuft | ja |
+| Läuft im Test | nur Leads mit `Testdaten` |
+| Entwurf, Pausiert, Beendet | nein, wegen des Status |
+| Rechtsgrundlage fehlt / Start fehlt | nein, das Feld ist leer |
+| Noch nicht gestartet | nein, Start liegt in der Zukunft. Auch bei Status `Aktiv` |
+| Zeitraum vorbei | nein, Ende ist vorbei. Status bleibt, bis jemand ihn ändert |
+
+Ob die Kampagne einen **gültigen Leitfaden** hat, zeigt die Seite **nicht**; das prüft nur der Dispatcher. Ein „Läuft“ ohne Anrufe kann daran liegen ([05 Fehlerfälle](05-fehlerfaelle.md)).
+
+Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („11 von 40 heute“), Anteil Leitungen, offene Angebote und Zahlungen mit Summen, und die **Aktionen** der Kampagne mit „gilt heute“, „nicht im Zeitraum“ oder „aus“. Anrufe, Angebote und Zahlungen zählen über die ganze Laufzeit. Das Tageslimit zählt alle Anrufe des Tages, auch Testdaten.
+
+## Seite „Leads“ (noch nicht deployt)
+
+![Seite Leads mit geöffneter Historie](bilder/08-leads.png)
+
+- Suche nach Firma, Auswahl nach Status und Kampagne. Höchstens 100 Zeilen; mehr Treffer: Suche eingrenzen.
+- Spalte **Wählen**: „Wählbar an“, „Wählbar aus“ (darunter die Fehlernotiz), „gesperrt (DNC)“ oder „keine wählbare Nummer“.
+- Klick auf die Firma öffnet die **Historie**: Anrufe mit Zeit, Art, Ergebnis, Dauer, Agent, Kampagne; dazu Angebote und Zahlungen. Keine Gesprächsinhalte.
+- Das Pfeilsymbol neben der Firma öffnet den Datensatz in Airtable. Geändert wird dort.
+- Die Historie folgt dem Filter: Steht er auf „Echtdaten“ und der Lead ist ein Test-Lead, kommt „Dieser Lead steht nicht im aktuellen Datenstand oder gehört nicht zum gewählten Filter“.
+
+## Seite „Scraping“ (noch nicht deployt)
+
+![Seite Scraping](bilder/09-scraping.png)
+
+| Bereich | Bedeutung |
+| --- | --- |
+| Läufe diesen Monat, Anzeigen gelesen, Anzeigen gültig, Kosten, Credits | aus der Tabelle `Quell-Läufe`, Kalendermonat. Ein Strich heißt: Der Lauf hat den Wert nicht gespeichert, nicht „0“ |
+| Nach Quelle | dieselben Zahlen je Portal |
+| Regeln und Grenzen | jede Lead-Regel mit Kampagne, Scraping an/aus, Lieferant, Quellen, Alter der Anzeige, Limit je Lauf, Kostendeckeln, Zeitplan. **„Scraping an“ startet nichts von selbst** |
+| Läufe | die neuesten Läufe mit Status (läuft, erfolgreich, fehlgeschlagen, teilweise) und Fehler |
+
+Wie weit eine Regel ihren Monatsdeckel ausgeschöpft hat, lässt sich nicht zeigen. Die Kostendeckel liest heute ohnehin kein Workflow (#233).
+
+## Seite „Fehler und Alerts“ (noch nicht deployt)
+
+![Seite Fehler und Alerts](bilder/10-alerts.png)
+
+| Kachel | Bedeutung |
+| --- | --- |
+| Kritisch, Fehler | offen, lösen einen Alert aus |
+| Warnung, Info oder andere Stufe | offen, ohne Alert |
+| **Alert steht aus** | Fehler oder Kritisch, noch nicht gemeldet. Der Workflow „Alert“ meldet sie beim nächsten Lauf (alle 10 Minuten) |
+| Alert gesendet | offene Einträge, zu denen schon eine Nachricht kam |
+| Erledigt | in den letzten 7 Tagen in Airtable als erledigt markiert |
+
+Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erledigten Einträge. **Erledigt wird ein Eintrag in Airtable** (Tabelle `Fehler-Log`, Häkchen `Erledigt`), nicht hier. Vorgehen: [03 Alerts und Tagesbericht](03-alerts-und-tagesbericht.md).
+
+## Was Voice Control nicht kann
+
+- Kampagnen anlegen, Leitfäden oder Aktionen ändern: im Airtable-Interface.
+- Wählbetrieb einschalten: nur in Airtable.
+- Leads freigeben oder sperren: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Die Karte „Leads in Prüfung“ (#288) zeigt nach dem nächsten Deploy die Leads in der Prüfung, nur als Anzeige; freigegeben wird im Airtable-Interface, Knöpfe in Voice Control sind nicht gebaut.
+- Einen Abruf von Anzeigen starten: nur von Hand in n8n.
+- Laufende Gespräche beenden: im LiveKit-Dashboard ([`kill-switch.md`](../runbooks/kill-switch.md)).
