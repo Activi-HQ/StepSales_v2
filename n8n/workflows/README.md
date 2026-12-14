@@ -1142,7 +1142,7 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 - Drei Einträge von `lead-core` werden nicht übersetzt, weil sie Vorausschau brauchen: „Praxisintegrierte Ausbildung zum …“ (Adjektive davor) und die zwei Werbesätze („Starte deine Ausbildung als …“, „Teilnehmer für berufsbegleitende Ausbildung zum …“).
 - „… möglich“ direkt nach dem Wort schließt nicht aus (wie in `lead-core`).
 
-**Eine bekannte Abweichung in die andere Richtung:** Beginnt ein Titel mit dem Wort und nennt es im selben Titelteil als Anforderung („Ausbildung zum Kaufmann erforderlich“), schließt die Suche die Anzeige aus, `lead-core` würde sie behalten. Annahme von Claude: solche Titel kommen praktisch nicht vor; nicht gemessen.
+**Eine bekannte Abweichung in die andere Richtung:** Beginnt ein Titel mit dem Wort und nennt es im selben Titelteil als Anforderung („Ausbildung zum Kaufmann erforderlich“), schließt die Suche die Anzeige aus, `lead-core` würde sie behalten. Annahme von Claude: solche Titel kommen praktisch nicht vor; nicht gemessen. Graphify hat das zu PR #380 als Befund gemeldet. Entscheidung von Adel im Chat (2026-12-14): bleibt so. Die strengere Fassung (Ausschluss nur, wenn nach dem Wort der Titel endet oder ein Trennzeichen folgt) hätte die Abweichung beseitigt, aber „Ausbildung zum …“ wieder gelesen und bezahlt. Ob Denis das anders sieht, ist offen.
 
 **Tests** (`agent/tests/test_theirstack_core.py`, alle ohne Netz):
 
