@@ -81,7 +81,7 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 
 ### 1.5 Hinweise je Kampagne im Tagesbericht (#223)
 
-**Nur Quelltext, noch nicht in n8n** (README, „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“). Nach der Übernahme zeigt der Tagesbericht (Mo bis Fr, 07:30 Uhr) je laufender Kampagne Zustand, wählbare Leads und die Zahlen des Vortags. Für Kampagnen, die für echte Leads laufen, gibt es fünf Hinweise:
+**Nur Quelltext, noch nicht in n8n** (README, „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“). Nach der Übernahme zeigt der Tagesbericht (Mo bis Fr, 07:30 Uhr) je laufender Kampagne Zustand, wählbare Leads und die Zahlen des Vortags. Für Kampagnen, die für echte Leads laufen, gibt es sechs Hinweise (der sechste seit #224):
 
 | Hinweis | Bedeutung | Was tun |
 | --- | --- | --- |
@@ -90,6 +90,7 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 | Kampagne ohne wählbare Leads | Die Kampagne läuft, aber kein echter Lead ist wählbar | Leads nachladen oder die Kampagne pausieren |
 | Leitfaden fehlt | Die Kampagne läuft, aber es gibt keinen gültigen Leitfaden im Status `Aktiv`, oder ein Teil der wählbaren Leads hat keinen. Diese Leads wählt der Dispatcher nicht (Abschnitt 1.1) | Leitfaden nach Abschnitt 3.8 prüfen: Status, Pflichtfelder, Format von `Einwände`, `Version` |
 | Kampagne ungültig | Die Kampagne hat den Status `Aktiv`, aber eine Pflichtangabe fehlt oder ist ungültig: `Kampagnen-ID`, `Kampagne`, `Produkt` oder `Ziel` (Abschnitt 1.1, `campaignOk`). Der Dispatcher wählt keinen ihrer Leads. Im Bericht steht „läuft nicht (Angaben der Kampagne ungültig)“ | Die Angabe korrigieren, die die Meldung nennt: `Kampagnen-ID` aus Großbuchstaben, Ziffern und Unterstrich (3 bis 40 Zeichen), `Kampagne` höchstens 120 Zeichen, `Produkt` vorhanden und höchstens 600 Zeichen, `Ziel` höchstens 600 Zeichen |
+| Aktiv ohne Testlauf (#224) | Die Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (gleiche Kampagne, gleicher Einsatz, gleiche Version). Stufe `warn` | Den Leitfaden nach Abschnitt 3.2 testen. Bis dahin entscheidet Denis, ob die Kampagne pausiert wird. Regeln: [`docs/kampagnen/STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md) |
 
 - Jeder Hinweis steht einmal im `Fehler-Log` und jeden Werktag im Bericht, solange er gilt. „Leitfaden fehlt“ und „Kampagne ungültig“ haben die Stufe `error` und kommen deshalb zusätzlich einmal über „Alert“. Die Stufen und die 7 Tage sind ein Vorschlag (README, „Offen“).
 - Ist der Anlass behoben, im `Fehler-Log` `Erledigt` setzen. Der Eintrag verschwindet nicht von selbst. Tritt derselbe Zustand später wieder auf und der alte Eintrag ist noch offen, kommt **kein** neuer Eintrag.
@@ -171,7 +172,7 @@ Voraussetzungen, alle aus dem Quelltext:
 5. Dispatcher in n8n veröffentlicht, Agent mit Kampagnen-Code und Telefonie deployt. Beides gehört zu #281 und #180 und braucht je ein eigenes „bestätige“.
 6. `Config.dial_enabled` = `true` nur für die Dauer des Tests ([`kill-switch.md`](kill-switch.md), „Wieder freigeben“).
 
-Danach die Szenarien nach [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md) fahren. Bewertet wird nur am Transkript ([ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md)).
+Danach die Szenarien nach [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md) fahren: die Kampagnen-Szenarien KA01 bis KA08 und die Basis-Szenarien ([`SCENARIOS.md`](../testing/SCENARIOS.md), Pflichttests in [`STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 3). Bewertet wird nur am Transkript ([ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md)).
 
 **Daran erkennt man es:** In `Anrufe` steht eine neue Zeile mit `Kampagne`, `Strategie` = `<Kampagnen-ID>/<Einsatz>` und `Prompt-Version` = Version des Leitfadens (`dispatcher.ts` Z. 623–626). Im Agent-Log steht `call campaign` mit der `campaign_id` ([`deploy.md`](deploy.md), „Kontrolle danach“).
 **Danach:** `dial_enabled` wieder auf `false`.
@@ -182,7 +183,7 @@ Danach die Szenarien nach [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RUL
 
 Vorher prüfen:
 
-1. Die Tests aus 3.2 sind gelaufen und in [`docs/testing/CHANGELOG.md`](../testing/CHANGELOG.md) eingetragen.
+1. Die Tests aus 3.2 sind gelaufen und in [`docs/testing/CHANGELOG.md`](../testing/CHANGELOG.md) eingetragen. Welche Szenarien Pflicht sind und was sonst vor „Aktiv“ erledigt sein muss: [`docs/kampagnen/STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitte 3 und 4 (#224). Fehlt der Testanruf, meldet es der Tagesbericht als „Aktiv ohne Testlauf“ (Abschnitt 1.5); verhindert wird der Wechsel nicht.
 2. Mindestens ein Leitfaden der Kampagne hat `Status` = `Aktiv`. Ein Leitfaden im Status `Test` zählt für echte Leads nicht.
 3. `Start`, `Rechtsgrundlage`, `Produkt`, `Kampagnen-ID` sind gesetzt. Fehlt die Rechtsgrundlage, wird nicht gewählt.
 4. Die Leads haben die Kampagne. Die Zuordnung macht „Leads aus Firmen“. Der Lauf ist manuell und braucht ein eigenes „bestätige“ (README, „Kampagne am Lead“). Hinweis zur Lücke bei Kampagne 1: `schema.md`, „Startdatensätze“.

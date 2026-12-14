@@ -135,6 +135,23 @@ Noch **nicht** in n8n übernommen. „Tagesbericht“ ist in n8n aktiv; die Übe
 | Tagesbericht `V3McugqZJLzPvk3I` | `src/tagesbericht.ts` | geändert | Quelltext von `main` `266ec7b` (letzter Commit an der Datei vor #223, 2026-12-03) nach n8n übernehmen. Laut Abgleich vom 2026-12-10 (Tabelle „Stand in n8n: Abgleich mit dem Quelltext“ unten) ist das in n8n die Version `b53777f2-59fc-4ec4-9387-c7313c507c8e`; ob n8n sie nach der Übernahme noch aufbewahrt, ist nicht sicher („Nachtrag 2026-12-06“ unten), deshalb zählt der Quelltext |
 | Alert `0ClyhKXnoYzqQi3D` | `src/alert.ts` | unverändert, letzter Commit an der Datei `6a04bf3` (2026-12-02) | entfällt |
 
+### Quelltext weiter als n8n: Hinweis „Aktiv ohne Testlauf“ (#224)
+
+Noch **nicht** in n8n übernommen; die Übernahme braucht ein „bestätige“ von Denis oder Adel und geht zusammen mit dem Stand aus #223 und #233. „Tagesbericht“ (`src/tagesbericht.ts`) bekommt einen Lese-Node und einen sechsten Hinweis je Kampagne. Regeln dazu: [`docs/kampagnen/STATUS-REGELN.md`](../../docs/kampagnen/STATUS-REGELN.md).
+
+| Node | Was |
+| --- | --- |
+| Find test calls | neu, nach „Find placeholder packages“: `Anrufe` mit `Testdaten`, `Kampagne` und `Prompt-Version`; Felder `Kampagne`, `Strategie`, `Prompt-Version`, `Ergebnis`, `Testdaten`. Nur lesend, `executeOnce`, `alwaysOutputData`, ein Fehler hält den Bericht nicht auf |
+| Build report | neuer Hinweis „Aktiv ohne Testlauf“, Stufe `warn` (Vorschlag) |
+
+- **Auslöser:** Eine Kampagne läuft für echte Leads und ist gültig. Zu einem Leitfaden, den echte Leads heute bekämen (je `Einsatz` die höchste aktive Version, `pickGuide`), gibt es keinen Anruf mit `Testdaten`, derselben Kampagne, demselben Einsatz und derselben Version, der ein Gespräch war. Der Dispatcher schreibt beides am Anruf fest („Build dispatch“: `Strategie` = `<Kampagnen-ID>/<Einsatz>`, `Prompt-Version`).
+- **Im Fehler-Log** einmal je Kampagne und Leitfaden (`Kurztext`: `Aktiv ohne Testlauf · <Kampagnen-ID> · <Einsatz> <Version>`, ungekürzt); im Bericht je Leitfaden eine Zeile, jeden Werktag, solange es gilt. Nicht über „Alert“.
+- **Ruhig bei Fehlern:** Sind die Testanrufe oder die Leitfäden nicht lesbar, entsteht kein Hinweis. In der Fassung in n8n vor der Übernahme gibt es den Node nicht; der Bericht bleibt dort, wie er ist.
+- **Grenzen:** Der Hinweis weiß nicht, ob der Testlauf bestanden ist (das bewertet der Coach am Transkript). Er zählt nur ausgehende Testanrufe: „Inbound“ schreibt keine Version an den Anruf. Web-Test und Sprach-Simulation sieht er nicht.
+- **Folgen nach der Übernahme:** je Lauf eine Airtable-Anfrage mehr (22 im Monat) und je 100 Testanrufe über die ersten 100 hinaus eine weitere: Der Node liest alle Testanrufe mit Kampagne, ohne Zeitraum. Eingetragen in `agent/tests/airtable_calls.py` (`pt`); die Monatsrechnung nimmt eine Seite an. Kein neues Feld, kein neuer `Config`-Schlüssel.
+- **Offen (Denis):** Stufe `warn` oder `error`; ob ein Testanruf je Leitfaden reicht oder Airtable das Ergebnis des Testlaufs festhalten soll; ob `Aktiv` ohne Testlauf technisch gesperrt wird (`STATUS-REGELN.md`, Abschnitt 6).
+- Tests: `agent/tests/test_n8n_tagesbericht_testlauf.py`.
+
 ### Quelltext weiter als n8n: Kosten und Budget (#233)
 
 Noch **nicht** in n8n übernommen; die Übernahme braucht ein „bestätige“ von Denis und geht zusammen mit dem Stand aus #223. Neue Nodes in „Tagesbericht“ (`src/tagesbericht.ts`), alle nur lesend, `executeOnce`, `alwaysOutputData`, Fehler halten den Bericht nicht auf:
