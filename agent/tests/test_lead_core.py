@@ -1667,7 +1667,7 @@ def test_ambiguous_match_keeps_the_other_review_reasons() -> None:
     "name", ["TEST Samtgemeinde Musterheide", "TEST Abwasser-Zweckverband Muster"]
 )
 def test_existing_lead_of_a_public_employer_is_blocked_on_the_next_run(name: str) -> None:
-    # #387: ein bestehender Lead einer solchen Firma wird beim nächsten Lauf gesperrt, nicht gelöscht.
+    # #387: bestehender Lead einer solchen Firma wird beim nächsten Lauf gesperrt, nicht gelöscht.
     lead = {
         "id": "recL1",
         "Firma (Datensatz)": ["recF1"],
