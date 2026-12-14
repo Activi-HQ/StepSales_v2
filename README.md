@@ -29,17 +29,17 @@ Deutschsprachige KI-Telesales-Agents für **StepSales** (eine Marke der Step2Job
 | `CHANGELOG.md` | Änderungen je Ticket |
 | `.env.example` | Benötigte Umgebungsvariablen (ohne Werte) |
 
-## Status (Stand 2026-12-10)
+## Status (Stand 2026-12-14)
 
-Die Tabelle gibt wieder, was die genannten Dateien sagen. In den Systemen selbst wurde dafür nicht nachgesehen.
+Die Spalte „Quelle“ sagt, woher die Zeile stammt. „Gelesen“ heißt: am 2026-12-14 zwischen 14:40 und 14:50 Uhr (Europe/Sarajevo) im System selbst nachgesehen, nur lesend. Alles andere gibt wieder, was die genannte Datei sagt.
 
 | Teil | Stand | Quelle |
 | --- | --- | --- |
-| Quelltext | Der Kampagnen-Aufbau liegt auf `main`: Agent, Dispatcher, Zuordnung der Leads, Aktionen, Inbound, Lead-Regeln | [`docs/PLAN.md`](docs/PLAN.md) |
-| LiveKit Cloud | Zwei Agents im Web-Test-Modus, ohne Telefonie. Zuletzt eingetragener Deploy: 2026-12-07, ohne den Kampagnen-Teil | [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) |
-| n8n | Aktiv sind „Alert“, „Tagesbericht“ und „Inbound“; „Fehler-Stopp“ ist veröffentlicht. Der Dispatcher ist nicht veröffentlicht. Vom Kampagnen-Aufbau ist nur „Leads aus Firmen“ übernommen (inaktiv); Dispatcher, Agent-Tools, Inbound und die Mail-Workflows stehen aus (#281) | [`n8n/workflows/README.md`](n8n/workflows/README.md) |
-| Airtable | Tabellen für Kampagnen angelegt; zwei Kampagnen im Status „Entwurf“. Grundbestand über TheirStack geladen (260 Anzeigen, 117 neue Leads, keiner wählbar) | [`airtable/schema.md`](airtable/schema.md), [`n8n/workflows/README.md`](n8n/workflows/README.md) |
-| Dashboard | Läuft seit 2026-12-01 auf `vc.activi.io`. Die Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) liegen im Quelltext und sind nicht deployt | [`docs/runbooks/dashboard.md`](docs/runbooks/dashboard.md) |
+| Quelltext | Der Kampagnen-Aufbau liegt auf `main`: Agent, Dispatcher, Zuordnung der Leads, Aktionen, Inbound, Lead-Regeln. Dazu das Hormon-Modul (#360), standardmäßig aus | [`docs/PLAN.md`](docs/PLAN.md) |
+| LiveKit Cloud | Zwei Agents im Web-Test-Modus, ohne Telefonie. Zuletzt eingetragener Deploy: 2026-12-07, ohne den Kampagnen-Teil. In LiveKit nicht gelesen | [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) |
+| n8n | 17 Workflows „StepSales – …“, davon aktiv: „Alert“, „Tagesbericht“, „Inbound“ und „Fehler-Stopp“; alle anderen inaktiv, auch der Dispatcher (gelesen: Liste der Workflows). Vom Kampagnen-Aufbau übernommen: „Leads aus Firmen“ und der Dispatcher (#212, beide inaktiv) und der „Tagesbericht“ je Kampagne (veröffentlicht am 2026-12-14). Nicht übernommen: Aktionen in „Agent-Tools“ (#213), Kampagne im „Inbound“ (#214), Vorlagen und Follow-ups je Kampagne (#231). Das Veröffentlichen des Dispatchers gehört zu #281 | [`n8n/workflows/README.md`](n8n/workflows/README.md) |
+| Airtable | Tabellen für Kampagnen angelegt. Zwei Kampagnen, beide im Status „Entwurf“; `Leitfäden` und `Aktionen` sind leer (gelesen). Grundbestand über TheirStack am 2026-12-10 geladen (260 Anzeigen, 117 neue Leads, keiner wählbar) | [`airtable/schema.md`](airtable/schema.md), [`n8n/workflows/README.md`](n8n/workflows/README.md) |
+| Dashboard | Läuft seit 2026-12-01 auf `vc.activi.io`. Zuletzt eingetragener Deploy: 2026-12-10, mit vier Schaltern. Die Seiten Kampagnen, Leads, Scraping, Fehler und Alerts, Berufsgruppen (#222, #284) und der fünfte Schalter (Hormon-Modul, #360) liegen im Quelltext und sind laut Runbook nicht deployt. In Cloudflare nicht gelesen | [`docs/runbooks/dashboard.md`](docs/runbooks/dashboard.md) |
 | Telefonie | Kein echter Anruf möglich: Der SIP-Trunk fehlt (#18) | [`docs/PLAN.md`](docs/PLAN.md) |
 
 Secrets gehören nie ins Repo. Wo sie liegen, steht in [`SECURITY.md`](SECURITY.md).
