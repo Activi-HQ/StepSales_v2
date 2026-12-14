@@ -80,7 +80,7 @@ n8n veröffentlicht einen Workflow nur, wenn alle aufgerufenen Sub-Workflows ver
 | **Ausgaben** | `Leads`: `Reserviert bis`, `Reservierung`, `Versuche`, `Letzter Versuch`, vorläufiger `Nächster Versuch`, beim ersten Wählen `Agent`. `Anrufe`: neuer Datensatz mit `Call-ID`, `Kampagne`, `Strategie`, `Prompt-Version`. LiveKit: `CreateDispatch` mit den Metadaten aus [`dispatch-metadata.md`](../contracts/dispatch-metadata.md) |
 | **Fehlerfall** | Darf nicht gewählt werden (Kill-Switch, Anrufzeit, Sperrtag), endet der Lauf im Node „Gate“ ohne Fehler. Fehlt `livekit_api_key`, fehlt bei einem Zweittermin der Gesprächsstand oder fehlt die Kampagne, wirft der Lauf einen Fehler. Schlägt der Dispatch fehl, wird der Lead gesperrt (`Wählbar` aus, `Fehlernotiz`) und der Lauf wirft absichtlich einen Fehler. Jeder dieser Fehler löst den Fehler-Stopp aus, wenn er als Error-Workflow verknüpft ist |
 | **Config** | `dial_enabled`, `test_mode`, `anzeigenummer`, `timezone`, `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_attempts`, `max_parallel_calls`, `max_parallel_hard_limit`, `max_call_seconds`, `retry_hours`, `retry_slots`, `ab_split_gptlive_percent`, `livekit_api_key`, `livekit_http_url`, `hormones_enabled` (nur weitergereicht, #360) |
-| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales LiveKit (Dispatcher)“ (JWT) |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales LiveKit“ (JWT) |
 
 Der Ablauf in sechs Schritten:
 
@@ -157,7 +157,7 @@ Der Code, der die Kampagne auswählt, ist eine wörtliche Kopie aus `dispatcher.
 | **Ausgaben** | Nach 15 Sekunden Wartezeit: Trägt der Lead noch genau diese Reservierung und hat der Anruf kein Ergebnis, dann Anruf auf `failed`, Lead: `Reserviert bis` leer, `Wählbar` aus, `Fehlernotiz`. Danach Start des Dispatchers. Mit Ergebnis: nichts |
 | **Fehlerfall** | Falsche oder fehlende Signatur, falsche Prüfsumme, anderes Ereignis: nichts geschieht. Direkt vor dem Schreiben werden Anruf und Lead noch einmal gelesen, damit ein spät angekommenes Ergebnis nicht überschrieben wird. Abschalten heißt: Workflow deaktivieren; dann gilt wieder der Ergebnisabgleich |
 | **Config** | keine |
-| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales LiveKit (Dispatcher)“ (prüft die Signatur) |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales LiveKit“ (prüft die Signatur) |
 
 ### Fehler-Stopp
 
@@ -211,7 +211,7 @@ Die Vorlagen stehen in der Tabelle `Mail-Vorlagen`; ihre Texte sind in [`airtabl
 | **Ausgaben** | (A) Stripe: Kunde, Rechnung, Positionen, Finalisieren, Versand. `Zahlungen` neu (`pending`), Angebot und Lead auf `payment_pending`, `Follow-ups` mit dem Versand. (B) Zahlung, Angebot und Lead auf `paid`, oder `amount_mismatch`. (C) nur Einträge im `Fehler-Log` |
 | **Fehlerfall** | (A) Sperren vor jedem Stripe-Aufruf: Zahlung nicht freigeschaltet, DNC, Testbetrieb ohne Testdaten, Rechnungsanschrift fehlt; jeweils `ok: false` mit Code. Scheitert der Versand, bleibt die Rechnung offen, der Follow-up steht auf `failed`, ein Eintrag geht ins `Fehler-Log`, Antwort `invoice_send_failed`. (B) Unbekanntes Ereignis: 400. Anderer Typ als `invoice.paid`: 200 „ignored“. Betrag oder Modus passt nicht: nicht gebucht, Eintrag im `Fehler-Log`. Die Antwort kommt erst nach dem Schreiben, damit Stripe bei einem Fehler erneut sendet. (C) bucht nie |
 | **Config** | `payment_enabled`, `stripe_tax_rate_id`, `zahlungsziel_tage`, `rechnung_fusszeile`, `rechnung_position`, `test_mode`, `timezone` |
-| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Stripe“ |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Stripe Test“ |
 
 Die Echtheit des Webhooks prüft der Workflow, indem er das Ereignis mit dem eigenen Schlüssel bei Stripe abfragt. Ein Webhook-Secret gibt es nicht. Alles Weitere: [`zahlung.md`](../contracts/zahlung.md), Testablauf in [`stripe-test.md`](../runbooks/stripe-test.md).
 
