@@ -1661,3 +1661,31 @@ def test_ambiguous_match_keeps_the_other_review_reasons() -> None:
     assert reasons[0] == "multiple_existing_leads"
     assert reasons[1:] == ["company_match_needs_review"]
     assert r["create"][0]["Rechtsgrundlage"] is None
+
+
+@pytest.mark.parametrize(
+    "name", ["TEST Samtgemeinde Musterheide", "TEST Abwasser-Zweckverband Muster"]
+)
+def test_existing_lead_of_a_public_employer_is_blocked_on_the_next_run(name: str) -> None:
+    # #387: ein bestehender Lead einer solchen Firma wird beim nächsten Lauf gesperrt, nicht gelöscht.
+    lead = {
+        "id": "recL1",
+        "Firma (Datensatz)": ["recF1"],
+        "Status": "new",
+        "Telefon": "+49300000001",
+        "Anzeigen-Titel": "Buchhalter (m/w/d)",
+    }
+    r = _build([_firma(Name=name)], [_ad("recA1", "Buchhalter (m/w/d)")], [lead])
+    assert not r["create"]
+    upd = r["update"][0]
+    assert upd["id"] == "recL1"
+    assert upd["Eligibility Status"] == "blocked"
+    assert "excluded_oeffentlich" in upd["Eligibility Gründe"]
+
+
+def test_new_public_employer_gets_no_lead() -> None:
+    r = _build(
+        [_firma(Name="TEST Samtgemeinde Musterheide")], [_ad("recA1", "Buchhalter (m/w/d)")], []
+    )
+    assert not r["create"] and not r["update"]
+    assert "excluded_oeffentlich" in r["skipped"][0]["reasons"]
