@@ -425,7 +425,7 @@ function ruleParams(rule) {
 const EXCLUSION_PATTERNS = [
   ['rechtsnah', /(rechtsanw|anwaltskanzlei|\\bkanzlei\\b|notar|steuerberat|wirtschaftspr(?:ue|ü)f|\\bpartg(?:mbb)?\\b|\\bpartnerschaftsgesellschaft\\b)/i],
   ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\\bbank\\b|\\bbank ag\\b|versicherungs?(?:gesellschaft|ag\\b)|\\bversicherung ag\\b|\\bkgaa\\b)/i],
-  ['oeffentlich', /(^|\\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)|samtgemeinde|zweckverband/i],
+  ['oeffentlich', /(^|\\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)|(^|[\\s-])(samtgemeinde|zweckverband)/i],
   ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmer(?:ue|ü)berlassung|personal ?leasing|\\bstaffing\\b|recruiting gmbh)/i],
 ];
 

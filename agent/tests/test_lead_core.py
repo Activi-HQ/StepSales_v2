@@ -295,6 +295,9 @@ def test_score_weights() -> None:
         # #320 decision 2026-12-14: no general hyphen rule
         ("TEST Muster-Stadtwerke Service GmbH", []),
         ("TEST Samtweberei Muster GmbH", []),
+        # Graphify an PR #388: nur am Wortanfang oder nach einem Bindestrich
+        ("TEST Gesamtgemeinde Services GmbH", []),
+        ("TEST Zweckverbandstechnik GmbH", ["oeffentlich"]),
         ("TEST Personaldienstleistungen GmbH", ["personaldienstleister"]),
         ("TEST Zeitarbeit Nord GmbH", ["personaldienstleister"]),
         ("TEST Muster Maschinenbau GmbH", []),
