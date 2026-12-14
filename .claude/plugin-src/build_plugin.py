@@ -17,6 +17,7 @@ Aufruf: python .claude/plugin-src/build_plugin.py [Zielordner]   (Standard: ./di
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -98,7 +99,26 @@ def version_key(version: str) -> tuple[int, ...]:
 
 
 def write_tree(target: Path = TREE, stand_path: Path = STAND) -> Path:
-    """Schreibt das Paket als Ordner (für den Marketplace) und den Fingerabdruck."""
+    """Schreibt das Paket als Ordner (für den Marketplace) und den Fingerabdruck.
+
+    Nur ein Lauf zur Zeit (Sperrdatei neben dem Ziel). Ordner und Fingerabdruck werden zusammen
+    getauscht: Scheitert ein Schritt, bleiben der bisherige Ordner und der bisherige
+    Fingerabdruck stehen (Hinweise Graphify, PR #414).
+    """
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = target.parent / f".{target.name}.lock"
+    with open(lock_path, "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"Ein anderer Lauf schreibt gerade {target} (#413).") from None
+        try:
+            return _write_tree_locked(target, stand_path)
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _write_tree_locked(target: Path, stand_path: Path) -> Path:
     files = package_files()
     version = json.loads(files[".claude-plugin/plugin.json"])["version"]
     digest = content_sha256(files)
@@ -113,44 +133,42 @@ def write_tree(target: Path = TREE, stand_path: Path = STAND) -> Path:
                 f"Plugin geändert, Version {version} nicht höher als {old['version']}: zuerst die "
                 f"Version in {SRC / 'plugin.json'} erhöhen (#413)."
             )
-    # Erst vollständig daneben schreiben, dann tauschen: Bricht das Schreiben oder der Tausch
-    # ab, bleibt der bisherige Ordner erhalten. Eigene Zwischenordner je Lauf, damit sich zwei
-    # Läufe nicht stören (Hinweise Graphify, PR #414).
-    target.parent.mkdir(parents=True, exist_ok=True)
+    stand_text = json.dumps({"version": version, "content_sha256": digest}, indent=2) + "\n"
     staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.neu-", dir=target.parent))
+    fd, stand_tmp = tempfile.mkstemp(prefix=f".{stand_path.name}.", dir=stand_path.parent)
+    old_tree = target.with_name(f".{target.name}.alt-{os.getpid()}")
+    moved = installed = False
     try:
+        # 1. Alles Neue vollständig daneben schreiben.
         for name, data in files.items():
             path = staging / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        old_tree = Path(tempfile.mkdtemp(prefix=f".{target.name}.alt-", dir=target.parent))
-        old_tree.rmdir()
-        moved = False
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(stand_text)
+        fd = -1
+        # 2. Tauschen: alter Ordner zur Seite, neuer an seinen Platz, dann der Fingerabdruck.
         if target.exists():
             target.rename(old_tree)
             moved = True
-        try:
-            staging.rename(target)
-        except BaseException:
-            if moved:
-                old_tree.rename(target)
-            raise
-        if moved:
-            shutil.rmtree(old_tree, ignore_errors=True)
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
-    # Fingerabdruck daneben schreiben und dann ersetzen: nie eine halbe Datei.
-    stand = {"version": version, "content_sha256": digest}
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{stand_path.name}.", dir=stand_path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps(stand, indent=2) + "\n")
-        os.replace(tmp_name, stand_path)
+        staging.rename(target)
+        installed = True
+        os.replace(stand_tmp, stand_path)
     except BaseException:
-        Path(tmp_name).unlink(missing_ok=True)
+        # 3. Zurück: neuer Ordner weg, alter Ordner zurück; stand.json ist unverändert.
+        if installed:
+            shutil.rmtree(target, ignore_errors=True)
+        if moved:
+            old_tree.rename(target)
         raise
+    finally:
+        if fd != -1:
+            os.close(fd)
+        Path(stand_tmp).unlink(missing_ok=True)
+        shutil.rmtree(staging, ignore_errors=True)
+    if moved:
+        shutil.rmtree(old_tree, ignore_errors=True)
     return target
-
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--repo"]:

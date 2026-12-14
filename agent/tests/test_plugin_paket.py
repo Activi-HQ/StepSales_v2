@@ -278,7 +278,7 @@ def test_failed_rebuild_keeps_previous_tree(
         builder.write_tree(target, stand)
     monkeypatch.undo()
     assert tree_files(target) == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["stand.json", "tree"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".tree.lock", "stand.json", "tree"]
 
 
 def test_failed_swap_restores_previous_tree(
@@ -302,7 +302,7 @@ def test_failed_swap_restores_previous_tree(
         builder.write_tree(target, stand)
     monkeypatch.undo()
     assert tree_files(target) == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["stand.json", "tree"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".tree.lock", "stand.json", "tree"]
 
 
 def test_failed_stand_write_keeps_previous_stand(
@@ -312,7 +312,12 @@ def test_failed_stand_write_keeps_previous_stand(
     builder = load_builder()
     stand = tmp_path / "stand.json"
     builder.write_tree(tmp_path / "tree", stand)
+    # Alter Stand mit erkennbarem Ordner und niedrigerer Version, damit der Lauf bis zum
+    # Tausch kommt und ein Zurücktauschen nachweisbar ist.
+    (tmp_path / "tree" / "marker.txt").write_text("alt")
+    stand.write_text(json.dumps({"version": "0.0.0", "content_sha256": "0" * 64}))
     before = stand.read_text()
+    tree_before = tree_files(tmp_path / "tree")
 
     def failing_replace(src: str, dst: str) -> None:
         raise OSError("Platte voll")
@@ -322,4 +327,21 @@ def test_failed_stand_write_keeps_previous_stand(
         builder.write_tree(tmp_path / "tree", stand)
     monkeypatch.undo()
     assert stand.read_text() == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["stand.json", "tree"]
+    assert tree_files(tmp_path / "tree") == tree_before
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".tree.lock", "stand.json", "tree"]
+
+
+def test_second_run_is_refused_while_first_holds_lock(tmp_path: Path) -> None:
+    """Zwei Läufe gleichzeitig: der zweite bricht ab, statt Ordner zu tauschen (Graphify, #414)."""
+    import fcntl
+
+    builder = load_builder()
+    stand = tmp_path / "stand.json"
+    target = tmp_path / "tree"
+    builder.write_tree(target, stand)
+    before = tree_files(target)
+    with open(tmp_path / ".tree.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        with pytest.raises(SystemExit, match="anderer Lauf"):
+            builder.write_tree(target, stand)
+    assert tree_files(target) == before
