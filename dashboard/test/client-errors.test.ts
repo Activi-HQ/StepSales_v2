@@ -342,3 +342,87 @@ test('Berufsgruppen ohne Bericht und ohne Vorschläge: Leerzustand in Worten', a
   assert.ok(textOf(ui.byId('jobs-history')).includes('Noch kein Vorschlag entschieden.'));
   assert.ok(textOf(ui.byId('jobs-terms')).includes('Liste aus dem Quelltext'));
 });
+
+// ---- Karte „Steuerung“ (#221): Rückmeldung nach einem Klick ----
+
+const sendDialOff = (ui: ReturnType<typeof boot>) => ui.run("sendControl({ action: 'dial_enabled', value: false }, 'Frage')") as Promise<void>;
+const controlMessage = (ui: ReturnType<typeof boot>) => String(ui.run('state.controlMessage'));
+
+test('Steuerung: eine Antwort mit Status 200 ohne JSON gilt nicht als Erfolg', async () => {
+  const ui = boot();
+  await ui.settled();
+  // Zum Beispiel eine Anmeldeseite: Status 200, aber kein JSON des Workers.
+  ui.respondWith((path) => (path === '/api/control' ? new Response('<html>Anmelden</html>', { status: 200, headers: { 'Content-Type': 'text/html' } }) : undefined));
+  await sendDialOff(ui);
+  assert.equal(controlMessage(ui), 'Nicht gespeichert (bad_response).');
+});
+
+test('Steuerung: JSON ohne ok: true gilt nicht als Erfolg, auch nicht als „Keine Änderung“', async () => {
+  const ui = boot();
+  await ui.settled();
+  for (const body of [{}, { changed: true, logged: true }, [], null, 'ok']) {
+    ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, body) : undefined));
+    await sendDialOff(ui);
+    assert.equal(controlMessage(ui), 'Nicht gespeichert (bad_response).', JSON.stringify(body));
+  }
+});
+
+test('Steuerung: die bestätigten Antworten des Workers zeigen wie bisher ihre Meldung', async () => {
+  const ui = boot();
+  await ui.settled();
+  const cases: [number, unknown, string][] = [
+    [200, { ok: true, changed: true, logged: true }, 'Gespeichert und protokolliert.'],
+    [200, { ok: true, changed: true, logged: false }, 'Gespeichert, aber der Eintrag im Fehler-Log fehlt.'],
+    [200, { ok: true, changed: false }, 'Keine Änderung, der Wert war schon so.'],
+    [409, { ok: false, code: 'not_unique' }, 'Nicht gespeichert (not_unique).'],
+    [503, { ok: false, code: 'not_configured' }, 'Nicht gespeichert (not_configured).'],
+  ];
+  for (const [status, body, expected] of cases) {
+    ui.respondWith((path) => (path === '/api/control' ? jsonResponse(status, body) : undefined));
+    await sendDialOff(ui);
+    assert.equal(controlMessage(ui), expected);
+  }
+});
+
+test('Steuerung: aus einer Fehlerantwort geht nur ein kurzer Code in die Meldung, sonst der Status', async () => {
+  const ui = boot();
+  await ui.settled();
+  for (const code of ['<img src=x onerror=alert(1)>', 'Mit Leerzeichen', 42, 'x'.repeat(41)]) {
+    ui.respondWith((path) => (path === '/api/control' ? jsonResponse(502, { ok: false, code }) : undefined));
+    await sendDialOff(ui);
+    assert.equal(controlMessage(ui), 'Nicht gespeichert (502).', String(code));
+  }
+  ui.respondWith((path) => (path === '/api/control' ? new Response('Kein Zugriff.', { status: 403 }) : undefined));
+  await sendDialOff(ui);
+  assert.equal(controlMessage(ui), 'Nicht gespeichert (403).');
+});
+
+test('Steuerung: wirft das Zeichnen der Karte, lädt die Übersicht trotzdem und der Sprachwechsel läuft durch', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot();
+    await ui.settled();
+    // Eine Auswahl, mit der renderControl() wirft (campaigns ist keine Liste).
+    ui.respondWith((path) => (path === '/api/control/options' ? jsonResponse(200, { ok: true, writable: false, lines: 1, hardLimit: 3, campaigns: null, rules: [] }) : undefined));
+    await ui.run('loadControl()');
+    assert.ok(ui.errors.some((args) => args[0] === 'renderControl'), JSON.stringify(ui.errors));
+    ui.errors.length = 0;
+    ui.run("setLang('en', false)");
+    assert.equal(ui.run('document.documentElement.lang'), 'en');
+    assert.ok(ui.errors.some((args) => args[0] === 'renderControl'));
+    assert.equal(ui.byId('calls-today').textContent, '2'); // die Übersicht steht weiter da
+  });
+});
+
+test('Auswahl der Steuerung: lehnt Airtable den Lese-Token ab, heißt der Code auth; sonst airtable_error', async () => {
+  for (const [status, code] of [[401, 'auth'], [403, 'auth'], [500, 'airtable_error'], [422, 'airtable_error']] as const) {
+    resetStateForTests();
+    const fetchImpl = (async () => new Response('{}', { status })) as typeof fetch;
+    const response = await handle(
+      new Request('https://dashboard.example.com/api/control/options', { headers: { 'Cf-Access-Jwt-Assertion': token } }),
+      makeEnv().env,
+      { now: () => START, fetchImpl, keyResolver: keys.resolver, sleep: async () => {} },
+    );
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { ok: false, code });
+  }
+});
