@@ -194,6 +194,8 @@ Die Tests lesen den Quelltext. Ob n8n einen Aufruf ohne Secret wirklich ablehnt,
 
 **Neuer Webhook oder neues Formular:** `test_n8n_webhook_auth.py::test_every_public_entry_is_listed` schlägt fehl, bis der Eingang dort eingetragen ist. Zuerst festlegen, wie er die Echtheit prüft, dann eintragen, einen Test ergänzen und die Tabelle oben nachziehen.
 
+Seit dem 2026-12-14 (#232, drei Hinweise von Graphify zu PR #295) sucht derselbe Test Eingänge auch in JSON-Dateien unter `n8n/workflows/` (ein abgelegter n8n-Export fiele sonst durch). Eine Vorlage unter `templates/` gilt nur als gedeckt, wenn sie denselben Eingang trägt wie die gelistete Datei in `src/` und der Generator aus ihr genau diese Datei erzeugt. Die Nodes, die bei Agent-Tools und Inbound vor dem ersten Airtable-Zugriff prüfen, stehen als feste Liste im Test (`VALIDATION_NODES`): Wer einen davon umbenennt, zieht die Liste nach.
+
 ### Wiederholen
 
 Vor dem ersten echten Anruf und nach jeder Änderung an Zugängen: Regelsatz (`gh api repos/dsactivi-2/StepSales_v2/rulesets`), Liste der n8n-Credentials und der aktiven Workflows, Bindings des Workers, Access-Regel, Konto-Mitglieder bei Cloudflare, dazu die Punkte aus „Was nicht geprüft wurde“.
