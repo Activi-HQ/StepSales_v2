@@ -98,8 +98,8 @@ Dieser Teil nennt Konten, Credentials und Reihenfolge. Er nennt **keine Werte**.
 | „StepSales Tools Secret“ | Header-Auth, Header `X-StepSales-Secret` | Agent-Tools, Inbound |
 | „StepSales Gmail“ | Gmail OAuth2 | Mail senden, Fehler-Stopp, Alert, Tagesbericht |
 | „StepSales Google Calendar“ | Google Calendar OAuth2 | Agent-Tools (Zweittermin) |
-| „StepSales LiveKit (Dispatcher)“ | JWT (HS256) mit dem API-Secret des LiveKit-Projekts | Dispatcher (Token), LiveKit-Ereignisse (Signatur prüfen) |
-| „StepSales Stripe“ | Stripe API | Zahlung |
+| „StepSales LiveKit“ | JWT (HS256) mit dem API-Secret des LiveKit-Projekts | Dispatcher (Token), LiveKit-Ereignisse (Signatur prüfen) |
+| „StepSales Stripe Test“ | Stripe API | Zahlung |
 | „StepSales Alerts (Telegram)“ | Telegram-Bot | Alert, Tagesbericht, Nach Zahlung |
 | „Theirstack“ | Header-Auth | Lead-Quellen (TheirStack) |
 | „Apify account“, „StepSales Apify“ | Apify | Lead-Quellen (Apify), Anzeigentext nachtragen, Lead-Stichprobe |
