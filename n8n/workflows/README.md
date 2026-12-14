@@ -268,6 +268,7 @@ Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Deni
 - `Regel-Version` am Lead endet mit „/ regel <Name>“, wenn eine Regel verwendet wurde.
 - „Lead-Regeln lesen“ liest die zusätzlichen Felder; nur neu erzeugt sind `lead-quellen.ts` und `anzeigentext-nachtragen.ts`.
 - Regeln: `airtable/schema.md`, Abschnitt `Lead-Regeln`.
+- **Nachtrag 2026-12-14 (#216):** Die Frage aus dem Ticket, dass „Anzeige Alter bis Tage“ zwei Dinge steuert, ist seit dem 2026-12-11 entschieden: Mit „Anrufbar Tage nach Abruf“ gilt „Anzeige Alter von/bis Tage“ nur noch für das Alter der Anzeige (Abschnitt „Frist nach dem Abruf je Lead-Regel“). Ohne das Feld bleibt es wie oben. Die Sperrliste bleibt auch mit der weitesten Regel wirksam: Test `test_blocklist_stays_global_with_widest_rule` in `agent/tests/test_lead_rules.py`.
 
 Rückfall: Quelltext von `main` vor #216 nach n8n übernehmen.
 

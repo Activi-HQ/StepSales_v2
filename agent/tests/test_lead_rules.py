@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
-from n8n_code import run_node
+from n8n_code import SRC_DIR, run_node
 from test_lead_campaign import build, camp, rule
-from test_lead_creation import LIB, ad, firma
+from test_lead_creation import LIB, NOW, ad, firma
+
+SPERRLISTE = json.loads((SRC_DIR.parent / "config" / "sperrliste.json").read_text(encoding="utf-8"))
 
 
 def lead_of(
@@ -111,6 +114,45 @@ def test_hard_exclusions_stay_global(name: str) -> None:
     )
     reasons = lead_of([wide], **{"Name": name})["skipped"]
     assert any(x.startswith("excluded_") for x in reasons), reasons
+
+
+@pytest.mark.parametrize(
+    ("group", "term"),
+    [("personaldienstleister", "Randstad"), ("konzern_verbund", "EDEKA")],
+)
+def test_blocklist_stays_global_with_widest_rule(group: str, term: str) -> None:
+    """Die Sperrliste (config/sperrliste.json) gilt auch mit der weitesten Regel.
+    „Leads aus Firmen“ gibt sie als opts.blocklist an buildLeadRows; eine Lead-Regel hat kein Feld,
+    das sie abschaltet."""
+    assert term in SPERRLISTE[group]
+    name = f"TEST {term} Nord GmbH"
+    wide = rule(
+        "recKA",
+        **{
+            "Firmengröße von": 0,
+            "Firmengröße bis": 100000,
+            "Max Anzeigen je Firma": 1000,
+            "Anzeige Alter bis Tage": 1000,
+            "Zusätzliche Ausschlüsse": "",
+        },
+    )
+    # Gegenprobe ohne Sperrliste: Der Name allein löst keinen harten Ausschluss aus.
+    assert lead_of([wide], Name=name)["Kampagne"] == ["recKA"]
+
+    def run(leads: list) -> Any:
+        rows = ([firma(Name=name)], [ad()], leads)
+        args = ", ".join(json.dumps(x, ensure_ascii=False) for x in rows)
+        opts: dict[str, Any] = {"now": NOW, "campaigns": [camp("recKA")], "leadRules": [wide]}
+        opts["blocklist"] = {k: SPERRLISTE[k] for k in ("personaldienstleister", "konzern_verbund")}
+        js_opts = json.dumps(opts, ensure_ascii=False)
+        return run_node(LIB + f"\nreturn buildLeadRows({args}, {js_opts});")
+
+    r = run([])
+    assert not r["create"] and f"excluded_{group}" in r["skipped"][0]["reasons"]
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    upd = run([existing])["update"][0]
+    assert upd["Eligibility Status"] == "blocked"
+    assert f"excluded_{group}" in upd["Eligibility Gründe"].split("\n")
 
 
 def test_dnc_and_sources_stay_global() -> None:
