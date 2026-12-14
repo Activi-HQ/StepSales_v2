@@ -138,7 +138,7 @@ def test_only_imports_and_retention_name_the_fields() -> None:
     naming = set()
     for path in sorted(SRC_DIR.glob("*.ts")):
         text = path.read_text(encoding="utf-8")
-        if any(f"{field}" in text for field in ("TheirStack Datensatz", "Hiring-Team")):
+        if any(field in text for field in ("TheirStack Datensatz", "Hiring-Team")):
             naming.add(path.name)
     assert naming == MAY_NAME_THE_FIELDS
 
