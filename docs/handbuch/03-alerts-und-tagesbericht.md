@@ -9,7 +9,7 @@
 | --- | --- |
 | Telegram-Gruppe „StepSales Telegram“ (Bot @Verena_StepSales_bot) | kommt an |
 | E-Mail an `Config.alarm_email` | **kommt heute nicht an:** In n8n fehlt die Gmail-Anmeldung, der Mail-Zweig scheitert |
-| Voice Control | Fehler-Log auf der Übersicht und (nach dem nächsten Deploy) Seite „Fehler und Alerts“ |
+| Voice Control | Fehler-Log auf der Übersicht und Seite „Fehler und Alerts“ (deployt seit 2026-12-14) |
 
 Quelle: [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Zeilen „Alert“ und „Tagesbericht“ der Übersicht.
 

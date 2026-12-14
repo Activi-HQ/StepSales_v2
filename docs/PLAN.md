@@ -1,6 +1,6 @@
 # StepSales v2 – Bauplan
 
-Stand: 2026-12-14 · Status: **Stufen 0 bis 3 gebaut. Stufe 4: zwei Agents im Web-Test, ohne Telefonie. Stufe 5: Zahlung im Stripe-Testmodus geprüft. Der Kampagnen-Aufbau liegt als Quelltext auf `main`; in n8n sind davon „Leads aus Firmen“ und der Dispatcher (#212, am 2026-12-11) übernommen (beide inaktiv) und der „Tagesbericht“ je Kampagne (#223, veröffentlicht am 2026-12-14), deployt ist nichts (#281). Das Hormon-Modul (#360) liegt als Quelltext auf `main`, standardmäßig aus, nicht deployt (#367).**
+Stand: 2026-12-14 · Status: **Stufen 0 bis 3 gebaut. Stufe 4: zwei Agents im Web-Test, ohne Telefonie. Stufe 5: Zahlung im Stripe-Testmodus geprüft. Der Kampagnen-Aufbau liegt als Quelltext auf `main`; in n8n sind davon „Leads aus Firmen“ und der Dispatcher (#212, am 2026-12-11) übernommen (beide inaktiv) und der „Tagesbericht“ je Kampagne (#223, veröffentlicht am 2026-12-14), auf LiveKit ist davon nichts deployt (#281). Voice Control ist am 2026-12-14 von `main` `28e22bf` deployt, ohne Schreib-Token. Das Hormon-Modul (#360) liegt als Quelltext auf `main`; `Config.hormones_enabled` = `true` seit 2026-12-14, wirkt aber erst mit Agent-Deploy und Übernahme nach n8n (#367).**
 
 Diese Datei trennt drei Zustände: Quelltext auf `main`, in n8n oder Airtable übernommen, auf LiveKit deployt ([`docs/technik/README.md`](technik/README.md), „Drei Zustände“). Aussagen zu n8n, Airtable, LiveKit und Cloudflare stammen aus [`n8n/workflows/README.md`](../n8n/workflows/README.md), [`airtable/schema.md`](../airtable/schema.md) und den [Runbooks](runbooks/README.md). Für die Fassung vom 2026-12-10 wurde in den Systemen nichts gelesen. Für den Nachtrag vom 2026-12-14 sind die Liste der Workflows in n8n und die Tabellen `Kampagnen`, `Leitfäden` und `Aktionen` in Airtable gelesen (nur lesend, 14:40 bis 14:50 Uhr); LiveKit und Cloudflare nicht. Der Stand der Tickets und der PRs ist am 2026-12-14 um 14:44 Uhr (Europe/Sarajevo) bei GitHub gelesen.
 
@@ -256,8 +256,8 @@ Mittlere Spalte: am Repo geprüft (`main` `4ea28dd`). Rechte Spalte: was README,
 | Inbound: Kampagne und Leitfaden nach der Zuordnung (#214) | PR #273 | Nicht übernommen. „Inbound“ ist in n8n aktiv, mit dem Stand davor (README) |
 | Mail-Vorlage und Follow-up-Abstände je Kampagne, Platzhalter der Aktion (#231) | PR #296 (`mail-senden.ts`, `follow-up-sequenz.ts`) | Nicht übernommen. Die Felder `Mail-Vorlagen.Kampagne` und `Kampagnen.Follow-up Abstände Tage` sind nur vorgeschlagen und in Airtable nicht angelegt (README, „Mail-Vorlagen und Follow-ups je Kampagne“; [`airtable/schema.md`](../airtable/schema.md)) |
 | Airtable-Interface „Kampagnen-Verwaltung“ (#220) | Runbook (PR #291) | Laut [`runbooks/kampagnen-verwaltung.md`](runbooks/kampagnen-verwaltung.md) am 2026-12-10 angelegt und veröffentlicht |
-| Voice Control: vier Schalter mit Nachfrage und Protokoll (#221) | PR #294 (`dashboard/src/control.ts`) | Laut Kommentar in #221 am 2026-12-10 deployt. Ohne das Secret `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“). In keinem Runbook ist dieser Deploy eingetragen |
-| Voice Control: Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) | PR #300 (`dashboard/src/pages.ts`, `page-routes.ts`); alle Seiten lesen nur | Nicht deployt ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Seiten je Bereich“) |
+| Voice Control: vier Schalter mit Nachfrage und Protokoll (#221) | PR #294 (`dashboard/src/control.ts`) | Deployt (zuletzt 2026-12-14, `main` `28e22bf`, Runbook „Deploy-Verlauf“). Ohne das Secret `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“). PR #401 (Rückmeldung) nicht deployt |
+| Voice Control: Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) | PR #300 (`dashboard/src/pages.ts`, `page-routes.ts`); alle Seiten lesen nur | Deployt am 2026-12-14 ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Deploy-Verlauf“) |
 | Leads in Prüfung (#288) | PR #293 ist offen | – |
 | Aufnahme neuer Kampagnen (#244) | `docs/kampagnen/`, Skill `stepsales-neue-kampagne` (PR #246) | Import nach Airtable: Quelltext auf `main` (#245, PR #322), in n8n nicht angelegt |
 | TheirStack: Adapter, Töpfe, Workflow „Lead-Quellen (TheirStack)“ (#253, #254) | PR #259, #278, #287 | Workflow am 2026-12-10 um 15:20 Uhr in n8n angelegt, inaktiv; Zähllauf um 15:21 Uhr: 4 Credits, nichts geschrieben. Grundbestand (#256) am selben Tag geladen: Schreiblauf um 16:25 Uhr mit 260 Anzeigen, 186 neuen Firmen, Guthaben 264 → 0; „Leads aus Firmen“ um 16:37 Uhr mit 117 neuen Leads, alle `Wählbar` = aus und ohne Kampagne (README, „Grundbestand geladen“) |
@@ -278,14 +278,14 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | Dispatcher (#212), Sicherheitsbefund N3 (#232) | PR #381 | In n8n am 2026-12-14 nur die Prüfung der LiveKit-Adresse im „Gate“ nachgezogen; der Hormon-Schalter fehlt dort weiter (README, „Sicherheitskorrekturen aus PR #381“) |
 | Aktionen im Angebot (#213), Kampagne im Inbound (#214), Mail und Follow-up je Kampagne (#231) | unverändert | Nicht übernommen. Gelesen: „Agent-Tools“, „Inbound“ und „Follow-up-Sequenz“ sind in n8n zuletzt am 2026-12-08 geändert, „Mail senden“ am 2026-12-03, also vor den PRs #271, #273 und #296 |
 | Berichte, Hinweise, Kosten und Budget je Kampagne (#223, #224, #233) | PR #319, #329, #340, #382 | „Tagesbericht“ am 2026-12-14 übernommen und veröffentlicht; erster Lauf nach Zeitplan am 2026-12-15, 07:30 Uhr (README, „Übernahme Tagesbericht“). Kosten und Budget bleiben ohne Zeile, solange die `Config`-Schlüssel `kosten_*` und `budget_*` fehlen. Der Dashboard-Teil von #233 ist nicht deployt |
-| Leads in Prüfung (#288) | PR #293 (gemergt 2026-12-10) | Fünf Felder in Airtable angelegt; drei Automationen als Entwurf, ausgeschaltet ([`airtable/schema.md`](../airtable/schema.md)). Dashboard-Teil nicht deployt |
+| Leads in Prüfung (#288) | PR #293 (gemergt 2026-12-10) | Fünf Felder in Airtable angelegt; drei Automationen als Entwurf, ausgeschaltet ([`airtable/schema.md`](../airtable/schema.md)). Dashboard-Karte deployt am 2026-12-14; Link ins Interface (PR #402) nicht deployt |
 | Löschfrist und TheirStack-Felder (#257) | PR #297, #305, #379 | In n8n am 2026-12-14 auf den Stand von PR #379 gebracht; inaktiv, kein Lauf (README, „Stand in n8n: Löschfrist aus PR #379“) |
 | Suchbegriffe: Vorschlag umsetzen (#205) | PR #309, #326 | Workflow am 2026-12-10 in n8n angelegt, inaktiv; der Vermerk vor dem Schreiben (PR #326) steht nur im Quelltext (README, „Vorschlag umsetzen“) |
 | TheirStack: Start per Webhook und Zeitplan, Kostendeckel (#217); Webhook-Eingang und Import (#258); Filter in der Suche (#325) | PR #350, #349, #380 | Nur Quelltext. „Lead-Quellen (TheirStack)“ steht in n8n auf dem Stand vom 2026-12-10 (gelesen: zuletzt geändert 2026-12-10); „TheirStack-Eingang“ und „TheirStack-Import“ sind in n8n nicht angelegt |
 | `lead-core`: Sperre bei mehreren passenden Leads (#357), öffentliche Arbeitgeber (#387), Ausbildung und Praktikum (#320) | PR #323, #378, #388 | #357 mit „Leads aus Firmen“ übernommen (`lead-core` `2026-12-14.2`); #387 (`2026-12-14.3`) ist nicht übernommen (README, „Samtgemeinde und Zweckverband sind öffentlich“) |
 | Kampagnen-Import (#245) | PR #322 | In n8n nicht angelegt |
-| Voice Control: Seite „Berufsgruppen“ (#284), fünfter Schalter „Hormon-Modul“ (#360) | PR #346, #363 | Nicht deployt ([`runbooks/dashboard.md`](runbooks/dashboard.md)) |
-| Hormon-Modul (#360, [ADR-0033](adr/0033-hormon-modul.md)) | PR #361 (Agent), #362 (Dispatcher, Inbound), #363 (Dashboard) | Nicht deployt, nicht nach n8n übernommen; `Config.hormones_enabled` ist laut [`airtable/schema.md`](../airtable/schema.md) nicht angelegt. Inbetriebnahme: #367 |
+| Voice Control: Seite „Berufsgruppen“ (#284), fünfter Schalter „Hormon-Modul“ (#360) | PR #346, #363 | Deployt am 2026-12-14 ([`runbooks/dashboard.md`](runbooks/dashboard.md)) |
+| Hormon-Modul (#360, [ADR-0033](adr/0033-hormon-modul.md)) | PR #361 (Agent), #362 (Dispatcher, Inbound), #363 (Dashboard) | Agent nicht deployt, nicht nach n8n übernommen; Dashboard-Schalter deployt am 2026-12-14. `Config.hormones_enabled` = `true` seit 2026-12-14 (in Airtable gelesen), wirkt erst nach Agent-Deploy und Übernahme nach n8n. Inbetriebnahme: #367 |
 | Session Tags (#327), Rechnungsanschrift im Prompt (#146) | PR #330, #343; PR #172 (gemergt 2026-12-14) | Nicht deployt; beides wirkt erst mit dem nächsten Agent-Deploy ([`runbooks/deploy.md`](runbooks/deploy.md)) |
 
 ### Tickets
@@ -309,7 +309,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #216 | Claude | Lead-Regeln als Parameter | geschlossen 2026-12-14 | #275, #405. Frische der Daten: entschieden am 2026-12-11, eigenes Feld „Anrufbar Tage nach Abruf“ (#356, #359) |
 | #217 | Claude | Scraping-Steuerung | offen | #350 (TheirStack: Start per Webhook und Zeitplan, Kostendeckel je Regel; nur Quelltext). Der Teil für Apify wird laut Kommentar vom 2026-12-10 nicht gebaut. Offen: Credential, fünf `Config`-Schlüssel, Kostendeckel je Regel, Übernahme nach n8n |
 | #220 | Claude | Airtable-Interface „Kampagnen-Verwaltung“ | offen | #291 |
-| #221 | Claude | Voice Control: vier Schalter | offen | #294. Offen: Schreib-Token. Fünfter Schalter (Hormon-Modul): #363, nicht deployt |
+| #221 | Claude | Voice Control: vier Schalter | offen | #294. Offen: Schreib-Token. Fünfter Schalter (Hormon-Modul): #363, deployt 2026-12-14. #401 nicht deployt |
 | #222 | Claude | Voice Control: Seiten je Bereich | offen | #300, #321. Offen: Deploy; sieben kleine Befunde aus der Prüfung (Kommentar vom 2026-12-10) |
 | #223 | Claude | Berichte und Alerts je Kampagne | offen | #319, #329. „Tagesbericht“ in n8n seit 2026-12-14 (#389) |
 | #226 | Claude | Airtable-API-Verbrauch | offen | #303 (Zählung am Quelltext, Hochrechnung). Offen: gemessener Monatswert |
@@ -320,7 +320,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #230 | Claude | Kampagne 2 (Reposting) | offen, blockiert | – |
 | #231 | Claude | Mail-Vorlagen und Follow-up je Kampagne | offen | #296. Offen: Übernahme nach n8n, zwei Felder in Airtable, sieben Entscheidungen von Denis (Kommentar vom 2026-12-10) |
 | #232 | Claude | Sicherheits- und Zugriffsprüfung | offen | #295, #354, #381 (N1, N3, N5, N6 im Repo), #383 (Runbook Rotation). N3 und N6 in n8n seit 2026-12-14 (#386). Stand der Befunde: [`SECURITY.md`](../SECURITY.md) |
-| #233 | Claude | Kosten je Anruf und Budget-Alerts | offen | #340. Teil im „Tagesbericht“ in n8n seit 2026-12-14; Dashboard nicht deployt; Preise und Budgets in `Config` ohne Wert (Denis) |
+| #233 | Claude | Kosten je Anruf und Budget-Alerts | offen | #340. Teil im „Tagesbericht“ in n8n seit 2026-12-14; Dashboard deployt seit 2026-12-14; Preise und Budgets in `Config` ohne Wert (Denis) |
 | #243 | Claude | Rufnummern getrennt je Projekt | offen | – |
 | #244 | Claude | Kampagnen-Aufnahme und Skill | geschlossen 2026-12-10 | #246 |
 | #245 | Claude | Import aus der Aufnahme-Datei | offen | #322 (nur Quelltext, gemergt 2026-12-10). Offen: Workflow in n8n anlegen (am 2026-12-14 dort nicht vorhanden), Aufrufer in #220/#221, Entscheidungen zu Ablageort und Auslöser (Kommentar vom 2026-12-10) |
@@ -364,7 +364,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #336, #337 | Claude, Denis | Hinweistext im Ergebnisabgleich; archivierte Stichproben-Workflows | geschlossen 2026-12-11 | #348, #355 |
 | #357, #358 | Claude | `lead-core`: Sperre bleibt bei mehreren passenden Leads | geschlossen 2026-12-14 | #378, #384 (in n8n seit 2026-12-14) |
 | #387 | Claude | `lead-core`: Samtgemeinde und Zweckverband als öffentliche Arbeitgeber | geschlossen 2026-12-14 | #388. In n8n nicht übernommen |
-| #360 | Claude | Hormon-Modul für die Agentin (ADR-0033) | offen | #361, #362, #363, #365, #366, #376. Standardmäßig aus, nicht deployt, nicht in n8n |
+| #360 | Claude | Hormon-Modul für die Agentin (ADR-0033) | offen | #361, #362, #363, #365, #366, #376. `Config.hormones_enabled` = `true` seit 2026-12-14; Agent nicht deployt, nicht in n8n; Dashboard-Schalter deployt |
 | #367 | Denis | Hormon-Modul in Betrieb nehmen | offen | #368. Sechs Schritte, je mit eigenem „bestätige“ |
 | #364 | Claude | Voice Control: Rücknahme nach Protokollfehler | offen | PR #377 ist offen (Entwurf, Entscheidung Denis) |
 | #369 | Claude | Epic Gemini 3.8 Live (#370 und #373 Denis; #371, #372, #374) | offen | – |
