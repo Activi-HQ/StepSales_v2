@@ -81,7 +81,7 @@ const pick = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const cfg = $('Einstellungen').first().json;
-const known = {};
+const known = Object.create(null);
 $('Einstellungen').all().forEach((i) => { known[i.json.act_id] = i.json.source; });
 // The Apify node may return one item per run or one item with the list; accept both.
 const runs = [];
@@ -177,7 +177,7 @@ const eintraege = $('Einträge lesen').all();
 // so stop instead of filling only a part. Counted per dataset when n8n tells which dataset an item
 // came from, otherwise over all items.
 const LIMIT = Number(cfg.eintraege_limit) > 0 ? Number(cfg.eintraege_limit) : 1000;
-const jeDatensatz = {};
+const jeDatensatz = Object.create(null);
 let zugeordnet = true;
 eintraege.forEach((item) => {
   const pi = Array.isArray(item.pairedItem) ? item.pairedItem[0] : item.pairedItem;

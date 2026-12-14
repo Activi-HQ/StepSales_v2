@@ -1,0 +1,200 @@
+// Antworten für die Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222, ADR-0029).
+// Nur lesend. Der Grundstand (Raw) und die Pause nach einem Fehler kommen aus index.ts (wie die Übersicht);
+// hier liegen nur die Tabellen, die eine Seite zusätzlich braucht. Sie werden erst gelesen, wenn die Seite offen ist.
+
+import {
+  AirtableError, createClient, isRecordId, loadAlertsExtra, loadCampaignExtra, loadJobGroupsExtra, loadScrapingExtra, resetPacingForTests, TABLES,
+  type Client,
+} from './airtable.ts';
+import { INFLIGHT_WAIT_MS, resetInflightForTests, shareInflight } from './inflight.ts';
+import { buildAlerts, buildCampaigns, buildJobGroups, buildLeadDetail, buildLeads, buildScraping, parseLeadsQuery } from './pages.ts';
+import type { AlertsExtra, CampaignExtra, JobGroupsExtra, PageName, Raw, Scope, ScrapingExtra } from './types.ts';
+
+/** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
+interface SourceError {
+  code: string;
+  status: number;
+}
+const NO_ERROR: SourceError = { code: '', status: 0 };
+
+/** Was index.ts an Einstellungen und Hilfen weitergibt. */
+export interface PageEnv {
+  AIRTABLE_TOKEN: string;
+  AIRTABLE_BASE_ID: string;
+  AIRTABLE_API_URL: string;
+  CACHE_TTL_SECONDS: string;
+}
+export interface PageDeps {
+  now?: () => Date;
+  fetchImpl?: typeof fetch;
+  sleep?: (ms: number) => Promise<void>;
+  /** Nur für Tests: wie lange eine Anfrage höchstens auf den laufenden Abruf einer anderen wartet. */
+  inflightWaitMs?: number;
+}
+/** Was index.ts bereitstellt: derselbe Grundstand und dieselbe Pause nach einem Fehler wie die Übersicht. */
+export interface PageSource {
+  raw: (now: Date) => Promise<{ raw: Raw | null; error: SourceError }>;
+  /** Läuft gerade eine Pause, der Fehler, der sie ausgelöst hat; sonst null. */
+  pausedBy: (nowMs: number) => SourceError | null;
+  /** Nach einem Fehler hier: bis zu diesem Zeitpunkt fragt auch die Übersicht Airtable nicht. */
+  pause: (untilMs: number, error: SourceError) => void;
+}
+
+const PAGES = new Map<string, PageName>([
+  ['/api/campaigns', 'campaigns'], ['/api/leads', 'leads'], ['/api/lead', 'lead'], ['/api/scraping', 'scraping'], ['/api/alerts', 'alerts'],
+  ['/api/jobgroups', 'jobgroups'],
+]);
+
+/** Wie in index.ts: höchstens 3 Anfragen pro Sekunde (der Takt selbst gilt für alle Clients, airtable.ts); nach einem 429 sperrt Airtable die Base 30 Sekunden. */
+const SPACING_MS = 350;
+const BACKOFF_429_MS = 35_000;
+const BACKOFF_ERROR_MS = 15_000;
+
+interface Held<T> {
+  data: T;
+  at: number;
+}
+/** Zugriff auf einen Platz im Zwischenspeicher: lesen (immer den jetzigen Stand) und schreiben. */
+interface Slot<T> {
+  get: () => Held<T> | null;
+  set: (next: Held<T>) => void;
+}
+// Zwischenspeicher je Worker-Instanz, wie der Grundstand: bereits reduzierte Daten, für alle Angemeldeten gleich.
+const held: {
+  campaigns: Held<CampaignExtra> | null; scraping: Held<ScrapingExtra> | null; alerts: Held<AlertsExtra> | null; jobgroups: Held<JobGroupsExtra> | null;
+} = { campaigns: null, scraping: null, alerts: null, jobgroups: null };
+
+export function resetPagesForTests(): void {
+  held.campaigns = null;
+  held.scraping = null;
+  held.alerts = null;
+  held.jobgroups = null;
+  resetInflightForTests();
+  resetPacingForTests();
+}
+
+const log = (level: 'log' | 'error', data: Record<string, unknown>): void => console[level](JSON.stringify(data));
+
+/**
+ * Liefert die Zusatzdaten einer Seite aus dem Zwischenspeicher oder liest neu. Nach einem Fehler gibt es
+ * keinen Wiederholversuch, sondern eine Pause; ein älterer Stand bleibt und wird als veraltet gemeldet.
+ * Liest gerade eine andere Anfrage dieselben Tabellen, wartet diese hier auf deren Ergebnis (inflight.ts).
+ */
+function refresh<T extends { truncated: string[] }>(
+  part: string, slot: Slot<T>, env: PageEnv, now: Date, client: Client, source: PageSource, waitMs: number, load: () => Promise<T>,
+): Promise<{ data: T | null; error: SourceError }> {
+  type Result = { data: T | null; error: SourceError };
+  const ttlMs = Math.max(15, Number(env.CACHE_TTL_SECONDS) || 60) * 1000;
+  const nowMs = now.getTime();
+
+  // Vor dem Lesen und nach jedem Warten: Zwischenspeicher und Pause neu ansehen. Während des Wartens kann
+  // eine andere Anfrage den Stand geliefert oder eine Pause ausgelöst haben.
+  const settled = (): Result | undefined => {
+    const current = slot.get();
+    if (current && nowMs - current.at < ttlMs) return { data: current.data, error: NO_ERROR };
+    const paused = source.pausedBy(nowMs);
+    return paused ? { data: current?.data ?? null, error: paused } : undefined;
+  };
+  // Der Abruf scheitert nie (Fehler werden zu { data, error }): Wartende bekommen dasselbe wie der Auslöser.
+  const job = async (): Promise<Result> => {
+    try {
+      const data = await load();
+      slot.set({ data, at: nowMs });
+      log('log', { message: 'airtable_refresh', part, ok: true, requests: client.requests, truncated: data.truncated });
+      return { data, error: NO_ERROR };
+    } catch (error) {
+      const status = error instanceof AirtableError ? error.status : -1;
+      const failure: SourceError = {
+        code: status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : status === 0 ? 'unreachable' : 'error',
+        status: Math.max(0, status),
+      };
+      source.pause(nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS), failure);
+      log('error', {
+        message: 'airtable_refresh', part, ok: false, status, requests: client.requests,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { data: slot.get()?.data ?? null, error: failure };
+    }
+  };
+  return shareInflight(`page:${part}`, waitMs, job, settled);
+}
+
+const scopeOf = (url: URL): Scope => {
+  const requested = url.searchParams.get('scope');
+  return requested === 'real' || requested === 'test' ? requested : 'all';
+};
+const sourceOf = (error: SourceError, hasData: boolean) => ({ ok: !error.code, stale: !!error.code && hasData, code: error.code, status: error.status });
+
+export interface PageResult {
+  status: number;
+  body: unknown;
+}
+
+/**
+ * Beantwortet /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts und /api/jobgroups; null bei jedem anderen Pfad.
+ * Anmeldung und Methode (nur GET, HEAD) hat index.ts davor geprüft.
+ */
+export async function handlePage(pathname: string, request: Request, env: PageEnv, deps: PageDeps, viewer: string, source: PageSource): Promise<PageResult | null> {
+  const name = PAGES.get(pathname);
+  if (!name) return null;
+  if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) {
+    return { status: 503, body: { source: { ok: false, stale: false, code: 'not_configured', status: 0 }, viewer } };
+  }
+  const url = new URL(request.url);
+  const leadId = url.searchParams.get('id');
+  if (name === 'lead' && !isRecordId(leadId)) return { status: 400, body: { error: 'bad_request' } };
+
+  const now = (deps.now ?? (() => new Date()))();
+  const base = await source.raw(now);
+  const raw = base.raw;
+  const failed = (error: SourceError): PageResult => ({ status: 502, body: { source: sourceOf(error, false), viewer } });
+  if (!raw) return failed(base.error);
+
+  const airtable = {
+    base: `https://airtable.com/${env.AIRTABLE_BASE_ID}`,
+    tables: {
+      leads: TABLES.leads, errors: TABLES.errors, campaigns: TABLES.campaigns, runs: TABLES.runs, rules: TABLES.rules,
+      proposals: TABLES.proposals, reports: TABLES.reports,
+    },
+  };
+  const done = (body: object, error: SourceError): PageResult =>
+    ({ status: 200, body: { ...body, viewer, source: sourceOf(base.error.code ? base.error : error, true), airtable } });
+
+  const scope = scopeOf(url);
+  if (name === 'leads') return done(buildLeads(raw, now, scope, parseLeadsQuery(url.searchParams)), NO_ERROR);
+  // Erst prüfen, dann lesen: für einen Lead, der nicht im Grundstand steht oder nicht zum gewählten Filter
+  // (Echtdaten, Testdaten) gehört, wird Airtable nicht gefragt.
+  if (name === 'lead' && !raw.leads.some((l) => l.id === leadId && (scope === 'all' || l.test === (scope === 'test')))) {
+    return { status: 404, body: { error: 'not_found' } };
+  }
+
+  // Eigener Client für die Zusatztabellen. Den Abstand zu allen anderen Airtable-Anfragen dieser Instanz
+  // (auch zum Grundstand, der in derselben Anfrage gerade erst gelesen worden sein kann) hält der gemeinsame Takt.
+  const client = createClient({
+    token: env.AIRTABLE_TOKEN, baseId: env.AIRTABLE_BASE_ID, apiUrl: env.AIRTABLE_API_URL,
+    spacingMs: SPACING_MS, fetchImpl: deps.fetchImpl, sleep: deps.sleep,
+  });
+  const waitMs = deps.inflightWaitMs ?? INFLIGHT_WAIT_MS;
+  // Meldet der Grundstand einen Fehler, läuft dort schon eine Pause: dann auch hier nichts Neues lesen.
+  const extraOf = async <T extends { truncated: string[] }>(part: string, slot: Slot<T>, load: () => Promise<T>): Promise<{ data: T | null; error: SourceError }> =>
+    (base.error.code ? { data: slot.get()?.data ?? null, error: base.error } : refresh(part, slot, env, now, client, source, waitMs, load));
+
+  if (name === 'scraping') {
+    const extra = await extraOf('scraping', { get: () => held.scraping, set: (next) => { held.scraping = next; } }, () => loadScrapingExtra(client, now));
+    return extra.data ? done(buildScraping(raw, extra.data, now, scope), extra.error) : failed(extra.error);
+  }
+  if (name === 'alerts') {
+    const extra = await extraOf('alerts', { get: () => held.alerts, set: (next) => { held.alerts = next; } }, () => loadAlertsExtra(client, now));
+    return extra.data ? done(buildAlerts(raw, extra.data, now, scope), extra.error) : failed(extra.error);
+  }
+  if (name === 'jobgroups') {
+    const extra = await extraOf('jobgroups', { get: () => held.jobgroups, set: (next) => { held.jobgroups = next; } }, () => loadJobGroupsExtra(client, now));
+    return extra.data ? done(buildJobGroups(raw, extra.data, now, scope), extra.error) : failed(extra.error);
+  }
+  // Seite „Kampagnen“ und Historie eines Leads teilen sich die Anrufe.
+  const extra = await extraOf('campaigns', { get: () => held.campaigns, set: (next) => { held.campaigns = next; } }, () => loadCampaignExtra(client, now));
+  if (!extra.data) return failed(extra.error);
+  if (name === 'campaigns') return done(buildCampaigns(raw, extra.data, now, scope), extra.error);
+  const detail = buildLeadDetail(raw, extra.data, leadId as string, now, scope);
+  return detail ? done(detail, extra.error) : { status: 404, body: { error: 'not_found' } };
+}

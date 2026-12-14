@@ -20,7 +20,10 @@ from livekit.agents import RunContext, function_tool
 from livekit.agents.llm import ToolError
 
 from .call_context import CallContext, LeadInfo, ad_text, ad_url
+from .campaign import Campaign, CampaignError, call_labels, parse_campaign
+from .hormones import HormoneController
 from .n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
+from .prompts import campaign_block, inbound_campaign_lines
 from .sales_agent import UNAVAILABLE_MESSAGE, CallState, SalesAgent
 
 logger = logging.getLogger("stepsales.inbound")
@@ -118,6 +121,34 @@ def inbound_strategy_block(strategy_id: str, dnc: bool) -> str:
     return "\n".join(lines)
 
 
+def inbound_campaign(raw: Any, lead_id: str) -> Campaign | None:
+    """Geprüfte Kampagne eines zugeordneten Inbound-Anrufers oder None (fehlt, ungültig)."""
+    if raw is None:
+        return None
+    try:
+        return parse_campaign(raw)
+    except CampaignError as exc:
+        logger.warning("inbound campaign invalid", extra={"lead_id": lead_id, "error": str(exc)})
+        return None
+
+
+def inbound_campaign_block(c: Campaign | None, lead_id: str) -> str | None:
+    """Kampagnen-Block für einen zugeordneten Inbound-Anrufer (#214).
+
+    n8n schickt die Kampagne nur, wenn sie läuft und einen gültigen Leitfaden hat. Fehlt sie oder
+    ist sie ungültig, bleibt die Agentin im neutralen Inbound-Ablauf (kein Abbruch: der Kunde
+    hat selbst angerufen)."""
+    if c is None:
+        return None
+    strategie, version = call_labels(c)
+    logger.info(
+        "inbound campaign",
+        extra={"lead_id": lead_id, "strategie": strategie, "prompt_version": version},
+    )
+    extra = inbound_campaign_lines(c)
+    return f"{campaign_block(c)}\n{extra}" if extra else campaign_block(c)
+
+
 def _lines(value: Any) -> list[str]:
     if isinstance(value, list):
         return [str(v) for v in value if str(v).strip()][:5]
@@ -138,6 +169,8 @@ def for_model(data: dict[str, Any]) -> dict[str, Any]:
     Prompts erreichen (prompts.lead_block), nie roh als Tool-Ergebnis.
     """
     out = dict(data)
+    # Schalter des Hormon-Moduls (#360) ist Steuerung, kein Gesprächsinhalt
+    out.pop("hormones_enabled", None)
     if isinstance(out.get("matches"), list):
         out["matches"] = [_without_ad(m) for m in out["matches"]]
     if "lead" in out:
@@ -193,13 +226,25 @@ class InboundAgent(SalesAgent):
         state: CallState,
         inbound: InboundState,
         llm: Any = None,
+        hormones: HormoneController | None = None,
     ) -> None:
-        super().__init__(instructions=instructions, tools_client=tools_client, state=state, llm=llm)
+        super().__init__(
+            instructions=instructions,
+            tools_client=tools_client,
+            state=state,
+            llm=llm,
+            hormones=hormones,
+        )
         self._inbound_client = inbound_client
         self._inbound = inbound
 
     def _adopt(
-        self, lead_id: str, status: str | None, dnc: bool, strategy_id: str | None = None
+        self,
+        lead_id: str,
+        status: str | None,
+        dnc: bool,
+        strategy_id: str | None = None,
+        campaign: Any = None,
     ) -> str:
         self._inbound.lead_id = lead_id
         self._inbound.lead_status = status
@@ -207,7 +252,13 @@ class InboundAgent(SalesAgent):
         self._client.set_lead_id(lead_id)
         sid = strategy_id or inbound_strategy_id(status, known=True)
         logger.info("inbound lead linked", extra={"lead_id": lead_id, "strategy_id": sid})
-        return inbound_strategy_block(sid, dnc)
+        block = inbound_strategy_block(sid, dnc)
+        c = None if dnc else inbound_campaign(campaign, lead_id)
+        if c is not None:
+            # Code-Zustand für den Session Tag am Ende (#327); nur die geprüfte ID
+            self._state.campaign_id = c.id
+        extra = inbound_campaign_block(c, lead_id)
+        return f"{block}\n\n{extra}" if extra else block
 
     async def _inbound_call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -258,10 +309,15 @@ class InboundAgent(SalesAgent):
             data = dict(
                 data,
                 strategie=self._adopt(
-                    data["lead_id"], match.get("status"), match.get("dnc") is True
+                    data["lead_id"],
+                    match.get("status"),
+                    match.get("dnc") is True,
+                    campaign=data.get("kampagne"),
                 ),
             )
-        return data
+        # roh nie ans Modell: nur der bereinigte Block in „strategie“; der Schalter des
+        # Hormon-Moduls (#360) gilt nur aus der ersten Suche vor dem Gespräch
+        return {k: v for k, v in data.items() if k not in ("kampagne", "hormones_enabled")}
 
     @function_tool
     async def link_inbound_call(self, context: RunContext, lead_id: str) -> dict[str, Any]:
@@ -280,9 +336,11 @@ class InboundAgent(SalesAgent):
             "link_inbound_call", {"lead_id": lead_id, "caller_number": self._inbound.caller_number}
         )
         lead = data.get("lead") or {}
-        return for_model(
-            dict(data, strategie=self._adopt(lead_id, lead.get("status"), data.get("dnc") is True))
+        strategie = self._adopt(
+            lead_id, lead.get("status"), data.get("dnc") is True, campaign=data.get("kampagne")
         )
+        out = {k: v for k, v in data.items() if k != "kampagne"}
+        return for_model(dict(out, strategie=strategie))
 
     @function_tool
     async def create_inbound_lead(

@@ -1,6 +1,7 @@
 // Oberfläche der StepSales Kommandozentrale. Liest nur /api/me, /api/summary und /api/live.
 // Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
 // Texte stehen in i18n.js; Design und Sprache merkt sich der Browser.
+// Die Seiten Kampagnen, Leads, Scraping, Fehler und Alerts und der Seitenwechsel stehen in pages.js (#222).
 'use strict';
 
 const REFRESH_MS = 60_000;
@@ -16,7 +17,7 @@ const MODE = {
 };
 const LEVEL_BADGE = { critical: ['critical', '✕'], error: ['critical', '!'], warn: ['warning', '!'], info: ['neutral', 'i'] };
 
-const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined };
+const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '' };
 
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -110,9 +111,11 @@ function setLang(lang, remember) {
   setFormats();
   applyStaticTexts();
   if (state.data) render(state.data);
+  if (state.control) renderControl(state.control);
   renderBanners(state.data, state.fetchError);
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
+  if (typeof afterLang === 'function') afterLang(); // fehlt pages.js, läuft die Übersicht ohne die Seiten
 }
 
 // --- Anzeige ---------------------------------------------------------------
@@ -286,6 +289,19 @@ function renderReview(d) {
   ])));
 }
 
+function renderInReview(d) {
+  setText('inreview-count', d.inReview.count ? `(${int.format(d.inReview.count)})` : '');
+  if (!d.inReview.items.length) {
+    fill('inreview', [el('tr', {}, el('td', { colspan: '3', class: 'empty', text: t('inreview.empty') }))]);
+    return;
+  }
+  fill('inreview', d.inReview.items.map((r) => el('tr', {}, [
+    el('td', {}, [leadLink(d, r.id, r.firma), r.test ? el('span', { class: 'tag', text: t('tag.test') }) : null]),
+    el('td', { class: 'wide', text: r.reasons.length ? r.reasons.map((code) => label('inreview.reason', code)).join(' · ') : t('empty') }),
+    el('td', { class: 'nowrap', text: dateTime(r.checkedAt) }),
+  ])));
+}
+
 const kv = (id, rows, emptyText) => fill(id, rows.length
   ? rows.map(([k, v]) => el('tr', {}, [el('td', { text: k }), el('td', { text: v })]))
   : [el('tr', {}, el('td', { class: 'empty', text: emptyText }))]);
@@ -320,7 +336,7 @@ function renderErrors(d) {
     return;
   }
   fill('errors', items.map((e) => {
-    const [kind, icon] = LEVEL_BADGE[e.level] || LEVEL_BADGE.info;
+    const [kind, icon] = Object.hasOwn(LEVEL_BADGE, e.level) ? LEVEL_BADGE[e.level] : LEVEL_BADGE.info;
     const detail = [e.short, e.message].filter(Boolean).join(' – ');
     const ids = [e.leadId && t('log.lead', { id: e.leadId }), e.callId && t('log.call', { id: e.callId })].filter(Boolean).join(' · ');
     return el('tr', {}, [
@@ -343,6 +359,7 @@ function render(d) {
   hbars('outcomes', d.calls.outcomes.map((o) => ({ label: label('outcome', o.key), count: o.count })), t('outcomes.empty'));
   renderQueue(d);
   renderReview(d);
+  renderInReview(d);
   renderMoney(d);
   const totalLeads = d.pipeline.reduce((sum, p) => sum + p.count, 0);
   setText('pipeline-sub', t('pipeline.sub', { n: int.format(totalLeads) }));
@@ -438,7 +455,9 @@ async function loadLive() {
 
 // --- Laden -----------------------------------------------------------------
 
-async function load() {
+async function load(direct) {
+  // Jeder Abruf läuft über die Warteschlange in pages.js; sie ruft für die Übersicht hierher zurück.
+  if (typeof queueLoad === 'function' && direct !== LOAD_NOW) return queueLoad();
   $('content').classList.add('loading');
   const live = loadLive();
   $('refresh').disabled = true;
@@ -473,6 +492,107 @@ async function load() {
   $('refresh').disabled = false;
 }
 
+// --- Steuerung (Voice Control, #221) ---------------------------------------
+
+async function sendControl(body, question) {
+  if (state.controlBusy || !window.confirm(question)) return;
+  state.controlBusy = true;
+  $('control').querySelectorAll('button, input').forEach((node) => { node.disabled = true; });
+  let message;
+  try {
+    const response = await fetch('/api/control', {
+      method: 'POST', redirect: 'manual', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, confirm: true }),
+    });
+    const result = await response.json().catch(() => ({}));
+    message = response.ok
+      ? t(result.changed ? (result.logged ? 'control.done' : 'control.doneNoLog') : 'control.unchanged')
+      : t('control.failed', { code: result.code || String(response.status) });
+  } catch {
+    message = t('control.failed', { code: 'network' });
+  }
+  state.controlMessage = message;
+  state.controlBusy = false;
+  setTimeout(() => { if (state.controlMessage === message) { state.controlMessage = ''; renderControl(state.control); } }, 15000);
+  await loadControl();
+  load();
+}
+
+function controlRow(labelText, current, buttons) {
+  return el('div', { class: 'control-row' }, [el('span', { class: 'control-label', text: labelText }), el('span', { class: 'control-current', text: current }), el('span', { class: 'control-actions' }, buttons)]);
+}
+
+function controlButton(text, onClick, disabled = false) {
+  const button = el('button', { type: 'button', class: 'button', text });
+  if (disabled) button.disabled = true;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function renderControl(o) {
+  const card = $('control-card');
+  if (!o || !o.ok) { card.hidden = true; return; }
+  card.hidden = false;
+  const ro = !o.writable;
+  const rows = [];
+  rows.push(controlRow(t('control.dial'), t(o.dialEnabled ? 'control.on' : 'control.off'), [
+    o.dialEnabled
+      ? controlButton(t('control.turnOff'), () => sendControl({ action: 'dial_enabled', value: false }, t('control.confirmDialOff')), ro)
+      : el('span', { class: 'note', text: t('control.dialOnInAirtable') }),
+  ]));
+  const input = el('input', { type: 'number', min: '0', max: String(o.hardLimit), value: String(o.lines), class: 'control-input', 'aria-label': t('control.lines') });
+  if (ro) input.disabled = true;
+  rows.push(controlRow(t('control.lines'), t('control.linesOf', { n: o.lines, max: o.hardLimit }), [input,
+    controlButton(t('control.set'), () => {
+      const raw = input.value.trim();
+      const value = Number(raw);
+      if (!/^\d+$/.test(raw) || value > o.hardLimit) { $('control-status').textContent = t('control.badLines', { max: o.hardLimit }); input.focus(); return; }
+      sendControl({ action: 'max_parallel_calls', value }, t('control.confirmLines', { a: o.lines, b: value }));
+    }, ro),
+  ]));
+  // #360: Hormon-Modul der Agentin, wirkt ab dem nächsten Anruf
+  rows.push(controlRow(t('control.hormones'), o.hormonesKnown ? t(o.hormones ? 'control.on' : 'control.off') : '–', [
+    o.hormonesKnown
+      ? controlButton(t(o.hormones ? 'control.turnOff' : 'control.turnOn'), () => sendControl(
+        { action: 'hormones_enabled', value: !o.hormones },
+        t(o.hormones ? 'control.confirmHormonesOff' : 'control.confirmHormonesOn'),
+      ), ro)
+      : el('span', { class: 'note', text: t('control.hormonesMissing') }),
+  ]));
+  for (const c of o.campaigns) {
+    const running = c.status === 'Aktiv';
+    rows.push(controlRow(t('control.campaign', { name: c.name }), c.status, [
+      controlButton(t(running ? 'control.pause' : 'control.resume'), () => sendControl(
+        { action: 'campaign_status', id: c.id, value: running ? 'Pausiert' : 'Aktiv' },
+        t(running ? 'control.confirmPause' : 'control.confirmResume', { name: c.name }),
+      ), ro),
+    ]));
+  }
+  for (const r of o.rules) {
+    rows.push(controlRow(t('control.rule', { name: r.name }), t(r.scraping ? 'control.on' : 'control.off'), [
+      controlButton(t(r.scraping ? 'control.turnOff' : 'control.turnOn'), () => sendControl(
+        { action: 'scraping', id: r.id, value: !r.scraping },
+        t(r.scraping ? 'control.confirmScrapeOff' : 'control.confirmScrapeOn', { name: r.name }),
+      ), ro || (!r.scraping && !r.active)),
+    ]));
+  }
+  if (ro) rows.push(el('p', { class: 'note', text: t('control.readOnly') }));
+  if (o.truncated) rows.push(el('p', { class: 'note', text: t('control.truncated') }));
+  rows.push(el('p', { class: 'note', id: 'control-status', 'aria-live': 'polite', text: state.controlMessage || '' }));
+  fill('control', rows);
+}
+
+async function loadControl() {
+  try {
+    const response = await fetch('/api/control/options', { redirect: 'manual', cache: 'no-store' });
+    state.control = response.ok ? await response.json() : null;
+  } catch {
+    state.control = null;
+  }
+  renderControl(state.control);
+}
+
 function schedule() {
   clearInterval(state.timer);
   state.timer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
@@ -494,7 +614,15 @@ async function start() {
   }
   setLang(lang || 'de', false);
   document.documentElement.classList.remove('booting');
+  try {
+    initPages();
+  } catch (error) {
+    // Die Seiten-Navigation ist dann ausgefallen (zum Beispiel alte index.html mit neuem pages.js); die Übersicht lädt trotzdem.
+    console.error('initPages', error);
+    document.querySelector('.pages')?.setAttribute('hidden', ''); // keine Navigation anbieten, die nichts tut
+  }
   load();
+  loadControl();
   schedule();
 }
 
@@ -502,7 +630,7 @@ document.querySelectorAll('input[name="scope"]').forEach((input) => input.addEve
   state.scope = input.value;
   load();
 }));
-$('refresh').addEventListener('click', () => { load(); schedule(); });
+$('refresh').addEventListener('click', () => { load(); loadControl(); schedule(); });
 $('lang').addEventListener('change', (event) => setLang(event.target.value, true));
 $('theme').addEventListener('click', () => {
   const next = currentTheme() === 'dark' ? 'light' : 'dark';
