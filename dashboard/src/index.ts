@@ -44,6 +44,8 @@ let retryNotBefore = 0;
 let lastError: SourceError = { code: '', status: 0 };
 /** Eigene Sperre für die Auswahl der Steuerung, damit ein Fehler dort die Übersicht nicht aufhält. */
 let optionsNotBefore = 0;
+/** Grund der laufenden Sperre der Auswahl: nach 401/403 bleibt er `auth`, damit ein abgelehnter Lese-Token sichtbar bleibt. */
+let optionsBackoffCode: 'backoff' | 'auth' = 'backoff';
 
 /** Fehler als Code; die Oberfläche übersetzt ihn (public/i18n.js, Schlüssel source.*). */
 type SourceError = { code: '' | 'rate_limit' | 'auth' | 'unreachable' | 'error' | 'not_configured'; status: number };
@@ -67,6 +69,7 @@ export function resetStateForTests(): void {
   cache = null;
   retryNotBefore = 0;
   optionsNotBefore = 0;
+  optionsBackoffCode = 'backoff';
   lastError = NO_ERROR;
   resetLiveForTests();
   resetPagesForTests();
@@ -140,7 +143,9 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
   if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) return json({ ok: false, code: 'not_configured' }, 503);
   // Dieselbe Sperre wie die Übersicht: nach einem 429 oder Fehler nicht erneut fragen.
   const nowMs = (deps.now ?? (() => new Date()))().getTime();
-  if (nowMs < Math.max(retryNotBefore, optionsNotBefore)) return json({ ok: false, code: 'backoff' }, 503);
+  if (nowMs < Math.max(retryNotBefore, optionsNotBefore)) {
+    return json({ ok: false, code: nowMs < optionsNotBefore ? optionsBackoffCode : 'backoff' }, 503);
+  }
   const client = createClient({
     token: env.AIRTABLE_TOKEN, baseId: env.AIRTABLE_BASE_ID, apiUrl: env.AIRTABLE_API_URL,
     spacingMs: SPACING_MS, fetchImpl: deps.fetchImpl, sleep: deps.sleep,
@@ -176,6 +181,7 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
     // 401/403 heißt wie in der Übersicht `auth` (Lese-Token abgelehnt), nicht allgemein `airtable_error`.
     const code = status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : 'airtable_error';
     optionsNotBefore = nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
+    optionsBackoffCode = code === 'auth' ? 'auth' : 'backoff';
     // Ein 429 sperrt die ganze Base; dann wartet auch die Übersicht.
     if (status === 429) retryNotBefore = optionsNotBefore;
     return json({ ok: false, code }, 502);

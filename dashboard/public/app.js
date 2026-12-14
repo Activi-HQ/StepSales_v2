@@ -530,7 +530,9 @@ async function sendControl(body, question) {
   }
   state.controlMessage = message;
   state.controlBusy = false;
-  setTimeout(() => { if (state.controlMessage === message) { state.controlMessage = ''; drawControl(); } }, 15000);
+  // Jede Meldung hat eine eigene Nummer: Die Uhr einer früheren Meldung räumt eine spätere mit gleichem Text nicht vorzeitig ab.
+  const shown = (state.controlMessageNo = (state.controlMessageNo || 0) + 1);
+  setTimeout(() => { if (state.controlMessageNo === shown) { state.controlMessage = ''; drawControl(); } }, 15000);
   await loadControl();
   load();
 }
@@ -548,7 +550,14 @@ function controlButton(text, onClick, disabled = false) {
 
 function renderControl(o) {
   const card = $('control-card');
-  if (!o || !o.ok) { card.hidden = true; return; }
+  if (!o || !o.ok) {
+    // Ohne Auswahl bleibt die Karte aus. Steht aber noch die Meldung zu einem Klick aus, bleibt sie sichtbar,
+    // auch wenn das Nachladen der Auswahl scheitert.
+    if (!state.controlMessage) { card.hidden = true; return; }
+    card.hidden = false;
+    fill('control', [el('p', { class: 'note', id: 'control-status', 'aria-live': 'polite', text: state.controlMessage })]);
+    return;
+  }
   card.hidden = false;
   const ro = !o.writable;
   const rows = [];
@@ -613,6 +622,8 @@ async function loadControl() {
 function drawControl() {
   try {
     renderControl(state.control);
+    // Läuft noch eine Änderung, bleiben auch neu gezeichnete Knöpfe und Felder gesperrt; sonst würde ein Klick still verworfen.
+    if (state.controlBusy) $('control').querySelectorAll('button, input').forEach((node) => { node.disabled = true; });
   } catch (error) {
     console.error('renderControl', error);
   }
