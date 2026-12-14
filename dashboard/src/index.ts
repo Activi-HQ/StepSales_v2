@@ -8,7 +8,7 @@ import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { buildSummary } from './summary.ts';
 import type { Lang, Raw, Scope } from './types.ts';
-import { handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
+import { handleOpenProposals, handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 
 type KeyResolver = Parameters<typeof authenticate>[2];
@@ -264,6 +264,11 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
     return json(await loadLive(env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs));
   }
   if (pathname === '/api/me') return json({ email: auth.email, lang: defaultLang(env, auth.email) });
+  // Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284): eigene Adresse, höchstens alle 3 Stunden gelesen.
+  if (pathname === '/api/jobgroups/open') {
+    const open = await handleOpenProposals(env, deps, pageSource(env, deps));
+    return json(open.body, open.status);
+  }
   // Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222): eigene Datei, derselbe Grundstand wie die Übersicht.
   const page = await handlePage(pathname, request, env, deps, auth.email, pageSource(env, deps));
   if (page) return json(page.body, page.status);

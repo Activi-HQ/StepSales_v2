@@ -182,6 +182,13 @@ createServer((request, response) => {
       }
       all = all.filter((record) => (record.fields.Erledigt === true) === resolved);
     }
+    if (match[1] === T.proposals && body.filterByFormula !== undefined) {
+      // Zahl der offenen Vorschläge für die Übersicht (#284): die einzige Formel, die das Dashboard hier schickt.
+      if (body.filterByFormula !== "{Status}='vorgeschlagen'") {
+        return send(422, { error: { type: 'MOCK_UNKNOWN_FORMULA', message: `Der Airtable-Ersatz kennt diese Formel für die Vorschläge nicht: ${body.filterByFormula}` } });
+      }
+      all = all.filter((record) => record.fields.Status === 'vorgeschlagen');
+    }
     const start = Number(body.offset || 0);
     const records = all.slice(start, start + 100);
     const next = start + 100 < all.length ? String(start + 100) : undefined;

@@ -17,7 +17,7 @@ const MODE = {
 };
 const LEVEL_BADGE = { critical: ['critical', '✕'], error: ['critical', '!'], warn: ['warning', '!'], info: ['neutral', 'i'] };
 
-const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '' };
+const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '', proposals: null, proposalsAt: 0 };
 
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -112,6 +112,7 @@ function setLang(lang, remember) {
   applyStaticTexts();
   if (state.data) render(state.data);
   if (state.control) drawControl();
+  drawProposals();
   renderBanners(state.data, state.fetchError);
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
@@ -643,9 +644,45 @@ function drawControl() {
   }
 }
 
+// --- Offene Vorschläge zu den Suchbegriffen (#284) -------------------------
+
+/** Der Worker liest die Zahl höchstens alle 3 Stunden; öfter fragt auch die Seite nicht, außer über „Aktualisieren“. */
+const PROPOSALS_REFRESH_MS = 3 * 60 * 60_000;
+
+async function loadProposals(force) {
+  if (!force && state.proposalsAt && Date.now() - state.proposalsAt < PROPOSALS_REFRESH_MS) return;
+  state.proposalsAt = Date.now();
+  try {
+    const response = await fetch('/api/jobgroups/open', { redirect: 'manual', cache: 'no-store' });
+    const body = response.ok ? await response.json() : null;
+    // Ohne gültige Antwort bleibt der letzte Stand stehen (mit seiner Zeit); ohne jeden Stand bleibt die Karte aus.
+    if (body && body.ok === true && Number.isInteger(body.open) && body.open >= 0) state.proposals = body;
+  } catch { /* wie oben: letzter Stand bleibt */ }
+  drawProposals();
+}
+
+function renderProposals(p) {
+  const card = $('proposals-card');
+  if (!p) { card.hidden = true; return; }
+  const n = `${int.format(p.open)}${p.capped ? '+' : ''}`;
+  setText('proposals-count', `(${n})`);
+  setText('proposals-text', p.open ? t('proposals.open', { n }) : t('proposals.none'));
+  setText('proposals-age', t('proposals.age', { time: dateTime(p.at) }));
+  card.hidden = false;
+}
+
+/** Die Karte ist ein Zusatz: Ein Fehler beim Zeichnen steht in der Konsole und hält die Übersicht nicht auf. */
+function drawProposals() {
+  try {
+    renderProposals(state.proposals);
+  } catch (error) {
+    console.error('renderProposals', error);
+  }
+}
+
 function schedule() {
   clearInterval(state.timer);
-  state.timer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+  state.timer = setInterval(() => { if (!document.hidden) { load(); loadProposals(false); } }, REFRESH_MS);
 }
 
 /** Sprache: eigene Wahl im Browser, sonst die Voreinstellung des Servers für diese Person, sonst Deutsch. */
@@ -673,6 +710,7 @@ async function start() {
   }
   load();
   loadControl();
+  loadProposals(true);
   schedule();
 }
 
@@ -680,7 +718,7 @@ document.querySelectorAll('input[name="scope"]').forEach((input) => input.addEve
   state.scope = input.value;
   load();
 }));
-$('refresh').addEventListener('click', () => { load(); loadControl(); schedule(); });
+$('refresh').addEventListener('click', () => { load(); loadControl(); loadProposals(true); schedule(); });
 $('lang').addEventListener('change', (event) => setLang(event.target.value, true));
 $('theme').addEventListener('click', () => {
   const next = currentTheme() === 'dark' ? 'light' : 'dark';
