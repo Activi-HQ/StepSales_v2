@@ -263,11 +263,12 @@ Entscheidung für Alert und Tagesbericht: [ADR-0019](../adr/0019-monitoring-dash
 
 | | |
 | --- | --- |
-| **Zweck** | Leert Personendaten von Leads ohne Kauf nach einer Frist |
+| **Zweck** | Leert Personendaten von Leads ohne Kauf nach einer Frist, dazu die TheirStack-Daten der Anzeige, die am Lead hängt (#257) |
 | **Auslöser** | Zeitplan `15 3 * * *` |
-| **Eingaben** | `Config`, Leads ohne Zahlung, die noch Personendaten tragen |
-| **Ausgaben** | Je Lauf eine Zeile im `Fehler-Log` (Stufe `info`) mit den Zahlen. Nur bei `loeschung_aktiv` = `true`: `Ansprechpartner`, `Rolle`, `E-Mail`, `Telefon`, `Notizen Team`, `Rechnungsempfänger`, `Rechnung Straße`, `Rechnung PLZ` und `Rechnung Ort` werden geleert, `Wählbar` aus. Die Firma bleibt. Ausnahme: Bei DNC bleibt `Telefon` stehen, damit die Firma nicht wieder angerufen wird |
-| **Fehlerfall** | Fehlt ein Wert oder ist er ungültig, gilt der sichere Standard: 60 Monate, nur zählen. Leads mit laufendem Abschluss oder Kauf (`verbally_closed` bis `fulfilled`) und reservierte Leads fasst er nie an |
+| **Eingaben** | `Config`; alle Leads ohne Zahlung, auch schon geleerte; von `Stellenanzeigen` nur `id` und `Leads` der TheirStack-Anzeigen (`Quell-ID` beginnt mit `ts-`), bei denen laut Filter in Airtable `TheirStack Datensatz` oder `Hiring-Team (TheirStack)` gefüllt ist. Den Inhalt dieser zwei Felder liest der Lauf nicht |
+| **Ausgaben** | Je Lauf eine Zeile im `Fehler-Log` (Stufe `info`) mit den Zahlen: fällige Leads, übersprungene, und die Anzeigen mit TheirStack-Daten in vier Gruppen (fällig, zurückgehalten, wartend, ohne Lead). Nur bei `loeschung_aktiv` = `true`, in dieser Reihenfolge: 1. An der Anzeige werden `TheirStack Datensatz` und `Hiring-Team (TheirStack)` geleert, wenn jeder Lead daran in diesem Lauf geleert wird oder schon geleert ist und seine Frist abgelaufen ist. 2. Am Lead werden `Ansprechpartner`, `Rolle`, `E-Mail`, `Telefon`, `Notizen Team`, `Prüfung Notiz`, `Rechnungsempfänger`, `Rechnung Straße`, `Rechnung PLZ` und `Rechnung Ort` geleert, `Wählbar` aus. Die Firma bleibt. Ausnahme: Bei DNC bleibt `Telefon` stehen, damit die Firma nicht wieder angerufen wird |
+| **Nicht erfasst** | Anzeigen ohne Lead und der Anzeigentext (#153). Eine Anzeige, an der auch ein Kunde hängt, behält ihre TheirStack-Daten (Entscheidung von Denis, 2026-12-10). Übersicht aller Orte: [02 Datenmodell](02-datenmodell.md), „Personendaten“ |
+| **Fehlerfall** | Fehlt ein Wert oder ist er ungültig, gilt der sichere Standard: 60 Monate, nur zählen. Leads mit laufendem Abschluss oder Kauf (`verbally_closed` bis `fulfilled`) und reservierte Leads fasst er nie an. Scheitert das Leeren einer Anzeige, stoppt der Lauf vor den Leads; sie bleiben fällig |
 | **Config** | `loeschfrist_nicht_kunde_monate`, `loeschfrist_nicht_kunde_ab`, `loeschung_aktiv` |
 | **Credentials im Quelltext** | „StepSales Airtable“ |
 

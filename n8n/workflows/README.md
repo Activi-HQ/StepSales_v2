@@ -4,6 +4,19 @@ Stand: 2026-12-14 (Tagesbericht übernommen) · Stand je Workflow in der Übersi
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
+## Stand in n8n: Sicherheitskorrekturen aus PR #381 (2026-12-14)
+
+Freigabe von Adel im Chat am 2026-12-14: „Da prenesi u n8n“. Nur drei Sicherheitsänderungen aus `main` `90204cd` übernommen, nicht den gesamten neueren Workflow-Stand. Beide Workflows bleiben inaktiv und unveröffentlicht; kein Lauf, keine Änderungen an Airtable.
+
+| Workflow | Version vorher | Version nachher | Änderung |
+| --- | --- | --- | --- |
+| Dispatcher `24V2NkLhWgBrSgWW` | `6387c8d0-0e8d-450c-8974-7dc517a565c7` | `90b24880-e0fe-483f-ad75-7c801425d49e` | Nur „Gate“: LiveKit-Cloud-Adresse prüfen (N3). Hormon-Schalter aus #360 nicht übernommen. |
+| Nach Zahlung `WTifjEUpn48261mn` | `f32ea799-1e56-4b20-a006-fdeb26d16131` | `e0a4236e-99de-483b-b270-f914a4413e49` | „Plan“: Einreichungs-ID statt Token-Anfang im Log; „Build form“: Token mit 16–64 Hex-Zeichen (N6). |
+
+Kontrolle: Definitionen nach dem Speichern erneut gelesen. Exakt diese drei `jsCode`-Werte geändert; alle anderen Node-Eigenschaften, Verbindungen, Einstellungen und der Aktivierungsstand unverändert. „Plan“ und „Build form“ entsprechen dem Quelltext von `90204cd`; „Gate“ ist bewusst nur teilweise nachgezogen. JavaScript-Syntax geprüft; 119 lokale Tests für Workflows, Nach Zahlung und Action-Pins bestanden, mit den drei tatsächlich übertragenen Code-Werten, Luxon und UTF-8. Keine Ausführung in n8n. Bereits vorhandener Hinweis zur fehlenden Gruppierung in „Nach Zahlung“ bleibt offen.
+
+Rückfall: die drei vorherigen Code-Werte aus der lokalen Sicherung außerhalb des Repos wiederherstellen; n8n-Versionen oben, soweit noch verfügbar. Vollständige Definitionen liegen lokal außerhalb des Repos unter `C:/StepSales/reports/n8n-381-2026-12-14/`. Historische Abgleich-Tabellen unten beschreiben ihren jeweiligen Prüftag und werden durch diesen Nachtrag ergänzt. Andere Abweichungen des Dispatchers zu `main` bleiben offen (#281); Dashboard nicht deployt.
+
 ## Übersicht
 
 | Workflow | ID | Auslöser | Aufgabe | Einstellungen |
@@ -21,7 +34,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | StepSales – Import Stichprobe → Leads | `zq90oBsDDCghpxYQ` | Manuell | Stichprobe mit Telefon, ohne Ausschluss → Leads (Wählbar = aus), Dubletten über Telefon/Firmen-Schlüssel, Quelle `src/import-stichprobe.ts` | max. 200 je Lauf |
 | StepSales – Alert | `0ClyhKXnoYzqQi3D` (angelegt 2026-12-02, **aktiv seit 2026-12-03**) | Cron `*/10 * * * *` | Fehler sammeln (Fehler-Log error/critical, Kill-Switch-AUTO-STOP, Gmail-Fehler, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log, eine Nachricht per E-Mail und Telegram (HTML-sicher), danach „Alert gesendet“; Quelle `src/alert.ts` (#64). Für #223 nicht geändert: Hinweise je Kampagne schreibt der Tagesbericht ins Fehler-Log, „Alert“ meldet davon die Einträge mit `error` über den bestehenden Weg | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“ (Bot @Verena_StepSales_bot, Gruppe „StepSales Telegram“, `Config.telegram_chat_id`); **Gmail-Credential fehlt** → Mail-Zweig scheitert, Telegram läuft. Getestet 2026-12-02 (Ausführungen 116652, 116657) |
 | StepSales – Tagesbericht | `V3McugqZJLzPvk3I` (angelegt 2026-12-03, **aktiv seit 2026-12-03**, Zeitzone Europe/Berlin) | Cron `30 7 * * 1-5` | Kennzahlen des Vortags (montags Fr–So) aus Airtable: Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler; Testdaten getrennt gezählt; per Telegram (HTML-sicher) und E-Mail. Quelle `src/tagesbericht.ts` (#64). **In n8n seit 2026-12-14 (#223, #233, #224):** Kennzahlen und Hinweise je Kampagne, schreibt neue Hinweise ins Fehler-Log (Abschnitt „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“), Hinweis „Aktiv ohne Testlauf“, Kosten der Anrufe im Zeitraum und Monatsbudget je Anbieter mit Warnstufen (Abschnitt „Quelltext weiter als n8n: Kosten und Budget (#233)“) | Credentials wie Alert („StepSales Airtable“, „StepSales Alerts (Telegram)“, Gmail fehlt). Getestet 2026-12-03 (Ausführung 120323): Zeitraumformeln gegen Airtable geprüft, Bericht kam in der Telegram-Gruppe an |
-| StepSales – Löschfrist Leads | `uacEgAhxJw4RBGwt` (angelegt 2026-12-08, **inaktiv**, Zeitzone Europe/Berlin) | Cron `15 3 * * *` | Leads ohne Zahlung/Abschluss nach `loeschfrist_nicht_kunde_monate` (Standard 60): Personendaten leeren, Firma bleibt, DNC behält Telefon; ohne `loeschung_aktiv=true` nur Probelauf. Fehler-Log-Zeile je Lauf. Quelle `src/loeschfrist.ts` (ADR-0026). Quelltext seit #257 weiter als n8n: leert vorher `TheirStack Datensatz` und `Hiring-Team (TheirStack)` der verknüpften Anzeige, ohne deren Inhalt zu lesen (Abschnitt „Löschfrist erfasst die TheirStack-Felder“) | Credential „StepSales Airtable“. Config-Zeilen und Workflow am 2026-12-08 angelegt („bestätige“ Adel): Frist 60, ab `letzter_kontakt`, `loeschung_aktiv=false`. Probelauf (Ausführung 144831): 58 Leads gelesen, 0 fällig, Fehler-Log-Zeile geschrieben |
+| StepSales – Löschfrist Leads | `uacEgAhxJw4RBGwt` (angelegt 2026-12-08, **inaktiv**, Zeitzone Europe/Berlin) | Cron `15 3 * * *` | Leads ohne Zahlung/Abschluss nach `loeschfrist_nicht_kunde_monate` (Standard 60): Personendaten leeren, Firma bleibt, DNC behält Telefon; ohne `loeschung_aktiv=true` nur Probelauf. Fehler-Log-Zeile je Lauf. Quelle `src/loeschfrist.ts` (ADR-0026). Leert vorher `TheirStack Datensatz` und `Hiring-Team (TheirStack)` der verknüpften Anzeige, ohne deren Inhalt zu lesen (Abschnitt „Löschfrist erfasst die TheirStack-Felder“). In n8n seit dem 2026-12-14, 11:54 Uhr, auf dem Stand von `main` `c562f10` (#305, #288; Version `373f85b7-ea15-415e-9940-eaef14465ba3`); der Rest aus #257 (PR #379) ist dort nicht übernommen | Credential „StepSales Airtable“. Config-Zeilen und Workflow am 2026-12-08 angelegt („bestätige“ Adel): Frist 60, ab `letzter_kontakt`, `loeschung_aktiv=false`. Probelauf (Ausführung 144831): 58 Leads gelesen, 0 fällig, Fehler-Log-Zeile geschrieben |
 | StepSales – Vorschlag umsetzen | `jfw9JJvg2hwUOhOq` (angelegt 2026-12-10, **inaktiv**, Zeitzone Europe/Berlin) | Cron `20 8-18 * * 1-5`; manuell | Angenommene Vorschläge aus `Suchbegriff-Vorschläge` in `Lead-Regeln.Suchbegriffe` der einen verknüpften Regel aufnehmen oder streichen, dann `umgesetzt`; offene Vorschläge nach `Verfällt am` → `verfallen`. Ohne `suchbegriffe_automatik_aktiv=true` nur Probelauf. Quelle `src/vorschlag-umsetzen.ts` (#205, ADR-0031; Abschnitt „Vorschlag umsetzen: Quelltext und Stand in n8n“). **Quelltext weiter als n8n:** Der Vermerk vor dem Schreiben der Regel (drei Nodes) steht nur im Quelltext | Europe/Berlin; Credential „StepSales Airtable“; **kein** Error-Workflow „Fehler-Stopp“ (der würde das Wählen stoppen) |
 | StepSales – Nach Zahlung | `WTifjEUpn48261mn` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Cron `*/10 * * * *`; Formular `/form/stepsales-angaben?token=…` | Zahlung `paid` → Einreichung + Lead `onboarding_pending`, Formular-Link per Mail (`post_sale_request`), Erinnerung nach `onboarding_reminder_days` (3), Fehler-Log-Warnung nach `onboarding_warn_days` (7); Formular-Fragen aus der Abfrageliste, Antworten/Dateien in „Einreichungen“, Telegram-Aufgabe ans Team; Status „veröffentlicht“ (von Hand) → Mail `published_confirmation` + Lead `fulfilled`. Quelle `src/nach-zahlung.ts` (#62) | Credentials „StepSales Airtable“, „StepSales Alerts (Telegram)“; in „Mail senden“ als Aufrufer erlaubt (callerIds). Getestet 2026-12-03: Formular + Telegram (120383), Planer (120381, 120388); Mail scheitert noch in „Mail senden“ (Gmail fehlt; Lina-Credential seit 2026-12-08 ersetzt). Platzhalter-Fragen blockieren echte Kunden (#72) |
 | StepSales – Zahlung | `w3giwJuK4l2xNV4D` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Sub-Workflow „Create invoice“; Webhook `POST /webhook/stepsales-stripe` (Echtheit per Event-Abfrage bei Stripe); Cron `30 8 * * 1-5` | Stripe-Rechnung mit Zahlungsziel und Bezahlseite, einziger Weg zu `paid`, täglicher Abgleich ([Vertrag](../../docs/contracts/zahlung.md)), Quelle `src/zahlung.ts` | Credentials „StepSales Airtable“, „StepSales Stripe Test“ (Testmodus); keine Server-Variablen nötig; Test: [Runbook](../../docs/runbooks/stripe-test.md). PDF in A4 (#134) seit 2026-12-05 auch in n8n („Invoice: prepare“). Versand durch Stripe (ADR-0024) noch nicht gebaut (#144) |
@@ -747,7 +760,7 @@ Freigabe: Adel im Chat am 2026-12-07 („bestätige“), Testnummer von Adel. **
 **Geändert (bleibt so):**
 
 - Token-Node „Create LiveKit token“ im Dispatcher nutzt jetzt die JWT-Credential **„StepSales LiveKit“** (`fn378RXRbZDJUJCz`) statt „LiveKit lina-oai“. Der Quelltext (`dispatcher.ts`) nennt sie „StepSales LiveKit (Dispatcher)“; in n8n heißt sie „StepSales LiveKit“. Beim nächsten Übernehmen aus dem Quelltext die Credential von Hand zuweisen.
-- `Config.livekit_api_key` = `APIXhRm26WBk6Wf` (Key-ID des LiveKit-Projekts StepSales, kein Geheimnis).
+- `Config.livekit_api_key` gesetzt: Key-ID des LiveKit-Projekts StepSales. Der Wert steht nur in Airtable (`airtable/schema.md`, Abschnitt „Config-Schlüssel“); hier stand er bis zum 2026-12-14 (#232, Befund N1).
 - Test-Lead „TEST Musterbau GmbH“: `Telefon` = Testnummer von Adel, `Wählbar` = an.
 
 **Punkt 4 (zwei gleichzeitige Läufe):** zwei manuelle Läufe über den Takt-Auslöser, rund 1 s versetzt, `max_parallel_calls` = 1.
@@ -1206,13 +1219,13 @@ Freigabe des Owners im Chat, 15:01 Uhr („bestätige alle Punkte, keiner soll w
 - Neu „Find ads“: fragt Airtable, welche Anzeigen von TheirStack (`Quell-ID` beginnt mit `ts-`) `TheirStack Datensatz` oder `Hiring-Team (TheirStack)` gefüllt haben, und holt von ihnen nur `id` und `Leads`. Den Inhalt der zwei Felder liest der Lauf nicht (Nachzug vom 2026-12-10, siehe unten).
 - „Plan deletion“: Wird ein Lead geleert, werden an jeder Anzeige, die über `Stellenanzeigen.Leads` an ihm hängt und eines der zwei Felder gefüllt hat, beide Felder geleert. Die Firma bleibt. Hängt an der Anzeige ein weiterer Lead, der in diesem Lauf nicht geleert wird (Kunde, reserviert, Frist läuft noch), bleibt die Anzeige; der Lauf zählt sie als „zurückgehalten“.
 - Reihenfolge: zuerst „Clear ad data“, dann „Clear personal data“. Scheitert das Leeren der Anzeige, stoppt der Lauf und der Lead bleibt fällig.
-- Ein DNC-Lead, der sonst schon geleert ist, wird wieder fällig, wenn dadurch eine seiner Anzeigen geleert werden kann. Bleibt die Anzeige ohnehin (weiterer Lead daran), zählt er nicht mit.
+- Ein DNC-Lead, der sonst schon geleert ist, wird wieder fällig, wenn dadurch eine seiner Anzeigen geleert werden kann. Bleibt die Anzeige ohnehin (weiterer Lead daran), zählt er nicht mit. Seit dem 2026-12-14 (unten, „Rest“) gibt er die Anzeige nur noch frei und wird selbst nicht mehr gezählt oder beschrieben.
 - Die Zeile im `Fehler-Log` nennt zusätzlich die Anzeigen mit TheirStack-Daten in vier Gruppen: fällig (im scharfen Lauf „zu leeren“), zurückgehalten (ein Lead daran wird geleert, ein anderer nicht), wartend (kein Lead daran ist fällig oder steht im Lauf), ohne Lead. Der Probelauf zählt also mit. Die Zeile entsteht vor dem Leeren, wie schon bei den Leads: Scheitert ein Update, steht der Fehler in der Ausführung, nicht in dieser Zeile.
 
 **Was die Regel nicht erfasst**
 
 - **Anzeigen ohne Lead.** „Leads aus Firmen“ legt für gesperrte Firmen keinen Lead an und verknüpft je Lead nur eine Anzeige. Die übrigen Anzeigen behalten Datensatz und Hiring-Team, bis es Fristen je Anzeige gibt (#153). Der Lauf zählt sie jede Nacht („ohne Lead“).
-- Anzeigen, deren Leads alle außerhalb des Laufs stehen: „Find leads“ liest nur Leads ohne Zahlung, die noch Personendaten tragen. Eine Anzeige, die nur an einem Kunden hängt oder an einem Lead, der schon vollständig geleert war (auch die Telefonnummer), bevor sie die Felder bekam, bleibt. Der Lauf zählt sie als „wartend“. Der zweite Fall kann bis 2031 nicht eintreten, solange die Frist 60 Monate beträgt.
+- Anzeigen, die an einem Kunden hängen: „Find leads“ liest nur Leads ohne Zahlung. Eine solche Anzeige bleibt (Entscheidung des Owners vom 2026-12-10, 16:24 Uhr, Punkt 2); der Lauf zählt sie als „wartend“ oder „zurückgehalten“. Bis zum 2026-12-14 galt das auch für eine Anzeige an einem schon geleerten Lead; das ist behoben (unten, „Rest“).
 - Eine Regel, die den Anzeigentext leert, gibt es weiterhin nicht (#153).
 
 ### Nachzug: Der Lauf liest den Inhalt der zwei Felder nicht (Entscheidung des Owners vom 2026-12-10, 16:24 Uhr)
@@ -1265,6 +1278,35 @@ Mögliche Abhilfen, nicht gebaut, Entscheidung des Owners: für diesen Workflow 
 **Nicht geprüft:** Die Formel ist nie gegen Airtable gelaufen (kein Lesen in Airtable in diesem Schritt). Ob der Airtable-Node ein Anhangfeld mit einer leeren Liste leert (kein Schreiblauf; laut Airtable-API leert eine leere Liste das Feld). Gegen n8n validiert ist der Aufbau mit 13 Nodes aus #297, mit verkürztem Code in „Plan deletion“; der Nachzug ändert weder Nodes noch Verbindungen und ist nicht erneut validiert.
 
 **Schritte, jeder mit eigenem „bestätige“:** Workflow in n8n auf diesen Stand bringen und mit `main` vergleichen; Probelauf lesen. Vor dem Einschalten mit einer fiktiven Testanzeige (`Quell-ID` `ts-…`, `Testdaten`) prüfen: nur Anhang gefüllt → der Probelauf zählt sie; nur Hiring-Team gefüllt → zählt sie; beide leer → zählt sie nicht; und in der Ausführung von „Find ads“ stehen nur `id` und `Leads`. Das Einschalten (`loeschung_aktiv = true`) ist Löschen von Daten und bleibt eine eigene Freigabe.
+
+### Rest: Ein früher geleerter Lead hält die Anzeige nicht mehr fest (2026-12-14, #257)
+
+**Nur Quelltext. Diese Änderung ist in n8n nicht übernommen.**
+
+**Stand in n8n seit dem 2026-12-14, 11:54 Uhr (Europe/Sarajevo), „bestätige“ von Adel im Chat für die Übernahme:** „Löschfrist Leads“ (`uacEgAhxJw4RBGwt`) steht auf `main` `c562f10`, also mit #305 und #288 und ohne diese Änderung (PR #379 war nicht gemergt). Version `373f85b7-ea15-415e-9940-eaef14465ba3` („Stand main c562f10 (#305, #288)“), 13 Nodes, inaktiv, kein Lauf. Vorher: `e0d34407-e9c8-4f6b-b01b-f3a2164a30bd` (Stand #297); das ist auch der Rollback.
+
+- Geändert mit `update_workflow` in einem Aufruf (9 Operationen): „Find leads“ (Filter und Feldliste mit `Prüfung Notiz`), „Plan deletion“ (Code), „Find ads“ (entfernt und mit gleicher ID neu angelegt, weil sich der Hinweis am Node nicht anders setzen lässt: Formel, Feldliste `['Leads']`, Hinweis; Credential „StepSales Airtable“ wie vorher), zwei Verbindungen, Gruppe „Löschfrist“.
+- Verglichen nach `docs/runbooks/n8n-abgleich.md` mit `compare_export.mjs` gegen `loeschfrist.ts` von `c562f10`: **Ergebnis gleich.** Code 3 von 3 gleich („Plan deletion“ 5792 Zeichen, SHA-256 `c8bcdba33f63…`), 12 Nodes, 12 Verbindungen, Notiz und Gruppe gleich. Einstellungen unverändert: Europe/Berlin, kein Error-Workflow, `activeVersionId` leer.
+- Schwäche des Belegs: Die Antwort von `get_workflow_details` kam als Text und wurde von Hand in eine Datei außerhalb des Repos übertragen (ohne IDs und Positionen); der Quelltext war vorher gelesen.
+- Nicht getan: kein Lauf, nichts in Airtable, nicht veröffentlicht.
+
+Der Fehler: „Find leads“ holte nur Leads, die noch Personendaten tragen. Ein Lead, den ein früherer Lauf geleert hatte, stand danach nicht mehr im Lauf. „Plan deletion“ konnte ihn nicht von einem Kunden unterscheiden und hielt die Anzeige zurück. Beispiel: Zwei Leads an einer Anzeige, die Frist des ersten läuft im März ab, die des zweiten im Mai. Im März bleibt die Anzeige zu Recht (der zweite Lead ist nicht fällig). Im Mai wäre sie wieder geblieben, und in jeder Nacht danach. Dasselbe galt für eine Anzeige, die ihre Felder erst nach dem Leeren ihres Leads bekommt, etwa wenn TheirStack ein `job.new` für eine gespeicherte Anzeige noch einmal zustellt („TheirStack-Import“ lädt den Datensatz hoch, wenn an der Anzeige keiner hängt).
+
+Geändert:
+
+- „Find leads“: Filter `COUNTA({Zahlungen})=0`, ohne die Bedingung auf Personendaten. Zusätzlich kommen damit die Leads, deren Personendaten leer sind. Die Feldliste hat drei Felder mehr: `Rechnung Straße`, `Rechnung PLZ`, `Rechnung Ort`.
+- „Plan deletion“: Ein Lead ohne Personendaten gilt als schon geleert (bei DNC darf die Nummer noch stehen, wie bisher). Die Rechnungsanschrift zählt als Personendaten: Ein Lead, an dem nur noch Straße, PLZ oder Ort der Rechnung steht, ist fällig (Befund von Graphify in PR #379; vorher fand „Find leads“ einen solchen Lead gar nicht).
+- Ein schon geleerter Lead wird nicht gezählt und nicht beschrieben. Ist seine Frist abgelaufen, gibt er aber seine Anzeige frei. Das gilt jetzt auch für den geleerten DNC-Lead: Seit #297 stand er in diesem Fall noch einmal in der Zählung „Personendaten geleert“ und wurde mit leeren Werten überschrieben, obwohl an ihm nichts mehr zu leeren war (Befund von Graphify in PR #379).
+- „Deletion active?“ lässt den Lauf weiter, wenn `loeschung_aktiv` gesetzt ist und es fällige Leads **oder** zu leerende Anzeigen gibt. Vorher nur bei fälligen Leads; die Anzeige eines schon geleerten Leads wäre sonst nie geleert worden.
+- Regel für die Anzeige jetzt: Sie wird geleert, wenn jeder Lead daran in diesem Lauf geleert wird oder schon geleert ist und seine Frist abgelaufen ist.
+
+Nicht geändert: Kunden und laufende Abschlüsse (Status `verbally_closed` bis `fulfilled`, oder mit Zahlung) und reservierte Leads halten die Anzeige weiter fest. Ein Lead ohne Personendaten, dessen Frist noch läuft, ebenfalls. Schalter, Probelauf, Frist, Reihenfolge und Text der Zeile im Fehler-Log sind gleich.
+
+Folgen: Der Lauf liest etwas mehr Datensätze (die geleerten Leads; ihre Personenfelder sind leer). Die Zahl „Übersprungen (Kunde/reserviert)“ zählt jetzt auch Leads in einem Abschluss-Status, die keine Personendaten tragen. Die Rechnungsanschrift der Leads ohne Zahlung steht damit ebenfalls in den Ausführungsdaten von n8n.
+
+Tests: `agent/tests/test_n8n_loeschfrist.py`, Abschnitt „Rest“. Gegen den Quelltext davor schlagen vier fehl. Dazu prüft die Datei jetzt, dass jedes Feld, das „Lead-Quellen (TheirStack)“ und „TheirStack-Import“ in `Stellenanzeigen` schreiben, einer Löschregel zugeordnet ist (hier geleert, #153, oder kein Personenbezug), und dass `docs/technik/02-datenmodell.md` jeden Ort nennt.
+
+**Nicht geprüft:** kein Lauf in n8n, nichts in Airtable gelesen oder geschrieben. Die offenen Proben aus dem Abschnitt darüber gelten weiter (Formel von „Find ads“; ob eine leere Liste den Anhang leert).
 
 ## Vorschlag umsetzen: Quelltext und Stand in n8n (2026-12-10, #205)
 
@@ -1609,7 +1651,7 @@ Lesender Abgleich mit `compare_export.mjs` am 2026-12-11 (#335): Zahlung (Versio
 | Schlüssel | Pflicht | Bedeutung |
 | --- | --- | --- |
 | `livekit_api_key` | ja, für den Dispatcher | API-Key-ID des LiveKit-Projekts (kein Secret). Fehlt sie, bricht der Dispatcher mit Fehler ab. |
-| `livekit_http_url` | nein | Standard `https://stepsalesv2-walghbs5.livekit.cloud` |
+| `livekit_http_url` | nein | Standard `https://stepsalesv2-walghbs5.livekit.cloud`. Nur `https://<projekt>.livekit.cloud`; bei jedem anderen Wert bricht „Gate“ ab und es wird nicht gewählt (#232) |
 | `sperrtage` | nein | Tage ohne Anrufe, `YYYY-MM-DD,YYYY-MM-DD` (z. B. Feiertage) |
 | `max_parallel_hard_limit` | nein | Obergrenze für `max_parallel_calls`, Standard 3, im Code nie über 20 (#59, ADR-0020) |
 | `alarm_email` | nein | Empfänger der Fehler-Stopp-Mail; sonst `absender_adresse` |
