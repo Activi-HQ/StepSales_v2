@@ -392,9 +392,29 @@ test('Steuerung: aus einer Fehlerantwort geht nur ein kurzer Code in die Meldung
     await sendDialOff(ui);
     assert.equal(controlMessage(ui), 'Nicht gespeichert (502).', String(code));
   }
-  ui.respondWith((path) => (path === '/api/control' ? new Response('Kein Zugriff.', { status: 403 }) : undefined));
+  ui.respondWith((path) => (path === '/api/control' ? new Response('Fehler.', { status: 500 }) : undefined));
   await sendDialOff(ui);
-  assert.equal(controlMessage(ui), 'Nicht gespeichert (403).');
+  assert.equal(controlMessage(ui), 'Nicht gespeichert (500).');
+});
+
+test('Steuerung: eine abgelaufene Anmeldung zeigt den Hinweis zur Anmeldung, nicht den rohen Status', async () => {
+  const ui = boot();
+  await ui.settled();
+  const session = 'Die Anmeldung ist abgelaufen. Bitte die Seite neu laden und erneut anmelden.';
+  // Cloudflare Access: Weiterleitung zur Anmeldung (mit redirect: 'manual' Typ opaqueredirect, Status 0) oder 401/403 ohne JSON.
+  const redirect = { type: 'opaqueredirect', status: 0, ok: false, json: () => Promise.reject(new Error('kein JSON')) };
+  ui.respondWith((path) => (path === '/api/control' ? (redirect as unknown as Response) : undefined));
+  await sendDialOff(ui);
+  assert.equal(controlMessage(ui), session);
+  for (const status of [401, 403]) {
+    ui.respondWith((path) => (path === '/api/control' ? new Response('Kein Zugriff.', { status }) : undefined));
+    await sendDialOff(ui);
+    assert.equal(controlMessage(ui), session, String(status));
+  }
+  // Ein 403 des Workers mit eigenem Code bleibt eine Fehlermeldung mit Code.
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(403, { ok: false, code: 'bad_origin' }) : undefined));
+  await sendDialOff(ui);
+  assert.equal(controlMessage(ui), 'Nicht gespeichert (bad_origin).');
 });
 
 test('Steuerung: wirft das Zeichnen der Karte, lädt die Übersicht trotzdem und der Sprachwechsel läuft durch', async () => {
