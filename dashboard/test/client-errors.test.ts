@@ -32,7 +32,14 @@ function fakeElement(id = ''): any {
     prepend(...nodes: any[]) { this.children.unshift(...nodes); },
     replaceChildren(...nodes: any[]) { this.children = nodes; },
     replaceWith() {},
-    querySelectorAll() { return []; },
+    // Nur die Auswahl nach Tag-Namen, die app.js benutzt (zum Beispiel 'button, input'), über alle Nachfahren.
+    querySelectorAll(selector: string) {
+      const tags = String(selector).split(',').map((part) => part.trim().toLowerCase());
+      const found: any[] = [];
+      const walk = (node: any) => { for (const child of node.children ?? []) { if (tags.includes(child.tagName)) found.push(child); walk(child); } };
+      walk(this);
+      return found;
+    },
     getBoundingClientRect() { return { left: 0, top: 0, width: 0 }; },
     scrollIntoView() {},
     offsetWidth: 0,
@@ -74,7 +81,7 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond }
       hidden: false, title: '', activeElement: null,
       documentElement: { dataset: {}, lang: 'de', classList: { add() {}, remove() {} } },
       getElementById: byId,
-      createElement: () => fakeElement(),
+      createElement: (tag: string) => Object.assign(fakeElement(), { tagName: String(tag).toLowerCase() }),
       createTextNode: (text: string) => ({ textContent: text, children: [] }),
       querySelector: (selector: string) => (selector === '.pages' ? nav : null),
       querySelectorAll: (selector: string) => (selector === '.pages a' ? links : []),
@@ -466,10 +473,14 @@ test('Steuerung: die Meldung zu einem Klick bleibt sichtbar, auch wenn das Nachl
   assert.ok(textOf(ui.byId('control')).includes('Gespeichert und protokolliert.'));
 });
 
-test('Steuerung: läuft eine Änderung, bleiben neu gezeichnete Knöpfe gesperrt; eine ältere Uhr räumt eine neue gleiche Meldung nicht ab', async () => {
+test('Steuerung: läuft eine Änderung, bleiben neu gezeichnete Knöpfe gesperrt; jede Meldung bekommt eine eigene Nummer', async () => {
   const ui = boot();
   await ui.settled();
+  ui.respondWith((path) => (path === '/api/control/options' ? jsonResponse(200, { ok: true, writable: true, dialEnabled: true, lines: 1, hardLimit: 3, campaigns: [], rules: [] }) : undefined));
+  await ui.run('loadControl()');
+  assert.equal(ui.run("Array.from($('control').querySelectorAll('button, input')).some((node) => node.disabled)"), false);
   ui.run('state.controlBusy = true; drawControl();');
+  assert.ok(Number(ui.run("$('control').querySelectorAll('button, input').length")) > 0);
   assert.equal(ui.run("Array.from($('control').querySelectorAll('button, input')).every((node) => node.disabled)"), true);
   ui.run('state.controlBusy = false; drawControl();');
   ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: false }) : undefined));

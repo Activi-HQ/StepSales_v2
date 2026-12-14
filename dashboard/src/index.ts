@@ -180,10 +180,14 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
     const status = error instanceof AirtableError ? error.status : -1;
     // 401/403 heißt wie in der Übersicht `auth` (Lese-Token abgelehnt), nicht allgemein `airtable_error`.
     const code = status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : 'airtable_error';
-    optionsNotBefore = nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
-    optionsBackoffCode = code === 'auth' ? 'auth' : 'backoff';
+    // Die längste Sperre gilt mit ihrem Grund: Eine später scheiternde Anfrage mit kürzerer Sperre ersetzt weder die Dauer noch den Grund.
+    const until = nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
+    if (until >= optionsNotBefore) {
+      optionsNotBefore = until;
+      optionsBackoffCode = code === 'auth' ? 'auth' : 'backoff';
+    }
     // Ein 429 sperrt die ganze Base; dann wartet auch die Übersicht.
-    if (status === 429) retryNotBefore = optionsNotBefore;
+    if (status === 429) retryNotBefore = Math.max(retryNotBefore, until);
     return json({ ok: false, code }, 502);
   }
 }
