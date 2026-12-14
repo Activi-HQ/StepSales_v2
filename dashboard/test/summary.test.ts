@@ -297,6 +297,7 @@ test('Wählbetrieb: Kill-Switch, Anrufzeit, Sperrtag und fehlende Config', () =>
   assert.equal(mode({ ...CONFIG, livekit_http_url: 'https://example.com' }).reasonCode, 'livekit_url');
   assert.equal(mode({ ...CONFIG, livekit_http_url: 'https://x.livekit.cloud.example.com' }).state, 'config_error');
   assert.equal(mode({ ...CONFIG, livekit_http_url: 'https://anderes-projekt.livekit.cloud/' }).state, 'ready');
+  assert.equal(mode({ ...CONFIG, livekit_http_url: 'https://Anderes-Projekt.LiveKit.cloud' }).state, 'ready'); // Rechnernamen: Großschreibung egal
   const code = (config: Record<string, string>, now = NOW) => buildSummary(raw({ config }), now, 'all').mode.reasonCode;
   assert.deepEqual(
     [code(CONFIG), code({ ...CONFIG, dial_enabled: 'false' }), code({ ...CONFIG, sperrtage: '2026-12-01' }), code(CONFIG, new Date('2026-12-05T09:00:00.000Z')), code(CONFIG, new Date('2026-12-01T16:30:00.000Z'))],

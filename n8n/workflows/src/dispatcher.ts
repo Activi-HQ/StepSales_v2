@@ -82,7 +82,7 @@ if (!/^[A-Za-z0-9]{8,64}$/.test(cfg.livekit_api_key || '')) throw new Error('Con
 // #232 (N3): An diese Adresse gehen das LiveKit-Token und die Lead-Daten des Anrufs. Deshalb nur eine
 // LiveKit-Cloud-Adresse (https://<projekt>.livekit.cloud, ohne Pfad, Port oder Zugangsdaten), sonst Abbruch.
 const livekitHttpUrl = (cfg.livekit_http_url || 'https://stepsalesv2-walghbs5.livekit.cloud').replace(/\\/$/, '');
-if (!/^https:\\/\\/[a-z0-9-]+\\.livekit\\.cloud$/.test(livekitHttpUrl)) throw new Error('Config livekit_http_url ist keine LiveKit-Cloud-Adresse – Dispatcher wählt nicht');
+if (!/^https:\\/\\/[a-z0-9-]+\\.livekit\\.cloud$/i.test(livekitHttpUrl)) throw new Error('Config livekit_http_url ist keine LiveKit-Cloud-Adresse – Dispatcher wählt nicht');
 const placeholders = $('Find placeholder packages').all().map((i) => flat(i.json)).filter((r) => r.id).length > 0;
 const testOnly = cfg.test_mode !== 'false' || placeholders || !cfg.anzeigenummer;
 // Leitungen: Wunsch aus max_parallel_calls, gedeckelt durch max_parallel_hard_limit (Standard 3: im Test 1 bis 3).

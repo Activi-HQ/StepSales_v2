@@ -257,6 +257,8 @@ def test_gate_kill_switch_and_missing_livekit_key(dispatcher_src: str) -> None:
     # #232 (N3): Token und Lead-Daten gehen nur an eine LiveKit-Cloud-Adresse, sonst wählt niemand.
     other = first_json(gate(livekit_http_url="https://anderes-projekt.livekit.cloud/"))
     assert other["livekit_http_url"] == "https://anderes-projekt.livekit.cloud"
+    # Rechnernamen unterscheiden keine Groß- und Kleinschreibung.
+    assert first_json(gate(livekit_http_url="https://Anderes-Projekt.LiveKit.cloud"))
     for bad in (
         "https://example.com",
         "http://stepsalesv2-walghbs5.livekit.cloud",

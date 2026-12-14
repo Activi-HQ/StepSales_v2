@@ -142,7 +142,7 @@ function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
   }
   // #232 (N3): wie im „Gate“ des Dispatchers. Leer heißt Standardadresse; sonst nur https://<projekt>.livekit.cloud.
   const livekitUrl = String(cfg.livekit_http_url || '').replace(/\/$/, '');
-  if (livekitUrl && !/^https:\/\/[a-z0-9-]+\.livekit\.cloud$/.test(livekitUrl)) {
+  if (livekitUrl && !/^https:\/\/[a-z0-9-]+\.livekit\.cloud$/i.test(livekitUrl)) {
     return result('config_error', 'livekit_url');
   }
   if (!callDays.includes(now.weekday)) return result('outside_window', 'no_call_day');

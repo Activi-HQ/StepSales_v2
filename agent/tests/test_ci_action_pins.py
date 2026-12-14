@@ -10,16 +10,31 @@ import re
 from pathlib import Path
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
-USES = re.compile(r"^\s*(?:-\s*)?uses:\s*(?P<ref>\S+)", re.MULTILINE)
+# Auch die Kurzschreibweise in einer Zeile: ``- {uses: owner/action@v1, with: {...}}``.
+USES = re.compile(r"""(?:^|[\s{,])["']?uses["']?:\s*["']?(?P<ref>[^\s,}"']+)""", re.MULTILINE)
 PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+
+
+def _refs(text: str) -> list[str]:
+    return [match.group("ref") for match in USES.finditer(text)]
 
 
 def _uses() -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     for path in sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")]):
-        for match in USES.finditer(path.read_text(encoding="utf-8")):
-            found.append((path.name, match.group("ref").strip("\"'")))
+        found.extend((path.name, ref) for ref in _refs(path.read_text(encoding="utf-8")))
     return found
+
+
+def test_every_way_to_write_uses_is_found() -> None:
+    text = """
+      - uses: a/one@v1
+      - name: x
+        uses: "a/two@v2"
+      - {uses: a/three@v3, with: {x: 1}}
+      - {name: y, uses: 'a/four@v4'}
+    """
+    assert _refs(text) == ["a/one@v1", "a/two@v2", "a/three@v3", "a/four@v4"]
 
 
 def test_workflows_use_actions() -> None:
