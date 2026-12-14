@@ -32,7 +32,14 @@ function fakeElement(id = ''): any {
     prepend(...nodes: any[]) { this.children.unshift(...nodes); },
     replaceChildren(...nodes: any[]) { this.children = nodes; },
     replaceWith() {},
-    querySelectorAll() { return []; },
+    // Nur die Auswahl nach Tag-Namen, die app.js benutzt (zum Beispiel 'button, input'), über alle Nachfahren.
+    querySelectorAll(selector: string) {
+      const tags = String(selector).split(',').map((part) => part.trim().toLowerCase());
+      const found: any[] = [];
+      const walk = (node: any) => { for (const child of node.children ?? []) { if (tags.includes(child.tagName)) found.push(child); walk(child); } };
+      walk(this);
+      return found;
+    },
     getBoundingClientRect() { return { left: 0, top: 0, width: 0 }; },
     scrollIntoView() {},
     offsetWidth: 0,
@@ -74,7 +81,7 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond }
       hidden: false, title: '', activeElement: null,
       documentElement: { dataset: {}, lang: 'de', classList: { add() {}, remove() {} } },
       getElementById: byId,
-      createElement: () => fakeElement(),
+      createElement: (tag: string) => Object.assign(fakeElement(), { tagName: String(tag).toLowerCase() }),
       createTextNode: (text: string) => ({ textContent: text, children: [] }),
       querySelector: (selector: string) => (selector === '.pages' ? nav : null),
       querySelectorAll: (selector: string) => (selector === '.pages a' ? links : []),
@@ -341,4 +348,255 @@ test('Berufsgruppen ohne Bericht und ohne Vorschläge: Leerzustand in Worten', a
   assert.ok(textOf(ui.byId('jobs-open')).includes('Keine offenen Vorschläge.'));
   assert.ok(textOf(ui.byId('jobs-history')).includes('Noch kein Vorschlag entschieden.'));
   assert.ok(textOf(ui.byId('jobs-terms')).includes('Liste aus dem Quelltext'));
+});
+
+// ---- Karte „Steuerung“ (#221): Rückmeldung nach einem Klick ----
+
+const sendDialOff = (ui: ReturnType<typeof boot>) => ui.run("sendControl({ action: 'dial_enabled', value: false }, 'Frage')") as Promise<void>;
+const controlMessage = (ui: ReturnType<typeof boot>) => String(ui.run('state.controlMessage'));
+
+test('Steuerung: eine Antwort mit Status 200 ohne JSON gilt nicht als Erfolg', async () => {
+  const ui = boot();
+  await ui.settled();
+  // Zum Beispiel eine Anmeldeseite: Status 200, aber kein JSON des Workers.
+  ui.respondWith((path) => (path === '/api/control' ? new Response('<html>Anmelden</html>', { status: 200, headers: { 'Content-Type': 'text/html' } }) : undefined));
+  await sendDialOff(ui);
+  assert.equal(controlMessage(ui), 'Nicht gespeichert (bad_response).');
+});
+
+test('Steuerung: JSON ohne ok: true gilt nicht als Erfolg, auch nicht als „Keine Änderung“', async () => {
+  const ui = boot();
+  await ui.settled();
+  for (const body of [{}, { changed: true, logged: true }, [], null, 'ok']) {
+    ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, body) : undefined));
+    await sendDialOff(ui);
+    assert.equal(controlMessage(ui), 'Nicht gespeichert (bad_response).', JSON.stringify(body));
+  }
+});
+
+test('Steuerung: die bestätigten Antworten des Workers zeigen wie bisher ihre Meldung', async () => {
+  const ui = boot();
+  await ui.settled();
+  const cases: [number, unknown, string][] = [
+    [200, { ok: true, changed: true, logged: true }, 'Gespeichert und protokolliert.'],
+    [200, { ok: true, changed: true, logged: false }, 'Gespeichert, aber der Eintrag im Fehler-Log fehlt.'],
+    [200, { ok: true, changed: false }, 'Keine Änderung, der Wert war schon so.'],
+    [409, { ok: false, code: 'not_unique' }, 'Nicht gespeichert (not_unique).'],
+    [503, { ok: false, code: 'not_configured' }, 'Nicht gespeichert (not_configured).'],
+  ];
+  for (const [status, body, expected] of cases) {
+    ui.respondWith((path) => (path === '/api/control' ? jsonResponse(status, body) : undefined));
+    await sendDialOff(ui);
+    assert.equal(controlMessage(ui), expected);
+  }
+});
+
+test('Steuerung: aus einer Fehlerantwort geht nur ein kurzer Code in die Meldung, sonst der Status', async () => {
+  const ui = boot();
+  await ui.settled();
+  for (const code of ['<img src=x onerror=alert(1)>', 'Mit Leerzeichen', 42, 'x'.repeat(41)]) {
+    ui.respondWith((path) => (path === '/api/control' ? jsonResponse(502, { ok: false, code }) : undefined));
+    await sendDialOff(ui);
+    assert.equal(controlMessage(ui), 'Nicht gespeichert (502).', String(code));
+  }
+  ui.respondWith((path) => (path === '/api/control' ? new Response('Fehler.', { status: 500 }) : undefined));
+  await sendDialOff(ui);
+  assert.equal(controlMessage(ui), 'Nicht gespeichert (500).');
+});
+
+test('Steuerung: eine abgelaufene Anmeldung zeigt den Hinweis zur Anmeldung, nicht den rohen Status', async () => {
+  const ui = boot();
+  await ui.settled();
+  const session = 'Die Anmeldung ist abgelaufen. Bitte die Seite neu laden und erneut anmelden.';
+  // Cloudflare Access: Weiterleitung zur Anmeldung (mit redirect: 'manual' Typ opaqueredirect, Status 0) oder 401/403 ohne JSON.
+  const redirect = { type: 'opaqueredirect', status: 0, ok: false, json: () => Promise.reject(new Error('kein JSON')) };
+  ui.respondWith((path) => (path === '/api/control' ? (redirect as unknown as Response) : undefined));
+  await sendDialOff(ui);
+  assert.equal(controlMessage(ui), session);
+  for (const status of [401, 403]) {
+    ui.respondWith((path) => (path === '/api/control' ? new Response('Kein Zugriff.', { status }) : undefined));
+    await sendDialOff(ui);
+    assert.equal(controlMessage(ui), session, String(status));
+  }
+  // Ein 403 des Workers mit eigenem Code bleibt eine Fehlermeldung mit Code.
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(403, { ok: false, code: 'bad_origin' }) : undefined));
+  await sendDialOff(ui);
+  assert.equal(controlMessage(ui), 'Nicht gespeichert (bad_origin).');
+});
+
+test('Steuerung: wirft das Zeichnen der Karte, lädt die Übersicht trotzdem und der Sprachwechsel läuft durch', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot();
+    await ui.settled();
+    // Eine Auswahl, mit der renderControl() wirft (campaigns ist keine Liste).
+    ui.respondWith((path) => (path === '/api/control/options' ? jsonResponse(200, { ok: true, writable: false, lines: 1, hardLimit: 3, campaigns: null, rules: [] }) : undefined));
+    await ui.run('loadControl()');
+    assert.ok(ui.errors.some((args) => args[0] === 'renderControl'), JSON.stringify(ui.errors));
+    ui.errors.length = 0;
+    ui.run("setLang('en', false)");
+    assert.equal(ui.run('document.documentElement.lang'), 'en');
+    assert.ok(ui.errors.some((args) => args[0] === 'renderControl'));
+    assert.equal(ui.byId('calls-today').textContent, '2'); // die Übersicht steht weiter da
+  });
+});
+
+test('Auswahl der Steuerung: lehnt Airtable den Lese-Token ab, heißt der Code auth; sonst airtable_error', async () => {
+  for (const [status, code] of [[401, 'auth'], [403, 'auth'], [500, 'airtable_error'], [422, 'airtable_error']] as const) {
+    resetStateForTests();
+    const fetchImpl = (async () => new Response('{}', { status })) as typeof fetch;
+    const response = await handle(
+      new Request('https://dashboard.example.com/api/control/options', { headers: { 'Cf-Access-Jwt-Assertion': token } }),
+      makeEnv().env,
+      { now: () => START, fetchImpl, keyResolver: keys.resolver, sleep: async () => {} },
+    );
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { ok: false, code });
+    // Während der Sperre danach bleibt ein abgelehnter Token als `auth` sichtbar; sonst heißt es `backoff`.
+    const again = await handle(
+      new Request('https://dashboard.example.com/api/control/options', { headers: { 'Cf-Access-Jwt-Assertion': token } }),
+      makeEnv().env,
+      { now: () => START, fetchImpl, keyResolver: keys.resolver, sleep: async () => {} },
+    );
+    assert.equal(again.status, 503);
+    assert.deepEqual(await again.json(), { ok: false, code: code === 'auth' ? 'auth' : 'backoff' });
+  }
+  resetStateForTests();
+});
+
+test('Steuerung: die Meldung zu einem Klick bleibt sichtbar, auch wenn das Nachladen der Auswahl scheitert', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: true, logged: true })
+    : path === '/api/control/options' ? jsonResponse(502, { ok: false, code: 'airtable_error' }) : undefined));
+  await sendDialOff(ui);
+  assert.equal(ui.byId('control-card').hidden, false);
+  assert.ok(textOf(ui.byId('control')).includes('Gespeichert und protokolliert.'));
+});
+
+test('Steuerung: läuft eine Änderung, bleiben neu gezeichnete Knöpfe gesperrt; jede Meldung bekommt eine eigene Nummer', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.respondWith((path) => (path === '/api/control/options' ? jsonResponse(200, { ok: true, writable: true, dialEnabled: true, lines: 1, hardLimit: 3, campaigns: [], rules: [] }) : undefined));
+  await ui.run('loadControl()');
+  assert.equal(ui.run("Array.from($('control').querySelectorAll('button, input')).some((node) => node.disabled)"), false);
+  ui.run('state.controlBusy = true; drawControl();');
+  assert.ok(Number(ui.run("$('control').querySelectorAll('button, input').length")) > 0);
+  assert.equal(ui.run("Array.from($('control').querySelectorAll('button, input')).every((node) => node.disabled)"), true);
+  ui.run('state.controlBusy = false; drawControl();');
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: false }) : undefined));
+  await sendDialOff(ui);
+  const first = Number(ui.run('state.controlMessageNo'));
+  await sendDialOff(ui);
+  assert.equal(Number(ui.run('state.controlMessageNo')), first + 1);
+  assert.equal(controlMessage(ui), 'Keine Änderung, der Wert war schon so.');
+});
+
+// ---- Karte „Leads in Prüfung“ (#288): Link zur Seite im Airtable-Interface ----
+
+test('Leads in Prüfung: die Karte verlinkt auf die Seite im Airtable-Interface, in neuem Fenster', async () => {
+  const html = read('index.html');
+  assert.ok(html.includes('<a id="inreview-link" target="_blank" rel="noopener noreferrer" data-i18n="inreview.link" hidden>'));
+  const ui = boot();
+  await ui.settled();
+  const link = ui.byId('inreview-link');
+  assert.equal(link.attributes.href, 'https://airtable.com/appTESTBASE0000000/pagVSPieuLlSWZBdF');
+  assert.equal(link.hidden, false);
+});
+
+test('Leads in Prüfung: ohne gültige Seiten-ID vom Worker bleibt der Link aus', async () => {
+  const ui = boot();
+  await ui.settled();
+  const summary = ui.run('JSON.stringify(state.data)') as string;
+  for (const pages of [undefined, {}, { review: '' }, { review: 'javascript:alert(1)' }, { review: 'pagVSPieuLlSWZBdF/../x' }, { review: 42 }]) {
+    const data = JSON.parse(summary);
+    data.airtable.pages = pages;
+    ui.run(`renderInReview(${JSON.stringify(data)})`);
+    assert.deepEqual([ui.byId('inreview-link').hidden, ui.byId('inreview-link').attributes.href], [true, undefined], JSON.stringify(pages));
+  }
+});
+
+// ---- Übersicht: Zahl der offenen Vorschläge zu den Suchbegriffen (#284) ----
+
+const OPEN = '/api/jobgroups/open';
+const openAnswer = (body: unknown, status = 200): Respond => (path) => (path === OPEN ? jsonResponse(status, body) : undefined);
+const proposalsCard = (ui: ReturnType<typeof boot>) => ({
+  hidden: ui.byId('proposals-card').hidden, count: ui.byId('proposals-count').textContent, text: ui.byId('proposals-text').textContent, age: ui.byId('proposals-age').textContent,
+});
+
+test('Übersicht: die Karte ist in index.html zunächst verborgen und verlinkt auf die Seite „Berufsgruppen“', () => {
+  const html = read('index.html');
+  const card = /<section class="card" id="proposals-card" hidden>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? '';
+  assert.ok(card.includes('<a href="#jobgroups" data-i18n="proposals.link">'), card);
+  for (const id of ['proposals-count', 'proposals-text', 'proposals-age']) assert.ok(card.includes(`id="${id}"`), id);
+  assert.ok(!/<button|<input|<form/.test(card), 'die Karte hat keinen Knopf: angenommen und abgelehnt wird in Airtable');
+  // Die Karte steht in der Übersicht (#content), nicht auf einer der Seiten.
+  assert.ok(html.indexOf('id="proposals-card"') < html.indexOf('<main id="page-campaigns"'));
+});
+
+test('Übersicht: Zahl der offenen Vorschläge aus dem Worker, in drei Sprachen, mit dem Stand', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot();
+    await ui.settled();
+    await ui.run('loadProposals(true)');
+    const card = proposalsCard(ui);
+    assert.deepEqual([card.hidden, card.count], [false, '(2)']);
+    assert.equal(card.text, 'Offene Vorschläge: 2. Angenommen und abgelehnt wird in Airtable.');
+    assert.match(card.age, /^Stand 01\.12\., 10:00\. Die Zahl wird höchstens alle 3 Stunden neu gelesen\.$/);
+    ui.run("setLang('en', false)");
+    assert.equal(proposalsCard(ui).text, 'Open proposals: 2. Accepting and rejecting happens in Airtable.');
+    ui.run("setLang('bs', false)");
+    assert.equal(proposalsCard(ui).text, 'Otvoreni prijedlozi: 2. Prihvata se i odbija u Airtableu.');
+    assert.deepEqual(ui.errors, []);
+  });
+});
+
+test('Übersicht: ohne offene Vorschläge steht das in Worten da; über 100 mit Pluszeichen', async () => {
+  const ui = boot({ respond: openAnswer({ ok: true, open: 0, capped: false, at: START.toISOString(), stale: false }) });
+  await ui.settled();
+  await ui.run('loadProposals(true)');
+  assert.deepEqual([proposalsCard(ui).hidden, proposalsCard(ui).count, proposalsCard(ui).text], [false, '(0)', 'Kein Vorschlag wartet auf eine Entscheidung.']);
+  ui.respondWith(openAnswer({ ok: true, open: 100, capped: true, at: START.toISOString(), stale: false }));
+  await ui.run('loadProposals(true)');
+  assert.deepEqual([proposalsCard(ui).count, proposalsCard(ui).text], ['(100+)', 'Offene Vorschläge: 100+. Angenommen und abgelehnt wird in Airtable.']);
+});
+
+test('Übersicht: ohne Antwort bleibt die Karte aus und die Übersicht steht; ein früherer Stand bleibt stehen', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot({ respond: openAnswer({ ok: false, code: 'error' }, 502) });
+    await ui.settled();
+    await ui.run('loadProposals(true)');
+    assert.equal(proposalsCard(ui).hidden, true);
+    assert.equal(ui.byId('calls-today').textContent, '2');
+    assert.equal(ui.banners().includes('Seite'), false);
+    // Ungültige Antworten zählen nicht als Zahl.
+    for (const body of [{ ok: true }, { ok: true, open: '3' }, { ok: true, open: -1 }, { ok: true, open: 1.5 }, { open: 3 }, null]) {
+      ui.respondWith(openAnswer(body));
+      await ui.run('loadProposals(true)');
+      assert.equal(proposalsCard(ui).hidden, true, JSON.stringify(body));
+    }
+    ui.respondWith(undefined);
+    await ui.run('loadProposals(true)');
+    assert.deepEqual([proposalsCard(ui).hidden, proposalsCard(ui).count], [false, '(2)']);
+    ui.respondWith((path) => { if (path === OPEN) throw new Error('TEST Netz'); return undefined; });
+    await ui.run('loadProposals(true)');
+    assert.deepEqual([proposalsCard(ui).hidden, proposalsCard(ui).count], [false, '(2)']);
+    assert.deepEqual(ui.errors, []);
+  });
+});
+
+test('Übersicht: die Seite fragt die Zahl höchstens alle 3 Stunden, außer über „Aktualisieren“', async () => {
+  const ui = boot();
+  await ui.settled();
+  const asked = () => ui.fetched.filter((path) => path === OPEN).length;
+  assert.equal(asked(), 1); // beim Start
+  for (let i = 0; i < 5; i += 1) await ui.run('loadProposals(false)');
+  assert.equal(asked(), 1);
+  ui.run('state.proposalsAt = Date.now() - (3 * 60 * 60_000 - 60_000)');
+  await ui.run('loadProposals(false)');
+  assert.equal(asked(), 1); // eine Minute vor Ablauf der 3 Stunden noch nicht
+  ui.run('state.proposalsAt = Date.now() - 3 * 60 * 60_000');
+  await ui.run('loadProposals(false)');
+  assert.equal(asked(), 2);
+  await ui.run('loadProposals(true)');
+  assert.equal(asked(), 3);
 });

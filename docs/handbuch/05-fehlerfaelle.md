@@ -20,7 +20,7 @@ Grundregel: **Im Zweifel stoppen** ([Not-Stopp](03-alerts-und-tagesbericht.md#no
 | „Die Zahlen unten sind von … und können veraltet sein.“ | Airtable war beim letzten Versuch nicht lesbar; die Zahlen sind älter | abwarten; nächster Versuch nach einer Minute |
 | „Seite nicht geladen. Der Server antwortet mit einem Fehler (…)“ | Dashboard-Fehler, oft kurz nach einem Deploy | neu laden; bleibt es: Issue mit dem Inhalt der Klammer |
 | „Seite nicht vollständig dargestellt.“ | Fehler beim Zeichnen im Browser | Konsole des Browsers öffnen, Eintrag `renderPage` ins Issue kopieren (ohne Firmennamen) |
-| Nur die Übersicht, keine Navigation | Seiten nicht geladen, oder auf `vc.activi.io` noch nicht deployt (Stand 2026-12-10) | neu laden; sonst Deploy abwarten (#222) |
+| Nur die Übersicht, keine Navigation | `pages.js` nicht geladen (Seiten sind seit 2026-12-14 deployt) | neu laden; sonst Runbook `dashboard.md`, Fehlersuche |
 | Zahlen passen nicht zu dem, was gewählt wird | Regeln im Dispatcher und im Dashboard laufen auseinander | Issue anlegen |
 
 ## Schalter in Voice Control
@@ -35,20 +35,22 @@ Meldung „Nicht gespeichert (*Code*)“. Es wurde **nichts** geändert.
 | `hard_limit_unclear` | `max_parallel_hard_limit` fehlt, steht doppelt oder ist keine Zahl | Technik melden |
 | `over_hard_limit` | Mehr Leitungen als die Obergrenze | kleinere Zahl; die Obergrenze ändert nur der Owner |
 | `dial_on_not_allowed` | Einschalten des Wählbetriebs geht hier nicht | in Airtable nach [`kill-switch.md`](../runbooks/kill-switch.md) |
-| `not_configured` | Schreib-Token fehlt (Stand 2026-12-10) | Owner setzt ihn ([`dashboard.md`](../runbooks/dashboard.md), Stufe 3). Bis dahin in Airtable ändern |
+| `not_configured` | Schreib-Token fehlt (in Cloudflare gelesen am 2026-12-14) | Owner setzt ihn ([`dashboard.md`](../runbooks/dashboard.md), Stufe 3). Bis dahin in Airtable ändern |
+| `bad_response` oder nur eine Zahl (zum Beispiel `403`, `502`) | Das Dashboard hat den Klick nicht bestätigt: Die Antwort kam ohne Bestätigung des Workers, zum Beispiel weil die Anmeldung abgelaufen ist (seit dem Folge-Fix zu #221, gilt nach dem nächsten Deploy; vorher stand in diesem Fall „Keine Änderung“) | Seite neu laden und neu anmelden. Die Karte zeigt danach den Wert, der in Airtable steht; erst dann erneut klicken |
 | `record_not_found` | Datensatz gibt es nicht mehr | Seite neu laden |
 | `auth` | Schreib-Token abgelehnt | Technik melden |
 | `rate_limit` | Airtable-Ratenlimit | eine Minute warten |
 | `airtable_error`, `network` | Airtable oder Netz nicht erreichbar | später erneut; im Notfall direkt in Airtable |
-| `log_failed_reverted` | Der Eintrag im Fehler-Log ging nicht; die Änderung wurde zurückgenommen | später erneut |
-| `log_failed_not_reverted` | Eintrag ging nicht, Zurücknehmen auch | **In Airtable nachsehen**, welcher Wert steht; Technik melden |
-| `log_failed_newer_value` | Eintrag ging nicht; inzwischen hat jemand anderes den Wert geändert | In Airtable nachsehen |
+| `log_failed_not_changed` | Der Eintrag im Fehler-Log ging nicht; es wurde nichts geändert (seit #364, deployt am 2026-12-14) | später erneut |
+| `not_changed_log_stale` | Nichts geändert, aber im Fehler-Log steht ein Eintrag über die Änderung, und der berichtigende Eintrag ging nicht | Technik melden; Eintrag im Fehler-Log von Hand ergänzen |
+| `change_unclear` | Zeitüberschreitung beim Schreiben; ob der Wert steht, ist offen | **In Airtable nachsehen**, welcher Wert steht; Technik melden |
+| `log_failed_reverted`, `log_failed_not_reverted`, `log_failed_newer_value` | Nur bis zum Deploy von #364: Eintrag ging nicht, die Änderung wurde zurückgenommen bzw. nicht zurückgenommen | In Airtable nachsehen, welcher Wert steht |
 
 ## Kampagnen
 
 | Was ich sehe | Wahrscheinliche Ursache | Was tun |
 | --- | --- | --- |
-| Kampagne `Aktiv`, aber keine Anrufe | Vor #281: Der Dispatcher in n8n kennt keine Kampagnen | abwarten (#281) |
+| Kampagne `Aktiv`, aber keine Anrufe | Vor #281: Der Dispatcher in n8n ist inaktiv (Stand 2026-12-14); es wählt niemand | abwarten (#281) |
 | ⏳ Kampagne „Läuft“, aber keine Anrufe | ungültiger oder fehlender aktiver Leitfaden (wird still übergangen); keine Leads mit Kampagne; Tageslimit oder Anteil Leitungen `0` oder erreicht; Kill-Switch; Testbetrieb | der Reihe nach prüfen, [01](01-kampagnen.md), Schritt 4 |
 | Voice Control zeigt „Noch nicht gestartet“, „Start fehlt“ oder „Rechtsgrundlage fehlt“ | Feld in der Kampagne | Feld ergänzen (Rechtsgrundlage nur von Denis) |
 | Voice Control zeigt „Zeitraum vorbei“, Status steht noch auf `Aktiv` | Status ändert sich nicht von selbst | Kampagne beenden ([01](01-kampagnen.md), Schritt 5) |

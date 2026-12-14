@@ -1,6 +1,6 @@
 # 08 Hormon-Modul: was wann wie gesteuert wird
 
-- **Stand:** 2026-12-13, Branch `feat/360-hormon-modul` (#360, [ADR-0033](../adr/0033-hormon-modul.md))
+- **Stand:** 2026-12-13 (#360, [ADR-0033](../adr/0033-hormon-modul.md)); seit PR #361, #362 und #363 auf `main`, am 2026-12-14 auf `450a081` gelesen. Agent nicht deployt, nicht nach n8n übernommen; Dashboard-Schalter deployt am 2026-12-14; `Config.hormones_enabled` = `true` seit 2026-12-14. Inbetriebnahme: #367
 - **Dateien:** [`agent/src/stepsales_agent/hormones.py`](../../agent/src/stepsales_agent/hormones.py) (Werte, Regeln, Hinweise), [`prompts.py`](../../agent/src/stepsales_agent/prompts.py) (Prompt-Zusätze), [`sales_agent.py`](../../agent/src/stepsales_agent/sales_agent.py) (Tool), [`call_context.py`](../../agent/src/stepsales_agent/call_context.py) (Schalter), Tests in [`agent/tests/test_hormones.py`](../../agent/tests/test_hormones.py)
 - **Nicht geprüft:** wie GPT-Live sich mit dem Modul im Gespräch tatsächlich verhält. Dafür gibt es die Szenarien H01 bis H06 in [`docs/testing/SCENARIOS.md`](../testing/SCENARIOS.md); noch ist keines gelaufen.
 
@@ -12,7 +12,7 @@ Das Hormon-Modul ist optional und standardmäßig **aus**. Ist es an, meldet das
 | --- | --- | --- |
 | Betrieb, ausgehend | `Config.hormones_enabled` in Airtable (`true`/`false`); der Dispatcher gibt ihn als `hormones_enabled` in den Dispatch-Metadaten mit (Quelltext seit PR 2 zu #360, in n8n noch nicht übernommen) | nächster Anruf |
 | Betrieb, eingehend | derselbe Schlüssel; n8n gibt ihn in der Antwort von `lookup_caller` mit (Quelltext seit PR 2 zu #360, in n8n noch nicht übernommen) | nächster Anruf |
-| Dashboard Voice Control | Schalter „Hormon-Modul der Agentin“ in der Karte „Steuerung“ (seit PR 3 zu #360, nicht deployt); schreibt `Config.hormones_enabled`, nur wenn der Schlüssel genau einmal in Airtable steht | nächster Anruf |
+| Dashboard Voice Control | Schalter „Hormon-Modul der Agentin“ in der Karte „Steuerung“ (seit PR 3 zu #360, deployt am 2026-12-14; ohne `AIRTABLE_WRITE_TOKEN` nur Anzeige); schreibt `Config.hormones_enabled`, nur wenn der Schlüssel genau einmal in Airtable steht | nächster Anruf |
 | Web-Test (Agent Console) | Umgebungsvariable `STEPSALES_WEB_TEST_HORMONES=true`, nur zusammen mit `STEPSALES_WEB_TEST=true` | nach Neustart des Agents |
 
 Regeln:

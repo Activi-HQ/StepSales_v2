@@ -133,6 +133,11 @@ export function mockAirtable(now: Date, adjust?: (data: Fixtures) => void): Mock
       if (table === TABLES.campaigns && String(body.filterByFormula ?? '').includes("{Status}='Aktiv'")) {
         pages = [pages.flat().filter((record) => record.fields.Status === 'Aktiv' || record.fields.Status === 'Test')];
       }
+      // Dritte Stelle: die offenen Vorschläge für die Übersicht (#284). Jede andere Formel scheitert laut.
+      if (table === TABLES.proposals && body.filterByFormula !== undefined) {
+        if (body.filterByFormula !== "{Status}='vorgeschlagen'") throw new Error(`Nachbau kennt die Formel für die Vorschläge nicht: ${String(body.filterByFormula)}`);
+        pages = pages.map((page) => page.filter((record) => record.fields.Status === 'vorgeschlagen'));
+      }
       const index = body.offset ? Number(body.offset) : 0;
       const next = index + 1 < pages.length ? String(index + 1) : undefined;
       return new Response(JSON.stringify({ records: pages[index] ?? [], ...(next ? { offset: next } : {}) }), { status: 200 });

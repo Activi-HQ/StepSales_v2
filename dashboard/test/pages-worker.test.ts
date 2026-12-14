@@ -603,3 +603,127 @@ test('#233: Netzfehler bei den Kosten-Läufen (kein Airtable-Fehler) hält die S
   assert.equal(page.status, 200);
   assert.equal(((await page.json()) as any).costRunsReadable, false);
 });
+
+// ---- Zahl der offenen Vorschläge für die Übersicht (#284) ----
+
+const OPEN_PATH = '/api/jobgroups/open';
+const openCalls = (t: ReturnType<typeof setup>) => t.airtable.calls.filter((c) => c.table === TABLES.proposals);
+
+test('offene Vorschläge: eine lesende Anfrage, nur das Feld Status, Zahl wie auf der Seite „Berufsgruppen“', async () => {
+  const t = setup();
+  const response = await t.get(OPEN_PATH);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, open: 2, capped: false, at: START.toISOString(), stale: false });
+  // Genau eine Anfrage, ohne den Grundstand der Übersicht: Die Adresse hängt nicht an /api/summary.
+  assert.deepEqual(t.tables(), [TABLES.proposals]);
+  const [call] = t.airtable.calls;
+  assert.equal(call.method, 'POST'); // listRecords: lesen
+  assert.deepEqual(call.body.fields, ['Status']);
+  assert.equal(call.body.filterByFormula, "{Status}='vorgeschlagen'");
+  assert.equal(call.authorization, 'Bearer test-token-kein-echter');
+  assert.equal((await t.body('/api/jobgroups')).openCount, 2);
+});
+
+test('offene Vorschläge: ohne Anmeldung keine Zahl, andere Methoden abgelehnt, ohne Token keine Anfrage', async () => {
+  const t = setup();
+  assert.equal((await t.get(OPEN_PATH, {}, false)).status, 403);
+  assert.equal((await t.get(OPEN_PATH, { method: 'POST' })).status, 405);
+  assert.equal(t.airtable.calls.length, 0);
+  const none = setup({ AIRTABLE_TOKEN: '' });
+  const response = await none.get(OPEN_PATH);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { ok: false, code: 'not_configured' });
+  assert.equal(none.airtable.calls.length, 0);
+});
+
+test('offene Vorschläge: höchstens alle 3 Stunden eine Anfrage, auch wenn die Übersicht jede Minute lädt', async () => {
+  const t = setup();
+  await t.get(OPEN_PATH);
+  for (let minute = 1; minute < 180; minute += 1) {
+    t.advance(60);
+    await t.get('/api/summary');
+    assert.equal(((await t.body(OPEN_PATH)).at), START.toISOString());
+  }
+  assert.equal(openCalls(t).length, 1);
+  t.advance(60); // 3 Stunden nach dem ersten Lesen
+  assert.equal((await t.body(OPEN_PATH)).at, new Date(START.getTime() + 3 * 60 * 60_000).toISOString());
+  assert.equal(openCalls(t).length, 2);
+});
+
+test('offene Vorschläge: ohne Vorschläge 0, über 100 als Untergrenze gemeldet', async () => {
+  const empty = setup({}, (data) => { data[TABLES.proposals] = [[]]; });
+  assert.deepEqual([(await empty.body(OPEN_PATH)).open, (await empty.body(OPEN_PATH)).capped], [0, false]);
+  resetStateForTests(); // der Zwischenspeicher gilt je Worker-Instanz, nicht je Nachbau
+  const rows = (n: number) => Array.from({ length: 3 }, (_, i) => ({ id: `recTESTOFFEN${n}${i}00`, fields: { Status: 'vorgeschlagen' } }));
+  const many = setup({}, (data) => { data[TABLES.proposals] = [rows(1), rows(2)]; });
+  const body = await many.body(OPEN_PATH);
+  assert.deepEqual([body.open, body.capped], [3, true]); // nur die erste Seite wird gelesen
+  assert.equal(openCalls(many).length, 1);
+});
+
+test('offene Vorschläge: die Seite „Berufsgruppen“ liefert die Zahl ohne weitere Anfrage', async () => {
+  const t = setup();
+  await t.get('/api/jobgroups');
+  const before = t.airtable.calls.length;
+  assert.deepEqual(await t.body(OPEN_PATH), { ok: true, open: 2, capped: false, at: START.toISOString(), stale: false });
+  assert.equal(t.airtable.calls.length, before);
+});
+
+test('offene Vorschläge: nach einem Fehler 3 Stunden keine neue Anfrage; ein älterer Stand bleibt und heißt veraltet', async () => {
+  const t = setup();
+  t.airtable.failWith = 500;
+  const failed = await t.get(OPEN_PATH);
+  assert.equal(failed.status, 502);
+  assert.deepEqual(await failed.json(), { ok: false, code: 'error' });
+  t.airtable.failWith = null;
+  t.advance(3 * 60 * 60 - 60);
+  const waiting = await t.get(OPEN_PATH);
+  assert.equal(waiting.status, 503);
+  assert.deepEqual(await waiting.json(), { ok: false, code: 'backoff' });
+  assert.equal(openCalls(t).length, 1);
+  // Der Fehler hier hält die Übersicht nicht auf.
+  assert.equal((await t.get('/api/summary')).status, 200);
+  t.advance(60);
+  assert.equal((await t.body(OPEN_PATH)).open, 2);
+  const readAt = new Date(START.getTime() + 3 * 60 * 60_000).toISOString();
+
+  // Mit einem älteren Stand: Ein Fehler beim nächsten Lesen lässt die Zahl stehen und meldet sie als veraltet.
+  t.advance(3 * 60 * 60);
+  t.airtable.failWith = 403;
+  assert.deepEqual(await t.body(OPEN_PATH), { ok: true, open: 2, capped: false, at: readAt, stale: true });
+  assert.equal(openCalls(t).length, 3);
+  assert.equal((await t.body(OPEN_PATH)).stale, true);
+  assert.equal(openCalls(t).length, 3);
+});
+
+test('offene Vorschläge: ein 429 sperrt auch die Übersicht 35 Sekunden; während einer Pause wird nicht gelesen', async () => {
+  const t = setup();
+  await t.get('/api/summary');
+  t.advance(61);
+  t.airtable.failWith = 429;
+  const limited = await t.get(OPEN_PATH);
+  assert.equal(limited.status, 502);
+  assert.deepEqual(await limited.json(), { ok: false, code: 'rate_limit' });
+  const after = t.airtable.calls.length;
+  t.airtable.failWith = null;
+  const summary = await t.body('/api/summary');
+  assert.deepEqual(summary.source, { ok: false, stale: true, code: 'rate_limit', status: 429 });
+  assert.equal(t.airtable.calls.length, after);
+
+  // Umgekehrt: Läuft eine Pause der Übersicht, fragt die Zahl Airtable nicht.
+  resetStateForTests();
+  const other = setup();
+  other.airtable.failWith = 429;
+  assert.equal((await other.get('/api/summary')).status, 502);
+  other.airtable.failWith = null;
+  const paused = await other.get(OPEN_PATH);
+  assert.equal(paused.status, 503);
+  assert.equal(openCalls(other).length, 0);
+});
+
+test('offene Vorschläge: die Antwort enthält nur Zahl und Zeit, keine Inhalte der Vorschläge', async () => {
+  const t = setup();
+  const text = await (await t.get(OPEN_PATH)).text();
+  assert.deepEqual(Object.keys(JSON.parse(text)).sort(), ['at', 'capped', 'ok', 'open', 'stale']);
+  for (const marker of [...SECRET_MARKERS, ...CONTENT_MARKERS, 'TEST Vorschlag', 'TEST Notiz']) assert.ok(!text.includes(marker), marker);
+});

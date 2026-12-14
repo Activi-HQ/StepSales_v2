@@ -1,6 +1,6 @@
 # 02 Datenmodell: Airtable-Base „StepSales“
 
-- **Stand:** 2026-12-10
+- **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“.
 - **Quelle:** [`airtable/schema.md`](../../airtable/schema.md) und [`airtable/schema.json`](../../airtable/schema.json) auf `main`, Commit `cb51c8f`. Die Spalten „schreibt“ und „liest“ stammen aus den Airtable-Nodes in [`n8n/workflows/src/`](../../n8n/workflows/src/) und aus [`dashboard/src/airtable.ts`](../../dashboard/src/airtable.ts).
 - **Nicht geprüft:** Die Base selbst. `schema.json` ist ein Abbild, das von Hand nachgezogen wird; laut `schema.md` war der letzte vollständige Abgleich mit der Base am 2026-12-06. Was die Workflows in n8n tatsächlich schreiben, hängt vom Stand der Übernahme ab: [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“), Tickets #281 und #283.
 
@@ -18,7 +18,7 @@ Diese Seite gibt den Überblick. Sie führt **keine** Feldliste. Verbindlich sin
 
 `schema.json` enthält 21 Tabellen mit 358 Feldern (gezählt aus der Datei). Je Feld stehen dort ID, Name und Typ. Wo es zutrifft, kommen dazu: `primary` (Primärfeld), `linksTo` (Zieltabelle eines Link-Felds, 60 Felder), `choices` (Auswahlwerte, 50 Felder), `symbol` (Währung), `formula` und `note`. Zweck und Regeln eines Felds stehen nur in `schema.md`.
 
-Seit PR #292 (nach `cb51c8f`, über GitHub gelesen) gibt es zwei weitere Tabellen: `Suchbegriff-Vorschläge` und `Berufsgruppen-Berichte` ([ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)). Laut `schema.md` auf `main` sind sie leer, und kein Workflow liest oder schreibt sie.
+Seit PR #292 (nach `cb51c8f`, über GitHub gelesen) gibt es zwei weitere Tabellen: `Suchbegriff-Vorschläge` und `Berufsgruppen-Berichte` ([ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)). Am 2026-12-14 zählt `schema.json` 23 Tabellen und 389 Felder. Seit PR #309 liest und schreibt der Workflow „Vorschlag umsetzen“ die Tabelle `Suchbegriff-Vorschläge` ([03 Workflows](03-workflows.md)); das Dashboard liest beide Tabellen für die Seite „Berufsgruppen“ (#284). Ob in der Base Zeilen stehen, ist hier nicht gelesen.
 
 ## Regeln, die man kennen muss
 
@@ -201,3 +201,20 @@ Grenzen des Airtable-Tarifs (Datensätze je Base, Aufrufe je Monat, Anfragen je 
 - Das `Fehler-Log` enthält keine Secrets, keine Gesprächsinhalte und keine Kontaktdaten, nur IDs (Regel 17).
 - Leads ohne Kauf werden nach einer Frist geleert: Workflow „Löschfrist Leads“, [ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md).
 - Im Repo stehen keine echten Leads; Testdaten sind fiktiv und so benannt ([`AGENTS.md`](../../AGENTS.md) §7).
+
+### Personendaten aus dem TheirStack-Import: wo sie liegen und was sie leert
+
+Stand: Quelltext auf `main`, 2026-12-14 (#257). Was davon in n8n läuft, steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md). Die Fristen sind Platzhalter; sie entscheidet Denis (#153, #154, #258). Der Test `agent/tests/test_n8n_loeschfrist.py` schlägt fehl, wenn ein TheirStack-Import ein Feld in `Stellenanzeigen` schreibt, das hier keiner Regel zugeordnet ist.
+
+| Ort | Inhalt | Was es leert | Offen |
+| --- | --- | --- | --- |
+| `Stellenanzeigen`: `TheirStack Datensatz` (Anhang) | Der ganze Datensatz von TheirStack als JSON-Datei: Anzeigentext, Firmendaten, `hiring_team` | „Löschfrist Leads“, zusammen mit dem Lead, an dem die Anzeige hängt. Hängen mehrere Leads daran, erst wenn alle geleert sind | Anzeigen ohne Lead bleiben (#153; der Lauf zählt sie). Eine Anzeige an einem Kunden bleibt (Entscheidung von Denis, 2026-12-10) |
+| `Stellenanzeigen`: `Hiring-Team (TheirStack)` | Je Person Name, Rolle, LinkedIn-Adresse | wie oben, im selben Schritt | wie oben |
+| `Leads`: `TheirStack Datensatz (Anzeige)`, `Hiring-Team (Anzeige)` | Nachschlagefelder, zeigen den Inhalt der Anzeige | keine eigene Regel nötig: leer, sobald die Anzeige geleert ist | – |
+| `Stellenanzeigen`: `Anzeigentext`, `Kontakt Name`, `Kontakt Rolle`, `Kontakt Telefon`, `Kontakt E-Mail` | Text der Anzeige und der Ansprechpartner daraus. Keine Felder von TheirStack: Apify füllt dieselben | noch keine Regel | Fristen je Anzeige: #153 |
+| `Leads`: `Ansprechpartner`, `Rolle`, `E-Mail`, `Telefon`, `Notizen Team`, `Prüfung Notiz`, Rechnungsempfänger und Rechnungsanschrift | Kontakt des Leads, aus der Anzeige übernommen oder im Gespräch erfasst | „Löschfrist Leads“ (bei DNC bleibt `Telefon`) | Frist: #154 |
+| n8n-Data-Table „StepSales TheirStack-Puffer“, Spalte `body` | Zustellungen des Webhooks im Wortlaut, also der ganze Datensatz mit Anzeigentext und `hiring_team` | „TheirStack-Import“, Node „Puffer aufräumen“: verarbeitete Ereignisse älter als `Config.theirstack_puffer_tage` | Ohne Wert wird nichts gelöscht; die Frist ist offen (#258). Nicht verarbeitete Ereignisse bleiben. `job.closed` bleibt immer (enthält nur ID und Datum) |
+| Ausführungsdaten in n8n | Was die Imports und „Löschfrist Leads“ in einem Lauf gelesen und geschrieben haben. Dazu der Inhalt der TheirStack-Felder in den Lese-Nodes ohne feste Feldliste (sieben auf `Leads` mit den zwei Nachschlagefeldern, einer auf `Stellenanzeigen`) und in den Antworten von Airtable auf das Schreiben eines Leads (Agent-Tools, Dispatcher, Inbound, Leads aus Firmen, Mail senden, Zahlung; Liste in [`airtable/schema.md`](../../airtable/schema.md), „Feldlisten geprüft“, #252). Kein Node reicht sie weiter | nichts im Quelltext | Aufbewahrung in n8n nicht geprüft; mögliche Abhilfen in der README, Abschnitt „Löschfrist erfasst die TheirStack-Felder“. Entscheidung bei Denis |
+| Verlauf eines Datensatzes in Airtable | frühere Feldwerte | nichts im Quelltext | Wie lange Airtable den Verlauf und geleerte Anhänge behält, ist nicht geprüft ([ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md), „Konsequenzen“) |
+
+In `Firmen` und `Quell-Läufe` legt der TheirStack-Import kein neues Feld mit Personendaten an. `Firmen.Telefone` und `Firmen.Signal-Belege` füllt er wie der Apify-Import aus dem Anzeigentext. Für die Firma gibt es keine Löschregel („die Firma bleibt“, ADR-0026); ob eine Nummer dort die Durchwahl einer einzelnen Person ist, prüft kein Workflow.

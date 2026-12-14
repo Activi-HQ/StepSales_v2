@@ -31,7 +31,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-11.4';
+const LEAD_CORE_VERSION = '2026-12-14.3';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -385,7 +385,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-11.1';
+const ELIGIBILITY_RULES_VERSION = '2026-12-14.1';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -425,7 +425,7 @@ function ruleParams(rule) {
 const EXCLUSION_PATTERNS = [
   ['rechtsnah', /(rechtsanw|anwaltskanzlei|\\bkanzlei\\b|notar|steuerberat|wirtschaftspr(?:ue|ü)f|\\bpartg(?:mbb)?\\b|\\bpartnerschaftsgesellschaft\\b)/i],
   ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\\bbank\\b|\\bbank ag\\b|versicherungs?(?:gesellschaft|ag\\b)|\\bversicherung ag\\b|\\bkgaa\\b)/i],
-  ['oeffentlich', /(^|\\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)/i],
+  ['oeffentlich', /(^|\\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)|(^|[\\s-])(samtgemeinde|zweckverband)/i],
   ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmer(?:ue|ü)berlassung|personal ?leasing|\\bstaffing\\b|recruiting gmbh)/i],
 ];
 
@@ -1114,7 +1114,8 @@ const LEAD_BUILD_VERSION = '2026-12-10.1';
 // A campaign can take new leads when it is Aktiv (Test only for test data), has started and has not
 // ended, and has at least one active Lead-Regel that fits the company's postings. Fit today means:
 // Quellen (empty = all) contains a source of an online posting, and the newest posting's age is inside
-// "Anzeige Alter von/bis Tage". Size and max postings stay global in evaluateEligibility until #216.
+// "Anzeige Alter von/bis Tage". Since #216 the rule's size range, max postings per company and extra
+// exclusions decide the fit too (ruleParams); since #215 also "Anrufbar Tage nach Abruf".
 // The lowest Priorität wins (1 = first; empty = last), then the Kampagnen-ID. A lead that already has
 // a campaign keeps it: when a lead may move to another campaign is the owner's decision (#215, #73).
 const CAMPAIGN_ASSIGN_VERSION = '2026-12-11.1';
@@ -1245,8 +1246,10 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     // #215: the rule decides how long after the last sighting an ad still counts as live
     const signals = extractSignals(ps, { now, shortageTerms: (opts && opts.shortageTerms) || [], activeDays: ruleParams(rule).callableDays });
     const elig = evaluateEligibility(lead, company, allPs, signals, { now, rule, keepTrainingAds: !!existing });
-    // #320: a company with only training ads stays blocked, also with an ambiguous match (no new lead).
-    if (!existing && (byKey.length > 1 || byPhone.length > 1) && !elig.reasons.includes('only_training_ads')) { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads']; elig.legal_basis = ''; }
+    // #357: a blocked company stays blocked with its reasons, also with an ambiguous match (no new lead).
+    // That covers DNC, an earlier objection, exclusions and, since #320, only training ads.
+    // Reasons that already send the company to review stay next to the new one (Graphify, PR #378).
+    if (!existing && (byKey.length > 1 || byPhone.length > 1) && elig.status !== 'blocked') { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads', ...elig.reasons.filter((x) => x !== 'multiple_existing_leads')]; elig.legal_basis = ''; }
     // #288: the decision of a human on a lead in review
     const decided = existing ? applyReviewDecision(elig, existing) : { fields: {} };
     if (existing) { elig.status = decided.status; elig.reasons = decided.reasons; elig.legal_basis = decided.legal_basis; }
@@ -1287,10 +1290,11 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
   return out;
 }
 // StepSales TheirStack core (#254, ADR-0030). Pure functions, no I/O.
-// Needs lib/lead-core.js pasted before it (cleanText, arr, SOURCES, SIZE_MAX, PHONE_IN_TEXT).
+// Needs lib/lead-core.js pasted before it (cleanText, arr, SOURCES, SIZE_MAX, PHONE_IN_TEXT,
+// TRAINING_AD_HEADS, TRAINING_STAFF_AFTER, GENDER_ENDING).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-11.3';
+const THEIRSTACK_CORE_VERSION = '2026-12-14.2';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -1316,6 +1320,58 @@ function wholeNumber(v) {
   return typeof v === 'number' && Number.isInteger(v) ? v : null;
 }
 
+// ---------- Ausbildung, Praktikum und ähnliche schon in der Suche ausschließen (#325) ----------
+
+// Words that may follow the training word in a title ("Ausbildung zum …", "Praktikum im …").
+// Not part of the word list: they only say where the search may be sure. Any other next word
+// leaves the ad in the search, and lead-core sorts it out after reading (trainingAdKind).
+const THEIRSTACK_TITLE_NEXT_WORDS = ['zum', 'zur', 'als', 'im', 'in', 'fuer', 'bei', 'ab', 'und'];
+
+// Regex patterns for the search filter job_title_pattern_not (API reference "Search Jobs", read
+// 2026-12-14: "Regex patterns to match job titles. Case-insensitive."; a job whose title matches
+// one of them is not returned, so it is not charged).
+// Single source is TRAINING_AD_HEADS in lead-core (#320, #323): every head is translated, none is
+// written a second time. lead-core tests a lower-cased title with folded umlauts, cut into parts;
+// TheirStack tests the raw title. So the translation
+// - writes each folded umlaut both ways (ae or ä),
+// - looks only at the START of the title (lead-core also accepts a later part),
+// - uses no lookahead or lookbehind (the regex dialect of TheirStack is not documented; a head
+//   that needs one is not sent and comes back under "skipped"),
+// - replaces "no letter follows, and no word for staff" by a list of safe continuations: end of
+//   title, a separator, a digit or one of THEIRSTACK_TITLE_NEXT_WORDS.
+// The search therefore excludes less than lead-core, with one known exception where it excludes
+// more: a title that starts with the word and names it as a requirement later in the same part
+// ("Ausbildung zum Kaufmann erforderlich") is excluded here and kept by lead-core (left as it is,
+// decision in the chat on 2026-12-14; pinned by a test).
+// Returns { patterns, kinds: kinds with at least one pattern, skipped: [{ index, kind }] }.
+function theirStackTitleExclusions() {
+  const letters = 'a-zäöüÄÖÜß';
+  const wordEnd = '(?![a-z])';
+  const dashes = String.fromCharCode(8211) + String.fromCharCode(8212);
+  const raw = (s) => s
+    .replace(/(?<!\\\\)ae/g, '(?:ae|ä|Ä)').replace(/(?<!\\\\)oe/g, '(?:oe|ö|Ö)').replace(/(?<!\\\\)ue/g, '(?:ue|ü|Ü)')
+    .replace(/(?<!\\\\)ss/g, '(?:ss|ß)').replace(/a-z/g, letters);
+  // "Werkstudent/in", "Praktikant*in": the ending lead-core cuts off before it splits the title.
+  const gender = '(?:' + GENDER_ENDING.source.split(wordEnd).join('') + ')?';
+  const brackets = '(?:\\\\s*\\\\([^)]*\\\\))*';
+  const next = THEIRSTACK_TITLE_NEXT_WORDS.map(raw).join('|');
+  const tail = gender + brackets + '(?:\\\\s*$|\\\\s*[|,;' + dashes + '0-9]|\\\\s*[/:]\\\\s|\\\\s+-\\\\s|[-\\\\s]+(?:' + next + ')(?:[^' + letters + ']|$))';
+  const out = { patterns: [], kinds: [], skipped: [] };
+  TRAINING_AD_HEADS.forEach(([kind, re], index) => {
+    // Plain string tests on purpose: no regex with a backslash, which reads differently once this
+    // file is embedded in a workflow (template literal).
+    const source = re.source.startsWith('^') ? re.source.slice(1) : re.source;
+    let head = source.split(TRAINING_STAFF_AFTER).join('');
+    const ends = head.endsWith(wordEnd);
+    if (ends) head = head.slice(0, -wordEnd.length);
+    const lookaround = ['(?=', '(?!', '(?<'].some((mark) => head.includes(mark));
+    if (!ends || lookaround) { out.skipped.push({ index, kind }); return; }
+    out.patterns.push('^\\\\s*(?:\\\\([^)]*\\\\)\\\\s*)*' + raw(head) + tail);
+    if (!out.kinds.includes(kind)) out.kinds.push(kind);
+  });
+  return out;
+}
+
 // rules, campaigns: flat Airtable rows with id (Lead-Regeln, Kampagnen).
 // opts: { terms: [search terms from the repo], search: config/theirstack.json "suche" }
 // Returns { pots: [one per rule and Fundort], errors: [{ rule_id, rule, error }] }.
@@ -1327,6 +1383,7 @@ function theirStackPots(rules, campaigns, opts) {
   const byId = {};
   (campaigns || []).forEach((c) => { if (c && c.id) byId[c.id] = c; });
   const seen = new Set();
+  const titleNot = search.ohne_ausbildung_praktikum === true ? theirStackTitleExclusions().patterns : [];
   const tidy = (list) => [...new Set((list || []).map((t) => cleanText(String(t == null ? '' : t).replace(/,/g, ' '))).filter(Boolean))];
   for (const r of rules || []) {
     if (!r || r['Aktiv'] !== true || r['Scraping aktiv'] !== true) continue;
@@ -1368,6 +1425,8 @@ function theirStackPots(rules, campaigns, opts) {
     // No lower bound: TheirStack often reports too few employees (owner decision 2026-12-10).
     base.max_employee_count_or_null = sizeMax !== null && sizeMax > 0 ? sizeMax : SIZE_MAX;
     if (search.telefon_im_text === true) base.job_description_pattern_or = [PHONE_IN_TEXT.source];
+    // #325: such ads are not read at all, so they cost no credit.
+    if (search.ohne_ausbildung_praktikum === true && titleNot.length) base.job_title_pattern_not = titleNot.slice();
     const window = from > 0 ? from + ' bis ' + to + ' Tage' : 'letzte ' + to + ' Tage';
     fundorte.forEach((f) => {
       const key = campKey + '|' + from + '-' + to + '|' + f;
@@ -2076,7 +2135,7 @@ const plan = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: PRE + `const TERMS = ["Finanzbuchhalter", "Bilanzbuchhalter", "Lohnbuchhalter", "Kaufmännischer Sachbearbeiter", "Office Manager", "Assistenz der Geschäftsführung", "Controller", "Kaufmann für Versicherungen und Finanzanlagen", "Sachbearbeiter Versicherung", "Pflegefachkraft", "Altenpfleger", "Heilerziehungspfleger", "Erzieher", "Elektriker", "Elektroniker Energie- und Gebäudetechnik", "Kfz-Mechatroniker", "Elektroniker Betriebstechnik", "Filialleiter", "Verkaufsleiter", "Bauleiter", "Bauingenieur", "Anlagenmechaniker SHK", "Maurer", "Zimmerer", "Dachdecker", "Straßenbauer", "Tiefbaufacharbeiter", "Baugeräteführer", "Polier", "Zahnmedizinische Fachangestellte", "Zahnmedizinische Prophylaxeassistentin", "Zahntechniker", "Servicetechniker", "Mechatroniker", "Industriemechaniker", "Mechatroniker für Kältetechnik", "Landschaftsgärtner", "Gärtner"];
-const CFG = {"suche": {"land": "DE", "nur_offene": true, "nur_direkte_arbeitgeber": true, "telefon_im_text": true}, "umlegen_an_kampagnen": ["K2_REPOSTING"]};
+const CFG = {"suche": {"land": "DE", "nur_offene": true, "nur_direkte_arbeitgeber": true, "telefon_im_text": true, "ohne_ausbildung_praktikum": true}, "umlegen_an_kampagnen": ["K2_REPOSTING"]};
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const rows = (name) => $(name).all().map((i) => flat(i.json)).filter((r) => r.id);
 const start = $('Start prüfen').first().json;
@@ -2181,7 +2240,7 @@ const allocate = node({
     name: 'Budget verteilen',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const CFG = {"suche": {"land": "DE", "nur_offene": true, "nur_direkte_arbeitgeber": true, "telefon_im_text": true}, "umlegen_an_kampagnen": ["K2_REPOSTING"]};
+      jsCode: PRE + `const CFG = {"suche": {"land": "DE", "nur_offene": true, "nur_direkte_arbeitgeber": true, "telefon_im_text": true, "ohne_ausbildung_praktikum": true}, "umlegen_an_kampagnen": ["K2_REPOSTING"]};
 const einst = $('Einstellungen').first().json;
 const start = $('Start prüfen').first().json;
 // Pots come first in "Töpfe planen"; a Fehler-Log line, if any, is last and has no pot.
@@ -2382,8 +2441,8 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-11.4';
-const THEIRSTACK_CORE_VERSION = '2026-12-11.3';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-14.3';
+const THEIRSTACK_CORE_VERSION = '2026-12-14.2';
 const b = $('Aufbereiten').first().json;
 const start = $('Start prüfen').first().json;
 const usd = typeof start.usd_per_credit === 'number' && start.usd_per_credit > 0 ? start.usd_per_credit : null;

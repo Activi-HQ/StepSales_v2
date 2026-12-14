@@ -3,12 +3,12 @@
 // Access-Token gibt es weder Daten noch die Oberfläche.
 
 import { authenticate } from './access.ts';
-import { AirtableError, createClient, loadRaw, TABLES } from './airtable.ts';
+import { AirtableError, createClient, INTERFACE_PAGES, loadRaw, TABLES } from './airtable.ts';
 import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { buildSummary } from './summary.ts';
 import type { Lang, Raw, Scope } from './types.ts';
-import { handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
+import { handleOpenProposals, handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
 
 type KeyResolver = Parameters<typeof authenticate>[2];
@@ -44,6 +44,8 @@ let retryNotBefore = 0;
 let lastError: SourceError = { code: '', status: 0 };
 /** Eigene Sperre für die Auswahl der Steuerung, damit ein Fehler dort die Übersicht nicht aufhält. */
 let optionsNotBefore = 0;
+/** Grund der laufenden Sperre der Auswahl: nach 401/403 bleibt er `auth`, damit ein abgelehnter Lese-Token sichtbar bleibt. */
+let optionsBackoffCode: 'backoff' | 'auth' = 'backoff';
 
 /** Fehler als Code; die Oberfläche übersetzt ihn (public/i18n.js, Schlüssel source.*). */
 type SourceError = { code: '' | 'rate_limit' | 'auth' | 'unreachable' | 'error' | 'not_configured'; status: number };
@@ -67,6 +69,7 @@ export function resetStateForTests(): void {
   cache = null;
   retryNotBefore = 0;
   optionsNotBefore = 0;
+  optionsBackoffCode = 'backoff';
   lastError = NO_ERROR;
   resetLiveForTests();
   resetPagesForTests();
@@ -131,7 +134,11 @@ async function summary(request: Request, env: Env, deps: Deps, viewer: string): 
     ...buildSummary(raw, now, scope),
     viewer,
     source,
-    airtable: { base: `https://airtable.com/${env.AIRTABLE_BASE_ID}`, tables: { leads: TABLES.leads, errors: TABLES.errors } },
+    airtable: {
+      base: `https://airtable.com/${env.AIRTABLE_BASE_ID}`, tables: { leads: TABLES.leads, errors: TABLES.errors },
+      // #288: Seite „Leads in Prüfung“ im Airtable-Interface; dort wird freigegeben und abgelehnt.
+      pages: { review: INTERFACE_PAGES.review },
+    },
   });
 }
 
@@ -140,7 +147,9 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
   if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) return json({ ok: false, code: 'not_configured' }, 503);
   // Dieselbe Sperre wie die Übersicht: nach einem 429 oder Fehler nicht erneut fragen.
   const nowMs = (deps.now ?? (() => new Date()))().getTime();
-  if (nowMs < Math.max(retryNotBefore, optionsNotBefore)) return json({ ok: false, code: 'backoff' }, 503);
+  if (nowMs < Math.max(retryNotBefore, optionsNotBefore)) {
+    return json({ ok: false, code: nowMs < optionsNotBefore ? optionsBackoffCode : 'backoff' }, 503);
+  }
   const client = createClient({
     token: env.AIRTABLE_TOKEN, baseId: env.AIRTABLE_BASE_ID, apiUrl: env.AIRTABLE_API_URL,
     spacingMs: SPACING_MS, fetchImpl: deps.fetchImpl, sleep: deps.sleep,
@@ -173,10 +182,16 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
     });
   } catch (error) {
     const status = error instanceof AirtableError ? error.status : -1;
-    const code = status === 429 ? 'rate_limit' : 'airtable_error';
-    optionsNotBefore = nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
+    // 401/403 heißt wie in der Übersicht `auth` (Lese-Token abgelehnt), nicht allgemein `airtable_error`.
+    const code = status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : 'airtable_error';
+    // Die längste Sperre gilt mit ihrem Grund: Eine später scheiternde Anfrage mit kürzerer Sperre ersetzt weder die Dauer noch den Grund.
+    const until = nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
+    if (until >= optionsNotBefore) {
+      optionsNotBefore = until;
+      optionsBackoffCode = code === 'auth' ? 'auth' : 'backoff';
+    }
     // Ein 429 sperrt die ganze Base; dann wartet auch die Übersicht.
-    if (status === 429) retryNotBefore = optionsNotBefore;
+    if (status === 429) retryNotBefore = Math.max(retryNotBefore, until);
     return json({ ok: false, code }, 502);
   }
 }
@@ -249,6 +264,11 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
     return json(await loadLive(env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs));
   }
   if (pathname === '/api/me') return json({ email: auth.email, lang: defaultLang(env, auth.email) });
+  // Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284): eigene Adresse, höchstens alle 3 Stunden gelesen.
+  if (pathname === '/api/jobgroups/open') {
+    const open = await handleOpenProposals(env, deps, pageSource(env, deps));
+    return json(open.body, open.status);
+  }
   // Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222): eigene Datei, derselbe Grundstand wie die Übersicht.
   const page = await handlePage(pathname, request, env, deps, auth.email, pageSource(env, deps));
   if (page) return json(page.body, page.status);

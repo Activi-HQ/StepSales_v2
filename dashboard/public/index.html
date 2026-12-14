@@ -131,7 +131,7 @@
 
     <section class="card">
       <h2><span data-i18n="inreview.title">Leads in Prüfung</span> <span class="count" id="inreview-count"></span></h2>
-      <p class="card-sub" data-i18n="inreview.sub">Die Regeln lassen diese Leads nicht allein durch. Freigeben oder ablehnen im Airtable-Interface.</p>
+      <p class="card-sub"><span data-i18n="inreview.sub">Die Regeln lassen diese Leads nicht allein durch. Freigeben oder ablehnen im Airtable-Interface.</span> <a id="inreview-link" target="_blank" rel="noopener noreferrer" data-i18n="inreview.link" hidden>Seite „Leads in Prüfung“ in Airtable öffnen</a></p>
       <div class="table-wrap">
         <table>
           <thead><tr>
@@ -142,6 +142,12 @@
           <tbody id="inreview"></tbody>
         </table>
       </div>
+    </section>
+
+    <section class="card" id="proposals-card" hidden>
+      <h2><span data-i18n="proposals.title">Vorschläge zu den Suchbegriffen</span> <span class="count" id="proposals-count"></span></h2>
+      <p class="card-sub"><span id="proposals-text"></span> <a href="#jobgroups" data-i18n="proposals.link">Zur Seite „Berufsgruppen“</a></p>
+      <p class="note" id="proposals-age"></p>
     </section>
 
     <section class="card">

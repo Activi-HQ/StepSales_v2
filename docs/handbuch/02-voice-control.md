@@ -5,7 +5,7 @@
 
 „Voice Control“ heißt das Dashboard. Es ist **keine Sprachsteuerung**. Es zeigt, was in Airtable steht, und hat fünf Schalter. Inhalte (Kampagnen, Leitfäden, Aktionen) pflegt man nicht hier, sondern im Airtable-Interface ([01 Kampagnen](01-kampagnen.md)).
 
-> **Stand auf `vc.activi.io`** (laut letztem eingetragenem Deploy, Kommentar in #221; den Stand in Cloudflare selbst hat niemand für dieses Handbuch gelesen): deployt ist die Übersicht mit der Karte „Steuerung“ (Version von `main` `9a4c3a7`). Die Schalter zeigen **nur an**, weil der Schreib-Token `AIRTABLE_WRITE_TOKEN` danach noch nicht gesetzt war. Die Seiten Kampagnen, Leads, Scraping, Fehler und Alerts sind im Repo, aber **noch nicht deployt**; das braucht ein „bestätige“. Die Bilder unten zeigen den Stand von `main` mit fiktiven Testdaten.
+> **Stand auf `vc.activi.io`** (in Cloudflare gelesen am 2026-12-14, 21:00 Uhr): deployt ist die Version vom 2026-12-14, 16:03 Uhr (`main` `28e22bf`), mit Übersicht, allen sechs Seiten und fünf Schaltern. Die Schalter zeigen **nur an**, weil der Schreib-Token `AIRTABLE_WRITE_TOKEN` nicht gesetzt ist. Noch nicht deployt sind zwei spätere Änderungen: die genauere Rückmeldung der Schalter (#221, PR #401) und der Link der Karte „Leads in Prüfung“ ins Airtable-Interface (#288, PR #402); dazu kommt die Karte „Vorschläge zu den Suchbegriffen“ auf der Übersicht (#284, PR #403). Die Bilder unten zeigen den Stand von `main` mit fiktiven Testdaten.
 
 ## Anmelden
 
@@ -22,7 +22,7 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | Element | Bedeutung |
 | --- | --- |
 | Datenstand | Zeitpunkt der Zahlen. Das Dashboard liest Airtable höchstens einmal je Minute |
-| Navigation | Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; im Repo seit #284 zusätzlich Berufsgruppen (noch nicht deployt, nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel) |
+| Navigation | Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 zusätzlich Berufsgruppen (nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel) |
 | Alle / Echtdaten / Testdaten | Filter nach dem Häkchen `Testdaten`. Gilt für alles außer den Leitungen |
 | Aktualisieren | Zahlen neu holen |
 | Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |
@@ -105,7 +105,7 @@ Zahlen je Status, so wie sie in Airtable stehen. Hinweise wie „laufen in 2 Tag
 
 Offene Einträge, neueste zuerst, mit Stufe, Quelle, Workflow, Meldung und ob ein Alert gesendet wurde. Bedeutung und Vorgehen: [03 Alerts und Tagesbericht](03-alerts-und-tagesbericht.md).
 
-## Seite „Kampagnen“ (noch nicht deployt)
+## Seite „Kampagnen“
 
 ![Seite Kampagnen](bilder/07-kampagnen.png)
 
@@ -126,7 +126,7 @@ Ob die Kampagne einen **gültigen Leitfaden** hat, zeigt die Seite **nicht**; da
 
 Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („11 von 40 heute“), Anteil Leitungen, offene Angebote und Zahlungen mit Summen, und die **Aktionen** der Kampagne mit „gilt heute“, „nicht im Zeitraum“ oder „aus“. Anrufe, Angebote und Zahlungen zählen über die ganze Laufzeit. Das Tageslimit zählt alle Anrufe des Tages, auch Testdaten.
 
-## Seite „Leads“ (noch nicht deployt)
+## Seite „Leads“
 
 ![Seite Leads mit geöffneter Historie](bilder/08-leads.png)
 
@@ -136,7 +136,7 @@ Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („11 von 40 heute
 - Das Pfeilsymbol neben der Firma öffnet den Datensatz in Airtable. Geändert wird dort.
 - Die Historie folgt dem Filter: Steht er auf „Echtdaten“ und der Lead ist ein Test-Lead, kommt „Dieser Lead steht nicht im aktuellen Datenstand oder gehört nicht zum gewählten Filter“.
 
-## Seite „Scraping“ (noch nicht deployt)
+## Seite „Scraping“
 
 ![Seite Scraping](bilder/09-scraping.png)
 
@@ -149,7 +149,7 @@ Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („11 von 40 heute
 
 Wie weit eine Regel ihren Monatsdeckel ausgeschöpft hat, lässt sich nicht zeigen. Die Kostendeckel liest heute ohnehin kein Workflow (#233).
 
-## Seite „Fehler und Alerts“ (noch nicht deployt)
+## Seite „Fehler und Alerts“
 
 ![Seite Fehler und Alerts](bilder/10-alerts.png)
 
@@ -167,6 +167,7 @@ Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erl
 
 - Kampagnen anlegen, Leitfäden oder Aktionen ändern: im Airtable-Interface.
 - Wählbetrieb einschalten: nur in Airtable.
-- Leads freigeben oder sperren: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Die Karte „Leads in Prüfung“ (#288) zeigt nach dem nächsten Deploy die Leads in der Prüfung, nur als Anzeige; freigegeben wird im Airtable-Interface, Knöpfe in Voice Control sind nicht gebaut.
+- Vorschläge zu den Suchbegriffen annehmen oder ablehnen: in Airtable. Die Übersicht zeigt nach dem nächsten Deploy die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge (#284); die Zahl kann bis zu 3 Stunden alt sein, die Karte nennt ihren Stand und führt zur Seite „Berufsgruppen“.
+- Leads freigeben oder sperren: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Die Karte „Leads in Prüfung“ (#288) zeigt die Leads in der Prüfung, nur als Anzeige (der Link ins Airtable-Interface kommt erst mit dem nächsten Deploy, PR #402); freigegeben wird im Airtable-Interface, Knöpfe in Voice Control sind nicht gebaut.
 - Einen Abruf von Anzeigen starten: nur von Hand in n8n.
 - Laufende Gespräche beenden: im LiveKit-Dashboard ([`kill-switch.md`](../runbooks/kill-switch.md)).

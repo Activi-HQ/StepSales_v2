@@ -1,0 +1,14 @@
+{
+  "dispatch_rule": {
+    "name": "StepSales Inbound → stepsales-inbound",
+    "trunk_ids": ["<INBOUND_TRUNK_ID>"],
+    "rule": {
+      "dispatch_rule_individual": {
+        "room_prefix": "inbound-"
+      }
+    },
+    "room_config": {
+      "agents": [{ "agent_name": "stepsales-inbound" }]
+    }
+  }
+}

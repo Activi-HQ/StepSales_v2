@@ -17,7 +17,7 @@ const MODE = {
 };
 const LEVEL_BADGE = { critical: ['critical', '✕'], error: ['critical', '!'], warn: ['warning', '!'], info: ['neutral', 'i'] };
 
-const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '' };
+const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '', proposals: null, proposalsAt: 0 };
 
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -111,7 +111,8 @@ function setLang(lang, remember) {
   setFormats();
   applyStaticTexts();
   if (state.data) render(state.data);
-  if (state.control) renderControl(state.control);
+  if (state.control) drawControl();
+  drawProposals();
   renderBanners(state.data, state.fetchError);
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
@@ -291,6 +292,20 @@ function renderReview(d) {
 
 function renderInReview(d) {
   setText('inreview-count', d.inReview.count ? `(${int.format(d.inReview.count)})` : '');
+  // Freigegeben und abgelehnt wird im Airtable-Interface (#288): Link zur Seite „Leads in Prüfung“. Die Adresse
+  // kommt vom Worker; nur eine Seiten-ID von Airtable wird zum Link, sonst bleibt er aus.
+  const review = d.airtable && d.airtable.pages ? d.airtable.pages.review : '';
+  const link = $('inreview-link');
+  // Fehlt das Element in einer älteren Seite, bleibt nur der Link aus; die Tabelle darunter wird trotzdem gefüllt.
+  if (!link) {
+    // kein Link
+  } else if (typeof review === 'string' && /^pag[A-Za-z0-9]{14}$/.test(review)) {
+    link.setAttribute('href', `${d.airtable.base}/${review}`);
+    link.hidden = false;
+  } else {
+    link.removeAttribute('href');
+    link.hidden = true;
+  }
   if (!d.inReview.items.length) {
     fill('inreview', [el('tr', {}, el('td', { colspan: '3', class: 'empty', text: t('inreview.empty') }))]);
     return;
@@ -494,6 +509,13 @@ async function load(direct) {
 
 // --- Steuerung (Voice Control, #221) ---------------------------------------
 
+/** Kurzer Code für „Nicht gespeichert (…)“: nur ein Code des Workers aus Kleinbuchstaben, sonst der Status. */
+function controlFailCode(response, result) {
+  const code = result !== null && typeof result === 'object' ? result.code : undefined;
+  if (typeof code === 'string' && /^[a-z0-9_]{1,40}$/.test(code)) return code;
+  return response.ok ? 'bad_response' : String(response.status);
+}
+
 async function sendControl(body, question) {
   if (state.controlBusy || !window.confirm(question)) return;
   state.controlBusy = true;
@@ -505,16 +527,27 @@ async function sendControl(body, question) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...body, confirm: true }),
     });
-    const result = await response.json().catch(() => ({}));
-    message = response.ok
+    const result = await response.json().catch(() => null);
+    // Erfolg nur, wenn der Worker ihn als JSON bestätigt (ok: true). Eine Antwort mit Status 200 ohne JSON,
+    // zum Beispiel eine Anmeldeseite, galt vorher als „Keine Änderung“ (#221).
+    const confirmed = response.ok && result !== null && typeof result === 'object' && result.ok === true;
+    // Abgelaufene Access-Sitzung wie in load(): Weiterleitung zur Anmeldung oder 401/403 ohne Code des Workers.
+    // Ein 403 des Workers mit eigenem Code (zum Beispiel bad_origin) bleibt eine Fehlermeldung mit Code.
+    const hasCode = result !== null && typeof result === 'object' && typeof result.code === 'string';
+    const expired = response.type === 'opaqueredirect' || ((response.status === 401 || response.status === 403) && !hasCode);
+    message = confirmed
       ? t(result.changed ? (result.logged ? 'control.done' : 'control.doneNoLog') : 'control.unchanged')
-      : t('control.failed', { code: result.code || String(response.status) });
+      : expired
+        ? t('banner.session')
+        : t('control.failed', { code: controlFailCode(response, result) });
   } catch {
     message = t('control.failed', { code: 'network' });
   }
   state.controlMessage = message;
   state.controlBusy = false;
-  setTimeout(() => { if (state.controlMessage === message) { state.controlMessage = ''; renderControl(state.control); } }, 15000);
+  // Jede Meldung hat eine eigene Nummer: Die Uhr einer früheren Meldung räumt eine spätere mit gleichem Text nicht vorzeitig ab.
+  const shown = (state.controlMessageNo = (state.controlMessageNo || 0) + 1);
+  setTimeout(() => { if (state.controlMessageNo === shown) { state.controlMessage = ''; drawControl(); } }, 15000);
   await loadControl();
   load();
 }
@@ -532,7 +565,14 @@ function controlButton(text, onClick, disabled = false) {
 
 function renderControl(o) {
   const card = $('control-card');
-  if (!o || !o.ok) { card.hidden = true; return; }
+  if (!o || !o.ok) {
+    // Ohne Auswahl bleibt die Karte aus. Steht aber noch die Meldung zu einem Klick aus, bleibt sie sichtbar,
+    // auch wenn das Nachladen der Auswahl scheitert.
+    if (!state.controlMessage) { card.hidden = true; return; }
+    card.hidden = false;
+    fill('control', [el('p', { class: 'note', id: 'control-status', 'aria-live': 'polite', text: state.controlMessage })]);
+    return;
+  }
   card.hidden = false;
   const ro = !o.writable;
   const rows = [];
@@ -590,12 +630,59 @@ async function loadControl() {
   } catch {
     state.control = null;
   }
-  renderControl(state.control);
+  drawControl();
+}
+
+/** Zeichnet die Karte „Steuerung“. Sie ist ein Zusatz: Ein Fehler beim Zeichnen steht in der Konsole und hält weder die Übersicht noch einen Sprachwechsel auf. */
+function drawControl() {
+  try {
+    renderControl(state.control);
+    // Läuft noch eine Änderung, bleiben auch neu gezeichnete Knöpfe und Felder gesperrt; sonst würde ein Klick still verworfen.
+    if (state.controlBusy) $('control').querySelectorAll('button, input').forEach((node) => { node.disabled = true; });
+  } catch (error) {
+    console.error('renderControl', error);
+  }
+}
+
+// --- Offene Vorschläge zu den Suchbegriffen (#284) -------------------------
+
+/** Der Worker liest die Zahl höchstens alle 3 Stunden; öfter fragt auch die Seite nicht, außer über „Aktualisieren“. */
+const PROPOSALS_REFRESH_MS = 3 * 60 * 60_000;
+
+async function loadProposals(force) {
+  if (!force && state.proposalsAt && Date.now() - state.proposalsAt < PROPOSALS_REFRESH_MS) return;
+  state.proposalsAt = Date.now();
+  try {
+    const response = await fetch('/api/jobgroups/open', { redirect: 'manual', cache: 'no-store' });
+    const body = response.ok ? await response.json() : null;
+    // Ohne gültige Antwort bleibt der letzte Stand stehen (mit seiner Zeit); ohne jeden Stand bleibt die Karte aus.
+    if (body && body.ok === true && Number.isInteger(body.open) && body.open >= 0) state.proposals = body;
+  } catch { /* wie oben: letzter Stand bleibt */ }
+  drawProposals();
+}
+
+function renderProposals(p) {
+  const card = $('proposals-card');
+  if (!p) { card.hidden = true; return; }
+  const n = `${int.format(p.open)}${p.capped ? '+' : ''}`;
+  setText('proposals-count', `(${n})`);
+  setText('proposals-text', p.open ? t('proposals.open', { n }) : t('proposals.none'));
+  setText('proposals-age', t('proposals.age', { time: dateTime(p.at) }));
+  card.hidden = false;
+}
+
+/** Die Karte ist ein Zusatz: Ein Fehler beim Zeichnen steht in der Konsole und hält die Übersicht nicht auf. */
+function drawProposals() {
+  try {
+    renderProposals(state.proposals);
+  } catch (error) {
+    console.error('renderProposals', error);
+  }
 }
 
 function schedule() {
   clearInterval(state.timer);
-  state.timer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+  state.timer = setInterval(() => { if (!document.hidden) { load(); loadProposals(false); } }, REFRESH_MS);
 }
 
 /** Sprache: eigene Wahl im Browser, sonst die Voreinstellung des Servers für diese Person, sonst Deutsch. */
@@ -623,6 +710,7 @@ async function start() {
   }
   load();
   loadControl();
+  loadProposals(true);
   schedule();
 }
 
@@ -630,7 +718,7 @@ document.querySelectorAll('input[name="scope"]').forEach((input) => input.addEve
   state.scope = input.value;
   load();
 }));
-$('refresh').addEventListener('click', () => { load(); loadControl(); schedule(); });
+$('refresh').addEventListener('click', () => { load(); loadControl(); loadProposals(true); schedule(); });
 $('lang').addEventListener('change', (event) => setLang(event.target.value, true));
 $('theme').addEventListener('click', () => {
   const next = currentTheme() === 'dark' ? 'light' : 'dark';

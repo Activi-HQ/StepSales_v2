@@ -4,7 +4,7 @@
 - **Adresse:** `https://vc.activi.io` (Entscheidung des Owners im Chat, 2026-12-01, 22:38 CET).
 - **Freigabe:** Deploy nur nach „bestätige“ des Owners oder von Adel (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
 - **Code und Hintergründe:** [`dashboard/README.md`](../../dashboard/README.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
-- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: 2026-12-10 von `main` `9a4c3a7`, Version `5f24a680-abe9-4344-be87-86327535f91c`, ohne `AIRTABLE_WRITE_TOKEN` (Kommentar in #221). Die Seiten (#222) sind danach gemergt und nicht deployt. Der Stand in Cloudflare selbst ist hier nicht gelesen (2026-12-10, #315).
+- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: **2026-12-14, 16:03 Uhr (Europe/Sarajevo), von `main` `28e22bf`, Version `96a0e429-1549-4e4f-b7b1-9a4412725451`** (Freigabe Denis, Chat, 14:33 Uhr; enthält alles seit dem Deploy vom 2026-12-10: #222, #233, #284, #360, #232, #364). Rücknahme-Version: `5f24a680-abe9-4344-be87-86327535f91c` (Deploy vom 2026-12-10, `main` `9a4c3a7`). **Seit 2026-12-14, 21:05 Uhr ist `AIRTABLE_WRITE_TOKEN` gesetzt** (Version `52ef4d6b-aa87-443c-8052-3bd13de48e1a`, über das Cloudflare-Dashboard, Konto `ds@activi.io`, gleicher Code wie `96a0e429`; in Cloudflare gelesen 21:36 Uhr). Die Schalter der Karte „Steuerung“ schreiben damit in die Produktions-Base. Nach `28e22bf` auf `main`, **nicht deployt:** PR #401 (#221, Rückmeldung und Sperre der Schalter) und PR #402 (#288, Link ins Airtable-Interface). Einzelheiten unter „Deploy-Verlauf“.
 
 ## Auslöser
 
@@ -127,9 +127,9 @@ Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das For
 
 ## Seiten je Bereich (Issue #222)
 
-Stand 2026-12-10: im Repo, noch nicht deployt. Deploy wie unter „Neue Version“, erst nach „bestätige“ des Owners oder von Adel.
+Stand 2026-12-14: deployt mit Version `96a0e429` (siehe „Deploy-Verlauf“). Die Kontrolle unten nach der Anmeldung steht noch aus.
 
-Seit #222 hat das Dashboard fünf Seiten: Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln` und `Quell-Läufe`.
+Seit #222 hat das Dashboard fünf Seiten: Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 dazu die sechste, „Berufsgruppen“ (eigener Abschnitt unten) ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln` und `Quell-Läufe`.
 
 Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 
@@ -146,7 +146,7 @@ Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 
 ### Seite „Berufsgruppen“ (Issue #284)
 
-Stand 2026-12-10: im Repo, noch nicht deployt. Sechste Seite, Adresse endet auf `#jobgroups`, Daten von `/api/jobgroups`. Sie liest `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge` und `Lead-Regeln` (drei Anfragen, nur wenn die Seite offen ist) mit dem vorhandenen Lese-Token; kein neues Secret. Sie schreibt nichts und hat keinen Knopf: Angenommen und abgelehnt wird in Airtable, der Begriff führt zur Zeile.
+Stand 2026-12-14: deployt mit Version `96a0e429` (siehe „Deploy-Verlauf“); Kontrolle nach der Anmeldung steht noch aus. Sechste Seite, Adresse endet auf `#jobgroups`, Daten von `/api/jobgroups`. Sie liest `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge` und `Lead-Regeln` (drei Anfragen, nur wenn die Seite offen ist) mit dem vorhandenen Lese-Token; kein neues Secret. Sie schreibt nichts und hat keinen Knopf: Angenommen und abgelehnt wird in Airtable, der Begriff führt zur Zeile.
 
 Kontrolle nach dem Deploy:
 
@@ -157,6 +157,16 @@ Kontrolle nach dem Deploy:
 | „Aktive Suchbegriffe je Lead-Regel“ gegen `Lead-Regeln.Suchbegriffe` | Anzahl je Regel stimmt (ein Begriff je Zeile); leeres Feld zeigt „Liste aus dem Quelltext“ |
 | Begriff eines Vorschlags anklicken | Airtable öffnet die Zeile in `Suchbegriff-Vorschläge` |
 | Workers-Logs: `airtable_refresh` | zusätzlich ein Eintrag mit `part` = `jobgroups` |
+
+**Zahl auf der Übersicht (Stand 2026-12-14: im Repo, noch nicht deployt).** Die Übersicht zeigt die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge, ihrem Stand und einem Link zur Seite. Daten von `/api/jobgroups/open`: eine Anfrage an `Suchbegriff-Vorschläge`, höchstens alle 3 Stunden je Worker-Instanz, auch nach einem Fehler (`dashboard/README.md`, „Schutz der Airtable-Base“; Entscheidung von Denis am 2026-12-14). Die Zahl kann bis zu 3 Stunden alt sein. Die Karte schreibt nichts und hat keinen Knopf.
+
+| Prüfung nach dem Deploy | Erwartet |
+| --- | --- |
+| Übersicht öffnen | Karte „Vorschläge zu den Suchbegriffen“ mit Zahl und „Stand …“. Ohne offene Vorschläge: „(0)“ und „Kein Vorschlag wartet auf eine Entscheidung.“ |
+| Zahl gegen `Suchbegriff-Vorschläge`, gefiltert auf `Status` = `vorgeschlagen` | gleich; nach einer Änderung in Airtable spätestens nach 3 Stunden oder nach dem Öffnen der Seite „Berufsgruppen“ |
+| Link in der Karte | öffnet die Seite „Berufsgruppen“; die Zahl dort („Offene Vorschläge“) ist dieselbe |
+| Workers-Logs: `airtable_refresh` mit `part` = `open_proposals` | höchstens ein Eintrag je 3 Stunden und Instanz, `requests` = 1 |
+| Karte fehlt | Die Zahl konnte nicht gelesen werden (Log-Eintrag mit `ok: false`). Die Übersicht läuft weiter; nächster Versuch nach 3 Stunden |
 
 Der Filter Alle / Echtdaten / Testdaten wirkt auf dieser Seite nicht (die Tabellen haben kein Feld `Testdaten`).
 
@@ -208,7 +218,9 @@ Ein Secret wirkt sofort, ohne neuen Deploy. Agent-Deploy-Status (Running/Down) g
 
 Karte „Steuerung“ oben im Dashboard. Fünf Schalter (der fünfte, Hormon-Modul, seit #360):
 
-Stand 2026-12-14: Der Schalter Hormon-Modul ist im Quelltext, noch nicht deployt (Issue #367). Das Dashboard auf Cloudflare stammt vom 2026-12-10 und zeigt nur vier Schalter.
+Stand 2026-12-14, 16:03 Uhr: deployt mit Version `96a0e429`, fünf Schalter inklusive Hormon-Modul (#360, #367) und Reihenfolge aus #364. Ohne `AIRTABLE_WRITE_TOKEN` antwortet `/api/control` weiter mit 503 (`not_configured`); die Karte zeigt nur an.
+
+Stand 2026-12-14, 21:05 Uhr: `AIRTABLE_WRITE_TOKEN` ist gesetzt (Version `52ef4d6b`), die Schalter schreiben. Die laufende Version enthält PR #401 noch nicht: Die Karte kann Erfolg melden, ohne dass der Worker das Schreiben bestätigt hat, und 401/403 werden nicht als Anmeldefehler gezeigt. Bis zum Deploy von #401 nach jedem Schalten den Wert in Airtable (`Config`, `Kampagnen`) und das Fehler-Log nachsehen. Nicht geprüft: ob der Token die Rechte aus dem Abschnitt „Schreib-Token“ hat und ob ein Schalten klappt.
 
 | Schalter | Schreibt | Grenzen |
 | --- | --- | --- |
@@ -218,9 +230,24 @@ Stand 2026-12-14: Der Schalter Hormon-Modul ist im Quelltext, noch nicht deployt
 | Scraping | `Lead-Regeln.Scraping aktiv` | Einschalten nur bei aktiver Regel. Startet heute keinen Lauf: den Abruf steuert der TheirStack-Workflow (#217, #254) |
 | Hormon-Modul | `Config.hormones_enabled` = `true`/`false` | Seit #360. Wirkt ab dem nächsten Anruf, nicht auf laufende Gespräche. Der Schlüssel muss in Airtable genau einmal stehen; fehlt er, zeigt die Karte nur einen Hinweis und schreibt nichts. Was das Modul tut: [`docs/technik/08-hormone.md`](../technik/08-hormone.md) |
 
-Jede Änderung fragt im Browser nach und nennt die Folge. Danach steht im Fehler-Log ein Eintrag (Stufe `info`, Workflow „Voice Control (Dashboard)“, schon als erledigt markiert) mit wer, wann, was, alt und neu. Gleicher Wert: nichts wird geschrieben (Ausschalten wird immer geschrieben). Doppelter oder fehlender Config-Schlüssel: nichts wird geschrieben. Klappt der Eintrag im Fehler-Log nicht, wird die Änderung zurückgenommen; nur ein Ausschalten des Wählbetriebs bleibt stehen.
+Jede Änderung fragt im Browser nach und nennt die Folge. Im Fehler-Log steht dazu ein Eintrag (Stufe `info`, Workflow „Voice Control (Dashboard)“, schon als erledigt markiert) mit wer, wann, was, alt und neu. Gleicher Wert: nichts wird geschrieben (Ausschalten wird immer geschrieben). Doppelter oder fehlender Config-Schlüssel: nichts wird geschrieben.
 
-Grenze: Airtable kennt kein bedingtes Schreiben. Ändern zwei Personen Leitungen, Kampagne oder Scraping fast gleichzeitig, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log. Den Wählbetrieb betrifft das nicht, weil das Dashboard ihn nur ausschaltet.
+**Reihenfolge seit #364 (Lösung 4, Entscheidung Denis 2026-12-14, 14:27 Uhr; ADR-0029, Entscheidung 8):** Der Worker schreibt zuerst den Eintrag ins Fehler-Log und danach den Wert. Eine Rücknahme gibt es nicht mehr. Das gilt für Leitungen, Kampagne, Scraping und Hormon-Modul; das Ausschalten des Wählbetriebs bleibt, wie es war.
+
+| Fall | Was in Airtable steht | Antwort |
+| --- | --- | --- |
+| Eintrag klappt, Änderung klappt | neuer Wert, ein Eintrag | gespeichert und protokolliert |
+| Eintrag klappt nicht | alter Wert, kein Eintrag; es wird nichts geschrieben. Lief der Eintrag in eine Zeitüberschreitung, kann er trotzdem angekommen sein; dann folgt ein zweiter Eintrag „nicht ausgeführt“ | `log_failed_not_changed` |
+| „Wählbetrieb aus“ (Ausnahme: erst der Wert, dann der Eintrag, damit der Kill-Switch nie auf das Fehler-Log wartet) | `dial_enabled` = `false`; scheitert der Eintrag, bleibt der Wert stehen. Scheitert das Schreiben, sagt ein Eintrag „nicht ausgeführt“ bzw. „Ausführung unklar“ | gespeichert und protokolliert, sonst „gespeichert, Eintrag fehlt“; bei Schreibfehler dessen Code |
+| Eintrag klappt, Änderung scheitert | alter Wert, dazu ein zweiter Eintrag „Voice Control: nicht ausgeführt: …“ (`ausgefuehrt: false`, `grund`) | Code des Schreibfehlers (`auth`, `rate_limit`, `airtable_error`, `record_not_found`) |
+| Eintrag klappt, Änderung scheitert, zweiter Eintrag auch | alter Wert; im Fehler-Log steht nur der erste Eintrag und nennt eine Änderung, die es nicht gibt | `not_changed_log_stale` |
+| Zeitüberschreitung beim Schreiben, erneutes Lesen scheitert | unbekannt; zweiter Eintrag „Voice Control: Ausführung unklar: …“, wenn er noch geschrieben werden kann | `change_unclear` |
+
+Ein Eintrag ohne zweiten Eintrag heißt also in aller Regel: ausgeführt. Nach `not_changed_log_stale` oder `change_unclear` den Wert in Airtable ansehen und den Eintrag im Fehler-Log von Hand ergänzen.
+
+Warum: Vorher schrieb der Worker erst den Wert und nahm ihn zurück, wenn der Eintrag scheiterte. Schalteten zwei Personen fast gleichzeitig auf denselben Wert und scheiterte bei einer der Eintrag, setzte deren Rücknahme die protokollierte Änderung der anderen zurück (#364). Airtable hat am Datensatz keine Versionsnummer, daran ließ sich der eigene Schreibvorgang nicht erkennen.
+
+Grenze: Airtable kennt kein bedingtes Schreiben. Ändern zwei Personen Leitungen, Kampagne oder Scraping fast gleichzeitig, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log. Die Reihenfolge der Einträge muss dabei nicht die Reihenfolge des Schreibens sein. Den Wählbetrieb betrifft das nicht, weil das Dashboard ihn nur ausschaltet.
 
 Schutz: nur angemeldet (Access und `ALLOWED_EMAILS`), nur `POST` mit JSON vom eigenen Ursprung (gegen Anfragen fremder Seiten mit dem Access-Cookie).
 
@@ -244,6 +271,24 @@ Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api
 | „Seite nicht geladen. Der Server antwortet mit einem Fehler (…)“ | Der Worker hat geantwortet, aber weder die Seite noch eine Airtable-Meldung geliefert. In der Klammer stehen der Status und, falls vorhanden, der Fehlercode (zum Beispiel `404, not_found`: Oberfläche und Worker sind kurz nach einem Deploy nicht auf demselben Stand; `500`: Fehler im Worker) | Seite neu laden. Bleibt es dabei: Workers-Logs ansehen (Eintrag `unhandled`), im Issue melden |
 | „Seite nicht vollständig dargestellt“ | Die Daten kamen an, das Zeichnen im Browser ist gescheitert. Kein Netzfehler | Konsole des Browsers öffnen, den Eintrag `renderPage` mit Seite und Fehler ins Issue kopieren (ohne Firmennamen) |
 | Navigation fehlt, nur die Übersicht ist da | `pages.js` wurde nicht geladen oder passt nicht zur `index.html` (in der Konsole steht `initPages`). Die Übersicht mit der Karte „Steuerung“ läuft trotzdem | Seite neu laden; bleibt es dabei, Deploy prüfen |
+
+## Deploy-Verlauf
+
+| Datum (Europe/Sarajevo) | `main` | Version | Weg | Inhalt | Freigabe |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-10, 17:23 | `9a4c3a7` | `5f24a680-abe9-4344-be87-86327535f91c` | `wrangler deploy` (Adel) | Steuerung mit vier Schaltern (#221) | Kommentar in #221 |
+| 2026-12-14, 15:57 | `28e22bf` | `50b857ba-1e61-409a-891a-0a631a0f9090` | Cloudflare-API (Claude, zweite Sitzung, parallel) | wie Zeile darunter; nach 6 Minuten von `96a0e429` abgelöst, gleicher Code-Stand | Denis, Chat, 14:33 Uhr |
+| 2026-12-14, 16:03 | `28e22bf` | `96a0e429-1549-4e4f-b7b1-9a4412725451` | Cloudflare-API über den Konnektor (Claude), siehe unten | #222 Seiten, #233 Kosten und Budget, #284 Berufsgruppen, #360 Hormon-Modul, #232 Sicherheitskorrekturen, #364 erst protokollieren, dann ändern | Denis, Chat, 14:33 Uhr („bestätige“) |
+| 2026-12-14, 21:05 | `28e22bf` | `52ef4d6b-aa87-443c-8052-3bd13de48e1a` | Cloudflare-Dashboard, Konto `ds@activi.io` | nur Secret `AIRTABLE_WRITE_TOKEN` dazu, Code unverändert (`96a0e429`) | nicht im Repo vermerkt |
+
+Deploy vom 2026-12-14, Ablauf und Prüfung:
+
+- Vorher in `dashboard/` auf `28e22bf`: `npm ci --ignore-scripts && npm run check` grün (190 von 190 Tests). `dashboard/` ist bis `main` `bf3f475` unverändert (`git diff --stat 28e22bf bf3f475 -- dashboard/` leer).
+- Ohne Cloudflare-Token in der Sitzung lief der Deploy nicht über `wrangler deploy`, sondern über die Cloudflare-API (Konnektor), mit denselben Daten: Bundle aus `npx wrangler deploy --dry-run --outdir` (`index.js`, SHA-256 `e4feda8b…0a80ea`), Assets aus `public/` mit dem Manifest-Hash von Wrangler (5 von 6 Dateien neu, `boot.js` unverändert), jede Datei vor dem Hochladen per SHA-256 gegen den Stand im Repo geprüft. Metadaten wie `wrangler.jsonc`: `compatibility_date` 2026-11-20, `nodejs_compat`, sieben Variablen, `ASSETS` mit `run_worker_first`, Observability wie vorher, Secrets behalten (`keep_bindings: secret_text`).
+- Danach in Cloudflare gelesen: Deployment `e5174fec-7770-4dbc-9329-52761f1289be`, Version `96a0e429…` zu 100 %; Bindings gleich wie bei `5f24a680` (9 Secrets, 7 Variablen, `ASSETS`); eigene Domain `vc.activi.io` unverändert.
+- Ohne Anmeldung (16:06 Uhr): `/`, `/app.js`, `/api/summary`, `/api/control` (GET und POST) leiten zur Access-Anmeldung um, keine Daten.
+- **Nicht geprüft:** die Seiten nach der Anmeldung (Chrome-Erweiterung und eingebauter Browser waren nicht erreichbar; Anmeldung nur per Einmal-Code an Denis oder Adel). Kontrolle wie unter „Kontrolle danach“ und „Seiten je Bereich“ steht aus.
+- Rücknahme: `npx wrangler rollback 5f24a680-abe9-4344-be87-86327535f91c` oder im Cloudflare-Dashboard unter Deployments.
 
 ## Rollback
 

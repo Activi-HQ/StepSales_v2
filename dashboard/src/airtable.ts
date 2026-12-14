@@ -12,6 +12,13 @@ import type {
   Proposal, Raw, RuleTerms, ScrapingExtra, SourceRun,
 } from './types.ts';
 
+/**
+ * Seiten im Airtable-Interface „Kampagnen-Verwaltung“, auf die das Dashboard verlinkt (#288). Wie die Tabellen als
+ * feste ID: `review` ist die Seite „Leads in Prüfung“ (docs/runbooks/kampagnen-verwaltung.md), dort wird freigegeben
+ * und abgelehnt. Das Dashboard liest die Seite nicht, es nennt nur ihre Adresse.
+ */
+export const INTERFACE_PAGES = { review: 'pagVSPieuLlSWZBdF' } as const;
+
 /** Tabellen-IDs aus airtable/schema.md. Feldnamen sind Schnittstelle (ADR-0012). */
 export const TABLES = {
   config: 'tblF7wK3OESuyDoFJ',
@@ -32,7 +39,7 @@ export const TABLES = {
 /** Nur diese Config-Schlüssel verlassen die Abfrage; der Rest (Absender, Kalender …) wird verworfen. */
 const CONFIG_KEYS = new Set([
   'dial_enabled', 'test_mode', 'timezone', 'call_days', 'call_window_start', 'call_window_end', 'sperrtage',
-  'max_parallel_calls', 'max_parallel_hard_limit', 'max_attempts', 'max_call_seconds', 'retry_slots', 'anzeigenummer', 'livekit_api_key',
+  'max_parallel_calls', 'max_parallel_hard_limit', 'max_attempts', 'max_call_seconds', 'retry_slots', 'anzeigenummer', 'livekit_api_key', 'livekit_http_url',
   // #233: Preise, Budgets und Warnstufen (Zahlen, keine Geheimnisse).
   ...COST_CONFIG_KEYS,
 ]);
@@ -502,6 +509,21 @@ export const toRuleTerms = ({ id, fields: f }: AirtableRecord): RuleTerms => ({
   campaign: link(f, 'Kampagne'),
   terms: text(f, 'Suchbegriffe').split(/\r?\n/).map((term) => term.trim()).filter(Boolean).slice(0, TERMS_MAX).map((term) => term.slice(0, TERM_MAX_LENGTH)),
 });
+
+/** Name der Abfrage der offenen Vorschläge für die Übersicht in Meldungen und im Log. */
+export const OPEN_PROPOSALS_LABEL = 'Suchbegriff-Vorschläge (offen)';
+
+/**
+ * Zahl der offenen Vorschläge für die Übersicht (#284): eine Anfrage, nur das Feld `Status`, höchstens 100 Zeilen.
+ * `capped`: Es gibt mehr als 100 offene Vorschläge; die Zahl ist dann eine Untergrenze. Wie oft gelesen wird,
+ * regelt page-routes.ts (höchstens alle 3 Stunden).
+ */
+export async function loadOpenProposals(client: Client): Promise<{ count: number; capped: boolean }> {
+  const open = await client.list(TABLES.proposals, OPEN_PROPOSALS_LABEL, {
+    fields: ['Status'], filterByFormula: "{Status}='vorgeschlagen'", maxPages: 1,
+  });
+  return { count: open.records.length, capped: open.truncated };
+}
 
 /**
  * Seite „Berufsgruppen“: Monatsberichte (neueste zuerst), Vorschläge zu den Suchbegriffen und die Suchbegriffe je

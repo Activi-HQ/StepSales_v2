@@ -1,6 +1,6 @@
 # Kosten je Anruf, Kosten je Lead und Monatsbudget (#233)
 
-Stand: 2026-12-10 · nur Quelltext: Dashboard nicht deployt, Tagesbericht nicht nach n8n übernommen, keine `Config`-Schlüssel in Airtable angelegt.
+Stand: 2026-12-14 · Dashboard deployt (16:03 Uhr, `main` `28e22bf`), Tagesbericht seit 2026-12-14 in n8n (ohne Preise und Budgets in `Config` zeigt er keine Zeile), keine `Config`-Schlüssel in Airtable angelegt.
 
 ## Wofür
 
