@@ -12,7 +12,6 @@ import type {
   Proposal, Raw, RuleTerms, ScrapingExtra, SourceRun,
 } from './types.ts';
 
-/** Tabellen-IDs aus airtable/schema.md. Feldnamen sind Schnittstelle (ADR-0012). */
 /**
  * Seiten im Airtable-Interface „Kampagnen-Verwaltung“, auf die das Dashboard verlinkt (#288). Wie die Tabellen als
  * feste ID: `review` ist die Seite „Leads in Prüfung“ (docs/runbooks/kampagnen-verwaltung.md), dort wird freigegeben
@@ -20,6 +19,7 @@ import type {
  */
 export const INTERFACE_PAGES = { review: 'pagVSPieuLlSWZBdF' } as const;
 
+/** Tabellen-IDs aus airtable/schema.md. Feldnamen sind Schnittstelle (ADR-0012). */
 export const TABLES = {
   config: 'tblF7wK3OESuyDoFJ',
   packages: 'tblKplkdKcvxC3Lvy',

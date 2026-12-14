@@ -528,9 +528,15 @@ async function sendControl(body, question) {
     // Erfolg nur, wenn der Worker ihn als JSON bestätigt (ok: true). Eine Antwort mit Status 200 ohne JSON,
     // zum Beispiel eine Anmeldeseite, galt vorher als „Keine Änderung“ (#221).
     const confirmed = response.ok && result !== null && typeof result === 'object' && result.ok === true;
+    // Abgelaufene Access-Sitzung wie in load(): Weiterleitung zur Anmeldung oder 401/403 ohne Code des Workers.
+    // Ein 403 des Workers mit eigenem Code (zum Beispiel bad_origin) bleibt eine Fehlermeldung mit Code.
+    const hasCode = result !== null && typeof result === 'object' && typeof result.code === 'string';
+    const expired = response.type === 'opaqueredirect' || ((response.status === 401 || response.status === 403) && !hasCode);
     message = confirmed
       ? t(result.changed ? (result.logged ? 'control.done' : 'control.doneNoLog') : 'control.unchanged')
-      : t('control.failed', { code: controlFailCode(response, result) });
+      : expired
+        ? t('banner.session')
+        : t('control.failed', { code: controlFailCode(response, result) });
   } catch {
     message = t('control.failed', { code: 'network' });
   }
