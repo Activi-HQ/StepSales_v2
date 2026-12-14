@@ -4,6 +4,19 @@ Stand: 2026-12-10 · Stand je Workflow in der Übersicht (aktiv: Alert, Tagesber
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
+## Stand in n8n: Sicherheitskorrekturen aus PR #381 (2026-12-14)
+
+Freigabe von Adel im Chat am 2026-12-14: „Da prenesi u n8n“. Nur drei Sicherheitsänderungen aus `main` `90204cd` übernommen, nicht den gesamten neueren Workflow-Stand. Beide Workflows bleiben inaktiv und unveröffentlicht; kein Lauf, keine Änderungen an Airtable.
+
+| Workflow | Version vorher | Version nachher | Änderung |
+| --- | --- | --- | --- |
+| Dispatcher `24V2NkLhWgBrSgWW` | `6387c8d0-0e8d-450c-8974-7dc517a565c7` | `90b24880-e0fe-483f-ad75-7c801425d49e` | Nur „Gate“: LiveKit-Cloud-Adresse prüfen (N3). Hormon-Schalter aus #360 nicht übernommen. |
+| Nach Zahlung `WTifjEUpn48261mn` | `f32ea799-1e56-4b20-a006-fdeb26d16131` | `e0a4236e-99de-483b-b270-f914a4413e49` | „Plan“: Einreichungs-ID statt Token-Anfang im Log; „Build form“: Token mit 16–64 Hex-Zeichen (N6). |
+
+Kontrolle: Definitionen nach dem Speichern erneut gelesen. Exakt diese drei `jsCode`-Werte geändert; alle anderen Node-Eigenschaften, Verbindungen, Einstellungen und der Aktivierungsstand unverändert. „Plan“ und „Build form“ entsprechen dem Quelltext von `90204cd`; „Gate“ ist bewusst nur teilweise nachgezogen. JavaScript-Syntax geprüft; 119 lokale Tests für Workflows, Nach Zahlung und Action-Pins bestanden, mit den drei tatsächlich übertragenen Code-Werten, Luxon und UTF-8. Keine Ausführung in n8n. Bereits vorhandener Hinweis zur fehlenden Gruppierung in „Nach Zahlung“ bleibt offen.
+
+Rückfall: die drei vorherigen Code-Werte aus der lokalen Sicherung außerhalb des Repos wiederherstellen; n8n-Versionen oben, soweit noch verfügbar. Vollständige Definitionen liegen lokal außerhalb des Repos unter `C:/StepSales/reports/n8n-381-2026-12-14/`. Historische Abgleich-Tabellen unten beschreiben ihren jeweiligen Prüftag und werden durch diesen Nachtrag ergänzt. Andere Abweichungen des Dispatchers zu `main` bleiben offen (#281); Dashboard nicht deployt.
+
 ## Übersicht
 
 | Workflow | ID | Auslöser | Aufgabe | Einstellungen |
