@@ -251,7 +251,7 @@ Mittlere Spalte: am Repo geprüft (`main` `4ea28dd`). Rechte Spalte: was README,
 | Tabellen `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` (#209) | Schema mit Feld-IDs in `airtable/` | In Airtable angelegt am 2026-12-10. Zwei Kampagnen im Status „Entwurf“ (Multiposting, Reposting) und drei Lead-Regeln; `Leitfäden` und `Aktionen` sind leer ([`airtable/schema.md`](../airtable/schema.md)) |
 | Basis-Prompt ohne Produkt, Kampagnen-Block aus dem Pflichtfeld `campaign` (#210) | PR #268, #276. Der Inbound-Prompt nennt bis zur Zuordnung weiter das Produkt von Kampagne 1 (`INBOUND_PRODUCT_UNTIL_214` in `prompts.py`); `strategies.py` hält die sieben Strategien als Entwurf für Kampagne 1 | Nicht deployt. Letzter eingetragener Deploy: 2026-12-07 von `ba80a98` ([`runbooks/deploy.md`](runbooks/deploy.md)) |
 | Dispatcher: nur laufende Kampagnen mit gültigem Leitfaden, Anteil Leitungen und Tageslimit je Kampagne (#212) | PR #269 | In n8n übernommen am 2026-12-11, 10:42 Uhr, inaktiv; ohne den Hormon-Schalter aus #362 ([`n8n/workflows/README.md`](../n8n/workflows/README.md), „Quelltext weiter als n8n: Kampagnen im Dispatcher“) |
-| Zuordnung: Lead in genau eine Kampagne (#215); Lead-Regeln als Parameter (#216) | PR #270, #275 | „Leads aus Firmen“ läuft seit dem 2026-12-10, 15:37 Uhr, in n8n mit dem Stand von `main`, inaktiv. Der erste Lauf danach hat keinem Lead eine Kampagne gegeben: Beide Kampagnen stehen auf „Entwurf“. „Lead-Quellen (Apify)“ läuft mit dem älteren Stand (README, „Grundbestand geladen“ und Nachträge) |
+| Zuordnung: Lead in genau eine Kampagne (#215); Lead-Regeln als Parameter (#216) | PR #270, #275, #356, #359, #378 | „Leads aus Firmen“ läuft seit dem 2026-12-10, 15:37 Uhr, in n8n mit dem Stand von `main`, inaktiv. Der erste Lauf danach hat keinem Lead eine Kampagne gegeben: Beide Kampagnen stehen auf „Entwurf“. Seit dem 2026-12-14, 12:35 Uhr, steht dort `main` `9962d09` (`lead-core` `2026-12-14.2`, mit der Frist nach dem Abruf je Lead-Regel); seitdem kein Lauf (README, „Stand in n8n: Leads aus Firmen auf `main` `9962d09`“). Das Feld `Lead-Regeln.Anrufbar Tage nach Abruf` ist seit dem 2026-12-11 angelegt. „Lead-Quellen (Apify)“ läuft mit dem älteren Stand (README, „Grundbestand geladen“ und Nachträge) |
 | Aktionen im Angebot (#213) | PR #271 | Nicht übernommen; in Airtable gibt es keine Aktion (README, „Aktionen im Angebot“) |
 | Inbound: Kampagne und Leitfaden nach der Zuordnung (#214) | PR #273 | Nicht übernommen. „Inbound“ ist in n8n aktiv, mit dem Stand davor (README) |
 | Mail-Vorlage und Follow-up-Abstände je Kampagne, Platzhalter der Aktion (#231) | PR #296 (`mail-senden.ts`, `follow-up-sequenz.ts`) | Nicht übernommen. Die Felder `Mail-Vorlagen.Kampagne` und `Kampagnen.Follow-up Abstände Tage` sind nur vorgeschlagen und in Airtable nicht angelegt (README, „Mail-Vorlagen und Follow-ups je Kampagne“; [`airtable/schema.md`](../airtable/schema.md)) |
@@ -262,7 +262,7 @@ Mittlere Spalte: am Repo geprüft (`main` `4ea28dd`). Rechte Spalte: was README,
 | Aufnahme neuer Kampagnen (#244) | `docs/kampagnen/`, Skill `stepsales-neue-kampagne` (PR #246) | Import nach Airtable: Quelltext im PR zu #245, in n8n nicht angelegt |
 | TheirStack: Adapter, Töpfe, Workflow „Lead-Quellen (TheirStack)“ (#253, #254) | PR #259, #278, #287 | Workflow am 2026-12-10 um 15:20 Uhr in n8n angelegt, inaktiv; Zähllauf um 15:21 Uhr: 4 Credits, nichts geschrieben. Grundbestand (#256) am selben Tag geladen: Schreiblauf um 16:25 Uhr mit 260 Anzeigen, 186 neuen Firmen, Guthaben 264 → 0; „Leads aus Firmen“ um 16:37 Uhr mit 117 neuen Leads, alle `Wählbar` = aus und ohne Kampagne (README, „Grundbestand geladen“) |
 | Löschfrist leert die TheirStack-Felder, ohne ihren Inhalt zu lesen (#257) | PR #297, #305 | In n8n seit dem 2026-12-10, 16:24 Uhr, der Stand von #297: inaktiv, kein Lauf seitdem. Der Nachzug #305 ist nicht übernommen (README, „Grundbestand geladen“) |
-| Suchbegriffe: Vorschläge mit Freigabe (#205) | ADR-0031, Schema (PR #286, #292); Workflow „Vorschlag umsetzen“ im offenen PR #309 | Zwei Tabellen am 2026-12-10 angelegt, leer; die 38 Suchbegriffe stehen in den drei Lead-Regeln ([`airtable/schema.md`](../airtable/schema.md)) |
+| Suchbegriffe: Vorschläge mit Freigabe (#205) | ADR-0031, Schema (PR #286, #292, #304, #341); Workflow „Vorschlag umsetzen“ (PR #309, #326) | Zwei Tabellen am 2026-12-10 angelegt, leer; die 38 Suchbegriffe stehen in den drei Lead-Regeln ([`airtable/schema.md`](../airtable/schema.md)). „Vorschlag umsetzen“ ist seit dem 2026-12-10 in n8n angelegt, inaktiv, mit dem Stand vor #326; drei `Config`-Schlüssel angelegt, Schalter `false` (README, „Vorschlag umsetzen: Quelltext und Stand in n8n“). Der Monatslauf (Bericht und Vorschläge) ist nicht gebaut |
 
 Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatcher nicht übernommen ist, wirkt `Kampagnen.Status` in n8n nicht auf das Wählen; es stoppt nur der Kill-Switch ([`runbooks/kampagnen-betrieb.md`](runbooks/kampagnen-betrieb.md)).
 
@@ -278,14 +278,14 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 | #218 | Claude | `Config` vervollständigen | geschlossen 2026-12-10 | #248, #265, #272 |
 | #210 | Claude | Agent: Basis-Prompt, Kampagne im Dispatch-Vertrag | offen | #268, #276. Offen: Deploy (#281), Ausgangswert (#112) |
 | #212 | Claude | Dispatcher: nur laufende Kampagnen | offen | #269. In n8n übernommen am 2026-12-11 (inaktiv). Offen: Veröffentlichen mit dem Agent-Deploy (#281) |
-| #215 | Claude | Zuordnung: ein Lead, eine Kampagne | offen | #270 |
+| #215 | Claude | Zuordnung: ein Lead, eine Kampagne | offen | #270, #356, #359, #378, #384. Offen: Regel für den Wechsel in eine andere Kampagne (Entscheidung Denis), Zuordnung des Bestands (Lauf erst, wenn Kampagne 1 „Aktiv“ ist), Frage vom 2026-12-11 im Ticket |
 | #213 | Claude | Aktionen in Angebot, Mail und Rechnung | offen | #271. Offen: Übernahme nach n8n; Zeile in der Vorlage `offer_v1` |
 | #214 | Claude | Inbound: Leitfaden über `lookup_caller` | offen | #273. Offen: Übernahme. Inbound-Szenarien KA06 und KA07 stehen seit #224 in `docs/testing/SCENARIOS.md`; gelaufen ist keines |
 | #211 | Denis | Kampagne 1 befüllen: Leitfäden | offen | – |
 | #224 | Claude | Änderungsregeln und Szenarien für Kampagnen | offen | PR zu #224 vom 2026-12-14: Regeln je Status (`docs/kampagnen/STATUS-REGELN.md`), Szenarien KA01 bis KA08, Hinweis „Aktiv ohne Testlauf“ im Tagesbericht (in n8n seit 2026-12-14, `n8n/workflows/README.md`, „Übernahme Tagesbericht“). Offen: Testläufe mit einer Kampagne im Status „Test“, Wortlaut der Leitfäden (Denis, #211) |
 | #225 | Denis | Testläufe Kampagne 1 | offen, blockiert | – |
-| #216 | Claude | Lead-Regeln als Parameter | offen | #275. Offen: Entscheidung zur Frische der Daten (Kommentar vom 2026-12-10) |
-| #217 | Claude | Scraping-Steuerung | offen | Der Teil für Apify wird laut Kommentar vom 2026-12-10 nicht gebaut |
+| #216 | Claude | Lead-Regeln als Parameter | offen | #275. Frische der Daten: entschieden am 2026-12-11, eigenes Feld „Anrufbar Tage nach Abruf“ (#356, #359) |
+| #217 | Claude | Scraping-Steuerung | offen | #350 (TheirStack: Start per Webhook und Zeitplan, Kostendeckel je Regel; nur Quelltext). Der Teil für Apify wird laut Kommentar vom 2026-12-10 nicht gebaut. Offen: Credential, fünf `Config`-Schlüssel, Kostendeckel je Regel, Übernahme nach n8n |
 | #220 | Claude | Airtable-Interface „Kampagnen-Verwaltung“ | offen | #291 |
 | #221 | Claude | Voice Control: vier Schalter | offen | #294. Offen: Schreib-Token |
 | #222 | Claude | Voice Control: Seiten je Bereich | offen | #300. Offen: Deploy; sieben kleine Befunde aus der Prüfung (Kommentar vom 2026-12-10) |
@@ -308,7 +308,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 | #288 | Claude | Leads in Prüfung | offen | #293 ist offen |
 | #289 | Denis | ADR-0029 ergänzen | geschlossen 2026-12-10 | #290 |
 | #204 | Claude | Berufsgruppen: erste Welle | offen | #206, #247. Offen: Stichprobe der neuen Begriffe |
-| #205 | Claude | Suchbegriffe: Report, Vorschläge, Automatik | offen | #286, #292; #304 und #309 sind offen |
+| #205 | Claude | Suchbegriffe: Report, Vorschläge, Automatik | offen | #286, #292, #304, #309, #324, #326, #341. Offen: #326 nach n8n übernehmen, Schreibtest, Monatslauf (Schritt 5) |
 | #250 | – | Epic TheirStack | offen | – |
 | #251 | Claude | ADR-0030 | geschlossen 2026-12-10 | #262 |
 | #252 | Claude | Airtable: Felder und Auswahlwerte für TheirStack | offen | #264. Offen: zwei Auswahlwerte in `schema.json` (Kommentar vom 2026-12-10) |
@@ -317,11 +317,12 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 | #255 | Denis | TheirStack-Zugangsdaten in n8n | offen | – |
 | #256 | Claude | Grundbestand laden | geschlossen 2026-12-10 | #307 |
 | #257 | Claude | Löschfrist und Art. 14 für die neuen Felder | offen | #297, #305. Offen: #305 nach n8n übernehmen, Probe mit einer fiktiven Testanzeige |
-| #258 | Claude | Später: Webhook und Überwachung | Quelltext in Arbeit (2026-12-11, Branch `feat/258-theirstack-webhook`); live offen | – |
+| #258 | Claude | Später: Webhook und Überwachung | offen: Quelltext auf `main`, in n8n nicht angelegt | #349 |
 | #260 | Claude | TheirStack-Skills ins Repo | geschlossen 2026-12-10 | #261 |
 | #279 | Claude | Ansprechpartner und Größe aus dem Anzeigentext | geschlossen 2026-12-10 | #280 |
 | #299 | Claude | Fehler in `lead-core` (Firmen-Schlüssel, Spracherkennung) | offen | #318 ist offen |
-| #306 | Denis | TheirStack-Import: E-Mail aus dem Text, Sammelportale | offen | Punkte 1 und 2 entschieden (2026-12-10, 21:47 Uhr) und als Quelltext gebaut. Offen: Übernahme nach n8n, Punkte 3 und 4 |
+| #306 | Denis | TheirStack-Import: E-Mail aus dem Text, Sammelportale | offen | #344. Punkte 1 und 2 entschieden (2026-12-10, 21:47 Uhr) und als Quelltext gebaut; in „Leads aus Firmen“ seit dem 2026-12-14 in n8n. Offen: Übernahme in „Lead-Quellen (TheirStack)“, Punkte 3 und 4 |
+| #325 | Claude | TheirStack-Suche: Ausbildung, Praktikum und ähnliche schon in der Suche ausschließen | offen | #380 (nur Quelltext). Offen: Zählung vorher und nachher, Übernahme nach n8n |
 | #235 | – | Epic Dokumentation, Abnahme, Pakete für AI-Agents | offen | – |
 | #236 | Claude | Technische Dokumentation | offen | #298. Offen: Nachzug auf den Stand nach `cb51c8f` |
 | #237 | Claude | Handbuch für Nutzer | offen | – |
@@ -340,7 +341,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 - #229: Rabatt über 10 %, Jahresvertrag, Rechtsgrundlage für Kampagne 2, Rabatt als Aufhänger, Startdatum Kampagne 2, Auftritt je Kampagne. Bis dahin gilt: „nie Rabatt als Einstieg“ und der Auftritt „StepSales, eine Marke der Step2Job GmbH“. Zum Rabatt seit dem 2026-12-10, 18:04 Uhr (Entscheidung 53): Höhe und Regeln sind nicht entschieden; im Quelltext gelten bis dahin vorläufige Deckel ([`contracts/tools-webhook.md`](contracts/tools-webhook.md), Abschnitt „Aktionen“).
 - #211: Wortlaut der Leitfäden für Kampagne 1. Ohne Leitfaden im Status „Test“ oder „Aktiv“ wählt der neue Dispatcher niemanden.
 - #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
-- #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #226: Monatswert der Airtable-API ablesen. #232: Befunde der Sicherheitsprüfung. #239: sechs Entscheidungen zu den Paketen. #216: Frische der Daten. #283: vier Folge-Tickets.
+- #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #226: Monatswert der Airtable-API ablesen. #232: Befunde der Sicherheitsprüfung. #239: sechs Entscheidungen zu den Paketen. #283: vier Folge-Tickets.
 - #367: Hormon-Modul (#360) in Betrieb nehmen. Sechs Schritte, jeder mit eigenem „bestätige“ von Denis oder Adel; der Agent-Deploy hängt an #281. Vor dem Einschalten gibt Denis den Wortlaut der Lage-Hinweise frei (ADR-0033).
 - #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne? #306: Original-Adresse der Anzeige und Beschäftigungsart beim TheirStack-Import (Sammelportale und E-Mail sind entschieden).
 
