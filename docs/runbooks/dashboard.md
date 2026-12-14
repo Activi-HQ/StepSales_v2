@@ -4,7 +4,7 @@
 - **Adresse:** `https://vc.activi.io` (Entscheidung des Owners im Chat, 2026-12-01, 22:38 CET).
 - **Freigabe:** Deploy nur nach „bestätige“ des Owners oder von Adel (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
 - **Code und Hintergründe:** [`dashboard/README.md`](../../dashboard/README.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
-- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: **2026-12-14, 16:03 Uhr (Europe/Sarajevo), von `main` `28e22bf`, Version `96a0e429-1549-4e4f-b7b1-9a4412725451`** (Freigabe Denis, Chat, 14:33 Uhr; enthält alles seit dem Deploy vom 2026-12-10: #222, #233, #284, #360, #232, #364). Rücknahme-Version: `5f24a680-abe9-4344-be87-86327535f91c` (Deploy vom 2026-12-10, `main` `9a4c3a7`). **Seit 2026-12-14, 21:05 Uhr ist `AIRTABLE_WRITE_TOKEN` gesetzt** (Version `52ef4d6b-aa87-443c-8052-3bd13de48e1a`, über das Cloudflare-Dashboard, Konto `ds@activi.io`, gleicher Code wie `96a0e429`; in Cloudflare gelesen 21:36 Uhr). Die Schalter der Karte „Steuerung“ schreiben damit in die Produktions-Base. Nach `28e22bf` auf `main`, **nicht deployt:** PR #401 (#221, Rückmeldung und Sperre der Schalter) und PR #402 (#288, Link ins Airtable-Interface). Einzelheiten unter „Deploy-Verlauf“.
+- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: **2026-12-14, 23:40 Uhr (Europe/Sarajevo), von `main` `eb0b0b5`, Version `9e99c31b-7a01-4ab1-9d36-38a9a2908537`** (`wrangler deploy` 4.173.1 von Denis am Mac; Freigabe Denis, Chat, 22:21 Uhr für #401 und #402, 23:17 Uhr mit #403). Enthält #401, #402, #403 und #416 (`observability.issues`). Rücknahme-Version: `52ef4d6b-aa87-443c-8052-3bd13de48e1a`. In Cloudflare gelesen um 23:41 Uhr: 100 %, 10 Secrets inklusive `AIRTABLE_WRITE_TOKEN`, 7 Variablen, `ASSETS`, Observability mit Logs, Traces und Issues an. Einzelheiten unter „Deploy-Verlauf“.
 
 ## Auslöser
 
@@ -220,7 +220,7 @@ Karte „Steuerung“ oben im Dashboard. Fünf Schalter (der fünfte, Hormon-Mod
 
 Stand 2026-12-14, 16:03 Uhr: deployt mit Version `96a0e429`, fünf Schalter inklusive Hormon-Modul (#360, #367) und Reihenfolge aus #364. Ohne `AIRTABLE_WRITE_TOKEN` antwortet `/api/control` weiter mit 503 (`not_configured`); die Karte zeigt nur an.
 
-Stand 2026-12-14, 21:05 Uhr: `AIRTABLE_WRITE_TOKEN` ist gesetzt (Version `52ef4d6b`), die Schalter schreiben. Die laufende Version enthält PR #401 noch nicht: Die Karte kann Erfolg melden, ohne dass der Worker das Schreiben bestätigt hat, und 401/403 werden nicht als Anmeldefehler gezeigt. Bis zum Deploy von #401 nach jedem Schalten den Wert in Airtable (`Config`, `Kampagnen`) und das Fehler-Log nachsehen. Nicht geprüft: ob der Token die Rechte aus dem Abschnitt „Schreib-Token“ hat und ob ein Schalten klappt.
+Stand 2026-12-14, 21:05 Uhr: `AIRTABLE_WRITE_TOKEN` ist gesetzt (Version `52ef4d6b`), die Schalter schreiben. Seit 23:40 Uhr (Version `9e99c31b`) ist #401 deployt: Die Karte meldet Erfolg erst nach Bestätigung des Workers, 401/403 heißt Anmeldung. Nicht geprüft: ob der Token die Rechte aus dem Abschnitt „Schreib-Token“ hat und ob ein Schalten klappt.
 
 | Schalter | Schreibt | Grenzen |
 | --- | --- | --- |
@@ -280,6 +280,7 @@ Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api
 | 2026-12-14, 15:57 | `28e22bf` | `50b857ba-1e61-409a-891a-0a631a0f9090` | Cloudflare-API (Claude, zweite Sitzung, parallel) | wie Zeile darunter; nach 6 Minuten von `96a0e429` abgelöst, gleicher Code-Stand | Denis, Chat, 14:33 Uhr |
 | 2026-12-14, 16:03 | `28e22bf` | `96a0e429-1549-4e4f-b7b1-9a4412725451` | Cloudflare-API über den Konnektor (Claude), siehe unten | #222 Seiten, #233 Kosten und Budget, #284 Berufsgruppen, #360 Hormon-Modul, #232 Sicherheitskorrekturen, #364 erst protokollieren, dann ändern | Denis, Chat, 14:33 Uhr („bestätige“) |
 | 2026-12-14, 21:05 | `28e22bf` | `52ef4d6b-aa87-443c-8052-3bd13de48e1a` | Cloudflare-Dashboard, Konto `ds@activi.io` | nur Secret `AIRTABLE_WRITE_TOKEN` dazu, Code unverändert (`96a0e429`) | nicht im Repo vermerkt |
+| 2026-12-14, 23:40 | `eb0b0b5` | `9e99c31b-7a01-4ab1-9d36-38a9a2908537` | `wrangler deploy` 4.173.1 (Denis, Mac) | #401 Rückmeldung und Sperre der Schalter, #402 Link ins Airtable-Interface, #403 Zahl der offenen Vorschläge, #416 `observability.issues` in `wrangler.jsonc` | Denis, Chat, 22:21 Uhr und 23:17 Uhr |
 
 Deploy vom 2026-12-14, Ablauf und Prüfung:
 
