@@ -14,7 +14,7 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // noch diese Notiz trägt, zählt deshalb als fällig. Entscheidung, Zeitpunkt und Gründe der Prüfung bleiben stehen.
 // #257, Rest: „Find leads“ liest alle Leads ohne Zahlung, auch schon geleerte. Sonst hielte ein Lead, der in einem
 // früheren Lauf geleert wurde, seine Anzeige für immer fest (er stand nicht mehr im Lauf und sah aus wie ein Kunde).
-// Ein geleerter Lead zählt nur dann wieder als fällig, wenn dadurch eine seiner Anzeigen geleert werden kann.
+// Ein geleerter Lead wird nicht noch einmal gezählt oder beschrieben; er gibt nur seine Anzeige frei.
 // In n8n: uacEgAhxJw4RBGwt (inaktiv, angelegt 2026-12-08).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
@@ -130,9 +130,8 @@ for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   due.push(entry);
 }
 // Eine Anzeige kann geleert werden, wenn jeder Lead daran in diesem Lauf geleert wird oder schon geleert
-// ist und seine Frist abgelaufen ist. Ein schon geleerter Lead zählt nur dann als fällig, wenn dadurch
-// eine seiner Anzeigen geleert werden kann;
-// sonst stünde er jede Nacht in der Zählung, ohne dass sich etwas ändert.
+// ist und seine Frist abgelaufen ist. Ein schon geleerter Lead gibt seine Anzeige frei, steht aber
+// nicht in der Zählung und wird nicht noch einmal beschrieben: An ihm ist nichts mehr zu leeren.
 const sure = new Set(due.map((d) => d.fields.id));
 const maybe = new Set(clearedWithAd.map((d) => d.fields.id));
 const pulled = new Set();
@@ -140,8 +139,7 @@ for (const a of adsWithData) {
   const leads = arr(a['Leads']);
   if (leads.length && leads.every((l) => sure.has(l) || maybe.has(l))) leads.forEach((l) => { if (maybe.has(l)) pulled.add(l); });
 }
-clearedWithAd.forEach((d) => { if (pulled.has(d.fields.id)) due.push(d); });
-const dueIds = new Set(due.map((d) => d.fields.id));
+const dueIds = new Set(due.map((d) => d.fields.id).concat([...pulled]));
 const adUpdates = [];
 let adsHeld = 0;
 let adsWaiting = 0;
@@ -208,7 +206,7 @@ const logRun = node({
 
 const isActive = ifElse({
   version: 2.2,
-  config: { name: 'Deletion active?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Plan deletion').first().json.active && $('Plan deletion').first().json.count > 0 }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
+  config: { name: 'Deletion active?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Plan deletion').first().json.active && ($('Plan deletion').first().json.count > 0 || $('Plan deletion').first().json.ad_count > 0) }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
 });
 
 const splitAds = node({

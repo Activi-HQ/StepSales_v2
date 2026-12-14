@@ -204,12 +204,23 @@ def test_dry_run_counts_the_ad_fields(src: str) -> None:
     assert "Anzeigen mit TheirStack-Daten: 2" in out["log"]["Meldung"]
 
 
-def test_cleared_dnc_lead_is_due_again_while_its_ad_holds_data(src: str) -> None:
+def test_cleared_dnc_lead_releases_its_ad_without_being_counted_again(src: str) -> None:
+    # Der DNC-Lead ist schon geleert (nur die Nummer steht noch). Seine Anzeige wird geleert; er
+    # selbst steht nicht in der Zählung und wird nicht beschrieben (Graphify, PR #379).
     lead = {"id": "recD", "Status": "dnc", "Telefon": "+4930123", **OLD}
     out = _plan(src, [lead], [_ad("recAd1", ["recD"])], loeschfrist_nicht_kunde_monate="1")
-    assert out["count"] == 1
-    assert "Telefon" not in out["updates"][0]
+    assert out["count"] == 0 and out["updates"] == []
     assert out["ad_updates"] == [{"id": "recAd1", **EMPTY_AD}]
+    assert "fällig wären: 0 Leads" in out["log"]["Meldung"]
+    assert "Anzeigen mit TheirStack-Daten: 1 fällig" in out["log"]["Meldung"]
+
+
+def test_ads_are_cleared_even_when_no_lead_is_due(src: str) -> None:
+    # Sonst bliebe die Anzeige eines schon geleerten Leads stehen: "Deletion active?" ließe den
+    # Lauf ohne fälligen Lead gar nicht bis "Clear ad data" kommen.
+    node = src[src.index("name: 'Deletion active?'") :].split("\n")[0]
+    assert "json.active && (" in node
+    assert "json.count > 0 || $('Plan deletion').first().json.ad_count > 0)" in node
 
 
 def test_ads_are_read_and_cleared_in_the_ad_table(src: str) -> None:
@@ -284,7 +295,7 @@ def test_two_cleared_dnc_leads_on_one_ad_are_cleared_together(src: str) -> None:
         {"id": "recD2", "DNC": True, "Status": "new", "Telefon": "+4930456", **OLD},
     ]
     out = _plan(src, leads, [_ad("recAd1", ["recD1", "recD2"])], loeschfrist_nicht_kunde_monate="1")
-    assert sorted(u["id"] for u in out["updates"]) == ["recD1", "recD2"]
+    assert out["updates"] == [] and out["count"] == 0
     assert out["ad_updates"] == [{"id": "recAd1", **EMPTY_AD}]
 
 
@@ -442,13 +453,15 @@ def test_ad_is_cleared_when_its_other_lead_was_cleared_in_an_earlier_run(src: st
     )
     assert out["ad_updates"] == [{"id": "recAd1", **EMPTY_AD}]
     assert out["ads_held"] == 0
+    # Gezählt und beschrieben wird nur der Lead, an dem noch etwas zu leeren ist.
+    assert [u["id"] for u in out["updates"]] == ["recOld"] and out["count"] == 1
 
 
 def test_refilled_ad_of_a_cleared_lead_is_cleared_again(src: str) -> None:
     # Die Anzeige hat ihre Felder erst bekommen (oder wieder), nachdem der Lead geleert war.
     out = _plan(src, [CLEARED], [_ad("recAd1", ["recCleared"])], loeschfrist_nicht_kunde_monate="1")
     assert out["ad_updates"] == [{"id": "recAd1", **EMPTY_AD}]
-    assert [u["id"] for u in out["updates"]] == ["recCleared"]
+    assert out["updates"] == [] and out["count"] == 0
 
 
 def test_cleared_lead_without_ad_data_is_not_counted_again(src: str) -> None:
@@ -528,7 +541,7 @@ def _ad_fields_written(writer: str) -> set[str]:
     names |= set(re.findall(r"row\['([^']+)'\]", block))
     # Der Anhang kommt über einen eigenen Aufruf (uploadAttachment) mit der Feld-ID. Lädt ein
     # Import ihn nicht mehr hoch, fehlt das Feld hier, und der Test unten meldet es.
-    if f"/{ATTACHMENT_FIELD_ID}/uploadAttachment'" in code:
+    if f"/{ATTACHMENT_FIELD_ID}/uploadAttachment" in code:
         names.add("TheirStack Datensatz")
     return names
 
