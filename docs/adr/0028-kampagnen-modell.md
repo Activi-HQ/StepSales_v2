@@ -65,7 +65,7 @@ Denis will verschiedene Kampagnen verkaufen, ohne je Kampagne einen neuen Agent 
 
 - Eine neue Kampagne ist ein Datensatz, kein Deploy. Braucht sie eine neue Fähigkeit (neue Quelle, neuer Ablauf), wird diese einmal gebaut.
 - `prompts.py`, `strategies.py`, `call_context.py`, der Dispatch-Vertrag, Dispatcher, Agent-Tools, Inbound, `lead-core.js` und die Lead-Workflows ändern sich.
-- Die Entwurfs-PRs #190, #183 und #172 ändern denselben Prompt. Ihr Inhalt wird über #211 in Basis oder Leitfaden eingeordnet.
+- Die Entwurfs-PRs #190, #183 und #172 ändern denselben Prompt. Ihr Inhalt wird über #211 in Basis oder Leitfaden eingeordnet. Nachtrag 2026-12-15: #172 und #183 sind am 2026-12-14 gemergt. #190 und die Szenarien dazu (#191) sind ungemergt geschlossen (Entscheidung Denis): Der Katalogverkauf kommt als Leitfaden von Kampagne 1 (#211); Preise bleiben in `Kanäle`, Rabatte als `Aktionen` der Kampagne.
 - Risiko: Bei Inbound kommt der Leitfaden als Tool-Ergebnis. Ob die Agentin ihm so zuverlässig folgt wie einer Anweisung, ist nicht gemessen (Szenario in #224).
 - Risiko: Die Airtable-API hat im Team-Tarif 100.000 Aufrufe je Workspace und Monat (Airtable-Hilfe, gelesen 2026-12-09). Messung in #226.
 
