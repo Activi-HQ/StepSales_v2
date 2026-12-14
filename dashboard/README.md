@@ -10,7 +10,7 @@ Gemeinsame Sicht für Denis und Adel auf den Betrieb, mit fünf Schaltern. „Vo
 
 Dazu kommen die Seiten je Bereich (#222, Abschnitt „Seiten“). Betrieb, Secrets und Kontrolle aller Stufen stehen im Runbook [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md); dieses README beschreibt den Quelltext.
 
-- **Stand (2026-12-10, gelesen im Repo `main` `696c8c7` und in den Kommentaren der Issues):** Läuft auf `https://vc.activi.io` hinter Cloudflare Access (erster Deploy 2026-12-01, 22:51 CET, Runbook). Zuletzt eingetragen ist der Deploy vom 2026-12-10 von `main` `9a4c3a7` (Version `5f24a680-abe9-4344-be87-86327535f91c`, Kommentar in #221): Er enthält die Stufen 1 bis 3, nicht die Seiten (#222, gemergt danach mit PR #300 und #321). Laut demselben Kommentar war `AIRTABLE_WRITE_TOKEN` danach noch nicht gesetzt, die Karte „Steuerung“ zeigt dann nur an. Die Karte „Systeme live“ ist laut #67 seit 2026-12-04 deployt. Welche Version und welche Secrets in Cloudflare heute gelten, hat die Sitzung, die das einträgt, nicht gelesen (kein Zugang zu Cloudflare): **offen**, zu prüfen mit `npx wrangler deployments list` und `npx wrangler secret list` im Ordner `dashboard/`.
+- **Stand (2026-12-10, gelesen im Repo `main` `696c8c7` und in den Kommentaren der Issues):** Läuft auf `https://vc.activi.io` hinter Cloudflare Access (erster Deploy 2026-12-01, 22:51 CET, Runbook). Zuletzt eingetragen ist der Deploy vom 2026-12-10 von `main` `9a4c3a7` (Version `5f24a680-abe9-4344-be87-86327535f91c`, Kommentar in #221): Er enthält die Stufen 1 bis 3, nicht die Seiten (#222, gemergt danach mit PR #300 und #321). Laut demselben Kommentar war `AIRTABLE_WRITE_TOKEN` danach noch nicht gesetzt, die Karte „Steuerung“ zeigt dann nur an. Die Karte „Systeme live“ ist laut #67 seit 2026-12-04 deployt. Welche Version und welche Secrets in Cloudflare heute gelten, hat die Sitzung, die das einträgt, nicht gelesen (kein Zugang zu Cloudflare): **offen**, zu prüfen mit `npx wrangler deployments list` und `npx wrangler secret list` im Ordner `dashboard/`. Nachtrag 2026-12-14 (Repo `main` `450a081`): Der fünfte Schalter (Hormon-Modul, #360, PR #363) und die Seite „Berufsgruppen“ (#284, PR #346) kamen nach dem eingetragenen Deploy auf `main`. Laut Runbook („Stufe 3: Steuerung“ und „Seite ‚Berufsgruppen‘“) sind sie nicht deployt, und auf Cloudflare zeigt die Karte „Steuerung“ vier Schalter.
 - **Laufzeit:** Cloudflare Worker mit statischen Dateien. Der Worker läuft vor jeder Datei (`run_worker_first`).
 - **Zugang:** Cloudflare Access (Einmal-Code per E-Mail) davor; der Worker prüft das Access-Token zusätzlich selbst und lässt nur Adressen aus `ALLOWED_EMAILS` durch.
 
@@ -33,9 +33,9 @@ Der Filter „Alle / Echtdaten / Testdaten“ gilt für alles außer den Leitung
 
 ## Seiten (Issue #222, ADR-0029)
 
-Stand 2026-12-10, 15:45 Uhr (Europe/Sarajevo): im Repo, **noch nicht deployt**. Auf `vc.activi.io` läuft bis zum nächsten Deploy nur die Übersicht.
+Stand 2026-12-10, 15:45 Uhr (Europe/Sarajevo): im Repo, **noch nicht deployt**. Auf `vc.activi.io` läuft bis zum nächsten Deploy nur die Übersicht. Am 2026-12-14 ist im Runbook weiter kein Deploy der Seiten eingetragen; in Cloudflare nicht gelesen.
 
-Die Navigation oben wechselt zwischen fünf Seiten. Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#scraping`, `#alerts`; ohne Angabe die Übersicht). Alle Seiten lesen nur; es gibt keine Schalter. Filter, Sprache und Design gelten auf jeder Seite.
+Die Navigation oben wechselt zwischen sechs Seiten (`PAGES` in `public/pages.js`; die sechste, „Berufsgruppen“, kam mit #284 dazu). Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#scraping`, `#alerts`, `#jobgroups`; ohne Angabe die Übersicht). Alle Seiten lesen nur; es gibt keine Schalter. Filter, Sprache und Design gelten auf jeder Seite.
 
 | Seite | Inhalt | Quelle in Airtable | Adresse im Worker |
 | --- | --- | --- | --- |
@@ -99,7 +99,7 @@ Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die S
 
 Karte „Steuerung“ (`src/control.ts`). Fünf Schalter: Wählbetrieb (`Config.dial_enabled`, **nur ausschalten**), Leitungen (`Config.max_parallel_calls`, 0 bis zur wirksamen Obergrenze), Kampagne (`Kampagnen.Status`, nur `Aktiv` ↔ `Pausiert`), Scraping (`Lead-Regeln.Scraping aktiv`), Hormon-Modul (`Config.hormones_enabled`, an und aus, nur wenn der Schlüssel genau einmal in Airtable steht; sonst zeigt die Karte nur einen Hinweis; #360; im Quelltext, noch nicht deployt, Issue #367). Jede Änderung fragt im Browser nach und steht danach im Fehler-Log (Stufe `info`, schon als erledigt markiert). Was nicht eindeutig geprüft werden kann, wird nicht geschrieben.
 
-Geschrieben wird nur mit dem eigenen Secret `AIRTABLE_WRITE_TOKEN`, getrennt vom Lese-Token `AIRTABLE_TOKEN`. Ohne ihn zeigt die Karte nur an, und `/api/control` antwortet 503. Grenzen, Reihenfolge und Rücknahme der Schalter stehen im Runbook, „Stufe 3: Steuerung“. Außer `/api/control` nimmt der Worker nur `GET` und `HEAD` an.
+Geschrieben wird nur mit dem eigenen Secret `AIRTABLE_WRITE_TOKEN`, getrennt vom Lese-Token `AIRTABLE_TOKEN`. Ohne ihn zeigt die Karte nur an, und `/api/control` antwortet 503. Grenzen und Reihenfolge der Schalter (erst der Eintrag im Fehler-Log, dann die Änderung; #364) stehen im Runbook, „Stufe 3: Steuerung“. Außer `/api/control` nimmt der Worker nur `GET` und `HEAD` an.
 
 ## Was es nicht zeigt
 

@@ -25,6 +25,13 @@ Gemeint sind Leads mit `Leads.Eligibility Status` = `needs_review`. Entscheidung
 6. **Eine Freigabe gibt den Lead auch zum Anruf frei** (14:34 Uhr): Der Klick setzt die Entscheidung der Prüfung und `Wählbar` = an. Claude hatte empfohlen, `Wählbar` als eigenen Schalter zu lassen.
 7. **Adel bekommt in Airtable dieselbe Rolle wie Denis** (14:37 Uhr). Die Rolle vergibt Denis in Airtable.
 
+### Ergänzung vom 2026-12-14: Reihenfolge von Protokoll und Änderung (#364, Umsetzung PR #377)
+
+Entscheidung von Denis im Chat, 2026-12-14, 14:27 Uhr (Europe/Sarajevo):
+
+8. **Erst protokollieren, dann ändern** (Lösung 4 aus #364). Voice Control schreibt den Eintrag ins Fehler-Log vor der Änderung. Scheitert der Eintrag, wird nichts geändert. Eine Rücknahme gibt es nicht mehr. Scheitert nach dem Eintrag die Änderung, stellt ein zweiter Eintrag „nicht ausgeführt“ das richtig; er hat Stufe `info` und löst keinen Alert aus (so gewollt). Ausnahme: Das Ausschalten des Wählbetriebs schreibt zuerst den Wert, damit der Kill-Switch nie auf das Fehler-Log wartet.
+   Nicht gewählt: Sperre im Worker (Durable Object), Versionsfeld in Airtable, keine Rücknahme mit Alert.
+
 ## Vorschlag (Claude, mit dem Bau zu bestätigen)
 
 ### Aufteilung
@@ -63,6 +70,11 @@ Gemeint sind Leads mit `Leads.Eligibility Status` = `needs_review`. Entscheidung
 - Mit derselben Rolle wie Denis kann Adel die Base technisch frei ändern (Entscheidung 7). Felder in der Produktions-Base brauchen trotzdem je ein „bestätige“ von Denis (`AGENTS.md` §4). Nachtrag 2026-12-10: Ein „bestätige“ von Adel gilt wie das von Denis (Entscheidung Denis, Chat, 2026-12-10, 21:29 Uhr; `AGENTS.md` §4).
 - Stand 2026-12-10: `buildLeadRows` in `lead-core` schreibt `Eligibility Status` bei jedem Lauf neu; eine Freigabe von Hand hält deshalb nicht. Vorschlag von Claude in #288, nicht entschieden: eigene Felder für die Entscheidung an `Leads`, und `lead-core` beachtet sie. Ein freigegebener Lead mit neuem Prüfgrund geht zurück in die Prüfung; `blocked` und DNC hebt eine Freigabe nie auf.
 - Die Seite „Leads in Prüfung“ wird nur in #288 gebaut; #220 und #222 sind entsprechend angepasst.
+
+### Aus der Ergänzung vom 2026-12-14
+
+- Jede Änderung über Voice Control steht im Fehler-Log, bevor sie in Airtable steht (außer „Wählbetrieb aus“). Die Kehrseite: Im Fehler-Log kann ein Eintrag über eine Änderung stehen, die nicht ausgeführt wurde. Der zweite Eintrag stellt das richtig; fehlt er (Abbruch zwischen den Schritten, `not_changed_log_stale`, `change_unclear`), den Wert in Airtable ansehen. Fälle und Codes: `docs/runbooks/dashboard.md`, „Stufe 3: Steuerung“.
+- Ändern zwei Personen fast gleichzeitig auf verschiedene Werte, gewinnt weiter die zuletzt gespeicherte Änderung; Airtable kennt kein bedingtes Schreiben.
 
 ## Verworfene Alternativen
 

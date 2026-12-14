@@ -22,7 +22,8 @@ beforeEach(() => resetStateForTests());
 
 type Call = { method: string; path: string; body: any; auth: string | null };
 
-function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failLog?: boolean } = {}) {
+function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failLog?: boolean; failLogFrom?: number } = {}) {
+  let logCalls = 0;
   const calls: Call[] = [];
   const config = (over.config ?? [['dial_enabled', 'false'], ['max_parallel_calls', '1'], ['max_parallel_hard_limit', '3']])
     .map(([k, v], i) => ({ id: `recCFG${i}`, fields: { Schlüssel: k, Wert: v } }));
@@ -53,7 +54,9 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
       return new Response(JSON.stringify({ records: body.records }));
     }
     if (method === 'POST' && path === TABLES.errors) {
-      if (over.failLog) return new Response('{}', { status: 422 });
+      logCalls += 1;
+      // failLogFrom = 2: der erste Eintrag klappt, ab dem zweiten schlägt das Protokoll fehl.
+      if (over.failLog || (over.failLogFrom && logCalls >= over.failLogFrom)) return new Response('{}', { status: 422 });
       return new Response(JSON.stringify({ records: [{ id: 'recLOG' }] }));
     }
     return new Response('{}', { status: 400 });
@@ -179,22 +182,71 @@ test('Scraping: nur bei aktiver Regel einschalten; ausschalten geht immer', asyn
   assert.deepEqual(on.writes()[0].body.records[0].fields, { 'Scraping aktiv': false });
 });
 
-test('Schreibfehler: Fehlercode, kein Protokoll; Protokollfehler wird gemeldet', async () => {
+test('Protokoll vor der Änderung (#364): ohne Eintrag wird nichts geschrieben, Ausschalten des Wählbetriebs schon', async () => {
+  const noLog = world({ failLog: true });
+  const on = await noLog.post({ action: 'max_parallel_calls', value: 2, confirm: true });
+  assert.equal(on.status, 502);
+  assert.equal((await on.json()).code, 'log_failed_not_changed');
+  assert.equal(noLog.writes().length, 0);
+  // Reihenfolge im Normalfall: erst der Eintrag, dann die Änderung.
+  const ok = world();
+  assert.equal((await ok.post({ action: 'max_parallel_calls', value: 2, confirm: true })).status, 200);
+  const order = ok.calls.filter((c) => c.method === 'PATCH' || c.path === TABLES.errors).map((c) => c.method);
+  assert.deepEqual(order, ['POST', 'PATCH']);
+  // Ausnahme: Ausschalten schreibt zuerst den Wert, dann den Eintrag, und bleibt auch ohne Eintrag stehen.
+  const offOk = world({ config: [['dial_enabled', 'true']] });
+  assert.equal((await offOk.post({ action: 'dial_enabled', value: false, confirm: true })).status, 200);
+  assert.deepEqual(offOk.calls.filter((c) => c.method === 'PATCH' || c.path === TABLES.errors).map((c) => c.method), ['PATCH', 'POST']);
+  const offNoLog = world({ failLog: true, config: [['dial_enabled', 'true']] });
+  const off = await (await offNoLog.post({ action: 'dial_enabled', value: false, confirm: true })).json();
+  assert.deepEqual([off.changed, off.logged], [true, false]);
+  assert.deepEqual(offNoLog.writes().map((c) => c.body.records[0].fields.Wert), ['false']);
+  // Ausschalten scheitert: Fehlercode, und ein Eintrag sagt, dass der Kill-Switch nicht gegriffen hat (Graphify-Fund zu #377).
+  const offBroken = world({ failPatch: 403, config: [['dial_enabled', 'true']] });
+  const broken = await offBroken.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal((await broken.json()).code, 'auth');
+  assert.deepEqual(offBroken.logs().map((c) => c.body.records[0].fields.Kurztext), ['Voice Control: nicht ausgeführt: Config.dial_enabled true → false']);
+  // Scheitert auch dieser Eintrag, bleibt der Fehlercode des Schreibens.
+  const offBoth = world({ failPatch: 403, failLog: true, config: [['dial_enabled', 'true']] });
+  assert.equal((await (await offBoth.post({ action: 'dial_enabled', value: false, confirm: true })).json()).code, 'auth');
+});
+
+test('Schreibfehler nach dem Eintrag (#364): zweiter Eintrag „nicht ausgeführt“; fehlt auch der, eigener Fehlercode', async () => {
   const w = world({ failPatch: 403 });
   const response = await w.post({ action: 'max_parallel_calls', value: 2, confirm: true });
   assert.equal(response.status, 502);
   assert.equal((await response.json()).code, 'auth');
-  assert.equal(w.logs().length, 0);
-  // Protokoll fehlt: Änderung wird zurückgenommen, Ausschalten bleibt.
-  const noLog = world({ failLog: true });
-  const on = await noLog.post({ action: 'max_parallel_calls', value: 2, confirm: true });
-  assert.equal(on.status, 502);
-  assert.equal((await on.json()).code, 'log_failed_reverted');
-  assert.deepEqual(noLog.writes().map((c) => c.body.records[0].fields.Wert), ['2', '1']);
-  const offNoLog = world({ failLog: true, config: [['dial_enabled', 'true']] });
-  const off = await (await offNoLog.post({ action: 'dial_enabled', value: false, confirm: true })).json();
-  assert.deepEqual([off.changed, off.logged], [true, false]);
-  assert.equal(offNoLog.writes().length, 1);
+  const texts = w.logs().map((c) => c.body.records[0].fields.Kurztext);
+  assert.deepEqual(texts, ['Voice Control: Config.max_parallel_calls 1 → 2', 'Voice Control: nicht ausgeführt: Config.max_parallel_calls 1 → 2']);
+  const second = w.logs()[1].body.records[0].fields;
+  assert.deepEqual([second.Stufe, second.Erledigt], ['info', true]);
+  assert.deepEqual(JSON.parse(second.Meldung), {
+    wer: 'denis@example.com', wann: NOW.toISOString(), was: 'Config.max_parallel_calls', alt: 1, neu: 2, ausgefuehrt: false, grund: 'auth',
+  });
+  // Alle Schalter mit Eintrag vor der Änderung teilen den Weg: Code des Schreibfehlers bleibt, der zweite Eintrag steht.
+  for (const [body, label] of [
+    [{ action: 'campaign_status', id: CAMPAIGN, value: 'Pausiert', confirm: true }, 'Kampagnen.Status (TEST-K1)'],
+    [{ action: 'scraping', id: RULE, value: true, confirm: true }, 'Lead-Regeln.Scraping aktiv (TEST Regel)'],
+    [{ action: 'hormones_enabled', value: true, confirm: true }, 'Config.hormones_enabled'],
+  ] as const) {
+    const gone = world({ failPatch: 404, config: [['hormones_enabled', 'false']] });
+    const r = await gone.post(body);
+    assert.equal(r.status, 404, label);
+    assert.equal(gone.logs().length, 2, label);
+    assert.ok(gone.logs()[1].body.records[0].fields.Kurztext.startsWith(`Voice Control: nicht ausgeführt: ${label} `), label);
+  }
+
+  // Eintrag steht, Änderung scheitert, zweiter Eintrag scheitert auch: Der Wert ist unverändert,
+  // im Fehler-Log steht nur der erste Eintrag, und die Antwort sagt das mit eigenem Code.
+  const stale = world({ failPatch: 500, failLogFrom: 2, config: [['hormones_enabled', 'false']] });
+  const r = await stale.post({ action: 'hormones_enabled', value: true, confirm: true });
+  assert.equal(r.status, 502);
+  assert.equal((await r.json()).code, 'not_changed_log_stale');
+  assert.equal(stale.logs().length, 2);
+  assert.equal(stale.logs()[0].body.records[0].fields.Kurztext, 'Voice Control: Config.hormones_enabled false → true');
+  // Der Schreibversuch ist gescheitert: in Airtable steht weiter der alte Wert.
+  const after = await (await stale.post({ action: 'hormones_enabled', value: false, confirm: true })).json();
+  assert.equal(after.changed, false);
 });
 
 test('Auswahl: Kampagnen und Regeln mit dem Lese-Token, ohne Schreib-Token writable = false', async () => {
@@ -236,19 +288,27 @@ test('Ausschalten wird auch bei gleichem Wert geschrieben', async () => {
   assert.deepEqual(w.writes()[0].body.records[0].fields, { Wert: 'false' });
 });
 
-test('Zeitüberschreitung beim Schreiben: neu lesen; angekommen = geändert und protokolliert, sonst Fehler', async () => {
-  for (const arrived of [true, false]) {
+test('Zeitüberschreitung beim Schreiben: neu lesen; angekommen = geändert, nicht angekommen = zweiter Eintrag, Lesen scheitert = unklar', async () => {
+  for (const arrived of [true, false, null]) {
     const calls: string[] = [];
+    const logTexts: string[] = [];
+    let patched = false;
     let campaignStatus = 'Aktiv';
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input)).pathname.split('/').slice(3).join('/');
       const method = init?.method ?? 'GET';
       calls.push(`${method} ${path}`);
-      if (method === 'GET') return new Response(JSON.stringify({ id: CAMPAIGN, fields: { Status: campaignStatus } }));
+      if (method === 'GET') {
+        // arrived = null: das erneute Lesen nach der Zeitüberschreitung scheitert auch.
+        if (patched && arrived === null) return new Response('{}', { status: 500 });
+        return new Response(JSON.stringify({ id: CAMPAIGN, fields: { Status: campaignStatus } }));
+      }
       if (method === 'PATCH') {
+        patched = true;
         if (arrived) campaignStatus = 'Pausiert';
         throw new DOMException('timeout', 'TimeoutError');
       }
+      logTexts.push(JSON.parse(String(init?.body)).records[0].fields.Kurztext);
       return new Response(JSON.stringify({ records: [{ id: 'recLOG' }] }));
     }) as typeof fetch;
     const { env } = makeEnv({ AIRTABLE_WRITE_TOKEN: 'write-token-kein-echter' });
@@ -264,11 +324,15 @@ test('Zeitüberschreitung beim Schreiben: neu lesen; angekommen = geändert und 
     if (arrived) {
       assert.equal(response.status, 200);
       assert.equal((await response.json()).logged, true);
-      assert.ok(calls.includes(`POST ${TABLES.errors}`));
+      assert.equal(logTexts.length, 1);
     } else {
       assert.equal(response.status, 502);
-      assert.ok(!calls.includes(`POST ${TABLES.errors}`));
+      assert.equal((await response.json()).code, arrived === null ? 'change_unclear' : 'airtable_error');
+      assert.equal(logTexts.length, 2);
+      assert.ok(logTexts[1].startsWith(`Voice Control: ${arrived === null ? 'Ausführung unklar' : 'nicht ausgeführt'}: Kampagnen.Status`));
     }
+    // Der Eintrag steht immer vor dem Schreibversuch.
+    assert.ok(calls.indexOf(`POST ${TABLES.errors}`) < calls.indexOf(`PATCH ${TABLES.campaigns}`));
   }
 });
 
@@ -283,13 +347,6 @@ test('Auswahl: nach einem 429 wird Airtable 35 s nicht gefragt', async () => {
   assert.equal((await ask()).status, 502);
   assert.equal((await ask()).status, 503);
   assert.equal(n, 1);
-});
-
-test('Rücknahme nur, wenn noch der eigene Wert steht; Rohwert wird zurückgeschrieben', async () => {
-  const w = world({ failLog: true, config: [['max_parallel_calls', ' 01 '], ['max_parallel_hard_limit', '3']] });
-  const response = await w.post({ action: 'max_parallel_calls', value: 2, confirm: true });
-  assert.equal((await response.json()).code, 'log_failed_reverted');
-  assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['2', ' 01 ']);
 });
 
 test('Hormon-Modul (#360): ein- und ausschalten schreibt nur Config.hormones_enabled und protokolliert', async () => {
@@ -328,15 +385,14 @@ test('Hormon-Modul: gleicher Wert, fehlender oder doppelter Schlüssel, falscher
   assert.equal(parseControl({ action: 'hormones_enabled', value: true }), 'confirm_missing');
 });
 
-test('Hormon-Modul: Protokollfehler nimmt die Änderung zurück', async () => {
-  const w = world({ config: [['hormones_enabled', 'false']], failLog: true });
-  const response = await w.post({ action: 'hormones_enabled', value: true, confirm: true });
-  assert.equal(response.status, 502);
-  assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['true', 'false']);
-  // Rücknahme schreibt den alten Text genau zurück, auch mit Leerzeichen (Graphify-Fund zu #363)
-  const padded = world({ config: [['hormones_enabled', ' false ']], failLog: true });
-  assert.equal((await padded.post({ action: 'hormones_enabled', value: true, confirm: true })).status, 502);
-  assert.deepEqual(padded.writes().map((c) => c.body.records[0].fields.Wert), ['true', ' false ']);
+test('Hormon-Modul: ohne Eintrag im Fehler-Log wird nichts geschrieben (#364)', async () => {
+  for (const value of [true, false]) {
+    const w = world({ config: [['hormones_enabled', String(!value)]], failLog: true });
+    const response = await w.post({ action: 'hormones_enabled', value, confirm: true });
+    assert.equal(response.status, 502);
+    assert.equal((await response.json()).code, 'log_failed_not_changed');
+    assert.equal(w.writes().length, 0);
+  }
 });
 
 test('Auswahl: Hormon-Modul nur bekannt, wenn der Schlüssel in Airtable steht', async () => {
@@ -362,4 +418,126 @@ test('Auswahl: Hormon-Modul nur bekannt, wenn der Schlüssel in Airtable steht',
   assert.equal((await options([
     { Schlüssel: 'hormones_enabled', Wert: 'false' }, { Schlüssel: 'hormones_enabled', Wert: 'true' },
   ]))[0], false);
+});
+
+test('#364: zwei verschränkte Anfragen mit gleichem Wert; ein Protokollfehler nimmt die fremde, protokollierte Änderung nicht zurück', async () => {
+  // Alle Schalter, die sich den Weg der Rücknahme teilen (Ausschalten des Wählbetriebs nimmt nie zurück).
+  const cases: { body: Record<string, unknown>; field: string; start: unknown; want: unknown }[] = [
+    { body: { action: 'hormones_enabled', value: true }, field: 'Wert', start: 'false', want: 'true' },
+    { body: { action: 'max_parallel_calls', value: 2 }, field: 'Wert', start: '1', want: '2' },
+    { body: { action: 'campaign_status', id: CAMPAIGN, value: 'Pausiert' }, field: 'Status', start: 'Aktiv', want: 'Pausiert' },
+    { body: { action: 'scraping', id: RULE, value: true }, field: 'Scraping aktiv', start: false, want: true },
+  ];
+  for (const c of cases) {
+    resetStateForTests();
+    const key = String(c.body.action);
+    const config = [
+      { id: 'recCFG0', fields: { Schlüssel: key, Wert: c.field === 'Wert' ? c.start : 'x' } as Record<string, unknown> },
+      { id: 'recCFG1', fields: { Schlüssel: 'max_parallel_hard_limit', Wert: '3' } as Record<string, unknown> },
+    ];
+    const record = { id: String(c.body.id ?? ''), fields: { 'Kampagnen-ID': 'TEST-K1', Regel: 'TEST Regel', Aktiv: true, Status: 'Aktiv', 'Scraping aktiv': false } as Record<string, unknown> };
+    const stored = () => (c.field === 'Wert' ? config[0].fields.Wert : record.fields[c.field]);
+    const writes: unknown[] = [];
+    const logs: string[] = [];
+    let release = (_: void) => {};
+    const gate = (): Promise<void> => new Promise((resolve) => { release = resolve; });
+    const bHasRead = gate();
+    const releaseBRead = release;
+    const aHasLogged = gate();
+    const releaseALog = release;
+    // who: 'A' protokolliert erfolgreich, bei 'B' schlägt das Protokoll fehl.
+    const fetchFor = (who: 'A' | 'B') => (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname.split('/').slice(3).join('/');
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      if (path === `${TABLES.config}/listRecords` || method === 'GET') {
+        const answer = JSON.stringify(method === 'GET' ? record : { records: config });
+        if (who === 'B') releaseBRead();
+        return new Response(answer);
+      }
+      if (method === 'PATCH') {
+        // A schreibt erst, nachdem B den alten Wert gelesen hat; B schreibt (falls überhaupt) erst, nachdem A protokolliert hat.
+        // Vor #364 schrieb B hier denselben Wert, las ihn als den eigenen und nahm ihn zurück.
+        await (who === 'A' ? bHasRead : aHasLogged);
+        const fields = body.records[0].fields;
+        writes.push(fields[c.field]);
+        Object.assign(c.field === 'Wert' ? config[0].fields : record.fields, fields);
+        return new Response(JSON.stringify({ records: body.records }));
+      }
+      if (method === 'POST' && path === TABLES.errors) {
+        if (who === 'B') return new Response('{}', { status: 422 });
+        logs.push(body.records[0].fields.Kurztext);
+        releaseALog();
+        return new Response(JSON.stringify({ records: [{ id: 'recLOG' }] }));
+      }
+      return new Response('{}', { status: 400 });
+    }) as typeof fetch;
+    const { env } = makeEnv({ AIRTABLE_WRITE_TOKEN: 'write-token-kein-echter' });
+    const send = (who: 'A' | 'B') => handle(
+      new Request(`${ORIGIN}/api/control`, {
+        method: 'POST',
+        headers: { 'Cf-Access-Jwt-Assertion': token, Origin: ORIGIN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...c.body, confirm: true }),
+      }),
+      env,
+      { now: () => NOW, fetchImpl: fetchFor(who), keyResolver: keys.resolver },
+    );
+    const [a, b] = await Promise.all([send('A'), send('B')]);
+    assert.equal(a.status, 200, key);
+    assert.equal((await a.json()).logged, true, key);
+    assert.equal(logs.length, 1, key);
+    assert.equal(b.status, 502, key);
+    assert.equal((await b.json()).code, 'log_failed_not_changed', key);
+    // As protokollierte Änderung steht noch; niemand hat den alten Wert zurückgeschrieben.
+    assert.equal(stored(), c.want, key);
+    assert.ok(!writes.includes(c.start), `${key}: alter Wert zurückgeschrieben (${JSON.stringify(writes)})`);
+  }
+});
+
+test('Graphify-Funde zu #377: Häkchen ohne Haken nach Zeitüberschreitung; Eintrag mit unklarem Ausgang', async () => {
+  // Scraping aus, Zeitüberschreitung beim Schreiben, Wert ist angekommen: Airtable lässt das Feld dann weg.
+  const fields: Record<string, unknown> = { Regel: 'TEST Regel', Aktiv: true, 'Scraping aktiv': true };
+  const logTexts: string[] = [];
+  const timeoutFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    if (method === 'GET') return new Response(JSON.stringify({ id: RULE, fields }));
+    if (method === 'PATCH') {
+      delete fields['Scraping aktiv'];
+      throw new DOMException('timeout', 'TimeoutError');
+    }
+    logTexts.push(JSON.parse(String(init?.body)).records[0].fields.Kurztext);
+    return new Response(JSON.stringify({ records: [{ id: 'recLOG' }] }));
+  }) as typeof fetch;
+  const { env } = makeEnv({ AIRTABLE_WRITE_TOKEN: 'write-token-kein-echter' });
+  const send = (body: unknown, fetchImpl: typeof fetch) => handle(
+    new Request(`${ORIGIN}/api/control`, {
+      method: 'POST',
+      headers: { 'Cf-Access-Jwt-Assertion': token, Origin: ORIGIN, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+    env,
+    { now: () => NOW, fetchImpl, keyResolver: keys.resolver },
+  );
+  const off = await send({ action: 'scraping', id: RULE, value: false, confirm: true }, timeoutFetch);
+  assert.equal(off.status, 200);
+  assert.deepEqual(logTexts, ['Voice Control: Lead-Regeln.Scraping aktiv (TEST Regel) true → false']);
+
+  // Der erste Eintrag läuft in eine Zeitüberschreitung: Er kann angekommen sein. Nichts wird geschrieben,
+  // und ein zweiter Eintrag sagt „nicht ausgeführt“.
+  resetStateForTests();
+  const seen: string[] = [];
+  let logCalls = 0;
+  const lostLog = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname.split('/').slice(3).join('/');
+    const method = init?.method ?? 'GET';
+    if (path === `${TABLES.config}/listRecords`) return new Response(JSON.stringify({ records: [{ id: 'recCFG0', fields: { Schlüssel: 'hormones_enabled', Wert: 'false' } }] }));
+    if (method === 'PATCH') { seen.push('PATCH'); return new Response('{}'); }
+    logCalls += 1;
+    seen.push(JSON.parse(String(init?.body)).records[0].fields.Kurztext);
+    if (logCalls === 1) throw new DOMException('timeout', 'TimeoutError');
+    return new Response(JSON.stringify({ records: [{ id: 'recLOG' }] }));
+  }) as typeof fetch;
+  const lost = await send({ action: 'hormones_enabled', value: true, confirm: true }, lostLog);
+  assert.equal((await lost.json()).code, 'log_failed_not_changed');
+  assert.deepEqual(seen, ['Voice Control: Config.hormones_enabled false → true', 'Voice Control: nicht ausgeführt: Config.hormones_enabled false → true']);
 });

@@ -1,6 +1,6 @@
 # 01 Überblick: Systeme und Aufrufe
 
-- **Stand:** 2026-12-10
+- **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“.
 - **Quelle:** Quelltext auf `main`, Commit `cb51c8f`: [`agent/src/stepsales_agent/`](../../agent/src/stepsales_agent/), [`n8n/workflows/src/`](../../n8n/workflows/src/), [`dashboard/src/`](../../dashboard/src/), [`docs/adr/`](../adr/README.md), [`docs/contracts/`](../contracts/).
 - **Nicht geprüft:** Was in n8n, Airtable und LiveKit tatsächlich läuft. Siehe [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“) und die Tickets #281 und #283.
 
@@ -241,4 +241,4 @@ Alle drei Schritte startet man von Hand. Einen Zeitplan gibt es im Quelltext nic
 
 ## Ordner im Repo
 
-Die Übersicht der Ordner steht in [`AGENTS.md`](../../AGENTS.md) §3. Dort noch nicht genannt sind `docs/kampagnen/` (Aufnahme einer neuen Kampagne), `docs/lead-intelligence/` (Entwurf der Lead-Beschaffung) und dieser Ordner `docs/technik/`.
+Die Übersicht der Ordner steht in [`AGENTS.md`](../../AGENTS.md) §3; seit #228 nennt sie auch `docs/kampagnen/`, `docs/lead-intelligence/`, `docs/handbuch/` und diesen Ordner `docs/technik/`.
