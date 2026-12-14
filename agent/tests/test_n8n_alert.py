@@ -1,10 +1,14 @@
-"""Alert-Baustein (#64, ADR-0019): Fehler sammeln, einmal melden, erst nach Versand markieren."""
+"""Alert-Baustein (#64, ADR-0019): Fehler sammeln, einmal melden, erst nach Versand markieren.
+
+#223: Hinweise je Kampagne aus dem Tagesbericht laufen über denselben Weg.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
 import pytest
+import test_n8n_tagesbericht as report
 from n8n_code import config_rows, extract_js, first_json, load_src, run_node
 
 
@@ -103,9 +107,11 @@ def test_long_lists_are_capped(src: str) -> None:
     assert "… und 5 weitere im Fehler-Log." in out["text"]
 
 
-def _mark(src: str, mail: dict[str, Any], tg: dict[str, Any] | None) -> list[Any]:
+def _mark(
+    src: str, mail: dict[str, Any], tg: dict[str, Any] | None, alerted: list[str] | None = None
+) -> list[Any]:
     nodes = {
-        "Collect alerts": [{"alerted": ["A", "B"]}],
+        "Collect alerts": [{"alerted": ["A", "B"] if alerted is None else alerted}],
         "Send alert mail": [mail],
         "Send alert Telegram": [tg or {}],
     }
@@ -148,3 +154,56 @@ def test_telegram_text_is_html_safe(src: str) -> None:
     assert "Fehler <b> & Co" in out["text"]  # Mail bleibt Klartext
     assert "parse_mode: 'HTML'" in src
     assert "json.telegram_text }}" in src
+
+
+# ---- #223: Hinweise je Kampagne ---------------------------------------------------------------
+# Der Tagesbericht schreibt sie ins Fehler-Log, „Alert“ meldet sie über den bestehenden Weg.
+# alert.ts selbst ist für #223 nicht geändert.
+
+
+def _campaign_entries() -> list[dict[str, Any]]:
+    """Fehler-Log-Zeilen, wie „Build report“ im Tagesbericht sie schreibt (fiktive Kampagne)."""
+    out = report._camp_report(
+        load_src("tagesbericht.ts"),
+        [report.camp(Ende="2026-12-12")],
+        guides=[],
+        leads=[],
+        actions=[report.action()],
+    )
+    return [{"id": f"recLOGTEST{i:07d}", **entry} for i, entry in enumerate(out["log_entries"])]
+
+
+def test_campaign_notices_from_the_report_are_alerted_once(src: str) -> None:
+    rows = _campaign_entries()
+    assert sorted(r["Stufe"] for r in rows) == ["error", "warn", "warn", "warn"]
+    out = first_json(_collect(src, Find_recent_log=rows))
+    # Nur „Leitfaden fehlt“ ist error. Die drei Warnungen stehen im Tagesbericht und im Dashboard.
+    assert out["alerted"] == ["Leitfaden fehlt · TEST_K1 · 2026-12-10"]
+    assert out["subject"] == "StepSales: 1 Fehler"
+    assert (
+        "🟠 Leitfaden fehlt · TEST_K1 · 2026-12-10 – TEST Kampagne Eins läuft, hat aber keinen"
+        " gültigen Leitfaden im Status Aktiv. Es wird nicht gewählt." in out["text"]
+    )
+    # „Alert“ legt dazu keinen eigenen Eintrag an: Der Schlüssel aus dem Bericht bleibt der einzige.
+    assert out["derived"] == []
+    # „Mark sent payload“ markiert genau diesen Schlüssel; danach meldet der nächste Lauf nichts.
+    marked = [i["json"] for i in _mark(src, {"id": "m1"}, None, alerted=out["alerted"])]
+    assert marked == [
+        {"Kurztext": "Leitfaden fehlt · TEST_K1 · 2026-12-10", "Alert gesendet": True}
+    ]
+    by_key = {m["Kurztext"]: m for m in marked}
+    after = [dict(r, **by_key.get(r["Kurztext"], {})) for r in rows]
+    assert [r["Kurztext"] for r in after if r.get("Alert gesendet")] == out["alerted"]
+    assert _collect(src, Find_recent_log=after) == []
+
+
+def test_done_campaign_notice_is_not_alerted(src: str) -> None:
+    rows = [dict(r, Erledigt=True) for r in _campaign_entries()]
+    assert _collect(src, Find_recent_log=rows) == []
+
+
+def test_alert_reads_no_campaign_data(src: str) -> None:
+    """„Alert“ läuft 144-mal am Tag (#226): vier Lese-Nodes wie bisher, keine Kampagnen-Tabelle."""
+    assert src.count("operation: 'search'") == 4
+    for table in ("Kampagnen", "Leitfäden", "Aktionen", "Lead-Regeln", "Leads"):
+        assert f"cachedResultName: '{table}'" not in src

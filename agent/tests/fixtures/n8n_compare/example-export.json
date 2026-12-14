@@ -1,0 +1,181 @@
+{
+  "_hinweis": "FIKTIVES BEISPIEL für agent/tests/test_n8n_compare_export.py (#283). Kein Export aus n8n: IDs, Namen und Werte sind erfunden.",
+  "workflow": {
+    "id": "FIKTIVwf00000001",
+    "name": "Beispiel – Vergleich (fiktiv)",
+    "active": false,
+    "isArchived": false,
+    "versionId": "00000000-0000-4000-8000-000000000001",
+    "activeVersionId": null,
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "settings": { "executionOrder": "v1", "timezone": "Europe/Berlin" },
+    "connections": {
+      "Every hour": { "main": [[{ "node": "Read rows", "type": "main", "index": 0 }]] },
+      "Read rows": { "main": [[{ "node": "Plan", "type": "main", "index": 0 }]] },
+      "Plan": { "main": [[{ "node": "Any rows?", "type": "main", "index": 0 }]] },
+      "Any rows?": {
+        "main": [
+          [{ "node": "Route kind", "type": "main", "index": 0 }],
+          [{ "node": "Nothing to do", "type": "main", "index": 0 }]
+        ]
+      },
+      "Route kind": {
+        "main": [
+          [{ "node": "Send", "type": "main", "index": 0 }],
+          [{ "node": "Join", "type": "main", "index": 1 }]
+        ]
+      },
+      "Send": {
+        "main": [
+          [{ "node": "Join", "type": "main", "index": 0 }],
+          [{ "node": "Failed", "type": "main", "index": 0 }]
+        ]
+      },
+      "Join": { "main": [[{ "node": "Done", "type": "main", "index": 0 }]] }
+    },
+    "nodes": [
+      {
+        "id": "00000000-0000-4000-8000-00000000000a",
+        "name": "Every hour",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.4,
+        "position": [0, 0],
+        "parameters": { "rule": { "interval": [{ "field": "cronExpression", "expression": "0 * * * *" }] } }
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000b",
+        "name": "Read rows",
+        "type": "n8n-nodes-base.airtable",
+        "typeVersion": 2.2,
+        "position": [224, 0],
+        "parameters": {
+          "operation": "search",
+          "resource": "record",
+          "base": { "__rl": true, "mode": "id", "value": "appFIKTIV00000001", "cachedResultName": "Beispiel" },
+          "table": { "__rl": true, "mode": "id", "value": "tblFIKTIV00000001", "cachedResultName": "Zeilen" },
+          "returnAll": true,
+          "filterByFormula": "={{ '{Status}=\\'' + $json.status + '\\'' }}",
+          "options": { "fields": ["Name", "Status"] }
+        },
+        "executeOnce": true,
+        "alwaysOutputData": true,
+        "credentials": { "airtableTokenApi": { "id": "FIKTIVcred000001", "name": "Beispiel Airtable" } }
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000c",
+        "name": "Plan",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [448, 0],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const flat = (j) => Object.assign({ id: j.id }, j.fields || j);\nconst rows = $('Read rows').all().map((i) => flat(i.json));\n// Größe prüfen – 🔴 zählt als ein Zeichen\nconst clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();\nconst sep = ' · ';\nreturn rows.map((r) => ({ json: { id: r.id, name: clean(r['Name']), mark: sep, kind: r['Status'] === 'neu' ? 'a' : 'b' } }));"
+        },
+        "notes": "Fiktiver Code-Node mit Umlauten, Emoji und Backslash."
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000d",
+        "name": "Any rows?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [672, 0],
+        "parameters": {
+          "conditions": {
+            "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+            "conditions": [{ "leftValue": "={{ $json.id }}", "operator": { "type": "string", "operation": "notEmpty", "singleValue": true } }],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000e",
+        "name": "Route kind",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [896, 0],
+        "parameters": {
+          "mode": "rules",
+          "rules": {
+            "values": [
+              {
+                "outputKey": "a",
+                "conditions": {
+                  "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                  "conditions": [{ "leftValue": "={{ $json.kind }}", "operator": { "type": "string", "operation": "equals" }, "rightValue": "a" }],
+                  "combinator": "and"
+                }
+              },
+              {
+                "outputKey": "b",
+                "conditions": {
+                  "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                  "conditions": [{ "leftValue": "={{ $json.kind }}", "operator": { "type": "string", "operation": "equals" }, "rightValue": "b" }],
+                  "combinator": "and"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000f",
+        "name": "Send",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [1120, 0],
+        "parameters": {
+          "method": "POST",
+          "url": "https://example.invalid/hook",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json) }}",
+          "options": {}
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000010",
+        "name": "Join",
+        "type": "n8n-nodes-base.merge",
+        "typeVersion": 3.2,
+        "position": [1344, 0],
+        "parameters": { "mode": "append" }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000011",
+        "name": "Done",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [1568, 0],
+        "parameters": { "mode": "runOnceForAllItems", "jsCode": "return [{ json: { ok: true, count: $input.all().length } }];" }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000012",
+        "name": "Failed",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [1344, 192],
+        "parameters": {}
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000013",
+        "name": "Nothing to do",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [896, 192],
+        "parameters": {}
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000014",
+        "name": "Sticky Note 00000001",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [-32, -96],
+        "parameters": { "content": "## Beispiel (fiktiv)\nNur für Tests.", "color": 4, "width": 480, "height": 224 }
+      }
+    ],
+    "nodeGroups": [
+      { "id": "00000000-0000-4000-8000-000000000015", "name": "Lesen", "nodeNames": ["Read rows", "Plan"], "description": "Zeilen lesen und planen." }
+    ]
+  }
+}

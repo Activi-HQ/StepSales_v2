@@ -90,7 +90,7 @@ const readFirmen = node({
     name: 'Firmen lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Name', 'Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Website-Domain Quelle', 'Straße', 'Firmenadresse (Quelle)', 'Telefone'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, options: { fields: ['Name', 'Firmen-Schlüssel', 'PLZ', 'Website-Domain', 'Website-Domain Quelle', 'Straße', 'Firmenadresse (Quelle)', 'Telefone', 'Ausschlüsse'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCOMPTEST00001', Name: 'TEST Alt GmbH', 'Firmen-Schlüssel': 'testalt' } }]
@@ -107,7 +107,7 @@ const build = node({
 const BLOCKLIST = __BLOCKLIST__;
 const plans = $('Quellen planen').all().map((i) => i.json);
 const nowIso = DateTime.now().toISO();
-const runs = {};
+const runs = Object.create(null);
 plans.forEach((p) => { runs[p.run_id] = runs[p.run_id] || { run_id: p.run_id, source: p.source, actor: p.actor, started_at: p.started_at, cap_total: p.cap_total, read: 0, valid: 0, errors: [] }; });
 const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
 const postings = [];
@@ -132,8 +132,12 @@ $('Apify-Actor ausführen').all().forEach((item) => {
 });
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const existing = $('Firmen lesen').all().map((i) => flat(i.json)).filter((r) => r.id).map((r) => ({ id: r.id, name: r['Name'] || '', company_key: r['Firmen-Schlüssel'] || '', postal_code: r['PLZ'] || '', website_domain: r['Website-Domain'] || '', website_domain_source: r['Website-Domain Quelle'] || '', street: r['Straße'] || '', company_address_text: r['Firmenadresse (Quelle)'] || '', phones: String(r['Telefone'] || '').split('\\n') }));
+// #299: Was ein früherer Lauf ausgeschlossen hat, bleibt ausgeschlossen (das Update ersetzt das ganze Feld;
+// TheirStack kennt z. B. personaldienstleister, Apify nicht). Gleiche Vereinigung wie im TheirStack-Import.
+const knownEx = Object.create(null);
+$('Firmen lesen').all().map((i) => flat(i.json)).forEach((r) => { if (r.id) knownEx[r.id] = arr(r['Ausschlüsse']).map(cleanText).filter(Boolean); });
 const valid = postings.filter((p) => !p.errors.length);
-const byKey = {};
+const byKey = Object.create(null);
 valid.forEach((p) => { byKey[p.source + ':' + p.source_posting_id] = p; });
 const companies = groupCompanies(valid, existing).map((c) => {
   const ps = c.postings.map((k) => byKey[k]).filter(Boolean).map((p) => Object.assign({}, p, { last_seen_at: p.fetched_at, online: true }));
@@ -146,6 +150,7 @@ const companies = groupCompanies(valid, existing).map((c) => {
     size_source: size ? (ps.find((p) => p.company_size_hint) || {}).source : '',
     exclusions: (() => {
       const ex = detectExclusions(c.name, ps.map((p) => p.title), BLOCKLIST);
+      (c.id ? knownEx[c.id] || [] : []).forEach((x) => ex.push(x));
       if (c.postings.length > MAX_POSTINGS_PER_COMPANY) ex.push('zu_viele_anzeigen');
       const sz = parseSize(size);
       if (sz && sz.min > SIZE_MAX) ex.push('zu_gross');
@@ -293,9 +298,9 @@ const postingRows = node({
       jsCode: `const b = $('Aufbereiten').first().json;
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const firmen = $('Firmen neu lesen').all().map((i) => flat(i.json)).filter((r) => r.id);
-const runIds = {};
+const runIds = Object.create(null);
 $('Quell-Läufe speichern').all().map((i) => flat(i.json)).forEach((r) => { if (r.id && r['Lauf-ID']) runIds[r['Lauf-ID']] = r.id; });
-const firmaFor = {};
+const firmaFor = Object.create(null);
 b.companies.forEach((c) => {
   let f = c.id ? firmen.find((x) => x.id === c.id) : null;
   // An e-mail-derived domain is not a company key: one recruiter address can stand for several companies.

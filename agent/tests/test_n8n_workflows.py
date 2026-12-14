@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, get_args
 
 import pytest
+from kampagne_fixture import SEL_CAMPAIGN, with_campaign
 from n8n_code import (
     N8N_DIR,
     SRC_DIR,
@@ -278,12 +279,14 @@ def test_select_calls_respects_retry_slot_and_recent_same_phone(dispatcher_src: 
     ]
     result = run_node(
         code,
-        nodes={
-            "Gate": [gate],
-            "Find active calls": recent,
-            "Find due appointments": [],
-            "Find eligible leads": leads,
-        },
+        nodes=with_campaign(
+            {
+                "Gate": [gate],
+                "Find active calls": recent,
+                "Find due appointments": [],
+                "Find eligible leads": leads,
+            }
+        ),
         now="2026-11-26T10:00:00+01:00",
     )
     assert [item["json"]["lead_id"] for item in result] == ["recSLOTIN00000001"]
@@ -293,42 +296,44 @@ def test_select_calls_skips_invalid_phone_and_prefers_second_call(dispatcher_src
     code = extract_js(dispatcher_src, "Select calls")
     result = run_node(
         code,
-        nodes={
-            "Gate": [{"max_parallel": 2, "max_call_seconds": 600, "ab_split": 50}],
-            "Find active calls": [],
-            "Find due appointments": [
-                {
-                    "id": "recTERMIN00000001",
-                    "Lead": ["recTESTLEAD000001"],
-                    "Kontext für Agent": "Paket M, GF-Freigabe",
-                    "Erstgespräch": ["recCALL0000000001"],
-                }
-            ],
-            "Find eligible leads": [
-                {
-                    "id": "recBADPHONE000001",
-                    "Telefon": "030 123",
-                    "Status": "new",
-                    "Agent": "stepsales-gemini",
-                    "Versuche": 0,
-                },
-                {
-                    "id": "recTESTLEAD000001",
-                    "Telefon": "+4930123456789",
-                    "Status": "qualified",
-                    "Agent": "stepsales-gemini",
-                    "Versuche": 1,
-                },
-                {
-                    "id": "recFRESHLEAD00001",
-                    "Telefon": "+4930987654321",
-                    "Status": "new",
-                    "Agent": "stepsales-gptlive",
-                    "Versuche": 0,
-                    "Anzeigen-Datum": "2026-11-25",
-                },
-            ],
-        },
+        nodes=with_campaign(
+            {
+                "Gate": [{"max_parallel": 2, "max_call_seconds": 600, "ab_split": 50}],
+                "Find active calls": [],
+                "Find due appointments": [
+                    {
+                        "id": "recTERMIN00000001",
+                        "Lead": ["recTESTLEAD000001"],
+                        "Kontext für Agent": "Paket M, GF-Freigabe",
+                        "Erstgespräch": ["recCALL0000000001"],
+                    }
+                ],
+                "Find eligible leads": [
+                    {
+                        "id": "recBADPHONE000001",
+                        "Telefon": "030 123",
+                        "Status": "new",
+                        "Agent": "stepsales-gemini",
+                        "Versuche": 0,
+                    },
+                    {
+                        "id": "recTESTLEAD000001",
+                        "Telefon": "+4930123456789",
+                        "Status": "qualified",
+                        "Agent": "stepsales-gemini",
+                        "Versuche": 1,
+                    },
+                    {
+                        "id": "recFRESHLEAD00001",
+                        "Telefon": "+4930987654321",
+                        "Status": "new",
+                        "Agent": "stepsales-gptlive",
+                        "Versuche": 0,
+                        "Anzeigen-Datum": "2026-11-25",
+                    },
+                ],
+            }
+        ),
     )
     picked = [item["json"] for item in result]
     assert [p["lead_id"] for p in picked] == ["recTESTLEAD000001", "recFRESHLEAD00001"]
@@ -348,6 +353,7 @@ def test_build_dispatch_fails_closed_without_second_call_context(dispatcher_src:
         "call_type": "zweittermin",
         "termin_kontext": "",
         "first_call_id": "",
+        **SEL_CAMPAIGN,
     }
     with pytest.raises(RuntimeError, match="ohne Thema"):
         run_node(
@@ -1318,6 +1324,7 @@ def _selection(lead_id: str, room: str, **extra: Any) -> dict[str, Any]:
         "agent_was_set": False,
         "attempts": 1,
         "reserve_until": "2026-11-26T09:20:00.000Z",
+        **SEL_CAMPAIGN,
     }
     sel.update(extra)
     return sel
@@ -1542,12 +1549,14 @@ def test_select_calls_gives_each_run_its_own_token(dispatcher_src: str) -> None:
         "retry_slots": "",
         "timezone": "Europe/Berlin",
     }
-    nodes = {
-        "Gate": [gate],
-        "Find active calls": [],
-        "Find eligible leads": [_fresh_lead()],
-        "Find due appointments": [],
-    }
+    nodes = with_campaign(
+        {
+            "Gate": [gate],
+            "Find active calls": [],
+            "Find eligible leads": [_fresh_lead()],
+            "Find due appointments": [],
+        }
+    )
     rooms = {first_json(run_node(code, nodes=nodes))["room"] for _ in range(3)}
     assert len(rooms) == 3
     assert all(room.startswith("call-TESTLEAD000001-") for room in rooms)
@@ -1638,12 +1647,14 @@ def test_gemini_leads_move_to_gptlive_at_full_split(
     }
     result = run_node(
         extract_js(dispatcher_src, "Select calls"),
-        nodes={
-            "Gate": [gate],
-            "Find active calls": [],
-            "Find due appointments": [],
-            "Find eligible leads": [lead],
-        },
+        nodes=with_campaign(
+            {
+                "Gate": [gate],
+                "Find active calls": [],
+                "Find due appointments": [],
+                "Find eligible leads": [lead],
+            }
+        ),
         now="2026-11-26T10:00:00+01:00",
     )
     sel = first_json(result)

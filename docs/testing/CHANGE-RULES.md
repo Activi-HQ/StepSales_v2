@@ -19,7 +19,7 @@ Gilt für Prompt, Stimme, Modell, Modellversion, Unterbrechungs- und Pauseneinst
 | Agent-Code ohne Prompt | B01 als Rauchtest, dazu die betroffenen Szenarien |
 
 5. **Vergleich.** Ergebnis je Szenario besser, gleich oder schlechter als vorher. Ein schlechteres Basis-Szenario blockiert den Merge.
-6. **Zurück.** Jede Änderung ist über den Commit rücknehmbar. Deploy erst nach Freigabe durch Denis mit dem Wort „bestätige“.
+6. **Zurück.** Jede Änderung ist über den Commit rücknehmbar. Deploy erst nach Freigabe durch Denis oder Adel mit dem Wort „bestätige“.
 7. **Protokoll.** Jede Änderung mit Datum, Grund, Tests und Ergebnis in [`CHANGELOG.md`](CHANGELOG.md) in diesem Ordner.
 
 Die Szenarien stehen in [`SCENARIOS.md`](SCENARIOS.md). Die Regeln in [`AGENTS.md`](../../AGENTS.md) gelten daneben weiter: Issue, Branch, Pull Request, Doku im selben Pull Request (§4, §6).
@@ -31,7 +31,8 @@ Beim Abgleich am 2026-12-02 gelesen. Alle Pfade unter `agent/src/stepsales_agent
 | Was | Wo |
 | --- | --- |
 | Prompt (Ton, Ablauf, Einwände, Gesprächsende) | `prompts.py` |
-| Strategie je Lead-Quelle | `strategies.py` |
+| Kampagnen-Block im Prompt (seit #210) | `prompts.py` (`campaign_block`), Vertrag in `campaign.py` |
+| Leitfaden je Kampagne (Wortlaut) | Airtable `Leitfäden`; `strategies.py` ist nur noch der Entwurf für Kampagne 1 (#211) |
 | Inbound-Einstieg und Inbound-Strategien | `prompts.py`, `inbound.py` |
 | Anstoß-Sätze beim Gesprächsbeginn | `main.py` (`OPENING_NUDGE`, `INBOUND_NUDGE`) |
 | Modell und Stimme (Voreinstellung) | `config.py` (`DEFAULT_MODELS`, `DEFAULT_VOICES`) |

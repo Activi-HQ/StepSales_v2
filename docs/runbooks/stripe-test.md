@@ -17,8 +17,8 @@ Für Denis. Ziel: der Workflow „StepSales – Zahlung“ läuft einmal komplet
 
 ## 2. Vorbereitung in n8n
 
-1. Credentials → neu → Typ **Stripe API** → Name genau **StepSales Stripe** → `sk_test_…` einfügen.
-2. Workflow aus `n8n/workflows/src/zahlung.ts` anlegen (Claude macht das auf Zuruf: `validate_workflow` → `create_workflow_from_code`), Credentials „StepSales Stripe“ und „StepSales Airtable“ zuweisen.
+1. Vorhandene Credential **StepSales Stripe Test** (Typ **Stripe API**) verwenden. Nur falls sie fehlt: unter Credentials neu anlegen, Name genau **StepSales Stripe Test**, Testschlüssel (`sk_test_…`) hinterlegen. Änderungen in n8n brauchen vorher ein eigenes „bestätige“; keine zweite Credential gleichen Namens anlegen.
+2. Workflow aus `n8n/workflows/src/zahlung.ts` anlegen (Claude macht das auf Zuruf: `validate_workflow` → `create_workflow_from_code`), Credentials „StepSales Stripe Test“ und „StepSales Airtable“ zuweisen.
 3. **Keine Server-Variablen nötig** (seit 2026-12-03): der Workflow prüft die Echtheit eines Webhooks, indem er das Event mit dem eigenen API-Schlüssel bei Stripe abfragt (`GET /v1/events/{id}`). Ein Webhook-Secret (`whsec_…`) wird nicht gebraucht.
 
 ## 3. Webhook in Stripe
@@ -58,4 +58,4 @@ Ergebnis je Zeile ins Issue schreiben. Danach `payment_enabled` wieder auf `fals
 
 ## Live-Modus
 
-Erst nach erfolgreichem Test und „bestätige“ von Denis: Live-Schlüssel als eigenes Credential („StepSales Stripe Live“), neuer Webhook-Endpunkt im Live-Modus.
+Erst nach erfolgreichem Test und „bestätige“ von Denis oder Adel: Live-Schlüssel als eigenes Credential („StepSales Stripe Live“), neuer Webhook-Endpunkt im Live-Modus.

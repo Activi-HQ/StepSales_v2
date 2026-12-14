@@ -10,6 +10,9 @@ const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedRes
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
 const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
+const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
+const T_LEITFAEDEN = { __rl: true, mode: 'id', value: 'tbl7dLbcDiAVM7ync', cachedResultName: 'Leitfäden' };
+const T_AKTIONEN = { __rl: true, mode: 'id', value: 'tbltwhCG15ttfQ8aY', cachedResultName: 'Aktionen' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 const CALL_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Call-ID'], schema: [{ id: 'Call-ID', displayName: 'Call-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
@@ -24,6 +27,82 @@ const cfg = {};
 $('Load config').all().forEach((i) => { const r = flat(i.json); if (r['Schlüssel']) cfg[r['Schlüssel']] = String(r['Wert'] == null ? '' : r['Wert']).trim(); });
 const tz = cfg.timezone || 'Europe/Berlin';
 const now = DateTime.now().setZone(tz);
+// #214: Kampagne des Leads für den Inbound-Anruf. Der Block zwischen den Markierungen ist eine wörtliche Kopie
+// aus dispatcher.ts (Test test_n8n_inbound_kampagne prüft das). Läuft die Kampagne nicht oder fehlt ein gültiger
+// Leitfaden: null, die Agentin bleibt im neutralen Inbound-Ablauf.
+const campaignFor = (() => {
+const local = now;
+// ---- Kopie dispatcher.ts Anfang ----
+const today = local.toISODate();
+const day = (v) => String(v || '').slice(0, 10);
+const link = (v) => [].concat(v || [])[0] || '';
+const str = (v) => (typeof v === 'string' ? v.trim() : '');
+const campaigns = {};
+rows('Find campaigns').forEach((c) => { campaigns[c.id] = c; });
+// Läuft = Status Aktiv (Test nur für Testdaten-Leads), Start erreicht, Ende nicht vorbei, Rechtsgrundlage gesetzt.
+const running = (c, test) => !!c && (c['Status'] === 'Aktiv' || (test && c['Status'] === 'Test'))
+  && !!c['Rechtsgrundlage'] && !!day(c['Start']) && day(c['Start']) <= today && (!day(c['Ende']) || day(c['Ende']) >= today);
+// Gleiche Grenzen wie agent/src/stepsales_agent/campaign.py: was der Agent ablehnen würde, wird hier nicht gewählt.
+const CID = /^[A-Z0-9_]{3,40}$/;
+const VERSION = /^[A-Za-z0-9._-]{1,40}$/;
+const EINSATZ = { default_v1: 'standard', indeed_v1: 'indeed', stepstone_v1: 'stepstone', jobboard_generic_v1: 'jobboerse', regional_v1: 'regional', career_page_v1: 'karriereseite', multi_source_v1: 'mehrere_quellen' };
+const lines = (v) => String(v || '').split('\\n').map((x) => x.trim()).filter(Boolean);
+const okText = (v, max, req) => (str(v) ? str(v).length <= max : !req);
+const okLines = (v) => { const l = lines(v); return l.length <= 8 && l.every((x) => x.length <= 300); };
+const guideOk = (lf) => VERSION.test(str(lf['Version'])) && okText(lf['Leitfaden'], 120, true) && okText(lf['Ziel'], 600, true)
+  && okText(lf['Einstieg'], 600, true) && okText(lf['Positionierung'], 600, true)
+  && okLines(lf['Fragen']) && okLines(lf['Verboten']) && okLines(lf['Einwände'])
+  && lines(lf['Einwände']).every((x) => { const i = x.indexOf('=>'); return i > 0 && x.slice(i + 2).trim() !== ''; })
+  && (!lf['Rabatt-Modus'] || lf['Rabatt-Modus'] === 'nie_als_einstieg');
+const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false);
+const guides = rows('Find guides');
+// Leitfaden: passender Einsatz aus Leads.Strategie, sonst „standard“. Bei mehreren gewinnt die höchste Version.
+const pickGuide = (c, lead, test) => {
+  const usable = guides.filter((lf) => [].concat(lf['Kampagne'] || []).includes(c.id)
+    && (lf['Status'] === 'Aktiv' || (test && lf['Status'] === 'Test')) && guideOk(lf));
+  const best = (e) => usable.filter((lf) => (lf['Einsatz'] || 'standard') === e).sort((a, b) => str(b['Version']).localeCompare(str(a['Version']), 'en', { numeric: true }))[0];
+  return best(EINSATZ[lead['Strategie']] || 'standard') || best('standard') || null;
+};
+// Aktionshinweis: aktive Aktion der Kampagne im Zeitraum; Portal vor Kampagne, dann Priorität (1 = zuerst).
+const actions = rows('Find actions');
+const pickHint = (c, lead) => {
+  const portal = String(lead['Quelle Portal'] || '').toLowerCase();
+  const level = (a) => (a['Gilt für'] === 'portal' ? 0 : 1);
+  const hit = actions.filter((a) => a['Aktiv'] === true && [].concat(a['Kampagne'] || []).includes(c.id)
+    && (!day(a['Gültig von']) || day(a['Gültig von']) <= today) && (!day(a['Gültig bis']) || day(a['Gültig bis']) >= today)
+    && ((a['Gilt für'] || 'kampagne') === 'kampagne' || (a['Gilt für'] === 'portal' && str(a['Portal']) && portal.split(/[,;/]/).map((x) => x.trim()).includes(str(a['Portal']).toLowerCase())))
+    && okText(a['Info für die Agentin'], 600, true))
+    .sort((a, b) => level(a) - level(b) || (Number(a['Priorität']) || 999) - (Number(b['Priorität']) || 999));
+  return hit.length ? str(hit[0]['Info für die Agentin']) : null;
+};
+const campaignBlock = (c, lf, hint) => ({
+  id: str(c['Kampagnen-ID']),
+  name: str(c['Kampagne']),
+  produkt: str(c['Produkt']),
+  ziel: str(c['Ziel']) || null,
+  aktionshinweis: hint,
+  leitfaden: {
+    name: str(lf['Leitfaden']), einsatz: lf['Einsatz'] || 'standard', version: str(lf['Version']),
+    ziel: str(lf['Ziel']), einstieg: str(lf['Einstieg']), positionierung: str(lf['Positionierung']),
+    fragen: lines(lf['Fragen']), einwaende: lines(lf['Einwände']), verboten: lines(lf['Verboten']),
+    rabatt_modus: lf['Rabatt-Modus'] || 'nie_als_einstieg',
+  },
+});
+// ---- Kopie dispatcher.ts Ende ----
+return (lead) => {
+  if (!lead) return null;
+  const c = campaigns[link(lead['Kampagne'])];
+  const test = lead['Testdaten'] === true;
+  if (!running(c, test) || !campaignOk(c)) return null;
+  const lf = pickGuide(c, lead, test);
+  if (!lf) return null;
+  const k = campaignBlock(c, lf, pickHint(c, lead));
+  // nur Inbound: Grenzen prüft der Agent (campaign.py); zu lang = neutraler Ablauf
+  k.inbound_bezug = str(c['Inbound-Bezug']) || null;
+  k.inbound_hinweise = lines(c['Inbound-Hinweise']);
+  return k;
+};
+})();
 const ok = (data) => ({ ok: true, data: data });
 const fail = (code, message) => ({ ok: false, error: { code: code, message: message } });
 const lines = (s, n) => String(s || '').split('\\n').map((x) => x.trim()).filter(Boolean).slice(0, n);
@@ -144,6 +223,24 @@ const findCall = node({
   filterByFormula: expr("{Call-ID}='{{ $('Validate inbound').first().json.call_id }}'") }, credentials: AT }
 });
 
+const findCampaigns = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Find campaigns', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', notes: 'Kampagnen (#214). Ein Fehler hier verhindert die Zuordnung nicht; dann neutraler Inbound-Ablauf.', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_KAMPAGNEN, returnAll: true, filterByFormula: "OR({Status}='Aktiv', {Status}='Test')" }, credentials: AT }
+});
+
+const findGuides = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Find guides', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_LEITFAEDEN, returnAll: true, filterByFormula: "OR({Status}='Aktiv', {Status}='Test')" }, credentials: AT }
+});
+
+const findActions = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Find actions', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_AKTIONEN, returnAll: true, filterByFormula: '{Aktiv}' }, credentials: AT }
+});
+
 const routeTool = switchCase({
   version: 3.2,
   config: {
@@ -201,6 +298,9 @@ return [{ json: { callRec: callRec, hold: hold, response: ok({
   firma_name: cfg.firma_name || '',
   matches: matches,
   hint: hint,
+  kampagne: auto ? campaignFor(auto) : null,
+  // #360: Hormon-Modul der Agentin; der Agent liest es nur aus der ersten Suche
+  hormones_enabled: cfg.hormones_enabled === 'true',
 }) } }];` } }
 });
 
@@ -264,7 +364,7 @@ if (call && Array.isArray(call['Lead']) && call['Lead'].length && call['Lead'][0
 const callRec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'inbound', 'Lead': [lead.id], 'Testdaten': lead['Testdaten'] === true };
 if (!call || !call['Start']) callRec['Start'] = now.toUTC().toISO();
 if (req.caller_number && !(call && call['Anrufer-Nummer'])) callRec['Anrufer-Nummer'] = req.caller_number;
-return [{ json: { _action: 'link', callRec: callRec, hold: { id: lead.id, 'Reserviert bis': holdUntil }, response: ok({ linked: true, lead: view(lead, 'bestaetigt'), dnc: lead['DNC'] === true }) } }];` } }
+return [{ json: { _action: 'link', callRec: callRec, hold: { id: lead.id, 'Reserviert bis': holdUntil }, response: ok({ linked: true, lead: view(lead, 'bestaetigt'), dnc: lead['DNC'] === true, kampagne: campaignFor(lead) }) } }];` } }
 });
 
 const linkValid = ifElse({
@@ -379,7 +479,7 @@ export default workflow('stepsales-inbound', 'StepSales – Inbound')
   .add(inboundCall)
   .to(validate)
   .to(isValid
-    .onTrue(loadConfig.to(findCall.to(routeTool
+    .onTrue(loadConfig.to(findCall.to(findCampaigns.to(findGuides.to(findActions.to(routeTool
       .onCase(0, lookupFind.to(lookupFindPostings.to(lookupBuild.to(lookupCallPayload.to(lookupStoreCall.to(lookupKnown
         .onTrue(lookupHoldPayload.to(lookupBlock.to(lookupResult.to(respond))))
         .onFalse(lookupResult)))))))
@@ -388,6 +488,6 @@ export default workflow('stepsales-inbound', 'StepSales – Inbound')
         .onFalse(linkResult)))))
       .onCase(2, createFind.to(createDecide.to(createRoute
         .onCase(0, createLead.to(createCallPayload))
-        .onCase(1, createCallPayload.to(createStoreCall.to(createResult.to(respond))))))))))
+        .onCase(1, createCallPayload.to(createStoreCall.to(createResult.to(respond)))))))))))))
     .onFalse(respond400))
   .add(note);

@@ -14,6 +14,7 @@ from livekit.agents import Agent, RunContext, function_tool
 from livekit.agents.beta.tools import EndCallTool
 from livekit.agents.llm import ToolError
 
+from .hormones import HormoneController, HormoneState
 from .n8n_client import ToolRejected, ToolsClient, ToolsUnavailable
 
 logger = logging.getLogger("stepsales.agent")
@@ -49,6 +50,10 @@ class CallState:
     outcome: str | None = None
     offer_ids: list[str] = field(default_factory=list)
     tool_failures: int = 0
+    # nur Inbound: geprüfte Kampagnen-ID nach der Zuordnung (Session Tag am Ende, #327)
+    campaign_id: str | None = None
+    # #360: Zustand des Hormon-Moduls, nur wenn eingeschaltet (Session Tags am Ende)
+    hormones: HormoneState | None = None
 
 
 class SalesAgent(Agent):
@@ -59,13 +64,17 @@ class SalesAgent(Agent):
         tools_client: ToolsClient,
         state: CallState,
         llm: Any = None,
+        hormones: HormoneController | None = None,
     ) -> None:
         kwargs: dict[str, Any] = {}
         if llm is not None:
             kwargs["llm"] = llm
+        # #360: Tool nur mit eingeschaltetem Hormon-Modul; sonst bleiben die Tools wie bisher
+        extra_tools = [hormones.tool()] if hormones is not None else []
         super().__init__(
             instructions=instructions,
             tools=[
+                *extra_tools,
                 EndCallTool(
                     # Raum wird im Shutdown-Callback gelöscht (jede Exit-Route).
                     delete_room=False,
@@ -75,12 +84,15 @@ class SalesAgent(Agent):
                     extra_description=(
                         "Nur nach log_call_outcome und nach der Verabschiedung aufrufen."
                     ),
-                )
+                ),
             ],
             **kwargs,
         )
         self._client = tools_client
         self._state = state
+        if hormones is not None:
+            hormones.bind(self)
+            state.hormones = hormones.state
 
     async def _call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         if not getattr(self._client, "lead_id", "x"):

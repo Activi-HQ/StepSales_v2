@@ -18,6 +18,8 @@ ADR-0015 (D5) verlangt eine Löschfrist für Leads, die nicht kaufen (Vorschlag 
 4. **Nie betroffen:** Leads mit Zahlung oder Status `verbally_closed`, `payment_pending`, `paid`, `onboarding_pending`, `fulfilled` (dort gelten Aufbewahrungsfristen nach HGB/AO, nicht diese Frist); Leads mit laufender Reservierung.
 5. **Workflow** „StepSales – Löschfrist Leads“ (`n8n/workflows/src/loeschfrist.ts`), nachts 03:15. Jeder Lauf schreibt eine Zeile ins Fehler-Log (Stufe `info`), auch im Probelauf.
 6. **Abgrenzung:** Anzeigentext und Kontakt in `Stellenanzeigen` regelt #153 mit eigenen Fristen. Die Information nach Art. 14 DSGVO regelt #155.
+   - Nachtrag 2026-12-10 (#257, ADR-0030): `Stellenanzeigen.TheirStack Datensatz` und `Stellenanzeigen.Hiring-Team (TheirStack)` werden mit dem Lead geleert, an dem die Anzeige hängt, zuerst die Anzeige, dann der Lead. Anzeigen ohne Lead bleiben bei #153; der Lauf zählt sie.
+   - Nachtrag 2026-12-10, 16:24 Uhr (Europe/Sarajevo), Entscheidung von Denis im Chat, eingetragen in #257: Der Lauf liest den Inhalt dieser zwei Felder nicht nach n8n. Er fragt Airtable nur, welche Anzeigen gefüllt sind (Filter in Airtable), und holt von ihnen `id` und `Leads`. Grund: Wer Personendaten löscht, soll sie dabei nicht in die Ausführungsdaten von n8n kopieren. Unverändert bleibt die zweite Entscheidung vom selben Zeitpunkt: Eine Anzeige behält ihre TheirStack-Daten, solange einer ihrer Leads nicht geleert wird. Formel, Belege, Annahmen und was weiter in den Ausführungsdaten steht: `n8n/workflows/README.md`, Abschnitt „Löschfrist erfasst die TheirStack-Felder“.
 
 ## Für Denis zu entscheiden
 
