@@ -12,7 +12,8 @@ from pathlib import Path
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 # Auch die Kurzschreibweise in einer Zeile: ``- {uses: owner/action@v1, with: {...}}``.
 USES = re.compile(r"""(?:^|[\s{,])["']?uses["']?:\s*["']?(?P<ref>[^\s,}"']+)""", re.MULTILINE)
-PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+# Action auf einen Commit, oder ein Docker-Image auf seinen Digest.
+PINNED = re.compile(r"^(?:[\w.-]+/[\w./-]+@[0-9a-f]{40}|docker://[\w./:-]+@sha256:[0-9a-f]{64})$")
 
 
 def _refs(text: str) -> list[str]:
@@ -49,3 +50,11 @@ def test_every_foreign_action_is_pinned_to_a_commit() -> None:
         if not ref.startswith("./") and not PINNED.match(ref)
     ]
     assert loose == []
+
+
+def test_what_counts_as_pinned() -> None:
+    assert PINNED.match("owner/action@" + "a" * 40)
+    assert PINNED.match("owner/repo/pfad/action@" + "0" * 40)
+    assert PINNED.match("docker://ghcr.io/owner/image@sha256:" + "b" * 64)
+    for loose in ("owner/action@v1", "owner/action@main", "owner/action", "docker://alpine:3.20"):
+        assert not PINNED.match(loose)
