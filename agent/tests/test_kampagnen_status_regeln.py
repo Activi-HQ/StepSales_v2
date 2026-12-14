@@ -158,14 +158,43 @@ def test_scenario_table_names_only_existing_tests() -> None:
             )
 
 
-def test_every_campaign_has_an_outbound_and_an_inbound_scenario() -> None:
-    rows = re.findall(r"^\| (KA\d\d) \| (Outbound|Inbound) \|", _ka_section(), re.M)
+def _ka_rows() -> list[tuple[str, str]]:
+    return re.findall(r"^\| (KA\d\d) \| (Outbound|Inbound) \|", _ka_section(), re.M)
+
+
+def _named_scenarios(text: str) -> set[str]:
+    """Szenario-Nummern in einem Text; „KA01 bis KA05“ zählt als KA01, KA02, … KA05."""
+    out = set(re.findall(r"\b((?:KA|B|V)\d\d)\b", text))
+    for prefix, first, last in re.findall(r"\b(KA|B|V)(\d\d) bis (?:KA|B|V)(\d\d)\b", text):
+        out |= {f"{prefix}{n:02d}" for n in range(int(first), int(last) + 1)}
+    return out
+
+
+def test_scenario_chapter_is_numbered_and_has_both_directions() -> None:
+    """Die KA-Szenarien gelten für jede Kampagne gleich; je Kampagne gibt es keine eigene Zeile.
+
+    Geprüft ist deshalb das Kapitel: fortlaufende Nummern, und beide Richtungen kommen vor. Dass
+    eine neue Kampagne beide Richtungen fahren muss, prüft der nächste Test an den Pflichttests.
+    """
+    rows = _ka_rows()
     assert [r[0] for r in rows] == [f"KA{n:02d}" for n in range(1, len(rows) + 1)]
     assert {r[1] for r in rows} == {"Outbound", "Inbound"}
+
+
+def test_new_campaign_must_run_every_outbound_and_inbound_scenario() -> None:
+    """#224: je Kampagne ein Outbound- und ein Inbound-Szenario. Die Pflichttests für eine neue
+    Kampagne in STATUS-REGELN.md nennen jedes KA-Szenario beider Richtungen."""
+    rules = RULES.read_text(encoding="utf-8")
+    line = [x for x in rules.splitlines() if x.startswith("| Neue Kampagne oder neuer Leitfaden")]
+    assert len(line) == 1
+    required = _named_scenarios(line[0])
+    for direction in ("Outbound", "Inbound"):
+        ids = {r[0] for r in _ka_rows() if r[1] == direction}
+        assert ids and ids <= required, f"{direction}: {sorted(ids - required)} fehlt"
 
 
 def test_rules_name_only_scenarios_that_exist() -> None:
     known = set(re.findall(r"^\| ((?:KA|B|V)\d\d) \|", SCENARIOS.read_text(encoding="utf-8"), re.M))
     rules = RULES.read_text(encoding="utf-8")
-    named = set(re.findall(r"\b((?:KA|B|V)\d\d)\b", rules))
+    named = _named_scenarios(rules)
     assert named and named <= known, sorted(named - known)

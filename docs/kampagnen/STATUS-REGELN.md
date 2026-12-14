@@ -98,7 +98,7 @@ Die Kampagne wechselt erst auf `Aktiv`, wenn jeder Punkt erfüllt ist. Für das 
 | `Aktiv` erst nach Testlauf | **nein.** Den Status setzt ein Mensch in Airtable; kein Workflow verhindert es | – |
 | Kampagne ohne Testlauf aktiv | nur gemeldet, einmal je Werktag | Tagesbericht, Hinweis „Aktiv ohne Testlauf“ |
 
-**Der Hinweis „Aktiv ohne Testlauf“** (Quelltext seit #224, [`tagesbericht.ts`](../../n8n/workflows/src/tagesbericht.ts)): Für jede Kampagne, die für echte Leads läuft, nimmt der Bericht die Leitfäden, die echte Leads heute bekämen (je `Einsatz` die höchste aktive Version). Zu jedem sucht er einen Anruf mit `Testdaten`, derselben Kampagne, demselben Einsatz (`Anrufe.Strategie`) und derselben Version (`Anrufe.Prompt-Version`), der ein Gespräch war. Fehlt er, steht der Hinweis im Bericht und einmal je Kampagne und Version im `Fehler-Log` (Stufe `warn`).
+**Der Hinweis „Aktiv ohne Testlauf“** (Quelltext seit #224, [`tagesbericht.ts`](../../n8n/workflows/src/tagesbericht.ts)): Für jede Kampagne, die für echte Leads läuft, nimmt der Bericht die Leitfäden, die echte Leads heute bekämen (je `Einsatz` die höchste aktive Version). Zu jedem sucht er einen Anruf mit `Testdaten`, derselben Kampagne, demselben Einsatz (`Anrufe.Strategie`) und derselben Version (`Anrufe.Prompt-Version`), der ein Gespräch war. Fehlt er, steht je Leitfaden ein Hinweis im Bericht und einmal je Kampagne, Einsatz und Version im `Fehler-Log` (Stufe `warn`).
 
 Was der Hinweis nicht kann:
 

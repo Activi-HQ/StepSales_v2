@@ -11,9 +11,18 @@ import json
 from typing import Any
 
 import pytest
-from kampagne_fixture import GUIDE_ROW
-from n8n_code import extract_js, load_src
-from test_n8n_tagesbericht import K1, K2, REPORT_WF, _camp_report, _keys, camp, guide
+from kampagne_fixture import CAMPAIGN_REC, GUIDE_ROW, SEL_CAMPAIGN
+from n8n_code import extract_js, first_json, load_src, run_node
+from test_n8n_tagesbericht import (
+    K1,
+    K2,
+    REPORT_WF,
+    _camp_report,
+    _keys,
+    camp,
+    guide,
+    lead,
+)
 
 UNTESTED = "Aktiv ohne Testlauf"
 VERSION = GUIDE_ROW["Version"]
@@ -40,8 +49,8 @@ def tcall(**changes: Any) -> dict[str, Any]:
 def test_active_campaign_without_test_call_is_reported(src: str) -> None:
     out = _camp_report(src, Find_test_calls=[])
     line = (
-        "🟡 Aktiv ohne Testlauf: TEST Kampagne Eins läuft für echte Leads, aber es gibt keinen"
-        f" Testanruf mit Gespräch für: standard {VERSION} (Einsatz und Version des Leitfadens)."
+        "🟡 Aktiv ohne Testlauf: TEST Kampagne Eins läuft für echte Leads, aber zum Leitfaden"
+        f" standard {VERSION} (Einsatz und Version) gibt es keinen Testanruf mit Gespräch."
     )
     assert line in out["text"]
     assert _keys(out) == [f"{UNTESTED} · TEST_K1 · standard {VERSION}"]
@@ -75,17 +84,39 @@ def test_only_a_test_conversation_with_the_same_guide_counts(
 def test_each_guide_real_leads_would_get_needs_its_own_test_call(src: str) -> None:
     guides = [guide(), guide(id="recLEITTESTINDEED", Einsatz="indeed", Version="2026-12-10.2")]
     one = _camp_report(src, guides=guides, Find_test_calls=[tcall()])
-    assert "für: indeed 2026-12-10.2 (" in one["text"]
+    assert _keys(one) == [f"{UNTESTED} · TEST_K1 · indeed 2026-12-10.2"]
+    assert "zum Leitfaden indeed 2026-12-10.2 (" in one["text"]
+    assert f"zum Leitfaden standard {VERSION} (" not in one["text"]
     both = _camp_report(src, guides=guides, Find_test_calls=[])
-    assert f"für: indeed 2026-12-10.2, standard {VERSION} (" in both["text"]
-    assert _keys(both) == [f"{UNTESTED} · TEST_K1 · indeed 2026-12-10.2, standard {VERSION}"]
+    assert _keys(both) == [
+        f"{UNTESTED} · TEST_K1 · indeed 2026-12-10.2",
+        f"{UNTESTED} · TEST_K1 · standard {VERSION}",
+    ]
+
+
+def test_every_untested_guide_gets_its_own_untruncated_log_key(src: str) -> None:
+    """Sieben Leitfäden mit langen Versionen: sieben Schlüssel, keiner gekürzt, keiner doppelt.
+
+    Ein Schlüssel für die ganze Liste müsste gekürzt werden; zwei verschiedene Listen hätten dann
+    denselben Schlüssel, und der zweite Hinweis käme nie ins Fehler-Log.
+    """
+    uses = ["standard", "indeed", "stepstone", "jobboerse", "regional", "karriereseite"]
+    uses.append("mehrere_quellen")
+    long = "2026-12-10." + "9" * 29  # 40 Zeichen, die Grenze des Dispatchers
+    guides = [guide(id=f"recLEITTEST{i:06d}", Einsatz=e, Version=long) for i, e in enumerate(uses)]
+    out = _camp_report(src, guides=guides, Find_test_calls=[])
+    assert sorted(_keys(out)) == sorted(f"{UNTESTED} · TEST_K1 · {e} {long}" for e in uses)
+    # Schon gemeldet ist nur der Leitfaden mit genau diesem Schlüssel, kein anderer.
+    known = [{"id": "recLOG1", "Kurztext": f"{UNTESTED} · TEST_K1 · indeed {long}"}]
+    again = _camp_report(src, guides=guides, Find_test_calls=[], Find_errors=known)
+    assert len(_keys(again)) == 6 and known[0]["Kurztext"] not in _keys(again)
 
 
 def test_superseded_guide_version_needs_no_test_call(src: str) -> None:
     """Bei gleichem Einsatz gewinnt die höchste Version; nur sie geht an echte Leads."""
     guides = [guide(), guide(id="recLEITTESTNEU001", Version="2026-12-11.1")]
     old_only = _camp_report(src, guides=guides, Find_test_calls=[tcall()])
-    assert "für: standard 2026-12-11.1 (" in old_only["text"]
+    assert _keys(old_only) == [f"{UNTESTED} · TEST_K1 · standard 2026-12-11.1"]
     newest = tcall(**{"Prompt-Version": "2026-12-11.1"})
     assert UNTESTED not in _camp_report(src, guides=guides, Find_test_calls=[newest])["text"]
 
@@ -145,9 +176,46 @@ def test_hint_names_no_content_of_the_guide(src: str) -> None:
     assert "GEHEIM" not in json.dumps(out, ensure_ascii=False)
 
 
-def test_rule_reads_what_the_dispatcher_writes_to_the_call() -> None:
-    """Der Hinweis liest Strategie und Prompt-Version so, wie „Build dispatch“ sie schreibt."""
-    build = extract_js(load_src("dispatcher.ts"), "Build dispatch")
-    assert "'Strategie': sel.campaign.id + '/' + sel.campaign.leitfaden.einsatz," in build
-    assert "'Prompt-Version': sel.campaign.leitfaden.version," in build
-    assert "'Kampagne': [sel.campaign_record_id]," in build
+def _dispatched_call(guide_fields: dict[str, Any]) -> dict[str, Any]:
+    """Die Zeile für ``Anrufe``, die „Build dispatch“ im Dispatcher für einen Test-Lead schreibt."""
+    sel = {
+        "lead_id": "recLEAD0000000001",
+        "phone": "+4930100000001",
+        "room": "call-LEAD0000000001-x",
+        "agent": "stepsales-gptlive",
+        "call_type": "erstgespraech",
+        "campaign_record_id": CAMPAIGN_REC,
+        "campaign": {
+            **SEL_CAMPAIGN["campaign"],
+            "leitfaden": {**SEL_CAMPAIGN["campaign"]["leitfaden"], **guide_fields},
+        },
+    }
+    nodes = {
+        "Select calls": [sel],
+        "Find first calls": [],
+        "Find postings": [],
+        "Confirm reservation": [{"id": sel["lead_id"], "Firma": "TEST GmbH", "Testdaten": True}],
+    }
+    row = first_json(run_node(extract_js(load_src("dispatcher.ts"), "Build dispatch"), nodes=nodes))
+    # Felder des Lese-Nodes „Find test calls“; das Ergebnis schreibt später „Agent-Tools“.
+    fields = ("Kampagne", "Strategie", "Prompt-Version", "Testdaten")
+    return {"id": "recCALLTEST000002", "Ergebnis": "callback_agreed", **{k: row[k] for k in fields}}
+
+
+@pytest.mark.parametrize(
+    ("use", "version"), [("standard", VERSION), ("indeed", "2026-12-10.2"), ("regional", "7")]
+)
+def test_report_accepts_the_call_the_dispatcher_writes(src: str, use: str, version: str) -> None:
+    """Kette statt Wortlaut: Die Zeile aus „Build dispatch“ geht in den Bericht und löscht den
+    Hinweis für genau diesen Leitfaden. Liest der Bericht ein Feld anders, als der Dispatcher es
+    schreibt, bleibt der Hinweis stehen, und dieser Test wird rot."""
+    campaign = camp(id=CAMPAIGN_REC)
+    guides = [guide(CAMPAIGN_REC, Einsatz=use, Version=version)]
+    leads = [lead(1, CAMPAIGN_REC)]
+    call = _dispatched_call({"einsatz": use, "version": version})
+    assert call["Testdaten"] is True and call["Kampagne"] == [CAMPAIGN_REC]
+    kw: dict[str, Any] = {"guides": guides, "leads": leads}
+    assert UNTESTED in _camp_report(src, [campaign], Find_test_calls=[], **kw)["text"]
+    assert UNTESTED not in _camp_report(src, [campaign], Find_test_calls=[call], **kw)["text"]
+    other = _dispatched_call({"einsatz": use, "version": version + "x"})
+    assert UNTESTED in _camp_report(src, [campaign], Find_test_calls=[other], **kw)["text"]

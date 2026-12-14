@@ -145,7 +145,7 @@ Noch **nicht** in n8n übernommen; die Übernahme braucht ein „bestätige“ v
 | Build report | neuer Hinweis „Aktiv ohne Testlauf“, Stufe `warn` (Vorschlag) |
 
 - **Auslöser:** Eine Kampagne läuft für echte Leads und ist gültig. Zu einem Leitfaden, den echte Leads heute bekämen (je `Einsatz` die höchste aktive Version, `pickGuide`), gibt es keinen Anruf mit `Testdaten`, derselben Kampagne, demselben Einsatz und derselben Version, der ein Gespräch war. Der Dispatcher schreibt beides am Anruf fest („Build dispatch“: `Strategie` = `<Kampagnen-ID>/<Einsatz>`, `Prompt-Version`).
-- **Im Fehler-Log** einmal je Kampagne und Versionen (`Kurztext`: `Aktiv ohne Testlauf · <Kampagnen-ID> · <Einsatz und Version>`); im Bericht jeden Werktag, solange es gilt. Nicht über „Alert“.
+- **Im Fehler-Log** einmal je Kampagne und Leitfaden (`Kurztext`: `Aktiv ohne Testlauf · <Kampagnen-ID> · <Einsatz> <Version>`, ungekürzt); im Bericht je Leitfaden eine Zeile, jeden Werktag, solange es gilt. Nicht über „Alert“.
 - **Ruhig bei Fehlern:** Sind die Testanrufe oder die Leitfäden nicht lesbar, entsteht kein Hinweis. In der Fassung in n8n vor der Übernahme gibt es den Node nicht; der Bericht bleibt dort, wie er ist.
 - **Grenzen:** Der Hinweis weiß nicht, ob der Testlauf bestanden ist (das bewertet der Coach am Transkript). Er zählt nur ausgehende Testanrufe: „Inbound“ schreibt keine Version an den Anruf. Web-Test und Sprach-Simulation sieht er nicht.
 - **Folgen nach der Übernahme:** je Lauf eine Airtable-Anfrage mehr (22 im Monat), gerechnet ist eine Seite, also bis 100 Testanrufe; eingetragen in `agent/tests/airtable_calls.py`. Kein neues Feld, kein neuer `Config`-Schlüssel.
