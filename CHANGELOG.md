@@ -5,7 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
-- #216, #215 (2026-12-14, nur Tests und Doku): drei Tests für Regeln, die schon galten. Die Sperrliste aus `config/sperrliste.json` sperrt auch mit der weitesten Lead-Regel (`test_blocklist_stays_global_with_widest_rule`). Der Dubletten-Schutz über den Firmen-Schlüssel findet den Lead einer anderen Kampagne, und DNC an der Firma sperrt ihn (`agent/tests/test_lead_campaign.py`). `docs/PLAN.md`, `airtable/schema.md` und `n8n/workflows/README.md` nennen den Stand der Tickets #205, #215, #216, #217, #258, #306 und #325 nach den gemergten PRs.
+- #216, #215 (2026-12-14, nur Tests und Doku): drei Tests für Regeln, die schon galten. Die Sperrliste aus `config/sperrliste.json` sperrt auch mit der weitesten Lead-Regel (`test_blocklist_stays_global_with_widest_rule`). Der Dubletten-Schutz über den Firmen-Schlüssel findet den Lead einer anderen Kampagne, und DNC an der Firma sperrt ihn (`agent/tests/test_lead_campaign.py`). `docs/PLAN.md`, `airtable/schema.md` und `n8n/workflows/README.md` nennen den Stand der Tickets #205, #215, #216, #217, #258, #306 und #325 nach den gemergten PRs. Ein überholter Kommentar in `lead-core.js` zur Zuordnung ist berichtigt (nur Kommentar, kein Verhalten; `lead-core` bleibt `2026-12-14.3`, das in n8n noch nicht steht); die fünf Workflow-Quellen mit eingebettetem `lead-core` sind neu erzeugt.
 - #387 (2026-12-14, nur Quelltext): `lead-core` `2026-12-14.3`, Eligibility `2026-12-14.1`: Firmennamen mit „Samtgemeinde“ oder „Zweckverband“ gelten als öffentlich und werden ausgeschlossen (Entscheidung Denis nach der Stichprobe aus #320). Workflow-Quellen neu erzeugt. In n8n nicht übernommen.
 
 ### Added
