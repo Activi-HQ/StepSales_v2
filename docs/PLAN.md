@@ -1,6 +1,6 @@
 # StepSales v2 – Bauplan
 
-Stand: 2026-12-10 · Status: **Stufen 0 bis 3 gebaut. Stufe 4: zwei Agents im Web-Test, ohne Telefonie. Stufe 5: Zahlung im Stripe-Testmodus geprüft. Der Kampagnen-Aufbau liegt als Quelltext auf `main`; in n8n ist davon nur „Leads aus Firmen“ übernommen (inaktiv), deployt ist nichts (#281).**
+Stand: 2026-12-14 · Status: **Stufen 0 bis 3 gebaut. Stufe 4: zwei Agents im Web-Test, ohne Telefonie. Stufe 5: Zahlung im Stripe-Testmodus geprüft. Der Kampagnen-Aufbau liegt als Quelltext auf `main`; in n8n sind davon „Leads aus Firmen“ und der Dispatcher (#212, am 2026-12-11) übernommen (beide inaktiv), deployt ist nichts (#281). Das Hormon-Modul (#360) liegt als Quelltext auf `main`, standardmäßig aus, nicht deployt (#367).**
 
 Diese Datei trennt drei Zustände: Quelltext auf `main`, in n8n oder Airtable übernommen, auf LiveKit deployt ([`docs/technik/README.md`](technik/README.md), „Drei Zustände“). Aussagen zu n8n, Airtable, LiveKit und Cloudflare stammen aus [`n8n/workflows/README.md`](../n8n/workflows/README.md), [`airtable/schema.md`](../airtable/schema.md) und den [Runbooks](runbooks/README.md). Für die Fassung vom 2026-12-10 wurde in den Systemen nichts gelesen. Der Stand der Tickets und der offenen PRs ist am 2026-12-10 um 18:33 Uhr (Europe/Sarajevo) bei GitHub gelesen.
 
@@ -250,7 +250,7 @@ Mittlere Spalte: am Repo geprüft (`main` `4ea28dd`). Rechte Spalte: was README,
 | --- | --- | --- |
 | Tabellen `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` (#209) | Schema mit Feld-IDs in `airtable/` | In Airtable angelegt am 2026-12-10. Zwei Kampagnen im Status „Entwurf“ (Multiposting, Reposting) und drei Lead-Regeln; `Leitfäden` und `Aktionen` sind leer ([`airtable/schema.md`](../airtable/schema.md)) |
 | Basis-Prompt ohne Produkt, Kampagnen-Block aus dem Pflichtfeld `campaign` (#210) | PR #268, #276. Der Inbound-Prompt nennt bis zur Zuordnung weiter das Produkt von Kampagne 1 (`INBOUND_PRODUCT_UNTIL_214` in `prompts.py`); `strategies.py` hält die sieben Strategien als Entwurf für Kampagne 1 | Nicht deployt. Letzter eingetragener Deploy: 2026-12-07 von `ba80a98` ([`runbooks/deploy.md`](runbooks/deploy.md)) |
-| Dispatcher: nur laufende Kampagnen mit gültigem Leitfaden, Anteil Leitungen und Tageslimit je Kampagne (#212) | PR #269 | Nicht übernommen ([`n8n/workflows/README.md`](../n8n/workflows/README.md), „Quelltext weiter als n8n: Kampagnen im Dispatcher“) |
+| Dispatcher: nur laufende Kampagnen mit gültigem Leitfaden, Anteil Leitungen und Tageslimit je Kampagne (#212) | PR #269 | In n8n übernommen am 2026-12-11, 10:42 Uhr, inaktiv; ohne den Hormon-Schalter aus #362 ([`n8n/workflows/README.md`](../n8n/workflows/README.md), „Quelltext weiter als n8n: Kampagnen im Dispatcher“) |
 | Zuordnung: Lead in genau eine Kampagne (#215); Lead-Regeln als Parameter (#216) | PR #270, #275 | „Leads aus Firmen“ läuft seit dem 2026-12-10, 15:37 Uhr, in n8n mit dem Stand von `main`, inaktiv. Der erste Lauf danach hat keinem Lead eine Kampagne gegeben: Beide Kampagnen stehen auf „Entwurf“. „Lead-Quellen (Apify)“ läuft mit dem älteren Stand (README, „Grundbestand geladen“ und Nachträge) |
 | Aktionen im Angebot (#213) | PR #271 | Nicht übernommen; in Airtable gibt es keine Aktion (README, „Aktionen im Angebot“) |
 | Inbound: Kampagne und Leitfaden nach der Zuordnung (#214) | PR #273 | Nicht übernommen. „Inbound“ ist in n8n aktiv, mit dem Stand davor (README) |
@@ -277,7 +277,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 | #209 | Claude | Airtable: Tabellen und Verknüpfungen | geschlossen 2026-12-10 | #249, #265, #267 |
 | #218 | Claude | `Config` vervollständigen | geschlossen 2026-12-10 | #248, #265, #272 |
 | #210 | Claude | Agent: Basis-Prompt, Kampagne im Dispatch-Vertrag | offen | #268, #276. Offen: Deploy (#281), Ausgangswert (#112) |
-| #212 | Claude | Dispatcher: nur laufende Kampagnen | offen | #269. Offen: Übernahme nach n8n (#281) |
+| #212 | Claude | Dispatcher: nur laufende Kampagnen | offen | #269. In n8n übernommen am 2026-12-11 (inaktiv). Offen: Veröffentlichen mit dem Agent-Deploy (#281) |
 | #215 | Claude | Zuordnung: ein Lead, eine Kampagne | offen | #270 |
 | #213 | Claude | Aktionen in Angebot, Mail und Rechnung | offen | #271. Offen: Übernahme nach n8n; Zeile in der Vorlage `offer_v1` |
 | #214 | Claude | Inbound: Leitfaden über `lookup_caller` | offen | #273. Offen: Übernahme, Inbound-Szenarien (#224) |
@@ -341,6 +341,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 - #211: Wortlaut der Leitfäden für Kampagne 1. Ohne Leitfaden im Status „Test“ oder „Aktiv“ wählt der neue Dispatcher niemanden.
 - #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
 - #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #226: Monatswert der Airtable-API ablesen. #232: Befunde der Sicherheitsprüfung. #239: sechs Entscheidungen zu den Paketen. #216: Frische der Daten. #283: vier Folge-Tickets.
+- #367: Hormon-Modul (#360) in Betrieb nehmen. Sechs Schritte, jeder mit eigenem „bestätige“ von Denis oder Adel; der Agent-Deploy hängt an #281. Vor dem Einschalten gibt Denis den Wortlaut der Lage-Hinweise frei (ADR-0033).
 - #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne? #306: Original-Adresse der Anzeige und Beschäftigungsart beim TheirStack-Import (Sammelportale und E-Mail sind entschieden).
 
 Die Liste „Offene Punkte“ unten ist älter als dieser Abschnitt. Was davon am 2026-12-10 überholt ist, steht an ihrem Ende.

@@ -23,6 +23,7 @@ Drei Angaben halten das zusammen:
 | [`AGENTEN-VERZEICHNIS.md`](AGENTEN-VERZEICHNIS.md) | welche Agenten und Versionen es zum Testen gibt, mit den Befehlen zum Starten |
 | [`SCENARIOS.md`](SCENARIOS.md) | Szenarien mit Kriterien für „bestanden“ |
 | [`TESTER-AGENTS.md`](TESTER-AGENTS.md) | Anweisung für das Tester-Projekt (dort als `AGENTS.md` ablegen) |
+| [`TESTER-HORMON-SKRIPTE.md`](TESTER-HORMON-SKRIPTE.md) | Sätze für den Tester zu H01 bis H10, je einmal mit und ohne Hormon-Modul (ins Tester-Projekt kopieren) |
 | [`TESTER-PROJEKTANWEISUNG.md`](TESTER-PROJEKTANWEISUNG.md) | Projektanweisung für Codex bzw. ChatGPT |
 | [`COACH.md`](COACH.md) | Coach-Runbook und Bewertungsmatrix |
 | [`EVALS.md`](EVALS.md) | Katalog der Evals in LiveKit (Vorprüfung für den Coach, #328): „Pflichtregeln v1“, Fragen, Kosten, Stand der Eichung |

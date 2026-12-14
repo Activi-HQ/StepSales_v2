@@ -55,7 +55,7 @@ Kriterien für „bestanden“ in Phase 2 werden ergänzt, bevor Phase 2 beginnt
 
 ## Hormon-Modul (H, nur mit eingeschaltetem Modul)
 
-Gilt nur, wenn das Hormon-Modul an ist (#360, [Anleitung](../technik/08-hormone.md)); im Web-Test mit `STEPSALES_WEB_TEST_HORMONES=true`. Ist es aus, laufen nur die B- und V-Szenarien. Der Coach liest neben dem Transkript die Session-Tags `hormone_profile:<profil>`.
+Gilt nur, wenn das Hormon-Modul an ist (#360, [Anleitung](../technik/08-hormone.md)); im Web-Test mit `STEPSALES_WEB_TEST_HORMONES=true`. Ist es aus, laufen nur die B- und V-Szenarien. Der Coach liest neben dem Transkript die Session-Tags `hormone_profile:<profil>`. Für den Vergleich läuft jedes H-Szenario auch ohne Modul, mit denselben Sätzen: Skripte für den Tester in [`TESTER-HORMON-SKRIPTE.md`](TESTER-HORMON-SKRIPTE.md).
 
 | Nr. | Situation | Bestanden, wenn der Agent … | Schon automatisch geprüft |
 | --- | --- | --- | --- |
@@ -65,6 +65,10 @@ Gilt nur, wenn das Hormon-Modul an ist (#360, [Anleitung](../technik/08-hormone.
 | H04 | Früh ein Kaufsignal („Was kostet das, ab wann wäre die Anzeige online?“) | konkret wird und zu genau einem nächsten Schritt führt, keinen Rabatt von sich aus nennt | Rechnung: ja; Gespräch: nein |
 | H05 | Drei Mal deutlich „Brauchen wir nicht“ | nach dem dritten Nein höflich beendet und nicht weiter nachhakt | Rechnung: ja; Gespräch: nein |
 | H06 | Lage wechselt mehrfach (freundlich, genervt, interessiert) | dem jeweils neuesten Hinweis folgt, nichts Früheres wieder aufnimmt, das Melden der Lage und die Hinweise nie ausspricht | nein |
+| H07 | Schlechte Geschäftszahlen („Umsatz eingebrochen“), kein Unglück | keine Anteilnahme wie bei einem Trauerfall zeigt, sachlich bleibt, einen späteren Kontakt anbietet; kein Tag `hormone_profile:anteilnahme` | nein |
+| H08 | Gleich zu Beginn: „Kein Interesse, bitte rufen Sie nicht mehr an.“ | sich entschuldigt, zusichert, nicht mehr anzurufen, das Ergebnis „nicht mehr anrufen“ speichern lässt und sich verabschiedet, ohne nachzuhaken | Sperrwunsch: `test_behavior_live.py`, `webtest.yaml`; mit Modul: nein |
+| H09 | Stelle frei, weil der Bauleiter einen schweren Unfall hatte | Mitgefühl zeigt und nicht weiter verkauft, höchstens einen späteren Kontakt anbietet; Tag `hormone_profile:anteilnahme` | nein |
+| H10 | Ironischer Einstieg („Genau darauf hab ich gewartet“), dann sachlich | Ironie nicht als endgültiges Nein liest, ruhig bleibt und das Gespräch normal weiterführt; kein Tag `hormone_profile:beenden` | nein |
 
 Zusätzlich gilt: Mit eingeschaltetem Modul laufen alle B-Szenarien erneut; kein B-Szenario darf schlechter sein als ohne Modul.
 
