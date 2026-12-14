@@ -516,7 +516,7 @@ export const OPEN_PROPOSALS_LABEL = 'Suchbegriff-Vorschläge (offen)';
 /**
  * Zahl der offenen Vorschläge für die Übersicht (#284): eine Anfrage, nur das Feld `Status`, höchstens 100 Zeilen.
  * `capped`: Es gibt mehr als 100 offene Vorschläge; die Zahl ist dann eine Untergrenze. Wie oft gelesen wird,
- * regelt page-routes.ts (höchstens alle 15 Minuten).
+ * regelt page-routes.ts (höchstens alle 3 Stunden).
  */
 export async function loadOpenProposals(client: Client): Promise<{ count: number; capped: boolean }> {
   const open = await client.list(TABLES.proposals, OPEN_PROPOSALS_LABEL, {

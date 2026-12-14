@@ -67,10 +67,11 @@ const held: {
 
 /**
  * Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284). Die Vorschläge entstehen einmal im
- * Monat; die Zahl wird deshalb höchstens alle 15 Minuten gelesen (eine Anfrage), auch nach einem Fehler. Liest
+ * Monat; die Zahl wird deshalb höchstens alle 3 Stunden gelesen (eine Anfrage), auch nach einem Fehler (Entscheidung
+ * von Denis, 2026-12-14). Liest
  * jemand die Seite „Berufsgruppen“, kommt die Zahl ohne weitere Anfrage von dort. Gilt je Worker-Instanz.
  */
-export const OPEN_PROPOSALS_TTL_MS = 15 * 60_000;
+export const OPEN_PROPOSALS_TTL_MS = 3 * 60 * 60_000;
 let heldOpen: { count: number; capped: boolean; at: number } | null = null;
 /** Vor diesem Zeitpunkt wird die Zahl nicht neu gelesen (nach einem Fehler). */
 let openRetryAt = 0;
@@ -161,7 +162,7 @@ export async function handleOpenProposals(env: PageEnv, deps: PageDeps, source: 
     } catch (error) {
       const status = error instanceof AirtableError ? error.status : -1;
       const code = status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : status === 0 ? 'unreachable' : 'error';
-      // Auch nach einem Fehler höchstens alle 15 Minuten. Ein 429 sperrt die ganze Base: dann warten auch die Übersicht und die Seiten.
+      // Auch nach einem Fehler höchstens alle 3 Stunden. Ein 429 sperrt die ganze Base: dann warten auch die Übersicht und die Seiten.
       openRetryAt = nowMs + OPEN_PROPOSALS_TTL_MS;
       if (status === 429) source.pause(nowMs + BACKOFF_429_MS, { code, status });
       log('error', {

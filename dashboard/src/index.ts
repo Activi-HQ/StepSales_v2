@@ -264,7 +264,7 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
     return json(await loadLive(env as unknown as LiveEnv, deps.fetchImpl ?? fetch, now, ttlMs));
   }
   if (pathname === '/api/me') return json({ email: auth.email, lang: defaultLang(env, auth.email) });
-  // Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284): eigene Adresse, höchstens alle 15 Minuten gelesen.
+  // Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284): eigene Adresse, höchstens alle 3 Stunden gelesen.
   if (pathname === '/api/jobgroups/open') {
     const open = await handleOpenProposals(env, deps, pageSource(env, deps));
     return json(open.body, open.status);

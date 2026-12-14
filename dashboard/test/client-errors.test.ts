@@ -541,7 +541,7 @@ test('Übersicht: Zahl der offenen Vorschläge aus dem Worker, in drei Sprachen,
     const card = proposalsCard(ui);
     assert.deepEqual([card.hidden, card.count], [false, '(2)']);
     assert.equal(card.text, 'Offene Vorschläge: 2. Angenommen und abgelehnt wird in Airtable.');
-    assert.match(card.age, /^Stand 01\.12\., 10:00\. Die Zahl wird höchstens alle 15 Minuten neu gelesen\.$/);
+    assert.match(card.age, /^Stand 01\.12\., 10:00\. Die Zahl wird höchstens alle 3 Stunden neu gelesen\.$/);
     ui.run("setLang('en', false)");
     assert.equal(proposalsCard(ui).text, 'Open proposals: 2. Accepting and rejecting happens in Airtable.');
     ui.run("setLang('bs', false)");
@@ -584,14 +584,17 @@ test('Übersicht: ohne Antwort bleibt die Karte aus und die Übersicht steht; ei
   });
 });
 
-test('Übersicht: die Seite fragt die Zahl höchstens alle 15 Minuten, außer über „Aktualisieren“', async () => {
+test('Übersicht: die Seite fragt die Zahl höchstens alle 3 Stunden, außer über „Aktualisieren“', async () => {
   const ui = boot();
   await ui.settled();
   const asked = () => ui.fetched.filter((path) => path === OPEN).length;
   assert.equal(asked(), 1); // beim Start
   for (let i = 0; i < 5; i += 1) await ui.run('loadProposals(false)');
   assert.equal(asked(), 1);
-  ui.run('state.proposalsAt = Date.now() - 15 * 60_000');
+  ui.run('state.proposalsAt = Date.now() - (3 * 60 * 60_000 - 60_000)');
+  await ui.run('loadProposals(false)');
+  assert.equal(asked(), 1); // eine Minute vor Ablauf der 3 Stunden noch nicht
+  ui.run('state.proposalsAt = Date.now() - 3 * 60 * 60_000');
   await ui.run('loadProposals(false)');
   assert.equal(asked(), 2);
   await ui.run('loadProposals(true)');

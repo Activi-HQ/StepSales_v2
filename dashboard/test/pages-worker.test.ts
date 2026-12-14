@@ -636,17 +636,17 @@ test('offene Vorschläge: ohne Anmeldung keine Zahl, andere Methoden abgelehnt, 
   assert.equal(none.airtable.calls.length, 0);
 });
 
-test('offene Vorschläge: höchstens alle 15 Minuten eine Anfrage, auch wenn die Übersicht jede Minute lädt', async () => {
+test('offene Vorschläge: höchstens alle 3 Stunden eine Anfrage, auch wenn die Übersicht jede Minute lädt', async () => {
   const t = setup();
   await t.get(OPEN_PATH);
-  for (let minute = 1; minute < 15; minute += 1) {
+  for (let minute = 1; minute < 180; minute += 1) {
     t.advance(60);
     await t.get('/api/summary');
     assert.equal(((await t.body(OPEN_PATH)).at), START.toISOString());
   }
   assert.equal(openCalls(t).length, 1);
-  t.advance(60); // 15 Minuten nach dem ersten Lesen
-  assert.equal((await t.body(OPEN_PATH)).at, new Date(START.getTime() + 15 * 60_000).toISOString());
+  t.advance(60); // 3 Stunden nach dem ersten Lesen
+  assert.equal((await t.body(OPEN_PATH)).at, new Date(START.getTime() + 3 * 60 * 60_000).toISOString());
   assert.equal(openCalls(t).length, 2);
 });
 
@@ -669,14 +669,14 @@ test('offene Vorschläge: die Seite „Berufsgruppen“ liefert die Zahl ohne we
   assert.equal(t.airtable.calls.length, before);
 });
 
-test('offene Vorschläge: nach einem Fehler 15 Minuten keine neue Anfrage; ein älterer Stand bleibt und heißt veraltet', async () => {
+test('offene Vorschläge: nach einem Fehler 3 Stunden keine neue Anfrage; ein älterer Stand bleibt und heißt veraltet', async () => {
   const t = setup();
   t.airtable.failWith = 500;
   const failed = await t.get(OPEN_PATH);
   assert.equal(failed.status, 502);
   assert.deepEqual(await failed.json(), { ok: false, code: 'error' });
   t.airtable.failWith = null;
-  t.advance(14 * 60);
+  t.advance(3 * 60 * 60 - 60);
   const waiting = await t.get(OPEN_PATH);
   assert.equal(waiting.status, 503);
   assert.deepEqual(await waiting.json(), { ok: false, code: 'backoff' });
@@ -685,10 +685,10 @@ test('offene Vorschläge: nach einem Fehler 15 Minuten keine neue Anfrage; ein �
   assert.equal((await t.get('/api/summary')).status, 200);
   t.advance(60);
   assert.equal((await t.body(OPEN_PATH)).open, 2);
-  const readAt = new Date(START.getTime() + 15 * 60_000).toISOString();
+  const readAt = new Date(START.getTime() + 3 * 60 * 60_000).toISOString();
 
   // Mit einem älteren Stand: Ein Fehler beim nächsten Lesen lässt die Zahl stehen und meldet sie als veraltet.
-  t.advance(15 * 60);
+  t.advance(3 * 60 * 60);
   t.airtable.failWith = 403;
   assert.deepEqual(await t.body(OPEN_PATH), { ok: true, open: 2, capped: false, at: readAt, stale: true });
   assert.equal(openCalls(t).length, 3);

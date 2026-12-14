@@ -646,8 +646,8 @@ function drawControl() {
 
 // --- Offene Vorschläge zu den Suchbegriffen (#284) -------------------------
 
-/** Der Worker liest die Zahl höchstens alle 15 Minuten; öfter fragt auch die Seite nicht, außer über „Aktualisieren“. */
-const PROPOSALS_REFRESH_MS = 15 * 60_000;
+/** Der Worker liest die Zahl höchstens alle 3 Stunden; öfter fragt auch die Seite nicht, außer über „Aktualisieren“. */
+const PROPOSALS_REFRESH_MS = 3 * 60 * 60_000;
 
 async function loadProposals(force) {
   if (!force && state.proposalsAt && Date.now() - state.proposalsAt < PROPOSALS_REFRESH_MS) return;
