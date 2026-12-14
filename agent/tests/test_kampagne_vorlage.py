@@ -254,18 +254,59 @@ def test_skill_names_every_pattern_of_the_schema() -> None:
     assert not missing, f"Muster fehlen im Skill stepsales-neue-kampagne: {missing}"
 
 
-def test_skill_template_has_the_same_fields_as_the_template() -> None:
-    """Der JSON-Block unter „Aufbau der Datei“ im Skill hat dieselben Felder wie die Vorlage."""
+def _object_schemas(schema: dict[str, Any]) -> list[dict[str, Any]]:
+    """Objekt-Schemas hinter ``$ref`` und ``anyOf`` (z. B. „Objekt oder leer“)."""
+    if "$ref" in schema:
+        name = schema["$ref"].rsplit("/", 1)[1]
+        return _object_schemas(SCHEMA["$defs"][name])
+    if "anyOf" in schema:
+        return [o for part in schema["anyOf"] for o in _object_schemas(part)]
+    return [schema] if "properties" in schema else []
+
+
+def _items_schema(schema: dict[str, Any]) -> dict[str, Any] | None:
+    if "$ref" in schema:
+        return _items_schema(SCHEMA["$defs"][schema["$ref"].rsplit("/", 1)[1]])
+    for part in schema.get("anyOf", []):
+        if (found := _items_schema(part)) is not None:
+            return found
+    return schema.get("items")
+
+
+def _field_mismatches(node: Any, schema: dict[str, Any], path: str = "") -> list[str]:
+    """Jedes Objekt, auch jeder Listeneintrag, hat genau die Felder aus dem Schema."""
+    problems: list[str] = []
+    if isinstance(node, dict):
+        objects = _object_schemas(schema)
+        if not objects:
+            return [f"{path or '/'}: Objekt, das Schema erwartet keins"]
+        props = objects[0]["properties"]
+        if set(node) != set(props):
+            problems.append(
+                f"{path or '/'}: fehlt {sorted(set(props) - set(node))}, "
+                f"zu viel {sorted(set(node) - set(props))}"
+            )
+        for key in set(node) & set(props):
+            problems += _field_mismatches(node[key], props[key], f"{path}/{key}")
+    elif isinstance(node, list):
+        items = _items_schema(schema)
+        for index, item in enumerate(node):
+            if items is not None:
+                problems += _field_mismatches(item, items, f"{path}[{index}]")
+    return problems
+
+
+def test_skill_template_has_exactly_the_schema_fields() -> None:
+    """Der JSON-Block unter „Aufbau der Datei“ im Skill hat in jedem Objekt die Schema-Felder."""
     block = SKILL.split("## Aufbau der Datei", 1)[1].split("```json", 1)[1].split("```", 1)[0]
-    skill_template = json.loads(block)
+    assert _field_mismatches(json.loads(block), SCHEMA) == []
 
-    def keys(node: Any, prefix: str = "") -> set[str]:
-        out: set[str] = set()
-        if isinstance(node, dict):
-            for k, v in node.items():
-                out |= {prefix + k} | keys(v, prefix + k + ".")
-        elif isinstance(node, list) and node and isinstance(node[0], dict):
-            out |= keys(node[0], prefix + "[].")
-        return out
 
-    assert keys(skill_template) == keys(TEMPLATE)
+def test_field_check_finds_extra_field_in_later_list_item() -> None:
+    """Der Feldvergleich prüft auch den zweiten Listeneintrag (Hinweis Graphify, PR #400)."""
+    template = copy.deepcopy(TEMPLATE)
+    second = copy.deepcopy(template["leitfaeden"][0])
+    second["unbekannt"] = 1
+    template["leitfaeden"].append(second)
+    assert _field_mismatches(TEMPLATE, SCHEMA) == []
+    assert any("leitfaeden[1]" in p for p in _field_mismatches(template, SCHEMA))
