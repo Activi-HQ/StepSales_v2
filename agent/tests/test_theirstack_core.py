@@ -1128,3 +1128,17 @@ def test_known_difference_requirement_after_a_leading_training_word(title: str) 
     # die Anzeige, die Suche schließt sie aus. Ohne Vorausschau lässt sich das nicht ausdrücken.
     assert call(f"trainingAdKind({js(title)})") == ""
     assert search_js(f"return searchExcludes({js(title)});") is True
+
+
+def test_patterns_carry_one_anchor_also_in_the_generated_workflow() -> None:
+    # Graphify zu PR #380: Im erzeugten Workflow steht der Regex, der das "^" von lead-core
+    # abschneidet, maskiert (/^\\^/). Entpackt ist er derselbe wie in der Bibliothek; ein
+    # zweites "^" mitten im Muster würde Titel mit Klammer am Anfang nie treffen.
+    from n8n_code import extract_preamble
+
+    src = (SRC_DIR / "lead-quellen-theirstack.ts").read_text(encoding="utf-8")
+    generated = run_node(extract_preamble(src) + "\nreturn theirStackTitleExclusions().patterns;")
+    assert generated == call("theirStackTitleExclusions().patterns")
+    for p in generated:
+        assert "^" not in p[1:].replace("[^", "")
+    assert search_js("return searchExcludes('(m/w/d) Ausbildung zum Koch');") is True
