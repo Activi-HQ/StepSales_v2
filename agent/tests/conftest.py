@@ -6,6 +6,7 @@ import pytest
 
 from stepsales_agent.call_context import CallContext, parse_metadata
 from stepsales_agent.config import Settings
+from stepsales_agent.strategies import campaign_from_strategy
 
 ROOM = "call-TEST-0001"
 
@@ -24,6 +25,7 @@ def make_metadata(**overrides: object) -> str:
             "quelle_portal": "TEST-Portal",
         },
         "test": True,
+        "campaign": campaign_from_strategy(None),
     }
     data.update(overrides)
     return json.dumps(data)

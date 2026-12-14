@@ -7,4 +7,4 @@ Verbindliche Regeln stehen in [AGENTS.md](AGENTS.md). Kurzfassung:
 3. Conventional Commits.
 4. PR mit ausgefülltem Template; `main` nur per PR, Merge durch den Owner.
 5. Architekturänderung → ADR in `docs/adr/`.
-6. Deploy, Workflow-Aktivierung, echte Anrufe, Stripe-Live nur nach „bestätige“ des Owners.
+6. Deploy, Workflow-Aktivierung, echte Anrufe, Stripe-Live nur nach „bestätige“ des Owners oder von Adel.

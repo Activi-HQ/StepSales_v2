@@ -15,7 +15,7 @@ Gilt für den n8n-Workflow „StepSales – Dispatcher“ (`24V2NkLhWgBrSgWW`). 
 
 Härter, falls Airtable nicht erreichbar ist: in n8n den Dispatcher deaktivieren (Unpublish).
 
-**Gilt erst nach der Übernahme von #59 nach n8n (Stand 2026-12-01: nicht übernommen):** Der Dispatcher wird dann zusätzlich von „StepSales – Agent-Tools“ nach jedem Anrufende gestartet ([ADR-0020](../adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)). Dieser Lauf prüft `dial_enabled` genauso; Schritt 1 stoppt also beide Wege. Geprüft am 2026-12-03 (#110): Ein deaktivierter Dispatcher wird über diesen Aufruf **nicht** gestartet; der Agent-Tools-Lauf endet dann mit Fehler, die Antwort an den Agenten ist vorher schon raus. „Dispatcher deaktivieren“ reicht also als harter Stopp.
+**Seit der Übernahme von #59 nach n8n am 2026-12-02 (#106; [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Stand in n8n (2026-12-02, #106)“; beide Workflows inaktiv):** Der Dispatcher wird zusätzlich von „StepSales – Agent-Tools“ nach jedem Anrufende gestartet ([ADR-0020](../adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)). Dieser Lauf prüft `dial_enabled` genauso; Schritt 1 stoppt also beide Wege. Geprüft am 2026-12-03 (#110): Ein deaktivierter Dispatcher wird über diesen Aufruf **nicht** gestartet; der Agent-Tools-Lauf endet dann mit Fehler, die Antwort an den Agenten ist vorher schon raus. „Dispatcher deaktivieren“ reicht also als harter Stopp.
 
 ## Ursache prüfen
 
@@ -52,3 +52,5 @@ Erst wenn die Ursache behoben ist:
 ## Eskalation
 
 Owner (Denis). Bei Verdacht auf Datenpanne (falsche Person angerufen, Daten an Dritte): zusätzlich `SECURITY.md` und später `incident.md` (Stufe 4).
+
+Nur eine Kampagne stoppen, oder ein falscher Leitfaden oder Rabatt ist live: [`kampagnen-betrieb.md`](kampagnen-betrieb.md), Abschnitt 4. Laut Quelltext stoppt der Kill-Switch weder Follow-up-Mails noch den Rabatt einer Aktion in einem laufenden Gespräch.

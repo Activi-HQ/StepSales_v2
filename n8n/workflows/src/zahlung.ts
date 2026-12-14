@@ -11,7 +11,7 @@ const T_ZAHLUNGEN = { __rl: true, mode: 'id', value: 'tbltUaSlEoArrQpgW', cached
 const T_FU = { __rl: true, mode: 'id', value: 'tblTnWina3R6xUidx', cachedResultName: 'Follow-ups' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
-const STRIPE = { stripeApi: newCredential('StepSales Stripe') };
+const STRIPE = { stripeApi: newCredential('StepSales Stripe Test') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 const LOG_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Kurztext'], schema: [{ id: 'Kurztext', displayName: 'Kurztext', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
 const FU_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['FU-ID'], schema: [{ id: 'FU-ID', displayName: 'FU-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
@@ -133,7 +133,7 @@ try { pos = JSON.parse(offer['Positionen'] || '[]'); } catch (e) { pos = []; }
 if (!Array.isArray(pos)) pos = [];
 const lines = [];
 if (pos.length) {
-  pos.forEach((p) => lines.push({ amount: Math.round(Number(p.preis_netto) * 100), description: one(p.name, 200) + (p.laufzeit_tage ? ', ' + Number(p.laufzeit_tage) + ' Tage' : '') + ' (' + offer['Angebot-ID'] + ')' }));
+  pos.forEach((p) => lines.push({ amount: Math.round(Number(p.preis_netto) * 100), description: one(p.name, 200) + (p.laufzeit_tage && !/Tage/i.test(String(p.name)) ? ', ' + Number(p.laufzeit_tage) + ' Tage' : '') + ' (' + offer['Angebot-ID'] + ')' }));
   if (lines.some((l) => !(l.amount > 0))) return fail('price_missing', 'Position ohne Preis');
   const diff = net - lines.reduce((s, l) => s + l.amount, 0);
   if (diff > 0) return fail('price_mismatch', 'Endpreis über der Summe der Positionen');

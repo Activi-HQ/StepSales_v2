@@ -78,7 +78,14 @@ Stand 2026-12-02 (#110, Einzelheiten in [`n8n/workflows/README.md`](../../n8n/wo
 
 Stand 2026-12-03 (#110, „Teil 2“ im README): **Punkt 1 erfüllt** (Fehler im nicht abgewarteten Sub-Workflow startet dessen Error-Workflow). **Punkt 2 beantwortet:** Im echten Lauf startet n8n einen unveröffentlichten Dispatcher nicht; „Dispatcher deaktivieren“ ist damit wieder ein harter Stopp. Fehler-Stopp ist veröffentlicht und Error-Workflow des Dispatchers. Offen: Punkt 4.
 
-## Verworfene Alternativen
+## Nachtrag 2026-12-09 (#201): Rückfall über `room_finished`
+
+Der 2-Minuten-Takt fängt einen abgestürzten Agenten nur zum Teil ab: Die Reservierung bleibt bis zu ihrem Ablauf (Gesprächsgrenze + 10 Minuten) stehen, die Leitung ist so lange belegt. Neu: Der Workflow „StepSales – LiveKit-Ereignisse“ gibt sie auf das LiveKit-Ereignis `room_finished` frei und startet den Dispatcher, wenn der Lead noch die Kennung dieses Raums trägt und kein Ergebnis gespeichert ist.
+
+- Das widerspricht nicht der verworfenen Alternative „Sofort-Lauf über einen eigenen Webhook“: Der Normalfall bleibt der Sub-Workflow-Aufruf aus Agent-Tools. Der Webhook ist nur der Rückfall.
+- Kein neues Geheimnis: Die Signatur wird mit der vorhandenen Credential „StepSales LiveKit (Dispatcher)“ geprüft (JWT HS256 plus SHA-256 des Rohtexts).
+- Der Rückfall erzeugt einen weiteren möglichen Dispatcher-Lauf. Die Reservierung oben gilt für ihn unverändert.
+
 
 - **Takt auf 15 oder 30 Sekunden verkürzen:** einfacher, aber ein Vielfaches an Airtable-Aufrufen im Leerlauf (Limit 5 je Sekunde je Base, Monatskontingent) und weiterhin Wartezeit.
 - **Nur Kennung schreiben und sofort zurücklesen:** schützt nicht, wenn der zweite Lauf erst nach dem Zurücklesen des ersten schreibt.

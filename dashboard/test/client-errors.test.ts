@@ -1,0 +1,344 @@
+// Fehleranzeige der Oberfläche (#222, Folge-PR). app.js und pages.js laufen hier in node:vm mit einem kleinen
+// Ersatz für den Browser; die Antworten kommen vom echten Worker (handle) mit dem nachgestellten Airtable.
+// Alle Daten sind fiktiv.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { before, beforeEach, test } from 'node:test';
+import vm from 'node:vm';
+
+import { handle, resetStateForTests } from '../src/index.ts';
+import { makeEnv, makeKeys, mockAirtable, type Keys } from './helpers.ts';
+
+const START = new Date('2026-12-01T09:00:00.000Z');
+const read = (name: string) => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
+
+let keys: Keys;
+let token: string;
+before(async () => {
+  keys = await makeKeys();
+  token = await keys.sign();
+});
+beforeEach(() => resetStateForTests());
+
+/** Ein Element, soweit app.js und pages.js es benutzen. Kinder werden gemerkt, damit ein Test den sichtbaren Text lesen kann. */
+function fakeElement(id = ''): any {
+  return {
+    id, className: '', textContent: '', value: '', hidden: false, disabled: false, children: [] as any[], dataset: {}, style: {}, attributes: {} as Record<string, string>,
+    classList: { add() {}, remove() {}, toggle() {} },
+    setAttribute(name: string, value: string) { this.attributes[name] = String(value); if (name === 'hidden') this.hidden = true; },
+    removeAttribute(name: string) { delete this.attributes[name]; if (name === 'hidden') this.hidden = false; },
+    addEventListener() {},
+    append(...nodes: any[]) { this.children.push(...nodes); },
+    prepend(...nodes: any[]) { this.children.unshift(...nodes); },
+    replaceChildren(...nodes: any[]) { this.children = nodes; },
+    replaceWith() {},
+    querySelectorAll() { return []; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 0 }; },
+    scrollIntoView() {},
+    offsetWidth: 0,
+    offsetHeight: 0,
+  };
+}
+const textOf = (node: any): string => `${node.textContent ?? ''}${(node.children ?? []).map(textOf).join(' ')}`;
+
+type Respond = (path: string) => Response | Promise<Response> | undefined;
+
+/** Startet die Oberfläche. `respond` kann einzelne Adressen selbst beantworten; alles andere geht an den Worker. */
+function boot(options: { hash?: string; withPages?: boolean; respond?: Respond } = {}) {
+  const airtable = mockAirtable(START);
+  const { env } = makeEnv();
+  const deps = { now: () => START, fetchImpl: airtable.fetchImpl, sleep: async () => {}, keyResolver: keys.resolver };
+  const elements = new Map<string, any>();
+  const byId = (id: string) => {
+    if (!elements.has(id)) elements.set(id, fakeElement(id));
+    return elements.get(id);
+  };
+  // Wie in index.html: alle Bereiche sind zu Beginn verborgen.
+  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail']) byId(id).hidden = true;
+  const nav = fakeElement();
+  const links = ['overview', 'campaigns', 'leads', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
+  const errors: unknown[][] = [];
+  const fetched: string[] = [];
+  const intervals: number[] = [];
+  const state = { respond: options.respond };
+  const windowListeners: Record<string, () => void> = {};
+  const context = vm.createContext({
+    console: { log() {}, warn() {}, error: (...args: unknown[]) => { errors.push(args); } },
+    location: { hash: options.hash ?? '' },
+    localStorage: { getItem: (key: string) => (key === 'stepsales.lang' ? 'de' : null), setItem() {} },
+    window: {
+      matchMedia: () => ({ matches: false, addEventListener() {} }), innerWidth: 1400, confirm: () => true,
+      addEventListener: (type: string, listener: () => void) => { windowListeners[type] = listener; },
+    },
+    document: {
+      hidden: false, title: '', activeElement: null,
+      documentElement: { dataset: {}, lang: 'de', classList: { add() {}, remove() {} } },
+      getElementById: byId,
+      createElement: () => fakeElement(),
+      createTextNode: (text: string) => ({ textContent: text, children: [] }),
+      querySelector: (selector: string) => (selector === '.pages' ? nav : null),
+      querySelectorAll: (selector: string) => (selector === '.pages a' ? links : []),
+      addEventListener() {},
+    },
+    fetch: async (path: string) => {
+      fetched.push(path);
+      const own = await state.respond?.(path);
+      return own ?? handle(new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), env, deps);
+    },
+    setInterval: (_job: () => void, ms: number) => intervals.push(ms),
+    clearInterval() {},
+    setTimeout, clearTimeout, URLSearchParams, AbortSignal,
+  });
+  const run = (code: string) => vm.runInContext(code, context);
+  vm.runInContext(read('i18n.js'), context, { filename: 'i18n.js' });
+  if (options.withPages !== false) vm.runInContext(read('pages.js'), context, { filename: 'pages.js' });
+  vm.runInContext(read('app.js'), context, { filename: 'app.js' });
+
+  /** Wartet, bis kein Abruf mehr läuft (höchstens zwei Sekunden). */
+  const settled = async () => {
+    for (let i = 0; i < 400; i += 1) {
+      await new Promise<void>((resolve) => { setTimeout(resolve, 5); });
+      if (run('state.loaded') === true && byId('refresh').disabled === false) return;
+    }
+    assert.fail('die Oberfläche ist nicht fertig geworden');
+  };
+  return {
+    run, settled, byId, nav, errors, fetched, intervals,
+    banners: () => textOf(byId('banners')),
+    respondWith: (respond: Respond | undefined) => { state.respond = respond; },
+    goto: (hash: string) => { run(`location.hash = ${JSON.stringify(hash)}`); windowListeners.hashchange?.(); },
+  };
+}
+
+const jsonResponse = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const only = (page: string, response: () => Response | Promise<Response>): Respond => (path) => (path.startsWith(`/api/${page}`) ? response() : undefined);
+
+/** Sammelt abgelehnte Zusagen, die niemand fängt: start() darf keine hinterlassen. */
+async function withoutUnhandled<T>(job: () => Promise<T>): Promise<T> {
+  const seen: unknown[] = [];
+  const listener = (reason: unknown) => { seen.push(reason); };
+  process.on('unhandledRejection', listener);
+  try {
+    const result = await job();
+    await new Promise<void>((resolve) => { setTimeout(resolve, 20); });
+    assert.deepEqual(seen.map(String), []);
+    return result;
+  } finally {
+    process.off('unhandledRejection', listener);
+  }
+}
+
+// ---- Punkt 6: ohne pages.js ----
+
+test('fehlt pages.js ganz, startet die Übersicht trotzdem; die Seiten-Navigation bleibt aus', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot({ withPages: false, hash: '#leads' });
+    await ui.settled();
+    assert.equal(ui.byId('content').hidden, false); // die Übersicht ist gezeichnet
+    assert.equal(ui.byId('calls-today').textContent, '2');
+    assert.ok(ui.fetched.includes('/api/summary?scope=all'));
+    assert.ok(ui.intervals.includes(60_000), 'die Übersicht aktualisiert sich weiter');
+    assert.equal(ui.nav.hidden, true); // keine Navigation, die nichts tut
+    // Sprache wechseln und neu laden gehen auch ohne pages.js.
+    ui.run("setLang('en', false)");
+    ui.run('load()');
+    await ui.settled();
+    assert.equal(ui.fetched.filter((path) => path.startsWith('/api/summary')).length, 2);
+  });
+});
+
+test('mit pages.js bleibt die Navigation an, und die Adresse wählt die Seite', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot({ hash: '#campaigns' });
+    await ui.settled();
+    assert.equal(ui.nav.hidden, false);
+    assert.deepEqual([ui.byId('content').hidden, ui.byId('page-campaigns').hidden], [true, false]);
+    assert.equal(ui.banners().includes('Seite'), false);
+    assert.deepEqual(ui.errors, []);
+  });
+});
+
+// ---- Punkt 1: Fehlerantwort ohne `source` ----
+
+test('eine Fehlerantwort ohne source zeigt eine Meldung mit dem Status', async () => {
+  const cases: [string, () => Response, string][] = [
+    ['400 mit Code', () => jsonResponse(400, { error: 'bad_request' }), '400, bad_request'],
+    ['404 mit Code', () => jsonResponse(404, { error: 'not_found' }), '404, not_found'],
+    ['500 mit JSON ohne Code', () => jsonResponse(500, { message: 'TEST' }), '500'],
+    ['500 als Text', () => new Response('Interner Fehler.', { status: 500, headers: { 'Content-Type': 'text/plain' } }), '500'],
+    ['200 mit fremdem Inhalt', () => jsonResponse(200, { page: 'etwas anderes' }), '200'],
+  ];
+  for (const [name, response, detail] of cases) {
+    resetStateForTests();
+    const ui = boot({ hash: '#campaigns', respond: only('campaigns', response) });
+    await ui.settled();
+    const text = ui.banners();
+    assert.ok(text.includes('Seite nicht geladen.'), `${name}: ${text}`);
+    assert.ok(text.includes(`Der Server antwortet mit einem Fehler (${detail}).`), `${name}: ${text}`);
+    assert.ok(!text.includes('Keine Verbindung'), name); // der Server hat geantwortet
+    assert.equal(ui.byId('page-campaigns').hidden, true, name); // ohne Daten bleibt der Bereich zu
+  }
+});
+
+test('nichts aus der Fehlerantwort geht ungeprüft in die Meldung', async () => {
+  const hostile = '<img src=x onerror=alert(1)>';
+  const ui = boot({ hash: '#campaigns', respond: only('campaigns', () => jsonResponse(500, { error: hostile, message: hostile })) });
+  await ui.settled();
+  const text = ui.banners();
+  assert.ok(text.includes('Der Server antwortet mit einem Fehler (500).'), text);
+  assert.ok(!text.includes('<img') && !text.includes('onerror'), text);
+  // pages.js schreibt weiterhin nichts als HTML in die Seite.
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(read('pages.js')));
+});
+
+test('eine Fehlerantwort mit source zeigt wie bisher die Airtable-Meldung, nicht zusätzlich die neue', async () => {
+  const body = { source: { ok: false, stale: false, code: 'rate_limit', status: 429 }, viewer: 'denis@example.com' };
+  const ui = boot({ hash: '#campaigns', respond: only('campaigns', () => jsonResponse(502, body)) });
+  await ui.settled();
+  const text = ui.banners();
+  assert.ok(text.includes('Airtable-Abfrage fehlgeschlagen.') && text.includes('Airtable-Ratenlimit erreicht (429)'), text);
+  assert.ok(!text.includes('Seite nicht geladen.'), text);
+});
+
+test('die Meldung bleibt beim Sprachwechsel stehen und verschwindet mit dem nächsten gelungenen Abruf', async () => {
+  const ui = boot({ hash: '#campaigns', respond: only('campaigns', () => jsonResponse(400, { error: 'bad_request' })) });
+  await ui.settled();
+  ui.run("setLang('en', false)");
+  assert.ok(ui.banners().includes('Page not loaded.') && ui.banners().includes('(400, bad_request)'), ui.banners());
+  ui.run("setLang('bs', false)");
+  assert.ok(ui.banners().includes('Stranica nije učitana.'), ui.banners());
+  ui.run("setLang('de', false)");
+  ui.respondWith(undefined);
+  ui.run('load()');
+  await ui.settled();
+  assert.ok(!ui.banners().includes('Seite nicht geladen.'), ui.banners());
+  assert.equal(ui.byId('page-campaigns').hidden, false);
+});
+
+test('die Meldung einer Seite steht nicht auf einer anderen Seite', async () => {
+  const ui = boot({ hash: '#campaigns', respond: only('campaigns', () => jsonResponse(400, { error: 'bad_request' })) });
+  await ui.settled();
+  assert.ok(ui.banners().includes('Seite nicht geladen.'));
+  ui.goto('#scraping');
+  await ui.settled();
+  assert.ok(!ui.banners().includes('Seite nicht geladen.'), ui.banners());
+  assert.equal(ui.byId('page-scraping').hidden, false);
+});
+
+// ---- Punkt 2: Fehler beim Zeichnen ist kein Netzfehler ----
+
+test('wirft das Zeichnen einer Seite, steht eine eigene Meldung da und der Fehler in der Konsole', async () => {
+  // Vollständig aussehende Antwort, aber ohne die Liste der Kampagnen: renderCampaigns scheitert daran.
+  const broken = { page: 'campaigns', scope: 'all', dataAt: START.toISOString(), timezone: 'Europe/Berlin', truncated: [], source: { ok: true, stale: false, code: '', status: 0 } };
+  const ui = boot({ hash: '#campaigns', respond: only('campaigns', () => jsonResponse(200, broken)) });
+  await ui.settled();
+  const text = ui.banners();
+  assert.ok(text.includes('Seite nicht vollständig dargestellt.'), text);
+  assert.ok(text.includes('Beim Darstellen der Daten ist ein Fehler aufgetreten.'), text);
+  assert.ok(!text.includes('Keine Verbindung') && !text.includes('Der Server antwortet nicht'), text);
+  assert.ok(!text.includes('Seite nicht geladen.'), text);
+  assert.equal(ui.errors.length, 1);
+  assert.equal(ui.errors[0][0], 'renderPage');
+  assert.equal(ui.errors[0][1], 'campaigns');
+  assert.match(String(ui.errors[0][2]), /TypeError/);
+});
+
+test('gelingt das Neuzeichnen beim Sprachwechsel, steht die alte Zeichen-Meldung nicht mehr da', async () => {
+  const ui = boot({ hash: '#campaigns' });
+  await ui.settled();
+  // Das Zeichnen scheitert genau einmal; die Daten der Seite bleiben dieselben.
+  ui.run('var renderPageReal = renderPage; var renderPageFails = 1; renderPage = function (page, d) { if (renderPageFails-- > 0) throw new TypeError("einmal"); return renderPageReal(page, d); };');
+  ui.run("setLang('en', false)");
+  assert.ok(ui.banners().includes('Page not shown completely.'), ui.banners());
+  ui.run("setLang('de', false)");
+  assert.ok(!ui.banners().includes('Seite nicht vollständig dargestellt.'), ui.banners());
+  assert.equal(ui.errors.length, 1);
+});
+
+test('scheitert das Neuzeichnen weiter, bleibt die Zeichen-Meldung stehen', async () => {
+  const ui = boot({ hash: '#campaigns' });
+  await ui.settled();
+  ui.run('renderPage = function () { throw new TypeError("immer"); };');
+  ui.run("setLang('en', false)");
+  ui.run("setLang('de', false)");
+  assert.ok(ui.banners().includes('Seite nicht vollständig dargestellt.'), ui.banners());
+});
+
+test('die Meldung zu einer Fehlerantwort bleibt stehen, auch wenn das Neuzeichnen der alten Daten gelingt', async () => {
+  const ui = boot({ hash: '#campaigns' });
+  await ui.settled(); // Daten der Seite sind da
+  ui.respondWith(only('campaigns', () => jsonResponse(500, { error: 'internal' })));
+  ui.run('load()');
+  await ui.settled();
+  assert.ok(ui.banners().includes('Seite nicht geladen.'), ui.banners());
+  ui.run("setLang('en', false)");
+  assert.ok(ui.banners().includes('Page not loaded.') && ui.banners().includes('(500, internal)'), ui.banners());
+  assert.deepEqual(ui.errors, []);
+});
+
+test('ein Netzfehler zeigt wie bisher „Keine Verbindung“ und schreibt nichts in die Konsole', async () => {
+  const ui = boot({ hash: '#campaigns', respond: (path) => { if (path.startsWith('/api/campaigns')) throw new TypeError('fetch failed'); return undefined; } });
+  await ui.settled();
+  const text = ui.banners();
+  assert.ok(text.includes('Keine Verbindung zum Dashboard.') && text.includes('Der Server antwortet nicht'), text);
+  assert.ok(!text.includes('Seite nicht'), text);
+  assert.deepEqual(ui.errors, []);
+});
+
+test('eine abgelaufene Anmeldung zeigt wie bisher den Hinweis zur Anmeldung', async () => {
+  const ui = boot({ hash: '#campaigns', respond: only('campaigns', () => new Response('Kein Zugriff.', { status: 403 })) });
+  await ui.settled();
+  assert.ok(ui.banners().includes('Die Anmeldung ist abgelaufen.'), ui.banners());
+  assert.ok(!ui.banners().includes('Seite nicht'), ui.banners());
+});
+
+// ---- Seite „Berufsgruppen“ (#284): zeichnet aus der Antwort des Workers, in allen drei Sprachen ----
+
+test('Berufsgruppen: Bericht, offene Vorschläge, Verlauf und Suchbegriffe stehen auf der Seite, ohne Fehler beim Zeichnen', async () => {
+  const ui = boot({ hash: '#jobgroups' });
+  await ui.settled();
+  assert.deepEqual(ui.errors, []);
+  assert.ok(!ui.banners().includes('Seite nicht vollständig dargestellt.'), ui.banners());
+  assert.equal(ui.byId('page-jobgroups').hidden, false);
+  assert.ok(ui.fetched.some((path) => path.startsWith('/api/jobgroups?scope=')), ui.fetched.join(' '));
+  const report = textOf(ui.byId('jobs-report'));
+  assert.ok(report.includes('TEST Bericht 2026-12') && report.includes('Daten aktuell'), report);
+  assert.equal(ui.byId('jobs-report-text').textContent, 'TEST Kurzfassung\nzweite Zeile');
+  const open = textOf(ui.byId('jobs-open'));
+  for (const part of ['TEST Vorschlag Dachdecker', 'aufnehmen', 'streichen', 'TEST Regel', 'TEST Kampagne Eins', 'TEST Bau', 'TEST +12 %', 'TEST Begründung', 'abgelaufen']) {
+    assert.ok(open.includes(part), `${part}: ${open}`);
+  }
+  const history = textOf(ui.byId('jobs-history'));
+  assert.ok(history.includes('TEST Vorschlag Umgesetzt') && history.includes('umgesetzt') && history.includes('abgelehnt'), history);
+  assert.ok(textOf(ui.byId('jobs-terms')).includes('TEST Suchbegriff'));
+  assert.equal(ui.byId('jobs-open-count').textContent, '(2)');
+  // Der Begriff führt zur Zeile in Airtable; die Seite hat keinen Knopf und schickt nichts ab.
+  const link = ui.byId('jobs-open').children[0].children[0].children[0];
+  assert.equal(link.attributes.href, 'https://airtable.com/appTESTBASE0000000/tblNHhlFqTheKuzhK/recTESTVORSCHL02');
+  assert.ok(ui.fetched.every((path) => !path.startsWith('/api/control') || path === '/api/control/options'), ui.fetched.join(' '));
+
+  ui.run("setLang('en', false)");
+  assert.ok(textOf(ui.byId('jobs-open')).includes('expired') && textOf(ui.byId('jobs-history')).includes('applied'));
+  ui.run("setLang('bs', false)");
+  assert.ok(textOf(ui.byId('jobs-history')).includes('provedeno'));
+  assert.deepEqual(ui.errors, []);
+});
+
+test('Berufsgruppen ohne Bericht und ohne Vorschläge: Leerzustand in Worten', async () => {
+  const empty = {
+    page: 'jobgroups', scope: 'all', generatedAt: START.toISOString(), dataAt: START.toISOString(), timezone: 'Europe/Berlin', truncated: [], today: '2026-12-01',
+    report: null, reportCount: 0, counts: { vorgeschlagen: 0, angenommen: 0, abgelehnt: 0, verfallen: 0, umgesetzt: 0, other: 0 },
+    open: [], openCount: 0, history: [], historyCount: 0,
+    rules: [{ id: 'recTESTREGEL0001', name: 'TEST Regel', campaignName: '', terms: [], termCount: 0, fromRepo: true }],
+    viewer: 'denis@example.com', source: { ok: true, stale: false, code: '', status: 0 },
+    airtable: { base: 'https://airtable.com/appTESTBASE0000000', tables: { rules: 'tbl9o4exgU3Wq1DoX', proposals: 'tblNHhlFqTheKuzhK', reports: 'tblaOE1GWoLvJMkhw' } },
+  };
+  const ui = boot({ hash: '#jobgroups', respond: only('jobgroups', () => jsonResponse(200, empty)) });
+  await ui.settled();
+  assert.deepEqual(ui.errors, []);
+  assert.ok(textOf(ui.byId('jobs-report')).includes('Noch kein Monatsbericht angelegt.'));
+  assert.equal(ui.byId('jobs-report-text').textContent, '');
+  assert.ok(textOf(ui.byId('jobs-open')).includes('Keine offenen Vorschläge.'));
+  assert.ok(textOf(ui.byId('jobs-history')).includes('Noch kein Vorschlag entschieden.'));
+  assert.ok(textOf(ui.byId('jobs-terms')).includes('Liste aus dem Quelltext'));
+});
