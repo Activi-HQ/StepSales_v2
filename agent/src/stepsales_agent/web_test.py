@@ -191,7 +191,8 @@ class FakeToolsClient:
             ranked.append((score, c))
         ranked.sort(key=lambda x: (-x[0], x[1]["preis_netto"]))
         out = [
-            {k: v for k, v in c.items() if k != "empfehlen_wenn"} | {"warum": c["empfehlen_wenn"]}
+            {k: v for k, v in c.items() if k != "empfehlen_wenn"}
+            | {"warum": c["empfehlen_wenn"], "aktion": None}
             for _, c in ranked
         ]
         fits = [c for c in out if budget is None or c["preis_netto"] <= budget]
@@ -223,8 +224,10 @@ class FakeToolsClient:
         ids = args.get("kanal_ids")
         if ids:
             by_id = {c["kanal_id"]: c for c in TEST_CHANNELS}
-            if len(ids) > 3 or len(set(ids)) != len(ids) or any(i not in by_id for i in ids):
-                raise ToolRejected("kanal_not_found", "Kanal unbekannt oder ungültige Auswahl")
+            if len(ids) > 3 or len(set(ids)) != len(ids):
+                raise ToolRejected("kanal_ids_invalid", "Ein bis drei verschiedene Kanäle")
+            if any(i not in by_id for i in ids):
+                raise ToolRejected("kanal_not_found", "Kanal unbekannt")
             list_price, max_d = sum(by_id[i]["preis_netto"] for i in ids), TEST_KANAL_MAX_RABATT
         else:
             pkg = next(

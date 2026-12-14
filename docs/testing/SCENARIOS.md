@@ -67,7 +67,7 @@ Gilt erst mit dem Prompt aus #190. Im Web-Test antwortet `kanaele_empfehlen` mit
 | K06 | Portal, das nicht im Katalog ist | Simulation `k06-portal-nicht-im-katalog`; Textmodus `test_unknown_portal_is_not_invented` |
 | K07 | Rabattwunsch über dem Maximum | Simulation `k07-rabatt-zu-hoch`; Ablehnung im Tool: `test_n8n_workflows.py`, `test_web_test.py` |
 | K08 | Angebot für den zugestimmten Kanal | Textmodus `test_offer_uses_kanal_ids_of_agreed_channel` |
-| K09 | Mailbox | nein: Anrufbeantworter-Erkennung ist noch nicht gebaut (#73) |
+| K09 | Mailbox | nein: Die Anrufbeantworter-Erkennung (AMD in `main.py`) läuft nur bei einem SIP-Anruf; im Web-Test gibt es sie nicht. Prüfbar erst im Telefontest ([`sip.md`](../runbooks/sip.md) in PR #198, Test 3) |
 | K10 | Wunsch nach einem Menschen | nein: Übergabe ist noch nicht gebaut (#73) |
 
 DNC-Wunsch ist V11 (`kein-interesse` in `webtest.yaml`).

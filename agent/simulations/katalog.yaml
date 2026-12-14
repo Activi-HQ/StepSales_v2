@@ -1,10 +1,11 @@
 # Katalog-Szenarien (#136 Schritt 6): Agentin empfiehlt Kanäle statt Pakete.
 # Läuft gegen ein Deployment im Web-Test-Modus: simulierte Tools, fiktiver Katalog (web_test.TEST_CHANNELS).
 # Setzt den Prompt aus #190 voraus. Kostenpflichtig; nur nach Freigabe ausführen:
-#   lk agent simulate text  --agent-name stepsales-gptlive --scenarios simulations/katalog.yaml -y
 #   lk agent simulate audio --agent-name stepsales-gptlive --scenarios simulations/katalog.yaml -y
-# DNC-Wunsch steht schon in webtest.yaml (kein-interesse). Mailbox und Wunsch nach Menschen fehlen,
-# weil Anrufbeantworter-Erkennung und Übergabe noch nicht gebaut sind (#73); siehe docs/testing/SCENARIOS.md.
+# GPT-Live hat keinen Textmodus (#314); `simulate text` gilt für diesen Agent nicht.
+# DNC-Wunsch steht schon in webtest.yaml (kein-interesse). Mailbox fehlt, weil die Anrufbeantworter-Erkennung
+# (AMD) nur bei einem SIP-Anruf läuft, nicht im Web-Test. Wunsch nach einem Menschen fehlt, weil die Übergabe
+# noch nicht gebaut ist (#73); siehe docs/testing/SCENARIOS.md.
 id: stepsales-katalog
 name: StepSales Katalog (Kanäle statt Pakete)
 scenarios:

@@ -142,6 +142,8 @@ async def test_fake_catalog_ranks_budget_and_region() -> None:
     assert bau["test_data"] is True
     names = [k["name"] for k in bau["kanaele"]]
     assert len(names) == 3 and names[0].startswith("TEST-Fachportal Bau")
+    # Vertrag (#213): jedes Ergebnis trägt `aktion`; der fiktive Katalog kennt keine Aktion.
+    assert all(k["aktion"] is None for k in bau["kanaele"])
     assert any("Regionalportal" in n for n in names)
     other = await client.call("kanaele_empfehlen", {"branche": "Bauleiter", "region": "Köln"})
     assert not any("Regionalportal" in k["name"] for k in other["kanaele"])
@@ -171,3 +173,6 @@ async def test_fake_offer_from_channels() -> None:
     with pytest.raises(ToolRejected) as unknown:
         await client.call("create_offer", {"kanal_ids": ["recNOPE"]})
     assert unknown.value.code == "kanal_not_found"
+    with pytest.raises(ToolRejected) as twice:
+        await client.call("create_offer", {"kanal_ids": ["recTESTKANAL0002"] * 2})
+    assert twice.value.code == "kanal_ids_invalid"
