@@ -81,7 +81,7 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 
 ### 1.5 Hinweise je Kampagne im Tagesbericht (#223)
 
-**Nur Quelltext, noch nicht in n8n** (README, „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“). Nach der Übernahme zeigt der Tagesbericht (Mo bis Fr, 07:30 Uhr) je laufender Kampagne Zustand, wählbare Leads und die Zahlen des Vortags. Für Kampagnen, die für echte Leads laufen, gibt es sechs Hinweise (der sechste seit #224):
+**In n8n seit 2026-12-14** (README, „Übernahme Tagesbericht“; erster Lauf am 2026-12-15). Seitdem zeigt der Tagesbericht (Mo bis Fr, 07:30 Uhr) je laufender Kampagne Zustand, wählbare Leads und die Zahlen des Vortags. Für Kampagnen, die für echte Leads laufen, gibt es sechs Hinweise (der sechste seit #224):
 
 | Hinweis | Bedeutung | Was tun |
 | --- | --- | --- |
@@ -324,7 +324,7 @@ Der Quelltext und die Doku auf `main` beantworten diese Punkte nicht. Hier ist n
 7. **Aktionen gelten im Angebot auch bei pausierter Kampagne.** Gewollt?
 8. **Ein laufender Dispatcher-Lauf liest den Status der Kampagne nicht noch einmal,** nur `dial_enabled`. Reicht das?
 9. **Freigabe eines Leitfadens:** Reichen die Felder `Freigegeben am` und `Freigegeben von`, oder braucht der Wechsel auf `Aktiv` das Wort „bestätige“? `CHANGE-RULES.md` Regel 6 spricht nur vom Deploy.
-10. **Keine Meldung bei ungültigem Leitfaden:** Er wird still übergangen (README, „Kampagnen im Dispatcher“). Soll es eine Meldung geben? Stand #223 (Quelltext, noch nicht in n8n): Der Tagesbericht meldet „Leitfaden fehlt“, sobald eine laufende Kampagne oder ein Teil ihrer wählbaren Leads keinen gültigen Leitfaden hat (Abschnitt 1.5). Ungültige Angaben der Kampagne selbst meldet er als „Kampagne ungültig“. Offen bleibt, ob einmal je Werktag reicht.
+10. **Keine Meldung bei ungültigem Leitfaden:** Er wird still übergangen (README, „Kampagnen im Dispatcher“). Soll es eine Meldung geben? Stand #223 (in n8n seit 2026-12-14): Der Tagesbericht meldet „Leitfaden fehlt“, sobald eine laufende Kampagne oder ein Teil ihrer wählbaren Leads keinen gültigen Leitfaden hat (Abschnitt 1.5). Ungültige Angaben der Kampagne selbst meldet er als „Kampagne ungültig“. Offen bleibt, ob einmal je Werktag reicht.
 11. **Der Abruf prüft den Status der Kampagne nicht.** Soll eine Lead-Regel einer Kampagne im Status `Entwurf`, `Pausiert` oder `Beendet` weiter abgerufen werden?
 12. **Wer setzt `Beendet`, wenn `Ende` vorbei ist?** Kein Workflow schreibt in `Kampagnen`.
 13. **Kampagnen-Import (#245): Wer darf ihn auslösen, und wo liegt die Aufnahme-Datei?** Der Quelltext prüft nur das Secret des Webhooks und hält fest, wen der Aufrufer als Auslöser nennt. Die Datei legt er nirgends ab; im Protokoll stehen Name und Fingerabdruck.

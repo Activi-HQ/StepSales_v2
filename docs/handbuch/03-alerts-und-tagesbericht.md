@@ -45,7 +45,7 @@ Dashboard: https://vc.activi.io
 | 🟠 **Kampagne ungültig** ⏳ | Pflichtangabe der Kampagne fehlt oder ist ungültig; die Meldung nennt welche | Angabe korrigieren ([01](01-kampagnen.md), Schritt 2) |
 | andere 🔴 / 🟠 | Fehler aus einem Workflow | Meldung lesen, in Voice Control nachsehen, im Zweifel [Not-Stopp](#not-stopp) und Issue |
 
-⏳ = kommt erst mit dem Tagesbericht je Kampagne (#223, nur Quelltext).
+⏳ = kommt mit dem Tagesbericht je Kampagne (#223, in n8n seit 2026-12-14, erster Bericht am 2026-12-15).
 
 ### Eintrag erledigen
 
@@ -83,7 +83,7 @@ Die Zahlen sind Beispiele. „(+N Test)“ heißt: so viele Testdaten zusätzlic
 
 ### Teil „Kampagnen“ und „Hinweise“ ⏳
 
-**Nur Quelltext, noch nicht in n8n** (#223). Nach der Übernahme kommt unter dem Bericht je laufender Kampagne eine Zeile mit Zustand, wählbaren Leads und Zahlen, dazu Hinweise:
+**In n8n seit 2026-12-14** (#223, erster Bericht am 2026-12-15). Unter dem Bericht kommt je laufender Kampagne eine Zeile mit Zustand, wählbaren Leads und Zahlen, dazu Hinweise:
 
 | Hinweis | Was tun |
 | --- | --- |

@@ -2,7 +2,7 @@
 
 - **Stand:** 2026-12-14, Issue #224. Gelesen gegen `main` bei `c9deebe`.
 - **Ziel:** Ein Leitfaden geht erst an echte Kunden, wenn er getestet ist.
-- **Geprüft ist nur der Quelltext.** Der Kampagnen-Stand ist nicht nach n8n übernommen (#281). In n8n wirkt `Kampagnen.Status` bis dahin nicht, und der Hinweis aus Abschnitt 5 läuft dort nicht ([`n8n/workflows/README.md`](../../n8n/workflows/README.md)).
+- **Geprüft ist nur der Quelltext.** Von den Workflows ist nur der „Tagesbericht“ nach n8n übernommen (2026-12-14); Dispatcher, Inbound und Lead-Zuordnung sind es nicht (#281). In n8n wirkt `Kampagnen.Status` bis dahin nicht auf das Wählen. Der Hinweis aus Abschnitt 5 läuft dort seit dem 2026-12-14 und rechnet schon nach den Regeln des Quelltexts ([`n8n/workflows/README.md`](../../n8n/workflows/README.md)).
 - **Abgrenzung:** Wer einen Schritt auslösen darf und woran man die Wirkung erkennt, steht in [`docs/runbooks/kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md). Die Regeln für jede Änderung am Prompt stehen in [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md). Diese Datei sagt, was in welchem Status gilt und was vor dem Wechsel auf „Aktiv“ erledigt sein muss.
 
 ## 1. Was ein Status bewirkt
