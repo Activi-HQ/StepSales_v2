@@ -225,7 +225,8 @@ def test_content_fingerprint_ignores_only_the_version() -> None:
     ).encode()
     assert builder.content_sha256(described) != base  # Hinweis Graphify, PR #414
     changed = dict(files)
-    changed["skills/stepsales-voice-kb/SKILL.md"] += b"\n"
+    some_skill = next(n for n in files if re.fullmatch(r"skills/[^/]+/SKILL\.md", n))
+    changed[some_skill] += b"\n"
     assert builder.content_sha256(changed) != base
 
 
@@ -252,3 +253,29 @@ def test_rebuild_refuses_lower_version(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="kleiner"):
         builder.write_tree(tmp_path / "tree", stand)
     assert builder.version_key("0.10.0") > builder.version_key("0.9.1")
+
+
+def test_failed_rebuild_keeps_previous_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bricht das Schreiben ab, bleibt der alte Plugin-Ordner ganz (Hinweis Graphify, PR #414)."""
+    builder = load_builder()
+    stand = tmp_path / "stand.json"
+    target = tmp_path / "tree"
+    builder.write_tree(target, stand)
+    before = tree_files(target)
+    calls = {"n": 0}
+    original = Path.write_bytes
+
+    def failing_write(self: Path, data: bytes) -> int:
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise OSError("Platte voll")
+        return original(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", failing_write)
+    with pytest.raises(OSError):
+        builder.write_tree(target, stand)
+    monkeypatch.undo()
+    assert tree_files(target) == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["stand.json", "tree"]

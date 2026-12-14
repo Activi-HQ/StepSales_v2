@@ -111,12 +111,26 @@ def write_tree(target: Path = TREE, stand_path: Path = STAND) -> Path:
                 f"Plugin geändert, Version {version} nicht höher als {old['version']}: zuerst die "
                 f"Version in {SRC / 'plugin.json'} erhöhen (#413)."
             )
+    # Erst vollständig daneben schreiben, dann tauschen: Bricht das Schreiben ab, bleibt der
+    # bisherige Ordner unverändert (Hinweis Graphify, PR #414).
+    staging = target.with_name(f".{target.name}.neu")
+    if staging.exists():
+        shutil.rmtree(staging)
+    try:
+        for name, data in files.items():
+            path = staging / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    old_tree = target.with_name(f".{target.name}.alt")
+    if old_tree.exists():
+        shutil.rmtree(old_tree)
     if target.exists():
-        shutil.rmtree(target)
-    for name, data in files.items():
-        path = target / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        target.rename(old_tree)
+    staging.rename(target)
+    shutil.rmtree(old_tree, ignore_errors=True)
     stand = {"version": version, "content_sha256": digest}
     stand_path.write_text(json.dumps(stand, indent=2) + "\n", encoding="utf-8")
     return target
