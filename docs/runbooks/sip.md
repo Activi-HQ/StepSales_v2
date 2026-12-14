@@ -1,21 +1,21 @@
 # Runbook: SIP-Trunk LiveKit ↔ FusionPBX ↔ sipgate (#18)
 
-Vorbereitet am 2026-12-08 (Entwurf). **Reihenfolge laut Denis: letztes Ticket vor dem Pilot (#21).** Die Einrichtung bei sipgate, FusionPBX und LiveKit beginnt erst, wenn Denis sie freigibt. Keine Zugangsdaten im Repo und nicht im Chat: Benutzer und Passwort gibt Denis selbst im Terminal ein.
+Vorbereitet am 2026-12-08 (Entwurf), Stand nachgezogen am 2026-12-14. **Freigabe von Denis (Chat, 2026-12-10, 13:33 Uhr, #18):** Adel darf mit der Einrichtung bei sipgate, FusionPBX und LiveKit beginnen; das Ticket liegt bei Adel, der seit dem 2026-12-10 Zugang zu sipgate und FusionPBX hat. Die frühere Reihenfolge („letztes Ticket vor dem Pilot“, 2026-12-05) ist damit überholt. **Nicht Teil dieser Freigabe**, jeweils eigenes „bestätige“ (`AGENTS.md` §4): Deployments auf Telefonie umstellen (Abschnitt 3), Dispatcher veröffentlichen, `dial_enabled = true`, Anrufe an externe Nummern. Keine Zugangsdaten im Repo und nicht im Chat: Benutzer und Passwort gibt die Person, die den Zugang hat, selbst im Terminal ein.
 
-Vorlagen: [`telephony/livekit/`](../../telephony/livekit/). Feldnamen nach LiveKit-Doku (Telephony: inbound trunk, outbound trunk, dispatch rule; gelesen 2026-12-08). Vor dem Anlegen mit `lk sip … create --help` gegen die installierte `lk`-Version prüfen.
+Vorlagen: [`telephony/livekit/`](../../telephony/livekit/). Feldnamen nach LiveKit-Doku (Telephony: inbound trunk, outbound trunk, dispatch rule; gelesen 2026-12-08; Vorlagen und Befehle am 2026-12-14 erneut gegen die CLI-Referenz `docs.livekit.io/reference/developer-tools/livekit-cli/telephony` gelesen: Dateiaufbau, `--auth-user`, `--auth-pass` und die `delete`-Befehle stimmen). Vor dem Anlegen mit `lk sip … create --help` gegen die installierte `lk`-Version prüfen.
 
-## 0. Voraussetzungen (Denis)
+## 0. Voraussetzungen (Adel; bis 2026-12-10 bei Denis)
 
 | Was | Wo | Ergebnis |
 | --- | --- | --- |
 | Berliner Nummer als Absendernummer (CLI) freigeschaltet | sipgate | Nummer in E.164 (`Config.anzeigenummer`) |
 | Gateway zu sipgate, Status `REGED` | FusionPBX | – |
-| Zugang für LiveKit: Benutzer + Passwort (Digest) **oder** ACL für LiveKit-IPs | FusionPBX | Benutzername (Passwort bleibt bei Denis) |
+| Zugang für LiveKit: Benutzer + Passwort (Digest) **oder** ACL für LiveKit-IPs | FusionPBX | Benutzername (Passwort bleibt bei der Person mit Zugang) |
 | Outbound-Route LiveKit → sipgate, Caller-ID = Berliner Nummer | FusionPBX | – |
 | Inbound-Route Berliner Nummer → SIP-URI von LiveKit (aus Projekteinstellungen) | FusionPBX | – |
 | SIP 5060/5061 und RTP-Ports von außen offen | FusionPBX/Firewall | – |
 | Öffentliche IP von FusionPBX | FusionPBX | für `allowed_addresses` |
-| Interne Testnummern (E.164) | Denis | für Trunk und `STEPSALES_INBOUND_TEST_NUMBERS` |
+| Interne Testnummern (E.164) | Denis oder Adel | für Trunk und `STEPSALES_INBOUND_TEST_NUMBERS` |
 
 ## 1. Outbound-Trunk (LiveKit)
 
@@ -49,9 +49,9 @@ lk sip inbound list; lk sip dispatch list
 
 ## 4. n8n und Airtable (nach „bestätige“)
 
-- Credential „StepSales LiveKit (Dispatcher)“ (JWT HS256, Secret trägt Denis ein), Token-Node im Dispatcher darauf umstellen.
-- `Config.livekit_api_key` (Key-ID desselben Projekts) anlegen.
-- Test-Lead mit interner Nummer, `Testdaten` = an, `Wählbar` = an. `test_mode` bleibt `true`, `dial_enabled` nur für den Test.
+- Erledigt seit 2026-12-07 (#173; in #18 am 2026-12-10 aus n8n und Airtable gelesen): Die Credential heißt „StepSales LiveKit“, der Node „Create LiveKit token“ im Dispatcher nutzt sie, und `Config.livekit_api_key` ist gesetzt. Vor dem Test nur prüfen, dass Key und Secret zum selben LiveKit-Projekt gehören wie die Trunks.
+- Der Test-Lead braucht eine Kampagne: Im Quelltext wählt der Dispatcher einen Lead ohne `Leads.Kampagne` nicht (#212), und der Agent verlangt `campaign` in den Metadaten ([Dispatch-Vertrag](../contracts/dispatch-metadata.md)). Welche Fassung des Dispatchers in n8n läuft, steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md).
+- Test-Lead mit interner Nummer, `Testdaten` = an, `Wählbar` = an (Stand 2026-12-10 laut #18: Der einzige Test-Lead mit Nummer hat `Wählbar` aus). `test_mode` bleibt `true`, `dial_enabled` nur für den Test.
 
 ## 5. Tests
 
