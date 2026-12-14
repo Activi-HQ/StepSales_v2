@@ -220,7 +220,7 @@ Stand 2026-12-14: Der Schalter Hormon-Modul ist im Quelltext, noch nicht deployt
 
 Jede Änderung fragt im Browser nach und nennt die Folge. Im Fehler-Log steht dazu ein Eintrag (Stufe `info`, Workflow „Voice Control (Dashboard)“, schon als erledigt markiert) mit wer, wann, was, alt und neu. Gleicher Wert: nichts wird geschrieben (Ausschalten wird immer geschrieben). Doppelter oder fehlender Config-Schlüssel: nichts wird geschrieben.
 
-**Reihenfolge seit #364 (Vorschlag, Entscheidung von Denis offen):** Der Worker schreibt zuerst den Eintrag ins Fehler-Log und danach den Wert. Eine Rücknahme gibt es nicht mehr. Das gilt für Leitungen, Kampagne, Scraping und Hormon-Modul; das Ausschalten des Wählbetriebs bleibt, wie es war.
+**Reihenfolge seit #364 (Lösung 4, Entscheidung Denis 2026-12-14, 14:27 Uhr; ADR-0029, Entscheidung 8):** Der Worker schreibt zuerst den Eintrag ins Fehler-Log und danach den Wert. Eine Rücknahme gibt es nicht mehr. Das gilt für Leitungen, Kampagne, Scraping und Hormon-Modul; das Ausschalten des Wählbetriebs bleibt, wie es war.
 
 | Fall | Was in Airtable steht | Antwort |
 | --- | --- | --- |
