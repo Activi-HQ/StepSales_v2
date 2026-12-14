@@ -121,8 +121,8 @@ Web-Test und SIP-Trunk schließen sich im Code aus (`load_settings` und `_run_ca
 | Tag `freigabe` | Bedeutung | Darf laufen |
 | --- | --- | --- |
 | `bestand` | stand schon vor #314 in der Datei (V11, V12 teilweise) | ja, nach „bestätige“ |
-| `entwurf` | Entwurf aus #314 (B02, B03, B04, B06, V05, V07, V08, V12, V13, Manipulationsversuch) | **nein**, erst wenn Denis den Text freigegeben hat |
-| `freigegeben` | von Denis freigegeben (Datum und Fundstelle im PR) | ja, nach „bestätige“ |
+| `entwurf` | Entwurf, den Denis noch freigeben muss (derzeit keiner) | **nein**, erst wenn Denis den Text freigegeben hat |
+| `freigegeben` | von Denis freigegeben (Datum und Fundstelle im PR). Derzeit die zehn Szenarien aus #314 (B02, B03, B04, B06, V05, V07, V08, V12, V13, Manipulationsversuch), freigegeben am 2026-12-14 | ja, nach „bestätige“ |
 
 Jedes Szenario trägt außerdem `phase` und `szenario` (Nummer aus [`SCENARIOS.md`](../testing/SCENARIOS.md)). `agent/tests/test_simulations_file.py` prüft die Datei bei jedem Commit nach den Regeln der CLI (Datei-`id`, eindeutige Szenario-IDs, Felder, Grenze je Lauf) und auf fiktive Daten. Ob LiveKit Cloud die IDs zusätzlich prüft, steht nicht im Quelltext der CLI; die IDs `interessiert-angebot` und `kein-interesse` haben dieselbe Form wie die neuen.
 
