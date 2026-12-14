@@ -1452,12 +1452,12 @@ Die Regel in einem Satz: Eine Anzeige zählt als solche, wenn eines der Wörter 
 
 Nach einem Wort für eine Person („Azubi“, „Auszubildende“, „Praktikant“, „Dualer Student“, „Werkstudent“, „Trainee“) und nach „Ausbildung“, „Berufsausbildung“, „Praktikum“, „Praktikumsplatz“ (seit der Prüfung von Graphify zu PR #323: „Praktikum Betreuer“, „Ausbildung Leiter“) hebt ein direkt folgendes Wort für eine Rolle, die solche Leute betreut, den Treffer auf: Betreuer, Coach, Recruiter, Koordinator, Mentor, Beauftragte, Verantwortliche, Ausbilder, Leiter, Manager (auch die weibliche Form). Ein Tätigkeitsfeld hebt ihn nicht auf: „Werkstudent Recruiting“, „Trainee Management“. Ein Titel, der mit „Ausbildung zum …“ beginnt, bleibt eine Azubi-Anzeige, auch wenn später „Ausbilderschein“ oder „Ausbildungsbeauftragter“ steht.
 
-Im Zweifel trifft die Regel nicht. Bekannte Grenzen: Steht vor dem Wort eine Berufsbezeichnung ohne Trenner („Kaufmann Ausbildung 2027“, „Junior Trainee Vertrieb“), wird die Anzeige nicht erkannt. „Werkstudent Betreuer“ und „Trainee Manager“ gelten als Personal, auch wenn ein Werkstudent oder Trainee für diesen Bereich gesucht sein könnte. Getroffen wird: ein Titelteil, der mit dem Wort beginnt und eine Anforderung ohne eines der Wörter oben meint („Ausbildung und Berufserfahrung als Elektriker“); eine Berufsbezeichnung auf -e, -er, -es, -en direkt vor „Ausbildung zum/zur/als“ („Sachbearbeiter Ausbildung als Kaufmann“); „für <Adjektiv> Ausbildung zum …“, wenn das Personal davor nicht an einem der Wörter für Lehr- und Betreuungspersonal zu erkennen ist („Mitarbeiter für technische Ausbildung zum Mechatroniker“).
+Im Zweifel trifft die Regel nicht. Bekannte Grenzen: Steht das Angebot im selben Titelteil wie ein Wort für eine Anforderung, ohne Trenner dazwischen („Ausbildung zum Koch Erfahrung erwünscht“), zählt der Teil nicht, und die Anzeige gilt als gewöhnliche Stelle (#357, Punkt 2; dieselbe Form wie das gewollte „Ausbildung zur Pflegefachkraft erwünscht“, eine Änderung braucht eine Entscheidung von Denis). Steht vor dem Wort eine Berufsbezeichnung ohne Trenner („Kaufmann Ausbildung 2027“, „Junior Trainee Vertrieb“), wird die Anzeige nicht erkannt. „Werkstudent Betreuer“ und „Trainee Manager“ gelten als Personal, auch wenn ein Werkstudent oder Trainee für diesen Bereich gesucht sein könnte. Getroffen wird: ein Titelteil, der mit dem Wort beginnt und eine Anforderung ohne eines der Wörter oben meint („Ausbildung und Berufserfahrung als Elektriker“); eine Berufsbezeichnung auf -e, -er, -es, -en direkt vor „Ausbildung zum/zur/als“ („Sachbearbeiter Ausbildung als Kaufmann“); „für <Adjektiv> Ausbildung zum …“, wenn das Personal davor nicht an einem der Wörter für Lehr- und Betreuungspersonal zu erkennen ist („Mitarbeiter für technische Ausbildung zum Mechatroniker“).
 
 Wirkung:
 
 - `evaluateEligibility` zählt solche Anzeigen nicht mit. Hat eine Firma nur solche Anzeigen, ist das Ergebnis `blocked` mit dem Grund `only_training_ads` und je gefundener Gruppe `training_ad_<gruppe>` (zum Beispiel `training_ad_trainee`). Hat sie daneben eine gewöhnliche Stelle, entscheidet diese Stelle.
-- Das gilt auch, wenn mehrere vorhandene Leads zum Firmen-Schlüssel oder zur Telefonnummer passen (`multiple_existing_leads`): Eine Firma mit nur solchen Anzeigen bleibt `blocked`, es entsteht kein neuer Lead.
+- Das gilt auch, wenn mehrere vorhandene Leads zum Firmen-Schlüssel oder zur Telefonnummer passen (`multiple_existing_leads`): Eine Firma mit nur solchen Anzeigen bleibt `blocked`, es entsteht kein neuer Lead. Seit #357 gilt das für jede Sperre (Abschnitt „Sperre bleibt bei mehreren passenden Leads“).
 - `buildLeadRows` baut einen **neuen** Lead nur aus den gewöhnlichen Stellen: `Anzeigen-Titel`, `Anzeige`, `Offene Rollen`, `Anzahl Rollen`, `Quelle Portal`, Ansprechpartner, Telefon, Signale, Score, Strategie und die Wahl der Kampagne. Die Telefonnummer aus dem Feld `Firmen.Telefone` bleibt der Rückfall, auch wenn sie aus einer solchen Anzeige stammt.
 - Der Abgleich mit vorhandenen Leads über die Telefonnummer nutzt weiter alle Anzeigen der Firma. Sonst würde ein Lead, der bisher gefunden wurde, nicht mehr gefunden und ein zweiter angelegt.
 - Für die Grenze „zu viele Anzeigen“, die Ausschlüsse aus den Titeln und die Mitarbeiterzahl aus dem Text zählen weiter alle Anzeigen der Firma: Diese Werte beschreiben die Firma.
@@ -1474,6 +1474,24 @@ Folgen nach der Übernahme in „Leads aus Firmen“:
 - Die drei anderen Workflows betten `lead-core` nur ein; ihr Verhalten ändert sich nicht.
 
 Nicht gemessen: wie viele Anzeigen und Firmen im Bestand das trifft. Der einzige Anhaltspunkt im Repo: Im Grundbestand vom 2026-12-10 hat TheirStack 41 von 260 Anzeigen in `employment_statuses` als Ausbildung markiert (Abschnitt „Grundbestand geladen“); dieses Feld liest die neue Regel nicht.
+
+## Quelltext weiter als n8n: Sperre bleibt bei mehreren passenden Leads (2026-12-14, #357)
+
+**Nur Quelltext. In n8n und Airtable ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-14.2`, die Eligibility-Regeln unverändert auf `2026-12-11.1`. Die Übernahme nach n8n braucht ein eigenes „bestätige“.
+
+Fehler (Graphify an PR #323, schon vor #320 auf `main`): Passte eine Firma ohne eigenen Lead über `Firmen-Schlüssel` oder Telefon zu zwei oder mehr vorhandenen Leads, setzte `buildLeadRows` das Ergebnis auf `needs_review` mit dem einzigen Grund `multiple_existing_leads`. Das überschrieb auch eine Sperre aus `evaluateEligibility` (`dnc` an der Firma, Ausschluss, zu viele Anzeigen, zu alte Daten, kein Telefon …). Übersprungen wird nur `blocked`, also entstand ein neuer Lead in der Prüfung, und der Sperrgrund stand nirgends mehr.
+
+Neu: `multiple_existing_leads` gilt nur, wenn die Firma nicht schon gesperrt ist (`elig.status !== 'blocked'`). Eine gesperrte Firma bleibt `blocked` mit ihren Gründen und steht in der Ausgabe unter „übersprungen“; es entsteht kein Lead. Die Ausnahme für `only_training_ads` aus #320 ist darin enthalten. Für eine nicht gesperrte Firma bleibt es bei einem neuen Lead mit `needs_review`; `multiple_existing_leads` steht als erster Grund, und Gründe, die schon vorher in die Prüfung führten (zum Beispiel `company_match_needs_review`), bleiben dahinter stehen (Graphify an PR #378; vorher wurden sie überschrieben).
+
+Nicht Teil der Änderung: `DNC` an einem der passenden Leads. Bei mehreren Treffern wird keiner davon als Lead der Firma gelesen (deshalb die Prüfung); gesperrt wird hier nur, was an der Firma oder ihren Anzeigen hängt.
+
+Folgen nach der Übernahme in „Leads aus Firmen“: Für solche Firmen entsteht kein Prüf-Lead mehr. Bereits angelegte Leads bleiben, wie sie sind (für einen vorhandenen Lead greift die Zeile nicht). `Leads.Regel-Version` nennt `lead-core 2026-12-14.2`. Die anderen Workflows betten `lead-core` nur ein.
+
+Nicht gemessen: ob es im Bestand solche Fälle gibt. Tests: `agent/tests/test_lead_core.py` (`test_dnc_company_stays_blocked_with_ambiguous_key_match`, `…_phone_match`, `test_excluded_company_stays_blocked_with_ambiguous_match`, `test_ambiguous_match_keeps_the_other_review_reasons`).
+
+Punkt 2 aus #357 (Anforderung im selben Titelteil) ist nicht geändert; der Stand ist als Test festgehalten (`test_training_ad_with_requirement_in_same_title_part_is_a_known_limit`) und oben unter „Bekannte Grenzen“ beschrieben.
+
+Rückfall: Quelltext von `main` vor #357 nach n8n übernehmen.
 
 ## Quelltext weiter als n8n: Entscheidung der Prüfung (2026-12-10, #288)
 
