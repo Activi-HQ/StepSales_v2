@@ -7,7 +7,7 @@ export type Scope = 'all' | 'real' | 'test';
 export type Lang = 'de' | 'en' | 'bs';
 
 /** Gründe als Codes; die Oberfläche übersetzt sie (public/i18n.js, Schlüssel reason.* und testonly.*). */
-export type ReasonCode = 'dial_enabled_missing' | 'kill_switch' | 'livekit_key' | 'no_call_day' | 'blocked_day' | 'outside_hours' | 'ready';
+export type ReasonCode = 'dial_enabled_missing' | 'kill_switch' | 'livekit_key' | 'livekit_url' | 'no_call_day' | 'blocked_day' | 'outside_hours' | 'ready';
 export type TestOnlyReason = 'test_mode' | 'placeholder_package' | 'no_caller_id';
 
 export interface Lead {

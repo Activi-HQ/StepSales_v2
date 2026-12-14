@@ -1,12 +1,13 @@
 {
   "status": "Startwerte und Sucheinstellungen für den Abruf bei TheirStack (#254, ADR-0030 Entscheidung 11)",
-  "stand": "2026-12-10",
+  "stand": "2026-12-14",
   "hinweis": "Die Regeln stehen in Airtable (Lead-Regeln mit Lieferant = theirstack) und werden dort geändert. Diese Datei hält fest, womit sie am 2026-12-10 um 13:14 Uhr angelegt wurden, und trägt die Einstellungen der Suche, für die es in Airtable kein Feld gibt. Die festen Grenzen stehen in src/lib/theirstack-core.js.",
   "suche": {
     "land": "DE",
     "nur_offene": true,
     "nur_direkte_arbeitgeber": true,
-    "telefon_im_text": true
+    "telefon_im_text": true,
+    "ohne_ausbildung_praktikum": true
   },
   "umlegen_an_kampagnen": ["K2_REPOSTING"],
   "startwerte": {

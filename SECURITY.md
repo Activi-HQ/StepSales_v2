@@ -7,7 +7,7 @@
 
 ## Sicherheitsrelevante Regeln
 
-- Zahlungsstatus nur per signaturgeprüftem Stripe-Webhook ([ADR-0006](docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)).
+- Zahlungsstatus nur per Stripe-Webhook ([ADR-0006](docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)). Der ADR verlangt eine Signaturprüfung; gebaut ist bisher die Abfrage des Events bei Stripe (Tabelle „Webhooks und Formular“). Ob die Signaturprüfung vor dem Live-Modus nachgerüstet wird, entscheidet der Owner (#232, Befund M1).
 - n8n-Tool-Webhook nur mit Secret-Header ([ADR-0005](docs/adr/0005-agent-tools-ueber-einen-n8n-webhook.md)).
 - Agent-Eingaben aus dem Gespräch sind unvertrauenswürdig (Prompt-Injection): n8n validiert jede Eingabe.
 - Kill-Switch `Config.dial_enabled`; Fehler stoppen das Wählen (fail-closed).
@@ -121,6 +121,31 @@ Die Liste „Was nicht geprüft wurde“ bleibt für tatsächliche Token-Rechte 
 
 #232 bleibt offen: PR #295 hat Dokumentation und Webhook-Tests geliefert; diese Nachprüfung schließt weder H1 noch sämtliche Zugriffslisten oder die Zuordnung aller Befunde zu Folgetickets ab.
 
+### Stand der Befunde am 2026-12-14 (Teil von #232)
+
+Gegen `main` `c9deebe` am Quelltext nachgelesen (Claude, 2026-12-14). Nichts in n8n, Airtable, LiveKit, Cloudflare oder Stripe gelesen oder geändert; der Live-Stand ist der aus den beiden Abschnitten oben. Die Tabelle mit den Schritten je Konto steht im Kommentar vom 2026-12-14 zu [#232](https://github.com/dsactivi-2/StepSales_v2/issues/232).
+
+| Befund | Stand | Wo abzustellen | Wer |
+| --- | --- | --- | --- |
+| H1 Cloudflare-Konto: Mitglieder, Rollen, Zwei-Faktor | offen, zuletzt am 2026-12-11 live bestätigt | Cloudflare | Denis |
+| M1 Stripe-Webhook ohne Signaturprüfung | offen. Der Satz in „Sicherheitsrelevante Regeln“ beschreibt jetzt, was gebaut ist; ADR-0006 und ADR-0018 nennen weiter die Signaturprüfung | Entscheidung, danach Repo (`zahlung.ts`) und Stripe | Denis entscheidet, Adel baut |
+| M2 Stripe-Schlüssel für live, Namen je Modus | teilweise: Der Quelltext nennt seit #335 „StepSales Stripe Test“ wie n8n. Offen: eingeschränkter Schlüssel und Credential für live | Stripe, n8n | Denis, Adel |
+| M3 Rotation nach dem Aufbau | Runbook [Zugänge tauschen](docs/runbooks/rotation.md) vorhanden, noch nicht ausgeführt. Rotation weiterhin offen | Repo (Runbook), danach alle Konten | Claude schreibt, Denis und Adel führen aus |
+| M4 n8n: Credential-Namen, fremde Credentials im selben Projekt | teilweise: LiveKit und Stripe heißen im Quelltext wie in n8n (#335). Offen: „StepSales Apify“ im Quelltext des archivierten Workflows „Lead-Stichprobe“, „StepSales Google Calendar“ fehlt in n8n, eigenes Projekt, feste Prüfung der Zuordnung nach jeder Übernahme | n8n | Adel, Denis |
+| M5 Rechte der Claude-Verbindungen | offen | n8n, Airtable, Cloudflare, GitHub | Denis |
+| M6 Apify: kontoweiter Token | offen | Apify, n8n, Cloudflare | Denis, Adel |
+| N1 Kennung des LiveKit-Schlüssels in der README | erledigt: durch einen Verweis ersetzt. Die Historie behält den Wert; er ist kein Geheimnis | Repo | Claude |
+| N2 `AGENTS.md` §7 nennt Cloudflare-Worker-Secrets nicht | offen, der Satz braucht die Freigabe des Owners | Repo (`AGENTS.md`) | Denis |
+| N3 Dispatcher: Zieladresse ungeprüft aus `Config` | erledigt im Quelltext: „Gate“ lässt nur `https://<projekt>.livekit.cloud` zu und bricht sonst ab; das Dashboard zeigt den Fall als Konfigurationsfehler. In n8n erst nach der nächsten Übernahme des Dispatchers | Repo, danach n8n | Claude, Übernahme Adel |
+| N4 LiveKit: ein Secret für Dispatch und Webhook-Signatur | offen | LiveKit, n8n | Adel |
+| N5 `setup-uv` in `security.yml` nur mit Tag | erledigt: auf den Commit aus `ci.yml` festgelegt; `agent/tests/test_ci_action_pins.py` prüft alle Workflows | Repo | Claude |
+| N6 Formular-Token: Anfang im Fehler-Log, kurze Tokens | erledigt im Quelltext: „Build form“ verlangt 16 bis 64 Hex-Zeichen wie der Planer; im Fehler-Log steht die ID der Einreichung. In n8n erst nach der nächsten Übernahme von „Nach Zahlung“ | Repo, danach n8n | Claude, Übernahme Adel |
+| N7 Ein Airtable-Token für alles; Workflows ohne Error-Workflow und Timeout | offen. Die Einstellungen stehen nicht im Quelltext, sie werden in n8n gesetzt | n8n, Airtable | Denis, Adel |
+
+Seit der Prüfung kamen drei Eingänge dazu: der Start des TheirStack-Abrufs (#217), der Kampagnen-Import (#245) und der TheirStack-Eingang (#258). Alle drei prüfen, bevor sie etwas lesen oder schreiben, und stehen mit Tests in der Tabelle „Webhooks und Formular“. Der Schalter für das Hormon-Modul (#360) nutzt den vorhandenen Weg `/api/control` des Dashboards (Access, eigener Ursprung, Schreib-Token) und bringt keinen neuen Eingang.
+
+Ein neuer Befund derselben Art wie N3, niedrig, offen (N8): „Nach Zahlung“ setzt die Adresse des Formulars in der Kundenmail aus `Config.angaben_form_url` zusammen und hängt das Token an. Wer in `Config` schreiben darf, kann die Links damit auf eine fremde Adresse lenken. Ob die Adresse fest sein soll, ist nicht entschieden.
+
 ### Tokens und Secrets: Name und Ort
 
 Nur Namen und Orte. „Rechte laut Repo“ ist das, was Quelltext und Runbooks verlangen, nicht das, was der Token wirklich darf.
@@ -135,9 +160,9 @@ Nur Namen und Orte. „Rechte laut Repo“ ist das, was Quelltext und Runbooks v
 | TheirStack-Webhook | Credential „StepSales TheirStack Webhook Secret“ (Typ Crypto) | n8n, **noch nicht angelegt** (#258, nur Quelltext); derselbe Wert als `secret` im Webhook bei TheirStack | Signatur jeder Zustellung prüfen | eigener Wert, mindestens 16 Zeichen; nicht der API-Schlüssel „Theirstack“ |
 | Kampagnen-Import-Webhook | Credential „StepSales Kampagnen-Import Secret“ (Header Auth) | n8n, **noch nicht angelegt** (#245, nur Quelltext) | Aufrufer des Workflows „Kampagnen-Import“; wer das ist, ist nicht entschieden | eigener Wert, nicht der des Tools-Webhooks: Die Agents sollen keine Kampagnen anlegen können |
 | LiveKit (Agents) | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` | LiveKit Cloud (setzt die ersten drei selbst), lokal `.env` | Agent meldet sich an und wählt | LiveKit kennt laut Runbook keine eingeschränkten Schlüssel |
-| LiveKit (n8n) | Credential „StepSales LiveKit (Dispatcher)“, in n8n „StepSales LiveKit“ | n8n | Token für `CreateDispatch` (5 Minuten, ein Raum) und Prüfung der Webhook-Signatur | API-Secret des Projekts |
+| LiveKit (n8n) | Credential „StepSales LiveKit“ (Quelltext und n8n, seit #335) | n8n | Token für `CreateDispatch` (5 Minuten, ein Raum) und Prüfung der Webhook-Signatur | API-Secret des Projekts |
 | LiveKit (Dashboard) | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Cloudflare-Worker-Secret | Räume auflisten (Token 60 Sekunden, nur `roomList`) | eigener Schlüssel `stepsales-dashboard` |
-| Stripe (n8n) | Credential „StepSales Stripe“, in n8n „StepSales Stripe Test“; für live geplant „StepSales Stripe Live“ | n8n | Kunde, Rechnung, Positionen, Finalisieren, Versand, Event abfragen | aus dem Quelltext: Kunden schreiben, Rechnungen schreiben, Events lesen |
+| Stripe (n8n) | Credential „StepSales Stripe Test“ (Quelltext und n8n, seit #335); für live geplant „StepSales Stripe Live“ | n8n | Kunde, Rechnung, Positionen, Finalisieren, Versand, Event abfragen | aus dem Quelltext: Kunden schreiben, Rechnungen schreiben, Events lesen |
 | Stripe (Dashboard) | `STRIPE_API_KEY` | Cloudflare-Worker-Secret | offene und bezahlte Rechnungen zählen | eingeschränkter Schlüssel, nur „Invoices: Read“ |
 | Stripe-Webhook | kein Secret | – | Echtheit über Abfrage des Events bei Stripe | – |
 | Apify (n8n) | Credential „Apify account“ (im Quelltext von „Lead-Stichprobe“: „StepSales Apify“) | n8n | Abruf der Lead-Quellen | nicht festgelegt |
