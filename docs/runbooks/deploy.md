@@ -105,12 +105,89 @@ Web-Test und SIP-Trunk schließen sich im Code aus (`load_settings` und `_run_ca
 - `lk agent status` → `Running`, Name wie erwartet.
 - `lk agent logs` → `registered worker`, kein `error initializing process`.
 - Kampagne (seit #210): Beim Start eines Anrufs loggt der Agent `call campaign` mit `campaign_id`. In Airtable steht am Anruf `Anrufe.Strategie` = `<Kampagnen-ID>/<Einsatz>` und `Anrufe.Prompt-Version` = Version des Leitfadens; beides schreibt der Dispatcher ab #212.
-- Sprach-Simulation (läuft komplett in LiveKit Cloud, kostet Inference; `-k 3` = jedes Szenario dreimal):
-  `lk agent simulate audio --agent-name stepsales-gptlive --scenarios simulations/webtest.yaml -k 3 --concurrency 2 -y`
-  Mit mehr als 2 parallelen Läufen sind auf dieser Instanz Fehler aufgetreten (Agent tritt nicht bei, hört nicht).
+- Sprach-Simulation: kostet, nur nach „bestätige“. Ablauf, Kosten und Grenzen im Abschnitt [„Sprach-Simulation“](#sprach-simulation-314).
 - Selbst sprechen: LiveKit-Dashboard → Agents → Agent Console:
   `https://cloud.livekit.io/projects/d_stepsalesv2-walghbs5/agents/console?agentName=stepsales-gptlive&autoStart=false`
   Im Web-Test eröffnet der Agent, sobald du verbunden bist. Der Lead ist fiktiv („TEST Musterbau GmbH“), die Pakete heißen „TEST-Paket S/M“. Als Kampagne dient der Entwurf von Kampagne 1 aus dem Code, nicht Airtable. Es geht keine Mail raus, nichts wird gespeichert.
+
+## Sprach-Simulation (#314)
+
+`lk agent simulate` spielt die Szenarien aus [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml) gegen ein laufendes Web-Test-Deployment: Ein simulierter Anrufer spricht mit dem Agent, ein Bewerter prüft danach die `agent_expectations`. Die Simulation prüft Verhalten, nicht den Klang. Der Testlauf mit Tester und Coach ([ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md)) bleibt.
+
+**Quellen.** Befehl, Schalter und Dateiformat stammen aus dem Quelltext der LiveKit-CLI 3.0.0 (`cmd/lk/simulate.go` im öffentlichen Repo `livekit/livekit-cli`, Zweig `main`, gelesen 2026-12-10). Die Doku-Seiten `docs.livekit.io/testing/simulations/` und `livekit.com/pricing` waren in der Sitzung, die diesen Abschnitt geschrieben hat, gesperrt (Netzwerk) und sind dort **nicht** gelesen. Der Preis unten stammt aus #314 (dort gelesen am 2026-12-10). Vor dem ersten Lauf beides auf der Doku-Seite gegenlesen und `lk agent simulate --help` der installierten CLI lesen.
+
+### Szenarien
+
+| Tag `freigabe` | Bedeutung | Darf laufen |
+| --- | --- | --- |
+| `bestand` | stand schon vor #314 in der Datei (V11, V12 teilweise) | ja, nach „bestätige“ |
+| `entwurf` | Entwurf aus #314 (B02, B03, B04, B06, V05, V07, V08, V12, V13, Manipulationsversuch) | **nein**, erst wenn Denis den Text freigegeben hat |
+| `freigegeben` | von Denis freigegeben (Datum und Fundstelle im PR) | ja, nach „bestätige“ |
+
+Jedes Szenario trägt außerdem `phase` und `szenario` (Nummer aus [`SCENARIOS.md`](../testing/SCENARIOS.md)). `agent/tests/test_simulations_file.py` prüft die Datei bei jedem Commit nach den Regeln der CLI (Datei-`id`, eindeutige Szenario-IDs, Felder, Grenze je Lauf) und auf fiktive Daten. Ob LiveKit Cloud die IDs zusätzlich prüft, steht nicht im Quelltext der CLI; die IDs `interessiert-angebot` und `kein-interesse` haben dieselbe Form wie die neuen.
+
+### Befehl
+
+Im Ordner `agent/`:
+
+```
+lk agent simulate audio --agent-name stepsales-gptlive --scenarios simulations/webtest.yaml -k 3 --concurrency 2 -y
+```
+
+| Schalter | Wirkung laut CLI 3.0.0 |
+| --- | --- |
+| `audio` | ganze Kette Spracherkennung, Modell, Sprachausgabe. **Für GPT-Live der einzige Weg:** GPT-Live hat keinen Textmodus (#314, `agent/tests/test_behavior_live.py`); `text` gilt nicht für diesen Agent. |
+| `--agent-name` | läuft gegen den schon deployten Agent statt einen lokal zu starten |
+| `--deployment <name>` | Non-Production-Deployment statt Produktion; nur mit `--agent-name` |
+| `-k`, `--samples` | jedes Szenario K-mal; LiveKit Cloud nimmt 1 oder 3. Bericht: pass@k (mindestens einmal bestanden) und pass^k (jedes Mal) |
+| `--pass-rate` | Anteil der Läufe, die bestehen müssen; Standard 0,75, bei K = 3 also 2 von 3 |
+| `--concurrency` | parallele Simulationen je Lauf; ohne Angabe 15, höchstens 20; projektweit höchstens 30 gleichzeitig. Hier **2**: Mit mehr als 2 sind auf dieser Instanz Fehler aufgetreten (Agent tritt nicht bei, hört nicht). |
+| `-y` | überspringt die Rückfragen; fehlt einem Szenario die ID, schreibt die CLI dann ohne Nachfrage eine in die Datei. Hier hat jedes Szenario eine ID (`test_simulations_file.py`), die Datei bleibt also unverändert. |
+| `view RUN_ID`, `export RUN_ID`, `get RUN_ID` | alten Lauf ansehen bzw. als JSON ausgeben, ohne neuen Lauf |
+
+Je Lauf höchstens 250 Simulationen (Szenarien × K). Einen Schalter, der nur einzelne Szenarien einer Datei startet, hat die CLI 3.0.0 nicht. Für einen Teillauf eine Kopie mit den gewünschten Szenarien außerhalb des Repos anlegen.
+
+**Nicht verwenden:** `--to`, `--from`, `--trunk` (Telefon-Simulation). Sie ruft eine echte Nummer an und wirkt auf echte Systeme (`AGENTS.md` §4).
+
+### Kosten
+
+Schätzung, keine Messung:
+
+```
+Simulationen = Szenarien × K
+Kosten LiveKit ≈ Simulationen × Turns je Simulation × Preis je Audio-Turn
+```
+
+| Lauf | Simulationen | Turns (10 bis 20 je Simulation) | bei 0,05 USD je Audio-Turn |
+| --- | --- | --- | --- |
+| nur `bestand` (2 Szenarien, `-k 3`) | 6 | 60 bis 120 | 3 bis 6 USD |
+| alle 12 Szenarien, `-k 3` | 36 | 360 bis 720 | 18 bis 36 USD |
+
+- Preis 0,05 USD je Audio-Turn im Plan Ship laut #314 (livekit.com/pricing, dort gelesen 2026-12-10). Wie LiveKit einen Turn zählt, ist offen: vor dem ersten Lauf an einem alten Lauf nachlesen (`lk agent simulate view RUN_ID`) und die Zahl im Ticket nennen.
+- Dazu kommen Modellkosten: simulierter Anrufer, Agent und Bewerter verbrauchen Tokens (#314, LiveKit-Doku „Simulations“). `stepsales-gptlive` läuft über den eigenen OpenAI-Key (siehe oben); diese Kosten erscheinen bei OpenAI, nicht bei LiveKit.
+- Fehlgeschlagene Simulationen kosten mit. Am 2026-11-26 hatten die vier Läufe mit 6 Jobs je 3 bis 5 Fehlschläge, Ursache ungeklärt (#314).
+
+### Ablauf
+
+1. **Freigabe der Texte:** Denis gibt die Szenarien frei; `freigabe` wird im selben PR auf `freigegeben` gesetzt.
+2. **Kostenrechnung ins Ticket:** Zahl der Simulationen × erwartete Turns × Preis, dazu der Hinweis auf die Modellkosten. Start erst nach „bestätige“ (`AGENTS.md` §4; `lk agent simulate` ist in `.claude/settings.json` mit Rückfrage belegt).
+3. **Deployte Version festhalten:** `lk agent versions` bzw. „Zuletzt deployt“ oben. Heute ist das `ba80a98`, nicht `main`. Auf `ba80a98` fehlen `kanaele_empfehlen` und `save_billing_address`; die Erwartungen verlangen diese Tools deshalb nicht.
+4. **Lauf** mit dem Befehl oben, Lauf-ID notieren.
+5. **Ergebnis ins Ticket:** je Szenario bestanden oder nicht, pass@k und pass^k, Lauf-ID, deployte Version. **Kein Transkript** ins Ticket oder Repo.
+6. **Fehlschläge trennen:**
+
+   | Art | Erkennbar an | Folge |
+   | --- | --- | --- |
+   | Agent | Gespräch lief, Bewerter nennt eine verletzte Erwartung | Beobachtung für Denis (Prompting, `CHANGE-RULES.md`) |
+   | Szenario | simulierter Anrufer spielt die Rolle nicht oder die Erwartung ist unklar | Szenario-Text überarbeiten, wieder zur Freigabe |
+   | Technik | Agent tritt nicht bei, kein Ton, Abbruch, Fehler der CLI oder des Kontingents | Logs sichern (`lk agent logs`), im Ticket vermerken; zählt nicht als Ergebnis des Agents |
+
+### Grenzen
+
+- Im Web-Test antwortet der simulierte Tools-Client immer (`agent/src/stepsales_agent/web_test.py`). Ein Tool-Ausfall ist so nicht prüfbar; den deckt im Textmodus `test_behavior_live.py` ab.
+- Simulierte Sessions tauchen in den Eval-Auswertungen nicht auf (#314). Simulation und Evals ergänzen sich.
+- Ob der simulierte Anrufer im Audiomodus wirklich mitten in den Satz spricht (B03), ist nicht geprüft. Bestanden zählt dort nur, wenn das Transkript eine Unterbrechung zeigt.
+- Ohne Inference-Guthaben bricht jede Session ab (siehe „Inference-Guthaben“ oben).
 
 ## Rollback
 
