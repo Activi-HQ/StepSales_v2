@@ -1130,15 +1130,18 @@ def test_known_difference_requirement_after_a_leading_training_word(title: str) 
     assert search_js(f"return searchExcludes({js(title)});") is True
 
 
-def test_patterns_carry_one_anchor_also_in_the_generated_workflow() -> None:
-    # Graphify zu PR #380: Im erzeugten Workflow steht der Regex, der das "^" von lead-core
-    # abschneidet, maskiert (/^\\^/). Entpackt ist er derselbe wie in der Bibliothek; ein
-    # zweites "^" mitten im Muster würde Titel mit Klammer am Anfang nie treffen.
+@pytest.mark.parametrize("workflow", ["lead-quellen-theirstack.ts", "theirstack-import.ts"])
+def test_patterns_carry_one_anchor_also_in_the_generated_workflow(workflow: str) -> None:
+    # Graphify zu PR #380 (zwei Runden): Im erzeugten Workflow stehen die Regexe, die das "^" von
+    # lead-core abschneiden und Vorausschau erkennen, maskiert (/^\\^/, /\\(\\?<?[!=]/). Entpackt
+    # sind sie dieselben wie in der Bibliothek: gleiche Muster, gleiche ausgelassene Einträge.
     from n8n_code import extract_preamble
 
-    src = (SRC_DIR / "lead-quellen-theirstack.ts").read_text(encoding="utf-8")
-    generated = run_node(extract_preamble(src) + "\nreturn theirStackTitleExclusions().patterns;")
-    assert generated == call("theirStackTitleExclusions().patterns")
-    for p in generated:
+    src = (SRC_DIR / workflow).read_text(encoding="utf-8")
+    generated = run_node(extract_preamble(src) + "\nreturn theirStackTitleExclusions();")
+    assert generated == call("theirStackTitleExclusions()")
+    assert len(generated["skipped"]) == 3
+    for p in generated["patterns"]:
         assert "^" not in p[1:].replace("[^", "")
     assert search_js("return searchExcludes('(m/w/d) Ausbildung zum Koch');") is True
+    assert search_js("return searchExcludes('  Ausbildung zum Koch');") is True
