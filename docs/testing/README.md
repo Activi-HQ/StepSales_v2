@@ -112,7 +112,7 @@ Nur gelesene Werte, mit Quelle. Nichts raten. Was im Code steht, ist eine Vorein
 | Weitere Gesprächstexte | [`strategies.py`](../../agent/src/stepsales_agent/strategies.py) (Strategie je Lead-Quelle), [`inbound.py`](../../agent/src/stepsales_agent/inbound.py) (Inbound-Strategien, Entwurf), [`main.py`](../../agent/src/stepsales_agent/main.py) (Anstoß-Sätze `OPENING_NUDGE`, `INBOUND_NUDGE`) | Dateien selbst |
 | Modell und Stimme | Voreinstellung GPT-Live: `openai/gpt-live-1`, Stimme `marin`; änderbar über `STEPSALES_MODEL` und `STEPSALES_VOICE` | `agent/src/stepsales_agent/config.py` |
 | Fiktiver Lead im Web-Test | „TEST Musterbau GmbH“, „Herr Test“, HR-Leitung, Stelle „Bauleiter (m/w/d)“, Pakete „TEST-Paket S/M“ | [`agent/src/stepsales_agent/web_test.py`](../../agent/src/stepsales_agent/web_test.py) |
-| Vorhandene Simulationen | zwei Sprach-Szenarien für `lk agent simulate` (Angebot per Mail, „nicht mehr anrufen“) | [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml) |
+| Vorhandene Simulationen | Sprach-Szenarien für `lk agent simulate`: zwei bestehende (Angebot per Mail, „nicht mehr anrufen“), zehn als Entwurf bis zur Freigabe durch Denis (#314); Ablauf und Kosten in [`deploy.md`](../runbooks/deploy.md), „Sprach-Simulation“ | [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml) |
 | Automatische Tests zum Prompt | Wortlaut-Prüfungen und Verhaltenstests im Textmodus | [`agent/tests/test_prompts.py`](../../agent/tests/test_prompts.py), [`agent/tests/test_behavior_live.py`](../../agent/tests/test_behavior_live.py) |
 | Agent Observability | laut Denis eingeschaltet (2026-12-02), nicht im Repo prüfbar | Angabe Denis |
 | Label `coach:todo` | angelegt am 2026-12-02 | GitHub |
