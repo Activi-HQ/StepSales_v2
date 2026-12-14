@@ -4,7 +4,7 @@
 - **Adresse:** `https://vc.activi.io` (Entscheidung des Owners im Chat, 2026-12-01, 22:38 CET).
 - **Freigabe:** Deploy nur nach „bestätige“ des Owners oder von Adel (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
 - **Code und Hintergründe:** [`dashboard/README.md`](../../dashboard/README.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
-- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: **2026-12-14, 16:03 Uhr (Europe/Sarajevo), von `main` `28e22bf`, Version `96a0e429-1549-4e4f-b7b1-9a4412725451`** (Freigabe Denis, Chat, 14:33 Uhr; enthält alles seit dem Deploy vom 2026-12-10: #222, #233, #284, #360, #232, #364). Rücknahme-Version: `5f24a680-abe9-4344-be87-86327535f91c` (Deploy vom 2026-12-10, `main` `9a4c3a7`). `AIRTABLE_WRITE_TOKEN` ist weiter nicht gesetzt (Secrets in Cloudflare gelesen, 2026-12-14, 21:00 Uhr). Nach `28e22bf` auf `main`, **nicht deployt:** PR #401 (#221, Rückmeldung und Sperre der Schalter) und PR #402 (#288, Link ins Airtable-Interface). Einzelheiten unter „Deploy-Verlauf“.
+- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: **2026-12-14, 16:03 Uhr (Europe/Sarajevo), von `main` `28e22bf`, Version `96a0e429-1549-4e4f-b7b1-9a4412725451`** (Freigabe Denis, Chat, 14:33 Uhr; enthält alles seit dem Deploy vom 2026-12-10: #222, #233, #284, #360, #232, #364). Rücknahme-Version: `5f24a680-abe9-4344-be87-86327535f91c` (Deploy vom 2026-12-10, `main` `9a4c3a7`). **Seit 2026-12-14, 21:05 Uhr ist `AIRTABLE_WRITE_TOKEN` gesetzt** (Version `52ef4d6b-aa87-443c-8052-3bd13de48e1a`, über das Cloudflare-Dashboard, Konto `ds@activi.io`, gleicher Code wie `96a0e429`; in Cloudflare gelesen 21:36 Uhr). Die Schalter der Karte „Steuerung“ schreiben damit in die Produktions-Base. Nach `28e22bf` auf `main`, **nicht deployt:** PR #401 (#221, Rückmeldung und Sperre der Schalter) und PR #402 (#288, Link ins Airtable-Interface). Einzelheiten unter „Deploy-Verlauf“.
 
 ## Auslöser
 
@@ -158,6 +158,16 @@ Kontrolle nach dem Deploy:
 | Begriff eines Vorschlags anklicken | Airtable öffnet die Zeile in `Suchbegriff-Vorschläge` |
 | Workers-Logs: `airtable_refresh` | zusätzlich ein Eintrag mit `part` = `jobgroups` |
 
+**Zahl auf der Übersicht (Stand 2026-12-14: im Repo, noch nicht deployt).** Die Übersicht zeigt die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge, ihrem Stand und einem Link zur Seite. Daten von `/api/jobgroups/open`: eine Anfrage an `Suchbegriff-Vorschläge`, höchstens alle 3 Stunden je Worker-Instanz, auch nach einem Fehler (`dashboard/README.md`, „Schutz der Airtable-Base“; Entscheidung von Denis am 2026-12-14). Die Zahl kann bis zu 3 Stunden alt sein. Die Karte schreibt nichts und hat keinen Knopf.
+
+| Prüfung nach dem Deploy | Erwartet |
+| --- | --- |
+| Übersicht öffnen | Karte „Vorschläge zu den Suchbegriffen“ mit Zahl und „Stand …“. Ohne offene Vorschläge: „(0)“ und „Kein Vorschlag wartet auf eine Entscheidung.“ |
+| Zahl gegen `Suchbegriff-Vorschläge`, gefiltert auf `Status` = `vorgeschlagen` | gleich; nach einer Änderung in Airtable spätestens nach 3 Stunden oder nach dem Öffnen der Seite „Berufsgruppen“ |
+| Link in der Karte | öffnet die Seite „Berufsgruppen“; die Zahl dort („Offene Vorschläge“) ist dieselbe |
+| Workers-Logs: `airtable_refresh` mit `part` = `open_proposals` | höchstens ein Eintrag je 3 Stunden und Instanz, `requests` = 1 |
+| Karte fehlt | Die Zahl konnte nicht gelesen werden (Log-Eintrag mit `ok: false`). Die Übersicht läuft weiter; nächster Versuch nach 3 Stunden |
+
 Der Filter Alle / Echtdaten / Testdaten wirkt auf dieser Seite nicht (die Tabellen haben kein Feld `Testdaten`).
 
 Verhalten, das bei der Kontrolle auffallen kann:
@@ -209,6 +219,8 @@ Ein Secret wirkt sofort, ohne neuen Deploy. Agent-Deploy-Status (Running/Down) g
 Karte „Steuerung“ oben im Dashboard. Fünf Schalter (der fünfte, Hormon-Modul, seit #360):
 
 Stand 2026-12-14, 16:03 Uhr: deployt mit Version `96a0e429`, fünf Schalter inklusive Hormon-Modul (#360, #367) und Reihenfolge aus #364. Ohne `AIRTABLE_WRITE_TOKEN` antwortet `/api/control` weiter mit 503 (`not_configured`); die Karte zeigt nur an.
+
+Stand 2026-12-14, 21:05 Uhr: `AIRTABLE_WRITE_TOKEN` ist gesetzt (Version `52ef4d6b`), die Schalter schreiben. Die laufende Version enthält PR #401 noch nicht: Die Karte kann Erfolg melden, ohne dass der Worker das Schreiben bestätigt hat, und 401/403 werden nicht als Anmeldefehler gezeigt. Bis zum Deploy von #401 nach jedem Schalten den Wert in Airtable (`Config`, `Kampagnen`) und das Fehler-Log nachsehen. Nicht geprüft: ob der Token die Rechte aus dem Abschnitt „Schreib-Token“ hat und ob ein Schalten klappt.
 
 | Schalter | Schreibt | Grenzen |
 | --- | --- | --- |
@@ -265,7 +277,9 @@ Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api
 | Datum (Europe/Sarajevo) | `main` | Version | Weg | Inhalt | Freigabe |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-10, 17:23 | `9a4c3a7` | `5f24a680-abe9-4344-be87-86327535f91c` | `wrangler deploy` (Adel) | Steuerung mit vier Schaltern (#221) | Kommentar in #221 |
+| 2026-12-14, 15:57 | `28e22bf` | `50b857ba-1e61-409a-891a-0a631a0f9090` | Cloudflare-API (Claude, zweite Sitzung, parallel) | wie Zeile darunter; nach 6 Minuten von `96a0e429` abgelöst, gleicher Code-Stand | Denis, Chat, 14:33 Uhr |
 | 2026-12-14, 16:03 | `28e22bf` | `96a0e429-1549-4e4f-b7b1-9a4412725451` | Cloudflare-API über den Konnektor (Claude), siehe unten | #222 Seiten, #233 Kosten und Budget, #284 Berufsgruppen, #360 Hormon-Modul, #232 Sicherheitskorrekturen, #364 erst protokollieren, dann ändern | Denis, Chat, 14:33 Uhr („bestätige“) |
+| 2026-12-14, 21:05 | `28e22bf` | `52ef4d6b-aa87-443c-8052-3bd13de48e1a` | Cloudflare-Dashboard, Konto `ds@activi.io` | nur Secret `AIRTABLE_WRITE_TOKEN` dazu, Code unverändert (`96a0e429`) | nicht im Repo vermerkt |
 
 Deploy vom 2026-12-14, Ablauf und Prüfung:
 

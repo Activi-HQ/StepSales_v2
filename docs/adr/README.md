@@ -30,6 +30,7 @@ Format: [Vorlage](template.md). Neue ADR = nächste freie Nummer. Akzeptieren da
 | 0024 | [Rechnungsversand durch Stripe](0024-rechnungsversand-durch-stripe.md) | Akzeptiert (Denis, Chat 2026-12-05, #141); Absender Option A mit Merge von #142 |
 | 0025 | [Rechnungsanschrift wird im Gespräch bestätigt und am Lead gespeichert](0025-rechnungsanschrift-im-gespraech.md) | Akzeptiert (Denis, Chat 2026-12-05, #143); Tool-Weg und Feldnamen mit Merge von #144 |
 | 0026 | [Löschfrist für Leads ohne Kauf über Config](0026-loeschfrist-leads-ueber-config.md) | Vorgeschlagen (Entwurf für Denis, #154) |
+| 0027 | [Information nach Art. 14 DSGVO für Leads aus Stellenanzeigen](0027-information-nach-art-14.md) | Vorgeschlagen (Entwurf für Denis, #155) |
 | 0028 | [Kampagnen als Daten, Basis-Prompt im Code](0028-kampagnen-modell.md) | Akzeptiert für die Owner-Entscheidungen (Denis, Chat 2026-12-09, #207); Tabellen und Technik vorgeschlagen |
 | 0029 | [Verwaltung über Airtable-Interface, Steuerung über Voice Control](0029-verwaltung-airtable-interface-und-voice-control.md) | Akzeptiert für die Owner-Entscheidungen (Denis, Chat 2026-12-09, #207; ergänzt 2026-12-10 um die Freigabe von Leads in Prüfung, #289); Technik vorgeschlagen; ergänzt 0019 |
 | 0030 | [TheirStack als Lieferant – Quelle bleibt das Portal](0030-theirstack-als-lieferant.md) | Akzeptiert für die Owner-Entscheidungen (Denis, Chat 2026-12-09 und 2026-12-10, #250); Abbildung und Weg der Daten vorgeschlagen; erweitert 0014 und 0015 |

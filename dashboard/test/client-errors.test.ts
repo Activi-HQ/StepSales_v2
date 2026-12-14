@@ -514,3 +514,89 @@ test('Leads in Prüfung: ohne gültige Seiten-ID vom Worker bleibt der Link aus'
     assert.deepEqual([ui.byId('inreview-link').hidden, ui.byId('inreview-link').attributes.href], [true, undefined], JSON.stringify(pages));
   }
 });
+
+// ---- Übersicht: Zahl der offenen Vorschläge zu den Suchbegriffen (#284) ----
+
+const OPEN = '/api/jobgroups/open';
+const openAnswer = (body: unknown, status = 200): Respond => (path) => (path === OPEN ? jsonResponse(status, body) : undefined);
+const proposalsCard = (ui: ReturnType<typeof boot>) => ({
+  hidden: ui.byId('proposals-card').hidden, count: ui.byId('proposals-count').textContent, text: ui.byId('proposals-text').textContent, age: ui.byId('proposals-age').textContent,
+});
+
+test('Übersicht: die Karte ist in index.html zunächst verborgen und verlinkt auf die Seite „Berufsgruppen“', () => {
+  const html = read('index.html');
+  const card = /<section class="card" id="proposals-card" hidden>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? '';
+  assert.ok(card.includes('<a href="#jobgroups" data-i18n="proposals.link">'), card);
+  for (const id of ['proposals-count', 'proposals-text', 'proposals-age']) assert.ok(card.includes(`id="${id}"`), id);
+  assert.ok(!/<button|<input|<form/.test(card), 'die Karte hat keinen Knopf: angenommen und abgelehnt wird in Airtable');
+  // Die Karte steht in der Übersicht (#content), nicht auf einer der Seiten.
+  assert.ok(html.indexOf('id="proposals-card"') < html.indexOf('<main id="page-campaigns"'));
+});
+
+test('Übersicht: Zahl der offenen Vorschläge aus dem Worker, in drei Sprachen, mit dem Stand', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot();
+    await ui.settled();
+    await ui.run('loadProposals(true)');
+    const card = proposalsCard(ui);
+    assert.deepEqual([card.hidden, card.count], [false, '(2)']);
+    assert.equal(card.text, 'Offene Vorschläge: 2. Angenommen und abgelehnt wird in Airtable.');
+    assert.match(card.age, /^Stand 01\.12\., 10:00\. Die Zahl wird höchstens alle 3 Stunden neu gelesen\.$/);
+    ui.run("setLang('en', false)");
+    assert.equal(proposalsCard(ui).text, 'Open proposals: 2. Accepting and rejecting happens in Airtable.');
+    ui.run("setLang('bs', false)");
+    assert.equal(proposalsCard(ui).text, 'Otvoreni prijedlozi: 2. Prihvata se i odbija u Airtableu.');
+    assert.deepEqual(ui.errors, []);
+  });
+});
+
+test('Übersicht: ohne offene Vorschläge steht das in Worten da; über 100 mit Pluszeichen', async () => {
+  const ui = boot({ respond: openAnswer({ ok: true, open: 0, capped: false, at: START.toISOString(), stale: false }) });
+  await ui.settled();
+  await ui.run('loadProposals(true)');
+  assert.deepEqual([proposalsCard(ui).hidden, proposalsCard(ui).count, proposalsCard(ui).text], [false, '(0)', 'Kein Vorschlag wartet auf eine Entscheidung.']);
+  ui.respondWith(openAnswer({ ok: true, open: 100, capped: true, at: START.toISOString(), stale: false }));
+  await ui.run('loadProposals(true)');
+  assert.deepEqual([proposalsCard(ui).count, proposalsCard(ui).text], ['(100+)', 'Offene Vorschläge: 100+. Angenommen und abgelehnt wird in Airtable.']);
+});
+
+test('Übersicht: ohne Antwort bleibt die Karte aus und die Übersicht steht; ein früherer Stand bleibt stehen', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot({ respond: openAnswer({ ok: false, code: 'error' }, 502) });
+    await ui.settled();
+    await ui.run('loadProposals(true)');
+    assert.equal(proposalsCard(ui).hidden, true);
+    assert.equal(ui.byId('calls-today').textContent, '2');
+    assert.equal(ui.banners().includes('Seite'), false);
+    // Ungültige Antworten zählen nicht als Zahl.
+    for (const body of [{ ok: true }, { ok: true, open: '3' }, { ok: true, open: -1 }, { ok: true, open: 1.5 }, { open: 3 }, null]) {
+      ui.respondWith(openAnswer(body));
+      await ui.run('loadProposals(true)');
+      assert.equal(proposalsCard(ui).hidden, true, JSON.stringify(body));
+    }
+    ui.respondWith(undefined);
+    await ui.run('loadProposals(true)');
+    assert.deepEqual([proposalsCard(ui).hidden, proposalsCard(ui).count], [false, '(2)']);
+    ui.respondWith((path) => { if (path === OPEN) throw new Error('TEST Netz'); return undefined; });
+    await ui.run('loadProposals(true)');
+    assert.deepEqual([proposalsCard(ui).hidden, proposalsCard(ui).count], [false, '(2)']);
+    assert.deepEqual(ui.errors, []);
+  });
+});
+
+test('Übersicht: die Seite fragt die Zahl höchstens alle 3 Stunden, außer über „Aktualisieren“', async () => {
+  const ui = boot();
+  await ui.settled();
+  const asked = () => ui.fetched.filter((path) => path === OPEN).length;
+  assert.equal(asked(), 1); // beim Start
+  for (let i = 0; i < 5; i += 1) await ui.run('loadProposals(false)');
+  assert.equal(asked(), 1);
+  ui.run('state.proposalsAt = Date.now() - (3 * 60 * 60_000 - 60_000)');
+  await ui.run('loadProposals(false)');
+  assert.equal(asked(), 1); // eine Minute vor Ablauf der 3 Stunden noch nicht
+  ui.run('state.proposalsAt = Date.now() - 3 * 60 * 60_000');
+  await ui.run('loadProposals(false)');
+  assert.equal(asked(), 2);
+  await ui.run('loadProposals(true)');
+  assert.equal(asked(), 3);
+});

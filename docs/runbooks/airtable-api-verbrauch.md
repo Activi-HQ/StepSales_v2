@@ -265,6 +265,8 @@ Mit dem Betrieb wächst der Abruf: Bei 186 Wählversuchen je Tag stehen in 8 Tag
 
 Mehrere Fenster zur selben Zeit kosten kaum mehr, solange sie dieselbe Worker-Instanz treffen (ein Abruf je 60 Sekunden). Bei mehreren Instanzen kann es mehr sein (`dashboard/README.md`).
 
+Seit #284 (im Repo, nicht deployt) liest die Übersicht zusätzlich die Zahl der offenen Vorschläge zu den Suchbegriffen: eine Anfrage an `Suchbegriff-Vorschläge`, höchstens alle 3 Stunden je Worker-Instanz (`OPEN_PROPOSALS_TTL_MS` in `dashboard/src/page-routes.ts`; Entscheidung von Denis am 2026-12-14), getrennt vom Abruf der Übersicht. Bei 1 Stunde je Arbeitstag: 22 × 1 = 22 im Monat, bei 8 Stunden 22 × 3 = 66 (Rechnung aus der Annahme). In den Tabellen A bis G und in der Zeile „Dashboard“ ist dieser Posten nicht enthalten.
+
 Der Worker schreibt bei jedem Abruf `airtable_refresh` mit der Zahl der Anfragen in sein Log. Der Verbrauch des Dashboards lässt sich also in den Cloudflare-Logs nachzählen.
 
 ### Noch nicht gemergt: Seiten aus PR #300
