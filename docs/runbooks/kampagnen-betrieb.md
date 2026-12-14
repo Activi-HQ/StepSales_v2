@@ -1,18 +1,28 @@
 # Runbook: Kampagnen-Betrieb (#227)
 
-- **Stand:** 2026-12-10.
+- **Stand:** 2026-12-10; Abschnitt 0 am 2026-12-14 nachgezogen.
 - **Quelle:** Quelltext auf `main`, Commit `b6d3da2`. Alle Zeilenangaben sind gegen diesen Stand gelesen (zuerst gegen `690cd53`; die neun zitierten Dateien unter `n8n/workflows/src/` sind in beiden Ständen gleich). Dazu [ADR-0028](../adr/0028-kampagnen-modell.md), [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md), [`airtable/schema.md`](../../airtable/schema.md) (Abschnitt „Kampagnen“), [`n8n/workflows/README.md`](../../n8n/workflows/README.md), [`AGENTS.md`](../../AGENTS.md).
 - **Nicht geprüft:** kein Live-System. Was in Airtable steht, was in n8n läuft und was auf LiveKit deployt ist, wurde für dieses Runbook nicht gelesen.
 - **Abgrenzung:** Wo im Airtable-Interface geklickt wird, steht in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md). Dieses Runbook sagt, **wer** einen Schritt auslösen darf, ob er „bestätige“ braucht, **was** er laut Quelltext bewirkt und **woran** man die Wirkung erkennt. Sicherung und Wiederherstellung: [`backup-wiederherstellung.md`](backup-wiederherstellung.md).
 
 ## 0. Zuerst lesen: Was heute wirkt
 
-Der Kampagnen-Stand ist laut [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (fünf Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10) und [`deploy.md`](deploy.md) („Deploy mit Kampagnen“) **nur Quelltext**. Er ist nicht nach n8n übernommen und nicht deployt. Die Übernahme ist Ticket #281. Der Abgleich von n8n mit dem Quelltext (#283, README „Stand in n8n: Abgleich mit dem Quelltext“ vom 2026-12-10) hat Dispatcher, Inbound, Agent-Tools und „Leads aus Firmen“ nicht verglichen, weil der Quelltext dort weiter ist als n8n.
+Stand am 2026-12-14 laut [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Abschnitte „Quelltext weiter als n8n“ und „Stand in n8n“) und [`deploy.md`](deploy.md) („Deploy mit Kampagnen“):
+
+| Teil | Stand |
+| --- | --- |
+| Dispatcher mit den Kampagnen-Regeln (#212) | seit dem 2026-12-11 in n8n gespeichert, **inaktiv**, nicht veröffentlicht; nicht Node für Node mit `main` verglichen |
+| „Leads aus Firmen“ mit Zuordnung und Lead-Regeln (#215, #216) | in n8n auf `main` `9962d09` (2026-12-14), inaktiv, Start nur von Hand |
+| Tagesbericht je Kampagne (#223, #224, #233) | seit dem 2026-12-14 in n8n veröffentlicht |
+| Aktionen in „Agent-Tools“ (#213), Kampagne im „Inbound“ (#214), Mail-Vorlagen und Follow-ups je Kampagne (#231), Kampagnen-Import (#245) | **nur Quelltext** |
+| Agents auf LiveKit | kein Deploy mit dem Kampagnen-Teil eingetragen |
+
+In n8n am 2026-12-14 gelesen (Liste der Workflows, nur lesend): Der Dispatcher ist inaktiv. Das Live-Nehmen ist Ticket #281.
 
 Das heißt für dieses Runbook:
 
-- Jeder Schritt mit dem Vermerk **„wirkt erst nach der Übernahme (#281)“** beschreibt, was der Quelltext kann. Ob es in n8n so läuft, ist nicht geprüft.
-- **Bis zur Übernahme kennt der Dispatcher in n8n keine Kampagnen.** `Kampagnen.Status` hat dort keine Wirkung auf das Wählen. Bis dahin stoppt nur der Kill-Switch ([`kill-switch.md`](kill-switch.md)).
+- Jeder Schritt mit dem Vermerk **„wirkt erst nach der Übernahme (#281)“** beschreibt, was der Quelltext kann. Er wirkt, sobald der Dispatcher mit diesem Stand veröffentlicht ist und die Agents deployt sind. Ob es in n8n so läuft, ist nicht geprüft.
+- **Solange der Dispatcher inaktiv ist, wählt niemand,** mit oder ohne Kampagne. `Kampagnen.Status` hat bis zum Veröffentlichen keine Wirkung auf das Wählen. Der Kill-Switch ([`kill-switch.md`](kill-switch.md)) bleibt der Stopp für alles.
 - Pflegen kann man die vier Tabellen schon jetzt: Sie sind laut `schema.md` seit dem 2026-12-10 in Airtable angelegt, unabhängig von n8n.
 
 ## 1. Regeln aus dem Quelltext
