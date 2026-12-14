@@ -49,7 +49,7 @@ Meldung „Nicht gespeichert (*Code*)“. Es wurde **nichts** geändert.
 
 | Was ich sehe | Wahrscheinliche Ursache | Was tun |
 | --- | --- | --- |
-| Kampagne `Aktiv`, aber keine Anrufe | Vor #281: Der Dispatcher in n8n kennt keine Kampagnen | abwarten (#281) |
+| Kampagne `Aktiv`, aber keine Anrufe | Vor #281: Der Dispatcher in n8n ist inaktiv (Stand 2026-12-14); es wählt niemand | abwarten (#281) |
 | ⏳ Kampagne „Läuft“, aber keine Anrufe | ungültiger oder fehlender aktiver Leitfaden (wird still übergangen); keine Leads mit Kampagne; Tageslimit oder Anteil Leitungen `0` oder erreicht; Kill-Switch; Testbetrieb | der Reihe nach prüfen, [01](01-kampagnen.md), Schritt 4 |
 | Voice Control zeigt „Noch nicht gestartet“, „Start fehlt“ oder „Rechtsgrundlage fehlt“ | Feld in der Kampagne | Feld ergänzen (Rechtsgrundlage nur von Denis) |
 | Voice Control zeigt „Zeitraum vorbei“, Status steht noch auf `Aktiv` | Status ändert sich nicht von selbst | Kampagne beenden ([01](01-kampagnen.md), Schritt 5) |

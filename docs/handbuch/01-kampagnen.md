@@ -3,7 +3,7 @@
 - **Stand:** 2026-12-10, `main` `e632554`.
 - **Belege:** [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md) (wo man klickt), [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md) (was danach passiert), [`airtable/schema.md`](../../airtable/schema.md) (Abschnitt „Kampagnen“), [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts) (Prüfungen beim Wählen). Technik dazu: [06 Kampagnen](../technik/06-kampagnen.md).
 
-> **Wichtig:** Pflegen geht schon. **Wirkung auf das Wählen erst nach #281.** Bis dahin kennt der Dispatcher in n8n keine Kampagnen, und es gibt keine Anrufe an echte Nummern. Jeder Schritt mit dem Zeichen ⏳ wirkt erst nach #281.
+> **Wichtig:** Pflegen geht schon. **Wirkung auf das Wählen erst nach #281.** Der Dispatcher mit den Kampagnen-Regeln ist seit dem 2026-12-11 in n8n gespeichert, aber inaktiv (Stand 2026-12-14): Bis er veröffentlicht ist, wählt niemand, und es gibt keine Anrufe an echte Nummern. Jeder Schritt mit dem Zeichen ⏳ wirkt erst nach #281.
 
 Gearbeitet wird im Airtable-Interface **„Kampagnen-Verwaltung“** der Base StepSales. Es hat fünf Seiten: Kampagnen, Leitfäden, Lead-Regeln, Aktionen, Leads ([`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md), „Seiten“). Das Interface prüft Eingaben nicht selbst; die Regeln unten bitte von Hand einhalten.
 
@@ -28,7 +28,7 @@ Ein Status ändert sich **nie von selbst**, auch nicht nach dem Enddatum. Quelle
 
 Vor dem Anlegen alle Angaben sammeln. Dafür gibt es die Checkliste [`docs/kampagnen/AUFNAHME.md`](../kampagnen/AUFNAHME.md) mit zwölf Fragegruppen. Einfacher geht es mit dem Skill **„stepsales-neue-kampagne“** in Claude: Er fragt alles ab und erzeugt eine Datei mit den Antworten und den offenen Punkten ([`docs/kampagnen/README.md`](../kampagnen/README.md)).
 
-- Der Skill legt nichts in Airtable an. Den Import der Datei gibt es noch nicht (#245). Angelegt wird von Hand, wie unten.
+- Der Skill legt nichts in Airtable an. Den Import der Datei gibt es nur als Quelltext (#245); in n8n ist er nicht angelegt. Angelegt wird von Hand, wie unten.
 - Preise, Rabatte, Rechtsgrundlage und Wortlaut des Leitfadens kommen nur von Denis. Fehlt etwas, bleibt die Kampagne `Entwurf`.
 
 ## 2. Kampagne anlegen
@@ -88,7 +88,7 @@ Dann die Karte in die Spalte **„Aktiv“** ziehen.
 
 **Ergebnis:** Nach dem nächsten Dispatcher-Lauf in der Anrufzeit stehen in `Anrufe` neue Zeilen mit dieser Kampagne. In Voice Control (Seite Kampagnen) steht „Läuft“.
 
-**Kommt kein Anruf?** Der Reihe nach prüfen: Status, Start und Ende, Rechtsgrundlage, gültiger aktiver Leitfaden, Tageslimit und Anteil Leitungen nicht erreicht, Leads mit Kampagne und `Wählbar` = an, Kill-Switch. Ein Leitfaden mit ungültigem Feld wird **still übergangen**; eine Meldung gibt es dafür heute nicht (#223 bringt sie, nur Quelltext). Siehe [05 Fehlerfälle](05-fehlerfaelle.md).
+**Kommt kein Anruf?** Der Reihe nach prüfen: Status, Start und Ende, Rechtsgrundlage, gültiger aktiver Leitfaden, Tageslimit und Anteil Leitungen nicht erreicht, Leads mit Kampagne und `Wählbar` = an, Kill-Switch. Ein Leitfaden mit ungültigem Feld wird **still übergangen**; seit dem 2026-12-14 meldet der Tagesbericht eine laufende Kampagne ohne gültigen aktiven Leitfaden als „Leitfaden fehlt“ ([03](03-alerts-und-tagesbericht.md)). Siehe [05 Fehlerfälle](05-fehlerfaelle.md).
 
 ## 5. Pausieren, fortsetzen, beenden ⏳
 
@@ -193,7 +193,7 @@ Belege: [`airtable/schema.md`](../../airtable/schema.md), Tabelle `Lead-Regeln`;
 
 **„Scraping aktiv“ startet nichts.** Der Abruf bei TheirStack läuft nur von Hand in n8n, zuerst im Modus „nur zählen“, und kostet Credits. Starten nur nach „bestätige“. Ein- und ausschalten geht auch in Voice Control (Kapitel [02](02-voice-control.md)).
 
-Neue Vorschläge für Suchbegriffe annehmen: [`suchbegriffe-vorschlaege.md`](../runbooks/suchbegriffe-vorschlaege.md) (Workflow noch nicht in n8n).
+Neue Vorschläge für Suchbegriffe annehmen: [`suchbegriffe-vorschlaege.md`](../runbooks/suchbegriffe-vorschlaege.md) (Workflow in n8n seit dem 2026-12-10 angelegt, inaktiv; Stand 2026-12-14).
 
 ## Notfall
 
