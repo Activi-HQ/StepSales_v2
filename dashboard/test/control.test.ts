@@ -201,11 +201,14 @@ test('Protokoll vor der Änderung (#364): ohne Eintrag wird nichts geschrieben, 
   const off = await (await offNoLog.post({ action: 'dial_enabled', value: false, confirm: true })).json();
   assert.deepEqual([off.changed, off.logged], [true, false]);
   assert.deepEqual(offNoLog.writes().map((c) => c.body.records[0].fields.Wert), ['false']);
-  // Ausschalten scheitert: Fehlercode und kein Eintrag, weil dort der Wert zuerst geschrieben wird.
+  // Ausschalten scheitert: Fehlercode, und ein Eintrag sagt, dass der Kill-Switch nicht gegriffen hat (Graphify-Fund zu #377).
   const offBroken = world({ failPatch: 403, config: [['dial_enabled', 'true']] });
   const broken = await offBroken.post({ action: 'dial_enabled', value: false, confirm: true });
   assert.equal((await broken.json()).code, 'auth');
-  assert.equal(offBroken.logs().length, 0);
+  assert.deepEqual(offBroken.logs().map((c) => c.body.records[0].fields.Kurztext), ['Voice Control: nicht ausgeführt: Config.dial_enabled true → false']);
+  // Scheitert auch dieser Eintrag, bleibt der Fehlercode des Schreibens.
+  const offBoth = world({ failPatch: 403, failLog: true, config: [['dial_enabled', 'true']] });
+  assert.equal((await (await offBoth.post({ action: 'dial_enabled', value: false, confirm: true })).json()).code, 'auth');
 });
 
 test('Schreibfehler nach dem Eintrag (#364): zweiter Eintrag „nicht ausgeführt“; fehlt auch der, eigener Fehlercode', async () => {
@@ -489,4 +492,52 @@ test('#364: zwei verschränkte Anfragen mit gleichem Wert; ein Protokollfehler n
     assert.equal(stored(), c.want, key);
     assert.ok(!writes.includes(c.start), `${key}: alter Wert zurückgeschrieben (${JSON.stringify(writes)})`);
   }
+});
+
+test('Graphify-Funde zu #377: Häkchen ohne Haken nach Zeitüberschreitung; Eintrag mit unklarem Ausgang', async () => {
+  // Scraping aus, Zeitüberschreitung beim Schreiben, Wert ist angekommen: Airtable lässt das Feld dann weg.
+  const fields: Record<string, unknown> = { Regel: 'TEST Regel', Aktiv: true, 'Scraping aktiv': true };
+  const logTexts: string[] = [];
+  const timeoutFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    if (method === 'GET') return new Response(JSON.stringify({ id: RULE, fields }));
+    if (method === 'PATCH') {
+      delete fields['Scraping aktiv'];
+      throw new DOMException('timeout', 'TimeoutError');
+    }
+    logTexts.push(JSON.parse(String(init?.body)).records[0].fields.Kurztext);
+    return new Response(JSON.stringify({ records: [{ id: 'recLOG' }] }));
+  }) as typeof fetch;
+  const { env } = makeEnv({ AIRTABLE_WRITE_TOKEN: 'write-token-kein-echter' });
+  const send = (body: unknown, fetchImpl: typeof fetch) => handle(
+    new Request(`${ORIGIN}/api/control`, {
+      method: 'POST',
+      headers: { 'Cf-Access-Jwt-Assertion': token, Origin: ORIGIN, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+    env,
+    { now: () => NOW, fetchImpl, keyResolver: keys.resolver },
+  );
+  const off = await send({ action: 'scraping', id: RULE, value: false, confirm: true }, timeoutFetch);
+  assert.equal(off.status, 200);
+  assert.deepEqual(logTexts, ['Voice Control: Lead-Regeln.Scraping aktiv (TEST Regel) true → false']);
+
+  // Der erste Eintrag läuft in eine Zeitüberschreitung: Er kann angekommen sein. Nichts wird geschrieben,
+  // und ein zweiter Eintrag sagt „nicht ausgeführt“.
+  resetStateForTests();
+  const seen: string[] = [];
+  let logCalls = 0;
+  const lostLog = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname.split('/').slice(3).join('/');
+    const method = init?.method ?? 'GET';
+    if (path === `${TABLES.config}/listRecords`) return new Response(JSON.stringify({ records: [{ id: 'recCFG0', fields: { Schlüssel: 'hormones_enabled', Wert: 'false' } }] }));
+    if (method === 'PATCH') { seen.push('PATCH'); return new Response('{}'); }
+    logCalls += 1;
+    seen.push(JSON.parse(String(init?.body)).records[0].fields.Kurztext);
+    if (logCalls === 1) throw new DOMException('timeout', 'TimeoutError');
+    return new Response(JSON.stringify({ records: [{ id: 'recLOG' }] }));
+  }) as typeof fetch;
+  const lost = await send({ action: 'hormones_enabled', value: true, confirm: true }, lostLog);
+  assert.equal((await lost.json()).code, 'log_failed_not_changed');
+  assert.deepEqual(seen, ['Voice Control: Config.hormones_enabled false → true', 'Voice Control: nicht ausgeführt: Config.hormones_enabled false → true']);
 });

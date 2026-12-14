@@ -225,8 +225,8 @@ Jede Änderung fragt im Browser nach und nennt die Folge. Im Fehler-Log steht da
 | Fall | Was in Airtable steht | Antwort |
 | --- | --- | --- |
 | Eintrag klappt, Änderung klappt | neuer Wert, ein Eintrag | gespeichert und protokolliert |
-| Eintrag klappt nicht | alter Wert, kein Eintrag; es wird nichts geschrieben | `log_failed_not_changed` |
-| „Wählbetrieb aus“ (Ausnahme: erst der Wert, dann der Eintrag, damit der Kill-Switch nie auf das Fehler-Log wartet) | `dial_enabled` = `false`; scheitert der Eintrag, bleibt der Wert stehen | gespeichert und protokolliert, sonst „gespeichert, Eintrag fehlt“ |
+| Eintrag klappt nicht | alter Wert, kein Eintrag; es wird nichts geschrieben. Lief der Eintrag in eine Zeitüberschreitung, kann er trotzdem angekommen sein; dann folgt ein zweiter Eintrag „nicht ausgeführt“ | `log_failed_not_changed` |
+| „Wählbetrieb aus“ (Ausnahme: erst der Wert, dann der Eintrag, damit der Kill-Switch nie auf das Fehler-Log wartet) | `dial_enabled` = `false`; scheitert der Eintrag, bleibt der Wert stehen. Scheitert das Schreiben, sagt ein Eintrag „nicht ausgeführt“ bzw. „Ausführung unklar“ | gespeichert und protokolliert, sonst „gespeichert, Eintrag fehlt“; bei Schreibfehler dessen Code |
 | Eintrag klappt, Änderung scheitert | alter Wert, dazu ein zweiter Eintrag „Voice Control: nicht ausgeführt: …“ (`ausgefuehrt: false`, `grund`) | Code des Schreibfehlers (`auth`, `rate_limit`, `airtable_error`, `record_not_found`) |
 | Eintrag klappt, Änderung scheitert, zweiter Eintrag auch | alter Wert; im Fehler-Log steht nur der erste Eintrag und nennt eine Änderung, die es nicht gibt | `not_changed_log_stale` |
 | Zeitüberschreitung beim Schreiben, erneutes Lesen scheitert | unbekannt; zweiter Eintrag „Voice Control: Ausführung unklar: …“, wenn er noch geschrieben werden kann | `change_unclear` |

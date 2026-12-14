@@ -228,10 +228,13 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       if (failed.status !== 0) return { failed, unclear: false };
       // Zeitüberschreitung oder Netzfehler: die Änderung kann trotzdem angekommen sein. Neu lesen und danach entscheiden.
       try {
+        const want = Object.values(fields)[0];
         const current = table === TABLES.config
           ? configValue(await w.configRows([req.action]), req.action)?.value
           : (await w.get(table, id)).fields[Object.keys(fields)[0]];
-        return { failed: current === Object.values(fields)[0] ? null : failed, unclear: false };
+        // Airtable lässt ein Häkchen-Feld ohne Haken in der Antwort weg: fehlt es, gilt false.
+        const arrived = typeof want === 'boolean' ? (current === true) === want : current === want;
+        return { failed: arrived ? null : failed, unclear: false };
       } catch {
         return { failed, unclear: true };
       }
@@ -239,11 +242,29 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
   };
   const done = (logged: boolean): ControlResult => ({ ok: true, changed: true, action: req.action, old: oldValue, new: newValue, logged });
 
+  /** Antwort nach einem gescheiterten Schreiben. */
+  const failedResult = (failed: WriteError, unclear: boolean): ControlResult => (unclear ? fail(502, 'change_unclear') : errorCode(failed.status));
+  /** Eintrag, der sagt, dass die Änderung nicht (sicher) steht. unclear = Zeitüberschreitung ohne lesbaren Stand. */
+  const notDone = (unclear: boolean, grund: string) => entry(`Voice Control: ${unclear ? 'Ausführung unklar' : 'nicht ausgeführt'}: ${change}`, {
+    ausgefuehrt: unclear ? null : false,
+    grund,
+  });
+  const codeOf = (r: ControlResult): string => (r.ok ? '' : r.code);
+
   // Ausnahme Kill-Switch: Ausschalten des Wählbetriebs wird zuerst geschrieben und wartet nie auf das Fehler-Log.
   // Es gab dort nie eine Rücknahme; fehlt der Eintrag, bleibt der sichere Zustand stehen.
   if (req.action === 'dial_enabled') {
     const { failed, unclear } = await write();
-    if (failed) return unclear ? fail(502, 'change_unclear') : errorCode(failed.status);
+    if (failed) {
+      const result = failedResult(failed, unclear);
+      // Der Kill-Switch hat nicht (sicher) gegriffen: das soll im Fehler-Log stehen. Scheitert der Eintrag, bleibt der Fehlercode.
+      try {
+        await w.log(notDone(unclear, codeOf(result)));
+      } catch {
+        // nichts weiter: die Antwort nennt den Fehler schon
+      }
+      return result;
+    }
     try {
       await w.log(entry(`Voice Control: ${change}`));
     } catch {
@@ -256,19 +277,25 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
   // die den gleichen Wert einer anderen Person zurücksetzen könnte.
   try {
     await w.log(entry(`Voice Control: ${change}`));
-  } catch {
+  } catch (error) {
+    // Zeitüberschreitung oder Netzfehler: Der Eintrag kann trotzdem angekommen sein. Dann stünde eine Änderung im
+    // Fehler-Log, die es nicht gibt. Ein zweiter Eintrag stellt das richtig; mehr als ein Versuch ist nicht möglich.
+    if (error instanceof WriteError && error.status === 0) {
+      try {
+        await w.log(notDone(false, 'log_failed_not_changed'));
+      } catch {
+        // nichts weiter: die Antwort nennt den Fehler schon
+      }
+    }
     return fail(502, 'log_failed_not_changed');
   }
   const { failed, unclear } = await write();
   if (!failed) return done(true);
 
-  const result = unclear ? fail(502, 'change_unclear') : errorCode(failed.status);
+  const result = failedResult(failed, unclear);
   try {
     // Der erste Eintrag nennt eine Änderung, die nicht (sicher) steht: ein zweiter Eintrag stellt das richtig.
-    await w.log(entry(`Voice Control: ${unclear ? 'Ausführung unklar' : 'nicht ausgeführt'}: ${change}`, {
-      ausgefuehrt: unclear ? null : false,
-      grund: result.ok ? '' : result.code,
-    }));
+    await w.log(notDone(unclear, codeOf(result)));
   } catch {
     // Auch der zweite Eintrag fehlt: Im Fehler-Log steht eine Änderung, die es (bei unklar: vielleicht) nicht gibt.
     return unclear ? result : fail(502, 'not_changed_log_stale');
