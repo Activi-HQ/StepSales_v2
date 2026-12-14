@@ -1,6 +1,6 @@
 # n8n-Workflows (n8n.activi.io)
 
-Stand: 2026-12-10 · Stand je Workflow in der Übersicht (aktiv: Alert, Tagesbericht, Inbound) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
+Stand: 2026-12-10 · Stand je Workflow in der Übersicht (aktiv: Alert, Tagesbericht, Inbound; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
@@ -354,7 +354,7 @@ Die Startwerte in `config/theirstack.json` (7, 60 bis 90, 91 bis 180) sind nicht
 
 ## Quelltext weiter als n8n: Kampagnen im Dispatcher (#212, 2026-12-10)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel, inaktiv lassen.
+**In n8n übernommen am 2026-12-11, 10:42 Uhr, inaktiv** (Versionsverlauf in n8n, gelesen 2026-12-14): Version `6387c8d0-0e8d-450c-8974-7dc517a565c7` „#212 Select calls und Build dispatch aus main, Gruppe Auswahl“, laut Beschreibung Code von „Select calls“ und „Build dispatch“ aus `main` `7473410` und die Gruppe „Auswahl“ mit den vier neuen Nodes. Der Workflow hat keine aktive (veröffentlichte) Version. Nicht Node für Node mit `main` verglichen. Nicht enthalten ist der Hormon-Schalter aus #362 (gemergt 2026-12-13, nach der Übernahme). Wer die Übernahme freigegeben hat, steht weder hier noch in #212. Veröffentlichen erst mit dem Agent-Deploy (#281), nach „bestätige“ von Denis oder Adel.
 
 | Node | Änderung im Quelltext |
 | --- | --- |
