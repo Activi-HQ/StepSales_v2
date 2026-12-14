@@ -481,6 +481,17 @@ def test_lead_without_personal_data_inside_the_deadline_holds_the_ad(src: str) -
     assert [u["id"] for u in out["updates"]] == ["recOld"]
 
 
+def test_lead_with_only_an_invoice_address_is_still_cleared(src: str) -> None:
+    # Seit "Find leads" alle Leads ohne Zahlung liest, darf ein Lead nicht als geleert gelten,
+    # an dem noch die Rechnungsanschrift steht (Graphify, PR #379).
+    node = _node_block(src, "Find leads")
+    for field in ("Rechnung Straße", "Rechnung PLZ", "Rechnung Ort"):
+        assert f"'{field}'" in node.split("fields:")[1]
+        lead = {"id": "recAddr", "Status": "closed_lost", field: "TEST", **OLD}
+        out = _plan(src, [lead], loeschfrist_nicht_kunde_monate="1")
+        assert out["count"] == 1 and out["updates"][0][field] == ""
+
+
 # ---- #257, Rest: Was die TheirStack-Importe schreiben, ist einer Löschregel zugeordnet ----
 
 # Jedes Feld, das "Lead-Quellen (TheirStack)" und "TheirStack-Import" in `Stellenanzeigen`
@@ -510,12 +521,16 @@ REPO = Path(__file__).resolve().parents[2]
 def _ad_fields_written(writer: str) -> set[str]:
     code = load_src(writer)
     start = code.index("b.postings.map((p) => {\n  const row = {")
-    block = code[start : code.index("if (runIds[p.provider_run_id])", start) + 80]
+    # Bis zum Ende der Funktion, die eine Zeile baut: die erste Zeile "});" nach dem Anfang.
+    block = code[start : code.index("\n});", start)]
+    assert "return" in block.splitlines()[-1]
     names = set(re.findall(r"^    '([^']+)':", block, flags=re.MULTILINE))
     names |= set(re.findall(r"row\['([^']+)'\]", block))
-    # Der Anhang kommt über einen eigenen Aufruf (uploadAttachment) mit der Feld-ID.
-    assert f"/{ATTACHMENT_FIELD_ID}/uploadAttachment" in code
-    return names | {"TheirStack Datensatz"}
+    # Der Anhang kommt über einen eigenen Aufruf (uploadAttachment) mit der Feld-ID. Lädt ein
+    # Import ihn nicht mehr hoch, fehlt das Feld hier, und der Test unten meldet es.
+    if f"/{ATTACHMENT_FIELD_ID}/uploadAttachment'" in code:
+        names.add("TheirStack Datensatz")
+    return names
 
 
 def _schema_fields(table: str) -> dict[str, dict[str, Any]]:
@@ -564,7 +579,8 @@ def test_theirstack_fields_at_the_lead_are_lookups_only() -> None:
 def test_data_documentation_names_every_place() -> None:
     # docs/technik/02-datenmodell.md, Abschnitt "Personendaten": jedes Feld mit seiner Regel.
     doc = (REPO / "docs" / "technik" / "02-datenmodell.md").read_text(encoding="utf-8")
-    section = doc[doc.index("## Personendaten") :]
+    # Nur dieser Abschnitt, bis zur nächsten Überschrift derselben Ebene.
+    section = doc.split("\n## Personendaten\n", 1)[1].split("\n## ", 1)[0]
     lookups = {"TheirStack Datensatz (Anzeige)", "Hiring-Team (Anzeige)"}
     for name in AD_FIELDS_CLEARED_HERE | AD_FIELDS_ISSUE_153 | lookups:
         assert f"`{name}`" in section, name

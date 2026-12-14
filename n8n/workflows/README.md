@@ -1242,15 +1242,15 @@ Der Fehler: „Find leads“ holte nur Leads, die noch Personendaten tragen. Ein
 
 Geändert:
 
-- „Find leads“: Filter `COUNTA({Zahlungen})=0`, ohne die Bedingung auf Personendaten. Die Feldliste ist gleich. Zusätzlich kommen damit nur Leads, deren Personendaten leer sind.
-- „Plan deletion“: Ein Lead ohne Personendaten gilt als schon geleert (bei DNC darf die Nummer noch stehen, wie bisher). Er wird nicht gezählt und nicht beschrieben. Ausnahme, wie schon beim geleerten DNC-Lead: Seine Frist ist abgelaufen und an ihm hängt eine Anzeige mit TheirStack-Daten, die dadurch geleert werden kann. Dann steht er in der Zählung und wird mit leeren Werten überschrieben.
+- „Find leads“: Filter `COUNTA({Zahlungen})=0`, ohne die Bedingung auf Personendaten. Zusätzlich kommen damit die Leads, deren Personendaten leer sind. Die Feldliste hat drei Felder mehr: `Rechnung Straße`, `Rechnung PLZ`, `Rechnung Ort`.
+- „Plan deletion“: Ein Lead ohne Personendaten gilt als schon geleert (bei DNC darf die Nummer noch stehen, wie bisher). Die Rechnungsanschrift zählt dabei mit: Ein Lead, an dem nur noch Straße, PLZ oder Ort der Rechnung steht, ist fällig (Befund von Graphify in PR #379; vorher fand „Find leads“ einen solchen Lead gar nicht). Er wird nicht gezählt und nicht beschrieben. Ausnahme, wie schon beim geleerten DNC-Lead: Seine Frist ist abgelaufen und an ihm hängt eine Anzeige mit TheirStack-Daten, die dadurch geleert werden kann. Dann steht er in der Zählung und wird mit leeren Werten überschrieben.
 - Regel für die Anzeige jetzt: Sie wird geleert, wenn jeder Lead daran in diesem Lauf geleert wird oder schon geleert ist und seine Frist abgelaufen ist.
 
 Nicht geändert: Kunden und laufende Abschlüsse (Status `verbally_closed` bis `fulfilled`, oder mit Zahlung) und reservierte Leads halten die Anzeige weiter fest. Ein Lead ohne Personendaten, dessen Frist noch läuft, ebenfalls. Schalter, Probelauf, Frist, Reihenfolge und Text der Zeile im Fehler-Log sind gleich.
 
-Folgen: Der Lauf liest etwas mehr Datensätze (die geleerten Leads; ihre Personenfelder sind leer). Die Zahl „Übersprungen (Kunde/reserviert)“ zählt jetzt auch Leads in einem Abschluss-Status, die keine Personendaten tragen. `Rechnung Straße`, `Rechnung PLZ` und `Rechnung Ort` liest der Lauf weiterhin nicht: Ein Lead, an dem nur noch diese drei gefüllt sind, gilt als geleert (so auch vorher; er wurde nie gefunden).
+Folgen: Der Lauf liest etwas mehr Datensätze (die geleerten Leads; ihre Personenfelder sind leer). Die Zahl „Übersprungen (Kunde/reserviert)“ zählt jetzt auch Leads in einem Abschluss-Status, die keine Personendaten tragen. Die Rechnungsanschrift der Leads ohne Zahlung steht damit ebenfalls in den Ausführungsdaten von n8n.
 
-Tests: `agent/tests/test_n8n_loeschfrist.py`, Abschnitt „Rest“. Gegen den Quelltext davor schlagen drei fehl. Dazu prüft die Datei jetzt, dass jedes Feld, das „Lead-Quellen (TheirStack)“ und „TheirStack-Import“ in `Stellenanzeigen` schreiben, einer Löschregel zugeordnet ist (hier geleert, #153, oder kein Personenbezug), und dass `docs/technik/02-datenmodell.md` jeden Ort nennt.
+Tests: `agent/tests/test_n8n_loeschfrist.py`, Abschnitt „Rest“. Gegen den Quelltext davor schlagen vier fehl. Dazu prüft die Datei jetzt, dass jedes Feld, das „Lead-Quellen (TheirStack)“ und „TheirStack-Import“ in `Stellenanzeigen` schreiben, einer Löschregel zugeordnet ist (hier geleert, #153, oder kein Personenbezug), und dass `docs/technik/02-datenmodell.md` jeden Ort nennt.
 
 **Nicht geprüft:** kein Lauf in n8n, nichts in Airtable gelesen oder geschrieben. Die offenen Proben aus dem Abschnitt darüber gelten weiter (Formel von „Find ads“; ob eine leere Liste den Anhang leert).
 

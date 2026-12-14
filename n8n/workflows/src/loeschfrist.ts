@@ -51,7 +51,7 @@ const findLeads = node({
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true,
       filterByFormula: "COUNTA({Zahlungen})=0",
-      options: { fields: ['Status', 'DNC', 'Erstellt am', 'Letzter Versuch', 'Reserviert bis', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Telefon', 'Notizen Team', 'Rechnungsempfänger', 'Prüfung Notiz', 'Testdaten'] }
+      options: { fields: ['Status', 'DNC', 'Erstellt am', 'Letzter Versuch', 'Reserviert bis', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Telefon', 'Notizen Team', 'Rechnungsempfänger', 'Rechnung Straße', 'Rechnung PLZ', 'Rechnung Ort', 'Prüfung Notiz', 'Testdaten'] }
     },
     credentials: AT
   },
@@ -118,7 +118,7 @@ for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   const start = from === 'import' ? created : (last && created ? (last > created ? last : created) : (last || created));
   if (!start || start > cutoff) continue;
   const dnc = r['DNC'] === true || r['Status'] === 'dnc';
-  const rest = ['Ansprechpartner', 'Rolle', 'E-Mail', 'Notizen Team', 'Rechnungsempfänger', 'Prüfung Notiz'].some((k) => String(r[k] || '').trim() !== '');
+  const rest = ['Ansprechpartner', 'Rolle', 'E-Mail', 'Notizen Team', 'Rechnungsempfänger', 'Rechnung Straße', 'Rechnung PLZ', 'Rechnung Ort', 'Prüfung Notiz'].some((k) => String(r[k] || '').trim() !== '');
   const fields = { id: r.id, 'Ansprechpartner': '', 'Rolle': '', 'E-Mail': '', 'Notizen Team': '', 'Rechnungsempfänger': '', 'Prüfung Notiz': '', 'Rechnung Straße': '', 'Rechnung PLZ': '', 'Rechnung Ort': '', 'Wählbar': false };
   // DNC: Nummer bleibt, sonst würde die Firma beim nächsten Import wieder angerufen.
   if (!dnc) fields['Telefon'] = '';
