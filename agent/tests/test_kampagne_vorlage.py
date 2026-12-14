@@ -224,3 +224,48 @@ def test_phone_check_finds_formatted_numbers(text: str) -> None:
 )
 def test_phone_check_ignores_dates_and_plain_numbers(text: str) -> None:
     assert phone_like(text) == [], text
+
+
+SKILL = (
+    Path(__file__).resolve().parents[2]
+    / ".claude"
+    / "skills"
+    / "stepsales-neue-kampagne"
+    / "SKILL.md"
+).read_text(encoding="utf-8")
+
+
+def _schema_values(node: Any, key: str) -> list[Any]:
+    found: list[Any] = []
+    if isinstance(node, dict):
+        if key in node:
+            found.append(node[key])
+        for value in node.values():
+            found += _schema_values(value, key)
+    elif isinstance(node, list):
+        for value in node:
+            found += _schema_values(value, key)
+    return found
+
+
+def test_skill_names_every_pattern_of_the_schema() -> None:
+    """#240: Außerhalb des Repos fehlt das Schema; jedes Muster muss im Skill stehen."""
+    missing = [p for p in _schema_values(SCHEMA, "pattern") if f"`{p}`" not in SKILL]
+    assert not missing, f"Muster fehlen im Skill stepsales-neue-kampagne: {missing}"
+
+
+def test_skill_template_has_the_same_fields_as_the_template() -> None:
+    """Der JSON-Block unter „Aufbau der Datei“ im Skill hat dieselben Felder wie die Vorlage."""
+    block = SKILL.split("## Aufbau der Datei", 1)[1].split("```json", 1)[1].split("```", 1)[0]
+    skill_template = json.loads(block)
+
+    def keys(node: Any, prefix: str = "") -> set[str]:
+        out: set[str] = set()
+        if isinstance(node, dict):
+            for k, v in node.items():
+                out |= {prefix + k} | keys(v, prefix + k + ".")
+        elif isinstance(node, list) and node and isinstance(node[0], dict):
+            out |= keys(node[0], prefix + "[].")
+        return out
+
+    assert keys(skill_template) == keys(TEMPLATE)

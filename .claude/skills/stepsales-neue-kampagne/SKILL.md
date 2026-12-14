@@ -63,6 +63,14 @@ Liegen die Dateien nicht vor (Skill außerhalb des Repos), gilt der Aufbau unter
 }
 ```
 
+Pflichtformate (aus `kampagne.schema.json`; gelten auch, wenn das Schema nicht vorliegt):
+
+- `kampagne.id`: nur Großbuchstaben, Ziffern und Unterstrich, 3 bis 40 Zeichen, Muster `^[A-Z0-9_]{3,40}$` (z. B. `K3_FRUEHJAHR`).
+- `kampagne.prioritaet`: ganze Zahl 1 bis 99. `lead_regel.anrufbar_tage_nach_abruf`: `null` oder 1 bis 90. Prozentwerte 0 bis 100.
+- `auftritt.anzeigenummer`: `null` oder Muster `^\+[1-9][0-9]{6,14}$`. Datum: Muster `^[0-9]{4}-[0-9]{2}-[0-9]{2}$`.
+- Mindestens ein Eintrag in `lead_regel.quellen`, `produkt.abschlussweg` und `leitfaeden`.
+- Nicht leer: `kampagne.name`, `kampagne.ziel`, `auftritt.anrufer_name`, `vertragspartner`, `rechnungssteller`, `produkt.beschreibung`, im Leitfaden `ziel`, `einstieg`, `positionierung`, `tests.szenario_outbound` und `szenario_inbound` (je mindestens 3 Zeichen); `kampagne.verantwortlich`, Leitfaden-`name`, Aktions-`name`, Positions-`name` und `tests.freigabe_durch` mindestens 2 Zeichen.
+
 Erlaubte Werte: `quelle` = `kanal_katalog` oder `eigene_liste`; `abschlussweg` = `angebot_per_mail`, `rechnung_per_stripe`, `zweittermin`; `zeitplan` = `manuell`, `taeglich`, `woechentlich`; `rabatt_modus` = `nie_als_einstieg` oder `aktion_darf_genannt_werden`; `art` = `verhandlungsrabatt_bis` oder `fester_aktionsrabatt`; `gilt_fuer.ebene` = `kampagne`, `portal`, `kanal_art`, `kanal`, `angebot`.
 
 ## Was heute für alle Kampagnen gleich ist (Stand 2026-12-09)
