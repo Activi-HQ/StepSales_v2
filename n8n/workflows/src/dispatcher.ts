@@ -79,6 +79,10 @@ const windowStart = hm(cfg.call_window_start, '09:00');
 const lastStart = hm(cfg.call_window_end, '17:00').minus({ minutes: 15 });
 if (now < windowStart || now > lastStart) return [];
 if (!/^[A-Za-z0-9]{8,64}$/.test(cfg.livekit_api_key || '')) throw new Error('Config livekit_api_key fehlt oder ungültig – Dispatcher wählt nicht');
+// #232 (N3): An diese Adresse gehen das LiveKit-Token und die Lead-Daten des Anrufs. Deshalb nur eine
+// LiveKit-Cloud-Adresse (https://<projekt>.livekit.cloud, ohne Pfad, Port oder Zugangsdaten), sonst Abbruch.
+const livekitHttpUrl = (cfg.livekit_http_url || 'https://stepsalesv2-walghbs5.livekit.cloud').replace(/\\/$/, '');
+if (!/^https:\\/\\/[a-z0-9-]+\\.livekit\\.cloud$/i.test(livekitHttpUrl)) throw new Error('Config livekit_http_url ist keine LiveKit-Cloud-Adresse – Dispatcher wählt nicht');
 const placeholders = $('Find placeholder packages').all().map((i) => flat(i.json)).filter((r) => r.id).length > 0;
 const testOnly = cfg.test_mode !== 'false' || placeholders || !cfg.anzeigenummer;
 // Leitungen: Wunsch aus max_parallel_calls, gedeckelt durch max_parallel_hard_limit (Standard 3: im Test 1 bis 3).
@@ -105,7 +109,7 @@ return [{ json: {
   retry_slots: cfg.retry_slots || '09:00-11:30,13:00-15:00,15:00-16:45',
   timezone: tz,
   livekit_api_key: cfg.livekit_api_key,
-  livekit_http_url: (cfg.livekit_http_url || 'https://stepsalesv2-walghbs5.livekit.cloud').replace(/\\/$/, ''),
+  livekit_http_url: livekitHttpUrl,
   // #360: Hormon-Modul der Agentin, nur bei genau 'true' (fehlt der Schlüssel: aus)
   hormones_enabled: cfg.hormones_enabled === 'true',
 } }];`
