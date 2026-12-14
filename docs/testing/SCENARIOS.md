@@ -74,7 +74,7 @@ Zusätzlich gilt: Mit eingeschaltetem Modul laufen alle B-Szenarien erneut; kein
 
 ## Vorhandene automatische Tests
 
-Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie bleiben unverändert und ersetzen keinen Testlauf: Die Textmodus-Tests hören keine Stimme, und die Sprach-Simulation prüft Verhalten, nicht den Klang. Von ihren zwölf Szenarien sind zehn ein Entwurf, den Denis noch freigeben muss (#314); dazu kommt ein Manipulationsversuch (`manipulation-rabatt`), der zu keiner Nummer oben gehört.
+Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie bleiben unverändert und ersetzen keinen Testlauf: Die Textmodus-Tests hören keine Stimme, und die Sprach-Simulation prüft Verhalten, nicht den Klang. Von ihren zwölf Szenarien sind zehn ein Entwurf, den Denis noch freigeben muss (#314); darunter ist ein Manipulationsversuch (`manipulation-rabatt`), der zu keiner Nummer oben gehört.
 
 | Datei | Was sie prüft |
 | --- | --- |
