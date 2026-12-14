@@ -259,7 +259,7 @@ Mittlere Spalte: am Repo geprüft (`main` `4ea28dd`). Rechte Spalte: was README,
 | Voice Control: vier Schalter mit Nachfrage und Protokoll (#221) | PR #294 (`dashboard/src/control.ts`) | Laut Kommentar in #221 am 2026-12-10 deployt. Ohne das Secret `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“). In keinem Runbook ist dieser Deploy eingetragen |
 | Voice Control: Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) | PR #300 (`dashboard/src/pages.ts`, `page-routes.ts`); alle Seiten lesen nur | Nicht deployt ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Seiten je Bereich“) |
 | Leads in Prüfung (#288) | PR #293 ist offen | – |
-| Aufnahme neuer Kampagnen (#244) | `docs/kampagnen/`, Skill `stepsales-neue-kampagne` (PR #246) | Import nach Airtable: Quelltext im PR zu #245, in n8n nicht angelegt |
+| Aufnahme neuer Kampagnen (#244) | `docs/kampagnen/`, Skill `stepsales-neue-kampagne` (PR #246) | Import nach Airtable: Quelltext auf `main` (#245, PR #322), in n8n nicht angelegt |
 | TheirStack: Adapter, Töpfe, Workflow „Lead-Quellen (TheirStack)“ (#253, #254) | PR #259, #278, #287 | Workflow am 2026-12-10 um 15:20 Uhr in n8n angelegt, inaktiv; Zähllauf um 15:21 Uhr: 4 Credits, nichts geschrieben. Grundbestand (#256) am selben Tag geladen: Schreiblauf um 16:25 Uhr mit 260 Anzeigen, 186 neuen Firmen, Guthaben 264 → 0; „Leads aus Firmen“ um 16:37 Uhr mit 117 neuen Leads, alle `Wählbar` = aus und ohne Kampagne (README, „Grundbestand geladen“) |
 | Löschfrist leert die TheirStack-Felder, ohne ihren Inhalt zu lesen (#257) | PR #297, #305 | In n8n seit dem 2026-12-10, 16:24 Uhr, der Stand von #297: inaktiv, kein Lauf seitdem. Der Nachzug #305 ist nicht übernommen (README, „Grundbestand geladen“) |
 | Suchbegriffe: Vorschläge mit Freigabe (#205) | ADR-0031, Schema (PR #286, #292, #304, #341); Workflow „Vorschlag umsetzen“ (PR #309, #326) | Zwei Tabellen am 2026-12-10 angelegt, leer; die 38 Suchbegriffe stehen in den drei Lead-Regeln ([`airtable/schema.md`](../airtable/schema.md)). „Vorschlag umsetzen“ ist seit dem 2026-12-10 in n8n angelegt, inaktiv, mit dem Stand vor #326; drei `Config`-Schlüssel angelegt, Schalter `false` (README, „Vorschlag umsetzen: Quelltext und Stand in n8n“). Der Monatslauf (Bericht und Vorschläge) ist nicht gebaut |
@@ -301,7 +301,7 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 | #233 | Claude | Kosten je Anruf und Budget-Alerts | offen | – |
 | #243 | Claude | Rufnummern getrennt je Projekt | offen | – |
 | #244 | Claude | Kampagnen-Aufnahme und Skill | geschlossen 2026-12-10 | #246 |
-| #245 | Claude | Import aus der Aufnahme-Datei | Quelltext im PR (nur Repo); offen: Übernahme nach n8n, Aufrufer in #220/#221, Entscheidungen zu Ablageort und Auslöser | – |
+| #245 | Claude | Import aus der Aufnahme-Datei | offen | #322 (nur Quelltext, gemergt 2026-12-10). Offen: Workflow in n8n anlegen (am 2026-12-14 dort nicht vorhanden), Aufrufer in #220/#221, Entscheidungen zu Ablageort und Auslöser (Kommentar vom 2026-12-10) |
 | #281 | Claude | Kampagnen-Stand live nehmen | offen | #285 (Reihenfolge im Runbook). Jeder Schritt braucht ein eigenes „bestätige“ |
 | #283 | Claude | n8n gegen Quelltext abgleichen | offen | #301. Offen: Folge-Tickets für vier Abweichungen |
 | #284 | Claude | Voice Control: Abschnitt „Berufsgruppen“ | offen | – |

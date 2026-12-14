@@ -1,6 +1,6 @@
 # Handbuch für Nutzer StepSales
 
-- **Stand:** 2026-12-10, Entwurf zur Freigabe durch Denis (#237).
+- **Stand:** 2026-12-10, Entwurf zur Freigabe durch Denis (#237). Die Tabelle „Was heute schon wirkt“ ist am 2026-12-14 nachgezogen.
 - **Quelle:** Quelltext und Doku auf `main`, Commit `e632554`; Änderungen bis `b4b60fd` (#315, #339) nachgelesen und eingearbeitet. Jede Seite nennt ihre Belege.
 - **Nicht geprüft:** Was gerade in Airtable steht, was in n8n läuft und was auf LiveKit deployt ist, wurde für dieses Handbuch nicht gelesen. Es gilt der Stand aus den Protokollen ([`n8n/workflows/README.md`](../../n8n/workflows/README.md), [`docs/runbooks/deploy.md`](../runbooks/deploy.md), [`docs/runbooks/dashboard.md`](../runbooks/dashboard.md), Kommentare in #221 und #222).
 - **Sprache:** Deutsch. Ob es das Handbuch auch auf Bosnisch und Englisch gibt, entscheidet Denis (offen).
@@ -21,18 +21,18 @@ Für wen: alle, die StepSales bedienen, ohne Technikwissen. Was hier steht: wo m
 
 Viele Teile sind gebaut, aber noch nicht eingeschaltet. Jede Seite markiert das. Kurz:
 
-| Teil | Stand am 2026-12-10 | Beleg |
+| Teil | Stand am 2026-12-14 | Beleg |
 | --- | --- | --- |
 | Airtable-Interface „Kampagnen-Verwaltung“ | angelegt und veröffentlicht. Pflegen geht schon | [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md) |
-| Kampagnen beim Wählen (Status, Leitfaden, Grenzen) | **nur Quelltext.** Der Dispatcher in n8n kennt noch keine Kampagnen; der Status einer Kampagne hat dort keine Wirkung. Die Übernahme ist #281 | [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 0 |
-| Neue Leads einer Kampagne zuordnen (Lauf „Leads aus Firmen“, von Hand) | in n8n seit 2026-12-10, nur für Kampagnen im Status `Aktiv` oder `Test`. Beim Lauf am 2026-12-10, 16:37 Uhr, standen beide Kampagnen auf `Entwurf`; kein Lead bekam eine Kampagne | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Kampagne am Lead“, Nachtrag 15:37 Uhr |
+| Kampagnen beim Wählen (Status, Leitfaden, Grenzen) | **noch ohne Wirkung.** Der Dispatcher mit den Kampagnen-Regeln ist seit dem 2026-12-11 in n8n gespeichert, aber inaktiv: Es wählt niemand. Veröffentlicht wird er mit #281 | [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 0 |
+| Neue Leads einer Kampagne zuordnen (Lauf „Leads aus Firmen“, von Hand) | in n8n seit 2026-12-10, seit dem 2026-12-14 auf dem neueren Stand von `main`; nur für Kampagnen im Status `Aktiv` oder `Test`. Beim Lauf am 2026-12-10, 16:37 Uhr, standen beide Kampagnen auf `Entwurf`; kein Lead bekam eine Kampagne. Am 2026-12-14 in Airtable gelesen: beide Kampagnen weiter `Entwurf` | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Kampagne am Lead“ und „Stand in n8n: Leads aus Firmen“ |
 | Anrufe an echte Nummern | keine. Die Agents laufen im Web-Test-Modus | [`AGENTS.md`](../../AGENTS.md) §1, [`deploy.md`](../runbooks/deploy.md) |
 | Voice Control: Übersicht mit Karte „Steuerung“ | laut letztem eingetragenem Deploy (`main` `9a4c3a7`) auf `vc.activi.io`. Die Schalter zeigen nur an, weil der Schreib-Token danach noch nicht gesetzt war. Der Stand in Cloudflare selbst ist nicht gelesen | #221, Kommentar vom 2026-12-10; [`dashboard/README.md`](../../dashboard/README.md), „Stand“ |
-| Voice Control: Seiten Kampagnen, Leads, Scraping, Fehler und Alerts | im Repo, **noch nicht deployt** | #222; [`dashboard.md`](../runbooks/dashboard.md), „Seiten je Bereich“ |
+| Voice Control: Seiten Kampagnen, Leads, Scraping, Fehler und Alerts, Berufsgruppen; fünfter Schalter „Hormon-Modul“ | im Repo, **noch nicht deployt** | #222, #284, #360; [`dashboard.md`](../runbooks/dashboard.md), „Seiten je Bereich“ und „Stufe 3“ |
 | Alert und Tagesbericht | in n8n aktiv. Telegram kommt an; die Mail scheitert, weil in n8n die Gmail-Anmeldung fehlt | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Übersicht |
-| Tagesbericht je Kampagne mit Hinweisen | **nur Quelltext** (#223) | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Berichte und Hinweise je Kampagne“ |
-| Leads in Prüfung freigeben | **noch nicht wirksam** (#288): Quelltext gemergt; Dashboard nicht deployt, Automationen in Airtable aus, `lead-core` nicht in n8n | – |
-| Kampagne aus einer Datei importieren | **nicht gebaut** (#245, PR offen). Angelegt wird von Hand | – |
+| Tagesbericht je Kampagne mit Hinweisen | **in n8n seit 2026-12-14** (#223, #224), erster Bericht nach Zeitplan am 2026-12-15 | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Übernahme Tagesbericht“ |
+| Leads in Prüfung freigeben | **noch nicht wirksam** (#288): Dashboard nicht deployt, Automationen in Airtable laut Schema aus. `lead-core` mit der Regel dazu ist seit dem 2026-12-14 in „Leads aus Firmen“ in n8n | [`airtable/schema.md`](../../airtable/schema.md), „Leads in der Prüfung“; [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Entscheidung der Prüfung“ |
+| Kampagne aus einer Datei importieren | **nur Quelltext** (#245): Der Import ist in n8n nicht angelegt. Angelegt wird von Hand | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Nur Quelltext: Kampagnen-Import“ |
 | Höhe und Regeln des Rabatts | **nicht entschieden** (#229). Bis dahin höchstens 10 % je Aktion | [`AGENTS.md`](../../AGENTS.md) §5 |
 
 Ändert sich einer dieser Punkte, wird diese Tabelle im selben PR nachgezogen.
@@ -43,7 +43,7 @@ Viele Teile sind gebaut, aber noch nicht eingeschaltet. Jede Seite markiert das.
 | --- | --- |
 | Zugang zu Voice Control und zum Interface „Kampagnen-Verwaltung“: Denis und Adel | [`dashboard.md`](../runbooks/dashboard.md), [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md) |
 | Wortlaut eines Leitfadens, Preise, Rabatte, Rechtsgrundlage: nur Denis | [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 2 |
-| Aktivieren einer Kampagne, echte Anrufe, Deploy, Aktivieren eines Workflows: erst nach „bestätige“ von Denis | [`AGENTS.md`](../../AGENTS.md) §4 |
+| Aktivieren einer Kampagne, echte Anrufe, Deploy, Aktivieren eines Workflows: erst nach „bestätige“ von Denis oder Adel (seit dem 2026-12-10 gilt das von Adel gleich) | [`AGENTS.md`](../../AGENTS.md) §4 |
 | Ob Adel ohne „bestätige“ anlegen, pausieren oder beenden darf: **nicht geregelt** | [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 5, Frage 1 |
 
 ## Begriffe
@@ -59,7 +59,7 @@ Viele Teile sind gebaut, aber noch nicht eingeschaltet. Jede Seite markiert das.
 | Kill-Switch | das Feld `Config.dial_enabled` in Airtable. Nur bei genau `true` wird gewählt |
 | Voice Control | das Dashboard `vc.activi.io`. Keine Sprachsteuerung |
 | Testdaten | Häkchen an fast jedem Datensatz. Im Testbetrieb werden nur solche Leads gewählt |
-| „bestätige“ | das Freigabewort von Denis für jeden Schritt mit Wirkung nach außen |
+| „bestätige“ | das Freigabewort von Denis für jeden Schritt mit Wirkung nach außen; das von Adel gilt gleich ([`AGENTS.md`](../../AGENTS.md) §4) |
 
 Weitere Begriffe: [technische Dokumentation, „Begriffe“](../technik/README.md#begriffe).
 

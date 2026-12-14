@@ -26,8 +26,11 @@ AGENT_NAMES: dict[Variant, str] = {
     "gemini": "stepsales-gemini",
 }
 
-# Modell-IDs laut LiveKit-Inference-Doku (verifiziert 2026-11-25):
+# Modell-IDs laut LiveKit-Inference-Doku (verifiziert 2026-11-25; Gemini erneut am 2026-12-14):
 # https://docs.livekit.io/agents/models/realtime/gpt-live/ und .../realtime/gemini/
+# Gemini über Inference laut Doku vom 2026-12-14: google/gemini-3.8-live (Alias
+# google/gemini-live, mit EU-Endpunkt), google/gemini-3.8-live-extended-thinking und
+# google/gemini-4-live. Welches gilt, entscheidet #370; bis dahin bleibt der Wert unverändert.
 DEFAULT_MODELS: dict[Variant, str] = {
     "gptlive": "openai/gpt-live-1",
     "gemini": "google/gemini-3.8-live",
