@@ -24,6 +24,7 @@ from typing import Any, get_args
 from .call_context import CallContext, CallType
 from .campaign import CAMPAIGN_ID
 from .config import Settings
+from .hormones import PROFILES
 from .sales_agent import CallState, Outcome
 
 logger = logging.getLogger("stepsales.session_tags")
@@ -62,7 +63,7 @@ def deployment_tag(value: str | None) -> str | None:
 def start_tags(
     settings: Settings, call: CallContext, *, deployment: str | None | object = _FROM_ENV
 ) -> list[str]:
-    """Tags beim Start: Rolle, Test, Gesprächsart, Kampagne, Deployment."""
+    """Tags beim Start: Rolle, Test, Gesprächsart, Kampagne, Hormon-Modul, Deployment."""
     tags = [f"role:{settings.role}"]
     if call.test or settings.web_test:
         tags.append("test:true")
@@ -70,6 +71,8 @@ def start_tags(
         tags.append(f"call_type:{call.call_type}")
     if call.campaign is not None and CAMPAIGN_ID.match(call.campaign.id):
         tags.append(f"campaign:{call.campaign.id}")
+    if call.hormones_enabled:
+        tags.append("hormones:on")
     raw = os.environ.get(DEPLOYMENT_ENV) if deployment is _FROM_ENV else deployment
     dep = deployment_tag(raw if isinstance(raw, str) else None)
     if dep:
@@ -78,7 +81,7 @@ def start_tags(
 
 
 def end_tags(state: CallState) -> list[str]:
-    """Tags am Ende: Ergebnis oder ``not_logged``, Tool-Ausfall, Inbound-Kampagne."""
+    """Tags am Ende: Ergebnis, Tool-Ausfall, Inbound-Kampagne, Hormon-Profile."""
     if state.outcome_logged and state.outcome in ALLOWED_OUTCOMES:
         tags = [f"outcome:{state.outcome}"]
     else:
@@ -88,6 +91,9 @@ def end_tags(state: CallState) -> list[str]:
     if state.campaign_id and CAMPAIGN_ID.match(state.campaign_id):
         # Inbound: Kampagne erst nach der Zuordnung bekannt (geprüft mit parse_campaign)
         tags.append(f"campaign:{state.campaign_id}")
+    if state.hormones is not None:
+        # #360: erreichte Profile des Hormon-Moduls, nur bekannte Namen
+        tags.extend(f"hormone_profile:{p}" for p in state.hormones.reached if p in PROFILES)
     return tags
 
 

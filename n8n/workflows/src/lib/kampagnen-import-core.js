@@ -58,6 +58,7 @@ const KI_MAP_REGEL = [
   ['lead_regel.region', 'Region', 'line'],
   ['lead_regel.anzeige_alter_tage.von', 'Anzeige Alter von Tage', 'raw'],
   ['lead_regel.anzeige_alter_tage.bis', 'Anzeige Alter bis Tage', 'raw'],
+  ['lead_regel.anrufbar_tage_nach_abruf', 'Anrufbar Tage nach Abruf', 'raw'],
   ['lead_regel.firmengroesse.von', 'Firmengröße von', 'raw'],
   ['lead_regel.firmengroesse.bis', 'Firmengröße bis', 'raw'],
   ['lead_regel.max_anzeigen_je_firma', 'Max Anzeigen je Firma', 'raw'],

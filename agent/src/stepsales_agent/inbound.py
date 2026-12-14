@@ -21,6 +21,7 @@ from livekit.agents.llm import ToolError
 
 from .call_context import CallContext, LeadInfo, ad_text, ad_url
 from .campaign import Campaign, CampaignError, call_labels, parse_campaign
+from .hormones import HormoneController
 from .n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
 from .prompts import campaign_block, inbound_campaign_lines
 from .sales_agent import UNAVAILABLE_MESSAGE, CallState, SalesAgent
@@ -168,6 +169,8 @@ def for_model(data: dict[str, Any]) -> dict[str, Any]:
     Prompts erreichen (prompts.lead_block), nie roh als Tool-Ergebnis.
     """
     out = dict(data)
+    # Schalter des Hormon-Moduls (#360) ist Steuerung, kein Gesprächsinhalt
+    out.pop("hormones_enabled", None)
     if isinstance(out.get("matches"), list):
         out["matches"] = [_without_ad(m) for m in out["matches"]]
     if "lead" in out:
@@ -223,8 +226,15 @@ class InboundAgent(SalesAgent):
         state: CallState,
         inbound: InboundState,
         llm: Any = None,
+        hormones: HormoneController | None = None,
     ) -> None:
-        super().__init__(instructions=instructions, tools_client=tools_client, state=state, llm=llm)
+        super().__init__(
+            instructions=instructions,
+            tools_client=tools_client,
+            state=state,
+            llm=llm,
+            hormones=hormones,
+        )
         self._inbound_client = inbound_client
         self._inbound = inbound
 
@@ -305,8 +315,9 @@ class InboundAgent(SalesAgent):
                     campaign=data.get("kampagne"),
                 ),
             )
-        # roh nie ans Modell: nur der bereinigte Block in „strategie“
-        return {k: v for k, v in data.items() if k != "kampagne"}
+        # roh nie ans Modell: nur der bereinigte Block in „strategie“; der Schalter des
+        # Hormon-Moduls (#360) gilt nur aus der ersten Suche vor dem Gespräch
+        return {k: v for k, v in data.items() if k not in ("kampagne", "hormones_enabled")}
 
     @function_tool
     async def link_inbound_call(self, context: RunContext, lead_id: str) -> dict[str, Any]:

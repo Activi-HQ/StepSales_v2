@@ -81,6 +81,10 @@ class Settings:
     test_calls_only: bool
     # Browser-Test ohne SIP und mit simulierten Tools (docs/runbooks/deploy-agents.md)
     web_test: bool = False
+    # #360: nur im Web-Test – Hormon-Modul im fiktiven Lead einschalten
+    # (STEPSALES_WEB_TEST_HORMONES).
+    # Im echten Betrieb kommt der Schalter nur aus Config.hormones_enabled über n8n.
+    web_test_hormones: bool = False
     # GPT-Live: "inference" = LiveKit Inference (Guthaben LiveKit), "openai" = direkt mit
     # eigenem OPENAI_API_KEY (ADR-0013). Gemini nutzt immer LiveKit Inference.
     gptlive_backend: str = "inference"
@@ -200,6 +204,8 @@ def load_settings() -> Settings:
         # bis zum Pilot (Stufe 6) nimmt der Agent nur Testanrufe an – zusätzlich zum Dispatcher
         test_calls_only=(_env("STEPSALES_TEST_CALLS_ONLY", "true") or "true").lower() != "false",
         web_test=web_test,
+        web_test_hormones=web_test
+        and (_env("STEPSALES_WEB_TEST_HORMONES", "false") or "false").lower() == "true",
         gptlive_backend=gptlive_backend,
         company_owner=_env("STEPSALES_COMPANY_OWNER", "Step2Job GmbH") or "Step2Job GmbH",
         role=role,

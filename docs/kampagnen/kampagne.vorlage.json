@@ -33,6 +33,7 @@
     "suchbegriffe": ["BEISPIEL: Suchbegriff"],
     "region": "bundesweit",
     "anzeige_alter_tage": { "von": 0, "bis": 30 },
+    "anrufbar_tage_nach_abruf": null,
     "firmengroesse": { "von": 10, "bis": 249 },
     "max_anzeigen_je_firma": 9,
     "zusaetzliche_ausschluesse": [],

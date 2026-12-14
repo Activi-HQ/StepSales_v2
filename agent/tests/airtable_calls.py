@@ -55,6 +55,7 @@ MONTHLY_LIMIT = 100_000
 RATE_LIMIT_PER_SECOND = 5
 # In n8n aktiv laut n8n/workflows/README.md (Stand des Repos, nicht in n8n nachgesehen).
 ACTIVE_TODAY = ("alert.ts", "tagesbericht.ts", "inbound.ts")
+VORSCHLAG_KEY = "Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat)"
 
 _NODE_START = re.compile(r"^const (\w+) = (node|trigger)\(\{\s*\n\s*type: '([^']+)'", re.M)
 _TABLE_CONST = re.compile(r"^const (T_\w+) = \{[^\n]*cachedResultName: '([^']+)'", re.M)
@@ -676,6 +677,7 @@ PATHS: dict[str, dict[str, Route]] = {
             "ein Vorschlag angenommen, eine Regel geändert",
             *_VORSCHLAG,
             "Re-read rules",
+            Step("Mark proposals before write", items="n"),
             Step("Update rule terms", items="n"),
             Step("Update proposals", items="n"),
             "Log run",
@@ -737,9 +739,13 @@ PATHS: dict[str, dict[str, Route]] = {
     "lead-quellen-theirstack.ts": {
         "import": _p(
             "Import aus TheirStack",
+            "Config lesen",
+            "Sperre setzen",
+            "Sperren lesen",
             "Kampagnen lesen",
             "Lead-Regeln lesen",
             Step("Stellenanzeigen lesen", pages="pa"),
+            Step("Quell-Läufe des Monats lesen", pages="pm"),
             Step("Firmen lesen", pages="pf"),
             Step("Quell-Läufe speichern", items="runs"),
             Step("Firma aktualisieren", items="known"),
@@ -748,6 +754,72 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Stellenanzeigen speichern", items="ads_written"),
             Http("Datensatz hochladen", items="ads"),
             "Lauf protokollieren",
+            "Sperre lösen",
+        ),
+        "count_only": _p(
+            "Nur zählen (Webhook oder Zeitplan ohne scraping_schreiben)",
+            "Config lesen",
+            "Sperre setzen",
+            "Sperren lesen",
+            "Kampagnen lesen",
+            "Lead-Regeln lesen",
+            Step("Stellenanzeigen lesen", pages="pa"),
+            Step("Quell-Läufe des Monats lesen", pages="pm"),
+            "Sperre lösen",
+        ),
+        # #217: der Zeitplan läuft stündlich; fällig ist nur die Stunde aus Config.
+        "tick_idle": _p("Zeitplan, nicht fällig oder Scraping aus", "Config lesen"),
+        "start_refused": _p(
+            "Webhook abgelehnt (Scraping aus)", "Config lesen", "Abbruch protokollieren"
+        ),
+        "locked": _p(
+            "Abbruch, weil ein anderer Lauf die Sperre hat",
+            "Config lesen",
+            "Sperre setzen",
+            "Sperren lesen",
+            "Sperre-Abbruch protokollieren",
+            "Sperre lösen",
+        ),
+        "plan_stopped": _p(
+            "Automatischer Start, jede Regel durch Deckel oder fehlenden Wert gestoppt",
+            "Config lesen",
+            "Sperre setzen",
+            "Sperren lesen",
+            "Kampagnen lesen",
+            "Lead-Regeln lesen",
+            Step("Stellenanzeigen lesen", pages="pa"),
+            Step("Quell-Läufe des Monats lesen", pages="pm"),
+            "Planung melden",
+            "Sperre lösen",
+        ),
+    },
+    # #258, nur Quelltext. Der Eingang schreibt nur bei falscher Signatur (höchstens eine Zeile je
+    # Stunde); eine gültige Zustellung geht nur in den Puffer (n8n-Data-Table, kein Airtable).
+    "theirstack-eingang.ts": {
+        "bad_signature": _p(
+            "Falsche Signatur (höchstens einmal je Stunde protokolliert)",
+            "Signatur-Fehler protokollieren",
+        ),
+    },
+    # Stündlich; ohne offenes Ereignis im Puffer endet der Lauf vor dem ersten Airtable-Node.
+    "theirstack-import.ts": {
+        "import": _p(
+            "Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse)",
+            Step("Stellenanzeigen lesen", pages="pa"),
+            Step("Firmen lesen", pages="pf"),
+            Step("Quell-Läufe speichern", items="runs"),
+            Step("Firma aktualisieren", items="known"),
+            Step("Firma anlegen", items="new"),
+            Step("Firmen neu lesen", pages="pf_again"),
+            Step("Stellenanzeigen speichern", items="ads"),
+            Http("Datensatz hochladen", items="ads"),
+            Step("Online aus", items="closed"),
+            "Import protokollieren",
+        ),
+        "monitor": _p(
+            "Tägliche Überwachung (Guthaben, Tage ohne Ereignis)",
+            "Config lesen",
+            Step("Meldungen schreiben", items="m"),
         ),
     },
     "leads-aus-firmen.ts": {
@@ -823,8 +895,11 @@ USUAL: dict[str, str] = {
     "fehler-stopp.ts": "stop",
     "livekit-ereignisse.ts": "result_known",
     "lead-quellen.ts": "import",
-    "lead-quellen-theirstack.ts": "import",
+    # Seit #217 ist der stündliche Takt ohne fälligen Lauf der häufigste Weg.
+    "lead-quellen-theirstack.ts": "tick_idle",
     "leads-aus-firmen.ts": "build",
+    "theirstack-eingang.ts": "bad_signature",
+    "theirstack-import.ts": "import",
     "anzeigentext-nachtragen.ts": "backfill",
     "import-stichprobe.ts": "import",
     "kampagnen-import.ts": "check",
@@ -842,6 +917,7 @@ LONGEST: dict[str, str] = {
     "loeschfrist.ts": "delete",
     "vorschlag-umsetzen.ts": "apply",
     "livekit-ereignisse.ts": "release",
+    "lead-quellen-theirstack.ts": "import",
     "kampagnen-import.ts": "create",
 }
 # Beispielmengen für die manuellen Importe. Stand der Tabellen laut n8n/workflows/README.md
@@ -861,6 +937,7 @@ EXAMPLE_VARS: dict[str, dict[str, int]] = {
     # Voller Lauf: 268 Anzeigen, 5 Töpfe, 251 Firmen, bekannte und neue Firmen im Lauf.
     "lead-quellen-theirstack.ts": {
         "pa": 3,
+        "pm": 1,
         "pf": 3,
         "runs": 5,
         "known": 51,
@@ -868,6 +945,19 @@ EXAMPLE_VARS: dict[str, dict[str, int]] = {
         "pf_again": 10,
         "ads_written": 536,
         "ads": 268,
+    },
+    # Voller Sammel-Import (#258): 100 job.new von 90 Firmen, davon 10 bekannt, 3 Fundorte,
+    # 10 job.closed für gespeicherte Anzeigen. Keine Doppelung von pf_again und ads: jede Stufe
+    # läuft genau einmal (README, „TheirStack-Import“).
+    "theirstack-import.ts": {
+        "pa": 3,
+        "pf": 3,
+        "runs": 3,
+        "known": 10,
+        "new": 80,
+        "pf_again": 3,
+        "ads": 100,
+        "closed": 10,
     },
     # Lauf vom 2026-12-07: 55 Leads aktualisiert, keiner neu.
     "leads-aus-firmen.ts": {"pf": 3, "pa": 3, "pl": 1, "known": 55, "new": 0},
@@ -969,6 +1059,9 @@ class Assumptions:
     leads_today: int = 59  # n8n/workflows/README.md, 2026-12-07
     dashboard_hours: float = 1.0  # Stunden je Arbeitstag mit sichtbarer Übersicht
     dashboard_loads_per_hour: int = 60  # app.js REFRESH_MS = 60 s, Zwischenspeicher 60 s
+    # „Vorschlag umsetzen“: Änderungen an Suchbegriffen je Monat, jede in einem eigenen Lauf.
+    # 8 ist der Standard von Config.suchbegriffe_max_aenderungen_monat (ADR-0031).
+    proposal_changes_per_month: int = 8
 
     @property
     def days(self) -> int:
@@ -1050,6 +1143,20 @@ def _dispatcher_ticks() -> tuple[int, int]:
     return inside, disp.per_workday - inside
 
 
+def proposal_workflow_month(a: Assumptions) -> int:
+    """Monatsverbrauch von „Vorschlag umsetzen“ (#205), eine Annahme und keine Obergrenze.
+
+    Jeder Lauf findet wartende Vorschläge (Weg ``waiting``; ohne offene Vorschläge wäre es
+    ``idle`` mit einer Anfrage). Dazu ``proposal_changes_per_month`` Läufe, die je einen Vorschlag
+    umsetzen (Weg ``apply``). Nicht eingerechnet: Schreibzugriffe für Hinweise in ``Notiz``,
+    verfallene Vorschläge und die Zeile je Tag im Probelauf; ihre Zahl hängt an der Zahl der
+    Vorschläge, und die steht erst mit dem Monatslauf fest.
+    """
+    waiting = requests("vorschlag-umsetzen.ts", "waiting")
+    extra = requests("vorschlag-umsetzen.ts", "apply") - waiting
+    return _monthly("vorschlag-umsetzen.ts", a) * waiting + a.proposal_changes_per_month * extra
+
+
 def fixed_base(a: Assumptions, mode: str) -> dict[str, int]:
     """Verbrauch je Monat ohne einen einzigen Anruf.
 
@@ -1084,6 +1191,12 @@ def fixed_base(a: Assumptions, mode: str) -> dict[str, int]:
             + on("zahlung.ts") * a.workdays * requests("zahlung.ts", "daily")
             + on("loeschfrist.ts") * _monthly("loeschfrist.ts", a) * usual("loeschfrist.ts")
         ),
+        VORSCHLAG_KEY: on("vorschlag-umsetzen.ts") * proposal_workflow_month(a),
+        # #217: Zeitplan stündlich, je Takt eine Abfrage von Config; der fällige Lauf ist der
+        # Import (manuell gezählt, nicht hier).
+        "Lead-Quellen (TheirStack), Zeitplan stündlich": on("lead-quellen-theirstack.ts")
+        * _monthly("lead-quellen-theirstack.ts", a)
+        * requests("lead-quellen-theirstack.ts", "tick_idle"),
         # Das Dashboard läuft unabhängig von n8n (seit 2026-12-01 auf vc.activi.io).
         "Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme)": round(
             a.workdays
@@ -1195,6 +1308,7 @@ def project_attempts(
             + a.workdays * requests("zahlung.ts", "daily")
             + a.days * requests("loeschfrist.ts", "dry_run", pl=pages(leads))
         ),
+        VORSCHLAG_KEY: proposal_workflow_month(a),
         "Lead-Nachschub (Import)": round(new_leads * (a.ads_per_lead * a.requests_per_ad + 1)),
         "Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme)": round(
             a.workdays * a.dashboard_hours * loads_per_hour * load
@@ -1309,7 +1423,8 @@ def table_workflows() -> str:
     for f in workflow_files():
         wf = workflow(f)
         triggers = []
-        runs = "nach Bedarf"
+        # Mehrere Zeitpläne in einer Datei (TheirStack-Import, #258): je Zeitplan eine Angabe.
+        scheduled = []
         for t in wf.triggers:
             triggers.append(f"{t.kind} `{t.cron}`" if t.cron else t.kind)
             if t.cron:
@@ -1319,9 +1434,10 @@ def table_workflows() -> str:
                     if s.per_saturday == s.per_sunday
                     else f"Sa {s.per_saturday}, So {s.per_sunday}"
                 )
-                runs = f"{s.per_workday} / {weekend}"
-                if len(wf.triggers) > 1:
-                    runs += ", sonst nach Bedarf"
+                scheduled.append(f"{s.per_workday} / {weekend}")
+        runs = " + ".join(scheduled) if scheduled else "nach Bedarf"
+        if scheduled and len(scheduled) < len(wf.triggers):
+            runs += ", sonst nach Bedarf"
         if not wf.airtable:
             rows.append(f"| {wf.title} | {', '.join(triggers)} | {runs} | 0 | 0 | – | 0 | 0 |")
             continue

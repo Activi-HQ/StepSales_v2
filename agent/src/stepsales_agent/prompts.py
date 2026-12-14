@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 from .call_context import INFERENCE_SIGNALS, CallContext
 from .campaign import Campaign
 from .config import Settings
+from .hormones import VOICE_SECTION, backend_section
 from .strategies import COMMON_PROHIBITED, KAMPAGNE_1_PRODUKT, LONG_RUNNING_HINT
 
 _WOCHENTAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
@@ -284,6 +285,8 @@ def voice_instructions(
         opening = _opening(ctx, s)
         strategy = campaign_block(ctx.campaign, ctx.signals)
         product = "Was du in diesem Anruf anbietest, steht im Abschnitt „Kampagne“ weiter unten."
+    # #360: nur mit eingeschaltetem Hormon-Modul; sonst bleibt der Prompt Zeichen für Zeichen gleich
+    hormone_part = VOICE_SECTION.lstrip("\n") + "\n" if ctx.hormones_enabled else ""
     return f"""# Rolle
 Du bist {s.persona_name}, erfahrene B2B-Vertriebsberaterin bei {s.company_name} und eine KI-Assistentin.
 {s.company_name} ist eine Marke der {s.company_owner}; Vertragspartner und Rechnungssteller ist die {s.company_owner}.
@@ -373,7 +376,7 @@ und biete an, es per Mail nachzuholen.
 Bei „nicht mehr anrufen“ entfallen Schritt 1 und 2; Schritt 3 bis 5 gelten immer.
 Das Speichern und Auflegen gilt für jedes Gesprächsende, auch wenn die Person selbst auflegen will.
 
-# Kontext zu diesem Anruf
+{hormone_part}# Kontext zu diesem Anruf
 Heute ist {_now_text(s.timezone, now)}.
 {lead_block(ctx)}
 """
@@ -391,8 +394,10 @@ INBOUND_TOOLS = """Eingehende Anrufe (nur Inbound-Agent):
 """
 
 
-def backend_instructions(s: Settings) -> str:
-    return (INBOUND_TOOLS if s.is_inbound else "") + _backend_core(s)
+def backend_instructions(s: Settings, *, hormones: bool = False) -> str:
+    """Anweisungen für das Backend-Modell; ``hormones`` hängt das Hormon-Modul an (#360)."""
+    text = (INBOUND_TOOLS if s.is_inbound else "") + _backend_core(s)
+    return text + backend_section() if hormones else text
 
 
 def _backend_core(s: Settings) -> str:
@@ -429,4 +434,4 @@ def combined_instructions(
     voice = voice_instructions(
         ctx, s, now, inbound_situation=inbound_situation, inbound_strategy=inbound_strategy
     )
-    return voice + "\n# Werkzeuge\n" + backend_instructions(s)
+    return voice + "\n# Werkzeuge\n" + backend_instructions(s, hormones=ctx.hormones_enabled)

@@ -115,6 +115,7 @@ def test_direct_http_calls_to_airtable() -> None:
     assert {f: names for f, names in found.items() if names} == {
         "lead-quellen-theirstack.ts": ["Datensatz hochladen"],
         "nach-zahlung.ts": ["Upload file"],
+        "theirstack-import.ts": ["Datensatz hochladen"],
     }
 
 
@@ -212,12 +213,24 @@ def test_schedules_in_source_match_the_readme() -> None:
     """Der Cron-Ausdruck steht an zwei Stellen: im Quelltext und in der Übersicht des README."""
     readme = N8N_README.read_text(encoding="utf-8")
     scheduled = ac.cron_triggers(FILES)
-    # Heute hat jede der neun Dateien genau einen Zeitplan.
-    assert len(scheduled) == 9
-    assert len({f for f, _ in scheduled}) == 9
+    # Zehn Dateien haben genau einen Zeitplan, „TheirStack-Import“ (#258) zwei:
+    # Import und Überwachung. Seit #217 hat auch „Lead-Quellen (TheirStack)“ einen.
+    assert len(scheduled) == 12
+    assert len({f for f, _ in scheduled}) == 11
     for filename, cron in scheduled:
         assert f"Cron `{cron}`" in readme, f"{filename}: {cron} fehlt im README"
-        assert ac.cron_of(filename) == ac.Schedule.of(cron)
+        if filename != "theirstack-import.ts":
+            assert ac.cron_of(filename) == ac.Schedule.of(cron)
+    # Graphify, PR #349: auch die zwei Zeitpläne des TheirStack-Imports gegen das Modell prüfen.
+    ts = [c for f, c in scheduled if f == "theirstack-import.ts"]
+    assert ts == ["7 * * * *", "41 6 * * *"]
+    # cron_of kennt genau einen Zeitplan je Datei und lehnt diese Datei ab (Graphify, PR #349);
+    # die zwei Zeitpläne werden stattdessen einzeln über Schedule.of geprüft.
+    with pytest.raises(AssertionError, match="genau ein Zeitplan"):
+        ac.cron_of("theirstack-import.ts")
+    hourly, daily = (ac.Schedule.of(c) for c in ts)
+    assert (hourly.per_workday, hourly.per_saturday, hourly.per_sunday) == (24, 24, 24)
+    assert (daily.per_workday, daily.per_saturday, daily.per_sunday) == (1, 1, 1)
 
 
 def test_every_cron_trigger_of_a_file_is_listed(
@@ -389,24 +402,43 @@ def test_fixed_base_without_a_single_call() -> None:
     assert sum(today.values()) < sum(off.values()) < sum(on.values()) < ac.MONTHLY_LIMIT
 
 
-def test_proposal_workflow_is_counted_but_not_yet_in_the_sums() -> None:
-    """„Vorschlag umsetzen“ (#205) gibt es nur als Quelltext. Die Zahlen stehen unter „Offen“."""
+def test_proposal_workflow_is_in_the_sums_with_waiting_runs_and_changes() -> None:
+    """„Vorschlag umsetzen“ (#205): jeder Lauf findet wartende Vorschläge, dazu die Änderungen."""
     a = ac.Assumptions()
     runs = ac._monthly("vorschlag-umsetzen.ts", a)
     assert runs == 11 * 22
     assert runs * ac.requests("vorschlag-umsetzen.ts", "idle") == 242
-    assert runs * ac.requests("vorschlag-umsetzen.ts", "waiting") == 968
-    assert ac.requests("vorschlag-umsetzen.ts", "apply") == 8
-    # Die Zahlen stehen in genau einer Zeile unter „Offen“, mit ihrer Rechnung.
+    waiting = ac.requests("vorschlag-umsetzen.ts", "waiting")
+    apply = ac.requests("vorschlag-umsetzen.ts", "apply")
+    # Der Vermerk am Vorschlag kostet vor dem Schreiben der Regel eine Anfrage mehr.
+    assert (waiting, apply) == (4, 9)
+    # Ein Lauf mit Änderung kostet mehr als ein wartender Lauf: Das steht in der Summe
+    # (Graphify, PR #326). 8 ist der Standard von suchbegriffe_max_aenderungen_monat.
+    assert a.proposal_changes_per_month == 8
+    total = runs * waiting + a.proposal_changes_per_month * (apply - waiting)
+    assert total == 968 + 40 == 1_008
+    assert ac.proposal_workflow_month(a) == total
+    # In n8n läuft der Workflow heute nicht.
+    assert ac.fixed_base(a, "today")[ac.VORSCHLAG_KEY] == 0
+    assert ac.fixed_base(a, "off")[ac.VORSCHLAG_KEY] == total
+    assert ac.fixed_base(a, "on")[ac.VORSCHLAG_KEY] == total
+    # Er hängt nicht an den Anrufen: in jeder Hochrechnung derselbe Betrag.
+    for attempts in (0, 93, 558, 1860):
+        assert ac.project_attempts(attempts, a).consumers[ac.VORSCHLAG_KEY] == total
+    # Die Zahl ist eine Annahme und keine Obergrenze: So heißt der Verbraucher, und unter
+    # „Offen“ steht genau eine Zeile mit der Rechnung und dem, was fehlt.
+    assert "Annahme" in ac.VORSCHLAG_KEY and "Obergrenze" not in ac.VORSCHLAG_KEY
     rows = [
         line
         for line in ac.DOC.read_text(encoding="utf-8").splitlines()
-        if line.startswith("| „Vorschlag umsetzen“ in den Summen (#205) |")
+        if line.startswith("| „Vorschlag umsetzen“ in n8n (#205) |")
     ]
     assert len(rows) == 1
-    assert "242 Anfragen im Monat ohne offene Vorschläge (11 × 22 × 1)" in rows[0]
-    assert "höchstens 968" in rows[0] and "(11 × 22 × 4)" in rows[0]
-    assert not any("Vorschlag" in key for key in ac.fixed_base(a, "on"))
+    assert "11 Läufe je Arbeitstag × 22 × 4 = 968" in rows[0]
+    assert "8 Änderungen × 5 = 40" in rows[0] and "zusammen 1.008" in rows[0]
+    assert "ohne offene Vorschläge 242 (11 × 22 × 1)" in rows[0]
+    assert "Nicht eingerechnet" in rows[0]
+    assert "inaktiv" in rows[0]
 
 
 def test_projection_adds_up_per_attempt() -> None:

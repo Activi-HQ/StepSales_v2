@@ -3,7 +3,7 @@
 - **Stand:** 2026-12-10, `main` `e632554`.
 - **Belege:** [`dashboard/README.md`](../../dashboard/README.md), [`docs/runbooks/dashboard.md`](../runbooks/dashboard.md), Texte der Oberfläche in [`dashboard/public/i18n.js`](../../dashboard/public/i18n.js), Schalter in [`dashboard/src/control.ts`](../../dashboard/src/control.ts), Kommentare in #221 und #222. Entscheidung: [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md).
 
-„Voice Control“ heißt das Dashboard. Es ist **keine Sprachsteuerung**. Es zeigt, was in Airtable steht, und hat vier Schalter. Inhalte (Kampagnen, Leitfäden, Aktionen) pflegt man nicht hier, sondern im Airtable-Interface ([01 Kampagnen](01-kampagnen.md)).
+„Voice Control“ heißt das Dashboard. Es ist **keine Sprachsteuerung**. Es zeigt, was in Airtable steht, und hat fünf Schalter. Inhalte (Kampagnen, Leitfäden, Aktionen) pflegt man nicht hier, sondern im Airtable-Interface ([01 Kampagnen](01-kampagnen.md)).
 
 > **Stand auf `vc.activi.io`** (laut letztem eingetragenem Deploy, Kommentar in #221; den Stand in Cloudflare selbst hat niemand für dieses Handbuch gelesen): deployt ist die Übersicht mit der Karte „Steuerung“ (Version von `main` `9a4c3a7`). Die Schalter zeigen **nur an**, weil der Schreib-Token `AIRTABLE_WRITE_TOKEN` danach noch nicht gesetzt war. Die Seiten Kampagnen, Leads, Scraping, Fehler und Alerts sind im Repo, aber **noch nicht deployt**; das braucht ein „bestätige“. Die Bilder unten zeigen den Stand von `main` mit fiktiven Testdaten.
 
@@ -34,7 +34,7 @@ Was Voice Control **nie** zeigt: Telefonnummern, E-Mail-Adressen, Ansprechpartne
 
 ## Seite „Übersicht“
 
-### Karte „Steuerung“: die vier Schalter
+### Karte „Steuerung“: die fünf Schalter
 
 ![Karte Steuerung](bilder/02-steuerung.png)
 
@@ -46,6 +46,7 @@ Jede Änderung fragt vorher nach und nennt die Folge. Danach steht im Fehler-Log
 | **Leitungen** (`max_parallel_calls`) | Zahl eingeben, „Setzen“ | so viele Anrufe gleichzeitig | 0 bis zur Obergrenze `max_parallel_hard_limit` (nie über 20). Mehr Leitungen heißt mehr gleichzeitige Anrufe und Kosten |
 | **Kampagne …** | „Pausieren“ / „Fortsetzen“ | setzt den Status `Aktiv` ↔ `Pausiert` | ⏳ wirkt auf das Wählen erst nach #281. Nur zwischen `Aktiv` und `Pausiert`. Bei `Entwurf`, `Test` oder `Beendet` steht zwar „Fortsetzen“ da, gespeichert wird aber nichts (Meldung „Nicht gespeichert (status_transition_not_allowed)“). Diese Status ändert man im Airtable-Interface. Fortsetzen heißt: echte Anrufe, also „bestätige“ von Denis |
 | **Scraping: …** (je Lead-Regel) | „Einschalten“ / „Ausschalten“ | setzt `Scraping aktiv` der Regel | Einschalten nur bei aktiver Regel. **Startet keinen Abruf**; der läuft nur von Hand in n8n und kostet Credits |
+| **Hormon-Modul der Agentin** (`hormones_enabled`) | „Einschalten“ / „Ausschalten“ | Die Agentin passt sich ab dem nächsten Anruf der Gesprächslage an, zum Beispiel mit Anteilnahme nach einer schlimmen Nachricht ([Anleitung](../technik/08-hormone.md)) | Wirkt nicht auf laufende Gespräche. Fehlt der Schlüssel in Airtable, steht dort nur ein Hinweis. ⏳ wirkt erst, wenn Agent und Workflows aus #360 übernommen sind. Einschalten im Betrieb heißt verändertes Gesprächsverhalten, also vorher Testläufe H01 bis H06 und „bestätige“ |
 
 Meldungen nach dem Klick:
 

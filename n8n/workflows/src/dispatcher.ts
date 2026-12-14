@@ -106,10 +106,12 @@ return [{ json: {
   timezone: tz,
   livekit_api_key: cfg.livekit_api_key,
   livekit_http_url: (cfg.livekit_http_url || 'https://stepsalesv2-walghbs5.livekit.cloud').replace(/\\/$/, ''),
+  // #360: Hormon-Modul der Agentin, nur bei genau 'true' (fehlt der Schlüssel: aus)
+  hormones_enabled: cfg.hormones_enabled === 'true',
 } }];`
     }
   },
-  output: [{ json: { started_at: '2026-11-26T09:00:00.000Z', settle_seconds: 8, test_only: true, max_attempts: 3, max_parallel: 1, max_parallel_wanted: 1, max_parallel_hard_limit: 3, ab_split: 50, max_call_seconds: 600, retry_hours: 24, livekit_api_key: 'APIxxxxxxxxxxxx', livekit_http_url: 'https://stepsalesv2-walghbs5.livekit.cloud' } }]
+  output: [{ json: { started_at: '2026-11-26T09:00:00.000Z', settle_seconds: 8, test_only: true, max_attempts: 3, max_parallel: 1, max_parallel_wanted: 1, max_parallel_hard_limit: 3, ab_split: 50, max_call_seconds: 600, retry_hours: 24, livekit_api_key: 'APIxxxxxxxxxxxx', livekit_http_url: 'https://stepsalesv2-walghbs5.livekit.cloud', hormones_enabled: false } }]
 });
 
 const findActive = node({
@@ -576,6 +578,9 @@ const firsts = {};
 $('Find first calls').all().map((i) => flat(i.json)).filter((r) => r.id).forEach((r) => { firsts[r.id] = String(r['Zusammenfassung'] || ''); });
 // #152: Text und Link der verknüpften Anzeige (Leads.Anzeige). Der Agent kürzt und bereinigt erneut.
 const AD_TEXT_MAX = 7000;
+// #360: Schalter aus dem Gate; fehlt er, bleibt das Hormon-Modul aus
+const gateItems = $('Gate').all();
+const hormonesOn = gateItems.length > 0 && gateItems[0].json.hormones_enabled === true;
 const ads = {};
 $('Find postings').all().map((i) => flat(i.json)).filter((r) => r.id).forEach((r) => { ads[r.id] = r; });
 return $('Confirm reservation').all().map((item) => {
@@ -610,6 +615,7 @@ return $('Confirm reservation').all().map((item) => {
     test: lead['Testdaten'] === true,
     // #210/#212: Pflicht bei ausgehenden Anrufen; ohne gültige Kampagne bricht der Agent ab.
     campaign: sel.campaign,
+    hormones_enabled: hormonesOn,
   };
   if (!sel.campaign || !sel.campaign.id || !sel.campaign_record_id) throw new Error('Kampagne zu Lead ' + sel.lead_id + ' fehlt – nicht gewählt (fail-closed)');
   return { json: {
@@ -655,7 +661,7 @@ const signToken = node({
       claimsJson: expr("{{ ({ iss: $('Gate').first().json.livekit_api_key, sub: 'stepsales-n8n-dispatcher', nbf: Math.floor(Date.now() / 1000) - 10, exp: Math.floor(Date.now() / 1000) + 300, video: { room: $('Build dispatch').item.json['Call-ID'], roomAdmin: true, roomCreate: true } }) }}"),
       options: { algorithm: 'HS256' }
     },
-    credentials: { jwtAuth: newCredential('StepSales LiveKit (Dispatcher)') }
+    credentials: { jwtAuth: newCredential('StepSales LiveKit') }
   },
   output: [{ json: { token: 'eyJ.x.y' } }]
 });

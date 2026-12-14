@@ -79,7 +79,7 @@ n8n veröffentlicht einen Workflow nur, wenn alle aufgerufenen Sub-Workflows ver
 | **Eingaben** | Keine Nutzdaten; ein Sofort-Lauf liest alles neu. Aus Airtable: `Config`, `Pakete` (gibt es aktive Platzhalter?), `Leads`, `Termine`, `Kampagnen`, `Leitfäden`, `Aktionen`, `Anrufe`, `Stellenanzeigen` |
 | **Ausgaben** | `Leads`: `Reserviert bis`, `Reservierung`, `Versuche`, `Letzter Versuch`, vorläufiger `Nächster Versuch`, beim ersten Wählen `Agent`. `Anrufe`: neuer Datensatz mit `Call-ID`, `Kampagne`, `Strategie`, `Prompt-Version`. LiveKit: `CreateDispatch` mit den Metadaten aus [`dispatch-metadata.md`](../contracts/dispatch-metadata.md) |
 | **Fehlerfall** | Darf nicht gewählt werden (Kill-Switch, Anrufzeit, Sperrtag), endet der Lauf im Node „Gate“ ohne Fehler. Fehlt `livekit_api_key`, fehlt bei einem Zweittermin der Gesprächsstand oder fehlt die Kampagne, wirft der Lauf einen Fehler. Schlägt der Dispatch fehl, wird der Lead gesperrt (`Wählbar` aus, `Fehlernotiz`) und der Lauf wirft absichtlich einen Fehler. Jeder dieser Fehler löst den Fehler-Stopp aus, wenn er als Error-Workflow verknüpft ist |
-| **Config** | `dial_enabled`, `test_mode`, `anzeigenummer`, `timezone`, `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_attempts`, `max_parallel_calls`, `max_parallel_hard_limit`, `max_call_seconds`, `retry_hours`, `retry_slots`, `ab_split_gptlive_percent`, `livekit_api_key`, `livekit_http_url` |
+| **Config** | `dial_enabled`, `test_mode`, `anzeigenummer`, `timezone`, `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_attempts`, `max_parallel_calls`, `max_parallel_hard_limit`, `max_call_seconds`, `retry_hours`, `retry_slots`, `ab_split_gptlive_percent`, `livekit_api_key`, `livekit_http_url`, `hormones_enabled` (nur weitergereicht, #360) |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales LiveKit (Dispatcher)“ (JWT) |
 
 Der Ablauf in sechs Schritten:
@@ -329,7 +329,7 @@ Regeln der Töpfe und des Budgets: README, Abschnitte „Töpfe und Budget für 
 | **Config** | keine |
 | **Credentials im Quelltext** | „StepSales Airtable“ |
 
-Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus der Anzeige, kein DNC an Lead oder Firma, kein Ausschluss (rechtsnah, öffentlich, Konzern, Personaldienstleister, Sperrliste), Größe und Anzahl der Anzeigen im Rahmen der Lead-Regel, freigegebene Quelle, deutsche Anzeige, frische Daten. Die genaue Liste steht in der README (Abschnitt „Bibliothek `src/lib/`“) und im [Datenvertrag](../lead-intelligence/LEAD_DATA_CONTRACT.md).
+Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus der Anzeige, kein DNC an Lead oder Firma, kein Ausschluss (rechtsnah, öffentlich, Konzern, Personaldienstleister, Sperrliste), Größe und Anzahl der Anzeigen im Rahmen der Lead-Regel, freigegebene Quelle, deutsche Anzeige, frische Daten, mindestens eine Anzeige, die keine Ausbildung, kein Praktikum, kein duales Studium, keine Werkstudenten- oder Trainee-Stelle und keine Abschlussarbeit ist (#320, nur für neue Leads; Quelltext, noch nicht in n8n). Die genaue Liste steht in der README (Abschnitt „Bibliothek `src/lib/`“) und im [Datenvertrag](../lead-intelligence/LEAD_DATA_CONTRACT.md).
 
 ### Anzeigentext nachtragen (einmalig)
 

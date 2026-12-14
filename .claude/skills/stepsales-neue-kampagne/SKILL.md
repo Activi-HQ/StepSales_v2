@@ -48,7 +48,7 @@ Liegen die Dateien nicht vor (Skill außerhalb des Repos), gilt der Aufbau unter
   "produkt": { "beschreibung": "", "quelle": "kanal_katalog", "positionen": [], "nicht_versprechen": [], "abschlussweg": ["angebot_per_mail"], "nach_dem_kauf": null },
   "lead_regel": {
     "quellen": [], "suchbegriffe": [], "region": "bundesweit",
-    "anzeige_alter_tage": { "von": 0, "bis": 30 }, "firmengroesse": { "von": 10, "bis": 249 },
+    "anzeige_alter_tage": { "von": 0, "bis": 30 }, "anrufbar_tage_nach_abruf": null, "firmengroesse": { "von": 10, "bis": 249 },
     "max_anzeigen_je_firma": 9, "zusaetzliche_ausschluesse": [], "rechtsgrundlage": null,
     "scraping": { "aktiv": false, "limit_anzeigen_je_lauf": null, "kostendeckel_usd_je_lauf": null, "kostendeckel_usd_je_monat": null, "zeitplan": "manuell" }
   },

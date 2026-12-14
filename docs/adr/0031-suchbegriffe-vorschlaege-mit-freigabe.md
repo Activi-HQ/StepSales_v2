@@ -93,11 +93,12 @@ Sie ändert keine Ausschlüsse, Fundorte, Altersfenster, Limits oder Firmengrö�
 
 ## Nachtrag 2026-12-10, 17:02 Uhr: Bau von Schritt 3 (Vorschlag, mit dem Pull Request zu bestätigen)
 
-Der Workflow „Vorschlag umsetzen“ liegt als Quelltext vor (`n8n/workflows/src/vorschlag-umsetzen.ts`), nicht in n8n. Dabei weicht der Bau in vier Punkten vom Text oben ab oder ergänzt ihn:
+Der Workflow „Vorschlag umsetzen“ liegt als Quelltext vor (`n8n/workflows/src/vorschlag-umsetzen.ts`). Seit 2026-12-10, 20:28 Uhr gibt es ihn in n8n (`jfw9JJvg2hwUOhOq`, inaktiv; Schritt 4, „bestätige“ des Owners um 20:24 Uhr); die drei `Config`-Schlüssel stehen in Airtable. Dabei weicht der Bau in fünf Punkten vom Text oben ab oder ergänzt ihn:
 
 1. **Drei statt fünf `Config`-Schlüssel.** Der Workflow liest die Grenze je Monat und die Grenze je Regel. Die Frist, die TheirStack-Credits und die Zwei-Monate-Regel liest der Monatslauf, nicht dieser Workflow; nach #218 stehen in `Config` nur Schlüssel, die ein Workflow liest. Diese drei kommen mit Schritt 5. Offen ist, wo sie stehen, wenn der Monatslauf kein n8n-Workflow ist.
 2. **Ein Schalter kommt dazu:** `suchbegriffe_automatik_aktiv`. Ohne `true` zählt der Lauf nur (wie `loeschung_aktiv` bei der Löschfrist). Das war nicht Teil der Entscheidung des Owners.
 3. **Zwei Sperren, die aus „leer = Liste aus dem Repo“ folgen:** Der Workflow schreibt nicht in eine Regel ohne eigene Begriffe und streicht nie den letzten Begriff einer Regel.
 4. **„Person eintragen“ entfällt:** Der Workflow kann nicht erkennen, wer den Status gesetzt hat. `Entschieden von` bleibt ein Feld für den Owner.
+5. **`Umgesetzt am` ist auch ein Vermerk (seit 2026-12-10, 20:48 Uhr, nur Quelltext):** Der Workflow setzt das Feld nach der Prüfung der Regel und direkt bevor er sie schreibt, den Status erst danach. So zählt eine Änderung auch dann für die Grenze je Monat, wenn der Lauf zwischen Regel und Status abbricht. Anlass: Befund der Graphify-Prüfung am PR #309; Auftrag des Owners im Chat um 20:37 Uhr. In n8n steht bis zur Übernahme die Fassung ohne Vermerk.
 
-Einzelheiten: Regeln 30 bis 33 in [`airtable/schema.md`](../../airtable/schema.md) und der Abschnitt „Nur Quelltext: Vorschlag umsetzen“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md).
+Einzelheiten: Regeln 30 bis 33 in [`airtable/schema.md`](../../airtable/schema.md) und der Abschnitt „Vorschlag umsetzen: Quelltext und Stand in n8n“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md).

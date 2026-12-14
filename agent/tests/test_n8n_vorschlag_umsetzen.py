@@ -182,10 +182,129 @@ def test_run_stops_before_writing_when_the_rule_changed(
         _verify(src, {RULE_ID: TERMS}, current)
 
 
-def test_rule_is_reread_and_checked_before_it_is_written(src: str) -> None:
+def test_rule_is_reread_and_checked_before_anything_is_written(src: str) -> None:
+    """Erst lesen und prüfen, dann der Vermerk am Vorschlag, dann die Regel (Graphify, PR #326)."""
     chain = src[src.index("export default workflow(") :]
-    assert re.search(r"\.add\(reReadRules\)\s*\.to\(verifyRules\)\s*\.to\(updateRules\)", chain)
-    assert "onTrue(reReadRules)" in chain and "onTrue(updateRules)" not in chain
+    steps = ("verifyRules", "splitMarks", "markProposals", "rulesAfterMark", "updateRules")
+    order = r"\.add\(reReadRules\)" + "".join(rf"\s*\.to\({step}\)" for step in steps)
+    assert re.search(order, chain)
+    assert "onTrue(reReadRules)" in chain
+    assert "onTrue(splitMarks)" not in chain and "onTrue(updateRules)" not in chain
+
+
+def test_abort_at_the_check_leaves_no_mark_behind(src: str) -> None:
+    """Der Text der Prüfung sagt „Nichts geschrieben“: Davor darf kein Schreibzugriff liegen."""
+    chain = src[src.index("export default workflow(") :]
+    assert chain.index(".to(verifyRules)") < chain.index(".to(markProposals)")
+    assert "Nichts geschrieben" in extract_js(src, "Verify rules unchanged")
+
+
+def test_rule_write_gets_the_rule_updates_and_not_the_marked_proposals(src: str) -> None:
+    """Nach dem Vermerk kommen Vorschläge aus dem Airtable-Node; die Regel braucht ihre Liste."""
+    update = {"id": RULE_ID, "Suchbegriffe": TERMS + "\nTEST Dachdecker"}
+    out = run_node(
+        extract_js(src, "Rule updates after mark"),
+        nodes={
+            "Plan changes": [{"rule_updates": [update], "premarks": [{"id": "recP1"}]}],
+            "Mark proposals before write": [{"id": "recP1", "fields": {"Status": "angenommen"}}],
+        },
+        now=NOW,
+    )
+    assert [i["json"] for i in out] == [update]
+
+
+# ---- Vermerk vor dem Schreiben der Regel (Zählung nach einem Abbruch) ----
+
+STAMP = "2026-12-10T09:20:00.000Z"
+
+
+def _marks(src: str, plan: dict[str, Any]) -> list[dict[str, Any]]:
+    code = extract_js(src, "Split pre-marks")
+    return run_node(code, nodes={"Plan changes": [plan]}, now=NOW)
+
+
+def test_applied_proposal_is_marked_before_the_rule_is_written(src: str) -> None:
+    out = _plan(src, [_prop("recP1"), _prop("recP2", "TEST Maurer")])
+    # Nur der Vorschlag, der die Regel ändert; „ohne Änderung“ bekommt keinen Vermerk.
+    assert out["premarks"] == [{"id": "recP1", "Umgesetzt am": NOW_UTC}]
+
+
+def test_dry_run_marks_nothing(src: str) -> None:
+    out = _plan(src, [_prop("recP1")], cfg={})
+    assert out["premarks"] == []
+    assert out["planned"]["premarks"] == [{"id": "recP1", "Umgesetzt am": NOW_UTC}]
+
+
+@pytest.mark.parametrize("status", ["vorgeschlagen", "abgelehnt"])
+def test_only_applied_proposals_are_marked(src: str, status: str) -> None:
+    props = [_prop("recP1", Status=status), _prop("recP2", Art="ersetzen")]
+    assert _plan(src, props)["premarks"] == []
+
+
+def test_marks_are_passed_on_one_item_per_proposal(src: str) -> None:
+    mark = {"id": "recP1", "Umgesetzt am": NOW_UTC}
+    assert [i["json"] for i in _marks(src, {"premarks": [mark]})] == [mark]
+
+
+def test_rule_is_not_written_without_a_mark(src: str) -> None:
+    with pytest.raises(RuntimeError, match="ohne Vermerk"):
+        _marks(src, {"premarks": [], "rule_updates": [{"id": RULE_ID}]})
+
+
+@pytest.mark.parametrize(
+    ("begriff", "art"),
+    [("TEST Maurer", "aufnehmen"), ("TEST Polier", "streichen")],
+)
+def test_interrupted_proposal_is_finished_with_its_first_time(
+    src: str, begriff: str, art: str
+) -> None:
+    # Die Regel ist schon geändert, der Vorschlag trägt den Vermerk, der Abschluss fehlte.
+    prop = _prop("recP1", begriff, Art=art, **{"Umgesetzt am": STAMP, "Entschieden am": STAMP})
+    out = _plan(src, [prop])
+    assert out["rule_updates"] == [] and out["premarks"] == []
+    upd = _update(out, "recP1")
+    assert upd["Status"] == "umgesetzt" and "Umgesetzt am" not in upd
+    assert "[Automatik] Abschluss nachgeholt" in upd["Notiz"]
+    assert _result(out, "recP1")["outcome"] == "nachgeholt"
+    assert out["summary"]["resumed"] == 1 and out["summary"]["noop"] == 0
+
+
+def test_finished_proposal_counts_for_the_month_of_its_mark(src: str) -> None:
+    cfg = {**ON, "suchbegriffe_max_aenderungen_monat": "1"}
+    # recP0 sortiert vor recP1: Der nachgeholte Vorschlag zählt trotzdem zuerst.
+    props = [
+        _prop("recP0", "TEST Polier"),
+        _prop("recP1", "TEST Maurer", **{"Umgesetzt am": STAMP}),
+    ]
+    out = _plan(src, props, cfg=cfg)
+    assert _result(out, "recP1")["outcome"] == "nachgeholt"
+    waiting = _result(out, "recP0")
+    assert (waiting["outcome"], waiting["reason"]) == ("wartet", "monatsgrenze")
+    assert out["rule_updates"] == []
+
+
+def test_mark_of_an_earlier_month_does_not_use_this_months_limit(src: str) -> None:
+    cfg = {**ON, "suchbegriffe_max_aenderungen_monat": "1"}
+    old = "2026-11-20T09:20:00.000Z"
+    props = [_prop("recP0", "TEST Polier"), _prop("recP1", "TEST Maurer", **{"Umgesetzt am": old})]
+    out = _plan(src, props, cfg=cfg)
+    assert out["summary"]["resumed"] == 1 and out["summary"]["applied"] == 1
+
+
+def test_marked_proposal_whose_rule_was_not_written_is_applied_again(src: str) -> None:
+    # Vermerk gesetzt, dann Abbruch vor dem Schreiben der Regel: Der Begriff fehlt noch.
+    out = _plan(src, [_prop("recP1", **{"Umgesetzt am": STAMP})])
+    assert out["rule_updates"][0]["Suchbegriffe"].endswith("TEST Dachdecker")
+    assert out["premarks"] == [{"id": "recP1", "Umgesetzt am": NOW_UTC}]
+    assert _update(out, "recP1")["Umgesetzt am"] == NOW_UTC
+    assert out["summary"]["resumed"] == 0
+
+
+def test_finished_proposal_is_logged(src: str) -> None:
+    prop = _prop("recP1", "TEST Maurer", **{"Umgesetzt am": STAMP})
+    log = _plan(src, [prop])["log"]
+    assert log["Stufe"] == "info" and "Abschluss nachgeholt: 1" in log["Meldung"]
+    assert "1 von 8" in log["Meldung"]
 
 
 # ---- Schalter ----
@@ -347,7 +466,14 @@ def test_done_without_change_does_not_use_the_month_limit(src: str) -> None:
     cfg = {**ON, "suchbegriffe_max_aenderungen_monat": "1"}
     props = [_prop("recP1", "TEST Maurer"), _prop("recP2", "TEST Polier")]
     out = _plan(src, props, cfg=cfg)
-    assert out["summary"] == {"applied": 1, "noop": 1, "blocked": 0, "expired": 0, "stamped": 0}
+    assert out["summary"] == {
+        "applied": 1,
+        "noop": 1,
+        "resumed": 0,
+        "blocked": 0,
+        "expired": 0,
+        "stamped": 0,
+    }
 
 
 @pytest.mark.parametrize("bad", ["0", "abc", "", "7.5", "51"])
@@ -447,6 +573,8 @@ def test_fields_read_and_written_exist_in_the_schema(src: str) -> None:
         "Find rules": "Lead-Regeln",
         "Re-read rules": "Lead-Regeln",
     }
+    for upd in _plan(src, [_prop("recP1")])["premarks"]:
+        assert set(upd) - {"id"} <= names["Suchbegriff-Vorschläge"]
     for node_name, table in read.items():
         block = src[src.index(f"name: '{node_name}'") :]
         fields = re.search(r"options: \{ fields: \[([^\]]*)\]", block)
@@ -473,9 +601,17 @@ def test_workflow_writes_only_rules_proposals_and_the_error_log(src: str) -> Non
     writes = re.findall(pattern, src)
     assert sorted(writes) == [
         ("update", "T_REGELN"),
-        ("update", "T_VORSCHLAEGE"),
+        ("update", "T_VORSCHLAEGE"),  # Vermerk vor dem Schreiben der Regel
+        ("update", "T_VORSCHLAEGE"),  # Status, Zeitpunkte, Notiz
         ("upsert", "T_FEHLERLOG"),
     ]
+
+
+def test_open_proposals_are_read_with_their_mark(src: str) -> None:
+    # Ohne dieses Feld sähe der Lauf den Vermerk nie und könnte nichts nachholen.
+    start = src.index("const findOpen = node({")
+    block = src[start : src.index("\nconst ", start + 1)]
+    assert "'Umgesetzt am'" in block
 
 
 def test_idle_run_stops_after_the_first_search(src: str) -> None:
