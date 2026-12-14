@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -407,7 +408,165 @@ def test_cleared_dnc_lead_with_only_a_review_note_is_due(src: str) -> None:
     assert out["count"] == 1
 
 
-def test_review_note_is_read_and_part_of_the_filter(src: str) -> None:
+def test_review_note_is_read_and_decides_whether_a_lead_is_cleared(src: str) -> None:
+    # Seit dem Rest von #257 filtert "Find leads" nicht mehr nach Personendaten; ob ein Lead noch
+    # welche trägt, entscheidet "Plan deletion". Die Notiz muss dafür gelesen werden.
     node = src.split("name: 'Find leads'")[1].split("name: '")[0]
-    assert "{Prüfung Notiz}!=''" in node
     assert "'Prüfung Notiz'" in node.split("fields:")[1]
+    lead = {"id": "recN", "Status": "closed_lost", "Prüfung Notiz": "TEST", **OLD}
+    assert _plan(src, [lead], loeschfrist_nicht_kunde_monate="1")["count"] == 1
+
+
+# ---- #257, Rest: ein früher geleerter Lead hält die Anzeige nicht fest ----
+
+# So steht ein Lead in Airtable, den ein früherer Lauf geleert hat: keine Personendaten, auch keine
+# Nummer. Bis zu dieser Änderung kam er nicht mehr in den Lauf und sah damit aus wie ein Kunde.
+CLEARED = {"id": "recCleared", "Status": "closed_lost", **OLD}
+
+
+def test_find_leads_also_returns_cleared_leads(src: str) -> None:
+    node = _node_block(src, "Find leads")
+    formula = re.search(r'filterByFormula: "([^"]*)"', node)
+    assert formula is not None
+    # Nur Kunden (mit Zahlung) bleiben draußen. Kein Filter auf Personendaten: Ein geleerter Lead
+    # muss im Lauf stehen, damit er von einem Kunden zu unterscheiden ist.
+    assert formula.group(1) == "COUNTA({Zahlungen})=0"
+
+
+def test_ad_is_cleared_when_its_other_lead_was_cleared_in_an_earlier_run(src: str) -> None:
+    out = _plan(
+        src,
+        [CLEARED, _lead("recOld", **OLD)],
+        [_ad("recAd1", ["recCleared", "recOld"])],
+        loeschfrist_nicht_kunde_monate="1",
+    )
+    assert out["ad_updates"] == [{"id": "recAd1", **EMPTY_AD}]
+    assert out["ads_held"] == 0
+
+
+def test_refilled_ad_of_a_cleared_lead_is_cleared_again(src: str) -> None:
+    # Die Anzeige hat ihre Felder erst bekommen (oder wieder), nachdem der Lead geleert war.
+    out = _plan(src, [CLEARED], [_ad("recAd1", ["recCleared"])], loeschfrist_nicht_kunde_monate="1")
+    assert out["ad_updates"] == [{"id": "recAd1", **EMPTY_AD}]
+    assert [u["id"] for u in out["updates"]] == ["recCleared"]
+
+
+def test_cleared_lead_without_ad_data_is_not_counted_again(src: str) -> None:
+    out = _plan(src, [CLEARED], loeschfrist_nicht_kunde_monate="1")
+    assert out["count"] == 0 and out["updates"] == [] and out["skipped"] == 0
+
+
+def test_cleared_lead_does_not_release_an_ad_held_by_a_customer(src: str) -> None:
+    # Entscheidung des Owners vom 2026-12-10, 16:24 Uhr, Punkt 2: Die Anzeige bleibt, solange einer
+    # ihrer Leads nicht geleert wird. recKunde hat bezahlt und steht nicht in "Find leads".
+    ads = [_ad("recAd1", ["recCleared", "recKunde"])]
+    out = _plan(src, [CLEARED], ads, loeschfrist_nicht_kunde_monate="1")
+    assert out["count"] == 0 and out["ad_updates"] == []
+    assert out["ads_waiting"] == 1
+
+
+@pytest.mark.parametrize("status", ["verbally_closed", "payment_pending", "onboarding_pending"])
+def test_lead_in_a_running_deal_without_payment_still_holds_the_ad(src: str, status: str) -> None:
+    keep = {"id": "recDeal", "Status": status, **OLD}
+    ads = [_ad("recAd1", ["recDeal", "recOld"])]
+    out = _plan(src, [keep, _lead("recOld", **OLD)], ads, loeschfrist_nicht_kunde_monate="1")
+    assert out["ad_updates"] == [] and out["ads_held"] == 1
+
+
+def test_lead_without_personal_data_inside_the_deadline_holds_the_ad(src: str) -> None:
+    fresh = {"id": "recFresh", "Status": "new", "Erstellt am": "2026-11-01T00:00:00.000Z"}
+    ads = [_ad("recAd1", ["recFresh", "recOld"])]
+    out = _plan(src, [fresh, _lead("recOld", **OLD)], ads, loeschfrist_nicht_kunde_monate="6")
+    assert out["ad_updates"] == [] and out["ads_held"] == 1
+    assert [u["id"] for u in out["updates"]] == ["recOld"]
+
+
+# ---- #257, Rest: Was die TheirStack-Importe schreiben, ist einer Löschregel zugeordnet ----
+
+# Jedes Feld, das "Lead-Quellen (TheirStack)" und "TheirStack-Import" in `Stellenanzeigen`
+# schreiben, steht in genau einer dieser drei Gruppen. Schreibt ein Import ein neues Feld, schlägt
+# test_every_field_the_theirstack_imports_write_to_an_ad_is_classified fehl, bis es hier steht:
+# also bis jemand entschieden hat, ob es Personendaten enthält und welche Regel es leert.
+AD_FIELDS_CLEARED_HERE = {"TheirStack Datensatz", "Hiring-Team (TheirStack)"}
+# Personendaten oder Text mit Personendaten aus der Anzeige selbst. Kein Feld von TheirStack: Apify
+# füllt dieselben. Fristen je Anzeige sind offen (#153); diese Regel leert sie nicht.
+AD_FIELDS_ISSUE_153 = {
+    "Anzeigentext",
+    "Kontakt Name",
+    "Kontakt Rolle",
+    "Kontakt Telefon",
+    "Kontakt E-Mail",
+}
+AD_FIELDS_COMPANY_OR_TECHNICAL = {
+    "Anzeigen-Key", "Quelle", "Quell-ID", "URL", "Titel", "Firma (wie gedruckt)", "Sprache",
+    "Abgerufen am", "Zuletzt gesehen", "Online", "Fehler", "Testdaten", "Adresse (Quelle)",
+    "Straße", "Ort", "PLZ", "Veröffentlicht am", "Firma", "Quell-Lauf",
+}  # fmt: skip
+ATTACHMENT_FIELD_ID = "fldb5eKbkZ2GkK87U"
+THEIRSTACK_WRITERS = ("lead-quellen-theirstack.ts", "theirstack-import.ts")
+REPO = Path(__file__).resolve().parents[2]
+
+
+def _ad_fields_written(writer: str) -> set[str]:
+    code = load_src(writer)
+    start = code.index("b.postings.map((p) => {\n  const row = {")
+    block = code[start : code.index("if (runIds[p.provider_run_id])", start) + 80]
+    names = set(re.findall(r"^    '([^']+)':", block, flags=re.MULTILINE))
+    names |= set(re.findall(r"row\['([^']+)'\]", block))
+    # Der Anhang kommt über einen eigenen Aufruf (uploadAttachment) mit der Feld-ID.
+    assert f"/{ATTACHMENT_FIELD_ID}/uploadAttachment" in code
+    return names | {"TheirStack Datensatz"}
+
+
+def _schema_fields(table: str) -> dict[str, dict[str, Any]]:
+    tables = json.loads((REPO / "airtable" / "schema.json").read_text(encoding="utf-8"))["tables"]
+    return {f["name"]: f for f in next(t for t in tables if t["name"] == table)["fields"]}
+
+
+@pytest.mark.parametrize("writer", THEIRSTACK_WRITERS)
+def test_every_field_the_theirstack_imports_write_to_an_ad_is_classified(writer: str) -> None:
+    groups = (AD_FIELDS_CLEARED_HERE, AD_FIELDS_ISSUE_153, AD_FIELDS_COMPANY_OR_TECHNICAL)
+    assert sum(len(g) for g in groups) == len(set().union(*groups))  # keine Überschneidung
+    written = _ad_fields_written(writer)
+    assert written - set().union(*groups) == set()
+    assert AD_FIELDS_CLEARED_HERE | AD_FIELDS_ISSUE_153 <= written
+
+
+def test_every_theirstack_field_of_an_ad_is_cleared(src: str) -> None:
+    # Vom Schema her: Jedes nach TheirStack benannte Feld in `Stellenanzeigen` wird geleert.
+    ads = _schema_fields("Stellenanzeigen")
+    assert {n for n in ads if "TheirStack" in n} == AD_FIELDS_CLEARED_HERE
+    assert ads["TheirStack Datensatz"]["id"] == ATTACHMENT_FIELD_ID
+    out = _plan(
+        src,
+        [_lead("recOld", **OLD)],
+        [_ad("recAd1", ["recOld"])],
+        loeschfrist_nicht_kunde_monate="1",
+    )
+    assert set(out["ad_updates"][0]) - {"id"} == AD_FIELDS_CLEARED_HERE
+    assert all(not out["ad_updates"][0][f] for f in AD_FIELDS_CLEARED_HERE)
+
+
+def test_theirstack_fields_at_the_lead_are_lookups_only() -> None:
+    # Am Lead gibt es keine eigene Kopie: Die zwei Felder dort sind Nachschlagefelder über `Anzeige`
+    # und werden leer, sobald die Anzeige geleert ist. Ein Feld mit eigenem Inhalt müsste
+    # "Plan deletion" selbst leeren.
+    leads = _schema_fields("Leads")
+    named = {n: f["type"] for n, f in leads.items() if "TheirStack" in n or "Hiring" in n}
+    assert named == {
+        "TheirStack Datensatz (Anzeige)": "multipleLookupValues",
+        "Hiring-Team (Anzeige)": "multipleLookupValues",
+    }
+    for table in ("Firmen", "Quell-Läufe"):
+        assert [n for n in _schema_fields(table) if "Hiring" in n or "Datensatz" in n] == []
+
+
+def test_data_documentation_names_every_place() -> None:
+    # docs/technik/02-datenmodell.md, Abschnitt "Personendaten": jedes Feld mit seiner Regel.
+    doc = (REPO / "docs" / "technik" / "02-datenmodell.md").read_text(encoding="utf-8")
+    section = doc[doc.index("## Personendaten") :]
+    lookups = {"TheirStack Datensatz (Anzeige)", "Hiring-Team (Anzeige)"}
+    for name in AD_FIELDS_CLEARED_HERE | AD_FIELDS_ISSUE_153 | lookups:
+        assert f"`{name}`" in section, name
+    for word in ("StepSales TheirStack-Puffer", "theirstack_puffer_tage", "#153", "#258"):
+        assert word in section, word

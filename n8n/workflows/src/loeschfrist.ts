@@ -12,6 +12,9 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // „Find ads“ fragt Airtable nur, welche Anzeigen gefüllt sind, und holt `id` und `Leads`.
 // #288: Geleert wird auch `Prüfung Notiz` (freier Text der Prüfung, kann Personendaten enthalten). Ein Lead, der nur
 // noch diese Notiz trägt, zählt deshalb als fällig. Entscheidung, Zeitpunkt und Gründe der Prüfung bleiben stehen.
+// #257, Rest: „Find leads“ liest alle Leads ohne Zahlung, auch schon geleerte. Sonst hielte ein Lead, der in einem
+// früheren Lauf geleert wurde, seine Anzeige für immer fest (er stand nicht mehr im Lauf und sah aus wie ein Kunde).
+// Ein geleerter Lead zählt nur dann wieder als fällig, wenn dadurch eine seiner Anzeigen geleert werden kann.
 // In n8n: uacEgAhxJw4RBGwt (inaktiv, angelegt 2026-12-08).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
@@ -44,9 +47,10 @@ const findLeads = node({
     name: 'Find leads',
     executeOnce: true,
     alwaysOutputData: true,
+    notes: 'Alle Leads ohne Zahlung, auch schon geleerte (#257): „Plan deletion“ muss einen geleerten Lead von einem Kunden unterscheiden können, sonst bleibt die Anzeige, an der beide hängen, für immer stehen.',
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true,
-      filterByFormula: "AND(COUNTA({Zahlungen})=0, OR({Ansprechpartner}!='', {Rolle}!='', {E-Mail}!='', {Telefon}!='', {Notizen Team}!='', {Rechnungsempfänger}!='', {Prüfung Notiz}!=''))",
+      filterByFormula: "COUNTA({Zahlungen})=0",
       options: { fields: ['Status', 'DNC', 'Erstellt am', 'Letzter Versuch', 'Reserviert bis', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Telefon', 'Notizen Team', 'Rechnungsempfänger', 'Prüfung Notiz', 'Testdaten'] }
     },
     credentials: AT
@@ -101,8 +105,9 @@ const adsWithData = $('Find ads').all().map((i) => flat(i.json)).filter((a) => a
 const leadsWithAdData = new Set();
 for (const a of adsWithData) for (const l of arr(a['Leads'])) leadsWithAdData.add(l);
 const due = [];
-// DNC-Leads, die sonst schon geleert sind und deren Anzeige noch TheirStack-Daten trägt (#257).
-const dncWithAd = [];
+// Schon geleerte Leads, deren Anzeige noch TheirStack-Daten trägt (#257): DNC-Leads, die nur noch die Nummer
+// tragen, und Leads ganz ohne Personendaten (in einem früheren Lauf geleert).
+const clearedWithAd = [];
 let skipped = 0;
 for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   if (!r.id || KEEP.includes(r['Status'])) { skipped++; continue; }
@@ -118,22 +123,24 @@ for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   // DNC: Nummer bleibt, sonst würde die Firma beim nächsten Import wieder angerufen.
   if (!dnc) fields['Telefon'] = '';
   const entry = { fields: fields, test: r['Testdaten'] === true };
-  // DNC ohne weitere Personendaten ist schon geleert: nicht jede Nacht erneut zählen.
+  // Schon geleert (bei DNC bleibt nur die Nummer, sonst gar nichts): nicht jede Nacht erneut zählen.
   // Ausnahme: Seine Anzeige trägt noch TheirStack-Daten und kann geleert werden (unten entschieden).
-  if (dnc && !rest) { if (leadsWithAdData.has(r.id)) dncWithAd.push(entry); continue; }
+  const phone = String(r['Telefon'] || '').trim() !== '';
+  if (!rest && (dnc || !phone)) { if (leadsWithAdData.has(r.id)) clearedWithAd.push(entry); continue; }
   due.push(entry);
 }
-// Eine Anzeige kann geleert werden, wenn jeder Lead daran in diesem Lauf geleert wird. Ein sonst
-// geleerter DNC-Lead zählt nur dann als fällig, wenn dadurch eine seiner Anzeigen geleert werden kann;
+// Eine Anzeige kann geleert werden, wenn jeder Lead daran in diesem Lauf geleert wird oder schon geleert
+// ist und seine Frist abgelaufen ist. Ein schon geleerter Lead zählt nur dann als fällig, wenn dadurch
+// eine seiner Anzeigen geleert werden kann;
 // sonst stünde er jede Nacht in der Zählung, ohne dass sich etwas ändert.
 const sure = new Set(due.map((d) => d.fields.id));
-const maybe = new Set(dncWithAd.map((d) => d.fields.id));
+const maybe = new Set(clearedWithAd.map((d) => d.fields.id));
 const pulled = new Set();
 for (const a of adsWithData) {
   const leads = arr(a['Leads']);
   if (leads.length && leads.every((l) => sure.has(l) || maybe.has(l))) leads.forEach((l) => { if (maybe.has(l)) pulled.add(l); });
 }
-dncWithAd.forEach((d) => { if (pulled.has(d.fields.id)) due.push(d); });
+clearedWithAd.forEach((d) => { if (pulled.has(d.fields.id)) due.push(d); });
 const dueIds = new Set(due.map((d) => d.fields.id));
 const adUpdates = [];
 let adsHeld = 0;
@@ -146,7 +153,7 @@ for (const a of adsWithData) {
   if (leads.every((l) => dueIds.has(l))) { adUpdates.push({ id: a.id, 'TheirStack Datensatz': [], 'Hiring-Team (TheirStack)': '' }); continue; }
   // Ein Lead daran wird geleert, ein anderer nicht (Kunde, reserviert, Frist läuft noch): Anzeige bleibt.
   if (leads.some((l) => dueIds.has(l))) { adsHeld++; continue; }
-  // Kein Lead daran ist fällig oder steht im Lauf (Frist läuft noch, Kunde, schon geleert): bleibt, wird gezählt.
+  // Kein Lead daran ist fällig (Frist läuft noch, Kunde mit Zahlung): bleibt, wird gezählt.
   adsWaiting++;
 }
 const label = months + ' Monate ab ' + (from === 'import' ? 'Import' : 'letztem Kontakt');

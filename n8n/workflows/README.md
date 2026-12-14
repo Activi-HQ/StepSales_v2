@@ -1180,7 +1180,7 @@ Freigabe des Owners im Chat, 15:01 Uhr („bestätige alle Punkte, keiner soll w
 **Was die Regel nicht erfasst**
 
 - **Anzeigen ohne Lead.** „Leads aus Firmen“ legt für gesperrte Firmen keinen Lead an und verknüpft je Lead nur eine Anzeige. Die übrigen Anzeigen behalten Datensatz und Hiring-Team, bis es Fristen je Anzeige gibt (#153). Der Lauf zählt sie jede Nacht („ohne Lead“).
-- Anzeigen, deren Leads alle außerhalb des Laufs stehen: „Find leads“ liest nur Leads ohne Zahlung, die noch Personendaten tragen. Eine Anzeige, die nur an einem Kunden hängt oder an einem Lead, der schon vollständig geleert war (auch die Telefonnummer), bevor sie die Felder bekam, bleibt. Der Lauf zählt sie als „wartend“. Der zweite Fall kann bis 2031 nicht eintreten, solange die Frist 60 Monate beträgt.
+- Anzeigen, die an einem Kunden hängen: „Find leads“ liest nur Leads ohne Zahlung. Eine solche Anzeige bleibt (Entscheidung des Owners vom 2026-12-10, 16:24 Uhr, Punkt 2); der Lauf zählt sie als „wartend“ oder „zurückgehalten“. Bis zum 2026-12-14 galt das auch für eine Anzeige an einem schon geleerten Lead; das ist behoben (unten, „Rest“).
 - Eine Regel, die den Anzeigentext leert, gibt es weiterhin nicht (#153).
 
 ### Nachzug: Der Lauf liest den Inhalt der zwei Felder nicht (Entscheidung des Owners vom 2026-12-10, 16:24 Uhr)
@@ -1233,6 +1233,26 @@ Mögliche Abhilfen, nicht gebaut, Entscheidung des Owners: für diesen Workflow 
 **Nicht geprüft:** Die Formel ist nie gegen Airtable gelaufen (kein Lesen in Airtable in diesem Schritt). Ob der Airtable-Node ein Anhangfeld mit einer leeren Liste leert (kein Schreiblauf; laut Airtable-API leert eine leere Liste das Feld). Gegen n8n validiert ist der Aufbau mit 13 Nodes aus #297, mit verkürztem Code in „Plan deletion“; der Nachzug ändert weder Nodes noch Verbindungen und ist nicht erneut validiert.
 
 **Schritte, jeder mit eigenem „bestätige“:** Workflow in n8n auf diesen Stand bringen und mit `main` vergleichen; Probelauf lesen. Vor dem Einschalten mit einer fiktiven Testanzeige (`Quell-ID` `ts-…`, `Testdaten`) prüfen: nur Anhang gefüllt → der Probelauf zählt sie; nur Hiring-Team gefüllt → zählt sie; beide leer → zählt sie nicht; und in der Ausführung von „Find ads“ stehen nur `id` und `Leads`. Das Einschalten (`loeschung_aktiv = true`) ist Löschen von Daten und bleibt eine eigene Freigabe.
+
+### Rest: Ein früher geleerter Lead hält die Anzeige nicht mehr fest (2026-12-14, #257)
+
+**Nur Quelltext. In n8n steht „Löschfrist Leads“ weiter auf dem Stand von #297 (Version `e0d34407-e9c8-4f6b-b01b-f3a2164a30bd`, inaktiv; am 2026-12-14 nur gelesen). #305, #288 und diese Änderung sind dort nicht übernommen.**
+
+Der Fehler: „Find leads“ holte nur Leads, die noch Personendaten tragen. Ein Lead, den ein früherer Lauf geleert hatte, stand danach nicht mehr im Lauf. „Plan deletion“ konnte ihn nicht von einem Kunden unterscheiden und hielt die Anzeige zurück. Beispiel: Zwei Leads an einer Anzeige, die Frist des ersten läuft im März ab, die des zweiten im Mai. Im März bleibt die Anzeige zu Recht (der zweite Lead ist nicht fällig). Im Mai wäre sie wieder geblieben, und in jeder Nacht danach. Dasselbe galt für eine Anzeige, die ihre Felder erst nach dem Leeren ihres Leads bekommt, etwa wenn TheirStack ein `job.new` für eine gespeicherte Anzeige noch einmal zustellt („TheirStack-Import“ lädt den Datensatz hoch, wenn an der Anzeige keiner hängt).
+
+Geändert:
+
+- „Find leads“: Filter `COUNTA({Zahlungen})=0`, ohne die Bedingung auf Personendaten. Die Feldliste ist gleich. Zusätzlich kommen damit nur Leads, deren Personendaten leer sind.
+- „Plan deletion“: Ein Lead ohne Personendaten gilt als schon geleert (bei DNC darf die Nummer noch stehen, wie bisher). Er wird nicht gezählt und nicht beschrieben. Ausnahme, wie schon beim geleerten DNC-Lead: Seine Frist ist abgelaufen und an ihm hängt eine Anzeige mit TheirStack-Daten, die dadurch geleert werden kann. Dann steht er in der Zählung und wird mit leeren Werten überschrieben.
+- Regel für die Anzeige jetzt: Sie wird geleert, wenn jeder Lead daran in diesem Lauf geleert wird oder schon geleert ist und seine Frist abgelaufen ist.
+
+Nicht geändert: Kunden und laufende Abschlüsse (Status `verbally_closed` bis `fulfilled`, oder mit Zahlung) und reservierte Leads halten die Anzeige weiter fest. Ein Lead ohne Personendaten, dessen Frist noch läuft, ebenfalls. Schalter, Probelauf, Frist, Reihenfolge und Text der Zeile im Fehler-Log sind gleich.
+
+Folgen: Der Lauf liest etwas mehr Datensätze (die geleerten Leads; ihre Personenfelder sind leer). Die Zahl „Übersprungen (Kunde/reserviert)“ zählt jetzt auch Leads in einem Abschluss-Status, die keine Personendaten tragen. `Rechnung Straße`, `Rechnung PLZ` und `Rechnung Ort` liest der Lauf weiterhin nicht: Ein Lead, an dem nur noch diese drei gefüllt sind, gilt als geleert (so auch vorher; er wurde nie gefunden).
+
+Tests: `agent/tests/test_n8n_loeschfrist.py`, Abschnitt „Rest“. Gegen den Quelltext davor schlagen drei fehl. Dazu prüft die Datei jetzt, dass jedes Feld, das „Lead-Quellen (TheirStack)“ und „TheirStack-Import“ in `Stellenanzeigen` schreiben, einer Löschregel zugeordnet ist (hier geleert, #153, oder kein Personenbezug), und dass `docs/technik/02-datenmodell.md` jeden Ort nennt.
+
+**Nicht geprüft:** kein Lauf in n8n, nichts in Airtable gelesen oder geschrieben. Die offenen Proben aus dem Abschnitt darüber gelten weiter (Formel von „Find ads“; ob eine leere Liste den Anhang leert).
 
 ## Vorschlag umsetzen: Quelltext und Stand in n8n (2026-12-10, #205)
 
