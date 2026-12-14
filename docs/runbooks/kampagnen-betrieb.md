@@ -11,7 +11,7 @@ Stand am 2026-12-14 laut [`n8n/workflows/README.md`](../../n8n/workflows/README.
 
 | Teil | Stand |
 | --- | --- |
-| Dispatcher mit den Kampagnen-Regeln (#212) | seit dem 2026-12-11 in n8n gespeichert, **inaktiv**, nicht veröffentlicht; nicht Node für Node mit `main` verglichen |
+| Dispatcher mit den Kampagnen-Regeln (#212) | seit dem 2026-12-11 in n8n gespeichert, **inaktiv**, nicht veröffentlicht; Vergleich mit `main` vom 2026-12-14 in der README, „Kampagnen im Dispatcher“ (es fehlt nur der Hormon-Schalter aus #360) |
 | „Leads aus Firmen“ mit Zuordnung und Lead-Regeln (#215, #216) | in n8n auf `main` `9962d09` (2026-12-14), inaktiv, Start nur von Hand |
 | Tagesbericht je Kampagne (#223, #224, #233) | seit dem 2026-12-14 in n8n veröffentlicht |
 | Aktionen in „Agent-Tools“ (#213), Kampagne im „Inbound“ (#214), Mail-Vorlagen und Follow-ups je Kampagne (#231), Kampagnen-Import (#245) | **nur Quelltext** |
