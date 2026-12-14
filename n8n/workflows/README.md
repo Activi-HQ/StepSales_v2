@@ -247,7 +247,11 @@ Offen (Denis):
 4. **Hinweise für Kampagnen im Status `Test`:** nicht gebaut; der Bericht zeigt sie mit Zustand und Zahlen, ohne Hinweise.
 5. **Später Hinweis:** höchstens einen Werktag nach dem Ereignis. Öfter prüfen ginge mit einem eigenen Zeitplan, zum Beispiel stündlich in der Anrufzeit: mindestens 5 Anfragen × 9 Läufe × 22 Tage = 990 im Monat, dazu je Lauf `Config` und Fehler-Log.
 
-Nicht gebaut, weil die Grundlage fehlt: Hinweise „Scraping-Limit erreicht“ und „Kostendeckel erreicht“ (#217, #233).
+Hinweise „Scraping-Limit erreicht“ und „Kostendeckel erreicht“ (Umfang von #223): Beim Bau dieses Abschnitts fehlte die Grundlage (#217, #233). Stand 2026-12-14, gelesen im Quelltext von `main`:
+
+- **Kostendeckel im Scraping (#217, nur Quelltext, in n8n nicht übernommen):** Stoppt „Lead-Quellen (TheirStack)“ eine Regel bei Webhook oder Zeitplan, zum Beispiel mit `monatsdeckel_erreicht`, schreibt „Planung melden“ eine Zeile mit Stufe `error` ins `Fehler-Log`, und „Alert“ meldet sie (Abschnitt „Start, Zeitplan und Kostendeckel“). Beim Hand-Start steht der Grund nur in der Übersicht des Laufs.
+- **Monatsbudget je Anbieter (#233, in n8n seit dem 2026-12-14):** Der Tagesbericht nennt ab 60 %, 85 % und 100 % des Budgets eine Zeile (Abschnitt „Kosten und Budget (#233)“). Ohne `budget_*` in `Config` gibt es keine Zeile; die Schlüssel sind nicht angelegt. Dieser Hinweis steht nur im Bericht: kein Eintrag im `Fehler-Log`, keine eigene Nachricht über „Alert“.
+- **Weiter nicht gebaut:** ein eigener Hinweis je Kampagne im Tagesbericht für diese zwei Fälle (mit Schlüssel im `Fehler-Log` wie die übrigen Hinweise je Kampagne) und ein Hinweis, wenn ein Lauf an `Limit Anzeigen je Lauf` endet.
 
 Nicht geprüft: `validate_workflow` in n8n; echte Antworten von Airtable. Annahmen: Verknüpfte Felder kommen als Liste von Datensatz-IDs und leere Felder fehlen im Datensatz (so rechnen die Nodes aus #212 bis #215 und #231). Ein Airtable-Node mit `onError: continueRegularOutput` gibt bei einem Fehler einen Eintrag ohne `id` aus, üblich mit dem Feld `error` (so prüfen es `alert.ts`, „Mark sent payload“, und `lead-quellen-theirstack.ts`). Der Bericht wertet jeden Eintrag ohne `id`, der nicht leer ist, als Lesefehler; am Quelltext des n8n-Nodes ist die Form nicht nachgelesen.
 
