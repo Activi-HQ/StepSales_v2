@@ -129,7 +129,7 @@ Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das For
 
 Stand 2026-12-10: im Repo, noch nicht deployt. Deploy wie unter „Neue Version“, erst nach „bestätige“ des Owners oder von Adel.
 
-Seit #222 hat das Dashboard fünf Seiten: Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln` und `Quell-Läufe`.
+Seit #222 hat das Dashboard fünf Seiten: Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 dazu die sechste, „Berufsgruppen“ (eigener Abschnitt unten) ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln` und `Quell-Läufe`.
 
 Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 
