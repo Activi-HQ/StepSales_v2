@@ -16,6 +16,7 @@ StepSales ist das ganze System. Eine Kampagne ist darin ein Verkaufsprojekt mit 
 | [`../../agent/tests/test_kampagne_vorlage.py`](../../agent/tests/test_kampagne_vorlage.py) | Test: Die Vorlage erfüllt das Schema; das Schema lehnt Gefährliches ab. |
 | [`../contracts/kampagnen-import.md`](../contracts/kampagnen-import.md) | Vertrag des Imports (#245): Aufruf, Antworten, Fehlerarten, Protokoll, Abbruch. |
 | [`PAKETE-PLAN.md`](PAKETE-PLAN.md) | Plan für die Pakete für AI-Agents (#239): Bestand, Inhalt, Format je Plattform, Varianten, offene Entscheidungen. Nichts davon ist gebaut. |
+| [`STATUS-REGELN.md`](STATUS-REGELN.md) | Regeln je Status (#224): wer in `Entwurf`, `Test`, `Aktiv`, `Pausiert`, `Beendet` gewählt wird, was geändert werden darf, Pflichttests für einen Leitfaden, Liste vor dem Wechsel auf „Aktiv“, was das System durchsetzt und was nur gemeldet wird. |
 
 ## Der Skill „stepsales-neue-kampagne“
 
@@ -58,7 +59,7 @@ Ablegen der fertigen Datei: noch nicht festgelegt. Sie enthält keine Secrets, k
 | Kampagne automatisch in Airtable anlegen | **Quelltext da, in n8n nicht angelegt, nie gelaufen** (#245): Workflow „StepSales – Kampagnen-Import“, `n8n/workflows/src/kampagnen-import.ts`. Die Übernahme nach n8n, das Credential und jeder Schreiblauf brauchen je ein „bestätige“ von Denis. Bis dahin wird von Hand angelegt |
 | Import aus dem Airtable-Interface oder aus Voice Control auslösen | **nicht gebaut.** Der Import hat einen Eingang (Webhook mit eigenem Secret); ein Knopf, der ihn aufruft, fehlt in beiden (#220, #221) |
 | Leitfaden freigeben (Version, Status), Aktion und Lead-Regel einschalten, Rechtsgrundlage setzen | von Hand im Airtable-Interface; der Import setzt nichts davon |
-| Kampagne testen und auf „Aktiv“ stellen | von Hand, nach `docs/testing/CHANGE-RULES.md`; Regeln und Szenarien in #224 |
+| Kampagne testen und auf „Aktiv“ stellen | von Hand, nach [`STATUS-REGELN.md`](STATUS-REGELN.md) und `docs/testing/CHANGE-RULES.md`; Szenarien KA01 bis KA08 in `docs/testing/SCENARIOS.md` (#224). Kein Szenario ist gelaufen |
 
 Der Import legt immer nur einen Entwurf an. Das Schema erzwingt `kampagne.status = "Entwurf"` und `lead_regel.scraping.aktiv = false`.
 

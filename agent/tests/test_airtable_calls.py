@@ -301,11 +301,11 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("zahlung.ts", "webhook_paid", {}, 4),
         # seit #223 mit fünf weiteren Lese-Nodes (Kampagnen, Leitfäden, Aktionen, Leads, Angebote)
         # mit „Find placeholder packages“ und den drei Monatsabfragen für Kosten und Budget (#233)
-        ("tagesbericht.ts", "report", {}, 14),
-        ("tagesbericht.ts", "report", {"pc": 4}, 17),
-        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3}, 19),
-        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3, "pm": 20}, 38),
-        ("tagesbericht.ts", "report_notice", {"m": 4}, 18),
+        ("tagesbericht.ts", "report", {}, 15),
+        ("tagesbericht.ts", "report", {"pc": 4}, 18),
+        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3}, 20),
+        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3, "pm": 20}, 39),
+        ("tagesbericht.ts", "report_notice", {"m": 4}, 19),
         ("livekit-ereignisse.ts", "result_known", {}, 2),
         ("leads-aus-firmen.ts", "build", ac.EXAMPLE_VARS["leads-aus-firmen.ts"], 64),
         ("kampagnen-import.ts", "check", {}, 4),  # „nur prüfen“ liest vier Tabellen

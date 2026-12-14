@@ -488,6 +488,9 @@ _REPORT = (
     Step("Find dialable leads", pages="pl"),
     # Folge-PR zu #223: aktives Platzhalter-Paket (dritter Grund für den Testbetrieb), ``limit: 1``.
     "Find placeholder packages",
+    # #224: Testanrufe mit Kampagne und Leitfaden-Version („Aktiv ohne Testlauf“). Gerechnet ist
+    # eine Seite (bis 100 Testanrufe); läuft bei jedem Lauf einmal (``executeOnce``).
+    "Find test calls",
     # #233: Kosten und Monatsbudget. Alle Anrufe des Monats bis zum Ende des Zeitraums (je 100 eine
     # Anfrage, ``pm``), Quell-Läufe und bezahlte Zahlungen des Monats (je eine Seite gerechnet).
     # Alle drei laufen bei jedem Lauf einmal (``executeOnce``, ``alwaysOutputData``).

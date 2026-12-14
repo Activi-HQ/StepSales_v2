@@ -2,6 +2,7 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 
 // „StepSales – Tagesbericht“ (#64, ADR-0019): Kennzahlen des Vortags aus Airtable per Telegram und E-Mail.
 // Ergänzt die tägliche Prüfung (geplante Claude-Aufgabe, liest GitHub) um Zahlen, die nur in Airtable stehen.
+// #224: Hinweis „Aktiv ohne Testlauf“ (aktiver Leitfaden ohne Testanruf mit Gespräch).
 // #223: Kennzahlen und Hinweise je Kampagne (endet bald, Aktion läuft aus, ohne wählbare Leads, Leitfaden fehlt,
 // Kampagne ungültig).
 // #233: Kosten der Anrufe im Zeitraum (gerechnet aus Config-Preisen) und Monatsbudget je Anbieter mit Warnstufen
@@ -200,6 +201,18 @@ const findPlaceholders = node({
   output: [{ json: {} }]
 });
 
+const findTestCalls = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find test calls', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
+    notes: '#224: Testanrufe mit Kampagne und Leitfaden-Version, für den Hinweis „Aktiv ohne Testlauf“. Nur Kampagne, Strategie, Prompt-Version und Ergebnis, keine Personendaten und kein Gesprächsinhalt. Ein Lesefehler bricht den Bericht nicht ab und erzeugt keinen Hinweis.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND({Testdaten}, {Kampagne}!='', {Prompt-Version}!='')", options: { fields: ['Kampagne', 'Strategie', 'Prompt-Version', 'Ergebnis', 'Testdaten'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCALL0000000002', Kampagne: ['recKAMPTEST00001'], Strategie: 'TEST_KAMPAGNE_1/standard', 'Prompt-Version': '2026-12-10.1', Ergebnis: 'callback_agreed', Testdaten: true } }]
+});
+
 // ---- #233: Kosten und Monatsbudget. Monat des letzten Berichtstags (Europe/Berlin), bis zum Ende des Zeitraums. ----
 // Untergrenze einschließlich (NOT(IS_BEFORE(...))): ein Datensatz genau um 00:00 Uhr am Monatsersten zählt mit.
 const budgetWindow = node({
@@ -395,6 +408,16 @@ const pickGuide = (c, lead, test) => {
     s.dial += 1;
     if (!d.pickGuide(c, l, false)) s.noGuide += 1;
   });
+  // #224: Testanrufe mit Gespräch je Kampagne, Einsatz und Leitfaden-Version. Der Dispatcher schreibt am Anruf
+  // Strategie = „<Kampagnen-ID>/<Einsatz>“ und Prompt-Version = Version des Leitfadens („Build dispatch“).
+  const testCallsOk = readable('Find test calls');
+  const tested = {};
+  if (testCallsOk) rows('Find test calls').forEach((a) => {
+    const id = known(a['Kampagne']);
+    const v = d.str(a['Prompt-Version']);
+    if (!id || !v || a['Testdaten'] !== true || !reached.includes(a['Ergebnis'])) return;
+    tested[id + ' ' + d.str(a['Strategie']).split('/').pop() + ' ' + v] = true;
+  });
   // ---- Hinweise, nur für Kampagnen, die heute für echte Leads laufen ----
   // Schlüssel = Kurztext im Fehler-Log. Jeder Schlüssel wird einmal geschrieben; „Alert“ meldet error einmal.
   const logged = errs.map((e) => ({ k: String(e['Kurztext'] || ''), done: e['Erledigt'] === true }));
@@ -449,6 +472,19 @@ const pickGuide = (c, lead, test) => {
       const anyGuide = Object.keys(d.EINSATZ).some((k) => !!d.pickGuide(c, { 'Strategie': k }, false));
       if (!anyGuide) hint(c, 'error', 'Leitfaden fehlt', kid(c), '', false, cname(c) + ' läuft, hat aber keinen gültigen Leitfaden im Status Aktiv. Es wird nicht gewählt.');
       else if (s.noGuide > 0) hint(c, 'error', 'Leitfaden fehlt', kid(c), '', false, s.noGuide + ' von ' + s.dial + ' wählbaren Leads in ' + cname(c) + ' haben keinen gültigen Leitfaden und werden nicht gewählt.');
+    }
+    // #224: Aktiv ohne Testlauf. Geprüft werden die Leitfäden, die echte Leads heute bekämen (pickGuide je Einsatz).
+    // Ob ein Testlauf bestanden ist, steht nicht in Airtable: Das bewertet der Coach am Transkript.
+    if (guidesOk && testCallsOk) {
+      const open = {};
+      Object.keys(d.EINSATZ).forEach((k) => {
+        const lf = d.pickGuide(c, { 'Strategie': k }, false);
+        if (!lf) return;
+        const e = lf['Einsatz'] || 'standard';
+        if (!tested[c.id + ' ' + e + ' ' + d.str(lf['Version'])]) open[e + ' ' + d.str(lf['Version'])] = true;
+      });
+      const untested = Object.keys(open).sort();
+      if (untested.length) hint(c, 'warn', 'Aktiv ohne Testlauf', kid(c), untested.join(', ').slice(0, 120), true, cname(c) + ' läuft für echte Leads, aber es gibt keinen Testanruf mit Gespräch für: ' + untested.join(', ') + ' (Einsatz und Version des Leitfadens).');
     }
     if (leadsOk && s.dial === 0) hint(c, 'warn', 'Kampagne ohne wählbare Leads', kid(c), '', false, cname(c) + ' läuft, hat aber keinen wählbaren Lead' + (s.dialTest ? ' (' + s.dialTest + ' Test-Leads wählbar)' : '') + '.');
   });
@@ -639,14 +675,14 @@ const sendTelegram = node({
   output: [{ json: { ok: true } }]
 });
 
-const note = sticky('## StepSales – Tagesbericht (#64, #223)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\nTestbetrieb: Der Bericht nennt ihn mit Grund, wie der Dispatcher: Config.test_mode, aktives Paket mit Platzhalter, Config.anzeigenummer. Sind die Pakete nicht lesbar, sagt er das.\n#233: Kosten der Anrufe im Zeitraum (Dauer × Config.kosten_*_usd_je_min) und Monatsbudget je Anbieter (Config.budget_*): 🟡 ab der ersten, 🟠 ab der zweiten Stufe (Config.budget_warnstufen_prozent, Vorgabe 60,85), 🔴 ab 100 %. Ohne Preis oder Budget in Config keine Zeile.', [daily, buildReport], { color: 4 });
+const note = sticky('## StepSales – Tagesbericht (#64, #223, #224)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\n#224: Hinweis „Aktiv ohne Testlauf“ (warn): Eine Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (Anrufe mit Testdaten, gleiche Kampagne, gleicher Einsatz, gleiche Prompt-Version). Einmal je Kampagne und Versionen im Fehler-Log.\nTestbetrieb: Der Bericht nennt ihn mit Grund, wie der Dispatcher: Config.test_mode, aktives Paket mit Platzhalter, Config.anzeigenummer. Sind die Pakete nicht lesbar, sagt er das.\n#233: Kosten der Anrufe im Zeitraum (Dauer × Config.kosten_*_usd_je_min) und Monatsbudget je Anbieter (Config.budget_*): 🟡 ab der ersten, 🟠 ab der zweiten Stufe (Config.budget_warnstufen_prozent, Vorgabe 60,85), 🔴 ab 100 %. Ohne Preis oder Budget in Config keine Zeile.', [daily, buildReport], { color: 4 });
 
 // Der Bericht geht in beiden Fällen raus; die Sende-Nodes lesen aus „Build report“, nicht aus dem Vorgänger.
 const sendBranch = sendMail.to(hasTelegram.onTrue(sendTelegram));
 
 export default workflow('stepsales-tagesbericht', 'StepSales – Tagesbericht')
   .add(daily)
-  .to(reportWindow.to(loadConfig.to(findCalls.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findPlaceholders.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
+  .to(reportWindow.to(loadConfig.to(findCalls.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findPlaceholders.to(findTestCalls.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
     .onTrue(writeNotices.to(sendBranch))
-    .onFalse(sendBranch)))))))))))))))))))))
+    .onFalse(sendBranch))))))))))))))))))))))
   .add(note);
