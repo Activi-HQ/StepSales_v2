@@ -199,8 +199,11 @@ def test_version_rises_when_content_changes() -> None:
     version = json.loads(files[".claude-plugin/plugin.json"])["version"]
     stand = json.loads(STAND.read_text(encoding="utf-8"))
     current = builder.content_sha256(files)
+    assert builder.version_key(version) >= builder.version_key(stand["version"]), (
+        "Version kleiner als im Fingerabdruck"
+    )
     if stand["content_sha256"] != current:
-        assert stand["version"] != version, (
+        assert builder.version_key(version) > builder.version_key(stand["version"]), (
             "Skills geändert, Version gleich: Version in .claude/plugin-src/plugin.json "
             f"erhöhen, dann {REBUILD}"
         )
@@ -208,13 +211,19 @@ def test_version_rises_when_content_changes() -> None:
     assert stand["version"] == version, f"Fingerabdruck veraltet: {REBUILD} ausführen"
 
 
-def test_content_fingerprint_ignores_only_the_manifest() -> None:
+def test_content_fingerprint_ignores_only_the_version() -> None:
     builder = load_builder()
     files = builder.package_files()
     base = builder.content_sha256(files)
+    manifest = json.loads(files[".claude-plugin/plugin.json"])
     bumped = dict(files)
-    bumped[".claude-plugin/plugin.json"] = b'{"version": "9.9.9"}'
+    bumped[".claude-plugin/plugin.json"] = json.dumps({**manifest, "version": "9.9.9"}).encode()
     assert builder.content_sha256(bumped) == base
+    described = dict(files)
+    described[".claude-plugin/plugin.json"] = json.dumps(
+        {**manifest, "description": "anders"}
+    ).encode()
+    assert builder.content_sha256(described) != base  # Hinweis Graphify, PR #414
     changed = dict(files)
     changed["skills/stepsales-voice-kb/SKILL.md"] += b"\n"
     assert builder.content_sha256(changed) != base
@@ -233,3 +242,13 @@ def test_rebuild_refuses_changed_content_with_same_version(tmp_path: Path) -> No
     builder.write_tree(tmp_path / "tree", stand)
     assert tree_files(tmp_path / "tree") == files
     assert json.loads(stand.read_text())["version"] == version
+
+
+def test_rebuild_refuses_lower_version(tmp_path: Path) -> None:
+    """Eine niedrigere Version holen Clients nicht; --repo bricht ab (Hinweis Graphify, PR #414)."""
+    builder = load_builder()
+    stand = tmp_path / "stand.json"
+    stand.write_text(json.dumps({"version": "99.0.0", "content_sha256": "0" * 64}))
+    with pytest.raises(SystemExit, match="kleiner"):
+        builder.write_tree(tmp_path / "tree", stand)
+    assert builder.version_key("0.10.0") > builder.version_key("0.9.1")

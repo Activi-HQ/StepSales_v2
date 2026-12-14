@@ -79,13 +79,20 @@ def build(out_dir: Path) -> Path:
 
 
 def content_sha256(files: dict[str, bytes]) -> str:
-    """Fingerabdruck des Inhalts ohne plugin.json (die Version selbst zählt nicht mit)."""
+    """Fingerabdruck des ganzen Pakets; in plugin.json zählt alles außer der Version mit."""
     digest = hashlib.sha256()
     for name, data in sorted(files.items()):
         if name == ".claude-plugin/plugin.json":
-            continue
+            manifest = json.loads(data)
+            manifest.pop("version", None)
+            data = json.dumps(manifest, sort_keys=True, ensure_ascii=False).encode()
         digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
     return digest.hexdigest()
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    """„0.2.0“ -> (0, 2, 0); nur Ziffern und Punkte."""
+    return tuple(int(part) for part in version.split("."))
 
 
 def write_tree(target: Path = TREE, stand_path: Path = STAND) -> Path:
@@ -95,10 +102,14 @@ def write_tree(target: Path = TREE, stand_path: Path = STAND) -> Path:
     digest = content_sha256(files)
     if stand_path.exists():
         old = json.loads(stand_path.read_text(encoding="utf-8"))
-        if old["content_sha256"] != digest and old["version"] == version:
+        if version_key(version) < version_key(old["version"]):
             raise SystemExit(
-                f"Skills geändert, Version {version} gleich: zuerst die Version in "
-                f"{SRC / 'plugin.json'} erhöhen (#413)."
+                f"Version {version} ist kleiner als {old['version']}: Clients holen sie nicht (#413)."
+            )
+        if old["content_sha256"] != digest and version_key(version) <= version_key(old["version"]):
+            raise SystemExit(
+                f"Plugin geändert, Version {version} nicht höher als {old['version']}: zuerst die "
+                f"Version in {SRC / 'plugin.json'} erhöhen (#413)."
             )
     if target.exists():
         shutil.rmtree(target)
