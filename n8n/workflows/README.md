@@ -4,6 +4,14 @@ Stand: 2026-12-10 · Stand je Workflow in der Übersicht (aktiv: Alert, Tagesber
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
+## Stand in n8n: Löschfrist aus PR #379 (2026-12-14)
+
+Freigabe Adel im Chat: „Dozvoljavam kreni“. Übernommen aus `main` `a65be96`, Workflow `uacEgAhxJw4RBGwt`: „Find leads“ liest alle Leads ohne Zahlung und zusätzlich die drei Rechnungsadressfelder; „Plan deletion“ gibt Anzeigen auch über früher geleerte Leads frei, ohne diese erneut zu zählen oder zu beschreiben; „Deletion active?“ berücksichtigt `ad_count`.
+
+Version vorher `373f85b7-ea15-415e-9940-eaef14465ba3`, nachher `84958b26-8fbb-4f40-b33c-25755ae3c35e` (2026-12-14, 13:25 MEZ). Zwischenversion `62999050-5077-4a6b-b620-01c0ed8170c4`: Der API-Aufruf für den Node-Hinweis schrieb ihn zunächst unter `parameters.notes`; im zweiten Aufruf entfernt. Der beschreibende Node-Hinweis aus dem Quelltext fehlt deshalb weiterhin in n8n. Keine funktionale Abweichung: Der anschließende Vergleich mit `compare_export.mjs` meldet ausschließlich diesen fehlenden Hinweis, Code 3 von 3 gleich, 12 Funktions-Nodes und 12 Verbindungen gleich, Notiz und Gruppe gleich. Einstellungen und Aktivierungsstand unverändert; inaktiv, unveröffentlicht, nicht ausgeführt. Vor dem Merge 57 lokale Tests und die vollständige CI grün.
+
+Sicherungen der vor und nach dem Schreiben gelesenen Definitionen außerhalb des Repos: `C:/StepSales/reports/n8n-379-2026-12-14/`. Rückfall: die vorherigen Parameter von „Find leads“, „Plan deletion“ und „Deletion active?“ aus `before.json` wiederherstellen; die alte n8n-Version nur verwenden, solange sie verfügbar ist. Kein Probelauf, kein Airtable-Zugriff, keine Aktivierung. Die Proben und Entscheidungen aus dem Abschnitt zu #257 bleiben offen. Historische Abgleich-Tabellen beschreiben ihren damaligen Stand.
+
 ## Stand in n8n: Sicherheitskorrekturen aus PR #381 (2026-12-14)
 
 Freigabe von Adel im Chat am 2026-12-14: „Da prenesi u n8n“. Nur drei Sicherheitsänderungen aus `main` `90204cd` übernommen, nicht den gesamten neueren Workflow-Stand. Beide Workflows bleiben inaktiv und unveröffentlicht; kein Lauf, keine Änderungen an Airtable.
