@@ -1626,8 +1626,7 @@ def test_excluded_company_stays_blocked_with_ambiguous_match() -> None:
     firma = _firma(Name="TEST Zeitarbeit Muster GmbH")
     r = _build([firma], [_ad("recA1", "Buchhalter (m/w/d) TEST")], _TWO_LEADS_SAME_KEY)
     assert not r["create"] and not r["update"]
-    assert r["skipped"][0]["reasons"]
-    assert "multiple_existing_leads" not in r["skipped"][0]["reasons"]
+    assert r["skipped"][0]["reasons"] == ["excluded_personaldienstleister"]
 
 
 def test_training_ad_with_requirement_in_same_title_part_is_a_known_limit() -> None:
@@ -1643,3 +1642,15 @@ def test_training_ad_with_requirement_in_same_title_part_is_a_known_limit() -> N
     assert (
         call(f"trainingAdKind({js('Ausbildung zum Koch – Erfahrung erwünscht')})") == "ausbildung"
     )
+
+
+def test_ambiguous_match_keeps_the_other_review_reasons() -> None:
+    # Graphify an PR #378: der Grund, der schon in die Prüfung führt, bleibt neben dem neuen stehen.
+    firma = _firma(Abgleich="needs_review")
+    r = _build([firma], [_ad("recA1", "Buchhalter (m/w/d) TEST")], _TWO_LEADS_SAME_KEY)
+    assert len(r["create"]) == 1
+    assert r["create"][0]["Eligibility Status"] == "needs_review"
+    reasons = r["create"][0]["Eligibility Gründe"].split("\n")
+    assert reasons[0] == "multiple_existing_leads"
+    assert reasons[1:] == ["company_match_needs_review"]
+    assert r["create"][0]["Rechtsgrundlage"] is None

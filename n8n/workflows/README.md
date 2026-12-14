@@ -1448,17 +1448,17 @@ Nicht gemessen: wie viele Anzeigen und Firmen im Bestand das trifft. Der einzige
 
 ## Quelltext weiter als n8n: Sperre bleibt bei mehreren passenden Leads (2026-12-14, #357)
 
-**Nur Quelltext. In n8n und Airtable ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-14.1`, die Eligibility-Regeln unverändert auf `2026-12-11.1`. Die Übernahme nach n8n braucht ein eigenes „bestätige“.
+**Nur Quelltext. In n8n und Airtable ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-14.2`, die Eligibility-Regeln unverändert auf `2026-12-11.1`. Die Übernahme nach n8n braucht ein eigenes „bestätige“.
 
 Fehler (Graphify an PR #323, schon vor #320 auf `main`): Passte eine Firma ohne eigenen Lead über `Firmen-Schlüssel` oder Telefon zu zwei oder mehr vorhandenen Leads, setzte `buildLeadRows` das Ergebnis auf `needs_review` mit dem einzigen Grund `multiple_existing_leads`. Das überschrieb auch eine Sperre aus `evaluateEligibility` (`dnc` an der Firma, Ausschluss, zu viele Anzeigen, zu alte Daten, kein Telefon …). Übersprungen wird nur `blocked`, also entstand ein neuer Lead in der Prüfung, und der Sperrgrund stand nirgends mehr.
 
-Neu: `multiple_existing_leads` gilt nur, wenn die Firma nicht schon gesperrt ist (`elig.status !== 'blocked'`). Eine gesperrte Firma bleibt `blocked` mit ihren Gründen und steht in der Ausgabe unter „übersprungen“; es entsteht kein Lead. Die Ausnahme für `only_training_ads` aus #320 ist darin enthalten. Für eine nicht gesperrte Firma ändert sich nichts: weiter ein neuer Lead mit `needs_review` und `multiple_existing_leads`.
+Neu: `multiple_existing_leads` gilt nur, wenn die Firma nicht schon gesperrt ist (`elig.status !== 'blocked'`). Eine gesperrte Firma bleibt `blocked` mit ihren Gründen und steht in der Ausgabe unter „übersprungen“; es entsteht kein Lead. Die Ausnahme für `only_training_ads` aus #320 ist darin enthalten. Für eine nicht gesperrte Firma bleibt es bei einem neuen Lead mit `needs_review`; `multiple_existing_leads` steht als erster Grund, und Gründe, die schon vorher in die Prüfung führten (zum Beispiel `company_match_needs_review`), bleiben dahinter stehen (Graphify an PR #378; vorher wurden sie überschrieben).
 
 Nicht Teil der Änderung: `DNC` an einem der passenden Leads. Bei mehreren Treffern wird keiner davon als Lead der Firma gelesen (deshalb die Prüfung); gesperrt wird hier nur, was an der Firma oder ihren Anzeigen hängt.
 
-Folgen nach der Übernahme in „Leads aus Firmen“: Für solche Firmen entsteht kein Prüf-Lead mehr. Bereits angelegte Leads bleiben, wie sie sind (für einen vorhandenen Lead greift die Zeile nicht). `Leads.Regel-Version` nennt `lead-core 2026-12-14.1`. Die anderen Workflows betten `lead-core` nur ein.
+Folgen nach der Übernahme in „Leads aus Firmen“: Für solche Firmen entsteht kein Prüf-Lead mehr. Bereits angelegte Leads bleiben, wie sie sind (für einen vorhandenen Lead greift die Zeile nicht). `Leads.Regel-Version` nennt `lead-core 2026-12-14.2`. Die anderen Workflows betten `lead-core` nur ein.
 
-Nicht gemessen: ob es im Bestand solche Fälle gibt. Tests: `agent/tests/test_lead_core.py` (`test_dnc_company_stays_blocked_with_ambiguous_key_match`, `…_phone_match`, `test_excluded_company_stays_blocked_with_ambiguous_match`).
+Nicht gemessen: ob es im Bestand solche Fälle gibt. Tests: `agent/tests/test_lead_core.py` (`test_dnc_company_stays_blocked_with_ambiguous_key_match`, `…_phone_match`, `test_excluded_company_stays_blocked_with_ambiguous_match`, `test_ambiguous_match_keeps_the_other_review_reasons`).
 
 Punkt 2 aus #357 (Anforderung im selben Titelteil) ist nicht geändert; der Stand ist als Test festgehalten (`test_training_ad_with_requirement_in_same_title_part_is_a_known_limit`) und oben unter „Bekannte Grenzen“ beschrieben.
 
