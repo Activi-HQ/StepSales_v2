@@ -288,6 +288,16 @@ def test_score_weights() -> None:
         ("TEST Steuerberatung Müller", ["rechtsnah"]),
         ("TEST Sparkasse Musterstadt", ["konzern_verbund"]),
         ("Stadt Teststadt", ["oeffentlich"]),
+        # #387: "gemeinde" inside a word, "Zweckverband" also after a hyphen
+        ("TEST Samtgemeinde Musterheide", ["oeffentlich"]),
+        ("TEST Abwasser-Zweckverband Musterland", ["oeffentlich"]),
+        ("TEST Zweckverband Wasser Muster", ["oeffentlich"]),
+        # #320 decision 2026-12-14: no general hyphen rule
+        ("TEST Muster-Stadtwerke Service GmbH", []),
+        ("TEST Samtweberei Muster GmbH", []),
+        # Graphify an PR #388: nur am Wortanfang oder nach einem Bindestrich
+        ("TEST Gesamtgemeinde Services GmbH", []),
+        ("TEST Zweckverbandstechnik GmbH", ["oeffentlich"]),
         ("TEST Personaldienstleistungen GmbH", ["personaldienstleister"]),
         ("TEST Zeitarbeit Nord GmbH", ["personaldienstleister"]),
         ("TEST Muster Maschinenbau GmbH", []),
@@ -1593,3 +1603,92 @@ def test_ambiguous_match_with_a_regular_ad_still_needs_review() -> None:
     assert len(r["create"]) == 1
     assert r["create"][0]["Eligibility Status"] == "needs_review"
     assert r["create"][0]["Eligibility Gründe"] == "multiple_existing_leads"
+
+
+# ---- #357: eine Sperre bleibt, auch wenn mehrere vorhandene Leads passen ----
+
+_TWO_LEADS_SAME_KEY = [
+    {"id": "recL1", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+    {"id": "recL2", "Firmen-Schlüssel": "testmuster", "Status": "new"},
+]
+
+
+def test_dnc_company_stays_blocked_with_ambiguous_key_match() -> None:
+    r = _build([_firma(DNC=True)], [_ad("recA1", "Buchhalter (m/w/d) TEST")], _TWO_LEADS_SAME_KEY)
+    assert not r["create"] and not r["update"]
+    assert len(r["skipped"]) == 1
+    assert "dnc" in r["skipped"][0]["reasons"]
+    assert "multiple_existing_leads" not in r["skipped"][0]["reasons"]
+
+
+def test_dnc_company_stays_blocked_with_ambiguous_phone_match() -> None:
+    leads = [
+        {"id": "recL1", "Firmen-Schlüssel": "anderefirma1", "Telefon": "+49300000001"},
+        {"id": "recL2", "Firmen-Schlüssel": "anderefirma2", "Telefon": "+49300000001"},
+    ]
+    r = _build([_firma(DNC=True)], [_ad("recA1", "Buchhalter (m/w/d) TEST")], leads)
+    assert not r["create"] and not r["update"]
+    assert "dnc" in r["skipped"][0]["reasons"]
+
+
+def test_excluded_company_stays_blocked_with_ambiguous_match() -> None:
+    # Jede Sperre zählt, nicht nur DNC: hier ein Ausschluss aus dem Firmennamen.
+    firma = _firma(Name="TEST Zeitarbeit Muster GmbH")
+    r = _build([firma], [_ad("recA1", "Buchhalter (m/w/d) TEST")], _TWO_LEADS_SAME_KEY)
+    assert not r["create"] and not r["update"]
+    assert r["skipped"][0]["reasons"] == ["excluded_personaldienstleister"]
+
+
+def test_training_ad_with_requirement_in_same_title_part_is_a_known_limit() -> None:
+    """#357, Punkt 2: unverändert, bis Denis über die Wortregel entscheidet.
+
+    Beide Titel haben dieselbe Form (Angebotswort am Anfang, Anforderungswort im selben Teil).
+    Der erste ist seit #320 bewusst keine Azubi-Anzeige; der zweite ist die bekannte Grenze.
+    """
+    wanted = "Pflegefachkraft – Ausbildung zur Pflegefachkraft erwünscht"
+    assert call(f"trainingAdKind({js(wanted)})") == ""
+    assert call(f"trainingAdKind({js('Ausbildung zum Koch Erfahrung erwünscht')})") == ""
+    # mit Trenner wird das Angebot erkannt
+    assert (
+        call(f"trainingAdKind({js('Ausbildung zum Koch – Erfahrung erwünscht')})") == "ausbildung"
+    )
+
+
+def test_ambiguous_match_keeps_the_other_review_reasons() -> None:
+    # Graphify an PR #378: der Grund, der schon in die Prüfung führt, bleibt neben dem neuen stehen.
+    firma = _firma(Abgleich="needs_review")
+    r = _build([firma], [_ad("recA1", "Buchhalter (m/w/d) TEST")], _TWO_LEADS_SAME_KEY)
+    assert len(r["create"]) == 1
+    assert r["create"][0]["Eligibility Status"] == "needs_review"
+    reasons = r["create"][0]["Eligibility Gründe"].split("\n")
+    assert reasons[0] == "multiple_existing_leads"
+    assert reasons[1:] == ["company_match_needs_review"]
+    assert r["create"][0]["Rechtsgrundlage"] is None
+
+
+@pytest.mark.parametrize(
+    "name", ["TEST Samtgemeinde Musterheide", "TEST Abwasser-Zweckverband Muster"]
+)
+def test_existing_lead_of_a_public_employer_is_blocked_on_the_next_run(name: str) -> None:
+    # #387: bestehender Lead einer solchen Firma wird beim nächsten Lauf gesperrt, nicht gelöscht.
+    lead = {
+        "id": "recL1",
+        "Firma (Datensatz)": ["recF1"],
+        "Status": "new",
+        "Telefon": "+49300000001",
+        "Anzeigen-Titel": "Buchhalter (m/w/d)",
+    }
+    r = _build([_firma(Name=name)], [_ad("recA1", "Buchhalter (m/w/d)")], [lead])
+    assert not r["create"]
+    upd = r["update"][0]
+    assert upd["id"] == "recL1"
+    assert upd["Eligibility Status"] == "blocked"
+    assert "excluded_oeffentlich" in upd["Eligibility Gründe"]
+
+
+def test_new_public_employer_gets_no_lead() -> None:
+    r = _build(
+        [_firma(Name="TEST Samtgemeinde Musterheide")], [_ad("recA1", "Buchhalter (m/w/d)")], []
+    )
+    assert not r["create"] and not r["update"]
+    assert "excluded_oeffentlich" in r["skipped"][0]["reasons"]

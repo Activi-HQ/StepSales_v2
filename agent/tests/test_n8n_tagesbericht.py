@@ -1013,6 +1013,13 @@ def test_new_read_nodes_load_fixed_fields_without_personal_data(src: str) -> Non
     assert fields["Find paid offers"] == ["Kampagne"]
     assert fields["Find errors"] == ["Zeit", "Stufe", "Erledigt", "Testdaten", "Kurztext"]
     assert fields["Find placeholder packages"] == ["Paket-ID"]
+    assert fields["Find test calls"] == [
+        "Kampagne",
+        "Strategie",
+        "Prompt-Version",
+        "Ergebnis",
+        "Testdaten",
+    ]
 
 
 def test_campaign_names_are_html_safe_for_telegram(src: str) -> None:
@@ -1196,6 +1203,7 @@ def test_new_nodes_cannot_stop_the_report(src: str) -> None:
         "Find actions",
         "Find dialable leads",
         "Find placeholder packages",
+        "Find test calls",
     ):
         block = _node_block(src, name)
         assert "onError: 'continueRegularOutput'" in block, name
@@ -1218,6 +1226,7 @@ def test_new_nodes_cannot_stop_the_report(src: str) -> None:
         "findActions",
         "findDialableLeads",
         "findPlaceholders",
+        "findTestCalls",
         "buildReport",
         "noticePayload",
         "hasNotices",

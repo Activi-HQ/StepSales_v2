@@ -1,6 +1,6 @@
 # Airtable-API-Verbrauch: Zählung am Quelltext, Hochrechnung, Überwachung
 
-- **Stand:** 2026-12-10, Issue #226. Grundlage: `main` bei `c9449b9` mit dem Stand aus #231 (PR #296): „Mail senden“ liest seitdem zusätzlich das Angebot und dessen Aktion, die „Follow-up-Sequenz“ zusätzlich Kampagnen und Aktionen. Seit #223 liest der „Tagesbericht“ je Lauf 11 statt 5 Anfragen (Kampagnen, Leitfäden, Aktionen, wählbare Leads, Angebote der Zahlungen, mit dem Folge-PR dazu das Platzhalter-Paket); „Alert“ ist unverändert. Erste Fassung: `main` bei `b6d3da2`.
+- **Stand:** 2026-12-10, Issue #226. Grundlage: `main` bei `c9449b9` mit dem Stand aus #231 (PR #296): „Mail senden“ liest seitdem zusätzlich das Angebot und dessen Aktion, die „Follow-up-Sequenz“ zusätzlich Kampagnen und Aktionen. Seit #223 liest der „Tagesbericht“ je Lauf 11 statt 5 Anfragen (Kampagnen, Leitfäden, Aktionen, wählbare Leads, Angebote der Zahlungen, mit dem Folge-PR dazu das Platzhalter-Paket); „Alert“ ist unverändert. Seit #224 (2026-12-14) liest der „Tagesbericht“ je Lauf zusätzlich die Testanrufe („Find test calls“, eine Anfrage); die erzeugten Tabellen sind nachgezogen, die Zahlen im Fließtext nicht. Erste Fassung: `main` bei `b6d3da2`.
 - **Was das ist:** eine Zählung am Quelltext (`n8n/workflows/src/*.ts`, `dashboard/src/`) und eine Hochrechnung. **Keine Messung:** Für dieses Dokument wurde nichts in Airtable gelesen und nichts in n8n aufgerufen oder gezählt. Den tatsächlichen Monatswert kann nur Denis in Airtable ablesen (Abschnitt 8).
 - **Was nicht geändert wurde:** kein Workflow, kein Zeitplan, kein Feld. Jeder Vorschlag aus Abschnitt 7 ist ein eigenes Ticket und braucht vor der Übernahme nach n8n ein „bestätige“.
 
@@ -95,7 +95,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Löschfrist Leads | Zeitplan `15 3 * * *` | 1 / 1 | 6 (3 / 3) | 0 | – | 4 (Probelauf) | 6 (ein Lead fällig, eine Anzeige zu leeren) |
 | Mail senden | Sub-Workflow | nach Bedarf | 10 (6 / 4) | 0 | – | 8 (Mail gesendet) | 8 (Mail gesendet) |
 | Nach Zahlung | Zeitplan `*/10 * * * *`, Formular | 144 / 144, sonst nach Bedarf | 14 (9 / 5) | 1 | Mail senden | 6 (Zeitplan, nichts zu tun) | 18 (Zeitplan, eine neue Zahlung) |
-| Tagesbericht | Zeitplan `30 7 * * 1-5` | 1 / 0 | 15 (14 / 1) | 0 | – | 14 (Bericht, kein neuer Hinweis je Kampagne) | 15 (Bericht, ein neuer Hinweis je Kampagne) |
+| Tagesbericht | Zeitplan `30 7 * * 1-5` | 1 / 0 | 16 (15 / 1) | 0 | – | 15 (Bericht, kein neuer Hinweis je Kampagne) | 16 (Bericht, ein neuer Hinweis je Kampagne) |
 | TheirStack-Eingang | Webhook | nach Bedarf | 1 (0 / 1) | 0 | – | 1 (Falsche Signatur (höchstens einmal je Stunde protokolliert)) | 1 (Falsche Signatur (höchstens einmal je Stunde protokolliert)) |
 | TheirStack-Import | Zeitplan `7 * * * *`, Zeitplan `41 6 * * *` | 24 / 24 + 1 / 1 | 11 (4 / 7) | 1 | – | 313 (Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse)) | 313 (Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse)) |
 | Vorschlag umsetzen | Zeitplan `20 8-18 * * 1-5`, manuell | 11 / 0, sonst nach Bedarf | 9 (5 / 4) | 0 | – | 1 (kein offener Vorschlag) | 9 (ein Vorschlag angenommen, eine Regel geändert) |
@@ -159,8 +159,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Nach Zahlung | Zeitplan, nichts zu tun (`quiet`) | 6 | Load config (1) + Find paid payments (1) + Find submissions (1) + Find paid leads (1) + Find payment mails (1) + Find questions (1) |
 | Nach Zahlung | Zeitplan, eine neue Zahlung (`new_customer`) | 18 | Load config (1) + Find paid payments (1) + Find submissions (1) + Find paid leads (1) + Find payment mails (1) + Find questions (1) + Create submissions (1, je n) + Mail senden (8) + Update submissions (1, je n) + Update leads (1, je n) + Write warnings (1, je n) |
 | Nach Zahlung | Formular ausgefüllt, eine Datei (`form`) | 5 | Form: load config (1) + Form: find submission (1) + Form: find questions (1) + Save answers (1) + Upload file (1, HTTP) |
-| Tagesbericht | Bericht, kein neuer Hinweis je Kampagne (`report`) | 14 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find placeholder packages (1) + Find month calls (1, je pm) + Find month runs (1) + Find month payments (1) |
-| Tagesbericht | Bericht, ein neuer Hinweis je Kampagne (`report_notice`) | 15 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find placeholder packages (1) + Find month calls (1, je pm) + Find month runs (1) + Find month payments (1) + Write campaign notices (1, je m) |
+| Tagesbericht | Bericht, kein neuer Hinweis je Kampagne (`report`) | 15 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find placeholder packages (1) + Find test calls (1, je pt) + Find month calls (1, je pm) + Find month runs (1) + Find month payments (1) |
+| Tagesbericht | Bericht, ein neuer Hinweis je Kampagne (`report_notice`) | 16 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find placeholder packages (1) + Find test calls (1, je pt) + Find month calls (1, je pm) + Find month runs (1) + Find month payments (1) + Write campaign notices (1, je m) |
 | TheirStack-Eingang | Falsche Signatur (höchstens einmal je Stunde protokolliert) (`bad_signature`) | 1 | Signatur-Fehler protokollieren (1) |
 | TheirStack-Import | Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse) (`import`) | 313 | Stellenanzeigen lesen (3, je pa) + Firmen lesen (3, je pf) + Quell-Läufe speichern (3, je runs) + Firma aktualisieren (10, je known) + Firma anlegen (80, je new) + Firmen neu lesen (3, je pf_again) + Stellenanzeigen speichern (100, je ads) + Datensatz hochladen (100, HTTP) + Online aus (10, je closed) + Import protokollieren (1) |
 | TheirStack-Import | Tägliche Überwachung (Guthaben, Tage ohne Ereignis) (`monitor`) | 2 | Config lesen (1) + Meldungen schreiben (1, je m) |
@@ -183,27 +183,27 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Nach Zahlung | 0 | 25.920 | 25.920 |
 | Ergebnisabgleich | 0 | 7.920 | 7.920 |
 | Dispatcher im Takt | 0 | 13.200 | 23.452 |
-| Tagesbericht | 308 | 308 | 308 |
+| Tagesbericht | 330 | 330 | 330 |
 | Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 0 | 186 | 186 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 0 | 1.008 | 1.008 |
 | Lead-Quellen (TheirStack), Zeitplan stündlich | 0 | 720 | 720 |
 | Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 10.560 | 10.560 | 10.560 |
-| **Summe je Monat** | **28.148** | **77.102** | **87.354** |
+| **Summe je Monat** | **28.170** | **77.124** | **87.376** |
 | Anteil an 100.000 | 28 % | 77 % | 87 % |
 
 ### Tabelle D: Hochrechnung, alle Workflows aus `main` aktiv
 
 | Leitungen | Tempo (Umlauf je Versuch) | Versuche je Arbeitstag | Aufrufe je Monat | Anteil an der Grenze | Anfragen je Sekunde in der Anrufzeit (Mittel) | neue Datensätze in `Anrufe` je Monat |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | niedrig (300 s) | 93 | 192.165 | 192 % | 0,2 | 2.046 |
-| 1 | mittel (150 s) | 186 | 278.842 | 279 % | 0,3 | 4.092 |
-| 1 | hoch (75 s) | 372 | 485.038 | 485 % | 0,6 | 8.184 |
-| 3 | niedrig (300 s) | 279 | 389.799 | 390 % | 0,4 | 6.138 |
-| 3 | mittel (150 s) | 558 | 711.424 | 711 % | 0,9 | 12.276 |
-| 3 | hoch (75 s) | 1.116 | 1.571.075 | 1571 % | 2,2 | 24.552 |
-| 5 | niedrig (300 s) | 465 | 610.263 | 610 % | 0,7 | 10.230 |
-| 5 | mittel (150 s) | 930 | 1.251.117 | 1251 % | 1,7 | 20.460 |
-| 5 | hoch (75 s) | 1.860 | 3.184.742 | 3185 % | 4,8 | 40.920 |
+| 1 | niedrig (300 s) | 93 | 192.187 | 192 % | 0,2 | 2.046 |
+| 1 | mittel (150 s) | 186 | 278.864 | 279 % | 0,3 | 4.092 |
+| 1 | hoch (75 s) | 372 | 485.060 | 485 % | 0,6 | 8.184 |
+| 3 | niedrig (300 s) | 279 | 389.821 | 390 % | 0,4 | 6.138 |
+| 3 | mittel (150 s) | 558 | 711.446 | 711 % | 0,9 | 12.276 |
+| 3 | hoch (75 s) | 1.116 | 1.571.097 | 1571 % | 2,2 | 24.552 |
+| 5 | niedrig (300 s) | 465 | 610.285 | 610 % | 0,7 | 10.230 |
+| 5 | mittel (150 s) | 930 | 1.251.139 | 1251 % | 1,7 | 20.460 |
+| 5 | hoch (75 s) | 1.860 | 3.184.764 | 3185 % | 4,8 | 40.920 |
 
 ### Tabelle E: Verbraucher bei mittlerem Tempo, je Monat
 
@@ -219,10 +219,10 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Lead-Nachschub (Import) | 8.717 | 26.152 | 43.586 |
 | LiveKit-Ereignisse | 8.184 | 24.552 | 40.920 |
 | Ergebnisabgleich | 7.920 | 7.920 | 7.920 |
-| Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.780 | 19.221 | 31.610 |
+| Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.802 | 19.243 | 31.632 |
 | Inbound (Rückrufe) | 2.046 | 8.102 | 16.777 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 1.008 | 1.008 | 1.008 |
-| **Summe** | **278.842** | **711.424** | **1.251.117** |
+| **Summe** | **278.864** | **711.446** | **1.251.139** |
 
 ### Tabelle F: Vorschläge, Ersparnis bei mittlerem Tempo
 
@@ -235,7 +235,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 36.498 | 60.962 | 85.426 |
 | V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 27.456 | 48.576 | 48.576 |
 | | **V1 bis V4 und V6 zusammen** | **114.983** | **267.849** | **499.768** |
-| | Verbrauch danach | 163.859 (164 %) | 443.575 (444 %) | 751.349 (751 %) |
+| | Verbrauch danach | 163.881 (164 %) | 443.597 (444 %) | 751.371 (751 %) |
 
 ### Tabelle G: Wie viele Wählversuche passen in die Grenze
 

@@ -280,9 +280,9 @@ Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Solange der Dispatche
 | #212 | Claude | Dispatcher: nur laufende Kampagnen | offen | #269. In n8n übernommen am 2026-12-11 (inaktiv). Offen: Veröffentlichen mit dem Agent-Deploy (#281) |
 | #215 | Claude | Zuordnung: ein Lead, eine Kampagne | offen | #270 |
 | #213 | Claude | Aktionen in Angebot, Mail und Rechnung | offen | #271. Offen: Übernahme nach n8n; Zeile in der Vorlage `offer_v1` |
-| #214 | Claude | Inbound: Leitfaden über `lookup_caller` | offen | #273. Offen: Übernahme, Inbound-Szenarien (#224) |
+| #214 | Claude | Inbound: Leitfaden über `lookup_caller` | offen | #273. Offen: Übernahme. Inbound-Szenarien KA06 und KA07 stehen seit #224 in `docs/testing/SCENARIOS.md`; gelaufen ist keines |
 | #211 | Denis | Kampagne 1 befüllen: Leitfäden | offen | – |
-| #224 | Claude | Änderungsregeln und Szenarien für Kampagnen | offen | – |
+| #224 | Claude | Änderungsregeln und Szenarien für Kampagnen | offen | PR zu #224 vom 2026-12-14: Regeln je Status (`docs/kampagnen/STATUS-REGELN.md`), Szenarien KA01 bis KA08, Hinweis „Aktiv ohne Testlauf“ im Tagesbericht (in n8n seit 2026-12-14, `n8n/workflows/README.md`, „Übernahme Tagesbericht“). Offen: Testläufe mit einer Kampagne im Status „Test“, Wortlaut der Leitfäden (Denis, #211) |
 | #225 | Denis | Testläufe Kampagne 1 | offen, blockiert | – |
 | #216 | Claude | Lead-Regeln als Parameter | offen | #275. Offen: Entscheidung zur Frische der Daten (Kommentar vom 2026-12-10) |
 | #217 | Claude | Scraping-Steuerung | offen | Der Teil für Apify wird laut Kommentar vom 2026-12-10 nicht gebaut |

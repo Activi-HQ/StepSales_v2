@@ -48,7 +48,7 @@ docs/adr/            Architecture Decision Records (NNNN-titel.md)
 docs/agent-pack/     Fachliche Aufgabe
 docs/technik/        Technische Doku für Neue: Überblick, Datenmodell, Workflows, Verträge, Agent, Kampagnen, Betrieb; beschreibt den Quelltext (#236)
 docs/handbuch/       Handbuch für Nutzer: Kampagnen, Voice Control, Alerts und Tagesbericht, Leads und DNC, Fehlerfälle; Bildschirmfotos mit fiktiven Daten (#237)
-docs/kampagnen/      Aufnahme einer neuen Kampagne (Checkliste, Vorlage, Schema; #244) und Plan für die Pakete für AI-Agents (#239)
+docs/kampagnen/      Aufnahme einer neuen Kampagne (Checkliste, Vorlage, Schema; #244), Regeln je Status und Weg zu „Aktiv“ (#224) und Plan für die Pakete für AI-Agents (#239)
 docs/lead-intelligence/  Lead-Beschaffung: Entwurf, Datenvertrag, Backlog, TheirStack-Skills (ADR-0015, ADR-0030)
 docs/runbooks/       Betrieb: Kill-Switch, Deploy, Rollback, Incidents, Inbound, Dashboard, Stripe-Test, Kampagnen-Verwaltung, Kampagnen-Betrieb, Backup und Wiederherstellung, n8n-Abgleich, Airtable-API-Verbrauch, Kosten und Budget (Liste: docs/runbooks/README.md)
 docs/testing/        Tester und Coach: Szenarien, Coach-Runbook, Änderungsregeln, Testläufe (ADR-0022)
@@ -118,6 +118,7 @@ Entscheidungen des Owners vom 2026-12-02 ([ADR-0022](docs/adr/0022-tester-coach-
 - **Preis und Rabatt** berechnet ausschließlich n8n. **Höhe und Regeln des Rabatts sind noch nicht entschieden** (Denis, 2026-12-10, 18:04 Uhr): Rabatte kommen als Aktionen aus Airtable (Beispiele von Denis: eine Weihnachtsaktion mit 20 %, eine Frühjahrsaktion mit 10 %) und werden dort angepasst; wie das aus Airtable kommt, wird noch gebaut. Der frühere Satz „Rabatt ≤ `max_rabatt_prozent` des Pakets (Default 10 %), Begründung Pflicht“ war ein Platzhalter. Stand im Quelltext bis dahin: [`docs/contracts/tools-webhook.md`](docs/contracts/tools-webhook.md), Abschnitt „Aktionen“; dort gelten vorläufige Deckel (Paket-Max aus `Pakete.Max Rabatt`, bei den drei Platzhalter-Paketen 0 % bzw. 10 %, leer → `Config.default_max_rabatt_prozent` = 10 %; für Kanal-Angebote `Config.kanal_max_rabatt_prozent` = 10 %, vorläufig; Werte laut [`airtable/schema.md`](airtable/schema.md)), und eine Aktion über dem Deckel wird verworfen. Offene Fragen dazu: #229.
 - **„Bezahlt“** setzt nur der Stripe-Webhook; `mark_payment_received` ist **kein** Agent-Tool ([ADR-0006](docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)).
 - **E-Mail** vor jedem Versand im Gespräch bestätigen lassen.
+- **Rechnungsanschrift** (Firmenname, Straße mit Hausnummer, PLZ, Ort) vor der Rechnung im Gespräch zurücklesen und bestätigen lassen ([ADR-0025](docs/adr/0025-rechnungsanschrift-im-gespraech.md)).
 - **„Kein Interesse“ / „nicht mehr anrufen“** → höflich beenden, Lead auf `dnc`, nie erneut wählen.
 - **Wählen** nur über den Dispatcher mit Kill-Switch `Config.dial_enabled`, Anrufzeiten Mo–Fr (Europe/Berlin), Max-Versuche, fail-closed bei Fehlern.
 
