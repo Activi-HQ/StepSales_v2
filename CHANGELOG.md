@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
+- #334, #212 (2026-12-14, nur Doku, n8n nur gelesen): Abgleich nach `docs/runbooks/n8n-abgleich.md` mit `compare_export.mjs` gegen `main` `450a081`, neun Workflows. „Löschfrist Leads“ (Version `84958b26…`) und „LiveKit-Ereignisse“ (Version `f17c95fd…`): Gruppen 1/1 und 3/3, keine Abweichung bei „Gruppen“. Dispatcher (Version `90b24880…`, inaktiv): „Select calls“ gleich `main`, es fehlt nur der Hormon-Schalter aus #360. Tabelle in `n8n/workflows/README.md`, „Abgleich Gruppen und Credential-Namen“; Zeile „Löschfrist Leads“ der Übersicht auf den Stand nach PR #379 gebracht.
 - #387 (2026-12-14, nur Quelltext): `lead-core` `2026-12-14.3`, Eligibility `2026-12-14.1`: Firmennamen mit „Samtgemeinde“ oder „Zweckverband“ gelten als öffentlich und werden ausgeschlossen (Entscheidung Denis nach der Stichprobe aus #320). Workflow-Quellen neu erzeugt. In n8n nicht übernommen.
 
 ### Added
