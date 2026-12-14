@@ -292,6 +292,11 @@ test('Wählbetrieb: Kill-Switch, Anrufzeit, Sperrtag und fehlende Config', () =>
   assert.equal(state(CONFIG, new Date('2026-12-01T15:45:00.000Z')), 'ready'); // 16:45, letzter Start
   assert.equal(state(CONFIG, new Date('2026-12-01T15:46:00.000Z')), 'outside_window'); // 16:46
   assert.equal(state({ ...CONFIG, livekit_api_key: '' }), 'config_error');
+  // #232 (N3): dieselbe Prüfung der LiveKit-Adresse wie im Dispatcher.
+  const mode = (config: Record<string, string>) => buildSummary(raw({ config }), NOW, 'all').mode;
+  assert.equal(mode({ ...CONFIG, livekit_http_url: 'https://example.com' }).reasonCode, 'livekit_url');
+  assert.equal(mode({ ...CONFIG, livekit_http_url: 'https://x.livekit.cloud.example.com' }).state, 'config_error');
+  assert.equal(mode({ ...CONFIG, livekit_http_url: 'https://anderes-projekt.livekit.cloud/' }).state, 'ready');
   const code = (config: Record<string, string>, now = NOW) => buildSummary(raw({ config }), now, 'all').mode.reasonCode;
   assert.deepEqual(
     [code(CONFIG), code({ ...CONFIG, dial_enabled: 'false' }), code({ ...CONFIG, sperrtage: '2026-12-01' }), code(CONFIG, new Date('2026-12-05T09:00:00.000Z')), code(CONFIG, new Date('2026-12-01T16:30:00.000Z'))],

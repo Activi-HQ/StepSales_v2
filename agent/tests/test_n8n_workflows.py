@@ -254,6 +254,21 @@ def test_gate_kill_switch_and_missing_livekit_key(dispatcher_src: str) -> None:
     opened = first_json(gate())
     assert opened["test_only"] is True
     assert opened["livekit_http_url"] == "https://stepsalesv2-walghbs5.livekit.cloud"
+    # #232 (N3): Token und Lead-Daten gehen nur an eine LiveKit-Cloud-Adresse, sonst wählt niemand.
+    other = first_json(gate(livekit_http_url="https://anderes-projekt.livekit.cloud/"))
+    assert other["livekit_http_url"] == "https://anderes-projekt.livekit.cloud"
+    for bad in (
+        "https://example.com",
+        "http://stepsalesv2-walghbs5.livekit.cloud",
+        "https://stepsalesv2-walghbs5.livekit.cloud.example.com",
+        "https://example.com/stepsalesv2.livekit.cloud",
+        "https://user@example.com#.livekit.cloud",
+        "https://stepsalesv2-walghbs5.livekit.cloud:8443",
+        "https://stepsalesv2-walghbs5.livekit.cloud/pfad",
+        "https://livekit.cloud",
+    ):
+        with pytest.raises(RuntimeError, match="livekit_http_url"):
+            gate(livekit_http_url=bad)
 
 
 def test_select_calls_respects_retry_slot_and_recent_same_phone(dispatcher_src: str) -> None:
