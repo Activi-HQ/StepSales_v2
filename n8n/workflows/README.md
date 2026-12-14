@@ -544,7 +544,7 @@ Nur gelesen: in n8n wurde nichts geändert, nichts veröffentlicht und nichts au
 | Vorschlag umsetzen `jfw9JJvg2hwUOhOq` | inaktiv (angelegt 2026-12-10, 20:28, nach den übrigen Zeilen dieser Tabelle) | `57b1ae1b-0b8b-47cf-bad4-f977c9b7dc83` (2026-12-10, 20:28) | `334c7f8` (2026-12-10, 18:17) | **gleich** (Code 5 von 5, 17 Nodes, 18 Verbindungen, 1 Notiz). Der Commit danach ändert nur einen Kommentar im Kopf der Quelldatei; der Vergleich mit diesem Stand ergibt ebenfalls „gleich“. Definition von derselben Sitzung übertragen, die den Workflow angelegt hat; siehe Abschnitt „Vorschlag umsetzen: Quelltext und Stand in n8n“. **Seit dem Vermerk vor dem Schreiben (#205, Quelltext nach `334c7f8`) ist der Quelltext weiter als n8n:** drei Nodes und vier Verbindungen nur im Quelltext, eine Verbindung nur in n8n, „Plan changes“, die Feldliste von „Find open proposals“ und die Notiz an „Verify rules unchanged“ weichen ab (11 Abweichungen, erwartet bis zur Übernahme) | 2026-12-10, 20:30; mit dem neuen Quelltext 21:49 |
 | Alert `0ClyhKXnoYzqQi3D` | **aktiv**, aktive Version = gespeicherte Version | `62d8a9a7-5e9e-498c-a63d-974876d5927b` (2026-12-03, 15:37) | `6a04bf3` (2026-12-02, 15:44) | **gleich** (Code 3 von 3, 15 Nodes, 16 Verbindungen) | 2026-12-10, 15:53 |
 | Tagesbericht `V3McugqZJLzPvk3I` | **aktiv**, aktive Version = gespeicherte Version | `b53777f2-59fc-4ec4-9387-c7313c507c8e` (2026-12-03, 15:37) | `266ec7b` (2026-12-03, 10:48) | **gleich** (Code 2 von 2, 11 Nodes, 10 Verbindungen) | 2026-12-10, 15:53 |
-| Dispatcher, Inbound, Agent-Tools, Leads aus Firmen, Lead-Quellen (Apify) | – | – | – | hier nicht verglichen: der Quelltext ist weiter als n8n, siehe #281 | – |
+| Dispatcher, Inbound, Agent-Tools, Leads aus Firmen, Lead-Quellen (Apify) | – | – | – | hier nicht verglichen: der Quelltext ist weiter als n8n, siehe #281. „Leads aus Firmen“ ist seit dem 2026-12-14 verglichen: Abschnitt „Stand in n8n: Leads aus Firmen auf `main` `9962d09`“ | – |
 
 „Gleich“ heißt: jeder Code-Node Zeichen für Zeichen gleich; gleiche Nodes mit gleichem Typ, gleicher Version, gleichen Parametern, gleichem Credential-Namen und gleichen Eigenschaften (`onError`, `executeOnce`, `alwaysOutputData`, `notes`); gleiche Verbindungen; gleicher Text und gleiche Farbe der Notiz; gleiche Gruppen. „Commit des Quelltexts“ ist der letzte Commit, der die Datei geändert hat. „Fehler-Stopp“ und „Anzeigentext nachtragen (einmalig)“ waren nicht Teil dieses Abgleichs (Befund in #283).
 
@@ -1158,6 +1158,31 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Schritte bis zum Betrieb, jeder mit eigenem „bestätige“:** Credential „StepSales Scraping Secret“ in n8n anlegen; fünf Config-Zeilen mit Werten (Denis); Kostendeckel je Regel setzen; Workflow in n8n übernehmen und Credentials prüfen; Webhook mit und ohne Secret aufrufen (ohne → 403); Aktivieren.
 
+## Stand in n8n: Leads aus Firmen auf `main` `9962d09` (2026-12-14, #357)
+
+Freigabe von Adel im Chat („bestätige“, danach „Da, prenesi“ auf die Frage nach dem ganzen Stand von `main`). Nur „Leads aus Firmen“ (`sxsIozeOtAoN4TBk`). Nicht aktiviert, nicht veröffentlicht, nicht ausgeführt; nichts in Airtable geschrieben.
+
+| | Vorher | Nachher |
+| --- | --- | --- |
+| Version in n8n | `9dc56226-d307-4d98-a5b2-fd82276b51f7` (2026-12-10, 21:15 Uhr, #299) | `572643d8-d071-4560-b3f3-8254a5ab632a` (2026-12-14, 12:35 Uhr MEZ), inaktiv, 14 Nodes |
+| „Leads berechnen“ | `lead-core` `2026-12-10.9`, 59.451 Zeichen | `lead-core` `2026-12-14.2`, Eligibility `2026-12-11.1`, 81.362 Zeichen, SHA-256 `9888f629a4d0…` |
+| „Leads lesen“, Felder | 11 | 16: dazu `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung`, `Prüfung am`, `Prüfung Gründe` (#288) |
+| „Lead-Regeln lesen“, Felder | 10 | 11: dazu `Anrufbar Tage nach Abruf` (#215) |
+
+Damit laufen in diesem Workflow jetzt auch: Entscheidung der Prüfung (#288), E-Mail aus dem Anzeigentext (#306), Anzeigen für Ausbildung, Praktikum und Studierende (#320), Frist nach dem Abruf je Lead-Regel (#215) und die Sperre bei mehreren passenden Leads (#357).
+
+**Wie übernommen:** `update_workflow` (n8n-MCP) mit drei Operationen `updateNodeParameters` in einem Aufruf. Vorher in Airtable nur gelesen: Die sechs neuen Felder bestehen (IDs wie in `airtable/schema.json`).
+
+**Abgleich danach** (`compare_export.mjs`, `docs/runbooks/n8n-abgleich.md`): Code 3 von 3 gleich, 13 Nodes, 12 Verbindungen, 1 Notiz. Einzige Abweichung: die Gruppe „Lesen“, die nur in n8n besteht (nicht angefasst, wie am 2026-12-10).
+
+**Nicht geprüft:** Ob der Code in n8n vor der Übernahme Zeichen für Zeichen dem Commit `6291dbd` entsprach; geprüft ist, dass die Version seit der Übernahme vom 2026-12-10 dieselbe war. Kein Probelauf.
+
+**Folgen beim nächsten Lauf** (von Hand, braucht ein eigenes „bestätige“): Firmen mit nur Anzeigen für Ausbildung und Ähnliches bekommen keinen Lead; eine gesperrte Firma mit mehreren passenden Leads bekommt keinen Prüf-Lead; bestehende Leads können `Eligibility Status` und `Regel-Version` wechseln (Abschnitte zu #215, #279, #288, #320 und #357).
+
+**Offen:** „Lead-Quellen (Apify)“, „Lead-Quellen (TheirStack)“ und „Anzeigentext nachtragen“ betten `lead-core` ein und laufen in n8n weiter mit ihrem älteren Stand (#281). `buildLeadRows` läuft nur in „Leads aus Firmen“.
+
+**Rückfall:** in n8n die Version `9dc56226-d307-4d98-a5b2-fd82276b51f7` wiederherstellen, solange n8n sie aufbewahrt; sonst Quelltext von `main` `6291dbd` übernehmen.
+
 ## Stand in n8n: Lead-Workflows auf `main` `6291dbd` (2026-12-10, #299)
 
 Freigabe von Adel im Chat („bestätige 1–3“). In n8n nur den Code der Code-Nodes ersetzt und bei Apify ein Feld in „Firmen lesen“ ergänzt. Kein Workflow aktiviert oder ausgeführt, keine Credits verbraucht, nichts in Airtable geschrieben. Vor jeder Änderung geprüft, dass in n8n nichts von Hand geändert war: Der Code in n8n war gleich dem Code eines früheren Commits.
@@ -1467,6 +1492,8 @@ Annahme, nicht entschieden: `needs_review` statt Ausschluss. Bekannte Grenze: `c
 
 ## Quelltext weiter als n8n: Anzeigen für Ausbildung, Praktikum und Studierende (2026-12-10, #320)
 
+**Nachtrag 2026-12-14, 12:35 Uhr:** in „Leads aus Firmen“ nach n8n übernommen (Abschnitt „Stand in n8n: Leads aus Firmen auf `main` `9962d09`“). Für die anderen Workflows gilt der Text unten weiter.
+
 **Nur Quelltext. In n8n, Airtable, TheirStack und Apify ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.14` (`.9` ist #299; zuerst als `.10` geschrieben, beim Merge mit #288 und #306 auf `.14` gehoben), die Eligibility-Regeln auf `2026-12-10.4`. Die Übernahme braucht ein eigenes „bestätige“ (#281).
 
 Entscheidungen von Denis vom 2026-12-10: Anzeigen für Ausbildung und Praktikum werden als Leads ausgeschlossen (20:17 Uhr); ebenso duales Studium, Werkstudent, Trainee und Abschlussarbeit (20:46 Uhr). Nicht aufgenommen werden Lehrstelle, Lehrling, Umschulung, FSJ, BFD und Volontariat (20:46 Uhr) sowie Studienarbeit und Praxissemester (20:56 Uhr). „… möglich“ direkt nach dem Wort gilt als Zusatzangabe und schließt nicht aus; „Dualstudium“ und „Diplomarbeit“ sind aufgenommen (20:56 Uhr). Denis hat der Wortliste am 2026-12-10 um 21:27 Uhr zugestimmt; die dritte Fassung (Lücken aus der Prüfung und fünf Muster aus dem Bestand, siehe unten) wird ihm vor dem Merge gezeigt.
@@ -1515,6 +1542,8 @@ Nicht gemessen: wie viele Anzeigen und Firmen im Bestand das trifft. Der einzige
 
 ## Quelltext weiter als n8n: Sperre bleibt bei mehreren passenden Leads (2026-12-14, #357)
 
+**Nachtrag 2026-12-14, 12:35 Uhr:** in „Leads aus Firmen“ nach n8n übernommen (Abschnitt „Stand in n8n: Leads aus Firmen auf `main` `9962d09`“). Für die anderen Workflows gilt der Text unten weiter.
+
 **Nur Quelltext. In n8n und Airtable ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-14.2`, die Eligibility-Regeln unverändert auf `2026-12-11.1`. Die Übernahme nach n8n braucht ein eigenes „bestätige“.
 
 Fehler (Graphify an PR #323, schon vor #320 auf `main`): Passte eine Firma ohne eigenen Lead über `Firmen-Schlüssel` oder Telefon zu zwei oder mehr vorhandenen Leads, setzte `buildLeadRows` das Ergebnis auf `needs_review` mit dem einzigen Grund `multiple_existing_leads`. Das überschrieb auch eine Sperre aus `evaluateEligibility` (`dnc` an der Firma, Ausschluss, zu viele Anzeigen, zu alte Daten, kein Telefon …). Übersprungen wird nur `blocked`, also entstand ein neuer Lead in der Prüfung, und der Sperrgrund stand nirgends mehr.
@@ -1532,6 +1561,8 @@ Punkt 2 aus #357 (Anforderung im selben Titelteil) ist nicht geändert; der Stan
 Rückfall: Quelltext von `main` vor #357 nach n8n übernehmen.
 
 ## Quelltext weiter als n8n: Entscheidung der Prüfung (2026-12-10, #288)
+
+**Nachtrag 2026-12-14, 12:35 Uhr:** in „Leads aus Firmen“ nach n8n übernommen (Abschnitt „Stand in n8n: Leads aus Firmen auf `main` `9962d09`“). Für die anderen Workflows gilt der Text unten weiter.
 
 **Nur Quelltext. In n8n ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.12`, die Eligibility-Regeln auf `2026-12-10.4`. In Airtable sind fünf Felder an `Leads` angelegt (`airtable/schema.md`, Abschnitt „Leads in der Prüfung“). Die Übernahme nach n8n braucht ein eigenes „bestätige“.
 
