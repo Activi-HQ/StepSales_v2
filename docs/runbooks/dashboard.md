@@ -4,7 +4,7 @@
 - **Adresse:** `https://vc.activi.io` (Entscheidung des Owners im Chat, 2026-12-01, 22:38 CET).
 - **Freigabe:** Deploy nur nach „bestätige“ des Owners oder von Adel (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
 - **Code und Hintergründe:** [`dashboard/README.md`](../../dashboard/README.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
-- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: 2026-12-10 von `main` `9a4c3a7`, Version `5f24a680-abe9-4344-be87-86327535f91c`, ohne `AIRTABLE_WRITE_TOKEN` (Kommentar in #221). Die Seiten (#222) sind danach gemergt und nicht deployt. Der Stand in Cloudflare selbst ist hier nicht gelesen (2026-12-10, #315).
+- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: **2026-12-14, 16:03 Uhr (Europe/Sarajevo), von `main` `28e22bf`, Version `96a0e429-1549-4e4f-b7b1-9a4412725451`** (Freigabe Denis, Chat, 14:33 Uhr; enthält alles seit dem Deploy vom 2026-12-10: #222, #233, #284, #360, #232, #364). Rücknahme-Version: `5f24a680-abe9-4344-be87-86327535f91c` (Deploy vom 2026-12-10, `main` `9a4c3a7`). `AIRTABLE_WRITE_TOKEN` ist weiter nicht gesetzt (Secrets in Cloudflare gelesen, 2026-12-14, 21:00 Uhr). Nach `28e22bf` auf `main`, **nicht deployt:** PR #401 (#221, Rückmeldung und Sperre der Schalter) und PR #402 (#288, Link ins Airtable-Interface). Einzelheiten unter „Deploy-Verlauf“.
 
 ## Auslöser
 
@@ -127,7 +127,7 @@ Reihenfolge bei einer neuen Sprachangabe: erst die Version deployen, die das For
 
 ## Seiten je Bereich (Issue #222)
 
-Stand 2026-12-10: im Repo, noch nicht deployt. Deploy wie unter „Neue Version“, erst nach „bestätige“ des Owners oder von Adel.
+Stand 2026-12-14: deployt mit Version `96a0e429` (siehe „Deploy-Verlauf“). Die Kontrolle unten nach der Anmeldung steht noch aus.
 
 Seit #222 hat das Dashboard fünf Seiten: Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 dazu die sechste, „Berufsgruppen“ (eigener Abschnitt unten) ([`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Seiten“). Alle lesen nur. Es braucht **kein neues Secret**: Der vorhandene Lese-Token (`data.records:read` auf die Base „StepSales“) reicht auch für `Kampagnen`, `Aktionen`, `Lead-Regeln` und `Quell-Läufe`.
 
@@ -146,7 +146,7 @@ Kontrolle nach dem Deploy, zusätzlich zu „Kontrolle danach“:
 
 ### Seite „Berufsgruppen“ (Issue #284)
 
-Stand 2026-12-10: im Repo, noch nicht deployt. Sechste Seite, Adresse endet auf `#jobgroups`, Daten von `/api/jobgroups`. Sie liest `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge` und `Lead-Regeln` (drei Anfragen, nur wenn die Seite offen ist) mit dem vorhandenen Lese-Token; kein neues Secret. Sie schreibt nichts und hat keinen Knopf: Angenommen und abgelehnt wird in Airtable, der Begriff führt zur Zeile.
+Stand 2026-12-14: deployt mit Version `96a0e429` (siehe „Deploy-Verlauf“); Kontrolle nach der Anmeldung steht noch aus. Sechste Seite, Adresse endet auf `#jobgroups`, Daten von `/api/jobgroups`. Sie liest `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge` und `Lead-Regeln` (drei Anfragen, nur wenn die Seite offen ist) mit dem vorhandenen Lese-Token; kein neues Secret. Sie schreibt nichts und hat keinen Knopf: Angenommen und abgelehnt wird in Airtable, der Begriff führt zur Zeile.
 
 Kontrolle nach dem Deploy:
 
@@ -218,7 +218,7 @@ Ein Secret wirkt sofort, ohne neuen Deploy. Agent-Deploy-Status (Running/Down) g
 
 Karte „Steuerung“ oben im Dashboard. Fünf Schalter (der fünfte, Hormon-Modul, seit #360):
 
-Stand 2026-12-14: Der Schalter Hormon-Modul ist im Quelltext, noch nicht deployt (Issue #367). Das Dashboard auf Cloudflare stammt vom 2026-12-10 und zeigt nur vier Schalter.
+Stand 2026-12-14, 16:03 Uhr: deployt mit Version `96a0e429`, fünf Schalter inklusive Hormon-Modul (#360, #367) und Reihenfolge aus #364. Ohne `AIRTABLE_WRITE_TOKEN` antwortet `/api/control` weiter mit 503 (`not_configured`); die Karte zeigt nur an.
 
 | Schalter | Schreibt | Grenzen |
 | --- | --- | --- |
@@ -269,6 +269,22 @@ Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api
 | „Seite nicht geladen. Der Server antwortet mit einem Fehler (…)“ | Der Worker hat geantwortet, aber weder die Seite noch eine Airtable-Meldung geliefert. In der Klammer stehen der Status und, falls vorhanden, der Fehlercode (zum Beispiel `404, not_found`: Oberfläche und Worker sind kurz nach einem Deploy nicht auf demselben Stand; `500`: Fehler im Worker) | Seite neu laden. Bleibt es dabei: Workers-Logs ansehen (Eintrag `unhandled`), im Issue melden |
 | „Seite nicht vollständig dargestellt“ | Die Daten kamen an, das Zeichnen im Browser ist gescheitert. Kein Netzfehler | Konsole des Browsers öffnen, den Eintrag `renderPage` mit Seite und Fehler ins Issue kopieren (ohne Firmennamen) |
 | Navigation fehlt, nur die Übersicht ist da | `pages.js` wurde nicht geladen oder passt nicht zur `index.html` (in der Konsole steht `initPages`). Die Übersicht mit der Karte „Steuerung“ läuft trotzdem | Seite neu laden; bleibt es dabei, Deploy prüfen |
+
+## Deploy-Verlauf
+
+| Datum (Europe/Sarajevo) | `main` | Version | Weg | Inhalt | Freigabe |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-10, 17:23 | `9a4c3a7` | `5f24a680-abe9-4344-be87-86327535f91c` | `wrangler deploy` (Adel) | Steuerung mit vier Schaltern (#221) | Kommentar in #221 |
+| 2026-12-14, 16:03 | `28e22bf` | `96a0e429-1549-4e4f-b7b1-9a4412725451` | Cloudflare-API über den Konnektor (Claude), siehe unten | #222 Seiten, #233 Kosten und Budget, #284 Berufsgruppen, #360 Hormon-Modul, #232 Sicherheitskorrekturen, #364 erst protokollieren, dann ändern | Denis, Chat, 14:33 Uhr („bestätige“) |
+
+Deploy vom 2026-12-14, Ablauf und Prüfung:
+
+- Vorher in `dashboard/` auf `28e22bf`: `npm ci --ignore-scripts && npm run check` grün (190 von 190 Tests). `dashboard/` ist bis `main` `bf3f475` unverändert (`git diff --stat 28e22bf bf3f475 -- dashboard/` leer).
+- Ohne Cloudflare-Token in der Sitzung lief der Deploy nicht über `wrangler deploy`, sondern über die Cloudflare-API (Konnektor), mit denselben Daten: Bundle aus `npx wrangler deploy --dry-run --outdir` (`index.js`, SHA-256 `e4feda8b…0a80ea`), Assets aus `public/` mit dem Manifest-Hash von Wrangler (5 von 6 Dateien neu, `boot.js` unverändert), jede Datei vor dem Hochladen per SHA-256 gegen den Stand im Repo geprüft. Metadaten wie `wrangler.jsonc`: `compatibility_date` 2026-11-20, `nodejs_compat`, sieben Variablen, `ASSETS` mit `run_worker_first`, Observability wie vorher, Secrets behalten (`keep_bindings: secret_text`).
+- Danach in Cloudflare gelesen: Deployment `e5174fec-7770-4dbc-9329-52761f1289be`, Version `96a0e429…` zu 100 %; Bindings gleich wie bei `5f24a680` (9 Secrets, 7 Variablen, `ASSETS`); eigene Domain `vc.activi.io` unverändert.
+- Ohne Anmeldung (16:06 Uhr): `/`, `/app.js`, `/api/summary`, `/api/control` (GET und POST) leiten zur Access-Anmeldung um, keine Daten.
+- **Nicht geprüft:** die Seiten nach der Anmeldung (Chrome-Erweiterung und eingebauter Browser waren nicht erreichbar; Anmeldung nur per Einmal-Code an Denis oder Adel). Kontrolle wie unter „Kontrolle danach“ und „Seiten je Bereich“ steht aus.
+- Rücknahme: `npx wrangler rollback 5f24a680-abe9-4344-be87-86327535f91c` oder im Cloudflare-Dashboard unter Deployments.
 
 ## Rollback
 

@@ -247,7 +247,11 @@ Offen (Denis):
 4. **Hinweise für Kampagnen im Status `Test`:** nicht gebaut; der Bericht zeigt sie mit Zustand und Zahlen, ohne Hinweise.
 5. **Später Hinweis:** höchstens einen Werktag nach dem Ereignis. Öfter prüfen ginge mit einem eigenen Zeitplan, zum Beispiel stündlich in der Anrufzeit: mindestens 5 Anfragen × 9 Läufe × 22 Tage = 990 im Monat, dazu je Lauf `Config` und Fehler-Log.
 
-Nicht gebaut, weil die Grundlage fehlt: Hinweise „Scraping-Limit erreicht“ und „Kostendeckel erreicht“ (#217, #233).
+Hinweise „Scraping-Limit erreicht“ und „Kostendeckel erreicht“ (Umfang von #223): Beim Bau dieses Abschnitts fehlte die Grundlage (#217, #233). Stand 2026-12-14, gelesen im Quelltext von `main`:
+
+- **Kostendeckel im Scraping (#217, nur Quelltext, in n8n nicht übernommen):** Stoppt „Lead-Quellen (TheirStack)“ eine Regel bei Webhook oder Zeitplan, zum Beispiel mit `monatsdeckel_erreicht`, schreibt „Planung melden“ eine Zeile mit Stufe `error` ins `Fehler-Log`, und „Alert“ meldet sie (Abschnitt „Start, Zeitplan und Kostendeckel“). Beim Hand-Start steht der Grund nur in der Übersicht des Laufs.
+- **Monatsbudget je Anbieter (#233, in n8n seit dem 2026-12-14):** Der Tagesbericht nennt ab 60 %, 85 % und 100 % des Budgets eine Zeile (Abschnitt „Kosten und Budget (#233)“). Ohne `budget_*` in `Config` gibt es keine Zeile; die Schlüssel sind nicht angelegt. Dieser Hinweis steht nur im Bericht: kein Eintrag im `Fehler-Log`, keine eigene Nachricht über „Alert“.
+- **Weiter nicht gebaut:** ein eigener Hinweis je Kampagne im Tagesbericht für diese zwei Fälle (mit Schlüssel im `Fehler-Log` wie die übrigen Hinweise je Kampagne) und ein Hinweis, wenn ein Lauf an `Limit Anzeigen je Lauf` endet.
 
 Nicht geprüft: `validate_workflow` in n8n; echte Antworten von Airtable. Annahmen: Verknüpfte Felder kommen als Liste von Datensatz-IDs und leere Felder fehlen im Datensatz (so rechnen die Nodes aus #212 bis #215 und #231). Ein Airtable-Node mit `onError: continueRegularOutput` gibt bei einem Fehler einen Eintrag ohne `id` aus, üblich mit dem Feld `error` (so prüfen es `alert.ts`, „Mark sent payload“, und `lead-quellen-theirstack.ts`). Der Bericht wertet jeden Eintrag ohne `id`, der nicht leer ist, als Lesefehler; am Quelltext des n8n-Nodes ist die Form nicht nachgelesen.
 
@@ -280,7 +284,7 @@ Rückfall: Quelltext von `main` vor #214 nach n8n übernehmen; der Agent kommt o
 
 ## Quelltext weiter als n8n: Schalter des Hormon-Moduls (#360, 2026-12-13)
 
-Noch **nicht** in n8n übernommen; `Config.hormones_enabled` ist in Airtable nicht angelegt. Übernahme und Anlegen nur nach „bestätige“ von Denis oder Adel.
+Noch **nicht** in n8n übernommen. `Config.hormones_enabled` ist seit 2026-12-14 in Airtable angelegt, Wert `true` (gelesen 2026-12-14, 21:00 Uhr); ohne Übernahme der Workflows wirkt er nicht. Übernahme und Anlegen nur nach „bestätige“ von Denis oder Adel.
 
 Offene Schritte bis zum Betrieb (Agent, n8n, Airtable, Dashboard, Einschalten, Doku) mit Ist-Stand je System: #367 (geprüft 2026-12-14).
 
@@ -1245,6 +1249,33 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 1. Zählung vorher und nachher je Topf, Ergebnis ins Ticket #325 (ohne Firmennamen). Kostet je Zählung mit Treffern 1 Credit.
 2. „Lead-Quellen (TheirStack)“ in n8n übernehmen (`sfjTkghxLsk9h4iP`), Vergleich nach `docs/runbooks/n8n-abgleich.md`.
 3. Gespeicherte Suche bei TheirStack anpassen, falls der Webhook-Weg in Betrieb geht.
+## Stand in n8n: Leads aus Firmen auf `main` `71d3798` (2026-12-14, #387)
+
+Entscheidung von Denis im Chat: 14:34 Uhr „bestätige“ für die Übernahme, 15:47 Uhr Variante A (übernehmen gestützt auf die lokale Prüfung, weil die Pflichtprüfungen in GitHub nicht liefen, siehe #387). Nur „Leads aus Firmen“ (`sxsIozeOtAoN4TBk`). Nicht aktiviert, nicht veröffentlicht, nicht ausgeführt; nichts in Airtable geschrieben. Vorher in #387 angekündigt.
+
+| | Vorher | Nachher |
+| --- | --- | --- |
+| Version in n8n | `572643d8-d071-4560-b3f3-8254a5ab632a` (2026-12-14, 12:35 Uhr, #357) | `b89265ce-a4a0-49e1-9d47-3d450b455d1c` (2026-12-14, 15:52 Uhr), inaktiv, 14 Nodes |
+| „Leads berechnen“ | `lead-core` `2026-12-14.2`, Eligibility `2026-12-11.1`, 81.362 Zeichen, SHA-256 `9888f629a4d0…` | `lead-core` `2026-12-14.3`, Eligibility `2026-12-14.1`, 81.399 Zeichen, SHA-256 `092f06fbb601…` |
+
+Sonst nichts geändert: Gegenüber `9962d09` ändert der Quelltext nur diesen Code-Node (Regel `oeffentlich` und zwei Versionsnummern; Quelldatei zuletzt geändert in `0ae0613`, PR #388).
+
+**Wie übernommen:** `update_workflow` (n8n-MCP) mit einer Operation `setNodeParameter` (`/jsCode` von „Leads berechnen“).
+
+**Abgleich vorher** (`compare_export.mjs`): gegen `9962d09` Code 3 von 3 gleich; einzige Abweichung die Gruppe „Lesen“, die nur in n8n besteht. Seit der Übernahme vom Vormittag hat niemand den Workflow geändert (eine Version in der Historie).
+
+**Abgleich danach** (`compare_export.mjs`, `docs/runbooks/n8n-abgleich.md`, 15:52 Uhr, gegen `main` `71d3798`): Code 3 von 3 gleich, 13 Nodes, 12 Verbindungen, 1 Notiz. Einzige Abweichung: die Gruppe „Lesen“ (nicht angefasst). Skript-Ende `1` nur wegen dieser Gruppe. Einstellungen unverändert (`executionOrder` `v1`), `activeVersionId` leer. Keine Ausführung seit 12:00 Uhr (`search_workflow_executions`).
+
+**Pflichtprüfungen:** In GitHub liefen sie für #388 und `main` nicht (Abrechnung des Kontos, siehe #387). Ersatzweise lokal auf `main` `450a081` (enthält #388): `uv run pytest` 2514 passed, `ruff check`, `ruff format --check` und `ruff check --select S` grün. gitleaks und pip-audit/npm audit liefen nicht.
+
+**Betroffene bestehende Leads:** in Airtable `Leads` nur gelesen (2026-12-14, ca. 15:25 Uhr): 3 Leads, deren Feld `Firma` „Samtgemeinde“ oder „Zweckverband“ enthält, alle `Status` new, 2 `eligible`, 1 `needs_review`. Der Abschnitt zu #387 unten nennt für 13:24 Uhr zwei; woher der Unterschied kommt (anderes Feld oder anderer Bestand gezählt), ist nicht geklärt. `lead-core` wertet den Namen im Datensatz `Firmen` aus, nicht das Feld am Lead.
+
+**Folgen beim nächsten Lauf** (braucht ein eigenes „bestätige“): Firmen mit „Samtgemeinde“ oder „Zweckverband“ im Namen bekommen keinen neuen Lead; bestehende Leads solcher Firmen wechseln auf `blocked` (`excluded_oeffentlich`); alle bewerteten Leads bekommen `Regel-Version` `eligibility 2026-12-14.1 / lead-core 2026-12-14.3`.
+
+**Offen:** „Lead-Quellen (Apify)“, „Lead-Quellen (TheirStack)“ und weitere Workflows betten `lead-core` ein und laufen in n8n weiter mit ihrem älteren Stand (#281).
+
+**Rückfall:** in n8n die Version `572643d8-d071-4560-b3f3-8254a5ab632a` wiederherstellen (am 2026-12-14, 15:53 Uhr in `get_workflow_history` vorhanden); sonst Quelltext von `main` `9962d09` übernehmen. Braucht ein „bestätige“.
+
 ## Stand in n8n: Leads aus Firmen auf `main` `9962d09` (2026-12-14, #357)
 
 Freigabe von Adel im Chat („bestätige“, danach „Da, prenesi“ auf die Frage nach dem ganzen Stand von `main`). Nur „Leads aus Firmen“ (`sxsIozeOtAoN4TBk`). Nicht aktiviert, nicht veröffentlicht, nicht ausgeführt; nichts in Airtable geschrieben.
@@ -1628,6 +1659,8 @@ Folgen nach der Übernahme in „Leads aus Firmen“:
 Nicht gemessen: wie viele Anzeigen und Firmen im Bestand das trifft. Der einzige Anhaltspunkt im Repo: Im Grundbestand vom 2026-12-10 hat TheirStack 41 von 260 Anzeigen in `employment_statuses` als Ausbildung markiert (Abschnitt „Grundbestand geladen“); dieses Feld liest die neue Regel nicht.
 
 ## Quelltext weiter als n8n: Samtgemeinde und Zweckverband sind öffentlich (2026-12-14, #387)
+
+**Nachtrag 2026-12-14, 15:52 Uhr:** in „Leads aus Firmen“ nach n8n übernommen (Abschnitt „Stand in n8n: Leads aus Firmen auf `main` `71d3798`“). Für die anderen Workflows gilt der Text unten weiter.
 
 **Nur Quelltext. In n8n und Airtable ist nichts geändert.** `lead-core` `2026-12-14.3`, Eligibility-Regeln `2026-12-14.1`. Die Übernahme nach n8n braucht ein eigenes „bestätige“.
 
