@@ -121,6 +121,33 @@ def test_duplicate_protection_is_global() -> None:
     assert not r["create"] and r["update"][0]["id"] == "recL9" and "Kampagne" not in r["update"][0]
 
 
+def test_duplicate_protection_by_company_key_is_global() -> None:
+    """Dubletten-Schutz über den Firmen-Schlüssel: Der Lead einer anderen Kampagne wird gefunden,
+    auch ohne Verknüpfung zur Firma und mit anderer Telefonnummer."""
+    lead = {
+        "id": "recL9",
+        "Firmen-Schlüssel": "testmuster",
+        "Telefon": "+49300000099",
+        "Kampagne": ["recKB"],
+    }
+    r = build([firma("recF2")], [ad(fid="recF2")], [lead], [camp("recKA")], [rule("recKA")])
+    assert not r["create"] and r["update"][0]["id"] == "recL9" and "Kampagne" not in r["update"][0]
+
+
+def test_company_dnc_blocks_lead_of_another_campaign() -> None:
+    """DNC an der Firma sperrt auch den Lead, der schon in einer anderen Kampagne steht."""
+    r = build(
+        [firma(DNC=True)],
+        [ad()],
+        [existing(Kampagne=["recKB"])],
+        [camp("recKA")],
+        [rule("recKA")],
+    )
+    upd = r["update"][0]
+    assert upd["Eligibility Status"] == "blocked" and "Kampagne" not in upd
+    assert "dnc" in upd["Eligibility Gründe"].split("\n")
+
+
 def test_dnc_blocks_in_every_campaign() -> None:
     r = build(
         [firma()],
