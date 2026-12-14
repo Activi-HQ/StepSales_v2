@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-14.2';
+const LEAD_CORE_VERSION = '2026-12-14.3';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -377,7 +377,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-11.1';
+const ELIGIBILITY_RULES_VERSION = '2026-12-14.1';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -417,7 +417,7 @@ function ruleParams(rule) {
 const EXCLUSION_PATTERNS = [
   ['rechtsnah', /(rechtsanw|anwaltskanzlei|\\bkanzlei\\b|notar|steuerberat|wirtschaftspr(?:ue|ü)f|\\bpartg(?:mbb)?\\b|\\bpartnerschaftsgesellschaft\\b)/i],
   ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\\bbank\\b|\\bbank ag\\b|versicherungs?(?:gesellschaft|ag\\b)|\\bversicherung ag\\b|\\bkgaa\\b)/i],
-  ['oeffentlich', /(^|\\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)/i],
+  ['oeffentlich', /(^|\\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)|samtgemeinde|zweckverband/i],
   ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmer(?:ue|ü)berlassung|personal ?leasing|\\bstaffing\\b|recruiting gmbh)/i],
 ];
 

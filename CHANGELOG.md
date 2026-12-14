@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ## [Unreleased]
 
+### Changed
+- #387 (2026-12-14, nur Quelltext): `lead-core` `2026-12-14.3`, Eligibility `2026-12-14.1`: Firmennamen mit „Samtgemeinde“ oder „Zweckverband“ gelten als öffentlich und werden ausgeschlossen (Entscheidung Denis nach der Stichprobe aus #320). Workflow-Quellen neu erzeugt. In n8n nicht übernommen.
+
 ### Added
 - #224 (2026-12-14, Quelltext, Tests und Doku; n8n unverändert): Regeln je Status einer Kampagne und eines Leitfadens in `docs/kampagnen/STATUS-REGELN.md` (wer gewählt wird, was geändert werden darf, Pflichttests, Liste vor „Aktiv“, was durchgesetzt und was nur gemeldet wird); `docs/testing/CHANGE-RULES.md` um den Leitfaden einer Kampagne ergänzt; Kampagnen-Szenarien KA01 bis KA08 in `docs/testing/SCENARIOS.md` (Outbound und Inbound). „Tagesbericht“: neuer Lese-Node „Find test calls“ und Hinweis „Aktiv ohne Testlauf“ (`warn`), wenn eine Kampagne für echte Leads läuft und es zu einem aktiven Leitfaden keinen Testanruf mit Gespräch gibt. Tests: `test_kampagnen_status_regeln.py` (Tabellen der Regeln gegen Dispatcher und Inbound), `test_n8n_tagesbericht_testlauf.py`. Kein Szenario ist gelaufen; die Übernahme nach n8n braucht ein „bestätige“.
 - #360 (2026-12-13, nur Doku und Skript): Runbook `docs/runbooks/hormon-lokal-testen.md` und Skript `docs/runbooks/hormon-lokal-test.sh`: Agent lokal im Web-Test mit oder ohne Hormon-Modul starten, unter eigenem Deployment je Modus (`dev-denis-mit`, `dev-denis-ohne`), Agent Console öffnet sich über `lk token create --deployment`. Mit Modul einmal von Denis ausgeführt. Dazu `docs/testing/AGENTEN-VERZEICHNIS.md`: Verzeichnis der testbaren Agenten (lokal mit und ohne Modul, Outbound und Inbound in LiveKit Cloud), Tester und Befehle.

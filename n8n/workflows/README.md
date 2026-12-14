@@ -1476,6 +1476,18 @@ Folgen nach der Übernahme in „Leads aus Firmen“:
 
 Nicht gemessen: wie viele Anzeigen und Firmen im Bestand das trifft. Der einzige Anhaltspunkt im Repo: Im Grundbestand vom 2026-12-10 hat TheirStack 41 von 260 Anzeigen in `employment_statuses` als Ausbildung markiert (Abschnitt „Grundbestand geladen“); dieses Feld liest die neue Regel nicht.
 
+## Quelltext weiter als n8n: Samtgemeinde und Zweckverband sind öffentlich (2026-12-14, #387)
+
+**Nur Quelltext. In n8n und Airtable ist nichts geändert.** `lead-core` `2026-12-14.3`, Eligibility-Regeln `2026-12-14.1`. Die Übernahme nach n8n braucht ein eigenes „bestätige“.
+
+Entscheidung von Denis (Chat, 2026-12-14, 13:19 Uhr) nach der Stichprobe aus #320: Die Regel `oeffentlich` in `EXCLUSION_PATTERNS` schließt jetzt auch Firmennamen aus, die „Samtgemeinde“ oder „Zweckverband“ enthalten, an jeder Stelle im Namen (auch nach einem Bindestrich, etwa „Abwasser-Zweckverband“). Für die übrigen Wörter gilt weiter: nur am Wortanfang nach Leerzeichen oder am Anfang des Namens; eine allgemeine Regel für Bindestriche gibt es nicht (#320, Punkt 3 verworfen). Kirchliche Verwaltungsämter und Klinika sind nicht Teil der Entscheidung.
+
+Gemessen: je ein Fall unter 191 Firmennamen der 260 TheirStack-Anzeigen (Stichprobe #320). Folgen nach der Übernahme in „Leads aus Firmen“: Solche Firmen bekommen keinen neuen Lead. Bestehende Leads bewertet `buildLeadRows` bei jedem Lauf neu; was das für einen bestehenden Lead einer solchen Firma heißt, ist nicht an echten Daten geprüft. `Leads.Regel-Version` nennt `eligibility 2026-12-14.1 / lead-core 2026-12-14.3`. Tests: `test_detect_exclusions` in `agent/tests/test_lead_core.py`.
+
+Workflow-Quellen mit `gen_lead_quellen.py` neu erzeugt (`leads-aus-firmen.ts`, `lead-quellen.ts`, `lead-quellen-theirstack.ts`, `theirstack-import.ts`, `anzeigentext-nachtragen.ts`).
+
+Rückfall: Quelltext von `main` vor #387 nach n8n übernehmen.
+
 ## Quelltext weiter als n8n: Sperre bleibt bei mehreren passenden Leads (2026-12-14, #357)
 
 **Nur Quelltext. In n8n und Airtable ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-14.2`, die Eligibility-Regeln unverändert auf `2026-12-11.1`. Die Übernahme nach n8n braucht ein eigenes „bestätige“.

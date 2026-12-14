@@ -288,6 +288,13 @@ def test_score_weights() -> None:
         ("TEST Steuerberatung Müller", ["rechtsnah"]),
         ("TEST Sparkasse Musterstadt", ["konzern_verbund"]),
         ("Stadt Teststadt", ["oeffentlich"]),
+        # #387: "gemeinde" inside a word, "Zweckverband" also after a hyphen
+        ("TEST Samtgemeinde Musterheide", ["oeffentlich"]),
+        ("TEST Abwasser-Zweckverband Musterland", ["oeffentlich"]),
+        ("TEST Zweckverband Wasser Muster", ["oeffentlich"]),
+        # #320 decision 2026-12-14: no general hyphen rule
+        ("TEST Muster-Stadtwerke Service GmbH", []),
+        ("TEST Samtweberei Muster GmbH", []),
         ("TEST Personaldienstleistungen GmbH", ["personaldienstleister"]),
         ("TEST Zeitarbeit Nord GmbH", ["personaldienstleister"]),
         ("TEST Muster Maschinenbau GmbH", []),
