@@ -111,7 +111,7 @@ function setLang(lang, remember) {
   setFormats();
   applyStaticTexts();
   if (state.data) render(state.data);
-  if (state.control) renderControl(state.control);
+  if (state.control) drawControl();
   renderBanners(state.data, state.fetchError);
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
@@ -494,6 +494,13 @@ async function load(direct) {
 
 // --- Steuerung (Voice Control, #221) ---------------------------------------
 
+/** Kurzer Code für „Nicht gespeichert (…)“: nur ein Code des Workers aus Kleinbuchstaben, sonst der Status. */
+function controlFailCode(response, result) {
+  const code = result !== null && typeof result === 'object' ? result.code : undefined;
+  if (typeof code === 'string' && /^[a-z0-9_]{1,40}$/.test(code)) return code;
+  return response.ok ? 'bad_response' : String(response.status);
+}
+
 async function sendControl(body, question) {
   if (state.controlBusy || !window.confirm(question)) return;
   state.controlBusy = true;
@@ -505,16 +512,27 @@ async function sendControl(body, question) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...body, confirm: true }),
     });
-    const result = await response.json().catch(() => ({}));
-    message = response.ok
+    const result = await response.json().catch(() => null);
+    // Erfolg nur, wenn der Worker ihn als JSON bestätigt (ok: true). Eine Antwort mit Status 200 ohne JSON,
+    // zum Beispiel eine Anmeldeseite, galt vorher als „Keine Änderung“ (#221).
+    const confirmed = response.ok && result !== null && typeof result === 'object' && result.ok === true;
+    // Abgelaufene Access-Sitzung wie in load(): Weiterleitung zur Anmeldung oder 401/403 ohne Code des Workers.
+    // Ein 403 des Workers mit eigenem Code (zum Beispiel bad_origin) bleibt eine Fehlermeldung mit Code.
+    const hasCode = result !== null && typeof result === 'object' && typeof result.code === 'string';
+    const expired = response.type === 'opaqueredirect' || ((response.status === 401 || response.status === 403) && !hasCode);
+    message = confirmed
       ? t(result.changed ? (result.logged ? 'control.done' : 'control.doneNoLog') : 'control.unchanged')
-      : t('control.failed', { code: result.code || String(response.status) });
+      : expired
+        ? t('banner.session')
+        : t('control.failed', { code: controlFailCode(response, result) });
   } catch {
     message = t('control.failed', { code: 'network' });
   }
   state.controlMessage = message;
   state.controlBusy = false;
-  setTimeout(() => { if (state.controlMessage === message) { state.controlMessage = ''; renderControl(state.control); } }, 15000);
+  // Jede Meldung hat eine eigene Nummer: Die Uhr einer früheren Meldung räumt eine spätere mit gleichem Text nicht vorzeitig ab.
+  const shown = (state.controlMessageNo = (state.controlMessageNo || 0) + 1);
+  setTimeout(() => { if (state.controlMessageNo === shown) { state.controlMessage = ''; drawControl(); } }, 15000);
   await loadControl();
   load();
 }
@@ -532,7 +550,14 @@ function controlButton(text, onClick, disabled = false) {
 
 function renderControl(o) {
   const card = $('control-card');
-  if (!o || !o.ok) { card.hidden = true; return; }
+  if (!o || !o.ok) {
+    // Ohne Auswahl bleibt die Karte aus. Steht aber noch die Meldung zu einem Klick aus, bleibt sie sichtbar,
+    // auch wenn das Nachladen der Auswahl scheitert.
+    if (!state.controlMessage) { card.hidden = true; return; }
+    card.hidden = false;
+    fill('control', [el('p', { class: 'note', id: 'control-status', 'aria-live': 'polite', text: state.controlMessage })]);
+    return;
+  }
   card.hidden = false;
   const ro = !o.writable;
   const rows = [];
@@ -590,7 +615,18 @@ async function loadControl() {
   } catch {
     state.control = null;
   }
-  renderControl(state.control);
+  drawControl();
+}
+
+/** Zeichnet die Karte „Steuerung“. Sie ist ein Zusatz: Ein Fehler beim Zeichnen steht in der Konsole und hält weder die Übersicht noch einen Sprachwechsel auf. */
+function drawControl() {
+  try {
+    renderControl(state.control);
+    // Läuft noch eine Änderung, bleiben auch neu gezeichnete Knöpfe und Felder gesperrt; sonst würde ein Klick still verworfen.
+    if (state.controlBusy) $('control').querySelectorAll('button, input').forEach((node) => { node.disabled = true; });
+  } catch (error) {
+    console.error('renderControl', error);
+  }
 }
 
 function schedule() {
