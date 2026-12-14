@@ -1,6 +1,6 @@
 # ADR-0027: Information nach Art. 14 DSGVO für Leads aus Stellenanzeigen
 
-- **Status:** Vorgeschlagen (Entwurf für Denis, #155). **Keine Rechtsberatung.** Texte und Vorgehen vor dem ersten echten Anruf von einer Fachperson für Datenschutz prüfen lassen.
+- **Status:** Vorgeschlagen (Entwurf für Denis, #155); Frage 1 entschieden (Denis, 2026-12-15). **Keine Rechtsberatung.** Texte und Vorgehen vor dem ersten echten Anruf von einer Fachperson für Datenschutz prüfen lassen.
 - **Datum:** 2026-12-08; Stand gegen `main` nachgezogen am 2026-12-14 (Abschnitt „Nachtrag“)
 
 ## Kontext
@@ -22,6 +22,7 @@ Verwandt: Löschfrist (#154, ADR-0026, jetzt in `Config`), Langfuse/Aufzeichnung
 ## Für Denis (mit Fachperson) zu entscheiden
 
 1. Reichen die drei Ebenen, oder muss die Information **im ersten Gespräch aktiv** erfolgen?
+   **Entschieden (Denis, Chat, 2026-12-15, 00:02 Uhr): Option A.** Keine aktive Information im Gespräch. Die Information steht auf der Website und in jeder Mail; am Telefon kommt sie nur auf Nachfrage (Ebene 3). Der Einstieg der Agentin bleibt unverändert. Die Prüfung durch die Fachperson bleibt offen (Status oben); fordert sie die aktive Information, wird diese Entscheidung neu vorgelegt.
 2. Was gilt für Personen, die **nie erreicht** werden (kein Gespräch, keine Mail)? Ob Art. 14 Abs. 5 hier greift, ist eine Rechtsfrage und hier nicht beantwortet.
 3. Rechtsgrundlage (Entwurf nennt Art. 6 Abs. 1 lit. f, berechtigtes Interesse) und die Interessenabwägung; Zusammenhang mit UWG § 7 (#73).
 4. Wo die Website-Seite liegt und wer sie pflegt.
