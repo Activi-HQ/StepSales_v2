@@ -130,7 +130,7 @@ Gegen `main` `c9deebe` am Quelltext nachgelesen (Claude, 2026-12-14). Nichts in 
 | H1 Cloudflare-Konto: Mitglieder, Rollen, Zwei-Faktor | offen, zuletzt am 2026-12-11 live bestätigt | Cloudflare | Denis |
 | M1 Stripe-Webhook ohne Signaturprüfung | offen. Der Satz in „Sicherheitsrelevante Regeln“ beschreibt jetzt, was gebaut ist; ADR-0006 und ADR-0018 nennen weiter die Signaturprüfung | Entscheidung, danach Repo (`zahlung.ts`) und Stripe | Denis entscheidet, Adel baut |
 | M2 Stripe-Schlüssel für live, Namen je Modus | teilweise: Der Quelltext nennt seit #335 „StepSales Stripe Test“ wie n8n. Offen: eingeschränkter Schlüssel und Credential für live | Stripe, n8n | Denis, Adel |
-| M3 Rotation nach dem Aufbau | offen. Ein Runbook zur Rotation gibt es noch nicht | Repo (Runbook), danach alle Konten | Claude schreibt, Denis und Adel führen aus |
+| M3 Rotation nach dem Aufbau | Runbook [Zugänge tauschen](docs/runbooks/rotation.md) vorhanden, noch nicht ausgeführt. Rotation weiterhin offen | Repo (Runbook), danach alle Konten | Claude schreibt, Denis und Adel führen aus |
 | M4 n8n: Credential-Namen, fremde Credentials im selben Projekt | teilweise: LiveKit und Stripe heißen im Quelltext wie in n8n (#335). Offen: „StepSales Apify“ im Quelltext des archivierten Workflows „Lead-Stichprobe“, „StepSales Google Calendar“ fehlt in n8n, eigenes Projekt, feste Prüfung der Zuordnung nach jeder Übernahme | n8n | Adel, Denis |
 | M5 Rechte der Claude-Verbindungen | offen | n8n, Airtable, Cloudflare, GitHub | Denis |
 | M6 Apify: kontoweiter Token | offen | Apify, n8n, Cloudflare | Denis, Adel |
