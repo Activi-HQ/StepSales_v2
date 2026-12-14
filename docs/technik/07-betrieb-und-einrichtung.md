@@ -1,6 +1,6 @@
 # 07 Betrieb und Einrichtung
 
-- **Stand:** 2026-12-10
+- **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“.
 - **Quelle:** [`docs/runbooks/`](../runbooks/README.md), [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Abschnitte „Credentials“, „Neue Config-Schlüssel“, „Aktivierung“, „Prüfungen vor der Aktivierung“), [`dashboard/README.md`](../../dashboard/README.md), [`SECURITY.md`](../../SECURITY.md), [`.env.example`](../../.env.example), [`AGENTS.md`](../../AGENTS.md) auf `main`, Commit `cb51c8f`.
 - **Nicht geprüft:** Der Zustand der Live-Systeme. Diese Seite sagt, **was** einzurichten ist und in welcher Reihenfolge, nicht, was schon eingerichtet ist. Den Stand führen [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“), [`docs/runbooks/deploy.md`](../runbooks/deploy.md) und die Tickets #281 und #283. Die Einrichtung von Grund auf wurde nicht als Ganzes ausgeführt; sie ist aus den genannten Dateien zusammengetragen.
 
@@ -23,6 +23,10 @@
 | Workflow nach n8n übernehmen, aktivieren, zurücknehmen | [`n8n/workflows/README.md`](../../n8n/workflows/README.md); ein eigenes Runbook für die Übernahme gibt es nicht |
 | Stand in n8n nur lesend mit dem Quelltext vergleichen (vor und nach einer Übernahme, vor dem Veröffentlichen oder Archivieren) | [`n8n-abgleich.md`](../runbooks/n8n-abgleich.md) (seit PR #301, #283) |
 | Airtable-API-Verbrauch je Workflow, Hochrechnung, Monatsstand ablesen | [`airtable-api-verbrauch.md`](../runbooks/airtable-api-verbrauch.md) (seit PR #303, #226) |
+| Vorschläge zu Suchbegriffen annehmen, Meldungen von „Vorschlag umsetzen“ lesen, anhalten, zurücknehmen | [`suchbegriffe-vorschlaege.md`](../runbooks/suchbegriffe-vorschlaege.md) (seit #205) |
+| Kosten je Anruf und je Lead, Monatsbudget je Anbieter; Quelle jeder Zahl | [`kosten-und-budget.md`](../runbooks/kosten-und-budget.md) (seit #233; Preise und Budgets offen) |
+| Zugänge tauschen: Reihenfolge, Stelle zum Eintragen, Kontrolle | [`rotation.md`](../runbooks/rotation.md) (seit #232; laut Liste der Runbooks nicht ausgeführt) |
+| Hormon-Modul lokal im Web-Test mit und ohne Modul vergleichen | [`hormon-lokal-testen.md`](../runbooks/hormon-lokal-testen.md) (seit #360) |
 | Prompt oder Agent-Einstellungen ändern und testen | [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md), [`docs/testing/COACH.md`](../testing/COACH.md) |
 
 Kampagnen-Betrieb und Notfall: [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md). Backup und Wiederherstellung: [`backup-wiederherstellung.md`](../runbooks/backup-wiederherstellung.md). Beide kamen mit #227 nach Commit `cb51c8f` dazu; die Probe der Wiederherstellung ist dort noch offen.
@@ -98,8 +102,8 @@ Dieser Teil nennt Konten, Credentials und Reihenfolge. Er nennt **keine Werte**.
 | „StepSales Tools Secret“ | Header-Auth, Header `X-StepSales-Secret` | Agent-Tools, Inbound |
 | „StepSales Gmail“ | Gmail OAuth2 | Mail senden, Fehler-Stopp, Alert, Tagesbericht |
 | „StepSales Google Calendar“ | Google Calendar OAuth2 | Agent-Tools (Zweittermin) |
-| „StepSales LiveKit (Dispatcher)“ | JWT (HS256) mit dem API-Secret des LiveKit-Projekts | Dispatcher (Token), LiveKit-Ereignisse (Signatur prüfen) |
-| „StepSales Stripe“ | Stripe API | Zahlung |
+| „StepSales LiveKit“ | JWT (HS256) mit dem API-Secret des LiveKit-Projekts | Dispatcher (Token), LiveKit-Ereignisse (Signatur prüfen) |
+| „StepSales Stripe Test“ | Stripe API | Zahlung |
 | „StepSales Alerts (Telegram)“ | Telegram-Bot | Alert, Tagesbericht, Nach Zahlung |
 | „Theirstack“ | Header-Auth | Lead-Quellen (TheirStack) |
 | „Apify account“, „StepSales Apify“ | Apify | Lead-Quellen (Apify), Anzeigentext nachtragen, Lead-Stichprobe |
