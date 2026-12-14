@@ -123,7 +123,7 @@ subs.forEach((s) => {
   if (s['Status'] === 'offen') {
     if (!s['Eingeladen am']) {
       if (placeholder && !test) {
-        logs.push({ 'Kurztext': 'Formular nicht freigegeben · ' + s['Token'].slice(0, 8), 'Stufe': 'warn', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': 'Abfrageliste enthält noch Platzhalter-Fragen; Einladung an ' + label + ' zurückgehalten (#72).', 'Lead-ID': leadId || '', 'Testdaten': false });
+        logs.push({ 'Kurztext': 'Formular nicht freigegeben · ' + s.id, 'Stufe': 'warn', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': 'Abfrageliste enthält noch Platzhalter-Fragen; Einladung an ' + label + ' zurückgehalten (#72).', 'Lead-ID': leadId || '', 'Testdaten': false });
         return;
       }
       if (!lead) return;
@@ -136,7 +136,7 @@ subs.forEach((s) => {
       mails.push(Object.assign({}, base, { zweck: 'post_sale_request', fu_id: 'post_sale:' + s['Token'] + ':reminder', vars: { link: formUrl + '?token=' + s['Token'] }, _set: { 'Erinnert am': now.toISO() } }));
     }
     if (age >= warnDays) {
-      logs.push({ 'Kurztext': 'Angaben fehlen · ' + s['Token'].slice(0, 8), 'Stufe': 'warn', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': label + ' hat das Formular seit ' + Math.floor(age) + ' Tagen nicht ausgefüllt. Bitte anrufen.', 'Lead-ID': leadId || '', 'Testdaten': test });
+      logs.push({ 'Kurztext': 'Angaben fehlen · ' + s.id, 'Stufe': 'warn', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': label + ' hat das Formular seit ' + Math.floor(age) + ' Tagen nicht ausgefüllt. Bitte anrufen.', 'Lead-ID': leadId || '', 'Testdaten': test });
     }
     return;
   }
@@ -314,7 +314,8 @@ const rows = (name) => { try { return $(name).all().map((i) => flat(i.json)).fil
 const token = String($('Form start').first().json.token || '').replace(/[^a-f0-9]/g, '');
 const sub = rows('Form: find submission').find((s) => s['Token'] === token);
 const fail = (msg) => [{ json: { ok: false, message: msg } }];
-if (!token || !sub) return fail('Dieser Link ist ungültig. Bitte nutzen Sie den Link aus unserer E-Mail oder antworten Sie direkt auf die Mail.');
+// #232 (N6): dieselbe Mindestlänge wie im Planer. Ein kurzes, von Hand angelegtes Token öffnet nichts.
+if (!/^[a-f0-9]{16,64}$/.test(token) || !sub) return fail('Dieser Link ist ungültig. Bitte nutzen Sie den Link aus unserer E-Mail oder antworten Sie direkt auf die Mail.');
 if (sub['Status'] !== 'offen') return fail('Ihre Angaben liegen uns bereits vor. Vielen Dank! Für Änderungen antworten Sie bitte auf unsere E-Mail.');
 const qs = rows('Form: find questions').sort((a, b) => (Number(a['Reihenfolge']) || 0) - (Number(b['Reihenfolge']) || 0));
 if (!qs.length) return fail('Das Formular ist gerade nicht verfügbar. Bitte antworten Sie auf unsere E-Mail.');

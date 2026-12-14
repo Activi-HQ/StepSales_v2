@@ -1,8 +1,8 @@
 # Regeln bei jeder Änderung
 
-Stand: 2026-12-02, 15:56 CET.
+Stand: 2026-12-02, 15:56 CET; Leitfäden der Kampagnen ergänzt am 2026-12-14 (#224).
 
-Gilt für Prompt, Stimme, Modell, Modellversion, Unterbrechungs- und Pauseneinstellungen, Tools und Agent-Code.
+Gilt für Prompt, Leitfäden der Kampagnen in Airtable, Stimme, Modell, Modellversion, Unterbrechungs- und Pauseneinstellungen, Tools und Agent-Code.
 
 1. **Eine Änderung pro Pull Request.** Nie Prompt und Einstellung gleichzeitig ändern, sonst ist die Ursache nicht zuzuordnen.
 2. **Jede Änderung hat einen Grund.** Im Pull Request steht: welches Szenario, welches Zitat bzw. welche Beobachtung, welche Wirkung erwartet wird.
@@ -13,6 +13,7 @@ Gilt für Prompt, Stimme, Modell, Modellversion, Unterbrechungs- und Pauseneinst
 | --- | --- |
 | Prompt-Abschnitt zu Ton, Stil, Persönlichkeit | alle B-Szenarien |
 | Prompt-Abschnitt zu einer Verkaufsstufe | die betroffenen V-Szenarien und B01, B03, B04 |
+| Leitfaden einer Kampagne in Airtable, neu oder geändert (auch `Inbound-Bezug`, `Inbound-Hinweise`, Hinweis einer Aktion) | die KA-Szenarien nach [`docs/kampagnen/STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 3, und die dort genannten B-Szenarien |
 | Stimme, Modell, Modellversion | alle B-Szenarien, in Phase 2 zusätzlich V02, V07, V12 |
 | Unterbrechung, Pausen, Sprecherwechsel | B03, B05, V06 |
 | Tools, Metadaten, Lead-Quelle | V10, V11, V12 und B01 |
@@ -23,6 +24,22 @@ Gilt für Prompt, Stimme, Modell, Modellversion, Unterbrechungs- und Pauseneinst
 7. **Protokoll.** Jede Änderung mit Datum, Grund, Tests und Ergebnis in [`CHANGELOG.md`](CHANGELOG.md) in diesem Ordner.
 
 Die Szenarien stehen in [`SCENARIOS.md`](SCENARIOS.md). Die Regeln in [`AGENTS.md`](../../AGENTS.md) gelten daneben weiter: Issue, Branch, Pull Request, Doku im selben Pull Request (§4, §6).
+
+## Leitfaden einer Kampagne (#224)
+
+Ein neuer oder geänderter Leitfaden ist eine Änderung am Prompt ([ADR-0028](../adr/0028-kampagnen-modell.md)). Er liegt in Airtable, nicht im Repo. Die Regeln 1 bis 7 gelten deshalb so:
+
+| Regel | Beim Leitfaden |
+| --- | --- |
+| 1. Eine Änderung | Eine Änderung je Version des Leitfadens. Nicht zugleich Leitfaden und Stimme, Modell oder Basis-Prompt ändern |
+| 2. Grund | Szenario, Zitat oder Beobachtung und erwartete Wirkung stehen im Issue der Änderung |
+| 3. Vorher-Stand | Die bisherige Version bleibt als Datensatz stehen. Jede Änderung bekommt eine neue `Version`; der aktive Datensatz wird nicht überschrieben |
+| 4. Pflichttests | KA-Szenarien und Basis-Szenarien nach [`STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 3, als Testanruf im Status `Test` mit einem Test-Lead |
+| 5. Vergleich | je Szenario besser, gleich oder schlechter als mit der bisherigen Version. Ein schlechteres Basis-Szenario blockiert den Wechsel auf `Aktiv` |
+| 6. Zurück | Den neuen Leitfaden auf `Entwurf` setzen; ob die bisherige Version wieder `Aktiv` wird, entscheidet Denis ([Runbook, Abschnitt 4](../runbooks/kampagnen-betrieb.md)). Der Wechsel auf `Aktiv` braucht die Freigabe des Wortlauts durch Denis |
+| 7. Protokoll | Eintrag in [`CHANGELOG.md`](CHANGELOG.md) in diesem Ordner mit Kampagnen-ID, `Einsatz`, alter und neuer `Version`. Der Wortlaut kommt nicht ins Repo |
+
+Status `Test` erlaubt nur Test-Leads; das setzt der Quelltext durch. `Aktiv` erst nach bestandenen Läufen; das setzt kein Workflow durch, der Tagesbericht meldet nur einen fehlenden Testanruf. Beides mit Belegen: `STATUS-REGELN.md`, Abschnitte 1 und 5.
 
 ## Wo die Änderung im Repo liegt
 

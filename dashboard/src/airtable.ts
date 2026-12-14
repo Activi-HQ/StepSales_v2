@@ -32,7 +32,7 @@ export const TABLES = {
 /** Nur diese Config-Schlüssel verlassen die Abfrage; der Rest (Absender, Kalender …) wird verworfen. */
 const CONFIG_KEYS = new Set([
   'dial_enabled', 'test_mode', 'timezone', 'call_days', 'call_window_start', 'call_window_end', 'sperrtage',
-  'max_parallel_calls', 'max_parallel_hard_limit', 'max_attempts', 'max_call_seconds', 'retry_slots', 'anzeigenummer', 'livekit_api_key',
+  'max_parallel_calls', 'max_parallel_hard_limit', 'max_attempts', 'max_call_seconds', 'retry_slots', 'anzeigenummer', 'livekit_api_key', 'livekit_http_url',
   // #233: Preise, Budgets und Warnstufen (Zahlen, keine Geheimnisse).
   ...COST_CONFIG_KEYS,
 ]);

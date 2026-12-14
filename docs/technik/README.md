@@ -70,7 +70,7 @@ Diese Seiten wurden auf dem Stand `cb51c8f` geschrieben. Am 2026-12-10 um 15:16 
 | Voice Control: vier Schalter im Dashboard (`dashboard/src/control.ts`) | #294 | [06 Kampagnen](06-kampagnen.md), Abschnitt „Verwaltung“ |
 | Runbooks „n8n gegen Quelltext abgleichen“ und „Airtable-API-Verbrauch“ | #301, #303 | [07 Betrieb und Einrichtung](07-betrieb-und-einrichtung.md), „Welches Runbook wann“ |
 | Runbooks „Kampagnen-Betrieb“ und „Backup und Wiederherstellung“ | #308 | [07 Betrieb und Einrichtung](07-betrieb-und-einrichtung.md), als Hinweis |
-| „Löschfrist Leads“ leert auch die TheirStack-Felder der verknüpften Anzeige, ohne ihren Inhalt zu lesen | #297, #305 | noch nicht: [03 Workflows](03-workflows.md) nennt bei „Löschfrist Leads“ die Anzeigen nicht |
+| „Löschfrist Leads“ leert auch die TheirStack-Felder der verknüpften Anzeige, ohne ihren Inhalt zu lesen | #297, #305 | seit dem 2026-12-14 (#257): [03 Workflows](03-workflows.md), „Löschfrist Leads“, und [02 Datenmodell](02-datenmodell.md), „Personendaten aus dem TheirStack-Import“ |
 | Sicherheits- und Zugriffsprüfung, Tests für jeden Eingang von außen | #295 | noch nicht; steht in [`SECURITY.md`](../../SECURITY.md) |
 
 ## Begriffe
