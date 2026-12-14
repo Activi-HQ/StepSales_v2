@@ -18,7 +18,7 @@
 
 **KI und Protokoll:** Unsere Anrufe führt eine KI-Assistentin. Das Gespräch wird schriftlich mitprotokolliert, um es auszuwerten und zu verbessern. <Speicherdauer der Protokolle laut #4.>
 
-**Empfänger / Auftragsverarbeiter:** <Airtable (Datenbank), n8n (Automatisierung), LiveKit (Telefonie/KI), OpenAI (Sprachmodell), Google (E-Mail), Apify (Abruf der Anzeigen), Stripe (nur bei Kauf); jeweils mit Ort der Verarbeitung und Garantien bei Drittlandübermittlung.>
+**Empfänger / Auftragsverarbeiter:** <Airtable (Datenbank), n8n (Automatisierung), LiveKit (Telefonie/KI), OpenAI (Sprachmodell), Google (E-Mail), Apify und TheirStack (Abruf der Anzeigen; TheirStack seit ADR-0030, Einordnung als Quelle oder Empfänger offen, #155), Cloudflare (Dashboard), Stripe (nur bei Kauf); jeweils mit Ort der Verarbeitung und Garantien bei Drittlandübermittlung.>
 
 **Speicherdauer:** Kommt kein Auftrag zustande, löschen wir Ihre personenbezogenen Daten <N> Monate nach dem letzten Kontakt (Wert aus `Config.loeschfrist_nicht_kunde_monate`, #154). Haben Sie widersprochen, behalten wir nur Ihre Telefonnummer auf einer Sperrliste, damit wir Sie nicht erneut anrufen.
 

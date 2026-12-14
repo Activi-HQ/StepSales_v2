@@ -1,7 +1,7 @@
 # ADR-0027: Information nach Art. 14 DSGVO für Leads aus Stellenanzeigen
 
 - **Status:** Vorgeschlagen (Entwurf für Denis, #155). **Keine Rechtsberatung.** Texte und Vorgehen vor dem ersten echten Anruf von einer Fachperson für Datenschutz prüfen lassen.
-- **Datum:** 2026-12-08
+- **Datum:** 2026-12-08; Stand gegen `main` nachgezogen am 2026-12-14 (Abschnitt „Nachtrag“)
 
 ## Kontext
 
@@ -12,7 +12,7 @@ Verwandt: Löschfrist (#154, ADR-0026, jetzt in `Config`), Langfuse/Aufzeichnung
 ## Vorschlag: drei Ebenen, ein Text
 
 1. **Ein vollständiger Hinweis auf der Website** (z. B. `stepsales.net/datenschutz-kontakte`). Inhalt: Entwurf in [`docs/compliance/art14-hinweis-entwurf.md`](../compliance/art14-hinweis-entwurf.md). Er ist die einzige Stelle mit dem ganzen Text; alle anderen Wege verweisen darauf.
-2. **Kurzhinweis in jeder Mail** über die Signatur (`Config.mail_signatur`, ohnehin noch leer, #70): eine Zeile mit Quelle der Daten, Widerspruchsmöglichkeit und Link. Keine Codeänderung nötig, „Mail senden“ setzt `{{signatur}}` schon in jede Vorlage.
+2. **Kurzhinweis in jeder Mail** über die Signatur (`Config.mail_signatur`, seit 2026-12-03 mit den Pflichtangaben der GmbH gesetzt, #66): eine weitere Zeile mit Quelle der Daten, Widerspruchsmöglichkeit und Link. Keine Codeänderung nötig, „Mail senden“ setzt `{{signatur}}` schon in jede Vorlage.
 3. **Im Gespräch** nur auf Nachfrage oder bei Widerspruch ein kurzer Satz mit Quelle und Link per Mail (Prompt-Änderung, gehört Denis, eigener Draft-PR nach `docs/testing/CHANGE-RULES.md`). Der Einstieg bleibt kurz.
 
 **Verantwortlicher:** Step2Job GmbH (StepSales ist eine Marke, ADR-0017), nicht „StepSales“ wie in `docs/lead-intelligence/ARCHITECTURE.md`.
@@ -47,8 +47,18 @@ Gebaut wird erst, wenn Denis Weg und Text freigibt.
 ## Konsequenzen
 
 - Ein Text an einer Stelle; Mail und Gespräch verweisen nur. Änderungen am Text brauchen keinen Code.
-- Die Signatur mit Hinweis wird erst gesetzt, wenn die Pflichtangaben der GmbH (#70) und der Link stehen; bis dahin bleibt der Mailversand blockiert (wie heute).
+- Die Signatur steht seit 2026-12-03 (`airtable/schema.md`, `Config.mail_signatur`); der Mailversand ist deshalb nicht mehr blockiert. Der Kurzhinweis kommt als weitere Zeile dazu, sobald Text und Link freigegeben sind. Bis dahin gehen Mails ohne Hinweis raus.
 - Prompt-Satz kommt als eigener Entwurf für Denis, nicht in diesem PR.
+
+## Nachtrag 2026-12-14: was sich auf `main` seit dem Entwurf geändert hat
+
+Nur Stand, keine Entscheidung. Die Fragen gehen an Denis und die Fachperson.
+
+- **TheirStack (ADR-0030, seit 2026-12-10):** TheirStack liefert Stellenanzeigen neben Apify. Im Textentwurf steht TheirStack jetzt in der Liste der Empfänger. Offen (Hinweis in #155 vom 2026-12-10): ob TheirStack als Quelle, als Empfänger oder als beides zu nennen ist. Im Gespräch wird TheirStack nie genannt (ADR-0030, Entscheidung 2); das betrifft den Satz im Gespräch, nicht den Website-Hinweis.
+- **`hiring_team`:** TheirStack kann Namen, Rollen und LinkedIn-Adressen einzelner Personen mitliefern, die nicht in der Anzeige stehen. Sie werden gespeichert (`Stellenanzeigen.Hiring-Team (TheirStack)`, Anhang `TheirStack Datensatz`) und nie für den Anruf verwendet (`airtable/schema.md`, Regel 26). Für diese Personen stimmt der Satz „aus einer öffentlich zugänglichen Stellenanzeige Ihres Unternehmens“ nicht. Bisher war das Feld bei allen Anzeigen leer (`airtable/schema.md`, Stand 2026-12-10). Offen: ob das Feld gespeichert bleibt und wie es im Hinweis steht.
+- **Kampagnen (ADR-0028):** Was verkauft wird, steht je Kampagne in Airtable, und `Kampagnen.Rechtsgrundlage` wird je Kampagne gesetzt (bisher ein Wert, neue Werte entscheidet der Owner, #229). Der Entwurf nennt einen Zweck („Stellenanzeigen auf weiteren Portalen“) und eine Rechtsgrundlage. Offen: ob ein Hinweis für alle Kampagnen reicht.
+- **Dashboard (Weg B):** `vc.activi.io` liegt hinter Cloudflare Access (`SECURITY.md`). Eine öffentliche Seite dort bräuchte eine Ausnahme.
+- **Zahl „26 von 55 mit E-Mail“** unten: Stand 2026-12-05, vor dem Laden des Grundbestands über TheirStack (#256). Nicht neu gezählt.
 
 ## Verworfene Alternativen
 
