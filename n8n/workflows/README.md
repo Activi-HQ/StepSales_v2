@@ -243,6 +243,8 @@ Rückfall: Quelltext von `main` vor #214 nach n8n übernehmen; der Agent kommt o
 
 Noch **nicht** in n8n übernommen; `Config.hormones_enabled` ist in Airtable nicht angelegt. Übernahme und Anlegen nur nach „bestätige“ von Denis oder Adel.
 
+Offene Schritte bis zum Betrieb (Agent, n8n, Airtable, Dashboard, Einschalten, Doku) mit Ist-Stand je System: #367 (geprüft 2026-12-14).
+
 - „Dispatcher“: „Gate“ gibt `hormones_enabled` aus (`true` nur bei genau `true` in `Config`), „Build dispatch“ schreibt es als Boolean in die Metadaten (fehlt die Ausgabe des Gate: `false`).
 - „Inbound“: „Lookup: build“ gibt `hormones_enabled` in der Antwort von `lookup_caller` zurück.
 - Kein neuer Node, kein neuer Airtable-Aufruf: `Config` wird schon gelesen.

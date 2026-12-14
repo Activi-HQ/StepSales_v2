@@ -96,7 +96,7 @@ Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die S
 
 ## Steuerung (Stufe 3, #221)
 
-Karte „Steuerung“ (`src/control.ts`). Fünf Schalter: Wählbetrieb (`Config.dial_enabled`, **nur ausschalten**), Leitungen (`Config.max_parallel_calls`, 0 bis zur wirksamen Obergrenze), Kampagne (`Kampagnen.Status`, nur `Aktiv` ↔ `Pausiert`), Scraping (`Lead-Regeln.Scraping aktiv`), Hormon-Modul (`Config.hormones_enabled`, an und aus, nur wenn der Schlüssel genau einmal in Airtable steht; sonst zeigt die Karte nur einen Hinweis; #360). Jede Änderung fragt im Browser nach und steht danach im Fehler-Log (Stufe `info`, schon als erledigt markiert). Was nicht eindeutig geprüft werden kann, wird nicht geschrieben.
+Karte „Steuerung“ (`src/control.ts`). Fünf Schalter: Wählbetrieb (`Config.dial_enabled`, **nur ausschalten**), Leitungen (`Config.max_parallel_calls`, 0 bis zur wirksamen Obergrenze), Kampagne (`Kampagnen.Status`, nur `Aktiv` ↔ `Pausiert`), Scraping (`Lead-Regeln.Scraping aktiv`), Hormon-Modul (`Config.hormones_enabled`, an und aus, nur wenn der Schlüssel genau einmal in Airtable steht; sonst zeigt die Karte nur einen Hinweis; #360; im Quelltext, noch nicht deployt, Issue #367). Jede Änderung fragt im Browser nach und steht danach im Fehler-Log (Stufe `info`, schon als erledigt markiert). Was nicht eindeutig geprüft werden kann, wird nicht geschrieben.
 
 Geschrieben wird nur mit dem eigenen Secret `AIRTABLE_WRITE_TOKEN`, getrennt vom Lese-Token `AIRTABLE_TOKEN`. Ohne ihn zeigt die Karte nur an, und `/api/control` antwortet 503. Grenzen, Reihenfolge und Rücknahme der Schalter stehen im Runbook, „Stufe 3: Steuerung“. Außer `/api/control` nimmt der Worker nur `GET` und `HEAD` an.
 
