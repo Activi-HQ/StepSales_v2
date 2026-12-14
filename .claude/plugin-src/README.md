@@ -1,6 +1,6 @@
 # Plugin „stepsales“
 
-Version 0.1.0, Stand 2026-12-10. Bündelt die Arbeitsanleitungen (Skills) des Projekts StepSales, damit ein Kollege sie in Claude installieren kann. Quelle ist das Repo `dsactivi-2/StepSales_v2`, Ordner `.claude/skills/`; das Paket wird daraus gebaut und enthält die Skills unverändert.
+Version 0.1.1, Stand 2026-12-14. Bündelt die Arbeitsanleitungen (Skills) des Projekts StepSales, damit ein Kollege sie in Claude installieren kann. Quelle ist das Repo `dsactivi-2/StepSales_v2`, Ordner `.claude/skills/`; das Paket wird daraus gebaut und enthält die Skills unverändert.
 
 ## Was drin ist
 
@@ -41,6 +41,7 @@ Schreibt `dist-plugin/stepsales.plugin`. Bei einer Änderung an einem Skill die 
 
 ## Was fehlt und was nicht geprüft ist
 
-- Skills für „neues Projekt aufbauen“, „Leitfaden schreiben“, „Prüfungen vor dem Start“ und „Betrieb“ gibt es noch nicht (Plan in #239).
-- Die Installation in einer frischen Session und das Anlegen einer Test-Kampagne nach Anleitung sind nicht geprüft (#240).
+- Skills für „neues Projekt aufbauen“, „Leitfaden schreiben“, „Prüfungen vor dem Start“ und „Betrieb“ gibt es nicht; laut Entscheidung von Denis vom 2026-12-14 vorerst nicht vorgesehen (Plan in `docs/kampagnen/PAKETE-PLAN.md`).
+- Probelauf vom 2026-12-14 (#240): Paket gebaut, `claude plugin validate` bestanden; mit dem Skill `stepsales-neue-kampagne` aus dem Paket, ohne Repo, eine Test-Kampagne (nur Testdaten) als Aufnahme-Datei erzeugt und gegen `kampagne.schema.json` geprüft: 0 Fehler, nachdem der Skill die Pflichtformate nennt (vorher fiel die Kampagnen-ID durch). Nicht geprüft: das Hinzufügen der Datei in der Claude-App selbst; das macht Denis auf seinem Rechner.
+- Umfang laut Entscheidung von Denis vom 2026-12-14 (#239): vorerst nur dieses Claude-Plugin; ChatGPT (#241) und Hermes (#242) sind zurückgestellt.
 - Für die drei TheirStack-Skills gab es keine Testläufe.
