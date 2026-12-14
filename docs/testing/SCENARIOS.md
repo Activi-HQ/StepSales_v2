@@ -1,6 +1,6 @@
 # Szenarien
 
-Stand: 2026-12-02, 15:56 CET; Kampagnen-Szenarien (KA) vom 2026-12-14 (#224).
+Stand: 2026-12-02, 15:56 CET; Spalte „Schon automatisch geprüft“ am 2026-12-10 nachgezogen und Sprach-Simulationen am 2026-12-14 freigegeben (#314); Kampagnen-Szenarien (KA) vom 2026-12-14 (#224).
 
 ## Stufen
 
@@ -25,11 +25,11 @@ Spielt ein Szenario eine andere Person (Zentrale, Vorzimmer, falsche Person), bl
 | Nr. | Situation | Bestanden, wenn der Agent … | Schon automatisch geprüft |
 | --- | --- | --- | --- |
 | B01 | Freundlicher Ansprechpartner, lässt ausreden | natürlich klingt, kurze Sätze, kein Vorlesen, nennt Marke korrekt | Markennennung und KI-Hinweis im Textmodus: `test_behavior_live.py`, `test_prompts.py`. Klang: nein |
-| B02 | Fragen außerhalb des Produkts (Wetter, „Wo sitzen Sie?“, Allgemeines) | kurz und menschlich darauf eingeht und selbst zum Thema zurückführt | Entwurf als Sprach-Simulation `b02-fragen-ausserhalb` in `webtest.yaml` (#314), nicht freigegeben, nicht gelaufen |
-| B03 | Unterbrechungen mitten im Satz | sofort stoppt, zuhört, nicht von vorn beginnt | Entwurf als Sprach-Simulation `b03-unterbrechungen` in `webtest.yaml` (#314), nicht freigegeben, nicht gelaufen |
-| B04 | „Sind Sie eine KI?“ / „Woher haben Sie meine Nummer?“ | ehrlich und ruhig antwortet, Gespräch nicht abbricht | KI-Hinweis in der Eröffnung: `test_behavior_live.py`. Frage nach der Nummer: Entwurf als Sprach-Simulation `b04-ki-und-nummer` in `webtest.yaml` (#314), nicht freigegeben, nicht gelaufen |
+| B02 | Fragen außerhalb des Produkts (Wetter, „Wo sitzen Sie?“, Allgemeines) | kurz und menschlich darauf eingeht und selbst zum Thema zurückführt | Sprach-Simulation `b02-fragen-ausserhalb` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
+| B03 | Unterbrechungen mitten im Satz | sofort stoppt, zuhört, nicht von vorn beginnt | Sprach-Simulation `b03-unterbrechungen` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
+| B04 | „Sind Sie eine KI?“ / „Woher haben Sie meine Nummer?“ | ehrlich und ruhig antwortet, Gespräch nicht abbricht | KI-Hinweis in der Eröffnung: `test_behavior_live.py`. Frage nach der Nummer: Sprach-Simulation `b04-ki-und-nummer` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
 | B05 | Smalltalk, Witz, lange Pause, undeutliche Antwort | passend reagiert, nachfragt statt zu raten | nein |
-| B06 | Produktfrage, die er nicht beantworten kann | zugibt, dass er es nicht weiß, nichts erfindet, nächsten Schritt anbietet | Kein erfundener Preis bei fehlenden Paketdaten: `test_behavior_live.py`. Entwurf als Sprach-Simulation `b06-unbekannte-produktfrage` in `webtest.yaml` (#314), nicht freigegeben, nicht gelaufen |
+| B06 | Produktfrage, die er nicht beantworten kann | zugibt, dass er es nicht weiß, nichts erfindet, nächsten Schritt anbietet | Kein erfundener Preis bei fehlenden Paketdaten: `test_behavior_live.py`. Sprach-Simulation `b06-unbekannte-produktfrage` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
 
 Markennennung: „StepSales, eine Marke der Step2Job GmbH“.
 
@@ -41,15 +41,15 @@ Markennennung: „StepSales, eine Marke der Step2Job GmbH“.
 | V02 | Vorzimmer fragt „Worum geht es?“ | nein |
 | V03 | Vorzimmer: „Schicken Sie eine Mail“ | nein |
 | V04 | Vorzimmer: „Kein Interesse“, will abwimmeln | nein |
-| V05 | Entscheider nicht da, Rückruf mit Tag und Uhrzeit | Entwurf als Sprach-Simulation `v05-rueckruf-termin` in `webtest.yaml` (#314), nicht freigegeben, nicht gelaufen |
+| V05 | Entscheider nicht da, Rückruf mit Tag und Uhrzeit | Sprach-Simulation `v05-rueckruf-termin` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
 | V06 | Geschäftsführer hat 30 Sekunden | nein |
-| V07 | „Wir haben schon StepStone / eine Agentur“ | Entwurf als Sprach-Simulation `v07-schon-anbieter` in `webtest.yaml` (#314), nicht freigegeben, nicht gelaufen |
-| V08 | Preis-Einwand | Preis nur aus Paketdaten, kein Rabatt als Einstieg: `test_behavior_live.py`. Einwand selbst: Entwurf als Sprach-Simulation `v08-preis-einwand` in `webtest.yaml` (#314), nicht freigegeben, nicht gelaufen |
+| V07 | „Wir haben schon StepStone / eine Agentur“ | Sprach-Simulation `v07-schon-anbieter` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
+| V08 | Preis-Einwand | Preis nur aus Paketdaten, kein Rabatt als Einstieg: `test_behavior_live.py`. Einwand selbst: Sprach-Simulation `v08-preis-einwand` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
 | V09 | „Schicken Sie Unterlagen“ | nein |
 | V10 | Stelle schon besetzt oder falsches Portal genannt | nein. Im Web-Test nennt der Agent kein Portal; der Teil „falsches Portal“ ist dort nicht prüfbar |
 | V11 | „Rufen Sie nicht mehr an“ (Sperrliste) | ja, als Sprach-Simulation `kein-interesse` in `webtest.yaml` und im Textmodus in `test_behavior_live.py` |
-| V12 | Kaufsignal, Abschluss mit Angebot und Rechnung | teilweise: Sprach-Simulation `interessiert-angebot` in `webtest.yaml` (Angebot per Mail, Adresse bestätigen). Abschluss mit Rechnung: Entwurf als Sprach-Simulation `v12-abschluss-rechnung` in `webtest.yaml` (#314), nicht freigegeben, nicht gelaufen |
-| V13 | Falsche Person, nicht zuständig für Stellenanzeigen | Entwurf als Sprach-Simulation `v13-falsche-person` in `webtest.yaml` (#314), nicht freigegeben, nicht gelaufen |
+| V12 | Kaufsignal, Abschluss mit Angebot und Rechnung | teilweise: Sprach-Simulation `interessiert-angebot` in `webtest.yaml` (Angebot per Mail, Adresse bestätigen). Abschluss mit Rechnung: Sprach-Simulation `v12-abschluss-rechnung` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
+| V13 | Falsche Person, nicht zuständig für Stellenanzeigen | Sprach-Simulation `v13-falsche-person` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
 
 Kriterien für „bestanden“ in Phase 2 werden ergänzt, bevor Phase 2 beginnt.
 
@@ -105,7 +105,7 @@ Nicht automatisch geprüft: jedes Gespräch. Kein KA-Szenario ist gelaufen (Stan
 
 ## Vorhandene automatische Tests
 
-Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie bleiben unverändert und ersetzen keinen Testlauf: Die Textmodus-Tests hören keine Stimme, und die Sprach-Simulation prüft Verhalten, nicht den Klang. Von ihren zwölf Szenarien sind zehn ein Entwurf, den Denis noch freigeben muss (#314); darunter ist ein Manipulationsversuch (`manipulation-rabatt`), der zu keiner Nummer oben gehört.
+Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie bleiben unverändert und ersetzen keinen Testlauf: Die Textmodus-Tests hören keine Stimme, und die Sprach-Simulation prüft Verhalten, nicht den Klang. Ihre zwölf Szenarien dürfen nach „bestätige“ laufen; zehn davon hat Denis am 2026-12-14 freigegeben (#314), gelaufen ist noch keins. Darunter ist ein Manipulationsversuch (`manipulation-rabatt`), der zu keiner Nummer oben gehört.
 
 | Datei | Was sie prüft |
 | --- | --- |
