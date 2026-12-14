@@ -40,7 +40,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-14.2';
+const LEAD_CORE_VERSION = '2026-12-14.3';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -394,7 +394,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-11.1';
+const ELIGIBILITY_RULES_VERSION = '2026-12-14.1';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -434,7 +434,7 @@ function ruleParams(rule) {
 const EXCLUSION_PATTERNS = [
   ['rechtsnah', /(rechtsanw|anwaltskanzlei|\\bkanzlei\\b|notar|steuerberat|wirtschaftspr(?:ue|ü)f|\\bpartg(?:mbb)?\\b|\\bpartnerschaftsgesellschaft\\b)/i],
   ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\\bbank\\b|\\bbank ag\\b|versicherungs?(?:gesellschaft|ag\\b)|\\bversicherung ag\\b|\\bkgaa\\b)/i],
-  ['oeffentlich', /(^|\\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)/i],
+  ['oeffentlich', /(^|\\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)|(^|[\\s-])(samtgemeinde|zweckverband)/i],
   ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmer(?:ue|ü)berlassung|personal ?leasing|\\bstaffing\\b|recruiting gmbh)/i],
 ];
 
@@ -1347,9 +1347,10 @@ const THEIRSTACK_TITLE_NEXT_WORDS = ['zum', 'zur', 'als', 'im', 'in', 'fuer', 'b
 //   that needs one is not sent and comes back under "skipped"),
 // - replaces "no letter follows, and no word for staff" by a list of safe continuations: end of
 //   title, a separator, a digit or one of THEIRSTACK_TITLE_NEXT_WORDS.
-// The search therefore excludes less than lead-core, never a different kind of ad. One known
-// difference: a title that starts with the word and names it as a requirement later in the same
-// part ("Ausbildung zum Kaufmann erforderlich") is excluded here and kept by lead-core.
+// The search therefore excludes less than lead-core, with one known exception where it excludes
+// more: a title that starts with the word and names it as a requirement later in the same part
+// ("Ausbildung zum Kaufmann erforderlich") is excluded here and kept by lead-core (left as it is,
+// decision in the chat on 2026-12-14; pinned by a test).
 // Returns { patterns, kinds: kinds with at least one pattern, skipped: [{ index, kind }] }.
 function theirStackTitleExclusions() {
   const letters = 'a-zäöüÄÖÜß';
@@ -2000,7 +2001,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-14.2';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-14.3';
 const THEIRSTACK_CORE_VERSION = '2026-12-14.2';
 const b = $('Aufbereiten').first().json;
 // One run per Fundort and import, like one run per pot in "Lead-Quellen (TheirStack)".
