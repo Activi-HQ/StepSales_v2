@@ -1132,9 +1132,8 @@ def test_known_difference_requirement_after_a_leading_training_word(title: str) 
 
 @pytest.mark.parametrize("workflow", ["lead-quellen-theirstack.ts", "theirstack-import.ts"])
 def test_patterns_carry_one_anchor_also_in_the_generated_workflow(workflow: str) -> None:
-    # Graphify zu PR #380 (zwei Runden): Im erzeugten Workflow stehen die Regexe, die das "^" von
-    # lead-core abschneiden und Vorausschau erkennen, maskiert (/^\\^/, /\\(\\?<?[!=]/). Entpackt
-    # sind sie dieselben wie in der Bibliothek: gleiche Muster, gleiche ausgelassene Einträge.
+    # Graphify zu PR #380: Die Bibliothek steht im erzeugten Workflow in einem Template-Literal.
+    # Sie muss dort dieselben Muster und dieselben ausgelassenen Einträge liefern wie die Datei.
     from n8n_code import extract_preamble
 
     src = (SRC_DIR / workflow).read_text(encoding="utf-8")

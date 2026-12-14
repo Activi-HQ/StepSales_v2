@@ -1302,7 +1302,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
 // TRAINING_AD_HEADS, TRAINING_STAFF_AFTER, GENDER_ENDING).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-14.1';
+const THEIRSTACK_CORE_VERSION = '2026-12-14.2';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -1365,10 +1365,14 @@ function theirStackTitleExclusions() {
   const tail = gender + brackets + '(?:\\\\s*$|\\\\s*[|,;' + dashes + '0-9]|\\\\s*[/:]\\\\s|\\\\s+-\\\\s|[-\\\\s]+(?:' + next + ')(?:[^' + letters + ']|$))';
   const out = { patterns: [], kinds: [], skipped: [] };
   TRAINING_AD_HEADS.forEach(([kind, re], index) => {
-    let head = re.source.replace(/^\\^/, '').split(TRAINING_STAFF_AFTER).join('');
+    // Plain string tests on purpose: no regex with a backslash, which reads differently once this
+    // file is embedded in a workflow (template literal).
+    const source = re.source.startsWith('^') ? re.source.slice(1) : re.source;
+    let head = source.split(TRAINING_STAFF_AFTER).join('');
     const ends = head.endsWith(wordEnd);
     if (ends) head = head.slice(0, -wordEnd.length);
-    if (!ends || /\\(\\?<?[!=]/.test(head)) { out.skipped.push({ index, kind }); return; }
+    const lookaround = ['(?=', '(?!', '(?<'].some((mark) => head.includes(mark));
+    if (!ends || lookaround) { out.skipped.push({ index, kind }); return; }
     out.patterns.push('^\\\\s*(?:\\\\([^)]*\\\\)\\\\s*)*' + raw(head) + tail);
     if (!out.kinds.includes(kind)) out.kinds.push(kind);
   });
@@ -1997,7 +2001,7 @@ const runRows = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const LEAD_CORE_VERSION = '2026-12-14.2';
-const THEIRSTACK_CORE_VERSION = '2026-12-14.1';
+const THEIRSTACK_CORE_VERSION = '2026-12-14.2';
 const b = $('Aufbereiten').first().json;
 // One run per Fundort and import, like one run per pot in "Lead-Quellen (TheirStack)".
 const out = b.runs.map((r) => ({
