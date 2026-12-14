@@ -17,12 +17,13 @@ Kampagnen (Entscheidungen von Denis vom 2026-12-09, Epic #207, [ADR-0028](docs/a
 
 Der Kampagnen-Aufbau liegt als Quelltext auf `main`. Was davon in n8n, in Airtable und auf LiveKit läuft, steht in [`docs/PLAN.md`](docs/PLAN.md), [`n8n/workflows/README.md`](n8n/workflows/README.md) und [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md).
 
-| Agent | Modell | LiveKit-Agent-Name |
-| --- | --- | --- |
-| A | OpenAI `gpt-live-1` | `stepsales-gptlive` |
-| B | Google `gemini-3.8-live` | `stepsales-gemini` |
+| Agent | Rolle | Modell | LiveKit-Agent-Name |
+| --- | --- | --- | --- |
+| Outbound | ruft Firmen an | OpenAI `gpt-live-1` | `stepsales-gptlive` |
+| Inbound | nimmt Rückrufe an (`STEPSALES_ROLE=inbound`) | GPT-Live | `stepsales-inbound` |
+| Gemini | nur Tests und Vergleiche | Google `gemini-3.8-live` | Non-Production-Deployment `gemini` von `stepsales-gptlive` |
 
-Gleiche Aufgabe, gleiche Tools, gleicher Prompt, gleicher Lead-Pool. Unterschied nur im Modell (A/B-Vergleich, [ADR-0003](docs/adr/0003-zwei-agents-eine-codebasis.md)).
+Eine Codebasis für alle Rollen und Modelle: Verkaufsgespräch, Tools, Regeln und Tests sind gemeinsam; Inbound hat zusätzlich den eigenen Gesprächsbeginn und die Zuordnung des Anrufers ([ADR-0003](docs/adr/0003-zwei-agents-eine-codebasis.md), geändert durch [ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md)). Der ursprüngliche A/B-Vergleich zweier Outbound-Agents (`stepsales-gptlive` und `stepsales-gemini`, gleicher Lead-Pool) ist seit ADR-0021 pausiert; echte Anrufe gehen nur an GPT-Live.
 
 Seit [ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md): produktiv sind `stepsales-gptlive` (Outbound) und `stepsales-inbound` (eingehende Anrufe, Rolle `STEPSALES_ROLE=inbound`, Modell GPT-Live, [Runbook](docs/runbooks/inbound.md)). Gemini ist nur noch als Non-Production-Deployment `gemini` von `stepsales-gptlive` vorgesehen; der A/B-Vergleich ist pausiert. Stand laut [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md): Beide Agents laufen im Web-Test-Modus, der frühere Agent `stepsales-gemini` ist gelöscht, und das Gemini-Deployment ist noch nicht angelegt.
 
