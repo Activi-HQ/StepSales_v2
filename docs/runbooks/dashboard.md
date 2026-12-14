@@ -218,9 +218,24 @@ Stand 2026-12-14: Der Schalter Hormon-Modul ist im Quelltext, noch nicht deployt
 | Scraping | `Lead-Regeln.Scraping aktiv` | Einschalten nur bei aktiver Regel. Startet heute keinen Lauf: den Abruf steuert der TheirStack-Workflow (#217, #254) |
 | Hormon-Modul | `Config.hormones_enabled` = `true`/`false` | Seit #360. Wirkt ab dem nächsten Anruf, nicht auf laufende Gespräche. Der Schlüssel muss in Airtable genau einmal stehen; fehlt er, zeigt die Karte nur einen Hinweis und schreibt nichts. Was das Modul tut: [`docs/technik/08-hormone.md`](../technik/08-hormone.md) |
 
-Jede Änderung fragt im Browser nach und nennt die Folge. Danach steht im Fehler-Log ein Eintrag (Stufe `info`, Workflow „Voice Control (Dashboard)“, schon als erledigt markiert) mit wer, wann, was, alt und neu. Gleicher Wert: nichts wird geschrieben (Ausschalten wird immer geschrieben). Doppelter oder fehlender Config-Schlüssel: nichts wird geschrieben. Klappt der Eintrag im Fehler-Log nicht, wird die Änderung zurückgenommen; nur ein Ausschalten des Wählbetriebs bleibt stehen.
+Jede Änderung fragt im Browser nach und nennt die Folge. Im Fehler-Log steht dazu ein Eintrag (Stufe `info`, Workflow „Voice Control (Dashboard)“, schon als erledigt markiert) mit wer, wann, was, alt und neu. Gleicher Wert: nichts wird geschrieben (Ausschalten wird immer geschrieben). Doppelter oder fehlender Config-Schlüssel: nichts wird geschrieben.
 
-Grenze: Airtable kennt kein bedingtes Schreiben. Ändern zwei Personen Leitungen, Kampagne oder Scraping fast gleichzeitig, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log. Den Wählbetrieb betrifft das nicht, weil das Dashboard ihn nur ausschaltet.
+**Reihenfolge seit #364 (Lösung 4, Entscheidung Denis 2026-12-14, 14:27 Uhr; ADR-0029, Entscheidung 8):** Der Worker schreibt zuerst den Eintrag ins Fehler-Log und danach den Wert. Eine Rücknahme gibt es nicht mehr. Das gilt für Leitungen, Kampagne, Scraping und Hormon-Modul; das Ausschalten des Wählbetriebs bleibt, wie es war.
+
+| Fall | Was in Airtable steht | Antwort |
+| --- | --- | --- |
+| Eintrag klappt, Änderung klappt | neuer Wert, ein Eintrag | gespeichert und protokolliert |
+| Eintrag klappt nicht | alter Wert, kein Eintrag; es wird nichts geschrieben. Lief der Eintrag in eine Zeitüberschreitung, kann er trotzdem angekommen sein; dann folgt ein zweiter Eintrag „nicht ausgeführt“ | `log_failed_not_changed` |
+| „Wählbetrieb aus“ (Ausnahme: erst der Wert, dann der Eintrag, damit der Kill-Switch nie auf das Fehler-Log wartet) | `dial_enabled` = `false`; scheitert der Eintrag, bleibt der Wert stehen. Scheitert das Schreiben, sagt ein Eintrag „nicht ausgeführt“ bzw. „Ausführung unklar“ | gespeichert und protokolliert, sonst „gespeichert, Eintrag fehlt“; bei Schreibfehler dessen Code |
+| Eintrag klappt, Änderung scheitert | alter Wert, dazu ein zweiter Eintrag „Voice Control: nicht ausgeführt: …“ (`ausgefuehrt: false`, `grund`) | Code des Schreibfehlers (`auth`, `rate_limit`, `airtable_error`, `record_not_found`) |
+| Eintrag klappt, Änderung scheitert, zweiter Eintrag auch | alter Wert; im Fehler-Log steht nur der erste Eintrag und nennt eine Änderung, die es nicht gibt | `not_changed_log_stale` |
+| Zeitüberschreitung beim Schreiben, erneutes Lesen scheitert | unbekannt; zweiter Eintrag „Voice Control: Ausführung unklar: …“, wenn er noch geschrieben werden kann | `change_unclear` |
+
+Ein Eintrag ohne zweiten Eintrag heißt also in aller Regel: ausgeführt. Nach `not_changed_log_stale` oder `change_unclear` den Wert in Airtable ansehen und den Eintrag im Fehler-Log von Hand ergänzen.
+
+Warum: Vorher schrieb der Worker erst den Wert und nahm ihn zurück, wenn der Eintrag scheiterte. Schalteten zwei Personen fast gleichzeitig auf denselben Wert und scheiterte bei einer der Eintrag, setzte deren Rücknahme die protokollierte Änderung der anderen zurück (#364). Airtable hat am Datensatz keine Versionsnummer, daran ließ sich der eigene Schreibvorgang nicht erkennen.
+
+Grenze: Airtable kennt kein bedingtes Schreiben. Ändern zwei Personen Leitungen, Kampagne oder Scraping fast gleichzeitig, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log. Die Reihenfolge der Einträge muss dabei nicht die Reihenfolge des Schreibens sein. Den Wählbetrieb betrifft das nicht, weil das Dashboard ihn nur ausschaltet.
 
 Schutz: nur angemeldet (Access und `ALLOWED_EMAILS`), nur `POST` mit JSON vom eigenen Ursprung (gegen Anfragen fremder Seiten mit dem Access-Cookie).
 

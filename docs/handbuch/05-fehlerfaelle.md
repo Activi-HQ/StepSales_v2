@@ -40,9 +40,10 @@ Meldung „Nicht gespeichert (*Code*)“. Es wurde **nichts** geändert.
 | `auth` | Schreib-Token abgelehnt | Technik melden |
 | `rate_limit` | Airtable-Ratenlimit | eine Minute warten |
 | `airtable_error`, `network` | Airtable oder Netz nicht erreichbar | später erneut; im Notfall direkt in Airtable |
-| `log_failed_reverted` | Der Eintrag im Fehler-Log ging nicht; die Änderung wurde zurückgenommen | später erneut |
-| `log_failed_not_reverted` | Eintrag ging nicht, Zurücknehmen auch | **In Airtable nachsehen**, welcher Wert steht; Technik melden |
-| `log_failed_newer_value` | Eintrag ging nicht; inzwischen hat jemand anderes den Wert geändert | In Airtable nachsehen |
+| `log_failed_not_changed` | Der Eintrag im Fehler-Log ging nicht; es wurde nichts geändert (seit #364, gilt nach dem nächsten Deploy des Dashboards) | später erneut |
+| `not_changed_log_stale` | Nichts geändert, aber im Fehler-Log steht ein Eintrag über die Änderung, und der berichtigende Eintrag ging nicht | Technik melden; Eintrag im Fehler-Log von Hand ergänzen |
+| `change_unclear` | Zeitüberschreitung beim Schreiben; ob der Wert steht, ist offen | **In Airtable nachsehen**, welcher Wert steht; Technik melden |
+| `log_failed_reverted`, `log_failed_not_reverted`, `log_failed_newer_value` | Nur bis zum Deploy von #364: Eintrag ging nicht, die Änderung wurde zurückgenommen bzw. nicht zurückgenommen | In Airtable nachsehen, welcher Wert steht |
 
 ## Kampagnen
 
