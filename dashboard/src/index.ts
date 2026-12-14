@@ -3,7 +3,7 @@
 // Access-Token gibt es weder Daten noch die Oberfläche.
 
 import { authenticate } from './access.ts';
-import { AirtableError, createClient, loadRaw, TABLES } from './airtable.ts';
+import { AirtableError, createClient, INTERFACE_PAGES, loadRaw, TABLES } from './airtable.ts';
 import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { buildSummary } from './summary.ts';
@@ -131,7 +131,11 @@ async function summary(request: Request, env: Env, deps: Deps, viewer: string): 
     ...buildSummary(raw, now, scope),
     viewer,
     source,
-    airtable: { base: `https://airtable.com/${env.AIRTABLE_BASE_ID}`, tables: { leads: TABLES.leads, errors: TABLES.errors } },
+    airtable: {
+      base: `https://airtable.com/${env.AIRTABLE_BASE_ID}`, tables: { leads: TABLES.leads, errors: TABLES.errors },
+      // #288: Seite „Leads in Prüfung“ im Airtable-Interface; dort wird freigegeben und abgelehnt.
+      pages: { review: INTERFACE_PAGES.review },
+    },
   });
 }
 
