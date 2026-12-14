@@ -148,7 +148,7 @@ Noch **nicht** in n8n übernommen; die Übernahme braucht ein „bestätige“ v
 - **Im Fehler-Log** einmal je Kampagne und Leitfaden (`Kurztext`: `Aktiv ohne Testlauf · <Kampagnen-ID> · <Einsatz> <Version>`, ungekürzt); im Bericht je Leitfaden eine Zeile, jeden Werktag, solange es gilt. Nicht über „Alert“.
 - **Ruhig bei Fehlern:** Sind die Testanrufe oder die Leitfäden nicht lesbar, entsteht kein Hinweis. In der Fassung in n8n vor der Übernahme gibt es den Node nicht; der Bericht bleibt dort, wie er ist.
 - **Grenzen:** Der Hinweis weiß nicht, ob der Testlauf bestanden ist (das bewertet der Coach am Transkript). Er zählt nur ausgehende Testanrufe: „Inbound“ schreibt keine Version an den Anruf. Web-Test und Sprach-Simulation sieht er nicht.
-- **Folgen nach der Übernahme:** je Lauf eine Airtable-Anfrage mehr (22 im Monat), gerechnet ist eine Seite, also bis 100 Testanrufe; eingetragen in `agent/tests/airtable_calls.py`. Kein neues Feld, kein neuer `Config`-Schlüssel.
+- **Folgen nach der Übernahme:** je Lauf eine Airtable-Anfrage mehr (22 im Monat) und je 100 Testanrufe über die ersten 100 hinaus eine weitere: Der Node liest alle Testanrufe mit Kampagne, ohne Zeitraum. Eingetragen in `agent/tests/airtable_calls.py` (`pt`); die Monatsrechnung nimmt eine Seite an. Kein neues Feld, kein neuer `Config`-Schlüssel.
 - **Offen (Denis):** Stufe `warn` oder `error`; ob ein Testanruf je Leitfaden reicht oder Airtable das Ergebnis des Testlaufs festhalten soll; ob `Aktiv` ohne Testlauf technisch gesperrt wird (`STATUS-REGELN.md`, Abschnitt 6).
 - Tests: `agent/tests/test_n8n_tagesbericht_testlauf.py`.
 

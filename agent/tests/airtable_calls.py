@@ -488,9 +488,9 @@ _REPORT = (
     Step("Find dialable leads", pages="pl"),
     # Folge-PR zu #223: aktives Platzhalter-Paket (dritter Grund für den Testbetrieb), ``limit: 1``.
     "Find placeholder packages",
-    # #224: Testanrufe mit Kampagne und Leitfaden-Version („Aktiv ohne Testlauf“). Gerechnet ist
-    # eine Seite (bis 100 Testanrufe); läuft bei jedem Lauf einmal (``executeOnce``).
-    "Find test calls",
+    # #224: Testanrufe mit Kampagne und Leitfaden-Version („Aktiv ohne Testlauf“), ohne Zeitraum:
+    # je 100 Testanrufe eine Anfrage (``pt``); läuft bei jedem Lauf einmal (``executeOnce``).
+    Step("Find test calls", pages="pt"),
     # #233: Kosten und Monatsbudget. Alle Anrufe des Monats bis zum Ende des Zeitraums (je 100 eine
     # Anfrage, ``pm``), Quell-Läufe und bezahlte Zahlungen des Monats (je eine Seite gerechnet).
     # Alle drei laufen bei jedem Lauf einmal (``executeOnce``, ``alwaysOutputData``).
@@ -1304,6 +1304,8 @@ def project_attempts(
             # Schreibzugriffe für neue Hinweise je Kampagne (Weg ``report_notice``, je Hinweis
             # eine Anfrage); ihre Zahl hängt an Ereignissen und steht so im Dokument, Abschnitt 6.
             # „Find month calls“ (#233): Obergrenze alle Anrufe eines Monats.
+            # „Find test calls“ (#224): gerechnet ist eine Seite, also bis 100 Testanrufe mit
+            # Kampagne insgesamt (Annahme; die Zahl wächst mit jedem Testanruf und ist unbekannt).
             a.workdays
             * requests("tagesbericht.ts", "report", pc=pages(n), pl=pages(leads), pm=pages(month))
             + a.workdays * requests("follow-up-sequenz.ts", "nothing_due")

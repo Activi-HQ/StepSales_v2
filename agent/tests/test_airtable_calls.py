@@ -305,6 +305,9 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("tagesbericht.ts", "report", {"pc": 4}, 18),
         ("tagesbericht.ts", "report", {"pc": 4, "pl": 3}, 20),
         ("tagesbericht.ts", "report", {"pc": 4, "pl": 3, "pm": 20}, 39),
+        # #224: „Find test calls“ liest alle Testanrufe mit Kampagne, je 100 eine Anfrage
+        ("tagesbericht.ts", "report", {"pt": 3}, 17),
+        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3, "pm": 20, "pt": 3}, 41),
         ("tagesbericht.ts", "report_notice", {"m": 4}, 19),
         ("livekit-ereignisse.ts", "result_known", {}, 2),
         ("leads-aus-firmen.ts", "build", ac.EXAMPLE_VARS["leads-aus-firmen.ts"], 64),

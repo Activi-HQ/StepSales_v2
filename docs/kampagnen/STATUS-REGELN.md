@@ -107,6 +107,7 @@ Was der Hinweis nicht kann:
 - Er sieht keinen Web-Test und keine Sprach-Simulation.
 - Er prüft nicht `Kampagnen.Produkt`, die Inbound-Felder und die Hinweise der Aktionen: Sie haben keine Version.
 - Er kommt höchstens einen Werktag nach dem Wechsel auf `Aktiv`, nicht sofort.
+- Er liest bei jedem Lauf alle Testanrufe mit Kampagne, ohne Zeitraum. Das kostet je 100 Testanrufe eine Airtable-Anfrage und wächst mit jedem Testanruf.
 
 ## 6. Nicht geregelt: Fragen an Denis
 
