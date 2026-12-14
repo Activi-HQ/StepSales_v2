@@ -82,7 +82,7 @@ Die Quellen sind ein unveränderter Export des Live-Stands. Vor jeder Nutzung zu
 
 - `lead-core.js` (T4, [ADR-0015](../../docs/adr/0015-lead-intelligence-architektur.md)): reine Funktionen für Lead-Adapter – `normalizePosting` (Datenvertrag v1, nur freigegebene Quellen, nur deutsche Anzeigen), `companyKey`, `normPhone`, `normDomain`, `detectLanguage`, `groupCompanies` (Abgleich Domain → Name+PLZ → Telefon; gleicher Name ohne passende PLZ → `needs_review`, kein automatisches Zusammenführen). Wird an den Anfang der jeweiligen Code-Nodes kopiert; Tests: `agent/tests/test_lead_core.py`. T7: `extractSignals` (Signale mit Belegen, `possible_reach_gap` nur als Vermutung, ohne `now` Abbruch) und `scoreLead` (Gewichte laut Datenvertrag §5, Owner D4; nur Priorisierung). T8: `evaluateEligibility` (Pflicht-Gate, Datenvertrag §4: Telefon aus Anzeige, DNC Lead/Firma, früherer Einwand, Ausschlüsse inkl. Textsignale `detectExclusions`, >9 Anzeigen, Größe 10–249 bzw. unbekannt, nur freigegebene Quellen, nur Deutsch, Daten ≤30 Tage, aktiv rekrutierend; Fehler → `blocked`; Firmen-Abgleich `needs_review` → `needs_review`). T10: `routeStrategy` (deterministisch, erste Regel gewinnt: mehrere Portale → `multi_source_v1`, nur Karriereseite → `career_page_v1`, StepStone, Indeed, regional, stellenanzeigen, sonst `default_v1`; IDs = `agent/src/stepsales_agent/strategies.py`, per Test abgeglichen). T5: `mapApifyItem` (Feldzuordnung je Actor, Telefon/Ansprechpartner aus Anzeigentext). #253: `mapTheirStackItem` (TheirStack als Lieferant, siehe „Quelltext weiter als n8n: TheirStack-Adapter“). #279: `contactInText` mit weiteren Formen und `sizeInText` (Mitarbeiterzahl aus dem Anzeigentext, Prüfgrund `size_in_ad_text_above_max`), siehe „Quelltext weiter als n8n: Ansprechpartner und Mitarbeiterzahl“; Tests: `agent/tests/test_lead_text_hints.py`. Seit #320 `trainingAdKind` (Anzeige für Ausbildung, Praktikum, duales Studium, Werkstudenten, Trainees oder Abschlussarbeit, erkannt am Titel; Gründe `only_training_ads` und `training_ad_<gruppe>`), siehe „Quelltext weiter als n8n: Anzeigen für Ausbildung, Praktikum und Studierende“. Verwendet in `src/lead-quellen.ts`; der Dispatcher prüft `Eligibility Status` noch nicht (Änderung braucht Freigabe).
 - `backfill-core.js` (#149): `buildBackfill(postings, anzeigen, firmen)` für den Einmal-Workflow „Anzeigentext nachtragen“. Reine Funktion, braucht `lead-core.js` im selben Code-Node. Bewusst eine eigene Datei: `lead-core.js` ist in Workflows eingebettet, die schon in n8n stehen; eine Änderung dort würde sie vom Repo abweichen lassen. Tests: `agent/tests/test_anzeigentext_nachtragen.py`.
-- `theirstack-core.js` (#254, [ADR-0030](../../docs/adr/0030-theirstack-als-lieferant.md)): `theirStackPots` (Lead-Regeln → Töpfe mit Suchfiltern), `theirStackBudget` (Aufteilung und Umlegen der Credits), `theirStackRequests` (Seiten je Abruf) und die festen Grenzen. Reine Funktionen, brauchen `lead-core.js` im selben Code-Node. Eigene Datei aus demselben Grund wie `backfill-core.js`. Tests: `agent/tests/test_theirstack_core.py`.
+- `theirstack-core.js` (#254, [ADR-0030](../../docs/adr/0030-theirstack-als-lieferant.md)): `theirStackPots` (Lead-Regeln → Töpfe mit Suchfiltern), `theirStackBudget` (Aufteilung und Umlegen der Credits), `theirStackRequests` (Seiten je Abruf), `theirStackTitleExclusions` (Titel-Ausschluss für Ausbildung, Praktikum und ähnliche, abgeleitet aus der Wortliste in `lead-core`, #325) und die festen Grenzen. Reine Funktionen, brauchen `lead-core.js` im selben Code-Node. Eigene Datei aus demselben Grund wie `backfill-core.js`. Tests: `agent/tests/test_theirstack_core.py`.
 - `kampagnen-import-core.js` (#245, [ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Prüfer für das Schema der Aufnahme-Datei (`kiSchemaErrors`, nur die Schlüsselwörter, die `docs/kampagnen/kampagne.schema.json` benutzt; ein unbekanntes Schlüsselwort ist ein Fehler), Zusatzprüfungen (`kiExtraErrors`), Abbildung auf Airtable-Zeilen (`kiPlan`), Entscheidung bei vorhandener Kampagne (`kiDecide`), Fortschritt der Schreibkette (`kiProgress`), Protokollzeile und Antwort (`kiLogRow`, `kiResult`). Reine Funktionen ohne `lead-core.js`. Tests: `agent/tests/test_n8n_kampagnen_import.py`.
 
 ## Eligibility-Gate im Dispatcher (2026-11-30, Owner-Freigabe)
@@ -984,7 +984,7 @@ Entscheidung des Owners vom 2026-12-10, 13:00 Uhr: Die Regeln stehen in Airtable
 | `src/lib/theirstack-core.js` | Seitengröße und Seiten je Suche im kostenlosen Tarif | 25 und 5, also höchstens 125 Anzeigen je Topf und Lauf |
 | `src/lib/theirstack-core.js` | Gesperrte Adressen, in jeder Abfrage | `linkedin.com` (ADR-0015) |
 | `src/lib/theirstack-core.js` | Erlaubte Fundorte und ihre Adressen | `indeed.com`, `stepstone.de`, `stellenanzeigen.de`; jeder andere Fundort ist aus |
-| `config/theirstack.json` | Einstellungen der Suche ohne Feld in Airtable | Deutschland, nur offene Anzeigen, nur direkte Arbeitgeber, Telefonnummer im Anzeigentext |
+| `config/theirstack.json` | Einstellungen der Suche ohne Feld in Airtable | Deutschland, nur offene Anzeigen, nur direkte Arbeitgeber, Telefonnummer im Anzeigentext; seit #325 `ohne_ausbildung_praktikum` (Titel-Ausschluss, siehe Abschnitt zu #325) |
 | `config/theirstack.json` | Wohin freie Credits gehen (`umlegen_an_kampagnen`) | `K2_REPOSTING` |
 | `config/theirstack.json` | Startwerte | die zwei Kampagnen und drei Regeln, wie am 2026-12-10 um 13:14 Uhr in Airtable angelegt |
 
@@ -1012,7 +1012,7 @@ Mit den Zählungen vom 2026-12-10, 00:29 bis 00:32 Uhr, und 268 Credits rechnet 
 
 **Seit 2026-12-10, 15:20 Uhr, in n8n angelegt (`sfjTkghxLsk9h4iP`, inaktiv). Ein Zähllauf (15:21 Uhr) und ein Schreiblauf (16:25 Uhr) sind gelaufen; der Schalter steht wieder auf „nur zählen“.** Einzelheiten unter „Stand in n8n“ am Ende dieses Abschnitts und unter „Grundbestand geladen“.
 
-`src/lead-quellen-theirstack.ts` ist **generiert**: Vorlage `templates/lead-quellen-theirstack.template.ts`, Generator `python n8n/workflows/scripts/gen_lead_quellen.py`. Eingebettet sind `lib/lead-core.js`, `lib/theirstack-core.js` (`2026-12-11.3`, seit #217), die Suchbegriffe, die Sperrliste und aus `config/theirstack.json` nur die Sucheinstellungen und die Empfänger freier Credits. Die Startwerte sind nicht eingebettet: Die Regeln liest der Workflow bei jedem Lauf aus Airtable. Tests: `agent/tests/test_lead_quellen_theirstack.py`.
+`src/lead-quellen-theirstack.ts` ist **generiert**: Vorlage `templates/lead-quellen-theirstack.template.ts`, Generator `python n8n/workflows/scripts/gen_lead_quellen.py`. Eingebettet sind `lib/lead-core.js`, `lib/theirstack-core.js` (`2026-12-14.1`, seit #325), die Suchbegriffe, die Sperrliste und aus `config/theirstack.json` nur die Sucheinstellungen und die Empfänger freier Credits. Die Startwerte sind nicht eingebettet: Die Regeln liest der Workflow bei jedem Lauf aus Airtable. Tests: `agent/tests/test_lead_quellen_theirstack.py`.
 
 **Ablauf**
 
@@ -1119,6 +1119,52 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 **Nicht geprüft:** in n8n weder angelegt noch mit `validate_workflow` geprüft; die Airtable-Formel für die Quell-Läufe des Monats ist nicht gegen Airtable gelaufen. Parameter von Webhook 2.2, Respond to Webhook 1.5 und Schedule Trigger 1.4 am 2026-12-11 über `get_node_types` nachgelesen.
 
 **Schritte bis zum Betrieb, jeder mit eigenem „bestätige“:** Credential „StepSales Scraping Secret“ in n8n anlegen; fünf Config-Zeilen mit Werten (Denis); Kostendeckel je Regel setzen; Workflow in n8n übernehmen und Credentials prüfen; Webhook mit und ohne Secret aufrufen (ohne → 403); Aktivieren.
+
+## Quelltext weiter als n8n: Ausbildung, Praktikum und ähnliche schon in der Suche ausgeschlossen (2026-12-14, #325)
+
+**Nur Quelltext. In n8n, Airtable und bei TheirStack ist nichts geändert; es gab keinen Aufruf der TheirStack-Schnittstelle, auch keine Zählung.** In n8n läuft „Lead-Quellen (TheirStack)“ (`sfjTkghxLsk9h4iP`, inaktiv) ohne diesen Filter. `theirstack-core` steht im Repo auf `2026-12-14.1`; `lead-core` ist nicht angefasst.
+
+**Was sich ändert:** Jeder Topf trägt zusätzlich den Filter `job_title_pattern_not`. Eine Anzeige, deren Titel auf eines der Muster passt, liefert TheirStack nicht; sie kostet keinen Credit und wird nicht gespeichert. Der Filter steht in der Zählung und in jedem Abruf, weil beide dieselben Filter des Topfs benutzen. Schalter: `suche.ohne_ausbildung_praktikum` in `config/theirstack.json` (im Repo `true`; nur genau `true` schaltet ein).
+
+**Beleg aus der Doku von TheirStack** (API-Referenz „Search Jobs“, gelesen am 2026-12-14):
+
+- `job_title_pattern_not`: Liste von Regex-Mustern, ohne Unterschied von Groß- und Kleinschreibung; geliefert werden die Anzeigen, deren Titel auf keines der Muster passt.
+- `job_title_not` (Wörter statt Regex) schließt Titel aus, die alle Wörter eines Eintrags enthalten, an beliebiger Stelle. Nicht benutzt: „Elektriker mit abgeschlossener Ausbildung“ wäre damit ausgeschlossen, und `lead-core` behält diese Anzeige.
+- `employment_statuses_or` kennt die Werte `internship` und `apprenticeship`, aber nur als Auswahl; einen Ausschluss (`…_not`) gibt es nicht. Nicht benutzt.
+- Zählung (`POST /v1/jobs/search/count`, Seite „Counting results“): 1 Credit je Zählung mit mindestens einem Treffer, keine Anzeigen-Credits.
+
+**Eine Quelle für die Wörter:** `theirStackTitleExclusions` übersetzt die Einträge von `TRAINING_AD_HEADS` aus `lead-core` (#320, PR #323) in Muster für TheirStack. Kein Wort steht ein zweites Mal im Quelltext. Ein neues Wort in `lead-core` steht nach dem nächsten Erzeugen auch in der Suche.
+
+**Die Suche schließt weniger aus als `lead-core`, mit Absicht:**
+
+- Sie schaut nur auf den Anfang des Titels. „Kaufmann – Ausbildung zur Kauffrau“ wird weiter gelesen und danach von `lead-core` aussortiert.
+- Nach dem Wort muss der Titel enden oder es folgt ein Trennzeichen, eine Zahl oder eines der Wörter `zum`, `zur`, `als`, `im`, `in`, `für`, `bei`, `ab`, `und` (`THEIRSTACK_TITLE_NEXT_WORDS`). „Ausbildung zum Koch“, „Praktikant (m/w/d) im Vertrieb“ und „Werkstudent (m/w/d)“ fallen weg. „Werkstudent Controlling“ und „Auszubildender Mechatroniker“ werden weiter gelesen. Grund: `lead-core` behält Titel wie „Azubi-Betreuer“ und „Trainee Manager“ über eine Vorausschau im Regex; ob TheirStack Vorausschau annimmt, steht nicht in der Doku, also kommen die Muster ohne aus.
+- Drei Einträge von `lead-core` werden nicht übersetzt, weil sie Vorausschau brauchen: „Praxisintegrierte Ausbildung zum …“ (Adjektive davor) und die zwei Werbesätze („Starte deine Ausbildung als …“, „Teilnehmer für berufsbegleitende Ausbildung zum …“).
+- „… möglich“ direkt nach dem Wort schließt nicht aus (wie in `lead-core`).
+
+**Eine bekannte Abweichung in die andere Richtung:** Beginnt ein Titel mit dem Wort und nennt es im selben Titelteil als Anforderung („Ausbildung zum Kaufmann erforderlich“), schließt die Suche die Anzeige aus, `lead-core` würde sie behalten. Annahme von Claude: solche Titel kommen praktisch nicht vor; nicht gemessen.
+
+**Tests** (`agent/tests/test_theirstack_core.py`, alle ohne Netz):
+
+- `test_search_and_word_list_of_lead_core_do_not_drift_apart`: schlägt fehl, wenn `lead-core` eine Gruppe oder einen Eintrag bekommt, den die Suche weder übersetzt noch als bekannt ausgelassen führt.
+- `test_search_never_excludes_more_than_lead_core_over_built_titles`: rund 310.000 zusammengesetzte Titel; was die Suche ausschließt, schließt auch `trainingAdKind` aus. Dazu dieselbe Probe über die Titel aus `test_lead_core.py`.
+- `test_search_patterns_need_no_lookaround`: kein Muster benutzt Vorausschau, Rückschau oder `\b`.
+- Die Muster werden in den Tests mit dem Regex von JavaScript geprüft, nicht mit dem von TheirStack.
+
+**Nicht geprüft (Annahmen):**
+
+- Ob TheirStack die Muster in dieser Schreibweise annimmt (Umlaute, `^`, `$`, Zeichenklassen) und ob `job_title_pattern_not` neben `job_title_or` wie erwartet wirkt. Die Doku nennt den Regex-Dialekt nicht. Lehnt TheirStack ein Muster ab, scheitert die Zählung des Topfs, und der Topf liest nichts.
+- Wie viele Anzeigen der Filter spart. Das zeigt erst die Zählung vorher und nachher (Akzeptanzkriterium von #325, Live-Schritt).
+
+**Gespeicherte Suchen bei TheirStack:** Im Repo steht keine gespeicherte Suche als Quelltext. Der Webhook-Weg (#258) hängt an einer gespeicherten Suche im TheirStack-Konto; sie bekommt den Filter erst, wenn jemand ihn dort einträgt (Muster: Ausgabe von `theirStackTitleExclusions().patterns`).
+
+**„TheirStack-Import“** (`src/theirstack-import.ts`) bettet `theirstack-core` ein und ist neu erzeugt; sein Verhalten ändert sich nicht (er sucht nicht).
+
+**Schritte bis zum Betrieb, jeder mit eigenem „bestätige“:**
+
+1. Zählung vorher und nachher je Topf, Ergebnis ins Ticket #325 (ohne Firmennamen). Kostet je Zählung mit Treffern 1 Credit.
+2. „Lead-Quellen (TheirStack)“ in n8n übernehmen (`sfjTkghxLsk9h4iP`), Vergleich nach `docs/runbooks/n8n-abgleich.md`.
+3. Gespeicherte Suche bei TheirStack anpassen, falls der Webhook-Weg in Betrieb geht.
 
 ## Stand in n8n: Lead-Workflows auf `main` `6291dbd` (2026-12-10, #299)
 

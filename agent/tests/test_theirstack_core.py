@@ -444,7 +444,7 @@ def test_config_start_values_give_the_decided_plan() -> None:
     keys = {p["campaign_key"] for p in res["pots"]}
     assert keys == {"K1_MULTIPOSTING", "K2_REPOSTING"}
     assert set(cfg["umlegen_an_kampagnen"]) == {"K2_REPOSTING"}
-    assert cfg["suche"] == SEARCH
+    assert cfg["suche"] == TRAINING_SEARCH  # seit #325 mit Ausschluss im Titel
 
 
 def test_config_start_values_are_drafts_and_fit_the_hard_cap() -> None:
@@ -824,3 +824,307 @@ def test_lock_window_uses_zeit_like_the_airtable_filter() -> None:
         "reason": "anderer_lauf_aktiv",
         "winner": LOCK + "a",
     }
+
+
+# ---------- #325: Ausbildung, Praktikum und ähnliche schon in der Suche ausschließen ----------
+
+TRAINING_SEARCH = {**SEARCH, "ohne_ausbildung_praktikum": True}
+# JS: Titel -> true, wenn die Suche die Anzeige ausschließt (wie TheirStack: ohne Groß/Klein).
+SEARCH_EXCLUDES = (
+    "const __res = theirStackTitleExclusions().patterns.map((p) => new RegExp(p, 'i'));\n"
+    "const searchExcludes = (t) => __res.some((re) => re.test(t));\n"
+)
+
+
+def search_js(body: str) -> Any:
+    return run_node(
+        LIB + "\n" + TS_PATH.read_text(encoding="utf-8") + "\n" + SEARCH_EXCLUDES + body
+    )
+
+
+def training_cases() -> list[tuple[str, str]]:
+    """Die Titel aus dem Test der Wortliste (test_lead_core.py), nicht abgeschrieben."""
+    import test_lead_core
+
+    mark = next(m for m in test_lead_core.test_training_ad_kind.pytestmark if m.args)
+    return list(mark.args[1])
+
+
+def test_training_ads_are_excluded_in_the_search_filter() -> None:
+    f = pots([rule()], search=TRAINING_SEARCH)["pots"][0]["filters"]
+    assert f["job_title_pattern_not"] == call("theirStackTitleExclusions().patterns")
+    assert len(f["job_title_pattern_not"]) >= 10
+    # die Suchbegriffe bleiben daneben stehen
+    assert f["job_title_or"] == TERMS
+
+
+@pytest.mark.parametrize("value", [False, None, "true", 1])
+def test_training_filter_is_off_without_the_exact_setting(value: Any) -> None:
+    search = {**SEARCH, "ohne_ausbildung_praktikum": value}
+    assert "job_title_pattern_not" not in pots([rule()], search=search)["pots"][0]["filters"]
+    assert "job_title_pattern_not" not in pots([rule()])["pots"][0]["filters"]
+
+
+def test_repo_config_switches_the_training_filter_on() -> None:
+    cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    assert cfg["suche"]["ohne_ausbildung_praktikum"] is True
+    f = pots([rule()], search=cfg["suche"])["pots"][0]["filters"]
+    assert f["job_title_pattern_not"]
+
+
+def test_training_filter_reaches_every_request_and_stays_a_copy() -> None:
+    pot = pots([rule()], search=TRAINING_SEARCH)["pots"][0]
+    reqs = call(f"theirStackRequests({js(pot)}, 30, ['ts-1'])")["requests"]
+    assert len(reqs) == 2
+    for body in reqs:
+        assert body["job_title_pattern_not"] == pot["filters"]["job_title_pattern_not"]
+
+
+def test_search_and_word_list_of_lead_core_do_not_drift_apart() -> None:
+    """Schlägt fehl, wenn lead-core eine Gruppe oder ein Wort bekommt, das die Suche nicht kennt.
+
+    Die Muster entstehen aus TRAINING_AD_HEADS. Ein neuer Eintrag dort wird entweder übersetzt
+    oder steht unter „skipped“; mehr als die drei bekannten Einträge ohne Übersetzung
+    (Ausbildung mit Adjektiven davor, zwei Werbesätze) sind eine Entscheidung und kein Zufall.
+    """
+    out = call("theirStackTitleExclusions()")
+    heads = call("TRAINING_AD_HEADS.map(([kind, re]) => [kind, re.source])")
+    assert len(out["patterns"]) + len(out["skipped"]) == len(heads)
+    assert sorted(out["kinds"]) == sorted({kind for kind, _ in heads})
+    assert [(s["index"], s["kind"]) for s in out["skipped"]] == [
+        (1, "ausbildung"),
+        (16, "ausbildung"),
+        (17, "ausbildung"),
+    ]
+    for s in out["skipped"]:
+        assert "(?!" in heads[s["index"]][1] or "(?<" in heads[s["index"]][1]
+
+
+def test_search_patterns_need_no_lookaround() -> None:
+    # Der Regex-Dialekt von TheirStack ist nicht dokumentiert: nur, was jeder Dialekt kann.
+    for p in call("theirStackTitleExclusions().patterns"):
+        assert p.startswith("^")
+        for banned in ("(?!", "(?=", "(?<", "\\b", "\\1", "(?i"):
+            assert banned not in p, (banned, p)
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Ausbildung zum Industriekaufmann (m/w/d) 2027",
+        "Ausbildung zur Kauffrau für Büromanagement",
+        "Ausbildung als Koch (m/w/d)",
+        "AUSBILDUNG ZUM KOCH",
+        "Duale Ausbildung zum Koch",
+        "Ausbildung 2027: Fachinformatiker",
+        "IHK-Berufsausbildung zum Lageristen",
+        "Ausbildungsplatz als Tischler",
+        "Ausbildungsplätze 2027",
+        "Auszubildende/r zur Kauffrau",
+        "Azubi (m/w/d)",
+        "Azubi zum Mechatroniker",
+        "Praktikum im Marketing",
+        "Pflichtpraktikum im Bereich Personal",
+        "Praktikant (m/w/d) im Vertrieb",
+        "Praktikant*in für das Controlling",
+        "Praktikum / Werkstudent Vertrieb",
+        "Duales Studium (B.A.)",
+        "Duales Bachelorstudium (m/w/d)",
+        "Werkstudent (m/w/d)",
+        "Werkstudent/in im Marketing",
+        "Werkstudententätigkeit im Einkauf",
+        "Working Student (m/w/d)",
+        "Trainee (m/w/d)",
+        "Traineeprogramm im Vertrieb",
+        "Abschlussarbeit im Bereich Logistik",
+        "Abschlußarbeit im Bereich Logistik",
+        "Bachelorarbeit im Bereich Logistik",
+        "Masterand/in",
+        "Thesis im Bereich Vertrieb",
+        "(Junior) Trainee (m/w/d)",
+    ],
+)
+def test_search_excludes_typical_training_titles(title: str) -> None:
+    assert call(f"trainingAdKind({js(title)})") != ""
+    assert search_js(f"return searchExcludes({js(title)});") is True
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        # gewöhnliche Stellen und Personal für Auszubildende: bleiben in der Suche
+        "Buchhalter (m/w/d)",
+        "Ausbilder (m/w/d)",
+        "Ausbildungsleiter (m/w/d)",
+        "Azubi-Betreuer (m/w/d)",
+        "Azubi (m/w/d) Betreuer",
+        "Praktikant/in Betreuer",
+        "Trainee Manager (m/w/d)",
+        "Trainer (m/w/d) Vertrieb",
+        "Praktikumsbetreuer (m/w/d)",
+        "Elektriker (m/w/d) mit abgeschlossener Ausbildung",
+        "Abgeschlossene Ausbildung als Kaufmann (m/w/d)",
+        # Zusatzangabe (Entscheidung vom 2026-12-10, 20:56 Uhr)
+        "Werkstudent möglich",
+        "Praktikum auch möglich",
+        # Die Suche schaut nur auf den Anfang; diese sortiert lead-core nach dem Lesen aus.
+        "Kaufmann – Ausbildung zur Kauffrau",
+        "Controlling: Werkstudent (m/w/d)",
+        "Werkstudent Controlling",
+        "Auszubildender Mechatroniker",
+        "Starte deine Ausbildung als Koch",
+    ],
+)
+def test_search_keeps_what_it_cannot_be_sure_about(title: str) -> None:
+    assert search_js(f"return searchExcludes({js(title)});") is False
+
+
+def test_search_never_excludes_a_title_from_the_lead_core_cases_that_lead_core_keeps() -> None:
+    cases = training_cases()
+    assert len(cases) > 100
+    titles = [t for t, _ in cases]
+    got = search_js(f"return {js(titles)}.map((t) => searchExcludes(t));")
+    wrong = [t for (t, kind), hit in zip(cases, got, strict=True) if hit and not kind]
+    assert wrong == []
+    # und sie greift bei einem spürbaren Teil der Titel, die lead-core ausschließt
+    hits = sum(1 for (_, kind), hit in zip(cases, got, strict=True) if hit and kind)
+    assert hits >= 20
+
+
+BUILT_TITLES = {
+    "starts": ["", "Duale ", "2027 ", "(Junior) ", "Freie "],
+    "words": [
+        "Ausbildung",
+        "Berufsausbildung",
+        "IHK-Ausbildung",
+        "Ausbildungsplatz",
+        "Ausbildungsplätze",
+        "Ausbildungsstelle",
+        "Azubi",
+        "Azubis",
+        "Auszubildende",
+        "Auszubildender",
+        "Praktikum",
+        "Pflichtpraktikum",
+        "Praktika",
+        "Praktikant",
+        "Praktikantin",
+        "Praktikantenstelle",
+        "Praktikumsplatz",
+        "Duales Studium",
+        "Dualstudium",
+        "Dualer Student",
+        "Dual Studierende",
+        "Werkstudent",
+        "Werkstudentin",
+        "Werkstudententätigkeit",
+        "Werkstudierende",
+        "Working Student",
+        "Trainee",
+        "Traineeprogramm",
+        "Trainee-Programm",
+        "Abschlussarbeit",
+        "Abschlußarbeit",
+        "Diplomarbeit",
+        "Bachelorarbeit",
+        "Masterand",
+        "Master Thesis",
+        "Thesis",
+        "Student zur Erstellung einer Abschlussarbeit",
+        # keine Wörter der Liste
+        "Ausbilder",
+        "Ausbildungsleiter",
+        "Trainer",
+        "Praktikumsbetreuer",
+        "Studium",
+        "Student",
+        "Lehrling",
+        "Volontariat",
+    ],
+    "endings": ["", "/in", "*in", ":in", "/r", "_innen", "/innen", "/n", "s", "e"],
+    "brackets": ["", " (m/w/d)", "(m/w/d)"],
+    "tails": [
+        "",
+        " zum Kaufmann",
+        " zur Kauffrau",
+        " als Koch",
+        " im Marketing",
+        " in Teilzeit",
+        " für Büromanagement",
+        " fuer Betreuer",
+        " bei uns",
+        " ab sofort",
+        " und Studium",
+        " Betreuer",
+        "-Betreuer",
+        " - Betreuer",
+        " -Betreuer",
+        ": Betreuer",
+        ":Betreuer",
+        "/Betreuer",
+        " / Betreuer",
+        ", Betreuer",
+        " – Betreuer",
+        "|Betreuer",
+        "; Betreuer",
+        "Betreuer",
+        " Manager",
+        " Leiterin",
+        " Koordinatorin",
+        " Mentor",
+        " Coach",
+        " Recruiter",
+        " Beauftragte",
+        " möglich",
+        " auch möglich",
+        " ist möglich",
+        " ebenfalls möglich",
+        " Vertrieb",
+        " 2027",
+        "2027",
+        " 2027 Betreuer",
+        " zum",
+        " zumindest",
+        " inklusive",
+        " imker",
+        " alsbald",
+        " - möglich",
+        " / in",
+    ],
+}
+BUILT_TITLES_JS = """
+const wrong = []; let total = 0; let hits = 0;
+for (const a of P.starts) for (const w of P.words) for (const e of P.endings)
+  for (const b of P.brackets) for (const t of P.tails) {
+    const title = a + w + e + b + t;
+    total += 1;
+    if (!searchExcludes(title)) continue;
+    hits += 1;
+    if (!trainingAdKind(title) && wrong.length < 20) wrong.push(title);
+  }
+return { total, hits, wrong };
+"""
+
+
+def test_search_never_excludes_more_than_lead_core_over_built_titles() -> None:
+    """Gegenprobe über zusammengesetzte Titel: Anfang × Wort × Endung × Klammer × Fortsetzung.
+
+    Was die Suche ausschließt, muss auch lead-core ausschließen (trainingAdKind). Umgekehrt
+    nicht: Die Suche darf weniger ausschließen.
+    """
+    out = search_js(f"const P = {js(BUILT_TITLES)};\n" + BUILT_TITLES_JS)
+    assert out["wrong"] == []
+    assert out["total"] > 50000
+    assert out["hits"] > 2000
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["Ausbildung zum Kaufmann erforderlich", "Praktikum im Marketing erwünscht"],
+)
+def test_known_difference_requirement_after_a_leading_training_word(title: str) -> None:
+    # Bekannte Abweichung, im Kommentar von theirStackTitleExclusions und im PR genannt: Der
+    # Titel beginnt mit dem Wort und nennt es im selben Teil als Anforderung. lead-core behält
+    # die Anzeige, die Suche schließt sie aus. Ohne Vorausschau lässt sich das nicht ausdrücken.
+    assert call(f"trainingAdKind({js(title)})") == ""
+    assert search_js(f"return searchExcludes({js(title)});") is True
