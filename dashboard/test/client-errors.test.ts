@@ -444,7 +444,40 @@ test('Auswahl der Steuerung: lehnt Airtable den Lese-Token ab, heißt der Code a
     );
     assert.equal(response.status, 502);
     assert.deepEqual(await response.json(), { ok: false, code });
+    // Während der Sperre danach bleibt ein abgelehnter Token als `auth` sichtbar; sonst heißt es `backoff`.
+    const again = await handle(
+      new Request('https://dashboard.example.com/api/control/options', { headers: { 'Cf-Access-Jwt-Assertion': token } }),
+      makeEnv().env,
+      { now: () => START, fetchImpl, keyResolver: keys.resolver, sleep: async () => {} },
+    );
+    assert.equal(again.status, 503);
+    assert.deepEqual(await again.json(), { ok: false, code: code === 'auth' ? 'auth' : 'backoff' });
   }
+  resetStateForTests();
+});
+
+test('Steuerung: die Meldung zu einem Klick bleibt sichtbar, auch wenn das Nachladen der Auswahl scheitert', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: true, logged: true })
+    : path === '/api/control/options' ? jsonResponse(502, { ok: false, code: 'airtable_error' }) : undefined));
+  await sendDialOff(ui);
+  assert.equal(ui.byId('control-card').hidden, false);
+  assert.ok(textOf(ui.byId('control')).includes('Gespeichert und protokolliert.'));
+});
+
+test('Steuerung: läuft eine Änderung, bleiben neu gezeichnete Knöpfe gesperrt; eine ältere Uhr räumt eine neue gleiche Meldung nicht ab', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.run('state.controlBusy = true; drawControl();');
+  assert.equal(ui.run("Array.from($('control').querySelectorAll('button, input')).every((node) => node.disabled)"), true);
+  ui.run('state.controlBusy = false; drawControl();');
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: false }) : undefined));
+  await sendDialOff(ui);
+  const first = Number(ui.run('state.controlMessageNo'));
+  await sendDialOff(ui);
+  assert.equal(Number(ui.run('state.controlMessageNo')), first + 1);
+  assert.equal(controlMessage(ui), 'Keine Änderung, der Wert war schon so.');
 });
 
 // ---- Karte „Leads in Prüfung“ (#288): Link zur Seite im Airtable-Interface ----
