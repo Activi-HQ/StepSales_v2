@@ -1,6 +1,6 @@
 # 05 Agent: Code, Tools, Einstellungen
 
-- **Stand:** 2026-12-10
+- **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“.
 - **Quelle:** [`agent/src/stepsales_agent/`](../../agent/src/stepsales_agent/), [`agent/pyproject.toml`](../../agent/pyproject.toml), [`agent/Dockerfile`](../../agent/Dockerfile), [`.env.example`](../../.env.example) auf `main`, Commit `cb51c8f`.
 - **Nicht geprüft:** Welche Version auf LiveKit Cloud läuft. Laut [`docs/runbooks/deploy.md`](../runbooks/deploy.md) ist der zuletzt eingetragene Deploy älter als dieser Quelltext; unter anderem fehlt dort der Kampagnen-Teil. Die Übernahme ist Ticket #281; der Abgleich von n8n mit dem Quelltext ist #283. Der Stand von n8n steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“).
 

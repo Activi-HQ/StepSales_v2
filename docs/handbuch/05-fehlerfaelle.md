@@ -41,15 +41,16 @@ Meldung „Nicht gespeichert (*Code*)“. Es wurde **nichts** geändert.
 | `auth` | Schreib-Token abgelehnt | Technik melden |
 | `rate_limit` | Airtable-Ratenlimit | eine Minute warten |
 | `airtable_error`, `network` | Airtable oder Netz nicht erreichbar | später erneut; im Notfall direkt in Airtable |
-| `log_failed_reverted` | Der Eintrag im Fehler-Log ging nicht; die Änderung wurde zurückgenommen | später erneut |
-| `log_failed_not_reverted` | Eintrag ging nicht, Zurücknehmen auch | **In Airtable nachsehen**, welcher Wert steht; Technik melden |
-| `log_failed_newer_value` | Eintrag ging nicht; inzwischen hat jemand anderes den Wert geändert | In Airtable nachsehen |
+| `log_failed_not_changed` | Der Eintrag im Fehler-Log ging nicht; es wurde nichts geändert (seit #364, gilt nach dem nächsten Deploy des Dashboards) | später erneut |
+| `not_changed_log_stale` | Nichts geändert, aber im Fehler-Log steht ein Eintrag über die Änderung, und der berichtigende Eintrag ging nicht | Technik melden; Eintrag im Fehler-Log von Hand ergänzen |
+| `change_unclear` | Zeitüberschreitung beim Schreiben; ob der Wert steht, ist offen | **In Airtable nachsehen**, welcher Wert steht; Technik melden |
+| `log_failed_reverted`, `log_failed_not_reverted`, `log_failed_newer_value` | Nur bis zum Deploy von #364: Eintrag ging nicht, die Änderung wurde zurückgenommen bzw. nicht zurückgenommen | In Airtable nachsehen, welcher Wert steht |
 
 ## Kampagnen
 
 | Was ich sehe | Wahrscheinliche Ursache | Was tun |
 | --- | --- | --- |
-| Kampagne `Aktiv`, aber keine Anrufe | Vor #281: Der Dispatcher in n8n kennt keine Kampagnen | abwarten (#281) |
+| Kampagne `Aktiv`, aber keine Anrufe | Vor #281: Der Dispatcher in n8n ist inaktiv (Stand 2026-12-14); es wählt niemand | abwarten (#281) |
 | ⏳ Kampagne „Läuft“, aber keine Anrufe | ungültiger oder fehlender aktiver Leitfaden (wird still übergangen); keine Leads mit Kampagne; Tageslimit oder Anteil Leitungen `0` oder erreicht; Kill-Switch; Testbetrieb | der Reihe nach prüfen, [01](01-kampagnen.md), Schritt 4 |
 | Voice Control zeigt „Noch nicht gestartet“, „Start fehlt“ oder „Rechtsgrundlage fehlt“ | Feld in der Kampagne | Feld ergänzen (Rechtsgrundlage nur von Denis) |
 | Voice Control zeigt „Zeitraum vorbei“, Status steht noch auf `Aktiv` | Status ändert sich nicht von selbst | Kampagne beenden ([01](01-kampagnen.md), Schritt 5) |
