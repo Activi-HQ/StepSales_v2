@@ -1,6 +1,6 @@
 # 02 Datenmodell: Airtable-Base „StepSales“
 
-- **Stand:** 2026-12-10
+- **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“.
 - **Quelle:** [`airtable/schema.md`](../../airtable/schema.md) und [`airtable/schema.json`](../../airtable/schema.json) auf `main`, Commit `cb51c8f`. Die Spalten „schreibt“ und „liest“ stammen aus den Airtable-Nodes in [`n8n/workflows/src/`](../../n8n/workflows/src/) und aus [`dashboard/src/airtable.ts`](../../dashboard/src/airtable.ts).
 - **Nicht geprüft:** Die Base selbst. `schema.json` ist ein Abbild, das von Hand nachgezogen wird; laut `schema.md` war der letzte vollständige Abgleich mit der Base am 2026-12-06. Was die Workflows in n8n tatsächlich schreiben, hängt vom Stand der Übernahme ab: [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“), Tickets #281 und #283.
 
@@ -18,7 +18,7 @@ Diese Seite gibt den Überblick. Sie führt **keine** Feldliste. Verbindlich sin
 
 `schema.json` enthält 21 Tabellen mit 358 Feldern (gezählt aus der Datei). Je Feld stehen dort ID, Name und Typ. Wo es zutrifft, kommen dazu: `primary` (Primärfeld), `linksTo` (Zieltabelle eines Link-Felds, 60 Felder), `choices` (Auswahlwerte, 50 Felder), `symbol` (Währung), `formula` und `note`. Zweck und Regeln eines Felds stehen nur in `schema.md`.
 
-Seit PR #292 (nach `cb51c8f`, über GitHub gelesen) gibt es zwei weitere Tabellen: `Suchbegriff-Vorschläge` und `Berufsgruppen-Berichte` ([ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)). Laut `schema.md` auf `main` sind sie leer, und kein Workflow liest oder schreibt sie.
+Seit PR #292 (nach `cb51c8f`, über GitHub gelesen) gibt es zwei weitere Tabellen: `Suchbegriff-Vorschläge` und `Berufsgruppen-Berichte` ([ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)). Am 2026-12-14 zählt `schema.json` 23 Tabellen und 389 Felder. Seit PR #309 liest und schreibt der Workflow „Vorschlag umsetzen“ die Tabelle `Suchbegriff-Vorschläge` ([03 Workflows](03-workflows.md)); das Dashboard liest beide Tabellen für die Seite „Berufsgruppen“ (#284). Ob in der Base Zeilen stehen, ist hier nicht gelesen.
 
 ## Regeln, die man kennen muss
 
