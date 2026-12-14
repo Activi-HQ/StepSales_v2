@@ -94,7 +94,7 @@ Regeln:
 
 10. **Eligibility ist Pflicht und eigenständig:** Ein Lead ist nur anrufbar, wenn `Eligibility Status` = `eligible`, zusätzlich zu Regel 2. Der Score hebt das nie auf. *(Der Dispatcher prüft das noch nicht – Folgearbeit T8.)*
 11. **Firmen-DNC:** `Firmen.DNC` = an sperrt alle Leads dieser Firma, auch aus anderen Quellen.
-12. **Idempotenz:** `Stellenanzeigen.Anzeigen-Key` (`<quelle>:<id>`) und `Quell-Läufe.Lauf-ID` (`<quelle>:<run-id>`) sind eindeutig.
+12. **Idempotenz:** `Stellenanzeigen.Anzeigen-Key` (`<quelle>:<id>`) und `Quell-Läufe.Lauf-ID` (`<quelle>:<run-id>`) sind eindeutig. Ein Abruf über TheirStack, der mehrere Portale liefert, schreibt je Portal einen eigenen Quell-Lauf (Abschnitt „TheirStack als Lieferant“, „`Lauf-ID` bei TheirStack“).
 13. **Datenminimierung:** Kontaktdaten nur aus der Anzeige (ADR-0014 F1). Der Text der Anzeige wird seit der Owner-Entscheidung vom 2026-12-05 gespeichert (`Stellenanzeigen.Anzeigentext`, ADR-0023, #149); „kein Volltext“ gilt nicht mehr. Löschfristen sind offen: Anzeigentext je Situation in #153 (bis dahin wird nichts gelöscht), Leads ohne Kauf in #154 (ADR-0015, D5), Information nach Art. 14 DSGVO in #155.
 
 Die neuen Tabellen sind leer und werden von noch keinem Workflow beschrieben.
@@ -140,6 +140,40 @@ Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uh
 26. **`hiring_team` ist kein Kontakt:** `Hiring-Team (TheirStack)` und der Datensatz-Anhang gehen nie in `Kontakt Name`, `Kontakt Telefon`, `Leads.Ansprechpartner` oder in die Daten für die Agentin. Telefon und Ansprechpartner kommen nur aus dem Anzeigentext (ADR-0014 F1).
 27. **Löschen:** Wer den Anzeigentext einer Anzeige leert, leert auch `TheirStack Datensatz` und `Hiring-Team (TheirStack)`. Die Löschregel muss das können, bevor echte TheirStack-Daten geladen werden (#257). Stand #257 (Quelltext, 2026-12-10): „Löschfrist Leads“ leert beide Felder an der Anzeige, die mit dem geleerten Lead verknüpft ist. Der Lauf liest den Inhalt der zwei Felder nicht: Er lässt Airtable filtern, welche Anzeigen gefüllt sind, und liest von `Stellenanzeigen` nur `Leads` (Entscheidung des Owners vom 2026-12-10, 16:24 Uhr). Die Nachschlagefelder `TheirStack Datensatz (Anzeige)` und `Hiring-Team (Anzeige)` am Lead fordert er nicht an; sie können aber in der Antwort von Airtable auf das Leeren eines Leads stehen, dessen Anzeige bleibt (`n8n/workflows/README.md`, Abschnitt „Löschfrist erfasst die TheirStack-Felder“). Eine Regel, die den Anzeigentext leert, gibt es noch nicht (#153); Anzeigen ohne Lead behalten beide Felder bis dahin. Seit dem 2026-12-14 (Quelltext) hält ein Lead, der schon in einem früheren Lauf geleert wurde, die Anzeige nicht mehr fest: Sie wird geleert, wenn jeder Lead daran geleert wird oder schon geleert ist und seine Frist abgelaufen ist. Alle Orte mit Personendaten aus dem TheirStack-Import und ihre Regel: `docs/technik/02-datenmodell.md`, Abschnitt „Personendaten“.
 28. **Domain von TheirStack:** `Website-Domain Quelle` = `theirstack` zählt für den Firmen-Abgleich wie `website` (Entscheidung des Owners vom 2026-12-09). Regel 20 gilt weiter für `email`.
+
+**`Lauf-ID` bei TheirStack (Quelltext, Stand 2026-12-14):** `Quell-Läufe.Quelle` fasst nur ein Portal. Deshalb gibt es je Portal (Fundort) einen eigenen Quell-Lauf, und die `Lauf-ID` beginnt wie bei Apify mit dem Portal:
+
+- „Lead-Quellen (TheirStack)“: `<fundort>:ts-<JJJJMMTT>-<HHmmss>-<Kampagnen-ID>-<von>-<bis>-<Regel-ID>`, ein Lauf je Topf (Kampagne, Altersfenster, Fundort). Die Regel-ID am Ende gibt es seit #217; ältere Läufe enden mit `<bis>`. Beispiel mit Testwerten: `indeed:ts-20261210-140000-K1_TEST-0-7`.
+- „TheirStack-Import“ (Webhook, #258): `<fundort>:tswh-<JJJJMMTT>-<HHmmss>`, ein Lauf je Fundort und Import.
+
+`Provider Run-ID` trägt denselben Wert. Die Zeit ist Europe/Berlin. An der `Lauf-ID` erkennt „Lead-Quellen (TheirStack)“ den Monatsverbrauch einer Regel (`theirStackRunRule`); wer das Format ändert, ändert diese Funktion und ihre Tests im selben PR.
+
+**Feldlisten geprüft (#252, Quelltext `main` `450a081`, 2026-12-14):** Kein bestehender Workflow und keine Abfrage des Dashboards ändert durch die neun Felder ihr Verhalten.
+
+- **Dashboard:** `dashboard/src/airtable.ts` liest jede Tabelle mit fester Feldliste (`fields` ist im Typ `ListOptions` Pflicht). Die vier Felder an Lead und Anzeige fordert es nie an. Die fünf Felder in `Quell-Läufe` liest es seit #222 absichtlich (Regel 18; Seite „Scraping“, Kosten seit #233).
+- **`Quell-Läufe`:** Jeder Lese-Node hat eine feste Feldliste. Von den fünf neuen Feldern wird nur `Credits verbraucht` gelesen („Quell-Läufe des Monats lesen“, „Find month runs“).
+- **`Leads`, `Stellenanzeigen`, `Firmen`:** 26 von 36 Lese-Nodes haben eine feste Feldliste. Zehn haben keine; ihnen liefert Airtable alle Felder, auch `TheirStack Datensatz (Anzeige)` und `Hiring-Team (Anzeige)` am Lead bzw. `TheirStack Datensatz` und `Hiring-Team (TheirStack)` an der Anzeige. Kein Node dahinter reicht sie weiter:
+
+| Workflow | Lese-Node (Tabelle) | Was dahinter aus dem Datensatz liest | Ergebnis |
+| --- | --- | --- | --- |
+| Agent-Tools | „Get lead“ (`Leads`, `get`) | Code-Nodes der Tools: nur benannte Felder (`Status`, `DNC`, `Testdaten`, `Firma`, `Ansprechpartner`, `Telefon`, `Kampagne`, `Quelle Portal`, `Versuche`, Rechnungsanschrift). „Qualify: compute“ mischt den ganzen Lead in eine Hilfsvariable für den Score; hinaus geht nur die Liste der geänderten Felder | nichts in der Antwort an die Agentin, nichts in Angebot, Termin, Mail oder Rechnung |
+| Dispatcher | „Find eligible leads“ (`Leads`, `search`) | „Select calls“: nur benannte Felder; die Ausgabe hat feste Schlüssel | nichts in den Metadaten |
+| Dispatcher | „Re-read lead“ (`Leads`, `get`) | „Verify and reserve“: nur benannte Felder; schreibt nur feste Felder der Reservierung | nichts in den Metadaten. „Build dispatch“ baut sie aus „Read reservations“ und „Find postings“, beide mit fester Feldliste |
+| Inbound | „Lookup: find leads“ (`Leads`, `search`) | „Lookup: build“: `view()` und `campaignFor()` mit festen Schlüsseln | nichts in der Antwort an die Agentin |
+| Inbound | „Link: get lead“ (`Leads`, `get`) | „Link: build“: wie oben | nichts in der Antwort an die Agentin |
+| Inbound | „Create: find by phone“ (`Leads`, `search`) | „Create: decide“: nur `id` | nichts |
+| Leads aus Firmen | „Stellenanzeigen lesen“ (`Stellenanzeigen`, `search`) | `postingFromRow` in `lead-core`: feste Schlüssel | nichts in neuen oder geänderten Leads (Regel 26) |
+| Leads aus Firmen | „Firmen lesen“ (`Firmen`, `search`) | `buildLeadRows`: nur benannte Felder. `Firmen` hat kein neues Feld, nur den Auswahlwert `theirstack` (Regel 28) | nichts |
+| Mail senden | „Get lead“ (`Leads`, `get`) | „Render mail“: `Firma`, `Ansprechpartner`, `Telefon`, `Kampagne`, `DNC`, `Testdaten`. Platzhalter kommen aus einer festen Liste und aus `vars` des Aufrufers | nichts in Betreff oder Text |
+| Zahlung | „Invoice: get lead“ (`Leads`, `get`) | „Invoice: prepare“: `Status`, `DNC`, `Testdaten`, `Firma`, Rechnungsanschrift | nichts an Stripe |
+
+- **Wo der Inhalt trotzdem ankommt:** in den Ausführungsdaten von n8n. Die zehn Nodes oben und jeder Node, der einen Lead schreibt (Airtable antwortet mit dem ganzen Datensatz), bekommen die zwei Nachschlagefelder mit: die Adresse des Anhangs und, sobald TheirStack eines liefert, das Hiring-Team. Zwei dieser Antworten gehen als Eingabe an den Dispatcher („Outcome: refill lines“ in Agent-Tools, „Refill lines“ in LiveKit-Ereignisse); er verwendet sie nicht („On call ended“).
+- **`get` lässt sich nicht einschränken:** Die Operation `get` des Airtable-Nodes (Version 2.2) kennt keine Feldliste, nur `downloadFields` (n8n-Typdefinition, gelesen am 2026-12-14). Fünf der zehn Nodes sind `get`. Wer dort eine Feldliste will, ersetzt `get` durch `search` mit `RECORD_ID()`.
+- **Abgesichert durch** `agent/tests/test_n8n_feldlisten.py`: Der Test führt die Code-Nodes mit gefüllten TheirStack-Feldern aus und schlägt fehl, wenn deren Inhalt in einer Ausgabe steht, wenn ein Lese-Node ohne Feldliste dazukommt oder wenn ein weiterer Workflow die Felder nennt.
+- **Nicht entschieden (Denis):** ob die zehn Nodes eine feste Feldliste bekommen sollen, damit Anhang und Hiring-Team nicht in die Ausführungsdaten dieser Workflows gelangen. Für „Löschfrist Leads“ ist das so entschieden und gebaut (Regel 27).
+- **Nicht geprüft:** der Stand der Workflows in n8n Node für Node (geprüft ist der Quelltext; welcher Stand in n8n läuft, steht in `n8n/workflows/README.md`) und Ansichten, Interfaces oder Automationen in Airtable.
+
+**Abgleich mit Airtable am 2026-12-14 (nur gelesen):** 23 Tabellen und 389 Felder, IDs, Namen und Typen gleich `schema.json`. Die neun Felder heißen wie oben; die Nachschlagefelder zeigen über `Anzeige` auf `fldb5eKbkZ2GkK87U` und `fldM1Cr4UaGrmPzqV`; die zwei Auswahlwerte `theirstack` haben die IDs von oben. Die Beschreibung der Tabelle `Stellenanzeigen` in Airtable sagt weiter „kein Volltext“; das stimmt seit ADR-0023 nicht mehr (Regel 13) und ist dort noch zu berichtigen (Schreiben in Airtable, braucht ein „bestätige“).
 
 ## Leads in der Prüfung: Entscheidung eines Menschen (ADR-0029 Punkte 4 bis 7, Issue #288)
 
