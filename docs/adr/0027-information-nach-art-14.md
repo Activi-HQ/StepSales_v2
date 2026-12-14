@@ -1,6 +1,6 @@
 # ADR-0027: Information nach Art. 14 DSGVO für Leads aus Stellenanzeigen
 
-- **Status:** Vorgeschlagen (Entwurf für Denis, #155); Frage 1 entschieden (Denis, 2026-12-15). **Keine Rechtsberatung.** Texte und Vorgehen vor dem ersten echten Anruf von einer Fachperson für Datenschutz prüfen lassen.
+- **Status:** Vorgeschlagen (Entwurf für Denis, #155); Frage 1 entschieden, Antwort zu Frage 3 zur Prüfung (Denis, 2026-12-15). **Keine Rechtsberatung.** Texte und Vorgehen vor dem ersten echten Anruf von einer Fachperson für Datenschutz prüfen lassen.
 - **Datum:** 2026-12-08; Stand gegen `main` nachgezogen am 2026-12-14 (Abschnitt „Nachtrag“)
 
 ## Kontext
@@ -25,6 +25,7 @@ Verwandt: Löschfrist (#154, ADR-0026, jetzt in `Config`), Langfuse/Aufzeichnung
    **Entschieden (Denis, Chat, 2026-12-15, 00:02 Uhr): Option A.** Keine aktive Information im Gespräch. Die Information steht auf der Website und in jeder Mail; am Telefon kommt sie nur auf Nachfrage (Ebene 3). Der Einstieg der Agentin bleibt unverändert. Die Prüfung durch die Fachperson bleibt offen (Status oben); fordert sie die aktive Information, wird diese Entscheidung neu vorgelegt.
 2. Was gilt für Personen, die **nie erreicht** werden (kein Gespräch, keine Mail)? Ob Art. 14 Abs. 5 hier greift, ist eine Rechtsfrage und hier nicht beantwortet.
 3. Rechtsgrundlage (Entwurf nennt Art. 6 Abs. 1 lit. f, berechtigtes Interesse) und die Interessenabwägung; Zusammenhang mit UWG § 7 (#73).
+   **Antwort Denis (Chat, 2026-12-15, 00:10 Uhr), zur Prüfung durch die Fachperson:** Telefonische Ansprache nur von Unternehmen (B2B) auf Grundlage einer mutmaßlichen Einwilligung nach § 7 Abs. 2 Nr. 1 UWG, unter der Annahme, dass die Anrufe der KI-Agentin wie Anrufe eines Menschen eingestuft werden. Die Umstände der mutmaßlichen Einwilligung werden je Lead geprüft und dokumentiert (was genau, ist offen). Für personenbezogene Daten bleibt die Rechtsgrundlage nach DSGVO gesondert zu prüfen; StepSales speichert heute Personendaten (Ansprechpartner, Kontakt aus der Anzeige, Gesprächszusammenfassungen). **Vorbehalt:** Gilt die Agentin als automatische Anrufmaschine, verlangt § 7 Abs. 2 Nr. 2 UWG eine vorherige ausdrückliche Einwilligung, auch im B2B. Einzelheiten und offene Punkte: GitHub-Discussion zu Frage 3 (#155).
 4. Wo die Website-Seite liegt und wer sie pflegt.
 5. Zeitpunkt: vor dem Pilot (#21) oder danach. Empfehlung: vor dem ersten echten Anruf.
 6. Wie die Speicherdauer im Website-Hinweis aktuell bleibt (siehe unten).
