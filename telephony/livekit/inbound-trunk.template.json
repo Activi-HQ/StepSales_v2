@@ -1,0 +1,9 @@
+{
+  "trunk": {
+    "name": "StepSales Inbound (sipgate → FusionPBX)",
+    "numbers": ["<ANZEIGENUMMER_E164>"],
+    "allowed_addresses": ["<FUSIONPBX_IP>"],
+    "allowed_numbers": ["<TESTNUMMER_1_E164>"],
+    "krisp_enabled": true
+  }
+}
