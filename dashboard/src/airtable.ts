@@ -510,6 +510,21 @@ export const toRuleTerms = ({ id, fields: f }: AirtableRecord): RuleTerms => ({
   terms: text(f, 'Suchbegriffe').split(/\r?\n/).map((term) => term.trim()).filter(Boolean).slice(0, TERMS_MAX).map((term) => term.slice(0, TERM_MAX_LENGTH)),
 });
 
+/** Name der Abfrage der offenen Vorschläge für die Übersicht in Meldungen und im Log. */
+export const OPEN_PROPOSALS_LABEL = 'Suchbegriff-Vorschläge (offen)';
+
+/**
+ * Zahl der offenen Vorschläge für die Übersicht (#284): eine Anfrage, nur das Feld `Status`, höchstens 100 Zeilen.
+ * `capped`: Es gibt mehr als 100 offene Vorschläge; die Zahl ist dann eine Untergrenze. Wie oft gelesen wird,
+ * regelt page-routes.ts (höchstens alle 15 Minuten).
+ */
+export async function loadOpenProposals(client: Client): Promise<{ count: number; capped: boolean }> {
+  const open = await client.list(TABLES.proposals, OPEN_PROPOSALS_LABEL, {
+    fields: ['Status'], filterByFormula: "{Status}='vorgeschlagen'", maxPages: 1,
+  });
+  return { count: open.records.length, capped: open.truncated };
+}
+
 /**
  * Seite „Berufsgruppen“: Monatsberichte (neueste zuerst), Vorschläge zu den Suchbegriffen und die Suchbegriffe je
  * Lead-Regel. Drei Anfragen, nur wenn die Seite offen ist. „Entschieden von“ und „Notiz“ werden nicht gelesen.

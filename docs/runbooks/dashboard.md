@@ -158,6 +158,16 @@ Kontrolle nach dem Deploy:
 | Begriff eines Vorschlags anklicken | Airtable öffnet die Zeile in `Suchbegriff-Vorschläge` |
 | Workers-Logs: `airtable_refresh` | zusätzlich ein Eintrag mit `part` = `jobgroups` |
 
+**Zahl auf der Übersicht (Stand 2026-12-14: im Repo, noch nicht deployt).** Die Übersicht zeigt die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge, ihrem Stand und einem Link zur Seite. Daten von `/api/jobgroups/open`: eine Anfrage an `Suchbegriff-Vorschläge`, höchstens alle 15 Minuten je Worker-Instanz, auch nach einem Fehler (`dashboard/README.md`, „Schutz der Airtable-Base“). Die Zahl kann bis zu 15 Minuten alt sein. Die Karte schreibt nichts und hat keinen Knopf.
+
+| Prüfung nach dem Deploy | Erwartet |
+| --- | --- |
+| Übersicht öffnen | Karte „Vorschläge zu den Suchbegriffen“ mit Zahl und „Stand …“. Ohne offene Vorschläge: „(0)“ und „Kein Vorschlag wartet auf eine Entscheidung.“ |
+| Zahl gegen `Suchbegriff-Vorschläge`, gefiltert auf `Status` = `vorgeschlagen` | gleich; nach einer Änderung in Airtable spätestens nach 15 Minuten oder nach dem Öffnen der Seite „Berufsgruppen“ |
+| Link in der Karte | öffnet die Seite „Berufsgruppen“; die Zahl dort („Offene Vorschläge“) ist dieselbe |
+| Workers-Logs: `airtable_refresh` mit `part` = `open_proposals` | höchstens ein Eintrag je 15 Minuten und Instanz, `requests` = 1 |
+| Karte fehlt | Die Zahl konnte nicht gelesen werden (Log-Eintrag mit `ok: false`). Die Übersicht läuft weiter; nächster Versuch nach 15 Minuten |
+
 Der Filter Alle / Echtdaten / Testdaten wirkt auf dieser Seite nicht (die Tabellen haben kein Feld `Testdaten`).
 
 Verhalten, das bei der Kontrolle auffallen kann:

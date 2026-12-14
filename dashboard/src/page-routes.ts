@@ -3,7 +3,8 @@
 // hier liegen nur die Tabellen, die eine Seite zusätzlich braucht. Sie werden erst gelesen, wenn die Seite offen ist.
 
 import {
-  AirtableError, createClient, isRecordId, loadAlertsExtra, loadCampaignExtra, loadJobGroupsExtra, loadScrapingExtra, resetPacingForTests, TABLES,
+  AirtableError, createClient, isRecordId, loadAlertsExtra, loadCampaignExtra, loadJobGroupsExtra, loadOpenProposals, loadScrapingExtra, resetPacingForTests,
+  TABLES,
   type Client,
 } from './airtable.ts';
 import { INFLIGHT_WAIT_MS, resetInflightForTests, shareInflight } from './inflight.ts';
@@ -64,7 +65,19 @@ const held: {
   campaigns: Held<CampaignExtra> | null; scraping: Held<ScrapingExtra> | null; alerts: Held<AlertsExtra> | null; jobgroups: Held<JobGroupsExtra> | null;
 } = { campaigns: null, scraping: null, alerts: null, jobgroups: null };
 
+/**
+ * Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284). Die Vorschläge entstehen einmal im
+ * Monat; die Zahl wird deshalb höchstens alle 15 Minuten gelesen (eine Anfrage), auch nach einem Fehler. Liest
+ * jemand die Seite „Berufsgruppen“, kommt die Zahl ohne weitere Anfrage von dort. Gilt je Worker-Instanz.
+ */
+export const OPEN_PROPOSALS_TTL_MS = 15 * 60_000;
+let heldOpen: { count: number; capped: boolean; at: number } | null = null;
+/** Vor diesem Zeitpunkt wird die Zahl nicht neu gelesen (nach einem Fehler). */
+let openRetryAt = 0;
+
 export function resetPagesForTests(): void {
+  heldOpen = null;
+  openRetryAt = 0;
   held.campaigns = null;
   held.scraping = null;
   held.alerts = null;
@@ -117,6 +130,48 @@ function refresh<T extends { truncated: string[] }>(
     }
   };
   return shareInflight(`page:${part}`, waitMs, job, settled);
+}
+
+/**
+ * Beantwortet /api/jobgroups/open für die Übersicht: `{ ok, open, capped, at, stale }`. Liest nur, schreibt nichts.
+ * Ein Fehler hier ändert an der Übersicht nichts; die Karte bleibt dann aus oder zeigt den letzten Stand (`stale`).
+ * Anmeldung und Methode (nur GET, HEAD) hat index.ts davor geprüft.
+ */
+export async function handleOpenProposals(env: PageEnv, deps: PageDeps, source: PageSource): Promise<PageResult> {
+  if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) return { status: 503, body: { ok: false, code: 'not_configured' } };
+  const nowMs = (deps.now ?? (() => new Date()))().getTime();
+  const answer = (stale: boolean): PageResult | undefined =>
+    (heldOpen ? { status: 200, body: { ok: true, open: heldOpen.count, capped: heldOpen.capped, at: new Date(heldOpen.at).toISOString(), stale } } : undefined);
+  // Vor dem Lesen und nach jedem Warten neu ansehen: frischer Stand, eigene Sperre nach einem Fehler, Pause der Base.
+  const settled = (): PageResult | undefined => {
+    if (heldOpen && nowMs - heldOpen.at < OPEN_PROPOSALS_TTL_MS) return answer(false);
+    if (nowMs < openRetryAt || source.pausedBy(nowMs)) return answer(true) ?? { status: 503, body: { ok: false, code: 'backoff' } };
+    return undefined;
+  };
+  const job = async (): Promise<PageResult> => {
+    const client = createClient({
+      token: env.AIRTABLE_TOKEN, baseId: env.AIRTABLE_BASE_ID, apiUrl: env.AIRTABLE_API_URL,
+      spacingMs: SPACING_MS, fetchImpl: deps.fetchImpl, sleep: deps.sleep,
+    });
+    try {
+      const { count, capped } = await loadOpenProposals(client);
+      heldOpen = { count, capped, at: nowMs };
+      log('log', { message: 'airtable_refresh', part: 'open_proposals', ok: true, requests: client.requests, truncated: capped });
+      return answer(false) as PageResult;
+    } catch (error) {
+      const status = error instanceof AirtableError ? error.status : -1;
+      const code = status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : status === 0 ? 'unreachable' : 'error';
+      // Auch nach einem Fehler höchstens alle 15 Minuten. Ein 429 sperrt die ganze Base: dann warten auch die Übersicht und die Seiten.
+      openRetryAt = nowMs + OPEN_PROPOSALS_TTL_MS;
+      if (status === 429) source.pause(nowMs + BACKOFF_429_MS, { code, status });
+      log('error', {
+        message: 'airtable_refresh', part: 'open_proposals', ok: false, status, requests: client.requests,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return answer(true) ?? { status: 502, body: { ok: false, code } };
+    }
+  };
+  return shareInflight('open-proposals', deps.inflightWaitMs ?? INFLIGHT_WAIT_MS, job, settled);
 }
 
 const scopeOf = (url: URL): Scope => {
@@ -188,7 +243,18 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     return extra.data ? done(buildAlerts(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }
   if (name === 'jobgroups') {
-    const extra = await extraOf('jobgroups', { get: () => held.jobgroups, set: (next) => { held.jobgroups = next; } }, () => loadJobGroupsExtra(client, now));
+    const extra = await extraOf('jobgroups', {
+      get: () => held.jobgroups,
+      set: (next) => {
+        held.jobgroups = next;
+        // Die Seite hat die Vorschläge gerade gelesen: Die Zahl für die Übersicht kommt ohne weitere Anfrage von hier.
+        heldOpen = {
+          count: next.data.proposals.filter((p) => p.status === 'vorgeschlagen').length,
+          capped: next.data.truncated.includes('Suchbegriff-Vorschläge'),
+          at: next.at,
+        };
+      },
+    }, () => loadJobGroupsExtra(client, now));
     return extra.data ? done(buildJobGroups(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }
   // Seite „Kampagnen“ und Historie eines Leads teilen sich die Anrufe.

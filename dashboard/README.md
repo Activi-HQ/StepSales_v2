@@ -23,6 +23,7 @@ Dazu kommen die Seiten je Bereich (#222, Abschnitt „Seiten“). Betrieb, Secre
 | Anrufe | heute und letzte 7 Tage, Ergebnisse, Quote „abgehoben“, Quote „fehlgeschlagen“, Anrufe ohne Ergebnis | `Anrufe` |
 | Warteliste | jetzt wählbar, später geplant, Rückrufe fällig, überfällig, geplant, Rückruf bei gesperrtem Lead, Zweittermine | `Leads` |
 | Leads in Prüfung (#288) | Leads mit `Eligibility Status` = `needs_review`: Zahl, Firma, Grund in Klartext, `Geprüft am`, mit Link zum Datensatz. Nur Anzeige; freigegeben wird im Airtable-Interface, die Karte verlinkt auf dessen Seite „Leads in Prüfung“ (`INTERFACE_PAGES.review` in `src/airtable.ts`) | `Leads` |
+| Vorschläge zu den Suchbegriffen (#284) | Zahl der offenen Vorschläge (`Status` = `vorgeschlagen`) mit dem Stand der Zahl und einem Link zur Seite „Berufsgruppen“. Nur Anzeige, kein Knopf; die Karte bleibt aus, solange keine Zahl gelesen werden konnte. Eigene Adresse `/api/jobgroups/open` | `Suchbegriff-Vorschläge` |
 | Prüfliste | gesperrte Leads mit Fehlernotiz, mit Link zum Datensatz | `Leads` |
 | Angebote, Zahlungen, nach der Zahlung | Anzahl je Status, offene Summen, Fristen, Abweichungen | `Angebote`, `Zahlungen`, `Leads.Status` |
 | Leads nach Status | Verteilung | `Leads` |
@@ -147,6 +148,8 @@ Je Abruf einer Seite kommen dazu:
 | Leads | keine | – |
 | Scraping | `Quell-Läufe` (1 bis 2) und `Lead-Regeln` (1) | 200 Läufe, neueste zuerst |
 | Fehler und Alerts | erledigte Einträge der letzten 7 Tage (1) | 100 Einträge |
+
+**Zahl der offenen Vorschläge auf der Übersicht (#284).** Eine Anfrage an `Suchbegriff-Vorschläge` (nur das Feld `Status`, Formel `{Status}='vorgeschlagen'`, höchstens 100 Zeilen; darüber steht „100+“), über die eigene Adresse `/api/jobgroups/open` und **höchstens alle 15 Minuten** je Worker-Instanz (`OPEN_PROPOSALS_TTL_MS` in `src/page-routes.ts`), auch nach einem Fehler. Die Vorschläge entstehen einmal im Monat; die Zahl kann deshalb bis zu 15 Minuten alt sein, die Karte nennt ihren Stand. Liest jemand die Seite „Berufsgruppen“, kommt die Zahl ohne weitere Anfrage von dort. Die Übersicht selbst (`/api/summary`) bleibt bei acht Anfragen. Bei einer Stunde Dashboard je Arbeitstag sind das rund 90 Anfragen im Monat (22 × 4), bei ganztägig offenem Dashboard rund 700 (22 × 32). Ein Fehler hier hält die Übersicht nicht auf; nur ein 429 löst die gemeinsame Pause aus. Die Oberfläche fragt ebenfalls höchstens alle 15 Minuten, außer über „Aktualisieren“.
 
 **Ein Takt für alle Anfragen einer Worker-Instanz.** Der Abstand von 350 ms gilt seit #222 nicht mehr je Anfrage an den Worker, sondern für alle Airtable-Anfragen der Instanz zusammen: Grundstand, Seiten und jeder weitere Client aus `createClient` (`takeTurn` in `src/airtable.ts`). Zwei Personen oder zwei Seiten zur selben Zeit bleiben so zusammen bei höchstens drei Anfragen pro Sekunde; ihre Abrufe dauern dann entsprechend länger. Geteilt werden dabei nur Zeitpunkte, keine wartenden Aufgaben: Bricht eine Anfrage ab, hängt keine andere an ihr.
 

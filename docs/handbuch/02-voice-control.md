@@ -167,6 +167,7 @@ Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erl
 
 - Kampagnen anlegen, Leitfäden oder Aktionen ändern: im Airtable-Interface.
 - Wählbetrieb einschalten: nur in Airtable.
+- Vorschläge zu den Suchbegriffen annehmen oder ablehnen: in Airtable. Die Übersicht zeigt nach dem nächsten Deploy die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge (#284); die Zahl kann bis zu 15 Minuten alt sein, die Karte nennt ihren Stand und führt zur Seite „Berufsgruppen“.
 - Leads freigeben oder sperren: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Die Karte „Leads in Prüfung“ (#288) zeigt nach dem nächsten Deploy die Leads in der Prüfung, nur als Anzeige; freigegeben wird im Airtable-Interface, Knöpfe in Voice Control sind nicht gebaut.
 - Einen Abruf von Anzeigen starten: nur von Hand in n8n.
 - Laufende Gespräche beenden: im LiveKit-Dashboard ([`kill-switch.md`](../runbooks/kill-switch.md)).
