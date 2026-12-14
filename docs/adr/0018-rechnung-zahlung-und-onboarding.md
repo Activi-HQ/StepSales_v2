@@ -22,7 +22,7 @@ Bisher geplant war ein Stripe-Checkout-Link (`send_payment_link`, bis Stufe 5 ab
 - Der Umfang von #20 wächst um Rechnung, Zahlungsziel, Abgleich und Zahlungserinnerung.
 - Neuer Workflow für den Ablauf `paid` → `onboarding_pending` → `fulfilled` (#62).
 - Solange die Abfrageliste Platzhalter enthält, gibt es kein Onboarding mit echten Kunden.
-- Stripe-Live-Modus nur nach „bestätige“ des Owners (AGENTS.md §4).
+- Stripe-Live-Modus nur nach „bestätige“ des Owners (AGENTS.md §4). Nachtrag 2026-12-10: Ein „bestätige“ von Adel gilt wie das des Owners (Entscheidung Denis, Chat, 2026-12-10, 21:29 Uhr; `AGENTS.md` §4).
 
 Nicht verifiziert und vor dem Bau gegen die Stripe-Doku zu prüfen:
 

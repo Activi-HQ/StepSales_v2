@@ -125,10 +125,15 @@ def test_workflow_code_node_runs() -> None:
         "Firmen lesen": [firma()],
         "Stellenanzeigen lesen": [ad()],
         "Leads lesen": [],
+        "Kampagnen lesen": [
+            {"id": "recKAMP1", "Kampagnen-ID": "TEST_K1", "Status": "Aktiv", "Start": "2026-11-01"}
+        ],
+        "Lead-Regeln lesen": [{"id": "recREGEL1", "Kampagne": ["recKAMP1"], "Aktiv": True}],
     }
     out = run_node(code, nodes=nodes, now="2026-12-01T10:00:00+01:00")
     assert out[0]["json"]["_op"] == "create", out
     assert out[0]["json"]["Wählbar"] is False
+    assert out[0]["json"]["Kampagne"] == ["recKAMP1"]
 
 
 # ---- #149: Lead zeigt direkt auf die Anzeige, für die angerufen wird ----

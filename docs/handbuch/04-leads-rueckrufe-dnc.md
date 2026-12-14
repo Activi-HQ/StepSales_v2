@@ -1,0 +1,110 @@
+# 04 Leads, Rückrufe und „nicht mehr anrufen“
+
+- **Stand:** 2026-12-10, `main` `e632554`.
+- **Belege:** [`airtable/schema.md`](../../airtable/schema.md) (Regeln für n8n, Status-Werte), [`docs/contracts/tools-webhook.md`](../contracts/tools-webhook.md) (`log_call_outcome`), [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Rückruf absichern“, „Grundbestand geladen“), [`kill-switch.md`](../runbooks/kill-switch.md), [`incident.md`](../runbooks/incident.md), [`inbound.md`](../runbooks/inbound.md), [AGENTS.md](../../AGENTS.md) §5.
+
+Leads ändert man in **Airtable**, Tabelle `Leads` (oder Seite „Leads“ im Interface „Kampagnen-Verwaltung“; dort soll sie nur lesbar werden, das ist offen, [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md)). Voice Control zeigt Leads nur an.
+
+## Wann wird ein Lead angerufen?
+
+Nur wenn **alles** stimmt (`schema.md`, Regel 2 und 3):
+
+- `Wählbar` = an und `DNC` = aus;
+- `Status` ist nicht `paid`, `onboarding_pending`, `fulfilled`, `closed_lost`, `no_fit` oder `dnc`;
+- `Versuche` unter `Config.max_attempts`, `Nächster Versuch` leer oder erreicht, Telefon vorhanden;
+- im Testbetrieb: `Testdaten` = an;
+- ⏳ nach #281 zusätzlich: Der Lead hat eine Kampagne, und die Kampagne läuft ([01](01-kampagnen.md)).
+
+Dazu der Wählbetrieb (Kill-Switch) und die Anrufzeiten.
+
+## Neue Leads prüfen und freigeben
+
+Neue Leads aus dem Abruf kommen mit **`Wählbar` = aus** an (`n8n/workflows/README.md`, „Grundbestand geladen“). Die Prüfregeln setzen `Eligibility Status`:
+
+| Eligibility Status | Bedeutung |
+| --- | --- |
+| `eligible` | Regeln erfüllt |
+| `needs_review` | ein Mensch soll prüfen; die Gründe stehen in `Eligibility Gründe` |
+| `blocked` | von den Regeln gesperrt |
+
+> **Teilweise gebaut (#288, Stand 2026-12-10):** Die Liste „Leads in Prüfung“ ist als Karte im Quelltext von Voice Control (nur Anzeige, noch nicht deployt) und als Seite im Airtable-Interface „Kampagnen-Verwaltung“ vorhanden. Die drei Automationen für Freigeben und Ablehnen sind in Airtable angelegt und ausgeschaltet; `lead-core` mit der Regel dazu ist nicht nach n8n übernommen. Bis beides läuft, hält eine Freigabe nicht. Knöpfe in Voice Control sind nicht gebaut. **Nicht geregelt:** wer einen neuen Lead auf `Wählbar` = an setzen darf und nach welchen Kriterien. Bis das entschieden ist, keine Leads von Hand freigeben, ohne Denis zu fragen.
+
+In Voice Control (Seite „Leads“) steht der Eligibility-Stand als „Regeln erfüllt“, „von den Regeln gesperrt“ oder „in Prüfung“.
+
+## Gesperrte Leads prüfen (Prüfliste)
+
+Leads mit `Wählbar` = aus und einer `Fehlernotiz` stehen in Voice Control in der **Prüfliste** auf der Übersicht ([02](02-voice-control.md)). Typische Fehlernotizen:
+
+| Fehlernotiz (Wortlaut aus dem Quelltext) | Entstanden durch | Was tun |
+| --- | --- | --- |
+| „<Zeit> Anruf <Call-ID> ohne Ergebnis – bitte prüfen“ oder „… ohne Ergebnis beendet (room_finished) – bitte prüfen“ | Gespräch endete ohne gespeichertes Ergebnis (Ergebnisabgleich, LiveKit-Ereignisse) | Anruf in `Anrufe` ansehen (nur IDs notieren). War es technisch, Lead wieder freigeben |
+| „<Zeit> Dispatch fehlgeschlagen (<Call-ID>): …“ | LiveKit hat den Anruf nicht angenommen (Dispatcher); dazu stoppt der Fehler-Stopp das Wählen | Ursache klären ([`kill-switch.md`](../runbooks/kill-switch.md)), dann freigeben |
+| „Zweittermin am <Zeit> nicht gewählt – neu vereinbaren“ | Zweittermin wurde 45 Minuten nach Beginn nicht geführt (z. B. Kampagne pausiert) | Termin neu vereinbaren, dann freigeben |
+| Ergebnis `wrong_person` oder `failed` am letzten Anruf | Agentin hat falsche Person oder einen Fehler gemeldet | Daten am Lead prüfen |
+
+Belege: [`ergebnisabgleich.ts`](../../n8n/workflows/src/ergebnisabgleich.ts), [`livekit-ereignisse.ts`](../../n8n/workflows/src/livekit-ereignisse.ts), [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts); `wrong_person` und `failed`: [Vertrag](../contracts/tools-webhook.md), `log_call_outcome`.
+
+**Freigeben** (nur korrekte Leads, [`kill-switch.md`](../runbooks/kill-switch.md), „Wieder freigeben“):
+
+1. Airtable → `Leads` → Datensatz (aus der Prüfliste per Klick).
+2. `Wählbar` = an.
+3. `Fehlernotiz` leeren.
+
+**Nie freigeben:** Leads mit `DNC` = an oder Status `dnc`, `no_fit`, `closed_lost`.
+
+## Rückrufe
+
+**Vereinbart die Agentin einen Rückruf** (Ergebnis „Rückruf vereinbart“), bleibt der Lead wählbar und bekommt als nächsten Versuch die vereinbarte Zeit. Fehlt die Uhrzeit, gilt 10:00 Uhr (`Config.callback_default_time`); fehlt die Angabe ganz, 7 Tage später (`Config.callback_default_days`). Die Zeit wird in die Anrufzeiten gelegt. Diese zwei Werte sind ein Vorschlag; die Bestätigung durch Denis ist offen (#60).
+
+In Voice Control, Karte **Warteliste**:
+
+| Anzeige | Was tun |
+| --- | --- |
+| Rückrufe fällig, „davon N länger als 60 Minuten überfällig“ | Prüfen, ob gewählt wird: Kachel „Wählbetrieb laut Config“; ⏳ ist die Kampagne pausiert? |
+| **Rückruf vereinbart, Lead gesperrt** | Der Kunde wartet, aber der Lead hat `Wählbar` = aus. Lead öffnen, Grund in `Fehlernotiz` klären, freigeben oder Denis fragen |
+
+Ist ein Rückruf mehr als 30 Minuten überfällig (`Config.callback_overdue_minutes`), schreibt der Ergebnisabgleich einen Eintrag ins Fehler-Log (Stufe `error`), der als Alert kommt. Der Ergebnisabgleich ist in n8n heute **inaktiv** (`n8n/workflows/README.md`, Übersicht).
+
+⏳ Während eine Kampagne pausiert ist, werden ihre Rückrufe **nicht** gewählt ([01](01-kampagnen.md), Schritt 5).
+
+**Ruft der Kunde selbst zurück**, nimmt der Inbound-Agent `stepsales-inbound` an, erkennt die Nummer und bezieht sich auf den letzten Kontakt. Unbekannte Anrufer werden als neuer Lead angelegt (nicht wählbar). Heute nur im Web-Test-Modus: Echte eingehende Anrufe gibt es erst mit Rufnummer und Telefonanschluss (#9, #18; [`inbound.md`](../runbooks/inbound.md)).
+
+## „Nicht mehr anrufen“ (DNC)
+
+Regel aus [AGENTS.md](../../AGENTS.md) §5: **„Kein Interesse“ oder „nicht mehr anrufen“ → höflich beenden, Lead auf DNC, nie erneut wählen.**
+
+**Im Gespräch** macht das die Agentin selbst: Ergebnis „Sperrwunsch“ (`dnc_requested`) setzt am Lead `DNC` = an und `Wählbar` = aus. „Kein Interesse“ und „Passt nicht“ setzen `Wählbar` = aus ([Vertrag](../contracts/tools-webhook.md), `log_call_outcome`). Für einen Lead mit DNC lehnen die Werkzeuge der Agentin auch Angebot, Zweittermin, Mail und Rechnung ab (`lead_dnc`).
+
+**Von Hand** (Wunsch kam per Mail, Telefon oder Beschwerde):
+
+1. Airtable → `Leads` → Datensatz.
+2. `DNC` = an.
+3. `Wählbar` = aus.
+
+**Wurde ein Sperrwunsch nicht beachtet** (Lead trotz Wunsch angerufen): Das ist ein Vorfall. Zuerst [Not-Stopp](03-alerts-und-tagesbericht.md#not-stopp) (Kill-Switch), dann wie oben sperren; Denis entscheidet, ob eine Entschuldigung rausgeht ([`incident.md`](../runbooks/incident.md), Abschnitt 3).
+
+**Nie:** `DNC` wieder ausschalten, damit ein Lead angerufen wird.
+
+Die DNC-Sperre gilt für alle Kampagnen. Beim Löschen alter Leads behält ein DNC-Lead seine Telefonnummer, damit die Sperre greift (`n8n/workflows/README.md`, „Löschfrist Leads“).
+
+## Status eines Leads: Voice Control und Airtable
+
+| Voice Control | Airtable |
+| --- | --- |
+| Neu | `new` |
+| Erreicht | `reached` |
+| Qualifiziert | `qualified` |
+| Angebot offen | `proposal_pending` |
+| Zweittermin geplant | `second_call_scheduled` |
+| In Verhandlung | `negotiating` |
+| Mündlich zugesagt | `verbally_closed` |
+| Zahlung offen | `payment_pending` |
+| Bezahlt | `paid` (setzt nur der Stripe-Webhook) |
+| Abfrage offen | `onboarding_pending` |
+| Erfüllt | `fulfilled` |
+| Verloren | `closed_lost` |
+| Passt nicht | `no_fit` |
+| Gesperrt (DNC) | `dnc` |
+| Inaktiv | `inactive` (nach drei Zyklen nicht erreicht, ADR-0016) |
+
+Quelle: `schema.md`, „Status-Werte“; Texte aus [`dashboard/public/i18n.js`](../../dashboard/public/i18n.js). Was die Status im Verkaufsprozess bedeuten: [`docs/agent-pack/`](../agent-pack/).

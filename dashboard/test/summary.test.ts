@@ -42,6 +42,10 @@ const lead = (over: Partial<Lead> = {}): Lead => ({
   slot: null,
   note: '',
   test: false,
+  campaign: 'recTESTKAMPAGNE1',
+  eligibilityReasons: [],
+  checkedAt: null,
+  reviewDecision: '',
   ...over,
 });
 const call = (over: Partial<Call> = {}): Call => ({ id: `recTESTCALL${++seq}`, start: iso(-30), outcome: 'no_answer', agent: 'stepsales-gemini', test: false, ...over });
@@ -52,7 +56,9 @@ const errorRow = (over: Partial<ErrorRow> = {}): ErrorRow => ({
   short: 'TEST Fehler', message: 'TEST Meldung', leadId: '', callId: '', alertSent: false, test: false, ...over,
 });
 const raw = (over: Partial<Raw> = {}): Raw => ({
-  fetchedAt: NOW.toISOString(), config: { ...CONFIG }, leads: [], calls: [], offers: [], payments: [], errors: [], placeholderPackage: false, truncated: [], ...over,
+  fetchedAt: NOW.toISOString(), config: { ...CONFIG }, leads: [], calls: [], offers: [], payments: [], errors: [],
+  campaigns: [{ id: 'recTESTKAMPAGNE1', status: 'Aktiv', start: '2026-11-01', end: null, legalBasis: 'uwg7_b2b_presumed_consent_job_ad' }],
+  placeholderPackage: false, truncated: [], ...over,
 });
 
 test('Leitungen: belegt zählt laufende Reservierungen, unabhängig vom Filter', () => {
@@ -341,4 +347,64 @@ test('Fehler-Log: offene Einträge nach Stufe, neueste zuerst', () => {
 
 test('Gekürzte Tabellen werden durchgereicht', () => {
   assert.deepEqual(buildSummary(raw({ truncated: ['Leads'] }), NOW, 'all').truncated, ['Leads']);
+});
+
+test('Kampagne (#212): nur Leads mit laufender Kampagne zählen als wählbar', () => {
+  const camp = (over: Record<string, unknown>) => ({ id: 'recTESTKAMPAGNE1', status: 'Aktiv', start: '2026-11-01', end: null, legalBasis: 'uwg7_b2b_presumed_consent_job_ad', ...over });
+  const count = (campaigns: Raw['campaigns'], leads = [lead()]) => buildSummary(raw({ campaigns, leads }), NOW, 'all').queue.dialableNow;
+  assert.equal(count([camp({})]), 1);
+  assert.equal(count([camp({ end: '2026-12-01' })]), 1); // endet heute
+  assert.equal(count([camp({ end: '2026-11-30' })]), 0);
+  assert.equal(count([camp({ start: '2026-12-02' })]), 0);
+  assert.equal(count([camp({ start: null })]), 0);
+  assert.equal(count([camp({ legalBasis: '' })]), 0);
+  assert.equal(count([camp({ status: 'Test' })]), 0);
+  assert.equal(count([camp({ status: 'Test' })], [lead({ test: true })]), 1);
+  assert.equal(count([]), 0);
+  assert.equal(count([camp({})], [lead({ campaign: null })]), 0);
+});
+
+// ---- Leads in Prüfung (#288) ----
+
+test('Leads in Prüfung: nur needs_review, ohne erledigte, neueste Prüfung zuerst, Gründe als Liste', () => {
+  const s = buildSummary(
+    raw({
+      leads: [
+        lead({ firma: 'TEST Alt GmbH', eligibility: 'needs_review', eligibilityReasons: ['company_match_needs_review'], checkedAt: iso(-600), dialable: false }),
+        lead({ firma: 'TEST Neu AG', eligibility: 'needs_review', eligibilityReasons: ['large_legal_form_unknown_size', 'size_in_ad_text_above_max'], checkedAt: iso(-10), dialable: false }),
+        lead({ firma: 'TEST Passt GmbH', eligibility: 'eligible' }),
+        lead({ firma: 'TEST Gesperrt GmbH', eligibility: 'blocked', eligibilityReasons: ['dnc'] }),
+        lead({ firma: 'TEST Erledigt GmbH', eligibility: 'needs_review', status: 'closed_lost' }),
+      ],
+    }),
+    NOW,
+    'all',
+  );
+  assert.equal(s.inReview.count, 2);
+  assert.deepEqual(s.inReview.items.map((i) => i.firma), ['TEST Neu AG', 'TEST Alt GmbH']);
+  assert.deepEqual(s.inReview.items[0].reasons, ['large_legal_form_unknown_size', 'size_in_ad_text_above_max']);
+  assert.deepEqual(Object.keys(s.inReview.items[0]).sort(), ['checkedAt', 'firma', 'id', 'reasons', 'test']);
+});
+
+test('Leads in Prüfung: Testdaten folgen dem gewählten Bereich', () => {
+  const leads = [lead({ eligibility: 'needs_review', test: true }), lead({ eligibility: 'needs_review' })];
+  assert.equal(buildSummary(raw({ leads }), NOW, 'real').inReview.count, 1);
+  assert.equal(buildSummary(raw({ leads }), NOW, 'test').inReview.count, 1);
+  assert.equal(buildSummary(raw({ leads }), NOW, 'all').inReview.count, 2);
+});
+
+test('Leads in Prüfung: ein abgelehnter Lead zählt nicht mehr, ein freigegebener ohne neuen Status schon', () => {
+  // Abgelehnt: die Automation schaltet nur Wählbar aus; blocked setzt lead-core erst beim nächsten Lauf.
+  const s = buildSummary(
+    raw({
+      leads: [
+        lead({ firma: 'TEST Abgelehnt GmbH', eligibility: 'needs_review', reviewDecision: 'abgelehnt' }),
+        lead({ firma: 'TEST Haengt GmbH', eligibility: 'needs_review', reviewDecision: 'freigegeben' }),
+        lead({ firma: 'TEST Offen GmbH', eligibility: 'needs_review' }),
+      ],
+    }),
+    NOW,
+    'all',
+  );
+  assert.deepEqual(s.inReview.items.map((i) => i.firma).sort(), ['TEST Haengt GmbH', 'TEST Offen GmbH']);
 });

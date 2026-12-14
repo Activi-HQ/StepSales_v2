@@ -1,0 +1,412 @@
+# 03 Workflows in n8n
+
+- **Stand:** 2026-12-10
+- **Quelle:** Quelltext in [`n8n/workflows/src/`](../../n8n/workflows/src/) auf `main`, Commit `cb51c8f` (18 Dateien), dazu [`n8n/workflows/README.md`](../../n8n/workflows/README.md). Der Abschnitt „Lead-Quellen (TheirStack)“ beschreibt eine Datei, die erst mit PR #287 nach diesem Commit auf `main` kam (gelesen über GitHub, Stand `04634f0`).
+- **Nicht geprüft:** Was in n8n läuft. Diese Seite beschreibt den Quelltext. Ob ein Workflow in n8n angelegt, auf dem Stand des Quelltexts und aktiv ist, steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Tabelle „Übersicht“, Abschnitte „Stand in n8n“ und „Quelltext weiter als n8n“). Offene Arbeit dazu: #281 (Kampagnen-Stand übernehmen) und #283 (n8n gegen den Quelltext abgleichen).
+
+[Zurück zum Inhalt](README.md)
+
+## Wie die Workflows im Repo liegen
+
+- Jede Datei in `src/` ist ein Workflow als Code des n8n-Workflow-SDK. Sie enthält keine Credentials, nur deren Namen.
+- Drei Dateien sind **generiert**: `lead-quellen.ts`, `leads-aus-firmen.ts`, `anzeigentext-nachtragen.ts`. Die Vorlagen liegen in [`templates/`](../../n8n/workflows/templates/). Der Generator [`scripts/gen_lead_quellen.py`](../../n8n/workflows/scripts/gen_lead_quellen.py) bettet die Bibliothek aus [`src/lib/`](../../n8n/workflows/src/lib/) und die Dateien aus [`config/`](../../n8n/workflows/config/) ein. Ein Test prüft, dass die generierten Dateien aktuell sind. Geändert wird die Vorlage oder die Bibliothek, nie die generierte Datei.
+- **Nicht im Quelltext** stehen: Workflow-ID, aktiv oder inaktiv, Zeitzone, Timeout, Error-Workflow, wer den Workflow aufrufen darf, und welches Credential einem Node wirklich zugewiesen ist. Das sind Einstellungen in n8n. Sie stehen in der Tabelle „Übersicht“ der README.
+- Beim Anlegen aus dem Quelltext weist n8n Nodes von selbst ein Credential zu, das zu einem anderen Projekt gehören kann. Die README verlangt deshalb, die Credentials nach jedem Anlegen von Hand zu prüfen (Abschnitt „Credentials“).
+
+## Muster, die in fast jedem Workflow vorkommen
+
+| Muster | Bedeutung |
+| --- | --- |
+| Node „Load config“ | liest die ganze Tabelle `Config`. Ein Code-Node macht daraus `cfg.<schlüssel>` |
+| Vorgabe im Code | Fehlt ein Schlüssel oder ist er leer, gilt ein Standard im Code. Welcher, steht in [`schema.md`](../../airtable/schema.md), „Config-Schlüssel“ |
+| Antwortform | Sub-Workflows und Webhooks antworten mit `{ok: true, data}` oder `{ok: false, error: {code, message}}` |
+| `onError: continueRegularOutput` | Der Fehler dieses einen Nodes bricht den Lauf nicht ab (zum Beispiel beim Versand eines Alerts) |
+| Absichtlicher Fehler | Ein Code-Node wirft einen Fehler, damit der Error-Workflow „Fehler-Stopp“ das Wählen abschaltet |
+| Upsert über einen Schlüssel | Schreiben mit `Call-ID`, `FU-ID` oder `Kurztext` als Schlüssel: eine Wiederholung ändert denselben Datensatz |
+
+## Übersicht
+
+| Workflow | Datei | Auslöser | Gruppe |
+| --- | --- | --- | --- |
+| [Dispatcher](#dispatcher) | `dispatcher.ts` | Zeitplan, Sub-Workflow | Anrufen |
+| [Agent-Tools](#agent-tools) | `agent-tools.ts` | Webhook | Anrufen |
+| [Inbound](#inbound) | `inbound.ts` | Webhook | Anrufen |
+| [Ergebnisabgleich](#ergebnisabgleich) | `ergebnisabgleich.ts` | Zeitplan | Anrufen |
+| [LiveKit-Ereignisse](#livekit-ereignisse) | `livekit-ereignisse.ts` | Webhook | Anrufen |
+| [Fehler-Stopp](#fehler-stopp) | `fehler-stopp.ts` | Fehler eines anderen Workflows | Anrufen |
+| [Mail senden](#mail-senden) | `mail-senden.ts` | Sub-Workflow | Mail und Geld |
+| [Follow-up-Sequenz](#follow-up-sequenz) | `follow-up-sequenz.ts` | Zeitplan | Mail und Geld |
+| [Zahlung](#zahlung) | `zahlung.ts` | Sub-Workflow, Webhook, Zeitplan | Mail und Geld |
+| [Nach Zahlung](#nach-zahlung) | `nach-zahlung.ts` | Zeitplan, Formular | Mail und Geld |
+| [Alert](#alert) | `alert.ts` | Zeitplan | Überwachung |
+| [Tagesbericht](#tagesbericht) | `tagesbericht.ts` | Zeitplan | Überwachung |
+| [Löschfrist Leads](#löschfrist-leads) | `loeschfrist.ts` | Zeitplan | Überwachung |
+| [Lead-Quellen (Apify)](#lead-quellen-apify) | `lead-quellen.ts` | von Hand | Lead-Beschaffung |
+| [Lead-Quellen (TheirStack)](#lead-quellen-theirstack) | `lead-quellen-theirstack.ts` (seit PR #287) | von Hand | Lead-Beschaffung |
+| [Leads aus Firmen](#leads-aus-firmen) | `leads-aus-firmen.ts` | von Hand | Lead-Beschaffung |
+| [Anzeigentext nachtragen](#anzeigentext-nachtragen-einmalig) | `anzeigentext-nachtragen.ts` | von Hand | Lead-Beschaffung |
+| [Lead-Stichprobe (Apify)](#lead-stichprobe-und-import-stichprobe) | `lead-stichprobe.ts` | von Hand | Lead-Beschaffung, älter |
+| [Import Stichprobe → Leads](#lead-stichprobe-und-import-stichprobe) | `import-stichprobe.ts` | von Hand | Lead-Beschaffung, älter |
+| [Kampagnen-Import](#kampagnen-import) | `kampagnen-import.ts` (seit #245, nur Quelltext) | Webhook | Kampagnen anlegen |
+
+Wer wen als Sub-Workflow aufruft:
+
+```mermaid
+flowchart LR
+  TOOLS["Agent-Tools"] --> MAIL["Mail senden"]
+  TOOLS --> PAY["Zahlung"]
+  TOOLS -->|"ohne zu warten"| DISP["Dispatcher"]
+  LKEV["LiveKit-Ereignisse"] -->|"ohne zu warten"| DISP
+  FU["Follow-up-Sequenz"] --> MAIL
+  POST["Nach Zahlung"] --> MAIL
+  STOP["Fehler-Stopp"] -.->|"Error-Workflow von"| DISP
+  STOP -.->|"Error-Workflow von"| TOOLS
+  STOP -.->|"Error-Workflow von"| ABG["Ergebnisabgleich"]
+```
+
+n8n veröffentlicht einen Workflow nur, wenn alle aufgerufenen Sub-Workflows veröffentlicht sind und jeder Node sein Pflicht-Credential hat. Daraus folgt die Reihenfolge beim Aktivieren (README, „Aktivierung“ und „Prüfungen vor der Aktivierung“).
+
+---
+
+## Anrufen
+
+### Dispatcher
+
+| | |
+| --- | --- |
+| **Zweck** | Wählt fällige Leads aus, reserviert sie und startet je Lead einen Agent über LiveKit. n8n wählt nicht selbst; das tut der Agent |
+| **Auslöser** | Zeitplan `*/2 8-17 * * 1-5` (alle zwei Minuten, Mo bis Fr). Dazu der Sub-Workflow-Eingang „On call ended“: Agent-Tools und LiveKit-Ereignisse starten ihn sofort, wenn eine Leitung frei wird |
+| **Eingaben** | Keine Nutzdaten; ein Sofort-Lauf liest alles neu. Aus Airtable: `Config`, `Pakete` (gibt es aktive Platzhalter?), `Leads`, `Termine`, `Kampagnen`, `Leitfäden`, `Aktionen`, `Anrufe`, `Stellenanzeigen` |
+| **Ausgaben** | `Leads`: `Reserviert bis`, `Reservierung`, `Versuche`, `Letzter Versuch`, vorläufiger `Nächster Versuch`, beim ersten Wählen `Agent`. `Anrufe`: neuer Datensatz mit `Call-ID`, `Kampagne`, `Strategie`, `Prompt-Version`. LiveKit: `CreateDispatch` mit den Metadaten aus [`dispatch-metadata.md`](../contracts/dispatch-metadata.md) |
+| **Fehlerfall** | Darf nicht gewählt werden (Kill-Switch, Anrufzeit, Sperrtag), endet der Lauf im Node „Gate“ ohne Fehler. Fehlt `livekit_api_key`, fehlt bei einem Zweittermin der Gesprächsstand oder fehlt die Kampagne, wirft der Lauf einen Fehler. Schlägt der Dispatch fehl, wird der Lead gesperrt (`Wählbar` aus, `Fehlernotiz`) und der Lauf wirft absichtlich einen Fehler. Jeder dieser Fehler löst den Fehler-Stopp aus, wenn er als Error-Workflow verknüpft ist |
+| **Config** | `dial_enabled`, `test_mode`, `anzeigenummer`, `timezone`, `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_attempts`, `max_parallel_calls`, `max_parallel_hard_limit`, `max_call_seconds`, `retry_hours`, `retry_slots`, `ab_split_gptlive_percent`, `livekit_api_key`, `livekit_http_url`, `hormones_enabled` (nur weitergereicht, #360) |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales LiveKit (Dispatcher)“ (JWT) |
+
+Der Ablauf in sechs Schritten:
+
+1. **Gate.** Nur weiter, wenn `dial_enabled` genau `true` ist, heute ein Anruftag und kein Sperrtag ist und die Uhrzeit im Fenster liegt. Das Fenster endet 15 Minuten vor `call_window_end`. Testbetrieb gilt, wenn `test_mode` nicht `false` ist, ein aktives Paket noch Platzhalter ist oder `anzeigenummer` leer ist; dann kommen nur Leads mit `Testdaten` in Frage. Leitungen = der kleinere Wert aus `max_parallel_calls` und `max_parallel_hard_limit` (im Code nie über 20).
+2. **Kandidaten lesen.** „Find eligible leads“ liest bis zu 50 Leads, die wählbar sind (Formel im Node; Bedingungen siehe [02 Datenmodell](02-datenmodell.md#der-lead-status-und-wähl-steuerung)).
+3. **Auswählen** („Select calls“). Nur Leads, deren Kampagne heute läuft und einen gültigen Leitfaden hat ([06 Kampagnen](06-kampagnen.md)). Reihenfolge: fälliger Zweittermin, dann vereinbarter Rückruf, dann Leads ohne bisherigen Versuch, dann der Rest; innerhalb davon die frischere Anzeige zuerst. Je Kampagne gelten `Anteil Leitungen %` und `Tageslimit Anrufe`. Übersprungen wird eine Telefonnummer, die gerade reserviert ist oder in den letzten 20 Stunden über einen anderen Lead versucht wurde.
+4. **Reservieren.** Lead frisch lesen und prüfen, dann `Reserviert bis` (jetzt plus `max_call_seconds` plus 10 Minuten) und die Kennung `Reservierung` schreiben.
+5. **Warten und bestätigen.** Einige Sekunden warten („Settle“), `dial_enabled` noch einmal lesen, alle laufenden Reservierungen lesen. Weiter geht es nur für Leads, die noch die eigene Kennung tragen und innerhalb der Leitungszahl liegen. Ein Lauf, der zu lange gebraucht hat, wählt nicht.
+6. **Dispatch.** Metadaten bauen (mit Anzeigentext, höchstens 7.000 Zeichen, und `campaign`), Datensatz in `Anrufe` anlegen, Token erzeugen (fünf Minuten gültig, nur für diesen Raum), `CreateDispatch` aufrufen.
+
+Hintergrund: [ADR-0011](../adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md), [ADR-0020](../adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md), [ADR-0028](../adr/0028-kampagnen-modell.md). Wer die Wählregeln hier ändert, zieht [`dashboard/src/summary.ts`](../../dashboard/src/summary.ts) im selben PR nach ([`AGENTS.md`](../../AGENTS.md) §6).
+
+### Agent-Tools
+
+| | |
+| --- | --- |
+| **Zweck** | Führt alle Tools der Agentin aus. Ein Webhook, neun Tools. Nur hier werden Preis, Rabatt, Status und IDs entschieden |
+| **Auslöser** | Webhook `POST /webhook/stepsales-tools`, Header-Auth mit `X-StepSales-Secret` |
+| **Eingaben** | `tool`, `call_id`, `lead_id`, `agent`, `seq`, `args` und der Header `Idempotency-Key` ([`tools-webhook.md`](../contracts/tools-webhook.md)). Aus Airtable je Aufruf: `Config`, der Lead, der Anruf; je Tool `Pakete`, `Kanäle`, `Aktionen`, `Angebote`, `Termine` |
+| **Ausgaben** | Antwort an den Agent. `Leads` (Qualifizierung, Status, Rechnungsanschrift, Folgen des Ergebnisses), `Angebote`, `Termine`, `Anrufe` (Ergebnis). Aufrufe: „Mail senden“, „Zahlung“, Google Calendar, „Dispatcher“ |
+| **Fehlerfall** | Ungültige Anfrage: HTTP 400 mit `bad_request`, nichts geschrieben. Fachliche Ablehnung: HTTP 200 mit `ok: false` und einem Fehlercode. Technischer Fehler: der Lauf bricht ab, der Agent bekommt einen 5xx, wiederholt einmal und sagt dann offen, dass das System nicht erreichbar ist. Der Start des Dispatchers am Ende darf scheitern, ohne die Antwort zu ändern |
+| **Config** | `timezone`, `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_attempts`, `retry_slots`, `retry_cycles`, `retry_cycle_days`, `retry_cycle_windows`, `retry_day_gap_workdays`, `retry_min_gap_minutes`, `callback_default_time`, `callback_default_days`, `default_max_rabatt_prozent`, `kanal_max_rabatt_prozent`, `aufschlag_prozent`, `angebot_gueltig_tage`, `termin_dauer_min`, `kalender_dienst`, `kalender_id`, `zweittermin_durch`, `payment_enabled` |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Tools Secret“ (Header-Auth), „StepSales Google Calendar“ |
+
+Aufbau: „Validate request“ prüft die Anfrage, dann lesen drei Nodes Config, Lead und Anruf, dann verzweigt „Route by tool“ auf einen Zweig je Tool.
+
+| Tool | Was der Zweig tut |
+| --- | --- |
+| `get_packages` | aktive Pakete lesen und zurückgeben |
+| `kanaele_empfehlen` | höchstens drei aktive Kanäle; Verkaufspreis = Einkauf plus `aufschlag_prozent`; der Einkaufspreis verlässt n8n nie |
+| `qualify_lead` | nur genannte Felder am Lead ändern, Score rechnen, Status höchstens anheben |
+| `create_offer` | Paket oder ein bis drei Kanäle; Rabatt gegen die Grenze prüfen; gültige Aktion suchen; Angebot mit Endpreis anlegen |
+| `send_followup` | Mail über „Mail senden“; bei einem Angebot danach Status „gesendet“ |
+| `schedule_second_call` | Zeit gegen die Anrufzeiten prüfen, Kalendereintrag, Termin anlegen, optional Bestätigungsmail |
+| `save_billing_address` | bestätigte Rechnungsanschrift am Lead speichern |
+| `send_payment_link` | Freischaltung, DNC und Anschrift prüfen, dann „Zahlung“ aufrufen |
+| `log_call_outcome` | Ergebnis am Anruf speichern, Folgen am Lead setzen (DNC, Rückruf, nächster Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md)), danach den Dispatcher starten |
+
+Alle Regeln und Fehlercodes: [`tools-webhook.md`](../contracts/tools-webhook.md).
+
+### Inbound
+
+| | |
+| --- | --- |
+| **Zweck** | Ordnet einen eingehenden Anrufer einem Lead zu. Verkauf läuft danach über Agent-Tools mit derselben `call_id` |
+| **Auslöser** | Webhook `POST /webhook/stepsales-inbound`, dasselbe Secret wie Agent-Tools |
+| **Eingaben** | `tool` (`lookup_caller`, `link_inbound_call`, `create_inbound_lead`), `call_id`, `agent` = `stepsales-inbound`, `args` ([`inbound-webhook.md`](../contracts/inbound-webhook.md)). Aus Airtable: `Config`, `Leads`, `Anrufe`, `Stellenanzeigen`, `Kampagnen`, `Leitfäden`, `Aktionen` |
+| **Ausgaben** | Antwort mit Treffern, Hinweis und `kampagne`. `Anrufe`: Upsert über `Call-ID` mit `Typ` = `inbound`. `Leads`: `Reserviert bis` (sperrt den Lead für den Dispatcher); bei `create_inbound_lead` ein neuer Lead, nicht wählbar |
+| **Fehlerfall** | Ungültige Anfrage: 400. Ein Lesefehler bei Kampagnen, Leitfäden, Aktionen oder Anzeigen bricht nicht ab: Die Zuordnung läuft weiter, `kampagne` und Anzeigentext sind dann leer und die Agentin bleibt im neutralen Ablauf |
+| **Config** | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name` |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Tools Secret“ |
+
+Der Code, der die Kampagne auswählt, ist eine wörtliche Kopie aus `dispatcher.ts`. Ein Test schlägt fehl, wenn beide auseinanderlaufen (`agent/tests/test_n8n_inbound_kampagne.py`).
+
+### Ergebnisabgleich
+
+| | |
+| --- | --- |
+| **Zweck** | Räumt auf, was ohne Ergebnis hängen geblieben ist |
+| **Auslöser** | Zeitplan `*/10 8-19 * * 1-5` |
+| **Eingaben** | `Config`, `Anrufe`, `Termine`, `Leads` |
+| **Ausgaben** | Drei Teile. (1) Anrufe ohne Ergebnis, deren Start länger als `max_call_seconds` plus 15 Minuten her ist: Anruf auf `failed`, Lead: Reservierung frei, `Wählbar` aus, `Fehlernotiz`. (2) Zweittermine, die 45 Minuten nach Beginn noch `scheduled` sind: `done`, wenn ein Zweittermin-Gespräch stattfand, sonst `rescheduled` und Lead gesperrt. (3) Rückrufe, die länger als `callback_overdue_minutes` überfällig sind und nicht gewählt wurden: Eintrag im `Fehler-Log` (Stufe `error`) |
+| **Fehlerfall** | Kein automatischer neuer Versuch: gesperrte Leads prüft ein Mensch. Ein Fehler im Lauf löst den Fehler-Stopp aus, wenn er verknüpft ist |
+| **Config** | `max_call_seconds`, `callback_overdue_minutes` |
+| **Credentials im Quelltext** | „StepSales Airtable“ |
+
+### LiveKit-Ereignisse
+
+| | |
+| --- | --- |
+| **Zweck** | Schneller Rückfall, wenn ein Anruf ohne `log_call_outcome` endet (Absturz, Abbruch). Ohne ihn bliebe die Leitung bis zum Ablauf der Reservierung belegt |
+| **Auslöser** | Webhook `POST /webhook/stepsales-livekit`. n8n antwortet sofort mit 200 und arbeitet danach |
+| **Eingaben** | Das LiveKit-Ereignis mit Signatur im Header. Verarbeitet wird nur `room_finished` für Räume mit dem Namen `call-…`. Aus Airtable: der Lead mit dieser `Reservierung`, der Anruf mit dieser `Call-ID` |
+| **Ausgaben** | Nach 15 Sekunden Wartezeit: Trägt der Lead noch genau diese Reservierung und hat der Anruf kein Ergebnis, dann Anruf auf `failed`, Lead: `Reserviert bis` leer, `Wählbar` aus, `Fehlernotiz`. Danach Start des Dispatchers. Mit Ergebnis: nichts |
+| **Fehlerfall** | Falsche oder fehlende Signatur, falsche Prüfsumme, anderes Ereignis: nichts geschieht. Direkt vor dem Schreiben werden Anruf und Lead noch einmal gelesen, damit ein spät angekommenes Ergebnis nicht überschrieben wird. Abschalten heißt: Workflow deaktivieren; dann gilt wieder der Ergebnisabgleich |
+| **Config** | keine |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales LiveKit (Dispatcher)“ (prüft die Signatur) |
+
+### Fehler-Stopp
+
+| | |
+| --- | --- |
+| **Zweck** | Schaltet das Wählen bei einem Fehler ab (fail-closed) |
+| **Auslöser** | Error-Trigger: läuft, wenn ein Workflow fehlschlägt, der ihn als Error-Workflow eingetragen hat. Vorgesehen für Dispatcher, Ergebnisabgleich und Agent-Tools |
+| **Eingaben** | Name des Workflows, letzter Node, Fehlermeldung, Link zur Ausführung. Aus Airtable: `Config` |
+| **Ausgaben** | `Config.dial_enabled` = `false`; in `Beschreibung` steht `AUTO-STOP <Zeit>: <Workflow> / <Node>: <Fehler>`. Alarm-Mail an `alarm_email`, sonst an `absender_adresse` |
+| **Fehlerfall** | Fehlt die Zeile `dial_enabled`, bricht er mit Fehler ab. Scheitert die Mail, bleibt das Wählen trotzdem abgeschaltet. Wieder einschalten nur von Hand: [`kill-switch.md`](../runbooks/kill-switch.md) |
+| **Config** | `dial_enabled`, `alarm_email`, `absender_adresse` |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“ |
+
+---
+
+## Mail und Geld
+
+### Mail senden
+
+| | |
+| --- | --- |
+| **Zweck** | Der einzige Baustein, der Mails an Kunden verschickt |
+| **Auslöser** | Sub-Workflow. Aufrufer: Agent-Tools, Follow-up-Sequenz, Nach Zahlung |
+| **Eingaben** | `zweck` (zum Beispiel `offer`, `recap`, `material`, `fu1` bis `fu3`, `appointment_confirmation`, `post_sale_request`, `published_confirmation`), `lead_id`, `empfaenger`, `fu_id`, `angebot_id`, `vars`. Aus Airtable: `Config`, aktive Vorlagen zum Zweck (genommen wird die der Kampagne des Leads, sonst die allgemeine), vorhandener Follow-up mit dieser `FU-ID`, der Lead, das Angebot zu `angebot_id` und dessen Aktion für die Platzhalter der Aktion (#231, [`n8n/workflows/README.md`](../../n8n/workflows/README.md)) |
+| **Ausgaben** | Versand über die Gmail-API. `Follow-ups`: Upsert über `FU-ID` mit Status `planned`, dann `sent` oder `failed`. Antwort `{ok, data: {fu_id, status}}` |
+| **Fehlerfall** | Blockiert ohne Versand und mit `ok: false` (Code in Klammern): `FU-ID` fehlt (`fu_id_missing`), Adresse des Empfängers ungültig (`invalid_email`), Lead auf DNC (`lead_dnc`), Testbetrieb ohne Testdaten-Lead (`test_mode`), keine aktive Vorlage (`template_missing`), `mail_dienst` nicht `gmail` (`mail_service_unsupported`), ein Platzhalter ohne Wert, auch `{{signatur}}` und die Platzhalter einer Aktion, die nicht mehr läuft (`placeholder_missing`), `Config.absender_adresse` fehlt oder ist ungültig (`sender_missing`). Kein zweiter Versand, Antwort `ok: true` mit `duplicate: true`: Follow-up mit dieser `FU-ID` ist schon `sent` (Status `sent`), oder er ist `planned` und jünger als fünf Minuten (Status `sending`). Fehler bei Gmail: Follow-up `failed`, Antwort `mail_failed`; den Eintrag meldet der Alert |
+| **Config** | `mail_dienst`, `absender_name`, `absender_adresse`, `reply_to`, `mail_bcc_intern`, `mail_signatur`, `test_mode`, `timezone` |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“ |
+
+Die Vorlagen stehen in der Tabelle `Mail-Vorlagen`; ihre Texte sind in [`airtable/mail-vorlagen.md`](../../airtable/mail-vorlagen.md) versioniert. Entscheidung: [ADR-0010](../adr/0010-mail-und-kalender-konfigurierbar.md).
+
+### Follow-up-Sequenz
+
+| | |
+| --- | --- |
+| **Zweck** | Schickt nach einem versendeten Angebot bis zu drei Erinnerungen (FU1 bis FU3) |
+| **Auslöser** | Zeitplan `0 10 * * 1-5` |
+| **Eingaben** | `Config`, Angebote mit Status `sent`, vorhandene `Follow-ups`, offene Leads (`proposal_pending`, `negotiating`, `verbally_closed`, kein DNC), `Pakete`, `Kampagnen` (Abstände je Kampagne) und `Aktionen` (#231) |
+| **Ausgaben** | Je Angebot höchstens eine Mail je Lauf über „Mail senden“. `FU-ID` = `fu:<Angebot-ID>:fuN` |
+| **Fehlerfall** | Hat `fu_abstand_tage` keine drei Werte, bricht der Lauf mit Fehler ab. FU2 entfällt, wenn das Angebot abgelaufen ist. Hat das Angebot eine Aktion, die vorbei, abgeschaltet oder nicht lesbar ist, gibt es kein Follow-up mehr; ebenso, wenn das Versanddatum oder die Zeitzone nicht lesbar ist (#231). Antworten von Kunden wertet niemand automatisch aus; den Lead-Status pflegt ein Mensch |
+| **Config** | `fu_abstand_tage`, `timezone` |
+| **Credentials im Quelltext** | „StepSales Airtable“ |
+
+### Zahlung
+
+| | |
+| --- | --- |
+| **Zweck** | Erzeugt die Stripe-Rechnung, bucht die Zahlung und prüft täglich nach. Einziger Weg zu `paid` |
+| **Auslöser** | Drei: (A) Sub-Workflow „Create invoice“, aufgerufen von Agent-Tools; (B) Webhook `POST /webhook/stepsales-stripe`; (C) Zeitplan `30 8 * * 1-5` |
+| **Eingaben** | (A) `angebot_id`, `email`, optional `lead_id`. (B) ein Stripe-Ereignis; verwendet wird nur dessen ID. (C) nichts. Aus Airtable: `Config`, `Angebote`, `Zahlungen`, `Follow-ups`, `Leads` |
+| **Ausgaben** | (A) Stripe: Kunde, Rechnung, Positionen, Finalisieren, Versand. `Zahlungen` neu (`pending`), Angebot und Lead auf `payment_pending`, `Follow-ups` mit dem Versand. (B) Zahlung, Angebot und Lead auf `paid`, oder `amount_mismatch`. (C) nur Einträge im `Fehler-Log` |
+| **Fehlerfall** | (A) Sperren vor jedem Stripe-Aufruf: Zahlung nicht freigeschaltet, DNC, Testbetrieb ohne Testdaten, Rechnungsanschrift fehlt; jeweils `ok: false` mit Code. Scheitert der Versand, bleibt die Rechnung offen, der Follow-up steht auf `failed`, ein Eintrag geht ins `Fehler-Log`, Antwort `invoice_send_failed`. (B) Unbekanntes Ereignis: 400. Anderer Typ als `invoice.paid`: 200 „ignored“. Betrag oder Modus passt nicht: nicht gebucht, Eintrag im `Fehler-Log`. Die Antwort kommt erst nach dem Schreiben, damit Stripe bei einem Fehler erneut sendet. (C) bucht nie |
+| **Config** | `payment_enabled`, `stripe_tax_rate_id`, `zahlungsziel_tage`, `rechnung_fusszeile`, `rechnung_position`, `test_mode`, `timezone` |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Stripe“ |
+
+Die Echtheit des Webhooks prüft der Workflow, indem er das Ereignis mit dem eigenen Schlüssel bei Stripe abfragt. Ein Webhook-Secret gibt es nicht. Alles Weitere: [`zahlung.md`](../contracts/zahlung.md), Testablauf in [`stripe-test.md`](../runbooks/stripe-test.md).
+
+### Nach Zahlung
+
+| | |
+| --- | --- |
+| **Zweck** | Holt nach der Zahlung die Angaben des Kunden ein und meldet dem Team, was zu veröffentlichen ist |
+| **Auslöser** | Zeitplan `*/10 * * * *` und das Formular `/form/stepsales-angaben?token=…` |
+| **Eingaben** | Zeitplan: bezahlte `Zahlungen`, `Einreichungen`, Leads im Status `paid` oder `onboarding_pending`, Follow-ups des Rechnungsversands (für die Mail-Adresse), aktive Fragen der `Abfrageliste`. Formular: der Token aus dem Link und die Antworten |
+| **Ausgaben** | Zeitplan: neue `Einreichungen` mit Token, Lead auf `onboarding_pending`, Mail `post_sale_request` mit dem Formular-Link, eine Erinnerung nach `onboarding_reminder_days`, eine Warnung im `Fehler-Log` nach `onboarding_warn_days`. Steht eine Einreichung auf „veröffentlicht“ (setzt das Team von Hand), geht die Mail `published_confirmation` raus und der Lead wird `fulfilled`. Formular: Antworten und Dateien in `Einreichungen`, Aufgabe per Telegram ans Team |
+| **Fehlerfall** | Ungültiger oder unbekannter Token: eine Hinweisseite statt des Formulars, nichts geschrieben. Solange eine aktive Frage `Platzhalter` ist, gibt es kein Onboarding für echte Leads (Regel 15 in `schema.md`). Fehler bei Mail, Datei-Upload oder Telegram brechen den Lauf nicht ab |
+| **Config** | `angaben_form_url`, `onboarding_reminder_days`, `onboarding_warn_days`, `telegram_chat_id` |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Alerts (Telegram)“ |
+
+Entscheidung: [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md).
+
+---
+
+## Überwachung
+
+### Alert
+
+| | |
+| --- | --- |
+| **Zweck** | Meldet neue Fehler per E-Mail und Telegram |
+| **Auslöser** | Zeitplan `*/10 * * * *` |
+| **Eingaben** | `Config`, `Fehler-Log` (Stufe `error` oder `critical`, noch kein Alert, nicht erledigt), fehlgeschlagene Mails aus `Follow-ups`, Anrufe, die der Ergebnisabgleich auf `failed` gesetzt hat, ein automatischer Stopp in `Config.dial_enabled` |
+| **Ausgaben** | Fehlende Einträge im `Fehler-Log` (Upsert über `Kurztext`), eine Sammelnachricht per E-Mail und Telegram, danach „Alert gesendet“ = an |
+| **Fehlerfall** | „Alert gesendet“ wird erst nach erfolgreichem Versand gesetzt; sonst versucht es der nächste Lauf erneut. Ein Fehler eines Versandwegs bricht den Lauf nicht ab |
+| **Config** | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled` |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“, „StepSales Alerts (Telegram)“ |
+
+### Tagesbericht
+
+| | |
+| --- | --- |
+| **Zweck** | Kennzahlen des Vortags (montags Freitag bis Sonntag) |
+| **Auslöser** | Zeitplan `30 7 * * 1-5` |
+| **Eingaben** | `Config`, `Anrufe`, `Angebote`, `Zahlungen`, `Fehler-Log` im Zeitraum. Seit #223 dazu: ein aktives Paket mit `Platzhalter` (wie der Dispatcher), `Kampagnen`, `Leitfäden` (Aktiv, Test), aktive `Aktionen`, wählbare `Leads` (nur `Kampagne`, `Testdaten`, `Versuche`, `Strategie`), die Angebote der Zahlungen im Zeitraum und die früheren Einträge des Berichts im `Fehler-Log` |
+| **Ausgaben** | Ein Bericht per Telegram und E-Mail: Anrufe, Ergebnisse, mittlere Gesprächsdauer, Angebote, Zahlungen, Fehler. Testdaten getrennt gezählt. Seit #223 dazu je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums sowie die Hinweise „Kampagne endet bald“, „Aktion läuft aus“, „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“, im Testbetrieb eine Zeile dazu. Neue Hinweise schreibt er einmal ins `Fehler-Log` (Upsert über `Kurztext`); sonst schreibt er nichts in Airtable. Einzelheiten: [README](../../n8n/workflows/README.md), „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“ |
+| **Fehlerfall** | Ein Fehler eines Versandwegs bricht den Lauf nicht ab. Seit #223: Ein Fehler beim Lesen der Kampagnen-Daten oder beim Schreiben der Hinweise bricht den Lauf nicht ab und erzeugt keinen Hinweis |
+| **Config** | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`; seit #223 `timezone`, `max_attempts`, `test_mode`, `anzeigenummer`, `kampagne_ende_warn_tage`, `aktion_ende_warn_tage` |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“, „StepSales Alerts (Telegram)“ |
+
+Entscheidung für Alert und Tagesbericht: [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
+
+### Löschfrist Leads
+
+| | |
+| --- | --- |
+| **Zweck** | Leert Personendaten von Leads ohne Kauf nach einer Frist |
+| **Auslöser** | Zeitplan `15 3 * * *` |
+| **Eingaben** | `Config`, Leads ohne Zahlung, die noch Personendaten tragen |
+| **Ausgaben** | Je Lauf eine Zeile im `Fehler-Log` (Stufe `info`) mit den Zahlen. Nur bei `loeschung_aktiv` = `true`: `Ansprechpartner`, `Rolle`, `E-Mail`, `Telefon`, `Notizen Team`, `Rechnungsempfänger`, `Rechnung Straße`, `Rechnung PLZ` und `Rechnung Ort` werden geleert, `Wählbar` aus. Die Firma bleibt. Ausnahme: Bei DNC bleibt `Telefon` stehen, damit die Firma nicht wieder angerufen wird |
+| **Fehlerfall** | Fehlt ein Wert oder ist er ungültig, gilt der sichere Standard: 60 Monate, nur zählen. Leads mit laufendem Abschluss oder Kauf (`verbally_closed` bis `fulfilled`) und reservierte Leads fasst er nie an |
+| **Config** | `loeschfrist_nicht_kunde_monate`, `loeschfrist_nicht_kunde_ab`, `loeschung_aktiv` |
+| **Credentials im Quelltext** | „StepSales Airtable“ |
+
+Entscheidung: [ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md).
+
+---
+
+## Lead-Beschaffung
+
+Alle Workflows dieser Gruppe haben nur den manuellen Start. Keiner legt beim Abruf Leads an, keiner wählt, keiner setzt `Wählbar`. Sie lesen keine `Config`-Schlüssel; ihre Einstellungen stehen in [`n8n/workflows/config/`](../../n8n/workflows/config/) und werden beim Generieren eingebettet, oder sie kommen aus `Lead-Regeln`.
+
+Die gemeinsame Logik liegt in [`src/lib/`](../../n8n/workflows/src/lib/):
+
+| Datei | Inhalt |
+| --- | --- |
+| `lead-core.js` | Anzeige normalisieren (`normalizePosting`), Firmen zusammenführen (`groupCompanies`), Signale und Score (`extractSignals`, `scoreLead`), Pflichtprüfung (`evaluateEligibility`), Strategie wählen (`routeStrategy`), Zuordnung der Felder je Lieferant (`mapApifyItem`, `mapTheirStackItem`), Leads bauen (`buildLeadRows`) |
+| `theirstack-core.js` | Töpfe aus den Lead-Regeln, Verteilung des Budgets, Abrufe je Topf, feste Grenzen |
+| `backfill-core.js` | Rechnung für den Einmal-Workflow „Anzeigentext nachtragen“ |
+
+Der fachliche Entwurf dazu steht in [`docs/lead-intelligence/`](../lead-intelligence/ARCHITECTURE.md), der Datenvertrag in [`LEAD_DATA_CONTRACT.md`](../lead-intelligence/LEAD_DATA_CONTRACT.md).
+
+### Lead-Quellen (Apify)
+
+| | |
+| --- | --- |
+| **Zweck** | Holt Stellenanzeigen über Apify-Actors und speichert sie. Zur Rolle von Apify gibt es zwei Aussagen: [ADR-0030](../adr/0030-theirstack-als-lieferant.md) sagt: TheirStack wird Lieferant **neben** Apify. Ein Kommentar in Issue #217 vom 2026-12-10 (Entscheidung von Adel) sagt: Apify wird nicht mehr genutzt und bleibt nur als Reserve; alle Lead-Quellen laufen über TheirStack. Der ADR ist auf diesen Stand noch nicht nachgezogen; in einer Datei im Repo steht die Entscheidung nicht |
+| **Auslöser** | von Hand |
+| **Eingaben** | Eingebettet: Quellen mit Actor und Kostendeckel aus `config/sources.json`, Suchbegriffe aus `config/berufsfilter.json`, Sperrliste aus `config/sperrliste.json`. Aus Airtable: `Firmen` |
+| **Ausgaben** | `Quell-Läufe` (Upsert über `Lauf-ID`), `Firmen` (bekannt: aktualisieren, neu: anlegen), `Stellenanzeigen` (Upsert über `Anzeigen-Key`, mit Anzeigentext und Adresse) |
+| **Fehlerfall** | Der Fehler einer Quelle stoppt die anderen nicht. Im Testmodus (Standard in `sources.json`) laufen nur drei Suchbegriffe mit kleinem Kostendeckel. Firmen mit gleichem Namen und anderer PLZ werden nicht zusammengeführt, sondern mit `needs_review` markiert |
+| **Config** | keine |
+| **Credentials im Quelltext** | „StepSales Airtable“, „Apify account“ |
+
+### Lead-Quellen (TheirStack)
+
+> Diese Datei kam mit PR #287 nach Commit `cb51c8f` auf `main` (`n8n/workflows/src/lead-quellen-theirstack.ts`, generiert aus `templates/lead-quellen-theirstack.template.ts`). Die Angaben stammen aus dem Quelltext und der README auf `main`, Stand `04634f0`, gelesen über GitHub. Laut README steht der Workflow nur im Repo: in n8n nicht angelegt, nie gelaufen.
+
+| | |
+| --- | --- |
+| **Zweck** | Liest einen Bestand an Stellenanzeigen von TheirStack, getrennt nach Töpfen (Kampagne, Altersfenster, Fundort) |
+| **Auslöser** | von Hand; laut Notiz im Workflow nie aktivieren |
+| **Eingaben** | Schalter `NUR_ZAEHLEN` im Node „Einstellungen“ (im Repo immer `true`). Aus Airtable: `Kampagnen`, `Lead-Regeln` mit `Lieferant` = `theirstack`, schon gespeicherte `Stellenanzeigen`, `Firmen`. Von TheirStack: Guthaben, Zählung je Topf, Anzeigen |
+| **Ausgaben** | Mit `NUR_ZAEHLEN` = `true`: nur eine Übersicht in der Ausführung (je Topf vorhanden, geplant, umgelegt, zu lesen); nichts wird geschrieben. Nur bei ausdrücklichem `false`: `Quell-Läufe` (ein Datensatz je Topf), `Firmen`, `Stellenanzeigen` mit dem vollständigen Datensatz als Anhang, eine Zeile im `Fehler-Log` |
+| **Fehlerfall** | Ohne gültigen Topf bricht der Lauf mit Meldung ab. Eine Regel, die sich nicht eindeutig lesen lässt, ergibt keinen Topf. Feste Grenzen im Code: Höchstzahl Credits je Lauf, nur bekannte Fundorte, LinkedIn gesperrt. Kein Error-Workflow: Der Fehler-Stopp wäre hier falsch, weil er das Wählen abschaltet |
+| **Config** | keine; die Regeln kommen aus `Lead-Regeln`, die Sucheinstellungen aus `config/theirstack.json` |
+| **Credentials im Quelltext** | „StepSales Airtable“, „Theirstack“ (Header-Auth) |
+
+Regeln der Töpfe und des Budgets: README, Abschnitte „Töpfe und Budget für den TheirStack-Abruf“ und „Workflow Lead-Quellen (TheirStack)“. Entscheidung: [ADR-0030](../adr/0030-theirstack-als-lieferant.md).
+
+### Leads aus Firmen
+
+| | |
+| --- | --- |
+| **Zweck** | Macht aus Firmen und Anzeigen Leads und hält bekannte Leads aktuell |
+| **Auslöser** | von Hand |
+| **Eingaben** | `Firmen`, `Stellenanzeigen`, `Leads`, `Kampagnen` (Status Aktiv oder Test), aktive `Lead-Regeln` |
+| **Ausgaben** | Neue Leads nur für Firmen mit dem Ergebnis `eligible` oder `needs_review`, immer `Wählbar` = aus. Bekannte Leads: nur `Eligibility Status`, `Eligibility Gründe`, `Rechtsgrundlage`, `Strategie`, `Score`, Link zur Firma, `Firmen-Schlüssel`, `Anzeige` (nur wenn noch leer), `Kampagne` (nur wenn noch leer), `Geprüft am`, `Regel-Version`. `Status`, `Wählbar` und `DNC` bleiben unberührt |
+| **Fehlerfall** | Ein Fehler in der Bewertung einer Firma führt zu `blocked`, nicht zu einem Anruf. Passt keine Kampagne, bleibt `Leads.Kampagne` leer; der Dispatcher wählt den Lead dann nicht |
+| **Config** | keine |
+| **Credentials im Quelltext** | „StepSales Airtable“ |
+
+Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus der Anzeige, kein DNC an Lead oder Firma, kein Ausschluss (rechtsnah, öffentlich, Konzern, Personaldienstleister, Sperrliste), Größe und Anzahl der Anzeigen im Rahmen der Lead-Regel, freigegebene Quelle, deutsche Anzeige, frische Daten, mindestens eine Anzeige, die keine Ausbildung, kein Praktikum, kein duales Studium, keine Werkstudenten- oder Trainee-Stelle und keine Abschlussarbeit ist (#320, nur für neue Leads; Quelltext, noch nicht in n8n). Die genaue Liste steht in der README (Abschnitt „Bibliothek `src/lib/`“) und im [Datenvertrag](../lead-intelligence/LEAD_DATA_CONTRACT.md).
+
+### Anzeigentext nachtragen (einmalig)
+
+| | |
+| --- | --- |
+| **Zweck** | Einmal-Workflow: füllt für ältere Anzeigen den Text und die Anschrift nach, aus gespeicherten Apify-Ergebnissen. Startet keinen neuen Abruf |
+| **Auslöser** | von Hand |
+| **Eingaben** | Schalter `NUR_ZAEHLEN`, `VON`, `BIS`, `EINTRAEGE_LIMIT` im Node „Einstellungen“. Von Apify: Liste der Läufe und gespeicherte Einträge. Aus Airtable: `Stellenanzeigen`, `Firmen` |
+| **Ausgaben** | Mit `NUR_ZAEHLEN` = `true` (Standard): nur Zahlen im Node „Ergebnis“. Sonst: füllt **leere** Felder in `Stellenanzeigen` und `Firmen`; überschreibt nichts, legt nichts an, ändert keine Leads |
+| **Fehlerfall** | Kein Lauf im Zeitraum: Abbruch. Liefert ein Datensatz so viele Einträge wie das Limit, bricht er ab und schreibt nichts, statt nur einen Teil zu füllen |
+| **Config** | keine |
+| **Credentials im Quelltext** | „StepSales Airtable“, „Apify account“ |
+
+Laut README ist der Lauf erledigt (Abschnitt „Stand in n8n: Anzeigentext nachtragen“). Entscheidung: [ADR-0023](../adr/0023-anzeigentext-anschrift-und-domain-aus-email.md).
+
+### Lead-Stichprobe und Import Stichprobe
+
+Zwei ältere Workflows aus dem ersten Lead-Pilot. Sie sind ein Export eines früheren Stands und weichen von den heutigen Regeln ab (andere Portale, andere Suchbegriffe; README, Abschnitt „Lead-Workflows: Abweichungen“).
+
+| | Lead-Stichprobe (Apify) | Import Stichprobe → Leads |
+| --- | --- | --- |
+| **Zweck** | Kleine Stichprobe von zwei Portalen holen | Stichprobe in `Leads` übernehmen |
+| **Auslöser** | von Hand | von Hand |
+| **Eingaben** | Suchbegriffe und Kostenlimit im Node „Stichproben-Parameter“ | n8n-Data-Table „StepSales Lead-Stichprobe“, alle `Leads` |
+| **Ausgaben** | n8n-Data-Table „StepSales Lead-Stichprobe“, nicht Airtable | Neue Leads mit `Wählbar` = aus, höchstens 200 je Lauf |
+| **Fehlerfall** | Der Fehler eines Portals stoppt das andere nicht | Dubletten über Telefonnummer und Firmen-Schlüssel werden übersprungen. Nicht zwei Läufe gleichzeitig starten |
+| **Config** | keine | keine |
+| **Credentials im Quelltext** | „StepSales Apify“ | „StepSales Airtable“ |
+
+---
+
+## Kampagnen anlegen
+
+### Kampagnen-Import
+
+> Diese Datei kam mit #245 dazu (`n8n/workflows/src/kampagnen-import.ts`, generiert aus `templates/kampagnen-import.template.ts`). Laut README steht der Workflow nur im Repo: in n8n nicht angelegt, nie gelaufen.
+
+| | |
+| --- | --- |
+| **Zweck** | Prüft eine Aufnahme-Datei ([`docs/kampagnen/`](../kampagnen/README.md)) und legt daraus eine Kampagne als Entwurf an: Kampagne, Leitfäden, eine Lead-Regel, Aktionen, Verknüpfungen |
+| **Auslöser** | Webhook `POST /webhook/stepsales-kampagnen-import` mit eigenem Secret. Kein Agent ruft ihn auf. Ein Aufrufer im Airtable-Interface oder in Voice Control ist nicht gebaut |
+| **Eingaben** | Im Aufruf: die Datei, `nur_pruefen` (Vorgabe `true`), `bei_vorhandener_kampagne` (Vorgabe `nichts`), `ausgeloest_von`, `datei_name`, `testdaten`. Aus Airtable: die Kampagne mit dieser Kampagnen-ID, dazu `Leitfäden`, `Lead-Regeln`, `Aktionen` (nur Name und Kampagne) |
+| **Ausgaben** | Mit „nur prüfen“: nur die Antwort, was angelegt würde. Mit `nur_pruefen` = `false`: Datensätze in `Kampagnen` (`Status` = `Entwurf`), `Leitfäden` (`Status` = `Entwurf`), `Lead-Regeln` und `Aktionen` (`Aktiv` aus, `Scraping aktiv` aus), eine Notiz an der Kampagne, eine Zeile im `Fehler-Log` |
+| **Fehlerfall** | Ungültige Anfrage oder Datei: Antwort 400 vor dem ersten Airtable-Node. Kampagnen-ID schon vorhanden: ohne ausdrückliche Wahl wird nichts geschrieben; Status nicht `Entwurf`: nie. Bricht ein Schreibschritt ab, läuft kein weiterer; Antwort 500, Eintrag der Stufe `error` im Fehler-Log, Notiz `Import unvollständig` an der Kampagne. Der Import löscht nichts. Kein Error-Workflow: Der Fehler-Stopp würde das Wählen abschalten |
+| **Config** | keine |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Kampagnen-Import Secret“ (Header-Auth, noch nicht angelegt) |
+
+Die Prüfung nutzt das Schema `docs/kampagnen/kampagne.schema.json`; der Generator bettet es ein, ein Test prüft den Gleichlauf. Vertrag mit allen Antworten: [`kampagnen-import.md`](../contracts/kampagnen-import.md). Regeln im Einzelnen: README, Abschnitt „Nur Quelltext: Kampagnen-Import“. Entscheidung zum Modell: [ADR-0028](../adr/0028-kampagnen-modell.md).
+
+---
+
+## Config-Schlüssel je Workflow auf einen Blick
+
+Ermittelt mit derselben Suche wie in [`agent/tests/test_config_keys.py`](../../agent/tests/test_config_keys.py) (58 Schlüssel im Quelltext auf `cb51c8f`).
+
+| Workflow | Anzahl | Schlüssel |
+| --- | --- | --- |
+| Agent-Tools | 23 | siehe [Agent-Tools](#agent-tools) |
+| Dispatcher | 17 | siehe [Dispatcher](#dispatcher) |
+| Tagesbericht | 10 | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`; seit #223 `timezone`, `max_attempts`, `test_mode`, `anzeigenummer`, `kampagne_ende_warn_tage`, `aktion_ende_warn_tage` (die letzten zwei sind ein Vorschlag und in Airtable nicht angelegt) |
+| Mail senden | 8 | `mail_dienst`, `absender_name`, `absender_adresse`, `reply_to`, `mail_bcc_intern`, `mail_signatur`, `test_mode`, `timezone` (seit #231) |
+| Zahlung | 7 | `payment_enabled`, `stripe_tax_rate_id`, `zahlungsziel_tage`, `rechnung_fusszeile`, `rechnung_position`, `test_mode`, `timezone` |
+| Alert | 6 | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled` |
+| Inbound | 5 | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name` |
+| Nach Zahlung | 4 | `angaben_form_url`, `onboarding_reminder_days`, `onboarding_warn_days`, `telegram_chat_id` |
+| Fehler-Stopp | 3 | `dial_enabled`, `alarm_email`, `absender_adresse` |
+| Löschfrist Leads | 3 | `loeschfrist_nicht_kunde_monate`, `loeschfrist_nicht_kunde_ab`, `loeschung_aktiv` |
+| Ergebnisabgleich | 2 | `max_call_seconds`, `callback_overdue_minutes` |
+| Follow-up-Sequenz | 2 | `fu_abstand_tage`, `timezone` |
+| Lead-Workflows | 0 | – |
+
+Bedeutung und Startwert jedes Schlüssels: [`airtable/schema.md`](../../airtable/schema.md), „Config-Schlüssel“.
+
+## Einen Workflow ändern
+
+1. Quelltext in `src/` ändern (bei generierten Dateien: Vorlage oder Bibliothek ändern und den Generator ausführen).
+2. Tests in [`agent/tests/`](../../agent/tests/) anpassen (`test_n8n_*.py` führen die Code-Nodes mit fiktiven Daten aus).
+3. README und, falls betroffen, Vertrag und `schema.md` im selben PR nachziehen ([`AGENTS.md`](../../AGENTS.md) §6).
+4. SDK-Syntax und Node-Parameter aus der offiziellen Quelle belegen, nicht aus dem Gedächtnis (n8n-MCP `get_workflow_sdk_reference`, `search_nodes`).
+5. Die Übernahme nach n8n ist ein eigener Schritt und braucht „bestätige“. Sie wird in der README protokolliert, mit Rückweg.

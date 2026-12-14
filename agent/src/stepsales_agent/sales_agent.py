@@ -14,6 +14,7 @@ from livekit.agents import Agent, RunContext, function_tool
 from livekit.agents.beta.tools import EndCallTool
 from livekit.agents.llm import ToolError
 
+from .hormones import HormoneController, HormoneState
 from .n8n_client import ToolRejected, ToolsClient, ToolsUnavailable
 
 logger = logging.getLogger("stepsales.agent")
@@ -49,6 +50,10 @@ class CallState:
     outcome: str | None = None
     offer_ids: list[str] = field(default_factory=list)
     tool_failures: int = 0
+    # nur Inbound: geprüfte Kampagnen-ID nach der Zuordnung (Session Tag am Ende, #327)
+    campaign_id: str | None = None
+    # #360: Zustand des Hormon-Moduls, nur wenn eingeschaltet (Session Tags am Ende)
+    hormones: HormoneState | None = None
 
 
 class SalesAgent(Agent):
@@ -59,13 +64,17 @@ class SalesAgent(Agent):
         tools_client: ToolsClient,
         state: CallState,
         llm: Any = None,
+        hormones: HormoneController | None = None,
     ) -> None:
         kwargs: dict[str, Any] = {}
         if llm is not None:
             kwargs["llm"] = llm
+        # #360: Tool nur mit eingeschaltetem Hormon-Modul; sonst bleiben die Tools wie bisher
+        extra_tools = [hormones.tool()] if hormones is not None else []
         super().__init__(
             instructions=instructions,
             tools=[
+                *extra_tools,
                 EndCallTool(
                     # Raum wird im Shutdown-Callback gelöscht (jede Exit-Route).
                     delete_room=False,
@@ -75,12 +84,15 @@ class SalesAgent(Agent):
                     extra_description=(
                         "Nur nach log_call_outcome und nach der Verabschiedung aufrufen."
                     ),
-                )
+                ),
             ],
             **kwargs,
         )
         self._client = tools_client
         self._state = state
+        if hormones is not None:
+            hormones.bind(self)
+            state.hormones = hormones.state
 
     async def _call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         if not getattr(self._client, "lead_id", "x"):
@@ -192,18 +204,25 @@ class SalesAgent(Agent):
     async def create_offer(
         self,
         context: RunContext,
-        package_id: str,
+        package_id: str | None = None,
+        kanal_ids: list[str] | None = None,
         discount_percent: float = 0,
         discount_reason: str | None = None,
     ) -> dict[str, Any]:
-        """Erstellt ein Angebot für ein Paket, dem die Person zugestimmt hat. Liefert offer_id,
-        Endpreis und Gültigkeit. Der Endpreis wird vom System berechnet.
+        """Erstellt ein Angebot, dem die Person zugestimmt hat: entweder für ein Paket
+        oder für ein bis drei Kanäle aus kanaele_empfehlen. Liefert offer_id, Endpreis
+        und Gültigkeit. Der Endpreis wird vom System berechnet.
 
         Args:
-            package_id: Paket-ID aus get_packages, z. B. MULTI_M.
+            package_id: Paket-ID aus get_packages, z. B. MULTI_M. Nicht zusammen mit kanal_ids.
+            kanal_ids: Ein bis drei kanal_id aus kanaele_empfehlen. Nicht zusammen mit package_id.
             discount_percent: Rabatt in Prozent, nur wenn im Gespräch angeboten; sonst 0.
             discount_reason: Pflicht bei Rabatt, z. B. "Entscheidung diese Woche".
         """
+        if bool(package_id) == bool(kanal_ids):
+            raise ToolError("Genau eines angeben: package_id oder kanal_ids")
+        if kanal_ids and (len(kanal_ids) > 3 or len(set(kanal_ids)) != len(kanal_ids)):
+            raise ToolError("kanal_ids: ein bis drei verschiedene Kanäle")
         if discount_percent < 0:
             raise ToolError("discount_percent darf nicht negativ sein")
         if discount_percent > 0 and not discount_reason:
@@ -211,7 +230,7 @@ class SalesAgent(Agent):
         data = await self._call(
             "create_offer",
             {
-                "package_id": package_id,
+                **({"kanal_ids": list(kanal_ids)} if kanal_ids else {"package_id": package_id}),
                 "discount_percent": discount_percent,
                 "discount_reason": discount_reason,
             },

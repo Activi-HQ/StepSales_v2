@@ -250,3 +250,32 @@ async def test_kanaele_empfehlen_accepts_capitalised_urgency() -> None:
     agent, _ = _agent(client)
     await agent.kanaele_empfehlen(None, branche="Bau", region="Köln", dringlichkeit=" Hoch ")
     assert client.calls[0][1]["dringlichkeit"] == "hoch"
+
+
+async def test_offer_from_channels_sends_kanal_ids_only() -> None:
+    """#136 Schritt 5: Angebot aus Kanälen; package_id wird dann nicht mitgeschickt."""
+    client = FakeClient({"create_offer": {"offer_id": "OFF-2", "final_price": 1050}})
+    agent, state = _agent(client)
+    await agent.create_offer(None, kanal_ids=["recK1", "recK4"])
+    assert client.calls[0][0] == "create_offer"
+    args = client.calls[0][1]
+    assert args["kanal_ids"] == ["recK1", "recK4"]
+    assert "package_id" not in args
+    assert state.offer_ids == ["OFF-2"]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"package_id": "MULTI_M", "kanal_ids": ["recK1"]},
+        {"kanal_ids": ["recK1", "recK1"]},
+        {"kanal_ids": ["a", "b", "c", "d"]},
+    ],
+)
+async def test_offer_needs_exactly_package_or_channels(kwargs: dict) -> None:
+    client = FakeClient()
+    agent, _ = _agent(client)
+    with pytest.raises(ToolError):
+        await agent.create_offer(None, **kwargs)
+    assert client.calls == []

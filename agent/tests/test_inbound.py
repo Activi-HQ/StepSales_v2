@@ -384,7 +384,10 @@ def test_outbound_reports_label_not_registered_name() -> None:
     src = inspect.getsource(main._run_call)
     assert "settings.agent_name" not in src
     assert "agent=settings.label" in src
-    assert "rtc_session(agent_name=settings.agent_name)" in inspect.getsource(main.build_server)
+    assert (
+        "rtc_session(agent_name=settings.agent_name, on_session_end=on_session_end)"
+        in inspect.getsource(main.build_server)
+    )
 
 
 def test_unknown_caller_has_no_placeholder_company() -> None:
@@ -393,3 +396,141 @@ def test_unknown_caller_has_no_placeholder_company() -> None:
     text = voice_instructions(ctx, type(s)(**{**s.__dict__, "role": "inbound"}), NOW)
     assert "unbekannt" not in text.split("<<<LEAD-DATEN", 1)[1]
     assert "- Firma:" not in text
+
+
+# ---- #214: Kampagne des Leads im Inbound ----
+
+
+def _kampagne() -> dict:
+    import copy
+
+    from kampagne_fixture import SEL_CAMPAIGN
+
+    return copy.deepcopy(SEL_CAMPAIGN["campaign"])
+
+
+def test_identified_lookup_adds_campaign_block_and_hides_raw() -> None:
+    agent, _, _, _ = _agent({})
+    data = {"identified": True, "lead_id": LEAD, "matches": [MATCH], "kampagne": _kampagne()}
+    out = agent._after_lookup(data)
+    assert "inbound_rueckruf_v1" in out["strategie"]
+    assert "# Kampagne: TEST Kampagne (TEST_KAMPAGNE_1" in out["strategie"]
+    assert "TEST Einstieg." in out["strategie"]
+    assert "kampagne" not in out
+
+
+async def test_link_adds_campaign_block() -> None:
+    agent, _, _, _ = _agent(
+        {
+            "lookup_caller": {"identified": False, "matches": [MATCH]},
+            "link_inbound_call": {
+                "linked": True,
+                "lead": MATCH,
+                "dnc": False,
+                "kampagne": _kampagne(),
+            },
+        }
+    )
+    await agent.lookup_caller(None, firma="TEST Musterbau")
+    out = await agent.link_inbound_call(None, lead_id=LEAD)
+    assert "# Kampagne: TEST Kampagne" in out["strategie"] and "kampagne" not in out
+
+
+@pytest.mark.parametrize("raw", [None, {}, {"id": "kaputt"}])
+def test_missing_or_invalid_campaign_keeps_neutral_flow(raw: Any) -> None:
+    agent, _, _, inbound = _agent({})
+    out = agent._after_lookup(
+        {"identified": True, "lead_id": LEAD, "matches": [MATCH], "kampagne": raw}
+    )
+    assert inbound.lead_id == LEAD
+    assert "inbound_rueckruf_v1" in out["strategie"] and "# Kampagne" not in out["strategie"]
+
+
+async def test_dnc_caller_gets_no_campaign_block() -> None:
+    agent, _, _, _ = _agent(
+        {
+            "lookup_caller": {"identified": False, "matches": [MATCH]},
+            "link_inbound_call": {
+                "linked": True,
+                "lead": MATCH,
+                "dnc": True,
+                "kampagne": _kampagne(),
+            },
+        }
+    )
+    await agent.lookup_caller(None, name="Anna Test")
+    out = await agent.link_inbound_call(None, lead_id=LEAD)
+    assert "nichts verkaufen" in out["strategie"] and "# Kampagne" not in out["strategie"]
+
+
+def test_inbound_fields_of_campaign_reach_block() -> None:
+    agent, _, _, _ = _agent({})
+    k = dict(
+        _kampagne(),
+        inbound_bezug="TEST Bezug.",
+        inbound_hinweise=["TEST Hinweis 1", "TEST Hinweis 2"],
+    )
+    out = agent._after_lookup(
+        {"identified": True, "lead_id": LEAD, "matches": [MATCH], "kampagne": k}
+    )
+    assert "- Bezug bei einem Rückruf: TEST Bezug." in out["strategie"]
+    assert "TEST Hinweis 1 TEST Hinweis 2" in out["strategie"]
+
+
+# ---- #327: Kampagne des Inbound-Anrufers als Session Tag am Ende ----
+
+
+def test_identified_campaign_id_lands_in_call_state_and_end_tags() -> None:
+    from stepsales_agent.session_tags import end_tags
+
+    agent, _, _, _ = _agent({})
+    agent._after_lookup(
+        {"identified": True, "lead_id": LEAD, "matches": [MATCH], "kampagne": _kampagne()}
+    )
+    assert agent._state.campaign_id == _kampagne()["id"]
+    assert f"campaign:{_kampagne()['id']}" in end_tags(agent._state)
+
+
+async def test_linked_campaign_id_lands_in_call_state() -> None:
+    agent, _, _, _ = _agent(
+        {
+            "lookup_caller": {"identified": False, "matches": [MATCH]},
+            "link_inbound_call": {
+                "linked": True,
+                "lead": MATCH,
+                "dnc": False,
+                "kampagne": _kampagne(),
+            },
+        }
+    )
+    await agent.lookup_caller(None, firma="TEST Musterbau")
+    assert agent._state.campaign_id is None
+    await agent.link_inbound_call(None, lead_id=LEAD)
+    assert agent._state.campaign_id == _kampagne()["id"]
+
+
+@pytest.mark.parametrize("raw", [None, {}, {"id": "kaputt"}])
+def test_no_campaign_tag_without_valid_campaign(raw: Any) -> None:
+    from stepsales_agent.session_tags import end_tags
+
+    agent, _, _, _ = _agent({})
+    agent._after_lookup({"identified": True, "lead_id": LEAD, "matches": [MATCH], "kampagne": raw})
+    assert agent._state.campaign_id is None
+    assert not [t for t in end_tags(agent._state) if t.startswith("campaign:")]
+
+
+async def test_dnc_caller_gets_no_campaign_tag() -> None:
+    agent, _, _, _ = _agent(
+        {
+            "lookup_caller": {"identified": False, "matches": [MATCH]},
+            "link_inbound_call": {
+                "linked": True,
+                "lead": MATCH,
+                "dnc": True,
+                "kampagne": _kampagne(),
+            },
+        }
+    )
+    await agent.lookup_caller(None, name="Anna Test")
+    await agent.link_inbound_call(None, lead_id=LEAD)
+    assert agent._state.campaign_id is None

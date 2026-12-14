@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from kampagne_fixture import SEL_CAMPAIGN
 from n8n_code import config_rows, extract_js, first_json, load_src, run_node
 
-from stepsales_agent.call_context import parse_metadata
+from stepsales_agent.call_context import MetadataError, parse_metadata
 
 SCHEMA = json.loads(
     (Path(__file__).resolve().parents[2] / "airtable" / "schema.json").read_text(encoding="utf-8")
@@ -42,6 +43,7 @@ SEL = {
     "room": "call-TESTLEAD000001-abc",
     "agent": "stepsales-gptlive",
     "call_type": "erstgespraech",
+    **SEL_CAMPAIGN,
 }
 
 
@@ -237,4 +239,41 @@ def test_inbound_reads_postings_without_blocking_the_lookup(inbound_src: str) ->
         leads = [LEAD, {"id": "recTESTLEAD000002"}, {"error": "x"}]
         assert _formula(inbound_src, name, {source: leads}) == (
             f"OR(RECORD_ID()='none', RECORD_ID()='{AD_ID}')"
+        )
+
+
+def test_dispatch_sends_campaign_the_agent_accepts(dispatcher_src: str) -> None:
+    """#212: Der Dispatcher legt die Kampagne aus „Select calls“ in die Metadaten (Vertrag #210)."""
+    meta = _dispatch(dispatcher_src, LEAD, [AD])
+    assert meta["campaign"] == SEL_CAMPAIGN["campaign"]
+    ctx = parse_metadata(json.dumps(meta), room_name=SEL["room"])
+    assert ctx.campaign is not None and ctx.campaign.id == "TEST_KAMPAGNE_1"
+
+
+def test_dispatch_without_campaign_is_not_built(dispatcher_src: str) -> None:
+    """Fehlt die Kampagne in der Auswahl, entsteht kein Dispatch (fail-closed)."""
+    sel = {k: v for k, v in SEL.items() if k not in ("campaign", "campaign_record_id")}
+    with pytest.raises(RuntimeError, match="Kampagne zu Lead"):
+        run_node(
+            extract_js(dispatcher_src, "Build dispatch"),
+            nodes={
+                "Select calls": [sel],
+                "Find first calls": [],
+                "Find postings": [],
+                "Confirm reservation": [LEAD],
+            },
+        )
+    # Ohne Kampagne lehnt auch der Agent ab.
+    with pytest.raises(MetadataError, match="campaign fehlt"):
+        parse_metadata(
+            json.dumps(
+                {
+                    "lead_id": LEAD["id"],
+                    "phone_number": "+4930123456789",
+                    "call_id": SEL["room"],
+                    "lead": {"firma": "TEST"},
+                    "test": True,
+                }
+            ),
+            room_name=SEL["room"],
         )

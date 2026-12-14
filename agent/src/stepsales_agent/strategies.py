@@ -1,5 +1,5 @@
 # ruff: noqa: E501  (deutsche Gesprächstexte, bewusst nicht umgebrochen)
-"""Quellenabhängige Gesprächsstrategien (ADR-0015, docs/lead-intelligence/SALES_STRATEGY_DESIGN.md).
+"""Quellenabhängige Gesprächsstrategien – seit #210 nur noch Entwurf für Kampagne 1 (ADR-0015, docs/lead-intelligence/SALES_STRATEGY_DESIGN.md).
 
 Vertrauenswürdiger Inhalt aus dem Repo, keine Daten aus Anzeigen. Eine Strategie *spezialisiert*
 den Basis-Gesprächsablauf (agent-pack/02); Compliance-Regeln und Fakten aus get_packages gelten
@@ -121,21 +121,46 @@ def get_strategy(strategy_id: str | None) -> Strategy:
     return STRATEGIES.get(strategy_id or "", STRATEGIES[DEFAULT_STRATEGY])
 
 
-def strategy_block(strategy_id: str | None, signals: tuple[str, ...] = ()) -> str:
+# Einsatz in Leitfäden (airtable/schema.md, „Übernahme der heutigen Strategien“).
+STRATEGY_TO_EINSATZ = {
+    "default_v1": "standard",
+    "indeed_v1": "indeed",
+    "stepstone_v1": "stepstone",
+    "jobboard_generic_v1": "jobboerse",
+    "regional_v1": "regional",
+    "career_page_v1": "karriereseite",
+    "multi_source_v1": "mehrere_quellen",
+}
+
+# Entwurf für Kampagne 1 (#211): der Satz, der bis #210 fest im Basis-Prompt stand.
+KAMPAGNE_1_ENTWURF_ID = "KAMPAGNE_1_ENTWURF"
+KAMPAGNE_1_PRODUKT = (
+    "StepSales verkauft Multiposting: zusätzliche Reichweite für Stellenanzeigen auf weiteren "
+    "Jobportalen."
+)
+
+
+def campaign_from_strategy(strategy_id: str | None) -> dict:
+    """Die Strategie als ``campaign``-Objekt des Dispatch-Vertrags (#210).
+
+    Nur für den Web-Test, die Tests und als Vorlage für die Leitfäden von Kampagne 1 (#211).
+    Echte Anrufe bekommen die Kampagne aus Airtable über den Dispatcher (#212).
+    """
     s = get_strategy(strategy_id)
-    lines = [
-        f"# Gesprächsstrategie: {s.title} ({s.id}, Version {STRATEGY_VERSION})",
-        "Diese Strategie ergänzt den Gesprächsablauf oben. Alle übrigen Regeln dieses Prompts "
-        "(KI-Offenlegung, Fakten, Preise, E-Mail, Ablehnung) gelten unverändert.",
-        f"- Ziel: {s.objective}",
-        f"- Einstieg nach der Begrüßung: {s.opening_angle}",
-        f"- Positionierung: {s.positioning}",
-    ]
-    if s.questions:
-        lines.append("- Mögliche Fragen (einzeln, nur wenn passend): " + " ".join(s.questions))
-    for objection, answer in s.objections.items():
-        lines.append(f"- Einwand „{objection}“: {answer}")
-    if "long_running" in signals:
-        lines.append(f"- {LONG_RUNNING_HINT}")
-    lines.append("- Verboten: " + " ".join(COMMON_PROHIBITED + s.prohibited))
-    return "\n".join(lines)
+    return {
+        "id": KAMPAGNE_1_ENTWURF_ID,
+        "name": "Kampagne 1 (Entwurf aus dem Code)",
+        "produkt": KAMPAGNE_1_PRODUKT,
+        "leitfaden": {
+            "name": f"Multiposting – {s.title}",
+            "einsatz": STRATEGY_TO_EINSATZ[s.id],
+            "version": STRATEGY_VERSION,
+            "ziel": s.objective,
+            "einstieg": s.opening_angle,
+            "positionierung": s.positioning,
+            "fragen": list(s.questions),
+            "einwaende": [f"{k} => {v}" for k, v in s.objections.items()],
+            "verboten": list(s.prohibited),
+            "rabatt_modus": "nie_als_einstieg",
+        },
+    }

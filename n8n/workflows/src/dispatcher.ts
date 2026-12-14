@@ -7,6 +7,9 @@ const T_PAKETE = { __rl: true, mode: 'id', value: 'tblKplkdKcvxC3Lvy', cachedRes
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
 const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
+const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
+const T_LEITFAEDEN = { __rl: true, mode: 'id', value: 'tbl7dLbcDiAVM7ync', cachedResultName: 'Leitfäden' };
+const T_AKTIONEN = { __rl: true, mode: 'id', value: 'tbltwhCG15ttfQ8aY', cachedResultName: 'Aktionen' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 
@@ -103,10 +106,12 @@ return [{ json: {
   timezone: tz,
   livekit_api_key: cfg.livekit_api_key,
   livekit_http_url: (cfg.livekit_http_url || 'https://stepsalesv2-walghbs5.livekit.cloud').replace(/\\/$/, ''),
+  // #360: Hormon-Modul der Agentin, nur bei genau 'true' (fehlt der Schlüssel: aus)
+  hormones_enabled: cfg.hormones_enabled === 'true',
 } }];`
     }
   },
-  output: [{ json: { started_at: '2026-11-26T09:00:00.000Z', settle_seconds: 8, test_only: true, max_attempts: 3, max_parallel: 1, max_parallel_wanted: 1, max_parallel_hard_limit: 3, ab_split: 50, max_call_seconds: 600, retry_hours: 24, livekit_api_key: 'APIxxxxxxxxxxxx', livekit_http_url: 'https://stepsalesv2-walghbs5.livekit.cloud' } }]
+  output: [{ json: { started_at: '2026-11-26T09:00:00.000Z', settle_seconds: 8, test_only: true, max_attempts: 3, max_parallel: 1, max_parallel_wanted: 1, max_parallel_hard_limit: 3, ab_split: 50, max_call_seconds: 600, retry_hours: 24, livekit_api_key: 'APIxxxxxxxxxxxx', livekit_http_url: 'https://stepsalesv2-walghbs5.livekit.cloud', hormones_enabled: false } }]
 });
 
 const findActive = node({
@@ -116,7 +121,7 @@ const findActive = node({
     name: 'Find active calls',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, filterByFormula: "OR(IS_AFTER({Reserviert bis}, NOW()), IS_AFTER({Letzter Versuch}, DATEADD(NOW(), -20, 'hours')))", options: { fields: ['Telefon normalisiert', 'Reserviert bis', 'Letzter Versuch'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, filterByFormula: "OR(IS_AFTER({Reserviert bis}, NOW()), IS_AFTER({Letzter Versuch}, DATEADD(NOW(), -20, 'hours')))", options: { fields: ['Telefon normalisiert', 'Reserviert bis', 'Letzter Versuch', 'Kampagne'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -130,7 +135,7 @@ const findEligible = node({
     executeOnce: true,
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: false, limit: 50,
-      filterByFormula: expr("AND({Wählbar}, NOT({DNC}), {Telefon}!='', OR({Testdaten}, {Eligibility Status}='eligible'), NOT(OR({Status}='paid', {Status}='onboarding_pending', {Status}='fulfilled', {Status}='closed_lost', {Status}='no_fit', {Status}='dnc')), OR({Versuche}=BLANK(), {Versuche}<{{ $('Gate').first().json.max_attempts }}), OR({Nächster Versuch}=BLANK(), IS_BEFORE({Nächster Versuch}, NOW())), OR({Reserviert bis}=BLANK(), IS_BEFORE({Reserviert bis}, NOW())){{ $('Gate').first().json.test_only ? ', {Testdaten}' : '' }})")
+      filterByFormula: expr("AND({Wählbar}, NOT({DNC}), {Telefon}!='', {Kampagne}!='', OR({Testdaten}, {Eligibility Status}='eligible'), NOT(OR({Status}='paid', {Status}='onboarding_pending', {Status}='fulfilled', {Status}='closed_lost', {Status}='no_fit', {Status}='dnc')), OR({Versuche}=BLANK(), {Versuche}<{{ $('Gate').first().json.max_attempts }}), OR({Nächster Versuch}=BLANK(), IS_BEFORE({Nächster Versuch}, NOW())), OR({Reserviert bis}=BLANK(), IS_BEFORE({Reserviert bis}, NOW())){{ $('Gate').first().json.test_only ? ', {Testdaten}' : '' }})")
     },
     credentials: AT
   },
@@ -150,12 +155,68 @@ const findAppointments = node({
   output: [{ json: {} }]
 });
 
+const findCampaigns = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find campaigns',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Kampagnen, die laufen könnten (#212). Ob eine Kampagne heute läuft, rechnet „Select calls“ in Config.timezone; die Formel „Läuft gerade“ in Airtable ist nur Anzeige.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: true, filterByFormula: "OR({Status}='Aktiv', {Status}='Test')", options: { fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Ziel', 'Produkt', 'Start', 'Ende', 'Anteil Leitungen %', 'Tageslimit Anrufe', 'Rechtsgrundlage'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recKAMPAGNE00001', Kampagne: 'TEST Kampagne', 'Kampagnen-ID': 'TEST_KAMPAGNE_1', Status: 'Aktiv', Produkt: 'TEST Produkt', Start: '2026-12-01', Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad' } }]
+});
+
+const findGuides = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find guides',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Leitfäden im Status Aktiv oder Test (#212). Test gilt nur für Leads mit Testdaten.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEITFAEDEN, returnAll: true, filterByFormula: "OR({Status}='Aktiv', {Status}='Test')", options: { fields: ['Leitfaden', 'Kampagne', 'Einsatz', 'Ziel', 'Einstieg', 'Fragen', 'Positionierung', 'Einwände', 'Verboten', 'Rabatt-Modus', 'Version', 'Status'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLEITFADEN0001', Leitfaden: 'TEST Leitfaden', Kampagne: ['recKAMPAGNE00001'], Einsatz: 'standard', Version: '2026-12-10.1', Status: 'Aktiv' } }]
+});
+
+const findActions = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find actions',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Aktive Aktionen (#212). Gültig von/bis prüft „Select calls“ in Config.timezone. Für den Hinweis an die Agentin zählen nur die Ebenen kampagne und portal; Rabatt und Preis rechnet n8n beim Angebot (#213).',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_AKTIONEN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Aktion', 'Kampagne', 'Aktiv', 'Info für die Agentin', 'Gültig von', 'Gültig bis', 'Gilt für', 'Portal', 'Priorität'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
+const findCallsToday = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find calls today',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Anrufe der letzten zwei Tage mit Kampagne, für das Tageslimit je Kampagne. Die Tagesgrenze zieht „Select calls“ in Config.timezone.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND({Kampagne}!='', IS_AFTER({Start}, DATEADD(NOW(), -2, 'days')))", options: { fields: ['Start', 'Kampagne'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
 const selectCalls = node({
   type: 'n8n-nodes-base.code',
   version: 2,
   config: {
     name: 'Select calls',
-    notes: 'Freie Leitungen, Priorität (Zweittermin, Rückruf, frische Anzeige), A/B-Zuteilung, Raumname = Call-ID.',
+    notes: 'Freie Leitungen, nur laufende Kampagnen mit gültigem Leitfaden, Anteil und Tageslimit je Kampagne (#212), Priorität (Zweittermin, Rückruf, frische Anzeige), A/B-Zuteilung, Raumname = Call-ID.',
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
@@ -178,10 +239,88 @@ const SLOTS = String(g.retry_slots || '').split(',').map((s) => s.trim()).filter
 const at = (hm) => { const p = String(hm).split(':'); return local.set({ hour: Number(p[0]), minute: Number(p[1] || 0), second: 0, millisecond: 0 }); };
 const inSlot = (i) => { const s = SLOTS[i]; return !s || (local >= at(s.a) && local <= at(s.b)); };
 const out = [];
+// ---- Kampagnen (ADR-0028, #212). Ohne laufende Kampagne und gültigen Leitfaden wird nicht gewählt. ----
+const today = local.toISODate();
+const day = (v) => String(v || '').slice(0, 10);
+const link = (v) => [].concat(v || [])[0] || '';
+const str = (v) => (typeof v === 'string' ? v.trim() : '');
+const campaigns = {};
+rows('Find campaigns').forEach((c) => { campaigns[c.id] = c; });
+// Läuft = Status Aktiv (Test nur für Testdaten-Leads), Start erreicht, Ende nicht vorbei, Rechtsgrundlage gesetzt.
+const running = (c, test) => !!c && (c['Status'] === 'Aktiv' || (test && c['Status'] === 'Test'))
+  && !!c['Rechtsgrundlage'] && !!day(c['Start']) && day(c['Start']) <= today && (!day(c['Ende']) || day(c['Ende']) >= today);
+// Gleiche Grenzen wie agent/src/stepsales_agent/campaign.py: was der Agent ablehnen würde, wird hier nicht gewählt.
+const CID = /^[A-Z0-9_]{3,40}$/;
+const VERSION = /^[A-Za-z0-9._-]{1,40}$/;
+const EINSATZ = { default_v1: 'standard', indeed_v1: 'indeed', stepstone_v1: 'stepstone', jobboard_generic_v1: 'jobboerse', regional_v1: 'regional', career_page_v1: 'karriereseite', multi_source_v1: 'mehrere_quellen' };
+const lines = (v) => String(v || '').split('\\n').map((x) => x.trim()).filter(Boolean);
+const okText = (v, max, req) => (str(v) ? str(v).length <= max : !req);
+const okLines = (v) => { const l = lines(v); return l.length <= 8 && l.every((x) => x.length <= 300); };
+const guideOk = (lf) => VERSION.test(str(lf['Version'])) && okText(lf['Leitfaden'], 120, true) && okText(lf['Ziel'], 600, true)
+  && okText(lf['Einstieg'], 600, true) && okText(lf['Positionierung'], 600, true)
+  && okLines(lf['Fragen']) && okLines(lf['Verboten']) && okLines(lf['Einwände'])
+  && lines(lf['Einwände']).every((x) => { const i = x.indexOf('=>'); return i > 0 && x.slice(i + 2).trim() !== ''; })
+  && (!lf['Rabatt-Modus'] || lf['Rabatt-Modus'] === 'nie_als_einstieg');
+const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false);
+const guides = rows('Find guides');
+// Leitfaden: passender Einsatz aus Leads.Strategie, sonst „standard“. Bei mehreren gewinnt die höchste Version.
+const pickGuide = (c, lead, test) => {
+  const usable = guides.filter((lf) => [].concat(lf['Kampagne'] || []).includes(c.id)
+    && (lf['Status'] === 'Aktiv' || (test && lf['Status'] === 'Test')) && guideOk(lf));
+  const best = (e) => usable.filter((lf) => (lf['Einsatz'] || 'standard') === e).sort((a, b) => str(b['Version']).localeCompare(str(a['Version']), 'en', { numeric: true }))[0];
+  return best(EINSATZ[lead['Strategie']] || 'standard') || best('standard') || null;
+};
+// Aktionshinweis: aktive Aktion der Kampagne im Zeitraum; Portal vor Kampagne, dann Priorität (1 = zuerst).
+const actions = rows('Find actions');
+const pickHint = (c, lead) => {
+  const portal = String(lead['Quelle Portal'] || '').toLowerCase();
+  const level = (a) => (a['Gilt für'] === 'portal' ? 0 : 1);
+  const hit = actions.filter((a) => a['Aktiv'] === true && [].concat(a['Kampagne'] || []).includes(c.id)
+    && (!day(a['Gültig von']) || day(a['Gültig von']) <= today) && (!day(a['Gültig bis']) || day(a['Gültig bis']) >= today)
+    && ((a['Gilt für'] || 'kampagne') === 'kampagne' || (a['Gilt für'] === 'portal' && str(a['Portal']) && portal.split(/[,;/]/).map((x) => x.trim()).includes(str(a['Portal']).toLowerCase())))
+    && okText(a['Info für die Agentin'], 600, true))
+    .sort((a, b) => level(a) - level(b) || (Number(a['Priorität']) || 999) - (Number(b['Priorität']) || 999));
+  return hit.length ? str(hit[0]['Info für die Agentin']) : null;
+};
+const campaignBlock = (c, lf, hint) => ({
+  id: str(c['Kampagnen-ID']),
+  name: str(c['Kampagne']),
+  produkt: str(c['Produkt']),
+  ziel: str(c['Ziel']) || null,
+  aktionshinweis: hint,
+  leitfaden: {
+    name: str(lf['Leitfaden']), einsatz: lf['Einsatz'] || 'standard', version: str(lf['Version']),
+    ziel: str(lf['Ziel']), einstieg: str(lf['Einstieg']), positionierung: str(lf['Positionierung']),
+    fragen: lines(lf['Fragen']), einwaende: lines(lf['Einwände']), verboten: lines(lf['Verboten']),
+    rabatt_modus: lf['Rabatt-Modus'] || 'nie_als_einstieg',
+  },
+});
+// Leitungen je Kampagne (Anteil Leitungen %) und Tageslimit (Tageslimit Anrufe). Leer = keine eigene Grenze.
+const busyByCampaign = {};
+active.forEach((r) => { const k = link(r['Kampagne']); if (k) busyByCampaign[k] = (busyByCampaign[k] || 0) + 1; });
+const callsToday = {};
+rows('Find calls today').forEach((a) => {
+  const k = link(a['Kampagne']);
+  if (k && a['Start'] && DateTime.fromISO(a['Start']).setZone(g.timezone || 'Europe/Berlin').toISODate() === today) callsToday[k] = (callsToday[k] || 0) + 1;
+});
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+// Abgerundet, aber mindestens eine Leitung, sobald der Anteil über 0 liegt: sonst wählt eine Kampagne mit
+// 50 % bei einer Leitung (Testbetrieb) nie. 0 % heißt bewusst: keine Leitung.
+const lineCap = (c) => {
+  if (!isNum(c['Anteil Leitungen %'])) return Infinity;
+  const pct = Math.min(100, Math.max(0, c['Anteil Leitungen %']));
+  return pct > 0 ? Math.max(1, Math.floor((g.max_parallel * pct) / 100)) : 0;
+};
+const dayCap = (c) => (isNum(c['Tageslimit Anrufe']) ? Math.max(0, Math.floor(c['Tageslimit Anrufe'])) : Infinity);
 rows('Find eligible leads').forEach((r) => {
   const phone = norm(r['Telefon']);
   if (!E164.test(phone) || busy.has(phone)) return;
   if ((recentByPhone[phone] || []).some((id) => id !== r.id)) return;
+  const test = r['Testdaten'] === true;
+  const c = campaigns[link(r['Kampagne'])];
+  if (!running(c, test) || !campaignOk(c)) return;
+  const lf = pickGuide(c, r, test);
+  if (!lf) return;
   const t = terminByLead[r.id];
   let type = 'erstgespraech';
   let prio = 3;
@@ -192,7 +331,7 @@ rows('Find eligible leads').forEach((r) => {
     if (Number.isInteger(r['Slot']) && !inSlot(r['Slot'])) return;
     if (!(Number(r['Versuche']) > 0)) prio = 2;
   }
-  out.push({ r: r, t: t, type: type, prio: prio, phone: phone });
+  out.push({ r: r, t: t, type: type, prio: prio, phone: phone, c: c, campaign: campaignBlock(c, lf, pickHint(c, r)) });
 });
 out.sort((a, b) => {
   if (a.prio !== b.prio) return a.prio - b.prio;
@@ -202,7 +341,18 @@ out.sort((a, b) => {
 });
 const seen = new Set();
 const picked = [];
-out.forEach((c) => { if (picked.length < free && !seen.has(c.phone)) { seen.add(c.phone); picked.push(c); } });
+const usedLines = {};
+const usedToday = {};
+out.forEach((c) => {
+  if (picked.length >= free || seen.has(c.phone)) return;
+  const k = c.c.id;
+  if ((busyByCampaign[k] || 0) + (usedLines[k] || 0) >= lineCap(c.c)) return;
+  if ((callsToday[k] || 0) + (usedToday[k] || 0) >= dayCap(c.c)) return;
+  usedLines[k] = (usedLines[k] || 0) + 1;
+  usedToday[k] = (usedToday[k] || 0) + 1;
+  seen.add(c.phone);
+  picked.push(c);
+});
 return picked.map((c) => {
   // ADR-0021: Gemini ist nicht mehr produktiv. Bei 100 % GPT-Live gehen auch früher Gemini zugeteilte Leads an GPT-Live.
   const kept = c.r['Agent'] === 'stepsales-gemini' && g.ab_split >= 100 ? '' : c.r['Agent'];
@@ -219,6 +369,8 @@ return picked.map((c) => {
     first_call_id: c.t && Array.isArray(c.t['Erstgespräch']) ? c.t['Erstgespräch'][0] : '',
     reserve_until: now.plus({ seconds: g.max_call_seconds + 600 }).toUTC().toISO(),
     attempts: (Number(c.r['Versuche']) || 0) + 1,
+    campaign_record_id: c.c.id,
+    campaign: c.campaign,
   } };
 });`
     }
@@ -426,6 +578,9 @@ const firsts = {};
 $('Find first calls').all().map((i) => flat(i.json)).filter((r) => r.id).forEach((r) => { firsts[r.id] = String(r['Zusammenfassung'] || ''); });
 // #152: Text und Link der verknüpften Anzeige (Leads.Anzeige). Der Agent kürzt und bereinigt erneut.
 const AD_TEXT_MAX = 7000;
+// #360: Schalter aus dem Gate; fehlt er, bleibt das Hormon-Modul aus
+const gateItems = $('Gate').all();
+const hormonesOn = gateItems.length > 0 && gateItems[0].json.hormones_enabled === true;
 const ads = {};
 $('Find postings').all().map((i) => flat(i.json)).filter((r) => r.id).forEach((r) => { ads[r.id] = r; });
 return $('Confirm reservation').all().map((item) => {
@@ -458,7 +613,11 @@ return $('Confirm reservation').all().map((item) => {
     },
     previous_summary: previous,
     test: lead['Testdaten'] === true,
+    // #210/#212: Pflicht bei ausgehenden Anrufen; ohne gültige Kampagne bricht der Agent ab.
+    campaign: sel.campaign,
+    hormones_enabled: hormonesOn,
   };
+  if (!sel.campaign || !sel.campaign.id || !sel.campaign_record_id) throw new Error('Kampagne zu Lead ' + sel.lead_id + ' fehlt – nicht gewählt (fail-closed)');
   return { json: {
     'Call-ID': sel.room,
     'Agent': sel.agent,
@@ -467,6 +626,10 @@ return $('Confirm reservation').all().map((item) => {
     'Start': DateTime.now().toUTC().toISO(),
     'Testdaten': lead['Testdaten'] === true,
     'Lead': [sel.lead_id],
+    'Kampagne': [sel.campaign_record_id],
+    // Gleiches Format wie campaign.call_labels im Agent.
+    'Strategie': sel.campaign.id + '/' + sel.campaign.leitfaden.einsatz,
+    'Prompt-Version': sel.campaign.leitfaden.version,
     _metadata: JSON.stringify(meta),
   } };
 });`
@@ -498,7 +661,7 @@ const signToken = node({
       claimsJson: expr("{{ ({ iss: $('Gate').first().json.livekit_api_key, sub: 'stepsales-n8n-dispatcher', nbf: Math.floor(Date.now() / 1000) - 10, exp: Math.floor(Date.now() / 1000) + 300, video: { room: $('Build dispatch').item.json['Call-ID'], roomAdmin: true, roomCreate: true } }) }}"),
       options: { algorithm: 'HS256' }
     },
-    credentials: { jwtAuth: newCredential('StepSales LiveKit (Dispatcher)') }
+    credentials: { jwtAuth: newCredential('StepSales LiveKit') }
   },
   output: [{ json: { token: 'eyJ.x.y' } }]
 });
@@ -573,7 +736,7 @@ const stopRun = node({
   }
 });
 
-const note = sticky('## StepSales – Dispatcher\nAlle 2 Min. (Europe/Berlin) und sofort nach jedem Anrufende (Aufruf aus Agent-Tools). Wählt nur bei Config.dial_enabled = true, in den Anrufzeiten, außerhalb Config.sperrtage.\nLeitungen: max_parallel_calls, gedeckelt durch max_parallel_hard_limit (Standard 3, nie über 20).\nTestbetrieb (test_mode, Platzhalter-Paket oder leere anzeigenummer): nur Leads mit Testdaten.\nReservierung fail-closed: frisch lesen, prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen neu lesen. Gewählt wird nur, was die eigene Kennung trägt und innerhalb der Leitungszahl liegt (ADR-0020).\nA/B: Leads.Agent wird beim ersten Wählen gesetzt und nie geändert.\nn8n dispatcht nur; der Agent wählt selbst. Jeder Dispatch-Fehler stoppt das Wählen (Fehler-Stopp).\nRunbook: docs/runbooks/kill-switch.md', [every2min, onCallEnded, loadConfig, gate], { color: 4 });
+const note = sticky('## StepSales – Dispatcher\nAlle 2 Min. (Europe/Berlin) und sofort nach jedem Anrufende (Aufruf aus Agent-Tools). Wählt nur bei Config.dial_enabled = true, in den Anrufzeiten, außerhalb Config.sperrtage.\nLeitungen: max_parallel_calls, gedeckelt durch max_parallel_hard_limit (Standard 3, nie über 20).\nTestbetrieb (test_mode, Platzhalter-Paket oder leere anzeigenummer): nur Leads mit Testdaten.\nReservierung fail-closed: frisch lesen, prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen neu lesen. Gewählt wird nur, was die eigene Kennung trägt und innerhalb der Leitungszahl liegt (ADR-0020).\nKampagnen (#212): nur Leads mit laufender Kampagne (Status Aktiv, Test nur für Testdaten; Start/Ende in Config.timezone; Rechtsgrundlage gesetzt) und gültigem Leitfaden. Anteil Leitungen und Tageslimit je Kampagne. Die Kampagne geht als campaign in die Metadaten.\nA/B: Leads.Agent wird beim ersten Wählen gesetzt und nie geändert.\nn8n dispatcht nur; der Agent wählt selbst. Jeder Dispatch-Fehler stoppt das Wählen (Fehler-Stopp).\nRunbook: docs/runbooks/kill-switch.md', [every2min, onCallEnded, loadConfig, gate], { color: 4 });
 
 export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .add(every2min)
@@ -586,6 +749,10 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .to(findActive)
   .to(findEligible)
   .to(findAppointments)
+  .to(findCampaigns)
+  .to(findGuides)
+  .to(findActions)
+  .to(findCallsToday)
   .to(selectCalls)
   .to(reread)
   .to(verify)
@@ -603,7 +770,7 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .add(dispatch.onError(failurePayload.to(markFailed.to(stopRun))))
   .add(note)
   .group('Freigabe', [loadConfig, findPlaceholders, gate], { description: 'Kill-Switch, Anrufzeiten, Sperrtage, Testbetrieb.' })
-  .group('Auswahl', [findActive, findEligible, findAppointments, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, Priorität und A/B.' })
+  .group('Auswahl', [findActive, findEligible, findAppointments, findCampaigns, findGuides, findActions, findCallsToday, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, laufende Kampagnen mit Leitfaden, Aktion, Anteil und Tageslimit, Priorität und A/B.' })
   .group('Reservierung', [reread, verify, reserve, settle, recheckSwitch, readReservations, confirm], { description: 'Frisch lesen, erneut prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen lesen, bestätigen (fail-closed).' })
   .group('Dispatch', [findFirstCall, findPostings, buildDispatch, createCall, signToken, dispatch], { description: 'Erstgespräch und Anzeige lesen, Metadaten bauen, Anruf anlegen, kurzlebiges Token, Agent in den Raum schicken.' })
   .group('Bei Fehler', [failurePayload, markFailed, stopRun], { description: 'Lead sperren und mit Fehler enden: Fehler-Stopp schaltet das Wählen ab.' });

@@ -1,0 +1,40 @@
+# ADR-0026: Löschfrist für Leads ohne Kauf über Config
+
+- **Status:** Vorgeschlagen (Entwurf für Denis, #154). Die Frist selbst entscheidet Denis; dieser ADR legt nur fest, **wo** sie eingestellt wird und was beim Ablauf passiert.
+- **Datum:** 2026-12-08
+
+## Kontext
+
+ADR-0015 (D5) verlangt eine Löschfrist für Leads, die nicht kaufen (Vorschlag 6 Monate). Heute wird nichts gelöscht. Offen sind in #154: Frist, Startpunkt, was „löschen“ heißt, Verhältnis zu #153, Zeitpunkt. Adel (2026-12-08): Die Werte gehören in Airtable `Config`, damit Denis sie selbst ändern kann.
+
+## Entscheidung (Vorschlag)
+
+1. **Drei Schlüssel in `Config`**, alle ohne Code änderbar:
+   - `loeschfrist_nicht_kunde_monate`: ganze Zahl 1–120. Fehlt der Wert oder ist er ungültig, gilt **60** (5 Jahre, derselbe Platzhalter wie #153).
+   - `loeschfrist_nicht_kunde_ab`: `letzter_kontakt` (Standard; späterer Wert aus `Erstellt am` und `Letzter Versuch`) oder `import` (`Erstellt am`).
+   - `loeschung_aktiv`: nur der Wert `true` ändert Daten. Sonst Probelauf: zählen und eine Zeile ins Fehler-Log.
+2. **„Löschen“ heißt Personendaten leeren, nicht den Datensatz löschen:** `Ansprechpartner`, `Rolle`, `E-Mail`, `Telefon`, `Notizen Team`, Rechnungsanschrift; `Wählbar` aus. Die Firma und die Anrufstatistik bleiben.
+3. **DNC überlebt:** Bei `DNC` oder Status `dnc` bleibt `Telefon` stehen, sonst würde die Firma beim nächsten Import wieder angerufen (Hinweis in #154).
+4. **Nie betroffen:** Leads mit Zahlung oder Status `verbally_closed`, `payment_pending`, `paid`, `onboarding_pending`, `fulfilled` (dort gelten Aufbewahrungsfristen nach HGB/AO, nicht diese Frist); Leads mit laufender Reservierung.
+5. **Workflow** „StepSales – Löschfrist Leads“ (`n8n/workflows/src/loeschfrist.ts`), nachts 03:15. Jeder Lauf schreibt eine Zeile ins Fehler-Log (Stufe `info`), auch im Probelauf.
+6. **Abgrenzung:** Anzeigentext und Kontakt in `Stellenanzeigen` regelt #153 mit eigenen Fristen. Die Information nach Art. 14 DSGVO regelt #155.
+   - Nachtrag 2026-12-10 (#257, ADR-0030): `Stellenanzeigen.TheirStack Datensatz` und `Stellenanzeigen.Hiring-Team (TheirStack)` werden mit dem Lead geleert, an dem die Anzeige hängt, zuerst die Anzeige, dann der Lead. Anzeigen ohne Lead bleiben bei #153; der Lauf zählt sie.
+   - Nachtrag 2026-12-10, 16:24 Uhr (Europe/Sarajevo), Entscheidung von Denis im Chat, eingetragen in #257: Der Lauf liest den Inhalt dieser zwei Felder nicht nach n8n. Er fragt Airtable nur, welche Anzeigen gefüllt sind (Filter in Airtable), und holt von ihnen `id` und `Leads`. Grund: Wer Personendaten löscht, soll sie dabei nicht in die Ausführungsdaten von n8n kopieren. Unverändert bleibt die zweite Entscheidung vom selben Zeitpunkt: Eine Anzeige behält ihre TheirStack-Daten, solange einer ihrer Leads nicht geleert wird. Formel, Belege, Annahmen und was weiter in den Ausführungsdaten steht: `n8n/workflows/README.md`, Abschnitt „Löschfrist erfasst die TheirStack-Felder“.
+
+## Für Denis zu entscheiden
+
+- Wert für `loeschfrist_nicht_kunde_monate` (ADR-0015 schlägt 6 vor).
+- Startpunkt: letzter Kontakt oder Import.
+- Ab wann `loeschung_aktiv=true` (vor oder nach dem Pilot).
+- Ob die DNC-Ausnahme (Telefon bleibt) so passt. Rechtlich nicht geprüft.
+
+## Konsequenzen
+
+- Ohne Eintrag in Config passiert nichts außer einer Zählung. Ein Tippfehler in der Frist führt zum sicheren Platzhalter, nicht zum Löschen.
+- Geleerte Daten sind weg (Airtable-Verlauf ausgenommen). Vor dem ersten echten Lauf den Probelauf im Fehler-Log lesen.
+- Die drei Schlüssel und der Workflow werden erst nach „bestätige“ in Airtable und n8n angelegt.
+
+## Verworfene Alternativen
+
+- **Datensatz ganz löschen:** verliert die DNC-Sperre und die Verknüpfungen zu Anrufen.
+- **Frist im Code:** jede Änderung bräuchte einen Pull Request; Denis soll sie selbst stellen können.
