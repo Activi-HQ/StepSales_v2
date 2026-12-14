@@ -188,7 +188,7 @@ Spalte „Ticket am 2026-12-10“: bei GitHub gelesen. Die Tickets des Kampagnen
 | D8 | #4 | Denis | Langfuse, DSGVO | offen |
 | D9 | #21 | Denis | Freigaben und Pilot | offen |
 | D10 | #112 | Denis | Testläufe Phase 1: Tester und Coach einrichten, Ausgangswert B01 bis B06 (Sammel-Issue, [`docs/testing/`](testing/README.md)) | offen |
-| – | #136 | Denis | Katalog statt Pakete: Tabelle `Kanäle`, Tool `kanaele_empfehlen`, Angebot und Rechnung aus Kanal-Positionen. Offen: Prompt (Entwurfs-PR #190), Szenarien (Entwurfs-PR #191), endgültige Werte und aktive Kanäle | offen |
+| – | #136 | Denis | Katalog statt Pakete: Tabelle `Kanäle`, Tool `kanaele_empfehlen`, Angebot und Rechnung aus Kanal-Positionen. Offen: aktive Kanäle in `Kanäle` und endgültige Werte für `Config.aufschlag_prozent` und `Config.kanal_max_rabatt_prozent` (vorläufig 40 und 10). Prompt und Szenarien nicht im Basis-Prompt: Entwurfs-PRs #190 und #191 am 2026-12-15 ungemergt geschlossen (Entscheidung Denis); die Verkaufsregeln kommen als Leitfaden von Kampagne 1 (#211), Preise bleiben in `Kanäle`, Rabatte als `Aktionen` der Kampagne | offen |
 | – | #122 | Adel | Stripe Live-Modus und erste echte Zahlung | offen |
 | – | #146 | Denis | Agent-Prompt: Rechnung per Mail ankündigen (Entwurfs-PRs #172, #183) | offen |
 | – | #153, #154, #155 | Denis | Löschfristen und Information nach Art. 14 DSGVO | offen |
