@@ -10,8 +10,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import importlib.util
 import json
 import re
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -40,8 +43,16 @@ INTERNAL_TRIGGERS = {
 }
 # Node-Typ in beliebigen Anführungszeichen: „…Trigger“ oder der Webhook-Node selbst.
 TRIGGER_TYPE = re.compile(r"""["'`]((?:@[\w-]+/)?[\w-]+\.(?:\w*Trigger|webhook))["'`]""")
-SOURCE_SUFFIXES = {".ts", ".js", ".mjs", ".py"}
+# ".json": Ein Workflow, der als n8n-Export abgelegt würde, trägt seine Trigger ebenfalls.
+SOURCE_SUFFIXES = {".ts", ".js", ".mjs", ".py", ".json"}
+GENERATOR = N8N_DIR / "scripts" / "gen_lead_quellen.py"
+TEMPLATE_SUFFIX = ".template.ts"
 HEADER_AUTH = "httpHeaderAuth: newCredential('StepSales Tools Secret')"
+# Nodes, die vor dem ersten Airtable-Zugriff prüfen und ablehnen; sie tragen keine Credentials.
+VALIDATION_NODES: dict[str, tuple[str, str, str]] = {
+    "agent-tools.ts": ("Validate request", "Request valid?", "Respond 400"),
+    "inbound.ts": ("Validate inbound", "Request valid?", "Respond 400"),
+}
 
 
 def _entries(src: str) -> list[tuple[str, str, str]]:
@@ -113,9 +124,47 @@ def test_every_public_entry_is_listed() -> None:
     assert seen == {name: entry[:2] for name, entry in PUBLIC_ENTRIES.items()}
 
 
+def _render_template(name: str) -> str:
+    """Was der Generator heute aus ``templates/<name>.template.ts`` erzeugt."""
+    spec = importlib.util.spec_from_file_location("gen_lead_quellen", GENERATOR)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.render(template=name)
+
+
+def _unlisted_entry(rel: Path, text: str, render: Callable[[str], str] | None = None) -> str | None:
+    """Grund, warum ein Eingang außerhalb von ``src`` nicht gedeckt ist; ``None`` = in Ordnung.
+
+    Gedeckt ist nur eine Vorlage direkt unter ``templates/``, deren erzeugte Datei in
+    ``PUBLIC_ENTRIES`` steht, denselben Eingang trägt und genau dem entspricht, was der Generator
+    aus der Vorlage macht. Der Dateiname allein reicht nicht."""
+    public = _public_types(text)
+    if not public:
+        return None
+    where = f"{rel.as_posix()}: Eingang {sorted(set(public))}"
+    if rel.parts[0] != "templates" or len(rel.parts) != 2 or not rel.name.endswith(TEMPLATE_SUFFIX):
+        return f"{where} außerhalb der geprüften Quelltexte"
+    name = rel.name[: -len(TEMPLATE_SUFFIX)]
+    generated = f"{name}.ts"
+    if generated not in PUBLIC_ENTRIES:
+        return f"{where} außerhalb der geprüften Quelltexte"
+    entries = [e[:2] for e in _checked_entries(text, rel.as_posix())]
+    if entries != [PUBLIC_ENTRIES[generated][:2]]:
+        return f"{where}: Vorlage trägt {entries}, gelistet ist {PUBLIC_ENTRIES[generated][:2]}"
+    target = SRC_DIR / generated
+    if not target.is_file():
+        return f"{where}: src/{generated} fehlt"
+    expected = (render or _render_template)(name)
+    if target.read_text(encoding="utf-8").replace("\r\n", "\n") != expected:
+        return f"{where}: src/{generated} ist nicht das, was die Vorlage erzeugt"
+    return None
+
+
 def test_no_entry_hides_outside_the_workflow_sources() -> None:
-    """Vorlagen, Bibliotheken und Skripte neben ``src``: Ein Eingang dort ist nur in Ordnung,
-    wenn er zu einer Vorlage gehört, deren erzeugte Datei in ``src`` gelistet und geprüft ist."""
+    """Vorlagen, Bibliotheken, Skripte und JSON-Exporte neben ``src``: Ein Eingang dort ist nur in
+    Ordnung, wenn er zu einer Vorlage gehört, die die in ``src`` gelistete und geprüfte Datei
+    wirklich erzeugt (``_unlisted_entry``)."""
     listed = {key for key, _ in _workflow_sources()}
     for path in sorted(N8N_DIR.rglob("*")):
         rel = path.relative_to(N8N_DIR)
@@ -125,13 +174,69 @@ def test_no_entry_hides_outside_the_workflow_sources() -> None:
             continue
         if path.is_relative_to(SRC_DIR) and path.relative_to(SRC_DIR).as_posix() in listed:
             continue
-        public = _public_types(path.read_text(encoding="utf-8"))
-        if not public:
-            continue
-        generated = path.name.replace(".template.ts", ".ts")
-        assert rel.parts[0] == "templates" and generated in PUBLIC_ENTRIES, (
-            f"{rel.as_posix()}: Eingang {sorted(set(public))} außerhalb der geprüften Quelltexte"
-        )
+        reason = _unlisted_entry(rel, path.read_text(encoding="utf-8"))
+        assert reason is None, reason
+
+
+def test_templates_with_an_entry_are_covered_today() -> None:
+    # Gegenprobe: Die Ausnahme für Vorlagen greift heute bei genau diesen beiden Dateien.
+    covered = sorted(
+        path.name
+        for path in (N8N_DIR / "templates").glob(f"*{TEMPLATE_SUFFIX}")
+        if _public_types(path.read_text(encoding="utf-8"))
+    )
+    assert covered == ["kampagnen-import.template.ts", "lead-quellen-theirstack.template.ts"]
+
+
+WEBHOOK_EXPORT = json.dumps(
+    {"nodes": [{"name": "Hook", "type": "n8n-nodes-base.webhook", "parameters": {"path": "x"}}]}
+)
+WEBHOOK_TEMPLATE = (
+    "const hook = trigger({\n  type: 'n8n-nodes-base.webhook',\n"
+    "  config: { parameters: { path: '%s' } }\n});\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("rel", "text", "reason"),
+    [
+        # JSON-Export eines Workflows, egal in welchem Ordner
+        ("export/fiktiv.json", WEBHOOK_EXPORT, "außerhalb der geprüften Quelltexte"),
+        ("src/fiktiv.json", WEBHOOK_EXPORT, "außerhalb der geprüften Quelltexte"),
+        # Vorlage ohne gelistete Zieldatei
+        (
+            "templates/fiktiv.template.ts",
+            WEBHOOK_TEMPLATE % "fiktiv",
+            "außerhalb der geprüften Quelltexte",
+        ),
+        # Name passt zu einer gelisteten Datei, aber die Datei ist keine Vorlage
+        (
+            "templates/kampagnen-import.ts",
+            WEBHOOK_TEMPLATE % "stepsales-kampagnen-import",
+            "außerhalb der geprüften Quelltexte",
+        ),
+        (
+            "templates/alt/kampagnen-import.template.ts",
+            WEBHOOK_TEMPLATE % "stepsales-kampagnen-import",
+            "außerhalb der geprüften Quelltexte",
+        ),
+        # Name passt, aber die Vorlage öffnet einen anderen Pfad als gelistet
+        ("templates/kampagnen-import.template.ts", WEBHOOK_TEMPLATE % "fiktiv", "gelistet ist"),
+    ],
+)
+def test_entry_outside_the_sources_is_rejected(rel: str, text: str, reason: str) -> None:
+    # Fiktive Dateien, nur als Text: nichts davon liegt im Repo.
+    found = _unlisted_entry(Path(rel), text)
+    assert found is not None and reason in found, found
+
+
+def test_template_that_no_longer_matches_its_generated_file_is_rejected() -> None:
+    # Echte Vorlage, echter Eingang; nur das Ergebnis des Generators ist hier fiktiv ein anderes.
+    rel = Path("templates/kampagnen-import.template.ts")
+    text = (N8N_DIR / rel).read_text(encoding="utf-8")
+    assert _unlisted_entry(rel, text) is None
+    found = _unlisted_entry(rel, text, render=lambda name: _render_template(name) + "// neu\n")
+    assert found is not None and "nicht das, was die Vorlage erzeugt" in found
 
 
 @pytest.mark.parametrize(
@@ -235,9 +340,27 @@ def test_tool_webhooks_validate_before_any_airtable_node(
     assert f".add({trigger})" in head and ".to(validate)" in head and ".to(isValid" in head
     assert f".onFalse({reject})" in chain
     src = load_src(filename)
-    for name in ("Validate request", "Validate inbound", "Request valid?", "Respond 400"):
-        if f"name: '{name}'" in src:
-            assert "credentials:" not in _node(src, name), name
+    # Feste Liste je Datei: Wird ein Node umbenannt, schlägt der Test fehl, statt nichts zu prüfen.
+    for name in VALIDATION_NODES[filename]:
+        assert f"name: '{name}'" in src, f"{filename}: Node {name!r} fehlt oder heißt anders"
+        assert "credentials:" not in _node(src, name), name
+
+
+def test_validation_node_list_covers_both_tool_webhooks() -> None:
+    assert set(VALIDATION_NODES) == {"agent-tools.ts", "inbound.ts"}
+    for filename, names in VALIDATION_NODES.items():
+        chain = _chain(filename)
+        src = load_src(filename)
+        # Die drei Namen gehören zu den Variablen, die in der Kette vor dem ersten Airtable-Node
+        # stehen: validate, isValid und der Zweig für die Ablehnung.
+        variables = [
+            re.search(rf"const (\w+) = \w+\(\{{[^;]*?name: '{re.escape(n)}'", src) for n in names
+        ]
+        assert all(variables), filename
+        head = chain[: chain.index(".onTrue(")]
+        assert [m.group(1) for m in variables[:2]] == ["validate", "isValid"], filename
+        assert ".to(validate)" in head and ".to(isValid" in head
+        assert f".onFalse({variables[2].group(1)})" in chain
 
 
 # ---------- Kampagnen-Import: eigenes Header-Secret (#245) ----------

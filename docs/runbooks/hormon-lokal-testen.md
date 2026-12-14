@@ -10,7 +10,7 @@ Den Agenten mit und ohne Hormon-Modul vergleichen, bevor etwas deployt wird. Lä
 
 - `git`, `uv`, `lk` (LiveKit CLI). Fehlende auf dem Mac: `brew install uv`, `brew install livekit-cli`.
 - Repo unter `~/StepSales_v2` (anderer Ort: `REPO=/pfad` vor den Befehl setzen). Das private Repo mit `gh repo clone dsactivi-2/StepSales_v2` klonen; ein einfaches `git clone` wartet sonst still auf eine Anmeldung.
-- `.env` im obersten Ordner des Repos mit `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` aus dem LiveKit-Projekt, in dem `stepsales-gptlive` läuft (LiveKit Cloud → Projekt → Settings). Kein OpenAI-Schlüssel nötig, `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` darf drinstehen (das Skript schaltet ihn ab).
+- `.env` im obersten Ordner des Repos mit `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` aus dem LiveKit-Projekt, in dem `stepsales-gptlive` läuft (LiveKit Cloud → Projekt → Settings). Kein OpenAI-Schlüssel nötig: Das Skript erzwingt das Backend `inference` (läuft über LiveKit); steht in der `.env` `STEPSALES_GPTLIVE_BACKEND=openai`, wird das für diesen Test überschrieben. `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` darf drinstehen (das Skript schaltet ihn ab).
 - Realtime-Guthaben im LiveKit-Projekt. Ist es aufgebraucht, bricht jede Sitzung sofort ab (siehe [`deploy.md`](deploy.md)).
 
 ## Schritte
@@ -23,7 +23,7 @@ Den Agenten mit und ohne Hormon-Modul vergleichen, bevor etwas deployt wird. Lä
    ```
    bash ~/StepSales_v2/docs/runbooks/hormon-lokal-test.sh mit
    ```
-   Das Skript [`hormon-lokal-test.sh`](hormon-lokal-test.sh) holt `main`, setzt den Web-Test (`STEPSALES_WEB_TEST=true`, SIP-Trunk leer, `STEPSALES_WEB_TEST_HORMONES=true`), startet den Agenten unter dem Deployment `dev-denis-mit` bzw. `dev-denis-ohne` und öffnet die Agent Console im Browser (`lk token create … --agent stepsales-gptlive --deployment dev-denis --open console`). Mit Ctrl+C im Terminal beenden.
+   Das Skript [`hormon-lokal-test.sh`](hormon-lokal-test.sh) holt `main`, setzt den Web-Test (`STEPSALES_WEB_TEST=true`, SIP-Trunk leer, `STEPSALES_GPTLIVE_BACKEND=inference`, `STEPSALES_WEB_TEST_HORMONES=true`), startet den Agenten unter dem Deployment `dev-denis-mit` bzw. `dev-denis-ohne` und öffnet die Agent Console im Browser (`lk token create … --agent stepsales-gptlive --deployment dev-denis --open console`). Mit Ctrl+C im Terminal beenden.
 3. Dasselbe Gespräch ohne Modul:
    ```
    bash ~/StepSales_v2/docs/runbooks/hormon-lokal-test.sh ohne

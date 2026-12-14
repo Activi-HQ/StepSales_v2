@@ -90,7 +90,7 @@ def test_placeholder_questions_block_real_customers_only(src: str) -> None:
         src, Find_paid_leads=[real], Find_submissions=[_sub(Testdaten=False)], Find_questions=Q_PH
     )
     assert out["mails"] == []
-    assert out["logs"][0]["Kurztext"].startswith("Formular nicht freigegeben")
+    assert out["logs"][0]["Kurztext"] == "Formular nicht freigegeben · recSUB00000000001"
     out = _plan(src, Find_submissions=[_sub()], Find_questions=Q_PH)
     assert len(out["mails"]) == 1 and out["logs"] == []
 
@@ -112,7 +112,9 @@ def test_reminder_after_three_days_and_warning_after_seven(src: str) -> None:
         ],
     )
     assert out["mails"] == []
-    assert out["logs"][0]["Kurztext"] == "Angaben fehlen · aaaaaaaa"
+    # #232 (N6): Im Fehler-Log steht die ID der Einreichung, kein Teil des Tokens.
+    assert out["logs"][0]["Kurztext"] == "Angaben fehlen · recSUB00000000001"
+    assert "aaaaaaaa" not in json.dumps(out["logs"])
     assert out["logs"][0]["Stufe"] == "warn"
 
 
@@ -205,6 +207,9 @@ def test_form_built_from_question_list(src: str) -> None:
     [
         (None, "a" * 32, "ungültig"),
         (_sub(), "", "ungültig"),
+        # #232 (N6): Ein kurzes Token öffnet nichts, auch wenn es so in Airtable steht.
+        (_sub(Token="abc123"), "abc123", "ungültig"),
+        (_sub(Token="a" * 15), "a" * 15, "ungültig"),
         (_sub(Status="eingereicht"), "a" * 32, "bereits vor"),
         (_sub(Testdaten=False), "a" * 32, "nicht verfügbar"),  # Platzhalter + echter Kunde
     ],
