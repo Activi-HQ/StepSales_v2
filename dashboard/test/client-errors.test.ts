@@ -490,3 +490,27 @@ test('Steuerung: läuft eine Änderung, bleiben neu gezeichnete Knöpfe gesperrt
   assert.equal(Number(ui.run('state.controlMessageNo')), first + 1);
   assert.equal(controlMessage(ui), 'Keine Änderung, der Wert war schon so.');
 });
+
+// ---- Karte „Leads in Prüfung“ (#288): Link zur Seite im Airtable-Interface ----
+
+test('Leads in Prüfung: die Karte verlinkt auf die Seite im Airtable-Interface, in neuem Fenster', async () => {
+  const html = read('index.html');
+  assert.ok(html.includes('<a id="inreview-link" target="_blank" rel="noopener noreferrer" data-i18n="inreview.link" hidden>'));
+  const ui = boot();
+  await ui.settled();
+  const link = ui.byId('inreview-link');
+  assert.equal(link.attributes.href, 'https://airtable.com/appTESTBASE0000000/pagVSPieuLlSWZBdF');
+  assert.equal(link.hidden, false);
+});
+
+test('Leads in Prüfung: ohne gültige Seiten-ID vom Worker bleibt der Link aus', async () => {
+  const ui = boot();
+  await ui.settled();
+  const summary = ui.run('JSON.stringify(state.data)') as string;
+  for (const pages of [undefined, {}, { review: '' }, { review: 'javascript:alert(1)' }, { review: 'pagVSPieuLlSWZBdF/../x' }, { review: 42 }]) {
+    const data = JSON.parse(summary);
+    data.airtable.pages = pages;
+    ui.run(`renderInReview(${JSON.stringify(data)})`);
+    assert.deepEqual([ui.byId('inreview-link').hidden, ui.byId('inreview-link').attributes.href], [true, undefined], JSON.stringify(pages));
+  }
+});

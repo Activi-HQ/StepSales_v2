@@ -291,6 +291,20 @@ function renderReview(d) {
 
 function renderInReview(d) {
   setText('inreview-count', d.inReview.count ? `(${int.format(d.inReview.count)})` : '');
+  // Freigegeben und abgelehnt wird im Airtable-Interface (#288): Link zur Seite „Leads in Prüfung“. Die Adresse
+  // kommt vom Worker; nur eine Seiten-ID von Airtable wird zum Link, sonst bleibt er aus.
+  const review = d.airtable && d.airtable.pages ? d.airtable.pages.review : '';
+  const link = $('inreview-link');
+  // Fehlt das Element in einer älteren Seite, bleibt nur der Link aus; die Tabelle darunter wird trotzdem gefüllt.
+  if (!link) {
+    // kein Link
+  } else if (typeof review === 'string' && /^pag[A-Za-z0-9]{14}$/.test(review)) {
+    link.setAttribute('href', `${d.airtable.base}/${review}`);
+    link.hidden = false;
+  } else {
+    link.removeAttribute('href');
+    link.hidden = true;
+  }
   if (!d.inReview.items.length) {
     fill('inreview', [el('tr', {}, el('td', { colspan: '3', class: 'empty', text: t('inreview.empty') }))]);
     return;
