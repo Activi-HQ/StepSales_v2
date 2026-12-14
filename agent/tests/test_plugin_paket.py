@@ -158,3 +158,78 @@ def test_package_never_contains_itself(tmp_path: Path, monkeypatch: pytest.Monke
     names = packed_names(builder.build(root))
     assert "skills/probe-skill/stepsales.plugin" not in names
     assert "skills/probe-skill/SKILL.md" in names
+
+
+# --- Marketplace im Repo (#413, ADR-0034) -------------------------------------------------
+
+MARKETPLACE = REPO / ".claude-plugin" / "marketplace.json"
+TREE = REPO / "plugins" / "stepsales"
+STAND = SRC_DIR / "stand.json"
+REBUILD = "python .claude/plugin-src/build_plugin.py --repo"
+
+
+def tree_files(root: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(root).as_posix(): p.read_bytes()
+        for p in sorted(root.rglob("*"))
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+
+
+def test_marketplace_lists_the_plugin_folder() -> None:
+    market = json.loads(MARKETPLACE.read_text(encoding="utf-8"))
+    assert market["name"] and market["owner"]["name"]
+    [entry] = market["plugins"]
+    assert entry["name"] == "stepsales"
+    assert entry["source"] == "./plugins/stepsales"
+    # Version nur in plugin.json, nie zusätzlich im Eintrag (sonst gilt still plugin.json).
+    assert "version" not in entry
+
+
+def test_plugin_folder_equals_built_package() -> None:
+    """plugins/stepsales/ ist genau das Paket aus .claude/skills, nichts mehr, nichts weniger."""
+    expected = load_builder().package_files()
+    assert tree_files(TREE) == expected, f"Ordner veraltet: {REBUILD} ausführen"
+
+
+def test_version_rises_when_content_changes() -> None:
+    """Ohne neue Version holt die Claude-App eine Änderung nicht (#413)."""
+    builder = load_builder()
+    files = builder.package_files()
+    version = json.loads(files[".claude-plugin/plugin.json"])["version"]
+    stand = json.loads(STAND.read_text(encoding="utf-8"))
+    current = builder.content_sha256(files)
+    if stand["content_sha256"] != current:
+        assert stand["version"] != version, (
+            "Skills geändert, Version gleich: Version in .claude/plugin-src/plugin.json "
+            f"erhöhen, dann {REBUILD}"
+        )
+        pytest.fail(f"Fingerabdruck veraltet: {REBUILD} ausführen")
+    assert stand["version"] == version, f"Fingerabdruck veraltet: {REBUILD} ausführen"
+
+
+def test_content_fingerprint_ignores_only_the_manifest() -> None:
+    builder = load_builder()
+    files = builder.package_files()
+    base = builder.content_sha256(files)
+    bumped = dict(files)
+    bumped[".claude-plugin/plugin.json"] = b'{"version": "9.9.9"}'
+    assert builder.content_sha256(bumped) == base
+    changed = dict(files)
+    changed["skills/stepsales-voice-kb/SKILL.md"] += b"\n"
+    assert builder.content_sha256(changed) != base
+
+
+def test_rebuild_refuses_changed_content_with_same_version(tmp_path: Path) -> None:
+    """--repo bricht ab, wenn sich die Skills ändern und die Version nicht (#413)."""
+    builder = load_builder()
+    files = builder.package_files()
+    version = json.loads(files[".claude-plugin/plugin.json"])["version"]
+    stand = tmp_path / "stand.json"
+    stand.write_text(json.dumps({"version": version, "content_sha256": "0" * 64}))
+    with pytest.raises(SystemExit, match="Version"):
+        builder.write_tree(tmp_path / "tree", stand)
+    stand.write_text(json.dumps({"version": "0.0.0", "content_sha256": "0" * 64}))
+    builder.write_tree(tmp_path / "tree", stand)
+    assert tree_files(tmp_path / "tree") == files
+    assert json.loads(stand.read_text())["version"] == version

@@ -3,20 +3,32 @@
 Die Skills haben genau eine Quelle: .claude/skills/<name>/. Dieses Skript kopiert sie
 unverändert in ein Paket mit dem Aufbau, den Claude für Plugins erwartet
 (.claude-plugin/plugin.json, skills/<name>/SKILL.md, README.md), und schreibt die Datei
-stepsales.plugin (ein ZIP). Das Paket wird nicht ins Repo eingecheckt.
+stepsales.plugin (ein ZIP). Das ZIP wird nicht ins Repo eingecheckt.
+
+Mit --repo schreibt es dasselbe Paket als Ordner nach plugins/stepsales/ und den Fingerabdruck
+nach .claude/plugin-src/stand.json (#413). Aus diesem Ordner verteilt der Marketplace
+.claude-plugin/marketplace.json das Plugin; die Claude-App holt eine neue Version, sobald die
+Version in plugin.json steigt. Der Fingerabdruck hält fest, zu welcher Version welcher Inhalt
+gehört; ein Test schlägt fehl, wenn sich der Inhalt ändert und die Version nicht.
 
 Aufruf: python .claude/plugin-src/build_plugin.py [Zielordner]   (Standard: ./dist-plugin)
+        python .claude/plugin-src/build_plugin.py --repo
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import shutil
 import sys
 import zipfile
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent
 SKILLS = SRC.parent / "skills"
+REPO = SRC.parent.parent
+TREE = REPO / "plugins" / "stepsales"
+STAND = SRC / "stand.json"
 # Feste Zeit, damit zwei Läufe dieselbe Datei ergeben.
 ZIP_DATE = (2026, 1, 1, 0, 0, 0)
 
@@ -66,6 +78,42 @@ def build(out_dir: Path) -> Path:
     return target
 
 
+def content_sha256(files: dict[str, bytes]) -> str:
+    """Fingerabdruck des Inhalts ohne plugin.json (die Version selbst zählt nicht mit)."""
+    digest = hashlib.sha256()
+    for name, data in sorted(files.items()):
+        if name == ".claude-plugin/plugin.json":
+            continue
+        digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+    return digest.hexdigest()
+
+
+def write_tree(target: Path = TREE, stand_path: Path = STAND) -> Path:
+    """Schreibt das Paket als Ordner (für den Marketplace) und den Fingerabdruck."""
+    files = package_files()
+    version = json.loads(files[".claude-plugin/plugin.json"])["version"]
+    digest = content_sha256(files)
+    if stand_path.exists():
+        old = json.loads(stand_path.read_text(encoding="utf-8"))
+        if old["content_sha256"] != digest and old["version"] == version:
+            raise SystemExit(
+                f"Skills geändert, Version {version} gleich: zuerst die Version in "
+                f"{SRC / 'plugin.json'} erhöhen (#413)."
+            )
+    if target.exists():
+        shutil.rmtree(target)
+    for name, data in files.items():
+        path = target / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    stand = {"version": version, "content_sha256": digest}
+    stand_path.write_text(json.dumps(stand, indent=2) + "\n", encoding="utf-8")
+    return target
+
+
 if __name__ == "__main__":
-    destination = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.cwd() / "dist-plugin"
-    print(f"geschrieben: {build(destination)}")
+    if sys.argv[1:] == ["--repo"]:
+        print(f"geschrieben: {write_tree()} und {STAND}")
+    else:
+        destination = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.cwd() / "dist-plugin"
+        print(f"geschrieben: {build(destination)}")

@@ -36,3 +36,4 @@ Format: [Vorlage](template.md). Neue ADR = nächste freie Nummer. Akzeptieren da
 | 0031 | [Suchbegriffe monatlich prüfen – Vorschläge mit Freigabe, danach automatische Anpassung](0031-suchbegriffe-vorschlaege-mit-freigabe.md) | Akzeptiert für die Owner-Entscheidungen (Denis, Chat 2026-12-09 und 2026-12-10, #205); Tabellen und Workflow noch nicht angelegt |
 | 0032 | [Cognee-GitHub-Quelle zunächst als begrenzten Versuch prüfen](0032-cognee-github-wissensindex.md) | Vorgeschlagen; Verbindung und Ergebnis offen (#310) |
 | 0033 | [Hormon-Modul – optionale Gesprächslage, gesteuert vom Backend-Modell](0033-hormon-modul.md) | Akzeptiert für die Owner-Entscheidungen (Denis, Chat 2026-12-13, #360); Werte und Wortlaut vorgeschlagen; standardmäßig aus |
+| 0034 | [Plugin „stepsales“ über einen Marketplace im Repo verteilen](0034-plugin-marketplace-im-repo.md) | Akzeptiert (Denis, Sprachchat 2026-12-14, #413); Sync in der Claude-App noch nicht geprüft |
