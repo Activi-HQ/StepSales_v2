@@ -686,7 +686,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | angebot_gueltig_tage | 7 | |
 | fu_abstand_tage | 2,4,7 | FU1–FU3 nach Angebot. Je Kampagne ersetzbar durch `Kampagnen.Follow-up Abstände Tage` (#231, Vorschlag, Feld noch nicht angelegt) |
 | livekit_api_key | *(gesetzt 2026-12-07, #173; Wert steht nur in Airtable)* | API-Key-ID des LiveKit-Projekts; ohne sie wählt der Dispatcher nicht |
-| livekit_http_url | *(optional)* | Standard `https://stepsalesv2-walghbs5.livekit.cloud` |
+| livekit_http_url | *(optional)* | Standard `https://stepsalesv2-walghbs5.livekit.cloud`. Erlaubt ist nur `https://<projekt>.livekit.cloud` (ohne Pfad und Port): An diese Adresse schickt der Dispatcher das LiveKit-Token und die Lead-Daten. Jeder andere Wert stoppt den Dispatcher mit Fehler (#232) |
 | sperrtage | *(optional)* | `YYYY-MM-DD,…` ohne Anrufe (z. B. Feiertage) |
 | alarm_email | *(optional)* | Empfänger der Fehler-Stopp-Mail; sonst `absender_adresse` |
 | angaben_form_url | *(optional)* | Adresse des Formulars in der Mail nach der Zahlung („Nach Zahlung“, #62). Standard `https://n8n.activi.io/form/stepsales-angaben` |

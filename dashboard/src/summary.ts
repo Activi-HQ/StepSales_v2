@@ -140,6 +140,11 @@ function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
   if (!/^[A-Za-z0-9]{8,64}$/.test(cfg.livekit_api_key || '')) {
     return result('config_error', 'livekit_key');
   }
+  // #232 (N3): wie im „Gate“ des Dispatchers. Leer heißt Standardadresse; sonst nur https://<projekt>.livekit.cloud.
+  const livekitUrl = String(cfg.livekit_http_url || '').replace(/\/$/, '');
+  if (livekitUrl && !/^https:\/\/[a-z0-9-]+\.livekit\.cloud$/i.test(livekitUrl)) {
+    return result('config_error', 'livekit_url');
+  }
   if (!callDays.includes(now.weekday)) return result('outside_window', 'no_call_day');
   const blocked = String(cfg.sperrtage || '').split(',').map((x) => x.trim()).filter(Boolean);
   if (blocked.includes(now.date)) return result('outside_window', 'blocked_day');

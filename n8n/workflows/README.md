@@ -732,7 +732,7 @@ Freigabe: Adel im Chat am 2026-12-07 („bestätige“), Testnummer von Adel. **
 **Geändert (bleibt so):**
 
 - Token-Node „Create LiveKit token“ im Dispatcher nutzt jetzt die JWT-Credential **„StepSales LiveKit“** (`fn378RXRbZDJUJCz`) statt „LiveKit lina-oai“. Der Quelltext (`dispatcher.ts`) nennt sie „StepSales LiveKit (Dispatcher)“; in n8n heißt sie „StepSales LiveKit“. Beim nächsten Übernehmen aus dem Quelltext die Credential von Hand zuweisen.
-- `Config.livekit_api_key` = `APIXhRm26WBk6Wf` (Key-ID des LiveKit-Projekts StepSales, kein Geheimnis).
+- `Config.livekit_api_key` gesetzt: Key-ID des LiveKit-Projekts StepSales. Der Wert steht nur in Airtable (`airtable/schema.md`, Abschnitt „Config-Schlüssel“); hier stand er bis zum 2026-12-14 (#232, Befund N1).
 - Test-Lead „TEST Musterbau GmbH“: `Telefon` = Testnummer von Adel, `Wählbar` = an.
 
 **Punkt 4 (zwei gleichzeitige Läufe):** zwei manuelle Läufe über den Takt-Auslöser, rund 1 s versetzt, `max_parallel_calls` = 1.
@@ -1594,7 +1594,7 @@ Lesender Abgleich mit `compare_export.mjs` am 2026-12-11 (#335): Zahlung (Versio
 | Schlüssel | Pflicht | Bedeutung |
 | --- | --- | --- |
 | `livekit_api_key` | ja, für den Dispatcher | API-Key-ID des LiveKit-Projekts (kein Secret). Fehlt sie, bricht der Dispatcher mit Fehler ab. |
-| `livekit_http_url` | nein | Standard `https://stepsalesv2-walghbs5.livekit.cloud` |
+| `livekit_http_url` | nein | Standard `https://stepsalesv2-walghbs5.livekit.cloud`. Nur `https://<projekt>.livekit.cloud`; bei jedem anderen Wert bricht „Gate“ ab und es wird nicht gewählt (#232) |
 | `sperrtage` | nein | Tage ohne Anrufe, `YYYY-MM-DD,YYYY-MM-DD` (z. B. Feiertage) |
 | `max_parallel_hard_limit` | nein | Obergrenze für `max_parallel_calls`, Standard 3, im Code nie über 20 (#59, ADR-0020) |
 | `alarm_email` | nein | Empfänger der Fehler-Stopp-Mail; sonst `absender_adresse` |
