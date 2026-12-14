@@ -1249,6 +1249,33 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 1. Zählung vorher und nachher je Topf, Ergebnis ins Ticket #325 (ohne Firmennamen). Kostet je Zählung mit Treffern 1 Credit.
 2. „Lead-Quellen (TheirStack)“ in n8n übernehmen (`sfjTkghxLsk9h4iP`), Vergleich nach `docs/runbooks/n8n-abgleich.md`.
 3. Gespeicherte Suche bei TheirStack anpassen, falls der Webhook-Weg in Betrieb geht.
+## Stand in n8n: Leads aus Firmen auf `main` `71d3798` (2026-12-14, #387)
+
+Entscheidung von Denis im Chat: 14:34 Uhr „bestätige“ für die Übernahme, 15:47 Uhr Variante A (übernehmen gestützt auf die lokale Prüfung, weil die Pflichtprüfungen in GitHub nicht liefen, siehe #387). Nur „Leads aus Firmen“ (`sxsIozeOtAoN4TBk`). Nicht aktiviert, nicht veröffentlicht, nicht ausgeführt; nichts in Airtable geschrieben. Vorher in #387 angekündigt.
+
+| | Vorher | Nachher |
+| --- | --- | --- |
+| Version in n8n | `572643d8-d071-4560-b3f3-8254a5ab632a` (2026-12-14, 12:35 Uhr, #357) | `b89265ce-a4a0-49e1-9d47-3d450b455d1c` (2026-12-14, 15:52 Uhr), inaktiv, 14 Nodes |
+| „Leads berechnen“ | `lead-core` `2026-12-14.2`, Eligibility `2026-12-11.1`, 81.362 Zeichen, SHA-256 `9888f629a4d0…` | `lead-core` `2026-12-14.3`, Eligibility `2026-12-14.1`, 81.399 Zeichen, SHA-256 `092f06fbb601…` |
+
+Sonst nichts geändert: Gegenüber `9962d09` ändert der Quelltext nur diesen Code-Node (Regel `oeffentlich` und zwei Versionsnummern; Quelldatei zuletzt geändert in `0ae0613`, PR #388).
+
+**Wie übernommen:** `update_workflow` (n8n-MCP) mit einer Operation `setNodeParameter` (`/jsCode` von „Leads berechnen“).
+
+**Abgleich vorher** (`compare_export.mjs`): gegen `9962d09` Code 3 von 3 gleich; einzige Abweichung die Gruppe „Lesen“, die nur in n8n besteht. Seit der Übernahme vom Vormittag hat niemand den Workflow geändert (eine Version in der Historie).
+
+**Abgleich danach** (`compare_export.mjs`, `docs/runbooks/n8n-abgleich.md`, 15:52 Uhr, gegen `main` `71d3798`): Code 3 von 3 gleich, 13 Nodes, 12 Verbindungen, 1 Notiz. Einzige Abweichung: die Gruppe „Lesen“ (nicht angefasst). Skript-Ende `1` nur wegen dieser Gruppe. Einstellungen unverändert (`executionOrder` `v1`), `activeVersionId` leer. Keine Ausführung seit 12:00 Uhr (`search_workflow_executions`).
+
+**Pflichtprüfungen:** In GitHub liefen sie für #388 und `main` nicht (Abrechnung des Kontos, siehe #387). Ersatzweise lokal auf `main` `450a081` (enthält #388): `uv run pytest` 2514 passed, `ruff check`, `ruff format --check` und `ruff check --select S` grün. gitleaks und pip-audit/npm audit liefen nicht.
+
+**Betroffene bestehende Leads:** in Airtable `Leads` nur gelesen (2026-12-14, ca. 15:25 Uhr): 3 Leads, deren Feld `Firma` „Samtgemeinde“ oder „Zweckverband“ enthält, alle `Status` new, 2 `eligible`, 1 `needs_review`. Der Abschnitt zu #387 unten nennt für 13:24 Uhr zwei; woher der Unterschied kommt (anderes Feld oder anderer Bestand gezählt), ist nicht geklärt. `lead-core` wertet den Namen im Datensatz `Firmen` aus, nicht das Feld am Lead.
+
+**Folgen beim nächsten Lauf** (braucht ein eigenes „bestätige“): Firmen mit „Samtgemeinde“ oder „Zweckverband“ im Namen bekommen keinen neuen Lead; bestehende Leads solcher Firmen wechseln auf `blocked` (`excluded_oeffentlich`); alle bewerteten Leads bekommen `Regel-Version` `eligibility 2026-12-14.1 / lead-core 2026-12-14.3`.
+
+**Offen:** „Lead-Quellen (Apify)“, „Lead-Quellen (TheirStack)“ und weitere Workflows betten `lead-core` ein und laufen in n8n weiter mit ihrem älteren Stand (#281).
+
+**Rückfall:** in n8n die Version `572643d8-d071-4560-b3f3-8254a5ab632a` wiederherstellen (am 2026-12-14, 15:53 Uhr in `get_workflow_history` vorhanden); sonst Quelltext von `main` `9962d09` übernehmen. Braucht ein „bestätige“.
+
 ## Stand in n8n: Leads aus Firmen auf `main` `9962d09` (2026-12-14, #357)
 
 Freigabe von Adel im Chat („bestätige“, danach „Da, prenesi“ auf die Frage nach dem ganzen Stand von `main`). Nur „Leads aus Firmen“ (`sxsIozeOtAoN4TBk`). Nicht aktiviert, nicht veröffentlicht, nicht ausgeführt; nichts in Airtable geschrieben.
@@ -1632,6 +1659,8 @@ Folgen nach der Übernahme in „Leads aus Firmen“:
 Nicht gemessen: wie viele Anzeigen und Firmen im Bestand das trifft. Der einzige Anhaltspunkt im Repo: Im Grundbestand vom 2026-12-10 hat TheirStack 41 von 260 Anzeigen in `employment_statuses` als Ausbildung markiert (Abschnitt „Grundbestand geladen“); dieses Feld liest die neue Regel nicht.
 
 ## Quelltext weiter als n8n: Samtgemeinde und Zweckverband sind öffentlich (2026-12-14, #387)
+
+**Nachtrag 2026-12-14, 15:52 Uhr:** in „Leads aus Firmen“ nach n8n übernommen (Abschnitt „Stand in n8n: Leads aus Firmen auf `main` `71d3798`“). Für die anderen Workflows gilt der Text unten weiter.
 
 **Nur Quelltext. In n8n und Airtable ist nichts geändert.** `lead-core` `2026-12-14.3`, Eligibility-Regeln `2026-12-14.1`. Die Übernahme nach n8n braucht ein eigenes „bestätige“.
 
