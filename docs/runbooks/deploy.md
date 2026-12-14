@@ -9,8 +9,8 @@
 | `stepsales-gptlive` | `CA_hsZnEzmbGUk9` | `eu-central` | Outbound, GPT-Live (`STEPSALES_GPTLIVE_BACKEND=openai`) | Web-Test (kein SIP, simulierte Tools) | `agent/livekit.toml` |
 | `stepsales-inbound` | `CA_ML4PuQ6Ybaw6` | `eu-central` | Inbound, GPT-Live (`STEPSALES_ROLE=inbound`) | Web-Test | `agent/livekit.inbound.toml` |
 
-- **Zuletzt deployt am 2026-12-07 von `main` (`ba80a98`, enthält #152; letzter hier eingetragener Deploy):** gptlive Version `x6sWeA6PDii4`, inbound Version `5cacHdTrt2nc`; beide `Running`, Log `registered worker`. Vor dem Deploy 567 Unit-Tests und ruff grün. Quelle: Bericht der Deploy-Sitzung, vom Owner am 2026-12-07 um 01:52 Uhr im Chat weitergegeben. Die Sitzung, die das hier einträgt, hat keinen Zugang zu LiveKit und hat Versionen und Status nicht selbst gelesen.
-- **Auf `main`, aber nicht deployt (Stand 2026-12-14, `main` `450a081`):** Seit `ba80a98` hat sich `agent/src` in 20 Commits geändert (`git log --no-merges ba80a98..450a081 -- agent/src`; am 2026-12-10 waren es acht). Ein Deploy danach ist hier nicht eingetragen; in LiveKit hat die Sitzung, die das einträgt, nicht nachgesehen (kein Zugang).
+- **Zuletzt deployt am 2026-12-07 von `main` (`ba80a98`, enthält #152; letzter hier eingetragener Deploy):** gptlive Version `x6sWeA6PDii4`, inbound Version `5cacHdTrt2nc`; beide `Running`, Log `registered worker`. Vor dem Deploy 567 Unit-Tests und ruff grün. Quelle: Bericht der Deploy-Sitzung, vom Owner am 2026-12-07 um 01:52 Uhr im Chat weitergegeben. **In LiveKit geprüft am 2026-12-14, 21:40 Uhr Europe/Sarajevo** (LiveKit-MCP, nur lesend; Projekt `StepSalesV2`, `p_5dj6vv0ce47`): Beide Agents laufen auf genau diesen Versionen, `Running`, je 1 Replica in `eu-central`; Version-Attribute `git_branch: main`, `git_commit: ba80a98…`; deployt 2026-12-07 um 00:43 bzw. 00:45 UTC. Seitdem gibt es keine neuere Version, also keinen Deploy nach dem 2026-12-07.
+- **Auf `main`, aber nicht deployt (Stand 2026-12-14, `main` `8232f70`):** Seit `ba80a98` hat sich `agent/src` in 22 Commits geändert (`git log --no-merges ba80a98..8232f70 -- agent/src`; am 2026-12-10 waren es acht). In LiveKit am 2026-12-14 geprüft: nicht deployt (siehe oben).
 
   | Änderung | Tickets | Wirkung nach dem Deploy |
   | --- | --- | --- |
@@ -19,7 +19,7 @@
   | Inbound hängt nach der Zuordnung den Kampagnen-Block an | #214 | Wirkt erst, wenn „Inbound“ in n8n `kampagne` liefert |
   | Ungültiger Typ in `leitfaden.einsatz` oder `rabatt_modus` bricht sauber ab | PR #276 | Fehlerfall, kein neues Verhalten im Gespräch |
   | Session Tags (`role:`, `test:true`, `call_type:`, `campaign:`, `deployment:`, am Ende `outcome:`) | #327 | Sessions lassen sich in LiveKit nach diesen Tags filtern; kein neues Verhalten im Gespräch |
-  | Prompt: Rechnungsanschrift vor der Rechnung zurücklesen und bestätigen lassen | #146 (PR #172, gemergt 2026-12-14), ADR-0025 | Prompt-Änderung: Eintrag und Pflichttests nach [`docs/testing/CHANGELOG.md`](../testing/CHANGELOG.md) |
+  | Prompt: Rechnungsanschrift vor der Rechnung zurücklesen und bestätigen lassen; die Rechnung mit Bezahllink schickt Stripe, kein „Zahlungslink“ mehr im Sprach-Prompt | #146 (PR #172 und PR #183, beide gemergt 2026-12-14), ADR-0024, ADR-0025 | Prompt-Änderung: Eintrag und Pflichttests nach [`docs/testing/CHANGELOG.md`](../testing/CHANGELOG.md) |
   | Optionales Hormon-Modul, standardmäßig aus | #360, [ADR-0033](../adr/0033-hormon-modul.md) | Ohne `hormones_enabled: true` in den Dispatch-Metadaten bzw. in `lookup_caller` bleiben Prompt und Tools unverändert. Inbetriebnahme in sechs Schritten: #367 |
 
 - **Kein Deploy nötig** für ADR-0029 (Verwaltung im Airtable-Interface, Steuerung im Dashboard `vc.activi.io`: [dashboard.md](dashboard.md)) und für ADR-0030 (TheirStack als Lieferant): Beide ändern den Agent-Code nicht. Die Agentin bekommt weiter nur den Portalnamen aus `Quelle Portal`; TheirStack wird ihr nicht genannt.
