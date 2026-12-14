@@ -284,7 +284,7 @@ Rückfall: Quelltext von `main` vor #214 nach n8n übernehmen; der Agent kommt o
 
 ## Quelltext weiter als n8n: Schalter des Hormon-Moduls (#360, 2026-12-13)
 
-Noch **nicht** in n8n übernommen; `Config.hormones_enabled` ist in Airtable nicht angelegt. Übernahme und Anlegen nur nach „bestätige“ von Denis oder Adel.
+Noch **nicht** in n8n übernommen. `Config.hormones_enabled` ist seit 2026-12-14 in Airtable angelegt, Wert `true` (gelesen 2026-12-14, 21:00 Uhr); ohne Übernahme der Workflows wirkt er nicht. Übernahme und Anlegen nur nach „bestätige“ von Denis oder Adel.
 
 Offene Schritte bis zum Betrieb (Agent, n8n, Airtable, Dashboard, Einschalten, Doku) mit Ist-Stand je System: #367 (geprüft 2026-12-14).
 
