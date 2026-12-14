@@ -9,7 +9,7 @@ Ziel: Schaden stoppen, Betroffene richtig behandeln, Ursache beheben. Erst hande
 | Fehlanruf (falsche Nummer, Nicht-Testnummer, Beschwerde, „nicht mehr anrufen“ ignoriert) | [Kill-Switch](kill-switch.md): `Config.dial_enabled = false` |
 | Agent sagt Falsches (Preis, Leistung, fehlende KI-Offenlegung) | Kill-Switch; bei Inbound Dispatch-Regel deaktivieren; ggf. [Rollback](rollback.md) |
 | Falsche Zahlung (Betrag, falscher Kunde, doppelt) | `Config.payment_enabled = false`; in Stripe nichts löschen, nur ansehen |
-| Datenpanne (Secret im Repo/Log, Daten an falsche Person) | Secret sofort rotieren (`SECURITY.md`); betroffenen Zugang sperren |
+| Datenpanne (Secret im Repo/Log, Daten an falsche Person) | Secret sofort rotieren (`SECURITY.md`, Schritte je Zugang in [`rotation.md`](rotation.md)); betroffenen Zugang sperren |
 
 ## 2. Lage erfassen (15 Minuten)
 

@@ -49,10 +49,11 @@ for k in LIVEKIT_URL LIVEKIT_API_KEY LIVEKIT_API_SECRET; do
   [ -n "${!k:-}" ] || { echo "In .env fehlt ${k}"; exit 1; }
 done
 
-# 3. Testbetrieb erzwingen: kein Telefon, simulierte Tools, Modul an/aus
+# 3. Testbetrieb erzwingen: kein Telefon, simulierte Tools, Backend über LiveKit, Modul an/aus
 export STEPSALES_VARIANT=gptlive
 export STEPSALES_ROLE=outbound
 export STEPSALES_WEB_TEST=true
+export STEPSALES_GPTLIVE_BACKEND=inference   # braucht nur LiveKit; "openai" aus der .env bräche ohne OPENAI_API_KEY beim Start ab
 export LIVEKIT_SIP_OUTBOUND_TRUNK_ID=""
 export STEPSALES_WEB_TEST_HORMONES="$HORMONES"
 export LIVEKIT_AGENT_DEPLOYMENT="$DEPLOYMENT"

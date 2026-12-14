@@ -45,7 +45,7 @@ Dashboard: https://vc.activi.io
 | 🟠 **Kampagne ungültig** ⏳ | Pflichtangabe der Kampagne fehlt oder ist ungültig; die Meldung nennt welche | Angabe korrigieren ([01](01-kampagnen.md), Schritt 2) |
 | andere 🔴 / 🟠 | Fehler aus einem Workflow | Meldung lesen, in Voice Control nachsehen, im Zweifel [Not-Stopp](#not-stopp) und Issue |
 
-⏳ = kommt erst mit dem Tagesbericht je Kampagne (#223, nur Quelltext).
+⏳ = kommt mit dem Tagesbericht je Kampagne (#223, in n8n seit 2026-12-14, erster Bericht am 2026-12-15).
 
 ### Eintrag erledigen
 
@@ -83,13 +83,14 @@ Die Zahlen sind Beispiele. „(+N Test)“ heißt: so viele Testdaten zusätzlic
 
 ### Teil „Kampagnen“ und „Hinweise“ ⏳
 
-**Nur Quelltext, noch nicht in n8n** (#223). Nach der Übernahme kommt unter dem Bericht je laufender Kampagne eine Zeile mit Zustand, wählbaren Leads und Zahlen, dazu Hinweise:
+**In n8n seit 2026-12-14** (#223, erster Bericht am 2026-12-15). Unter dem Bericht kommt je laufender Kampagne eine Zeile mit Zustand, wählbaren Leads und Zahlen, dazu Hinweise:
 
 | Hinweis | Was tun |
 | --- | --- |
 | 🟡 Kampagne endet bald (in höchstens 7 Tagen) | `Ende` verlängern oder das Ende vorbereiten ([01](01-kampagnen.md), Schritt 5) |
 | 🟡 Aktion läuft aus (in höchstens 7 Tagen) | Aktion verlängern oder auslaufen lassen. Nach dem Ende gibt es zu ihren Angeboten keine Follow-ups mehr |
 | 🟡 Kampagne ohne wählbare Leads | Leads nachladen oder Kampagne pausieren |
+| 🟡 Aktiv ohne Testlauf (#224) | Zu einem aktiven Leitfaden gibt es keinen Testanruf mit Gespräch. Testen, bevor weiter gewählt wird, oder die Kampagne pausieren ([Regeln je Status](../kampagnen/STATUS-REGELN.md)) |
 | Leitfaden fehlt | Leitfaden prüfen; kommt zusätzlich als Alert |
 | Kampagne ungültig | Angabe korrigieren; kommt zusätzlich als Alert |
 | „Testbetrieb: gewählt werden nur Test-Leads. Grund: …“ | kein Fehler, solange der Testbetrieb gewollt ist |

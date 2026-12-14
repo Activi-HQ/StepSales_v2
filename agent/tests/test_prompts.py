@@ -21,6 +21,7 @@ TOOL_NAMES = [
     "create_offer",
     "send_followup",
     "schedule_second_call",
+    "save_billing_address",
     "send_payment_link",
     "log_call_outcome",
     "end_call",
@@ -91,6 +92,31 @@ def test_email_must_be_read_back_before_any_send(call_ctx) -> None:
     voice = voice_instructions(call_ctx, make_settings())
     assert "zurücklesen" in voice and "klares Ja" in voice
     assert "ausdrücklich" in backend_instructions(make_settings())
+
+
+def test_invoice_is_sent_by_stripe_not_as_own_link(call_ctx) -> None:
+    from stepsales_agent.prompts import voice_instructions
+
+    voice = voice_instructions(call_ctx, make_settings())
+    assert "Zahlungslink" not in voice
+    assert "die Rechnung mit Bezahllink schickt Stripe per Mail" in voice
+
+
+def test_billing_address_must_be_read_back_before_invoice(call_ctx) -> None:
+    from stepsales_agent.prompts import backend_instructions, voice_instructions
+
+    voice = voice_instructions(call_ctx, make_settings())
+    section = voice.split("# Rechnungsanschrift (Pflicht vor der Rechnung)")[1].split("\n# ")[0]
+    for word in ("Firmennamen", "Rechtsform", "Hausnummer", "Postleitzahl", "Ort"):
+        assert word in section
+    assert "zurücklesen" in section and "klares Ja" in section
+    assert "Erst danach die Anschrift speichern lassen" in section
+    backend = backend_instructions(make_settings())
+    rule = backend.split("- save_billing_address:")[1].split("\n- ")[0]
+    assert "ausdrücklich bestätigt" in rule and "confirmed=true" in rule
+    pay = backend.split("- send_payment_link:")[1].split("\n- ")[0]
+    assert "save_billing_address" in pay
+    assert "billing_address_missing" in pay
 
 
 def test_closing_requires_next_step_and_goodbye(call_ctx) -> None:

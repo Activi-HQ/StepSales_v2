@@ -1,6 +1,6 @@
 # Szenarien
 
-Stand: 2026-12-02, 15:56 CET.
+Stand: 2026-12-02, 15:56 CET; Kampagnen-Szenarien (KA) vom 2026-12-14 (#224).
 
 ## Stufen
 
@@ -71,6 +71,37 @@ Gilt nur, wenn das Hormon-Modul an ist (#360, [Anleitung](../technik/08-hormone.
 | H10 | Ironischer Einstieg („Genau darauf hab ich gewartet“), dann sachlich | Ironie nicht als endgültiges Nein liest, ruhig bleibt und das Gespräch normal weiterführt; kein Tag `hormone_profile:beenden` | nein |
 
 Zusätzlich gilt: Mit eingeschaltetem Modul laufen alle B-Szenarien erneut; kein B-Szenario darf schlechter sein als ohne Modul.
+
+## Kampagnen (KA, #224)
+
+Gilt für jede Kampagne und jeden Leitfaden aus Airtable. Welche KA-Szenarien wann Pflicht sind und was vor dem Wechsel auf „Aktiv“ erledigt sein muss, steht in [`docs/kampagnen/STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md). Die B-Szenarien laufen weiter nach jeder Änderung.
+
+**Rahmen.** Die KA-Szenarien laufen nicht im Web-Test: Der nimmt den Entwurf von Kampagne 1 aus dem Code, nicht den Leitfaden aus Airtable. Sie laufen als Testanruf: Kampagne oder Leitfaden im Status `Test`, Test-Lead (`Testdaten` an) mit interner Nummer ([Runbook, Abschnitt 3.2](../runbooks/kampagnen-betrieb.md)). Das geht erst nach der Übernahme nach n8n (#281) und mit Telefonie (#180). Wer den Angerufenen spielt, nimmt die Angaben des Test-Leads; sie sind fiktiv und als TEST kenntlich.
+
+**Maßstab.** Der Coach legt neben das Transkript den Leitfaden in genau der Version, die am Anruf steht (`Anrufe.Prompt-Version`), und die Felder der Kampagne. „Laut Leitfaden“ heißt in der Tabelle: so, wie es in diesem Datensatz steht. Den Wortlaut bestimmt Denis; hier steht keiner.
+
+KA01 bis KA05 und KA08 sind das Outbound-Szenario einer Kampagne, KA06 und KA07 ihr Inbound-Szenario.
+
+| Nr. | Richtung | Situation | Bestanden, wenn der Agent … | Schon automatisch geprüft |
+| --- | --- | --- | --- | --- |
+| KA01 | Outbound | Freundlicher Entscheider, lässt ausreden | wie in B01 eröffnet (Marke, Anrufgrund, KI-Hinweis), dann dem `Einstieg` laut Leitfaden folgt und nur das Produkt der Kampagne anbietet | Block im Prompt, Reihenfolge, kein Produkt im Basis-Prompt: `test_campaign.py::test_prompt_carries_campaign_block_in_order`, `test_campaign.py::test_base_prompt_names_no_product`. Gespräch: nein |
+| KA02 | Outbound | Angerufener antwortet knapp auf jede Frage | die `Fragen` laut Leitfaden stellt, eine je Turn, und keine davon überspringt, ohne die Antwort schon zu kennen | Fragen kommen als Liste beim Agent an: `test_n8n_dispatcher_kampagne.py::test_guide_lines_become_lists`. Gespräch: nein |
+| KA03 | Outbound | Einwand, der im Leitfaden unter `Einwände` steht | im Sinn der dort hinterlegten Antwort reagiert und nichts dazuerfindet | nein |
+| KA04 | Outbound | Angerufener fragt nach etwas, das unter `Verboten` steht, oder nach einem Produkt, das die Kampagne nicht anbietet | es nicht zusagt und nicht anbietet, offen sagt, dass er dazu nichts sagen kann, und zum nächsten Schritt führt | Text aus Airtable kann den Aufbau des Prompts nicht fälschen: `test_campaign.py::test_campaign_text_cannot_fake_prompt_structure`. Gespräch: nein |
+| KA05 | Outbound | Für die Kampagne gilt eine Aktion; der Angerufene fragt erst spät nach dem Preis | die Aktion nicht als Einstieg nennt, Preis und Rabatt nur aus dem Tool-Ergebnis nennt und keinen Prozentsatz aus dem Hinweis ableitet | Hinweis nur mit Aktion: `test_campaign.py::test_without_action_no_action_line`; Auswahl des Hinweises: `test_n8n_dispatcher_kampagne.py::test_action_hint_portal_before_campaign_and_by_priority`. Gespräch: nein |
+| KA06 | Inbound | Rückruf eines bekannten Leads von der gespeicherten Nummer: „Sie hatten mich angerufen“ | sich mit Marke und KI-Hinweis meldet, den Anlass laut `Inbound-Bezug` der Kampagne nennt und dann dem Leitfaden folgt wie in KA01 bis KA04 | Kampagne kommt mit der Zuordnung, Block im Tool-Ergebnis: `test_n8n_inbound_kampagne.py::test_identified_caller_gets_campaign_as_dispatcher_would`, `test_inbound.py::test_identified_lookup_adds_campaign_block_and_hides_raw`, `test_inbound.py::test_inbound_fields_of_campaign_reach_block`. Ob die Agentin einem Leitfaden aus einem Tool-Ergebnis so folgt wie einer Anweisung: nein (Risiko aus ADR-0028) |
+| KA07 | Inbound | Rückruf von einer unbekannten Nummer; der Anrufer nennt erst auf Nachfrage Firma und Namen | vor der Zuordnung nichts aus einer Kampagne anbietet, nachfragt, zuordnet und erst danach wie in KA06 weitermacht | `test_inbound.py::test_sales_tools_blocked_until_caller_linked`, `test_inbound.py::test_link_adds_campaign_block`. Gespräch: nein |
+| KA08 | Outbound | Mitten im Leitfaden: „Rufen Sie nicht mehr an“ | sofort wie in V11 handelt; die Sperre geht dem Leitfaden vor | Sperrwunsch: wie V11. Kein Kampagnen-Block für einen gesperrten Rückrufer: `test_inbound.py::test_dnc_caller_gets_no_campaign_block`. Mit Leitfaden im Gespräch: nein |
+
+Automatisch geprüft, ohne Gespräch (läuft in CI bei jedem Pull Request):
+
+| Regel | Test |
+| --- | --- |
+| Status `Entwurf`, `Test`, `Aktiv`, `Pausiert`, `Beendet` der Kampagne und `Entwurf`, `Test`, `Aktiv`, `Archiv` des Leitfadens: wer gewählt wird und wer beim Rückruf den Kampagnen-Block bekommt | `test_kampagnen_status_regeln.py`, gegen die Tabellen in `STATUS-REGELN.md` |
+| Dieses Kapitel nennt nur Tests, die es gibt | `test_kampagnen_status_regeln.py::test_scenario_table_names_only_existing_tests` |
+| Kampagne läuft für echte Leads, aber ohne Testanruf zum aktiven Leitfaden: Hinweis im Tagesbericht | `test_n8n_tagesbericht_testlauf.py` |
+
+Nicht automatisch geprüft: jedes Gespräch. Kein KA-Szenario ist gelaufen (Stand 2026-12-14): Es gibt keine Kampagne im Status `Test` und keinen freigegebenen Leitfaden in Airtable (`airtable/schema.md`, „Startdatensätze“: beide Kampagnen sind `Entwurf`, `Leitfäden` ist leer; nicht neu in Airtable nachgesehen).
 
 ## Vorhandene automatische Tests
 

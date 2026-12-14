@@ -3,6 +3,9 @@
 // Schreibt mit einem eigenen Token (AIRTABLE_WRITE_TOKEN), getrennt vom Lese-Token.
 // Nötige Rechte: data.records:read und data.records:write, nur für die Base StepSales.
 // Jede Änderung wird im Fehler-Log protokolliert (Stufe info, Erledigt = an): wer, wann, was, alt, neu.
+// Reihenfolge seit #364: zuerst der Eintrag, dann die Änderung. Ohne Eintrag wird nichts geschrieben,
+// eine Rücknahme gibt es nicht mehr. Scheitert danach die Änderung, sagt ein zweiter Eintrag „nicht ausgeführt“.
+// Ausnahme: Ausschalten des Wählbetriebs schreibt zuerst den Wert und dann den Eintrag (Kill-Switch wartet nicht).
 //
 // Fail-closed: Was nicht eindeutig geprüft werden kann, wird nicht geschrieben.
 // Das Einschalten des Wählbetriebs setzt nur Config.dial_enabled; ob gewählt wird,
@@ -122,14 +125,17 @@ function writer(env: ControlEnv, doFetch: typeof fetch) {
   };
 }
 
-const configValue = (rows: Rec[], key: string): { id: string; value: string; raw: string } | null => {
+const configValue = (rows: Rec[], key: string): { id: string; value: string } | null => {
   const matches = rows.filter((r) => r.fields['Schlüssel'] === key);
   // Doppelte Schlüssel sind nicht eindeutig: nicht schreiben.
   if (matches.length !== 1) return null;
   const v = matches[0].fields['Wert'];
-  // value: getrimmt zum Vergleichen; raw: unverändert, damit eine Rücknahme genau den alten Text zurückschreibt.
-  const raw = typeof v === 'string' ? v : '';
-  return { id: matches[0].id, value: raw.trim(), raw };
+  return { id: matches[0].id, value: typeof v === 'string' ? v.trim() : '' };
+};
+
+const errorCode = (status: number): ControlResult => {
+  if (status === 404) return fail(404, 'record_not_found');
+  return fail(502, status === 401 || status === 403 ? 'auth' : status === 429 ? 'rate_limit' : 'airtable_error');
 };
 
 export async function runControl(req: ControlRequest, env: ControlEnv, viewer: string, now: Date, doFetch: typeof fetch): Promise<ControlResult> {
@@ -140,8 +146,6 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
   let fields: Record<string, unknown>;
   let oldValue: unknown;
   let label: string;
-  /** Rohwert vor der Änderung, für die Rücknahme. */
-  let rawOld: unknown;
   try {
     if (req.action === 'dial_enabled' || req.action === 'max_parallel_calls') {
       const rows = await w.configRows(['dial_enabled', 'max_parallel_calls', 'max_parallel_hard_limit']);
@@ -152,7 +156,6 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       label = `Config.${req.action}`;
       if (req.action === 'dial_enabled') {
         oldValue = row.value === 'true';
-        rawOld = row.raw;
         fields = { Wert: String(req.value) };
         // Ausschalten wird immer geschrieben, auch wenn schon aus: der Kill-Switch soll sicher greifen.
       } else {
@@ -162,7 +165,6 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
         const limit = hardLimitOf(hard.value);
         if (req.value > limit) return fail(422, 'over_hard_limit');
         oldValue = /^\d+$/.test(row.value) ? Number(row.value) : row.value;
-        rawOld = row.raw;
         fields = { Wert: String(req.value) };
         if (oldValue === req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
       }
@@ -175,7 +177,6 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       label = `Config.${req.action}`;
       // Protokoll zeigt den echten alten Wert: 'true'/'false' als Boolean, sonst den Text (Graphify-Fund zu #363)
       oldValue = row.value === 'true' ? true : row.value === 'false' ? false : row.value;
-      rawOld = row.raw;
       fields = { Wert: String(req.value) };
       // Unverändert nur bei genau demselben Text; '1', 'ja' oder leer wird auf 'true'/'false' gestellt (Graphify-Fund zu #363).
       if (row.value === String(req.value)) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
@@ -184,7 +185,6 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       id = req.id;
       const rec = await w.get(table, id);
       oldValue = rec.fields['Status'] ?? '';
-      rawOld = oldValue;
       label = `Kampagnen.Status (${String(rec.fields['Kampagnen-ID'] ?? rec.fields['Kampagne'] ?? id)})`;
       if (oldValue === req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
       // Nur pausieren und fortsetzen; Entwurf, Test und Beendet bleiben in Airtable.
@@ -196,56 +196,109 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
       id = req.id;
       const rec = await w.get(table, id);
       oldValue = rec.fields['Scraping aktiv'] === true;
-      rawOld = oldValue;
       label = `Lead-Regeln.Scraping aktiv (${String(rec.fields['Regel'] ?? id)})`;
       if (oldValue === req.value) return { ok: true, changed: false, action: req.action, old: oldValue, new: req.value, logged: false };
       if (req.value && rec.fields['Aktiv'] !== true) return fail(409, 'rule_inactive');
       fields = { 'Scraping aktiv': req.value };
     }
-    try {
-      await w.patch(table, id, fields);
-    } catch (error) {
-      // Zeitüberschreitung oder Netzfehler: die Änderung kann trotzdem angekommen sein. Neu lesen und danach entscheiden.
-      if (!(error instanceof WriteError) || error.status !== 0) throw error;
-      const now2 = table === TABLES.config
-        ? configValue(await w.configRows([req.action]), req.action)?.value
-        : (await w.get(table, id)).fields[Object.keys(fields)[0]];
-      const expected = Object.values(fields)[0];
-      if (now2 !== expected) throw error;
-    }
   } catch (error) {
-    const status = error instanceof WriteError ? error.status : -1;
-    if (status === 404) return fail(404, 'record_not_found');
-    return fail(502, status === 401 || status === 403 ? 'auth' : status === 429 ? 'rate_limit' : 'airtable_error');
+    return errorCode(error instanceof WriteError ? error.status : -1);
   }
 
   const newValue = req.value;
-  try {
-    await w.log({
-      Kurztext: `Voice Control: ${label} ${JSON.stringify(oldValue)} → ${JSON.stringify(newValue)}`.slice(0, 250),
-      Zeit: now.toISOString(),
-      Stufe: 'info',
-      Workflow: 'Voice Control (Dashboard)',
-      Meldung: JSON.stringify({ wer: viewer, wann: now.toISOString(), was: label, alt: oldValue, neu: newValue }),
-      Erledigt: true,
-      'Erledigt von': 'Voice Control',
-    });
-  } catch {
-    // Ohne Protokoll keine Änderung: zurücknehmen. Ausnahme: Ausschalten des Wählbetriebs bleibt (sicherer Zustand).
-    if (req.action === 'dial_enabled' && !req.value) return { ok: true, changed: true, action: req.action, old: oldValue, new: newValue, logged: false };
-    const key = Object.keys(fields)[0];
-    const back = { [key]: rawOld };
+  const stamp = now.toISOString();
+  const entry = (kurz: string, extra: Record<string, unknown> = {}) => ({
+    Kurztext: kurz.slice(0, 250),
+    Zeit: stamp,
+    Stufe: 'info',
+    Workflow: 'Voice Control (Dashboard)',
+    Meldung: JSON.stringify({ wer: viewer, wann: stamp, was: label, alt: oldValue, neu: newValue, ...extra }),
+    Erledigt: true,
+    'Erledigt von': 'Voice Control',
+  });
+  const change = `${label} ${JSON.stringify(oldValue)} → ${JSON.stringify(newValue)}`;
+
+  /** Schreibt den Wert. failed = Fehler; unclear = Zeitüberschreitung, und der Stand ließ sich nicht neu lesen. */
+  const write = async (): Promise<{ failed: WriteError | null; unclear: boolean }> => {
     try {
-      // Nur zurücknehmen, wenn noch der eigene Wert steht: eine neuere Änderung einer anderen Person bleibt.
-      const current = table === TABLES.config
-        ? configValue(await w.configRows([req.action]), req.action)?.value
-        : (await w.get(table, id)).fields[key];
-      if (current !== fields[key]) return fail(409, 'log_failed_newer_value');
-      await w.patch(table, id, back);
-    } catch {
-      return fail(502, 'log_failed_not_reverted');
+      await w.patch(table, id, fields);
+      return { failed: null, unclear: false };
+    } catch (error) {
+      const failed = error instanceof WriteError ? error : new WriteError(-1);
+      if (failed.status !== 0) return { failed, unclear: false };
+      // Zeitüberschreitung oder Netzfehler: die Änderung kann trotzdem angekommen sein. Neu lesen und danach entscheiden.
+      try {
+        const want = Object.values(fields)[0];
+        const current = table === TABLES.config
+          ? configValue(await w.configRows([req.action]), req.action)?.value
+          : (await w.get(table, id)).fields[Object.keys(fields)[0]];
+        // Airtable lässt ein Häkchen-Feld ohne Haken in der Antwort weg: fehlt es, gilt false.
+        const arrived = typeof want === 'boolean' ? (current === true) === want : current === want;
+        return { failed: arrived ? null : failed, unclear: false };
+      } catch {
+        return { failed, unclear: true };
+      }
     }
-    return fail(502, 'log_failed_reverted');
+  };
+  const done = (logged: boolean): ControlResult => ({ ok: true, changed: true, action: req.action, old: oldValue, new: newValue, logged });
+
+  /** Antwort nach einem gescheiterten Schreiben. */
+  const failedResult = (failed: WriteError, unclear: boolean): ControlResult => (unclear ? fail(502, 'change_unclear') : errorCode(failed.status));
+  /** Eintrag, der sagt, dass die Änderung nicht (sicher) steht. unclear = Zeitüberschreitung ohne lesbaren Stand. */
+  const notDone = (unclear: boolean, grund: string) => entry(`Voice Control: ${unclear ? 'Ausführung unklar' : 'nicht ausgeführt'}: ${change}`, {
+    ausgefuehrt: unclear ? null : false,
+    grund,
+  });
+  const codeOf = (r: ControlResult): string => (r.ok ? '' : r.code);
+
+  // Ausnahme Kill-Switch: Ausschalten des Wählbetriebs wird zuerst geschrieben und wartet nie auf das Fehler-Log.
+  // Es gab dort nie eine Rücknahme; fehlt der Eintrag, bleibt der sichere Zustand stehen.
+  if (req.action === 'dial_enabled') {
+    const { failed, unclear } = await write();
+    if (failed) {
+      const result = failedResult(failed, unclear);
+      // Der Kill-Switch hat nicht (sicher) gegriffen: das soll im Fehler-Log stehen. Scheitert der Eintrag, bleibt der Fehlercode.
+      try {
+        await w.log(notDone(unclear, codeOf(result)));
+      } catch {
+        // nichts weiter: die Antwort nennt den Fehler schon
+      }
+      return result;
+    }
+    try {
+      await w.log(entry(`Voice Control: ${change}`));
+    } catch {
+      return done(false);
+    }
+    return done(true);
   }
-  return { ok: true, changed: true, action: req.action, old: oldValue, new: newValue, logged: true };
+
+  // #364: erst protokollieren, dann schreiben. Ohne Eintrag wird nichts geschrieben; so gibt es keine Rücknahme,
+  // die den gleichen Wert einer anderen Person zurücksetzen könnte.
+  try {
+    await w.log(entry(`Voice Control: ${change}`));
+  } catch (error) {
+    // Zeitüberschreitung oder Netzfehler: Der Eintrag kann trotzdem angekommen sein. Dann stünde eine Änderung im
+    // Fehler-Log, die es nicht gibt. Ein zweiter Eintrag stellt das richtig; mehr als ein Versuch ist nicht möglich.
+    if (error instanceof WriteError && error.status === 0) {
+      try {
+        await w.log(notDone(false, 'log_failed_not_changed'));
+      } catch {
+        // nichts weiter: die Antwort nennt den Fehler schon
+      }
+    }
+    return fail(502, 'log_failed_not_changed');
+  }
+  const { failed, unclear } = await write();
+  if (!failed) return done(true);
+
+  const result = failedResult(failed, unclear);
+  try {
+    // Der erste Eintrag nennt eine Änderung, die nicht (sicher) steht: ein zweiter Eintrag stellt das richtig.
+    await w.log(notDone(unclear, codeOf(result)));
+  } catch {
+    // Auch der zweite Eintrag fehlt: Im Fehler-Log steht eine Änderung, die es (bei unklar: vielleicht) nicht gibt.
+    return unclear ? result : fail(502, 'not_changed_log_stale');
+  }
+  return result;
 }

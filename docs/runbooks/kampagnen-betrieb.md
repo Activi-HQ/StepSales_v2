@@ -1,18 +1,28 @@
 # Runbook: Kampagnen-Betrieb (#227)
 
-- **Stand:** 2026-12-10.
+- **Stand:** 2026-12-10; Abschnitt 0 am 2026-12-14 nachgezogen.
 - **Quelle:** Quelltext auf `main`, Commit `b6d3da2`. Alle Zeilenangaben sind gegen diesen Stand gelesen (zuerst gegen `690cd53`; die neun zitierten Dateien unter `n8n/workflows/src/` sind in beiden Ständen gleich). Dazu [ADR-0028](../adr/0028-kampagnen-modell.md), [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md), [`airtable/schema.md`](../../airtable/schema.md) (Abschnitt „Kampagnen“), [`n8n/workflows/README.md`](../../n8n/workflows/README.md), [`AGENTS.md`](../../AGENTS.md).
 - **Nicht geprüft:** kein Live-System. Was in Airtable steht, was in n8n läuft und was auf LiveKit deployt ist, wurde für dieses Runbook nicht gelesen.
 - **Abgrenzung:** Wo im Airtable-Interface geklickt wird, steht in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md). Dieses Runbook sagt, **wer** einen Schritt auslösen darf, ob er „bestätige“ braucht, **was** er laut Quelltext bewirkt und **woran** man die Wirkung erkennt. Sicherung und Wiederherstellung: [`backup-wiederherstellung.md`](backup-wiederherstellung.md).
 
 ## 0. Zuerst lesen: Was heute wirkt
 
-Der Kampagnen-Stand ist laut [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (fünf Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10) und [`deploy.md`](deploy.md) („Deploy mit Kampagnen“) **nur Quelltext**. Er ist nicht nach n8n übernommen und nicht deployt. Die Übernahme ist Ticket #281. Der Abgleich von n8n mit dem Quelltext (#283, README „Stand in n8n: Abgleich mit dem Quelltext“ vom 2026-12-10) hat Dispatcher, Inbound, Agent-Tools und „Leads aus Firmen“ nicht verglichen, weil der Quelltext dort weiter ist als n8n.
+Stand am 2026-12-14 laut [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Abschnitte „Quelltext weiter als n8n“ und „Stand in n8n“) und [`deploy.md`](deploy.md) („Deploy mit Kampagnen“):
+
+| Teil | Stand |
+| --- | --- |
+| Dispatcher mit den Kampagnen-Regeln (#212) | seit dem 2026-12-11 in n8n gespeichert, **inaktiv**, nicht veröffentlicht; Vergleich mit `main` vom 2026-12-14 in der README, „Kampagnen im Dispatcher“ (es fehlt nur der Hormon-Schalter aus #360) |
+| „Leads aus Firmen“ mit Zuordnung und Lead-Regeln (#215, #216) | in n8n auf `main` `9962d09` (2026-12-14), inaktiv, Start nur von Hand |
+| Tagesbericht je Kampagne (#223, #224, #233) | seit dem 2026-12-14 in n8n veröffentlicht |
+| Aktionen in „Agent-Tools“ (#213), Kampagne im „Inbound“ (#214), Mail-Vorlagen und Follow-ups je Kampagne (#231), Kampagnen-Import (#245) | **nur Quelltext** |
+| Agents auf LiveKit | kein Deploy mit dem Kampagnen-Teil eingetragen |
+
+In n8n am 2026-12-14 gelesen (Liste der Workflows, nur lesend): Der Dispatcher ist inaktiv. Das Live-Nehmen ist Ticket #281.
 
 Das heißt für dieses Runbook:
 
-- Jeder Schritt mit dem Vermerk **„wirkt erst nach der Übernahme (#281)“** beschreibt, was der Quelltext kann. Ob es in n8n so läuft, ist nicht geprüft.
-- **Bis zur Übernahme kennt der Dispatcher in n8n keine Kampagnen.** `Kampagnen.Status` hat dort keine Wirkung auf das Wählen. Bis dahin stoppt nur der Kill-Switch ([`kill-switch.md`](kill-switch.md)).
+- Jeder Schritt mit dem Vermerk **„wirkt erst nach der Übernahme (#281)“** beschreibt, was der Quelltext kann. Er wirkt, sobald der Dispatcher mit diesem Stand veröffentlicht ist und die Agents deployt sind. Ob es in n8n so läuft, ist nicht geprüft.
+- **Solange der Dispatcher inaktiv ist, wählt niemand,** mit oder ohne Kampagne. `Kampagnen.Status` hat bis zum Veröffentlichen keine Wirkung auf das Wählen. Der Kill-Switch ([`kill-switch.md`](kill-switch.md)) bleibt der Stopp für alles.
 - Pflegen kann man die vier Tabellen schon jetzt: Sie sind laut `schema.md` seit dem 2026-12-10 in Airtable angelegt, unabhängig von n8n.
 
 ## 1. Regeln aus dem Quelltext
@@ -81,7 +91,7 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 
 ### 1.5 Hinweise je Kampagne im Tagesbericht (#223)
 
-**Nur Quelltext, noch nicht in n8n** (README, „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“). Nach der Übernahme zeigt der Tagesbericht (Mo bis Fr, 07:30 Uhr) je laufender Kampagne Zustand, wählbare Leads und die Zahlen des Vortags. Für Kampagnen, die für echte Leads laufen, gibt es fünf Hinweise:
+**In n8n seit 2026-12-14** (README, „Übernahme Tagesbericht“; erster Lauf am 2026-12-15). Seitdem zeigt der Tagesbericht (Mo bis Fr, 07:30 Uhr) je laufender Kampagne Zustand, wählbare Leads und die Zahlen des Vortags. Für Kampagnen, die für echte Leads laufen, gibt es sechs Hinweise (der sechste seit #224):
 
 | Hinweis | Bedeutung | Was tun |
 | --- | --- | --- |
@@ -90,6 +100,7 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 | Kampagne ohne wählbare Leads | Die Kampagne läuft, aber kein echter Lead ist wählbar | Leads nachladen oder die Kampagne pausieren |
 | Leitfaden fehlt | Die Kampagne läuft, aber es gibt keinen gültigen Leitfaden im Status `Aktiv`, oder ein Teil der wählbaren Leads hat keinen. Diese Leads wählt der Dispatcher nicht (Abschnitt 1.1) | Leitfaden nach Abschnitt 3.8 prüfen: Status, Pflichtfelder, Format von `Einwände`, `Version` |
 | Kampagne ungültig | Die Kampagne hat den Status `Aktiv`, aber eine Pflichtangabe fehlt oder ist ungültig: `Kampagnen-ID`, `Kampagne`, `Produkt` oder `Ziel` (Abschnitt 1.1, `campaignOk`). Der Dispatcher wählt keinen ihrer Leads. Im Bericht steht „läuft nicht (Angaben der Kampagne ungültig)“ | Die Angabe korrigieren, die die Meldung nennt: `Kampagnen-ID` aus Großbuchstaben, Ziffern und Unterstrich (3 bis 40 Zeichen), `Kampagne` höchstens 120 Zeichen, `Produkt` vorhanden und höchstens 600 Zeichen, `Ziel` höchstens 600 Zeichen |
+| Aktiv ohne Testlauf (#224) | Die Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (gleiche Kampagne, gleicher Einsatz, gleiche Version). Stufe `warn` | Den Leitfaden nach Abschnitt 3.2 testen. Bis dahin entscheidet Denis, ob die Kampagne pausiert wird. Regeln: [`docs/kampagnen/STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md) |
 
 - Jeder Hinweis steht einmal im `Fehler-Log` und jeden Werktag im Bericht, solange er gilt. „Leitfaden fehlt“ und „Kampagne ungültig“ haben die Stufe `error` und kommen deshalb zusätzlich einmal über „Alert“. Die Stufen und die 7 Tage sind ein Vorschlag (README, „Offen“).
 - Ist der Anlass behoben, im `Fehler-Log` `Erledigt` setzen. Der Eintrag verschwindet nicht von selbst. Tritt derselbe Zustand später wieder auf und der alte Eintrag ist noch offen, kommt **kein** neuer Eintrag.
@@ -171,7 +182,7 @@ Voraussetzungen, alle aus dem Quelltext:
 5. Dispatcher in n8n veröffentlicht, Agent mit Kampagnen-Code und Telefonie deployt. Beides gehört zu #281 und #180 und braucht je ein eigenes „bestätige“.
 6. `Config.dial_enabled` = `true` nur für die Dauer des Tests ([`kill-switch.md`](kill-switch.md), „Wieder freigeben“).
 
-Danach die Szenarien nach [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md) fahren. Bewertet wird nur am Transkript ([ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md)).
+Danach die Szenarien nach [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md) fahren: die Kampagnen-Szenarien KA01 bis KA08 und die Basis-Szenarien ([`SCENARIOS.md`](../testing/SCENARIOS.md), Pflichttests in [`STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 3). Bewertet wird nur am Transkript ([ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md)).
 
 **Daran erkennt man es:** In `Anrufe` steht eine neue Zeile mit `Kampagne`, `Strategie` = `<Kampagnen-ID>/<Einsatz>` und `Prompt-Version` = Version des Leitfadens (`dispatcher.ts` Z. 623–626). Im Agent-Log steht `call campaign` mit der `campaign_id` ([`deploy.md`](deploy.md), „Kontrolle danach“).
 **Danach:** `dial_enabled` wieder auf `false`.
@@ -182,7 +193,7 @@ Danach die Szenarien nach [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RUL
 
 Vorher prüfen:
 
-1. Die Tests aus 3.2 sind gelaufen und in [`docs/testing/CHANGELOG.md`](../testing/CHANGELOG.md) eingetragen.
+1. Die Tests aus 3.2 sind gelaufen und in [`docs/testing/CHANGELOG.md`](../testing/CHANGELOG.md) eingetragen. Welche Szenarien Pflicht sind und was sonst vor „Aktiv“ erledigt sein muss: [`docs/kampagnen/STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitte 3 und 4 (#224). Fehlt der Testanruf, meldet es der Tagesbericht als „Aktiv ohne Testlauf“ (Abschnitt 1.5); verhindert wird der Wechsel nicht.
 2. Mindestens ein Leitfaden der Kampagne hat `Status` = `Aktiv`. Ein Leitfaden im Status `Test` zählt für echte Leads nicht.
 3. `Start`, `Rechtsgrundlage`, `Produkt`, `Kampagnen-ID` sind gesetzt. Fehlt die Rechtsgrundlage, wird nicht gewählt.
 4. Die Leads haben die Kampagne. Die Zuordnung macht „Leads aus Firmen“. Der Lauf ist manuell und braucht ein eigenes „bestätige“ (README, „Kampagne am Lead“). Hinweis zur Lücke bei Kampagne 1: `schema.md`, „Startdatensätze“.
@@ -323,7 +334,7 @@ Der Quelltext und die Doku auf `main` beantworten diese Punkte nicht. Hier ist n
 7. **Aktionen gelten im Angebot auch bei pausierter Kampagne.** Gewollt?
 8. **Ein laufender Dispatcher-Lauf liest den Status der Kampagne nicht noch einmal,** nur `dial_enabled`. Reicht das?
 9. **Freigabe eines Leitfadens:** Reichen die Felder `Freigegeben am` und `Freigegeben von`, oder braucht der Wechsel auf `Aktiv` das Wort „bestätige“? `CHANGE-RULES.md` Regel 6 spricht nur vom Deploy.
-10. **Keine Meldung bei ungültigem Leitfaden:** Er wird still übergangen (README, „Kampagnen im Dispatcher“). Soll es eine Meldung geben? Stand #223 (Quelltext, noch nicht in n8n): Der Tagesbericht meldet „Leitfaden fehlt“, sobald eine laufende Kampagne oder ein Teil ihrer wählbaren Leads keinen gültigen Leitfaden hat (Abschnitt 1.5). Ungültige Angaben der Kampagne selbst meldet er als „Kampagne ungültig“. Offen bleibt, ob einmal je Werktag reicht.
+10. **Keine Meldung bei ungültigem Leitfaden:** Er wird still übergangen (README, „Kampagnen im Dispatcher“). Soll es eine Meldung geben? Stand #223 (in n8n seit 2026-12-14): Der Tagesbericht meldet „Leitfaden fehlt“, sobald eine laufende Kampagne oder ein Teil ihrer wählbaren Leads keinen gültigen Leitfaden hat (Abschnitt 1.5). Ungültige Angaben der Kampagne selbst meldet er als „Kampagne ungültig“. Offen bleibt, ob einmal je Werktag reicht.
 11. **Der Abruf prüft den Status der Kampagne nicht.** Soll eine Lead-Regel einer Kampagne im Status `Entwurf`, `Pausiert` oder `Beendet` weiter abgerufen werden?
 12. **Wer setzt `Beendet`, wenn `Ende` vorbei ist?** Kein Workflow schreibt in `Kampagnen`.
 13. **Kampagnen-Import (#245): Wer darf ihn auslösen, und wo liegt die Aufnahme-Datei?** Der Quelltext prüft nur das Secret des Webhooks und hält fest, wen der Aufrufer als Auslöser nennt. Die Datei legt er nirgends ab; im Protokoll stehen Name und Fingerabdruck.
