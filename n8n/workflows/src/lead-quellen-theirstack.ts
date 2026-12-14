@@ -1114,7 +1114,8 @@ const LEAD_BUILD_VERSION = '2026-12-10.1';
 // A campaign can take new leads when it is Aktiv (Test only for test data), has started and has not
 // ended, and has at least one active Lead-Regel that fits the company's postings. Fit today means:
 // Quellen (empty = all) contains a source of an online posting, and the newest posting's age is inside
-// "Anzeige Alter von/bis Tage". Size and max postings stay global in evaluateEligibility until #216.
+// "Anzeige Alter von/bis Tage". Since #216 the rule's size range, max postings per company and extra
+// exclusions decide the fit too (ruleParams); since #215 also "Anrufbar Tage nach Abruf".
 // The lowest Priorität wins (1 = first; empty = last), then the Kampagnen-ID. A lead that already has
 // a campaign keeps it: when a lead may move to another campaign is the owner's decision (#215, #73).
 const CAMPAIGN_ASSIGN_VERSION = '2026-12-11.1';
