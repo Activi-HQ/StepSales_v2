@@ -39,7 +39,7 @@ Stand der Quellen: `main` `2d99089`; Airtable, n8n und TheirStack gelesen vom 20
 
 | Thema | Vorschlag | Stand |
 | --- | --- | --- |
-| Portal | aus `source_url` (laut TheirStack-Doku die Adresse, von der die Anzeige gelesen wurde), ersatzweise `url`. Seit #306 (Entscheidung von Denis, 2026-12-10, 21:47 Uhr): Ist der Fundort kein erlaubtes Portal (Sammelportal), die Anzeige selbst (`url`) liegt aber auf einem erlaubten, zählt sie für dieses Portal | PR #259; #306. Am Grundbestand gemessen (260 Datensätze): 257 Indeed über `source_url`, 3 StepStone über `url` |
+| Portal | aus `source_url` (laut TheirStack-Doku die Adresse, von der die Anzeige gelesen wurde), ersatzweise `url`. Seit #306 (Entscheidung von Denis, 2026-12-10, 21:47 Uhr): Ist der Fundort kein erlaubtes Portal (Sammelportal), die Anzeige selbst (`url`) liegt aber auf einem erlaubten, zählt sie für dieses Portal | PR #259; #306. Am Grundbestand gemessen (260 Datensätze): 257 Indeed über `source_url`, 3 StepStone über `url`. Stichprobe in Airtable (#320, 2026-12-14): 257 von 260 stimmig (Portal und gespeicherter Link gleich); bei den 3 StepStone-Anzeigen zeigt der gespeicherte Link noch auf das Sammelportal, weil sie vor #306 importiert wurden. Ob die Anzeigen auf dem Portal online stehen, ist nicht geprüft |
 | Schlüssel der Anzeige | `<portal>:ts-<id>`; das `ts-` trennt TheirStack-IDs von denen eines Portal-Scrapers | PR #259 |
 | Unbekannter Fundort | `source_not_permitted`; ein weiterer Fundort braucht einen Eintrag in `SOURCES`, einen Namen in `PORTAL_NAMES` und eine Strategie | PR #259 |
 | Herkunft der Domain | `Firmen.Website-Domain Quelle` = `theirstack`; zählt wie `website` als Schlüssel für den Abgleich | PR #259, Auswahlwert in #252 |

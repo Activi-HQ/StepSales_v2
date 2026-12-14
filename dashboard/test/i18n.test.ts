@@ -39,7 +39,7 @@ test('jeder in der Seite und im Skript verwendete Schlüssel existiert', () => {
 
 test('jeder Code, den der Server liefert, hat einen Text', () => {
   const codes: Record<string, string[]> = {
-    reason: ['dial_enabled_missing', 'kill_switch', 'livekit_key', 'no_call_day', 'blocked_day', 'outside_hours', 'ready'],
+    reason: ['dial_enabled_missing', 'kill_switch', 'livekit_key', 'livekit_url', 'no_call_day', 'blocked_day', 'outside_hours', 'ready'],
     testonly: ['test_mode', 'placeholder_package', 'no_caller_id'],
     source: ['rate_limit', 'auth', 'unreachable', 'error', 'not_configured'],
     mode: ['ready', 'stopped', 'config_error', 'outside_window', 'unknown'],

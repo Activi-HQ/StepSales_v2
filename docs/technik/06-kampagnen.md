@@ -166,7 +166,7 @@ Alle Regeln: [`tools-webhook.md`](../contracts/tools-webhook.md), Abschnitt „A
 | `Pausiert`, `Beendet` | wird nicht gewählt; Inbound läuft neutral | – |
 | `Archiv` | – | wird nicht verwendet |
 
-Ein neuer oder geänderter Leitfaden ist eine Änderung am Prompt. Er folgt [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md): erst `Test` mit den Szenarien, dann `Aktiv` ([ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md)).
+Ein neuer oder geänderter Leitfaden ist eine Änderung am Prompt. Er folgt [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md): erst `Test` mit den Szenarien, dann `Aktiv` ([ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md)). Was in welchem Status geändert werden darf, welche Szenarien Pflicht sind und was vor „Aktiv“ erledigt sein muss: [`docs/kampagnen/STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md) (#224).
 
 ## Was ohne Deploy wirkt und was nicht
 
@@ -203,6 +203,8 @@ Nicht entschiedene Punkte stehen in [ADR-0028](../adr/0028-kampagnen-modell.md),
 | Prüfung von `campaign` im Agent und Kampagnen-Block im Prompt | `test_campaign.py`, `test_strategies.py` |
 | Kampagne im Dispatcher | `test_n8n_dispatcher_kampagne.py` |
 | Kampagne im Inbound; Auswahl-Code gleich dem Dispatcher | `test_n8n_inbound_kampagne.py`, `test_inbound.py` |
+| Regeln je Status gegen Dispatcher und Inbound; Szenarien-Kapitel nennt nur vorhandene Tests (#224) | `test_kampagnen_status_regeln.py` |
+| Hinweis „Aktiv ohne Testlauf“ im Tagesbericht (#224) | `test_n8n_tagesbericht_testlauf.py` |
 | Aktionen im Angebot | `test_n8n_aktionen.py` |
 | Zuordnung am Lead und Lead-Regeln | `test_lead_campaign.py`, `test_lead_rules.py` |
 | Tabellen in `schema.json` gegen Code und Aufnahme-Datei | `test_kampagnen_schema.py`, `test_kampagne_vorlage.py` |
