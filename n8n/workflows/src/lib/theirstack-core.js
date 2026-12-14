@@ -48,9 +48,10 @@ const THEIRSTACK_TITLE_NEXT_WORDS = ['zum', 'zur', 'als', 'im', 'in', 'fuer', 'b
 //   that needs one is not sent and comes back under "skipped"),
 // - replaces "no letter follows, and no word for staff" by a list of safe continuations: end of
 //   title, a separator, a digit or one of THEIRSTACK_TITLE_NEXT_WORDS.
-// The search therefore excludes less than lead-core, never a different kind of ad. One known
-// difference: a title that starts with the word and names it as a requirement later in the same
-// part ("Ausbildung zum Kaufmann erforderlich") is excluded here and kept by lead-core.
+// The search therefore excludes less than lead-core, with one known exception where it excludes
+// more: a title that starts with the word and names it as a requirement later in the same part
+// ("Ausbildung zum Kaufmann erforderlich") is excluded here and kept by lead-core (left as it is,
+// decision in the chat on 2026-12-14; pinned by a test).
 // Returns { patterns, kinds: kinds with at least one pattern, skipped: [{ index, kind }] }.
 function theirStackTitleExclusions() {
   const letters = 'a-zäöüÄÖÜß';
