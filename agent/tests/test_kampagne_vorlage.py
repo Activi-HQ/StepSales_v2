@@ -280,7 +280,8 @@ def _field_mismatches(node: Any, schema: dict[str, Any], path: str = "") -> list
         objects = _object_schemas(schema)
         if not objects:
             return [f"{path or '/'}: Objekt, das Schema erwartet keins"]
-        props = objects[0]["properties"]
+        matching = [o for o in objects if set(o["properties"]) == set(node)]
+        props = (matching or objects)[0]["properties"]
         if set(node) != set(props):
             problems.append(
                 f"{path or '/'}: fehlt {sorted(set(props) - set(node))}, "
@@ -310,3 +311,15 @@ def test_field_check_finds_extra_field_in_later_list_item() -> None:
     template["leitfaeden"].append(second)
     assert _field_mismatches(TEMPLATE, SCHEMA) == []
     assert any("leitfaeden[1]" in p for p in _field_mismatches(template, SCHEMA))
+
+
+def test_field_check_accepts_any_object_variant() -> None:
+    """Bei mehreren Objekt-Varianten in ``anyOf`` zählt die passende (Hinweis Graphify, PR #400)."""
+    schema = {
+        "anyOf": [
+            {"type": "object", "properties": {"a": {"type": "string"}}},
+            {"type": "object", "properties": {"b": {"type": "string"}}},
+        ]
+    }
+    assert _field_mismatches({"b": "x"}, schema) == []
+    assert _field_mismatches({"c": "x"}, schema) != []
