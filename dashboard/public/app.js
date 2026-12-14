@@ -295,7 +295,10 @@ function renderInReview(d) {
   // kommt vom Worker; nur eine Seiten-ID von Airtable wird zum Link, sonst bleibt er aus.
   const review = d.airtable && d.airtable.pages ? d.airtable.pages.review : '';
   const link = $('inreview-link');
-  if (typeof review === 'string' && /^pag[A-Za-z0-9]{14}$/.test(review)) {
+  // Fehlt das Element in einer älteren Seite, bleibt nur der Link aus; die Tabelle darunter wird trotzdem gefüllt.
+  if (!link) {
+    // kein Link
+  } else if (typeof review === 'string' && /^pag[A-Za-z0-9]{14}$/.test(review)) {
     link.setAttribute('href', `${d.airtable.base}/${review}`);
     link.hidden = false;
   } else {
