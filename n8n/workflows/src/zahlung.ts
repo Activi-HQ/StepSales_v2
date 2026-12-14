@@ -11,7 +11,7 @@ const T_ZAHLUNGEN = { __rl: true, mode: 'id', value: 'tbltUaSlEoArrQpgW', cached
 const T_FU = { __rl: true, mode: 'id', value: 'tblTnWina3R6xUidx', cachedResultName: 'Follow-ups' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
-const STRIPE = { stripeApi: newCredential('StepSales Stripe') };
+const STRIPE = { stripeApi: newCredential('StepSales Stripe Test') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 const LOG_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Kurztext'], schema: [{ id: 'Kurztext', displayName: 'Kurztext', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
 const FU_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['FU-ID'], schema: [{ id: 'FU-ID', displayName: 'FU-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
@@ -127,6 +127,20 @@ const city = one(lead['Rechnung Ort'], 120);
 if (street.length < 3 || !/^\\d{5}$/.test(plz) || city.length < 2) return fail('billing_address_missing', 'Rechnungsanschrift fehlt oder ist unvollständig (Straße, PLZ, Ort)');
 const recipient = one(lead['Rechnungsempfänger'], 200) || one(lead['Firma'], 200);
 const days = Math.max(1, Math.min(60, Number(cfg.zahlungsziel_tage || 14)));
+// Rechnungspositionen (#136 Schritt 5): Angebot aus Kanälen → eine Position je Kanal, Rabatt als eigene Minus-Position; sonst eine Position wie bisher.
+let pos = [];
+try { pos = JSON.parse(offer['Positionen'] || '[]'); } catch (e) { pos = []; }
+if (!Array.isArray(pos)) pos = [];
+const lines = [];
+if (pos.length) {
+  pos.forEach((p) => lines.push({ amount: Math.round(Number(p.preis_netto) * 100), description: one(p.name, 200) + (p.laufzeit_tage && !/Tage/i.test(String(p.name)) ? ', ' + Number(p.laufzeit_tage) + ' Tage' : '') + ' (' + offer['Angebot-ID'] + ')' }));
+  if (lines.some((l) => !(l.amount > 0))) return fail('price_missing', 'Position ohne Preis');
+  const diff = net - lines.reduce((s, l) => s + l.amount, 0);
+  if (diff > 0) return fail('price_mismatch', 'Endpreis über der Summe der Positionen');
+  if (diff < 0) lines.push({ amount: diff, description: 'Rabatt ' + String(Math.round(Number(offer['Rabatt'] || 0) * 1000) / 10).replace('.', ',') + ' %' + (offer['Rabattgrund'] ? ': ' + one(offer['Rabattgrund'], 120) : '') });
+} else {
+  lines.push({ amount: net, description: String(cfg.rechnung_position || 'Multiposting-Paket laut Angebot') + ' (' + offer['Angebot-ID'] + ')' });
+}
 const ref = 'SS-' + offer.id + '-' + offer['Angebot-ID'].replace(/[^A-Za-z0-9]/g, '').slice(0, 150);
 const leistung = DateTime.now().setZone(cfg.timezone || 'Europe/Berlin').toFormat('dd.MM.yyyy');
 const brand = cfg.rechnung_fusszeile || 'StepSales, eine Marke der Step2Job GmbH';
@@ -142,11 +156,12 @@ return [{ json: {
   lead_id: lead.id,
   customer_form: enc([['email', email], ['name', recipient], ['address[line1]', street], ['address[postal_code]', plz], ['address[city]', city], ['address[country]', 'DE'], ['preferred_locales[]', 'de']].concat(meta)),
   invoice_form: enc([['collection_method', 'send_invoice'], ['days_until_due', days], ['currency', 'eur'], ['auto_advance', 'false'], ['pending_invoice_items_behavior', 'exclude'], ['default_tax_rates[]', taxRate], ['footer', brand], ['description', 'StepSales, eine Marke der Step2Job GmbH · Angebot ' + offer['Angebot-ID']], ['custom_fields[0][name]', 'Leistungsdatum'], ['custom_fields[0][value]', leistung], ['rendering[pdf][page_size]', 'a4']].concat(meta)),
-  item_form: enc([['amount', net], ['currency', 'eur'], ['description', String(cfg.rechnung_position || 'Multiposting-Paket laut Angebot') + ' (' + offer['Angebot-ID'] + ')']]),
+  // erste Position behält den Schlüssel „-item“ (Wiederholungen alter Läufe bleiben idempotent)
+  items: lines.map((l, i) => ({ key: ref + '-item' + (i ? '-' + i : ''), form: enc([['amount', l.amount], ['currency', 'eur'], ['description', l.description]]) })),
 } }];`
     }
   },
-  output: [{ json: { _action: 'create', ref: 'SS-callTEST0001createoffer2', idem: 'SS-callTEST0001createoffer2', test: true, email: 'kunde@example.com', offer_id: 'recOFFER000000001', lead_id: 'recTESTLEAD000001', customer_form: 'email=x', invoice_form: 'currency=eur', item_form: 'amount=149000' } }]
+  output: [{ json: { _action: 'create', ref: 'SS-callTEST0001createoffer2', idem: 'SS-callTEST0001createoffer2', test: true, email: 'kunde@example.com', offer_id: 'recOFFER000000001', lead_id: 'recTESTLEAD000001', customer_form: 'email=x', invoice_form: 'currency=eur', items: [{ key: 'SS-callTEST0001createoffer2-item', form: 'amount=149000' }] } }]
 });
 
 const invCanCreate = ifElse({
@@ -186,6 +201,17 @@ const invInvoice = node({
   output: [{ json: { id: 'in_TEST000000001', customer: 'cus_TEST000000001' } }]
 });
 
+const invItems = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Invoice: items',
+    parameters: { mode: 'runOnceForAllItems', jsCode: `const inv = $('Stripe: create invoice').first().json;
+return $('Invoice: prepare').first().json.items.map((it) => ({ json: { key: it.key, body: 'customer=' + encodeURIComponent(inv.customer) + '&invoice=' + encodeURIComponent(inv.id) + '&' + it.form } }));` }
+  },
+  output: [{ json: { key: 'SS-callTEST0001createoffer2-item', body: 'customer=cus_TEST000000001&invoice=in_TEST000000001&amount=149000' } }]
+});
+
 const invItem = node({
   type: 'n8n-nodes-base.httpRequest',
   version: 4.2,
@@ -193,8 +219,8 @@ const invItem = node({
     name: 'Stripe: add item',
     parameters: {
       method: 'POST', url: 'https://api.stripe.com/v1/invoiceitems', authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
-      sendHeaders: true, headerParameters: { parameters: [{ name: 'Idempotency-Key', value: expr("{{ $('Invoice: prepare').first().json.idem }}-item") }] },
-      sendBody: true, contentType: 'raw', rawContentType: 'application/x-www-form-urlencoded', body: expr("customer={{ $json.customer }}&invoice={{ $json.id }}&{{ $('Invoice: prepare').first().json.item_form }}"),
+      sendHeaders: true, headerParameters: { parameters: [{ name: 'Idempotency-Key', value: expr('{{ $json.key }}') }] },
+      sendBody: true, contentType: 'raw', rawContentType: 'application/x-www-form-urlencoded', body: expr('{{ $json.body }}'),
       options: {}
     },
     credentials: STRIPE
@@ -206,7 +232,7 @@ const invFinalize = node({
   type: 'n8n-nodes-base.httpRequest',
   version: 4.2,
   config: {
-    name: 'Stripe: finalize invoice',
+    name: 'Stripe: finalize invoice', executeOnce: true,
     parameters: {
       method: 'POST', url: expr("https://api.stripe.com/v1/invoices/{{ $('Stripe: create invoice').first().json.id }}/finalize"), authentication: 'predefinedCredentialType', nodeCredentialType: 'stripeApi',
       sendHeaders: true, headerParameters: { parameters: [{ name: 'Idempotency-Key', value: expr("{{ $('Invoice: prepare').first().json.idem }}-fin") }] },
@@ -701,9 +727,9 @@ const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create i
 export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
   .add(createInvoice)
   .to(invLoadConfig.to(invFindOffer.to(invFindPayment.to(invFindFollowup.to(invFindLead.to(invPrepare.to(invCanCreate
-    .onTrue(invCustomer.to(invInvoice.to(invItem.to(invFinalize.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
+    .onTrue(invCustomer.to(invInvoice.to(invItems.to(invItem.to(invFinalize.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
       .onTrue(invLeadPayload.to(invUpdateLead.to(invSend)))
-      .onFalse(invSend)))))))))))
+      .onFalse(invSend))))))))))))
     .onFalse(invBlocked
       .onTrue(invBlockLogPayload.to(invBlockLog.to(invReply)))
       .onFalse(invReply)))))))))

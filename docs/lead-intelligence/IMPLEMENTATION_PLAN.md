@@ -1,6 +1,6 @@
 # Implementation Plan – Lead Intelligence & Adaptive Sales
 
-Date 2026-11-30. Each phase starts only after owner "bestätige" (AGENTS.md §4). Effort: S ≤ 0.5 d, M 1–2 d, L 3–5 d.
+Date 2026-11-30. Each phase starts only after owner "bestätige" (AGENTS.md §4; since 2026-12-10 a "bestätige" from Adel counts the same). Effort: S ≤ 0.5 d, M 1–2 d, L 3–5 d.
 
 ## Owner decisions (blocking)
 

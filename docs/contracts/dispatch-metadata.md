@@ -68,7 +68,61 @@ Der n8n-Dispatcher startet einen Anruf mit `CreateAgentDispatch` (LiveKit API):
 | lead_context.signals | nur bekannte Signal-IDs (Datenvertrag §3); `possible_reach_gap` ist eine Vermutung und wird im Prompt so markiert |
 | lead_context.facts | max. 5, je `text` (Pflicht), `source`, `seen`; nur belegte Fakten aus Anzeigen |
 
-Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abgebrochen**: der Agent nutzt die Standardstrategie und loggt eine Warnung. Alle Werte landen bereinigt im markierten Datenblock des Prompts, nie als Anweisung. Der Agent setzt `strategy_id` in den Prompt um (`agent/src/stepsales_agent/strategies.py`); die Auswahl trifft n8n mit `routeStrategy` aus `n8n/workflows/src/lib/lead-core.js`. Der Dispatcher sendet die Felder noch nicht – das braucht eine Workflow-Änderung mit Freigabe.
+Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abgebrochen**: der Agent nutzt die Standardstrategie und loggt eine Warnung. Alle Werte landen bereinigt im markierten Datenblock des Prompts, nie als Anweisung. Seit #210 bestimmt `strategy_id` den Prompt nicht mehr; an ihre Stelle tritt `campaign`. Früher setzte der Agent `strategy_id` in den Prompt um (`agent/src/stepsales_agent/strategies.py`); die Auswahl trifft n8n mit `routeStrategy` aus `n8n/workflows/src/lib/lead-core.js`. Der Dispatcher sendet die Felder noch nicht – das braucht eine Workflow-Änderung mit Freigabe.
+
+### Pflicht bei ausgehenden Anrufen: Kampagne (ADR-0028, #210)
+
+```json
+"campaign": {
+  "id": "KAMPAGNE_1",
+  "name": "Multiposting",
+  "produkt": "Zusätzliche Reichweite für Stellenanzeigen auf weiteren Jobportalen.",
+  "ziel": "…",
+  "aktionshinweis": "…",
+  "leitfaden": {
+    "name": "Multiposting – Indeed",
+    "einsatz": "indeed",
+    "version": "2026-12-09.1",
+    "ziel": "…",
+    "einstieg": "…",
+    "positionierung": "…",
+    "fragen": "Frage eins?\nFrage zwei?",
+    "einwaende": "Indeed reicht uns => Antwort …",
+    "verboten": "…",
+    "rabatt_modus": "nie_als_einstieg"
+  }
+}
+```
+
+| Feld | Pflicht | Regel (Quelle in Airtable) |
+| --- | --- | --- |
+| campaign.id | ja | `Kampagnen.Kampagnen-ID`: `[A-Z0-9_]`, 3 bis 40 Zeichen |
+| campaign.name | ja | `Kampagnen.Kampagne`, höchstens 120 Zeichen |
+| campaign.produkt | ja | `Kampagnen.Produkt`, höchstens 600 Zeichen. Der Basis-Prompt nennt kein Produkt mehr |
+| campaign.ziel | nein | `Kampagnen.Ziel`, höchstens 600 Zeichen |
+| campaign.aktionshinweis | nein | `Aktionen.Info für die Agentin` der gültigen Aktion (#213), höchstens 600 Zeichen. Keine Preise; die rechnet n8n |
+| leitfaden.name | ja | `Leitfäden.Leitfaden`, höchstens 120 Zeichen |
+| leitfaden.einsatz | nein | `Leitfäden.Einsatz`; fehlt → `standard`; anderer Wert → Abbruch |
+| leitfaden.version | ja | `Leitfäden.Version`, `[A-Za-z0-9._-]`, höchstens 40 Zeichen |
+| leitfaden.ziel, .einstieg, .positionierung | ja | gleichnamige Felder, je höchstens 600 Zeichen |
+| leitfaden.fragen, .verboten | nein | ein Eintrag je Zeile (oder JSON-Liste), höchstens 8 Einträge zu je 300 Zeichen |
+| leitfaden.einwaende | nein | eine Zeile je Einwand im Format `Einwand => Antwort`, sonst Abbruch |
+| leitfaden.rabatt_modus | nein | nur `nie_als_einstieg`. `aktion_darf_genannt_werden` gilt als ungültig, bis der Owner ihn freigibt (#229) |
+
+- **Fail-closed:** Fehlt `campaign` oder ist ein Feld ungültig oder zu lang, beendet der Agent den Job ohne zu wählen. Zu lange Texte werden nicht still gekürzt.
+- Die Texte sind Anweisungen des Owners (ADR-0028), werden im Prompt aber wie Lead-Werte auf eine Zeile ohne Strukturzeichen gebracht. Die vier Verbote für alle Kampagnen (`COMMON_PROHIBITED`) und alle Regeln des Basis-Prompts gelten immer und gehen vor.
+- `Anrufe.Strategie` = `<campaign.id>/<leitfaden.einsatz>`, `Anrufe.Prompt-Version` = `leitfaden.version` (`campaign.call_labels`). Der Dispatcher legt den Datensatz in **Anrufe** vor dem Dispatch an und schreibt die beiden Werte dort (#212); der Agent loggt sie beim Start.
+- **Inbound:** kein `campaign` in den Metadaten. Die Kampagne kommt nach der Zuordnung als `kampagne` über `lookup_caller` bzw. `link_inbound_call` ([Inbound-Vertrag](inbound-webhook.md), #214). Vor der Zuordnung und ohne laufende Kampagne steht weiter der Produktsatz von Kampagne 1 im Inbound-Prompt.
+- **Übergang:** Der Quelltext des Dispatchers sendet `campaign` seit #212 (siehe unten). Solange er nicht nach n8n übernommen ist, wählt ein Agent mit dem Stand aus #210 keinen echten Lead. Der Web-Test nutzt den Entwurf von Kampagne 1 aus `strategies.campaign_from_strategy`.
+- `strategy_id` (unten) wird weiter gelesen und geloggt, bestimmt den Prompt aber nicht mehr.
+
+### Optional: Hormon-Modul (#360, ADR-0033)
+
+| Feld | Regel |
+| --- | --- |
+| hormones_enabled | Boolean aus `Config.hormones_enabled`. Nur `true` schaltet das Hormon-Modul für diesen Anruf ein. Fehlt das Feld oder ist es kein Boolean, bleibt das Modul aus; ein ungültiger Wert erscheint als Warnung im Log, der Anruf läuft normal weiter. |
+
+Was das Modul tut: [`docs/technik/08-hormone.md`](../technik/08-hormone.md). Der Quelltext des Dispatchers sendet das Feld seit PR 2 zu #360 immer als Boolean („Gate“ → „Build dispatch“); in n8n ist das noch nicht übernommen.
 
 **Fail-closed:** Fehlt ein Pflichtfeld oder ist es ungültig, beendet der Agent den Job ohne zu wählen.
 Solange `STEPSALES_TEST_CALLS_ONLY` nicht `false` ist, werden nur Aufträge mit `test: true` angerufen.
@@ -85,4 +139,5 @@ Workflow „StepSales – Dispatcher“ (`24V2NkLhWgBrSgWW`), Quelltext `n8n/wor
 - Verpasste Zweittermine (45 Min. nach Beginn noch `scheduled`): der Ergebnisabgleich setzt sie auf `done`, wenn ein Zweittermin-Gespräch stattfand, sonst auf `rescheduled` und sperrt den Lead.
 - `test` = `Leads.Testdaten`.
 - `lead.anzeigen_text`, `lead.anzeigen_url` (#152): Node „Find postings“ liest `Anzeigentext` und `URL` der Anzeigen, die in `Leads.Anzeige` der bestätigten Leads stehen (ein Aufruf je Lauf, nur wenn gewählt wird). Schlägt das Lesen fehl, endet der Lauf wie bei jedem anderen Fehler im Dispatcher (Fehler-Stopp). In n8n übernommen am 2026-12-07 (Version `5ac4956c-9ed2-4fa9-a28c-1aaf0065f1d2`, Workflow inaktiv, kein Lauf).
+- `campaign` (#212): Die Nodes „Find campaigns“, „Find guides“, „Find actions“ und „Find calls today“ lesen `Kampagnen`, `Leitfäden`, `Aktionen` und die Anrufe der letzten zwei Tage. „Select calls“ wählt nur Leads mit `Leads.Kampagne`, deren Kampagne heute läuft (Status `Aktiv`, `Test` nur für Testdaten-Leads; `Start` erreicht, `Ende` nicht vorbei, beides in `Config.timezone`; `Rechtsgrundlage` gesetzt) und die einen gültigen Leitfaden haben (Status `Aktiv`, `Test` nur für Testdaten; Einsatz aus `Leads.Strategie`, sonst `standard`; bei mehreren die höchste Version). Die Grenzen sind dieselben wie im Agent; was er ablehnen würde, wird nicht gewählt. `aktionshinweis`: aktive Aktion der Kampagne im Zeitraum, Ebene `portal` (passend zu `Leads.Quelle Portal`) vor `kampagne`, dann `Priorität`. Je Kampagne gelten `Anteil Leitungen %` (Anteil an `max_parallel`, abgerundet, bei einem Anteil über 0 mindestens 1 Leitung) und `Tageslimit Anrufe`. „Create call record“ schreibt `Anrufe.Kampagne`, `Anrufe.Strategie` und `Anrufe.Prompt-Version`.
 - Dispatch: `POST <livekit_http_url>/twirp/livekit.AgentDispatchService/CreateDispatch` mit `agent_name` = `Leads.Agent`, Token HS256, 5 Min. gültig, Grant `roomCreate` + `roomAdmin` für genau diesen Raum.

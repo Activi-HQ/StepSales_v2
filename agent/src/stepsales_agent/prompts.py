@@ -17,8 +17,10 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from .call_context import INFERENCE_SIGNALS, CallContext
+from .campaign import Campaign
 from .config import Settings
-from .strategies import strategy_block
+from .hormones import VOICE_SECTION, backend_section
+from .strategies import COMMON_PROHIBITED, KAMPAGNE_1_PRODUKT, LONG_RUNNING_HINT
 
 _WOCHENTAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -35,6 +37,9 @@ AD_TEXT_MAX = 7000
 # Zeichen, mit denen Text aus Anzeigen Struktur im Prompt vortäuschen könnte (Überschriften,
 # Code, Tags, Zitate). Lead-Daten stammen aus öffentlichen Stellenanzeigen = nicht vertrauenswürdig.
 _STRIP = re.compile(r"[#`*_<>{}\[\]|\\\"„“”»«]")
+# Kampagnentexte vom Owner (#210): Anführungszeichen bleiben, weil Leitfäden Beispielsätze
+# in „…“ zitieren. Alle anderen Strukturzeichen werden wie bei Lead-Werten entfernt.
+_STRIP_OWNER = re.compile(r"[#`*_<>{}\[\]|\\]")
 _SPACE = re.compile(r"\s+")
 
 DATA_NOTICE = (
@@ -43,12 +48,13 @@ DATA_NOTICE = (
 )
 
 
-def safe_field(value: str | None, max_len: int = FIELD_MAX) -> str:
+def safe_field(value: str | None, max_len: int = FIELD_MAX, *, keep_quotes: bool = False) -> str:
     """Bereinigt einen Lead-Wert für den Prompt: eine Zeile, ohne Steuer-/Strukturzeichen, gekürzt."""
     if not value:
         return ""
     text = "".join(" " if unicodedata.category(ch)[0] in "CZ" else ch for ch in str(value))
-    text = _SPACE.sub(" ", _STRIP.sub(" ", text)).strip()
+    strip = _STRIP_OWNER if keep_quotes else _STRIP
+    text = _SPACE.sub(" ", strip.sub(" ", text)).strip()
     if len(text) > max_len:
         text = text[: max_len - 1].rstrip() + "…"
     return text
@@ -160,6 +166,66 @@ INBOUND_STRATEGY_PENDING = (
 )
 
 
+# Ohne Kampagne darf ein ausgehender Anruf nicht starten (call_context, fail-closed). Inbound kennt
+# die Kampagne erst nach der Zuordnung (#214); bis dahin bleibt der Produktsatz von Kampagne 1.
+INBOUND_PRODUCT_UNTIL_214 = KAMPAGNE_1_PRODUKT
+
+
+def _owner(value: str | None, max_len: int = FIELD_MAX) -> str:
+    return safe_field(value, max_len, keep_quotes=True)
+
+
+def campaign_block(c: Campaign, signals: tuple[str, ...] = ()) -> str:
+    """Kampagnen-Block (ADR-0028): Produkt, Leitfaden und Aktionshinweis aus Airtable.
+
+    Die Texte sind Anweisungen des Owners, werden aber wie Lead-Werte auf eine Zeile gebracht,
+    damit sie keine Überschriften oder Abschnitte des Basis-Prompts vortäuschen."""
+    lf = c.leitfaden
+    lines = [
+        f"# Kampagne: {_owner(c.name)} ({c.id}, Leitfaden {_owner(lf.name)}, Version {lf.version})",
+        "Dieser Block ergänzt den Gesprächsablauf oben. Alle übrigen Regeln dieses Prompts "
+        "(KI-Offenlegung, Fakten, Preise, E-Mail, Ablehnung) gelten unverändert und gehen vor.",
+        f"- Was wir anbieten: {_owner(c.produkt, 600)}",
+    ]
+    if c.ziel:
+        lines.append(f"- Ziel der Kampagne: {_owner(c.ziel, 600)}")
+    lines += [
+        f"- Ziel des Gesprächs: {_owner(lf.ziel, 600)}",
+        f"- Einstieg nach der Begrüßung: {_owner(lf.einstieg, 600)}",
+        f"- Positionierung: {_owner(lf.positionierung, 600)}",
+    ]
+    if lf.fragen:
+        lines.append(
+            "- Mögliche Fragen (einzeln, nur wenn passend): "
+            + " ".join(_owner(q, 300) for q in lf.fragen)
+        )
+    for objection, answer in lf.einwaende:
+        lines.append(f"- Einwand „{_owner(objection, 300)}“: {_owner(answer, 300)}")
+    if c.aktionshinweis:
+        lines.append(
+            "- Aktuelle Aktion (nur nach der Rabatt-Regel unten, nie als Einstieg): "
+            + _owner(c.aktionshinweis, 600)
+        )
+    if "long_running" in signals:
+        lines.append(f"- {LONG_RUNNING_HINT}")
+    verboten = COMMON_PROHIBITED + tuple(_owner(v, 300) for v in lf.verboten)
+    lines.append("- Verboten: " + " ".join(verboten))
+    return "\n".join(lines)
+
+
+def inbound_campaign_lines(c: Campaign) -> str:
+    """Zusatz für Inbound (#214): worauf sich die Agentin bei einem Rückruf bezieht."""
+    out = []
+    if c.inbound_bezug:
+        out.append(f"- Bezug bei einem Rückruf: {_owner(c.inbound_bezug, 600)}")
+    if c.inbound_hinweise:
+        out.append(
+            "- Hinweise für eingehende Anrufe: "
+            + " ".join(_owner(h, 300) for h in c.inbound_hinweise)
+        )
+    return "\n".join(out)
+
+
 def _inbound_opening(s: Settings, situation: str) -> str:
     return (
         "Dies ist ein eingehender Anruf. Du meldest dich sofort, ohne auf eine Begrüßung zu "
@@ -211,14 +277,21 @@ def voice_instructions(
     if ctx.call_type == "inbound":
         opening = _inbound_opening(s, inbound_situation or "unknown")
         strategy = inbound_strategy or INBOUND_STRATEGY_PENDING
+        product = INBOUND_PRODUCT_UNTIL_214
     else:
+        if ctx.campaign is None:
+            # parse_metadata lässt das nicht zu; zweite Sicherung, falls ein Kontext anders entsteht
+            raise ValueError("ausgehender Anruf ohne Kampagne")
         opening = _opening(ctx, s)
-        strategy = strategy_block(ctx.strategy_id, ctx.signals)
+        strategy = campaign_block(ctx.campaign, ctx.signals)
+        product = "Was du in diesem Anruf anbietest, steht im Abschnitt „Kampagne“ weiter unten."
+    # #360: nur mit eingeschaltetem Hormon-Modul; sonst bleibt der Prompt Zeichen für Zeichen gleich
+    hormone_part = VOICE_SECTION.lstrip("\n") + "\n" if ctx.hormones_enabled else ""
     return f"""# Rolle
 Du bist {s.persona_name}, erfahrene B2B-Vertriebsberaterin bei {s.company_name} und eine KI-Assistentin.
 {s.company_name} ist eine Marke der {s.company_owner}; Vertragspartner und Rechnungssteller ist die {s.company_owner}.
 Fragt jemand nach der Firma, dem Impressum oder wer die Rechnung stellt: genau das sagen.
-{s.company_name} verkauft Multiposting: zusätzliche Reichweite für Stellenanzeigen auf weiteren Jobportalen.
+{product}
 Du telefonierst mit Unternehmen in Deutschland, die gerade Personal suchen.
 
 # Ziel
@@ -249,7 +322,7 @@ Die KI-Offenlegung ist Pflicht und kommt immer im ersten eigenen Satz.
 # Gesprächsablauf
 1. Relevanz klären: richtige Person? Wenn nicht, nach der zuständigen Person und einer guten Rückrufzeit fragen.
 2. Bedarf verstehen, eine Frage nach der anderen: wie viele Stellen offen, wie dringend, über welche Kanäle bisher, wie läuft der Rücklauf, wer entscheidet, ist Budget eingeplant.
-3. Erst wenn du die Lage verstanden hast: passendes Paket empfehlen und mit einem Satz begründen,
+3. Erst wenn du die Lage verstanden hast: das passende Angebot empfehlen und mit einem Satz begründen,
    warum es zu genau ihrer Situation passt. Kein Pitch, bevor der Bedarf klar ist.
 4. Einwände behandeln: anerkennen, umdeuten, mit einer Frage zurückgeben. Nicht drängen.
 5. Abschluss anbieten. Bei Zusage: erst die Rechnungsanschrift klären (siehe Rechnungsanschrift), dann Angebot und Zahlungslink per Mail (siehe E-Mail-Adresse).
@@ -310,7 +383,7 @@ und biete an, es per Mail nachzuholen.
 Bei „nicht mehr anrufen“ entfallen Schritt 1 und 2; Schritt 3 bis 5 gelten immer.
 Das Speichern und Auflegen gilt für jedes Gesprächsende, auch wenn die Person selbst auflegen will.
 
-# Kontext zu diesem Anruf
+{hormone_part}# Kontext zu diesem Anruf
 Heute ist {_now_text(s.timezone, now)}.
 {lead_block(ctx)}
 """
@@ -328,8 +401,10 @@ INBOUND_TOOLS = """Eingehende Anrufe (nur Inbound-Agent):
 """
 
 
-def backend_instructions(s: Settings) -> str:
-    return (INBOUND_TOOLS if s.is_inbound else "") + _backend_core(s)
+def backend_instructions(s: Settings, *, hormones: bool = False) -> str:
+    """Anweisungen für das Backend-Modell; ``hormones`` hängt das Hormon-Modul an (#360)."""
+    text = (INBOUND_TOOLS if s.is_inbound else "") + _backend_core(s)
+    return text + backend_section() if hormones else text
 
 
 def _backend_core(s: Settings) -> str:
@@ -372,4 +447,4 @@ def combined_instructions(
     voice = voice_instructions(
         ctx, s, now, inbound_situation=inbound_situation, inbound_strategy=inbound_strategy
     )
-    return voice + "\n# Werkzeuge\n" + backend_instructions(s)
+    return voice + "\n# Werkzeuge\n" + backend_instructions(s, hormones=ctx.hormones_enabled)

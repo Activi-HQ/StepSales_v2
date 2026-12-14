@@ -106,10 +106,57 @@ def test_invoice_request_has_deadline_tax_brand_and_net_amount(src: str) -> None
     assert inv["custom_fields[0][name]"] == ["Leistungsdatum"]
     assert inv["custom_fields[0][value]"] == ["26.11.2026"]  # § 14 Abs. 4 Nr. 6 UStG
     assert inv["rendering[pdf][page_size]"] == ["a4"]  # sonst Letter (#134)
-    item = parse_qs(out["item_form"])
+    assert len(out["items"]) == 1
+    item = parse_qs(out["items"][0]["form"])
     assert item["amount"] == ["149000"]
+    assert out["items"][0]["key"].endswith(
+        "-item"
+    )  # Schlüssel wie vor #136, Wiederholungen bleiben idempotent
     assert parse_qs(out["customer_form"])["email"] == ["kunde@example.com"]
     assert out["test"] is True
+
+
+POS = [
+    {"kanal_id": "recK1", "name": "StepStone", "laufzeit_tage": 30, "preis_netto": 980},
+    {"kanal_id": "recK4", "name": "Kleinanzeigen Basis", "laufzeit_tage": 30, "preis_netto": 70},
+]
+
+
+def test_invoice_has_one_line_per_channel_and_discount_line(src: str) -> None:
+    """#136 Schritt 5: Position je Kanal, Rabatt als Minus-Position, Summe = Endpreis."""
+    offer = dict(
+        OFFER,
+        Positionen=json.dumps(POS),
+        Rabatt=0.05,
+        Rabattgrund="Sofortentscheid",
+        Endpreis=997.5,
+    )
+    out = _prepare(src, Invoice_find_offer=[offer])
+    assert out["_action"] == "create"
+    forms = [parse_qs(i["form"]) for i in out["items"]]
+    assert [f["amount"][0] for f in forms] == ["98000", "7000", "-5250"]
+    assert forms[0]["description"][0].startswith("StepStone, 30 Tage (")
+    assert forms[2]["description"][0] == "Rabatt 5 %: Sofortentscheid"
+    assert sum(int(f["amount"][0]) for f in forms) == 99750
+    assert len({i["key"] for i in out["items"]}) == 3
+    assert out["items"][0]["key"].endswith("-item")
+
+    no_discount = _prepare(
+        src, Invoice_find_offer=[dict(OFFER, Positionen=json.dumps(POS), Endpreis=1050)]
+    )
+    assert len(no_discount["items"]) == 2
+
+    named = [dict(POS[0], name="Portal 60 Tage", laufzeit_tage=60)]
+    one = _prepare(
+        src, Invoice_find_offer=[dict(OFFER, Positionen=json.dumps(named), Endpreis=980)]
+    )
+    desc = parse_qs(one["items"][0]["form"])["description"][0]
+    assert desc.startswith("Portal 60 Tage (")  # Laufzeit nicht doppelt
+
+    too_high = _prepare(
+        src, Invoice_find_offer=[dict(OFFER, Positionen=json.dumps(POS), Endpreis=2000)]
+    )
+    assert too_high["response"]["error"]["code"] == "price_mismatch"
 
 
 def test_invoice_blocks_dnc_lead_before_any_stripe_call(src: str) -> None:

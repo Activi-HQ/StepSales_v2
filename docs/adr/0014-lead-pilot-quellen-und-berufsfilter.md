@@ -1,6 +1,6 @@
 # ADR-0014: Lead-Pilot – Quellen und Berufsfilter
 
-- **Status:** Vorgeschlagen (Owner-Entscheidungen F1–F3, Firmengröße und Ausschlüsse vom 2026-11-26 eingearbeitet; Suchbegriffe freigegeben 2026-11-27)
+- **Status:** Vorgeschlagen (Owner-Entscheidungen F1–F3, Firmengröße und Ausschlüsse vom 2026-11-26 eingearbeitet; Suchbegriffe freigegeben 2026-11-27; erste Welle der Erweiterung freigegeben 2026-12-09, #204)
 - **Datum:** 2026-11-26
 - **Issue:** #36
 
@@ -63,6 +63,23 @@ Umsetzung: Textsignale und Zählung pro Firma auf den Apify-Daten (kostenlos). E
 
 **Ergänzung Berufe (Owner, 2026-11-27):** Zusätzlich die KOFA-Engpassberufe Rang 1, 5, 6, 9, 10 (Jahresrückblick 2025): Bauelektrik, Kfz-Technik, Elektrische Betriebstechnik, Führung im Verkauf, Bauplanung. Grund: größte Fachkräftelücke, viele Anzeigen, lange Vakanz, überwiegend KMU. Kaufmännische Büroberufe sind laut KOFA kaum Engpass. Rang 2–4 (Alten-, Krankenpflege, Kita) waren schon enthalten. Dazu Anlagenmechaniker SHK (295 Tage Vakanz).
 
+**Erweiterung Berufe, erste Welle (Owner, 2026-12-09, Issue #204):** Ausgewertet wurden alle 45 Sektoren der Datei, nicht nur die kaufmännischen. Datenstand unverändert 2026-11-13 (letztes Update im Indeed-Repo: 2026-11-17, seitdem keins). „neu“ ist hier der Mittelwert der letzten 28 Tage; die Tabelle oben nennt einen anderen Wert für „neu“, weil dort kein Mittel gerechnet wurde. Vorjahr = 364 Tage früher.
+
+| Sektor (Indeed) | gesamt | gesamt ggü. Vorjahr | neu (28 Tage) | neu ggü. Vorjahr | Suchbegriffe |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Construction | 161,3 | +4,7 % | 118,4 | +12,9 % | Maurer, Zimmerer, Dachdecker, Straßenbauer, Tiefbaufacharbeiter, Baugeräteführer, Polier |
+| Dental | 270,5 | +44,3 % | 198,3 | +7,5 % | Zahnmedizinische Fachangestellte, Zahnmedizinische Prophylaxeassistentin, Zahntechniker |
+| Installation & Maintenance | 133,7 | +0,5 % | 109,6 | −3,4 % | Servicetechniker, Mechatroniker, Industriemechaniker, Mechatroniker für Kältetechnik |
+| Agriculture & Forestry | 151,0 | +15,5 % | 134,9 | +13,6 % | Landschaftsgärtner, Gärtner (als Test) |
+
+- **Auswahl:** nach dem Zufluss neuer Anzeigen und dem Trend, nicht mehr allein nach „total/neu“. Grund: Gesucht werden Anzeigen der letzten 7 Tage. Bei Insurance entsteht der hohe Wert „total/neu“ (1,67), weil kaum neue Anzeigen dazukommen (neu 54,3, −21,0 % zum Vorjahr).
+- **Annahmen:** Die deutschen Suchbegriffe je Sektor sind unsere Zuordnung. Dass die Arbeitgeber dieser Sektoren überwiegend kleine und mittlere Betriebe sind, ist eine Einschätzung. Menge der Anzeigen und Lead-Quote mit Telefon sind für diese Begriffe nicht gemessen.
+- **Firmengröße (Owner, 2026-12-09):** 10–249 bleibt, auch für Zahnarzt- und Therapiepraxen. Ist die Größe unbekannt, bleibt der Lead wie bisher.
+- **Bestehende Begriffe:** bleiben alle. Buchhaltung, Büro, Pflege und Kita werden nicht weiter ausgebaut (Rückgang zum Vorjahr zwischen −11,3 % und −16,9 %).
+- **Zweite Welle** (Therapie, Produktion, Technik und Planung, Logistik kaufmännisch): nicht freigegeben, erst nach der Stichprobe der ersten Welle.
+- **Nicht aufgenommen:** Hospitality & Tourism (−25,9 %), Customer Service, Retail, IT, Softwareentwicklung, Marketing, Medien. Für Deutschland fehlen in den Daten die Sektoren Driving und Food Preparation & Service.
+- **Folgen im Workflow:** Die Liste wächst von 22 auf 38 Begriffe. Die Begriffe dienen auch dem Signal `shortage_occupation` (15 Punkte im Score). Die Kostendeckel in `config/sources.json` sind nicht geändert: stellenanzeigen.de liest im Normalbetrieb höchstens 100 Anzeigen für alle Begriffe zusammen, StepStone teilt 1 $ auf alle Begriffe auf. Im Testmodus laufen nur die ersten 3 Begriffe, also keiner der neuen.
+
 **Lead-Definition (Owner, 2026-11-27):** Pflicht sind Firma 10–249 Mitarbeitende ohne Ausschluss und eine Telefonnummer in der Anzeige. Der Name des Ansprechpartners ist wichtig, aber kein Ausschlussgrund.
 
 **Messung (26./27.11.2026, 680 Anzeigen, 6 Suchbegriffe, letzte 7 Tage; 95-%-Intervall):**
@@ -79,7 +96,7 @@ Grenzen: Nur StepStone liefert die Firmengröße; bei den anderen wurden große 
 
 **Volumen-Check:** Der Index sagt nichts über die Menge. Der erste Pilotlauf zählt je Suchbegriff die Treffer auf kimeta und meinestadt (kleine Obergrenze). Begriffe mit zu wenig Treffern fliegen raus. So entsteht die eigene Statistik aus den Pilotportalen.
 
-**Aktualisierung:** monatlich neu berechnen (CSV abrufen, Tabelle oben ersetzen). Später kann das ein n8n-Schritt übernehmen.
+**Aktualisierung:** monatlich neu berechnen (CSV abrufen, Tabelle oben ersetzen). Später kann das ein n8n-Schritt übernehmen. Seit 2026-12-09 berichtet das die geplante Aufgabe „StepSales Berufsgruppen-Empfehlung“ in Claude (am 15. jedes Monats, nur lesend); der Ausbau zu Vorschlag, Freigabe und automatischer Anpassung ist Issue #205.
 
 ## Konsequenzen
 

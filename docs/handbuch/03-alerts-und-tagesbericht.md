@@ -1,0 +1,125 @@
+# 03 Alerts, Tagesbericht und Not-Stopp
+
+- **Stand:** 2026-12-10, `main` `e632554`.
+- **Belege:** [`alert.ts`](../../n8n/workflows/src/alert.ts), [`tagesbericht.ts`](../../n8n/workflows/src/tagesbericht.ts), [`fehler-stopp.ts`](../../n8n/workflows/src/fehler-stopp.ts), [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Übersicht und „Berichte und Hinweise je Kampagne“), [`kill-switch.md`](../runbooks/kill-switch.md), [`incident.md`](../runbooks/incident.md), [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md) Abschnitt 4.
+
+## Wo die Nachrichten ankommen
+
+| Weg | Stand |
+| --- | --- |
+| Telegram-Gruppe „StepSales Telegram“ (Bot @Verena_StepSales_bot) | kommt an |
+| E-Mail an `Config.alarm_email` | **kommt heute nicht an:** In n8n fehlt die Gmail-Anmeldung, der Mail-Zweig scheitert |
+| Voice Control | Fehler-Log auf der Übersicht und (nach dem nächsten Deploy) Seite „Fehler und Alerts“ |
+
+Quelle: [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Zeilen „Alert“ und „Tagesbericht“ der Übersicht.
+
+## Alert
+
+Der n8n-Workflow „StepSales – Alert“ läuft **alle 10 Minuten, rund um die Uhr** (aktiv seit 2026-12-03). Er schickt **eine** Nachricht je Lauf, nur wenn es Neues gibt.
+
+**Aufbau:**
+
+```
+StepSales: 2 Fehler (1 kritisch)
+
+🔴 Kill-Switch ausgelöst · 10.12. 21:02 – AUTO-STOP …
+🟠 [TEST] Anruf ohne Ergebnis · <Call-ID> – Agent hat kein Ergebnis gemeldet; Lead zur Prüfung gesperrt.
+
+Dashboard: https://vc.activi.io
+```
+
+- 🔴 = kritisch, 🟠 = Fehler. `[TEST]` = betrifft Testdaten.
+- Gemeldet werden offene Einträge im Fehler-Log mit Stufe `error` oder `critical`, die noch keinen Alert hatten. Warnungen (`warn`) und Infos kommen **nicht** als Alert; sie stehen im Tagesbericht und in Voice Control.
+- Zusätzlich erkennt der Alert selbst drei Fälle und schreibt sie ins Fehler-Log: Kill-Switch automatisch ausgelöst, Mail fehlgeschlagen, Anruf ohne Ergebnis.
+- Höchstens 20 Zeilen je Nachricht (`Config.alert_max_items`), der Rest: „… und N weitere im Fehler-Log.“
+- Jeder Eintrag wird **einmal** gemeldet. Er bleibt offen, bis jemand in Airtable `Erledigt` setzt.
+
+### Was bei welchem Alarm zu tun ist
+
+| Alarm (Anfang der Zeile) | Bedeutung | Was tun |
+| --- | --- | --- |
+| 🔴 **Kill-Switch ausgelöst** | Ein Fehler in Dispatcher, Ergebnisabgleich oder Agent-Tools hat das Wählen automatisch gestoppt (`dial_enabled` = `false`) | Nichts einschalten. Ursache steht in Airtable `Config` → Zeile `dial_enabled` → `Beschreibung` (`AUTO-STOP <Zeit>: <Workflow> / <Node>: <Fehler>`). Vorgehen: [`kill-switch.md`](../runbooks/kill-switch.md), „Ursache prüfen“ und „Wieder freigeben“ |
+| 🟠 **Anruf ohne Ergebnis** | Ein Gespräch endete, ohne dass ein Ergebnis gespeichert wurde. Der Lead ist zur Prüfung gesperrt | Lead in der Prüfliste ansehen ([04](04-leads-rueckrufe-dnc.md)). Häuft es sich: im Issue melden |
+| 🟠 **Mail fehlgeschlagen** | Eine Mail an einen Kunden ging nicht raus | Tabelle `Follow-ups`, Spalte `Fehler`. Solange Gmail in n8n fehlt, ist das zu erwarten |
+| 🟠 **Leitfaden fehlt** ⏳ | Eine laufende Kampagne hat keinen gültigen aktiven Leitfaden; ihre Leads werden nicht gewählt | Leitfaden prüfen ([01](01-kampagnen.md), Schritt 6) |
+| 🟠 **Kampagne ungültig** ⏳ | Pflichtangabe der Kampagne fehlt oder ist ungültig; die Meldung nennt welche | Angabe korrigieren ([01](01-kampagnen.md), Schritt 2) |
+| andere 🔴 / 🟠 | Fehler aus einem Workflow | Meldung lesen, in Voice Control nachsehen, im Zweifel [Not-Stopp](#not-stopp) und Issue |
+
+⏳ = kommt erst mit dem Tagesbericht je Kampagne (#223, nur Quelltext).
+
+### Eintrag erledigen
+
+1. Ursache behoben.
+2. Airtable → Tabelle `Fehler-Log` → Eintrag → Häkchen **`Erledigt`** setzen.
+
+Ohne `Erledigt` bleibt der Eintrag in Voice Control offen und zählt im Tagesbericht unter „offen insgesamt“. Tritt derselbe Fall wieder auf, solange der alte Eintrag offen ist, kommt bei Hinweisen je Kampagne **kein** neuer Eintrag.
+
+## Tagesbericht
+
+Der n8n-Workflow „StepSales – Tagesbericht“ kommt **Mo bis Fr um 07:30 Uhr** (Europe/Berlin), montags für Freitag bis Sonntag. Er liest nur.
+
+**Aufbau heute (in n8n):**
+
+```
+StepSales – Tagesbericht 09.12.2026
+
+Anrufe: 12 (+1 Test) · davon eingehend 2
+Gespräche: 3 · Ø 4:12 min
+Ergebnisse: no_answer 5, voicemail 3, offer_promised 1, …
+Angebote: 1 · 1.490,00 € netto
+Zahlungen: 0
+Fehler: 0 kritisch, 1 Fehler, 2 Warnungen · offen insgesamt: 1
+```
+
+Die Zahlen sind Beispiele. „(+N Test)“ heißt: so viele Testdaten zusätzlich, nicht in der Hauptzahl. „offen insgesamt“ zählt offene Einträge der Stufen Fehler und Kritisch ohne Testdaten.
+
+**Was tun:**
+
+| Zeile | Achten auf |
+| --- | --- |
+| Anrufe, Gespräche | Plötzlich 0 an einem Werktag: Wählbetrieb gestoppt? Voice Control, Kachel „Wählbetrieb laut Config“ |
+| Ergebnisse | viele `failed`: technisches Problem, Issue anlegen |
+| Fehler | „offen insgesamt“ größer 0: Fehler-Log ansehen und erledigen |
+
+### Teil „Kampagnen“ und „Hinweise“ ⏳
+
+**Nur Quelltext, noch nicht in n8n** (#223). Nach der Übernahme kommt unter dem Bericht je laufender Kampagne eine Zeile mit Zustand, wählbaren Leads und Zahlen, dazu Hinweise:
+
+| Hinweis | Was tun |
+| --- | --- |
+| 🟡 Kampagne endet bald (in höchstens 7 Tagen) | `Ende` verlängern oder das Ende vorbereiten ([01](01-kampagnen.md), Schritt 5) |
+| 🟡 Aktion läuft aus (in höchstens 7 Tagen) | Aktion verlängern oder auslaufen lassen. Nach dem Ende gibt es zu ihren Angeboten keine Follow-ups mehr |
+| 🟡 Kampagne ohne wählbare Leads | Leads nachladen oder Kampagne pausieren |
+| Leitfaden fehlt | Leitfaden prüfen; kommt zusätzlich als Alert |
+| Kampagne ungültig | Angabe korrigieren; kommt zusätzlich als Alert |
+| „Testbetrieb: gewählt werden nur Test-Leads. Grund: …“ | kein Fehler, solange der Testbetrieb gewollt ist |
+
+Die 7 Tage und die Stufen sind ein Vorschlag und **nicht entschieden** ([`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Offen (Denis)“). Einzelheiten: [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), 1.5.
+
+Nicht gemeldet wird: ein erreichtes Tageslimit, Scraping-Limit und Kostendeckel (#217, #233).
+
+## Not-Stopp
+
+**Im Zweifel: zuerst stoppen, dann aufschreiben.** Uhrzeit notieren.
+
+| Lage | Wo | Was | Stoppt | Stoppt nicht |
+| --- | --- | --- | --- | --- |
+| **Unklar oder eilig** | Voice Control → „Steuerung“ → Wählbetrieb → **„Ausschalten“**. Ohne Schreib-Token (heute): Airtable → `Config` → Zeile `dial_enabled` → `Wert` = `false` | Kill-Switch | alle neuen Anrufe aller Kampagnen, spätestens nach 2 Minuten | laufende Gespräche, Rückrufe von Kunden, Follow-up-Mails, Rabatte in laufenden Gesprächen |
+| Eine Kampagne ist falsch ⏳ | Voice Control → „Pausieren“, oder Interface → Status `Pausiert` | Kampagne pausieren | neue Anrufe dieser Kampagne ab dem nächsten Lauf | alles aus der Zeile darüber |
+| Falscher Rabatt ⏳ | Interface → Aktionen → `Aktiv` aus | Aktion aus | den Rabatt ab dem nächsten Angebot | schon angelegte oder verschickte Angebote |
+| Falsche Rechnungen drohen | Airtable → `Config` → `payment_enabled` → `false` | Zahlungen aus | neue Rechnungen | schon verschickte Rechnungen |
+| Ein Gespräch muss sofort enden | LiveKit-Dashboard → Projekt → Rooms → Raum `call-…` beenden | – | dieses Gespräch | – |
+| Airtable nicht erreichbar | n8n → Dispatcher deaktivieren | – | den Dispatcher ganz | – |
+
+⏳ = wirkt erst nach #281. Bis dahin hilft bei einer falschen Kampagne nur der Kill-Switch.
+
+Quellen: [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), 4.1; [`kill-switch.md`](../runbooks/kill-switch.md); [`incident.md`](../runbooks/incident.md), Abschnitt 1.
+
+**Danach:**
+
+1. Lage erfassen und nur IDs notieren, keine Gesprächsinhalte oder Kontaktdaten ([`incident.md`](../runbooks/incident.md), Abschnitt 2).
+2. Denis informieren. Bei Verdacht auf eine Datenpanne sofort ([`SECURITY.md`](../../SECURITY.md)).
+3. Issue anlegen.
+4. **Wieder einschalten** nur in Airtable, nach behobener Ursache und „bestätige“ von Denis: [`kill-switch.md`](../runbooks/kill-switch.md), „Wieder freigeben“. Voice Control kann den Wählbetrieb absichtlich nicht einschalten.
+
+Ob Adel oder Claude im Notfall ohne Rückfrage stoppen dürfen, ist **nicht geregelt** ([`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 5, Frage 1).

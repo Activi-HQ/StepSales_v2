@@ -1,0 +1,123 @@
+# 04 Verträge: die Schnittstellen zwischen den Systemen
+
+- **Stand:** 2026-12-10
+- **Quelle:** [`docs/contracts/`](../contracts/) auf `main`, Commit `cb51c8f`, abgeglichen mit dem Quelltext: [`call_context.py`](../../agent/src/stepsales_agent/call_context.py), [`campaign.py`](../../agent/src/stepsales_agent/campaign.py), [`n8n_client.py`](../../agent/src/stepsales_agent/n8n_client.py), [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts), [`agent-tools.ts`](../../n8n/workflows/src/agent-tools.ts), [`inbound.ts`](../../n8n/workflows/src/inbound.ts), [`zahlung.ts`](../../n8n/workflows/src/zahlung.ts), [`livekit-ereignisse.ts`](../../n8n/workflows/src/livekit-ereignisse.ts).
+- **Nicht geprüft:** Ob n8n und die deployten Agents diesen Stand haben. Teile der Verträge stehen bisher nur im Quelltext. Siehe [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“, „Quelltext weiter als n8n“), [`docs/runbooks/deploy.md`](../runbooks/deploy.md) und die Tickets #281 und #283. Gegen Live-Webhooks wurde nichts aufgerufen.
+
+[Zurück zum Inhalt](README.md)
+
+## Übersicht
+
+| Vertrag | Richtung | Datei | Umgesetzt in |
+| --- | --- | --- | --- |
+| Dispatch-Metadaten | n8n → Agent (über LiveKit) | [`dispatch-metadata.md`](../contracts/dispatch-metadata.md) | `dispatcher.ts` (Node „Build dispatch“), `call_context.py`, `campaign.py` |
+| Tools-Webhook | Agent → n8n | [`tools-webhook.md`](../contracts/tools-webhook.md) | `n8n_client.py` (`ToolsClient`), `sales_agent.py`, `agent-tools.ts` |
+| Inbound-Webhook | Inbound-Agent → n8n | [`inbound-webhook.md`](../contracts/inbound-webhook.md) | `n8n_client.py` (`InboundClient`), `inbound.py`, `inbound.ts` |
+| Zahlung | n8n ↔ Stripe, Agent-Tools → Zahlung | [`zahlung.md`](../contracts/zahlung.md) | `zahlung.ts`, Zweig `send_payment_link` in `agent-tools.ts` |
+| Kampagnen-Import (#245, nur Quelltext) | Mensch über ein Werkzeug → n8n; kein Agent | [`kampagnen-import.md`](../contracts/kampagnen-import.md) | `kampagnen-import.ts`, `lib/kampagnen-import-core.js` |
+
+Dazu zwei Schnittstellen ohne eigene Vertragsdatei:
+
+| Schnittstelle | Richtung | Beschrieben in |
+| --- | --- | --- |
+| LiveKit-Webhook `room_finished` | LiveKit → n8n | [03 Workflows](03-workflows.md#livekit-ereignisse), README „Rückfall bei Anrufen ohne Ergebnis“ |
+| Eingabe von „Mail senden“ | Workflows → Mail senden | [03 Workflows](03-workflows.md#mail-senden) |
+
+Diese Seite fasst zusammen, was man sich merken muss. Felder, Regeln und Fehlercodes stehen vollständig nur in den Vertragsdateien.
+
+## Was für alle Verträge gilt
+
+| Thema | Regel |
+| --- | --- |
+| Authentifizierung | Tools- und Inbound-Webhook: Header `X-StepSales-Secret`. Das Secret steht beim Agent als `N8N_TOOLS_WEBHOOK_SECRET` und in n8n als Credential „StepSales Tools Secret“. LiveKit-Webhook: Signatur von LiveKit. Stripe-Webhook: kein Secret; n8n fragt das Ereignis selbst bei Stripe ab |
+| Antwortform | `{"ok": true, "data": {…}}` oder `{"ok": false, "error": {"code": "…", "message": "…"}}` |
+| Drei Arten von Fehlern | Fachliche Ablehnung: HTTP 200 mit `ok: false`; die Agentin bekommt sie als Fakt. Ungültige Anfrage: 4xx; der Agent wiederholt nicht. Technischer Fehler: 5xx oder Zeitüberschreitung; der Agent wiederholt einmal und meldet dann „System nicht erreichbar“ |
+| Idempotenz | Tools-Webhook: `Idempotency-Key` = `<call_id>:<tool>:<seq>`; er wird zur ID des Datensatzes. Inbound-Webhook: Upsert des Anrufs über `Call-ID`. Stripe: Idempotency-Key je Schritt aus der Angebot-ID; Buchung über die Stripe-Event-ID |
+| Fail-closed | Fehlt ein Pflichtfeld oder ist es ungültig, passiert nichts: kein Anruf, keine Mail, keine Rechnung |
+| `call_id` | Verbindet alles zu einem Anruf: Raumname in LiveKit, `Anrufe.Call-ID`, Präfix jedes Idempotency-Keys, Session in Langfuse |
+
+## Dispatch-Metadaten (n8n → Agent)
+
+Der Dispatcher ruft LiveKit `CreateDispatch` auf mit `agent_name`, `room` (= `call_id`) und `metadata` als JSON.
+
+| Teil | Pflicht | Inhalt |
+| --- | --- | --- |
+| `lead_id`, `phone_number`, `lead.firma`, `test` | ja | Wer angerufen wird. `phone_number` im Format E.164. `test` ist ein echter Boolean |
+| `call_id`, `call_type` | nein | `call_type`: `erstgespraech` (Standard), `zweittermin`, `rueckruf` |
+| `lead.*` | nein | Ansprechpartner, Rolle, Titel und Datum der Anzeige, Portal, Text und Link der Anzeige |
+| `previous_summary` | bei `zweittermin` | Thema des Termins und Zusammenfassung des Erstgesprächs |
+| `campaign` | ja, bei ausgehenden Anrufen | Kampagne mit Produkt, Leitfaden und Aktionshinweis ([06 Kampagnen](06-kampagnen.md)) |
+| `strategy_id`, `prompt_version`, `lead_context` | nein | Aus der Lead-Intelligence. Werden gelesen und geloggt; `strategy_id` bestimmt den Prompt seit #210 nicht mehr. Der Dispatcher sendet sie nicht |
+
+Was der Agent damit tut (`parse_metadata`):
+
+- Pflichtfeld fehlt oder ungültig, oder `campaign` fehlt oder ist ungültig oder zu lang: Job beenden, **nicht wählen**. Zu lange Texte in `campaign` werden nicht still gekürzt, sondern führen zum Abbruch. Für Lead-Werte gilt das nicht: `prompts.safe_field` kürzt sie beim Bau des Prompts still auf ihre Höchstlänge (mit „…“ am Ende).
+- Optionale Felder ungültig (Anzeigentext, Link, Lead-Kontext): verwerfen, Warnung loggen, **weitermachen**.
+- Solange `STEPSALES_TEST_CALLS_ONLY` nicht `false` ist: nur Aufträge mit `test: true`.
+- Der Anzeigentext ist fremder Inhalt. Er kommt bereinigt und auf 7.000 Zeichen begrenzt in den Datenblock des Prompts. Die Grenze steht an drei Stellen und wird per Test gleich gehalten (`prompts.AD_TEXT_MAX`, `dispatcher.ts`, `inbound.ts`).
+
+## Tools-Webhook (Agent → n8n)
+
+`POST {N8N_TOOLS_WEBHOOK_URL}` mit:
+
+```json
+{"tool": "create_offer", "call_id": "call-…", "lead_id": "rec…", "agent": "stepsales-gptlive",
+ "seq": 3, "args": {"package_id": "TEST_PAKET", "discount_percent": 5, "discount_reason": "…"}}
+```
+
+Das Beispiel ist fiktiv. `args` enthält nur, was im Gespräch genannt wurde; leere Werte werden nicht gesendet.
+
+n8n prüft im Node „Validate request“: `tool` ist eines der neun Tools, `lead_id` ist eine Airtable-Record-ID, `call_id` hat nur erlaubte Zeichen, `agent` ist `stepsales-gptlive`, `stepsales-gemini` oder `stepsales-inbound`, `seq` ist mindestens 1, der `Idempotency-Key` passt zu `call_id`, `tool` und `seq`, `args` ist ein Objekt. Sonst 400 `bad_request`.
+
+Die neun Tools mit Zweck stehen in [05 Agent](05-agent.md#die-tools-der-agentin). Argumente, Rückgaben, Regeln und alle Fehlercodes: [`tools-webhook.md`](../contracts/tools-webhook.md).
+
+Drei Regeln aus dem Vertrag, die man kennen muss:
+
+- **Rabatt.** Die Agentin schickt einen Prozentwert und eine Begründung. n8n prüft gegen die Grenze (Paket, sonst `Config`) und rechnet den Endpreis. Eine gültige Aktion kann die Grenze ersetzen oder den Rabatt festlegen ([06 Kampagnen](06-kampagnen.md#aktionen)).
+- **Rückruf.** `callback_iso` darf Zeitpunkt, Tag oder Woche sein. n8n legt die Zeit in die Anrufzeiten. Der Lead bleibt wählbar.
+- **Ergebnis.** Genau ein Ergebnis je `call_id`. `dnc_requested` setzt `DNC`. `no_answer` und `voicemail` planen den nächsten Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md). `failed` und `wrong_person` sperren den Lead zur Prüfung.
+
+## Inbound-Webhook (Inbound-Agent → n8n)
+
+`POST …/webhook/stepsales-inbound`, gleiches Secret. Anders als beim Tools-Webhook gibt es kein `lead_id` auf oberster Ebene, kein `seq` und keinen `Idempotency-Key`.
+
+| Tool | Wann | Ergebnis |
+| --- | --- | --- |
+| `lookup_caller` | zu Beginn mit der Nummer des Anrufers, bei Bedarf erneut mit genannter Nummer, Firma oder Name | `identified`, bis zu drei Treffer, Hinweis, bei eindeutigem Treffer die `kampagne` |
+| `link_inbound_call` | wenn der Anrufer einen Treffer bestätigt hat | Anruf mit dem Lead verknüpft, `kampagne` |
+| `create_inbound_lead` | wenn es keinen Treffer gibt | neuer Lead (`Quelle Portal` = `inbound`, nicht wählbar) oder der vorhandene Lead zur Nummer |
+
+Jeder Aufruf schreibt den Anruf in `Anrufe` (Typ `inbound`) und sperrt den Lead für den Dispatcher. Der Agent merkt sich, welche Leads n8n vorgeschlagen hat; das Modell darf nur einen davon verknüpfen oder einen neuen Lead anlegen lassen. Anzeigentext und Link nimmt der Agent aus den Tool-Ergebnissen heraus, bevor das Modell sie sieht (`inbound.for_model`).
+
+## Zahlung (Agent-Tools → Zahlung → Stripe → Zahlung)
+
+Drei Teile in einem Workflow:
+
+| Teil | Eingang | Kern |
+| --- | --- | --- |
+| A Rechnung erzeugen | Sub-Workflow „Create invoice“ mit `angebot_id`, `email`, `lead_id` | Prüfungen (Freischaltung, DNC, Testbetrieb, Angebot offen und gültig, Steuersatz, Rechnungsanschrift), dann Stripe-Kunde, Rechnung mit Zahlungsziel, Positionen, Finalisieren, Versand durch Stripe |
+| B Webhook | `POST /webhook/stepsales-stripe` | Ereignis bei Stripe abfragen, nur `invoice.paid`, Betrag und Modus prüfen, dann Zahlung, Angebot und Lead auf `paid` |
+| C Abgleich | täglich | überfällige Rechnungen und bezahlte ohne Webhook ins `Fehler-Log`; bucht nie |
+
+Regeln:
+
+- `paid` setzt **nur** Teil B ([ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)).
+- Erst werden `Zahlungen`, Angebot und Lead geschrieben, dann wird die Rechnung verschickt. So findet der Webhook die Zahlung auch, wenn der Versand scheitert.
+- Der Stripe-Modus muss zu `Testdaten` passen: live nur für echte Leads, Test nur für Testdaten.
+- Gibt es schon eine offene Zahlung zum Angebot, kommt sie zurück (`existing: true`); keine zweite Rechnung, kein zweiter Versand.
+- Der Link zur Bezahlseite geht nicht an die Agentin.
+
+## LiveKit-Webhook (LiveKit → n8n)
+
+LiveKit meldet Ereignisse eines Raums an `POST /webhook/stepsales-livekit`. Der Workflow prüft die Signatur (JWT mit dem API-Secret des Projekts) und die Prüfsumme des Rohtexts und verarbeitet nur `room_finished` für Räume mit dem Namen `call-…`. Die Webhook-Adresse wird in LiveKit Cloud eingetragen; das ist ein Schritt der Einrichtung ([07 Betrieb und Einrichtung](07-betrieb-und-einrichtung.md)).
+
+## Einen Vertrag ändern
+
+Ein Vertrag hat immer zwei Seiten. Eine Änderung braucht deshalb im selben PR:
+
+1. die Vertragsdatei in `docs/contracts/`,
+2. die Agent-Seite (`agent/src/stepsales_agent/`) mit Tests,
+3. die n8n-Seite (`n8n/workflows/src/`) mit Tests,
+4. bei einem Tool die Tool-Tabelle in [`docs/PLAN.md`](../PLAN.md) ([`AGENTS.md`](../../AGENTS.md) §6).
+
+Die Reihenfolge beim Live-Nehmen entscheidet, ob eine Seite kurz etwas bekommt, das sie nicht kennt. Zwei Beispiele aus dem Repo: `campaign` ([`deploy.md`](../runbooks/deploy.md), „Deploy mit Kampagnen“) und der Anzeigentext im Inbound (README, „Stand in n8n: Anzeige an die Agentin“). Optionale Felder sind so gebaut, dass die ältere Seite sie ignoriert.

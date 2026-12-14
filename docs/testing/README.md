@@ -1,6 +1,6 @@
 # Tester und Coach – Überblick
 
-Stand: 2026-12-02, 22:15 CET. Eingerichtet wird Phase 1; noch ist kein Testlauf gelaufen. Issue #104, Entscheidungen in [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md). Sammel-Issue für die Testläufe der Phase 1: #112.
+Stand: 2026-12-02, 22:15 CET; nachgezogen am 2026-12-10 (#315, gelesen im Repo `main` `696c8c7` und in #112). Eingerichtet wird Phase 1. Noch ist kein Testlauf eingetragen: `runs/` ist leer, in #112 sind 0 von 12 Läufen abgehakt. Issue #104, Entscheidungen in [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md). Sammel-Issue für die Testläufe der Phase 1: #112.
 
 ## Ziel
 
@@ -20,10 +20,13 @@ Drei Angaben halten das zusammen:
 
 | Datei | Inhalt |
 | --- | --- |
+| [`AGENTEN-VERZEICHNIS.md`](AGENTEN-VERZEICHNIS.md) | welche Agenten und Versionen es zum Testen gibt, mit den Befehlen zum Starten |
 | [`SCENARIOS.md`](SCENARIOS.md) | Szenarien mit Kriterien für „bestanden“ |
 | [`TESTER-AGENTS.md`](TESTER-AGENTS.md) | Anweisung für das Tester-Projekt (dort als `AGENTS.md` ablegen) |
+| [`TESTER-HORMON-SKRIPTE.md`](TESTER-HORMON-SKRIPTE.md) | Sätze für den Tester zu H01 bis H10, je einmal mit und ohne Hormon-Modul (ins Tester-Projekt kopieren) |
 | [`TESTER-PROJEKTANWEISUNG.md`](TESTER-PROJEKTANWEISUNG.md) | Projektanweisung für Codex bzw. ChatGPT |
 | [`COACH.md`](COACH.md) | Coach-Runbook und Bewertungsmatrix |
+| [`EVALS.md`](EVALS.md) | Katalog der Evals in LiveKit (Vorprüfung für den Coach, #328): „Pflichtregeln v1“, Fragen, Kosten, Stand der Eichung |
 | [`CHANGE-RULES.md`](CHANGE-RULES.md) | Regeln bei jeder Änderung an Prompt oder Agent-Einstellungen |
 | [`CHANGELOG.md`](CHANGELOG.md) | Änderungsliste zu Prompt und Agent-Einstellungen |
 | [`TESTLAUF-VORLAGE.md`](TESTLAUF-VORLAGE.md) | Vorlage für Laufdatei und Pull-Request-Text |
@@ -51,7 +54,7 @@ Drei Angaben halten das zusammen:
 
 ## Was heute geht: Web-Test ohne Telefonie
 
-Im Repo gelesen ([`docs/runbooks/deploy.md`](../runbooks/deploy.md), Stand dort 2026-12-02), nicht in LiveKit geprüft:
+Im Repo gelesen ([`docs/runbooks/deploy.md`](../runbooks/deploy.md), Abschnitt „Stand“, dort 2026-12-10), nicht in LiveKit geprüft:
 
 - Beide Agents laufen im **Web-Test-Modus**: kein Telefonanruf, simulierte Tools, fiktiver Lead. Es geht keine Mail raus, nichts wird gespeichert.
 - Gesprochen wird über die **Agent Console** im LiveKit-Dashboard (Adresse in `deploy.md`, Abschnitt „Kontrolle danach“). Der Agent eröffnet, sobald jemand verbunden ist.
@@ -74,6 +77,9 @@ Im Repo gelesen ([`docs/runbooks/deploy.md`](../runbooks/deploy.md), Stand dort 
 2. **Probelauf Tester** (Denis): Sprachmodus starten, „B01, Stufe 1“ sagen. Antwortet er nur mit „Bereit“ und bleibt danach in der Rolle, ist das Projekt richtig eingerichtet.
 3. **LiveKit-Zugriff für den Coach** (Denis): LiveKit CLI aktualisieren, im Terminal anmelden, im Browser bestätigen. Das kann nur ein Projekt-Admin und nur von Hand. Befehle aus den LiveKit-CLI-Docs nehmen ([Anmeldung](https://docs.livekit.io/reference/developer-tools/livekit-cli/auth/), [Session-Auswertung](https://docs.livekit.io/reference/developer-tools/livekit-cli/analytics/)), nicht aus diesem Dokument.
 4. **Probelauf Transkript** (Claude in Claude Code auf dem Mac von Denis): ein Testgespräch per Session-ID abrufen. Erst wenn das klappt, ist der Weg bestätigt.
+
+   Stand von Schritt 3 und 4 am 2026-12-10: In #112 sind beide Kriterien nicht abgehakt. #315 beschreibt einen lesenden Lauf in LiveKit vom 2026-12-10 auf dem Mac von Denis; die Sitzung, die das hier einträgt, hat keinen Zugang zu LiveKit und hat ihn nicht nachgeprüft. Beide Schritte bleiben **offen**, bis das Ergebnis in #112 steht.
+
 5. **Label `coach:todo`** und Suche danach in der täglichen Prüfung: beides am 2026-12-02 erledigt. Die tägliche Prüfung ist eine geplante Aufgabe bei Claude und liegt nicht im Repo.
 6. **Ausgangswert:** alle B-Szenarien je zweimal, vor jeder Prompt-Änderung.
 
@@ -111,15 +117,17 @@ Nur gelesene Werte, mit Quelle. Nichts raten. Was im Code steht, ist eine Vorein
 | Agent Observability | laut Denis eingeschaltet (2026-12-02), nicht im Repo prüfbar | Angabe Denis |
 | Label `coach:todo` | angelegt am 2026-12-02 | GitHub |
 | Sammel-Issue Phase 1 | #112 | GitHub |
-| Deployte Version, deployte Stimme, Name des Tester-Projekts | offen | – |
+| Deployte Version | zuletzt eingetragen: Deploy vom 2026-12-07 von `main` `ba80a98`, gptlive `x6sWeA6PDii4`, inbound `5cacHdTrt2nc`. Nach einem Bericht im Chat eingetragen, nicht in LiveKit gelesen; ob das heute noch gilt, ist **offen** (Prüfung mit `lk agent versions` auf dem Mac von Denis) | `docs/runbooks/deploy.md`, „Stand“ (gelesen 2026-12-10) |
+| Name des Tester-Projekts | „StepSales Terster“ (Schreibweise wie gemeldet), laut Screenshot von Denis vom 2026-12-03; von Claude nicht nachgeprüft | #112, Akzeptanzkriterien |
+| Deployte Stimme | offen | – |
 
 ## Offene Punkte und Risiken
 
 - Das Repo ist seit dem 2026-12-02 privat. Transkripte bleiben trotzdem draußen: Sie enthalten im echten Betrieb Personendaten, und die Git-Historie lässt sich nicht bereinigen.
 - LiveKit Cloud API ist Beta, Endpunkte können sich ändern. Transkripte lesen nur Projekt-Admins. Lesbar sind nur Gespräche, die mit eingeschalteter Agent Observability liefen.
 - **LiveKit löscht Transkript, Aufnahme und Metriken 30 Tage nach dem Gespräch** ([LiveKit-Doku, Agent insights](https://docs.livekit.io/deploy/observability/insights/), gelesen 2026-12-02). Die Bewertung muss vorher im Pull Request stehen. Ein späterer Vergleich stützt sich auf die Bewertung, nicht auf das Transkript.
-- Die Befehle `lk analytics session …` brauchen laut LiveKit-Doku die CLI ab 2.19.4 und die Anmeldung mit dem eigenen LiveKit-Konto; die Anmeldung verlangt ein Terminal und eine Bestätigung im Browser und gilt 30 Tage (gelesen 2026-12-02, selbst nicht ausgeführt). Deshalb läuft der Coach auf dem Mac von Denis und nicht in einer Cloud-Sitzung.
-- Ungeprüft: ob ein Gespräch aus der Agent Console im Web-Test ein Transkript in Agent Observability erzeugt. Das zeigt Schritt 4 der Einrichtung.
+- Die Befehle `lk analytics session …` brauchen die Anmeldung mit dem eigenen LiveKit-Konto; die Anmeldung verlangt ein Terminal und eine Bestätigung im Browser und gilt 30 Tage (LiveKit-Doku, gelesen 2026-12-02, selbst nicht ausgeführt). Deshalb läuft der Coach auf dem Mac von Denis und nicht in einer Cloud-Sitzung. Die nötige CLI-Version steht an einer Stelle: [`docs/runbooks/deploy.md`](../runbooks/deploy.md), „Voraussetzungen“ (dort ab 3.0.0, laut LiveKit-Doku gelesen 2026-12-10). Die frühere Angabe hier („ab 2.19.4“, gelesen 2026-12-02) ist damit ersetzt. In der Sitzung zu #315 war die LiveKit-Doku nicht erreichbar; neu gelesen ist die Angabe dort nicht (**offen**).
+- Ungeprüft: ob ein Gespräch aus der Agent Console im Web-Test ein Transkript in Agent Observability erzeugt. Das zeigt Schritt 4 der Einrichtung (Stand 2026-12-10 dort).
 - Lautsprecher an Mikrofon ist nicht exakt wiederholbar. Jedes Szenario mindestens zweimal laufen lassen.
 - Ungeprüft: ob der Sprachmodus in Codex bzw. ChatGPT Projektdateien und Projektanweisung zuverlässig nutzt.
 - Die Szenarien sind ein Vorschlag aus allgemeiner Vertriebspraxis, noch nicht gegen echte StepSales-Gespräche geprüft.
