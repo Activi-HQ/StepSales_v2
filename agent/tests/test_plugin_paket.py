@@ -279,3 +279,47 @@ def test_failed_rebuild_keeps_previous_tree(
     monkeypatch.undo()
     assert tree_files(target) == before
     assert sorted(p.name for p in tmp_path.iterdir()) == ["stand.json", "tree"]
+
+
+def test_failed_swap_restores_previous_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scheitert das Einsetzen des neuen Ordners, kommt der alte zurück (Graphify, PR #414)."""
+    builder = load_builder()
+    stand = tmp_path / "stand.json"
+    target = tmp_path / "tree"
+    builder.write_tree(target, stand)
+    before = tree_files(target)
+    original = Path.rename
+
+    def failing_rename(self: Path, dest: Path) -> Path:
+        if Path(dest) == target and ".neu-" in self.name:
+            raise OSError("Tausch gescheitert")
+        return original(self, dest)
+
+    monkeypatch.setattr(Path, "rename", failing_rename)
+    with pytest.raises(OSError):
+        builder.write_tree(target, stand)
+    monkeypatch.undo()
+    assert tree_files(target) == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["stand.json", "tree"]
+
+
+def test_failed_stand_write_keeps_previous_stand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bricht das Schreiben von stand.json ab, bleibt die alte Datei ganz (Hinweis Graphify)."""
+    builder = load_builder()
+    stand = tmp_path / "stand.json"
+    builder.write_tree(tmp_path / "tree", stand)
+    before = stand.read_text()
+
+    def failing_replace(src: str, dst: str) -> None:
+        raise OSError("Platte voll")
+
+    monkeypatch.setattr(builder.os, "replace", failing_replace)
+    with pytest.raises(OSError):
+        builder.write_tree(tmp_path / "tree", stand)
+    monkeypatch.undo()
+    assert stand.read_text() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["stand.json", "tree"]

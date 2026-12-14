@@ -19,8 +19,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -111,28 +113,42 @@ def write_tree(target: Path = TREE, stand_path: Path = STAND) -> Path:
                 f"Plugin geändert, Version {version} nicht höher als {old['version']}: zuerst die "
                 f"Version in {SRC / 'plugin.json'} erhöhen (#413)."
             )
-    # Erst vollständig daneben schreiben, dann tauschen: Bricht das Schreiben ab, bleibt der
-    # bisherige Ordner unverändert (Hinweis Graphify, PR #414).
-    staging = target.with_name(f".{target.name}.neu")
-    if staging.exists():
-        shutil.rmtree(staging)
+    # Erst vollständig daneben schreiben, dann tauschen: Bricht das Schreiben oder der Tausch
+    # ab, bleibt der bisherige Ordner erhalten. Eigene Zwischenordner je Lauf, damit sich zwei
+    # Läufe nicht stören (Hinweise Graphify, PR #414).
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.neu-", dir=target.parent))
     try:
         for name, data in files.items():
             path = staging / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-    except BaseException:
+        old_tree = Path(tempfile.mkdtemp(prefix=f".{target.name}.alt-", dir=target.parent))
+        old_tree.rmdir()
+        moved = False
+        if target.exists():
+            target.rename(old_tree)
+            moved = True
+        try:
+            staging.rename(target)
+        except BaseException:
+            if moved:
+                old_tree.rename(target)
+            raise
+        if moved:
+            shutil.rmtree(old_tree, ignore_errors=True)
+    finally:
         shutil.rmtree(staging, ignore_errors=True)
-        raise
-    old_tree = target.with_name(f".{target.name}.alt")
-    if old_tree.exists():
-        shutil.rmtree(old_tree)
-    if target.exists():
-        target.rename(old_tree)
-    staging.rename(target)
-    shutil.rmtree(old_tree, ignore_errors=True)
+    # Fingerabdruck daneben schreiben und dann ersetzen: nie eine halbe Datei.
     stand = {"version": version, "content_sha256": digest}
-    stand_path.write_text(json.dumps(stand, indent=2) + "\n", encoding="utf-8")
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{stand_path.name}.", dir=stand_path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(stand, indent=2) + "\n")
+        os.replace(tmp_name, stand_path)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
     return target
 
 
