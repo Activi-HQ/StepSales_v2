@@ -17,4 +17,4 @@ Closes #
 - [ ] Doku aktualisiert (ADR / PLAN / runbooks / schema / CHANGELOG)
 - [ ] Keine Secrets, keine echten Personendaten
 - [ ] Nichts deployt/aktiviert ohne „bestätige“
-- [ ] Graphify: Check-Run „Graphify“ auf dem letzten Commit `completed`, Ergebnis im PR (AGENTS.md §4)
+- [ ] Graphify: Check-Run „Graphify“ auf dem letzten Commit `completed`, Ergebnis im PR, oder Ausnahme mit Freigabe im PR (AGENTS.md §4)
