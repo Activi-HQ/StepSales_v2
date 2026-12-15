@@ -407,3 +407,35 @@ def test_empty_upper_age_keeps_the_default_of_30_days_for_the_fit() -> None:
     r = rule("recKA", **{CALLABLE: 60})
     assert "Kampagne" not in lead_of([r], anzeigen=seen_ad("2026-10-11", "2026-11-20"))
     assert lead_of([r], anzeigen=seen_ad("2026-10-25", "2026-11-20"))["Kampagne"] == ["recKA"]
+
+
+def test_existing_lead_is_blocked_when_its_ad_is_seen_again_beyond_the_upper_age() -> None:
+    """Graphify (PR #356): Ein Lead behält seine Kampagne. Wird die Anzeige später mit 40 Tagen
+    erneut gesehen, darf er in der Kampagne für frische Anzeigen nicht anrufbar bleiben."""
+    rules = [k1(**{CALLABLE: 30})]
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    old = build([firma()], seen_ad("2026-10-21", "2026-11-30"), [existing], [camp("recKA")], rules)
+    upd = old["update"][0]
+    assert upd["Eligibility Status"] == "blocked" and "anzeige_zu_alt" in upd["Eligibility Gründe"]
+    ok = build([firma()], seen_ad("2026-11-16", "2026-11-30"), [existing], [camp("recKA")], rules)
+    assert ok["update"][0]["Eligibility Status"] == "eligible"  # 14 Tage: genau an der Grenze
+    # ohne „Anrufbar Tage nach Abruf“ gibt es den Grund nicht
+    plain = build(
+        [firma()], seen_ad("2026-10-21", "2026-11-30"), [existing], [camp("recKA")], [k1()]
+    )
+    assert "anzeige_zu_alt" not in plain["update"][0]["Eligibility Gründe"]
+
+
+def test_existing_lead_without_upper_age_stays_callable_for_the_whole_window() -> None:
+    """Graphify (PR #445): „anzeige_zu_alt“ misst das Alter der Anzeige am Tag des Abrufs, nicht die
+    Tage seit dem Abruf. Ohne „bis“ und mit 60 Tagen Frist bleibt ein Lead mit junger Anzeige, die
+    vor 40 Tagen zuletzt gesehen wurde, anrufbar; erst eine beim Abruf über 30 Tage alte Anzeige
+    sperrt."""
+    rules = [rule("recKA", **{CALLABLE: 60})]
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    camps = [camp("recKA")]
+    young = build([firma()], seen_ad("2026-10-17", "2026-10-22"), [existing], camps, rules)
+    assert young["update"][0]["Eligibility Status"] == "eligible"
+    old = build([firma()], seen_ad("2026-09-12", "2026-10-22"), [existing], camps, rules)
+    upd = old["update"][0]
+    assert upd["Eligibility Status"] == "blocked" and "anzeige_zu_alt" in upd["Eligibility Gründe"]
