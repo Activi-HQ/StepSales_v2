@@ -21,3 +21,18 @@ test('nach einer Zeitüberschreitung ohne Stand liest die wartende Anfrage selbs
   const result = await shareInflight('k', 40, async () => 'selbst gelesen', () => undefined);
   assert.equal(result, 'selbst gelesen');
 });
+
+test('lösen mehrere Anfragen nacheinander einen hängenden Abruf ab, wartet keine länger als zweimal die Wartezeit', async () => {
+  const WAIT = 80;
+  const hang = () => new Promise<string>(() => {});
+  void shareInflight('k', WAIT, hang); // hängt für immer
+  // Drei Anfragen, deren eigener Abruf ebenfalls hängt: Sie lösen einander im Abstand der Wartezeit ab.
+  for (let i = 0; i < 3; i += 1) void shareInflight('k', WAIT, hang);
+  const started = Date.now();
+  const result = await shareInflight('k', WAIT, async () => 'selbst gelesen');
+  const waited = Date.now() - started;
+  assert.equal(result, 'selbst gelesen');
+  // Ohne Gesamtgrenze wären es vier Wartezeiten (320 ms); mit ihr zwei (160 ms).
+  assert.ok(waited < 3 * WAIT, `gewartet: ${waited} ms`);
+  assert.ok(waited >= WAIT, `gewartet: ${waited} ms`);
+});

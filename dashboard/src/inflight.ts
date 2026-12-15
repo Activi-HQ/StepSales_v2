@@ -32,13 +32,18 @@ async function waitFor<T>(result: Promise<T>, waitMs: number): Promise<T | typeo
  * Liefert es einen Wert (zum Beispiel aus dem inzwischen gefüllten Zwischenspeicher), ist nichts mehr zu lesen.
  */
 export async function shareInflight<T>(key: string, waitMs: number, job: () => Promise<T>, settled?: () => T | undefined): Promise<T> {
+  // Gesamtgrenze je Anfrage: höchstens zweimal die Wartezeit (einmal auf den hängenden Abruf, einmal auf den, der ihn
+  // ablöst). Sonst bekäme jede weitere Ablösung wieder die volle Wartezeit, und eine Anfrage könnte bei mehreren
+  // hängenden Abrufen hintereinander beliebig lange warten. Danach liest sie selbst (#222).
+  const deadline = Date.now() + 2 * waitMs;
   for (;;) {
     const known = settled?.();
     if (known !== undefined) return known;
     const entry = running.get(key);
     const age = entry ? Date.now() - entry.startedAt : 0;
-    if (!entry || age >= waitMs) break;
-    const shared = await waitFor(entry.result as Promise<T>, waitMs - age);
+    const left = Math.min(waitMs - age, deadline - Date.now());
+    if (!entry || left <= 0) break;
+    const shared = await waitFor(entry.result as Promise<T>, left);
     if (shared !== TIMED_OUT) return shared;
     // Nicht fertig geworden. Hat inzwischen eine andere Anfrage übernommen, auf diese warten; sonst selbst lesen
     // (der Eintrag unten ersetzt den hängenden). So liest nach einem Hänger nur eine.
