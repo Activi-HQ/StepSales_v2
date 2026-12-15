@@ -727,3 +727,53 @@ test('offene Vorschläge: die Antwort enthält nur Zahl und Zeit, keine Inhalte 
   assert.deepEqual(Object.keys(JSON.parse(text)).sort(), ['at', 'capped', 'ok', 'open', 'stale']);
   for (const marker of [...SECRET_MARKERS, ...CONTENT_MARKERS, 'TEST Vorschlag', 'TEST Notiz']) assert.ok(!text.includes(marker), marker);
 });
+
+// ---- Offene Punkte der Merge-Notiz zu PR #300 (#222) ----
+
+test('Kampagnen über der Seitengrenze: ist auch die Abfrage der wählbaren Kampagnen gekürzt, wird das gemeldet', async () => {
+  const t = setup({}, manyCampaigns(350));
+  const inner = t.airtable.fetchImpl;
+  // Die Abfrage der wählbaren Kampagnen liefert auf jeder Seite eine Fortsetzung: Sie stößt an ihre Seitengrenze.
+  t.use((async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+    const dialable = new URL(String(input)).pathname.split('/')[3] === TABLES.campaigns && String(body.filterByFormula ?? '').includes("{Status}='Aktiv'");
+    return dialable ? new Response(JSON.stringify({ records: [], offset: 'weiter' }), { status: 200 }) : inner(input, init);
+  }) as typeof fetch);
+  const body = await t.body('/api/summary');
+  assert.deepEqual(body.truncated, ['Kampagnen', 'Kampagnen (wählbar)']);
+});
+
+test('Grundstand: wer sich an einen laufenden Abruf hängt, verlängert die Frische des Zwischenspeichers nicht', async () => {
+  const airtable = mockAirtable(START);
+  const { env } = makeEnv();
+  let nowMs = START.getTime();
+  let release: () => void = () => {};
+  let held = false;
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    // Die erste Anfrage des ersten Abrufs wartet, bis der Test sie freigibt.
+    if (!held) { held = true; await new Promise<void>((resolve) => { release = resolve; }); }
+    return airtable.fetchImpl(input, init);
+  }) as typeof fetch;
+  const logs: string[] = [];
+  const original = console.log;
+  console.log = (line: unknown) => { logs.push(String(line)); };
+  try {
+    const get = () => handle(new Request('https://dashboard.example.com/api/summary', { headers: { 'Cf-Access-Jwt-Assertion': token } }), env,
+      { now: () => new Date(nowMs), fetchImpl, sleep: async () => {}, keyResolver: keys.resolver });
+    const first = get(); // beginnt um 09:00:00
+    await until(() => held);
+    nowMs += 15_000;
+    const second = get(); // hängt sich um 09:00:15 an
+    await pause(25);
+    release();
+    assert.deepEqual([(await first).status, (await second).status], [200, 200]);
+    const reads = airtable.calls.length;
+    assert.equal(logs.filter((line) => line.includes('airtable_refresh')).length, 1); // eine Zeile, nicht eine zweite mit requests: 0
+    // 61 Sekunden nach dem Beginn des Abrufs ist der Stand alt, auch wenn die zweite Anfrage erst 46 Sekunden her ist.
+    nowMs = START.getTime() + 61_000;
+    await get();
+    assert.ok(airtable.calls.length > reads, 'nach Ablauf der 60 Sekunden wird neu gelesen');
+  } finally {
+    console.log = original;
+  }
+});
