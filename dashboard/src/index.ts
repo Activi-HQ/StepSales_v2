@@ -106,7 +106,9 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
   // Vor dem Lesen und nach jedem Warten: Zwischenspeicher und Pause neu ansehen (wie refresh() in page-routes.ts).
   const settled = (): Result | undefined => {
     if (cache && nowMs - cache.at < ttlMs) return { raw: cache.raw, error: NO_ERROR };
-    if (nowMs < retryNotBefore) return { raw: cache?.raw ?? null, error: lastError };
+    // Die Pause gegen die Uhr von jetzt prüfen, nicht gegen den Beginn der Anfrage: Nach dem Warten auf einen
+    // laufenden Abruf kann eine inzwischen gesetzte Pause schon wieder vorbei sein (#222).
+    if (clock(deps) < retryNotBefore) return { raw: cache?.raw ?? null, error: lastError };
     return undefined;
   };
   // Der Abruf scheitert nie (Fehler werden zu { raw, error }) und führt Zwischenspeicher, Pause und Log selbst:

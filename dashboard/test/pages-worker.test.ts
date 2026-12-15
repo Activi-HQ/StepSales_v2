@@ -777,3 +777,28 @@ test('Grundstand: wer sich an einen laufenden Abruf hängt, verlängert die Fris
     console.log = original;
   }
 });
+
+test('Grundstand: eine Pause, die während des Wartens begann und endete, wird danach nicht mehr gemeldet', async () => {
+  const airtable = mockAirtable(START);
+  const { env } = makeEnv();
+  let nowMs = START.getTime();
+  let hang = true;
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (hang) { hang = false; return new Promise<Response>(() => {}); } // der erste Abruf des Grundstands hängt
+    return airtable.fetchImpl(input, init);
+  }) as typeof fetch;
+  const deps = { now: () => new Date(nowMs), fetchImpl, sleep: async () => {}, keyResolver: keys.resolver, inflightWaitMs: 150 };
+  const get = (path: string) => handle(new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), env, deps);
+  void get('/api/summary'); // bleibt für immer unterwegs
+  await until(() => !hang);
+  const waiting = get('/api/summary'); // wartet auf den hängenden Abruf
+  await pause(20);
+  // Während des Wartens setzt ein 429 der Auswahl eine Pause ...
+  airtable.failWith = 429;
+  assert.equal(((await (await get('/api/control/options')).json()) as any).code, 'rate_limit');
+  airtable.failWith = null;
+  // ... und sie läuft ab, bevor die Wartezeit endet.
+  nowMs += 10 * 60_000;
+  const body = (await (await waiting).json()) as any;
+  assert.equal(body.source.ok, true, JSON.stringify(body.source));
+});
