@@ -265,23 +265,24 @@ Mit dem Betrieb wächst der Abruf: Bei 186 Wählversuchen je Tag stehen in 8 Tag
 
 Mehrere Fenster zur selben Zeit kosten kaum mehr, solange sie dieselbe Worker-Instanz treffen (ein Abruf je 60 Sekunden). Bei mehreren Instanzen kann es mehr sein (`dashboard/README.md`).
 
-Seit #284 (im Repo, nicht deployt) liest die Übersicht zusätzlich die Zahl der offenen Vorschläge zu den Suchbegriffen: eine Anfrage an `Suchbegriff-Vorschläge`, höchstens alle 3 Stunden je Worker-Instanz (`OPEN_PROPOSALS_TTL_MS` in `dashboard/src/page-routes.ts`; Entscheidung von Denis am 2026-12-14), getrennt vom Abruf der Übersicht. Bei 1 Stunde je Arbeitstag: 22 × 1 = 22 im Monat, bei 8 Stunden 22 × 3 = 66 (Rechnung aus der Annahme). In den Tabellen A bis G und in der Zeile „Dashboard“ ist dieser Posten nicht enthalten.
+Seit #284 (deployt mit dem Stand vom 2026-12-15) liest die Übersicht zusätzlich die Zahl der offenen Vorschläge zu den Suchbegriffen: eine Anfrage an `Suchbegriff-Vorschläge`, höchstens alle 3 Stunden je Worker-Instanz (`OPEN_PROPOSALS_TTL_MS` in `dashboard/src/page-routes.ts`; Entscheidung von Denis am 2026-12-14), getrennt vom Abruf der Übersicht. Bei 1 Stunde je Arbeitstag: 22 × 1 = 22 im Monat, bei 8 Stunden 22 × 3 = 66 (Rechnung aus der Annahme). In den Tabellen A bis G und in der Zeile „Dashboard“ ist dieser Posten nicht enthalten.
 
 Der Worker schreibt bei jedem Abruf `airtable_refresh` mit der Zahl der Anfragen in sein Log. Der Verbrauch des Dashboards lässt sich also in den Cloudflare-Logs nachzählen.
 
-### Noch nicht gemergt: Seiten aus PR #300
+### Seiten je Bereich (#222, #233, #284)
 
-Gelesen über die GitHub-API am Stand `d690455` des PR, nur zum Rechnen. Diese Zahlen gelten erst nach dem Merge und dem Deploy.
+Quelle: `dashboard/src/airtable.ts` (`loadCampaignExtra`, `loadScrapingExtra`, `loadAlertsExtra`, `loadJobGroupsExtra`, `MAX_PAGES`), `dashboard/src/page-routes.ts`. Gezählt am Stand `main` vom 2026-12-15; die Seiten sind seit dem 2026-12-14 deployt (`docs/runbooks/dashboard.md`, Deploy-Verlauf). Eine Seite liest ihre Zusatztabellen nur, solange sie offen ist, und immer zusätzlich zum Grundstand der Übersicht.
 
 | Seite | zusätzliche Anfragen je Abruf | Bemerkung |
 | --- | --- | --- |
-| Übersicht | 0 (bis 100 Kampagnen) | liest neu alle Kampagnen, höchstens 3 Seiten |
+| Übersicht | 0 (bis 100 Kampagnen) | liest alle Kampagnen, höchstens 3 Seiten. Über 300 Kampagnen kommt eine Abfrage der wählbaren Kampagnen dazu (1 bis 3 Seiten) |
 | Leads | 0 | rechnet aus dem Grundstand |
-| Kampagnen, Historie eines Leads | Seiten(alle Anrufe, höchstens 20) + 1 für Aktionen | wächst mit der Tabelle `Anrufe`: bei 2.000 Anrufen 21 zusätzlich |
+| Kampagnen, Historie eines Leads | Seiten(alle Anrufe, höchstens 20) + 1 für Aktionen + Seiten(Quell-Läufe für die Kosten, höchstens 5) | wächst mit der Tabelle `Anrufe`: bei 2.000 Anrufen und bis zu 100 Quell-Läufen 22 zusätzlich |
 | Scraping | 2 bis 3 | Quell-Läufe (1 bis 2 Seiten), Lead-Regeln (1) |
 | Fehler und Alerts | 1 | erledigte Einträge der letzten 7 Tage |
+| Berufsgruppen | 3 bis 5 | Berichte (1), Vorschläge (1 bis 3 Seiten), Lead-Regeln (1) |
 
-Die Zusatztabellen haben denselben Zwischenspeicher von 60 Sekunden. Das README des PR nennt selbst rund 480 Anfragen je Stunde für die Übersicht und rund 1.700 für die Seite „Kampagnen“ bei 2.000 Anrufen. Das deckt sich mit dieser Rechnung: 60 × (8 + 21) = 1.740.
+Die Zusatztabellen haben denselben Zwischenspeicher von 60 Sekunden. Ein dauerhaft sichtbares Fenster auf der Seite „Kampagnen“ kostet bei 2.000 Anrufen 60 × (8 + 22) = 1.800 Anfragen je Stunde (Rechnung; `dashboard/README.md` nennt rund 1.700, gerechnet vor der Abfrage der Kosten aus #233). In den Tabellen A bis G und in der Zeile „Dashboard“ sind die Seiten nicht enthalten: Dort steht nur die Übersicht.
 
 ## 6. Hochrechnung
 
