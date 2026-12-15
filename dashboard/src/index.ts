@@ -44,8 +44,11 @@ let retryNotBefore = 0;
 let lastError: SourceError = { code: '', status: 0 };
 /** Eigene Sperre für die Auswahl der Steuerung, damit ein Fehler dort die Übersicht nicht aufhält. */
 let optionsNotBefore = 0;
-/** Grund der laufenden Sperre der Auswahl: nach 401/403 bleibt er `auth`, damit ein abgelehnter Lese-Token sichtbar bleibt. */
-let optionsBackoffCode: 'backoff' | 'auth' = 'backoff';
+/**
+ * Bis wann die Auswahl `auth` meldet: nach 401/403 bleibt ein abgelehnter Lese-Token sichtbar, auch wenn zur selben
+ * Zeit eine längere Sperre aus einem anderen Grund läuft (#221).
+ */
+let optionsAuthUntil = 0;
 
 /** Fehler als Code; die Oberfläche übersetzt ihn (public/i18n.js, Schlüssel source.*). */
 type SourceError = { code: '' | 'rate_limit' | 'auth' | 'unreachable' | 'error' | 'not_configured'; status: number };
@@ -69,7 +72,7 @@ export function resetStateForTests(): void {
   cache = null;
   retryNotBefore = 0;
   optionsNotBefore = 0;
-  optionsBackoffCode = 'backoff';
+  optionsAuthUntil = 0;
   lastError = NO_ERROR;
   resetLiveForTests();
   resetPagesForTests();
@@ -83,6 +86,9 @@ const json = (data: unknown, status = 200): Response =>
   respond(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 
 const log = (level: 'log' | 'error', data: Record<string, unknown>): void => console[level](JSON.stringify(data));
+
+/** Die Zeit jetzt, in Millisekunden: für Sperren, die ab der Antwort von Airtable zählen. */
+const clock = (deps: Deps): number => (deps.now ?? (() => new Date()))().getTime();
 
 async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw | null; error: SourceError }> {
   const ttlMs = Math.max(15, Number(env.CACHE_TTL_SECONDS) || 60) * 1000;
@@ -111,7 +117,8 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
       code: status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : status === 0 ? 'unreachable' : 'error',
       status: Math.max(0, status),
     };
-    retryNotBefore = nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
+    // Die Sperre zählt ab der Antwort, nicht ab dem Beginn der Anfrage: Airtable sperrt ab dem 429 (#221).
+    retryNotBefore = clock(deps) + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
     log('error', {
       message: 'airtable_refresh', ok: false, status, requests: client.requests,
       error: error instanceof Error ? error.message : String(error),
@@ -148,7 +155,9 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
   // Dieselbe Sperre wie die Übersicht: nach einem 429 oder Fehler nicht erneut fragen.
   const nowMs = (deps.now ?? (() => new Date()))().getTime();
   if (nowMs < Math.max(retryNotBefore, optionsNotBefore)) {
-    return json({ ok: false, code: nowMs < optionsNotBefore ? optionsBackoffCode : 'backoff' }, 503);
+    // `auth` gilt auch, wenn die Sperre aus der Übersicht stammt und dort der Lese-Token abgelehnt wurde (#221).
+    const auth = nowMs < optionsAuthUntil || (nowMs < retryNotBefore && lastError.code === 'auth');
+    return json({ ok: false, code: auth ? 'auth' : 'backoff' }, 503);
   }
   const client = createClient({
     token: env.AIRTABLE_TOKEN, baseId: env.AIRTABLE_BASE_ID, apiUrl: env.AIRTABLE_API_URL,
@@ -184,12 +193,11 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
     const status = error instanceof AirtableError ? error.status : -1;
     // 401/403 heißt wie in der Übersicht `auth` (Lese-Token abgelehnt), nicht allgemein `airtable_error`.
     const code = status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : 'airtable_error';
-    // Die längste Sperre gilt mit ihrem Grund: Eine später scheiternde Anfrage mit kürzerer Sperre ersetzt weder die Dauer noch den Grund.
-    const until = nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
-    if (until >= optionsNotBefore) {
-      optionsNotBefore = until;
-      optionsBackoffCode = code === 'auth' ? 'auth' : 'backoff';
-    }
+    // Die Sperre zählt ab der Antwort (#221). Die längste Sperre gilt; `auth` hat eine eigene Frist und geht
+    // deshalb nicht verloren, wenn eine gleichzeitig scheiternde Anfrage länger sperrt.
+    const until = clock(deps) + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS);
+    optionsNotBefore = Math.max(optionsNotBefore, until);
+    if (code === 'auth') optionsAuthUntil = Math.max(optionsAuthUntil, until);
     // Ein 429 sperrt die ganze Base; dann wartet auch die Übersicht.
     if (status === 429) retryNotBefore = Math.max(retryNotBefore, until);
     return json({ ok: false, code }, 502);

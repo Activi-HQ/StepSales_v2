@@ -353,7 +353,7 @@ test('Berufsgruppen ohne Bericht und ohne Vorschläge: Leerzustand in Worten', a
 // ---- Karte „Steuerung“ (#221): Rückmeldung nach einem Klick ----
 
 const sendDialOff = (ui: ReturnType<typeof boot>) => ui.run("sendControl({ action: 'dial_enabled', value: false }, 'Frage')") as Promise<void>;
-const controlMessage = (ui: ReturnType<typeof boot>) => String(ui.run('state.controlMessage'));
+const controlMessage = (ui: ReturnType<typeof boot>) => String(ui.run('controlMessageText()'));
 
 test('Steuerung: eine Antwort mit Status 200 ohne JSON gilt nicht als Erfolg', async () => {
   const ui = boot();
@@ -599,4 +599,100 @@ test('Übersicht: die Seite fragt die Zahl höchstens alle 3 Stunden, außer üb
   assert.equal(asked(), 2);
   await ui.run('loadProposals(true)');
   assert.equal(asked(), 3);
+});
+
+// ---- Steuerung: Randfälle aus der Graphify-Prüfung zu PR #401 (#221) ----
+
+test('Steuerung: die Meldung nach einem Klick wechselt mit der Sprache', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: false })
+    : path === '/api/control/options' ? jsonResponse(200, { ok: true, writable: true, dialEnabled: true, lines: 1, hardLimit: 3, campaigns: [], rules: [] }) : undefined));
+  await sendDialOff(ui);
+  const german = controlMessage(ui);
+  assert.equal(german, 'Keine Änderung, der Wert war schon so.');
+  assert.ok(textOf(ui.byId('control')).includes(german));
+  ui.run("setLang('en', false)");
+  const english = controlMessage(ui);
+  assert.notEqual(english, german);
+  assert.ok(english.length > 0);
+  assert.ok(textOf(ui.byId('control')).includes(english));
+  assert.ok(!textOf(ui.byId('control')).includes(german));
+  await ui.settled();
+});
+
+test('Steuerung: während die Auswahl nach einer Änderung nachlädt, bleiben die Knöpfe gesperrt', async () => {
+  const ui = boot();
+  await ui.settled();
+  const options = { ok: true, writable: true, dialEnabled: true, lines: 1, hardLimit: 3, campaigns: [], rules: [] };
+  ui.respondWith((path) => (path === '/api/control/options' ? jsonResponse(200, options) : undefined));
+  await ui.run('loadControl()');
+  let release: (response: Response) => void = () => {};
+  let reloading = false;
+  ui.respondWith((path) => {
+    if (path === '/api/control') return jsonResponse(200, { ok: true, changed: true, logged: true });
+    if (path === '/api/control/options') {
+      reloading = true;
+      return new Promise<Response>((resolve) => { release = resolve; }) as unknown as Response;
+    }
+    return undefined;
+  });
+  const sent = sendDialOff(ui);
+  for (let i = 0; i < 50 && !reloading; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(reloading, true);
+  // Die Änderung ist gespeichert, die Auswahl lädt noch: Die Knöpfe zeigen den alten Stand und bleiben gesperrt.
+  assert.equal(ui.run('state.controlBusy'), true);
+  assert.ok(Number(ui.run("$('control').querySelectorAll('button, input').length")) > 0);
+  assert.equal(ui.run("Array.from($('control').querySelectorAll('button, input')).every((node) => node.disabled)"), true);
+  release(jsonResponse(200, { ...options, dialEnabled: false }));
+  await sent;
+  assert.equal(ui.run('state.controlBusy'), false);
+  assert.equal(ui.run("Array.from($('control').querySelectorAll('button')).some((node) => !node.disabled)"), true);
+  await ui.settled(); // sendControl() stößt am Ende load() an; der Abruf soll nicht in den nächsten Test laufen
+});
+
+test('Auswahl der Steuerung: lehnt Airtable den Lese-Token in der Übersicht ab, heißt die Sperre auch hier auth', async () => {
+  resetStateForTests();
+  const deps = { now: () => START, fetchImpl: (async () => new Response('{}', { status: 401 })) as typeof fetch, keyResolver: keys.resolver, sleep: async () => {} };
+  const get = (path: string) => handle(new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), makeEnv().env, deps);
+  await get('/api/summary');
+  const options = await get('/api/control/options');
+  assert.equal(options.status, 503);
+  assert.deepEqual(await options.json(), { ok: false, code: 'auth' });
+  resetStateForTests();
+});
+
+test('Auswahl der Steuerung: auth bleibt sichtbar, auch wenn ein 429 länger sperrt', async () => {
+  resetStateForTests();
+  let status = 401;
+  const deps = { now: () => START, fetchImpl: (async () => new Response('{}', { status })) as typeof fetch, keyResolver: keys.resolver, sleep: async () => {} };
+  const get = (path: string) => handle(new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), makeEnv().env, deps);
+  assert.deepEqual(await (await get('/api/control/options')).json(), { ok: false, code: 'auth' });
+  // Eine Seite der Übersicht scheitert danach mit 429 und sperrt die Base länger.
+  status = 429;
+  await get('/api/summary');
+  assert.deepEqual(await (await get('/api/control/options')).json(), { ok: false, code: 'auth' });
+  resetStateForTests();
+});
+
+test('Auswahl der Steuerung: die Sperre nach einem 429 zählt ab der Antwort, nicht ab dem Beginn der Anfrage', async () => {
+  resetStateForTests();
+  let nowMs = START.getTime();
+  let status = 429;
+  let calls = 0;
+  // Die Anfrage an Airtable dauert 20 Sekunden; erst dann kommt das 429.
+  const fetchImpl = (async () => { calls += 1; if (status === 429) nowMs += 20_000; return new Response('{"records":[]}', { status }); }) as typeof fetch;
+  const deps = { now: () => new Date(nowMs), fetchImpl, keyResolver: keys.resolver, sleep: async () => {} };
+  const get = () => handle(new Request('https://dashboard.example.com/api/control/options', { headers: { 'Cf-Access-Jwt-Assertion': token } }), makeEnv().env, deps);
+  assert.equal((await get()).status, 502);
+  status = 200;
+  // 30 Sekunden nach der Antwort (50 nach dem Beginn) sperrt Airtable noch: keine neue Anfrage.
+  nowMs = START.getTime() + 20_000 + 30_000;
+  const before = calls;
+  assert.equal((await get()).status, 503);
+  assert.equal(calls, before);
+  // 36 Sekunden nach der Antwort ist die Sperre vorbei.
+  nowMs = START.getTime() + 20_000 + 36_000;
+  assert.equal((await get()).status, 200);
+  resetStateForTests();
 });
