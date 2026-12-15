@@ -158,3 +158,241 @@ def test_package_never_contains_itself(tmp_path: Path, monkeypatch: pytest.Monke
     names = packed_names(builder.build(root))
     assert "skills/probe-skill/stepsales.plugin" not in names
     assert "skills/probe-skill/SKILL.md" in names
+
+
+# --- Marketplace im Repo (#413, ADR-0034) -------------------------------------------------
+
+MARKETPLACE = REPO / ".claude-plugin" / "marketplace.json"
+TREE = REPO / "plugins" / "stepsales"
+STAND = SRC_DIR / "stand.json"
+REBUILD = "python .claude/plugin-src/build_plugin.py --repo"
+
+
+def tree_files(root: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(root).as_posix(): p.read_bytes()
+        for p in sorted(root.rglob("*"))
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+
+
+def test_marketplace_lists_the_plugin_folder() -> None:
+    market = json.loads(MARKETPLACE.read_text(encoding="utf-8"))
+    assert market["name"] and market["owner"]["name"]
+    [entry] = market["plugins"]
+    assert entry["name"] == "stepsales"
+    assert entry["source"] == "./plugins/stepsales"
+    # Version nur in plugin.json, nie zusätzlich im Eintrag (sonst gilt still plugin.json).
+    assert "version" not in entry
+
+
+def test_plugin_folder_equals_built_package() -> None:
+    """plugins/stepsales/ ist genau das Paket aus .claude/skills, nichts mehr, nichts weniger."""
+    expected = load_builder().package_files()
+    assert tree_files(TREE) == expected, f"Ordner veraltet: {REBUILD} ausführen"
+
+
+def test_version_rises_when_content_changes() -> None:
+    """Ohne neue Version holt die Claude-App eine Änderung nicht (#413)."""
+    builder = load_builder()
+    files = builder.package_files()
+    version = json.loads(files[".claude-plugin/plugin.json"])["version"]
+    stand = json.loads(STAND.read_text(encoding="utf-8"))
+    current = builder.content_sha256(files)
+    assert builder.version_key(version) >= builder.version_key(stand["version"]), (
+        "Version kleiner als im Fingerabdruck"
+    )
+    if stand["content_sha256"] != current:
+        assert builder.version_key(version) > builder.version_key(stand["version"]), (
+            "Skills geändert, Version gleich: Version in .claude/plugin-src/plugin.json "
+            f"erhöhen, dann {REBUILD}"
+        )
+        pytest.fail(f"Fingerabdruck veraltet: {REBUILD} ausführen")
+    assert stand["version"] == version, f"Fingerabdruck veraltet: {REBUILD} ausführen"
+
+
+def test_content_fingerprint_ignores_only_the_version() -> None:
+    builder = load_builder()
+    files = builder.package_files()
+    base = builder.content_sha256(files)
+    manifest = json.loads(files[".claude-plugin/plugin.json"])
+    bumped = dict(files)
+    bumped[".claude-plugin/plugin.json"] = json.dumps({**manifest, "version": "9.9.9"}).encode()
+    assert builder.content_sha256(bumped) == base
+    described = dict(files)
+    described[".claude-plugin/plugin.json"] = json.dumps(
+        {**manifest, "description": "anders"}
+    ).encode()
+    assert builder.content_sha256(described) != base  # Hinweis Graphify, PR #414
+    changed = dict(files)
+    some_skill = next(n for n in files if re.fullmatch(r"skills/[^/]+/SKILL\.md", n))
+    changed[some_skill] += b"\n"
+    assert builder.content_sha256(changed) != base
+
+
+def test_rebuild_refuses_changed_content_with_same_version(tmp_path: Path) -> None:
+    """--repo bricht ab, wenn sich die Skills ändern und die Version nicht (#413)."""
+    builder = load_builder()
+    files = builder.package_files()
+    version = json.loads(files[".claude-plugin/plugin.json"])["version"]
+    stand = tmp_path / "stand.json"
+    stand.write_text(json.dumps({"version": version, "content_sha256": "0" * 64}))
+    with pytest.raises(SystemExit, match="Version"):
+        builder.write_tree(tmp_path / "tree", stand)
+    stand.write_text(json.dumps({"version": "0.0.0", "content_sha256": "0" * 64}))
+    builder.write_tree(tmp_path / "tree", stand)
+    assert tree_files(tmp_path / "tree") == files
+    assert json.loads(stand.read_text())["version"] == version
+
+
+def test_rebuild_refuses_lower_version(tmp_path: Path) -> None:
+    """Eine niedrigere Version holen Clients nicht; --repo bricht ab (Hinweis Graphify, PR #414)."""
+    builder = load_builder()
+    stand = tmp_path / "stand.json"
+    stand.write_text(json.dumps({"version": "99.0.0", "content_sha256": "0" * 64}))
+    with pytest.raises(SystemExit, match="kleiner"):
+        builder.write_tree(tmp_path / "tree", stand)
+    assert builder.version_key("0.10.0") > builder.version_key("0.9.1")
+
+
+def test_failed_rebuild_keeps_previous_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bricht das Schreiben ab, bleibt der alte Plugin-Ordner ganz (Hinweis Graphify, PR #414)."""
+    builder = load_builder()
+    stand = tmp_path / "stand.json"
+    target = tmp_path / "tree"
+    builder.write_tree(target, stand)
+    before = tree_files(target)
+    calls = {"n": 0}
+    original = Path.write_bytes
+
+    def failing_write(self: Path, data: bytes) -> int:
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise OSError("Platte voll")
+        return original(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", failing_write)
+    with pytest.raises(OSError):
+        builder.write_tree(target, stand)
+    monkeypatch.undo()
+    assert tree_files(target) == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".tree.lock", "stand.json", "tree"]
+
+
+def test_failed_swap_restores_previous_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scheitert das Einsetzen des neuen Ordners, kommt der alte zurück (Graphify, PR #414)."""
+    builder = load_builder()
+    stand = tmp_path / "stand.json"
+    target = tmp_path / "tree"
+    builder.write_tree(target, stand)
+    before = tree_files(target)
+    original = Path.rename
+
+    def failing_rename(self: Path, dest: Path) -> Path:
+        if Path(dest) == target and ".neu-" in self.name:
+            raise OSError("Tausch gescheitert")
+        return original(self, dest)
+
+    monkeypatch.setattr(Path, "rename", failing_rename)
+    with pytest.raises(OSError):
+        builder.write_tree(target, stand)
+    monkeypatch.undo()
+    assert tree_files(target) == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".tree.lock", "stand.json", "tree"]
+
+
+def test_failed_stand_write_keeps_previous_stand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bricht das Schreiben von stand.json ab, bleibt die alte Datei ganz (Hinweis Graphify)."""
+    builder = load_builder()
+    stand = tmp_path / "stand.json"
+    builder.write_tree(tmp_path / "tree", stand)
+    # Alter Stand mit erkennbarem Ordner und niedrigerer Version, damit der Lauf bis zum
+    # Tausch kommt und ein Zurücktauschen nachweisbar ist.
+    (tmp_path / "tree" / "marker.txt").write_text("alt")
+    stand.write_text(json.dumps({"version": "0.0.0", "content_sha256": "0" * 64}))
+    before = stand.read_text()
+    tree_before = tree_files(tmp_path / "tree")
+
+    def failing_replace(src: str, dst: str) -> None:
+        raise OSError("Platte voll")
+
+    monkeypatch.setattr(builder.os, "replace", failing_replace)
+    with pytest.raises(OSError):
+        builder.write_tree(tmp_path / "tree", stand)
+    monkeypatch.undo()
+    assert stand.read_text() == before
+    assert tree_files(tmp_path / "tree") == tree_before
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".tree.lock", "stand.json", "tree"]
+
+
+def test_second_run_is_refused_while_first_holds_lock(tmp_path: Path) -> None:
+    """Zwei Läufe gleichzeitig: der zweite bricht ab, statt Ordner zu tauschen (Graphify, #414)."""
+    import fcntl
+
+    builder = load_builder()
+    stand = tmp_path / "stand.json"
+    target = tmp_path / "tree"
+    builder.write_tree(target, stand)
+    before = tree_files(target)
+    with open(tmp_path / ".tree.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        with pytest.raises(SystemExit, match="anderer Lauf"):
+            builder.write_tree(target, stand)
+    assert tree_files(target) == before
+
+
+def test_builder_loads_without_fcntl(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Unter Windows fehlt fcntl; das Skript muss trotzdem laden und bauen (Graphify, #414)."""
+    import sys
+
+    monkeypatch.setitem(sys.modules, "fcntl", None)
+    builder = load_builder()
+    assert builder.fcntl is None
+    assert builder.build(tmp_path / "zip").is_file()
+    builder.write_tree(tmp_path / "tree", tmp_path / "stand.json")
+    assert (tmp_path / "tree" / ".claude-plugin" / "plugin.json").is_file()
+
+
+def test_failed_stand_write_keeps_original_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scheitert das Schreiben von stand.json, kommt der echte Fehler an (Graphify, #414)."""
+    builder = load_builder()
+    real_fdopen = builder.os.fdopen
+
+    class Failing:
+        def __init__(self, fd: int) -> None:
+            self.inner = real_fdopen(fd, "w", encoding="utf-8")
+
+        def __enter__(self) -> Failing:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            self.inner.close()
+
+        def write(self, text: str) -> int:
+            raise ValueError("Schreibfehler")
+
+    monkeypatch.setattr(builder.os, "fdopen", lambda fd, *a, **k: Failing(fd))
+    with pytest.raises(ValueError, match="Schreibfehler"):
+        builder.write_tree(tmp_path / "tree", tmp_path / "stand.json")
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".tree.lock"]
+
+
+def test_failed_mkstemp_leaves_no_staging(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scheitert mkstemp, bleibt kein Zwischenordner liegen (Graphify, #414)."""
+    builder = load_builder()
+
+    def failing_mkstemp(*a: object, **k: object) -> tuple[int, str]:
+        raise OSError("keine Datei")
+
+    monkeypatch.setattr(builder.tempfile, "mkstemp", failing_mkstemp)
+    with pytest.raises(OSError, match="keine Datei"):
+        builder.write_tree(tmp_path / "tree", tmp_path / "stand.json")
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".tree.lock"]
