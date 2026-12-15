@@ -22,17 +22,15 @@ test('nach einer Zeitüberschreitung ohne Stand liest die wartende Anfrage selbs
   assert.equal(result, 'selbst gelesen');
 });
 
-test('lösen mehrere Anfragen nacheinander einen hängenden Abruf ab, wartet keine länger als zweimal die Wartezeit', async () => {
-  const WAIT = 80;
+test('lösen mehrere Anfragen nacheinander hängende Abrufe ab, liest immer nur eine; die übrigen warten weiter', async () => {
+  const WAIT = 60;
   const hang = () => new Promise<string>(() => {});
+  let started = 0;
+  const job = () => { started += 1; return hang(); };
   void shareInflight('k', WAIT, hang); // hängt für immer
-  // Drei Anfragen, deren eigener Abruf ebenfalls hängt: Sie lösen einander im Abstand der Wartezeit ab.
-  for (let i = 0; i < 3; i += 1) void shareInflight('k', WAIT, hang);
-  const started = Date.now();
-  const result = await shareInflight('k', WAIT, async () => 'selbst gelesen');
-  const waited = Date.now() - started;
-  assert.equal(result, 'selbst gelesen');
-  // Ohne Gesamtgrenze wären es vier Wartezeiten (320 ms); mit ihr zwei (160 ms).
-  assert.ok(waited < 3 * WAIT, `gewartet: ${waited} ms`);
-  assert.ok(waited >= WAIT, `gewartet: ${waited} ms`);
+  // Vier Anfragen warten auf den hängenden Abruf; ihr eigener Abruf hängt ebenfalls.
+  for (let i = 0; i < 4; i += 1) void shareInflight('k', WAIT, job);
+  await new Promise<void>((resolve) => { setTimeout(resolve, WAIT * 2 + WAIT / 2); });
+  // Nach zweieinhalb Wartezeiten haben genau zwei abgelöst (je Wartezeit eine), nicht alle vier zugleich.
+  assert.equal(started, 2);
 });
