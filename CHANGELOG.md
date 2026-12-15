@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
+- #221 (2026-12-15, Deploy, Freigabe Adel im Chat): Dashboard `stepsales-dashboard` von `main` `d1689e8` deployt, Version `eced0dce-5329-4529-a5cb-e336c9724d5d` (16:20 Uhr). Damit ist die Änderung aus PR #458 live. Ablauf und Prüfung in `docs/runbooks/dashboard.md`; nach der Anmeldung nicht geprüft.
 - #222 (2026-12-15, Deploy, Freigabe Adel im Chat): Dashboard `stepsales-dashboard` von `main` `7196384` deployt, Version `107f0141-cccf-409c-8b36-8e67b9d50136` (15:31 Uhr). Damit sind die Änderungen aus PR #455 live. Ablauf und Prüfung in `docs/runbooks/dashboard.md`; nach der Anmeldung nicht geprüft.
 - #222 (2026-12-15, nur Doku): `docs/runbooks/airtable-api-verbrauch.md`, Abschnitt 5: Der Abschnitt „Noch nicht gemergt: Seiten aus PR #300“ heißt jetzt „Seiten je Bereich“ und ist am Stand von `main` neu gezählt (dazu die Kostenabfrage aus #233 und die Seite „Berufsgruppen“ aus #284).
 - #221 (2026-12-15, Deploy, Freigabe Adel im Chat): Dashboard `stepsales-dashboard` von `main` `c7422c3` deployt, Version `f66836c5-9f83-4aa1-a7b5-ac4722cd1cfa`, vorher `9e99c31b`. Enthält #452 und den Dashboard-Teil von #219. Nach der Anmeldung nicht geprüft.
