@@ -478,6 +478,8 @@ async function loadLive() {
 function drawOverview(data) {
   try {
     render(data);
+    // Eine Meldung aus einem früheren, gescheiterten Zeichnen gilt nicht mehr; die zu einer Fehlerantwort bleibt.
+    if (state.overviewProblem && state.overviewProblem.title === 'page.renderTitle') state.overviewProblem = null;
   } catch (error) {
     console.error('render', error);
     state.overviewProblem = { title: 'page.renderTitle', text: 'page.renderText', params: {} };

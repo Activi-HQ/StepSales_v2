@@ -872,3 +872,23 @@ test('Leads: Leerzeichen am Rand der Suche bleiben nach dem Laden im Feld stehen
   ui.run("renderLeads(view.data.leads)");
   assert.equal(ui.byId('leads-q').value, 'TEST');
 });
+
+test('Übersicht: nach einem gelungenen Neuzeichnen (Sprachwechsel) verschwindet die Meldung zum Zeichenfehler', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot();
+    await ui.settled();
+    const good = ui.run('JSON.stringify(state.data)') as string;
+    const broken = JSON.parse(good);
+    broken.lines = { configured: 1 };
+    broken.queue = null;
+    ui.respondWith((path) => (path.startsWith('/api/summary') ? jsonResponse(200, broken) : undefined));
+    await ui.run('load(LOAD_NOW)');
+    assert.ok(ui.banners().includes('Seite nicht vollständig dargestellt.'), ui.banners());
+    // Dieselbe Ansicht mit zeichenbaren Daten, ohne neuen Abruf: Der Sprachwechsel zeichnet neu.
+    ui.run(`state.data = ${good}`);
+    ui.run("setLang('en', false)");
+    assert.equal(ui.run('state.overviewProblem'), null);
+    ui.run("setLang('de', false)");
+    assert.ok(!ui.banners().includes('Seite nicht vollständig dargestellt.'), ui.banners());
+  });
+});
