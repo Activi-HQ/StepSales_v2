@@ -94,6 +94,8 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
   - Jeder neue Commit startet eine neue Prüfung, auch ein Fix-Commit für Graphify-Hinweise und ein Merge von `main` in den Branch. Ein Ergebnis auf einem früheren Commit reicht nicht.
   - Graphify beginnt erst, wenn 30 Minuten lang kein neuer Commit kam (laut Ausgabe des Check-Runs, Stand 2026-12-15). Der Kommentar `@graphify review` im PR startet die Prüfung sofort.
   - Entwurfs-PRs (Draft) prüft Graphify nicht, auch nicht auf `@graphify review` (Antwort von Graphify in PR #471, 2026-12-15). Vor dem Merge den PR auf „Ready for review“ setzen und die Prüfung abwarten.
+  - **Ausnahme** (Entscheidung Denis, Chat, 2026-12-15, #475): Ohne abgeschlossene Graphify-Prüfung darf nur gemergt werden, wenn (1) Denis oder Adel es ausdrücklich freigeben, (2) der PR ausschließlich Doku ändert (Markdown-Dateien; nicht Skills unter `.claude/skills/` oder `plugins/`, kein Code, keine Workflows, keine Konfiguration) und (3) die Freigabe mit Datum im PR steht. Erster Fall: PR #471, Commit `8a98865` (#470).
+  - Graphify ist **kein** Pflicht-Check in der Branch-Protection von `main` (Entscheidung Denis, Chat, 2026-12-15, #475). GitHub setzt diese Regel also nicht durch; sie gilt als Arbeitsregel.
 
 ### Tester, Coach und Änderungen am Prompt
 
