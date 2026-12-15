@@ -95,7 +95,7 @@ const log = (level: 'log' | 'error', data: Record<string, unknown>): void => con
  * Liest gerade eine andere Anfrage dieselben Tabellen, wartet diese hier auf deren Ergebnis (inflight.ts).
  */
 function refresh<T extends { truncated: string[] }>(
-  part: string, slot: Slot<T>, env: PageEnv, now: Date, client: Client, source: PageSource, waitMs: number, load: () => Promise<T>,
+  part: string, slot: Slot<T>, env: PageEnv, now: Date, client: Client, source: PageSource, waitMs: number, clock: () => number, load: () => Promise<T>,
 ): Promise<{ data: T | null; error: SourceError }> {
   type Result = { data: T | null; error: SourceError };
   const ttlMs = Math.max(15, Number(env.CACHE_TTL_SECONDS) || 60) * 1000;
@@ -106,7 +106,8 @@ function refresh<T extends { truncated: string[] }>(
   const settled = (): Result | undefined => {
     const current = slot.get();
     if (current && nowMs - current.at < ttlMs) return { data: current.data, error: NO_ERROR };
-    const paused = source.pausedBy(nowMs);
+    // Die Pause gegen die Uhr von jetzt prüfen: Nach dem Warten kann sie schon wieder vorbei sein (wie currentRaw).
+    const paused = source.pausedBy(clock());
     return paused ? { data: current?.data ?? null, error: paused } : undefined;
   };
   // Der Abruf scheitert nie (Fehler werden zu { data, error }): Wartende bekommen dasselbe wie der Auslöser.
@@ -122,7 +123,8 @@ function refresh<T extends { truncated: string[] }>(
         code: status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : status === 0 ? 'unreachable' : 'error',
         status: Math.max(0, status),
       };
-      source.pause(nowMs + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS), failure);
+      // Die Sperre zählt ab der Antwort, nicht ab dem Beginn der Anfrage: Airtable sperrt ab dem 429 (#221).
+      source.pause(clock() + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS), failure);
       log('error', {
         message: 'airtable_refresh', part, ok: false, status, requests: client.requests,
         error: error instanceof Error ? error.message : String(error),
@@ -140,13 +142,14 @@ function refresh<T extends { truncated: string[] }>(
  */
 export async function handleOpenProposals(env: PageEnv, deps: PageDeps, source: PageSource): Promise<PageResult> {
   if (!env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) return { status: 503, body: { ok: false, code: 'not_configured' } };
-  const nowMs = (deps.now ?? (() => new Date()))().getTime();
+  const clock = (): number => (deps.now ?? (() => new Date()))().getTime();
+  const nowMs = clock();
   const answer = (stale: boolean): PageResult | undefined =>
     (heldOpen ? { status: 200, body: { ok: true, open: heldOpen.count, capped: heldOpen.capped, at: new Date(heldOpen.at).toISOString(), stale } } : undefined);
   // Vor dem Lesen und nach jedem Warten neu ansehen: frischer Stand, eigene Sperre nach einem Fehler, Pause der Base.
   const settled = (): PageResult | undefined => {
     if (heldOpen && nowMs - heldOpen.at < OPEN_PROPOSALS_TTL_MS) return answer(false);
-    if (nowMs < openRetryAt || source.pausedBy(nowMs)) return answer(true) ?? { status: 503, body: { ok: false, code: 'backoff' } };
+    if (nowMs < openRetryAt || source.pausedBy(clock())) return answer(true) ?? { status: 503, body: { ok: false, code: 'backoff' } };
     return undefined;
   };
   const job = async (): Promise<PageResult> => {
@@ -164,7 +167,8 @@ export async function handleOpenProposals(env: PageEnv, deps: PageDeps, source: 
       const code = status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : status === 0 ? 'unreachable' : 'error';
       // Auch nach einem Fehler höchstens alle 3 Stunden. Ein 429 sperrt die ganze Base: dann warten auch die Übersicht und die Seiten.
       openRetryAt = nowMs + OPEN_PROPOSALS_TTL_MS;
-      if (status === 429) source.pause(nowMs + BACKOFF_429_MS, { code, status });
+      // Die Sperre der Base zählt ab der Antwort (#221); die eigene Frist oben ab dem Beginn, sie ist drei Stunden lang.
+      if (status === 429) source.pause(clock() + BACKOFF_429_MS, { code, status });
       log('error', {
         message: 'airtable_refresh', part: 'open_proposals', ok: false, status, requests: client.requests,
         error: error instanceof Error ? error.message : String(error),
@@ -233,7 +237,7 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   const waitMs = deps.inflightWaitMs ?? INFLIGHT_WAIT_MS;
   // Meldet der Grundstand einen Fehler, läuft dort schon eine Pause: dann auch hier nichts Neues lesen.
   const extraOf = async <T extends { truncated: string[] }>(part: string, slot: Slot<T>, load: () => Promise<T>): Promise<{ data: T | null; error: SourceError }> =>
-    (base.error.code ? { data: slot.get()?.data ?? null, error: base.error } : refresh(part, slot, env, now, client, source, waitMs, load));
+    (base.error.code ? { data: slot.get()?.data ?? null, error: base.error } : refresh(part, slot, env, now, client, source, waitMs, () => (deps.now ?? (() => new Date()))().getTime(), load));
 
   if (name === 'scraping') {
     const extra = await extraOf('scraping', { get: () => held.scraping, set: (next) => { held.scraping = next; } }, () => loadScrapingExtra(client, now));
