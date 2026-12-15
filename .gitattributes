@@ -1,0 +1,7 @@
+# Zeilenenden (#406): Textdateien werden überall mit LF ausgecheckt, auch unter Windows
+# mit core.autocrlf=true. Sonst schlägt dort ein Dashboard-Test fehl und git status
+# zeigt Dateien als geändert, ohne dass sich der Inhalt geändert hat.
+* text=auto eol=lf
+
+# Bilder nie umwandeln.
+*.png binary
