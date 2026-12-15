@@ -811,3 +811,84 @@ test('Übersicht: scheitert ein langsamer Abruf nach einem 429 der Auswahl, blei
   assert.equal(((await again.json()) as { source: { code: string } }).source.code, 'rate_limit');
   resetStateForTests();
 });
+
+// ---- Übersicht: Fehlerantwort und Zeichenfehler wie auf den Seiten (#222) ----
+
+test('Übersicht: eine Fehlerantwort ohne source zeigt „Seite nicht geladen“ mit dem Status, nicht „Keine Verbindung“', async () => {
+  for (const [response, detail] of [
+    [() => jsonResponse(500, { error: 'internal' }), '500, internal'],
+    [() => new Response('Fehler.', { status: 500 }), '500'],
+    [() => jsonResponse(400, { error: '<b>nicht als Code</b>' }), '400'],
+  ] as const) {
+    const ui = boot({ respond: (path) => (path.startsWith('/api/summary') ? response() : undefined) });
+    await ui.settled();
+    const text = ui.banners();
+    assert.ok(text.includes('Seite nicht geladen.') && text.includes(`(${detail})`), text);
+    assert.ok(!text.includes('Keine Verbindung') && !text.includes('<b>'), text);
+  }
+});
+
+test('Übersicht: wirft das Zeichnen, steht der Fehler in der Konsole und es erscheint nicht „Keine Verbindung“', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot();
+    await ui.settled();
+    const summary = JSON.parse(ui.run('JSON.stringify(state.data)') as string);
+    summary.lines = { configured: 1 }; // unvollständig: render() wirft
+    summary.queue = null;
+    ui.respondWith((path) => (path.startsWith('/api/summary') ? jsonResponse(200, summary) : undefined));
+    await ui.run('load(LOAD_NOW)');
+    const text = ui.banners();
+    assert.ok(text.includes('Seite nicht vollständig dargestellt.'), text);
+    assert.ok(!text.includes('Keine Verbindung'), text);
+    assert.ok(ui.errors.some((args) => args[0] === 'render'), JSON.stringify(ui.errors));
+    // Ein Sprachwechsel läuft trotzdem durch.
+    ui.run("setLang('en', false)");
+    assert.equal(ui.run('document.documentElement.lang'), 'en');
+    // Nach einem gelungenen Abruf verschwindet die Meldung.
+    ui.respondWith(undefined);
+    await ui.run('load(LOAD_NOW)');
+    assert.ok(!ui.banners().includes('not fully') && ui.run('state.overviewProblem') === null, ui.banners());
+  });
+});
+
+test('Übersicht: ein Netzfehler zeigt wie bisher „Keine Verbindung“', async () => {
+  const ui = boot({ respond: (path) => { if (path.startsWith('/api/summary')) throw new TypeError('fetch failed'); return undefined; } });
+  await ui.settled();
+  const text = ui.banners();
+  assert.ok(text.includes('Keine Verbindung zum Dashboard.') && text.includes('Der Server antwortet nicht'), text);
+  assert.ok(!text.includes('Seite nicht'), text);
+});
+
+test('Leads: Leerzeichen am Rand der Suche bleiben nach dem Laden im Feld stehen', async () => {
+  const ui = boot({ hash: '#leads' });
+  await ui.settled();
+  ui.byId('leads-q').value = 'TEST ';
+  ui.run('searchLeads(true)');
+  await ui.settled();
+  assert.equal(ui.run('view.query.q'), 'TEST');
+  assert.equal(ui.byId('leads-q').value, 'TEST ');
+  // Weicht der Inhalt wirklich ab, wird er ersetzt.
+  ui.byId('leads-q').value = 'etwas anderes';
+  ui.run("renderLeads(view.data.leads)");
+  assert.equal(ui.byId('leads-q').value, 'TEST');
+});
+
+test('Übersicht: nach einem gelungenen Neuzeichnen (Sprachwechsel) verschwindet die Meldung zum Zeichenfehler', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot();
+    await ui.settled();
+    const good = ui.run('JSON.stringify(state.data)') as string;
+    const broken = JSON.parse(good);
+    broken.lines = { configured: 1 };
+    broken.queue = null;
+    ui.respondWith((path) => (path.startsWith('/api/summary') ? jsonResponse(200, broken) : undefined));
+    await ui.run('load(LOAD_NOW)');
+    assert.ok(ui.banners().includes('Seite nicht vollständig dargestellt.'), ui.banners());
+    // Dieselbe Ansicht mit zeichenbaren Daten, ohne neuen Abruf: Der Sprachwechsel zeichnet neu.
+    ui.run(`state.data = ${good}`);
+    ui.run("setLang('en', false)");
+    assert.equal(ui.run('state.overviewProblem'), null);
+    ui.run("setLang('de', false)");
+    assert.ok(!ui.banners().includes('Seite nicht vollständig dargestellt.'), ui.banners());
+  });
+});

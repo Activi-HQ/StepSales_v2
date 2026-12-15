@@ -32,6 +32,9 @@ async function waitFor<T>(result: Promise<T>, waitMs: number): Promise<T | typeo
  * Liefert es einen Wert (zum Beispiel aus dem inzwischen gefüllten Zwischenspeicher), ist nichts mehr zu lesen.
  */
 export async function shareInflight<T>(key: string, waitMs: number, job: () => Promise<T>, settled?: () => T | undefined): Promise<T> {
+  // Bewusst ohne Gesamtgrenze je Anfrage: Löst eine andere Anfrage einen hängenden Abruf ab, warten die übrigen auf
+  // diesen neuen Abruf, wieder bis zur Wartezeit. Eine Gesamtgrenze ließe nach ihrem Ablauf alle Wartenden zugleich
+  // selbst lesen; mehrere gleichzeitige Abrufe gegen Airtable wiegen schwerer als eine lange Wartezeit (#222).
   for (;;) {
     const known = settled?.();
     if (known !== undefined) return known;
@@ -42,7 +45,12 @@ export async function shareInflight<T>(key: string, waitMs: number, job: () => P
     if (shared !== TIMED_OUT) return shared;
     // Nicht fertig geworden. Hat inzwischen eine andere Anfrage übernommen, auf diese warten; sonst selbst lesen
     // (der Eintrag unten ersetzt den hängenden). So liest nach einem Hänger nur eine.
-    if (running.get(key) === entry) break;
+    if (running.get(key) === entry) {
+      // Vor dem eigenen Lesen noch einmal nachsehen: Während des Wartens kann der Stand eingetroffen sein (#222).
+      const late = settled?.();
+      if (late !== undefined) return late;
+      break;
+    }
   }
   const mine = { result: job(), startedAt: Date.now() };
   running.set(key, mine);

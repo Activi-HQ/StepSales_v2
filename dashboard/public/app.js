@@ -110,11 +110,11 @@ function setLang(lang, remember) {
   if (remember) store.set('stepsales.lang', state.lang);
   setFormats();
   applyStaticTexts();
-  if (state.data) render(state.data);
+  if (state.data) drawOverview(state.data); // ein Zeichenfehler hält den Sprachwechsel nicht auf
   // Auch ohne Auswahl: Steht nur die Meldung zu einem Klick da, wechselt sie mit der Sprache (#221).
   if (state.control || state.controlMessage) drawControl();
   drawProposals();
-  renderBanners(state.data, state.fetchError);
+  overviewBanners(state.data, state.fetchError);
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
   if (typeof afterLang === 'function') afterLang(); // fehlt pages.js, läuft die Übersicht ohne die Seiten
@@ -471,6 +471,28 @@ async function loadLive() {
 
 // --- Laden -----------------------------------------------------------------
 
+/**
+ * Zeichnet die Übersicht und fängt einen Fehler dabei ab: Er ist kein Netzfehler. Die Übersicht bekommt eine
+ * eigene Meldung, der Fehler selbst steht in der Konsole (wie drawPage() in pages.js, #222).
+ */
+function drawOverview(data) {
+  try {
+    render(data);
+    // Eine Meldung aus einem früheren, gescheiterten Zeichnen gilt nicht mehr; die zu einer Fehlerantwort bleibt.
+    if (state.overviewProblem && state.overviewProblem.title === 'page.renderTitle') state.overviewProblem = null;
+  } catch (error) {
+    console.error('render', error);
+    state.overviewProblem = { title: 'page.renderTitle', text: 'page.renderText', params: {} };
+  }
+}
+
+/** Meldungen der Übersicht: die üblichen, davor die Meldung zu einer Fehlerantwort oder einem Zeichenfehler. */
+function overviewBanners(data, fetchErrorKey) {
+  renderBanners(data, fetchErrorKey);
+  const problem = state.overviewProblem;
+  if (problem) $('banners').prepend(banner('critical', t(problem.title), t(problem.text, problem.params)));
+}
+
 async function load(direct) {
   // Jeder Abruf läuft über die Warteschlange in pages.js; sie ruft für die Übersicht hierher zurück.
   if (typeof queueLoad === 'function' && direct !== LOAD_NOW) return queueLoad();
@@ -478,28 +500,39 @@ async function load(direct) {
   const live = loadLive();
   $('refresh').disabled = true;
   state.fetchError = '';
+  state.overviewProblem = null;
+  let response = null;
   try {
-    // Ist die Access-Sitzung abgelaufen, antwortet Cloudflare mit einer Weiterleitung zur Anmeldung.
-    const response = await fetch(`/api/summary?scope=${encodeURIComponent(state.scope)}`, { redirect: 'manual', cache: 'no-store' });
-    if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
-      state.fetchError = 'banner.session';
+    response = await fetch(`/api/summary?scope=${encodeURIComponent(state.scope)}`, { redirect: 'manual', cache: 'no-store' });
+  } catch {
+    state.fetchError = 'banner.server'; // nur hier: der Server hat nicht geantwortet
+  }
+  // Ist die Access-Sitzung abgelaufen, antwortet Cloudflare mit einer Weiterleitung zur Anmeldung.
+  if (response && (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403)) {
+    state.fetchError = 'banner.session';
+  } else if (response) {
+    let data = null;
+    try {
+      data = await response.json();
+    } catch { /* Antwort ohne JSON, zum Beispiel eine 500 als Text: unten als Fehlerantwort gemeldet */ }
+    if (!data || typeof data !== 'object') data = {};
+    if (data.viewer) state.viewer = data.viewer;
+    if (data.lines) {
+      state.data = data;
+      state.dataAt = data.dataAt;
+      drawOverview(data);
     } else {
-      const data = await response.json();
-      if (data.viewer) state.viewer = data.viewer;
-      if (data.lines) {
-        state.data = data;
-        state.dataAt = data.dataAt;
-        render(data);
-        renderBanners(data, '');
-      } else {
-        renderBanners(data, '');
-        if (!state.data) $('content').hidden = true;
+      if (!state.data) $('content').hidden = true;
+      // Die Fehlerantworten des Workers zu Airtable tragen source und zeigen ihre Meldung über renderBanners.
+      // Jede andere Antwort ohne Daten bekommt eine eigene Meldung mit dem Status, wie auf den Seiten (#222).
+      if (!data.source) {
+        const code = typeof data.error === 'string' && /^[a-z_]{1,40}$/.test(data.error) ? data.error : '';
+        state.overviewProblem = { title: 'page.errorTitle', text: 'page.errorText', params: { detail: code ? `${response.status}, ${code}` : String(response.status) } };
       }
     }
-  } catch {
-    state.fetchError = 'banner.server';
+    overviewBanners(data, '');
   }
-  if (state.fetchError) renderBanners(state.data, state.fetchError);
+  if (state.fetchError) overviewBanners(state.data, state.fetchError);
   state.loaded = true;
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');

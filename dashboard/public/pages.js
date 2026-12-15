@@ -327,8 +327,9 @@ function renderLeads(d) {
   setText('leads-sub', d.matches > d.items.length
     ? t('leads.subLimited', { shown: int.format(d.items.length), n: int.format(d.matches), total: int.format(d.total) })
     : t('leads.sub', { n: int.format(d.matches), total: int.format(d.total) }));
-  // Während jemand tippt, bleibt das Feld, wie es ist.
-  if (document.activeElement !== $('leads-q')) $('leads-q').value = view.query.q;
+  // Während jemand tippt, bleibt das Feld, wie es ist. Auch sonst nur ersetzen, wenn der Inhalt abweicht:
+  // Leerzeichen am Rand der Eingabe (gesucht wird ohne sie) bleiben stehen (#222).
+  if (document.activeElement !== $('leads-q') && $('leads-q').value.trim() !== view.query.q) $('leads-q').value = view.query.q;
   fillSelect('leads-status', [['', t('leads.allStatuses')], ...d.statuses.filter((s) => s.status !== '(leer)')
     .map((s) => [s.status, `${label('lead', s.status)} (${int.format(s.count)})`])], view.query.status);
   fillSelect('leads-campaign', [['', t('leads.allCampaigns')], ['none', t('leads.noCampaign')], ...d.campaigns.map((c) => [c.id, c.name])], view.query.campaign);

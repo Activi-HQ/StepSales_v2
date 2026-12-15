@@ -18,6 +18,8 @@ export interface Deps {
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   keyResolver?: KeyResolver;
+  /** Nur für Tests: wie lange eine Anfrage höchstens auf den laufenden Abruf einer anderen wartet. */
+  inflightWaitMs?: number;
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -97,43 +99,56 @@ const log = (level: 'log' | 'error', data: Record<string, unknown>): void => con
 const clock = (deps: Deps): number => (deps.now ?? (() => new Date()))().getTime();
 
 async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw | null; error: SourceError }> {
+  type Result = { raw: Raw | null; error: SourceError };
   const ttlMs = Math.max(15, Number(env.CACHE_TTL_SECONDS) || 60) * 1000;
   const nowMs = now.getTime();
-  if (cache && nowMs - cache.at < ttlMs) return { raw: cache.raw, error: NO_ERROR };
-  if (nowMs < retryNotBefore) return { raw: cache?.raw ?? null, error: lastError };
 
-  const client = createClient({
-    token: env.AIRTABLE_TOKEN,
-    baseId: env.AIRTABLE_BASE_ID,
-    apiUrl: env.AIRTABLE_API_URL,
-    spacingMs: SPACING_MS,
-    fetchImpl: deps.fetchImpl,
-    sleep: deps.sleep,
-  });
-  try {
-    // Liest gerade eine andere Anfrage den Grundstand, auf deren Ergebnis warten statt selbst zu lesen (inflight.ts).
-    const raw = await shareInflight('raw', INFLIGHT_WAIT_MS, () => loadRaw(client, now));
-    cache = { raw, at: nowMs };
-    // Läuft inzwischen eine Pause aus einer anderen Anfrage (zum Beispiel ein 429 der Auswahl), bleibt ihr Grund stehen.
-    if (clock(deps) >= retryNotBefore) lastError = NO_ERROR;
-    log('log', { message: 'airtable_refresh', ok: true, requests: client.requests, truncated: raw.truncated });
-    return { raw, error: NO_ERROR };
-  } catch (error) {
-    const status = error instanceof AirtableError ? error.status : -1;
-    const failure: SourceError = {
-      code: status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : status === 0 ? 'unreachable' : 'error',
-      status: Math.max(0, status),
-    };
-    // Die Sperre zählt ab der Antwort, nicht ab dem Beginn der Anfrage: Airtable sperrt ab dem 429 (#221).
-    // Eine längere Pause, die inzwischen eine andere Anfrage gesetzt hat, bleibt mit ihrem Grund bestehen.
-    pauseBase(clock(deps) + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS), failure);
-    log('error', {
-      message: 'airtable_refresh', ok: false, status, requests: client.requests,
-      error: error instanceof Error ? error.message : String(error),
+  // Vor dem Lesen und nach jedem Warten: Zwischenspeicher und Pause neu ansehen (wie refresh() in page-routes.ts).
+  const settled = (): Result | undefined => {
+    if (cache && nowMs - cache.at < ttlMs) return { raw: cache.raw, error: NO_ERROR };
+    // Die Pause gegen die Uhr von jetzt prüfen, nicht gegen den Beginn der Anfrage: Nach dem Warten auf einen
+    // laufenden Abruf kann eine inzwischen gesetzte Pause schon wieder vorbei sein (#222).
+    if (clock(deps) < retryNotBefore) return { raw: cache?.raw ?? null, error: lastError };
+    return undefined;
+  };
+  // Der Abruf scheitert nie (Fehler werden zu { raw, error }) und führt Zwischenspeicher, Pause und Log selbst:
+  // Wer sich an einen laufenden Abruf hängt, bekommt dasselbe Ergebnis, stempelt den Zwischenspeicher nicht mit
+  // der eigenen Zeit und schreibt keine zweite Zeile mit `requests: 0` ins Log (#222).
+  const job = async (): Promise<Result> => {
+    const client = createClient({
+      token: env.AIRTABLE_TOKEN,
+      baseId: env.AIRTABLE_BASE_ID,
+      apiUrl: env.AIRTABLE_API_URL,
+      spacingMs: SPACING_MS,
+      fetchImpl: deps.fetchImpl,
+      sleep: deps.sleep,
     });
-    // Gemeldet wird der Grund der laufenden Pause: Sperrt inzwischen ein 429 länger, nennt auch diese Antwort das Limit.
-    return { raw: cache?.raw ?? null, error: lastError };
-  }
+    try {
+      const raw = await loadRaw(client, now);
+      cache = { raw, at: nowMs };
+      // Läuft inzwischen eine Pause aus einer anderen Anfrage (zum Beispiel ein 429 der Auswahl), bleibt ihr Grund stehen.
+      if (clock(deps) >= retryNotBefore) lastError = NO_ERROR;
+      log('log', { message: 'airtable_refresh', ok: true, requests: client.requests, truncated: raw.truncated });
+      return { raw, error: NO_ERROR };
+    } catch (error) {
+      const status = error instanceof AirtableError ? error.status : -1;
+      const failure: SourceError = {
+        code: status === 429 ? 'rate_limit' : status === 401 || status === 403 ? 'auth' : status === 0 ? 'unreachable' : 'error',
+        status: Math.max(0, status),
+      };
+      // Die Sperre zählt ab der Antwort, nicht ab dem Beginn der Anfrage: Airtable sperrt ab dem 429 (#221).
+      // Eine längere Pause, die inzwischen eine andere Anfrage gesetzt hat, bleibt mit ihrem Grund bestehen.
+      pauseBase(clock(deps) + (status === 429 ? BACKOFF_429_MS : BACKOFF_ERROR_MS), failure);
+      log('error', {
+        message: 'airtable_refresh', ok: false, status, requests: client.requests,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      // Gemeldet wird der Grund der laufenden Pause: Sperrt inzwischen ein 429 länger, nennt auch diese Antwort das Limit.
+      return { raw: cache?.raw ?? null, error: lastError };
+    }
+  };
+  // Liest gerade eine andere Anfrage den Grundstand, auf deren Ergebnis warten statt selbst zu lesen (inflight.ts).
+  return shareInflight('raw', deps.inflightWaitMs ?? INFLIGHT_WAIT_MS, job, settled);
 }
 
 async function summary(request: Request, env: Env, deps: Deps, viewer: string): Promise<Response> {

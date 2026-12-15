@@ -325,6 +325,8 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     // Übersicht als nicht wählbar. Deshalb diese Kampagnen eigens lesen (die Abfrage vor #222) und voranstellen.
     // Nur in diesem Fall kostet der Grundstand mehr als eine Anfrage für die Kampagnen.
     const dialable = await client.list(TABLES.campaigns, 'Kampagnen', { ...campaignQuery, filterByFormula: "OR({Status}='Aktiv', {Status}='Test')" });
+    // Auch diese Abfrage hat eine Seitengrenze (über 300 wählbare Kampagnen): dann eigens melden (#222).
+    if (dialable.truncated) truncated.push('Kampagnen (wählbar)');
     const first = new Set(dialable.records.map((record) => record.id));
     campaigns = [...dialable.records, ...campaigns.filter((record) => !first.has(record.id))];
   }
