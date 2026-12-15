@@ -603,6 +603,8 @@ test('Übersicht: die Seite fragt die Zahl höchstens alle 3 Stunden, außer üb
 
 // ---- Steuerung: Randfälle aus der Graphify-Prüfung zu PR #401 (#221) ----
 
+const authed = (path: string) => new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } });
+
 test('Steuerung: die Meldung nach einem Klick wechselt mit der Sprache', async () => {
   const ui = boot();
   await ui.settled();
@@ -654,7 +656,7 @@ test('Steuerung: während die Auswahl nach einer Änderung nachlädt, bleiben di
 test('Auswahl der Steuerung: lehnt Airtable den Lese-Token in der Übersicht ab, heißt die Sperre auch hier auth', async () => {
   resetStateForTests();
   const deps = { now: () => START, fetchImpl: (async () => new Response('{}', { status: 401 })) as typeof fetch, keyResolver: keys.resolver, sleep: async () => {} };
-  const get = (path: string) => handle(new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), makeEnv().env, deps);
+  const get = (path: string) => handle(authed(path), makeEnv().env, deps);
   await get('/api/summary');
   const options = await get('/api/control/options');
   assert.equal(options.status, 503);
@@ -666,7 +668,7 @@ test('Auswahl der Steuerung: auth bleibt sichtbar, auch wenn ein 429 länger spe
   resetStateForTests();
   let status = 401;
   const deps = { now: () => START, fetchImpl: (async () => new Response('{}', { status })) as typeof fetch, keyResolver: keys.resolver, sleep: async () => {} };
-  const get = (path: string) => handle(new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), makeEnv().env, deps);
+  const get = (path: string) => handle(authed(path), makeEnv().env, deps);
   assert.deepEqual(await (await get('/api/control/options')).json(), { ok: false, code: 'auth' });
   // Eine Seite der Übersicht scheitert danach mit 429 und sperrt die Base länger.
   status = 429;
@@ -683,7 +685,7 @@ test('Auswahl der Steuerung: die Sperre nach einem 429 zählt ab der Antwort, ni
   // Die Anfrage an Airtable dauert 20 Sekunden; erst dann kommt das 429.
   const fetchImpl = (async () => { calls += 1; if (status === 429) nowMs += 20_000; return new Response('{"records":[]}', { status }); }) as typeof fetch;
   const deps = { now: () => new Date(nowMs), fetchImpl, keyResolver: keys.resolver, sleep: async () => {} };
-  const get = () => handle(new Request('https://dashboard.example.com/api/control/options', { headers: { 'Cf-Access-Jwt-Assertion': token } }), makeEnv().env, deps);
+  const get = () => handle(authed('/api/control/options'), makeEnv().env, deps);
   assert.equal((await get()).status, 502);
   status = 200;
   // 30 Sekunden nach der Antwort (50 nach dem Beginn) sperrt Airtable noch: keine neue Anfrage.
@@ -729,7 +731,6 @@ test('Steuerung: läuft die Meldung ohne Auswahl ab, verschwindet die Karte', as
 
 // ---- Befunde der Graphify-Prüfung zu PR #452 (#221) ----
 
-const authed = (path: string) => new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } });
 
 test('Steuerung: auch ohne Auswahl wechselt die Meldung nach einem Klick mit der Sprache', async () => {
   const ui = boot();
@@ -801,7 +802,8 @@ test('Übersicht: scheitert ein langsamer Abruf nach einem 429 der Auswahl, blei
   const limited = (async () => new Response('{}', { status: 429 })) as typeof fetch;
   assert.equal((await handle(authed('/api/control/options'), makeEnv().env, { ...base, fetchImpl: limited })).status, 502);
   release(new Response('{}', { status: 500 })); // die Übersicht scheitert milder: 15 Sekunden
-  await overview;
+  // Schon diese Antwort nennt das Limit der laufenden Pause, nicht den eigenen, milderen Fehler.
+  assert.equal(((await (await overview).json()) as { source: { code: string } }).source.code, 'rate_limit');
   nowMs += 20_000;
   const before = calls;
   const again = await handle(authed('/api/summary'), makeEnv().env, { ...base, fetchImpl: slow });

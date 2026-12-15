@@ -131,7 +131,8 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
       message: 'airtable_refresh', ok: false, status, requests: client.requests,
       error: error instanceof Error ? error.message : String(error),
     });
-    return { raw: cache?.raw ?? null, error: failure };
+    // Gemeldet wird der Grund der laufenden Pause: Sperrt inzwischen ein 429 länger, nennt auch diese Antwort das Limit.
+    return { raw: cache?.raw ?? null, error: lastError };
   }
 }
 
