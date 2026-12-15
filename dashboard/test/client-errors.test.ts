@@ -696,3 +696,33 @@ test('Auswahl der Steuerung: die Sperre nach einem 429 zählt ab der Antwort, ni
   assert.equal((await get()).status, 200);
   resetStateForTests();
 });
+
+test('Steuerung: läuft die Meldung ab, bleibt eine gerade getippte Leitungszahl stehen', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: false })
+    : path === '/api/control/options' ? jsonResponse(200, { ok: true, writable: true, dialEnabled: true, lines: 1, hardLimit: 3, campaigns: [], rules: [] }) : undefined));
+  await sendDialOff(ui);
+  await ui.settled();
+  assert.ok(textOf(ui.byId('control')).includes('Keine Änderung, der Wert war schon so.'));
+  ui.run("$('control').querySelectorAll('input')[0].value = '2'");
+  // Eine ältere Nummer räumt nichts ab.
+  ui.run('clearControlMessage(state.controlMessageNo - 1)');
+  assert.equal(controlMessage(ui), 'Keine Änderung, der Wert war schon so.');
+  ui.run('clearControlMessage(state.controlMessageNo)');
+  assert.equal(controlMessage(ui), '');
+  assert.ok(!textOf(ui.byId('control')).includes('Keine Änderung'));
+  assert.equal(ui.run("$('control').querySelectorAll('input')[0].value"), '2');
+});
+
+test('Steuerung: läuft die Meldung ohne Auswahl ab, verschwindet die Karte', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: true, logged: true })
+    : path === '/api/control/options' ? jsonResponse(502, { ok: false, code: 'airtable_error' }) : undefined));
+  await sendDialOff(ui);
+  await ui.settled();
+  assert.equal(ui.byId('control-card').hidden, false);
+  ui.run('clearControlMessage(state.controlMessageNo)');
+  assert.equal(ui.byId('control-card').hidden, true);
+});

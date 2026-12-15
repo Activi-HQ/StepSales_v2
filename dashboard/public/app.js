@@ -547,7 +547,7 @@ async function sendControl(body, question) {
   state.controlMessage = message;
   // Jede Meldung hat eine eigene Nummer: Die Uhr einer früheren Meldung räumt eine spätere mit gleichem Text nicht vorzeitig ab.
   const shown = (state.controlMessageNo = (state.controlMessageNo || 0) + 1);
-  setTimeout(() => { if (state.controlMessageNo === shown) { state.controlMessage = null; drawControl(); } }, 15000);
+  setTimeout(() => clearControlMessage(shown), 15000);
   // Die Sperre bleibt, bis die Auswahl neu geladen ist: Sonst wären die Knöpfe mit dem alten Stand wieder frei (#221).
   try {
     await loadControl();
@@ -556,6 +556,19 @@ async function sendControl(body, question) {
     drawControl();
   }
   load();
+}
+
+/**
+ * Räumt die Meldung mit dieser Nummer ab. Steht die Karte mit Auswahl da, wird nur die Zeile der Meldung geleert:
+ * Ein Neuzeichnen der ganzen Karte würde eine gerade getippte Leitungszahl verwerfen. Ohne Auswahl besteht die Karte
+ * nur aus der Meldung; dann wird neu gezeichnet und die Karte verschwindet.
+ */
+function clearControlMessage(no) {
+  if (state.controlMessageNo !== no) return;
+  state.controlMessage = null;
+  const line = state.controlStatusLine;
+  if (state.control && state.control.ok && line) line.textContent = '';
+  else drawControl();
 }
 
 /** Text der Meldung nach einem Klick in der aktuellen Sprache; ohne Meldung leer. */
@@ -582,6 +595,7 @@ function renderControl(o) {
     // auch wenn das Nachladen der Auswahl scheitert.
     if (!controlMessageText()) { card.hidden = true; return; }
     card.hidden = false;
+    state.controlStatusLine = null;
     fill('control', [el('p', { class: 'note', id: 'control-status', 'aria-live': 'polite', text: controlMessageText() })]);
     return;
   }
@@ -631,8 +645,10 @@ function renderControl(o) {
   }
   if (ro) rows.push(el('p', { class: 'note', text: t('control.readOnly') }));
   if (o.truncated) rows.push(el('p', { class: 'note', text: t('control.truncated') }));
-  rows.push(el('p', { class: 'note', id: 'control-status', 'aria-live': 'polite', text: controlMessageText() }));
+  const statusLine = el('p', { class: 'note', id: 'control-status', 'aria-live': 'polite', text: controlMessageText() });
+  rows.push(statusLine);
   fill('control', rows);
+  state.controlStatusLine = statusLine; // für clearControlMessage(): nur diese Zeile leeren
 }
 
 async function loadControl() {
