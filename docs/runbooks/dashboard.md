@@ -4,7 +4,7 @@
 - **Adresse:** `https://vc.activi.io` (Entscheidung des Owners im Chat, 2026-12-01, 22:38 CET).
 - **Freigabe:** Deploy nur nach „bestätige“ des Owners oder von Adel (AGENTS.md §4). Für den ersten Deploy auf `vc.activi.io` liegt sie vor (Chat, 2026-12-01, 22:38 CET).
 - **Code und Hintergründe:** [`dashboard/README.md`](../../dashboard/README.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md).
-- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: **2026-12-15, 14:19 Uhr (Europe/Sarajevo), von `main` `c7422c3`, Version `f66836c5-9f83-4aa1-a7b5-ac4722cd1cfa`** (`wrangler deploy` von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält #452; Rücknahme-Version `9e99c31b-7a01-4ab1-9d36-38a9a2908537`; nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor: 2026-12-14, 23:40 Uhr (Europe/Sarajevo), von `main` `eb0b0b5`, Version `9e99c31b-7a01-4ab1-9d36-38a9a2908537` (`wrangler deploy` 4.173.1 von Denis am Mac; Freigabe Denis, Chat, 22:21 Uhr für #401 und #402, 23:17 Uhr mit #403). Enthält #401, #402, #403 und #416 (`observability.issues`). Rücknahme-Version: `52ef4d6b-aa87-443c-8052-3bd13de48e1a`. In Cloudflare gelesen um 23:41 Uhr: 100 %, 10 Secrets inklusive `AIRTABLE_WRITE_TOKEN`, 7 Variablen, `ASSETS`, Observability mit Logs, Traces und Issues an. Einzelheiten unter „Deploy-Verlauf“.
+- **Spätere Stände:** Karte „Systeme live“ (Stufe 2, #67) und Karte „Steuerung“ (Stufe 3, #221) haben eigene Abschnitte unten. Zuletzt eingetragener Deploy: **2026-12-15, 15:31 Uhr (Europe/Sarajevo), von `main` `7196384`, Version `107f0141-cccf-409c-8b36-8e67b9d50136`** (`wrangler deploy` von Claude in der Sitzung von Adel; Freigabe Adel im Chat; enthält #455; Rücknahme-Version `f66836c5-9f83-4aa1-a7b5-ac4722cd1cfa`; nach der Anmeldung nicht geprüft; siehe „Deploy-Verlauf“). Davor am selben Tag: 14:19 Uhr, von `main` `c7422c3`, Version `f66836c5-9f83-4aa1-a7b5-ac4722cd1cfa` (ebenso von Claude, Freigabe Adel im Chat; enthält #452; Rücknahme-Version `9e99c31b-7a01-4ab1-9d36-38a9a2908537`). Davor: 2026-12-14, 23:40 Uhr (Europe/Sarajevo), von `main` `eb0b0b5`, Version `9e99c31b-7a01-4ab1-9d36-38a9a2908537` (`wrangler deploy` 4.173.1 von Denis am Mac; Freigabe Denis, Chat, 22:21 Uhr für #401 und #402, 23:17 Uhr mit #403). Enthält #401, #402, #403 und #416 (`observability.issues`). Rücknahme-Version: `52ef4d6b-aa87-443c-8052-3bd13de48e1a`. In Cloudflare gelesen um 23:41 Uhr: 100 %, 10 Secrets inklusive `AIRTABLE_WRITE_TOKEN`, 7 Variablen, `ASSETS`, Observability mit Logs, Traces und Issues an. Einzelheiten unter „Deploy-Verlauf“.
 
 ## Auslöser
 
@@ -282,6 +282,7 @@ Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api
 | 2026-12-14, 21:05 | `28e22bf` | `52ef4d6b-aa87-443c-8052-3bd13de48e1a` | Cloudflare-Dashboard, Konto `ds@activi.io` | nur Secret `AIRTABLE_WRITE_TOKEN` dazu, Code unverändert (`96a0e429`) | nicht im Repo vermerkt |
 | 2026-12-14, 23:40 | `eb0b0b5` | `9e99c31b-7a01-4ab1-9d36-38a9a2908537` | `wrangler deploy` 4.173.1 (Denis, Mac) | #401 Rückmeldung und Sperre der Schalter, #402 Link ins Airtable-Interface, #403 Zahl der offenen Vorschläge, #416 `observability.issues` in `wrangler.jsonc` | Denis, Chat, 22:21 Uhr und 23:17 Uhr |
 | 2026-12-15, 14:19 | `c7422c3` | `f66836c5-9f83-4aa1-a7b5-ac4722cd1cfa` | `wrangler deploy` 4.173.1 (Claude, Sitzung Adel, PC von Adel) | #452 Randfälle der Karte „Steuerung“ (#221): Meldung folgt der Sprache, Knöpfe bis zum Nachladen gesperrt, gemeinsame Pause mit Grund, Sperre ab der Antwort; dazu der Dashboard-Teil von `d247b5b` (#219) | Adel, Chat, 2026-12-15 („Deployaj, imaš dozvolu“) |
+| 2026-12-15, 15:31 | `7196384` | `107f0141-cccf-409c-8b36-8e67b9d50136` | `wrangler deploy` 4.173.1 (Claude, Sitzung Adel, PC von Adel) | #455 offene Punkte der Seiten (#222): Übersicht meldet Fehlerantwort und Zeichenfehler wie die Seiten, Hinweis bei gekürzter Abfrage der wählbaren Kampagnen, geteilter Abruf stempelt den Zwischenspeicher nicht neu, erneute Prüfung von Zwischenspeicher und Pause nach dem Warten, Leerzeichen in der Lead-Suche bleiben |
 
 Deploy vom 2026-12-14, Ablauf und Prüfung:
 
@@ -299,6 +300,14 @@ Deploy vom 2026-12-15, Ablauf und Prüfung:
 - Ohne Anmeldung (14:20 Uhr): `/`, `/app.js`, `/api/summary`, `/api/control/options` und `POST /api/control` leiten zur Access-Anmeldung um (302), keine Daten.
 - **Nicht geprüft:** die Seiten und die Karte „Steuerung“ nach der Anmeldung; kein Schalter betätigt.
 - Rücknahme: `npx wrangler rollback 9e99c31b-7a01-4ab1-9d36-38a9a2908537` oder im Cloudflare-Dashboard unter Deployments.
+
+Zweiter Deploy vom 2026-12-15 (15:31 Uhr, Freigabe Adel im Chat), Ablauf und Prüfung:
+
+- Vorher in `dashboard/` auf `7196384`: `npm ci --ignore-scripts && npm run check` grün (236 von 236 Tests). In Cloudflare gelesen: live war `f66836c5`, zehn Secrets.
+- `npx wrangler deploy`: zwei Dateien neu (`app.js`, `pages.js`), sieben Variablen und `ASSETS` wie vorher. Danach gelesen: Version `107f0141…` zu 100 %, weiter zehn Secrets, eigene Domain `vc.activi.io`.
+- Ohne Anmeldung (15:32 Uhr): `/`, `/app.js`, `/pages.js`, `/api/summary`, `/api/leads`, `/api/control/options` und `POST /api/control` leiten zur Access-Anmeldung um (302), keine Daten.
+- **Nicht geprüft:** die Seiten und die Übersicht nach der Anmeldung; kein Schalter betätigt.
+- Rücknahme: `npx wrangler rollback f66836c5-9f83-4aa1-a7b5-ac4722cd1cfa` oder im Cloudflare-Dashboard unter Deployments.
 
 ## Rollback
 
