@@ -59,7 +59,8 @@ Gilt für den Quelltext mit dem Vermerk vor dem Schreiben. In n8n steht bis zur 
 ## Zurücknehmen
 
 - **Eine Änderung:** In `Lead-Regeln` → `Suchbegriffe` die Zeile von Hand entfernen oder wieder eintragen (ein Begriff je Zeile). Das Feld nie ganz leeren: Leer bedeutet „Liste aus dem Repo“.
-- **Alles auf den Stand vom 2026-12-10:** Die 38 Begriffe aus `n8n/workflows/config/berufsfilter.json` wieder in die Regel eintragen.
+- **Alles auf den Stand vom 2026-12-10:** Die 38 Begriffe von damals wieder in die Regel eintragen. Sie stehen nicht mehr in der aktuellen `n8n/workflows/config/berufsfilter.json` (seit dem 2026-12-15 46 Begriffe, #204), sondern in der Fassung von `main` `8b8d225`: `git show 8b8d225:n8n/workflows/config/berufsfilter.json`.
+- **Auf den Stand der Liste im Repo:** Die Begriffe aus `sektoren` der aktuellen `berufsfilter.json` in die Regel eintragen, ein Begriff je Zeile.
 - Der Status des Vorschlags (`umgesetzt`) bleibt als Protokoll stehen.
 
 ## Eskalation
