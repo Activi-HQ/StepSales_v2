@@ -121,7 +121,7 @@ function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
 
   const testOnlyReasons: TestOnlyReason[] = [];
   if (cfg.test_mode !== 'false') testOnlyReasons.push('test_mode');
-  if (raw.placeholderPackage) testOnlyReasons.push('placeholder_package');
+  if (raw.noOfferableChannel) testOnlyReasons.push('no_offerable_channel');
   if (!cfg.anzeigenummer) testOnlyReasons.push('no_caller_id');
 
   const base = {

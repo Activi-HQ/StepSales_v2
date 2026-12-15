@@ -8,7 +8,7 @@ export type Lang = 'de' | 'en' | 'bs';
 
 /** Gründe als Codes; die Oberfläche übersetzt sie (public/i18n.js, Schlüssel reason.* und testonly.*). */
 export type ReasonCode = 'dial_enabled_missing' | 'kill_switch' | 'livekit_key' | 'livekit_url' | 'no_call_day' | 'blocked_day' | 'outside_hours' | 'ready';
-export type TestOnlyReason = 'test_mode' | 'placeholder_package' | 'no_caller_id';
+export type TestOnlyReason = 'test_mode' | 'no_offerable_channel' | 'no_caller_id';
 
 export interface Lead {
   id: string;
@@ -120,8 +120,8 @@ export interface Raw {
   errors: ErrorRow[];
   /** Alle Kampagnen, in jedem Status (seit #222; welche läuft, rechnet summary.ts). */
   campaigns: Campaign[];
-  /** Es gibt ein aktives Paket mit Platzhalter = an (sperrt den Echtbetrieb, Schema-Regel 3). */
-  placeholderPackage: boolean;
+  /** Kein Kanal ist anbietbar (Aktiv, Einkauf netto > 0, Listenpreis SC > 0): sperrt den Echtbetrieb (Schema-Regel 3, #219). */
+  noOfferableChannel: boolean;
   /** Tabellen, bei denen die Seitengrenze erreicht wurde: Zahlen sind dann Untergrenzen. */
   truncated: string[];
 }

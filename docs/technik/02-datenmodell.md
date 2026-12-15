@@ -100,9 +100,9 @@ Die Link-Felder und ihre Zieltabellen sind aus `schema.json` gelesen (Typ `multi
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest |
 | --- | --- | --- | --- | --- |
-| `Pakete` | `Paket-ID` | Verkaufbare Pakete, Preise, Rabattgrenze ([ADR-0009](../adr/0009-pakete-in-airtable.md)) | Owner | Agent-Tools, Dispatcher (Platzhalter-Prüfung), Tagesbericht (Platzhalter-Prüfung, seit #223), Follow-up-Sequenz, Dashboard |
+| `Pakete` | `Paket-ID` | Verkaufbare Pakete, Preise, Rabattgrenze ([ADR-0009](../adr/0009-pakete-in-airtable.md)) | Owner | Agent-Tools, Follow-up-Sequenz (die Platzhalter-Prüfung in Dispatcher, Tagesbericht und Dashboard ist seit #219 die Kanal-Prüfung) |
 | `Einkaufspreise` | `Leistung` | Einkaufspreise je Leistung, nur intern | Owner | kein Workflow |
-| `Kanäle` | `Kanal` | Katalog einzelner Kanäle mit Einkaufspreis; der Verkaufspreis entsteht in n8n | Owner | Agent-Tools (`kanaele_empfehlen`, `create_offer`) |
+| `Kanäle` | `Kanal` | Katalog einzelner Kanäle mit Einkaufspreis; der Verkaufspreis entsteht in n8n | Owner | Agent-Tools (`kanaele_empfehlen`, `create_offer`); Dispatcher, Tagesbericht und Dashboard (anbietbarer Kanal, sonst Testbetrieb; #219) |
 | `Mail-Vorlagen` | `Vorlagen-ID` | Betreff und Text mit Platzhaltern | Owner | Mail senden |
 | `Abfrageliste` | `Frage` | Fragen an den Kunden nach der Zahlung | Owner | Nach Zahlung |
 

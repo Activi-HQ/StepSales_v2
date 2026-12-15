@@ -387,7 +387,7 @@ def _p(title: str, *steps: Step | Sub | Http | str) -> Route:
     return Route(title, tuple(Step(s) if isinstance(s, str) else s for s in steps))
 
 
-_DISP_GATE = ("Load config", "Find placeholder packages")
+_DISP_GATE = ("Load config", "Find offerable channels")
 _DISP_LEADS = (*_DISP_GATE, Step("Find active calls", pages="pa"), "Find eligible leads")
 _DISP_FULL = (
     *_DISP_LEADS,
@@ -486,8 +486,9 @@ _REPORT = (
     "Find guides",
     "Find actions",
     Step("Find dialable leads", pages="pl"),
-    # Folge-PR zu #223: aktives Platzhalter-Paket (dritter Grund für den Testbetrieb), ``limit: 1``.
-    "Find placeholder packages",
+    # #219: anbietbarer Kanal (dritter Grund für den Testbetrieb, statt Platzhalter-Paket),
+    # ``limit: 1``.
+    "Find offerable channels",
     # #224: Testanrufe mit Kampagne und Leitfaden-Version („Aktiv ohne Testlauf“), ohne Zeitraum:
     # je 100 Testanrufe eine Anfrage (``pt``); läuft bei jedem Lauf einmal (``executeOnce``).
     Step("Find test calls", pages="pt"),
@@ -1126,7 +1127,7 @@ def dashboard_requests_per_load(
 ) -> int:
     """Übersicht des Dashboards (``dashboard/src/airtable.ts``, ``loadRaw``).
 
-    Je eine Anfrage für Config, Pakete, Angebote, Zahlungen, Fehler-Log und Kampagnen; Leads und
+    Je eine Anfrage für Config, Kanäle, Angebote, Zahlungen, Fehler-Log und Kampagnen; Leads und
     die Anrufe der letzten 8 Tage je 100 eine, höchstens ``MAX_PAGES`` Seiten je Tabelle (aus dem
     Quelltext des Dashboards gelesen, heute 20).
     """
@@ -1263,7 +1264,7 @@ def project_attempts(
     idle = requests("dispatcher.ts", "no_lead", pa=pa)
     full = requests("dispatcher.ts", "lines_full", pa=pa, pc=pc) - less
     if what_if.early_exit_when_lines_full:
-        # Load config, Find placeholder packages, Find active calls.
+        # Load config, Find offerable channels, Find active calls.
         full = idle - 1
     tick = busy_share * full + (1 - busy_share) * idle
     refill = requests("dispatcher.ts", "dial", k=1, pa=pa, pc=pc) - less

@@ -46,7 +46,7 @@ Weitere Stellen, die den Status lesen, mit ihren Tests:
 | Kampagnen-Import (#245) | legt Kampagne und Leitfäden immer als `Entwurf` an und ändert nie einen Status | `test_n8n_kampagnen_import.py` |
 | Agent | lehnt einen ausgehenden Anruf ohne gültige Kampagne ab; den Status kennt er nicht | `test_campaign.py` |
 
-Zusätzlich gilt der Testbetrieb des ganzen Systems: Solange `Config.test_mode` nicht `false` ist, ein aktives Paket `Platzhalter` hat oder `Config.anzeigenummer` fehlt, wählt der Dispatcher in jeder Kampagne nur Test-Leads ([`kill-switch.md`](../runbooks/kill-switch.md)).
+Zusätzlich gilt der Testbetrieb des ganzen Systems: Solange `Config.test_mode` nicht `false` ist, kein Kanal anbietbar ist (#219) oder `Config.anzeigenummer` fehlt, wählt der Dispatcher in jeder Kampagne nur Test-Leads ([`kill-switch.md`](../runbooks/kill-switch.md)).
 
 ## 2. Was in welchem Status geändert werden darf
 
