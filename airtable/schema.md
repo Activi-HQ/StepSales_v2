@@ -74,7 +74,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 
 1. **Dedupe:** Vor dem Anlegen eines Leads nach `Telefon normalisiert` und `E-Mail normalisiert` suchen; Treffer → aktualisieren statt neu anlegen. Telefon immer in E.164 speichern.
 2. **Wählbar nur wenn:** `Wählbar` = an, `DNC` = aus, `Status` nicht in {paid, onboarding_pending, fulfilled, closed_lost, no_fit, dnc}, `Versuche` < `max_attempts`, `Nächster Versuch` leer oder ≤ jetzt, `Reserviert bis` leer oder abgelaufen, Telefon vorhanden.
-3. **Testbetrieb:** `Config.test_mode` = `true` → nur Leads mit `Testdaten` = an. Solange ein aktives Paket `Platzhalter` = an ist oder `Config.anzeigenummer` leer ist, keine Leads ohne `Testdaten`.
+3. **Testbetrieb:** `Config.test_mode` = `true` → nur Leads mit `Testdaten` = an. Solange kein Kanal anbietbar ist (`Aktiv`, `Einkauf netto` > 0 und `Listenpreis SC` > 0; #219) oder `Config.anzeigenummer` leer ist, keine Leads ohne `Testdaten`. Bis #219 (2026-12-15) sperrte stattdessen ein aktives Paket mit `Platzhalter`.
 4. **A/B:** `Leads.Agent` wird beim ersten Wählen gesetzt (Anteil `ab_split_gptlive_percent`) und danach nicht geändert. Ausnahme im Dispatcher-Quelltext seit ADR-0021: Steht der Anteil auf 100, gehen auch Leads mit `Agent = stepsales-gemini` an `stepsales-gptlive` (in n8n erst nach der Übernahme des Quelltexts).
 5. **Status-Downgrade verboten:** Re-Qualifizierung setzt Status nur, wenn der aktuelle Status new/reached/qualified ist.
 6. **Idempotenz:** `Anrufe.Call-ID`, `Zahlungen.Stripe Event-ID`, `Follow-ups.FU-ID` sind eindeutig; vor dem Schreiben prüfen.
@@ -240,7 +240,7 @@ Angelegt am 2026-12-08 („bestätige“ von Adel im Chat); `schema.json` nachge
 Regeln:
 
 14. **Abfrageliste gehört dem Owner:** Er pflegt die Zeilen direkt in Airtable. Workflows lesen nur Zeilen mit `Aktiv` = an, sortiert nach `Reihenfolge`, und kennen keine einzelne Frage beim Namen.
-15. **Platzhalter sperrt den Echtbetrieb:** Solange eine aktive Frage `Platzhalter` = an hat, gibt es kein Onboarding für Leads ohne `Testdaten` (wie Regel 3 bei den Paketen).
+15. **Platzhalter sperrt den Echtbetrieb:** Solange eine aktive Frage `Platzhalter` = an hat, gibt es kein Onboarding für Leads ohne `Testdaten` (wie Regel 3).
 16. **Fehler-Log ohne Links:** `Lead-ID` und `Call-ID` sind Textfelder. Ein Log-Eintrag darf im Fehlerfall nie an einer ungültigen Verknüpfung scheitern.
 17. **Fehler-Log ohne Geheimnisse:** keine Secrets, keine Gesprächsinhalte, keine Kontaktdaten von Leads; nur IDs.
 
@@ -249,7 +249,7 @@ Regeln:
     | Tabelle | Felder |
     | --- | --- |
     | Config | `Schlüssel`, `Wert` |
-    | Pakete | `Aktiv`, `Platzhalter` |
+    | Kanäle | `Kanal`; in der Formel `Aktiv`, `Einkauf netto`, `Listenpreis SC` (#219) |
     | Leads | `Firma`, `Status`, `Nächster Schritt`, `Rückruf am`, `Wählbar`, `DNC`, `Telefon` (nur „vorhanden“), `Eligibility Status`, `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung` (alle drei seit #288), `Versuche`, `Letzter Versuch`, `Nächster Versuch`, `Reserviert bis`, `Slot`, `Fehlernotiz`, `Testdaten` |
     | Anrufe | `Start`, `Ergebnis`, `Agent`, `Testdaten` |
     | Angebote | `Status`, `Endpreis`, `Gültig bis`, `Testdaten` |
@@ -519,7 +519,7 @@ Der „Tagesbericht“ liest für die Kennzahlen und Hinweise je Kampagne nur di
 | Anrufe, Angebote (zusätzlich zu bisher) | `Kampagne` | Anrufe, Gespräche und Angebote je Kampagne im Zeitraum |
 | Zahlungen (zusätzlich zu bisher) | `Angebot` | Zahlung zählt zur Kampagne ihres Angebots (`Angebote.Kampagne`), wie im Dashboard; `Zahlungen` hat kein Feld für die Kampagne |
 | Fehler-Log (zusätzlich zu bisher) | `Kurztext`; in der Formel `Workflow` | frühere Hinweise des Berichts wiederfinden |
-| Pakete (höchstens ein Datensatz) | `Paket-ID`; in der Formel `Aktiv`, `Platzhalter` | Testbetrieb erkennen (Regel 3), dieselbe Abfrage wie im Dispatcher. Der Inhalt steht nie im Bericht |
+| Kanäle (höchstens ein Datensatz; #219) | `Kanal`; in der Formel `Aktiv`, `Einkauf netto`, `Listenpreis SC` | Testbetrieb erkennen (Regel 3), dieselbe Abfrage wie im Dispatcher. Der Inhalt steht nie im Bericht |
 | Anrufe (nur `Testdaten`, mit `Kampagne` und `Prompt-Version`; #224) | `Kampagne`, `Strategie`, `Prompt-Version`, `Ergebnis`, `Testdaten` | Hinweis „Aktiv ohne Testlauf“: Gibt es zu dem Leitfaden, den echte Leads bekämen, einen Testanruf mit Gespräch? Kein Gesprächsinhalt, keine Personendaten |
 
 Der Bericht **schreibt** nur ins `Fehler-Log`, per Upsert über `Kurztext` (wie „Alert“), mit `Quelle` = `n8n` und `Workflow` = „StepSales – Tagesbericht“. Er setzt weder `Alert gesendet` noch `Erledigt`. In `Kurztext` und `Meldung` stehen nur Name und ID der Kampagne, Name der Aktion, Datum und Zahlen (Regel 17).
@@ -537,7 +537,7 @@ Der Bericht **schreibt** nur ins `Fehler-Log`, per Upsert über `Kurztext` (wie 
 - **Keine doppelten Einträge:** Steht ein `Kurztext` schon im Fehler-Log, schreibt der Bericht ihn nicht noch einmal. Bei den drei Hinweisen mit „Tag, an dem es auffiel“ gilt zusätzlich: Solange ein Eintrag dazu offen ist (`Erledigt` aus), entsteht kein neuer, auch nicht an späteren Tagen. Erst wenn jemand `Erledigt` setzt und der Zustand noch oder wieder besteht, schreibt der nächste Bericht einen neuen Eintrag mit dem neuen Tag.
 - **Fällt der Anlass weg,** bleibt der Eintrag stehen, bis jemand `Erledigt` setzt, wie bei allen Einträgen im Fehler-Log. Kein Workflow setzt `Erledigt` an einem bestehenden Eintrag. „Kampagnen-Import“ (#245) und „Lead-Quellen (TheirStack)“ legen ihre eigenen Protokollzeilen der Stufe `info` schon mit `Erledigt` = an an, ebenso Voice Control (#221); solche Zeilen sind keine Hinweise des Berichts.
 - **Meldung über „Alert“:** „Alert“ meldet wie bisher nur `error` und `critical`, einmal je Eintrag. Von den sechs Hinweisen gehen also nur „Leitfaden fehlt“ und „Kampagne ungültig“ als eigene Nachricht raus. Alle sechs stehen jeden Werktag im Tagesbericht, solange sie gelten, und im Dashboard unter den offenen Einträgen.
-- **Testbetrieb:** Der Bericht nennt ihn mit Grund, wenn `Config.test_mode` nicht `false` ist, ein aktives Paket `Platzhalter` hat (Regel 3) oder `Config.anzeigenummer` fehlt, und weist echte Leads dann als „im Testbetrieb nicht gewählt“ aus. Sind die Pakete nicht lesbar und ist kein anderer Grund bekannt, steht „Testbetrieb unklar“ im Bericht. Der Testbetrieb allein löst keinen Hinweis aus.
+- **Testbetrieb:** Der Bericht nennt ihn mit Grund, wenn `Config.test_mode` nicht `false` ist, kein Kanal anbietbar ist (Regel 3) oder `Config.anzeigenummer` fehlt, und weist echte Leads dann als „im Testbetrieb nicht gewählt“ aus. Sind die Kanäle nicht lesbar und ist kein anderer Grund bekannt, steht „Testbetrieb unklar“ im Bericht. Der Testbetrieb allein löst keinen Hinweis aus.
 - Nicht lesbare Werte erzeugen keinen Hinweis: ein `Ende` oder `Gültig bis`, das kein Datum ist; eine Tabelle, die sich nicht lesen ließ; `Config.timezone` oder `Config.max_attempts`, die nicht lesbar sind.
 
 ## Mail-Vorlagen und Follow-ups je Kampagne (ADR-0010, ADR-0028, Issue #231) – Vorschlag, in Airtable noch nicht angelegt

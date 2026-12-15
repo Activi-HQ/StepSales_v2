@@ -16,7 +16,7 @@ const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedRes
 const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
 const T_ZAHLUNGEN = { __rl: true, mode: 'id', value: 'tbltUaSlEoArrQpgW', cachedResultName: 'Zahlungen' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
-const T_PAKETE = { __rl: true, mode: 'id', value: 'tblKplkdKcvxC3Lvy', cachedResultName: 'Pakete' };
+const T_KANAELE = { __rl: true, mode: 'id', value: 'tblRCiOn7gjjChedo', cachedResultName: 'Kanäle' };
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
 const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
 const T_LEITFAEDEN = { __rl: true, mode: 'id', value: 'tbl7dLbcDiAVM7ync', cachedResultName: 'Leitfäden' };
@@ -182,20 +182,20 @@ const findDialableLeads = node({
   version: 2.2,
   config: {
     name: 'Find dialable leads', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
-    notes: '#223: Leads, die der Dispatcher grundsätzlich wählen dürfte: seine Formel aus „Find eligible leads“ ohne die Teile, die vom Zeitpunkt abhängen (Versuche, Nächster Versuch, Reserviert bis). Geladen werden nur Kampagne, Testdaten, Versuche und Strategie, keine Personendaten. Den Testbetrieb (nur Test-Leads) kennt die Formel nicht; „Build report“ nennt ihn aus Config.test_mode, Config.anzeigenummer und „Find placeholder packages“.',
+    notes: '#223: Leads, die der Dispatcher grundsätzlich wählen dürfte: seine Formel aus „Find eligible leads“ ohne die Teile, die vom Zeitpunkt abhängen (Versuche, Nächster Versuch, Reserviert bis). Geladen werden nur Kampagne, Testdaten, Versuche und Strategie, keine Personendaten. Den Testbetrieb (nur Test-Leads) kennt die Formel nicht; „Build report“ nennt ihn aus Config.test_mode, Config.anzeigenummer und „Find offerable channels“.',
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: "AND({Wählbar}, NOT({DNC}), {Telefon}!='', {Kampagne}!='', OR({Testdaten}, {Eligibility Status}='eligible'), NOT(OR({Status}='paid', {Status}='onboarding_pending', {Status}='fulfilled', {Status}='closed_lost', {Status}='no_fit', {Status}='dnc')))", options: { fields: ['Kampagne', 'Testdaten', 'Versuche', 'Strategie'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recTESTLEAD000001', Kampagne: ['recKAMPTEST00001'], Testdaten: true, Versuche: 0 } }]
 });
 
-const findPlaceholders = node({
+const findOfferable = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Find placeholder packages', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
-    notes: 'Dritter Grund für den Testbetrieb, dieselbe Abfrage wie im Dispatcher („Gate“): ein aktives Paket mit Platzhalter. Höchstens ein Datensatz, nur das Feld Paket-ID; sein Inhalt steht nie im Bericht. Bei einem Lesefehler sagt der Bericht, dass die Pakete nicht lesbar waren.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_PAKETE, returnAll: false, limit: 1, filterByFormula: 'AND({Aktiv}, {Platzhalter})', options: { fields: ['Paket-ID'] } },
+    name: 'Find offerable channels', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
+    notes: 'Dritter Grund für den Testbetrieb, dieselbe Abfrage wie im Dispatcher („Gate“, #219): Testbetrieb, solange kein Kanal anbietbar ist (Aktiv, Einkauf netto > 0, Listenpreis SC > 0). Höchstens ein Datensatz, nur das Feld Kanal; sein Inhalt steht nie im Bericht. Bei einem Lesefehler sagt der Bericht, dass die Kanäle nicht lesbar waren.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: false, limit: 1, filterByFormula: 'AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0)', options: { fields: ['Kanal'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -442,16 +442,17 @@ const pickGuide = (c, lead, test) => {
     ['Produkt', d.okText(c['Produkt'], 600, true)], ['Ziel', d.okText(c['Ziel'], 600, false)],
   ].filter((x) => !x[1]).map((x) => x[0]);
   // Testbetrieb wie im „Gate“ des Dispatchers und im Dashboard (summary.ts): dann wählt der Dispatcher nur
-  // Test-Leads. Drei Gründe: test_mode, ein aktives Paket mit Platzhalter (Abfrage wie im Dispatcher),
-  // anzeigenummer. Sind die Pakete nicht lesbar und kein anderer Grund bekannt, bleibt es offen: Der Bericht
+  // Test-Leads. Drei Gründe: test_mode, kein anbietbarer Kanal (Abfrage wie im Dispatcher, #219),
+  // anzeigenummer. Sind die Kanäle nicht lesbar und kein anderer Grund bekannt, bleibt es offen: Der Bericht
   // sagt das, statt „kein Testbetrieb“ zu behaupten.
-  const placeholders = rows('Find placeholder packages').length > 0;
+  const channelsReadable = readable('Find offerable channels');
+  const offerable = rows('Find offerable channels').length > 0;
   const testReasons = [];
   if (cfg.test_mode !== 'false') testReasons.push('Config.test_mode ist nicht „false“');
-  if (placeholders) testReasons.push('ein aktives Paket ist noch Platzhalter');
+  if (channelsReadable && !offerable) testReasons.push('kein Kanal ist anbietbar (aktiv, mit Einkauf und Listenpreis)');
   if (!cfg.anzeigenummer) testReasons.push('Config.anzeigenummer fehlt');
   const testOnly = testReasons.length > 0;
-  const testUnknown = !testOnly && !readable('Find placeholder packages');
+  const testUnknown = !testOnly && !channelsReadable;
   const order = (c) => (typeof c['Priorität'] === 'number' && Number.isFinite(c['Priorität']) ? c['Priorität'] : Number.MAX_SAFE_INTEGER);
   const sorted = campRows.slice().sort((a, b) => order(a) - order(b) || kid(a).localeCompare(kid(b)));
   const live = sorted.filter((c) => d.running(c, false));
@@ -514,7 +515,7 @@ const pickGuide = (c, lead, test) => {
   if (shown.length) {
     campLines.push('Kampagnen (Zahlen für ' + w.label + ', Zustand von heute):');
     if (testOnly) campLines.push('Testbetrieb: gewählt werden nur Test-Leads. Grund: ' + testReasons.join('; ') + '.');
-    else if (testUnknown) campLines.push('Testbetrieb unklar: Die Pakete waren nicht lesbar. Ist ein aktives Paket noch Platzhalter, wählt der Dispatcher nur Test-Leads.');
+    else if (testUnknown) campLines.push('Testbetrieb unklar: Die Kanäle waren nicht lesbar. Ist kein Kanal anbietbar, wählt der Dispatcher nur Test-Leads.');
     shown.slice(0, 10).forEach((c) => {
       const s = stat(c.id);
       const end = day(c['Ende']);
@@ -676,14 +677,14 @@ const sendTelegram = node({
   output: [{ json: { ok: true } }]
 });
 
-const note = sticky('## StepSales – Tagesbericht (#64, #223, #224)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\n#224: Hinweis „Aktiv ohne Testlauf“ (warn): Eine Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (Anrufe mit Testdaten, gleiche Kampagne, gleicher Einsatz, gleiche Prompt-Version). Ein Hinweis je Leitfaden, einmal je Kampagne, Einsatz und Version im Fehler-Log.\nTestbetrieb: Der Bericht nennt ihn mit Grund, wie der Dispatcher: Config.test_mode, aktives Paket mit Platzhalter, Config.anzeigenummer. Sind die Pakete nicht lesbar, sagt er das.\n#233: Kosten der Anrufe im Zeitraum (Dauer × Config.kosten_*_usd_je_min) und Monatsbudget je Anbieter (Config.budget_*): 🟡 ab der ersten, 🟠 ab der zweiten Stufe (Config.budget_warnstufen_prozent, Vorgabe 60,85), 🔴 ab 100 %. Ohne Preis oder Budget in Config keine Zeile.', [daily, buildReport], { color: 4 });
+const note = sticky('## StepSales – Tagesbericht (#64, #223, #224)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\n#224: Hinweis „Aktiv ohne Testlauf“ (warn): Eine Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (Anrufe mit Testdaten, gleiche Kampagne, gleicher Einsatz, gleiche Prompt-Version). Ein Hinweis je Leitfaden, einmal je Kampagne, Einsatz und Version im Fehler-Log.\nTestbetrieb: Der Bericht nennt ihn mit Grund, wie der Dispatcher: Config.test_mode, kein anbietbarer Kanal (#219), Config.anzeigenummer. Sind die Kanäle nicht lesbar, sagt er das.\n#233: Kosten der Anrufe im Zeitraum (Dauer × Config.kosten_*_usd_je_min) und Monatsbudget je Anbieter (Config.budget_*): 🟡 ab der ersten, 🟠 ab der zweiten Stufe (Config.budget_warnstufen_prozent, Vorgabe 60,85), 🔴 ab 100 %. Ohne Preis oder Budget in Config keine Zeile.', [daily, buildReport], { color: 4 });
 
 // Der Bericht geht in beiden Fällen raus; die Sende-Nodes lesen aus „Build report“, nicht aus dem Vorgänger.
 const sendBranch = sendMail.to(hasTelegram.onTrue(sendTelegram));
 
 export default workflow('stepsales-tagesbericht', 'StepSales – Tagesbericht')
   .add(daily)
-  .to(reportWindow.to(loadConfig.to(findCalls.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findPlaceholders.to(findTestCalls.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
+  .to(reportWindow.to(loadConfig.to(findCalls.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findOfferable.to(findTestCalls.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
     .onTrue(writeNotices.to(sendBranch))
     .onFalse(sendBranch))))))))))))))))))))))
   .add(note);

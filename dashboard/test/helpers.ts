@@ -40,7 +40,8 @@ export function fixtures(now: Date): Record<string, { id: string; fields: Record
       ['dial_enabled', 'false'], ['test_mode', 'true'], ['timezone', 'Europe/Berlin'], ['max_parallel_calls', '2'],
       ['livekit_api_key', 'APITESTKEY0001'], ['absender_adresse', 'absender@example.com'],
     ].map(([k, v], i) => ({ id: `recCFG${i}`, fields: { Schlüssel: k, Wert: v } }))],
-    [TABLES.packages]: [[{ id: 'recPKG1', fields: { Platzhalter: true } }]],
+    // #219: kein anbietbarer Kanal = Testbetrieb (wie früher das aktive Platzhalter-Paket).
+    [TABLES.channels]: [[]],
     [TABLES.leads]: [
       [
         { id: 'recTESTLEAD000001', fields: { Firma: 'TEST Musterbau GmbH', Status: 'new', Wählbar: true, Telefon: '+4930123456789', 'E-Mail': 'kontakt@example.com', Testdaten: true, Kampagne: ['recTESTKAMPAGNE1'] } },

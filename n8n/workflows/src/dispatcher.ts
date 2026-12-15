@@ -3,7 +3,7 @@ import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workf
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
-const T_PAKETE = { __rl: true, mode: 'id', value: 'tblKplkdKcvxC3Lvy', cachedResultName: 'Pakete' };
+const T_KANAELE = { __rl: true, mode: 'id', value: 'tblRCiOn7gjjChedo', cachedResultName: 'Kanäle' };
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
 const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
@@ -43,17 +43,20 @@ const loadConfig = node({
   output: [{ json: { id: 'recaVJAccCixYgmwv', 'Schlüssel': 'dial_enabled', 'Wert': 'true' } }]
 });
 
-const findPlaceholders = node({
+// #219: Testbetrieb, solange kein Kanal anbietbar ist (anbietbar = Aktiv, Einkauf netto > 0 und Listenpreis SC > 0,
+// Entscheidung #435). Ersetzt die frühere Abfrage nach aktiven Platzhalter-Paketen. Gelesen wird höchstens ein Datensatz,
+// nur das Feld Kanal; Einkauf und Listenpreis stehen nur in der Formel und verlassen Airtable nicht.
+const findOfferable = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
-    name: 'Find placeholder packages',
+    name: 'Find offerable channels',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_PAKETE, returnAll: false, limit: 1, filterByFormula: 'AND({Aktiv}, {Platzhalter})', options: { fields: ['Paket-ID'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: false, limit: 1, filterByFormula: 'AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0)', options: { fields: ['Kanal'] } },
     credentials: AT
   },
-  output: [{ json: { id: 'recPAKET000000001', 'Paket-ID': 'MULTI_S' } }]
+  output: [{ json: { id: 'recKANAL000000001', Kanal: 'stepstone.de Pro' } }]
 });
 
 const gate = node({
@@ -83,8 +86,9 @@ if (!/^[A-Za-z0-9]{8,64}$/.test(cfg.livekit_api_key || '')) throw new Error('Con
 // LiveKit-Cloud-Adresse (https://<projekt>.livekit.cloud, ohne Pfad, Port oder Zugangsdaten), sonst Abbruch.
 const livekitHttpUrl = (cfg.livekit_http_url || 'https://stepsalesv2-walghbs5.livekit.cloud').replace(/\\/$/, '');
 if (!/^https:\\/\\/[a-z0-9-]+\\.livekit\\.cloud$/i.test(livekitHttpUrl)) throw new Error('Config livekit_http_url ist keine LiveKit-Cloud-Adresse – Dispatcher wählt nicht');
-const placeholders = $('Find placeholder packages').all().map((i) => flat(i.json)).filter((r) => r.id).length > 0;
-const testOnly = cfg.test_mode !== 'false' || placeholders || !cfg.anzeigenummer;
+// #219: Ohne anbietbaren Kanal (Abfrage „Find offerable channels“) bleibt der Dispatcher im Testbetrieb.
+const offerable = $('Find offerable channels').all().map((i) => flat(i.json)).filter((r) => r.id).length > 0;
+const testOnly = cfg.test_mode !== 'false' || !offerable || !cfg.anzeigenummer;
 // Leitungen: Wunsch aus max_parallel_calls, gedeckelt durch max_parallel_hard_limit (Standard 3: im Test 1 bis 3).
 // Über 20 geht es auch per Config nicht. Die 20 sind ein Vorschlag (ADR-0020), mehr erst nach Messung und Code-Änderung.
 const num = (v, d) => { const n = Number(v === undefined || v === '' ? d : v); return Number.isFinite(n) ? Math.floor(n) : d; };
@@ -740,7 +744,7 @@ const stopRun = node({
   }
 });
 
-const note = sticky('## StepSales – Dispatcher\nAlle 2 Min. (Europe/Berlin) und sofort nach jedem Anrufende (Aufruf aus Agent-Tools). Wählt nur bei Config.dial_enabled = true, in den Anrufzeiten, außerhalb Config.sperrtage.\nLeitungen: max_parallel_calls, gedeckelt durch max_parallel_hard_limit (Standard 3, nie über 20).\nTestbetrieb (test_mode, Platzhalter-Paket oder leere anzeigenummer): nur Leads mit Testdaten.\nReservierung fail-closed: frisch lesen, prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen neu lesen. Gewählt wird nur, was die eigene Kennung trägt und innerhalb der Leitungszahl liegt (ADR-0020).\nKampagnen (#212): nur Leads mit laufender Kampagne (Status Aktiv, Test nur für Testdaten; Start/Ende in Config.timezone; Rechtsgrundlage gesetzt) und gültigem Leitfaden. Anteil Leitungen und Tageslimit je Kampagne. Die Kampagne geht als campaign in die Metadaten.\nA/B: Leads.Agent wird beim ersten Wählen gesetzt und nie geändert.\nn8n dispatcht nur; der Agent wählt selbst. Jeder Dispatch-Fehler stoppt das Wählen (Fehler-Stopp).\nRunbook: docs/runbooks/kill-switch.md', [every2min, onCallEnded, loadConfig, gate], { color: 4 });
+const note = sticky('## StepSales – Dispatcher\nAlle 2 Min. (Europe/Berlin) und sofort nach jedem Anrufende (Aufruf aus Agent-Tools). Wählt nur bei Config.dial_enabled = true, in den Anrufzeiten, außerhalb Config.sperrtage.\nLeitungen: max_parallel_calls, gedeckelt durch max_parallel_hard_limit (Standard 3, nie über 20).\nTestbetrieb (test_mode, kein anbietbarer Kanal oder leere anzeigenummer): nur Leads mit Testdaten.\nReservierung fail-closed: frisch lesen, prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen neu lesen. Gewählt wird nur, was die eigene Kennung trägt und innerhalb der Leitungszahl liegt (ADR-0020).\nKampagnen (#212): nur Leads mit laufender Kampagne (Status Aktiv, Test nur für Testdaten; Start/Ende in Config.timezone; Rechtsgrundlage gesetzt) und gültigem Leitfaden. Anteil Leitungen und Tageslimit je Kampagne. Die Kampagne geht als campaign in die Metadaten.\nA/B: Leads.Agent wird beim ersten Wählen gesetzt und nie geändert.\nn8n dispatcht nur; der Agent wählt selbst. Jeder Dispatch-Fehler stoppt das Wählen (Fehler-Stopp).\nRunbook: docs/runbooks/kill-switch.md', [every2min, onCallEnded, loadConfig, gate], { color: 4 });
 
 export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .add(every2min)
@@ -748,7 +752,7 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .add(onCallEnded)
   .to(loadConfig)
   .add(loadConfig)
-  .to(findPlaceholders)
+  .to(findOfferable)
   .to(gate)
   .to(findActive)
   .to(findEligible)
@@ -773,7 +777,7 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .to(dispatch)
   .add(dispatch.onError(failurePayload.to(markFailed.to(stopRun))))
   .add(note)
-  .group('Freigabe', [loadConfig, findPlaceholders, gate], { description: 'Kill-Switch, Anrufzeiten, Sperrtage, Testbetrieb.' })
+  .group('Freigabe', [loadConfig, findOfferable, gate], { description: 'Kill-Switch, Anrufzeiten, Sperrtage, Testbetrieb.' })
   .group('Auswahl', [findActive, findEligible, findAppointments, findCampaigns, findGuides, findActions, findCallsToday, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, laufende Kampagnen mit Leitfaden, Aktion, Anteil und Tageslimit, Priorität und A/B.' })
   .group('Reservierung', [reread, verify, reserve, settle, recheckSwitch, readReservations, confirm], { description: 'Frisch lesen, erneut prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen lesen, bestätigen (fail-closed).' })
   .group('Dispatch', [findFirstCall, findPostings, buildDispatch, createCall, signToken, dispatch], { description: 'Erstgespräch und Anzeige lesen, Metadaten bauen, Anruf anlegen, kurzlebiges Token, Agent in den Raum schicken.' })

@@ -188,7 +188,7 @@ def _camp_report(
         "Find guides": [guide()] if guides is None else guides,
         "Find actions": actions or [],
         "Find dialable leads": [lead(1)] if leads is None else leads,
-        "Find placeholder packages": [],
+        "Find offerable channels": OFFERABLE,
     }
     base.update({k.replace("_", " "): v for k, v in nodes.items()})
     return first_json(run_node(extract_js(src, "Build report"), nodes=base, now=now))
@@ -755,9 +755,7 @@ def test_test_mode_is_named_and_real_leads_are_not_shown_as_dialed(
 def test_missing_config_keys_count_as_test_mode_like_in_the_gate(src: str) -> None:
     """Wie im „Gate“: test_mode nicht „false“ oder anzeigenummer leer heißt Testbetrieb."""
     gate = extract_js(load_src("dispatcher.ts"), "Gate")
-    assert (
-        "const testOnly = cfg.test_mode !== 'false' || placeholders || !cfg.anzeigenummer;" in gate
-    )
+    assert "const testOnly = cfg.test_mode !== 'false' || !offerable || !cfg.anzeigenummer;" in gate
     code = extract_js(src, "Build report")
     assert "if (cfg.test_mode !== 'false') testReasons.push(" in code
     assert "if (!cfg.anzeigenummer) testReasons.push(" in code
@@ -771,7 +769,7 @@ def test_missing_config_keys_count_as_test_mode_like_in_the_gate(src: str) -> No
         "Testbetrieb: gewählt werden nur Test-Leads. Grund: Config.test_mode ist nicht „false“;"
         " Config.anzeigenummer fehlt." in text
     )
-    # Der Grund aus Config steht fest; die nicht gelesenen Pakete ändern daran nichts.
+    # Der Grund aus Config steht fest; die nicht gelesenen Kanäle ändern daran nichts.
     assert "unklar" not in text
 
 
@@ -1012,7 +1010,7 @@ def test_new_read_nodes_load_fixed_fields_without_personal_data(src: str) -> Non
     assert fields["Find actions"] == ["Aktion", "Kampagne", "Aktiv", "Gültig von", "Gültig bis"]
     assert fields["Find paid offers"] == ["Kampagne"]
     assert fields["Find errors"] == ["Zeit", "Stufe", "Erledigt", "Testdaten", "Kurztext"]
-    assert fields["Find placeholder packages"] == ["Paket-ID"]
+    assert fields["Find offerable channels"] == ["Kanal"]
     assert fields["Find test calls"] == [
         "Kampagne",
         "Strategie",
@@ -1202,7 +1200,7 @@ def test_new_nodes_cannot_stop_the_report(src: str) -> None:
         "Find guides",
         "Find actions",
         "Find dialable leads",
-        "Find placeholder packages",
+        "Find offerable channels",
         "Find test calls",
     ):
         block = _node_block(src, name)
@@ -1225,7 +1223,7 @@ def test_new_nodes_cannot_stop_the_report(src: str) -> None:
         "findGuides",
         "findActions",
         "findDialableLeads",
-        "findPlaceholders",
+        "findOfferable",
         "findTestCalls",
         "buildReport",
         "noticePayload",
@@ -1248,81 +1246,91 @@ def test_known_log_entries_of_the_report_are_read_back(src: str) -> None:
     assert "'Workflow': 'StepSales – Tagesbericht'" in extract_js(src, "Build report")
 
 
-# --- Testbetrieb, dritter Grund: aktives Platzhalter-Paket (Folge-PR zu #223) --------------------
+# --- Testbetrieb, dritter Grund: kein anbietbarer Kanal (#219, statt Platzhalter-Paket) ---
 
-PLACEHOLDER = [{"id": "recPAKETTEST00001", "Paket-ID": "TEST_PAKET_GEHEIM"}]
+OFFERABLE = [{"id": "recKANALTEST00001", "Kanal": "TEST_KANAL_GEHEIM"}]
+NO_CHANNEL: list[dict[str, Any]] = []
+NO_CHANNEL_REASON = "kein Kanal ist anbietbar (aktiv, mit Einkauf und Listenpreis)"
 UNREADABLE_LINE = (
-    "Testbetrieb unklar: Die Pakete waren nicht lesbar. Ist ein aktives Paket noch Platzhalter,"
+    "Testbetrieb unklar: Die Kanäle waren nicht lesbar. Ist kein Kanal anbietbar,"
     " wählt der Dispatcher nur Test-Leads."
 )
 
 
-def test_placeholder_query_is_the_one_of_the_dispatcher_and_the_dashboard(src: str) -> None:
-    """Gleiche Tabelle, Formel, Grenze und Feldliste wie „Find placeholder packages“ im Dispatcher;
+def test_channel_query_is_the_one_of_the_dispatcher_and_the_dashboard(src: str) -> None:
+    """Gleiche Tabelle, Formel, Grenze und Feldliste wie „Find offerable channels“ im Dispatcher;
     gleiche Formel wie im Dashboard. Läuft eine Seite davon, schlägt der Test fehl."""
     disp = load_src("dispatcher.ts")
 
     def params(text: str) -> str:
-        block = _node_block(text, "Find placeholder packages")
+        block = _node_block(text, "Find offerable channels")
         found = re.search(r"parameters: (\{.*\}), *\n? *credentials", block, re.S)
         assert found
         return found.group(1).rstrip(", \n")
 
+    formula = "AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0)"
     assert params(src) == params(disp)
-    assert "filterByFormula: 'AND({Aktiv}, {Platzhalter})'" in params(src)
+    assert f"filterByFormula: '{formula}'" in params(src)
     assert "returnAll: false, limit: 1" in params(src)
-    tables = r"const T_PAKETE = \{[^\n]*\};"
+    tables = r"const T_KANAELE = \{[^\n]*\};"
     assert re.search(tables, src).group(0) == re.search(tables, disp).group(0)  # type: ignore[union-attr]
     dashboard = (SRC_DIR.parents[2] / "dashboard" / "src" / "airtable.ts").read_text("utf-8")
-    assert "filterByFormula: 'AND({Aktiv}, {Platzhalter})', maxRecords: 1" in dashboard
-    # Bedingung: Testbetrieb, sobald die Abfrage einen Datensatz liefert, wie im „Gate“.
+    assert f"filterByFormula: '{formula}', maxRecords: 1" in dashboard
+    assert "noOfferableChannel: offerable.records.length === 0," in dashboard
+    # Bedingung: Testbetrieb, solange die Abfrage keinen Datensatz liefert, wie im „Gate“.
     gate = extract_js(disp, "Gate")
     assert (
-        "const placeholders = $('Find placeholder packages').all().map((i) => flat(i.json))"
+        "const offerable = $('Find offerable channels').all().map((i) => flat(i.json))"
         ".filter((r) => r.id).length > 0;" in gate
     )
-    assert (
-        "const testOnly = cfg.test_mode !== 'false' || placeholders || !cfg.anzeigenummer;" in gate
-    )
+    assert "const testOnly = cfg.test_mode !== 'false' || !offerable || !cfg.anzeigenummer;" in gate
     code = extract_js(src, "Build report")
-    assert "const placeholders = rows('Find placeholder packages').length > 0;" in code
+    assert "const offerable = rows('Find offerable channels').length > 0;" in code
     assert (
         "const rows = (name) => { try { return $(name).all().map((i) => flat(i.json))"
         ".filter((r) => r.id); }" in code
     )
-    assert "if (placeholders) testReasons.push(" in code
+    assert "if (channelsReadable && !offerable) testReasons.push(" in code
 
 
 @pytest.mark.parametrize(
     ("config", "reason"),
     [
-        ({}, "ein aktives Paket ist noch Platzhalter"),
+        ({}, NO_CHANNEL_REASON),
         (
             {"test_mode": "true"},
-            "Config.test_mode ist nicht „false“; ein aktives Paket ist noch Platzhalter",
+            f"Config.test_mode ist nicht „false“; {NO_CHANNEL_REASON}",
         ),
         (
             {"anzeigenummer": ""},
-            "ein aktives Paket ist noch Platzhalter; Config.anzeigenummer fehlt",
+            f"{NO_CHANNEL_REASON}; Config.anzeigenummer fehlt",
         ),
     ],
 )
-def test_placeholder_package_means_test_mode(src: str, config: dict[str, str], reason: str) -> None:
+def test_no_offerable_channel_means_test_mode(
+    src: str, config: dict[str, str], reason: str
+) -> None:
     leads = [lead(1), lead(2), lead(3, Testdaten=True)]
-    out = _camp_report(src, leads=leads, config=config, Find_placeholder_packages=PLACEHOLDER)
-    assert (
-        f"Testbetrieb: gewählt werden nur Test-Leads. Grund: {reason}.\n"
-        "• TEST Kampagne Eins (TEST_K1): läuft · wählbare Test-Leads 1 · echte Leads 2"
-        " (im Testbetrieb nicht gewählt)\n" in out["text"]
-    )
-    assert "unklar" not in out["text"]
-    # Der Testbetrieb allein löst keinen Hinweis aus; das Paket selbst steht nirgends.
-    assert "Hinweise:" not in out["text"] and out["log_entries"] == []
+    for channels in (NO_CHANNEL, [{}]):  # alwaysOutputData liefert ohne Treffer ein leeres Element
+        out = _camp_report(src, leads=leads, config=config, Find_offerable_channels=channels)
+        assert (
+            f"Testbetrieb: gewählt werden nur Test-Leads. Grund: {reason}.\n"
+            "• TEST Kampagne Eins (TEST_K1): läuft · wählbare Test-Leads 1 · echte Leads 2"
+            " (im Testbetrieb nicht gewählt)\n" in out["text"]
+        )
+        assert "unklar" not in out["text"]
+        # Der Testbetrieb allein löst keinen Hinweis aus.
+        assert "Hinweise:" not in out["text"] and out["log_entries"] == []
+
+
+def test_offerable_channel_is_never_named_in_the_report(src: str) -> None:
+    out = _camp_report(src, Find_offerable_channels=OFFERABLE)
+    assert "Testbetrieb" not in out["text"]
     assert "GEHEIM" not in json.dumps(out, ensure_ascii=False)
 
 
 def test_dispatcher_and_report_agree_on_test_mode(src: str) -> None:
-    """Gleiche Config und gleiche Pakete an „Gate“ und Bericht: test_only und die Zeile stimmen."""
+    """Gleiche Config und gleiche Kanäle an „Gate“ und Bericht: test_only und die Zeile stimmen."""
     gate = extract_js(load_src("dispatcher.ts"), "Gate")
     base = {
         "dial_enabled": "true",
@@ -1330,30 +1338,30 @@ def test_dispatcher_and_report_agree_on_test_mode(src: str) -> None:
         "timezone": "Europe/Berlin",
     }
     cases = [
-        (LIVE, [], False),
-        (LIVE, PLACEHOLDER, True),
-        ({**LIVE, "test_mode": "true"}, [], True),
-        ({**LIVE, "anzeigenummer": ""}, [], True),
-        ({"test_mode": "false"}, [], True),  # anzeigenummer fehlt ganz
+        (LIVE, OFFERABLE, False),
+        (LIVE, NO_CHANNEL, True),
+        ({**LIVE, "test_mode": "true"}, OFFERABLE, True),
+        ({**LIVE, "anzeigenummer": ""}, OFFERABLE, True),
+        ({"test_mode": "false"}, OFFERABLE, True),  # anzeigenummer fehlt ganz
     ]
-    for config, packages, expected in cases:
+    for config, channels, expected in cases:
         nodes = {
             "Load config": config_rows(**{**base, **config}),
-            "Find placeholder packages": packages,
+            "Find offerable channels": channels,
         }
         out = first_json(run_node(gate, nodes=nodes, now="2026-12-10T10:00:00+01:00"))
         assert out["test_only"] is expected, config
-        text = _camp_report(src, config=config, Find_placeholder_packages=packages)["text"]
+        text = _camp_report(src, config=config, Find_offerable_channels=channels)["text"]
         if "anzeigenummer" not in config:
             continue  # _camp_report setzt die Nummer; dieser Fall zählt nur für das „Gate“
         assert ("Testbetrieb: gewählt werden nur Test-Leads." in text) is expected, config
 
 
 @pytest.mark.parametrize("err", ERR_SHAPES)
-def test_unreadable_packages_are_named_and_no_claim_is_made(
+def test_unreadable_channels_are_named_and_no_claim_is_made(
     src: str, err: list[dict[str, Any]]
 ) -> None:
-    out = _camp_report(src, leads=[lead(1), lead(2, Testdaten=True)], Find_placeholder_packages=err)
+    out = _camp_report(src, leads=[lead(1), lead(2, Testdaten=True)], Find_offerable_channels=err)
     assert (
         "Kampagnen (Zahlen für 09.12.2026, Zustand von heute):\n"
         f"{UNREADABLE_LINE}\n"
@@ -1363,8 +1371,8 @@ def test_unreadable_packages_are_named_and_no_claim_is_made(
     assert "Hinweise:" not in out["text"] and out["log_entries"] == []
 
 
-def test_unreadable_packages_do_not_hide_a_known_reason(src: str) -> None:
-    out = _camp_report(src, config={"test_mode": "true"}, Find_placeholder_packages=ERR)
+def test_unreadable_channels_do_not_hide_a_known_reason(src: str) -> None:
+    out = _camp_report(src, config={"test_mode": "true"}, Find_offerable_channels=ERR)
     assert (
         "Testbetrieb: gewählt werden nur Test-Leads. Grund: Config.test_mode ist nicht „false“."
         in out["text"]
@@ -1373,18 +1381,18 @@ def test_unreadable_packages_do_not_hide_a_known_reason(src: str) -> None:
     assert "unklar" not in out["text"]
 
 
-def test_packages_do_not_touch_the_report_without_campaigns(src: str) -> None:
-    for packages in (PLACEHOLDER, ERR):
-        out = _report(src, **LEGACY_NODES, Find_placeholder_packages=packages)
+def test_channels_do_not_touch_the_report_without_campaigns(src: str) -> None:
+    for channels in (NO_CHANNEL, ERR):
+        out = _report(src, **LEGACY_NODES, Find_offerable_channels=channels)
         assert out["text"] == LEGACY_TEXT
 
 
-def test_hint_for_missing_leads_stays_on_real_leads_with_placeholder_package(src: str) -> None:
+def test_hint_for_missing_leads_stays_on_real_leads_without_offerable_channel(src: str) -> None:
     """Stand wie dokumentiert: Der Hinweis hängt am Bestand echter Leads, auch im Testbetrieb."""
-    with_real = _camp_report(src, Find_placeholder_packages=PLACEHOLDER)
+    with_real = _camp_report(src, Find_offerable_channels=NO_CHANNEL)
     assert with_real["log_entries"] == []
     only_test = _camp_report(
-        src, leads=[lead(1, Testdaten=True)], Find_placeholder_packages=PLACEHOLDER
+        src, leads=[lead(1, Testdaten=True)], Find_offerable_channels=NO_CHANNEL
     )
     assert _keys(only_test) == ["Kampagne ohne wählbare Leads · TEST_K1 · 2026-12-10"]
 

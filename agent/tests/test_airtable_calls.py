@@ -300,7 +300,7 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("zahlung.ts", "invoice", {}, 9),
         ("zahlung.ts", "webhook_paid", {}, 4),
         # seit #223 mit fünf weiteren Lese-Nodes (Kampagnen, Leitfäden, Aktionen, Leads, Angebote)
-        # mit „Find placeholder packages“ und den drei Monatsabfragen für Kosten und Budget (#233)
+        # mit „Find offerable channels“ und den drei Monatsabfragen für Kosten und Budget (#233)
         ("tagesbericht.ts", "report", {}, 15),
         ("tagesbericht.ts", "report", {"pc": 4}, 18),
         ("tagesbericht.ts", "report", {"pc": 4, "pl": 3}, 20),
@@ -341,7 +341,7 @@ def test_dashboard_overview_matches_its_source() -> None:
     tables = set(re.findall(r"TABLES\.(\w+)", load_raw))
     assert tables == {
         "config",
-        "packages",
+        "channels",
         "leads",
         "calls",
         "offers",

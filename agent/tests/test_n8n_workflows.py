@@ -227,7 +227,7 @@ def test_validate_request_rejects_bad_contract(agent_tools_src: str) -> None:
 
 def test_gate_kill_switch_and_missing_livekit_key(dispatcher_src: str) -> None:
     code = extract_js(dispatcher_src, "Gate")
-    placeholders: list[dict[str, Any]] = []
+    channels: list[dict[str, Any]] = [{"id": "recKANAL000000001", "Kanal": "TEST Kanal"}]
 
     def gate(**cfg: str) -> Any:
         values = {
@@ -243,7 +243,7 @@ def test_gate_kill_switch_and_missing_livekit_key(dispatcher_src: str) -> None:
         values.update(cfg)
         return run_node(
             code,
-            nodes={"Load config": config_rows(**values), "Find placeholder packages": placeholders},
+            nodes={"Load config": config_rows(**values), "Find offerable channels": channels},
         )
 
     assert gate(dial_enabled="false") == []
@@ -271,6 +271,45 @@ def test_gate_kill_switch_and_missing_livekit_key(dispatcher_src: str) -> None:
     ):
         with pytest.raises(RuntimeError, match="livekit_http_url"):
             gate(livekit_http_url=bad)
+
+
+def test_gate_test_mode_without_offerable_channel(dispatcher_src: str) -> None:
+    """#219: Ohne anbietbaren Kanal bleibt der Dispatcher im Testbetrieb; mit einem nicht."""
+    code = extract_js(dispatcher_src, "Gate")
+    values = {
+        "dial_enabled": "true",
+        "timezone": "Europe/Berlin",
+        "call_days": "1,2,3,4,5",
+        "call_window_start": "09:00",
+        "call_window_end": "17:00",
+        "livekit_api_key": "APItestkey01",
+        "test_mode": "false",
+        "anzeigenummer": "STEP-1",
+    }
+
+    def gate(channels: list[dict[str, Any]]) -> dict[str, Any]:
+        rows = {"Load config": config_rows(**values), "Find offerable channels": channels}
+        return first_json(run_node(code, nodes=rows))
+
+    assert gate([{"id": "recKANAL000000001", "Kanal": "TEST Kanal"}])["test_only"] is False
+    assert gate([])["test_only"] is True
+    # alwaysOutputData liefert ohne Treffer ein leeres Element: zählt nicht als Kanal.
+    assert gate([{}])["test_only"] is True
+
+
+def test_offerable_channels_query_matches_decision(dispatcher_src: str) -> None:
+    """#219/#435: anbietbar = Aktiv, Einkauf netto > 0, Listenpreis SC > 0.
+
+    Tabelle Kanäle, höchstens ein Datensatz.
+    """
+    start = dispatcher_src.index("name: 'Find offerable channels'")
+    block = dispatcher_src[start : dispatcher_src.index("});", start)]
+    assert "table: T_KANAELE" in block
+    assert "filterByFormula: 'AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0)'" in block
+    assert "limit: 1" in block and "returnAll: false" in block
+    assert "options: { fields: ['Kanal'] }" in block
+    assert "value: 'tblRCiOn7gjjChedo'" in dispatcher_src
+    assert "Find placeholder packages" not in dispatcher_src
 
 
 def test_select_calls_respects_retry_slot_and_recent_same_phone(dispatcher_src: str) -> None:
@@ -1320,7 +1359,7 @@ def test_gate_caps_lines_at_hard_limit(
             code,
             nodes={
                 "Load config": config_rows(**_gate_values(**cfg)),
-                "Find placeholder packages": [],
+                "Find offerable channels": [{"id": "recKANAL000000001", "Kanal": "TEST Kanal"}],
             },
         )
     )
