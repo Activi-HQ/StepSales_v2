@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
+- #222 (2026-12-15, nur Doku): `docs/runbooks/airtable-api-verbrauch.md`, Abschnitt 5: Der Abschnitt „Noch nicht gemergt: Seiten aus PR #300“ heißt jetzt „Seiten je Bereich“ und ist am Stand von `main` neu gezählt (dazu die Kostenabfrage aus #233 und die Seite „Berufsgruppen“ aus #284).
 - #221 (2026-12-15, Deploy, Freigabe Adel im Chat): Dashboard `stepsales-dashboard` von `main` `c7422c3` deployt, Version `f66836c5-9f83-4aa1-a7b5-ac4722cd1cfa`, vorher `9e99c31b`. Enthält #452 und den Dashboard-Teil von #219. Nach der Anmeldung nicht geprüft.
 - #217 (2026-12-15, Airtable, Freigabe Adel im Chat): fünf `Config`-Schlüssel für „Lead-Quellen (TheirStack)“ als Entwurf angelegt: `scraping_enabled` = `false`, `scraping_schreiben` = `false`, `scraping_zeitplan_stunde` = `6`, `scraping_zeitplan_wochentag` = `1`, `theirstack_usd_je_credit` leer. Die Werte entscheidet Denis. Kein Lauf, Workflow weiter inaktiv.
 - #217 (2026-12-15, nur Quelltext): „Lead-Quellen (TheirStack)“: Gruppen neu geschnitten, weil n8n die bisherigen fünf ablehnt (jede Gruppe muss zusammenhängen und genau einen Eingang und einen Ausgang haben; Beschreibung höchstens 145 Zeichen). Jetzt acht Gruppen, 16 Nodes ohne Gruppe. Nodes, Verbindungen und Code unverändert. In n8n am 2026-12-15 übernommen (nur Gruppen, Freigabe Adel im Chat): n8n hat alle acht angenommen; im Abgleich bleibt eine Abweichung, die Credential am Webhook-Node.
