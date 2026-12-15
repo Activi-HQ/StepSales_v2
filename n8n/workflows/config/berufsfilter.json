@@ -2,6 +2,7 @@
   "status": "freigegeben",
   "freigabe": "Owner 2026-11-27 (Suchbegriffe)",
   "freigabe_erweiterung": "Owner 2026-12-09 (erste Welle: Bau gewerblich, Zahnmedizin, Instandhaltung und Service, Garten- und Landschaftsbau; Issue #204)",
+  "aenderung_2026_12_15": "Owner 2026-12-15 (Chat, #204): Buchhaltung, Büro und Assistenz, Controlling, Versicherung und Führung im Verkauf gestrichen; Produktion, Technik und Planung, Logistik kaufmännisch, Gastronomie/Hotel/Tourismus, Kundenservice, Einzelhandel und IT/Software/Daten aufgenommen; 46 statt 38 Suchbegriffe",
   "stand_daten": "2026-11-13",
   "quelle": "Indeed Hiring Lab, job_postings_by_sector_DE.csv, CC BY 4.0",
   "adr": "docs/adr/0014-lead-pilot-quellen-und-berufsfilter.md",
@@ -22,41 +23,6 @@
     "bestaetigt": "Owner 2026-12-09: 10–249 bleibt, auch für Zahnarzt- und Therapiepraxen (#204)"
   },
   "sektoren": [
-    {
-      "indeed_sektor": "Accounting",
-      "total_neu": 1.21,
-      "suchbegriffe": [
-        "Finanzbuchhalter",
-        "Bilanzbuchhalter",
-        "Lohnbuchhalter"
-      ]
-    },
-    {
-      "indeed_sektor": "Administrative Assistance",
-      "total_neu": 1.09,
-      "suchbegriffe": [
-        "Kaufmännischer Sachbearbeiter",
-        "Office Manager",
-        "Assistenz der Geschäftsführung"
-      ]
-    },
-    {
-      "indeed_sektor": "Banking & Finance",
-      "total_neu": 1.14,
-      "suchbegriffe": [
-        "Controller"
-      ],
-      "hinweis": "nur Mittelstand als Arbeitgeber; Banken fallen über die Sperrliste raus"
-    },
-    {
-      "indeed_sektor": "Insurance",
-      "total_neu": 1.67,
-      "suchbegriffe": [
-        "Kaufmann für Versicherungen und Finanzanlagen",
-        "Sachbearbeiter Versicherung"
-      ],
-      "hinweis": "nur kleine Makler und Agenturen; Versicherer fallen über die Sperrliste raus"
-    },
     {
       "indeed_sektor": "Nursing, Childcare, Community & Social Service",
       "total_neu": {
@@ -97,16 +63,6 @@
       "quelle": "KOFA Jahresrückblick 2025, Fachkräftelücke",
       "suchbegriffe": [
         "Elektroniker Betriebstechnik"
-      ],
-      "hinweis": "Owner 2026-11-27 aufgenommen; Lead-Quote mit Telefon noch nicht gemessen"
-    },
-    {
-      "kofa_beruf": "Aufsicht und Führung Verkauf (KOFA Rang 9)",
-      "fachkraefteluecke_2025": 10166,
-      "quelle": "KOFA Jahresrückblick 2025, Fachkräftelücke",
-      "suchbegriffe": [
-        "Filialleiter",
-        "Verkaufsleiter"
       ],
       "hinweis": "Owner 2026-11-27 aufgenommen; Lead-Quote mit Telefon noch nicht gemessen"
     },
@@ -184,8 +140,177 @@
         "Gärtner"
       ],
       "hinweis": "Owner 2026-12-09 freigegeben (#204, erste Welle); Lead-Quote mit Telefon noch nicht gemessen; als Test, Menge unbekannt"
+    },
+    {
+      "indeed_sektor": "Production & Manufacturing",
+      "stand_daten": "2026-12-04",
+      "index_gesamt": 134.0,
+      "gesamt_ggue_vorjahr_prozent": 1.3,
+      "index_neu_28_tage": 104.8,
+      "neu_ggue_vorjahr_prozent": -6.6,
+      "suchbegriffe": [
+        "Zerspanungsmechaniker",
+        "CNC-Fräser",
+        "Maschinen- und Anlagenführer",
+        "Schweißer"
+      ],
+      "hinweis": "Owner 2026-12-15 aufgenommen (Chat, #204), ohne vorherige Stichprobe; Menge und Lead-Quote mit Telefon nicht gemessen; in diesem Sektor inseriert oft Zeitarbeit (Einschätzung)"
+    },
+    {
+      "indeed_sektor": "Electrical Engineering, Mechanical Engineering",
+      "stand_daten": "2026-12-04",
+      "kennzahlen": {
+        "Electrical Engineering": {
+          "index_gesamt": 108.4,
+          "gesamt_ggue_vorjahr_prozent": -3.5,
+          "index_neu_28_tage": 88.8,
+          "neu_ggue_vorjahr_prozent": 8.3
+        },
+        "Mechanical Engineering": {
+          "index_gesamt": 105.4,
+          "gesamt_ggue_vorjahr_prozent": 3.1,
+          "index_neu_28_tage": 98.2,
+          "neu_ggue_vorjahr_prozent": 5.7
+        }
+      },
+      "suchbegriffe": [
+        "Elektroingenieur",
+        "SPS-Programmierer",
+        "Konstrukteur"
+      ],
+      "hinweis": "Owner 2026-12-15 aufgenommen (Chat, #204), ohne vorherige Stichprobe; Menge und Lead-Quote mit Telefon nicht gemessen"
+    },
+    {
+      "indeed_sektor": "Logistic Support",
+      "stand_daten": "2026-12-04",
+      "index_gesamt": 92.3,
+      "gesamt_ggue_vorjahr_prozent": -0.9,
+      "index_neu_28_tage": 94.1,
+      "neu_ggue_vorjahr_prozent": 2.0,
+      "suchbegriffe": [
+        "Disponent",
+        "Speditionskaufmann"
+      ],
+      "hinweis": "Owner 2026-12-15 aufgenommen (Chat, #204), ohne vorherige Stichprobe; Menge und Lead-Quote mit Telefon nicht gemessen"
+    },
+    {
+      "indeed_sektor": "Hospitality & Tourism",
+      "stand_daten": "2026-12-04",
+      "index_gesamt": 66.1,
+      "gesamt_ggue_vorjahr_prozent": -23.2,
+      "index_neu_28_tage": 62.6,
+      "neu_ggue_vorjahr_prozent": -24.3,
+      "suchbegriffe": [
+        "Koch",
+        "Servicekraft",
+        "Hotelfachkraft"
+      ],
+      "hinweis": "Owner 2026-12-15 aufgenommen (Chat, #204), ohne vorherige Stichprobe; Menge und Lead-Quote mit Telefon nicht gemessen; im Monatsbericht vom 2026-12-15 nicht empfohlen (Sektor deutlich unter Vorjahr)"
+    },
+    {
+      "indeed_sektor": "Customer Service",
+      "stand_daten": "2026-12-04",
+      "index_gesamt": 68.3,
+      "gesamt_ggue_vorjahr_prozent": -24.3,
+      "index_neu_28_tage": 61.0,
+      "neu_ggue_vorjahr_prozent": -41.1,
+      "suchbegriffe": [
+        "Kundenberater",
+        "Callcenter-Agent"
+      ],
+      "hinweis": "Owner 2026-12-15 aufgenommen (Chat, #204), ohne vorherige Stichprobe; Menge und Lead-Quote mit Telefon nicht gemessen; im Monatsbericht vom 2026-12-15 nicht empfohlen (Sektor deutlich unter Vorjahr)"
+    },
+    {
+      "indeed_sektor": "Retail",
+      "stand_daten": "2026-12-04",
+      "index_gesamt": 90.0,
+      "gesamt_ggue_vorjahr_prozent": -22.0,
+      "index_neu_28_tage": 111.6,
+      "neu_ggue_vorjahr_prozent": -16.1,
+      "suchbegriffe": [
+        "Verkäufer",
+        "Kassierer"
+      ],
+      "hinweis": "Owner 2026-12-15 aufgenommen (Chat, #204), ohne vorherige Stichprobe; Menge und Lead-Quote mit Telefon nicht gemessen; im Monatsbericht vom 2026-12-15 nicht empfohlen (Sektor deutlich unter Vorjahr)"
+    },
+    {
+      "indeed_sektor": "Software Development, IT Infrastructure, Operations & Support, Data & Analytics",
+      "stand_daten": "2026-12-04",
+      "kennzahlen": {
+        "Software Development": {
+          "index_gesamt": 46.5,
+          "gesamt_ggue_vorjahr_prozent": -17.6,
+          "index_neu_28_tage": 59.2,
+          "neu_ggue_vorjahr_prozent": -23.9
+        },
+        "IT Infrastructure, Operations & Support": {
+          "index_gesamt": 60.8,
+          "gesamt_ggue_vorjahr_prozent": -21.5,
+          "index_neu_28_tage": 68.2,
+          "neu_ggue_vorjahr_prozent": -29.0
+        },
+        "Data & Analytics": {
+          "index_gesamt": 65.3,
+          "gesamt_ggue_vorjahr_prozent": -25.4,
+          "index_neu_28_tage": 70.8,
+          "neu_ggue_vorjahr_prozent": -30.0
+        }
+      },
+      "suchbegriffe": [
+        "Softwareentwickler",
+        "Systemadministrator",
+        "Datenanalyst"
+      ],
+      "hinweis": "Owner 2026-12-15 aufgenommen (Chat, #204), ohne vorherige Stichprobe; Menge und Lead-Quote mit Telefon nicht gemessen; im Monatsbericht vom 2026-12-15 nicht empfohlen (Sektor deutlich unter Vorjahr)"
     }
   ],
+  "deaktiviert": {
+    "entscheidung": "Owner 2026-12-15 (Chat, #204): fünf Berufsgruppen deaktiviert, in den drei Lead-Regeln in Airtable und in dieser Liste",
+    "hinweis": "Nur zur Nachvollziehbarkeit. Der Generator liest diese Einträge nicht; wirksam ist allein „sektoren“. Wieder aufnehmen: Eintrag zurück nach „sektoren“ und Generator ausführen.",
+    "gruppen": [
+      {
+        "gruppe": "Buchhaltung",
+        "indeed_sektor": "Accounting",
+        "suchbegriffe": [
+          "Finanzbuchhalter",
+          "Bilanzbuchhalter",
+          "Lohnbuchhalter"
+        ]
+      },
+      {
+        "gruppe": "Büro und Assistenz",
+        "indeed_sektor": "Administrative Assistance",
+        "suchbegriffe": [
+          "Kaufmännischer Sachbearbeiter",
+          "Office Manager",
+          "Assistenz der Geschäftsführung"
+        ]
+      },
+      {
+        "gruppe": "Controlling",
+        "indeed_sektor": "Banking & Finance",
+        "suchbegriffe": [
+          "Controller"
+        ]
+      },
+      {
+        "gruppe": "Versicherung",
+        "indeed_sektor": "Insurance",
+        "suchbegriffe": [
+          "Kaufmann für Versicherungen und Finanzanlagen",
+          "Sachbearbeiter Versicherung"
+        ]
+      },
+      {
+        "gruppe": "Führung im Verkauf",
+        "kofa_beruf": "Aufsicht und Führung Verkauf (KOFA Rang 9)",
+        "suchbegriffe": [
+          "Filialleiter",
+          "Verkaufsleiter"
+        ]
+      }
+    ]
+  },
   "ausschluss": {
     "anzeigen_pro_firma_max": 9,
     "arbeitgeber_branchen": [
