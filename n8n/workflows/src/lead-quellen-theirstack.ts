@@ -2894,8 +2894,14 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .add(releaseRow)
   .to(release)
   .add(note)
-  .group('Start', [checkRequest, isValidRequest, respondAccepted, respond400, settings, readConfig, startCheck, isGo, lockRow, lockWrite, lockWait, lockRead, lockCheck, isLockFree, logLockRefused, logRefused], { description: 'Hand-Start, Webhook mit Secret oder Zeitplan. Webhook und Zeitplan nur mit Config scraping_enabled = true. Sperre: läuft schon ein anderer Start (30 Minuten), bricht dieser ab. Ablehnungen ins Fehler-Log.' })
-  .group('Planen', [balanceBefore, readCampaigns, readRules, readKnown, readMonthRuns, plan, hasPot, hasNotice, logPlan, count, allocate], { description: 'Guthaben, Regeln aus Airtable, Kostendeckel je Lauf und Monat, je Topf zählen, Budget aufteilen. Im Modus „nur zählen“ endet der Lauf hier.' })
-  .group('Lesen und aufbereiten', [isRead, readAds, readFirmen, build], { description: 'Anzeigen je Topf lesen, über lead-core abbilden, Firmen abgleichen. Unpassende Anzeigen bleiben mit Grund erhalten.' })
-  .group('Speichern', [runRows, saveRuns, companyRows, isExisting, updateFirma, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Quell-Läufe je Topf, Firmen, Stellenanzeigen mit Links.' })
-  .group('Anhang und Übersicht', [attachRows, hasUpload, upload, balanceAfter, overview, logRun, releaseRow, release], { description: 'Datensatz als JSON-Datei an die Anzeige, Guthaben nachher, Übersicht ins Fehler-Log, Sperre freigeben.' });
+  // Gruppen: n8n nimmt eine Gruppe nur an, wenn sie zusammenhängt, einen Eingang und einen Ausgang hat
+  // und die Beschreibung höchstens 145 Zeichen lang ist. Verzweigungen mit einem Ausgang nach außen
+  // (isGo, isLockFree, hasPot, hasNotice, isRead, saveRuns) bleiben deshalb ohne Gruppe.
+  .group('Start', [settings, readConfig, startCheck], { description: 'Einstellungen, Config lesen, Start prüfen: Webhook und Zeitplan nur mit scraping_enabled = true.' })
+  .group('Sperre', [lockRow, lockWrite, lockWait, lockRead, lockCheck], { description: 'Sperre gegen parallele Läufe: läuft schon ein anderer Start (30 Minuten), bricht dieser ab.' })
+  .group('Planen', [balanceBefore, readCampaigns, readRules, readKnown, readMonthRuns, plan], { description: 'Guthaben, Regeln aus Airtable, Kostendeckel je Lauf und Monat, Töpfe planen.' })
+  .group('Zählen', [count, allocate], { description: 'Je Topf zählen, Budget aufteilen. Im Modus „nur zählen“ endet der Lauf danach.' })
+  .group('Lesen und aufbereiten', [readAds, readFirmen, build, runRows], { description: 'Anzeigen je Topf lesen, über lead-core abbilden, Firmen abgleichen. Unpassende Anzeigen bleiben mit Grund erhalten.' })
+  .group('Speichern', [companyRows, isExisting, updateFirma, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Firmen und Stellenanzeigen mit Links speichern.' })
+  .group('Anhang und Übersicht', [attachRows, hasUpload, upload, balanceAfter, overview, logRun], { description: 'Datensatz als JSON-Datei an die Anzeige, Guthaben nachher, Übersicht ins Fehler-Log.' })
+  .group('Freigabe', [releaseRow, release], { description: 'Sperre am Ende jedes Laufs und nach jedem Abbruch freigeben.' });
