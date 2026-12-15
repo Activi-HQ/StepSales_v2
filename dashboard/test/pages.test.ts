@@ -62,7 +62,7 @@ const rule = (over: Partial<LeadRule> = {}): LeadRule => ({
 const raw = (over: Partial<Raw> = {}): Raw => ({
   fetchedAt: NOW.toISOString(), config: { timezone: 'Europe/Berlin', max_call_seconds: '600' }, leads: [], calls: [], offers: [], payments: [],
   errors: [], campaigns: [campaign(), campaign({ id: K2, name: 'TEST Kampagne Zwei', key: 'TEST_K2', status: 'Entwurf', start: null, legalBasis: '', priority: 2 })],
-  placeholderPackage: false, truncated: [], ...over,
+  noOfferableChannel: false, truncated: [], ...over,
 });
 const extra = (over: Partial<CampaignExtra> = {}): CampaignExtra => ({ fetchedAt: NOW.toISOString(), calls: [], actions: [], runs: [], truncated: [], ...over });
 const scraping = (over: Partial<ScrapingExtra> = {}): ScrapingExtra => ({ fetchedAt: NOW.toISOString(), runs: [], rules: [], truncated: [], ...over });

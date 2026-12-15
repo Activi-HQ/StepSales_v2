@@ -18,7 +18,7 @@ Dazu kommen die Seiten je Bereich (#222, Abschnitt „Seiten“). Betrieb, Secre
 
 | Bereich | Inhalt | Quelle in Airtable |
 | --- | --- | --- |
-| Wählbetrieb laut Config | Kill-Switch, Anrufzeit, Sperrtag, Testbetrieb mit Gründen | `Config`, `Pakete` |
+| Wählbetrieb laut Config | Kill-Switch, Anrufzeit, Sperrtag, Testbetrieb mit Gründen | `Config`, `Kanäle` (anbietbarer Kanal, #219) |
 | Leitungen | wirksame Zahl, belegt, frei; Hinweis, wenn der Wunsch über der Obergrenze liegt | `Config.max_parallel_calls`, `Config.max_parallel_hard_limit`, `Leads.Reserviert bis` |
 | Anrufe | heute und letzte 7 Tage, Ergebnisse, Quote „abgehoben“, Quote „fehlgeschlagen“, Anrufe ohne Ergebnis | `Anrufe` |
 | Warteliste | jetzt wählbar, später geplant, Rückrufe fällig, überfällig, geplant, Rückruf bei gesperrtem Lead, Zweittermine | `Leads` |

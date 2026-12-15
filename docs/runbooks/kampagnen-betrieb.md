@@ -105,7 +105,7 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 - Jeder Hinweis steht einmal im `Fehler-Log` und jeden Werktag im Bericht, solange er gilt. „Leitfaden fehlt“ und „Kampagne ungültig“ haben die Stufe `error` und kommen deshalb zusätzlich einmal über „Alert“. Die Stufen und die 7 Tage sind ein Vorschlag (README, „Offen“).
 - Ist der Anlass behoben, im `Fehler-Log` `Erledigt` setzen. Der Eintrag verschwindet nicht von selbst. Tritt derselbe Zustand später wieder auf und der alte Eintrag ist noch offen, kommt **kein** neuer Eintrag.
 - Der Hinweis kommt höchstens einen Werktag nach dem Ereignis, nicht sofort.
-- **Testbetrieb:** Ist `Config.test_mode` nicht `false`, hat ein aktives Paket `Platzhalter` oder fehlt `Config.anzeigenummer`, steht im Bericht „Testbetrieb: gewählt werden nur Test-Leads“ mit dem Grund, und echte Leads sind als „im Testbetrieb nicht gewählt“ ausgewiesen. Steht dort „Testbetrieb unklar“, waren die Pakete nicht lesbar: im Dashboard nachsehen. Der Testbetrieb allein löst keinen Hinweis aus.
+- **Testbetrieb:** Ist `Config.test_mode` nicht `false`, ist kein Kanal anbietbar (#219) oder fehlt `Config.anzeigenummer`, steht im Bericht „Testbetrieb: gewählt werden nur Test-Leads“ mit dem Grund, und echte Leads sind als „im Testbetrieb nicht gewählt“ ausgewiesen. Steht dort „Testbetrieb unklar“, waren die Kanäle nicht lesbar: im Dashboard nachsehen. Der Testbetrieb allein löst keinen Hinweis aus.
 - Nicht gemeldet wird: ein erreichtes `Tageslimit Anrufe` (#233). Kostendeckel des Scrapings: im Quelltext seit #217 bei Webhook und Zeitplan als `error` im Fehler-Log, also im Alert; noch nicht in n8n.
 
 ## 2. Wer darf was
@@ -197,7 +197,7 @@ Vorher prüfen:
 2. Mindestens ein Leitfaden der Kampagne hat `Status` = `Aktiv`. Ein Leitfaden im Status `Test` zählt für echte Leads nicht.
 3. `Start`, `Rechtsgrundlage`, `Produkt`, `Kampagnen-ID` sind gesetzt. Fehlt die Rechtsgrundlage, wird nicht gewählt.
 4. Die Leads haben die Kampagne. Die Zuordnung macht „Leads aus Firmen“. Der Lauf ist manuell und braucht ein eigenes „bestätige“ (README, „Kampagne am Lead“). Hinweis zur Lücke bei Kampagne 1: `schema.md`, „Startdatensätze“.
-5. Die Sperren ohne Kampagnen-Bezug sind gewollt offen: `dial_enabled`, `test_mode`, Platzhalter-Pakete, `anzeigenummer` ([`kill-switch.md`](kill-switch.md), „Was automatisch stoppt“).
+5. Die Sperren ohne Kampagnen-Bezug sind gewollt offen: `dial_enabled`, `test_mode`, anbietbare Kanäle (#219), `anzeigenummer` ([`kill-switch.md`](kill-switch.md), „Was automatisch stoppt“).
 
 Dann `Status` auf `Aktiv` setzen.
 
