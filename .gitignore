@@ -17,3 +17,6 @@ worker-configuration.d.ts
 
 # Gebautes Claude-Plugin (#240), wird nicht eingecheckt
 dist-plugin/
+
+# Sperrdatei von build_plugin.py --repo (#413)
+plugins/.*.lock

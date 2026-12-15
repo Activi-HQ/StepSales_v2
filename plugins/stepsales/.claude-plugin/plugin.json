@@ -1,0 +1,9 @@
+{
+  "name": "stepsales",
+  "version": "0.2.0",
+  "description": "Arbeitsanleitungen für das Projekt StepSales: Voice-Agent, neue Kampagnen, TheirStack als Lieferant für Stellenanzeigen.",
+  "author": {
+    "name": "StepSales-Projekt"
+  },
+  "keywords": ["stepsales", "telesales", "kampagnen", "theirstack", "n8n", "airtable"]
+}
