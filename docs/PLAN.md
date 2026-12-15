@@ -188,7 +188,7 @@ Spalte „Ticket am 2026-12-10“: bei GitHub gelesen. Die Tickets des Kampagnen
 | D8 | #4 | Denis | Langfuse, DSGVO | offen |
 | D9 | #21 | Denis | Freigaben und Pilot | offen |
 | D10 | #112 | Denis | Testläufe Phase 1: Tester und Coach einrichten, Ausgangswert B01 bis B06 (Sammel-Issue, [`docs/testing/`](testing/README.md)) | offen |
-| – | #136 | Denis | Katalog statt Pakete: Tabelle `Kanäle`, Tool `kanaele_empfehlen`, Angebot und Rechnung aus Kanal-Positionen. Offen: aktive Kanäle in `Kanäle` und endgültige Werte für `Config.aufschlag_prozent` und `Config.kanal_max_rabatt_prozent` (vorläufig 40 und 10). Prompt und Szenarien nicht im Basis-Prompt: Entwurfs-PRs #190 und #191 am 2026-12-15 ungemergt geschlossen (Entscheidung Denis); die Verkaufsregeln kommen als Leitfaden von Kampagne 1 (#211), Preise bleiben in `Kanäle`, Rabatte als `Aktionen` der Kampagne | offen |
+| – | #136 | Denis | Katalog statt Pakete: Tabelle `Kanäle`, Tool `kanaele_empfehlen`, Angebot und Rechnung aus Kanal-Positionen. Offen: aktive Kanäle in `Kanäle` und endgültige Werte für `Config.aufschlag_prozent` und `Config.kanal_max_rabatt_prozent` (vorläufig 10 und 10; Aufschlag am 2026-12-15 von 40 auf 10). Prompt und Szenarien nicht im Basis-Prompt: Entwurfs-PRs #190 und #191 am 2026-12-15 ungemergt geschlossen (Entscheidung Denis); die Verkaufsregeln kommen als Leitfaden von Kampagne 1 (#211), Preise bleiben in `Kanäle`, Rabatte als `Aktionen` der Kampagne | offen |
 | – | #122 | Adel | Stripe Live-Modus und erste echte Zahlung | offen |
 | – | #146 | Denis | Agent-Prompt: Rechnung per Mail ankündigen (Entwurfs-PRs #172, #183) | offen |
 | – | #153, #154, #155 | Denis | Löschfristen und Information nach Art. 14 DSGVO | offen |
@@ -240,7 +240,7 @@ Nicht von Denis, im Repo oder in Tickets als Entscheidung von Adel eingetragen:
 
 - Apify wird nicht mehr genutzt und bleibt nur Reserve; alle Lead-Quellen laufen über TheirStack (Kommentar in #217, 2026-12-10). In keinem ADR nachgezogen: ADR-0030 sagt „Lieferant neben Apify“.
 - Voice Control schaltet den Wählbetrieb nur aus; eingeschaltet wird in Airtable ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“, 2026-12-10).
-- Pakete bleiben parallel zu den Kanälen bis zum Go-Live (#136, 2026-12-08). `aufschlag_prozent` = 40 und `kanal_max_rabatt_prozent` = 10 sind vorläufig (#136, 2026-12-07); die endgültigen Werte legt Denis fest (#180).
+- Pakete bleiben parallel zu den Kanälen bis zum Go-Live (#136, 2026-12-08). `aufschlag_prozent` = 10 (seit 2026-12-15, vorher 40) und `kanal_max_rabatt_prozent` = 10 sind vorläufig (#136, 2026-12-07); die endgültigen Werte legt Denis fest (#180).
 
 ### Stand am 2026-12-10
 

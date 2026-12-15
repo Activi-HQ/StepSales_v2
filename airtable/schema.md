@@ -702,7 +702,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | max_call_seconds | 600 | Harte Gesprächsgrenze |
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
-| aufschlag_prozent | 40 (vorläufig; in Airtable gelesen 2026-12-09) | Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136). Leer oder ungültig: Tool antwortet `catalog_not_enabled`. Wert entscheidet Denis; Schlüssel seit 2026-12-07 in Airtable angelegt; endgültiger Wert offen (#180). |
+| aufschlag_prozent | 10 (vorläufig; von Denis am 2026-12-15 von 40 auf 10 gesetzt, in Airtable gelesen 2026-12-15) | Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136). Leer oder ungültig: Tool antwortet `catalog_not_enabled`. Wert entscheidet Denis; Schlüssel seit 2026-12-07 in Airtable angelegt; endgültiger Wert offen (#180). Geplant: Preisgrundlage Listenpreis minus Rabatt statt Einkauf plus Aufschlag (Entscheidung Denis 2026-12-15, Umsetzung offen, #435). |
 | kanal_max_rabatt_prozent | 10 (vorläufig; in Airtable gelesen 2026-12-09) | Höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07); entscheidet Denis. |
 | firma_name | StepSales | |
 | agent_persona | Lena Berger | |
