@@ -307,7 +307,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #224 | Claude | Änderungsregeln und Szenarien für Kampagnen | offen | #382: Regeln je Status (`docs/kampagnen/STATUS-REGELN.md`), Szenarien KA01 bis KA08, Hinweis „Aktiv ohne Testlauf“ im Tagesbericht (in n8n seit 2026-12-14, `n8n/workflows/README.md`, „Übernahme Tagesbericht“). Offen: Testläufe mit einer Kampagne im Status „Test“, Wortlaut der Leitfäden (Denis, #211) |
 | #225 | Denis | Testläufe Kampagne 1 | offen, blockiert | – |
 | #216 | Claude | Lead-Regeln als Parameter | geschlossen 2026-12-14 | #275, #405. Frische der Daten: entschieden am 2026-12-11, eigenes Feld „Anrufbar Tage nach Abruf“ (#356, #359) |
-| #217 | Claude | Scraping-Steuerung | offen | #350 (TheirStack: Start per Webhook und Zeitplan, Kostendeckel je Regel; nur Quelltext). Der Teil für Apify wird laut Kommentar vom 2026-12-10 nicht gebaut. Offen: Credential, fünf `Config`-Schlüssel, Kostendeckel je Regel, Übernahme nach n8n |
+| #217 | Claude | Scraping-Steuerung | offen | #350 (TheirStack: Start per Webhook und Zeitplan, Kostendeckel je Regel; seit 2026-12-15 in n8n übernommen, inaktiv). Der Teil für Apify wird laut Kommentar vom 2026-12-10 nicht gebaut. Offen: Credential „StepSales Scraping Secret“ (am Webhook-Node hängt bis dahin die falsche), fünf `Config`-Schlüssel, Kostendeckel je Regel, Gruppen in n8n |
 | #220 | Claude | Airtable-Interface „Kampagnen-Verwaltung“ | offen | #291 |
 | #221 | Claude | Voice Control: vier Schalter | offen | #294. Offen: Schreib-Token. Fünfter Schalter (Hormon-Modul): #363, deployt 2026-12-14. #401 nicht deployt |
 | #222 | Claude | Voice Control: Seiten je Bereich | offen | #300, #321. Offen: Deploy; sieben kleine Befunde aus der Prüfung (Kommentar vom 2026-12-10) |
@@ -359,7 +359,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #327 | Claude | Session Tags im Agent | geschlossen 2026-12-10 | #330, #343. Nicht deployt |
 | #328 | Claude | Eval „Pflichtregeln v1“ in LiveKit | offen | #347 (`docs/testing/EVALS.md`) |
 | #320 | Claude | TheirStack-Adapter: Stichprobe zum Portal | geschlossen 2026-12-14 | #323, #385 |
-| #325 | Claude | TheirStack-Suche: Ausbildung, Praktikum und ähnliche ausschließen | offen | #380 (nur Quelltext). Offen: Zählung bei TheirStack, Übernahme nach n8n |
+| #325 | Claude | TheirStack-Suche: Ausbildung, Praktikum und ähnliche ausschließen | offen | #380 (seit 2026-12-15 in n8n übernommen, inaktiv). Offen: Zählung bei TheirStack |
 | #334, #335 | Claude, Denis | Gruppen aus n8n im Quelltext; Credential-Namen angleichen | offen | #345, #352 |
 | #336, #337 | Claude, Denis | Hinweistext im Ergebnisabgleich; archivierte Stichproben-Workflows | geschlossen 2026-12-11 | #348, #355 |
 | #357, #358 | Claude | `lead-core`: Sperre bleibt bei mehreren passenden Leads | geschlossen 2026-12-14 | #378, #384 (in n8n seit 2026-12-14) |
