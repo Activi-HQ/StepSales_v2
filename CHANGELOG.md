@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
+- #470 (2026-12-15, nur Doku, Auftrag Denis im Chat nach #463): AGENTS.md §4 schreibt genau, wann die Graphify-Prüfung abgeschlossen ist: Check-Run „Graphify“ auf dem letzten Commit `completed`; jeder neue Commit braucht eine neue Prüfung; „Graphify Formal Verification“ zählt nicht; Wartezeit 30 Minuten, `@graphify review` startet sofort. Dazu der Hinweis, dass Graphify Tests über `importlib` nicht verknüpft, und eine Zeile in der Checkliste des PR-Templates. Anlass: PR #414 und #437 wurden mit `queued` gemergt (#463).
 - #221 (2026-12-15, Deploy, Freigabe Adel im Chat): Dashboard `stepsales-dashboard` von `main` `d1689e8` deployt, Version `eced0dce-5329-4529-a5cb-e336c9724d5d` (16:20 Uhr). Damit ist die Änderung aus PR #458 live. Ablauf und Prüfung in `docs/runbooks/dashboard.md`; nach der Anmeldung nicht geprüft.
 - #222 (2026-12-15, Deploy, Freigabe Adel im Chat): Dashboard `stepsales-dashboard` von `main` `7196384` deployt, Version `107f0141-cccf-409c-8b36-8e67b9d50136` (15:31 Uhr). Damit sind die Änderungen aus PR #455 live. Ablauf und Prüfung in `docs/runbooks/dashboard.md`; nach der Anmeldung nicht geprüft.
 - #222 (2026-12-15, nur Doku): `docs/runbooks/airtable-api-verbrauch.md`, Abschnitt 5: Der Abschnitt „Noch nicht gemergt: Seiten aus PR #300“ heißt jetzt „Seiten je Bereich“ und ist am Stand von `main` neu gezählt (dazu die Kostenabfrage aus #233 und die Seite „Berufsgruppen“ aus #284).

@@ -80,7 +80,7 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 
 - Modell-IDs, SDK-APIs, Plugin-Parameter, n8n-Nodes und Preise aus der aktuellen offiziellen Quelle bestätigen (LiveKit: Docs-MCP `https://docs.livekit.io/mcp`, projektweit in [`.mcp.json`](.mcp.json) eingetragen – in einer neuen lokalen Session einmal freigeben –, oder `lk docs`; n8n: MCP `get_workflow_sdk_reference`/`search_nodes`).
 - Nie aus Metadaten, Dateinamen oder Erinnerung schließen. Was nicht verifiziert ist, im PR als Annahme markieren.
-- **Graphify (Code-Graph, nur wenn in der Session verbunden):** brauchbar für Python unter `agent/` (Definitionen, Aufrufer, direkt verknüpfte Tests). Für `n8n/workflows/src/*.ts`, Airtable-Tabellen und den Tools-Webhook liefert es keine Abhängigkeiten. Verbindungen über Workflow-IDs, Feldnamen und Webhook-Pfade von Hand prüfen: Quelltext, `agent/tests/test_n8n_*.py`, Live-Stand in n8n und Airtable. Ein leeres Graphify-Ergebnis belegt nicht, dass nichts abhängt.
+- **Graphify (Code-Graph, nur wenn in der Session verbunden):** brauchbar für Python unter `agent/` (Definitionen, Aufrufer, direkt verknüpfte Tests). Für `n8n/workflows/src/*.ts`, Airtable-Tabellen und den Tools-Webhook liefert es keine Abhängigkeiten. Verbindungen über Workflow-IDs, Feldnamen und Webhook-Pfade von Hand prüfen: Quelltext, `agent/tests/test_n8n_*.py`, Live-Stand in n8n und Airtable. Tests, die ein Skript über `importlib` laden, verknüpft Graphify nicht mit dem Skript (z. B. `agent/tests/test_plugin_paket.py` für `.claude/plugin-src/build_plugin.py`, #463); solche Tests mit `grep` suchen. Ein leeres Graphify-Ergebnis belegt nicht, dass nichts abhängt.
 - **GitHub-Zugriff:** Gearbeitet wird über den direkten Repo-Zugang (`gh api`, Klon). Meldet ein anderes GitHub-Werkzeug „404“ für dieses Repo, ist das kein Beleg, dass etwas fehlt: über den direkten Zugang gegenprüfen.
 
 ### Issues, Branches, Commits, PRs
@@ -89,7 +89,10 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 - Branch: `<type>/<issue-nr>-<kurz>` (z. B. `feat/12-airtable-schema`).
 - Commits: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
 - `main` nur per PR. Seit 2026-12-02 setzt GitHub das durch, ohne Ausnahme: gemergt wird erst, wenn die vier Pflichtprüfungen grün sind ([`SECURITY.md`](SECURITY.md), Abschnitt „Schutz von `main`“). PR-Template ausfüllen: Was, Warum, Wie getestet, Risiken, Rollback, Doku aktualisiert.
-- Läuft für das Repo eine automatische Graphify-Prüfung, bleibt der PR offen, bis sie abgeschlossen ist; das Ergebnis steht im PR. Eine abgebrochene Prüfung zählt als nicht geprüft.
+- Läuft für das Repo eine automatische Graphify-Prüfung, bleibt der PR offen, bis sie abgeschlossen ist; das Ergebnis steht im PR. Eine abgebrochene Prüfung zählt als nicht geprüft. Genau (#470, nach #463):
+  - **Abgeschlossen** heißt: Der Check-Run „Graphify“ auf dem **letzten** Commit des PR hat den Status `completed` (`gh api repos/{owner}/{repo}/commits/{sha}/check-runs`). Bei `queued` oder `in_progress` wird nicht gemergt. Der Check-Run „Graphify Formal Verification“ ist eine eigene Prüfung und ersetzt ihn nicht.
+  - Jeder neue Commit startet eine neue Prüfung, auch ein Fix-Commit für Graphify-Hinweise und ein Merge von `main` in den Branch. Ein Ergebnis auf einem früheren Commit reicht nicht.
+  - Graphify beginnt erst, wenn 30 Minuten lang kein neuer Commit kam (laut Ausgabe des Check-Runs, Stand 2026-12-15). Der Kommentar `@graphify review` im PR startet die Prüfung sofort.
 
 ### Tester, Coach und Änderungen am Prompt
 
