@@ -1124,9 +1124,13 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .add(releaseRow)
   .to(release)
   .add(note)
-  // Gruppen: n8n nimmt eine Gruppe nur an, wenn sie zusammenhängt, einen Eingang und einen Ausgang hat
-  // und die Beschreibung höchstens 145 Zeichen lang ist. Verzweigungen mit einem Ausgang nach außen
-  // (isGo, isLockFree, hasPot, hasNotice, isRead, saveRuns) bleiben deshalb ohne Gruppe.
+  // Gruppen: n8n nimmt eine Gruppe nur an, wenn sie zusammenhängt, genau einen Eingangs-Node und
+  // einen Ausgangs-Node hat und die Beschreibung höchstens 145 Zeichen lang ist. In den
+  // Eingangs-Node dürfen mehrere Verbindungen von außen führen (settings: 3, releaseRow: 6); so
+  // von n8n am 2026-12-15 angenommen. Ohne Gruppe bleiben deshalb die Verzweigungen mit einem
+  // Ausgang nach außen (isGo, isLockFree, hasPot, hasNotice, isRead, saveRuns), die Nodes der
+  // Webhook-Antwort und die Meldungen hinter einer solchen Verzweigung (logRefused,
+  // logLockRefused, logPlan): Sie hängen an keiner Gruppe zusammenhängend an.
   .group('Start', [settings, readConfig, startCheck], { description: 'Einstellungen, Config lesen, Start prüfen: Webhook und Zeitplan nur mit scraping_enabled = true.' })
   .group('Sperre', [lockRow, lockWrite, lockWait, lockRead, lockCheck], { description: 'Sperre gegen parallele Läufe: läuft schon ein anderer Start (30 Minuten), bricht dieser ab.' })
   .group('Planen', [balanceBefore, readCampaigns, readRules, readKnown, readMonthRuns, plan], { description: 'Guthaben, Regeln aus Airtable, Kostendeckel je Lauf und Monat, Töpfe planen.' })
