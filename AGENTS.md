@@ -93,6 +93,7 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
   - **Abgeschlossen** heißt: Der Check-Run „Graphify“ auf dem **letzten** Commit des PR hat den Status `completed` (`gh api repos/{owner}/{repo}/commits/{sha}/check-runs`). Bei `queued` oder `in_progress` wird nicht gemergt. Der Check-Run „Graphify Formal Verification“ ist eine eigene Prüfung und ersetzt ihn nicht.
   - Jeder neue Commit startet eine neue Prüfung, auch ein Fix-Commit für Graphify-Hinweise und ein Merge von `main` in den Branch. Ein Ergebnis auf einem früheren Commit reicht nicht.
   - Graphify beginnt erst, wenn 30 Minuten lang kein neuer Commit kam (laut Ausgabe des Check-Runs, Stand 2026-12-15). Der Kommentar `@graphify review` im PR startet die Prüfung sofort.
+  - Entwurfs-PRs (Draft) prüft Graphify nicht, auch nicht auf `@graphify review` (Antwort von Graphify in PR #471, 2026-12-15). Vor dem Merge den PR auf „Ready for review“ setzen und die Prüfung abwarten.
 
 ### Tester, Coach und Änderungen am Prompt
 
