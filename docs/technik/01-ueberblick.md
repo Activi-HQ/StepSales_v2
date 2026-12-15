@@ -1,6 +1,6 @@
 # 01 Überblick: Systeme und Aufrufe
 
-- **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“.
+- **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“. Berichtigungen aus der Gegenprobe am 2026-12-15 auf `main` `24751b8` (#236).
 - **Quelle:** Quelltext auf `main`, Commit `cb51c8f`: [`agent/src/stepsales_agent/`](../../agent/src/stepsales_agent/), [`n8n/workflows/src/`](../../n8n/workflows/src/), [`dashboard/src/`](../../dashboard/src/), [`docs/adr/`](../adr/README.md), [`docs/contracts/`](../contracts/).
 - **Nicht geprüft:** Was in n8n, Airtable und LiveKit tatsächlich läuft. Siehe [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“) und die Tickets #281 und #283.
 
@@ -21,7 +21,7 @@ Der Agent führt nur das Gespräch. Alles andere liegt außerhalb: Wen er anruft
 | **Airtable** (Base „StepSales“) | Datenspeicher für alles: Leads, Anrufe, Angebote, Zahlungen, Kampagnen, Einstellungen | [`airtable/`](../../airtable/) | [ADR-0004](../adr/0004-airtable-und-n8n-als-system-of-record.md) |
 | **Stripe** | Rechnung mit Zahlungsziel und Bezahlseite. Meldet die Zahlung per Webhook | [`n8n/workflows/src/zahlung.ts`](../../n8n/workflows/src/zahlung.ts) | [ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md), [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md), [ADR-0024](../adr/0024-rechnungsversand-durch-stripe.md) |
 | **Lead-Lieferanten** | Liefern Stellenanzeigen: TheirStack und Apify. [ADR-0030](../adr/0030-theirstack-als-lieferant.md) sagt: TheirStack wird Lieferant **neben** Apify. Ein Kommentar in Issue #217 vom 2026-12-10 (Entscheidung von Adel) sagt: Apify wird nicht mehr genutzt und bleibt nur als Reserve; alle Lead-Quellen laufen über TheirStack. Der ADR ist auf diesen Stand noch nicht nachgezogen; in einer Datei im Repo steht die Entscheidung nicht. Die Apify-Workflows stehen weiter im Repo | [`n8n/workflows/src/lib/`](../../n8n/workflows/src/lib/), [`n8n/workflows/config/`](../../n8n/workflows/config/) | [ADR-0030](../adr/0030-theirstack-als-lieferant.md), [ADR-0015](../adr/0015-lead-intelligence-architektur.md), [ADR-0014](../adr/0014-lead-pilot-quellen-und-berufsfilter.md) |
-| **Dashboard** „Kommandozentrale“ (`vc.activi.io`, auch „Voice Control“) | Sicht auf den Betrieb. Cloudflare Worker hinter Cloudflare Access. Liest Airtable und den Live-Zustand von LiveKit, n8n, Apify und Stripe. Schreibt nichts | [`dashboard/`](../../dashboard/) | [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md), [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md) |
+| **Dashboard** „Kommandozentrale“ (`vc.activi.io`, auch „Voice Control“) | Sicht auf den Betrieb. Cloudflare Worker hinter Cloudflare Access. Liest Airtable und den Live-Zustand von LiveKit, n8n, Apify und Stripe. Schreibt nur über die Schalter der Karte „Steuerung“ (`POST /api/control`, eigener Schreib-Token): `Config`, `Kampagnen.Status`, `Lead-Regeln.Scraping aktiv` und das Protokoll im `Fehler-Log` ([06 Kampagnen](06-kampagnen.md)) | [`dashboard/`](../../dashboard/) | [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md), [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md) |
 | **Telefonie** | LiveKit SIP-Trunk, dann FusionPBX, dann sipgate, dann das Ziel | – (Einrichtung: Issue #18) | [ADR-0007](../adr/0007-telefonie-ueber-fusionpbx-und-sipgate.md) |
 | **Gmail, Google Calendar, Telegram** | Mails an Kunden und Alarme (Gmail), Zweittermine (Calendar), Alerts und Tagesbericht (Telegram) | Nodes in den Workflows | [ADR-0010](../adr/0010-mail-und-kalender-konfigurierbar.md), [ADR-0019](../adr/0019-monitoring-dashboard-und-alerts.md) |
 | **Langfuse** | Tracing der Gespräche über OpenTelemetry, mit Transkripten. Optional: läuft nur, wenn die drei Langfuse-Variablen gesetzt sind | [`telemetry.py`](../../agent/src/stepsales_agent/telemetry.py) | [ADR-0008](../adr/0008-langfuse-tracing-mit-transkripten.md) |
@@ -84,7 +84,7 @@ flowchart LR
   WATCH --> TG
   WATCH --> GOOGLE
   N8N <-->|"lesen und schreiben"| AT
-  DASH -->|"nur lesen"| AT
+  DASH -->|"lesen, Schalter schreiben"| AT
   DASH -->|"nur lesen"| LKAPI
   DASH -->|"nur lesen"| N8N
   DASH -->|"nur lesen"| STRIPE
@@ -95,7 +95,7 @@ flowchart LR
 Wichtig am Bild:
 
 - Der Agent hat **keinen** Zugriff auf Airtable. Er spricht nur mit n8n (zwei Webhooks) und mit LiveKit.
-- Nur n8n schreibt in Airtable. Das Dashboard hat einen eigenen Token mit Leserecht.
+- In Airtable schreiben n8n und, nur über die Schalter der Karte „Steuerung“, das Dashboard (`Config`, `Kampagnen.Status`, `Lead-Regeln.Scraping aktiv`, Protokoll im `Fehler-Log`). Das Dashboard hat dafür zwei eigene Tokens: einen mit Leserecht und einen Schreib-Token (`AIRTABLE_WRITE_TOKEN`); ohne den Schreib-Token antwortet `/api/control` mit 503.
 - Stripe wird nur vom Workflow „Zahlung“ angesprochen.
 
 ## Die Aufrufe im Einzelnen
@@ -112,7 +112,7 @@ Wichtig am Bild:
 | Stripe | n8n „Zahlung“ | `POST /webhook/stepsales-stripe` | Ereignis `invoice.paid` | [`zahlung.md`](../contracts/zahlung.md) |
 | Kunde | n8n „Nach Zahlung“ | Formular `/form/stepsales-angaben?token=…` | Angaben für die Veröffentlichung | [03 Workflows](03-workflows.md#nach-zahlung) |
 | n8n Lead-Workflows | TheirStack, Apify | HTTP bzw. Apify-Node | Stellenanzeigen abrufen | [03 Workflows](03-workflows.md#lead-beschaffung) |
-| Dashboard | Airtable, LiveKit, n8n, Apify, Stripe | HTTP, nur lesend | Zahlen und Live-Zustand anzeigen | [`dashboard/README.md`](../../dashboard/README.md), [`dashboard.md`](../runbooks/dashboard.md) |
+| Dashboard | Airtable, LiveKit, n8n, Apify, Stripe | HTTP, lesend; schreibend nur nach Airtable über `POST /api/control` | Zahlen und Live-Zustand anzeigen, Schalter der Karte „Steuerung“ | [`dashboard/README.md`](../../dashboard/README.md), [`dashboard.md`](../runbooks/dashboard.md) |
 
 ## Ablauf: ausgehender Anruf
 
@@ -225,7 +225,7 @@ flowchart LR
 2. „Leads aus Firmen“ bewertet jede Firma mit der Bibliothek `lead-core` (Pflichtprüfung, Signale, Score, Strategie, Kampagne) und legt Leads an oder aktualisiert sie. Neue Leads sind immer `Wählbar` = aus.
 3. Ein Mensch schaltet `Wählbar` an. Erst dann kann der Dispatcher den Lead wählen.
 
-Alle drei Schritte startet man von Hand. Einen Zeitplan gibt es im Quelltext nicht.
+Von Hand startet man „Lead-Quellen (Apify)“, „Leads aus Firmen“ und die Freigabe. Einen Zeitplan haben im Quelltext nur die TheirStack-Workflows: „Lead-Quellen (TheirStack)“ (stündlicher Zeitplan und Webhook, beides nur mit `scraping_enabled` = `true`; der Hand-Start bleibt) und „TheirStack-Import“ (stündlich und täglich). Einzelheiten: [03 Workflows](03-workflows.md).
 
 ## Grundsätze, die überall gelten
 

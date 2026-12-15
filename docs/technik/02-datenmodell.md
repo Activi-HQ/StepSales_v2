@@ -1,6 +1,6 @@
 # 02 Datenmodell: Airtable-Base „StepSales“
 
-- **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“.
+- **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“. Berichtigungen aus der Gegenprobe am 2026-12-15 auf `main` `24751b8` (#236).
 - **Quelle:** [`airtable/schema.md`](../../airtable/schema.md) und [`airtable/schema.json`](../../airtable/schema.json) auf `main`, Commit `cb51c8f`. Die Spalten „schreibt“ und „liest“ stammen aus den Airtable-Nodes in [`n8n/workflows/src/`](../../n8n/workflows/src/) und aus [`dashboard/src/airtable.ts`](../../dashboard/src/airtable.ts).
 - **Nicht geprüft:** Die Base selbst. `schema.json` ist ein Abbild, das von Hand nachgezogen wird; laut `schema.md` war der letzte vollständige Abgleich mit der Base am 2026-12-06. Was die Workflows in n8n tatsächlich schreiben, hängt vom Stand der Übernahme ab: [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“), Tickets #281 und #283.
 
@@ -110,11 +110,11 @@ Die Link-Felder und ihre Zieltabellen sind aus `schema.json` gelesen (Typ `multi
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest |
 | --- | --- | --- | --- | --- |
-| `Firmen` | `Name` | Eine Firma über alle Quellen: Abgleich-Schlüssel, Ausschlüsse, Signale, Firmen-DNC | Lead-Quellen (Apify), Anzeigentext nachtragen | Leads aus Firmen |
-| `Stellenanzeigen` | `Anzeigen-Key` | Eine Anzeige je Quelle, mit Text und Adresse | Lead-Quellen (Apify), Anzeigentext nachtragen | Leads aus Firmen, Dispatcher, Inbound |
-| `Quell-Läufe` | `Lauf-ID` | Ein Abruf je Quelle: Status, Mengen, Kosten | Lead-Quellen (Apify) | kein Workflow |
+| `Firmen` | `Name` | Eine Firma über alle Quellen: Abgleich-Schlüssel, Ausschlüsse, Signale, Firmen-DNC | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import, Anzeigentext nachtragen | Leads aus Firmen |
+| `Stellenanzeigen` | `Anzeigen-Key` | Eine Anzeige je Quelle, mit Text und Adresse | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import, Anzeigentext nachtragen; Löschfrist leert `TheirStack Datensatz` und `Hiring-Team (TheirStack)` | Leads aus Firmen, Dispatcher, Inbound |
+| `Quell-Läufe` | `Lauf-ID` | Ein Abruf je Quelle: Status, Mengen, Kosten | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import | Tagesbericht, Dashboard |
 
-Der Workflow „Lead-Quellen (TheirStack)“ (PR #287, nach `cb51c8f`) schreibt dieselben drei Tabellen und zusätzlich eine Zeile ins `Fehler-Log`. Er liest `Kampagnen` und `Lead-Regeln`.
+Der Workflow „Lead-Quellen (TheirStack)“ (PR #287, nach `cb51c8f`) schreibt dieselben drei Tabellen und zusätzlich ins `Fehler-Log` (sechs schreibende Nodes). Er liest `Kampagnen` und `Lead-Regeln`.
 
 Neben Airtable gibt es eine n8n-Data-Table „StepSales Lead-Stichprobe“. Sie gehört zu den zwei älteren Stichproben-Workflows und ist kein Teil der Base.
 
@@ -122,10 +122,10 @@ Neben Airtable gibt es eine n8n-Data-Table „StepSales Lead-Stichprobe“. Sie 
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest |
 | --- | --- | --- | --- | --- |
-| `Kampagnen` | `Kampagne` | Zeitraum, Status, Priorität, Grenzen, Produkt | Owner | Dispatcher, Inbound, Leads aus Firmen, Dashboard, Tagesbericht (seit #223) |
-| `Leitfäden` | `Leitfaden` | Vorgehen der Agentin je Kampagne und Einsatz | Owner | Dispatcher, Inbound, Tagesbericht (seit #223) |
-| `Lead-Regeln` | `Regel` | Welche Firmen in die Kampagne kommen und wie gesucht wird | Owner | Leads aus Firmen |
-| `Aktionen` | `Aktion` | Benannte Rabatte mit Zeitraum | Owner | Agent-Tools, Dispatcher, Inbound, Tagesbericht (seit #223) |
+| `Kampagnen` | `Kampagne` | Zeitraum, Status, Priorität, Grenzen, Produkt | Owner; Kampagnen-Import; Dashboard (nur `Status`: pausieren und fortsetzen) | Dispatcher, Inbound, Leads aus Firmen, Dashboard, Tagesbericht (seit #223) |
+| `Leitfäden` | `Leitfaden` | Vorgehen der Agentin je Kampagne und Einsatz | Owner; Kampagnen-Import | Dispatcher, Inbound, Tagesbericht (seit #223) |
+| `Lead-Regeln` | `Regel` | Welche Firmen in die Kampagne kommen und wie gesucht wird | Owner; Kampagnen-Import; Vorschlag umsetzen (`Suchbegriffe`); Dashboard (nur `Scraping aktiv`) | Leads aus Firmen |
+| `Aktionen` | `Aktion` | Benannte Rabatte mit Zeitraum | Owner; Kampagnen-Import | Agent-Tools, Dispatcher, Inbound, Tagesbericht (seit #223) |
 
 Mehr dazu: [06 Kampagnen](06-kampagnen.md).
 
@@ -133,8 +133,8 @@ Mehr dazu: [06 Kampagnen](06-kampagnen.md).
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest |
 | --- | --- | --- | --- | --- |
-| `Config` | `Schlüssel` | Einstellungen als Schlüssel und Wert | Owner; Fehler-Stopp setzt `dial_enabled` auf `false` | zwölf Workflows und das Dashboard |
-| `Fehler-Log` | `Kurztext` | Fehler, Warnungen und wichtige Ereignisse | Alert, Ergebnisabgleich, Zahlung, Nach Zahlung, Löschfrist, Tagesbericht (Hinweise je Kampagne, seit #223) | Alert, Tagesbericht, Dashboard |
+| `Config` | `Schlüssel` | Einstellungen als Schlüssel und Wert | Owner; Fehler-Stopp setzt `dial_enabled` auf `false`; Dashboard über die Schalter (`dial_enabled`, `max_parallel_calls`, `hormones_enabled`) | 15 Workflows und das Dashboard |
+| `Fehler-Log` | `Kurztext` | Fehler, Warnungen und wichtige Ereignisse | Alert, Ergebnisabgleich, LiveKit-Ereignisse, Zahlung, Nach Zahlung, Löschfrist, Tagesbericht (Hinweise je Kampagne, seit #223), Kampagnen-Import, Lead-Quellen (TheirStack), TheirStack-Eingang, TheirStack-Import, Vorschlag umsetzen; Dashboard (Protokoll der Schalter) | Alert, Tagesbericht, Dashboard |
 
 ## Schlüssel, die Doppeltes verhindern
 
@@ -168,7 +168,7 @@ Alle Statuswerte: `schema.md`, Abschnitt „Status-Werte“.
 
 ## Config
 
-`Config` hat je Einstellung eine Zeile mit `Schlüssel`, `Wert` und `Beschreibung`. Die Workflows lesen 58 Schlüssel. Jeder Schlüssel, den ein Workflow liest, muss in `schema.md` im Abschnitt „Config-Schlüssel“ stehen; das prüft [`agent/tests/test_config_keys.py`](../../agent/tests/test_config_keys.py).
+`Config` hat je Einstellung eine Zeile mit `Schlüssel`, `Wert` und `Beschreibung`. Die Workflows lesen 74 Schlüssel (Zählung der Suche aus `test_config_keys.py` auf `main` `24751b8`; Aufteilung je Workflow in [03 Workflows](03-workflows.md)). Jeder Schlüssel, den ein Workflow liest, muss in `schema.md` im Abschnitt „Config-Schlüssel“ stehen; das prüft [`agent/tests/test_config_keys.py`](../../agent/tests/test_config_keys.py).
 
 Die wichtigsten Schalter:
 
@@ -189,7 +189,7 @@ Welcher Workflow welchen Schlüssel liest, steht je Workflow in [03 Workflows](0
 | Wer | Recht | Quelle |
 | --- | --- | --- |
 | n8n | Token nur für diese Base, lesen und schreiben (Credential „StepSales Airtable“) | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Credentials“ |
-| Dashboard | eigener Token, nur lesen | [`dashboard/README.md`](../../dashboard/README.md) |
+| Dashboard | zwei eigene Tokens: einer nur lesen, ein Schreib-Token (`AIRTABLE_WRITE_TOKEN`) nur für die Schalter | [`dashboard/README.md`](../../dashboard/README.md) |
 | Agent | kein Zugriff | [ADR-0011](../adr/0011-anrufablauf-und-dispatch-vertrag.md) |
 | Menschen | Airtable-Oberfläche; für Kampagnen ein Airtable-Interface ([ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md)) | – |
 
