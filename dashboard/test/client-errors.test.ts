@@ -353,7 +353,7 @@ test('Berufsgruppen ohne Bericht und ohne Vorschläge: Leerzustand in Worten', a
 // ---- Karte „Steuerung“ (#221): Rückmeldung nach einem Klick ----
 
 const sendDialOff = (ui: ReturnType<typeof boot>) => ui.run("sendControl({ action: 'dial_enabled', value: false }, 'Frage')") as Promise<void>;
-const controlMessage = (ui: ReturnType<typeof boot>) => String(ui.run('state.controlMessage'));
+const controlMessage = (ui: ReturnType<typeof boot>) => String(ui.run('controlMessageText()'));
 
 test('Steuerung: eine Antwort mit Status 200 ohne JSON gilt nicht als Erfolg', async () => {
   const ui = boot();
@@ -599,4 +599,215 @@ test('Übersicht: die Seite fragt die Zahl höchstens alle 3 Stunden, außer üb
   assert.equal(asked(), 2);
   await ui.run('loadProposals(true)');
   assert.equal(asked(), 3);
+});
+
+// ---- Steuerung: Randfälle aus der Graphify-Prüfung zu PR #401 (#221) ----
+
+const authed = (path: string) => new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } });
+
+test('Steuerung: die Meldung nach einem Klick wechselt mit der Sprache', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: false })
+    : path === '/api/control/options' ? jsonResponse(200, { ok: true, writable: true, dialEnabled: true, lines: 1, hardLimit: 3, campaigns: [], rules: [] }) : undefined));
+  await sendDialOff(ui);
+  const german = controlMessage(ui);
+  assert.equal(german, 'Keine Änderung, der Wert war schon so.');
+  assert.ok(textOf(ui.byId('control')).includes(german));
+  ui.run("setLang('en', false)");
+  const english = controlMessage(ui);
+  assert.notEqual(english, german);
+  assert.ok(english.length > 0);
+  assert.ok(textOf(ui.byId('control')).includes(english));
+  assert.ok(!textOf(ui.byId('control')).includes(german));
+  await ui.settled();
+});
+
+test('Steuerung: während die Auswahl nach einer Änderung nachlädt, bleiben die Knöpfe gesperrt', async () => {
+  const ui = boot();
+  await ui.settled();
+  const options = { ok: true, writable: true, dialEnabled: true, lines: 1, hardLimit: 3, campaigns: [], rules: [] };
+  ui.respondWith((path) => (path === '/api/control/options' ? jsonResponse(200, options) : undefined));
+  await ui.run('loadControl()');
+  let release: (response: Response) => void = () => {};
+  let reloading = false;
+  ui.respondWith((path) => {
+    if (path === '/api/control') return jsonResponse(200, { ok: true, changed: true, logged: true });
+    if (path === '/api/control/options') {
+      reloading = true;
+      return new Promise<Response>((resolve) => { release = resolve; }) as unknown as Response;
+    }
+    return undefined;
+  });
+  const sent = sendDialOff(ui);
+  for (let i = 0; i < 50 && !reloading; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(reloading, true);
+  // Die Änderung ist gespeichert, die Auswahl lädt noch: Die Knöpfe zeigen den alten Stand und bleiben gesperrt.
+  assert.equal(ui.run('state.controlBusy'), true);
+  assert.ok(Number(ui.run("$('control').querySelectorAll('button, input').length")) > 0);
+  assert.equal(ui.run("Array.from($('control').querySelectorAll('button, input')).every((node) => node.disabled)"), true);
+  release(jsonResponse(200, { ...options, dialEnabled: false }));
+  await sent;
+  assert.equal(ui.run('state.controlBusy'), false);
+  assert.equal(ui.run("Array.from($('control').querySelectorAll('button')).some((node) => !node.disabled)"), true);
+  await ui.settled(); // sendControl() stößt am Ende load() an; der Abruf soll nicht in den nächsten Test laufen
+});
+
+test('Auswahl der Steuerung: lehnt Airtable den Lese-Token in der Übersicht ab, heißt die Sperre auch hier auth', async () => {
+  resetStateForTests();
+  const deps = { now: () => START, fetchImpl: (async () => new Response('{}', { status: 401 })) as typeof fetch, keyResolver: keys.resolver, sleep: async () => {} };
+  const get = (path: string) => handle(authed(path), makeEnv().env, deps);
+  await get('/api/summary');
+  const options = await get('/api/control/options');
+  assert.equal(options.status, 503);
+  assert.deepEqual(await options.json(), { ok: false, code: 'auth' });
+  resetStateForTests();
+});
+
+test('Auswahl der Steuerung: auth bleibt sichtbar, auch wenn ein 429 länger sperrt', async () => {
+  resetStateForTests();
+  let status = 401;
+  const deps = { now: () => START, fetchImpl: (async () => new Response('{}', { status })) as typeof fetch, keyResolver: keys.resolver, sleep: async () => {} };
+  const get = (path: string) => handle(authed(path), makeEnv().env, deps);
+  assert.deepEqual(await (await get('/api/control/options')).json(), { ok: false, code: 'auth' });
+  // Eine Seite der Übersicht scheitert danach mit 429 und sperrt die Base länger.
+  status = 429;
+  await get('/api/summary');
+  assert.deepEqual(await (await get('/api/control/options')).json(), { ok: false, code: 'auth' });
+  resetStateForTests();
+});
+
+test('Auswahl der Steuerung: die Sperre nach einem 429 zählt ab der Antwort, nicht ab dem Beginn der Anfrage', async () => {
+  resetStateForTests();
+  let nowMs = START.getTime();
+  let status = 429;
+  let calls = 0;
+  // Die Anfrage an Airtable dauert 20 Sekunden; erst dann kommt das 429.
+  const fetchImpl = (async () => { calls += 1; if (status === 429) nowMs += 20_000; return new Response('{"records":[]}', { status }); }) as typeof fetch;
+  const deps = { now: () => new Date(nowMs), fetchImpl, keyResolver: keys.resolver, sleep: async () => {} };
+  const get = () => handle(authed('/api/control/options'), makeEnv().env, deps);
+  assert.equal((await get()).status, 502);
+  status = 200;
+  // 30 Sekunden nach der Antwort (50 nach dem Beginn) sperrt Airtable noch: keine neue Anfrage.
+  nowMs = START.getTime() + 20_000 + 30_000;
+  const before = calls;
+  assert.equal((await get()).status, 503);
+  assert.equal(calls, before);
+  // 36 Sekunden nach der Antwort ist die Sperre vorbei.
+  nowMs = START.getTime() + 20_000 + 36_000;
+  assert.equal((await get()).status, 200);
+  resetStateForTests();
+});
+
+test('Steuerung: läuft die Meldung ab, bleibt eine gerade getippte Leitungszahl stehen', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: false })
+    : path === '/api/control/options' ? jsonResponse(200, { ok: true, writable: true, dialEnabled: true, lines: 1, hardLimit: 3, campaigns: [], rules: [] }) : undefined));
+  await sendDialOff(ui);
+  await ui.settled();
+  assert.ok(textOf(ui.byId('control')).includes('Keine Änderung, der Wert war schon so.'));
+  ui.run("$('control').querySelectorAll('input')[0].value = '2'");
+  // Eine ältere Nummer räumt nichts ab.
+  ui.run('clearControlMessage(state.controlMessageNo - 1)');
+  assert.equal(controlMessage(ui), 'Keine Änderung, der Wert war schon so.');
+  ui.run('clearControlMessage(state.controlMessageNo)');
+  assert.equal(controlMessage(ui), '');
+  assert.ok(!textOf(ui.byId('control')).includes('Keine Änderung'));
+  assert.equal(ui.run("$('control').querySelectorAll('input')[0].value"), '2');
+});
+
+test('Steuerung: läuft die Meldung ohne Auswahl ab, verschwindet die Karte', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: true, logged: true })
+    : path === '/api/control/options' ? jsonResponse(502, { ok: false, code: 'airtable_error' }) : undefined));
+  await sendDialOff(ui);
+  await ui.settled();
+  assert.equal(ui.byId('control-card').hidden, false);
+  ui.run('clearControlMessage(state.controlMessageNo)');
+  assert.equal(ui.byId('control-card').hidden, true);
+});
+
+// ---- Befunde der Graphify-Prüfung zu PR #452 (#221) ----
+
+
+test('Steuerung: auch ohne Auswahl wechselt die Meldung nach einem Klick mit der Sprache', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: true, logged: true })
+    : path === '/api/control/options' ? jsonResponse(502, { ok: false, code: 'airtable_error' }) : undefined));
+  await sendDialOff(ui);
+  await ui.settled();
+  assert.ok(textOf(ui.byId('control')).includes('Gespeichert und protokolliert.'));
+  ui.run("setLang('en', false)");
+  assert.ok(!textOf(ui.byId('control')).includes('Gespeichert und protokolliert.'));
+  assert.ok(textOf(ui.byId('control')).includes(controlMessage(ui)));
+  assert.ok(controlMessage(ui).length > 0);
+});
+
+test('Auswahl der Steuerung: ein 429 nach einem älteren 401 der Übersicht heißt backoff, die Übersicht nennt das Limit', async () => {
+  resetStateForTests();
+  let nowMs = START.getTime();
+  let status = 401;
+  const deps = { now: () => new Date(nowMs), fetchImpl: (async () => new Response('{}', { status })) as typeof fetch, keyResolver: keys.resolver, sleep: async () => {} };
+  const get = (path: string) => handle(authed(path), makeEnv().env, deps);
+  await get('/api/summary'); // 401: Pause der Übersicht 15 Sekunden
+  nowMs += 16_000;
+  status = 429;
+  assert.deepEqual(await (await get('/api/control/options')).json(), { ok: false, code: 'rate_limit' });
+  nowMs += 4_000;
+  assert.deepEqual(await (await get('/api/control/options')).json(), { ok: false, code: 'backoff' });
+  const overview = await (await get('/api/summary')).json() as { source: { ok: boolean; code: string } };
+  assert.deepEqual([overview.source.ok, overview.source.code], [false, 'rate_limit']);
+  resetStateForTests();
+});
+
+test('Übersicht: ein 429 der Auswahl macht den älteren Stand als veraltet kenntlich, nicht als frisch', async () => {
+  resetStateForTests();
+  const airtable = mockAirtable(START);
+  let nowMs = START.getTime();
+  const fetchImpl = airtable.fetchImpl;
+  const deps = { now: () => new Date(nowMs), fetchImpl, keyResolver: keys.resolver, sleep: async () => {} };
+  const env = () => makeEnv({ CACHE_TTL_SECONDS: '15' }).env;
+  const first = await (await handle(authed('/api/summary'), env(), deps)).json() as { source: { ok: boolean } };
+  assert.equal(first.source.ok, true);
+  nowMs += 10_000;
+  airtable.failWith = 429;
+  assert.equal((await handle(authed('/api/control/options'), env(), deps)).status, 502);
+  nowMs += 10_000; // Zwischenspeicher abgelaufen, die Pause nach dem 429 läuft noch
+  const later = await (await handle(authed('/api/summary'), env(), deps)).json() as { source: { ok: boolean; stale: boolean; code: string } };
+  assert.deepEqual(later.source, { ok: false, stale: true, code: 'rate_limit', status: 429 });
+  resetStateForTests();
+});
+
+test('Übersicht: scheitert ein langsamer Abruf nach einem 429 der Auswahl, bleibt die längere Pause mit ihrem Grund', async () => {
+  resetStateForTests();
+  let nowMs = START.getTime();
+  let release: (response: Response) => void = () => {};
+  let started = false;
+  let calls = 0;
+  // Nur der erste Aufruf hängt; ein weiterer (den es nicht geben darf) antwortet sofort, damit der Test scheitert statt zu hängen.
+  const slow = (async () => {
+    calls += 1;
+    if (started) return new Response('{}', { status: 500 });
+    started = true;
+    return new Promise<Response>((resolve) => { release = resolve; });
+  }) as typeof fetch;
+  const base = { now: () => new Date(nowMs), keyResolver: keys.resolver, sleep: async () => {} };
+  const overview = handle(authed('/api/summary'), makeEnv().env, { ...base, fetchImpl: slow });
+  for (let i = 0; i < 50 && !started; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(started, true);
+  // Während die Übersicht noch liest, bekommt die Auswahl ein 429: Pause 35 Sekunden.
+  const limited = (async () => new Response('{}', { status: 429 })) as typeof fetch;
+  assert.equal((await handle(authed('/api/control/options'), makeEnv().env, { ...base, fetchImpl: limited })).status, 502);
+  release(new Response('{}', { status: 500 })); // die Übersicht scheitert milder: 15 Sekunden
+  // Schon diese Antwort nennt das Limit der laufenden Pause, nicht den eigenen, milderen Fehler.
+  assert.equal(((await (await overview).json()) as { source: { code: string } }).source.code, 'rate_limit');
+  nowMs += 20_000;
+  const before = calls;
+  const again = await handle(authed('/api/summary'), makeEnv().env, { ...base, fetchImpl: slow });
+  assert.equal(calls, before); // keine neue Anfrage: die Pause nach dem 429 läuft noch
+  assert.equal(((await again.json()) as { source: { code: string } }).source.code, 'rate_limit');
+  resetStateForTests();
 });
