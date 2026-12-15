@@ -339,7 +339,7 @@ Beide haben keinen Error-Workflow „Fehler-Stopp“. Einzelheiten, geprüfte St
 
 ### Vorschlag umsetzen
 
-> Die Datei kam mit #205 (PR #309, #326) dazu: `vorschlag-umsetzen.ts`, von Hand geschrieben. In n8n am 2026-12-10 angelegt, inaktiv; der Vermerk vor dem Schreiben der Regel (PR #326) steht laut README nur im Quelltext.
+> Die Datei kam mit #205 (PR #309, #326) dazu: `vorschlag-umsetzen.ts`, von Hand geschrieben. In n8n am 2026-12-10 angelegt, inaktiv; der Vermerk vor dem Schreiben der Regel (PR #326) ist laut README seit dem 2026-12-15 auch in n8n.
 
 | | |
 | --- | --- |
