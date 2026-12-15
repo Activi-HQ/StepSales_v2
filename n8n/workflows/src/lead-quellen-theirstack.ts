@@ -2897,10 +2897,14 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   // Gruppen: n8n nimmt eine Gruppe nur an, wenn sie zusammenhängt, genau einen Eingangs-Node und
   // einen Ausgangs-Node hat und die Beschreibung höchstens 145 Zeichen lang ist. In den
   // Eingangs-Node dürfen mehrere Verbindungen von außen führen (settings: 3, releaseRow: 6); so
-  // von n8n am 2026-12-15 angenommen. Ohne Gruppe bleiben deshalb die Verzweigungen mit einem
-  // Ausgang nach außen (isGo, isLockFree, hasPot, hasNotice, isRead, saveRuns), die Nodes der
-  // Webhook-Antwort und die Meldungen hinter einer solchen Verzweigung (logRefused,
-  // logLockRefused, logPlan): Sie hängen an keiner Gruppe zusammenhängend an.
+  // von n8n am 2026-12-15 angenommen. Ohne Gruppe bleiben deshalb:
+  // - die Verzweigungen isGo, isLockFree, hasPot, hasNotice und isRead (ein Zweig führt aus der
+  //   Gruppe heraus) und saveRuns (führt zu „Speichern“ und zugleich zu „Freigabe“);
+  // - der Webhook-Zweig vor „Start“ (checkRequest, isValidRequest, respondAccepted, respond400):
+  //   settings bekommt auch den Hand-Start und den Zeitplan und muss deshalb selbst der Eingang
+  //   von „Start“ sein. Die Beschreibung von „Start“ meint die Prüfung in startCheck;
+  // - die Meldungen hinter einer Verzweigung (logRefused, logLockRefused, logPlan): Sie schließen
+  //   an keine Gruppe zusammenhängend an.
   .group('Start', [settings, readConfig, startCheck], { description: 'Einstellungen, Config lesen, Start prüfen: Webhook und Zeitplan nur mit scraping_enabled = true.' })
   .group('Sperre', [lockRow, lockWrite, lockWait, lockRead, lockCheck], { description: 'Sperre gegen parallele Läufe: läuft schon ein anderer Start (30 Minuten), bricht dieser ab.' })
   .group('Planen', [balanceBefore, readCampaigns, readRules, readKnown, readMonthRuns, plan], { description: 'Guthaben, Regeln aus Airtable, Kostendeckel je Lauf und Monat, Töpfe planen.' })
