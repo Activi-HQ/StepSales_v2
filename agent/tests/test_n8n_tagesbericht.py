@@ -1365,10 +1365,17 @@ def test_unreadable_channels_are_named_and_no_claim_is_made(
     assert (
         "Kampagnen (Zahlen für 09.12.2026, Zustand von heute):\n"
         f"{UNREADABLE_LINE}\n"
-        "• TEST Kampagne Eins (TEST_K1): läuft · wählbare Leads 1 (+1 Test)\n" in out["text"]
+        "• TEST Kampagne Eins (TEST_K1): läuft · wählbare Leads 1 (+1 Test)"
+        " (echte nur, wenn ein Kanal anbietbar ist)\n" in out["text"]
     )
     assert "Testbetrieb: gewählt werden nur Test-Leads" not in out["text"]
     assert "Hinweise:" not in out["text"] and out["log_entries"] == []
+
+
+def test_unreadable_channels_without_real_leads_need_no_reservation(src: str) -> None:
+    out = _camp_report(src, leads=[lead(1, Testdaten=True)], Find_offerable_channels=ERR)
+    assert "wählbare Leads 0 (+1 Test)\n" in out["text"]
+    assert "echte nur" not in out["text"]
 
 
 def test_unreadable_channels_do_not_hide_a_known_reason(src: str) -> None:

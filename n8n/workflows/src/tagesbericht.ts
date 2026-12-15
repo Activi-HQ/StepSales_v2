@@ -522,7 +522,8 @@ const pickGuide = (c, lead, test) => {
       campLines.push('• ' + (c['Testdaten'] === true ? '[TEST] ' : '') + cname(c) + ' (' + kid(c) + '): ' + state(c)
         + (d.running(c, true) && end ? ' · Ende ' + de(end) : '')
         // Kampagne mit ungültigen Angaben: keine Zahl wählbarer Leads, der Dispatcher wählt keinen davon.
-        + (d.running(c, true) && d.campaignOk(c) && leadsOk ? (testOnly ? ' · wählbare Test-Leads ' + s.dialTest + ' · echte Leads ' + s.dial + ' (im Testbetrieb nicht gewählt)' : ' · wählbare Leads ' + s.dial + t(s.dialTest)) : ''));
+        // Testbetrieb unklar (Kanäle nicht lesbar, #219): die echten Leads nicht ohne Vorbehalt als wählbar nennen.
+        + (d.running(c, true) && d.campaignOk(c) && leadsOk ? (testOnly ? ' · wählbare Test-Leads ' + s.dialTest + ' · echte Leads ' + s.dial + ' (im Testbetrieb nicht gewählt)' : ' · wählbare Leads ' + s.dial + t(s.dialTest) + (testUnknown && s.dial ? ' (echte nur, wenn ein Kanal anbietbar ist)' : '')) : ''));
       campLines.push('  Anrufe ' + s.calls + t(s.callsTest) + ' · Gespräche ' + s.talked
         + ' · Angebote ' + s.offers + t(s.offersTest) + (s.offerSum ? ' · ' + eur(s.offerSum) + ' netto' : '')
         + ' · Zahlungen ' + (paidOffersOk ? s.pays + t(s.paysTest) + (s.paySum ? ' · ' + eur(s.paySum) : '') : 'nicht zuordenbar'));
