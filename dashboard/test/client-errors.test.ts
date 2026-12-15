@@ -796,7 +796,8 @@ test('Übersicht: scheitert ein langsamer Abruf nach einem 429 der Auswahl, blei
   }) as typeof fetch;
   const base = { now: () => new Date(nowMs), keyResolver: keys.resolver, sleep: async () => {} };
   const overview = handle(authed('/api/summary'), makeEnv().env, { ...base, fetchImpl: slow });
-  for (let i = 0; i < 50 && !started; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  // Nach Zeit warten, nicht nach Durchläufen: Die Prüfung der Anmeldung (Krypto) braucht auf einem langsamen Rechner länger.
+  for (let i = 0; i < 400 && !started; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(started, true);
   // Während die Übersicht noch liest, bekommt die Auswahl ein 429: Pause 35 Sekunden.
   const limited = (async () => new Response('{}', { status: 429 })) as typeof fetch;

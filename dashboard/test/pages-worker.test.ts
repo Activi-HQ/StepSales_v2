@@ -802,3 +802,50 @@ test('Grundstand: eine Pause, die während des Wartens begann und endete, wird d
   const body = (await (await waiting).json()) as any;
   assert.equal(body.source.ok, true, JSON.stringify(body.source));
 });
+
+// ---- Sperre nach einem Fehler zählt ab der Antwort (#221), auch auf den Seiten ----
+
+/** Eine Tabelle antwortet erst nach 20 Sekunden mit 429; alles andere kommt aus dem Nachbau. */
+function slow429(table: string) {
+  const airtable = mockAirtable(START);
+  const { env } = makeEnv();
+  const state = { nowMs: START.getTime(), fail: true };
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (state.fail && new URL(String(input)).pathname.split('/')[3] === table) {
+      state.nowMs += 20_000;
+      return new Response('{}', { status: 429 });
+    }
+    return airtable.fetchImpl(input, init);
+  }) as typeof fetch;
+  const deps = { now: () => new Date(state.nowMs), fetchImpl, sleep: async () => {}, keyResolver: keys.resolver };
+  const get = (path: string) => handle(new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } }), env, deps);
+  const count = (id: string) => airtable.calls.filter((c) => c.table === id).length;
+  return { state, get, count };
+}
+
+test('Seite: die Sperre nach einem 429 zählt ab der Antwort, nicht ab dem Beginn der Anfrage', async () => {
+  const t = slow429(TABLES.runs);
+  assert.equal((await t.get('/api/summary')).status, 200); // Grundstand liegt im Zwischenspeicher
+  const first = (await (await t.get('/api/scraping')).json()) as any; // 429 nach 20 Sekunden
+  assert.equal(first.source.code, 'rate_limit');
+  t.state.fail = false;
+  // 30 Sekunden nach der Antwort (50 nach dem Beginn) sperrt Airtable noch: keine neue Anfrage.
+  t.state.nowMs = START.getTime() + 20_000 + 30_000;
+  assert.equal(((await (await t.get('/api/scraping')).json()) as any).source.code, 'rate_limit');
+  assert.equal(t.count(TABLES.runs), 0);
+  // 36 Sekunden nach der Antwort ist die Sperre vorbei.
+  t.state.nowMs = START.getTime() + 20_000 + 36_000;
+  assert.equal(((await (await t.get('/api/scraping')).json()) as any).source.ok, true);
+  assert.ok(t.count(TABLES.runs) > 0);
+});
+
+test('offene Vorschläge: ein 429 sperrt die Base ab der Antwort, nicht ab dem Beginn der Anfrage', async () => {
+  const t = slow429(TABLES.proposals);
+  assert.equal((await t.get('/api/summary')).status, 200);
+  assert.equal((await t.get('/api/jobgroups/open')).status, 502); // 429 nach 20 Sekunden
+  t.state.fail = false;
+  // 30 Sekunden nach der Antwort gilt die Sperre der Base noch: Auch die Seite „Scraping“ liest nichts.
+  t.state.nowMs = START.getTime() + 20_000 + 30_000;
+  assert.equal(((await (await t.get('/api/scraping')).json()) as any).source.code, 'rate_limit');
+  assert.equal(t.count(TABLES.runs), 0);
+});
