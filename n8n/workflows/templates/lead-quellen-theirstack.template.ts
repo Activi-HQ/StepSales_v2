@@ -1130,9 +1130,11 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   // von n8n am 2026-12-15 angenommen. Ohne Gruppe bleiben deshalb:
   // - die Verzweigungen isGo, isLockFree, hasPot, hasNotice und isRead (ein Zweig führt aus der
   //   Gruppe heraus) und saveRuns (führt zu „Speichern“ und zugleich zu „Freigabe“);
-  // - der Webhook-Zweig vor „Start“ (checkRequest, isValidRequest, respondAccepted, respond400):
-  //   settings bekommt auch den Hand-Start und den Zeitplan und muss deshalb selbst der Eingang
-  //   von „Start“ sein. Die Beschreibung von „Start“ meint die Prüfung in startCheck;
+  // - der Webhook-Zweig vor „Start“ („Anfrage prüfen“, „Anfrage gültig?“, „Antwort 202“,
+  //   „Antwort 400“): „Einstellungen“ bekommt auch den Hand-Start und den Zeitplan und muss
+  //   deshalb selbst der Eingang von „Start“ sein. Die Beschreibung von „Start“ meint die Prüfung
+  //   in „Start prüfen“. Hier stehen die Anzeigenamen, weil test_n8n_webhook_auth.py die
+  //   Bezeichner der Nodes im Verbindungsteil zählt;
   // - die Meldungen hinter einer Verzweigung (logRefused, logLockRefused, logPlan): Sie schließen
   //   an keine Gruppe zusammenhängend an.
   .group('Start', [settings, readConfig, startCheck], { description: 'Einstellungen, Config lesen, Start prüfen: Webhook und Zeitplan nur mit scraping_enabled = true.' })
