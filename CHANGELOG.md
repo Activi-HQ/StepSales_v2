@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
+- #465 (2026-12-15, nur Doku, n8n nur gelesen): `n8n/workflows/README.md` für „Lead-Quellen (TheirStack)“ auf den Stand in n8n gebracht: Version `21f3497c…` (12:40 Uhr, acht Gruppen aus PR #450) statt `5a557864…`; am Webhook-Node weiter „StepSales Tools Secret“, „StepSales Scraping Secret“ gibt es nicht; Beschreibung in n8n veraltet. Credential „StepSales Scraping Secret“ in die Tabelle der Credentials aufgenommen (Header `X-StepSales-Secret`, noch nicht angelegt). `SECURITY.md` nachgezogen. Schritte für die Freigabe in #465. In n8n nichts geändert.
 - #221 (2026-12-15, Deploy, Freigabe Adel im Chat): Dashboard `stepsales-dashboard` von `main` `d1689e8` deployt, Version `eced0dce-5329-4529-a5cb-e336c9724d5d` (16:20 Uhr). Damit ist die Änderung aus PR #458 live. Ablauf und Prüfung in `docs/runbooks/dashboard.md`; nach der Anmeldung nicht geprüft.
 - #222 (2026-12-15, Deploy, Freigabe Adel im Chat): Dashboard `stepsales-dashboard` von `main` `7196384` deployt, Version `107f0141-cccf-409c-8b36-8e67b9d50136` (15:31 Uhr). Damit sind die Änderungen aus PR #455 live. Ablauf und Prüfung in `docs/runbooks/dashboard.md`; nach der Anmeldung nicht geprüft.
 - #222 (2026-12-15, nur Doku): `docs/runbooks/airtable-api-verbrauch.md`, Abschnitt 5: Der Abschnitt „Noch nicht gemergt: Seiten aus PR #300“ heißt jetzt „Seiten je Bereich“ und ist am Stand von `main` neu gezählt (dazu die Kostenabfrage aus #233 und die Seite „Berufsgruppen“ aus #284).
