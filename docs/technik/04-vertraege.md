@@ -1,6 +1,6 @@
 # 04 Verträge: die Schnittstellen zwischen den Systemen
 
-- **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“.
+- **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“. Berichtigungen aus der Gegenprobe am 2026-12-15 auf `main` `24751b8` (#236).
 - **Quelle:** [`docs/contracts/`](../contracts/) auf `main`, Commit `cb51c8f`, abgeglichen mit dem Quelltext: [`call_context.py`](../../agent/src/stepsales_agent/call_context.py), [`campaign.py`](../../agent/src/stepsales_agent/campaign.py), [`n8n_client.py`](../../agent/src/stepsales_agent/n8n_client.py), [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts), [`agent-tools.ts`](../../n8n/workflows/src/agent-tools.ts), [`inbound.ts`](../../n8n/workflows/src/inbound.ts), [`zahlung.ts`](../../n8n/workflows/src/zahlung.ts), [`livekit-ereignisse.ts`](../../n8n/workflows/src/livekit-ereignisse.ts).
 - **Nicht geprüft:** Ob n8n und die deployten Agents diesen Stand haben. Teile der Verträge stehen bisher nur im Quelltext. Siehe [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“, „Quelltext weiter als n8n“), [`docs/runbooks/deploy.md`](../runbooks/deploy.md) und die Tickets #281 und #283. Gegen Live-Webhooks wurde nichts aufgerufen.
 
@@ -47,6 +47,7 @@ Der Dispatcher ruft LiveKit `CreateDispatch` auf mit `agent_name`, `room` (= `ca
 | `lead.*` | nein | Ansprechpartner, Rolle, Titel und Datum der Anzeige, Portal, Text und Link der Anzeige |
 | `previous_summary` | bei `zweittermin` | Thema des Termins und Zusammenfassung des Erstgesprächs |
 | `campaign` | ja, bei ausgehenden Anrufen | Kampagne mit Produkt, Leitfaden und Aktionshinweis ([06 Kampagnen](06-kampagnen.md)) |
+| `hormones_enabled` | nein | Boolean aus `Config.hormones_enabled`. Nur `true` schaltet das Hormon-Modul ein; fehlt das Feld, bleibt es aus ([08 Hormon-Modul](08-hormone.md)) |
 | `strategy_id`, `prompt_version`, `lead_context` | nein | Aus der Lead-Intelligence. Werden gelesen und geloggt; `strategy_id` bestimmt den Prompt seit #210 nicht mehr. Der Dispatcher sendet sie nicht |
 
 Was der Agent damit tut (`parse_metadata`):
