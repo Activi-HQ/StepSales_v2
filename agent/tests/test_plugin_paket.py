@@ -345,3 +345,54 @@ def test_second_run_is_refused_while_first_holds_lock(tmp_path: Path) -> None:
         with pytest.raises(SystemExit, match="anderer Lauf"):
             builder.write_tree(target, stand)
     assert tree_files(target) == before
+
+
+def test_builder_loads_without_fcntl(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Unter Windows fehlt fcntl; das Skript muss trotzdem laden und bauen (Graphify, #414)."""
+    import sys
+
+    monkeypatch.setitem(sys.modules, "fcntl", None)
+    builder = load_builder()
+    assert builder.fcntl is None
+    assert builder.build(tmp_path / "zip").is_file()
+    builder.write_tree(tmp_path / "tree", tmp_path / "stand.json")
+    assert (tmp_path / "tree" / ".claude-plugin" / "plugin.json").is_file()
+
+
+def test_failed_stand_write_keeps_original_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scheitert das Schreiben von stand.json, kommt der echte Fehler an (Graphify, #414)."""
+    builder = load_builder()
+    real_fdopen = builder.os.fdopen
+
+    class Failing:
+        def __init__(self, fd: int) -> None:
+            self.inner = real_fdopen(fd, "w", encoding="utf-8")
+
+        def __enter__(self) -> Failing:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            self.inner.close()
+
+        def write(self, text: str) -> int:
+            raise ValueError("Schreibfehler")
+
+    monkeypatch.setattr(builder.os, "fdopen", lambda fd, *a, **k: Failing(fd))
+    with pytest.raises(ValueError, match="Schreibfehler"):
+        builder.write_tree(tmp_path / "tree", tmp_path / "stand.json")
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".tree.lock"]
+
+
+def test_failed_mkstemp_leaves_no_staging(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scheitert mkstemp, bleibt kein Zwischenordner liegen (Graphify, #414)."""
+    builder = load_builder()
+
+    def failing_mkstemp(*a: object, **k: object) -> tuple[int, str]:
+        raise OSError("keine Datei")
+
+    monkeypatch.setattr(builder.tempfile, "mkstemp", failing_mkstemp)
+    with pytest.raises(OSError, match="keine Datei"):
+        builder.write_tree(tmp_path / "tree", tmp_path / "stand.json")
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".tree.lock"]

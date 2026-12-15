@@ -17,13 +17,17 @@ Aufruf: python .claude/plugin-src/build_plugin.py [Zielordner]   (Standard: ./di
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
 import shutil
 import sys
 import tempfile
+
+try:  # Sperre nur unter macOS und Linux; unter Windows läuft das Skript ohne Sperre.
+    import fcntl
+except ImportError:  # pragma: no cover - nur Windows
+    fcntl = None  # type: ignore[assignment]
 import zipfile
 from pathlib import Path
 
@@ -107,6 +111,8 @@ def write_tree(target: Path = TREE, stand_path: Path = STAND) -> Path:
     """
     target.parent.mkdir(parents=True, exist_ok=True)
     lock_path = target.parent / f".{target.name}.lock"
+    if fcntl is None:
+        return _write_tree_locked(target, stand_path)
     with open(lock_path, "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -134,19 +140,23 @@ def _write_tree_locked(target: Path, stand_path: Path) -> Path:
                 f"Version in {SRC / 'plugin.json'} erhöhen (#413)."
             )
     stand_text = json.dumps({"version": version, "content_sha256": digest}, indent=2) + "\n"
-    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.neu-", dir=target.parent))
-    fd, stand_tmp = tempfile.mkstemp(prefix=f".{stand_path.name}.", dir=stand_path.parent)
+    staging: Path | None = None
+    stand_tmp: str | None = None
+    fd = -1
     old_tree = target.with_name(f".{target.name}.alt-{os.getpid()}")
     moved = installed = False
     try:
         # 1. Alles Neue vollständig daneben schreiben.
+        staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.neu-", dir=target.parent))
+        fd, stand_tmp = tempfile.mkstemp(prefix=f".{stand_path.name}.", dir=stand_path.parent)
         for name, data in files.items():
             path = staging / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle = os.fdopen(fd, "w", encoding="utf-8")
+        fd = -1  # ab hier schließt handle die Datei
+        with handle:
             handle.write(stand_text)
-        fd = -1
         # 2. Tauschen: alter Ordner zur Seite, neuer an seinen Platz, dann der Fingerabdruck.
         if target.exists():
             target.rename(old_tree)
@@ -164,8 +174,10 @@ def _write_tree_locked(target: Path, stand_path: Path) -> Path:
     finally:
         if fd != -1:
             os.close(fd)
-        Path(stand_tmp).unlink(missing_ok=True)
-        shutil.rmtree(staging, ignore_errors=True)
+        if stand_tmp is not None:
+            Path(stand_tmp).unlink(missing_ok=True)
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
     if moved:
         shutil.rmtree(old_tree, ignore_errors=True)
     return target
