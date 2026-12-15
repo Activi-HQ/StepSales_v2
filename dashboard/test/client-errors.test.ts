@@ -726,3 +726,86 @@ test('Steuerung: läuft die Meldung ohne Auswahl ab, verschwindet die Karte', as
   ui.run('clearControlMessage(state.controlMessageNo)');
   assert.equal(ui.byId('control-card').hidden, true);
 });
+
+// ---- Befunde der Graphify-Prüfung zu PR #452 (#221) ----
+
+const authed = (path: string) => new Request(`https://dashboard.example.com${path}`, { headers: { 'Cf-Access-Jwt-Assertion': token } });
+
+test('Steuerung: auch ohne Auswahl wechselt die Meldung nach einem Klick mit der Sprache', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: true, logged: true })
+    : path === '/api/control/options' ? jsonResponse(502, { ok: false, code: 'airtable_error' }) : undefined));
+  await sendDialOff(ui);
+  await ui.settled();
+  assert.ok(textOf(ui.byId('control')).includes('Gespeichert und protokolliert.'));
+  ui.run("setLang('en', false)");
+  assert.ok(!textOf(ui.byId('control')).includes('Gespeichert und protokolliert.'));
+  assert.ok(textOf(ui.byId('control')).includes(controlMessage(ui)));
+  assert.ok(controlMessage(ui).length > 0);
+});
+
+test('Auswahl der Steuerung: ein 429 nach einem älteren 401 der Übersicht heißt backoff, die Übersicht nennt das Limit', async () => {
+  resetStateForTests();
+  let nowMs = START.getTime();
+  let status = 401;
+  const deps = { now: () => new Date(nowMs), fetchImpl: (async () => new Response('{}', { status })) as typeof fetch, keyResolver: keys.resolver, sleep: async () => {} };
+  const get = (path: string) => handle(authed(path), makeEnv().env, deps);
+  await get('/api/summary'); // 401: Pause der Übersicht 15 Sekunden
+  nowMs += 16_000;
+  status = 429;
+  assert.deepEqual(await (await get('/api/control/options')).json(), { ok: false, code: 'rate_limit' });
+  nowMs += 4_000;
+  assert.deepEqual(await (await get('/api/control/options')).json(), { ok: false, code: 'backoff' });
+  const overview = await (await get('/api/summary')).json() as { source: { ok: boolean; code: string } };
+  assert.deepEqual([overview.source.ok, overview.source.code], [false, 'rate_limit']);
+  resetStateForTests();
+});
+
+test('Übersicht: ein 429 der Auswahl macht den älteren Stand als veraltet kenntlich, nicht als frisch', async () => {
+  resetStateForTests();
+  const airtable = mockAirtable(START);
+  let nowMs = START.getTime();
+  const fetchImpl = airtable.fetchImpl;
+  const deps = { now: () => new Date(nowMs), fetchImpl, keyResolver: keys.resolver, sleep: async () => {} };
+  const env = () => makeEnv({ CACHE_TTL_SECONDS: '15' }).env;
+  const first = await (await handle(authed('/api/summary'), env(), deps)).json() as { source: { ok: boolean } };
+  assert.equal(first.source.ok, true);
+  nowMs += 10_000;
+  airtable.failWith = 429;
+  assert.equal((await handle(authed('/api/control/options'), env(), deps)).status, 502);
+  nowMs += 10_000; // Zwischenspeicher abgelaufen, die Pause nach dem 429 läuft noch
+  const later = await (await handle(authed('/api/summary'), env(), deps)).json() as { source: { ok: boolean; stale: boolean; code: string } };
+  assert.deepEqual(later.source, { ok: false, stale: true, code: 'rate_limit', status: 429 });
+  resetStateForTests();
+});
+
+test('Übersicht: scheitert ein langsamer Abruf nach einem 429 der Auswahl, bleibt die längere Pause mit ihrem Grund', async () => {
+  resetStateForTests();
+  let nowMs = START.getTime();
+  let release: (response: Response) => void = () => {};
+  let started = false;
+  let calls = 0;
+  // Nur der erste Aufruf hängt; ein weiterer (den es nicht geben darf) antwortet sofort, damit der Test scheitert statt zu hängen.
+  const slow = (async () => {
+    calls += 1;
+    if (started) return new Response('{}', { status: 500 });
+    started = true;
+    return new Promise<Response>((resolve) => { release = resolve; });
+  }) as typeof fetch;
+  const base = { now: () => new Date(nowMs), keyResolver: keys.resolver, sleep: async () => {} };
+  const overview = handle(authed('/api/summary'), makeEnv().env, { ...base, fetchImpl: slow });
+  for (let i = 0; i < 50 && !started; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(started, true);
+  // Während die Übersicht noch liest, bekommt die Auswahl ein 429: Pause 35 Sekunden.
+  const limited = (async () => new Response('{}', { status: 429 })) as typeof fetch;
+  assert.equal((await handle(authed('/api/control/options'), makeEnv().env, { ...base, fetchImpl: limited })).status, 502);
+  release(new Response('{}', { status: 500 })); // die Übersicht scheitert milder: 15 Sekunden
+  await overview;
+  nowMs += 20_000;
+  const before = calls;
+  const again = await handle(authed('/api/summary'), makeEnv().env, { ...base, fetchImpl: slow });
+  assert.equal(calls, before); // keine neue Anfrage: die Pause nach dem 429 läuft noch
+  assert.equal(((await again.json()) as { source: { code: string } }).source.code, 'rate_limit');
+  resetStateForTests();
+});

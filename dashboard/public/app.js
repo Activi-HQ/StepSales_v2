@@ -111,7 +111,8 @@ function setLang(lang, remember) {
   setFormats();
   applyStaticTexts();
   if (state.data) render(state.data);
-  if (state.control) drawControl();
+  // Auch ohne Auswahl: Steht nur die Meldung zu einem Klick da, wechselt sie mit der Sprache (#221).
+  if (state.control || state.controlMessage) drawControl();
   drawProposals();
   renderBanners(state.data, state.fetchError);
   renderAge();
