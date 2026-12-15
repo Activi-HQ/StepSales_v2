@@ -1,6 +1,6 @@
 # ADR-0014: Lead-Pilot – Quellen und Berufsfilter
 
-- **Status:** Vorgeschlagen (Owner-Entscheidungen F1–F3, Firmengröße und Ausschlüsse vom 2026-11-26 eingearbeitet; Suchbegriffe freigegeben 2026-11-27; erste Welle der Erweiterung freigegeben 2026-12-09, #204)
+- **Status:** Vorgeschlagen (Owner-Entscheidungen F1–F3, Firmengröße und Ausschlüsse vom 2026-11-26 eingearbeitet; Suchbegriffe freigegeben 2026-11-27; erste Welle der Erweiterung freigegeben 2026-12-09, #204; Berufsliste geändert 2026-12-15, #204)
 - **Datum:** 2026-11-26
 - **Issue:** #36
 
@@ -79,6 +79,29 @@ Umsetzung: Textsignale und Zählung pro Firma auf den Apify-Daten (kostenlos). E
 - **Zweite Welle** (Therapie, Produktion, Technik und Planung, Logistik kaufmännisch): nicht freigegeben, erst nach der Stichprobe der ersten Welle.
 - **Nicht aufgenommen:** Hospitality & Tourism (−25,9 %), Customer Service, Retail, IT, Softwareentwicklung, Marketing, Medien. Für Deutschland fehlen in den Daten die Sektoren Driving und Food Preparation & Service.
 - **Folgen im Workflow:** Die Liste wächst von 22 auf 38 Begriffe. Die Begriffe dienen auch dem Signal `shortage_occupation` (15 Punkte im Score). Die Kostendeckel in `config/sources.json` sind nicht geändert: stellenanzeigen.de liest im Normalbetrieb höchstens 100 Anzeigen für alle Begriffe zusammen, StepStone teilt 1 $ auf alle Begriffe auf. Im Testmodus laufen nur die ersten 3 Begriffe, also keiner der neuen.
+
+**Änderung der Berufsliste (Owner, 2026-12-15, Issue #204):** Entscheidungen von Denis im Chat, nach dem Monatsbericht vom 2026-12-15 (Indeed Hiring Lab, letzter Datentag 2026-12-04). Die Liste hat danach 46 statt 38 Suchbegriffe, in `berufsfilter.json` und in `Lead-Regeln.Suchbegriffe` der drei Regeln in Airtable.
+
+| Was | Gruppe | Suchbegriffe | Indeed-Sektor: gesamt (ggü. Vorjahr) · neu, 28 Tage (ggü. Vorjahr) |
+| --- | --- | --- | --- |
+| gestrichen | Buchhaltung | Finanzbuchhalter, Bilanzbuchhalter, Lohnbuchhalter | Accounting: 119,6 (−16,9 %) · 96,7 (−15,2 %) |
+| gestrichen | Büro und Assistenz | Kaufmännischer Sachbearbeiter, Office Manager, Assistenz der Geschäftsführung | Administrative Assistance: 103,3 (−13,2 %) · 97,3 (−12,3 %) |
+| gestrichen | Controlling | Controller | Banking & Finance: 98,9 (−4,4 %) · 84,0 (−5,7 %) |
+| gestrichen | Versicherung | Kaufmann für Versicherungen und Finanzanlagen, Sachbearbeiter Versicherung | Insurance: 96,2 (−17,8 %) · 41,4 (−53,1 %) |
+| gestrichen | Führung im Verkauf | Filialleiter, Verkaufsleiter | kein eigener Sektor (KOFA) |
+| aufgenommen | Produktion | Zerspanungsmechaniker, CNC-Fräser, Maschinen- und Anlagenführer, Schweißer | Production & Manufacturing: 134,0 (+1,3 %) · 104,8 (−6,6 %) |
+| aufgenommen | Technik und Planung | Elektroingenieur, SPS-Programmierer, Konstrukteur | Electrical Engineering: 108,4 (−3,5 %) · 88,8 (+8,3 %); Mechanical Engineering: 105,4 (+3,1 %) · 98,2 (+5,7 %) |
+| aufgenommen | Logistik kaufmännisch | Disponent, Speditionskaufmann | Logistic Support: 92,3 (−0,9 %) · 94,1 (+2,0 %) |
+| aufgenommen | Gastronomie, Hotel, Tourismus | Koch, Servicekraft, Hotelfachkraft | Hospitality & Tourism: 66,1 (−23,2 %) · 62,6 (−24,3 %) |
+| aufgenommen | Kundenservice | Kundenberater, Callcenter-Agent | Customer Service: 68,3 (−24,3 %) · 61,0 (−41,1 %) |
+| aufgenommen | Einzelhandel | Verkäufer, Kassierer | Retail: 90,0 (−22,0 %) · 111,6 (−16,1 %) |
+| aufgenommen | IT, Software, Daten | Softwareentwickler, Systemadministrator, Datenanalyst | Software Development: 46,5 (−17,6 %) · 59,2 (−23,9 %); IT Infrastructure, Operations & Support: 60,8 (−21,5 %) · 68,2 (−29,0 %); Data & Analytics: 65,3 (−25,4 %) · 70,8 (−30,0 %) |
+
+- **Einordnung:** Die Entscheidung liegt beim Owner. Der Monatsbericht hatte Buchhaltung, Büro und Controlling zum Halten empfohlen (eigene Lead-Quote im Schnitt) und Gastronomie, Kundenservice, Einzelhandel und IT nicht zur Aufnahme (Sektoren deutlich unter Vorjahr). Produktion, Technik und Planung und Logistik waren die „zweite Welle“, die nach der Entscheidung vom 2026-12-09 erst nach einer Stichprobe kommen sollte; sie sind jetzt ohne Stichprobe aufgenommen. Therapie aus der zweiten Welle ist nicht aufgenommen.
+- **Nicht gemessen:** Menge der Anzeigen, Lead-Quote mit Telefon und Anteil der Ausschlüsse (Konzern, Kette, Zeitarbeit) für die neuen Begriffe. Kurze, breite Begriffe wie „Verkäufer“, „Koch“ oder „Servicekraft“ treffen viele Anzeigen; TheirStack liefert die neuesten zuerst, und das Limit je Lauf gilt für alle Begriffe einer Regel zusammen.
+- **Die deutschen Suchbegriffe** der vier Gruppen Gastronomie, Kundenservice, Einzelhandel und IT standen im Bericht nur als Beispiele; der Owner hat sie so übernommen.
+- **Folgen im Workflow:** Die Begriffe dienen weiter auch dem Signal `shortage_occupation` (15 Punkte im Score). Leads aus den gestrichenen Gruppen verlieren dieses Signal bei der nächsten Bewertung, Leads aus den neuen Gruppen bekommen es. Das wirkt erst, wenn „Leads aus Firmen“ in n8n auf diesem Stand ist. Im Testmodus des Apify-Workflows laufen weiter die ersten 3 Begriffe; das sind jetzt Pflegefachkraft, Altenpfleger und Heilerziehungspfleger.
+- **Nachvollziehbarkeit:** Die gestrichenen Gruppen stehen in `berufsfilter.json` unter `deaktiviert`; der Generator liest nur `sektoren`.
 
 **Lead-Definition (Owner, 2026-11-27):** Pflicht sind Firma 10–249 Mitarbeitende ohne Ausschluss und eine Telefonnummer in der Anzeige. Der Name des Ansprechpartners ist wichtig, aber kein Ausschlussgrund.
 
