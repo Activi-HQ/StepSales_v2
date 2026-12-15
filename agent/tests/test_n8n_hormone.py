@@ -44,7 +44,7 @@ def _gate(src: str, **cfg: str) -> dict[str, Any]:
             extract_js(src, "Gate"),
             nodes={
                 "Load config": config_rows(**{**GATE_BASE, **cfg}),
-                "Find placeholder packages": [],
+                "Find offerable channels": [{"id": "recKANAL000000001", "Kanal": "TEST Kanal"}],
             },
         )
     )

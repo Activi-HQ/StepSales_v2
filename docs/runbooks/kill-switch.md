@@ -47,7 +47,7 @@ Erst wenn die Ursache behoben ist:
 | Zweittermin ohne Thema und ohne Erstgespräch | Dispatcher bricht ab → Fehler-Stopp (Lead bleibt bis Reservierungsende gesperrt) |
 | Zweittermin 45 Min. nach Beginn nicht geführt | Termin `rescheduled`, Lead Wählbar aus + Fehlernotiz |
 | Außerhalb `call_days` / `call_window_*` oder an `sperrtage` | Gate startet nichts (kein Stopp, nur Pause) |
-| Testbetrieb (`test_mode` ≠ `false`, Platzhalter-Paket aktiv oder `anzeigenummer` leer) | nur Leads mit **Testdaten** = an |
+| Testbetrieb (`test_mode` ≠ `false`, kein anbietbarer Kanal – `Aktiv`, `Einkauf netto` > 0, `Listenpreis SC` > 0, #219 – oder `anzeigenummer` leer) | nur Leads mit **Testdaten** = an |
 
 ## Eskalation
 

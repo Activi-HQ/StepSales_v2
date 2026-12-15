@@ -58,7 +58,7 @@ const errorRow = (over: Partial<ErrorRow> = {}): ErrorRow => ({
 const raw = (over: Partial<Raw> = {}): Raw => ({
   fetchedAt: NOW.toISOString(), config: { ...CONFIG }, leads: [], calls: [], offers: [], payments: [], errors: [],
   campaigns: [{ id: 'recTESTKAMPAGNE1', status: 'Aktiv', start: '2026-11-01', end: null, legalBasis: 'uwg7_b2b_presumed_consent_job_ad' }],
-  placeholderPackage: false, truncated: [], ...over,
+  noOfferableChannel: false, truncated: [], ...over,
 });
 
 test('Leitungen: belegt zählt laufende Reservierungen, unabhängig vom Filter', () => {
@@ -135,18 +135,18 @@ test('Warteliste: Testdaten sind auch ohne Eligibility wählbar, im Testbetrieb 
   assert.equal(testMode.queue.dialableNow, 1);
 });
 
-test('Testbetrieb gilt wie im Dispatcher auch bei Platzhalter-Paket oder fehlender Anzeigenummer', () => {
+test('Testbetrieb gilt wie im Dispatcher auch ohne anbietbaren Kanal oder bei fehlender Anzeigenummer (#219)', () => {
   const leads = [lead({ test: true }), lead()];
   const only = (over: Partial<Raw>) => buildSummary(raw({ leads, ...over }), NOW, 'all');
   assert.equal(only({}).mode.testOnly, false);
-  const placeholder = only({ placeholderPackage: true });
-  assert.deepEqual([placeholder.mode.testOnly, placeholder.queue.dialableNow], [true, 1]);
+  const noChannel = only({ noOfferableChannel: true });
+  assert.deepEqual([noChannel.mode.testOnly, noChannel.queue.dialableNow], [true, 1]);
   const { anzeigenummer: _drop, ...noNumber } = CONFIG;
   const number = only({ config: noNumber });
   assert.deepEqual([number.mode.testOnly, number.queue.dialableNow], [true, 1]);
   const { test_mode: _drop2, ...noMode } = CONFIG;
   assert.equal(only({ config: noMode }).mode.testOnly, true);
-  assert.deepEqual(only({ config: { ...CONFIG, test_mode: 'true' }, placeholderPackage: true }).mode.testOnlyReasons, ['test_mode', 'placeholder_package']);
+  assert.deepEqual(only({ config: { ...CONFIG, test_mode: 'true' }, noOfferableChannel: true }).mode.testOnlyReasons, ['test_mode', 'no_offerable_channel']);
   assert.deepEqual(number.mode.testOnlyReasons, ['no_caller_id']);
 });
 
