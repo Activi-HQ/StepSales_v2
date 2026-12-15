@@ -1444,6 +1444,28 @@ Tests: `agent/tests/test_n8n_loeschfrist.py`, Abschnitt „Rest“. Gegen den Qu
 
 **Nicht geprüft:** kein Lauf in n8n, nichts in Airtable gelesen oder geschrieben. Die offenen Proben aus dem Abschnitt darüber gelten weiter (Formel von „Find ads“; ob eine leere Liste den Anhang leert).
 
+### Probelauf mit fiktiven Testanzeigen (2026-12-15, #257)
+
+Freigabe: Denis im Sprachanruf, 2026-12-15, 01:19 Uhr („ja, mach das“ / „beides“ auf die Frage nach dem Probelauf für #257).
+
+**Vorher geprüft:** `Config.loeschung_aktiv` = `false` (in Airtable gelesen, direkt vor dem Lauf noch einmal). Workflow `uacEgAhxJw4RBGwt` inaktiv, Version `84958b26-8fbb-4f40-b33c-25755ae3c35e`; das ist die Version, die beim Abgleich vom 2026-12-14 dem Quelltext von `767a018` entsprach; `src/loeschfrist.ts` ist seitdem auf `main` unverändert.
+
+**Testdaten:** drei Anzeigen in `Stellenanzeigen`, alle `Testdaten` = an, ohne Lead, ohne echte Daten (Anhang ist die öffentliche Datei `.mcp.json` aus diesem Repo):
+
+| Anzeige | `Quell-ID` | `TheirStack Datensatz` | `Hiring-Team (TheirStack)` | erwartet | Ergebnis |
+| --- | --- | --- | --- | --- | --- |
+| A | `ts-TEST-257-A` | gefüllt | leer | gezählt | in „Find ads“, gezählt |
+| B | `ts-TEST-257-B` | leer | „TEST Person – TEST Rolle (fiktiv)“ | gezählt | in „Find ads“, gezählt |
+| C | `ts-TEST-257-C` | leer | leer | nicht gezählt | nicht in „Find ads“ |
+
+**Lauf:** manuell über den Auslöser „Nightly 03:15“, Ausführung `175534`, 2026-12-15, 01:22:28 bis 01:22:31 Uhr (Europe/Sarajevo), Erfolg. „Find ads“ lieferte 262 Anzeigen, je nur `id` und `Leads` (dazu die Metadaten `createdTime`), keinen Inhalt der zwei Felder. „Plan deletion“: 0 fällige Leads, 0 Anzeigen fällig, 0 zurückgehalten, 117 wartend, 145 ohne Lead (darunter A und B). „Deletion active?“ ging in den Zweig „nein“; „Clear ad data“ und „Clear personal data“ liefen nicht. Fehler-Log-Zeile `recY1dsx61CgZmFNr` („Löschfrist Leads · 2026-12-15“, `info`) geschrieben; ihre Zahl „ohne Lead: 145“ enthält die zwei Testanzeigen.
+
+**Danach:** die drei Testanzeigen gelöscht und nachgelesen (keine Zeile mit `TEST-257` mehr). Workflow weiter inaktiv, `loeschung_aktiv` weiter `false`.
+
+**Damit belegt:** Die Formel von „Find ads“ läuft gegen Airtable; der Probelauf zählt Anzeigen mit nur Anhang oder nur Hiring-Team und lässt Anzeigen ohne beides weg (Kriterium 2 von #257). Kriterium 1 (fiktiver Lead: nach der Frist sind Anhang und Hiring-Team leer, Firma bleibt) ist durch `agent/tests/test_n8n_loeschfrist.py` belegt.
+
+**Weiter nicht geprüft:** ob eine leere Liste den Anhang in Airtable wirklich leert. Das zeigt erst ein scharfer Lauf (`loeschung_aktiv = true`), und der ist Löschen von Daten mit eigener Freigabe.
+
 ## Vorschlag umsetzen: Quelltext und Stand in n8n (2026-12-10, #205)
 
 **In n8n angelegt und inaktiv; nicht veröffentlicht. Ein Probelauf von Hand am 2026-12-10 (Ausführung 155587), sonst nie ausgeführt.** Die drei `Config`-Schlüssel stehen in Airtable, der Schalter auf `false`.

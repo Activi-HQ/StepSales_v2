@@ -1,0 +1,14 @@
+{
+  "name": "stepsales-v2",
+  "description": "Plugins aus dem Repo StepSales_v2 (activi).",
+  "owner": {
+    "name": "activi"
+  },
+  "plugins": [
+    {
+      "name": "stepsales",
+      "source": "./plugins/stepsales",
+      "description": "Arbeitsanleitungen für das Projekt StepSales: Voice-Agent, neue Kampagnen, TheirStack als Lieferant für Stellenanzeigen."
+    }
+  ]
+}

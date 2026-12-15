@@ -55,6 +55,8 @@ docs/runbooks/       Betrieb: Kill-Switch, Deploy, Rollback, Incidents, Inbound,
 docs/testing/        Tester und Coach: Szenarien, Coach-Runbook, Änderungsregeln, Testläufe (ADR-0022)
 .github/             Issue-/PR-Templates, CODEOWNERS, CI-Workflows
 .claude/             settings.json (Freigaben, §4), skills/ (fünf Skills), plugin-src/ (Bauskript für das Claude-Plugin, #240)
+.claude-plugin/      marketplace.json: dieses Repo als Plugin-Marketplace (ADR-0034, #413)
+plugins/stepsales/   Plugin-Ordner für den Marketplace, erzeugt aus .claude/skills mit build_plugin.py --repo; nicht von Hand ändern
 agent/               Python-Code LiveKit Agents (Outbound und Inbound, beide Modell-Varianten); Tests, auch für n8n-Quelltext, Schema und Doku
 docs/contracts/      Schnittstellen: Dispatch-Metadaten, Tools-Webhook, Inbound-Webhook, Zahlung
 n8n/workflows/       n8n-Workflows als SDK-Quelltext (src/, Bibliotheken in src/lib/), ohne Credentials; templates/ und scripts/ (Generator, Vergleich mit n8n), config/; README mit IDs, Stand in n8n und Aktivierung
@@ -138,6 +140,7 @@ Entscheidungen des Owners vom 2026-12-02 ([ADR-0022](docs/adr/0022-tester-coach-
 | Airtable-Node oder Zeitplan (Cron) in `n8n/workflows/src/` dazu, weg oder geändert | `PATHS` in `agent/tests/airtable_calls.py` und Zeitplan in der Übersicht von `n8n/workflows/README.md`; danach in `agent/` `uv run python tests/airtable_calls.py --write` (erzeugt die Tabellen in `docs/runbooks/airtable-api-verbrauch.md` neu; `test_airtable_calls.py` schlägt sonst fehl) |
 | Neuer Eingang von außen in `n8n/workflows/src/` (Webhook, Formular, anderer Trigger mit öffentlicher Adresse) | `PUBLIC_ENTRIES` in `agent/tests/test_n8n_webhook_auth.py` mit einem Test für die Prüfung des Eingangs + `SECURITY.md`, Abschnitt „Webhooks und Formular“ |
 | Stand eines Workflows in n8n (Übernahme, Veröffentlichen, Archivieren) | `n8n/workflows/README.md` (Version in n8n, Commit, Datum); Vergleich nur lesend nach `docs/runbooks/n8n-abgleich.md` |
+| Skill unter `.claude/skills/` (neu, geändert, gelöscht) | Version in `.claude/plugin-src/plugin.json` erhöhen, dann `python .claude/plugin-src/build_plugin.py --repo` (erzeugt `plugins/stepsales/` und `.claude/plugin-src/stand.json`); Test `agent/tests/test_plugin_paket.py`, ADR-0034 |
 | Frage oder Feld der Kampagnen-Aufnahme | `docs/kampagnen/AUFNAHME.md` + Vorlage + Schema + Abschnitt „Aufbau der Datei“ im Skill `stepsales-neue-kampagne` (Test `agent/tests/test_kampagne_vorlage.py`) |
 | Betrieb (Deploy, Kill-Switch, Rollback, Kampagnen-Betrieb, Backup) | `docs/runbooks/` (neues Runbook auch in `docs/runbooks/README.md`) |
 | Wählregeln im Dispatcher (wählbar, Anrufzeit, Testbetrieb) | `dashboard/src/summary.ts` + Tests |
