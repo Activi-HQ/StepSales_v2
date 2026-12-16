@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-16.3';
+const LEAD_CORE_VERSION = '2026-12-16.4';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -944,7 +944,8 @@ function isCompanyLine(name, company) {
 function looksLikePersonName(name) {
   const words = cleanText(name).split(' ').filter((t) => !new RegExp('^' + PERSON_TITLE + '$').test(t));
   const core = words.filter((t) => !PARTICLE_WORD.test(t));
-  return core.length === 2 && FIRST_NAMES.has(core[0].toLowerCase());
+  // A double first name counts by its first part ("Hans-Peter").
+  return core.length === 2 && FIRST_NAMES.has(core[0].toLowerCase().split('-')[0]);
 }
 
 // True when a phone number or e-mail address stands in the line at index at or in the lines after it.

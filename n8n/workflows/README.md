@@ -1646,7 +1646,7 @@ Entscheidungen von Denis im Chat, 2026-12-10, 21:47 Uhr (#306, Punkte 1 und 2). 
 
 ## Quelltext weiter als n8n: Ansprechpartner im Bewerbungs-Adressblock und Inhaber im Firmennamen (2026-12-16, #480)
 
-**Nur Quelltext. In n8n und Airtable ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-16.3`. Betroffen sind alle Workflows, die `lead-core` einbetten (Lead-Quellen, TheirStack-Import, Lead-Quellen TheirStack, Leads aus Firmen, Anzeigentext nachtragen). Die Übernahme nach n8n braucht ein eigenes „bestätige“.
+**Nur Quelltext. In n8n und Airtable ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-16.4`. Betroffen sind alle Workflows, die `lead-core` einbetten (Lead-Quellen, TheirStack-Import, Lead-Quellen TheirStack, Leads aus Firmen, Anzeigentext nachtragen). Die Übernahme nach n8n braucht ein eigenes „bestätige“.
 
 Anlass: Lead von Denis am 2026-12-16 (Stellenanzeige `reckivy8VLGCZbUJ3`, TheirStack, Fundort Indeed). Der Anzeigentext nennt den Inhaber nach „Dann senden Sie Ihre Bewerbung bitte an:“, ohne Anrede, mit Anschrift und Telefon. `contactInText` fand nichts.
 

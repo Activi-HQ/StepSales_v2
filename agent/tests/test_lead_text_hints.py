@@ -235,6 +235,8 @@ def test_company_line_stays_out(text: str, company: str) -> None:
     [
         # Graphify, PR #481: zweibuchstabiger Vorname aus der Liste
         ("Kontakt\nJo Muster\n030 0000001", "Muster GmbH", "Jo Muster"),
+        # Graphify, PR #481: Doppelvorname
+        ("Bewerbung an:\nHans-Peter Muster\n030 0000001", "Muster Bau GmbH", "Hans-Peter Muster"),
         # Anrede macht den Namen zur Person
         ("Bewerbungen an:\nHerr Max Muster\n030 0000001", "Max Muster GmbH", "Herr Max Muster"),
     ],
