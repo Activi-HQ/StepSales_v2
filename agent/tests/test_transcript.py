@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from stepsales_agent.config import ConfigError, load_settings
-from stepsales_agent.main import transcript_client
+from stepsales_agent.main import _store_and_close, transcript_client
 from stepsales_agent.n8n_client import InboundClient, ToolRejected, ToolsUnavailable
 from stepsales_agent.transcript import (
     MAX_ITEMS,
@@ -84,10 +84,27 @@ def test_items_keep_speech_and_tool_names_only() -> None:
         assert marker not in dumped
 
 
-def test_items_are_limited() -> None:
-    items = transcript_items([msg("user", "x" * (MAX_TEXT + 50)) for _ in range(MAX_ITEMS + 5)])
+def test_items_are_limited_and_the_newest_stay(caplog: pytest.LogCaptureFixture) -> None:
+    history = [msg("user", f"TEST {i} " + "x" * (MAX_TEXT + 50)) for i in range(MAX_ITEMS + 5)]
+    with caplog.at_level("WARNING"):
+        items = transcript_items(history)
     assert len(items) == MAX_ITEMS
     assert len(items[0]["text"]) == MAX_TEXT
+    # Graphify, PR #485: das Ende des Gesprächs bleibt, die ältesten fünf fallen weg
+    assert items[0]["text"].startswith("TEST 5 ")
+    assert items[-1]["text"].startswith(f"TEST {MAX_ITEMS + 4} ")
+    assert "transcript shortened" in caplog.text
+
+
+async def test_store_and_close_never_raises() -> None:
+    class BrokenClient(FakeCaller):
+        async def aclose(self) -> None:
+            raise RuntimeError("TEST schließen scheitert")
+
+    client = BrokenClient()
+    await _store_and_close(client, recorder(), test=True, test_only=True)  # type: ignore[arg-type]
+    assert len(client.calls) == 1
+    await _store_and_close(None, recorder(), test=True, test_only=True)
 
 
 def test_items_without_usable_time() -> None:
@@ -179,11 +196,14 @@ OPTIONAL = (
 )
 
 
-def settings_with(monkeypatch: pytest.MonkeyPatch, **env: str) -> Any:
-    for key in OPTIONAL:
+def settings_with(
+    monkeypatch: pytest.MonkeyPatch, *, without: tuple[str, ...] = (), **env: str
+) -> Any:
+    for key in (*OPTIONAL, *without):
         monkeypatch.delenv(key, raising=False)
     for key, value in {**BASE_ENV, **env}.items():
-        monkeypatch.setenv(key, value)
+        if key not in without:
+            monkeypatch.setenv(key, value)
     return load_settings()
 
 
@@ -222,16 +242,11 @@ def test_test_only_needs_an_explicit_false(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_web_test_never_sends(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("LIVEKIT_SIP_OUTBOUND_TRUNK_ID", raising=False)
-    env = {k: v for k, v in BASE_ENV.items() if k != "LIVEKIT_SIP_OUTBOUND_TRUNK_ID"}
-    for key in OPTIONAL:
-        monkeypatch.delenv(key, raising=False)
-    for key, value in {
-        **env,
-        "STEPSALES_WEB_TEST": "true",
-        "N8N_TRANSCRIPT_WEBHOOK_URL": "https://n8n.example.com/webhook/stepsales-transkript",
-    }.items():
-        monkeypatch.setenv(key, value)
-    settings = load_settings()
+    settings = settings_with(
+        monkeypatch,
+        without=("LIVEKIT_SIP_OUTBOUND_TRUNK_ID",),
+        STEPSALES_WEB_TEST="true",
+        N8N_TRANSCRIPT_WEBHOOK_URL="https://n8n.example.com/webhook/stepsales-transkript",
+    )
     assert settings.transcript_webhook_url == ""
     assert transcript_client(settings, "call-TEST-0001") is None

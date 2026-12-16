@@ -805,7 +805,8 @@ PATHS: dict[str, dict[str, Route]] = {
             "Signatur-Fehler protokollieren",
         ),
     },
-    # #483, nur Quelltext. Einmal je Gespräch: eine Suche nach der Call-ID, kein Schreiben.
+    # #483, nur Quelltext. Einmal je Gespräch: eine Suche nach der Call-ID. Dieses Modell zählt
+    # nur Airtable-Aufrufe; das Schreiben der Datei geht nach R2 (S3-Node) und kostet keinen.
     "transkript-ablegen.ts": {
         "store": _p("Transkript eines Gesprächs ablegen", "Find call"),
     },

@@ -63,6 +63,9 @@ def test_valid_request_keeps_only_contract_fields(src: str) -> None:
     out = validate(src, body())
     assert out["valid"] is True
     assert out["call_id"] == CALL_ID and out["agent"] == "stepsales-gptlive"
+    # Zeiten bleiben erhalten (Graphify, PR #485: die Prüfung der ISO-Zeit greift wirklich)
+    assert out["started_at"] == "2026-12-01T08:30:00.000Z"
+    assert out["ended_at"] == "2026-12-01T08:33:04.000Z"
     assert out["items"] == [
         {"role": "agent", "text": "TEST Guten Tag.", "at": "2026-12-01T08:30:02.000Z"},
         {"role": "user", "text": "TEST Antwort", "at": None},
@@ -167,5 +170,7 @@ def test_workflow_guards(src: str) -> None:
     assert "authentication: 'headerAuth'" in src
     assert "newCredential('StepSales R2 Transkripte')" in src
     # Antwort 500 trägt keinen Fehlertext nach außen
-    assert re.search(r"name: 'Antwort 500'.*respondWith: 'noData'", src)
+    # über Zeilenumbrüche hinweg, aber nur innerhalb dieses einen Nodes (bis zum nächsten „node(“)
+    block = src.split("name: 'Antwort 500'", 1)[1].split("node(", 1)[0]
+    assert "respondWith: 'noData'" in block and "responseBody" not in block
     assert "const ONLY_TEST = true;" in src

@@ -55,7 +55,11 @@ def transcript_items(history: Iterable[Any]) -> list[dict[str, Any]]:
             name = getattr(entry, "name", None)
             if isinstance(name, str) and name:
                 items.append({"role": "tool", "text": name[:120], "at": at})
-    return items[:MAX_ITEMS]
+    if len(items) > MAX_ITEMS:
+        # Das Ende zählt mehr als der Anfang (Ergebnis, Vereinbarung): die neuesten bleiben.
+        logger.warning("transcript shortened", extra={"transcript_dropped": len(items) - MAX_ITEMS})
+        return items[-MAX_ITEMS:]
+    return items
 
 
 class TranscriptRecorder:
