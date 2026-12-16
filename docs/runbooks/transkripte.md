@@ -2,7 +2,7 @@
 
 Bezug: #483, [ADR-0035](../adr/0035-transkript-ablage-in-r2.md), [Vertrag](../contracts/transkript-ablage.md).
 
-**Stand 2026-12-16, 14:25 Uhr (Europe/Sarajevo):** Der Bucket besteht (Schritt 1). In n8n gibt es die Credential `StepSales R2 Transkripte` **ohne Schlüssel** (Schritt 3) und den Workflow, **inaktiv** und nie ausgeführt (Schritt 4). Der R2-Token besteht und die Schlüssel stehen in der Credential (Schritt 2, Adel). **Probe um 14:20 Uhr bestanden:** ein manueller Lauf des Workflows mit einem Satz „TEST“ zu einem vorhandenen Test-Anruf hat die Datei nach R2 geschrieben; mit Wrangler zurückgelesen (Inhalt nach Vertrag, `test: true`) und wieder gelöscht, der Bucket ist leer. n8n hat zu dem Lauf nichts gespeichert. Damit ist belegt, dass der S3-Node von n8n mit R2 schreibt. Offen: Workflow veröffentlichen, Dashboard mit dem Reiter „Gespräche“ deployen, Adresse am Agent setzen. Es wird nichts abgelegt.
+**Stand 2026-12-16, 14:25 Uhr (Europe/Sarajevo):** Der Bucket besteht (Schritt 1). In n8n gibt es die Credential `StepSales R2 Transkripte` (Schritt 3) und den Workflow, **inaktiv** und nie ausgeführt (Schritt 4). Der R2-Token besteht und die Schlüssel stehen in der Credential (Schritt 2, Adel). **Probe um 14:20 Uhr bestanden:** ein manueller Lauf des Workflows mit einem Satz „TEST“ zu einem vorhandenen Test-Anruf hat die Datei nach R2 geschrieben; mit Wrangler zurückgelesen (Inhalt nach Vertrag, `test: true`) und wieder gelöscht, der Bucket ist leer. n8n hat zu dem Lauf nichts gespeichert. Damit ist belegt, dass der S3-Node von n8n mit R2 schreibt. Offen: Workflow veröffentlichen, Dashboard mit dem Reiter „Gespräche“ deployen, Adresse am Agent setzen. Es wird nichts abgelegt.
 
 ## Auslöser
 
@@ -50,7 +50,7 @@ Jeder Schritt braucht die Freigabe nach AGENTS.md §4 (Deploy, Workflow aktivier
 - Ein Testgespräch führen (Testdaten-Lead oder Testnummer). Im Log des Agents steht `transcript stored`.
 - Reiter „Gespräche“: „Lesen“ beim Testgespräch zeigt die Wortmeldungen.
 - In n8n steht für den Lauf **keine** gespeicherte Ausführung.
-- Noch nie gegen R2 geprüft (Stand 2026-12-16): ob der S3-Node von n8n mit R2 ohne weitere Einstellung schreibt. Scheitert Schritt 4 am Schreiben, zuerst Endpoint, Region und „Force Path Style“ prüfen.
+- Gegen R2 geprüft am 2026-12-16: Der S3-Node von n8n schreibt mit Endpoint `https://<Konto-ID>.eu.r2.cloudflarestorage.com`, Region `auto` und „Force Path Style“ ohne weitere Einstellung. Scheitert das Schreiben später, zuerst diese drei Werte und den Token (nur dieser Bucket, „Object Read & Write“) prüfen.
 
 ## Störungen
 
