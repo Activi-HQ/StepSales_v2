@@ -78,7 +78,7 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 | `schedule_second_call` | Zweittermin | Termine |
 | `save_billing_address` | Im Gespräch bestätigte Rechnungsanschrift speichern (ADR-0025) | Leads |
 | `send_payment_link` | Stripe-Rechnung erzeugen, Stripe verschickt sie (ADR-0024); nur mit Rechnungsanschrift; solange `Config.payment_enabled` aus ist: `payment_not_enabled` | Zahlungen, Follow-ups |
-| `kanaele_empfehlen` | Bis zu 3 Kanäle aus dem Katalog, Preis serverseitig (#136; aus, solange `Config.aufschlag_prozent` leer) | – |
+| `kanaele_empfehlen` | Bis zu 3 Kanäle aus dem Katalog, Preis = `Kanäle.Verkaufspreis netto` aus Airtable, kein Rabatt (#136, #460) | – |
 | `log_call_outcome` | Pflicht am Gesprächsende (sonst technischer Fallback durch Code) | Anrufe |
 | `end_call` | Auflegen (LiveKit EndCallTool, kein Webhook) | – |
 | `update_hormones` | Nur mit eingeschaltetem Hormon-Modul (`Config.hormones_enabled`, #360, [ADR-0033](adr/0033-hormon-modul.md)): Backend-Modell meldet die Gesprächslage; läuft im Agent, kein Webhook | – |
@@ -240,7 +240,7 @@ Nicht von Denis, im Repo oder in Tickets als Entscheidung von Adel eingetragen:
 
 - Apify wird nicht mehr genutzt und bleibt nur Reserve; alle Lead-Quellen laufen über TheirStack (Kommentar in #217, 2026-12-10). In keinem ADR nachgezogen: ADR-0030 sagt „Lieferant neben Apify“.
 - Voice Control schaltet den Wählbetrieb nur aus; eingeschaltet wird in Airtable ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“, 2026-12-10).
-- Pakete bleiben parallel zu den Kanälen bis zum Go-Live (#136, 2026-12-08). `aufschlag_prozent` = 10 (seit 2026-12-15, vorher 40) und `kanal_max_rabatt_prozent` = 10 sind vorläufig (#136, 2026-12-07); die endgültigen Werte legt Denis fest (#180).
+- Pakete bleiben parallel zu den Kanälen bis zum Go-Live (#136, 2026-12-08). Seit #460 (Entscheidung Denis, 2026-12-16): Kanal-Preis fest in `Kanäle.Verkaufspreis netto`, nie darunter; `aufschlag_prozent` und `kanal_max_rabatt_prozent` liest kein Workflow mehr. Offen: Verkaufspreise der aktiven Kanäle eintragen (Denis).
 
 ### Stand am 2026-12-10
 

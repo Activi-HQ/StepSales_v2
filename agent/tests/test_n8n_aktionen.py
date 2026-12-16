@@ -111,7 +111,8 @@ def test_last_day_counts_fully_in_config_timezone() -> None:
     assert r["Aktion"] == ["recAKT1"] and r["Gültig bis"] == "2026-12-10"
 
 
-def test_channels_show_action_per_channel() -> None:
+def test_channels_never_show_action() -> None:
+    """#460: Kanal-Angebote nur zum Verkaufspreis; eine Aktion mindert sie nie."""
     nodes = _channel_nodes({"branche": "Altenpflege", "region": "Berlin"})
     nodes["Get lead"] = [dict(LEAD, Kampagne=[CAMP])]
     nodes["Load config"].append(
@@ -119,13 +120,8 @@ def test_channels_show_action_per_channel() -> None:
     )
     nodes["Channels: find actions"] = [
         akt("recK", Prozent=7, **{"Gilt für": "kanal_art", "Kanal-Art": "Fachportal"}),
-        akt("recZ", Prozent=12),  # über dem Deckel
+        akt("recZ", Prozent=12),
     ]
     data = first_json(run_node(CHANNELS, nodes=nodes, now=NOW))["data"]
-    by_id = {k["kanal_id"]: k["aktion"] for k in data["kanaele"]}
-    assert by_id["recK2"] == {
-        "name": "TEST Winteraktion",
-        "prozent": 7,
-        "gueltig_bis": "2026-12-12",
-    }
-    assert all(v is None for k, v in by_id.items() if k != "recK2")
+    assert data["kanaele"]
+    assert all(k["aktion"] is None for k in data["kanaele"])

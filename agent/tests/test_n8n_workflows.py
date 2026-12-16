@@ -297,15 +297,21 @@ def test_gate_test_mode_without_offerable_channel(dispatcher_src: str) -> None:
     assert gate([{}])["test_only"] is True
 
 
-def test_offerable_channels_query_matches_decision(dispatcher_src: str) -> None:
-    """#219/#435: anbietbar = Aktiv, Einkauf netto > 0, Listenpreis SC > 0.
+OFFERABLE = (
+    "AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0, "
+    "{Verkaufspreis netto} >= {Einkauf netto})"
+)
 
-    Tabelle Kanäle, höchstens ein Datensatz.
+
+def test_offerable_channels_query_matches_decision(dispatcher_src: str) -> None:
+    """#219/#435/#460: anbietbar = Aktiv, Einkauf netto > 0, Listenpreis SC > 0, VK >= Einkauf.
+
+    Tabelle Kanäle, höchstens ein Datensatz. Dieselbe Regel wie ``kanalPreis`` in Agent-Tools.
     """
     start = dispatcher_src.index("name: 'Find offerable channels'")
     block = dispatcher_src[start : dispatcher_src.index("});", start)]
     assert "table: T_KANAELE" in block
-    assert "filterByFormula: 'AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0)'" in block
+    assert f"filterByFormula: '{OFFERABLE}'" in block
     assert "limit: 1" in block and "returnAll: false" in block
     assert "options: { fields: ['Kanal'] }" in block
     assert "value: 'tblRCiOn7gjjChedo'" in dispatcher_src
@@ -468,10 +474,37 @@ def test_offer_enforces_max_discount_and_computes_price(agent_tools_src: str) ->
     assert no_reason["_response"]["error"]["code"] == "discount_reason_missing"
 
 
+# #460: Einkauf netto und Listenpreis SC (= Marktpreis) sind intern;
+# Verkaufspreis netto ist der Preis der Agentin.
 CHANNELS = [
-    {"id": "recK1", "Kanal": "StepStone", "Laufzeit Tage": 30, "Einkauf netto": 700},
-    {"id": "recK4", "Kanal": "Kleinanzeigen Basis", "Laufzeit Tage": 30, "Einkauf netto": 50},
+    {
+        "id": "recK1",
+        "Kanal": "StepStone",
+        "Laufzeit Tage": 30,
+        "Einkauf netto": 700,
+        "Listenpreis SC": 1200,
+        "Verkaufspreis netto": 980,
+    },
+    {
+        "id": "recK4",
+        "Kanal": "Kleinanzeigen Basis",
+        "Laufzeit Tage": 30,
+        "Einkauf netto": 50,
+        "Listenpreis SC": 90,
+        "Verkaufspreis netto": 70,
+    },
     {"id": "recK5", "Kanal": "BDKV", "Einkauf netto": 0},
+    # Verkaufspreis unter Einkauf → nie anbietbar (#460)
+    {
+        "id": "recK6",
+        "Kanal": "Unter Einkauf",
+        "Einkauf netto": 700,
+        "Listenpreis SC": 1200,
+        "Verkaufspreis netto": 693,
+    },
+    # ohne Verkaufspreis bzw. ohne Marktpreis → nie anbietbar
+    {"id": "recK7", "Kanal": "Ohne VK", "Einkauf netto": 700, "Listenpreis SC": 1200},
+    {"id": "recK8", "Kanal": "Ohne MP", "Einkauf netto": 700, "Verkaufspreis netto": 980},
 ]
 
 
@@ -484,6 +517,7 @@ def _channel_offer(args: dict[str, Any], **cfg: str) -> dict[str, Any]:
         **{
             "angebot_gueltig_tage": "7",
             "timezone": "Europe/Berlin",
+            # #460: werden für Kanal-Angebote nicht mehr gelesen; stehen hier, um das zu belegen
             "aufschlag_prozent": "40",
             "kanal_max_rabatt_prozent": "10",
             **cfg,
@@ -493,24 +527,14 @@ def _channel_offer(args: dict[str, Any], **cfg: str) -> dict[str, Any]:
 
 
 def test_offer_from_channels_prices_server_side(agent_tools_src: str) -> None:
-    """#136 Schritt 5: create_offer mit kanal_ids; Preis = Einkauf + Aufschlag, nur in n8n."""
+    """#136/#460: create_offer mit kanal_ids; Preis = Verkaufspreis netto, kein Rabatt."""
     code = extract_js(agent_tools_src, "Offer: calculate")
-    ok = first_json(
-        run_node(
-            code,
-            nodes=_channel_offer(
-                {
-                    "kanal_ids": ["recK1", "recK4"],
-                    "discount_percent": 5,
-                    "discount_reason": "Sofortentscheid",
-                }
-            ),
-        )
-    )
+    ok = first_json(run_node(code, nodes=_channel_offer({"kanal_ids": ["recK1", "recK4"]})))
     assert ok["_action"] == "create"
     data = ok["_response"]["data"]
-    assert data["list_price"] == 1050  # 980 + 70
-    assert data["final_price"] == 997.5
+    assert data["list_price"] == 1050  # 980 + 70, nicht aus Einkauf und Aufschlag gerechnet
+    assert data["final_price"] == 1050
+    assert data["discount_percent"] == 0
     assert data["package_name"] == "StepStone + Kleinanzeigen Basis"
     assert [p["preis_netto"] for p in data["positionen"]] == [980, 70]
     assert ok["Kanäle"] == ["recK1", "recK4"]
@@ -523,7 +547,52 @@ def test_offer_from_channels_prices_server_side(agent_tools_src: str) -> None:
         "laufzeit_tage": 30,
         "preis_netto": 980,
     }
-    assert "700" not in json.dumps(ok["_response"]) and "Einkauf" not in json.dumps(ok)
+    text = json.dumps(ok)
+    for secret in ("Einkauf", "Listenpreis SC", "700", "1200"):
+        assert secret not in text
+
+
+def test_offer_from_channels_keeps_cents(agent_tools_src: str) -> None:
+    """#460: Der Verkaufspreis aus Airtable gilt genau, auch mit Cent; n8n rundet nicht auf."""
+    code = extract_js(agent_tools_src, "Offer: calculate")
+    nodes = _channel_offer({"kanal_ids": ["recK1", "recK4"]})
+    nodes["Offer: find channels"][0]["Verkaufspreis netto"] = 989.99
+    nodes["Offer: find channels"][1]["Verkaufspreis netto"] = 70.1
+    data = first_json(run_node(code, nodes=nodes))["_response"]["data"]
+    assert [p["preis_netto"] for p in data["positionen"]] == [989.99, 70.1]
+    assert data["list_price"] == data["final_price"] == 1060.09
+
+
+def test_offer_from_channels_never_below_sale_price(agent_tools_src: str) -> None:
+    """#460: kein Rabatt auf Kanal-Angebote, auch nicht mit Begründung oder fester Aktion."""
+    code = extract_js(agent_tools_src, "Offer: calculate")
+    out = first_json(
+        run_node(
+            code,
+            nodes=_channel_offer(
+                {"kanal_ids": ["recK1"], "discount_percent": 5, "discount_reason": "Sofort"}
+            ),
+        )
+    )
+    assert out["_action"] == "reject"
+    assert out["_response"]["error"]["code"] == "discount_not_allowed"
+    nodes = _channel_offer({"kanal_ids": ["recK1"]})
+    nodes["Get lead"] = [dict(nodes["Get lead"][0], Kampagne=["recKAMP1"])]
+    nodes["Offer: find actions"] = [
+        {
+            "id": "recAKT1",
+            "Aktion": "TEST Fest",
+            "Kampagne": ["recKAMP1"],
+            "Aktiv": True,
+            "Prozent": 10,
+            "Art": "fester_aktionsrabatt",
+            "Gilt für": "kampagne",
+        }
+    ]
+    fixed = first_json(run_node(code, nodes=nodes))
+    assert fixed["_action"] == "create"
+    assert fixed["_response"]["data"]["final_price"] == 980
+    assert "Aktion" not in fixed
 
 
 @pytest.mark.parametrize(
@@ -532,7 +601,7 @@ def test_offer_from_channels_prices_server_side(agent_tools_src: str) -> None:
         (
             {"kanal_ids": ["recK1"], "discount_percent": 15, "discount_reason": "x"},
             {},
-            "discount_too_high",
+            "discount_not_allowed",
         ),
         ({"kanal_ids": ["recK1"], "package_id": "MULTI_M"}, {}, "offer_args_conflict"),
         ({"kanal_ids": ["recK1", "recK1"]}, {}, "kanal_ids_invalid"),
@@ -540,7 +609,10 @@ def test_offer_from_channels_prices_server_side(agent_tools_src: str) -> None:
         ({"kanal_ids": ["recK1", "recK4", "recK2", "recK3"]}, {}, "kanal_ids_invalid"),
         ({"kanal_ids": ["recK5"]}, {}, "kanal_not_found"),
         ({"kanal_ids": ["recNOPE"]}, {}, "kanal_not_found"),
-        ({"kanal_ids": ["recK1"]}, {"aufschlag_prozent": ""}, "catalog_not_enabled"),
+        ({"kanal_ids": ["recK6"]}, {}, "kanal_not_found"),  # Verkaufspreis unter Einkauf
+        ({"kanal_ids": ["recK7"]}, {}, "kanal_not_found"),  # ohne Verkaufspreis
+        ({"kanal_ids": ["recK8"]}, {}, "kanal_not_found"),  # ohne Marktpreis
+        ({"kanal_ids": ["recK1", "recK6"]}, {}, "kanal_not_found"),
     ],
 )
 def test_offer_from_channels_rejects(
@@ -1733,6 +1805,7 @@ def _channel_nodes(args: dict, aufschlag: str | None = "40") -> dict:
                 "Laufzeit Tage": 30,
                 "Einkauf netto": 700,
                 "Listenpreis SC": 1200,
+                "Verkaufspreis netto": 980,
                 "Empfehlen wenn": "Bürokräfte und kaufmännische Stellen. Bundesweit.",
                 "Pitch (1 Satz)": "Die bekannteste Börse für Bürokräfte.",
             },
@@ -1742,6 +1815,8 @@ def _channel_nodes(args: dict, aufschlag: str | None = "40") -> dict:
                 "Art": "Fachportal",
                 "Laufzeit Tage": 30,
                 "Einkauf netto": 300,
+                "Listenpreis SC": 500,
+                "Verkaufspreis netto": 420,
                 "Empfehlen wenn": "Pflege, Altenpflege, Krankenhaus.",
             },
             {
@@ -1750,6 +1825,8 @@ def _channel_nodes(args: dict, aufschlag: str | None = "40") -> dict:
                 "Art": "Regional",
                 "Laufzeit Tage": 28,
                 "Einkauf netto": 150,
+                "Listenpreis SC": 250,
+                "Verkaufspreis netto": 210,
                 "Empfehlen wenn": "Stellen in Nürnberg und Franken.",
             },
             {
@@ -1758,6 +1835,8 @@ def _channel_nodes(args: dict, aufschlag: str | None = "40") -> dict:
                 "Art": "Basis",
                 "Laufzeit Tage": 30,
                 "Einkauf netto": 50,
+                "Listenpreis SC": 90,
+                "Verkaufspreis netto": 70,
                 "Empfehlen wenn": "Kleines Budget, alle Branchen.",
             },
             {"id": "recK5", "Kanal": "BDKV", "Art": "Fachportal", "Einkauf netto": 0},
@@ -1765,13 +1844,35 @@ def _channel_nodes(args: dict, aufschlag: str | None = "40") -> dict:
     }
 
 
-def test_channels_fail_closed_without_markup(agent_tools_src: str) -> None:
+def test_channels_ignore_markup_config(agent_tools_src: str) -> None:
+    """#460: Config.aufschlag_prozent spielt keine Rolle mehr; der Preis kommt aus Airtable."""
     code = extract_js(agent_tools_src, "Channels result")
-    for val in (None, "", "abc", "-5"):
+    for val in (None, "", "abc", "-5", "10", "40"):
         data = first_json(
             run_node(code, nodes=_channel_nodes({"branche": "Pflege", "region": "Berlin"}, val))
         )
-        assert data["ok"] is False and data["error"]["code"] == "catalog_not_enabled", val
+        assert data["ok"] is True, val
+        preise = {k["kanal_id"]: k["preis_netto"] for k in data["data"]["kanaele"]}
+        assert preise["recK2"] == 420, val
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"Verkaufspreis netto": 693},  # unter Einkauf (700) → nie anbieten
+        {"Verkaufspreis netto": None},  # ohne Verkaufspreis
+        {"Verkaufspreis netto": 0},
+        {"Listenpreis SC": None},  # ohne Marktpreis
+        {"Einkauf netto": None},
+    ],
+)
+def test_channels_skip_channel_without_valid_sale_price(agent_tools_src: str, row: dict) -> None:
+    """#460: anbietbar nur mit Einkauf > 0, Marktpreis > 0 und Verkaufspreis >= Einkauf."""
+    code = extract_js(agent_tools_src, "Channels result")
+    nodes = _channel_nodes({"branche": "Büro", "region": "Köln"})
+    nodes["List active channels"] = [dict(nodes["List active channels"][0], **row)]
+    data = first_json(run_node(code, nodes=nodes))
+    assert data["ok"] is False and data["error"]["code"] == "no_channels"
 
 
 def test_channels_rank_price_and_hide_purchase(agent_tools_src: str) -> None:
@@ -1784,10 +1885,10 @@ def test_channels_rank_price_and_hide_purchase(agent_tools_src: str) -> None:
     assert len(kanaele) == 3
     # Fachportal und Regionalportal passen gleich gut; bei Gleichstand zuerst der günstigere
     assert [k["kanal_id"] for k in kanaele[:2]] == ["recK3", "recK2"]
-    assert kanaele[1]["preis_netto"] == 420  # 300 € Einkauf + 40 %
+    assert kanaele[1]["preis_netto"] == 420  # Verkaufspreis netto aus Airtable
     assert "recK5" not in {k["kanal_id"] for k in kanaele}  # 0 € wird nie angeboten
     text = json.dumps(data)
-    for secret in ("Einkauf", "Listenpreis", "700", "1200"):
+    for secret in ("Einkauf", "Listenpreis", "Verkaufspreis", "700", "1200", "500"):
         assert secret not in text
 
 
@@ -1818,13 +1919,14 @@ def test_channels_regional_portal_only_for_its_region(agent_tools_src: str) -> N
     assert "recK3" not in ids  # Nürnberger Portal passt nicht zu Hamburg
 
 
-def test_channels_price_has_no_float_rounding_error(agent_tools_src: str) -> None:
+def test_channels_price_is_sale_price_exactly(agent_tools_src: str) -> None:
+    """#460: n8n rechnet nicht; der Verkaufspreis gilt genau so, wie er in Airtable steht."""
     code = extract_js(agent_tools_src, "Channels result")
-    data = first_json(
-        run_node(code, nodes=_channel_nodes({"branche": "Büro", "region": "Köln"}, "10"))
-    )
+    nodes = _channel_nodes({"branche": "Büro", "region": "Köln"}, "10")
+    nodes["List active channels"][0]["Verkaufspreis netto"] = 989.99
+    data = first_json(run_node(code, nodes=nodes))
     preise = {k["kanal_id"]: k["preis_netto"] for k in data["data"]["kanaele"]}
-    assert preise["recK1"] == 770  # 700 € + 10 %, nicht 771
+    assert preise["recK1"] == 989.99  # nicht 770 (Einkauf + 10 %)
 
 
 def test_channels_short_branche_matches_word_start_only(agent_tools_src: str) -> None:
@@ -1836,6 +1938,8 @@ def test_channels_short_branche_matches_word_start_only(agent_tools_src: str) ->
             "Kanal": "Heise Jobs",
             "Art": "Fachportal",
             "Einkauf netto": 400,
+            "Listenpreis SC": 700,
+            "Verkaufspreis netto": 560,
             "Empfehlen wenn": "IT-Fachkräfte und Entwickler.",
         }
     )

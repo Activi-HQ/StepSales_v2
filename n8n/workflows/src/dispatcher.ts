@@ -44,7 +44,7 @@ const loadConfig = node({
 });
 
 // #219: Testbetrieb, solange kein Kanal anbietbar ist (anbietbar = Aktiv, Einkauf netto > 0 und Listenpreis SC > 0,
-// Entscheidung #435). Ersetzt die frühere Abfrage nach aktiven Platzhalter-Paketen. Gelesen wird höchstens ein Datensatz,
+// Entscheidung #435; seit #460 zusätzlich Verkaufspreis netto >= Einkauf netto, dieselbe Regel wie kanalPreis in Agent-Tools). Ersetzt die frühere Abfrage nach aktiven Platzhalter-Paketen. Gelesen wird höchstens ein Datensatz,
 // nur das Feld Kanal; Einkauf und Listenpreis stehen nur in der Formel und verlassen Airtable nicht.
 const findOfferable = node({
   type: 'n8n-nodes-base.airtable',
@@ -53,7 +53,7 @@ const findOfferable = node({
     name: 'Find offerable channels',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: false, limit: 1, filterByFormula: 'AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0)', options: { fields: ['Kanal'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: false, limit: 1, filterByFormula: 'AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0, {Verkaufspreis netto} >= {Einkauf netto})', options: { fields: ['Kanal'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recKANAL000000001', Kanal: 'stepstone.de Pro' } }]

@@ -1268,7 +1268,10 @@ def test_channel_query_is_the_one_of_the_dispatcher_and_the_dashboard(src: str) 
         assert found
         return found.group(1).rstrip(", \n")
 
-    formula = "AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0)"
+    formula = (
+        "AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0, "
+        "{Verkaufspreis netto} >= {Einkauf netto})"
+    )
     assert params(src) == params(disp)
     assert f"filterByFormula: '{formula}'" in params(src)
     assert "returnAll: false, limit: 1" in params(src)

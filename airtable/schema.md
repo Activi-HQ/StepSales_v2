@@ -74,7 +74,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 
 1. **Dedupe:** Vor dem Anlegen eines Leads nach `Telefon normalisiert` und `E-Mail normalisiert` suchen; Treffer → aktualisieren statt neu anlegen. Telefon immer in E.164 speichern.
 2. **Wählbar nur wenn:** `Wählbar` = an, `DNC` = aus, `Status` nicht in {paid, onboarding_pending, fulfilled, closed_lost, no_fit, dnc}, `Versuche` < `max_attempts`, `Nächster Versuch` leer oder ≤ jetzt, `Reserviert bis` leer oder abgelaufen, Telefon vorhanden.
-3. **Testbetrieb:** `Config.test_mode` = `true` → nur Leads mit `Testdaten` = an. Solange kein Kanal anbietbar ist (`Aktiv`, `Einkauf netto` > 0 und `Listenpreis SC` > 0; #219) oder `Config.anzeigenummer` leer ist, keine Leads ohne `Testdaten`. Bis #219 (2026-12-15) sperrte stattdessen ein aktives Paket mit `Platzhalter`.
+3. **Testbetrieb:** `Config.test_mode` = `true` → nur Leads mit `Testdaten` = an. Solange kein Kanal anbietbar ist (`Aktiv`, `Einkauf netto` > 0, `Listenpreis SC` > 0 und `Verkaufspreis netto` ≥ `Einkauf netto`; #219, #460) oder `Config.anzeigenummer` leer ist, keine Leads ohne `Testdaten`. Bis #219 (2026-12-15) sperrte stattdessen ein aktives Paket mit `Platzhalter`.
 4. **A/B:** `Leads.Agent` wird beim ersten Wählen gesetzt (Anteil `ab_split_gptlive_percent`) und danach nicht geändert. Ausnahme im Dispatcher-Quelltext seit ADR-0021: Steht der Anteil auf 100, gehen auch Leads mit `Agent = stepsales-gemini` an `stepsales-gptlive` (in n8n erst nach der Übernahme des Quelltexts).
 5. **Status-Downgrade verboten:** Re-Qualifizierung setzt Status nur, wenn der aktuelle Status new/reached/qualified ist.
 6. **Idempotenz:** `Anrufe.Call-ID`, `Zahlungen.Stripe Event-ID`, `Follow-ups.FU-ID` sind eindeutig; vor dem Schreiben prüfen.
@@ -249,7 +249,7 @@ Regeln:
     | Tabelle | Felder |
     | --- | --- |
     | Config | `Schlüssel`, `Wert` |
-    | Kanäle | `Kanal`; in der Formel `Aktiv`, `Einkauf netto`, `Listenpreis SC` (#219) |
+    | Kanäle | `Kanal`; in der Formel `Aktiv`, `Einkauf netto`, `Listenpreis SC`, `Verkaufspreis netto` (#219, #460) |
     | Leads | `Firma`, `Status`, `Nächster Schritt`, `Rückruf am`, `Wählbar`, `DNC`, `Telefon` (nur „vorhanden“), `Eligibility Status`, `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung` (alle drei seit #288), `Versuche`, `Letzter Versuch`, `Nächster Versuch`, `Reserviert bis`, `Slot`, `Fehlernotiz`, `Testdaten` |
     | Anrufe | `Start`, `Ergebnis`, `Agent`, `Testdaten` |
     | Angebote | `Status`, `Endpreis`, `Gültig bis`, `Testdaten` |
@@ -298,14 +298,16 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Art | Single select | Basis, Jobbörse, Social Media, Programmatic, Regional, Fachportal, Bundle |
 | Laufzeit Tage | Zahl | Laufzeit der Schaltung |
 | Einkauf netto | Währung | Unser Einkauf bei Stellencockpit |
-| Listenpreis SC | Währung | Listenpreis laut Stellencockpit (Orientierung) |
+| Listenpreis SC | Währung | **Marktpreis** (#460): Listenpreis laut Stellencockpit; verlässt n8n nie |
+| Verkaufspreis netto | Währung (`fldatrPgNKc07i9Ub`) | **Preis, zu dem die Agentin verkauft** (#460). Nie darunter, kein Rabatt. Angelegt 2026-12-16 („bestätige“ Denis), Werte trägt Denis ein |
+| Rabatt zum Marktpreis % | Formel (`fldruJnDwaEPKCKRW`) | Nur Anzeige: `ROUND((1 − Verkaufspreis netto / Listenpreis SC) × 100, 1)`, leer ohne beide Preise. Kein Abschlag; n8n liest das Feld nicht. Angelegt 2026-12-16 |
 | Enthält | Text | Leistungsumfang |
 | Empfehlen wenn | Text | Regel für die Empfehlung |
 | Pitch (1 Satz) | Text | Satz für den Agenten |
 | Aktiv | Checkbox | Nur aktive Kanäle werden angeboten |
 | Notiz | Text | Quelle und Datum |
 
-198 Einträge, 11 aktiv (Stand 2026-12-07). Verkaufspreis = `Einkauf netto` × (1 + `Config.aufschlag_prozent`/100), aufgerundet auf volle Euro; berechnet nur in n8n (`kanaele_empfehlen`). Kanäle ohne Einkaufspreis (0 € oder leer) werden nie angeboten.
+198 Einträge, 11 aktiv (Stand 2026-12-07). Seit #460 (Entscheidung Denis, 2026-12-16): Preis = `Verkaufspreis netto`, genau so wie eingetragen; n8n rechnet nichts. Angeboten wird ein Kanal nur mit `Aktiv`, `Einkauf netto` > 0, `Listenpreis SC` > 0 und `Verkaufspreis netto` ≥ `Einkauf netto`. Bis #460: Verkaufspreis = `Einkauf netto` × (1 + `Config.aufschlag_prozent`/100), aufgerundet auf volle Euro; berechnet nur in n8n (`kanaele_empfehlen`). Kanäle ohne Einkaufspreis (0 € oder leer) werden nie angeboten.
 
 ## Kampagnen (ADR-0028, Issue #209)
 
@@ -519,7 +521,7 @@ Der „Tagesbericht“ liest für die Kennzahlen und Hinweise je Kampagne nur di
 | Anrufe, Angebote (zusätzlich zu bisher) | `Kampagne` | Anrufe, Gespräche und Angebote je Kampagne im Zeitraum |
 | Zahlungen (zusätzlich zu bisher) | `Angebot` | Zahlung zählt zur Kampagne ihres Angebots (`Angebote.Kampagne`), wie im Dashboard; `Zahlungen` hat kein Feld für die Kampagne |
 | Fehler-Log (zusätzlich zu bisher) | `Kurztext`; in der Formel `Workflow` | frühere Hinweise des Berichts wiederfinden |
-| Kanäle (höchstens ein Datensatz; #219) | `Kanal`; in der Formel `Aktiv`, `Einkauf netto`, `Listenpreis SC` | Testbetrieb erkennen (Regel 3), dieselbe Abfrage wie im Dispatcher. Der Inhalt steht nie im Bericht |
+| Kanäle (höchstens ein Datensatz; #219) | `Kanal`; in der Formel `Aktiv`, `Einkauf netto`, `Listenpreis SC`, `Verkaufspreis netto` (#460) | Testbetrieb erkennen (Regel 3), dieselbe Abfrage wie im Dispatcher. Der Inhalt steht nie im Bericht |
 | Anrufe (nur `Testdaten`, mit `Kampagne` und `Prompt-Version`; #224) | `Kampagne`, `Strategie`, `Prompt-Version`, `Ergebnis`, `Testdaten` | Hinweis „Aktiv ohne Testlauf“: Gibt es zu dem Leitfaden, den echte Leads bekämen, einen Testanruf mit Gespräch? Kein Gesprächsinhalt, keine Personendaten |
 
 Der Bericht **schreibt** nur ins `Fehler-Log`, per Upsert über `Kurztext` (wie „Alert“), mit `Quelle` = `n8n` und `Workflow` = „StepSales – Tagesbericht“. Er setzt weder `Alert gesendet` noch `Erledigt`. In `Kurztext` und `Meldung` stehen nur Name und ID der Kampagne, Name der Aktion, Datum und Zahlen (Regel 17).
@@ -705,8 +707,8 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | max_call_seconds | 600 | Harte Gesprächsgrenze |
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
-| aufschlag_prozent | 10 (vorläufig; von Denis am 2026-12-15 von 40 auf 10 gesetzt, in Airtable gelesen 2026-12-15) | Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136). Leer oder ungültig: Tool antwortet `catalog_not_enabled`. Wert entscheidet Denis; Schlüssel seit 2026-12-07 in Airtable angelegt; endgültiger Wert offen (#180). Geplant: Preisgrundlage Listenpreis minus Rabatt statt Einkauf plus Aufschlag (Entscheidung Denis 2026-12-15, Umsetzung offen, #435). |
-| kanal_max_rabatt_prozent | 10 (vorläufig; in Airtable gelesen 2026-12-09) | Höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07); entscheidet Denis. |
+| aufschlag_prozent | **seit #460 von keinem Workflow gelesen** (Preis = `Kanäle.Verkaufspreis netto`). 10 (vorläufig; von Denis am 2026-12-15 von 40 auf 10 gesetzt, in Airtable gelesen 2026-12-15) | Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136). Leer oder ungültig: Tool antwortet `catalog_not_enabled`. Wert entscheidet Denis; Schlüssel seit 2026-12-07 in Airtable angelegt; endgültiger Wert offen (#180). Geplant: Preisgrundlage Listenpreis minus Rabatt statt Einkauf plus Aufschlag (Entscheidung Denis 2026-12-15, Umsetzung offen, #435). |
+| kanal_max_rabatt_prozent | **seit #460 von keinem Workflow gelesen** (kein Rabatt auf Kanal-Angebote). 10 (vorläufig; in Airtable gelesen 2026-12-09) | Höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07); entscheidet Denis. |
 | firma_name | StepSales | |
 | agent_persona | Lena Berger | |
 | anzeigenummer | *(gesetzt; Wert steht nur in Airtable)* | Berliner Festnetznummer, Issue #9. Ohne Wert bleibt der Dispatcher im Testbetrieb. Eigene Nummer je Kampagne: #243 |
