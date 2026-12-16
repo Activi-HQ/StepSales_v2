@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from typing import Literal
+from urllib.parse import urlsplit
 
 Variant = Literal["gptlive", "gemini"]
 Role = Literal["outbound", "inbound"]
@@ -100,6 +101,10 @@ class Settings:
     inbound_webhook_url: str = ""
     # Inbound bis zum Pilot: nur Anrufe von diesen Nummern annehmen (E.164, kommagetrennt)
     inbound_test_numbers: tuple[str, ...] = ()
+    # #483: Transkript am Gesprächsende an n8n schicken. Leer = aus (Voreinstellung).
+    transcript_webhook_url: str = ""
+    # Bis Frist und Hinweis im Gespräch entschieden sind (#4): nur Testgespräche ablegen.
+    transcript_test_only: bool = True
 
     @property
     def is_inbound(self) -> bool:
@@ -116,6 +121,19 @@ class Settings:
     @property
     def is_gptlive(self) -> bool:
         return self.variant == "gptlive"
+
+
+def _is_safe_webhook_url(url: str) -> bool:
+    """https mit Host, oder http nur für genau diesen Rechner (lokale Entwicklung).
+    Der Host wird gelesen, nicht der Textanfang: „http://localhost.example.com“ zählt nicht."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError:
+        return False
+    if parts.scheme == "https":
+        return bool(host)
+    return parts.scheme == "http" and host in {"localhost", "127.0.0.1", "::1"}
 
 
 def load_settings() -> Settings:
@@ -172,6 +190,10 @@ def load_settings() -> Settings:
             "http://localhost"
         ):
             raise ConfigError("Inbound braucht N8N_INBOUND_WEBHOOK_URL (https)")
+    # Im Web-Test wird nie gesendet: die Adresse zählt dort nicht und wird nicht geprüft.
+    transcript_url = "" if web_test else _env("N8N_TRANSCRIPT_WEBHOOK_URL") or ""
+    if transcript_url and not _is_safe_webhook_url(transcript_url):
+        raise ConfigError("N8N_TRANSCRIPT_WEBHOOK_URL muss https verwenden")
     test_numbers = tuple(
         n.strip()
         for n in (_env("STEPSALES_INBOUND_TEST_NUMBERS", "") or "").split(",")
@@ -215,4 +237,7 @@ def load_settings() -> Settings:
         report_name=report_name,
         inbound_webhook_url=inbound_url,
         inbound_test_numbers=test_numbers,
+        transcript_webhook_url=transcript_url,
+        transcript_test_only=(_env("STEPSALES_TRANSCRIPT_TEST_ONLY", "true") or "true").lower()
+        != "false",
     )

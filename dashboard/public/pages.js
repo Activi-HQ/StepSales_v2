@@ -472,7 +472,8 @@ function renderCalls(d) {
   setText('calls-sub', sub.join(' · '));
   fill('calls-rows', d.calls.length
     ? d.calls.map((c) => {
-      let cell = el('span', { class: 'muted', text: '–', title: t('calls.noCallId') });
+      // Der Hinweis nennt den wirklichen Grund: keine Call-ID oder keine Ablage (Graphify, PR #484).
+      let cell = el('span', { class: 'muted', text: '–', title: t(c.hasCallId ? 'calls.noStore' : 'calls.noCallId') });
       if (c.hasCallId && d.storeConfigured) {
         cell = el('button', { type: 'button', class: 'linklike', text: t('calls.open'), 'aria-expanded': String(c.id === view.transcriptId) });
         cell.addEventListener('click', () => openTranscript(c.id));

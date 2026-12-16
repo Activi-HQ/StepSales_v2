@@ -1,6 +1,6 @@
 # ADR-0035: Transkripte dauerhaft in Cloudflare R2 ablegen und im Dashboard lesbar machen
 
-- **Status:** Vorschlag. Entschieden sind nur die Punkte unter „Entschieden“. Frist, Leserkreis und Hinweis im Gespräch sind offen (Denis, #4). Gebaut ist bisher nur die Leseseite im Dashboard; es wird noch nichts abgelegt.
+- **Status:** Vorschlag. Entschieden sind nur die Punkte unter „Entschieden“. Frist, Leserkreis und Hinweis im Gespräch sind offen (Denis, #4). Leseseite, Agent und n8n-Workflow stehen als Quelltext im Repo; nichts davon ist deployt oder in n8n angelegt, es wird noch nichts abgelegt.
 - **Datum:** 2026-12-16
 - **Issue:** #483 (Ablage und Dashboard), #4 (Löschfrist und Zugriff), ergänzt [ADR-0008](0008-langfuse-tracing-mit-transkripten.md)
 
@@ -18,7 +18,10 @@ Geprüft am 2026-12-16 (LiveKit-Doku, Seiten „Session observability“ und „
 ## Vorschlag (mit dem Bau zu bestätigen)
 
 - **Format und Schlüssel:** [`docs/contracts/transkript-ablage.md`](../contracts/transkript-ablage.md). Eine JSON-Datei je Gespräch unter `transkripte/v1/<Call-ID>.json`.
-- **Schreiben:** Der Agent schickt das Transkript am Gesprächsende an n8n („Agent-Tools“); n8n schreibt nach R2 (S3-Schnittstelle, eigene Credential nur mit Schreibrecht auf diesen Bucket). Der Agent bekommt keine neuen Geheimnisse. Ein Fehler beim Ablegen ändert das Anrufergebnis nicht.
+- **Schreiben:** Der Agent schickt das Transkript am Gesprächsende, nach dem Auflegen, an n8n. Dort nimmt es ein **eigener Workflow** „StepSales – Transkript ablegen“ an und schreibt nach R2 (S3-Schnittstelle, eigene Credential nur für diesen Bucket). Kein Tool in „Agent-Tools“: Dort hängt jeder Aufruf an einem Lead (Inbound ohne Zuordnung hätte keinen), und ein Fehler beim Ablegen soll kein Verkaufs-Tool berühren. Der Agent bekommt kein neues Geheimnis, nur eine Adresse (`N8N_TRANSCRIPT_WEBHOOK_URL`); ohne sie ist das Ablegen aus. Ein Fehler beim Ablegen ändert das Anrufergebnis nicht.
+- **Nur Testgespräche, doppelt gesichert:** Der Agent schickt nur Testgespräche (`STEPSALES_TRANSCRIPT_TEST_ONLY`), n8n legt nur ab, wenn `Anrufe.Testdaten` gesetzt ist. Beides bleibt, bis die Punkte unter „Offen“ entschieden sind.
+- **Was nicht abgelegt wird:** Systemanweisungen, Argumente und Ergebnisse von Werkzeugen. Von einem Werkzeugaufruf bleibt der Name.
+- **Ausführungsdaten in n8n:** Für diesen Workflow werden keine Ausführungen gespeichert, sonst läge der Wortlaut an einer vierten Stelle.
 - **Lesen:** Der Worker liest über die R2-Bindung `TRANSCRIPTS` und schreibt nie. Der Schlüssel entsteht aus `Anrufe.Call-ID`, nie aus der Anfrage. Jedes Öffnen steht im Log des Workers (wer, welcher Anruf), ohne Inhalt.
 - **Löschen:** Lifecycle-Regel am Bucket nach der Frist; einzelne Gespräche über den Löschfrist-Workflow (DNC, Löschersuchen).
 - **Airtable:** kein Text in Airtable.

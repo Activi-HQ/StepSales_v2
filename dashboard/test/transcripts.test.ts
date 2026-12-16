@@ -152,6 +152,21 @@ test('Gespräche: Eckdaten der Anrufe, neueste zuerst, ohne Call-ID, Nummer und 
   assert.deepEqual(t.storeKeys(), []);
 });
 
+test('Gespräche: eine Call-ID, aus der kein Schlüssel entsteht, bekommt kein „Lesen“', async () => {
+  // Graphify, PR #484
+  const airtable = mockAirtable(START, (data) => {
+    data[TABLES.calls] = [[
+      { id: 'recTESTCALL000001', fields: { Start: '2026-12-01T08:30:00.000Z', Ergebnis: 'no_answer', Testdaten: true, 'Call-ID': '../geheim' } },
+      { id: 'recTESTCALL000002', fields: { Start: '2026-12-01T08:40:00.000Z', Ergebnis: 'no_answer', Testdaten: true, 'Call-ID': CALL_ID } },
+    ]];
+  });
+  const { env } = makeEnv({ TRANSCRIPTS: fakeStore({}).store });
+  const deps = { now: () => START, fetchImpl: airtable.fetchImpl, sleep: async () => {}, keyResolver: keys.resolver };
+  const response = await handle(new Request('https://dashboard.example.com/api/calls', { headers: { 'Cf-Access-Jwt-Assertion': token } }), env, deps);
+  const body = (await response.json()) as any;
+  assert.deepEqual(body.calls.map((c: any) => [c.id, c.hasCallId]), [['recTESTCALL000002', true], ['recTESTCALL000001', false]]);
+});
+
 test('Gespräche folgen dem Filter Echtdaten, Testdaten', async () => {
   const t = setupWithCalls();
   assert.deepEqual((await t.body('/api/calls?scope=real')).calls.map((c: any) => c.id), ['recTESTCALL000003']);

@@ -353,6 +353,37 @@ test('Gespräche: mit Ablage hat ein Anruf mit Call-ID den Knopf; das Transkript
   assert.deepEqual(ui.errors, []);
 });
 
+test('Gespräche: nach einem Filterwechsel lädt ein offenes Transkript mit dem neuen Filter neu', async () => {
+  // Graphify, PR #484: Verhalten statt Quelltext prüfen.
+  const ui = boot({ hash: '#calls', env: { TRANSCRIPTS: transcriptStore }, respond: only('transcript', () => transcriptAnswer('ok', JSON.parse(TRANSCRIPT_FILE).items)) });
+  await ui.settled();
+  await ui.run("openTranscript('recTESTCALL000001')");
+  const asked = () => ui.fetched.filter((path) => path.startsWith('/api/transcript'));
+  assert.deepEqual(asked(), ['/api/transcript?id=recTESTCALL000001&scope=all']);
+  // Derselbe Filter noch einmal gezeichnet: kein neuer Abruf.
+  ui.run("renderPage('calls', view.data.calls)");
+  assert.equal(asked().length, 1);
+  ui.run("state.scope = 'test'");
+  ui.run("renderPage('calls', view.data.calls)");
+  for (let i = 0; i < 100 && asked().length < 2; i += 1) await new Promise<void>((resolve) => { setTimeout(resolve, 5); });
+  assert.deepEqual(asked(), ['/api/transcript?id=recTESTCALL000001&scope=all', '/api/transcript?id=recTESTCALL000001&scope=test']);
+  // Ohne offenes Transkript löst ein Filterwechsel keinen Abruf aus.
+  ui.run('closeTranscript()');
+  ui.run("state.scope = 'real'");
+  ui.run("renderPage('calls', view.data.calls)");
+  await new Promise<void>((resolve) => { setTimeout(resolve, 30); });
+  assert.equal(asked().length, 2);
+  assert.deepEqual(ui.errors, []);
+});
+
+test('Gespräche: der Strich nennt den wirklichen Grund (keine Ablage oder keine Call-ID)', async () => {
+  const titles = (ui: ReturnType<typeof boot>) => ui.byId('calls-rows').children.map((row: any) => row.children[7].children[0]?.attributes?.title ?? '');
+  const without = boot({ hash: '#calls' });
+  await without.settled();
+  // Nachbau: Anruf 2 (zuerst gezeigt) ohne Call-ID, Anruf 1 mit Call-ID, aber keine Ablage angeschlossen.
+  assert.deepEqual(titles(without), ['Ohne gültige Call-ID: kein Transkript', 'Transkript-Ablage ist nicht angeschlossen']);
+});
+
 test('Gespräche: fehlt das Transkript oder scheitert der Abruf, steht der Grund in Worten da', async () => {
   const ui = boot({ hash: '#calls', env: { TRANSCRIPTS: transcriptStore } });
   await ui.settled();

@@ -51,6 +51,7 @@
 | [Lead-Stichprobe (Apify)](#lead-stichprobe-und-import-stichprobe) | `lead-stichprobe.ts` | von Hand | Lead-Beschaffung, älter |
 | [Import Stichprobe → Leads](#lead-stichprobe-und-import-stichprobe) | `import-stichprobe.ts` | von Hand | Lead-Beschaffung, älter |
 | [Kampagnen-Import](#kampagnen-import) | `kampagnen-import.ts` (seit #245, nur Quelltext) | Webhook | Kampagnen anlegen |
+| Transkript ablegen ([Runbook](../runbooks/transkripte.md)) | `transkript-ablegen.ts` (seit #483, nur Quelltext) | Webhook | Gesprächsende: Transkript nach R2 |
 
 Wer wen als Sub-Workflow aufruft:
 

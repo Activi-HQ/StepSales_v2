@@ -12,6 +12,7 @@
 // Zahlungen hat kein eigenes Feld für die Kampagne.
 
 import { buildBudget, callCosts, leadCosts, ratesOf } from './costs.ts';
+import { transcriptKey } from './transcripts.ts';
 import {
   byScope, callStats, campaignRunsOn, countBy, DEFAULT_TZ, formatter, LEAD_STATUS_ORDER, localTime, OFFER_OPEN, STUCK_GRACE_SECONDS, time,
 } from './summary.ts';
@@ -259,7 +260,8 @@ export function buildLeadDetail(raw: Raw, extra: CampaignExtra, leadId: string, 
 function callRow(c: CampaignCall, campaignName: string, firma: string): CallRow {
   return {
     id: c.id, start: c.start, type: c.type, outcome: c.outcome, durationSec: c.durationSec, agent: c.agent,
-    campaignName, firma, test: c.test, hasCallId: c.callId !== '',
+    // Nur eine Call-ID, aus der ein Schlüssel entsteht, bekommt „Lesen“ (Graphify, PR #484).
+    campaignName, firma, test: c.test, hasCallId: transcriptKey(c.callId) !== null,
   };
 }
 

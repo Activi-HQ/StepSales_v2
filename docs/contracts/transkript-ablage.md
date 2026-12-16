@@ -2,7 +2,7 @@
 
 Stand: 2026-12-16, Version 1. Bezug: #483, [ADR-0035](../adr/0035-transkript-ablage-in-r2.md).
 
-**Wer schreibt:** n8n („Agent-Tools“), mit den Daten, die der Agent am Gesprächsende schickt. Noch nicht gebaut.
+**Wer schreibt:** n8n, Workflow „StepSales – Transkript ablegen“ (`n8n/workflows/src/transkript-ablegen.ts`), mit den Daten, die der Agent am Gesprächsende schickt (`agent/src/stepsales_agent/transcript.py`). Quelltext vorhanden, in n8n nicht angelegt.
 **Wer liest:** das Dashboard (`dashboard/src/transcripts.ts`), nur lesend. Gebaut.
 
 ## Ort
@@ -46,6 +46,35 @@ Eine Datei je Gespräch. Ein zweites Schreiben mit derselben Call-ID ersetzt die
 | `agent`, `started_at`, `ended_at`, `test` | nein | für spätere Auswertung; das Dashboard nimmt diese Angaben aus Airtable |
 
 **Nicht in die Datei:** Systemanweisungen (Prompt), Telefonnummern und E-Mail-Adressen als eigene Felder, Zugangsdaten.
+
+## Sendung des Agents an n8n
+
+`POST /webhook/stepsales-transkript`, Header `X-StepSales-Secret` (dasselbe Secret wie der Tools-Webhook). Einmal je Gespräch, nach dem Auflegen, ohne Wiederholung.
+
+```json
+{
+  "tool": "store_transcript",
+  "call_id": "call-XXXXXXXXXXXXXX-abc123",
+  "agent": "stepsales-gptlive",
+  "args": { "version": 1, "started_at": "…", "ended_at": "…", "test": true, "items": [ … ] }
+}
+```
+
+| Antwort | Bedeutung |
+| --- | --- |
+| `200 {"ok": true, "data": {"stored": true, "items": 3}}` | abgelegt |
+| `200 {"ok": false, "error": {"code": "not_test"}}` | kein Testgespräch laut `Anrufe.Testdaten`; nichts abgelegt |
+| `200 {"ok": false, "error": {"code": "call_unknown"}}` | kein Anruf mit dieser Call-ID in Airtable |
+| `200 {"ok": false, "error": {"code": "call_ambiguous"}}` | zehn oder mehr Anrufe mit dieser Call-ID; nichts abgelegt |
+| `200 {"ok": false, "error": {"code": "too_large"}}` | Datei über 1.000.000 Bytes |
+| `400 {"ok": false, "error": {"code": "bad_request"}}` | Umschlag, Call-ID oder Einträge ungültig |
+| `500` ohne Inhalt | Airtable oder R2 nicht erreichbar |
+
+n8n baut die Datei neu auf: Aus jedem Eintrag bleiben nur `role`, `text`, `at`. `test` in der Datei kommt aus `Anrufe.Testdaten`, nicht aus der Sendung. Ein Eintrag mit `role: "tool"`, dessen Text mehr als ein Name ist, macht die ganze Sendung ungültig.
+
+Gibt es die Call-ID in `Anrufe` mehrfach, müssen alle Zeilen `Testdaten` tragen. Der Agent kürzt von vorn: höchstens 1000 Einträge und höchstens 900.000 Bytes; es bleiben die neuesten. Beim Inbound gilt als Testgespräch nur ein Anruf von einer Nummer aus `STEPSALES_INBOUND_TEST_NUMBERS`.
+
+Der Agent schickt nichts, wenn `N8N_TRANSCRIPT_WEBHOOK_URL` leer ist, im Web-Test, bei einem Gespräch ohne Wortmeldung und, solange `STEPSALES_TRANSCRIPT_TEST_ONLY` gilt, bei jedem Gespräch, das kein Testgespräch ist. Ein Fehler beim Ablegen ändert das Ergebnis des Anrufs nicht.
 
 ## Was das Dashboard daraus macht
 

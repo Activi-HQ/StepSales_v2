@@ -138,6 +138,8 @@ Namen ohne Werte. Die Vorlage ist [`.env.example`](../../.env.example); gelesen 
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | lokal ja | Auf LiveKit Cloud setzt sie die Plattform selbst |
 | `STEPSALES_TEST_CALLS_ONLY` | nein | Standard `true`: nur Testanrufe. Erst `false` erlaubt echte Leads |
 | `STEPSALES_INBOUND_TEST_NUMBERS` | nein | Inbound nimmt bis zum Pilot nur diese Nummern an |
+| `N8N_TRANSCRIPT_WEBHOOK_URL` | nein | #483: Adresse (https) des Webhooks „Transkript ablegen“. Leer (Standard): Der Agent schickt kein Transkript. Im Web-Test immer aus |
+| `STEPSALES_TRANSCRIPT_TEST_ONLY` | nein | Standard `true`: nur Testgespräche verlassen den Agent. Nur genau `false` hebt das auf (erst nach Entscheidung Denis, #4) |
 | `STEPSALES_WEB_TEST` | nein | `true`: Browser-Test mit simulierten Tools |
 | `STEPSALES_WEB_TEST_HORMONES` | nein | nur zusammen mit `STEPSALES_WEB_TEST=true`: Hormon-Modul im fiktiven Lead einschalten (#360). Im Betrieb kommt der Schalter aus `Config.hormones_enabled` |
 | `STEPSALES_GPTLIVE_BACKEND` | nein | `inference` (Standard) oder `openai` ([ADR-0013](../adr/0013-gptlive-direkt-ueber-openai.md)) |
