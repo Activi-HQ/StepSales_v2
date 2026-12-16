@@ -16,7 +16,7 @@ import {
   byScope, callStats, campaignRunsOn, countBy, DEFAULT_TZ, formatter, LEAD_STATUS_ORDER, localTime, OFFER_OPEN, STUCK_GRACE_SECONDS, time,
 } from './summary.ts';
 import type {
-  AlertsExtra, AlertsPage, Campaign, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, JobGroupsExtra, JobGroupsPage, Lead,
+  AlertsExtra, AlertsPage, CallRow, CallsPage, Campaign, CampaignCall, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, JobGroupsExtra, JobGroupsPage, Lead,
   LeadDetail, LeadItem, LeadsPage, LeadsQuery, MoneyStats, Offer, PageBase, PageName, Payment, Proposal, ProposalRow, ProposalStatus, Raw, RunTotals,
   Scope, ScrapingExtra, ScrapingPage, SourceRun,
 } from './types.ts';
@@ -29,6 +29,8 @@ export const WORKFLOWS_LIMIT = 10;
 export const PROPOSALS_LIMIT = 100;
 export const PROPOSAL_HISTORY_LIMIT = 50;
 export const QUERY_MAX_LENGTH = 80;
+/** Höchstzahl der Zeilen auf der Seite „Gespräche“ (#483). */
+export const CALLS_LIMIT = 200;
 /** Wert des Kampagnen-Filters für Leads ohne Kampagne. */
 export const NO_CAMPAIGN = 'none';
 /** Name der Abfrage der Quell-Läufe für die Kosten (airtable.ts, COST_RUNS_LABEL; hier ohne Import, pages.ts bleibt netzfrei). */
@@ -240,7 +242,7 @@ export function buildLeadDetail(raw: Raw, extra: CampaignExtra, leadId: string, 
     campaignName: nameOf(lead.campaign),
     calls: byScope(extra.calls, scope).filter((c) => c.lead === leadId)
       .sort((a, b) => (time(b.start) || 0) - (time(a.start) || 0))
-      .map(({ campaign, lead: _lead, ...c }) => ({ ...c, campaignName: nameOf(campaign) })),
+      .map(({ campaign, lead: _lead, callId: _callId, ...c }) => ({ ...c, campaignName: nameOf(campaign) })),
     callsTruncated: extra.truncated.includes(CALLS_LABEL),
     offers: byScope(raw.offers, scope).filter((o) => o.lead === leadId)
       .map((o) => ({ id: o.id, status: o.status, finalPrice: o.hasPrice ? o.finalPrice : null, validUntil: o.validUntil, test: o.test })),
@@ -249,6 +251,51 @@ export function buildLeadDetail(raw: Raw, extra: CampaignExtra, leadId: string, 
         id: p.id, status: p.status, expected: p.hasExpected ? p.expected : null, received: p.hasReceived ? p.received : null, test: p.test,
       })),
   };
+}
+
+// ---- Gespräche (#483) ----
+
+/** Zeile der Seite „Gespräche“ aus einem Anruf: Namen statt Record-IDs, die Call-ID selbst bleibt im Worker. */
+function callRow(c: CampaignCall, campaignName: string, firma: string): CallRow {
+  return {
+    id: c.id, start: c.start, type: c.type, outcome: c.outcome, durationSec: c.durationSec, agent: c.agent,
+    campaignName, firma, test: c.test, hasCallId: c.callId !== '',
+  };
+}
+
+/** Sucht Namen der Kampagne und Firma des Leads zu einem Anruf im Grundstand. */
+function callNames(raw: Raw): (c: CampaignCall) => { campaignName: string; firma: string } {
+  const campaigns = new Map(raw.campaigns.map((c) => [c.id, c.name || c.key]));
+  const leads = new Map(raw.leads.map((l) => [l.id, l.firma]));
+  return (c) => ({ campaignName: c.campaign ? campaigns.get(c.campaign) ?? '' : '', firma: c.lead ? leads.get(c.lead) ?? '' : '' });
+}
+
+/** Seite „Gespräche“: die neuesten Anrufe im gewählten Filter, neueste zuerst. Liest nichts aus der Ablage. */
+export function buildCalls(raw: Raw, extra: CampaignExtra, now: Date, scope: Scope, storeConfigured: boolean): CallsPage {
+  const names = callNames(raw);
+  // Kopie: byScope gibt bei „Alle“ die Liste aus dem Zwischenspeicher selbst zurück.
+  const calls = [...byScope(extra.calls, scope)].sort((a, b) => (time(b.start) || 0) - (time(a.start) || 0));
+  return {
+    ...base('calls', raw, now, scope, extra),
+    page: 'calls',
+    total: calls.length,
+    calls: calls.slice(0, CALLS_LIMIT).map((c) => { const n = names(c); return callRow(c, n.campaignName, n.firma); }),
+    callsTruncated: extra.truncated.includes(CALLS_LABEL),
+    storeConfigured,
+  };
+}
+
+/** Der Anruf zu einer Record-ID im gewählten Filter, mit seiner Zeile für die Anzeige; null, wenn er dort nicht steht. */
+export function findCall(raw: Raw, extra: CampaignExtra, callRecordId: string, scope: Scope): { call: CampaignCall; row: CallRow } | null {
+  const call = byScope(extra.calls, scope).find((c) => c.id === callRecordId);
+  if (!call) return null;
+  const n = callNames(raw)(call);
+  return { call, row: callRow(call, n.campaignName, n.firma) };
+}
+
+/** Kopf der Antwort für ein Transkript; Zustand und Einträge setzt page-routes.ts. */
+export function transcriptBase(raw: Raw, extra: CampaignExtra, now: Date, scope: Scope): PageBase {
+  return base('transcript', raw, now, scope, extra);
 }
 
 // ---- Scraping ----

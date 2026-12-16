@@ -207,7 +207,7 @@ export interface Summary {
 // ---- Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) ----
 
 /** Jede Antwort einer Seite nennt sich im Feld page; „lead“ ist die Historie eines Leads. */
-export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups';
+export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript';
 
 /**
  * Ein Anruf für die Zahlen je Kampagne und die Historie eines Leads: alle Anrufe bis zur Seitengrenze,
@@ -225,6 +225,8 @@ export interface CampaignCall {
   durationSec: number | null;
   type: string;
   agent: string;
+  /** Anrufe.Call-ID (= Raumname in LiveKit); Schlüssel der Transkript-Ablage (#483). Leer, wenn der Anruf keine hat. */
+  callId: string;
 }
 
 /** Aktion (benannter Rabatt mit Zeitraum). Ohne „Info für die Agentin“. */
@@ -410,12 +412,65 @@ export interface LeadDetail extends PageBase {
   page: 'lead';
   lead: LeadItem;
   campaignName: string;
-  calls: (Omit<CampaignCall, 'campaign' | 'lead'> & { campaignName: string })[];
+  calls: (Omit<CampaignCall, 'campaign' | 'lead' | 'callId'> & { campaignName: string })[];
   /** Die Tabelle Anrufe ist größer als die Abfragegrenze: ältere Anrufe können fehlen. */
   callsTruncated: boolean;
   /** Ein Betrag, der in Airtable fehlt, ist null und erscheint als Strich, nie als 0 €. */
   offers: { id: string; status: string; finalPrice: number | null; validUntil: string | null; test: boolean }[];
   payments: { id: string; status: string; expected: number | null; received: number | null; test: boolean }[];
+}
+
+/** Eine Zeile der Seite „Gespräche“ (#483): Eckdaten eines Anrufs, ohne Nummer und ohne Zusammenfassung. */
+export interface CallRow {
+  id: string;
+  start: string | null;
+  type: string;
+  outcome: string;
+  durationSec: number | null;
+  agent: string;
+  campaignName: string;
+  /** Firma des Leads aus dem Grundstand; leer, wenn der Lead dort nicht steht. */
+  firma: string;
+  test: boolean;
+  /** false = der Anruf hat keine Call-ID; dann kann es kein Transkript geben. */
+  hasCallId: boolean;
+}
+
+export interface CallsPage extends PageBase {
+  page: 'calls';
+  /** Anrufe im gewählten Filter, vor der Kürzung auf die Liste. */
+  total: number;
+  calls: CallRow[];
+  /** Die Tabelle Anrufe ist größer als die Abfragegrenze: ältere Anrufe können fehlen. */
+  callsTruncated: boolean;
+  /** false = die Ablage (R2) ist an diesem Worker nicht angeschlossen. */
+  storeConfigured: boolean;
+}
+
+export type TranscriptRole = 'agent' | 'user' | 'tool';
+
+/** Ein Eintrag eines Transkripts, wie ihn die Seite zeigt. */
+export interface TranscriptItem {
+  role: TranscriptRole;
+  text: string;
+  /** Zeitpunkt des Eintrags (ISO) oder null. */
+  at: string | null;
+}
+
+/**
+ * ok = Transkript gelesen; missing = zu diesem Anruf liegt keines in der Ablage; invalid = die Datei ist nicht
+ * lesbar; not_configured = keine Ablage angeschlossen; no_call_id = der Anruf hat keine Call-ID;
+ * error = die Ablage hat nicht geantwortet.
+ */
+export type TranscriptState = 'ok' | 'missing' | 'invalid' | 'not_configured' | 'no_call_id' | 'error';
+
+export interface TranscriptPage extends PageBase {
+  page: 'transcript';
+  call: CallRow;
+  state: TranscriptState;
+  items: TranscriptItem[];
+  /** Einträge in der Datei; größer als items.length, wenn die Anzeige gekürzt hat. */
+  itemCount: number;
 }
 
 export interface RunTotals {

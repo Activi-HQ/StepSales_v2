@@ -191,6 +191,19 @@ Stichprobe vom 2026-12-10, 15:42 Uhr (Europe/Sarajevo), ohne laufendes Dashboard
 
 Keine Kampagne hat bisher Leads oder Anrufe. Ob die Zahlen je Kampagne stimmen, sobald welche zugeordnet sind, zeigt erst die Kontrolle oben am laufenden Dashboard.
 
+### Seite „Gespräche“ und Transkript-Ablage (Issue #483)
+
+**Vor dem nächsten Deploy** muss der Bucket bestehen, sonst bricht `wrangler deploy` ab (`wrangler.jsonc` nennt die Bindung `TRANSCRIPTS`):
+
+```
+npx wrangler r2 bucket create stepsales-transkripte --jurisdiction eu
+```
+
+- Bucket privat lassen: keine öffentliche Adresse (`r2.dev` aus), keine eigene Domain.
+- Die Löschregel (Lifecycle) kommt erst, wenn die Frist entschieden ist (#4).
+- Kontrolle nach dem Deploy: Reiter „Gespräche“ zeigt die Anrufe; ein Anruf mit Call-ID zeigt „kein Transkript in der Ablage“, solange nichts abgelegt wird. Steht dort „nicht angeschlossen“, fehlt die Bindung.
+- Wer ein Transkript geöffnet hat: Logs des Workers, Meldung `transcript_read`.
+
 ## Stufe 2: Systeme live (Issue #67)
 
 Karte „Systeme live“ oben im Dashboard, Quelle `/api/live` (60 s zwischengespeichert). Jede Quelle hat ihren eigenen Zustand: OK, „Nicht eingerichtet“ (Schlüssel fehlt) oder Ausfall (Zugriff abgelehnt / nicht erreichbar / Fehler). Ein Ausfall wird nie als OK gezeigt. Alle drei Schlüssel sind optional; der Deploy klappt auch ohne sie.

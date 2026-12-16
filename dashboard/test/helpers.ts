@@ -53,7 +53,7 @@ export function fixtures(now: Date): Record<string, { id: string; fields: Record
     ],
     // Kampagne, Lead, Typ und Dauer liest nur die Seite „Kampagnen“ bzw. die Historie (#222).
     [TABLES.calls]: [[
-      { id: 'recTESTCALL1', fields: { Start: at(-30), Ergebnis: 'offer_promised', Agent: 'stepsales-gemini', Testdaten: true, Kampagne: ['recTESTKAMPAGNE1'], Lead: ['recTESTLEAD000001'], Typ: 'erstgespraech', 'Dauer Sek': 184, Zusammenfassung: 'TEST Gesprächsinhalt' } },
+      { id: 'recTESTCALL1', fields: { Start: at(-30), Ergebnis: 'offer_promised', Agent: 'stepsales-gemini', Testdaten: true, Kampagne: ['recTESTKAMPAGNE1'], Lead: ['recTESTLEAD000001'], Typ: 'erstgespraech', 'Dauer Sek': 184, Zusammenfassung: 'TEST Gesprächsinhalt', 'Call-ID': 'call-TESTCALL1-abc1' } },
       { id: 'recTESTCALL2', fields: { Start: at(-20), Ergebnis: 'no_answer', Agent: 'stepsales-gptlive', Testdaten: true, Lead: ['recTESTLEAD000002'], Typ: 'erstgespraech', 'Anrufer-Nummer': '+4930123456789' } },
     ]],
     // Angebot 2 und Zahlung 2 haben keinen Betrag: Die Historie zeigt dann einen Strich, nie 0 €.

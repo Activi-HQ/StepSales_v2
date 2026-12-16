@@ -51,9 +51,9 @@ const textOf = (node: any): string => `${node.textContent ?? ''}${(node.children
 type Respond = (path: string) => Response | Promise<Response> | undefined;
 
 /** Startet die Oberfläche. `respond` kann einzelne Adressen selbst beantworten; alles andere geht an den Worker. */
-function boot(options: { hash?: string; withPages?: boolean; respond?: Respond } = {}) {
+function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; env?: Record<string, unknown> } = {}) {
   const airtable = mockAirtable(START);
-  const { env } = makeEnv();
+  const { env } = makeEnv(options.env);
   const deps = { now: () => START, fetchImpl: airtable.fetchImpl, sleep: async () => {}, keyResolver: keys.resolver };
   const elements = new Map<string, any>();
   const byId = (id: string) => {
@@ -61,9 +61,9 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond }
     return elements.get(id);
   };
   // Wie in index.html: alle Bereiche sind zu Beginn verborgen.
-  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail']) byId(id).hidden = true;
+  for (const id of ['content', 'page-campaigns', 'page-leads', 'page-calls', 'page-scraping', 'page-alerts', 'page-jobgroups', 'lead-detail', 'call-transcript']) byId(id).hidden = true;
   const nav = fakeElement();
-  const links = ['overview', 'campaigns', 'leads', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
+  const links = ['overview', 'campaigns', 'leads', 'calls', 'scraping', 'alerts', 'jobgroups'].map((page) => Object.assign(fakeElement(), { dataset: { page } }));
   const errors: unknown[][] = [];
   const fetched: string[] = [];
   const intervals: number[] = [];
@@ -297,6 +297,78 @@ test('eine abgelaufene Anmeldung zeigt wie bisher den Hinweis zur Anmeldung', as
   await ui.settled();
   assert.ok(ui.banners().includes('Die Anmeldung ist abgelaufen.'), ui.banners());
   assert.ok(!ui.banners().includes('Seite nicht'), ui.banners());
+});
+
+// ---- Seite „Gespräche“ (#483): Liste der Anrufe und ein Transkript aus der Ablage ----
+
+const TRANSCRIPT_FILE = JSON.stringify({
+  version: 1, call_id: 'call-TESTCALL1-abc1', items: [
+    { role: 'agent', text: 'TEST Guten Tag <b>fett</b>', at: '2026-12-01T08:30:02.000Z' }, { role: 'user', text: 'TEST Antwort des Kunden', at: null },
+  ],
+});
+const transcriptStore = { get: async (key: string) => (key === 'transkripte/v1/call-TESTCALL1-abc1.json' ? { size: TRANSCRIPT_FILE.length, text: async () => TRANSCRIPT_FILE } : null) };
+/** Antwort des Workers für ein Transkript, wie sie zu einem Anruf mit Call-ID aussieht. */
+const transcriptAnswer = (state: string, items: unknown[] = []) => jsonResponse(200, {
+  page: 'transcript', scope: 'all', timezone: 'Europe/Berlin', state, items, itemCount: items.length,
+  call: { id: 'recTESTCALL000001', start: '2026-12-01T08:30:00.000Z', firma: 'TEST Musterbau GmbH', test: true },
+});
+
+test('Gespräche: die Liste steht da; ohne Ablage gibt es keinen Knopf zum Lesen', async () => {
+  const ui = boot({ hash: '#calls' });
+  await ui.settled();
+  assert.deepEqual(ui.errors, []);
+  assert.equal(ui.byId('page-calls').hidden, false);
+  assert.ok(ui.fetched.some((path) => path.startsWith('/api/calls?scope=')), ui.fetched.join(' '));
+  const rows = textOf(ui.byId('calls-rows'));
+  assert.ok(rows.includes('TEST Musterbau GmbH') && rows.includes('TEST Kampagne Eins'), rows);
+  assert.ok(!rows.includes('Lesen'), rows);
+  assert.ok(ui.byId('calls-sub').textContent.includes('Transkript-Ablage ist nicht angeschlossen'));
+  assert.equal(ui.byId('call-transcript').hidden, true);
+});
+
+test('Gespräche: mit Ablage hat ein Anruf mit Call-ID den Knopf; das Transkript steht als Text da, nie als HTML', async () => {
+  const ui = boot({ hash: '#calls', env: { TRANSCRIPTS: transcriptStore }, respond: only('transcript', () => transcriptAnswer('ok', JSON.parse(TRANSCRIPT_FILE).items)) });
+  await ui.settled();
+  const rows = textOf(ui.byId('calls-rows'));
+  assert.equal(rows.split('Lesen').length - 1, 1, rows); // nur der Anruf mit Call-ID
+  await ui.run("openTranscript('recTESTCALL000001')");
+  assert.deepEqual(ui.errors, []);
+  assert.ok(ui.fetched.includes('/api/transcript?id=recTESTCALL000001&scope=all'), ui.fetched.join(' '));
+  assert.equal(ui.byId('call-transcript').hidden, false);
+  const items = ui.byId('transcript-items').children;
+  assert.equal(items.length, 2);
+  assert.equal(items[0].className, 'turn turn-agent');
+  assert.equal(items[1].className, 'turn turn-user');
+  // Der Text bleibt Text: die spitzen Klammern stehen wörtlich in textContent.
+  assert.equal(items[0].children[1].textContent, 'TEST Guten Tag <b>fett</b>');
+  assert.ok(textOf(items[0]).includes('Agentin') && textOf(items[1]).includes('Gesprächspartner'));
+  assert.equal(ui.byId('transcript-sub').textContent, '2 Einträge');
+  assert.ok(ui.byId('transcript-name').textContent.includes('TEST Musterbau GmbH'));
+
+  ui.run("setLang('bs', false)");
+  ui.run('renderTranscript()');
+  assert.ok(textOf(ui.byId('transcript-items')).includes('Agentica'));
+  ui.run('closeTranscript()');
+  assert.equal(ui.byId('call-transcript').hidden, true);
+  assert.deepEqual(ui.errors, []);
+});
+
+test('Gespräche: fehlt das Transkript oder scheitert der Abruf, steht der Grund in Worten da', async () => {
+  const ui = boot({ hash: '#calls', env: { TRANSCRIPTS: transcriptStore } });
+  await ui.settled();
+  for (const [state, part] of [['missing', 'kein Transkript'], ['invalid', 'nicht lesbar'], ['not_configured', 'nicht angeschlossen'], ['no_call_id', 'keine Call-ID'], ['error', 'nicht geantwortet']]) {
+    ui.respondWith(only('transcript', () => transcriptAnswer(state)));
+    await ui.run("openTranscript('recTESTCALL000001')");
+    assert.ok(ui.byId('transcript-sub').textContent.includes(part), `${state}: ${ui.byId('transcript-sub').textContent}`);
+    assert.equal(ui.byId('transcript-items').children.length, 0);
+  }
+  ui.respondWith(only('transcript', () => jsonResponse(404, { error: 'not_found' })));
+  await ui.run("openTranscript('recTESTCALL000001')");
+  assert.ok(ui.byId('transcript-sub').textContent.includes('nicht im aktuellen Datenstand'));
+  ui.respondWith(only('transcript', () => jsonResponse(500, { error: 'x' })));
+  await ui.run("openTranscript('recTESTCALL000001')");
+  assert.ok(ui.byId('transcript-sub').textContent.includes('konnte nicht geladen werden'));
+  assert.deepEqual(ui.errors, []);
 });
 
 // ---- Seite „Berufsgruppen“ (#284): zeichnet aus der Antwort des Workers, in allen drei Sprachen ----
