@@ -71,6 +71,8 @@ Eine Datei je Gespräch. Ein zweites Schreiben mit derselben Call-ID ersetzt die
 
 n8n baut die Datei neu auf: Aus jedem Eintrag bleiben nur `role`, `text`, `at`. `test` in der Datei kommt aus `Anrufe.Testdaten`, nicht aus der Sendung. Ein Eintrag mit `role: "tool"`, dessen Text mehr als ein Name ist, macht die ganze Sendung ungültig.
 
+Gibt es die Call-ID in `Anrufe` mehrfach, müssen alle Zeilen `Testdaten` tragen. Der Agent kürzt von vorn: höchstens 1000 Einträge und höchstens 900.000 Bytes; es bleiben die neuesten. Beim Inbound gilt als Testgespräch nur ein Anruf von einer Nummer aus `STEPSALES_INBOUND_TEST_NUMBERS`.
+
 Der Agent schickt nichts, wenn `N8N_TRANSCRIPT_WEBHOOK_URL` leer ist, im Web-Test, bei einem Gespräch ohne Wortmeldung und, solange `STEPSALES_TRANSCRIPT_TEST_ONLY` gilt, bei jedem Gespräch, das kein Testgespräch ist. Ein Fehler beim Ablegen ändert das Ergebnis des Anrufs nicht.
 
 ## Was das Dashboard daraus macht

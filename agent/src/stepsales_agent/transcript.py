@@ -9,6 +9,7 @@ Telefonnummer, E-Mail, Preise). Von einem Werkzeugaufruf bleibt nur der Name.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -22,6 +23,8 @@ TRANSCRIPT_VERSION = 1
 TRANSCRIPT_TOOL = "store_transcript"
 MAX_ITEMS = 1000
 MAX_TEXT = 4000
+# n8n und das Dashboard nehmen höchstens 1.000.000 Bytes; etwas Abstand für den Umschlag.
+MAX_BYTES = 900_000
 ROLES = {"assistant": "agent", "user": "user"}
 
 
@@ -62,6 +65,21 @@ def transcript_items(history: Iterable[Any]) -> list[dict[str, Any]]:
     return items
 
 
+def fit_to_size(items: list[dict[str, Any]], limit: int = MAX_BYTES) -> list[dict[str, Any]]:
+    """Kürzt von vorn, bis die Einträge als JSON unter die Grenze passen. Sonst lehnte n8n das
+    ganze Gespräch ab (too_large) und nichts wäre abgelegt (Graphify, PR #485)."""
+
+    def size(rows: list[dict[str, Any]]) -> int:
+        return len(json.dumps(rows, ensure_ascii=False).encode("utf-8"))
+
+    kept = items
+    while len(kept) > 1 and size(kept) > limit:
+        kept = kept[max(1, len(kept) // 10) :]
+    if len(kept) < len(items):
+        logger.warning("transcript shortened", extra={"transcript_dropped": len(items) - len(kept)})
+    return kept
+
+
 class TranscriptRecorder:
     """Merkt sich die Session, sobald es sie gibt; liest den Verlauf erst am Ende."""
 
@@ -98,7 +116,7 @@ async def store_transcript(
         return "off"
     if test_only and not test:
         return "skipped_not_test"
-    items = recorder.items()
+    items = fit_to_size(recorder.items())
     if not items:
         return "empty"
     stamp = "milliseconds"

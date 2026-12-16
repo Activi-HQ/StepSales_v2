@@ -319,7 +319,7 @@ def test_scraping_start_validates_before_any_airtable_or_theirstack_node() -> No
 # ---------- Header-Secret: Agent-Tools und Inbound ----------
 
 
-@pytest.mark.parametrize("filename", ["agent-tools.ts", "inbound.ts"])
+@pytest.mark.parametrize("filename", ["agent-tools.ts", "inbound.ts", "transkript-ablegen.ts"])
 def test_tool_webhooks_require_the_secret_header(filename: str) -> None:
     block = _block(filename)
     assert "httpMethod: 'POST'" in block

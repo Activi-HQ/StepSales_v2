@@ -56,7 +56,9 @@ Jeder Schritt braucht die Freigabe nach AGENTS.md §4 (Deploy, Workflow aktivier
 | Dashboard: „kein Transkript in der Ablage“ | Agent hat nichts geschickt (Adresse leer, kein Testgespräch, Gespräch ohne Wortmeldung) oder n8n hat abgelehnt | Log des Agents: `transcript rejected` (mit Code), `transcript not stored` |
 | Agent-Log: `transcript rejected`, Code `not_test` | `Anrufe.Testdaten` ist nicht gesetzt | gewollt, solange nur Testgespräche abgelegt werden |
 | Code `call_unknown` | Zur Call-ID gibt es keinen Anruf in Airtable | prüfen, ob Dispatcher bzw. Inbound den Anruf angelegt hat |
-| Code `too_large` | Datei über 1 MB | sehr langes Gespräch; kein Handlungsbedarf |
+| Code `too_large` | Datei über 1 MB | sollte nicht vorkommen: Der Agent kürzt vorher auf 900.000 Bytes (Log `transcript shortened`) |
+| Inbound-Testgespräch fehlt | Anrufnummer steht nicht in `STEPSALES_INBOUND_TEST_NUMBERS` | nur eingetragene Testnummern gelten beim Inbound als Testgespräch |
+| Abgelehnt mit `not_test`, obwohl Testgespräch | Call-ID steht mehrfach in `Anrufe`, eine Zeile ohne `Testdaten` | doppelte Zeile in Airtable klären |
 | Agent-Log: `webhook unavailable` | Workflow nicht veröffentlicht, Secret falsch, R2 oder Airtable antwortet nicht (`500`) | Workflow und Credential prüfen |
 | Dashboard: „nicht lesbar“ | Datei entspricht nicht dem Vertrag | Datei im Bucket ansehen (nur Owner), Workflow-Stand mit dem Repo vergleichen |
 

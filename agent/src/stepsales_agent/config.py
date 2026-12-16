@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from typing import Literal
+from urllib.parse import urlsplit
 
 Variant = Literal["gptlive", "gemini"]
 Role = Literal["outbound", "inbound"]
@@ -122,6 +123,19 @@ class Settings:
         return self.variant == "gptlive"
 
 
+def _is_safe_webhook_url(url: str) -> bool:
+    """https mit Host, oder http nur für genau diesen Rechner (lokale Entwicklung).
+    Der Host wird gelesen, nicht der Textanfang: „http://localhost.example.com“ zählt nicht."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError:
+        return False
+    if parts.scheme == "https":
+        return bool(host)
+    return parts.scheme == "http" and host in {"localhost", "127.0.0.1", "::1"}
+
+
 def load_settings() -> Settings:
     variant_raw = (_env("STEPSALES_VARIANT") or "").lower()
     if variant_raw not in AGENT_NAMES:
@@ -178,9 +192,7 @@ def load_settings() -> Settings:
             raise ConfigError("Inbound braucht N8N_INBOUND_WEBHOOK_URL (https)")
     # Im Web-Test wird nie gesendet: die Adresse zählt dort nicht und wird nicht geprüft.
     transcript_url = "" if web_test else _env("N8N_TRANSCRIPT_WEBHOOK_URL") or ""
-    if transcript_url and not (
-        transcript_url.startswith("https://") or transcript_url.startswith("http://localhost")
-    ):
+    if transcript_url and not _is_safe_webhook_url(transcript_url):
         raise ConfigError("N8N_TRANSCRIPT_WEBHOOK_URL muss https verwenden")
     test_numbers = tuple(
         n.strip()

@@ -110,6 +110,23 @@ def transcript_client(settings: Settings, call_id: str) -> InboundClient | None:
     )
 
 
+async def _close_quietly(*clients: Any) -> None:
+    """Schließt Clients am Ende des Jobs. Ein Fehler dabei darf weder das Auflegen noch das
+    Ablegen des Transkripts verhindern (Graphify, PR #485)."""
+    for client in clients:
+        try:
+            await client.aclose()
+        except Exception:  # noqa: BLE001
+            logger.exception("client did not close cleanly")
+
+
+def inbound_is_test(settings: Settings, caller_number: str) -> bool:
+    """#483: Inbound kennt kein Testkennzeichen am Auftrag. Als Testgespräch gilt nur ein Anruf
+    von einer eingetragenen Testnummer; alles andere bleibt beim Agent, solange nur
+    Testgespräche abgelegt werden. Ob abgelegt wird, entscheidet n8n an Anrufe.Testdaten."""
+    return bool(caller_number) and caller_number in settings.inbound_test_numbers
+
+
 async def _store_and_close(
     client: InboundClient | None, recorder: TranscriptRecorder, *, test: bool, test_only: bool
 ) -> None:
@@ -285,7 +302,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
             watchdog.cancel()
         hangup.cancel()
         await _report_technical_outcome(client, state, *fallback_outcome(technical))
-        await client.aclose()
+        await _close_quietly(client)
         if tracer is not None:
             tracer.force_flush()
         # jede Exit-Route legt auf (auch Mailbox/Abbruch)
@@ -484,18 +501,15 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
             watchdog.cancel()
         hangup.cancel()
         await _report_technical_outcome(tools_client, state, *fallback_outcome(technical))
-        await tools_client.aclose()
-        await inbound_client.aclose()
+        await _close_quietly(tools_client, inbound_client)
         try:
             await ctx.delete_room()
         except Exception:  # noqa: BLE001 - Raum kann schon weg sein
             logger.debug("delete_room failed", exc_info=True)
-        # #483: Inbound kennt kein Testkennzeichen am Auftrag. Solange nur Testnummern
-        # durchkommen (inbound_allowed), ist jedes Inbound-Gespräch ein Testgespräch.
         await _store_and_close(
             transcripts,
             recorder,
-            test=settings.test_calls_only,
+            test=inbound_is_test(settings, caller_number),
             test_only=settings.transcript_test_only,
         )
 

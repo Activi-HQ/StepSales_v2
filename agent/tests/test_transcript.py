@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from stepsales_agent.config import ConfigError, load_settings
-from stepsales_agent.main import _store_and_close, transcript_client
+from stepsales_agent.main import (
+    _close_quietly,
+    _store_and_close,
+    inbound_is_test,
+    transcript_client,
+)
 from stepsales_agent.n8n_client import InboundClient, ToolRejected, ToolsUnavailable
 from stepsales_agent.transcript import (
     MAX_ITEMS,
     MAX_TEXT,
     TranscriptRecorder,
+    fit_to_size,
     store_transcript,
     transcript_items,
 )
@@ -178,6 +185,51 @@ async def test_broken_history_counts_as_empty() -> None:
     assert caller.calls == []
 
 
+async def test_oversized_transcript_is_shortened_from_the_front() -> None:
+    """Graphify, PR #485: lieber das Ende ablegen als von n8n too_large bekommen."""
+    items = [{"role": "user", "text": f"{i} " + "ä" * 3990, "at": None} for i in range(200)]
+    kept = fit_to_size(items)
+    assert 0 < len(kept) < len(items)
+    assert kept[-1] is items[-1]
+    assert len(json.dumps(kept, ensure_ascii=False).encode()) <= 900_000
+    small = items[:3]
+    assert fit_to_size(small) is small
+    # ein einzelner Eintrag bleibt immer
+    assert len(fit_to_size(items[:1], limit=10)) == 1
+
+
+async def test_close_quietly_closes_all_even_if_one_fails() -> None:
+    closed: list[str] = []
+
+    class Client:
+        def __init__(self, name: str, fail: bool = False) -> None:
+            self.name, self.fail = name, fail
+
+        async def aclose(self) -> None:
+            if self.fail:
+                raise RuntimeError("TEST schließen scheitert")
+            closed.append(self.name)
+
+    await _close_quietly(Client("a", fail=True), Client("b"))
+    assert closed == ["b"]
+
+
+def test_inbound_is_test_only_for_listed_numbers(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = settings_with(monkeypatch, STEPSALES_INBOUND_TEST_NUMBERS="+4930000001, +4930000002")
+    assert inbound_is_test(settings, "+4930000001") is True
+    assert inbound_is_test(settings, "+4930999999") is False
+    assert inbound_is_test(settings, "") is False
+    # auch mit ausgeschaltetem STEPSALES_TEST_CALLS_ONLY bleibt eine Testnummer ein Testgespräch
+    pilot = settings_with(
+        monkeypatch,
+        STEPSALES_INBOUND_TEST_NUMBERS="+4930000001",
+        STEPSALES_TEST_CALLS_ONLY="false",
+    )
+    assert inbound_is_test(pilot, "+4930000001") is True
+    assert inbound_is_test(pilot, "+4930999999") is False
+    assert inbound_is_test(settings_with(monkeypatch), "+4930000001") is False
+
+
 # ---- Einstellungen ----
 
 BASE_ENV = {
@@ -187,6 +239,8 @@ BASE_ENV = {
     "LIVEKIT_SIP_OUTBOUND_TRUNK_ID": "ST_TEST",
 }
 OPTIONAL = (
+    "STEPSALES_INBOUND_TEST_NUMBERS",
+    "STEPSALES_TEST_CALLS_ONLY",
     "N8N_TRANSCRIPT_WEBHOOK_URL",
     "STEPSALES_TRANSCRIPT_TEST_ONLY",
     "STEPSALES_WEB_TEST",
@@ -222,9 +276,28 @@ def test_url_switches_it_on(monkeypatch: pytest.MonkeyPatch) -> None:
     assert client._url == url and client._retries == 0 and client._agent == settings.label  # noqa: SLF001
 
 
-def test_url_must_be_https(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://n8n.example.com/webhook/x",
+        # Graphify, PR #485: fängt mit „http://localhost“ an, ist aber ein fremder Host
+        "http://localhost.example.com/webhook/x",
+        "http://localhost@example.com/webhook/x",
+        "https:///webhook/x",
+        "ftp://n8n.example.com/x",
+        "kaputt",
+    ],
+)
+def test_url_must_be_https(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
     with pytest.raises(ConfigError, match="N8N_TRANSCRIPT_WEBHOOK_URL"):
-        settings_with(monkeypatch, N8N_TRANSCRIPT_WEBHOOK_URL="http://n8n.example.com/webhook/x")
+        settings_with(monkeypatch, N8N_TRANSCRIPT_WEBHOOK_URL=url)
+
+
+@pytest.mark.parametrize(
+    "url", ["http://localhost:5678/webhook/x", "http://127.0.0.1:5678/webhook/x"]
+)
+def test_local_http_is_allowed_for_development(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
+    assert settings_with(monkeypatch, N8N_TRANSCRIPT_WEBHOOK_URL=url).transcript_webhook_url == url
 
 
 def test_test_only_needs_an_explicit_false(monkeypatch: pytest.MonkeyPatch) -> None:

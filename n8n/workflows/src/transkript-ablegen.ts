@@ -91,8 +91,8 @@ const findCall = node({
     alwaysOutputData: true,
     // Airtable nicht erreichbar: 500, der Agent meldet es im Log; das Anrufergebnis bleibt, wie es ist.
     onError: 'continueErrorOutput',
-    notes: 'Nur Call-ID und Testdaten. Die Call-ID ist oben auf Buchstaben, Ziffern, - und _ geprüft.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: false, limit: 1, filterByFormula: expr("{Call-ID}='{{ $('Validate transcript').first().json.call_id }}'"), options: { fields: ['Call-ID', 'Testdaten'] } },
+    notes: 'Nur Call-ID und Testdaten. Die Call-ID ist oben auf Buchstaben, Ziffern, - und _ geprüft. Bis zu 10 Treffer: Gibt es die Call-ID mehrfach, müssen alle Zeilen Testdaten sein.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: false, limit: 10, filterByFormula: expr("{Call-ID}='{{ $('Validate transcript').first().json.call_id }}'"), options: { fields: ['Call-ID', 'Testdaten'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCALL0000000001', 'Call-ID': 'call-TEST-0001', Testdaten: true } }]
@@ -107,15 +107,17 @@ const buildFile = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const v = $('Validate transcript').first().json;
-const row = $input.first().json || {};
-const f = row.fields && typeof row.fields === 'object' ? { id: row.id, ...row.fields } : row;
+const flat = (row) => (row && row.fields && typeof row.fields === 'object' ? { id: row.id, ...row.fields } : (row || {}));
+// Alle Zeilen mit dieser Call-ID (höchstens 10). Eine Call-ID sollte es einmal geben; gibt es sie
+// mehrfach, entscheidet nicht die zufällig erste Zeile.
+const rows = $input.all().map((i) => flat(i.json)).filter((r) => r.id && r['Call-ID'] === v.call_id);
 const no = (code, message) => [{ json: { store: false, response: { ok: false, error: { code, message } } } }];
 // Der Anruf muss in Airtable stehen: Das Dashboard findet ein Transkript nur über Anrufe.Call-ID.
-if (!f.id || f['Call-ID'] !== v.call_id) return no('call_unknown', 'Zu dieser Call-ID gibt es keinen Anruf');
+if (!rows.length) return no('call_unknown', 'Zu dieser Call-ID gibt es keinen Anruf');
 // Bis Frist, Leserkreis und Hinweis im Gespräch entschieden sind (#4, ADR-0035): nur Testgespräche.
 // Maßgeblich ist Anrufe.Testdaten, nicht die Angabe des Agents.
 const ONLY_TEST = true;
-const test = f['Testdaten'] === true;
+const test = rows.every((r) => r['Testdaten'] === true);
 if (ONLY_TEST && !test) return no('not_test', 'Abgelegt werden nur Testgespräche');
 const file = { version: 1, call_id: v.call_id, agent: v.agent, started_at: v.started_at, ended_at: v.ended_at, test, items: v.items };
 const content = JSON.stringify(file);

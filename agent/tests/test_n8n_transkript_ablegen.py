@@ -49,12 +49,16 @@ def validate(src: str, payload: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def build(src: str, valid: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
+def build(
+    src: str, valid: dict[str, Any], row: dict[str, Any] | list[dict[str, Any]]
+) -> dict[str, Any]:
+    """``row``: was „Find call“ liefert. Eine Zeile, mehrere (gleiche Call-ID) oder ``{}`` (kein
+    Treffer, alwaysOutputData). Der erste Node der Liste ist der Eingang des Code-Nodes."""
+    rows = row if isinstance(row, list) else [row]
     return first_json(
         run_node(
             extract_js(src, "Build file"),
-            nodes={"Validate transcript": [valid]},
-            input_json=row,
+            nodes={"Find call": rows, "Validate transcript": [valid]},
         )
     )
 
@@ -155,6 +159,19 @@ def test_only_test_calls_are_stored_whatever_the_agent_says(src: str) -> None:
         out = build(src, valid, row)
         assert out["store"] is False and out["response"]["error"]["code"] == "not_test", row
         assert "content" not in out and "file_name" not in out
+
+
+def test_duplicate_call_id_needs_every_row_to_be_test(src: str) -> None:
+    """Graphify, PR #485: Bei doppelter Call-ID entscheidet nicht die zufällig erste Zeile."""
+    valid = validate(src, body())
+    test_row = {"id": "recCALL0000000001", "Call-ID": CALL_ID, "Testdaten": True}
+    real_row = {"id": "recCALL0000000002", "Call-ID": CALL_ID}
+    for rows in ([test_row, real_row], [real_row, test_row]):
+        out = build(src, valid, rows)
+        assert out["store"] is False and out["response"]["error"]["code"] == "not_test"
+    both = build(src, valid, [test_row, {**test_row, "id": "recCALL0000000003"}])
+    assert both["store"] is True
+    assert "limit: 10" in src and "limit: 1," not in src.split("name: 'Find call'", 1)[1][:900]
 
 
 def test_unknown_call_is_not_stored(src: str) -> None:
