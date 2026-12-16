@@ -193,7 +193,7 @@ Keine Kampagne hat bisher Leads oder Anrufe. Ob die Zahlen je Kampagne stimmen, 
 
 ### Seite „Gespräche“ und Transkript-Ablage (Issue #483)
 
-**Vor dem nächsten Deploy** muss der Bucket bestehen, sonst bricht `wrangler deploy` ab (`wrangler.jsonc` nennt die Bindung `TRANSCRIPTS`):
+Der Bucket besteht seit 2026-12-16 ([transkripte.md](transkripte.md), Schritt 1). Auf einem anderen Konto muss er **vor dem Deploy** angelegt werden, sonst bricht `wrangler deploy` ab (`wrangler.jsonc` nennt die Bindung `TRANSCRIPTS`):
 
 ```
 npx wrangler r2 bucket create stepsales-transkripte --jurisdiction eu

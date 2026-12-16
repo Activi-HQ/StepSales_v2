@@ -2,7 +2,7 @@
 
 Bezug: #483, [ADR-0035](../adr/0035-transkript-ablage-in-r2.md), [Vertrag](../contracts/transkript-ablage.md).
 
-**Stand 2026-12-16:** Alles steht nur im Repo. Es gibt keinen Bucket, keinen Workflow in n8n, keine gesetzte Adresse am Agent. Es wird nichts abgelegt.
+**Stand 2026-12-16, 13:55 Uhr (Europe/Sarajevo):** Der Bucket besteht (Schritt 1). Sonst steht alles nur im Repo: kein Workflow in n8n, keine Credential, keine gesetzte Adresse am Agent, Dashboard mit dem Reiter „Gespräche“ nicht deployt. Es wird nichts abgelegt.
 
 ## Auslöser
 
@@ -35,6 +35,7 @@ Echte Gespräche werden erst abgelegt, wenn Denis Frist, Leserkreis und den Hinw
 Jeder Schritt braucht die Freigabe nach AGENTS.md §4 (Deploy, Workflow aktivieren). Geheimnisse trägt eine Person ein, nie Claude.
 
 1. **Bucket anlegen** (Cloudflare-Konto des Owners): `npx wrangler r2 bucket create stepsales-transkripte --jurisdiction eu`. Privat lassen: `r2.dev` aus, keine eigene Domain.
+   **Erledigt am 2026-12-16** (Freigabe Adel im Chat; von Claude mit Wrangler angelegt, im selben Konto wie der Worker `stepsales-dashboard`). Danach gelesen: Standort `EEUR`, 0 Objekte, Zugriff über `r2.dev` aus, keine eigene Domain, als Lifecycle nur die Standardregel von Cloudflare (unfertige Multipart-Uploads nach 7 Tagen abbrechen). Wrangler bietet beim Anlegen an, die Bindung in `wrangler.jsonc` einzutragen: ablehnen, sie steht schon dort.
 2. **R2-Token für n8n** (Cloudflare → R2 → API-Tokens): „Object Read & Write“, **nur** auf den Bucket `stepsales-transkripte`. Access Key ID und Secret nur in n8n eintragen.
 3. **Credential in n8n** (Typ „S3“), Name genau `StepSales R2 Transkripte`: Endpoint `https://<Konto-ID>.eu.r2.cloudflarestorage.com`, Region `auto`, „Force Path Style“ an.
 4. **Workflow nach n8n übernehmen** aus `n8n/workflows/src/transkript-ablegen.ts` ([n8n-Abgleich](n8n-abgleich.md)). In den Einstellungen des Workflows: erfolgreiche **und** fehlgeschlagene Ausführungen **nicht speichern**, sonst steht der Wortlaut zusätzlich in n8n. Dann veröffentlichen.
