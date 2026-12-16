@@ -189,6 +189,71 @@ def test_contact_shares_a_word_with_the_company_name() -> None:
     assert contact(text, "Muster Elektrotechnik GmbH") == "Anna Muster"
 
 
+# ---- #480: Inhaber im Firmennamen, Adressblock nach „Bewerbung an:“ (fiktive Daten) ----
+
+OWNER_COMPANY = "KFZ Reparaturen Max Testmann – Meisterbetrieb"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Kontaktperson: Max Testmann\nTelefon: 030 / 0000001",
+        "Ansprechpartner: Max Testmann\nTelefon: 030 / 0000001",
+        "Ihre Kontaktperson\nMax Testmann\nTel. 030 0000001",
+    ],
+)
+def test_owner_named_in_company_is_a_person(text: str) -> None:
+    # Der Inhaber steht auch im Firmennamen; die Zeile ist trotzdem keine Firmenzeile.
+    assert contact(text, OWNER_COMPANY) == "Max Testmann"
+
+
+def test_full_company_line_stays_out() -> None:
+    assert contact("Kontakt\nTestbau Muster\n030 0000001", "Testbau Muster GmbH & Co. KG") == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "company", "expected"),
+    [
+        # Fall aus #480: Name ohne Anrede, darunter Anschrift und Nummer
+        (
+            "**Interesse?**\n\nDann senden Sie Ihre Bewerbung bitte an:\n\nMax Testmann\n\n"
+            "Teststraße 19\n  \n10115 Berlin\n\nTelefon: 030 / 0000001",
+            OWNER_COMPANY,
+            "Max Testmann",
+        ),
+        # Firmenzeile vor dem Namen wird übersprungen
+        (
+            "Bewerbungen bitte an:\nTEST Bau GmbH\nHerr Max Test\nTeststraße 1\n10115 Berlin\n"
+            "Tel. 030 0000001",
+            "TEST Bau GmbH",
+            "Herr Max Test",
+        ),
+        (
+            "Ihre Unterlagen richten Sie an:\nAnna Test\nanna@example.test",
+            "TEST Bau GmbH",
+            "Anna Test",
+        ),
+    ],
+)
+def test_contact_in_application_address_block(text: str, company: str, expected: str) -> None:
+    assert contact(text, company) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # kein Name nach „Bewerbung an“, nur Firma, Adresse oder E-Mail
+        "Senden Sie Ihre Bewerbung an:\nTEST Bau GmbH\nTeststraße 1\n030 0000001",
+        "Bewerbung bitte an:\ninfo@example.test\nTel. 030 0000001",
+        "Bitte senden Sie Ihre Bewerbung an info@example.test oder rufen Sie an: 030 0000001",
+        # Name, aber keine Nummer oder E-Mail in der Nähe
+        "Bewerbung bitte an:\nAnna Test\nTeststraße 1\n10115 Berlin",
+    ],
+)
+def test_application_line_without_name_or_contact_data(text: str) -> None:
+    assert contact(text, "TEST Bau GmbH") == ""
+
+
 def test_adapters_use_the_new_recognition() -> None:
     text = "Wir suchen Verstärkung.\n\n**Kontakt**\nAnna Test\n\n+49 30 0000001"
     ts = {

@@ -1644,6 +1644,19 @@ Entscheidungen von Denis im Chat, 2026-12-10, 21:47 Uhr (#306, Punkte 1 und 2). 
 - Für die 260 schon gespeicherten Anzeigen und die 117 Leads daraus wird nichts nachgetragen: Der Import überspringt gelesene Anzeigen, und „Leads aus Firmen“ ändert an bestehenden Leads nur die Felder der Bewertung. Ein Nachtrag wäre aus dem gespeicherten Anzeigentext möglich, ohne Credits, und braucht einen eigenen Auftrag.
 - Nicht entschieden und nicht gebaut: Original-Adresse der Anzeige als Feld, Beschäftigungsart (#306, Punkte 3 und 4).
 
+## Quelltext weiter als n8n: Ansprechpartner im Bewerbungs-Adressblock und Inhaber im Firmennamen (2026-12-16, #480)
+
+**Nur Quelltext. In n8n und Airtable ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-16.1`. Betroffen sind alle Workflows, die `lead-core` einbetten (Lead-Quellen, TheirStack-Import, Lead-Quellen TheirStack, Leads aus Firmen, Anzeigentext nachtragen). Die Übernahme nach n8n braucht ein eigenes „bestätige“.
+
+Anlass: Lead von Denis am 2026-12-16 (Stellenanzeige `reckivy8VLGCZbUJ3`, TheirStack, Fundort Indeed). Der Anzeigentext nennt den Inhaber nach „Dann senden Sie Ihre Bewerbung bitte an:“, ohne Anrede, mit Anschrift und Telefon. `contactInText` fand nichts.
+
+- **Neues Muster 5:** Eine Zeile endet auf „an:“ (oder „an“, „z. Hd.“) und fordert zur Bewerbung auf („Bewerbung“, „Unterlagen“, „Lebenslauf“, „senden“, „schicken“, „richten“). In den nächsten zwei Zeilen steht ein Name, mit Anrede oder als Vor- und Nachname. Gilt nur mit Telefonnummer oder E-Mail-Adresse in den folgenden Zeilen. Eine Firmenzeile vor dem Name wird übersprungen. Steht nach „an:“ kein Name, sondern nur Firma, Anschrift oder `info@…`, gibt es keinen Ansprechpartner (Vorgabe Denis, 2026-12-16).
+- **Firmenzeile enger:** Bisher galt jeder Name als Firmenzeile, dessen Wörter alle im Firmennamen stehen. Dadurch fiel der Inhaber weg, auch nach „Kontaktperson:“ oder „Ansprechpartner:“. Jetzt ist es nur dann die Firmenzeile, wenn der Name auch alle Wörter des Firmennamens außer der Rechtsform enthält („Testbau Muster“ bei „Testbau Muster GmbH & Co. KG“ bleibt Firmenzeile; „Max Testmann“ bei „KFZ Reparaturen Max Testmann – Meisterbetrieb“ ist eine Person).
+
+Tests: `agent/tests/test_lead_text_hints.py` (fiktive Daten, auch Gegenfälle ohne Name). Geprüft am gespeicherten TheirStack-Datensatz der Beispielanzeige: vorher kein Name, jetzt der Inhaber.
+
+Folgen nach der Übernahme: Neue Anzeigen aus allen Quellen bekommen in diesen Fällen einen Ansprechpartner. Für Anzeigen, die schon in Airtable stehen, wird nichts nachgetragen; das wäre ein eigener Lauf mit Freigabe. Bekannte Grenze: Steht ein Name an Stelle des Inhabers, der genau dem ganzen Firmennamen ohne Rechtsform entspricht („Hans Meier“ bei „Hans Meier GmbH“), bleibt er als Firmenzeile außen vor.
+
 ## Quelltext weiter als n8n: Ansprechpartner und Mitarbeiterzahl aus dem Anzeigentext (2026-12-10, #279)
 
 **Nur Quelltext. In n8n, Airtable und TheirStack ist nichts geändert.** `lead-core` steht im Repo auf `2026-12-10.6`, die Eligibility-Regeln auf `2026-12-10.2`. Die Übernahme braucht ein eigenes „bestätige“.

@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-15.1';
+const LEAD_CORE_VERSION = '2026-12-16.1';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -746,6 +746,12 @@ const CONTACT_LABEL_LINE = new RegExp('^(?:(?:Ihre?|Deine?|Unsere?)\\s+)?' + CON
 const NAME_LINE_END = '\\s*(?:$|[,|(\\/–-]|\\s(?:Tel\\b|Telefon|Fon\\b|Mobil|E-Mail|Mail\\b|\\+|\\(?0\\d))';
 const BARE_NAME_LINE = new RegExp('^(' + BARE_NAME + ')' + NAME_LINE_END);
 const CONTACT_INLINE_BARE = new RegExp('^(?:(?:Ihre?|Deine?|Unsere?)\\s+)?' + CONTACT_LABEL + '\\s*:\\s*(' + BARE_NAME + ')' + NAME_LINE_END);
+// 5) address block for the application, #480: a line ending in "an:" that asks to send the
+//    application ("Dann senden Sie Ihre Bewerbung bitte an:", "Bewerbungen bitte an", "Ihre
+//    Unterlagen richten Sie an:"), within the next two lines a name. Counts only with a phone number
+//    or e-mail address within the following lines; a company line before the name is skipped.
+const APPLY_TO_LINE = /(?:Bewerbung|Unterlagen|Lebenslauf|senden|schicken|richten)[^\n]{0,80}\s(?:an|z\.\s?Hd\.?)\s*:?$/i;
+const SALUTED_NAME_LINE = new RegExp('^(' + SALUTED_NAME + ')' + NAME_LINE_END);
 const PHONE_OR_MAIL = new RegExp(PHONE_ONE + '|[\\w.+-]+@[\\w-]+\\.[\\w.-]+');
 const CONTACT_LOOKAHEAD_LINES = 7;
 // Capitalised words that follow or replace a name in ads but are not part of one.
@@ -882,11 +888,17 @@ function trimContactName(raw, needTwo) {
   return cleanContactName(lead.concat(tokens).join(' '));
 }
 
-// A "name" made only of words from the company name is the company line, not a person.
+// A "name" made only of words from the company name is the company line, not a person. Since #480
+// it must also hold every word of the company name except the legal form: in "KFZ Reparaturen
+// Michael Krüschet" the owner "Michael Krüschet" is a person, "Testbau Muster" in
+// "Testbau Muster GmbH & Co. KG" is the company line.
 function isCompanyLine(name, company) {
-  const comp = cleanText(company).toLowerCase();
-  const tokens = cleanText(name).toLowerCase().split(' ').filter((t) => t.length > 2);
-  return !!comp && tokens.length > 0 && tokens.every((t) => comp.includes(t));
+  const words = (s) => cleanText(s).toLowerCase().split(/[^a-zäöüß0-9]+/).filter((t) => t.length > 2);
+  const comp = words(company);
+  const tokens = words(name);
+  if (!comp.length || !tokens.length || !tokens.every((t) => comp.includes(t))) return false;
+  const LEGAL = new RegExp(LEGAL_WORDS.source);
+  return comp.filter((t) => !LEGAL.test(t)).every((t) => tokens.includes(t));
 }
 
 // True when a phone number or e-mail address stands in the line at index at or in the lines after it.
@@ -926,6 +938,16 @@ function contactInText(text, company) {
     const name = hit ? trimContactName(hit[1], true) : '';
     if (!name || isCompanyLine(name, company)) continue;
     if (PHONE_OR_MAIL.test(lines.slice(i, i + CONTACT_LOOKAHEAD_LINES).join('\n'))) return name;
+  }
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!APPLY_TO_LINE.test(lines[i])) continue;
+    if (!PHONE_OR_MAIL.test(lines.slice(i + 1, i + 1 + CONTACT_LOOKAHEAD_LINES).join('\n'))) continue;
+    for (const line of lines.slice(i + 1, i + 3)) {
+      const saluted = line.match(SALUTED_NAME_LINE);
+      const bare = saluted ? null : line.match(BARE_NAME_LINE);
+      const name = saluted ? trimContactName(saluted[1], false) : bare ? trimContactName(bare[1], true) : '';
+      if (name && !isCompanyLine(name, company)) return name;
+    }
   }
   return '';
 }
