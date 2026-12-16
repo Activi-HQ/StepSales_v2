@@ -8,7 +8,7 @@ import { handle, resetStateForTests } from '../src/index.ts';
 import { CONTENT_MARKERS, makeEnv, makeKeys, mockAirtable, SECRET_MARKERS, type Keys } from './helpers.ts';
 
 const START = new Date('2026-12-01T09:00:00.000Z');
-const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts', '/api/jobgroups'];
+const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts', '/api/jobgroups', '/api/calls'];
 const LEAD_PATH = '/api/lead?id=recTESTLEAD000001';
 // Config, Kanäle, Leads (2 Seiten), Anrufe, Angebote, Zahlungen, Fehler-Log, Kampagnen: der Grundstand der Übersicht.
 const BASE = [TABLES.config, TABLES.channels, TABLES.leads, TABLES.leads, TABLES.calls, TABLES.offers, TABLES.payments, TABLES.errors, TABLES.campaigns];

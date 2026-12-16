@@ -30,6 +30,9 @@
     // Bleibt hier immer "false". Nur .dev.vars darf es lokal auf "true" setzen.
     "DEV_NO_AUTH": "false"
   },
+  // Transkript-Ablage (#483): privater Bucket in der EU-Jurisdiktion, nur lesend benutzt. Der Bucket muss vor dem
+  // Deploy bestehen (docs/runbooks/dashboard.md). Geschrieben wird von n8n, nicht von diesem Worker.
+  "r2_buckets": [{ "binding": "TRANSCRIPTS", "bucket_name": "stepsales-transkripte", "jurisdiction": "eu" }],
   // Werte setzt der Owner beim Deploy mit `wrangler secret put` (docs/runbooks/dashboard.md).
   "secrets": {
     "required": ["AIRTABLE_TOKEN", "TEAM_DOMAIN", "POLICY_AUD", "ALLOWED_EMAILS"]

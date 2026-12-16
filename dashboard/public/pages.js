@@ -1,9 +1,9 @@
-// Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) und Berufsgruppen (#284). Wird vor app.js geladen und benutzt
+// Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222), Berufsgruppen (#284) und Gespräche (#483). Wird vor app.js geladen und benutzt
 // dessen Helfer (t, el, fill, badge, int …) erst beim Aufruf. Liest /api/campaigns, /api/leads, /api/lead,
-// /api/scraping, /api/alerts und /api/jobgroups. Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
+// /api/scraping, /api/alerts, /api/jobgroups, /api/calls und /api/transcript. Alle Werte aus den Antworten gehen über textContent in die Seite, nie als HTML.
 'use strict';
 
-const PAGES = ['overview', 'campaigns', 'leads', 'scraping', 'alerts', 'jobgroups'];
+const PAGES = ['overview', 'campaigns', 'leads', 'calls', 'scraping', 'alerts', 'jobgroups'];
 const PHASE_BADGE = {
   running: ['good', '✓'], test_running: ['warning', '!'], draft: ['neutral', '○'], paused: ['neutral', '⏸'], finished: ['neutral', '■'],
   no_legal_basis: ['critical', '✕'], no_start: ['serious', '?'], not_started: ['neutral', '…'], ended: ['neutral', '■'], unknown: ['serious', '?'],
@@ -13,7 +13,11 @@ const PROPOSAL_BADGE = { vorgeschlagen: ['warning', '!'], angenommen: ['good', '
 const SEARCH_DELAY_MS = 350;
 
 // Zustand der Seiten: Antworten je Seite, Suche der Seite „Leads“, geöffnete Historie.
-const view = { page: 'overview', data: {}, query: { q: '', status: '', campaign: '' }, detailId: '', detail: null, detailError: '', detailScope: '', searchTimer: null, pending: null, problem: null };
+const view = {
+  page: 'overview', data: {}, query: { q: '', status: '', campaign: '' }, detailId: '', detail: null, detailError: '', detailScope: '', searchTimer: null, pending: null, problem: null,
+  // Seite „Gespräche“: geöffnetes Transkript (Record-ID des Anrufs), seine Antwort, Fehlertext, Filter beim Öffnen.
+  transcriptId: '', transcript: null, transcriptError: '', transcriptScope: '',
+};
 /** Kennzeichen, mit dem die Warteschlange load() in app.js wirklich laufen lässt. */
 const LOAD_NOW = Symbol('load-now');
 
@@ -440,6 +444,113 @@ function searchLeads(immediately) {
   view.searchTimer = setTimeout(load, immediately ? 0 : SEARCH_DELAY_MS);
 }
 
+// --- Gespräche (#483) ------------------------------------------------------
+
+/** Wer spricht; unbekannte Rollen kommen nicht vom Worker, würden aber als Werkzeug gezeigt. */
+function roleText(role) {
+  if (role === 'agent') return t('transcript.role.agent');
+  if (role === 'user') return t('transcript.role.user');
+  return t('transcript.role.tool');
+}
+
+/** Warum kein Transkript zu sehen ist. */
+function transcriptStateText(code) {
+  if (code === 'missing') return t('transcript.state.missing');
+  if (code === 'invalid') return t('transcript.state.invalid');
+  if (code === 'not_configured') return t('transcript.state.not_configured');
+  if (code === 'no_call_id') return t('transcript.state.no_call_id');
+  return t('transcript.state.error');
+}
+
+const callTitle = (c) => [c.firma, dateTime(c.start)].filter(Boolean).join(' · ');
+
+function renderCalls(d) {
+  setText('calls-count', inBrackets(d.total));
+  const sub = [d.total > d.calls.length ? t('calls.subLimited', { shown: int.format(d.calls.length), n: int.format(d.total) }) : t('calls.sub')];
+  if (d.callsTruncated) sub.push(t('history.truncated'));
+  if (!d.storeConfigured) sub.push(t('calls.noStore'));
+  setText('calls-sub', sub.join(' · '));
+  fill('calls-rows', d.calls.length
+    ? d.calls.map((c) => {
+      let cell = el('span', { class: 'muted', text: '–', title: t('calls.noCallId') });
+      if (c.hasCallId && d.storeConfigured) {
+        cell = el('button', { type: 'button', class: 'linklike', text: t('calls.open'), 'aria-expanded': String(c.id === view.transcriptId) });
+        cell.addEventListener('click', () => openTranscript(c.id));
+      }
+      return el('tr', { class: c.id === view.transcriptId ? 'selected' : '' }, [
+        el('td', { class: 'nowrap' }, [document.createTextNode(dateTime(c.start)), testTag(c.test)]),
+        el('td', { text: c.firma || '–' }),
+        el('td', { text: c.type ? label('ctype', c.type) : '–' }),
+        el('td', { text: c.outcome ? label('outcome', c.outcome) : t('history.noOutcome') }),
+        el('td', { class: 'num', text: duration(c.durationSec) }),
+        el('td', { text: c.agent || '–' }),
+        el('td', { text: c.campaignName || '–' }),
+        el('td', {}, cell),
+      ]);
+    })
+    : [emptyRow(8, t('calls.empty'))]);
+}
+
+function renderTranscript() {
+  const box = $('call-transcript');
+  box.hidden = !view.transcriptId;
+  if (!view.transcriptId) return;
+  const d = view.transcript;
+  setText('transcript-name', d ? callTitle(d.call) : '');
+  if (!d) {
+    setText('transcript-sub', t(view.transcriptError || 'app.loading'));
+    fill('transcript-items', []);
+    return;
+  }
+  if (d.state !== 'ok') {
+    setText('transcript-sub', transcriptStateText(d.state));
+    fill('transcript-items', []);
+    return;
+  }
+  setText('transcript-sub', d.itemCount > d.items.length
+    ? t('transcript.itemsLimited', { shown: int.format(d.items.length), n: int.format(d.itemCount) })
+    : t('transcript.items', { n: int.format(d.items.length) }));
+  // Der Text eines Gesprächs geht wie alles andere über textContent in die Seite, nie als HTML.
+  fill('transcript-items', d.items.map((item) => el('li', { class: `turn turn-${item.role === 'agent' || item.role === 'user' ? item.role : 'tool'}` }, [
+    el('div', { class: 'turn-head' }, [el('span', { class: 'turn-who', text: roleText(item.role) }), item.at ? el('span', { text: clock(item.at) }) : null]),
+    el('p', { class: 'turn-text', text: item.text }),
+  ])));
+}
+
+function openTranscript(id) {
+  // Wie die Historie eines Leads: folgt dem Filter Alle, Echtdaten, Testdaten und lädt nach einem Wechsel neu.
+  const scope = state.scope;
+  view.transcriptId = id;
+  view.transcriptScope = scope;
+  view.transcript = null;
+  view.transcriptError = '';
+  if (view.data.calls) renderCalls(view.data.calls);
+  renderTranscript();
+  return queued(async () => {
+    let transcript = null;
+    let error = 'transcript.error';
+    try {
+      const response = await fetch(`/api/transcript?id=${encodeURIComponent(id)}&scope=${encodeURIComponent(scope)}`, { redirect: 'manual', cache: 'no-store' });
+      if (response.status === 404) error = 'transcript.gone';
+      else if (response.ok) transcript = await response.json();
+    } catch { /* bleibt bei transcript.error */ }
+    if (view.transcriptId !== id || view.transcriptScope !== scope) return; // inzwischen anderes Gespräch oder anderer Filter
+    view.transcript = transcript && transcript.page === 'transcript' ? transcript : null;
+    view.transcriptError = view.transcript ? '' : error;
+    if (view.transcript) state.timezone = view.transcript.timezone;
+    renderTranscript();
+    if (view.transcript) $('call-transcript').scrollIntoView({ block: 'nearest' });
+  });
+}
+
+function closeTranscript() {
+  view.transcriptId = '';
+  view.transcript = null;
+  view.transcriptError = '';
+  renderTranscript();
+  if (view.data.calls) renderCalls(view.data.calls);
+}
+
 // --- Scraping --------------------------------------------------------------
 
 function renderScraping(d) {
@@ -634,7 +745,7 @@ function renderJobGroups(d) {
 
 // --- Seitenwechsel ---------------------------------------------------------
 
-const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
+const PAGE_RENDER = { campaigns: renderCampaigns, leads: renderLeads, calls: renderCalls, scraping: renderScraping, alerts: renderAlerts, jobgroups: renderJobGroups };
 
 /** Zeichnet eine Seite aus ihrer Antwort; die Übersicht zeichnet app.js selbst. */
 function renderPage(page, d) {
@@ -643,6 +754,10 @@ function renderPage(page, d) {
   if (page === 'leads') {
     if (view.detailId && view.detailScope !== state.scope) openLead(view.detailId);
     else renderLeadDetail();
+  }
+  if (page === 'calls') {
+    if (view.transcriptId && view.transcriptScope !== state.scope) openTranscript(view.transcriptId);
+    else renderTranscript();
   }
   pageView(page).hidden = false;
 }
@@ -690,6 +805,7 @@ function initPages() {
   $('leads-status').addEventListener('change', () => searchLeads(true));
   $('leads-campaign').addEventListener('change', () => searchLeads(true));
   $('history-close').addEventListener('click', closeLead);
+  $('transcript-close').addEventListener('click', closeTranscript);
   for (const name of PAGES) if (!pageView(name)) throw new Error(`Bereich der Seite „${name}“ fehlt in index.html`);
   window.addEventListener('hashchange', showPage);
   view.page = pageFromHash();

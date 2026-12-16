@@ -351,7 +351,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
 
 export const toCampaignCall = ({ id, fields: f }: AirtableRecord): CampaignCall => ({
   id, start: date(f, 'Start'), outcome: text(f, 'Ergebnis'), test: flag(f, 'Testdaten'), campaign: link(f, 'Kampagne'),
-  lead: link(f, 'Lead'), durationSec: numOrNull(f, 'Dauer Sek'), type: text(f, 'Typ'), agent: text(f, 'Agent'),
+  lead: link(f, 'Lead'), durationSec: numOrNull(f, 'Dauer Sek'), type: text(f, 'Typ'), agent: text(f, 'Agent'), callId: text(f, 'Call-ID'),
 });
 
 export const toAction = ({ id, fields: f }: AirtableRecord): Action => ({
@@ -408,7 +408,7 @@ export const toRule = ({ id, fields: f }: AirtableRecord): LeadRule => ({
 export async function loadCampaignExtra(client: Client, now: Date): Promise<CampaignExtra> {
   const truncated: string[] = [];
   const calls = await client.list(TABLES.calls, 'Anrufe (Kampagnen)', {
-    fields: ['Start', 'Ergebnis', 'Testdaten', 'Kampagne', 'Lead', 'Dauer Sek', 'Typ', 'Agent'],
+    fields: ['Start', 'Ergebnis', 'Testdaten', 'Kampagne', 'Lead', 'Dauer Sek', 'Typ', 'Agent', 'Call-ID'],
     sort: [{ field: 'Start', direction: 'desc' }],
     maxPages: MAX_PAGES.campaignCalls,
   });

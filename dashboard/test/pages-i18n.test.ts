@@ -60,11 +60,11 @@ test('der Zustand einer Kampagne in types.ts und in pages.js nennt dieselben Wer
 test('jede Seite hat einen Eintrag in der Navigation und einen eigenen Bereich', () => {
   const html = read('index.html');
   const links = [...html.matchAll(/<a href="#([a-z]+)" data-page="([a-z]+)"/g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(links.map(([hash]) => hash), ['overview', 'campaigns', 'leads', 'scraping', 'alerts', 'jobgroups']);
+  assert.deepEqual(links.map(([hash]) => hash), ['overview', 'campaigns', 'leads', 'calls', 'scraping', 'alerts', 'jobgroups']);
   for (const [hash, page] of links) assert.equal(hash, page);
-  assert.match(read('pages.js'), /const PAGES = \['overview', 'campaigns', 'leads', 'scraping', 'alerts', 'jobgroups'\];/);
+  assert.match(read('pages.js'), /const PAGES = \['overview', 'campaigns', 'leads', 'calls', 'scraping', 'alerts', 'jobgroups'\];/);
   assert.ok(html.includes('<main id="content" hidden>'));
-  for (const page of ['campaigns', 'leads', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`<main id="page-${page}" hidden>`), page);
+  for (const page of ['campaigns', 'leads', 'calls', 'scraping', 'alerts', 'jobgroups']) assert.ok(html.includes(`<main id="page-${page}" hidden>`), page);
 });
 
 test('pages.js wird vor app.js geladen und app.js ruft seine Anschlussstellen auf', () => {
@@ -85,8 +85,11 @@ test('pages.js schreibt nichts als HTML in die Seite und liest nur die eigenen A
   const pages = read('pages.js');
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(pages));
   const fetched = [...pages.matchAll(/\bfetch\((.+?), \{ redirect: 'manual', cache: 'no-store' \}\)/g)].map((m) => m[1]);
-  assert.deepEqual(fetched, ['pageUrl(page)', '`/api/lead?id=${encodeURIComponent(id)}&scope=${encodeURIComponent(scope)}`']);
-  assert.equal(pages.match(/\bfetch\(/g)?.length, 2);
+  assert.deepEqual(fetched, [
+    'pageUrl(page)', '`/api/lead?id=${encodeURIComponent(id)}&scope=${encodeURIComponent(scope)}`',
+    '`/api/transcript?id=${encodeURIComponent(id)}&scope=${encodeURIComponent(scope)}`',
+  ]);
+  assert.equal(pages.match(/\bfetch\(/g)?.length, 3);
   assert.ok(!/method:\s*'(POST|PUT|PATCH|DELETE)'/.test(pages), 'nur lesend');
 });
 
@@ -125,13 +128,15 @@ test('die Historie schickt den Filter mit und lädt nach einem Filterwechsel neu
   const pages = read('pages.js');
   assert.ok(pages.includes('&scope=${encodeURIComponent(scope)}'));
   assert.ok(pages.includes('if (view.detailId && view.detailScope !== state.scope) openLead(view.detailId);'));
+  // Dasselbe für ein geöffnetes Transkript (#483).
+  assert.ok(pages.includes('if (view.transcriptId && view.transcriptScope !== state.scope) openTranscript(view.transcriptId);'));
 });
 
 // ---- Absicherung des Starts (Nachbesserung nach Graphify Runde 3) ----
 
 /** Lädt pages.js mit einem Ersatz für die wenigen Dinge, die initPages() vom Browser und von app.js braucht. */
 function pagesWith(hash: string, missing: string[] = []) {
-  const ids = ['content', 'page-campaigns', 'page-leads', 'page-scraping', 'page-alerts', 'page-jobgroups', 'leads-q', 'leads-status', 'leads-campaign', 'history-close'];
+  const ids = ['content', 'page-campaigns', 'page-leads', 'page-calls', 'page-scraping', 'page-alerts', 'page-jobgroups', 'leads-q', 'leads-status', 'leads-campaign', 'history-close', 'transcript-close'];
   const elements = new Map(ids.filter((id) => !missing.includes(id)).map((id) => [id, { hidden: true, listeners: [] as string[], addEventListener(type: string) { this.listeners.push(type); } }]));
   const windowEvents: string[] = [];
   const context = vm.createContext({
@@ -155,7 +160,7 @@ test('initPages: mit vollständiger Seite gilt die Adresse, und der Seitenwechse
 });
 
 test('initPages: fehlt ein Element, bleibt es bei der Übersicht, auch wenn die Adresse auf eine andere Seite zeigt', () => {
-  for (const missing of ['leads-q', 'history-close', 'page-alerts', 'page-jobgroups']) {
+  for (const missing of ['leads-q', 'history-close', 'transcript-close', 'page-alerts', 'page-jobgroups', 'page-calls']) {
     const p = pagesWith('#leads', [missing]);
     assert.throws(() => p.init(), undefined, missing);
     // load() in app.js lädt danach die Seite aus view.page: das muss die Übersicht sein, nicht die halb angeschlossene Seite.

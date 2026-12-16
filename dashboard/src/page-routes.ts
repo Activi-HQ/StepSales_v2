@@ -8,7 +8,8 @@ import {
   type Client,
 } from './airtable.ts';
 import { INFLIGHT_WAIT_MS, resetInflightForTests, shareInflight } from './inflight.ts';
-import { buildAlerts, buildCampaigns, buildJobGroups, buildLeadDetail, buildLeads, buildScraping, parseLeadsQuery } from './pages.ts';
+import { buildAlerts, buildCalls, buildCampaigns, buildJobGroups, buildLeadDetail, buildLeads, buildScraping, findCall, parseLeadsQuery, transcriptBase } from './pages.ts';
+import { readTranscript, type TranscriptStore } from './transcripts.ts';
 import type { AlertsExtra, CampaignExtra, JobGroupsExtra, PageName, Raw, Scope, ScrapingExtra } from './types.ts';
 
 /** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
@@ -24,6 +25,8 @@ export interface PageEnv {
   AIRTABLE_BASE_ID: string;
   AIRTABLE_API_URL: string;
   CACHE_TTL_SECONDS: string;
+  /** Transkript-Ablage (R2, #483). Fehlt die Bindung, zeigt die Seite „Gespräche“ das an; die Liste der Anrufe bleibt. */
+  TRANSCRIPTS?: TranscriptStore;
 }
 export interface PageDeps {
   now?: () => Date;
@@ -43,7 +46,7 @@ export interface PageSource {
 
 const PAGES = new Map<string, PageName>([
   ['/api/campaigns', 'campaigns'], ['/api/leads', 'leads'], ['/api/lead', 'lead'], ['/api/scraping', 'scraping'], ['/api/alerts', 'alerts'],
-  ['/api/jobgroups', 'jobgroups'],
+  ['/api/jobgroups', 'jobgroups'], ['/api/calls', 'calls'], ['/api/transcript', 'transcript'],
 ]);
 
 /** Wie in index.ts: höchstens 3 Anfragen pro Sekunde (der Takt selbst gilt für alle Clients, airtable.ts); nach einem 429 sperrt Airtable die Base 30 Sekunden. */
@@ -191,7 +194,8 @@ export interface PageResult {
 }
 
 /**
- * Beantwortet /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts und /api/jobgroups; null bei jedem anderen Pfad.
+ * Beantwortet /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts, /api/jobgroups, /api/calls und /api/transcript;
+ * null bei jedem anderen Pfad.
  * Anmeldung und Methode (nur GET, HEAD) hat index.ts davor geprüft.
  */
 export async function handlePage(pathname: string, request: Request, env: PageEnv, deps: PageDeps, viewer: string, source: PageSource): Promise<PageResult | null> {
@@ -202,7 +206,7 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
   }
   const url = new URL(request.url);
   const leadId = url.searchParams.get('id');
-  if (name === 'lead' && !isRecordId(leadId)) return { status: 400, body: { error: 'bad_request' } };
+  if ((name === 'lead' || name === 'transcript') && !isRecordId(leadId)) return { status: 400, body: { error: 'bad_request' } };
 
   const now = (deps.now ?? (() => new Date()))();
   const base = await source.raw(now);
@@ -262,10 +266,20 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
     }, () => loadJobGroupsExtra(client, now));
     return extra.data ? done(buildJobGroups(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }
-  // Seite „Kampagnen“ und Historie eines Leads teilen sich die Anrufe.
+  // Seite „Kampagnen“, Seite „Gespräche“, Historie eines Leads und ein Transkript teilen sich die Anrufe.
   const extra = await extraOf('campaigns', { get: () => held.campaigns, set: (next) => { held.campaigns = next; } }, () => loadCampaignExtra(client, now));
   if (!extra.data) return failed(extra.error);
   if (name === 'campaigns') return done(buildCampaigns(raw, extra.data, now, scope), extra.error);
+  if (name === 'calls') return done(buildCalls(raw, extra.data, now, scope, !!env.TRANSCRIPTS), extra.error);
+  if (name === 'transcript') {
+    // Erst der Anruf aus dem eigenen Stand, dann die Ablage: Der Schlüssel entsteht aus Anrufe.Call-ID, nie aus der Anfrage.
+    const found = findCall(raw, extra.data, leadId as string, scope);
+    if (!found) return { status: 404, body: { error: 'not_found' } };
+    const read = await readTranscript(env.TRANSCRIPTS, found.call.callId);
+    // Wer welches Gespräch geöffnet hat, steht im Log des Workers; der Inhalt nie.
+    log('log', { message: 'transcript_read', viewer, call: found.call.id, state: read.state, items: read.items.length });
+    return done({ ...transcriptBase(raw, extra.data, now, scope), page: 'transcript', call: found.row, ...read }, extra.error);
+  }
   const detail = buildLeadDetail(raw, extra.data, leadId as string, now, scope);
   return detail ? done(detail, extra.error) : { status: 404, body: { error: 'not_found' } };
 }

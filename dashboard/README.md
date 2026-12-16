@@ -73,6 +73,19 @@ Annahmen von Claude zu den Seiten, nicht vom Owner entschieden:
 | Die Historie folgt dem Filter: Gehört der Lead nicht zum gewählten Filter, gibt es keine Historie (der Worker antwortet 404, die Seite sagt es); Anrufe, Angebote und Zahlungen folgen ihrem eigenen Kennzeichen `Testdaten` | `src/pages.ts`, `buildLeadDetail` |
 | Die Historie zeigt nur Eckdaten der Anrufe. `Leads.Anrufhistorie` wird nicht benutzt, weil der Inhalt der Formel `Anrufe.Log-Zeile` nicht in `schema.json` steht | `src/pages.ts`, `buildLeadDetail` |
 
+### Seite „Gespräche“ (Issue #483, ADR-0035)
+
+Reiter mit den neuesten Anrufen (höchstens 200, neueste zuerst): Zeit, Firma, Art, Ergebnis, Dauer, Agent, Kampagne. Die Anrufe kommen aus demselben Abruf wie für die Seite „Kampagnen“ (`/api/calls`, keine zusätzliche Airtable-Anfrage); neu gelesen wird nur das Feld `Call-ID`.
+
+Je Anruf mit Call-ID gibt es „Lesen“: `/api/transcript?id=<Record-ID des Anrufs>` holt die Datei `transkripte/v1/<Call-ID>.json` aus dem R2-Bucket `stepsales-transkripte` (Bindung `TRANSCRIPTS`, EU). Format: [`docs/contracts/transkript-ablage.md`](../docs/contracts/transkript-ablage.md).
+
+- **Stand 2026-12-16:** nur die Leseseite ist gebaut und **nicht deployt**. Es legt noch niemand Transkripte ab (Agent und n8n folgen, #483); bis dahin heißt es bei jedem Anruf „kein Transkript in der Ablage“.
+- Der Worker schreibt nie in den Bucket. Der Schlüssel entsteht aus `Anrufe.Call-ID`, nie aus der Anfrage; die Call-ID selbst geht nicht an die Oberfläche.
+- Der Filter Alle, Echtdaten, Testdaten gilt auch hier: Ein Testgespräch ist unter „Echtdaten“ nicht lesbar.
+- Jedes Öffnen steht im Log des Workers (`transcript_read`: E-Mail der Person, Record-ID des Anrufs, Zustand, Zahl der Einträge), ohne Inhalt.
+- Fehlt die Bindung, bleibt die Liste und sagt „Transkript-Ablage ist nicht angeschlossen“.
+- Offen (Denis, #4): Frist, wer lesen darf, Hinweis im Gespräch. Heute liest jede Person aus `ALLOWED_EMAILS`.
+
 ## Design und Sprache (Issue #86)
 
 - **Hell/Dunkel:** Knopf oben rechts. Ohne eigene Wahl gilt die Einstellung des Geräts.
