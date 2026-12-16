@@ -257,6 +257,20 @@ Nicht geprüft: `validate_workflow` in n8n; echte Antworten von Airtable. Annahm
 
 Geprüft: `agent/tests/test_n8n_tagesbericht.py`, `agent/tests/test_n8n_alert.py`, `agent/tests/test_airtable_calls.py`, `agent/tests/test_config_keys.py`.
 
+## Stand in n8n: Übernahme #460 (2026-12-16)
+
+Freigabe: „bestätige“ von Denis am 2026-12-16, 05:05 Uhr (Europe/Sarajevo), für die Übernahme von „Agent-Tools“, „Dispatcher“ und „Tagesbericht“ nach n8n. Stand von `main`: `99aaa3c` (PR #477). Übernommen per `update_workflow` (n8n-MCP), Claude, 05:09–05:19 Uhr. Kein Lauf ausgeführt, in Airtable nichts geschrieben.
+
+| Workflow | Stand in n8n | Version (gespeichert) | Ergebnis Vergleich (`compare_export.mjs`) |
+| --- | --- | --- | --- |
+| Tagesbericht `V3McugqZJLzPvk3I` | **aktiv**, veröffentlicht (`activeVersionId` = `versionId`) | `d6d43242-f672-42dc-b88e-3b6acd5696fb`; davor `1792d65d…` | **gleich:** Code 5/5, Nodes 26/26, Verbindungen 26/26, Notiz 1/1 |
+| Agent-Tools `RxfOpzUAF6C7yyoa` | inaktiv, nicht veröffentlicht | `c00ead60-3ab7-4984-9aec-d844cd27bdab`; davor `eaa90b4c…` (2026-12-08) | Code 22/23, Nodes 64/64, Verbindungen 80/80, Gruppen 10/10, Notiz 1/1. Zwei Abweichungen, beide bekannt: (1) „Channels result“, Regex in `norm()`: n8n speichert `[\u0300-\u036f]` als die Zeichen selbst (gleiche Wirkung; über das MCP-Werkzeug nicht als Escape übertragbar, so auch schon in der Fassung vom 2026-12-08). (2) „Appointment: calendar event“ ohne Credential „StepSales Google Calendar“ (vorher genauso; nicht Teil dieser Übernahme) |
+| Dispatcher `24V2NkLhWgBrSgWW` | inaktiv, nicht veröffentlicht | `4f9dd4fa-355f-4f9b-8ce0-19a03da235b6`; davor `90b24880…` (2026-12-14) | **nicht mit dem Skript verglichen:** die Antwort von `get_workflow_details` kam nicht als Datei. Geändert: „Find placeholder packages“ → „Find offerable channels“ (#219, #460), Code von „Gate“ und „Build dispatch“ (#219, #360 `hormones_enabled`), Notiz, Gruppe „Freigabe“. Von Hand nachgelesen: 30 Nodes, Verbindungen und Gruppe wie im Quelltext |
+
+- **Einstellungen unverändert** (Zeitzone, Timeout, Error-Workflow, `callerPolicy`).
+- **Wirkung jetzt:** nur der Tagesbericht läuft. Er nennt den Testbetrieb, solange kein Kanal einen Verkaufspreis ≥ Einkauf hat (Felder heute leer). Agent-Tools und Dispatcher bleiben inaktiv; Aktivieren ist ein eigener Schritt mit „bestätige“.
+- **Nicht übernommen:** Dashboard (`vc.activi.io`). Deploy mit `wrangler` braucht die Anmeldung im Cloudflare-Konto; in dieser Sitzung nicht vorhanden. Schritte: `docs/runbooks/dashboard.md`.
+
 ## Quelltext weiter als n8n: Kanal-Preis aus Airtable (#460, 2026-12-16)
 
 Entscheidung Denis (Sprachchat, 2026-12-16): n8n rechnet keinen Kanal-Preis mehr. „Agent-Tools“ (`kanaele_empfehlen`, `create_offer` mit `kanal_ids`) nimmt `Kanäle.Verkaufspreis netto` genau so, wie er eingetragen ist; kein Rabatt (`discount_not_allowed`), keine Aktion. Anbietbar nur mit Einkauf > 0, `Listenpreis SC` (Marktpreis) > 0 und Verkaufspreis ≥ Einkauf (Hilfsfunktion `kanalPreis`). „Find offerable channels“ in Dispatcher und Tagesbericht hat dieselbe Regel in der Formel. `Config.aufschlag_prozent` und `kanal_max_rabatt_prozent` liest kein Workflow mehr.
