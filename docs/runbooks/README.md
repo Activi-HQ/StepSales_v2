@@ -16,6 +16,7 @@ Betriebsanleitungen. Werden mit den jeweiligen Stufen angelegt:
 | [`kosten-und-budget.md`](kosten-und-budget.md) | 6 (nur Quelltext) | Kosten je Anruf und je Lead, Monatsbudget je Anbieter mit Warnstufen 60 % und 85 %; Quelle jeder Zahl (gemessen oder gerechnet); Preise und Budgets offen (#233) |
 | [`rollback.md`](rollback.md) | 4 | Vorherige Agent-Version wiederherstellen |
 | [`inbound.md`](inbound.md) | 4 | Inbound-Agent `stepsales-inbound` und Gemini-Deployment einrichten, testen, zurückrollen (#69) |
+| [`transkripte.md`](transkripte.md) | – (noch nie ausgeführt) | Transkripte in R2 ablegen und im Dashboard lesen: einrichten, Störungen, abschalten, löschen (#483) |
 | [`sip.md`](sip.md) | 4 | SIP-Trunks und Dispatch-Regel LiveKit ↔ FusionPBX ↔ sipgate anlegen, Deployments auf Telefonie umstellen, Testanrufe (#18) |
 | [`stripe-test.md`](stripe-test.md) | 5 | Stripe-Zahlung im Testmodus einrichten und prüfen (#20) |
 | [`n8n-abgleich.md`](n8n-abgleich.md) | 3 ✓ (einmal ausgeführt, 2026-12-10) | Stand in n8n nur lesend mit dem Quelltext vergleichen: Code-Nodes Zeichen für Zeichen, Nodes, Verbindungen, Einstellungen (#283) |

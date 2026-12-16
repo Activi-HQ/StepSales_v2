@@ -32,6 +32,8 @@ PUBLIC_ENTRIES: dict[str, tuple[str, str, str]] = {
     "kampagnen-import.ts": ("webhook", "stepsales-kampagnen-import", "header_secret_own"),
     # #258, nur Quelltext: TheirStack kann keinen eigenen Header senden; HMAC über den Rohtext.
     "theirstack-eingang.ts": ("webhook", "stepsales-theirstack-2fbee4dad6b4", "hmac_signature"),
+    # #483, nur Quelltext: gleiches Secret wie der Tools-Webhook.
+    "transkript-ablegen.ts": ("webhook", "stepsales-transkript", "header_secret"),
 }
 ENTRY_TYPES = {"n8n-nodes-base.webhook": "webhook", "n8n-nodes-base.formTrigger": "form"}
 # Trigger, die niemand von außen aufrufen kann. Jeder andere Trigger-Typ zählt als Eingang.
@@ -52,6 +54,7 @@ HEADER_AUTH = "httpHeaderAuth: newCredential('StepSales Tools Secret')"
 VALIDATION_NODES: dict[str, tuple[str, str, str]] = {
     "agent-tools.ts": ("Validate request", "Request valid?", "Respond 400"),
     "inbound.ts": ("Validate inbound", "Request valid?", "Respond 400"),
+    "transkript-ablegen.ts": ("Validate transcript", "Anfrage gültig?", "Antwort 400"),
 }
 
 
@@ -347,7 +350,7 @@ def test_tool_webhooks_validate_before_any_airtable_node(
 
 
 def test_validation_node_list_covers_both_tool_webhooks() -> None:
-    assert set(VALIDATION_NODES) == {"agent-tools.ts", "inbound.ts"}
+    assert set(VALIDATION_NODES) == {"agent-tools.ts", "inbound.ts", "transkript-ablegen.ts"}
     for filename, names in VALIDATION_NODES.items():
         chain = _chain(filename)
         src = load_src(filename)

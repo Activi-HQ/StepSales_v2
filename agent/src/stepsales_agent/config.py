@@ -100,6 +100,10 @@ class Settings:
     inbound_webhook_url: str = ""
     # Inbound bis zum Pilot: nur Anrufe von diesen Nummern annehmen (E.164, kommagetrennt)
     inbound_test_numbers: tuple[str, ...] = ()
+    # #483: Transkript am Gesprächsende an n8n schicken. Leer = aus (Voreinstellung).
+    transcript_webhook_url: str = ""
+    # Bis Frist und Hinweis im Gespräch entschieden sind (#4): nur Testgespräche ablegen.
+    transcript_test_only: bool = True
 
     @property
     def is_inbound(self) -> bool:
@@ -172,6 +176,11 @@ def load_settings() -> Settings:
             "http://localhost"
         ):
             raise ConfigError("Inbound braucht N8N_INBOUND_WEBHOOK_URL (https)")
+    transcript_url = _env("N8N_TRANSCRIPT_WEBHOOK_URL") or ""
+    if transcript_url and not (
+        transcript_url.startswith("https://") or transcript_url.startswith("http://localhost")
+    ):
+        raise ConfigError("N8N_TRANSCRIPT_WEBHOOK_URL muss https verwenden")
     test_numbers = tuple(
         n.strip()
         for n in (_env("STEPSALES_INBOUND_TEST_NUMBERS", "") or "").split(",")
@@ -215,4 +224,7 @@ def load_settings() -> Settings:
         report_name=report_name,
         inbound_webhook_url=inbound_url,
         inbound_test_numbers=test_numbers,
+        transcript_webhook_url="" if web_test else transcript_url,
+        transcript_test_only=(_env("STEPSALES_TRANSCRIPT_TEST_ONLY", "true") or "true").lower()
+        != "false",
     )

@@ -42,6 +42,7 @@ from .prompts import backend_instructions, combined_instructions, voice_instruct
 from .sales_agent import CallState, SalesAgent
 from .session_tags import on_session_end, tag_session_start
 from .telemetry import setup_langfuse
+from .transcript import TranscriptRecorder, store_transcript
 from .web_test import FakeInboundClient, FakeToolsClient, default_metadata
 
 logger = logging.getLogger("stepsales")
@@ -92,6 +93,32 @@ def inbound_allowed(settings: Settings, caller_number: str) -> bool:
     if settings.web_test or not settings.test_calls_only:
         return True
     return caller_number in settings.inbound_test_numbers
+
+
+def transcript_client(settings: Settings, call_id: str) -> InboundClient | None:
+    """#483: Client für den Transkript-Webhook; None, solange keine Adresse gesetzt ist."""
+    if settings.web_test or not settings.transcript_webhook_url:
+        return None
+    return InboundClient(
+        url=settings.transcript_webhook_url,
+        secret=settings.tools_webhook_secret,
+        call_id=call_id,
+        # eine Sendung ohne Wiederholung: das Ende des Jobs soll nicht lange warten
+        timeout_s=min(settings.tools_timeout_s, 6.0),
+        retries=0,
+        agent=settings.label,
+    )
+
+
+async def _store_and_close(
+    client: InboundClient | None, recorder: TranscriptRecorder, *, test: bool, test_only: bool
+) -> None:
+    """Nach dem Auflegen: Transkript schicken, Client schließen. Wirft nie."""
+    try:
+        await store_transcript(client, recorder, test=test, test_only=test_only)
+    finally:
+        if client is not None:
+            await client.aclose()
 
 
 def _sip_outcome(exc: api.SipCallError) -> str:
@@ -245,6 +272,8 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     technical = {"outcome": "failed", "reason": "Gespräch ohne gespeichertes Ergebnis beendet"}
     watchdog: asyncio.Task[None] | None = None
     hangup = AutoHangup(state, lambda: ctx.shutdown("auto hangup after outcome"))
+    recorder = TranscriptRecorder()
+    transcripts = transcript_client(settings, call.call_id)
 
     async def on_shutdown() -> None:
         if watchdog is not None:
@@ -259,6 +288,10 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
             await ctx.delete_room()
         except Exception:  # noqa: BLE001 - Raum kann schon weg sein
             logger.debug("delete_room failed", exc_info=True)
+        # #483: erst nach dem Auflegen, damit niemand in der Leitung wartet
+        await _store_and_close(
+            transcripts, recorder, test=call.test, test_only=settings.transcript_test_only
+        )
 
     ctx.add_shutdown_callback(on_shutdown)
 
@@ -273,6 +306,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     if vad is not None:
         session_kwargs["vad"] = vad
     session: AgentSession = AgentSession(**session_kwargs)
+    recorder.attach(session)
 
     @session.on("close")
     def _on_close(_ev: object) -> None:
@@ -437,6 +471,8 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     technical = {"outcome": "failed", "reason": "Inbound-Gespräch ohne gespeichertes Ergebnis"}
     hangup = AutoHangup(state, lambda: ctx.shutdown("auto hangup after outcome"))
     watchdog: asyncio.Task[None] | None = None
+    recorder = TranscriptRecorder()
+    transcripts = transcript_client(settings, call_id)
 
     async def on_shutdown() -> None:
         if watchdog is not None:
@@ -449,6 +485,14 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
             await ctx.delete_room()
         except Exception:  # noqa: BLE001 - Raum kann schon weg sein
             logger.debug("delete_room failed", exc_info=True)
+        # #483: Inbound kennt kein Testkennzeichen am Auftrag. Solange nur Testnummern
+        # durchkommen (inbound_allowed), ist jedes Inbound-Gespräch ein Testgespräch.
+        await _store_and_close(
+            transcripts,
+            recorder,
+            test=settings.test_calls_only,
+            test_only=settings.transcript_test_only,
+        )
 
     ctx.add_shutdown_callback(on_shutdown)
 
@@ -498,6 +542,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     if vad is not None:
         session_kwargs["vad"] = vad
     session: AgentSession = AgentSession(**session_kwargs)
+    recorder.attach(session)
 
     @session.on("close")
     def _on_close(_ev: object) -> None:

@@ -805,6 +805,10 @@ PATHS: dict[str, dict[str, Route]] = {
             "Signatur-Fehler protokollieren",
         ),
     },
+    # #483, nur Quelltext. Einmal je Gespräch: eine Suche nach der Call-ID, kein Schreiben.
+    "transkript-ablegen.ts": {
+        "store": _p("Transkript eines Gesprächs ablegen", "Find call"),
+    },
     # Stündlich; ohne offenes Ereignis im Puffer endet der Lauf vor dem ersten Airtable-Node.
     "theirstack-import.ts": {
         "import": _p(
@@ -903,6 +907,7 @@ USUAL: dict[str, str] = {
     "lead-quellen-theirstack.ts": "tick_idle",
     "leads-aus-firmen.ts": "build",
     "theirstack-eingang.ts": "bad_signature",
+    "transkript-ablegen.ts": "store",
     "theirstack-import.ts": "import",
     "anzeigentext-nachtragen.ts": "backfill",
     "import-stichprobe.ts": "import",

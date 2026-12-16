@@ -143,6 +143,9 @@ class InboundClient:
 
     Anders als der Tools-Webhook: kein lead_id, kein seq, kein Idempotency-Key; der Anruf wird in
     n8n per Call-ID upserted. Fehlerbehandlung wie ToolsClient (eine Wiederholung bei 5xx/Netz).
+
+    Denselben Umschlag benutzt der Transkript-Webhook (docs/contracts/transkript-ablage.md, #483);
+    dort steht in ``agent`` der Name des Agents.
     """
 
     def __init__(
@@ -154,10 +157,12 @@ class InboundClient:
         timeout_s: float = 8.0,
         retries: int = 1,
         session: aiohttp.ClientSession | None = None,
+        agent: str = "stepsales-inbound",
     ) -> None:
         self._url = url
         self._secret = secret
         self._call_id = call_id
+        self._agent = agent
         self._timeout = aiohttp.ClientTimeout(total=timeout_s)
         self._retries = retries
         self._session = session
@@ -174,7 +179,7 @@ class InboundClient:
         payload = {
             "tool": tool,
             "call_id": self._call_id,
-            "agent": "stepsales-inbound",
+            "agent": self._agent,
             "args": {k: v for k, v in (args or {}).items() if v is not None},
         }
         last_error: Exception | None = None
