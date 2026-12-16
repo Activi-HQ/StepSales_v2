@@ -107,7 +107,7 @@ def test_file_follows_the_contract(src: str) -> None:
     valid = validate(src, body())
     out = build(src, valid, {"id": "recCALL0000000001", "Call-ID": CALL_ID, "Testdaten": True})
     assert out["store"] is True
-    assert out["key"] == f"transkripte/v1/{CALL_ID}.json"
+    assert out["file_name"] == f"transkripte/v1/{CALL_ID}.json"
     file = json.loads(out["content"])
     assert list(file) == ["version", "call_id", "agent", "started_at", "ended_at", "test", "items"]
     assert file["version"] == 1 and file["call_id"] == CALL_ID and file["test"] is True
@@ -124,7 +124,7 @@ def test_only_test_calls_are_stored_whatever_the_agent_says(src: str) -> None:
     ):
         out = build(src, valid, row)
         assert out["store"] is False and out["response"]["error"]["code"] == "not_test", row
-        assert "content" not in out and "key" not in out
+        assert "content" not in out and "file_name" not in out
 
 
 def test_unknown_call_is_not_stored(src: str) -> None:

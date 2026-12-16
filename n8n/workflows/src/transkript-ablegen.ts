@@ -119,10 +119,10 @@ const file = { version: 1, call_id: v.call_id, agent: v.agent, started_at: v.sta
 const content = JSON.stringify(file);
 // Das Dashboard liest höchstens 1.000.000 Bytes.
 if (Buffer.byteLength(content, 'utf8') > 1000000) return no('too_large', 'Transkript ist größer als 1 MB');
-return [{ json: { store: true, key: 'transkripte/v1/' + v.call_id + '.json', content, response: { ok: true, data: { stored: true, items: v.items.length } } } }];`
+return [{ json: { store: true, file_name: 'transkripte/v1/' + v.call_id + '.json', content, response: { ok: true, data: { stored: true, items: v.items.length } } } }];`
     }
   },
-  output: [{ json: { store: true, key: 'transkripte/v1/call-TEST-0001.json', content: '{}', response: { ok: true, data: { stored: true, items: 1 } } } }]
+  output: [{ json: { store: true, file_name: 'transkripte/v1/call-TEST-0001.json', content: '{}', response: { ok: true, data: { stored: true, items: 1 } } } }]
 });
 
 const shouldStore = node({
@@ -142,7 +142,7 @@ const upload = node({
     name: 'In R2 schreiben',
     onError: 'continueErrorOutput',
     notes: 'Eine Datei je Gespräch; dieselbe Call-ID ersetzt die Datei. Der Bucket ist privat; R2 kennt keine ACL je Objekt.',
-    parameters: { resource: 'file', operation: 'upload', bucketName: BUCKET, binaryData: false, fileName: expr('{{ $json.key }}'), fileContent: expr('{{ $json.content }}'), additionalFields: {} },
+    parameters: { resource: 'file', operation: 'upload', bucketName: BUCKET, binaryData: false, fileName: expr('{{ $json.file_name }}'), fileContent: expr('{{ $json.content }}'), additionalFields: {} },
     credentials: R2
   },
   output: [{ json: { success: true } }]

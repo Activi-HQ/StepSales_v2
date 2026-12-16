@@ -15,3 +15,8 @@ bc4a6bf924dc4660d58a48ffea5d05bcd152af51:dashboard/wrangler.jsonc:airtable-api-k
 # Header-Name X-N8N-API-KEY in dashboard/src/live.ts (#67), kein Schlüssel: der Wert kommt
 # aus dem Worker-Secret N8N_API_KEY. Im Folgecommit umgebaut, hier nur der erste Commit.
 ccd00856247cc1a14e92295ba5c272dafffa130f:dashboard/src/live.ts:generic-api-key:80
+
+# Dateipfad im Bucket (Feld hieß „key“) in n8n/workflows/src/transkript-ablegen.ts (#483), kein
+# Schlüssel: der Wert ist „transkripte/v1/<Call-ID>.json“. Im Folgecommit in file_name umbenannt,
+# hier nur der erste Commit.
+940bd6019ade83a58086f6afb7aa7c90c3a1cfaa:n8n/workflows/src/transkript-ablegen.ts:generic-api-key:122
