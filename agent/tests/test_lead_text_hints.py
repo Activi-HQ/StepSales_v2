@@ -189,6 +189,112 @@ def test_contact_shares_a_word_with_the_company_name() -> None:
     assert contact(text, "Muster Elektrotechnik GmbH") == "Anna Muster"
 
 
+# ---- #480: Inhaber im Firmennamen, Adressblock nach „Bewerbung an:“ (fiktive Daten) ----
+
+OWNER_COMPANY = "KFZ Reparaturen Max Testmann – Meisterbetrieb"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Kontaktperson: Max Testmann\nTelefon: 030 / 0000001",
+        "Ansprechpartner: Max Testmann\nTelefon: 030 / 0000001",
+        "Ihre Kontaktperson\nMax Testmann\nTel. 030 0000001",
+    ],
+)
+def test_owner_named_in_company_is_a_person(text: str) -> None:
+    # Der Inhaber steht auch im Firmennamen; die Zeile ist trotzdem keine Firmenzeile.
+    assert contact(text, OWNER_COMPANY) == "Max Testmann"
+
+
+@pytest.mark.parametrize(
+    ("text", "company"),
+    [
+        ("Kontakt\nTestbau Muster\n030 0000001", "Testbau Muster GmbH & Co. KG"),
+        # Graphify, PR #481: verkürzter Firmenname bleibt Firmenzeile
+        (
+            "Bewerbung bitte an:\nTestbau Muster\nTeststraße 1\n030 0000001",
+            "Testbau Muster Bau GmbH",
+        ),
+        ("Bewerbung bitte an:\nMuster Bau\nTeststraße 1\n030 0000001", "KFZ Muster Bau GmbH"),
+        # Graphify, PR #481 (zweite Prüfung): Firmenzeilen im Adressblock
+        ("Bewerbung an:\nThomas Test Elektro\nTeststr. 1\n030 0000001", "Thomas Test Elektro GmbH"),
+        ("Bewerbung an:\nThomas Test Elektro\nTeststr. 1\n030 0000001", ""),
+        ("Bewerbung an:\nTestbau Muster\nTeststr. 1\n030 0000001", ""),
+        ("Bewerbung an:\nPeter Test GmbH\nTeststr. 1\n030 0000001", ""),
+        # ganzer Firmenname ohne Rechtsform: Inhaber oder Firma nicht zu unterscheiden
+        ("Bewerbung an:\nPeter Test\nTeststr. 1\n030 0000001", "Peter Test GmbH"),
+    ],
+)
+def test_company_line_stays_out(text: str, company: str) -> None:
+    assert contact(text, company) == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "company", "expected"),
+    [
+        # Graphify, PR #481: zweibuchstabiger Vorname aus der Liste
+        ("Kontakt\nJo Muster\n030 0000001", "Muster GmbH", "Jo Muster"),
+        # Graphify, PR #481: Doppelvorname
+        ("Bewerbung an:\nHans-Peter Muster\n030 0000001", "Muster Bau GmbH", "Hans-Peter Muster"),
+        # Anrede macht den Namen zur Person
+        ("Bewerbungen an:\nHerr Max Muster\n030 0000001", "Max Muster GmbH", "Herr Max Muster"),
+    ],
+)
+def test_first_name_or_salutation_marks_a_person(text: str, company: str, expected: str) -> None:
+    assert contact(text, company) == expected
+
+
+def test_owner_with_unknown_first_name_stays_out() -> None:
+    # Vorname nicht in der Liste: lieber kein Name als ein falscher (Weg 1, Denis 2026-12-16)
+    assert contact("Kontakt\nZorbax Muster\n030 0000001", "Zorbax Muster Bau GmbH") == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "company", "expected"),
+    [
+        # Fall aus #480: Name ohne Anrede, darunter Anschrift und Nummer
+        (
+            "**Interesse?**\n\nDann senden Sie Ihre Bewerbung bitte an:\n\nMax Testmann\n\n"
+            "Teststraße 19\n  \n10115 Berlin\n\nTelefon: 030 / 0000001",
+            OWNER_COMPANY,
+            "Max Testmann",
+        ),
+        # Firmenzeile vor dem Namen wird übersprungen
+        (
+            "Bewerbungen bitte an:\nTEST Bau GmbH\nHerr Max Test\nTeststraße 1\n10115 Berlin\n"
+            "Tel. 030 0000001",
+            "TEST Bau GmbH",
+            "Herr Max Test",
+        ),
+        (
+            "Ihre Unterlagen richten Sie an:\nAnna Test\nanna@example.test",
+            "TEST Bau GmbH",
+            "Anna Test",
+        ),
+    ],
+)
+def test_contact_in_application_address_block(text: str, company: str, expected: str) -> None:
+    assert contact(text, company) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # kein Name nach „Bewerbung an“, nur Firma, Adresse oder E-Mail
+        "Senden Sie Ihre Bewerbung an:\nTEST Bau GmbH\nTeststraße 1\n030 0000001",
+        "Bewerbung bitte an:\ninfo@example.test\nTel. 030 0000001",
+        "Bitte senden Sie Ihre Bewerbung an info@example.test oder rufen Sie an: 030 0000001",
+        # Graphify, PR #481: ohne Doppelpunkt kein Adressblock
+        "Bewerbung bitte an\nAnna Test\n030 0000001",
+        # Name, aber keine Nummer oder E-Mail in der Nähe
+        "Bewerbung bitte an:\nAnna Test\nTeststraße 1\n10115 Berlin",
+    ],
+)
+def test_application_line_without_name_or_contact_data(text: str) -> None:
+    assert contact(text, "TEST Bau GmbH") == ""
+
+
 def test_adapters_use_the_new_recognition() -> None:
     text = "Wir suchen Verstärkung.\n\n**Kontakt**\nAnna Test\n\n+49 30 0000001"
     ts = {

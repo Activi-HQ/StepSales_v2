@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-15.1';
+const LEAD_CORE_VERSION = '2026-12-16.4';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -764,6 +764,12 @@ const CONTACT_LABEL_LINE = new RegExp('^(?:(?:Ihre?|Deine?|Unsere?)\\\\s+)?' + C
 const NAME_LINE_END = '\\\\s*(?:$|[,|(\\\\/–-]|\\\\s(?:Tel\\\\b|Telefon|Fon\\\\b|Mobil|E-Mail|Mail\\\\b|\\\\+|\\\\(?0\\\\d))';
 const BARE_NAME_LINE = new RegExp('^(' + BARE_NAME + ')' + NAME_LINE_END);
 const CONTACT_INLINE_BARE = new RegExp('^(?:(?:Ihre?|Deine?|Unsere?)\\\\s+)?' + CONTACT_LABEL + '\\\\s*:\\\\s*(' + BARE_NAME + ')' + NAME_LINE_END);
+// 5) address block for the application, #480: a line ending in "an:" that asks to send the
+//    application ("Dann senden Sie Ihre Bewerbung bitte an:", "Bewerbungen bitte an", "Ihre
+//    Unterlagen richten Sie an:"; the colon is required), within the next two lines a name. Counts only with a phone number
+//    or e-mail address within the following lines; a company line before the name is skipped.
+const APPLY_TO_LINE = /(?:Bewerbung|Unterlagen|Lebenslauf|senden|schicken|richten)[^\\n]{0,80}\\s(?:an|z\\.\\s?Hd\\.?)\\s*:$/i;
+const SALUTED_NAME_LINE = new RegExp('^(' + SALUTED_NAME + ')' + NAME_LINE_END);
 const PHONE_OR_MAIL = new RegExp(PHONE_ONE + '|[\\\\w.+-]+@[\\\\w-]+\\\\.[\\\\w.-]+');
 const CONTACT_LOOKAHEAD_LINES = 7;
 // Capitalised words that follow or replace a name in ads but are not part of one.
@@ -900,11 +906,64 @@ function trimContactName(raw, needTwo) {
   return cleanContactName(lead.concat(tokens).join(' '));
 }
 
-// A "name" made only of words from the company name is the company line, not a person.
+// A "name" made only of words from the company name is the company line, not a person. Exception
+// since #480 (decision Denis, 2026-12-16, way 1): a salutation, or a first word that is a common
+// first name, makes it a person - the owner of "KFZ Reparaturen Michael Krüschet" is "Michael
+// Krüschet", while "Testbau Muster" stays the company line of "Testbau Muster Bau GmbH".
+// The list is common first names in Germany (assumption, not from a source); a rare first name
+// is missing, then the line stays out (no name rather than a wrong one).
+const FIRST_NAMES = new Set((
+  'aaron adam adrian ahmet alexa alexander alexandra alfred ali alina amelie amir ana anastasia ' +
+  'andre andrea andreas andrej angela angelika anja anke ann anna anne annette annika anton antonia ' +
+  'armin arne arthur astrid axel barbara bastian beate benedikt benjamin benno bernd bernhard berta ' +
+  'bettina bianca birgit bjoern björn bodo boris brigitte burak can carina carl carla carmen ' +
+  'carolin caroline carsten cem charlotte chiara christa christian christiane christina christine ' +
+  'christoph christopher clara claudia conrad cornelia dagmar damian daniel daniela danijel darko ' +
+  'david denis deniz dennis detlef diana dieter dietmar dirk dominik doris dorothea edin edith egon ' +
+  'elena elias elif elisabeth elke ella ellen elmar emil emily emine emir emma enrico eric erik ' +
+  'erika ernst esra eva ewald fabian fatih fatma felix ferdinand finn florian frank franz franziska ' +
+  'frauke frieda friedrich fritz gabriel gabriele georg gerd gerda gerhard gertrud gisela goran ' +
+  'gregor greta guido gunnar günter günther hakan hanna hannah hannelore hannes hans harald hartmut ' +
+  'hasan heike heiko heinrich heinz helena helga helmut hendrik henrik henry herbert hermann hilde ' +
+  'holger horst hubert hugo hüseyin ibrahim ida igor ilona ina ines ingo ingrid irene iris isabel ' +
+  'isabell ivan ivana jakob jan jana janina jannik jasmin jens jessica jo joachim jochen johann ' +
+  'johanna johannes jonas jonathan josef julia julian juliane jutta jürgen kai karin karl karla ' +
+  'karsten katharina kathrin katja katrin kemal kerstin kevin kim klara klaus konrad kristina lara ' +
+  'larissa lars laura lea lena leni leo leon leonie levin lilli lina linda lisa lothar louis luca ' +
+  'lucas luisa luise lukas lutz magdalena maik maja malte mandy manfred manuel manuela marc marcel ' +
+  'marco marcus maren margarete maria marianne marie marina mario marion marius mark markus marlene ' +
+  'martha martin martina marvin mathias matthias max maximilian mehmet melanie melina merve mia ' +
+  'michael michaela michelle miriam mirko mohamed monika moritz murat mustafa nadine nadja natalie ' +
+  'natascha nico nicole niklas nils nina noah norbert olga oliver oskar ozan patricia patrick paul ' +
+  'paula peter petra philipp pia rainer ralf ralph ramona rebecca regina reinhard reinhold renate ' +
+  'rene richard robert robin roland rolf roman ronja rosemarie rudolf ruth sabine sabrina sandra ' +
+  'sara sarah sascha sebastian selin serkan silke silvia simon simone sofia sonja sophia sophie ' +
+  'stefan stefanie steffen stephan stephanie susanne svea sven svenja tanja tatjana theo thomas ' +
+  'thorsten til till tim timo tina tobias tom tomislav torsten udo ulrich ulrike ursula ute uwe ' +
+  'valentin vanessa vera verena viktor viktoria volker walter werner wilhelm willi wolfgang yasemin ' +
+  'yusuf zeynep '
+).trim().split(' '));
 function isCompanyLine(name, company) {
   const comp = cleanText(company).toLowerCase();
   const tokens = cleanText(name).toLowerCase().split(' ').filter((t) => t.length > 2);
-  return !!comp && tokens.length > 0 && tokens.every((t) => comp.includes(t));
+  if (!comp || !tokens.length || !tokens.every((t) => comp.includes(t))) return false;
+  if (/^(Frau|Herrn?)\\s/.test(cleanText(name))) return false;
+  // The line is the whole company name without the legal form ("Peter Lustig" for "Peter Lustig
+  // GmbH"): owner or company line cannot be told apart, so no name (Graphify, PR #481).
+  const LEGAL = new RegExp('^(?:' + LEGAL_WORDS.source.replace(/^\\\\b\\(|\\)\\\\b$/g, '') + ')$');
+  const compWords = comp.split(/[^a-zäöüß0-9]+/).filter((t) => t && !LEGAL.test(t));
+  const nameWords = cleanText(name).toLowerCase().split(/[^a-zäöüß0-9]+/).filter(Boolean);
+  if (nameWords.every((t) => compWords.includes(t)) && compWords.every((t) => nameWords.includes(t))) return true;
+  return !looksLikePersonName(name);
+}
+
+// First and last name, first one a common first name: "Michael Krüschet", "Anna von Test".
+// Not "Thomas Schmidt Elektro" (a third word) and not "Testbau Muster" (Graphify, PR #481).
+function looksLikePersonName(name) {
+  const words = cleanText(name).split(' ').filter((t) => !new RegExp('^' + PERSON_TITLE + '$').test(t));
+  const core = words.filter((t) => !PARTICLE_WORD.test(t));
+  // A double first name counts by its first part ("Hans-Peter").
+  return core.length === 2 && FIRST_NAMES.has(core[0].toLowerCase().split('-')[0]);
 }
 
 // True when a phone number or e-mail address stands in the line at index at or in the lines after it.
@@ -944,6 +1003,19 @@ function contactInText(text, company) {
     const name = hit ? trimContactName(hit[1], true) : '';
     if (!name || isCompanyLine(name, company)) continue;
     if (PHONE_OR_MAIL.test(lines.slice(i, i + CONTACT_LOOKAHEAD_LINES).join('\\n'))) return name;
+  }
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!APPLY_TO_LINE.test(lines[i])) continue;
+    if (!PHONE_OR_MAIL.test(lines.slice(i + 1, i + 1 + CONTACT_LOOKAHEAD_LINES).join('\\n'))) continue;
+    for (const line of lines.slice(i + 1, i + 3)) {
+      const saluted = line.match(SALUTED_NAME_LINE);
+      const bare = saluted ? null : line.match(BARE_NAME_LINE);
+      // Without a salutation the name must look like a person: the address block often holds the
+      // company line, also when the company name is not known (Graphify, PR #481).
+      const bareName = bare ? trimContactName(bare[1], true) : '';
+      const name = saluted ? trimContactName(saluted[1], false) : looksLikePersonName(bareName) ? bareName : '';
+      if (name && !isCompanyLine(name, company)) return name;
+    }
   }
   return '';
 }
@@ -1440,7 +1512,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-15.1';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-16.4';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,
