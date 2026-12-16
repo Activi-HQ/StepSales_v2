@@ -240,7 +240,7 @@ Nicht von Denis, im Repo oder in Tickets als Entscheidung von Adel eingetragen:
 
 - Apify wird nicht mehr genutzt und bleibt nur Reserve; alle Lead-Quellen laufen über TheirStack (Kommentar in #217, 2026-12-10). In keinem ADR nachgezogen: ADR-0030 sagt „Lieferant neben Apify“.
 - Voice Control schaltet den Wählbetrieb nur aus; eingeschaltet wird in Airtable ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“, 2026-12-10).
-- Pakete bleiben parallel zu den Kanälen bis zum Go-Live (#136, 2026-12-08). Seit #460 (Entscheidung Denis, 2026-12-16): Kanal-Preis fest in `Kanäle.Verkaufspreis netto`, nie darunter; `aufschlag_prozent` und `kanal_max_rabatt_prozent` liest kein Workflow mehr. Offen: Verkaufspreise der aktiven Kanäle eintragen (Denis).
+- Pakete bleiben parallel zu den Kanälen bis zum Go-Live (#136, 2026-12-08). Seit #460 (Entscheidung Denis, 2026-12-16): Kanal-Preis fest in `Kanäle.Verkaufspreis netto`, nie darunter; `aufschlag_prozent` und `kanal_max_rabatt_prozent` liest kein Workflow mehr. Im Piloten stehen bei allen 11 aktiven Kanälen Testpreise (Marktpreis 3.500 €, Verkaufspreis 3.000 €; Entscheidung Denis 2026-12-16). Offen: echte Verkaufs- und Marktpreise der aktiven Kanäle vor dem Echtbetrieb eintragen (Denis).
 
 ### Stand am 2026-12-10
 

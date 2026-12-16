@@ -307,7 +307,7 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Aktiv | Checkbox | Nur aktive Kanäle werden angeboten |
 | Notiz | Text | Quelle und Datum |
 
-198 Einträge, 11 aktiv (Stand 2026-12-07). Seit #460 (Entscheidung Denis, 2026-12-16): Preis = `Verkaufspreis netto`, genau so wie eingetragen; n8n rechnet nichts. Angeboten wird ein Kanal nur mit `Aktiv`, `Einkauf netto` > 0, `Listenpreis SC` > 0 und `Verkaufspreis netto` ≥ `Einkauf netto`. Bis #460: Verkaufspreis = `Einkauf netto` × (1 + `Config.aufschlag_prozent`/100), aufgerundet auf volle Euro; berechnet nur in n8n (`kanaele_empfehlen`). Kanäle ohne Einkaufspreis (0 € oder leer) werden nie angeboten.
+198 Einträge, 11 aktiv (Stand 2026-12-07). **Testpreise im Piloten** (Entscheidung Denis, 2026-12-16, #460): Bei allen 11 aktiven Kanälen stehen `Listenpreis SC` = 3.500 € und `Verkaufspreis netto` = 3.000 € (Rabatt zum Marktpreis 14,3 %). Die Werte sind absichtlich gleich und hoch, damit sie in Angebot, Rechnung und Zahlungslink sofort als Testwerte erkennbar sind; mit ihnen ist jeder aktive Kanal anbietbar. Echte Preise trägt Denis vor dem Echtbetrieb ein. Die früheren Werte von `Listenpreis SC` stehen in #460 (Kommentar vom 2026-12-16). Seit #460 (Entscheidung Denis, 2026-12-16): Preis = `Verkaufspreis netto`, genau so wie eingetragen; n8n rechnet nichts. Angeboten wird ein Kanal nur mit `Aktiv`, `Einkauf netto` > 0, `Listenpreis SC` > 0 und `Verkaufspreis netto` ≥ `Einkauf netto`. Bis #460: Verkaufspreis = `Einkauf netto` × (1 + `Config.aufschlag_prozent`/100), aufgerundet auf volle Euro; berechnet nur in n8n (`kanaele_empfehlen`). Kanäle ohne Einkaufspreis (0 € oder leer) werden nie angeboten.
 
 ## Kampagnen (ADR-0028, Issue #209)
 
