@@ -66,6 +66,17 @@ const pickAktion = (list, ctx, cap) => {
   const h = hits[0];
   return { id: h.id, name: txt(h['Aktion']).slice(0, 80), prozent: pct(h), fest: h['Art'] === 'fester_aktionsrabatt', gueltig_bis: day(h['Gültig bis']) || null };
 };
+// #460 (Entscheidung Denis, 2026-12-16): Der Preis eines Kanals steht fest in Airtable, n8n rechnet nichts.
+// Verkauft wird zu Kanäle.Verkaufspreis netto, nie darunter (kein Rabatt, keine Aktion auf Kanal-Angebote).
+// Anbietbar nur mit Einkauf > 0, Marktpreis (Listenpreis SC) > 0 und Verkaufspreis >= Einkauf; sonst null (fail-closed).
+// Einkauf und Marktpreis verlassen n8n nie.
+const kanalPreis = (r) => {
+  const ek = Number(r['Einkauf netto']);
+  const mp = Number(r['Listenpreis SC']);
+  const vk = Number(r['Verkaufspreis netto']);
+  if (!Number.isFinite(ek) || ek <= 0 || !Number.isFinite(mp) || mp <= 0 || !Number.isFinite(vk) || vk <= 0 || vk < ek) return null;
+  return Math.round(vk * 100) / 100;
+};
 `;
 
 const webhookTrigger = trigger({
@@ -329,6 +340,7 @@ const offerFindPackage = node({
 });
 
 // #136 Schritt 5: Kanäle für ein Angebot aus Kanal-Positionen (create_offer mit kanal_ids). Nur aktive; Einkauf bleibt in n8n.
+// #460: Preis je Kanal = Verkaufspreis netto aus Airtable (kanalPreis), kein Rabatt.
 const offerFindChannels = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -336,10 +348,10 @@ const offerFindChannels = node({
     name: 'Offer: find channels',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kanal', 'Art', 'Laufzeit Tage', 'Einkauf netto'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kanal', 'Art', 'Laufzeit Tage', 'Einkauf netto', 'Listenpreis SC', 'Verkaufspreis netto'] } },
     credentials: AT
   },
-  output: [{ json: { id: 'recKANAL000000001', Kanal: 'StepStone (30 Tage)', 'Laufzeit Tage': 30, 'Einkauf netto': 700 } }]
+  output: [{ json: { id: 'recKANAL000000001', Kanal: 'StepStone (30 Tage)', 'Laufzeit Tage': 30, 'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Verkaufspreis netto': 990 } }]
 });
 
 const offerFindActions = node({
@@ -386,20 +398,19 @@ let list, max, name, positionen = null;
 const arts = {};
 if (ids && ids.length) {
   if (ids.length > 3 || new Set(ids).size !== ids.length) return reject('kanal_ids_invalid', 'Ein bis drei verschiedene kanal_ids aus kanaele_empfehlen');
-  const pct = Number(String(cfg.aufschlag_prozent || '').replace(',', '.'));
-  if (!cfg.aufschlag_prozent || !Number.isFinite(pct) || pct < 0 || pct > 500) return reject('catalog_not_enabled', 'Kanal-Katalog noch nicht freigegeben (Config.aufschlag_prozent fehlt)');
   const active = rows('Offer: find channels');
   positionen = [];
   for (const id of ids) {
     const r = active.find((c) => c.id === id);
-    const einkauf = r ? Number(r['Einkauf netto']) : NaN;
-    if (!r || !Number.isFinite(einkauf) || einkauf <= 0) return reject('kanal_not_found', 'Kanal nicht gefunden, nicht aktiv oder ohne Preis: ' + id.slice(0, 40));
-    // gleiche Rechnung wie kanaele_empfehlen (in Cent, aufgerundet auf volle Euro)
+    const preis = r ? kanalPreis(r) : null;
+    if (!r || preis === null) return reject('kanal_not_found', 'Kanal nicht gefunden, nicht aktiv oder ohne gültigen Verkaufspreis: ' + id.slice(0, 40));
+    // gleicher Preis wie kanaele_empfehlen: Verkaufspreis netto aus Airtable (#460)
     arts[r.id] = r['Art'] || null;
-    positionen.push({ kanal_id: r.id, name: String(r['Kanal'] || '').trim(), laufzeit_tage: r['Laufzeit Tage'] == null ? null : Number(r['Laufzeit Tage']), preis_netto: Math.ceil(Math.round(einkauf * (100 + pct)) / 100) });
+    positionen.push({ kanal_id: r.id, name: String(r['Kanal'] || '').trim(), laufzeit_tage: r['Laufzeit Tage'] == null ? null : Number(r['Laufzeit Tage']), preis_netto: preis });
   }
-  list = positionen.reduce((s, p) => s + p.preis_netto, 0);
-  max = Number(String(cfg.kanal_max_rabatt_prozent || cfg.default_max_rabatt_prozent || '10').replace(',', '.'));
+  list = Math.round(positionen.reduce((s, p) => s + p.preis_netto * 100, 0)) / 100;
+  // #460: nie unter dem Verkaufspreis. Deckel 0 → keine Aktion passt (pickAktion verlangt Prozent > 0 und <= Deckel).
+  max = 0;
   name = positionen.map((p) => p.name).join(' + ');
 } else {
   if (!pkg) return reject('package_not_found', 'Paket nicht gefunden oder nicht aktiv');
@@ -414,6 +425,7 @@ const akt = pickAktion(rows('Offer: find actions'), { campaign: campaign, portal
 if (akt && !akt.fest) max = akt.prozent;
 let d = a.discount_percent == null ? 0 : Number(a.discount_percent);
 if (!Number.isFinite(d) || d < 0) return reject('discount_invalid', 'Rabatt ungültig');
+if (positionen && d > 0) return reject('discount_not_allowed', 'Kanal-Angebote gibt es nur zum Verkaufspreis, ohne Rabatt');
 if (akt && akt.fest) d = akt.prozent;
 if (d > max) return reject('discount_too_high', 'Rabatt über ' + max + ' % ist nicht freigegeben');
 let reason = String(a.discount_reason || '').trim();
@@ -1200,8 +1212,8 @@ const outcomeRefill = node({
 });
 
 
-// #136 Schritt 4: Kanal-Empfehlung aus dem Katalog. Verkaufspreis nur hier (Einkauf + Config.aufschlag_prozent).
-// Einkauf und Listenpreis SC verlassen diesen Node nie. Ohne gültigen Aufschlag: fail-closed (catalog_not_enabled).
+// #136 Schritt 4: Kanal-Empfehlung aus dem Katalog. Preis = Kanäle.Verkaufspreis netto aus Airtable (#460, kanalPreis).
+// Einkauf und Listenpreis SC (Marktpreis) verlassen diesen Node nie. Kanal ohne gültigen Verkaufspreis: nicht angeboten.
 const channelsFindActions = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -1223,10 +1235,10 @@ const listChannels = node({
     name: 'List active channels',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kanal', 'Art', 'Laufzeit Tage', 'Einkauf netto', 'Enthält', 'Empfehlen wenn', 'Pitch (1 Satz)'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kanal', 'Art', 'Laufzeit Tage', 'Einkauf netto', 'Listenpreis SC', 'Verkaufspreis netto', 'Enthält', 'Empfehlen wenn', 'Pitch (1 Satz)'] } },
     credentials: AT
   },
-  output: [{ json: { id: 'recKANAL000000001', Kanal: 'StepStone (30 Tage)', Art: 'Jobbörse', 'Laufzeit Tage': 30, 'Einkauf netto': 700, 'Empfehlen wenn': 'Bürokräfte, kaufmännische Stellen', 'Pitch (1 Satz)': 'Die bekannteste Jobbörse für Bürokräfte.' } }]
+  output: [{ json: { id: 'recKANAL000000001', Kanal: 'StepStone (30 Tage)', Art: 'Jobbörse', 'Laufzeit Tage': 30, 'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Verkaufspreis netto': 990, 'Empfehlen wenn': 'Bürokräfte, kaufmännische Stellen', 'Pitch (1 Satz)': 'Die bekannteste Jobbörse für Bürokräfte.' } }]
 });
 
 const channelsResult = node({
@@ -1237,8 +1249,6 @@ const channelsResult = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: PRE + `const MAX = 3;
-const pct = Number(String(cfg.aufschlag_prozent || '').replace(',', '.'));
-if (!cfg.aufschlag_prozent || !Number.isFinite(pct) || pct < 0 || pct > 500) return [{ json: fail('catalog_not_enabled', 'Kanal-Katalog noch nicht freigegeben (Config.aufschlag_prozent fehlt)') }];
 const DR = ['niedrig', 'mittel', 'hoch'];
 const dring = DR.includes(String(a.dringlichkeit || '').toLowerCase()) ? String(a.dringlichkeit).toLowerCase() : 'mittel';
 const budget = a.budget == null || a.budget === '' ? null : Number(a.budget);
@@ -1252,11 +1262,12 @@ const brancheW = words(a.branche);
 const regionW = words(a.region);
 const campaign = [].concat($('Get lead').first().json.Kampagne || ($('Get lead').first().json.fields || {}).Kampagne || [])[0] || '';
 const portal = $('Get lead').first().json['Quelle Portal'] || ($('Get lead').first().json.fields || {})['Quelle Portal'];
-const kmax = Number(String(cfg.kanal_max_rabatt_prozent || cfg.default_max_rabatt_prozent || '10').replace(',', '.'));
+// #460: kein Rabatt auf Kanal-Angebote; Deckel 0 → pickAktion liefert nie eine Aktion.
+const kmax = 0;
 const acts = rows('Channels: find actions');
 const all = rows('List active channels').map((r) => {
-  const einkauf = Number(r['Einkauf netto']);
-  if (!Number.isFinite(einkauf) || einkauf <= 0) return null;
+  const preis = kanalPreis(r);
+  if (preis === null) return null;
   const regel = norm(r['Empfehlen wenn']);
   const rest = norm([r['Kanal'], r['Art'], r['Enthält']].join(' '));
   // Regionalportal nur, wenn die Region passt; sonst gar nicht (auch nicht bei dünnem Katalog).
@@ -1273,15 +1284,14 @@ const all = rows('List active channels').map((r) => {
       name: String(r['Kanal'] || '').trim(),
       art: r['Art'] || null,
       laufzeit_tage: r['Laufzeit Tage'] == null ? null : Number(r['Laufzeit Tage']),
-      // in Cent rechnen: 700 × 1,1 ergäbe in Gleitkomma 770,0000000001 und aufgerundet 771
-      preis_netto: Math.ceil(Math.round(einkauf * (100 + pct)) / 100),
+      preis_netto: preis,
       pitch: String(r['Pitch (1 Satz)'] || '').trim() || null,
       warum: warum || null,
       aktion: (() => { const k = pickAktion(acts, { campaign: campaign, portal: portal, pkg: null, channels: [{ id: r.id, art: r['Art'] || null }] }, kmax); return k ? { name: k.name, prozent: k.prozent, gueltig_bis: k.gueltig_bis } : null; })(),
     },
   };
 }).filter(Boolean);
-if (!all.length) return [{ json: fail('no_channels', 'Kein passender aktiver Kanal mit Preis') }];
+if (!all.length) return [{ json: fail('no_channels', 'Kein passender aktiver Kanal mit Verkaufspreis') }];
 const byRank = (x, y) => (y.score - x.score) || (x.out.preis_netto - y.out.preis_netto);
 const fits = all.filter((c) => budget === null || c.out.preis_netto <= budget).sort(byRank);
 if (!fits.length) {
@@ -1336,7 +1346,7 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .add(note)
   .group('Gemeinsame Daten', [loadConfig, getLead, findCall], { description: 'Config, Lead und Anruf (Call-ID) einmal je Aufruf lesen.' })
   .group('get_packages', [listPackages, packagesResult], { description: 'Aktive Pakete aus Airtable, sortiert; Rabattgrenze in Prozent.' })
-  .group('kanaele_empfehlen', [channelsFindActions, listChannels, channelsResult], { description: 'Höchstens 3 aktive Kanäle; Verkaufspreis = Einkauf + Config.aufschlag_prozent; Einkauf verlässt den Node nie.' })
+  .group('kanaele_empfehlen', [channelsFindActions, listChannels, channelsResult], { description: 'Höchstens 3 aktive Kanäle; Preis = Kanäle.Verkaufspreis netto (#460); Einkauf verlässt den Node nie.' })
   .group('qualify_lead', [qualifyPrepare, qualifyUpdate, qualifyResult], { description: 'Nur genannte Felder ändern, Score wie v1, kein Status-Downgrade.' })
   .group('create_offer', [offerFindExisting, offerFindPackage, offerFindChannels, offerFindActions, offerDecide, offerRoute, offerCreate, offerLeadPayload, offerUpdateLead, offerResult], { description: 'Paket oder Kanal-Positionen (kanal_ids), Rabatt ≤ Max, Begründung Pflicht, Endpreis serverseitig, Angebot-ID = Idempotency-Key.' })
   .group('send_followup', [fuFindOffer, fuPackages, fuPrepare, fuCanSend, fuSendMail, fuOfferSent, fuOfferPayload, fuUpdateOffer, fuResult], { description: 'Angebot/Recap/Material über Mail senden; Angebot danach auf sent.' })

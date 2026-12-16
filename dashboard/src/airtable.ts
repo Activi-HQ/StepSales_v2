@@ -281,7 +281,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
   // #219: wie „Find offerable channels“ im Dispatcher. Höchstens ein Datensatz, nur das Feld Kanal;
   // Einkauf und Listenpreis stehen nur in der Formel.
   const offerable = await client.list(TABLES.channels, 'Kanäle', {
-    fields: ['Kanal'], filterByFormula: 'AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0)', maxRecords: 1, maxPages: 1,
+    fields: ['Kanal'], filterByFormula: 'AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0, {Verkaufspreis netto} >= {Einkauf netto})', maxRecords: 1, maxPages: 1,
   });
 
   const leads = await all(TABLES.leads, 'Leads', {

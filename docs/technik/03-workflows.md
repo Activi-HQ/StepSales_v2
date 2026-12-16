@@ -113,7 +113,7 @@ Aufbau: „Validate request“ prüft die Anfrage, dann lesen drei Nodes Config,
 | Tool | Was der Zweig tut |
 | --- | --- |
 | `get_packages` | aktive Pakete lesen und zurückgeben |
-| `kanaele_empfehlen` | höchstens drei aktive Kanäle; Verkaufspreis = Einkauf plus `aufschlag_prozent`; der Einkaufspreis verlässt n8n nie |
+| `kanaele_empfehlen` | höchstens drei aktive Kanäle; Preis = `Kanäle.Verkaufspreis netto` aus Airtable, kein Rabatt (#460); Einkauf und Marktpreis verlassen n8n nie |
 | `qualify_lead` | nur genannte Felder am Lead ändern, Score rechnen, Status höchstens anheben |
 | `create_offer` | Paket oder ein bis drei Kanäle; Rabatt gegen die Grenze prüfen; gültige Aktion suchen; Angebot mit Endpreis anlegen |
 | `send_followup` | Mail über „Mail senden“; bei einem Angebot danach Status „gesendet“ |

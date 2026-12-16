@@ -120,7 +120,7 @@ export interface Raw {
   errors: ErrorRow[];
   /** Alle Kampagnen, in jedem Status (seit #222; welche läuft, rechnet summary.ts). */
   campaigns: Campaign[];
-  /** Kein Kanal ist anbietbar (Aktiv, Einkauf netto > 0, Listenpreis SC > 0): sperrt den Echtbetrieb (Schema-Regel 3, #219). */
+  /** Kein Kanal ist anbietbar (Aktiv, Einkauf netto > 0, Listenpreis SC > 0, Verkaufspreis netto >= Einkauf netto; #460): sperrt den Echtbetrieb (Schema-Regel 3, #219). */
   noOfferableChannel: boolean;
   /** Tabellen, bei denen die Seitengrenze erreicht wurde: Zahlen sind dann Untergrenzen. */
   truncated: string[];

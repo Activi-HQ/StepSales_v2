@@ -194,8 +194,8 @@ const findOfferable = node({
   version: 2.2,
   config: {
     name: 'Find offerable channels', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
-    notes: 'Dritter Grund für den Testbetrieb, dieselbe Abfrage wie im Dispatcher („Gate“, #219): Testbetrieb, solange kein Kanal anbietbar ist (Aktiv, Einkauf netto > 0, Listenpreis SC > 0). Höchstens ein Datensatz, nur das Feld Kanal; sein Inhalt steht nie im Bericht. Bei einem Lesefehler sagt der Bericht, dass die Kanäle nicht lesbar waren.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: false, limit: 1, filterByFormula: 'AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0)', options: { fields: ['Kanal'] } },
+    notes: 'Dritter Grund für den Testbetrieb, dieselbe Abfrage wie im Dispatcher („Gate“, #219): Testbetrieb, solange kein Kanal anbietbar ist (Aktiv, Einkauf netto > 0, Listenpreis SC > 0, Verkaufspreis netto >= Einkauf netto; #460). Höchstens ein Datensatz, nur das Feld Kanal; sein Inhalt steht nie im Bericht. Bei einem Lesefehler sagt der Bericht, dass die Kanäle nicht lesbar waren.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: false, limit: 1, filterByFormula: 'AND({Aktiv}, {Einkauf netto} > 0, {Listenpreis SC} > 0, {Verkaufspreis netto} >= {Einkauf netto})', options: { fields: ['Kanal'] } },
     credentials: AT
   },
   output: [{ json: {} }]
