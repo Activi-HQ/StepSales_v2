@@ -217,6 +217,13 @@ def test_owner_named_in_company_is_a_person(text: str) -> None:
             "Testbau Muster Bau GmbH",
         ),
         ("Bewerbung bitte an:\nMuster Bau\nTeststraße 1\n030 0000001", "KFZ Muster Bau GmbH"),
+        # Graphify, PR #481 (zweite Prüfung): Firmenzeilen im Adressblock
+        ("Bewerbung an:\nThomas Test Elektro\nTeststr. 1\n030 0000001", "Thomas Test Elektro GmbH"),
+        ("Bewerbung an:\nThomas Test Elektro\nTeststr. 1\n030 0000001", ""),
+        ("Bewerbung an:\nTestbau Muster\nTeststr. 1\n030 0000001", ""),
+        ("Bewerbung an:\nPeter Test GmbH\nTeststr. 1\n030 0000001", ""),
+        # ganzer Firmenname ohne Rechtsform: Inhaber oder Firma nicht zu unterscheiden
+        ("Bewerbung an:\nPeter Test\nTeststr. 1\n030 0000001", "Peter Test GmbH"),
     ],
 )
 def test_company_line_stays_out(text: str, company: str) -> None:

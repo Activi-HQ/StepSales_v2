@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-16.2';
+const LEAD_CORE_VERSION = '2026-12-16.3';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -948,8 +948,21 @@ function isCompanyLine(name, company) {
   const tokens = cleanText(name).toLowerCase().split(' ').filter((t) => t.length > 2);
   if (!comp || !tokens.length || !tokens.every((t) => comp.includes(t))) return false;
   if (/^(Frau|Herrn?)\\s/.test(cleanText(name))) return false;
+  // The line is the whole company name without the legal form ("Peter Lustig" for "Peter Lustig
+  // GmbH"): owner or company line cannot be told apart, so no name (Graphify, PR #481).
+  const LEGAL = new RegExp('^(?:' + LEGAL_WORDS.source.replace(/^\\\\b\\(|\\)\\\\b$/g, '') + ')$');
+  const compWords = comp.split(/[^a-zäöüß0-9]+/).filter((t) => t && !LEGAL.test(t));
+  const nameWords = cleanText(name).toLowerCase().split(/[^a-zäöüß0-9]+/).filter(Boolean);
+  if (nameWords.every((t) => compWords.includes(t)) && compWords.every((t) => nameWords.includes(t))) return true;
+  return !looksLikePersonName(name);
+}
+
+// First and last name, first one a common first name: "Michael Krüschet", "Anna von Test".
+// Not "Thomas Schmidt Elektro" (a third word) and not "Testbau Muster" (Graphify, PR #481).
+function looksLikePersonName(name) {
   const words = cleanText(name).split(' ').filter((t) => !new RegExp('^' + PERSON_TITLE + '$').test(t));
-  return !(words.length >= 2 && FIRST_NAMES.has(words[0].toLowerCase()));
+  const core = words.filter((t) => !PARTICLE_WORD.test(t));
+  return core.length === 2 && FIRST_NAMES.has(core[0].toLowerCase());
 }
 
 // True when a phone number or e-mail address stands in the line at index at or in the lines after it.
@@ -996,7 +1009,10 @@ function contactInText(text, company) {
     for (const line of lines.slice(i + 1, i + 3)) {
       const saluted = line.match(SALUTED_NAME_LINE);
       const bare = saluted ? null : line.match(BARE_NAME_LINE);
-      const name = saluted ? trimContactName(saluted[1], false) : bare ? trimContactName(bare[1], true) : '';
+      // Without a salutation the name must look like a person: the address block often holds the
+      // company line, also when the company name is not known (Graphify, PR #481).
+      const bareName = bare ? trimContactName(bare[1], true) : '';
+      const name = saluted ? trimContactName(saluted[1], false) : looksLikePersonName(bareName) ? bareName : '';
       if (name && !isCompanyLine(name, company)) return name;
     }
   }
@@ -1495,7 +1511,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-16.2';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-16.3';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,
