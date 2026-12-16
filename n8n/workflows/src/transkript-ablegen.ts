@@ -50,14 +50,16 @@ if (a.version !== 1) return bad('version muss 1 sein');
 if (!Array.isArray(a.items) || !a.items.length) return bad('items fehlt oder ist leer');
 if (a.items.length > 1000) return bad('zu viele Einträge (höchstens 1000)');
 const ROLES = ['agent', 'user', 'tool'];
-const ISO = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$/;
+// Ohne Rückstrich geschrieben: Der Text steht in einem Template-Literal, und so gibt es nichts zu entwerten.
+const ISO = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?Z$/;
 const iso = (v) => (typeof v === 'string' && ISO.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
 const items = [];
 for (const it of a.items) {
   if (!it || typeof it !== 'object' || !ROLES.includes(it.role) || typeof it.text !== 'string') return bad('Eintrag ohne gültige role oder text');
   const text = it.text.trim();
   if (!text) continue;
-  if (text.length > 4000) return bad('Text eines Eintrags zu lang (höchstens 4000 Zeichen)');
+  // Zeichen zählen wie Python (Codepunkte), nicht UTF-16-Einheiten: Der Agent kürzt auf 4000 Zeichen.
+  if (Array.from(text).length > 4000) return bad('Text eines Eintrags zu lang (höchstens 4000 Zeichen)');
   // Werkzeug: nur der Name. Argumente und Ergebnisse (Telefonnummer, E-Mail, Preise) gehören nicht in die Ablage.
   if (it.role === 'tool' && !/^[A-Za-z0-9_.-]{1,120}$/.test(text)) return bad('tool-Eintrag darf nur den Namen des Werkzeugs tragen');
   items.push({ role: it.role, text, at: iso(it.at) });

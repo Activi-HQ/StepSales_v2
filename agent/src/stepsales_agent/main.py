@@ -116,10 +116,14 @@ async def _store_and_close(
     """Nach dem Auflegen: Transkript schicken, Client schließen. Wirft nie."""
     try:
         await store_transcript(client, recorder, test=test, test_only=test_only)
-        if client is not None:
-            await client.aclose()
     except Exception:  # noqa: BLE001 - letzter Schritt des Jobs, nichts darf hier herausfallen
-        logger.exception("transcript client did not close cleanly")
+        logger.exception("transcript not stored")
+    finally:
+        if client is not None:
+            try:
+                await client.aclose()
+            except Exception:  # noqa: BLE001
+                logger.exception("transcript client did not close cleanly")
 
 
 def _sip_outcome(exc: api.SipCallError) -> str:

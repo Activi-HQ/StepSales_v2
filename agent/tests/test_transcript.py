@@ -241,12 +241,32 @@ def test_test_only_needs_an_explicit_false(monkeypatch: pytest.MonkeyPatch) -> N
         ), raw
 
 
-def test_web_test_never_sends(monkeypatch: pytest.MonkeyPatch) -> None:
-    settings = settings_with(
-        monkeypatch,
-        without=("LIVEKIT_SIP_OUTBOUND_TRUNK_ID",),
-        STEPSALES_WEB_TEST="true",
-        N8N_TRANSCRIPT_WEBHOOK_URL="https://n8n.example.com/webhook/stepsales-transkript",
-    )
-    assert settings.transcript_webhook_url == ""
-    assert transcript_client(settings, "call-TEST-0001") is None
+def test_web_test_never_sends_and_ignores_the_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    # auch eine unbrauchbare Adresse hält den Web-Test nicht auf (Graphify, PR #485)
+    for url in ("https://n8n.example.com/webhook/stepsales-transkript", "kaputt"):
+        settings = settings_with(
+            monkeypatch,
+            without=("LIVEKIT_SIP_OUTBOUND_TRUNK_ID",),
+            STEPSALES_WEB_TEST="true",
+            N8N_TRANSCRIPT_WEBHOOK_URL=url,
+        )
+        assert settings.transcript_webhook_url == ""
+        assert transcript_client(settings, "call-TEST-0001") is None
+
+
+async def test_client_is_closed_even_if_storing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    import stepsales_agent.main as main_module
+
+    async def boom(*_a: Any, **_k: Any) -> str:
+        raise RuntimeError("TEST unerwartet")
+
+    class Client(FakeCaller):
+        closed = False
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    monkeypatch.setattr(main_module, "store_transcript", boom)
+    client = Client()
+    await _store_and_close(client, recorder(), test=True, test_only=True)  # type: ignore[arg-type]
+    assert client.closed is True

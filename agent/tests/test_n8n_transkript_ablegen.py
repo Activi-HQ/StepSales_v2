@@ -106,6 +106,33 @@ def test_invalid_requests_are_rejected(src: str, payload: dict[str, Any]) -> Non
     assert out["response"]["ok"] is False and out["response"]["error"]["code"] == "bad_request"
 
 
+def test_text_limit_counts_characters_like_the_agent(src: str) -> None:
+    """Graphify, PR #485: 4000 Emoji sind in Python 4000 Zeichen, in JavaScript 8000 Einheiten."""
+    ok = validate(src, body(args={"items": [{"role": "user", "text": "😀" * 4000}]}))
+    assert ok["valid"] is True and len(ok["items"][0]["text"]) == 4000
+    assert (
+        validate(src, body(args={"items": [{"role": "user", "text": "😀" * 4001}]}))["valid"]
+        is False
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "kept"),
+    [
+        ("2026-12-01T08:30:02Z", True),
+        ("2026-12-01T08:30:02.123456Z", True),
+        ("2026-12-01T08:30:02.000+01:00", False),
+        ("2026-12-01 08:30:02Z", False),
+        ("2026-13-45T99:99:99Z", False),
+        ("\\d{4}", False),
+        (1796113802, False),
+    ],
+)
+def test_times_are_kept_only_in_iso_utc(src: str, value: Any, kept: bool) -> None:
+    out = validate(src, body(args={"items": [{"role": "user", "text": "TEST", "at": value}]}))
+    assert out["items"][0]["at"] == (value if kept else None)
+
+
 def test_file_follows_the_contract(src: str) -> None:
     valid = validate(src, body())
     out = build(src, valid, {"id": "recCALL0000000001", "Call-ID": CALL_ID, "Testdaten": True})

@@ -176,7 +176,8 @@ def load_settings() -> Settings:
             "http://localhost"
         ):
             raise ConfigError("Inbound braucht N8N_INBOUND_WEBHOOK_URL (https)")
-    transcript_url = _env("N8N_TRANSCRIPT_WEBHOOK_URL") or ""
+    # Im Web-Test wird nie gesendet: die Adresse zählt dort nicht und wird nicht geprüft.
+    transcript_url = "" if web_test else _env("N8N_TRANSCRIPT_WEBHOOK_URL") or ""
     if transcript_url and not (
         transcript_url.startswith("https://") or transcript_url.startswith("http://localhost")
     ):
@@ -224,7 +225,7 @@ def load_settings() -> Settings:
         report_name=report_name,
         inbound_webhook_url=inbound_url,
         inbound_test_numbers=test_numbers,
-        transcript_webhook_url="" if web_test else transcript_url,
+        transcript_webhook_url=transcript_url,
         transcript_test_only=(_env("STEPSALES_TRANSCRIPT_TEST_ONLY", "true") or "true").lower()
         != "false",
     )
