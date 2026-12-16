@@ -65,6 +65,7 @@ Eine Datei je Gespräch. Ein zweites Schreiben mit derselben Call-ID ersetzt die
 | `200 {"ok": true, "data": {"stored": true, "items": 3}}` | abgelegt |
 | `200 {"ok": false, "error": {"code": "not_test"}}` | kein Testgespräch laut `Anrufe.Testdaten`; nichts abgelegt |
 | `200 {"ok": false, "error": {"code": "call_unknown"}}` | kein Anruf mit dieser Call-ID in Airtable |
+| `200 {"ok": false, "error": {"code": "call_ambiguous"}}` | zehn oder mehr Anrufe mit dieser Call-ID; nichts abgelegt |
 | `200 {"ok": false, "error": {"code": "too_large"}}` | Datei über 1.000.000 Bytes |
 | `400 {"ok": false, "error": {"code": "bad_request"}}` | Umschlag, Call-ID oder Einträge ungültig |
 | `500` ohne Inhalt | Airtable oder R2 nicht erreichbar |

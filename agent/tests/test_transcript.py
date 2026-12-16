@@ -190,6 +190,9 @@ async def test_oversized_transcript_is_shortened_from_the_front() -> None:
     items = [{"role": "user", "text": f"{i} " + "ä" * 3990, "at": None} for i in range(200)]
     kept = fit_to_size(items)
     assert 0 < len(kept) < len(items)
+    # nicht mehr weglassen als nötig: mit einem Eintrag mehr wäre es über der Grenze
+    one_more = items[len(items) - len(kept) - 1 :]
+    assert len(json.dumps(one_more, ensure_ascii=False).encode()) > 900_000
     assert kept[-1] is items[-1]
     assert len(json.dumps(kept, ensure_ascii=False).encode()) <= 900_000
     small = items[:3]

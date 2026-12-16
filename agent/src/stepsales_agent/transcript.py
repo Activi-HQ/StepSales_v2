@@ -66,18 +66,20 @@ def transcript_items(history: Iterable[Any]) -> list[dict[str, Any]]:
 
 
 def fit_to_size(items: list[dict[str, Any]], limit: int = MAX_BYTES) -> list[dict[str, Any]]:
-    """Kürzt von vorn, bis die Einträge als JSON unter die Grenze passen. Sonst lehnte n8n das
-    ganze Gespräch ab (too_large) und nichts wäre abgelegt (Graphify, PR #485)."""
-
-    def size(rows: list[dict[str, Any]]) -> int:
-        return len(json.dumps(rows, ensure_ascii=False).encode("utf-8"))
-
-    kept = items
-    while len(kept) > 1 and size(kept) > limit:
-        kept = kept[max(1, len(kept) // 10) :]
-    if len(kept) < len(items):
-        logger.warning("transcript shortened", extra={"transcript_dropped": len(items) - len(kept)})
-    return kept
+    """Kürzt von vorn, bis die Einträge als JSON unter die Grenze passen, und lässt dabei nicht
+    mehr weg als nötig. Sonst lehnte n8n das ganze Gespräch ab (too_large) und nichts wäre
+    abgelegt (Graphify, PR #485). Der letzte Eintrag bleibt immer."""
+    # Größe je Eintrag einmal messen; +2 für „, “ zwischen den Einträgen, +2 für die Klammern.
+    sizes = [len(json.dumps(item, ensure_ascii=False).encode("utf-8")) + 2 for item in items]
+    total = sum(sizes) + 2
+    start = 0
+    while start < len(items) - 1 and total > limit:
+        total -= sizes[start]
+        start += 1
+    if start:
+        logger.warning("transcript shortened", extra={"transcript_dropped": start})
+        return items[start:]
+    return items
 
 
 class TranscriptRecorder:

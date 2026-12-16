@@ -114,6 +114,9 @@ const rows = $input.all().map((i) => flat(i.json)).filter((r) => r.id && r['Call
 const no = (code, message) => [{ json: { store: false, response: { ok: false, error: { code, message } } } }];
 // Der Anruf muss in Airtable stehen: Das Dashboard findet ein Transkript nur über Anrufe.Call-ID.
 if (!rows.length) return no('call_unknown', 'Zu dieser Call-ID gibt es keinen Anruf');
+// Die Suche liefert höchstens 10 Zeilen. Sind es 10, kann es weitere geben, die hier niemand sieht:
+// dann wird nicht abgelegt (Graphify, PR #485).
+if ($input.all().length >= 10) return no('call_ambiguous', 'Zu dieser Call-ID gibt es zu viele Anrufe');
 // Bis Frist, Leserkreis und Hinweis im Gespräch entschieden sind (#4, ADR-0035): nur Testgespräche.
 // Maßgeblich ist Anrufe.Testdaten, nicht die Angabe des Agents.
 const ONLY_TEST = true;

@@ -171,6 +171,11 @@ def test_duplicate_call_id_needs_every_row_to_be_test(src: str) -> None:
         assert out["store"] is False and out["response"]["error"]["code"] == "not_test"
     both = build(src, valid, [test_row, {**test_row, "id": "recCALL0000000003"}])
     assert both["store"] is True
+    # zehn Treffer = Grenze der Suche erreicht: es kann weitere geben, also nicht ablegen
+    ten = [{**test_row, "id": f"recCALL00000000{i:02d}"} for i in range(10)]
+    full = build(src, valid, ten)
+    assert full["store"] is False and full["response"]["error"]["code"] == "call_ambiguous"
+    assert build(src, valid, ten[:9])["store"] is True
     assert "limit: 10" in src and "limit: 1," not in src.split("name: 'Find call'", 1)[1][:900]
 
 
