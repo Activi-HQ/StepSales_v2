@@ -2,7 +2,7 @@
 
 Bezug: #483, [ADR-0035](../adr/0035-transkript-ablage-in-r2.md), [Vertrag](../contracts/transkript-ablage.md).
 
-**Stand 2026-12-16, 13:55 Uhr (Europe/Sarajevo):** Der Bucket besteht (Schritt 1). Sonst steht alles nur im Repo: kein Workflow in n8n, keine Credential, keine gesetzte Adresse am Agent, Dashboard mit dem Reiter „Gespräche“ nicht deployt. Es wird nichts abgelegt.
+**Stand 2026-12-16, 14:05 Uhr (Europe/Sarajevo):** Der Bucket besteht (Schritt 1). In n8n gibt es die Credential `StepSales R2 Transkripte` **ohne Schlüssel** (Schritt 3) und den Workflow, **inaktiv** und nie ausgeführt (Schritt 4). Offen: R2-Token anlegen und die zwei Schlüssel eintragen (Schritt 2, Adel), Workflow veröffentlichen, Dashboard mit dem Reiter „Gespräche“ deployen, Adresse am Agent setzen. Es wird nichts abgelegt.
 
 ## Auslöser
 
@@ -38,7 +38,9 @@ Jeder Schritt braucht die Freigabe nach AGENTS.md §4 (Deploy, Workflow aktivier
    **Erledigt am 2026-12-16** (Freigabe Adel im Chat; von Claude mit Wrangler angelegt, im selben Konto wie der Worker `stepsales-dashboard`). Danach gelesen: Standort `EEUR`, 0 Objekte, Zugriff über `r2.dev` aus, keine eigene Domain, als Lifecycle nur die Standardregel von Cloudflare (unfertige Multipart-Uploads nach 7 Tagen abbrechen). Wrangler bietet beim Anlegen an, die Bindung in `wrangler.jsonc` einzutragen: ablehnen, sie steht schon dort.
 2. **R2-Token für n8n** (Cloudflare → R2 → API-Tokens): „Object Read & Write“, **nur** auf den Bucket `stepsales-transkripte`. Access Key ID und Secret nur in n8n eintragen.
 3. **Credential in n8n** (Typ „S3“), Name genau `StepSales R2 Transkripte`: Endpoint `https://<Konto-ID>.eu.r2.cloudflarestorage.com`, Region `auto`, „Force Path Style“ an.
+   **Angelegt am 2026-12-16** (Freigabe Adel im Chat; von Claude im Browser), mit Endpoint, Region und „Force Path Style“, **ohne Access Key ID und Secret**. Die zwei Schlüssel trägt Adel ein; bis dahin scheitert jeder Schreibversuch (Antwort 500).
 4. **Workflow nach n8n übernehmen** aus `n8n/workflows/src/transkript-ablegen.ts` ([n8n-Abgleich](n8n-abgleich.md)). In den Einstellungen des Workflows: erfolgreiche **und** fehlgeschlagene Ausführungen **nicht speichern**, sonst steht der Wortlaut zusätzlich in n8n. Dann veröffentlichen.
+   **Angelegt am 2026-12-16** (Freigabe Adel im Chat; von Claude über n8n-MCP `create_workflow_from_code`, Stand `main` `40d0dea`): `7Nx2SoG7xwrSDfip`, **inaktiv**, nie ausgeführt. Danach gelesen: 12 Nodes; Credentials „StepSales Tools Secret“, „StepSales Airtable“, „StepSales R2 Transkripte“; Ausführungen werden nicht gespeichert (erfolgreich, fehlgeschlagen, manuell); Zeitzone Europe/Berlin. Beim Anlegen weist n8n dem Airtable-Node von selbst eine fremde Airtable-Credential zu: nach dem Anlegen prüfen und auf „StepSales Airtable“ stellen (hier geschehen). **Veröffentlichen steht aus** und braucht ein eigenes „bestätige“.
 5. **Dashboard deployen** ([dashboard.md](dashboard.md)); der Bucket aus Schritt 1 muss bestehen.
 6. **Agent:** `N8N_TRANSCRIPT_WEBHOOK_URL=https://n8n.activi.io/webhook/stepsales-transkript` als Secret setzen und den Agent deployen ([deploy.md](deploy.md)).
 
