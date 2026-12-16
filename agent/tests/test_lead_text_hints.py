@@ -207,8 +207,38 @@ def test_owner_named_in_company_is_a_person(text: str) -> None:
     assert contact(text, OWNER_COMPANY) == "Max Testmann"
 
 
-def test_full_company_line_stays_out() -> None:
-    assert contact("Kontakt\nTestbau Muster\n030 0000001", "Testbau Muster GmbH & Co. KG") == ""
+@pytest.mark.parametrize(
+    ("text", "company"),
+    [
+        ("Kontakt\nTestbau Muster\n030 0000001", "Testbau Muster GmbH & Co. KG"),
+        # Graphify, PR #481: verkürzter Firmenname bleibt Firmenzeile
+        (
+            "Bewerbung bitte an:\nTestbau Muster\nTeststraße 1\n030 0000001",
+            "Testbau Muster Bau GmbH",
+        ),
+        ("Bewerbung bitte an:\nMuster Bau\nTeststraße 1\n030 0000001", "KFZ Muster Bau GmbH"),
+    ],
+)
+def test_company_line_stays_out(text: str, company: str) -> None:
+    assert contact(text, company) == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "company", "expected"),
+    [
+        # Graphify, PR #481: zweibuchstabiger Vorname aus der Liste
+        ("Kontakt\nJo Muster\n030 0000001", "Muster GmbH", "Jo Muster"),
+        # Anrede macht den Namen zur Person
+        ("Bewerbungen an:\nHerr Max Muster\n030 0000001", "Max Muster GmbH", "Herr Max Muster"),
+    ],
+)
+def test_first_name_or_salutation_marks_a_person(text: str, company: str, expected: str) -> None:
+    assert contact(text, company) == expected
+
+
+def test_owner_with_unknown_first_name_stays_out() -> None:
+    # Vorname nicht in der Liste: lieber kein Name als ein falscher (Weg 1, Denis 2026-12-16)
+    assert contact("Kontakt\nZorbax Muster\n030 0000001", "Zorbax Muster Bau GmbH") == ""
 
 
 @pytest.mark.parametrize(
@@ -246,6 +276,8 @@ def test_contact_in_application_address_block(text: str, company: str, expected:
         "Senden Sie Ihre Bewerbung an:\nTEST Bau GmbH\nTeststraße 1\n030 0000001",
         "Bewerbung bitte an:\ninfo@example.test\nTel. 030 0000001",
         "Bitte senden Sie Ihre Bewerbung an info@example.test oder rufen Sie an: 030 0000001",
+        # Graphify, PR #481: ohne Doppelpunkt kein Adressblock
+        "Bewerbung bitte an\nAnna Test\n030 0000001",
         # Name, aber keine Nummer oder E-Mail in der Nähe
         "Bewerbung bitte an:\nAnna Test\nTeststraße 1\n10115 Berlin",
     ],

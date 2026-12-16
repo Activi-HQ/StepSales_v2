@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-16.1';
+const LEAD_CORE_VERSION = '2026-12-16.2';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -768,9 +768,9 @@ const BARE_NAME_LINE = new RegExp('^(' + BARE_NAME + ')' + NAME_LINE_END);
 const CONTACT_INLINE_BARE = new RegExp('^(?:(?:Ihre?|Deine?|Unsere?)\\\\s+)?' + CONTACT_LABEL + '\\\\s*:\\\\s*(' + BARE_NAME + ')' + NAME_LINE_END);
 // 5) address block for the application, #480: a line ending in "an:" that asks to send the
 //    application ("Dann senden Sie Ihre Bewerbung bitte an:", "Bewerbungen bitte an", "Ihre
-//    Unterlagen richten Sie an:"), within the next two lines a name. Counts only with a phone number
+//    Unterlagen richten Sie an:"; the colon is required), within the next two lines a name. Counts only with a phone number
 //    or e-mail address within the following lines; a company line before the name is skipped.
-const APPLY_TO_LINE = /(?:Bewerbung|Unterlagen|Lebenslauf|senden|schicken|richten)[^\\n]{0,80}\\s(?:an|z\\.\\s?Hd\\.?)\\s*:?$/i;
+const APPLY_TO_LINE = /(?:Bewerbung|Unterlagen|Lebenslauf|senden|schicken|richten)[^\\n]{0,80}\\s(?:an|z\\.\\s?Hd\\.?)\\s*:$/i;
 const SALUTED_NAME_LINE = new RegExp('^(' + SALUTED_NAME + ')' + NAME_LINE_END);
 const PHONE_OR_MAIL = new RegExp(PHONE_ONE + '|[\\\\w.+-]+@[\\\\w-]+\\\\.[\\\\w.-]+');
 const CONTACT_LOOKAHEAD_LINES = 7;
@@ -908,17 +908,50 @@ function trimContactName(raw, needTwo) {
   return cleanContactName(lead.concat(tokens).join(' '));
 }
 
-// A "name" made only of words from the company name is the company line, not a person. Since #480
-// it must also hold every word of the company name except the legal form: in "KFZ Reparaturen
-// Michael Krüschet" the owner "Michael Krüschet" is a person, "Testbau Muster" in
-// "Testbau Muster GmbH & Co. KG" is the company line.
+// A "name" made only of words from the company name is the company line, not a person. Exception
+// since #480 (decision Denis, 2026-12-16, way 1): a salutation, or a first word that is a common
+// first name, makes it a person - the owner of "KFZ Reparaturen Michael Krüschet" is "Michael
+// Krüschet", while "Testbau Muster" stays the company line of "Testbau Muster Bau GmbH".
+// The list is common first names in Germany (assumption, not from a source); a rare first name
+// is missing, then the line stays out (no name rather than a wrong one).
+const FIRST_NAMES = new Set((
+  'aaron adam adrian ahmet alexa alexander alexandra alfred ali alina amelie amir ana anastasia ' +
+  'andre andrea andreas andrej angela angelika anja anke ann anna anne annette annika anton antonia ' +
+  'armin arne arthur astrid axel barbara bastian beate benedikt benjamin benno bernd bernhard berta ' +
+  'bettina bianca birgit bjoern björn bodo boris brigitte burak can carina carl carla carmen ' +
+  'carolin caroline carsten cem charlotte chiara christa christian christiane christina christine ' +
+  'christoph christopher clara claudia conrad cornelia dagmar damian daniel daniela danijel darko ' +
+  'david denis deniz dennis detlef diana dieter dietmar dirk dominik doris dorothea edin edith egon ' +
+  'elena elias elif elisabeth elke ella ellen elmar emil emily emine emir emma enrico eric erik ' +
+  'erika ernst esra eva ewald fabian fatih fatma felix ferdinand finn florian frank franz franziska ' +
+  'frauke frieda friedrich fritz gabriel gabriele georg gerd gerda gerhard gertrud gisela goran ' +
+  'gregor greta guido gunnar günter günther hakan hanna hannah hannelore hannes hans harald hartmut ' +
+  'hasan heike heiko heinrich heinz helena helga helmut hendrik henrik henry herbert hermann hilde ' +
+  'holger horst hubert hugo hüseyin ibrahim ida igor ilona ina ines ingo ingrid irene iris isabel ' +
+  'isabell ivan ivana jakob jan jana janina jannik jasmin jens jessica jo joachim jochen johann ' +
+  'johanna johannes jonas jonathan josef julia julian juliane jutta jürgen kai karin karl karla ' +
+  'karsten katharina kathrin katja katrin kemal kerstin kevin kim klara klaus konrad kristina lara ' +
+  'larissa lars laura lea lena leni leo leon leonie levin lilli lina linda lisa lothar louis luca ' +
+  'lucas luisa luise lukas lutz magdalena maik maja malte mandy manfred manuel manuela marc marcel ' +
+  'marco marcus maren margarete maria marianne marie marina mario marion marius mark markus marlene ' +
+  'martha martin martina marvin mathias matthias max maximilian mehmet melanie melina merve mia ' +
+  'michael michaela michelle miriam mirko mohamed monika moritz murat mustafa nadine nadja natalie ' +
+  'natascha nico nicole niklas nils nina noah norbert olga oliver oskar ozan patricia patrick paul ' +
+  'paula peter petra philipp pia rainer ralf ralph ramona rebecca regina reinhard reinhold renate ' +
+  'rene richard robert robin roland rolf roman ronja rosemarie rudolf ruth sabine sabrina sandra ' +
+  'sara sarah sascha sebastian selin serkan silke silvia simon simone sofia sonja sophia sophie ' +
+  'stefan stefanie steffen stephan stephanie susanne svea sven svenja tanja tatjana theo thomas ' +
+  'thorsten til till tim timo tina tobias tom tomislav torsten udo ulrich ulrike ursula ute uwe ' +
+  'valentin vanessa vera verena viktor viktoria volker walter werner wilhelm willi wolfgang yasemin ' +
+  'yusuf zeynep '
+).trim().split(' '));
 function isCompanyLine(name, company) {
-  const words = (s) => cleanText(s).toLowerCase().split(/[^a-zäöüß0-9]+/).filter((t) => t.length > 2);
-  const comp = words(company);
-  const tokens = words(name);
-  if (!comp.length || !tokens.length || !tokens.every((t) => comp.includes(t))) return false;
-  const LEGAL = new RegExp(LEGAL_WORDS.source);
-  return comp.filter((t) => !LEGAL.test(t)).every((t) => tokens.includes(t));
+  const comp = cleanText(company).toLowerCase();
+  const tokens = cleanText(name).toLowerCase().split(' ').filter((t) => t.length > 2);
+  if (!comp || !tokens.length || !tokens.every((t) => comp.includes(t))) return false;
+  if (/^(Frau|Herrn?)\\s/.test(cleanText(name))) return false;
+  const words = cleanText(name).split(' ').filter((t) => !new RegExp('^' + PERSON_TITLE + '$').test(t));
+  return !(words.length >= 2 && FIRST_NAMES.has(words[0].toLowerCase()));
 }
 
 // True when a phone number or e-mail address stands in the line at index at or in the lines after it.
