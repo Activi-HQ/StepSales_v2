@@ -360,6 +360,26 @@ Freigabe von Adel im Chat (2026-12-16, „Preuzmi oba“, danach „Uvezi kroz C
 
 **Rückfall:** in n8n die Version von „Vorher“ wiederherstellen (`get_workflow_history`), solange n8n sie aufbewahrt; sonst den Quelltext von `main` `b83c234` („Lead-Quellen (TheirStack)“) bzw. `71d3798` („Leads aus Firmen“) übernehmen. Braucht ein „bestätige“.
 
+## Stand in n8n: Lead-Workflows auf `main` `14c5b25` (2026-12-17)
+
+Freigabe: Denis im Chat, 2026-12-17, 20:00 Uhr („Workflow alle auf live übertragen. Bestätige ich hiermit.“), gewertet als Übernahme des Codes, nicht als Aktivieren. Übernommen 23:37–23:41 Uhr (Europe/Sarajevo) von Claude, Import im Editor über „Claude in Chrome“ im Browser von Denis, wie am 2026-12-16 (Abschnitt „Lead-Workflows auf `main` `84e7494`“). Nicht aktiviert, nicht veröffentlicht, nicht ausgeführt; kein Aufruf bei TheirStack oder Apify, nichts in Airtable geschrieben.
+
+| Workflow | Vorher | Nachher (inaktiv, keine aktive Version) | Ergebnis Vergleich (`compare_export.mjs` gegen `14c5b25`) |
+| --- | --- | --- | --- |
+| Leads aus Firmen `sxsIozeOtAoN4TBk` | `5c58bf96-…` | `9350401e-76fb-43f3-ae09-d75db75c9e75` | Code 3 von 3 gleich, Nodes 13/13, Verbindungen 12/12, Notiz 1/1. Einzige Abweichung: Gruppe „Lesen“ nur in n8n (wie bisher) |
+| Lead-Quellen (TheirStack) `sfjTkghxLsk9h4iP` | `42893106-43f5-4675-9390-32c32644a9ee` | `f1ff6135-f8e2-4db5-808b-405a505a96bb` | gleich: Code 14 von 14, Nodes 51/51, Verbindungen 57/57, Notiz 1/1, Gruppen 8/8 |
+| Lead-Quellen (Apify) `XTKudoj6KRgFuq69` | `140538c7-…` | `7507eb63-a8f4-4d8b-8a2e-bbc47e14feb3` | Code 5 von 5 gleich, Nodes 14/14, Verbindungen 14/14, Gruppen 3/3. 22 Abweichungen vom Typ „Parameter“ (Standardwerte, die n8n nicht speichert); dieselben gab es vorher |
+
+**Was neu in n8n steht:** in „Lead-Quellen (TheirStack)“ der Branchenfilter (#498, `theirstack-core` `2026-12-17.1`, `industry_id_not_or_null`, nur mit `ohne_ausgeschlossene_branchen: true` aus `config/theirstack.json`); in allen drei Workflows `lead-core` `2026-12-17.7` von `main`: 46 Suchbegriffe (`TERMS`, #204) und die erweiterte Erkennung des Ansprechpartners ohne Anrede (#494). Geändert hat sich nur Code: 9 Nodes in „Lead-Quellen (TheirStack)“, 1 in „Leads aus Firmen“, 3 in „Lead-Quellen (Apify)“.
+
+**Wie übernommen:** je Workflow eine Import-Datei aus der Definition in n8n, nur `jsCode` der abweichenden Nodes durch den Quelltext ersetzt, ohne `nodeGroups`; vor dem Import mit `compare_export.mjs` geprüft. Im Editor: alle Nodes löschen, importieren, speichern. Danach die vom Editor entfernten Standard-Parameter und die Gruppen mit `update_workflow` auf den Stand vor dem Import gesetzt (13, 48 und 2 Operationen; Zwischenversionen `9ab472fb-…`, `749cd476-…`, `41d1d6e3-…`). Ein Schreiben über den Konnektor scheitert mit HTTP 423, solange der Workflow im Editor offen ist.
+
+**Zusätzlich geprüft** (Definition vorher gegen nachher, ohne `jsCode`, `id`, `position`, `webhookId`): alle Parameter, Credentials, Verbindungen, Gruppen und Einstellungen gleich wie vorher. **Abweichung:** In „Lead-Quellen (TheirStack)“ hat der Editor die `webhookId` von „Start per Webhook“ und „Warten“ neu vergeben. Die Adresse `POST /webhook/stepsales-scraping-start` hängt am festen `path` und bleibt; „Warten“ wartet nur 10 Sekunden und nutzt keine Rückruf-Adresse.
+
+**Nicht geprüft:** ein Lauf mit dem neuen Stand (braucht ein eigenes „bestätige“; ein Schreiblauf bei TheirStack kostet Credits). Dieselbe Sitzung hat geändert und verglichen.
+
+**Rückfall:** in n8n die Version „Vorher“ wiederherstellen (`get_workflow_history`), solange n8n sie aufbewahrt. Braucht ein „bestätige“.
+
 ## Stand in n8n: Übernahme #460 (2026-12-16)
 
 Freigabe: „bestätige“ von Denis am 2026-12-16, 05:05 Uhr (Europe/Sarajevo), für die Übernahme von „Agent-Tools“, „Dispatcher“ und „Tagesbericht“ nach n8n. Stand von `main`: `99aaa3c` (PR #477). Übernommen per `update_workflow` (n8n-MCP), Claude, 05:09–05:19 Uhr. Kein Lauf ausgeführt, in Airtable nichts geschrieben.
