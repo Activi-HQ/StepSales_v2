@@ -31,7 +31,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-17.5';
+const LEAD_CORE_VERSION = '2026-12-17.6';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -791,10 +791,11 @@ const APPLY_TO_LINE = /(?:Bewerbung|Unterlagen|Lebenslauf|senden|schicken|richte
 //    "Dein Ansprechpartner ist unser Geschäftsführer, Max Muster.", "Ihre Ansprechpartnerinnen sind …"
 const PHONE_INTRO = '(?:(?:der|dieser)\\\\s+(?:Telefonnummer|Rufnummer|Nummer|Durchwahl)\\\\s+|Tel\\\\.?:?\\\\s*|Telefon:?\\\\s*)?';
 //    The sentence and the name stay on one line: "\\s" would also match the line break between
-//    two lines of the ad (Graphify, PR #497). The lines hold single blanks only (contactLines).
-const ONE_LINE = (src) => src.split('\\\\s').join('[ ]');
-const CONTACT_PERSON_UNDER = new RegExp(ONE_LINE('\\\\b(?:an|bei)\\\\s+(' + BARE_NAME + ')\\\\s+unter\\\\s+' + PHONE_INTRO) + PHONE_ONE, 'g');
-const CONTACT_AVAILABLE = new RegExp(ONE_LINE('\\\\bsteh(?:t|en)\\\\s+(?:[Ii]hnen|[Dd]ir|[Ee]uch)\\\\s+(?:[a-zäöüß]+\\\\s+){0,3}(' + BARE_NAME + ')\\\\b') + '(?:[^\\\\n]{0,60}?' + PHONE_ONE + '|' + ONE_LINE('\\\\s+(?:[a-zäöüß]+\\\\s+){0,3}zur\\\\s+Verfügung') + ')', 'g');
+//    two lines of the ad, also inside the phone number (Graphify, PR #497). The lines hold
+//    single blanks only (contactLines).
+const ONE_LINE = (src) => src.split('\\\\s').join(' ');
+const CONTACT_PERSON_UNDER = new RegExp(ONE_LINE('\\\\b(?:an|bei)\\\\s+(' + BARE_NAME + ')\\\\s+unter\\\\s+' + PHONE_INTRO + PHONE_ONE), 'g');
+const CONTACT_AVAILABLE = new RegExp(ONE_LINE('\\\\bsteh(?:t|en)\\\\s+(?:[Ii]hnen|[Dd]ir|[Ee]uch)\\\\s+(?:[a-zäöüß]+\\\\s+){0,3}(' + BARE_NAME + ')\\\\b(?:[^\\\\n]{0,60}?' + PHONE_ONE + '|\\\\s+(?:[a-zäöüß]+\\\\s+){0,3}zur\\\\s+Verfügung)'), 'g');
 const CONTACT_IS = new RegExp(STRONG_LABEL + '\\\\s+(?:ist|sind)\\\\s+[^\\\\n.:]{0,50}?(' + ONE_LINE(BARE_NAME) + ')(?=\\\\s*(?:[.,;(]|$|\\\\n)|\\\\s+(?:und|oder|unter|Tel\\\\b|Telefon))', 'g');
 // A word before the name that names the person's role ("Personalleiterin Anna Muster").
 const ROLE_BEFORE_NAME = /(leiter|leiterin|leitung|führer|führerin|inhaber|inhaberin|chef|chefin|kollege|kollegin|referent|referentin|manager|managerin|meister|meisterin|direktor|direktorin|recruiter|recruiterin|assistent|assistentin|bearbeiter|bearbeiterin|vorstand|prokurist|prokuristin)$/i;
@@ -925,17 +926,21 @@ function contactEmailInText(text) {
 // streets share with surnames ("Mühlenweg", "Hansaring", "Ring" - "Döring", "Hellweg", "Ring"). Such a
 // word stays when it can be the surname: every name word before it is a common first name, or
 // there is none ("Max Döring", "Herr Döring"); after another surname it is a street
-// ("Anna Muster Mühlenweg").
+// ("Anna Muster Mühlenweg") and so it is before a house number ("Anna Hansaring 12").
 const STREET_TOKEN = /(str\\.?|straße|strasse|platz|allee|gasse|chaussee)$/i;
 const STREET_OR_SURNAME = /(weg|ring|damm|ufer)$/i;
 function cleanContactName(name) {
   const isLead = (t) => /^(Frau|Herrn?)$/.test(t) || new RegExp('^' + PERSON_TITLE + '$').test(t);
   const kept = [];
   const before = [];
-  for (const t of cleanText(name).split(' ')) {
+  const all = cleanText(name).split(' ');
+  for (let i = 0; i < all.length; i += 1) {
+    const t = all[i];
     if (!t || /\\d/.test(t) || STREET_TOKEN.test(t)) continue;
     const lead = isLead(t);
-    if (!lead && STREET_OR_SURNAME.test(t) && !before.every((b) => FIRST_NAMES.has(b.toLowerCase().split('-')[0]))) continue;
+    // A house number right after the word makes it a street ("Anna Hansaring 12").
+    const numbered = /^\\d/.test(all[i + 1] || '');
+    if (!lead && STREET_OR_SURNAME.test(t) && (numbered || !before.every((b) => FIRST_NAMES.has(b.toLowerCase().split('-')[0])))) continue;
     kept.push(t);
     if (!lead && !PARTICLE_WORD.test(t)) before.push(t);
   }
@@ -969,7 +974,7 @@ function trimContactName(raw, needTwo) {
 // The list is common first names in Germany (assumption, not from a source); a rare first name
 // is missing, then the line stays out (no name rather than a wrong one). Extended in #494 after
 // four of five names in a second sample of stored ads were missing. Left out on purpose because
-// they are also ordinary or company words: August, Rosa, Otto, Wolf, Falk, Meta.
+// they are also ordinary words, places or company words: August, Rosa, Otto, Wolf, Falk, Meta, Hagen.
 const FIRST_NAMES = new Set((
   'aaron achim adam adrian ahmet albert alex alexa alexander alexandra alfred ali alina alois ' +
   'amelie amir ana anastasia andre andrea andreas andrej andré andy anett angela angelika anja ' +
@@ -987,7 +992,7 @@ const FIRST_NAMES = new Set((
   'finn fiona florian frank franz franziska frauke fred frederic frederik frederike frieda ' +
   'friederike friedhelm friedrich fritz gabi gabriel gabriele georg gerald gerd gerda gerhard ' +
   'gerlinde gernot gero gerrit gertrud gesa gina gisela goran gottfried gregor greta grit gudrun ' +
-  'guido gunnar günter günther hagen hakan hanna hannah hannelore hannes hans harald hartmut hasan ' +
+  'guido gunnar günter günther hakan hanna hannah hannelore hannes hans harald hartmut hasan ' +
   'hedwig heidi heidrun heike heiko heiner heinrich heinz helena helene helga helge helmut hendrik ' +
   'henning henri henriette henrik henrike henry herbert hermann hilde hilmar holger horst hubert ' +
   'hugo hüseyin ibrahim ida igor ilka ilona ilse imke ina ines inga inge ingo ingolf ingrid insa ' +
@@ -2619,7 +2624,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-17.5';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-17.6';
 const THEIRSTACK_CORE_VERSION = '2026-12-14.2';
 const b = $('Aufbereiten').first().json;
 const start = $('Start prüfen').first().json;

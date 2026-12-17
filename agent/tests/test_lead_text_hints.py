@@ -453,6 +453,9 @@ def test_contact_forms_from_stored_theirstack_ads(text: str, company: str, expec
         # der Name darf nicht aus zwei Zeilen zusammengesetzt werden (Graphify, PR #497)
         ("Bei Fragen steht Ihnen Anna\nTest unter 030 0000001 zur Verfügung.", ""),
         ("Schreiben Sie an Anna\nTest unter 030 0000001.", ""),
+        ("Schreiben Sie an Anna Test unter 030\n0000001.", ""),
+        # „Hagen“ ist auch ein Ort
+        ("Bei Fragen steht Ihnen Hagen Kunststoffe unter 030 0000001 zur Verfügung.", ""),
         # Stichwort ohne Person
         ("Sie sind erster Ansprechpartner beim Kunden.\n\nTEST GmbH\n\n030 0000001", "TEST GmbH"),
         ("**Ansprechpartner sein:** Zusammenarbeit mit den Eltern", ""),
@@ -497,6 +500,12 @@ def test_new_contact_forms_reject_non_persons(text: str, company: str) -> None:
 )
 def test_surname_that_ends_like_a_street(text: str, expected: str) -> None:
     assert contact(text) == expected
+
+
+def test_street_word_before_a_house_number_is_no_surname() -> None:
+    assert call('cleanContactName("Anna Hansaring 12")') == "Anna"
+    assert call('cleanContactName("Anna Döring")') == "Anna Döring"
+    assert call('cleanContactName("Anna Test Hauptstraße 5")') == "Anna Test"
 
 
 def test_list_marker_before_a_name_is_ignored() -> None:
