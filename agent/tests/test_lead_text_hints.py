@@ -443,6 +443,14 @@ def test_contact_forms_from_stored_theirstack_ads(text: str, company: str, expec
         ("Für die Erholung stehen dir standardmäßig 30 Urlaubstage pro Jahr zur Verfügung.", ""),
         ("Bei Fragen steht Ihnen unser Team Personal gerne zur Verfügung.", ""),
         ("Bei Fragen steht Ihnen Testwerk Nord gerne zur Verfügung.", ""),
+        # Firmen- oder Gewerbewort statt Nachname, anderes Wort vor dem Namen (Graphify, PR #497)
+        ("Auskunft erhalten Sie bei Hans Bau unter 030 0000001.", ""),
+        ("Bei Fragen steht Ihnen Peter Elektrotechnik unter 030 0000001 zur Verfügung.", ""),
+        ("Du erreichst uns bei Testmarkt Michael Test unter 030 0000001.", ""),
+        ("Ihr Ansprechpartner ist im Haus Anna Katharina.", ""),
+        # der Name darf nicht aus zwei Zeilen zusammengesetzt werden (Graphify, PR #497)
+        ("Bei Fragen steht Ihnen Anna\nTest unter 030 0000001 zur Verfügung.", ""),
+        ("Schreiben Sie an Anna\nTest unter 030 0000001.", ""),
         # Stichwort ohne Person
         ("Sie sind erster Ansprechpartner beim Kunden.\n\nTEST GmbH\n\n030 0000001", "TEST GmbH"),
         ("**Ansprechpartner sein:** Zusammenarbeit mit den Eltern", ""),
@@ -463,6 +471,25 @@ def test_contact_forms_from_stored_theirstack_ads(text: str, company: str, expec
 )
 def test_new_contact_forms_reject_non_persons(text: str, company: str) -> None:
     assert contact(text, company) == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Nachnamen, die wie eine Straße enden (Graphify, PR #497)
+        ("Bei Fragen steht Ihnen Anna Döring unter 030 0000001 zur Verfügung.", "Anna Döring"),
+        ("Ihr Ansprechpartner ist Max Hellweg.", "Max Hellweg"),
+        ("Ansprechpartner: Herr Max Hering, Tel. 030 0000001", "Herr Max Hering"),
+        ("Ansprechpartnerin: Frau Döring", "Frau Döring"),
+        ("Ihre Ansprechpartnerin: Anna von Döring, Tel. 030 0000001", "Anna von Döring"),
+        # die Straße hinter dem Namen fällt weiter weg
+        ("Ansprechpartner: Frau Test Mühlenweg 3, Tel. 030 0000001", "Frau Test"),
+        ("Ansprechpartner: Herr Max Test Hansaring 5", "Herr Max Test"),
+        ("Ansprechpartner: Frau Anna Test Hauptstraße 5", "Frau Anna Test"),
+    ],
+)
+def test_surname_that_ends_like_a_street(text: str, expected: str) -> None:
+    assert contact(text) == expected
 
 
 def test_list_marker_before_a_name_is_ignored() -> None:

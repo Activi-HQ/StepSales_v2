@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-17.3';
+const LEAD_CORE_VERSION = '2026-12-17.4';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -780,9 +780,16 @@ const APPLY_TO_LINE = /(?:Bewerbung|Unterlagen|Lebenslauf|senden|schicken|richte
 //    ("steht dir Anna Muster gerne zur Verfügung"),
 //    "Dein Ansprechpartner ist unser Geschäftsführer, Max Muster.", "Ihre Ansprechpartnerinnen sind …"
 const PHONE_INTRO = '(?:(?:der|dieser)\\\\s+(?:Telefonnummer|Rufnummer|Nummer|Durchwahl)\\\\s+|Tel\\\\.?:?\\\\s*|Telefon:?\\\\s*)?';
-const CONTACT_PERSON_UNDER = new RegExp('\\\\b(?:an|bei)\\\\s+(' + BARE_NAME + ')\\\\s+unter\\\\s+' + PHONE_INTRO + PHONE_ONE, 'g');
-const CONTACT_AVAILABLE = new RegExp('\\\\bsteh(?:t|en)\\\\s+(?:[Ii]hnen|[Dd]ir|[Ee]uch)\\\\s+(?:[a-zäöüß]+\\\\s+){0,3}(' + BARE_NAME + ')\\\\b(?:[^\\\\n]{0,60}?' + PHONE_ONE + '|\\\\s+(?:[a-zäöüß]+\\\\s+){0,3}zur\\\\s+Verfügung)', 'g');
-const CONTACT_IS = new RegExp(STRONG_LABEL + '\\\\s+(?:ist|sind)\\\\s+[^\\\\n.:]{0,50}?(' + BARE_NAME + ')(?=\\\\s*(?:[.,;(]|$|\\\\n)|\\\\s+(?:und|oder|unter|Tel\\\\b|Telefon))', 'g');
+//    The sentence and the name stay on one line: "\\s" would also match the line break between
+//    two lines of the ad (Graphify, PR #497). The lines hold single blanks only (contactLines).
+const ONE_LINE = (src) => src.split('\\\\s').join('[ ]');
+const CONTACT_PERSON_UNDER = new RegExp(ONE_LINE('\\\\b(?:an|bei)\\\\s+(' + BARE_NAME + ')\\\\s+unter\\\\s+' + PHONE_INTRO) + PHONE_ONE, 'g');
+const CONTACT_AVAILABLE = new RegExp(ONE_LINE('\\\\bsteh(?:t|en)\\\\s+(?:[Ii]hnen|[Dd]ir|[Ee]uch)\\\\s+(?:[a-zäöüß]+\\\\s+){0,3}(' + BARE_NAME + ')\\\\b') + '(?:[^\\\\n]{0,60}?' + PHONE_ONE + '|' + ONE_LINE('\\\\s+(?:[a-zäöüß]+\\\\s+){0,3}zur\\\\s+Verfügung') + ')', 'g');
+const CONTACT_IS = new RegExp(STRONG_LABEL + '\\\\s+(?:ist|sind)\\\\s+[^\\\\n.:]{0,50}?(' + ONE_LINE(BARE_NAME) + ')(?=\\\\s*(?:[.,;(]|$|\\\\n)|\\\\s+(?:und|oder|unter|Tel\\\\b|Telefon))', 'g');
+// A word before the name that names the person's role ("Personalleiterin Anna Muster").
+const ROLE_BEFORE_NAME = /(leiter|leiterin|leitung|führer|führerin|inhaber|inhaberin|chef|chefin|kollege|kollegin|referent|referentin|manager|managerin|meister|meisterin|direktor|direktorin|recruiter|recruiterin|assistent|assistentin|bearbeiter|bearbeiterin|vorstand|prokurist|prokuristin)$/i;
+// A "surname" that is a trade or company word: "Hans Bau", "Peter Elektrotechnik" (assumption, not from a source).
+const TRADE_WORD = /^(bau|elektro|haus|hof|markt|pflege|transporte?|immobilien|sanitär|heizung|dach|garten|reisen|touristik|catering|gastro|hotel|apotheke|praxis|klinik|werkstatt|autohaus|consulting|solutions|systems?)$|(bau|technik|services?|handel|reinigung|montage|sanierung|logistik)$/i;
 // 7) #494: a line ending in "Ihre Ansprechpartnerin" and, further down in the same block, a line
 //    that is only a person's name with a phone number or e-mail address right below it (the
 //    company's own address block often stands in between).
@@ -901,10 +908,25 @@ function contactEmailInText(text) {
 }
 
 // Drops street-like or numeric tokens that actors/regex sometimes append to names (F4).
-const STREET_TOKEN = /(str\\.?|straße|strasse|weg|platz|allee|gasse|ring|damm|ufer|chaussee)$/i;
+// STREET_TOKEN: a street without doubt. STREET_OR_SURNAME (#494, Graphify, PR #497): endings that
+// streets share with surnames ("Mühlenweg", "Hansaring" - "Döring", "Hering", "Hellweg"). Such a
+// word stays when it can be the surname: every name word before it is a common first name, or
+// there is none ("Max Döring", "Herr Döring"); after another surname it is a street
+// ("Anna Muster Mühlenweg").
+const STREET_TOKEN = /(str\\.?|straße|strasse|platz|allee|gasse|chaussee)$|^(weg|ring|damm|ufer)$/i;
+const STREET_OR_SURNAME = /(weg|ring|damm|ufer)$/i;
 function cleanContactName(name) {
-  const kept = cleanText(name).split(' ').filter((t) => t && !/\\d/.test(t) && !STREET_TOKEN.test(t)).join(' ');
-  return /^(Frau|Herr)?$/.test(kept) ? '' : kept;
+  const isLead = (t) => /^(Frau|Herrn?)$/.test(t) || new RegExp('^' + PERSON_TITLE + '$').test(t);
+  const kept = [];
+  const before = [];
+  for (const t of cleanText(name).split(' ')) {
+    if (!t || /\\d/.test(t) || STREET_TOKEN.test(t)) continue;
+    const lead = isLead(t);
+    if (!lead && STREET_OR_SURNAME.test(t) && !before.every((b) => FIRST_NAMES.has(b.toLowerCase().split('-')[0]))) continue;
+    kept.push(t);
+    if (!lead && !PARTICLE_WORD.test(t)) before.push(t);
+  }
+  return /^(Frau|Herr)?$/.test(kept.join(' ')) ? '' : kept.join(' ');
 }
 
 // Markdown markers out, one trimmed entry per non-empty line.
@@ -1079,18 +1101,20 @@ function contactInText(text, company) {
   return '';
 }
 
-// The person in a candidate that may start with a role ("Personalleiter Max Muster"): the first
-// tail that is a name and looks like a person, '' when there is none. A candidate with a street
-// word or a digit is an address ("am Konrad Adenauer Platz 3"), not a person: cleanContactName
-// would drop that word and leave the name of the street.
+// The person in a candidate of the forms 6) and 7): first and last name, the first one a common
+// first name. Only words that name a role may stand before the name and are skipped
+// ("Personalleiterin Anna Muster"); any other word before it makes the candidate a company or a
+// place ("Edeka Michael Muster", "Haus Anna Katharina"). No person: a candidate with a street word
+// or a digit ("Konrad Adenauer Platz" - cleanContactName would leave the name of the street) and
+// a "surname" that is a trade word ("Hans Bau") (Graphify, PR #497).
 function personIn(raw) {
   const tokens = cleanText(raw).split(' ');
-  if (tokens.some((t) => /\\d/.test(t) || STREET_TOKEN.test(t))) return '';
-  for (let i = 0; i < tokens.length - 1; i += 1) {
-    const name = trimContactName(tokens.slice(i).join(' '), true);
-    if (name && looksLikePersonName(name)) return name;
-  }
-  return '';
+  if (cleanContactName(raw).split(' ').length !== tokens.length) return '';
+  let i = 0;
+  while (i < tokens.length - 2 && ROLE_BEFORE_NAME.test(tokens[i])) i += 1;
+  const name = trimContactName(tokens.slice(i).join(' '), true);
+  if (!name || !looksLikePersonName(name)) return '';
+  return TRADE_WORD.test(name.split(' ').pop()) ? '' : name;
 }
 
 // Largest number of employees the ad text states, or null. A hint for a human, never a fact:
@@ -1585,7 +1609,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-17.3';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-17.4';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,
