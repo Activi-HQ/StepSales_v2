@@ -1,6 +1,6 @@
 # ADR-0026: Löschfrist für Leads ohne Kauf über Config
 
-- **Status:** Vorgeschlagen (Entwurf für Denis, #154). Die Frist selbst entscheidet Denis; dieser ADR legt nur fest, **wo** sie eingestellt wird und was beim Ablauf passiert.
+- **Status:** Angenommen (Frist 6 Monate ab letztem Kontakt, Entscheidung Denis 2026-12-16; eingeschaltet 2026-12-17, 19:13 Uhr nach Freigabe Denis im Chat, #466). Vorher: Vorgeschlagen (Entwurf für Denis, #154). Die Frist selbst entscheidet Denis; dieser ADR legt nur fest, **wo** sie eingestellt wird und was beim Ablauf passiert.
 - **Datum:** 2026-12-08
 
 ## Kontext
