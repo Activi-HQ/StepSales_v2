@@ -22,7 +22,7 @@ beforeEach(() => resetStateForTests());
 
 type Call = { method: string; path: string; body: any; auth: string | null };
 
-function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failLog?: boolean; failLogFrom?: number } = {}) {
+function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
   let logCalls = 0;
   const calls: Call[] = [];
   const config = (over.config ?? [['dial_enabled', 'false'], ['max_parallel_calls', '1'], ['max_parallel_hard_limit', '3']])
@@ -38,6 +38,11 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     calls.push({ method, path, body, auth: new Headers(init?.headers).get('authorization') });
     if (path === `${TABLES.config}/listRecords`) return new Response(JSON.stringify({ records: config }));
+    // #510: Fehler-Log nach einem Ausschalten seit dem Einschalten durchsuchen
+    if (path === `${TABLES.errors}/listRecords`) {
+      const n = over.offEntries ?? 0;
+      return new Response(JSON.stringify({ records: Array.from({ length: n }, (_, i) => ({ id: `recOFF${i}`, fields: { Kurztext: 'Voice Control: Config.dial_enabled true → false' } })) }));
+    }
     if (method === 'GET') {
       const rec = records[path];
       return rec ? new Response(JSON.stringify(rec)) : new Response('{}', { status: 404 });
@@ -48,6 +53,11 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
       for (const r of body.records) {
         const row = config.find((c) => c.id === r.id);
         if (row) Object.assign(row.fields, r.fields);
+        // #510: gleichzeitige Änderung durch jemand anderen nachstellen (nur beim Einschalten)
+        if (row && r.fields.Wert === 'true') {
+          if (over.descAfterWrite !== undefined) (row.fields as any).Beschreibung = over.descAfterWrite;
+          if (over.valueAfterWrite !== undefined) row.fields.Wert = over.valueAfterWrite;
+        }
         const rec = records[`${path}/${r.id}`];
         if (rec) Object.assign(rec.fields, r.fields);
       }
@@ -79,7 +89,8 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
 test('parseControl: ohne Bestätigung, falsche Werte und fremde IDs werden abgelehnt', () => {
   assert.equal(parseControl({ action: 'dial_enabled', value: true }), 'confirm_missing');
   assert.equal(parseControl({ action: 'dial_enabled', value: 'true', confirm: true }), 'bad_value');
-  assert.equal(parseControl({ action: 'dial_enabled', value: true, confirm: true }), 'dial_on_not_allowed');
+  // #510: Einschalten ist erlaubt
+  assert.deepEqual(parseControl({ action: 'dial_enabled', value: true, confirm: true }), { action: 'dial_enabled', value: true });
   assert.equal(parseControl({ action: 'max_parallel_calls', value: 21, confirm: true }), 'bad_value');
   assert.equal(parseControl({ action: 'max_parallel_calls', value: 1.5, confirm: true }), 'bad_value');
   assert.equal(parseControl({ action: 'campaign_status', id: 'x', value: 'Aktiv', confirm: true }), 'bad_id');
@@ -540,4 +551,69 @@ test('Graphify-Funde zu #377: Häkchen ohne Haken nach Zeitüberschreitung; Eint
   const lost = await send({ action: 'hormones_enabled', value: true, confirm: true }, lostLog);
   assert.equal((await lost.json()).code, 'log_failed_not_changed');
   assert.deepEqual(seen, ['Voice Control: Config.hormones_enabled false → true', 'Voice Control: nicht ausgeführt: Config.hormones_enabled false → true']);
+});
+
+// ---------- #510: Wählbetrieb einschalten ----------
+
+test('Wählbetrieb einschalten: protokolliert zuerst, schreibt true und prüft danach', async () => {
+  const w = world({ config: [['dial_enabled', 'false']] });
+  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.changed, true);
+  assert.deepEqual(w.writes().map((c) => c.body.records[0].fields), [{ Wert: 'true' }]);
+  assert.equal(w.logs().length, 1);
+  // Reihenfolge wie #364: Eintrag vor dem Schreiben
+  const iLog = w.calls.findIndex((c) => c.method === 'POST' && c.path === TABLES.errors);
+  const iPatch = w.calls.findIndex((c) => c.method === 'PATCH');
+  assert.ok(iLog < iPatch);
+  assert.ok(w.calls.some((c) => c.path === `${TABLES.errors}/listRecords`), 'Fehler-Log wird nach dem Schreiben geprüft');
+});
+
+test('Wählbetrieb einschalten: schon an → nichts geschrieben', async () => {
+  const w = world({ config: [['dial_enabled', 'true']] });
+  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).changed, false);
+  assert.equal(w.writes().length, 0);
+  assert.equal(w.logs().length, 0);
+});
+
+test('Wählbetrieb einschalten: gleichzeitiges Ausschalten im Fehler-Log gewinnt', async () => {
+  const w = world({ config: [['dial_enabled', 'false']], offEntries: 1 });
+  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, 'stopped_concurrently');
+  assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['true', 'false']);
+  assert.match(w.logs().at(-1)!.body.records[0].fields.Kurztext, /zurückgenommen \(switched_off\)/);
+});
+
+test('Wählbetrieb einschalten: Fehler-Stopp ändert die Beschreibung → wieder aus', async () => {
+  const w = world({ config: [['dial_enabled', 'false']], descAfterWrite: 'Fehler-Stopp 2026-12-17T10:00Z' });
+  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
+  assert.equal(response.status, 409);
+  assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['true', 'false']);
+});
+
+test('Wählbetrieb einschalten: Wert steht danach nicht auf true → wieder aus', async () => {
+  const w = world({ config: [['dial_enabled', 'false']], valueAfterWrite: 'false' });
+  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
+  assert.equal(response.status, 409);
+  assert.equal(w.writes().at(-1)!.body.records[0].fields.Wert, 'false');
+});
+
+test('Wählbetrieb einschalten: ohne Eintrag im Fehler-Log wird nichts geschrieben', async () => {
+  const w = world({ config: [['dial_enabled', 'false']], failLog: true });
+  const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
+  assert.equal(response.status, 502);
+  assert.equal(w.writes().length, 0);
+});
+
+test('Wählbetrieb ausschalten bleibt sofort: erst schreiben, dann protokollieren', async () => {
+  const w = world({ config: [['dial_enabled', 'true']] });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 200);
+  const iLog = w.calls.findIndex((c) => c.method === 'POST' && c.path === TABLES.errors);
+  const iPatch = w.calls.findIndex((c) => c.method === 'PATCH');
+  assert.ok(iPatch < iLog);
 });

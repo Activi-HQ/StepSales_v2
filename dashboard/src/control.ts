@@ -1,4 +1,6 @@
 // Voice Control (#221): fünf Schalter mit Nachfrage und Protokoll (der fünfte, Hormon-Modul, seit #360).
+// Seit #510 kann der Wählbetrieb auch eingeschaltet werden (Entscheidung Denis 2026-12-17); ein gleichzeitiges
+// Ausschalten gewinnt immer: siehe Abschnitt „Einschalten“ unten.
 //
 // Schreibt mit einem eigenen Token (AIRTABLE_WRITE_TOKEN), getrennt vom Lese-Token.
 // Nötige Rechte: data.records:read und data.records:write, nur für die Base StepSales.
@@ -28,7 +30,7 @@ export function hardLimitOf(value: string | null | undefined): number {
 }
 
 export type ControlRequest =
-  | { action: 'dial_enabled'; value: false }
+  | { action: 'dial_enabled'; value: boolean }
   | { action: 'max_parallel_calls'; value: number }
   | { action: 'campaign_status'; id: string; value: 'Aktiv' | 'Pausiert' }
   | { action: 'scraping'; id: string; value: boolean }
@@ -53,10 +55,9 @@ export function parseControl(body: unknown): ControlRequest | string {
   if (b.confirm !== true) return 'confirm_missing';
   switch (b.action) {
     case 'dial_enabled':
-      // Nur ausschalten (Entscheidung Adel, 2026-12-10): Einschalten bleibt in Airtable, damit das Dashboard
-      // ein gleichzeitiges Ausschalten nie aufheben kann (Airtable kennt kein bedingtes Schreiben).
-      if (b.value === true) return 'dial_on_not_allowed';
-      return b.value === false ? { action: 'dial_enabled', value: false } : 'bad_value';
+      // #510 (Entscheidung Denis 2026-12-17): ein- und ausschalten. Früher nur ausschalten (Adel, 2026-12-10), damit
+      // das Dashboard ein gleichzeitiges Ausschalten nie aufhebt; das sichert jetzt die Prüfung nach dem Einschalten.
+      return typeof b.value === 'boolean' ? { action: 'dial_enabled', value: b.value } : 'bad_value';
     case 'max_parallel_calls':
       return Number.isInteger(b.value) && (b.value as number) >= 0 && (b.value as number) <= HARD_LIMIT_MAX
         ? { action: 'max_parallel_calls', value: b.value as number }
@@ -108,9 +109,15 @@ function writer(env: ControlEnv, doFetch: typeof fetch) {
     }
   };
   return {
-    async configRows(keys: string[]): Promise<Rec[]> {
+    async configRows(keys: string[], extra: string[] = []): Promise<Rec[]> {
       const formula = `OR(${keys.map((k) => `{Schlüssel}='${k}'`).join(',')})`;
-      const body = await call(`${TABLES.config}/listRecords`, 'POST', { fields: ['Schlüssel', 'Wert'], filterByFormula: formula, pageSize: 100 });
+      const body = await call(`${TABLES.config}/listRecords`, 'POST', { fields: ['Schlüssel', 'Wert', ...extra], filterByFormula: formula, pageSize: 100 });
+      return body.records ?? [];
+    },
+    /** #510: Einträge im Fehler-Log, die den Wählbetrieb seit `since` ausschalten (Voice Control). */
+    async dialOffSince(since: string): Promise<Rec[]> {
+      const formula = `AND(IS_AFTER({Zeit}, '${since}'), FIND('Config.dial_enabled', {Kurztext}), FIND('→ false', {Kurztext}))`;
+      const body = await call(`${TABLES.errors}/listRecords`, 'POST', { fields: ['Kurztext', 'Zeit'], filterByFormula: formula, pageSize: 10 });
       return body.records ?? [];
     },
     async get(table: string, id: string): Promise<Rec> {
@@ -158,6 +165,8 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
         oldValue = row.value === 'true';
         fields = { Wert: String(req.value) };
         // Ausschalten wird immer geschrieben, auch wenn schon aus: der Kill-Switch soll sicher greifen.
+        // Einschalten nur, wenn noch nicht an (#510).
+        if (req.value === true && row.value === 'true') return { ok: true, changed: false, action: req.action, old: true, new: true, logged: false };
       } else {
         // Die Grenze muss eindeutig sein: fehlt der Schlüssel, steht er doppelt oder ist er keine Zahl, wird nicht geschrieben.
         const hard = configValue(rows, 'max_parallel_hard_limit');
@@ -203,6 +212,19 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
     }
   } catch (error) {
     return errorCode(error instanceof WriteError ? error.status : -1);
+  }
+
+  // #510: Stand vor dem Einschalten (Beschreibung schreibt der Fehler-Stopp bei jedem automatischen Stopp).
+  let dialBefore: { id: string; desc: string } | null = null;
+  if (req.action === 'dial_enabled' && req.value === true) {
+    try {
+      const rows = await w.configRows(['dial_enabled'], ['Beschreibung']);
+      const match = rows.filter((r) => r.fields['Schlüssel'] === 'dial_enabled');
+      if (match.length !== 1) return fail(409, 'config_key_missing');
+      dialBefore = { id: match[0].id, desc: String(match[0].fields['Beschreibung'] ?? '') };
+    } catch (error) {
+      return errorCode(error instanceof WriteError ? error.status : -1);
+    }
   }
 
   const newValue = req.value;
@@ -253,7 +275,7 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
 
   // Ausnahme Kill-Switch: Ausschalten des Wählbetriebs wird zuerst geschrieben und wartet nie auf das Fehler-Log.
   // Es gab dort nie eine Rücknahme; fehlt der Eintrag, bleibt der sichere Zustand stehen.
-  if (req.action === 'dial_enabled') {
+  if (req.action === 'dial_enabled' && req.value === false) {
     const { failed, unclear } = await write();
     if (failed) {
       const result = failedResult(failed, unclear);
@@ -290,7 +312,10 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
     return fail(502, 'log_failed_not_changed');
   }
   const { failed, unclear } = await write();
-  if (!failed) return done(true);
+  if (!failed) {
+    if (dialBefore) return checkDialOn(w, dialBefore, stamp, entry, change);
+    return done(true);
+  }
 
   const result = failedResult(failed, unclear);
   try {
@@ -301,4 +326,49 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
     return unclear ? result : fail(502, 'not_changed_log_stale');
   }
   return result;
+}
+
+/**
+ * #510 Einschalten des Wählbetriebs: Airtable kennt kein bedingtes Schreiben. Hat zwischen dem Lesen und dem
+ * Schreiben jemand ausgeschaltet (Voice Control: Eintrag im Fehler-Log; Fehler-Stopp: neue Beschreibung) oder steht
+ * der Wert danach nicht auf true, wird sofort wieder ausgeschaltet. Das Ausschalten gewinnt immer.
+ */
+async function checkDialOn(
+  w: ReturnType<typeof writer>,
+  before: { id: string; desc: string },
+  stamp: string,
+  entry: (kurz: string, extra?: Record<string, unknown>) => Record<string, unknown>,
+  change: string,
+): Promise<ControlResult> {
+  // Fenster eine Minute vor dem eigenen Zeitstempel: Uhren von Dashboard und Airtable laufen nicht exakt gleich.
+  const since = new Date(Date.parse(stamp) - 60_000).toISOString();
+  let conflict: string | null = null;
+  try {
+    const rows = await w.configRows(['dial_enabled'], ['Beschreibung']);
+    const row = rows.find((r) => r.id === before.id);
+    const value = typeof row?.fields['Wert'] === 'string' ? (row.fields['Wert'] as string).trim() : '';
+    if (value !== 'true') conflict = 'value_changed';
+    else if (String(row?.fields['Beschreibung'] ?? '') !== before.desc) conflict = 'fehler_stopp';
+    else if ((await w.dialOffSince(since)).length > 0) conflict = 'switched_off';
+  } catch {
+    conflict = 'check_failed';
+  }
+  if (!conflict) return { ok: true, changed: true, action: 'dial_enabled', old: false, new: true, logged: true };
+  // Zurück auf aus; der Kill-Switch wartet nicht auf das Protokoll.
+  try {
+    await w.patch(TABLES.config, before.id, { Wert: 'false' });
+  } catch {
+    try {
+      await w.log(entry(`Voice Control: Einschalten nicht zurückgenommen, bitte prüfen: ${change}`, { grund: conflict, zurueckgenommen: false }));
+    } catch {
+      // nichts weiter
+    }
+    return fail(502, 'dial_on_revert_failed');
+  }
+  try {
+    await w.log(entry(`Voice Control: Einschalten zurückgenommen (${conflict}): Config.dial_enabled true → false`, { grund: conflict, zurueckgenommen: true }));
+  } catch {
+    // Der sichere Zustand steht; der Eintrag fehlt nur.
+  }
+  return fail(409, 'stopped_concurrently');
 }
