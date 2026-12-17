@@ -272,7 +272,7 @@ Freigaben von Adel im Chat, 2026-12-17: Testlauf („imas bestätige za ovo“),
 | Lauf 2 | `187082` (Mail: `187083`), 11:39 Uhr | Mail `post_sale_request` über Gmail gesendet, Follow-up `recTktzzoGpSrS02O` `sent`, `Eingeladen am` gesetzt. Adel hat den Eingang bestätigt |
 | Formular | `187085`, 11:39 bis 11:40 Uhr | sieben Fragen aus der Abfrageliste, mit Testwerten ausgefüllt; `Antworten` gespeichert, Status `eingereicht`; Telegram-Aufgabe „[TEST] Neue Anzeige zur Veröffentlichung“ in die Gruppe gesendet (Nachricht 23) |
 | „veröffentlicht“ | von Hand (Adel, in Airtable) | Status der Einreichung `veröffentlicht` |
-| Lauf 3 | `187270` (Mail: `187271`), 12:34 Uhr | Mail `published_confirmation` gesendet, Follow-up `recZ78Ref6C1dXA7z` `sent`, `Bestätigt am` gesetzt, Lead `fulfilled` |
+| Lauf 3 | `187270` (Mail: `187271`), 12:34 Uhr | Mail `published_confirmation` gesendet, Follow-up `recZ78Ref6C1dXA7z` `sent`, `Bestätigt am` gesetzt, Lead `fulfilled`. Adel hat den Eingang bestätigt |
 
 Danach gelesen: Lead `fulfilled`, Workflow inaktiv, keine aktive Version.
 
@@ -283,7 +283,6 @@ Danach gelesen: Lead `fulfilled`, Workflow inaktiv, keine aktive Version.
 - Das Formular wurde über den Test-Aufruf von n8n geöffnet (Start mit dem Token über das MCP-Werkzeug, Seite `/form-waiting/…`), nicht über den Link aus der Mail. Der Link `/form/stepsales-angaben?token=…` funktioniert erst, wenn der Workflow aktiv ist.
 - Datei-Upload (Logo): Feld leer gelassen; „Upload file“ lief nicht.
 - Erinnerung nach `onboarding_reminder_days` und Warnung nach `onboarding_warn_days`.
-- Ob die Bestätigungsmail angekommen ist (in Airtable `sent`; den Eingang hat Adel nur für die erste Mail bestätigt).
 - Kriterium 2 von #62 (Änderung der Abfrageliste wirkt ohne Codeänderung): Das Formular zeigte die sieben aktiven Fragen aus Airtable; ein Lauf mit geänderter Liste fehlt.
 - Die Läufe waren von Hand gestartet; der Zeitplan lief nicht.
 
