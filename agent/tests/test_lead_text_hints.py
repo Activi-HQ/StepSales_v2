@@ -342,6 +342,10 @@ def test_hiring_team_is_still_not_a_contact() -> None:
             "Sandra Muster",
         ),
         ("Ansprechpartner(in): Anna Test, Tel. 030 0000001", "", "Anna Test"),
+        # „*“ und „_“ entfernt contactLines vor jedem Muster (Graphify, PR #497)
+        ("Ansprechpartner*in: Anna Test, Tel. 030 0000001", "", "Anna Test"),
+        ("Ansprechpartner_in: Anna Test, Tel. 030 0000001", "", "Anna Test"),
+        ("Ansprechpartner\\*innen: Anna Test, Tel. 030 0000001", "", "Anna Test"),
         (
             "**Deine** **Ansprechpartner:innen** **freuen sich auf deine Bewerbung!**\n\n"
             "Anna Test, +49 (30) 0000001",
@@ -359,6 +363,22 @@ def test_hiring_team_is_still_not_a_contact() -> None:
             "Bei Fragen stehen Ihnen Max Test und sein Team unter 030 0000001 bereit.",
             "",
             "Max Test",
+        ),
+        # ohne Nummer im Satz, mit „zur Verfügung“
+        ("Bei Fragen steht dir Doreen Test gerne zur Verfügung.", "", "Doreen Test"),
+        (
+            "Für Fragen vorab steht Dir Monique Test gerne vorab telefonisch unter 030 0000001 "
+            "oder über o.g. Mailadresse zur Verfügung.",
+            "",
+            "Monique Test",
+        ),
+        ("Bei Fragen steht Ihnen Nora Test unter 030 0000001 zur Verfügung.", "", "Nora Test"),
+        (
+            "**Bei Fragen vorab wenden Sie sich gerne an:**\n"
+            "**Stefani Test,** Einrichtungsleitung\n"
+            "TEST Jugendhilfezentrum, Testort\nTelefon: 0 30 / 00 00-1",
+            "TEST Jugendfürsorge e.V.",
+            "Stefani Test",
         ),
         # „wenden Sie sich bitte an:“ und der Name in der nächsten Zeile
         (
@@ -384,6 +404,7 @@ def test_hiring_team_is_still_not_a_contact() -> None:
         ),
         ("Ihre Ansprechpartnerin ist unsere Personalleiterin Anna Test.", "", "Anna Test"),
         ("Ihr Ansprechpartner ist Max von Test, Tel. 030 0000001", "", "Max von Test"),
+        ("Ihre Ansprechpartnerinnen sind Anna Test und Lisa Muster.", "", "Anna Test"),
         # Überschrift endet auf das Stichwort, der Name steht weiter unten in einer Liste
         (
             "#### Fragen oder Unklarheiten? **Ihre Ansprechpartnerin**\n\n"
@@ -409,6 +430,19 @@ def test_contact_forms_from_stored_theirstack_ads(text: str, company: str, expec
         ("Für Rückfragen steht Ihnen Testwerk Nord unter 030 0000001 zur Verfügung.", ""),
         ("Ihr Ansprechpartner ist unser Team Personal.", ""),
         ("Ihr Ansprechpartner ist die Personalabteilung, Tel. 030 0000001", ""),
+        # Straße, Platz oder Einrichtung mit dem Namen einer Person
+        (
+            "Für Fragen stehen Ihnen am Konrad Adenauer Platz 3 unter 030 0000001 Kollegen bereit.",
+            "",
+        ),
+        ("Wir stehen Ihnen in der Martin Luther Straße unter 030 0000001 zur Verfügung.", ""),
+        ("Für Fragen steht Ihnen im Paul Ehrlich Institut unter 030 0000001 jemand bereit.", ""),
+        ("Bewerbung an Maria Hilf Krankenhaus unter 030 0000001.", ""),
+        ("Ihr Ansprechpartner ist Thomas Schmidt Elektro GmbH.", ""),
+        # „stehen dir … zur Verfügung“ ohne Person
+        ("Für die Erholung stehen dir standardmäßig 30 Urlaubstage pro Jahr zur Verfügung.", ""),
+        ("Bei Fragen steht Ihnen unser Team Personal gerne zur Verfügung.", ""),
+        ("Bei Fragen steht Ihnen Testwerk Nord gerne zur Verfügung.", ""),
         # Stichwort ohne Person
         ("Sie sind erster Ansprechpartner beim Kunden.\n\nTEST GmbH\n\n030 0000001", "TEST GmbH"),
         ("**Ansprechpartner sein:** Zusammenarbeit mit den Eltern", ""),
