@@ -105,7 +105,7 @@ Nicht gemeldet wird: ein erreichtes Tageslimit, Scraping-Limit und Kostendeckel 
 
 | Lage | Wo | Was | Stoppt | Stoppt nicht |
 | --- | --- | --- | --- | --- |
-| **Unklar oder eilig** | Voice Control → „Steuerung“ → Wählbetrieb → **„Ausschalten“**. Ohne Schreib-Token (heute): Airtable → `Config` → Zeile `dial_enabled` → `Wert` = `false` | Kill-Switch | alle neuen Anrufe aller Kampagnen, spätestens nach 2 Minuten | laufende Gespräche, Rückrufe von Kunden, Follow-up-Mails, Rabatte in laufenden Gesprächen |
+| **Unklar oder eilig** | Voice Control → „Steuerung“ → Wählbetrieb → **„Ausschalten“**. Falls der Schalter gesperrt ist oder das Speichern scheitert (der Schreib-Token ist seit dem 2026-12-14 gesetzt, ein Schalten ist laut Runbook aber noch nicht geprüft): Airtable → `Config` → Zeile `dial_enabled` → `Wert` = `false` | Kill-Switch | alle neuen Anrufe aller Kampagnen, spätestens nach 2 Minuten | laufende Gespräche, Rückrufe von Kunden, Follow-up-Mails, Rabatte in laufenden Gesprächen |
 | Eine Kampagne ist falsch ⏳ | Voice Control → „Pausieren“, oder Interface → Status `Pausiert` | Kampagne pausieren | neue Anrufe dieser Kampagne ab dem nächsten Lauf | alles aus der Zeile darüber |
 | Falscher Rabatt ⏳ | Interface → Aktionen → `Aktiv` aus | Aktion aus | den Rabatt ab dem nächsten Angebot | schon angelegte oder verschickte Angebote |
 | Falsche Rechnungen drohen | Airtable → `Config` → `payment_enabled` → `false` | Zahlungen aus | neue Rechnungen | schon verschickte Rechnungen |
