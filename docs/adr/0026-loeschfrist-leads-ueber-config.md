@@ -24,9 +24,9 @@ ADR-0015 (D5) verlangt eine Löschfrist für Leads, die nicht kaufen (Vorschlag 
 
 ## Für Denis zu entscheiden
 
-- Wert für `loeschfrist_nicht_kunde_monate` (ADR-0015 schlägt 6 vor).
-- Startpunkt: letzter Kontakt oder Import.
-- Ab wann `loeschung_aktiv=true` (vor oder nach dem Pilot).
+- Wert für `loeschfrist_nicht_kunde_monate` (ADR-0015 schlägt 6 vor). **Entschieden am 2026-12-16 (#466): 6 Monate;** in `Config` gesetzt am 2026-12-17.
+- Startpunkt: letzter Kontakt oder Import. **Entschieden am 2026-12-16 (#466): letzter Kontakt** (der bestehende Wert).
+- Ab wann `loeschung_aktiv=true` (vor oder nach dem Pilot). **Entschieden am 2026-12-16 (#466): vor dem Pilot;** Stand 2026-12-17 noch nicht eingeschaltet, Probelauf mit Frist 6 gelaufen (0 fällig).
 - Ob die DNC-Ausnahme (Telefon bleibt) so passt. Rechtlich nicht geprüft.
 
 ## Konsequenzen

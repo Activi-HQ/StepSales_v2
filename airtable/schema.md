@@ -693,7 +693,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | retry_min_gap_minutes | 90 (Standard im Code) | Mindestabstand zwischen den zwei Versuchen eines Tages |
 | max_parallel_calls | 1 | Gleichzeitige Anrufe (Wunsch). Wirksam ist höchstens `max_parallel_hard_limit` ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
 | max_parallel_hard_limit | 3 (Standard im Code, Schlüssel am 2026-12-02 nicht in Airtable) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Dispatcher in n8n gelesen seit 2026-12-02 |
-| loeschfrist_nicht_kunde_monate | 60 (gesetzt 2026-12-08, Platzhalter wie #153; leer → 60) | Monate bis zum Leeren der Personendaten von Leads ohne Kauf, 1–120 (#154, ADR-0026) |
+| loeschfrist_nicht_kunde_monate | 6 (gesetzt 2026-12-17, Entscheidung Denis vom 2026-12-16, #466; davor 60 als Platzhalter; leer → 60) | Monate bis zum Leeren der Personendaten von Leads ohne Kauf, 1–120 (#154, ADR-0026) |
 | loeschfrist_nicht_kunde_ab | letzter_kontakt (gesetzt 2026-12-08) | Startpunkt der Frist: `letzter_kontakt` oder `import` (#154) |
 | loeschung_aktiv | false (gesetzt 2026-12-08; leer = Probelauf) | Nur `true` leert Daten; sonst nur Zählung im Fehler-Log (#154) |
 | suchbegriffe_automatik_aktiv | false | Nur `true` lässt „Vorschlag umsetzen“ schreiben (Suchbegriffe einer Lead-Regel, Status der Vorschläge); sonst zählt der Lauf nur und schreibt eine Zeile je Tag ins Fehler-Log (#205, ADR-0031) |
