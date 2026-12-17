@@ -145,7 +145,12 @@ const errorCode = (status: number): ControlResult => {
   return fail(502, status === 401 || status === 403 ? 'auth' : status === 429 ? 'rate_limit' : 'airtable_error');
 };
 
-export async function runControl(req: ControlRequest, env: ControlEnv, viewer: string, now: Date, doFetch: typeof fetch): Promise<ControlResult> {
+/** #510: Wartezeit vor der Prüfung nach dem Einschalten, damit ein Ausschalten mit spätem Protokoll noch gefunden wird. */
+export const DIAL_ON_CHECK_DELAY_MS = 3_000;
+
+export async function runControl(req: ControlRequest, env: ControlEnv, viewer: string, now: Date, doFetch: typeof fetch, sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<ControlResult> {
+  // #510: Stand vor dem Einschalten (Beschreibung schreibt der Fehler-Stopp bei jedem automatischen Stopp).
+  let dialBefore: { id: string; desc: string } | null = null;
   if (!env.AIRTABLE_WRITE_TOKEN || !env.AIRTABLE_BASE_ID || !env.AIRTABLE_API_URL) return fail(503, 'not_configured');
   const w = writer(env, doFetch);
   let table: string;
@@ -155,7 +160,8 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
   let label: string;
   try {
     if (req.action === 'dial_enabled' || req.action === 'max_parallel_calls') {
-      const rows = await w.configRows(['dial_enabled', 'max_parallel_calls', 'max_parallel_hard_limit']);
+      // #510: Beschreibung im selben Lesen wie der Wert, damit ein Fehler-Stopp danach sicher als Änderung gilt.
+      const rows = await w.configRows(['dial_enabled', 'max_parallel_calls', 'max_parallel_hard_limit'], ['Beschreibung']);
       const row = configValue(rows, req.action);
       if (!row) return fail(409, 'config_key_missing');
       table = TABLES.config;
@@ -167,6 +173,10 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
         // Ausschalten wird immer geschrieben, auch wenn schon aus: der Kill-Switch soll sicher greifen.
         // Einschalten nur, wenn noch nicht an (#510).
         if (req.value === true && row.value === 'true') return { ok: true, changed: false, action: req.action, old: true, new: true, logged: false };
+        if (req.value === true) {
+          const rec = rows.find((r) => r.id === row.id);
+          dialBefore = { id: row.id, desc: String(rec?.fields['Beschreibung'] ?? '') };
+        }
       } else {
         // Die Grenze muss eindeutig sein: fehlt der Schlüssel, steht er doppelt oder ist er keine Zahl, wird nicht geschrieben.
         const hard = configValue(rows, 'max_parallel_hard_limit');
@@ -212,19 +222,6 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
     }
   } catch (error) {
     return errorCode(error instanceof WriteError ? error.status : -1);
-  }
-
-  // #510: Stand vor dem Einschalten (Beschreibung schreibt der Fehler-Stopp bei jedem automatischen Stopp).
-  let dialBefore: { id: string; desc: string } | null = null;
-  if (req.action === 'dial_enabled' && req.value === true) {
-    try {
-      const rows = await w.configRows(['dial_enabled'], ['Beschreibung']);
-      const match = rows.filter((r) => r.fields['Schlüssel'] === 'dial_enabled');
-      if (match.length !== 1) return fail(409, 'config_key_missing');
-      dialBefore = { id: match[0].id, desc: String(match[0].fields['Beschreibung'] ?? '') };
-    } catch (error) {
-      return errorCode(error instanceof WriteError ? error.status : -1);
-    }
   }
 
   const newValue = req.value;
@@ -313,7 +310,10 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
   }
   const { failed, unclear } = await write();
   if (!failed) {
-    if (dialBefore) return checkDialOn(w, dialBefore, stamp, entry, change);
+    if (dialBefore) {
+      await sleep(DIAL_ON_CHECK_DELAY_MS);
+      return checkDialOn(w, dialBefore, stamp, entry, change);
+    }
     return done(true);
   }
 

@@ -72,7 +72,7 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
     return new Response('{}', { status: 400 });
   }) as typeof fetch;
   const { env } = makeEnv({ AIRTABLE_WRITE_TOKEN: 'write-token-kein-echter' });
-  const deps = { now: () => NOW, fetchImpl, keyResolver: keys.resolver };
+  const deps = { now: () => NOW, fetchImpl, keyResolver: keys.resolver, sleep: async () => {} };
   const post = (body: unknown, headers: Record<string, string> = {}, envOver: Record<string, unknown> = {}) =>
     handle(
       new Request(`${ORIGIN}/api/control`, {
@@ -607,6 +607,14 @@ test('Wählbetrieb einschalten: ohne Eintrag im Fehler-Log wird nichts geschrieb
   const response = await w.post({ action: 'dial_enabled', value: true, confirm: true });
   assert.equal(response.status, 502);
   assert.equal(w.writes().length, 0);
+});
+
+test('Wählbetrieb einschalten: Beschreibung kommt aus dem ersten Lesen (ein Fehler-Stopp danach gilt als Änderung)', async () => {
+  const w = world({ config: [['dial_enabled', 'false']], descAfterWrite: 'Fehler-Stopp' });
+  await w.post({ action: 'dial_enabled', value: true, confirm: true });
+  const reads = w.calls.filter((c) => c.path === `${TABLES.config}/listRecords`);
+  assert.ok(reads[0].body.fields.includes('Beschreibung'));
+  assert.equal(reads.length, 2, 'ein Lesen vor dem Schreiben, eines in der Prüfung');
 });
 
 test('Wählbetrieb ausschalten bleibt sofort: erst schreiben, dann protokollieren', async () => {

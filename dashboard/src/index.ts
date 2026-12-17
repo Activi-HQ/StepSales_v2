@@ -252,7 +252,7 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
   const parsed = parseControl(body);
   if (typeof parsed === 'string') return json({ ok: false, code: parsed }, 400);
   const now = (deps.now ?? (() => new Date()))();
-  const result = await runControl(parsed, env as unknown as Parameters<typeof runControl>[1], viewer, now, deps.fetchImpl ?? fetch);
+  const result = await runControl(parsed, env as unknown as Parameters<typeof runControl>[1], viewer, now, deps.fetchImpl ?? fetch, deps.sleep);
   log(result.ok ? 'log' : 'error', { message: 'control', viewer, action: parsed.action, ...(result.ok ? { changed: result.changed, logged: result.logged } : { code: result.code }) });
   if (!result.ok) return json({ ok: false, code: result.code }, result.status);
   // Nach einer Änderung sofort frisch lesen.
