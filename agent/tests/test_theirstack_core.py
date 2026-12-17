@@ -26,6 +26,7 @@ SEARCH = {
     "nur_offene": True,
     "nur_direkte_arbeitgeber": True,
     "telefon_im_text": True,
+    "ohne_ausgeschlossene_branchen": True,
 }
 RECEIVERS = ["K2_TEST"]
 
@@ -158,6 +159,7 @@ def test_phone_pattern_is_the_one_lead_core_uses() -> None:
         ("nur_offene", "is_closed"),
         ("nur_direkte_arbeitgeber", "company_type"),
         ("telefon_im_text", "job_description_pattern_or"),
+        ("ohne_ausgeschlossene_branchen", "industry_id_not_or_null"),
     ],
 )
 def test_search_settings_switch_their_filter_off(setting: str, filter_name: str) -> None:
@@ -1144,3 +1146,67 @@ def test_patterns_carry_one_anchor_also_in_the_generated_workflow(workflow: str)
         assert "^" not in p[1:].replace("[^", "")
     assert search_js("return searchExcludes('(m/w/d) Ausbildung zum Koch');") is True
     assert search_js("return searchExcludes('  Ausbildung zum Koch');") is True
+
+
+# ---------- #498: ausgeschlossene Branchen schon in der Suche ----------
+
+# Erwartete Ids je Gruppe (LinkedIn Industry Codes V2, TheirStack-Katalog gelesen 2026-12-17).
+INDUSTRY_GROUPS = {
+    "rechtsnah": {10, 9, 120},
+    "steuer_buchhaltung": {47},
+    "banken": {1673, 41, 1678, 45},
+    "versicherer": {42, 1725},
+    "oeffentlich": {
+        75,
+        79,
+        76,
+        72,
+        73,
+        77,
+        3065,
+        3068,
+        2391,
+        74,
+        71,
+        2369,
+        2374,
+        3081,
+        2375,
+        3085,
+        3086,
+    },
+    "personaldienstleister": {104, 1923, 1925},
+}
+# Bewusst nicht ausgeschlossen: Firmen aus Zielgruppen können sie tragen (siehe Quelltext).
+INDUSTRIES_KEPT = {2353, 69, 2358, 2360, 78, 3070, 3089, 388, 2368, 2366, 1737, 1738, 1696, 141}
+
+
+def test_excluded_industries_go_into_every_pot_and_keep_unknown_industries() -> None:
+    result = pots([rule(), k2("recREGEL2", 60, 90)])
+    expected = sorted(set().union(*INDUSTRY_GROUPS.values()))
+    for pot in result["pots"]:
+        f = pot["filters"]
+        assert sorted(f["industry_id_not_or_null"]) == expected
+        # industry_id_not would also drop companies without a known industry
+        assert "industry_id_not" not in f
+
+
+def test_excluded_industry_groups_are_as_decided() -> None:
+    groups = call("THEIRSTACK_EXCLUDED_INDUSTRIES")
+    assert {k: set(v) for k, v in groups.items()} == INDUSTRY_GROUPS
+
+
+def test_excluded_industry_ids_are_unique_whole_numbers() -> None:
+    ids = call("theirStackExcludedIndustryIds()")
+    assert all(isinstance(i, int) and i > 0 for i in ids)
+    assert len(ids) == len(set(ids))
+
+
+def test_target_group_industries_stay_in_the_search() -> None:
+    ids = set(call("theirStackExcludedIndustryIds()"))
+    assert not ids & INDUSTRIES_KEPT
+
+
+def test_repo_config_switches_the_industry_filter_on() -> None:
+    cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    assert cfg["suche"]["ohne_ausgeschlossene_branchen"] is True

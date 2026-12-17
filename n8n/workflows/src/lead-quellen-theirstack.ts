@@ -1478,7 +1478,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
 // TRAINING_AD_HEADS, TRAINING_STAFF_AFTER, GENDER_ENDING).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-14.2';
+const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -1499,6 +1499,40 @@ const THEIRSTACK_FUNDORT_DOMAINS = {
   stellenanzeigen: ['stellenanzeigen.de'],
 };
 const THEIRSTACK_REGIONS_DE = ['', 'bundesweit', 'deutschland', 'de'];
+// #498: industries that never become leads (ADR-0014 exclusions, decision Denis 2026-12-17, 17:05:
+// Accounting fully out). Sent as industry_id_not_or_null, so companies without a known industry
+// stay in. Ids are LinkedIn Industry Codes V2 from the TheirStack catalog (GET /v0/catalog/industries,
+// read 2026-12-17). The API does not add sub-industries (guide "How to find companies by industry",
+// read 2026-12-17), so every child id is listed. The name rules in lead-core stay as second net.
+const THEIRSTACK_EXCLUDED_INDUSTRIES = {
+  // Kanzleien, Notare: Legal Services and its children
+  rechtsnah: [10, 9, 120],
+  // Steuerberater, Wirtschaftsprüfer and Buchhaltungsbüros (decision Denis 2026-12-17, 17:05)
+  steuer_buchhaltung: [47],
+  // Banken: Credit Intermediation, Banking, Savings Institutions, Investment Banking. Not: Loan
+  // Brokers (1696), International Trade and Development (141), rest of Capital Markets.
+  banken: [1673, 41, 1678, 45],
+  // Versicherer: Insurance and Insurance Carriers. Not: agencies and brokers (1737), claims and
+  // actuarial services (1738); lead-core also only blocks insurance companies.
+  versicherer: [42, 1725],
+  // Öffentlicher Dienst: Government Administration and the children that are clearly public.
+  // Left in, because private companies of target groups may carry them: Health and Human Services
+  // with Education Administration, Public Health, Public Assistance (2353, 69, 2358, 2360: Pflege,
+  // Soziales, Kita), Public Safety (78: private Rettungsdienste), Fire Protection (3070: Brandschutz),
+  // Space Research (3089), Environmental Quality Programs (388, 2368, 2366: Entsorgung). The name
+  // rule \`oeffentlich\` in lead-core stays for them.
+  oeffentlich: [75, 79, 76, 72, 73, 77, 3065, 3068, 2391, 74, 71, 2369, 2374, 3081, 2375, 3085, 3086],
+  // Personaldienstleister: Staffing and Recruiting and its children
+  personaldienstleister: [104, 1923, 1925],
+};
+
+function theirStackExcludedIndustryIds() {
+  const out = [];
+  Object.keys(THEIRSTACK_EXCLUDED_INDUSTRIES).forEach((k) => {
+    THEIRSTACK_EXCLUDED_INDUSTRIES[k].forEach((id) => { if (!out.includes(id)) out.push(id); });
+  });
+  return out;
+}
 
 function wholeNumber(v) {
   return typeof v === 'number' && Number.isInteger(v) ? v : null;
@@ -1606,6 +1640,8 @@ function theirStackPots(rules, campaigns, opts) {
     if (search.nur_offene === true) base.is_closed = false;
     base.job_title_or = terms;
     if (search.nur_direkte_arbeitgeber === true) base.company_type = 'direct_employer';
+    // #498: excluded industries are not read at all, so they cost no credit.
+    if (search.ohne_ausgeschlossene_branchen === true) base.industry_id_not_or_null = theirStackExcludedIndustryIds();
     // No lower bound: TheirStack often reports too few employees (owner decision 2026-12-10).
     base.max_employee_count_or_null = sizeMax !== null && sizeMax > 0 ? sizeMax : SIZE_MAX;
     if (search.telefon_im_text === true) base.job_description_pattern_or = [PHONE_IN_TEXT.source];
@@ -2319,7 +2355,7 @@ const plan = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: PRE + `const TERMS = ["Pflegefachkraft", "Altenpfleger", "Heilerziehungspfleger", "Erzieher", "Elektriker", "Elektroniker Energie- und Gebäudetechnik", "Kfz-Mechatroniker", "Elektroniker Betriebstechnik", "Bauleiter", "Bauingenieur", "Anlagenmechaniker SHK", "Maurer", "Zimmerer", "Dachdecker", "Straßenbauer", "Tiefbaufacharbeiter", "Baugeräteführer", "Polier", "Zahnmedizinische Fachangestellte", "Zahnmedizinische Prophylaxeassistentin", "Zahntechniker", "Servicetechniker", "Mechatroniker", "Industriemechaniker", "Mechatroniker für Kältetechnik", "Landschaftsgärtner", "Gärtner", "Zerspanungsmechaniker", "CNC-Fräser", "Maschinen- und Anlagenführer", "Schweißer", "Elektroingenieur", "SPS-Programmierer", "Konstrukteur", "Disponent", "Speditionskaufmann", "Koch", "Servicekraft", "Hotelfachkraft", "Kundenberater", "Callcenter-Agent", "Verkäufer", "Kassierer", "Softwareentwickler", "Systemadministrator", "Datenanalyst"];
-const CFG = {"suche": {"land": "DE", "nur_offene": true, "nur_direkte_arbeitgeber": true, "telefon_im_text": true, "ohne_ausbildung_praktikum": true}, "umlegen_an_kampagnen": ["K2_REPOSTING"]};
+const CFG = {"suche": {"land": "DE", "nur_offene": true, "nur_direkte_arbeitgeber": true, "telefon_im_text": true, "ohne_ausbildung_praktikum": true, "ohne_ausgeschlossene_branchen": true}, "umlegen_an_kampagnen": ["K2_REPOSTING"]};
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const rows = (name) => $(name).all().map((i) => flat(i.json)).filter((r) => r.id);
 const start = $('Start prüfen').first().json;
@@ -2424,7 +2460,7 @@ const allocate = node({
     name: 'Budget verteilen',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const CFG = {"suche": {"land": "DE", "nur_offene": true, "nur_direkte_arbeitgeber": true, "telefon_im_text": true, "ohne_ausbildung_praktikum": true}, "umlegen_an_kampagnen": ["K2_REPOSTING"]};
+      jsCode: PRE + `const CFG = {"suche": {"land": "DE", "nur_offene": true, "nur_direkte_arbeitgeber": true, "telefon_im_text": true, "ohne_ausbildung_praktikum": true, "ohne_ausgeschlossene_branchen": true}, "umlegen_an_kampagnen": ["K2_REPOSTING"]};
 const einst = $('Einstellungen').first().json;
 const start = $('Start prüfen').first().json;
 // Pots come first in "Töpfe planen"; a Fehler-Log line, if any, is last and has no pot.
@@ -2626,7 +2662,7 @@ const runRows = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const LEAD_CORE_VERSION = '2026-12-17.7';
-const THEIRSTACK_CORE_VERSION = '2026-12-14.2';
+const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
 const b = $('Aufbereiten').first().json;
 const start = $('Start prüfen').first().json;
 const usd = typeof start.usd_per_credit === 'number' && start.usd_per_credit > 0 ? start.usd_per_credit : null;
