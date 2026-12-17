@@ -318,6 +318,15 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
   }
 
   const result = failedResult(failed, unclear);
+  // #510: Einschalten mit unklarem Ausgang (Zeitüberschreitung, Stand nicht lesbar): die Prüfung auf ein
+  // gleichzeitiges Ausschalten ist nicht möglich, also sicherheitshalber wieder aus (fail-closed).
+  if (unclear && dialBefore) {
+    try {
+      await w.patch(TABLES.config, dialBefore.id, { Wert: 'false' });
+    } catch {
+      // Die Antwort change_unclear fordert ohnehin zur Prüfung auf.
+    }
+  }
   try {
     // Der erste Eintrag nennt eine Änderung, die nicht (sicher) steht: ein zweiter Eintrag stellt das richtig.
     await w.log(notDone(unclear, codeOf(result)));
@@ -366,7 +375,8 @@ async function checkDialOn(
     return fail(502, 'dial_on_revert_failed');
   }
   try {
-    await w.log(entry(`Voice Control: Einschalten zurückgenommen (${conflict}): Config.dial_enabled true → false`, { grund: conflict, zurueckgenommen: true }));
+    // Text ohne „→ false“: dialOffSince sucht genau das und soll eigene Rücknahmen nicht als Ausschalten zählen.
+    await w.log(entry(`Voice Control: Einschalten zurückgenommen (${conflict}), Config.dial_enabled wieder aus`, { neu: false, grund: conflict, zurueckgenommen: true }));
   } catch {
     // Der sichere Zustand steht; der Eintrag fehlt nur.
   }

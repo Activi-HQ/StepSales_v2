@@ -585,7 +585,11 @@ test('Wählbetrieb einschalten: gleichzeitiges Ausschalten im Fehler-Log gewinnt
   assert.equal(response.status, 409);
   assert.equal((await response.json()).code, 'stopped_concurrently');
   assert.deepEqual(w.writes().map((c) => c.body.records[0].fields.Wert), ['true', 'false']);
-  assert.match(w.logs().at(-1)!.body.records[0].fields.Kurztext, /zurückgenommen \(switched_off\)/);
+  const last = w.logs().at(-1)!.body.records[0].fields;
+  assert.match(last.Kurztext, /zurückgenommen \(switched_off\)/);
+  // Eigene Rücknahme darf die Suche nach einem Ausschalten nicht treffen und nennt den Endstand false.
+  assert.ok(!last.Kurztext.includes('→ false'));
+  assert.equal(JSON.parse(last.Meldung).neu, false);
 });
 
 test('Wählbetrieb einschalten: Fehler-Stopp ändert die Beschreibung → wieder aus', async () => {
@@ -624,4 +628,40 @@ test('Wählbetrieb ausschalten bleibt sofort: erst schreiben, dann protokolliere
   const iLog = w.calls.findIndex((c) => c.method === 'POST' && c.path === TABLES.errors);
   const iPatch = w.calls.findIndex((c) => c.method === 'PATCH');
   assert.ok(iPatch < iLog);
+});
+
+test('Wählbetrieb einschalten: unklarer Ausgang (Zeitüberschreitung, Lesen scheitert) → sofort wieder aus', async () => {
+  const patches: string[] = [];
+  let configReads = 0;
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname.split('/').slice(3).join('/');
+    const method = init?.method ?? 'GET';
+    if (path === `${TABLES.config}/listRecords`) {
+      configReads += 1;
+      // Erstes Lesen klappt; das Nachlesen nach der Zeitüberschreitung scheitert.
+      if (configReads > 1) return new Response('{}', { status: 500 });
+      return new Response(JSON.stringify({ records: [{ id: 'recCFG0', fields: { Schlüssel: 'dial_enabled', Wert: 'false' } }] }));
+    }
+    if (method === 'PATCH') {
+      const wert = JSON.parse(String(init?.body)).records[0].fields.Wert;
+      patches.push(wert);
+      if (wert === 'true') throw new DOMException('timeout', 'TimeoutError');
+      return new Response(JSON.stringify({ records: [] }));
+    }
+    if (method === 'POST' && path === TABLES.errors) return new Response(JSON.stringify({ records: [{ id: 'recLOG' }] }));
+    return new Response('{}', { status: 400 });
+  }) as typeof fetch;
+  const { env } = makeEnv({ AIRTABLE_WRITE_TOKEN: 'write-token-kein-echter' });
+  const response = await handle(
+    new Request(`${ORIGIN}/api/control`, {
+      method: 'POST',
+      headers: { 'Cf-Access-Jwt-Assertion': token, Origin: ORIGIN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'dial_enabled', value: true, confirm: true }),
+    }),
+    env,
+    { now: () => NOW, fetchImpl, keyResolver: keys.resolver, sleep: async () => {} },
+  );
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).code, 'change_unclear');
+  assert.deepEqual(patches, ['true', 'false']);
 });
