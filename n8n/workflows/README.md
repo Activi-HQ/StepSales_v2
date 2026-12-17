@@ -276,17 +276,20 @@ Freigaben von Adel im Chat, 2026-12-17: Testlauf („imas bestätige za ovo“),
 
 Danach gelesen: Lead `fulfilled`, Workflow inaktiv, keine aktive Version.
 
-**Damit belegt:** der Weg von `paid` bis `fulfilled` (Kriterium 1 von #62); „Generate token“ schreibt das Feld `Token`; „Mail senden“ versendet für diesen Aufrufer über „StepSales Gmail“; die Option `published_confirmation` in `Follow-ups.Stufe` wird angenommen.
+**Damit belegt:** der Weg von `paid` bis `fulfilled` (Kriterium 1 von #62); eine abgeschaltete Frage verschwindet ohne Codeänderung aus dem Formular (Kriterium 2, Nachtrag unten); „Generate token“ schreibt das Feld `Token`; „Mail senden“ versendet für diesen Aufrufer über „StepSales Gmail“; die Option `published_confirmation` in `Follow-ups.Stufe` wird angenommen.
 
 **Nicht geprüft:**
 
 - Das Formular wurde über den Test-Aufruf von n8n geöffnet (Start mit dem Token über das MCP-Werkzeug, Seite `/form-waiting/…`), nicht über den Link aus der Mail. Der Link `/form/stepsales-angaben?token=…` funktioniert erst, wenn der Workflow aktiv ist.
 - Datei-Upload (Logo): Feld leer gelassen; „Upload file“ lief nicht.
 - Erinnerung nach `onboarding_reminder_days` und Warnung nach `onboarding_warn_days`.
-- Kriterium 2 von #62 (Änderung der Abfrageliste wirkt ohne Codeänderung): Das Formular zeigte die sieben aktiven Fragen aus Airtable; ein Lauf mit geänderter Liste fehlt.
 - Die Läufe waren von Hand gestartet; der Zeitplan lief nicht.
 
-**Testdaten in Airtable, die bleiben:** die Einreichung `recZQfrkXTTl2rBkM`, drei von Hand angelegte Einreichungen `abgebrochen`, zwei Follow-ups. Am Follow-up `recZ0ycUt53NAdz5W` (Zahlungslink-Mail vom 2026-12-08) wurde `Empfänger` auf die zweite Testadresse von Adel geändert, weil der Planer diese Adresse nimmt; der Datensatz zeigt damit nicht mehr, wohin die Mail damals ging.
+**Nachtrag 12:54 Uhr, Kriterium 2 von #62 (Änderung der Abfrageliste wirkt ohne Codeänderung):** Freigabe Adel im Chat („Testiraj“). In der Abfrageliste die Frage „Ab wann soll die Stelle besetzt werden?“ (`recB63QBmXfqotpUP`) auf nicht aktiv gesetzt; eine Test-Einreichung von Hand angelegt (`recxxT0r94hRKiNfJ`, Token aus `openssl rand -hex 16`, ohne Zahlung, `Eingeladen am` gesetzt, damit keine Mail entsteht); Formular über den Test-Aufruf gestartet (Ausführung `187336`). Ergebnis: „Build form“ liefert sechs Felder statt sieben, die Frage fehlt, die Nummern rücken nach (`q4` ist das Logo); die Seite zeigt dieselben sechs Felder. Workflow und Quelltext unverändert (Version `396dfb9e-…`). Danach: Frage wieder aktiv (sieben aktive Fragen gelesen), Einreichung auf `abgebrochen`. Das Formular wurde nicht abgeschickt; Ausführung `187336` bleibt im Zustand „waiting“.
+
+Geprüft ist damit nur das Abschalten einer Frage. Nicht geprüft: neue Frage, geänderter Text, Typ, Pflicht, Reihenfolge, Auswahloptionen.
+
+**Testdaten in Airtable, die bleiben:** die Einreichung `recZQfrkXTTl2rBkM`, vier von Hand angelegte Einreichungen `abgebrochen` (drei vor dem Testlauf, eine aus dem Nachtrag), zwei Follow-ups. Am Follow-up `recZ0ycUt53NAdz5W` (Zahlungslink-Mail vom 2026-12-08) wurde `Empfänger` auf die zweite Testadresse von Adel geändert, weil der Planer diese Adresse nimmt; der Datensatz zeigt damit nicht mehr, wohin die Mail damals ging.
 
 ## Nach Zahlung: Testlauf abgebrochen, Token aus dem Crypto-Node (2026-12-17, #62)
 
