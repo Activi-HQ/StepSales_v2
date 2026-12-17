@@ -556,9 +556,17 @@ def test_form_never_falls_back_to_another_submission() -> None:
 
 def test_form_token_is_random_and_cleaned_before_the_lookup() -> None:
     src = load_src("nach-zahlung.ts")
-    # 16 Zufallsbytes aus der Krypto-Schnittstelle, nicht Math.random.
-    assert "globalThis.crypto.getRandomValues(new Uint8Array(16))" in src
-    assert "Math.random" not in src
+    # Zufall aus dem Crypto-Node von n8n (32 Hex-Zeichen), nicht Math.random und nicht aus
+    # einem Code-Node: Dort fehlt globalThis.crypto, der Planer brach daran ab (#62, 186995).
+    gen = _node(src, "Generate token")
+    assert "action: 'generate', encodingType: 'hex', stringLength: 32" in gen
+    assert "dataPropertyName: 'Token'" in gen
+    head = src[: src.index("name: 'Generate token'")].rsplit("node({", 1)[1]
+    assert "type: 'n8n-nodes-base.crypto'" in head
+    code = src.replace("kein globalThis.crypto", "")
+    assert "Math.random" not in code and "globalThis.crypto" not in code
+    # Jede neue Einreichung läuft durch den Crypto-Node, bevor sie angelegt wird.
+    assert ".onTrue(genToken.to(createSubs.to(mailStage)))" in src
     lookup = _node(src, "Form: find submission")
     assert ".replace(/[^a-f0-9]/g, '').slice(0, 64) || 'none'" in lookup
     chain = _chain("nach-zahlung.ts")
