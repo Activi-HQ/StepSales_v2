@@ -445,6 +445,8 @@ def test_contact_forms_from_stored_theirstack_ads(text: str, company: str, expec
         ("Bei Fragen steht Ihnen Testwerk Nord gerne zur Verfügung.", ""),
         # Firmen- oder Gewerbewort statt Nachname, anderes Wort vor dem Namen (Graphify, PR #497)
         ("Auskunft erhalten Sie bei Hans Bau unter 030 0000001.", ""),
+        ("Auskunft erhalten Sie bei Hans Holzbau unter 030 0000001.", ""),
+        ("Für Fragen stehen Ihnen am Konrad Adenauer Ring unter 030 0000001 Kollegen bereit.", ""),
         ("Bei Fragen steht Ihnen Peter Elektrotechnik unter 030 0000001 zur Verfügung.", ""),
         ("Du erreichst uns bei Testmarkt Michael Test unter 030 0000001.", ""),
         ("Ihr Ansprechpartner ist im Haus Anna Katharina.", ""),
@@ -481,10 +483,15 @@ def test_new_contact_forms_reject_non_persons(text: str, company: str) -> None:
         ("Ihr Ansprechpartner ist Max Hellweg.", "Max Hellweg"),
         ("Ansprechpartner: Herr Max Hering, Tel. 030 0000001", "Herr Max Hering"),
         ("Ansprechpartnerin: Frau Döring", "Frau Döring"),
+        ("Ansprechpartner: Herr Ring, Tel. 030 0000001", "Herr Ring"),
+        ("Ihr Ansprechpartner ist Max Weg.", "Max Weg"),
+        # „Handel“ ist auch ein Nachname
+        ("Bei Fragen steht Ihnen Mario Handel unter 030 0000001 zur Verfügung.", "Mario Handel"),
         ("Ihre Ansprechpartnerin: Anna von Döring, Tel. 030 0000001", "Anna von Döring"),
         # die Straße hinter dem Namen fällt weiter weg
         ("Ansprechpartner: Frau Test Mühlenweg 3, Tel. 030 0000001", "Frau Test"),
         ("Ansprechpartner: Herr Max Test Hansaring 5", "Herr Max Test"),
+        ("Ansprechpartner: Frau Test Ring 3, Tel. 030 0000001", "Frau Test"),
         ("Ansprechpartner: Frau Anna Test Hauptstraße 5", "Frau Anna Test"),
     ],
 )

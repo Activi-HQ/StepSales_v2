@@ -40,7 +40,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-17.4';
+const LEAD_CORE_VERSION = '2026-12-17.5';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -807,8 +807,11 @@ const CONTACT_AVAILABLE = new RegExp(ONE_LINE('\\\\bsteh(?:t|en)\\\\s+(?:[Ii]hne
 const CONTACT_IS = new RegExp(STRONG_LABEL + '\\\\s+(?:ist|sind)\\\\s+[^\\\\n.:]{0,50}?(' + ONE_LINE(BARE_NAME) + ')(?=\\\\s*(?:[.,;(]|$|\\\\n)|\\\\s+(?:und|oder|unter|Tel\\\\b|Telefon))', 'g');
 // A word before the name that names the person's role ("Personalleiterin Anna Muster").
 const ROLE_BEFORE_NAME = /(leiter|leiterin|leitung|führer|führerin|inhaber|inhaberin|chef|chefin|kollege|kollegin|referent|referentin|manager|managerin|meister|meisterin|direktor|direktorin|recruiter|recruiterin|assistent|assistentin|bearbeiter|bearbeiterin|vorstand|prokurist|prokuristin)$/i;
-// A "surname" that is a trade or company word: "Hans Bau", "Peter Elektrotechnik" (assumption, not from a source).
-const TRADE_WORD = /^(bau|elektro|haus|hof|markt|pflege|transporte?|immobilien|sanitär|heizung|dach|garten|reisen|touristik|catering|gastro|hotel|apotheke|praxis|klinik|werkstatt|autohaus|consulting|solutions|systems?)$|(bau|technik|services?|handel|reinigung|montage|sanierung|logistik)$/i;
+// A "surname" that is a trade or company word: "Hans Bau", "Peter Elektrotechnik" (assumption,
+// not from a source). The endings count only in a compound with at least three letters before
+// them ("Holzbau", "Gebäudereinigung"), so that a short surname is not caught; "Handel" is left
+// out because it is a surname as well (Graphify, PR #497).
+const TRADE_WORD = /^(bau|elektro|haus|hof|markt|pflege|logistik|transporte?|immobilien|sanitär|heizung|dach|garten|reisen|touristik|catering|gastro|hotel|apotheke|praxis|klinik|werkstatt|autohaus|consulting|solutions|systems?|technik|services?|reinigung|montage|sanierung)$|[a-zäöüß]{3}(bau|technik|services?|reinigung|montage|sanierung|logistik)$/i;
 // 7) #494: a line ending in "Ihre Ansprechpartnerin" and, further down in the same block, a line
 //    that is only a person's name with a phone number or e-mail address right below it (the
 //    company's own address block often stands in between).
@@ -928,11 +931,11 @@ function contactEmailInText(text) {
 
 // Drops street-like or numeric tokens that actors/regex sometimes append to names (F4).
 // STREET_TOKEN: a street without doubt. STREET_OR_SURNAME (#494, Graphify, PR #497): endings that
-// streets share with surnames ("Mühlenweg", "Hansaring" - "Döring", "Hering", "Hellweg"). Such a
+// streets share with surnames ("Mühlenweg", "Hansaring", "Ring" - "Döring", "Hellweg", "Ring"). Such a
 // word stays when it can be the surname: every name word before it is a common first name, or
 // there is none ("Max Döring", "Herr Döring"); after another surname it is a street
 // ("Anna Muster Mühlenweg").
-const STREET_TOKEN = /(str\\.?|straße|strasse|platz|allee|gasse|chaussee)$|^(weg|ring|damm|ufer)$/i;
+const STREET_TOKEN = /(str\\.?|straße|strasse|platz|allee|gasse|chaussee)$/i;
 const STREET_OR_SURNAME = /(weg|ring|damm|ufer)$/i;
 function cleanContactName(name) {
   const isLead = (t) => /^(Frau|Herrn?)$/.test(t) || new RegExp('^' + PERSON_TITLE + '$').test(t);
@@ -2177,7 +2180,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-17.4';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-17.5';
 const THEIRSTACK_CORE_VERSION = '2026-12-14.2';
 const b = $('Aufbereiten').first().json;
 // One run per Fundort and import, like one run per pot in "Lead-Quellen (TheirStack)".
