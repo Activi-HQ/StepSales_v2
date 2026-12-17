@@ -374,6 +374,32 @@ Freigabe: „bestätige“ von Denis am 2026-12-16, 05:05 Uhr (Europe/Sarajevo),
 - **Wirkung jetzt:** nur der Tagesbericht läuft. Er nennt den Testbetrieb, solange kein Kanal einen Verkaufspreis ≥ Einkauf hat (Felder heute leer). Agent-Tools und Dispatcher bleiben inaktiv; Aktivieren ist ein eigener Schritt mit „bestätige“.
 - **Nicht übernommen:** Dashboard (`vc.activi.io`). Deploy mit `wrangler` braucht die Anmeldung im Cloudflare-Konto; in dieser Sitzung nicht vorhanden. Schritte: `docs/runbooks/dashboard.md`.
 
+## Quelltext weiter als n8n: Ansprechpartner ohne Anrede (#494, 2026-12-17)
+
+**Nur Quelltext. In n8n läuft weiter `lead-core` `2026-12-16.4`; in Airtable ist nichts geändert.**
+
+Anlass: Bei Leads fehlt der Ansprechpartner, obwohl er in der Anzeige steht. In Airtable gelesen am 2026-12-17: 91 Anzeigen ohne `Kontakt Name`, deren Text das Wort „Ansprechpartner“ enthält, davon 46 aus dem TheirStack-Abruf vom 2026-12-10. Acht dieser 46 Texte gelesen: in sieben steht eine Person, in einem keine. `contactInText` fand mit dem Stand von damals (`2026-12-10.8`) und mit `2026-12-16.4` in keinem der sieben einen Namen. Zwei Ursachen:
+
+1. **Bestand nie nachgetragen.** Alle 46 Anzeigen stammen vom 2026-12-10. Die Verbesserungen aus #279 und #480 kamen danach und wirken nur auf neue Abrufe.
+2. **Formen fehlten.** Neu in `lead-core` `2026-12-17.1`:
+
+| Form in der Anzeige | Beispiel (fiktiv) |
+| --- | --- |
+| Stichwort mit Gender-Form oder im Plural | „Ansprechpartner/-in: Anna Test“, „Deine Ansprechpartner:innen …“, „Ansprechpartner(in):“ |
+| „steht Ihnen … unter Tel. …“ | „Für Rückfragen steht Ihnen gerne Anna Test unter Tel. 030 … zur Verfügung“ |
+| „wenden Sie sich bitte an:“, Name in der nächsten Zeile | wie der Adressblock aus #480, jetzt auch mit „wenden“ und „melden“ |
+| „an … unter …“, Verb am Satzende | „sich telefonisch an Anna Test unter 030 … zu wenden“ |
+| „Ansprechpartner ist …“ | „Dein Ansprechpartner ist unser Geschäftsführer, Max Test.“ |
+| Überschrift endet auf das Stichwort, Name weiter unten | „Ihre Ansprechpartnerin“, darunter erst der Block der Firma, dann eine Zeile nur mit dem Namen und direkt darunter Telefon oder E-Mail (höchstens 12 Zeilen Abstand) |
+| Aufzählungszeichen vor dem Namen | „- Anna Test“ |
+
+Die neuen Formen ohne Anrede gelten nur, wenn der Name wie eine Person aussieht: gängiger Vorname aus `FIRST_NAMES` plus Nachname (wie in #480; lieber kein Name als ein falscher). Mit `2026-12-17.1` liefern die sieben gelesenen Texte alle den Namen aus der Anzeige. Das ist die Stichprobe, an der die Formen gebaut wurden, kein unabhängiger Messwert. Tests mit fiktiven Daten und Gegenfällen: `agent/tests/test_lead_text_hints.py`, Abschnitt „#494“.
+
+**Offen, jeweils eigenes „bestätige“:**
+
+- Übernahme nach n8n: „Lead-Quellen (TheirStack)“, „Leads aus Firmen“, „TheirStack-Import“ betten `lead-core` ein.
+- Bestand nachtragen: Der Einmal-Workflow „Anzeigentext nachtragen“ liest `Kontakt Name` nicht neu aus dem gespeicherten Text. Ein Nachtrag für `Stellenanzeigen.Kontakt Name` (und danach `Leads.Ansprechpartner`) ist nicht gebaut. Ein Probelauf ohne Schreiben würde auch die Quote über alle Anzeigen messen.
+
 ## Quelltext weiter als n8n: Kanal-Preis aus Airtable (#460, 2026-12-16)
 
 Entscheidung Denis (Sprachchat, 2026-12-16): n8n rechnet keinen Kanal-Preis mehr. „Agent-Tools“ (`kanaele_empfehlen`, `create_offer` mit `kanal_ids`) nimmt `Kanäle.Verkaufspreis netto` genau so, wie er eingetragen ist; kein Rabatt (`discount_not_allowed`), keine Aktion. Anbietbar nur mit Einkauf > 0, `Listenpreis SC` (Marktpreis) > 0 und Verkaufspreis ≥ Einkauf (Hilfsfunktion `kanalPreis`). „Find offerable channels“ in Dispatcher und Tagesbericht hat dieselbe Regel in der Formel. `Config.aufschlag_prozent` und `kanal_max_rabatt_prozent` liest kein Workflow mehr.

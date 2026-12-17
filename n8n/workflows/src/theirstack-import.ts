@@ -40,7 +40,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-16.4';
+const LEAD_CORE_VERSION = '2026-12-17.1';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -760,7 +760,8 @@ const TITLED_NAME = '(?:' + PERSON_TITLE + '\\\\s*)+' + NAME_REST;
 // "Anna Muster", "Anna von Muster": first and last name without salutation
 const BARE_NAME = '(?:' + PERSON_TITLE + '\\\\s*)*' + NAME_TOKEN + '(?:\\\\s+(?:' + NAME_PARTICLE + '\\\\s+)?' + NAME_TOKEN + '){1,2}';
 // Strong labels name the contact person; the weak ones ("Kontakt", "Fragen", ...) also occur in running text.
-const STRONG_LABEL = '(?:Ansprechpartner(?:in|\\\\*in|:in|_in)?|Ansprechperson|Kontaktperson)';
+// Gendered and plural forms since #494: "Ansprechpartner/-in", "Ansprechpartner:innen", "Ansprechpartner(in)".
+const STRONG_LABEL = '(?:Ansprechpartner(?:innen|in|\\\\*innen|\\\\*in|:innen|:in|_innen|_in|\\\\/-?innen|\\\\/-?in|\\\\(in\\\\))?|Ansprechperson|Kontaktperson)';
 const STRONG_LABEL_ONLY = new RegExp('^' + STRONG_LABEL + '$');
 const CONTACT_LABEL = '(?:' + STRONG_LABEL + '|Kontakt)';
 const QUESTION_LABEL = '(?:' + CONTACT_LABEL + '|R(?:ü|ue)ckfragen|Fragen|Ausk(?:u|ü|ue)nfte?)';
@@ -787,7 +788,24 @@ const CONTACT_INLINE_BARE = new RegExp('^(?:(?:Ihre?|Deine?|Unsere?)\\\\s+)?' + 
 //    application ("Dann senden Sie Ihre Bewerbung bitte an:", "Bewerbungen bitte an", "Ihre
 //    Unterlagen richten Sie an:"; the colon is required), within the next two lines a name. Counts only with a phone number
 //    or e-mail address within the following lines; a company line before the name is skipped.
-const APPLY_TO_LINE = /(?:Bewerbung|Unterlagen|Lebenslauf|senden|schicken|richten)[^\\n]{0,80}\\s(?:an|z\\.\\s?Hd\\.?)\\s*:$/i;
+//    Since #494 also a line that asks to turn to someone ("… wenden Sie sich bitte an:").
+const APPLY_TO_LINE = /(?:Bewerbung|Unterlagen|Lebenslauf|senden|schicken|richten|wenden|melden)[^\\n]{0,80}\\s(?:an|z\\.\\s?Hd\\.?)\\s*:$/i;
+// 6) #494, forms without salutation found in stored TheirStack ads. Each one counts only when the
+//    name looks like a person (common first name plus last name, see looksLikePersonName):
+//    "an Anna Muster unter 030 …" (the verb may stand at the end of the sentence),
+//    "steht Ihnen gerne Anna Muster unter Tel. 030 … zur Verfügung",
+//    "Dein Ansprechpartner ist unser Geschäftsführer, Max Muster."
+const PHONE_INTRO = '(?:(?:der|dieser)\\\\s+(?:Telefonnummer|Rufnummer|Nummer|Durchwahl)\\\\s+|Tel\\\\.?:?\\\\s*|Telefon:?\\\\s*)?';
+const CONTACT_PERSON_UNDER = new RegExp('\\\\b(?:an|bei)\\\\s+(' + BARE_NAME + ')\\\\s+unter\\\\s+' + PHONE_INTRO + PHONE_ONE, 'g');
+const CONTACT_AVAILABLE = new RegExp('\\\\bsteh(?:t|en)\\\\s+(?:[Ii]hnen|[Dd]ir|[Ee]uch)\\\\s+(?:[a-zäöüß]+\\\\s+){0,3}(' + BARE_NAME + ')\\\\b[^\\\\n]{0,60}?' + PHONE_ONE, 'g');
+const CONTACT_IS = new RegExp(STRONG_LABEL + '\\\\s+ist\\\\s+[^\\\\n.:]{0,50}?(' + BARE_NAME + ')(?=\\\\s*(?:[.,;(]|$|\\\\n)|\\\\s+(?:unter|Tel\\\\b|Telefon))', 'g');
+// 7) #494: a line ending in "Ihre Ansprechpartnerin" and, further down in the same block, a line
+//    that is only a person's name with a phone number or e-mail address right below it (the
+//    company's own address block often stands in between).
+const STRONG_LABEL_END = new RegExp('(?:^|\\\\s)(?:Ihre?|Deine?|Unsere?)\\\\s+' + STRONG_LABEL + '\\\\s*:?$', 'i');
+const ONLY_NAME_LINE = new RegExp('^(' + BARE_NAME + ')$');
+const CONTACT_FAR_LINES = 12;
+const CONTACT_DATA_BELOW_LINES = 4;
 const SALUTED_NAME_LINE = new RegExp('^(' + SALUTED_NAME + ')' + NAME_LINE_END);
 const PHONE_OR_MAIL = new RegExp(PHONE_ONE + '|[\\\\w.+-]+@[\\\\w-]+\\\\.[\\\\w.-]+');
 const CONTACT_LOOKAHEAD_LINES = 7;
@@ -909,7 +927,7 @@ function cleanContactName(name) {
 function contactLines(text) {
   const marks = new RegExp('[*_#' + String.fromCharCode(96) + ']+', 'g');
   return String(text == null ? '' : text).replace(/\\\\([*_])/g, '$1').replace(marks, '').split('\\n')
-    .map((l) => l.replace(/\\s+/g, ' ').trim()).filter(Boolean);
+    .map((l) => l.replace(/\\s+/g, ' ').trim().replace(/^[-•·–]\\s+/, '')).filter(Boolean);
 }
 
 // Cuts words after the name ("Frau Muster Telefon", "Anna Muster Personalabteilung") and rejects
@@ -1035,6 +1053,32 @@ function contactInText(text, company) {
       const name = saluted ? trimContactName(saluted[1], false) : looksLikePersonName(bareName) ? bareName : '';
       if (name && !isCompanyLine(name, company)) return name;
     }
+  }
+  for (const re of [CONTACT_IS, CONTACT_AVAILABLE, CONTACT_PERSON_UNDER]) {
+    for (const m of plain.matchAll(re)) {
+      const name = personIn(m[1]);
+      if (name && !isCompanyLine(name, company)) return name;
+    }
+  }
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!STRONG_LABEL_END.test(lines[i])) continue;
+    for (let j = i + 1; j < lines.length && j <= i + CONTACT_FAR_LINES; j += 1) {
+      const only = lines[j].match(ONLY_NAME_LINE);
+      const name = only ? personIn(only[1]) : '';
+      if (!name || isCompanyLine(name, company)) continue;
+      if (PHONE_OR_MAIL.test(lines.slice(j + 1, j + 1 + CONTACT_DATA_BELOW_LINES).join('\\n'))) return name;
+    }
+  }
+  return '';
+}
+
+// The person in a candidate that may start with a role ("Personalleiter Max Muster"): the first
+// tail that is a name and looks like a person, '' when there is none.
+function personIn(raw) {
+  const tokens = cleanText(raw).split(' ');
+  for (let i = 0; i < tokens.length - 1; i += 1) {
+    const name = trimContactName(tokens.slice(i).join(' '), true);
+    if (name && looksLikePersonName(name)) return name;
   }
   return '';
 }
@@ -2080,7 +2124,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-16.4';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-17.1';
 const THEIRSTACK_CORE_VERSION = '2026-12-14.2';
 const b = $('Aufbereiten').first().json;
 // One run per Fundort and import, like one run per pot in "Lead-Quellen (TheirStack)".
