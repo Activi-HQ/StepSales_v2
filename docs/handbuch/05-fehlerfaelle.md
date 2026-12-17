@@ -35,7 +35,7 @@ Meldung „Nicht gespeichert (*Code*)“. Es wurde **nichts** geändert.
 | `hard_limit_unclear` | `max_parallel_hard_limit` fehlt, steht doppelt oder ist keine Zahl | Technik melden |
 | `over_hard_limit` | Mehr Leitungen als die Obergrenze | kleinere Zahl; die Obergrenze ändert nur der Owner |
 | `dial_on_not_allowed` | Einschalten des Wählbetriebs geht hier nicht | in Airtable nach [`kill-switch.md`](../runbooks/kill-switch.md) |
-| `not_configured` | Schreib-Token fehlt (in Cloudflare gelesen am 2026-12-14) | Owner setzt ihn ([`dashboard.md`](../runbooks/dashboard.md), Stufe 3). Bis dahin in Airtable ändern |
+| `not_configured` | Schreib-Token fehlt (so bis zum 2026-12-14, 21:05 Uhr; seitdem ist er gesetzt, in Cloudflare gelesen am 2026-12-17) | Owner setzt ihn ([`dashboard.md`](../runbooks/dashboard.md), Stufe 3). Bis dahin in Airtable ändern |
 | `bad_response` oder nur eine Zahl (zum Beispiel `403`, `502`) | Das Dashboard hat den Klick nicht bestätigt: Die Antwort kam ohne Bestätigung des Workers, zum Beispiel weil die Anmeldung abgelaufen ist (seit dem Folge-Fix zu #221, gilt nach dem nächsten Deploy; vorher stand in diesem Fall „Keine Änderung“) | Seite neu laden und neu anmelden. Die Karte zeigt danach den Wert, der in Airtable steht; erst dann erneut klicken |
 | `record_not_found` | Datensatz gibt es nicht mehr | Seite neu laden |
 | `auth` | Schreib-Token abgelehnt | Technik melden |
