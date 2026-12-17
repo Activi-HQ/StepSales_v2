@@ -29,7 +29,7 @@ Härter, falls Airtable nicht erreichbar ist: in n8n den Dispatcher deaktivieren
 Erst wenn die Ursache behoben ist:
 
 1. Betroffene Leads prüfen; nur korrekte wieder auf **Wählbar** = an, **Fehlernotiz** leeren.
-2. `Config.dial_enabled` → `true`. **Beschreibung** auf „Kill-Switch (true/false)“ zurücksetzen.
+2. **Beschreibung** auf „Kill-Switch (true/false)“ zurücksetzen, dann `Config.dial_enabled` → `true`: in Airtable oder in Voice Control mit „Einschalten“ (seit #510). Voice Control nimmt das Einschalten zurück, wenn gleichzeitig ausgeschaltet wird.
 3. Beim nächsten Lauf in n8n prüfen: Execution grün, im Gate Ausgabe vorhanden, ein Anruf angelegt (Tabelle **Anrufe**).
 
 ## Kontrolle danach

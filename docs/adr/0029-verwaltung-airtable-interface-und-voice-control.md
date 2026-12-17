@@ -76,6 +76,11 @@ Entscheidung von Denis im Chat, 2026-12-14, 14:27 Uhr (Europe/Sarajevo):
 - Jede Änderung über Voice Control steht im Fehler-Log, bevor sie in Airtable steht (außer „Wählbetrieb aus“). Die Kehrseite: Im Fehler-Log kann ein Eintrag über eine Änderung stehen, die nicht ausgeführt wurde. Der zweite Eintrag stellt das richtig; fehlt er (Abbruch zwischen den Schritten, `not_changed_log_stale`, `change_unclear`), den Wert in Airtable ansehen. Fälle und Codes: `docs/runbooks/dashboard.md`, „Stufe 3: Steuerung“.
 - Ändern zwei Personen fast gleichzeitig auf verschiedene Werte, gewinnt weiter die zuletzt gespeicherte Änderung; Airtable kennt kein bedingtes Schreiben.
 
+### Aus der Ergänzung vom 2026-12-17 (#510)
+
+- Voice Control kann den Wählbetrieb auch **einschalten** (Entscheidung Denis im Sprachchat, 2026-12-17, 20:02 Uhr: alles vorbereiten, zum Loslegen nur noch „Start“ im Dashboard). Damit ist „nur ausschalten“ (Adel, 2026-12-10) abgelöst.
+- Der Grund der alten Regel bleibt gesichert: Nach dem Einschalten prüft das Dashboard Wert, `Beschreibung` (Fehler-Stopp) und Fehler-Log (Ausschalten seit einer Minute vor dem Klick). Findet es eines davon, schaltet es sofort wieder aus. Ausschalten gewinnt immer.
+
 ## Verworfene Alternativen
 
 - **Alles in Airtable steuern:** von Denis abgelehnt (Entscheidung 2).
