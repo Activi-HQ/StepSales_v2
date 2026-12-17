@@ -165,7 +165,7 @@ Spalte „Ticket am 2026-12-10“: bei GitHub gelesen. Die Tickets des Kampagnen
 | C3 | #60 | Claude | Rückruf absichern. Seit 2026-12-02 in n8n übernommen, inaktiv (#106) | geschlossen 2026-12-02 |
 | C4 | #61 | Claude | Airtable: Abfrageliste, Fehler-Log, Status „inaktiv“ | geschlossen 2026-12-01 |
 | C5 | #20 | Claude | Stripe: Rechnung, Sofortzahlung, Webhook, Abgleich | geschlossen 2026-12-03 |
-| C6 | #62 | Claude | Ablauf nach Zahlung | geschlossen 2026-12-03 |
+| C6 | #62 | Claude | Ablauf nach Zahlung | wieder offen seit 2026-12-15 (#464); Testlauf `paid` → `fulfilled` am 2026-12-17 bestanden, Workflow inaktiv |
 | C7 | #63 | Claude | Dashboard Stufe 1 (`dashboard/`, läuft seit 2026-12-01 auf `vc.activi.io`) | geschlossen 2026-12-01 |
 | C8 | #64 | Claude | Alerts und Fehler-Log | geschlossen 2026-12-03 |
 | C9 | #65 | Claude | Inbound-Workflow als Quelldatei ins Repo | geschlossen 2026-12-02 |
