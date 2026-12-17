@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-16.4';
+const LEAD_CORE_VERSION = '2026-12-17.7';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -723,7 +723,10 @@ const TITLED_NAME = '(?:' + PERSON_TITLE + '\\s*)+' + NAME_REST;
 // "Anna Muster", "Anna von Muster": first and last name without salutation
 const BARE_NAME = '(?:' + PERSON_TITLE + '\\s*)*' + NAME_TOKEN + '(?:\\s+(?:' + NAME_PARTICLE + '\\s+)?' + NAME_TOKEN + '){1,2}';
 // Strong labels name the contact person; the weak ones ("Kontakt", "Fragen", ...) also occur in running text.
-const STRONG_LABEL = '(?:Ansprechpartner(?:in|\\*in|:in|_in)?|Ansprechperson|Kontaktperson)';
+// Gendered and plural forms since #494: "Ansprechpartner/-in", "Ansprechpartner:innen", "Ansprechpartner(in)".
+// "Ansprechpartner*in" and "Ansprechpartner_in" need no form of their own: contactLines removes
+// "*" and "_" before any pattern runs, which leaves "Ansprechpartnerin" (Graphify, PR #497).
+const STRONG_LABEL = '(?:Ansprechpartner(?:innen|in|:innen|:in|\\/-?innen|\\/-?in|\\(in\\))?|Ansprechperson|Kontaktperson)';
 const STRONG_LABEL_ONLY = new RegExp('^' + STRONG_LABEL + '$');
 const CONTACT_LABEL = '(?:' + STRONG_LABEL + '|Kontakt)';
 const QUESTION_LABEL = '(?:' + CONTACT_LABEL + '|R(?:ü|ue)ckfragen|Fragen|Ausk(?:u|ü|ue)nfte?)';
@@ -750,7 +753,37 @@ const CONTACT_INLINE_BARE = new RegExp('^(?:(?:Ihre?|Deine?|Unsere?)\\s+)?' + CO
 //    application ("Dann senden Sie Ihre Bewerbung bitte an:", "Bewerbungen bitte an", "Ihre
 //    Unterlagen richten Sie an:"; the colon is required), within the next two lines a name. Counts only with a phone number
 //    or e-mail address within the following lines; a company line before the name is skipped.
-const APPLY_TO_LINE = /(?:Bewerbung|Unterlagen|Lebenslauf|senden|schicken|richten)[^\n]{0,80}\s(?:an|z\.\s?Hd\.?)\s*:$/i;
+//    Since #494 also a line that asks to turn to someone ("… wenden Sie sich bitte an:"), not
+//    "Anmelden Sie sich an:" (Graphify, PR #497).
+const APPLY_TO_LINE = /(?:Bewerbung|Unterlagen|Lebenslauf|senden|schicken|richten|\bwenden|\bmelden)[^\n]{0,80}\s(?:an|z\.\s?Hd\.?)\s*:$/i;
+// 6) #494, forms without salutation found in stored TheirStack ads. Each one counts only when the
+//    name looks like a person (common first name plus last name, see looksLikePersonName):
+//    "an Anna Muster unter 030 …" (the verb may stand at the end of the sentence),
+//    "steht Ihnen gerne Anna Muster unter Tel. 030 … zur Verfügung", also without a number
+//    ("steht dir Anna Muster gerne zur Verfügung"),
+//    "Dein Ansprechpartner ist unser Geschäftsführer, Max Muster.", "Ihre Ansprechpartnerinnen sind …"
+const PHONE_INTRO = '(?:(?:der|dieser)\\s+(?:Telefonnummer|Rufnummer|Nummer|Durchwahl)\\s+|Tel\\.?:?\\s*|Telefon:?\\s*)?';
+//    The sentence and the name stay on one line: "\s" would also match the line break between
+//    two lines of the ad, also inside the phone number (Graphify, PR #497). The lines hold
+//    single blanks only (contactLines).
+const ONE_LINE = (src) => src.split('\\s').join(' ');
+const CONTACT_PERSON_UNDER = new RegExp(ONE_LINE('\\b(?:an|bei)\\s+(' + BARE_NAME + ')\\s+unter\\s+' + PHONE_INTRO + PHONE_ONE), 'g');
+const CONTACT_AVAILABLE = new RegExp(ONE_LINE('\\bsteh(?:t|en)\\s+(?:[Ii]hnen|[Dd]ir|[Ee]uch)\\s+(?:[a-zäöüß]+\\s+){0,3}(' + BARE_NAME + ')\\b(?:[^\\n]{0,60}?' + PHONE_ONE + '|\\s+(?:[a-zäöüß]+\\s+){0,3}zur\\s+Verfügung)'), 'g');
+const CONTACT_IS = new RegExp(STRONG_LABEL + '\\s+(?:ist|sind)\\s+[^\\n.:]{0,50}?(' + ONE_LINE(BARE_NAME) + ')(?=\\s*(?:[.,;(]|$|\\n)|\\s+(?:und|oder|unter|Tel\\b|Telefon))', 'g');
+// A word before the name that names the person's role ("Personalleiterin Anna Muster").
+const ROLE_BEFORE_NAME = /(leiter|leiterin|leitung|führer|führerin|inhaber|inhaberin|chef|chefin|kollege|kollegin|referent|referentin|manager|managerin|meister|meisterin|direktor|direktorin|recruiter|recruiterin|assistent|assistentin|bearbeiter|bearbeiterin|vorstand|prokurist|prokuristin)$/i;
+// A "surname" that is a trade or company word: "Hans Bau", "Peter Elektrotechnik" (assumption,
+// not from a source). The endings count only in a compound with at least three letters before
+// them ("Holzbau", "Gebäudereinigung"), so that a short surname is not caught; "Handel", "Haus",
+// "Hof", "Markt", "Dach" and "Garten" are left out because they are surnames as well (Graphify, PR #497).
+const TRADE_WORD = /^(bau|elektro|pflege|logistik|transporte?|immobilien|sanitär|heizung|reisen|touristik|catering|gastro|hotel|apotheke|praxis|klinik|werkstatt|autohaus|consulting|solutions|systems?|technik|services?|reinigung|montage|sanierung)$|[a-zäöüß]{3}(bau|technik|services?|reinigung|montage|sanierung|logistik)$/i;
+// 7) #494: a line ending in "Ihre Ansprechpartnerin" and, further down in the same block, a line
+//    that is only a person's name with a phone number or e-mail address right below it (the
+//    company's own address block often stands in between).
+const STRONG_LABEL_END = new RegExp('(?:^|\\s)(?:Ihre?|Deine?|Unsere?)\\s+' + STRONG_LABEL + '\\s*:?$', 'i');
+const ONLY_NAME_LINE = new RegExp('^(' + BARE_NAME + ')$');
+const CONTACT_FAR_LINES = 12;
+const CONTACT_DATA_BELOW_LINES = 4;
 const SALUTED_NAME_LINE = new RegExp('^(' + SALUTED_NAME + ')' + NAME_LINE_END);
 const PHONE_OR_MAIL = new RegExp(PHONE_ONE + '|[\\w.+-]+@[\\w-]+\\.[\\w.-]+');
 const CONTACT_LOOKAHEAD_LINES = 7;
@@ -862,17 +895,36 @@ function contactEmailInText(text) {
 }
 
 // Drops street-like or numeric tokens that actors/regex sometimes append to names (F4).
-const STREET_TOKEN = /(str\.?|straße|strasse|weg|platz|allee|gasse|ring|damm|ufer|chaussee)$/i;
+// STREET_TOKEN: a street without doubt. STREET_OR_SURNAME (#494, Graphify, PR #497): endings that
+// streets share with surnames ("Mühlenweg", "Hansaring", "Ring" - "Döring", "Hellweg", "Ring"). Such a
+// word stays when it can be the surname: every name word before it is a common first name, or
+// there is none ("Max Döring", "Herr Döring"); after another surname it is a street
+// ("Anna Muster Mühlenweg") and so it is before a house number ("Anna Hansaring 12").
+const STREET_TOKEN = /(str\.?|straße|strasse|platz|allee|gasse|chaussee)$/i;
+const STREET_OR_SURNAME = /(weg|ring|damm|ufer)$/i;
 function cleanContactName(name) {
-  const kept = cleanText(name).split(' ').filter((t) => t && !/\d/.test(t) && !STREET_TOKEN.test(t)).join(' ');
-  return /^(Frau|Herr)?$/.test(kept) ? '' : kept;
+  const isLead = (t) => /^(Frau|Herrn?)$/.test(t) || new RegExp('^' + PERSON_TITLE + '$').test(t);
+  const kept = [];
+  const before = [];
+  const all = cleanText(name).split(' ');
+  for (let i = 0; i < all.length; i += 1) {
+    const t = all[i];
+    if (!t || /\d/.test(t) || STREET_TOKEN.test(t)) continue;
+    const lead = isLead(t);
+    // A house number right after the word makes it a street ("Anna Hansaring 12").
+    const numbered = /^\d/.test(all[i + 1] || '');
+    if (!lead && STREET_OR_SURNAME.test(t) && (numbered || !before.every((b) => FIRST_NAMES.has(b.toLowerCase().split('-')[0])))) continue;
+    kept.push(t);
+    if (!lead && !PARTICLE_WORD.test(t)) before.push(t);
+  }
+  return /^(Frau|Herr)?$/.test(kept.join(' ')) ? '' : kept.join(' ');
 }
 
 // Markdown markers out, one trimmed entry per non-empty line.
 function contactLines(text) {
   const marks = new RegExp('[*_#' + String.fromCharCode(96) + ']+', 'g');
   return String(text == null ? '' : text).replace(/\\([*_])/g, '$1').replace(marks, '').split('\n')
-    .map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    .map((l) => l.replace(/\s+/g, ' ').trim().replace(/^[-•·–]\s+/, '')).filter(Boolean);
 }
 
 // Cuts words after the name ("Frau Muster Telefon", "Anna Muster Personalabteilung") and rejects
@@ -893,37 +945,60 @@ function trimContactName(raw, needTwo) {
 // first name, makes it a person - the owner of "KFZ Reparaturen Michael Krüschet" is "Michael
 // Krüschet", while "Testbau Muster" stays the company line of "Testbau Muster Bau GmbH".
 // The list is common first names in Germany (assumption, not from a source); a rare first name
-// is missing, then the line stays out (no name rather than a wrong one).
+// is missing, then the line stays out (no name rather than a wrong one). Extended in #494 after
+// four of five names in a second sample of stored ads were missing. Left out on purpose because
+// they are also ordinary words, places or company words: August, Rosa, Otto, Wolf, Falk, Meta, Hagen.
 const FIRST_NAMES = new Set((
-  'aaron adam adrian ahmet alexa alexander alexandra alfred ali alina amelie amir ana anastasia ' +
-  'andre andrea andreas andrej angela angelika anja anke ann anna anne annette annika anton antonia ' +
-  'armin arne arthur astrid axel barbara bastian beate benedikt benjamin benno bernd bernhard berta ' +
-  'bettina bianca birgit bjoern björn bodo boris brigitte burak can carina carl carla carmen ' +
-  'carolin caroline carsten cem charlotte chiara christa christian christiane christina christine ' +
-  'christoph christopher clara claudia conrad cornelia dagmar damian daniel daniela danijel darko ' +
-  'david denis deniz dennis detlef diana dieter dietmar dirk dominik doris dorothea edin edith egon ' +
-  'elena elias elif elisabeth elke ella ellen elmar emil emily emine emir emma enrico eric erik ' +
-  'erika ernst esra eva ewald fabian fatih fatma felix ferdinand finn florian frank franz franziska ' +
-  'frauke frieda friedrich fritz gabriel gabriele georg gerd gerda gerhard gertrud gisela goran ' +
-  'gregor greta guido gunnar günter günther hakan hanna hannah hannelore hannes hans harald hartmut ' +
-  'hasan heike heiko heinrich heinz helena helga helmut hendrik henrik henry herbert hermann hilde ' +
-  'holger horst hubert hugo hüseyin ibrahim ida igor ilona ina ines ingo ingrid irene iris isabel ' +
-  'isabell ivan ivana jakob jan jana janina jannik jasmin jens jessica jo joachim jochen johann ' +
-  'johanna johannes jonas jonathan josef julia julian juliane jutta jürgen kai karin karl karla ' +
-  'karsten katharina kathrin katja katrin kemal kerstin kevin kim klara klaus konrad kristina lara ' +
-  'larissa lars laura lea lena leni leo leon leonie levin lilli lina linda lisa lothar louis luca ' +
-  'lucas luisa luise lukas lutz magdalena maik maja malte mandy manfred manuel manuela marc marcel ' +
-  'marco marcus maren margarete maria marianne marie marina mario marion marius mark markus marlene ' +
-  'martha martin martina marvin mathias matthias max maximilian mehmet melanie melina merve mia ' +
-  'michael michaela michelle miriam mirko mohamed monika moritz murat mustafa nadine nadja natalie ' +
-  'natascha nico nicole niklas nils nina noah norbert olga oliver oskar ozan patricia patrick paul ' +
-  'paula peter petra philipp pia rainer ralf ralph ramona rebecca regina reinhard reinhold renate ' +
-  'rene richard robert robin roland rolf roman ronja rosemarie rudolf ruth sabine sabrina sandra ' +
-  'sara sarah sascha sebastian selin serkan silke silvia simon simone sofia sonja sophia sophie ' +
-  'stefan stefanie steffen stephan stephanie susanne svea sven svenja tanja tatjana theo thomas ' +
-  'thorsten til till tim timo tina tobias tom tomislav torsten udo ulrich ulrike ursula ute uwe ' +
-  'valentin vanessa vera verena viktor viktoria volker walter werner wilhelm willi wolfgang yasemin ' +
-  'yusuf zeynep '
+  'aaron achim adam adrian ahmet albert alex alexa alexander alexandra alfred ali alina alois ' +
+  'amelie amir ana anastasia andre andrea andreas andrej andré andy anett angela angelika anja ' +
+  'anke ann anna anne annett annette annika antje anton antonia ariane armin arne arnold arthur ' +
+  'artur astrid axel barbara bastian beate beatrice beatrix benedict benedikt benjamin benno benny ' +
+  'bernd bernhard berta bettina bianca birgit bjoern björn bodo boris brigitte britta bruno burak ' +
+  'bärbel can carina carl carla carmen carola carolin caroline carsten cathrin catrin celine cem ' +
+  'charlotte chiara christa christel christian christiane christin christina christine christof ' +
+  'christoph christopher cindy claire clara claudia claus clemens conny conrad constanze corinna ' +
+  'cornelia cornelius dagmar damian dana daniel daniela danijel dario darko david denis denise ' +
+  'deniz dennis detlef diana dieter dietmar dirk dominik doreen doris dorothea dustin dörte ' +
+  'eckhard edda edgar edin edith eduard edwin egon elena elfriede elias elif elisa elisabeth elke ' +
+  'ella ellen elmar elvira emil emilia emily emine emir emma enrico erhard eric erich erik erika ' +
+  'ernst erwin esra esther eugen eva eveline evelyn ewald fabian falko fatih fatma felix ferdinand ' +
+  'finn fiona florian frank franz franziska frauke fred frederic frederik frederike frieda ' +
+  'friederike friedhelm friedrich fritz gabi gabriel gabriele georg gerald gerd gerda gerhard ' +
+  'gerlinde gernot gero gerrit gertrud gesa gina gisela goran gottfried gregor greta grit gudrun ' +
+  'guido gunnar günter günther hakan hanna hannah hannelore hannes hans harald hartmut hasan ' +
+  'hedwig heidi heidrun heike heiko heiner heinrich heinz helena helene helga helge helmut hendrik ' +
+  'henning henri henriette henrik henrike henry herbert hermann hilde hilmar holger horst hubert ' +
+  'hugo hüseyin ibrahim ida igor ilka ilona ilse imke ina ines inga inge ingo ingolf ingrid insa ' +
+  'irene irina iris irmgard isabel isabell isabella isabelle ivan ivana ivo jacqueline jakob jan ' +
+  'jana janina janine janis jannik jannis jaqueline jasmin jasmina jeanette jeannette jennifer ' +
+  'jenny jens jeremy jessica jo joachim jochen joerg johann johanna johannes jonas jonathan josef ' +
+  'josefine josephine joshua judith jule julia julian juliana juliane justin jutta jörg jörn ' +
+  'jürgen kai kaja karen karin karl karla karola karolina karsten katarina katharina kathi ' +
+  'kathleen kathrin kati katja katrin kemal kerstin kevin kilian kim kira kirsten klara klaus knut ' +
+  'konrad kornelia kristin kristina kurt lara larissa lars laura lea lena leni lennart leo leon ' +
+  'leonard leonhard leonie leonore levin liane lilli lilly lina linda linus lisa lore lorenz ' +
+  'lothar lotte louis luca lucas lucia lucie ludwig luis luisa luise lukas lutz lydia madeleine ' +
+  'madita madlen magdalena maik maike maja malte mandy manfred manja manuel manuela mara marc ' +
+  'marcel marcell marco marcus mareike marek maren margarete margit margot maria marianne marie ' +
+  'marina mario marion marit marita marius mark marko markus marleen marlen marlene marlies marta ' +
+  'martha martin martina marvin mathias mathilde mats matteo matthias maurice max maximilian ' +
+  'mechthild mehmet meike melanie melina melissa merle merve mia michael michaela michelle milena ' +
+  'mirco miriam mirjam mirko mohamed mona monika monique moritz murat mustafa nadin nadine nadja ' +
+  'nancy natalia natalie natascha nathalie nele nelly nick nico nicola nicolas nicole niklas niko ' +
+  'nikola nikolai nikolaus nils nina noah noemi nora norbert olaf olga oliver oskar ozan pamela ' +
+  'pascal patricia patrick paul paula pauline peggy peter petra philip philipp phillip pia piotr ' +
+  'rafael raimund rainer ralf ralph ramona raphael rebecca rebekka regina reiner reinhard reinhold ' +
+  'renata renate rene rené ricarda richard rico rike rita robby robert robin roland rolf roman ' +
+  'romy ronald ronja ronny rosemarie roswitha ruben rudolf ruth rüdiger sabine sabrina samuel ' +
+  'sandra sandy sara sarah sascha saskia sebastian selin selina serkan sibel sibylle siegfried ' +
+  'sigrid silja silke silvana silvia silvio simon simone sina sofia solveig sonja sophia sophie ' +
+  'stefan stefani stefanie stefano steffan steffen steffi stephan stephanie steven susann susanna ' +
+  'susanne svea sven svenja svetlana swantje swen sybille sylvia sönke tabea tamara tanja tatjana ' +
+  'teresa thea theo theresa therese thilo thomas thore thorsten til till tilo tim timo tina tobias ' +
+  'tom tomislav toni tony torben torsten udo ulf uli ulla ulrich ulrike ursula uta ute uwe ' +
+  'valentin valentina valerie vanessa veit vera verena veronika viktor viktoria vincent vivian ' +
+  'vivien volker walter waltraud werner wiebke wilhelm willi wilma winfried wolfgang wolfram xaver ' +
+  'yannick yannik yasemin yusuf yvonne zeynep zoe '
 ).trim().split(' '));
 function isCompanyLine(name, company) {
   const comp = cleanText(company).toLowerCase();
@@ -999,7 +1074,38 @@ function contactInText(text, company) {
       if (name && !isCompanyLine(name, company)) return name;
     }
   }
+  for (const re of [CONTACT_IS, CONTACT_AVAILABLE, CONTACT_PERSON_UNDER]) {
+    for (const m of plain.matchAll(re)) {
+      const name = personIn(m[1]);
+      if (name && !isCompanyLine(name, company)) return name;
+    }
+  }
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!STRONG_LABEL_END.test(lines[i])) continue;
+    for (let j = i + 1; j < lines.length && j <= i + CONTACT_FAR_LINES; j += 1) {
+      const only = lines[j].match(ONLY_NAME_LINE);
+      const name = only ? personIn(only[1]) : '';
+      if (!name || isCompanyLine(name, company)) continue;
+      if (PHONE_OR_MAIL.test(lines.slice(j + 1, j + 1 + CONTACT_DATA_BELOW_LINES).join('\n'))) return name;
+    }
+  }
   return '';
+}
+
+// The person in a candidate of the forms 6) and 7): first and last name, the first one a common
+// first name. Only words that name a role may stand before the name and are skipped
+// ("Personalleiterin Anna Muster"); any other word before it makes the candidate a company or a
+// place ("Edeka Michael Muster", "Haus Anna Katharina"). No person: a candidate with a street word
+// or a digit ("Konrad Adenauer Platz" - cleanContactName would leave the name of the street) and
+// a "surname" that is a trade word ("Hans Bau") (Graphify, PR #497).
+function personIn(raw) {
+  const tokens = cleanText(raw).split(' ');
+  if (cleanContactName(raw).split(' ').length !== tokens.length) return '';
+  let i = 0;
+  while (i < tokens.length - 2 && ROLE_BEFORE_NAME.test(tokens[i])) i += 1;
+  const name = trimContactName(tokens.slice(i).join(' '), true);
+  if (!name || !looksLikePersonName(name)) return '';
+  return TRADE_WORD.test(name.split(' ').pop()) ? '' : name;
 }
 
 // Largest number of employees the ad text states, or null. A hint for a human, never a fact:

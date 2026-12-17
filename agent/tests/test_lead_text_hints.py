@@ -328,6 +328,193 @@ def test_hiring_team_is_still_not_a_contact() -> None:
     assert call(f"mapTheirStackItem({js(ts)}).item.contact_name") == ""
 
 
+# ---- #494: Formen ohne Anrede aus gespeicherten TheirStack-Anzeigen (fiktive Daten) ----
+
+
+@pytest.mark.parametrize(
+    ("text", "company", "expected"),
+    [
+        # Stichwort mit Gender-Form oder im Plural
+        (
+            "**TEST Auto Muster GmbH**\n\nAnsprechpartner/-in: Sandra Muster\n\n"
+            "Teststraße 2, 00000 Testort\n\nTel.: 030/0000001",
+            "TEST Auto Muster GmbH",
+            "Sandra Muster",
+        ),
+        ("Ansprechpartner(in): Anna Test, Tel. 030 0000001", "", "Anna Test"),
+        # „*“ und „_“ entfernt contactLines vor jedem Muster (Graphify, PR #497)
+        ("Ansprechpartner*in: Anna Test, Tel. 030 0000001", "", "Anna Test"),
+        ("Ansprechpartner_in: Anna Test, Tel. 030 0000001", "", "Anna Test"),
+        ("Ansprechpartner\\*innen: Anna Test, Tel. 030 0000001", "", "Anna Test"),
+        (
+            "**Deine** **Ansprechpartner:innen** **freuen sich auf deine Bewerbung!**\n\n"
+            "Anna Test, +49 (30) 0000001",
+            "TEST Versicherung",
+            "Anna Test",
+        ),
+        # „steht Ihnen … unter Tel. … zur Verfügung“
+        (
+            "**Kontakt:**\n\nFür Rückfragen steht ihnen gerne Isabel Test unter "
+            "Tel. 030/00 00 00 1 zur Verfügung.",
+            "TEST Träger gGmbH",
+            "Isabel Test",
+        ),
+        (
+            "Bei Fragen stehen Ihnen Max Test und sein Team unter 030 0000001 bereit.",
+            "",
+            "Max Test",
+        ),
+        # ohne Nummer im Satz, mit „zur Verfügung“
+        ("Bei Fragen steht dir Doreen Test gerne zur Verfügung.", "", "Doreen Test"),
+        (
+            "Für Fragen vorab steht Dir Monique Test gerne vorab telefonisch unter 030 0000001 "
+            "oder über o.g. Mailadresse zur Verfügung.",
+            "",
+            "Monique Test",
+        ),
+        ("Bei Fragen steht Ihnen Nora Test unter 030 0000001 zur Verfügung.", "", "Nora Test"),
+        (
+            "**Bei Fragen vorab wenden Sie sich gerne an:**\n"
+            "**Stefani Test,** Einrichtungsleitung\n"
+            "TEST Jugendhilfezentrum, Testort\nTelefon: 0 30 / 00 00-1",
+            "TEST Jugendfürsorge e.V.",
+            "Stefani Test",
+        ),
+        # „wenden Sie sich bitte an:“ und der Name in der nächsten Zeile
+        (
+            "**Ihr Ansprechpartner**\n\nBei inhaltlichen Fragen zum Stellenangebot wenden Sie "
+            "sich bitte an:\n\nPatricia Test, Pflegedienstleitung\n\nTel: 030-0000001",
+            "TEST Landesverein",
+            "Patricia Test",
+        ),
+        # „an … unter …“, das Verb steht am Satzende
+        (
+            "Fühlen Sie sich eingeladen, sich bei Fragen auch telefonisch an Mandy Test unter "
+            "030 0000001 oder an Marcus Muster unter der Telefonnummer 030 0000002 zu wenden.",
+            "TEST Pflege GmbH",
+            "Mandy Test",
+        ),
+        ("Rufen Sie bei Anna Test unter der Durchwahl 030 0000001 an.", "", "Anna Test"),
+        # „Ansprechpartner ist …“, auch mit Funktion davor
+        (
+            "Dein Ansprechpartner ist unser Geschäftsführer, Christian Test.\n\n"
+            "#### **Anschrift:**\n\nChristian Test\n\nTEST Tiefbau GmbH",
+            "TEST Tiefbau GmbH",
+            "Christian Test",
+        ),
+        ("Ihre Ansprechpartnerin ist unsere Personalleiterin Anna Test.", "", "Anna Test"),
+        ("Ihr Ansprechpartner ist Max von Test, Tel. 030 0000001", "", "Max von Test"),
+        ("Ihre Ansprechpartnerinnen sind Anna Test und Lisa Muster.", "", "Anna Test"),
+        # Überschrift endet auf das Stichwort, der Name steht weiter unten in einer Liste
+        (
+            "#### Fragen oder Unklarheiten? **Ihre Ansprechpartnerin**\n\n"
+            "Sie haben Fragen zu einer Stelle?\n\nMelden Sie sich gerne bei uns.\n\n"
+            "- **test gmbh**\n- Teststr. 72 in 00000 Testort\n- 030 / 00000-0\n"
+            "- personal@test.example\n- www.test.example\n\n"
+            "- **Luisa Test**\n- Teststraße 72 00000 Testort\n- 030 / 00000-183\n"
+            "- luisa.test@test.example",
+            "test GmbH",
+            "Luisa Test",
+        ),
+    ],
+)
+def test_contact_forms_from_stored_theirstack_ads(text: str, company: str, expected: str) -> None:
+    assert contact(text, company) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "company"),
+    [
+        # kein gängiger Vorname: lieber kein Name als ein falscher
+        ("Auskunft erhalten Sie bei Testbau Muster unter 030 0000001.", ""),
+        ("Für Rückfragen steht Ihnen Testwerk Nord unter 030 0000001 zur Verfügung.", ""),
+        ("Ihr Ansprechpartner ist unser Team Personal.", ""),
+        ("Ihr Ansprechpartner ist die Personalabteilung, Tel. 030 0000001", ""),
+        # Straße, Platz oder Einrichtung mit dem Namen einer Person
+        (
+            "Für Fragen stehen Ihnen am Konrad Adenauer Platz 3 unter 030 0000001 Kollegen bereit.",
+            "",
+        ),
+        ("Wir stehen Ihnen in der Martin Luther Straße unter 030 0000001 zur Verfügung.", ""),
+        ("Für Fragen steht Ihnen im Paul Ehrlich Institut unter 030 0000001 jemand bereit.", ""),
+        ("Bewerbung an Maria Hilf Krankenhaus unter 030 0000001.", ""),
+        ("Ihr Ansprechpartner ist Thomas Schmidt Elektro GmbH.", ""),
+        # „stehen dir … zur Verfügung“ ohne Person
+        ("Für die Erholung stehen dir standardmäßig 30 Urlaubstage pro Jahr zur Verfügung.", ""),
+        ("Bei Fragen steht Ihnen unser Team Personal gerne zur Verfügung.", ""),
+        ("Bei Fragen steht Ihnen Testwerk Nord gerne zur Verfügung.", ""),
+        # Firmen- oder Gewerbewort statt Nachname, anderes Wort vor dem Namen (Graphify, PR #497)
+        ("Auskunft erhalten Sie bei Hans Bau unter 030 0000001.", ""),
+        ("Auskunft erhalten Sie bei Hans Holzbau unter 030 0000001.", ""),
+        ("Für Fragen stehen Ihnen am Konrad Adenauer Ring unter 030 0000001 Kollegen bereit.", ""),
+        ("Bei Fragen steht Ihnen Peter Elektrotechnik unter 030 0000001 zur Verfügung.", ""),
+        ("Du erreichst uns bei Testmarkt Michael Test unter 030 0000001.", ""),
+        ("Ihr Ansprechpartner ist im Haus Anna Katharina.", ""),
+        # der Name darf nicht aus zwei Zeilen zusammengesetzt werden (Graphify, PR #497)
+        ("Bei Fragen steht Ihnen Anna\nTest unter 030 0000001 zur Verfügung.", ""),
+        ("Schreiben Sie an Anna\nTest unter 030 0000001.", ""),
+        ("Schreiben Sie an Anna Test unter 030\n0000001.", ""),
+        # „Hagen“ ist auch ein Ort
+        ("Bei Fragen steht Ihnen Hagen Kunststoffe unter 030 0000001 zur Verfügung.", ""),
+        # Stichwort ohne Person
+        ("Sie sind erster Ansprechpartner beim Kunden.\n\nTEST GmbH\n\n030 0000001", "TEST GmbH"),
+        ("**Ansprechpartner sein:** Zusammenarbeit mit den Eltern", ""),
+        ("ein individueller Einarbeitungsplan mit festem/-r Ansprechpartner/-in,", ""),
+        # „Anmelden … an:“ ist keine Aufforderung, sich an jemanden zu wenden
+        ("Zum Newsletter anmelden Sie sich an:\n\nAnna Test\n\ninfo@test.example", ""),
+        # „wenden Sie sich an:“ ohne Namen darunter
+        ("Bei Fragen wenden Sie sich bitte an:\n\nTEST GmbH\n\ninfo@test.example", "TEST GmbH"),
+        # Überschrift mit Stichwort: nur Firma, Name ohne Kontaktdaten oder zu weit entfernt
+        ("Ihre Ansprechpartnerin\n\n- TEST GmbH\n- 030 0000001\n- info@test.example", "TEST GmbH"),
+        ("Ihre Ansprechpartnerin\n\n- Luisa Test\n- Teststraße 1\n- 00000 Testort", ""),
+        (
+            "Ihre Ansprechpartnerin\n\n" + "\n".join(f"Zeile {n}" for n in range(12)) + "\n"
+            "Luisa Test\n030 0000001",
+            "",
+        ),
+        # die Firmenzeile ist kein Mensch
+        ("Ihre Ansprechpartnerin\n\nAnna Test\n\n030 0000001", "Anna Test GmbH"),
+    ],
+)
+def test_new_contact_forms_reject_non_persons(text: str, company: str) -> None:
+    assert contact(text, company) == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Nachnamen, die wie eine Straße enden (Graphify, PR #497)
+        ("Bei Fragen steht Ihnen Anna Döring unter 030 0000001 zur Verfügung.", "Anna Döring"),
+        ("Ihr Ansprechpartner ist Max Hellweg.", "Max Hellweg"),
+        ("Ansprechpartner: Herr Max Hering, Tel. 030 0000001", "Herr Max Hering"),
+        ("Ansprechpartnerin: Frau Döring", "Frau Döring"),
+        ("Ansprechpartner: Herr Ring, Tel. 030 0000001", "Herr Ring"),
+        ("Ihr Ansprechpartner ist Max Weg.", "Max Weg"),
+        # „Handel“ und „Hof“ sind auch Nachnamen
+        ("Bei Fragen steht Ihnen Max Hof unter 030 0000001 zur Verfügung.", "Max Hof"),
+        ("Bei Fragen steht Ihnen Mario Handel unter 030 0000001 zur Verfügung.", "Mario Handel"),
+        ("Ihre Ansprechpartnerin: Anna von Döring, Tel. 030 0000001", "Anna von Döring"),
+        # die Straße hinter dem Namen fällt weiter weg
+        ("Ansprechpartner: Frau Test Mühlenweg 3, Tel. 030 0000001", "Frau Test"),
+        ("Ansprechpartner: Herr Max Test Hansaring 5", "Herr Max Test"),
+        ("Ansprechpartner: Frau Test Ring 3, Tel. 030 0000001", "Frau Test"),
+        ("Ansprechpartner: Frau Anna Test Hauptstraße 5", "Frau Anna Test"),
+    ],
+)
+def test_surname_that_ends_like_a_street(text: str, expected: str) -> None:
+    assert contact(text) == expected
+
+
+def test_street_word_before_a_house_number_is_no_surname() -> None:
+    assert call('cleanContactName("Anna Hansaring 12")') == "Anna"
+    assert call('cleanContactName("Anna Döring")') == "Anna Döring"
+    assert call('cleanContactName("Anna Test Hauptstraße 5")') == "Anna Test"
+
+
+def test_list_marker_before_a_name_is_ignored() -> None:
+    assert contact("Kontakt:\n- Anna Test\n- 030 0000001") == "Anna Test"
+
+
 # ---- Mitarbeiterzahl aus dem Anzeigentext ----
 
 
