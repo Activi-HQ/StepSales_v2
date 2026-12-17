@@ -18,7 +18,7 @@ from dataclasses import replace
 from typing import Any
 
 from dotenv import load_dotenv
-from livekit import api
+from livekit import api, rtc
 from livekit.agents import (
     AMD,
     AgentServer,
@@ -67,6 +67,8 @@ INBOUND_NUDGE = (
     "Frage, was du für die Person tun kannst. Nichts ankündigen, nichts delegieren."
 )
 INBOUND_JOIN_TIMEOUT_S = 30.0
+SILENT_AFTER_ANSWER = "Die Person hat abgenommen, sagt aber nichts."
+CONNECTED_IN_BROWSER = "Die Person ist verbunden."
 _ROOM_SAFE = re.compile(r"[^A-Za-z0-9_-]")
 
 
@@ -75,6 +77,11 @@ def web_test_hormones(call: CallContext, settings: Settings) -> CallContext:
     if not settings.web_test:
         return call
     return replace(call, hormones_enabled=settings.web_test_hormones)
+
+
+def joined_by_phone(participant: Any) -> bool:
+    """Web-Test über ein Telefon (`lk sip participant create`) statt über den Browser (#495)."""
+    return getattr(participant, "kind", None) == rtc.ParticipantKind.PARTICIPANT_KIND_SIP
 
 
 def inbound_call_id(room_name: str) -> str:
@@ -363,18 +370,17 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     )
 
     if settings.web_test:
-        # Browser-Teilnehmer statt SIP: kein Wählen, kein AMD.
+        # Web-Test: kein Wählen. Der Teilnehmer kommt aus dem Browser oder über ein Telefon.
         try:
-            await asyncio.wait_for(ctx.wait_for_participant(), WEB_TEST_JOIN_TIMEOUT_S)
+            participant = await asyncio.wait_for(
+                ctx.wait_for_participant(), WEB_TEST_JOIN_TIMEOUT_S
+            )
         except (TimeoutError, RuntimeError):  # RuntimeError: Raum vorher geschlossen
             technical.update(outcome="no_answer", reason="Web-Test: niemand beigetreten")
             ctx.shutdown("web test no participant")
             return
-        logger.info("web test participant joined")
-        # im Browser gibt es kein "Hallo?" beim Abnehmen: Agent eröffnet sofort
-        session.generate_reply(
-            instructions=OPENING_NUDGE.format(situation="Die Person ist verbunden.")
-        )
+        if not await _open_web_test(ctx, session, technical, participant):
+            return
     else:
         if not await _dial_and_detect(ctx, settings, call, session, technical):
             return
@@ -394,6 +400,25 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
 
     watchdog = asyncio.create_task(_limit_duration())
     hangup.start()
+
+
+async def _open_web_test(
+    ctx: JobContext, session: AgentSession, technical: dict[str, str], participant: Any
+) -> bool:
+    """Gesprächsbeginn im Web-Test. False = Anruf beendet (Grund steht in ``technical``)."""
+    if joined_by_phone(participant):
+        # #495: Ein SIP-Teilnehmer ist schon im Raum, während es beim Angerufenen noch
+        # klingelt. Sofort zu eröffnen hieße, ins Klingeln zu sprechen. Daher wie im
+        # Telefonie-Betrieb: Die Agentin bleibt stumm, bis abgenommen ist und sich jemand
+        # gemeldet hat (oder die Stille-Frist abläuft).
+        logger.info("web test participant joined by phone")
+        async with AMD(session, participant_identity=participant.identity) as detector:
+            result = await detector.execute()
+        return _after_detection(ctx, session, technical, result)
+    logger.info("web test participant joined")
+    # im Browser gibt es kein "Hallo?" beim Abnehmen: Agent eröffnet sofort
+    session.generate_reply(instructions=OPENING_NUDGE.format(situation=CONNECTED_IN_BROWSER))
+    return True
 
 
 async def _dial_and_detect(
@@ -436,7 +461,23 @@ async def _dial_and_detect(
             ctx.shutdown("participant missing")
             return False
         result = await detector.execute()
+    return _after_detection(ctx, session, technical, result)
 
+
+def _after_detection(
+    ctx: JobContext, session: AgentSession, technical: dict[str, str], result: Any
+) -> bool:
+    """Ergebnis der Mailbox-Erkennung anwenden. False = Anruf beendet.
+
+    Bis zu diesem Ergebnis hält das SDK die Sprachausgabe der Agentin zurück (``AMD.execute``:
+    „speech playout authorization is locked“, livekit-agents 1.8.13). Meldet sich ein Mensch,
+    antwortet das Modell von selbst auf dessen Begrüßung; angestoßen wird nur bei Stille.
+
+    Vor einem Upgrade des SDK prüfen (Doku „Answering machine detection“, gelesen 2026-12-17):
+    Die neuere Erkennung über mehrere Turns verlangt für ein Realtime-Modell mit eigener
+    Turn-Erkennung ``gate_replies=False`` und hält dann keine Antwort mehr zurück; den Grund
+    ``no_speech_timeout`` gibt es dort nicht mehr. Die Sperre und der Anstoß bei Stille wären
+    dann neu zu bauen (#495)."""
     logger.info("amd result", extra={"category": result.category.value, "reason": result.reason})
     if result.category in (AMDCategory.MACHINE_VM, AMDCategory.MACHINE_UNAVAILABLE):
         # Entscheidung offen, ob Nachrichten hinterlassen werden – bis dahin: auflegen
@@ -445,11 +486,7 @@ async def _dial_and_detect(
         return False
     if result.category == AMDCategory.UNCERTAIN and result.reason == "no_speech_timeout":
         # Person schweigt nach Annahme -> Agent eröffnet
-        session.generate_reply(
-            instructions=OPENING_NUDGE.format(
-                situation="Die Person hat abgenommen, sagt aber nichts."
-            )
-        )
+        session.generate_reply(instructions=OPENING_NUDGE.format(situation=SILENT_AFTER_ANSWER))
     return True
 
 

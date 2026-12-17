@@ -109,7 +109,7 @@ Web-Test und SIP-Trunk schließen sich im Code aus (`load_settings` und `_run_ca
 - Sprach-Simulation: kostet, nur nach „bestätige“. Ablauf, Kosten und Grenzen im Abschnitt [„Sprach-Simulation“](#sprach-simulation-314).
 - Selbst sprechen: LiveKit-Dashboard → Agents → Agent Console:
   `https://cloud.livekit.io/projects/d_stepsalesv2-walghbs5/agents/console?agentName=stepsales-gptlive&autoStart=false`
-  Im Web-Test eröffnet der Agent, sobald du verbunden bist. Der Lead ist fiktiv („TEST Musterbau GmbH“), die Pakete heißen „TEST-Paket S/M“. Als Kampagne dient der Entwurf von Kampagne 1 aus dem Code, nicht Airtable. Es geht keine Mail raus, nichts wird gespeichert.
+  Im Web-Test eröffnet der Agent, sobald du im Browser verbunden bist. Kommt der Teilnehmer über ein Telefon (`lk sip participant create`), wartet er wie im Telefonie-Betrieb, bis abgenommen ist und sich jemand gemeldet hat; bleibt es nach dem Abnehmen 10 Sekunden still, eröffnet er selbst, und bei einer Mailbox legt er auf (#495). Der Lead ist fiktiv („TEST Musterbau GmbH“), die Pakete heißen „TEST-Paket S/M“. Als Kampagne dient der Entwurf von Kampagne 1 aus dem Code, nicht Airtable. Es geht keine Mail raus, nichts wird gespeichert.
 
 ## Sprach-Simulation (#314)
 

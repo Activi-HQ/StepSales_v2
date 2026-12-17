@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Fixed
+- #495 (2026-12-17, nur Quelltext, nicht deployt): Im Web-Test über ein Telefon (`lk sip participant create`) eröffnete die Agentin, sobald der SIP-Teilnehmer im Raum war, also schon während des Klingelns. Jetzt wartet sie dort wie im Telefonie-Betrieb auf das Ergebnis der Mailbox-Erkennung: Sprachausgabe gesperrt, bis abgenommen ist und sich jemand gemeldet hat; nach 10 Sekunden Stille eröffnet sie selbst; Mailbox → auflegen. Browser-Web-Test und Telefonie-Betrieb unverändert (dort hält die Erkennung die Ausgabe schon zurück). Tests in `agent/tests/test_call_opening.py`. Nicht geprüft: ein echter Anruf.
 - #62 (2026-12-17, n8n-Quelltext): „Nach Zahlung“ brach in „Plan“ ab, sobald eine bezahlte Zahlung ohne Einreichung vorlag (`globalThis.crypto` fehlt im Code-Node von n8n; Ausführung 186995, nichts geschrieben). Das Token der Einreichung kommt jetzt aus dem neuen Node „Generate token“ (Crypto-Node, 32 Hex-Zeichen). Airtable: Option `published_confirmation` in `Follow-ups.Stufe` angelegt. Seit 2026-12-17 in n8n übernommen (Version `396dfb9e`, inaktiv); Testlauf `paid` → `fulfilled` mit dem Test-Lead bestanden (Ausführungen 187080, 187082, 187085, 187270). Kriterium 2 geprüft: eine abgeschaltete Frage der Abfrageliste fehlt im Formular, ohne Codeänderung (Ausführung 187336).
 
 ### Changed
