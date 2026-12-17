@@ -5,7 +5,7 @@
 
 „Voice Control“ heißt das Dashboard. Es ist **keine Sprachsteuerung**. Es zeigt, was in Airtable steht, und hat fünf Schalter. Inhalte (Kampagnen, Leitfäden, Aktionen) pflegt man nicht hier, sondern im Airtable-Interface ([01 Kampagnen](01-kampagnen.md)).
 
-> **Stand auf `vc.activi.io`** (in Cloudflare gelesen am 2026-12-14, 21:00 Uhr): deployt ist die Version vom 2026-12-14, 16:03 Uhr (`main` `28e22bf`), mit Übersicht, allen sechs Seiten und fünf Schaltern. Die Schalter zeigen **nur an**, weil der Schreib-Token `AIRTABLE_WRITE_TOKEN` nicht gesetzt ist. Noch nicht deployt sind zwei spätere Änderungen: die genauere Rückmeldung der Schalter (#221, PR #401) und der Link der Karte „Leads in Prüfung“ ins Airtable-Interface (#288, PR #402); dazu kommt die Karte „Vorschläge zu den Suchbegriffen“ auf der Übersicht (#284, PR #403). Die Bilder unten zeigen den Stand von `main` mit fiktiven Testdaten.
+> **Stand auf `vc.activi.io`** (in Cloudflare gelesen am 2026-12-17, 09:43 Uhr): deployt ist die Version vom 2026-12-16, 14:10 Uhr (`main` `40d0dea`), mit Übersicht, den Seiten je Bereich und fünf Schaltern. Der Schreib-Token `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; die Schalter sind nicht mehr auf Anzeige beschränkt. Ob ein Schalten klappt, ist laut [Runbook](../runbooks/dashboard.md) nicht geprüft. Deployt sind auch die genauere Rückmeldung der Schalter (#221, PR #401), der Link der Karte „Leads in Prüfung“ ins Airtable-Interface (#288, PR #402), die Karte „Vorschläge zu den Suchbegriffen“ auf der Übersicht (#284, PR #403) und die Seite „Gespräche“ (#483). Die Bilder unten zeigen den Stand von `main` mit fiktiven Testdaten.
 
 ## Anmelden
 
@@ -56,7 +56,7 @@ Meldungen nach dem Klick:
 | „Keine Änderung, der Wert war schon so.“ | nichts geschrieben. Ausnahme: „Ausschalten“ des Wählbetriebs wird immer geschrieben |
 | „Gespeichert, aber der Eintrag im Fehler-Log fehlt.“ | nur beim Ausschalten des Wählbetriebs möglich: Das Ausschalten bleibt, weil es der sichere Zustand ist |
 | „Nicht gespeichert (…)“ | nichts geändert. Der Code in der Klammer sagt warum, siehe [05 Fehlerfälle](05-fehlerfaelle.md) |
-| „Nur Anzeige: Schreib-Token ist nicht eingerichtet.“ | Schalter sind gesperrt. Heute der Stand auf `vc.activi.io` |
+| „Nur Anzeige: Schreib-Token ist nicht eingerichtet.“ | Schalter sind gesperrt. War bis zum 2026-12-14, 21:05 Uhr der Stand auf `vc.activi.io`; seitdem ist der Token gesetzt |
 
 Ändern zwei Personen fast gleichzeitig Leitungen, Kampagne oder Scraping, gewinnt die zuletzt gespeicherte Änderung; beide stehen im Fehler-Log.
 

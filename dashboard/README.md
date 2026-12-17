@@ -10,7 +10,7 @@ Gemeinsame Sicht für Denis und Adel auf den Betrieb, mit fünf Schaltern. „Vo
 
 Dazu kommen die Seiten je Bereich (#222, Abschnitt „Seiten“). Betrieb, Secrets und Kontrolle aller Stufen stehen im Runbook [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md); dieses README beschreibt den Quelltext.
 
-- **Stand (2026-12-14, 21:00 Uhr, in Cloudflare gelesen):** Läuft auf `https://vc.activi.io` hinter Cloudflare Access (erster Deploy 2026-12-01, 22:51 CET, Runbook). Aktiv ist Version `96a0e429-1549-4e4f-b7b1-9a4412725451`, deployt am 2026-12-14, 16:03 Uhr, von `main` `28e22bf`: Stufen 1 bis 3, sechs Seiten (#222, #284), fünf Schalter (#360), Reihenfolge „erst protokollieren, dann ändern“ (#364). Nach `28e22bf` auf `main` und **nicht deployt:** PR #401 (Rückmeldung und Sperre der Schalter, #221) und PR #402 (Link der Karte „Leads in Prüfung“ zum Airtable-Interface, #288). `AIRTABLE_WRITE_TOKEN` ist nicht gesetzt; die Karte „Steuerung“ zeigt nur an. Verlauf und Rücknahme: [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md), „Deploy-Verlauf“.
+- **Stand (2026-12-17, 09:43 Uhr, in Cloudflare gelesen mit `wrangler deployments status`):** Läuft auf `https://vc.activi.io` hinter Cloudflare Access (erster Deploy 2026-12-01, 22:51 CET, Runbook). Aktiv ist zu 100 % Version `32bc8980-c99e-4936-a455-a6eab71063ca`, deployt am 2026-12-16, 14:10 Uhr, von `main` `40d0dea`: Stufen 1 bis 3, die Seiten je Bereich (#222, #284) und die Seite „Gespräche“ (#483), fünf Schalter (#360), Rückmeldung und Sperre der Schalter (#401, #452, #458), Link der Karte „Leads in Prüfung“ zum Airtable-Interface (#402). `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt (Name am 2026-12-17 mit `wrangler secret list` gelesen); die Karte „Steuerung“ ist damit nicht mehr auf Anzeige beschränkt. Laut Runbook nicht geprüft: die Rechte des Tokens und ob ein Schalten klappt. Verlauf und Rücknahme: [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md), „Deploy-Verlauf“.
 - **Laufzeit:** Cloudflare Worker mit statischen Dateien. Der Worker läuft vor jeder Datei (`run_worker_first`).
 - **Zugang:** Cloudflare Access (Einmal-Code per E-Mail) davor; der Worker prüft das Access-Token zusätzlich selbst und lässt nur Adressen aus `ALLOWED_EMAILS` durch.
 
@@ -33,7 +33,7 @@ Der Filter „Alle / Echtdaten / Testdaten“ gilt für alles außer den Leitung
 
 ## Seiten (Issue #222, ADR-0029)
 
-Stand 2026-12-14: deployt mit Version `96a0e429`, deployt 2026-12-14, 16:03 Uhr, von `main` `28e22bf` (siehe Runbook, „Deploy-Verlauf“). Die Seiten nach der Anmeldung sind seit dem Deploy noch nicht angesehen.
+Stand 2026-12-17: deployt mit Version `32bc8980` vom 2026-12-16, 14:10 Uhr, von `main` `40d0dea` (siehe Runbook, „Deploy-Verlauf“). Nach der Anmeldung geprüft ist laut Runbook die Seite „Gespräche“ (2026-12-16); für die übrigen Seiten ist dort keine Kontrolle nach der Anmeldung eingetragen.
 
 Die Navigation oben wechselt zwischen sechs Seiten (`PAGES` in `public/pages.js`; die sechste, „Berufsgruppen“, kam mit #284 dazu). Die Adresse merkt sich die Seite (`#campaigns`, `#leads`, `#scraping`, `#alerts`, `#jobgroups`; ohne Angabe die Übersicht). Alle Seiten lesen nur; es gibt keine Schalter. Filter, Sprache und Design gelten auf jeder Seite.
 
