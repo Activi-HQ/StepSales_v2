@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-17.6';
+const LEAD_CORE_VERSION = '2026-12-17.7';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -773,8 +773,9 @@ const CONTACT_INLINE_BARE = new RegExp('^(?:(?:Ihre?|Deine?|Unsere?)\\\\s+)?' + 
 //    application ("Dann senden Sie Ihre Bewerbung bitte an:", "Bewerbungen bitte an", "Ihre
 //    Unterlagen richten Sie an:"; the colon is required), within the next two lines a name. Counts only with a phone number
 //    or e-mail address within the following lines; a company line before the name is skipped.
-//    Since #494 also a line that asks to turn to someone ("… wenden Sie sich bitte an:").
-const APPLY_TO_LINE = /(?:Bewerbung|Unterlagen|Lebenslauf|senden|schicken|richten|wenden|melden)[^\\n]{0,80}\\s(?:an|z\\.\\s?Hd\\.?)\\s*:$/i;
+//    Since #494 also a line that asks to turn to someone ("… wenden Sie sich bitte an:"), not
+//    "Anmelden Sie sich an:" (Graphify, PR #497).
+const APPLY_TO_LINE = /(?:Bewerbung|Unterlagen|Lebenslauf|senden|schicken|richten|\\bwenden|\\bmelden)[^\\n]{0,80}\\s(?:an|z\\.\\s?Hd\\.?)\\s*:$/i;
 // 6) #494, forms without salutation found in stored TheirStack ads. Each one counts only when the
 //    name looks like a person (common first name plus last name, see looksLikePersonName):
 //    "an Anna Muster unter 030 …" (the verb may stand at the end of the sentence),
@@ -793,9 +794,9 @@ const CONTACT_IS = new RegExp(STRONG_LABEL + '\\\\s+(?:ist|sind)\\\\s+[^\\\\n.:]
 const ROLE_BEFORE_NAME = /(leiter|leiterin|leitung|führer|führerin|inhaber|inhaberin|chef|chefin|kollege|kollegin|referent|referentin|manager|managerin|meister|meisterin|direktor|direktorin|recruiter|recruiterin|assistent|assistentin|bearbeiter|bearbeiterin|vorstand|prokurist|prokuristin)$/i;
 // A "surname" that is a trade or company word: "Hans Bau", "Peter Elektrotechnik" (assumption,
 // not from a source). The endings count only in a compound with at least three letters before
-// them ("Holzbau", "Gebäudereinigung"), so that a short surname is not caught; "Handel" is left
-// out because it is a surname as well (Graphify, PR #497).
-const TRADE_WORD = /^(bau|elektro|haus|hof|markt|pflege|logistik|transporte?|immobilien|sanitär|heizung|dach|garten|reisen|touristik|catering|gastro|hotel|apotheke|praxis|klinik|werkstatt|autohaus|consulting|solutions|systems?|technik|services?|reinigung|montage|sanierung)$|[a-zäöüß]{3}(bau|technik|services?|reinigung|montage|sanierung|logistik)$/i;
+// them ("Holzbau", "Gebäudereinigung"), so that a short surname is not caught; "Handel", "Haus",
+// "Hof", "Markt", "Dach" and "Garten" are left out because they are surnames as well (Graphify, PR #497).
+const TRADE_WORD = /^(bau|elektro|pflege|logistik|transporte?|immobilien|sanitär|heizung|reisen|touristik|catering|gastro|hotel|apotheke|praxis|klinik|werkstatt|autohaus|consulting|solutions|systems?|technik|services?|reinigung|montage|sanierung)$|[a-zäöüß]{3}(bau|technik|services?|reinigung|montage|sanierung|logistik)$/i;
 // 7) #494: a line ending in "Ihre Ansprechpartnerin" and, further down in the same block, a line
 //    that is only a person's name with a phone number or e-mail address right below it (the
 //    company's own address block often stands in between).

@@ -460,6 +460,8 @@ def test_contact_forms_from_stored_theirstack_ads(text: str, company: str, expec
         ("Sie sind erster Ansprechpartner beim Kunden.\n\nTEST GmbH\n\n030 0000001", "TEST GmbH"),
         ("**Ansprechpartner sein:** Zusammenarbeit mit den Eltern", ""),
         ("ein individueller Einarbeitungsplan mit festem/-r Ansprechpartner/-in,", ""),
+        # „Anmelden … an:“ ist keine Aufforderung, sich an jemanden zu wenden
+        ("Zum Newsletter anmelden Sie sich an:\n\nAnna Test\n\ninfo@test.example", ""),
         # „wenden Sie sich an:“ ohne Namen darunter
         ("Bei Fragen wenden Sie sich bitte an:\n\nTEST GmbH\n\ninfo@test.example", "TEST GmbH"),
         # Überschrift mit Stichwort: nur Firma, Name ohne Kontaktdaten oder zu weit entfernt
@@ -488,7 +490,8 @@ def test_new_contact_forms_reject_non_persons(text: str, company: str) -> None:
         ("Ansprechpartnerin: Frau Döring", "Frau Döring"),
         ("Ansprechpartner: Herr Ring, Tel. 030 0000001", "Herr Ring"),
         ("Ihr Ansprechpartner ist Max Weg.", "Max Weg"),
-        # „Handel“ ist auch ein Nachname
+        # „Handel“ und „Hof“ sind auch Nachnamen
+        ("Bei Fragen steht Ihnen Max Hof unter 030 0000001 zur Verfügung.", "Max Hof"),
         ("Bei Fragen steht Ihnen Mario Handel unter 030 0000001 zur Verfügung.", "Mario Handel"),
         ("Ihre Ansprechpartnerin: Anna von Döring, Tel. 030 0000001", "Anna von Döring"),
         # die Straße hinter dem Namen fällt weiter weg

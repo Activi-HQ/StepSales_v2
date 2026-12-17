@@ -381,7 +381,7 @@ Freigabe: „bestätige“ von Denis am 2026-12-16, 05:05 Uhr (Europe/Sarajevo),
 Anlass: Bei Leads fehlt der Ansprechpartner, obwohl er in der Anzeige steht. In Airtable gelesen am 2026-12-17: 91 Anzeigen ohne `Kontakt Name`, deren Text das Wort „Ansprechpartner“ enthält, davon 46 aus dem TheirStack-Abruf vom 2026-12-10. Acht dieser 46 Texte gelesen: in sieben steht eine Person, in einem keine. `contactInText` fand mit dem Stand von damals (`2026-12-10.8`) und mit `2026-12-16.4` in keinem der sieben einen Namen. Zwei Ursachen:
 
 1. **Bestand nie nachgetragen.** Alle 46 Anzeigen stammen vom 2026-12-10. Die Verbesserungen aus #279 und #480 kamen danach und wirken nur auf neue Abrufe.
-2. **Formen fehlten.** Neu in `lead-core` `2026-12-17.6`:
+2. **Formen fehlten.** Neu in `lead-core` `2026-12-17.7`:
 
 | Form in der Anzeige | Beispiel (fiktiv) |
 | --- | --- |
@@ -397,7 +397,7 @@ Die neuen Formen ohne Anrede gelten nur, wenn der Name wie eine Person aussieht:
 
 **Nachnamen, die wie eine Straße enden (gilt für alle Formen, auch die bisherigen):** `cleanContactName` hat bisher jedes Wort auf „weg“, „ring“, „damm“ oder „ufer“ als Straße gestrichen; aus „Herr Max Döring“ wurde „Herr Max“. Jetzt bleibt ein solches Wort, wenn davor nur gängige Vornamen stehen oder nichts („Max Döring“, „Herr Hering“). Nach einem anderen Nachnamen fällt es weiter weg („Frau Test Mühlenweg 3“).
 
-**Gemessen (nur gelesen):** Die sieben Texte liefern mit `2026-12-17.6` alle den Namen aus der Anzeige; das ist die Stichprobe, an der die Formen gebaut wurden. Eine zweite Stichprobe von sechs weiteren TheirStack-Anzeigen (fünf mit Person, eine ohne) ergab mit dem ersten Stand dieses PRs nur einen von fünf Namen: vier Vornamen fehlten in `FIRST_NAMES`. Deshalb ist die Liste von 399 auf 679 Vornamen erweitert (weiter eine Annahme, keine Quelle; „August“, „Rosa“, „Otto“, „Wolf“, „Falk“, „Meta“, „Hagen“ fehlen absichtlich, weil sie auch gewöhnliche Wörter oder Firmennamen sind). Danach: fünf von fünf, die Anzeige ohne Person bleibt leer. Auch die zweite Stichprobe hat damit den Code beeinflusst; ein unabhängiger Messwert über den ganzen Bestand fehlt weiter. Die längere Liste wirkt auch auf #480 (Inhaber im Firmennamen, Adressblock): dort zählen jetzt mehr Namen als Person. Tests mit fiktiven Daten und Gegenfällen: `agent/tests/test_lead_text_hints.py`, Abschnitt „#494“.
+**Gemessen (nur gelesen):** Die sieben Texte liefern mit `2026-12-17.7` alle den Namen aus der Anzeige; das ist die Stichprobe, an der die Formen gebaut wurden. Eine zweite Stichprobe von sechs weiteren TheirStack-Anzeigen (fünf mit Person, eine ohne) ergab mit dem ersten Stand dieses PRs nur einen von fünf Namen: vier Vornamen fehlten in `FIRST_NAMES`. Deshalb ist die Liste von 399 auf 679 Vornamen erweitert (weiter eine Annahme, keine Quelle; „August“, „Rosa“, „Otto“, „Wolf“, „Falk“, „Meta“, „Hagen“ fehlen absichtlich, weil sie auch gewöhnliche Wörter oder Firmennamen sind). Danach: fünf von fünf, die Anzeige ohne Person bleibt leer. Auch die zweite Stichprobe hat damit den Code beeinflusst; ein unabhängiger Messwert über den ganzen Bestand fehlt weiter. Die längere Liste wirkt auch auf #480 (Inhaber im Firmennamen, Adressblock): dort zählen jetzt mehr Namen als Person. Tests mit fiktiven Daten und Gegenfällen: `agent/tests/test_lead_text_hints.py`, Abschnitt „#494“.
 
 **Offen, jeweils eigenes „bestätige“:**
 
