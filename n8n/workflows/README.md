@@ -1372,6 +1372,31 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Schritte bis zum Betrieb, jeder mit eigenem „bestätige“:** fünf Config-Zeilen mit Werten (Denis; seit 2026-12-15 als Entwurf angelegt, Preis je Credit noch leer); Kostendeckel je Regel setzen; Aktivieren. Erledigt: Workflow in n8n übernommen (2026-12-15); Credential „StepSales Scraping Secret“ am Node „Start per Webhook“, Beschreibung angepasst, Webhook mit und ohne Secret aufgerufen (2026-12-17, #465).
 
+## Quelltext weiter als n8n: ausgeschlossene Branchen schon in der Suche (2026-12-17, #498)
+
+**Nur Quelltext. In n8n, Airtable und bei TheirStack ist nichts geändert; es gab keinen Aufruf der TheirStack-Schnittstelle, auch keine Zählung** (Zählung entfällt, Entscheidung Denis im Sprachchat 2026-12-17, 17:07 Uhr). `theirstack-core` steht im Repo auf `2026-12-17.1`; `lead-core` ist nicht angefasst. Übernahme nach n8n erst nach „bestätige“.
+
+**Was sich ändert:** Jeder Topf trägt zusätzlich den Filter `industry_id_not_or_null` mit den Ids aus `THEIRSTACK_EXCLUDED_INDUSTRIES` (`src/lib/theirstack-core.js`). Anzeigen von Firmen dieser Branchen liefert TheirStack nicht; sie kosten keinen Credit. Firmen ohne bekannte Branche bleiben drin. Schalter: `suche.ohne_ausgeschlossene_branchen` in `config/theirstack.json` (im Repo `true`; nur genau `true` schaltet ein).
+
+**Beleg aus der Doku von TheirStack** (gelesen 2026-12-17): API-Referenz „Search Jobs“ (`industry_id_not_or_null`: Branchen ausschließen, Firmen ohne bekannte Branche bleiben); Anleitung „How to find companies by industry“: Die API ergänzt keine Unterbranchen, eine Ober-Id trifft nur Firmen mit genau dieser Id. Darum stehen alle Unter-Ids einzeln in der Liste. Ids aus dem Katalog `GET /v0/catalog/industries` (LinkedIn Industry Codes V2, kostenlos).
+
+| Gruppe (Ausschluss nach ADR-0014) | Ids | Bewusst nicht ausgeschlossen |
+| --- | --- | --- |
+| Kanzleien, Notare | 10 Legal Services, 9 Law Practice, 120 Alternative Dispute Resolution | |
+| Steuerberater, Wirtschaftsprüfer, Buchhaltungsbüros | 47 Accounting (Entscheidung Denis 2026-12-17, 17:05 Uhr: ganz raus) | |
+| Banken | 1673 Credit Intermediation, 41 Banking, 1678 Savings Institutions, 45 Investment Banking | 1696 Loan Brokers, 141 International Trade and Development, übrige Capital Markets |
+| Versicherer | 42 Insurance, 1725 Insurance Carriers | 1737 Agenturen und Makler, 1738 Schadenregulierung (auch `lead-core` sperrt nur Versicherungsgesellschaften) |
+| öffentlicher Dienst | 75 Government Administration, 79, 76, 72, 73, 77, 3065, 3068, 2391, 74, 71, 2369, 2374, 3081, 2375, 3085, 3086 | 2353 Health and Human Services mit 69, 2358, 2360 (Pflege, Soziales, Kita), 78 Public Safety (private Rettungsdienste), 3070 Fire Protection (Brandschutz), 3089 Space Research, 388 mit 2368, 2366 (Entsorgung) |
+| Personaldienstleister | 104 Staffing and Recruiting, 1923 Executive Search, 1925 Temporary Help | |
+
+Die Namensregeln in `lead-core` (`rechtsnah`, `konzern_verbund`, `oeffentlich`, `personaldienstleister`) bleiben als zweites Netz: falsche oder fehlende Branche bei TheirStack, Konzerne, öffentliche Träger in den bewusst offenen Branchen.
+
+**Tests** (`agent/tests/test_theirstack_core.py`, ohne Netz): Filter in jedem Topf und nie `industry_id_not`; Gruppen wie entschieden; Ids eindeutig; die bewusst offenen Branchen stehen nicht in der Liste; Schalter im Repo an; Schalter aus entfernt den Filter.
+
+**Nicht geprüft (Annahmen):** wie genau TheirStack deutschen KMU eine Branche zuordnet und wie viele Anzeigen der Filter spart. Beim ersten echten Lauf 10 bis 20 aussortierte Firmen von Hand ansehen (Hinweis aus #498). Die gespeicherte Suche für den Webhook-Weg (#258) bekommt den Filter erst, wenn jemand ihn im TheirStack-Konto einträgt.
+
+**„TheirStack-Import“** (`src/theirstack-import.ts`) bettet `theirstack-core` ein und ist neu erzeugt; sein Verhalten ändert sich nicht (er sucht nicht).
+
 ## Quelltext weiter als n8n: Ausbildung, Praktikum und ähnliche schon in der Suche ausgeschlossen (2026-12-14, #325)
 
 **Seit dem 2026-12-15 ist der Filter in n8n übernommen** (inaktiv, kein Lauf; siehe „Übernahme nach n8n am 2026-12-15“ im Abschnitt zur Scraping-Steuerung). **In Airtable und bei TheirStack ist nichts geändert; es gab keinen Aufruf der TheirStack-Schnittstelle, auch keine Zählung.** `theirstack-core` steht im Repo auf `2026-12-14.2`; `lead-core` ist nicht angefasst.
