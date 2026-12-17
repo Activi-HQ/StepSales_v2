@@ -298,6 +298,15 @@ Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api
 | 2026-12-15, 15:31 | `7196384` | `107f0141-cccf-409c-8b36-8e67b9d50136` | `wrangler deploy` 4.173.1 (Claude, Sitzung Adel, PC von Adel) | #455 offene Punkte der Seiten (#222): Übersicht meldet Fehlerantwort und Zeichenfehler wie die Seiten, Hinweis bei gekürzter Abfrage der wählbaren Kampagnen, geteilter Abruf stempelt den Zwischenspeicher nicht neu, erneute Prüfung von Zwischenspeicher und Pause nach dem Warten, Leerzeichen in der Lead-Suche bleiben |
 | 2026-12-15, 16:20 | `d1689e8` | `eced0dce-5329-4529-a5cb-e336c9724d5d` | `wrangler deploy` 4.173.1 (Claude, Sitzung Adel, PC von Adel) | #458 Rest aus #221: Sperre nach einem Fehler von Airtable zählt auch auf den Seiten und bei den offenen Vorschlägen ab der Antwort |
 | 2026-12-16, 14:10 | `40d0dea` | `32bc8980-c99e-4936-a455-a6eab71063ca` | `wrangler deploy` 4.168.0 (Claude, Sitzung Adel, PC von Adel) | #483 Seite „Gespräche“ mit Transkript (PR 484, PR 485), Bindung `TRANSCRIPTS` an den Bucket `stepsales-transkripte` (EU) |
+| 2026-12-17, 21:07 | `3350d97` | `3f8184cb-45ec-4d54-ba30-a2dd5bb685f9` | `wrangler deploy` 4.173.1 (Denis, Mac, eigener Worktree von `origin/main`) | #510 Start-Knopf für den Wählbetrieb (PR 511) | Denis, Chat, 20:57 Uhr („ja“ auf die Frage nach genau diesem Deploy) |
+
+Deploy vom 2026-12-17 (21:07 Uhr, Freigabe Denis im Chat), Ablauf und Prüfung:
+
+- Vorher in `dashboard/` auf `3350d97`: `npm ci --ignore-scripts && npm run check` grün (269 von 269 Tests), Ausgabe von Denis in den Chat kopiert.
+- `npx wrangler deploy`: zwei Dateien neu (`app.js`, `i18n.js`), sieben Variablen, `ASSETS` und `TRANSCRIPTS` wie vorher. Version `3f8184cb…`, eigene Domain `vc.activi.io`.
+- Ohne Anmeldung (21:07 Uhr): `/`, `/app.js`, `/api/summary`, `/api/control` (GET und POST) leiten zur Access-Anmeldung um (302), keine Daten.
+- **Nicht geprüft:** die Karte „Steuerung“ nach der Anmeldung; der Knopf „Einschalten“ wurde nicht betätigt, `Config.dial_enabled` bleibt `false`.
+- Rücknahme: `npx wrangler rollback` auf die vorige Version oder im Cloudflare-Dashboard unter Deployments.
 
 Deploy vom 2026-12-14, Ablauf und Prüfung:
 
