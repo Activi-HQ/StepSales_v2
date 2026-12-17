@@ -465,7 +465,13 @@ def _after_detection(
 
     Bis zu diesem Ergebnis hält das SDK die Sprachausgabe der Agentin zurück (``AMD.execute``:
     „speech playout authorization is locked“, livekit-agents 1.8.13). Meldet sich ein Mensch,
-    antwortet das Modell von selbst auf dessen Begrüßung; angestoßen wird nur bei Stille."""
+    antwortet das Modell von selbst auf dessen Begrüßung; angestoßen wird nur bei Stille.
+
+    Vor einem Upgrade des SDK prüfen (Doku „Answering machine detection“, gelesen 2026-12-17):
+    Die neuere Erkennung über mehrere Turns verlangt für ein Realtime-Modell mit eigener
+    Turn-Erkennung ``gate_replies=False`` und hält dann keine Antwort mehr zurück; den Grund
+    ``no_speech_timeout`` gibt es dort nicht mehr. Die Sperre und der Anstoß bei Stille wären
+    dann neu zu bauen (#495)."""
     logger.info("amd result", extra={"category": result.category.value, "reason": result.reason})
     if result.category in (AMDCategory.MACHINE_VM, AMDCategory.MACHINE_UNAVAILABLE):
         # Entscheidung offen, ob Nachrichten hinterlassen werden – bis dahin: auflegen
