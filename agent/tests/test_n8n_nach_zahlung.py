@@ -57,7 +57,8 @@ def test_paid_payment_creates_submission_and_sets_onboarding(src: str) -> None:
     assert len(out["creates"]) == 1
     c = out["creates"][0]
     assert c["Status"] == "offen" and c["Lead"] == [LEAD["id"]] and c["Zahlung"] == [PAY["id"]]
-    assert len(c["Token"]) == 32 and c["Testdaten"] is True
+    # Das Token setzt danach der Crypto-Node „Generate token“, nicht der Code-Node (#62).
+    assert "Token" not in c and c["Testdaten"] is True
     assert out["lead_updates"] == [{"id": LEAD["id"], "Status": "onboarding_pending"}]
     assert out["mails"] == []
 

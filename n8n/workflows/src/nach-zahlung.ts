@@ -82,8 +82,7 @@ const plan = node({
     name: 'Plan',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const token = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16))).map((b) => b.toString(16).padStart(2, '0')).join('');
-const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const rows = (name) => { try { return $(name).all().map((i) => flat(i.json)).filter((r) => r.id); } catch (e) { return []; } };
 const now = DateTime.now().toUTC();
 const cfg = {};
@@ -108,7 +107,7 @@ rows('Find paid payments').forEach((p) => {
   if (subByPay[p.id]) return;
   const leadId = (p['Lead'] || [])[0];
   if (!leadId) return;
-  creates.push({ 'Token': token(), 'Status': 'offen', 'Lead': [leadId], 'Zahlung': [p.id], 'Testdaten': p['Testdaten'] === true });
+  creates.push({ 'Status': 'offen', 'Lead': [leadId], 'Zahlung': [p.id], 'Testdaten': p['Testdaten'] === true });
   leadSet[leadId] = 'onboarding_pending';
 });
 const ageDays = (iso) => iso ? now.diff(DateTime.fromISO(iso), 'days').days : 0;
@@ -159,6 +158,16 @@ return c.length ? c.map((e) => ({ json: e })) : [{ json: { _skip: true } }];` } 
 });
 
 const hasCreates = ifElse({ version: 2.2, config: { name: 'New submissions?', parameters: NOT_SKIP } });
+
+// Das Token der Einreichung ist der Schlüssel zum Formular. Es kommt aus dem Crypto-Node (Zufallsbytes des
+// Servers, 32 Hex-Zeichen), nicht aus dem Code-Node: Dort gibt es in n8n kein globalThis.crypto; der Planer
+// brach deshalb am 2026-12-17 bei der ersten Zahlung ohne Einreichung ab (Ausführung 186995, #62).
+const genToken = node({
+  type: 'n8n-nodes-base.crypto',
+  version: 2,
+  config: { name: 'Generate token', parameters: { action: 'generate', encodingType: 'hex', stringLength: 32, dataPropertyName: 'Token' } },
+  output: [{ json: { Token: 'a'.repeat(32), Status: 'offen' } }]
+});
 
 const createSubs = node({
   type: 'n8n-nodes-base.airtable',
@@ -495,7 +504,7 @@ const afterSave = tgText.to(sendTask.to(thanks));
 export default workflow('stepsales-nach-zahlung', 'StepSales – Nach Zahlung')
   .add(every10min)
   .to(loadConfig.to(findPaid.to(findSubs.to(findLeads.to(findPayMails.to(findQuestions.to(plan.to(createPayload.to(hasCreates
-    .onTrue(createSubs.to(mailStage))
+    .onTrue(genToken.to(createSubs.to(mailStage)))
     .onFalse(mailStage))))))))))
   .add(formStart)
   .to(formConfig.to(formSub.to(formQuestions.to(buildForm.to(isValid

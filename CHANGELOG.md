@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ## [Unreleased]
 
+### Fixed
+- #62 (2026-12-17, n8n-Quelltext): „Nach Zahlung“ brach in „Plan“ ab, sobald eine bezahlte Zahlung ohne Einreichung vorlag (`globalThis.crypto` fehlt im Code-Node von n8n; Ausführung 186995, nichts geschrieben). Das Token der Einreichung kommt jetzt aus dem neuen Node „Generate token“ (Crypto-Node, 32 Hex-Zeichen). In n8n noch nicht übernommen. Airtable: Option `published_confirmation` in `Follow-ups.Stufe` angelegt.
+
 ### Changed
 - #466 (2026-12-17, Airtable und Doku; Entscheidung Denis vom 2026-12-16, Freigabe Adel im Chat): `Config.loeschfrist_nicht_kunde_monate` von 60 auf 6. Probelauf von „Löschfrist Leads“ mit Frist 6 (Ausführung 186887): 0 fällige Leads. `loeschung_aktiv` bleibt `false`, der Workflow inaktiv. Doku: `n8n/workflows/README.md`, `airtable/schema.md`, ADR-0026.
 - #465 (2026-12-17, n8n und Doku; Freigabe Adel im Chat): „Lead-Quellen (TheirStack)“ hat am Node „Start per Webhook“ die eigene Credential „StepSales Scraping Secret“ statt „StepSales Tools Secret“; Beschreibung des Workflows in n8n an Webhook und Zeitplan angepasst. Version in n8n `42893106`, inaktiv, Vergleich mit dem Quelltext „gleich“. Webhook getestet: ohne Header und mit falschem Wert `403`, mit dem richtigen Secret und ungültigem Body `400`. Doku: `n8n/workflows/README.md`, `SECURITY.md`, `docs/PLAN.md`, `docs/technik/03-workflows.md`, `docs/runbooks/rotation.md`.
