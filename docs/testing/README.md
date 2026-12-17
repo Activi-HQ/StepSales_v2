@@ -57,7 +57,7 @@ Drei Angaben halten das zusammen:
 Im Repo gelesen ([`docs/runbooks/deploy.md`](../runbooks/deploy.md), Abschnitt „Stand“, dort 2026-12-10), nicht in LiveKit geprüft:
 
 - Beide Agents laufen im **Web-Test-Modus**: kein Telefonanruf, simulierte Tools, fiktiver Lead. Es geht keine Mail raus, nichts wird gespeichert.
-- Gesprochen wird über die **Agent Console** im LiveKit-Dashboard (Adresse in `deploy.md`, Abschnitt „Kontrolle danach“). Der Agent eröffnet, sobald jemand verbunden ist.
+- Gesprochen wird über die **Agent Console** im LiveKit-Dashboard (Adresse in `deploy.md`, Abschnitt „Kontrolle danach“). Der Agent eröffnet, sobald jemand im Browser verbunden ist; bei einem Testanruf über das Telefon wartet er auf die Begrüßung des Angerufenen (#495).
 - Ein Testlauf heißt deshalb vorerst: Die Agent Console läuft am Rechner, das Telefon mit dem Tester liegt daneben, beide hören und sprechen über Lautsprecher und Mikrofon.
 - Der Agent ruft im Web-Test immer denselben fiktiven Lead an. Der Tester muss diese Person spielen (Rahmen in [`SCENARIOS.md`](SCENARIOS.md)).
 - Echte Telefonanrufe sind Stufe 4, nur an interne Nummern und erst nach „bestätige“ ([`AGENTS.md`](../../AGENTS.md) §4 und §8). Voraussetzungen: SIP-Trunk (#18) und Rufnummer (#9).
