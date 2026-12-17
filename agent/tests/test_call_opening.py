@@ -6,15 +6,19 @@ steht, was der eigene Code mit dem Ergebnis macht und wann er die Erkennung übe
 
 from __future__ import annotations
 
-import inspect
-
 import pytest
 from livekit import rtc
 from livekit.agents import AMDCategory
 from livekit.agents.voice.amd.classifier import AMDPredictionEvent
 
 from stepsales_agent import main
-from stepsales_agent.main import SILENT_AFTER_ANSWER, _after_detection, joined_by_phone
+from stepsales_agent.main import (
+    CONNECTED_IN_BROWSER,
+    SILENT_AFTER_ANSWER,
+    _after_detection,
+    _open_web_test,
+    joined_by_phone,
+)
 
 
 class FakeCtx:
@@ -95,13 +99,74 @@ def test_browser_participant_does_not_count_as_phone(kind: int) -> None:
     assert not joined_by_phone(FakeParticipant(kind))
 
 
-def test_web_test_by_phone_waits_for_detection_instead_of_opening_at_once() -> None:
-    """Im Web-Test steht der sofortige Anstoß nur im Zweig für den Browser."""
-    source = inspect.getsource(main._run_call)
-    phone = source.index("if joined_by_phone(participant):")
-    browser = source.index("else:", phone)
-    between = source[phone:browser]
-    assert "AMD(session, participant_identity=participant.identity)" in between
-    assert "_after_detection(" in between
-    assert "generate_reply" not in between
-    assert 'situation="Die Person ist verbunden."' in source[browser:]
+class FakeAMD:
+    """Steht für die Erkennung des SDK: merkt sich den Aufruf und liefert ein festes Ergebnis."""
+
+    started: list[tuple[object, str]] = []
+    result: AMDPredictionEvent
+
+    def __init__(self, session: object, *, participant_identity: str) -> None:
+        FakeAMD.started.append((session, participant_identity))
+
+    async def __aenter__(self) -> FakeAMD:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        return None
+
+    async def execute(self) -> AMDPredictionEvent:
+        return FakeAMD.result
+
+
+@pytest.fixture
+def fake_amd(monkeypatch: pytest.MonkeyPatch) -> type[FakeAMD]:
+    FakeAMD.started = []
+    monkeypatch.setattr(main, "AMD", FakeAMD)
+    return FakeAMD
+
+
+async def open_web_test(kind: int) -> tuple[bool, FakeCtx, FakeSession, dict[str, str]]:
+    ctx, session = FakeCtx(), FakeSession()
+    technical = {"outcome": "failed", "reason": "x"}
+    go_on = await _open_web_test(ctx, session, technical, FakeParticipant(kind))  # type: ignore[arg-type]
+    return go_on, ctx, session, technical
+
+
+async def test_web_test_in_browser_opens_at_once_without_detection(
+    fake_amd: type[FakeAMD],
+) -> None:
+    go_on, ctx, session, _ = await open_web_test(rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD)
+    assert go_on is True
+    assert fake_amd.started == []
+    assert len(session.nudges) == 1
+    assert CONNECTED_IN_BROWSER in session.nudges[0]
+    assert ctx.shutdown_reasons == []
+
+
+async def test_web_test_by_phone_stays_silent_until_someone_answers(
+    fake_amd: type[FakeAMD],
+) -> None:
+    fake_amd.result = prediction(AMDCategory.HUMAN, "short_greeting", "Hallo?")
+    go_on, ctx, session, _ = await open_web_test(rtc.ParticipantKind.PARTICIPANT_KIND_SIP)
+    assert go_on is True
+    assert [identity for _, identity in fake_amd.started] == ["p"]
+    assert fake_amd.started[0][0] is session
+    assert session.nudges == []
+    assert ctx.shutdown_reasons == []
+
+
+async def test_web_test_by_phone_opens_after_silence(fake_amd: type[FakeAMD]) -> None:
+    fake_amd.result = prediction(AMDCategory.UNCERTAIN, "no_speech_timeout")
+    go_on, _, session, _ = await open_web_test(rtc.ParticipantKind.PARTICIPANT_KIND_SIP)
+    assert go_on is True
+    assert len(session.nudges) == 1
+    assert SILENT_AFTER_ANSWER in session.nudges[0]
+
+
+async def test_web_test_by_phone_hangs_up_on_mailbox(fake_amd: type[FakeAMD]) -> None:
+    fake_amd.result = prediction(AMDCategory.MACHINE_VM, "voicemail_greeting")
+    go_on, ctx, session, technical = await open_web_test(rtc.ParticipantKind.PARTICIPANT_KIND_SIP)
+    assert go_on is False
+    assert session.nudges == []
+    assert ctx.shutdown_reasons == ["voicemail"]
+    assert technical["outcome"] == "voicemail"

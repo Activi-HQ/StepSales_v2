@@ -68,6 +68,7 @@ INBOUND_NUDGE = (
 )
 INBOUND_JOIN_TIMEOUT_S = 30.0
 SILENT_AFTER_ANSWER = "Die Person hat abgenommen, sagt aber nichts."
+CONNECTED_IN_BROWSER = "Die Person ist verbunden."
 _ROOM_SAFE = re.compile(r"[^A-Za-z0-9_-]")
 
 
@@ -369,7 +370,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     )
 
     if settings.web_test:
-        # Browser-Teilnehmer statt SIP: kein Wählen, kein AMD.
+        # Web-Test: kein Wählen. Der Teilnehmer kommt aus dem Browser oder über ein Telefon.
         try:
             participant = await asyncio.wait_for(
                 ctx.wait_for_participant(), WEB_TEST_JOIN_TIMEOUT_S
@@ -378,22 +379,8 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
             technical.update(outcome="no_answer", reason="Web-Test: niemand beigetreten")
             ctx.shutdown("web test no participant")
             return
-        if joined_by_phone(participant):
-            # #495: Ein SIP-Teilnehmer ist schon im Raum, während es beim Angerufenen noch
-            # klingelt. Sofort zu eröffnen hieße, ins Klingeln zu sprechen. Daher wie im
-            # Telefonie-Betrieb: Die Agentin bleibt stumm, bis abgenommen ist und sich jemand
-            # gemeldet hat (oder die Stille-Frist abläuft).
-            logger.info("web test participant joined by phone")
-            async with AMD(session, participant_identity=participant.identity) as detector:
-                result = await detector.execute()
-            if not _after_detection(ctx, session, technical, result):
-                return
-        else:
-            logger.info("web test participant joined")
-            # im Browser gibt es kein "Hallo?" beim Abnehmen: Agent eröffnet sofort
-            session.generate_reply(
-                instructions=OPENING_NUDGE.format(situation="Die Person ist verbunden.")
-            )
+        if not await _open_web_test(ctx, session, technical, participant):
+            return
     else:
         if not await _dial_and_detect(ctx, settings, call, session, technical):
             return
@@ -413,6 +400,25 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
 
     watchdog = asyncio.create_task(_limit_duration())
     hangup.start()
+
+
+async def _open_web_test(
+    ctx: JobContext, session: AgentSession, technical: dict[str, str], participant: Any
+) -> bool:
+    """Gesprächsbeginn im Web-Test. False = Anruf beendet (Grund steht in ``technical``)."""
+    if joined_by_phone(participant):
+        # #495: Ein SIP-Teilnehmer ist schon im Raum, während es beim Angerufenen noch
+        # klingelt. Sofort zu eröffnen hieße, ins Klingeln zu sprechen. Daher wie im
+        # Telefonie-Betrieb: Die Agentin bleibt stumm, bis abgenommen ist und sich jemand
+        # gemeldet hat (oder die Stille-Frist abläuft).
+        logger.info("web test participant joined by phone")
+        async with AMD(session, participant_identity=participant.identity) as detector:
+            result = await detector.execute()
+        return _after_detection(ctx, session, technical, result)
+    logger.info("web test participant joined")
+    # im Browser gibt es kein "Hallo?" beim Abnehmen: Agent eröffnet sofort
+    session.generate_reply(instructions=OPENING_NUDGE.format(situation=CONNECTED_IN_BROWSER))
+    return True
 
 
 async def _dial_and_detect(
