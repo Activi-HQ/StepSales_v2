@@ -42,7 +42,7 @@ const capPct = (v) => {
   return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0;
 };
 const defaultCap = () => capPct(cfg.default_max_rabatt_prozent === undefined || cfg.default_max_rabatt_prozent === '' ? 10 : cfg.default_max_rabatt_prozent);
-const pkgCap = (pkg) => (pkg['Max Rabatt'] == null ? defaultCap() : capPct(Math.round(Number(pkg['Max Rabatt']) * 1000) / 10));
+const pkgCap = (pkg) => (pkg['Max Rabatt'] == null || String(pkg['Max Rabatt']).trim() === '' ? defaultCap() : capPct(Math.round(Number(pkg['Max Rabatt']) * 1000) / 10));
 // #213: Aktion am Tag des Anrufs (Config.timezone; der letzte Tag zählt ganz). Nur Aktionen der Kampagne des Leads,
 // Aktiv, im Zeitraum, Prozent > 0 und <= Deckel (sonst verworfen). Speziellste gewinnt: angebot, kanal, kanal_art,
 // portal, kampagne; dann kleinste Priorität, dann Name. ctx: { campaign, portal, pkg, channels: [{ id, art }] }.

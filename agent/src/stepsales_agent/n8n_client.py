@@ -40,8 +40,8 @@ class ToolRejected(Exception):
 
 
 # #522 (M15): Tools mit vielen Schritten in n8n (send_payment_link: rund 17 Aufrufe an Airtable
-# und Stripe) brauchen länger als das Standard-Zeitlimit. Nach einem Zeitüberlauf wird nicht
-# wiederholt: Der erste Lauf arbeitet in n8n weiter, ein zweiter liefe parallel.
+# und Stripe) brauchen länger als das Standard-Zeitlimit. Sie werden nie automatisch wiederholt:
+# Nach Zeitüberlauf oder Verbindungsabbruch kann der erste Lauf in n8n schon arbeiten.
 SLOW_TOOLS: dict[str, float] = {"send_payment_link": 30.0}
 
 
@@ -109,7 +109,9 @@ class ToolsClient:
         timeout = self._timeout
         if slow is not None and (self._timeout.total or 0) < slow:
             timeout = aiohttp.ClientTimeout(total=slow)
-        for attempt in range(self._retries + 1):
+        # Langsame Tools nie wiederholen: auch ein abgebrochener Request kann in n8n schon laufen.
+        retries = 0 if slow is not None else self._retries
+        for attempt in range(retries + 1):
             try:
                 async with self._get_session().post(
                     self._url, json=payload, headers=headers, timeout=timeout
@@ -125,11 +127,7 @@ class ToolsClient:
                 last_error = exc
                 if "lehnte Anfrage ab" in str(exc):
                     break
-            except TimeoutError as exc:
-                last_error = exc
-                if slow is not None:
-                    break
-            except (aiohttp.ClientError, ValueError) as exc:
+            except (TimeoutError, aiohttp.ClientError, ValueError) as exc:
                 last_error = exc
             else:
                 if not isinstance(body, dict) or "ok" not in body:
@@ -143,7 +141,7 @@ class ToolsClient:
                     code=str(err.get("code") or "rejected"),
                     message=str(err.get("message") or "Aktion abgelehnt"),
                 )
-            if attempt < self._retries:
+            if attempt < retries:
                 await asyncio.sleep(0.3 * (attempt + 1))
         logger.warning(
             "tools webhook failed",

@@ -21,6 +21,9 @@ class FakeN8n:
         if item == "sleep":
             await asyncio.sleep(5)
             return web.json_response({"ok": True, "data": {}})
+        if item == "slow":
+            await asyncio.sleep(0.4)
+            return web.json_response({"ok": True, "data": {"slow": True}})
         status, payload = item  # type: ignore[misc]
         if isinstance(payload, str):
             return web.Response(status=status, text=payload)
@@ -177,3 +180,33 @@ async def test_normal_tool_still_retries_after_timeout(n8n: FakeN8n) -> None:
         await client.call("get_packages")
     await client.aclose()
     assert len(n8n.requests) == 2
+
+
+async def test_slow_tool_succeeds_beyond_normal_timeout(
+    n8n: FakeN8n, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Antwort nach 0,4 s: mit dem normalen Zeitlimit (0,2 s) zu spät, mit dem langen nicht."""
+    from stepsales_agent import n8n_client
+
+    monkeypatch.setattr(n8n_client, "SLOW_TOOLS", {"send_payment_link": 2.0})
+    n8n.responses = ["slow"]
+    client = _client(n8n, timeout=0.2)
+    assert await client.call("send_payment_link", {}) == {"slow": True}
+    n8n.responses = ["slow", "slow"]
+    with pytest.raises(ToolsUnavailable):
+        await client.call("get_packages")
+    await client.aclose()
+
+
+async def test_slow_tool_not_retried_after_server_error(
+    n8n: FakeN8n, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from stepsales_agent import n8n_client
+
+    monkeypatch.setattr(n8n_client, "SLOW_TOOLS", {"send_payment_link": 2.0})
+    n8n.responses = [(502, "bad gateway"), (200, {"ok": True, "data": {}})]
+    client = _client(n8n)
+    with pytest.raises(ToolsUnavailable):
+        await client.call("send_payment_link", {})
+    await client.aclose()
+    assert len(n8n.requests) == 1

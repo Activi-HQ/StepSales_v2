@@ -2135,3 +2135,9 @@ def test_package_list_shows_parsed_cap(agent_tools_src: str) -> None:
     }
     data = first_json(run_node(extract_js(agent_tools_src, "Packages result"), nodes=nodes))["data"]
     assert data["packages"][0]["max_rabatt_prozent"] == 7.5
+
+
+def test_empty_package_cap_uses_default(agent_tools_src: str) -> None:
+    """Graphify, PR #539: leeres „Max Rabatt“ gilt als nicht gesetzt (Standard 10 %)."""
+    ok = _offer_with(agent_tools_src, "10", "", discount_percent=10)
+    assert ok["_action"] == "create", ok
