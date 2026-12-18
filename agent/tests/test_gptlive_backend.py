@@ -44,6 +44,12 @@ def test_inference_fallback_by_secret(monkeypatch) -> None:
     assert (settings.gptlive_backend, settings.model) == ("inference", "openai/gpt-live-1")
 
 
+def test_inference_backend_alone_falls_back_to_gpt_live_1(monkeypatch) -> None:
+    # Graphify PR #555: 1.1 gibt es über Inference im Projekt nicht
+    _env(monkeypatch, STEPSALES_VARIANT="gptlive", STEPSALES_GPTLIVE_BACKEND="inference")
+    assert load_settings().model == "openai/gpt-live-1"
+
+
 def test_openai_backend_requires_key(monkeypatch) -> None:
     _env(monkeypatch, STEPSALES_VARIANT="gptlive", STEPSALES_GPTLIVE_BACKEND="openai")
     with pytest.raises(ConfigError, match="OPENAI_API_KEY"):

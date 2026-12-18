@@ -41,6 +41,9 @@ DEFAULT_MODELS: dict[Variant, str] = {
     "gemini": "google/gemini-3.8-live",
 }
 
+# Rückfall über LiveKit Inference (STEPSALES_GPTLIVE_BACKEND=inference ohne STEPSALES_MODEL)
+INFERENCE_FALLBACK_MODEL = "openai/gpt-live-1"
+
 # Stimmen: GPT-Live-Stimmen aus GPTLiveVoices (SDK 1.8.13), Gemini-Stimmen aus der
 # Google-Voice-Liste. Weiblich passend zur Persona; per Hörtest final festlegen.
 DEFAULT_VOICES: dict[Variant, str] = {
@@ -213,6 +216,9 @@ def load_settings() -> Settings:
     gptlive_backend = (_env("STEPSALES_GPTLIVE_BACKEND", "openai") or "openai").lower()
     if gptlive_backend not in ("inference", "openai"):
         raise ConfigError("STEPSALES_GPTLIVE_BACKEND muss 'inference' oder 'openai' sein")
+    if variant != "gptlive":
+        # Gemini läuft immer über LiveKit Inference; das gemeinsame Secret gilt nur für GPT-Live
+        gptlive_backend = "inference"
     if variant == "gptlive" and gptlive_backend == "openai" and not _env("OPENAI_API_KEY"):
         # fail-fast beim Start statt Abbruch mitten im ersten Gespräch
         raise ConfigError("STEPSALES_GPTLIVE_BACKEND=openai braucht das Secret OPENAI_API_KEY")
@@ -232,6 +238,11 @@ def load_settings() -> Settings:
             "STEPSALES_TEST_CALLS_ONLY=true (OPENAI_BASE_URL=https://eu.api.openai.com/v1, #549)"
         )
 
+    default_model = DEFAULT_MODELS[variant]
+    if variant == "gptlive" and gptlive_backend == "inference":
+        # #549: LiveKit Inference bietet GPT-Live 1.1 im Projekt nicht an (EU-Region-Restriction)
+        default_model = INFERENCE_FALLBACK_MODEL
+
     langfuse = all(
         _env(k) for k in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL")
     )
@@ -239,7 +250,7 @@ def load_settings() -> Settings:
     return Settings(
         variant=variant,
         agent_name=registered_name,
-        model=_env(model_key, DEFAULT_MODELS[variant]) or DEFAULT_MODELS[variant],
+        model=_env(model_key) or default_model,
         voice=_env(voice_key, DEFAULT_VOICES[variant]) or DEFAULT_VOICES[variant],
         backend_model=_env("STEPSALES_GPTLIVE_BACKEND_MODEL"),
         tools_webhook_url=url,

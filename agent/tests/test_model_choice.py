@@ -143,7 +143,10 @@ def test_gemini_deployment_needs_no_openai_key(monkeypatch: pytest.MonkeyPatch) 
         LIVEKIT_AGENT_DEPLOYMENT="gemini",
         STEPSALES_GPTLIVE_BACKEND="openai",
     )
-    assert load_settings().variant == "gemini"
+    monkeypatch.delenv("OPENAI_API_KEY")  # Gemini darf den Key nicht brauchen
+    settings = load_settings()
+    assert settings.variant == "gemini"
+    assert settings.gptlive_backend == "inference"
 
 
 @pytest.fixture
