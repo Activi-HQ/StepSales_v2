@@ -39,6 +39,12 @@ class ToolRejected(Exception):
         self.message = message
 
 
+# #522 (M15): Tools mit vielen Schritten in n8n (send_payment_link: rund 17 Aufrufe an Airtable
+# und Stripe) brauchen länger als das Standard-Zeitlimit. Sie werden nie automatisch wiederholt:
+# Nach Zeitüberlauf oder Verbindungsabbruch kann der erste Lauf in n8n schon arbeiten.
+SLOW_TOOLS: dict[str, float] = {"send_payment_link": 30.0}
+
+
 class ToolsClient:
     def __init__(
         self,
@@ -99,10 +105,16 @@ class ToolsClient:
             "Idempotency-Key": f"{self._call_id}:{tool}:{seq}",
         }
         last_error: Exception | None = None
-        for attempt in range(self._retries + 1):
+        slow = SLOW_TOOLS.get(tool)
+        timeout = self._timeout
+        if slow is not None and (self._timeout.total or 0) < slow:
+            timeout = aiohttp.ClientTimeout(total=slow)
+        # Langsame Tools nie wiederholen: auch ein abgebrochener Request kann in n8n schon laufen.
+        retries = 0 if slow is not None else self._retries
+        for attempt in range(retries + 1):
             try:
                 async with self._get_session().post(
-                    self._url, json=payload, headers=headers, timeout=self._timeout
+                    self._url, json=payload, headers=headers, timeout=timeout
                 ) as resp:
                     if resp.status >= 500:
                         raise ToolsUnavailable(f"n8n antwortete {resp.status}")
@@ -129,7 +141,7 @@ class ToolsClient:
                     code=str(err.get("code") or "rejected"),
                     message=str(err.get("message") or "Aktion abgelehnt"),
                 )
-            if attempt < self._retries:
+            if attempt < retries:
                 await asyncio.sleep(0.3 * (attempt + 1))
         logger.warning(
             "tools webhook failed",

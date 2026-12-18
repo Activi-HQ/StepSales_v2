@@ -35,6 +35,16 @@ const raise = (cur, target) => {
 const ok = (data) => ({ ok: true, data: data });
 const fail = (code, message) => ({ ok: false, error: { code: code, message: message } });
 const tz = cfg.timezone || 'Europe/Berlin';
+// #522 (M14): Rabatt-Deckel als Zahl zwischen 0 und 100. „10,5“ und „10 %“ werden gelesen; alles andere (leer bleibt
+// beim Standard 10), auch Werte über 100, gilt als 0, also kein Rabatt (fail-closed). Vorher machte NaN jeden Rabatt möglich.
+const capPct = (v) => {
+  const n = typeof v === 'number' ? v : Number(String(v == null ? '' : v).replace(',', '.').replace('%', '').trim());
+  // Über 100 (z. B. „10“ statt 0,1 in Pakete.Max Rabatt = 1000 %) oder unter 0: Tippfehler, kein Rabatt.
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 0;
+};
+const defaultCap = () => capPct(cfg.default_max_rabatt_prozent === undefined || cfg.default_max_rabatt_prozent === '' ? 10 : cfg.default_max_rabatt_prozent);
+// Abrunden auf 0,1 %: der Deckel wird nie größer als eingetragen (0,1236 → 12,3 %).
+const pkgCap = (pkg) => (pkg['Max Rabatt'] == null || String(pkg['Max Rabatt']).trim() === '' ? defaultCap() : capPct(Math.floor(Math.round(Number(pkg['Max Rabatt']) * 100000) / 100) / 10));
 // #213: Aktion am Tag des Anrufs (Config.timezone; der letzte Tag zählt ganz). Nur Aktionen der Kampagne des Leads,
 // Aktiv, im Zeitraum, Prozent > 0 und <= Deckel (sonst verworfen). Speziellste gewinnt: angebot, kanal, kanal_art,
 // portal, kampagne; dann kleinste Priorität, dann Name. ctx: { campaign, portal, pkg, channels: [{ id, art }] }.
@@ -230,15 +240,14 @@ const packagesResult = node({
     name: 'Packages result',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const def = Number(cfg.default_max_rabatt_prozent || 10);
-const packages = rows('List active packages').map((r) => ({
+      jsCode: PRE + `const packages = rows('List active packages').map((r) => ({
   package_id: r['Paket-ID'],
   name: r['Name'],
   leistungen: r['Leistungen'] || '',
   portale: r['Portale'] || '',
   laufzeit_tage: r['Laufzeit Tage'] == null ? null : r['Laufzeit Tage'],
   listenpreis_eur_netto: r['Listenpreis netto'],
-  max_rabatt_prozent: r['Max Rabatt'] == null ? def : Math.round(r['Max Rabatt'] * 1000) / 10,
+  max_rabatt_prozent: pkgCap(r),
   empfehlen_wenn: r['Empfehlen wenn'] || '',
   platzhalter: r['Platzhalter'] === true,
 }));
@@ -416,7 +425,7 @@ if (ids && ids.length) {
   if (!pkg) return reject('package_not_found', 'Paket nicht gefunden oder nicht aktiv');
   list = Number(pkg['Listenpreis netto']);
   if (!(list > 0)) return reject('price_missing', 'Paket hat keinen Listenpreis');
-  max = pkg['Max Rabatt'] == null ? Number(cfg.default_max_rabatt_prozent || 10) : Math.round(pkg['Max Rabatt'] * 1000) / 10;
+  max = pkgCap(pkg);
   name = pkg['Name'];
 }
 const campaign = [].concat(lead['Kampagne'] || [])[0] || '';
@@ -427,13 +436,14 @@ let d = a.discount_percent == null ? 0 : Number(a.discount_percent);
 if (!Number.isFinite(d) || d < 0) return reject('discount_invalid', 'Rabatt ungültig');
 if (positionen && d > 0) return reject('discount_not_allowed', 'Kanal-Angebote gibt es nur zum Verkaufspreis, ohne Rabatt');
 if (akt && akt.fest) d = akt.prozent;
-if (d > max) return reject('discount_too_high', 'Rabatt über ' + max + ' % ist nicht freigegeben');
+if (!(d <= Math.min(max, 100))) return reject('discount_too_high', 'Rabatt über ' + max + ' % ist nicht freigegeben');
 let reason = String(a.discount_reason || '').trim();
 if (akt && akt.fest) reason = 'Aktion: ' + akt.name;
 else if (akt && d > 0 && reason) reason = 'Aktion ' + akt.name + ': ' + reason;
 if (d > 0 && !reason) return reject('discount_reason_missing', 'Begründung für Rabatt fehlt');
 const used = akt && d > 0 ? akt : null;
 const final = Math.round(list * (100 - d)) / 100;
+if (!(final > 0)) return reject('price_invalid', 'Endpreis muss über 0 liegen');
 const days = Number(cfg.angebot_gueltig_tage || 7);
 let validUntil = DateTime.now().setZone(tz).plus({ days: days }).toISODate();
 // Angebot gilt höchstens bis zum Ende der Aktion

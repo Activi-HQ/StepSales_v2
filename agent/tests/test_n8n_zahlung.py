@@ -354,10 +354,11 @@ def test_send_node_calls_stripe_send_with_own_idempotency_key(src: str) -> None:
     assert "9uPWJkD0fqWwTC2R" not in src and "payment_link_v1" not in src
 
 
-def _record(src: str, livemode: bool) -> Any:
+def _record(src: str, livemode: bool, prior: list[dict[str, Any]] | None = None) -> Any:
     return run_node(
         extract_js(src, "Invoice: build records"),
         nodes={
+            "Invoice: recheck payment": prior or [],
             "Invoice: prepare": [
                 {"test": True, "lead_id": LEAD["id"], "offer_id": OFFER["id"], "idem": "x"}
             ],
@@ -383,6 +384,19 @@ def test_invoice_records_expected_gross_amount(src: str) -> None:
     assert out["payment"]["Zahlungs-Ref"] == "in_TEST000000001"
     assert out["lead_update"] is True
     assert out["response"]["data"]["due_date"] == "2026-12-10"
+
+
+def test_late_retry_does_not_reset_booked_payment(src: str) -> None:
+    """Graphify, PR #539: Webhook hat schon gebucht, ein verspäteter Lauf schreibt danach."""
+    paid = {"id": "recPAY0000000001", "Zahlungs-Ref": "in_TEST000000001", "Status": "paid"}
+    out = first_json(_record(src, livemode=False, prior=[paid]))
+    assert "Status" not in out["payment"]
+    assert out["offer"]["Status"] == "paid"
+    assert out["lead_update"] is False
+    other = {"id": "recPAY0000000009", "Zahlungs-Ref": "in_OTHER", "Status": "paid"}
+    assert first_json(_record(src, livemode=False, prior=[other]))["payment"]["Status"] == "pending"
+    chain = src[src.index("export default workflow") :]
+    assert "invFinalize.to(invRecheck.to(invRecord" in chain
 
 
 def test_invoice_refuses_live_invoice_for_test_lead(src: str) -> None:
@@ -564,3 +578,61 @@ def test_idempotency_key_differs_per_offer(src: str) -> None:
     assert a["idem"] != b["idem"]
     assert a["idem"].startswith("SS-recOFFER000000001-")
     assert len(a["idem"]) <= 255
+
+
+# ---------- #522 (M15, M16) ----------
+
+
+def test_payment_of_other_offer_is_not_reused(src: str) -> None:
+    """„…:2“ steckt in „…:20“: die Suche ist exakt, und „prepare“ prüft die Verknüpfung."""
+    other = dict(PAY, Angebot=["recOFFER000000020"], Zahlungslink="https://x.example/i")
+    out = _prepare(src, Invoice_find_payment=[other])
+    assert out["_action"] == "create"
+    paid_other = dict(PAY, Angebot=["recOFFER000000020"], Status="paid")
+    assert _prepare(src, Invoice_find_payment=[paid_other])["_action"] == "create"
+
+
+def test_payment_and_follow_up_search_matches_whole_offer_id(src: str) -> None:
+    for name in ("Invoice: find payment", "Invoice: find follow-up"):
+        start = src.index(f"name: '{name}'")
+        block = src[start : src.index("credentials", start)]
+        assert "ARRAYJOIN({Angebot}, ',')" in block, name
+        assert "FIND(',{{" in block and "}},', ','" in block, name
+
+
+def test_payment_record_is_upserted_by_ref(src: str) -> None:
+    start = src.index("name: 'Invoice: store payment'")
+    block = src[start : src.index("credentials", start)]
+    assert "operation: 'upsert'" in block and "columns: REF_MATCH" in block
+    ref = src[src.index("const REF_MATCH") :]
+    assert "matchingColumns: ['Zahlungs-Ref']" in ref[: ref.index("\n")]
+
+
+@pytest.mark.parametrize(("livemode", "test"), [(True, True), (False, False)])
+def test_stripe_mode_checked_before_invoice(src: str, livemode: bool, test: bool) -> None:
+    code = extract_js(src, "Stripe: check mode")
+    nodes = {"Invoice: prepare": [{"test": test}]}
+    with pytest.raises(RuntimeError, match="Stripe-Modus passt nicht"):
+        run_node(code, nodes=nodes, input_json={"id": "cus_TEST", "livemode": livemode})
+    ok = run_node(code, nodes=nodes, input_json={"id": "cus_TEST", "livemode": not livemode})
+    assert first_json(ok)["id"] == "cus_TEST"
+    chain = src[src.index("export default workflow") :]
+    assert "invCustomer.to(invCheckMode.to(invInvoice" in chain
+
+
+def test_duplicate_rows_of_same_invoice_are_booked_once(src: str) -> None:
+    out = _decide(src, [dict(PAY), dict(PAY, id="recPAY0000000002")])
+    assert out["_action"] == "paid"
+    assert out["payment"]["id"] == "recPAY0000000001"
+
+
+def test_differing_rows_of_same_invoice_stay_unassigned(src: str) -> None:
+    out = _decide(src, [dict(PAY), dict(PAY, id="recPAY0000000002", **{"Betrag erwartet": 10})])
+    assert out["response"].get("unknown_invoice") is True
+
+
+@pytest.mark.parametrize("value", ["vierzehn", "14 Tage", "abc"])
+def test_unreadable_payment_term_falls_back_to_14_days(src: str, value: str) -> None:
+    out = _prepare(src, cfg={**CFG, "zahlungsziel_tage": value})
+    form = parse_qs(out["invoice_form"])
+    assert form["days_until_due"] == ["14"]

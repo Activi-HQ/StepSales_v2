@@ -434,6 +434,7 @@ _INVOICE = (
 )
 _INVOICE_DONE = (
     *_INVOICE,
+    "Invoice: recheck payment",
     "Invoice: store payment",
     "Invoice: update offer",
     "Invoice: update lead",

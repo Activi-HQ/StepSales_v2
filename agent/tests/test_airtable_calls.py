@@ -289,7 +289,7 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("agent-tools.ts", "log_call_outcome", {}, 5),
         ("agent-tools.ts", "create_offer", {}, 9),
         ("agent-tools.ts", "send_followup", {}, 14),  # darin „Mail senden“ mit 8
-        ("agent-tools.ts", "send_payment_link_failed", {}, 13),
+        ("agent-tools.ts", "send_payment_link_failed", {}, 14),
         ("mail-senden.ts", "sent", {}, 8),  # seit #231 mit „Find offer“ und „Find action“
         ("inbound.ts", "lookup_known", {}, 10),
         ("alert.ts", "quiet", {}, 4),
@@ -297,7 +297,7 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("ergebnisabgleich.ts", "quiet", {}, 5),
         ("nach-zahlung.ts", "quiet", {}, 6),
         ("nach-zahlung.ts", "new_customer", {"n": 2}, 30),  # zwei Mails mit je 8
-        ("zahlung.ts", "invoice", {}, 9),
+        ("zahlung.ts", "invoice", {}, 10),
         ("zahlung.ts", "webhook_paid", {}, 4),
         # seit #223 mit fünf weiteren Lese-Nodes (Kampagnen, Leitfäden, Aktionen, Leads, Angebote)
         # mit „Find offerable channels“ und den drei Monatsabfragen für Kosten und Budget (#233)

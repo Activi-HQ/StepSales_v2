@@ -613,6 +613,20 @@ Nur Quelltext, **nicht in n8n übernommen** (Übernahme erst nach „bestätige�
 
 Annahme, beim Übernehmen prüfen: `ARRAYJOIN()` eines Verknüpfungsfelds liefert in einer Airtable-Formel den Wert des Primärfelds (`Kampagnen.Kampagne`). Gleich benannte Kampagnen würden beide gelesen; „Select calls“ ordnet weiter über die Record-ID zu, gewählt wird also nie ein Lead einer pausierten Kampagne. Hat eine pausierte Kampagne denselben Namen wie eine laufende, können ihre Leads die 50 Plätze von „Find eligible leads“ belegen (Graphify, PR #535). Abhilfe ohne Namensabgleich bräuchte ein Lookup-Feld `Kampagnen-ID` in `Leads` (Schema-Änderung in Produktion, nur nach „bestätige“). Bis dahin gilt: Kampagnennamen eindeutig halten.
 
+## Quelltext weiter als n8n: Rabatt-Deckel und Zahlung (#522, 2026-12-18)
+
+Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“).
+
+| Workflow / Node | Änderung im Quelltext |
+| --- | --- |
+| Agent-Tools / PRE, Offer: calculate, Packages result | Deckel über `capPct` (Komma, Prozentzeichen, 0–100, nicht lesbar = 0); `price_invalid` bei Endpreis ≤ 0 |
+| Zahlung / Invoice: find payment, find follow-up | exakte Suche `FIND(',<id>,', ',' & ARRAYJOIN({Angebot}, ',') & ',')` |
+| Zahlung / Invoice: prepare | zählt nur Zahlungen, die mit diesem Angebot verknüpft sind |
+| Zahlung / Stripe: check mode (neu) | `livemode` des Kunden gegen `Testdaten`, vor „Stripe: create invoice“ |
+| Zahlung / Invoice: recheck payment (neu) | liest die Zahlung vor dem Schreiben; schon gebucht → Status bleibt, Angebot bleibt `paid`, Lead unverändert |
+| Zahlung / Invoice: store payment | Upsert über `Zahlungs-Ref` statt Neuanlage |
+| Zahlung / Webhook: find payment, decide | bis 5 Zeilen; gleiche Zeilen derselben Rechnung zählen als eine |
+
 ## Quelltext weiter als n8n: Kampagnen im Dispatcher (#212, 2026-12-10)
 
 **In n8n übernommen am 2026-12-11, 10:42 Uhr, inaktiv** (Versionsverlauf in n8n, gelesen 2026-12-14): Version `6387c8d0-0e8d-450c-8974-7dc517a565c7` „#212 Select calls und Build dispatch aus main, Gruppe Auswahl“, laut Beschreibung Code von „Select calls“ und „Build dispatch“ aus `main` `7473410` und die Gruppe „Auswahl“ mit den vier neuen Nodes. Der Workflow hat keine aktive (veröffentlichte) Version. Nicht enthalten ist der Hormon-Schalter aus #362 (gemergt 2026-12-13, nach der Übernahme). **Verglichen am 2026-12-14, 14:44 Uhr** (Version `90b24880-e0fe-483f-ad75-7c801425d49e`, inaktiv, gegen `main` `450a081`; Tabelle „Abgleich Gruppen und Credential-Namen“): „Select calls“ ist Zeichen für Zeichen gleich `main`, „Build dispatch“ gleich dem Stand von `fe1dd74` (#212); die vier neuen Nodes, die Formel von „Find eligible leads“, die Feldliste von „Find active calls“, alle Verbindungen und die fünf Gruppen sind gleich. Im Code fehlt gegenüber `main` nur, was nach #212 kam (#360). Außerhalb des Codes haben der Hinweis an „Select calls“ und die Notiz in n8n einen anderen Text als der Quelltext, und 43 im Quelltext gesetzte Parameter fehlen in n8n (Tabelle). Wer die Übernahme freigegeben hat, steht weder hier noch in #212. Veröffentlichen erst mit dem Agent-Deploy (#281), nach „bestätige“ von Denis oder Adel.
