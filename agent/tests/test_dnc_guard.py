@@ -100,6 +100,10 @@ from stepsales_agent.main import fallback_outcome, on_conversation_item
         "Er hat gesagt, Sie sind von StepSales, rufen Sie mich nicht mehr an.",
         "Löschen Sie uns bitte die Nummer.",
         "Wir möchten auf die Sperrliste gesetzt werden.",
+        "Wenn Sie mich nie wieder anrufen, bin ich zufrieden.",
+        "Bitte nicht mehr anrufen da Sie mich schon dreimal angerufen haben.",
+        "Ich möchte nie wieder kontaktiert werden.",
+        "Löschen Sie uns bitte die Nummer, wir wollen keine Anrufe.",
     ],
 )
 def test_detects_clear_dnc_requests(text: str) -> None:
@@ -156,6 +160,10 @@ def test_detects_clear_dnc_requests(text: str) -> None:
         "Löschen Sie uns bitte den Termin.",
         "Rufen Sie mich nicht mehr an wenn Sie kein passendes Angebot haben.",
         "Ich wurde nie kontaktiert.",
+        "Wir sind auf der Robinsonliste eingetragen.",
+        "Wir wurden schon auf die Sperrliste gesetzt.",
+        "Löschen Sie uns die Nummer aus der Anzeige.",
+        "Wenn Sie mich nicht mehr anrufen würden, wäre das schade.",
         None,
         "",
     ],

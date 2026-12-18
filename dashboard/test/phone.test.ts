@@ -11,6 +11,8 @@ test('nur deutsche Nummern ohne Sondernummern gelten als wählbar', () => {
   assert.equal(isDialablePhone('+41440000001'), false);
   assert.equal(isDialablePhone('+499000000001'), false);
   assert.equal(isDialablePhone('+491805000001'), false);
+  // #533: trunk 0 after +49 ("+49 (0)180 …") is never dialable.
+  assert.equal(isDialablePhone('+49 (0)180 5000001'), false);
   assert.equal(isDialablePhone(''), false);
 });
 

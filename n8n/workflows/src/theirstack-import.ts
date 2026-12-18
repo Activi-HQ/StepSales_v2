@@ -40,7 +40,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-18.1';
+const LEAD_CORE_VERSION = '2026-12-18.2';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -98,7 +98,7 @@ function normPhone(p) {
 // premium rate, shared cost, toll-free hotlines, directory enquiries, emergency and test ranges.
 // The same list is in dispatcher.ts (Select calls) and agent/src/stepsales_agent/call_context.py;
 // agent/tests/test_phone_rules.py keeps the three in step.
-const BLOCKED_PHONE_PREFIXES = ['+49110', '+49112', '+49115', '+49116', '+49118', '+4912', '+49137', '+49138', '+49180', '+49181', '+4919', '+49310', '+49311', '+49700', '+49800', '+49900'];
+const BLOCKED_PHONE_PREFIXES = ['+490', '+49110', '+49112', '+49115', '+49116', '+49118', '+4912', '+49137', '+49138', '+49180', '+49181', '+4919', '+49310', '+49311', '+49700', '+49800', '+49900'];
 
 function dialablePhone(p) {
   const e = normPhone(p);
@@ -406,7 +406,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-18.1';
+const ELIGIBILITY_RULES_VERSION = '2026-12-18.2';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -763,9 +763,9 @@ const PHONE_IN_TEXT = new RegExp('(?:(?:\\\\+|\\\\b00)[1-9]\\\\d{0,2}' + PHONE_S
 // (fax, tax and register numbers, bank data, reference and job ids); a number after one of
 // PHONE_LABEL_GOOD is preferred; WhatsApp/SMS numbers come last. The label nearest to the number wins.
 const PHONE_LABEL_WINDOW = 32;
-const PHONE_LABEL_BAD = /(?:\\btele?fax|\\bfax\\b|\\bsteuer(?:nummer|-?nr\\.?|-?id)|\\bst\\.?-?nr\\b|\\bust\\.?-?(?:id|idnr|nr)\\b|\\bust\\b|\\bumsatzsteuer|\\bfinanzamt\\b|\\breferenz|\\bref\\.|\\bkennziffer\\b|\\bkennz\\.|\\biban\\b|\\bbic\\b|\\bkonto|\\bblz\\b|\\bbankleitzahl\\b|\\bhrb\\b|\\bhra\\b|\\bhandelsregister|\\bregisternummer\\b|\\bamtsgericht\\b|\\baktenzeichen\\b|\\bstellen-?id\\b|\\bjob-?id\\b|\\bstellennummer\\b|\\bpersonalnummer\\b|\\bkundennummer\\b|\\bprojektnummer\\b|\\bgehalt\\b|\\bbrutto\\b|€|\\beur\\b)/g;
+const PHONE_LABEL_BAD = /(?:\\btele?fax|\\bfax|\\bsteuer[\\s-]?(?:nummer|nr\\.?|id)\\b|\\bst\\.?-?nr\\b|\\bust\\.?-?(?:id|idnr|nr)\\b|\\bust\\b|\\bumsatzsteuer|\\bfinanzamt\\b|\\breferenz|\\bref\\.|\\bkennziffer\\b|\\bkennz\\.|\\biban\\b|\\bbic\\b|\\bkonto|\\bblz\\b|\\bbankleitzahl\\b|\\bhrb\\b|\\bhra\\b|\\bhandelsregister|\\bregisternummer\\b|\\bamtsgericht\\b|\\baktenzeichen\\b|\\bstellen-?id\\b|\\bjob-?id\\b|\\bstellennummer\\b|\\bpersonalnummer\\b|\\bkundennummer\\b|\\bprojektnummer\\b|\\bgehalt\\b|\\bbrutto\\b|€|\\beur\\b)/g;
 // "unter" alone is weak: it counts as a phone label only when no bad label stands before the number.
-const PHONE_LABEL_GOOD = /(?:\\btelefon|\\btel\\b|\\btel\\.|\\bfon\\b|\\bphone\\b|\\brufnummer\\b|\\bdurchwahl\\b|\\bmobil|\\bhandy\\b|\\banrufen\\b|\\banruf\\b|\\berreichen\\b|\\berreichbar\\b|\\bzentrale\\b)/g;
+const PHONE_LABEL_GOOD = /(?:\\btelefon|\\btel\\b|\\btel\\.|\\bfon\\b|\\bphone\\b|\\brufnummer\\b|\\bdurchwahl\\b|\\bmobil|\\bhandy|\\banrufen\\b|\\banruf\\b|\\berreichen\\b|\\berreichbar\\b|\\bzentrale\\b)/g;
 const PHONE_LABEL_WEAK = /\\bunter\\b/g;
 const PHONE_LABEL_MESSAGE = /(?:\\bwhats\\s?app\\b|\\bsms\\b|\\bsignal\\b|\\btelegram\\b)/g;
 // ---- #279: contact person and stated company size from the ad text ----
@@ -924,7 +924,10 @@ function phonesInText(text) {
   const s = String(text || '').replace(/[\\u00a0\\u202f\\u2007]/g, ' ');
   const found = [];
   let prevEnd = 0;
+  let prevBad = false;
   for (const m of s.matchAll(PHONE_IN_TEXT)) {
+    // #533: "Fax 030 …, 030 …": a number listed right after a skipped one keeps its label.
+    const listed = prevBad && /^[\\s,;\\/-]*(?:und|oder|bzw\\.?)?[\\s,;\\/-]*$/i.test(s.slice(prevEnd, m.index));
     const lineStart = s.lastIndexOf('\\n', m.index - 1) + 1;
     let before = s.slice(Math.max(lineStart, prevEnd, m.index - PHONE_LABEL_WINDOW), m.index).toLowerCase();
     if (!/[a-zäöü€]/.test(before) && lineStart > 0 && lineStart > prevEnd) {
@@ -936,7 +939,8 @@ function phonesInText(text) {
     const good = lastLabelAt(PHONE_LABEL_GOOD, before);
     const weak = lastLabelAt(PHONE_LABEL_WEAK, before);
     const msg = lastLabelAt(PHONE_LABEL_MESSAGE, before);
-    if (bad > -1 && bad > good && bad > msg) continue;
+    prevBad = listed || (bad > -1 && bad > good && bad > msg);
+    if (prevBad) continue;
     const rank = good > msg || (weak > msg && bad < 0) ? 0 : msg > -1 ? 2 : 1;
     const phone = dialablePhone(m[0]);
     if (phone) found.push({ phone, rank, at: m.index });
@@ -2280,7 +2284,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-18.1';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-18.2';
 const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
 const b = $('Aufbereiten').first().json;
 // One run per Fundort and import, like one run per pot in "Lead-Quellen (TheirStack)".

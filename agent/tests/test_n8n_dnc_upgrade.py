@@ -86,6 +86,7 @@ def test_dnc_already_set_stays_already_logged(code: str) -> None:
     out = _decide(code, "dnc_requested", {"Ergebnis": "dnc_requested"}, {"DNC": True})
     assert out["_action"] == "done"
     assert out["_response"]["data"]["already_logged"] is True
+    assert "_lead" not in out
 
 
 def test_other_second_outcomes_still_lose(code: str) -> None:
@@ -132,5 +133,11 @@ def test_late_retry_does_not_restore_a_cleared_dnc(code: str) -> None:
 
 
 def test_late_upgrade_does_not_restore_a_cleared_dnc(code: str) -> None:
-    out = _decide(code, "dnc_requested", {"Ergebnis": "closed", "Ende": "2026-01-01T10:00:00Z"})
+    out = _decide(
+        code,
+        "dnc_requested",
+        {"Ergebnis": "closed", "Ende": "2026-01-01T10:00:00Z"},
+        {"DNC": False},
+    )
     assert out["_action"] == "done"
+    assert "_lead" not in out

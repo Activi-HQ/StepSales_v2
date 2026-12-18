@@ -88,6 +88,13 @@ def dialable_js(phone: str) -> str:
         ("Tel. 030 / 1000001", ["+49301000001"]),
         # Label on the line above the number.
         ("Fax:\n030 0000001\nTelefon:\n030 0000002", ["+49300000002"]),
+        # #533: compound labels and listed numbers.
+        ("Faxnummer 030 0000001", []),
+        ("Steuer-Nummer 030/000/00001", []),
+        ("Steuer Nummer 030 0000001", []),
+        ("Fax 030 0000001, 030 0000003, Telefon 030 0000002", ["+49300000002"]),
+        ("Fax 030 0000001 und 030 0000003", []),
+        ("Handynummer: 0171 0000001", ["+491710000001"]),
     ],
 )
 def test_phones_in_ad_text(text: str, expected: list[str]) -> None:
@@ -148,6 +155,9 @@ def test_eligibility_rejects_a_special_number_already_on_the_lead() -> None:
         ("+491805000001", False),
         ("+498000000001", False),
         ("+4930", False),
+        # #533: trunk 0 after the country code ("+49 (0)180 …" without normalising).
+        ("+4901805000001", False),
+        ("+490300000001", False),
     ],
 )
 def test_agent_dial_check(phone: str, ok: bool) -> None:

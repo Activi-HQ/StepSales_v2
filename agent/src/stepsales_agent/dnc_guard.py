@@ -34,14 +34,18 @@ _NEVER_AGAIN = (
     r"\b(nicht|nie|niemals|keinesfalls)\s+(mehr|wieder|nochmal|noch\s+(ein)?mal|erneut|länger)"
     r"|\b(nie|niemals)\b"
 )
+# Dasselbe ohne Partizip ohne „werden“: „nie angerufen“ ist ein Bericht, kein Wunsch (#533).
+_CALL_WISH = (
+    r"(an(zu)?ruf(en|t|e)?|(angerufen|kontaktiert)\s+(zu\s+)?werden|kontaktier(en|e)\b|"
+    r"(rufen|ruft|ruf)\s+(sie\s+|ihr\s+|du\s+)?(\w+\s+){0,5}?an)"
+)
 # Wunsch, den auch ein Nachsatz nicht aufhebt.
 _STRONG = re.compile(r"\b(nie|niemals|keinesfalls)\b|in\s+zukunft")
 _LIST = r"(ihrer|eurer|der|dem|ihrem|eurem)\s+\w*(liste|datenbank|verteiler|kartei|system)"
 _DATA_CHANGE = re.compile(
     r"\b(neu\s+anlegen|ändern|korrigier\w*|stimmt\s+nicht|falsch)\b|\banzeige"
 )
-# Bericht statt Wunsch: „Sie haben mich nie angerufen“, „wir hatten keine Anrufe“
-_PAST = re.compile(r"\b(angerufen|kontaktiert)\b(?!\s+(zu\s+)?werden)", re.IGNORECASE)
+# Bericht statt Wunsch: „wir hatten keine Anrufe“
 _REPORT = re.compile(
     r"^(?!.*\b(bitte|möchten?|will|wollen|wünsche?n?)\b)"
     r".*\b(kamen|kommen|kam|bekamen|gab|gibt|entgegen|habe|haben|hatte|hatten)\b",
@@ -62,7 +66,7 @@ def _r(pattern: str) -> re.Pattern[str]:
 
 _RULES = [
     # „nicht mehr anrufen“, „rufen Sie (mich) (bitte) nie wieder an“, „nicht mehr kontaktieren“
-    _Rule(_r(rf"({_NEVER_AGAIN})\s+(\w+\s+){{0,2}}?{_CALL}"), forbids=_PAST),
+    _Rule(_r(rf"({_NEVER_AGAIN})\s+(\w+\s+){{0,2}}?{_CALL_WISH}")),
     _Rule(
         _r(
             rf"\b(rufen|ruft|ruf)\s+(sie|ihr)?\s*(\w+\s+){{0,5}}?({_NEVER_AGAIN})"
@@ -95,7 +99,8 @@ _RULES = [
     _Rule(
         _r(r"\b(sperrliste|werbesperre|robinsonliste)\b"),
         needs=_r(
-            r"\b(setzen|setzt|tragen|tragt|nehmen|aufnehmen|eintragen|gesetzt|eingetragen|aufgenommen)\b"
+            r"\b(setzen|setzt|tragen|tragt|nehmen|aufnehmen|eintragen)\b"
+            r"|\b(gesetzt|eingetragen|aufgenommen)\s+(zu\s+)?werden\b"
         ),
     ),
     _Rule(
@@ -107,7 +112,8 @@ _RULES = [
         _r(
             r"\b(nehmen|tragen|streichen|löschen|entfernen)\s+sie\s+(bitte\s+)?"
             r"(mich|uns|unsere\s+firma)\s+(bitte\s+)?(\w+\s+){0,4}?(aus|raus|heraus|von)\b"
-        )
+        ),
+        forbids=_DATA_CHANGE,
     ),
     _Rule(
         _r(
@@ -121,7 +127,8 @@ _RULES = [
         _r(
             r"\b(sperren|streichen|löschen)\s+sie\s+(bitte\s+)?(mich|uns)\b"
             r"(?!\s+(bitte\s+)?(den|die|das|ein|eine)\s+(?!(telefon)?nummer\b|daten\b|kontaktdaten\b))"
-        )
+        ),
+        forbids=_DATA_CHANGE,
     ),
     # Nummer oder Daten löschen, aber nicht ändern und nicht die Anzeige
     _Rule(
@@ -149,7 +156,6 @@ _SAME_CLAUSE_VETO = re.compile(
             r"\bdurchwahl\b",
             r"\b(müssen|brauchen)\s+(\w+\s+){0,3}?nicht\b(?!\s+mehr)",
             r"\b(bewerber\w*|kandidat\w*|kollege|kollegin|kollegen)\b",
-            r"^\s*wenn\b",
         ]
     ),
     re.IGNORECASE,
