@@ -1,8 +1,8 @@
-# ADR-0036: GPT-Live 1.1 direkt über OpenAI, EU-Endpunkt vor echten Anrufen
+# ADR-0036: GPT-Live 1.1 direkt über OpenAI
 
-- **Status:** Akzeptiert (Owner, Chat 2026-12-18, 21:03, 21:30, 21:38 und 22:05 Uhr)
+- **Status:** Akzeptiert (Owner, Chat 2026-12-18, 21:03, 21:30, 21:38 und 22:05 Uhr; geändert 23:14 Uhr, #556)
 - **Datum:** 2026-12-18
-- **Bezug:** #549, #550, #553, ADR-0013
+- **Bezug:** #549, #550, #553, #556, ADR-0013
 
 ## Kontext
 
@@ -16,7 +16,7 @@ Denis will GPT-Live 1.1 statt 1 für Outbound und Inbound. Geprüft am 2026-12-1
 
 - Voreinstellung: Modell `openai/gpt-live-1.1`, Weg `STEPSALES_GPTLIVE_BACKEND=openai` (ADR-0013), für beide Agents.
 - Bau und Tests mit dem bestehenden OpenAI-Key auf dem globalen Endpunkt (Entscheidung 22:05 Uhr).
-- Echte Anrufe erst mit geklärtem AVV. Technisch erzwungen: Ist `openai` gewählt und sind echte Anrufe möglich (kein Web-Test, `STEPSALES_TEST_CALLS_ONLY=false`), startet der Agent nur mit `OPENAI_BASE_URL=https://eu.api.openai.com/v1`.
+- Echte Anrufe erst mit geklärtem AVV. Das ist eine organisatorische Regel: Die Startsperre ohne EU-Endpunkt aus #549 hat Denis am 2026-12-18 um 23:14 Uhr wieder ausbauen lassen (#556).
 - Vor dem Pilot wird geprüft, ob LiveKit 1.1 in der EU anbietet. Dann Umstellung per Secret auf LiveKit Inference (Entscheidung 21:38 Uhr); sonst EU-Projekt bei OpenAI (#553).
 
 ## Konsequenzen

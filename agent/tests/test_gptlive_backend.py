@@ -77,22 +77,10 @@ def _real_calls_env(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
     monkeypatch.setenv("STEPSALES_WEB_TEST", "false")
 
 
-def test_global_openai_endpoint_blocked_when_real_calls_possible(monkeypatch) -> None:
-    _real_calls_env(monkeypatch)
-    with pytest.raises(ConfigError, match="EU-Endpunkt"):
-        load_settings()
-
-
-@pytest.mark.parametrize("url", ["https://api.openai.com/v1", "https://us.api.openai.com/v1"])
-def test_non_eu_openai_endpoint_blocked_when_real_calls_possible(monkeypatch, url) -> None:
-    _real_calls_env(monkeypatch, OPENAI_BASE_URL=url)
-    with pytest.raises(ConfigError, match="EU-Endpunkt"):
-        load_settings()
-
-
-@pytest.mark.parametrize("url", ["https://eu.api.openai.com/v1", "https://eu.api.openai.com/v1/"])
-def test_eu_openai_endpoint_allows_real_calls(monkeypatch, url) -> None:
-    _real_calls_env(monkeypatch, OPENAI_BASE_URL=url)
+@pytest.mark.parametrize("url", ["", "https://api.openai.com/v1", "https://eu.api.openai.com/v1"])
+def test_any_openai_endpoint_allowed_for_real_calls(monkeypatch, url) -> None:
+    # #556 (Entscheidung Denis 2026-12-18, 23:14): keine Startsperre ohne EU-Endpunkt mehr
+    _real_calls_env(monkeypatch, **({"OPENAI_BASE_URL": url} if url else {}))
     assert load_settings().test_calls_only is False
 
 
