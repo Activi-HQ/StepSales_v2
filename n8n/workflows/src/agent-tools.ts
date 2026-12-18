@@ -1036,10 +1036,10 @@ if (call && call['Ergebnis']) {
   // #516: Ein Sperrwunsch geht nie verloren. Er stuft ein schon gespeichertes Ergebnis hoch (z. B. erst
   // Rückruf, dann „rufen Sie nicht mehr an“), und ein Lead ohne DNC nach gespeichertem dnc_requested
   // (Lead-Update war gescheitert) bekommt die Sperre bei der Wiederholung nachgetragen.
-  const upgrade = outcome === 'dnc_requested' && prev !== 'dnc_requested';
-  // Nachtragen nur kurz nach dem Anruf (Wiederholung durch den Agenten), damit eine späte Wiederholung
-  // keine von Hand aufgehobene Sperre zurücksetzt (Review PR #531).
+  // Hochstufen und Nachtragen nur kurz nach dem Anruf (Gesprächsende bzw. Wiederholung durch den
+  // Agenten), damit eine späte Wiederholung keine von Hand aufgehobene Sperre zurücksetzt (PR #531).
   const recent = !call['Ende'] || now.diff(DateTime.fromISO(call['Ende'])).as('hours') < 24;
+  const upgrade = outcome === 'dnc_requested' && prev !== 'dnc_requested' && recent;
   const repair = prev === 'dnc_requested' && lead['DNC'] !== true && recent;
   if (upgrade || repair) {
     const ud = { id: lead.id, 'Reserviert bis': null, 'DNC': true, 'Wählbar': false, 'Slot': null, 'Nächster Versuch': null, 'Rückruf am': null };

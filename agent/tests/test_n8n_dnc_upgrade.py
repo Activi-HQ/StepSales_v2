@@ -129,3 +129,8 @@ def test_late_retry_does_not_restore_a_cleared_dnc(code: str) -> None:
     )
     assert out["_action"] == "done"
     assert out["_response"]["data"]["already_logged"] is True
+
+
+def test_late_upgrade_does_not_restore_a_cleared_dnc(code: str) -> None:
+    out = _decide(code, "dnc_requested", {"Ergebnis": "closed", "Ende": "2026-01-01T10:00:00Z"})
+    assert out["_action"] == "done"

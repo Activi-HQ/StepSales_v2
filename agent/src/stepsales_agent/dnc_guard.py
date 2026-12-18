@@ -31,20 +31,20 @@ _CALL = (
 )
 # Verneinung für die Zukunft.
 _NEVER_AGAIN = (
-    r"(nicht|nie|keinesfalls)\s+(mehr|wieder|nochmal|noch\s+(ein)?mal|erneut|länger)"
-    r"|nie\b"
+    r"\b(nicht|nie|niemals|keinesfalls)\s+(mehr|wieder|nochmal|noch\s+(ein)?mal|erneut|länger)"
+    r"|\b(nie|niemals)\b"
 )
 # Wunsch, den auch ein Nachsatz nicht aufhebt.
-_STRONG = re.compile(r"\bnie\b|\bkeinesfalls\b|in\s+zukunft")
+_STRONG = re.compile(r"\b(nie|niemals|keinesfalls)\b|in\s+zukunft")
 _LIST = r"(ihrer|eurer|der|dem|ihrem|eurem)\s+\w*(liste|datenbank|verteiler|kartei|system)"
 _DATA_CHANGE = re.compile(
     r"\b(neu\s+anlegen|ändern|korrigier\w*|stimmt\s+nicht|falsch)\b|\banzeige"
 )
 # Bericht statt Wunsch: „Sie haben mich nie angerufen“, „wir hatten keine Anrufe“
-_PAST = re.compile(r"\bangerufen\b(?!\s+(zu\s+)?werden)", re.IGNORECASE)
+_PAST = re.compile(r"\b(angerufen|kontaktiert)\b(?!\s+(zu\s+)?werden)", re.IGNORECASE)
 _REPORT = re.compile(
-    r"\b(kamen|kommen|kam|bekamen|gab|gibt|entgegen|habe|haben|hatte|hatten)\b"
-    r"(?!.*\b(bitte|möchten?|will|wollen|wünsche?n?)\b)",
+    r"^(?!.*\b(bitte|möchten?|will|wollen|wünsche?n?)\b)"
+    r".*\b(kamen|kommen|kam|bekamen|gab|gibt|entgegen|habe|haben|hatte|hatten)\b",
     re.IGNORECASE,
 )
 
@@ -118,7 +118,7 @@ _RULES = [
     _Rule(
         _r(
             r"\b(sperren|streichen|löschen)\s+sie\s+(bitte\s+)?(mich|uns)\b"
-            r"(?!\s+(den|die|das|ein|eine)\b)"
+            r"(?!\s+(bitte\s+)?(den|die|das|ein|eine)\b)"
         )
     ),
     # Nummer oder Daten löschen, aber nicht ändern und nicht die Anzeige
@@ -145,7 +145,7 @@ _SAME_CLAUSE_VETO = re.compile(
             r"\bvor\s+\d",
             r"\b(an|unter)\s+dieser\s+nummer\b",
             r"\bdurchwahl\b",
-            r"\b(müssen|brauchen)\s+nicht\b|\b(müssen|brauchen)\s+(\w+\s+){1,3}?nicht\b(?!\s+mehr)",
+            r"\b(müssen|brauchen)\s+(\w+\s+){0,3}?nicht\b(?!\s+mehr)",
             r"\b(bewerber\w*|kandidat\w*|kollege|kollegin|kollegen)\b",
             r"^\s*wenn\b",
         ]
@@ -154,22 +154,26 @@ _SAME_CLAUSE_VETO = re.compile(
 )
 # Zeitliche Grenze in einem späteren Teilsatz desselben Satzes hebt jeden Wunsch auf.
 _LATER_TIME_VETO = re.compile(
-    r"\b(heute|morgen|diese\s+woche|nächste\s+woche|im\s+moment|gerade)\b|\bvor\s+\d"
+    r"\b(heute|morgen|diese\s+woche|nächste\s+woche|im\s+moment)\b|(?<!nicht )\bgerade\b"
     r"|\b(an|unter)\s+dieser\s+nummer\b|\bdurchwahl\b",
     re.IGNORECASE,
 )
+# „…, auch nicht über die Durchwahl“ erweitert den Wunsch, statt ihn einzuschränken.
+_EXTENDS = re.compile(r"\bauch\s+nicht\b", re.IGNORECASE)
+# Bedingung im selben Teilsatz ohne Komma („… nicht mehr an wenn …“) hebt einen weichen Wunsch auf.
+_CONDITION = re.compile(r"\b(wenn|falls|bevor|solange)\b", re.IGNORECASE)
+# Füllwörter zwischen Kommas („Rufen Sie mich, bitte, nicht mehr an“) trennen keinen Teilsatz.
+_FILLER = re.compile(r",\s*(bitte|danke|also|ja|ok|okay)\s*,", re.IGNORECASE)
 # Bedingung in einem späteren Teilsatz hebt nur einen weichen Wunsch auf.
 _LATER_CONDITION_VETO = re.compile(
     r"\b(wenn|falls|bevor|solange|bis\s+(ich|wir|sie))\b"
-    r"|\b(ich|wir)\s+(rufe|rufen|melde|melden)\b|\b(schicken|mail|e-mail|schreiben)\b",
+    r"|\b(schicken|mail|e-mail|schreiben)\b",
     re.IGNORECASE,
 )
 # Wiedergegebene Rede eines anderen („er hat gesagt, …“, „man soll …“); die Person selbst
 # („ich habe gesagt, …“) zählt.
 _REPORTED = re.compile(r"\b(man\s+soll|hat\s+gesagt|haben\s+gesagt|sagte|meinte)\b", re.IGNORECASE)
-_SELF_REPORTED = re.compile(
-    r"\b(ich|wir)\s+(habe|haben|hab)?\s*(gesagt|sagte|meinte)", re.IGNORECASE
-)
+_SELF_REPORTED = re.compile(r"\b(ich|wir)\b(\s+\w+){0,2}?\s+(gesagt|sagte|meinte)", re.IGNORECASE)
 _SENTENCE = re.compile(r"[.!?;]+")
 _CLAUSE = re.compile(r",+")
 
@@ -191,7 +195,7 @@ def detects_dnc(text: str | None) -> bool:
     und keine Einschränkung ihn aufhebt."""
     if not text:
         return False
-    for sentence in _SENTENCE.split(" ".join(text.split())):
+    for sentence in _SENTENCE.split(_FILLER.sub(r" \1 ", " ".join(text.split()))):
         clauses = [c.strip().lower() for c in _CLAUSE.split(sentence)]
         for i, clause in enumerate(clauses):
             follow = clauses[i + 1] if i + 1 < len(clauses) else ""
@@ -206,11 +210,13 @@ def detects_dnc(text: str | None) -> bool:
                 continue
             if _SAME_CLAUSE_VETO.search(unit):
                 continue
-            before = ", ".join(clauses[:i] + [unit])
+            before = ", ".join(clauses[max(0, i - 1) : i] + [unit])
             if _REPORTED.search(before) and not _SELF_REPORTED.search(before):
                 continue
             rest = after
-            if rest and _LATER_TIME_VETO.search(rest):
+            if not _STRONG.search(unit) and _CONDITION.search(unit):
+                continue
+            if rest and _LATER_TIME_VETO.search(rest) and not _EXTENDS.search(rest):
                 continue
             if rest and _LATER_CONDITION_VETO.search(rest) and not _STRONG.search(unit):
                 continue
