@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-18.6';
+const LEAD_CORE_VERSION = '2026-12-18.7';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -992,9 +992,11 @@ function cleanContactName(name) {
   const kept = [];
   const before = [];
   const all = cleanText(name).split(' ');
-  // A word right before "Str." or "Straße" is part of the street ("Hans-Sachs Str. 7"; #494, sample 2026-12-18).
-  // A street may have more words ("Hans Sachs Straße"): before a separate street word a name keeps
-  // at most two name words, the rest goes with the street (Graphify, PR #548).
+  // A word right before "Str." or "Straße" is part of the street ("Hans-Sachs Str. 7"; #494, sample 2026-12-18):
+  // an address has a street name, so "Anna Muster Straße 5" is the street "Muster Straße".
+  // A street may have more words ("Hans Sachs Straße"): the name keeps its leading common first
+  // names and one surname, the rest goes with the street ("Anna Maria Muster Hans-Sachs Str." keeps
+  // "Anna Maria Muster"). A comma ends the name: "Anna Muster, Straße 5" keeps "Muster" (Graphify, PR #548).
   const streetAt = all.findIndex((t) => /^(str\\.?|straße|strasse)$/i.test(t));
   const toStreet = new Set();
   if (streetAt > 0) {
@@ -1002,8 +1004,11 @@ function cleanContactName(name) {
     for (let i = 0; i < streetAt; i += 1) {
       if (all[i] && !/\\d/.test(all[i]) && !isLead(all[i]) && !PARTICLE_WORD.test(all[i])) core.push(i);
     }
-    toStreet.add(streetAt - 1);
-    core.slice(2).forEach((i) => toStreet.add(i));
+    const comma = core.findIndex((i) => /,$/.test(all[i]));
+    let firsts = 0;
+    while (firsts < core.length && FIRST_NAMES.has(all[core[firsts]].toLowerCase().split('-')[0])) firsts += 1;
+    const keep = comma >= 0 ? comma + 1 : Math.min(firsts > 0 ? firsts + 1 : 1, core.length - 1);
+    core.slice(keep).forEach((i) => toStreet.add(i));
   }
   for (let i = 0; i < all.length; i += 1) {
     const t = all[i];

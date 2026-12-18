@@ -710,3 +710,19 @@ def test_clean_contact_name_drops_a_street_of_several_words() -> None:
     assert call('cleanContactName("Anna Muster Hans Sachs Straße 7")') == "Anna Muster"
     assert call('cleanContactName("Frau Anna Muster Hans Sachs Straße 7")') == "Frau Anna Muster"
     assert call('cleanContactName("Petra Muster Str. 7")') == "Petra"
+
+
+def test_clean_contact_name_keeps_first_names_and_one_surname_before_a_street() -> None:
+    # Fiktive Daten. Vor einer Straße aus mehreren Wörtern bleiben die Vornamen und ein Nachname
+    # (Graphify, PR #548, dritte Runde).
+    assert call('cleanContactName("Frau Anna Maria Muster Hans-Sachs Str. 7")') == (
+        "Frau Anna Maria Muster"
+    )
+    assert call('cleanContactName("Max Anna Muster Hans Str. 7")') == "Max Anna Muster"
+    assert call('cleanContactName("Herr Muster Hans-Sachs Str. 7")') == "Herr Muster"
+
+
+def test_clean_contact_name_comma_ends_the_name_before_a_street() -> None:
+    # Fiktive Daten. Ein Komma trennt den Namen von der Adresse (Graphify, PR #548, dritte Runde).
+    assert call('cleanContactName("Frau Anna Muster, Straße 5")').rstrip(",") == "Frau Anna Muster"
+    assert call('cleanContactName("Anna Muster, Hans Sachs Straße 7")').rstrip(",") == "Anna Muster"
