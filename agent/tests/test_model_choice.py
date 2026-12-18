@@ -41,6 +41,8 @@ def _env(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
     base = {
         "N8N_TOOLS_WEBHOOK_URL": "https://n8n.example/webhook/stepsales-tools",
         "N8N_TOOLS_WEBHOOK_SECRET": "secret",
+        # #549: GPT-Live läuft per Voreinstellung direkt über OpenAI und braucht den Key
+        "OPENAI_API_KEY": "sk-test-not-real",
     }
     base.update(values)
     for key, value in base.items():
@@ -49,7 +51,7 @@ def _env(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
 
 def test_default_ids_as_in_the_livekit_docs() -> None:
     # LiveKit-Doku „Gemini Live API“ und „GPT-Live“, gelesen 2026-12-14 (Kommentar in config.py).
-    assert DEFAULT_MODELS == {"gptlive": "openai/gpt-live-1", "gemini": "google/gemini-3.8-live"}
+    assert DEFAULT_MODELS == {"gptlive": "openai/gpt-live-1.1", "gemini": "google/gemini-3.8-live"}
     assert DEFAULT_VOICES == {"gptlive": "marin", "gemini": "Kore"}
 
 
@@ -167,7 +169,8 @@ def test_gemini_runs_as_realtime_model_without_backend_and_own_vad(role: str) ->
 
 @pytest.mark.usefixtures("fake_livekit_keys")
 def test_gptlive_keeps_duplex_model_and_vad() -> None:
-    settings = make_settings("gptlive")
+    # Inference-Weg bleibt als Rückfall per Secret (#549); Voreinstellung ist "openai"
+    settings = dataclasses.replace(make_settings("gptlive"), gptlive_backend="inference")
     assert isinstance(build_llm(settings, "backend"), inference.DuplexModel)
     assert build_vad(settings) is not None
 

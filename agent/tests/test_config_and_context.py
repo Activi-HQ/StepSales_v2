@@ -25,6 +25,8 @@ def _env(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
         "LANGFUSE_BASE_URL",
     ):
         monkeypatch.delenv(key, raising=False)
+    # #549: GPT-Live läuft per Voreinstellung direkt über OpenAI und braucht den Key
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")
     for key, value in values.items():
         monkeypatch.setenv(key, value)
 
@@ -38,7 +40,7 @@ BASE = {
 @pytest.mark.parametrize(
     ("variant", "name", "model"),
     [
-        ("gptlive", "stepsales-gptlive", "openai/gpt-live-1"),
+        ("gptlive", "stepsales-gptlive", "openai/gpt-live-1.1"),
         ("gemini", "stepsales-gemini", "google/gemini-3.8-live"),
     ],
 )

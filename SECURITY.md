@@ -172,7 +172,7 @@ Nur Namen und Orte. „Rechte laut Repo“ ist das, was Quelltext und Runbooks v
 | Gmail | Credential „StepSales Gmail“ | n8n | Mails an Kunden und Alarm-Mails | OAuth2; Konto aus `Config.absender_adresse` |
 | Google Kalender | Credential „StepSales Google Calendar“ | n8n (am 2026-12-10 nicht vorhanden) | Termin für den Zweitanruf | OAuth2; Kalender aus `Config.kalender_id` |
 | n8n-Schnittstelle | `N8N_API_KEY` | Cloudflare-Worker-Secret | Dashboard zeigt Workflows und Läufe | nur `workflow:list`, `execution:list`, falls n8n Scopes anbietet |
-| OpenAI | `OPENAI_API_KEY` | LiveKit-Cloud-Secret des Agents, nur bei `STEPSALES_GPTLIVE_BACKEND=openai` | GPT-Live direkt bei OpenAI (ADR-0013) | nicht festgelegt |
+| OpenAI | `OPENAI_API_KEY` | LiveKit-Cloud-Secret beider Agents; Pflicht bei `STEPSALES_GPTLIVE_BACKEND=openai` (Standard seit #549) | GPT-Live direkt bei OpenAI (ADR-0013) | nicht festgelegt |
 | Langfuse | `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | LiveKit-Cloud-Secrets der Agents | Traces mit Transkripten (ADR-0008) | Schlüsselpaar des Projekts |
 | Cloudflare Access | `TEAM_DOMAIN`, `POLICY_AUD`, `ALLOWED_EMAILS` | Cloudflare-Worker-Secrets | Worker prüft das Access-Token selbst | keine Zugangsdaten, aber nicht öffentlich |
 | GitHub Actions | `GITHUB_TOKEN` | von GitHub je Lauf | gitleaks | `contents: read`, `pull-requests: read` |

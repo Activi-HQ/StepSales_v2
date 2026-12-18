@@ -32,8 +32,12 @@ AGENT_NAMES: dict[Variant, str] = {
 # Gemini über Inference laut Doku vom 2026-12-14: google/gemini-3.8-live (Alias
 # google/gemini-live, mit EU-Endpunkt), google/gemini-3.8-live-extended-thinking und
 # google/gemini-4-live. Welches gilt, entscheidet #370; bis dahin bleibt der Wert unverändert.
+# #549 (Entscheidung Denis 2026-12-18, 21:03 und 22:05): GPT-Live 1.1, direkt über OpenAI
+# (Backend-Voreinstellung unten). LiveKit Inference bietet 1.1 im Projekt nicht an: die
+# EU-Region-Restriction ist an und 1.1 hat dort keinen EU-Endpunkt (list_models, Pin eu,
+# 2026-12-18). Rückfall: STEPSALES_GPTLIVE_BACKEND=inference + STEPSALES_MODEL=openai/gpt-live-1.
 DEFAULT_MODELS: dict[Variant, str] = {
-    "gptlive": "openai/gpt-live-1",
+    "gptlive": "openai/gpt-live-1.1",
     "gemini": "google/gemini-3.8-live",
 }
 
@@ -91,7 +95,7 @@ class Settings:
     web_test_hormones: bool = False
     # GPT-Live: "inference" = LiveKit Inference (Guthaben LiveKit), "openai" = direkt mit
     # eigenem OPENAI_API_KEY (ADR-0013). Gemini nutzt immer LiveKit Inference.
-    gptlive_backend: str = "inference"
+    gptlive_backend: str = "openai"
     # Vertragspartner hinter der Marke (ADR-0017): „StepSales, eine Marke der Step2Job GmbH“
     company_owner: str = "Step2Job GmbH"
     role: Role = "outbound"
@@ -134,6 +138,11 @@ def _is_safe_webhook_url(url: str) -> bool:
     if parts.scheme == "https":
         return bool(host)
     return parts.scheme == "http" and host in {"localhost", "127.0.0.1", "::1"}
+
+
+def _is_eu_openai_base_url(url: str) -> bool:
+    """EU-Endpunkt von OpenAI (Doku „Data residency“, gelesen 2026-12-18): eu.api.openai.com."""
+    return url.rstrip("/").lower() in ("https://eu.api.openai.com/v1", "https://eu.api.openai.com")
 
 
 def load_settings() -> Settings:
@@ -200,12 +209,28 @@ def load_settings() -> Settings:
         if n.strip()
     )
 
-    gptlive_backend = (_env("STEPSALES_GPTLIVE_BACKEND", "inference") or "inference").lower()
+    # #549: Voreinstellung "openai" (GPT-Live 1.1 gibt es nur direkt bei OpenAI)
+    gptlive_backend = (_env("STEPSALES_GPTLIVE_BACKEND", "openai") or "openai").lower()
     if gptlive_backend not in ("inference", "openai"):
         raise ConfigError("STEPSALES_GPTLIVE_BACKEND muss 'inference' oder 'openai' sein")
     if variant == "gptlive" and gptlive_backend == "openai" and not _env("OPENAI_API_KEY"):
         # fail-fast beim Start statt Abbruch mitten im ersten Gespräch
         raise ConfigError("STEPSALES_GPTLIVE_BACKEND=openai braucht das Secret OPENAI_API_KEY")
+    test_calls_only = (_env("STEPSALES_TEST_CALLS_ONLY", "true") or "true").lower() != "false"
+    if (
+        variant == "gptlive"
+        and gptlive_backend == "openai"
+        and not web_test
+        and not test_calls_only
+        and not _is_eu_openai_base_url(_env("OPENAI_BASE_URL") or "")
+    ):
+        # #549 (Entscheidung Denis 2026-12-18, 21:30/21:38): Bau und Tests über den globalen
+        # OpenAI-Endpunkt; echte Anrufe erst mit geklärtem AVV (#553) oder über LiveKit in der
+        # EU. Ohne EU-Endpunkt startet der Agent daher nicht, sobald echte Anrufe möglich sind.
+        raise ConfigError(
+            "GPT-Live direkt über OpenAI ohne EU-Endpunkt nur im Web-Test oder mit "
+            "STEPSALES_TEST_CALLS_ONLY=true (OPENAI_BASE_URL=https://eu.api.openai.com/v1, #549)"
+        )
 
     langfuse = all(
         _env(k) for k in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL")
@@ -227,7 +252,7 @@ def load_settings() -> Settings:
         timezone=_env("STEPSALES_TIMEZONE", "Europe/Berlin") or "Europe/Berlin",
         langfuse_enabled=langfuse,
         # bis zum Pilot (Stufe 6) nimmt der Agent nur Testanrufe an – zusätzlich zum Dispatcher
-        test_calls_only=(_env("STEPSALES_TEST_CALLS_ONLY", "true") or "true").lower() != "false",
+        test_calls_only=test_calls_only,
         web_test=web_test,
         web_test_hormones=web_test
         and (_env("STEPSALES_WEB_TEST_HORMONES", "false") or "false").lower() == "true",

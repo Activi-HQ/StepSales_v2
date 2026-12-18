@@ -63,6 +63,8 @@ def _env(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
         "STEPSALES_VARIANT": "gptlive",
         "N8N_TOOLS_WEBHOOK_URL": "https://n8n.example/webhook/stepsales-tools",
         "N8N_TOOLS_WEBHOOK_SECRET": "secret",
+        # #549: GPT-Live läuft per Voreinstellung direkt über OpenAI und braucht den Key
+        "OPENAI_API_KEY": "sk-test-not-real",
     }
     base.update(values)
     for key, value in base.items():
@@ -77,7 +79,7 @@ def test_inbound_role_registers_own_name_and_derives_webhook(monkeypatch) -> Non
     s = load_settings()
     assert s.is_inbound
     assert s.agent_name == s.label == "stepsales-inbound"
-    assert s.model == "openai/gpt-live-1"
+    assert s.model == "openai/gpt-live-1.1"
     assert s.inbound_webhook_url == "https://n8n.example/webhook/stepsales-inbound"
     assert s.inbound_test_numbers == ("+4930111", "+4930222")
 

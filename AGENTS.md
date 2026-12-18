@@ -19,8 +19,8 @@ Der Kampagnen-Aufbau liegt als Quelltext auf `main`. Was davon in n8n, in Airtab
 
 | Agent | Rolle | Modell | LiveKit-Agent-Name |
 | --- | --- | --- | --- |
-| Outbound | ruft Firmen an | OpenAI `gpt-live-1` | `stepsales-gptlive` |
-| Inbound | nimmt Rückrufe an (`STEPSALES_ROLE=inbound`) | GPT-Live | `stepsales-inbound` |
+| Outbound | ruft Firmen an | OpenAI `gpt-live-1.1`, direkt über OpenAI (#549, [ADR-0036](docs/adr/0036-gpt-live-1-1-direkt-ueber-openai.md)) | `stepsales-gptlive` |
+| Inbound | nimmt Rückrufe an (`STEPSALES_ROLE=inbound`) | GPT-Live 1.1 wie Outbound | `stepsales-inbound` |
 | Gemini | nur Tests und Vergleiche | Google `gemini-3.8-live` | Non-Production-Deployment `gemini` von `stepsales-gptlive` |
 
 Eine Codebasis für alle Rollen und Modelle: Verkaufsgespräch, Tools, Regeln und Tests sind gemeinsam; Inbound hat zusätzlich den eigenen Gesprächsbeginn und die Zuordnung des Anrufers ([ADR-0003](docs/adr/0003-zwei-agents-eine-codebasis.md), geändert durch [ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md)). Der ursprüngliche A/B-Vergleich zweier Outbound-Agents (`stepsales-gptlive` und `stepsales-gemini`, gleicher Lead-Pool) ist seit ADR-0021 pausiert; echte Anrufe gehen nur an GPT-Live.
