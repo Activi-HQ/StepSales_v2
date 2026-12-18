@@ -259,8 +259,8 @@ const findCallsToday = node({
     name: 'Find calls today',
     executeOnce: true,
     alwaysOutputData: true,
-    notes: 'Anrufe der letzten zwei Tage mit Kampagne, für das Tageslimit je Kampagne. Die Tagesgrenze zieht „Select calls“ in Config.timezone.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND({Kampagne}!='', IS_AFTER({Start}, DATEADD(NOW(), -2, 'days')))", options: { fields: ['Start', 'Kampagne'] } },
+    notes: 'Anrufe der letzten zwei Tage mit Kampagne, für das Tageslimit je Kampagne (Tagesgrenze in Config.timezone) und für den Stopp nach drei Fehlschlägen in Folge (#520).',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND({Kampagne}!='', IS_AFTER({Start}, DATEADD(NOW(), -2, 'days')))", options: { fields: ['Start', 'Ende', 'Kampagne', 'Ergebnis'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -361,6 +361,23 @@ rows('Find calls today').forEach((a) => {
   const k = link(a['Kampagne']);
   if (k && a['Start'] && DateTime.fromISO(a['Start']).setZone(g.timezone || 'Europe/Berlin').toISODate() === today) callsToday[k] = (callsToday[k] || 0) + 1;
 });
+// #520 (M8): Drei abgeschlossene Anrufe in Folge mit Ergebnis failed in den letzten 30 Minuten → Fehler
+// (Error-Workflow „Fehler-Stopp“ setzt dial_enabled=false). Typisch für eine Trunk-Störung, ein falsches Secret
+// oder einen Agenten, der Aufträge ablehnt. Anrufe ohne Ergebnis (laufend) zählen nicht; jedes andere
+// Ergebnis unterbricht die Folge. Ausgelöst wird nur, wenn der jüngste Fehlschlag höchstens 10 Minuten alt
+// ist (Ende, sonst Start): Der Dispatcher läuft alle 2 Minuten und nach jedem Anrufende, erkennt die Folge
+// also sofort. Wer nach mehr als 10 Minuten wieder einschaltet, wird von der alten Folge nicht erneut gestoppt.
+const FAIL_STREAK = 3;
+const nowTs = DateTime.now();
+const failWindowStart = nowTs.minus({ minutes: 30 });
+const finished = rows('Find calls today')
+  .filter((a) => a['Ergebnis'] && a['Start'] && DateTime.fromISO(a['Start']) >= failWindowStart)
+  .sort((a, b) => DateTime.fromISO(b['Start']).toMillis() - DateTime.fromISO(a['Start']).toMillis())
+  .slice(0, FAIL_STREAK);
+const lastFail = finished.length ? DateTime.fromISO(finished[0]['Ende'] || finished[0]['Start']) : null;
+if (finished.length === FAIL_STREAK && finished.every((a) => a['Ergebnis'] === 'failed') && lastFail && lastFail >= nowTs.minus({ minutes: 10 })) {
+  throw new Error(FAIL_STREAK + ' Anrufe in Folge fehlgeschlagen (Ergebnis failed, letzte 30 Minuten) – Wählen wird gestoppt. Trunk, Secrets und Agent-Logs prüfen (Runbook kill-switch.md).');
+}
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 // Abgerundet, aber mindestens eine Leitung, sobald der Anteil über 0 liegt: sonst wählt eine Kampagne mit
 // 50 % bei einer Leitung (Testbetrieb) nie. 0 % heißt bewusst: keine Leitung.

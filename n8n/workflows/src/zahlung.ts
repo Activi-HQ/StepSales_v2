@@ -263,6 +263,19 @@ const invFinalize = node({
   output: [{ json: { id: 'in_TEST000000001', status: 'open', total: 177310, currency: 'eur', livemode: false, due_date: 1765000000, hosted_invoice_url: 'https://invoice.stripe.com/i/test', number: 'TEST-0001' } }]
 });
 
+// Graphify, PR #539: Ein zweiter, verspäteter Lauf für dieselbe Rechnung darf eine schon gebuchte Zahlung nicht
+// auf „pending“ zurücksetzen. Deshalb direkt vor dem Schreiben den Stand der Zahlung lesen.
+const invRecheck = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Invoice: recheck payment', executeOnce: true, alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: false, limit: 5, filterByFormula: expr("{Zahlungs-Ref}='{{ String($('Stripe: finalize invoice').first().json.id || '').replace(/[^A-Za-z0-9_]/g, '') }}'"), options: { fields: ['Zahlungs-Ref', 'Status'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
 const invRecord = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -275,11 +288,16 @@ const inv = $('Stripe: finalize invoice').first().json;
 if (inv.status !== 'open' || !inv.hosted_invoice_url || !(inv.total > 0)) throw new Error('Stripe-Rechnung nicht offen oder ohne Link: ' + inv.id);
 if (inv.livemode === p.test) throw new Error('Stripe-Modus passt nicht zu Testdaten (livemode=' + inv.livemode + ', Testdaten=' + p.test + ')');
 const amount = inv.total / 100;
+// Schon gebucht (paid oder amount_mismatch): Status von Zahlung, Angebot und Lead nicht zurücksetzen.
+const prior = $('Invoice: recheck payment').all().map((i) => Object.assign({ id: i.json.id }, i.json.fields || i.json)).filter((r) => r.id && r['Zahlungs-Ref'] === inv.id);
+const booked = prior.find((r) => r['Status'] && r['Status'] !== 'pending');
+const payment = { 'Zahlungs-Ref': inv.id, 'Betrag erwartet': amount, 'Zahlungslink': inv.hosted_invoice_url, 'Testdaten': p.test, 'Lead': [p.lead_id], 'Angebot': [p.offer_id] };
+if (!booked) payment['Status'] = 'pending';
 return [{ json: {
-  payment: { 'Zahlungs-Ref': inv.id, 'Betrag erwartet': amount, 'Status': 'pending', 'Zahlungslink': inv.hosted_invoice_url, 'Testdaten': p.test, 'Lead': [p.lead_id], 'Angebot': [p.offer_id] },
-  offer: { id: p.offer_id, 'Status': 'payment_pending' },
+  payment: payment,
+  offer: { id: p.offer_id, 'Status': booked && booked['Status'] === 'paid' ? 'paid' : 'payment_pending' },
   lead: { id: p.lead_id, 'Status': 'payment_pending' },
-  lead_update: !['paid', 'onboarding_pending', 'fulfilled', 'dnc', 'closed_lost', 'no_fit'].includes(String(($('Invoice: get lead').first().json.fields || $('Invoice: get lead').first().json)['Status'] || '')),
+  lead_update: !booked && !['paid', 'onboarding_pending', 'fulfilled', 'dnc', 'closed_lost', 'no_fit'].includes(String(($('Invoice: get lead').first().json.fields || $('Invoice: get lead').first().json)['Status'] || '')),
   response: { ok: true, data: { payment_ref: inv.id, invoice_number: inv.number || null, link: inv.hosted_invoice_url, amount: amount, due_date: inv.due_date ? DateTime.fromSeconds(inv.due_date).toISODate() : null, existing: false } },
 } }];`
     }
@@ -753,9 +771,9 @@ const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create i
 export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
   .add(createInvoice)
   .to(invLoadConfig.to(invFindOffer.to(invFindPayment.to(invFindFollowup.to(invFindLead.to(invPrepare.to(invCanCreate
-    .onTrue(invCustomer.to(invCheckMode.to(invInvoice.to(invItems.to(invItem.to(invFinalize.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
+    .onTrue(invCustomer.to(invCheckMode.to(invInvoice.to(invItems.to(invItem.to(invFinalize.to(invRecheck.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
       .onTrue(invLeadPayload.to(invUpdateLead.to(invSend)))
-      .onFalse(invSend)))))))))))))
+      .onFalse(invSend))))))))))))))
     .onFalse(invBlocked
       .onTrue(invBlockLogPayload.to(invBlockLog.to(invReply)))
       .onFalse(invReply)))))))))

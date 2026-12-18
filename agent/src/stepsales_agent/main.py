@@ -216,6 +216,26 @@ async def _report_technical_outcome(
         logger.exception("could not report technical outcome")
 
 
+async def _report_refusal(settings: Settings, call: CallContext, reason: str) -> None:
+    """#520 (M8): Ein Wächter lehnt einen gültigen Auftrag ab. Als technischer Fehlschlag melden,
+    damit der Dispatcher drei Fehlschläge in Folge erkennt und das Wählen stoppt. Ohne Meldung
+    sperrte der Ergebnisabgleich nur den Lead, und jeder weitere Lauf wählte den nächsten."""
+    if settings.web_test:
+        return
+    client = ToolsClient(
+        url=settings.tools_webhook_url,
+        secret=settings.tools_webhook_secret,
+        call_id=call.call_id,
+        lead_id=call.lead_id,
+        agent=settings.label,
+        timeout_s=settings.tools_timeout_s,
+    )
+    try:
+        await _report_technical_outcome(client, CallState(), "failed", reason)
+    finally:
+        await _close_quietly(client)
+
+
 async def entrypoint(ctx: JobContext) -> None:
     """Modulebene statt Closure: der Job-Prozess (forkserver) muss den Entrypoint per
     Name importieren können; eine lokale Funktion ist nicht picklebar (Startfehler in
@@ -263,6 +283,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         logger.warning("lead context: %s", warning)
     if (settings.test_calls_only or settings.web_test) and not call.test:
         logger.error("Nur Testanrufe erlaubt, Auftrag ist kein Testanruf – kein Anruf")
+        await _report_refusal(settings, call, "Agent nimmt nur Testanrufe an – kein Anruf")
         ctx.shutdown("test calls only")
         return
     if settings.web_test and settings.sip_outbound_trunk_id:
@@ -272,6 +293,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         return
     if not settings.web_test and not settings.sip_outbound_trunk_id:
         logger.error("LIVEKIT_SIP_OUTBOUND_TRUNK_ID fehlt – kein Anruf")
+        await _report_refusal(settings, call, "Agent ohne SIP-Trunk – kein Anruf")
         ctx.shutdown("missing trunk")
         return
 

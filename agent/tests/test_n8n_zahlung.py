@@ -354,10 +354,11 @@ def test_send_node_calls_stripe_send_with_own_idempotency_key(src: str) -> None:
     assert "9uPWJkD0fqWwTC2R" not in src and "payment_link_v1" not in src
 
 
-def _record(src: str, livemode: bool) -> Any:
+def _record(src: str, livemode: bool, prior: list[dict[str, Any]] | None = None) -> Any:
     return run_node(
         extract_js(src, "Invoice: build records"),
         nodes={
+            "Invoice: recheck payment": prior or [],
             "Invoice: prepare": [
                 {"test": True, "lead_id": LEAD["id"], "offer_id": OFFER["id"], "idem": "x"}
             ],
@@ -383,6 +384,19 @@ def test_invoice_records_expected_gross_amount(src: str) -> None:
     assert out["payment"]["Zahlungs-Ref"] == "in_TEST000000001"
     assert out["lead_update"] is True
     assert out["response"]["data"]["due_date"] == "2026-12-10"
+
+
+def test_late_retry_does_not_reset_booked_payment(src: str) -> None:
+    """Graphify, PR #539: Webhook hat schon gebucht, ein verspäteter Lauf schreibt danach."""
+    paid = {"id": "recPAY0000000001", "Zahlungs-Ref": "in_TEST000000001", "Status": "paid"}
+    out = first_json(_record(src, livemode=False, prior=[paid]))
+    assert "Status" not in out["payment"]
+    assert out["offer"]["Status"] == "paid"
+    assert out["lead_update"] is False
+    other = {"id": "recPAY0000000009", "Zahlungs-Ref": "in_OTHER", "Status": "paid"}
+    assert first_json(_record(src, livemode=False, prior=[other]))["payment"]["Status"] == "pending"
+    chain = src[src.index("export default workflow") :]
+    assert "invFinalize.to(invRecheck.to(invRecord" in chain
 
 
 def test_invoice_refuses_live_invoice_for_test_lead(src: str) -> None:
@@ -589,8 +603,9 @@ def test_payment_and_follow_up_search_matches_whole_offer_id(src: str) -> None:
 def test_payment_record_is_upserted_by_ref(src: str) -> None:
     start = src.index("name: 'Invoice: store payment'")
     block = src[start : src.index("credentials", start)]
-    assert "operation: 'upsert'" in block and "REF_MATCH" in block
-    assert "matchingColumns: ['Zahlungs-Ref']" in src
+    assert "operation: 'upsert'" in block and "columns: REF_MATCH" in block
+    ref = src[src.index("const REF_MATCH") :]
+    assert "matchingColumns: ['Zahlungs-Ref']" in ref[: ref.index("\n")]
 
 
 @pytest.mark.parametrize(("livemode", "test"), [(True, True), (False, False)])
