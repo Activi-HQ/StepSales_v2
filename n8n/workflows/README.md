@@ -380,6 +380,26 @@ Freigabe: Denis im Chat, 2026-12-17, 20:00 Uhr („Workflow alle auf live übert
 
 **Rückfall:** in n8n die Version „Vorher“ wiederherstellen (`get_workflow_history`), solange n8n sie aufbewahrt. Braucht ein „bestätige“.
 
+## Stand in n8n: Lead-Workflows auf `main` `1df7638` (2026-12-18, #494)
+
+Freigabe: Denis im Chat, 2026-12-18, 21:32 Uhr („bestätige“ zur Übernahme der Lead-Workflows). Übernommen 21:33–21:37 Uhr (Europe/Sarajevo) von Claude, Import im Editor über „Claude in Chrome“ im Browser von Denis, Verfahren wie im Abschnitt „Lead-Workflows auf `main` `14c5b25`“. Nicht aktiviert, nicht veröffentlicht, nicht ausgeführt; kein Aufruf bei TheirStack oder Apify, nichts in Airtable geschrieben.
+
+| Workflow | Vorher | Nachher (inaktiv, keine aktive Version) | Ergebnis Vergleich (`compare_export.mjs` gegen `1df7638`) |
+| --- | --- | --- | --- |
+| Leads aus Firmen `sxsIozeOtAoN4TBk` | `9350401e-…` | `68a86d3f-4621-4e58-b92a-9d850dee3713` | Code 3 von 3 gleich; einzige Abweichung die Gruppe „Lesen“ nur in n8n (wie bisher) |
+| Lead-Quellen (TheirStack) `sfjTkghxLsk9h4iP` | `c3d26a22-…` | `b404dbe0-e1f7-44f0-8cea-1db483200802` | gleich (Code 14 von 14) |
+| Lead-Quellen (Apify) `XTKudoj6KRgFuq69` | `7507eb63-…` | `7e788a8d-ed47-4e8f-8710-7caff88bf691` | Code 5 von 5 gleich; 22 Abweichungen vom Typ „Parameter“ wie vorher |
+
+**Was neu in n8n steht:** `lead-core` `2026-12-18.10` (#494, PR #548): Anhängsel am erkannten Ansprechpartner (Straße danach, Füllwort, Partikel, Funktion) fallen weg; Platzhalter, Filiale und Einrichtungen gelten nicht als Person. Geändert hat sich nur Code: 1 Node in „Leads aus Firmen“, 9 in „Lead-Quellen (TheirStack)“, 2 in „Lead-Quellen (Apify)“. `NUR_ZAEHLEN = true` in „Einstellungen“ unverändert.
+
+**Zusätzlich geprüft** (Definition vorher gegen nachher, ohne `jsCode`, `id`, `position`, `webhookId`): Parameter, Credentials, Verbindungen, Gruppen und Einstellungen gleich wie vorher, nachdem die vom Editor entfernten Standard-Parameter und Gruppen mit `update_workflow` wiederhergestellt wurden (13, 48 und 2 Operationen). Wie am 2026-12-17 hat der Editor in „Lead-Quellen (TheirStack)“ die `webhookId` von „Start per Webhook“ und „Warten“ neu vergeben; die Adresse hängt am festen `path`.
+
+**Nicht übernommen:** „TheirStack-Import“ (in n8n nicht angelegt) und „Anzeigentext nachtragen“ (`voEnN7tYhwFYoCVs`, in n8n archiviert).
+
+**Nicht geprüft:** ein Lauf mit dem neuen Stand (braucht ein eigenes „bestätige“). Dieselbe Sitzung hat geändert und verglichen.
+
+**Rückfall:** in n8n die Version „Vorher“ wiederherstellen (`get_workflow_history`). Braucht ein „bestätige“.
+
 ## Stand in n8n: Übernahme #460 (2026-12-16)
 
 Freigabe: „bestätige“ von Denis am 2026-12-16, 05:05 Uhr (Europe/Sarajevo), für die Übernahme von „Agent-Tools“, „Dispatcher“ und „Tagesbericht“ nach n8n. Stand von `main`: `99aaa3c` (PR #477). Übernommen per `update_workflow` (n8n-MCP), Claude, 05:09–05:19 Uhr. Kein Lauf ausgeführt, in Airtable nichts geschrieben.
