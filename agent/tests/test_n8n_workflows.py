@@ -983,7 +983,10 @@ def test_dnc_outcome_locks_lead(agent_tools_src: str) -> None:
             },
         )
     )
-    assert dup["_response"]["data"]["already_logged"] is True
+    # #516: Ein Sperrwunsch nach einem gespeicherten Ergebnis stuft hoch statt verworfen zu werden.
+    assert dup["_action"] == "store"
+    assert dup["_lead"]["DNC"] is True
+    assert dup["_response"]["data"]["upgraded_from"] == "no_interest"
 
 
 def test_no_interest_outcome_is_not_dnc(agent_tools_src: str) -> None:

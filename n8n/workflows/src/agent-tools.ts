@@ -1029,9 +1029,25 @@ const TECH = ['no_answer', 'voicemail', 'failed'];
 const technical = a.technical === true;
 const outcome = a.outcome;
 if (!(technical ? TECH.concat(AGENT) : AGENT).includes(outcome)) return reject('outcome_invalid', 'outcome ungültig');
-if (call && call['Ergebnis']) return [{ json: { _action: 'done', _response: ok({ stored: false, already_logged: true, outcome: call['Ergebnis'] }) } }];
 if (call && Array.isArray(call['Lead']) && call['Lead'].length && call['Lead'][0] !== lead.id) return reject('call_lead_mismatch', 'Anruf gehört zu einem anderen Lead');
 const now = DateTime.now().setZone(tz);
+if (call && call['Ergebnis']) {
+  const prev = call['Ergebnis'];
+  // #516: Ein Sperrwunsch geht nie verloren. Er stuft ein schon gespeichertes Ergebnis hoch (z. B. erst
+  // Rückruf, dann „rufen Sie nicht mehr an“), und ein Lead ohne DNC nach gespeichertem dnc_requested
+  // (Lead-Update war gescheitert) bekommt die Sperre bei der Wiederholung nachgetragen.
+  if ((outcome === 'dnc_requested' || prev === 'dnc_requested') && lead['DNC'] !== true) {
+    const ud = { id: lead.id, 'Reserviert bis': null, 'DNC': true, 'Wählbar': false, 'Slot': null, 'Nächster Versuch': null, 'Rückruf am': null };
+    const nd = raise(lead['Status'], 'dnc');
+    if (nd) ud['Status'] = nd;
+    const rec = { 'Call-ID': req.call_id, 'Ergebnis': 'dnc_requested' };
+    if (prev !== 'dnc_requested') {
+      rec['Zusammenfassung'] = [String(call['Zusammenfassung'] || '').trim(), 'Sperrwunsch nach Ergebnis ' + prev + (a.summary ? ': ' + String(a.summary).trim() : '')].filter(Boolean).join('\\n').slice(0, 2000);
+    }
+    return [{ json: Object.assign(rec, { _action: 'store', _lead: ud, _response: ok({ stored: true, outcome: 'dnc_requested', upgraded_from: prev }) }) }];
+  }
+  return [{ json: { _action: 'done', _response: ok({ stored: false, already_logged: true, outcome: prev }) } }];
+}
 const LV = ['high', 'medium', 'low'];
 const OBJ = ['price', 'timing', 'trust', 'authority', 'existing_provider', 'no_need', 'other'];
 const summary = [String(a.summary || '').trim(), a.next_step ? 'Nächster Schritt: ' + String(a.next_step).trim() : ''].filter(Boolean).join('\\n').slice(0, 2000);
