@@ -132,8 +132,10 @@ const view = (l, match) => ({
   dnc: l['DNC'] === true,
   zuletzt_angerufen: l['Letzter Versuch'] || null,
   anrufhistorie: lines(l['Anrufhistorie'], 5),
-  notizen_team: String(l['Notizen Team'] || '').slice(0, 600),
+  // #521: Notizen Team sind intern und gehen nie an die Agentin
 });
+// #521 (M10): Kandidat ohne Erkennung über die Anrufer-Nummer: nur ID und Firma, keine Personen- oder Verlaufsdaten.
+const candidate = (l) => ({ lead_id: l.id, match: 'kandidat', firma: l['Firma'] || null });
 `;
 
 // ---------- Gemeinsam ----------
@@ -168,14 +170,20 @@ if (!a || typeof a !== 'object' || Array.isArray(a)) return bad('args muss ein O
 const clean = (s, n) => String(s || '').replace(/['"\\\\{}]/g, '').replace(/\\s+/g, ' ').trim().slice(0, n);
 const normPhone = (p) => { let d = String(p || '').replace(/[^0-9+]/g, ''); if (d.startsWith('00')) d = '+' + d.slice(2); else if (d.startsWith('0')) d = '+49' + d.slice(1); return /^[+][1-9][0-9]{6,14}$/.test(d) ? d : ''; };
 const phones = [...new Set([a.caller_number, a.spoken_number, a.telefon].map(normPhone).filter(Boolean))];
+// #521 (M10): Erkannt wird ein Anrufer nur über die Anruferkennung (SIP). Genannte Nummern, Firma und Name
+// liefern nur Kandidaten, die die Agentin bestätigen lassen muss.
+const callerPhone = normPhone(a.caller_number);
 const firma = clean(a.firma, 80);
+// Rechtsform allein („GmbH“) findet hunderte Firmen: ohne Rechtsform müssen 3 Zeichen übrig bleiben.
+const LEGAL = /\\b(gmbh|mbh|ag|kg|ug|ohg|gbr|e\\.?\\s?k\\.?|e\\.?\\s?v\\.?|co\\.?|haftungsbeschränkt|&)(?=\\s|$|[.,)])/gi;
+const firmaCore = firma.replace(LEGAL, ' ').replace(/[().,&+-]/g, ' ').replace(/\\s+/g, ' ').trim();
 const name = clean(a.name || a.ansprechpartner, 80);
 const leadId = /^rec[A-Za-z0-9]{14}$/.test(String(a.lead_id || '')) ? String(a.lead_id) : '';
 if (b.tool === 'link_inbound_call' && !leadId) return bad('lead_id ungültig');
 if (b.tool === 'create_inbound_lead' && firma.length < 2 && name.length < 2) return bad('firma oder name fehlt');
 const phoneParts = phones.map((p) => "{Telefon normalisiert}='" + p + "'");
 const parts = phoneParts.slice();
-if (firma.length >= 3) parts.push("FIND(LOWER('" + firma + "'), LOWER({Firma}))");
+if (firmaCore.length >= 3) parts.push("FIND(LOWER('" + firmaCore + "'), LOWER({Firma}))");
 if (name.length >= 3) parts.push("FIND(LOWER('" + name + "'), LOWER({Ansprechpartner}))");
 return [{ json: {
   valid: true,
@@ -184,16 +192,18 @@ return [{ json: {
   agent: b.agent,
   args: a,
   phones: phones,
-  caller_number: normPhone(a.caller_number) || normPhone(a.spoken_number),
+  caller_number: callerPhone || normPhone(a.spoken_number),
+  caller_phone: callerPhone,
   firma: firma,
   name: name,
   lead_id: leadId,
   formula: parts.length ? 'OR(' + parts.join(', ') + ')' : 'FALSE()',
   formula_phone: phoneParts.length ? 'OR(' + phoneParts.join(', ') + ')' : 'FALSE()',
+  formula_caller: callerPhone ? "{Telefon normalisiert}='" + callerPhone + "'" : 'FALSE()',
 } }];`
     }
   },
-  output: [{ json: { valid: true, tool: 'lookup_caller', call_id: 'call-TEST-0001', agent: 'stepsales-inbound', args: {}, phones: ['+4930123456789'], caller_number: '+4930123456789', firma: '', name: '', lead_id: '', formula: 'FALSE()', formula_phone: 'FALSE()' } }]
+  output: [{ json: { valid: true, tool: 'lookup_caller', call_id: 'call-TEST-0001', agent: 'stepsales-inbound', args: {}, phones: ['+4930123456789'], caller_number: '+4930123456789', firma: '', name: '', lead_id: '', formula: 'FALSE()', formula_phone: 'FALSE()', caller_phone: '+4930123456789', formula_caller: "{Telefon normalisiert}='+4930123456789'" } }]
 });
 
 const isValid = ifElse({
@@ -257,6 +267,15 @@ const respond = node({
 
 // ---------- lookup_caller ----------
 
+// Graphify, PR #538: Die allgemeine Suche ist auf 5 Treffer begrenzt; viele Firmen-Treffer könnten den Lead mit
+// der Anrufernummer verdrängen. Deshalb eine eigene Suche nur über die Anruferkennung.
+const lookupFindCaller = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Lookup: find caller', executeOnce: true, alwaysOutputData: true, notes: 'Leads mit genau der Anrufernummer (SIP), höchstens 2: nur bei genau einem gilt der Anrufer als erkannt (#521).', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_LEADS, returnAll: false, limit: 2,
+  filterByFormula: expr("{{ $('Validate inbound').first().json.formula_caller }}") }, credentials: AT }
+});
+
 const lookupFind = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -268,7 +287,7 @@ const lookupFindPostings = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: { name: 'Lookup: find postings', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', notes: 'Text und Link der verknüpften Stellenanzeige (#152). Zusatz: Ein Fehler hier verhindert die Zuordnung des Anrufers nicht.', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_ANZEIGEN, returnAll: true,
-  filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Lookup: find leads').all().map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL'] } }, credentials: AT }
+  filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Lookup: find caller').all().concat($('Lookup: find leads').all()).map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL'] } }, credentials: AT }
 });
 
 const lookupBuild = node({
@@ -276,8 +295,13 @@ const lookupBuild = node({
   version: 2,
   config: { name: 'Lookup: build', parameters: { mode: 'runOnceForAllItems', jsCode: PRE + `const leads = rows('Lookup: find leads');
 const call = rows('Find call')[0];
-const byPhone = leads.filter((l) => req.phones.includes(String(l['Telefon normalisiert'] || '')));
-const auto = byPhone.length === 1 ? byPhone[0] : null;
+// #521 (M10): nur die Anruferkennung erkennt; eine genannte Nummer ist ein Kandidat wie Firma oder Name
+const callerSeen = new Set();
+const byCaller = req.caller_phone ? rows('Lookup: find caller').concat(leads)
+  .filter((l) => String(l['Telefon normalisiert'] || '') === req.caller_phone && !callerSeen.has(l.id) && callerSeen.add(l.id)) : [];
+// Graphify, PR #538: Ein schon zugeordneter Anruf wird nie still einem anderen Lead zugeordnet (wie in link_inbound_call).
+const linked = call && Array.isArray(call['Lead']) && call['Lead'].length ? call['Lead'][0] : null;
+const auto = byCaller.length === 1 && (!linked || linked === byCaller[0].id) ? byCaller[0] : null;
 const callRec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'inbound' };
 if (req.caller_number) callRec['Anrufer-Nummer'] = req.caller_number;
 if (!call || !call['Start']) callRec['Start'] = now.toUTC().toISO();
@@ -287,9 +311,9 @@ const hold = auto ? { id: auto.id, 'Reserviert bis': holdUntil } : null;
 let hint;
 if (auto && auto['DNC'] === true) hint = 'Kunde erkannt, steht aber auf DNC: freundlich Anliegen aufnehmen, nicht verkaufen.';
 else if (auto) hint = 'Kunde per Telefonnummer erkannt. Begrüßen, Firma oder Namen kurz bestätigen lassen, auf den letzten Kontakt Bezug nehmen.';
-else if (leads.length) hint = 'Mögliche Treffer. Firma und Namen bestätigen lassen, dann link_inbound_call mit der passenden lead_id.';
+else if (leads.length) hint = 'Mögliche Treffer, nicht über die Anrufernummer erkannt. Den Anrufer Firma und Namen selbst nennen lassen und nichts aus den Treffern vorlesen. Nur wenn die genannte Firma zu einem Treffer passt: link_inbound_call mit dessen lead_id.';
 else hint = 'Kein Treffer. Nach Firma, Namen und Rückrufnummer fragen und lookup_caller erneut aufrufen. Bleibt es ohne Treffer: create_inbound_lead.';
-const matches = auto ? [view(auto, 'telefon')] : leads.slice(0, 3).map((l) => view(l, byPhone.includes(l) ? 'telefon' : 'name'));
+const matches = auto ? [view(auto, 'telefon')] : leads.slice(0, 3).map(candidate);
 return [{ json: { callRec: callRec, hold: hold, response: ok({
   identified: !!auto,
   lead_id: auto ? auto.id : null,
@@ -407,14 +431,15 @@ const createFind = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: { name: 'Create: find by phone', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_LEADS, returnAll: false, limit: 1,
-  filterByFormula: expr("{{ $('Validate inbound').first().json.formula_phone }}") }, credentials: AT }
+  filterByFormula: expr("{{ $('Validate inbound').first().json.formula_caller }}") }, credentials: AT }
 });
 
 const createDecide = node({
   type: 'n8n-nodes-base.code',
   version: 2,
   config: { name: 'Create: decide', parameters: { mode: 'runOnceForAllItems', jsCode: PRE + `const existing = rows('Create: find by phone')[0];
-if (existing) return [{ json: { _action: 'existing', lead_id: existing.id, existing: true } }];
+// #521 (M10): nur über die Anruferkennung; Status und DNC gehen an den Agenten zurück
+if (existing) return [{ json: { _action: 'existing', lead_id: existing.id, existing: true, status: existing['Status'] || null, dnc: existing['DNC'] === true } }];
 const email = String(a.email || '').trim();
 const rec = {
   'Firma': req.firma || ('Inbound ' + (req.name || req.caller_number || '')).trim(),
@@ -453,7 +478,7 @@ const created = $('Create: lead record').isExecuted ? $('Create: lead record').f
 const leadId = d.existing ? d.lead_id : (created ? created.id : '');
 if (!leadId) throw new Error('Inbound-Lead konnte nicht angelegt werden');
 const call = rows('Find call')[0];
-const rec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'inbound', 'Lead': [leadId], '_lead_id': leadId, '_existing': !!d.existing };
+const rec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'inbound', 'Lead': [leadId], '_lead_id': leadId, '_existing': !!d.existing, '_status': d.status || null, '_dnc': d.dnc === true };
 if (!call || !call['Start']) rec['Start'] = now.toUTC().toISO();
 if (req.caller_number) rec['Anrufer-Nummer'] = req.caller_number;
 if (!d.existing) rec['Testdaten'] = cfg.test_mode !== 'false';
@@ -463,14 +488,14 @@ return [{ json: rec }];` } }
 const createStoreCall = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Create: store call', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'upsert', table: T_ANRUFE, columns: CALL_MATCH, options: { typecast: true, ignoreFields: '_lead_id,_existing' } }, credentials: AT }
+  config: { name: 'Create: store call', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'upsert', table: T_ANRUFE, columns: CALL_MATCH, options: { typecast: true, ignoreFields: '_lead_id,_existing,_status,_dnc' } }, credentials: AT }
 });
 
 const createResult = node({
   type: 'n8n-nodes-base.code',
   version: 2,
   config: { name: 'Create result', parameters: { mode: 'runOnceForAllItems', jsCode: `const p = $('Create: call payload').first().json;
-return [{ json: { ok: true, data: { lead_id: p._lead_id, created: !p._existing, existing: p._existing, hint: p._existing ? 'Nummer gehört zu einem bestehenden Lead – Anruf wurde diesem Lead zugeordnet.' : 'Neuer Lead angelegt (nicht wählbar, zur Prüfung). Jetzt normal weiterverkaufen und am Ende log_call_outcome mit dieser lead_id.' } } }];` } }
+return [{ json: { ok: true, data: { lead_id: p._lead_id, created: !p._existing, existing: p._existing, status: p._existing ? p._status : 'reached', dnc: p._existing && p._dnc === true, hint: p._existing && p._dnc === true ? 'Anrufernummer gehört zu einem bestehenden Lead, der nicht mehr angerufen werden möchte (DNC): Anliegen freundlich aufnehmen, nicht verkaufen.' : p._existing ? 'Nummer gehört zu einem bestehenden Lead – Anruf wurde diesem Lead zugeordnet.' : 'Neuer Lead angelegt (nicht wählbar, zur Prüfung). Jetzt normal weiterverkaufen und am Ende log_call_outcome mit dieser lead_id.' } } }];` } }
 });
 
 const note = sticky('## StepSales – Inbound\nEigener Webhook für den Inbound-Agenten (agent = stepsales-inbound), Header-Auth wie Agent-Tools.\n1. lookup_caller sofort zu Gesprächsbeginn mit caller_number (SIP Caller-ID). Bei Bedarf erneut mit genannter Nummer, Firma, Name.\n2. link_inbound_call, wenn der Kunde einen Treffer bestätigt hat.\n3. create_inbound_lead, wenn es keinen Treffer gibt.\nJeder Aufruf legt bzw. aktualisiert den Anruf in Airtable Anrufe (Typ inbound) und sperrt den Lead für den Dispatcher (Config.inbound_hold_minutes).\nVerkauf, Angebot, Termin und Ergebnis laufen danach über StepSales – Agent-Tools mit derselben call_id.', [inboundCall, validate], { color: 4 });
@@ -480,9 +505,9 @@ export default workflow('stepsales-inbound', 'StepSales – Inbound')
   .to(validate)
   .to(isValid
     .onTrue(loadConfig.to(findCall.to(findCampaigns.to(findGuides.to(findActions.to(routeTool
-      .onCase(0, lookupFind.to(lookupFindPostings.to(lookupBuild.to(lookupCallPayload.to(lookupStoreCall.to(lookupKnown
+      .onCase(0, lookupFindCaller.to(lookupFind.to(lookupFindPostings.to(lookupBuild.to(lookupCallPayload.to(lookupStoreCall.to(lookupKnown
         .onTrue(lookupHoldPayload.to(lookupBlock.to(lookupResult.to(respond))))
-        .onFalse(lookupResult)))))))
+        .onFalse(lookupResult))))))))
       .onCase(1, linkGetLead.to(linkFindPosting.to(linkBuild.to(linkValid
         .onTrue(linkCallPayload.to(linkStoreCall.to(linkHoldPayload.to(linkBlock.to(linkResult.to(respond))))))
         .onFalse(linkResult)))))

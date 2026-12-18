@@ -67,6 +67,7 @@ READS_WITHOUT_FIELD_LIST = {
     ("dispatcher.ts", "Find priority leads", "Leads", "search"),
     ("dispatcher.ts", "Re-read lead", "Leads", "get"),
     ("inbound.ts", "Lookup: find leads", "Leads", "search"),
+    ("inbound.ts", "Lookup: find caller", "Leads", "search"),
     ("inbound.ts", "Link: get lead", "Leads", "get"),
     ("inbound.ts", "Create: find by phone", "Leads", "search"),
     ("leads-aus-firmen.ts", "Firmen lesen", "Firmen", "search"),

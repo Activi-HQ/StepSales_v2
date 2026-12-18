@@ -41,6 +41,7 @@ def lookup(lead: dict, **nodes: Any) -> dict:
         "args": {},
         "phones": ["+4930123456789"],
         "caller_number": "+4930123456789",
+        "caller_phone": "+4930123456789",  # #521: erkannt nur über die Anruferkennung
     }
     all_nodes = {
         "Validate inbound": [req],

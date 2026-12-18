@@ -573,6 +573,18 @@ Neu (`lead-core` `2026-12-11.4`, Eligibility `2026-12-11.1`): Feld `Lead-Regeln.
 
 Die Startwerte in `config/theirstack.json` (7, 60 bis 90, 91 bis 180) sind nicht geändert; maßgeblich sind die Regeln in Airtable.
 
+## Quelltext weiter als n8n: Inbound-Erkennung (#521, 2026-12-18)
+
+Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“, zusammen mit dem Deploy des Inbound-Agenten, weil Agent und Workflow die neuen Felder `status`/`dnc` gemeinsam brauchen).
+
+| Node | Änderung im Quelltext |
+| --- | --- |
+| Validate inbound | `caller_phone` und `formula_caller` (nur SIP-Anruferkennung); Firmensuche ohne Rechtsform |
+| Lookup: find caller (neu) | eigene Suche nur über `formula_caller`, höchstens 2 Treffer, damit Firmen-Treffer den erkannten Lead nicht aus den 5 Plätzen von „Lookup: find leads“ drängen (Graphify, PR #538) |
+| Lookup: build | `identified` nur über `caller_phone`; Kandidaten nur mit `lead_id`, `match: kandidat`, `firma`; neuer Hinweistext |
+| `view` (PRE) | ohne `notizen_team` |
+| Create: find by phone | sucht nur über `formula_caller` |
+| Create: decide, call payload, result | geben `status` und `dnc` eines bestehenden Leads zurück |
 ## Quelltext weiter als n8n: Fehlschläge, Fehler-Stopp und Alert (#520, 2026-12-18)
 
 Nur Quelltext, **nicht in n8n übernommen** (Übernahme erst nach „bestätige“ von Denis oder Adel).
