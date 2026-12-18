@@ -73,9 +73,13 @@ $('Load config').all().forEach((i) => { const r = flat(i.json); if (r['Schlüsse
 if (cfg.dial_enabled !== 'true') return [];
 const tz = cfg.timezone || 'Europe/Berlin';
 const now = DateTime.now().setZone(tz);
-const days = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim()));
-if (!days.includes(now.weekday)) return [];
+// #508: Ein ungültiger Sperrtag (nicht JJJJ-MM-TT oder kein echtes Datum) stoppt das Wählen, statt still übergangen zu werden.
 const blocked = String(cfg.sperrtage || '').split(',').map((x) => x.trim()).filter(Boolean);
+const badBlocked = blocked.filter((d) => !/^\\d{4}-\\d{2}-\\d{2}$/.test(d) || !DateTime.fromISO(d).isValid);
+if (badBlocked.length) throw new Error('Config sperrtage enthält ungültige Einträge (' + badBlocked.slice(0, 3).join(', ') + ') – Dispatcher wählt nicht');
+// #508: Samstag und Sonntag sind fest gesperrt, auch wenn call_days 6 oder 7 enthält.
+const days = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim())).filter((x) => x >= 1 && x <= 5);
+if (!days.includes(now.weekday)) return [];
 if (blocked.includes(now.toISODate())) return [];
 const hm = (s, d) => { const p = String(s || d).split(':'); return now.set({ hour: Number(p[0]), minute: Number(p[1] || 0), second: 0, millisecond: 0 }); };
 const windowStart = hm(cfg.call_window_start, '09:00');

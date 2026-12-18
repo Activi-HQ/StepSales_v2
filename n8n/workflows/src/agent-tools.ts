@@ -699,7 +699,8 @@ const topic = String(a.topic || '').trim();
 if (!topic) return reject('topic_missing', 'Thema des Zweittermins fehlt (topic): Anliegen und Stand des Gesprächs angeben');
 const dur = Number(cfg.termin_dauer_min || 20);
 const end = start.plus({ minutes: dur });
-const days = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim()));
+// #508: Wochenende fest gesperrt, auch wenn call_days 6 oder 7 enthält.
+const days = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim())).filter((x) => x >= 1 && x <= 5);
 const hm = (s, d) => { const p = String(s || d).split(':'); return start.set({ hour: Number(p[0]), minute: Number(p[1] || 0), second: 0, millisecond: 0 }); };
 if (!days.includes(start.weekday) || start < hm(cfg.call_window_start, '09:00') || end > hm(cfg.call_window_end, '17:00') || start > hm(cfg.call_window_end, '17:00').minus({ minutes: 15 })) {
   return reject('outside_call_hours', 'Termin liegt außerhalb der Anrufzeiten (' + (cfg.call_window_start || '09:00') + '–' + (cfg.call_window_end || '17:00') + ', Tage ' + days.join(',') + ')');
@@ -1057,7 +1058,8 @@ if (OBJ.includes(a.objection_type)) u['Einwand-Typ'] = a.objection_type;
 const note = (t) => { u['Fehlernotiz'] = now.toFormat('dd.MM.yyyy HH:mm') + ' ' + t; };
 // Wiederwahl bei Nichterreichen (ADR-0016): je Zyklus 2 Anruftage mit je 2 Versuchen in verschiedenen Zeitfenstern
 const SLOTS = String(cfg.retry_slots || '09:00-11:30,13:00-15:00,15:00-16:45').split(',').map((s) => s.trim()).filter(Boolean).map((s) => { const p = s.split('-'); return { a: p[0].trim(), b: (p[1] || p[0]).trim() }; });
-const callDays = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim()));
+// #508: Wochenende fest gesperrt, auch wenn call_days 6 oder 7 enthält.
+const callDays = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim())).filter((x) => x >= 1 && x <= 5);
 const blocked = String(cfg.sperrtage || '').split(',').map((x) => x.trim()).filter(Boolean);
 const isCallDay = (d) => callDays.includes(d.weekday) && !blocked.includes(d.toISODate());
 const at = (d, hm) => { const p = String(hm).split(':'); return d.set({ hour: Number(p[0]), minute: Number(p[1] || 0), second: 0, millisecond: 0 }); };

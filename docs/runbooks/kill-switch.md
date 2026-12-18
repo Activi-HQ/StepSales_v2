@@ -46,7 +46,8 @@ Erst wenn die Ursache behoben ist:
 | `livekit_api_key` fehlt | Dispatcher bricht ab → Fehler-Stopp |
 | Zweittermin ohne Thema und ohne Erstgespräch | Dispatcher bricht ab → Fehler-Stopp (Lead bleibt bis Reservierungsende gesperrt) |
 | Zweittermin 45 Min. nach Beginn nicht geführt | Termin `rescheduled`, Lead Wählbar aus + Fehlernotiz |
-| Außerhalb `call_days` / `call_window_*` oder an `sperrtage` | Gate startet nichts (kein Stopp, nur Pause) |
+| Außerhalb `call_days` / `call_window_*`, am Wochenende (fest, auch wenn `call_days` 6 oder 7 enthält) oder an `sperrtage` | Gate startet nichts (kein Stopp, nur Pause) |
+| Ungültiger Eintrag in `sperrtage` | Gate bricht mit Fehler ab → Fehler-Stopp, es wird nicht gewählt (#508). Eintrag korrigieren (`YYYY-MM-DD`, kommagetrennt), dann `dial_enabled` wieder einschalten |
 | Testbetrieb (`test_mode` ≠ `false`, kein anbietbarer Kanal – `Aktiv`, `Einkauf netto` > 0, `Listenpreis SC` > 0, `Verkaufspreis netto` ≥ `Einkauf netto`, #219, #460 – oder `anzeigenummer` leer) | nur Leads mit **Testdaten** = an |
 
 ## Eskalation

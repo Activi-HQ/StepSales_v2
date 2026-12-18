@@ -112,10 +112,18 @@ export function callStats(calls: Pick<Call, 'start' | 'outcome'>[], nowMs: numbe
   return s;
 }
 
+/** JJJJ-MM-TT und ein echtes Kalenderdatum (kein 2027-02-30). */
+function isIsoDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
 function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
   const cfg = raw.config;
   const timezone = cfg.timezone || DEFAULT_TZ;
-  const callDays = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim())).filter((x) => x >= 1 && x <= 7);
+  // #508: wie im Dispatcher – Samstag und Sonntag sind fest gesperrt.
+  const callDays = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim())).filter((x) => x >= 1 && x <= 5);
   const windowStart = cfg.call_window_start || '09:00';
   const windowEnd = cfg.call_window_end || '17:00';
 
@@ -145,8 +153,10 @@ function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
   if (livekitUrl && !/^https:\/\/[a-z0-9-]+\.livekit\.cloud$/i.test(livekitUrl)) {
     return result('config_error', 'livekit_url');
   }
-  if (!callDays.includes(now.weekday)) return result('outside_window', 'no_call_day');
+  // #508: wie im Dispatcher – ein ungültiger Sperrtag stoppt das Wählen.
   const blocked = String(cfg.sperrtage || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (blocked.some((d) => !isIsoDate(d))) return result('config_error', 'sperrtage_invalid');
+  if (!callDays.includes(now.weekday)) return result('outside_window', 'no_call_day');
   if (blocked.includes(now.date)) return result('outside_window', 'blocked_day');
   // Der Dispatcher startet den letzten Anruf 15 Minuten vor Fensterende.
   if (now.minutes < hm(windowStart, '09:00') || now.minutes > hm(windowEnd, '17:00') - 15) {

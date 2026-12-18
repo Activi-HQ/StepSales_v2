@@ -2083,7 +2083,7 @@ Erneut gelesen am 2026-12-14, 14:44 Uhr (#335, `main` `450a081`): `list_credenti
 | --- | --- | --- |
 | `livekit_api_key` | ja, für den Dispatcher | API-Key-ID des LiveKit-Projekts (kein Secret). Fehlt sie, bricht der Dispatcher mit Fehler ab. |
 | `livekit_http_url` | nein | Standard `https://stepsalesv2-walghbs5.livekit.cloud`. Nur `https://<projekt>.livekit.cloud`; bei jedem anderen Wert bricht „Gate“ ab und es wird nicht gewählt (#232) |
-| `sperrtage` | nein | Tage ohne Anrufe, `YYYY-MM-DD,YYYY-MM-DD` (z. B. Feiertage) |
+| `sperrtage` | nein | Tage ohne Anrufe, `YYYY-MM-DD,YYYY-MM-DD` (z. B. Feiertage). Ungültiger Eintrag → „Gate“ bricht mit Fehler ab (#508, Quelltext, noch nicht in n8n) |
 | `max_parallel_hard_limit` | nein | Obergrenze für `max_parallel_calls`, Standard 3, im Code nie über 20 (#59, ADR-0020) |
 | `alarm_email` | nein | Empfänger der Fehler-Stopp-Mail; sonst `absender_adresse` |
 | `suchbegriffe_automatik_aktiv` | nein | Nur `true` lässt „Vorschlag umsetzen“ schreiben; sonst Probelauf (#205). Angelegt 2026-12-10 mit `false` |

@@ -229,7 +229,7 @@ def test_gate_kill_switch_and_missing_livekit_key(dispatcher_src: str) -> None:
     code = extract_js(dispatcher_src, "Gate")
     channels: list[dict[str, Any]] = [{"id": "recKANAL000000001", "Kanal": "TEST Kanal"}]
 
-    def gate(**cfg: str) -> Any:
+    def gate(now: str | None = None, **cfg: str) -> Any:
         values = {
             "dial_enabled": "true",
             "timezone": "Europe/Berlin",
@@ -241,12 +241,24 @@ def test_gate_kill_switch_and_missing_livekit_key(dispatcher_src: str) -> None:
             "anzeigenummer": "STEP-1",
         }
         values.update(cfg)
+        extra = {"now": now} if now else {}
         return run_node(
             code,
             nodes={"Load config": config_rows(**values), "Find offerable channels": channels},
+            **extra,
         )
 
     assert gate(dial_enabled="false") == []
+    # #508: Samstag und Sonntag sind fest gesperrt, auch wenn call_days sie enthält.
+    week = "1,2,3,4,5,6,7"
+    assert gate(now="2026-11-28T10:00:00+01:00", call_days=week) == []  # Samstag
+    assert gate(now="2026-11-29T10:00:00+01:00", call_days=week) == []  # Sonntag
+    assert first_json(gate(now="2026-11-27T10:00:00+01:00", call_days=week))  # Freitag
+    # #508: Ein ungültiger Sperrtag stoppt das Wählen (Fehler statt still übergangen).
+    for bad in ("2026-13-01", "2027-02-30", "24.12.2026", "2026-12-24,heiligabend", "2026-12-1"):
+        with pytest.raises(RuntimeError, match="sperrtage"):
+            gate(sperrtage=bad)
+    assert first_json(gate(sperrtage=" 2026-12-24 , 2026-12-31 "))  # Leerzeichen sind erlaubt
     assert gate(sperrtage="2026-11-26") == []
     assert gate(call_window_start="12:00", call_window_end="17:00") == []
     with pytest.raises(RuntimeError, match="livekit_api_key"):

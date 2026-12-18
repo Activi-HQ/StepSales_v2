@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
+- #508 (2026-12-18, nur Quelltext, nicht in n8n und nicht auf Cloudflare; Entscheidung Denis 2026-12-17, 18:22 Uhr, E3): Dispatcher („Gate“): ein ungültiger Eintrag in `Config.sperrtage` (nicht `YYYY-MM-DD` oder kein echtes Datum) bricht mit Fehler ab, statt still übergangen zu werden; Samstag und Sonntag sind fest gesperrt, auch wenn `call_days` 6 oder 7 enthält. Dieselbe Wochenend-Sperre in Agent-Tools (Zweittermin, Wiederwahl) und in Voice Control (`summary.ts`, neuer Grund `sperrtage_invalid` → „Config-Fehler“). Tests in `test_n8n_workflows.py` (Mutationsprobe: ohne Wochentagsfilter schlägt der Test fehl) und `dashboard/test/summary.test.ts`.
 - #498, #494, #204 (2026-12-17, n8n; Freigabe Denis im Chat 20:00 Uhr): „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ in n8n auf `main` `14c5b25` gebracht (Branchenfilter, `lead-core` `2026-12-17.7`, 46 Suchbegriffe). Alle drei inaktiv, nichts ausgeführt; Vergleich und Versionen in `n8n/workflows/README.md`, Abschnitt „Lead-Workflows auf `main` `14c5b25`“.
 
 ### Fixed
