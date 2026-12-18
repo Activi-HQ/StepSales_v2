@@ -71,7 +71,10 @@ Ist ein Rückruf mehr als 30 Minuten überfällig (`Config.callback_overdue_minu
 
 ## „Nicht mehr anrufen“ (DNC)
 
-Regel aus [AGENTS.md](../../AGENTS.md) §5: **„Kein Interesse“ oder „nicht mehr anrufen“ → höflich beenden, Lead auf DNC, nie erneut wählen.**
+Regeln aus [AGENTS.md](../../AGENTS.md) §5 (Entscheidung Denis vom 2026-12-17, #503):
+
+- **„Nicht mehr anrufen“** (ausdrücklicher Sperrwunsch) → höflich beenden, Lead auf DNC, nie erneut wählen.
+- **„Kein Interesse“** → höflich beenden, Lead auf `closed_lost` und nicht wählbar, aber **kein** DNC. Schaltet die Firma später eine neue Anzeige, darf sie wieder angesprochen werden (#501).
 
 **Im Gespräch** macht das die Agentin selbst: Ergebnis „Sperrwunsch“ (`dnc_requested`) setzt am Lead `DNC` = an und `Wählbar` = aus. „Kein Interesse“ und „Passt nicht“ setzen `Wählbar` = aus ([Vertrag](../contracts/tools-webhook.md), `log_call_outcome`). Für einen Lead mit DNC lehnen die Werkzeuge der Agentin auch Angebot, Zweittermin, Mail und Rechnung ab (`lead_dnc`).
 

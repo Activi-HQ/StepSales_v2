@@ -130,7 +130,8 @@ Entscheidungen des Owners vom 2026-12-02 ([ADR-0022](docs/adr/0022-tester-coach-
 - **„Bezahlt“** setzt nur der Stripe-Webhook; `mark_payment_received` ist **kein** Agent-Tool ([ADR-0006](docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)).
 - **E-Mail** vor jedem Versand im Gespräch bestätigen lassen.
 - **Rechnungsanschrift** (Firmenname, Straße mit Hausnummer, PLZ, Ort) vor der Rechnung im Gespräch zurücklesen und bestätigen lassen ([ADR-0025](docs/adr/0025-rechnungsanschrift-im-gespraech.md)).
-- **„Kein Interesse“ / „nicht mehr anrufen“** → höflich beenden, Lead auf `dnc`, nie erneut wählen.
+- **„Nicht mehr anrufen“** (ausdrücklicher Sperrwunsch, z. B. „streichen Sie uns“) → höflich beenden, Ergebnis `dnc_requested`, Lead auf `dnc`, nie erneut wählen.
+- **„Kein Interesse“** → höflich beenden, Ergebnis `no_interest`, Lead auf `closed_lost` und nicht wählbar, aber **kein** DNC: Bei einer neuen Anzeige darf die Firma wieder angesprochen werden (Wiederansprache #501). Entscheidung Denis, 2026-12-17, E1 (#503).
 - **Wählen** nur über den Dispatcher mit Kill-Switch `Config.dial_enabled`, Anrufzeiten Mo–Fr (Europe/Berlin), Max-Versuche, fail-closed bei Fehlern.
 
 ## 6. Dokumentation mitliefern
