@@ -575,6 +575,25 @@ Neu (`lead-core` `2026-12-11.4`, Eligibility `2026-12-11.1`): Feld `Lead-Regeln.
 
 Die Startwerte in `config/theirstack.json` (7, 60 bis 90, 91 bis 180) sind nicht geändert; maßgeblich sind die Regeln in Airtable.
 
+## Stand in n8n: Übernahme vom 2026-12-18, 17:50–18:08 Uhr (#519, #520, #521, #522, #542, #543, #546)
+
+Freigabe: Denis im Chat, 2026-12-18, 17:46 Uhr („bestätige“ zur Übernahme der Workflows und zum Deploy der Agents). Übernommen von Claude mit `update_workflow` (n8n-MCP), Quelltext von `main` `ee3edbc`. Nur übernommen: **nichts aktiviert, nichts veröffentlicht, nichts ausgeführt**, nichts in Airtable geschrieben. Bei aktiven Workflows ändert die Übernahme nur den Entwurf; die laufende Version bleibt, bis veröffentlicht wird. Uhrzeiten Europe/Sarajevo.
+
+| Workflow | Version vorher | Entwurf nachher | Live-Version | Vergleich `compare_export.mjs` gegen `ee3edbc` |
+| --- | --- | --- | --- | --- |
+| Dispatcher `24V2NkLhWgBrSgWW` (inaktiv) | `e8255cdf` | `3adabb26` | keine | Code 8/8, Nodes 31/31, Verbindungen 30/30, Gruppen 5/5; nur Node-Notizen weichen ab |
+| Fehler-Stopp `uXKc4PcGND3EImxI` (aktiv) | `31a12aa6` | `c778afaa` | `31a12aa6` (alt) | Code 2/2, Nodes 6/6, Verbindungen 5/5; nur Notiz an „Load config“ fehlt |
+| Alert `0ClyhKXnoYzqQi3D` (aktiv) | `62d8a9a7` | `2dc3137a` | `62d8a9a7` (alt) | gleich |
+| Inbound `jkSywgFAkTd5nmuJ` (aktiv) | `eb0267cf` | `98ded52b` | `eb0267cf` (alt) | Code 12/12, Nodes 37/37, Verbindungen 41/41; vier Gruppen nur in n8n (wie vorher). Enthält auch #214 (Kampagne im Inbound) |
+| Agent-Tools `RxfOpzUAF6C7yyoa` (inaktiv) | `723ee4a5` | `89bb0bbf` | keine | Code 23/23, Nodes 64/64, Verbindungen 80/80, Gruppen 10/10; Credential „StepSales Google Calendar“ am Kalender-Node fehlt (fehlte schon vorher, Credential gibt es in n8n nicht) |
+| Zahlung `w3giwJuK4l2xNV4D` (inaktiv) | `8f316a2c` | `48f82416` | keine | gleich (Code 22/22, Nodes 65/65, Verbindungen 70/70) |
+
+**Nicht übernommen:** die Lead-Workflows („Leads aus Firmen“, „Lead-Quellen (TheirStack)“, „Lead-Quellen (Apify)“) mit dem neuen `lead-core` aus #515/#533. Ihre Code-Nodes sind für `update_workflow` zu groß; sie werden wie am 2026-12-16 über den Editor im Browser importiert. Am 2026-12-18 war kein Browser verbunden. Wählbare Nummern prüfen Dispatcher und Agent unabhängig davon (#515).
+
+**Veröffentlichen** (eigenes „bestätige“): Fehler-Stopp und Alert sofort möglich. Inbound erst zusammen mit dem Deploy von `stepsales-inbound`, weil der Workflow `status` und `dnc` neu zurückgibt und Kandidaten ohne Personendaten liefert (#521). Dispatcher, Agent-Tools und Zahlung bleiben inaktiv bis zum Pilot.
+
+**Rückweg:** in n8n die Version „vorher“ wiederherstellen (`get_workflow_history`).
+
 ## Quelltext weiter als n8n: Inbound-Erkennung (#521, 2026-12-18)
 
 Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“, zusammen mit dem Deploy des Inbound-Agenten, weil Agent und Workflow die neuen Felder `status`/`dnc` gemeinsam brauchen).
