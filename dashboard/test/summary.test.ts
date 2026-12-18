@@ -305,6 +305,15 @@ test('Wählbetrieb: Kill-Switch, Anrufzeit, Sperrtag und fehlende Config', () =>
   );
   assert.equal(state(CONFIG, new Date('2026-12-05T09:00:00.000Z')), 'outside_window'); // Samstag
   assert.equal(state({ ...CONFIG, sperrtage: '2026-12-01' }), 'outside_window');
+  // #508: Wochenende fest gesperrt, auch wenn call_days es enthält; ungültiger Sperrtag stoppt das Wählen.
+  assert.equal(code({ ...CONFIG, call_days: '1,2,3,4,5,6,7' }, new Date('2026-12-05T09:00:00.000Z')), 'no_call_day'); // Samstag
+  for (const bad of ['2026-13-01', '2027-02-30', '24.12.2026', '2026-12-24,heiligabend']) {
+    assert.equal(code({ ...CONFIG, sperrtage: bad }), 'sperrtage_invalid');
+    assert.equal(state({ ...CONFIG, sperrtage: bad }), 'config_error');
+  }
+  assert.equal(code({ ...CONFIG, sperrtage: ' 2026-12-24 , 2026-12-31 ' }), 'ready');
+  assert.equal(code({ ...CONFIG, sperrtage: '2026-12-24 2026-12-31;2027-01-01\n2027-01-06' }), 'ready');
+  assert.equal(code({ ...CONFIG, sperrtage: '2026-12-24 2026-12-01' }), 'blocked_day');
   const { dial_enabled: _drop, ...noSwitch } = CONFIG;
   assert.equal(state(noSwitch), 'unknown');
 });
