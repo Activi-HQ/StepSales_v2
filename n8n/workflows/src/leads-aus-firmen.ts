@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-18.5';
+const LEAD_CORE_VERSION = '2026-12-18.6';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -992,11 +992,22 @@ function cleanContactName(name) {
   const kept = [];
   const before = [];
   const all = cleanText(name).split(' ');
+  // A word right before "Str." or "Straße" is part of the street ("Hans-Sachs Str. 7"; #494, sample 2026-12-18).
+  // A street may have more words ("Hans Sachs Straße"): before a separate street word a name keeps
+  // at most two name words, the rest goes with the street (Graphify, PR #548).
+  const streetAt = all.findIndex((t) => /^(str\\.?|straße|strasse)$/i.test(t));
+  const toStreet = new Set();
+  if (streetAt > 0) {
+    const core = [];
+    for (let i = 0; i < streetAt; i += 1) {
+      if (all[i] && !/\\d/.test(all[i]) && !isLead(all[i]) && !PARTICLE_WORD.test(all[i])) core.push(i);
+    }
+    toStreet.add(streetAt - 1);
+    core.slice(2).forEach((i) => toStreet.add(i));
+  }
   for (let i = 0; i < all.length; i += 1) {
     const t = all[i];
-    if (!t || /\\d/.test(t) || STREET_TOKEN.test(t)) continue;
-    // A word right before "Str." or "Straße" is part of the street ("Hans-Sachs Str. 7"; #494, sample 2026-12-18).
-    if (/^(str\\.?|straße|strasse)$/i.test(all[i + 1] || '')) continue;
+    if (!t || /\\d/.test(t) || STREET_TOKEN.test(t) || toStreet.has(i)) continue;
     const lead = isLead(t);
     // A house number right after the word makes it a street ("Anna Hansaring 12").
     const numbered = /^\\d/.test(all[i + 1] || '');
@@ -1133,10 +1144,15 @@ function contactInText(text, company) {
   const parts = name.split(' ');
   if (parts.length < 3) return name;
   // Only the name itself followed by the street counts, not the same word elsewhere in the ad (Graphify, PR #548).
+  // The last word goes only when every place with the full name is followed by the street: a street
+  // named like the contact elsewhere in the ad keeps the name (Graphify, PR #548, second round).
   const escaped = parts.map((p) => p.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&')).join('\\\\s+');
   const plain = contactLines(text).join('\\n');
-  const street = new RegExp('(?<![A-Za-zÄÖÜäöüß])' + escaped + '(?:-|[ \\\\t])(?:Str\\\\.|Straße|Strasse)(?![A-Za-zÄÖÜäöüß])');
-  return street.test(plain) ? parts.slice(0, -1).join(' ') : name;
+  const at = new RegExp('(?<![A-Za-zÄÖÜäöüß])' + escaped + '(?![A-Za-zÄÖÜäöüß])', 'g');
+  const street = /^(?:-|[ \\t])(?:Str\\.|Straße|Strasse)(?![A-Za-zÄÖÜäöüß])/;
+  const places = [...plain.matchAll(at)];
+  const allStreet = places.length > 0 && places.every((m) => street.test(plain.slice(m.index + m[0].length)));
+  return allStreet ? parts.slice(0, -1).join(' ') : name;
 }
 
 function contactInTextRaw(text, company) {

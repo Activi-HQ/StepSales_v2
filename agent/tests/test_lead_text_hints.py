@@ -693,3 +693,20 @@ def test_contact_keeps_last_word_when_street_is_on_the_next_line() -> None:
 def test_contact_bare_place_word_can_be_a_surname() -> None:
     text = "Ansprechpartner: Herr Max Schule, Tel. 0123 456789"
     assert contact(text, "Muster GmbH") == "Herr Max Schule"
+
+
+def test_contact_keeps_full_name_when_a_street_elsewhere_has_the_same_name() -> None:
+    # Fiktive Daten. Eine Straße mit dem vollen Namen an anderer Stelle
+    # kürzt den Kontakt nicht (Graphify, PR #548).
+    text = (
+        "Ansprechpartnerin: Frau Anna Maria Muster, Tel. 0123 456789.\n"
+        "Unser Standort: Anna Maria Muster Straße 3, 12345 Musterstadt"
+    )
+    assert contact(text, "Muster GmbH") == "Frau Anna Maria Muster"
+
+
+def test_clean_contact_name_drops_a_street_of_several_words() -> None:
+    # Fiktive Daten. "Hans Sachs Straße" ist die Straße, nicht der Name (Graphify, PR #548).
+    assert call('cleanContactName("Anna Muster Hans Sachs Straße 7")') == "Anna Muster"
+    assert call('cleanContactName("Frau Anna Muster Hans Sachs Straße 7")') == "Frau Anna Muster"
+    assert call('cleanContactName("Petra Muster Str. 7")') == "Petra"
