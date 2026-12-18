@@ -129,7 +129,7 @@ _RULES = [
             r"\b(sperren|streichen|löschen)\s+sie\s+(bitte\s+)?(mich|uns)\b"
             r"(?!\s+(bitte\s+)?(den|die|das|ein|eine)\s+(?!(telefon)?nummer\b|daten\b|kontaktdaten\b))"
         ),
-        forbids=_DATA_CHANGE,
+        forbids=_r(rf"^(?!.*{_LIST}).*({_DATA_CHANGE.pattern})"),
     ),
     # Nummer oder Daten löschen, aber nicht ändern und nicht die Anzeige
     _Rule(

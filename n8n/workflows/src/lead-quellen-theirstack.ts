@@ -80,6 +80,8 @@ function legalForm(name) {
 function normPhone(p) {
   let d = String(p == null ? '' : p).replace(/\\(0\\)/g, '').replace(/[^\\d+]/g, '');
   if (d.startsWith('0049')) d = '+49' + d.slice(4);
+  // #533: "+49 030 …": trunk 0 after the country code is dropped.
+  if (d.startsWith('+490')) d = '+49' + d.slice(4);
   else if (d.startsWith('00')) d = '+' + d.slice(2);
   else if (d.startsWith('0')) d = '+49' + d.slice(1);
   return /^\\+[1-9]\\d{6,14}$/.test(d) ? d : '';
@@ -756,7 +758,7 @@ const PHONE_IN_TEXT = new RegExp('(?:(?:\\\\+|\\\\b00)[1-9]\\\\d{0,2}' + PHONE_S
 const PHONE_LABEL_WINDOW = 32;
 const PHONE_LABEL_BAD = /(?:\\btele?fax|\\bfax(?:nummer|nr\\.?|-?nr\\.?)?\\b|\\bsteuer[\\s-]?(?:nummer|nr\\.?\\B|nr\\b|id\\w*|identifikation\\w*)|\\bst\\.?-?nr\\b|\\bust\\.?-?(?:id|idnr|nr)\\b|\\bust\\b|\\bumsatzsteuer|\\bfinanzamt\\b|\\breferenz|\\bref\\.|\\bkennziffer\\b|\\bkennz\\.|\\biban\\b|\\bbic\\b|\\bkonto|\\bblz\\b|\\bbankleitzahl\\b|\\bhrb\\b|\\bhra\\b|\\bhandelsregister|\\bregisternummer\\b|\\bamtsgericht\\b|\\baktenzeichen\\b|\\bstellen-?id\\b|\\bjob-?id\\b|\\bstellennummer\\b|\\bpersonalnummer\\b|\\bkundennummer\\b|\\bprojektnummer\\b|\\bgehalt\\b|\\bbrutto\\b|€|\\beur\\b)/g;
 // "unter" alone is weak: it counts as a phone label only when no bad label stands before the number.
-const PHONE_LABEL_GOOD = /(?:\\btelefon|\\btel\\b|\\btel\\.|\\bfon\\b|\\bphone\\b|\\brufnummer\\b|\\bdurchwahl\\b|\\bmobil(?:nummer|nr\\.?|funk|telefon)?\\b|\\bhandy(?:nummer|nr\\.?)?\\b|\\banrufen\\b|\\banruf\\b|\\berreichen\\b|\\berreichbar\\b|\\bzentrale\\b)/g;
+const PHONE_LABEL_GOOD = /(?:\\btelefon|\\btel\\b|\\btel\\.|\\bfon\\b|\\bphone\\b|\\brufnummer\\b|\\bdurchwahl\\b|\\bmobil(?:e|nummer|nr\\.?|funk\\w*|telefon\\w*)?\\b|\\bhandy(?:nummer|nr\\.?)?\\b|\\banrufen\\b|\\banruf\\b|\\berreichen\\b|\\berreichbar\\b|\\bzentrale\\b)/g;
 const PHONE_LABEL_WEAK = /\\bunter\\b/g;
 const PHONE_LABEL_MESSAGE = /(?:\\bwhats\\s?app\\b|\\bsms\\b|\\bsignal\\b|\\btelegram\\b)/g;
 // ---- #279: contact person and stated company size from the ad text ----

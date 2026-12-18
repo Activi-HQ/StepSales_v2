@@ -105,6 +105,7 @@ from stepsales_agent.main import fallback_outcome, on_conversation_item
         "Ich möchte nie wieder kontaktiert werden.",
         "Löschen Sie uns bitte die Nummer, wir wollen keine Anrufe.",
         "Nehmen Sie uns wegen der Anzeige aus Ihrer Liste.",
+        "Sperren Sie mich aus Ihrer Liste und korrigieren Sie nichts mehr.",
     ],
 )
 def test_detects_clear_dnc_requests(text: str) -> None:

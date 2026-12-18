@@ -48,7 +48,7 @@ const E164 = /^[+][1-9][0-9]{6,14}$/;
 // #515: like the dispatcher (Select calls): only German numbers, no special services.
 export const BLOCKED_PHONE_PREFIXES = ['+490', '+49110', '+49112', '+49115', '+49116', '+49118', '+4912', '+49137', '+49138', '+49180', '+49181', '+4919', '+49310', '+49311', '+49700', '+49800', '+49900'];
 export const isDialablePhone = (raw: string): boolean => {
-  const p = raw.replace(/\(0\)/g, '').replace(/[^0-9+]/g, '');
+  const p = raw.replace(/\(0\)/g, '').replace(/[^0-9+]/g, '').replace(/^\+490/, '+49');
   return E164.test(p) && p.startsWith('+49') && !BLOCKED_PHONE_PREFIXES.some((x) => p.startsWith(x));
 };
 const PAGE_SIZE = 100;

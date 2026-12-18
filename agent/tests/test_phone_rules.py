@@ -103,6 +103,8 @@ def dialable_js(phone: str) -> str:
             ["+49300000002", "+491710000001"],
         ),
         ("Mobilnummer 0171 0000001", ["+491710000001"]),
+        ("Mobile: 0171 0000001", ["+491710000001"]),
+        ("Telefon +49 030 0000001", ["+49300000001"]),
         # A number on the next line is not part of the fax list.
         ("Fax 030 0000001\n030 0000002", ["+49300000002"]),
     ],
