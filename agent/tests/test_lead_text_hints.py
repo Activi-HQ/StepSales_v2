@@ -681,5 +681,15 @@ def test_contact_keeps_surname_when_a_street_elsewhere_shares_it(text: str) -> N
 
 def test_contact_without_salutation_needs_two_words_after_street_cut() -> None:
     text = "Ihre Bewerbung an:\nAnna Muster Str. 7, 12345 Musterstadt\nTel. 0123 456789"
-    assert contact(text, "Muster GmbH") in ("", "Anna Muster")
-    assert contact(text, "Muster GmbH") != "Anna"
+    # Ohne Anrede braucht es Vor- und Nachname; der Pfad hier findet keinen sicheren Namen.
+    assert contact(text, "Muster GmbH") == ""
+
+
+def test_contact_keeps_last_word_when_street_is_on_the_next_line() -> None:
+    text = "Ihre Ansprechpartnerin:\nFrau Anna Maria Muster\nStraße 5, 12345 Ort\nTel. 0123 456789"
+    assert contact(text, "Muster GmbH") == "Frau Anna Maria Muster"
+
+
+def test_contact_bare_place_word_can_be_a_surname() -> None:
+    text = "Ansprechpartner: Herr Max Schule, Tel. 0123 456789"
+    assert contact(text, "Muster GmbH") == "Herr Max Schule"

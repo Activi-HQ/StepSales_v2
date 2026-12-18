@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-18.4';
+const LEAD_CORE_VERSION = '2026-12-18.5';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1001,7 +1001,8 @@ function trimContactName(raw, needTwo) {
   const lead = [];
   while (tokens.length && (/^(Frau|Herr)$/.test(tokens[0]) || new RegExp('^' + PERSON_TITLE + '$').test(tokens[0]))) lead.push(tokens.shift());
   const isWord = (t) => NOT_A_NAME.test(t.replace(/[.,]$/, '')) || ROLE_WORD.test(t);
-  const isPlace = (t) => PLACE_WORD_END.test(t.replace(/[.,]$/, ''));
+  // Only a compound counts ("Musterschule"); the bare word "Schule" can be a surname (Graphify, PR #548).
+  const isPlace = (t) => { const w = t.replace(/[.,]$/, ''); return PLACE_WORD_END.test(w) && !/^(schule|zentrum)$/i.test(w); };
   // Trailing words, place words and particles go: "Erika Muster Über", "Erika Muster von der" (#494, sample 2026-12-18).
   while (tokens.length > 1 && (isWord(tokens[tokens.length - 1]) || isPlace(tokens[tokens.length - 1]) || PARTICLE_WORD.test(tokens[tokens.length - 1]))) tokens.pop();
   // A place word in the middle of a name stays (a surname may end like that); a "name" of place words only is none.
@@ -1114,7 +1115,7 @@ function contactInText(text, company) {
   // Only the name itself followed by the street counts, not the same word elsewhere in the ad (Graphify, PR #548).
   const escaped = parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
   const plain = contactLines(text).join('\n');
-  const street = new RegExp('(?<![A-Za-zÄÖÜäöüß])' + escaped + '(?:-|\\s)(?:Str\\.|Straße|Strasse)(?![A-Za-zÄÖÜäöüß])');
+  const street = new RegExp('(?<![A-Za-zÄÖÜäöüß])' + escaped + '(?:-|[ \\t])(?:Str\\.|Straße|Strasse)(?![A-Za-zÄÖÜäöüß])');
   return street.test(plain) ? parts.slice(0, -1).join(' ') : name;
 }
 
