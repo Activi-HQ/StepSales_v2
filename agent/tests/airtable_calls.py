@@ -388,11 +388,16 @@ def _p(title: str, *steps: Step | Sub | Http | str) -> Route:
 
 
 _DISP_GATE = ("Load config", "Find offerable channels")
-_DISP_LEADS = (*_DISP_GATE, Step("Find active calls", pages="pa"), "Find eligible leads")
+_DISP_LEADS = (
+    *_DISP_GATE,
+    Step("Find active calls", pages="pa"),
+    "Find campaigns",
+    "Find eligible leads",
+)
 _DISP_FULL = (
     *_DISP_LEADS,
+    "Find priority leads",
     "Find due appointments",
-    "Find campaigns",
     "Find guides",
     "Find actions",
     Step("Find calls today", pages="pc"),

@@ -1381,6 +1381,7 @@ def test_verify_requires_eligibility(
                 "room": "call-TESTLEAD000001-abc123",
                 "attempts": 1,
                 "reserve_until": "2026-11-26T09:20:00.000Z",
+                "selected_at": "2026-11-26T09:00:00.000Z",
                 "agent": "stepsales-gemini",
                 "agent_was_set": False,
             }
@@ -1513,6 +1514,7 @@ def _selection(lead_id: str, room: str, **extra: Any) -> dict[str, Any]:
         "agent_was_set": False,
         "attempts": 1,
         "reserve_until": "2026-11-26T09:20:00.000Z",
+        "selected_at": RUN_START,
         **SEL_CAMPAIGN,
     }
     sel.update(extra)
@@ -1717,9 +1719,10 @@ def test_kill_switch_during_wait_stops_the_run(
 
 
 def test_reservation_fails_closed_without_run_start(dispatcher_src: str) -> None:
+    # #519: Das Zeitbudget beginnt am Ende der Auswahl; fehlt der Zeitpunkt, wird nicht reserviert.
     sel = _selection("recTESTLEAD000001", "call-TESTLEAD000001-runA")
-    gate = {k: v for k, v in _gate_run().items() if k != "started_at"}
-    nodes = {"Gate": [gate], "Select calls": [sel]}
+    sel.pop("selected_at")
+    nodes = {"Gate": [_gate_run()], "Select calls": [sel]}
     assert (
         run_node(
             extract_js(dispatcher_src, "Verify and reserve"), nodes=nodes, input_json=_fresh_lead()
@@ -2073,3 +2076,12 @@ def test_offer_mail_lists_channel_positions(agent_tools_src: str) -> None:
     assert lines[0].startswith("- StepStone, 30 Tage: 980,00") and lines[0].endswith("netto")
     assert lines[1].startswith("- Kleinanzeigen Basis: 70,00")
     assert lines[2].startswith("- Portal 60 Tage: 630,00")  # Laufzeit nicht doppelt
+
+
+def test_reservation_budget_starts_at_selection_not_at_gate(dispatcher_src: str) -> None:
+    """#519 (M5): Die acht Lese-Aufrufe vor der Auswahl zählen nicht gegen settle/2. Gate vor
+    30 s, Auswahl vor 1 s: reservieren und bestätigen geht."""
+    sel = _selection("recTESTLEAD000001", "call-TESTLEAD000001-runA", selected_at=_at(30))
+    assert first_json(_verify(dispatcher_src, _fresh_lead(), sel, at=31))["Versuche"] == 1
+    # Gemessen ab der Auswahl: nach settle/2 (4 s) ist es zu spät, wie bisher ab dem Gate.
+    assert _verify(dispatcher_src, _fresh_lead(), sel, at=35) == []

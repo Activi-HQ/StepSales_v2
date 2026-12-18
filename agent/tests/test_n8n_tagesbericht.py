@@ -1099,6 +1099,10 @@ def test_dialable_formula_is_the_dispatcher_formula_without_timing(src: str) -> 
     tail = "{{ $('Gate').first().json.test_only ? ', {Testdaten}' : '' }}"
     assert tail in theirs.group(1)
     dispatcher_args = _top_level_args(theirs.group(1).replace(tail, ""))
+    # Nur Leads aus Kampagnen im Status Aktiv oder Test (#519); der Bericht zählt alle wählbaren.
+    campaign = "{{ $('Lead filter').first().json.campaign }}"
+    assert campaign in dispatcher_args
+    dispatcher_args.remove(campaign)
     timing = [a for a in dispatcher_args if re.search(r"Versuche|Nächster Versuch|Reserviert", a)]
     assert len(timing) == 3
     assert _top_level_args(mine.group(1)) == [a for a in dispatcher_args if a not in timing]

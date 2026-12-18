@@ -48,6 +48,8 @@ Jeder Lauf schreibt beim Reservieren eine eigene Kennung in das neue Feld `Leads
 
 Beide Abbrüche enden ohne Fehler, lösen also keinen Fehler-Stopp aus.
 
+**Nachtrag 2026-12-18 (#519, Befund M5 der Tiefenprüfung vom 2026-12-17):** Gemessen wird ab dem Ende der Auswahl (`selected_at`, gesetzt in „Select calls“), nicht mehr ab dem Gate (`started_at`). Zwischen Gate und Auswahl liegen acht bis neun Lese-Aufrufe an Airtable; ab dem Gate gemessen hätte schon das Lesen die halbe Wartezeit (4 s) aufbrauchen können, und der Lauf hätte nie reserviert. Das Verfahren bleibt gleich: Die Lese-Aufrufe vor der Auswahl schreiben nichts, entscheidend ist der Abstand zwischen dem frischen Lesen in „Verify and reserve“ und dem Bestätigen. Die tatsächliche Laufzeit wird im ersten Testlauf gemessen.
+
 ## Konsequenzen
 
 - Eine freie Leitung wird nach dem Anrufende in etwa 10 statt in bis zu 120 Sekunden neu belegt (Wartezeit plus Airtable-Aufrufe; nicht gemessen).
