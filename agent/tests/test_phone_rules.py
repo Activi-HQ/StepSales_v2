@@ -71,6 +71,23 @@ def dialable_js(phone: str) -> str:
         ("WhatsApp 0171 0000001 oder Telefon 030 0000002", ["+49300000002", "+491710000001"]),
         # Dates and salaries are not phones.
         ("Gehalt 3000 bis 4000 Euro, Start 01.02.2027", []),
+        # Review PR #530: labels are whole words, not fragments of other words.
+        ("Lust auf mehr? Telefon 030 0000001", ["+49300000001"]),
+        ("Start im August. Telefon 030 0000001", ["+49300000001"]),
+        ("Steuerberater Test, Tel. 030 0000001", ["+49300000001"]),
+        ("Industriekaufmann gesucht: 030 0000001", ["+49300000001"]),
+        ("Mehrarbeit wird vergütet. 030 0000001", ["+49300000001"]),
+        # "unter" does not turn a fax number into a phone.
+        ("Fax unter 030 0000001, Telefon unter 030 0000002", ["+49300000002"]),
+        # A WhatsApp label belongs only to the number right after it.
+        ("WhatsApp 0171 0000001, 030 0000002", ["+49300000002", "+491710000001"]),
+        # Non-breaking spaces inside the number.
+        ("Telefon 030\u00a00000\u00a0001", ["+49300000001"]),
+        # Two numbers next to each other are read one by one.
+        ("Tel. 030 0000001 / 0151 0000002", ["+49300000001", "+491510000002"]),
+        ("Tel. 030 / 1000001", ["+49301000001"]),
+        # Label on the line above the number.
+        ("Fax:\n030 0000001\nTelefon:\n030 0000002", ["+49300000002"]),
     ],
 )
 def test_phones_in_ad_text(text: str, expected: list[str]) -> None:
@@ -155,5 +172,24 @@ def test_blocked_prefixes_are_the_same_in_all_three_places() -> None:
 
 
 def test_dispatcher_skips_special_numbers() -> None:
+    # Review PR #530: run "Select calls" with a hotline lead and a normal lead.
+    from test_n8n_dispatcher_kampagne import lead, pick
+
     code = extract_js(load_src("dispatcher.ts"), "Select calls")
-    assert "!dialable(phone)" in code
+    out = pick(code, [lead(1, Telefon="+491805000001"), lead(2)])
+    assert [o["lead_id"] for o in out] == ["recLEAD0000000002"]
+    assert pick(code, [lead(1, Telefon="+41440000001")]) == []
+
+
+def test_lead_takes_the_first_dialable_phone_of_its_ads() -> None:
+    # Review PR #530: a hotline on the newest ad must not hide a normal number on another ad.
+    from test_lead_core import _ad, _build, _firma
+
+    newest = _ad(
+        "recA2",
+        "Buchhalter (m/w/d)",
+        **{"Zuletzt gesehen": "2026-11-30T12:00:00+01:00", "Kontakt Telefon": "0180 5000001"},
+    )
+    r = _build([_firma()], [_ad("recA1", "Buchhalter (m/w/d)"), newest], [])
+    assert r["create"][0]["Telefon"] == "+49300000001"
+    assert r["create"][0]["Eligibility Status"] == "eligible"

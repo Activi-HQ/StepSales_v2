@@ -721,14 +721,16 @@ function routeStrategy(sources, signals) {
 // with an optional "(0)" or an area code in brackets, and stops at the first other bracket, so
 // "030 1234567 (8-16 Uhr)" ends before the opening hours and "+41 (0)44 …" keeps its country code.
 const PHONE_SEP = '[ \\t\\-\\/]*';
-const PHONE_IN_TEXT = new RegExp('(?:(?:\\+|\\b00)[1-9]\\d{0,2}' + PHONE_SEP + '(?:\\(0\\)' + PHONE_SEP + ')?|\\(?\\b0)\\(?[1-9](?:\\)?' + PHONE_SEP + '\\d){5,13}', 'g');
+const PHONE_IN_TEXT = new RegExp('(?:(?:\\+|\\b00)[1-9]\\d{0,2}' + PHONE_SEP + '(?:\\(0\\)' + PHONE_SEP + ')?|\\(?\\b0)\\(?[1-9](?:\\)?(?![ \\t]+[\\/-][ \\t]+(?:0|\\+))' + PHONE_SEP + '\\d){5,13}', 'g');
 // Words right before a number. A number after one of PHONE_LABEL_BAD is never a phone to call
 // (fax, tax and register numbers, bank data, reference and job ids); a number after one of
 // PHONE_LABEL_GOOD is preferred; WhatsApp/SMS numbers come last. The label nearest to the number wins.
 const PHONE_LABEL_WINDOW = 32;
-const PHONE_LABEL_BAD = /(?:telefax|fax|steuer|st\.?-?nr|ust|umsatzsteuer|finanzamt|referenz|ref\.|kennziffer|kennz\.?|iban|bic|konto|blz|bankleitzahl|hrb|hra|handelsregister|registernummer|amtsgericht|aktenzeichen|stellen-?id|job-?id|stellennummer|personalnummer|kundennummer|projektnummer|gehalt|brutto|€|eur\b)/g;
-const PHONE_LABEL_GOOD = /(?:telefon|tel\b|tel\.|fon\b|phone|rufnummer|durchwahl|mobil|handy|anrufen|anruf|erreichen|erreichbar|zentrale|\bunter\b)/g;
-const PHONE_LABEL_MESSAGE = /(?:whats\s?app|\bsms\b|signal|telegram)/g;
+const PHONE_LABEL_BAD = /(?:\btele?fax|\bfax\b|\bsteuer(?:nummer|-?nr\.?|-?id)|\bst\.?-?nr\b|\bust\.?-?(?:id|idnr|nr)\b|\bust\b|\bumsatzsteuer|\bfinanzamt\b|\breferenz|\bref\.|\bkennziffer\b|\bkennz\.|\biban\b|\bbic\b|\bkonto|\bblz\b|\bbankleitzahl\b|\bhrb\b|\bhra\b|\bhandelsregister|\bregisternummer\b|\bamtsgericht\b|\baktenzeichen\b|\bstellen-?id\b|\bjob-?id\b|\bstellennummer\b|\bpersonalnummer\b|\bkundennummer\b|\bprojektnummer\b|\bgehalt\b|\bbrutto\b|€|\beur\b)/g;
+// "unter" alone is weak: it counts as a phone label only when no bad label stands before the number.
+const PHONE_LABEL_GOOD = /(?:\btelefon|\btel\b|\btel\.|\bfon\b|\bphone\b|\brufnummer\b|\bdurchwahl\b|\bmobil|\bhandy\b|\banrufen\b|\banruf\b|\berreichen\b|\berreichbar\b|\bzentrale\b)/g;
+const PHONE_LABEL_WEAK = /\bunter\b/g;
+const PHONE_LABEL_MESSAGE = /(?:\bwhats\s?app\b|\bsms\b|\bsignal\b|\btelegram\b)/g;
 // ---- #279: contact person and stated company size from the ad text ----
 // Only what the ad itself prints (ADR-0014 F1). Patterns are built from strings so the parts stay
 // readable; measured on the 50 TheirStack ads of 2026-12-09: 0 names before, see PR for after.
@@ -878,20 +880,29 @@ function lastLabelAt(re, s) {
 
 // #515: dialable phone numbers in the ad text, best first: numbers labelled as phone, then unlabelled
 // ones, then WhatsApp/SMS; numbers after a fax, tax, register or reference label are left out.
+// The label context ends at the previous number, so a label belongs only to the number right after it.
+// A line holding only the number takes its label from the end of the line above ("Telefon:\n030 …").
+// A number ends before " / " or " - " followed by 0 or + (the next number starts there).
 function phonesInText(text) {
-  const s = String(text || '');
+  const s = String(text || '').replace(/[\u00a0\u202f\u2007]/g, ' ');
   const found = [];
+  let prevEnd = 0;
   for (const m of s.matchAll(PHONE_IN_TEXT)) {
-    const phone = dialablePhone(m[0]);
-    if (!phone) continue;
     const lineStart = s.lastIndexOf('\n', m.index - 1) + 1;
-    const before = s.slice(Math.max(lineStart, m.index - PHONE_LABEL_WINDOW), m.index).toLowerCase();
+    let before = s.slice(Math.max(lineStart, prevEnd, m.index - PHONE_LABEL_WINDOW), m.index).toLowerCase();
+    if (!/[a-zäöü€]/.test(before) && lineStart > 0 && lineStart > prevEnd) {
+      const prevLineStart = s.lastIndexOf('\n', lineStart - 2) + 1;
+      before = s.slice(Math.max(prevLineStart, prevEnd, lineStart - 1 - PHONE_LABEL_WINDOW), lineStart - 1).toLowerCase() + ' ' + before;
+    }
+    prevEnd = m.index + m[0].length;
     const bad = lastLabelAt(PHONE_LABEL_BAD, before);
     const good = lastLabelAt(PHONE_LABEL_GOOD, before);
+    const weak = lastLabelAt(PHONE_LABEL_WEAK, before);
     const msg = lastLabelAt(PHONE_LABEL_MESSAGE, before);
-    if (bad > good && bad > msg) continue;
-    const rank = good > msg ? 0 : msg > -1 ? 2 : 1;
-    found.push({ phone, rank, at: m.index });
+    if (bad > -1 && bad > good && bad > msg) continue;
+    const rank = good > msg || (weak > msg && bad < 0) ? 0 : msg > -1 ? 2 : 1;
+    const phone = dialablePhone(m[0]);
+    if (phone) found.push({ phone, rank, at: m.index });
   }
   found.sort((a, b) => a.rank - b.rank || a.at - b.at);
   return [...new Set(found.map((f) => f.phone))];
@@ -1414,8 +1425,9 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const key = cleanText(f['Firmen-Schlüssel']);
     const byKey = !byLink && key ? ls.filter((l) => cleanText(l['Firmen-Schlüssel']) === key) : [];
     const byNewest = (list) => list.slice().sort((a, b) => String(b.last_seen_at || b.fetched_at).localeCompare(String(a.last_seen_at || a.fetched_at)));
-    const phoneOf = (list) => { const w = list.find((p) => normPhone(p.contact_phone)); return w ? normPhone(w.contact_phone) : ''; };
-    const firmPhone = String(f['Telefone'] || '').split('\n').map(normPhone).find(Boolean) || '';
+    // #515: only dialable numbers count for the lead's phone and for matching by phone.
+    const phoneOf = (list) => { const w = list.find((p) => dialablePhone(p.contact_phone)); return w ? dialablePhone(w.contact_phone) : ''; };
+    const firmPhone = String(f['Telefone'] || '').split('\n').map(dialablePhone).find(Boolean) || '';
     // The match with existing leads uses all ads, as before #320: a lead found so far stays found.
     const matchPhone = phoneOf(byNewest(allPs)) || firmPhone;
     const byPhone = !byLink && !byKey.length && matchPhone ? ls.filter((l) => normPhone(l['Telefon']) === matchPhone) : [];
