@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pytest
@@ -207,3 +208,14 @@ def test_alert_reads_no_campaign_data(src: str) -> None:
     assert src.count("operation: 'search'") == 4
     for table in ("Kampagnen", "Leitfäden", "Aktionen", "Lead-Regeln", "Leads"):
         assert f"cachedResultName: '{table}'" not in src
+
+
+def test_calls_without_result_include_livekit_events(src: str) -> None:
+    """#520 (M19): Beide Workflows, die einen Anruf ohne Ergebnis auf failed setzen, zählen.
+    Der Suchtext muss zum Text passen, den sie in „Zusammenfassung“ schreiben."""
+    start = src.index("name: 'Find calls without result'")
+    formula = src[start : src.index("options:", start)]
+    for name in ("ergebnisabgleich.ts", "livekit-ereignisse.ts"):
+        marker = re.search(r"(vo[mn] [A-Za-z-]+ gesetzt)", load_src(name))
+        assert marker, name
+        assert f"FIND('{marker.group(1)}', {{Zusammenfassung}})" in formula, name

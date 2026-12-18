@@ -6,6 +6,7 @@ Gilt für den n8n-Workflow „StepSales – Dispatcher“ (`24V2NkLhWgBrSgWW`). 
 
 - Fehlanruf, Beschwerde, falsche Ansage, technischer Fehler, Verdacht auf Datenfehler.
 - Alarm-Mail „StepSales: Wählen gestoppt“ (der Fehler-Stopp hat schon abgeschaltet).
+- Alarm-Mail „StepSales: WÄHLEN NICHT GESTOPPT – sofort handeln“: Der Fehler-Stopp konnte `dial_enabled` nicht schreiben (Airtable antwortet nicht, drei Versuche, #520). **Sofort** wie unten stoppen, notfalls den Dispatcher in n8n deaktivieren.
 
 ## Sofort stoppen (unter 1 Minute)
 
@@ -22,7 +23,7 @@ Härter, falls Airtable nicht erreichbar ist: in n8n den Dispatcher deaktivieren
 - `Config.dial_enabled` → **Beschreibung**: Bei automatischem Stopp steht dort `AUTO-STOP <Zeit>: <Workflow> / <Node>: <Fehler>`.
 - n8n → Executions des Workflows aus der Beschreibung öffnen.
 - Airtable **Leads** → Spalte **Fehlernotiz**; Leads mit Fehler sind auf **Wählbar** = aus gesetzt.
-- Airtable **Anrufe** → Zeilen mit `Ergebnis = failed` und Zusammenfassung „Ergebnisabgleich“ oder „Technischer Abbruch“.
+- Airtable **Anrufe** → Zeilen mit `Ergebnis = failed` und Zusammenfassung „Ergebnisabgleich“, „LiveKit-Ereignisse“, „Technischer Abbruch“, „nur Testanrufe“ oder „ohne SIP-Trunk“.
 
 ## Wieder freigeben
 
@@ -43,6 +44,7 @@ Erst wenn die Ursache behoben ist:
 | --- | --- |
 | Fehler in Dispatcher, Ergebnisabgleich oder Agent-Tools | Fehler-Stopp: `dial_enabled = false` + Alarm-Mail (sobald als Error-Workflow verknüpft) |
 | Dispatch an LiveKit fehlgeschlagen | Lead gesperrt + Fehler-Stopp |
+| Drei abgeschlossene Anrufe in Folge mit `Ergebnis = failed` in den letzten 30 Minuten (z. B. Trunk-Störung, falsches Secret, Agent nimmt nur Testanrufe an) | „Select calls“ bricht ab → Fehler-Stopp (#520). Ursache in den LiveKit-Agent-Logs und in **Anrufe** → Zusammenfassung prüfen. Wird innerhalb von 30 Minuten nach dem letzten Fehlschlag wieder eingeschaltet und schlägt der nächste Anruf wieder fehl, stoppt es sofort wieder |
 | `livekit_api_key` fehlt | Dispatcher bricht ab → Fehler-Stopp |
 | Zweittermin ohne Thema und ohne Erstgespräch | Dispatcher bricht ab → Fehler-Stopp (Lead bleibt bis Reservierungsende gesperrt) |
 | Zweittermin 45 Min. nach Beginn nicht geführt | Termin `rescheduled`, Lead Wählbar aus + Fehlernotiz |

@@ -573,6 +573,20 @@ Neu (`lead-core` `2026-12-11.4`, Eligibility `2026-12-11.1`): Feld `Lead-Regeln.
 
 Die Startwerte in `config/theirstack.json` (7, 60 bis 90, 91 bis 180) sind nicht geändert; maßgeblich sind die Regeln in Airtable.
 
+## Quelltext weiter als n8n: Fehlschläge, Fehler-Stopp und Alert (#520, 2026-12-18)
+
+Nur Quelltext, **nicht in n8n übernommen** (Übernahme erst nach „bestätige“ von Denis oder Adel).
+
+| Workflow / Node | Änderung im Quelltext |
+| --- | --- |
+| Dispatcher / Find calls today | liest zusätzlich `Ergebnis` |
+| Dispatcher / Select calls | bricht ab, wenn die drei jüngsten abgeschlossenen Anrufe der letzten 30 Minuten alle `failed` sind → Fehler-Stopp |
+| Fehler-Stopp / Load config, Turn off dialing | je drei Versuche im Abstand von 3 s (`retryOnFail`), `onError: continueRegularOutput` |
+| Fehler-Stopp / Build alert (neu) | Mail „Wählen gestoppt“ oder „WÄHLEN NICHT GESTOPPT – sofort handeln“, je nach Antwort von „Turn off dialing“ |
+| Alert / Find calls without result | findet auch „von LiveKit-Ereignisse gesetzt“ |
+
+Beim Übernehmen prüfen: Stehen `retryOnFail`, `maxTries` und `waitBetweenTries` an den beiden Airtable-Nodes des Fehler-Stopps in den Node-Einstellungen? `validate_workflow` hat den Aufbau am 2026-12-18 als gültig gemeldet; ob n8n die Werte übernimmt, ist nicht geprüft. Danach den Fehler-Stopp einmal mit einem ungültigen Airtable-Token auslösen (Verifikation aus #520).
+
 ## Quelltext weiter als n8n: Kampagnen im Dispatcher (#212, 2026-12-10)
 
 **In n8n übernommen am 2026-12-11, 10:42 Uhr, inaktiv** (Versionsverlauf in n8n, gelesen 2026-12-14): Version `6387c8d0-0e8d-450c-8974-7dc517a565c7` „#212 Select calls und Build dispatch aus main, Gruppe Auswahl“, laut Beschreibung Code von „Select calls“ und „Build dispatch“ aus `main` `7473410` und die Gruppe „Auswahl“ mit den vier neuen Nodes. Der Workflow hat keine aktive (veröffentlichte) Version. Nicht enthalten ist der Hormon-Schalter aus #362 (gemergt 2026-12-13, nach der Übernahme). **Verglichen am 2026-12-14, 14:44 Uhr** (Version `90b24880-e0fe-483f-ad75-7c801425d49e`, inaktiv, gegen `main` `450a081`; Tabelle „Abgleich Gruppen und Credential-Namen“): „Select calls“ ist Zeichen für Zeichen gleich `main`, „Build dispatch“ gleich dem Stand von `fe1dd74` (#212); die vier neuen Nodes, die Formel von „Find eligible leads“, die Feldliste von „Find active calls“, alle Verbindungen und die fünf Gruppen sind gleich. Im Code fehlt gegenüber `main` nur, was nach #212 kam (#360). Außerhalb des Codes haben der Hinweis an „Select calls“ und die Notiz in n8n einen anderen Text als der Quelltext, und 43 im Quelltext gesetzte Parameter fehlen in n8n (Tabelle). Wer die Übernahme freigegeben hat, steht weder hier noch in #212. Veröffentlichen erst mit dem Agent-Deploy (#281), nach „bestätige“ von Denis oder Adel.

@@ -348,3 +348,46 @@ def test_guide_version_compares_numbers(select_code: str) -> None:
         pick(select_code, [lead(1)], guides=guides)[0]["campaign"]["leitfaden"]["version"]
         == "2026-12-10.10"
     )
+
+
+# --- #520 (M8): drei Fehlschläge in Folge stoppen das Wählen -------------------------------------
+
+
+def _call(minutes_ago: int, result: str | None, n: int = 0) -> dict[str, Any]:
+    from datetime import datetime, timedelta
+
+    start = datetime.fromisoformat(NOW) - timedelta(minutes=minutes_ago, seconds=n)
+    row: dict[str, Any] = {"id": f"recCALL{minutes_ago:04d}{n:06d}", "Kampagne": [CAMPAIGN_REC]}
+    row["Start"] = start.isoformat()
+    if result:
+        row["Ergebnis"] = result
+    return row
+
+
+def test_three_failed_calls_in_a_row_stop_dialing(select_code: str) -> None:
+    calls = [_call(2, "failed"), _call(5, "failed"), _call(9, "failed"), _call(12, "closed")]
+    with pytest.raises(RuntimeError, match="3 Anrufe in Folge fehlgeschlagen"):
+        pick(select_code, [lead(1)], calls_today=calls)
+
+
+@pytest.mark.parametrize(
+    "calls",
+    [
+        # ein anderes Ergebnis unterbricht die Folge
+        [_call(2, "failed"), _call(5, "no_answer"), _call(9, "failed"), _call(12, "failed")],
+        # zwei reichen nicht
+        [_call(2, "failed"), _call(5, "failed")],
+        # laufende Anrufe ohne Ergebnis zählen nicht, die Folge bleibt bei zwei
+        [_call(1, None), _call(2, "failed"), _call(5, "failed"), _call(8, "closed")],
+        # älter als 30 Minuten zählt nicht (nach dem Wiedereinschalten)
+        [_call(2, "failed"), _call(5, "failed"), _call(31, "failed")],
+    ],
+)
+def test_no_stop_without_three_recent_failures(select_code: str, calls: list[Any]) -> None:
+    assert pick(select_code, [lead(1)], calls_today=calls)
+
+
+def test_calls_today_reads_result() -> None:
+    src = load_src("dispatcher.ts")
+    block = src[src.index("name: 'Find calls today'") :][:900]
+    assert "fields: ['Start', 'Kampagne', 'Ergebnis']" in block
