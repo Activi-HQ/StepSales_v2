@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-18.3';
+const LEAD_CORE_VERSION = '2026-12-18.4';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1018,12 +1018,18 @@ function trimContactName(raw, needTwo) {
   const tokens = cleanText(raw).replace(/^Herrn\\b/, 'Herr').split(' ');
   const lead = [];
   while (tokens.length && (/^(Frau|Herr)$/.test(tokens[0]) || new RegExp('^' + PERSON_TITLE + '$').test(tokens[0]))) lead.push(tokens.shift());
-  const isWord = (t) => NOT_A_NAME.test(t.replace(/[.,]$/, '')) || ROLE_WORD.test(t) || PLACE_WORD_END.test(t.replace(/[.,]$/, ''));
-  // Trailing words and particles go: "Erika Muster Über", "Erika Muster von der" (#494, sample 2026-12-18).
-  while (tokens.length > 1 && (isWord(tokens[tokens.length - 1]) || PARTICLE_WORD.test(tokens[tokens.length - 1]))) tokens.pop();
-  if (!tokens.length || tokens.some(isWord)) return '';
+  const isWord = (t) => NOT_A_NAME.test(t.replace(/[.,]$/, '')) || ROLE_WORD.test(t);
+  const isPlace = (t) => PLACE_WORD_END.test(t.replace(/[.,]$/, ''));
+  // Trailing words, place words and particles go: "Erika Muster Über", "Erika Muster von der" (#494, sample 2026-12-18).
+  while (tokens.length > 1 && (isWord(tokens[tokens.length - 1]) || isPlace(tokens[tokens.length - 1]) || PARTICLE_WORD.test(tokens[tokens.length - 1]))) tokens.pop();
+  // A place word in the middle of a name stays (a surname may end like that); a "name" of place words only is none.
+  if (!tokens.length || tokens.some(isWord) || tokens.every(isPlace)) return '';
   if (needTwo && tokens.filter((t) => !PARTICLE_WORD.test(t)).length < 2) return '';
-  return cleanContactName(lead.concat(tokens).join(' '));
+  const cleaned = cleanContactName(lead.concat(tokens).join(' '));
+  // cleanContactName can drop a street word; a name without salutation still needs two words (Graphify, PR #548).
+  const words = cleaned.split(' ').filter((t) => t && !/^(Frau|Herr)$/.test(t) && !new RegExp('^' + PERSON_TITLE + '$').test(t) && !PARTICLE_WORD.test(t));
+  if (needTwo && words.length < 2) return '';
+  return cleaned;
 }
 
 // A "name" made only of words from the company name is the company line, not a person. Exception
@@ -1123,9 +1129,11 @@ function contactInText(text, company) {
   const name = contactInTextRaw(text, company);
   const parts = name.split(' ');
   if (parts.length < 3) return name;
-  const last = parts[parts.length - 1].replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&');
+  // Only the name itself followed by the street counts, not the same word elsewhere in the ad (Graphify, PR #548).
+  const escaped = parts.map((p) => p.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&')).join('\\\\s+');
   const plain = contactLines(text).join('\\n');
-  return new RegExp(last + '(?:-|\\\\s)(?:Str\\\\.|Straße|Strasse)', 'i').test(plain) ? parts.slice(0, -1).join(' ') : name;
+  const street = new RegExp('(?<![A-Za-zÄÖÜäöüß])' + escaped + '(?:-|\\\\s)(?:Str\\\\.|Straße|Strasse)(?![A-Za-zÄÖÜäöüß])');
+  return street.test(plain) ? parts.slice(0, -1).join(' ') : name;
 }
 
 function contactInTextRaw(text, company) {
@@ -1698,7 +1706,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-18.3';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-18.4';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,

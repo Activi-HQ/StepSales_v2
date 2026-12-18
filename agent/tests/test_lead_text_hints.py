@@ -663,3 +663,23 @@ def test_contact_without_trailing_address_role_or_filler(text: str, expected: st
 )
 def test_contact_placeholder_branch_or_school_is_no_person(text: str) -> None:
     assert contact(text, "Muster GmbH") == ""
+
+
+# Graphify zu PR #548: Die Straße zählt nur direkt hinter dem Namen, nicht derselbe Name anderswo
+# in der Anzeige oder als Ende eines längeren Straßennamens.
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ansprechpartnerin: Frau Anna Bach, Tel. 0123 456789. "
+        "Firmensitz: Seebach Strasse 3, 12345 Ort",
+        "Ansprechpartnerin: Frau Anna Bach, Tel. 0123 456789. Firmensitz: Bach-Str. 3, 12345 Ort",
+    ],
+)
+def test_contact_keeps_surname_when_a_street_elsewhere_shares_it(text: str) -> None:
+    assert contact(text, "Muster GmbH") == "Frau Anna Bach"
+
+
+def test_contact_without_salutation_needs_two_words_after_street_cut() -> None:
+    text = "Ihre Bewerbung an:\nAnna Muster Str. 7, 12345 Musterstadt\nTel. 0123 456789"
+    assert contact(text, "Muster GmbH") in ("", "Anna Muster")
+    assert contact(text, "Muster GmbH") != "Anna"
