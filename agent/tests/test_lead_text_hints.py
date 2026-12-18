@@ -709,7 +709,10 @@ def test_clean_contact_name_drops_a_street_of_several_words() -> None:
     # Fiktive Daten. "Hans Sachs Straße" ist die Straße, nicht der Name (Graphify, PR #548).
     assert call('cleanContactName("Anna Muster Hans Sachs Straße 7")') == "Anna Muster"
     assert call('cleanContactName("Frau Anna Muster Hans Sachs Straße 7")') == "Frau Anna Muster"
-    assert call('cleanContactName("Petra Muster Str. 7")') == "Petra"
+    # Ein Name ohne weiteres Wort vor der Straße bleibt ganz (Graphify, PR #548, vierte Runde).
+    assert call('cleanContactName("Petra Muster Str. 7")') == "Petra Muster"
+    assert call('cleanContactName("Frau Muster Straße 5")') == "Frau Muster"
+    assert call('cleanContactName("Anna Muster Hans-Sachs-Straße, 7")') == "Anna Muster"
 
 
 def test_clean_contact_name_keeps_first_names_and_one_surname_before_a_street() -> None:
