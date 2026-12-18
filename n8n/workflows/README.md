@@ -624,6 +624,7 @@ Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“).
 | Zahlung / Invoice: prepare | zählt nur Zahlungen, die mit diesem Angebot verknüpft sind |
 | Zahlung / Stripe: check mode (neu) | `livemode` des Kunden gegen `Testdaten`, vor „Stripe: create invoice“ |
 | Zahlung / Invoice: recheck payment (neu) | liest die Zahlung vor dem Schreiben; schon gebucht → Status bleibt, Angebot bleibt `paid`, Lead unverändert |
+| Zahlung / Invoice: update offer? (neu, #543) | Zeile zur Rechnung gibt es schon → kein Status an Zahlung, Angebot und Lead; nur der Webhook ändert sie |
 | Zahlung / Invoice: store payment | Upsert über `Zahlungs-Ref` statt Neuanlage |
 | Zahlung / Webhook: find payment, decide | bis 5 Zeilen; gleiche Zeilen derselben Rechnung zählen als eine |
 
