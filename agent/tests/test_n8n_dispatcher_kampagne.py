@@ -389,7 +389,7 @@ def test_lead_in_both_lists_is_called_once(select_code: str) -> None:
         }
     )
     ids = [i["json"]["lead_id"] for i in run_node(select_code, nodes=nodes, now=NOW)]
-    assert sorted(ids) == [callback["id"], lead(2)["id"]]
+    assert sorted(ids) == sorted([callback["id"], lead(2)["id"]])
 
 
 @pytest.fixture(scope="module")

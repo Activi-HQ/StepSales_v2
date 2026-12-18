@@ -586,7 +586,7 @@ Nur Quelltext, **nicht in n8n übernommen** (Übernahme erst nach „bestätige�
 | Select calls | setzt `selected_at` (UTC) je Auswahl |
 | Verify and reserve, Confirm reservation | messen die halbe bzw. doppelte Wartezeit ab `selected_at` statt ab `started_at` des Gates ([ADR-0020](../../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md), Nachtrag) |
 
-Annahme, beim Übernehmen prüfen: `ARRAYJOIN()` eines Verknüpfungsfelds liefert in einer Airtable-Formel den Wert des Primärfelds (`Kampagnen.Kampagne`). Gleich benannte Kampagnen würden beide gelesen; „Select calls“ ordnet weiter über die Record-ID zu.
+Annahme, beim Übernehmen prüfen: `ARRAYJOIN()` eines Verknüpfungsfelds liefert in einer Airtable-Formel den Wert des Primärfelds (`Kampagnen.Kampagne`). Gleich benannte Kampagnen würden beide gelesen; „Select calls“ ordnet weiter über die Record-ID zu, gewählt wird also nie ein Lead einer pausierten Kampagne. Hat eine pausierte Kampagne denselben Namen wie eine laufende, können ihre Leads die 50 Plätze von „Find eligible leads“ belegen (Graphify, PR #535). Abhilfe ohne Namensabgleich bräuchte ein Lookup-Feld `Kampagnen-ID` in `Leads` (Schema-Änderung in Produktion, nur nach „bestätige“). Bis dahin gilt: Kampagnennamen eindeutig halten.
 
 ## Quelltext weiter als n8n: Kampagnen im Dispatcher (#212, 2026-12-10)
 
