@@ -130,6 +130,22 @@ async def test_technical_fallback_only_when_model_did_not_log() -> None:
     assert state.outcome_logged is True
 
 
+async def test_dnc_fallback_goes_out_even_after_another_outcome() -> None:
+    # #516: Rückruf gespeichert, dann „rufen Sie nicht mehr an“: der Sperrwunsch geht trotzdem raus.
+    client = FakeClient()
+    state = CallState(outcome_logged=True, outcome="callback_agreed")
+    await _report_technical_outcome(client, state, "dnc_requested", "Sperrwunsch")  # type: ignore[arg-type]
+    tool, args = client.calls[0]
+    assert tool == "log_call_outcome" and args["outcome"] == "dnc_requested"
+    assert state.outcome == "dnc_requested"
+
+    # schon als DNC gespeichert: nichts doppelt senden
+    client = FakeClient()
+    state = CallState(outcome_logged=True, outcome="dnc_requested")
+    await _report_technical_outcome(client, state, "dnc_requested", "Sperrwunsch")  # type: ignore[arg-type]
+    assert client.calls == []
+
+
 async def test_technical_fallback_swallows_backend_failure() -> None:
     client = FakeClient({"log_call_outcome": ToolsUnavailable("down")})
     state = CallState()

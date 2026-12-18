@@ -186,8 +186,13 @@ def fallback_outcome(technical: dict[str, str]) -> tuple[str, str]:
 async def _report_technical_outcome(
     client: ToolsClient | FakeToolsClient, state: CallState, outcome: str, reason: str
 ) -> None:
-    """Fallback, wenn das Modell kein Ergebnis gespeichert hat. Code-seitig garantiert."""
-    if state.outcome_logged:
+    """Fallback, wenn das Modell kein Ergebnis gespeichert hat. Code-seitig garantiert.
+
+    #516: Ein erkannter Sperrwunsch geht immer raus, auch wenn das Modell vorher ein anderes
+    Ergebnis gespeichert hat (z. B. Rückruf); n8n stuft das Ergebnis dann auf dnc_requested hoch.
+    """
+    upgrade_to_dnc = outcome == "dnc_requested" and state.outcome != "dnc_requested"
+    if state.outcome_logged and not upgrade_to_dnc:
         return
     if not getattr(client, "lead_id", "x"):
         # Inbound ohne Zuordnung: kein Lead, an dem ein Ergebnis hängen könnte
