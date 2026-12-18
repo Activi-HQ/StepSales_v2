@@ -63,6 +63,18 @@ def test_dnc_is_added_when_an_earlier_lead_update_failed(code: str) -> None:
     assert out["_action"] == "store"
     assert out["_lead"]["DNC"] is True
     assert "Zusammenfassung" not in out
+    assert out["_response"]["data"] == {
+        "stored": True,
+        "outcome": "dnc_requested",
+        "repaired": True,
+    }
+
+
+def test_dnc_request_is_traced_on_the_call_even_if_the_lead_is_already_dnc(code: str) -> None:
+    # Review PR #531: Ergebnis am Anruf zeigt den Sperrwunsch, auch wenn der Lead schon DNC hat.
+    out = _decide(code, "dnc_requested", {"Ergebnis": "closed"}, {"DNC": True})
+    assert out["_action"] == "store" and out["Ergebnis"] == "dnc_requested"
+    assert out["_response"]["data"]["upgraded_from"] == "closed"
 
 
 def test_a_retry_of_any_outcome_repairs_a_missing_dnc(code: str) -> None:

@@ -10,7 +10,8 @@ from stepsales_agent.dnc_guard import detects_dnc
 from stepsales_agent.main import fallback_outcome, on_conversation_item
 
 
-# #516: Sätze aus der Tiefenprüfung vom 2026-12-17 (AL-02, AT-06) und die bisherigen Fälle.
+# #516: Sätze aus der Tiefenprüfung vom 2026-12-17 (AL-02, AT-06), aus dem Review von PR #531
+# und die bisherigen Fälle.
 @pytest.mark.parametrize(
     "text",
     [
@@ -64,6 +65,19 @@ from stepsales_agent.main import fallback_outcome, on_conversation_item
         "Meine Nummer bitte löschen.",
         "Entfernen Sie uns bitte aus dem Verteiler.",
         "Streichen Sie meine Telefonnummer.",
+        "Ich habe kein Interesse, bitte rufen Sie mich nicht mehr an.",
+        "Wir haben kein Interesse, rufen Sie uns nicht mehr an",
+        "Ich habe gesagt, rufen Sie mich nicht mehr an.",
+        "Rufen Sie mich nicht mehr an, das gibt nur Ärger.",
+        "Nicht mehr anrufen, es gibt keinen Bedarf.",
+        "Rufen Sie nie wieder an, ich melde mich, wenn ich was brauche.",
+        "Wegen der Anzeige rufen Sie mich nicht mehr an.",
+        "Rufen Sie mich nicht mehr an, die Anzeige ist ohnehin falsch.",
+        "Rufen Sie mich nicht an.",
+        "Rufen Sie uns bitte nicht an.",
+        "Können Sie mich von Ihrer Liste nehmen?",
+        "Bitte nehmen Sie uns aus Ihrer Datenbank raus.",
+        "Das ist nicht gerade angenehm, rufen Sie mich nie wieder an.",
     ],
 )
 def test_detects_clear_dnc_requests(text: str) -> None:
@@ -102,6 +116,10 @@ def test_detects_clear_dnc_requests(text: str) -> None:
         "Löschen Sie meine Datenbank-Einträge zur Stelle.",
         "Entfernen Sie unsere Datenschutzerklärung nicht.",
         "Kein Interesse, danke, auf Wiederhören.",
+        "Wir stehen auf der Robinsonliste.",
+        "Was ist denn eine Sperrliste?",
+        "Wir nehmen keine Anrufe mehr entgegen.",
+        "Rufen Sie mich jetzt nicht an, ich bin gerade im Termin.",
         None,
         "",
     ],
