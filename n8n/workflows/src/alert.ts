@@ -54,7 +54,7 @@ const findStaleCalls = node({
   version: 2.2,
   config: {
     name: 'Find calls without result', executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND({Ergebnis}='failed', FIND('vom Ergebnisabgleich gesetzt', {Zusammenfassung}), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -1, 'days')))", options: { fields: ['Call-ID', 'Start', 'Lead', 'Testdaten'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND({Ergebnis}='failed', OR(FIND('vom Ergebnisabgleich gesetzt', {Zusammenfassung}), FIND('von LiveKit-Ereignisse gesetzt', {Zusammenfassung})), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -1, 'days')))", options: { fields: ['Call-ID', 'Start', 'Lead', 'Testdaten'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -86,7 +86,7 @@ if (sw && String(sw['Wert'] || '').trim() === 'false') {
 // Mail-Fehler (Gmail) aus „Mail senden“
 rows('Find failed mails').forEach((f) => add({ 'Kurztext': 'Mail fehlgeschlagen · ' + f['FU-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Mail senden', 'Meldung': String(f['Fehler'] || '').slice(0, 450), 'Lead-ID': (f['Lead'] || [])[0] || '', 'Testdaten': f['Testdaten'] === true }));
 // Anruf ohne Ergebnis (vom Ergebnisabgleich auf failed gesetzt)
-rows('Find calls without result').forEach((c) => add({ 'Kurztext': 'Anruf ohne Ergebnis · ' + c['Call-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Ergebnisabgleich', 'Meldung': 'Agent hat kein Ergebnis gemeldet; Lead zur Prüfung gesperrt.', 'Lead-ID': (c['Lead'] || [])[0] || '', 'Call-ID': c['Call-ID'] || '', 'Testdaten': c['Testdaten'] === true }));
+rows('Find calls without result').forEach((c) => add({ 'Kurztext': 'Anruf ohne Ergebnis · ' + c['Call-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Ergebnisabgleich / LiveKit-Ereignisse', 'Meldung': 'Agent hat kein Ergebnis gemeldet; Lead zur Prüfung gesperrt.', 'Lead-ID': (c['Lead'] || [])[0] || '', 'Call-ID': c['Call-ID'] || '', 'Testdaten': c['Testdaten'] === true }));
 const pending = log.filter((r) => ['error', 'critical'].includes(r['Stufe']) && r['Alert gesendet'] !== true && r['Erledigt'] !== true);
 const alerts = pending.map((r) => ({ 'Kurztext': r['Kurztext'], 'Stufe': r['Stufe'], 'Workflow': r['Workflow'] || '', 'Meldung': r['Meldung'] || '', 'Testdaten': r['Testdaten'] === true }))
   .concat(derived.filter((d) => ['error', 'critical'].includes(d['Stufe'])));

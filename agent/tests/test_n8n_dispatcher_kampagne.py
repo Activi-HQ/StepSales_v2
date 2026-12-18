@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from typing import Any
 
 import pytest
@@ -347,6 +348,65 @@ def test_guide_version_compares_numbers(select_code: str) -> None:
     assert (
         pick(select_code, [lead(1)], guides=guides)[0]["campaign"]["leitfaden"]["version"]
         == "2026-12-10.10"
+    )
+
+
+# --- #520 (M8): drei Fehlschläge in Folge stoppen das Wählen -------------------------------------
+
+
+def _call(minutes_ago: int, result: str | None, n: int = 0) -> dict[str, Any]:
+    from datetime import datetime, timedelta
+
+    start = datetime.fromisoformat(NOW) - timedelta(minutes=minutes_ago, seconds=n)
+    row: dict[str, Any] = {"id": f"recCALL{minutes_ago:04d}{n:06d}", "Kampagne": [CAMPAIGN_REC]}
+    row["Start"] = start.isoformat()
+    if result:
+        row["Ergebnis"] = result
+    return row
+
+
+def test_three_failed_calls_in_a_row_stop_dialing(select_code: str) -> None:
+    calls = [_call(2, "failed"), _call(5, "failed"), _call(9, "failed"), _call(12, "closed")]
+    with pytest.raises(RuntimeError, match="3 Anrufe in Folge fehlgeschlagen"):
+        pick(select_code, [lead(1)], calls_today=calls)
+
+
+@pytest.mark.parametrize(
+    "calls",
+    [
+        # ein anderes Ergebnis unterbricht die Folge
+        [_call(2, "failed"), _call(5, "no_answer"), _call(9, "failed"), _call(12, "failed")],
+        # zwei reichen nicht
+        [_call(2, "failed"), _call(5, "failed")],
+        # laufende Anrufe ohne Ergebnis zählen nicht, die Folge bleibt bei zwei
+        [_call(1, None), _call(2, "failed"), _call(5, "failed"), _call(8, "closed")],
+        # älter als 30 Minuten zählt nicht
+        [_call(2, "failed"), _call(5, "failed"), _call(31, "failed")],
+        # jüngster Fehlschlag älter als 10 Minuten: nach dem Wiedereinschalten kein erneuter Stopp
+        [_call(11, "failed"), _call(14, "failed"), _call(18, "failed")],
+    ],
+)
+def test_no_stop_without_three_recent_failures(select_code: str, calls: list[Any]) -> None:
+    assert pick(select_code, [lead(1)], calls_today=calls)
+
+
+def test_long_failed_call_counts_by_its_end(select_code: str) -> None:
+    """Begann vor 12 Minuten, endete eben mit failed: zählt als frischer Fehlschlag."""
+    from datetime import datetime
+
+    newest = _call(12, "failed") | {"Ende": datetime.fromisoformat(NOW).isoformat()}
+    calls = [newest, _call(15, "failed"), _call(20, "failed")]
+    with pytest.raises(RuntimeError, match="in Folge fehlgeschlagen"):
+        pick(select_code, [lead(1)], calls_today=calls)
+
+
+def test_calls_today_reads_result() -> None:
+    src = load_src("dispatcher.ts")
+    start = src.index("name: 'Find calls today'")
+    block = src[start : src.index("\n});", start)]
+    fields = re.search(r"fields: \[([^\]]*)\]", block)
+    assert fields and {"'Start'", "'Ende'", "'Ergebnis'"} <= set(
+        fields.group(1).replace(" ", "").split(",")
     )
 
 
