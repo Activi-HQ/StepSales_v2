@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, get_args
 
@@ -229,7 +230,7 @@ def test_gate_kill_switch_and_missing_livekit_key(dispatcher_src: str) -> None:
     code = extract_js(dispatcher_src, "Gate")
     channels: list[dict[str, Any]] = [{"id": "recKANAL000000001", "Kanal": "TEST Kanal"}]
 
-    def gate(**cfg: str) -> Any:
+    def gate(now: str | None = None, **cfg: str) -> Any:
         values = {
             "dial_enabled": "true",
             "timezone": "Europe/Berlin",
@@ -241,12 +242,27 @@ def test_gate_kill_switch_and_missing_livekit_key(dispatcher_src: str) -> None:
             "anzeigenummer": "STEP-1",
         }
         values.update(cfg)
+        extra = {"now": now} if now else {}
         return run_node(
             code,
             nodes={"Load config": config_rows(**values), "Find offerable channels": channels},
+            **extra,
         )
 
     assert gate(dial_enabled="false") == []
+    # #508: Samstag und Sonntag sind fest gesperrt, auch wenn call_days sie enthält.
+    week = "1,2,3,4,5,6,7"
+    assert gate(now="2026-11-28T10:00:00+01:00", call_days=week) == []  # Samstag
+    assert gate(now="2026-11-29T10:00:00+01:00", call_days=week) == []  # Sonntag
+    assert first_json(gate(now="2026-11-27T10:00:00+01:00", call_days=week))  # Freitag
+    # #508: Ein ungültiger Sperrtag stoppt das Wählen (Fehler statt still übergangen).
+    for bad in ("2026-13-01", "2027-02-30", "24.12.2026", "2026-12-24,heiligabend", "2026-12-1"):
+        with pytest.raises(RuntimeError, match="sperrtage"):
+            gate(sperrtage=bad)
+    assert first_json(gate(sperrtage=" 2026-12-24 , 2026-12-31 "))  # Leerzeichen sind erlaubt
+    # Auch Leerzeichen, Semikolon oder Zeilenumbruch trennen Einträge; der Sperrtag greift weiter.
+    assert first_json(gate(sperrtage="2026-12-24 2026-12-31;2027-01-01\n2027-01-06"))
+    assert gate(sperrtage="2026-12-24 2026-11-26") == []
     assert gate(sperrtage="2026-11-26") == []
     assert gate(call_window_start="12:00", call_window_end="17:00") == []
     with pytest.raises(RuntimeError, match="livekit_api_key"):
@@ -1082,6 +1098,16 @@ def test_no_answer_next_cycle_starts_seven_days_after_first_day(agent_tools_src:
         "2026-11-26T14:00:00.000Z",
         "2026-11-26T15:03:00.000Z",
     )
+
+
+def test_no_answer_with_weekend_only_call_days_terminates(agent_tools_src: str) -> None:
+    # #508 (Graphify-Befund zu PR #528): call_days = 6,7 lässt nach der Wochenend-Sperre keinen
+    # Werktag übrig. Die Planung darf nicht hängen, sondern plant mit Mo–Fr.
+    lead = _no_answer(agent_tools_src, attempts=4, call_days="6,7")["_lead"]
+    assert lead.get("Wählbar") is not False
+    nxt = datetime.fromisoformat(lead["Nächster Versuch"].replace("Z", "+00:00"))
+    assert nxt.weekday() < 5  # Mo–Fr
+    assert nxt - datetime.fromisoformat("2026-11-26T09:00:00+00:00") < timedelta(days=14)
 
 
 def test_no_answer_second_try_keeps_minimum_gap(agent_tools_src: str) -> None:
