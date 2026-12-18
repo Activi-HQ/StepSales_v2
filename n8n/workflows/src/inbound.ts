@@ -299,7 +299,9 @@ const call = rows('Find call')[0];
 const callerSeen = new Set();
 const byCaller = req.caller_phone ? rows('Lookup: find caller').concat(leads)
   .filter((l) => String(l['Telefon normalisiert'] || '') === req.caller_phone && !callerSeen.has(l.id) && callerSeen.add(l.id)) : [];
-const auto = byCaller.length === 1 ? byCaller[0] : null;
+// Graphify, PR #538: Ein schon zugeordneter Anruf wird nie still einem anderen Lead zugeordnet (wie in link_inbound_call).
+const linked = call && Array.isArray(call['Lead']) && call['Lead'].length ? call['Lead'][0] : null;
+const auto = byCaller.length === 1 && (!linked || linked === byCaller[0].id) ? byCaller[0] : null;
 const callRec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'inbound' };
 if (req.caller_number) callRec['Anrufer-Nummer'] = req.caller_number;
 if (!call || !call['Start']) callRec['Start'] = now.toUTC().toISO();

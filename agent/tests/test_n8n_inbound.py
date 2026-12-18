@@ -288,3 +288,22 @@ def test_caller_found_by_own_search_even_if_general_search_is_full(inbound_src: 
     assert data["identified"] is True and data["lead_id"] == LEAD["id"]
     block = inbound_src[inbound_src.index("name: 'Lookup: find caller'") :][:700]
     assert "json.formula_caller" in block and "limit: 2" in block
+
+
+def test_lookup_never_relinks_call_bound_to_other_lead(inbound_src: str) -> None:
+    """Graphify, PR #538: Anruf gehört schon einem anderen Lead: kein stilles Umhängen."""
+    req = _validate(inbound_src, _body("lookup_caller", caller_number="+4930123456789"))
+    out = first_json(
+        run_node(
+            extract_js(inbound_src, "Lookup: build"),
+            nodes={
+                "Validate inbound": [req],
+                "Load config": config_rows(),
+                "Lookup: find caller": [dict(LEAD)],
+                "Lookup: find leads": [],
+                "Find call": [{"id": "recCALL0000000001", "Lead": ["recOTHERLEAD00001"]}],
+            },
+        )
+    )
+    assert out["response"]["data"]["identified"] is False
+    assert "Lead" not in out["callRec"] and out["hold"] is None
