@@ -95,6 +95,10 @@ def dialable_js(phone: str) -> str:
         ("Fax 030 0000001, 030 0000003, Telefon 030 0000002", ["+49300000002"]),
         ("Fax 030 0000001 und 030 0000003", []),
         ("Handynummer: 0171 0000001", ["+491710000001"]),
+        ("Steuer-Identifikationsnummer 03 000 000 001", []),
+        ("Steuer-ID 03 000 000 001", []),
+        # A number on the next line is not part of the fax list.
+        ("Fax 030 0000001\n030 0000002", ["+49300000002"]),
     ],
 )
 def test_phones_in_ad_text(text: str, expected: list[str]) -> None:
@@ -203,3 +207,12 @@ def test_lead_takes_the_first_dialable_phone_of_its_ads() -> None:
     r = _build([_firma()], [_ad("recA1", "Buchhalter (m/w/d)"), newest], [])
     assert r["create"][0]["Telefon"] == "+49300000001"
     assert r["create"][0]["Eligibility Status"] == "eligible"
+
+
+def test_dispatcher_reads_trunk_zero_in_brackets() -> None:
+    # #533: "+49 (0)30 …" is the same number as "+4930 …", "+49 (0)180 …" stays blocked.
+    from test_n8n_dispatcher_kampagne import lead, pick
+
+    code = extract_js(load_src("dispatcher.ts"), "Select calls")
+    out = pick(code, [lead(1, Telefon="+49 (0)180 5000001"), lead(2, Telefon="+49 (0)30 1000001")])
+    assert [o["lead_id"] for o in out] == ["recLEAD0000000002"]

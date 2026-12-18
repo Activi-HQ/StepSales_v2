@@ -1040,7 +1040,7 @@ if (call && call['Ergebnis']) {
   // Agenten), damit eine späte Wiederholung keine von Hand aufgehobene Sperre zurücksetzt (PR #531).
   const recent = !call['Ende'] || now.diff(DateTime.fromISO(call['Ende'])).as('hours') < 24;
   const upgrade = outcome === 'dnc_requested' && prev !== 'dnc_requested' && recent;
-  // Jede Wiederholung trägt eine fehlende Sperre nach; das gespeicherte dnc_requested bleibt (#533).
+  // Bis 24 h nach Anrufende trägt jede Wiederholung eine fehlende Sperre nach; dnc_requested bleibt (#533).
   // Fehlt Ende, gilt der Anruf als frisch: lieber eine Sperre zu viel als eine verlorene (Entscheidung Denis E6).
   const repair = prev === 'dnc_requested' && lead['DNC'] !== true && recent;
   if (upgrade || repair) {

@@ -36,7 +36,7 @@ _NEVER_AGAIN = (
 )
 # Dasselbe ohne Partizip ohne „werden“: „nie angerufen“ ist ein Bericht, kein Wunsch (#533).
 _CALL_WISH = (
-    r"(an(zu)?ruf(en|t|e)?|(angerufen|kontaktiert)\s+(zu\s+)?werden|kontaktier(en|e)\b|"
+    r"(an(zu)?ruf(en|t|e)?|(angerufen|kontaktiert)\s+(zu\s+)?werden|kontaktier(en|e|st)\b|"
     r"(rufen|ruft|ruf)\s+(sie\s+|ihr\s+|du\s+)?(\w+\s+){0,5}?an)"
 )
 # Wunsch, den auch ein Nachsatz nicht aufhebt.
@@ -113,7 +113,8 @@ _RULES = [
             r"\b(nehmen|tragen|streichen|löschen|entfernen)\s+sie\s+(bitte\s+)?"
             r"(mich|uns|unsere\s+firma)\s+(bitte\s+)?(\w+\s+){0,4}?(aus|raus|heraus|von)\b"
         ),
-        forbids=_DATA_CHANGE,
+        # Korrektur nur, wenn keine Liste genannt ist („aus Ihrer Liste“ bleibt ein Sperrwunsch)
+        forbids=_r(rf"^(?!.*{_LIST}).*({_DATA_CHANGE.pattern})"),
     ),
     _Rule(
         _r(

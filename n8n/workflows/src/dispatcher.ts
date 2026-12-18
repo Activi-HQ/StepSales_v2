@@ -239,7 +239,7 @@ const E164 = /^[+][1-9][0-9]{6,14}$/;
 // #515: only German numbers and no special services (same list as lead-core.js and call_context.py).
 const BLOCKED_PHONE_PREFIXES = ['+490', '+49110', '+49112', '+49115', '+49116', '+49118', '+4912', '+49137', '+49138', '+49180', '+49181', '+4919', '+49310', '+49311', '+49700', '+49800', '+49900'];
 const dialable = (p) => p.startsWith('+49') && !BLOCKED_PHONE_PREFIXES.some((x) => p.startsWith(x));
-const norm = (p) => String(p || '').replace(/[^0-9+]/g, '');
+const norm = (p) => String(p || '').replace(/\\(0\\)/g, '').replace(/[^0-9+]/g, '');
 const now = DateTime.now();
 const recentRows = rows('Find active calls');
 const active = recentRows.filter((r) => r['Reserviert bis'] && DateTime.fromISO(r['Reserviert bis']) > now);

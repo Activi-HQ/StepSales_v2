@@ -726,7 +726,7 @@ const PHONE_IN_TEXT = new RegExp('(?:(?:\\+|\\b00)[1-9]\\d{0,2}' + PHONE_SEP + '
 // (fax, tax and register numbers, bank data, reference and job ids); a number after one of
 // PHONE_LABEL_GOOD is preferred; WhatsApp/SMS numbers come last. The label nearest to the number wins.
 const PHONE_LABEL_WINDOW = 32;
-const PHONE_LABEL_BAD = /(?:\btele?fax|\bfax|\bsteuer[\s-]?(?:nummer|nr\.?|id)\b|\bst\.?-?nr\b|\bust\.?-?(?:id|idnr|nr)\b|\bust\b|\bumsatzsteuer|\bfinanzamt\b|\breferenz|\bref\.|\bkennziffer\b|\bkennz\.|\biban\b|\bbic\b|\bkonto|\bblz\b|\bbankleitzahl\b|\bhrb\b|\bhra\b|\bhandelsregister|\bregisternummer\b|\bamtsgericht\b|\baktenzeichen\b|\bstellen-?id\b|\bjob-?id\b|\bstellennummer\b|\bpersonalnummer\b|\bkundennummer\b|\bprojektnummer\b|\bgehalt\b|\bbrutto\b|€|\beur\b)/g;
+const PHONE_LABEL_BAD = /(?:\btele?fax|\bfax|\bsteuer[\s-]?(?:nummer|nr\.?\B|nr\b|id\w*|identifikation\w*)|\bst\.?-?nr\b|\bust\.?-?(?:id|idnr|nr)\b|\bust\b|\bumsatzsteuer|\bfinanzamt\b|\breferenz|\bref\.|\bkennziffer\b|\bkennz\.|\biban\b|\bbic\b|\bkonto|\bblz\b|\bbankleitzahl\b|\bhrb\b|\bhra\b|\bhandelsregister|\bregisternummer\b|\bamtsgericht\b|\baktenzeichen\b|\bstellen-?id\b|\bjob-?id\b|\bstellennummer\b|\bpersonalnummer\b|\bkundennummer\b|\bprojektnummer\b|\bgehalt\b|\bbrutto\b|€|\beur\b)/g;
 // "unter" alone is weak: it counts as a phone label only when no bad label stands before the number.
 const PHONE_LABEL_GOOD = /(?:\btelefon|\btel\b|\btel\.|\bfon\b|\bphone\b|\brufnummer\b|\bdurchwahl\b|\bmobil|\bhandy|\banrufen\b|\banruf\b|\berreichen\b|\berreichbar\b|\bzentrale\b)/g;
 const PHONE_LABEL_WEAK = /\bunter\b/g;
@@ -889,8 +889,8 @@ function phonesInText(text) {
   let prevEnd = 0;
   let prevBad = false;
   for (const m of s.matchAll(PHONE_IN_TEXT)) {
-    // #533: "Fax 030 …, 030 …": a number listed right after a skipped one keeps its label.
-    const listed = prevBad && /^[\s,;\/-]*(?:und|oder|bzw\.?)?[\s,;\/-]*$/i.test(s.slice(prevEnd, m.index));
+    // #533: "Fax 030 …, 030 …": a number listed right after a skipped one on the same line keeps its label.
+    const listed = prevBad && /^[ \t,;\/-]*(?:und|oder|bzw\.?)?[ \t,;\/-]*$/i.test(s.slice(prevEnd, m.index));
     const lineStart = s.lastIndexOf('\n', m.index - 1) + 1;
     let before = s.slice(Math.max(lineStart, prevEnd, m.index - PHONE_LABEL_WINDOW), m.index).toLowerCase();
     if (!/[a-zäöü€]/.test(before) && lineStart > 0 && lineStart > prevEnd) {
