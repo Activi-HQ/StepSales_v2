@@ -36,13 +36,15 @@ const ok = (data) => ({ ok: true, data: data });
 const fail = (code, message) => ({ ok: false, error: { code: code, message: message } });
 const tz = cfg.timezone || 'Europe/Berlin';
 // #522 (M14): Rabatt-Deckel als Zahl zwischen 0 und 100. „10,5“ und „10 %“ werden gelesen; alles andere (leer bleibt
-// beim Standard 10) gilt als 0, also kein Rabatt (fail-closed). Vorher machte NaN jeden Rabatt möglich.
+// beim Standard 10), auch Werte über 100, gilt als 0, also kein Rabatt (fail-closed). Vorher machte NaN jeden Rabatt möglich.
 const capPct = (v) => {
   const n = typeof v === 'number' ? v : Number(String(v == null ? '' : v).replace(',', '.').replace('%', '').trim());
-  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0;
+  // Über 100 (z. B. „10“ statt 0,1 in Pakete.Max Rabatt = 1000 %) oder unter 0: Tippfehler, kein Rabatt.
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 0;
 };
 const defaultCap = () => capPct(cfg.default_max_rabatt_prozent === undefined || cfg.default_max_rabatt_prozent === '' ? 10 : cfg.default_max_rabatt_prozent);
-const pkgCap = (pkg) => (pkg['Max Rabatt'] == null || String(pkg['Max Rabatt']).trim() === '' ? defaultCap() : capPct(Math.round(Number(pkg['Max Rabatt']) * 1000) / 10));
+// Abrunden auf 0,1 %: der Deckel wird nie größer als eingetragen (0,1236 → 12,3 %).
+const pkgCap = (pkg) => (pkg['Max Rabatt'] == null || String(pkg['Max Rabatt']).trim() === '' ? defaultCap() : capPct(Math.floor(Math.round(Number(pkg['Max Rabatt']) * 100000) / 100) / 10));
 // #213: Aktion am Tag des Anrufs (Config.timezone; der letzte Tag zählt ganz). Nur Aktionen der Kampagne des Leads,
 // Aktiv, im Zeitraum, Prozent > 0 und <= Deckel (sonst verworfen). Speziellste gewinnt: angebot, kanal, kanal_art,
 // portal, kampagne; dann kleinste Priorität, dann Name. ctx: { campaign, portal, pkg, channels: [{ id, art }] }.

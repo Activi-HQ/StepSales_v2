@@ -2120,10 +2120,22 @@ def test_unreadable_cap_allows_no_discount(agent_tools_src: str, cap: str) -> No
 
 
 def test_discount_never_reaches_100_percent(agent_tools_src: str) -> None:
-    full = _offer_with(agent_tools_src, "10", 1.5, discount_percent=100)  # Max Rabatt 150 %
+    full = _offer_with(agent_tools_src, "10", 1.0, discount_percent=100)  # Max Rabatt 100 %
     assert full["_action"] == "reject"
     assert full["_response"]["error"]["code"] == "price_invalid"
-    over = _offer_with(agent_tools_src, "10", 1.5, discount_percent=120)
+
+
+@pytest.mark.parametrize("typo", [1.5, 10, -0.1])
+def test_out_of_range_package_cap_allows_no_discount(agent_tools_src: str, typo: float) -> None:
+    """Graphify, PR #539: „10“ statt 0,1 hieße 1000 %; das ist ein Tippfehler, kein Freibrief."""
+    out = _offer_with(agent_tools_src, "10", typo, discount_percent=5)
+    assert out["_response"]["error"]["code"] == "discount_too_high"
+
+
+def test_package_cap_is_rounded_down(agent_tools_src: str) -> None:
+    ok = _offer_with(agent_tools_src, "10", 0.1236, discount_percent=12.3)
+    assert ok["_action"] == "create"
+    over = _offer_with(agent_tools_src, "10", 0.1236, discount_percent=12.4)
     assert over["_response"]["error"]["code"] == "discount_too_high"
 
 
