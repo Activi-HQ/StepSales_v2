@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -128,8 +129,12 @@ def test_production_deployment_is_unchanged(monkeypatch) -> None:
 
 
 def test_call_id_from_room_is_contract_safe() -> None:
-    assert inbound_call_id("call-_+4930123_abc") == "call-_-4930123_abc"
-    assert len(inbound_call_id("x" * 300)) == 100
+    # #521 (M24): keine Anrufernummer in der Call-ID, aber eindeutig je Anruf
+    first = inbound_call_id("call-_+4930123456789_abc")
+    assert re.fullmatch(r"call-abc-[0-9a-f]{12}", first), first
+    assert "4930" not in first and first != inbound_call_id("call-_+4930123456789_abc")
+    assert re.fullmatch(r"[A-Za-z0-9_-]{1,100}", inbound_call_id("x" * 300))
+    assert re.fullmatch(r"inbound-[0-9a-f]{12}", inbound_call_id("+4930123456789"))
 
 
 def test_inbound_only_test_numbers_until_pilot() -> None:
@@ -275,6 +280,25 @@ async def test_new_lead_uses_new_caller_strategy() -> None:
     assert client.calls[0][1]["caller_number"] == "+4930123456789"
 
 
+async def test_existing_dnc_lead_from_create_is_not_sold_to() -> None:
+    """#521 (M10): Die Anrufernummer gehört zu einem DNC-Lead: Strategie ohne Verkauf."""
+    agent, tools, _, inbound = _agent(
+        {
+            "create_inbound_lead": {
+                "lead_id": OTHER,
+                "created": False,
+                "existing": True,
+                "status": "dnc",
+                "dnc": True,
+            }
+        }
+    )
+    out = await agent.create_inbound_lead(None, firma="TEST Neu GmbH")
+    assert tools.lead_id == OTHER
+    assert inbound.dnc is True and inbound.lead_status == "dnc"
+    assert "nichts verkaufen" in out["strategie"]
+
+
 async def test_second_link_is_ignored() -> None:
     agent, _, client, _ = _agent(
         {"create_inbound_lead": {"lead_id": OTHER, "created": True, "existing": False}}
@@ -316,7 +340,8 @@ def test_inbound_context_shows_history_and_strategy() -> None:
         inbound_situation="identified",
         inbound_strategy=inbound_strategy_block("inbound_rueckruf_v1", False),
     )
-    assert "Letzte Kontakte: 25.11. · outbound · Rückruf vereinbart Notiz Team: bevorzugt" in text
+    assert "Letzte Kontakte: 25.11. · outbound · Rückruf vereinbart" in text
+    assert "bevorzugt vormittags" not in text  # #521: Notizen Team nie an die Agentin
     assert "# Inbound-Strategie: Rückruf auf unseren Anruf" in text
 
 

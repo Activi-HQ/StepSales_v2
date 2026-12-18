@@ -181,9 +181,8 @@ def for_model(data: dict[str, Any]) -> dict[str, Any]:
 def match_to_context(call_id: str, caller_number: str, match: dict[str, Any] | None) -> CallContext:
     """CallContext für den Prompt. Ohne Treffer: leerer Lead, Firma unbekannt."""
     m = match or {}
-    history = _lines(m.get("anrufhistorie"))
-    notes = str(m.get("notizen_team") or "").strip()
-    summary_parts = [*history, *([f"Notiz Team: {notes}"] if notes else [])]
+    # #521: interne Notizen (Notizen Team) gehen nie an die Agentin, auch wenn n8n sie noch schickt
+    summary_parts = _lines(m.get("anrufhistorie"))
     lead = LeadInfo(
         firma=str(m.get("firma") or "").strip(),
         ansprechpartner=m.get("ansprechpartner") or None,
@@ -381,6 +380,10 @@ class InboundAgent(SalesAgent):
         lead_id = str(data.get("lead_id") or "")
         if not _REC.match(lead_id):
             raise ToolError(UNAVAILABLE_MESSAGE)
-        # neu angelegt: weiter wie bei einem unbekannten Anrufer; bestehende Nummer: Rückruf
-        sid = "inbound_neu_v1" if data.get("created") else "inbound_rueckruf_v1"
-        return dict(data, strategie=self._adopt(lead_id, None, False, sid))
+        # neu angelegt: weiter wie bei einem unbekannten Anrufer; bestehende Nummer: Rückruf.
+        # #521 (M10): Status und DNC des bestehenden Leads gelten; DNC heißt nicht verkaufen.
+        created = data.get("created") is True
+        sid = "inbound_neu_v1" if created else "inbound_rueckruf_v1"
+        status = None if created else (str(data.get("status") or "") or None)
+        dnc = not created and data.get("dnc") is True
+        return dict(data, strategie=self._adopt(lead_id, status, dnc, sid))
