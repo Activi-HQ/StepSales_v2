@@ -94,7 +94,9 @@ _RULES = [
     # Sperrliste nur als Bitte, nicht als Erwähnung
     _Rule(
         _r(r"\b(sperrliste|werbesperre|robinsonliste)\b"),
-        needs=_r(r"\b(setzen|setzt|tragen|tragt|nehmen|aufnehmen|eintragen)\b"),
+        needs=_r(
+            r"\b(setzen|setzt|tragen|tragt|nehmen|aufnehmen|eintragen|gesetzt|eingetragen|aufgenommen)\b"
+        ),
     ),
     _Rule(
         _r(r"\bwiderspreche\w*\b.*\b(werbung|nutzung|verarbeitung)\b"),
@@ -118,7 +120,7 @@ _RULES = [
     _Rule(
         _r(
             r"\b(sperren|streichen|löschen)\s+sie\s+(bitte\s+)?(mich|uns)\b"
-            r"(?!\s+(bitte\s+)?(den|die|das|ein|eine)\b)"
+            r"(?!\s+(bitte\s+)?(den|die|das|ein|eine)\s+(?!(telefon)?nummer\b|daten\b|kontaktdaten\b))"
         )
     ),
     # Nummer oder Daten löschen, aber nicht ändern und nicht die Anzeige

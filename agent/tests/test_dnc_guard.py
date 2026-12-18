@@ -98,6 +98,8 @@ from stepsales_agent.main import fallback_outcome, on_conversation_item
         "Ich möchte, dass keine Anrufe mehr kommen.",
         "Sie müssen nicht mehr anrufen.",
         "Er hat gesagt, Sie sind von StepSales, rufen Sie mich nicht mehr an.",
+        "Löschen Sie uns bitte die Nummer.",
+        "Wir möchten auf die Sperrliste gesetzt werden.",
     ],
 )
 def test_detects_clear_dnc_requests(text: str) -> None:
