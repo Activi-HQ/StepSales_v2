@@ -348,3 +348,85 @@ def test_guide_version_compares_numbers(select_code: str) -> None:
         pick(select_code, [lead(1)], guides=guides)[0]["campaign"]["leitfaden"]["version"]
         == "2026-12-10.10"
     )
+
+
+# --- #519: Zeitbudget ab der Auswahl, Rückrufe in eigener Abfrage, nur laufende Kampagnen ---------
+
+
+def test_selection_carries_its_own_timestamp(select_code: str) -> None:
+    """M5: Das Zeitbudget für Reservieren und Bestätigen beginnt nach allen Lese-Aufrufen."""
+    out = pick(select_code, [lead(1)])
+    assert out and all(o["selected_at"] == "2026-12-10T09:00:00.000Z" for o in out)
+
+
+def test_callback_outside_the_first_50_is_still_called(select_code: str) -> None:
+    """M6: 60 wählbare Leads, der fällige Rückruf an Stelle 55. „Find eligible leads“ liefert nur
+    50, der Rückruf kommt über „Find priority leads“ und wird zuerst gewählt."""
+    leads = [lead(n) for n in range(1, 61)]
+    callback = {**leads[54], "Nächster Schritt": "callback_agreed", "Rückruf am": "2026-12-10"}
+    nodes = with_campaign(
+        {
+            "Gate": [{**GATE, "max_parallel": 1}],
+            "Find active calls": [],
+            "Find due appointments": [],
+            "Find eligible leads": leads[:50],
+            "Find priority leads": [callback],
+        }
+    )
+    out = [i["json"] for i in run_node(select_code, nodes=nodes, now=NOW)]
+    assert [o["lead_id"] for o in out] == [callback["id"]]
+
+
+def test_lead_in_both_lists_is_called_once(select_code: str) -> None:
+    callback = lead(1, **{"Nächster Schritt": "callback_agreed", "Rückruf am": "2026-12-10"})
+    nodes = with_campaign(
+        {
+            "Gate": [GATE],
+            "Find active calls": [],
+            "Find due appointments": [],
+            "Find eligible leads": [callback, lead(2)],
+            "Find priority leads": [callback],
+        }
+    )
+    ids = [i["json"]["lead_id"] for i in run_node(select_code, nodes=nodes, now=NOW)]
+    assert sorted(ids) == sorted([callback["id"], lead(2)["id"]])
+
+
+@pytest.fixture(scope="module")
+def filter_code() -> str:
+    return extract_js(load_src("dispatcher.ts"), "Lead filter")
+
+
+def test_lead_filter_names_running_campaigns_only(filter_code: str) -> None:
+    rows = [
+        camp(Kampagne='TEST "Frühjahr"\\ A'),
+        {**camp(Kampagne="TEST Pause"), "id": "recKAMPAGNE00002", "Status": "Pausiert"},
+        {**camp(Kampagne="TEST Probe"), "id": "recKAMPAGNE00003", "Status": "Test"},
+    ]
+    out = first_json(run_node(filter_code, nodes={"Find campaigns": rows}))
+    assert out["campaigns"] == 2
+    assert out["campaign"] == (
+        'OR(ARRAYJOIN({Kampagne})="TEST \\"Frühjahr\\"\\\\ A", ARRAYJOIN({Kampagne})="TEST Probe")'
+    )
+
+
+def test_lead_filter_finds_nothing_without_running_campaign(filter_code: str) -> None:
+    out = first_json(run_node(filter_code, nodes={"Find campaigns": [{}]}))
+    assert out == {"campaign": "FALSE()", "campaigns": 0}
+
+
+def test_lead_queries_use_campaign_filter_and_sort() -> None:
+    src = load_src("dispatcher.ts")
+    eligible = src[
+        src.index("name: 'Find eligible leads'") : src.index("name: 'Find priority leads'")
+    ]
+    priority = src[src.index("name: 'Find priority leads'") : src.index("const findAppointments")]
+    clause = "{{ $('Lead filter').first().json.campaign }}"
+    assert clause in eligible and clause in priority
+    assert "field: 'Anzeigen-Datum', direction: 'desc'" in eligible
+    assert "alwaysOutputData" not in eligible  # ohne Lead endet der Lauf wie bisher
+    assert "alwaysOutputData: true" in priority
+    assert "{Nächster Schritt}='callback_agreed'" in priority
+    chain = src[src.index(".to(gate)") :]
+    order = [".to(findCampaigns)", ".to(leadFilter)", ".to(findEligible)", ".to(findPriority)"]
+    assert [chain.index(o) for o in order] == sorted(chain.index(o) for o in order)

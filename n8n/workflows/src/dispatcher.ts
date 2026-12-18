@@ -140,19 +140,61 @@ const findActive = node({
   output: [{ json: {} }]
 });
 
+const leadFilter = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Lead filter',
+    notes: 'Bedingung für „Find eligible leads“ und „Find priority leads“: nur Leads aus Kampagnen im Status Aktiv oder Test (#519, M6). Ob eine Kampagne heute wirklich läuft, prüft weiter „Select calls“.',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+// Airtable-Text in doppelten Anführungszeichen; Backslash und Anführungszeichen werden maskiert.
+const q = (v) => '"' + String(v).replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"') + '"';
+const names = [...new Set($('Find campaigns').all().map((i) => flat(i.json))
+  .filter((c) => c.id && (c['Status'] === 'Aktiv' || c['Status'] === 'Test') && typeof c['Kampagne'] === 'string' && c['Kampagne'].trim())
+  .map((c) => c['Kampagne']))];
+// Ohne passende Kampagne findet die Suche nichts (fail-closed).
+const campaign = names.length ? 'OR(' + names.map((n) => 'ARRAYJOIN({Kampagne})=' + q(n)).join(', ') + ')' : 'FALSE()';
+return [{ json: { campaign, campaigns: names.length } }];`
+    }
+  },
+  output: [{ json: { campaign: 'OR(ARRAYJOIN({Kampagne})="TEST Kampagne")', campaigns: 1 } }]
+});
+
 const findEligible = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: {
     name: 'Find eligible leads',
     executeOnce: true,
+    notes: 'Bis zu 50 wählbare Leads aus laufenden Kampagnen, neueste Anzeige zuerst (#519, M6). Ohne Treffer endet der Lauf hier.',
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: false, limit: 50,
-      filterByFormula: expr("AND({Wählbar}, NOT({DNC}), {Telefon}!='', {Kampagne}!='', OR({Testdaten}, {Eligibility Status}='eligible'), NOT(OR({Status}='paid', {Status}='onboarding_pending', {Status}='fulfilled', {Status}='closed_lost', {Status}='no_fit', {Status}='dnc')), OR({Versuche}=BLANK(), {Versuche}<{{ $('Gate').first().json.max_attempts }}), OR({Nächster Versuch}=BLANK(), IS_BEFORE({Nächster Versuch}, NOW())), OR({Reserviert bis}=BLANK(), IS_BEFORE({Reserviert bis}, NOW())){{ $('Gate').first().json.test_only ? ', {Testdaten}' : '' }})")
+      filterByFormula: expr("AND({Wählbar}, NOT({DNC}), {Telefon}!='', {Kampagne}!='', {{ $('Lead filter').first().json.campaign }}, OR({Testdaten}, {Eligibility Status}='eligible'), NOT(OR({Status}='paid', {Status}='onboarding_pending', {Status}='fulfilled', {Status}='closed_lost', {Status}='no_fit', {Status}='dnc')), OR({Versuche}=BLANK(), {Versuche}<{{ $('Gate').first().json.max_attempts }}), OR({Nächster Versuch}=BLANK(), IS_BEFORE({Nächster Versuch}, NOW())), OR({Reserviert bis}=BLANK(), IS_BEFORE({Reserviert bis}, NOW())){{ $('Gate').first().json.test_only ? ', {Testdaten}' : '' }})"),
+      sort: { property: [{ field: 'Anzeigen-Datum', direction: 'desc' }, { field: 'Nächster Versuch', direction: 'asc' }] }
     },
     credentials: AT
   },
   output: [{ json: { id: 'recTESTLEAD000001', Firma: 'TEST Musterbau GmbH', Telefon: '+4930123456789', Status: 'new', Wählbar: true, Testdaten: true, Versuche: 0 } }]
+});
+
+const findPriority = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find priority leads',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Fällige Rückrufe und Zweittermine (#519, M6), damit sie nicht hinter 50 anderen Leads aus „Find eligible leads“ verschwinden. Gleiche Bedingungen wie dort, dazu Rückruf vereinbart oder Zweittermin.',
+    parameters: {
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: false, limit: 50,
+      filterByFormula: expr("AND({Wählbar}, NOT({DNC}), {Telefon}!='', {Kampagne}!='', {{ $('Lead filter').first().json.campaign }}, OR({Testdaten}, {Eligibility Status}='eligible'), NOT(OR({Status}='paid', {Status}='onboarding_pending', {Status}='fulfilled', {Status}='closed_lost', {Status}='no_fit', {Status}='dnc')), OR({Versuche}=BLANK(), {Versuche}<{{ $('Gate').first().json.max_attempts }}), OR({Nächster Versuch}=BLANK(), IS_BEFORE({Nächster Versuch}, NOW())), OR({Reserviert bis}=BLANK(), IS_BEFORE({Reserviert bis}, NOW())){{ $('Gate').first().json.test_only ? ', {Testdaten}' : '' }}, OR(AND({Nächster Schritt}='callback_agreed', {Rückruf am}!=''), {Status}='second_call_scheduled'))"),
+      sort: { property: [{ field: 'Rückruf am', direction: 'asc' }] }
+    },
+    credentials: AT
+  },
+  output: [{ json: {} }]
 });
 
 const findAppointments = node({
@@ -328,7 +370,9 @@ const lineCap = (c) => {
   return pct > 0 ? Math.max(1, Math.floor((g.max_parallel * pct) / 100)) : 0;
 };
 const dayCap = (c) => (isNum(c['Tageslimit Anrufe']) ? Math.max(0, Math.floor(c['Tageslimit Anrufe'])) : Infinity);
-rows('Find eligible leads').forEach((r) => {
+// #519: Rückrufe/Zweittermine aus der eigenen Abfrage zuerst, doppelte Leads nur einmal.
+const leadSeen = new Set();
+rows('Find priority leads').concat(rows('Find eligible leads')).filter((r) => !leadSeen.has(r.id) && leadSeen.add(r.id)).forEach((r) => {
   const phone = norm(r['Telefon']);
   if (!E164.test(phone) || !dialable(phone) || busy.has(phone)) return;
   if ((recentByPhone[phone] || []).some((id) => id !== r.id)) return;
@@ -369,6 +413,8 @@ out.forEach((c) => {
   seen.add(c.phone);
   picked.push(c);
 });
+// #519 (M5): Das Zeitbudget für Reservieren und Bestätigen (ADR-0020) beginnt erst hier, nach allen Lese-Aufrufen.
+const selectedAt = DateTime.now().toUTC().toISO();
 return picked.map((c) => {
   // ADR-0021: Gemini ist nicht mehr produktiv. Bei 100 % GPT-Live gehen auch früher Gemini zugeteilte Leads an GPT-Live.
   const kept = c.r['Agent'] === 'stepsales-gemini' && g.ab_split >= 100 ? '' : c.r['Agent'];
@@ -387,6 +433,7 @@ return picked.map((c) => {
     attempts: (Number(c.r['Versuche']) || 0) + 1,
     campaign_record_id: c.c.id,
     campaign: c.campaign,
+    selected_at: selectedAt,
   } };
 });`
     }
@@ -417,7 +464,10 @@ const now = DateTime.now();
 // Zeitbudget (ADR-0020): Hat der Lauf bis hierher schon mehr als die halbe Wartezeit gebraucht, reserviert er
 // nichts. So bleibt nach einem langsamen Lauf keine Reservierung ohne Anruf stehen; der nächste Lauf versucht es neu.
 const settle = Number(g.settle_seconds) || 8;
-const used = now.diff(DateTime.fromISO(String(g.started_at || ''))).as('seconds');
+// #519 (M5): gemessen ab dem Ende der Auswahl („Select calls“), nicht ab dem Gate. Zwischen Gate und Auswahl
+// liegen acht Lese-Aufrufe; die halbe Wartezeit gilt nur für frisch lesen und reservieren.
+const selectedAt = String($('Select calls').first().json.selected_at || '');
+const used = now.diff(DateTime.fromISO(selectedAt)).as('seconds');
 if (!(used >= 0 && used <= settle / 2)) return [];
 const out = [];
 $input.all().forEach((item, i) => {
@@ -524,7 +574,7 @@ const g = $('Gate').first().json;
 const sels = $('Select calls').all().map((i) => i.json);
 const now = DateTime.now();
 const settle = Number(g.settle_seconds) || 8;
-const elapsed = now.diff(DateTime.fromISO(String(g.started_at || ''))).as('seconds');
+const elapsed = now.diff(DateTime.fromISO(String((sels[0] || {}).selected_at || ''))).as('seconds');
 if (!(elapsed >= settle && elapsed <= 2 * settle)) return [];
 // Kill-Switch: Seit dem Gate ist die Wartezeit vergangen. Steht dial_enabled nicht mehr auf true, wird nicht gewählt.
 const sw = $('Re-check kill switch').all().map((i) => flat(i.json)).find((r) => r['Schlüssel'] === 'dial_enabled');
@@ -763,9 +813,11 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .to(findOfferable)
   .to(gate)
   .to(findActive)
-  .to(findEligible)
-  .to(findAppointments)
   .to(findCampaigns)
+  .to(leadFilter)
+  .to(findEligible)
+  .to(findPriority)
+  .to(findAppointments)
   .to(findGuides)
   .to(findActions)
   .to(findCallsToday)
@@ -786,7 +838,7 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .add(dispatch.onError(failurePayload.to(markFailed.to(stopRun))))
   .add(note)
   .group('Freigabe', [loadConfig, findOfferable, gate], { description: 'Kill-Switch, Anrufzeiten, Sperrtage, Testbetrieb.' })
-  .group('Auswahl', [findActive, findEligible, findAppointments, findCampaigns, findGuides, findActions, findCallsToday, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, laufende Kampagnen mit Leitfaden, Aktion, Anteil und Tageslimit, Priorität und A/B.' })
+  .group('Auswahl', [findActive, findCampaigns, leadFilter, findEligible, findPriority, findAppointments, findGuides, findActions, findCallsToday, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, laufende Kampagnen mit Leitfaden, Aktion, Anteil und Tageslimit, Priorität und A/B.' })
   .group('Reservierung', [reread, verify, reserve, settle, recheckSwitch, readReservations, confirm], { description: 'Frisch lesen, erneut prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen lesen, bestätigen (fail-closed).' })
   .group('Dispatch', [findFirstCall, findPostings, buildDispatch, createCall, signToken, dispatch], { description: 'Erstgespräch und Anzeige lesen, Metadaten bauen, Anruf anlegen, kurzlebiges Token, Agent in den Raum schicken.' })
   .group('Bei Fehler', [failurePayload, markFailed, stopRun], { description: 'Lead sperren und mit Fehler enden: Fehler-Stopp schaltet das Wählen ab.' });
