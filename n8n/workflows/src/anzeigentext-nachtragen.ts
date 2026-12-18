@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-18.9';
+const LEAD_CORE_VERSION = '2026-12-18.10';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1158,7 +1158,13 @@ function contactInText(text, company) {
   const street = /^(?:-|[ \\t])(?:Str\\.|Straße|Strasse)(?![A-Za-zÄÖÜäöüß])/;
   const places = [...plain.matchAll(at)];
   const allStreet = places.length > 0 && places.every((m) => street.test(plain.slice(m.index + m[0].length)));
-  return allStreet ? parts.slice(0, -1).join(' ') : name;
+  // Same rule as cleanContactName: leading common first names and one surname stay ("Herr Anna Muster Str. 5"
+  // keeps "Muster"); only a word after them goes with the street (Graphify, PR #548, fifth round).
+  const core = parts.filter((t) => !/^(Frau|Herr)$/.test(t) && !new RegExp('^' + PERSON_TITLE + '$').test(t) && !PARTICLE_WORD.test(t));
+  let firsts = 0;
+  while (firsts < core.length && FIRST_NAMES.has(core[firsts].toLowerCase().split('-')[0])) firsts += 1;
+  const beyondName = core.length > Math.max(1, firsts + 1);
+  return allStreet && beyondName ? parts.slice(0, -1).join(' ') : name;
 }
 
 function contactInTextRaw(text, company) {

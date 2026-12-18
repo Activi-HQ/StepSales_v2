@@ -732,3 +732,22 @@ def test_clean_contact_name_comma_ends_the_name_before_a_street() -> None:
     assert call('cleanContactName("Anna, Muster Straße 5")') == "Anna"
     text = "Ansprechpartnerin: Frau Anna Muster, Straße 5, 12345 Musterstadt, Tel. 0123 456789"
     assert contact(text, "Muster GmbH") == "Frau Anna Muster"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Fiktive Daten. Vorname + Nachname direkt vor der Straße bleiben ganz
+        # (Graphify, PR #548, fünfte Runde).
+        (
+            "Ansprechpartner: Herr Anna Muster Str. 5, 12345 Ort, Tel. 0123 456789",
+            "Herr Anna Muster",
+        ),
+        (
+            "Ansprechpartnerin: Frau Anna Maria Muster Straße 5, 12345 Ort, Tel. 0123 456789",
+            "Frau Anna Maria Muster",
+        ),
+    ],
+)
+def test_contact_keeps_surname_directly_before_a_street(text: str, expected: str) -> None:
+    assert contact(text, "Muster GmbH") == expected
