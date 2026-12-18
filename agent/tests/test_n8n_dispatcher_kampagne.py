@@ -490,3 +490,29 @@ def test_lead_queries_use_campaign_filter_and_sort() -> None:
     chain = src[src.index(".to(gate)") :]
     order = [".to(findCampaigns)", ".to(leadFilter)", ".to(findEligible)", ".to(findPriority)"]
     assert [chain.index(o) for o in order] == sorted(chain.index(o) for o in order)
+
+
+def test_streak_stops_even_when_all_lines_are_busy(select_code: str) -> None:
+    """Graphify, PR #537: Der Stopp wartet nicht, bis eine Leitung frei wird."""
+    busy = [
+        {
+            "id": f"recBUSY00000000{n}",
+            "Reserviert bis": "2026-12-10T12:00:00Z",
+            "Telefon normalisiert": f"+4930999{n}",
+        }
+        for n in range(4)
+    ]
+    calls = [_call(2, "failed"), _call(5, "failed"), _call(9, "failed")]
+    with pytest.raises(RuntimeError, match="in Folge fehlgeschlagen"):
+        pick(select_code, [lead(1)], active=busy, calls_today=calls)
+
+
+def test_later_finished_success_breaks_the_streak(select_code: str) -> None:
+    """Graphify, PR #537: Paralleler Anruf, früher begonnen, später erfolgreich beendet."""
+    from datetime import datetime, timedelta
+
+    success = _call(20, "closed") | {
+        "Ende": (datetime.fromisoformat(NOW) - timedelta(minutes=1)).isoformat()
+    }
+    calls = [_call(3, "failed"), _call(5, "failed"), _call(8, "failed"), success]
+    assert pick(select_code, [lead(1)], calls_today=calls)

@@ -71,7 +71,7 @@ INBOUND_JOIN_TIMEOUT_S = 30.0
 SILENT_AFTER_ANSWER = "Die Person hat abgenommen, sagt aber nichts."
 CONNECTED_IN_BROWSER = "Die Person ist verbunden."
 _ROOM_SAFE = re.compile(r"[^A-Za-z0-9_-]")
-_DIGITS = re.compile(r"\+?\d{4,}")
+_DIGITS = re.compile(r"[+\d]")
 
 
 def web_test_hormones(call: CallContext, settings: Settings) -> CallContext:
@@ -91,11 +91,12 @@ def inbound_call_id(room_name: str) -> str:
 
     #521 (M24): Die Dispatch-Regel benennt den Raum nach der Anrufernummer. Die Call-ID landet in
     Anrufe, Angeboten, Follow-ups, Terminen, Rechnungsvermerk und Transkript-Schlüssel; die
-    Löschfrist erreicht sie dort nicht. Deshalb ohne Ziffernfolgen ab vier Stellen, dafür mit
-    einem Zufallsteil, damit zwei Anrufe derselben Nummer nicht zusammenfallen.
+    Löschfrist erreicht sie dort nicht. Deshalb ohne jede Ziffer (auch formatierte Nummern wie
+    0151-234-5678, Graphify PR #538), dafür mit einem Zufallsteil, damit zwei Anrufe derselben
+    Nummer nicht zusammenfallen.
     """
     base = _ROOM_SAFE.sub("-", _DIGITS.sub("", room_name))
-    base = re.sub(r"[-_]{2,}", "-", base).strip("-_")[:60] or "inbound"
+    base = re.sub(r"[-_]{2,}", "-", base).strip("-_")[:60].strip("-_") or "inbound"
     return f"{base}-{secrets.token_hex(6)}"
 
 
@@ -242,6 +243,8 @@ async def _report_refusal(settings: Settings, call: CallContext, reason: str) ->
     )
     try:
         await _report_technical_outcome(client, CallState(), "failed", reason)
+    except Exception:  # noqa: BLE001 - Meldung ist best effort, das Beenden des Jobs muss folgen
+        logger.exception("refusal not reported")
     finally:
         await _close_quietly(client)
 

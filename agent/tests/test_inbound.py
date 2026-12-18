@@ -135,6 +135,9 @@ def test_call_id_from_room_is_contract_safe() -> None:
     assert "4930" not in first and first != inbound_call_id("call-_+4930123456789_abc")
     assert re.fullmatch(r"[A-Za-z0-9_-]{1,100}", inbound_call_id("x" * 300))
     assert re.fullmatch(r"inbound-[0-9a-f]{12}", inbound_call_id("+4930123456789"))
+    formatted = inbound_call_id("call_0151-234-5678_xyz")
+    assert not re.search(r"\d", formatted.rsplit("-", 1)[0]), formatted
+    assert "--" not in inbound_call_id("a" * 59 + "-" + "b" * 10)
 
 
 def test_inbound_only_test_numbers_until_pilot() -> None:

@@ -135,3 +135,16 @@ def test_entrypoint_is_picklable_for_job_processes(monkeypatch) -> None:
     monkeypatch.delenv("LIVEKIT_SIP_OUTBOUND_TRUNK_ID", raising=False)
     server = build_server(load_settings())
     pickle.dumps(server._entrypoint_fnc)
+
+
+async def test_refusal_shuts_down_even_if_report_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Graphify, PR #537: Eine Ausnahme beim Melden darf das Beenden nicht verhindern."""
+
+    class Broken(RecordingClient):
+        async def call(self, tool: str, args: dict[str, object]) -> dict[str, object]:
+            raise RuntimeError("kaputt")
+
+    monkeypatch.setattr(main, "ToolsClient", Broken)
+    ctx = FakeCtx(make_metadata(test=False))
+    await _run_call(ctx, make_settings())  # type: ignore[arg-type]
+    assert ctx.shutdown_reasons == ["test calls only"]
