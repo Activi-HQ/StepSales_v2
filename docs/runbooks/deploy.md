@@ -89,7 +89,7 @@ Der Web-Test ist davon nicht betroffen: Er nutzt den Entwurf von Kampagne 1 aus 
 | `LANGFUSE_BASE_URL` / `_PUBLIC_KEY` / `_SECRET_KEY` | optional | empfohlen |
 | `STEPSALES_GPTLIVE_BACKEND` | `openai` (Default seit #549) oder `inference` (Rückfall mit `STEPSALES_MODEL=openai/gpt-live-1`) | wie Web-Test |
 | `OPENAI_API_KEY` | Pflicht bei `openai`, also auch am **Inbound-Agent**; nur im Dashboard eintragen (Agents → Agent → Secrets) | wie Web-Test |
-| `OPENAI_BASE_URL` | leer (globaler Endpunkt) | für echte Anrufe Pflicht: `https://eu.api.openai.com/v1` mit Key aus einem OpenAI-Projekt der Region Europa (#553); sonst Startfehler |
+| `OPENAI_BASE_URL` | leer (globaler Endpunkt) | leer oder `https://eu.api.openai.com/v1` mit Key aus einem EU-Projekt (#553). Kein Startfehler mehr (#556); echte Anrufe über den globalen Endpunkt erst nach geklärtem AVV (Entscheidung Denis, #550) |
 
 Web-Test und SIP-Trunk schließen sich im Code aus (`load_settings` und `_run_call`). Ein Web-Test-Deployment kann daher nie wählen.
 

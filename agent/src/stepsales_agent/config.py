@@ -143,11 +143,6 @@ def _is_safe_webhook_url(url: str) -> bool:
     return parts.scheme == "http" and host in {"localhost", "127.0.0.1", "::1"}
 
 
-def _is_eu_openai_base_url(url: str) -> bool:
-    """EU-Endpunkt von OpenAI (Doku „Data residency“, gelesen 2026-12-18): eu.api.openai.com."""
-    return url.rstrip("/").lower() in ("https://eu.api.openai.com/v1", "https://eu.api.openai.com")
-
-
 def load_settings() -> Settings:
     variant_raw = (_env("STEPSALES_VARIANT") or "").lower()
     if variant_raw not in AGENT_NAMES:
@@ -223,20 +218,6 @@ def load_settings() -> Settings:
         # fail-fast beim Start statt Abbruch mitten im ersten Gespräch
         raise ConfigError("STEPSALES_GPTLIVE_BACKEND=openai braucht das Secret OPENAI_API_KEY")
     test_calls_only = (_env("STEPSALES_TEST_CALLS_ONLY", "true") or "true").lower() != "false"
-    if (
-        variant == "gptlive"
-        and gptlive_backend == "openai"
-        and not web_test
-        and not test_calls_only
-        and not _is_eu_openai_base_url(_env("OPENAI_BASE_URL") or "")
-    ):
-        # #549 (Entscheidung Denis 2026-12-18, 21:30/21:38): Bau und Tests über den globalen
-        # OpenAI-Endpunkt; echte Anrufe erst mit geklärtem AVV (#553) oder über LiveKit in der
-        # EU. Ohne EU-Endpunkt startet der Agent daher nicht, sobald echte Anrufe möglich sind.
-        raise ConfigError(
-            "GPT-Live direkt über OpenAI ohne EU-Endpunkt nur im Web-Test oder mit "
-            "STEPSALES_TEST_CALLS_ONLY=true (OPENAI_BASE_URL=https://eu.api.openai.com/v1, #549)"
-        )
 
     default_model = DEFAULT_MODELS[variant]
     if variant == "gptlive" and gptlive_backend == "inference":

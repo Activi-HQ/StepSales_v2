@@ -227,8 +227,6 @@ def test_inbound_is_test_only_for_listed_numbers(monkeypatch: pytest.MonkeyPatch
         monkeypatch,
         STEPSALES_INBOUND_TEST_NUMBERS="+4930000001",
         STEPSALES_TEST_CALLS_ONLY="false",
-        # #549: echte Anrufe über OpenAI nur mit EU-Endpunkt
-        OPENAI_BASE_URL="https://eu.api.openai.com/v1",
     )
     assert inbound_is_test(pilot, "+4930000001") is True
     assert inbound_is_test(pilot, "+4930999999") is False

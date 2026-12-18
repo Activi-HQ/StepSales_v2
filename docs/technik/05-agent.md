@@ -144,7 +144,7 @@ Namen ohne Werte. Die Vorlage ist [`.env.example`](../../.env.example); gelesen 
 | `STEPSALES_WEB_TEST_HORMONES` | nein | nur zusammen mit `STEPSALES_WEB_TEST=true`: Hormon-Modul im fiktiven Lead einschalten (#360). Im Betrieb kommt der Schalter aus `Config.hormones_enabled` |
 | `STEPSALES_GPTLIVE_BACKEND` | nein | `openai` (Standard seit #549) oder `inference` als Rückfall mit `STEPSALES_MODEL=openai/gpt-live-1` ([ADR-0013](../adr/0013-gptlive-direkt-ueber-openai.md), [ADR-0036](../adr/0036-gpt-live-1-1-direkt-ueber-openai.md)) |
 | `OPENAI_API_KEY` | bei `openai` (Standard) | eigener Schlüssel; nur als Secret |
-| `OPENAI_BASE_URL` | nein | leer = globaler Endpunkt. Echte Anrufe über OpenAI (kein Web-Test und `STEPSALES_TEST_CALLS_ONLY=false`) nur mit `https://eu.api.openai.com/v1`, sonst startet der Agent nicht (#549) |
+| `OPENAI_BASE_URL` | nein | leer = globaler Endpunkt (USA). EU-Endpunkt `https://eu.api.openai.com/v1` nur mit Key aus einem OpenAI-Projekt der Region Europa (#553). Der Code erzwingt keinen Endpunkt (#556) |
 | `STEPSALES_MODEL`, `STEPSALES_VOICE`, `STEPSALES_GPTLIVE_BACKEND_MODEL`, `STEPSALES_GEMINI_MODEL`, `STEPSALES_GEMINI_VOICE` | nein | Modell und Stimme; sonst die Standards aus `config.py` |
 | `STEPSALES_MAX_CALL_SECONDS`, `STEPSALES_TOOLS_TIMEOUT_S` | nein | Gesprächsgrenze (600) und Zeitlimit je Tool-Aufruf (8 Sekunden) |
 | `STEPSALES_COMPANY_NAME`, `STEPSALES_COMPANY_OWNER`, `STEPSALES_PERSONA_NAME`, `STEPSALES_TIMEZONE` | nein | Marke, Vertragspartner, Persona, Zeitzone |
