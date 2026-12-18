@@ -75,7 +75,7 @@ Wenn es keinen Treffer gibt.
 
 ### Call-ID (Agent)
 
-Die Call-ID eines eingehenden Anrufs enthält keine Anrufernummer (#521, M24): Raumname ohne Ziffernfolgen ab vier Stellen, gekürzt, dazu ein Zufallsteil (`secrets.token_hex(6)`), z. B. `call-abc-1a2b3c4d5e6f`.
+Die Call-ID eines eingehenden Anrufs enthält keine Anrufernummer (#521, M24): Raumname ohne jede Ziffer (auch formatierte Nummern, #542), gekürzt, dazu ein Zufallsteil (`secrets.token_hex(6)`), z. B. `call-abc-1a2b3c4d5e6f`.
 
 ## Nebenwirkungen in Airtable
 
