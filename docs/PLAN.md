@@ -90,7 +90,7 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 
 - Eröffnung nennt StepSales, den Grund des Anrufs und dass ein KI-Assistent spricht (EU AI Act Art. 50).
 - Eine Frage pro Turn, kurze Sätze, nie Rabatt als Einstieg, immer ein konkreter nächster Schritt (`docs/agent-pack/01, 07`).
-- Bei „kein Interesse“ / „nicht mehr anrufen“: höflich beenden, Lead auf DNC.
+- Bei „nicht mehr anrufen“: höflich beenden, Lead auf DNC. Bei „kein Interesse“: höflich beenden, Lead auf `closed_lost`, kein DNC (#503).
 - Harte Grenzen: max. Gesprächsdauer, Anrufzeiten Mo–Fr in Berliner Zeit, max. Versuche je Lead, Kill-Switch `dial_enabled` in Config.
 
 ### Airtable-Base „StepSales“ (Entwurf)

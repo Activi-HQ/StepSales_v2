@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
+- #503 (2026-12-18, Regeltext und Test; Entscheidung Denis 2026-12-17, 17:21 Uhr, E1): „Kein Interesse“ ist kein Sperrwunsch. `AGENTS.md` §5, `docs/PLAN.md`, Handbuch „Leads, Rückrufe, DNC“ und `docs/testing/EVALS.md` trennen jetzt: nur „nicht mehr anrufen“ setzt DNC; „kein Interesse“ → `closed_lost`, nicht wählbar, kein DNC (Wiederansprache bei neuer Anzeige, #501). Code unverändert, er verhielt sich schon so; neuer Test `test_no_interest_outcome_is_not_dnc`.
 - #498, #494, #204 (2026-12-17, n8n; Freigabe Denis im Chat 20:00 Uhr): „Lead-Quellen (TheirStack)“, „Leads aus Firmen“ und „Lead-Quellen (Apify)“ in n8n auf `main` `14c5b25` gebracht (Branchenfilter, `lead-core` `2026-12-17.7`, 46 Suchbegriffe). Alle drei inaktiv, nichts ausgeführt; Vergleich und Versionen in `n8n/workflows/README.md`, Abschnitt „Lead-Workflows auf `main` `14c5b25`“.
 
 ### Fixed
