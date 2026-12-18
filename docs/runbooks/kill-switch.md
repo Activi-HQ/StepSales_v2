@@ -44,7 +44,7 @@ Erst wenn die Ursache behoben ist:
 | --- | --- |
 | Fehler in Dispatcher, Ergebnisabgleich oder Agent-Tools | Fehler-Stopp: `dial_enabled = false` + Alarm-Mail (sobald als Error-Workflow verknüpft) |
 | Dispatch an LiveKit fehlgeschlagen | Lead gesperrt + Fehler-Stopp |
-| Drei abgeschlossene Anrufe in Folge mit `Ergebnis = failed` in den letzten 30 Minuten (z. B. Trunk-Störung, falsches Secret, Agent nimmt nur Testanrufe an) | „Select calls“ bricht ab → Fehler-Stopp (#520). Ursache in den LiveKit-Agent-Logs und in **Anrufe** → Zusammenfassung prüfen. Wird innerhalb von 30 Minuten nach dem letzten Fehlschlag wieder eingeschaltet und schlägt der nächste Anruf wieder fehl, stoppt es sofort wieder |
+| Drei abgeschlossene Anrufe in Folge mit `Ergebnis = failed` in den letzten 30 Minuten (z. B. Trunk-Störung, falsches Secret, Agent nimmt nur Testanrufe an) | „Select calls“ bricht ab → Fehler-Stopp (#520). Ursache in den LiveKit-Agent-Logs und in **Anrufe** → Zusammenfassung prüfen. Erst **10 Minuten nach dem letzten Fehlschlag** wieder einschalten; früher stoppt die alte Folge sofort erneut. Schlägt danach der nächste Anruf fehl und liegen zwei weitere Fehlschläge in den letzten 30 Minuten, stoppt es wieder |
 | `livekit_api_key` fehlt | Dispatcher bricht ab → Fehler-Stopp |
 | Zweittermin ohne Thema und ohne Erstgespräch | Dispatcher bricht ab → Fehler-Stopp (Lead bleibt bis Reservierungsende gesperrt) |
 | Zweittermin 45 Min. nach Beginn nicht geführt | Termin `rescheduled`, Lead Wählbar aus + Fehlernotiz |

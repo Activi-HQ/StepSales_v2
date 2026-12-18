@@ -579,8 +579,8 @@ Nur Quelltext, **nicht in n8n übernommen** (Übernahme erst nach „bestätige�
 
 | Workflow / Node | Änderung im Quelltext |
 | --- | --- |
-| Dispatcher / Find calls today | liest zusätzlich `Ergebnis` |
-| Dispatcher / Select calls | bricht ab, wenn die drei jüngsten abgeschlossenen Anrufe der letzten 30 Minuten alle `failed` sind → Fehler-Stopp |
+| Dispatcher / Find calls today | liest zusätzlich `Ende` und `Ergebnis` |
+| Dispatcher / Select calls | bricht ab, wenn die drei jüngsten abgeschlossenen Anrufe der letzten 30 Minuten alle `failed` sind und der jüngste höchstens 10 Minuten zurückliegt → Fehler-Stopp |
 | Fehler-Stopp / Load config, Turn off dialing | je drei Versuche im Abstand von 3 s (`retryOnFail`), `onError: continueRegularOutput` |
 | Fehler-Stopp / Build alert (neu) | Mail „Wählen gestoppt“ oder „WÄHLEN NICHT GESTOPPT – sofort handeln“, je nach Antwort von „Turn off dialing“ |
 | Alert / Find calls without result | findet auch „von LiveKit-Ereignisse gesetzt“ |

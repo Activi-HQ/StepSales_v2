@@ -216,6 +216,8 @@ def test_calls_without_result_include_livekit_events(src: str) -> None:
     start = src.index("name: 'Find calls without result'")
     formula = src[start : src.index("options:", start)]
     for name in ("ergebnisabgleich.ts", "livekit-ereignisse.ts"):
-        marker = re.search(r"(vo[mn] [A-Za-z-]+ gesetzt)", load_src(name))
+        markers = re.findall(r"vo[mn] [\w-]+ gesetzt", load_src(name))
+        assert len(set(markers)) == 1, (name, markers)
+        marker = re.search(r"(vo[mn] [\w-]+ gesetzt)", load_src(name))
         assert marker, name
         assert f"FIND('{marker.group(1)}', {{Zusammenfassung}})" in formula, name
