@@ -314,6 +314,13 @@ test('Wählbetrieb: Kill-Switch, Anrufzeit, Sperrtag und fehlende Config', () =>
   assert.equal(code({ ...CONFIG, sperrtage: ' 2026-12-24 , 2026-12-31 ' }), 'ready');
   assert.equal(code({ ...CONFIG, sperrtage: '2026-12-24 2026-12-31;2027-01-01\n2027-01-06' }), 'ready');
   assert.equal(code({ ...CONFIG, sperrtage: '2026-12-24 2026-12-01' }), 'blocked_day');
+  // #529: ungültiger Eintrag in call_days stoppt das Wählen wie im Dispatcher.
+  for (const bad of ['Mo,Di', '1;2;3', '1,2,8', '1,,x', '0,1', '1.5']) {
+    assert.equal(code({ ...CONFIG, call_days: bad }), 'call_days_invalid', bad);
+    assert.equal(state({ ...CONFIG, call_days: bad }), 'config_error', bad);
+  }
+  assert.equal(code({ ...CONFIG, call_days: ' 1, 2 ,3,4,5 ' }), 'ready');
+  assert.equal(code({ ...CONFIG, call_days: '1,2,3,4,5,6,7' }), 'ready');
   const { dial_enabled: _drop, ...noSwitch } = CONFIG;
   assert.equal(state(noSwitch), 'unknown');
 });

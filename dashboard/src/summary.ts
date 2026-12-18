@@ -123,7 +123,8 @@ function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
   const cfg = raw.config;
   const timezone = cfg.timezone || DEFAULT_TZ;
   // #508: wie im Dispatcher – Samstag und Sonntag sind fest gesperrt.
-  const callDays = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim())).filter((x) => x >= 1 && x <= 5);
+  const dayEntries = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => x.trim()).filter(Boolean);
+  const callDays = dayEntries.map(Number).filter((x) => x >= 1 && x <= 5 && Number.isInteger(x));
   const windowStart = cfg.call_window_start || '09:00';
   const windowEnd = cfg.call_window_end || '17:00';
 
@@ -156,6 +157,8 @@ function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
   // #508: wie im Dispatcher – ein ungültiger Sperrtag stoppt das Wählen.
   const blocked = String(cfg.sperrtage || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
   if (blocked.some((d) => !isIsoDate(d))) return result('config_error', 'sperrtage_invalid');
+  // #529: wie im Dispatcher – ein Eintrag in call_days, der keine Zahl von 1 bis 7 ist, stoppt das Wählen.
+  if (dayEntries.some((x) => !/^[1-7]$/.test(x))) return result('config_error', 'call_days_invalid');
   if (!callDays.includes(now.weekday)) return result('outside_window', 'no_call_day');
   if (blocked.includes(now.date)) return result('outside_window', 'blocked_day');
   // Der Dispatcher startet den letzten Anruf 15 Minuten vor Fensterende.

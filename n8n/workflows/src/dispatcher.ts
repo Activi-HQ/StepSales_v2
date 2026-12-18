@@ -78,8 +78,12 @@ const now = DateTime.now().setZone(tz);
 const blocked = String(cfg.sperrtage || '').split(/[\\s,;]+/).map((x) => x.trim()).filter(Boolean);
 const badBlocked = blocked.filter((d) => !/^\\d{4}-\\d{2}-\\d{2}$/.test(d) || !DateTime.fromISO(d).isValid);
 if (badBlocked.length) throw new Error('Config sperrtage enthält ungültige Einträge (' + badBlocked.slice(0, 3).join(', ') + ') – Dispatcher wählt nicht');
+// #529: Ein Eintrag in call_days, der keine Zahl von 1 bis 7 ist, stoppt das Wählen mit Fehler, statt still verworfen zu werden.
+const dayEntries = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => x.trim()).filter(Boolean);
+const badDays = dayEntries.filter((x) => !/^[1-7]$/.test(x));
+if (badDays.length) throw new Error('Config call_days enthält ungültige Einträge (' + badDays.slice(0, 3).join(', ') + ') – erlaubt sind 1 bis 7, kommagetrennt; Dispatcher wählt nicht');
 // #508: Samstag und Sonntag sind fest gesperrt, auch wenn call_days 6 oder 7 enthält.
-const days = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => Number(x.trim())).filter((x) => x >= 1 && x <= 5);
+const days = dayEntries.map(Number).filter((x) => x >= 1 && x <= 5);
 if (!days.includes(now.weekday)) return [];
 if (blocked.includes(now.toISODate())) return [];
 const hm = (s, d) => { const p = String(s || d).split(':'); return now.set({ hour: Number(p[0]), minute: Number(p[1] || 0), second: 0, millisecond: 0 }); };
