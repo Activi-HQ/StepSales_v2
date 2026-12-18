@@ -432,7 +432,7 @@ $input.all().forEach((item, i) => {
     && r['DNC'] !== true
     && okTest
     && okEligible
-    && String(r['Telefon'] || '').replace(/[^0-9+]/g, '') === sel.phone
+    && String(r['Telefon'] || '').replace(/\\(0\\)/g, '').replace(/[^0-9+]/g, '') === sel.phone
     && (!reservedUntil || reservedUntil < now)
     && (Number(r['Versuche']) || 0) + 1 === sel.attempts;
   if (!ok) return;

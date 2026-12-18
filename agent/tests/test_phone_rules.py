@@ -97,6 +97,12 @@ def dialable_js(phone: str) -> str:
         ("Handynummer: 0171 0000001", ["+491710000001"]),
         ("Steuer-Identifikationsnummer 03 000 000 001", []),
         ("Steuer-ID 03 000 000 001", []),
+        # Labels are whole words: "Handyman", "Mobilität", "Faxgerät" are no labels.
+        (
+            "Faxgerät vorhanden. WhatsApp 0171 0000001, Handyman 030 0000002",
+            ["+49300000002", "+491710000001"],
+        ),
+        ("Mobilnummer 0171 0000001", ["+491710000001"]),
         # A number on the next line is not part of the fax list.
         ("Fax 030 0000001\n030 0000002", ["+49300000002"]),
     ],

@@ -744,9 +744,9 @@ const PHONE_IN_TEXT = new RegExp('(?:(?:\\\\+|\\\\b00)[1-9]\\\\d{0,2}' + PHONE_S
 // (fax, tax and register numbers, bank data, reference and job ids); a number after one of
 // PHONE_LABEL_GOOD is preferred; WhatsApp/SMS numbers come last. The label nearest to the number wins.
 const PHONE_LABEL_WINDOW = 32;
-const PHONE_LABEL_BAD = /(?:\\btele?fax|\\bfax|\\bsteuer[\\s-]?(?:nummer|nr\\.?\\B|nr\\b|id\\w*|identifikation\\w*)|\\bst\\.?-?nr\\b|\\bust\\.?-?(?:id|idnr|nr)\\b|\\bust\\b|\\bumsatzsteuer|\\bfinanzamt\\b|\\breferenz|\\bref\\.|\\bkennziffer\\b|\\bkennz\\.|\\biban\\b|\\bbic\\b|\\bkonto|\\bblz\\b|\\bbankleitzahl\\b|\\bhrb\\b|\\bhra\\b|\\bhandelsregister|\\bregisternummer\\b|\\bamtsgericht\\b|\\baktenzeichen\\b|\\bstellen-?id\\b|\\bjob-?id\\b|\\bstellennummer\\b|\\bpersonalnummer\\b|\\bkundennummer\\b|\\bprojektnummer\\b|\\bgehalt\\b|\\bbrutto\\b|€|\\beur\\b)/g;
+const PHONE_LABEL_BAD = /(?:\\btele?fax|\\bfax(?:nummer|nr\\.?|-?nr\\.?)?\\b|\\bsteuer[\\s-]?(?:nummer|nr\\.?\\B|nr\\b|id\\w*|identifikation\\w*)|\\bst\\.?-?nr\\b|\\bust\\.?-?(?:id|idnr|nr)\\b|\\bust\\b|\\bumsatzsteuer|\\bfinanzamt\\b|\\breferenz|\\bref\\.|\\bkennziffer\\b|\\bkennz\\.|\\biban\\b|\\bbic\\b|\\bkonto|\\bblz\\b|\\bbankleitzahl\\b|\\bhrb\\b|\\bhra\\b|\\bhandelsregister|\\bregisternummer\\b|\\bamtsgericht\\b|\\baktenzeichen\\b|\\bstellen-?id\\b|\\bjob-?id\\b|\\bstellennummer\\b|\\bpersonalnummer\\b|\\bkundennummer\\b|\\bprojektnummer\\b|\\bgehalt\\b|\\bbrutto\\b|€|\\beur\\b)/g;
 // "unter" alone is weak: it counts as a phone label only when no bad label stands before the number.
-const PHONE_LABEL_GOOD = /(?:\\btelefon|\\btel\\b|\\btel\\.|\\bfon\\b|\\bphone\\b|\\brufnummer\\b|\\bdurchwahl\\b|\\bmobil|\\bhandy|\\banrufen\\b|\\banruf\\b|\\berreichen\\b|\\berreichbar\\b|\\bzentrale\\b)/g;
+const PHONE_LABEL_GOOD = /(?:\\btelefon|\\btel\\b|\\btel\\.|\\bfon\\b|\\bphone\\b|\\brufnummer\\b|\\bdurchwahl\\b|\\bmobil(?:nummer|nr\\.?|funk|telefon)?\\b|\\bhandy(?:nummer|nr\\.?)?\\b|\\banrufen\\b|\\banruf\\b|\\berreichen\\b|\\berreichbar\\b|\\bzentrale\\b)/g;
 const PHONE_LABEL_WEAK = /\\bunter\\b/g;
 const PHONE_LABEL_MESSAGE = /(?:\\bwhats\\s?app\\b|\\bsms\\b|\\bsignal\\b|\\btelegram\\b)/g;
 // ---- #279: contact person and stated company size from the ad text ----
