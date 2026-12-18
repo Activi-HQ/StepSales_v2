@@ -74,7 +74,8 @@ if (cfg.dial_enabled !== 'true') return [];
 const tz = cfg.timezone || 'Europe/Berlin';
 const now = DateTime.now().setZone(tz);
 // #508: Ein ungültiger Sperrtag (nicht JJJJ-MM-TT oder kein echtes Datum) stoppt das Wählen, statt still übergangen zu werden.
-const blocked = String(cfg.sperrtage || '').split(',').map((x) => x.trim()).filter(Boolean);
+// Trennzeichen: Komma, Semikolon, Leerzeichen oder Zeilenumbruch.
+const blocked = String(cfg.sperrtage || '').split(/[\\s,;]+/).map((x) => x.trim()).filter(Boolean);
 const badBlocked = blocked.filter((d) => !/^\\d{4}-\\d{2}-\\d{2}$/.test(d) || !DateTime.fromISO(d).isValid);
 if (badBlocked.length) throw new Error('Config sperrtage enthält ungültige Einträge (' + badBlocked.slice(0, 3).join(', ') + ') – Dispatcher wählt nicht');
 // #508: Samstag und Sonntag sind fest gesperrt, auch wenn call_days 6 oder 7 enthält.

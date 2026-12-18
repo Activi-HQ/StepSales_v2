@@ -154,7 +154,7 @@ function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
     return result('config_error', 'livekit_url');
   }
   // #508: wie im Dispatcher – ein ungültiger Sperrtag stoppt das Wählen.
-  const blocked = String(cfg.sperrtage || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const blocked = String(cfg.sperrtage || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
   if (blocked.some((d) => !isIsoDate(d))) return result('config_error', 'sperrtage_invalid');
   if (!callDays.includes(now.weekday)) return result('outside_window', 'no_call_day');
   if (blocked.includes(now.date)) return result('outside_window', 'blocked_day');

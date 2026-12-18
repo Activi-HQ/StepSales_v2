@@ -312,6 +312,8 @@ test('Wählbetrieb: Kill-Switch, Anrufzeit, Sperrtag und fehlende Config', () =>
     assert.equal(state({ ...CONFIG, sperrtage: bad }), 'config_error');
   }
   assert.equal(code({ ...CONFIG, sperrtage: ' 2026-12-24 , 2026-12-31 ' }), 'ready');
+  assert.equal(code({ ...CONFIG, sperrtage: '2026-12-24 2026-12-31;2027-01-01\n2027-01-06' }), 'ready');
+  assert.equal(code({ ...CONFIG, sperrtage: '2026-12-24 2026-12-01' }), 'blocked_day');
   const { dial_enabled: _drop, ...noSwitch } = CONFIG;
   assert.equal(state(noSwitch), 'unknown');
 });
