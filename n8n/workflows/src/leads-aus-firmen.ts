@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-18.2';
+const LEAD_CORE_VERSION = '2026-12-18.3';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -835,7 +835,9 @@ const SALUTED_NAME_LINE = new RegExp('^(' + SALUTED_NAME + ')' + NAME_LINE_END);
 const PHONE_OR_MAIL = new RegExp(PHONE_ONE + '|[\\\\w.+-]+@[\\\\w-]+\\\\.[\\\\w.-]+');
 const CONTACT_LOOKAHEAD_LINES = 7;
 // Capitalised words that follow or replace a name in ads but are not part of one.
-const NOT_A_NAME = /^(unsere?|ihre?|ihnen|sie|deine?|wir|du|team|personal|personalabteilung|personalwesen|personalmanagement|personalreferat|bewerbung|bewerbungen|bewerbermanagement|telefon|telefonisch|tel|fon|fax|email|mail|kontakt|fragen|rückfragen|interesse|recruiting|recruiter|human|resources|karriere|abteilung|standort|adresse|anschrift|deutschland|informationen|weitere|bitte|jetzt|herrn?|frau|zentrale|sekretariat|verwaltung|geschäftsführung|geschäftsleitung|leitung|bereich|online|direkt|hier|gerne|allgemeine?|datenschutz|impressum|homepage|website|web|internet|mobil|whatsapp|jobs?|stellenangebot|stelle|ort|einsatzort|startdatum|kategorie|gmbh|montag|dienstag|mittwoch|donnerstag|freitag|uhr)$/i;
+const NOT_A_NAME = /^(unsere?|ihre?|ihnen|sie|deine?|wir|du|team|personal|personalabteilung|personalwesen|personalmanagement|personalreferat|bewerbung|bewerbungen|bewerbermanagement|telefon|telefonisch|tel|fon|fax|email|mail|kontakt|fragen|rückfragen|interesse|recruiting|recruiter|human|resources|karriere|abteilung|standort|adresse|anschrift|deutschland|informationen|weitere|bitte|jetzt|herrn?|frau|zentrale|sekretariat|verwaltung|geschäftsführung|geschäftsleitung|leitung|bereich|online|direkt|hier|gerne|allgemeine?|datenschutz|impressum|homepage|website|web|internet|mobil|whatsapp|jobs?|stellenangebot|stelle|ort|einsatzort|startdatum|kategorie|gmbh|montag|dienstag|mittwoch|donnerstag|freitag|uhr|über|name|vorname|nachname|funktion|filiale|geschäftsführer|geschäftsführerin|inhaber|inhaberin)$/i;
+// Place words that end a word: "Familienzentrum", "Musterschule" are no persons (#494, sample 2026-12-18).
+const PLACE_WORD_END = /(schule|zentrum)$/i;
 const ROLE_WORD = /(leitung|abteilung|management|direktor(in)?|referent(in)?|leiter(in)?|wesen|team|büro|service|partner(in)?)$/i;
 
 // Largest head count the ad itself states ("über 1.100 Mitarbeitern", "rund 480 Mitarbeitende").
@@ -993,6 +995,8 @@ function cleanContactName(name) {
   for (let i = 0; i < all.length; i += 1) {
     const t = all[i];
     if (!t || /\\d/.test(t) || STREET_TOKEN.test(t)) continue;
+    // A word right before "Str." or "Straße" is part of the street ("Hans-Sachs Str. 7"; #494, sample 2026-12-18).
+    if (/^(str\\.?|straße|strasse)$/i.test(all[i + 1] || '')) continue;
     const lead = isLead(t);
     // A house number right after the word makes it a street ("Anna Hansaring 12").
     const numbered = /^\\d/.test(all[i + 1] || '');
@@ -1016,8 +1020,9 @@ function trimContactName(raw, needTwo) {
   const tokens = cleanText(raw).replace(/^Herrn\\b/, 'Herr').split(' ');
   const lead = [];
   while (tokens.length && (/^(Frau|Herr)$/.test(tokens[0]) || new RegExp('^' + PERSON_TITLE + '$').test(tokens[0]))) lead.push(tokens.shift());
-  const isWord = (t) => NOT_A_NAME.test(t.replace(/[.,]$/, '')) || ROLE_WORD.test(t);
-  while (tokens.length > 1 && isWord(tokens[tokens.length - 1])) tokens.pop();
+  const isWord = (t) => NOT_A_NAME.test(t.replace(/[.,]$/, '')) || ROLE_WORD.test(t) || PLACE_WORD_END.test(t.replace(/[.,]$/, ''));
+  // Trailing words and particles go: "Erika Muster Über", "Erika Muster von der" (#494, sample 2026-12-18).
+  while (tokens.length > 1 && (isWord(tokens[tokens.length - 1]) || PARTICLE_WORD.test(tokens[tokens.length - 1]))) tokens.pop();
   if (!tokens.length || tokens.some(isWord)) return '';
   if (needTwo && tokens.filter((t) => !PARTICLE_WORD.test(t)).length < 2) return '';
   return cleanContactName(lead.concat(tokens).join(' '));
@@ -1114,7 +1119,18 @@ function contactDataNear(plain, at) {
 
 // Contact person printed in the ad text, '' when none is recognised. company (optional) keeps the
 // company line of an address block from being read as a person.
+// A last word that the text continues with "-Str." or " Straße" belongs to the address, not the
+// name: "Petra Muster Hans-Sachs-Str. 7" gives "Petra Muster" (#494, sample 2026-12-18).
 function contactInText(text, company) {
+  const name = contactInTextRaw(text, company);
+  const parts = name.split(' ');
+  if (parts.length < 3) return name;
+  const last = parts[parts.length - 1].replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&');
+  const plain = contactLines(text).join('\\n');
+  return new RegExp(last + '(?:-|\\\\s)(?:Str\\\\.|Straße|Strasse)', 'i').test(plain) ? parts.slice(0, -1).join(' ') : name;
+}
+
+function contactInTextRaw(text, company) {
   const lines = contactLines(text);
   const plain = lines.join('\\n');
   // Every candidate is checked; a rejected one does not hide a later one (Graphify, PR #280).

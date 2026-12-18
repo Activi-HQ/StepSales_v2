@@ -618,3 +618,42 @@ def test_lead_build_reads_size_from_stored_ad_text() -> None:
     assert build([firma], [small])["create"][0]["Eligibility Status"] == "eligible"
     without = {k: v for k, v in ad.items() if k != "Anzeigentext"}
     assert build([firma], [without])["create"][0]["Eligibility Status"] == "eligible"
+
+
+# #494, Stichprobe 2026-12-18 (53 Erkennungen aus echten TheirStack-Anzeigen, von Hand gelesen):
+# 9 waren falsch. Die Formen sind hier mit fiktiven Daten nachgebaut.
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Ansprechpartner/-in: Petra Muster Hans-Sachs-Str. 119-129, 12345 Musterstadt Tel. 0123 456789",
+            "Petra Muster",
+        ),
+        (
+            "## **Ansprechperson:** ### **Herr Max Beispiel** Geschäftsführer **Fragen vorab?** bewerbung@muster.de",
+            "Herr Max Beispiel",
+        ),
+        (
+            "**Ihre persönliche Ansprechpartnerin:** Frau Erika Muster #### **Über uns** Wir von Muster",
+            "Frau Erika Muster",
+        ),
+        (
+            "Rückfragen beantwortet Ihnen gerne Frau Erika Muster von der Personalabteilung unter 0123 456789.",
+            "Frau Erika Muster",
+        ),
+    ],
+)
+def test_contact_without_trailing_address_role_or_filler(text: str, expected: str) -> None:
+    assert contact(text, "Muster GmbH") == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "**Kontakt und Fragen**\n\n**Name Vorname - Funktion Bereich**\n\nTelefonnummer: +49 231 1234-5678\n\n**Über uns**",
+        "## **Deine** **Ansprechpartnerin**\n\n**Filiale Musterstadt**\n\nE-Mail: personal@muster.de  \nTel.: 012345678900",
+        "**Kontakt** Familienzentrum Musterschule Tel. 0123 456789",
+    ],
+)
+def test_contact_placeholder_branch_or_school_is_no_person(text: str) -> None:
+    assert contact(text, "Muster GmbH") == ""
