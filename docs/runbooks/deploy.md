@@ -26,7 +26,8 @@
 - Davor: beide am 2026-12-02 von `main` deployt (gptlive: Version `FL5FLuwqMDKC`, inbound: `bz9dEz884PzL`), Log `registered worker` mit richtigem `agent_name`.
 - Der frühere Agent `stepsales-gemini` (`CA_gXnn4uWwoxzz`) wurde am 2026-12-02 von Adel gelöscht (Platz für Inbound, ADR-0021). Im Projekt `stepsalesv2` ist ein Gemini-Deployment bewusst **nicht** angelegt (gelesen 2026-12-17, 09:44 Uhr, `lk agent list`: beide Agents nur mit Deployment `production`).
 - **Gemini-Tests in eigenem Projekt:** Seit dem 2026-12-11 gibt es das LiveKit-Projekt `stepsales-gemini-test` (`p_2ehyhktlsbh`) mit dem Agent `stepsales-gemini` (`CA_BGhX4z2FYQ25`, Version `vLinUXuBcVje`, deployt 2026-12-11, 15:49 UTC; gelesen 2026-12-17, 09:44 Uhr, `lk agent list --project stepsales-gemini-test`). Nur Tests, keine echten Anrufe: Das Projekt hat keinen SIP-Trunk und keine Dispatch-Regel (gelesen 2026-12-17, `lk sip outbound list`, `lk sip inbound list`, `lk sip dispatch list`, jeweils leer). Gemini ist ein Feature für später ([Discussion #459](https://github.com/dsactivi-2/StepSales_v2/discussions/459)); das Projekt bleibt bestehen (Entscheidung Denis, 2026-12-15, 15:52 Uhr, #467).
-- **Inbound** läuft vorerst über LiveKit Inference (kein `OPENAI_API_KEY`). Für den eigenen Key: Key im Dashboard beim Inbound-Agent eintragen, dann `lk agent update-secrets --config livekit.inbound.toml -y --secrets STEPSALES_GPTLIVE_BACKEND=openai`.
+- **Ab #549 (GPT-Live 1.1):** Ohne `OPENAI_API_KEY` startet auch der **Inbound-Agent** nicht mehr, weil der Standard jetzt `openai` ist. Vor dem nächsten Deploy den Key beim Inbound-Agent im Dashboard eintragen; Rückfall: `STEPSALES_GPTLIVE_BACKEND=inference` und `STEPSALES_MODEL=openai/gpt-live-1`.
+- **Inbound** lief bis #549 über LiveKit Inference (kein `OPENAI_API_KEY`). Für den eigenen Key: Key im Dashboard beim Inbound-Agent eintragen, dann `lk agent update-secrets --config livekit.inbound.toml -y --secrets STEPSALES_GPTLIVE_BACKEND=openai`.
 - Bei **jedem** Befehl für Inbound `--config livekit.inbound.toml` angeben; ohne landet er beim Outbound-Agent.
 
 **GPT-Live über eigenen OpenAI-Key ([ADR-0013](../adr/0013-gptlive-direkt-ueber-openai.md)):** `OPENAI_API_KEY` im Dashboard als Secret eintragen, dann `lk agent update-secrets -y --secrets STEPSALES_GPTLIVE_BACKEND=openai`. Zurück: `…=inference`.
@@ -86,8 +87,9 @@ Der Web-Test ist davon nicht betroffen: Er nutzt den Entwurf von Kampagne 1 aus 
 | `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` | **nicht setzen** (sonst Startfehler) | Pflicht |
 | `N8N_TOOLS_WEBHOOK_URL` / `_SECRET` | nicht nötig | Pflicht |
 | `LANGFUSE_BASE_URL` / `_PUBLIC_KEY` / `_SECRET_KEY` | optional | empfohlen |
-| `STEPSALES_GPTLIVE_BACKEND` | `inference` (Default) oder `openai` | wie Web-Test |
-| `OPENAI_API_KEY` | Pflicht bei `openai`; nur im Dashboard eintragen (Agents → Agent → Secrets) | wie Web-Test |
+| `STEPSALES_GPTLIVE_BACKEND` | `openai` (Default seit #549) oder `inference` (Rückfall mit `STEPSALES_MODEL=openai/gpt-live-1`) | wie Web-Test |
+| `OPENAI_API_KEY` | Pflicht bei `openai`, also auch am **Inbound-Agent**; nur im Dashboard eintragen (Agents → Agent → Secrets) | wie Web-Test |
+| `OPENAI_BASE_URL` | leer (globaler Endpunkt) | für echte Anrufe Pflicht: `https://eu.api.openai.com/v1` mit Key aus einem OpenAI-Projekt der Region Europa (#553); sonst Startfehler |
 
 Web-Test und SIP-Trunk schließen sich im Code aus (`load_settings` und `_run_call`). Ein Web-Test-Deployment kann daher nie wählen.
 

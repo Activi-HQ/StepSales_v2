@@ -655,7 +655,7 @@ const buildDispatch = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
-const MODEL = { 'stepsales-gptlive': 'openai/gpt-live-1', 'stepsales-gemini': 'google/gemini-3.8-live' };
+const MODEL = { 'stepsales-gptlive': 'openai/gpt-live-1.1', 'stepsales-gemini': 'google/gemini-3.8-live' };
 const sels = $('Select calls').all().map((i) => i.json);
 const firsts = {};
 $('Find first calls').all().map((i) => flat(i.json)).filter((r) => r.id).forEach((r) => { firsts[r.id] = String(r['Zusammenfassung'] || ''); });

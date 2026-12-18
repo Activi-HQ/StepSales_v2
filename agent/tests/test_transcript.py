@@ -227,6 +227,8 @@ def test_inbound_is_test_only_for_listed_numbers(monkeypatch: pytest.MonkeyPatch
         monkeypatch,
         STEPSALES_INBOUND_TEST_NUMBERS="+4930000001",
         STEPSALES_TEST_CALLS_ONLY="false",
+        # #549: echte Anrufe über OpenAI nur mit EU-Endpunkt
+        OPENAI_BASE_URL="https://eu.api.openai.com/v1",
     )
     assert inbound_is_test(pilot, "+4930000001") is True
     assert inbound_is_test(pilot, "+4930999999") is False
@@ -240,10 +242,13 @@ BASE_ENV = {
     "N8N_TOOLS_WEBHOOK_URL": "https://n8n.example.com/webhook/stepsales-tools",
     "N8N_TOOLS_WEBHOOK_SECRET": "TESTSECRET",
     "LIVEKIT_SIP_OUTBOUND_TRUNK_ID": "ST_TEST",
+    # #549: GPT-Live läuft per Voreinstellung direkt über OpenAI und braucht den Key
+    "OPENAI_API_KEY": "sk-test-not-real",
 }
 OPTIONAL = (
     "STEPSALES_INBOUND_TEST_NUMBERS",
     "STEPSALES_TEST_CALLS_ONLY",
+    "OPENAI_BASE_URL",
     "N8N_TRANSCRIPT_WEBHOOK_URL",
     "STEPSALES_TRANSCRIPT_TEST_ONLY",
     "STEPSALES_WEB_TEST",
