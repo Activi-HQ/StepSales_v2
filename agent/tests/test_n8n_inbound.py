@@ -77,8 +77,10 @@ def test_validate_normalises_phone_and_strips_formula_chars(inbound_src: str) ->
     assert out["formula_phone"] == "OR({Telefon normalisiert}='+4930123456789')"
 
 
-def _lookup(src: str, leads: list[dict[str, Any]], **cfg: str) -> dict[str, Any]:
-    req = _validate(src, _body("lookup_caller", caller_number="+4930123456789"))
+def _lookup(
+    src: str, leads: list[dict[str, Any]], args: dict[str, Any] | None = None, **cfg: str
+) -> dict[str, Any]:
+    req = _validate(src, _body("lookup_caller", **(args or {"caller_number": "+4930123456789"})))
     return first_json(
         run_node(
             extract_js(src, "Lookup: build"),
@@ -161,3 +163,147 @@ def test_create_new_lead_is_not_dialable(inbound_src: str) -> None:
     assert out["Quelle Portal"] == "inbound"
     assert out["E-Mail"] == "x@example.com"
     assert out["Telefon"] == "+4930999999"
+
+
+# --- #521 (M10): Erkennung nur über die Anruferkennung, Kandidaten ohne Fremddaten ---
+
+
+def test_spoken_number_alone_does_not_identify(inbound_src: str) -> None:
+    """Fremde Nummer genannt, eigene Anruferkennung unbekannt: Kandidat, kein Treffer."""
+    lead = dict(LEAD, **{"Notizen Team": "intern"})
+    out = _lookup(
+        inbound_src,
+        [lead],
+        {"caller_number": "+4930999999999", "spoken_number": "030 123456789"},
+    )
+    data = out["response"]["data"]
+    assert data["identified"] is False and data["lead_id"] is None
+    assert data["matches"] == [{"lead_id": LEAD["id"], "match": "kandidat", "firma": LEAD["Firma"]}]
+    assert out["hold"] is None and "Lead" not in out["callRec"]
+    assert "nichts aus den Treffern vorlesen" in data["hint"]
+
+
+def test_identified_caller_gets_no_team_notes(inbound_src: str) -> None:
+    out = _lookup(inbound_src, [dict(LEAD, **{"Notizen Team": "TEST-NOTIZ-7f3a"})])
+    data = out["response"]["data"]
+    assert data["identified"] is True
+    assert "notizen_team" not in data["matches"][0]
+    assert "TEST-NOTIZ-7f3a" not in json.dumps(out["response"], ensure_ascii=False)
+
+
+@pytest.mark.parametrize(
+    "firma", ["GmbH", "GmbH & Co. KG", "AG", "e.K.", "UG (haftungsbeschränkt)"]
+)
+def test_legal_form_alone_does_not_search(inbound_src: str, firma: str) -> None:
+    out = _validate(inbound_src, _body("lookup_caller", firma=firma))
+    assert out["formula"] == "FALSE()", out["formula"]
+
+
+def test_company_search_ignores_legal_form(inbound_src: str) -> None:
+    out = _validate(inbound_src, _body("lookup_caller", firma="Muster Bau GmbH & Co. KG"))
+    assert out["formula"] == "OR(FIND(LOWER('Muster Bau'), LOWER({Firma})))"
+
+
+def test_create_matches_existing_lead_only_by_caller_number(inbound_src: str) -> None:
+    req = _validate(
+        inbound_src,
+        _body(
+            "create_inbound_lead",
+            firma="TEST",
+            caller_number="+4930999999",
+            telefon="030 123456789",
+        ),
+    )
+    assert req["formula_caller"] == "{Telefon normalisiert}='+4930999999'"
+    src = inbound_src
+    block = src[src.index("name: 'Create: find by phone'") :][:700]
+    assert "json.formula_caller" in block and "json.formula_phone" not in block
+
+
+def test_create_returns_dnc_of_existing_lead(inbound_src: str) -> None:
+    req = _validate(
+        inbound_src, _body("create_inbound_lead", firma="TEST", caller_number="+4930123456789")
+    )
+    existing = dict(LEAD, DNC=True, Status="dnc")
+    decide = first_json(
+        run_node(
+            extract_js(inbound_src, "Create: decide"),
+            nodes={
+                "Validate inbound": [req],
+                "Load config": [],
+                "Create: find by phone": [existing],
+            },
+        )
+    )
+    assert decide == {
+        "_action": "existing",
+        "lead_id": LEAD["id"],
+        "existing": True,
+        "status": "dnc",
+        "dnc": True,
+    }
+    payload = first_json(
+        run_node(
+            extract_js(inbound_src, "Create: call payload"),
+            nodes={
+                "Validate inbound": [req],
+                "Load config": [],
+                "Create: decide": [decide],
+                "Find call": [],
+            },
+        )
+    )
+    result = first_json(
+        run_node(
+            extract_js(inbound_src, "Create result"), nodes={"Create: call payload": [payload]}
+        )
+    )["data"]
+    assert result["dnc"] is True and result["status"] == "dnc" and result["existing"] is True
+    assert "nicht verkaufen" in result["hint"]
+
+
+def test_caller_found_by_own_search_even_if_general_search_is_full(inbound_src: str) -> None:
+    """Graphify, PR #538: Fünf Firmen-Treffer füllen „Lookup: find leads“; der Lead mit der
+    Anrufernummer kommt über „Lookup: find caller“ und wird erkannt."""
+    others = [
+        dict(LEAD, id=f"recTESTLEAD00010{n}", **{"Telefon normalisiert": f"+49301000{n}"})
+        for n in range(5)
+    ]
+    req = _validate(
+        inbound_src, _body("lookup_caller", caller_number="+4930123456789", firma="Muster")
+    )
+    out = first_json(
+        run_node(
+            extract_js(inbound_src, "Lookup: build"),
+            nodes={
+                "Validate inbound": [req],
+                "Load config": config_rows(),
+                "Lookup: find caller": [dict(LEAD)],
+                "Lookup: find leads": others,
+                "Find call": [],
+            },
+        )
+    )
+    data = out["response"]["data"]
+    assert data["identified"] is True and data["lead_id"] == LEAD["id"]
+    block = inbound_src[inbound_src.index("name: 'Lookup: find caller'") :][:700]
+    assert "json.formula_caller" in block and "limit: 2" in block
+
+
+def test_lookup_never_relinks_call_bound_to_other_lead(inbound_src: str) -> None:
+    """Graphify, PR #538: Anruf gehört schon einem anderen Lead: kein stilles Umhängen."""
+    req = _validate(inbound_src, _body("lookup_caller", caller_number="+4930123456789"))
+    out = first_json(
+        run_node(
+            extract_js(inbound_src, "Lookup: build"),
+            nodes={
+                "Validate inbound": [req],
+                "Load config": config_rows(),
+                "Lookup: find caller": [dict(LEAD)],
+                "Lookup: find leads": [],
+                "Find call": [{"id": "recCALL0000000001", "Lead": ["recOTHERLEAD00001"]}],
+            },
+        )
+    )
+    assert out["response"]["data"]["identified"] is False
+    assert "Lead" not in out["callRec"] and out["hold"] is None

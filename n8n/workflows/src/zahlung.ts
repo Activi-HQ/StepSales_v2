@@ -129,7 +129,8 @@ const plz = one(lead['Rechnung PLZ'], 10);
 const city = one(lead['Rechnung Ort'], 120);
 if (street.length < 3 || !/^\\d{5}$/.test(plz) || city.length < 2) return fail('billing_address_missing', 'Rechnungsanschrift fehlt oder ist unvollständig (Straße, PLZ, Ort)');
 const recipient = one(lead['Rechnungsempfänger'], 200) || one(lead['Firma'], 200);
-const days = Math.max(1, Math.min(60, Number(cfg.zahlungsziel_tage || 14)));
+const daysRaw = Number(cfg.zahlungsziel_tage || 14);
+const days = Math.max(1, Math.min(60, Number.isFinite(daysRaw) ? Math.round(daysRaw) : 14));
 // Rechnungspositionen (#136 Schritt 5): Angebot aus Kanälen → eine Position je Kanal, Rabatt als eigene Minus-Position; sonst eine Position wie bisher.
 let pos = [];
 try { pos = JSON.parse(offer['Positionen'] || '[]'); } catch (e) { pos = []; }
@@ -288,7 +289,8 @@ const inv = $('Stripe: finalize invoice').first().json;
 if (inv.status !== 'open' || !inv.hosted_invoice_url || !(inv.total > 0)) throw new Error('Stripe-Rechnung nicht offen oder ohne Link: ' + inv.id);
 if (inv.livemode === p.test) throw new Error('Stripe-Modus passt nicht zu Testdaten (livemode=' + inv.livemode + ', Testdaten=' + p.test + ')');
 const amount = inv.total / 100;
-// Schon gebucht (paid oder amount_mismatch): Status von Zahlung, Angebot und Lead nicht zurücksetzen.
+// Schon gebucht (paid oder amount_mismatch): Status der Zahlung und des Leads nicht zurücksetzen. Das Angebot bleibt
+// bei paid auf paid; bei amount_mismatch steht es wie nach dem Webhook auf payment_pending (der Webhook ändert es dort nicht).
 const prior = $('Invoice: recheck payment').all().map((i) => Object.assign({ id: i.json.id }, i.json.fields || i.json)).filter((r) => r.id && r['Zahlungs-Ref'] === inv.id);
 const booked = prior.find((r) => r['Status'] && r['Status'] !== 'pending');
 const payment = { 'Zahlungs-Ref': inv.id, 'Betrag erwartet': amount, 'Zahlungslink': inv.hosted_invoice_url, 'Testdaten': p.test, 'Lead': [p.lead_id], 'Angebot': [p.offer_id] };

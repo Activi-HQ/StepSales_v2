@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import secrets
 from dataclasses import replace
 from typing import Any
 
@@ -70,6 +71,7 @@ INBOUND_JOIN_TIMEOUT_S = 30.0
 SILENT_AFTER_ANSWER = "Die Person hat abgenommen, sagt aber nichts."
 CONNECTED_IN_BROWSER = "Die Person ist verbunden."
 _ROOM_SAFE = re.compile(r"[^A-Za-z0-9_-]")
+_DIGITS = re.compile(r"\+?\d{4,}")
 
 
 def web_test_hormones(call: CallContext, settings: Settings) -> CallContext:
@@ -85,8 +87,16 @@ def joined_by_phone(participant: Any) -> bool:
 
 
 def inbound_call_id(room_name: str) -> str:
-    """Call-ID für n8n aus dem Raumnamen (Vertrag: ^[A-Za-z0-9_-]{1,100}$)."""
-    return (_ROOM_SAFE.sub("-", room_name) or "inbound")[:100]
+    """Call-ID für n8n (Vertrag: ^[A-Za-z0-9_-]{1,100}$).
+
+    #521 (M24): Die Dispatch-Regel benennt den Raum nach der Anrufernummer. Die Call-ID landet in
+    Anrufe, Angeboten, Follow-ups, Terminen, Rechnungsvermerk und Transkript-Schlüssel; die
+    Löschfrist erreicht sie dort nicht. Deshalb ohne Ziffernfolgen ab vier Stellen, dafür mit
+    einem Zufallsteil, damit zwei Anrufe derselben Nummer nicht zusammenfallen.
+    """
+    base = _ROOM_SAFE.sub("-", _DIGITS.sub("", room_name))
+    base = re.sub(r"[-_]{2,}", "-", base).strip("-_")[:60] or "inbound"
+    return f"{base}-{secrets.token_hex(6)}"
 
 
 def inbound_situation(data: dict[str, Any]) -> str:

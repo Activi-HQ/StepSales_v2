@@ -44,12 +44,13 @@ Telefonnummern (`caller_number`, `spoken_number`, `telefon`) werden zu E.164 nor
 Zu Gesprächsbeginn mit der SIP-Caller-ID, bei Bedarf erneut mit genannter Nummer, Firma oder Name.
 
 - args: `caller_number`, `spoken_number`, `telefon`, `firma`, `name` (oder `ansprechpartner`) – alle optional
-- Suche in `Leads`: Telefon normalisiert gleich **oder** Firma/Ansprechpartner enthält den Text (ab 3 Zeichen), max. 5 Treffer
-- Genau ein Treffer per Telefon → `identified: true`, Anruf mit Lead verknüpft, Lead gesperrt
+- Suche in `Leads`: Telefon normalisiert gleich **oder** Firma/Ansprechpartner enthält den Text (ab 3 Zeichen; bei der Firma ohne Rechtsform wie „GmbH“, „& Co. KG“, „e.K.“), max. 5 Treffer
+- **Erkannt nur über `caller_number`** (SIP-Anruferkennung, #521): genau ein Treffer mit dieser Nummer → `identified: true`, Anruf mit Lead verknüpft, Lead gesperrt. Eine genannte Nummer (`spoken_number`, `telefon`), Firma oder Name liefert nur Kandidaten
 - data: `identified`, `lead_id`, `confirm_needed`, `persona`, `firma_name`, `matches[]` (max. 3), `hint`, `kampagne` (nur bei `identified`, sonst `null`)
 - `kampagne` (#214, Quelltext, noch nicht in n8n): Kampagne des Leads im Format von `campaign` der [Dispatch-Metadaten](dispatch-metadata.md), dazu `inbound_bezug` (Text oder `null`) und `inbound_hinweise[]` aus `Kampagnen.Inbound-Bezug` und `Kampagnen.Inbound-Hinweise`. Gleiche Regeln wie im Dispatcher (laufende Kampagne, `Test` nur für Testdaten-Leads, gültiger Leitfaden nach `Leads.Strategie`, Aktionshinweis); der Code ist eine wörtliche Kopie aus `dispatcher.ts`, ein Test prüft das. Sonst `null`: unbekannter Anrufer, Lead ohne Kampagne, Kampagne pausiert oder beendet, kein gültiger Leitfaden, Lesefehler.
 - Agent-Seite (#214): Der Agent prüft `kampagne` mit `campaign.parse_campaign` und hängt den Kampagnen-Block an die Inbound-Strategie in `strategie`. Ungültig oder `null` → neutraler Inbound-Ablauf, kein Abbruch. Bei DNC kein Kampagnen-Block. Das rohe Objekt geht nie ans Modell.
-- `matches[]`: `lead_id`, `match` (`telefon`/`name`), `firma`, `ansprechpartner`, `rolle`, `anzeigen_titel`, `quelle_portal`, `anzeigen_datum`, `anzeigen_text`, `anzeigen_url`, `status`, `naechster_schritt`, `interesse`, `einwand`, `rueckruf_am`, `dnc`, `zuletzt_angerufen`, `anrufhistorie[]` (letzte 5 Zeilen), `notizen_team` (max. 600 Zeichen)
+- `matches[]` bei `identified: true`: `lead_id`, `match` (`telefon`), `firma`, `ansprechpartner`, `rolle`, `anzeigen_titel`, `quelle_portal`, `anzeigen_datum`, `anzeigen_text`, `anzeigen_url`, `status`, `naechster_schritt`, `interesse`, `einwand`, `rueckruf_am`, `dnc`, `zuletzt_angerufen`, `anrufhistorie[]` (letzte 5 Zeilen). `Notizen Team` gehen nie an die Agentin (#521)
+- `matches[]` ohne Erkennung (Kandidaten, #521): nur `lead_id`, `match: "kandidat"`, `firma`
 - DNC-Lead: `hint` sagt „Anliegen aufnehmen, nicht verkaufen“
 - `hormones_enabled` (#360, optional): Boolean aus `Config.hormones_enabled`. Der Agent liest ihn nur aus der ersten Suche vor der Begrüßung; nur `true` schaltet das Hormon-Modul ein. Aus allen Tool-Ergebnissen, die das Modell sieht, nimmt der Agent das Feld heraus. Der Quelltext von „Lookup: build“ sendet es seit PR 2 zu #360; in n8n noch nicht übernommen.
 - `anzeigen_text`, `anzeigen_url` (#152): Text (höchstens 7.000 Zeichen) und Link der Anzeige aus `Leads.Anzeige`, sonst `null`. Gleiche Regeln wie in den [Dispatch-Metadaten](dispatch-metadata.md). Gelesen in „Lookup: find postings“ bzw. „Link: find posting“; ein Fehler dort verhindert die Zuordnung nicht, die Felder sind dann `null`. **In n8n veröffentlicht am 2026-12-07, 02:05 Uhr** (Version `eb0267cf-6a4d-4139-89c6-1abee1d7bfe2`), nach dem Deploy der Agents ([README](../../n8n/workflows/README.md), „Stand in n8n: Anzeige an die Agentin“).
@@ -68,9 +69,13 @@ Wenn der Anrufer einen Treffer bestätigt hat.
 Wenn es keinen Treffer gibt.
 
 - args: `firma` oder `name` (mind. eins, ≥ 2 Zeichen), optional `caller_number`/`telefon`, `email`, `rolle`, `anliegen`
-- Gibt es die Nummer schon als Lead, wird kein neuer angelegt (`existing: true`), der Anruf wird diesem Lead zugeordnet
+- Gibt es die **Anrufernummer** (`caller_number`) schon als Lead, wird kein neuer angelegt (`existing: true`), der Anruf wird diesem Lead zugeordnet. Eine genannte andere Nummer (`telefon`) ordnet nie einem bestehenden Lead zu (#521)
 - Neuer Lead: `Status = reached`, `Quelle Portal = inbound`, `Wählbar = false`, `Testdaten` nach `Config.test_mode`, Anliegen in `Notizen Team`
-- data: `lead_id`, `created`, `existing`, `hint`
+- data: `lead_id`, `created`, `existing`, `status` (bei `existing` der Status des Leads, sonst `reached`), `dnc` (bei `existing` `Leads.DNC`), `hint`. Der Agent übernimmt Status und DNC; bei DNC Inbound-Strategie ohne Verkauf (#521)
+
+### Call-ID (Agent)
+
+Die Call-ID eines eingehenden Anrufs enthält keine Anrufernummer (#521, M24): Raumname ohne Ziffernfolgen ab vier Stellen, gekürzt, dazu ein Zufallsteil (`secrets.token_hex(6)`), z. B. `call-abc-1a2b3c4d5e6f`.
 
 ## Nebenwirkungen in Airtable
 

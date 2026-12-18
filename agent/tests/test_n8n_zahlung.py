@@ -629,3 +629,10 @@ def test_duplicate_rows_of_same_invoice_are_booked_once(src: str) -> None:
 def test_differing_rows_of_same_invoice_stay_unassigned(src: str) -> None:
     out = _decide(src, [dict(PAY), dict(PAY, id="recPAY0000000002", **{"Betrag erwartet": 10})])
     assert out["response"].get("unknown_invoice") is True
+
+
+@pytest.mark.parametrize("value", ["vierzehn", "14 Tage", "abc"])
+def test_unreadable_payment_term_falls_back_to_14_days(src: str, value: str) -> None:
+    out = _prepare(src, cfg={**CFG, "zahlungsziel_tage": value})
+    form = parse_qs(out["invoice_form"])
+    assert form["days_until_due"] == ["14"]
