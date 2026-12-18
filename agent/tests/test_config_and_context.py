@@ -185,7 +185,8 @@ def test_zweittermin_accepts_previous_summary() -> None:
     assert ctx.previous_summary == "Will Paket M"
 
 
-@pytest.mark.parametrize("phone", ["+1234567", "+123456789012345", "  +4930123456789  "])
+# #515: E.164 bounds within German numbers (+49 plus at least 4, at most 12 digits).
+@pytest.mark.parametrize("phone", ["+4930123", "+493012345678901", "  +4930123456789  "])
 def test_e164_bounds_and_whitespace_are_accepted(phone: str) -> None:
     ctx = parse_metadata(make_metadata(phone_number=phone), room_name=ROOM)
     assert ctx.phone_number == phone.strip()

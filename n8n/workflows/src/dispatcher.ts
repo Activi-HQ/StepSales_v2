@@ -231,6 +231,9 @@ const selectCalls = node({
 const rows = (n) => $(n).all().map((i) => flat(i.json)).filter((r) => r.id);
 const g = $('Gate').first().json;
 const E164 = /^[+][1-9][0-9]{6,14}$/;
+// #515: only German numbers and no special services (same list as lead-core.js and call_context.py).
+const BLOCKED_PHONE_PREFIXES = ['+49110', '+49112', '+49115', '+49116', '+49118', '+4912', '+49137', '+49138', '+49180', '+49181', '+4919', '+49310', '+49311', '+49700', '+49800', '+49900'];
+const dialable = (p) => p.startsWith('+49') && !BLOCKED_PHONE_PREFIXES.some((x) => p.startsWith(x));
 const norm = (p) => String(p || '').replace(/[^0-9+]/g, '');
 const now = DateTime.now();
 const recentRows = rows('Find active calls');
@@ -322,7 +325,7 @@ const lineCap = (c) => {
 const dayCap = (c) => (isNum(c['Tageslimit Anrufe']) ? Math.max(0, Math.floor(c['Tageslimit Anrufe'])) : Infinity);
 rows('Find eligible leads').forEach((r) => {
   const phone = norm(r['Telefon']);
-  if (!E164.test(phone) || busy.has(phone)) return;
+  if (!E164.test(phone) || !dialable(phone) || busy.has(phone)) return;
   if ((recentByPhone[phone] || []).some((id) => id !== r.id)) return;
   const test = r['Testdaten'] === true;
   const c = campaigns[link(r['Kampagne'])];

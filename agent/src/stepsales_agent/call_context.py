@@ -16,6 +16,37 @@ from .campaign import Campaign, CampaignError, parse_campaign
 
 CallType = Literal["erstgespraech", "zweittermin", "rueckruf", "inbound"]
 _E164 = re.compile(r"^\+[1-9]\d{6,14}$")
+# #515: only German numbers and no special services (premium rate, shared cost, hotlines,
+# directory enquiries, emergency and test ranges). Same list as lead-core.js and dispatcher.ts;
+# tests/test_phone_rules.py keeps the three in step.
+BLOCKED_PHONE_PREFIXES = (
+    "+49110",
+    "+49112",
+    "+49115",
+    "+49116",
+    "+49118",
+    "+4912",
+    "+49137",
+    "+49138",
+    "+49180",
+    "+49181",
+    "+4919",
+    "+49310",
+    "+49311",
+    "+49700",
+    "+49800",
+    "+49900",
+)
+
+
+def is_dialable(phone: str) -> bool:
+    """True for a German E.164 number that is not a special service number."""
+    return (
+        bool(_E164.match(phone))
+        and phone.startswith("+49")
+        and not phone.startswith(BLOCKED_PHONE_PREFIXES)
+    )
+
 
 # Lead-Intelligence (ADR-0015, docs/lead-intelligence/LEAD_DATA_CONTRACT.md §6).
 # Optional und rückwärtskompatibel: fehlt oder ist ungültig → Standardverhalten, nie Abbruch.
@@ -212,6 +243,8 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
         raise MetadataError("lead_id fehlt")
     if not phone or not _E164.match(phone):
         raise MetadataError("phone_number fehlt oder ist nicht im E.164-Format")
+    if not is_dialable(phone):
+        raise MetadataError("phone_number ist keine deutsche Rufnummer oder eine Sondernummer")
     if call_type not in ("erstgespraech", "zweittermin", "rueckruf"):
         raise MetadataError(f"unbekannter call_type: {call_type}")
     if not isinstance(lead_raw, dict) or not _clean(lead_raw.get("firma")):

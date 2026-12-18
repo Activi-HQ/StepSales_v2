@@ -45,6 +45,12 @@ const CONFIG_KEYS = new Set([
 ]);
 
 const E164 = /^[+][1-9][0-9]{6,14}$/;
+// #515: like the dispatcher (Select calls): only German numbers, no special services.
+export const BLOCKED_PHONE_PREFIXES = ['+49110', '+49112', '+49115', '+49116', '+49118', '+4912', '+49137', '+49138', '+49180', '+49181', '+4919', '+49310', '+49311', '+49700', '+49800', '+49900'];
+export const isDialablePhone = (raw: string): boolean => {
+  const p = raw.replace(/[^0-9+]/g, '');
+  return E164.test(p) && p.startsWith('+49') && !BLOCKED_PHONE_PREFIXES.some((x) => p.startsWith(x));
+};
 const PAGE_SIZE = 100;
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -209,7 +215,7 @@ export function toLead({ id, fields: f }: AirtableRecord): Lead {
     dialable: flag(f, 'Wählbar'),
     dnc: flag(f, 'DNC'),
     // Die Nummer selbst wird nicht behalten, nur ob sie wählbar ist (wie im Dispatcher).
-    hasPhone: E164.test(text(f, 'Telefon').replace(/[^0-9+]/g, '')),
+    hasPhone: isDialablePhone(text(f, 'Telefon')),
     eligibility: text(f, 'Eligibility Status'),
     attempts: num(f, 'Versuche'),
     lastAttempt: date(f, 'Letzter Versuch'),

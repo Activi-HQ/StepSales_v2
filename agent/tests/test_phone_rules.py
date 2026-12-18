@@ -1,0 +1,159 @@
+"""#515: phone numbers from ad texts and the dial check. All numbers fictional.
+
+Three places decide whether a number may be called: the lead core
+(n8n/workflows/src/lib/lead-core.js), the dispatcher (Select calls) and the agent
+(call_context.py). They share one list of blocked prefixes.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+from conftest import ROOM, make_metadata
+from n8n_code import SRC_DIR, extract_js, load_src, run_node
+
+from stepsales_agent.call_context import (
+    BLOCKED_PHONE_PREFIXES,
+    MetadataError,
+    is_dialable,
+    parse_metadata,
+)
+
+LIB = (SRC_DIR / "lib" / "lead-core.js").read_text(encoding="utf-8")
+
+
+def phones(text: str) -> list[str]:
+    return run_node(LIB + "\nreturn phonesInText(" + json.dumps(text, ensure_ascii=False) + ");")
+
+
+def dialable_js(phone: str) -> str:
+    return run_node(LIB + "\nreturn dialablePhone(" + json.dumps(phone) + ");")
+
+
+# Findings of the deep review of 2026-12-17 (M1 / LP-01, LP-02, LP-09, LP-10, AL-04, F10).
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Kontakt: Frau Test, Tel. 030 0000001", ["+49300000001"]),
+        # A reference number before the phone must not win.
+        ("Referenznummer 0471-0000-01. Kontakt: Frau Test, Tel. 030 0000001", ["+49300000001"]),
+        # Tax, register and bank numbers are never phones.
+        ("Steuernummer 02/000/00001", []),
+        ("St.-Nr. 030/000/00001, Telefon 030 0000002", ["+49300000002"]),
+        ("HRB 0000001 Amtsgericht Test", []),
+        # Fax before phone: the phone wins, the fax is dropped.
+        ("Fax 030 0000001, Telefon 030 0000002", ["+49300000002"]),
+        ("Telefon 030 0000002 / Fax 030 0000001", ["+49300000002"]),
+        # Foreign numbers keep their country code and are not called.
+        ("Rufen Sie an: +41 (0)44 000 00 01", []),
+        ("+43 1 0000001", []),
+        ("Tel. +31 (0)20 0000001", []),
+        # Opening hours after the number are not part of it.
+        ("Tel. 030 0000001 (8-16 Uhr)", ["+49300000001"]),
+        # A postcode on the next line is not part of the number.
+        ("Tel. 030 0000001\n10115 Berlin", ["+49300000001"]),
+        # Special services are never dialable.
+        ("Service: 0900 0000001", []),
+        ("Hotline 0180 5000001", []),
+        ("Telefon 0800 0000001", []),
+        ("Tel. 0137 0000001", []),
+        ("Tel. 0700 00000001", []),
+        ("Auskunft 11833", []),
+        # Valid German formats.
+        ("Telefon: +49 (0)30 0000001", ["+49300000001"]),
+        ("(030) 0000 001", ["+49300000001"]),
+        ("0049 30 0000001", ["+49300000001"]),
+        ("Tel.: 06151/00000-0", ["+496151000000"]),
+        ("Mobil 0171 0000001", ["+491710000001"]),
+        # WhatsApp numbers come after labelled phones.
+        ("WhatsApp 0171 0000001 oder Telefon 030 0000002", ["+49300000002", "+491710000001"]),
+        # Dates and salaries are not phones.
+        ("Gehalt 3000 bis 4000 Euro, Start 01.02.2027", []),
+    ],
+)
+def test_phones_in_ad_text(text: str, expected: list[str]) -> None:
+    assert phones(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("030 0000001", "+49300000001"),
+        ("+49 171 0000001", "+491710000001"),
+        ("+41 44 0000001", ""),
+        ("0900 0000001", ""),
+        ("0180 5000001", ""),
+        ("", ""),
+    ],
+)
+def test_dialable_phone_in_lead_core(raw: str, expected: str) -> None:
+    assert dialable_js(raw) == expected
+
+
+def test_structured_contact_phone_is_checked_too() -> None:
+    # stellenanzeigen.de delivers contact_phone as its own field: a hotline there is dropped too.
+    item = {
+        "id": "T1",
+        "url": "https://example.com/job/1",
+        "title": "Test",
+        "company": "TEST GmbH",
+        "description": "Test",
+        "contact_phone": "0180 5000001",
+    }
+    ctx = {
+        "source": "stellenanzeigen",
+        "fetched_at": "2026-12-18T09:00:00+01:00",
+        "provider_run_id": "R1",
+    }
+    p = run_node(LIB + f"\nreturn normalizePosting({json.dumps(item)}, {json.dumps(ctx)}).posting;")
+    assert p["contact_phone"] == ""
+
+
+def test_eligibility_rejects_a_special_number_already_on_the_lead() -> None:
+    out = run_node(
+        LIB
+        + "\nreturn evaluateEligibility("
+        + json.dumps({"phone_from_ad": "+491805000001", "status": "new"})
+        + ", {}, [], [], { now: '2026-12-18T09:00:00+01:00' });"
+    )
+    assert "no_phone_from_ad" in out["reasons"]
+
+
+@pytest.mark.parametrize(
+    ("phone", "ok"),
+    [
+        ("+49300000001", True),
+        ("+491710000001", True),
+        ("+41440000001", False),
+        ("+499000000001", False),
+        ("+491805000001", False),
+        ("+498000000001", False),
+        ("+4930", False),
+    ],
+)
+def test_agent_dial_check(phone: str, ok: bool) -> None:
+    assert is_dialable(phone) is ok
+
+
+def test_agent_refuses_a_special_number_in_the_metadata() -> None:
+    with pytest.raises(MetadataError):
+        parse_metadata(make_metadata(phone_number="+499000000001"), room_name=ROOM)
+
+
+def _list_in(text: str, name: str) -> list[str]:
+    m = re.search(name + r"\s*=\s*\[([^\]]*)\]", text)
+    assert m, name + " fehlt"
+    return re.findall(r"'([^']+)'", m.group(1))
+
+
+def test_blocked_prefixes_are_the_same_in_all_three_places() -> None:
+    dispatcher = extract_js(load_src("dispatcher.ts"), "Select calls")
+    assert _list_in(LIB, "BLOCKED_PHONE_PREFIXES") == list(BLOCKED_PHONE_PREFIXES)
+    assert _list_in(dispatcher, "BLOCKED_PHONE_PREFIXES") == list(BLOCKED_PHONE_PREFIXES)
+
+
+def test_dispatcher_skips_special_numbers() -> None:
+    code = extract_js(load_src("dispatcher.ts"), "Select calls")
+    assert "!dialable(phone)" in code

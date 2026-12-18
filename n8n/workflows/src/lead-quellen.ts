@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-17.7';
+const LEAD_CORE_VERSION = '2026-12-18.1';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -73,6 +73,18 @@ function normPhone(p) {
   else if (d.startsWith('00')) d = '+' + d.slice(2);
   else if (d.startsWith('0')) d = '+49' + d.slice(1);
   return /^\\+[1-9]\\d{6,14}$/.test(d) ? d : '';
+}
+
+// #515: numbers the dialer may call. Only German numbers (+49) and never special services:
+// premium rate, shared cost, toll-free hotlines, directory enquiries, emergency and test ranges.
+// The same list is in dispatcher.ts (Select calls) and agent/src/stepsales_agent/call_context.py;
+// agent/tests/test_phone_rules.py keeps the three in step.
+const BLOCKED_PHONE_PREFIXES = ['+49110', '+49112', '+49115', '+49116', '+49118', '+4912', '+49137', '+49138', '+49180', '+49181', '+4919', '+49310', '+49311', '+49700', '+49800', '+49900'];
+
+function dialablePhone(p) {
+  const e = normPhone(p);
+  if (!e.startsWith('+49')) return '';
+  return BLOCKED_PHONE_PREFIXES.some((x) => e.startsWith(x)) ? '' : e;
 }
 
 function normDomain(url) {
@@ -206,7 +218,7 @@ function normalizePosting(item, ctx) {
     published_at: toIsoDate(pick(['published_at', 'postedAt', 'posted_at', 'datePosted', 'date'])),
     contact_name: pick(['contact_name', 'contactName']),
     contact_role: pick(['contact_role', 'contactPosition', 'contact_position']),
-    contact_phone: normPhone(pick(['contact_phone', 'phone', 'contactPhone'])),
+    contact_phone: dialablePhone(pick(['contact_phone', 'phone', 'contactPhone'])),
     contact_email: email,
     company_website_domain: websiteDomain,
     // Origin of the website domain: 'website' (from the ad or the job board) or 'theirstack'
@@ -375,7 +387,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-15.1';
+const ELIGIBILITY_RULES_VERSION = '2026-12-18.1';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -579,7 +591,7 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     const all = postings || [];
     const ps = opts.keepTrainingAds === true ? all : all.filter((p) => !trainingAdKind(p && p.title));
     const rp = ruleParams(opts.rule);
-    if (!normPhone(l.phone_from_ad)) reasons.push('no_phone_from_ad');
+    if (!dialablePhone(l.phone_from_ad)) reasons.push('no_phone_from_ad');
     if (l.dnc || c.dnc) reasons.push('dnc');
     if (['dnc', 'no_fit', 'closed_lost'].includes(l.status) || l.next_step === 'no_interest') reasons.push('previously_objected');
     // The saved TheirStack flag 'zu_viele_anzeigen' (30-day count > 9) stays even for a wider rule:
@@ -723,7 +735,18 @@ function routeStrategy(sources, signals) {
 // stepstone: valig/stepstone-jobs-scraper – no contact fields; phone/name only from textSections.
 // indeed: misceres/indeed-scraper – DE support NOT confirmed; disabled in config/sources.json.
 
-const PHONE_IN_TEXT = /(?:\\+49|0049|\\b0)[\\s\\-\\/()]*[1-9](?:[\\s\\-\\/()]*\\d){5,13}/g;
+// #515: a phone number in the ad text. Stays on one line (no line breaks inside), takes a country code
+// with an optional "(0)" or an area code in brackets, and stops at the first other bracket, so
+// "030 1234567 (8-16 Uhr)" ends before the opening hours and "+41 (0)44 …" keeps its country code.
+const PHONE_SEP = '[ \\\\t\\\\-\\\\/]*';
+const PHONE_IN_TEXT = new RegExp('(?:(?:\\\\+|\\\\b00)[1-9]\\\\d{0,2}' + PHONE_SEP + '(?:\\\\(0\\\\)' + PHONE_SEP + ')?|\\\\(?\\\\b0)\\\\(?[1-9](?:\\\\)?' + PHONE_SEP + '\\\\d){5,13}', 'g');
+// Words right before a number. A number after one of PHONE_LABEL_BAD is never a phone to call
+// (fax, tax and register numbers, bank data, reference and job ids); a number after one of
+// PHONE_LABEL_GOOD is preferred; WhatsApp/SMS numbers come last. The label nearest to the number wins.
+const PHONE_LABEL_WINDOW = 32;
+const PHONE_LABEL_BAD = /(?:telefax|fax|steuer|st\\.?-?nr|ust|umsatzsteuer|finanzamt|referenz|ref\\.|kennziffer|kennz\\.?|iban|bic|konto|blz|bankleitzahl|hrb|hra|handelsregister|registernummer|amtsgericht|aktenzeichen|stellen-?id|job-?id|stellennummer|personalnummer|kundennummer|projektnummer|gehalt|brutto|€|eur\\b)/g;
+const PHONE_LABEL_GOOD = /(?:telefon|tel\\b|tel\\.|fon\\b|phone|rufnummer|durchwahl|mobil|handy|anrufen|anruf|erreichen|erreichbar|zentrale|\\bunter\\b)/g;
+const PHONE_LABEL_MESSAGE = /(?:whats\\s?app|\\bsms\\b|signal|telegram)/g;
 // ---- #279: contact person and stated company size from the ad text ----
 // Only what the ad itself prints (ADR-0014 F1). Patterns are built from strings so the parts stay
 // readable; measured on the 50 TheirStack ads of 2026-12-09: 0 names before, see PR for after.
@@ -865,8 +888,31 @@ function stripHtml(html) {
   return decodeCharRefs(dropHiddenBlocks(html).replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|li|div|h\\d)>/gi, '\\n').replace(/<[^>]+>/g, ' '));
 }
 
+function lastLabelAt(re, s) {
+  let at = -1;
+  for (const m of s.matchAll(re)) at = m.index + m[0].length;
+  return at;
+}
+
+// #515: dialable phone numbers in the ad text, best first: numbers labelled as phone, then unlabelled
+// ones, then WhatsApp/SMS; numbers after a fax, tax, register or reference label are left out.
 function phonesInText(text) {
-  return [...new Set((String(text || '').match(PHONE_IN_TEXT) || []).map(normPhone).filter(Boolean))];
+  const s = String(text || '');
+  const found = [];
+  for (const m of s.matchAll(PHONE_IN_TEXT)) {
+    const phone = dialablePhone(m[0]);
+    if (!phone) continue;
+    const lineStart = s.lastIndexOf('\\n', m.index - 1) + 1;
+    const before = s.slice(Math.max(lineStart, m.index - PHONE_LABEL_WINDOW), m.index).toLowerCase();
+    const bad = lastLabelAt(PHONE_LABEL_BAD, before);
+    const good = lastLabelAt(PHONE_LABEL_GOOD, before);
+    const msg = lastLabelAt(PHONE_LABEL_MESSAGE, before);
+    if (bad > good && bad > msg) continue;
+    const rank = good > msg ? 0 : msg > -1 ? 2 : 1;
+    found.push({ phone, rank, at: m.index });
+  }
+  found.sort((a, b) => a.rank - b.rank || a.at - b.at);
+  return [...new Set(found.map((f) => f.phone))];
 }
 
 // #306: e-mail addresses printed in the ad text, lower case, in order of appearance, each once.
@@ -1618,7 +1664,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-17.7';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-18.1';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,
