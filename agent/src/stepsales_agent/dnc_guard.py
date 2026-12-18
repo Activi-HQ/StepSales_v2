@@ -10,9 +10,11 @@ Fallback am Gesprächsende ``dnc_requested`` (n8n stuft das Ergebnis dann hoch, 
 Geprüft wird Teilsatz für Teilsatz (getrennt an Satzzeichen und Kommas). Ein Teilsatz zählt,
 wenn er einen Sperrwunsch enthält und keine Einschränkung im selben Teilsatz ihn aufhebt (nur
 heute, an dieser Nummer, „Sie müssen nicht …“, Bewerber oder Kollegen, zitiert, Bedingung).
-Einschränkungen, die erst im nächsten Teilsatz folgen („…, bevor Sie das Angebot schicken“,
-„…, wir rufen Sie an“), heben nur einen weichen Wunsch auf, nicht „nie wieder“ oder „in
-Zukunft nicht mehr“. „Kein Interesse“ allein zählt nicht (Entscheidung Denis 2026-12-17, E1,
+Eine Zeitgrenze in einem späteren Teilsatz („…, heute“) hebt jeden Wunsch auf; eine Bedingung
+dort („…, wenn …“, „…, bevor Sie das Angebot schicken“, „…, wir rufen Sie an“) nur einen weichen
+Wunsch, nicht „nie wieder“ oder „in Zukunft nicht mehr“. Wiedergegebene Rede eines anderen
+(„er hat gesagt, …“) zählt nicht, Berichte („Sie haben mich nie angerufen“) auch nicht.
+„Kein Interesse“ allein zählt nicht (Entscheidung Denis 2026-12-17, E1,
 #503). Die Sätze aus der Tiefenprüfung vom 2026-12-17 und aus dem Review von PR #531 stehen
 als Tabelle in ``tests/test_dnc_guard.py``.
 """
@@ -38,6 +40,13 @@ _LIST = r"(ihrer|eurer|der|dem|ihrem|eurem)\s+\w*(liste|datenbank|verteiler|kart
 _DATA_CHANGE = re.compile(
     r"\b(neu\s+anlegen|ändern|korrigier\w*|stimmt\s+nicht|falsch)\b|\banzeige"
 )
+# Bericht statt Wunsch: „Sie haben mich nie angerufen“, „wir hatten keine Anrufe“
+_PAST = re.compile(r"\bangerufen\b(?!\s+(zu\s+)?werden)", re.IGNORECASE)
+_REPORT = re.compile(
+    r"\b(kamen|kommen|kam|bekamen|gab|gibt|entgegen|habe|haben|hatte|hatten)\b"
+    r"(?!.*\b(bitte|möchten?|will|wollen|wünsche?n?)\b)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -53,7 +62,7 @@ def _r(pattern: str) -> re.Pattern[str]:
 
 _RULES = [
     # „nicht mehr anrufen“, „rufen Sie (mich) (bitte) nie wieder an“, „nicht mehr kontaktieren“
-    _Rule(_r(rf"({_NEVER_AGAIN})\s+(\w+\s+){{0,2}}?{_CALL}")),
+    _Rule(_r(rf"({_NEVER_AGAIN})\s+(\w+\s+){{0,2}}?{_CALL}"), forbids=_PAST),
     _Rule(
         _r(
             rf"\b(rufen|ruft|ruf)\s+(sie|ihr)?\s*(\w+\s+){{0,5}}?({_NEVER_AGAIN})"
@@ -61,7 +70,9 @@ _RULES = [
         )
     ),
     # „Rufen Sie mich/uns (bitte) nicht an“: Objekt Pflicht
-    _Rule(_r(r"\b(rufen|ruft|ruf)\s+(sie|ihr)\s+(mich|uns)\s+(bitte\s+)?(auch\s+)?nicht\s+an\b")),
+    _Rule(
+        _r(r"\b(rufen|ruft|ruf)\s+((sie|ihr)\s+)?(mich|uns)\s+(bitte\s+)?(auch\s+)?nicht\s+an\b")
+    ),
     _Rule(_r(rf"\bkontaktieren\s+sie\s+(\w+\s+){{0,3}}?({_NEVER_AGAIN})\b")),
     _Rule(
         _r(
@@ -72,8 +83,10 @@ _RULES = [
     # „keine (weiteren) Anrufe“ nur als Wunsch, nicht als Bericht („kamen keine Anrufe“)
     _Rule(
         _r(r"\bkeine\s+(weiteren\s+)?(werbe)?anrufe\b"),
-        needs=_r(r"\b(bitte|möchten?|will|wollen|wünsche?n?|danke|von\s+ihnen|erhalten|mehr)\b"),
-        forbids=_r(r"\b(kamen|kommen|kam|bekommen|bekamen|gab|gibt|entgegen)\b"),
+        needs=_r(
+            r"\b(bitte|möchten?|will|wollen|wünsche?n?|danke|von\s+ihnen|erhalten|mehr|weiteren|werbeanrufe)\b"
+        ),
+        forbids=_REPORT,
     ),
     _Rule(_r(r"\b(unterlassen|verbitte)\s+(sie\s+)?(\w+\s+){0,3}?(weitere|diese)?\s*anrufe")),
     _Rule(_r(r"\bhören\s+sie\s+auf\b.*\ban(zu)?ruf")),
@@ -81,9 +94,12 @@ _RULES = [
     # Sperrliste nur als Bitte, nicht als Erwähnung
     _Rule(
         _r(r"\b(sperrliste|werbesperre|robinsonliste)\b"),
-        needs=_r(r"\b(setzen|tragen|nehmen|aufnehmen|eintragen)\s+sie\b"),
+        needs=_r(r"\b(setzen|setzt|tragen|tragt|nehmen|aufnehmen|eintragen)\b"),
     ),
-    _Rule(_r(r"\bwiderspreche\w*\b.*\b(werbung|nutzung|verarbeitung)\b")),
+    _Rule(
+        _r(r"\bwiderspreche\w*\b.*\b(werbung|nutzung|verarbeitung)\b"),
+        forbids=_r(r"\b(nicht|kein\w*)\b"),
+    ),
     # Herausnehmen aus Liste, Datenbank, Verteiler, System
     _Rule(
         _r(
@@ -129,19 +145,30 @@ _SAME_CLAUSE_VETO = re.compile(
             r"\bvor\s+\d",
             r"\b(an|unter)\s+dieser\s+nummer\b",
             r"\bdurchwahl\b",
-            r"\b(müssen|brauchen)\s+(\w+\s+){0,3}?nicht\b",
+            r"\b(müssen|brauchen)\s+nicht\b|\b(müssen|brauchen)\s+(\w+\s+){1,3}?nicht\b(?!\s+mehr)",
             r"\b(bewerber\w*|kandidat\w*|kollege|kollegin|kollegen)\b",
-            r"\b(man\s+soll|hat\s+gesagt|sagte|meinte)\b",
             r"^\s*wenn\b",
         ]
     ),
     re.IGNORECASE,
 )
-# Einschränkungen im nächsten Teilsatz, die nur einen weichen Wunsch aufheben.
-_NEXT_CLAUSE_VETO = re.compile(
-    r"\b(bevor|erst\s+wenn|solange|bis\s+(ich|wir|sie))\b|\bdurchwahl\b"
-    r"|\b(ich|wir)\s+(rufe|rufen|melde|melden)\b",
+# Zeitliche Grenze in einem späteren Teilsatz desselben Satzes hebt jeden Wunsch auf.
+_LATER_TIME_VETO = re.compile(
+    r"\b(heute|morgen|diese\s+woche|nächste\s+woche|im\s+moment|gerade)\b|\bvor\s+\d"
+    r"|\b(an|unter)\s+dieser\s+nummer\b|\bdurchwahl\b",
     re.IGNORECASE,
+)
+# Bedingung in einem späteren Teilsatz hebt nur einen weichen Wunsch auf.
+_LATER_CONDITION_VETO = re.compile(
+    r"\b(wenn|falls|bevor|solange|bis\s+(ich|wir|sie))\b"
+    r"|\b(ich|wir)\s+(rufe|rufen|melde|melden)\b|\b(schicken|mail|e-mail|schreiben)\b",
+    re.IGNORECASE,
+)
+# Wiedergegebene Rede eines anderen („er hat gesagt, …“, „man soll …“); die Person selbst
+# („ich habe gesagt, …“) zählt.
+_REPORTED = re.compile(r"\b(man\s+soll|hat\s+gesagt|haben\s+gesagt|sagte|meinte)\b", re.IGNORECASE)
+_SELF_REPORTED = re.compile(
+    r"\b(ich|wir)\s+(habe|haben|hab)?\s*(gesagt|sagte|meinte)", re.IGNORECASE
 )
 _SENTENCE = re.compile(r"[.!?;]+")
 _CLAUSE = re.compile(r",+")
@@ -171,14 +198,21 @@ def detects_dnc(text: str | None) -> bool:
             # Ein Wunsch über ein Komma hinweg („Hören Sie auf, hier anzurufen“, „Keine weiteren
             # Anrufe, danke“): dann gilt der Nachsatz als Teil des Wunsches.
             if clause and _wish(clause):
-                unit, after = clause, follow
+                unit, after = clause, ", ".join(clauses[i + 1 :])
             elif clause and follow and _wish(clause + ", " + follow):
-                unit, after = clause + ", " + follow, clauses[i + 2] if i + 2 < len(clauses) else ""
+                unit = clause + ", " + follow
+                after = ", ".join(clauses[i + 2 :])
             else:
                 continue
             if _SAME_CLAUSE_VETO.search(unit):
                 continue
-            if after and _NEXT_CLAUSE_VETO.search(after) and not _STRONG.search(unit):
+            before = ", ".join(clauses[:i] + [unit])
+            if _REPORTED.search(before) and not _SELF_REPORTED.search(before):
+                continue
+            rest = after
+            if rest and _LATER_TIME_VETO.search(rest):
+                continue
+            if rest and _LATER_CONDITION_VETO.search(rest) and not _STRONG.search(unit):
                 continue
             return True
     return False

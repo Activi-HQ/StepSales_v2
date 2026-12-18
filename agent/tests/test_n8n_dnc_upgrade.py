@@ -109,3 +109,23 @@ def test_other_lead_on_the_call_is_rejected_before_the_upgrade(code: str) -> Non
         code, "dnc_requested", {"Ergebnis": "callback_agreed", "Lead": ["recOTHERLEAD00001"]}
     )
     assert out["_action"] == "reject"
+
+
+def test_dnc_note_survives_a_full_summary(code: str) -> None:
+    # Review PR #531: Hinweis auf den Sperrwunsch übersteht die 2000-Zeichen-Grenze.
+    out = _decide(code, "dnc_requested", {"Ergebnis": "closed", "Zusammenfassung": "x" * 2000})
+    summary = out["Zusammenfassung"]
+    assert len(summary) <= 2000
+    assert "Sperrwunsch nach Ergebnis closed" in summary
+
+
+def test_late_retry_does_not_restore_a_cleared_dnc(code: str) -> None:
+    # Review PR #531: Eine späte Wiederholung setzt eine von Hand aufgehobene Sperre nicht zurück.
+    out = _decide(
+        code,
+        "dnc_requested",
+        {"Ergebnis": "dnc_requested", "Ende": "2026-01-01T10:00:00Z"},
+        {"DNC": False},
+    )
+    assert out["_action"] == "done"
+    assert out["_response"]["data"]["already_logged"] is True

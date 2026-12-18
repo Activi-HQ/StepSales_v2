@@ -1037,14 +1037,20 @@ if (call && call['Ergebnis']) {
   // Rückruf, dann „rufen Sie nicht mehr an“), und ein Lead ohne DNC nach gespeichertem dnc_requested
   // (Lead-Update war gescheitert) bekommt die Sperre bei der Wiederholung nachgetragen.
   const upgrade = outcome === 'dnc_requested' && prev !== 'dnc_requested';
-  const repair = prev === 'dnc_requested' && lead['DNC'] !== true;
+  // Nachtragen nur kurz nach dem Anruf (Wiederholung durch den Agenten), damit eine späte Wiederholung
+  // keine von Hand aufgehobene Sperre zurücksetzt (Review PR #531).
+  const recent = !call['Ende'] || now.diff(DateTime.fromISO(call['Ende'])).as('hours') < 24;
+  const repair = prev === 'dnc_requested' && lead['DNC'] !== true && recent;
   if (upgrade || repair) {
     const ud = { id: lead.id, 'Reserviert bis': null, 'DNC': true, 'Wählbar': false, 'Slot': null, 'Nächster Versuch': null, 'Rückruf am': null };
     const nd = raise(lead['Status'], 'dnc');
     if (nd) ud['Status'] = nd;
     const rec = { 'Call-ID': req.call_id, 'Ergebnis': 'dnc_requested' };
     if (prev !== 'dnc_requested') {
-      rec['Zusammenfassung'] = [String(call['Zusammenfassung'] || '').trim(), 'Sperrwunsch nach Ergebnis ' + prev + (a.summary ? ': ' + String(a.summary).trim() : '')].filter(Boolean).join('\\n').slice(0, 2000);
+      // Der Hinweis auf den Sperrwunsch bleibt immer erhalten; gekürzt wird die alte Zusammenfassung.
+      const note = ('Sperrwunsch nach Ergebnis ' + prev + (a.summary ? ': ' + String(a.summary).trim() : '')).slice(0, 1000);
+      const old = String(call['Zusammenfassung'] || '').trim().slice(0, 2000 - note.length - 1);
+      rec['Zusammenfassung'] = [old, note].filter(Boolean).join('\\n');
     }
     const info = upgrade ? { upgraded_from: prev } : { repaired: true };
     return [{ json: Object.assign(rec, { _action: 'store', _lead: ud, _response: ok(Object.assign({ stored: true, outcome: 'dnc_requested' }, info)) }) }];

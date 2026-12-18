@@ -30,7 +30,7 @@ Der n8n-Dispatcher startet einen Anruf mit `CreateAgentDispatch` (LiveKit API):
 | Feld | Pflicht | Regel |
 | --- | --- | --- |
 | lead_id | ja | Airtable-Record-ID des Leads |
-| phone_number | ja | E.164 (`+` und 7–15 Ziffern) |
+| phone_number | ja | E.164 (`+` und 7–15 Ziffern), nur deutsche Nummern (`+49`) und keine Sondernummer (Liste `BLOCKED_PHONE_PREFIXES` in `call_context.py`, Dispatcher und `lead-core.js`, #515); sonst bricht der Agent vor dem Wählen ab |
 | call_id | nein | muss dem Raumnamen entsprechen; fehlt es, gilt der Raumname |
 | call_type | nein | `erstgespraech` (Default) · `zweittermin` · `rueckruf` |
 | lead.firma | ja | |
