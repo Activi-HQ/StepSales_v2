@@ -267,6 +267,15 @@ const respond = node({
 
 // ---------- lookup_caller ----------
 
+// Graphify, PR #538: Die allgemeine Suche ist auf 5 Treffer begrenzt; viele Firmen-Treffer könnten den Lead mit
+// der Anrufernummer verdrängen. Deshalb eine eigene Suche nur über die Anruferkennung.
+const lookupFindCaller = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Lookup: find caller', executeOnce: true, alwaysOutputData: true, notes: 'Leads mit genau der Anrufernummer (SIP), höchstens 2: nur bei genau einem gilt der Anrufer als erkannt (#521).', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_LEADS, returnAll: false, limit: 2,
+  filterByFormula: expr("{{ $('Validate inbound').first().json.formula_caller }}") }, credentials: AT }
+});
+
 const lookupFind = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -278,7 +287,7 @@ const lookupFindPostings = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: { name: 'Lookup: find postings', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', notes: 'Text und Link der verknüpften Stellenanzeige (#152). Zusatz: Ein Fehler hier verhindert die Zuordnung des Anrufers nicht.', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_ANZEIGEN, returnAll: true,
-  filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Lookup: find leads').all().map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL'] } }, credentials: AT }
+  filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Lookup: find caller').all().concat($('Lookup: find leads').all()).map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL'] } }, credentials: AT }
 });
 
 const lookupBuild = node({
@@ -287,7 +296,9 @@ const lookupBuild = node({
   config: { name: 'Lookup: build', parameters: { mode: 'runOnceForAllItems', jsCode: PRE + `const leads = rows('Lookup: find leads');
 const call = rows('Find call')[0];
 // #521 (M10): nur die Anruferkennung erkennt; eine genannte Nummer ist ein Kandidat wie Firma oder Name
-const byCaller = req.caller_phone ? leads.filter((l) => String(l['Telefon normalisiert'] || '') === req.caller_phone) : [];
+const callerSeen = new Set();
+const byCaller = req.caller_phone ? rows('Lookup: find caller').concat(leads)
+  .filter((l) => String(l['Telefon normalisiert'] || '') === req.caller_phone && !callerSeen.has(l.id) && callerSeen.add(l.id)) : [];
 const auto = byCaller.length === 1 ? byCaller[0] : null;
 const callRec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'inbound' };
 if (req.caller_number) callRec['Anrufer-Nummer'] = req.caller_number;
@@ -492,9 +503,9 @@ export default workflow('stepsales-inbound', 'StepSales – Inbound')
   .to(validate)
   .to(isValid
     .onTrue(loadConfig.to(findCall.to(findCampaigns.to(findGuides.to(findActions.to(routeTool
-      .onCase(0, lookupFind.to(lookupFindPostings.to(lookupBuild.to(lookupCallPayload.to(lookupStoreCall.to(lookupKnown
+      .onCase(0, lookupFindCaller.to(lookupFind.to(lookupFindPostings.to(lookupBuild.to(lookupCallPayload.to(lookupStoreCall.to(lookupKnown
         .onTrue(lookupHoldPayload.to(lookupBlock.to(lookupResult.to(respond))))
-        .onFalse(lookupResult)))))))
+        .onFalse(lookupResult))))))))
       .onCase(1, linkGetLead.to(linkFindPosting.to(linkBuild.to(linkValid
         .onTrue(linkCallPayload.to(linkStoreCall.to(linkHoldPayload.to(linkBlock.to(linkResult.to(respond))))))
         .onFalse(linkResult)))))

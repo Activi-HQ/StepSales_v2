@@ -580,6 +580,7 @@ Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“, zusamme
 | Node | Änderung im Quelltext |
 | --- | --- |
 | Validate inbound | `caller_phone` und `formula_caller` (nur SIP-Anruferkennung); Firmensuche ohne Rechtsform |
+| Lookup: find caller (neu) | eigene Suche nur über `formula_caller`, höchstens 2 Treffer, damit Firmen-Treffer den erkannten Lead nicht aus den 5 Plätzen von „Lookup: find leads“ drängen (Graphify, PR #538) |
 | Lookup: build | `identified` nur über `caller_phone`; Kandidaten nur mit `lead_id`, `match: kandidat`, `firma`; neuer Hinweistext |
 | `view` (PRE) | ohne `notizen_team` |
 | Create: find by phone | sucht nur über `formula_caller` |

@@ -184,11 +184,11 @@ def test_spoken_number_alone_does_not_identify(inbound_src: str) -> None:
 
 
 def test_identified_caller_gets_no_team_notes(inbound_src: str) -> None:
-    out = _lookup(inbound_src, [dict(LEAD, **{"Notizen Team": "intern"})])
+    out = _lookup(inbound_src, [dict(LEAD, **{"Notizen Team": "TEST-NOTIZ-7f3a"})])
     data = out["response"]["data"]
     assert data["identified"] is True
     assert "notizen_team" not in data["matches"][0]
-    assert "intern" not in json.dumps(out["response"], ensure_ascii=False)
+    assert "TEST-NOTIZ-7f3a" not in json.dumps(out["response"], ensure_ascii=False)
 
 
 @pytest.mark.parametrize(
@@ -260,3 +260,31 @@ def test_create_returns_dnc_of_existing_lead(inbound_src: str) -> None:
     )["data"]
     assert result["dnc"] is True and result["status"] == "dnc" and result["existing"] is True
     assert "nicht verkaufen" in result["hint"]
+
+
+def test_caller_found_by_own_search_even_if_general_search_is_full(inbound_src: str) -> None:
+    """Graphify, PR #538: Fünf Firmen-Treffer füllen „Lookup: find leads“; der Lead mit der
+    Anrufernummer kommt über „Lookup: find caller“ und wird erkannt."""
+    others = [
+        dict(LEAD, id=f"recTESTLEAD00010{n}", **{"Telefon normalisiert": f"+49301000{n}"})
+        for n in range(5)
+    ]
+    req = _validate(
+        inbound_src, _body("lookup_caller", caller_number="+4930123456789", firma="Muster")
+    )
+    out = first_json(
+        run_node(
+            extract_js(inbound_src, "Lookup: build"),
+            nodes={
+                "Validate inbound": [req],
+                "Load config": config_rows(),
+                "Lookup: find caller": [dict(LEAD)],
+                "Lookup: find leads": others,
+                "Find call": [],
+            },
+        )
+    )
+    data = out["response"]["data"]
+    assert data["identified"] is True and data["lead_id"] == LEAD["id"]
+    block = inbound_src[inbound_src.index("name: 'Lookup: find caller'") :][:700]
+    assert "json.formula_caller" in block and "limit: 2" in block

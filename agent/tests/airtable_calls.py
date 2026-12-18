@@ -575,6 +575,7 @@ PATHS: dict[str, dict[str, Route]] = {
         "lookup_known": _p(
             "lookup_caller, Anrufer bekannt",
             *_INBOUND,
+            "Lookup: find caller",
             "Lookup: find leads",
             "Lookup: find postings",
             "Lookup: store call",

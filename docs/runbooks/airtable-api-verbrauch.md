@@ -85,7 +85,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Fehler-Stopp | Fehler | nach Bedarf | 2 (1 / 1) | 0 | – | 2 (Wählen abschalten) | 2 (Wählen abschalten) |
 | Follow-up-Sequenz | Zeitplan `0 10 * * 1-5` | 1 / 0 | 7 (7 / 0) | 0 | Mail senden | 7 (Angebote da, kein Follow-up fällig) | 15 (ein Follow-up fällig) |
 | Import Stichprobe → Leads | manuell | nach Bedarf | 2 (1 / 1) | 0 | – | 201 (Stichprobe importieren) | 201 (Stichprobe importieren) |
-| Inbound | Webhook | nach Bedarf | 16 (10 / 6) | 0 | – | 9 (lookup_caller, Anrufer bekannt) | 9 (lookup_caller, Anrufer bekannt) |
+| Inbound | Webhook | nach Bedarf | 17 (11 / 6) | 0 | – | 10 (lookup_caller, Anrufer bekannt) | 10 (lookup_caller, Anrufer bekannt) |
 | Kampagnen-Import | Webhook | nach Bedarf | 11 (4 / 7) | 0 | – | 4 (nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt) | 58 (neue Kampagne anlegen) |
 | Lead-Quellen (TheirStack) | manuell, Webhook, Zeitplan `5 * * * *` | 24 / 24, sonst nach Bedarf | 18 (8 / 10) | 1 | – | 1 (Zeitplan, nicht fällig oder Scraping aus) | 1.084 (Import aus TheirStack) |
 | Lead-Quellen (Apify) | manuell | nach Bedarf | 6 (2 / 4) | 0 | – | 305 (Import aus Apify) | 305 (Import aus Apify) |
@@ -135,7 +135,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Follow-up-Sequenz | Angebote da, kein Follow-up fällig (`nothing_due`) | 7 | Load config (1) + Find sent offers (1) + Find follow-ups (1) + Find open leads (1) + List packages (1) + Find campaigns (1) + Find actions (1) |
 | Follow-up-Sequenz | ein Follow-up fällig (`one_due`) | 15 | Load config (1) + Find sent offers (1) + Find follow-ups (1) + Find open leads (1) + List packages (1) + Find campaigns (1) + Find actions (1) + Mail senden (8) |
 | Import Stichprobe → Leads | Stichprobe importieren (`import`) | 201 | Alle Leads lesen (1, je pl) + Neue Leads anlegen (200, je new) |
-| Inbound | lookup_caller, Anrufer bekannt (`lookup_known`) | 9 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Lookup: find leads (1) + Lookup: find postings (1) + Lookup: store call (1) + Lookup: block dispatcher (1) |
+| Inbound | lookup_caller, Anrufer bekannt (`lookup_known`) | 10 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Lookup: find caller (1) + Lookup: find leads (1) + Lookup: find postings (1) + Lookup: store call (1) + Lookup: block dispatcher (1) |
 | Inbound | link_inbound_call (`link`) | 9 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Link: get lead (1) + Link: find posting (1) + Link: store call (1) + Link: block dispatcher (1) |
 | Inbound | create_inbound_lead, neuer Lead (`create`) | 8 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Create: find by phone (1) + Create: lead record (1) + Create: store call (1) |
 | Kampagnen-Import | nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt (`check`) | 4 | Kampagne suchen (1) + Leitfäden lesen (1) + Lead-Regeln lesen (1) + Aktionen lesen (1) |
@@ -197,15 +197,15 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 
 | Leitungen | Tempo (Umlauf je Versuch) | Versuche je Arbeitstag | Aufrufe je Monat | Anteil an der Grenze | Anfragen je Sekunde in der Anrufzeit (Mittel) | neue Datensätze in `Anrufe` je Monat |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | niedrig (300 s) | 93 | 199.400 | 199 % | 0,2 | 2.046 |
-| 1 | mittel (150 s) | 186 | 288.164 | 288 % | 0,3 | 4.092 |
-| 1 | hoch (75 s) | 372 | 498.533 | 499 % | 0,6 | 8.184 |
-| 3 | niedrig (300 s) | 279 | 401.208 | 401 % | 0,5 | 6.138 |
-| 3 | mittel (150 s) | 558 | 729.094 | 729 % | 0,9 | 12.276 |
-| 3 | hoch (75 s) | 1.116 | 1.601.266 | 1601 % | 2,3 | 24.552 |
-| 5 | niedrig (300 s) | 465 | 625.846 | 626 % | 0,8 | 10.230 |
-| 5 | mittel (150 s) | 930 | 1.277.134 | 1277 % | 1,8 | 20.460 |
-| 5 | hoch (75 s) | 1.860 | 3.231.629 | 3232 % | 4,8 | 40.920 |
+| 1 | niedrig (300 s) | 93 | 199.441 | 199 % | 0,2 | 2.046 |
+| 1 | mittel (150 s) | 186 | 288.246 | 288 % | 0,3 | 4.092 |
+| 1 | hoch (75 s) | 372 | 498.697 | 499 % | 0,6 | 8.184 |
+| 3 | niedrig (300 s) | 279 | 401.331 | 401 % | 0,5 | 6.138 |
+| 3 | mittel (150 s) | 558 | 729.339 | 729 % | 0,9 | 12.276 |
+| 3 | hoch (75 s) | 1.116 | 1.601.757 | 1602 % | 2,3 | 24.552 |
+| 5 | niedrig (300 s) | 465 | 626.050 | 626 % | 0,8 | 10.230 |
+| 5 | mittel (150 s) | 930 | 1.277.544 | 1278 % | 1,8 | 20.460 |
+| 5 | hoch (75 s) | 1.860 | 3.232.447 | 3232 % | 4,8 | 40.920 |
 
 ### Tabelle E: Verbraucher bei mittlerem Tempo, je Monat
 
@@ -222,9 +222,9 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | LiveKit-Ereignisse | 8.184 | 24.552 | 40.920 |
 | Ergebnisabgleich | 7.920 | 7.920 | 7.920 |
 | Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.802 | 19.243 | 31.632 |
-| Inbound (Rückrufe) | 2.128 | 8.348 | 17.186 |
+| Inbound (Rückrufe) | 2.210 | 8.593 | 17.596 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 1.008 | 1.008 | 1.008 |
-| **Summe** | **288.164** | **729.094** | **1.277.134** |
+| **Summe** | **288.246** | **729.339** | **1.277.544** |
 
 ### Tabelle F: Vorschläge, Ersparnis bei mittlerem Tempo
 
@@ -232,12 +232,12 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | --- | --- | --- | --- | --- |
 | V1 | „Nach Zahlung“ stündlich Mo–Fr 8–18 Uhr statt alle 10 Minuten rund um die Uhr | 24.468 | 24.468 | 24.468 |
 | V2 | „Alert“ alle 10 Minuten nur Mo–Fr 8–19 Uhr, sonst stündlich | 9.120 | 9.120 | 9.120 |
-| V3 | Dispatcher hört nach „Find active calls“ auf, wenn keine Leitung frei ist | 41.663 | 75.202 | 110.704 |
-| V4 | „Find calls today“ durch ein Zählfeld an der Kampagne ersetzen | 27.900 | 158.828 | 389.928 |
+| V3 | Dispatcher hört nach „Find active calls“ auf, wenn keine Leitung frei ist | 41.663 | 75.201 | 110.704 |
+| V4 | „Find calls today“ durch ein Zählfeld an der Kampagne ersetzen | 27.900 | 158.827 | 389.928 |
 | V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 39.556 | 64.020 | 88.484 |
 | V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 27.456 | 48.576 | 48.576 |
-| | **V1 bis V4 und V6 zusammen** | **114.983** | **267.850** | **499.768** |
-| | Verbrauch danach | 173.181 (173 %) | 461.244 (461 %) | 777.366 (777 %) |
+| | **V1 bis V4 und V6 zusammen** | **114.983** | **267.849** | **499.768** |
+| | Verbrauch danach | 173.263 (173 %) | 461.490 (461 %) | 777.776 (778 %) |
 
 ### Tabelle G: Wie viele Wählversuche passen in die Grenze
 
