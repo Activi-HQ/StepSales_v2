@@ -618,3 +618,136 @@ def test_lead_build_reads_size_from_stored_ad_text() -> None:
     assert build([firma], [small])["create"][0]["Eligibility Status"] == "eligible"
     without = {k: v for k, v in ad.items() if k != "Anzeigentext"}
     assert build([firma], [without])["create"][0]["Eligibility Status"] == "eligible"
+
+
+# #494, Stichprobe 2026-12-18 (53 Erkennungen aus echten TheirStack-Anzeigen, von Hand gelesen):
+# 9 waren falsch. Die Formen sind hier mit fiktiven Daten nachgebaut.
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Ansprechpartner/-in: Petra Muster Hans-Sachs-Str. 119-129, "
+            "12345 Musterstadt Tel. 0123 456789",
+            "Petra Muster",
+        ),
+        (
+            "## **Ansprechperson:** ### **Herr Max Beispiel** Geschäftsführer "
+            "**Fragen vorab?** bewerbung@muster.de",
+            "Herr Max Beispiel",
+        ),
+        (
+            "**Ihre persönliche Ansprechpartnerin:** Frau Erika Muster "
+            "#### **Über uns** Wir von Muster",
+            "Frau Erika Muster",
+        ),
+        (
+            "Rückfragen beantwortet Ihnen gerne Frau Erika Muster von der "
+            "Personalabteilung unter 0123 456789.",
+            "Frau Erika Muster",
+        ),
+    ],
+)
+def test_contact_without_trailing_address_role_or_filler(text: str, expected: str) -> None:
+    assert contact(text, "Muster GmbH") == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "**Kontakt und Fragen**\n\n**Name Vorname - Funktion Bereich**\n\n"
+        "Telefonnummer: +49 231 1234-5678\n\n**Über uns**",
+        "## **Deine** **Ansprechpartnerin**\n\n**Filiale Musterstadt**\n\n"
+        "E-Mail: personal@muster.de  \nTel.: 012345678900",
+        "**Kontakt** Familienzentrum Musterschule Tel. 0123 456789",
+    ],
+)
+def test_contact_placeholder_branch_or_school_is_no_person(text: str) -> None:
+    assert contact(text, "Muster GmbH") == ""
+
+
+# Graphify zu PR #548: Die Straße zählt nur direkt hinter dem Namen, nicht derselbe Name anderswo
+# in der Anzeige oder als Ende eines längeren Straßennamens.
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ansprechpartnerin: Frau Anna Bach, Tel. 0123 456789. "
+        "Firmensitz: Seebach Strasse 3, 12345 Ort",
+        "Ansprechpartnerin: Frau Anna Bach, Tel. 0123 456789. Firmensitz: Bach-Str. 3, 12345 Ort",
+    ],
+)
+def test_contact_keeps_surname_when_a_street_elsewhere_shares_it(text: str) -> None:
+    assert contact(text, "Muster GmbH") == "Frau Anna Bach"
+
+
+def test_contact_without_salutation_needs_two_words_after_street_cut() -> None:
+    text = "Ihre Bewerbung an:\nAnna Muster Str. 7, 12345 Musterstadt\nTel. 0123 456789"
+    # Ohne Anrede braucht es Vor- und Nachname; der Pfad hier findet keinen sicheren Namen.
+    assert contact(text, "Muster GmbH") == ""
+
+
+def test_contact_keeps_last_word_when_street_is_on_the_next_line() -> None:
+    text = "Ihre Ansprechpartnerin:\nFrau Anna Maria Muster\nStraße 5, 12345 Ort\nTel. 0123 456789"
+    assert contact(text, "Muster GmbH") == "Frau Anna Maria Muster"
+
+
+def test_contact_bare_place_word_can_be_a_surname() -> None:
+    text = "Ansprechpartner: Herr Max Schule, Tel. 0123 456789"
+    assert contact(text, "Muster GmbH") == "Herr Max Schule"
+
+
+def test_contact_keeps_full_name_when_a_street_elsewhere_has_the_same_name() -> None:
+    # Fiktive Daten. Eine Straße mit dem vollen Namen an anderer Stelle
+    # kürzt den Kontakt nicht (Graphify, PR #548).
+    text = (
+        "Ansprechpartnerin: Frau Anna Maria Muster, Tel. 0123 456789.\n"
+        "Unser Standort: Anna Maria Muster Straße 3, 12345 Musterstadt"
+    )
+    assert contact(text, "Muster GmbH") == "Frau Anna Maria Muster"
+
+
+def test_clean_contact_name_drops_a_street_of_several_words() -> None:
+    # Fiktive Daten. "Hans Sachs Straße" ist die Straße, nicht der Name (Graphify, PR #548).
+    assert call('cleanContactName("Anna Muster Hans Sachs Straße 7")') == "Anna Muster"
+    assert call('cleanContactName("Frau Anna Muster Hans Sachs Straße 7")') == "Frau Anna Muster"
+    # Ein Name ohne weiteres Wort vor der Straße bleibt ganz (Graphify, PR #548, vierte Runde).
+    assert call('cleanContactName("Petra Muster Str. 7")') == "Petra Muster"
+    assert call('cleanContactName("Frau Muster Straße 5")') == "Frau Muster"
+    assert call('cleanContactName("Anna Muster Hans-Sachs-Straße, 7")') == "Anna Muster"
+
+
+def test_clean_contact_name_keeps_first_names_and_one_surname_before_a_street() -> None:
+    # Fiktive Daten. Vor einer Straße aus mehreren Wörtern bleiben die Vornamen und ein Nachname
+    # (Graphify, PR #548, dritte Runde).
+    assert call('cleanContactName("Frau Anna Maria Muster Hans-Sachs Str. 7")') == (
+        "Frau Anna Maria Muster"
+    )
+    assert call('cleanContactName("Max Anna Muster Hans Str. 7")') == "Max Anna Muster"
+    assert call('cleanContactName("Herr Muster Hans-Sachs Str. 7")') == "Herr Muster"
+
+
+def test_clean_contact_name_comma_ends_the_name_before_a_street() -> None:
+    # Fiktive Daten. Ein Komma trennt den Namen von der Adresse (Graphify, PR #548, dritte Runde).
+    assert call('cleanContactName("Frau Anna Muster, Straße 5")') == "Frau Anna Muster"
+    assert call('cleanContactName("Anna Muster, Hans Sachs Straße 7")') == "Anna Muster"
+    assert call('cleanContactName("Anna, Muster Straße 5")') == "Anna"
+    text = "Ansprechpartnerin: Frau Anna Muster, Straße 5, 12345 Musterstadt, Tel. 0123 456789"
+    assert contact(text, "Muster GmbH") == "Frau Anna Muster"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Fiktive Daten. Vorname + Nachname direkt vor der Straße bleiben ganz
+        # (Graphify, PR #548, fünfte Runde).
+        (
+            "Ansprechpartner: Herr Anna Muster Str. 5, 12345 Ort, Tel. 0123 456789",
+            "Herr Anna Muster",
+        ),
+        (
+            "Ansprechpartnerin: Frau Anna Maria Muster Straße 5, 12345 Ort, Tel. 0123 456789",
+            "Frau Anna Maria Muster",
+        ),
+    ],
+)
+def test_contact_keeps_surname_directly_before_a_street(text: str, expected: str) -> None:
+    assert contact(text, "Muster GmbH") == expected

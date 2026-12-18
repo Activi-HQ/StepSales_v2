@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-18.2';
+const LEAD_CORE_VERSION = '2026-12-18.10';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -815,7 +815,9 @@ const SALUTED_NAME_LINE = new RegExp('^(' + SALUTED_NAME + ')' + NAME_LINE_END);
 const PHONE_OR_MAIL = new RegExp(PHONE_ONE + '|[\\w.+-]+@[\\w-]+\\.[\\w.-]+');
 const CONTACT_LOOKAHEAD_LINES = 7;
 // Capitalised words that follow or replace a name in ads but are not part of one.
-const NOT_A_NAME = /^(unsere?|ihre?|ihnen|sie|deine?|wir|du|team|personal|personalabteilung|personalwesen|personalmanagement|personalreferat|bewerbung|bewerbungen|bewerbermanagement|telefon|telefonisch|tel|fon|fax|email|mail|kontakt|fragen|rückfragen|interesse|recruiting|recruiter|human|resources|karriere|abteilung|standort|adresse|anschrift|deutschland|informationen|weitere|bitte|jetzt|herrn?|frau|zentrale|sekretariat|verwaltung|geschäftsführung|geschäftsleitung|leitung|bereich|online|direkt|hier|gerne|allgemeine?|datenschutz|impressum|homepage|website|web|internet|mobil|whatsapp|jobs?|stellenangebot|stelle|ort|einsatzort|startdatum|kategorie|gmbh|montag|dienstag|mittwoch|donnerstag|freitag|uhr)$/i;
+const NOT_A_NAME = /^(unsere?|ihre?|ihnen|sie|deine?|wir|du|team|personal|personalabteilung|personalwesen|personalmanagement|personalreferat|bewerbung|bewerbungen|bewerbermanagement|telefon|telefonisch|tel|fon|fax|email|mail|kontakt|fragen|rückfragen|interesse|recruiting|recruiter|human|resources|karriere|abteilung|standort|adresse|anschrift|deutschland|informationen|weitere|bitte|jetzt|herrn?|frau|zentrale|sekretariat|verwaltung|geschäftsführung|geschäftsleitung|leitung|bereich|online|direkt|hier|gerne|allgemeine?|datenschutz|impressum|homepage|website|web|internet|mobil|whatsapp|jobs?|stellenangebot|stelle|ort|einsatzort|startdatum|kategorie|gmbh|montag|dienstag|mittwoch|donnerstag|freitag|uhr|über|name|vorname|nachname|funktion|filiale|geschäftsführer|geschäftsführerin|inhaber|inhaberin)$/i;
+// Place words that end a word: "Familienzentrum", "Musterschule" are no persons (#494, sample 2026-12-18).
+const PLACE_WORD_END = /(schule|zentrum)$/i;
 const ROLE_WORD = /(leitung|abteilung|management|direktor(in)?|referent(in)?|leiter(in)?|wesen|team|büro|service|partner(in)?)$/i;
 
 // Largest head count the ad itself states ("über 1.100 Mitarbeitern", "rund 480 Mitarbeitende").
@@ -970,15 +972,34 @@ function cleanContactName(name) {
   const kept = [];
   const before = [];
   const all = cleanText(name).split(' ');
+  // Words between the name and "Str." or "Straße" are part of the street ("Hans-Sachs Str. 7"; #494, sample 2026-12-18).
+  // A street may have more words ("Hans Sachs Straße"): the name keeps its leading common first
+  // names and one surname, the rest goes with the street ("Anna Maria Muster Hans-Sachs Str." keeps
+  // "Anna Maria Muster"). A comma ends the name: "Anna Muster, Straße 5" keeps "Muster" (Graphify, PR #548).
+  const streetAt = all.findIndex((t) => /^(str\.?|straße|strasse),?$/i.test(t));
+  const toStreet = new Set();
+  if (streetAt > 0) {
+    const core = [];
+    for (let i = 0; i < streetAt; i += 1) {
+      if (all[i] && !/\d/.test(all[i]) && !isLead(all[i]) && !PARTICLE_WORD.test(all[i])) core.push(i);
+    }
+    const comma = core.findIndex((i) => /,$/.test(all[i]));
+    let firsts = 0;
+    while (firsts < core.length && FIRST_NAMES.has(all[core[firsts]].replace(/,$/, '').toLowerCase().split('-')[0])) firsts += 1;
+    // Words beyond the name go with the street; a name with no word left over keeps all its words.
+    const keep = comma >= 0 ? comma + 1 : Math.max(1, firsts > 0 ? firsts + 1 : 1);
+    core.slice(keep).forEach((i) => toStreet.add(i));
+  }
   for (let i = 0; i < all.length; i += 1) {
     const t = all[i];
-    if (!t || /\d/.test(t) || STREET_TOKEN.test(t)) continue;
+    if (!t || /\d/.test(t) || STREET_TOKEN.test(t.replace(/,$/, '')) || toStreet.has(i)) continue;
     const lead = isLead(t);
     // A house number right after the word makes it a street ("Anna Hansaring 12").
     const numbered = /^\d/.test(all[i + 1] || '');
     if (!lead && STREET_OR_SURNAME.test(t) && (numbered || !before.every((b) => FIRST_NAMES.has(b.toLowerCase().split('-')[0])))) continue;
-    kept.push(t);
-    if (!lead && !PARTICLE_WORD.test(t)) before.push(t);
+    // A comma ends the name and is not part of it ("Anna Muster, Straße 5"; Graphify, PR #548).
+    kept.push(t.replace(/,$/, ''));
+    if (!lead && !PARTICLE_WORD.test(t)) before.push(t.replace(/,$/, ''));
   }
   return /^(Frau|Herr)?$/.test(kept.join(' ')) ? '' : kept.join(' ');
 }
@@ -997,10 +1018,18 @@ function trimContactName(raw, needTwo) {
   const lead = [];
   while (tokens.length && (/^(Frau|Herr)$/.test(tokens[0]) || new RegExp('^' + PERSON_TITLE + '$').test(tokens[0]))) lead.push(tokens.shift());
   const isWord = (t) => NOT_A_NAME.test(t.replace(/[.,]$/, '')) || ROLE_WORD.test(t);
-  while (tokens.length > 1 && isWord(tokens[tokens.length - 1])) tokens.pop();
-  if (!tokens.length || tokens.some(isWord)) return '';
+  // Only a compound counts ("Musterschule"); the bare word "Schule" can be a surname (Graphify, PR #548).
+  const isPlace = (t) => { const w = t.replace(/[.,]$/, ''); return PLACE_WORD_END.test(w) && !/^(schule|zentrum)$/i.test(w); };
+  // Trailing words, place words and particles go: "Erika Muster Über", "Erika Muster von der" (#494, sample 2026-12-18).
+  while (tokens.length > 1 && (isWord(tokens[tokens.length - 1]) || isPlace(tokens[tokens.length - 1]) || PARTICLE_WORD.test(tokens[tokens.length - 1]))) tokens.pop();
+  // A place word in the middle of a name stays (a surname may end like that); a "name" of place words only is none.
+  if (!tokens.length || tokens.some(isWord) || tokens.every(isPlace)) return '';
   if (needTwo && tokens.filter((t) => !PARTICLE_WORD.test(t)).length < 2) return '';
-  return cleanContactName(lead.concat(tokens).join(' '));
+  const cleaned = cleanContactName(lead.concat(tokens).join(' '));
+  // cleanContactName can drop a street word; a name without salutation still needs two words (Graphify, PR #548).
+  const words = cleaned.split(' ').filter((t) => t && !/^(Frau|Herr)$/.test(t) && !new RegExp('^' + PERSON_TITLE + '$').test(t) && !PARTICLE_WORD.test(t));
+  if (needTwo && words.length < 2) return '';
+  return cleaned;
 }
 
 // A "name" made only of words from the company name is the company line, not a person. Exception
@@ -1094,7 +1123,31 @@ function contactDataNear(plain, at) {
 
 // Contact person printed in the ad text, '' when none is recognised. company (optional) keeps the
 // company line of an address block from being read as a person.
+// A last word that the text continues with "-Str." or " Straße" belongs to the address, not the
+// name: "Petra Muster Hans-Sachs-Str. 7" gives "Petra Muster" (#494, sample 2026-12-18).
 function contactInText(text, company) {
+  const name = contactInTextRaw(text, company);
+  const parts = name.split(' ');
+  if (parts.length < 3) return name;
+  // Only the name itself followed by the street counts, not the same word elsewhere in the ad (Graphify, PR #548).
+  // The last word goes only when every place with the full name is followed by the street: a street
+  // named like the contact elsewhere in the ad keeps the name (Graphify, PR #548, second round).
+  const escaped = parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+  const plain = contactLines(text).join('\n');
+  const at = new RegExp('(?<![A-Za-zÄÖÜäöüß])' + escaped + '(?![A-Za-zÄÖÜäöüß])', 'g');
+  const street = /^(?:-|[ \t])(?:Str\.|Straße|Strasse)(?![A-Za-zÄÖÜäöüß])/;
+  const places = [...plain.matchAll(at)];
+  const allStreet = places.length > 0 && places.every((m) => street.test(plain.slice(m.index + m[0].length)));
+  // Same rule as cleanContactName: leading common first names and one surname stay ("Herr Anna Muster Str. 5"
+  // keeps "Muster"); only a word after them goes with the street (Graphify, PR #548, fifth round).
+  const core = parts.filter((t) => !/^(Frau|Herr)$/.test(t) && !new RegExp('^' + PERSON_TITLE + '$').test(t) && !PARTICLE_WORD.test(t));
+  let firsts = 0;
+  while (firsts < core.length && FIRST_NAMES.has(core[firsts].toLowerCase().split('-')[0])) firsts += 1;
+  const beyondName = core.length > Math.max(1, firsts + 1);
+  return allStreet && beyondName ? parts.slice(0, -1).join(' ') : name;
+}
+
+function contactInTextRaw(text, company) {
   const lines = contactLines(text);
   const plain = lines.join('\n');
   // Every candidate is checked; a rejected one does not hide a later one (Graphify, PR #280).
