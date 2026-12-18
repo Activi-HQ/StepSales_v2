@@ -1585,7 +1585,7 @@ def test_verify_writes_run_token(dispatcher_src: str) -> None:
 
 @pytest.mark.parametrize("raw", ["+49 (0)30 123456789", "+49 030 123456789"])
 def test_verify_reads_trunk_zero_like_select_calls(dispatcher_src: str, raw: str) -> None:
-    # #533: "Verify and reserve" liest die Nummer wie "Select calls", sonst fällt der Lead wieder raus.
+    # #533: "Verify and reserve" liest die Nummer wie "Select calls" (sonst fällt der Lead raus).
     lead = _fresh_lead() | {"Telefon": raw}
     sel = _selection("recTESTLEAD000001", "call-TESTLEAD000001-runA")
     assert first_json(_verify(dispatcher_src, lead, sel))["Versuche"] == 1
