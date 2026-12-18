@@ -64,6 +64,7 @@ TABLES = {"Leads", "Stellenanzeigen", "Quell-Läufe", "Firmen"}
 READS_WITHOUT_FIELD_LIST = {
     ("agent-tools.ts", "Get lead", "Leads", "get"),
     ("dispatcher.ts", "Find eligible leads", "Leads", "search"),
+    ("dispatcher.ts", "Find priority leads", "Leads", "search"),
     ("dispatcher.ts", "Re-read lead", "Leads", "get"),
     ("inbound.ts", "Lookup: find leads", "Leads", "search"),
     ("inbound.ts", "Link: get lead", "Leads", "get"),
@@ -185,7 +186,12 @@ def test_dispatch_metadata_is_built_from_reads_with_field_list() -> None:
     src = load_src("dispatcher.ts")
     code = extract_js(src, "Build dispatch")
     sources = set(re.findall(r"\$\('([^']+)'\)", code))
-    assert not sources & {"Find eligible leads", "Re-read lead", "Reserve lead"}, sources
+    assert not sources & {
+        "Find eligible leads",
+        "Find priority leads",
+        "Re-read lead",
+        "Reserve lead",
+    }, sources
     with_list = {(n, t) for f, n, t, _, has_list in _reads() if f == "dispatcher.ts" and has_list}
     assert ("Read reservations", "Leads") in with_list
     assert ("Find postings", "Stellenanzeigen") in with_list

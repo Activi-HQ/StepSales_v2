@@ -45,7 +45,7 @@ Damit der Dispatcher einen Lead wirklich wählt, muss zusätzlich stimmen:
 | Die Kampagne ist gültig: `Kampagnen-ID` im Format (Großbuchstaben, Ziffern, Unterstrich, 3 bis 40 Zeichen), `Kampagne` und `Produkt` vorhanden und nicht zu lang | `dispatcher.ts`, `campaignOk`, Z. 262 |
 | Es gibt einen gültigen Leitfaden der Kampagne mit `Status` = `Aktiv` (bei `Test` nur für Testdaten-Leads) | `dispatcher.ts`, `guideOk` Z. 257–261, `pickGuide` Z. 265–270 |
 | Die Grenzen der Kampagne sind nicht erreicht: `Anteil Leitungen %` und `Tageslimit Anrufe`. Der Wert `0` heißt: keine Leitung bzw. kein Anruf | `dispatcher.ts`, `lineCap` Z. 307–311, `dayCap` Z. 312 |
-| Der Lead hat eine Kampagne. Leads ohne `Kampagne` liest der Dispatcher nicht | `dispatcher.ts`, Node „Find eligible leads“, Formel in Z. 136 |
+| Der Lead hat eine Kampagne im Status `Aktiv` oder `Test`. Leads ohne `Kampagne` oder aus anderen Kampagnen liest der Dispatcher nicht (#519) | `dispatcher.ts`, Nodes „Lead filter“, „Find eligible leads“ und „Find priority leads“ |
 | Alle Sperren ohne Kampagnen-Bezug: `Config.dial_enabled`, Anrufzeiten, Sperrtage, Testbetrieb, `Wählbar`, DNC, Telefon, Versuche | `dispatcher.ts`, Node „Gate“ Z. 70–83; [`kill-switch.md`](kill-switch.md) |
 
 Die Formel `Kampagnen.Läuft gerade` in Airtable ist nur Anzeige. Sie prüft weder `Rechtsgrundlage` noch den Leitfaden und ist mit einer aktiven Kampagne nicht ausprobiert (`schema.md`, „Offen und Annahmen“). Für das Wählen zählt nur die Rechnung in n8n.
