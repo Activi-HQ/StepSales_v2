@@ -1583,6 +1583,14 @@ def test_verify_writes_run_token(dispatcher_src: str) -> None:
     assert update["Versuche"] == 1
 
 
+@pytest.mark.parametrize("raw", ["+49 (0)30 123456789", "+49 030 123456789"])
+def test_verify_reads_trunk_zero_like_select_calls(dispatcher_src: str, raw: str) -> None:
+    # #533: "Verify and reserve" liest die Nummer wie "Select calls" (sonst fällt der Lead raus).
+    lead = _fresh_lead() | {"Telefon": raw}
+    sel = _selection("recTESTLEAD000001", "call-TESTLEAD000001-runA")
+    assert first_json(_verify(dispatcher_src, lead, sel))["Versuche"] == 1
+
+
 @pytest.mark.parametrize("last_writer", ["A", "B"])
 def test_two_runs_on_same_lead_dial_exactly_once(dispatcher_src: str, last_writer: str) -> None:
     """Takt (A) und Sofort-Lauf (B) lesen denselben freien Lead und reservieren beide.

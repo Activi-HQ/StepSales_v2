@@ -20,6 +20,7 @@ _E164 = re.compile(r"^\+[1-9]\d{6,14}$")
 # directory enquiries, emergency and test ranges). Same list as lead-core.js and dispatcher.ts;
 # tests/test_phone_rules.py keeps the three in step.
 BLOCKED_PHONE_PREFIXES = (
+    "+490",  # trunk 0 after the country code ("+49 (0)…"), never a valid number (#533)
     "+49110",
     "+49112",
     "+49115",
