@@ -986,6 +986,38 @@ def test_dnc_outcome_locks_lead(agent_tools_src: str) -> None:
     assert dup["_response"]["data"]["already_logged"] is True
 
 
+def test_no_interest_outcome_is_not_dnc(agent_tools_src: str) -> None:
+    """#503 (Entscheidung E1, Denis 2026-12-17): „Kein Interesse“ sperrt nicht dauerhaft.
+
+    Der Lead wird ``closed_lost`` und nicht wählbar, ``DNC`` bleibt aus, damit die Firma
+    bei einer neuen Anzeige wieder angesprochen werden darf. Nur ``dnc_requested`` setzt DNC.
+    """
+    code = extract_js(agent_tools_src, "Outcome: decide")
+    req = dict(REQ)
+    req.update(
+        tool="log_call_outcome",
+        seq=5,
+        key="call-TEST-0001:log_call_outcome:5",
+        args={"outcome": "no_interest", "summary": "kein Bedarf", "technical": False},
+    )
+    out = first_json(
+        run_node(
+            code,
+            nodes={
+                "Validate request": [req],
+                "Load config": config_rows(
+                    timezone="Europe/Berlin", retry_hours="24", max_attempts="3"
+                ),
+                "Get lead": [dict(LEAD)],
+                "Find call": [dict(CALL)],
+            },
+        )
+    )
+    assert out["_lead"].get("DNC") is not True
+    assert out["_lead"]["Wählbar"] is False
+    assert out["_lead"]["Status"] == "closed_lost"
+
+
 def _no_answer(
     agent_tools_src: str,
     attempts: int,
