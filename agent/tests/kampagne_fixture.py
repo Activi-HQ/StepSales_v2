@@ -71,7 +71,9 @@ def campaign_nodes(
 def with_campaign(nodes: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
     """Ergänzt die Kampagnen-Nodes; Leads ohne Kampagne kommen in die Testkampagne."""
     out = {**campaign_nodes(**kwargs), **nodes}
-    out["Find eligible leads"] = [
-        {"Kampagne": [CAMPAIGN_REC], **lead} for lead in nodes.get("Find eligible leads", [])
-    ]
+    for name in ("Find eligible leads", "Find priority leads"):
+        if name in nodes:
+            out[name] = [{"Kampagne": [CAMPAIGN_REC], **lead} for lead in nodes[name]]
+    if "Find eligible leads" not in out:
+        out["Find eligible leads"] = []
     return out

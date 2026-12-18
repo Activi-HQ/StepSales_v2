@@ -383,7 +383,8 @@ class InboundAgent(SalesAgent):
         # neu angelegt: weiter wie bei einem unbekannten Anrufer; bestehende Nummer: Rückruf.
         # #521 (M10): Status und DNC des bestehenden Leads gelten; DNC heißt nicht verkaufen.
         created = data.get("created") is True
-        sid = "inbound_neu_v1" if created else "inbound_rueckruf_v1"
         status = None if created else (str(data.get("status") or "") or None)
+        # Bestandskunde oder offenes Angebot: Strategie nach Status wie bei link_inbound_call
+        sid = "inbound_neu_v1" if created else inbound_strategy_id(status, known=True)
         dnc = not created and data.get("dnc") is True
         return dict(data, strategie=self._adopt(lead_id, status, dnc, sid))

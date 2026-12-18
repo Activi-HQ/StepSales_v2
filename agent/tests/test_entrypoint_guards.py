@@ -8,7 +8,33 @@ from types import SimpleNamespace
 import pytest
 from conftest import ROOM, make_metadata, make_settings
 
+from stepsales_agent import main
 from stepsales_agent.main import _run_call
+
+
+class RecordingClient:
+    """Ersatz für ToolsClient: merkt sich gemeldete Ergebnisse, kein Netz."""
+
+    sent: list[tuple[str, dict[str, object]]] = []
+    closed = 0
+
+    def __init__(self, **kwargs: object) -> None:
+        self.lead_id = kwargs["lead_id"]
+
+    async def call(self, tool: str, args: dict[str, object]) -> dict[str, object]:
+        RecordingClient.sent.append((tool, args))
+        return {"ok": True}
+
+    async def aclose(self) -> None:
+        RecordingClient.closed += 1
+
+
+@pytest.fixture(autouse=True)
+def recording_client(monkeypatch: pytest.MonkeyPatch) -> type[RecordingClient]:
+    RecordingClient.sent = []
+    RecordingClient.closed = 0
+    monkeypatch.setattr(main, "ToolsClient", RecordingClient)
+    return RecordingClient
 
 
 class FakeCtx:
@@ -35,6 +61,7 @@ async def test_invalid_metadata_shuts_down_without_dialing() -> None:
     await _run_call(ctx, make_settings())  # type: ignore[arg-type]
     assert ctx.shutdown_reasons == ["invalid metadata"]
     assert ctx.sip_calls == 0
+    assert RecordingClient.sent == []  # ohne gültigen Auftrag kein Lead, an dem ein Ergebnis hängt
 
 
 async def test_non_test_call_refused_while_test_only() -> None:
@@ -42,6 +69,7 @@ async def test_non_test_call_refused_while_test_only() -> None:
     await _run_call(ctx, make_settings())  # type: ignore[arg-type]
     assert ctx.shutdown_reasons == ["test calls only"]
     assert ctx.sip_calls == 0
+    _assert_reported_failed()
 
 
 async def test_missing_trunk_refused() -> None:
@@ -50,6 +78,23 @@ async def test_missing_trunk_refused() -> None:
     await _run_call(ctx, settings)  # type: ignore[arg-type]
     assert ctx.shutdown_reasons == ["missing trunk"]
     assert ctx.sip_calls == 0
+    _assert_reported_failed()
+
+
+def _assert_reported_failed() -> None:
+    """#520 (M8): Ein Wächter meldet einen technischen Fehlschlag; der Dispatcher zählt ihn."""
+    [(tool, args)] = RecordingClient.sent
+    assert tool == "log_call_outcome"
+    assert args["outcome"] == "failed" and args["technical"] is True
+    assert RecordingClient.closed == 1
+
+
+async def test_web_test_refusal_reports_nothing() -> None:
+    ctx = FakeCtx(make_metadata(test=False))
+    settings = dataclasses.replace(make_settings(), web_test=True, sip_outbound_trunk_id=None)
+    await _run_call(ctx, settings)  # type: ignore[arg-type]
+    assert ctx.shutdown_reasons == ["test calls only"]
+    assert RecordingClient.sent == []
 
 
 @pytest.mark.parametrize(

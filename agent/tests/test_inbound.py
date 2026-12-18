@@ -299,6 +299,24 @@ async def test_existing_dnc_lead_from_create_is_not_sold_to() -> None:
     assert "nichts verkaufen" in out["strategie"]
 
 
+async def test_existing_customer_from_create_gets_customer_strategy() -> None:
+    """Graphify, PR #538: Ein zahlender Kunde bekommt nicht die Rückruf-Verkaufsstrategie."""
+    agent, _, _, inbound = _agent(
+        {
+            "create_inbound_lead": {
+                "lead_id": OTHER,
+                "created": False,
+                "existing": True,
+                "status": "paid",
+                "dnc": False,
+            }
+        }
+    )
+    out = await agent.create_inbound_lead(None, firma="TEST Neu GmbH")
+    assert inbound.lead_status == "paid"
+    assert "inbound_kunde_v1" in out["strategie"]
+
+
 async def test_second_link_is_ignored() -> None:
     agent, _, client, _ = _agent(
         {"create_inbound_lead": {"lead_id": OTHER, "created": True, "existing": False}}

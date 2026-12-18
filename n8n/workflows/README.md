@@ -584,6 +584,33 @@ Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“, zusamme
 | `view` (PRE) | ohne `notizen_team` |
 | Create: find by phone | sucht nur über `formula_caller` |
 | Create: decide, call payload, result | geben `status` und `dnc` eines bestehenden Leads zurück |
+## Quelltext weiter als n8n: Fehlschläge, Fehler-Stopp und Alert (#520, 2026-12-18)
+
+Nur Quelltext, **nicht in n8n übernommen** (Übernahme erst nach „bestätige“ von Denis oder Adel).
+
+| Workflow / Node | Änderung im Quelltext |
+| --- | --- |
+| Dispatcher / Find calls today | liest zusätzlich `Ende` und `Ergebnis` |
+| Dispatcher / Select calls | bricht ab, wenn die drei jüngsten abgeschlossenen Anrufe der letzten 30 Minuten alle `failed` sind und der jüngste höchstens 10 Minuten zurückliegt → Fehler-Stopp |
+| Fehler-Stopp / Load config, Turn off dialing | je drei Versuche im Abstand von 3 s (`retryOnFail`), `onError: continueRegularOutput` |
+| Fehler-Stopp / Build alert (neu) | Mail „Wählen gestoppt“ oder „WÄHLEN NICHT GESTOPPT – sofort handeln“, je nach Antwort von „Turn off dialing“ |
+| Alert / Find calls without result | findet auch „von LiveKit-Ereignisse gesetzt“ |
+
+Beim Übernehmen prüfen: Stehen `retryOnFail`, `maxTries` und `waitBetweenTries` an den beiden Airtable-Nodes des Fehler-Stopps in den Node-Einstellungen? `validate_workflow` hat den Aufbau am 2026-12-18 als gültig gemeldet; ob n8n die Werte übernimmt, ist nicht geprüft. Danach den Fehler-Stopp einmal mit einem ungültigen Airtable-Token auslösen (Verifikation aus #520).
+## Quelltext weiter als n8n: Zeitbudget und Lead-Abfragen im Dispatcher (#519, 2026-12-18)
+
+Nur Quelltext, **nicht in n8n übernommen** (Übernahme erst nach „bestätige“ von Denis oder Adel, zusammen mit #508, #515, #533).
+
+| Node | Änderung im Quelltext |
+| --- | --- |
+| Reihenfolge | „Find campaigns“ läuft jetzt direkt nach „Find active calls“, vor den Lead-Abfragen |
+| Lead filter (neu, Code) | baut aus den Kampagnen im Status `Aktiv` oder `Test` die Bedingung `OR(ARRAYJOIN({Kampagne})="…", …)`; ohne solche Kampagne `FALSE()` (fail-closed) |
+| Find eligible leads | zusätzlich diese Bedingung; Sortierung `Anzeigen-Datum` absteigend, dann `Nächster Versuch`; weiter höchstens 50 Leads; ohne Treffer endet der Lauf wie bisher |
+| Find priority leads (neu, Airtable) | dieselbe Formel plus „Rückruf vereinbart mit Datum“ oder Status `second_call_scheduled`; `alwaysOutputData`. „Select calls“ nimmt diese Leads zuerst und jeden Lead nur einmal |
+| Select calls | setzt `selected_at` (UTC) je Auswahl |
+| Verify and reserve, Confirm reservation | messen die halbe bzw. doppelte Wartezeit ab `selected_at` statt ab `started_at` des Gates ([ADR-0020](../../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md), Nachtrag) |
+
+Annahme, beim Übernehmen prüfen: `ARRAYJOIN()` eines Verknüpfungsfelds liefert in einer Airtable-Formel den Wert des Primärfelds (`Kampagnen.Kampagne`). Gleich benannte Kampagnen würden beide gelesen; „Select calls“ ordnet weiter über die Record-ID zu, gewählt wird also nie ein Lead einer pausierten Kampagne. Hat eine pausierte Kampagne denselben Namen wie eine laufende, können ihre Leads die 50 Plätze von „Find eligible leads“ belegen (Graphify, PR #535). Abhilfe ohne Namensabgleich bräuchte ein Lookup-Feld `Kampagnen-ID` in `Leads` (Schema-Änderung in Produktion, nur nach „bestätige“). Bis dahin gilt: Kampagnennamen eindeutig halten.
 
 ## Quelltext weiter als n8n: Kampagnen im Dispatcher (#212, 2026-12-10)
 
