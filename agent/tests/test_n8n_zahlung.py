@@ -383,6 +383,8 @@ def test_invoice_records_expected_gross_amount(src: str) -> None:
     assert out["payment"]["Status"] == "pending"
     assert out["payment"]["Zahlungs-Ref"] == "in_TEST000000001"
     assert out["lead_update"] is True
+    assert out["offer_update"] is True
+    assert out["offer"]["Status"] == "payment_pending"
     assert out["response"]["data"]["due_date"] == "2026-12-10"
 
 
@@ -391,12 +393,30 @@ def test_late_retry_does_not_reset_booked_payment(src: str) -> None:
     paid = {"id": "recPAY0000000001", "Zahlungs-Ref": "in_TEST000000001", "Status": "paid"}
     out = first_json(_record(src, livemode=False, prior=[paid]))
     assert "Status" not in out["payment"]
-    assert out["offer"]["Status"] == "paid"
+    assert out["offer_update"] is False
     assert out["lead_update"] is False
     other = {"id": "recPAY0000000009", "Zahlungs-Ref": "in_OTHER", "Status": "paid"}
     assert first_json(_record(src, livemode=False, prior=[other]))["payment"]["Status"] == "pending"
     chain = src[src.index("export default workflow") :]
     assert "invFinalize.to(invRecheck.to(invRecord" in chain
+
+
+@pytest.mark.parametrize("status", ["pending", "amount_mismatch", "paid"])
+def test_existing_payment_row_keeps_all_statuses(src: str, status: str) -> None:
+    """#543: Gibt es die Zeile schon, schreibt nur noch der Webhook Status.
+
+    Bucht der Webhook zwischen „Invoice: recheck payment“ und „Invoice: store payment“, sieht der
+    Lauf noch `pending`. Weil er dann weder Zahlung noch Angebot noch Lead anfasst, bleibt die
+    Buchung erhalten; auch `amount_mismatch` setzt das Angebot nicht mehr zurück.
+    """
+    row = {"id": "recPAY0000000001", "Zahlungs-Ref": "in_TEST000000001", "Status": status}
+    out = first_json(_record(src, livemode=False, prior=[row]))
+    assert "Status" not in out["payment"]
+    assert out["offer_update"] is False
+    assert out["lead_update"] is False
+    chain = src[src.index("export default workflow") :]
+    assert "invStorePayment.to(invOfferNeeded" in chain
+    assert "invOfferNeeded\n      .onTrue(invOfferPayload" in chain
 
 
 def test_invoice_refuses_live_invoice_for_test_lead(src: str) -> None:
