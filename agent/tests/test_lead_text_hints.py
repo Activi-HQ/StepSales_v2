@@ -626,19 +626,23 @@ def test_lead_build_reads_size_from_stored_ad_text() -> None:
     ("text", "expected"),
     [
         (
-            "Ansprechpartner/-in: Petra Muster Hans-Sachs-Str. 119-129, 12345 Musterstadt Tel. 0123 456789",
+            "Ansprechpartner/-in: Petra Muster Hans-Sachs-Str. 119-129, "
+            "12345 Musterstadt Tel. 0123 456789",
             "Petra Muster",
         ),
         (
-            "## **Ansprechperson:** ### **Herr Max Beispiel** Geschäftsführer **Fragen vorab?** bewerbung@muster.de",
+            "## **Ansprechperson:** ### **Herr Max Beispiel** Geschäftsführer "
+            "**Fragen vorab?** bewerbung@muster.de",
             "Herr Max Beispiel",
         ),
         (
-            "**Ihre persönliche Ansprechpartnerin:** Frau Erika Muster #### **Über uns** Wir von Muster",
+            "**Ihre persönliche Ansprechpartnerin:** Frau Erika Muster "
+            "#### **Über uns** Wir von Muster",
             "Frau Erika Muster",
         ),
         (
-            "Rückfragen beantwortet Ihnen gerne Frau Erika Muster von der Personalabteilung unter 0123 456789.",
+            "Rückfragen beantwortet Ihnen gerne Frau Erika Muster von der "
+            "Personalabteilung unter 0123 456789.",
             "Frau Erika Muster",
         ),
     ],
@@ -650,8 +654,10 @@ def test_contact_without_trailing_address_role_or_filler(text: str, expected: st
 @pytest.mark.parametrize(
     "text",
     [
-        "**Kontakt und Fragen**\n\n**Name Vorname - Funktion Bereich**\n\nTelefonnummer: +49 231 1234-5678\n\n**Über uns**",
-        "## **Deine** **Ansprechpartnerin**\n\n**Filiale Musterstadt**\n\nE-Mail: personal@muster.de  \nTel.: 012345678900",
+        "**Kontakt und Fragen**\n\n**Name Vorname - Funktion Bereich**\n\n"
+        "Telefonnummer: +49 231 1234-5678\n\n**Über uns**",
+        "## **Deine** **Ansprechpartnerin**\n\n**Filiale Musterstadt**\n\n"
+        "E-Mail: personal@muster.de  \nTel.: 012345678900",
         "**Kontakt** Familienzentrum Musterschule Tel. 0123 456789",
     ],
 )

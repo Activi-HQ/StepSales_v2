@@ -289,17 +289,20 @@ const inv = $('Stripe: finalize invoice').first().json;
 if (inv.status !== 'open' || !inv.hosted_invoice_url || !(inv.total > 0)) throw new Error('Stripe-Rechnung nicht offen oder ohne Link: ' + inv.id);
 if (inv.livemode === p.test) throw new Error('Stripe-Modus passt nicht zu Testdaten (livemode=' + inv.livemode + ', Testdaten=' + p.test + ')');
 const amount = inv.total / 100;
-// Schon gebucht (paid oder amount_mismatch): Status der Zahlung und des Leads nicht zurücksetzen. Das Angebot bleibt
-// bei paid auf paid; bei amount_mismatch steht es wie nach dem Webhook auf payment_pending (der Webhook ändert es dort nicht).
+// #543: Status von Zahlung, Angebot und Lead schreibt der Rechnungslauf nur, wenn es zu dieser Stripe-Rechnung noch
+// keine Zeile gibt. Dann hat der Kunde den Link noch nicht (Stripe verschickt erst nach diesem Schritt), ein Webhook kann
+// also nicht dazwischen buchen. Gibt es die Zeile schon (zweiter Lauf), bleiben alle drei Status unberührt: Nur der
+// Webhook ändert sie danach (ADR-0006). So überschreibt ein später Lauf weder paid noch amount_mismatch.
 const prior = $('Invoice: recheck payment').all().map((i) => Object.assign({ id: i.json.id }, i.json.fields || i.json)).filter((r) => r.id && r['Zahlungs-Ref'] === inv.id);
-const booked = prior.find((r) => r['Status'] && r['Status'] !== 'pending');
+const isNew = prior.length === 0;
 const payment = { 'Zahlungs-Ref': inv.id, 'Betrag erwartet': amount, 'Zahlungslink': inv.hosted_invoice_url, 'Testdaten': p.test, 'Lead': [p.lead_id], 'Angebot': [p.offer_id] };
-if (!booked) payment['Status'] = 'pending';
+if (isNew) payment['Status'] = 'pending';
 return [{ json: {
   payment: payment,
-  offer: { id: p.offer_id, 'Status': booked && booked['Status'] === 'paid' ? 'paid' : 'payment_pending' },
+  offer_update: isNew,
+  offer: { id: p.offer_id, 'Status': 'payment_pending' },
   lead: { id: p.lead_id, 'Status': 'payment_pending' },
-  lead_update: !booked && !['paid', 'onboarding_pending', 'fulfilled', 'dnc', 'closed_lost', 'no_fit'].includes(String(($('Invoice: get lead').first().json.fields || $('Invoice: get lead').first().json)['Status'] || '')),
+  lead_update: isNew && !['paid', 'onboarding_pending', 'fulfilled', 'dnc', 'closed_lost', 'no_fit'].includes(String(($('Invoice: get lead').first().json.fields || $('Invoice: get lead').first().json)['Status'] || '')),
   response: { ok: true, data: { payment_ref: inv.id, invoice_number: inv.number || null, link: inv.hosted_invoice_url, amount: amount, due_date: inv.due_date ? DateTime.fromSeconds(inv.due_date).toISODate() : null, existing: false } },
 } }];`
     }
@@ -337,6 +340,11 @@ const invLeadPayload = node({
   type: 'n8n-nodes-base.code',
   version: 2,
   config: { name: 'Invoice: lead payload', parameters: { mode: 'runOnceForAllItems', jsCode: `return [{ json: $('Invoice: build records').first().json.lead }];` } }
+});
+
+const invOfferNeeded = ifElse({
+  version: 2.2,
+  config: { name: 'Invoice: update offer?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Invoice: build records').first().json.offer_update }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } }
 });
 
 const invLeadNeeded = ifElse({
@@ -773,9 +781,11 @@ const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create i
 export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
   .add(createInvoice)
   .to(invLoadConfig.to(invFindOffer.to(invFindPayment.to(invFindFollowup.to(invFindLead.to(invPrepare.to(invCanCreate
-    .onTrue(invCustomer.to(invCheckMode.to(invInvoice.to(invItems.to(invItem.to(invFinalize.to(invRecheck.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
-      .onTrue(invLeadPayload.to(invUpdateLead.to(invSend)))
-      .onFalse(invSend))))))))))))))
+    .onTrue(invCustomer.to(invCheckMode.to(invInvoice.to(invItems.to(invItem.to(invFinalize.to(invRecheck.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferNeeded
+      .onTrue(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
+        .onTrue(invLeadPayload.to(invUpdateLead.to(invSend)))
+        .onFalse(invSend))))
+      .onFalse(invSend))))))))))))
     .onFalse(invBlocked
       .onTrue(invBlockLogPayload.to(invBlockLog.to(invReply)))
       .onFalse(invReply)))))))))
