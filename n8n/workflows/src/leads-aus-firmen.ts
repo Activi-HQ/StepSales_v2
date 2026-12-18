@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-18.7';
+const LEAD_CORE_VERSION = '2026-12-18.8';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1006,7 +1006,7 @@ function cleanContactName(name) {
     }
     const comma = core.findIndex((i) => /,$/.test(all[i]));
     let firsts = 0;
-    while (firsts < core.length && FIRST_NAMES.has(all[core[firsts]].toLowerCase().split('-')[0])) firsts += 1;
+    while (firsts < core.length && FIRST_NAMES.has(all[core[firsts]].replace(/,$/, '').toLowerCase().split('-')[0])) firsts += 1;
     const keep = comma >= 0 ? comma + 1 : Math.min(firsts > 0 ? firsts + 1 : 1, core.length - 1);
     core.slice(keep).forEach((i) => toStreet.add(i));
   }
@@ -1017,8 +1017,9 @@ function cleanContactName(name) {
     // A house number right after the word makes it a street ("Anna Hansaring 12").
     const numbered = /^\\d/.test(all[i + 1] || '');
     if (!lead && STREET_OR_SURNAME.test(t) && (numbered || !before.every((b) => FIRST_NAMES.has(b.toLowerCase().split('-')[0])))) continue;
-    kept.push(t);
-    if (!lead && !PARTICLE_WORD.test(t)) before.push(t);
+    // A comma ends the name and is not part of it ("Anna Muster, Straße 5"; Graphify, PR #548).
+    kept.push(t.replace(/,$/, ''));
+    if (!lead && !PARTICLE_WORD.test(t)) before.push(t.replace(/,$/, ''));
   }
   return /^(Frau|Herr)?$/.test(kept.join(' ')) ? '' : kept.join(' ');
 }

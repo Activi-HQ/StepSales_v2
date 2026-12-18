@@ -724,5 +724,8 @@ def test_clean_contact_name_keeps_first_names_and_one_surname_before_a_street() 
 
 def test_clean_contact_name_comma_ends_the_name_before_a_street() -> None:
     # Fiktive Daten. Ein Komma trennt den Namen von der Adresse (Graphify, PR #548, dritte Runde).
-    assert call('cleanContactName("Frau Anna Muster, Straße 5")').rstrip(",") == "Frau Anna Muster"
-    assert call('cleanContactName("Anna Muster, Hans Sachs Straße 7")').rstrip(",") == "Anna Muster"
+    assert call('cleanContactName("Frau Anna Muster, Straße 5")') == "Frau Anna Muster"
+    assert call('cleanContactName("Anna Muster, Hans Sachs Straße 7")') == "Anna Muster"
+    assert call('cleanContactName("Anna, Muster Straße 5")') == "Anna"
+    text = "Ansprechpartnerin: Frau Anna Muster, Straße 5, 12345 Musterstadt, Tel. 0123 456789"
+    assert contact(text, "Muster GmbH") == "Frau Anna Muster"
