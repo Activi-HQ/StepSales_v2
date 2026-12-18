@@ -16,6 +16,7 @@ const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: 
 const LOG_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Kurztext'], schema: [{ id: 'Kurztext', displayName: 'Kurztext', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
 const FU_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['FU-ID'], schema: [{ id: 'FU-ID', displayName: 'FU-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
 const AUTO = { mappingMode: 'autoMapInputData', value: {} };
+const REF_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Zahlungs-Ref'], schema: [{ id: 'Zahlungs-Ref', displayName: 'Zahlungs-Ref', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
 const COND = { caseSensitive: true, leftValue: '', typeValidation: 'strict' };
 
 // =====================================================================
@@ -52,7 +53,7 @@ const invFindPayment = node({
   version: 2.2,
   config: {
     name: 'Invoice: find payment', executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: true, filterByFormula: expr("FIND('{{ String($('Create invoice').first().json.angebot_id || '').replace(/'/g, '') }}', ARRAYJOIN({Angebot}))") },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: true, filterByFormula: expr("FIND(',{{ String($('Create invoice').first().json.angebot_id || '').replace(/[',]/g, '') }},', ',' & ARRAYJOIN({Angebot}, ',') & ',')") },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -64,7 +65,7 @@ const invFindFollowup = node({
   version: 2.2,
   config: {
     name: 'Invoice: find follow-up', executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FU, returnAll: true, filterByFormula: expr("AND({Stufe}='payment_link', FIND('{{ String($('Create invoice').first().json.angebot_id || '').replace(/'/g, '') }}', ARRAYJOIN({Angebot})))"), options: { fields: ['FU-ID', 'Status', 'Empfänger'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FU, returnAll: true, filterByFormula: expr("AND({Stufe}='payment_link', FIND(',{{ String($('Create invoice').first().json.angebot_id || '').replace(/[',]/g, '') }},', ',' & ARRAYJOIN({Angebot}, ',') & ','))"), options: { fields: ['FU-ID', 'Status', 'Empfänger'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -109,11 +110,13 @@ if (lead['DNC'] === true || lead['Status'] === 'dnc') return block('lead_dnc', '
 if (cfg.test_mode !== 'false' && !isTest) return block('test_mode', 'Testbetrieb: Rechnungen nur für Testdaten-Leads');
 const email = String(input.email || '').trim();
 if (!/^[^@\\s]+@[^@\\s]+[.][^@\\s]+$/.test(email)) return fail('invalid_email', 'E-Mail ungültig');
-const open = rows('Invoice: find payment').find((p) => p['Status'] === 'pending' && p['Zahlungslink']);
+// #522 (M15): nur Zahlungen genau dieses Angebots (Verknüpfung), nicht „…:2“ in „…:20“
+const payments = rows('Invoice: find payment').filter((p) => [].concat(p['Angebot'] || []).includes(offer.id));
+const open = payments.find((p) => p['Status'] === 'pending' && p['Zahlungslink']);
 // Kein zweiter Versand (ADR-0024). „sent“ sagt ehrlich, ob Stripe diese Rechnung verschickt hat; ohne Nachweis gilt sie als nicht verschickt.
 const wasSent = !!open && rows('Invoice: find follow-up').some((f) => f['Status'] === 'sent' && f['FU-ID'] === open['Zahlungs-Ref'] + ':payment_link');
 if (open) return [{ json: { _action: 'reply', response: { ok: true, data: { payment_ref: open['Zahlungs-Ref'], link: open['Zahlungslink'], amount: open['Betrag erwartet'], existing: true, sent: wasSent } } } }];
-if (rows('Invoice: find payment').some((p) => p['Status'] === 'paid')) return fail('already_paid', 'Angebot ist bereits bezahlt');
+if (payments.some((p) => p['Status'] === 'paid')) return fail('already_paid', 'Angebot ist bereits bezahlt');
 if (!['sent', 'accepted', 'payment_pending'].includes(offer['Status'])) return fail('offer_not_open', 'Angebot ist nicht offen');
 const today = DateTime.now().setZone(cfg.timezone || 'Europe/Berlin').toISODate();
 if (offer['Gültig bis'] && String(offer['Gültig bis']) < today) return fail('offer_expired', 'Angebot ist abgelaufen');
@@ -182,7 +185,24 @@ const invCustomer = node({
     },
     credentials: STRIPE
   },
-  output: [{ json: { id: 'cus_TEST000000001' } }]
+  output: [{ json: { id: 'cus_TEST000000001', livemode: false } }]
+});
+
+// #522 (M16): Stripe-Modus vor dem Anlegen der Rechnung prüfen. Der Kunde ist dann schon angelegt (harmlos,
+// idempotent); eine Rechnung im falschen Modus entsteht nicht mehr.
+const invCheckMode = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Stripe: check mode',
+    notes: 'Bricht ab, wenn der Stripe-Schlüssel nicht zu Testdaten passt (Testdaten = Testmodus, echte Leads = Live). Vorher wurde das erst nach dem Finalisieren geprüft.',
+    parameters: { mode: 'runOnceForAllItems', jsCode: `const p = $('Invoice: prepare').first().json;
+const cus = $input.first().json;
+if (typeof cus.livemode !== 'boolean') throw new Error('Stripe-Antwort ohne livemode: ' + cus.id);
+if (cus.livemode === p.test) throw new Error('Stripe-Modus passt nicht zu Testdaten (livemode=' + cus.livemode + ', Testdaten=' + p.test + ') – keine Rechnung angelegt');
+return [{ json: cus }];` }
+  },
+  output: [{ json: { id: 'cus_TEST000000001', livemode: false } }]
 });
 
 const invInvoice = node({
@@ -276,7 +296,9 @@ const invPaymentPayload = node({
 const invStorePayment = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Invoice: store payment', parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, columns: AUTO, options: { typecast: true } }, credentials: AT }
+  // #522 (M15): Upsert über Zahlungs-Ref (= Stripe-Rechnungs-ID). Zwei Läufe für dasselbe Angebot bekommen von Stripe dieselbe
+  // Rechnung (Idempotency-Key) und schreiben dieselbe Zeile, statt zwei Zeilen mit gleicher Ref anzulegen.
+  config: { name: 'Invoice: store payment', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, columns: REF_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
 const invOfferPayload = node({
@@ -512,7 +534,7 @@ const whFindPayment = node({
   version: 2.2,
   config: {
     name: 'Webhook: find payment', executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: false, limit: 2, filterByFormula: expr("{Zahlungs-Ref}='{{ String($('Verify event').first().json.object.id || '').replace(/[^A-Za-z0-9_]/g, '') }}'") },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ZAHLUNGEN, returnAll: false, limit: 5, filterByFormula: expr("{Zahlungs-Ref}='{{ String($('Verify event').first().json.object.id || '').replace(/[^A-Za-z0-9_]/g, '') }}'") },
     credentials: AT
   },
   output: [{ json: { id: 'recPAY0000000001', 'Zahlungs-Ref': 'in_TEST000000001', 'Betrag erwartet': 1773.1, Status: 'pending', Testdaten: true, Lead: ['recTESTLEAD000001'], Angebot: ['recOFFER000000001'] } }]
@@ -528,7 +550,11 @@ const whDecide = node({
       jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const ev = $('Verify event').first().json;
 const inv = ev.object;
-const found = $('Webhook: find payment').all().map((i) => flat(i.json)).filter((r) => r.id);
+const all = $('Webhook: find payment').all().map((i) => flat(i.json)).filter((r) => r.id && r['Zahlungs-Ref'] === inv.id);
+// #522 (M15): Doppelte Zeilen derselben Rechnung (alter Stand vor dem Upsert) mit gleichem Betrag und Angebot
+// gelten als eine Zahlung; gebucht wird die erste. Weichen sie ab, bleibt es bei „ohne Zuordnung“.
+const same = (a, b) => Number(a['Betrag erwartet']) === Number(b['Betrag erwartet']) && String((a['Angebot'] || [])[0] || '') === String((b['Angebot'] || [])[0] || '');
+const found = all.length > 1 && all.every((r) => same(r, all[0])) ? [all.slice().sort((a, b) => (a['Status'] === 'paid' ? -1 : 0) - (b['Status'] === 'paid' ? -1 : 0))[0]] : all;
 const now = DateTime.now().toUTC().toISO();
 const log = (stufe, text, msg, leadId) => ({ 'Kurztext': text, 'Zeit': now, 'Stufe': stufe, 'Quelle': 'stripe', 'Workflow': 'StepSales – Zahlung', 'Meldung': msg, 'Lead-ID': leadId || '', 'Testdaten': ev.livemode !== true });
 const reply = (body, extra) => [{ json: Object.assign({ _action: extra && extra._log ? 'log' : 'reply', response: body }, extra || {}) }];
@@ -727,9 +753,9 @@ const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create i
 export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
   .add(createInvoice)
   .to(invLoadConfig.to(invFindOffer.to(invFindPayment.to(invFindFollowup.to(invFindLead.to(invPrepare.to(invCanCreate
-    .onTrue(invCustomer.to(invInvoice.to(invItems.to(invItem.to(invFinalize.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
+    .onTrue(invCustomer.to(invCheckMode.to(invInvoice.to(invItems.to(invItem.to(invFinalize.to(invRecord.to(invPaymentPayload.to(invStorePayment.to(invOfferPayload.to(invUpdateOffer.to(invLeadNeeded
       .onTrue(invLeadPayload.to(invUpdateLead.to(invSend)))
-      .onFalse(invSend))))))))))))
+      .onFalse(invSend)))))))))))))
     .onFalse(invBlocked
       .onTrue(invBlockLogPayload.to(invBlockLog.to(invReply)))
       .onFalse(invReply)))))))))

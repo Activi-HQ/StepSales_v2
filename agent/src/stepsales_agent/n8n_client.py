@@ -39,6 +39,12 @@ class ToolRejected(Exception):
         self.message = message
 
 
+# #522 (M15): Tools mit vielen Schritten in n8n (send_payment_link: rund 17 Aufrufe an Airtable
+# und Stripe) brauchen länger als das Standard-Zeitlimit. Nach einem Zeitüberlauf wird nicht
+# wiederholt: Der erste Lauf arbeitet in n8n weiter, ein zweiter liefe parallel.
+SLOW_TOOLS: dict[str, float] = {"send_payment_link": 30.0}
+
+
 class ToolsClient:
     def __init__(
         self,
@@ -99,10 +105,14 @@ class ToolsClient:
             "Idempotency-Key": f"{self._call_id}:{tool}:{seq}",
         }
         last_error: Exception | None = None
+        slow = SLOW_TOOLS.get(tool)
+        timeout = self._timeout
+        if slow is not None and (self._timeout.total or 0) < slow:
+            timeout = aiohttp.ClientTimeout(total=slow)
         for attempt in range(self._retries + 1):
             try:
                 async with self._get_session().post(
-                    self._url, json=payload, headers=headers, timeout=self._timeout
+                    self._url, json=payload, headers=headers, timeout=timeout
                 ) as resp:
                     if resp.status >= 500:
                         raise ToolsUnavailable(f"n8n antwortete {resp.status}")
@@ -115,7 +125,11 @@ class ToolsClient:
                 last_error = exc
                 if "lehnte Anfrage ab" in str(exc):
                     break
-            except (TimeoutError, aiohttp.ClientError, ValueError) as exc:
+            except TimeoutError as exc:
+                last_error = exc
+                if slow is not None:
+                    break
+            except (aiohttp.ClientError, ValueError) as exc:
                 last_error = exc
             else:
                 if not isinstance(body, dict) or "ok" not in body:

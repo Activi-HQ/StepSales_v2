@@ -153,3 +153,27 @@ async def test_sequence_increments_per_call(n8n: FakeN8n) -> None:
     await client.call("get_packages")
     await client.aclose()
     assert [r["body"]["seq"] for r in n8n.requests] == [1, 2]
+
+
+async def test_slow_tool_gets_longer_timeout_and_no_retry(
+    n8n: FakeN8n, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#522 (M15): send_payment_link darf länger laufen; nach Zeitüberlauf kein zweiter Lauf."""
+    from stepsales_agent import n8n_client
+
+    monkeypatch.setattr(n8n_client, "SLOW_TOOLS", {"send_payment_link": 0.6})
+    n8n.responses = ["sleep", "sleep"]
+    client = _client(n8n, timeout=0.2)
+    with pytest.raises(ToolsUnavailable):
+        await client.call("send_payment_link", {"email": "kunde@example.com"})
+    await client.aclose()
+    assert len(n8n.requests) == 1
+
+
+async def test_normal_tool_still_retries_after_timeout(n8n: FakeN8n) -> None:
+    n8n.responses = ["sleep", "sleep"]
+    client = _client(n8n, timeout=0.2)
+    with pytest.raises(ToolsUnavailable):
+        await client.call("get_packages")
+    await client.aclose()
+    assert len(n8n.requests) == 2
