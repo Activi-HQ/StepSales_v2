@@ -37,7 +37,7 @@ def test_record_is_on_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("raw", ["false", "FALSE", " False "])
 def test_only_false_turns_recording_off(monkeypatch: pytest.MonkeyPatch, raw: str) -> None:
-    assert _settings(monkeypatch, raw.strip()) is False
+    assert _settings(monkeypatch, raw) is False  # Leerzeichen entfernt _env()
 
 
 @pytest.mark.parametrize("raw", ["true", "", "0", "nein", "off"])
