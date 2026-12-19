@@ -4,6 +4,8 @@ Bezug: #483, [ADR-0035](../adr/0035-transkript-ablage-in-r2.md), [Vertrag](../co
 
 **Stand 2026-12-16, 14:15 Uhr (Europe/Sarajevo):** Der Bucket besteht (Schritt 1). In n8n gibt es die Credential `StepSales R2 Transkripte` (Schritt 3) und den Workflow, **inaktiv** und nie ausgeführt (Schritt 4). Der R2-Token besteht und die Schlüssel stehen in der Credential (Schritt 2, Adel). **Probe gegen 14:05 Uhr bestanden:** ein manueller Lauf des Workflows mit einem Satz „TEST“ zu einem vorhandenen Test-Anruf hat die Datei nach R2 geschrieben; mit Wrangler zurückgelesen (Inhalt nach Vertrag, `test: true`) und wieder gelöscht, der Bucket ist leer. n8n hat zu dem Lauf nichts gespeichert. Damit ist belegt, dass der S3-Node von n8n mit R2 schreibt. Das Dashboard mit der Seite „Gespräche“ ist deployt (Schritt 5). Offen: Workflow veröffentlichen, Adresse am Agent setzen und deployen (beides von Adel auf später gelegt). Es wird nichts abgelegt.
 
+**Abgrenzung (#505):** Dieses Runbook betrifft nur die eigene Ablage in R2. Die Aufzeichnung bei LiveKit (Ton, Transkript, Traces, Logs) steuert `STEPSALES_RECORD` am Agent, siehe [ADR-0037](../adr/0037-aufzeichnung-von-gespraechen.md).
+
 ## Auslöser
 
 - Transkripte sollen zum ersten Mal abgelegt werden (Schritte 1 bis 6, in dieser Reihenfolge).

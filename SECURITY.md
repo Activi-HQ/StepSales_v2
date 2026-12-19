@@ -203,7 +203,7 @@ Vor dem ersten echten Anruf und nach jeder Änderung an Zugängen: Regelsatz (`g
 
 ## Personendaten
 
-Transkripte und Leads liegen in Langfuse und Airtable, nie im Repo. Löschfristen und Zugriffe: offen, siehe `docs/PLAN.md`.
+Transkripte und Leads liegen in Langfuse und Airtable, nie im Repo. Aufzeichnung echter Gespräche bei LiveKit (Ton, Transkript, Traces, Logs) ist im Code ausdrücklich an (`STEPSALES_RECORD`, [ADR-0037](docs/adr/0037-aufzeichnung-von-gespraechen.md)). Löschfrist laut Entscheidung 15 Tage (#504); bei LiveKit gilt nach Doku fest 30 Tage, bei Langfuse nur mit Plan Pro oder höher einstellbar (#505).
 
 ## Meldung
 

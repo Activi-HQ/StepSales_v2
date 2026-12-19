@@ -407,6 +407,8 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         room_options=room_io.RoomOptions(
             participant_identity=None if settings.web_test else CALLEE_IDENTITY
         ),
+        # #505: Aufzeichnung ausdrücklich, nicht über die Projekt-Einstellung (ADR-0037).
+        record=settings.record,
     )
 
     if settings.web_test:
@@ -660,6 +662,8 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         agent=agent,
         room=ctx.room,
         room_options=room_io.RoomOptions(participant_identity=participant.identity),
+        # #505: Aufzeichnung ausdrücklich, nicht über die Projekt-Einstellung (ADR-0037).
+        record=settings.record,
     )
     session.generate_reply(instructions=INBOUND_NUDGE)
 
