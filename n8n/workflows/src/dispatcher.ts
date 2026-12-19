@@ -79,7 +79,8 @@ const blocked = String(cfg.sperrtage || '').split(/[\\s,;]+/).map((x) => x.trim(
 const badBlocked = blocked.filter((d) => !/^\\d{4}-\\d{2}-\\d{2}$/.test(d) || !DateTime.fromISO(d).isValid);
 if (badBlocked.length) throw new Error('Config sperrtage enthält ungültige Einträge (' + badBlocked.slice(0, 3).join(', ') + ') – Dispatcher wählt nicht');
 // #529: Ein Eintrag in call_days, der keine Zahl von 1 bis 7 ist, stoppt das Wählen mit Fehler, statt still verworfen zu werden.
-const dayEntries = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => x.trim()).filter(Boolean);
+// Leer oder nur Leerzeichen = Standard Mo–Fr; ein leerer Teil ("1,,2", "1,2,") ist ungültig.
+const dayEntries = (String(cfg.call_days || '').trim() || '1,2,3,4,5').split(',').map((x) => x.trim());
 const badDays = dayEntries.filter((x) => !/^[1-7]$/.test(x));
 if (badDays.length) throw new Error('Config call_days enthält ungültige Einträge (' + badDays.slice(0, 3).join(', ') + ') – erlaubt sind 1 bis 7, kommagetrennt; Dispatcher wählt nicht');
 // #508: Samstag und Sonntag sind fest gesperrt, auch wenn call_days 6 oder 7 enthält.

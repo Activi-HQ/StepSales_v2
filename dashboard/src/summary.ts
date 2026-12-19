@@ -123,7 +123,8 @@ function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
   const cfg = raw.config;
   const timezone = cfg.timezone || DEFAULT_TZ;
   // #508: wie im Dispatcher – Samstag und Sonntag sind fest gesperrt.
-  const dayEntries = String(cfg.call_days || '1,2,3,4,5').split(',').map((x) => x.trim()).filter(Boolean);
+  // Wie im Dispatcher: leer oder nur Leerzeichen = Standard Mo–Fr; ein leerer Teil ("1,,2") ist ungültig.
+  const dayEntries = (String(cfg.call_days || '').trim() || '1,2,3,4,5').split(',').map((x) => x.trim());
   const callDays = dayEntries.map(Number).filter((x) => x >= 1 && x <= 5 && Number.isInteger(x));
   const windowStart = cfg.call_window_start || '09:00';
   const windowEnd = cfg.call_window_end || '17:00';
