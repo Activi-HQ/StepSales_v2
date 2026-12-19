@@ -40,3 +40,4 @@ Format: [Vorlage](template.md). Neue ADR = nächste freie Nummer. Akzeptieren da
 | 0034 | [Plugin „stepsales“ über einen Marketplace im Repo verteilen](0034-plugin-marketplace-im-repo.md) | Akzeptiert (Denis, Sprachchat 2026-12-14, #413); Sync in der Claude-App noch nicht geprüft |
 | 0035 | [Transkripte dauerhaft in Cloudflare R2 ablegen und im Dashboard lesbar machen](0035-transkript-ablage-in-r2.md) | Vorschlag (Ablage in R2 und Reiter im Dashboard: Adel, Chat 2026-12-16, #483); Frist, Leserkreis und Hinweis im Gespräch offen (Denis, #4) |
 | 0036 | [GPT-Live 1.1 direkt über OpenAI](0036-gpt-live-1-1-direkt-ueber-openai.md) | Akzeptiert (Denis, Chat 2026-12-18, #549, #550) |
+| 0037 | [Aufzeichnung von Gesprächen bei LiveKit und Langfuse](0037-aufzeichnung-von-gespraechen.md) | Akzeptiert (Denis, Chat 2026-12-17, #504); Löschfrist 15 Tage bei LiveKit nicht einstellbar, bei Langfuse vom Plan abhängig (#505) |

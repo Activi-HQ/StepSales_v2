@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
+- #505 (2026-12-19, nicht deployt): Beide Agents übergeben die Aufzeichnung bei LiveKit ausdrücklich (`record=`, Secret `STEPSALES_RECORD`, Standard an) statt der Projekt-Einstellung zu folgen; ADR-0037. Löschfrist 15 Tage: bei LiveKit laut Doku nicht einstellbar (fest 30 Tage), bei Langfuse nur ab Plan Pro.
 - #529 (2026-12-19, nur Quelltext, nicht in n8n und Cloudflare): Ein ungültiger Eintrag in `Config.call_days` (keine Zahl von 1 bis 7) stoppt das Wählen mit Fehler statt still; Voice Control zeigt „Config-Fehler“ mit Grund `call_days_invalid`.
 - #556 (2026-12-18, nicht deployt; Entscheidung Denis 23:14 Uhr): Startsperre aus #549 entfernt. Der Agent startet mit dem OpenAI-Weg auch ohne EU-Endpunkt, wenn echte Anrufe möglich sind. Die Regel „echte Anrufe erst nach geklärtem AVV“ gilt organisatorisch weiter (#550, #553).
 - #549 (2026-12-18, nicht deployt; Entscheidung Denis 21:03/21:38/22:05 Uhr, ADR-0036): GPT-Live 1.1 für Outbound und Inbound, Voreinstellung jetzt direkt über OpenAI (`STEPSALES_GPTLIVE_BACKEND=openai`, braucht `OPENAI_API_KEY` auch am Inbound-Agent). Ohne EU-Endpunkt (`OPENAI_BASE_URL=https://eu.api.openai.com/v1`) startet der Agent nicht, sobald echte Anrufe möglich sind. Modell-Label im Dispatcher `openai/gpt-live-1.1` (nur Quelltext, nicht in n8n).

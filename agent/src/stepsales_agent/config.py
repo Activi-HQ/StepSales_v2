@@ -112,6 +112,9 @@ class Settings:
     transcript_webhook_url: str = ""
     # Bis Frist und Hinweis im Gespräch entschieden sind (#4): nur Testgespräche ablegen.
     transcript_test_only: bool = True
+    # #505 (Entscheidung Denis E2, #504): Aufzeichnung bei LiveKit (Ton, Transkript, Traces, Logs)
+    # ausdrücklich an, statt der Projekt-Einstellung zu folgen. Nur genau "false" schaltet sie ab.
+    record: bool = True
 
     @property
     def is_inbound(self) -> bool:
@@ -257,4 +260,5 @@ def load_settings() -> Settings:
         transcript_webhook_url=transcript_url,
         transcript_test_only=(_env("STEPSALES_TRANSCRIPT_TEST_ONLY", "true") or "true").lower()
         != "false",
+        record=(_env("STEPSALES_RECORD", "true") or "true").lower() != "false",
     )

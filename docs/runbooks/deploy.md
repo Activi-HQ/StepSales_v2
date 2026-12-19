@@ -83,6 +83,7 @@ Der Web-Test ist davon nicht betroffen: Er nutzt den Entwurf von Kampagne 1 aus 
 | --- | --- | --- |
 | `STEPSALES_VARIANT` | `gemini` oder `gptlive` | `gemini` oder `gptlive` |
 | `STEPSALES_WEB_TEST` | `true` | weglassen |
+| `STEPSALES_RECORD` | weglassen (Standard an) | weglassen (an, Entscheidung Denis #504); `false` schaltet die LiveKit-Aufzeichnung ab ([ADR-0037](../adr/0037-aufzeichnung-von-gespraechen.md)) |
 | `STEPSALES_TEST_CALLS_ONLY` | `true` | `true` bis zum Pilot |
 | `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` | **nicht setzen** (sonst Startfehler) | Pflicht |
 | `N8N_TOOLS_WEBHOOK_URL` / `_SECRET` | nicht nötig | Pflicht |
