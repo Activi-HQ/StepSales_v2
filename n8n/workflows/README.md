@@ -380,6 +380,16 @@ Freigabe: Denis im Chat, 2026-12-17, 20:00 Uhr („Workflow alle auf live übert
 
 **Rückfall:** in n8n die Version „Vorher“ wiederherstellen (`get_workflow_history`), solange n8n sie aufbewahrt. Braucht ein „bestätige“.
 
+## Stand in n8n: Dispatcher auf `main` `23ebaa6` (2026-12-19, #529)
+
+Übernommen am 2026-12-19, 01:08 Uhr laut `updatedAt` in n8n (Freigabe Denis im Chat, 2026-12-19, 00:45 Uhr, „bestätige udn freigabe für #498, #508, #505, #529“). Nur der Code von „Gate“ per `update_workflow`; davor in derselben Nacht „Build dispatch“ mit dem Modell `openai/gpt-live-1.1` (#549, Version `4ca7a0b1-188a-48f6-a683-3aa5b8a44ce6`).
+
+| Workflow | Vorher | Nachher (inaktiv, nicht veröffentlicht) | Ergebnis Vergleich (`compare_export.mjs` gegen `23ebaa6`) |
+| --- | --- | --- | --- |
+| Dispatcher `24V2NkLhWgBrSgWW` | `4ca7a0b1-188a-48f6-a683-3aa5b8a44ce6` | `262fda23-6b1d-446d-8603-88ebaa15cd4d` | Code gleich, Nodes 31/31, Verbindungen 30/30, Gruppen 5/5, Notiz 1/1. 3 Abweichungen, nur Hinweistexte (`notes`) an „Find eligible leads“, „Find calls today“ und „Select calls“; das MCP-Werkzeug setzt `notes` an bestehenden Nodes nicht |
+
+Neu in „Gate“: Ein Eintrag in `Config.call_days`, der keine Zahl von 1 bis 7 ist, oder ein leerer Teil (`1,,2`, `1,2,`) stoppt das Wählen mit Fehler; leer oder nur Leerzeichen = Mo–Fr. Kein Lauf. Das Dashboard mit derselben Regel (`call_days_invalid`) ist noch nicht auf Cloudflare (#508).
+
 ## Stand in n8n: Lead-Workflows auf `main` `1df7638` (2026-12-18, #494)
 
 Freigabe: Denis im Chat, 2026-12-18, 21:32 Uhr („bestätige“ zur Übernahme der Lead-Workflows). Übernommen 21:33–21:37 Uhr (Europe/Sarajevo) von Claude, Import im Editor über „Claude in Chrome“ im Browser von Denis, Verfahren wie im Abschnitt „Lead-Workflows auf `main` `14c5b25`“. Nicht aktiviert, nicht veröffentlicht, nicht ausgeführt; kein Aufruf bei TheirStack oder Apify, nichts in Airtable geschrieben.
