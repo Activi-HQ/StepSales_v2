@@ -264,6 +264,12 @@ def test_gate_kill_switch_and_missing_livekit_key(dispatcher_src: str) -> None:
     assert first_json(gate(sperrtage="2026-12-24 2026-12-31;2027-01-01\n2027-01-06"))
     assert gate(sperrtage="2026-12-24 2026-11-26") == []
     assert gate(sperrtage="2026-11-26") == []
+    # #529: Ein ungültiger Eintrag in call_days stoppt das Wählen (Fehler statt still verworfen).
+    for bad in ("Mo,Di", "1;2;3", "1,2,8", "1,,x", "1,,2", "1,2,", "0,1", "1.5"):
+        with pytest.raises(RuntimeError, match="call_days"):
+            gate(call_days=bad)
+    assert first_json(gate(call_days=" 1, 2 ,3,4,5 "))  # Leerzeichen sind erlaubt
+    assert first_json(gate(call_days="   "))  # nur Leerzeichen = Standard Mo–Fr
     assert gate(call_window_start="12:00", call_window_end="17:00") == []
     with pytest.raises(RuntimeError, match="livekit_api_key"):
         gate(livekit_api_key="")

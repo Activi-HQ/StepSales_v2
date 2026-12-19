@@ -654,7 +654,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | dial_enabled | false | Kill-Switch |
 | test_mode | true | Nur Testdaten-Leads wählen |
 | timezone | Europe/Berlin | |
-| call_days | 1,2,3,4,5 | Mo–Fr. 6 und 7 (Sa, So) werden im Code ignoriert: Wochenende ist fest gesperrt (#508) |
+| call_days | 1,2,3,4,5 | Mo–Fr. 6 und 7 (Sa, So) werden im Code ignoriert: Wochenende ist fest gesperrt (#508). Ein Eintrag, der keine Zahl von 1 bis 7 ist (z. B. `Mo`, `1;2`), stoppt das Wählen: der Dispatcher bricht mit Fehler ab, Voice Control zeigt „Config-Fehler“ (#529) |
 | call_window_start / _end | 09:00 / 17:00 | Anrufbeginn-Fenster |
 | max_attempts | 12 (in Airtable seit 2026-12-02, vorher 5) | Obergrenze der Wählversuche; wirksam ist höchstens `retry_cycles` × 4 |
 | retry_hours | 24 | Vorläufiger nächster Versuch beim Reservieren, bis das Anrufergebnis eintrifft |
