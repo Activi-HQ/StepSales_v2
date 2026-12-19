@@ -1,6 +1,6 @@
 # ADR-0037: Aufzeichnung von Gesprächen bei LiveKit und Langfuse
 
-- **Status:** Akzeptiert (Denis, Chat 2026-12-17, 18:01, 18:11 und 18:18 Uhr, #504); Löschfrist bei LiveKit und Langfuse noch nicht umgesetzt (siehe unten)
+- **Status:** Akzeptiert (Denis, Chat 2026-12-17, 18:01, 18:11 und 18:18 Uhr, #504); Löschfrist bei LiveKit: 30 Tage hingenommen (Denis, Chat 2026-12-19, 03:15 Uhr); Langfuse noch nicht umgesetzt (siehe unten)
 - **Datum:** 2026-12-19
 
 ## Kontext
@@ -21,7 +21,7 @@ Entscheidungen von Denis (#504): echte Gespräche werden aufgezeichnet (Option A
 
 ## Konsequenzen
 
-- **LiveKit:** Laut Doku (gelesen 2026-12-19, 00:57 Uhr: „Agent insights“, „Session observability“, „Projects“-API) löscht LiveKit Aufzeichnungen 30 Tage nach Sitzungsende. Eine kürzere Frist ist in der Doku nicht vorgesehen: Die Projekt-API kann `userDataLifetimeDays` lesen, aber nicht ändern, und es gibt keinen Aufruf zum Löschen einzelner Sitzungsdaten. **15 Tage lassen sich bei LiveKit nach heutigem Stand nicht einstellen.** Das muss Denis entscheiden (Optionen im Issue #505).
+- **LiveKit:** Laut Doku (gelesen 2026-12-19, 00:57 Uhr: „Agent insights“, „Session observability“, „Projects“-API) löscht LiveKit Aufzeichnungen 30 Tage nach Sitzungsende. Eine kürzere Frist ist in der Doku nicht vorgesehen: Die Projekt-API kann `userDataLifetimeDays` lesen, aber nicht ändern, und es gibt keinen Aufruf zum Löschen einzelner Sitzungsdaten. **15 Tage lassen sich bei LiveKit nach heutigem Stand nicht einstellen.** Entscheidung Denis (Chat, 2026-12-19, 03:15 Uhr, #505: „A (fest 30 Tage hinnehmen)“): Bei LiveKit gelten die festen 30 Tage; die Aufzeichnung bleibt an (`STEPSALES_RECORD` Standard). Die 15 Tage gelten damit nur dort, wo sie einstellbar sind.
 - **Langfuse:** Die Einstellung „Data Retention“ (Project Settings → Data Retention, Minimum 3 Tage) gibt es laut Doku nur in den Plänen Pro und Enterprise. Welcher Plan genutzt wird, ist hier nicht geprüft. Eintragen kann sie ein Owner oder Admin des Projekts.
 - Abschalten im Notfall: `STEPSALES_RECORD=false` als Secret setzen (startet den Agent neu). Schon gespeicherte Daten bleiben bis zum Ablauf der Frist.
 
