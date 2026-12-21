@@ -22,7 +22,7 @@ beforeEach(() => resetStateForTests());
 
 type Call = { method: string; path: string; body: any; auth: string | null };
 
-function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failPatchFrom?: number; patchTimeout?: boolean; rereadReversed?: boolean; patchTimeoutFrom?: number; pageRows?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
+function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failPatchFrom?: number; patchTimeout?: boolean; rereadReversed?: boolean; failPatchOnly?: number; lateRow?: boolean; patchTimeoutFrom?: number; pageRows?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
   let logCalls = 0;
   let patchCalls = 0;
   let listCalls = 0;
@@ -43,6 +43,8 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
       // pageRows: Airtable liefert seitenweise und nennt mit `offset`, dass noch Zeilen folgen.
       // rereadReversed: ab der zweiten Abfrage kommen die Zeilen in umgekehrter Reihenfolge.
       listCalls += 1;
+      // lateRow: nach der ersten Abfrage legt jemand eine weitere Zeile des Schlüssels an, sie steht auf an.
+      if (over.lateRow && listCalls === 2) config.push({ id: 'recCFGLATE', fields: { Schlüssel: 'dial_enabled', Wert: 'true' } });
       if (over.rereadReversed && listCalls > 1) return new Response(JSON.stringify({ records: [...config].reverse() }));
       if (!over.pageRows) return new Response(JSON.stringify({ records: config }));
       const from = Number(body?.offset ?? 0);
@@ -63,6 +65,8 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
       // patchTimeout: der Aufruf kommt nicht an und der Client bricht ab (Netzfehler = Status 0 im Worker).
       if (over.patchTimeout || (over.patchTimeoutFrom && patchCalls >= over.patchTimeoutFrom)) throw new Error('timeout');
       if (over.failPatch && patchCalls >= (over.failPatchFrom ?? 1)) return new Response('{}', { status: over.failPatch });
+      // failPatchOnly: genau dieser eine Aufruf scheitert, die übrigen kommen durch.
+      if (over.failPatchOnly === patchCalls) return new Response('{}', { status: 500 });
       // Gespeicherten Stand nachführen, damit erneutes Lesen den neuen Wert sieht.
       for (const r of body.records) {
         const row = config.find((c) => c.id === r.id);
@@ -723,7 +727,8 @@ test('#524 (G14, Graphify PR #566): über 10 doppelte Zeilen: scheitert ein Aufr
   const late = world({ config, failPatch: 500, failPatchFrom: 2 });
   const response = await late.post({ action: 'dial_enabled', value: false, confirm: true });
   assert.equal(response.status, 502);
-  assert.equal(late.writes().length, 2);
+  // Zwei Aufrufe in der ersten Runde, einer in der zweiten für die noch offene Zeile.
+  assert.equal(late.writes().length, 3);
   assert.equal(late.writes()[0].body.records[0].id, 'recCFG10');
   assert.equal(late.writes()[0].body.records.length, 10);
   // Ein Aufruf kam durch: der Eintrag sagt „nur zum Teil“, nicht „nicht ausgeführt“.
@@ -733,7 +738,8 @@ test('#524 (G14, Graphify PR #566): über 10 doppelte Zeilen: scheitert ein Aufr
   // Der erste Aufruf scheitert: der zweite läuft trotzdem.
   const early = world({ config, failPatch: 500 });
   assert.equal((await early.post({ action: 'dial_enabled', value: false, confirm: true })).status, 502);
-  assert.equal(early.writes().length, 2);
+  // Zwei Aufrufe je Runde, zwei Runden.
+  assert.equal(early.writes().length, 4);
 });
 
 test('#524 (G14, Graphify PR #566): Zeitüberschreitung beim Ausschalten mit doppeltem Schlüssel heißt „unklar“, nicht „nicht ausgeführt“', async () => {
@@ -774,4 +780,22 @@ test('#524 (G14, Graphify PR #566): „zum Teil“ wird je Zeile (Record-ID) erk
   const fields = w.logs()[0].body.records[0].fields;
   assert.ok(String(fields.Kurztext).includes('nicht ausgeführt'));
   assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, false);
+});
+
+test('#524 (G14, Graphify PR #566): scheitert ein Aufruf, schreibt die zweite Runde die noch offenen Zeilen und das Ausschalten gelingt', async () => {
+  const config: [string, string][] = Array.from({ length: 11 }, () => ['dial_enabled', 'true']);
+  // Der zweite Aufruf (die elfte Zeile, recCFG0) scheitert einmal. Die Prüfung sieht sie noch auf an und schreibt sie erneut.
+  const w = world({ config, failPatchOnly: 2 });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 200);
+  assert.equal(w.writes().length, 3);
+  assert.deepEqual(w.writes()[2].body.records, [{ id: 'recCFG0', fields: { Wert: 'false' } }]);
+  assert.ok(!String(w.logs()[0].body.records[0].fields.Kurztext).includes('ausgeführt:'));
+});
+
+test('#524 (G14, Graphify PR #566): eine Zeile, die erst nach dem Lesen dazukommt, wird in der zweiten Runde ausgeschaltet', async () => {
+  const w = world({ config: [['dial_enabled', 'true'], ['dial_enabled', 'true']], lateRow: true });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 200);
+  assert.deepEqual(w.writes()[1].body.records, [{ id: 'recCFGLATE', fields: { Wert: 'false' } }]);
 });

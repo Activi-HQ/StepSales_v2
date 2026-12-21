@@ -384,51 +384,57 @@ async function dialOffAll(w: ReturnType<typeof writer>, rows: Rec[], viewer: str
   });
   // Der Kurztext enthält „Config.dial_enabled“ und „→ false“: so findet ihn die Prüfung nach einem Einschalten (dialOffSince).
   const change = `Config.dial_enabled ${JSON.stringify(oldValue)} → false (Schlüssel steht ${rows.length}-mal in Config, alle Zeilen ausgeschaltet)`;
-  // Die letzte Zeile zuerst: sie gilt im Dispatcher. Scheitert ein Aufruf, laufen die übrigen trotzdem
-  // (über 10 Zeilen braucht es mehrere), damit möglichst jede Zeile aus ist. Gemeldet wird der erste Fehler;
-  // eine Zeitüberschreitung in irgendeinem Aufruf zählt aber für alle: dann ist der Ausgang offen.
-  const ordered = [...rows].reverse();
+  // Zwei Runden: schreiben, neu lesen, und was dann noch nicht aus ist, ein zweites Mal schreiben. Das Lesen danach
+  // ist die Prüfung: Erfolg heißt, dass jede Zeile des Schlüssels auf false steht, auch eine, die erst nach dem
+  // ersten Lesen dazukam. In jeder Runde die letzte Zeile zuerst (sie gilt im Dispatcher); scheitert ein Aufruf,
+  // laufen die übrigen trotzdem (über 10 Zeilen braucht es mehrere). Gemeldet wird der erste Fehler; eine
+  // Zeitüberschreitung in irgendeinem Aufruf zählt aber für alle: dann ist der Ausgang offen.
+  const before = new Map(rows.map((r) => [r.id, rowValue(r)]));
+  let current = rows;
   let firstError: WriteError | null = null;
   let timedOut = false;
   let written = 0;
-  for (let i = 0; i < ordered.length; i += 10) {
-    try {
-      await w.patchMany(TABLES.config, ordered.slice(i, i + 10).map((r) => ({ id: r.id, fields: { Wert: 'false' } })));
-      written += 1;
-    } catch (error) {
-      const writeError = error instanceof WriteError ? error : new WriteError(-1);
-      firstError ??= writeError;
-      if (writeError.status === 0) timedOut = true;
+  let verified = false;
+  let arrived = false;
+  for (let round = 0; round < 2 && !arrived; round += 1) {
+    const todo = (round === 0 ? [...current] : current.filter((r) => rowValue(r) !== 'false')).reverse();
+    for (let i = 0; i < todo.length; i += 10) {
+      try {
+        await w.patchMany(TABLES.config, todo.slice(i, i + 10).map((r) => ({ id: r.id, fields: { Wert: 'false' } })));
+        written += 1;
+      } catch (error) {
+        const writeError = error instanceof WriteError ? error : new WriteError(-1);
+        firstError ??= writeError;
+        if (writeError.status === 0) timedOut = true;
+      }
     }
-  }
-  if (firstError) {
-    const status = firstError.status;
-    // Der Stand ist offen (Zeitüberschreitung oder nur ein Teil geschrieben). Neu lesen: stehen alle Zeilen auf
-    // false, hat der Kill-Switch gegriffen. Nach einer Zeitüberschreitung kann der Aufruf noch ankommen; zeigt das
-    // Lesen dann noch nicht „aus“, ist der Ausgang unklar und nicht „nicht ausgeführt“.
-    let arrived = false;
-    // Ein Teil der Zeilen ist aus: ein Aufruf kam durch oder das Lesen zeigt schon ausgeschaltete Zeilen.
-    let partial = written > 0;
     try {
-      const again = configRowsOf(await w.configRows(['dial_enabled']), 'dial_enabled');
-      arrived = again.length > 0 && again.every((r) => rowValue(r) === 'false');
-      // Nach Record-ID vergleichen, nicht nach Position: Airtable sichert keine Reihenfolge über zwei Abfragen zu.
-      const before = new Map(rows.map((r) => [r.id, rowValue(r)]));
-      if (again.some((r) => rowValue(r) === 'false' && before.has(r.id) && before.get(r.id) !== 'false')) partial = true;
+      current = configRowsOf(await w.configRows(['dial_enabled']), 'dial_enabled');
+      verified = true;
+      arrived = current.length > 0 && current.every((r) => rowValue(r) === 'false');
     } catch {
       // Stand nicht lesbar: es bleibt bei dem, was die Aufrufe gemeldet haben
+      verified = false;
+      break;
     }
-    const unclear = !arrived && timedOut;
-    if (!arrived) {
-      const result = unclear ? fail(502, 'change_unclear') : errorCode(status);
-      const outcome = unclear ? 'Ausführung unklar' : partial ? 'nur zum Teil ausgeführt' : 'nicht ausgeführt';
-      try {
-        await w.log(entry(`Voice Control: ${outcome}: ${change}`, { ausgefuehrt: unclear ? null : partial ? 'teilweise' : false, grund: result.ok ? '' : result.code }));
-      } catch {
-        // nichts weiter: die Antwort nennt den Fehler schon
-      }
-      return result;
+  }
+  // Nicht lesbar, aber jeder Aufruf wurde angenommen: das Ausschalten gilt als ausgeführt.
+  if (!verified && !firstError) arrived = true;
+  if (!arrived) {
+    // Nach einer Zeitüberschreitung kann der Aufruf noch ankommen; stehen ohne jeden Fehler noch Zeilen auf an,
+    // schreibt gerade jemand anderes: beides ist „unklar“ und nicht „nicht ausgeführt“.
+    const unclear = timedOut || !firstError;
+    // Ein Teil der Zeilen ist aus: ein Aufruf kam durch oder das Lesen zeigt frisch ausgeschaltete Zeilen.
+    // Nach Record-ID vergleichen, nicht nach Position: Airtable sichert keine Reihenfolge über zwei Abfragen zu.
+    const partial = written > 0 || (verified && current.some((r) => rowValue(r) === 'false' && before.has(r.id) && before.get(r.id) !== 'false'));
+    const result = unclear || !firstError ? fail(502, 'change_unclear') : errorCode(firstError.status);
+    const outcome = unclear ? 'Ausführung unklar' : partial ? 'nur zum Teil ausgeführt' : 'nicht ausgeführt';
+    try {
+      await w.log(entry(`Voice Control: ${outcome}: ${change}`, { ausgefuehrt: unclear ? null : partial ? 'teilweise' : false, grund: result.ok ? '' : result.code }));
+    } catch {
+      // nichts weiter: die Antwort nennt den Fehler schon
     }
+    return result;
   }
   let logged = true;
   try {
