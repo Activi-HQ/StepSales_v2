@@ -6,6 +6,7 @@ const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResu
 const T_PAKETE = { __rl: true, mode: 'id', value: 'tblKplkdKcvxC3Lvy', cachedResultName: 'Pakete' };
 const T_KANAELE = { __rl: true, mode: 'id', value: 'tblRCiOn7gjjChedo', cachedResultName: 'Kanäle' };
 const T_AKTIONEN = { __rl: true, mode: 'id', value: 'tbltwhCG15ttfQ8aY', cachedResultName: 'Aktionen' };
+const T_AUSSAGEN = { __rl: true, mode: 'id', value: 'tbldRL9ECYi3fxhWK', cachedResultName: 'Marketing-Aussagen' };
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
 const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
@@ -1308,6 +1309,7 @@ const outcomeRefill = node({
 
 // #136 Schritt 4: Kanal-Empfehlung aus dem Katalog. Preis = Kanäle.Verkaufspreis netto aus Airtable (#460, kanalPreis).
 // Einkauf und Listenpreis SC (Marktpreis) verlassen diesen Node nie. Kanal ohne gültigen Verkaufspreis: nicht angeboten.
+// #438 (ADR-0038, Schritt A): je Kanal zusätzlich leistungen (Kanäle.Leistungen) und aussagen (Tabelle Marketing-Aussagen).
 const channelsFindActions = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -1329,10 +1331,25 @@ const listChannels = node({
     name: 'List active channels',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kanal', 'Art', 'Laufzeit Tage', 'Einkauf netto', 'Listenpreis SC', 'Verkaufspreis netto', 'Enthält', 'Empfehlen wenn', 'Pitch (1 Satz)'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kanal', 'Art', 'Laufzeit Tage', 'Einkauf netto', 'Listenpreis SC', 'Verkaufspreis netto', 'Enthält', 'Empfehlen wenn', 'Pitch (1 Satz)', 'Leistungen'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recKANAL000000001', Kanal: 'StepStone (30 Tage)', Art: 'Jobbörse', 'Laufzeit Tage': 30, 'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Verkaufspreis netto': 990, 'Empfehlen wenn': 'Bürokräfte, kaufmännische Stellen', 'Pitch (1 Satz)': 'Die bekannteste Jobbörse für Bürokräfte.' } }]
+});
+
+const channelsFindStatements = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Channels: find statements',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    notes: 'Marketing-Aussagen (#438, ADR-0038). Nur Aktiv; Kanal, Art, Quelle und „Gültig bis“ prüft der Code-Node danach. Ist die Tabelle nicht lesbar, läuft der Zweig weiter und die Kanäle kommen ohne Aussagen.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_AUSSAGEN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Aussage', 'Kanäle', 'Art', 'Quelle Name', 'Quelle URL', 'Gültig bis', 'Aktiv', 'Priorität'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recAUSSAGE0000001', Aussage: 'TEST Aussage (fiktiv)', 'Kanäle': ['recKANAL000000001'], Art: 'eigene_aussage', Aktiv: true, 'Priorität': 1 } }]
 });
 
 const channelsResult = node({
@@ -1359,6 +1376,30 @@ const portal = $('Get lead').first().json['Quelle Portal'] || ($('Get lead').fir
 // #460: kein Rabatt auf Kanal-Angebote; Deckel 0 → pickAktion liefert nie eine Aktion.
 const kmax = 0;
 const acts = rows('Channels: find actions');
+// #438 (ADR-0038 1.2): Aussagen nur aus der Tabelle Marketing-Aussagen, fail-closed. Geliefert wird eine Aussage nur mit
+// Aktiv, Text, bekannter Art, mindestens einem Kanal und nicht abgelaufenem „Gültig bis“ (der letzte Tag zählt ganz,
+// Config.timezone); herstellerangabe und slogan zusätzlich nur mit Quelle Name und Quelle URL. Je Kanal höchstens 2,
+// nach Priorität, dann Text. An die Agentin gehen text, art und quelle (Name); URL und Datum bleiben in Airtable.
+const txt = (v) => String(v == null ? '' : v).trim();
+const today = DateTime.now().setZone(tz).toISODate();
+const MAX_AUSSAGEN = 2;
+const MAX_LEISTUNGEN = 5;
+const ARTEN = ['herstellerangabe', 'slogan', 'eigene_aussage'];
+const isUrl = (v) => ['http://', 'https://'].some((p) => txt(v).toLowerCase().startsWith(p) && txt(v).length > p.length);
+const prio = (x) => (typeof x['Priorität'] === 'number' ? x['Priorität'] : 999);
+const stmts = rows('Channels: find statements').filter((x) => {
+  if (x['Aktiv'] !== true || !txt(x['Aussage']) || !ARTEN.includes(x['Art'])) return false;
+  if (![].concat(x['Kanäle'] || []).length) return false;
+  const bis = String(x['Gültig bis'] || '').slice(0, 10);
+  if (bis && bis < today) return false;
+  if (x['Art'] !== 'eigene_aussage' && (!txt(x['Quelle Name']) || !isUrl(x['Quelle URL']))) return false;
+  return true;
+}).sort((x, y) => prio(x) - prio(y) || txt(x['Aussage']).localeCompare(txt(y['Aussage'])));
+const aussagenFor = (id) => stmts.filter((x) => [].concat(x['Kanäle']).includes(id)).slice(0, MAX_AUSSAGEN)
+  .map((x) => ({ text: txt(x['Aussage']).slice(0, 300), art: x['Art'], quelle: txt(x['Quelle Name']).slice(0, 80) || null }));
+// Kanäle.Leistungen: eine Tatsache je Zeile, höchstens 5; Aufzählungszeichen am Zeilenanfang fallen weg.
+const leistungenOf = (v) => String(v || '').split(/\\r?\\n/).map((z) => z.replace(/^[\\s\\-–•*]+/, '').trim()).filter(Boolean)
+  .slice(0, MAX_LEISTUNGEN).map((z) => z.slice(0, 200));
 const all = rows('List active channels').map((r) => {
   const preis = kanalPreis(r);
   if (preis === null) return null;
@@ -1380,6 +1421,8 @@ const all = rows('List active channels').map((r) => {
       laufzeit_tage: r['Laufzeit Tage'] == null ? null : Number(r['Laufzeit Tage']),
       preis_netto: preis,
       pitch: String(r['Pitch (1 Satz)'] || '').trim() || null,
+      leistungen: leistungenOf(r['Leistungen']),
+      aussagen: aussagenFor(r.id),
       warum: warum || null,
       aktion: (() => { const k = pickAktion(acts, { campaign: campaign, portal: portal, pkg: null, channels: [{ id: r.id, art: r['Art'] || null }] }, kmax); return k ? { name: k.name, prozent: k.prozent, gueltig_bis: k.gueltig_bis } : null; })(),
     },
@@ -1426,7 +1469,7 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
       .onCase(6, outcomeDecide.to(outcomeStore
         .onTrue(outcomeUpsertCall.to(outcomeLeadPayload.to(outcomeUpdateLead.to(outcomeResult.to(respond)))))
         .onFalse(outcomeResult)))
-      .onCase(7, channelsFindActions.to(listChannels.to(channelsResult.to(respond))))
+      .onCase(7, channelsFindActions.to(listChannels.to(channelsFindStatements.to(channelsResult.to(respond)))))
       .onCase(8, billingCompute.to(billingCanSave
         .onTrue(billingUpdate.to(billingResult.to(respond)))
         .onFalse(billingResult))))
@@ -1441,7 +1484,7 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .add(note)
   .group('Gemeinsame Daten', [loadConfig, getLead, findCall], { description: 'Config, Lead und Anruf (Call-ID) einmal je Aufruf lesen.' })
   .group('get_packages', [listPackages, packagesResult], { description: 'Aktive Pakete aus Airtable, sortiert; Rabattgrenze in Prozent.' })
-  .group('kanaele_empfehlen', [channelsFindActions, listChannels, channelsResult], { description: 'Höchstens 3 aktive Kanäle; Preis = Kanäle.Verkaufspreis netto (#460); Einkauf verlässt den Node nie.' })
+  .group('kanaele_empfehlen', [channelsFindActions, listChannels, channelsFindStatements, channelsResult], { description: 'Höchstens 3 aktive Kanäle; Preis = Kanäle.Verkaufspreis netto (#460); Einkauf verlässt den Node nie. Je Kanal Leistungen und höchstens 2 Aussagen aus „Marketing-Aussagen“ (#438).' })
   .group('qualify_lead', [qualifyPrepare, qualifyUpdate, qualifyResult], { description: 'Nur genannte Felder ändern, Score wie v1, kein Status-Downgrade.' })
   .group('create_offer', [offerFindExisting, offerFindPackage, offerFindChannels, offerFindActions, offerDecide, offerRoute, offerCreate, offerLeadPayload, offerUpdateLead, offerResult], { description: 'Paket oder Kanal-Positionen (kanal_ids), Rabatt ≤ Max, Begründung Pflicht, Endpreis serverseitig, Angebot-ID = Idempotency-Key.' })
   .group('send_followup', [fuFindOffer, fuPackages, fuPrepare, fuCanSend, fuSendMail, fuOfferSent, fuOfferPayload, fuUpdateOffer, fuResult], { description: 'Angebot/Recap/Material über Mail senden, nur mit email_confirmed (#523); Angebot danach auf sent.' })

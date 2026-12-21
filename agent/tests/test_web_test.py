@@ -89,6 +89,33 @@ async def test_fake_offer_enforces_max_discount() -> None:
     assert ok["final_price"] == 1415.5
 
 
+async def test_fake_channels_have_services_and_statements() -> None:
+    """#438: gleiche Schlüssel wie n8n, damit der Web-Test Leistungen und Aussagen zeigt."""
+    client = FakeToolsClient(call_id=ROOM)
+    data = await client.call("kanaele_empfehlen", {"branche": "Bau", "region": "Köln"})
+    assert data["test_data"] is True and len(data["kanaele"]) == 2
+    for kanal in data["kanaele"]:
+        assert "TEST" in kanal["name"]
+        assert isinstance(kanal["leistungen"], list) and isinstance(kanal["aussagen"], list)
+        assert all(set(a) == {"text", "art", "quelle"} for a in kanal["aussagen"])
+    assert data["kanaele"][0]["aussagen"][0]["art"] == "herstellerangabe"
+    none = await client.call("kanaele_empfehlen", {"branche": "Bau", "region": "Köln", "budget": 5})
+    assert none["kanaele"] == [] and none["guenstigster"]["preis_netto"] == 400
+
+
+async def test_fake_channel_offer_sums_prices_without_discount() -> None:
+    client = FakeToolsClient(call_id=ROOM)
+    ids = ["recWEBTESTKANAL01", "recWEBTESTKANAL02"]
+    ok = await client.call("create_offer", {"kanal_ids": ids, "discount_percent": 0})
+    assert ok["final_price"] == 1300
+    with pytest.raises(ToolRejected) as discount:
+        await client.call("create_offer", {"kanal_ids": ids, "discount_percent": 5})
+    assert discount.value.code == "discount_not_allowed"
+    with pytest.raises(ToolRejected) as unknown:
+        await client.call("create_offer", {"kanal_ids": ["recUNBEKANNT000001"]})
+    assert unknown.value.code == "kanal_not_found"
+
+
 async def test_fake_second_call_requires_topic() -> None:
     client = FakeToolsClient(call_id=ROOM)
     with pytest.raises(ToolRejected) as exc:

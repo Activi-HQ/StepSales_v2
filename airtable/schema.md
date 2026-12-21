@@ -46,6 +46,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Leitfäden | `tbl7dLbcDiAVM7ync` | Wie die Agentin in einer Kampagne vorgeht; ersetzt die Strategien im Code (#211) | Owner (manuell); später Import (#245) |
 | Lead-Regeln | `tbl9o4exgU3Wq1DoX` | Welche Firmen in eine Kampagne kommen und wie gesucht wird (#216, #217) | Owner (manuell); später Voice Control, Import |
 | Aktionen | `tbltwhCG15ttfQ8aY` | Benannte Rabatte mit Zeitraum (#213) | Owner (manuell); später Import (#245) |
+| Marketing-Aussagen | `tbldRL9ECYi3fxhWK` | Aussagen, die die Agentin zu einem Kanal sagen darf, je mit Quelle ([ADR-0038](../docs/adr/0038-wissensdatenbank-kanaele.md), #438) | Owner (manuell); gelesen von `kanaele_empfehlen` |
 
 ## Status-Werte
 
@@ -309,8 +310,45 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Pitch (1 Satz) | Text | Satz für den Agenten |
 | Aktiv | Checkbox | Nur aktive Kanäle werden angeboten |
 | Notiz | Text | Quelle und Datum |
+| Leistungen | Text, mehrzeilig (`fldaVxEUmviiMuCNv`) | Was der Kanal enthält, **für das Gespräch** (#438, ADR-0038). Eine Tatsache je Zeile, höchstens 5 Zeilen, als gesprochener Satzteil. Keine Vergleiche, keine Wirkungsversprechen, keine Preise. Geht als Liste `leistungen` an die Agentin; `Enthält` bleibt interne Notiz |
+| Quelle Inhalt | URL (`fldXHKbYAa3MiUwjJ`) | Seite des Anbieters oder Produktblatt, aus dem `Leistungen` stammt. Liest kein Workflow |
+| Geprüft am | Datum (`fldeiWULtln8MfsJx`) | Wann `Leistungen` zuletzt gegen die Quelle gelesen wurde. Liest kein Workflow |
+| Marketing-Aussagen | Link → `Marketing-Aussagen` (`fld0oCZnbrTdjoiYU`) | Gegenfeld; entstand mit dem Link `Marketing-Aussagen.Kanäle` |
 
 198 Einträge, 11 aktiv (Stand 2026-12-07). **Testpreise im Piloten** (Entscheidung Denis, 2026-12-16, #460): Bei allen 11 aktiven Kanälen stehen `Listenpreis SC` = 3.500 € und `Verkaufspreis netto` = 3.000 € (Rabatt zum Marktpreis 14,3 %). Die Werte sind absichtlich gleich und hoch, damit sie in Angebot, Rechnung und Zahlungslink sofort als Testwerte erkennbar sind; mit ihnen ist jeder aktive Kanal anbietbar. Echte Preise trägt Denis vor dem Echtbetrieb ein. Die früheren Werte von `Listenpreis SC` stehen in #460 (Kommentar vom 2026-12-16). Seit #460 (Entscheidung Denis, 2026-12-16): Preis = `Verkaufspreis netto`, genau so wie eingetragen; n8n rechnet nichts. Angeboten wird ein Kanal nur mit `Aktiv`, `Einkauf netto` > 0, `Listenpreis SC` > 0 und `Verkaufspreis netto` ≥ `Einkauf netto`. Bis #460: Verkaufspreis = `Einkauf netto` × (1 + `Config.aufschlag_prozent`/100), aufgerundet auf volle Euro; berechnet nur in n8n (`kanaele_empfehlen`). Kanäle ohne Einkaufspreis (0 € oder leer) werden nie angeboten.
+
+### `Marketing-Aussagen` (ADR-0038, Issue #438)
+
+**In Airtable angelegt am 2026-12-21 gegen 14:15 Uhr (Europe/Sarajevo)** nach „bestätige“ von Adel im Chat: Tabelle `Marketing-Aussagen` (`tbldRL9ECYi3fxhWK`, 10 Felder, leer) und in `Kanäle` die Felder `Leistungen`, `Quelle Inhalt`, `Geprüft am` sowie das Gegenfeld `Marketing-Aussagen`. Alle neuen Felder sind leer; Inhalte und Wortlaut gibt Denis frei (#434). Im Betrieb liest sie noch kein Workflow: Der Quelltext von „Agent-Tools“ ist nicht nach n8n übernommen (`n8n/workflows/README.md`).
+
+```
+Kanäle ──< Marketing-Aussagen      (eine Aussage kann für mehrere Kanäle gelten)
+```
+
+Eine Zeile ist eine Aussage, die die Agentin sagen darf (Entscheidung Denis, 2026-12-15: Marketing-Aussagen und Herstellerangaben nur aus dieser Tabelle, mit Quelle).
+
+| Feld | Typ | Zweck |
+|---|---|---|
+| Aussage | Text (primär, `fld7KCZEOZG5KgjwU`) | Der Satz, wie er gesagt werden darf, ohne Quellenangabe davor. Zahlen als Ziffern |
+| Kanäle | Link → `Kanäle`, mehrere (`fldITFjGLBEgwb1Iw`) | Für welche Kanäle die Aussage gilt. Ohne Kanal wird sie nie geliefert. Eine Aussage zu einem Einzelkanal gilt nicht für ein Bundle, das ihn enthält |
+| Art | Single select (`fldvto2Jv4PNJbtfW`) | `herstellerangabe` (Behauptung des Anbieters), `slogan` (Werbesatz des Anbieters), `eigene_aussage` (Aussage von StepSales) |
+| Quelle Name | Text (`fldhlj7GXkSgNCTQi`) | Wie die Quelle gesprochen heißt, z. B. „StepStone“. Pflicht bei `herstellerangabe` und `slogan` |
+| Quelle URL | URL (`fldlhTAt0EBeNSYtK`) | Seite, auf der die Aussage steht. Pflicht bei `herstellerangabe` und `slogan`; muss mit `http://` oder `https://` beginnen |
+| Gelesen am | Datum (`fldS1xqLTjX0LzVfY`) | Wann die Aussage dort zuletzt gelesen wurde. Liest kein Workflow |
+| Gültig bis | Datum (`fldGcDkw5Q9CsWDI9`) | Optional. Danach wird die Aussage nicht mehr geliefert; der letzte Tag zählt ganz (`Config.timezone`) |
+| Aktiv | Checkbox (`fld21od3oJZ3LIDGY`) | Freigabe. Setzt nur Denis |
+| Priorität | Zahl (`fldu05TlR10fuVAZo`) | 1 = zuerst. Entscheidet, welche Aussagen bei mehreren geliefert werden; leer zählt als 999 |
+| Notiz | Text (`fldiNmZYFJ2T6fIuk`) | Frei, für das Team. Liest kein Workflow |
+
+Regeln in n8n (`kanaele_empfehlen`, Node „Channels result“; fail-closed):
+
+- Geliefert wird eine Aussage nur mit `Aktiv`, nicht leerer `Aussage`, bekannter `Art`, mindestens einem Kanal und nicht abgelaufenem `Gültig bis`; bei `herstellerangabe` und `slogan` zusätzlich nur mit `Quelle Name` und `Quelle URL`. Fehlt etwas, gibt es die Aussage für die Agentin nicht.
+- Je Kanal höchstens 2 Aussagen, nach `Priorität`, dann nach Text.
+- An die Agentin gehen `text`, `art` und `quelle` (der Name). URL, Daten und Notiz bleiben in Airtable.
+- Ist die Tabelle nicht lesbar, liefert das Tool die Kanäle ohne Aussagen.
+- `Leistungen`: je Zeile ein Eintrag, Aufzählungszeichen am Zeilenanfang fallen weg, höchstens 5 Einträge; leer = `[]`.
+
+Offen (Denis): Inhalte je aktivem Kanal und Wortlaut jeder Aussage (#434); Prompt-Regel „keine Zahl und kein Vergleich ohne Eintrag in `aussagen`, Herstellerangabe nur mit ‚laut …‘“ (Prompting, ADR-0038 Schritt E). Die drei unbelegten Behauptungen im Bestand (`Enthält` und Pitch von Pro Plus, Pitch von indeed.de) stehen weiter in `Kanäle`; der Pitch geht unverändert an die Agentin.
 
 ## Kampagnen (ADR-0028, Issue #209)
 
