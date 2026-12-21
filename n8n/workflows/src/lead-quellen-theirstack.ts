@@ -31,7 +31,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-21.1';
+const LEAD_CORE_VERSION = '2026-12-21.2';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -99,15 +99,43 @@ function dialablePhone(p) {
   return BLOCKED_PHONE_PREFIXES.some((x) => e.startsWith(x)) ? '' : e;
 }
 
+// ---- #518 (finding M12): domains that many companies share are never a company domain ----
+// A company that only has a page on such a site would otherwise be merged with every other company
+// there. Job boards and aggregators by name (any country ending); applicant systems, social media,
+// link and site builders by their exact domain (subdomains included: firma.jobs.personio.de).
+// Mailbox providers: FREEMAIL_DOMAINS below.
+const SHARED_DOMAIN_NAMES = /(^|\\.)(stepstone|indeed|stellenanzeigen|meinestadt|kimeta|arbeitsagentur|linkedin|xing|monster|jobware|kununu|glassdoor|yourfirm|jobvector|joblift|jooble|adzuna|careerjet|kleinanzeigen|hokify|azubiyo)\\.[a-z]{2,}(\\.[a-z]{2})?$/;
+const SHARED_DOMAINS = [
+  // Bewerbersysteme
+  'join.com', 'personio.de', 'personio.com', 'softgarden.io', 'softgarden.de', 'recruitee.com', 'greenhouse.io',
+  'lever.co', 'workable.com', 'smartrecruiters.com', 'bamboohr.com', 'teamtailor.com', 'onlyfy.jobs', 'onlyfy.io',
+  'prescreenapp.io', 'rexx-systems.com', 'concludis.de', 'dvinci-hr.com', 'coveto.de', 'umantis.com',
+  'successfactors.com', 'successfactors.eu', 'myworkdayjobs.com', 'icims.com', 'taleo.net', 'jobvite.com',
+  'ashbyhq.com', 'breezy.hr', 'heyrecruit.de', 'talention.com', 'jobbase.io', 'hr4you.org', 'b-ite.com',
+  // Social Media, Kurzlinks
+  'facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'twitter.com', 'x.com', 'youtube.com', 'youtu.be',
+  'tiktok.com', 'whatsapp.com', 'wa.me', 't.me', 'pinterest.com', 'pinterest.de', 'threads.net', 'linktr.ee',
+  'bit.ly', 'google.com', 'google.de', 'g.page',
+  // Baukästen mit Unterseiten je Kunde
+  'business.site', 'wixsite.com', 'jimdofree.com', 'jimdosite.com', 'wordpress.com', 'blogspot.com',
+  'weebly.com', 'webflow.io', 'github.io', 'notion.site', 'carrd.co', 'godaddysites.com',
+];
+
+function isSharedDomain(host) {
+  const h = String(host || '').toLowerCase();
+  if (!h) return false;
+  if (SHARED_DOMAIN_NAMES.test(h)) return true;
+  return SHARED_DOMAINS.concat(FREEMAIL_DOMAINS).some((d) => h === d || h.endsWith('.' + d));
+}
+
 function normDomain(url) {
   const s = cleanText(url).toLowerCase();
   if (!s) return '';
   const m = s.match(/^(?:[a-z]+:\\/\\/)?(?:www\\.)?([a-z0-9.-]+\\.[a-z]{2,})(?:[:/?#]|$)/);
   if (!m) return '';
   const host = m[1];
-  // Job boards are not company domains.
-  if (/(^|\\.)(stepstone|indeed|stellenanzeigen|meinestadt|kimeta|arbeitsagentur|linkedin|xing)\\.[a-z]+$/.test(host)) return '';
-  return host;
+  // Job boards, applicant systems, social media and mailbox providers are not company domains (#518).
+  return isSharedDomain(host) ? '' : host;
 }
 
 function normPostalCode(v) {
@@ -247,6 +275,11 @@ function normalizePosting(item, ctx) {
 }
 
 // Company-level dedupe (ARCHITECTURE §4). Match order: domain → name key + postal code → phone.
+// #518: the phone number alone does not make two companies one. It only joins a posting to a company
+// with the same name key; with another name the posting gets its own company, flagged needs_review
+// against the company that has the number (a contradiction goes to a human). A shared domain is
+// never a key (normDomain). The status says only what this run found: a company that is already
+// stored keeps its Abgleich in Airtable, the workflows do not write it again.
 // Same name key with different/unknown postal code is NOT auto-merged: the new company is
 // flagged needs_review and linked to the candidate.
 function groupCompanies(postings, existing) {
@@ -270,10 +303,14 @@ function groupCompanies(postings, existing) {
   }
   for (const p of postings || []) {
     const phone = p.contact_phone || '';
-    const hit = (p.company_website_domain && byDomain[p.company_website_domain])
-      || (p.company_key && p.postal_code && byKeyPlz[p.company_key + '|' + p.postal_code])
-      || (phone && byPhone[phone]);
-    const via = hit ? ((p.company_website_domain && byDomain[p.company_website_domain] === hit) ? 'domain' : (p.company_key && p.postal_code && byKeyPlz[p.company_key + '|' + p.postal_code] === hit) ? 'name_plz' : 'phone') : '';
+    const domainHit = p.company_website_domain ? byDomain[p.company_website_domain] : null;
+    const keyHit = p.company_key && p.postal_code ? byKeyPlz[p.company_key + '|' + p.postal_code] : null;
+    const phoneOwner = phone ? byPhone[phone] : null;
+    const samePhoneSameName = !!phoneOwner && !!p.company_key && phoneOwner.company_key === p.company_key;
+    const hit = domainHit || keyHit || (samePhoneSameName ? phoneOwner : null);
+    const via = hit ? (domainHit ? 'domain' : keyHit ? 'name_plz' : 'phone') : '';
+    // the number belongs to a company with another name: not merged, a human compares the two
+    const phoneClash = !hit && phoneOwner && !samePhoneSameName ? phoneOwner : null;
     let c = hit;
     let viaNoPlz = '';
     if (!c && p.company_key && !p.postal_code) {
@@ -288,7 +325,7 @@ function groupCompanies(postings, existing) {
     }
     if (!c) {
       const candidates = (p.company_key && byKey[p.company_key]) || [];
-      c = { id: '', existing: false, company_key: p.company_key, name: p.company_name, postal_code: p.postal_code, website_domain: p.company_website_domain, website_domain_source: p.company_website_domain ? (p.company_website_domain_source || 'website') : '', street: '', company_address_text: '', phones: [], postings: [], sources: [], match: 'new', needs_review_with: candidates.length ? (candidates[0].id || candidates[0].name) : '' };
+      c = { id: '', existing: false, company_key: p.company_key, name: p.company_name, postal_code: p.postal_code, website_domain: p.company_website_domain, website_domain_source: p.company_website_domain ? (p.company_website_domain_source || 'website') : '', street: '', company_address_text: '', phones: [], postings: [], sources: [], match: 'new', needs_review_with: candidates.length ? (candidates[0].id || candidates[0].name) : (phoneClash ? (phoneClash.id || phoneClash.name) : '') };
       companies.push(c);
     } else if (!c.match) {
       c.match = via;
@@ -399,7 +436,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-21.1';
+const ELIGIBILITY_RULES_VERSION = '2026-12-21.2';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -664,7 +701,7 @@ function parseSize(hint) {
 
 // Mandatory gate, independent of score. Every failed rule is listed; any error → blocked (fail-closed).
 // lead:    { phone_from_ad, status, next_step, dnc }
-// company: { name, size_hint, size_in_text, exclusions[], match_status ('ok'|'needs_review'), dnc, posting_count }
+// company: { name, size_hint, size_in_text, exclusions[], match_status ('ok'|'needs_review'), dnc, dnc_same_name, posting_count }
 // postings: RawPostings of this company; signals: from extractSignals; opts: { now, rule } (rule: Lead-Regel, #216)
 // #320: ads for trainees (trainingAdKind: Ausbildung, Praktikum, Duales Studium, Werkstudent, Trainee,
 // Abschlussarbeit) do not count. A company with only such ads is blocked with 'only_training_ads' plus
@@ -726,6 +763,8 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     }
     if (!(signals || []).some((s) => s.id === 'active_recruiting')) reasons.push('not_active_recruiting');
     if (c.match_status === 'needs_review') { review = true; reviewReasons.push('company_match_needs_review'); }
+    // #518: a company with the same name key as a DNC entry, but in another postal code: maybe a namesake
+    if (c.dnc_same_name === true && !c.dnc && !l.dnc) { review = true; reviewReasons.push('dnc_same_name_other_plz'); }
   } catch (e) {
     reasons.push('error_' + String(e && e.message ? e.message : e).replace(/[^a-z0-9_]+/gi, '_').slice(0, 40));
   }
@@ -1585,7 +1624,34 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
   const postings = (anzeigen || []).map(postingFromRow);
   const ls = leads || [];
   const out = { create: [], update: [], skipped: [] };
-  for (const f of firmen || []) {
+  // ---- #518: DNC holds for the company, not only for the one lead ----
+  // A DNC entry is a lead with DNC (or status dnc) or a Firma with DNC. It blocks every company that
+  // is linked to it or shares its real website domain or one of its phone numbers. The same name key
+  // blocks too, unless both postal codes are known and differ (possible namesake -> a human decides).
+  const firmList = firmen || [];
+  const firmById = Object.create(null);
+  firmList.forEach((x) => { if (x && x.id) firmById[x.id] = x; });
+  const firmDomain = (x) => (cleanText(x['Website-Domain Quelle']) === 'email' ? '' : normDomain(x['Website-Domain']));
+  const firmPhones = (x) => String(x['Telefone'] || '').split('\\n').map(normPhone).filter(Boolean);
+  const dnc = { firmIds: new Set(), phones: new Set(), domains: new Set(), keyPlz: Object.create(null) };
+  const dncKey = (k, plz) => { if (k) (dnc.keyPlz[k] = dnc.keyPlz[k] || []).push(plz || ''); };
+  const dncFirm = (x) => {
+    dnc.firmIds.add(x.id);
+    firmPhones(x).forEach((n) => dnc.phones.add(n));
+    if (firmDomain(x)) dnc.domains.add(firmDomain(x));
+    dncKey(cleanText(x['Firmen-Schlüssel']), normPostalCode(x['PLZ']));
+  };
+  firmList.filter((x) => x && x['DNC'] === true).forEach(dncFirm);
+  ls.filter((l) => l['DNC'] === true || cleanText(l['Status']) === 'dnc').forEach((l) => {
+    const n = normPhone(l['Telefon']);
+    if (n) dnc.phones.add(n);
+    const linked = arr(l['Firma (Datensatz)']).map((id) => firmById[id]).filter(Boolean);
+    linked.forEach(dncFirm);
+    // the lead's own key: the postal code is only known through its company
+    const lk = cleanText(l['Firmen-Schlüssel']);
+    if (lk && !linked.some((x) => cleanText(x['Firmen-Schlüssel']) === lk)) dncKey(lk, '');
+  });
+  for (const f of firmList) {
     const allPs = postings.filter((p) => p.firm_ids.includes(f.id));
     const byLink = ls.find((l) => arr(l['Firma (Datensatz)']).includes(f.id));
     const key = cleanText(f['Firmen-Schlüssel']);
@@ -1596,7 +1662,16 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const firmPhone = String(f['Telefone'] || '').split('\\n').map(dialablePhone).find(Boolean) || '';
     // The match with existing leads uses all ads, as before #320: a lead found so far stays found.
     const matchPhone = phoneOf(byNewest(allPs)) || firmPhone;
-    const byPhone = !byLink && !byKey.length && matchPhone ? ls.filter((l) => normPhone(l['Telefon']) === matchPhone) : [];
+    const samePhone = !byLink && !byKey.length && matchPhone ? ls.filter((l) => normPhone(l['Telefon']) === matchPhone) : [];
+    // #518: a lead of another company (other Firma record or other name key) is not taken over just
+    // because the number is the same; the lead stays where it is and this company goes to review.
+    const ofOther = (l) => {
+      const linked = arr(l['Firma (Datensatz)']);
+      const lk = cleanText(l['Firmen-Schlüssel']);
+      return (linked.length > 0 && !linked.includes(f.id)) || (!!lk && !!key && lk !== key);
+    };
+    const byPhone = samePhone.filter((l) => !ofOther(l));
+    const phoneOfOther = samePhone.some(ofOther);
     const existing = byLink || (byKey.length === 1 ? byKey[0] : null) || (byPhone.length === 1 ? byPhone[0] : null);
     // #320: a new lead is built from the regular ads only (title, contact, phone, signals, campaign).
     // A lead that already exists is judged from all ads as before: nothing is changed in retrospect.
@@ -1608,10 +1683,18 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const company = {
       name: cleanText(f['Name']), size_hint: cleanText(f['Größe']), legal_form: cleanText(f['Rechtsform']),
       exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], allPs.map((p) => p.title), opts && opts.blocklist)],
-      match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: allPs.length,
+      match_status: cleanText(f['Abgleich']) || 'ok', posting_count: allPs.length,
       // all postings, also closed ones and training ads: the head count describes the company, like the exclusions above
       size_in_text: allPs.reduce((mx, p) => (typeof p.size_in_text === 'number' && p.size_in_text > mx ? p.size_in_text : mx), 0) || null,
     };
+    // #518: DNC through the company, its domain, one of its numbers (also the numbers in its ads) or its name key
+    const ownPhones = firmPhones(f).concat(allPs.map((p) => normPhone(p.contact_phone)).filter(Boolean));
+    const plz = normPostalCode(f['PLZ']);
+    const keyPlz = key ? dnc.keyPlz[key] : null;
+    const namesake = !!keyPlz && !!plz && keyPlz.every((z) => z && z !== plz);
+    company.dnc = f['DNC'] === true || dnc.firmIds.has(f.id) || (!!firmDomain(f) && dnc.domains.has(firmDomain(f)))
+      || ownPhones.some((n) => dnc.phones.has(n)) || (!!keyPlz && !namesake);
+    company.dnc_same_name = namesake;
     // Testdaten an Firma, Anzeige oder am Lead, der fest mit dieser Firma verknüpft ist (Graphify, PR #270).
     // Nicht bei Treffer nur über Telefon/Firmen-Schlüssel: sonst käme eine echte Firma in eine Test-Kampagne (PR #276).
     const test = f['Testdaten'] === true || allPs.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
@@ -1630,6 +1713,8 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     // That covers DNC, an earlier objection, exclusions and, since #320, only training ads.
     // Reasons that already send the company to review stay next to the new one (Graphify, PR #378).
     if (!existing && (byKey.length > 1 || byPhone.length > 1) && elig.status !== 'blocked') { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads', ...elig.reasons.filter((x) => x !== 'multiple_existing_leads')]; elig.legal_basis = ''; }
+    // #518: the number already belongs to a lead of another company
+    if (!existing && phoneOfOther && elig.status !== 'blocked') { elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons : [])]; elig.status = 'needs_review'; elig.legal_basis = ''; }
     // #288: the decision of a human on a lead in review
     const decided = existing ? applyReviewDecision(elig, existing) : { fields: {} };
     if (existing) { elig.status = decided.status; elig.reasons = decided.reasons; elig.legal_basis = decided.legal_basis; }
@@ -2857,7 +2942,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-21.1';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-21.2';
 const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
 const b = $('Aufbereiten').first().json;
 const start = $('Start prüfen').first().json;
@@ -2924,8 +3009,6 @@ return b.companies.map((c) => {
     'PLZ': c.postal_code,
     'Website-Domain': c.website_domain,
     'Telefone': c.phones.join('\\n'),
-    'Abgleich': c.status,
-    'Prüfen gegen': c.needs_review_with || '',
     'Signale': c.signals.map((s) => s.id),
     'Signal-Belege': JSON.stringify(c.signals).slice(0, 90000),
     'Zuletzt gesehen': b.now,
@@ -2938,7 +3021,8 @@ return b.companies.map((c) => {
   if (c.legal_form) row['Rechtsform'] = c.legal_form;
   if (c.size_hint) { row['Größe'] = c.size_hint; row['Größe Quelle'] = c.size_source; }
   if (c.exclusions.length) row['Ausschlüsse'] = c.exclusions;
-  if (c.id) row.id = c.id; else row['Zuerst gesehen'] = b.now;
+  // #518: the review note of a known company is a human's to change; only a new company gets one
+  if (c.id) row.id = c.id; else { row['Zuerst gesehen'] = b.now; row['Abgleich'] = c.status; row['Prüfen gegen'] = c.needs_review_with || ''; }
   return { json: row };
 });`
     }

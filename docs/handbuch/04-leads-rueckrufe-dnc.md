@@ -76,6 +76,8 @@ Regeln aus [AGENTS.md](../../AGENTS.md) §5 (Entscheidung Denis vom 2026-12-17, 
 - **„Nicht mehr anrufen“** (ausdrücklicher Sperrwunsch) → höflich beenden, Lead auf DNC, nie erneut wählen.
 - **„Kein Interesse“** → höflich beenden, Lead auf `closed_lost` und nicht wählbar, aber **kein** DNC. Schaltet die Firma später eine neue Anzeige, darf sie wieder angesprochen werden (#501).
 
+**DNC gilt für die Firma, nicht nur für den einen Lead** (#518, im Quelltext; in n8n erst nach der Übernahme): Hat ein Lead DNC oder steht an der Firma `DNC` = an, legt „Leads aus Firmen“ für diese Firma keinen neuen Lead an und sperrt vorhandene. Das gilt auch, wenn dieselbe Firma unter anderem Namen oder mit anderer Nummer wieder auftaucht, solange Datensatz, Website-Domain, eine Nummer oder der Firmen-Schlüssel übereinstimmen. Gleicher Name in einer anderen PLZ kann eine andere Firma sein: Der Lead kommt dann in die Prüfung (Grund `dnc_same_name_other_plz`) und wird nur nach Ihrer Freigabe anrufbar. Steht in den Gründen `phone_of_other_company`, gehört die Nummer schon zu einem Lead einer anderen Firma; bitte beide vergleichen.
+
 **Im Gespräch** macht das die Agentin selbst: Ergebnis „Sperrwunsch“ (`dnc_requested`) setzt am Lead `DNC` = an und `Wählbar` = aus. „Kein Interesse“ und „Passt nicht“ setzen `Wählbar` = aus ([Vertrag](../contracts/tools-webhook.md), `log_call_outcome`). Für einen Lead mit DNC lehnen die Werkzeuge der Agentin auch Angebot, Zweittermin, Mail und Rechnung ab (`lead_dnc`).
 
 **Von Hand** (Wunsch kam per Mail, Telefon oder Beschwerde):
