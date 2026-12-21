@@ -87,6 +87,9 @@ class WriteError extends Error {
   }
 }
 
+/** Höchstens so viele Seiten (je 100 Zeilen) liest configRows für die gesuchten Schlüssel. */
+const CONFIG_MAX_PAGES = 10;
+
 function writer(env: ControlEnv, doFetch: typeof fetch) {
   const base = `${env.AIRTABLE_API_URL}/v0/${env.AIRTABLE_BASE_ID}`;
   const call = async (path: string, method: string, body?: unknown): Promise<any> => {
@@ -111,8 +114,17 @@ function writer(env: ControlEnv, doFetch: typeof fetch) {
   return {
     async configRows(keys: string[], extra: string[] = []): Promise<Rec[]> {
       const formula = `OR(${keys.map((k) => `{Schlüssel}='${k}'`).join(',')})`;
-      const body = await call(`${TABLES.config}/listRecords`, 'POST', { fields: ['Schlüssel', 'Wert', ...extra], filterByFormula: formula, pageSize: 100 });
-      return body.records ?? [];
+      // Alle Seiten lesen: Der Kill-Switch muss jede Zeile eines doppelten Schlüssels sehen, auch nach der 100.
+      // Mehr als CONFIG_MAX_PAGES Seiten gelten als Fehler, damit nie ein Teil als „alles“ durchgeht.
+      const rows: Rec[] = [];
+      let offset: string | undefined;
+      for (let page = 0; page < CONFIG_MAX_PAGES; page += 1) {
+        const body = await call(`${TABLES.config}/listRecords`, 'POST', { fields: ['Schlüssel', 'Wert', ...extra], filterByFormula: formula, pageSize: 100, ...(offset ? { offset } : {}) });
+        rows.push(...(body.records ?? []));
+        offset = typeof body.offset === 'string' && body.offset ? body.offset : undefined;
+        if (!offset) return rows;
+      }
+      throw new WriteError(-1);
     },
     /** #510: Einträge im Fehler-Log, die den Wählbetrieb seit `since` ausschalten (Voice Control). */
     async dialOffSince(since: string): Promise<Rec[]> {
@@ -373,14 +385,20 @@ async function dialOffAll(w: ReturnType<typeof writer>, rows: Rec[], viewer: str
   // Der Kurztext enthält „Config.dial_enabled“ und „→ false“: so findet ihn die Prüfung nach einem Einschalten (dialOffSince).
   const change = `Config.dial_enabled ${JSON.stringify(oldValue)} → false (Schlüssel steht ${rows.length}-mal in Config, alle Zeilen ausgeschaltet)`;
   // Die letzte Zeile zuerst: sie gilt im Dispatcher. Scheitert ein Aufruf, laufen die übrigen trotzdem
-  // (über 10 Zeilen braucht es mehrere), damit möglichst jede Zeile aus ist. Gemeldet wird der erste Fehler.
+  // (über 10 Zeilen braucht es mehrere), damit möglichst jede Zeile aus ist. Gemeldet wird der erste Fehler;
+  // eine Zeitüberschreitung in irgendeinem Aufruf zählt aber für alle: dann ist der Ausgang offen.
   const ordered = [...rows].reverse();
   let firstError: WriteError | null = null;
+  let timedOut = false;
+  let written = 0;
   for (let i = 0; i < ordered.length; i += 10) {
     try {
       await w.patchMany(TABLES.config, ordered.slice(i, i + 10).map((r) => ({ id: r.id, fields: { Wert: 'false' } })));
+      written += 1;
     } catch (error) {
-      firstError ??= error instanceof WriteError ? error : new WriteError(-1);
+      const writeError = error instanceof WriteError ? error : new WriteError(-1);
+      firstError ??= writeError;
+      if (writeError.status === 0) timedOut = true;
     }
   }
   if (firstError) {
@@ -389,18 +407,21 @@ async function dialOffAll(w: ReturnType<typeof writer>, rows: Rec[], viewer: str
     // false, hat der Kill-Switch gegriffen. Nach einer Zeitüberschreitung kann der Aufruf noch ankommen; zeigt das
     // Lesen dann noch nicht „aus“, ist der Ausgang unklar und nicht „nicht ausgeführt“.
     let arrived = false;
-    let unclear = false;
+    // Ein Teil der Zeilen ist aus: ein Aufruf kam durch oder das Lesen zeigt schon ausgeschaltete Zeilen.
+    let partial = written > 0;
     try {
       const again = configRowsOf(await w.configRows(['dial_enabled']), 'dial_enabled');
       arrived = again.length > 0 && again.every((r) => rowValue(r) === 'false');
-      if (!arrived && status === 0) unclear = true;
+      if (again.some((r, i) => rowValue(r) === 'false' && old[i] !== 'false')) partial = true;
     } catch {
-      unclear = status === 0;
+      // Stand nicht lesbar: es bleibt bei dem, was die Aufrufe gemeldet haben
     }
+    const unclear = !arrived && timedOut;
     if (!arrived) {
       const result = unclear ? fail(502, 'change_unclear') : errorCode(status);
+      const outcome = unclear ? 'Ausführung unklar' : partial ? 'nur zum Teil ausgeführt' : 'nicht ausgeführt';
       try {
-        await w.log(entry(`Voice Control: ${unclear ? 'Ausführung unklar' : 'nicht ausgeführt'}: ${change}`, { ausgefuehrt: unclear ? null : false, grund: result.ok ? '' : result.code }));
+        await w.log(entry(`Voice Control: ${outcome}: ${change}`, { ausgefuehrt: unclear ? null : partial ? 'teilweise' : false, grund: result.ok ? '' : result.code }));
       } catch {
         // nichts weiter: die Antwort nennt den Fehler schon
       }

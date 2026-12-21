@@ -515,3 +515,9 @@ test('#524 Takt des Dispatchers: außerhalb Mo–Fr 8–18 Uhr (Europe/Berlin) n
   // Mit der Standard-Anrufzeit 09:00–17:00 bleibt der Grund wie bisher.
   assert.equal(buildSummary(raw(), new Date('2026-12-01T06:30:00.000Z'), 'all').mode.reasonCode, 'outside_hours');
 });
+
+test('#524 (Graphify PR #566): toLead geht auch direkt in map (zweites Argument ist dann der Index)', async () => {
+  const { toLead } = await import('../src/airtable.ts');
+  const records = [{ id: 'recL1', fields: { Telefon: '+49 30 0000001' } }, { id: 'recL2', fields: { Telefon: '+49 30 0000002' } }];
+  assert.deepEqual(records.map(toLead).map((l) => l.id), ['recL1', 'recL2']);
+});

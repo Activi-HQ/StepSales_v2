@@ -222,7 +222,9 @@ const link = (f: Fields, name: string): string | null => {
 };
 const links = (f: Fields, name: string): string[] => (Array.isArray(f[name]) ? (f[name] as unknown[]).filter((x): x is string => typeof x === 'string') : []);
 
-export function toLead({ id, fields: f }: AirtableRecord, group: PhoneGroups = phoneGroups()): Lead {
+export function toLead({ id, fields: f }: AirtableRecord, groupOf?: PhoneGroups | number): Lead {
+  // Auch als `records.map(toLead)` brauchbar: map gibt als zweites Argument den Index mit, keine Gruppierung.
+  const group = typeof groupOf === 'function' ? groupOf : phoneGroups();
   return {
     id,
     firma: text(f, 'Firma'),

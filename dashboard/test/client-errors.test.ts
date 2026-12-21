@@ -905,7 +905,9 @@ test('#524 (M20) Zustandswechsel: schaltet jemand anders um, lädt die Karte mit
   await controlLoads(ui, 2);
   assert.deepEqual(buttons(ui).slice(0, 1), ['Ausschalten']);
   assert.ok(!buttons(ui).includes('Einschalten'));
-  assert.ok(textOf(ui.byId('control')).includes('an'));
+  // Genau das Feld „aktueller Wert“ der Zeile „Wählbetrieb“, nicht irgendein „an“ im Text der Karte.
+  const dialState = "$('control').children.find((row) => row.children[0] && row.children[0].textContent === t('control.dial')).children[1].textContent";
+  assert.equal(ui.run(dialState), 'an');
   // Und zurück: jemand drückt den Kill-Switch.
   summary.mode.dialEnabled = false;
   ui.respondWith((path) => (path.startsWith('/api/summary') ? jsonResponse(200, summary)

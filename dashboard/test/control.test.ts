@@ -22,7 +22,7 @@ beforeEach(() => resetStateForTests());
 
 type Call = { method: string; path: string; body: any; auth: string | null };
 
-function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failPatchFrom?: number; patchTimeout?: boolean; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
+function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failPatchFrom?: number; patchTimeout?: boolean; patchTimeoutFrom?: number; pageRows?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
   let logCalls = 0;
   let patchCalls = 0;
   const calls: Call[] = [];
@@ -38,7 +38,13 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     calls.push({ method, path, body, auth: new Headers(init?.headers).get('authorization') });
-    if (path === `${TABLES.config}/listRecords`) return new Response(JSON.stringify({ records: config }));
+    if (path === `${TABLES.config}/listRecords`) {
+      // pageRows: Airtable liefert seitenweise und nennt mit `offset`, dass noch Zeilen folgen.
+      if (!over.pageRows) return new Response(JSON.stringify({ records: config }));
+      const from = Number(body?.offset ?? 0);
+      const to = from + over.pageRows;
+      return new Response(JSON.stringify({ records: config.slice(from, to), ...(to < config.length ? { offset: String(to) } : {}) }));
+    }
     // #510: Fehler-Log nach einem Ausschalten seit dem Einschalten durchsuchen
     if (path === `${TABLES.errors}/listRecords`) {
       const n = over.offEntries ?? 0;
@@ -51,7 +57,7 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
     if (method === 'PATCH') {
       patchCalls += 1;
       // patchTimeout: der Aufruf kommt nicht an und der Client bricht ab (Netzfehler = Status 0 im Worker).
-      if (over.patchTimeout) throw new Error('timeout');
+      if (over.patchTimeout || (over.patchTimeoutFrom && patchCalls >= over.patchTimeoutFrom)) throw new Error('timeout');
       if (over.failPatch && patchCalls >= (over.failPatchFrom ?? 1)) return new Response('{}', { status: over.failPatch });
       // Gespeicherten Stand nachführen, damit erneutes Lesen den neuen Wert sieht.
       for (const r of body.records) {
@@ -716,7 +722,10 @@ test('#524 (G14, Graphify PR #566): über 10 doppelte Zeilen: scheitert ein Aufr
   assert.equal(late.writes().length, 2);
   assert.equal(late.writes()[0].body.records[0].id, 'recCFG10');
   assert.equal(late.writes()[0].body.records.length, 10);
-  assert.ok(String(late.logs()[0].body.records[0].fields.Kurztext).includes('nicht ausgeführt'));
+  // Ein Aufruf kam durch: der Eintrag sagt „nur zum Teil“, nicht „nicht ausgeführt“.
+  const lateFields = late.logs()[0].body.records[0].fields;
+  assert.ok(String(lateFields.Kurztext).includes('nur zum Teil ausgeführt'));
+  assert.equal(JSON.parse(String(lateFields.Meldung)).ausgefuehrt, 'teilweise');
   // Der erste Aufruf scheitert: der zweite läuft trotzdem.
   const early = world({ config, failPatch: 500 });
   assert.equal((await early.post({ action: 'dial_enabled', value: false, confirm: true })).status, 502);
@@ -731,4 +740,23 @@ test('#524 (G14, Graphify PR #566): Zeitüberschreitung beim Ausschalten mit dop
   const fields = w.logs()[0].body.records[0].fields;
   assert.ok(String(fields.Kurztext).includes('Ausführung unklar'));
   assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, null);
+});
+
+test('#524 (G14, Graphify PR #566): Zeitüberschreitung in einem späteren Aufruf nach einem anderen Fehler heißt „unklar“', async () => {
+  const config: [string, string][] = Array.from({ length: 20 }, () => ['dial_enabled', 'true']);
+  // Erster Aufruf 429 (nicht geschrieben), zweiter läuft in die Zeitüberschreitung (kann noch ankommen).
+  const w = world({ config, failPatch: 429, patchTimeoutFrom: 2 });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.deepEqual(await response.json(), { ok: false, code: 'change_unclear' });
+  const fields = w.logs()[0].body.records[0].fields;
+  assert.ok(String(fields.Kurztext).includes('Ausführung unklar'));
+  assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, null);
+});
+
+test('#524 (G14, Graphify PR #566): doppelter Schlüssel über mehr als eine Seite: alle Seiten werden gelesen und ausgeschaltet', async () => {
+  const config: [string, string][] = Array.from({ length: 5 }, () => ['dial_enabled', 'true']);
+  const w = world({ config, pageRows: 2 });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 200);
+  assert.deepEqual(w.writes()[0].body.records.map((r: { id: string }) => r.id), ['recCFG4', 'recCFG3', 'recCFG2', 'recCFG1', 'recCFG0']);
 });
