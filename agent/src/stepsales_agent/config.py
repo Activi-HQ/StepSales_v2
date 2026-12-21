@@ -88,6 +88,24 @@ def _env_float(name: str, default: float) -> float:
         raise ConfigError(f"{name} muss eine Zahl sein, ist aber {raw!r}") from exc
 
 
+def _drop_blank_openai_base_url() -> None:
+    """Ein leeres OPENAI_BASE_URL verschwindet aus der Umgebung (#586).
+
+    Die SDKs lesen die Variable selbst und kennen kein „leer heißt Standard“:
+
+    * ``livekit/agents/llm/_realtime/gpt_live.py`` nimmt
+      ``os.getenv("OPENAI_BASE_URL", OPENAI_BASE_URL)`` — ein leerer Wert überstimmt den
+      Standard ``https://api.openai.com/v1``.
+    * ``openai/_client_auth.py`` nimmt ``os.environ.get("OPENAI_BASE_URL")`` ohne Standard.
+
+    Die Folge ist ``UnsupportedProtocol: Request URL is missing an 'http://' or 'https://'
+    protocol`` — und zwar erst beim **ersten Anruf**, nicht beim Start. Hier gilt leer
+    deshalb als „nicht gesetzt“; die Zusage „leer = globaler Endpunkt“ stimmt damit wirklich.
+    """
+    if _env("OPENAI_BASE_URL") is None:
+        os.environ.pop("OPENAI_BASE_URL", None)
+
+
 @dataclass(frozen=True)
 class Settings:
     variant: Variant
@@ -162,6 +180,9 @@ def _is_safe_webhook_url(url: str) -> bool:
 
 
 def load_settings() -> Settings:
+    # vor allem anderen: die Umgebung normalisieren, bevor ein SDK sie liest (#586)
+    _drop_blank_openai_base_url()
+
     variant_raw = (_env("STEPSALES_VARIANT") or "").lower()
     if variant_raw not in AGENT_NAMES:
         raise ConfigError(

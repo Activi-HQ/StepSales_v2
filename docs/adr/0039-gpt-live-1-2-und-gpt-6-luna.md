@@ -13,7 +13,7 @@ Geprüft am 2026-12-21 gegen die OpenAI-Dokumentation und das SDK:
 - **`gpt-live-1.2` ist nicht EU-datenresidenzfähig.** In der Tabelle „Which models and features are eligible for data residency?“ stehen für `/v1/live/sessions` als *Supported models and snapshots* nur `gpt-live-1` und `gpt-live-1.1`. `gpt-live-1.2` fehlt.
 - **Das Backend-Modell ist davon unberührt.** `gpt-6-luna` ist für `/v1/responses` **inklusive** Europa gelistet. OpenAI empfiehlt in der Delegations-Doku wörtlich: „Start with `gpt-6-luna`, or try `gpt-6-sol` for more complex backend tasks.“
 - **LiveKit Agents kennt 1.2 nicht.** Eine Code-Suche im Repo `livekit/agents` nach `gpt-live-1.2` liefert keine Treffer; die LiveKit-Doku führt nur `openai/gpt-live-1` und `openai/gpt-live-1.1` und sagt weiterhin „Audio only. The plugin doesn't support video or image input“. Der Plugin-Pfad ist WebSocket (`aiohttp ws_connect` auf `<base_url>/live/sessions`) und setzt `audio.format` — Video ist darüber nicht übertragbar.
-- **Der Agent fährt den globalen Endpunkt.** `OPENAI_BASE_URL` ist leer → `https://api.openai.com/v1` (`gpt_live.py:42`). Der EU-Weg ist seit #556 nicht mehr blockierend und liegt als Discussion #558 auf `feature:später`.
+- **Der Agent fährt den globalen Endpunkt.** `OPENAI_BASE_URL` bleibt leer; `load_settings()` entfernt leere Werte aus der Umgebung, damit der SDK-Standard `https://api.openai.com/v1` greift (#586 — vorher brach ein leerer Wert die Verbindung erst beim ersten Anruf). Der EU-Weg ist seit #556 nicht mehr blockierend und liegt als Discussion #558 auf `feature:später`.
 - **`gpt-live-1` ist abgekündigt** (OpenAI: Deprecated, Shutdown 1. Juni 2027, Ersatz `gpt-live-1.1`).
 
 ## Entscheidung
