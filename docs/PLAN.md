@@ -369,6 +369,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #367 | Denis | Hormon-Modul in Betrieb nehmen | offen | #368. Sechs Schritte, je mit eigenem „bestätige“ |
 | #364 | Claude | Voice Control: Rücknahme nach Protokollfehler | offen | PR #377 ist offen (Entwurf, Entscheidung Denis) |
 | #369 | Claude | Epic Gemini 3.8 Live (#370 und #373 Denis; #371, #372, #374) | geschlossen 2026-12-15 (nicht geplant) | Feature für später, verschoben nach [Discussion #459](https://github.com/dsactivi-2/StepSales_v2/discussions/459) |
+| #551, #589 | Claude | SDK-Updates: `livekit-agents` 1.8.13 → 1.9.6 und `openai` 3.59.0 → 3.74.1 | geschlossen 2026-12-21 (**nach dem Deploy**) | Entscheidung Denis, 2026-12-21: die SDKs werden aktualisiert, aber **erst nach dem Deploy**. Beide Issues geschlossen, der Inhalt steht in [Discussion #590](https://github.com/dsactivi-2/StepSales_v2/discussions/590) (Labels `nach Deploy` + `Futures`); **#552 wartet darauf**. Aufwand geschätzt: LiveKit **≈ 12–16 h Agent + 4–5 h Mensch** (1.9.0 erzwingt den AMD-Umbau), OpenAI **≈ 1,5 h** und unabhängig davon. **Bis dahin läuft der gepinnte Stand 1.8.13 / 3.59.0** — deployt am 2026-12-21. |
 
 ### Offen bei Denis
 
