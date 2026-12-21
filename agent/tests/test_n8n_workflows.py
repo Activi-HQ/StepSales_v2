@@ -2191,3 +2191,23 @@ def test_empty_package_cap_uses_default(agent_tools_src: str) -> None:
     """Graphify, PR #539: leeres „Max Rabatt“ gilt als nicht gesetzt (Standard 10 %)."""
     ok = _offer_with(agent_tools_src, "10", "", discount_percent=10)
     assert ok["_action"] == "create", ok
+
+
+# Grenze des n8n-MCP-Werkzeugs update_workflow (gelesen 2026-12-21, #546)
+GROUP_DESCRIPTION_MAX = 145
+
+
+def test_group_descriptions_fit_n8n_limit() -> None:
+    """Längere Gruppenbeschreibungen lassen sich nicht nach n8n übernehmen.
+
+    Quelltext und n8n liefen dann auseinander.
+    """
+    src = Path(__file__).resolve().parents[2] / "n8n" / "workflows" / "src"
+    pattern = re.compile(r"\.group\(\s*'([^']*)'[^)]*?description:\s*'((?:[^'\\]|\\.)*)'", re.S)
+    too_long = []
+    for path in sorted(src.glob("*.ts")):
+        for match in pattern.finditer(path.read_text(encoding="utf-8")):
+            if len(match.group(2)) > GROUP_DESCRIPTION_MAX:
+                too_long.append(f"{path.name}: {match.group(1)} ({len(match.group(2))})")
+    assert not too_long, too_long
+    assert any(pattern.finditer((src / "agent-tools.ts").read_text(encoding="utf-8")))

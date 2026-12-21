@@ -648,6 +648,17 @@ Am Node „Appointment: calendar event“ ist jetzt die Credential „StepSales 
 - Damit gelten die Hinweise „Credential fehlt“ in den Tabellen oben und in der Credential-Liste nicht mehr.
 - Nicht geprüft: ob die OAuth-Verbindung funktioniert und ob `Config.kalender_id` stimmt. Das zeigt erst ein Lauf von `schedule_second_call`, und Agent-Tools ist inaktiv.
 
+### Agent-Tools übernommen: #523 und #438 (2026-12-21, 16:58 bis 17:01)
+
+Freigabe: Denis im Chat, 2026-12-21, 16:56 Uhr („Freigabe“ auf die Frage nach der Übernahme von Agent-Tools). Übernommen von Claude mit `update_workflow` aus dem Quelltext von `main` `c8ca4dd` in drei Schritten und einer Korrektur an der Notiz. Vorher `89d0ca8d` (Kalender-Credential), danach `6edd85b8-18fe-4473-a6da-b2c3c742b662`. Der Workflow bleibt **inaktiv**, nichts veröffentlicht, nichts ausgeführt.
+
+- Neu: „Check call lead“, „Call matches lead?“ und „Respond mismatch“ zwischen „Find call“ und „Route by tool“ (#523, `call_lead_mismatch` für alle schreibenden Tools); „Channels: find statements“ zwischen „List active channels“ und „Channels result“ (#438, Tabelle `Marketing-Aussagen`); Feld `Leistungen` in „List active channels“.
+- Neuer Code in „Follow-up: prepare“, „Appointment: check slot“, „Payment link: check“, „Payment link result“ und „Channels result“.
+- Zwei Gruppenbeschreibungen (`kanaele_empfehlen`, `send_payment_link`) waren länger als die 145 Zeichen, die `update_workflow` annimmt. Sie sind im Quelltext gekürzt; ein Test prüft die Grenze für alle Workflows (`test_group_descriptions_fit_n8n_limit`).
+- Abgleich nach `docs/runbooks/n8n-abgleich.md` gegen diesen Quelltext (2026-12-21, 17:02 Uhr): „Ergebnis: gleich“, Code-Nodes 24 von 24 gleich, Nodes 68/68, Verbindungen 84/84, Notizen 1/1, Gruppen 10/10. Die Credential „StepSales Google Calendar“ an „Appointment: calendar event“ ist erhalten.
+- Nicht geprüft: ein Lauf. Agent-Tools ist inaktiv; die Pflichttests V10, V11, V12 und B01 (`docs/testing/CHANGE-RULES.md`) brauchen den Telefonie-Betrieb.
+- Rückweg: Version `89d0ca8d-e396-4a8d-8dee-8fbe3cd0b868` wiederherstellen, nur nach „bestätige“.
+
 ## Quelltext weiter als n8n: Leistungen und Marketing-Aussagen in `kanaele_empfehlen` (#438, 2026-12-21)
 
 Nur Quelltext, **nicht in n8n übernommen** und nichts aktiviert (erst nach „bestätige“). Airtable ist vorbereitet: Tabelle `Marketing-Aussagen` (`tbldRL9ECYi3fxhWK`) und `Kanäle.Leistungen` sind am 2026-12-21 angelegt und leer ([`airtable/schema.md`](../../airtable/schema.md)). Die Übernahme hängt nicht am Agent-Deploy: Der Agent reicht das Tool-Ergebnis unverändert durch, und solange nichts eingetragen ist, kommen `leistungen: []` und `aussagen: []`. Wie die Agentin eine Aussage sagt, steht noch nicht im Prompt (ADR-0038, Schritt E; Prompting Denis).
