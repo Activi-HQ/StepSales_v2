@@ -853,9 +853,13 @@ def test_payment_link_result_hides_link_and_reports_status(agent_tools_src: str)
     again = _payment_result(agent_tools_src, check, {"ok": True, "data": dict(data, existing=True)})
     assert again["data"]["status"] == "already_sent"
     # offene Rechnung, deren Versand gescheitert oder nicht belegt ist: kein „verschickt“
+    # ebenso eine neue Rechnung ohne belegten Versand (#523, Graphify PR #569)
     for unsent in (
         dict(data, existing=True, sent=False),
         {"payment_ref": "in_x", "existing": True},
+        dict(data, existing=False, sent=False),
+        {"payment_ref": "in_x", "existing": False},
+        {"payment_ref": "in_x"},
     ):
         retry = _payment_result(agent_tools_src, check, {"ok": True, "data": unsent})
         assert retry["ok"] is False

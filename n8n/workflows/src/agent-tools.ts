@@ -1012,8 +1012,10 @@ const r = $('Payment link: create invoice').first().json;
 if (!r || typeof r.ok !== 'boolean') return [{ json: { ok: false, error: { code: 'payment_failed', message: 'Zahlungs-Baustein ohne Antwort' } } }];
 if (!r.ok) return [{ json: r }];
 const d = r.data || {};
-// Offene Rechnung aus einem früheren Aufruf, deren Versand nicht belegt ist: nicht als verschickt melden.
-if (d.existing === true && d.sent !== true) return [{ json: { ok: false, error: { code: 'invoice_send_failed', message: 'Die Rechnung ist angelegt, wurde aber nicht verschickt. Das Team verschickt sie.' } } }];
+// Versand nicht belegt (sent fehlt oder ist nicht true): nie als verschickt melden. Gilt für die offene Rechnung aus einem
+// früheren Aufruf und, als zweite Linie, für eine neue (#523, Graphify PR #569): „Zahlung“ antwortet dort heute schon mit
+// ok:false, aber ein „sent“ hier darf nicht davon abhängen.
+if (d.sent !== true) return [{ json: { ok: false, error: { code: 'invoice_send_failed', message: 'Die Rechnung ist angelegt, wurde aber nicht verschickt. Das Team verschickt sie.' } } }];
 // Der Link zur Bezahlseite geht nicht an das Modell: Er steht in der Mail von Stripe, am Telefon ist er nutzlos.
 return [{ json: { ok: true, data: { payment_ref: d.payment_ref, status: d.existing === true ? 'already_sent' : 'sent', invoice_number: d.invoice_number || null, amount: d.amount, due_date: d.due_date || null } } }];`
     }
