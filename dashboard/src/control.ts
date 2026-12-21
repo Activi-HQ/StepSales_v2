@@ -372,22 +372,30 @@ async function dialOffAll(w: ReturnType<typeof writer>, rows: Rec[], viewer: str
   });
   // Der Kurztext enthält „Config.dial_enabled“ und „→ false“: so findet ihn die Prüfung nach einem Einschalten (dialOffSince).
   const change = `Config.dial_enabled ${JSON.stringify(oldValue)} → false (Schlüssel steht ${rows.length}-mal in Config, alle Zeilen ausgeschaltet)`;
-  try {
-    for (let i = 0; i < rows.length; i += 10) {
-      await w.patchMany(TABLES.config, rows.slice(i, i + 10).map((r) => ({ id: r.id, fields: { Wert: 'false' } })));
+  // Die letzte Zeile zuerst: sie gilt im Dispatcher. Scheitert ein Aufruf, laufen die übrigen trotzdem
+  // (über 10 Zeilen braucht es mehrere), damit möglichst jede Zeile aus ist. Gemeldet wird der erste Fehler.
+  const ordered = [...rows].reverse();
+  let firstError: WriteError | null = null;
+  for (let i = 0; i < ordered.length; i += 10) {
+    try {
+      await w.patchMany(TABLES.config, ordered.slice(i, i + 10).map((r) => ({ id: r.id, fields: { Wert: 'false' } })));
+    } catch (error) {
+      firstError ??= error instanceof WriteError ? error : new WriteError(-1);
     }
-  } catch (error) {
-    const status = error instanceof WriteError ? error.status : -1;
-    // Zeitüberschreitung: der Stand ist offen. Neu lesen; stehen alle Zeilen auf false, hat der Kill-Switch gegriffen.
+  }
+  if (firstError) {
+    const status = firstError.status;
+    // Der Stand ist offen (Zeitüberschreitung oder nur ein Teil geschrieben). Neu lesen: stehen alle Zeilen auf
+    // false, hat der Kill-Switch gegriffen. Nach einer Zeitüberschreitung kann der Aufruf noch ankommen; zeigt das
+    // Lesen dann noch nicht „aus“, ist der Ausgang unklar und nicht „nicht ausgeführt“.
     let arrived = false;
     let unclear = false;
-    if (status === 0) {
-      try {
-        const again = configRowsOf(await w.configRows(['dial_enabled']), 'dial_enabled');
-        arrived = again.length > 0 && again.every((r) => rowValue(r) === 'false');
-      } catch {
-        unclear = true;
-      }
+    try {
+      const again = configRowsOf(await w.configRows(['dial_enabled']), 'dial_enabled');
+      arrived = again.length > 0 && again.every((r) => rowValue(r) === 'false');
+      if (!arrived && status === 0) unclear = true;
+    } catch {
+      unclear = status === 0;
     }
     if (!arrived) {
       const result = unclear ? fail(502, 'change_unclear') : errorCode(status);

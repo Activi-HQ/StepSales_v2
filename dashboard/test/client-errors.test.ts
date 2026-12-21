@@ -881,7 +881,8 @@ test('#524 (M20): „Ausschalten“ steht bei „an“ und bei „aus“ da; „
   // Ohne Schreib-Token bleiben beide gesperrt (nur Anzeige).
   ui.respondWith((path) => (path === '/api/control/options' ? options({ dialEnabled: false, writable: false }) : undefined));
   await ui.run('loadControl()');
-  assert.equal(ui.run("Array.from($('control').querySelectorAll('button')).every((b) => b.disabled)"), true);
+  assert.deepEqual(buttons(ui), ['Einschalten', 'Ausschalten', 'Setzen']);
+  assert.deepEqual(JSON.parse(String(ui.run("JSON.stringify(Array.from($('control').querySelectorAll('button')).map((b) => b.disabled))"))), [true, true, true]);
 });
 
 test('#524 (M20) Zustandswechsel: schaltet jemand anders um, lädt die Karte mit dem nächsten Takt nach', async () => {

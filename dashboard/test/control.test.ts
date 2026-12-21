@@ -22,8 +22,9 @@ beforeEach(() => resetStateForTests());
 
 type Call = { method: string; path: string; body: any; auth: string | null };
 
-function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
+function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failPatchFrom?: number; patchTimeout?: boolean; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
   let logCalls = 0;
+  let patchCalls = 0;
   const calls: Call[] = [];
   const config = (over.config ?? [['dial_enabled', 'false'], ['max_parallel_calls', '1'], ['max_parallel_hard_limit', '3']])
     .map(([k, v], i) => ({ id: `recCFG${i}`, fields: { Schlüssel: k, Wert: v } }));
@@ -48,7 +49,10 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
       return rec ? new Response(JSON.stringify(rec)) : new Response('{}', { status: 404 });
     }
     if (method === 'PATCH') {
-      if (over.failPatch) return new Response('{}', { status: over.failPatch });
+      patchCalls += 1;
+      // patchTimeout: der Aufruf kommt nicht an und der Client bricht ab (Netzfehler = Status 0 im Worker).
+      if (over.patchTimeout) throw new Error('timeout');
+      if (over.failPatch && patchCalls >= (over.failPatchFrom ?? 1)) return new Response('{}', { status: over.failPatch });
       // Gespeicherten Stand nachführen, damit erneutes Lesen den neuen Wert sieht.
       for (const r of body.records) {
         const row = config.find((c) => c.id === r.id);
@@ -175,7 +179,8 @@ test('#524 (G14): Kill-Switch bei doppeltem dial_enabled schaltet jede Zeile aus
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { ok: true, changed: true, action: 'dial_enabled', old: true, new: false, logged: true });
   assert.equal(w.writes().length, 1);
-  assert.deepEqual(w.writes()[0].body.records, [{ id: 'recCFG0', fields: { Wert: 'false' } }, { id: 'recCFG1', fields: { Wert: 'false' } }]);
+  // Die letzte Zeile (sie gilt im Dispatcher) steht vorn.
+  assert.deepEqual(w.writes()[0].body.records, [{ id: 'recCFG1', fields: { Wert: 'false' } }, { id: 'recCFG0', fields: { Wert: 'false' } }]);
   // Erst schreiben, dann protokollieren; der Kurztext passt zur Suche nach einem Ausschalten (#510).
   const order = w.calls.filter((c) => c.method === 'PATCH' || (c.method === 'POST' && c.path === TABLES.errors)).map((c) => c.method);
   assert.deepEqual(order, ['PATCH', 'POST']);
@@ -700,4 +705,30 @@ test('Wählbetrieb einschalten: unklarer Ausgang (Zeitüberschreitung, Lesen sch
   assert.equal(response.status, 502);
   assert.equal((await response.json()).code, 'change_unclear');
   assert.deepEqual(patches, ['true', 'false']);
+});
+
+test('#524 (G14, Graphify PR #566): über 10 doppelte Zeilen: scheitert ein Aufruf, laufen die übrigen; die geltende Zeile zuerst', async () => {
+  const config: [string, string][] = Array.from({ length: 11 }, () => ['dial_enabled', 'true']);
+  // Der zweite Aufruf scheitert: Die letzte Zeile (recCFG10) war im ersten und ist aus; gemeldet wird der Fehler.
+  const late = world({ config, failPatch: 500, failPatchFrom: 2 });
+  const response = await late.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 502);
+  assert.equal(late.writes().length, 2);
+  assert.equal(late.writes()[0].body.records[0].id, 'recCFG10');
+  assert.equal(late.writes()[0].body.records.length, 10);
+  assert.ok(String(late.logs()[0].body.records[0].fields.Kurztext).includes('nicht ausgeführt'));
+  // Der erste Aufruf scheitert: der zweite läuft trotzdem.
+  const early = world({ config, failPatch: 500 });
+  assert.equal((await early.post({ action: 'dial_enabled', value: false, confirm: true })).status, 502);
+  assert.equal(early.writes().length, 2);
+});
+
+test('#524 (G14, Graphify PR #566): Zeitüberschreitung beim Ausschalten mit doppeltem Schlüssel heißt „unklar“, nicht „nicht ausgeführt“', async () => {
+  const w = world({ config: [['dial_enabled', 'true'], ['dial_enabled', 'true']], patchTimeout: true });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { ok: false, code: 'change_unclear' });
+  const fields = w.logs()[0].body.records[0].fields;
+  assert.ok(String(fields.Kurztext).includes('Ausführung unklar'));
+  assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, null);
 });
