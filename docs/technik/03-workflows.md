@@ -114,7 +114,7 @@ Aufbau: „Validate request“ prüft die Anfrage, dann lesen drei Nodes Config,
 | Tool | Was der Zweig tut |
 | --- | --- |
 | `get_packages` | aktive Pakete lesen und zurückgeben |
-| `kanaele_empfehlen` | höchstens drei aktive Kanäle; Preis = `Kanäle.Verkaufspreis netto` aus Airtable, kein Rabatt (#460); Einkauf und Marktpreis verlassen n8n nie |
+| `kanaele_empfehlen` | höchstens drei aktive Kanäle; Preis = `Kanäle.Verkaufspreis netto` aus Airtable, kein Rabatt (#460); Einkauf und Marktpreis verlassen n8n nie. Seit #438 je Kanal `leistungen` und höchstens zwei `aussagen` aus `Marketing-Aussagen` (Node „Channels: find statements“; fail-closed, Regeln im [Vertrag](../contracts/tools-webhook.md)) |
 | `qualify_lead` | nur genannte Felder am Lead ändern, Score rechnen, Status höchstens anheben |
 | `create_offer` | Paket oder ein bis drei Kanäle; Rabatt gegen die Grenze prüfen; gültige Aktion suchen; Angebot mit Endpreis anlegen |
 | `send_followup` | nur mit `email_confirmed` aus dem Agent-Code (#523); Mail über „Mail senden“; bei einem Angebot danach Status „gesendet“ |

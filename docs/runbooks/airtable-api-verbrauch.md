@@ -77,7 +77,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 
 | Workflow | Auslöser | Läufe je Arbeitstag / Wochenendtag | Airtable-Nodes (lesen / schreiben) | direkte HTTP-Aufrufe | ruft auf | üblicher Weg | längster Weg |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Agent-Tools | Webhook | nach Bedarf | 22 (13 / 9) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
+| Agent-Tools | Webhook | nach Bedarf | 23 (14 / 9) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
 | Alert | Zeitplan `*/10 * * * *` | 144 / 144 | 6 (4 / 2) | 0 | – | 4 (nichts zu melden) | 6 (ein neuer Eintrag, eine Meldung) |
 | Anzeigentext nachtragen (einmalig) | manuell | nach Bedarf | 4 (2 / 2) | 0 | – | 424 (Nachtrag (einmalig, erledigt)) | 424 (Nachtrag (einmalig, erledigt)) |
 | Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 18 (15 / 3) | 0 | – | 10 (Anrufzeit, alle Leitungen belegt) | 18 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
@@ -112,7 +112,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | --- | --- | --- | --- |
 | Agent-Tools | get_packages (`get_packages`) | 4 | Load config (1) + Get lead (1) + Find call (1) + List active packages (1) |
 | Agent-Tools | qualify_lead (`qualify_lead`) | 4 | Load config (1) + Get lead (1) + Find call (1) + Qualify: update lead (1) |
-| Agent-Tools | kanaele_empfehlen (`kanaele_empfehlen`) | 5 | Load config (1) + Get lead (1) + Find call (1) + Channels: find actions (1) + List active channels (1) |
+| Agent-Tools | kanaele_empfehlen (`kanaele_empfehlen`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Channels: find actions (1) + List active channels (1) + Channels: find statements (1) |
 | Agent-Tools | create_offer, neues Angebot (`create_offer`) | 9 | Load config (1) + Get lead (1) + Find call (1) + Offer: find existing (1) + Offer: find package (1) + Offer: find channels (1) + Offer: find actions (1) + Offer: create record (1) + Offer: update lead (1) |
 | Agent-Tools | send_followup, Mail geht raus (`send_followup`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Follow-up: find offer (1) + Follow-up: list packages (1) + Mail senden (8) + Follow-up: mark offer sent (1) |
 | Agent-Tools | schedule_second_call mit Bestätigungsmail (`schedule_second_call`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Appointment: find existing (1) + Appointment: create record (1) + Appointment: update lead (1) + Mail senden (8) |
@@ -198,15 +198,15 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 
 | Leitungen | Tempo (Umlauf je Versuch) | Versuche je Arbeitstag | Aufrufe je Monat | Anteil an der Grenze | Anfragen je Sekunde in der Anrufzeit (Mittel) | neue Datensätze in `Anrufe` je Monat |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | niedrig (300 s) | 93 | 199.441 | 199 % | 0,2 | 2.046 |
-| 1 | mittel (150 s) | 186 | 288.246 | 288 % | 0,3 | 4.092 |
-| 1 | hoch (75 s) | 372 | 498.697 | 499 % | 0,6 | 8.184 |
-| 3 | niedrig (300 s) | 279 | 401.331 | 401 % | 0,5 | 6.138 |
-| 3 | mittel (150 s) | 558 | 729.339 | 729 % | 0,9 | 12.276 |
-| 3 | hoch (75 s) | 1.116 | 1.601.757 | 1602 % | 2,3 | 24.552 |
-| 5 | niedrig (300 s) | 465 | 626.050 | 626 % | 0,8 | 10.230 |
-| 5 | mittel (150 s) | 930 | 1.277.544 | 1278 % | 1,8 | 20.460 |
-| 5 | hoch (75 s) | 1.860 | 3.232.447 | 3232 % | 4,8 | 40.920 |
+| 1 | niedrig (300 s) | 93 | 199.850 | 200 % | 0,2 | 2.046 |
+| 1 | mittel (150 s) | 186 | 289.065 | 289 % | 0,3 | 4.092 |
+| 1 | hoch (75 s) | 372 | 500.334 | 500 % | 0,6 | 8.184 |
+| 3 | niedrig (300 s) | 279 | 402.558 | 403 % | 0,5 | 6.138 |
+| 3 | mittel (150 s) | 558 | 731.795 | 732 % | 0,9 | 12.276 |
+| 3 | hoch (75 s) | 1.116 | 1.606.667 | 1607 % | 2,3 | 24.552 |
+| 5 | niedrig (300 s) | 465 | 628.096 | 628 % | 0,8 | 10.230 |
+| 5 | mittel (150 s) | 930 | 1.281.636 | 1282 % | 1,8 | 20.460 |
+| 5 | hoch (75 s) | 1.860 | 3.240.631 | 3241 % | 4,8 | 40.920 |
 
 ### Tabelle E: Verbraucher bei mittlerem Tempo, je Monat
 
@@ -218,14 +218,14 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Nach Zahlung | 25.920 | 25.920 | 25.920 |
 | Agent-Tools: Anrufergebnis | 20.460 | 61.380 | 102.300 |
 | Alert | 17.280 | 17.280 | 17.280 |
-| Agent-Tools im Gespräch | 13.217 | 39.651 | 66.086 |
+| Agent-Tools im Gespräch | 14.036 | 42.107 | 70.178 |
 | Lead-Nachschub (Import) | 8.717 | 26.152 | 43.586 |
 | LiveKit-Ereignisse | 8.184 | 24.552 | 40.920 |
 | Ergebnisabgleich | 7.920 | 7.920 | 7.920 |
 | Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.802 | 19.243 | 31.632 |
 | Inbound (Rückrufe) | 2.210 | 8.593 | 17.596 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 1.008 | 1.008 | 1.008 |
-| **Summe** | **288.246** | **729.339** | **1.277.544** |
+| **Summe** | **289.065** | **731.795** | **1.281.636** |
 
 ### Tabelle F: Vorschläge, Ersparnis bei mittlerem Tempo
 
@@ -238,13 +238,13 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 39.556 | 64.020 | 88.484 |
 | V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 27.456 | 48.576 | 48.576 |
 | | **V1 bis V4 und V6 zusammen** | **114.983** | **267.849** | **499.768** |
-| | Verbrauch danach | 173.263 (173 %) | 461.490 (461 %) | 777.776 (778 %) |
+| | Verbrauch danach | 174.082 (174 %) | 463.946 (464 %) | 781.868 (782 %) |
 
 ### Tabelle G: Wie viele Wählversuche passen in die Grenze
 
 | Budget für StepSales je Monat | Wählversuche je Arbeitstag, Stand `main` | nach V1 bis V4 und V6 |
 | --- | --- | --- |
-| 100.000 (100 % der Grenze) | 0 bis 11 (untere Zahl: die Grundlast liegt über dem Budget) | 72 bis 80 |
+| 100.000 (100 % der Grenze) | 0 bis 11 (untere Zahl: die Grundlast liegt über dem Budget) | 72 bis 79 |
 | 85.000 (85 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 50 bis 58 |
 | 60.000 (60 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 14 bis 22 |
 
@@ -311,7 +311,7 @@ Alle stehen in `Assumptions` in `agent/tests/airtable_calls.py`. Keine ist gemes
 | Wählversuche je Leitung und Tag | 93, 186, 372 | 465 Minuten Anrufzeit geteilt durch den Umlauf, abgerundet |
 | Leitungen sind in der Anrufzeit belegt | ja (Tabelle D, E, F) | Folgt aus dem Tempo. Sind Leitungen frei und kein Lead wählbar, kostet ein Lauf im Takt 4 statt 9 Anfragen; Tabelle G nennt deshalb eine Spanne |
 | Anteil der Versuche mit Gespräch | 20 % | Schätzung; wirkt wenig: rund 3 von 35 Anfragen je Versuch |
-| Tool-Aufrufe je Gespräch | `qualify_lead` und `kanaele_empfehlen` immer (4 + 5), in 25 % ein Angebot mit Mail (9 + 14), in 10 % ein Zweittermin mit Mail (14): 16,15 im Mittel | Ablauf aus `docs/agent-pack`; die Anteile sind geschätzt |
+| Tool-Aufrufe je Gespräch | `qualify_lead` und `kanaele_empfehlen` immer (4 + 6), in 25 % ein Angebot mit Mail (9 + 14), in 10 % ein Zweittermin mit Mail (14): 17,15 im Mittel | Ablauf aus `docs/agent-pack`; die Anteile sind geschätzt |
 | Follow-up-Mails je Angebot | 3, je 8 Anfragen | `Config.fu_abstand_tage` hat drei Werte |
 | Eingehende Rückrufe | 2 % der Wählversuche, je 9 + 5 + ein Sofort-Lauf | Schätzung |
 | Leads mit Versuch in den letzten 20 Stunden | halbe Zahl der Versuche eines Tages | ADR-0016 legt die ersten zwei Versuche auf denselben Tag |
@@ -331,7 +331,7 @@ Je Monat = Grundlast + Wählversuche je Monat × Anfragen je Versuch.
 
 - **Grundlast** (Tabelle C): Läufe je Monat × Anfragen auf dem üblichen Weg. Beispiel „Alert“: 144 × 30 × 4 = 17.280.
 - **Dispatcher im Takt** in der Anrufzeit: 22 × 233 × (9 + zusätzliche Seiten). Beispiel eine Leitung, mittel: 186 Versuche, also 93 aktive Leads (1 Seite) und 298 Anrufe in zwei Tagen (3 Seiten): 22 × (67 × 2 + 233 × 11) = 59.334.
-- **Je Wählversuch:** Sofort-Lauf 16 + zusätzliche Seiten, Anrufergebnis 5, LiveKit-Ereignis 2. Dazu im Mittel 0,20 × 16,15 für das Gespräch.
+- **Je Wählversuch:** Sofort-Lauf 16 + zusätzliche Seiten, Anrufergebnis 5, LiveKit-Ereignis 2. Dazu im Mittel 0,20 × 17,15 für das Gespräch.
 - **Anfragen je Sekunde:** Anfragen in der Anrufzeit ÷ 27.900 Sekunden. Das ist ein Mittelwert. Spitzen liegen höher, weil ein Lauf seine Anfragen direkt nacheinander schickt.
 
 ### Ergebnis

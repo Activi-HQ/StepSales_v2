@@ -523,7 +523,11 @@ PATHS: dict[str, dict[str, Route]] = {
         "get_packages": _p("get_packages", *_TOOLS, "List active packages"),
         "qualify_lead": _p("qualify_lead", *_TOOLS, "Qualify: update lead"),
         "kanaele_empfehlen": _p(
-            "kanaele_empfehlen", *_TOOLS, "Channels: find actions", "List active channels"
+            "kanaele_empfehlen",
+            *_TOOLS,
+            "Channels: find actions",
+            "List active channels",
+            "Channels: find statements",
         ),
         "create_offer": _p(
             "create_offer, neues Angebot",

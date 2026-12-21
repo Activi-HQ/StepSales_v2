@@ -42,6 +42,42 @@ TEST_PACKAGES: list[dict[str, Any]] = [
     },
 ]
 
+# Fiktive Kanäle für ``kanaele_empfehlen`` (#438, ADR-0038). Gleiche Form wie die Antwort von n8n:
+# ``leistungen`` als Liste, ``aussagen`` mit text, art und quelle. Keine echten Portale, Preise
+# oder Herstellerangaben; „TEST-Anbieter“ gibt es nicht.
+TEST_KANAELE: list[dict[str, Any]] = [
+    {
+        "kanal_id": "recWEBTESTKANAL01",
+        "name": "TEST-Jobbörse (fiktiv)",
+        "art": "Jobbörse",
+        "laufzeit_tage": 30,
+        "preis_netto": 900,
+        "pitch": "Eine allgemeine Jobbörse für Testzwecke.",
+        "leistungen": ["dreißig Tage Laufzeit", "Auffrischung nach fünfzehn Tagen (Testdaten)"],
+        "aussagen": [
+            {
+                "text": "TEST: rund 10 Prozent mehr Bewerbungen als im Basis-Tarif (fiktiv)",
+                "art": "herstellerangabe",
+                "quelle": "TEST-Anbieter",
+            }
+        ],
+        "warum": "Passt zu den meisten Stellen (Testdaten).",
+        "aktion": None,
+    },
+    {
+        "kanal_id": "recWEBTESTKANAL02",
+        "name": "TEST-Fachportal (fiktiv)",
+        "art": "Fachportal",
+        "laufzeit_tage": 30,
+        "preis_netto": 400,
+        "pitch": "Ein Fachportal für Testzwecke.",
+        "leistungen": [],
+        "aussagen": [],
+        "warum": "Für Fachkräfte einer Branche (Testdaten).",
+        "aktion": None,
+    },
+]
+
 
 # Fiktiver Anzeigentext für den Browser-Test (#152). Keine echte Anzeige, keine echte Firma.
 TEST_AD_TEXT = (
@@ -119,7 +155,17 @@ class FakeToolsClient:
     def _qualify_lead(self, _args: dict[str, Any]) -> dict[str, Any]:
         return {"lead_id": "recWEBTEST00001", "score": 70, "status": "qualified"}
 
+    def _kanaele_empfehlen(self, args: dict[str, Any]) -> dict[str, Any]:
+        budget = args.get("budget")
+        fits = [k for k in TEST_KANAELE if budget is None or k["preis_netto"] <= budget]
+        if not fits:
+            cheapest = min(TEST_KANAELE, key=lambda k: k["preis_netto"])
+            return {"kanaele": [], "guenstigster": cheapest, "test_data": True}
+        return {"kanaele": fits, "test_data": True}
+
     def _create_offer(self, args: dict[str, Any]) -> dict[str, Any]:
+        if args.get("kanal_ids"):
+            return self._create_channel_offer(args)
         pkg = next((p for p in TEST_PACKAGES if p["package_id"] == args.get("package_id")), None)
         if pkg is None:
             raise ToolRejected("unknown_package", "Paket-ID unbekannt")
@@ -133,6 +179,23 @@ class FakeToolsClient:
         return {
             "offer_id": f"{self._call_id}:create_offer:{self._seq}",
             "final_price": final,
+            "currency": "EUR",
+            "valid_until": valid,
+            "test_data": True,
+        }
+
+    def _create_channel_offer(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Angebot aus Kanälen wie in n8n seit #460: Summe der Preise, kein Rabatt."""
+        by_id = {k["kanal_id"]: k for k in TEST_KANAELE}
+        chosen = [by_id.get(i) for i in args["kanal_ids"]]
+        if any(k is None for k in chosen):
+            raise ToolRejected("kanal_not_found", "Kanal unbekannt oder nicht anbietbar")
+        if float(args.get("discount_percent") or 0) > 0:
+            raise ToolRejected("discount_not_allowed", "Auf Kanal-Angebote gibt es keinen Rabatt")
+        valid = (datetime.now(self._tz) + timedelta(days=7)).date().isoformat()
+        return {
+            "offer_id": f"{self._call_id}:create_offer:{self._seq}",
+            "final_price": sum(k["preis_netto"] for k in chosen if k),
             "currency": "EUR",
             "valid_until": valid,
             "test_data": True,

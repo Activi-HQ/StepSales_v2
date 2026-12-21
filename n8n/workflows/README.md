@@ -624,6 +624,18 @@ Freigabe: Denis im Chat, 2026-12-18, 17:46 Uhr („bestätige“ zur Übernahme 
 
 **Rückweg:** in n8n die Version „vorher“ wiederherstellen (`get_workflow_history`).
 
+## Quelltext weiter als n8n: Leistungen und Marketing-Aussagen in `kanaele_empfehlen` (#438, 2026-12-21)
+
+Nur Quelltext, **nicht in n8n übernommen** und nichts aktiviert (erst nach „bestätige“). Airtable ist vorbereitet: Tabelle `Marketing-Aussagen` (`tbldRL9ECYi3fxhWK`) und `Kanäle.Leistungen` sind am 2026-12-21 angelegt und leer ([`airtable/schema.md`](../../airtable/schema.md)). Die Übernahme hängt nicht am Agent-Deploy: Der Agent reicht das Tool-Ergebnis unverändert durch, und solange nichts eingetragen ist, kommen `leistungen: []` und `aussagen: []`. Wie die Agentin eine Aussage sagt, steht noch nicht im Prompt (ADR-0038, Schritt E; Prompting Denis).
+
+| Workflow | Node | Änderung im Quelltext |
+| --- | --- | --- |
+| Agent-Tools | List active channels | liest zusätzlich `Leistungen` |
+| Agent-Tools | Channels: find statements (neu) | zwischen „List active channels“ und „Channels result“: `Marketing-Aussagen` mit `{Aktiv}`, `executeOnce`, `alwaysOutputData`, `onError: continueRegularOutput` (Tabelle nicht lesbar → Kanäle ohne Aussagen); Credential „StepSales Airtable“ |
+| Agent-Tools | Channels result | je Kanal `leistungen` (höchstens 5 Zeilen) und `aussagen` (höchstens 2: `text`, `art`, `quelle`); Regeln im [Vertrag](../../docs/contracts/tools-webhook.md), Abschnitt „Leistungen und Marketing-Aussagen“ |
+
+Damit hat „Agent-Tools“ im Quelltext einen Airtable-Node und eine Verbindung mehr als die Fassung in n8n; die Gruppe `kanaele_empfehlen` hat vier statt drei Nodes. Vor der Übernahme `validate_workflow`, danach Vergleich nach [`docs/runbooks/n8n-abgleich.md`](../../docs/runbooks/n8n-abgleich.md). Tests: `agent/tests/test_n8n_marketing_aussagen.py`.
+
 ## Quelltext weiter als n8n: Bestätigung im Code, Anruf↔Lead, stille Fälle (#523, 2026-12-21)
 
 Nur Quelltext, **nicht in n8n übernommen** und nichts aktiviert (erst nach „bestätige“). Reihenfolge: zuerst den Agent deployen, dann „Agent-Tools“ übernehmen, weil der Workflow Mails und Rechnungen ohne `email_confirmed` bzw. `purchase_confirmed` ablehnt und ein Agent-Stand vor #523 diese Kennzeichen nicht schickt ([Vertrag](../../docs/contracts/tools-webhook.md), „Bestätigung als Zustand“). „Nach Zahlung“ hängt nicht am Agent.

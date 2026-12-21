@@ -20,6 +20,8 @@ Diese Seite gibt den Überblick. Sie führt **keine** Feldliste. Verbindlich sin
 
 Seit PR #292 (nach `cb51c8f`, über GitHub gelesen) gibt es zwei weitere Tabellen: `Suchbegriff-Vorschläge` und `Berufsgruppen-Berichte` ([ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)). Am 2026-12-14 zählt `schema.json` 23 Tabellen und 389 Felder. Seit PR #309 liest und schreibt der Workflow „Vorschlag umsetzen“ die Tabelle `Suchbegriff-Vorschläge` ([03 Workflows](03-workflows.md)); das Dashboard liest beide Tabellen für die Seite „Berufsgruppen“ (#284). Ob in der Base Zeilen stehen, ist hier nicht gelesen.
 
+Seit #438 (2026-12-21, [ADR-0038](../adr/0038-wissensdatenbank-kanaele.md)) gibt es die Tabelle `Marketing-Aussagen` (Primärfeld `Aussage`): Aussagen, die die Agentin zu einem Kanal sagen darf, je mit Quelle und Freigabe. Schreibt: Owner. Liest: Agent-Tools (`kanaele_empfehlen`), im Quelltext; in n8n noch nicht übernommen. `Kanäle` hat dazu die Felder `Leistungen`, `Quelle Inhalt`, `Geprüft am` und das Gegenfeld `Marketing-Aussagen`. `schema.json` zählt damit 24 Tabellen und 405 Felder (gezählt aus der Datei).
+
 ## Regeln, die man kennen muss
 
 - **Feldnamen sind Schnittstelle.** n8n und das Dashboard lesen und schreiben Felder per Name, auch in Formeln. Wer ein Feld umbenennt, ändert im selben PR die Workflows und, falls betroffen, `dashboard/src/airtable.ts` (`schema.md`, Kopf und Regel 18).

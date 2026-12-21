@@ -228,6 +228,8 @@ Es steht weiter kein Produktwissen im Prompt. Die Liste der Berufsfelder im Tool
 | D | `marktpreis_netto` und `ersparnis_prozent` | nach Offen 2 und echten Preisen (#460) |
 | E | Tool-Regeln im Basis-Prompt, Szenarien und Simulationen | Denis (Prompting), #211, #224 |
 
+**Stand Schritt A (2026-12-21, #438):** im Quelltext gebaut, nicht in n8n übernommen. In Airtable angelegt und leer (nach „bestätige“ von Adel): Tabelle `Marketing-Aussagen` mit den zehn Feldern aus 1.2 und in `Kanäle` die Felder `Leistungen`, `Quelle Inhalt`, `Geprüft am`; die Namen sind damit Schnittstelle ([`airtable/schema.md`](../../airtable/schema.md)). Über 1.2 hinaus festgelegt: Eine Aussage ohne oder mit unbekannter `Art` wird nicht geliefert, und `Quelle URL` muss mit `http://` oder `https://` beginnen.
+
 Schritt A kann sofort beginnen und hängt an keiner offenen Entscheidung. B hängt nur an Offen 4. Jede Übernahme nach n8n und jedes Schreiben in Airtable braucht ein eigenes „bestätige“.
 
 Was #438 beim Bau mitziehen muss (AGENTS.md §6): `airtable/schema.md` und `schema.json`, `docs/contracts/tools-webhook.md`, Tool-Tabelle in `docs/PLAN.md`, `PATHS` in `agent/tests/airtable_calls.py` (neue Airtable-Nodes), `web_test.py`.
