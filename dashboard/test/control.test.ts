@@ -22,7 +22,7 @@ beforeEach(() => resetStateForTests());
 
 type Call = { method: string; path: string; body: any; auth: string | null };
 
-function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failPatchFrom?: number; patchTimeout?: boolean; rereadReversed?: boolean; failPatchOnly?: number; lateRow?: boolean; failListFrom?: number; patchTimeoutFrom?: number; pageRows?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
+function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failPatchFrom?: number; patchTimeout?: boolean; rereadReversed?: boolean; failPatchOnly?: number; lateRow?: boolean; failListFrom?: number; restoreBeforeReread?: boolean; patchTimeoutFrom?: number; pageRows?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
   let logCalls = 0;
   let patchCalls = 0;
   let listCalls = 0;
@@ -43,6 +43,8 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
       // pageRows: Airtable liefert seitenweise und nennt mit `offset`, dass noch Zeilen folgen.
       // rereadReversed: ab der zweiten Abfrage kommen die Zeilen in umgekehrter Reihenfolge.
       listCalls += 1;
+      // restoreBeforeReread: jemand anders schaltet vor jeder Prüfung alle Zeilen wieder ein.
+      if (over.restoreBeforeReread && listCalls > 1) for (const c of config) c.fields.Wert = 'true';
       // failListFrom: ab dieser Abfrage ist Config nicht mehr lesbar.
       if (over.failListFrom && listCalls >= over.failListFrom) return new Response('{}', { status: 500 });
       // lateRow: nach der ersten Abfrage legt jemand eine weitere Zeile des Schlüssels an, sie steht auf an.
@@ -831,4 +833,16 @@ test('#524 (G14, Graphify PR #566): angenommener Aufruf über Zeilen, die schon 
   // Kein „→ false“: sonst zählte die Prüfung nach einem Einschalten (dialOffSince) diesen Eintrag als Ausschalten.
   assert.ok(!String(fields.Kurztext).includes('→ false'));
   assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, false);
+});
+
+test('#524 (G14, Graphify PR #566): schaltet jemand die Zeilen vor der Prüfung wieder ein, bleibt das Ausschalten im Eintrag sichtbar', async () => {
+  const config: [string, string][] = Array.from({ length: 11 }, () => ['dial_enabled', 'true']);
+  // Der erste Aufruf schaltet zehn Zeilen aus, alle weiteren scheitern; vor dem Lesen stehen alle wieder auf an.
+  const w = world({ config, failPatch: 500, failPatchFrom: 2, restoreBeforeReread: true });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.deepEqual(await response.json(), { ok: false, code: 'change_partial' });
+  const fields = w.logs()[0].body.records[0].fields;
+  // Mit „→ false“: so findet die Prüfung nach einem Einschalten (dialOffSince) dieses Ausschalten.
+  assert.ok(String(fields.Kurztext).includes('nur zum Teil ausgeführt'));
+  assert.ok(String(fields.Kurztext).includes('→ false'));
 });

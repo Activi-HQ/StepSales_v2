@@ -394,14 +394,18 @@ async function dialOffAll(w: ReturnType<typeof writer>, rows: Rec[], viewer: str
   let firstError: WriteError | null = null;
   let timedOut = false;
   let written = 0;
+  let switchedOff = false;
   let verified = false;
   let arrived = false;
   for (let round = 0; round < 2 && !arrived; round += 1) {
     const todo = (round === 0 ? [...current] : current.filter((r) => rowValue(r) !== 'false')).reverse();
     for (let i = 0; i < todo.length; i += 10) {
       try {
-        await w.patchMany(TABLES.config, todo.slice(i, i + 10).map((r) => ({ id: r.id, fields: { Wert: 'false' } })));
+        const batch = todo.slice(i, i + 10);
+        await w.patchMany(TABLES.config, batch.map((r) => ({ id: r.id, fields: { Wert: 'false' } })));
         written += 1;
+        // Hat dieser Aufruf eine Zeile ausgeschaltet, die vorher nicht aus war? Nur das ist eine Änderung.
+        if (batch.some((r) => rowValue(r) !== 'false')) switchedOff = true;
       } catch (error) {
         const writeError = error instanceof WriteError ? error : new WriteError(-1);
         firstError ??= writeError;
@@ -427,10 +431,11 @@ async function dialOffAll(w: ReturnType<typeof writer>, rows: Rec[], viewer: str
     const unclear = timedOut || !firstError || (!verified && written > 0);
     // Ein Teil der Zeilen ist aus: ein Aufruf kam durch oder das Lesen zeigt frisch ausgeschaltete Zeilen.
     // Nach Record-ID vergleichen, nicht nach Position: Airtable sichert keine Reihenfolge über zwei Abfragen zu.
-    // Ist der Stand lesbar, zählt nur er: ein angenommener Aufruf über Zeilen, die schon aus waren, ändert nichts.
-    const partial = verified
-      ? current.some((r) => rowValue(r) === 'false' && before.has(r.id) && before.get(r.id) !== 'false')
-      : written > 0;
+    // Ein angenommener Aufruf über Zeilen, die schon aus waren, ändert nichts und zählt nicht. Einer, der eine
+    // Zeile ausgeschaltet hat, zählt auch dann, wenn jemand sie vor dem Lesen wieder eingeschaltet hat: das
+    // Ausschalten gab es, und der Eintrag muss es zeigen.
+    const partial = switchedOff
+      || (verified && current.some((r) => rowValue(r) === 'false' && before.has(r.id) && before.get(r.id) !== 'false'));
     // Die Antwort nennt den Teilstand eigens (change_partial): Die Karte sagt dann „nur zum Teil ausgeschaltet,
     // noch einmal drücken“, statt wie bei einem gewöhnlichen Fehler „nicht gespeichert“.
     const result = unclear || !firstError ? fail(502, 'change_unclear') : partial ? fail(502, 'change_partial') : errorCode(firstError.status);
