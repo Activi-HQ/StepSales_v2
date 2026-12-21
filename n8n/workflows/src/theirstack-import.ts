@@ -497,9 +497,10 @@ const EXCLUSION_PATTERNS = [
   ['rechtsnah', /(rechtsanw|anw(?:a|ae)lt|(?<![a-z])kanzlei(?![a-z])|(?:steuer|anwalts|rechts|notar|patent|wirtschafts)kanzlei|(?<![a-z])notar(?:e|in|innen|iat|iate|iats)?(?![a-z])|steuerberat|wirtschaftspruef|sozietaet|\\bpartg(?:mbb)?\\b|\\bpartnerschaftsgesellschaft\\b)/],
   ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\\bbank\\b|\\bbank ag\\b|versicherungs?(?:gesellschaft|ag\\b)|\\bversicherung ag\\b|\\bkgaa\\b)/],
   ['oeffentlich', /(^|\\s)(landkreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universitaet|uniklinik|koerperschaft|anstalt des oeffentlichen)|(^|[\\s-])(samtgemeinde|zweckverband)/],
-  // Stadt, Kreis: whole word in a position that names the public body, or a fixed compound
+  // Stadt, Kreis: whole word in a position that names the public body, or a fixed compound.
+  // "…-Kreis" (Rhein-Sieg-Kreis) only without a private legal form: "Bio-Kreis GmbH" is a company.
   ['oeffentlich', /^stadt\\s|^(?:kreisfreie|freie)\\sstadt\\s|(?:^|\\s)(?:magistrat|verwaltung|rat|buergermeister(?:in)?|oberbuergermeister(?:in)?|eigenbetriebe?|klinikum|kliniken|krankenhaus|kindertagesstaetten|kitas?|schulen|feuerwehr|bauhof|jobcenter)\\s(?:der\\s)?stadt\\s|(?<![a-z])(?:landeshaupt|hanse|kreis|universitaets|bundes)stadt(?![a-z])|(?:^|\\s)stadt(?:verwaltung|werke|reinigung|entwaesserung|kasse|bibliothek|archiv|betriebe?)(?![a-z])/],
-  ['oeffentlich', /^kreis\\s|[a-z]-kreis(?![a-z])|(?:^|\\s)kreis(?:verwaltung|ausschuss|klinik|kliniken|klinikum|krankenhaus|volkshochschule)(?![a-z])/],
+  ['oeffentlich', /^kreis\\s|[a-z]-kreis(?![a-z])(?!.*(?<![a-z])(?:gmbh|mbh|ug|ag|kg|ohg|gbr|eg|e\\.\\s?k\\.|e\\.\\s?v\\.)(?![a-z]))|(?:^|\\s)kreis(?:verwaltung|ausschuss|klinik|kliniken|klinikum|krankenhaus|volkshochschule)(?![a-z])/],
   ['oeffentlich', /(?<![a-z])(?:landratsamt|finanzamt|jobcenter)(?![a-z])|hochschule(?![a-z])|(?<![a-z])agentur fuer arbeit/],
   // Kammern
   ['oeffentlich', /(?<![a-z])(?:ihk|hwk)(?![a-z])|handelskammer|handwerkskammer|(?:aerzte|apotheker|psychotherapeuten|rechtsanwalts|notar|steuerberater|wirtschaftspruefer|architekten|ingenieur|landwirtschafts|pflege|arbeitnehmer)kammer/],
@@ -613,8 +614,8 @@ const TRAINING_AD_BRACKETS = TRAINING_AD_WORDS
 const TRAINING_STAFF_BEFORE = /ausbilder|ausbildungs|lehr|dozent|praxisanleit|trainer|referent|leiter|leitung|koordinator|betreuer|betreuung|paedagog|coach|mentor|(?<![a-z])manager|recruiter|beauftragte|verantwortliche|sachbearbeit|spezialist|expert|partner/;
 // The word right before the training word names it as a condition or an extra ("mit Ausbildung",
 // "ohne Ausbildung", "nach der Ausbildung", "Studium oder Ausbildung"). A condition word anywhere before
-// it counts too ("mit kaufmännischer Ausbildung", Graphify on PR #567).
-const TRAINING_WORD_NOT_OFFERED = /(?:^|\\s)(?:mit|ohne|nach|statt|trotz|oder|inkl|inklusive|plus)\\s|(?:^|\\s)(?:mit|ohne|nach|vor|statt|waehrend|trotz|oder|und|inkl|inklusive|plus|durch|fuer|der|die|den|dem|k?eine[rnm]?|zur|zum|auch|(?:unser|ihr|dein|eur)e[rnm]?)\\s$/;
+// it counts too ("mit kaufmännischer Ausbildung", Graphify on PR #567); "mit Schwerpunkt …" names the field.
+const TRAINING_WORD_NOT_OFFERED = /(?:^|\\s)(?:mit(?!\\s+schwerpunkt(?![a-z]))|ohne|nach|statt|trotz|oder|inkl|inklusive|plus)\\s|(?:^|\\s)(?:mit|ohne|nach|vor|statt|waehrend|trotz|oder|und|inkl|inklusive|plus|durch|fuer|der|die|den|dem|k?eine[rnm]?|zur|zum|auch|(?:unser|ihr|dein|eur)e[rnm]?)\\s$/;
 
 function trainingWordAtEnd(part) {
   for (const [kind, re] of TRAINING_AD_ENDS) {

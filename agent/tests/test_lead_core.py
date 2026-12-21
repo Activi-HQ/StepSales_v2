@@ -1489,6 +1489,9 @@ def test_training_ad_kind(title: str, kind: str) -> None:
         ("TEST Diakonie Musterland gGmbH", []),
         ("TEST Bikkel Fahrradhandel GmbH", []),
         # Graphify zu PR #567
+        ("TEST Bio-Kreis GmbH", []),
+        ("TEST Naturkost-Kreis e.K.", []),
+        ("Rhein-Muster-Kreis Der Landrat", ["oeffentlich"]),
         ("TEST Finanzamtsberatung Muster GmbH", []),
         ("TEST Jobcenterberatung GmbH", []),
         ("Apotheke der Stadt Musterstadt", []),
@@ -1571,6 +1574,8 @@ def test_exclusions_extended_and_whole_words(name: str, ids: list[str]) -> None:
         ("Kaufmann (Ausbildung oder Studium)", ""),
         # Graphify zu PR #567: Bedingung mit Wörtern dazwischen
         ("Buchhalter mit einer Ausbildung", ""),
+        ("Elektroniker mit Schwerpunkt Automatisierungstechnik Ausbildung", "ausbildung"),
+        ("Kaufmann mit Schwerpunkt Vertrieb ohne Ausbildung", ""),
         ("Sachbearbeiter mit kaufmännischer Ausbildung", ""),
         ("Quereinsteiger ohne abgeschlossene kaufmännische Berufsausbildung", ""),
         ("Lagerist nach erfolgreicher Ausbildung", ""),
