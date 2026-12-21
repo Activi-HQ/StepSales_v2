@@ -817,3 +817,18 @@ test('#524 (G14, Graphify PR #566): gelingt die zweite Runde, ist aber der Stand
   assert.ok(String(fields.Kurztext).includes('Ausführung unklar'));
   assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, null);
 });
+
+test('#524 (G14, Graphify PR #566): angenommener Aufruf über Zeilen, die schon aus waren, ist kein Teilstand; „nicht ausgeführt“ ohne „→ false“', async () => {
+  // Schreibreihenfolge ist umgekehrt: die zehn Zeilen recCFG10..recCFG1 sind schon aus, recCFG0 steht auf an.
+  const config: [string, string][] = Array.from({ length: 11 }, (_, i) => ['dial_enabled', i === 0 ? 'true' : 'false']);
+  // Der erste Aufruf (zehn Zeilen, ändert nichts) kommt durch, alle weiteren (die Zeile auf an) scheitern.
+  const w = world({ config, failPatch: 500, failPatchFrom: 2 });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { ok: false, code: 'airtable_error' });
+  const fields = w.logs()[0].body.records[0].fields;
+  assert.ok(String(fields.Kurztext).includes('nicht ausgeführt'));
+  // Kein „→ false“: sonst zählte die Prüfung nach einem Einschalten (dialOffSince) diesen Eintrag als Ausschalten.
+  assert.ok(!String(fields.Kurztext).includes('→ false'));
+  assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, false);
+});
