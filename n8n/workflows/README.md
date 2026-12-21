@@ -410,7 +410,7 @@ Freigabe: Adel im Chat, 2026-12-21, gegen 17:05 Uhr („bestätige“ zur Übern
 
 **Nicht geprüft:** ein Lauf mit dem neuen Stand (braucht ein eigenes „bestätige“; ein Schreiblauf bei TheirStack kostet Credits). Zahl der betroffenen Firmen und Leads im Bestand (kein Lesen aus Airtable). Dieselbe Sitzung hat geändert und verglichen.
 
-**Folgen beim nächsten Lauf von „Leads aus Firmen“:** Ein bestehender Lead einer jetzt ausgeschlossenen Firma wird `blocked`. Ein Sperrwunsch (DNC) sperrt jede Firma mit demselben Datensatz, derselben echten Domain, einer gemeinsamen Nummer oder demselben Firmen-Schlüssel. Neu möglich sind die Prüfgründe `dnc_same_name_other_plz` und `phone_of_other_company`; Voice Control hat dafür noch keinen Text. `Regel-Version` der Leads wechselt auf `lead-core 2026-12-21.2`.
+**Folgen beim nächsten Lauf von „Leads aus Firmen“:** Ein bestehender Lead einer jetzt ausgeschlossenen Firma wird `blocked`. Ein Sperrwunsch (DNC) sperrt jede Firma mit demselben Datensatz, derselben echten Domain, einer gemeinsamen Nummer oder demselben Firmen-Schlüssel. Neu möglich sind die Prüfgründe `dnc_same_name_other_plz` und `phone_of_other_company`; Voice Control hat dafür noch keinen Text. `Regel-Version` der Leads wechselt auf `eligibility 2026-12-21.2 / lead-core 2026-12-21.2`.
 
 **Rückfall:** in n8n die Version „Vorher“ wiederherstellen (`get_workflow_history`), solange n8n sie aufbewahrt; sonst den Quelltext von `main` `1df7638` übernehmen. Braucht ein „bestätige“.
 
