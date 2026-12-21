@@ -224,7 +224,9 @@ const links = (f: Fields, name: string): string[] => (Array.isArray(f[name]) ? (
 
 export function toLead({ id, fields: f }: AirtableRecord, groupOf?: PhoneGroups | number): Lead {
   // Auch als `records.map(toLead)` brauchbar: map gibt als zweites Argument den Index mit, keine Gruppierung.
-  const group = typeof groupOf === 'function' ? groupOf : phoneGroups();
+  // Ohne gemeinsame Gruppierung gibt es keine Gruppe (null): eine eigene je Lead gäbe jeder Nummer die 1,
+  // und fremde Nummern sähen wie doppelte aus.
+  const group: PhoneGroups = typeof groupOf === 'function' ? groupOf : () => null;
   return {
     id,
     firma: text(f, 'Firma'),

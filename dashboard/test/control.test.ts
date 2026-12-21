@@ -22,9 +22,10 @@ beforeEach(() => resetStateForTests());
 
 type Call = { method: string; path: string; body: any; auth: string | null };
 
-function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failPatchFrom?: number; patchTimeout?: boolean; patchTimeoutFrom?: number; pageRows?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
+function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failPatchFrom?: number; patchTimeout?: boolean; rereadReversed?: boolean; patchTimeoutFrom?: number; pageRows?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
   let logCalls = 0;
   let patchCalls = 0;
+  let listCalls = 0;
   const calls: Call[] = [];
   const config = (over.config ?? [['dial_enabled', 'false'], ['max_parallel_calls', '1'], ['max_parallel_hard_limit', '3']])
     .map(([k, v], i) => ({ id: `recCFG${i}`, fields: { Schlüssel: k, Wert: v } }));
@@ -40,6 +41,9 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
     calls.push({ method, path, body, auth: new Headers(init?.headers).get('authorization') });
     if (path === `${TABLES.config}/listRecords`) {
       // pageRows: Airtable liefert seitenweise und nennt mit `offset`, dass noch Zeilen folgen.
+      // rereadReversed: ab der zweiten Abfrage kommen die Zeilen in umgekehrter Reihenfolge.
+      listCalls += 1;
+      if (over.rereadReversed && listCalls > 1) return new Response(JSON.stringify({ records: [...config].reverse() }));
       if (!over.pageRows) return new Response(JSON.stringify({ records: config }));
       const from = Number(body?.offset ?? 0);
       const to = from + over.pageRows;
@@ -759,4 +763,15 @@ test('#524 (G14, Graphify PR #566): doppelter Schlüssel über mehr als eine Sei
   const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
   assert.equal(response.status, 200);
   assert.deepEqual(w.writes()[0].body.records.map((r: { id: string }) => r.id), ['recCFG4', 'recCFG3', 'recCFG2', 'recCFG1', 'recCFG0']);
+});
+
+test('#524 (G14, Graphify PR #566): „zum Teil“ wird je Zeile (Record-ID) erkannt, nicht nach Position der zweiten Abfrage', async () => {
+  // Zeile 0 war schon aus, Zeile 1 an. Das Schreiben scheitert ganz; die zweite Abfrage kommt umgekehrt zurück.
+  // Nach Position verglichen sähe Zeile 0 („false“ an Position 1, dort stand vorher „true“) wie frisch ausgeschaltet aus.
+  const w = world({ config: [['dial_enabled', 'false'], ['dial_enabled', 'true']], failPatch: 500, rereadReversed: true });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 502);
+  const fields = w.logs()[0].body.records[0].fields;
+  assert.ok(String(fields.Kurztext).includes('nicht ausgeführt'));
+  assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, false);
 });

@@ -412,7 +412,9 @@ async function dialOffAll(w: ReturnType<typeof writer>, rows: Rec[], viewer: str
     try {
       const again = configRowsOf(await w.configRows(['dial_enabled']), 'dial_enabled');
       arrived = again.length > 0 && again.every((r) => rowValue(r) === 'false');
-      if (again.some((r, i) => rowValue(r) === 'false' && old[i] !== 'false')) partial = true;
+      // Nach Record-ID vergleichen, nicht nach Position: Airtable sichert keine Reihenfolge über zwei Abfragen zu.
+      const before = new Map(rows.map((r) => [r.id, rowValue(r)]));
+      if (again.some((r) => rowValue(r) === 'false' && before.has(r.id) && before.get(r.id) !== 'false')) partial = true;
     } catch {
       // Stand nicht lesbar: es bleibt bei dem, was die Aufrufe gemeldet haben
     }

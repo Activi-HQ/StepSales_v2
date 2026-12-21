@@ -519,5 +519,8 @@ test('#524 Takt des Dispatchers: außerhalb Mo–Fr 8–18 Uhr (Europe/Berlin) n
 test('#524 (Graphify PR #566): toLead geht auch direkt in map (zweites Argument ist dann der Index)', async () => {
   const { toLead } = await import('../src/airtable.ts');
   const records = [{ id: 'recL1', fields: { Telefon: '+49 30 0000001' } }, { id: 'recL2', fields: { Telefon: '+49 30 0000002' } }];
-  assert.deepEqual(records.map(toLead).map((l) => l.id), ['recL1', 'recL2']);
+  const leads = records.map(toLead);
+  assert.deepEqual(leads.map((l) => l.id), ['recL1', 'recL2']);
+  // Ohne gemeinsame Gruppierung keine Gruppe: zwei verschiedene Nummern dürfen nicht dieselbe Gruppe bekommen.
+  assert.deepEqual(leads.map((l) => l.phoneGroup), [null, null]);
 });
