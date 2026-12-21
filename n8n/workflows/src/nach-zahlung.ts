@@ -6,6 +6,8 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // Einreichung „veröffentlicht“ (Team, von Hand) → Lead fulfilled + Bestätigungsmail.
 // Teil 2 (Formular): Kunde öffnet Link mit ?token=…, Fragen kommen aus der Abfrageliste,
 // Antworten landen in der Einreichung, Telegram-Aufgabe an das Team.
+// #523 (M18): Was vorher still blieb, steht jetzt im Fehler-Log: Einladung/Erinnerung/Bestätigung blockiert oder
+// ohne Lead, „eingereicht“ nach Config.onboarding_publish_warn_days noch nicht veröffentlicht, Telegram-Aufgabe gescheitert.
 // In n8n: WTifjEUpn48261mn (inaktiv, Zeitzone Europe/Berlin). Code-Nodes: kein require() – n8n verbietet Module.
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
@@ -90,6 +92,8 @@ rows('Load config').forEach((r) => { if (r['Schlüssel']) cfg[r['Schlüssel']] =
 const num = (k, d) => { const n = Number(cfg[k]); return Number.isFinite(n) && n > 0 ? n : d; };
 const remindDays = num('onboarding_reminder_days', 3);
 const warnDays = num('onboarding_warn_days', 7);
+const publishWarnDays = num('onboarding_publish_warn_days', 2);
+const WF = 'StepSales – Nach Zahlung';
 const formUrl = cfg.angaben_form_url || 'https://n8n.activi.io/form/stepsales-angaben';
 const placeholder = rows('Find questions').some((q) => q['Platzhalter'] === true);
 const leads = {};
@@ -118,14 +122,18 @@ subs.forEach((s) => {
   const test = s['Testdaten'] === true;
   const to = (lead && (payMail[leadId] || lead['E-Mail'])) || '';
   const label = (lead && lead['Firma']) || leadId || s.id;
-  const base = { sub_id: s.id, lead_id: leadId || '', empfaenger: to, angebot_id: '' };
+  const base = { sub_id: s.id, lead_id: leadId || '', empfaenger: to, angebot_id: '', _test: test };
   if (s['Status'] === 'offen') {
     if (!s['Eingeladen am']) {
       if (placeholder && !test) {
         logs.push({ 'Kurztext': 'Formular nicht freigegeben · ' + s.id, 'Stufe': 'warn', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': 'Abfrageliste enthält noch Platzhalter-Fragen; Einladung an ' + label + ' zurückgehalten (#72).', 'Lead-ID': leadId || '', 'Testdaten': false });
         return;
       }
-      if (!lead) return;
+      if (!lead) {
+        // #523 (M18): bezahlt, aber der Lead steht nicht (mehr) auf paid/onboarding_pending: Einladung geht nie raus.
+        logs.push({ 'Kurztext': 'Einladung nicht möglich · ' + s.id, 'Stufe': 'warn', 'Workflow': WF, 'Meldung': 'Bezahlt, aber der Lead zur Einreichung fehlt oder steht nicht auf paid/onboarding_pending. Der Formular-Link wurde nicht verschickt. Bitte Lead prüfen.', 'Lead-ID': leadId || '', 'Testdaten': test });
+        return;
+      }
       mails.push(Object.assign({}, base, { zweck: 'post_sale_request', fu_id: 'post_sale:' + s['Token'], vars: { link: formUrl + '?token=' + s['Token'] }, _set: { 'Eingeladen am': now.toISO() } }));
       if (lead['Status'] === 'paid') leadSet[leadId] = 'onboarding_pending';
       return;
@@ -139,7 +147,19 @@ subs.forEach((s) => {
     }
     return;
   }
-  if (s['Status'] === 'veröffentlicht' && !s['Bestätigt am'] && lead) {
+  if (s['Status'] === 'eingereicht') {
+    // #523 (M18): Angaben liegen vor, aber niemand setzt „veröffentlicht“. Ohne Datum zählt die Einladung.
+    const waited = ageDays(s['Eingereicht am'] || s['Eingeladen am']);
+    if (waited >= publishWarnDays) {
+      logs.push({ 'Kurztext': 'Veröffentlichung offen · ' + s.id, 'Stufe': 'warn', 'Workflow': WF, 'Meldung': label + ' hat die Angaben vor ' + Math.floor(waited) + ' Tagen eingereicht; der Status steht noch auf „eingereicht“. Anzeige veröffentlichen und Status auf „veröffentlicht“ setzen.', 'Lead-ID': leadId || '', 'Testdaten': test });
+    }
+    return;
+  }
+  if (s['Status'] === 'veröffentlicht' && !s['Bestätigt am']) {
+    if (!lead) {
+      logs.push({ 'Kurztext': 'Bestätigung nicht möglich · ' + s.id, 'Stufe': 'warn', 'Workflow': WF, 'Meldung': 'Einreichung ist „veröffentlicht“, aber der Lead fehlt oder steht nicht auf paid/onboarding_pending. Bestätigungsmail und Status fulfilled wurden nicht gesetzt. Bitte Lead prüfen.', 'Lead-ID': leadId || '', 'Testdaten': test });
+      return;
+    }
     mails.push(Object.assign({}, base, { zweck: 'published_confirmation', fu_id: 'published:' + s['Token'], vars: {}, _set: { 'Bestätigt am': now.toISO() }, _lead_status: 'fulfilled' }));
   }
 });
@@ -204,17 +224,27 @@ const markPayload = node({
 const res = $input.all().map((i) => i.json || {});
 const subs = [];
 const leads = [];
+const logs = [];
+const now = DateTime.now().toUTC().toISO();
+const NAMES = { post_sale_request: 'Einladung', published_confirmation: 'Bestätigung' };
 reqs.forEach((r, i) => {
   const out = res[i] || {};
-  if (out.ok !== true) return;
+  if (out.ok !== true) {
+    // #523 (M18): Mail blockiert oder gescheitert (z. B. invalid_email, lead_dnc, test_mode, template_missing).
+    // Vorher blieb das still, und der Planer versuchte es alle 10 Minuten erneut. Nur Code und IDs (Regel 17).
+    const code = String((out.error && out.error.code) || (out.error ? 'mail_failed' : 'keine_antwort')).replace(/[^A-Za-z0-9_]/g, '').slice(0, 60) || 'unbekannt';
+    const what = (NAMES[r.zweck] || 'Mail') + (String(r.fu_id || '').endsWith(':reminder') ? ' (Erinnerung)' : '');
+    logs.push({ 'Kurztext': what + ' blockiert · ' + r.sub_id, 'Zeit': now, 'Quelle': 'n8n', 'Stufe': 'warn', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': what + ' nach Zahlung nicht verschickt (' + code + '). Der Planer versucht es weiter; bitte Ursache beheben.', 'Lead-ID': r.lead_id || '', 'Testdaten': r._test === true });
+    return;
+  }
   subs.push(Object.assign({ id: r.sub_id }, r._set));
   if (r._lead_status && r.lead_id) leads.push({ id: r.lead_id, 'Status': r._lead_status });
 });
 const lu = ($('Plan').first().json.lead_updates || []).concat(leads);
-return [{ json: { subs: subs, leads: lu } }];`
+return [{ json: { subs: subs, leads: lu, logs: logs } }];`
     }
   },
-  output: [{ json: { subs: [], leads: [] } }]
+  output: [{ json: { subs: [], leads: [], logs: [] } }]
 });
 
 const subUpdPayload = node({
@@ -259,7 +289,8 @@ const updLeads = node({
 const logPayload = node({
   type: 'n8n-nodes-base.code',
   version: 2,
-  config: { name: 'Log payload', parameters: { mode: 'runOnceForAllItems', jsCode: `const l = $('Plan').first().json.logs || [];
+  config: { name: 'Log payload', parameters: { mode: 'runOnceForAllItems', jsCode: `let l = $('Plan').first().json.logs || [];
+try { l = l.concat($('Mark payload').first().json.logs || []); } catch (e) { /* keine Mails in diesem Lauf */ }
 return l.length ? l.map((e) => ({ json: e })) : [{ json: { _skip: true } }];` } },
   output: [{ json: { _skip: true } }]
 });
@@ -478,6 +509,35 @@ const sendTask = node({
   output: [{ json: { ok: true } }]
 });
 
+// #523 (M18): „Send task“ läuft mit continueRegularOutput weiter, damit der Kunde die Dankesseite sieht. Scheitert
+// Telegram (Item mit „error“, ok=false oder keine Chat-ID), erfuhr das Team bisher nichts von der Einreichung.
+const taskCheck = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Task sent?',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const r = ($input.first() || {}).json || {};
+const t = $('Task text').first().json;
+const b = $('Build form').first().json;
+const failed = !t.chat || r.error !== undefined || r.ok === false || (r.ok !== true && r.result === undefined && r.message_id === undefined);
+if (!failed) return [{ json: { _skip: true } }];
+return [{ json: { 'Kurztext': 'Telegram-Aufgabe gescheitert · ' + b.sub_id, 'Zeit': DateTime.now().toUTC().toISO(), 'Quelle': 'n8n', 'Stufe': 'error', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': 'Angaben sind eingereicht, aber die Aufgabe ging nicht per Telegram ans Team' + (t.chat ? '' : ' (Config.telegram_chat_id ist leer)') + '. Einreichung in Airtable öffnen, Anzeige veröffentlichen und Status auf „veröffentlicht“ setzen.', 'Lead-ID': b.lead_id || '', 'Testdaten': b.test === true } }];`
+    }
+  },
+  output: [{ json: { _skip: true } }]
+});
+
+const taskFailed = ifElse({ version: 2.2, config: { name: 'Task failed?', parameters: NOT_SKIP } });
+
+const writeTaskLog = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Form: write warning', onError: 'continueRegularOutput', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: BY_KURZ, options: { typecast: true } }, credentials: AT },
+  output: [{ json: { id: 'recLOG00000000001' } }]
+});
+
 const thanks = node({
   type: 'n8n-nodes-base.form',
   version: 2.5,
@@ -492,14 +552,14 @@ const invalid = node({
   output: [{ json: {} }]
 });
 
-const note = sticky('## StepSales – Nach Zahlung (#62)\nAlle 10 Min.: Zahlung paid ohne Einreichung → Einreichung (Token) + Lead onboarding_pending; nächster Lauf mailt den Formular-Link (post_sale_request). Erinnerung nach Config.onboarding_reminder_days (3), Fehler-Log-Warnung nach onboarding_warn_days (7). Status „veröffentlicht“ (Team, von Hand) → Mail published_confirmation + Lead fulfilled.\nFormular /form/stepsales-angaben?token=…: Fragen aus der Abfrageliste (Aktiv, Reihenfolge); Platzhalter-Fragen nur für Testdaten. Antworten + Dateien in Einreichungen, Telegram-Aufgabe ans Team.', [every10min, plan], { color: 4 });
+const note = sticky('## StepSales – Nach Zahlung (#62)\nAlle 10 Min.: Zahlung paid ohne Einreichung → Einreichung (Token) + Lead onboarding_pending; nächster Lauf mailt den Formular-Link (post_sale_request). Erinnerung nach Config.onboarding_reminder_days (3), Fehler-Log-Warnung nach onboarding_warn_days (7). Blockierte Mails, fehlender Lead und „eingereicht“ ohne Veröffentlichung nach onboarding_publish_warn_days (2) stehen ebenfalls im Fehler-Log (#523). Status „veröffentlicht“ (Team, von Hand) → Mail published_confirmation + Lead fulfilled.\nFormular /form/stepsales-angaben?token=…: Fragen aus der Abfrageliste (Aktiv, Reihenfolge); Platzhalter-Fragen nur für Testdaten. Antworten + Dateien in Einreichungen, Telegram-Aufgabe ans Team; scheitert Telegram, Eintrag im Fehler-Log (#523).', [every10min, plan], { color: 4 });
 
 const logStage = logPayload.to(hasLogs.onTrue(writeLogs).onFalse(node({ type: 'n8n-nodes-base.noOp', version: 1, config: { name: 'Done' }, output: [{ json: {} }] })));
 const leadStage = leadPayload.to(hasLeadUpd.onTrue(updLeads.to(logStage)).onFalse(logStage));
 const subStage = subUpdPayload.to(hasSubUpd.onTrue(updSubs.to(leadStage)).onFalse(leadStage));
 const mailStage = mailPayload.to(hasMails.onTrue(sendMail.to(markPayload.to(subStage))).onFalse(subStage));
 
-const afterSave = tgText.to(sendTask.to(thanks));
+const afterSave = tgText.to(sendTask.to(taskCheck.to(taskFailed.onTrue(writeTaskLog.to(thanks)).onFalse(thanks))));
 
 export default workflow('stepsales-nach-zahlung', 'StepSales – Nach Zahlung')
   .add(every10min)

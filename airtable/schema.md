@@ -60,8 +60,8 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Termine.Status | scheduled · done · no_show · rescheduled · cancelled |
 | Leads.Strategie | default_v1 · indeed_v1 · stepstone_v1 · jobboard_generic_v1 · regional_v1 · career_page_v1 · multi_source_v1 |
 | Leads.Eligibility Status | eligible · blocked · needs_review (leer = nicht anrufbar) |
-| Firmen.Abgleich | ok · needs_review |
-| Firmen.Ausschlüsse | rechtsnah · konzern_verbund · oeffentlich · personaldienstleister · zu_viele_anzeigen · zu_gross |
+| Firmen.Abgleich | ok · needs_review (die Importe setzen den Wert nur beim Anlegen; danach ändert ihn ein Mensch, #518) |
+| Firmen.Ausschlüsse | rechtsnah · konzern_verbund · oeffentlich · personaldienstleister · zu_viele_anzeigen · zu_gross (seit #517 unter `oeffentlich` auch Kammern, Krankenkassen und Kirchengemeinden, unter `rechtsnah` auch Patentanwälte; keine neue Option) |
 | Firmen.Signale | active_recruiting · multiple_openings · multi_platform · recurring · long_running · shortage_occupation · regional_board · career_page_direct · possible_reach_gap (Vermutung) |
 | Stellenanzeigen.Quelle, Quell-Läufe.Quelle | stellenanzeigen · stepstone · indeed |
 | Stellenanzeigen.Sprache | de · en · unbekannt (nur de wird verarbeitet) |
@@ -93,7 +93,7 @@ Neue Felder:
 Regeln:
 
 10. **Eligibility ist Pflicht und eigenständig:** Ein Lead ist nur anrufbar, wenn `Eligibility Status` = `eligible`, zusätzlich zu Regel 2. Der Score hebt das nie auf. *(Der Dispatcher prüft das noch nicht – Folgearbeit T8.)*
-11. **Firmen-DNC:** `Firmen.DNC` = an sperrt alle Leads dieser Firma, auch aus anderen Quellen.
+11. **Firmen-DNC:** `Firmen.DNC` = an sperrt alle Leads dieser Firma, auch aus anderen Quellen. Seit #518 (Quelltext) gilt DNC für die Firma: Ein Lead mit DNC oder eine Firma mit DNC sperrt in „Leads aus Firmen“ jede Firma mit demselben Datensatz, derselben echten `Website-Domain`, einer gemeinsamen Nummer oder demselben `Firmen-Schlüssel` (gleicher Schlüssel mit anderer bekannter PLZ → Prüfung, Grund `dnc_same_name_other_plz`). `Website-Domain` trägt nie eine geteilte Domain (Jobportal, Bewerbersystem, Social Media, Freemail).
 12. **Idempotenz:** `Stellenanzeigen.Anzeigen-Key` (`<quelle>:<id>`) und `Quell-Läufe.Lauf-ID` (`<quelle>:<run-id>`) sind eindeutig. Ein Abruf über TheirStack, der mehrere Portale liefert, schreibt je Portal einen eigenen Quell-Lauf (Abschnitt „TheirStack als Lieferant“, „`Lauf-ID` bei TheirStack“).
 13. **Datenminimierung:** Kontaktdaten nur aus der Anzeige (ADR-0014 F1). Der Text der Anzeige wird seit der Owner-Entscheidung vom 2026-12-05 gespeichert (`Stellenanzeigen.Anzeigentext`, ADR-0023, #149); „kein Volltext“ gilt nicht mehr. Löschfristen sind offen: Anzeigentext je Situation in #153 (bis dahin wird nichts gelöscht), Leads ohne Kauf in #154 (ADR-0015, D5), Information nach Art. 14 DSGVO in #155.
 
@@ -736,6 +736,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | inbound_hold_minutes | 60 | So lange sperrt ein eingehender Anruf den Lead für den Dispatcher („Inbound“); Standard im Code 60 |
 | onboarding_reminder_days | *(optional)* | Nach so vielen Tagen ohne ausgefülltes Formular geht einmal eine Erinnerung an den Kunden („Nach Zahlung“, #62). Standard im Code 3 |
 | onboarding_warn_days | *(optional)* | Ab so vielen Tagen ohne ausgefülltes Formular schreibt „Nach Zahlung“ eine Warnung ins Fehler-Log. Standard im Code 7 |
+| onboarding_publish_warn_days | *(optional; in Airtable nicht angelegt. Der Standard 2 ist eine Startannahme von Claude, #523)* | Steht eine Einreichung so viele Tage auf „eingereicht“, ohne dass das Team sie auf „veröffentlicht“ setzt, schreibt „Nach Zahlung“ eine Warnung ins Fehler-Log („Veröffentlichung offen“). Standard im Code 2 |
 
 Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_seconds`, Anrufzeiten sind **Startannahmen** von Claude und jederzeit in Airtable änderbar.
 

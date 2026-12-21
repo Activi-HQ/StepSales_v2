@@ -105,12 +105,23 @@ async def test_fake_tools_log_without_reserved_record_keys(caplog) -> None:
     for tool, args in [
         ("get_packages", {}),
         ("qualify_lead", {"active_hiring": True}),
-        ("send_followup", {"email": "test@example.invalid", "followup_type": "recap"}),
+        (
+            "send_followup",
+            {"email": "test@example.invalid", "followup_type": "recap", "email_confirmed": True},
+        ),
         (
             "save_billing_address",
             {"company_name": "TEST Musterbau GmbH", "street": "Teststraße 1", "confirmed": True},
         ),
-        ("send_payment_link", {"offer_id": "x", "email": "test@example.invalid"}),
+        (
+            "send_payment_link",
+            {
+                "offer_id": "x",
+                "email": "test@example.invalid",
+                "email_confirmed": True,
+                "purchase_confirmed": True,
+            },
+        ),
         ("log_call_outcome", {"outcome": "no_answer", "summary": "x"}),
     ]:
         await client.call(tool, args)
@@ -133,3 +144,23 @@ def test_web_test_true_is_case_insensitive(monkeypatch) -> None:
     monkeypatch.setenv("STEPSALES_WEB_TEST", "TRUE")
     assert load_settings().web_test is True
     assert load_settings().tools_webhook_url == ""
+
+
+async def test_fake_tools_reject_unconfirmed_mail_like_n8n() -> None:
+    """#523: Der Browser-Test lehnt wie n8n ab, wenn das Kennzeichen aus dem Agent-Code fehlt."""
+    client = FakeToolsClient(call_id=ROOM)
+    with pytest.raises(ToolRejected) as mail:
+        await client.call("send_followup", {"email": "t@example.invalid", "followup_type": "recap"})
+    assert mail.value.code == "email_not_confirmed"
+    with pytest.raises(ToolRejected) as pay:
+        await client.call(
+            "send_payment_link",
+            {"offer_id": "x", "email": "t@example.invalid", "email_confirmed": True},
+        )
+    assert pay.value.code == "purchase_not_confirmed"
+    with pytest.raises(ToolRejected) as termin:
+        await client.call(
+            "schedule_second_call",
+            {"start_iso": "2026-12-01T10:00:00+01:00", "topic": "x", "email": "t@example.invalid"},
+        )
+    assert termin.value.code == "email_not_confirmed"

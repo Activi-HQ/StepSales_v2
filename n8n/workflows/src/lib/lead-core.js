@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-18.10';
+const LEAD_CORE_VERSION = '2026-12-21.2';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -71,15 +71,43 @@ function dialablePhone(p) {
   return BLOCKED_PHONE_PREFIXES.some((x) => e.startsWith(x)) ? '' : e;
 }
 
+// ---- #518 (finding M12): domains that many companies share are never a company domain ----
+// A company that only has a page on such a site would otherwise be merged with every other company
+// there. Job boards and aggregators by name (any country ending); applicant systems, social media,
+// link and site builders by their exact domain (subdomains included: firma.jobs.personio.de).
+// Mailbox providers: FREEMAIL_DOMAINS below.
+const SHARED_DOMAIN_NAMES = /(^|\.)(stepstone|indeed|stellenanzeigen|meinestadt|kimeta|arbeitsagentur|linkedin|xing|monster|jobware|kununu|glassdoor|yourfirm|jobvector|joblift|jooble|adzuna|careerjet|kleinanzeigen|hokify|azubiyo)\.[a-z]{2,}(\.[a-z]{2})?$/;
+const SHARED_DOMAINS = [
+  // Bewerbersysteme
+  'join.com', 'personio.de', 'personio.com', 'softgarden.io', 'softgarden.de', 'recruitee.com', 'greenhouse.io',
+  'lever.co', 'workable.com', 'smartrecruiters.com', 'bamboohr.com', 'teamtailor.com', 'onlyfy.jobs', 'onlyfy.io',
+  'prescreenapp.io', 'rexx-systems.com', 'concludis.de', 'dvinci-hr.com', 'coveto.de', 'umantis.com',
+  'successfactors.com', 'successfactors.eu', 'myworkdayjobs.com', 'icims.com', 'taleo.net', 'jobvite.com',
+  'ashbyhq.com', 'breezy.hr', 'heyrecruit.de', 'talention.com', 'jobbase.io', 'hr4you.org', 'b-ite.com',
+  // Social Media, Kurzlinks
+  'facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'twitter.com', 'x.com', 'youtube.com', 'youtu.be',
+  'tiktok.com', 'whatsapp.com', 'wa.me', 't.me', 'pinterest.com', 'pinterest.de', 'threads.net', 'linktr.ee',
+  'bit.ly', 'google.com', 'google.de', 'g.page',
+  // Baukästen mit Unterseiten je Kunde
+  'business.site', 'wixsite.com', 'jimdofree.com', 'jimdosite.com', 'wordpress.com', 'blogspot.com',
+  'weebly.com', 'webflow.io', 'github.io', 'notion.site', 'carrd.co', 'godaddysites.com',
+];
+
+function isSharedDomain(host) {
+  const h = String(host || '').toLowerCase();
+  if (!h) return false;
+  if (SHARED_DOMAIN_NAMES.test(h)) return true;
+  return SHARED_DOMAINS.concat(FREEMAIL_DOMAINS).some((d) => h === d || h.endsWith('.' + d));
+}
+
 function normDomain(url) {
   const s = cleanText(url).toLowerCase();
   if (!s) return '';
   const m = s.match(/^(?:[a-z]+:\/\/)?(?:www\.)?([a-z0-9.-]+\.[a-z]{2,})(?:[:/?#]|$)/);
   if (!m) return '';
   const host = m[1];
-  // Job boards are not company domains.
-  if (/(^|\.)(stepstone|indeed|stellenanzeigen|meinestadt|kimeta|arbeitsagentur|linkedin|xing)\.[a-z]+$/.test(host)) return '';
-  return host;
+  // Job boards, applicant systems, social media and mailbox providers are not company domains (#518).
+  return isSharedDomain(host) ? '' : host;
 }
 
 function normPostalCode(v) {
@@ -219,6 +247,11 @@ function normalizePosting(item, ctx) {
 }
 
 // Company-level dedupe (ARCHITECTURE §4). Match order: domain → name key + postal code → phone.
+// #518: the phone number alone does not make two companies one. It only joins a posting to a company
+// with the same name key; with another name the posting gets its own company, flagged needs_review
+// against the company that has the number (a contradiction goes to a human). A shared domain is
+// never a key (normDomain). The status says only what this run found: a company that is already
+// stored keeps its Abgleich in Airtable, the workflows do not write it again.
 // Same name key with different/unknown postal code is NOT auto-merged: the new company is
 // flagged needs_review and linked to the candidate.
 function groupCompanies(postings, existing) {
@@ -231,7 +264,8 @@ function groupCompanies(postings, existing) {
     if (c.website_domain && c.website_domain_source !== 'email') byDomain[c.website_domain] = c;
     if (c.company_key && c.postal_code) byKeyPlz[c.company_key + '|' + c.postal_code] = c;
     for (const p of c.phones) byPhone[p] = c;
-    if (c.company_key) (byKey[c.company_key] = byKey[c.company_key] || []).push(c);
+    // once per company: index() runs again for every posting it gets (Graphify on PR #570)
+    if (c.company_key) { const list = (byKey[c.company_key] = byKey[c.company_key] || []); if (!list.includes(c)) list.push(c); }
   };
   for (const e of existing || []) {
     const c = { id: e.id || '', existing: true, company_key: e.company_key || companyKey(e.name), name: e.name || '', postal_code: normPostalCode(e.postal_code), website_domain: normDomain(e.website_domain), phones: (e.phones || []).map(normPhone).filter(Boolean), postings: [], sources: [], match: '', needs_review_with: '' };
@@ -242,10 +276,14 @@ function groupCompanies(postings, existing) {
   }
   for (const p of postings || []) {
     const phone = p.contact_phone || '';
-    const hit = (p.company_website_domain && byDomain[p.company_website_domain])
-      || (p.company_key && p.postal_code && byKeyPlz[p.company_key + '|' + p.postal_code])
-      || (phone && byPhone[phone]);
-    const via = hit ? ((p.company_website_domain && byDomain[p.company_website_domain] === hit) ? 'domain' : (p.company_key && p.postal_code && byKeyPlz[p.company_key + '|' + p.postal_code] === hit) ? 'name_plz' : 'phone') : '';
+    const domainHit = p.company_website_domain ? byDomain[p.company_website_domain] : null;
+    const keyHit = p.company_key && p.postal_code ? byKeyPlz[p.company_key + '|' + p.postal_code] : null;
+    const phoneOwner = phone ? byPhone[phone] : null;
+    const samePhoneSameName = !!phoneOwner && !!p.company_key && phoneOwner.company_key === p.company_key;
+    const hit = domainHit || keyHit || (samePhoneSameName ? phoneOwner : null);
+    const via = hit ? (domainHit ? 'domain' : keyHit ? 'name_plz' : 'phone') : '';
+    // the number belongs to a company with another name: not merged, a human compares the two
+    const phoneClash = !hit && phoneOwner && !samePhoneSameName ? phoneOwner : null;
     let c = hit;
     let viaNoPlz = '';
     if (!c && p.company_key && !p.postal_code) {
@@ -260,7 +298,7 @@ function groupCompanies(postings, existing) {
     }
     if (!c) {
       const candidates = (p.company_key && byKey[p.company_key]) || [];
-      c = { id: '', existing: false, company_key: p.company_key, name: p.company_name, postal_code: p.postal_code, website_domain: p.company_website_domain, website_domain_source: p.company_website_domain ? (p.company_website_domain_source || 'website') : '', street: '', company_address_text: '', phones: [], postings: [], sources: [], match: 'new', needs_review_with: candidates.length ? (candidates[0].id || candidates[0].name) : '' };
+      c = { id: '', existing: false, company_key: p.company_key, name: p.company_name, postal_code: p.postal_code, website_domain: p.company_website_domain, website_domain_source: p.company_website_domain ? (p.company_website_domain_source || 'website') : '', street: '', company_address_text: '', phones: [], postings: [], sources: [], match: 'new', needs_review_with: candidates.length ? (candidates[0].id || candidates[0].name) : (phoneClash ? (phoneClash.id || phoneClash.name) : '') };
       companies.push(c);
     } else if (!c.match) {
       c.match = via;
@@ -371,7 +409,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-18.2';
+const ELIGIBILITY_RULES_VERSION = '2026-12-21.2';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -408,11 +446,33 @@ function ruleParams(rule) {
 }
 // Text signals on the company name (ADR-0014 employer filter). Conservative on purpose:
 // a match blocks; no match does not prove the company is fine.
+// Tested against the lower-cased name with folded umlauts (detectExclusions), so a pattern is
+// written once ("anwaelt", "universitaet"). Several lines may carry the same id.
+// #517 (decision Denis 2026-12-18, E5 option A; finding M13):
+// - "notar", "stadt" and "kreis" count as whole words only: "Notarzt", "Stadtbäckerei",
+//   "Stadtapotheke", "Hotel Stadt Hamburg" and "Autohaus Kreis" are ordinary companies. "Stadt" and
+//   "Kreis" name a public body at the start of the name ("Stadt Köln", "Kreis Soest"), after "der"
+//   ("Magistrat der Stadt …") or in a fixed compound (Landeshauptstadt, Stadtverwaltung, Rhein-Kreis).
+// - new under 'rechtsnah': every "…anwalt/…anwälte" (Patentanwälte, Fachanwälte, Anwaltsbüro),
+//   Sozietät, Steuerkanzlei and the other "…kanzlei" compounds.
+// - new under 'oeffentlich' (no new id: Firmen.Ausschlüsse is a fixed select list): Landratsamt,
+//   Finanzamt, Jobcenter, Hochschule, chambers, statutory health insurers, church parishes.
 const EXCLUSION_PATTERNS = [
-  ['rechtsnah', /(rechtsanw|anwaltskanzlei|\bkanzlei\b|notar|steuerberat|wirtschaftspr(?:ue|ü)f|\bpartg(?:mbb)?\b|\bpartnerschaftsgesellschaft\b)/i],
-  ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\bbank\b|\bbank ag\b|versicherungs?(?:gesellschaft|ag\b)|\bversicherung ag\b|\bkgaa\b)/i],
-  ['oeffentlich', /(^|\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)|(^|[\s-])(samtgemeinde|zweckverband)/i],
-  ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmer(?:ue|ü)berlassung|personal ?leasing|\bstaffing\b|recruiting gmbh)/i],
+  ['rechtsnah', /(rechtsanw|anw(?:a|ae)lt|(?<![a-z])kanzlei(?![a-z])|(?:steuer|anwalts|rechts|notar|patent|wirtschafts)kanzlei|(?<![a-z])notar(?:e|in|innen|iat|iate|iats)?(?![a-z])|steuerberat|wirtschaftspruef|sozietaet|\bpartg(?:mbb)?\b|\bpartnerschaftsgesellschaft\b)/],
+  ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\bbank\b|\bbank ag\b|versicherungs?(?:gesellschaft|ag\b)|\bversicherung ag\b|\bkgaa\b)/],
+  ['oeffentlich', /(^|\s)(landkreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universitaet|uniklinik|koerperschaft|anstalt des oeffentlichen)|(^|[\s-])(samtgemeinde|zweckverband)/],
+  // Stadt, Kreis: whole word in a position that names the public body, or a fixed compound.
+  // "…-Kreis" (Rhein-Sieg-Kreis) only without a private legal form: "Bio-Kreis GmbH" is a company.
+  ['oeffentlich', /^stadt\s|^(?:kreisfreie|freie)\sstadt\s|(?:^|\s)(?:magistrat|verwaltung|rat|buergermeister(?:in)?|oberbuergermeister(?:in)?|eigenbetriebe?|klinikum|kliniken|krankenhaus|kindertagesstaetten|kitas?|schulen|feuerwehr|bauhof|jobcenter)\s(?:der\s)?stadt\s|(?<![a-z])(?:landeshaupt|hanse|kreis|universitaets|bundes)stadt(?![a-z])|(?:^|\s)stadt(?:verwaltung|werke|reinigung|entwaesserung|kasse|bibliothek|archiv|betriebe?)(?![a-z])/],
+  ['oeffentlich', /^kreis\s|[a-z]-kreis(?![a-z])(?!.*(?<![a-z])(?:gmbh|mbh|ug|ag|kg|ohg|gbr|eg|e\.\s?k\.|e\.\s?v\.)(?![a-z]))|(?:^|\s)kreis(?:verwaltung|ausschuss|klinik|kliniken|klinikum|krankenhaus|volkshochschule)(?![a-z])/],
+  ['oeffentlich', /(?<![a-z])(?:landratsamt|finanzamt|jobcenter)(?![a-z])|hochschule(?![a-z])|(?<![a-z])agentur fuer arbeit/],
+  // Kammern
+  ['oeffentlich', /(?<![a-z])(?:ihk|hwk)(?![a-z])|handelskammer|handwerkskammer|(?:aerzte|apotheker|psychotherapeuten|rechtsanwalts|notar|steuerberater|wirtschaftspruefer|architekten|ingenieur|landwirtschafts|pflege|arbeitnehmer)kammer/],
+  // Krankenkassen
+  ['oeffentlich', /krankenkasse|ersatzkasse|(?<![a-z])(?:aok|bkk|ikk)(?![a-z])|(?<![a-z])dak-gesundheit/],
+  // Kirchengemeinden
+  ['oeffentlich', /kirchengemeinde|kirchgemeinde|pfarrgemeinde|(?<![a-z])pfarr(?:ei|amt)/],
+  ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmerueberlassung|personal ?leasing|\bstaffing\b|recruiting gmbh)/],
 ];
 
 // Job titles that only legal/tax-advisory employers post (OPEN_ITEMS F1).
@@ -444,6 +504,8 @@ const TRAINING_AD_TO = '(?:berufs)?ausbildung\\s+(?:zum|zur|als)(?![a-z])';
 // word for a person. A field of work ("Werkstudent Recruiting", "Trainee Management") is not a role.
 // An offer like "Ausbildung zum …" is never undone by words later in the title.
 const TRAINING_STAFF_AFTER = '(?![-\\s]*(?:betreuer|coach|recruiter|koordinator|mentor|beauftragte|verantwortliche|ausbilder|leiter|manager)(?:[rn]|in|innen|en)?(?![a-z]))';
+// "Studentische …", "Bachelor- oder …", "Bachelor- und Master- …" before the word for the thesis (#517)
+const TRAINING_AD_THESIS_LEAD_IN = '(?:studentische\\s+)?(?:(?:bachelor|master|diplom)-?\\s+(?:oder|und)\\s+)*';
 const TRAINING_AD_HEADS = [
   // "IHK-Berufsausbildung": a prefix with a hyphen belongs to the word
   ['ausbildung', TRAINING_AD_LEAD_IN + '(?:[a-z0-9]+-)?(?:berufs)?ausbildung(?![a-z])' + TRAINING_STAFF_AFTER],
@@ -451,7 +513,8 @@ const TRAINING_AD_HEADS = [
   ['ausbildung', TRAINING_AD_LEAD_IN + 'ausbildungs(?:platz|plaetze|stellen?)(?![a-z])'],
   ['ausbildung', TRAINING_AD_LEAD_IN + '(?:azubis?|auszubildende[rn]?)(?![a-z])' + TRAINING_STAFF_AFTER],
   // also as the end of a compound: Pflichtpraktikum, Schülerpraktikum; not Praktikumsbetreuer, not "Praktikum Betreuer"
-  ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktik(?:um|a)(?![a-z])' + TRAINING_STAFF_AFTER],
+  // #517: also with a prefix and a hyphen ("IT-Praktikum")
+  ['praktikum', TRAINING_AD_LEAD_IN + '(?:[a-z0-9]+-)?[a-z]*praktik(?:um|a)(?![a-z])' + TRAINING_STAFF_AFTER],
   ['praktikum', TRAINING_AD_LEAD_IN + '(?:praktikums(?:platz|plaetze|stellen?)|praktikanten(?:stellen?|job|platz))(?![a-z])' + TRAINING_STAFF_AFTER],
   ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktikant(?:en|in|innen)?(?![a-z])' + TRAINING_STAFF_AFTER],
   // "Duales Studium", "Duales Bachelorstudium", "Dualstudium", "Dualer Student", "Dual Studierende"
@@ -461,10 +524,13 @@ const TRAINING_AD_HEADS = [
   ['werkstudent', TRAINING_AD_LEAD_IN + '(?:werkstudent(?:en|in|innen)?|werkstudierende[rn]?|working\\s+students?)(?![a-z])' + TRAINING_STAFF_AFTER],
   // "Trainee", "Traineeprogramm", "Trainee-Programm", "Traineeship"; not "Trainer"
   ['trainee', TRAINING_AD_LEAD_IN + 'trainee(?:-?programm|stelle|ship)?(?![a-z])' + TRAINING_STAFF_AFTER],
-  ['abschlussarbeit', TRAINING_AD_LEAD_IN + '(?:abschluss|diplom)arbeit(?:en)?(?![a-z])'],
-  ['abschlussarbeit', TRAINING_AD_LEAD_IN + '(?:bachelor|master)(?:arbeit(?:en)?|and(?:en|in|innen)?|[-\\s]?thesis)(?![a-z])'],
+  // #517: "Studentische Abschlussarbeit", "Bachelor- oder Masterarbeit"
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + TRAINING_AD_THESIS_LEAD_IN + '(?:abschluss|diplom)arbeit(?:en)?(?![a-z])'],
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + TRAINING_AD_THESIS_LEAD_IN + '(?:bachelor|master)(?:arbeit(?:en)?|and(?:en|in|innen)?|[-\\s]?thesis)(?![a-z])'],
   ['abschlussarbeit', TRAINING_AD_LEAD_IN + 'thesis(?![a-z])'],
   // "Student zur Erstellung einer Abschlussarbeit"
+  // #517 (decision Denis 2026-12-18, E5): "Intern", "Internship"; not "Interne Revision", "Internal"
+  ['praktikum', TRAINING_AD_LEAD_IN + 'intern(?:s|ships?)?(?![a-z])' + TRAINING_STAFF_AFTER],
   ['abschlussarbeit', 'student(?:en|in|innen)?\\s+(?:zur|fuer\\s+die)\\s+(?:erstellung|anfertigung)\\s+(?:einer|ihrer|seiner|der)\\s+(?:(?:abschluss|diplom|bachelor|master)arbeit|thesis)(?![a-z])'],
   // advertising lead-in: "Starte deine Ausbildung als …", "Jumpstart in Deine Ausbildung zum …"
   ['ausbildung', '.*(?<![a-z])(?:deine|ihre|eure|unsere)\\s+' + TRAINING_AD_ADJECTIVES + TRAINING_AD_TO],
@@ -481,10 +547,55 @@ const TRAINING_AD_OPTIONAL = /^\s*(?:(?:ist|sind|auch|ebenfalls|gerne)\s+)*moegl
 const GENDER_ENDING = /[\/*:_](?:innen|in|r|n|e)(?![a-z])/g;
 const TRAINING_AD_SPLIT = new RegExp('[:/|,;' + String.fromCharCode(8211) + String.fromCharCode(8212) + ']|\\s-\\s');
 
+// ---- #517: the word at the end of a title part or alone in brackets (finding M13) ----
+// "Mechatroniker Ausbildung 2027", "Sales Trainee", "Kaufmann für Büromanagement (Ausbildung)".
+// The words of TRAINING_AD_HEADS once more, without what may follow them.
+const TRAINING_AD_WORDS = [
+  ['ausbildung', '(?:[a-z0-9]+-)?(?:berufs)?ausbildung'],
+  ['ausbildung', 'ausbildungs(?:platz|plaetze|stellen?)'],
+  ['ausbildung', 'azubis?|auszubildende[rn]?'],
+  ['praktikum', '(?:[a-z0-9]+-)?[a-z]*praktik(?:um|a)'],
+  ['praktikum', '[a-z]*praktikant(?:en|in|innen)?'],
+  ['praktikum', 'internships?'],
+  ['duales_studium', 'duales\\s+[a-z]*studium|dualstudium'],
+  ['duales_studium', 'duale?[rn]?\\s+(?:student(?:en|in|innen)?|studierende[rn]?)'],
+  ['werkstudent', 'werkstudent(?:en|in|innen)?|werkstudierende[rn]?|working\\s+students?'],
+  ['trainee', 'trainee(?:-?programm|stelle|ship)?'],
+  ['abschlussarbeit', '(?:abschluss|diplom|bachelor|master)arbeit(?:en)?'],
+  ['abschlussarbeit', '(?:(?:bachelor|master)[-\\s]?)?thesis'],
+];
+// A year may follow: "Ausbildung 2027", "Ausbildung ab 2027".
+const TRAINING_AD_YEAR = '(?:\\s+(?:ab\\s+)?20\\d\\d)?';
+// End of a title part. "Intern" counts here too ("Marketing Intern"), but not alone in brackets,
+// where it reads as "internal posting" ("Sachbearbeiter (intern)").
+const TRAINING_AD_ENDS = TRAINING_AD_WORDS.concat([['praktikum', 'interns?']])
+  .map(([kind, word]) => [kind, new RegExp('^(.*\\s)(?:' + word + ')' + TRAINING_AD_YEAR + '$')]);
+const TRAINING_AD_BRACKETS = TRAINING_AD_WORDS
+  .map(([kind, word]) => [kind, new RegExp('^' + TRAINING_AD_LEAD_IN + '(?:' + word + ')' + TRAINING_AD_YEAR + '$')]);
+// Words before the training word that make the title a job for staff who look after trainees
+// ("Referent Ausbildung", "Betreuer Werkstudenten", "Leiter (Ausbildung)"). Conservative: in doubt
+// the ad stays a regular job.
+const TRAINING_STAFF_BEFORE = /ausbilder|ausbildungs|lehr|dozent|praxisanleit|trainer|referent|leiter|leitung|koordinator|betreuer|betreuung|paedagog|coach|mentor|(?<![a-z])manager|recruiter|beauftragte|verantwortliche|sachbearbeit|spezialist|expert|partner/;
+// The word right before the training word names it as a condition or an extra ("mit Ausbildung",
+// "ohne Ausbildung", "nach der Ausbildung", "Studium oder Ausbildung"). A condition word anywhere before
+// it counts too ("mit kaufmännischer Ausbildung", Graphify on PR #567); "mit Schwerpunkt …" names the field.
+const TRAINING_WORD_NOT_OFFERED = /(?:^|\s)(?:mit(?!\s+schwerpunkt(?![a-z]))|ohne|nach|statt|trotz|oder|inkl|inklusive|plus)\s|(?:^|\s)(?:mit|ohne|nach|vor|statt|waehrend|trotz|oder|und|inkl|inklusive|plus|durch|fuer|der|die|den|dem|k?eine[rnm]?|zur|zum|auch|(?:unser|ihr|dein|eur)e[rnm]?)\s$/;
+
+function trainingWordAtEnd(part) {
+  for (const [kind, re] of TRAINING_AD_ENDS) {
+    const m = re.exec(part);
+    if (m && !TRAINING_STAFF_BEFORE.test(m[1]) && !TRAINING_WORD_NOT_OFFERED.test(m[1])) return kind;
+  }
+  return '';
+}
+
 // 'ausbildung', 'praktikum', 'duales_studium', 'werkstudent', 'trainee' or 'abschlussarbeit' when the
-// job title offers such a position, else ''. The first title part that counts decides.
+// job title offers such a position, else ''. The first title part that counts decides: it starts
+// with the word (TRAINING_AD_HEADS) or ends with it (#517). After that a bracket that holds nothing
+// but the word counts ("(Ausbildung)", "(Praktikum 2027)"), unless the title names staff.
 function trainingAdKind(title) {
-  const t = foldUmlauts(cleanText(title)).replace(/\([^)]*\)/g, ' ').replace(GENDER_ENDING, '');
+  const folded = foldUmlauts(cleanText(title)).replace(GENDER_ENDING, '');
+  const t = folded.replace(/\([^)]*\)/g, ' ');
   for (const raw of t.split(TRAINING_AD_SPLIT)) {
     const part = raw.replace(/\s+/g, ' ').trim();
     if (!part || TRAINING_AD_REQUIREMENT.test(part)) continue;
@@ -492,6 +603,13 @@ function trainingAdKind(title) {
       const m = re.exec(part);
       if (m && !TRAINING_AD_OPTIONAL.test(part.slice(m[0].length))) return kind;
     }
+    const atEnd = trainingWordAtEnd(part);
+    if (atEnd) return atEnd;
+  }
+  if (TRAINING_STAFF_BEFORE.test(t)) return '';
+  for (const b of folded.match(/\([^)]*\)/g) || []) {
+    const inner = b.slice(1, -1).replace(/\s+/g, ' ').trim();
+    for (const [kind, re] of TRAINING_AD_BRACKETS) if (re.test(inner)) return kind;
   }
   return '';
 }
@@ -537,7 +655,8 @@ function adAgeNeedsHuman(rp, postings) {
 // blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
 function detectExclusions(companyName, titles, blocklist) {
   const n = cleanText(companyName);
-  const out = EXCLUSION_PATTERNS.filter(([, re]) => re.test(n)).map(([id]) => id);
+  const folded = foldUmlauts(n);
+  const out = EXCLUSION_PATTERNS.filter(([, re]) => re.test(folded)).map(([id]) => id);
   if ((titles || []).some((t) => LEGAL_TITLE_HINT.test(cleanText(t)))) out.push('rechtsnah');
   const bl = blocklist || {};
   for (const id of ['personaldienstleister', 'konzern_verbund']) if (blocklistHit(n, bl[id])) out.push(id);
@@ -557,7 +676,7 @@ function parseSize(hint) {
 
 // Mandatory gate, independent of score. Every failed rule is listed; any error → blocked (fail-closed).
 // lead:    { phone_from_ad, status, next_step, dnc }
-// company: { name, size_hint, size_in_text, exclusions[], match_status ('ok'|'needs_review'), dnc, posting_count }
+// company: { name, size_hint, size_in_text, exclusions[], match_status ('ok'|'needs_review'), dnc, dnc_same_name, posting_count }
 // postings: RawPostings of this company; signals: from extractSignals; opts: { now, rule } (rule: Lead-Regel, #216)
 // #320: ads for trainees (trainingAdKind: Ausbildung, Praktikum, Duales Studium, Werkstudent, Trainee,
 // Abschlussarbeit) do not count. A company with only such ads is blocked with 'only_training_ads' plus
@@ -619,6 +738,8 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
     }
     if (!(signals || []).some((s) => s.id === 'active_recruiting')) reasons.push('not_active_recruiting');
     if (c.match_status === 'needs_review') { review = true; reviewReasons.push('company_match_needs_review'); }
+    // #518: a company with the same name key as a DNC entry, but in another postal code: maybe a namesake
+    if (c.dnc_same_name === true && !c.dnc && !l.dnc) { review = true; reviewReasons.push('dnc_same_name_other_plz'); }
   } catch (e) {
     reasons.push('error_' + String(e && e.message ? e.message : e).replace(/[^a-z0-9_]+/gi, '_').slice(0, 40));
   }
@@ -1478,7 +1599,34 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
   const postings = (anzeigen || []).map(postingFromRow);
   const ls = leads || [];
   const out = { create: [], update: [], skipped: [] };
-  for (const f of firmen || []) {
+  // ---- #518: DNC holds for the company, not only for the one lead ----
+  // A DNC entry is a lead with DNC (or status dnc) or a Firma with DNC. It blocks every company that
+  // is linked to it or shares its real website domain or one of its phone numbers. The same name key
+  // blocks too, unless both postal codes are known and differ (possible namesake -> a human decides).
+  const firmList = firmen || [];
+  const firmById = Object.create(null);
+  firmList.forEach((x) => { if (x && x.id) firmById[x.id] = x; });
+  const firmDomain = (x) => (cleanText(x['Website-Domain Quelle']) === 'email' ? '' : normDomain(x['Website-Domain']));
+  const firmPhones = (x) => String(x['Telefone'] || '').split('\n').map(normPhone).filter(Boolean);
+  const dnc = { firmIds: new Set(), phones: new Set(), domains: new Set(), keyPlz: Object.create(null) };
+  const dncKey = (k, plz) => { if (k) (dnc.keyPlz[k] = dnc.keyPlz[k] || []).push(plz || ''); };
+  const dncFirm = (x) => {
+    dnc.firmIds.add(x.id);
+    firmPhones(x).forEach((n) => dnc.phones.add(n));
+    if (firmDomain(x)) dnc.domains.add(firmDomain(x));
+    dncKey(cleanText(x['Firmen-Schlüssel']), normPostalCode(x['PLZ']));
+  };
+  firmList.filter((x) => x && x['DNC'] === true).forEach(dncFirm);
+  ls.filter((l) => l['DNC'] === true || cleanText(l['Status']) === 'dnc').forEach((l) => {
+    const n = normPhone(l['Telefon']);
+    if (n) dnc.phones.add(n);
+    const linked = arr(l['Firma (Datensatz)']).map((id) => firmById[id]).filter(Boolean);
+    linked.forEach(dncFirm);
+    // the lead's own key: the postal code is only known through its company
+    const lk = cleanText(l['Firmen-Schlüssel']);
+    if (lk && !linked.some((x) => cleanText(x['Firmen-Schlüssel']) === lk)) dncKey(lk, '');
+  });
+  for (const f of firmList) {
     const allPs = postings.filter((p) => p.firm_ids.includes(f.id));
     const byLink = ls.find((l) => arr(l['Firma (Datensatz)']).includes(f.id));
     const key = cleanText(f['Firmen-Schlüssel']);
@@ -1489,7 +1637,16 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const firmPhone = String(f['Telefone'] || '').split('\n').map(dialablePhone).find(Boolean) || '';
     // The match with existing leads uses all ads, as before #320: a lead found so far stays found.
     const matchPhone = phoneOf(byNewest(allPs)) || firmPhone;
-    const byPhone = !byLink && !byKey.length && matchPhone ? ls.filter((l) => normPhone(l['Telefon']) === matchPhone) : [];
+    const samePhone = !byLink && !byKey.length && matchPhone ? ls.filter((l) => normPhone(l['Telefon']) === matchPhone) : [];
+    // #518: a lead of another company (other Firma record or other name key) is not taken over just
+    // because the number is the same; the lead stays where it is and this company goes to review.
+    const ofOther = (l) => {
+      const linked = arr(l['Firma (Datensatz)']);
+      const lk = cleanText(l['Firmen-Schlüssel']);
+      return (linked.length > 0 && !linked.includes(f.id)) || (!!lk && !!key && lk !== key);
+    };
+    const byPhone = samePhone.filter((l) => !ofOther(l));
+    const phoneOfOther = samePhone.some(ofOther);
     const existing = byLink || (byKey.length === 1 ? byKey[0] : null) || (byPhone.length === 1 ? byPhone[0] : null);
     // #320: a new lead is built from the regular ads only (title, contact, phone, signals, campaign).
     // A lead that already exists is judged from all ads as before: nothing is changed in retrospect.
@@ -1501,10 +1658,18 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const company = {
       name: cleanText(f['Name']), size_hint: cleanText(f['Größe']), legal_form: cleanText(f['Rechtsform']),
       exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], allPs.map((p) => p.title), opts && opts.blocklist)],
-      match_status: cleanText(f['Abgleich']) || 'ok', dnc: f['DNC'] === true, posting_count: allPs.length,
+      match_status: cleanText(f['Abgleich']) || 'ok', posting_count: allPs.length,
       // all postings, also closed ones and training ads: the head count describes the company, like the exclusions above
       size_in_text: allPs.reduce((mx, p) => (typeof p.size_in_text === 'number' && p.size_in_text > mx ? p.size_in_text : mx), 0) || null,
     };
+    // #518: DNC through the company, its domain, one of its numbers (also the numbers in its ads) or its name key
+    const ownPhones = firmPhones(f).concat(allPs.map((p) => normPhone(p.contact_phone)).filter(Boolean));
+    const plz = normPostalCode(f['PLZ']);
+    const keyPlz = key ? dnc.keyPlz[key] : null;
+    const namesake = !!keyPlz && !!plz && keyPlz.every((z) => z && z !== plz);
+    company.dnc = f['DNC'] === true || dnc.firmIds.has(f.id) || (!!firmDomain(f) && dnc.domains.has(firmDomain(f)))
+      || ownPhones.some((n) => dnc.phones.has(n)) || (!!keyPlz && !namesake);
+    company.dnc_same_name = namesake;
     // Testdaten an Firma, Anzeige oder am Lead, der fest mit dieser Firma verknüpft ist (Graphify, PR #270).
     // Nicht bei Treffer nur über Telefon/Firmen-Schlüssel: sonst käme eine echte Firma in eine Test-Kampagne (PR #276).
     const test = f['Testdaten'] === true || allPs.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
@@ -1523,6 +1688,8 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     // That covers DNC, an earlier objection, exclusions and, since #320, only training ads.
     // Reasons that already send the company to review stay next to the new one (Graphify, PR #378).
     if (!existing && (byKey.length > 1 || byPhone.length > 1) && elig.status !== 'blocked') { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads', ...elig.reasons.filter((x) => x !== 'multiple_existing_leads')]; elig.legal_basis = ''; }
+    // #518: the number already belongs to a lead of another company
+    if (!existing && phoneOfOther && elig.status !== 'blocked') { elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons : [])]; elig.status = 'needs_review'; elig.legal_basis = ''; }
     // #288: the decision of a human on a lead in review
     const decided = existing ? applyReviewDecision(elig, existing) : { fields: {} };
     if (existing) { elig.status = decided.status; elig.reasons = decided.reasons; elig.legal_basis = decided.legal_basis; }

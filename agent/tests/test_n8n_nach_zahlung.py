@@ -241,3 +241,174 @@ def test_collect_answers_text_and_files(src: str) -> None:
 def test_submission_without_token_is_ignored(src: str) -> None:
     out = _plan(src, Find_submissions=[_sub(Token=""), _sub(id="recSUB2", Token="TEST")])
     assert out["mails"] == [] and out["logs"] == []
+
+
+# --- #523 (M18): Fälle, die vorher still blieben ---
+
+
+def _log(out: dict[str, Any], prefix: str) -> dict[str, Any]:
+    (hit,) = [entry for entry in out["logs"] if entry["Kurztext"].startswith(prefix)]
+    assert hit["Workflow"] == "StepSales – Nach Zahlung" and hit["Quelle"] == "n8n"
+    return hit
+
+
+def test_invite_without_lead_is_logged(src: str) -> None:
+    """Bezahlt, aber der Lead steht nicht mehr auf paid/onboarding_pending: vorher kein Eintrag."""
+    out = _plan(src, Find_paid_leads=[], Find_submissions=[_sub()])
+    assert out["mails"] == []
+    hit = _log(out, "Einladung nicht möglich · ")
+    assert hit["Kurztext"].endswith("recSUB00000000001") and hit["Stufe"] == "warn"
+    assert hit["Lead-ID"] == LEAD["id"] and hit["Testdaten"] is True
+
+
+def test_published_without_lead_is_logged(src: str) -> None:
+    out = _plan(src, Find_paid_leads=[], Find_submissions=[_sub(Status="veröffentlicht")])
+    assert out["mails"] == []
+    assert _log(out, "Bestätigung nicht möglich · ")["Stufe"] == "warn"
+
+
+def test_submitted_but_never_published_is_logged(src: str) -> None:
+    fresh = _sub(Status="eingereicht", **{"Eingereicht am": "2026-12-09T09:00:00.000Z"})
+    assert _plan(src, Find_submissions=[fresh])["logs"] == []
+    old = _sub(Status="eingereicht", **{"Eingereicht am": "2026-12-07T09:00:00.000Z"})
+    out = _plan(src, Find_submissions=[old])
+    hit = _log(out, "Veröffentlichung offen · ")
+    assert hit["Stufe"] == "warn"
+    assert "3 Tagen" in hit["Meldung"] and "Muster GmbH" in hit["Meldung"]
+    assert out["mails"] == []
+    # Schwelle aus Config.onboarding_publish_warn_days
+    late = _plan(
+        src,
+        Find_submissions=[old],
+        Load_config=config_rows(onboarding_publish_warn_days="5"),
+    )
+    assert late["logs"] == []
+    # ohne „Eingereicht am“ zählt die Einladung, damit der Fall nicht ewig still bleibt
+    undated = _sub(Status="eingereicht", **{"Eingeladen am": "2026-12-01T09:00:00.000Z"})
+    assert _log(_plan(src, Find_submissions=[undated]), "Veröffentlichung offen · ")
+
+
+def _mark(src: str, mails: list[dict[str, Any]], res: list[dict[str, Any]]) -> dict[str, Any]:
+    plan = {"creates": [], "logs": [], "lead_updates": [], "mails": mails}
+    code = extract_js(src, "Mark payload").replace(
+        "$input.all()", json.dumps([{"json": r} for r in res])
+    )
+    return first_json(run_node(code, nodes={"Plan": [plan]}, now=NOW))
+
+
+def test_blocked_invitation_is_logged(src: str) -> None:
+    mails = [
+        {
+            "sub_id": "recA",
+            "lead_id": "recL1",
+            "zweck": "post_sale_request",
+            "fu_id": "post_sale:" + "a" * 32,
+            "empfaenger": "kunde@example.com",
+            "_set": {"Eingeladen am": "x"},
+            "_test": False,
+        },
+        {
+            "sub_id": "recB",
+            "lead_id": "recL2",
+            "zweck": "post_sale_request",
+            "fu_id": "post_sale:" + "b" * 32 + ":reminder",
+            "_set": {"Erinnert am": "x"},
+            "_test": True,
+        },
+        {
+            "sub_id": "recC",
+            "lead_id": "recL3",
+            "zweck": "published_confirmation",
+            "fu_id": "published:" + "c" * 32,
+            "_set": {"Bestätigt am": "y"},
+            "_lead_status": "fulfilled",
+        },
+        {"sub_id": "recD", "lead_id": "recL4", "zweck": "post_sale_request", "_set": {"x": 1}},
+    ]
+    res = [
+        {"ok": False, "error": {"code": "lead_dnc", "message": "Lead steht auf DNC"}},
+        {"ok": False, "error": {"code": "test_mode"}},
+        {"error": "Workflow could not be started"},  # continueRegularOutput nach einem Absturz
+        {"ok": True},
+    ]
+    out = _mark(src, mails, res)
+    assert out["subs"] == [{"id": "recD", "x": 1}] and out["leads"] == []
+    logs = {entry["Kurztext"]: entry for entry in out["logs"]}
+    assert set(logs) == {
+        "Einladung blockiert · recA",
+        "Einladung (Erinnerung) blockiert · recB",
+        "Bestätigung blockiert · recC",
+    }
+    a = logs["Einladung blockiert · recA"]
+    assert a["Stufe"] == "warn" and "(lead_dnc)" in a["Meldung"] and a["Lead-ID"] == "recL1"
+    assert a["Testdaten"] is False and logs["Einladung (Erinnerung) blockiert · recB"]["Testdaten"]
+    assert "(mail_failed)" in logs["Bestätigung blockiert · recC"]["Meldung"]
+    # Regel 17: keine Kontaktdaten, kein Token, kein Meldungstext des Mail-Bausteins
+    dump = json.dumps(out["logs"], ensure_ascii=False)
+    assert "kunde@example.com" not in dump and "aaaa" not in dump and "steht auf DNC" not in dump
+
+
+def test_missing_mail_result_is_logged(src: str) -> None:
+    mails = [{"sub_id": "recA", "lead_id": "recL1", "zweck": "post_sale_request", "_set": {}}]
+    out = _mark(src, mails, [])
+    assert out["subs"] == []
+    assert "(keine_antwort)" in out["logs"][0]["Meldung"]
+
+
+def test_log_payload_merges_plan_and_mail_warnings(src: str) -> None:
+    code = extract_js(src, "Log payload")
+    plan = {"logs": [{"Kurztext": "Angaben fehlen · recA"}]}
+    mark = {"logs": [{"Kurztext": "Einladung blockiert · recB"}]}
+    both = run_node(code, nodes={"Plan": [plan], "Mark payload": [mark]})
+    assert [i["json"]["Kurztext"] for i in both] == [
+        "Angaben fehlen · recA",
+        "Einladung blockiert · recB",
+    ]
+    only_mail = run_node(code, nodes={"Plan": [{"logs": []}], "Mark payload": [mark]})
+    assert [i["json"]["Kurztext"] for i in only_mail] == ["Einladung blockiert · recB"]
+    assert first_json(run_node(code, nodes={"Plan": [{"logs": []}]})) == {"_skip": True}
+
+
+def _task(src: str, result: dict[str, Any], chat: str = "-100123") -> dict[str, Any]:
+    nodes = {
+        "Task text": [{"chat": chat, "text": "Neue Anzeige"}],
+        "Build form": [{"sub_id": "recSUB00000000001", "lead_id": LEAD["id"], "test": True}],
+    }
+    return first_json(
+        run_node(extract_js(src, "Task sent?"), nodes=nodes, input_json=result, now=NOW)
+    )
+
+
+def test_telegram_success_writes_nothing(src: str) -> None:
+    assert _task(src, {"ok": True, "result": {"message_id": 7}}) == {"_skip": True}
+
+
+@pytest.mark.parametrize(
+    ("result", "chat"),
+    [
+        ({"error": "Bad Request: chat not found"}, "-100123"),
+        ({"ok": False, "description": "Forbidden"}, "-100123"),
+        ({}, "-100123"),
+        ({"ok": True, "result": {}}, ""),
+    ],
+)
+def test_telegram_failure_is_logged(src: str, result: dict[str, Any], chat: str) -> None:
+    out = _task(src, result, chat)
+    assert out["Kurztext"] == "Telegram-Aufgabe gescheitert · recSUB00000000001"
+    assert out["Stufe"] == "error"  # error löst den Alert aus (schema.md, Fehler-Log.Stufe)
+    assert out["Workflow"] == "StepSales – Nach Zahlung" and out["Quelle"] == "n8n"
+    assert out["Lead-ID"] == LEAD["id"] and out["Testdaten"] is True
+    assert ("telegram_chat_id ist leer" in out["Meldung"]) is (chat == "")
+    assert "chat not found" not in out["Meldung"]
+
+
+def test_telegram_failure_still_shows_thanks_page(src: str) -> None:
+    flow = src.split("const afterSave = ", 1)[1].split(";", 1)[0]
+    assert flow == (
+        "tgText.to(sendTask.to(taskCheck.to(taskFailed"
+        ".onTrue(writeTaskLog.to(thanks)).onFalse(thanks))))"
+    )
+    start = src.index("name: 'Form: write warning'")
+    block = src[start : start + 300]
+    # ein Fehler beim Schreiben ins Fehler-Log darf dem Kunden keine Fehlerseite zeigen
+    assert "onError: 'continueRegularOutput'" in block and "T_FEHLERLOG" in block

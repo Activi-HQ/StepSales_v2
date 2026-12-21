@@ -188,6 +188,48 @@ const findCall = node({
   output: [{ json: { id: 'recCALL0000000001', 'Call-ID': 'call-TEST-0001', Lead: ['recTESTLEAD000001'], Start: '2026-11-25T09:00:00.000Z' } }]
 });
 
+// #523 (M17): Anruf↔Lead einmal zentral, direkt nach „Find call“, für alle schreibenden Tools. Vorher prüften das nur
+// create_offer und log_call_outcome. Gehört der Anruf (Anrufe.Lead) zu einem anderen Lead als lead_id, kommt
+// call_lead_mismatch, bevor ein Tool etwas liest oder schreibt. Lesende Tools (get_packages, kanaele_empfehlen) laufen weiter.
+// Ohne Anruf-Datensatz oder ohne Lead am Anruf gibt es nichts zu vergleichen (Web-Test, Anruf noch nicht gespeichert).
+const checkCallLead = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Check call lead',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const req = $('Validate request').first().json;
+const WRITING = ['qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'save_billing_address'];
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const call = $('Find call').all().map((i) => flat(i.json)).filter((r) => r.id)[0];
+const owner = call && Array.isArray(call['Lead']) && call['Lead'].length ? String(call['Lead'][0]) : '';
+if (WRITING.includes(req.tool) && owner && owner !== req.lead_id) {
+  return [{ json: { _match: false, _response: { ok: false, error: { code: 'call_lead_mismatch', message: 'Anruf gehört zu einem anderen Lead' } } } }];
+}
+return [{ json: { _match: true } }];`
+    }
+  },
+  output: [{ json: { _match: true } }]
+});
+
+const callMatchesLead = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Call matches lead?',
+    parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._match }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  }
+});
+
+const respondMismatch = node({
+  type: 'n8n-nodes-base.respondToWebhook',
+  version: 1.5,
+  config: {
+    name: 'Respond mismatch',
+    parameters: { respondWith: 'json', responseBody: expr('{{ $json._response }}'), options: { responseCode: 200 } }
+  }
+});
+
 const routeTool = switchCase({
   version: 3.5,
   config: {
@@ -565,6 +607,9 @@ const eur = (n) => Number(n).toLocaleString('de-DE', { style: 'currency', curren
 const reject = (c, m) => [{ json: { _action: 'reject', _response: fail(c, m) } }];
 const type = a.followup_type;
 if (!['offer', 'recap', 'material'].includes(type)) return reject('followup_type_invalid', 'followup_type ungültig');
+// #523 (M17): Versand nur an eine bestätigte Adresse. Das Kennzeichen setzt der Agent-Code aus seinem Zustand
+// (confirm_email), nicht das Modell; ohne Kennzeichen geht nichts raus (fail-closed).
+if (a.email_confirmed !== true) return reject('email_not_confirmed', 'E-Mail-Adresse ist nicht bestätigt. Erst zurücklesen, bestätigen lassen und mit confirm_email festhalten.');
 const vars = {};
 let angebotId = '';
 if (type === 'offer') {
@@ -719,6 +764,8 @@ const cal = cfg.kalender_dienst || '';
 if (!['google_calendar', 'none', ''].includes(cal)) return reject('calendar_unsupported', 'kalender_dienst "' + cal + '" ist nicht angebunden');
 const durch = cfg.zweittermin_durch === 'mensch' ? 'mensch' : 'agent';
 const email = String(a.email || '').trim();
+// #523 (M17): Bestätigungsmail nur an eine bestätigte Adresse; sonst wird auch der Termin nicht eingetragen.
+if (email && a.email_confirmed !== true) return reject('email_not_confirmed', 'E-Mail-Adresse ist nicht bestätigt. Erst bestätigen lassen und mit confirm_email festhalten, oder den Termin ohne email eintragen.');
 return [{ json: {
   _action: 'create',
   calendar: cal === 'google_calendar',
@@ -921,9 +968,13 @@ const offerId = String(a.offer_id || '').trim();
 if (!offerId) return reject('offer_not_found', 'offer_id fehlt');
 const email = String(a.email || '').trim();
 if (!/^[^@\\s]+@[^@\\s]+[.][^@\\s]+$/.test(email)) return reject('invalid_email', 'E-Mail ungültig');
+// #523 (M17): Kaufzusage und bestätigte Adresse als Kennzeichen aus dem Zustand des Agent-Codes; ohne sie keine Rechnung.
+if (a.purchase_confirmed !== true) return reject('purchase_not_confirmed', 'Keine ausdrückliche Kaufzusage. Erst fragen, ob die Person verbindlich bestellen will.');
+if (a.email_confirmed !== true) return reject('email_not_confirmed', 'E-Mail-Adresse ist nicht bestätigt. Erst zurücklesen, bestätigen lassen und mit confirm_email festhalten.');
 if (lead['DNC'] === true || lead['Status'] === 'dnc') return reject('lead_dnc', 'Lead steht auf DNC');
 const one = (v) => String(v == null ? '' : v).replace(/\\s+/g, ' ').trim();
-if (one(lead['Rechnung Straße']).length < 3 || !/^\\d{5}$/.test(one(lead['Rechnung PLZ'])) || one(lead['Rechnung Ort']).length < 2) return reject('billing_address_missing', 'Rechnungsanschrift fehlt. Erst Firmenname, Straße mit Hausnummer, PLZ und Ort bestätigen lassen und mit save_billing_address speichern.');
+// #523: Die Anschrift zählt nur, wenn save_billing_address sie als bestätigt gespeichert hat („Rechnungsanschrift bestätigt am“).
+if (one(lead['Rechnung Straße']).length < 3 || !/^\\d{5}$/.test(one(lead['Rechnung PLZ'])) || one(lead['Rechnung Ort']).length < 2 || !one(lead['Rechnungsanschrift bestätigt am'])) return reject('billing_address_missing', 'Rechnungsanschrift fehlt. Erst Firmenname, Straße mit Hausnummer, PLZ und Ort bestätigen lassen und mit save_billing_address speichern.');
 return [{ json: { _action: 'invoice', angebot_id: offerId, email: email, lead_id: lead.id } }];`
     }
   },
@@ -961,8 +1012,10 @@ const r = $('Payment link: create invoice').first().json;
 if (!r || typeof r.ok !== 'boolean') return [{ json: { ok: false, error: { code: 'payment_failed', message: 'Zahlungs-Baustein ohne Antwort' } } }];
 if (!r.ok) return [{ json: r }];
 const d = r.data || {};
-// Offene Rechnung aus einem früheren Aufruf, deren Versand nicht belegt ist: nicht als verschickt melden.
-if (d.existing === true && d.sent !== true) return [{ json: { ok: false, error: { code: 'invoice_send_failed', message: 'Die Rechnung ist angelegt, wurde aber nicht verschickt. Das Team verschickt sie.' } } }];
+// Versand nicht belegt (sent fehlt oder ist nicht true): nie als verschickt melden. Gilt für die offene Rechnung aus einem
+// früheren Aufruf und, als zweite Linie, für eine neue (#523, Graphify PR #569): „Zahlung“ antwortet dort heute schon mit
+// ok:false, aber ein „sent“ hier darf nicht davon abhängen.
+if (d.sent !== true) return [{ json: { ok: false, error: { code: 'invoice_send_failed', message: 'Die Rechnung ist angelegt, wurde aber nicht verschickt. Das Team verschickt sie.' } } }];
 // Der Link zur Bezahlseite geht nicht an das Modell: Er steht in der Mail von Stripe, am Telefon ist er nutzlos.
 return [{ json: { ok: true, data: { payment_ref: d.payment_ref, status: d.existing === true ? 'already_sent' : 'sent', invoice_number: d.invoice_number || null, amount: d.amount, due_date: d.due_date || null } } }];`
     }
@@ -1345,13 +1398,13 @@ return [{ json: ok({ kanaele: fits.slice(0, MAX).map((c) => c.out), hint: 'Erst 
   output: [{ json: { ok: true, data: { kanaele: [] } } }]
 });
 
-const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link: nur mit Config.payment_enabled = true und Rechnungsanschrift am Lead; ruft „StepSales – Zahlung“ auf, Stripe verschickt die Rechnung (ADR-0024)\n- save_billing_address: bestätigte Rechnungsanschrift am Lead (ADR-0025)', [webhookTrigger, validate], { color: 4 });
+const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link: nur mit Config.payment_enabled = true und Rechnungsanschrift am Lead; ruft „StepSales – Zahlung“ auf, Stripe verschickt die Rechnung (ADR-0024)\n- save_billing_address: bestätigte Rechnungsanschrift am Lead (ADR-0025)\n- #523: Anruf↔Lead zentral nach „Find call“ für alle schreibenden Tools (call_lead_mismatch); Mails und Rechnung nur mit email_confirmed bzw. purchase_confirmed aus dem Agent-Code', [webhookTrigger, validate], { color: 4 });
 
 export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .add(webhookTrigger)
   .to(validate)
   .to(isValid
-    .onTrue(loadConfig.to(getLead.to(findCall.to(routeTool
+    .onTrue(loadConfig.to(getLead.to(findCall.to(checkCallLead.to(callMatchesLead.onTrue(routeTool
       .onCase(0, listPackages.to(packagesResult.to(respond)))
       .onCase(1, qualifyPrepare.to(qualifyUpdate.to(qualifyResult.to(respond))))
       .onCase(2, offerFindExisting.to(offerFindPackage.to(offerFindChannels.to(offerFindActions.to(offerDecide.to(offerRoute
@@ -1376,7 +1429,8 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
       .onCase(7, channelsFindActions.to(listChannels.to(channelsResult.to(respond))))
       .onCase(8, billingCompute.to(billingCanSave
         .onTrue(billingUpdate.to(billingResult.to(respond)))
-        .onFalse(billingResult)))))))
+        .onFalse(billingResult))))
+      .onFalse(respondMismatch))))))
     .onFalse(respondBad))
   .add(outcomeUpdateLead)
   .to(outcomeRefill)
@@ -1390,9 +1444,9 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .group('kanaele_empfehlen', [channelsFindActions, listChannels, channelsResult], { description: 'Höchstens 3 aktive Kanäle; Preis = Kanäle.Verkaufspreis netto (#460); Einkauf verlässt den Node nie.' })
   .group('qualify_lead', [qualifyPrepare, qualifyUpdate, qualifyResult], { description: 'Nur genannte Felder ändern, Score wie v1, kein Status-Downgrade.' })
   .group('create_offer', [offerFindExisting, offerFindPackage, offerFindChannels, offerFindActions, offerDecide, offerRoute, offerCreate, offerLeadPayload, offerUpdateLead, offerResult], { description: 'Paket oder Kanal-Positionen (kanal_ids), Rabatt ≤ Max, Begründung Pflicht, Endpreis serverseitig, Angebot-ID = Idempotency-Key.' })
-  .group('send_followup', [fuFindOffer, fuPackages, fuPrepare, fuCanSend, fuSendMail, fuOfferSent, fuOfferPayload, fuUpdateOffer, fuResult], { description: 'Angebot/Recap/Material über Mail senden; Angebot danach auf sent.' })
+  .group('send_followup', [fuFindOffer, fuPackages, fuPrepare, fuCanSend, fuSendMail, fuOfferSent, fuOfferPayload, fuUpdateOffer, fuResult], { description: 'Angebot/Recap/Material über Mail senden, nur mit email_confirmed (#523); Angebot danach auf sent.' })
   .group('schedule_second_call', [terminFindExisting, terminPrepare, terminCanCreate, terminNeedsCalendar, terminCalendar, terminBuild, terminCreate, terminLeadPayload, terminUpdateLead, terminHasEmail, terminMailInput, terminSendMail, terminResult], { description: 'Slot in Anrufzeiten prüfen, Kalender, Termin, Lead, optional Bestätigungsmail.' })
-  .group('send_payment_link', [paymentCheck, paymentCanInvoice, paymentInvoice, paymentResult], { description: 'Freischaltung, DNC und Rechnungsanschrift prüfen; Rechnung über „StepSales – Zahlung“, Stripe verschickt sie.' })
+  .group('send_payment_link', [paymentCheck, paymentCanInvoice, paymentInvoice, paymentResult], { description: 'Freischaltung, Kaufzusage, bestätigte E-Mail, DNC und bestätigte Rechnungsanschrift prüfen; Rechnung über „StepSales – Zahlung“, Stripe verschickt sie.' })
   .group('save_billing_address', [billingCompute, billingCanSave, billingUpdate, billingResult], { description: 'Bestätigte Rechnungsanschrift am Lead speichern; unvollständig oder unbestätigt wird abgelehnt.' })
   // „Outcome: refill lines“ steht außerhalb der Gruppe: n8n verlangt je Gruppe genau einen Eingang und einen Ausgang. Mit dem Node wäre „Outcome: update lead“ ein innerer Knoten mit Kante nach außen (zu „Outcome result“); n8n lehnt das ab (2026-12-02).
   .group('log_call_outcome', [outcomeUpsertCall, outcomeLeadPayload, outcomeUpdateLead], { description: 'Ein Ergebnis je Call-ID; Lead-Status, DNC und nächster Wählversuch.' });

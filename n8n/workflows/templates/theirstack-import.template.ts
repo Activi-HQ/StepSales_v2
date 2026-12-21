@@ -300,8 +300,6 @@ const out = b.companies.filter((c) => !!c.id === KNOWN).map((c) => {
     'PLZ': c.postal_code,
     'Website-Domain': c.website_domain,
     'Telefone': c.phones.join('\\n'),
-    'Abgleich': c.status,
-    'Prüfen gegen': c.needs_review_with || '',
     'Signale': c.signals.map((s) => s.id),
     'Signal-Belege': JSON.stringify(c.signals).slice(0, 90000),
     'Zuletzt gesehen': b.now,
@@ -314,7 +312,8 @@ const out = b.companies.filter((c) => !!c.id === KNOWN).map((c) => {
   if (c.legal_form) row['Rechtsform'] = c.legal_form;
   if (c.size_hint) { row['Größe'] = c.size_hint; row['Größe Quelle'] = c.size_source; }
   if (c.exclusions.length) row['Ausschlüsse'] = c.exclusions;
-  if (c.id) row.id = c.id; else row['Zuerst gesehen'] = b.now;
+  // #518: the review note of a known company is a human's to change; only a new company gets one
+  if (c.id) row.id = c.id; else { row['Zuerst gesehen'] = b.now; row['Abgleich'] = c.status; row['Prüfen gegen'] = c.needs_review_with || ''; }
   return row;
 });
 return out.length ? out.map((j) => ({ json: j })) : [{ json: { _skip: true } }];`
@@ -340,8 +339,6 @@ const out = b.companies.filter((c) => !!c.id === KNOWN).map((c) => {
     'PLZ': c.postal_code,
     'Website-Domain': c.website_domain,
     'Telefone': c.phones.join('\\n'),
-    'Abgleich': c.status,
-    'Prüfen gegen': c.needs_review_with || '',
     'Signale': c.signals.map((s) => s.id),
     'Signal-Belege': JSON.stringify(c.signals).slice(0, 90000),
     'Zuletzt gesehen': b.now,
@@ -354,7 +351,8 @@ const out = b.companies.filter((c) => !!c.id === KNOWN).map((c) => {
   if (c.legal_form) row['Rechtsform'] = c.legal_form;
   if (c.size_hint) { row['Größe'] = c.size_hint; row['Größe Quelle'] = c.size_source; }
   if (c.exclusions.length) row['Ausschlüsse'] = c.exclusions;
-  if (c.id) row.id = c.id; else row['Zuerst gesehen'] = b.now;
+  // #518: the review note of a known company is a human's to change; only a new company gets one
+  if (c.id) row.id = c.id; else { row['Zuerst gesehen'] = b.now; row['Abgleich'] = c.status; row['Prüfen gegen'] = c.needs_review_with || ''; }
   return row;
 });
 return out.length ? out.map((j) => ({ json: j })) : [{ json: { _skip: true } }];`
