@@ -1488,6 +1488,17 @@ def test_training_ad_kind(title: str, kind: str) -> None:
         ("TEST Pfarrer-Muster-Stift gGmbH", []),
         ("TEST Diakonie Musterland gGmbH", []),
         ("TEST Bikkel Fahrradhandel GmbH", []),
+        # Graphify zu PR #567
+        ("TEST Finanzamtsberatung Muster GmbH", []),
+        ("TEST Jobcenterberatung GmbH", []),
+        ("Apotheke der Stadt Musterstadt", []),
+        ("Hotel der Stadt Musterstadt", []),
+        ("Verwaltung der Stadt Musterstadt", ["oeffentlich"]),
+        ("Eigenbetrieb der Stadt Musterstadt", ["oeffentlich"]),
+        ("Klinikum der Stadt Musterstadt", ["oeffentlich"]),
+        ("Kreisfreie Stadt Musterstadt", ["oeffentlich"]),
+        ("Jobcenter Stadt Musterstadt", ["oeffentlich"]),
+        ("TEST Volkshochschule Musterstadt", ["oeffentlich"]),
         ("TEST Muster Maschinenbau GmbH", []),
     ],
 )
@@ -1558,6 +1569,11 @@ def test_exclusions_extended_and_whole_words(name: str, ids: list[str]) -> None:
         ("Studium oder Ausbildung", ""),
         ("Kaufmann (m/w/d) mit abgeschlossener Ausbildung 2027", ""),
         ("Kaufmann (Ausbildung oder Studium)", ""),
+        # Graphify zu PR #567: Bedingung mit Wörtern dazwischen
+        ("Buchhalter mit einer Ausbildung", ""),
+        ("Sachbearbeiter mit kaufmännischer Ausbildung", ""),
+        ("Quereinsteiger ohne abgeschlossene kaufmännische Berufsausbildung", ""),
+        ("Lagerist nach erfolgreicher Ausbildung", ""),
         ("Elektriker (Ausbildung erwünscht)", ""),
         ("Buchhalter (abgeschlossene Ausbildung)", ""),
         # Gegenproben: „intern“ als deutsches Wort
