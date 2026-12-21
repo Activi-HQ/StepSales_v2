@@ -51,7 +51,7 @@ def _env(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
 
 def test_default_ids_as_in_the_livekit_docs() -> None:
     # LiveKit-Doku „Gemini Live API“ und „GPT-Live“, gelesen 2026-12-14 (Kommentar in config.py).
-    assert DEFAULT_MODELS == {"gptlive": "openai/gpt-live-1.1", "gemini": "google/gemini-3.8-live"}
+    assert DEFAULT_MODELS == {"gptlive": "openai/gpt-live-1.2", "gemini": "google/gemini-3.8-live"}
     assert DEFAULT_VOICES == {"gptlive": "marin", "gemini": "Kore"}
 
 

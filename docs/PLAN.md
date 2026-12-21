@@ -10,7 +10,7 @@ Deutschsprachige Telesales-Voice-Agents auf LiveKit Cloud rufen Firmen wegen ihr
 
 | Agent | Rolle | Modell | Stand laut [`runbooks/deploy.md`](runbooks/deploy.md) |
 | --- | --- | --- | --- |
-| `stepsales-gptlive` | Outbound | OpenAI `gpt-live-1.1` (Vollduplex, direkt über OpenAI, #549; live noch `gpt-live-1` bis zum Deploy) | deployt, Web-Test |
+| `stepsales-gptlive` | Outbound | OpenAI `gpt-live-1.2` (Vollduplex, direkt über OpenAI über den globalen Endpunkt, #580, [ADR-0039](adr/0039-gpt-live-1-2-und-gpt-6-luna.md)); Backend-Modell `gpt-6-luna` (#578) | deployt, Web-Test |
 | `stepsales-inbound` | Inbound, eingehende Anrufe ([ADR-0021](adr/0021-inbound-rolle-und-deployments.md)) | GPT-Live | deployt, Web-Test |
 | Deployment `gemini` von `stepsales-gptlive` | nur Tests und Vergleiche | Google `gemini-3.8-live` | nicht angelegt |
 

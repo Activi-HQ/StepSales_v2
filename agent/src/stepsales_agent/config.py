@@ -32,17 +32,32 @@ AGENT_NAMES: dict[Variant, str] = {
 # Gemini über Inference laut Doku vom 2026-12-14: google/gemini-3.8-live (Alias
 # google/gemini-live, mit EU-Endpunkt), google/gemini-3.8-live-extended-thinking und
 # google/gemini-4-live. Welches gilt, entscheidet #370; bis dahin bleibt der Wert unverändert.
-# #549 (Entscheidung Denis 2026-12-18, 21:03 und 22:05): GPT-Live 1.1, direkt über OpenAI
+# #549 (Entscheidung Denis 2026-12-18, 21:03 und 22:05): GPT-Live, direkt über OpenAI
 # (Backend-Voreinstellung unten). LiveKit Inference bietet 1.1 im Projekt nicht an: die
 # EU-Region-Restriction ist an und 1.1 hat dort keinen EU-Endpunkt (list_models, Pin eu,
 # 2026-12-18). Rückfall: STEPSALES_GPTLIVE_BACKEND=inference + STEPSALES_MODEL=openai/gpt-live-1.
+# #580 (Entscheidung Denis 2026-12-21): GPT-Live 1.2, weiter direkt über OpenAI und über den
+# globalen Endpunkt (OPENAI_BASE_URL leer). 1.2 ist NICHT EU-datenresidenzfähig: in der
+# OpenAI-Tabelle „Which models and features are eligible for data residency?“ stehen für
+# /v1/live/sessions nur gpt-live-1 und gpt-live-1.1. Der geparkte EU-Weg (Discussion #558)
+# bräuchte deshalb 1.1; LiveKit Inference führt 1.2 gar nicht. Bewusst so entschieden.
 DEFAULT_MODELS: dict[Variant, str] = {
-    "gptlive": "openai/gpt-live-1.1",
+    "gptlive": "openai/gpt-live-1.2",
     "gemini": "google/gemini-3.8-live",
 }
 
 # Rückfall über LiveKit Inference (STEPSALES_GPTLIVE_BACKEND=inference ohne STEPSALES_MODEL)
 INFERENCE_FALLBACK_MODEL = "openai/gpt-live-1"
+
+# Backend-Responses-Modell bei GPT-Live (delegation="responses"): es macht das Reasoning und
+# entscheidet, welche Tools gerufen werden; das Sprachmodell spricht nur. #578 (Denis,
+# 2026-12-21): gpt-6-luna — von OpenAI in der Delegations-Doku als Startwert empfohlen
+# ("Start with gpt-6-luna, or try gpt-6-sol for more complex backend tasks").
+# Der Wert geht roh an die Responses-API und läuft NICHT durch openai_model_id(): deshalb der
+# nackte Slug, kein "openai/"-Präfix. Ohne ihn gälte der SDK-Default (gpt-5.6-luna) — fremder
+# Code, der sich mit einem SDK-Update ändern kann (ADR-0013). Das Secret
+# STEPSALES_GPTLIVE_BACKEND_MODEL gewinnt.
+DEFAULT_BACKEND_MODEL = "gpt-6-luna"
 
 # Stimmen: GPT-Live-Stimmen aus GPTLiveVoices (SDK 1.8.13), Gemini-Stimmen aus der
 # Google-Voice-Liste. Weiblich passend zur Persona; per Hörtest final festlegen.
@@ -227,6 +242,12 @@ def load_settings() -> Settings:
         # #549: LiveKit Inference bietet GPT-Live 1.1 im Projekt nicht an (EU-Region-Restriction)
         default_model = INFERENCE_FALLBACK_MODEL
 
+    # #578: Das Backend-Modell gilt nur für GPT-Live; Gemini hat kein delegiertes Backend.
+    # Das Secret gewinnt, sonst die Voreinstellung aus dem Code (nie der SDK-Default).
+    backend_model = _env("STEPSALES_GPTLIVE_BACKEND_MODEL")
+    if variant == "gptlive" and not backend_model:
+        backend_model = DEFAULT_BACKEND_MODEL
+
     langfuse = all(
         _env(k) for k in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL")
     )
@@ -236,7 +257,7 @@ def load_settings() -> Settings:
         agent_name=registered_name,
         model=_env(model_key) or default_model,
         voice=_env(voice_key, DEFAULT_VOICES[variant]) or DEFAULT_VOICES[variant],
-        backend_model=_env("STEPSALES_GPTLIVE_BACKEND_MODEL"),
+        backend_model=backend_model,
         tools_webhook_url=url,
         tools_webhook_secret=secret,
         tools_timeout_s=_env_float("STEPSALES_TOOLS_TIMEOUT_S", 8.0),

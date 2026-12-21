@@ -90,8 +90,10 @@ Der Web-Test ist davon nicht betroffen: Er nutzt den Entwurf von Kampagne 1 aus 
 | `N8N_TOOLS_WEBHOOK_URL` / `_SECRET` | nicht nötig | Pflicht |
 | `LANGFUSE_BASE_URL` / `_PUBLIC_KEY` / `_SECRET_KEY` | optional | empfohlen |
 | `STEPSALES_GPTLIVE_BACKEND` | `openai` (Default seit #549) oder `inference` (Rückfall mit `STEPSALES_MODEL=openai/gpt-live-1`) | wie Web-Test |
+| `STEPSALES_MODEL` | weglassen (Standard `openai/gpt-live-1.2`, #580) | wie Web-Test; nur zum Zurückschalten auf `openai/gpt-live-1.1`, wenn der EU-Weg aus Discussion #558 gebraucht wird ([ADR-0039](../adr/0039-gpt-live-1-2-und-gpt-6-luna.md)) |
+| `STEPSALES_GPTLIVE_BACKEND_MODEL` | weglassen (Standard `gpt-6-luna`, #578) | wie Web-Test; **nackter Slug**, kein `openai/`-Präfix |
 | `OPENAI_API_KEY` | Pflicht bei `openai`, also auch am **Inbound-Agent**; nur im Dashboard eintragen (Agents → Agent → Secrets) | wie Web-Test |
-| `OPENAI_BASE_URL` | leer (globaler Endpunkt) | leer oder `https://eu.api.openai.com/v1` mit Key aus einem EU-Projekt (#553). Kein Startfehler mehr (#556); echte Anrufe über den globalen Endpunkt erst nach geklärtem AVV (Entscheidung Denis, #550) |
+| `OPENAI_BASE_URL` | leer (globaler Endpunkt) | leer. Der EU-Endpunkt `https://eu.api.openai.com/v1` braucht einen Key aus einem EU-Projekt (#553) und **`gpt-live-1.1`** — 1.2 ist nicht EU-fähig ([ADR-0039](../adr/0039-gpt-live-1-2-und-gpt-6-luna.md)). Kein Startfehler mehr (#556); echte Anrufe über den globalen Endpunkt erst nach geklärtem AVV (Entscheidung Denis, #550) |
 
 Web-Test und SIP-Trunk schließen sich im Code aus (`load_settings` und `_run_call`). Ein Web-Test-Deployment kann daher nie wählen.
 

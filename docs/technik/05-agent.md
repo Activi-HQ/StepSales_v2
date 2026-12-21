@@ -143,10 +143,11 @@ Namen ohne Werte. Die Vorlage ist [`.env.example`](../../.env.example); gelesen 
 | `STEPSALES_TRANSCRIPT_TEST_ONLY` | nein | Standard `true`: nur Testgespräche verlassen den Agent. Nur genau `false` hebt das auf (erst nach Entscheidung Denis, #4) |
 | `STEPSALES_WEB_TEST` | nein | `true`: Browser-Test mit simulierten Tools |
 | `STEPSALES_WEB_TEST_HORMONES` | nein | nur zusammen mit `STEPSALES_WEB_TEST=true`: Hormon-Modul im fiktiven Lead einschalten (#360). Im Betrieb kommt der Schalter aus `Config.hormones_enabled` |
-| `STEPSALES_GPTLIVE_BACKEND` | nein | `openai` (Standard seit #549) oder `inference` als Rückfall mit `STEPSALES_MODEL=openai/gpt-live-1` ([ADR-0013](../adr/0013-gptlive-direkt-ueber-openai.md), [ADR-0036](../adr/0036-gpt-live-1-1-direkt-ueber-openai.md)) |
+| `STEPSALES_GPTLIVE_BACKEND` | nein | `openai` (Standard seit #549) oder `inference` als Rückfall mit `STEPSALES_MODEL=openai/gpt-live-1` ([ADR-0013](../adr/0013-gptlive-direkt-ueber-openai.md), [ADR-0036](../adr/0036-gpt-live-1-1-direkt-ueber-openai.md), [ADR-0039](../adr/0039-gpt-live-1-2-und-gpt-6-luna.md)) |
 | `OPENAI_API_KEY` | bei `openai` (Standard) | eigener Schlüssel; nur als Secret |
 | `OPENAI_BASE_URL` | nein | leer = globaler Endpunkt (USA). EU-Endpunkt `https://eu.api.openai.com/v1` nur mit Key aus einem OpenAI-Projekt der Region Europa (#553). Der Code erzwingt keinen Endpunkt (#556) |
-| `STEPSALES_MODEL`, `STEPSALES_VOICE`, `STEPSALES_GPTLIVE_BACKEND_MODEL`, `STEPSALES_GEMINI_MODEL`, `STEPSALES_GEMINI_VOICE` | nein | Modell und Stimme; sonst die Standards aus `config.py` |
+| `STEPSALES_MODEL`, `STEPSALES_VOICE`, `STEPSALES_GEMINI_MODEL`, `STEPSALES_GEMINI_VOICE` | nein | Sprachmodell und Stimme; sonst die Standards aus `config.py` (GPT-Live seit #580: `openai/gpt-live-1.2`, [ADR-0039](../adr/0039-gpt-live-1-2-und-gpt-6-luna.md)) |
+| `STEPSALES_GPTLIVE_BACKEND_MODEL` | nein | Backend-Responses-Modell bei GPT-Live; Voreinstellung `gpt-6-luna` aus `config.py`, das Secret gewinnt. **Nackter Slug**, kein `openai/`-Präfix — der Wert geht roh an die Responses-API. Weicht das Secret vom Code-Stand ab, steht beim Start eine Warnung im Log |
 | `STEPSALES_MAX_CALL_SECONDS`, `STEPSALES_TOOLS_TIMEOUT_S` | nein | Gesprächsgrenze (600) und Zeitlimit je Tool-Aufruf (8 Sekunden) |
 | `STEPSALES_COMPANY_NAME`, `STEPSALES_COMPANY_OWNER`, `STEPSALES_PERSONA_NAME`, `STEPSALES_TIMEZONE` | nein | Marke, Vertragspartner, Persona, Zeitzone |
 | `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | nein | Tracing läuft nur, wenn alle drei gesetzt sind |

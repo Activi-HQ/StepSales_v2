@@ -71,6 +71,12 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Fehler-Log.Stufe | info · warn · error · critical (error und critical lösen einen Alert aus) |
 | Fehler-Log.Quelle | n8n · agent · stripe · dashboard · sonstige |
 
+### Anrufe.Modell trägt den Anbieter, nicht die Modellversion
+
+Seit 2026-12-21 (#580, Entscheidung Denis): `OpenAI` für Outbound **und** Inbound, `Google` für das Test-Deployment `gemini`. Eine neue Modellversion (z. B. `gpt-live-1.1` → `gpt-live-1.2`) ändert diesen Wert **nicht**; der Anbieter ändert sich nur, wenn ein neuer Agent dazukommt.
+
+**Keine Auswertung liest dieses Feld.** Es ist eine Aufzeichnung für Menschen. Die genaue Version steht im Tracing (`stepsales.model`, `stepsales.backend_model`). Zeilen von vor dem 2026-12-21 tragen die damalige Modell-ID (`openai/gpt-live-1.1`) bzw. bei Inbound den Text `inbound` — das ist Geschichte, kein Fehler.
+
 ## Regeln für n8n (verbindlich)
 
 1. **Dedupe:** Vor dem Anlegen eines Leads nach `Telefon normalisiert` und `E-Mail normalisiert` suchen; Treffer → aktualisieren statt neu anlegen. Telefon immer in E.164 speichern.

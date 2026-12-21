@@ -79,7 +79,7 @@ def test_inbound_role_registers_own_name_and_derives_webhook(monkeypatch) -> Non
     s = load_settings()
     assert s.is_inbound
     assert s.agent_name == s.label == "stepsales-inbound"
-    assert s.model == "openai/gpt-live-1.1"
+    assert s.model == "openai/gpt-live-1.2"
     assert s.inbound_webhook_url == "https://n8n.example/webhook/stepsales-inbound"
     assert s.inbound_test_numbers == ("+4930111", "+4930222")
 

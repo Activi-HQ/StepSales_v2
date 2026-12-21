@@ -33,7 +33,7 @@ from livekit.agents import (
 from .auto_hangup import AutoHangup
 from .call_context import CallContext, MetadataError, hormones_flag, parse_metadata
 from .campaign import call_labels
-from .config import Settings, load_settings
+from .config import DEFAULT_BACKEND_MODEL, Settings, load_settings
 from .dnc_guard import DNC_FALLBACK_REASON, detects_dnc
 from .hormones import HormoneController
 from .inbound import InboundAgent, InboundState, match_to_context
@@ -261,6 +261,25 @@ async def entrypoint(ctx: JobContext) -> None:
 
 
 def build_server(settings: Settings) -> AgentServer:
+    # #578: das wirksame Modell beim Start zeigen. Das Backend-Modell entscheidet bei GPT-Live
+    # über Reasoning und Tool-Aufrufe; es kommt aus dem Secret oder aus DEFAULT_BACKEND_MODEL.
+    logger.info(
+        "agent config",
+        extra={
+            "agent": settings.label,
+            "variant": settings.variant,
+            "model": settings.model,
+            "voice": settings.voice,
+            "backend": settings.gptlive_backend if settings.is_gptlive else None,
+            "backend_model": settings.backend_model if settings.is_gptlive else None,
+        },
+    )
+    if settings.is_gptlive and settings.backend_model != DEFAULT_BACKEND_MODEL:
+        # sichtbar machen, dass hier bewusst vom Code-Stand abgewichen wird
+        logger.warning(
+            "backend model deviates from the code default",
+            extra={"backend_model": settings.backend_model, "default": DEFAULT_BACKEND_MODEL},
+        )
     server = AgentServer()
     # on_session_end läuft vor dem Hochladen des Session-Berichts (Tags am Ende, #327)
     server.rtc_session(agent_name=settings.agent_name, on_session_end=on_session_end)(entrypoint)
@@ -312,17 +331,19 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
 
     tracer = None
     if settings.langfuse_enabled:
-        tracer = setup_langfuse(
-            {
-                "langfuse.session.id": ctx.room.name,
-                "stepsales.agent": settings.label,
-                "stepsales.model": settings.model,
-                "stepsales.lead_id": call.lead_id,
-                "stepsales.call_type": call.call_type,
-                "stepsales.test": call.test,
-                "stepsales.web_test": settings.web_test,
-            }
-        )
+        trace_metadata: dict[str, Any] = {
+            "langfuse.session.id": ctx.room.name,
+            "stepsales.agent": settings.label,
+            "stepsales.model": settings.model,
+            "stepsales.lead_id": call.lead_id,
+            "stepsales.call_type": call.call_type,
+            "stepsales.test": call.test,
+            "stepsales.web_test": settings.web_test,
+        }
+        if settings.backend_model:
+            # #578: welches Backend-Modell das Reasoning und die Tool-Aufrufe gemacht hat
+            trace_metadata["stepsales.backend_model"] = settings.backend_model
+        tracer = setup_langfuse(trace_metadata)
 
     state = CallState()
     tag_session_start(ctx, settings, call, state)
