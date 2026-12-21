@@ -480,3 +480,91 @@ async def test_duplicate_appointment_without_mail_status_counts() -> None:
         None, start_iso="2026-12-01T10:30:00+01:00", topic="x", email="a@example.com"
     )
     assert state.mails_sent == 1
+
+
+async def test_callback_agreed_without_confirmation_is_rejected() -> None:
+    """#592: „Rückruf vereinbart“ ohne im Gespräch bestätigte Zeit wird abgelehnt und nicht
+    gespeichert – sonst steht eine falsche Einwilligung im Datensatz."""
+    client = FakeClient()
+    agent, state = _agent(client)
+    with pytest.raises(ToolError, match="nicht bestätigt"):
+        await agent.log_call_outcome(
+            None, outcome="callback_agreed", summary="Rückruf morgen", callback_iso="2026-12-09"
+        )
+    assert client.calls == []
+    assert state.outcome_logged is False
+
+
+async def test_confirm_callback_needs_true_and_a_time() -> None:
+    agent, state = _agent(FakeClient())
+    with pytest.raises(ToolError):
+        await agent.confirm_callback(None, start_iso="2026-12-09", confirmed=False)
+    with pytest.raises(ToolError, match="Zeitangabe"):
+        await agent.confirm_callback(None, start_iso="  ", confirmed=True)
+    assert state.confirmed_callback_iso is None
+    out = await agent.confirm_callback(
+        None, start_iso=" 2026-12-09T14:30:00+01:00 ", confirmed=True
+    )
+    assert out == {"start_iso": "2026-12-09T14:30:00+01:00", "confirmed": True}
+    assert state.confirmed_callback_iso == "2026-12-09T14:30:00+01:00"
+
+
+async def test_callback_agreed_uses_the_confirmed_time() -> None:
+    client = FakeClient()
+    agent, state = _agent(client)
+    await agent.confirm_callback(None, start_iso="2026-12-09T14:30:00+01:00", confirmed=True)
+    # gleiche Zeit in anderer Schreibweise: gesendet wird die bestätigte Fassung
+    await agent.log_call_outcome(
+        None,
+        outcome="callback_agreed",
+        summary="Rückruf",
+        callback_iso=" 2026-12-09T14:30:00+01:00 ",
+    )
+    assert client.calls == [
+        (
+            "log_call_outcome",
+            {
+                "outcome": "callback_agreed",
+                "summary": "Rückruf",
+                "next_step": None,
+                "objection_type": "none",
+                "interest_level": None,
+                "callback_iso": "2026-12-09T14:30:00+01:00",
+                "confidence": "medium",
+            },
+        )
+    ]
+    assert state.outcome_logged is True and state.outcome == "callback_agreed"
+
+
+async def test_callback_agreed_without_argument_uses_confirmed_time() -> None:
+    client = FakeClient()
+    agent, _ = _agent(client)
+    await agent.confirm_callback(None, start_iso="2026-12-09", confirmed=True)
+    await agent.log_call_outcome(None, outcome="callback_agreed", summary="Rückruf")
+    assert client.calls[0][1]["callback_iso"] == "2026-12-09"
+
+
+async def test_callback_agreed_with_a_deviating_time_is_rejected() -> None:
+    client = FakeClient()
+    agent, _ = _agent(client)
+    await agent.confirm_callback(None, start_iso="2026-12-09T14:30:00+01:00", confirmed=True)
+    with pytest.raises(ToolError, match="weicht"):
+        await agent.log_call_outcome(
+            None,
+            outcome="callback_agreed",
+            summary="Rückruf",
+            callback_iso="2026-12-10T09:00:00+01:00",
+        )
+    assert client.calls == []
+
+
+async def test_second_appointment_booked_is_not_gated_yet() -> None:
+    """#592, Akzeptanzkriterium 5: `second_appointment_booked` hat dieselbe Fehlerklasse, ist
+    aber nicht abgesichert – hier festgehalten, nicht behoben. Wird das Gate ergänzt, fällt
+    dieser Test weg."""
+    client = FakeClient()
+    agent, state = _agent(client)
+    await agent.log_call_outcome(None, outcome="second_appointment_booked", summary="Termin")
+    assert client.calls[0][1]["outcome"] == "second_appointment_booked"
+    assert state.outcome_logged is True

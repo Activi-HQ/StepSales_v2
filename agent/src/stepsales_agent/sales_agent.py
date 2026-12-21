@@ -53,6 +53,11 @@ def _norm_email(email: str | None) -> str:
     return (email or "").strip().lower()
 
 
+def _norm_callback(when: str | None) -> str:
+    # #592: gleiche Schreibweise vergleichen; n8n parst Zeitpunkt, Tag und Woche (#60)
+    return (when or "").strip()
+
+
 @dataclass
 class CallState:
     """Autoritativer Sitzungszustand (Code-seitig, nicht vom Modell)."""
@@ -65,6 +70,9 @@ class CallState:
     # confirm_email), die Rechnung nur nach save_billing_address in diesem Gespräch.
     confirmed_email: str | None = None
     billing_confirmed: bool = False
+    # #592: der im Gespräch vereinbarte Rückruf (gesetzt von confirm_callback). outcome
+    # 'callback_agreed' geht nur damit an n8n; sonst steht keine Einwilligung im Datensatz.
+    confirmed_callback_iso: str | None = None
     mails_sent: int = 0
     # nur Inbound: geprüfte Kampagnen-ID nach der Zuordnung (Session Tag am Ende, #327)
     campaign_id: str | None = None
@@ -148,6 +156,22 @@ class SalesAgent(Agent):
             )
         return confirmed
 
+    def _callback_time(self, callback_iso: str | None) -> str:
+        """Gibt die bestätigte Rückrufzeit zurück oder lehnt ab (#592). Die Zeit kommt aus
+        dem Zustand, nicht aus dem Tool-Argument."""
+        confirmed = self._state.confirmed_callback_iso
+        if not confirmed:
+            raise ToolError(
+                "Rückruf ist nicht bestätigt – erst der Person die Zeit nennen, zustimmen lassen "
+                "und confirm_callback aufrufen, dann das Ergebnis speichern"
+            )
+        if callback_iso and _norm_callback(callback_iso) != confirmed:
+            raise ToolError(
+                "Diese Rückrufzeit weicht von der bestätigten ab – die bestätigte Zeit verwenden "
+                "oder die Person erneut bestätigen lassen und confirm_callback aufrufen"
+            )
+        return confirmed
+
     @function_tool
     async def confirm_email(
         self, context: RunContext, email: str, confirmed: bool
@@ -171,6 +195,29 @@ class SalesAgent(Agent):
             raise ToolError("E-Mail-Adresse ist ungültig – noch einmal buchstabieren lassen")
         self._state.confirmed_email = address
         return {"email": address, "confirmed": True}
+
+    @function_tool
+    async def confirm_callback(
+        self, context: RunContext, start_iso: str, confirmed: bool
+    ) -> dict[str, Any]:
+        """Hält den im Gespräch vereinbarten Rückruf fest, nachdem die Person zugestimmt hat.
+        Vor log_call_outcome mit outcome='callback_agreed' aufrufen.
+
+        Args:
+            start_iso: Die vereinbarte Rückrufzeit in Europe/Berlin als ISO 8601
+                (2026-12-09T14:30:00+01:00), nur Tag als 2026-12-09, nur Woche als 2026-W50.
+            confirmed: Nur true, wenn die Person dem Rückruf ausdrücklich zugestimmt hat.
+        """
+        if confirmed is not True:
+            raise ToolError(
+                "Rückruf ist nicht bestätigt – erst der Person die Zeit nennen, zustimmen "
+                "lassen und dann mit confirmed=true festhalten"
+            )
+        when = _norm_callback(start_iso)
+        if not when:
+            raise ToolError("Rückruf ohne Zeitangabe – erst eine Zeit vereinbaren, dann festhalten")
+        self._state.confirmed_callback_iso = when
+        return {"start_iso": when, "confirmed": True}
 
     @function_tool
     async def get_packages(self, context: RunContext) -> dict[str, Any]:
@@ -469,9 +516,14 @@ class SalesAgent(Agent):
             interest_level: Interesse am Ende des Gesprächs.
             callback_iso: Vereinbarter Rückruf in Europe/Berlin, falls vereinbart. Genaue Zeit
                 als ISO 8601 (2026-12-09T14:30:00+01:00), nur Tag als 2026-12-09, nur Woche
-                als 2026-W50. Ohne konkrete Angabe weglassen.
+                als 2026-W50. Ohne konkrete Angabe weglassen. Bei outcome='callback_agreed'
+                vorher mit confirm_callback festgehalten.
             confidence: Wie sicher die Einschätzung ist.
         """
+        if outcome == "callback_agreed":
+            # #592: „Rückruf vereinbart“ nur mit im Gespräch bestätigter Zeit, sonst keine
+            # falsche Einwilligung im Datensatz. Die Zeit kommt aus dem Zustand, nicht vom Modell.
+            callback_iso = self._callback_time(callback_iso)
         data = await self._call(
             "log_call_outcome",
             {

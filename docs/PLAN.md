@@ -75,6 +75,7 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 | `qualify_lead` | Qualifizierung + Score | Leads |
 | `create_offer` | Angebot für ein Paket oder für ein bis drei Kanäle; Preis serverseitig; Rabatt ≤ Deckel; eine Aktion der Kampagne kann den Rabatt begründen (#213, Regeln im Vertrag) | Angebote |
 | `confirm_email` | Hält die im Gespräch bestätigte E-Mail-Adresse als Zustand fest (#523); läuft im Agent, kein Webhook. Ohne sie geht keine Mail und keine Rechnung raus | – |
+| `confirm_callback` | Hält den im Gespräch vereinbarten Rückruf als Zustand fest (#592); läuft im Agent, kein Webhook. Ohne sie speichert `log_call_outcome` kein `callback_agreed` | – |
 | `send_followup` | Angebot/Recap/Material per Mail, nur an die mit `confirm_email` bestätigte Adresse; höchstens 5 Mails je Gespräch über alle Tools (#523) | Follow-ups |
 | `schedule_second_call` | Zweittermin; Bestätigungsmail nur an die bestätigte Adresse | Termine |
 | `save_billing_address` | Im Gespräch bestätigte Rechnungsanschrift speichern (ADR-0025) | Leads |

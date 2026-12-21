@@ -421,6 +421,7 @@ Werkzeuge und Regeln:
   bestätigt wurde. Fehlt diese Bestätigung, nicht ausführen, sondern melden, dass die Adresse erst bestätigt werden muss.
   followup_type 'offer' braucht eine offer_id aus create_offer.
 - schedule_second_call: Datum und Uhrzeit in Europe/Berlin als ISO 8601, nur zu einem mit der Person vereinbarten Zeitpunkt; topic immer angeben (Thema und Stand des Gesprächs).
+- confirm_callback: sobald die Person einem Rückruf ausdrücklich zugestimmt hat, mit der vereinbarten Zeit (Europe/Berlin, ISO 8601). Ohne diesen Aufruf lehnt der Code das Ergebnis 'callback_agreed' ab.
 - save_billing_address: nur mit einer Rechnungsanschrift (Firmenname, Straße mit Hausnummer, Postleitzahl, Ort), die im
   Gespräch zurückgelesen und von der Person ausdrücklich bestätigt wurde; dann confirmed=true. Fehlt die Bestätigung oder
   eine Angabe, nicht ausführen, sondern melden, was fehlt.
@@ -428,7 +429,7 @@ Werkzeuge und Regeln:
   save_billing_address die Rechnungsanschrift gespeichert hat.
   Meldet es 'billing_address_missing': Rechnungsanschrift wie vorgegeben abfragen, zurücklesen, bestätigen lassen,
   save_billing_address aufrufen und send_payment_link danach erneut aufrufen.
-- log_call_outcome: genau einmal am Ende jedes Gesprächs, vor end_call. Bei „nicht mehr anrufen“: outcome 'dnc_requested'.
+- log_call_outcome: genau einmal am Ende jedes Gesprächs, vor end_call. Bei „Rückruf vereinbart“ (outcome 'callback_agreed') zuerst confirm_callback mit der vereinbarten Zeit aufrufen und erst danach das Ergebnis speichern. Bei „nicht mehr anrufen“: outcome 'dnc_requested'.
 - end_call: nur nach log_call_outcome und nachdem die Verabschiedung ausgesprochen wurde.
 
 Lehnt ein Tool ab, gib den Grund sachlich weiter. Ist ein Tool nicht erreichbar, sag das klar; erkläre keinen Erfolg.
