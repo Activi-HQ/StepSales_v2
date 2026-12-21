@@ -2197,17 +2197,43 @@ def test_empty_package_cap_uses_default(agent_tools_src: str) -> None:
 GROUP_DESCRIPTION_MAX = 145
 
 
+def _group_descriptions(text: str) -> list[tuple[str, str | None]]:
+    """Name und entschlüsselte Beschreibung je `.group(`-Aufruf (ohne Beschreibung: None)."""
+    out: list[tuple[str, str | None]] = []
+    starts = [m.start() for m in re.finditer(r"\.group\(", text)]
+    for i, start in enumerate(starts):
+        segment = text[start : starts[i + 1] if i + 1 < len(starts) else len(text)]
+        end = segment.find("})")
+        segment = segment[: end + 2] if end >= 0 else segment.split("\n", 1)[0]
+        name = re.match(r"\.group\(\s*'([^']*)'", segment)
+        desc = re.search(r"description:\s*'((?:[^'\\]|\\.)*)'", segment)
+        assert name, segment[:80]
+        out.append((name.group(1), re.sub(r"\\(.)", r"\1", desc.group(1)) if desc else None))
+    return out
+
+
 def test_group_descriptions_fit_n8n_limit() -> None:
     """Längere Gruppenbeschreibungen lassen sich nicht nach n8n übernehmen.
 
-    Quelltext und n8n liefen dann auseinander.
+    Quelltext und n8n liefen dann auseinander. Gezählt wird der Text, wie n8n ihn speichert
+    (Escapes aufgelöst); jeder `.group(`-Aufruf wird einzeln betrachtet.
     """
     src = Path(__file__).resolve().parents[2] / "n8n" / "workflows" / "src"
-    pattern = re.compile(r"\.group\(\s*'([^']*)'[^)]*?description:\s*'((?:[^'\\]|\\.)*)'", re.S)
     too_long = []
     for path in sorted(src.glob("*.ts")):
-        for match in pattern.finditer(path.read_text(encoding="utf-8")):
-            if len(match.group(2)) > GROUP_DESCRIPTION_MAX:
-                too_long.append(f"{path.name}: {match.group(1)} ({len(match.group(2))})")
+        for name, desc in _group_descriptions(path.read_text(encoding="utf-8")):
+            if desc is not None and len(desc) > GROUP_DESCRIPTION_MAX:
+                too_long.append(f"{path.name}: {name} ({len(desc)})")
     assert not too_long, too_long
-    assert any(pattern.finditer((src / "agent-tools.ts").read_text(encoding="utf-8")))
+    groups = _group_descriptions((src / "agent-tools.ts").read_text(encoding="utf-8"))
+    assert len(groups) == 10 and all(d for _, d in groups)
+
+
+def test_group_description_parser_handles_parens_and_escapes() -> None:
+    text = (
+        ".group('a', [x], { description: 'kurz (mit Klammer)' })\n"
+        ".group('b', [f(y)], { description: 'it\\'s' })\n"
+        ".group('c', [z])\n"
+        "const other = { description: 'gehört zu keiner Gruppe' };\n"
+    )
+    assert _group_descriptions(text) == [("a", "kurz (mit Klammer)"), ("b", "it's"), ("c", None)]

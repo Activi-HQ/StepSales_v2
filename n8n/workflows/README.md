@@ -650,7 +650,7 @@ Am Node „Appointment: calendar event“ ist jetzt die Credential „StepSales 
 
 ### Agent-Tools übernommen: #523 und #438 (2026-12-21, 16:58 bis 17:01)
 
-Freigabe: Denis im Chat, 2026-12-21, 16:56 Uhr („Freigabe“ auf die Frage nach der Übernahme von Agent-Tools). Übernommen von Claude mit `update_workflow` aus dem Quelltext von `main` `c8ca4dd` in drei Schritten und einer Korrektur an der Notiz. Vorher `89d0ca8d` (Kalender-Credential), danach `6edd85b8-18fe-4473-a6da-b2c3c742b662`. Der Workflow bleibt **inaktiv**, nichts veröffentlicht, nichts ausgeführt.
+Freigabe: Denis im Chat, 2026-12-21, 16:56 Uhr („Freigabe“ auf die Frage nach der Übernahme von Agent-Tools). Übernommen von Claude mit `update_workflow` aus dem Quelltext von `main` `c8ca4dd` in drei Schritten und einer Korrektur an der Notiz. Vorher `89d0ca8d` (Kalender-Credential), danach `6edd85b8-18fe-4473-a6da-b2c3c742b662`; nach dem Graphify-Hinweis in PR #575 die Gruppe `send_payment_link` wieder mit „bestätigte Rechnungsanschrift“, Version `a727c335-0d31-45a4-ad08-4a48a071cef6`. Der Workflow bleibt **inaktiv**, nichts veröffentlicht, nichts ausgeführt.
 
 - Neu: „Check call lead“, „Call matches lead?“ und „Respond mismatch“ zwischen „Find call“ und „Route by tool“ (#523, `call_lead_mismatch` für alle schreibenden Tools); „Channels: find statements“ zwischen „List active channels“ und „Channels result“ (#438, Tabelle `Marketing-Aussagen`); Feld `Leistungen` in „List active channels“.
 - Neuer Code in „Follow-up: prepare“, „Appointment: check slot“, „Payment link: check“, „Payment link result“ und „Channels result“.
