@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { buildSummary, lineLimits } from '../src/summary.ts';
-import type { Call, ErrorRow, Lead, Offer, Payment, Raw } from '../src/types.ts';
+import type { Call, Campaign, ErrorRow, Lead, Offer, Payment, Raw } from '../src/types.ts';
 
 // Dienstag, 2026-12-01, 10:00 Uhr in Berlin (UTC+1).
 const NOW = new Date('2026-12-01T09:00:00.000Z');
@@ -46,18 +46,24 @@ const lead = (over: Partial<Lead> = {}): Lead => ({
   eligibilityReasons: [],
   checkedAt: null,
   reviewDecision: '',
+  phoneGroup: null,
+  storedPhoneGroup: null,
   ...over,
 });
-const call = (over: Partial<Call> = {}): Call => ({ id: `recTESTCALL${++seq}`, start: iso(-30), outcome: 'no_answer', agent: 'stepsales-gemini', test: false, ...over });
+const call = (over: Partial<Call> = {}): Call => ({ id: `recTESTCALL${++seq}`, start: iso(-30), outcome: 'no_answer', agent: 'stepsales-gemini', test: false, campaign: null, ...over });
 const offer = (over: Partial<Offer> = {}): Offer => ({ id: `recTESTOFFER${++seq}`, status: 'sent', finalPrice: 790, validUntil: '2026-12-10', test: false, ...over });
 const payment = (over: Partial<Payment> = {}): Payment => ({ id: `recTESTPAY${++seq}`, status: 'pending', expected: 790, received: 0, test: false, ...over });
 const errorRow = (over: Partial<ErrorRow> = {}): ErrorRow => ({
   id: `recTESTERR${++seq}`, time: iso(-5), level: 'error', source: 'n8n', workflow: 'StepSales – Dispatcher',
   short: 'TEST Fehler', message: 'TEST Meldung', leadId: '', callId: '', alertSent: false, test: false, ...over,
 });
+const campaign = (over: Partial<Campaign> = {}): Campaign => ({
+  id: 'recTESTKAMPAGNE1', status: 'Aktiv', start: '2026-11-01', end: null, legalBasis: 'uwg7_b2b_presumed_consent_job_ad',
+  name: 'TEST Kampagne Eins', key: 'TEST_K1', priority: 1, lineShare: null, dailyLimit: null, test: false, complete: true, ...over,
+});
 const raw = (over: Partial<Raw> = {}): Raw => ({
   fetchedAt: NOW.toISOString(), config: { ...CONFIG }, leads: [], calls: [], offers: [], payments: [], errors: [],
-  campaigns: [{ id: 'recTESTKAMPAGNE1', status: 'Aktiv', start: '2026-11-01', end: null, legalBasis: 'uwg7_b2b_presumed_consent_job_ad' }],
+  campaigns: [campaign()],
   noOfferableChannel: false, truncated: [], ...over,
 });
 
@@ -430,4 +436,82 @@ test('Leads in Prüfung: ein abgelehnter Lead zählt nicht mehr, ein freigegeben
     'all',
   );
   assert.deepEqual(s.inReview.items.map((i) => i.firma).sort(), ['TEST Haengt GmbH', 'TEST Offen GmbH']);
+});
+
+// ---- #524 (M21): Tageslimit, Pflichtangaben, doppelte Nummern, Takt des Dispatchers ----
+
+test('#524 Tageslimit je Kampagne: ist es erreicht, ist kein Lead der Kampagne jetzt wählbar', () => {
+  const leads = [lead(), lead(), lead()];
+  const today = [call({ campaign: 'recTESTKAMPAGNE1', start: iso(-30) }), call({ campaign: 'recTESTKAMPAGNE1', start: iso(-20), outcome: '' })];
+  const full = buildSummary(raw({ leads, calls: today, campaigns: [campaign({ dailyLimit: 2 })] }), NOW, 'all');
+  assert.equal(full.queue.dialableNow, 0);
+  assert.equal(full.queue.waiting, 3); // morgen wieder
+  // Noch ein Anruf frei: genau ein Lead ist jetzt wählbar.
+  const one = buildSummary(raw({ leads, calls: today, campaigns: [campaign({ dailyLimit: 3 })] }), NOW, 'all');
+  assert.equal(one.queue.dialableNow, 1);
+  assert.equal(one.queue.waiting, 2);
+  // Anrufe von gestern (Datum in Config.timezone), ohne Kampagne oder einer anderen Kampagne zählen nicht.
+  const other = [call({ campaign: 'recTESTKAMPAGNE1', start: iso(-24 * 60) }), call({ campaign: null }), call({ campaign: 'recTESTKAMPAGNE2' })];
+  assert.equal(buildSummary(raw({ leads, calls: other, campaigns: [campaign({ dailyLimit: 2 })] }), NOW, 'all').queue.dialableNow, 2);
+  // Ohne Tageslimit keine Grenze; Tageslimit 0 sperrt.
+  assert.equal(buildSummary(raw({ leads, calls: today }), NOW, 'all').queue.dialableNow, 3);
+  assert.equal(buildSummary(raw({ leads, campaigns: [campaign({ dailyLimit: 0 })] }), NOW, 'all').queue.dialableNow, 0);
+});
+
+test('#524 Tageslimit: der fällige Rückruf bekommt den letzten freien Anruf', () => {
+  const leads = [lead(), lead({ nextStep: 'callback_agreed', callbackAt: iso(-5), nextAttempt: iso(-5) })];
+  const s = buildSummary(raw({ leads, campaigns: [campaign({ dailyLimit: 1 })] }), NOW, 'all');
+  assert.equal(s.queue.dialableNow, 1);
+  assert.equal(s.queue.callbacksDue, 1);
+  assert.equal(s.queue.waiting, 1);
+});
+
+test('#524 Pflichtangaben und „Anteil Leitungen %“ = 0: die Kampagne wird nicht gewählt', () => {
+  const leads = [lead(), lead({ nextStep: 'callback_agreed', callbackAt: iso(-5) })];
+  for (const over of [{ complete: false }, { lineShare: 0 }] as Partial<Campaign>[]) {
+    const s = buildSummary(raw({ leads, campaigns: [campaign(over)] }), NOW, 'all');
+    assert.equal(s.queue.dialableNow + s.queue.waiting, 0, JSON.stringify(over));
+    assert.equal(s.queue.callbacksBlocked, 1, JSON.stringify(over));
+  }
+  assert.equal(buildSummary(raw({ leads, campaigns: [campaign({ lineShare: 50 })] }), NOW, 'all').queue.dialableNow, 2);
+});
+
+test('#524 doppelte Nummern: je Nummer nur ein Lead, belegte und kürzlich gewählte Nummern warten', () => {
+  // Zwei fällige Leads mit derselben Nummer: der Dispatcher wählt sie in einem Lauf nur einmal.
+  const twins = buildSummary(raw({ leads: [lead({ phoneGroup: 1, storedPhoneGroup: 1 }), lead({ phoneGroup: 1, storedPhoneGroup: 1 }), lead({ phoneGroup: 2, storedPhoneGroup: 2 })] }), NOW, 'all');
+  assert.equal(twins.queue.dialableNow, 2);
+  assert.equal(twins.queue.waiting, 1);
+  // Auf der Nummer läuft gerade ein Gespräch eines anderen Leads.
+  const busy = buildSummary(raw({ leads: [lead({ phoneGroup: 1, storedPhoneGroup: 1 }), lead({ phoneGroup: 1, storedPhoneGroup: 1, reservedUntil: iso(10) })] }), NOW, 'all');
+  assert.equal(busy.queue.dialableNow, 0);
+  assert.equal(busy.queue.waiting, 1);
+  // Ein anderer Lead hat die Nummer vor 2 Stunden gewählt (Sperre 20 Stunden); vor 21 Stunden zählt nicht mehr.
+  const recent = (minutes: number) => buildSummary(raw({ leads: [
+    lead({ phoneGroup: 1, storedPhoneGroup: 1 }),
+    lead({ phoneGroup: 1, storedPhoneGroup: 1, lastAttempt: iso(minutes), nextAttempt: iso(600), attempts: 1 }),
+  ] }), NOW, 'all').queue.dialableNow;
+  assert.equal(recent(-120), 0);
+  assert.equal(recent(-21 * 60), 1);
+  // Der eigene letzte Versuch sperrt den Lead nicht.
+  assert.equal(buildSummary(raw({ leads: [lead({ phoneGroup: 1, storedPhoneGroup: 1, lastAttempt: iso(-120), attempts: 1 })] }), NOW, 'all').queue.dialableNow, 1);
+  // Die Sperre gilt über den Filter hinweg: ein Testdaten-Lead belegt die Nummer auch in der Ansicht „Echtdaten“.
+  const cross = buildSummary(raw({ leads: [lead({ phoneGroup: 1, storedPhoneGroup: 1 }), lead({ phoneGroup: 1, storedPhoneGroup: 1, test: true, reservedUntil: iso(10) })] }), NOW, 'real');
+  assert.equal(cross.queue.dialableNow, 0);
+});
+
+test('#524 Takt des Dispatchers: außerhalb Mo–Fr 8–18 Uhr (Europe/Berlin) nicht „Wählbereit“, auch bei weiterer Anrufzeit', () => {
+  const wide = { ...CONFIG, call_window_start: '06:00', call_window_end: '21:00' };
+  const at = (isoTime: string) => buildSummary(raw({ config: wide }), new Date(isoTime), 'all').mode;
+  // Dienstag 07:30 Uhr und 18:10 Uhr in Berlin: in der Anrufzeit aus Config, aber der Takt läuft nicht.
+  assert.deepEqual([at('2026-12-01T06:30:00.000Z').state, at('2026-12-01T06:30:00.000Z').reasonCode], ['outside_window', 'outside_schedule']);
+  assert.equal(at('2026-12-01T17:10:00.000Z').reasonCode, 'outside_schedule');
+  // 08:00 und 17:58 Uhr: der Takt läuft.
+  assert.equal(at('2026-12-01T07:00:00.000Z').state, 'ready');
+  assert.equal(at('2026-12-01T16:58:00.000Z').state, 'ready');
+  // Andere Zeitzone in Config: 09:30 Uhr in London ist 10:30 Uhr in Berlin (im Takt), 17:30 Uhr in London ist 18:30 Uhr in Berlin.
+  const london = { ...wide, timezone: 'Europe/London' };
+  assert.equal(buildSummary(raw({ config: london }), new Date('2026-12-01T09:30:00.000Z'), 'all').mode.state, 'ready');
+  assert.equal(buildSummary(raw({ config: london }), new Date('2026-12-01T17:30:00.000Z'), 'all').mode.reasonCode, 'outside_schedule');
+  // Mit der Standard-Anrufzeit 09:00–17:00 bleibt der Grund wie bisher.
+  assert.equal(buildSummary(raw(), new Date('2026-12-01T06:30:00.000Z'), 'all').mode.reasonCode, 'outside_hours');
 });

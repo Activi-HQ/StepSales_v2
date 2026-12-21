@@ -7,7 +7,7 @@ export type Scope = 'all' | 'real' | 'test';
 export type Lang = 'de' | 'en' | 'bs';
 
 /** Gründe als Codes; die Oberfläche übersetzt sie (public/i18n.js, Schlüssel reason.* und testonly.*). */
-export type ReasonCode = 'dial_enabled_missing' | 'kill_switch' | 'livekit_key' | 'livekit_url' | 'sperrtage_invalid' | 'call_days_invalid' | 'no_call_day' | 'blocked_day' | 'outside_hours' | 'ready';
+export type ReasonCode = 'dial_enabled_missing' | 'kill_switch' | 'livekit_key' | 'livekit_url' | 'sperrtage_invalid' | 'call_days_invalid' | 'no_call_day' | 'blocked_day' | 'outside_hours' | 'outside_schedule' | 'ready';
 export type TestOnlyReason = 'test_mode' | 'no_offerable_channel' | 'no_caller_id';
 
 export interface Lead {
@@ -36,6 +36,13 @@ export interface Lead {
   checkedAt: string | null;
   /** Leads.Prüfung Entscheidung: '' | freigegeben | abgelehnt (#288). */
   reviewDecision: string;
+  /**
+   * Nummern-Gruppe aus Leads.Telefon (#524, M21): Leads mit derselben normalisierten Nummer tragen dieselbe Zahl.
+   * Die Nummer selbst verlässt den Abruf nicht; die Zahl gilt nur innerhalb eines Abrufs. null = keine Nummer.
+   */
+  phoneGroup: number | null;
+  /** Wie phoneGroup, aus Leads.Telefon normalisiert: damit sperrt der Dispatcher eine Nummer, die gerade oder vor Kurzem gewählt wurde. */
+  storedPhoneGroup: number | null;
 }
 
 /** Kampagne, soweit der Dispatcher sie zum Wählen prüft (#212). */
@@ -55,6 +62,11 @@ export interface Campaign {
   /** Tageslimit Anrufe; null = keine eigene Grenze. */
   dailyLimit: number | null;
   test: boolean;
+  /**
+   * Pflichtangaben wie im Dispatcher („Select calls“, campaignOk; #524, M21): Kampagnen-ID im festen Format,
+   * Name und Produkt gesetzt und nicht zu lang, Ziel nicht zu lang. Ohne sie wählt der Dispatcher die Kampagne nicht.
+   */
+  complete: boolean;
 }
 
 export interface Call {
@@ -63,6 +75,8 @@ export interface Call {
   outcome: string;
   agent: string;
   test: boolean;
+  /** Record-ID aus Anrufe.Kampagne, für das Tageslimit je Kampagne (#524, M21); null = keine. */
+  campaign: string | null;
 }
 
 export interface Offer {

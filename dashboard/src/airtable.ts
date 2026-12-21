@@ -47,10 +47,27 @@ const CONFIG_KEYS = new Set([
 const E164 = /^[+][1-9][0-9]{6,14}$/;
 // #515: like the dispatcher (Select calls): only German numbers, no special services.
 export const BLOCKED_PHONE_PREFIXES = ['+490', '+49110', '+49112', '+49115', '+49116', '+49118', '+4912', '+49137', '+49138', '+49180', '+49181', '+4919', '+49310', '+49311', '+49700', '+49800', '+49900'];
+/** Wie `norm` im Dispatcher („Select calls“). */
+export const normalizePhone = (raw: string): string => raw.replace(/\(0\)/g, '').replace(/[^0-9+]/g, '').replace(/^\+490/, '+49');
 export const isDialablePhone = (raw: string): boolean => {
-  const p = raw.replace(/\(0\)/g, '').replace(/[^0-9+]/g, '').replace(/^\+490/, '+49');
+  const p = normalizePhone(raw);
   return E164.test(p) && p.startsWith('+49') && !BLOCKED_PHONE_PREFIXES.some((x) => p.startsWith(x));
 };
+
+/**
+ * Vergibt je normalisierter Nummer eine laufende Zahl (#524, M21). So erkennt die Auswertung doppelte Nummern wie
+ * der Dispatcher, ohne dass eine Nummer den Abruf verlässt. Eine leere Nummer bekommt null.
+ */
+export type PhoneGroups = (raw: string) => number | null;
+export function phoneGroups(): PhoneGroups {
+  const seen = new Map<string, number>();
+  return (raw) => {
+    const p = normalizePhone(raw);
+    if (!p) return null;
+    if (!seen.has(p)) seen.set(p, seen.size + 1);
+    return seen.get(p) ?? null;
+  };
+}
 const PAGE_SIZE = 100;
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -205,7 +222,7 @@ const link = (f: Fields, name: string): string | null => {
 };
 const links = (f: Fields, name: string): string[] => (Array.isArray(f[name]) ? (f[name] as unknown[]).filter((x): x is string => typeof x === 'string') : []);
 
-export function toLead({ id, fields: f }: AirtableRecord): Lead {
+export function toLead({ id, fields: f }: AirtableRecord, group: PhoneGroups = phoneGroups()): Lead {
   return {
     id,
     firma: text(f, 'Firma'),
@@ -228,17 +245,26 @@ export function toLead({ id, fields: f }: AirtableRecord): Lead {
     eligibilityReasons: text(f, 'Eligibility Gründe').split('\n').map((r) => r.trim()).filter(Boolean),
     checkedAt: date(f, 'Geprüft am'),
     reviewDecision: text(f, 'Prüfung Entscheidung'),
+    phoneGroup: group(text(f, 'Telefon')),
+    storedPhoneGroup: group(text(f, 'Telefon normalisiert')),
   };
 }
+
+// Pflichtangaben einer Kampagne: dieselben Grenzen wie campaignOk im Dispatcher („Select calls“) und
+// agent/src/stepsales_agent/campaign.py. Produkt und Ziel werden nur geprüft, nicht behalten.
+const CAMPAIGN_KEY = /^[A-Z0-9_]{3,40}$/;
+const okText = (value: string, max: number, required: boolean): boolean => (value.trim() ? value.trim().length <= max : !required);
 
 export const toCampaign = ({ id, fields: f }: AirtableRecord): Campaign => ({
   id, status: text(f, 'Status'), start: date(f, 'Start'), end: date(f, 'Ende'), legalBasis: text(f, 'Rechtsgrundlage'),
   name: text(f, 'Kampagne'), key: text(f, 'Kampagnen-ID'), priority: numOrNull(f, 'Priorität'),
   lineShare: numOrNull(f, 'Anteil Leitungen %'), dailyLimit: numOrNull(f, 'Tageslimit Anrufe'), test: flag(f, 'Testdaten'),
+  complete: CAMPAIGN_KEY.test(text(f, 'Kampagnen-ID').trim()) && okText(text(f, 'Kampagne'), 120, true)
+    && okText(text(f, 'Produkt'), 600, true) && okText(text(f, 'Ziel'), 600, false),
 });
 
 export const toCall = ({ id, fields: f }: AirtableRecord): Call => ({
-  id, start: date(f, 'Start'), outcome: text(f, 'Ergebnis'), agent: text(f, 'Agent'), test: flag(f, 'Testdaten'),
+  id, start: date(f, 'Start'), outcome: text(f, 'Ergebnis'), agent: text(f, 'Agent'), test: flag(f, 'Testdaten'), campaign: link(f, 'Kampagne'),
 });
 
 export const toOffer = ({ id, fields: f }: AirtableRecord): Offer => ({
@@ -278,6 +304,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     return result.records;
   };
 
+  const group = phoneGroups();
   const config: Record<string, string> = {};
   for (const { fields } of await all(TABLES.config, 'Config', { fields: ['Schlüssel', 'Wert'], maxPages: MAX_PAGES.config })) {
     const key = text(fields, 'Schlüssel');
@@ -292,14 +319,14 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
 
   const leads = await all(TABLES.leads, 'Leads', {
     fields: [
-      'Firma', 'Status', 'Nächster Schritt', 'Rückruf am', 'Wählbar', 'DNC', 'Telefon', 'Eligibility Status', 'Versuche',
+      'Firma', 'Status', 'Nächster Schritt', 'Rückruf am', 'Wählbar', 'DNC', 'Telefon', 'Telefon normalisiert', 'Eligibility Status', 'Versuche',
       'Letzter Versuch', 'Nächster Versuch', 'Reserviert bis', 'Slot', 'Fehlernotiz', 'Testdaten', 'Kampagne',
       'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung',
     ],
     maxPages: MAX_PAGES.leads,
   });
   const calls = await all(TABLES.calls, 'Anrufe', {
-    fields: ['Start', 'Ergebnis', 'Agent', 'Testdaten'],
+    fields: ['Start', 'Ergebnis', 'Agent', 'Testdaten', 'Kampagne'],
     // Ein Tag Puffer, die genaue Tagesgrenze zieht die Auswertung in der Zeitzone aus Config.
     filterByFormula: "IS_AFTER({Start}, DATEADD(NOW(), -8, 'days'))",
     maxPages: MAX_PAGES.calls,
@@ -321,7 +348,8 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
   // Ob eine Kampagne läuft, rechnet summary.ts aus Status, Zeitraum und Rechtsgrundlage.
   // Feste Reihenfolge, damit eine Kürzung bei jedem Abruf dieselben Kampagnen trifft.
   const campaignQuery = {
-    fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Start', 'Ende', 'Priorität', 'Anteil Leitungen %', 'Tageslimit Anrufe', 'Rechtsgrundlage', 'Testdaten'],
+    // Produkt und Ziel nur für die Prüfung der Pflichtangaben (#524, M21); sie verlassen toCampaign nicht.
+    fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Start', 'Ende', 'Priorität', 'Anteil Leitungen %', 'Tageslimit Anrufe', 'Rechtsgrundlage', 'Testdaten', 'Produkt', 'Ziel'],
     sort: [{ field: 'Kampagnen-ID', direction: 'asc' as const }],
     maxPages: MAX_PAGES.campaigns,
   };
@@ -340,7 +368,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
   return {
     fetchedAt: now.toISOString(),
     config,
-    leads: leads.map(toLead),
+    leads: leads.map((record) => toLead(record, group)),
     calls: calls.map(toCall),
     offers: offers.map(toOffer),
     payments: payments.map(toPayment),

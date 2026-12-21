@@ -15,6 +15,7 @@
     "jose": "6.2.18"
   },
   "devDependencies": {
+    "luxon": "3.7.2",
     "typescript": "7.0.2",
     "wrangler": "4.173.1"
   },

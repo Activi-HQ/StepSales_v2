@@ -30,6 +30,26 @@ export function allowedEmails(value: string | undefined): string[] {
   return (value ?? '').split(',').map((entry) => entry.split('=')[0].trim().toLowerCase()).filter(Boolean);
 }
 
+// #524 (G14): Der Schlüsselsatz von Cloudflare Access lebt auf Modulebene, je Team-Domain einer. jose hält darin
+// die geladenen Zertifikate und lädt nur nach Ablauf oder bei unbekannter Schlüssel-ID neu. Vorher entstand er
+// je Anfrage neu, und jede Anfrage holte die Zertifikate.
+const remoteKeys = new Map<string, KeyResolver>();
+
+/** Schlüsselsatz für diese Team-Domain; `create` ist nur für Tests austauschbar. */
+export function accessKeys(teamDomain: string, create: (url: URL) => KeyResolver = (url) => createRemoteJWKSet(url)): KeyResolver {
+  let keys = remoteKeys.get(teamDomain);
+  if (!keys) {
+    keys = create(new URL(`${teamDomain}/cdn-cgi/access/certs`));
+    remoteKeys.set(teamDomain, keys);
+  }
+  return keys;
+}
+
+/** Nur für Tests: vergisst die gemerkten Schlüsselsätze. */
+export function resetAccessKeysForTests(): void {
+  remoteKeys.clear();
+}
+
 const deny = (reason: string): AuthResult => ({ ok: false, status: 403, reason });
 const unconfigured = (reason: string): AuthResult => ({ ok: false, status: 503, reason });
 
@@ -53,7 +73,7 @@ export async function authenticate(request: Request, env: AccessEnv, keyResolver
 
   let email: string;
   try {
-    const keys = keyResolver ?? createRemoteJWKSet(new URL(`${teamDomain}/cdn-cgi/access/certs`));
+    const keys = keyResolver ?? accessKeys(teamDomain);
     const { payload } = await jwtVerify(token, keys, { issuer: teamDomain, audience, algorithms: ['RS256'] });
     email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
   } catch (error) {

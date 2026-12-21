@@ -30,7 +30,7 @@ export async function makeKeys(kid = 'test-key-1'): Promise<Keys> {
 
 export const SECRET_MARKERS = ['+4930123456789', 'kontakt@example.com', 'APITESTKEY0001', 'absender@example.com'];
 /** Inhalte, die auf keiner Seite erscheinen dürfen: Gespräch, Hinweise nur für die Agentin, Namen von Personen. */
-export const CONTENT_MARKERS = ['TEST Gesprächsinhalt', 'TEST Hinweis nur für die Agentin', 'TEST Person', 'TEST Suchbegriff', 'TEST Notiz zum Vorschlag', 'TEST Kennzahlen je Sektor'];
+export const CONTENT_MARKERS = ['TEST Produkt der Kampagne', 'TEST Gesprächsinhalt', 'TEST Hinweis nur für die Agentin', 'TEST Person', 'TEST Suchbegriff', 'TEST Notiz zum Vorschlag', 'TEST Kennzahlen je Sektor'];
 
 /** Antworten des nachgestellten Airtable, je Tabelle eine Liste von Seiten. */
 export function fixtures(now: Date): Record<string, { id: string; fields: Record<string, unknown> }[][]> {
@@ -66,7 +66,7 @@ export function fixtures(now: Date): Record<string, { id: string; fields: Record
       { id: 'recTESTPAY2', fields: { Status: 'paid', 'Betrag erwartet': 490, Testdaten: true, Angebot: ['recTESTOFFER2'], Lead: ['recTESTLEAD000002'] } },
     ]],
     [TABLES.campaigns]: [[
-      { id: 'recTESTKAMPAGNE1', fields: { Kampagne: 'TEST Kampagne Eins', 'Kampagnen-ID': 'TEST_K1', Status: 'Aktiv', Start: '2026-11-01', 'Priorität': 1, 'Tageslimit Anrufe': 20, Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad' } },
+      { id: 'recTESTKAMPAGNE1', fields: { Kampagne: 'TEST Kampagne Eins', 'Kampagnen-ID': 'TEST_K1', Produkt: 'TEST Produkt der Kampagne', Status: 'Aktiv', Start: '2026-11-01', 'Priorität': 1, 'Tageslimit Anrufe': 20, Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad' } },
       { id: 'recTESTKAMPAGNE2', fields: { Kampagne: 'TEST Kampagne Zwei', 'Kampagnen-ID': 'TEST_K2', Status: 'Entwurf', 'Priorität': 2 } },
     ]],
     // Der Nachbau trennt hier als einzige Stelle nach Formel: offene und erledigte Einträge (mockAirtable).

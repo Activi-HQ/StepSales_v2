@@ -126,11 +126,19 @@ function writer(env: ControlEnv, doFetch: typeof fetch) {
     async patch(table: string, id: string, fields: Record<string, unknown>): Promise<void> {
       await call(table, 'PATCH', { records: [{ id, fields }] });
     },
+    /** Mehrere Datensätze in einem Aufruf (höchstens 10, Grenze von Airtable). */
+    async patchMany(table: string, records: { id: string; fields: Record<string, unknown> }[]): Promise<void> {
+      await call(table, 'PATCH', { records });
+    },
     async log(fields: Record<string, unknown>): Promise<void> {
       await call(TABLES.errors, 'POST', { records: [{ fields }] });
     },
   };
 }
+
+/** Alle Zeilen eines Schlüssels. Der Dispatcher nimmt bei doppeltem Schlüssel die letzte gelesene Zeile. */
+const configRowsOf = (rows: Rec[], key: string): Rec[] => rows.filter((r) => r.fields['Schlüssel'] === key);
+const rowValue = (r: Rec): string => (typeof r.fields['Wert'] === 'string' ? (r.fields['Wert'] as string).trim() : '');
 
 const configValue = (rows: Rec[], key: string): { id: string; value: string } | null => {
   const matches = rows.filter((r) => r.fields['Schlüssel'] === key);
@@ -162,8 +170,14 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
     if (req.action === 'dial_enabled' || req.action === 'max_parallel_calls') {
       // #510: Beschreibung im selben Lesen wie der Wert, damit ein Fehler-Stopp danach sicher als Änderung gilt.
       const rows = await w.configRows(['dial_enabled', 'max_parallel_calls', 'max_parallel_hard_limit'], ['Beschreibung']);
+      // #524 (G14): Der Kill-Switch greift auch, wenn dial_enabled doppelt in Config steht. Vorher antwortete er dann
+      // mit 409 und schrieb nichts. Ausschalten setzt jede Zeile des Schlüssels auf false.
+      if (req.action === 'dial_enabled' && req.value === false) {
+        const all = configRowsOf(rows, 'dial_enabled');
+        if (all.length > 1) return dialOffAll(w, all, viewer, now);
+      }
       const row = configValue(rows, req.action);
-      if (!row) return fail(409, 'config_key_missing');
+      if (!row) return fail(409, configRowsOf(rows, req.action).length > 1 ? 'config_key_duplicate' : 'config_key_missing');
       table = TABLES.config;
       id = row.id;
       label = `Config.${req.action}`;
@@ -335,6 +349,63 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
     return unclear ? result : fail(502, 'not_changed_log_stale');
   }
   return result;
+}
+
+/**
+ * #524 (G14) Ausschalten bei doppeltem Schlüssel dial_enabled: jede Zeile wird auf false gesetzt, in einem Aufruf
+ * (Airtable schreibt bis zu 10 Datensätze je Aufruf ganz oder gar nicht). Wie beim einfachen Ausschalten: erst
+ * schreiben, dann protokollieren. Der Eintrag nennt die doppelten Zeilen, damit jemand sie in Airtable aufräumt.
+ */
+async function dialOffAll(w: ReturnType<typeof writer>, rows: Rec[], viewer: string, now: Date): Promise<ControlResult> {
+  const stamp = now.toISOString();
+  const old = rows.map(rowValue);
+  // Wie der Dispatcher: bei doppeltem Schlüssel gilt die letzte gelesene Zeile.
+  const oldValue = old[old.length - 1] === 'true';
+  const entry = (kurz: string, extra: Record<string, unknown> = {}) => ({
+    Kurztext: kurz.slice(0, 250),
+    Zeit: stamp,
+    Stufe: 'info',
+    Workflow: 'Voice Control (Dashboard)',
+    Meldung: JSON.stringify({ wer: viewer, wann: stamp, was: 'Config.dial_enabled', alt: old, neu: false, zeilen: rows.length, ...extra }),
+    Erledigt: true,
+    'Erledigt von': 'Voice Control',
+  });
+  // Der Kurztext enthält „Config.dial_enabled“ und „→ false“: so findet ihn die Prüfung nach einem Einschalten (dialOffSince).
+  const change = `Config.dial_enabled ${JSON.stringify(oldValue)} → false (Schlüssel steht ${rows.length}-mal in Config, alle Zeilen ausgeschaltet)`;
+  try {
+    for (let i = 0; i < rows.length; i += 10) {
+      await w.patchMany(TABLES.config, rows.slice(i, i + 10).map((r) => ({ id: r.id, fields: { Wert: 'false' } })));
+    }
+  } catch (error) {
+    const status = error instanceof WriteError ? error.status : -1;
+    // Zeitüberschreitung: der Stand ist offen. Neu lesen; stehen alle Zeilen auf false, hat der Kill-Switch gegriffen.
+    let arrived = false;
+    let unclear = false;
+    if (status === 0) {
+      try {
+        const again = configRowsOf(await w.configRows(['dial_enabled']), 'dial_enabled');
+        arrived = again.length > 0 && again.every((r) => rowValue(r) === 'false');
+      } catch {
+        unclear = true;
+      }
+    }
+    if (!arrived) {
+      const result = unclear ? fail(502, 'change_unclear') : errorCode(status);
+      try {
+        await w.log(entry(`Voice Control: ${unclear ? 'Ausführung unklar' : 'nicht ausgeführt'}: ${change}`, { ausgefuehrt: unclear ? null : false, grund: result.ok ? '' : result.code }));
+      } catch {
+        // nichts weiter: die Antwort nennt den Fehler schon
+      }
+      return result;
+    }
+  }
+  let logged = true;
+  try {
+    await w.log(entry(`Voice Control: ${change}`));
+  } catch {
+    logged = false;
+  }
+  return { ok: true, changed: true, action: 'dial_enabled', old: oldValue, new: false, logged };
 }
 
 /**

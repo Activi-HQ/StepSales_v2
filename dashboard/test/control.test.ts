@@ -151,12 +151,48 @@ test('gleicher Wert: nichts schreiben, nichts protokollieren', async () => {
   assert.equal(w.logs().length, 0);
 });
 
-test('doppelter oder fehlender Config-Schlüssel: nicht schreiben', async () => {
-  const dup = world({ config: [['dial_enabled', 'false'], ['dial_enabled', 'true']] });
-  assert.equal((await dup.post({ action: 'dial_enabled', value: false, confirm: true })).status, 409);
+test('doppelter oder fehlender Config-Schlüssel: nicht schreiben (außer Ausschalten des Wählbetriebs)', async () => {
+  // Einschalten bei doppeltem dial_enabled bleibt gesperrt, mit eigenem Code (#524, G14).
+  const dup = world({ config: [['dial_enabled', 'false'], ['dial_enabled', 'false']] });
+  const on = await dup.post({ action: 'dial_enabled', value: true, confirm: true });
+  assert.equal(on.status, 409);
+  assert.deepEqual(await on.json(), { ok: false, code: 'config_key_duplicate' });
   const missing = world({ config: [] });
-  assert.equal((await missing.post({ action: 'max_parallel_calls', value: 2, confirm: true })).status, 409);
-  assert.equal(dup.writes().length + missing.writes().length, 0);
+  const none = await missing.post({ action: 'max_parallel_calls', value: 2, confirm: true });
+  assert.equal(none.status, 409);
+  assert.deepEqual(await none.json(), { ok: false, code: 'config_key_missing' });
+  // Auch der Kill-Switch kann nichts schreiben, wenn der Schlüssel ganz fehlt.
+  assert.equal((await missing.post({ action: 'dial_enabled', value: false, confirm: true })).status, 409);
+  const dupLines = world({ config: [['max_parallel_calls', '1'], ['max_parallel_calls', '2'], ['max_parallel_hard_limit', '3']] });
+  assert.equal((await dupLines.post({ action: 'max_parallel_calls', value: 2, confirm: true })).status, 409);
+  assert.equal(dup.writes().length + missing.writes().length + dupLines.writes().length, 0);
+});
+
+test('#524 (G14): Kill-Switch bei doppeltem dial_enabled schaltet jede Zeile aus und protokolliert', async () => {
+  // Der Dispatcher nimmt die letzte gelesene Zeile: hier „true“. Vorher antwortete der Kill-Switch mit 409.
+  const w = world({ config: [['dial_enabled', 'false'], ['dial_enabled', 'true'], ['max_parallel_calls', '1']] });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, changed: true, action: 'dial_enabled', old: true, new: false, logged: true });
+  assert.equal(w.writes().length, 1);
+  assert.deepEqual(w.writes()[0].body.records, [{ id: 'recCFG0', fields: { Wert: 'false' } }, { id: 'recCFG1', fields: { Wert: 'false' } }]);
+  // Erst schreiben, dann protokollieren; der Kurztext passt zur Suche nach einem Ausschalten (#510).
+  const order = w.calls.filter((c) => c.method === 'PATCH' || (c.method === 'POST' && c.path === TABLES.errors)).map((c) => c.method);
+  assert.deepEqual(order, ['PATCH', 'POST']);
+  const kurz = String(w.logs()[0].body.records[0].fields.Kurztext);
+  assert.ok(kurz.includes('Config.dial_enabled') && kurz.includes('→ false') && kurz.includes('2-mal'), kurz);
+});
+
+test('#524 (G14): Kill-Switch bei doppeltem Schlüssel: Schreibfehler wird gemeldet, fehlender Eintrag hält nicht auf', async () => {
+  const failed = world({ config: [['dial_enabled', 'true'], ['dial_enabled', 'true']], failPatch: 403 });
+  const response = await failed.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { ok: false, code: 'auth' });
+  assert.ok(String(failed.logs()[0].body.records[0].fields.Kurztext).includes('nicht ausgeführt'));
+  const noLog = world({ config: [['dial_enabled', 'true'], ['dial_enabled', 'true']], failLog: true });
+  const ok = await noLog.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.deepEqual(await ok.json(), { ok: true, changed: true, action: 'dial_enabled', old: true, new: false, logged: false });
+  assert.equal(noLog.writes().length, 1);
 });
 
 test('Leitungen: bis max_parallel_hard_limit, darüber abgelehnt; ohne Grenze gilt 3', async () => {

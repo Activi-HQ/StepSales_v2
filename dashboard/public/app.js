@@ -497,6 +497,7 @@ async function load(direct) {
   // Jeder Abruf läuft über die Warteschlange in pages.js; sie ruft für die Übersicht hierher zurück.
   if (typeof queueLoad === 'function' && direct !== LOAD_NOW) return queueLoad();
   $('content').classList.add('loading');
+  state.loadNo = (state.loadNo || 0) + 1; // für watchControl(): welcher Abruf der Übersicht gerade läuft
   const live = loadLive();
   $('refresh').disabled = true;
   state.fetchError = '';
@@ -521,6 +522,7 @@ async function load(direct) {
       state.data = data;
       state.dataAt = data.dataAt;
       drawOverview(data);
+      watchControl(data);
     } else {
       if (!state.data) $('content').hidden = true;
       // Die Fehlerantworten des Workers zu Airtable tragen source und zeigen ihre Meldung über renderBanners.
@@ -593,15 +595,13 @@ async function sendControl(body, question) {
 }
 
 /**
- * Räumt die Meldung mit dieser Nummer ab. Steht die Karte mit Auswahl da, wird nur die Zeile der Meldung geleert:
- * Ein Neuzeichnen der ganzen Karte würde eine gerade getippte Leitungszahl verwerfen. Ohne Auswahl besteht die Karte
- * nur aus der Meldung; dann wird neu gezeichnet und die Karte verschwindet.
+ * Räumt die Meldung mit dieser Nummer ab. Geleert wird nur die Zeile der Meldung: Ein Neuzeichnen der ganzen Karte
+ * würde eine gerade getippte Leitungszahl verwerfen.
  */
 function clearControlMessage(no) {
   if (state.controlMessageNo !== no) return;
   state.controlMessage = null;
-  const line = state.controlStatusLine;
-  if (state.control && state.control.ok && line) line.textContent = '';
+  if (state.controlStatusLine) state.controlStatusLine.textContent = '';
   else drawControl();
 }
 
@@ -622,28 +622,38 @@ function controlButton(text, onClick, disabled = false) {
   return button;
 }
 
+/** Zeile „Wählbetrieb“. „Ausschalten“ steht immer da (#524, M20): auch wenn der Stand „aus“ oder nicht lesbar ist. */
+function dialRow(o) {
+  const known = !!(o && o.ok);
+  // Ohne Auswahl ist nicht bekannt, ob der Schreib-Token eingerichtet ist: der Knopf bleibt frei, der Worker antwortet.
+  const ro = known && !o.writable;
+  const off = controlButton(t('control.turnOff'), () => sendControl({ action: 'dial_enabled', value: false }, t('control.confirmDialOff')), ro);
+  if (!known) return controlRow(t('control.dial'), t('control.unknown'), [off]);
+  if (o.dialEnabled) return controlRow(t('control.dial'), t('control.on'), [off]);
+  // #510: Einschalten mit Nachfrage; ein gleichzeitiges Ausschalten gewinnt (Prüfung im Worker).
+  return controlRow(t('control.dial'), t('control.off'), [
+    controlButton(t('control.turnOn'), () => sendControl({ action: 'dial_enabled', value: true }, t('control.confirmDialOn')), ro),
+    off,
+  ]);
+}
+
 function renderControl(o) {
   const card = $('control-card');
+  card.hidden = false;
+  state.controlInput = null;
   if (!o || !o.ok) {
-    // Ohne Auswahl bleibt die Karte aus. Steht aber noch die Meldung zu einem Klick aus, bleibt sie sichtbar,
-    // auch wenn das Nachladen der Auswahl scheitert.
-    if (!controlMessageText()) { card.hidden = true; return; }
-    card.hidden = false;
-    state.controlStatusLine = null;
-    fill('control', [el('p', { class: 'note', id: 'control-status', 'aria-live': 'polite', text: controlMessageText() })]);
+    // #524 (M20): Ohne Auswahl (Abruf gescheitert oder noch nicht da) bleibt die Karte mit dem Kill-Switch stehen.
+    const statusLine = el('p', { class: 'note', id: 'control-status', 'aria-live': 'polite', text: controlMessageText() });
+    fill('control', [dialRow(null), el('p', { class: 'note', text: t('control.unavailable') }), statusLine]);
+    state.controlStatusLine = statusLine;
     return;
   }
-  card.hidden = false;
   const ro = !o.writable;
   const rows = [];
-  rows.push(controlRow(t('control.dial'), t(o.dialEnabled ? 'control.on' : 'control.off'), [
-    o.dialEnabled
-      ? controlButton(t('control.turnOff'), () => sendControl({ action: 'dial_enabled', value: false }, t('control.confirmDialOff')), ro)
-      // #510: Einschalten mit Nachfrage; ein gleichzeitiges Ausschalten gewinnt (Prüfung im Worker).
-      : controlButton(t('control.turnOn'), () => sendControl({ action: 'dial_enabled', value: true }, t('control.confirmDialOn')), ro),
-  ]));
+  rows.push(dialRow(o));
   const input = el('input', { type: 'number', min: '0', max: String(o.hardLimit), value: String(o.lines), class: 'control-input', 'aria-label': t('control.lines') });
   if (ro) input.disabled = true;
+  state.controlInput = input; // für drawControl(): eine getippte Zahl übersteht das Nachladen im Takt
   rows.push(controlRow(t('control.lines'), t('control.linesOf', { n: o.lines, max: o.hardLimit }), [input,
     controlButton(t('control.set'), () => {
       const raw = input.value.trim();
@@ -686,20 +696,60 @@ function renderControl(o) {
   state.controlStatusLine = statusLine; // für clearControlMessage(): nur diese Zeile leeren
 }
 
+/**
+ * Lädt die Auswahl der Karte „Steuerung“. Läuft beim Start, nach jedem Klick, über „Aktualisieren“, wenn der Tab
+ * wieder sichtbar wird, und im 60-s-Takt, sobald die Übersicht eine Änderung zeigt (watchControl; #524, M20).
+ * Abrufe überholen sich nicht: Es gilt die Antwort des zuletzt gestarteten Abrufs.
+ */
 async function loadControl() {
+  const no = (state.controlLoadNo = (state.controlLoadNo || 0) + 1);
+  let next = null;
   try {
     const response = await fetch('/api/control/options', { redirect: 'manual', cache: 'no-store' });
-    state.control = response.ok ? await response.json() : null;
+    next = response.ok ? await response.json() : null;
   } catch {
-    state.control = null;
+    next = null;
   }
+  if (no !== state.controlLoadNo) return;
+  state.controlFailedIn = next && next.ok ? undefined : (state.loadNo || 0);
+  state.control = next;
   drawControl();
+}
+
+/** Nachladen der Karte ohne Klick. Während eines Klicks nicht: sendControl() lädt danach selbst. */
+function refreshControl() {
+  if (!state.controlBusy) loadControl();
+}
+
+/**
+ * Takt (#524, M20): Die Übersicht kommt alle 60 Sekunden und nennt Wählbetrieb und Leitungen ohnehin. Ändert sich
+ * dort etwas gegenüber dem vorigen Stand, oder fehlt der Karte die Auswahl, lädt die Karte neu. So zeigt sie einen
+ * fremden Kill-Switch nach spätestens einem Takt, ohne dass jeder Takt drei weitere Airtable-Anfragen kostet
+ * (Kontingent: README, „Airtable-Limit“).
+ */
+function watchControl(data) {
+  const seen = JSON.stringify([data.mode && data.mode.dialEnabled, data.lines.requested, data.lines.hardLimit]);
+  const changed = state.controlSeen !== undefined && state.controlSeen !== seen;
+  state.controlSeen = seen;
+  const shown = state.control && state.control.ok ? state.control.dialEnabled : null;
+  const differs = shown !== null && data.mode && typeof data.mode.dialEnabled === 'boolean' && data.mode.dialEnabled !== shown;
+  // Ein gescheiterter Abruf wird erst mit dem nächsten Takt wiederholt, nicht mit der Übersicht, die schon unterwegs war.
+  const retry = state.controlFailedIn !== undefined && state.controlFailedIn < state.loadNo;
+  if (changed || differs || retry) refreshControl();
 }
 
 /** Zeichnet die Karte „Steuerung“. Sie ist ein Zusatz: Ein Fehler beim Zeichnen steht in der Konsole und hält weder die Übersicht noch einen Sprachwechsel auf. */
 function drawControl() {
   try {
+    // Eine getippte, noch nicht gesetzte Leitungszahl bleibt beim Neuzeichnen stehen, samt Fokus.
+    const before = state.controlInput;
+    const typed = before && state.controlInputBase !== undefined && before.value !== state.controlInputBase ? before.value : null;
+    const focused = !!before && document.activeElement === before;
     renderControl(state.control);
+    const input = state.controlInput;
+    state.controlInputBase = input ? input.value : undefined;
+    if (input && typed !== null) input.value = typed;
+    if (input && focused && typeof input.focus === 'function') input.focus();
     // Läuft noch eine Änderung, bleiben auch neu gezeichnete Knöpfe und Felder gesperrt; sonst würde ein Klick still verworfen.
     if (state.controlBusy) $('control').querySelectorAll('button, input').forEach((node) => { node.disabled = true; });
   } catch (error) {
@@ -790,7 +840,7 @@ $('theme').addEventListener('click', () => {
   renderThemeButton();
 });
 systemDark.addEventListener('change', renderThemeButton);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); refreshControl(); } });
 window.addEventListener('scroll', hideTooltip, { passive: true });
 setInterval(renderAge, 1000);
 start();
