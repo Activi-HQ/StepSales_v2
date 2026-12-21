@@ -360,6 +360,10 @@ class SalesAgent(Agent):
             args["email"] = self._mail_recipient(email)
             args["email_confirmed"] = True
         data = await self._call("schedule_second_call", args)
+        # Gezählt wird, solange n8n nicht ausdrücklich „nicht gesendet“ meldet. Fehlt die Angabe
+        # (Wiederholung mit demselben Idempotency-Key: Antwort mit duplicate, ohne
+        # confirmation_mail), ist offen, ob der erste Lauf die Mail verschickt hat. Die Obergrenze
+        # ist eine Sicherung, also zählt der unklare Fall mit: lieber eine Mail zu wenig erlaubt.
         if "email" in args and data.get("confirmation_mail", "sent") == "sent":
             self._state.mails_sent += 1
         return data

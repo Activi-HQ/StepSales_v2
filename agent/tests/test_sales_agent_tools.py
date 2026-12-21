@@ -467,3 +467,16 @@ async def test_failed_appointment_mail_does_not_count() -> None:
         None, start_iso="2026-12-01T10:30:00+01:00", topic="x", email="a@example.com"
     )
     assert state.mails_sent == 0
+
+
+async def test_duplicate_appointment_without_mail_status_counts() -> None:
+    """Wiederholung mit demselben Idempotency-Key: n8n antwortet mit duplicate und ohne
+    confirmation_mail. Ob die Mail im ersten Lauf rausging, ist dann offen; die Obergrenze
+    zählt den unklaren Fall mit (fail-closed, Graphify PR #569)."""
+    client = FakeClient({"schedule_second_call": {"termin_id": "T", "duplicate": True}})
+    agent, state = _agent(client)
+    await agent.confirm_email(None, email="a@example.com", confirmed=True)
+    await agent.schedule_second_call(
+        None, start_iso="2026-12-01T10:30:00+01:00", topic="x", email="a@example.com"
+    )
+    assert state.mails_sent == 1
