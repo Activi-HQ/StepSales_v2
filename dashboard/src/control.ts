@@ -422,8 +422,9 @@ async function dialOffAll(w: ReturnType<typeof writer>, rows: Rec[], viewer: str
   if (!verified && !firstError) arrived = true;
   if (!arrived) {
     // Nach einer Zeitüberschreitung kann der Aufruf noch ankommen; stehen ohne jeden Fehler noch Zeilen auf an,
-    // schreibt gerade jemand anderes: beides ist „unklar“ und nicht „nicht ausgeführt“.
-    const unclear = timedOut || !firstError;
+    // schreibt gerade jemand anderes; und ist der Stand nach einem angenommenen Aufruf nicht lesbar, kann die
+    // zweite Runde den Rest schon ausgeschaltet haben: alles das ist „unklar“ und nicht „nicht ausgeführt“.
+    const unclear = timedOut || !firstError || (!verified && written > 0);
     // Ein Teil der Zeilen ist aus: ein Aufruf kam durch oder das Lesen zeigt frisch ausgeschaltete Zeilen.
     // Nach Record-ID vergleichen, nicht nach Position: Airtable sichert keine Reihenfolge über zwei Abfragen zu.
     const partial = written > 0 || (verified && current.some((r) => rowValue(r) === 'false' && before.has(r.id) && before.get(r.id) !== 'false'));

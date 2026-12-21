@@ -22,7 +22,7 @@ beforeEach(() => resetStateForTests());
 
 type Call = { method: string; path: string; body: any; auth: string | null };
 
-function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failPatchFrom?: number; patchTimeout?: boolean; rereadReversed?: boolean; failPatchOnly?: number; lateRow?: boolean; patchTimeoutFrom?: number; pageRows?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
+function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failPatchFrom?: number; patchTimeout?: boolean; rereadReversed?: boolean; failPatchOnly?: number; lateRow?: boolean; failListFrom?: number; patchTimeoutFrom?: number; pageRows?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
   let logCalls = 0;
   let patchCalls = 0;
   let listCalls = 0;
@@ -43,6 +43,8 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
       // pageRows: Airtable liefert seitenweise und nennt mit `offset`, dass noch Zeilen folgen.
       // rereadReversed: ab der zweiten Abfrage kommen die Zeilen in umgekehrter Reihenfolge.
       listCalls += 1;
+      // failListFrom: ab dieser Abfrage ist Config nicht mehr lesbar.
+      if (over.failListFrom && listCalls >= over.failListFrom) return new Response('{}', { status: 500 });
       // lateRow: nach der ersten Abfrage legt jemand eine weitere Zeile des Schlüssels an, sie steht auf an.
       if (over.lateRow && listCalls === 2) config.push({ id: 'recCFGLATE', fields: { Schlüssel: 'dial_enabled', Wert: 'true' } });
       if (over.rereadReversed && listCalls > 1) return new Response(JSON.stringify({ records: [...config].reverse() }));
@@ -798,4 +800,17 @@ test('#524 (G14, Graphify PR #566): eine Zeile, die erst nach dem Lesen dazukomm
   const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
   assert.equal(response.status, 200);
   assert.deepEqual(w.writes()[1].body.records, [{ id: 'recCFGLATE', fields: { Wert: 'false' } }]);
+});
+
+test('#524 (G14, Graphify PR #566): gelingt die zweite Runde, ist aber der Stand danach nicht lesbar, heißt das „unklar“', async () => {
+  const config: [string, string][] = Array.from({ length: 11 }, () => ['dial_enabled', 'true']);
+  // Erste Runde: zweiter Aufruf scheitert. Zweite Runde: der Aufruf kommt durch. Die Prüfung danach scheitert.
+  const w = world({ config, failPatchOnly: 2, failListFrom: 3 });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { ok: false, code: 'change_unclear' });
+  assert.equal(w.writes().length, 3);
+  const fields = w.logs()[0].body.records[0].fields;
+  assert.ok(String(fields.Kurztext).includes('Ausführung unklar'));
+  assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, null);
 });
