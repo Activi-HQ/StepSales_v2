@@ -109,7 +109,7 @@ Hintergrund: [ADR-0011](../adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0
 | **Config** | `timezone`, `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_attempts`, `retry_slots`, `retry_cycles`, `retry_cycle_days`, `retry_cycle_windows`, `retry_day_gap_workdays`, `retry_min_gap_minutes`, `callback_default_time`, `callback_default_days`, `default_max_rabatt_prozent`, `kanal_max_rabatt_prozent`, `aufschlag_prozent`, `angebot_gueltig_tage`, `termin_dauer_min`, `kalender_dienst`, `kalender_id`, `zweittermin_durch`, `payment_enabled` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Tools Secret“ (Header-Auth), „StepSales Google Calendar“ |
 
-Aufbau: „Validate request“ prüft die Anfrage, dann lesen drei Nodes Config, Lead und Anruf, dann verzweigt „Route by tool“ auf einen Zweig je Tool.
+Aufbau: „Validate request“ prüft die Anfrage, dann lesen drei Nodes Config, Lead und Anruf. „Check call lead“ lehnt alle schreibenden Tools mit `call_lead_mismatch` ab, wenn der Anruf zu einem anderen Lead gehört (#523). Dann verzweigt „Route by tool“ auf einen Zweig je Tool.
 
 | Tool | Was der Zweig tut |
 | --- | --- |
@@ -117,10 +117,10 @@ Aufbau: „Validate request“ prüft die Anfrage, dann lesen drei Nodes Config,
 | `kanaele_empfehlen` | höchstens drei aktive Kanäle; Preis = `Kanäle.Verkaufspreis netto` aus Airtable, kein Rabatt (#460); Einkauf und Marktpreis verlassen n8n nie |
 | `qualify_lead` | nur genannte Felder am Lead ändern, Score rechnen, Status höchstens anheben |
 | `create_offer` | Paket oder ein bis drei Kanäle; Rabatt gegen die Grenze prüfen; gültige Aktion suchen; Angebot mit Endpreis anlegen |
-| `send_followup` | Mail über „Mail senden“; bei einem Angebot danach Status „gesendet“ |
-| `schedule_second_call` | Zeit gegen die Anrufzeiten prüfen, Kalendereintrag, Termin anlegen, optional Bestätigungsmail |
+| `send_followup` | nur mit `email_confirmed` aus dem Agent-Code (#523); Mail über „Mail senden“; bei einem Angebot danach Status „gesendet“ |
+| `schedule_second_call` | Zeit gegen die Anrufzeiten prüfen, Kalendereintrag, Termin anlegen, optional Bestätigungsmail (nur mit `email_confirmed`) |
 | `save_billing_address` | bestätigte Rechnungsanschrift am Lead speichern |
-| `send_payment_link` | Freischaltung, DNC und Anschrift prüfen, dann „Zahlung“ aufrufen |
+| `send_payment_link` | Freischaltung, Kaufzusage (`purchase_confirmed`), bestätigte E-Mail, DNC und bestätigte Anschrift prüfen, dann „Zahlung“ aufrufen |
 | `log_call_outcome` | Ergebnis am Anruf speichern, Folgen am Lead setzen (DNC, Rückruf, nächster Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md)), danach den Dispatcher starten |
 
 Alle Regeln und Fehlercodes: [`tools-webhook.md`](../contracts/tools-webhook.md).
@@ -226,9 +226,9 @@ Die Echtheit des Webhooks prüft der Workflow, indem er das Ereignis mit dem eig
 | **Zweck** | Holt nach der Zahlung die Angaben des Kunden ein und meldet dem Team, was zu veröffentlichen ist |
 | **Auslöser** | Zeitplan `*/10 * * * *` und das Formular `/form/stepsales-angaben?token=…` |
 | **Eingaben** | Zeitplan: bezahlte `Zahlungen`, `Einreichungen`, Leads im Status `paid` oder `onboarding_pending`, Follow-ups des Rechnungsversands (für die Mail-Adresse), aktive Fragen der `Abfrageliste`. Formular: der Token aus dem Link und die Antworten |
-| **Ausgaben** | Zeitplan: neue `Einreichungen` mit Token, Lead auf `onboarding_pending`, Mail `post_sale_request` mit dem Formular-Link, eine Erinnerung nach `onboarding_reminder_days`, eine Warnung im `Fehler-Log` nach `onboarding_warn_days`. Steht eine Einreichung auf „veröffentlicht“ (setzt das Team von Hand), geht die Mail `published_confirmation` raus und der Lead wird `fulfilled`. Formular: Antworten und Dateien in `Einreichungen`, Aufgabe per Telegram ans Team |
-| **Fehlerfall** | Ungültiger oder unbekannter Token: eine Hinweisseite statt des Formulars, nichts geschrieben. Solange eine aktive Frage `Platzhalter` ist, gibt es kein Onboarding für echte Leads (Regel 15 in `schema.md`). Fehler bei Mail, Datei-Upload oder Telegram brechen den Lauf nicht ab |
-| **Config** | `angaben_form_url`, `onboarding_reminder_days`, `onboarding_warn_days`, `telegram_chat_id` |
+| **Ausgaben** | Zeitplan: neue `Einreichungen` mit Token, Lead auf `onboarding_pending`, Mail `post_sale_request` mit dem Formular-Link, eine Erinnerung nach `onboarding_reminder_days`, eine Warnung im `Fehler-Log` nach `onboarding_warn_days`. Seit #523 auch im `Fehler-Log`: Mail blockiert oder gescheitert, Lead zur Einreichung fehlt, „eingereicht“ seit `onboarding_publish_warn_days` Tagen ohne Veröffentlichung, Telegram-Aufgabe gescheitert. Steht eine Einreichung auf „veröffentlicht“ (setzt das Team von Hand), geht die Mail `published_confirmation` raus und der Lead wird `fulfilled`. Formular: Antworten und Dateien in `Einreichungen`, Aufgabe per Telegram ans Team |
+| **Fehlerfall** | Ungültiger oder unbekannter Token: eine Hinweisseite statt des Formulars, nichts geschrieben. Solange eine aktive Frage `Platzhalter` ist, gibt es kein Onboarding für echte Leads (Regel 15 in `schema.md`). Fehler bei Mail, Datei-Upload oder Telegram brechen den Lauf nicht ab; Mail- und Telegram-Fehler stehen seit #523 im `Fehler-Log`, ein gescheiterter Datei-Upload nicht |
+| **Config** | `angaben_form_url`, `onboarding_reminder_days`, `onboarding_warn_days`, `onboarding_publish_warn_days`, `telegram_chat_id` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Alerts (Telegram)“ |
 
 Entscheidung: [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md).
@@ -432,7 +432,7 @@ Ermittelt mit derselben Suche wie in [`agent/tests/test_config_keys.py`](../../a
 | Alert | 6 | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled` |
 | Inbound | 6 | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`; seit #360 `hormones_enabled` |
 | Lead-Quellen (TheirStack) | 5 | `scraping_enabled`, `scraping_schreiben`, `scraping_zeitplan_stunde`, `scraping_zeitplan_wochentag`, `theirstack_usd_je_credit` (seit #217) |
-| Nach Zahlung | 4 | `angaben_form_url`, `onboarding_reminder_days`, `onboarding_warn_days`, `telegram_chat_id` |
+| Nach Zahlung | 5 | `angaben_form_url`, `onboarding_reminder_days`, `onboarding_warn_days`, `onboarding_publish_warn_days`, `telegram_chat_id` |
 | TheirStack-Import | 4 | `theirstack_min_credits`, `theirstack_max_tage_ohne_ereignis`, `theirstack_puffer_tage`, `theirstack_webhook_id` (seit #258) |
 | Fehler-Stopp | 3 | `dial_enabled`, `alarm_email`, `absender_adresse` |
 | Löschfrist Leads | 3 | `loeschfrist_nicht_kunde_monate`, `loeschfrist_nicht_kunde_ab`, `loeschung_aktiv` |

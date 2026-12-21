@@ -74,10 +74,11 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 | `get_packages` | Aktive Pakete + Preise laden | – |
 | `qualify_lead` | Qualifizierung + Score | Leads |
 | `create_offer` | Angebot für ein Paket oder für ein bis drei Kanäle; Preis serverseitig; Rabatt ≤ Deckel; eine Aktion der Kampagne kann den Rabatt begründen (#213, Regeln im Vertrag) | Angebote |
-| `send_followup` | Angebot/Recap/Material per Mail (E-Mail vorher bestätigt) | Follow-ups |
-| `schedule_second_call` | Zweittermin | Termine |
+| `confirm_email` | Hält die im Gespräch bestätigte E-Mail-Adresse als Zustand fest (#523); läuft im Agent, kein Webhook. Ohne sie geht keine Mail und keine Rechnung raus | – |
+| `send_followup` | Angebot/Recap/Material per Mail, nur an die mit `confirm_email` bestätigte Adresse; höchstens 5 Mails je Gespräch über alle Tools (#523) | Follow-ups |
+| `schedule_second_call` | Zweittermin; Bestätigungsmail nur an die bestätigte Adresse | Termine |
 | `save_billing_address` | Im Gespräch bestätigte Rechnungsanschrift speichern (ADR-0025) | Leads |
-| `send_payment_link` | Stripe-Rechnung erzeugen, Stripe verschickt sie (ADR-0024); nur mit Rechnungsanschrift; solange `Config.payment_enabled` aus ist: `payment_not_enabled` | Zahlungen, Follow-ups |
+| `send_payment_link` | Stripe-Rechnung erzeugen, Stripe verschickt sie (ADR-0024); nur mit Kaufzusage (`purchase_confirmed`), bestätigter E-Mail und in diesem Gespräch gespeicherter Rechnungsanschrift (#523); solange `Config.payment_enabled` aus ist: `payment_not_enabled` | Zahlungen, Follow-ups |
 | `kanaele_empfehlen` | Bis zu 3 Kanäle aus dem Katalog, Preis = `Kanäle.Verkaufspreis netto` aus Airtable, kein Rabatt (#136, #460) | – |
 | `log_call_outcome` | Pflicht am Gesprächsende (sonst technischer Fallback durch Code) | Anrufe |
 | `end_call` | Auflegen (LiveKit EndCallTool, kein Webhook) | – |

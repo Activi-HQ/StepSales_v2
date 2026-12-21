@@ -735,6 +735,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | inbound_hold_minutes | 60 | So lange sperrt ein eingehender Anruf den Lead für den Dispatcher („Inbound“); Standard im Code 60 |
 | onboarding_reminder_days | *(optional)* | Nach so vielen Tagen ohne ausgefülltes Formular geht einmal eine Erinnerung an den Kunden („Nach Zahlung“, #62). Standard im Code 3 |
 | onboarding_warn_days | *(optional)* | Ab so vielen Tagen ohne ausgefülltes Formular schreibt „Nach Zahlung“ eine Warnung ins Fehler-Log. Standard im Code 7 |
+| onboarding_publish_warn_days | *(optional; in Airtable nicht angelegt. Der Standard 2 ist eine Startannahme von Claude, #523)* | Steht eine Einreichung so viele Tage auf „eingereicht“, ohne dass das Team sie auf „veröffentlicht“ setzt, schreibt „Nach Zahlung“ eine Warnung ins Fehler-Log („Veröffentlichung offen“). Standard im Code 2 |
 
 Werte `termin_dauer_min`, `angebot_gueltig_tage`, `fu_abstand_tage`, `max_call_seconds`, Anrufzeiten sind **Startannahmen** von Claude und jederzeit in Airtable änderbar.
 

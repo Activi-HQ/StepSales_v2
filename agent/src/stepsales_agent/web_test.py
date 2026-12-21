@@ -138,13 +138,18 @@ class FakeToolsClient:
             "test_data": True,
         }
 
-    def _send_followup(self, _args: dict[str, Any]) -> dict[str, Any]:
+    def _send_followup(self, args: dict[str, Any]) -> dict[str, Any]:
+        # #523: wie n8n nur mit dem Kennzeichen aus dem Agent-Code
+        if args.get("email_confirmed") is not True:
+            raise ToolRejected("email_not_confirmed", "E-Mail-Adresse ist nicht bestätigt")
         # gleiche Antwort wie n8n bei Erfolg; dass nichts versendet wird, steht im Modul-Docstring
         return {"status": "sent"}
 
     def _schedule_second_call(self, args: dict[str, Any]) -> dict[str, Any]:
         if not args.get("topic"):
             raise ToolRejected("topic_missing", "topic ist Pflicht")
+        if args.get("email") and args.get("email_confirmed") is not True:
+            raise ToolRejected("email_not_confirmed", "E-Mail-Adresse ist nicht bestätigt")
         return {"termin_id": f"{self._call_id}:schedule_second_call:{self._seq}", "test_data": True}
 
     def _save_billing_address(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -152,7 +157,11 @@ class FakeToolsClient:
             raise ToolRejected("address_not_confirmed", "Anschrift ist nicht bestätigt")
         return {"lead_id": "recWEBTEST00001", "test_data": True}
 
-    def _send_payment_link(self, _args: dict[str, Any]) -> dict[str, Any]:
+    def _send_payment_link(self, args: dict[str, Any]) -> dict[str, Any]:
+        if args.get("purchase_confirmed") is not True:
+            raise ToolRejected("purchase_not_confirmed", "Keine ausdrückliche Kaufzusage")
+        if args.get("email_confirmed") is not True:
+            raise ToolRejected("email_not_confirmed", "E-Mail-Adresse ist nicht bestätigt")
         return {"status": "sent"}
 
     def _log_call_outcome(self, _args: dict[str, Any]) -> dict[str, Any]:

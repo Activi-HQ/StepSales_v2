@@ -639,6 +639,15 @@ PATHS: dict[str, dict[str, Route]] = {
             "Save answers",
             Http("Upload file", items="f"),
         ),
+        "form_task_failed": _p(
+            "Formular ausgefüllt, Telegram-Aufgabe scheitert (#523)",
+            "Form: load config",
+            "Form: find submission",
+            "Form: find questions",
+            "Save answers",
+            Http("Upload file", items="f"),
+            "Form: write warning",
+        ),
     },
     "zahlung.ts": {
         "invoice": _p("Rechnung anlegen", *_INVOICE_DONE),
