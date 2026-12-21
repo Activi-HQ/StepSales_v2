@@ -844,6 +844,30 @@ Stand in n8n (2026-12-09, „bestätige“ Adel):
 
 Wiederholen: [`docs/runbooks/n8n-abgleich.md`](../../docs/runbooks/n8n-abgleich.md), Skript [`scripts/compare_export.mjs`](scripts/compare_export.mjs). Die jüngste Tabelle steht oben; die erste („Erster Abgleich“) bleibt darunter als Beleg.
 
+### Übernahme #578/#580 in Dispatcher und Inbound (2026-12-21, 22:53 Uhr)
+
+Freigabe: Denis im Chat, 2026-12-21 („bestätige“ für Deploy und n8n-Übernahme). Stand von `main`: `feb9646`; letzter Commit beider Quelldateien `29f912d` (PR #581, #578/#580). Übernommen mit `update_workflow` (n8n-MCP), **nur der Code von vier Nodes**; nichts veröffentlicht, nichts aktiviert, nichts ausgeführt, nichts in Airtable geschrieben. Uhrzeiten Europe/Sarajevo.
+
+| Workflow | Stand in n8n | Version in n8n vorher → nachher | Commit des Quelltexts | Ergebnis | Verglichen |
+| --- | --- | --- | --- | --- | --- |
+| Dispatcher `24V2NkLhWgBrSgWW` | inaktiv | `262fda23-6b1d-446d-8603-88ebaa15cd4d` → `5bdab6b1-29f1-487f-bc93-999a54276637` | `29f912d` (#580) | **Code 8 von 8 gleich**, Nodes 31/31, Verbindungen 30/30, Notiz 1/1, Gruppen 5/5. Offen bleiben **3 Abweichungen, keine im Code**: `notes` an „Find eligible leads“ (fehlt in n8n), „Find calls today“ und „Select calls“ (älterer Text; das MCP kann `notes` an einem bestehenden Node nicht setzen) | 2026-12-21, 22:53 |
+| Inbound `jkSywgFAkTd5nmuJ` | **aktiv**, live weiter `98ded52b-…` | `98ded52b-6fe2-4775-986e-a89d3d317033` → `0aaf495a-c7c9-4e0d-afa9-73a17ea93cfc` | `29f912d` (#580) | **Code 12 von 12 gleich**, Nodes 37/37, Verbindungen 41/41, Notiz 1/1. Offen bleiben **4 Abweichungen, keine im Code**: die Gruppen „Gemeinsam“, „lookup_caller“, „link_inbound_call“ und „create_inbound_lead“ nur in n8n. **Nur der Entwurf ist geändert — die laufende Version bleibt `98ded52b-…`**; Veröffentlichen ist ein eigener Schritt | 2026-12-21, 22:53 |
+
+**Was übernommen wurde** — nur der Code dieser vier Nodes, sonst nichts:
+
+| Node | vorher → nachher | Prüfsumme nachher |
+| --- | --- | --- |
+| Dispatcher „Build dispatch“ | 3103 → 3356 Zeichen | `12d553f2…` = Quelltext |
+| Inbound „Lookup: build“ | 9854 → 9853 Zeichen | `0dcc44ea…` = Quelltext |
+| Inbound „Link: build“ | 8416 → 8415 Zeichen | `feffbcc9…` = Quelltext |
+| Inbound „Create: call payload“ | 8167 → 8166 Zeichen | `a962436d…` = Quelltext |
+
+Der neue Code wurde aus der Definition in n8n gebaut (gezielte Ersetzung), **vor** dem Schreiben im Speicher geprüft und erst danach geschrieben. Der Vergleich der SHA-256 nach dem Schreiben ist der Beleg, dass er zeichengleich mit dem Quelltext ist; `compare_export.mjs` bestätigt es danach für den ganzen Workflow.
+
+**Warum genau diese vier Nodes:** der Abgleich vor der Übernahme zeigte im Dispatcher **eine** Code-Abweichung („Build dispatch“) und im Inbound **drei** („Lookup: build“, „Link: build“, „Create: call payload“). Die `call_days`-Prüfung aus #529 und das Modell aus #549 steckten bereits in n8n (letzter Dispatcher-Takeover `2026-12-19T00:08:09Z`, #529 gemergt `2026-12-19T00:07:35Z`).
+
+**Beobachtung:** `update_workflow` meldete für den Inbound die Warnung `TOP_LEVEL_ITEMS_OVER_CEILING`. Sie ist nirgends dokumentiert und betrifft den Quelltext genauso — der Code ist nach der Übernahme zeichengleich. Ob sie schon vorher auftrat, ist **nicht geprüft**.
+
 ### Abgleich Gruppen und Credential-Namen (2026-12-14, 14:44 Uhr, #334, #335)
 
 Nur gelesen: in n8n wurde nichts geändert, nichts veröffentlicht, nichts aktiviert und nichts ausgeführt. Stand von `main`: `450a081`. n8n gelesen am 2026-12-14 zwischen 14:43 und 14:47 Uhr (Europe/Sarajevo): `search_workflows`, je Workflow `get_workflow_details` und `get_workflow_history`, dazu `list_credentials`. Jeder Workflow lief mit `scripts/compare_export.mjs` gegen seine Quelldatei auf diesem Stand. Anlass: das offene Kriterium aus #334 (Gruppen in „Löschfrist Leads“ und „LiveKit-Ereignisse“) und das aus #335 (Credential-Namen in „LiveKit-Ereignisse“ und „Zahlung“). Die übrigen fünf Workflows sind mitgelaufen, weil #281 ihren Stand braucht.
