@@ -30,7 +30,7 @@ Each stage is a separate n8n workflow or Code node with pure functions (`normali
 
 ## 4. Company dedupe
 
-`company_key` = normalized legal name (lowercase, umlauts folded, legal form stripped: GmbH, mbH, & Co. KG, e.K., AG …) + postal code if known. Secondary keys: website domain, normalized phone. Match order: domain → name+PLZ → phone. Ambiguous matches → `needs_review`, never auto-merge.
+`company_key` = normalized legal name (lowercase, umlauts folded, legal form stripped: GmbH, mbH, & Co. KG, e.K., AG …) + postal code if known. Secondary keys: website domain, normalized phone. Match order: domain → name+PLZ → phone. Since #518: a domain that many companies share (job board, applicant system, social media, site builder, mailbox provider) is never a key, and the phone number joins only when the name key is the same; the same number with another name creates a separate company flagged `needs_review`. Ambiguous matches → `needs_review`, never auto-merge.
 
 One **Company** has many **Postings** (from many sources). Existing `Leads` stays the callable entity (one per company); it links to Company.
 

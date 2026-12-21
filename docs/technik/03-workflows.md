@@ -366,7 +366,7 @@ Entscheidung: [ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md). 
 | **Config** | keine |
 | **Credentials im Quelltext** | „StepSales Airtable“ |
 
-Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus der Anzeige, kein DNC an Lead oder Firma, kein Ausschluss (rechtsnah, öffentlich einschließlich Kammern, Krankenkassen und Kirchengemeinden seit #517, Konzern, Personaldienstleister, Sperrliste), Größe und Anzahl der Anzeigen im Rahmen der Lead-Regel, freigegebene Quelle, deutsche Anzeige, frische Daten, mindestens eine Anzeige, die keine Ausbildung, kein Praktikum, kein duales Studium, keine Werkstudenten- oder Trainee-Stelle und keine Abschlussarbeit ist (#320, nur für neue Leads; Quelltext, noch nicht in n8n). Die genaue Liste steht in der README (Abschnitt „Bibliothek `src/lib/`“) und im [Datenvertrag](../lead-intelligence/LEAD_DATA_CONTRACT.md).
+Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus der Anzeige, kein DNC an Lead oder Firma (seit #518 auch über gleiche Domain, Nummer oder Firmen-Schlüssel eines DNC-Eintrags), kein Ausschluss (rechtsnah, öffentlich einschließlich Kammern, Krankenkassen und Kirchengemeinden seit #517, Konzern, Personaldienstleister, Sperrliste), Größe und Anzahl der Anzeigen im Rahmen der Lead-Regel, freigegebene Quelle, deutsche Anzeige, frische Daten, mindestens eine Anzeige, die keine Ausbildung, kein Praktikum, kein duales Studium, keine Werkstudenten- oder Trainee-Stelle und keine Abschlussarbeit ist (#320, nur für neue Leads; Quelltext, noch nicht in n8n). Die genaue Liste steht in der README (Abschnitt „Bibliothek `src/lib/`“) und im [Datenvertrag](../lead-intelligence/LEAD_DATA_CONTRACT.md).
 
 ### Anzeigentext nachtragen (einmalig)
 
