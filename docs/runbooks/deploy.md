@@ -2,15 +2,16 @@
 
 **Auslöser:** neue Agent-Version, Secret-Änderung, Wechsel Web-Test → Telefonie.
 
-## Stand (2026-12-14; Issues #19, #69, #152, #210, #214, #327, #360, #146; ADR-0021, ADR-0028, ADR-0033)
+## Stand (2026-12-21; Issues #19, #69, #152, #210, #214, #327, #360, #146, #546; ADR-0021, ADR-0028, ADR-0033)
 
 | Agent | Agent-ID | Region | Rolle | Modus | Config-Datei |
 | --- | --- | --- | --- | --- | --- |
 | `stepsales-gptlive` | `CA_hsZnEzmbGUk9` | `eu-central` | Outbound, GPT-Live (`STEPSALES_GPTLIVE_BACKEND=openai`) | Web-Test (kein SIP, simulierte Tools) | `agent/livekit.toml` |
 | `stepsales-inbound` | `CA_ML4PuQ6Ybaw6` | `eu-central` | Inbound, GPT-Live (`STEPSALES_ROLE=inbound`) | Web-Test | `agent/livekit.inbound.toml` |
 
-- **Zuletzt deployt am 2026-12-07 von `main` (`ba80a98`, enthält #152; letzter hier eingetragener Deploy):** gptlive Version `x6sWeA6PDii4`, inbound Version `5cacHdTrt2nc`; beide `Running`, Log `registered worker`. Vor dem Deploy 567 Unit-Tests und ruff grün. Quelle: Bericht der Deploy-Sitzung, vom Owner am 2026-12-07 um 01:52 Uhr im Chat weitergegeben. **In LiveKit geprüft am 2026-12-14, 21:40 Uhr Europe/Sarajevo** (LiveKit-MCP, nur lesend; Projekt `StepSalesV2`, `p_5dj6vv0ce47`): Beide Agents laufen auf genau diesen Versionen, `Running`, je 1 Replica in `eu-central`; Version-Attribute `git_branch: main`, `git_commit: ba80a98…`; deployt 2026-12-07 um 00:43 bzw. 00:45 UTC. Seitdem gibt es keine neuere Version, also keinen Deploy nach dem 2026-12-07.
-- **Auf `main`, aber nicht deployt (Stand 2026-12-14, `main` `8232f70`):** Seit `ba80a98` hat sich `agent/src` in 22 Commits geändert (`git log --no-merges ba80a98..8232f70 -- agent/src`; am 2026-12-10 waren es acht). In LiveKit am 2026-12-14 geprüft: nicht deployt (siehe oben).
+- **Zuletzt deployt am 2026-12-21 von `main` (`b6a235a`, erledigt #546):** gptlive Version `o9hoYEhATRhV`, inbound Version `f7GSWrmBXB2J`; beide `Running`, je 1 Replica in `eu-central`, Log `registered worker`, kein ConfigError. Versions-Attribut je `{"git_branch":"main","git_commit":"b6a235a"}`. Rollback-Punkte (beide `git_commit ba80a98…`): gptlive `x6sWeA6PDii4`, inbound `5cacHdTrt2nc`. Beide im Web-Test: `STEPSALES_WEB_TEST` ist gesetzt und `N8N_TOOLS_WEBHOOK_URL/_SECRET` fehlen – da der Worker mit dem `ba80a98`-Code läuft, der diese Webhook bei `web_test=false` zwingend verlangt, gilt `true`; `OPENAI_API_KEY` bei beiden vorhanden. Gelesen mit `lk` 3.0.2 am 2026-12-21, 16:12–16:24 Uhr Europe/Sarajevo.
+- **Davor deployt am 2026-12-07 von `main` (`ba80a98`, enthält #152):** gptlive Version `x6sWeA6PDii4`, inbound Version `5cacHdTrt2nc`; beide `Running`, Log `registered worker`. Vor dem Deploy 567 Unit-Tests und ruff grün. Quelle: Bericht der Deploy-Sitzung, vom Owner am 2026-12-07 um 01:52 Uhr im Chat weitergegeben. **In LiveKit geprüft am 2026-12-14, 21:40 Uhr Europe/Sarajevo** (LiveKit-MCP, nur lesend; Projekt `StepSalesV2`, `p_5dj6vv0ce47`): Beide Agents laufen auf genau diesen Versionen, `Running`, je 1 Replica in `eu-central`; Version-Attribute `git_branch: main`, `git_commit: ba80a98…`; deployt 2026-12-07 um 00:43 bzw. 00:45 UTC. Seitdem gibt es keine neuere Version, also keinen Deploy nach dem 2026-12-07.
+- **Mit dem Deploy vom 2026-12-21 (bis dahin „auf `main`, aber nicht deployt“):** Deployt ist `b6a235a`. Die folgende Tabelle ist der Prüfstand vom 2026-12-14 (`main` `8232f70`, 22 Commits an `agent/src` seit `ba80a98`); bis `b6a235a` kamen weitere Änderungen an `agent/src` dazu (zusammen 49 Commits seit `ba80a98`), u. a. GPT-Live 1.1 direkt über OpenAI (#549), Inbound-Zuordnung (#521), Aufzeichnung (#505, ADR-0037), Bestätigung im Code und Anruf↔Lead (#523/#569), `kanaele_empfehlen` mit Leistungen und Marketing-Aussagen (#438/#572).
 
   | Änderung | Tickets | Wirkung nach dem Deploy |
   | --- | --- | --- |
@@ -49,7 +50,7 @@ Seit #210 steht das Produkt nicht mehr im Prompt. Es kommt je Anruf als `campaig
 
 Der Web-Test ist davon nicht betroffen: Er nutzt den Entwurf von Kampagne 1 aus `strategies.campaign_from_strategy`.
 
-**Stand am 2026-12-14:** In n8n ist der Dispatcher seit dem 2026-12-11 auf dem Stand ab #212 gespeichert, aber inaktiv (in n8n gelesen am 2026-12-14, 14:44 Uhr Europe/Sarajevo: `active: false`; Einzelheiten in [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Kampagnen im Dispatcher“). Der zuletzt eingetragene Agent-Deploy ist von vor #210. Das entspricht Zeile 3 der Tabelle; solange der Dispatcher inaktiv ist, wählt niemand.
+**Stand am 2026-12-21:** In n8n ist der Dispatcher seit dem 2026-12-11 auf dem Stand ab #212 gespeichert, aber inaktiv (in n8n gelesen am 2026-12-14, 14:44 Uhr Europe/Sarajevo: `active: false`; Einzelheiten in [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Kampagnen im Dispatcher“). Der Agent-Deploy vom 2026-12-21 (Versionen oben) ist von nach #210; der Dispatcher steht auf dem Stand ab #212, ist aber inaktiv. Das entspricht Zeile 4 der Tabelle (Soll-Zustand); solange der Dispatcher inaktiv ist, wählt niemand.
 
 **Reihenfolge.** Entscheidung des Owners (Denis, Chat 2026-12-10, 14:03 Uhr, Europe/Sarajevo, auf Empfehlung von Claude): erst der Ausgangswert, dann die Agents, dann n8n. Das legt die Reihenfolge fest und gibt keinen der Schritte frei. Jeder Live-Schritt braucht ein eigenes „bestätige“ (`AGENTS.md` §4). Ticket für die Durchführung: #281.
 
