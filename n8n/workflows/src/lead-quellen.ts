@@ -282,7 +282,8 @@ function groupCompanies(postings, existing) {
     if (c.website_domain && c.website_domain_source !== 'email') byDomain[c.website_domain] = c;
     if (c.company_key && c.postal_code) byKeyPlz[c.company_key + '|' + c.postal_code] = c;
     for (const p of c.phones) byPhone[p] = c;
-    if (c.company_key) (byKey[c.company_key] = byKey[c.company_key] || []).push(c);
+    // once per company: index() runs again for every posting it gets (Graphify on PR #570)
+    if (c.company_key) { const list = (byKey[c.company_key] = byKey[c.company_key] || []); if (!list.includes(c)) list.push(c); }
   };
   for (const e of existing || []) {
     const c = { id: e.id || '', existing: true, company_key: e.company_key || companyKey(e.name), name: e.name || '', postal_code: normPostalCode(e.postal_code), website_domain: normDomain(e.website_domain), phones: (e.phones || []).map(normPhone).filter(Boolean), postings: [], sources: [], match: '', needs_review_with: '' };

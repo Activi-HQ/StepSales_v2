@@ -198,6 +198,14 @@ def test_same_phone_and_same_name_in_another_postal_code_is_one_company() -> Non
     assert len(res) == 1 and len(res[0]["postings"]) == 2
 
 
+def test_three_postings_without_postal_code_stay_one_company() -> None:
+    # Graphify zu PR #570: die dritte Anzeige ohne PLZ legte eine zweite Firma an
+    items = [raw(id=f"SS-{n}", postalCode="", city="") for n in (1, 2, 3)]
+    res = group(items)
+    assert len(res) == 1 and len(res[0]["postings"]) == 3
+    assert res[0]["status"] == "ok"
+
+
 def test_domain_still_joins_two_names_of_one_company() -> None:
     a = raw(companyUrl="https://www.test-alpha.example.com")
     b = raw(
