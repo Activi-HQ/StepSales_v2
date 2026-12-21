@@ -34,7 +34,7 @@ Rückfall: die drei vorherigen Code-Werte aus der lokalen Sicherung außerhalb d
 | StepSales – Dispatcher | `24V2NkLhWgBrSgWW` | Cron `*/2 8-17 * * 1-5`; im Quelltext zusätzlich Sub-Workflow-Aufruf aus Agent-Tools nach jedem Anrufende (#59) | Leads auswählen, reservieren, A/B, LiveKit `CreateDispatch` | Europe/Berlin, Timeout 90 s, Error-Workflow: Fehler-Stopp* |
 | StepSales – Ergebnisabgleich | `1uidBkcPnCccRKnb` | Cron `*/10 8-19 * * 1-5` | Anrufe ohne Ergebnis → `failed`, Lead zur Prüfung sperren; verpasste Zweittermine → `rescheduled` + Lead sperren (mit Gespräch → `done`) | Europe/Berlin, Error-Workflow: Fehler-Stopp* |
 | StepSales – Follow-up-Sequenz | `SfS9EqXM6nBJsj1v` | Cron `0 10 * * 1-5` | FU1–FU3 nach versendetem Angebot | Europe/Berlin, Timeout 600 s |
-| StepSales – Fehler-Stopp | `uXKc4PcGND3EImxI` | Error Trigger | `Config.dial_enabled = false`, Ursache in `Config.Beschreibung`, Alarm-Mail | – |
+| StepSales – Fehler-Stopp | `uXKc4PcGND3EImxI` | Error Trigger | `Config.dial_enabled = false`, Ursache in `Config.Beschreibung`, Alarm-Mail; live `c778afaa` seit 2026-12-21, 16:48 (#520: drei Versuche, Mail „WÄHLEN NICHT GESTOPPT“, wenn das Schreiben scheitert) | – |
 | StepSales – Lead-Quellen (Apify) | `XTKudoj6KRgFuq69` | Manuell | Apify → Quell-Läufe, Firmen, Stellenanzeigen (keine Leads), Quelle `src/lead-quellen.ts` (generiert) | Testmodus < 0,50 $ |
 | StepSales – Lead-Quellen (TheirStack) | `sfjTkghxLsk9h4iP` (angelegt 2026-12-10, 15:20 Uhr, **inaktiv**; Aktivieren nur mit eigenem „bestätige“; seit 2026-12-15 auf dem Stand von `main` `b83c234` mit den acht Gruppen aus PR #450, Version `21f3497c` (12:40 Uhr); seit 2026-12-16 auf `main` `84e7494`, Version `24cd0696` (Abschnitt „Lead-Workflows auf `main` `84e7494`“; am 2026-12-17, 09:44 Uhr in n8n nachgelesen: weiter `24cd0696-f701-4b7d-bc4a-38bf847da8ad`, inaktiv, keine aktive Version, der Vergleich vom 2026-12-16 gilt also weiter); seit 2026-12-17, 10:15 Uhr Version `42893106` mit der Credential „StepSales Scraping Secret“ am Webhook-Node und neuer Beschreibung, Webhook getestet (Abschnitt „Scraping-Secret gesetzt“, #465)) | Manuell; seit #217 zusätzlich Webhook `POST /webhook/stepsales-scraping-start` (Header-Auth „StepSales Scraping Secret“) und Cron `5 * * * *` (stündlich, fällig nur in der Stunde `Config.scraping_zeitplan_stunde`) | TheirStack → Quell-Läufe (je Topf), Firmen, Stellenanzeigen mit Datensatz als Anhang (keine Leads), Quelle `src/lead-quellen-theirstack.ts` (generiert) | Hand-Start: Schalter „nur zählen“, Standard an. Webhook und Zeitplan nur mit `scraping_enabled = true`, schreiben nur mit `scraping_schreiben = true`; Kostendeckel je Lauf und Monat aus der Lead-Regel (Abschnitt „Start, Zeitplan und Kostendeckel“). Kein Error-Workflow. Zähllauf und Schreiblauf am 2026-12-10 gelaufen (Abschnitt „Grundbestand geladen“). Seit 2026-12-15 mit #217 in n8n (Abschnitt „Übernahme nach n8n am 2026-12-15“) |
 | StepSales – Anzeigentext nachtragen (einmalig) | `voEnN7tYhwFYoCVs` (angelegt 2026-12-06, **inaktiv**; Schreiblauf am 2026-12-07 erledigt, Schalter wieder auf „nur zählen“) | Manuell | Liest gespeicherte Apify-Ergebnisse (kein neuer Actor-Lauf) und füllt leere Felder in Stellenanzeigen und Firmen, Quelle `src/anzeigentext-nachtragen.ts` (generiert) | Standard: nur zählen, schreibt nichts (`NUR_ZAEHLEN = true`) |
@@ -612,7 +612,7 @@ Freigabe: Denis im Chat, 2026-12-18, 17:46 Uhr („bestätige“ zur Übernahme 
 | Workflow | Version vorher | Entwurf nachher | Live-Version | Vergleich `compare_export.mjs` gegen `ee3edbc` |
 | --- | --- | --- | --- | --- |
 | Dispatcher `24V2NkLhWgBrSgWW` (inaktiv) | `e8255cdf` | `3adabb26` | keine | Code 8/8, Nodes 31/31, Verbindungen 30/30, Gruppen 5/5; nur Node-Notizen weichen ab |
-| Fehler-Stopp `uXKc4PcGND3EImxI` (aktiv) | `31a12aa6` | `c778afaa` | `31a12aa6` (alt) | Code 2/2, Nodes 6/6, Verbindungen 5/5; nur Notiz an „Load config“ fehlt |
+| Fehler-Stopp `uXKc4PcGND3EImxI` (aktiv) | `31a12aa6` | `c778afaa` | `31a12aa6` (alt), seit 2026-12-21, 16:48 `c778afaa` | Code 2/2, Nodes 6/6, Verbindungen 5/5; nur Notiz an „Load config“ fehlt |
 | Alert `0ClyhKXnoYzqQi3D` (aktiv) | `62d8a9a7` | `2dc3137a` | `62d8a9a7` (alt) | gleich |
 | Inbound `jkSywgFAkTd5nmuJ` (aktiv) | `eb0267cf` | `98ded52b` | `eb0267cf` (alt), seit 2026-12-21, 16:42 `98ded52b` | Code 12/12, Nodes 37/37, Verbindungen 41/41; vier Gruppen nur in n8n (wie vorher). Enthält auch #214 (Kampagne im Inbound) |
 | Agent-Tools `RxfOpzUAF6C7yyoa` (inaktiv) | `723ee4a5` | `89bb0bbf` | keine | Code 23/23, Nodes 64/64, Verbindungen 80/80, Gruppen 10/10; Credential „StepSales Google Calendar“ am Kalender-Node fehlt (fehlte schon vorher, Credential gibt es in n8n nicht) |
@@ -632,6 +632,14 @@ Freigabe: Denis im Chat, 2026-12-21, 16:41 Uhr („bestätige“ zur Veröffentl
 - `src/inbound.ts` ist seit dem Abgleich gegen `ee3edbc`/`3e82e50` unverändert (geprüft gegen `main`, 2026-12-21, 16:41); `inbound.ts` bettet `lead-core` nicht ein.
 - Nicht geprüft: ein Lauf des Workflows. Der Inbound-Agent läuft im Web-Test-Modus und ruft n8n dort nicht auf; ein echter Aufruf kommt erst mit Telefonie-Betrieb.
 - Rückweg: Version `eb0267cf-6a4d-4139-89c6-1abee1d7bfe2` mit `publish_workflow` (`versionId`) wieder veröffentlichen, nur nach „bestätige“.
+
+### Fehler-Stopp veröffentlicht (2026-12-21, 16:48)
+
+Freigabe: Denis im Chat, 2026-12-21, 16:47 Uhr („ja“ auf die Frage, ob `c778afaa` veröffentlicht werden soll). Veröffentlicht von Claude mit `publish_workflow`, Version `c778afaa-32fd-4b40-9068-6e7abe2c1e91` (#520, PR #537). Antwort von n8n: `published`, `liveVersionId` = `c778afaa`, beide Trigger `activated`. Vorher Live-Version `31a12aa6` (2026-12-03).
+
+- `src/fehler-stopp.ts` ist seit `ee3edbc` unverändert (geprüft gegen `main`, 2026-12-21, 16:48). Beim Abgleich vom 2026-12-18 fehlte in n8n nur die Notiz an „Load config“.
+- Nicht geprüft: ein Lauf. Der Workflow startet nur, wenn ein anderer Workflow mit Error-Workflow „Fehler-Stopp“ fehlschlägt.
+- Rückweg: Version `31a12aa6-69b4-4681-b961-9a51ea99c148` wieder veröffentlichen, nur nach „bestätige“.
 
 ## Quelltext weiter als n8n: Leistungen und Marketing-Aussagen in `kanaele_empfehlen` (#438, 2026-12-21)
 
