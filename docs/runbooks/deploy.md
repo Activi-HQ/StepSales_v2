@@ -93,7 +93,7 @@ Der Web-Test ist davon nicht betroffen: Er nutzt den Entwurf von Kampagne 1 aus 
 | `STEPSALES_MODEL` | weglassen (Standard `openai/gpt-live-1.2`, #580) | wie Web-Test; nur zum Zurückschalten auf `openai/gpt-live-1.1`, wenn der EU-Weg aus Discussion #558 gebraucht wird ([ADR-0039](../adr/0039-gpt-live-1-2-und-gpt-6-luna.md)) |
 | `STEPSALES_GPTLIVE_BACKEND_MODEL` | weglassen (Standard `gpt-6-luna`, #578) | wie Web-Test; **nackter Slug**, kein `openai/`-Präfix |
 | `OPENAI_API_KEY` | Pflicht bei `openai`, also auch am **Inbound-Agent**; nur im Dashboard eintragen (Agents → Agent → Secrets) | wie Web-Test |
-| `OPENAI_BASE_URL` | leer (globaler Endpunkt) | leer. Der EU-Endpunkt `https://eu.api.openai.com/v1` braucht einen Key aus einem EU-Projekt (#553) und **`gpt-live-1.1`** — 1.2 ist nicht EU-fähig ([ADR-0039](../adr/0039-gpt-live-1-2-und-gpt-6-luna.md)). Kein Startfehler mehr (#556); echte Anrufe über den globalen Endpunkt erst nach geklärtem AVV (Entscheidung Denis, #550) |
+| `OPENAI_BASE_URL` | weglassen (globaler Endpunkt) | weglassen. Ein leerer Wert ist seit #586 unschädlich — `load_settings()` entfernt ihn aus der Umgebung; vorher brach er die Verbindung, und zwar **erst beim ersten Anruf**. Der EU-Endpunkt `https://eu.api.openai.com/v1` braucht einen Key aus einem EU-Projekt (#553) und **`gpt-live-1.1`** — 1.2 ist nicht EU-fähig ([ADR-0039](../adr/0039-gpt-live-1-2-und-gpt-6-luna.md)). Kein Startfehler mehr (#556); echte Anrufe über den globalen Endpunkt erst nach geklärtem AVV (Entscheidung Denis, #550) |
 
 Web-Test und SIP-Trunk schließen sich im Code aus (`load_settings` und `_run_call`). Ein Web-Test-Deployment kann daher nie wählen.
 

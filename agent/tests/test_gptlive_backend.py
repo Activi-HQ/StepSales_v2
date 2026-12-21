@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import os
 
 import pytest
 from conftest import make_settings
@@ -96,6 +97,42 @@ def test_global_openai_endpoint_allowed_in_web_test(monkeypatch) -> None:
     monkeypatch.setenv("STEPSALES_WEB_TEST", "true")
     monkeypatch.delenv("LIVEKIT_SIP_OUTBOUND_TRUNK_ID")  # Web-Test läuft ohne SIP
     assert load_settings().web_test is True
+
+
+def test_blank_openai_base_url_would_override_the_sdk_default(monkeypatch) -> None:
+    """Belegt, warum der Wächter nötig ist (#586).
+
+    Das Plugin löst die Adresse so auf (gpt_live.py:271):
+    ``base_url if is_given(base_url) else os.getenv("OPENAI_BASE_URL", OPENAI_BASE_URL)``.
+    Ein leerer Wert ist damit ein *Wert* und überstimmt den Standard — die Verbindung
+    scheitert erst beim ersten Anruf.
+    """
+    from livekit.agents.llm._realtime.gpt_live import OPENAI_BASE_URL as sdk_default
+
+    assert sdk_default == "https://api.openai.com/v1"
+    monkeypatch.setenv("OPENAI_BASE_URL", "")
+    assert os.getenv("OPENAI_BASE_URL", sdk_default) == ""
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_blank_openai_base_url_is_removed(monkeypatch, blank) -> None:
+    # #586: leer heißt „nicht gesetzt“; der globale Endpunkt greift dann von selbst
+    _real_calls_env(monkeypatch, OPENAI_BASE_URL=blank)
+    load_settings()
+    assert "OPENAI_BASE_URL" not in os.environ
+
+
+def test_openai_base_url_is_passed_through(monkeypatch) -> None:
+    # ein echter Wert bleibt unangetastet — der EU-Weg (Discussion #558) darf nicht brechen
+    _real_calls_env(monkeypatch, OPENAI_BASE_URL="https://eu.api.openai.com/v1")
+    load_settings()
+    assert os.environ["OPENAI_BASE_URL"] == "https://eu.api.openai.com/v1"
+
+
+def test_absent_openai_base_url_stays_absent(monkeypatch) -> None:
+    _real_calls_env(monkeypatch)
+    load_settings()
+    assert "OPENAI_BASE_URL" not in os.environ
 
 
 def test_inference_backend_not_affected_by_endpoint_rule(monkeypatch) -> None:
