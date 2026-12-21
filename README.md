@@ -2,7 +2,7 @@
 
 Deutschsprachige KI-Telesales-Agents für **StepSales** (eine Marke der Step2Job GmbH) auf **LiveKit Cloud**, gesteuert über **n8n** mit **Airtable** als Datenspeicher. Was die Agents verkaufen, steht als Kampagne in Airtable: eigene Lead-Regeln, eigener Leitfaden, eigene Aktionen. Im Code steht nur der Basis-Prompt ([ADR-0028](docs/adr/0028-kampagnen-modell.md)).
 
-- Outbound: Agent `stepsales-gptlive`, Modell OpenAI `gpt-live-1.1` (seit #549, direkt über OpenAI)
+- Outbound: Agent `stepsales-gptlive`, Modell OpenAI `gpt-live-1.2` (seit #580, direkt über OpenAI über den globalen Endpunkt; Backend-Modell `gpt-6-luna`, #578; [ADR-0039](docs/adr/0039-gpt-live-1-2-und-gpt-6-luna.md))
 - Inbound: Agent `stepsales-inbound`, Modell GPT-Live ([ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md))
 - Google `gemini-3.8-live` ist nur noch als Test-Deployment vorgesehen; der A/B-Vergleich ist pausiert (ADR-0021)
 

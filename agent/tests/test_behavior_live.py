@@ -6,7 +6,7 @@ Welche Modelle laufen hier:
 - ``gemini``: das echte Produktionsmodell google/gemini-3.8-live im Textmodus.
 - ``gptlive-backend``: GPT-Live selbst arbeitet nur mit Audio und lässt sich im Text-Harness
   nicht ansteuern (verifiziert: „model did not start speaking“). Getestet wird deshalb das
-  Backend-Modell, das bei GPT-Live die Tool-Entscheidungen trifft (Default gpt-5.6-luna),
+  Backend-Modell, das bei GPT-Live die Tool-Entscheidungen trifft (Produktionswert gpt-6-luna),
   mit denselben kombinierten Instruktionen. Das ist ein Stellvertreter, kein Voice-Test.
 
 Tools sind gemockt (mock_tools); getestet werden Tool-Auswahl, Argumente und Antwortinhalt.
@@ -37,7 +37,7 @@ pytestmark = [
 ]
 
 NOW = datetime(2026, 11, 25, 10, 0, tzinfo=ZoneInfo("Europe/Berlin"))
-JUDGE_MODEL = "openai/gpt-5.6-luna"
+JUDGE_MODEL = "openai/gpt-6-luna"
 
 PACKAGES = {
     "packages": [
@@ -74,7 +74,7 @@ class _StubClient:
 def _model(kind: str) -> Any:
     if kind == "gemini":
         return inference.RealtimeModel(model="google/gemini-3.8-live", voice="Kore")
-    return inference.LLM(model="openai/gpt-5.6-luna")
+    return inference.LLM(model="openai/gpt-6-luna")
 
 
 def _agent(call_type: str = "erstgespraech", **metadata: Any) -> SalesAgent:

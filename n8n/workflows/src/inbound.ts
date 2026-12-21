@@ -302,7 +302,7 @@ const byCaller = req.caller_phone ? rows('Lookup: find caller').concat(leads)
 // Graphify, PR #538: Ein schon zugeordneter Anruf wird nie still einem anderen Lead zugeordnet (wie in link_inbound_call).
 const linked = call && Array.isArray(call['Lead']) && call['Lead'].length ? call['Lead'][0] : null;
 const auto = byCaller.length === 1 && (!linked || linked === byCaller[0].id) ? byCaller[0] : null;
-const callRec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'inbound' };
+const callRec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'OpenAI' };
 if (req.caller_number) callRec['Anrufer-Nummer'] = req.caller_number;
 if (!call || !call['Start']) callRec['Start'] = now.toUTC().toISO();
 if (auto) { callRec['Lead'] = [auto.id]; callRec['Testdaten'] = auto['Testdaten'] === true; }
@@ -385,7 +385,7 @@ const linkBuild = node({
 const call = rows('Find call')[0];
 if (!lead || lead.id !== req.lead_id) return [{ json: { _action: 'reject', response: fail('lead_not_found', 'Lead nicht gefunden') } }];
 if (call && Array.isArray(call['Lead']) && call['Lead'].length && call['Lead'][0] !== lead.id) return [{ json: { _action: 'reject', response: fail('call_lead_mismatch', 'Anruf ist bereits einem anderen Lead zugeordnet') } }];
-const callRec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'inbound', 'Lead': [lead.id], 'Testdaten': lead['Testdaten'] === true };
+const callRec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'OpenAI', 'Lead': [lead.id], 'Testdaten': lead['Testdaten'] === true };
 if (!call || !call['Start']) callRec['Start'] = now.toUTC().toISO();
 if (req.caller_number && !(call && call['Anrufer-Nummer'])) callRec['Anrufer-Nummer'] = req.caller_number;
 return [{ json: { _action: 'link', callRec: callRec, hold: { id: lead.id, 'Reserviert bis': holdUntil }, response: ok({ linked: true, lead: view(lead, 'bestaetigt'), dnc: lead['DNC'] === true, kampagne: campaignFor(lead) }) } }];` } }
@@ -478,7 +478,7 @@ const created = $('Create: lead record').isExecuted ? $('Create: lead record').f
 const leadId = d.existing ? d.lead_id : (created ? created.id : '');
 if (!leadId) throw new Error('Inbound-Lead konnte nicht angelegt werden');
 const call = rows('Find call')[0];
-const rec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'inbound', 'Lead': [leadId], '_lead_id': leadId, '_existing': !!d.existing, '_status': d.status || null, '_dnc': d.dnc === true };
+const rec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'OpenAI', 'Lead': [leadId], '_lead_id': leadId, '_existing': !!d.existing, '_status': d.status || null, '_dnc': d.dnc === true };
 if (!call || !call['Start']) rec['Start'] = now.toUTC().toISO();
 if (req.caller_number) rec['Anrufer-Nummer'] = req.caller_number;
 if (!d.existing) rec['Testdaten'] = cfg.test_mode !== 'false';

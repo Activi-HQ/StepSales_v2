@@ -19,7 +19,7 @@ Der Kampagnen-Aufbau liegt als Quelltext auf `main`. Was davon in n8n, in Airtab
 
 | Agent | Rolle | Modell | LiveKit-Agent-Name |
 | --- | --- | --- | --- |
-| Outbound | ruft Firmen an | OpenAI `gpt-live-1.1`, direkt über OpenAI (#549, [ADR-0036](docs/adr/0036-gpt-live-1-1-direkt-ueber-openai.md)) | `stepsales-gptlive` |
+| Outbound | ruft Firmen an | OpenAI `gpt-live-1.2`, direkt über OpenAI über den **globalen Endpunkt**; Backend-Modell `gpt-6-luna` (#578, #580, [ADR-0039](docs/adr/0039-gpt-live-1-2-und-gpt-6-luna.md)) | `stepsales-gptlive` |
 | Inbound | nimmt Rückrufe an (`STEPSALES_ROLE=inbound`) | GPT-Live 1.1 wie Outbound | `stepsales-inbound` |
 | Gemini | nur Tests und Vergleiche | Google `gemini-3.8-live` | Non-Production-Deployment `gemini` von `stepsales-gptlive` |
 

@@ -3,6 +3,7 @@
 - **Status:** Akzeptiert (Owner, Chat 2026-12-18, 21:03, 21:30, 21:38 und 22:05 Uhr; geändert 23:14 Uhr, #556)
 - **Datum:** 2026-12-18
 - **Bezug:** #549, #550, #553, #556, ADR-0013
+- **Ersetzt:** durch [ADR-0039](0039-gpt-live-1-2-und-gpt-6-luna.md) (2026-12-21) die Modellangabe (1.1 → 1.2) und den Plan, vor dem Pilot auf einen EU-Weg zu wechseln. Der Rest gilt weiter: der Weg direkt über OpenAI, `OPENAI_API_KEY` auch am Inbound-Agent und der Rückfall über LiveKit Inference.
 
 ## Kontext
 

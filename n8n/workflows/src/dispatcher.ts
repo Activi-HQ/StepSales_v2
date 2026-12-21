@@ -660,7 +660,10 @@ const buildDispatch = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
-const MODEL = { 'stepsales-gptlive': 'openai/gpt-live-1.1', 'stepsales-gemini': 'google/gemini-3.8-live' };
+// #580: Anrufe.Modell traegt den Anbieter, nicht die Modellversion. Der Anbieter aendert sich
+// nur, wenn ein neuer Agent dazukommt; eine neue Modellversion (z. B. gpt-live-1.1 -> 1.2)
+// laesst diese Zeile unberuehrt. Die genaue Version steht im Tracing (stepsales.model).
+const PROVIDER = { 'stepsales-gptlive': 'OpenAI', 'stepsales-gemini': 'Google' };
 const sels = $('Select calls').all().map((i) => i.json);
 const firsts = {};
 $('Find first calls').all().map((i) => flat(i.json)).filter((r) => r.id).forEach((r) => { firsts[r.id] = String(r['Zusammenfassung'] || ''); });
@@ -709,7 +712,7 @@ return $('Confirm reservation').all().map((item) => {
   return { json: {
     'Call-ID': sel.room,
     'Agent': sel.agent,
-    'Modell': MODEL[sel.agent],
+    'Modell': PROVIDER[sel.agent],
     'Typ': sel.call_type,
     'Start': DateTime.now().toUTC().toISO(),
     'Testdaten': lead['Testdaten'] === true,
@@ -723,7 +726,7 @@ return $('Confirm reservation').all().map((item) => {
 });`
     }
   },
-  output: [{ json: { 'Call-ID': 'call-TESTLEAD000001-abc123', Agent: 'stepsales-gemini', Modell: 'google/gemini-3.8-live', Typ: 'erstgespraech', Testdaten: true, Lead: ['recTESTLEAD000001'], _metadata: '{}' } }]
+  output: [{ json: { 'Call-ID': 'call-TESTLEAD000001-abc123', Agent: 'stepsales-gemini', Modell: 'Google', Typ: 'erstgespraech', Testdaten: true, Lead: ['recTESTLEAD000001'], _metadata: '{}' } }]
 });
 
 const createCall = node({

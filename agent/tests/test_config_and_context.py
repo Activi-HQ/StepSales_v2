@@ -40,7 +40,7 @@ BASE = {
 @pytest.mark.parametrize(
     ("variant", "name", "model"),
     [
-        ("gptlive", "stepsales-gptlive", "openai/gpt-live-1.1"),
+        ("gptlive", "stepsales-gptlive", "openai/gpt-live-1.2"),
         ("gemini", "stepsales-gemini", "google/gemini-3.8-live"),
     ],
 )

@@ -7,13 +7,14 @@ import dataclasses
 import pytest
 from conftest import make_settings
 
-from stepsales_agent.config import DEFAULT_MODELS, ConfigError, load_settings
+from stepsales_agent.config import DEFAULT_BACKEND_MODEL, DEFAULT_MODELS, ConfigError, load_settings
 from stepsales_agent.models import build_llm
 
 
 def _env(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
     for key in (
         "STEPSALES_GPTLIVE_BACKEND",
+        "STEPSALES_GPTLIVE_BACKEND_MODEL",
         "OPENAI_API_KEY",
         "OPENAI_BASE_URL",
         "LIVEKIT_SIP_OUTBOUND_TRUNK_ID",
@@ -25,12 +26,12 @@ def _env(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
         monkeypatch.setenv(key, value)
 
 
-def test_default_backend_is_openai_with_gpt_live_1_1(monkeypatch) -> None:
-    # #549: GPT-Live 1.1 gibt es im Projekt nur direkt bei OpenAI
+def test_default_backend_is_openai_with_gpt_live_1_2(monkeypatch) -> None:
+    # #549/#580: GPT-Live gibt es im Projekt nur direkt bei OpenAI, über den globalen Endpunkt
     _env(monkeypatch, STEPSALES_VARIANT="gptlive", OPENAI_API_KEY="sk-test-not-real")
     settings = load_settings()
     assert settings.gptlive_backend == "openai"
-    assert settings.model == "openai/gpt-live-1.1"
+    assert settings.model == "openai/gpt-live-1.2"
 
 
 def test_inference_fallback_by_secret(monkeypatch) -> None:
@@ -126,7 +127,7 @@ def test_openai_backend_builds_plugin_model(monkeypatch) -> None:
     )
     model = build_llm(settings, "backend")
     assert isinstance(model, GPTLiveModel)
-    assert model._opts.model == "gpt-live-1.1"
+    assert model._opts.model == "gpt-live-1.2"
 
 
 def test_openai_model_id_strips_inference_prefix() -> None:
@@ -134,4 +135,79 @@ def test_openai_model_id_strips_inference_prefix() -> None:
 
     assert openai_model_id("openai/gpt-live-1") == "gpt-live-1"
     assert openai_model_id("gpt-live-1") == "gpt-live-1"
-    assert openai_model_id("openai/gpt-live-1.1") == "gpt-live-1.1"
+    assert openai_model_id("openai/gpt-live-1.2") == "gpt-live-1.2"
+
+
+# #578: Backend-Responses-Modell. Ohne Voreinstellung im Code gälte der SDK-Default
+# (gpt-5.6-luna) — fremder Code, der sich mit einem SDK-Update ändern kann (ADR-0013).
+
+
+def test_backend_model_defaults_to_gpt_6_luna(monkeypatch) -> None:
+    _env(monkeypatch, STEPSALES_VARIANT="gptlive", OPENAI_API_KEY="sk-test-not-real")
+    assert DEFAULT_BACKEND_MODEL == "gpt-6-luna"
+    assert load_settings().backend_model == "gpt-6-luna"
+
+
+def test_backend_model_secret_wins(monkeypatch) -> None:
+    _env(
+        monkeypatch,
+        STEPSALES_VARIANT="gptlive",
+        OPENAI_API_KEY="sk-test-not-real",
+        STEPSALES_GPTLIVE_BACKEND_MODEL="gpt-fiktiv-backend",
+    )
+    assert load_settings().backend_model == "gpt-fiktiv-backend"
+
+
+def test_backend_model_absent_for_gemini(monkeypatch) -> None:
+    """Gemini hat kein delegiertes Backend; ein gesetztes Secret gilt trotzdem."""
+    _env(monkeypatch, STEPSALES_VARIANT="gemini")
+    assert load_settings().backend_model is None
+    _env(
+        monkeypatch,
+        STEPSALES_VARIANT="gemini",
+        STEPSALES_GPTLIVE_BACKEND_MODEL="gpt-fiktiv-backend",
+    )
+    assert load_settings().backend_model == "gpt-fiktiv-backend"
+
+
+def test_backend_model_lands_in_responses_options(monkeypatch) -> None:
+    """Der Wert geht roh an die Responses-API: nackter Slug, kein "openai/"-Präfix.
+
+    Nur der Plugin-Weg wird gebaut; ``inference.DuplexModel`` verlangt LIVEKIT_API_KEY.
+    """
+    _env(monkeypatch, STEPSALES_VARIANT="gptlive", OPENAI_API_KEY="sk-test-not-real")
+    settings = load_settings()
+    assert settings.gptlive_backend == "openai"
+    model = build_llm(settings, "backend")
+    assert model._opts.responses["model"] == "gpt-6-luna"
+
+
+def test_backend_model_is_logged_at_start(monkeypatch, caplog) -> None:
+    import logging
+
+    from stepsales_agent.main import build_server
+
+    _env(monkeypatch, STEPSALES_VARIANT="gptlive", OPENAI_API_KEY="sk-test-not-real")
+    with caplog.at_level(logging.INFO, logger="stepsales"):
+        build_server(load_settings())
+    config = [r for r in caplog.records if r.getMessage() == "agent config"]
+    assert config and config[0].backend_model == "gpt-6-luna"
+    assert not [r for r in caplog.records if r.getMessage().startswith("backend model deviates")]
+
+
+def test_backend_model_deviation_is_warned(monkeypatch, caplog) -> None:
+    """Eine bewusste Abweichung vom Code-Stand ist von einem vergessenen Secret unterscheidbar."""
+    import logging
+
+    from stepsales_agent.main import build_server
+
+    _env(
+        monkeypatch,
+        STEPSALES_VARIANT="gptlive",
+        OPENAI_API_KEY="sk-test-not-real",
+        STEPSALES_GPTLIVE_BACKEND_MODEL="gpt-fiktiv-backend",
+    )
+    with caplog.at_level(logging.WARNING, logger="stepsales"):
+        build_server(load_settings())
+    deviates = [r for r in caplog.records if r.getMessage().startswith("backend model deviates")]
+    assert deviates and deviates[0].backend_model == "gpt-fiktiv-backend"
