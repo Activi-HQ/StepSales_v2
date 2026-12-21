@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-18.10';
+const LEAD_CORE_VERSION = '2026-12-21.1';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -389,7 +389,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-18.2';
+const ELIGIBILITY_RULES_VERSION = '2026-12-21.1';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -426,11 +426,32 @@ function ruleParams(rule) {
 }
 // Text signals on the company name (ADR-0014 employer filter). Conservative on purpose:
 // a match blocks; no match does not prove the company is fine.
+// Tested against the lower-cased name with folded umlauts (detectExclusions), so a pattern is
+// written once ("anwaelt", "universitaet"). Several lines may carry the same id.
+// #517 (decision Denis 2026-12-18, E5 option A; finding M13):
+// - "notar", "stadt" and "kreis" count as whole words only: "Notarzt", "Stadtbäckerei",
+//   "Stadtapotheke", "Hotel Stadt Hamburg" and "Autohaus Kreis" are ordinary companies. "Stadt" and
+//   "Kreis" name a public body at the start of the name ("Stadt Köln", "Kreis Soest"), after "der"
+//   ("Magistrat der Stadt …") or in a fixed compound (Landeshauptstadt, Stadtverwaltung, Rhein-Kreis).
+// - new under 'rechtsnah': every "…anwalt/…anwälte" (Patentanwälte, Fachanwälte, Anwaltsbüro),
+//   Sozietät, Steuerkanzlei and the other "…kanzlei" compounds.
+// - new under 'oeffentlich' (no new id: Firmen.Ausschlüsse is a fixed select list): Landratsamt,
+//   Finanzamt, Jobcenter, Hochschule, chambers, statutory health insurers, church parishes.
 const EXCLUSION_PATTERNS = [
-  ['rechtsnah', /(rechtsanw|anwaltskanzlei|\\bkanzlei\\b|notar|steuerberat|wirtschaftspr(?:ue|ü)f|\\bpartg(?:mbb)?\\b|\\bpartnerschaftsgesellschaft\\b)/i],
-  ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\\bbank\\b|\\bbank ag\\b|versicherungs?(?:gesellschaft|ag\\b)|\\bversicherung ag\\b|\\bkgaa\\b)/i],
-  ['oeffentlich', /(^|\\s)(stadt|landkreis|kreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universit(?:ae|ä)t|uniklinik|k(?:oe|ö)rperschaft|anstalt des (?:oe|ö)ffentlichen)|(^|[\\s-])(samtgemeinde|zweckverband)/i],
-  ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmer(?:ue|ü)berlassung|personal ?leasing|\\bstaffing\\b|recruiting gmbh)/i],
+  ['rechtsnah', /(rechtsanw|anw(?:a|ae)lt|(?<![a-z])kanzlei(?![a-z])|(?:steuer|anwalts|rechts|notar|patent|wirtschafts)kanzlei|(?<![a-z])notar(?:e|in|innen|iat|iate|iats)?(?![a-z])|steuerberat|wirtschaftspruef|sozietaet|\\bpartg(?:mbb)?\\b|\\bpartnerschaftsgesellschaft\\b)/],
+  ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\\bbank\\b|\\bbank ag\\b|versicherungs?(?:gesellschaft|ag\\b)|\\bversicherung ag\\b|\\bkgaa\\b)/],
+  ['oeffentlich', /(^|\\s)(landkreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universitaet|uniklinik|koerperschaft|anstalt des oeffentlichen)|(^|[\\s-])(samtgemeinde|zweckverband)/],
+  // Stadt, Kreis: whole word in a position that names the public body, or a fixed compound
+  ['oeffentlich', /^stadt\\s|\\sder\\sstadt\\s|(?<![a-z])(?:landeshaupt|hanse|kreis|universitaets|bundes)stadt(?![a-z])|(?:^|\\s)stadt(?:verwaltung|werke|reinigung|entwaesserung|kasse|bibliothek|archiv|betriebe?)(?![a-z])/],
+  ['oeffentlich', /^kreis\\s|[a-z]-kreis(?![a-z])|(?:^|\\s)kreis(?:verwaltung|ausschuss|klinik|kliniken|klinikum|krankenhaus|volkshochschule)(?![a-z])/],
+  ['oeffentlich', /landratsamt|finanzamt|jobcenter|hochschule(?![a-z])|(?<![a-z])agentur fuer arbeit/],
+  // Kammern
+  ['oeffentlich', /(?<![a-z])(?:ihk|hwk)(?![a-z])|handelskammer|handwerkskammer|(?:aerzte|apotheker|psychotherapeuten|rechtsanwalts|notar|steuerberater|wirtschaftspruefer|architekten|ingenieur|landwirtschafts|pflege|arbeitnehmer)kammer/],
+  // Krankenkassen
+  ['oeffentlich', /krankenkasse|ersatzkasse|(?<![a-z])(?:aok|bkk|ikk)(?![a-z])|(?<![a-z])dak-gesundheit/],
+  // Kirchengemeinden
+  ['oeffentlich', /kirchengemeinde|kirchgemeinde|pfarrgemeinde|(?<![a-z])pfarr(?:ei|amt)/],
+  ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmerueberlassung|personal ?leasing|\\bstaffing\\b|recruiting gmbh)/],
 ];
 
 // Job titles that only legal/tax-advisory employers post (OPEN_ITEMS F1).
@@ -462,6 +483,8 @@ const TRAINING_AD_TO = '(?:berufs)?ausbildung\\\\s+(?:zum|zur|als)(?![a-z])';
 // word for a person. A field of work ("Werkstudent Recruiting", "Trainee Management") is not a role.
 // An offer like "Ausbildung zum …" is never undone by words later in the title.
 const TRAINING_STAFF_AFTER = '(?![-\\\\s]*(?:betreuer|coach|recruiter|koordinator|mentor|beauftragte|verantwortliche|ausbilder|leiter|manager)(?:[rn]|in|innen|en)?(?![a-z]))';
+// "Studentische …", "Bachelor- oder …", "Bachelor- und Master- …" before the word for the thesis (#517)
+const TRAINING_AD_THESIS_LEAD_IN = '(?:studentische\\\\s+)?(?:(?:bachelor|master|diplom)-?\\\\s+(?:oder|und)\\\\s+)*';
 const TRAINING_AD_HEADS = [
   // "IHK-Berufsausbildung": a prefix with a hyphen belongs to the word
   ['ausbildung', TRAINING_AD_LEAD_IN + '(?:[a-z0-9]+-)?(?:berufs)?ausbildung(?![a-z])' + TRAINING_STAFF_AFTER],
@@ -469,7 +492,8 @@ const TRAINING_AD_HEADS = [
   ['ausbildung', TRAINING_AD_LEAD_IN + 'ausbildungs(?:platz|plaetze|stellen?)(?![a-z])'],
   ['ausbildung', TRAINING_AD_LEAD_IN + '(?:azubis?|auszubildende[rn]?)(?![a-z])' + TRAINING_STAFF_AFTER],
   // also as the end of a compound: Pflichtpraktikum, Schülerpraktikum; not Praktikumsbetreuer, not "Praktikum Betreuer"
-  ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktik(?:um|a)(?![a-z])' + TRAINING_STAFF_AFTER],
+  // #517: also with a prefix and a hyphen ("IT-Praktikum")
+  ['praktikum', TRAINING_AD_LEAD_IN + '(?:[a-z0-9]+-)?[a-z]*praktik(?:um|a)(?![a-z])' + TRAINING_STAFF_AFTER],
   ['praktikum', TRAINING_AD_LEAD_IN + '(?:praktikums(?:platz|plaetze|stellen?)|praktikanten(?:stellen?|job|platz))(?![a-z])' + TRAINING_STAFF_AFTER],
   ['praktikum', TRAINING_AD_LEAD_IN + '[a-z]*praktikant(?:en|in|innen)?(?![a-z])' + TRAINING_STAFF_AFTER],
   // "Duales Studium", "Duales Bachelorstudium", "Dualstudium", "Dualer Student", "Dual Studierende"
@@ -479,10 +503,13 @@ const TRAINING_AD_HEADS = [
   ['werkstudent', TRAINING_AD_LEAD_IN + '(?:werkstudent(?:en|in|innen)?|werkstudierende[rn]?|working\\\\s+students?)(?![a-z])' + TRAINING_STAFF_AFTER],
   // "Trainee", "Traineeprogramm", "Trainee-Programm", "Traineeship"; not "Trainer"
   ['trainee', TRAINING_AD_LEAD_IN + 'trainee(?:-?programm|stelle|ship)?(?![a-z])' + TRAINING_STAFF_AFTER],
-  ['abschlussarbeit', TRAINING_AD_LEAD_IN + '(?:abschluss|diplom)arbeit(?:en)?(?![a-z])'],
-  ['abschlussarbeit', TRAINING_AD_LEAD_IN + '(?:bachelor|master)(?:arbeit(?:en)?|and(?:en|in|innen)?|[-\\\\s]?thesis)(?![a-z])'],
+  // #517: "Studentische Abschlussarbeit", "Bachelor- oder Masterarbeit"
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + TRAINING_AD_THESIS_LEAD_IN + '(?:abschluss|diplom)arbeit(?:en)?(?![a-z])'],
+  ['abschlussarbeit', TRAINING_AD_LEAD_IN + TRAINING_AD_THESIS_LEAD_IN + '(?:bachelor|master)(?:arbeit(?:en)?|and(?:en|in|innen)?|[-\\\\s]?thesis)(?![a-z])'],
   ['abschlussarbeit', TRAINING_AD_LEAD_IN + 'thesis(?![a-z])'],
   // "Student zur Erstellung einer Abschlussarbeit"
+  // #517 (decision Denis 2026-12-18, E5): "Intern", "Internship"; not "Interne Revision", "Internal"
+  ['praktikum', TRAINING_AD_LEAD_IN + 'intern(?:s|ships?)?(?![a-z])' + TRAINING_STAFF_AFTER],
   ['abschlussarbeit', 'student(?:en|in|innen)?\\\\s+(?:zur|fuer\\\\s+die)\\\\s+(?:erstellung|anfertigung)\\\\s+(?:einer|ihrer|seiner|der)\\\\s+(?:(?:abschluss|diplom|bachelor|master)arbeit|thesis)(?![a-z])'],
   // advertising lead-in: "Starte deine Ausbildung als …", "Jumpstart in Deine Ausbildung zum …"
   ['ausbildung', '.*(?<![a-z])(?:deine|ihre|eure|unsere)\\\\s+' + TRAINING_AD_ADJECTIVES + TRAINING_AD_TO],
@@ -499,10 +526,54 @@ const TRAINING_AD_OPTIONAL = /^\\s*(?:(?:ist|sind|auch|ebenfalls|gerne)\\s+)*moe
 const GENDER_ENDING = /[\\/*:_](?:innen|in|r|n|e)(?![a-z])/g;
 const TRAINING_AD_SPLIT = new RegExp('[:/|,;' + String.fromCharCode(8211) + String.fromCharCode(8212) + ']|\\\\s-\\\\s');
 
+// ---- #517: the word at the end of a title part or alone in brackets (finding M13) ----
+// "Mechatroniker Ausbildung 2027", "Sales Trainee", "Kaufmann für Büromanagement (Ausbildung)".
+// The words of TRAINING_AD_HEADS once more, without what may follow them.
+const TRAINING_AD_WORDS = [
+  ['ausbildung', '(?:[a-z0-9]+-)?(?:berufs)?ausbildung'],
+  ['ausbildung', 'ausbildungs(?:platz|plaetze|stellen?)'],
+  ['ausbildung', 'azubis?|auszubildende[rn]?'],
+  ['praktikum', '(?:[a-z0-9]+-)?[a-z]*praktik(?:um|a)'],
+  ['praktikum', '[a-z]*praktikant(?:en|in|innen)?'],
+  ['praktikum', 'internships?'],
+  ['duales_studium', 'duales\\\\s+[a-z]*studium|dualstudium'],
+  ['duales_studium', 'duale?[rn]?\\\\s+(?:student(?:en|in|innen)?|studierende[rn]?)'],
+  ['werkstudent', 'werkstudent(?:en|in|innen)?|werkstudierende[rn]?|working\\\\s+students?'],
+  ['trainee', 'trainee(?:-?programm|stelle|ship)?'],
+  ['abschlussarbeit', '(?:abschluss|diplom|bachelor|master)arbeit(?:en)?'],
+  ['abschlussarbeit', '(?:(?:bachelor|master)[-\\\\s]?)?thesis'],
+];
+// A year may follow: "Ausbildung 2027", "Ausbildung ab 2027".
+const TRAINING_AD_YEAR = '(?:\\\\s+(?:ab\\\\s+)?20\\\\d\\\\d)?';
+// End of a title part. "Intern" counts here too ("Marketing Intern"), but not alone in brackets,
+// where it reads as "internal posting" ("Sachbearbeiter (intern)").
+const TRAINING_AD_ENDS = TRAINING_AD_WORDS.concat([['praktikum', 'interns?']])
+  .map(([kind, word]) => [kind, new RegExp('^(.*\\\\s)(?:' + word + ')' + TRAINING_AD_YEAR + '$')]);
+const TRAINING_AD_BRACKETS = TRAINING_AD_WORDS
+  .map(([kind, word]) => [kind, new RegExp('^' + TRAINING_AD_LEAD_IN + '(?:' + word + ')' + TRAINING_AD_YEAR + '$')]);
+// Words before the training word that make the title a job for staff who look after trainees
+// ("Referent Ausbildung", "Betreuer Werkstudenten", "Leiter (Ausbildung)"). Conservative: in doubt
+// the ad stays a regular job.
+const TRAINING_STAFF_BEFORE = /ausbilder|ausbildungs|lehr|dozent|praxisanleit|trainer|referent|leiter|leitung|koordinator|betreuer|betreuung|paedagog|coach|mentor|(?<![a-z])manager|recruiter|beauftragte|verantwortliche|sachbearbeit|spezialist|expert|partner/;
+// The word right before the training word names it as a condition or an extra ("mit Ausbildung",
+// "ohne Ausbildung", "nach der Ausbildung", "Studium oder Ausbildung").
+const TRAINING_WORD_NOT_OFFERED = /(?:^|\\s)(?:mit|ohne|nach|vor|statt|waehrend|trotz|oder|und|inkl|inklusive|plus|durch|fuer|der|die|den|dem|k?eine[rnm]?|zur|zum|auch|(?:unser|ihr|dein|eur)e[rnm]?)\\s$/;
+
+function trainingWordAtEnd(part) {
+  for (const [kind, re] of TRAINING_AD_ENDS) {
+    const m = re.exec(part);
+    if (m && !TRAINING_STAFF_BEFORE.test(m[1]) && !TRAINING_WORD_NOT_OFFERED.test(m[1])) return kind;
+  }
+  return '';
+}
+
 // 'ausbildung', 'praktikum', 'duales_studium', 'werkstudent', 'trainee' or 'abschlussarbeit' when the
-// job title offers such a position, else ''. The first title part that counts decides.
+// job title offers such a position, else ''. The first title part that counts decides: it starts
+// with the word (TRAINING_AD_HEADS) or ends with it (#517). After that a bracket that holds nothing
+// but the word counts ("(Ausbildung)", "(Praktikum 2027)"), unless the title names staff.
 function trainingAdKind(title) {
-  const t = foldUmlauts(cleanText(title)).replace(/\\([^)]*\\)/g, ' ').replace(GENDER_ENDING, '');
+  const folded = foldUmlauts(cleanText(title)).replace(GENDER_ENDING, '');
+  const t = folded.replace(/\\([^)]*\\)/g, ' ');
   for (const raw of t.split(TRAINING_AD_SPLIT)) {
     const part = raw.replace(/\\s+/g, ' ').trim();
     if (!part || TRAINING_AD_REQUIREMENT.test(part)) continue;
@@ -510,6 +581,13 @@ function trainingAdKind(title) {
       const m = re.exec(part);
       if (m && !TRAINING_AD_OPTIONAL.test(part.slice(m[0].length))) return kind;
     }
+    const atEnd = trainingWordAtEnd(part);
+    if (atEnd) return atEnd;
+  }
+  if (TRAINING_STAFF_BEFORE.test(t)) return '';
+  for (const b of folded.match(/\\([^)]*\\)/g) || []) {
+    const inner = b.slice(1, -1).replace(/\\s+/g, ' ').trim();
+    for (const [kind, re] of TRAINING_AD_BRACKETS) if (re.test(inner)) return kind;
   }
   return '';
 }
@@ -555,7 +633,8 @@ function adAgeNeedsHuman(rp, postings) {
 // blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
 function detectExclusions(companyName, titles, blocklist) {
   const n = cleanText(companyName);
-  const out = EXCLUSION_PATTERNS.filter(([, re]) => re.test(n)).map(([id]) => id);
+  const folded = foldUmlauts(n);
+  const out = EXCLUSION_PATTERNS.filter(([, re]) => re.test(folded)).map(([id]) => id);
   if ((titles || []).some((t) => LEGAL_TITLE_HINT.test(cleanText(t)))) out.push('rechtsnah');
   const bl = blocklist || {};
   for (const id of ['personaldienstleister', 'konzern_verbund']) if (blocklistHit(n, bl[id])) out.push(id);
@@ -1735,7 +1814,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-18.10';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-21.1';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,

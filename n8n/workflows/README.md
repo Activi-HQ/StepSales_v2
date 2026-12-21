@@ -1498,6 +1498,40 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Schritte bis zum Betrieb, jeder mit eigenem „bestätige“:** fünf Config-Zeilen mit Werten (Denis; seit 2026-12-15 als Entwurf angelegt, Preis je Credit noch leer); Kostendeckel je Regel setzen; Aktivieren. Erledigt: Workflow in n8n übernommen (2026-12-15); Credential „StepSales Scraping Secret“ am Node „Start per Webhook“, Beschreibung angepasst, Webhook mit und ohne Secret aufgerufen (2026-12-17, #465).
 
+## Quelltext weiter als n8n: Lead-Ausschlüsse erweitert, Wortgrenzen (2026-12-21, #517)
+
+**Nur Quelltext. In n8n, in Airtable und bei TheirStack ist nichts geändert; kein Workflow wurde übernommen oder ausgeführt, kein Aufruf der TheirStack-Schnittstelle.** `lead-core` steht im Repo auf `2026-12-21.1` (Regeln `2026-12-21.1`); in n8n steht weiter `2026-12-18.10`. Betroffen sind alle Workflows, die `lead-core` einbetten: „Lead-Quellen (TheirStack)“, „TheirStack-Import“, „Lead-Quellen (Apify)“, „Leads aus Firmen“, „Anzeigentext nachtragen“.
+
+Grundlage: Entscheidung Denis vom 2026-12-18, 00:49 Uhr (E5, Option A) und Befund M13 der Tiefenprüfung vom 2026-12-17.
+
+**Firmenname (`detectExclusions`, `EXCLUSION_PATTERNS`).** Geprüft wird der Name in Kleinbuchstaben mit aufgelösten Umlauten.
+
+| Gruppe | Neu ausgeschlossen | Nicht mehr ausgeschlossen |
+| --- | --- | --- |
+| `rechtsnah` | jede Schreibweise mit „…anwalt/…anwälte“ (Patentanwälte, Fachanwälte, Anwaltsbüro, „Anwälte … & Kollegen“), Sozietät, Steuerkanzlei und die anderen „…kanzlei“-Zusammensetzungen (Rechts-, Notar-, Patent-, Wirtschaftskanzlei), Notare, Notarin, Notariat | „Notar“ nur noch als ganzes Wort: Notarzt bleibt Lead |
+| `oeffentlich` | Landratsamt, Finanzamt, Jobcenter, Agentur für Arbeit, Hochschule (auch Fach-, Volkshochschule), Landeshauptstadt, Hansestadt, Kreisstadt, Universitätsstadt, Bundesstadt, „… der Stadt …“, „…-Kreis“ (Rhein-Kreis) | „Stadt“ und „Kreis“ nur am Namensanfang („Stadt Köln“, „Kreis Soest“), nach „der“ oder in festen Zusammensetzungen (Stadtverwaltung, Stadtwerke, Stadtreinigung, Stadtentwässerung, Stadtkasse, Stadtbibliothek, Stadtarchiv, Stadtbetrieb(e); Kreisverwaltung, Kreisausschuss, Kreisklinik(en), Kreisklinikum, Kreiskrankenhaus, Kreisvolkshochschule). Stadtbäckerei, Stadtapotheke, „Hotel Stadt Hamburg“, „Autohaus Kreis“ bleiben Leads |
+| `oeffentlich` (E5) | Kammern: IHK, HWK, Handelskammer, Handwerkskammer und die Berufskammern (Ärzte-, Apotheker-, Psychotherapeuten-, Rechtsanwalts-, Notar-, Steuerberater-, Wirtschaftsprüfer-, Architekten-, Ingenieur-, Landwirtschafts-, Pflege-, Arbeitnehmerkammer). Krankenkassen: Krankenkasse, Ersatzkasse, AOK, BKK, IKK, DAK-Gesundheit. Kirchengemeinden: Kirchengemeinde, Kirchgemeinde, Pfarrgemeinde, Pfarrei, Pfarramt | – |
+
+Kammern, Krankenkassen und Kirchengemeinden laufen unter `oeffentlich`, weil `Firmen.Ausschlüsse` eine feste Auswahlliste ist; eine eigene Gruppe bräuchte neue Optionen in Airtable.
+
+**Titel (`trainingAdKind`).** Bisher zählte ein Titelteil nur, wenn er mit dem Wort beginnt. Neu:
+
+- **Wort am Ende eines Titelteils**, auch mit Jahr: „Mechatroniker Ausbildung 2027“, „Kaufmann für Büromanagement Ausbildung ab 2027“, „Sales Trainee“, „Marketing Praktikum“, „Controlling Werkstudent“.
+- **Wort allein in Klammern**, auch mit Jahr: „Kaufmann für Büromanagement (Ausbildung)“, „Koch (Ausbildung 2027)“, „Vertriebsmitarbeiter (Trainee)“. Eine Klammer mit mehr Text („(Ausbildung oder Studium)“, „(Ausbildung erwünscht)“) zählt nicht.
+- Beides zählt **nicht**, wenn davor Personal steht, das ausbildet oder betreut („Referent Ausbildung“, „Leiter Ausbildung“, „Betreuer Werkstudenten“, „Personalreferent (Ausbildung)“), oder das Wort eine Bedingung ist („ohne Ausbildung“, „mit Ausbildung“, „nach der Ausbildung“, „Studium oder Ausbildung“). Im Zweifel bleibt die Anzeige eine gewöhnliche Stelle.
+- **Neue Schreibweisen am Anfang:** „IT-Praktikum“ (Vorsilbe mit Bindestrich), „Studentische Abschlussarbeit“, „Bachelor- oder Masterarbeit“, „Bachelor- und Masterarbeiten“.
+- **„Intern“, „Internship“** (E5), Gruppe `praktikum`: am Anfang oder Ende eines Titelteils; „Internship“ auch allein in Klammern. Nicht: „Interne Revision“, „Interner Vertrieb“, „Internal Auditor“, „Sachbearbeiter (intern)“.
+
+**TheirStack-Suche (Bezug #325, #498).** Die Muster für `job_title_pattern_not` entstehen weiter aus `TRAINING_AD_HEADS`; die neuen Titelanfänge („IT-Praktikum“, „Studentische Abschlussarbeit“, „Bachelor- oder Masterarbeit“, „Intern“, „Internship“) stehen damit nach der nächsten Übernahme von selbst in der Suche. Titelende und Klammern prüft nur `lead-core` nach dem Lesen: Die Suche schaut wie bisher nur auf den Titelanfang und kommt ohne Vorausschau aus, also kann sie „Referent Ausbildung“ nicht von „Mechatroniker Ausbildung“ trennen. Solche Anzeigen kosten weiter einen Credit. Der Branchenfilter (#498) ist nicht geändert: Patentanwälte fallen unter Legal Services, Krankenkassen unter Insurance Carriers, beide stehen schon in `THEIRSTACK_EXCLUDED_INDUSTRIES`. Für Kammern und Kirchengemeinden ist keine Branche eingetragen; dafür müsste der Branchenkatalog von TheirStack gelesen werden (nicht geschehen, Annahme ungeprüft).
+
+**Wirkung auf den Bestand:** `Firmen.Ausschlüsse` schreiben die Importe für Firmen, die im Lauf vorkommen. „Leads aus Firmen“ prüft den Namen bei jedem Lauf neu (`evaluateEligibility`): Ein bestehender Lead einer jetzt ausgeschlossenen Firma wird `blocked` (`excluded_oeffentlich`, `excluded_rechtsnah`); ein bisher zu Unrecht gesperrter Lead (z. B. Stadtapotheke) wird nur frei, wenn der Ausschluss nicht schon in `Firmen.Ausschlüsse` gespeichert ist. Gespeicherte Ausschlüsse nimmt kein Workflow zurück. Die Titelregel gilt wie bei #320 nur für neue Leads.
+
+**Nicht geprüft (Annahmen):** wie viele Firmen und Anzeigen des Bestands betroffen sind (kein Lesen aus Airtable); Marken ohne das Wort „Krankenkasse“ (z. B. Barmer, Techniker) erkennt die Namensregel nicht, dafür ist die Sperrliste (`config/sperrliste.json`) da; Bistum, Diözese und Landeskirche sind nicht aufgenommen (die Entscheidung nennt Kirchengemeinden).
+
+**Tests:** `agent/tests/test_lead_core.py` (`test_exclusions_extended_and_whole_words`, `test_training_word_at_title_end_and_in_brackets`), `agent/tests/test_theirstack_core.py` (neue Titel in beiden Listen, ausgelassene Einträge jetzt 1, 17, 18).
+
+**Übernahme nach n8n:** erst nach „bestätige“, nach `docs/runbooks/n8n-abgleich.md`.
+
 ## Quelltext weiter als n8n: ausgeschlossene Branchen schon in der Suche (2026-12-17, #498)
 
 **Nur Quelltext. In n8n, Airtable und bei TheirStack ist nichts geändert; es gab keinen Aufruf der TheirStack-Schnittstelle, auch keine Zählung** (Zählung entfällt, Entscheidung Denis im Sprachchat 2026-12-17, 17:07 Uhr). `theirstack-core` steht im Repo auf `2026-12-17.1`; `lead-core` ist nicht angefasst. Übernahme nach n8n erst nach „bestätige“.
