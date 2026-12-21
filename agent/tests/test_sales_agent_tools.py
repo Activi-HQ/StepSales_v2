@@ -10,7 +10,7 @@ from livekit.agents.llm import ToolError
 
 from stepsales_agent.main import _report_technical_outcome
 from stepsales_agent.n8n_client import ToolRejected, ToolsUnavailable
-from stepsales_agent.sales_agent import CallState, SalesAgent
+from stepsales_agent.sales_agent import MAX_MAILS_PER_CALL, CallState, SalesAgent
 
 
 class FakeClient:
@@ -27,6 +27,14 @@ class FakeClient:
 
     async def aclose(self) -> None:
         return None
+
+
+ADDRESS_ARGS = {
+    "company_name": "TEST Musterbau GmbH",
+    "street": "Teststraße 1",
+    "postal_code": "10115",
+    "city": "Berlin",
+}
 
 
 def _agent(client: FakeClient, state: CallState | None = None) -> tuple[SalesAgent, CallState]:
@@ -54,16 +62,26 @@ async def test_offer_id_tracked_for_payment_link() -> None:
     client = FakeClient({"create_offer": {"offer_id": "OFF-1", "final_price": 1490}})
     agent, state = _agent(client)
     await agent.create_offer(None, package_id="MULTI_M")
-    await agent.send_payment_link(None, offer_id="OFF-1", email="a@example.com")
+    await agent.confirm_email(None, email="a@example.com", confirmed=True)
+    await agent.save_billing_address(None, confirmed=True, **ADDRESS_ARGS)
+    await agent.send_payment_link(
+        None, offer_id="OFF-1", email="a@example.com", purchase_confirmed=True
+    )
     assert state.offer_ids == ["OFF-1"]
-    assert [c[0] for c in client.calls] == ["create_offer", "send_payment_link"]
+    assert [c[0] for c in client.calls] == [
+        "create_offer",
+        "save_billing_address",
+        "send_payment_link",
+    ]
 
 
 async def test_payment_link_for_unknown_offer_refused() -> None:
     client = FakeClient()
     agent, _ = _agent(client)
     with pytest.raises(ToolError):
-        await agent.send_payment_link(None, offer_id="OFF-INVENTED", email="a@example.com")
+        await agent.send_payment_link(
+            None, offer_id="OFF-INVENTED", email="a@example.com", purchase_confirmed=True
+        )
     assert client.calls == []
 
 
@@ -156,12 +174,14 @@ async def test_technical_fallback_swallows_backend_failure() -> None:
 async def test_recap_followup_does_not_need_offer_id() -> None:
     client = FakeClient({"send_followup": {"status": "queued"}})
     agent, _ = _agent(client)
+    await agent.confirm_email(None, email="a@example.com", confirmed=True)
     await agent.send_followup(None, email="a@example.com", followup_type="recap", summary="kurz")
     assert client.calls == [
         (
             "send_followup",
             {
                 "email": "a@example.com",
+                "email_confirmed": True,
                 "followup_type": "recap",
                 "offer_id": None,
                 "summary": "kurz",
@@ -183,6 +203,7 @@ async def test_schedule_second_call_requires_topic_and_forwards_args() -> None:
     agent, _ = _agent(client)
     params = inspect.signature(SalesAgent.schedule_second_call).parameters
     assert params["topic"].default is inspect.Parameter.empty
+    await agent.confirm_email(None, email="a@example.com", confirmed=True)
     await agent.schedule_second_call(
         None,
         start_iso="2026-12-01T10:30:00+01:00",
@@ -194,6 +215,7 @@ async def test_schedule_second_call_requires_topic_and_forwards_args() -> None:
     assert args["start_iso"] == "2026-12-01T10:30:00+01:00"
     assert args["topic"] == "Paket M, GF-Freigabe"
     assert args["email"] == "a@example.com"
+    assert args["email_confirmed"] is True
 
 
 def test_payment_received_is_not_an_agent_tool() -> None:
@@ -295,3 +317,153 @@ async def test_offer_needs_exactly_package_or_channels(kwargs: dict) -> None:
     with pytest.raises(ToolError):
         await agent.create_offer(None, **kwargs)
     assert client.calls == []
+
+
+# --- #523 (M17): Bestätigung als Zustand, Empfänger gebunden, Obergrenze ---
+
+
+async def test_send_without_confirmation_is_rejected() -> None:
+    """Versand ohne Bestätigung abgelehnt: kein confirm_email, also geht nichts an n8n."""
+    client = FakeClient({"create_offer": {"offer_id": "OFF-1"}})
+    agent, state = _agent(client)
+    await agent.create_offer(None, package_id="MULTI_M")
+    with pytest.raises(ToolError, match="nicht bestätigt"):
+        await agent.send_followup(None, email="a@example.com", followup_type="recap")
+    with pytest.raises(ToolError, match="nicht bestätigt"):
+        await agent.send_followup(
+            None, email="a@example.com", followup_type="offer", offer_id="OFF-1"
+        )
+    with pytest.raises(ToolError, match="nicht bestätigt"):
+        await agent.schedule_second_call(
+            None, start_iso="2026-12-01T10:30:00+01:00", topic="x", email="a@example.com"
+        )
+    assert [c[0] for c in client.calls] == ["create_offer"]
+    assert state.mails_sent == 0
+
+
+async def test_confirm_email_needs_true_and_a_valid_address() -> None:
+    agent, state = _agent(FakeClient())
+    with pytest.raises(ToolError):
+        await agent.confirm_email(None, email="a@example.com", confirmed=False)
+    with pytest.raises(ToolError):
+        await agent.confirm_email(None, email="kein-at", confirmed=True)
+    assert state.confirmed_email is None
+    out = await agent.confirm_email(None, email=" Anna@Example.com ", confirmed=True)
+    assert out == {"email": "anna@example.com", "confirmed": True}
+    assert state.confirmed_email == "anna@example.com"
+
+
+async def test_mail_goes_only_to_the_confirmed_address() -> None:
+    client = FakeClient()
+    agent, state = _agent(client)
+    await agent.confirm_email(None, email="anna@example.com", confirmed=True)
+    with pytest.raises(ToolError, match="weicht"):
+        await agent.send_followup(None, email="fremd@example.org", followup_type="recap")
+    assert client.calls == []
+    # gleiche Adresse in anderer Schreibweise: gesendet wird die bestätigte Fassung
+    await agent.send_followup(None, email="Anna@Example.com", followup_type="recap")
+    assert client.calls[0][1]["email"] == "anna@example.com"
+    # Korrektur im Gespräch: erst neu bestätigen, dann geht es an die neue Adresse
+    await agent.confirm_email(None, email="anna.neu@example.com", confirmed=True)
+    with pytest.raises(ToolError, match="weicht"):
+        await agent.send_followup(None, email="anna@example.com", followup_type="recap")
+    await agent.send_followup(None, email="anna.neu@example.com", followup_type="recap")
+    assert [c[1]["email"] for c in client.calls] == ["anna@example.com", "anna.neu@example.com"]
+    assert state.mails_sent == 2
+
+
+async def test_second_call_without_email_needs_no_confirmation() -> None:
+    client = FakeClient({"schedule_second_call": {"termin_id": "T-1"}})
+    agent, state = _agent(client)
+    await agent.schedule_second_call(None, start_iso="2026-12-01T10:30:00+01:00", topic="x")
+    assert client.calls == [
+        ("schedule_second_call", {"start_iso": "2026-12-01T10:30:00+01:00", "topic": "x"})
+    ]
+    assert state.mails_sent == 0
+
+
+async def test_payment_link_needs_purchase_address_and_email_state() -> None:
+    client = FakeClient({"create_offer": {"offer_id": "OFF-1"}})
+    agent, state = _agent(client)
+    await agent.create_offer(None, package_id="MULTI_M")
+
+    async def send(**kw: Any) -> None:
+        args = {"offer_id": "OFF-1", "email": "a@example.com", "purchase_confirmed": True} | kw
+        await agent.send_payment_link(None, **args)
+
+    with pytest.raises(ToolError, match="Kaufzusage"):
+        await send(purchase_confirmed=False)
+    with pytest.raises(ToolError, match="Rechnungsanschrift"):
+        await send()
+    # eine abgelehnte Anschrift zählt nicht als bestätigt
+    with pytest.raises(ToolError):
+        await agent.save_billing_address(None, confirmed=False, **ADDRESS_ARGS)
+    assert state.billing_confirmed is False
+    await agent.save_billing_address(None, confirmed=True, **ADDRESS_ARGS)
+    with pytest.raises(ToolError, match="nicht bestätigt"):
+        await send()
+    await agent.confirm_email(None, email="a@example.com", confirmed=True)
+    with pytest.raises(ToolError, match="weicht"):
+        await send(email="b@example.com")
+    assert "send_payment_link" not in [c[0] for c in client.calls]
+    await send()
+    assert client.calls[-1] == (
+        "send_payment_link",
+        {
+            "offer_id": "OFF-1",
+            "email": "a@example.com",
+            "email_confirmed": True,
+            "purchase_confirmed": True,
+        },
+    )
+
+
+async def test_billing_state_only_after_successful_write() -> None:
+    client = FakeClient({"save_billing_address": ToolsUnavailable("down")})
+    agent, state = _agent(client)
+    with pytest.raises(ToolError):
+        await agent.save_billing_address(None, confirmed=True, **ADDRESS_ARGS)
+    assert state.billing_confirmed is False
+
+
+async def test_mail_cap_per_call() -> None:
+    client = FakeClient({"send_followup": ToolRejected("test_mode", "x")})
+    agent, state = _agent(client)
+    await agent.confirm_email(None, email="a@example.com", confirmed=True)
+    # eine abgelehnte Mail zählt nicht
+    with pytest.raises(ToolError):
+        await agent.send_followup(None, email="a@example.com", followup_type="recap")
+    assert state.mails_sent == 0
+    client.responses = {"schedule_second_call": {"termin_id": "T", "confirmation_mail": "sent"}}
+    for _ in range(MAX_MAILS_PER_CALL - 1):
+        await agent.send_followup(None, email="a@example.com", followup_type="recap")
+    await agent.schedule_second_call(
+        None, start_iso="2026-12-01T10:30:00+01:00", topic="x", email="a@example.com"
+    )
+    assert state.mails_sent == MAX_MAILS_PER_CALL
+    sent = len(client.calls)
+    with pytest.raises(ToolError, match="Obergrenze"):
+        await agent.send_followup(None, email="a@example.com", followup_type="recap")
+    with pytest.raises(ToolError, match="Obergrenze"):
+        await agent.schedule_second_call(
+            None, start_iso="2026-12-02T10:30:00+01:00", topic="x", email="a@example.com"
+        )
+    # eine neu bestätigte Adresse hebt die Obergrenze nicht auf
+    await agent.confirm_email(None, email="b@example.com", confirmed=True)
+    with pytest.raises(ToolError, match="Obergrenze"):
+        await agent.send_followup(None, email="b@example.com", followup_type="recap")
+    assert len(client.calls) == sent
+    # ohne Mail bleibt der Termin möglich
+    await agent.schedule_second_call(None, start_iso="2026-12-02T10:30:00+01:00", topic="x")
+
+
+async def test_failed_appointment_mail_does_not_count() -> None:
+    client = FakeClient(
+        {"schedule_second_call": {"termin_id": "T", "confirmation_mail": "failed: test_mode"}}
+    )
+    agent, state = _agent(client)
+    await agent.confirm_email(None, email="a@example.com", confirmed=True)
+    await agent.schedule_second_call(
+        None, start_iso="2026-12-01T10:30:00+01:00", topic="x", email="a@example.com"
+    )
+    assert state.mails_sent == 0

@@ -724,6 +724,7 @@ ADDRESS = {
     "Rechnung Straße": "Teststraße 1",
     "Rechnung PLZ": "10115",
     "Rechnung Ort": "Berlin",
+    "Rechnungsanschrift bestätigt am": "2026-11-26T08:30:00.000Z",
 }
 
 
@@ -736,7 +737,12 @@ def _payment_check(
 ) -> dict[str, Any]:
     req = dict(REQ, tool="send_payment_link", key="call-TEST-0001:send_payment_link:5", seq=5)
     req["args"] = (
-        {"offer_id": "call-TEST-0001:create_offer:2", "email": "anna@example.invalid"}
+        {
+            "offer_id": "call-TEST-0001:create_offer:2",
+            "email": "anna@example.invalid",
+            "email_confirmed": True,
+            "purchase_confirmed": True,
+        }
         if args is None
         else args
     )
@@ -782,6 +788,23 @@ def test_payment_link_rejects_before_invoice_workflow(agent_tools_src: str) -> N
 
     assert code(args={"email": "anna@example.invalid"}) == "offer_not_found"
     assert code(args={"offer_id": "x:create_offer:2", "email": "kein-at"}) == "invalid_email"
+    # #523 (M17): ohne Kaufzusage bzw. ohne bestätigte Adresse keine Rechnung
+    full = {
+        "offer_id": "x:create_offer:2",
+        "email": "anna@example.invalid",
+        "email_confirmed": True,
+        "purchase_confirmed": True,
+    }
+    assert code(args=full | {"purchase_confirmed": "true"}) == "purchase_not_confirmed"
+    assert code(args={k: v for k, v in full.items() if k != "purchase_confirmed"}) == (
+        "purchase_not_confirmed"
+    )
+    assert code(args={k: v for k, v in full.items() if k != "email_confirmed"}) == (
+        "email_not_confirmed"
+    )
+    # Anschrift am Lead ohne „Rechnungsanschrift bestätigt am“ zählt nicht
+    unconfirmed = {k: v for k, v in ADDRESS.items() if k != "Rechnungsanschrift bestätigt am"}
+    assert code(lead=dict(LEAD, **unconfirmed)) == "billing_address_missing"
     assert code(lead=dict(LEAD, **ADDRESS, DNC=True)) == "lead_dnc"
     assert code(lead=dict(LEAD)) == "billing_address_missing"
     for field in ("Rechnung Straße", "Rechnung Ort"):
@@ -2065,7 +2088,12 @@ def test_offer_mail_lists_channel_positions(agent_tools_src: str) -> None:
     req = dict(
         REQ,
         tool="send_followup",
-        args={"followup_type": "offer", "offer_id": REQ["key"], "email": "anna@example.invalid"},
+        args={
+            "followup_type": "offer",
+            "offer_id": REQ["key"],
+            "email": "anna@example.invalid",
+            "email_confirmed": True,
+        },
     )
     nodes = {
         "Validate request": [req],

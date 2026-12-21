@@ -7,6 +7,7 @@ Status entscheidet n8n; der Agent schickt nur, was im Gespräch gesagt wurde.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -42,6 +43,16 @@ UNAVAILABLE_MESSAGE = (
 )
 
 
+# #523: höchstens so viele Mails je Anruf (Angebot, Zusammenfassung, Material, Terminbestätigung,
+# Rechnung zusammen). Gezählt wird im Code, nicht vom Modell.
+MAX_MAILS_PER_CALL = 5
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _norm_email(email: str | None) -> str:
+    return (email or "").strip().lower()
+
+
 @dataclass
 class CallState:
     """Autoritativer Sitzungszustand (Code-seitig, nicht vom Modell)."""
@@ -50,6 +61,11 @@ class CallState:
     outcome: str | None = None
     offer_ids: list[str] = field(default_factory=list)
     tool_failures: int = 0
+    # #523: Bestätigungen als Zustand. Versand geht nur an confirmed_email (gesetzt von
+    # confirm_email), die Rechnung nur nach save_billing_address in diesem Gespräch.
+    confirmed_email: str | None = None
+    billing_confirmed: bool = False
+    mails_sent: int = 0
     # nur Inbound: geprüfte Kampagnen-ID nach der Zuordnung (Session Tag am Ende, #327)
     campaign_id: str | None = None
     # #360: Zustand des Hormon-Moduls, nur wenn eingeschaltet (Session Tags am Ende)
@@ -110,6 +126,51 @@ class SalesAgent(Agent):
             self._state.tool_failures += 1
             logger.warning("tool unavailable", extra={"tool": tool})
             raise ToolError(UNAVAILABLE_MESSAGE) from exc
+
+    def _mail_recipient(self, email: str) -> str:
+        """Gibt die bestätigte Adresse zurück oder lehnt ab (#523). Der Empfänger kommt aus
+        dem Zustand, nicht aus dem Tool-Argument."""
+        confirmed = self._state.confirmed_email
+        if not confirmed:
+            raise ToolError(
+                "E-Mail-Adresse ist nicht bestätigt – erst zurücklesen und bestätigen lassen, "
+                "dann confirm_email aufrufen"
+            )
+        if _norm_email(email) != confirmed:
+            raise ToolError(
+                "Diese E-Mail-Adresse weicht von der bestätigten ab – die neue Adresse erst "
+                "zurücklesen, bestätigen lassen und mit confirm_email festhalten"
+            )
+        if self._state.mails_sent >= MAX_MAILS_PER_CALL:
+            raise ToolError(
+                f"Obergrenze von {MAX_MAILS_PER_CALL} Mails in diesem Gespräch erreicht – "
+                "keine weitere Mail. Sag das offen."
+            )
+        return confirmed
+
+    @function_tool
+    async def confirm_email(
+        self, context: RunContext, email: str, confirmed: bool
+    ) -> dict[str, Any]:
+        """Hält die E-Mail-Adresse fest, nachdem die Person sie bestätigt hat. Vor jedem
+        Versand aufrufen; gesendet wird nur an diese Adresse. Bei einer Korrektur erneut
+        aufrufen.
+
+        Args:
+            email: Die zurückgelesene E-Mail-Adresse.
+            confirmed: Nur true, wenn die Adresse zurückgelesen und von der Person
+                ausdrücklich bestätigt wurde.
+        """
+        if confirmed is not True:
+            raise ToolError(
+                "E-Mail-Adresse ist nicht bestätigt – erst zurücklesen und bestätigen lassen, "
+                "dann mit confirmed=true festhalten"
+            )
+        address = _norm_email(email)
+        if not _EMAIL_RE.match(address):
+            raise ToolError("E-Mail-Adresse ist ungültig – noch einmal buchstabieren lassen")
+        self._state.confirmed_email = address
+        return {"email": address, "confirmed": True}
 
     @function_tool
     async def get_packages(self, context: RunContext) -> dict[str, Any]:
@@ -253,7 +314,7 @@ class SalesAgent(Agent):
         """Sendet eine Mail an die im Gespräch bestätigte Adresse.
 
         Args:
-            email: Von der Person bestätigte E-Mail-Adresse.
+            email: Von der Person bestätigte E-Mail-Adresse, vorher mit confirm_email festgehalten.
             followup_type: 'offer' (Angebot, braucht offer_id), 'recap' (Zusammenfassung)
                 oder 'material' (Paketinfos).
             offer_id: Aus create_offer, nur bei 'offer'.
@@ -262,16 +323,21 @@ class SalesAgent(Agent):
         """
         if followup_type == "offer" and not offer_id:
             raise ToolError("Für ein Angebot zuerst create_offer aufrufen (offer_id fehlt)")
-        return await self._call(
+        recipient = self._mail_recipient(email)
+        data = await self._call(
             "send_followup",
             {
-                "email": email,
+                "email": recipient,
+                # vom Code gesetzt, nicht vom Modell (#523); n8n lehnt ohne ab
+                "email_confirmed": True,
                 "followup_type": followup_type,
                 "offer_id": offer_id,
                 "summary": summary,
                 "agreed_next_contact": agreed_next_contact,
             },
         )
+        self._state.mails_sent += 1
+        return data
 
     @function_tool
     async def schedule_second_call(
@@ -285,12 +351,18 @@ class SalesAgent(Agent):
 
         Args:
             start_iso: Beginn in Europe/Berlin, ISO 8601, z. B. 2026-12-01T10:30:00+01:00.
-            email: Bestätigte E-Mail für die Terminbestätigung, falls gewünscht.
+            email: Bestätigte E-Mail für die Terminbestätigung, falls gewünscht; vorher mit
+                confirm_email festgehalten.
             topic: Pflicht. Worum es im Zweittermin geht und wo das Erstgespräch stand.
         """
-        return await self._call(
-            "schedule_second_call", {"start_iso": start_iso, "email": email, "topic": topic}
-        )
+        args: dict[str, Any] = {"start_iso": start_iso, "topic": topic}
+        if email and email.strip():
+            args["email"] = self._mail_recipient(email)
+            args["email_confirmed"] = True
+        data = await self._call("schedule_second_call", args)
+        if "email" in args and data.get("confirmation_mail", "sent") == "sent":
+            self._state.mails_sent += 1
+        return data
 
     @function_tool
     async def save_billing_address(
@@ -319,7 +391,7 @@ class SalesAgent(Agent):
                 "Anschrift ist nicht bestätigt – erst vorlesen und bestätigen lassen, "
                 "dann mit confirmed=true speichern"
             )
-        return await self._call(
+        data = await self._call(
             "save_billing_address",
             {
                 "company_name": company_name,
@@ -329,20 +401,47 @@ class SalesAgent(Agent):
                 "confirmed": True,
             },
         )
+        # erst nach bestätigtem Schreiben: Voraussetzung für send_payment_link (#523)
+        self._state.billing_confirmed = True
+        return data
 
     @function_tool
     async def send_payment_link(
-        self, context: RunContext, offer_id: str, email: str
+        self, context: RunContext, offer_id: str, email: str, purchase_confirmed: bool
     ) -> dict[str, Any]:
         """Sendet den Zahlungslink zu einem Angebot nach ausdrücklicher Kaufzusage.
 
         Args:
             offer_id: Aus create_offer in diesem Gespräch.
-            email: Von der Person bestätigte E-Mail-Adresse.
+            email: Von der Person bestätigte E-Mail-Adresse, vorher mit confirm_email festgehalten.
+            purchase_confirmed: Nur true, wenn die Person den Kauf dieses Angebots ausdrücklich
+                zugesagt hat.
         """
         if offer_id not in self._state.offer_ids:
             raise ToolError("Unbekannte offer_id – zuerst create_offer in diesem Gespräch")
-        return await self._call("send_payment_link", {"offer_id": offer_id, "email": email})
+        if purchase_confirmed is not True:
+            raise ToolError(
+                "Keine ausdrückliche Kaufzusage – erst fragen, ob die Person das Angebot "
+                "verbindlich bestellen will, dann mit purchase_confirmed=true senden"
+            )
+        if not self._state.billing_confirmed:
+            raise ToolError(
+                "Rechnungsanschrift ist in diesem Gespräch nicht bestätigt – erst zurücklesen, "
+                "bestätigen lassen und mit save_billing_address speichern"
+            )
+        recipient = self._mail_recipient(email)
+        data = await self._call(
+            "send_payment_link",
+            {
+                "offer_id": offer_id,
+                "email": recipient,
+                # beide vom Code gesetzt, nachdem der Zustand geprüft ist (#523)
+                "email_confirmed": True,
+                "purchase_confirmed": True,
+            },
+        )
+        self._state.mails_sent += 1
+        return data
 
     @function_tool
     async def log_call_outcome(

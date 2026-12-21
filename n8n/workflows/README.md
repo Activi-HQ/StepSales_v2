@@ -624,6 +624,22 @@ Freigabe: Denis im Chat, 2026-12-18, 17:46 Uhr („bestätige“ zur Übernahme 
 
 **Rückweg:** in n8n die Version „vorher“ wiederherstellen (`get_workflow_history`).
 
+## Quelltext weiter als n8n: Bestätigung im Code, Anruf↔Lead, stille Fälle (#523, 2026-12-21)
+
+Nur Quelltext, **nicht in n8n übernommen** und nichts aktiviert (erst nach „bestätige“). Reihenfolge: zuerst den Agent deployen, dann „Agent-Tools“ übernehmen, weil der Workflow Mails und Rechnungen ohne `email_confirmed` bzw. `purchase_confirmed` ablehnt und ein Agent-Stand vor #523 diese Kennzeichen nicht schickt ([Vertrag](../../docs/contracts/tools-webhook.md), „Bestätigung als Zustand“). „Nach Zahlung“ hängt nicht am Agent.
+
+| Workflow | Node | Änderung im Quelltext |
+| --- | --- | --- |
+| Agent-Tools | Check call lead, Call matches lead?, Respond mismatch (neu) | zwischen „Find call“ und „Route by tool“: `call_lead_mismatch` für alle sieben schreibenden Tools |
+| Agent-Tools | Follow-up: prepare | ohne `email_confirmed: true` → `email_not_confirmed` |
+| Agent-Tools | Appointment: check slot | `email` ohne `email_confirmed: true` → `email_not_confirmed`, kein Termin |
+| Agent-Tools | Payment link: check | ohne `purchase_confirmed: true` → `purchase_not_confirmed`; ohne `email_confirmed: true` → `email_not_confirmed`; Anschrift ohne `Rechnungsanschrift bestätigt am` → `billing_address_missing` |
+| Nach Zahlung | Plan | Fehler-Log „Einladung nicht möglich“ und „Bestätigung nicht möglich“ (Lead fehlt oder steht nicht auf `paid`/`onboarding_pending`), „Veröffentlichung offen“ nach `Config.onboarding_publish_warn_days` (Standard 2) |
+| Nach Zahlung | Mark payload, Log payload | je nicht verschickter Mail ein Eintrag „… blockiert“ mit dem Fehlercode von „Mail senden“ |
+| Nach Zahlung | Task sent?, Task failed?, Form: write warning (neu) | nach „Send task“: scheitert Telegram oder fehlt `telegram_chat_id`, Eintrag „Telegram-Aufgabe gescheitert“ (Stufe `error`, „Alert“ meldet); die Dankesseite kommt trotzdem |
+
+Die Einträge von „Plan“ und „Mark payload“ haben Stufe `warn` und werden wie „Angaben fehlen“ per Upsert über `Kurztext` geschrieben, also je Einreichung eine Zeile, solange der Zustand besteht. Annahme, nicht in n8n geprüft: Der Telegram-Node liefert bei Erfolg `ok: true` mit `result` und bei einem Fehler mit „continueRegularOutput“ ein Item mit `error`; „Task sent?“ wertet alles andere als gescheitert.
+
 ## Quelltext weiter als n8n: Inbound-Erkennung (#521, 2026-12-18)
 
 Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“, zusammen mit dem Deploy des Inbound-Agenten, weil Agent und Workflow die neuen Felder `status`/`dnc` gemeinsam brauchen).

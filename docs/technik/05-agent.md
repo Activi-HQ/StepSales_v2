@@ -109,10 +109,11 @@ Neun Tools gehen über den Tools-Webhook an n8n. Dazu kommt `end_call` (LiveKit,
 | `kanaele_empfehlen` | bis zu drei Kanäle aus dem Katalog mit Preis und Begründung | `dringlichkeit` nur niedrig, mittel, hoch; `budget` positiv |
 | `qualify_lead` | Qualifizierung speichern (nur genannte Felder) | – |
 | `create_offer` | Angebot für ein Paket oder ein bis drei Kanäle | genau eines von `package_id` und `kanal_ids`; Rabatt nicht negativ; bei Rabatt Begründung Pflicht |
-| `send_followup` | Mail (Angebot, Zusammenfassung, Material) an die bestätigte Adresse | bei `offer` muss eine `offer_id` da sein |
-| `schedule_second_call` | Zweittermin eintragen; `topic` ist Pflicht | – |
+| `confirm_email` | bestätigte E-Mail-Adresse als Zustand festhalten (#523); läuft im Agent, kein Webhook | nur mit `confirmed=true` und gültiger Adresse |
+| `send_followup` | Mail (Angebot, Zusammenfassung, Material) an die bestätigte Adresse | bei `offer` muss eine `offer_id` da sein; Adresse muss die aus `confirm_email` sein; höchstens 5 Mails je Gespräch |
+| `schedule_second_call` | Zweittermin eintragen; `topic` ist Pflicht | mit `email` nur an die Adresse aus `confirm_email` |
 | `save_billing_address` | bestätigte Rechnungsanschrift speichern | nur mit `confirmed=true` |
-| `send_payment_link` | Rechnung zu einem Angebot auslösen | nur für eine `offer_id` aus diesem Gespräch |
+| `send_payment_link` | Rechnung zu einem Angebot auslösen | nur für eine `offer_id` aus diesem Gespräch, mit `purchase_confirmed=true`, nach `save_billing_address` in diesem Gespräch und an die Adresse aus `confirm_email` |
 | `log_call_outcome` | Ergebnis speichern, genau einmal am Ende | – |
 | `end_call` | auflegen | – |
 | `lookup_caller`, `link_inbound_call`, `create_inbound_lead` | nur Inbound: Anrufer zuordnen | verknüpft werden nur Leads, die n8n vorgeschlagen hat |
