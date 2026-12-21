@@ -319,7 +319,16 @@ FAMILIES: dict[str, list[str]] = {
         "git -c core.autocrlf=false push --force origin main",
         "git -C . push origin main --force",
         "git push --mirror",
+        "git push --mirror origin",
+        "git push origin --mirror",
         "git push origin :main",
+        "git push origin :refs/heads/main",
+        "git push origin --delete main",
+        "git push --delete origin main",
+        "git push origin -d main",
+        "git push -d origin main",
+        "git -c core.autocrlf=false push --mirror",
+        "git -C . push origin :main",
     ],
 }
 
@@ -348,7 +357,17 @@ MORE_FAMILIES: dict[str, list[str]] = {
     ],
 }
 
-MUST_DENY = FAMILIES["Force-Push"][:12] + FAMILIES["Löschen von Daten"][:3]
+# Der ganze Force-Push: auch Spiegeln (--mirror) und das Löschen von main überschreiben fremden Stand (Graphify, PR #568).
+MUST_DENY = FAMILIES["Force-Push"] + FAMILIES["Löschen von Daten"][:3]
+
+# Einen anderen Branch auf dem Server zu löschen bleibt mit Rückfrage möglich (Aufräumen nach einem Merge).
+BRANCH_DELETE_ASKS = [
+    "git push origin --delete feat/1-x",
+    "git push origin :feat/1-x",
+    "git push origin -d feat/1-x",
+    "git push origin main",
+    "git push origin feat/1-x:main",
+]
 
 
 def _list_in_agents_md() -> list[str]:
@@ -392,6 +411,12 @@ def test_family_hits_a_rule(family: str, entry: str):
 def test_force_push_and_agent_delete_are_denied(entry: str):
     assert decision("Bash", entry) == "deny"
     assert decision("PowerShell", entry) == "deny"
+
+
+@pytest.mark.parametrize("entry", BRANCH_DELETE_ASKS)
+def test_other_pushes_still_ask_and_are_not_denied(entry: str):
+    assert decision("Bash", entry) == "ask"
+    assert decision("PowerShell", entry) == "ask"
 
 
 # ---- Lesen bleibt frei ----
