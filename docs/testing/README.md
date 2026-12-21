@@ -1,6 +1,6 @@
 # Tester und Coach – Überblick
 
-Stand: 2026-12-02, 22:15 CET; nachgezogen am 2026-12-10 (#315, gelesen im Repo `main` `696c8c7` und in #112) und am 2026-12-14 (Angaben zur LiveKit-CLI aus der LiveKit-Doku; in LiveKit selbst nichts gelesen). Eingerichtet wird Phase 1. Noch ist kein Testlauf eingetragen: `runs/` ist leer, in #112 sind 0 von 12 Läufen abgehakt. Issue #104, Entscheidungen in [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md). Sammel-Issue für die Testläufe der Phase 1: #112.
+Stand: 2026-12-02, 22:15 CET; nachgezogen am 2026-12-10 (#315, gelesen im Repo `main` `696c8c7` und in #112) und am 2026-12-14 (Angaben zur LiveKit-CLI aus der LiveKit-Doku; in LiveKit selbst nichts gelesen) und am 2026-12-21 (#315, Deploy-Stand und Console-Transkript über den LiveKit-Cloud-MCP in LiveKit gelesen). Eingerichtet wird Phase 1. Noch ist kein Testlauf eingetragen: `runs/` ist leer, in #112 sind 0 von 12 Läufen abgehakt. Issue #104, Entscheidungen in [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md). Sammel-Issue für die Testläufe der Phase 1: #112.
 
 ## Ziel
 
