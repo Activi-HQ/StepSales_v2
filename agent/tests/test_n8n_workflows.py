@@ -2203,13 +2203,34 @@ def _group_descriptions(text: str) -> list[tuple[str, str | None]]:
     starts = [m.start() for m in re.finditer(r"\.group\(", text)]
     for i, start in enumerate(starts):
         segment = text[start : starts[i + 1] if i + 1 < len(starts) else len(text)]
-        end = segment.find("})")
-        segment = segment[: end + 2] if end >= 0 else segment.split("\n", 1)[0]
+        segment = segment[: _call_end(segment)]
         name = re.match(r"\.group\(\s*'([^']*)'", segment)
         desc = re.search(r"description:\s*'((?:[^'\\]|\\.)*)'", segment)
         assert name, segment[:80]
         out.append((name.group(1), _unescape_js(desc.group(1)) if desc else None))
     return out
+
+
+def _call_end(segment: str) -> int:
+    """Ende des `.group(`-Aufrufs: Klammer auf Tiefe 0; Text in Anführungszeichen zählt nicht."""
+    depth, quote, i = 0, "", 0
+    while i < len(segment):
+        ch = segment[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = ""
+        elif ch in "'\"`":
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return len(segment)
 
 
 def _unescape_js(raw: str) -> str:
@@ -2248,6 +2269,7 @@ def test_group_description_parser_handles_parens_and_escapes() -> None:
         ".group('b', [f(y)], { description: 'it\\'s' })\n"
         ".group('c', [z])\n"
         ".group('d', [w], { description: 'Kan\\u00e4le \\x41' })\n"
+        ".group('e', [v], { description: 'mit })-Zeichen' })\n"
         "const other = { description: 'gehört zu keiner Gruppe' };\n"
     )
     assert _group_descriptions(text) == [
@@ -2255,4 +2277,5 @@ def test_group_description_parser_handles_parens_and_escapes() -> None:
         ("b", "it's"),
         ("c", None),
         ("d", "Kanäle A"),
+        ("e", "mit })-Zeichen"),
     ]
