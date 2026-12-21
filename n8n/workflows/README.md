@@ -390,6 +390,30 @@ Freigabe: Denis im Chat, 2026-12-17, 20:00 Uhr („Workflow alle auf live übert
 
 Neu in „Gate“: Ein Eintrag in `Config.call_days`, der keine Zahl von 1 bis 7 ist, oder ein leerer Teil (`1,,2`, `1,2,`) stoppt das Wählen mit Fehler; leer oder nur Leerzeichen = Mo–Fr. Kein Lauf. Das Dashboard mit derselben Regel (`call_days_invalid`) ist noch nicht auf Cloudflare (#508).
 
+## Stand in n8n: Lead-Workflows auf `main` `c8ca4dd` (2026-12-21, #517, #518)
+
+Freigabe: Adel im Chat, 2026-12-21, gegen 17:05 Uhr („bestätige“ zur Übernahme der drei Lead-Workflows, ohne Aktivieren und ohne Lauf). Übernommen 17:08–17:13 Uhr (Europe/Sarajevo) von Claude, Import im Editor über „Claude in Chrome“ auf dem PC von Adel, im Browser mit der n8n-Anmeldung von Denis; Verfahren wie im Abschnitt „Lead-Workflows auf `main` `14c5b25`“. Nicht aktiviert, nicht veröffentlicht, nicht ausgeführt; kein Aufruf bei TheirStack oder Apify, nichts in Airtable geschrieben.
+
+| Workflow | Vorher | Nachher (inaktiv, keine aktive Version) | Ergebnis Vergleich (`compare_export.mjs` gegen `c8ca4dd`) |
+| --- | --- | --- | --- |
+| Leads aus Firmen `sxsIozeOtAoN4TBk` | `68a86d3f-…` | `943596bb-4c79-430f-a4c4-913de441f2d8` | Code 3 von 3 gleich, Nodes 13/13, Verbindungen 12/12, Notiz 1/1; einzige Abweichung die Gruppe „Lesen“ nur in n8n (wie bisher) |
+| Lead-Quellen (TheirStack) `sfjTkghxLsk9h4iP` | `b404dbe0-…` | `60c17d4b-5d86-42fa-a362-573c3d7683fc` | gleich: Code 14 von 14, Nodes 51/51, Verbindungen 57/57, Notiz 1/1, Gruppen 8/8 |
+| Lead-Quellen (Apify) `XTKudoj6KRgFuq69` | `7e788a8d-…` | `9b89b446-720f-468f-9751-128b8814ca1a` | Code 5 von 5 gleich, Nodes 14/14, Verbindungen 14/14, Gruppen 3/3. 22 Abweichungen, keine im Code: 21 vom Typ „Parameter“ (Standardwerte, die n8n nicht speichert) und die Gruppe „Abruf“ mit anderen Nodes; dieselben 22 standen vor der Übernahme im Vergleich |
+
+**Was neu in n8n steht:** `lead-core` `2026-12-21.2`, Regeln `2026-12-21.2` (vorher `2026-12-18.10`): die erweiterten Lead-Ausschlüsse mit Wortgrenzen (#517, PR #567) und der Firmen-Abgleich ohne geteilte Domains mit DNC an der Firma (#518, PR #570); Einzelheiten in den Abschnitten „Lead-Ausschlüsse erweitert, Wortgrenzen“ und „Firmen-Abgleich und DNC an der Firma“. Geändert hat sich nur Code: 1 Node in „Leads aus Firmen“ („Leads berechnen“, 118.755 Zeichen), 10 in „Lead-Quellen (TheirStack)“ (die acht mit `lead-core`, dazu „Läufe vorbereiten“ und „Firmen vorbereiten“), 3 in „Lead-Quellen (Apify)“ („Aufbereiten“, „Läufe vorbereiten“, „Firmen vorbereiten“). `NUR_ZAEHLEN = true` in „Einstellungen“ unverändert.
+
+**Wie übernommen:** je Workflow eine Import-Datei aus der Definition in n8n (`get_workflow_details`), nur `jsCode` der abweichenden Nodes durch den Quelltext ersetzt, ohne `nodeGroups`; vor dem Import mit `compare_export.mjs` geprüft (Code gleich). Im Editor: alle Nodes löschen, importieren, speichern. Danach die vom Editor entfernten Standard-Parameter und die Gruppen mit `update_workflow` auf den Stand vor dem Import gesetzt (13, 48 und 2 Operationen, keine übersprungen). Zwischenversionen nach dem Import: `e163a750-…`, `c7dd44d5-…`, `6c9dd545-…`. Der Editor speichert in dieser n8n-Version selbst (`autosaved`): Zwischen dem Löschen und dem Import stand deshalb für einige Sekunden eine Version ohne Nodes im Verlauf (bei „Leads aus Firmen“ `9a2fa26e-…`). Die Workflows sind inaktiv; ein Lauf in diesen Sekunden hätte nichts getan.
+
+**Zusätzlich geprüft** (Definition vorher gegen nachher, ohne `jsCode`, `id`, `position`, `webhookId`): Parameter, Credentials, Verbindungen, Gruppen, Einstellungen, Name, Beschreibung und Tags gleich wie vorher. Der Editor vergibt beim Import die `id` aller Nodes neu und in „Lead-Quellen (TheirStack)“ die `webhookId` von „Start per Webhook“ und „Warten“; die Adresse `POST /webhook/stepsales-scraping-start` hängt am festen `path`.
+
+**Nicht übernommen:** „TheirStack-Import“ (in n8n nicht angelegt) und „Anzeigentext nachtragen“ (`voEnN7tYhwFYoCVs`, in n8n archiviert).
+
+**Nicht geprüft:** ein Lauf mit dem neuen Stand (braucht ein eigenes „bestätige“; ein Schreiblauf bei TheirStack kostet Credits). Zahl der betroffenen Firmen und Leads im Bestand (kein Lesen aus Airtable). Dieselbe Sitzung hat geändert und verglichen.
+
+**Folgen beim nächsten Lauf von „Leads aus Firmen“:** Ein bestehender Lead einer jetzt ausgeschlossenen Firma wird `blocked`. Ein Sperrwunsch (DNC) sperrt jede Firma mit demselben Datensatz, derselben echten Domain, einer gemeinsamen Nummer oder demselben Firmen-Schlüssel. Neu möglich sind die Prüfgründe `dnc_same_name_other_plz` und `phone_of_other_company`; Voice Control hat dafür noch keinen Text. `Regel-Version` der Leads wechselt auf `eligibility 2026-12-21.2 / lead-core 2026-12-21.2`.
+
+**Rückfall:** in n8n die Version „Vorher“ wiederherstellen (`get_workflow_history`), solange n8n sie aufbewahrt; sonst den Quelltext von `main` `1df7638` übernehmen. Braucht ein „bestätige“.
+
 ## Stand in n8n: Lead-Workflows auf `main` `1df7638` (2026-12-18, #494)
 
 Freigabe: Denis im Chat, 2026-12-18, 21:32 Uhr („bestätige“ zur Übernahme der Lead-Workflows). Übernommen 21:33–21:37 Uhr (Europe/Sarajevo) von Claude, Import im Editor über „Claude in Chrome“ im Browser von Denis, Verfahren wie im Abschnitt „Lead-Workflows auf `main` `14c5b25`“. Nicht aktiviert, nicht veröffentlicht, nicht ausgeführt; kein Aufruf bei TheirStack oder Apify, nichts in Airtable geschrieben.
@@ -647,6 +671,17 @@ Am Node „Appointment: calendar event“ ist jetzt die Credential „StepSales 
 
 - Damit gelten die Hinweise „Credential fehlt“ in den Tabellen oben und in der Credential-Liste nicht mehr.
 - Nicht geprüft: ob die OAuth-Verbindung funktioniert und ob `Config.kalender_id` stimmt. Das zeigt erst ein Lauf von `schedule_second_call`, und Agent-Tools ist inaktiv.
+
+### Agent-Tools übernommen: #523 und #438 (2026-12-21, 16:58 bis 17:01)
+
+Freigabe: Denis im Chat, 2026-12-21, 16:56 Uhr („Freigabe“ auf die Frage nach der Übernahme von Agent-Tools). Übernommen von Claude mit `update_workflow` aus dem Quelltext von `main` `c8ca4dd` in drei Schritten und einer Korrektur an der Notiz. Vorher `89d0ca8d` (Kalender-Credential), danach `6edd85b8-18fe-4473-a6da-b2c3c742b662`; nach dem Graphify-Hinweis in PR #575 die Gruppe `send_payment_link` wieder mit „bestätigte Rechnungsanschrift“, Version `a727c335-0d31-45a4-ad08-4a48a071cef6`. Der Workflow bleibt **inaktiv**, nichts veröffentlicht, nichts ausgeführt.
+
+- Neu: „Check call lead“, „Call matches lead?“ und „Respond mismatch“ zwischen „Find call“ und „Route by tool“ (#523, `call_lead_mismatch` für alle schreibenden Tools); „Channels: find statements“ zwischen „List active channels“ und „Channels result“ (#438, Tabelle `Marketing-Aussagen`); Feld `Leistungen` in „List active channels“.
+- Neuer Code in „Follow-up: prepare“, „Appointment: check slot“, „Payment link: check“, „Payment link result“ und „Channels result“.
+- Zwei Gruppenbeschreibungen (`kanaele_empfehlen`, `send_payment_link`) waren länger als die 145 Zeichen, die `update_workflow` annimmt. Sie sind im Quelltext gekürzt; ein Test prüft die Grenze für alle Workflows (`test_group_descriptions_fit_n8n_limit`).
+- Abgleich nach `docs/runbooks/n8n-abgleich.md` gegen diesen Quelltext (2026-12-21, 17:02 Uhr): „Ergebnis: gleich“, Code-Nodes 24 von 24 gleich, Nodes 68/68, Verbindungen 84/84, Notizen 1/1, Gruppen 10/10. Die Credential „StepSales Google Calendar“ an „Appointment: calendar event“ ist erhalten.
+- Nicht geprüft: ein Lauf. Agent-Tools ist inaktiv; die Pflichttests V10, V11, V12 und B01 (`docs/testing/CHANGE-RULES.md`) brauchen den Telefonie-Betrieb.
+- Rückweg: Version `89d0ca8d-e396-4a8d-8dee-8fbe3cd0b868` wiederherstellen, nur nach „bestätige“.
 
 ## Quelltext weiter als n8n: Leistungen und Marketing-Aussagen in `kanaele_empfehlen` (#438, 2026-12-21)
 
@@ -1552,6 +1587,8 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 ## Quelltext weiter als n8n: Firmen-Abgleich und DNC an der Firma (2026-12-21, #518)
 
+**Nachtrag 2026-12-21, 17:13 Uhr:** „Leads aus Firmen“, „Lead-Quellen (TheirStack)“ und „Lead-Quellen (Apify)“ stehen in n8n auf diesem Stand (`lead-core` `2026-12-21.2`), siehe „Stand in n8n: Lead-Workflows auf `main` `c8ca4dd`“. Nichts aktiviert, kein Lauf. Der Text unten beschreibt den Stand davor.
+
 **Nur Quelltext. In n8n und in Airtable ist nichts geändert; kein Workflow wurde übernommen oder ausgeführt.** `lead-core` steht im Repo auf `2026-12-21.2` (Regeln `2026-12-21.2`). Betroffen: „Lead-Quellen (TheirStack)“, „TheirStack-Import“, „Lead-Quellen (Apify)“ (Abgleich, Node „Firmen vorbereiten“ bzw. „Bekannte Firmen“/„Neue Firmen“) und „Leads aus Firmen“ (DNC, Zuordnung zum Lead). Grundlage: Befund M12 der Tiefenprüfung vom 2026-12-17.
 
 **1. Geteilte Domains sind keine Firmen-Domain** (`isSharedDomain`, wirkt in `normDomain` und `emailDomain`). Jobportale und Sammelseiten nach Namen mit jeder Länderendung (`SHARED_DOMAIN_NAMES`: StepStone, Indeed, XING, LinkedIn, kununu, Monster und weitere); Bewerbersysteme (join.com, personio.de/.com, softgarden, recruitee, greenhouse, workable und weitere), Social Media und Kurzlinks (facebook.com, instagram.com, linktr.ee, google.com und weitere), Baukästen mit Unterseiten je Kunde (wixsite.com, jimdofree.com und weitere) nach genauer Domain samt Unterdomains (`SHARED_DOMAINS`); dazu die Freemail-Anbieter (`FREEMAIL_DOMAINS`). Eine solche Adresse wird nicht gespeichert und ist kein Abgleich-Schlüssel. Steht sie bei einer bekannten Firma schon in `Website-Domain`, zählt sie beim Abgleich nicht mehr, und der nächste Import, der die Firma sieht, leert das Feld (`Website-Domain Quelle` bleibt dabei stehen).
@@ -1582,6 +1619,8 @@ Geschrieben wird `Firmen.DNC` weiterhin von keinem Workflow; die Prüfung rechne
 **Übernahme nach n8n:** erst nach „bestätige“, nach `docs/runbooks/n8n-abgleich.md`.
 
 ## Quelltext weiter als n8n: Lead-Ausschlüsse erweitert, Wortgrenzen (2026-12-21, #517)
+
+**Nachtrag 2026-12-21, 17:13 Uhr:** „Leads aus Firmen“, „Lead-Quellen (TheirStack)“ und „Lead-Quellen (Apify)“ stehen in n8n auf `lead-core` `2026-12-21.2` (enthält diesen Stand), siehe „Stand in n8n: Lead-Workflows auf `main` `c8ca4dd`“. Nichts aktiviert, kein Lauf, kein Aufruf bei TheirStack. Der Text unten beschreibt den Stand davor.
 
 **Nur Quelltext. In n8n, in Airtable und bei TheirStack ist nichts geändert; kein Workflow wurde übernommen oder ausgeführt, kein Aufruf der TheirStack-Schnittstelle.** `lead-core` steht im Repo auf `2026-12-21.1` (Regeln `2026-12-21.1`); in n8n steht weiter `2026-12-18.10`. Betroffen sind alle Workflows, die `lead-core` einbetten: „Lead-Quellen (TheirStack)“, „TheirStack-Import“, „Lead-Quellen (Apify)“, „Leads aus Firmen“, „Anzeigentext nachtragen“.
 

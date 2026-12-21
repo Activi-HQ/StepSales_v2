@@ -2191,3 +2191,91 @@ def test_empty_package_cap_uses_default(agent_tools_src: str) -> None:
     """Graphify, PR #539: leeres „Max Rabatt“ gilt als nicht gesetzt (Standard 10 %)."""
     ok = _offer_with(agent_tools_src, "10", "", discount_percent=10)
     assert ok["_action"] == "create", ok
+
+
+# Grenze des n8n-MCP-Werkzeugs update_workflow (gelesen 2026-12-21, #546)
+GROUP_DESCRIPTION_MAX = 145
+
+
+def _group_descriptions(text: str) -> list[tuple[str, str | None]]:
+    """Name und entschlüsselte Beschreibung je `.group(`-Aufruf (ohne Beschreibung: None)."""
+    out: list[tuple[str, str | None]] = []
+    starts = [m.start() for m in re.finditer(r"\.group\(", text)]
+    for i, start in enumerate(starts):
+        segment = text[start : starts[i + 1] if i + 1 < len(starts) else len(text)]
+        segment = segment[: _call_end(segment)]
+        name = re.match(r"\.group\(\s*'([^']*)'", segment)
+        desc = re.search(r"description:\s*'((?:[^'\\]|\\.)*)'", segment)
+        assert name, segment[:80]
+        out.append((name.group(1), _unescape_js(desc.group(1)) if desc else None))
+    return out
+
+
+def _call_end(segment: str) -> int:
+    """Ende des `.group(`-Aufrufs: Klammer auf Tiefe 0; Text in Anführungszeichen zählt nicht."""
+    depth, quote, i = 0, "", 0
+    while i < len(segment):
+        ch = segment[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = ""
+        elif ch in "'\"`":
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return len(segment)
+
+
+def _unescape_js(raw: str) -> str:
+    """Escapes eines JS-Strings auflösen (\\uXXXX, \\xXX, \\n, \\' usw.)."""
+    simple = {"n": "\n", "t": "\t", "r": "\r"}
+
+    def repl(m: re.Match[str]) -> str:
+        code = m.group(1) or m.group(2)
+        if code:
+            return chr(int(code, 16))
+        return simple.get(m.group(3), m.group(3))
+
+    return re.sub(r"\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(.))", repl, raw)
+
+
+def test_group_descriptions_fit_n8n_limit() -> None:
+    """Längere Gruppenbeschreibungen lassen sich nicht nach n8n übernehmen.
+
+    Quelltext und n8n liefen dann auseinander. Gezählt wird der Text, wie n8n ihn speichert
+    (Escapes aufgelöst); jeder `.group(`-Aufruf wird einzeln betrachtet.
+    """
+    src = Path(__file__).resolve().parents[2] / "n8n" / "workflows" / "src"
+    too_long = []
+    for path in sorted(src.glob("*.ts")):
+        for name, desc in _group_descriptions(path.read_text(encoding="utf-8")):
+            if desc is not None and len(desc) > GROUP_DESCRIPTION_MAX:
+                too_long.append(f"{path.name}: {name} ({len(desc)})")
+    assert not too_long, too_long
+    groups = _group_descriptions((src / "agent-tools.ts").read_text(encoding="utf-8"))
+    assert len(groups) == 10 and all(d for _, d in groups)
+
+
+def test_group_description_parser_handles_parens_and_escapes() -> None:
+    text = (
+        ".group('a', [x], { description: 'kurz (mit Klammer)' })\n"
+        ".group('b', [f(y)], { description: 'it\\'s' })\n"
+        ".group('c', [z])\n"
+        ".group('d', [w], { description: 'Kan\\u00e4le \\x41' })\n"
+        ".group('e', [v], { description: 'mit })-Zeichen' })\n"
+        "const other = { description: 'gehört zu keiner Gruppe' };\n"
+    )
+    assert _group_descriptions(text) == [
+        ("a", "kurz (mit Klammer)"),
+        ("b", "it's"),
+        ("c", None),
+        ("d", "Kanäle A"),
+        ("e", "mit })-Zeichen"),
+    ]
