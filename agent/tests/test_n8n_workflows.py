@@ -2208,8 +2208,21 @@ def _group_descriptions(text: str) -> list[tuple[str, str | None]]:
         name = re.match(r"\.group\(\s*'([^']*)'", segment)
         desc = re.search(r"description:\s*'((?:[^'\\]|\\.)*)'", segment)
         assert name, segment[:80]
-        out.append((name.group(1), re.sub(r"\\(.)", r"\1", desc.group(1)) if desc else None))
+        out.append((name.group(1), _unescape_js(desc.group(1)) if desc else None))
     return out
+
+
+def _unescape_js(raw: str) -> str:
+    """Escapes eines JS-Strings auflösen (\\uXXXX, \\xXX, \\n, \\' usw.)."""
+    simple = {"n": "\n", "t": "\t", "r": "\r"}
+
+    def repl(m: re.Match[str]) -> str:
+        code = m.group(1) or m.group(2)
+        if code:
+            return chr(int(code, 16))
+        return simple.get(m.group(3), m.group(3))
+
+    return re.sub(r"\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(.))", repl, raw)
 
 
 def test_group_descriptions_fit_n8n_limit() -> None:
@@ -2234,6 +2247,12 @@ def test_group_description_parser_handles_parens_and_escapes() -> None:
         ".group('a', [x], { description: 'kurz (mit Klammer)' })\n"
         ".group('b', [f(y)], { description: 'it\\'s' })\n"
         ".group('c', [z])\n"
+        ".group('d', [w], { description: 'Kan\\u00e4le \\x41' })\n"
         "const other = { description: 'gehört zu keiner Gruppe' };\n"
     )
-    assert _group_descriptions(text) == [("a", "kurz (mit Klammer)"), ("b", "it's"), ("c", None)]
+    assert _group_descriptions(text) == [
+        ("a", "kurz (mit Klammer)"),
+        ("b", "it's"),
+        ("c", None),
+        ("d", "Kanäle A"),
+    ]
