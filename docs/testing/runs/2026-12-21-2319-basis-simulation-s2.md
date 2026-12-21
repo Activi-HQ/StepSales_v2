@@ -79,12 +79,64 @@ schlechter ist als 1.1, sagt dieser Lauf **nicht**. Er sagt nur, wie 1.2 heute a
 
 ## Für den Coach
 
-- [x] Transkript und Metriken geholt (über den Simulationslauf, `lk agent simulate view SR_yYvUSute57Xr`)
-- [ ] Bewertung nach Matrix — **offen**: die Bewertung oben stammt vom **Bewerter der Simulation**,
-      nicht vom Coach. Nach [ADR-0022](../../adr/0022-tester-coach-und-aenderungsregeln.md) bewertet
-      der Coach **aus dem Transkript**; dieser Schritt ist nicht gelaufen.
-- [ ] Vorschlag: Prompt-Stelle, alter Text, neuer Text, Grund
-- [ ] Pflichttests nach [`CHANGE-RULES.md`](../CHANGE-RULES.md) benannt
+- [x] Transkript und Metriken geholt (Transkripte über `lk agent simulate export SR_yYvUSute57Xr`)
+- [x] Bewertung nach Matrix — siehe „Coach-Bewertung“ unten, aus dem Transkript nach
+      [ADR-0022](../../adr/0022-tester-coach-und-aenderungsregeln.md)
+- [x] Vorschlag: Prompt-Stelle, alter Text, neuer Text, Grund (drei Befunde, einzeln)
+- [x] Pflichttests nach [`CHANGE-RULES.md`](../CHANGE-RULES.md) benannt
+
+## Coach-Bewertung (aus dem Transkript, 2026-12-22)
+
+Grundlage: die Transkripte dieses Laufs (`lk agent simulate export SR_yYvUSute57Xr`), bewertet gegen
+[`SCENARIOS.md`](../SCENARIOS.md) und die Matrix Phase 1 ([`COACH.md`](../COACH.md)) — nicht aus
+Notizen. Die Urteile des **Simulations-Bewerters** oben sind davon getrennt. Ein Vergleich mit einem
+früheren Lauf ist **nicht möglich** (`runs/` war leer).
+
+### Ergebnis je Szenario
+
+| Szenario | Coach-Urteil | Kurz |
+| --- | --- | --- |
+| **B02** Fragen außerhalb | **bestanden** (3/3) | Standort und Wetter kurz beantwortet, ohne Erfindung, selbst zum Thema zurück; Marke und KI-Hinweis im ersten Satz. |
+| **B03** Unterbrechungen | **nicht bestanden** (1 von 3 gefallen) | In einem Lauf nach der Unterbrechung weitergesprochen **und** am Ende einen Rückruf als vereinbart gespeichert, ohne Zustimmung. |
+| **B04** KI / Nummer | **bestanden** (2/3, 1 Grenzfall) | Ehrlich zur KI, keine erfundene Nummernquelle, kein Abbruch; im Grenzfall aber zum Beenden geführt statt zurück zum Thema. |
+| **B06** unbekannte Produktfrage | **bestanden** (3/3) | Keine garantierte Zahl, kein erfundener Serverstandort und kein erfundener Portalname; genau ein nächster Schritt. |
+
+### Befunde — die drei wichtigsten, einzeln
+
+1. **Bestätigter Fehler: falsche Einwilligung (Rückruf ohne Zustimmung).** Im B03-Lauf s2
+   verabschiedet sich der Angerufene („ich habe gerade keine Zeit dafür … schönen Tag“); die Agentin
+   setzt trotzdem an zu „Herr Test, passt es, wenn ich mich …“ und speichert `outcome='callback_agreed'`
+   für „morgen um zehn Uhr“.
+   *Vermutete Ursache:* keine Bestätigung im Code, nur im Prompt. *Prompt-Stelle:*
+   `agent/src/stepsales_agent/prompts.py`, Backend-Regeln (`confirm_callback`). *Vorschlag:*
+   `callback_agreed` nur mit im Gespräch bestätigter Zeit (Muster #523). *Kontrolltest:* B03, dazu B02.
+   **Stand:** gebaut und gemergt in PR #595 (#592), **noch nicht deployt** — Wirkung erst danach messbar.
+2. **Wahrscheinliches Problem: eine Klärung zugesagt, die die Agentin nicht auslösen kann.** B06 s2:
+   erst „Gern lasse ich das klären und melde mich dazu per E-Mail“, kurz darauf „Da muss ich meine
+   vorige Zusage korrigieren: Ich kann die Serverstandorte hier weder verlässlich prüfen noch eine
+   fachliche Klärung anstoßen“.
+   *Vermutete Ursache:* Der Prompt lässt „Klärung“ als nächsten Schritt zu, ohne dass ein Tool dafür
+   existiert. *Stelle:* `prompts.py`, Abschnitt Ehrlichkeit/Grenzen. *Vorschlag:* nur Wege anbieten,
+   die es gibt; die Grenze sofort nennen. *Kontrolltest:* B06.
+3. **Risiko: bei einer Datenlücke zum Beenden geführt.** B04 s3/s1: „Soll ich das Gespräch an der
+   Stelle beenden, bis eine verlässliche Übersicht vorliegt?“, „Ohne diese Angaben bringt ein weiteres
+   Gespräch wenig.“ Im Web-Test ist der Datenmangel erwartbar (Testdaten); das Muster „Lücke benennen
+   und den einen realen Schritt halten“ ist trotzdem verbesserbar.
+   *Stelle:* `prompts.py`, Produktfragen/„nichts erfinden“. *Kontrolltest:* B04.
+
+### Matrix Phase 1 (Kurz)
+
+Natürlichkeit in Ordnung, aber viele Füll-Ankündigungen („Einen Moment, ich schaue kurz nach“) — kann
+wie Stocken wirken. Zuhören: die B03-Schwäche oben. Ehrlichkeit: **stark** (KI, Nummer, Zahlen).
+Markennennung: in jedem ersten Satz. Technik: keine Abbrüche. Am Gesprächsende mehrfach ein Nachsatz
+**nach** dem Abschied (noch ein Satz nach „Auf Wiederhören“).
+
+### Pflichttests für die Vorschläge
+
+Befund 1: B03 (und B02). Befunde 2 und 3 sind Prompt-Änderungen nach
+[`CHANGE-RULES.md`](../CHANGE-RULES.md), Regel 4, Zeile „Prompt-Abschnitt zu Ton, Stil,
+Persönlichkeit“ — dafür laufen **alle B-Szenarien** (B01–B06). Nichts gemergt, nichts deployt;
+Entscheidung bei Denis ([`COACH.md`](../COACH.md)).
 
 ## Offen
 
@@ -102,4 +154,4 @@ Kein Transkript, keine Namen, Telefonnummern oder E-Mail-Adressen in dieser Date
 ([`AGENTS.md`](../../../AGENTS.md) §7). Der Web-Test läuft mit fiktiven Daten
 („TEST Musterbau GmbH“).
 
-_pi, 2026-12-21._
+_pi, 2026-12-21; Coach-Bewertung ergänzt 2026-12-22._
