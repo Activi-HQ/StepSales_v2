@@ -1405,6 +1405,196 @@ def test_training_ad_kind(title: str, kind: str) -> None:
     assert call(f"trainingAdKind({js(title)})") == kind
 
 
+# ---- #517: Ausschlüsse erweitert, Wortgrenzen (Denis 2026-12-18, E5 Option A; M13) ----
+# Alle Namen und Titel sind erfunden.
+
+
+@pytest.mark.parametrize(
+    ("name", "ids"),
+    [
+        # rechtsnah: bisher durchgerutscht
+        ("TEST Anwaltsbüro Muster", ["rechtsnah"]),
+        ("TEST Anwälte Muster & Kollegen", ["rechtsnah"]),
+        ("TEST Fachanwälte für Arbeitsrecht Muster", ["rechtsnah"]),
+        ("TEST Sozietät Muster und Beispiel", ["rechtsnah"]),
+        ("TEST Steuerkanzlei Muster", ["rechtsnah"]),
+        ("TEST Notare Muster & Beispiel", ["rechtsnah"]),
+        ("TEST Notarin Dr. Muster", ["rechtsnah"]),
+        ("TEST Notar- und Anwaltskanzlei Muster", ["rechtsnah"]),
+        ("TEST KANZLEI MUSTER", ["rechtsnah"]),
+        # E5: Patentanwälte
+        ("TEST Patentanwälte Muster PartG mbB", ["rechtsnah"]),
+        ("TEST Patentanwaltskanzlei Muster", ["rechtsnah"]),
+        # öffentlich: bisher durchgerutscht
+        ("Landratsamt Musterkreis", ["oeffentlich"]),
+        ("Landeshauptstadt Musterstadt", ["oeffentlich"]),
+        ("Hansestadt Musterhafen", ["oeffentlich"]),
+        ("Freie und Hansestadt Musterhafen", ["oeffentlich"]),
+        ("Große Kreisstadt Musterberg", ["oeffentlich"]),
+        ("Universitätsstadt Mustertal", ["oeffentlich"]),
+        ("TEST Hochschule Musterstadt", ["oeffentlich"]),
+        ("TEST Fachhochschule Musterstadt", ["oeffentlich"]),
+        ("Finanzamt Musterstadt", ["oeffentlich"]),
+        ("Jobcenter Musterkreis", ["oeffentlich"]),
+        # Stadt und Kreis als ganzes Wort an der Stelle, die die Körperschaft nennt
+        ("Stadt Musterstadt", ["oeffentlich"]),
+        ("STADT MUSTERSTADT", ["oeffentlich"]),
+        ("Magistrat der Stadt Musterstadt", ["oeffentlich"]),
+        ("Stadtverwaltung Musterstadt", ["oeffentlich"]),
+        ("TEST Stadtwerke Musterstadt GmbH", ["oeffentlich"]),
+        ("Kreis Musterland", ["oeffentlich"]),
+        ("Landkreis Musterland", ["oeffentlich"]),
+        ("Rhein-Muster-Kreis", ["oeffentlich"]),
+        ("Muster-Kreis Beispielstadt", ["oeffentlich"]),
+        ("Kreisverwaltung Musterland", ["oeffentlich"]),
+        # E5: Kammern
+        ("IHK Musterstadt", ["oeffentlich"]),
+        ("Industrie- und Handelskammer Musterstadt", ["oeffentlich"]),
+        ("Handwerkskammer Musterland", ["oeffentlich"]),
+        ("HWK Musterland", ["oeffentlich"]),
+        ("Ärztekammer Musterland", ["oeffentlich"]),
+        ("Landeszahnärztekammer Musterland", ["oeffentlich"]),
+        ("Steuerberaterkammer Musterland", ["rechtsnah", "oeffentlich"]),
+        ("Architektenkammer Musterland", ["oeffentlich"]),
+        # E5: Krankenkassen
+        ("TEST Krankenkasse Musterland", ["oeffentlich"]),
+        ("AOK Musterland", ["oeffentlich"]),
+        ("BKK Musterwerk", ["oeffentlich"]),
+        ("IKK Musterland", ["oeffentlich"]),
+        ("TEST Ersatzkasse Muster", ["oeffentlich"]),
+        # E5: Kirchengemeinden
+        ("Evangelische Kirchengemeinde Musterdorf", ["oeffentlich"]),
+        ("Kath. Kirchengemeinde St. Muster", ["oeffentlich"]),
+        ("Katholische Pfarrei St. Muster", ["oeffentlich"]),
+        ("Ev.-luth. Pfarramt Musterdorf", ["oeffentlich"]),
+        # bisher fälschlich ausgeschlossen
+        ("TEST Notarzt Musterstadt GmbH", []),
+        ("TEST Notarztbörse GmbH", []),
+        ("TEST Stadtbäckerei Muster GmbH", []),
+        ("Stadtbäckerei Muster", []),
+        ("Stadtapotheke Musterstadt", []),
+        ("Hotel Stadt Musterstadt", []),
+        ("Autohaus Kreis", []),
+        ("TEST Autohaus Kreis GmbH", []),
+        ("TEST Kreisel Fördertechnik GmbH", []),
+        # Gegenproben zu den neuen Wörtern
+        ("TEST Schatzkammer Schmuck GmbH", []),
+        ("TEST Kältekammer Technik GmbH", []),
+        ("TEST Daktari Tierbedarf GmbH", []),
+        ("TEST Hochschulsport Service GmbH", []),
+        ("TEST Kanzleibedarf Muster GmbH", []),
+        ("TEST Anwaltssoftware Muster GmbH", ["rechtsnah"]),  # bewusst: jedes „…anwalt…“
+        ("TEST Kirchenmusikverlag GmbH", []),
+        ("TEST Pfarrer-Muster-Stift gGmbH", []),
+        ("TEST Diakonie Musterland gGmbH", []),
+        ("TEST Bikkel Fahrradhandel GmbH", []),
+        # Graphify zu PR #567
+        ("TEST Finanzamtsberatung Muster GmbH", []),
+        ("TEST Jobcenterberatung GmbH", []),
+        ("Apotheke der Stadt Musterstadt", []),
+        ("Hotel der Stadt Musterstadt", []),
+        ("Verwaltung der Stadt Musterstadt", ["oeffentlich"]),
+        ("Eigenbetrieb der Stadt Musterstadt", ["oeffentlich"]),
+        ("Klinikum der Stadt Musterstadt", ["oeffentlich"]),
+        ("Kreisfreie Stadt Musterstadt", ["oeffentlich"]),
+        ("Jobcenter Stadt Musterstadt", ["oeffentlich"]),
+        ("TEST Volkshochschule Musterstadt", ["oeffentlich"]),
+        ("TEST Muster Maschinenbau GmbH", []),
+    ],
+)
+def test_exclusions_extended_and_whole_words(name: str, ids: list[str]) -> None:
+    assert call(f"detectExclusions({js(name)})") == ids
+
+
+@pytest.mark.parametrize(
+    ("title", "kind"),
+    [
+        # Ausschlusswort am Ende des Titels
+        ("Mechatroniker (m/w/d) Ausbildung 2027", "ausbildung"),
+        ("Kaufmann für Büromanagement Ausbildung 2027", "ausbildung"),
+        ("Kauffrau im Einzelhandel Ausbildung ab 2027", "ausbildung"),
+        ("Fachinformatiker Systemintegration Ausbildung", "ausbildung"),
+        ("Industriekaufmann Azubi (m/w/d)", "ausbildung"),
+        ("Fachlagerist Ausbildungsplatz 2027", "ausbildung"),
+        ("Sales Trainee", "trainee"),
+        ("Sales Trainee (m/w/d)", "trainee"),
+        ("Vertrieb Traineeprogramm 2027", "trainee"),
+        ("Marketing Praktikum", "praktikum"),
+        ("Marketing Praktikant/in", "praktikum"),
+        ("Controlling Werkstudent (m/w/d)", "werkstudent"),
+        ("Informatik Duales Studium 2027", "duales_studium"),
+        ("Logistik Bachelorarbeit", "abschlussarbeit"),
+        # in Klammern
+        ("Kaufmann für Büromanagement (Ausbildung)", "ausbildung"),
+        ("Koch (m/w/d) (Ausbildung 2027)", "ausbildung"),
+        ("Mediengestalter (Azubi)", "ausbildung"),
+        ("Marketing Assistent (Praktikum)", "praktikum"),
+        ("Vertriebsmitarbeiter (Trainee)", "trainee"),
+        ("Controlling (Werkstudent/in)", "werkstudent"),
+        ("BWL (Duales Studium)", "duales_studium"),
+        ("Supply Chain (Masterarbeit)", "abschlussarbeit"),
+        ("Marketing (Internship)", "praktikum"),
+        # Praktikum mit Vorsilbe und Bindestrich
+        ("IT-Praktikum", "praktikum"),
+        ("IT-Praktikum im Bereich Support (m/w/d)", "praktikum"),
+        ("HR-Praktikum 2027", "praktikum"),
+        # Abschlussarbeiten
+        ("Studentische Abschlussarbeit", "abschlussarbeit"),
+        ("Studentische Abschlussarbeit im Bereich Logistik", "abschlussarbeit"),
+        ("Bachelor- oder Masterarbeit Produktion", "abschlussarbeit"),
+        ("Bachelor- und Masterarbeiten im Vertrieb", "abschlussarbeit"),
+        ("Bachelorarbeit / Masterarbeit Einkauf", "abschlussarbeit"),
+        # E5: Intern, Internship
+        ("Intern Marketing (m/w/d)", "praktikum"),
+        ("Intern (m/f/d) Sales", "praktikum"),
+        ("Internship Finance", "praktikum"),
+        ("Marketing Intern", "praktikum"),
+        ("Sales Internship 2027", "praktikum"),
+        ("Internship - Business Development", "praktikum"),
+        # Gegenproben: Personal, das ausbildet oder betreut
+        ("Referent Ausbildung", ""),
+        ("Leiter Ausbildung", ""),
+        ("Teamleiter kaufmännische Ausbildung", ""),
+        ("Personalreferent (Ausbildung)", ""),
+        ("Koordinator Praktikum", ""),
+        ("Betreuer Werkstudenten", ""),
+        ("Mentor Trainee", ""),
+        ("Sachbearbeiter Ausbildung", ""),
+        ("Junior Sales Manager (Trainee)", ""),
+        # Gegenproben: das Wort ist Bedingung oder Zusatz
+        ("Quereinsteiger ohne Ausbildung", ""),
+        ("Lagerhelfer (m/w/d) auch ohne Ausbildung", ""),
+        ("Kaufmann mit Ausbildung", ""),
+        ("Übernahme nach der Ausbildung", ""),
+        ("Studium oder Ausbildung", ""),
+        ("Kaufmann (m/w/d) mit abgeschlossener Ausbildung 2027", ""),
+        ("Kaufmann (Ausbildung oder Studium)", ""),
+        # Graphify zu PR #567: Bedingung mit Wörtern dazwischen
+        ("Buchhalter mit einer Ausbildung", ""),
+        ("Sachbearbeiter mit kaufmännischer Ausbildung", ""),
+        ("Quereinsteiger ohne abgeschlossene kaufmännische Berufsausbildung", ""),
+        ("Lagerist nach erfolgreicher Ausbildung", ""),
+        ("Elektriker (Ausbildung erwünscht)", ""),
+        ("Buchhalter (abgeschlossene Ausbildung)", ""),
+        # Gegenproben: „intern“ als deutsches Wort
+        ("Interne Revision (m/w/d)", ""),
+        ("Interner Vertrieb (m/w/d)", ""),
+        ("Internal Auditor (m/w/d)", ""),
+        ("Internist (m/w/d)", ""),
+        ("Sachbearbeiter (intern)", ""),
+        ("Internatsleiter (m/w/d)", ""),
+        # Gegenproben: ähnliche Wörter
+        ("Kaufmann für Weiterbildung", ""),
+        ("Referent Aus- und Weiterbildung", ""),
+        ("Fachkraft für Abschlussarbeiten im Jahresabschluss", ""),
+        ("Studentische Aushilfe (m/w/d)", ""),
+        ("Kaufmann für Büromanagement (m/w/d)", ""),
+    ],
+)
+def test_training_word_at_title_end_and_in_brackets(title: str, kind: str) -> None:
+    assert call(f"trainingAdKind({js(title)})") == kind
+
+
 def test_training_ad_kind_handles_missing_title() -> None:
     assert call("trainingAdKind(null)") == ""
     assert call("trainingAdKind(undefined)") == ""

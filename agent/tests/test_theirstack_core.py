@@ -895,8 +895,8 @@ def test_search_and_word_list_of_lead_core_do_not_drift_apart() -> None:
     assert sorted(out["kinds"]) == sorted({kind for kind, _ in heads})
     assert [(s["index"], s["kind"]) for s in out["skipped"]] == [
         (1, "ausbildung"),
-        (16, "ausbildung"),
         (17, "ausbildung"),
+        (18, "ausbildung"),
     ]
     for s in out["skipped"]:
         assert "(?!" in heads[s["index"]][1] or "(?<" in heads[s["index"]][1]
@@ -944,6 +944,13 @@ def test_search_patterns_need_no_lookaround() -> None:
         "Masterand/in",
         "Thesis im Bereich Vertrieb",
         "(Junior) Trainee (m/w/d)",
+        # #517: neue Anfänge aus lead-core kommen von selbst in die Suche
+        "IT-Praktikum im Bereich Support",
+        "IT-Praktikum",
+        "Studentische Abschlussarbeit im Bereich Logistik",
+        "Bachelor- oder Masterarbeit",
+        "Intern (m/f/d)",
+        "Internship im Marketing",
     ],
 )
 def test_search_excludes_typical_training_titles(title: str) -> None:
@@ -975,6 +982,11 @@ def test_search_excludes_typical_training_titles(title: str) -> None:
         "Werkstudent Controlling",
         "Auszubildender Mechatroniker",
         "Starte deine Ausbildung als Koch",
+        # #517: Wort am Titelende oder in Klammern erkennt nur lead-core
+        "Mechatroniker Ausbildung 2027",
+        "Sales Trainee",
+        "Kaufmann für Büromanagement (Ausbildung)",
+        "Interne Revision (m/w/d)",
     ],
 )
 def test_search_keeps_what_it_cannot_be_sure_about(title: str) -> None:

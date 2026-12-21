@@ -55,6 +55,7 @@ Stand 2026-11-13, kaufmännische Sektoren:
 - **Keine Konzerne und Verbünde:** Banken, Sparkassen, Volks- und Raiffeisenbanken, Versicherungsgesellschaften, DAX/MDAX/SDAX. Sie haben Rahmenverträge und entscheiden nicht frei.
 - **Kein öffentlicher Dienst:** Vergaberecht, Ausschreibungspflicht.
 - **Soziales, Pflege, Kita bleiben drin** (Owner, 2026-11-26). Raus nur, wenn der Träger ein Konzern bzw. Großträger ist oder öffentlich (Kommune, Land, Uniklinik, Körperschaft). Indeed-Signal: Nursing 1,35, Childcare 1,06, Community & Social Service 1,02.
+- **Ergänzung (Entscheidung Denis, Chat, 2026-12-18, 00:49 Uhr, E5 Option A; #517):** zusätzlich raus sind Patentanwälte (rechtsnah) sowie Kammern (IHK, Handwerkskammer, Ärztekammer …), Krankenkassen und Kirchengemeinden; im Code laufen die drei letzten unter `oeffentlich`. Bei den Anzeigen zählen zusätzlich Bachelor-/Masterarbeit und „Intern“/„Internship“ nicht (wie Ausbildung und Praktikum, #320).
 - **Keine Personaldienstleister:** nicht der echte Arbeitgeber.
 - **Mehr als 9 Anzeigen einer Firma im Lauf:** raus (Konzern-Signal, Grenze ist eine Annahme).
 - **Rechtsform AG, SE, KGaA:** nur Warnsignal, kein Ausschluss.

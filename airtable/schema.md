@@ -61,7 +61,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Leads.Strategie | default_v1 · indeed_v1 · stepstone_v1 · jobboard_generic_v1 · regional_v1 · career_page_v1 · multi_source_v1 |
 | Leads.Eligibility Status | eligible · blocked · needs_review (leer = nicht anrufbar) |
 | Firmen.Abgleich | ok · needs_review |
-| Firmen.Ausschlüsse | rechtsnah · konzern_verbund · oeffentlich · personaldienstleister · zu_viele_anzeigen · zu_gross |
+| Firmen.Ausschlüsse | rechtsnah · konzern_verbund · oeffentlich · personaldienstleister · zu_viele_anzeigen · zu_gross (seit #517 unter `oeffentlich` auch Kammern, Krankenkassen und Kirchengemeinden, unter `rechtsnah` auch Patentanwälte; keine neue Option) |
 | Firmen.Signale | active_recruiting · multiple_openings · multi_platform · recurring · long_running · shortage_occupation · regional_board · career_page_direct · possible_reach_gap (Vermutung) |
 | Stellenanzeigen.Quelle, Quell-Läufe.Quelle | stellenanzeigen · stepstone · indeed |
 | Stellenanzeigen.Sprache | de · en · unbekannt (nur de wird verarbeitet) |
