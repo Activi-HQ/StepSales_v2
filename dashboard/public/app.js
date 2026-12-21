@@ -575,7 +575,10 @@ async function sendControl(body, question) {
       ? { key: result.changed ? (result.logged ? 'control.done' : 'control.doneNoLog') : 'control.unchanged' }
       : expired
         ? { key: 'banner.session' }
-        : { key: 'control.failed', params: { code: controlFailCode(response, result) } };
+        // Kill-Switch bei doppeltem Schlüssel: ein Teil der Zeilen ist aus, ein Teil nicht (#524).
+        : hasCode && result.code === 'change_partial'
+          ? { key: 'control.partial' }
+          : { key: 'control.failed', params: { code: controlFailCode(response, result) } };
   } catch {
     message = { key: 'control.failed', params: { code: 'network' } };
   }

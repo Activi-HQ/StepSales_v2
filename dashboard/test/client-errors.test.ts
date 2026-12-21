@@ -489,6 +489,8 @@ test('Steuerung: die bestätigten Antworten des Workers zeigen wie bisher ihre M
     [200, { ok: true, changed: false }, 'Keine Änderung, der Wert war schon so.'],
     [409, { ok: false, code: 'not_unique' }, 'Nicht gespeichert (not_unique).'],
     [503, { ok: false, code: 'not_configured' }, 'Nicht gespeichert (not_configured).'],
+    // #524: Kill-Switch bei doppeltem Schlüssel nur zum Teil ausgeführt: eigener Text statt „Nicht gespeichert“.
+    [502, { ok: false, code: 'change_partial' }, 'Nur zum Teil ausgeschaltet: Der Schlüssel steht mehrfach in Config und nicht jede Zeile ist aus. Bitte „Ausschalten“ noch einmal drücken und Config prüfen.'],
   ];
   for (const [status, body, expected] of cases) {
     ui.respondWith((path) => (path === '/api/control' ? jsonResponse(status, body) : undefined));

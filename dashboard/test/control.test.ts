@@ -729,6 +729,8 @@ test('#524 (G14, Graphify PR #566): über 10 doppelte Zeilen: scheitert ein Aufr
   const late = world({ config, failPatch: 500, failPatchFrom: 2 });
   const response = await late.post({ action: 'dial_enabled', value: false, confirm: true });
   assert.equal(response.status, 502);
+  // Eigener Code für den Teilstand: die Karte fordert dann zum erneuten Ausschalten auf.
+  assert.deepEqual(await response.json(), { ok: false, code: 'change_partial' });
   // Zwei Aufrufe in der ersten Runde, einer in der zweiten für die noch offene Zeile.
   assert.equal(late.writes().length, 3);
   assert.equal(late.writes()[0].body.records[0].id, 'recCFG10');
@@ -737,6 +739,7 @@ test('#524 (G14, Graphify PR #566): über 10 doppelte Zeilen: scheitert ein Aufr
   const lateFields = late.logs()[0].body.records[0].fields;
   assert.ok(String(lateFields.Kurztext).includes('nur zum Teil ausgeführt'));
   assert.equal(JSON.parse(String(lateFields.Meldung)).ausgefuehrt, 'teilweise');
+  assert.equal(lateFields && JSON.parse(String(lateFields.Meldung)).grund, 'change_partial');
   // Der erste Aufruf scheitert: der zweite läuft trotzdem.
   const early = world({ config, failPatch: 500 });
   assert.equal((await early.post({ action: 'dial_enabled', value: false, confirm: true })).status, 502);

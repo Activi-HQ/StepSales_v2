@@ -428,7 +428,9 @@ async function dialOffAll(w: ReturnType<typeof writer>, rows: Rec[], viewer: str
     // Ein Teil der Zeilen ist aus: ein Aufruf kam durch oder das Lesen zeigt frisch ausgeschaltete Zeilen.
     // Nach Record-ID vergleichen, nicht nach Position: Airtable sichert keine Reihenfolge über zwei Abfragen zu.
     const partial = written > 0 || (verified && current.some((r) => rowValue(r) === 'false' && before.has(r.id) && before.get(r.id) !== 'false'));
-    const result = unclear || !firstError ? fail(502, 'change_unclear') : errorCode(firstError.status);
+    // Die Antwort nennt den Teilstand eigens (change_partial): Die Karte sagt dann „nur zum Teil ausgeschaltet,
+    // noch einmal drücken“, statt wie bei einem gewöhnlichen Fehler „nicht gespeichert“.
+    const result = unclear || !firstError ? fail(502, 'change_unclear') : partial ? fail(502, 'change_partial') : errorCode(firstError.status);
     const outcome = unclear ? 'Ausführung unklar' : partial ? 'nur zum Teil ausgeführt' : 'nicht ausgeführt';
     try {
       await w.log(entry(`Voice Control: ${outcome}: ${change}`, { ausgefuehrt: unclear ? null : partial ? 'teilweise' : false, grund: result.ok ? '' : result.code }));
