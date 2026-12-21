@@ -54,6 +54,7 @@ Bis #523 standen E-Mail-Bestätigung, Kaufzusage und bestätigte Anschrift nur i
 | Was | Agent (`sales_agent.py`) | n8n |
 | --- | --- | --- |
 | E-Mail-Adresse | Tool `confirm_email(email, confirmed)` läuft nur im Agent, ohne Webhook. Es merkt sich die bestätigte Adresse (klein geschrieben, ohne Leerzeichen am Rand). `send_followup`, `send_payment_link` und `schedule_second_call` mit `email` gehen nur an diese Adresse; fehlt sie oder weicht das Argument ab, wird nichts gesendet. Eine Korrektur braucht ein neues `confirm_email` | verlangt `email_confirmed: true`, sonst `email_not_confirmed` |
+| Rückruf (#592) | Tool `confirm_callback(start_iso, confirmed)` läuft nur im Agent, ohne Webhook. Es merkt sich die vereinbarte Rückrufzeit. `log_call_outcome` mit `outcome='callback_agreed'` wird ohne diese Bestätigung abgelehnt; die gespeicherte Zeit kommt aus dem Zustand, nicht aus dem Argument. Eine Korrektur braucht ein neues `confirm_callback` | – (n8n nimmt `callback_agreed` unverändert an; das Kennzeichen gibt es hier noch nicht) |
 | Kaufzusage | `send_payment_link` braucht `purchase_confirmed=true` | verlangt `purchase_confirmed: true`, sonst `purchase_not_confirmed` |
 | Rechnungsanschrift | `send_payment_link` erst, nachdem `save_billing_address` in diesem Gespräch gespeichert hat | Anschrift zählt nur mit `Leads.Rechnungsanschrift bestätigt am`, sonst `billing_address_missing` |
 | Obergrenze Mails | höchstens `MAX_MAILS_PER_CALL` (5) erfolgreiche Mails je Gespräch über alle drei Tools; danach wird jede weitere abgelehnt, auch an eine neu bestätigte Adresse. Der Wert ist eine Startannahme von Claude | zählt nicht mit |
@@ -81,6 +82,10 @@ Workflow „StepSales – Agent-Tools“ (`RxfOpzUAF6C7yyoa`), Quelltext `n8n/wo
 `bad_request`, `no_packages`, `call_lead_mismatch`, `lead_dnc`, `package_not_found`, `price_missing`, `discount_invalid`, `discount_too_high`, `discount_reason_missing`, `followup_type_invalid`, `offer_not_found`, `offer_lead_mismatch`, `offer_not_open`, `invalid_email`, `test_mode`, `template_missing`, `mail_service_unsupported`, `placeholder_missing`, `mail_failed`, `start_invalid`, `start_too_soon`, `start_too_far`, `topic_missing`, `outside_call_hours`, `calendar_unsupported`, `payment_not_enabled`, `outcome_invalid`, `address_not_confirmed`, `address_incomplete`, `billing_address_missing`, `email_not_confirmed`, `purchase_not_confirmed`, `invoice_send_failed`, `payment_failed`; dazu von `send_payment_link` die Codes aus dem [Vertrag Zahlung](zahlung.md) (`already_paid`, `offer_expired`, `tax_rate_missing` usw.).
 
 ## Rückruf (`log_call_outcome` mit `callback_agreed`, #60)
+
+Seit #592 nimmt der Agent `callback_agreed` nur an, wenn die Person dem Rückruf im Gespräch
+zugestimmt hat und das mit `confirm_callback` festgehalten wurde (siehe „Bestätigung als Zustand“).
+Die Zeit im Datensatz kommt aus diesem Zustand.
 
 `callback_iso` darf sein:
 

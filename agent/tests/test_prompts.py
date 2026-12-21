@@ -20,6 +20,7 @@ TOOL_NAMES = [
     "create_offer",
     "send_followup",
     "schedule_second_call",
+    "confirm_callback",
     "save_billing_address",
     "send_payment_link",
     "log_call_outcome",
