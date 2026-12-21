@@ -194,7 +194,8 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
       filterByFormula: "OR({Schlüssel}='dial_enabled', {Schlüssel}='max_parallel_calls', {Schlüssel}='max_parallel_hard_limit', {Schlüssel}='hormones_enabled')",
       maxPages: 1,
     });
-    const cfg = (key: string): string => str(config.records.find((r) => r.fields['Schlüssel'] === key)?.fields['Wert']).trim();
+    // Bei doppeltem Schlüssel gilt die letzte Zeile, wie im Dispatcher („Gate“) und in der Übersicht (#524, G14).
+    const cfg = (key: string): string => str(config.records.filter((r) => r.fields['Schlüssel'] === key).at(-1)?.fields['Wert']).trim();
     const campaigns = await client.list(TABLES.campaigns, 'Kampagnen', {
       fields: ['Kampagnen-ID', 'Kampagne', 'Status'], filterByFormula: "OR({Status}='Aktiv', {Status}='Pausiert')", maxPages: 3,
     });

@@ -22,8 +22,10 @@ beforeEach(() => resetStateForTests());
 
 type Call = { method: string; path: string; body: any; auth: string | null };
 
-function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
+function world(over: { config?: [string, string][]; campaign?: Record<string, unknown>; rule?: Record<string, unknown>; failPatch?: number; failPatchFrom?: number; patchTimeout?: boolean; rereadReversed?: boolean; failPatchOnly?: number; lateRow?: boolean; failListFrom?: number; restoreBeforeReread?: boolean; patchTimeoutFrom?: number; pageRows?: number; failLog?: boolean; failLogFrom?: number; offEntries?: number; descAfterWrite?: string; valueAfterWrite?: string } = {}) {
   let logCalls = 0;
+  let patchCalls = 0;
+  let listCalls = 0;
   const calls: Call[] = [];
   const config = (over.config ?? [['dial_enabled', 'false'], ['max_parallel_calls', '1'], ['max_parallel_hard_limit', '3']])
     .map(([k, v], i) => ({ id: `recCFG${i}`, fields: { Schlüssel: k, Wert: v } }));
@@ -37,7 +39,22 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     calls.push({ method, path, body, auth: new Headers(init?.headers).get('authorization') });
-    if (path === `${TABLES.config}/listRecords`) return new Response(JSON.stringify({ records: config }));
+    if (path === `${TABLES.config}/listRecords`) {
+      // pageRows: Airtable liefert seitenweise und nennt mit `offset`, dass noch Zeilen folgen.
+      // rereadReversed: ab der zweiten Abfrage kommen die Zeilen in umgekehrter Reihenfolge.
+      listCalls += 1;
+      // restoreBeforeReread: jemand anders schaltet vor jeder Prüfung alle Zeilen wieder ein.
+      if (over.restoreBeforeReread && listCalls > 1) for (const c of config) c.fields.Wert = 'true';
+      // failListFrom: ab dieser Abfrage ist Config nicht mehr lesbar.
+      if (over.failListFrom && listCalls >= over.failListFrom) return new Response('{}', { status: 500 });
+      // lateRow: nach der ersten Abfrage legt jemand eine weitere Zeile des Schlüssels an, sie steht auf an.
+      if (over.lateRow && listCalls === 2) config.push({ id: 'recCFGLATE', fields: { Schlüssel: 'dial_enabled', Wert: 'true' } });
+      if (over.rereadReversed && listCalls > 1) return new Response(JSON.stringify({ records: [...config].reverse() }));
+      if (!over.pageRows) return new Response(JSON.stringify({ records: config }));
+      const from = Number(body?.offset ?? 0);
+      const to = from + over.pageRows;
+      return new Response(JSON.stringify({ records: config.slice(from, to), ...(to < config.length ? { offset: String(to) } : {}) }));
+    }
     // #510: Fehler-Log nach einem Ausschalten seit dem Einschalten durchsuchen
     if (path === `${TABLES.errors}/listRecords`) {
       const n = over.offEntries ?? 0;
@@ -48,7 +65,12 @@ function world(over: { config?: [string, string][]; campaign?: Record<string, un
       return rec ? new Response(JSON.stringify(rec)) : new Response('{}', { status: 404 });
     }
     if (method === 'PATCH') {
-      if (over.failPatch) return new Response('{}', { status: over.failPatch });
+      patchCalls += 1;
+      // patchTimeout: der Aufruf kommt nicht an und der Client bricht ab (Netzfehler = Status 0 im Worker).
+      if (over.patchTimeout || (over.patchTimeoutFrom && patchCalls >= over.patchTimeoutFrom)) throw new Error('timeout');
+      if (over.failPatch && patchCalls >= (over.failPatchFrom ?? 1)) return new Response('{}', { status: over.failPatch });
+      // failPatchOnly: genau dieser eine Aufruf scheitert, die übrigen kommen durch.
+      if (over.failPatchOnly === patchCalls) return new Response('{}', { status: 500 });
       // Gespeicherten Stand nachführen, damit erneutes Lesen den neuen Wert sieht.
       for (const r of body.records) {
         const row = config.find((c) => c.id === r.id);
@@ -151,12 +173,49 @@ test('gleicher Wert: nichts schreiben, nichts protokollieren', async () => {
   assert.equal(w.logs().length, 0);
 });
 
-test('doppelter oder fehlender Config-Schlüssel: nicht schreiben', async () => {
-  const dup = world({ config: [['dial_enabled', 'false'], ['dial_enabled', 'true']] });
-  assert.equal((await dup.post({ action: 'dial_enabled', value: false, confirm: true })).status, 409);
+test('doppelter oder fehlender Config-Schlüssel: nicht schreiben (außer Ausschalten des Wählbetriebs)', async () => {
+  // Einschalten bei doppeltem dial_enabled bleibt gesperrt, mit eigenem Code (#524, G14).
+  const dup = world({ config: [['dial_enabled', 'false'], ['dial_enabled', 'false']] });
+  const on = await dup.post({ action: 'dial_enabled', value: true, confirm: true });
+  assert.equal(on.status, 409);
+  assert.deepEqual(await on.json(), { ok: false, code: 'config_key_duplicate' });
   const missing = world({ config: [] });
-  assert.equal((await missing.post({ action: 'max_parallel_calls', value: 2, confirm: true })).status, 409);
-  assert.equal(dup.writes().length + missing.writes().length, 0);
+  const none = await missing.post({ action: 'max_parallel_calls', value: 2, confirm: true });
+  assert.equal(none.status, 409);
+  assert.deepEqual(await none.json(), { ok: false, code: 'config_key_missing' });
+  // Auch der Kill-Switch kann nichts schreiben, wenn der Schlüssel ganz fehlt.
+  assert.equal((await missing.post({ action: 'dial_enabled', value: false, confirm: true })).status, 409);
+  const dupLines = world({ config: [['max_parallel_calls', '1'], ['max_parallel_calls', '2'], ['max_parallel_hard_limit', '3']] });
+  assert.equal((await dupLines.post({ action: 'max_parallel_calls', value: 2, confirm: true })).status, 409);
+  assert.equal(dup.writes().length + missing.writes().length + dupLines.writes().length, 0);
+});
+
+test('#524 (G14): Kill-Switch bei doppeltem dial_enabled schaltet jede Zeile aus und protokolliert', async () => {
+  // Der Dispatcher nimmt die letzte gelesene Zeile: hier „true“. Vorher antwortete der Kill-Switch mit 409.
+  const w = world({ config: [['dial_enabled', 'false'], ['dial_enabled', 'true'], ['max_parallel_calls', '1']] });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, changed: true, action: 'dial_enabled', old: true, new: false, logged: true });
+  assert.equal(w.writes().length, 1);
+  // Die letzte Zeile (sie gilt im Dispatcher) steht vorn.
+  assert.deepEqual(w.writes()[0].body.records, [{ id: 'recCFG1', fields: { Wert: 'false' } }, { id: 'recCFG0', fields: { Wert: 'false' } }]);
+  // Erst schreiben, dann protokollieren; der Kurztext passt zur Suche nach einem Ausschalten (#510).
+  const order = w.calls.filter((c) => c.method === 'PATCH' || (c.method === 'POST' && c.path === TABLES.errors)).map((c) => c.method);
+  assert.deepEqual(order, ['PATCH', 'POST']);
+  const kurz = String(w.logs()[0].body.records[0].fields.Kurztext);
+  assert.ok(kurz.includes('Config.dial_enabled') && kurz.includes('→ false') && kurz.includes('2-mal'), kurz);
+});
+
+test('#524 (G14): Kill-Switch bei doppeltem Schlüssel: Schreibfehler wird gemeldet, fehlender Eintrag hält nicht auf', async () => {
+  const failed = world({ config: [['dial_enabled', 'true'], ['dial_enabled', 'true']], failPatch: 403 });
+  const response = await failed.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { ok: false, code: 'auth' });
+  assert.ok(String(failed.logs()[0].body.records[0].fields.Kurztext).includes('nicht ausgeführt'));
+  const noLog = world({ config: [['dial_enabled', 'true'], ['dial_enabled', 'true']], failLog: true });
+  const ok = await noLog.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.deepEqual(await ok.json(), { ok: true, changed: true, action: 'dial_enabled', old: true, new: false, logged: false });
+  assert.equal(noLog.writes().length, 1);
 });
 
 test('Leitungen: bis max_parallel_hard_limit, darüber abgelehnt; ohne Grenze gilt 3', async () => {
@@ -664,4 +723,126 @@ test('Wählbetrieb einschalten: unklarer Ausgang (Zeitüberschreitung, Lesen sch
   assert.equal(response.status, 502);
   assert.equal((await response.json()).code, 'change_unclear');
   assert.deepEqual(patches, ['true', 'false']);
+});
+
+test('#524 (G14, Graphify PR #566): über 10 doppelte Zeilen: scheitert ein Aufruf, laufen die übrigen; die geltende Zeile zuerst', async () => {
+  const config: [string, string][] = Array.from({ length: 11 }, () => ['dial_enabled', 'true']);
+  // Der zweite Aufruf scheitert: Die letzte Zeile (recCFG10) war im ersten und ist aus; gemeldet wird der Fehler.
+  const late = world({ config, failPatch: 500, failPatchFrom: 2 });
+  const response = await late.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 502);
+  // Eigener Code für den Teilstand: die Karte fordert dann zum erneuten Ausschalten auf.
+  assert.deepEqual(await response.json(), { ok: false, code: 'change_partial' });
+  // Zwei Aufrufe in der ersten Runde, einer in der zweiten für die noch offene Zeile.
+  assert.equal(late.writes().length, 3);
+  assert.equal(late.writes()[0].body.records[0].id, 'recCFG10');
+  assert.equal(late.writes()[0].body.records.length, 10);
+  // Ein Aufruf kam durch: der Eintrag sagt „nur zum Teil“, nicht „nicht ausgeführt“.
+  const lateFields = late.logs()[0].body.records[0].fields;
+  assert.ok(String(lateFields.Kurztext).includes('nur zum Teil ausgeführt'));
+  assert.equal(JSON.parse(String(lateFields.Meldung)).ausgefuehrt, 'teilweise');
+  assert.equal(lateFields && JSON.parse(String(lateFields.Meldung)).grund, 'change_partial');
+  // Der erste Aufruf scheitert: der zweite läuft trotzdem.
+  const early = world({ config, failPatch: 500 });
+  assert.equal((await early.post({ action: 'dial_enabled', value: false, confirm: true })).status, 502);
+  // Zwei Aufrufe je Runde, zwei Runden.
+  assert.equal(early.writes().length, 4);
+});
+
+test('#524 (G14, Graphify PR #566): Zeitüberschreitung beim Ausschalten mit doppeltem Schlüssel heißt „unklar“, nicht „nicht ausgeführt“', async () => {
+  const w = world({ config: [['dial_enabled', 'true'], ['dial_enabled', 'true']], patchTimeout: true });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { ok: false, code: 'change_unclear' });
+  const fields = w.logs()[0].body.records[0].fields;
+  assert.ok(String(fields.Kurztext).includes('Ausführung unklar'));
+  assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, null);
+});
+
+test('#524 (G14, Graphify PR #566): Zeitüberschreitung in einem späteren Aufruf nach einem anderen Fehler heißt „unklar“', async () => {
+  const config: [string, string][] = Array.from({ length: 20 }, () => ['dial_enabled', 'true']);
+  // Erster Aufruf 429 (nicht geschrieben), zweiter läuft in die Zeitüberschreitung (kann noch ankommen).
+  const w = world({ config, failPatch: 429, patchTimeoutFrom: 2 });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.deepEqual(await response.json(), { ok: false, code: 'change_unclear' });
+  const fields = w.logs()[0].body.records[0].fields;
+  assert.ok(String(fields.Kurztext).includes('Ausführung unklar'));
+  assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, null);
+});
+
+test('#524 (G14, Graphify PR #566): doppelter Schlüssel über mehr als eine Seite: alle Seiten werden gelesen und ausgeschaltet', async () => {
+  const config: [string, string][] = Array.from({ length: 5 }, () => ['dial_enabled', 'true']);
+  const w = world({ config, pageRows: 2 });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 200);
+  assert.deepEqual(w.writes()[0].body.records.map((r: { id: string }) => r.id), ['recCFG4', 'recCFG3', 'recCFG2', 'recCFG1', 'recCFG0']);
+});
+
+test('#524 (G14, Graphify PR #566): „zum Teil“ wird je Zeile (Record-ID) erkannt, nicht nach Position der zweiten Abfrage', async () => {
+  // Zeile 0 war schon aus, Zeile 1 an. Das Schreiben scheitert ganz; die zweite Abfrage kommt umgekehrt zurück.
+  // Nach Position verglichen sähe Zeile 0 („false“ an Position 1, dort stand vorher „true“) wie frisch ausgeschaltet aus.
+  const w = world({ config: [['dial_enabled', 'false'], ['dial_enabled', 'true']], failPatch: 500, rereadReversed: true });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 502);
+  const fields = w.logs()[0].body.records[0].fields;
+  assert.ok(String(fields.Kurztext).includes('nicht ausgeführt'));
+  assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, false);
+});
+
+test('#524 (G14, Graphify PR #566): scheitert ein Aufruf, schreibt die zweite Runde die noch offenen Zeilen und das Ausschalten gelingt', async () => {
+  const config: [string, string][] = Array.from({ length: 11 }, () => ['dial_enabled', 'true']);
+  // Der zweite Aufruf (die elfte Zeile, recCFG0) scheitert einmal. Die Prüfung sieht sie noch auf an und schreibt sie erneut.
+  const w = world({ config, failPatchOnly: 2 });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 200);
+  assert.equal(w.writes().length, 3);
+  assert.deepEqual(w.writes()[2].body.records, [{ id: 'recCFG0', fields: { Wert: 'false' } }]);
+  assert.ok(!String(w.logs()[0].body.records[0].fields.Kurztext).includes('ausgeführt:'));
+});
+
+test('#524 (G14, Graphify PR #566): eine Zeile, die erst nach dem Lesen dazukommt, wird in der zweiten Runde ausgeschaltet', async () => {
+  const w = world({ config: [['dial_enabled', 'true'], ['dial_enabled', 'true']], lateRow: true });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 200);
+  assert.deepEqual(w.writes()[1].body.records, [{ id: 'recCFGLATE', fields: { Wert: 'false' } }]);
+});
+
+test('#524 (G14, Graphify PR #566): gelingt die zweite Runde, ist aber der Stand danach nicht lesbar, heißt das „unklar“', async () => {
+  const config: [string, string][] = Array.from({ length: 11 }, () => ['dial_enabled', 'true']);
+  // Erste Runde: zweiter Aufruf scheitert. Zweite Runde: der Aufruf kommt durch. Die Prüfung danach scheitert.
+  const w = world({ config, failPatchOnly: 2, failListFrom: 3 });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { ok: false, code: 'change_unclear' });
+  assert.equal(w.writes().length, 3);
+  const fields = w.logs()[0].body.records[0].fields;
+  assert.ok(String(fields.Kurztext).includes('Ausführung unklar'));
+  assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, null);
+});
+
+test('#524 (G14, Graphify PR #566): angenommener Aufruf über Zeilen, die schon aus waren, ist kein Teilstand; „nicht ausgeführt“ ohne „→ false“', async () => {
+  // Schreibreihenfolge ist umgekehrt: die zehn Zeilen recCFG10..recCFG1 sind schon aus, recCFG0 steht auf an.
+  const config: [string, string][] = Array.from({ length: 11 }, (_, i) => ['dial_enabled', i === 0 ? 'true' : 'false']);
+  // Der erste Aufruf (zehn Zeilen, ändert nichts) kommt durch, alle weiteren (die Zeile auf an) scheitern.
+  const w = world({ config, failPatch: 500, failPatchFrom: 2 });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { ok: false, code: 'airtable_error' });
+  const fields = w.logs()[0].body.records[0].fields;
+  assert.ok(String(fields.Kurztext).includes('nicht ausgeführt'));
+  // Kein „→ false“: sonst zählte die Prüfung nach einem Einschalten (dialOffSince) diesen Eintrag als Ausschalten.
+  assert.ok(!String(fields.Kurztext).includes('→ false'));
+  assert.equal(JSON.parse(String(fields.Meldung)).ausgefuehrt, false);
+});
+
+test('#524 (G14, Graphify PR #566): schaltet jemand die Zeilen vor der Prüfung wieder ein, bleibt das Ausschalten im Eintrag sichtbar', async () => {
+  const config: [string, string][] = Array.from({ length: 11 }, () => ['dial_enabled', 'true']);
+  // Der erste Aufruf schaltet zehn Zeilen aus, alle weiteren scheitern; vor dem Lesen stehen alle wieder auf an.
+  const w = world({ config, failPatch: 500, failPatchFrom: 2, restoreBeforeReread: true });
+  const response = await w.post({ action: 'dial_enabled', value: false, confirm: true });
+  assert.deepEqual(await response.json(), { ok: false, code: 'change_partial' });
+  const fields = w.logs()[0].body.records[0].fields;
+  // Mit „→ false“: so findet die Prüfung nach einem Einschalten (dialOffSince) dieses Ausschalten.
+  assert.ok(String(fields.Kurztext).includes('nur zum Teil ausgeführt'));
+  assert.ok(String(fields.Kurztext).includes('→ false'));
 });

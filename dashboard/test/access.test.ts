@@ -3,7 +3,7 @@ import { before, test } from 'node:test';
 
 import { SignJWT } from 'jose';
 
-import { authenticate } from '../src/access.ts';
+import { accessKeys, authenticate, resetAccessKeysForTests } from '../src/access.ts';
 import { ALLOWED, makeKeys, POLICY_AUD, TEAM_DOMAIN, type Keys } from './helpers.ts';
 
 const ENV = { TEAM_DOMAIN, POLICY_AUD, ALLOWED_EMAILS: ALLOWED, DEV_NO_AUTH: 'false' };
@@ -89,4 +89,23 @@ test('DEV_NO_AUTH gilt nur auf localhost', async () => {
   assert.deepEqual(remote, { ok: false, status: 403, reason: 'token_missing' });
   const off = await authenticate(request(undefined, 'http://localhost:8787/'), ENV, keys.resolver);
   assert.equal(off.ok, false);
+});
+
+test('#524 (G14): der Schlüsselsatz von Access entsteht je Team-Domain einmal, nicht je Anfrage', () => {
+  resetAccessKeysForTests();
+  const created: string[] = [];
+  const create = (url: URL) => {
+    created.push(url.href);
+    return (async () => { throw new Error('nicht benutzt'); }) as unknown as Parameters<typeof authenticate>[2] & {};
+  };
+  const first = accessKeys(TEAM_DOMAIN, create);
+  assert.equal(accessKeys(TEAM_DOMAIN, create), first);
+  assert.equal(accessKeys(TEAM_DOMAIN, create), first);
+  assert.deepEqual(created, [`${TEAM_DOMAIN}/cdn-cgi/access/certs`]);
+  const other = accessKeys('https://anderes-team.cloudflareaccess.com', create);
+  assert.notEqual(other, first);
+  assert.equal(created.length, 2);
+  resetAccessKeysForTests();
+  assert.notEqual(accessKeys(TEAM_DOMAIN, create), first);
+  resetAccessKeysForTests();
 });

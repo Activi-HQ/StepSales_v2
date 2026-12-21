@@ -252,7 +252,7 @@ Regeln:
     | --- | --- |
     | Config | `Schlüssel`, `Wert` |
     | Kanäle | `Kanal`; in der Formel `Aktiv`, `Einkauf netto`, `Listenpreis SC`, `Verkaufspreis netto` (#219, #460) |
-    | Leads | `Firma`, `Status`, `Nächster Schritt`, `Rückruf am`, `Wählbar`, `DNC`, `Telefon` (nur „vorhanden“), `Eligibility Status`, `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung` (alle drei seit #288), `Versuche`, `Letzter Versuch`, `Nächster Versuch`, `Reserviert bis`, `Slot`, `Fehlernotiz`, `Testdaten` |
+    | Leads | `Firma`, `Status`, `Nächster Schritt`, `Rückruf am`, `Wählbar`, `DNC`, `Telefon` (nur „wählbar“ und eine Gruppen-Nummer für doppelte Nummern, die Nummer selbst nicht), `Telefon normalisiert` (ebenso, seit #524), `Eligibility Status`, `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung` (alle drei seit #288), `Versuche`, `Letzter Versuch`, `Nächster Versuch`, `Reserviert bis`, `Slot`, `Fehlernotiz`, `Testdaten` |
     | Anrufe | `Start`, `Ergebnis`, `Agent`, `Testdaten` |
     | Angebote | `Status`, `Endpreis`, `Gültig bis`, `Testdaten` |
     | Zahlungen | `Status`, `Betrag erwartet`, `Betrag erhalten`, `Testdaten` |
@@ -260,6 +260,7 @@ Regeln:
     | Leads, zusätzlich seit #212 | `Kampagne` |
     | Kampagnen (seit #212; für die Seite „Kampagnen“ seit #222 alle Kampagnen) | `Kampagne`, `Kampagnen-ID`, `Status`, `Start`, `Ende`, `Priorität`, `Anteil Leitungen %`, `Tageslimit Anrufe`, `Rechtsgrundlage`, `Testdaten` |
     | Anrufe, zusätzlich seit #222 (Seite „Kampagnen“, Historie eines Leads) | `Kampagne`, `Lead`, `Dauer Sek`, `Typ` |
+    | Seit #524 für „jetzt wählbar“ wie im Dispatcher (Übersicht) | Anrufe: `Kampagne` (Tageslimit je Kampagne). Kampagnen: `Produkt`, `Ziel` (nur Prüfung der Pflichtangaben wie `campaignOk`; der Inhalt wird nicht behalten) |
     | Angebote, zusätzlich seit #222 | `Kampagne`, `Lead` |
     | Zahlungen, zusätzlich seit #222 | `Angebot`, `Lead` |
     | Aktionen (seit #222) | `Aktion`, `Kampagne`, `Aktiv`, `Prozent`, `Art`, `Gilt für`, `Gültig von`, `Gültig bis` |

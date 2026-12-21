@@ -87,6 +87,9 @@ class WriteError extends Error {
   }
 }
 
+/** Höchstens so viele Seiten (je 100 Zeilen) liest configRows für die gesuchten Schlüssel. */
+const CONFIG_MAX_PAGES = 10;
+
 function writer(env: ControlEnv, doFetch: typeof fetch) {
   const base = `${env.AIRTABLE_API_URL}/v0/${env.AIRTABLE_BASE_ID}`;
   const call = async (path: string, method: string, body?: unknown): Promise<any> => {
@@ -111,8 +114,17 @@ function writer(env: ControlEnv, doFetch: typeof fetch) {
   return {
     async configRows(keys: string[], extra: string[] = []): Promise<Rec[]> {
       const formula = `OR(${keys.map((k) => `{Schlüssel}='${k}'`).join(',')})`;
-      const body = await call(`${TABLES.config}/listRecords`, 'POST', { fields: ['Schlüssel', 'Wert', ...extra], filterByFormula: formula, pageSize: 100 });
-      return body.records ?? [];
+      // Alle Seiten lesen: Der Kill-Switch muss jede Zeile eines doppelten Schlüssels sehen, auch nach der 100.
+      // Mehr als CONFIG_MAX_PAGES Seiten gelten als Fehler, damit nie ein Teil als „alles“ durchgeht.
+      const rows: Rec[] = [];
+      let offset: string | undefined;
+      for (let page = 0; page < CONFIG_MAX_PAGES; page += 1) {
+        const body = await call(`${TABLES.config}/listRecords`, 'POST', { fields: ['Schlüssel', 'Wert', ...extra], filterByFormula: formula, pageSize: 100, ...(offset ? { offset } : {}) });
+        rows.push(...(body.records ?? []));
+        offset = typeof body.offset === 'string' && body.offset ? body.offset : undefined;
+        if (!offset) return rows;
+      }
+      throw new WriteError(-1);
     },
     /** #510: Einträge im Fehler-Log, die den Wählbetrieb seit `since` ausschalten (Voice Control). */
     async dialOffSince(since: string): Promise<Rec[]> {
@@ -126,11 +138,19 @@ function writer(env: ControlEnv, doFetch: typeof fetch) {
     async patch(table: string, id: string, fields: Record<string, unknown>): Promise<void> {
       await call(table, 'PATCH', { records: [{ id, fields }] });
     },
+    /** Mehrere Datensätze in einem Aufruf (höchstens 10, Grenze von Airtable). */
+    async patchMany(table: string, records: { id: string; fields: Record<string, unknown> }[]): Promise<void> {
+      await call(table, 'PATCH', { records });
+    },
     async log(fields: Record<string, unknown>): Promise<void> {
       await call(TABLES.errors, 'POST', { records: [{ fields }] });
     },
   };
 }
+
+/** Alle Zeilen eines Schlüssels. Der Dispatcher nimmt bei doppeltem Schlüssel die letzte gelesene Zeile. */
+const configRowsOf = (rows: Rec[], key: string): Rec[] => rows.filter((r) => r.fields['Schlüssel'] === key);
+const rowValue = (r: Rec): string => (typeof r.fields['Wert'] === 'string' ? (r.fields['Wert'] as string).trim() : '');
 
 const configValue = (rows: Rec[], key: string): { id: string; value: string } | null => {
   const matches = rows.filter((r) => r.fields['Schlüssel'] === key);
@@ -162,8 +182,14 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
     if (req.action === 'dial_enabled' || req.action === 'max_parallel_calls') {
       // #510: Beschreibung im selben Lesen wie der Wert, damit ein Fehler-Stopp danach sicher als Änderung gilt.
       const rows = await w.configRows(['dial_enabled', 'max_parallel_calls', 'max_parallel_hard_limit'], ['Beschreibung']);
+      // #524 (G14): Der Kill-Switch greift auch, wenn dial_enabled doppelt in Config steht. Vorher antwortete er dann
+      // mit 409 und schrieb nichts. Ausschalten setzt jede Zeile des Schlüssels auf false.
+      if (req.action === 'dial_enabled' && req.value === false) {
+        const all = configRowsOf(rows, 'dial_enabled');
+        if (all.length > 1) return dialOffAll(w, all, viewer, now);
+      }
       const row = configValue(rows, req.action);
-      if (!row) return fail(409, 'config_key_missing');
+      if (!row) return fail(409, configRowsOf(rows, req.action).length > 1 ? 'config_key_duplicate' : 'config_key_missing');
       table = TABLES.config;
       id = row.id;
       label = `Config.${req.action}`;
@@ -335,6 +361,103 @@ export async function runControl(req: ControlRequest, env: ControlEnv, viewer: s
     return unclear ? result : fail(502, 'not_changed_log_stale');
   }
   return result;
+}
+
+/**
+ * #524 (G14) Ausschalten bei doppeltem Schlüssel dial_enabled: jede Zeile wird auf false gesetzt, in einem Aufruf
+ * (Airtable schreibt bis zu 10 Datensätze je Aufruf ganz oder gar nicht). Wie beim einfachen Ausschalten: erst
+ * schreiben, dann protokollieren. Der Eintrag nennt die doppelten Zeilen, damit jemand sie in Airtable aufräumt.
+ */
+async function dialOffAll(w: ReturnType<typeof writer>, rows: Rec[], viewer: string, now: Date): Promise<ControlResult> {
+  const stamp = now.toISOString();
+  const old = rows.map(rowValue);
+  // Wie der Dispatcher: bei doppeltem Schlüssel gilt die letzte gelesene Zeile.
+  const oldValue = old[old.length - 1] === 'true';
+  const entry = (kurz: string, extra: Record<string, unknown> = {}) => ({
+    Kurztext: kurz.slice(0, 250),
+    Zeit: stamp,
+    Stufe: 'info',
+    Workflow: 'Voice Control (Dashboard)',
+    Meldung: JSON.stringify({ wer: viewer, wann: stamp, was: 'Config.dial_enabled', alt: old, neu: false, zeilen: rows.length, ...extra }),
+    Erledigt: true,
+    'Erledigt von': 'Voice Control',
+  });
+  // Der Kurztext enthält „Config.dial_enabled“ und „→ false“: so findet ihn die Prüfung nach einem Einschalten (dialOffSince).
+  const change = `Config.dial_enabled ${JSON.stringify(oldValue)} → false (Schlüssel steht ${rows.length}-mal in Config, alle Zeilen ausgeschaltet)`;
+  // Zwei Runden: schreiben, neu lesen, und was dann noch nicht aus ist, ein zweites Mal schreiben. Das Lesen danach
+  // ist die Prüfung: Erfolg heißt, dass jede Zeile des Schlüssels auf false steht, auch eine, die erst nach dem
+  // ersten Lesen dazukam. In jeder Runde die letzte Zeile zuerst (sie gilt im Dispatcher); scheitert ein Aufruf,
+  // laufen die übrigen trotzdem (über 10 Zeilen braucht es mehrere). Gemeldet wird der erste Fehler; eine
+  // Zeitüberschreitung in irgendeinem Aufruf zählt aber für alle: dann ist der Ausgang offen.
+  const before = new Map(rows.map((r) => [r.id, rowValue(r)]));
+  let current = rows;
+  let firstError: WriteError | null = null;
+  let timedOut = false;
+  let written = 0;
+  let switchedOff = false;
+  let verified = false;
+  let arrived = false;
+  for (let round = 0; round < 2 && !arrived; round += 1) {
+    const todo = (round === 0 ? [...current] : current.filter((r) => rowValue(r) !== 'false')).reverse();
+    for (let i = 0; i < todo.length; i += 10) {
+      try {
+        const batch = todo.slice(i, i + 10);
+        await w.patchMany(TABLES.config, batch.map((r) => ({ id: r.id, fields: { Wert: 'false' } })));
+        written += 1;
+        // Hat dieser Aufruf eine Zeile ausgeschaltet, die vorher nicht aus war? Nur das ist eine Änderung.
+        if (batch.some((r) => rowValue(r) !== 'false')) switchedOff = true;
+      } catch (error) {
+        const writeError = error instanceof WriteError ? error : new WriteError(-1);
+        firstError ??= writeError;
+        if (writeError.status === 0) timedOut = true;
+      }
+    }
+    try {
+      current = configRowsOf(await w.configRows(['dial_enabled']), 'dial_enabled');
+      verified = true;
+      arrived = current.length > 0 && current.every((r) => rowValue(r) === 'false');
+    } catch {
+      // Stand nicht lesbar: es bleibt bei dem, was die Aufrufe gemeldet haben
+      verified = false;
+      break;
+    }
+  }
+  // Nicht lesbar, aber jeder Aufruf wurde angenommen: das Ausschalten gilt als ausgeführt.
+  if (!verified && !firstError) arrived = true;
+  if (!arrived) {
+    // Nach einer Zeitüberschreitung kann der Aufruf noch ankommen; stehen ohne jeden Fehler noch Zeilen auf an,
+    // schreibt gerade jemand anderes; und ist der Stand nach einem angenommenen Aufruf nicht lesbar, kann die
+    // zweite Runde den Rest schon ausgeschaltet haben: alles das ist „unklar“ und nicht „nicht ausgeführt“.
+    const unclear = timedOut || !firstError || (!verified && written > 0);
+    // Ein Teil der Zeilen ist aus: ein Aufruf kam durch oder das Lesen zeigt frisch ausgeschaltete Zeilen.
+    // Nach Record-ID vergleichen, nicht nach Position: Airtable sichert keine Reihenfolge über zwei Abfragen zu.
+    // Ein angenommener Aufruf über Zeilen, die schon aus waren, ändert nichts und zählt nicht. Einer, der eine
+    // Zeile ausgeschaltet hat, zählt auch dann, wenn jemand sie vor dem Lesen wieder eingeschaltet hat: das
+    // Ausschalten gab es, und der Eintrag muss es zeigen.
+    const partial = switchedOff
+      || (verified && current.some((r) => rowValue(r) === 'false' && before.has(r.id) && before.get(r.id) !== 'false'));
+    // Die Antwort nennt den Teilstand eigens (change_partial): Die Karte sagt dann „nur zum Teil ausgeschaltet,
+    // noch einmal drücken“, statt wie bei einem gewöhnlichen Fehler „nicht gespeichert“.
+    const result = unclear || !firstError ? fail(502, 'change_unclear') : partial ? fail(502, 'change_partial') : errorCode(firstError.status);
+    const outcome = unclear ? 'Ausführung unklar' : partial ? 'nur zum Teil ausgeführt' : 'nicht ausgeführt';
+    try {
+      // Wurde nachweislich nichts geschrieben, steht kein „→ false“ im Kurztext: dialOffSince sucht genau das und
+      // nähme sonst ein späteres Einschalten wegen eines Ausschaltens zurück, das es nicht gab. Beim Teilstand und
+      // bei „unklar“ bleibt der Text: dort kann eine Zeile aus sein, und die Prüfung soll das sehen.
+      const what = unclear || partial ? change : `Ausschalten von Config.dial_enabled (Schlüssel steht ${rows.length}-mal in Config, keine Zeile geändert)`;
+      await w.log(entry(`Voice Control: ${outcome}: ${what}`, { ausgefuehrt: unclear ? null : partial ? 'teilweise' : false, grund: result.ok ? '' : result.code }));
+    } catch {
+      // nichts weiter: die Antwort nennt den Fehler schon
+    }
+    return result;
+  }
+  let logged = true;
+  try {
+    await w.log(entry(`Voice Control: ${change}`));
+  } catch {
+    logged = false;
+  }
+  return { ok: true, changed: true, action: 'dial_enabled', old: oldValue, new: false, logged };
 }
 
 /**

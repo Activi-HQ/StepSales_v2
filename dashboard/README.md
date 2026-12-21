@@ -18,10 +18,10 @@ Dazu kommen die Seiten je Bereich (#222, Abschnitt „Seiten“). Betrieb, Secre
 
 | Bereich | Inhalt | Quelle in Airtable |
 | --- | --- | --- |
-| Wählbetrieb laut Config | Kill-Switch, Anrufzeit, Sperrtag, Testbetrieb mit Gründen | `Config`, `Kanäle` (anbietbarer Kanal, #219) |
+| Wählbetrieb laut Config | Kill-Switch, Anrufzeit, Sperrtag, Takt des Dispatchers (Mo–Fr 8–18 Uhr, Europe/Berlin; #524), Testbetrieb mit Gründen | `Config`, `Kanäle` (anbietbarer Kanal, #219) |
 | Leitungen | wirksame Zahl, belegt, frei; Hinweis, wenn der Wunsch über der Obergrenze liegt | `Config.max_parallel_calls`, `Config.max_parallel_hard_limit`, `Leads.Reserviert bis` |
 | Anrufe | heute und letzte 7 Tage, Ergebnisse, Quote „abgehoben“, Quote „fehlgeschlagen“, Anrufe ohne Ergebnis | `Anrufe` |
-| Warteliste | jetzt wählbar, später geplant, Rückrufe fällig, überfällig, geplant, Rückruf bei gesperrtem Lead, Zweittermine | `Leads` |
+| Warteliste | jetzt wählbar, später geplant, Rückrufe fällig, überfällig, geplant, Rückruf bei gesperrtem Lead, Zweittermine. „Jetzt wählbar“ zählt seit #524 wie der Dispatcher auch Tageslimit, Pflichtangaben der Kampagne und doppelte Nummern (siehe „Spiegel des Dispatchers“) | `Leads`, `Kampagnen`, `Anrufe` |
 | Leads in Prüfung (#288) | Leads mit `Eligibility Status` = `needs_review`: Zahl, Firma, Grund in Klartext, `Geprüft am`, mit Link zum Datensatz. Nur Anzeige; freigegeben wird im Airtable-Interface, die Karte verlinkt auf dessen Seite „Leads in Prüfung“ (`INTERFACE_PAGES.review` in `src/airtable.ts`) | `Leads` |
 | Vorschläge zu den Suchbegriffen (#284) | Zahl der offenen Vorschläge (`Status` = `vorgeschlagen`) mit dem Stand der Zahl und einem Link zur Seite „Berufsgruppen“. Nur Anzeige, kein Knopf; die Karte bleibt aus, solange keine Zahl gelesen werden konnte. Eigene Adresse `/api/jobgroups/open` | `Suchbegriff-Vorschläge` |
 | Prüfliste | gesperrte Leads mit Fehlernotiz, mit Link zum Datensatz | `Leads` |
@@ -108,9 +108,24 @@ Karte „Systeme live“, Quelle `/api/live` (`src/live.ts`), zwischengespeicher
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
 
+## Spiegel des Dispatchers (#524, M21)
+
+`src/summary.ts` rechnet „Wählbereit“ und „jetzt wählbar“ nach den Regeln des Dispatchers (`n8n/workflows/src/dispatcher.ts`, Trigger, „Gate“ und „Select calls“). Seit #524 gehören dazu:
+
+- **Takt:** Der Dispatcher läuft Mo–Fr von 8:00 bis 17:58 Uhr (Europe/Berlin). Reicht die Anrufzeit in Config weiter, zeigt die Kachel außerhalb davon „Pause“ mit dem Grund `outside_schedule`.
+- **Tageslimit je Kampagne** (`Tageslimit Anrufe`, Anrufe von heute in `Config.timezone`): Ist es erreicht, zählen die Leads als „später geplant“; sind noch n Anrufe frei, sind höchstens n Leads „jetzt wählbar“.
+- **Pflichtangaben der Kampagne** (`Kampagnen-ID`, `Kampagne`, `Produkt`, `Ziel`, wie `campaignOk`) und `Anteil Leitungen %` = 0: Leads der Kampagne sind nicht wählbar.
+- **Doppelte Nummern:** Eine Nummer, auf der ein Gespräch läuft oder die ein anderer Lead in den letzten 20 Stunden gewählt hat, zählt als „später geplant“; zwei fällige Leads mit derselben Nummer zählen einmal. Dafür vergibt der Abruf je normalisierter Nummer eine laufende Zahl (`phoneGroups` in `src/airtable.ts`); die Nummer selbst verlässt den Abruf weiter nicht.
+
+`test/dispatcher-compare.test.ts` führt den Code der Nodes „Gate“, „Lead filter“ und „Select calls“ aus dem Dispatcher-Quelltext mit luxon aus und vergleicht je Szenario die Zahl der gewählten Leads mit dem Dashboard. Der Cron des Triggers und die Airtable-Formeln der Lead-Abfragen lassen sich nicht ausführen; der Test stellt sie nach und prüft, dass sie im Quelltext unverändert stehen. Ändert jemand den Dispatcher, schlägt dieser Test fehl, bis `summary.ts` nachgezogen ist.
+
+**Nicht gespiegelt:** ob die Kampagne einen gültigen Leitfaden hat (eigene Tabelle `Leitfäden`, eine Airtable-Anfrage mehr je Abruf; der Test hält die Abweichung fest), die Aufteilung der Leitungen bei `Anteil Leitungen %` über 0, der Stopp nach drei Fehlschlägen in Folge und die Reservierung. Fehlt der Leitfaden, zeigt das Dashboard einen Lead als „jetzt wählbar“, den der Dispatcher nicht wählt.
+
 ## Steuerung (Stufe 3, #221)
 
 Karte „Steuerung“ (`src/control.ts`). Fünf Schalter: Wählbetrieb (`Config.dial_enabled`, ein und aus seit #510; ein gleichzeitiges Ausschalten gewinnt), Leitungen (`Config.max_parallel_calls`, 0 bis zur wirksamen Obergrenze), Kampagne (`Kampagnen.Status`, nur `Aktiv` ↔ `Pausiert`), Scraping (`Lead-Regeln.Scraping aktiv`), Hormon-Modul (`Config.hormones_enabled`, an und aus, nur wenn der Schlüssel genau einmal in Airtable steht; sonst zeigt die Karte nur einen Hinweis; #360; im Quelltext, noch nicht deployt, Issue #367). Jede Änderung fragt im Browser nach und steht danach im Fehler-Log (Stufe `info`, schon als erledigt markiert). Was nicht eindeutig geprüft werden kann, wird nicht geschrieben.
+
+**Kill-Switch immer erreichbar (#524, M20).** „Ausschalten“ steht in der Zeile „Wählbetrieb“ immer da: bei „an“, bei „aus“ (neben „Einschalten“) und auch, wenn die Auswahl der Karte (`/api/control/options`) nicht lesbar ist. Dann zeigt die Karte nur diese Zeile mit dem Stand „unbekannt“. Die Karte lädt beim Start, nach jedem Klick, über „Aktualisieren“ und wenn der Tab wieder sichtbar wird. Im 60-Sekunden-Takt lädt sie nur, wenn die Übersicht eine Änderung an Wählbetrieb oder Leitungen zeigt oder der letzte Abruf der Auswahl gescheitert ist (`watchControl` in `public/app.js`): Ein fremder Kill-Switch steht so nach spätestens einem Takt in der Karte, ohne dass jeder Takt drei weitere Airtable-Anfragen kostet. Eine fremde Änderung an Kampagne, Scraping oder Hormon-Modul erscheint erst bei Tab-Rückkehr oder „Aktualisieren“. Steht `dial_enabled` doppelt in Config, setzt „Ausschalten“ jede Zeile auf `false` (vorher 409, G14); „Einschalten“ bleibt dann gesperrt (`config_key_duplicate`). Bei doppeltem Schlüssel liest der Worker nach dem Schreiben neu und schreibt, was dann noch nicht aus ist, ein zweites Mal (auch eine Zeile, die inzwischen dazukam). Erfolg meldet er nur, wenn jede Zeile auf `false` steht; sonst steht im Fehler-Log „nur zum Teil ausgeführt“, „nicht ausgeführt“ oder, nach einer Zeitüberschreitung, „Ausführung unklar“. Beim Teilstand antwortet der Worker mit `change_partial`, und die Karte fordert auf, „Ausschalten“ noch einmal zu drücken und Config zu prüfen.
 
 Geschrieben wird nur mit dem eigenen Secret `AIRTABLE_WRITE_TOKEN`, getrennt vom Lese-Token `AIRTABLE_TOKEN`. Ohne ihn zeigt die Karte nur an, und `/api/control` antwortet 503. Grenzen und Reihenfolge der Schalter (erst der Eintrag im Fehler-Log, dann die Änderung; #364) stehen im Runbook, „Stufe 3: Steuerung“. Außer `/api/control` nimmt der Worker nur `GET` und `HEAD` an.
 
@@ -147,7 +162,7 @@ Airtable erlaubt [5 Anfragen pro Sekunde je Base](https://airtable.com/developer
 - kein automatischer Wiederholversuch; nach einem 429 fragt das Dashboard 35 Sekunden nicht,
 - Seitengrenzen je Tabelle (`MAX_PAGES` in `src/airtable.ts`, z. B. 2 000 Leads). Wird eine erreicht, zeigt das Dashboard „Abfragegrenze erreicht“ und die Zahlen sind Untergrenzen.
 
-Im Testbetrieb sind das acht Anfragen je Abruf (seit #212 auch `Kampagnen`, um „jetzt wählbar“ wie der Dispatcher zu zählen). Mit vielen tausend Leads reicht dieser Ansatz nicht mehr; das ist vor dem Hochsetzen der Leitungen zu messen (Risiko in ADR-0019).
+Im Testbetrieb sind das acht Anfragen je Abruf (seit #212 auch `Kampagnen`, um „jetzt wählbar“ wie der Dispatcher zu zählen; #524 liest dafür nur weitere Felder in denselben Anfragen). Mit vielen tausend Leads reicht dieser Ansatz nicht mehr; das ist vor dem Hochsetzen der Leitungen zu messen (Risiko in ADR-0019).
 
 Die Seiten (#222) lesen ihre Tabellen nur, wenn die Seite offen ist, und halten sie ebenfalls 60 Sekunden. Die Übersicht bleibt bei acht Anfragen, solange es höchstens 100 Kampagnen gibt (heute 2).
 
@@ -188,7 +203,7 @@ Fällt Airtable aus, zeigt das Dashboard einen roten Hinweis. Gibt es ältere Da
 
 ```
 src/index.ts      Einstieg: Zugangsprüfung, /api/summary, /api/live, /api/me, /api/control, Sicherheits-Header, Zwischenspeicher
-src/access.ts     Prüfung des Access-Tokens (jose), Adressliste, fail-closed
+src/access.ts     Prüfung des Access-Tokens (jose), Adressliste, fail-closed; Schlüsselsatz von Access je Team-Domain auf Modulebene (#524)
 src/airtable.ts   Lesender Airtable-Zugriff, Tabellen-IDs, Feldnamen, Seitengrenzen
 src/summary.ts    Auswertung als reine Funktionen
 src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quelle mit eigenem Zustand (#67)

@@ -69,6 +69,7 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
   const intervals: number[] = [];
   const state = { respond: options.respond };
   const windowListeners: Record<string, () => void> = {};
+  const documentListeners: Record<string, () => void> = {};
   const context = vm.createContext({
     console: { log() {}, warn() {}, error: (...args: unknown[]) => { errors.push(args); } },
     location: { hash: options.hash ?? '' },
@@ -85,7 +86,7 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
       createTextNode: (text: string) => ({ textContent: text, children: [] }),
       querySelector: (selector: string) => (selector === '.pages' ? nav : null),
       querySelectorAll: (selector: string) => (selector === '.pages a' ? links : []),
-      addEventListener() {},
+      addEventListener: (type: string, listener: () => void) => { documentListeners[type] = listener; },
     },
     fetch: async (path: string) => {
       fetched.push(path);
@@ -113,6 +114,8 @@ function boot(options: { hash?: string; withPages?: boolean; respond?: Respond; 
     run, settled, byId, nav, errors, fetched, intervals,
     banners: () => textOf(byId('banners')),
     respondWith: (respond: Respond | undefined) => { state.respond = respond; },
+    /** Löst ein Ereignis am Dokument aus, zum Beispiel visibilitychange (Tab wieder sichtbar). */
+    fire: (type: string) => { documentListeners[type]?.(); },
     goto: (hash: string) => { run(`location.hash = ${JSON.stringify(hash)}`); windowListeners.hashchange?.(); },
   };
 }
@@ -486,6 +489,8 @@ test('Steuerung: die bestätigten Antworten des Workers zeigen wie bisher ihre M
     [200, { ok: true, changed: false }, 'Keine Änderung, der Wert war schon so.'],
     [409, { ok: false, code: 'not_unique' }, 'Nicht gespeichert (not_unique).'],
     [503, { ok: false, code: 'not_configured' }, 'Nicht gespeichert (not_configured).'],
+    // #524: Kill-Switch bei doppeltem Schlüssel nur zum Teil ausgeführt: eigener Text statt „Nicht gespeichert“.
+    [502, { ok: false, code: 'change_partial' }, 'Nur zum Teil ausgeschaltet: Der Schlüssel steht mehrfach in Config und nicht jede Zeile ist aus. Bitte „Ausschalten“ noch einmal drücken und Config prüfen.'],
   ];
   for (const [status, body, expected] of cases) {
     ui.respondWith((path) => (path === '/api/control' ? jsonResponse(status, body) : undefined));
@@ -820,7 +825,19 @@ test('Steuerung: läuft die Meldung ab, bleibt eine gerade getippte Leitungszahl
   assert.equal(ui.run("$('control').querySelectorAll('input')[0].value"), '2');
 });
 
-test('Steuerung: läuft die Meldung ohne Auswahl ab, verschwindet die Karte', async () => {
+// ---- #524 (M20): Kill-Switch immer sichtbar, Karte lädt nach ----
+
+const buttons = (ui: ReturnType<typeof boot>): string[] => JSON.parse(String(ui.run("JSON.stringify(Array.from($('control').querySelectorAll('button')).map((b) => b.textContent))")));
+const optionFetches = (ui: ReturnType<typeof boot>) => ui.fetched.filter((path) => path === '/api/control/options').length;
+const options = (over: Record<string, unknown> = {}) => jsonResponse(200, { ok: true, writable: true, dialEnabled: true, lines: 1, hardLimit: 3, hormonesKnown: false, campaigns: [], rules: [], ...over });
+/** Wartet, bis die Karte „Steuerung“ so oft geladen wurde (höchstens zwei Sekunden) und der Abruf verarbeitet ist. */
+async function controlLoads(ui: ReturnType<typeof boot>, count: number): Promise<void> {
+  for (let i = 0; i < 400 && optionFetches(ui) < count; i += 1) await new Promise<void>((resolve) => { setTimeout(resolve, 5); });
+  await new Promise<void>((resolve) => { setTimeout(resolve, 20); });
+  assert.equal(optionFetches(ui), count);
+}
+
+test('Steuerung: läuft die Meldung ohne Auswahl ab, bleibt die Karte mit dem Kill-Switch stehen', async () => {
   const ui = boot();
   await ui.settled();
   ui.respondWith((path) => (path === '/api/control' ? jsonResponse(200, { ok: true, changed: true, logged: true })
@@ -829,7 +846,110 @@ test('Steuerung: läuft die Meldung ohne Auswahl ab, verschwindet die Karte', as
   await ui.settled();
   assert.equal(ui.byId('control-card').hidden, false);
   ui.run('clearControlMessage(state.controlMessageNo)');
-  assert.equal(ui.byId('control-card').hidden, true);
+  assert.equal(ui.byId('control-card').hidden, false);
+  assert.ok(!textOf(ui.byId('control')).includes('Gespeichert'));
+  assert.deepEqual(buttons(ui), ['Ausschalten']);
+});
+
+test('#524 (M20): scheitert die Auswahl von Anfang an, steht „Ausschalten“ trotzdem da und ist frei', async () => {
+  const ui = boot({ respond: (path) => (path === '/api/control/options' ? jsonResponse(502, { ok: false, code: 'airtable_error' }) : undefined) });
+  await ui.settled();
+  await controlLoads(ui, 1);
+  assert.equal(ui.byId('control-card').hidden, false);
+  assert.deepEqual(buttons(ui), ['Ausschalten']);
+  assert.equal(ui.run("$('control').querySelectorAll('button')[0].disabled"), false);
+  const text = textOf(ui.byId('control'));
+  assert.ok(text.includes('unbekannt') && text.includes('Ausschalten geht trotzdem'), text);
+  // Der Knopf schickt das Ausschalten wirklich los.
+  let posted = 0;
+  ui.respondWith((path) => {
+    if (path === '/api/control') { posted += 1; return jsonResponse(200, { ok: true, changed: true, logged: true }); }
+    return path === '/api/control/options' ? jsonResponse(502, { ok: false, code: 'airtable_error' }) : undefined;
+  });
+  await sendDialOff(ui);
+  assert.equal(posted, 1);
+  assert.equal(controlMessage(ui), 'Gespeichert und protokolliert.');
+});
+
+test('#524 (M20): „Ausschalten“ steht bei „an“ und bei „aus“ da; „Einschalten“ nur bei „aus“', async () => {
+  const ui = boot({ respond: (path) => (path === '/api/control/options' ? options({ dialEnabled: false }) : undefined) });
+  await ui.settled();
+  await controlLoads(ui, 1);
+  assert.deepEqual(buttons(ui).slice(0, 2), ['Einschalten', 'Ausschalten']);
+  ui.respondWith((path) => (path === '/api/control/options' ? options({ dialEnabled: true }) : undefined));
+  await ui.run('loadControl()');
+  assert.deepEqual(buttons(ui).slice(0, 1), ['Ausschalten']);
+  assert.ok(!buttons(ui).includes('Einschalten'));
+  // Ohne Schreib-Token bleiben beide gesperrt (nur Anzeige).
+  ui.respondWith((path) => (path === '/api/control/options' ? options({ dialEnabled: false, writable: false }) : undefined));
+  await ui.run('loadControl()');
+  assert.deepEqual(buttons(ui), ['Einschalten', 'Ausschalten', 'Setzen']);
+  assert.deepEqual(JSON.parse(String(ui.run("JSON.stringify(Array.from($('control').querySelectorAll('button')).map((b) => b.disabled))"))), [true, true, true]);
+});
+
+test('#524 (M20) Zustandswechsel: schaltet jemand anders um, lädt die Karte mit dem nächsten Takt nach', async () => {
+  // Die Übersicht meldet zuerst „aus“ (Testdaten), die Karte zeigt „aus“.
+  const ui = boot({ respond: (path) => (path === '/api/control/options' ? options({ dialEnabled: false }) : undefined) });
+  await ui.settled();
+  await controlLoads(ui, 1);
+  assert.deepEqual(buttons(ui).slice(0, 2), ['Einschalten', 'Ausschalten']);
+  // Nächster Takt ohne Änderung: keine weitere Abfrage der Auswahl (sie kostet drei Airtable-Anfragen).
+  await ui.run('load()');
+  await ui.settled();
+  await controlLoads(ui, 1);
+  // Jemand anders schaltet ein: Die Übersicht des nächsten Takts meldet „an“, die Karte lädt nach und zeigt „an“.
+  const summary = JSON.parse(String(ui.run('JSON.stringify(state.data)')));
+  summary.mode.dialEnabled = true;
+  ui.respondWith((path) => (path.startsWith('/api/summary') ? jsonResponse(200, summary)
+    : path === '/api/control/options' ? options({ dialEnabled: true }) : undefined));
+  await ui.run('load()');
+  await ui.settled();
+  await controlLoads(ui, 2);
+  assert.deepEqual(buttons(ui).slice(0, 1), ['Ausschalten']);
+  assert.ok(!buttons(ui).includes('Einschalten'));
+  // Genau das Feld „aktueller Wert“ der Zeile „Wählbetrieb“, nicht irgendein „an“ im Text der Karte.
+  const dialState = "$('control').children.find((row) => row.children[0] && row.children[0].textContent === t('control.dial')).children[1].textContent";
+  assert.equal(ui.run(dialState), 'an');
+  // Und zurück: jemand drückt den Kill-Switch.
+  summary.mode.dialEnabled = false;
+  ui.respondWith((path) => (path.startsWith('/api/summary') ? jsonResponse(200, summary)
+    : path === '/api/control/options' ? options({ dialEnabled: false }) : undefined));
+  await ui.run('load()');
+  await ui.settled();
+  await controlLoads(ui, 3);
+  assert.deepEqual(buttons(ui).slice(0, 2), ['Einschalten', 'Ausschalten']);
+});
+
+test('#524 (M20): nach einem gescheiterten Abruf versucht die Karte es mit dem nächsten Takt erneut', async () => {
+  const ui = boot({ respond: (path) => (path === '/api/control/options' ? jsonResponse(502, { ok: false, code: 'airtable_error' }) : undefined) });
+  await ui.settled();
+  await controlLoads(ui, 1);
+  ui.respondWith((path) => (path === '/api/control/options' ? options({ dialEnabled: false }) : undefined));
+  await ui.run('load()');
+  await ui.settled();
+  await controlLoads(ui, 2);
+  assert.deepEqual(buttons(ui).slice(0, 2), ['Einschalten', 'Ausschalten']);
+});
+
+test('#524 (M20): kommt der Tab zurück, lädt die Karte neu; eine getippte Leitungszahl bleibt stehen', async () => {
+  const ui = boot({ respond: (path) => (path === '/api/control/options' ? options({ dialEnabled: false, lines: 1, campaigns: [] }) : undefined) });
+  await ui.settled();
+  await controlLoads(ui, 1);
+  ui.run("$('control').querySelectorAll('input')[0].value = '2'");
+  ui.respondWith((path) => (path === '/api/control/options'
+    ? options({ dialEnabled: false, lines: 1, campaigns: [{ id: 'recTESTKAMPAGNE1', name: 'TEST Kampagne Eins', status: 'Pausiert' }] }) : undefined));
+  ui.fire('visibilitychange');
+  await ui.settled();
+  await controlLoads(ui, 2);
+  assert.ok(buttons(ui).includes('Fortsetzen')); // die Karte zeigt den neuen Stand
+  assert.deepEqual(buttons(ui).slice(0, 2), ['Einschalten', 'Ausschalten']);
+  assert.equal(ui.run("$('control').querySelectorAll('input')[0].value"), '2');
+  // Während eines Klicks lädt der Tab-Wechsel nicht dazwischen.
+  ui.run('state.controlBusy = true');
+  ui.fire('visibilitychange');
+  await ui.settled();
+  await controlLoads(ui, 2);
+  ui.run('state.controlBusy = false');
 });
 
 // ---- Befunde der Graphify-Prüfung zu PR #452 (#221) ----

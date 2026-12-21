@@ -3,11 +3,23 @@
 // Die Regeln für "wählbar" und "Wählbetrieb" spiegeln den Dispatcher
 // (n8n/workflows/src/dispatcher.ts, Nodes "Gate" und "Select calls") und
 // airtable/schema.md, Regeln 2, 3 und 10. Ändert sich der Dispatcher, muss
-// diese Datei mitgezogen werden.
+// diese Datei mitgezogen werden. test/dispatcher-compare.test.ts führt den Code
+// der beiden Nodes aus und vergleicht das Ergebnis mit dieser Datei (#524, M21).
+//
+// Nicht gespiegelt: ob die Kampagne einen gültigen Leitfaden hat (eigene Tabelle,
+// kostet je Abruf eine Airtable-Anfrage mehr), die Aufteilung der Leitungen nach
+// „Anteil Leitungen %“ über 0 und der Stopp nach drei Fehlschlägen in Folge.
 
 import type { Call, CallStats, Campaign, Lead, Raw, ReasonCode, Scope, Summary, TestOnlyReason } from './types.ts';
 
 export const DEFAULT_TZ = 'Europe/Berlin';
+/**
+ * Takt des Dispatchers (Trigger „Every 2 min (Mo-Fr 8-18)“, Cron siehe `cron` unten, in n8n Europe/Berlin):
+ * Mo–Fr, erster Lauf 08:00, letzter 17:58. Außerhalb startet nur noch der Sofort-Lauf nach einem Anrufende.
+ */
+export const DISPATCHER_SCHEDULE = { cron: '*/2 8-17 * * 1-5', timezone: 'Europe/Berlin', days: [1, 2, 3, 4, 5], fromHour: 8, toHour: 17 } as const;
+/** Wie im Dispatcher („Find active calls“): Eine Nummer, die ein anderer Lead in den letzten 20 Stunden gewählt hat, wird nicht gewählt. */
+export const RECENT_PHONE_HOURS = 20;
 const DEFAULT_SLOTS = '09:00-11:30,13:00-15:00,15:00-16:45';
 
 /** Lead-Zustände, in denen nicht mehr gewählt wird (Schema-Regel 2). */
@@ -119,7 +131,7 @@ function isIsoDate(s: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
-function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
+function modeOf(raw: Raw, now: LocalTime, schedule: LocalTime): Summary['mode'] {
   const cfg = raw.config;
   const timezone = cfg.timezone || DEFAULT_TZ;
   // #508: wie im Dispatcher – Samstag und Sonntag sind fest gesperrt.
@@ -166,6 +178,11 @@ function modeOf(raw: Raw, now: LocalTime): Summary['mode'] {
   if (now.minutes < hm(windowStart, '09:00') || now.minutes > hm(windowEnd, '17:00') - 15) {
     return result('outside_window', 'outside_hours');
   }
+  // #524 (M21): Der Takt läuft nur Mo–Fr von 8 bis 18 Uhr (Europe/Berlin), auch wenn die Anrufzeit in Config weiter reicht.
+  const hour = Math.floor(schedule.minutes / 60);
+  if (!DISPATCHER_SCHEDULE.days.includes(schedule.weekday as 1) || hour < DISPATCHER_SCHEDULE.fromHour || hour > DISPATCHER_SCHEDULE.toHour) {
+    return result('outside_window', 'outside_schedule');
+  }
   return result('ready', 'ready');
 }
 
@@ -208,7 +225,7 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
   const nowMs = now.getTime();
   const fmt = formatter(cfg.timezone || DEFAULT_TZ);
   const local = localTime(fmt, now);
-  const mode = modeOf(raw, local);
+  const mode = modeOf(raw, local, localTime(formatter(DISPATCHER_SCHEDULE.timezone), now));
 
   // Leitungen sind eine gemeinsame Ressource: immer über alle Leads, unabhängig vom Filter.
   const { configured, requested, hardLimit } = lineLimits(cfg);
@@ -225,15 +242,58 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
   // Ob die Kampagne einen gültigen Leitfaden hat, prüft nur der Dispatcher.
   const campaigns = new Map((raw.campaigns ?? []).map((c) => [c.id, c]));
   const campaignRunning = (l: Lead): boolean => campaignRunsOn(l.campaign ? campaigns.get(l.campaign) : undefined, local.date, l.test);
+  // #524 (M21): Pflichtangaben der Kampagne (campaignOk) und „Anteil Leitungen %“ = 0 (bewusst keine Leitung).
+  const campaignUsable = (l: Lead): boolean => {
+    const c = l.campaign ? campaigns.get(l.campaign) : undefined;
+    return !!c && c.complete !== false && !(typeof c.lineShare === 'number' && c.lineShare <= 0);
+  };
   const mayDial = (l: Lead): boolean =>
     l.dialable && !l.dnc && l.hasPhone && !NO_DIAL_STATUS.has(l.status) && l.attempts < maxAttempts
-    && (l.test || l.eligibility === 'eligible') && (!mode.testOnly || l.test) && campaignRunning(l);
+    && (l.test || l.eligibility === 'eligible') && (!mode.testOnly || l.test) && campaignRunning(l) && campaignUsable(l);
+
+  // #524 (M21) Tageslimit je Kampagne: Anrufe von heute (Datum in Config.timezone), über alle Leads, unabhängig vom Filter.
+  const leftToday = new Map<string, number>();
+  for (const c of campaigns.values()) {
+    if (typeof c.dailyLimit === 'number') leftToday.set(c.id, Math.max(0, Math.floor(c.dailyLimit)));
+  }
+  for (const c of raw.calls) {
+    const startMs = time(c.start);
+    if (!c.campaign || !leftToday.has(c.campaign) || !Number.isFinite(startMs)) continue;
+    if (localTime(fmt, new Date(startMs)).date === local.date) leftToday.set(c.campaign, Math.max(0, (leftToday.get(c.campaign) ?? 0) - 1));
+  }
+  // #524 (M21) Doppelte Nummern: Eine Nummer, auf der gerade ein Gespräch läuft oder die ein anderer Lead in den
+  // letzten 20 Stunden gewählt hat, wird nicht gewählt; je Lauf wählt der Dispatcher eine Nummer nur einmal.
+  const recentByPhone = new Map<number, string[]>();
+  const busyPhones = new Set<number>();
+  for (const l of raw.leads) {
+    if (l.storedPhoneGroup == null) continue;
+    const reserved = time(l.reservedUntil) > nowMs;
+    if (reserved) busyPhones.add(l.storedPhoneGroup);
+    if (reserved || time(l.lastAttempt) > nowMs - RECENT_PHONE_HOURS * 3_600_000) {
+      recentByPhone.set(l.storedPhoneGroup, [...(recentByPhone.get(l.storedPhoneGroup) ?? []), l.id]);
+    }
+  }
+  const phoneTaken = (l: Lead): boolean => l.phoneGroup != null
+    && (busyPhones.has(l.phoneGroup) || (recentByPhone.get(l.phoneGroup) ?? []).some((id) => id !== l.id));
+  const phonesCounted = new Set<number>();
+  /** Würde der Dispatcher diesen fälligen Lead jetzt wählen? Zählt Nummer und Tageslimit mit. */
+  const takeNow = (l: Lead): boolean => {
+    if (phoneTaken(l) || (l.phoneGroup != null && phonesCounted.has(l.phoneGroup))) return false;
+    const left = l.campaign ? leftToday.get(l.campaign) : undefined;
+    if (left !== undefined && left <= 0) return false;
+    if (left !== undefined && l.campaign) leftToday.set(l.campaign, left - 1);
+    if (l.phoneGroup != null) phonesCounted.add(l.phoneGroup);
+    return true;
+  };
   const isCallback = (l: Lead): boolean => l.nextStep === 'callback_agreed' && !!l.callbackAt;
 
   const queue: Summary['queue'] = {
     dialableNow: 0, waiting: 0, callbacksDue: 0, callbacksOverdue: 0, callbacksScheduled: 0, callbacksBlocked: 0, secondCalls: 0, maxAttempts,
   };
-  for (const l of leads) {
+  // Reihenfolge wie im Dispatcher: Rückrufe vor den übrigen Leads. So bekommt bei knappem Tageslimit oder
+  // doppelter Nummer der Rückruf den Platz. Zweittermine zählen hier nicht mit (nur über den Termin gewählt).
+  const ordered = [...leads].sort((a, b) => Number(isCallback(b)) - Number(isCallback(a)));
+  for (const l of ordered) {
     const callback = isCallback(l);
     if (!mayDial(l)) {
       if (callback && !SETTLED_STATUS.has(l.status)) queue.callbacksBlocked += 1;
@@ -245,7 +305,7 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
       continue;
     }
     const due = !l.nextAttempt || time(l.nextAttempt) <= nowMs;
-    const now_ = due && (callback || inSlot(slots, l.slot, local.minutes));
+    const now_ = due && (callback || inSlot(slots, l.slot, local.minutes)) && takeNow(l);
     if (now_) queue.dialableNow += 1;
     else queue.waiting += 1;
     if (callback) {
