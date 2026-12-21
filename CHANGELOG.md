@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
+- #435 (2026-12-21, nur Doku, nichts gebaut): ADR-0038 „Wissensdatenbank Kanäle“ als Vorschlag (Felder in `Kanäle`, Tabellen `Marketing-Aussagen` und `Empfehlungsregeln`, Tool `kanal_suchen`, erweitertes `kanaele_empfehlen`, Preis nach #460) mit zehn offenen Entscheidungen für Denis; Recherche „welcher Kanal für welchen Kunden“ und Prüfung der Hugging-Face-Datensätze in `docs/wissensdatenbank/KANAL-RECHERCHE.md`. Grundlage für #438.
 - #505 (2026-12-19, nicht deployt): Beide Agents übergeben die Aufzeichnung bei LiveKit ausdrücklich (`record=`, Secret `STEPSALES_RECORD`, Standard an) statt der Projekt-Einstellung zu folgen; ADR-0037. Löschfrist 15 Tage: bei LiveKit laut Doku nicht einstellbar (fest 30 Tage), bei Langfuse nur ab Plan Pro.
 - #529 (2026-12-19, nur Quelltext, nicht in n8n und Cloudflare): Ein ungültiger Eintrag in `Config.call_days` (keine Zahl von 1 bis 7) stoppt das Wählen mit Fehler statt still; Voice Control zeigt „Config-Fehler“ mit Grund `call_days_invalid`.
 - #556 (2026-12-18, nicht deployt; Entscheidung Denis 23:14 Uhr): Startsperre aus #549 entfernt. Der Agent startet mit dem OpenAI-Weg auch ohne EU-Endpunkt, wenn echte Anrufe möglich sind. Die Regel „echte Anrufe erst nach geklärtem AVV“ gilt organisatorisch weiter (#550, #553).
