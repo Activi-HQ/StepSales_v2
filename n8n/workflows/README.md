@@ -641,6 +641,13 @@ Freigabe: Denis im Chat, 2026-12-21, 16:47 Uhr („ja“ auf die Frage, ob `c778
 - Nicht geprüft: ein Lauf. Der Workflow startet nur, wenn ein anderer Workflow mit Error-Workflow „Fehler-Stopp“ fehlschlägt.
 - Rückweg: Version `31a12aa6-69b4-4681-b961-9a51ea99c148` wieder veröffentlichen, nur nach „bestätige“.
 
+### Agent-Tools: Kalender-Credential gesetzt (2026-12-21, 16:04)
+
+Am Node „Appointment: calendar event“ ist jetzt die Credential „StepSales Google Calendar“ (`bUdQ0yNQD3tca2vm`, Typ `googleCalendarOAuth2Api`) eingetragen. Laut Denis im Chat hat Adel das erledigt. n8n verzeichnet die neue Version `89d0ca8d-e396-4a8d-8dee-8fbe3cd0b868` von 16:04 Uhr mit dem Vermerk „Sonst keine Änderung“; davor war es `89bb0bbf`. Der Workflow bleibt inaktiv. Geprüft von Claude um 2026-12-21, 16:50 Uhr mit `get_workflow_details` und `get_workflow_history`, nur lesend.
+
+- Damit gelten die Hinweise „Credential fehlt“ in den Tabellen oben und in der Credential-Liste nicht mehr.
+- Nicht geprüft: ob die OAuth-Verbindung funktioniert und ob `Config.kalender_id` stimmt. Das zeigt erst ein Lauf von `schedule_second_call`, und Agent-Tools ist inaktiv.
+
 ## Quelltext weiter als n8n: Leistungen und Marketing-Aussagen in `kanaele_empfehlen` (#438, 2026-12-21)
 
 Nur Quelltext, **nicht in n8n übernommen** und nichts aktiviert (erst nach „bestätige“). Airtable ist vorbereitet: Tabelle `Marketing-Aussagen` (`tbldRL9ECYi3fxhWK`) und `Kanäle.Leistungen` sind am 2026-12-21 angelegt und leer ([`airtable/schema.md`](../../airtable/schema.md)). Die Übernahme hängt nicht am Agent-Deploy: Der Agent reicht das Tool-Ergebnis unverändert durch, und solange nichts eingetragen ist, kommen `leistungen: []` und `aussagen: []`. Wie die Agentin eine Aussage sagt, steht noch nicht im Prompt (ADR-0038, Schritt E; Prompting Denis).
