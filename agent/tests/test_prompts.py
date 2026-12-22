@@ -283,3 +283,18 @@ def test_no_promise_the_agent_cannot_trigger(call_type: str) -> None:
         text = build(ctx, make_settings(), NOW)
         assert NO_EMPTY_PROMISE in _facts_section(text).splitlines()
         assert "anbieten, es per Mail zu klären" not in text
+
+
+# Wortlaut von Denis freigegeben (2026-12-22, #598).
+DATA_GAP_NEXT_STEP = (
+    "- Fehlt dir eine Angabe, nenne die Lücke und biete genau einen möglichen nächsten Schritt an, "
+    "zum Beispiel Unterlagen per Mail oder einen Rückruftermin. Biete nicht von dir aus an, das "
+    "Gespräch zu beenden."
+)
+
+
+@pytest.mark.parametrize("call_type", ["erstgespraech", "zweittermin", "rueckruf", "inbound"])
+def test_data_gap_leads_to_one_next_step(call_type: str) -> None:
+    ctx = replace(parse_metadata(make_metadata(), room_name=ROOM), call_type=call_type)
+    for build in (voice_instructions, combined_instructions):
+        assert DATA_GAP_NEXT_STEP in _facts_section(build(ctx, make_settings(), NOW)).splitlines()
