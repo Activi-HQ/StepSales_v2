@@ -195,7 +195,7 @@ Der Ordner [`docs/kampagnen/`](../kampagnen/README.md) enthält die Checkliste a
 
 ## Offen
 
-Nicht entschiedene Punkte stehen in [ADR-0028](../adr/0028-kampagnen-modell.md), Abschnitt „Offen“ (unter anderem: Aktion über 10 %, Rechtsgrundlage für ältere Anzeigen, Rufnummer je Kampagne), und in `schema.md`, „Offen und Annahmen“.
+Nicht entschiedene Punkte stehen in [ADR-0028](../adr/0028-kampagnen-modell.md), Abschnitt „Offen“ (unter anderem: Rechtsgrundlage für ältere Anzeigen, Rufnummer je Kampagne), und in `schema.md`, „Offen und Annahmen“.
 
 ## Tests
 

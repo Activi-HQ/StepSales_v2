@@ -77,7 +77,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 
 | Workflow | Auslöser | Läufe je Arbeitstag / Wochenendtag | Airtable-Nodes (lesen / schreiben) | direkte HTTP-Aufrufe | ruft auf | üblicher Weg | längster Weg |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Agent-Tools | Webhook | nach Bedarf | 26 (17 / 9) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
+| Agent-Tools | Webhook | nach Bedarf | 27 (17 / 10) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
 | Alert | Zeitplan `*/10 * * * *` | 144 / 144 | 6 (4 / 2) | 0 | – | 4 (nichts zu melden) | 6 (ein neuer Eintrag, eine Meldung) |
 | Anzeigentext nachtragen (einmalig) | manuell | nach Bedarf | 4 (2 / 2) | 0 | – | 424 (Nachtrag (einmalig, erledigt)) | 424 (Nachtrag (einmalig, erledigt)) |
 | Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 19 (15 / 4) | 0 | – | 11 (Anrufzeit, alle Leitungen belegt) | 19 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
@@ -122,6 +122,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Agent-Tools | send_payment_link, Versand durch Stripe scheitert (`send_payment_link_failed`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (11) |
 | Agent-Tools | save_billing_address (`save_billing_address`) | 4 | Load config (1) + Get lead (1) + Find call (1) + Billing address: update lead (1) |
 | Agent-Tools | log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens) (`log_call_outcome`) | 5 | Load config (1) + Get lead (1) + Find call (1) + Outcome: store call (1) + Outcome: update lead (1) |
+| Agent-Tools | log_call_outcome, Person möchte einen Menschen sprechen (#637) (`log_call_outcome_human`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Outcome: store call (1) + Outcome: update lead (1) + Outcome: log human request (1) |
 | Alert | nichts zu melden (`quiet`) | 4 | Load config (1) + Find recent log (1) + Find failed mails (1) + Find calls without result (1) |
 | Alert | ein neuer Eintrag, eine Meldung (`alert`) | 6 | Load config (1) + Find recent log (1) + Find failed mails (1) + Find calls without result (1) + Write new log entries (1, je d) + Mark alerts sent (1, je a) |
 | Anzeigentext nachtragen (einmalig) | Nachtrag (einmalig, erledigt) (`backfill`) | 424 | Stellenanzeigen lesen (3, je pa) + Firmen lesen (3, je pf) + Anzeige aktualisieren (216, je ads) + Firma aktualisieren (202, je known) |

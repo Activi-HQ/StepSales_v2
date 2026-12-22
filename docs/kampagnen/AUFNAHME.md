@@ -46,9 +46,9 @@ Längen und Anzahl (nie mehr, als „Dispatcher“, „Inbound“ und Agent anne
 
 | Frage | Feld | Pflicht | Heute |
 | --- | --- | --- | --- |
-| Unter welchem Namen ruft die Agentin an? | `anrufer_name` | ja | für alle gleich: „StepSales, eine Marke der Step2Job GmbH“ (ADR-0017); je Kampagne offen, #229 |
-| Wer ist Vertragspartner? | `vertragspartner` | ja | Step2Job GmbH; je Kampagne offen, #229 |
-| Wer stellt die Rechnung? | `rechnungssteller` | ja | Step2Job GmbH; je Kampagne offen, #229 |
+| Unter welchem Namen ruft die Agentin an? | `anrufer_name` | ja | für alle gleich: „StepSales, eine Marke der Step2Job GmbH“ (ADR-0017), auch für Kampagne 2 (Entscheidung Denis, 2026-12-22) |
+| Wer ist Vertragspartner? | `vertragspartner` | ja | Step2Job GmbH, für alle Kampagnen gleich |
+| Wer stellt die Rechnung? | `rechnungssteller` | ja | Step2Job GmbH, für alle Kampagnen gleich |
 | Wie heißt die Agentin? Leer = wie bisher | `persona_name` | nein | für alle gleich (`Config.agent_persona`) |
 | Mit welcher Nummer ruft sie an? | `anzeigenummer` | nein | für alle gleich (`Config.anzeigenummer`); je Kampagne geplant #243 |
 | Absender der Mails | `absender_adresse` | nein | für alle gleich (`Config.absender_adresse`); geplant #231 |

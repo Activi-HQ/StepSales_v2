@@ -82,7 +82,7 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 | `send_payment_link` | Stripe-Rechnung erzeugen, Stripe verschickt sie (ADR-0024); nur mit Kaufzusage (`purchase_confirmed`), bestätigter E-Mail und in diesem Gespräch gespeicherter Rechnungsanschrift (#523); solange `Config.payment_enabled` aus ist: `payment_not_enabled` | Zahlungen, Follow-ups |
 | `kanaele_empfehlen` | Bis zu 3 Kanäle aus dem Katalog, Preis = `Kanäle.Verkaufspreis netto`, Höchstrabatt = `Kanäle.Max Rabatt %` aus Airtable (#136, #460). Je Kanal `leistungen` (`Kanäle.Leistungen`) und höchstens 2 `aussagen` aus der Tabelle `Marketing-Aussagen`, nur mit Freigabe und Quelle (#438, ADR-0038). Mit `berufsfeld` und Empfehlungsregeln, sobald sie in Airtable stehen; Listenpreis des Anbieters und Ersparnis nur mit `Config.kanal_listenpreis_nennen` (nur Quelltext) | – |
 | `kanal_suchen` | Sucht ein bestimmtes Portal oder Produkt im ganzen Katalog (Name, Aliasse, Tippfehler): im Angebot → Kanal mit Preis und Inhalten, sonst klares Nein ohne Preis, mit Bundle oder Alternative (#435, #438, ADR-0038 Schritt B; nur Quelltext) | – |
-| `log_call_outcome` | Pflicht am Gesprächsende (sonst technischer Fallback durch Code) | Anrufe |
+| `log_call_outcome` | Pflicht am Gesprächsende (sonst technischer Fallback durch Code); `human_requested` = Person will einen Menschen sprechen (#637) | Anrufe, bei `human_requested` auch Fehler-Log |
 | `end_call` | Auflegen (LiveKit EndCallTool, kein Webhook) | – |
 | `update_hormones` | Nur mit eingeschaltetem Hormon-Modul (`Config.hormones_enabled`, #360, [ADR-0033](adr/0033-hormon-modul.md)): Backend-Modell meldet die Gesprächslage; läuft im Agent, kein Webhook | – |
 | `lookup_caller`, `link_inbound_call`, `create_inbound_lead` | Nur Inbound: Anrufer zuordnen, über den eigenen [Inbound-Webhook](contracts/inbound-webhook.md); nach der Zuordnung kommt der Leitfaden der Kampagne mit (#214) | Leads, Anrufe |
@@ -225,7 +225,7 @@ Einstieg: Epic #207. Modell: [ADR-0028](adr/0028-kampagnen-modell.md). Verwaltun
 | 41 | Zuordnung (17:23) | Ein Lead ist in genau einer Kampagne. Die von Denis gesetzte Priorität entscheidet, in welche |
 | 42 | Rabatte (17:23) | Benannte Aktionen (zum Beispiel Weihnachtsrabatt) mit Name, Info, Prozent und Zeitraum, jederzeit anpassbar |
 | 43 | Verwaltung (17:23 und 17:58) | Inhalte im Airtable-Interface. Steuerung der Systeme in „Voice Control“; das ist das Dashboard `vc.activi.io`, keine Sprachsteuerung (ADR-0029) |
-| 44 | Später (17:23) | Rabatt über 10 %, Jahresvertrag, Rechtsgrundlage für Kampagne 2, Rabatt als Aufhänger, Auftritt je Kampagne (#229); Kampagne 2 (#230) |
+| 44 | Später (17:23) | Rechtsgrundlage für Kampagne 2 ([Discussion #432](https://github.com/dsactivi-2/StepSales_v2/discussions/432)); Kampagne 2 (#638). Rabatt als Aufhänger und Auftritt je Kampagne sind seit dem 2026-12-22 entschieden (#229) |
 | 45 | Zuständigkeit (17:58) | Technik und Code bei Claude; Prompts, Recht und Verwaltung bei Denis. Bei Adel bleiben #18 und #122 (#207, Nachtrag) |
 | 46 | Doku und Pakete für AI-Agents (17:58) | Technische Dokumentation, Handbuch für Nutzer, Abnahme; Pakete für Claude, ChatGPT und Hermes (Epic #235) |
 | 47 | Rufnummern (17:58) | Getrennt je Projekt (#243). Offen ist, ob „Projekt“ eine Kampagne oder ein eigenes Projekt neben StepSales meint |
@@ -234,7 +234,7 @@ Einstieg: Epic #207. Modell: [ADR-0028](adr/0028-kampagnen-modell.md). Verwaltun
 | 50 | Reihenfolge der Live-Nahme (2026-12-10, 14:03) | Erst der Ausgangswert B01 bis B06 (#112), dann die Agents deployen, dann n8n übernehmen, „Inbound“ zuletzt. Das legt die Reihenfolge fest und gibt keinen Schritt frei (#281, [`runbooks/deploy.md`](runbooks/deploy.md)) |
 | 51 | Leads in Prüfung (2026-12-10, 14:31 bis 14:37) | Freigabe zuerst im Airtable-Interface, später auch im Dashboard. Freigeben dürfen Denis und Adel. Eine Freigabe gibt den Lead auch zum Anruf frei. Adel bekommt in Airtable dieselbe Rolle wie Denis (ADR-0029, Ergänzung; #289, #288) |
 | 52 | Löschfrist und TheirStack-Felder (2026-12-10, 16:24) | Der Lauf liest den Inhalt von `TheirStack Datensatz` und `Hiring-Team (TheirStack)` nicht nach n8n ([ADR-0026](adr/0026-loeschfrist-leads-ueber-config.md), Nachtrag; #257) |
-| 53 | Rabatt-Regel (2026-12-10, 18:04) | Höhe und Regeln des Rabatts sind noch nicht entschieden. Rabatte kommen als Aktionen aus Airtable (Beispiele von Denis: Weihnachtsaktion mit 20 %, Frühjahrsaktion mit 10 %) und werden dort angepasst; die Struktur dafür wird noch gebaut. Der Satz „Rabatt ≤ `max_rabatt_prozent` des Pakets (Default 10 %), Begründung Pflicht“ in `AGENTS.md` §5 war ein Platzhalter (Chat; `AGENTS.md` §5, PR #317). Ergänzt Entscheidung 42 |
+| 53 | Rabatt-Regel (2026-12-10, 18:04; ergänzt 2026-12-15 und 2026-12-22) | Rabatte kommen als Aktionen aus Airtable und werden dort angepasst. Wie viel Rabatt erlaubt ist, steht nur in Airtable (#229, #460). Der Satz „Rabatt ≤ `max_rabatt_prozent` des Pakets (Default 10 %), Begründung Pflicht“ in `AGENTS.md` §5 war ein Platzhalter (Chat; `AGENTS.md` §5, PR #317). Ergänzt Entscheidung 42 |
 | 54 | Freigaben von Adel (2026-12-10, 20:11 und 21:29) | Ein „bestätige“ von Adel gilt wie das von Denis, für Stufen und für alle Live-Schritte, auch für echte Anrufe und Stripe live. Entscheidungen über Geschäftsregeln, Preise, Rechtsgrundlagen und Prompting sind davon nicht berührt ([`AGENTS.md`](../AGENTS.md) §4; #228) |
 
 Entscheidung 35 ersetzt die Paketfrage hinter Entscheidung 5; „leicht änderbar, ohne Code-Deploy“ gilt weiter. ADR-0021 hat Entscheidung 10 (Zufallsaufteilung auf zwei Agents) pausiert.
@@ -319,7 +319,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #227 | Claude | Runbook Kampagnen-Betrieb, Backup | offen | #308. Offen: Probe der Wiederherstellung mit Testdaten |
 | #219 | Claude | Altbestand aufräumen: Pakete, `get_packages`, alte Workflows | geschlossen 2026-12-15 | Laut Kommentar vom 2026-12-10 drei Workflows in n8n archiviert. Rest (Pakete und `get_packages` entfernen): #440 |
 | #228 | Claude | Doku nachziehen | geschlossen 2026-12-14 | #285, #317, #342, #375; dazu der PR mit dieser Fassung |
-| #229 | Denis | Entscheidungen „später“ (Entscheidung 44) | offen | – |
+| #229 | Denis | Entscheidungen „später“ (Entscheidung 44) | geschlossen 2026-12-22 | #622 |
 | #230 | Claude | Kampagne 2 (Reposting) | offen, blockiert | – |
 | #231 | Claude | Mail-Vorlagen und Follow-up je Kampagne | offen | #296. Offen: Übernahme nach n8n, zwei Felder in Airtable, sieben Entscheidungen von Denis (Kommentar vom 2026-12-10) |
 | #232 | Claude | Sicherheits- und Zugriffsprüfung | offen | #295, #354, #381 (N1, N3, N5, N6 im Repo), #383 (Runbook Rotation). N3 und N6 in n8n seit 2026-12-14 (#386). Stand der Befunde: [`SECURITY.md`](../SECURITY.md) |
@@ -375,7 +375,6 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 
 ### Offen bei Denis
 
-- #229: Rabatt über 10 %, Jahresvertrag, Rechtsgrundlage für Kampagne 2, Rabatt als Aufhänger, Startdatum Kampagne 2, Auftritt je Kampagne. Rabatt als Aufhänger ist seit dem 2026-12-22 entschieden: je Kampagne erlaubt (`Leitfäden.Rabatt-Modus`), Standard bleibt „nie Rabatt als Einstieg“. Bis zu den übrigen Entscheidungen gilt der Auftritt „StepSales, eine Marke der Step2Job GmbH“. Zum Rabatt seit dem 2026-12-10, 18:04 Uhr (Entscheidung 53): Höhe und Regeln sind nicht entschieden; im Quelltext gelten bis dahin vorläufige Deckel ([`contracts/tools-webhook.md`](contracts/tools-webhook.md), Abschnitt „Aktionen“).
 - #211: Wortlaut der Leitfäden für Kampagne 1. Ohne Leitfaden im Status „Test“ oder „Aktiv“ wählt der neue Dispatcher niemanden.
 - #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
 - #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #232: Befunde der Sicherheitsprüfung.

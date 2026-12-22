@@ -103,7 +103,7 @@ Die Reihenfolge folgt [`06-kampagnen.md`](../technik/06-kampagnen.md), [`07-betr
 | Nr. | Schritt | Womit | Live-Schritt, der „bestätige“ braucht? |
 | --- | --- | --- | --- |
 | 1 | Aufnahme: Fragen beantworten, Aufnahme-Datei erzeugen | Skill `stepsales-neue-kampagne`, [`AUFNAHME.md`](AUFNAHME.md) | nein |
-| 2 | Offene Punkte klären: Rechtsgrundlage, Auftritt, Rufnummer, Rabatt über 10 % | Denis; Tickets #229, #243; ADR-0028, „Offen“ | nein, aber eine Entscheidung des Owners |
+| 2 | Offene Punkte klären: Rechtsgrundlage, Rufnummer | Denis; Discussion #432, Ticket #243; ADR-0028, „Offen“ | nein, aber eine Entscheidung des Owners |
 | 3 | Kampagne als Entwurf anlegen und mit Leitfaden, Lead-Regel und Aktionen verknüpfen | [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md) (Airtable-Interface); später der Import #245 | ja: Schreiben in Airtable |
 | 4 | Leitfaden entwerfen und gegen die Grenzen prüfen. Den Wortlaut gibt Denis frei. | [`06-kampagnen.md`](../technik/06-kampagnen.md), [`CHANGE-RULES.md`](../testing/CHANGE-RULES.md), `docs/agent-pack/01`, `02`, `07` | Eintragen in Airtable: ja |
 | 5 | Lead-Regel festlegen, Suche bauen und zählen | [`schema.md`](../../airtable/schema.md), Abschnitt „Lead-Regeln“; Skill `stepsales-theirstack-suche` | ja: Zählen kostet Credits |

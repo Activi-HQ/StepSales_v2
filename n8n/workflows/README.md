@@ -20,7 +20,7 @@ Freigabe Denis im Chat, 2026-12-22, 17:57 Uhr („setzet alles live“ zu Agent-
 - **Inbound vor dem Veröffentlichen getestet** (Lauf 212156, alle Airtable-Nodes simuliert, fiktive Daten): ohne Anruferkennung, mit passender Nummer und Firma → vorhandener Lead statt neuem. Danach: Aufruf ohne Secret → `403`. Rückfall: `98ded52b` wieder veröffentlichen.
 - **`Leads.Neuanlauf am`** ist angelegt (`fldomecp9zQwa7lLV`).
 - **„Leads aus Firmen“ schreibt nur Test-Leads**, solange `Config.leads_nur_testdaten` nicht `false` ist (#650). Der Schlüssel ist nicht angelegt, `wiederansprache_ab` auch nicht.
-- **TheirStack ist wieder hinter `main`:** #644 (#641) kam nach der Übernahme.
+- **TheirStack nach #644 (#641):** „Lead-Quellen (TheirStack)“ wurde um 18:22 Uhr erneut übernommen (`97d22963`, Abschnitt „Telefonmuster der TheirStack-Suche“). „TheirStack-Import“ steht weiter auf `69137a6` und damit hinter `main`.
 - **Nicht übernommen:** „Löschfrist Leads“ (#629), „Agent-Tools“, „Dispatcher“, „Ergebnisabgleich“, „Zahlung“, „Nach Zahlung“. Vor dem Einschalten der Wiederansprache muss „Löschfrist Leads“ auf den Stand mit #629.
 - **Nicht geprüft:** ein Lauf mit echten Daten.
 
@@ -699,6 +699,22 @@ Reihenfolge, je Schritt mit eigenem „bestätige“: 1. „Agent-Tools“, 2. �
 
 Geprüft: `agent/tests/test_n8n_workflows.py`, `agent/tests/test_n8n_nach_zahlung.py`. Nicht geprüft: `validate_workflow` in n8n und ein echter Upload.
 
+## Quelltext weiter als n8n: Person will einen Menschen sprechen (#637, 2026-12-22)
+
+Nur Quelltext, **nicht in n8n übernommen**. Kein neues Airtable-Feld und kein neuer Auswahlwert.
+
+| Workflow | Node | Änderung |
+| --- | --- | --- |
+| Agent-Tools | Outcome: decide | `human_requested` sperrt den Lead (`Wählbar` aus, keine geplante Zeit, `Fehlernotiz` mit Frist), auch nach einem schon gespeicherten Ergebnis; frei gibt ihn nur ein Mensch; `dnc_requested` geht vor |
+| Agent-Tools | Outcome: store call | `ignoreFields` um `_log` ergänzt |
+| Agent-Tools | Outcome: human request, Outcome: log human request | neu, hinter „Outcome: update lead“: ein Eintrag je Lead im Fehler-Log (Stufe `error`, nur IDs und Lead-Link) |
+
+Telegram und Mail verschickt „Alert“ (aktiv, unverändert): Der Eintrag steht vorher im Fehler-Log, und „Alert“ versucht es weiter, bis eine der beiden Nachrichten rausging.
+
+Reihenfolge, je Schritt mit eigenem „bestätige“: 1. „Agent-Tools“, 2. Agents deployen. Umgekehrt ist es **nicht sicher**: Die alte Fassung kennt `human_requested` nicht und plant bei `callback_agreed` ohne Zeit einen Rückruf durch die Agentin in 7 Tagen. Rückfall: zuerst die Agents zurücksetzen, dann den Quelltext von `main` vor #637 übernehmen.
+
+Geprüft: `agent/tests/test_human_request.py`. Nicht geprüft: `validate_workflow` in n8n und eine echte Meldung.
+
 ## Quelltext weiter als n8n: Aktionen im Angebot (#213, 2026-12-10)
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
@@ -707,7 +723,6 @@ Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Deni
 - Regeln: `docs/contracts/tools-webhook.md`, Abschnitt „Aktionen“. Ohne Aktion bleibt alles wie bisher.
 - Angebotsmail: Variable `{{rabatt}}`; die Zeile in `offer_v1` ist ein Vorschlag (`airtable/mail-vorlagen.md`).
 - Heute gibt es keine Aktion in Airtable, also ändert sich nach der Übernahme nichts, bis jemand eine anlegt.
-- Offen (Denis): ob eine Aktion über dem Deckel von 10 % liegen darf (#229).
 
 Rückfall: Quelltext von `main` vor #213 nach n8n übernehmen.
 
@@ -875,7 +890,7 @@ Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Deni
 
 - „Alert“, Node „Find calls without result“: liest zusätzlich Anrufe mit `no_answer`, deren Zusammenfassung mit „Agentin blieb stumm“ beginnt, und das Feld `Ergebnis`. „Collect alerts“ macht daraus einmal je Anruf den Eintrag „Agentin stumm · <Call-ID>“ (`error`). Kein neuer Node, keine zusätzliche Abfrage; `Leads` wird nicht geschrieben.
 - Den Text schreibt der Agent, wenn ein Anrufer ab dem Verbinden mindestens 8 Sekunden nichts von der Agentin gehört hat (`SILENT_AGENT_AFTER_S` in `main.py`, Annahme) und auflegt. Das Ergebnis bleibt `no_answer`.
-- **Grenze:** Ohne zugeordneten Lead meldet der Agent kein Ergebnis. Diese Anrufe erfasst der „Ergebnisabgleich“ als „Anruf ohne Ergebnis“, sobald er aktiv ist. Wer noch während der Zuordnung auflegt, also vor dem Start der Session, wird nicht erfasst: Das SDK (livekit-agents 1.8.13) meldet dann kein Auflegen.
+- **Grenze:** Ohne zugeordneten Lead meldet der Agent kein Ergebnis. Diese Anrufe erfasst der „Ergebnisabgleich“ als „Anruf ohne Ergebnis“, sobald er aktiv ist. Auflegen schon während der Zuordnung zählt seit #675 mit.
 - Reihenfolge beliebig: Ohne den neuen Agent findet „Alert“ nichts, ohne den neuen „Alert“ steht der Hinweis nur am Anruf.
 - Tests: `test_main_lifecycle.py`, `test_n8n_alert.py`.
 
@@ -1902,11 +1917,13 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Live-Schritte (je mit eigenem „bestätige“):** zuerst den Dispatcher, dann „Leads aus Firmen“ übernehmen und vergleichen (`docs/runbooks/n8n-abgleich.md`), dann ein Lauf von Hand. Der Lauf schreibt in Airtable: Er kann `Kampagne` und `Eligibility Status` vieler Leads ändern. Kein neues Airtable-Feld nötig. Rückfall: vorherige Version in n8n wiederherstellen; schon geänderte Kampagnen stehen im Verlauf des Datensatzes in Airtable.
 
-## Quelltext weiter als n8n: Telefonmuster der TheirStack-Suche (2026-12-22, #641)
+## Telefonmuster der TheirStack-Suche (2026-12-22, #641)
 
-**Nur Quelltext; „Lead-Quellen (TheirStack)“ in n8n hat den Fehler noch.** `theirstack-core` `2026-12-22.2`. `PHONE_IN_TEXT` enthält seit #515 einen Lookahead. TheirStack wertet Muster mit RE2 aus und lehnt damit jede Suche und jede Zählung mit `422` ab. Gesendet wird das Muster jetzt ohne den Lookahead: Die Suche findet dieselben Anzeigen oder mehr, die Nummer wählt weiter `phonesInText` mit dem vollen Muster. Geprüft am 2026-12-22 mit vier Zählungen direkt bei TheirStack (Zahlen in #325), nicht mit einem Lauf des Workflows.
+**Live seit 2026-12-22, 18:22 Uhr (Europe/Sarajevo; Freigabe Denis im Chat, 18:21 Uhr):** „Lead-Quellen (TheirStack)“ (`sfjTkghxLsk9h4iP`) steht in n8n auf `main` `78ddc03`, Version `97d22963-9193-4846-974b-3a21140f4e03`, vorher `aac46d10-0c67-407d-b87e-23b393a2ca2f` (Rückweg), inaktiv. `compare_export.mjs`: gleich (Code 14/14, Nodes 51/51, Verbindungen 57/57, Gruppen 8/8). Übernommen mit einem einmaligen Hilfs-Workflow (`pXDOlX69sxcS8Qhy`, archiviert). `theirstack-core` `2026-12-22.2`. `PHONE_IN_TEXT` enthält seit #515 einen Lookahead. TheirStack wertet Muster mit RE2 aus und lehnt damit jede Suche und jede Zählung mit `422` ab. Gesendet wird das Muster jetzt ohne den Lookahead: Die Suche findet dieselben Anzeigen oder mehr, die Nummer wählt weiter `phonesInText` mit dem vollen Muster.
 
-**Live-Schritt (eigenes „bestätige“):** „Lead-Quellen (TheirStack)“ übernehmen und vergleichen, danach eine Zählung (`NUR_ZAEHLEN = true`). Vor dem Aktivieren Pflicht: Ohne die Übernahme liefert der Lead-Abruf nichts.
+**Zähllauf** (Ausführung `212248`, 18:35 bis 18:36 Uhr, von Hand, `NUR_ZAEHLEN = true`, Freigabe Denis im Chat, 18:35 Uhr): sechs Zählungen, kein `422`, keine Fehler. Kampagne 2 (90 bis 180 Tage): indeed 3.875, stepstone 0, stellenanzeigen 0. Kampagne 1 (letzte 14 Tage): indeed 2.283, stepstone 3, stellenanzeigen 1. Guthaben 1.271 vorher, 1.267 nachher. Keine Anzeige gelesen.
+
+**Auch „nur zählen“ schreibt in Airtable:** eine Zeile im `Fehler-Log` als Sperre gegen parallele Läufe, am Ende auf „Ende“ gesetzt. Vor einem Zähllauf in der Freigabe nennen.
 
 ## Original-Adresse der Anzeige (2026-12-22, #306)
 
