@@ -668,6 +668,7 @@ Nur Quelltext, **nicht in n8n übernommen**. Vorher konnte ein Zweittermin auf e
 | --- | --- | --- |
 | Agent-Tools | Appointment: check slot | prüft `Config.sperrtage` wie beim Rückruf; Termin an einem Sperrtag → `outside_call_hours` |
 | Nach Zahlung | Collect answers | liest die Dateien, weil nur hier das Formular der Input ist; merkt sich je fehlender Datei den Grund |
+| Nach Zahlung | Build form | neuer Typ `bestaetigung`: ein Kästchen, immer Pflicht (#72) |
 | Nach Zahlung | File payload | baut nur noch die Uploads daraus |
 | Nach Zahlung | Task text | zählt gespeicherte und fehlende Dateien; kürzt nur die Antworten, Hinweis und Airtable-Link bleiben |
 | Nach Zahlung | Task sent? | zusätzlicher Eintrag „Datei nicht gespeichert“ im Fehler-Log (Stufe `error`) mit Anzahl und Grund, ohne Dateinamen |

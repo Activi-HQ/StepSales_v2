@@ -176,6 +176,7 @@ QUESTIONS = [
         "Auswahloptionen": "Vollzeit\nTeilzeit\n",
     },
     {"id": "recQ4", "Frage": "Remote?", "Reihenfolge": 40, "Typ": "ja_nein"},
+    {"id": "recQ5", "Frage": "TEST-Rechte", "Reihenfolge": 50, "Typ": "bestaetigung"},
 ]
 
 
@@ -192,7 +193,7 @@ def test_form_built_from_question_list(src: str) -> None:
     out = _form(src, _sub())
     assert out["ok"] is True
     f = out["fields"]
-    assert [x["fieldName"] for x in f] == ["q1", "q2", "q3", "q4"]
+    assert [x["fieldName"] for x in f] == ["q1", "q2", "q3", "q4", "q5"]
     assert f[0] == {
         "fieldLabel": "Stellentitel (z. B. Koch)",
         "fieldName": "q1",
@@ -202,6 +203,14 @@ def test_form_built_from_question_list(src: str) -> None:
     assert f[1]["fieldType"] == "file"
     assert f[2]["fieldOptions"] == {"values": [{"option": "Vollzeit"}, {"option": "Teilzeit"}]}
     assert f[3]["fieldType"] == "radio"
+    # #72: ein Kästchen, Pflicht auch ohne „Pflicht“ in Airtable
+    assert f[4] == {
+        "fieldLabel": "TEST-Rechte",
+        "fieldName": "q5",
+        "fieldType": "checkbox",
+        "requiredField": True,
+        "fieldOptions": {"values": [{"option": "Ja, ich bestätige das."}]},
+    }
 
 
 @pytest.mark.parametrize(
@@ -228,14 +237,21 @@ def test_collect_answers_text_and_files(src: str) -> None:
             {"name": "q1", "frage": "Stellentitel", "typ": "text_kurz"},
             {"name": "q2", "frage": "Logo", "typ": "datei"},
             {"name": "q3", "frage": "Gehalt", "typ": "text_kurz"},
+            {"name": "q4", "frage": "Rechte", "typ": "bestaetigung"},
         ],
     }
     code = extract_js(src, "Collect answers")
-    item = {"json": {"q1": "Koch (m/w/d)", "q3": ""}, "binary": {"q2_0": {"fileName": "logo.png"}}}
+    item = {
+        "json": {"q1": "Koch (m/w/d)", "q3": "", "q4": ["Ja, ich bestätige das."]},
+        "binary": {"q2_0": {"fileName": "logo.png"}},
+    }
     code = code.replace("$input.first()", "(" + json.dumps(item) + ")")
     out = first_json(run_node(code, nodes={"Build form": [built]}, now=NOW))
     assert out["files"] == ["q2_0"]
-    assert out["text"] == "Stellentitel:\nKoch (m/w/d)\n\nLogo:\nlogo.png\n\nGehalt:\n–"
+    assert (
+        out["text"]
+        == "Stellentitel:\nKoch (m/w/d)\n\nLogo:\nlogo.png\n\nGehalt:\n–\n\nRechte:\nJa, ich bestätige das."
+    )
     assert out["sub"]["Status"] == "eingereicht" and out["sub"]["id"] == "recSUB"
 
 
