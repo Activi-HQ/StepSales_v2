@@ -91,7 +91,7 @@ Zustand von LiveKit (Gespräche jetzt), n8n (Workflows aktiv, Fehler in 24 h), A
 
 ### Leads in Prüfung
 
-Knöpfe seit dem 2026-12-22 (#288). Noch nicht mit einem Test-Lead geprüft.
+Knöpfe seit dem 2026-12-22 (#288). Freigeben ist mit einem Test-Lead geprüft, Ablehnen noch nicht.
 
 Die Regeln lassen diese Leads nicht allein durch. Die Karte nennt Firma, Grund und Zeitpunkt der Prüfung, dazu zwei Knöpfe:
 
