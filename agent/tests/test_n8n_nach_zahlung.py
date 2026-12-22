@@ -248,10 +248,12 @@ def test_collect_answers_text_and_files(src: str) -> None:
     code = code.replace("$input.first()", "(" + json.dumps(item) + ")")
     out = first_json(run_node(code, nodes={"Build form": [built]}, now=NOW))
     assert out["files"] == ["q2_0"]
-    assert (
-        out["text"]
-        == "Stellentitel:\nKoch (m/w/d)\n\nLogo:\nlogo.png\n\nGehalt:\n–\n\nRechte:\nJa, ich bestätige das."
-    )
+    assert out["text"].split("\n\n") == [
+        "Stellentitel:\nKoch (m/w/d)",
+        "Logo:\nlogo.png",
+        "Gehalt:\n–",
+        "Rechte:\nJa, ich bestätige das.",
+    ]
     assert out["sub"]["Status"] == "eingereicht" and out["sub"]["id"] == "recSUB"
 
 
