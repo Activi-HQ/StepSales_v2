@@ -134,7 +134,7 @@ Neun Tools gehen über den Tools-Webhook an n8n. Dazu kommt `end_call` (LiveKit,
 
 Bewusst **kein** Tool: eine Zahlung als bezahlt markieren ([ADR-0006](../adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)).
 
-Tools liefern Fakten als kompaktes Objekt, keine fertigen Sätze. Lehnt n8n fachlich ab, bekommt das Modell den Fehlercode als Fakt. Ist n8n nicht erreichbar, bekommt es den Hinweis, das offen zu sagen und nichts als gespeichert zu behaupten. Im Inbound sind die Verkaufs-Tools gesperrt, bis der Anrufer einem Lead zugeordnet ist.
+Tools liefern Fakten als kompaktes Objekt, keine fertigen Sätze. Lehnt n8n fachlich ab, bekommt das Modell den Fehlercode als Fakt. Ist n8n nicht erreichbar, bekommt es den Hinweis, das offen zu sagen. Bleibt nach einer Zeitüberschreitung unklar, ob n8n gearbeitet hat, behauptet die Agentin weder Erfolg noch Fehlschlag, und der Code löst die Aktion nicht noch einmal aus (#639). Im Inbound sind die Verkaufs-Tools gesperrt, bis der Anrufer einem Lead zugeordnet ist.
 
 Argumente, Rückgaben und Regeln in n8n: [`tools-webhook.md`](../contracts/tools-webhook.md), [`inbound-webhook.md`](../contracts/inbound-webhook.md). Zusammenfassung: [04 Verträge](04-vertraege.md).
 

@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from aiohttp import web
 
-from stepsales_agent.n8n_client import ToolRejected, ToolsClient, ToolsUnavailable
+from stepsales_agent.n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
 
 
 class FakeN8n:
@@ -210,3 +210,47 @@ async def test_slow_tool_not_retried_after_server_error(
         await client.call("send_payment_link", {})
     await client.aclose()
     assert len(n8n.requests) == 1
+
+
+@pytest.mark.parametrize("kind", ["tools", "inbound"])
+@pytest.mark.parametrize(
+    ("responses", "unclear"),
+    [
+        (["sleep", "sleep"], True),
+        ([(502, "x"), (502, "x")], True),
+        ([(200, {"data": {}})], True),
+        ([(401, {"message": "x"})], False),
+        ([(404, "<html>")], False),
+        (["sleep", (401, {"message": "x"})], True),  # der erste Versuch kann gewirkt haben
+        (None, False),  # keine Verbindung
+    ],
+)
+async def test_unclear_only_if_n8n_may_have_run(
+    n8n: FakeN8n, kind: str, responses: list[Any] | None, unclear: bool
+) -> None:
+    """#639: „nichts gesendet“ darf nur gelten, wenn n8n sicher nichts ausgeführt hat."""
+    if responses is None:
+        n8n.url = "http://127.0.0.1:1/hook"  # type: ignore[attr-defined]
+    n8n.responses = list(responses or [])
+    if kind == "tools":
+        client: Any = _client(n8n, timeout=0.2)
+    else:
+        client = InboundClient(url=n8n.url, secret="s", call_id="c", timeout_s=0.2)  # type: ignore[attr-defined]
+    with pytest.raises(ToolsUnavailable) as exc:
+        await client.call("lookup_caller")
+    await client.aclose()
+    assert exc.value.unclear is unclear
+
+
+async def test_inbound_4xx_is_never_success(n8n: FakeN8n) -> None:
+    client = InboundClient(url=n8n.url, secret="s", call_id="c")  # type: ignore[attr-defined]
+    n8n.responses = [(404, {"ok": True, "data": {"lead_id": "x"}})]
+    with pytest.raises(ToolsUnavailable) as unavailable:
+        await client.call("lookup_caller")
+    assert unavailable.value.unclear is False
+    # Vertrag (inbound-webhook.md): Schemafehler = 400 mit ok=false
+    n8n.responses = [(400, {"ok": False, "error": {"code": "bad_request", "message": "x"}})]
+    with pytest.raises(ToolRejected, match="bad_request"):
+        await client.call("lookup_caller")
+    await client.aclose()
+    assert len(n8n.requests) == 2

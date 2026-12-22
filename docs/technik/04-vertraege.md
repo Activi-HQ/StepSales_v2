@@ -31,7 +31,7 @@ Diese Seite fasst zusammen, was man sich merken muss. Felder, Regeln und Fehlerc
 | --- | --- |
 | Authentifizierung | Tools- und Inbound-Webhook: Header `X-StepSales-Secret`. Das Secret steht beim Agent als `N8N_TOOLS_WEBHOOK_SECRET` und in n8n als Credential „StepSales Tools Secret“. LiveKit-Webhook: Signatur von LiveKit. Stripe-Webhook: kein Secret; n8n fragt das Ereignis selbst bei Stripe ab |
 | Antwortform | `{"ok": true, "data": {…}}` oder `{"ok": false, "error": {"code": "…", "message": "…"}}` |
-| Drei Arten von Fehlern | Fachliche Ablehnung: HTTP 200 mit `ok: false`; die Agentin bekommt sie als Fakt. Ungültige Anfrage: 4xx; der Agent wiederholt nicht. Technischer Fehler: 5xx oder Zeitüberschreitung; der Agent wiederholt einmal und meldet dann „System nicht erreichbar“ |
+| Drei Arten von Fehlern | Fachliche Ablehnung: HTTP 200 mit `ok: false`; die Agentin bekommt sie als Fakt. Ungültige Anfrage: 4xx; der Agent wiederholt nicht. Technischer Fehler: 5xx oder Zeitüberschreitung; der Agent wiederholt einmal (`send_payment_link` nie) und behandelt den Ausgang dann als unklar (#639) |
 | Idempotenz | Tools-Webhook: `Idempotency-Key` = `<call_id>:<tool>:<seq>`; er wird zur ID des Datensatzes. Inbound-Webhook: Upsert des Anrufs über `Call-ID`. Stripe: Idempotency-Key je Schritt aus der Angebot-ID; Buchung über die Stripe-Event-ID |
 | Fail-closed | Fehlt ein Pflichtfeld oder ist es ungültig, passiert nichts: kein Anruf, keine Mail, keine Rechnung |
 | `call_id` | Verbindet alles zu einem Anruf: Raumname in LiveKit, `Anrufe.Call-ID`, Präfix jedes Idempotency-Keys, Session in Langfuse |

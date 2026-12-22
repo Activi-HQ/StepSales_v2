@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Literal
@@ -58,8 +59,31 @@ Berufsfeld = Literal[
 
 
 UNAVAILABLE_MESSAGE = (
-    "System gerade nicht erreichbar. Nichts wurde gespeichert oder gesendet. "
-    "Sag das offen und biete an, es per Mail nachzuholen."
+    "System gerade nicht erreichbar. Nichts wurde gespeichert oder gesendet. Sag das offen."
+)
+
+# #639: n8n kann die Aktion ausgeführt haben. Sätze an den Kunden: Denis, 2026-12-22, 17:09 Uhr.
+UNCLEAR_MESSAGE = (
+    "Unklar, ob das ausgeführt wurde; behaupte weder Erfolg noch Fehlschlag. "
+    "Sag: „Ich bekomme gerade keine Bestätigung vom System.“"
+)
+UNCLEAR_MAIL_MESSAGE = (
+    "Unklar, ob die Mail raus ist; behaupte weder Erfolg noch Fehlschlag. "
+    "Sag: „Ich bekomme gerade keine Bestätigung vom System. Bitte schauen Sie kurz in Ihr "
+    "Postfach, ob die Mail angekommen ist.“ Ist nichts da, biete einen Rückruftermin an."
+)
+NO_REPEAT = " Nicht noch einmal auslösen."
+RUNNING_MESSAGE = "Läuft schon, Ergebnis abwarten." + NO_REPEAT
+# Ein neuer Aufruf hat einen neuen Idempotency-Key und würde doppelt wirken. Die übrigen Tools
+# lesen nur oder überschreiben denselben Datensatz; log_call_outcome muss wiederholbar bleiben.
+ONCE_TOOLS = frozenset(
+    {
+        "create_offer",
+        "send_followup",
+        "schedule_second_call",
+        "send_payment_link",
+        "create_inbound_lead",
+    }
 )
 
 
@@ -110,6 +134,8 @@ class CallState:
     # 'callback_agreed' geht nur damit an n8n; sonst steht keine Einwilligung im Datensatz.
     confirmed_callback_iso: str | None = None
     mails_sent: int = 0
+    # #639: Aktionen, die laufen oder ohne Bestätigung von n8n blieben; der Code sperrt sie
+    unclear_actions: dict[tuple[str, ...], str] = field(default_factory=dict)
     # #639: Zusagen, die n8n schon gespeichert hat. Legt die Person danach auf, meldet der Code
     # sie als Ergebnis (main.fallback_outcome); sonst gingen sie verloren.
     second_call_booked: bool = False
@@ -166,15 +192,58 @@ class SalesAgent(Agent):
                 "Der Anrufer ist noch keinem Lead zugeordnet. Erst Firma und Namen klären und "
                 "den Anruf zuordnen oder einen neuen Lead anlegen lassen."
             )
+        return await self._guarded(self._client.call, tool, args)
+
+    async def _guarded(
+        self,
+        call: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]],
+        tool: str,
+        args: dict[str, Any],
+    ) -> dict[str, Any]:
+        blocked = self._state.unclear_actions
+        # gleiche Aktion auch bei anderer Adresse, Zeit oder Zusammenfassung; nur beim Angebot
+        # machen andere Kanäle eine andere Aktion
+        channels = sorted(args.get("kanal_ids") or []) if tool == "create_offer" else []
+        action = (tool, str(args.get("followup_type")), str(args.get("offer_id")), *channels)
+        if action in blocked:
+            raise ToolError(blocked[action])
+        if tool in ONCE_TOOLS:
+            # vor dem Warten belegen: Zwei gleichzeitige Aufrufe hätten verschiedene Schlüssel
+            blocked[action] = RUNNING_MESSAGE
         try:
-            return await self._client.call(tool, args)
+            data = await call(tool, args)
+            if data.get("status") == "sending":
+                # Wiederholung, während der erste Lauf in n8n noch sendet: nicht bestätigt
+                raise ToolsUnavailable("Versand läuft noch")
+            blocked.pop(action, None)
+            return data
         except ToolRejected as exc:
+            blocked.pop(action, None)
             # fachliche Ablehnung: Fakt für das Modell, kein Absturz
             raise ToolError(f"abgelehnt ({exc.code}): {exc.message}") from exc
         except ToolsUnavailable as exc:
             self._state.tool_failures += 1
             logger.warning("tool unavailable", extra={"tool": tool})
-            raise ToolError(UNAVAILABLE_MESSAGE) from exc
+            if not exc.unclear:
+                blocked.pop(action, None)
+                raise ToolError(UNAVAILABLE_MESSAGE) from exc
+            raise ToolError(self._mark_unclear(action, args)) from exc
+        except BaseException:
+            # Abbruch oder unerwarteter Fehler: Der Request kann n8n erreicht haben, Sperre bleibt
+            self._mark_unclear(action, args)
+            raise
+
+    def _mark_unclear(self, action: tuple[str, ...], args: dict[str, Any]) -> str:
+        # email_confirmed setzt der Code bei jedem Mail-Tool, nicht bei create_inbound_lead
+        mail = args.get("email_confirmed") is True
+        message = UNCLEAR_MAIL_MESSAGE if mail else UNCLEAR_MESSAGE
+        if action[0] in ONCE_TOOLS:
+            message += NO_REPEAT
+            self._state.unclear_actions[action] = message
+            if mail:
+                # wie bei duplicate: Der unklare Fall zählt zur Obergrenze
+                self._state.mails_sent += 1
+        return message
 
     def _mail_recipient(self, email: str) -> str:
         """Gibt die bestätigte Adresse zurück oder lehnt ab (#523). Der Empfänger kommt aus

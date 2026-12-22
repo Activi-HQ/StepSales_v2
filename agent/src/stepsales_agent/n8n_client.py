@@ -27,7 +27,15 @@ logger = logging.getLogger("stepsales.n8n")
 
 
 class ToolsUnavailable(RuntimeError):
-    """Webhook nicht erreichbar oder technisch fehlerhaft."""
+    """Webhook nicht erreichbar oder technisch fehlerhaft.
+
+    ``unclear`` (#639): n8n kann die Aktion ausgeführt haben (Zeitüberschreitung, Abbruch, 5xx,
+    unlesbare Antwort). False nur, wenn sicher nichts lief: keine Verbindung oder 4xx.
+    """
+
+    def __init__(self, message: str, *, unclear: bool = True) -> None:
+        super().__init__(message)
+        self.unclear = unclear
 
 
 class ToolRejected(Exception):
@@ -105,6 +113,7 @@ class ToolsClient:
             "Idempotency-Key": f"{self._call_id}:{tool}:{seq}",
         }
         last_error: Exception | None = None
+        unclear = False  # über alle Versuche: schon der erste kann gewirkt haben
         slow = SLOW_TOOLS.get(tool)
         timeout = self._timeout
         if slow is not None and (self._timeout.total or 0) < slow:
@@ -121,17 +130,22 @@ class ToolsClient:
                     if resp.status >= 400:
                         # Client-Fehler (Auth, Schema) wird durch Wiederholen nicht besser
                         text = (await resp.text())[:200]
-                        raise ToolsUnavailable(f"n8n lehnte Anfrage ab ({resp.status}): {text}")
+                        raise ToolsUnavailable(
+                            f"n8n lehnte Anfrage ab ({resp.status}): {text}", unclear=False
+                        )
                     body = await resp.json(content_type=None)
             except ToolsUnavailable as exc:
                 last_error = exc
+                unclear = unclear or exc.unclear
                 if "lehnte Anfrage ab" in str(exc):
                     break
             except (TimeoutError, aiohttp.ClientError, ValueError) as exc:
                 last_error = exc
+                unclear = unclear or not isinstance(exc, aiohttp.ClientConnectorError)
             else:
                 if not isinstance(body, dict) or "ok" not in body:
                     last_error = ToolsUnavailable("n8n-Antwort hat kein 'ok'-Feld")
+                    unclear = True
                     break
                 if body["ok"] is True:
                     data = body.get("data")
@@ -147,7 +161,9 @@ class ToolsClient:
             "tools webhook failed",
             extra={"tool": tool, "seq": seq, "error": repr(last_error)},
         )
-        raise ToolsUnavailable(str(last_error) if last_error else "unbekannter Fehler")
+        raise ToolsUnavailable(
+            str(last_error) if last_error else "unbekannter Fehler", unclear=unclear
+        )
 
 
 class InboundClient:
@@ -195,6 +211,7 @@ class InboundClient:
             "args": {k: v for k, v in (args or {}).items() if v is not None},
         }
         last_error: Exception | None = None
+        unclear = False  # über alle Versuche: schon der erste kann gewirkt haben
         for attempt in range(self._retries + 1):
             try:
                 async with self._session.post(
@@ -205,18 +222,31 @@ class InboundClient:
                 ) as resp:
                     if resp.status >= 500:
                         raise ToolsUnavailable(f"n8n antwortete {resp.status}")
-                    body = await resp.json(content_type=None)
-                    if resp.status >= 400 and not (isinstance(body, dict) and "ok" in body):
-                        raise ToolsUnavailable(f"n8n lehnte Anfrage ab ({resp.status})")
+                    try:
+                        body = await resp.json(content_type=None)
+                    except ValueError:
+                        if resp.status < 400:
+                            raise
+                        body = None  # 4xx mit Text oder HTML: Ablehnung, nicht unklar (#639)
+                    # 400 mit ok=false ist laut Vertrag eine Ablehnung, ok=true mit 4xx nie Erfolg
+                    if resp.status >= 400 and not (
+                        isinstance(body, dict) and body.get("ok") is False
+                    ):
+                        raise ToolsUnavailable(
+                            f"n8n lehnte Anfrage ab ({resp.status})", unclear=False
+                        )
             except ToolsUnavailable as exc:
                 last_error = exc
+                unclear = unclear or exc.unclear
                 if "lehnte Anfrage ab" in str(exc):
                     break
             except (TimeoutError, aiohttp.ClientError, ValueError) as exc:
                 last_error = exc
+                unclear = unclear or not isinstance(exc, aiohttp.ClientConnectorError)
             else:
                 if not isinstance(body, dict) or "ok" not in body:
                     last_error = ToolsUnavailable("n8n-Antwort hat kein 'ok'-Feld")
+                    unclear = True
                     break
                 if body["ok"] is True:
                     data = body.get("data")
@@ -229,4 +259,6 @@ class InboundClient:
             if attempt < self._retries:
                 await asyncio.sleep(0.3 * (attempt + 1))
         logger.warning("inbound webhook failed", extra={"tool": tool, "error": repr(last_error)})
-        raise ToolsUnavailable(str(last_error) if last_error else "unbekannter Fehler")
+        raise ToolsUnavailable(
+            str(last_error) if last_error else "unbekannter Fehler", unclear=unclear
+        )
