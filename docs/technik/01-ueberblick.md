@@ -95,7 +95,7 @@ flowchart LR
 Wichtig am Bild:
 
 - Der Agent hat **keinen** Zugriff auf Airtable. Er spricht nur mit n8n (zwei Webhooks) und mit LiveKit.
-- In Airtable schreiben n8n und, nur über die Schalter der Karte „Steuerung“, das Dashboard (`Config`, `Kampagnen.Status`, `Lead-Regeln.Scraping aktiv`, Protokoll im `Fehler-Log`). Das Dashboard hat dafür zwei eigene Tokens: einen mit Leserecht und einen Schreib-Token (`AIRTABLE_WRITE_TOKEN`); ohne den Schreib-Token antwortet `/api/control` mit 503.
+- In Airtable schreiben n8n und, nur über die Schalter der Karte „Steuerung“ und die Knöpfe der Karte „Leads in Prüfung“ (#288), das Dashboard (`Config`, `Kampagnen.Status`, `Lead-Regeln.Scraping aktiv`, Prüfung am Lead, Protokoll im `Fehler-Log`). Das Dashboard hat dafür zwei eigene Tokens: einen mit Leserecht und einen Schreib-Token (`AIRTABLE_WRITE_TOKEN`); ohne den Schreib-Token antwortet `/api/control` mit 503.
 - Stripe wird nur vom Workflow „Zahlung“ angesprochen.
 
 ## Die Aufrufe im Einzelnen

@@ -63,6 +63,13 @@ Der Code besitzt Zustand und Wirkung. Das Modell führt nur das Gespräch.
 6. Gespräch. Tool-Aufrufe gehen an n8n.
 7. Ende über `end_call`, über das automatische Auflegen oder über das Zeitlimit. Beim Beenden: Ergebnis-Rückfall, Clients schließen, Raum löschen.
 
+Ergebnis-Rückfall (`fallback_outcome`, #639), wenn die Agentin kein Ergebnis gespeichert hat; der erste Treffer gilt:
+
+1. Sperrwunsch erkannt: `dnc_requested`.
+2. Zusage im Gespräch schon festgehalten: Zweittermin eingetragen (`second_appointment_booked`), Rückruf bestätigt (`callback_agreed`), Rechnung gesendet (`closed`), Angebot gesendet (`offer_promised`).
+3. Person hat aufgelegt: `no_answer`, neuer Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md) (Entscheidung Denis, 2026-12-22). Ausnahme: Die Agentin war dran und blieb stumm, dann `failed`, damit der Fehler-Stopp greift.
+4. Sonst der technische Grund (`failed`, `no_answer`, `voicemail`).
+
 Der Inbound-Pfad steht in [01 Überblick](01-ueberblick.md#ablauf-eingehender-anruf) und in [`inbound.md`](../runbooks/inbound.md).
 
 ## Session Tags
@@ -84,7 +91,7 @@ Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Evals können
 
 - Die Werte kommen nur aus geprüftem Code-Zustand, nie als freier Text vom Modell. Keine Namen, Nummern, Adressen, Lead- oder Anruf-IDs.
 - Die Start-Tags setzt `main.py` in beiden Pfaden (`tag_session_start`). Die Tags am Ende setzt der Hook `on_session_end` in `build_server`. Laut Quelltext von `livekit-agents` 1.8.13 (`ipc/job_proc_lazy_main.py`) läuft er vor dem Hochladen des Session-Berichts, die Shutdown-Callbacks erst danach.
-- `outcome:not_logged` heißt: Die Agentin hat kein Ergebnis gespeichert. Das technische Ersatzergebnis (`failed`, `no_answer`, `voicemail`, `dnc_requested`) schreibt der Shutdown-Callback, also nach dem Hochladen; es steht deshalb nicht als Tag an der Session.
+- `outcome:not_logged` heißt: Die Agentin hat kein Ergebnis gespeichert. Das Ersatzergebnis des Codes (siehe „Ergebnis-Rückfall“ oben) schreibt der Shutdown-Callback, also nach dem Hochladen; es steht deshalb nicht als Tag an der Session.
 - Ein Fehler beim Taggen wird geloggt und bricht kein Gespräch ab.
 - Ohne Session lädt das SDK keinen Bericht hoch, dann gibt es auch keine Tags. Im Outbound startet die Session vor dem Wählen; nicht angenommene Anrufe und Mailbox haben also Tags (`outcome:not_logged`). Im Inbound gibt es ohne beigetretenen Anrufer keine Tags.
 - **Wo die Tags stehen** (in LiveKit gelesen am 2026-12-22, #327):
