@@ -683,15 +683,15 @@ PATHS: dict[str, dict[str, Route]] = {
         "webhook_paid": _p(
             "Stripe meldet bezahlt",
             "Webhook: find payment",
-            "Webhook: update payment",
             "Webhook: update offer",
             "Webhook: update lead",
+            "Webhook: update payment",
         ),
         "webhook_mismatch": _p(
             "Stripe meldet anderen Betrag",
             "Webhook: find payment",
-            "Webhook: mark mismatch",
             "Webhook: write log",
+            "Webhook: mark mismatch",
         ),
         "daily": _p("täglicher Abgleich, nichts auffällig", "Daily: pending payments"),
         "daily_log": _p(
