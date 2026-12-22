@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.1';
+const LEAD_CORE_VERSION = '2026-12-22.2';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1613,7 +1613,7 @@ function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v
 //   as a new lead would be, nothing happens and the ads stay new for a later run. Several new ads in
 //   one run are one restart. The lead is judged like a new one and goes back to a human: Status new,
 //   Wählbar off, attempts 0, the old review decision cleared. Calls stay as history (table Anrufe,
-//   Letzter Versuch).
+//   Letzter Versuch), and so do the ads linked before (behind the new ones).
 const REAPPROACH_FINISHED = ['closed_lost', 'no_fit', 'fulfilled'];
 const REAPPROACH_EXHAUSTED = ['new', 'reached'];
 
@@ -1803,11 +1803,17 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const liveTitles = [...new Set(newest.filter((p) => p.online).map((p) => p.title).filter(Boolean))];
     if (restart) {
       // #501: the call is about the newest new ad; it comes first in 'Anzeige' (dispatcher and inbound read the first link).
+      // The ads the lead was linked to before stay behind it, as history.
       const ad = newAds[0];
+      // #518: a number that already belongs to a lead of another company is not written to this lead; a human compares the two.
+      const fillPhone = !cleanText(existing['Telefon']) && !!phone;
+      const phoneTaken = fillPhone && ls.some((l) => l !== existing && normPhone(l['Telefon']) === phone && ofOther(l));
+      if (phoneTaken) { elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons : [])]; elig.status = 'needs_review'; elig.legal_basis = ''; }
+      Object.assign(common, { 'Eligibility Status': elig.status, 'Eligibility Gründe': elig.reasons.join('\\n'), 'Rechtsgrundlage': elig.legal_basis || null });
       const row = Object.assign({ id: existing.id }, common, {
         'Status': 'new', 'Wählbar': false, 'Versuche': 0, 'Nächster Versuch': null, 'Nächster Schritt': null, 'Rückruf am': null,
         'Prüfung Entscheidung': null, 'Prüfung Gründe': '',
-        'Anzeige': newAds.map((p) => p.id), 'Anzeigen-Titel': ad.title || '', 'Anzeigen-Datum': toIsoDate(ad.published_at) || null,
+        'Anzeige': newAds.map((p) => p.id).concat(arr(existing['Anzeige'])), 'Anzeigen-Titel': ad.title || '', 'Anzeigen-Datum': toIsoDate(ad.published_at) || null,
         'Quelle Portal': [...new Set(ps.map((p) => p.source))].join(', '),
         'Aktiv am Rekrutieren': signals.some((s) => s.id === 'active_recruiting'),
         'Offene Rollen': liveTitles.join('\\n'), 'Anzahl Rollen': liveTitles.length,
@@ -1816,7 +1822,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       // The person named in the new ads comes first.
       const from = newAds.concat(newest);
       const person = from.find((p) => p.contact_name) || {};
-      const fill = { 'Telefon': phone, 'Ansprechpartner': person.contact_name, 'Rolle': person.contact_role, 'E-Mail': (from.find((p) => p.contact_email) || {}).contact_email };
+      const fill = { 'Telefon': phoneTaken ? '' : phone, 'Ansprechpartner': person.contact_name, 'Rolle': person.contact_role, 'E-Mail': (from.find((p) => p.contact_email) || {}).contact_email };
       for (const k of Object.keys(fill)) if (fill[k] && !cleanText(existing[k])) row[k] = fill[k];
       out.update.push(row);
       continue;
@@ -2003,7 +2009,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.1';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.2';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,

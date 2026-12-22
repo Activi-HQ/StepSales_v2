@@ -132,7 +132,9 @@ try {
   items.map(flat).forEach((r) => { const k = String(r['Schlüssel'] || '').trim(); if (k) cfg[k] = k in cfg ? '' : String(r['Wert'] == null ? '' : r['Wert']).trim(); });
 } catch (e) { cfg = {}; }
 // same limit as "Agent-Tools" (planRetry): at most retry_cycles x 4 attempts
-const maxAttempts = Math.max(1, Math.min(Number(cfg.max_attempts || 12), Math.max(1, Number(cfg.retry_cycles || 3)) * 4));
+// A value that is no number counts as missing: otherwise the limit is NaN and no lead ever counts as used up.
+const numOr = (v, d) => { const n = Number(v || d); return Number.isFinite(n) ? n : d; };
+const maxAttempts = Math.max(1, Math.min(numOr(cfg.max_attempts, 12), Math.max(1, numOr(cfg.retry_cycles, 3)) * 4));
 const res = buildLeadRows(rows('Firmen lesen'), rows('Stellenanzeigen lesen'), rows('Leads lesen'), { now: DateTime.now().toISO(), shortageTerms: TERMS, blocklist: BLOCKLIST, campaigns: rows('Kampagnen lesen'), leadRules: rows('Lead-Regeln lesen'), reapproachFrom: cfg.wiederansprache_ab || '', maxAttempts: maxAttempts });
 const out = [];
 res.update.forEach((r) => out.push({ json: Object.assign({ _op: 'update' }, r) }));

@@ -98,7 +98,7 @@ Entscheidung Denis vom 2026-12-17 (#500, Option B; #501): Jede neue Stellenanzei
 
 Was Sie in Airtable sehen, wenn „Leads aus Firmen“ läuft:
 
-- **Der Lead war abgeschlossen** („kein Interesse“ = `closed_lost`, `no_fit`, Kunde mit erledigtem Auftrag = `fulfilled`, oder alle Wählversuche verbraucht): Er steht wieder wie ein neuer Lead da. `Status` = `new`, `Wählbar` = aus, `Versuche` = 0, die alte Entscheidung in der Prüfung ist geleert. Im Feld `Anzeige` steht die neue Anzeige, `Anzeigen-Titel` nennt sie. Die Kampagne wird neu nach Priorität bestimmt und kann eine andere sein als vorher. **Sie prüfen und schalten `Wählbar` selbst ein**, wie bei jedem neuen Lead (Abschnitt „Neue Leads prüfen und freigeben“).
+- **Der Lead war abgeschlossen** („kein Interesse“ = `closed_lost`, `no_fit`, Kunde mit erledigtem Auftrag = `fulfilled`, oder alle Wählversuche verbraucht): Er steht wieder wie ein neuer Lead da. `Status` = `new`, `Wählbar` = aus, `Versuche` = 0, die alte Entscheidung in der Prüfung ist geleert. Im Feld `Anzeige` steht die neue Anzeige vorn (die früheren dahinter), `Anzeigen-Titel` nennt sie. Die Kampagne wird neu nach Priorität bestimmt und kann eine andere sein als vorher. **Sie prüfen und schalten `Wählbar` selbst ein**, wie bei jedem neuen Lead (Abschnitt „Neue Leads prüfen und freigeben“).
 - **Der Lead läuft gerade** (offen, Versuche laufen, Rückruf oder Termin vereinbart, Angebot, Zahlung offen oder Auftrag in Arbeit): Nichts wird zurückgesetzt. Die neue Anzeige hängt nur zusätzlich im Feld `Anzeige`.
 - **DNC an Lead oder Firma:** nichts. Die Firma wird nie wieder angesprochen.
 - **Mehrere neue Anzeigen auf einmal:** ein Neuanlauf, nicht mehrere.

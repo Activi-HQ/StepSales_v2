@@ -1985,7 +1985,8 @@ def test_new_ad_restarts_a_finished_lead() -> None:
     assert upd["Eligibility Status"] == "eligible"
     assert "previously_objected" not in upd["Eligibility Gründe"]
     # der Anruf gilt der neuen Anzeige
-    assert upd["Anzeige"] == ["recA2"]
+    # sie steht vorn; die frühere Anzeige bleibt als Verlauf dahinter
+    assert upd["Anzeige"] == ["recA2", "recA1"]
     assert upd["Anzeigen-Titel"] == "Lagerist (m/w/d)"
     assert upd["Anzeigen-Datum"] == "2026-11-28"
     # alte Anrufdaten bleiben: der letzte Versuch wird nicht angefasst
@@ -2039,7 +2040,7 @@ def test_two_new_ads_in_one_run_are_one_restart() -> None:
     upd = _re_update(_re_build([_re_old_ad(), _re_new_ad(), later], [_re_lead()]))
     assert _restarted(upd) and upd["Versuche"] == 0
     # beide hängen am Lead, die zuletzt importierte zuerst (für sie wird angerufen)
-    assert upd["Anzeige"] == ["recA3", "recA2"]
+    assert upd["Anzeige"] == ["recA3", "recA2", "recA1"]
     assert upd["Anzeigen-Titel"] == "Disponent (m/w/d)"
     assert upd["Anzahl Rollen"] == 3
 
@@ -2208,6 +2209,25 @@ def test_restart_fills_only_contact_data_the_lead_has_lost() -> None:
     assert upd["E-Mail"] == "neu@example.test"
 
 
+def test_restart_does_not_take_a_number_of_another_companys_lead() -> None:
+    # #518: Die Nummer aus der Anzeige gehört schon zum Lead einer anderen Firma.
+    lead = _re_lead(Telefon="")
+    other = {
+        "id": "recL2",
+        "Firma (Datensatz)": ["recF2"],
+        "Firmen-Schlüssel": "testandere",
+        "Status": "new",
+        "Telefon": "+49300000001",
+    }
+    r = _re_build([_re_old_ad(), _re_new_ad()], [lead, other])
+    upd = [u for u in r["update"] if u["id"] == "recL1"][0]
+    assert _restarted(upd)
+    assert "Telefon" not in upd
+    assert upd["Eligibility Status"] == "needs_review"
+    assert upd["Eligibility Gründe"].split("\n")[0] == "phone_of_other_company"
+    assert upd["Rechtsgrundlage"] is None
+
+
 def test_restart_clears_an_old_rejection() -> None:
     lead = _re_lead(**{"Prüfung Entscheidung": "abgelehnt", "Prüfung Gründe": "alt"})
     upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead]))
@@ -2248,3 +2268,7 @@ def test_leads_aus_firmen_passes_config_to_the_restart() -> None:
     assert not _restarted(run(config_rows(wiederansprache_ab=RE_FROM)))
     assert _restarted(run(config_rows(wiederansprache_ab=RE_FROM, retry_cycles="1")))
     assert _restarted(run(config_rows(wiederansprache_ab=RE_FROM, max_attempts="4")))
+    # keine Zahl = Vorgabe (12 bzw. 3), nicht NaN: verbrauchte Leads zählen weiter als abgeschlossen
+    nodes["Leads lesen"] = [_re_lead(Status="new", Versuche=12) | {"Nächster Schritt": None}]
+    for broken in ({"max_attempts": "zwölf"}, {"retry_cycles": "drei"}):
+        assert _restarted(run(config_rows(wiederansprache_ab=RE_FROM, **broken))), broken
