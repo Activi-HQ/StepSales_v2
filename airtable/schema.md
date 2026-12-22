@@ -309,8 +309,9 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Laufzeit Tage | Zahl | Laufzeit der Schaltung |
 | Einkauf netto | Währung | Unser Einkauf bei Stellencockpit |
 | Listenpreis SC | Währung | **Marktpreis** (#460): Listenpreis laut Stellencockpit. Geht nur mit `Config.kanal_listenpreis_nennen` = `true` als „Listenpreis des Anbieters“ an die Agentin (ADR-0038, Entscheidung Denis 2026-12-22) |
-| Verkaufspreis netto | Währung (`fldatrPgNKc07i9Ub`) | **Preis, zu dem die Agentin verkauft** (#460). Nie darunter, kein Rabatt. Angelegt 2026-12-16 („bestätige“ Denis), Werte trägt Denis ein |
+| Verkaufspreis netto | Währung (`fldatrPgNKc07i9Ub`) | **Preis, zu dem die Agentin verkauft** (#460). Darunter nur mit `Max Rabatt %`. Angelegt 2026-12-16 („bestätige“ Denis), Werte trägt Denis ein |
 | Rabatt zum Marktpreis % | Formel (`fldruJnDwaEPKCKRW`) | Nur Anzeige: `ROUND((1 − Verkaufspreis netto / Listenpreis SC) × 100, 1)`, leer ohne beide Preise. Kein Abschlag; n8n liest das Feld nicht. Angelegt 2026-12-16 |
+| Max Rabatt % | Zahl, eine Nachkommastelle (**in Airtable noch nicht angelegt**, Anlegen braucht „bestätige“) | Höchster Rabatt, den die Agentin auf diesen Kanal geben darf (#460, Entscheidung Denis 2026-12-22). 10 = 10 %, **nicht** als Prozentfeld anlegen (0,1 hieße dann 0,1 %). Leer, 0, nicht lesbar oder außerhalb 0–100 = kein Rabatt. Nie unter `Einkauf netto`: Reicht der Abstand nicht, gilt der größte ganze Prozentwert darunter. Bei mehreren Kanälen im Angebot gilt der kleinste Wert |
 | Enthält | Text | Leistungsumfang |
 | Empfehlen wenn | Text | Regel für die Empfehlung |
 | Pitch (1 Satz) | Text | Satz für den Agenten |
@@ -791,7 +792,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | aufschlag_prozent | **seit #460 von keinem Workflow gelesen** (Preis = `Kanäle.Verkaufspreis netto`). 10 (vorläufig; von Denis am 2026-12-15 von 40 auf 10 gesetzt, in Airtable gelesen 2026-12-15) | Bis #460: Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136); leer oder ungültig: Tool antwortete `catalog_not_enabled`. Schlüssel seit 2026-12-07 in Airtable angelegt. |
 | kanal_listenpreis_nennen | *(leer = aus; **in Airtable nicht angelegt**, Anlegen braucht „bestätige“)* | Nur `true` liefert der Agentin `listenpreis_anbieter_netto` und `ersparnis_prozent` (`kanaele_empfehlen`, `kanal_suchen`), und nur bei Kanälen, deren Verkaufspreis mindestens 1 % unter `Listenpreis SC` liegt. **Erst einschalten, wenn bei allen aktiven Kanälen echte, belegte Preise stehen** (Entscheidung Denis, 2026-12-22, 13:27 Uhr, #435) |
 | empfehlungsregeln_tabelle | *(leer; **in Airtable nicht angelegt**, Anlegen braucht „bestätige“)* | Tabellen-ID (`tbl…`) von `Empfehlungsregeln`, sobald es die Tabelle gibt (ADR-0038). Leer oder keine gültige ID: Empfehlung ohne Regeln, die Tabelle wird nicht gelesen |
-| kanal_max_rabatt_prozent | **seit #460 von keinem Workflow gelesen** (kein Rabatt auf Kanal-Angebote). 10 (vorläufig; in Airtable gelesen 2026-12-09) | Bis #460: höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07). |
+| kanal_max_rabatt_prozent | **seit #460 von keinem Workflow gelesen** (Höchstrabatt steht je Kanal in `Kanäle.Max Rabatt %`). 10 (vorläufig; in Airtable gelesen 2026-12-09) | Bis #460: höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07). |
 | firma_name | StepSales | |
 | agent_persona | Lena Berger | |
 | anzeigenummer | *(gesetzt; Wert steht nur in Airtable)* | Berliner Festnetznummer, Issue #9. Ohne Wert bleibt der Dispatcher im Testbetrieb. Eigene Nummer je Kampagne: #243 |

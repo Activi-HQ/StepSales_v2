@@ -100,14 +100,19 @@ async def test_fake_search_covers_yes_and_no() -> None:
     assert exc.value.code == "invalid_query"
 
 
-async def test_fake_channel_offer_sums_prices_without_discount() -> None:
+async def test_fake_channel_offer_sums_prices_and_caps_discount() -> None:
     client = FakeToolsClient(call_id=ROOM)
     ids = ["recWEBTESTKANAL01", "recWEBTESTKANAL02"]
     ok = await client.call("create_offer", {"kanal_ids": ids, "discount_percent": 0})
     assert ok["final_price"] == 1300
     with pytest.raises(ToolRejected) as discount:
         await client.call("create_offer", {"kanal_ids": ids, "discount_percent": 5})
-    assert discount.value.code == "discount_not_allowed"
+    assert discount.value.code == "discount_not_allowed"  # der kleinste Höchstwert zählt (0)
+    one = await client.call("create_offer", {"kanal_ids": ids[:1], "discount_percent": 5})
+    assert one["final_price"] == 855 and one["discount_percent"] == 5
+    with pytest.raises(ToolRejected) as high:
+        await client.call("create_offer", {"kanal_ids": ids[:1], "discount_percent": 6})
+    assert high.value.code == "discount_too_high"
     with pytest.raises(ToolRejected) as unknown:
         await client.call("create_offer", {"kanal_ids": ["recUNBEKANNT000001"]})
     assert unknown.value.code == "kanal_not_found"
