@@ -43,6 +43,17 @@ function hardStop(f: Rec['fields']): string | null {
   return null;
 }
 
+/**
+ * Kam die Entscheidung am Lead nach dem letzten Prüflauf? Eine ältere Freigabe lässt sich nicht erneuern: Derselbe Wert
+ * ändert `Prüfung am` nicht, und lead-core hielte den neuen Klick für alt (applyReviewDecision). Der nächste Lauf leert
+ * sie. Das Dashboard leert sie nicht selbst, denn das könnte eine gleichzeitige Ablehnung oder Sperre verwischen.
+ */
+const decidedAfterCheck = (f: Rec['fields']): boolean => {
+  const decidedAt = timeOf(f['Prüfung am']);
+  const checkedAt = timeOf(f['Geprüft am']);
+  return decidedAt !== null && (checkedAt === null || decidedAt > checkedAt);
+};
+
 /** Darf diese Entscheidung jetzt geschrieben werden? 'done' = steht schon genau so da, sonst null oder ein Code. */
 function check(f: Rec['fields'], req: ReviewRequest): string | null {
   const decision = str(f, 'Prüfung Entscheidung');
@@ -58,7 +69,8 @@ function check(f: Rec['fields'], req: ReviewRequest): string | null {
   if (!open) return 'review_not_open';
   // Jemand hat inzwischen abgelehnt; blocked setzt lead-core erst beim nächsten Lauf.
   if (decision === 'abgelehnt') return 'review_decided';
-  return sameAsSeen(f, req.seen) ? null : 'review_changed';
+  if (!sameAsSeen(f, req.seen)) return 'review_changed';
+  return decision === 'freigegeben' && !decidedAfterCheck(f) ? 'review_old_approval' : null;
 }
 
 /** Firmen-DNC (airtable/schema.md, Regel 11) sperrt alle Leads der Firma. Ohne lesbare Firma keine Freigabe. */
@@ -197,17 +209,6 @@ export async function runReview(
 
   let written: Rec | null = null;
   try {
-    const decidedAt = timeOf(fresh.fields['Prüfung am']);
-    const checkedAt = timeOf(fresh.fields['Geprüft am']);
-    if (approve && str(fresh.fields, 'Prüfung Entscheidung') === 'freigegeben' && (decidedAt === null || (checkedAt !== null && decidedAt <= checkedAt))) {
-      // Eine ältere Freigabe steht noch da. Derselbe Wert ändert `Prüfung am` nicht, und lead-core hielte den neuen
-      // Klick für alt (applyReviewDecision). Deshalb zuerst leeren; der Lead bleibt dabei in der Prüfung.
-      const cleared = (await w.patch(TABLES.leads, req.id, { 'Prüfung Entscheidung': null })) ?? (await w.get(TABLES.leads, req.id));
-      // Die Antwort zeigt den neuesten Stand: Eine Sperre, die inzwischen kam, sähe man nach der Freigabe nicht mehr.
-      const late = hardStop(cleared.fields) ?? (sameAsSeen(cleared.fields, req.seen) && sameCompany(fresh.fields, cleared.fields) ? null : 'review_changed');
-      if (late) return notDone(conflict(late));
-      fields['Prüfung Notiz'] = noteWith(str(cleared.fields, 'Prüfung Notiz'), line(req.value));
-    }
     written = await w.patch(TABLES.leads, req.id, fields);
   } catch (error) {
     const failed = error instanceof WriteError ? error : new WriteError(-1);

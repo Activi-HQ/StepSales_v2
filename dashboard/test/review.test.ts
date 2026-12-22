@@ -308,34 +308,21 @@ test('Zeitüberschreitung beim Schreiben: neu lesen; angekommen = gespeichert, u
   assert.match(String(unclear.logs()[1].Kurztext), /Ausführung unklar/);
 });
 
-test('eine alte Freigabe wird erst geleert, damit „Prüfung am“ den neuen Klick zeigt; eine frische nicht', async () => {
-  const old = world({ lead: { 'Prüfung Entscheidung': 'freigegeben', 'Prüfung am': '2026-12-20T08:00:00.000Z' } });
-  assert.equal((await old.post(approve())).status, 200);
-  assert.deepEqual(old.patches().map((p) => p['Prüfung Entscheidung']), [null, 'freigegeben']);
-  assert.deepEqual(Object.keys(old.patches()[0]), ['Prüfung Entscheidung']);
-  const fresh = world({ lead: { 'Prüfung Entscheidung': 'freigegeben', 'Prüfung am': '2026-12-22T08:00:00.000Z' } });
+test('steht noch eine alte Freigabe am Lead, wird nichts geschrieben; eine frische hält die neue nicht auf', async () => {
+  const decided = (at: string | null): Fields => ({ 'Prüfung Entscheidung': 'freigegeben', 'Prüfung am': at });
+  for (const at of ['2026-12-20T08:00:00.000Z', CHECKED, null]) {
+    const old = world({ lead: decided(at) });
+    assert.deepEqual(await answer(await old.post(approve())), { status: 409, body: { ok: false, code: 'review_old_approval' } }, String(at));
+    assert.deepEqual([old.patches().length, old.logs().length], [0, 0]);
+    assert.equal((await old.post(reject())).status, 200); // Ablehnen geht weiter
+  }
+  // Kommt sie erst zwischen Prüfung und Schreiben: ebenso
+  const late = world({ before: (kind, n, lead) => { if (kind === 'getLead' && n === 2) Object.assign(lead, decided('2026-12-20T08:00:00.000Z')); } });
+  assert.equal((await answer(await late.post(approve()))).body.code, 'review_old_approval');
+  assert.equal(late.patches().length, 0);
+  const fresh = world({ lead: decided('2026-12-22T08:00:00.000Z') });
   assert.equal((await fresh.post(approve())).status, 200);
   assert.equal(fresh.patches().length, 1);
-});
-
-test('alte Freigabe wird geleert und zeigt dabei eine neue Sperre: nichts freigegeben; neue Notiz bleibt', async () => {
-  const stale = { 'Prüfung Entscheidung': 'freigegeben', 'Prüfung am': '2026-12-20T08:00:00.000Z' };
-  const cases: [Fields, string][] = [
-    [{ 'Eligibility Status': 'blocked' }, 'review_blocked'], // von Hand, ohne neuen Grund: nach dem Schreiben nicht mehr zu sehen
-    [{ DNC: true }, 'review_dnc'],
-    [{ 'Eligibility Gründe': `${REASONS[0]}\nad_age_unknown` }, 'review_changed'],
-    [{ 'Firma (Datensatz)': ['recTESTFIRMA00002'] }, 'review_changed'],
-  ];
-  for (const [change, code] of cases) {
-    const w = world({ lead: stale, before: (kind, n, lead) => { if (kind === 'patch' && n === 1) Object.assign(lead, change); } });
-    assert.deepEqual(await answer(await w.post(approve())), { status: 409, body: { ok: false, code } }, JSON.stringify(change));
-    assert.deepEqual(w.patches(), [{ 'Prüfung Entscheidung': null }], JSON.stringify(change));
-    assert.notEqual(w.lead.Wählbar, true);
-    assert.match(String(w.logs()[1].Kurztext), /nicht ausgeführt/);
-  }
-  const noted = world({ lead: stale, before: (kind, n, lead) => { if (kind === 'patch' && n === 1) lead['Prüfung Notiz'] = 'TEST neue Zeile'; } });
-  assert.equal((await noted.post(approve())).status, 200);
-  assert.match(String(noted.lead['Prüfung Notiz']), /freigegeben \(denis@example.com\)\nTEST neue Zeile$/);
 });
 
 test('Schutz wie bei den Schaltern: Anmeldung, Adressliste, eigener Ursprung, JSON, Schreib-Token', async () => {

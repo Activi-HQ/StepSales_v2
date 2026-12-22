@@ -285,12 +285,13 @@ Stand 2026-12-22, 11:55 Uhr (Europe/Sarajevo): im Quelltext, **nicht deployt**. 
 
 Wer und wann: `Prüfung am` stimmt. `Prüfung von` zeigt das Airtable-Konto, dem der Schreib-Token gehört, nicht die Person. Die Person steht in `Prüfung Notiz` („Voice Control, Zeit in UTC: freigegeben (Adresse)“) und im Fehler-Log (`Lead-ID`, Meldung `wer`).
 
-Ablauf einer Freigabe: Lead und Firma prüfen, Eintrag im Fehler-Log, beide noch einmal prüfen, schreiben, Antwort und Firma prüfen. Beim Ablehnen entfällt die Firma. Steht eine alte Freigabe noch am Lead, wird sie vorher geleert, damit `Prüfung am` den neuen Klick zeigt. Zeigt die Antwort darauf eine neue Sperre oder neue Gründe, wird nicht freigegeben; die alte Freigabe bleibt dann geleert. Eine Freigabe braucht sieben Airtable-Anfragen, eine Ablehnung vier, eine Rücknahme drei mehr, im gemeinsamen Takt von 350 ms.
+Ablauf einer Freigabe: Lead und Firma prüfen, Eintrag im Fehler-Log, beide noch einmal prüfen, schreiben, Antwort und Firma prüfen. Beim Ablehnen entfällt die Firma. Steht noch eine Freigabe von vor dem letzten Prüflauf am Lead, wird nicht freigegeben (`review_old_approval`). Eine Freigabe braucht sieben Airtable-Anfragen, eine Ablehnung vier, eine Rücknahme drei mehr, im gemeinsamen Takt von 350 ms.
 
 | Code | Bedeutung | Vorgehen |
 | --- | --- | --- |
 | `review_dnc`, `review_blocked`, `review_settled` | gesperrt oder abgeschlossen; nichts geändert | keins, das ist gewollt |
 | `review_not_open`, `review_decided`, `review_changed` | inzwischen entschieden oder neu geprüft; nichts geändert | Liste ansehen, bei Bedarf neu entscheiden |
+| `review_old_approval` | Am Lead steht noch eine Freigabe von vor dem letzten Prüflauf; ein neuer Klick gälte für `lead-core` als alt. Nichts geändert | den nächsten Lauf abwarten (`lead-core` leert sie), dann neu entscheiden; oder in Airtable `Prüfung Entscheidung` leeren. Ablehnen geht sofort |
 | `review_company_unclear` | `Firma (Datensatz)` fehlt oder ist nicht lesbar, DNC an der Firma nicht prüfbar | Verknüpfung in Airtable prüfen |
 | `review_taken_back` | Lead oder Firma änderte sich im Moment des Schreibens, oder die Firma war danach nicht lesbar; Freigabe zurückgenommen. Den genauen Grund nennt `grund` im Fehler-Log mit den Codes dieser Tabelle (`review_dnc` = DNC am Lead oder an der Firma). Der Lead steht auf `needs_review` oder, bei neuen Gründen oder einer Sperre, auf `blocked`, bis „Leads aus Firmen“ neu rechnet | steht er wieder in der Liste: neu entscheiden; sonst den nächsten Lauf abwarten |
 | `review_revert_failed` | Freigabe nicht mehr gültig oder ihr Ausgang unbekannt, und die Rücknahme scheiterte | **sofort** in Airtable `Wählbar` am Lead ausschalten |

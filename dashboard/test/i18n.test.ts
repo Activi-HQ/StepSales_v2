@@ -50,7 +50,7 @@ test('jeder Code, den der Server liefert, hat einen Text', () => {
     payment: ['pending', 'paid', 'failed', 'expired', 'refunded', 'amount_mismatch'],
     // Prüfgründe aus lead-core (evaluateEligibility, buildLeadRows), #288
     // Codes aus src/review.ts, #288
-    'inreview.fail': ['review_dnc', 'review_blocked', 'review_settled', 'review_not_open', 'review_decided', 'review_changed', 'review_company_unclear', 'review_taken_back', 'review_revert_failed', 'change_unclear'],
+    'inreview.fail': ['review_dnc', 'review_blocked', 'review_settled', 'review_not_open', 'review_decided', 'review_changed', 'review_old_approval', 'review_company_unclear', 'review_taken_back', 'review_revert_failed', 'change_unclear'],
     'inreview.reason': ['company_match_needs_review', 'large_legal_form_unknown_size', 'size_in_ad_text_above_max', 'multiple_existing_leads', 'ad_age_unknown'],
   };
   for (const [group, list] of Object.entries(codes)) for (const code of list) assert.ok(`${group}.${code}` in I18N.de, `${group}.${code}`);
