@@ -1416,7 +1416,7 @@ const releaseInbound = (status) => {
   // Sie muss am Tag des vereinbarten Anrufs noch laufen, nicht nur heute.
   const next = DateTime.fromISO(u['Nächster Versuch'] || lead['Nächster Versuch'] || '').setZone(tz);
   const callDay = (next > now ? next : now).toISODate();
-  const ended = !!camp && (camp['Status'] === 'Beendet' || (!!camp['Ende'] && String(camp['Ende']).slice(0, 10) < callDay));
+  const ended = !!camp && (camp['Status'] === 'Beendet' || (!!camp['Ende'] && (DateTime.fromISO(String(camp['Ende'])).toISODate() || DateTime.fromFormat(String(camp['Ende']), 'dd.MM.yyyy').toISODate()) < callDay));
   const kampagne = (!ended && [].concat(lead['Kampagne'] || [])[0]) || (/^rec[A-Za-z0-9]{14}$/.test(cfg.inbound_kampagne || '') ? cfg.inbound_kampagne : '');
   const held = lead['DNC'] === true || lead['Status'] === 'dnc' || String(lead['Eligibility Gründe'] || '').split('\\n').some((x) => x.trim() === 'dnc') ? 'Sperrwunsch'
     : lead['Prüfung Entscheidung'] === 'abgelehnt' ? 'in der Prüfung abgelehnt'
