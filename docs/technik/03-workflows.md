@@ -215,11 +215,11 @@ Die Vorlagen stehen in der Tabelle `Mail-Vorlagen`; ihre Texte sind in [`airtabl
 | **Auslöser** | Drei: (A) Sub-Workflow „Create invoice“, aufgerufen von Agent-Tools; (B) Webhook `POST /webhook/stepsales-stripe`; (C) Zeitplan `30 8 * * 1-5` |
 | **Eingaben** | (A) `angebot_id`, `email`, optional `lead_id`. (B) ein Stripe-Ereignis; verwendet wird nur dessen ID. (C) nichts. Aus Airtable: `Config`, `Angebote`, `Zahlungen`, `Follow-ups`, `Leads` |
 | **Ausgaben** | (A) Stripe: Kunde, Rechnung, Positionen, Finalisieren, Versand. `Zahlungen` neu (`pending`), Angebot und Lead auf `payment_pending`, `Follow-ups` mit dem Versand. (B) Zahlung, Angebot und Lead auf `paid`, oder `amount_mismatch`. (C) nur Einträge im `Fehler-Log` |
-| **Fehlerfall** | (A) Sperren vor jedem Stripe-Aufruf: Zahlung nicht freigeschaltet, DNC, Testbetrieb ohne Testdaten, Rechnungsanschrift fehlt; jeweils `ok: false` mit Code. Scheitert der Versand, bleibt die Rechnung offen, der Follow-up steht auf `failed`, ein Eintrag geht ins `Fehler-Log`, Antwort `invoice_send_failed`. (B) Unbekanntes Ereignis: 400. Anderer Typ als `invoice.paid`: 200 „ignored“. Betrag oder Modus passt nicht: nicht gebucht, Eintrag im `Fehler-Log`. Die Antwort kommt erst nach dem Schreiben, damit Stripe bei einem Fehler erneut sendet. (C) bucht nie |
+| **Fehlerfall** | (A) Sperren vor jedem Stripe-Aufruf: Zahlung nicht freigeschaltet, DNC, Testbetrieb ohne Testdaten, Rechnungsanschrift fehlt; jeweils `ok: false` mit Code. Scheitert der Versand, bleibt die Rechnung offen, der Follow-up steht auf `failed`, ein Eintrag geht ins `Fehler-Log`, Antwort `invoice_send_failed`. (B) Signatur fehlt, ist falsch oder älter als 5 Minuten: 400, ohne Anfrage an Stripe. Unbekanntes Ereignis: 400. Anderer Typ als `invoice.paid`: 200 „ignored“. Betrag oder Modus passt nicht: nicht gebucht, Eintrag im `Fehler-Log`. Die Antwort kommt erst nach dem Schreiben, damit Stripe bei einem Fehler erneut sendet. (C) bucht nie |
 | **Config** | `payment_enabled`, `stripe_tax_rate_id`, `zahlungsziel_tage`, `rechnung_fusszeile`, `rechnung_position`, `test_mode`, `timezone` |
-| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Stripe Test“ |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Stripe Test“, „StepSales Stripe Webhook Test“ |
 
-Die Echtheit des Webhooks prüft der Workflow, indem er das Ereignis mit dem eigenen Schlüssel bei Stripe abfragt. Ein Webhook-Secret gibt es nicht. Alles Weitere: [`zahlung.md`](../contracts/zahlung.md), Testablauf in [`stripe-test.md`](../runbooks/stripe-test.md).
+Die Echtheit des Webhooks prüft der Workflow zweifach: zuerst die Signatur von Stripe über den Rohtext (Secret im Credential „StepSales Stripe Webhook Test“), danach fragt er das Ereignis mit dem eigenen Schlüssel bei Stripe ab (#232). Alles Weitere: [`zahlung.md`](../contracts/zahlung.md), Testablauf in [`stripe-test.md`](../runbooks/stripe-test.md).
 
 ### Nach Zahlung
 
