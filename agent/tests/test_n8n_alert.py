@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 import pytest
+import test_lead_quellen_theirstack as scraping
 import test_n8n_tagesbericht as report
 from n8n_code import config_rows, extract_js, first_json, load_src, run_node
 
@@ -109,29 +110,48 @@ def test_long_lists_are_capped(src: str) -> None:
 
 
 def _mark(
-    src: str, mail: dict[str, Any], tg: dict[str, Any] | None, alerted: list[str] | None = None
-) -> list[Any]:
+    src: str,
+    mail: dict[str, Any] | None,
+    tg: dict[str, Any] | None,
+    collected: dict[str, Any] | None = None,
+    written: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """„Mark sent payload“; mail=None heißt: nichts gesendet, written=None: nichts geschrieben."""
+    default = {"send": True, "alerted": ["A", "B"], "mark_ids": ["recA", "recB"], "seen_ids": []}
     nodes = {
-        "Collect alerts": [{"alerted": ["A", "B"] if alerted is None else alerted}],
-        "Send alert mail": [mail],
+        "Collect alerts": [default if collected is None else collected],
+        "Send alert mail": [mail or {}],
         "Send alert Telegram": [tg or {}],
+        "Write new log entries": written or [],
     }
-    return run_node(
-        extract_js(src, "Mark sent payload"),
-        nodes=nodes,
-        executed={"Send alert Telegram": tg is not None},
-    )
+    executed = {
+        "Send alert mail": mail is not None,
+        "Send alert Telegram": tg is not None,
+        "Write new log entries": written is not None,
+    }
+    out = run_node(extract_js(src, "Mark sent payload"), nodes=nodes, executed=executed)
+    return [i["json"] for i in out]
 
 
 def test_marked_only_after_successful_send(src: str) -> None:
-    out = _mark(src, {"id": "m1"}, None)
-    assert [i["json"] for i in out] == [
-        {"Kurztext": "A", "Alert gesendet": True},
-        {"Kurztext": "B", "Alert gesendet": True},
+    assert _mark(src, {"id": "m1"}, None) == [
+        {"id": "recA", "Alert gesendet": True},
+        {"id": "recB", "Alert gesendet": True},
     ]
     assert len(_mark(src, {"error": "quota"}, {"ok": True})) == 2
     with pytest.raises(RuntimeError, match="weder per Mail noch per Telegram"):
         _mark(src, {"error": "quota"}, {"error": "bot blocked"})
+
+
+def test_new_entries_are_marked_by_the_id_airtable_returned(src: str) -> None:
+    """Ein neuer Eintrag hat beim Sammeln noch keine ID. Einträge, die nicht gemeldet wurden
+    (Stufe warn), bleiben ohne „Alert gesendet“."""
+    collected = {"send": True, "alerted": ["neu"], "mark_ids": [], "seen_ids": []}
+    written = [
+        {"id": "recNEU", "fields": {"Kurztext": "neu"}},
+        {"id": "recWARN", "Kurztext": "nur Hinweis"},
+    ]
+    assert [m["id"] for m in _mark(src, {"id": "m"}, None, collected, written)] == ["recNEU"]
 
 
 def test_recent_log_window_uses_last_modified(src: str) -> None:
@@ -159,7 +179,7 @@ def test_telegram_text_is_html_safe(src: str) -> None:
 
 # ---- #223: Hinweise je Kampagne ---------------------------------------------------------------
 # Der Tagesbericht schreibt sie ins Fehler-Log, „Alert“ meldet sie über den bestehenden Weg.
-# alert.ts selbst ist für #223 nicht geändert.
+# Der Kostendeckel des Lead-Abrufs hat unten einen eigenen Abschnitt.
 
 
 def _campaign_entries() -> list[dict[str, Any]]:
@@ -188,13 +208,10 @@ def test_campaign_notices_from_the_report_are_alerted_once(src: str) -> None:
     # „Alert“ legt dazu keinen eigenen Eintrag an: Der Schlüssel aus dem Bericht bleibt der einzige.
     assert out["derived"] == []
     # „Mark sent payload“ markiert genau diesen Schlüssel; danach meldet der nächste Lauf nichts.
-    marked = [i["json"] for i in _mark(src, {"id": "m1"}, None, alerted=out["alerted"])]
-    assert marked == [
-        {"Kurztext": "Leitfaden fehlt · TEST_K1 · 2026-12-10", "Alert gesendet": True}
-    ]
-    by_key = {m["Kurztext"]: m for m in marked}
-    after = [dict(r, **by_key.get(r["Kurztext"], {})) for r in rows]
-    assert [r["Kurztext"] for r in after if r.get("Alert gesendet")] == out["alerted"]
+    guide = next(r for r in rows if r["Kurztext"] == out["alerted"][0])
+    marked = _mark(src, {"id": "m1"}, None, out)
+    assert marked == [{"id": guide["id"], "Alert gesendet": True}]
+    after = [{**r, **(marked[0] if r["id"] == guide["id"] else {})} for r in rows]
     assert _collect(src, Find_recent_log=after) == []
 
 
@@ -441,3 +458,196 @@ def test_dispatcher_heartbeat_is_a_side_branch_before_the_gate() -> None:
     assert "columns: ID_MATCH" in block
     # Der Schreib-Zweig ist kein Weg zum Fehler-Stopp und setzt dial_enabled nicht.
     assert "dial_enabled" not in extract_js(src, "Heartbeat payload")
+
+
+# ---- #223: Kostendeckel des Lead-Abrufs --------------------------------------------------------
+# „Lead-Quellen (TheirStack)“ schreibt eine gestoppte Regel als Zeile „- <Regel>: <Kennung>“ ins
+# Fehler-Log (#217). „Alert“ macht daraus eine eigene, verständliche Meldung je Regel und Monat.
+# Die Zeilen in diesen Tests kommen aus dem echten Code von „Töpfe planen“ und „Übersicht“.
+
+CAP_RULE = "K1 – letzte 7 Tage"
+CAP_KEY = f"Kostendeckel erreicht · {CAP_RULE} · 2026-12"
+CAP_WORKFLOW = "StepSales – Lead-Quellen (TheirStack)"
+
+
+def _stopped(rec: str = "recSTOP1", *, all_rules: bool = False, **over: Any) -> dict[str, Any]:
+    """Zeile von „Planung melden“: K1 hat den Monatsdeckel erreicht (fiktive Werte)."""
+    rules = scraping.capped_rules(**over)
+    runs = [
+        {
+            "id": "recRUN1",
+            "Lauf-ID": "indeed:ts-20261201-060500-K1_MULTIPOSTING-0-7",
+            "Credits verbraucht": 498,
+        }
+    ]
+    out = scraping.plan(rules=rules, start=scraping.auto_start(), runs=runs)
+    assert "pot" not in out[-1]
+    assert all_rules is (len(out) == 1)
+    return {"id": rec, **out[-1]}
+
+
+def _run(
+    src: str, log: list[dict[str, Any]], *, mail_ok: bool = True, late: Any = None
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Ein ganzer Lauf: sammeln, schreiben, senden, markieren. Gibt Fehler-Log und Meldungen zurück.
+    late: Zeile, die erst nach dem Lesen entsteht."""
+    log = [dict(r) for r in log]
+    items = _collect(src, Find_recent_log=log)
+    if not items:
+        return log, []
+    out = first_json(items)
+    written = [{"id": f"recNEW{len(log) + i}", **d} for i, d in enumerate(out["derived"])]
+    log += written + ([late] if late else [])
+    mail = ({"id": "m"} if mail_ok else {"error": "quota"}) if out["send"] else None
+    try:
+        marks = _mark(src, mail, None, out, written or None)
+    except RuntimeError:
+        return log, []
+    by_id = {m["id"]: m for m in marks}
+    return [{**r, **by_id.get(r["id"], {})} for r in log], out["alerted"]
+
+
+def test_reached_monthly_cap_is_alerted_in_plain_words(src: str) -> None:
+    row = _stopped()
+    assert row["Kurztext"] == "Lead-Quellen (TheirStack) · Regel gestoppt · 1"
+    out = first_json(_collect(src, Find_recent_log=[row]))
+    # Genau eine Meldung: Die technische Zeile kommt nicht zusätzlich.
+    assert out["alerted"] == [CAP_KEY]
+    assert out["subject"] == "StepSales: 1 Fehler"
+    assert (
+        f"🟠 {CAP_KEY} – Der Kostendeckel je Monat ist erreicht. Diese Lead-Regel holt bis zum"
+        " Monatsende keine neuen Anzeigen, außer der Deckel wird erhöht (Airtable, Lead-Regeln)."
+        in out["text"]
+    )
+    assert "monatsdeckel_erreicht" not in out["text"]
+    (entry,) = out["derived"]
+    assert entry["Kurztext"] == CAP_KEY
+    assert entry["Stufe"] == "error"
+    assert entry["Workflow"] == CAP_WORKFLOW
+    assert entry["Testdaten"] is False
+    assert "Alert gesendet" not in entry
+    # Die technische Zeile wird mit abgehakt, sonst bliebe sie für immer in der Abfrage.
+    assert out["seen_ids"] == [row["id"]] and out["mark_ids"] == []
+
+
+def test_cap_is_alerted_once_per_rule_and_month(src: str) -> None:
+    # Versand gescheitert: Der Eintrag bleibt offen, der nächste Lauf meldet ihn, nur ihn.
+    log, sent = _run(src, [_stopped()], mail_ok=False)
+    assert sent == [] and not any(r.get("Alert gesendet") for r in log)
+    log, sent = _run(src, log)
+    assert sent == [CAP_KEY] and all(r["Alert gesendet"] for r in log) and len(log) == 2
+    assert _collect(src, Find_recent_log=log) == []
+    # Am nächsten Tag stoppt derselbe Deckel wieder, mit gleichem Kurztext: keine Nachricht,
+    # die neue Zeile wird abgehakt.
+    log, sent = _run(src, [*log, _stopped("recSTOP2")])
+    assert sent == [] and all(r["Alert gesendet"] for r in log) and len(log) == 3
+    assert _collect(src, Find_recent_log=log) == []
+    # Neuer Monat, neue Meldung.
+    january = _stopped("recSTOP3")
+    january["Meldung"] = january["Meldung"].replace("ts-20261210-", "ts-20270104-")
+    out = first_json(_collect(src, Find_recent_log=[*log, january]))
+    assert out["alerted"] == [f"Kostendeckel erreicht · {CAP_RULE} · 2027-01"]
+
+
+def test_cap_month_is_the_month_in_which_the_run_started(src: str) -> None:
+    # Lauf vom 31.12., Übersicht erst nach Mitternacht geschrieben: Es gilt der Deckel vom Dezember.
+    late = dict(_stopped(), Zeit="2026-12-31T23:30:00.000Z")
+    assert "Lauf ts-202612" in late["Meldung"]
+    assert first_json(_collect(src, Find_recent_log=[late]))["alerted"] == [CAP_KEY]
+    # Ohne Lauf-Kennung zählt die Zeit der Zeile, in deutscher Zeit.
+    bare = dict(late, Meldung=f"- {CAP_RULE}: monatsdeckel_erreicht")
+    out = first_json(_collect(src, Find_recent_log=[bare]))
+    assert out["alerted"] == [f"Kostendeckel erreicht · {CAP_RULE} · 2027-01"]
+
+
+def test_run_cap_too_small_has_its_own_text(src: str) -> None:
+    row = _stopped(all_rules=True, **{"Kostendeckel USD je Lauf": 0.01})
+    assert "laufdeckel_zu_klein" in row["Meldung"]
+    out = first_json(_collect(src, Find_recent_log=[row]))
+    assert CAP_KEY in out["alerted"]
+    small = [k for k in out["alerted"] if k.startswith("Kostendeckel zu niedrig · ")]
+    assert len(small) == len(out["alerted"]) - 1 > 0
+    assert "Der Kostendeckel je Lauf reicht nicht für eine einzige Anzeige." in out["text"]
+    assert "Regel gestoppt" not in out["text"]
+
+
+def test_other_reasons_stay_in_the_general_alert(src: str) -> None:
+    row = _stopped()
+    row["Meldung"] += "\n- K9: usd_je_credit_fehlt"
+    out = first_json(_collect(src, Find_recent_log=[row]))
+    assert out["alerted"] == [row["Kurztext"], CAP_KEY]
+    general = next(x for x in out["text"].splitlines() if "Regel gestoppt" in x)
+    assert "K9: usd_je_credit_fehlt" in general and "monatsdeckel" not in general
+    # Sie geht als Nachricht raus und wird erst danach markiert.
+    assert [d["Kurztext"] for d in out["derived"]] == [CAP_KEY]
+    # Gar kein Deckel gesetzt ist kein erreichter Deckel: Die Zeile bleibt, wie sie war.
+    plain = dict(row, Meldung="Start über zeitplan\n- K1: monatsdeckel_fehlt")
+    out = first_json(_collect(src, Find_recent_log=[plain]))
+    assert out["alerted"] == [row["Kurztext"]] and out["derived"] == []
+
+
+def test_same_short_text_marks_only_the_rows_that_were_alerted(src: str) -> None:
+    """„Regel gestoppt · 1“ entsteht je Lauf neu, auch mit anderem Grund. Markiert wird über die
+    ID: jede gemeldete Zeile, aber keine, die erst nach dem Lesen entstand (Bugbot, PR #613)."""
+    other = dict(_stopped("recSTOP2"), Meldung="Start\n- K9: usd_je_credit_fehlt")
+    late = dict(other, id="recLATE")
+    log, sent = _run(src, [_stopped(), other], late=late)
+    assert sent == [other["Kurztext"], CAP_KEY]
+    assert [r["id"] for r in log if not r.get("Alert gesendet")] == ["recLATE"]
+    log, sent = _run(src, log)
+    assert sent == [other["Kurztext"]]
+    assert _collect(src, Find_recent_log=log) == []
+
+
+def test_cap_in_the_overview_of_a_manual_run_is_alerted(src: str) -> None:
+    """Hand-Start mit Schreiben: Der Grund steht nur in der Übersicht (warn), die ohnehin gelesen
+    wird. Nach einer Zeile „Regel gestoppt“ desselben Laufs kommt keine zweite Meldung."""
+    row = scraping.overview({"credits_left": 260})
+    row = {
+        **row,
+        "id": "recOVER",
+        "Stufe": "warn",
+        "Meldung": f"{row['Meldung']}\n\nAuffälligkeiten:\n- {CAP_RULE}: monatsdeckel_erreicht",
+    }
+    out = first_json(_collect(src, Find_recent_log=[row]))
+    assert out["alerted"] == [CAP_KEY]
+    assert [d["Kurztext"] for d in out["derived"]] == [CAP_KEY]
+    both = first_json(_collect(src, Find_recent_log=[_stopped(), row]))
+    assert both["alerted"] == [CAP_KEY]
+
+
+def test_cap_text_from_other_workflows_or_done_rows_is_ignored(src: str) -> None:
+    foreign = dict(_stopped(), Workflow="StepSales – Tagesbericht")
+    out = first_json(_collect(src, Find_recent_log=[foreign]))
+    assert out["alerted"] == [foreign["Kurztext"]] and out["derived"] == []
+    assert _collect(src, Find_recent_log=[dict(_stopped(), Erledigt=True)]) == []
+
+
+def test_cap_codes_exist_in_the_scraping_workflow(src: str) -> None:
+    """Ändert der Lead-Abruf eine Kennung, den Workflow-Namen oder die Zeilenform, fällt es auf."""
+    source = load_src("lead-quellen-theirstack.ts")
+    js = extract_js(src, "Collect alerts")
+    for code in ("monatsdeckel_erreicht", "laufdeckel_zu_klein"):
+        assert f"return fail('{code}')" in source
+        assert f"{code}:" in js
+    assert f"'Workflow': '{CAP_WORKFLOW}'" in source and f"'{CAP_WORKFLOW}'" in js
+
+
+def test_cap_entries_of_the_month_stay_known(src: str) -> None:
+    """Die Abfrage liest sonst nur drei Tage zurück; eine Regel, die an jedem Tag des Monats
+    stoppt, käme sonst alle paar Tage wieder. Kein zusätzlicher Lese-Node."""
+    start = src.index("name: 'Find recent log'")
+    formula = src[start : src.index("options:", start)]
+    assert (
+        "AND(FIND('Kostendeckel ', {Kurztext}) = 1, IS_AFTER({Zeit}, DATEADD(NOW(), -32, 'days')))"
+        in formula
+    )
+    assert src.count("operation: 'search'") == 4
+
+
+def test_sent_flag_is_written_by_record_id(src: str) -> None:
+    start = src.index("name: 'Mark alerts sent'")
+    block = src[start : start + 300]
+    assert "operation: 'update'" in block and "columns: ID_MATCH" in block
+    # Auch ohne Nachricht läuft der Weg zum Abhaken.
+    assert src.count(".onFalse(markPayload)") == 2
