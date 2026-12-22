@@ -191,6 +191,14 @@ def test_open_offer_announces_invoice_by_mail() -> None:
         assert "Zahlungslink" not in inbound_strategy_block(sid, dnc=False)
 
 
+def test_open_offer_dnc_gets_no_invoice_step() -> None:
+    """#146: Gesperrter Kontakt mit offenem Angebot: keine Rechnung zusagen (Hinweis in PR #624)."""
+    block = inbound_strategy_block("inbound_angebot_v1", dnc=True)
+    assert "nichts verkaufen" in block
+    assert "Rechnung" not in block and "Bezahllink" not in block
+    assert "Offene Fragen" in block
+
+
 def test_dnc_rule_added_to_strategy() -> None:
     assert "nichts verkaufen" in inbound_strategy_block("inbound_rueckruf_v1", dnc=True)
     assert "nichts verkaufen" not in inbound_strategy_block("inbound_rueckruf_v1", dnc=False)
