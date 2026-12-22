@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.11';
+const LEAD_CORE_VERSION = '2026-12-22.12';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1167,11 +1167,16 @@ function trimContactName(raw, needTwo) {
   const tokens = cleanText(raw).replace(/^Herrn\\b/, 'Herr').split(' ');
   const lead = [];
   while (tokens.length && (/^(Frau|Herr)$/.test(tokens[0]) || new RegExp('^' + PERSON_TITLE + '$').test(tokens[0]))) lead.push(tokens.shift());
-  const isWord = (t) => NOT_A_NAME.test(t.replace(/[.,]$/, '')) || ROLE_WORD.test(t);
+  // #645: "Freitag" is also a surname. It is one where the surname is still missing ("Frau Freitag",
+  // "Peter Freitag"); after a surname it is the weekday ("Frau Muster Freitag 9 bis 12 Uhr").
+  // shortcut: a first name missing in FIRST_NAMES counts as a surname, extend the list when one turns up.
+  const isFreitag = (t, i) => /^Freitag[.,]?$/.test(t) && lead.length + i > 0
+    && tokens.slice(0, i).every((b) => PARTICLE_WORD.test(b) || FIRST_NAMES.has(b.toLowerCase().split('-')[0]));
+  const isWord = (t, i) => !isFreitag(t, i) && (NOT_A_NAME.test(t.replace(/[.,]$/, '')) || ROLE_WORD.test(t));
   // Only a compound counts ("Musterschule"); the bare word "Schule" can be a surname (Graphify, PR #548).
   const isPlace = (t) => { const w = t.replace(/[.,]$/, ''); return PLACE_WORD_END.test(w) && !/^(schule|zentrum)$/i.test(w); };
   // Trailing words, place words and particles go: "Erika Muster Über", "Erika Muster von der" (#494, sample 2026-12-18).
-  while (tokens.length > 1 && (isWord(tokens[tokens.length - 1]) || isPlace(tokens[tokens.length - 1]) || PARTICLE_WORD.test(tokens[tokens.length - 1]))) tokens.pop();
+  while (tokens.length > 1 && (isWord(tokens[tokens.length - 1], tokens.length - 1) || isPlace(tokens[tokens.length - 1]) || PARTICLE_WORD.test(tokens[tokens.length - 1]))) tokens.pop();
   // A place word in the middle of a name stays (a surname may end like that); a "name" of place words only is none.
   if (!tokens.length || tokens.some(isWord) || tokens.every(isPlace)) return '';
   if (needTwo && tokens.filter((t) => !PARTICLE_WORD.test(t)).length < 2) return '';
@@ -1653,7 +1658,7 @@ function campaignMove(campaigns, rules, currentId, postings, test, now, company,
 const INBOUND_REQUESTED = 'inbound_requested';
 function inboundRequested(lead) {
   return String(lead['Eligibility Gründe'] || '').split('\\n').map(cleanText).includes(INBOUND_REQUESTED)
-    && (cleanText(lead['Status']) === 'second_call_scheduled' || (cleanText(lead['Nächster Schritt']) === 'callback_agreed' && ms(lead['Rückruf am']) !== null));
+    && (cleanText(lead['Nächster Schritt']) === 'second_appointment_booked' || (cleanText(lead['Nächster Schritt']) === 'callback_agreed' && ms(lead['Rückruf am']) !== null));
 }
 
 function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]); }
@@ -1739,8 +1744,8 @@ function leadFinished(lead, maxAttempts, now, deletionMonths) {
 }
 
 // #630: portals for 'Quelle Portal'. The agent opens with "the ad <Anzeigen-Titel> you saw on <Quelle Portal>",
-// so only portals count where that very job is online, the ad's own first. Is it online nowhere (a new lead can be
-// built from an ad that went offline), the ad's own portal is named: that is where it was seen.
+// so only portals count where that very job is online, the ad's own first. Is it online nowhere,
+// the ad's own portal is named: that is where it was seen.
 function adPortals(ad, postings) {
   if (!ad) return '';
   const same = (postings || []).filter((p) => p !== ad && !!ad.title && p.title === ad.title);
@@ -1977,7 +1982,9 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     if (!existing && (byKey.length > 1 || byPhone.length > 1) && elig.status !== 'blocked') { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads', ...elig.reasons.filter((x) => x !== 'multiple_existing_leads')]; elig.legal_basis = ''; }
     // #518: the number already belongs to a lead of another company
     if (!existing && phoneOfOther && elig.status !== 'blocked') { elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons : [])]; elig.status = 'needs_review'; elig.legal_basis = ''; }
-    // #639: age of the ad, size and the like say nothing about a call the company asked for; only DNC does
+    // #639: the caller asked for this call, so it is released without review (decision Denis, 2026-12-22, 16:31).
+    // On purpose this also lifts the blocks above: exclusions, size, age of the ad, an earlier "no". Only DNC and a
+    // rejection by a human stand. The lifted reasons are judged anew in every run and return once the request has ended.
     const requested = existing && !restart && !company.dnc && !leadDnc && inboundRequested(existing);
     if (requested) { elig.status = 'eligible'; elig.reasons = [INBOUND_REQUESTED]; }
     // #288: the decision of a human on a lead in review
@@ -2048,7 +2055,8 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     if (phone) createdPhones.add(phone);
     const contact = newest.find((p) => p.contact_name) || {};
     const titles = liveTitles;
-    const top = newest[0] || {};
+    // #645: the call is about the newest ad that is online
+    const top = newest.find((p) => p.online) || {};
     out.create.push(Object.assign({
       'Firma': company.name, 'Ansprechpartner': contact.contact_name || '', 'Rolle': contact.contact_role || '',
       'Telefon': phone, 'E-Mail': (newest.find((p) => p.contact_email) || {}).contact_email || null,

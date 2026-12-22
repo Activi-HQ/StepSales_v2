@@ -22,7 +22,7 @@ from stepsales_agent.inbound import (
     match_to_context,
 )
 from stepsales_agent.main import inbound_allowed, inbound_call_id, inbound_situation
-from stepsales_agent.n8n_client import InboundClient, ToolRejected
+from stepsales_agent.n8n_client import InboundClient, ToolRejected, ToolsUnavailable
 from stepsales_agent.prompts import backend_instructions, voice_instructions
 from stepsales_agent.sales_agent import CallState
 
@@ -602,3 +602,15 @@ async def test_dnc_caller_gets_no_campaign_tag() -> None:
     await agent.lookup_caller(None, name="Anna Test")
     await agent.link_inbound_call(None, lead_id=LEAD)
     assert agent._state.campaign_id is None
+
+
+async def test_unclear_lead_creation_is_not_repeated() -> None:
+    """#639: Ohne Rufnummer erkennt n8n den ersten Lead nicht wieder und legte einen zweiten an."""
+
+    agent, _, client, _ = _agent({"create_inbound_lead": ToolsUnavailable("timeout")})
+    for _ in range(2):
+        with pytest.raises(ToolError, match="keine Bestätigung vom System") as exc:
+            await agent.create_inbound_lead(None, firma="TEST GmbH", email="a@example.com")
+        assert "Postfach" not in str(exc.value)
+    assert len(client.calls) == 1
+    assert agent._state.mails_sent == 0  # noqa: SLF001

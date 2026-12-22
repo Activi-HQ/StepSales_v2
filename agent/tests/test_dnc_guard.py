@@ -148,6 +148,10 @@ from stepsales_agent.sales_agent import CallState
         "Ich will nicht, dass Sie anrufen.",
         "Unsere Bewerber sind bereits versorgt. Ich will nicht, dass Sie anrufen.",
         "Wir haben genug Bewerber, ich will nicht, dass Sie nochmal anrufen.",
+        # Entscheidung Denis, 2026-12-22, 17:55 Uhr
+        "Rufen Sie mich nicht an, schicken Sie mir lieber eine Mail.",
+        "Rufen Sie uns bitte nicht an, schreiben Sie mir stattdessen eine Mail.",
+        "Rufen Sie mich nicht nochmal an, schicken Sie mir lieber eine Mail.",
     ],
 )
 def test_detects_clear_dnc_requests(text: str) -> None:
@@ -239,7 +243,10 @@ def test_detects_clear_dnc_requests(text: str) -> None:
         "Bitte nicht nochmal anrufen, schicken Sie das Angebot, dann telefonieren wir wieder.",
         "Bitte nicht nochmal anrufen, die Mail ist angekommen.",
         "Sie brauchen nicht mehr anrufen, schreiben Sie mir eine Mail.",
-        "Rufen Sie mich nicht an, schicken Sie mir lieber eine Mail.",
+        "Sie müssen nicht anrufen, schicken Sie mir lieber eine Mail.",
+        "Rufen Sie mich nicht an, schicken Sie mir lieber erst das Angebot per Mail.",
+        "Rufen Sie mich heute nicht an, schicken Sie mir lieber eine Mail.",
+        "Rufen Sie mich nicht an, schreiben Sie lieber Frau Beispiel eine Mail.",
         "Ich will nichts mehr davon hören, zurück zum Angebot.",
         "Wir wünschen keinen weiteren Kontakt zu diesem Portal.",
         "Schicken Sie mir das Angebot per Mail und rufen Sie mich am Montag an.",

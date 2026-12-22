@@ -125,6 +125,9 @@ def test_billing_address_must_be_read_back_before_invoice(call_ctx) -> None:
     pay = backend.split("- send_payment_link:")[1].split("\n- ")[0]
     assert "save_billing_address" in pay
     assert "billing_address_missing" in pay
+    # #640 Punkt 8: erst das Angebot verschicken, dann die Rechnung
+    assert "send_followup (followup_type 'offer') verschickt sein" in pay
+    assert "Angebot erst verschicken, dann send_payment_link erneut aufrufen" in pay
 
 
 def test_closing_requires_next_step_and_goodbye(call_ctx) -> None:
@@ -247,6 +250,15 @@ def test_opening_is_neutral_without_known_portal(portal: str | None) -> None:
 def test_opening_without_title_but_with_portal() -> None:
     text = _opening_text("stepstone", titel=None)
     assert "eine aktuelle Stellenanzeige der Firma auf StepStone" in text
+
+
+@pytest.mark.parametrize("call_type", ["erstgespraech", "zweittermin", "rueckruf", "inbound"])
+def test_outbound_waits_for_greeting_inbound_speaks_first(call_type: str) -> None:
+    ctx = replace(parse_metadata(make_metadata(), room_name=ROOM), call_type=call_type)
+    text = voice_instructions(ctx, make_settings(), NOW)
+    waits = "Die angerufene Person meldet sich zuerst; warte ihre Begrüßung ab." in text
+    speaks_first = "Du meldest dich sofort, ohne auf eine Begrüßung zu warten" in text
+    assert (waits, speaks_first) == (call_type != "inbound", call_type == "inbound")
 
 
 @pytest.mark.parametrize("call_type", ["erstgespraech", "zweittermin", "rueckruf"])

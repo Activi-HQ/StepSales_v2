@@ -67,7 +67,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Stellenanzeigen.Quelle, Quell-Läufe.Quelle | stellenanzeigen · stepstone · indeed |
 | Stellenanzeigen.Sprache | de · en · unbekannt (nur de wird verarbeitet) |
 | Quell-Läufe.Status | running · succeeded · failed · partial |
-| Abfrageliste.Typ | text_kurz · text_lang · datei · auswahl · ja_nein · datum · url · email · telefon |
+| Abfrageliste.Typ | text_kurz · text_lang · datei · auswahl · ja_nein · datum · url · email · telefon; dazu `bestaetigung` (Pflicht-Häkchen, #72), **in Airtable noch nicht angelegt** (Anlegen braucht „bestätige“, erst nach der Übernahme von „Nach Zahlung“) |
 | Fehler-Log.Stufe | info · warn · error · critical (error und critical lösen einen Alert aus) |
 | Fehler-Log.Quelle | n8n · agent · stripe · dashboard · sonstige |
 
@@ -133,7 +133,7 @@ Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uh
 | --- | --- | --- | --- | --- | --- |
 | Stellenanzeigen | `TheirStack Datensatz` | `fldb5eKbkZ2GkK87U` | Anhang | Lead-Quellen (TheirStack) | Der vollständige Datensatz von TheirStack zu dieser Anzeige als JSON-Datei, unverändert. Dient dem Vergleich, ob ein Feld fehlt |
 | Stellenanzeigen | `Hiring-Team (TheirStack)` | `fldM1Cr4UaGrmPzqV` | langer Text | Lead-Quellen (TheirStack) | Je Person eine Zeile: Name, Rolle, LinkedIn-Adresse (`hiring_team`). Nie Ansprechpartner für den Anruf |
-| Stellenanzeigen | `Original-URL` | **noch nicht angelegt** (Vorschlag, #306; Anlegen braucht „bestätige“) | URL | Lead-Quellen (TheirStack), TheirStack-Import, nur mit `Config.theirstack_original_url` = `true` | Adresse der Anzeige bei der Firma (Karriereseite oder Bewerbersystem). `URL` bleibt die Adresse auf dem Portal. Nur zum Nachsehen, geht nie an Agentin oder Kunden |
+| Stellenanzeigen | `Original-URL` | `fldVodubYcke3nCrF` (angelegt am 2026-12-22, #306) | URL | Lead-Quellen (TheirStack), TheirStack-Import, nur mit `Config.theirstack_original_url` = `true` | Adresse der Anzeige bei der Firma (Karriereseite oder Bewerbersystem). `URL` bleibt die Adresse auf dem Portal. Nur zum Nachsehen, geht nie an Agentin oder Kunden |
 | Leads | `TheirStack Datensatz (Anzeige)` | `fldRXb2wrXBuZn0vg` | Nachschlagefeld über `Anzeige` | Airtable | Zeigt den Anhang der verknüpften Anzeige am Lead |
 | Leads | `Hiring-Team (Anzeige)` | `fld2HaUquxAbegoU3` | Nachschlagefeld über `Anzeige` | Airtable | Zeigt das Hiring-Team der verknüpften Anzeige am Lead |
 | Quell-Läufe | `Topf` | `fldhUG1czWLkLjG7h` | einzeiliger Text | Lead-Quellen (TheirStack) | Wofür der Lauf gelesen hat: Kampagne, Altersfenster, Fundort. Bei Apify-Läufen leer |
@@ -774,7 +774,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | theirstack_max_tage_ohne_ereignis | *(leer; **offen, Schwelle entscheidet Denis**, #258; nicht angelegt)* | „TheirStack-Import“, tägliche Überwachung: liegt das letzte Ereignis im Webhook-Puffer mehr als so viele Tage zurück (oder gibt es keins), Fehler-Log `error`. Leer oder keine ganze Zahl = Prüfung aus |
 | theirstack_webhook_id | *(leer; **offen**, wird beim Anlegen des Webhooks in TheirStack bekannt, #258; nicht angelegt)* | „TheirStack-Import“, tägliche Überwachung: ID des Webhooks für `GET /v0/webhooks/{id}/events?status=FAILED`. Jede Zustellung mit Status `FAILED` → Fehler-Log `error`; Abfrage gescheitert ebenso. Leer oder keine Zahl = keine Abfrage, Prüfung aus |
 | theirstack_puffer_tage | *(leer; **offen, Frist entscheidet Denis**, #258; nicht angelegt)* | „TheirStack-Import“: verarbeitete Ereignisse im Webhook-Puffer (n8n-Data-Table „StepSales TheirStack-Puffer“, mit ganzem Anzeigentext) werden nach so vielen Tagen gelöscht. Leer, 0 oder keine ganze Zahl = nichts löschen. `job.closed` werden nie gelöscht (geschlossen bleibt geschlossen) |
-| theirstack_original_url | *(leer; **in Airtable nicht angelegt**, Anlegen braucht „bestätige“, #306)* | „Lead-Quellen (TheirStack)“ und „TheirStack-Import“: Nur bei genau `true` schreiben sie `Stellenanzeigen.Original-URL`. **Erst setzen, wenn das Feld in Airtable angelegt ist**, sonst bricht das Speichern der Anzeigen ab. Leer, fehlend, doppelt oder anderer Wert = aus |
+| theirstack_original_url | `true` (angelegt am 2026-12-22, #306) | „Lead-Quellen (TheirStack)“ und „TheirStack-Import“: Nur bei genau `true` schreiben sie `Stellenanzeigen.Original-URL`. Das Feld muss es in Airtable geben, sonst bricht das Speichern der Anzeigen ab. Leer, fehlend, doppelt oder anderer Wert = aus |
 | payment_enabled | *(leer = aus)* | `true` schaltet Rechnungen über Stripe frei (#20) |
 | stripe_tax_rate_id | *(leer → keine Rechnung)* | Stripe-Steuersatz `txr_…` (19 % USt) |
 | zahlungsziel_tage | 14 (Standard im Code, 1–60) | Zahlungsziel der Stripe-Rechnung |
@@ -826,7 +826,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | angaben_form_url | *(optional)* | Adresse des Formulars in der Mail nach der Zahlung („Nach Zahlung“, #62). Standard `https://n8n.activi.io/form/stepsales-angaben` |
 | hormones_enabled | `true` (angelegt 2026-12-14, 14:57 Uhr, Europe/Sarajevo, laut Beschreibung nach „bestätige true“ von Denis; in Airtable gelesen 2026-12-14, 21:00 Uhr. Wirkt erst nach Agent-Deploy und Übernahme nach n8n. Fehlt der Schlüssel, gilt aus) | Hormon-Modul der Agentin (#360, [ADR-0033](../docs/adr/0033-hormon-modul.md)): nur `true` schaltet ein. „Dispatcher“ gibt den Wert je Anruf als `hormones_enabled` in die Metadaten, „Inbound“ in die Antwort von `lookup_caller`; wirkt ab dem nächsten Anruf. Anleitung: [`docs/technik/08-hormone.md`](../docs/technik/08-hormone.md) |
 | inbound_hold_minutes | 60 | So lange sperrt ein eingehender Anruf den Lead für den Dispatcher („Inbound“); Standard im Code 60 |
-| inbound_kampagne | *(in Airtable nicht angelegt)* Record-ID der Kampagne (`rec…`) | Kampagne für Anrufer ohne eigene Kampagne, die einen Rückruf oder Zweittermin vereinbaren („Agent-Tools“, #639). Fehlt der Wert, wird der Anruf nicht automatisch gewählt; der Lead steht mit Fehlernotiz in der Prüfliste |
+| inbound_kampagne | Record-ID der Kampagne (`rec…`), heute K1 Multiposting | Kampagne für Anrufer ohne eigene Kampagne, die einen Rückruf oder Zweittermin vereinbaren („Agent-Tools“, #639). Fehlt der Wert, wird der Anruf nicht automatisch gewählt; der Lead steht mit Fehlernotiz in der Prüfliste |
 | onboarding_reminder_days | *(optional)* | Nach so vielen Tagen ohne ausgefülltes Formular geht einmal eine Erinnerung an den Kunden („Nach Zahlung“, #62). Standard im Code 3 |
 | onboarding_warn_days | *(optional)* | Ab so vielen Tagen ohne ausgefülltes Formular schreibt „Nach Zahlung“ eine Warnung ins Fehler-Log. Standard im Code 7 |
 | onboarding_publish_warn_days | *(optional; in Airtable nicht angelegt. Der Standard 2 ist eine Startannahme von Claude, #523)* | Steht eine Einreichung so viele Tage auf „eingereicht“, ohne dass das Team sie auf „veröffentlicht“ setzt, schreibt „Nach Zahlung“ eine Warnung ins Fehler-Log („Veröffentlichung offen“). Standard im Code 2 |

@@ -754,6 +754,30 @@ def test_offer_duplicate_from_channels_returns_positions(agent_tools_src: str) -
     assert out["_response"]["data"]["package_name"] == "StepStone"
 
 
+@pytest.mark.parametrize(
+    ("sperrtage", "allowed"),
+    [("2026-11-27", False), ("2026-12-24; 2026-11-27", False), ("2026-11-30", True), ("", True)],
+)
+def test_second_call_not_on_blocked_day(
+    agent_tools_src: str, sperrtage: str, allowed: bool
+) -> None:
+    """#639: An Sperrtagen wählt der Dispatcher nicht, also gibt es dort keinen Zweittermin."""
+    args = {"start_iso": "2026-11-27T10:30:00+01:00", "topic": "Stand"}
+    nodes = {
+        "Validate request": [dict(REQ, tool="schedule_second_call", args=args)],
+        "Load config": config_rows(sperrtage=sperrtage),
+        "Get lead": [dict(LEAD)],
+        "Find call": [dict(CALL)],
+        "Appointment: find existing": [],
+    }
+    out = first_json(run_node(extract_js(agent_tools_src, "Appointment: check slot"), nodes=nodes))
+    if allowed:
+        assert out["_action"] == "create"
+    else:
+        assert out["_response"]["error"]["code"] == "outside_call_hours"
+        assert "27.11.2026 ist gesperrt" in out["_response"]["error"]["message"]
+
+
 def test_second_call_requires_topic_and_stays_in_call_window(agent_tools_src: str) -> None:
     code = extract_js(agent_tools_src, "Appointment: check slot")
 

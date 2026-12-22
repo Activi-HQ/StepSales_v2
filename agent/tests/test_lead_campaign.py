@@ -336,6 +336,10 @@ def test_requested_inbound_call_keeps_its_release() -> None:
     assert status() == ("eligible", "inbound_requested")
     row = build([firma()], [], [lead], [], [])["update"][0]
     assert "Rechtsgrundlage" not in row  # eine eingetragene bleibt stehen
+    termin = {"Status": "second_call_scheduled", "Nächster Schritt": "second_appointment_booked"}
+    assert status(**termin) == ("eligible", "inbound_requested")
+    # nach dem Gespräch bleibt der Status stehen, die Freigabe nicht
+    assert status(**termin | {"Nächster Schritt": "material_promised"})[0] == "blocked"
     assert status(**{"Eligibility Gründe": ""})[0] == "blocked"
     assert status(**{"Nächster Schritt": "offer_promised"})[0] == "blocked"
     assert status(**{"Prüfung Entscheidung": "abgelehnt"})[0] == "blocked"

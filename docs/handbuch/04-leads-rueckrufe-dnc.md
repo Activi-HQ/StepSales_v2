@@ -76,7 +76,7 @@ Ist ein Rückruf mehr als 30 Minuten überfällig (`Config.callback_overdue_minu
 
 Regeln aus [AGENTS.md](../../AGENTS.md) §5 (Entscheidung Denis vom 2026-12-17, #503):
 
-- **„Nicht mehr anrufen“** (ausdrücklicher Sperrwunsch) → höflich beenden, Lead auf DNC, nie erneut wählen.
+- **„Nicht mehr anrufen“** (ausdrücklicher Sperrwunsch, auch „Rufen Sie mich nicht an, schicken Sie mir lieber eine Mail“) → höflich beenden, Lead auf DNC, nie erneut wählen.
 - **„Kein Interesse“** → höflich beenden, Lead auf `closed_lost` und nicht wählbar, aber **kein** DNC. Schaltet die Firma später eine neue Anzeige, darf sie wieder angesprochen werden (#501).
 
 **DNC gilt für die Firma, nicht nur für den einen Lead** (#518, im Quelltext; in n8n erst nach der Übernahme): Hat ein Lead DNC oder steht an der Firma `DNC` = an, legt „Leads aus Firmen“ für diese Firma keinen neuen Lead an und sperrt vorhandene. Das gilt auch, wenn dieselbe Firma unter anderem Namen oder mit anderer Nummer wieder auftaucht, solange Datensatz, Website-Domain, eine Nummer oder der Firmen-Schlüssel übereinstimmen. Gleicher Name in einer anderen PLZ kann eine andere Firma sein: Der Lead kommt dann in die Prüfung (Grund `dnc_same_name_other_plz`) und wird nur nach Ihrer Freigabe anrufbar. Steht in den Gründen `phone_of_other_company`, gehört die Nummer schon zu einem Lead einer anderen Firma; bitte beide vergleichen.

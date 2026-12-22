@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import json
 from types import SimpleNamespace
 from typing import Any
 
@@ -80,6 +81,9 @@ class Recorder:
     async def call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         self.sent.append((tool, args))
         return {"ok": True}
+
+    def set_lead_id(self, lead_id: str) -> None:
+        self.lead_id = lead_id
 
     async def aclose(self) -> None:
         return None
@@ -296,6 +300,202 @@ async def test_web_test_uses_simulated_client(monkeypatch: pytest.MonkeyPatch) -
     assert ctx.shutdown_reasons == ["web test no participant"]
     assert [kind for kind, _ in Recorder.created] == ["fake"]
     await ctx.finish()
+
+
+# ---------- Gemeinsamer Aufbau von Outbound und Inbound (#640) ----------
+
+SESSION_EVENTS = [
+    "close",
+    "agent_state_changed",
+    "user_state_changed",
+    "conversation_item_added",
+]
+
+
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+async def test_setup_order_and_event_wiring(monkeypatch: pytest.MonkeyPatch, role: str) -> None:
+    log: list[str] = []
+
+    class Session(FakeSession):
+        def __init__(self, **kwargs: Any) -> None:
+            super().__init__(**kwargs)
+            log.append("session")
+
+        def on(self, event: str) -> Any:
+            log.append(event)
+            return super().on(event)
+
+        async def start(self, **_kwargs: Any) -> None:
+            log.append("start")
+
+        def generate_reply(self, instructions: str = "") -> None:
+            log.append("limit" if "maximale Gesprächszeit" in instructions else "opening")
+
+    class LoggedHangup(Hangup):
+        def start(self) -> None:
+            log.append("hangup.start")
+
+        def on_agent_state(self, state: str) -> None:
+            log.append(f"hangup agent {state}")
+
+        def on_user_state(self, state: str) -> None:
+            log.append(f"hangup user {state}")
+
+    class Marker:
+        def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+            pass
+
+        def schedule(self, technical: dict[str, str]) -> None:
+            log.append(f"marker {technical.get('dnc_detected')}")
+
+        async def ensure(self, _technical: dict[str, str]) -> None:
+            log.append("marker.ensure")
+
+    class Lookup:
+        async def call(self, *_args: Any) -> dict[str, Any]:
+            log.append("lookup")
+            return {"identified": False, "matches": []}
+
+        async def aclose(self) -> None:
+            return None
+
+    ctx = FakeCtx(make_metadata())
+    if role == "inbound":
+
+        async def join() -> Any:
+            attributes = {"sip.phoneNumber": "+4930123456789"}
+            return SimpleNamespace(identity="caller", attributes=attributes)
+
+        ctx.wait_for_participant = join  # type: ignore[method-assign]
+    dial = ctx.create_sip
+
+    async def logged_dial(*args: Any, **kwargs: Any) -> None:
+        log.append("dial")
+        await dial(*args, **kwargs)
+
+    ctx.api.sip.create_sip_participant = logged_dial
+    monkeypatch.setattr(main, "AgentSession", Session)
+    monkeypatch.setattr(main, "AutoHangup", LoggedHangup)
+    monkeypatch.setattr(main, "DncMarker", Marker)
+    monkeypatch.setattr(main, "InboundClient", lambda **_k: Lookup())
+    monkeypatch.setattr(main, "build_vad", lambda *_a: "vad")
+    monkeypatch.setattr(
+        main.TranscriptRecorder, "attach", lambda *_a: log.append("recorder.attach")
+    )
+    monkeypatch.setattr(main, "WRAP_UP_GRACE_S", 0)
+
+    settings = _settings(role=role, max_call_seconds=0, inbound_test_numbers=("+4930123456789",))
+    await (main._run_inbound if role == "inbound" else main._run_call)(ctx, settings)  # type: ignore[arg-type]
+
+    setup = ["session", "recorder.attach", *SESSION_EVENTS, "start"]
+    if role == "inbound":
+        assert log == ["lookup", *setup, "opening", "hangup.start"]
+    else:
+        assert log == [*setup, "dial", "hangup.start"]
+    session = FakeSession.instances[0]
+    assert set(session.kwargs) == {"llm", "userdata", "vad"}
+
+    log.clear()
+    session.agent_speaks()
+    session.handlers["user_state_changed"](SimpleNamespace(new_state="away"))
+    item = SimpleNamespace(role="user", text_content="Bitte rufen Sie mich nie wieder an.")
+    session.handlers["conversation_item_added"](SimpleNamespace(item=item))
+    assert log == ["hangup agent speaking", "hangup user away", "marker true"]
+
+    log.clear()
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert log == ["limit"]
+    assert ctx.shutdown_reasons == ["max duration"]
+    session.hang_up()
+    assert ctx.shutdown_reasons == ["max duration", "session closed"]
+    await ctx.finish()
+    assert log == ["limit", "marker.ensure"]
+    assert ctx.deleted == 1
+
+
+# ---------- Langfuse-Tracing (#14) ----------
+
+CALLER = "+4930123456789"
+INBOUND_LEAD = "recTESTLEAD000001"
+
+
+async def _run_role(
+    monkeypatch: pytest.MonkeyPatch, role: str, *, known: bool = True, **settings: Any
+) -> FakeCtx:
+    lead = {"lead_id": INBOUND_LEAD, "firma": "TEST Musterbau GmbH"}
+    found = {"identified": True, "lead_id": INBOUND_LEAD, "matches": [lead]}
+
+    class Lookup:
+        async def call(self, *_args: Any) -> dict[str, Any]:
+            return dict(found) if known else {"identified": False, "matches": []}
+
+        async def aclose(self) -> None:
+            return None
+
+    ctx = FakeCtx(make_metadata())
+    if role == "outbound":
+        await main._run_call(ctx, _settings(**settings))  # type: ignore[arg-type]
+        return ctx
+
+    async def join() -> Any:
+        return SimpleNamespace(identity="caller", attributes={"sip.phoneNumber": CALLER})
+
+    ctx.wait_for_participant = join  # type: ignore[method-assign]
+    monkeypatch.setattr(main, "InboundClient", lambda **_k: Lookup())
+    inbound = _settings(role="inbound", inbound_test_numbers=(CALLER,), **settings)
+    await main._run_inbound(ctx, inbound)  # type: ignore[arg-type]
+    return ctx
+
+
+@pytest.mark.parametrize(
+    ("role", "known", "lead_id", "call_type"),
+    [
+        ("outbound", True, json.loads(make_metadata())["lead_id"], "erstgespraech"),
+        ("inbound", True, INBOUND_LEAD, "inbound"),
+        ("inbound", False, "", "inbound"),
+    ],
+)
+async def test_both_roles_trace_to_langfuse(
+    monkeypatch: pytest.MonkeyPatch, role: str, known: bool, lead_id: str, call_type: str
+) -> None:
+    traced: list[dict[str, Any]] = []
+    flushed: list[int] = []
+
+    def setup(metadata: dict[str, Any]) -> Any:
+        assert not FakeSession.instances, "Tracing muss vor der Session stehen"
+        traced.append(metadata)
+        return SimpleNamespace(force_flush=lambda: flushed.append(ctx.deleted))
+
+    monkeypatch.setattr(main, "setup_langfuse", setup)
+    ctx = await _run_role(
+        monkeypatch, role, known=known, langfuse_enabled=True, backend_model="test-backend"
+    )
+
+    s = _settings()
+    assert traced == [
+        {
+            "langfuse.session.id": ROOM,
+            "stepsales.agent": s.label,
+            "stepsales.model": s.model,
+            "stepsales.lead_id": lead_id,
+            "stepsales.call_type": call_type,
+            "stepsales.test": True,
+            "stepsales.web_test": False,
+            "stepsales.backend_model": "test-backend",
+        }
+    ]
+    await ctx.finish()
+    # Inbound wartet erst nach dem Auflegen auf Langfuse
+    assert flushed == [1 if role == "inbound" else 0]
+
+
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+async def test_no_tracing_without_langfuse_keys(monkeypatch: pytest.MonkeyPatch, role: str) -> None:
+    monkeypatch.setattr(main, "setup_langfuse", lambda _m: pytest.fail("Tracing ist aus"))
+    ctx = await _run_role(monkeypatch, role, langfuse_enabled=False)
+    await ctx.finish()
+    assert ctx.deleted == 1
 
 
 # ---------- Einstieg und DNC-Sicherung ----------
