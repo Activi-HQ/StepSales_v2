@@ -190,8 +190,22 @@ Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“); die Workflows sin
 - **Ruhig bei Fehlern:** Sind die Testanrufe oder die Leitfäden nicht lesbar, entsteht kein Hinweis. In der Fassung in n8n vor der Übernahme gibt es den Node nicht; der Bericht bleibt dort, wie er ist.
 - **Grenzen:** Der Hinweis weiß nicht, ob der Testlauf bestanden ist (das bewertet der Coach am Transkript). Er zählt nur ausgehende Testanrufe: „Inbound“ schreibt keine Version an den Anruf. Web-Test und Sprach-Simulation sieht er nicht.
 - **Folgen nach der Übernahme:** je Lauf eine Airtable-Anfrage mehr (22 im Monat) und je 100 Testanrufe über die ersten 100 hinaus eine weitere: Der Node liest alle Testanrufe mit Kampagne, ohne Zeitraum. Eingetragen in `agent/tests/airtable_calls.py` (`pt`); die Monatsrechnung nimmt eine Seite an. Kein neues Feld, kein neuer `Config`-Schlüssel.
-- **Offen (Denis):** Stufe `warn` oder `error`; ob ein Testanruf je Leitfaden reicht oder Airtable das Ergebnis des Testlaufs festhalten soll; ob `Aktiv` ohne Testlauf technisch gesperrt wird (`STATUS-REGELN.md`, Abschnitt 6).
+- **Entschieden (Denis, 2026-12-22):** Stufe `warn`, keine technische Sperre, `Freigegeben am` reicht als Nachweis (`STATUS-REGELN.md`, Abschnitt 6).
 - Tests: `agent/tests/test_n8n_tagesbericht_testlauf.py`.
+
+### Quelltext weiter als n8n: Textversion der Kampagne (#224, 2026-12-22)
+
+**Noch nicht in n8n.** Kein neues Airtable-Feld, kein neuer Node, keine neue Anfrage. Die Kennung rechnet n8n aus dem Wortlaut (`STATUS-REGELN.md`, Abschnitt 6).
+
+| Workflow | Was |
+| --- | --- |
+| Dispatcher | „Select calls“ gibt `campaign.textversion` mit; „Build dispatch“ schreibt `Anrufe.Prompt-Version` = `<Version des Leitfadens>+<Textversion>`. Feldlisten unverändert |
+| Inbound | „Lookup: build“ und „Link: build“ schreiben am Rückruf mit Kampagne `Strategie` und `Prompt-Version`, `Kampagne` nicht (Tageslimit) |
+| Tagesbericht | Hinweise „Kampagnentext …“, „Aktionstext …“ und „Rückruf-Text ohne Testlauf“ (`warn`). „Find campaigns“, „Find actions“ und „Find test calls“ lesen dafür vorhandene Felder zusätzlich; „Find test calls“ liest auch Rückrufe |
+
+- **Reihenfolge der Übernahme:** Tagesbericht **vor** oder zusammen mit Dispatcher und Inbound. Die Fassung des Tagesberichts, die heute in n8n läuft, vergleicht `Prompt-Version` als Ganzes und würde wegen des „+“ jeden Leitfaden als ungetestet melden. Bis der Dispatcher folgt, meldet der neue Tagesbericht für laufende Kampagnen „Kampagnentext ohne Testlauf“, weil am Anruf noch keine Textversion steht.
+- Der Agent läuft mit und ohne `textversion`; ein Deploy ist dafür nicht nötig.
+- Tests: `test_n8n_dispatcher_kampagne.py`, `test_n8n_inbound_kampagne.py`, `test_n8n_tagesbericht_testlauf.py`.
 
 ### Quelltext weiter als n8n: Kosten und Budget (#233)
 

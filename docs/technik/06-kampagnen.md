@@ -113,7 +113,7 @@ Welcher Leitfaden: der mit dem `Einsatz`, der zu `Leads.Strategie` passt, sonst 
 
 Die Grenzen (Längen, Zahl der Einträge, Format) sind dieselben wie im Agent. Was der Agent ablehnen würde, wählt der Dispatcher nicht. Ein Leitfaden mit ungültigen Feldern wird still übergangen; eine Meldung dafür gibt es laut README noch nicht.
 
-Der Dispatcher schreibt am Anruf fest, womit gewählt wurde: `Anrufe.Kampagne`, `Anrufe.Strategie` = `<Kampagnen-ID>/<Einsatz>`, `Anrufe.Prompt-Version` = Version des Leitfadens.
+Der Dispatcher schreibt am Anruf fest, womit gewählt wurde: `Anrufe.Kampagne`, `Anrufe.Strategie` = `<Kampagnen-ID>/<Einsatz>`, `Anrufe.Prompt-Version` = Version des Leitfadens, nach „+“ die Textversion der Kampagne (#224): eine Kennung, die n8n aus dem Wortlaut von `Produkt`, `Ziel` und dem Hinweis der Aktion rechnet ([`STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 6).
 
 ## 3. Wie die Kampagne zur Agentin kommt
 
@@ -204,7 +204,7 @@ Nicht entschiedene Punkte stehen in [ADR-0028](../adr/0028-kampagnen-modell.md),
 | Kampagne im Dispatcher | `test_n8n_dispatcher_kampagne.py` |
 | Kampagne im Inbound; Auswahl-Code gleich dem Dispatcher | `test_n8n_inbound_kampagne.py`, `test_inbound.py` |
 | Regeln je Status gegen Dispatcher und Inbound; Szenarien-Kapitel nennt nur vorhandene Tests (#224) | `test_kampagnen_status_regeln.py` |
-| Hinweis „Aktiv ohne Testlauf“ im Tagesbericht (#224) | `test_n8n_tagesbericht_testlauf.py` |
+| Hinweise „… ohne Testlauf“ im Tagesbericht (#224) | `test_n8n_tagesbericht_testlauf.py` |
 | Aktionen im Angebot | `test_n8n_aktionen.py` |
 | Zuordnung am Lead und Lead-Regeln | `test_lead_campaign.py`, `test_lead_rules.py` |
 | Tabellen in `schema.json` gegen Code und Aufnahme-Datei | `test_kampagnen_schema.py`, `test_kampagne_vorlage.py` |

@@ -78,7 +78,7 @@ Gilt für jede Kampagne und jeden Leitfaden aus Airtable. Welche KA-Szenarien wa
 
 **Rahmen.** Die KA-Szenarien laufen nicht im Web-Test: Der nimmt den Entwurf von Kampagne 1 aus dem Code, nicht den Leitfaden aus Airtable. Sie laufen als Testanruf: Kampagne oder Leitfaden im Status `Test`, Test-Lead (`Testdaten` an) mit interner Nummer ([Runbook, Abschnitt 3.2](../runbooks/kampagnen-betrieb.md)). Das geht erst nach der Übernahme nach n8n (#281) und mit Telefonie (#180). Wer den Angerufenen spielt, nimmt die Angaben des Test-Leads; sie sind fiktiv und als TEST kenntlich.
 
-**Maßstab.** Der Coach legt neben das Transkript den Leitfaden in genau der Version, die am Anruf steht (`Anrufe.Prompt-Version`), und die Felder der Kampagne. „Laut Leitfaden“ heißt in der Tabelle: so, wie es in diesem Datensatz steht. Den Wortlaut bestimmt Denis; hier steht keiner.
+**Maßstab.** Der Coach legt neben das Transkript den Leitfaden in genau der Version, die am Anruf steht (`Anrufe.Prompt-Version`, vor dem „+“; dahinter steht die Textversion der Kampagne), und die Felder der Kampagne. „Laut Leitfaden“ heißt in der Tabelle: so, wie es in diesem Datensatz steht. Den Wortlaut bestimmt Denis; hier steht keiner.
 
 KA01 bis KA05 und KA08 sind das Outbound-Szenario einer Kampagne, KA06 und KA07 ihr Inbound-Szenario.
 
