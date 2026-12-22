@@ -628,6 +628,13 @@ test('Leads in Prüfung: zwei Knöpfe je Lead; ohne Schreib-Token gesperrt mit H
   drawReview(ui, false);
   assert.ok(reviewButtons(ui).every((b) => b.disabled));
   assert.equal(ui.byId('inreview-status').textContent, 'Nur Anzeige: Schreib-Token ist nicht eingerichtet.');
+  // Läuft die Meldung zu einem Klick ab, kommt der Hinweis zurück (die Übersicht hier hat keinen Schreib-Token).
+  ui.run('globalThis.timers = []; setTimeout = (job, ms) => { timers.push([job, ms]); }');
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(503, { ok: false, code: 'not_configured' }) : undefined));
+  await sendReview(ui, 'freigegeben');
+  assert.match(ui.byId('inreview-status').textContent, /not_configured/);
+  ui.run('timers.find(([, ms]) => ms === REVIEW_MESSAGE_MS)[0]()');
+  assert.equal(ui.byId('inreview-status').textContent, 'Nur Anzeige: Schreib-Token ist nicht eingerichtet.');
 });
 
 test('Leads in Prüfung: die Nachfrage nennt den echten Anruf; ohne Bestätigung geht nichts an den Worker', async () => {

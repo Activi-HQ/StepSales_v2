@@ -31,7 +31,7 @@ interface Over {
   lead?: Fields;
   company?: Fields | null;
   /** Läuft vor der n-ten Anfrage dieser Art (ab 1), mit dem gespeicherten Lead. */
-  before?: (kind: 'getLead' | 'patch' | 'log', n: number, lead: Fields) => void;
+  before?: (kind: 'getLead' | 'getCompany' | 'patch' | 'log', n: number, lead: Fields, company: Fields) => void;
   /** Antwort statt der üblichen; 'timeout' = Netzfehler, 'late' = gespeichert, aber die Antwort kommt nicht an. */
   fail?: (kind: 'getLead' | 'getCompany' | 'patch' | 'log', n: number) => number | 'timeout' | 'late' | undefined;
 }
@@ -54,7 +54,7 @@ function world(over: Over = {}) {
     calls.push({ method, path, body, auth: new Headers(init?.headers).get('authorization') });
     const kind = method === 'PATCH' ? 'patch' : path === TABLES.errors ? 'log' : path.startsWith(COMPANIES_TABLE) ? 'getCompany' : 'getLead';
     count[kind] = (count[kind] ?? 0) + 1;
-    if (kind !== 'getCompany') over.before?.(kind, count[kind], lead);
+    over.before?.(kind, count[kind], lead, company ?? {});
     const failure = over.fail?.(kind, count[kind]);
     if (failure === 'timeout') throw new Error('timeout');
     if (typeof failure === 'number') return new Response('{}', { status: failure });
@@ -125,9 +125,9 @@ test('Freigeben setzt Entscheidung, eligible und Wählbar, nennt die Person am L
   assert.deepEqual(JSON.parse(String(log.Meldung)), { wer: 'adel@example.com', wann: NOW.toISOString(), was: `Leads.Prüfung Entscheidung (${LEAD})`, alt: '', neu: 'freigegeben', gruende: REASONS });
   assert.ok(!JSON.stringify(w.logs()).includes('Musterbau') && !JSON.stringify(w.logs()).includes(PHONE));
   const order = w.calls.map((c) => (c.path === TABLES.errors ? 'log' : c.method));
-  assert.deepEqual(order, ['GET', 'GET', 'log', 'GET', 'PATCH']);
+  assert.deepEqual(order, ['GET', 'GET', 'log', 'GET', 'GET', 'PATCH', 'GET']); // Firma vor dem Protokoll, davor und nach dem Schreiben
   assert.ok(w.calls.every((c) => c.auth === 'Bearer write-token-kein-echter'));
-  assert.deepEqual(w.slept, [350, 350, 350, 350]); // gemeinsamer Takt, unter fünf Anfragen je Sekunde
+  assert.deepEqual(w.slept, [350, 350, 350, 350, 350, 350]); // gemeinsamer Takt, unter fünf Anfragen je Sekunde
 });
 
 test('Ablehnen setzt die Entscheidung und Wählbar aus, nie an', async () => {
@@ -192,15 +192,46 @@ test('kommt dieselbe Entscheidung zwischen Prüfung und Schreiben an, gilt sie a
   assert.match(String(w.logs()[1].Kurztext), /nicht ausgeführt/);
 });
 
-test('Sperre oder neuer Lauf genau vor dem Schreiben: die Freigabe wird zurückgenommen', async () => {
-  const changes: Fields[] = [{ DNC: true }, { Status: 'dnc' }, { 'Eligibility Status': 'blocked', 'Eligibility Gründe': 'dnc' }, { 'Geprüft am': NOW.toISOString() }];
-  for (const change of changes) {
+test('Sperre oder neuer Lauf genau vor dem Schreiben: Freigabe zurück; eine Sperre wird nie wieder zur Freigabe angeboten', async () => {
+  const changes: [Fields, string][] = [
+    [{ DNC: true }, 'blocked'],
+    [{ Status: 'dnc' }, 'blocked'],
+    [{ 'Eligibility Status': 'blocked', 'Eligibility Gründe': 'dnc' }, 'blocked'],
+    [{ 'Eligibility Gründe': `${REASONS[0]}\nad_age_unknown` }, 'blocked'],
+    [{ 'Firma (Datensatz)': ['recTESTFIRMA00002'] }, 'needs_review'],
+    [{ 'Geprüft am': NOW.toISOString() }, 'needs_review'],
+  ];
+  for (const [change, status] of changes) {
     const w = world({ before: (kind, n, lead) => { if (kind === 'patch' && n === 1) Object.assign(lead, change); } });
     assert.deepEqual(await answer(await w.post(approve())), { status: 409, body: { ok: false, code: 'review_taken_back' } }, JSON.stringify(change));
-    assert.deepEqual([w.lead['Prüfung Entscheidung'], w.lead['Eligibility Status'], w.lead.Wählbar], [null, 'needs_review', false]);
+    assert.deepEqual([w.lead['Prüfung Entscheidung'], w.lead['Eligibility Status'], w.lead.Wählbar], [null, status, false], JSON.stringify(change));
+    if ('Eligibility Gründe' in change) assert.equal(w.lead['Eligibility Gründe'], change['Eligibility Gründe']);
     assert.match(String(w.logs()[1].Kurztext), /Freigabe zurückgenommen/);
     assert.match(String(w.lead['Prüfung Notiz']), /Freigabe zurückgenommen \(denis@example.com\)\n.*freigegeben \(denis@example.com\)$/);
+    if (status === 'blocked') assert.equal((await w.post(approve({ seen: { reasons: String(w.lead['Eligibility Gründe']).split('\n'), checkedAt: CHECKED } }))).status, 409);
   }
+});
+
+test('die Rücknahme lässt stehen, was inzwischen jemand anders geschrieben hat', async () => {
+  const w = world({ before: (kind, n, lead) => {
+    if (kind === 'patch' && n === 1) lead.DNC = true;
+    if (kind === 'getLead' && n === 3) Object.assign(lead, { 'Prüfung Entscheidung': 'abgelehnt', 'Eligibility Status': 'blocked', 'Prüfung Notiz': `TEST neue Zeile\n${String(lead['Prüfung Notiz'])}` });
+  } });
+  assert.equal((await answer(await w.post(approve()))).body.code, 'review_taken_back');
+  assert.deepEqual([w.lead['Prüfung Entscheidung'], w.lead['Eligibility Status'], w.lead.Wählbar], ['abgelehnt', 'blocked', false]);
+  assert.match(String(w.lead['Prüfung Notiz']), /TEST neue Zeile/);
+});
+
+test('DNC an der Firma während der Freigabe: vor dem Schreiben nichts geändert, danach zurückgenommen', async () => {
+  const early = world({ before: (kind, n, _lead, company) => { if (kind === 'getCompany' && n === 2) company.DNC = true; } });
+  assert.deepEqual(await answer(await early.post(approve())), { status: 409, body: { ok: false, code: 'review_dnc' } });
+  assert.equal(early.patches().length, 0);
+  const late = world({ before: (kind, n, _lead, company) => { if (kind === 'getCompany' && n === 3) company.DNC = true; } });
+  assert.deepEqual(await answer(await late.post(approve())), { status: 409, body: { ok: false, code: 'review_taken_back' } });
+  assert.equal(late.lead.Wählbar, false);
+  const unreadable = world({ fail: (kind, n) => (kind === 'getCompany' && n === 3 ? 500 : undefined) });
+  assert.equal((await answer(await unreadable.post(approve()))).body.code, 'review_taken_back');
+  assert.equal(unreadable.lead.Wählbar, false);
 });
 
 test('scheitert die Rücknahme, sagt die Antwort das eigens', async () => {
@@ -241,9 +272,10 @@ test('Zeitüberschreitung beim Schreiben: neu lesen; angekommen = gespeichert, u
     const lost = world({ fail: (kind) => (kind === 'patch' ? 'timeout' : undefined) });
     assert.deepEqual(await answer(await lost.post(body)), { status: 502, body: { ok: false, code: 'airtable_error' } });
   }
-  const unclear = world({ fail: (kind, n) => (kind === 'patch' && n === 1 ? 'late' : kind === 'getLead' && n === 3 ? 500 : undefined) });
+  const unclear = world({ fail: (kind, n) => (kind === 'patch' && n === 1 ? 'late' : kind === 'getLead' && n >= 3 ? 500 : undefined) });
   assert.deepEqual(await answer(await unclear.post(approve())), { status: 502, body: { ok: false, code: 'change_unclear' } });
-  assert.deepEqual([unclear.lead.Wählbar, unclear.lead['Eligibility Status']], [false, 'needs_review']);
+  assert.equal(unclear.lead.Wählbar, false);
+  assert.deepEqual(unclear.patches()[1], { Wählbar: false }); // Stand unbekannt: nichts anderes anfassen
   assert.match(String(unclear.logs()[1].Kurztext), /Ausführung unklar/);
 });
 

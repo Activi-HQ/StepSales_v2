@@ -190,7 +190,7 @@ createServer((request, response) => {
   };
   const path = new URL(request.url, 'http://x').pathname;
   const single = /^\/v0\/[^/]+\/([^/]+)(?:\/(rec[A-Za-z0-9]{14}))?$/.exec(path);
-  if (single && !FAIL) return record(request, send, single[1], single[2]);
+  if (single) return FAIL ? send(FAIL, { error: { type: 'MOCK_FAILURE' } }) : record(request, send, single[1], single[2]);
   const match = /^\/v0\/[^/]+\/([^/]+)\/listRecords$/.exec(path);
   if (request.method !== 'POST' || !match) return send(404, { error: 'NOT_FOUND' });
   if (FAIL) return send(FAIL, { error: { type: 'MOCK_FAILURE' } });

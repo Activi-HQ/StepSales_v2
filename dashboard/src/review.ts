@@ -6,9 +6,9 @@
 // `Prüfung am` und `Prüfung von` füllt Airtable selbst; `Prüfung von` nennt dabei das Konto des Schreib-Tokens.
 // Die Person aus Cloudflare Access steht deshalb als Zeile in `Prüfung Notiz` und im Fehler-Log.
 //
-// Reihenfolge (ADR-0029, Entscheidung 8): lesen und prüfen, protokollieren, noch einmal lesen und prüfen, schreiben.
+// Reihenfolge (ADR-0029, Entscheidung 8): Lead und Firma prüfen, protokollieren, beide noch einmal prüfen, schreiben.
 // Airtable kennt kein bedingtes Schreiben. Eine Freigabe kann einen Anruf auslösen; deshalb prüft der Worker
-// zusätzlich den Datensatz aus der Antwort auf das Schreiben und nimmt die Freigabe zurück, wenn sich in der
+// zusätzlich den Datensatz aus der Antwort auf das Schreiben und danach die Firma und nimmt die Freigabe zurück, wenn sich in der
 // Zwischenzeit etwas geändert hat. Fail-closed: Was nicht eindeutig geprüft werden kann, wird nicht freigegeben.
 
 import { isRecordId, TABLES, takeTurn } from './airtable.ts';
@@ -16,7 +16,7 @@ import { errorCode, fail, WriteError, writer, type ControlEnv, type ControlResul
 import { SETTLED_STATUS } from './summary.ts';
 
 export const COMPANIES_TABLE = 'tbl2TL3aK8ttn5hGe';
-/** Abstand der Anfragen, wie beim Lesen: Eine Freigabe braucht bis zu sieben, erlaubt sind fünf je Sekunde und Base. */
+/** Abstand der Anfragen, wie beim Lesen: Eine Freigabe braucht sieben und mehr, erlaubt sind fünf je Sekunde und Base. */
 const SPACING_MS = 350;
 
 const str = (f: Rec['fields'], name: string): string => (typeof f[name] === 'string' ? (f[name] as string).trim() : '');
@@ -31,6 +31,9 @@ const timeOf = (value: unknown): number | null => {
 /** Zeigt der Lead noch das, worüber die Person entschieden hat? Sonst deckte die Freigabe einen Grund, den niemand sah. */
 const sameAsSeen = (f: Rec['fields'], seen: ReviewRequest['seen']): boolean =>
   JSON.stringify(reasonsOf(f)) === JSON.stringify(seen.reasons) && timeOf(f['Geprüft am']) === timeOf(seen.checkedAt);
+
+/** Dieselben verknüpften Firmen? Sonst gilt die Prüfung auf Firmen-DNC für eine andere Firma. */
+const sameCompany = (a: Rec['fields'], b: Rec['fields']): boolean => JSON.stringify(a['Firma (Datensatz)'] ?? []) === JSON.stringify(b['Firma (Datensatz)'] ?? []);
 
 /** Sperren, die eine Freigabe nie aufhebt. null = keine. */
 function hardStop(f: Rec['fields']): string | null {
@@ -128,14 +131,17 @@ export async function runReview(
     return fail(502, 'log_failed_not_changed');
   }
 
-  // Direkt vor dem Schreiben noch einmal lesen: Zwischen Prüfung und Protokoll kann sich der Lead geändert haben.
+  // Noch einmal prüfen: Zwischen Prüfung und Protokoll kann sich etwas geändert haben. Der Lead kommt zuletzt,
+  // direkt vor dem Schreiben, damit das Fenster für eine gleichzeitige Entscheidung klein bleibt.
   let fresh: Rec;
   try {
+    const companyNow = approve ? await companyStop(w, lead.fields) : null;
+    if (companyNow) return notDone(conflict(companyNow));
     fresh = await w.get(TABLES.leads, req.id);
   } catch (error) {
     return notDone(errorCode(error instanceof WriteError ? error.status : -1));
   }
-  const stop = check(fresh.fields, req);
+  const stop = check(fresh.fields, req) ?? (approve && !sameCompany(lead.fields, fresh.fields) ? 'review_changed' : null);
   if (stop === 'done') {
     // Dieselbe Entscheidung kam inzwischen auf einem anderen Weg an (Doppelklick, zweite Person, Interface).
     const same = await notDone(conflict('already_decided'));
@@ -150,13 +156,29 @@ export async function runReview(
     ? { 'Prüfung Entscheidung': 'freigegeben', 'Eligibility Status': 'eligible', Wählbar: true, 'Prüfung Notiz': note }
     : { 'Prüfung Entscheidung': 'abgelehnt', Wählbar: false, 'Prüfung Notiz': note };
 
-  /** Freigabe zurücknehmen: zurück in die Prüfung, nicht wählbar. Der nächste Lauf von lead-core rechnet neu. */
+  /**
+   * Freigabe zurücknehmen, am frisch gelesenen Lead: `Wählbar` aus, die eigene Entscheidung leer. Der Status geht nur
+   * dann zurück auf `needs_review`, wenn am Lead weiter nur Gründe stehen, die die Person gesehen hat. Sonst wird er
+   * `blocked`: Die Freigabe kann ein gerade gesetztes `blocked` überschrieben haben, und eine Sperre darf nie wieder
+   * zur Freigabe angeboten werden. Der nächste Lauf von lead-core rechnet den Status neu. Hat inzwischen jemand
+   * anders entschieden oder gesperrt, bleibt das stehen. Ist der Lead nicht lesbar, wird nur `Wählbar` ausgeschaltet.
+   */
   const takeBack = async (): Promise<boolean> => {
+    const undo: Record<string, unknown> = { Wählbar: false };
     try {
-      await w.patch(TABLES.leads, req.id, {
-        'Prüfung Entscheidung': null, 'Eligibility Status': 'needs_review', Wählbar: false,
-        'Prüfung Notiz': noteWith(note, line('Freigabe zurückgenommen')),
-      });
+      const { fields: f } = await w.get(TABLES.leads, req.id);
+      if (str(f, 'Prüfung Entscheidung') === 'freigegeben') undo['Prüfung Entscheidung'] = null;
+      if (str(f, 'Eligibility Status') === 'eligible') {
+        const reasons = reasonsOf(f);
+        const onlySeen = reasons.length > 0 && reasons.every((r) => req.seen.reasons.includes(r));
+        undo['Eligibility Status'] = onlySeen && !hardStop(f) ? 'needs_review' : 'blocked';
+      }
+      undo['Prüfung Notiz'] = noteWith(str(f, 'Prüfung Notiz'), line('Freigabe zurückgenommen'));
+    } catch {
+      // Stand unbekannt: nur das ausschalten, was einen Anruf auslösen kann
+    }
+    try {
+      await w.patch(TABLES.leads, req.id, undo);
       return true;
     } catch {
       return false;
@@ -194,7 +216,15 @@ export async function runReview(
     // Sperre oder ein Lauf von lead-core dazwischen, hätte die Freigabe sie überschrieben.
     const f = written?.fields;
     const approved = !!f && f['Prüfung Entscheidung'] === 'freigegeben' && f['Eligibility Status'] === 'eligible' && f['Wählbar'] === true;
-    if (!f || !approved || hardStop(f) || !sameAsSeen(f, req.seen)) {
+    let safe = !!f && approved && !hardStop(f) && sameAsSeen(f, req.seen) && sameCompany(fresh.fields, f);
+    if (safe && f) {
+      try {
+        safe = (await companyStop(w, f)) === null;
+      } catch {
+        safe = false; // DNC an der Firma nicht prüfbar
+      }
+    }
+    if (!safe) {
       const reverted = await takeBack();
       try {
         await log(`${reverted ? 'Freigabe zurückgenommen' : 'Freigabe nicht zurückgenommen, bitte prüfen'}: Leads (${req.id})`, { grund: 'review_changed', zurueckgenommen: reverted });

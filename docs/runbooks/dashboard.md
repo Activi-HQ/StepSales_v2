@@ -285,16 +285,16 @@ Stand 2026-12-22, 11:55 Uhr (Europe/Sarajevo): im Quelltext, **nicht deployt**. 
 
 Wer und wann: `Prüfung am` stimmt. `Prüfung von` zeigt das Airtable-Konto, dem der Schreib-Token gehört, nicht die Person. Die Person steht in `Prüfung Notiz` („Voice Control, Zeit in UTC: freigegeben (Adresse)“) und im Fehler-Log (`Lead-ID`, Meldung `wer`).
 
-Ablauf: lesen und prüfen (Lead, Firma), Eintrag im Fehler-Log, Lead noch einmal lesen und prüfen, schreiben, Antwort prüfen. Steht eine alte Freigabe noch am Lead, wird sie vorher geleert, damit `Prüfung am` den neuen Klick zeigt. Fünf bis sieben Airtable-Anfragen, bei Rücknahme mehr, im gemeinsamen Takt von 350 ms.
+Ablauf einer Freigabe: Lead und Firma prüfen, Eintrag im Fehler-Log, beide noch einmal prüfen, schreiben, Antwort und Firma prüfen. Beim Ablehnen entfällt die Firma. Steht eine alte Freigabe noch am Lead, wird sie vorher geleert, damit `Prüfung am` den neuen Klick zeigt. Eine Freigabe braucht sieben Airtable-Anfragen, eine Ablehnung vier, eine Rücknahme drei mehr, im gemeinsamen Takt von 350 ms.
 
 | Code | Bedeutung | Vorgehen |
 | --- | --- | --- |
 | `review_dnc`, `review_blocked`, `review_settled` | gesperrt oder abgeschlossen; nichts geändert | keins, das ist gewollt |
 | `review_not_open`, `review_decided`, `review_changed` | inzwischen entschieden oder neu geprüft; nichts geändert | Liste ansehen, bei Bedarf neu entscheiden |
 | `review_company_unclear` | `Firma (Datensatz)` fehlt oder ist nicht lesbar, DNC an der Firma nicht prüfbar | Verknüpfung in Airtable prüfen |
-| `review_taken_back` | Der Lead änderte sich im Moment des Schreibens; Freigabe zurückgenommen, er bleibt in Prüfung | neu ansehen und entscheiden |
+| `review_taken_back` | Lead oder Firma änderte sich im Moment des Schreibens, oder die Firma war danach nicht lesbar; Freigabe zurückgenommen. Der Lead steht auf `needs_review` oder, bei neuen Gründen oder einer Sperre, auf `blocked`, bis „Leads aus Firmen“ neu rechnet | steht er wieder in der Liste: neu entscheiden; sonst den nächsten Lauf abwarten |
 | `review_revert_failed` | wie oben, aber die Rücknahme scheiterte | **sofort** in Airtable `Wählbar` am Lead ausschalten |
-| `change_unclear` | Zeitüberschreitung, Stand nicht lesbar; bei einer Freigabe wurde die Rücknahme versucht | Lead in Airtable ansehen |
+| `change_unclear` | Zeitüberschreitung, Stand nicht lesbar; bei einer Freigabe wurde versucht, `Wählbar` auszuschalten | Lead in Airtable ansehen |
 
 Die übrigen Codes (`log_failed_not_changed`, `not_changed_log_stale`, `auth`, `rate_limit`, `airtable_error`) bedeuten dasselbe wie bei den Schaltern.
 

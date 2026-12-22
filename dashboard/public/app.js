@@ -308,7 +308,7 @@ function renderInReview(d) {
     link.hidden = true;
   }
   const canReview = !!(d.airtable && d.airtable.canReview);
-  setText('inreview-status', reviewMessageText() || (canReview ? '' : t('control.readOnly')));
+  drawReviewStatus(canReview);
   if (!d.inReview.items.length) {
     fill('inreview', [el('tr', {}, el('td', { colspan: '4', class: 'empty', text: t('inreview.empty') }))]);
     return;
@@ -326,6 +326,8 @@ function renderInReview(d) {
 
 // --- Freigeben und ablehnen (#288, Schritt 2) --------------------------------
 
+const REVIEW_MESSAGE_MS = 30_000;
+
 function reviewButton(r, value, canReview) {
   const approve = value === 'freigegeben';
   const firma = r.firma || r.id;
@@ -333,6 +335,11 @@ function reviewButton(r, value, canReview) {
   const button = controlButton(text, () => sendReview(r, value, t(approve ? 'inreview.confirmApprove' : 'inreview.confirmReject', { firma })), !canReview || !!state.reviewBusy);
   button.setAttribute('aria-label', `${text}: ${firma}`);
   return button;
+}
+
+/** Zeile unter der Liste: Meldung zum letzten Klick, sonst der Hinweis „Nur Anzeige“, wenn der Schreib-Token fehlt. */
+function drawReviewStatus(canReview) {
+  setText('inreview-status', reviewMessageText() || (canReview ? '' : t('control.readOnly')));
 }
 
 /** Meldung zum letzten Klick in der aktuellen Sprache; ohne Meldung leer. */
@@ -357,13 +364,13 @@ async function sendReview(r, value, question) {
     // `seen`: der Stand, über den die Person entscheidet. Hat er sich geändert, lehnt der Worker die Freigabe ab.
     const message = await postControl({ action: 'review', id: r.id, value, seen: { reasons: r.reasons, checkedAt: r.checkedAt } });
     state.reviewMessage = { ...message, firma: r.firma || r.id };
-    setText('inreview-status', reviewMessageText());
+    drawReviewStatus(true);
     const shown = (state.reviewMessageNo = (state.reviewMessageNo || 0) + 1);
     setTimeout(() => {
       if (state.reviewMessageNo !== shown) return;
       state.reviewMessage = null;
-      setText('inreview-status', '');
-    }, 30000);
+      drawReviewStatus(!!(state.data && state.data.airtable && state.data.airtable.canReview));
+    }, REVIEW_MESSAGE_MS);
     await load();
   } finally {
     state.reviewBusy = false;
