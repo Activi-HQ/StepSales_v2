@@ -91,6 +91,26 @@ Optional in `docs/contracts/dispatch-metadata.md`:
 ```
 Missing → today's behaviour (`default` strategy).
 
+## 6a. Re-approach: a new ad of a known company (#501)
+
+Owner decision 2026-12-17 (#500 option B, E1 in #503): every new job ad of a known company brings a new call attempt, unless the company or the lead is DNC. Implemented in `buildLeadRows` (`lead-core` `2026-12-22.1`); source only, not in n8n.
+
+| Term | Meaning |
+| --- | --- |
+| New ad | A regular ad (no training ad, #320) that is online and whose Airtable record was created (`createdTime`) after all of: `Config.wiederansprache_ab`, the lead's `Letzter Versuch`, the lead's `Erstellt am`, and every ad already linked in `Leads.Anzeige`. No `wiederansprache_ab` or no creation time: nothing is new (fail-closed) |
+| Finished lead | `closed_lost`, `no_fit`, `fulfilled`; or `new`/`reached` with `Versuche` at the attempt limit (`max_attempts`, at most `retry_cycles` × 4) and no `Rückruf am` in the future |
+| Running lead | Every other lead, including `paid` and `onboarding_pending` |
+
+Rules:
+
+1. DNC at the lead (`DNC`, status `dnc`) or the company (#518: record, domain, number, name key): nothing happens.
+2. Running lead: nothing is reset. The new ads are appended to `Leads.Anzeige` and are known from then on.
+3. Finished lead: the campaign is picked again by priority, from the new ads alone (their source and age decide). No fitting campaign, or the company would be blocked as a new lead: nothing happens, the ads stay new for a later run.
+4. Restart: judged like a new lead (regular ads only, no earlier objection). Written: `Status` = `new`, `Wählbar` = off, `Versuche` = 0, `Nächster Versuch`, `Nächster Schritt`, `Rückruf am`, `Prüfung Entscheidung` cleared, `Prüfung Gründe` empty, `Kampagne`, `Anzeige` (new ads, latest import first), `Anzeigen-Titel`, `Anzeigen-Datum`, `Quelle Portal`, roles. `Telefon`, `Ansprechpartner`, `Rolle`, `E-Mail` only where the lead has none. Several new ads in one run are one restart.
+5. Kept: the `Anrufe` records, `Letzter Versuch`, notes, qualification fields. `Wählbar` is still set only by a human.
+
+Known limits: a lead that ends without a dial attempt (inbound call, change by hand) keeps its old `Letzter Versuch`; ads linked while it was running do not restart it, later ones do. The 30-day window (#215) restarts by itself, because the new ad has a new `Zuletzt gesehen`. The interaction with the deletion period (#154, ADR-0026) is not verified.
+
 ## 7. Airtable mapping (proposal)
 - New tables: **Companies**, **Postings**, **Source runs**.
 - `Leads` new fields: `Company` (link), `Signale` (multi-select), `Strategie`, `Eligibility Status`, `Eligibility Gründe`, `Rechtsgrundlage`, `Geprüft am`, `Score Version`.

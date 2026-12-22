@@ -1628,6 +1628,47 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Schritte bis zum Betrieb, jeder mit eigenem „bestätige“:** fünf Config-Zeilen mit Werten (Denis; seit 2026-12-15 als Entwurf angelegt, Preis je Credit noch leer); Kostendeckel je Regel setzen; Aktivieren. Erledigt: Workflow in n8n übernommen (2026-12-15); Credential „StepSales Scraping Secret“ am Node „Start per Webhook“, Beschreibung angepasst, Webhook mit und ohne Secret aufgerufen (2026-12-17, #465).
 
+## Quelltext weiter als n8n: Wiederansprache (2026-12-22, #501)
+
+**Nur Quelltext. In n8n und in Airtable ist nichts geändert; kein Workflow wurde übernommen oder ausgeführt, kein Config-Schlüssel angelegt.** `lead-core` steht im Repo auf `2026-12-22.1` (Regeln unverändert `2026-12-21.2`). Die Logik wirkt nur in „Leads aus Firmen“ (`buildLeadRows`); „Lead-Quellen (Apify)“, „Lead-Quellen (TheirStack)“, „TheirStack-Import“ und „Anzeigentext nachtragen“ betten `lead-core` ein und sind deshalb neu erzeugt, rufen `buildLeadRows` aber nicht auf. Grundlage: Entscheidung Denis vom 2026-12-17 (#500, Option B; E1 in #503).
+
+**Regel:** Jede neue Stellenanzeige einer bekannten Firma bringt einen neuen Anruf, außer die Firma oder der Lead steht auf DNC.
+
+**1. Was eine neue Anzeige ist** (`reapproachAds`). Eine reguläre Anzeige (keine Ausbildung, kein Praktikum usw., #320), die online ist und deren Datensatz Airtable **nach** allen diesen Zeitpunkten angelegt hat: `Config.wiederansprache_ab`, `Letzter Versuch` des Leads, `Erstellt am` des Leads und der Anlage jeder Anzeige, die schon in `Leads.Anzeige` verknüpft ist. Gemessen wird `createdTime`, das die Airtable-API zu jedem Datensatz liefert; `Abgerufen am` überschreibt jeder spätere Abruf. Ohne `wiederansprache_ab` oder ohne Anlagezeit gilt keine Anzeige als neu.
+
+**2. Kein massenhaftes Zurücksetzen.** `wiederansprache_ab` fehlt in Airtable. Solange das so ist, ändert der neue Stand an bestehenden Leads nichts gegenüber `2026-12-21.2`. Wer den Schlüssel anlegt, setzt ihn auf den Zeitpunkt der Übernahme oder später: Dann lösen nur Anzeigen aus, die danach importiert werden. Ein Datum in der Vergangenheit würde alle seitdem importierten Anzeigen abgeschlossener Leads auf einmal auslösen. Nicht lesbare Config, doppelter Schlüssel oder ein Wert, der kein Datum ist: aus.
+
+**3. Abgeschlossen oder laufend** (`leadFinished`). Abgeschlossen: `closed_lost`, `no_fit`, `fulfilled`; außerdem `new` oder `reached` mit `Versuche` an der Grenze (wie in „Agent-Tools“: `max_attempts`, höchstens `retry_cycles` × 4) und ohne `Rückruf am` in der Zukunft. Alles andere läuft, auch `paid` und `onboarding_pending` (der Kauf wird noch abgewickelt).
+
+**4. Laufender Lead:** nichts wird zurückgesetzt. Die neuen Anzeigen werden hinten an `Leads.Anzeige` angehängt und gelten ab dann als bekannt. Die erste Anzeige im Feld bleibt die, für die angerufen wird.
+
+**5. Abgeschlossener Lead: Neuanlauf.** Die Kampagne wird neu nach Priorität bestimmt (`pickCampaign`, ADR-0028 Entscheidung 6), und zwar aus den neuen Anzeigen allein: Fundort und Alter der neuen Anzeige entscheiden. Bewertet wird wie ein neuer Lead (nur reguläre Anzeigen, ohne die frühere Ablehnung). Passt keine Kampagne oder wäre die Firma als neuer Lead gesperrt, passiert nichts; die Anzeige bleibt neu und kann in einem späteren Lauf auslösen. Mehrere neue Anzeigen in einem Lauf sind ein Neuanlauf.
+
+Geschrieben wird beim Neuanlauf: `Status` = `new`, `Wählbar` = aus, `Versuche` = 0, `Nächster Versuch`, `Nächster Schritt`, `Rückruf am` und `Prüfung Entscheidung` geleert, `Prüfung Gründe` leer, `Kampagne`, `Anzeige` (die neuen Anzeigen, die zuletzt importierte zuerst), `Anzeigen-Titel`, `Anzeigen-Datum`, `Quelle Portal`, `Aktiv am Rekrutieren`, `Offene Rollen`, `Anzahl Rollen`, dazu die Felder jedes Laufs (Eligibility, Strategie, Score, `Geprüft am`, `Regel-Version`). `Telefon`, `Ansprechpartner`, `Rolle` und `E-Mail` nur, wo der Lead nichts hat. **Nicht** angefasst: `DNC`, `Letzter Versuch`, die Anrufe, Notizen, Felder der Qualifizierung, Rechnungsanschrift. `Wählbar` schaltet weiter nur ein Mensch ein.
+
+**6. DNC:** an Lead (`DNC`, Status `dnc`) oder Firma (#518: Datensatz, Domain, Nummer, Firmen-Schlüssel) → weder Neuanlauf noch Anhängen.
+
+**Workflow „Leads aus Firmen“:** neuer Node „Config lesen“ (`wiederansprache_ab`, `max_attempts`, `retry_cycles`; ein Aufruf je Lauf, Fehler stoppt den Lauf nicht, sondern schaltet die Wiederansprache aus). „Leads lesen“ holt zusätzlich `Versuche`, `Letzter Versuch`, `Rückruf am`, `Erstellt am`, `Ansprechpartner`, `Rolle`, `E-Mail`. „Leads berechnen“ reicht `createdTime` der Datensätze durch. Ein Node mehr als bisher.
+
+**Annahmen, nicht geprüft:**
+
+- Der Airtable-Node von n8n liefert `createdTime` je Datensatz auch im Node „Stellenanzeigen lesen“. „Lead-Quellen (TheirStack)“ liest das Feld so aus dem Fehler-Log (`flat` im Node „Start prüfen“); für `Stellenanzeigen` ist es in n8n nicht nachgesehen. Fehlt es, löst nichts aus (kein Schaden, aber auch keine Wiederansprache). Vor dem ersten Lauf an einer Ausführung prüfen.
+- Zusammenspiel mit der Löschfrist (#154, ADR-0026): nicht geprüft. Die Frist zählt ab `Letzter Versuch` bzw. `Erstellt am`; beide bleiben beim Neuanlauf stehen. Ein neu gestarteter Lead mit altem letzten Kontakt kann deshalb in der nächsten Nacht geleert werden, bevor er angerufen ist. Ein neu gestarteter Kunde (`fulfilled` → `new`) fällt nicht mehr unter die Ausnahme der Löschfrist für Kunden. Entscheidung offen.
+- Ein Kunde (`fulfilled`) verliert am Lead den Status des Kaufs; Zahlungen und Angebote bleiben verknüpft. Ob „Nach Zahlung“ oder der Tagesbericht den Status später noch brauchen, ist nicht geprüft.
+
+**Bekannte Grenzen:**
+
+- Endet ein Lead ohne Wählversuch (eingehender Anruf, Änderung von Hand), bleibt `Letzter Versuch` alt. Anzeigen, die verknüpft wurden, während er lief, lösen dann nicht aus; eine noch nicht verknüpfte, nach dem letzten Versuch importierte schon.
+- Ein neu gestarteter Lead, den niemand freigibt, bleibt `new` und gilt als laufend: Weitere Anzeigen hängen nur dran.
+- Ob eine Anzeige neu ist, hängt am Datensatz in Airtable. Wer Anzeigen löscht und neu importiert, macht sie neu.
+- Was in `Eligibility Gründe` steht, sagt nicht, dass ein Lead neu gestartet wurde. Erkennbar ist es an `Status` = `new` mit vorhandenem `Letzter Versuch`.
+
+**Folgen beim nächsten Lauf von „Leads aus Firmen“ nach der Übernahme:** ohne `wiederansprache_ab` keine. Mit dem Schlüssel: neue Anzeigen an laufenden Leads erscheinen in `Leads.Anzeige`; abgeschlossene Leads mit neuer Anzeige stehen wieder in der Prüfung.
+
+**Tests:** `agent/tests/test_lead_core.py` (Abschnitt „#501“): neue Anzeige → Neuanlauf; DNC an Lead, Firma oder anderem Lead mit gleicher Nummer → nichts; zwei neue Anzeigen → ein Neuanlauf; laufender Lead → nur verknüpft; Bestand beim ersten Lauf unverändert; ohne Startzeit oder Anlagezeit nichts; Kampagne neu nach Priorität; Code-Node mit „Config lesen“.
+
+**Schritte bis zum Betrieb, jeder mit eigenem „bestätige“:** „Leads aus Firmen“ in n8n übernehmen und mit `main` vergleichen (`docs/runbooks/n8n-abgleich.md`); an einer Ausführung prüfen, dass `createdTime` ankommt; `wiederansprache_ab` in `Config` anlegen (Wert: Zeitpunkt der Übernahme oder später); die offenen Punkte zur Löschfrist klären.
+
 ## Quelltext weiter als n8n: Firmen-Abgleich und DNC an der Firma (2026-12-21, #518)
 
 **Nachtrag 2026-12-21, 17:13 Uhr:** „Leads aus Firmen“, „Lead-Quellen (TheirStack)“ und „Lead-Quellen (Apify)“ stehen in n8n auf diesem Stand (`lead-core` `2026-12-21.2`), siehe „Stand in n8n: Lead-Workflows auf `main` `c8ca4dd`“. Nichts aktiviert, kein Lauf. Der Text unten beschreibt den Stand davor.

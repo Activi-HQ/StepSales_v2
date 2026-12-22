@@ -859,6 +859,7 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Leads lesen", pages="pl"),
             "Kampagnen lesen",
             "Lead-Regeln lesen",
+            "Config lesen",  # #501: wiederansprache_ab, max_attempts, retry_cycles
             Step("Lead aktualisieren", items="known"),
             Step("Lead anlegen", items="new"),
         ),

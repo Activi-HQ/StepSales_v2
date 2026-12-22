@@ -1887,3 +1887,364 @@ def test_new_public_employer_gets_no_lead() -> None:
     )
     assert not r["create"] and not r["update"]
     assert "excluded_oeffentlich" in r["skipped"][0]["reasons"]
+
+
+# ---- #501: Wiederansprache – neue Anzeige einer bekannten Firma bringt einen neuen Anruf ----
+# Entscheidung Denis 2026-12-17 (#500, Option B; E1 in #503). Alle Daten fiktiv.
+
+RE_FROM = "2026-11-20T00:00:00+01:00"  # Config wiederansprache_ab
+RE_OLD = "2026-11-10T09:00:00.000Z"  # Anzeige, die vor dem Einbau importiert wurde
+RE_NEW = "2026-11-29T09:00:00.000Z"  # Anzeige, die danach importiert wurde
+RE_RESET = {
+    "Status": "new",
+    "Wählbar": False,
+    "Versuche": 0,
+    "Nächster Versuch": None,
+    "Nächster Schritt": None,
+    "Rückruf am": None,
+    "Prüfung Entscheidung": None,
+    "Prüfung Gründe": "",
+}
+
+
+def _re_camp(cid: str, prio: int = 1, **kw: Any) -> dict[str, Any]:
+    return {
+        "id": cid,
+        "Kampagnen-ID": cid,
+        "Status": "Aktiv",
+        "Start": "2026-11-01",
+        "Priorität": prio,
+    } | kw
+
+
+def _re_rule(cid: str, **kw: Any) -> dict[str, Any]:
+    return {"id": "recR" + cid, "Regel": "Regel " + cid, "Kampagne": [cid], "Aktiv": True} | kw
+
+
+def _re_lead(**kw: Any) -> dict[str, Any]:
+    base = {
+        "id": "recL1",
+        "Firma (Datensatz)": ["recF1"],
+        "Firmen-Schlüssel": "testmuster",
+        "Status": "closed_lost",
+        "Nächster Schritt": "no_interest",
+        "Telefon": "+49300000001",
+        "Ansprechpartner": "Herr Alt",
+        "Wählbar": True,
+        "Versuche": 3,
+        "Letzter Versuch": "2026-11-12T10:00:00.000Z",
+        "Erstellt am": "2026-11-10T10:00:00.000Z",
+        "Kampagne": ["recKB"],
+        "Anzeige": ["recA1"],
+        "Anzeigen-Titel": "Buchhalter (m/w/d)",
+        "Prüfung Entscheidung": "freigegeben",
+    }
+    return base | kw
+
+
+def _re_old_ad() -> dict[str, Any]:
+    return _ad("recA1", "Buchhalter (m/w/d)", createdTime=RE_OLD)
+
+
+def _re_new_ad(aid: str = "recA2", title: str = "Lagerist (m/w/d)", **kw: Any) -> dict[str, Any]:
+    return _ad(aid, title, **({"createdTime": RE_NEW, "Veröffentlicht am": "2026-11-28"} | kw))
+
+
+def _re_build(anzeigen: list, leads: list, firmen: list | None = None, **opts: Any) -> Any:
+    args = ", ".join(js(x) for x in (firmen or [_firma()], anzeigen, leads))
+    base = {
+        "now": NOW,
+        "campaigns": [_re_camp("recKA", 1), _re_camp("recKB", 2)],
+        "leadRules": [_re_rule("recKA"), _re_rule("recKB")],
+        "reapproachFrom": RE_FROM,
+        "maxAttempts": 12,
+    }
+    return call(f"buildLeadRows({args}, {js(base | opts)})")
+
+
+def _re_update(r: Any) -> dict[str, Any]:
+    assert not r["create"] and len(r["update"]) == 1, r
+    return r["update"][0]
+
+
+def _restarted(upd: dict[str, Any]) -> bool:
+    return upd.get("Status") == "new"
+
+
+def _untouched(upd: dict[str, Any]) -> bool:
+    """Kein Feld, das nur ein Neuanlauf schreibt."""
+    return not ({*RE_RESET, "Anzeige", "Anzeigen-Titel", "Telefon", "Kampagne"} & set(upd))
+
+
+def test_new_ad_restarts_a_finished_lead() -> None:
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead()]))
+    assert upd["id"] == "recL1"
+    for field, value in RE_RESET.items():
+        assert upd[field] == value, field
+    # zurück in die Prüfung wie ein neuer Lead: bewertet ohne die frühere Ablehnung
+    assert upd["Eligibility Status"] == "eligible"
+    assert "previously_objected" not in upd["Eligibility Gründe"]
+    # der Anruf gilt der neuen Anzeige
+    assert upd["Anzeige"] == ["recA2"]
+    assert upd["Anzeigen-Titel"] == "Lagerist (m/w/d)"
+    assert upd["Anzeigen-Datum"] == "2026-11-28"
+    # alte Anrufdaten bleiben: der letzte Versuch wird nicht angefasst
+    assert "Letzter Versuch" not in upd
+    # Kontaktdaten, die der Lead hat, bleiben
+    assert "Telefon" not in upd and "Ansprechpartner" not in upd
+
+
+def test_restart_picks_the_campaign_again_by_priority() -> None:
+    # Der Lead war in recKB; recKA hat die höhere Priorität und passt.
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead()]))
+    assert upd["Kampagne"] == ["recKA"]
+    assert "regel Regel recKA" in upd["Regel-Version"]
+
+
+def test_restart_needs_a_campaign_whose_rule_fits_the_new_ad() -> None:
+    # Fundort und Alter der neuen Anzeige entscheiden, nicht die alten Anzeigen der Firma.
+    rules = [_re_rule("recKA", Quellen=["indeed"]), _re_rule("recKB", Quellen=["indeed"])]
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead()], leadRules=rules))
+    assert _untouched(upd), upd
+    only_b = [_re_rule("recKA", Quellen=["indeed"]), _re_rule("recKB")]
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead()], leadRules=only_b))
+    assert _restarted(upd) and upd["Kampagne"] == ["recKB"]
+
+
+@pytest.mark.parametrize(
+    ("lead", "firm"),
+    [
+        ({"DNC": True}, {}),
+        ({"Status": "dnc"}, {}),
+        ({}, {"DNC": True}),
+    ],
+)
+def test_dnc_at_lead_or_company_never_restarts(lead: dict, firm: dict) -> None:
+    r = _re_build([_re_old_ad(), _re_new_ad()], [_re_lead(**lead)], [_firma(**firm)])
+    upd = _re_update(r)
+    assert _untouched(upd), upd
+    assert upd["Eligibility Status"] == "blocked" and "dnc" in upd["Eligibility Gründe"]
+
+
+def test_dnc_of_another_lead_with_the_same_number_blocks_the_restart() -> None:
+    # #518: die Sperre gilt für die Firma, auch wenn sie an einem anderen Lead steht.
+    other = {"id": "recL2", "Status": "dnc", "DNC": True, "Telefon": "+49300000001"}
+    r = _re_build([_re_old_ad(), _re_new_ad()], [_re_lead(), other])
+    mine = [u for u in r["update"] if u["id"] == "recL1"][0]
+    assert _untouched(mine), mine
+
+
+def test_two_new_ads_in_one_run_are_one_restart() -> None:
+    later = _re_new_ad("recA3", "Disponent (m/w/d)", createdTime="2026-11-29T15:00:00.000Z")
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad(), later], [_re_lead()]))
+    assert _restarted(upd) and upd["Versuche"] == 0
+    # beide hängen am Lead, die zuletzt importierte zuerst (für sie wird angerufen)
+    assert upd["Anzeige"] == ["recA3", "recA2"]
+    assert upd["Anzeigen-Titel"] == "Disponent (m/w/d)"
+    assert upd["Anzahl Rollen"] == 3
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [
+        {"Status": "new", "Nächster Schritt": None, "Versuche": 0},  # offen, noch nicht angerufen
+        {"Status": "new", "Nächster Schritt": None, "Versuche": 3},  # Versuche laufen noch
+        {"Status": "reached", "Nächster Schritt": "callback_agreed"},  # Termin
+        {"Status": "second_call_scheduled", "Nächster Schritt": "second_appointment_booked"},
+        {"Status": "proposal_pending", "Nächster Schritt": "offer_promised"},
+        {"Status": "payment_pending", "Nächster Schritt": "closed"},
+        {"Status": "paid", "Nächster Schritt": "closed"},  # Kauf läuft noch
+        {"Status": "onboarding_pending", "Nächster Schritt": "closed"},
+    ],
+)
+def test_running_lead_is_not_reset_the_new_ad_is_only_linked(lead: dict) -> None:
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead(**lead)]))
+    assert not ({*RE_RESET, "Kampagne", "Anzeigen-Titel", "Telefon"} & set(upd)), upd
+    # die Anzeige, für die angerufen wird, bleibt vorn
+    assert upd["Anzeige"] == ["recA1", "recA2"]
+
+
+def test_ad_linked_to_a_running_lead_does_not_restart_it_later() -> None:
+    # Die Anzeige kam, als der Lead lief. Endet er danach ohne neuen Wählversuch (eingehender
+    # Anruf, Handänderung), ist sie nicht mehr neu.
+    lead = _re_lead(Anzeige=["recA1", "recA2"])
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead]))
+    assert _untouched(upd), upd
+
+
+def test_restarted_lead_is_not_restarted_again_for_the_same_ad() -> None:
+    # nächster Lauf nach dem Neuanlauf: der Lead läuft;
+    # später wieder abgeschlossen: die Anzeige ist bekannt
+    after = _re_lead(Status="new", Versuche=0, Anzeige=["recA2"], Kampagne=["recKA"])
+    after["Nächster Schritt"] = None
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [after]))
+    assert _untouched(upd), upd
+    closed = _re_lead(Anzeige=["recA2"], Kampagne=["recKA"])
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [closed]))
+    assert _untouched(upd), upd
+
+
+@pytest.mark.parametrize(
+    "opts",
+    [
+        {"reapproachFrom": ""},  # Config-Schlüssel fehlt: aus
+        {"reapproachFrom": None},
+        {"reapproachFrom": "bald"},
+        {"reapproachFrom": "2026"},
+        {
+            "reapproachFrom": "2026-11-29T09:00:00.000Z"
+        },  # genau der Zeitpunkt der Anzeige: nicht danach
+        {"reapproachFrom": "2026-12-01"},  # Anzeige vor dem Einbau importiert
+    ],
+)
+def test_no_restart_without_a_start_time_or_for_ads_imported_before_it(opts: dict) -> None:
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead()], **opts))
+    assert _untouched(upd), upd
+
+
+def test_first_run_after_the_change_does_not_reset_existing_leads() -> None:
+    # Bestand: viele abgeschlossene Leads, jede Firma mit Anzeigen, die nach dem letzten Anruf
+    # importiert wurden – aber vor dem Einbau. Keiner wird zurückgesetzt.
+    firmen, anzeigen, leads = [], [], []
+    for i in range(1, 6):
+        fid = f"recF{i}"
+        firmen.append(_firma(id=fid, Name=f"TEST Muster {i} GmbH") | {"Firmen-Schlüssel": f"t{i}"})
+        phone = f"030 000010{i}"
+        anzeigen.append(
+            _ad(f"recA{i}a", "Buchhalter (m/w/d)", Firma=[fid], createdTime=RE_OLD)
+            | {"Kontakt Telefon": phone}
+        )
+        anzeigen.append(
+            _ad(
+                f"recA{i}b", "Lagerist (m/w/d)", Firma=[fid], createdTime="2026-11-19T09:00:00.000Z"
+            )
+            | {"Kontakt Telefon": phone}
+        )
+        leads.append(
+            _re_lead(id=f"recL{i}", Anzeige=[f"recA{i}a"])
+            | {
+                "Firma (Datensatz)": [fid],
+                "Firmen-Schlüssel": f"t{i}",
+                "Telefon": f"+4930000010{i}",
+            }
+        )
+    r = _re_build(anzeigen, leads, firmen)
+    assert not r["create"] and len(r["update"]) == 5
+    assert all(_untouched(u) for u in r["update"]), r["update"]
+
+
+def test_ad_without_creation_time_never_counts_as_new() -> None:
+    ad2 = _re_new_ad()
+    del ad2["createdTime"]
+    upd = _re_update(_re_build([_re_old_ad(), ad2], [_re_lead()]))
+    assert _untouched(upd), upd
+
+
+def test_ad_imported_before_the_last_attempt_is_not_new() -> None:
+    lead = _re_lead(**{"Letzter Versuch": "2026-11-29T12:00:00.000Z"})
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead]))
+    assert _untouched(upd), upd
+
+
+@pytest.mark.parametrize(
+    "ad2",
+    [
+        {"Titel": AZUBI},  # #320: keine reguläre Anzeige
+        {"Online": False},
+    ],
+)
+def test_training_or_offline_ad_does_not_restart(ad2: dict) -> None:
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad() | ad2], [_re_lead()]))
+    assert _untouched(upd), upd
+
+
+def test_company_blocked_as_a_new_lead_is_not_restarted() -> None:
+    firm = _firma(Name="TEST Samtgemeinde Musterheide")
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead()], [firm]))
+    assert _untouched(upd), upd
+    assert upd["Eligibility Status"] == "blocked"
+
+
+@pytest.mark.parametrize("status", ["closed_lost", "no_fit", "fulfilled"])
+def test_no_interest_no_fit_and_customers_are_approached_again(status: str) -> None:
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead(Status=status)]))
+    assert _restarted(upd), upd
+
+
+@pytest.mark.parametrize(
+    ("lead", "restart"),
+    [
+        ({"Status": "new", "Versuche": 12}, True),
+        ({"Status": "reached", "Versuche": 13}, True),
+        ({"Status": "new", "Versuche": 11}, False),
+        ({"Status": "new", "Versuche": 12, "Rückruf am": "2026-12-02T10:00:00+01:00"}, False),
+        ({"Status": "new", "Versuche": 12, "Rückruf am": "2026-11-20T10:00:00+01:00"}, True),
+        ({"Status": "qualified", "Versuche": 12}, False),
+    ],
+)
+def test_lead_with_all_attempts_used_counts_as_finished(lead: dict, restart: bool) -> None:
+    row = _re_lead(**lead)
+    row["Nächster Schritt"] = None
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [row]))
+    assert _restarted(upd) is restart, upd
+
+
+def test_attempt_limit_unknown_means_running() -> None:
+    row = _re_lead(Status="new", Versuche=40)
+    row["Nächster Schritt"] = None
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [row], maxAttempts=None))
+    assert not _restarted(upd)
+
+
+def test_restart_fills_only_contact_data_the_lead_has_lost() -> None:
+    # Löschfrist (#154) hat die Personendaten geleert:
+    # Kontakt aus den Anzeigen, wie bei einem neuen Lead.
+    lead = _re_lead(Telefon="", Ansprechpartner="", Wählbar=False)
+    ad2 = _re_new_ad() | {"Kontakt Name": "Frau Neu", "Kontakt E-Mail": "neu@example.test"}
+    upd = _re_update(_re_build([_re_old_ad(), ad2], [lead]))
+    assert _restarted(upd)
+    assert upd["Telefon"] == "+49300000001"
+    assert upd["Ansprechpartner"] == "Frau Neu"
+    assert upd["E-Mail"] == "neu@example.test"
+
+
+def test_restart_clears_an_old_rejection() -> None:
+    lead = _re_lead(**{"Prüfung Entscheidung": "abgelehnt", "Prüfung Gründe": "alt"})
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead]))
+    assert _restarted(upd)
+    assert upd["Prüfung Entscheidung"] is None and upd["Prüfung Gründe"] == ""
+    assert upd["Eligibility Status"] == "eligible"
+
+
+def test_leads_aus_firmen_passes_config_to_the_restart() -> None:
+    """Der Code-Node liest wiederansprache_ab und die Versuchsgrenze aus „Config lesen“."""
+    from n8n_code import config_rows, extract_js, load_src
+
+    code = extract_js(load_src("leads-aus-firmen.ts"), "Leads berechnen")
+    nodes = {
+        "Firmen lesen": [_firma()],
+        "Stellenanzeigen lesen": [_re_old_ad(), _re_new_ad()],
+        "Leads lesen": [_re_lead()],
+        "Kampagnen lesen": [_re_camp("recKA", 1)],
+        "Lead-Regeln lesen": [_re_rule("recKA")],
+    }
+
+    def run(config: list | None) -> dict[str, Any]:
+        full = nodes | ({} if config is None else {"Config lesen": config})
+        out = run_node(code, nodes=full, now=NOW)
+        assert len(out) == 1 and out[0]["json"]["_op"] == "update", out
+        return out[0]["json"]
+
+    assert _restarted(run(config_rows(wiederansprache_ab=RE_FROM)))
+    # fail-closed: Schlüssel fehlt, leer, doppelt, Config nicht lesbar oder Node fehlt
+    assert _untouched(run([]))
+    assert _untouched(run(config_rows(wiederansprache_ab="")))
+    twice = config_rows(wiederansprache_ab=RE_FROM) + config_rows(wiederansprache_ab=RE_FROM)
+    assert _untouched(run(twice))
+    assert _untouched(run([{"error": "kaputt"}]))
+    assert _untouched(run(None))
+    # Versuchsgrenze wie in „Agent-Tools“: höchstens retry_cycles × 4
+    nodes["Leads lesen"] = [_re_lead(Status="new", Versuche=4) | {"Nächster Schritt": None}]
+    assert not _restarted(run(config_rows(wiederansprache_ab=RE_FROM)))
+    assert _restarted(run(config_rows(wiederansprache_ab=RE_FROM, retry_cycles="1")))
+    assert _restarted(run(config_rows(wiederansprache_ab=RE_FROM, max_attempts="4")))

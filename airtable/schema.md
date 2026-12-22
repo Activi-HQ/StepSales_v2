@@ -123,7 +123,7 @@ Angelegt am 2026-12-06, 01:53 Uhr (Freigabe des Owners im Chat, 01:50 Uhr). `sch
 
 20. **Abgeleitete Domain ist kein Schlüssel:** `Firmen.Website-Domain` dient dem Firmen-Abgleich nur, wenn `Website-Domain Quelle` = `website` ist (leer zählt als `website`, weil bisher nur echte Websites gespeichert wurden). Eine Domain aus der E-Mail-Adresse der Anzeige füllt das Feld, legt aber nie zwei Firmen zusammen. Eine echte Website ersetzt sie.
 21. **Anschrift aus einem Text:** `Straße` wird nur zusammen mit der PLZ gesetzt, mit der sie in der Quelle steht. Die Anschrift ist ein Vorschlag; die Agentin lässt sie im Gespräch bestätigen (#143).
-22. **Bestehende Leads:** `Anzeige` wird nur gesetzt, wenn der Lead noch keinen Link hat und eine Anzeige der Firma denselben Titel trägt wie `Anzeigen-Titel`.
+22. **Bestehende Leads:** `Anzeige` wird nur gesetzt, wenn der Lead noch keinen Link hat und eine Anzeige der Firma denselben Titel trägt wie `Anzeigen-Titel`. Seit #501 (nur Quelltext, nicht in n8n) kommen neue Anzeigen dazu: an einem laufenden Lead hinten angehängt, bei einem Neuanlauf ersetzt die neue Anzeige die Links (die zuletzt importierte zuerst). Die erste Anzeige im Feld ist die, für die angerufen wird (Dispatcher, Inbound). „Neu“ misst `lead-core` am Zeitpunkt, zu dem Airtable den Datensatz der Anzeige angelegt hat (`createdTime` der API, kein Feld der Tabelle); `Abgerufen am` taugt dafür nicht, weil jeder spätere Abruf es überschreibt.
 
 ## TheirStack als Lieferant (ADR-0030, Issue #252)
 
@@ -741,6 +741,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | max_parallel_calls | 1 | Gleichzeitige Anrufe (Wunsch). Wirksam ist höchstens `max_parallel_hard_limit` ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
 | max_parallel_hard_limit | 3 (Standard im Code, Schlüssel am 2026-12-02 nicht in Airtable) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Dispatcher in n8n gelesen seit 2026-12-02 |
 | loeschfrist_nicht_kunde_monate | 6 (gesetzt 2026-12-17, Entscheidung Denis vom 2026-12-16, #466; davor 60 als Platzhalter; leer → 60) | Monate bis zum Leeren der Personendaten von Leads ohne Kauf, 1–120 (#154, ADR-0026) |
+| wiederansprache_ab | *(leer; **nicht angelegt**, Vorschlag aus #501; Anlegen braucht „bestätige“)* | „Leads aus Firmen“: Zeitpunkt, ab dem die Wiederansprache gilt (#501). Datum (`2026-12-23`) oder Zeitstempel (`2026-12-23T08:00:00+01:00`). Nur Anzeigen, die Airtable danach angelegt hat, starten einen abgeschlossenen Lead neu. Leer, fehlend, doppelt oder kein Datum = aus: Kein Lead wird neu gestartet. Der Wert ist der Schutz davor, dass der erste Lauf nach dem Einbau den Bestand zurücksetzt; er gehört auf den Zeitpunkt der Übernahme nach n8n oder später, nie in die Vergangenheit |
 | loeschfrist_nicht_kunde_ab | letzter_kontakt (gesetzt 2026-12-08) | Startpunkt der Frist: `letzter_kontakt` oder `import` (#154) |
 | loeschung_aktiv | false (gesetzt 2026-12-08; leer = Probelauf) | Nur `true` leert Daten; sonst nur Zählung im Fehler-Log (#154) |
 | suchbegriffe_automatik_aktiv | false | Nur `true` lässt „Vorschlag umsetzen“ schreiben (Suchbegriffe einer Lead-Regel, Status der Vorschläge); sonst zählt der Lauf nur und schreibt eine Zeile je Tag ins Fehler-Log (#205, ADR-0031) |
