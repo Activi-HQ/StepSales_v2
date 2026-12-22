@@ -128,7 +128,7 @@ const readConfig = node({
     executeOnce: true,
     alwaysOutputData: true,
     onError: 'continueRegularOutput',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "OR({Schlüssel} = 'scraping_enabled', {Schlüssel} = 'scraping_schreiben', {Schlüssel} = 'theirstack_usd_je_credit', {Schlüssel} = 'scraping_zeitplan_stunde', {Schlüssel} = 'scraping_zeitplan_wochentag')", options: { fields: ['Schlüssel', 'Wert'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "OR({Schlüssel} = 'scraping_enabled', {Schlüssel} = 'scraping_schreiben', {Schlüssel} = 'theirstack_usd_je_credit', {Schlüssel} = 'scraping_zeitplan_stunde', {Schlüssel} = 'scraping_zeitplan_wochentag', {Schlüssel} = 'theirstack_original_url')", options: { fields: ['Schlüssel', 'Wert'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCFGTEST000001', 'Schlüssel': 'scraping_enabled', Wert: 'false' } }]
@@ -148,7 +148,7 @@ const items = $('Config lesen').all().map((i) => i.json || {});
 const broken = items.some((j) => j.error);
 const cfg = theirStackConfig(broken ? [] : items.map(flat));
 const start = theirStackStart(cfg, einst.trigger, einst.clock, einst.nur_zaehlen);
-if (start.go) return [{ json: Object.assign({ _op: 'go', regel_ids: einst.regel_ids, clock: einst.clock, monat: einst.monat }, start) }];
+if (start.go) return [{ json: Object.assign({ _op: 'go', regel_ids: einst.regel_ids, clock: einst.clock, monat: einst.monat, original_url: cfg.theirstack_original_url === 'true' }, start) }];
 if (!start.log) return [];
 return [{ json: {
   'Kurztext': 'Lead-Quellen (TheirStack) · Start abgelehnt · ' + start.reason,
@@ -592,6 +592,7 @@ const build = node({
 const BLOCKLIST = __BLOCKLIST__;
 const sum = $('Budget verteilen').first().json;
 const reqs = $('Budget verteilen').all().map((i) => i.json).filter((j) => j._op === 'read');
+const withOriginalUrl = $('Start prüfen').first().json.original_url === true;
 const planned = Object.create(null);
 $('Töpfe planen').all().forEach((i) => { if (i.json.pot) planned[i.json.pot.key] = i.json.pot; });
 const nowIso = DateTime.now().toISO();
@@ -629,6 +630,7 @@ $('Anzeigen lesen').all().forEach((item) => {
     res.posting.errors = [...new Set(errors)];
     res.posting.online = m.extra.online !== false;
     res.posting.hiring_team_text = m.extra.hiring_team_text || '';
+    res.posting.original_url = withOriginalUrl ? m.extra.original_url : '';
     if (!res.posting.errors.length) stat.gueltig += 1;
     postings.push(res.posting);
     extras[key] = m.extra;
@@ -864,6 +866,8 @@ return b.postings.map((p) => {
   if (p.contact_email) row['Kontakt E-Mail'] = p.contact_email;
   // Stored for comparison only; never a contact for the call (ADR-0014 F1, ADR-0030).
   if (p.hiring_team_text) row['Hiring-Team (TheirStack)'] = p.hiring_team_text;
+  // #306: only with Config theirstack_original_url = true; Airtable refuses a field that does not exist.
+  if (p.original_url) row['Original-URL'] = p.original_url;
   if (firmaFor[p.anzeigen_key]) row['Firma'] = [firmaFor[p.anzeigen_key]];
   if (runIds[p.provider_run_id]) row['Quell-Lauf'] = [runIds[p.provider_run_id]];
   return { json: row };

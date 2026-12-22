@@ -611,6 +611,78 @@ test('Leads in Prüfung: die Karte verlinkt auf die Seite im Airtable-Interface,
   assert.equal(link.hidden, false);
 });
 
+const REVIEW_ITEM = { id: 'recTESTLEAD000009', firma: 'TEST Prüfling AG', reasons: ['ad_age_unknown'], checkedAt: '2026-12-01T08:00:00.000Z', test: true };
+const reviewButtons = (ui: ReturnType<typeof boot>) => ui.byId('inreview').querySelectorAll('button') as any[];
+const drawReview = (ui: ReturnType<typeof boot>, canReview: boolean) =>
+  ui.run(`renderInReview({ airtable: { base: 'https://airtable.com/appTESTBASE0000000', tables: { leads: 'tblaT64e3mBSfULhx' }, canReview: ${canReview} }, inReview: { count: 1, items: [${JSON.stringify(REVIEW_ITEM)}] } })`);
+const sendReview = (ui: ReturnType<typeof boot>, value: string) => ui.run(`sendReview(${JSON.stringify(REVIEW_ITEM)}, '${value}', 'Frage')`) as Promise<void>;
+
+test('Leads in Prüfung: zwei Knöpfe je Lead; ohne Schreib-Token gesperrt mit Hinweis (#288)', async () => {
+  const ui = boot();
+  await ui.settled();
+  drawReview(ui, true);
+  assert.deepEqual(reviewButtons(ui).map((b) => [b.textContent, b.attributes['aria-label'], b.disabled]), [
+    ['Freigeben', 'Freigeben: TEST Prüfling AG', false], ['Ablehnen', 'Ablehnen: TEST Prüfling AG', false],
+  ]);
+  assert.equal(ui.byId('inreview-status').textContent, '');
+  drawReview(ui, false);
+  assert.ok(reviewButtons(ui).every((b) => b.disabled));
+  assert.equal(ui.byId('inreview-status').textContent, 'Nur Anzeige: Schreib-Token ist nicht eingerichtet.');
+  // Läuft die Meldung zu einem Klick ab, kommt der Hinweis zurück (die Übersicht hier hat keinen Schreib-Token).
+  ui.run('globalThis.timers = []; setTimeout = (job, ms) => { timers.push([job, ms]); }');
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(503, { ok: false, code: 'not_configured' }) : undefined));
+  await sendReview(ui, 'freigegeben');
+  assert.match(ui.byId('inreview-status').textContent, /not_configured/);
+  ui.run('timers.find(([, ms]) => ms === REVIEW_MESSAGE_MS)[0]()');
+  assert.equal(ui.byId('inreview-status').textContent, 'Nur Anzeige: Schreib-Token ist nicht eingerichtet.');
+});
+
+test('Leads in Prüfung: die Nachfrage nennt den echten Anruf; ohne Bestätigung geht nichts an den Worker', async () => {
+  const ui = boot();
+  await ui.settled();
+  for (const lang of ['de', 'en', 'bs']) assert.match(String(ui.run(`I18N.${lang}['inreview.confirmApprove']`)), /echten Anruf|real call|stvarni poziv/);
+  ui.run('window.confirm = () => false');
+  await sendReview(ui, 'freigegeben');
+  assert.ok(!ui.fetched.includes('/api/control'));
+});
+
+test('Leads in Prüfung: der Klick schickt den gesehenen Stand, sperrt bis zum Neuladen und lässt „Steuerung“ frei', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.run('globalThis.sent = []; const f0 = fetch; fetch = (path, init) => { if (init && init.body) sent.push(init.body); return f0(path, init); }');
+  let busy: unknown[] = [];
+  ui.respondWith((path) => {
+    if (path !== '/api/control') return undefined;
+    busy = [ui.run('state.reviewBusy'), ui.run('!!state.controlBusy')];
+    return jsonResponse(200, { ok: true, changed: true, logged: true });
+  });
+  const summaries = ui.fetched.filter((p) => p.startsWith('/api/summary')).length;
+  const first = sendReview(ui, 'freigegeben');
+  await sendReview(ui, 'abgelehnt'); // zweiter Klick während des ersten
+  await first;
+  assert.deepEqual(busy, [true, false]);
+  assert.deepEqual(JSON.parse(String(ui.run('JSON.stringify(sent.map((s) => JSON.parse(s)))'))), [
+    { action: 'review', id: REVIEW_ITEM.id, value: 'freigegeben', seen: { reasons: REVIEW_ITEM.reasons, checkedAt: REVIEW_ITEM.checkedAt }, confirm: true },
+  ]);
+  assert.equal(ui.fetched.filter((p) => p.startsWith('/api/summary')).length, summaries + 1);
+  assert.equal(ui.run('state.reviewBusy'), false);
+  assert.equal(ui.run('reviewMessageText()'), 'TEST Prüfling AG: Gespeichert und protokolliert.');
+});
+
+test('Leads in Prüfung: Codes des Workers erscheinen als Satz in der gewählten Sprache, unbekannte als Code', async () => {
+  const ui = boot();
+  await ui.settled();
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(409, { ok: false, code: 'review_dnc' }) : undefined));
+  await sendReview(ui, 'freigegeben');
+  assert.match(String(ui.run('reviewMessageText()')), /^TEST Prüfling AG: Nicht freigegeben: .*DNC/);
+  ui.run("setLang('en', false)");
+  assert.match(String(ui.run('reviewMessageText()')), /Not approved/);
+  ui.run("setLang('de', false)");
+  ui.respondWith((path) => (path === '/api/control' ? jsonResponse(502, { ok: false, code: 'rate_limit' }) : undefined));
+  await sendReview(ui, 'freigegeben');
+  assert.equal(ui.run('reviewMessageText()'), 'TEST Prüfling AG: Nicht gespeichert (rate_limit).');
+});
+
 test('Leads in Prüfung: ohne gültige Seiten-ID vom Worker bleibt der Link aus', async () => {
   const ui = boot();
   await ui.settled();

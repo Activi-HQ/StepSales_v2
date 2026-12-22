@@ -25,7 +25,7 @@ const DEFAULT_SLOTS = '09:00-11:30,13:00-15:00,15:00-16:45';
 /** Lead-Zustände, in denen nicht mehr gewählt wird (Schema-Regel 2). */
 const NO_DIAL_STATUS = new Set(['paid', 'onboarding_pending', 'fulfilled', 'closed_lost', 'no_fit', 'dnc']);
 /** Zusätzlich erledigt für die Prüfliste: hier muss niemand mehr eingreifen. */
-const SETTLED_STATUS = new Set([...NO_DIAL_STATUS, 'inactive']);
+export const SETTLED_STATUS = new Set([...NO_DIAL_STATUS, 'inactive']);
 
 const ANSWERED = new Set([
   'closed', 'second_appointment_booked', 'offer_promised', 'material_promised', 'callback_agreed',

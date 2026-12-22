@@ -105,6 +105,21 @@ const readFirmen = node({
   output: [{ json: { id: 'recCOMPTEST00001', Name: 'TEST Alt GmbH', 'Firmen-Schlüssel': 'testalt' } }]
 });
 
+const readSwitch = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Schalter lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    notes: '#306: Config.theirstack_original_url. Nur bei true schreibt der Import das Feld Original-URL. Fehlt der Schlüssel oder scheitert die Abfrage, läuft der Import ohne das Feld weiter.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "{Schlüssel}='theirstack_original_url'", options: { fields: ['Schlüssel', 'Wert'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCONFIG00000002', 'Schlüssel': 'theirstack_original_url', 'Wert': '' } }]
+});
+
 const build = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -119,6 +134,8 @@ const nowIso = now.toISO();
 const run = 'tswh-' + now.setZone('Europe/Berlin').toFormat('yyyyLLdd-HHmmss');
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const digits = (v) => (v != null && /^[0-9]{1,20}$/.test(String(v)) ? String(v) : '');
+const switches = $('Schalter lesen').all().map((i) => flat(i.json || {})).filter((r) => r['Schlüssel'] === 'theirstack_original_url');
+const withOriginalUrl = switches.length === 1 && cleanText(switches[0]['Wert']) === 'true';
 const buffer = $('Puffer lesen').all().map((i) => i.json || {}).filter((r) => r.event_id);
 const known = $('Stellenanzeigen lesen').all().map((i) => flat(i.json)).filter((r) => r.id);
 const knownByQid = Object.create(null);
@@ -179,6 +196,7 @@ jobs.forEach(({ event_id, job }) => {
   res.posting.errors = [...new Set(errors)];
   res.posting.online = m.extra.online !== false && !closed.has(digits(job.id)) && !(old && old['Online'] === false);
   res.posting.hiring_team_text = m.extra.hiring_team_text || '';
+  res.posting.original_url = withOriginalUrl ? m.extra.original_url : '';
   if (!res.posting.errors.length) st.gueltig += 1;
   else st.errors.push(key + ': ' + res.posting.errors.join(', '));
   postings.push(res.posting);
@@ -461,6 +479,8 @@ const out = b.postings.map((p) => {
   if (p.contact_email) row['Kontakt E-Mail'] = p.contact_email;
   // Stored for comparison only; never a contact for the call (ADR-0014 F1, ADR-0030).
   if (p.hiring_team_text) row['Hiring-Team (TheirStack)'] = p.hiring_team_text;
+  // #306: only with Config theirstack_original_url = true; Airtable refuses a field that does not exist.
+  if (p.original_url) row['Original-URL'] = p.original_url;
   if (firmaFor[p.anzeigen_key]) row['Firma'] = [firmaFor[p.anzeigen_key]];
   if (runIds[p.provider_run_id]) row['Quell-Lauf'] = [runIds[p.provider_run_id]];
   return row;
@@ -893,6 +913,7 @@ export default workflow('stepsales-theirstack-import', 'StepSales – TheirStack
   .to(readClosed)
   .to(readKnown)
   .to(readFirmen)
+  .to(readSwitch)
   .to(build)
   .to(runRows)
   .to(hasRuns.onTrue(saveRuns).onFalse(knownRows))
@@ -938,7 +959,7 @@ export default workflow('stepsales-theirstack-import', 'StepSales – TheirStack
   .add(alertRows)
   .to(writeAlerts)
   .add(note)
-  .group('Lesen und aufbereiten', [readBuffer, readClosed, readKnown, readFirmen, build], { description: 'Offene Ereignisse, alle job.closed, TheirStack-Anzeigen und Firmen lesen; über lead-core abbilden.' })
+  .group('Lesen und aufbereiten', [readBuffer, readClosed, readKnown, readFirmen, readSwitch, build], { description: 'Offene Ereignisse, alle job.closed, TheirStack-Anzeigen und Firmen lesen; über lead-core abbilden.' })
   .group('Speichern', [runRows, hasRuns, saveRuns, knownRows, hasKnown, updateFirma, newRows, hasNew, createFirma, rereadFirmen, postingRows, hasPostings, savePostings, attachRows, hasUpload, upload], { description: 'Quell-Läufe je Fundort, Firmen, Stellenanzeigen, Datensatz als Anhang. Jede Stufe läuft genau einmal.' })
   .group('Geschlossen und Abschluss', [closeRows, hasClose, setOffline, bufferRows, markBuffer, overview, logRun], { description: 'job.closed → Online aus, Ereignisse markieren, Übersicht ins Fehler-Log.' })
   .group('Überwachung', [loadConfig, balance, webhookIdNode, hasWebhookId, failedEvents, lastEvent, check, isCleanup, cleanup, alertRows, writeAlerts], { description: 'Guthaben, fehlgeschlagene Zustellungen und Tage ohne Ereignis gegen Config; Meldung als error ins Fehler-Log.' });

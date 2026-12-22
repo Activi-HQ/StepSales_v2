@@ -22,7 +22,7 @@ Dazu kommen die Seiten je Bereich (#222, Abschnitt „Seiten“). Betrieb, Secre
 | Leitungen | wirksame Zahl, belegt, frei; Hinweis, wenn der Wunsch über der Obergrenze liegt | `Config.max_parallel_calls`, `Config.max_parallel_hard_limit`, `Leads.Reserviert bis` |
 | Anrufe | heute und letzte 7 Tage, Ergebnisse, Quote „abgehoben“, Quote „fehlgeschlagen“, Anrufe ohne Ergebnis | `Anrufe` |
 | Warteliste | jetzt wählbar, später geplant, Rückrufe fällig, überfällig, geplant, Rückruf bei gesperrtem Lead, Zweittermine. „Jetzt wählbar“ zählt seit #524 wie der Dispatcher auch Tageslimit, Pflichtangaben der Kampagne und doppelte Nummern (siehe „Spiegel des Dispatchers“) | `Leads`, `Kampagnen`, `Anrufe` |
-| Leads in Prüfung (#288) | Leads mit `Eligibility Status` = `needs_review`: Zahl, Firma, Grund in Klartext, `Geprüft am`, mit Link zum Datensatz. Nur Anzeige; freigegeben wird im Airtable-Interface, die Karte verlinkt auf dessen Seite „Leads in Prüfung“ (`INTERFACE_PAGES.review` in `src/airtable.ts`) | `Leads` |
+| Leads in Prüfung (#288) | Leads mit `Eligibility Status` = `needs_review`: Zahl, Firma, Grund in Klartext, `Geprüft am`, mit Link zum Datensatz. Knöpfe „Freigeben“ und „Ablehnen“ (Abschnitt „Leads in Prüfung entscheiden“); die Karte verlinkt außerdem auf das Airtable-Interface, Seite „Leads in Prüfung“ (`INTERFACE_PAGES.review` in `src/airtable.ts`) | `Leads` |
 | Vorschläge zu den Suchbegriffen (#284) | Zahl der offenen Vorschläge (`Status` = `vorgeschlagen`) mit dem Stand der Zahl und einem Link zur Seite „Berufsgruppen“. Nur Anzeige, kein Knopf; die Karte bleibt aus, solange keine Zahl gelesen werden konnte. Eigene Adresse `/api/jobgroups/open` | `Suchbegriff-Vorschläge` |
 | Prüfliste | gesperrte Leads mit Fehlernotiz, mit Link zum Datensatz | `Leads` |
 | Angebote, Zahlungen, nach der Zahlung | Anzahl je Status, offene Summen, Fristen, Abweichungen | `Angebote`, `Zahlungen`, `Leads.Status` |
@@ -46,7 +46,7 @@ Die Navigation oben wechselt zwischen sechs Seiten (`PAGES` in `public/pages.js`
 | Fehler und Alerts | offene Einträge nach Stufe, Quelle und Workflow; „Alert steht aus“ und „Alert gesendet“; erledigte Einträge der letzten 7 Tage | `Fehler-Log` | `/api/alerts` |
 | Berufsgruppen (#284, nur Anzeige) | letzter Monatsbericht (Datenstand, Kurzfassung, Hinweis bei veralteten Daten), offene Vorschläge zu den Suchbegriffen mit Regel, Kampagne, Kennzahlen, Begründung und Verfallsdatum, Verlauf (angenommen, abgelehnt, verfallen, umgesetzt), aktive Suchbegriffe je Lead-Regel. Der Begriff führt zur Zeile in Airtable; angenommen und abgelehnt wird dort | `Berufsgruppen-Berichte`, `Suchbegriff-Vorschläge`, `Lead-Regeln`, `Kampagnen` | `/api/jobgroups` |
 
-Nicht auf diesen Seiten: die Liste „Leads in Prüfung“ mit Freigabe (#288), die Schalter (#221).
+Nicht auf diesen Seiten: die Liste „Leads in Prüfung“ mit Freigabe (#288), die Schalter (#221); beide stehen auf der Übersicht.
 
 **Seite „Berufsgruppen“ (#284).** Drei Airtable-Anfragen, nur wenn die Seite offen ist, mit demselben Zwischenspeicher wie die anderen Seiten. Die drei Tabellen haben kein Feld `Testdaten`; der Filter Alle / Echtdaten / Testdaten ändert die Seite nicht. Lange Texte sind gekürzt (Kurzfassung 4.000 Zeichen, Begründung und Kennzahlen je 600, höchstens 200 Suchbegriffe je Regel). Die Seite schreibt nichts und hat keinen Knopf (ADR-0029: „Alles andere bleibt Anzeige“; Entscheidung von Denis vom 2026-12-10, 14:04 Uhr). Nicht gebaut: die Zahl der offenen Vorschläge auf der Übersicht. Sie bräuchte bei jedem Abruf der Übersicht eine weitere Airtable-Anfrage (#226); das entscheidet Denis in #284.
 
@@ -129,6 +129,12 @@ Karte „Steuerung“ (`src/control.ts`). Fünf Schalter: Wählbetrieb (`Config.
 
 Geschrieben wird nur mit dem eigenen Secret `AIRTABLE_WRITE_TOKEN`, getrennt vom Lese-Token `AIRTABLE_TOKEN`. Ohne ihn zeigt die Karte nur an, und `/api/control` antwortet 503. Grenzen und Reihenfolge der Schalter (erst der Eintrag im Fehler-Log, dann die Änderung; #364) stehen im Runbook, „Stufe 3: Steuerung“. Außer `/api/control` nimmt der Worker nur `GET` und `HEAD` an.
 
+## Leads in Prüfung entscheiden (#288, Schritt 2)
+
+Im Quelltext seit 2026-12-22, nicht deployt. `src/review.ts`, Adresse `/api/control` mit `action: 'review'`, also mit demselben Schutz und demselben `AIRTABLE_WRITE_TOKEN` wie die Schalter. Der Browser schickt mit, welche Gründe und welches `Geprüft am` er gezeigt hat (`seen`); passt das nicht mehr zum frisch gelesenen Lead, gibt der Worker nicht frei. Felder, Ablauf, Codes und Restlücken: Runbook, „Leads in Prüfung freigeben und ablehnen“, und ADR-0029.
+
+Die Karte hat eine eigene Sperre (`state.reviewBusy`): Während eine Entscheidung läuft, bleibt „Ausschalten“ des Wählbetriebs bedienbar.
+
 ## Was es nicht zeigt
 
 - Den Deploy-Zustand der Agents in LiveKit (Running, Down, Version). Den gibt LiveKit nicht per API-Schlüssel heraus; dafür bleiben `lk agent status` und die LiveKit-Konsole (Runbook, „Stufe 2“). Die Karte „Systeme live“ zeigt nur laufende Räume.
@@ -208,6 +214,7 @@ src/airtable.ts   Lesender Airtable-Zugriff, Tabellen-IDs, Feldnamen, Seitengren
 src/summary.ts    Auswertung als reine Funktionen
 src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quelle mit eigenem Zustand (#67)
 src/control.ts    Karte „Steuerung“: fünf Schalter, Prüfung, Schreiben mit AIRTABLE_WRITE_TOKEN, Protokoll im Fehler-Log (#221)
+src/review.ts     Leads in Prüfung freigeben und ablehnen: Prüfung an frischen Daten, Protokoll, Schreiben, Rücknahme (#288)
 src/pages.ts      Auswertung der Seiten Kampagnen, Leads, Scraping, Fehler und Alerts als reine Funktionen (#222)
 src/page-routes.ts  Antworten der Seiten: /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts; Zwischenspeicher der Zusatztabellen
 src/inflight.ts   Laufende Abrufe teilen: gleichzeitige Anfragen lesen dieselben Tabellen nur einmal
@@ -237,6 +244,8 @@ npm run dev         # Terminal 2: http://localhost:8787
 
 `.dev.vars` ist git-ignoriert und wird nie deployt. `DEV_NO_AUTH=true` wirkt nur auf `localhost`. `npm run dev` startet deshalb mit `--local-upstream localhost`: Ohne das meldet Wrangler dem Worker die Adresse aus `routes`, und die lokale Ausnahme greift nicht.
 
+Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TOKEN:lokal`. In `.dev.vars` wirkt der Name nicht, weil Wrangler von dort nur die Pflicht-Secrets aus `wrangler.jsonc` lädt. Der Ersatz ändert nur seinen Speicher und kennt die Knöpfe der Karte „Leads in Prüfung“, nicht alle Schalter.
+
 ## Einstellungen
 
 | Name | Art | Bedeutung |
@@ -245,7 +254,7 @@ npm run dev         # Terminal 2: http://localhost:8787
 | `TEAM_DOMAIN` | Secret | `https://<team>.cloudflareaccess.com` |
 | `POLICY_AUD` | Secret | AUD-Tag der Access-Anwendung |
 | `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen; je Adresse optional die voreingestellte Sprache (`adresse=bs`, `=en`, `=de`) |
-| `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3). Fehlt er: nur Anzeige |
+| `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3) und die Knöpfe der Karte „Leads in Prüfung“. Fehlt er: nur Anzeige |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY` | Secret, optional | Karte „Systeme live“ (Stufe 2). Fehlt einer: diese Quelle „Nicht eingerichtet“ |
 | `AIRTABLE_BASE_ID`, `AIRTABLE_API_URL`, `CACHE_TTL_SECONDS`, `N8N_API_URL`, `N8N_NAME_PREFIX`, `LIVEKIT_URL` | Variable in `wrangler.jsonc` | keine Geheimnisse |
 | `DEV_NO_AUTH` | Variable, immer `false` | nur `.dev.vars` setzt sie lokal auf `true` |
