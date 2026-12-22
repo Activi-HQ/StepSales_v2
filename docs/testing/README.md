@@ -1,6 +1,6 @@
 # Tester und Coach – Überblick
 
-Stand: 2026-12-02, 22:15 CET; nachgezogen am 2026-12-10 (#315, gelesen im Repo `main` `696c8c7` und in #112) und am 2026-12-14 (Angaben zur LiveKit-CLI aus der LiveKit-Doku; in LiveKit selbst nichts gelesen) und am 2026-12-21 (#315, Deploy-Stand und Console-Transkript über den LiveKit-Cloud-MCP in LiveKit gelesen). Eingerichtet wird Phase 1. Noch ist kein Testlauf eingetragen: `runs/` ist leer, in #112 sind 0 von 12 Läufen abgehakt. Issue #104, Entscheidungen in [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md). Sammel-Issue für die Testläufe der Phase 1: #112.
+Stand: 2026-12-02, 22:15 CET; nachgezogen am 2026-12-10 (#315, gelesen im Repo `main` `696c8c7` und in #112) und am 2026-12-14 (Angaben zur LiveKit-CLI aus der LiveKit-Doku; in LiveKit selbst nichts gelesen) und am 2026-12-21 (#315, Deploy-Stand und Console-Transkript über den LiveKit-Cloud-MCP in LiveKit gelesen). Eingerichtet wird Phase 1. In `runs/` liegt ein Lauf, die Sprach-Simulation vom 2026-12-21; in #112 sind 0 von 12 Läufen abgehakt (gelesen 2026-12-22). Issue #104, Entscheidungen in [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md). Sammel-Issue für die Testläufe der Phase 1: #112.
 
 ## Ziel
 
@@ -26,7 +26,7 @@ Drei Angaben halten das zusammen:
 | [`TESTER-HORMON-SKRIPTE.md`](TESTER-HORMON-SKRIPTE.md) | Sätze für den Tester zu H01 bis H10, je einmal mit und ohne Hormon-Modul (ins Tester-Projekt kopieren) |
 | [`TESTER-PROJEKTANWEISUNG.md`](TESTER-PROJEKTANWEISUNG.md) | Projektanweisung für Codex bzw. ChatGPT |
 | [`COACH.md`](COACH.md) | Coach-Runbook und Bewertungsmatrix |
-| [`EVALS.md`](EVALS.md) | Katalog der Evals in LiveKit (Vorprüfung für den Coach, #328): „Pflichtregeln v1“, Fragen, Kosten, Stand der Eichung |
+| [`EVALS.md`](EVALS.md) | Katalog der Evals in LiveKit (Vorprüfung für den Coach, #328): „Pflichtregeln v1“, Wortlaut der Fragen, Ergebnisse, Kosten, Stand der Eichung, Vorschlag für Tag-Filter und Inbound |
 | [`CHANGE-RULES.md`](CHANGE-RULES.md) | Regeln bei jeder Änderung an Prompt oder Agent-Einstellungen |
 | [`CHANGELOG.md`](CHANGELOG.md) | Änderungsliste zu Prompt und Agent-Einstellungen |
 | [`TESTLAUF-VORLAGE.md`](TESTLAUF-VORLAGE.md) | Vorlage für Laufdatei und Pull-Request-Text |
@@ -112,7 +112,7 @@ Nur gelesene Werte, mit Quelle. Nichts raten. Was im Code steht, ist eine Vorein
 | Weitere Gesprächstexte | [`strategies.py`](../../agent/src/stepsales_agent/strategies.py) (Strategie je Lead-Quelle), [`inbound.py`](../../agent/src/stepsales_agent/inbound.py) (Inbound-Strategien, Entwurf), [`main.py`](../../agent/src/stepsales_agent/main.py) (Anstoß-Sätze `OPENING_NUDGE`, `INBOUND_NUDGE`) | Dateien selbst |
 | Modell und Stimme | Voreinstellung GPT-Live: `openai/gpt-live-1.2` direkt über OpenAI über den globalen Endpunkt (#580), Stimme `marin`; Backend-Modell `gpt-6-luna` (#578). Änderbar über `STEPSALES_MODEL`, `STEPSALES_VOICE` und `STEPSALES_GPTLIVE_BACKEND_MODEL` | `agent/src/stepsales_agent/config.py` |
 | Fiktiver Lead im Web-Test | „TEST Musterbau GmbH“, „Herr Test“, HR-Leitung, Stelle „Bauleiter (m/w/d)“, Pakete „TEST-Paket S/M“ | [`agent/src/stepsales_agent/web_test.py`](../../agent/src/stepsales_agent/web_test.py) |
-| Vorhandene Simulationen | Sprach-Szenarien für `lk agent simulate`: zwei bestehende (Angebot per Mail, „nicht mehr anrufen“), zehn neue, von Denis am 2026-12-14 freigegeben, noch nicht gelaufen (#314); Ablauf und Kosten in [`deploy.md`](../runbooks/deploy.md), „Sprach-Simulation“ | [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml) |
+| Vorhandene Simulationen | Sprach-Szenarien für `lk agent simulate`: zwei bestehende (Angebot per Mail, „nicht mehr anrufen“), zehn aus #314, von Denis am 2026-12-14 freigegeben, dazu B01 und B05, freigegeben am 2026-12-22 (#112). Gelaufen sind B02, B03, B04 und B06 ([Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md)); Ablauf und Kosten in [`deploy.md`](../runbooks/deploy.md), „Sprach-Simulation“ | [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml) |
 | Automatische Tests zum Prompt | Wortlaut-Prüfungen und Verhaltenstests im Textmodus | [`agent/tests/test_prompts.py`](../../agent/tests/test_prompts.py), [`agent/tests/test_behavior_live.py`](../../agent/tests/test_behavior_live.py) |
 | Agent Observability | laut Denis eingeschaltet (2026-12-02), nicht im Repo prüfbar | Angabe Denis |
 | Label `coach:todo` | angelegt am 2026-12-02 | GitHub |

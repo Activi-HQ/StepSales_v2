@@ -96,7 +96,7 @@ Node „Select calls“ in [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.
 | Lead hat eine Kampagne | Leads ohne `Kampagne` liest der Dispatcher gar nicht |
 | Die Kampagne läuft heute | `Status` = `Aktiv` (`Test` nur für Testdaten-Leads), `Start` erreicht, `Ende` nicht vorbei (Tag in `Config.timezone`), `Rechtsgrundlage` gesetzt |
 | Die Kampagne ist gültig | `Kampagnen-ID` im richtigen Format, `Kampagne` und `Produkt` vorhanden und nicht zu lang |
-| Es gibt einen gültigen Leitfaden | `Status` = `Aktiv` (`Test` nur für Testdaten), alle Pflichtfelder da, keine Grenze überschritten, `Einwände` im Format `Einwand => Antwort`, `Rabatt-Modus` leer oder `nie_als_einstieg` |
+| Es gibt einen gültigen Leitfaden | `Status` = `Aktiv` (`Test` nur für Testdaten), alle Pflichtfelder da, keine Grenze überschritten, `Einwände` im Format `Einwand => Antwort`, `Rabatt-Modus` leer, `nie_als_einstieg` oder `aktion_darf_genannt_werden` |
 | Die Grenzen der Kampagne sind nicht erreicht | `Anteil Leitungen %` (Anteil an den Leitungen, abgerundet, bei einem Anteil über 0 mindestens eine) und `Tageslimit Anrufe` |
 
 Welcher Leitfaden: der mit dem `Einsatz`, der zu `Leads.Strategie` passt, sonst `standard`. Bei mehreren gewinnt die höchste `Version`.
@@ -113,7 +113,7 @@ Welcher Leitfaden: der mit dem `Einsatz`, der zu `Leads.Strategie` passt, sonst 
 
 Die Grenzen (Längen, Zahl der Einträge, Format) sind dieselben wie im Agent. Was der Agent ablehnen würde, wählt der Dispatcher nicht. Ein Leitfaden mit ungültigen Feldern wird still übergangen; eine Meldung dafür gibt es laut README noch nicht.
 
-Der Dispatcher schreibt am Anruf fest, womit gewählt wurde: `Anrufe.Kampagne`, `Anrufe.Strategie` = `<Kampagnen-ID>/<Einsatz>`, `Anrufe.Prompt-Version` = Version des Leitfadens.
+Der Dispatcher schreibt am Anruf fest, womit gewählt wurde: `Anrufe.Kampagne`, `Anrufe.Strategie` = `<Kampagnen-ID>/<Einsatz>`, `Anrufe.Prompt-Version` = Version des Leitfadens, nach „+“ die Textversion der Kampagne (#224): eine Kennung, die n8n aus dem Wortlaut von `Produkt`, `Ziel` und dem Hinweis der Aktion rechnet ([`STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 6).
 
 ## 3. Wie die Kampagne zur Agentin kommt
 
@@ -129,7 +129,7 @@ Der Dispatcher schreibt am Anruf fest, womit gewählt wurde: `Anrufe.Kampagne`, 
 | `leitfaden.fragen`, `.verboten`, `.einwaende` | höchstens 8 Einträge zu je 300 Zeichen |
 | `leitfaden.version` | Buchstaben, Ziffern, Punkt, Unterstrich, Bindestrich, höchstens 40 Zeichen |
 | `leitfaden.einsatz` | einer der sieben Werte oben |
-| `leitfaden.rabatt_modus` | nur `nie_als_einstieg` |
+| `leitfaden.rabatt_modus` | `nie_als_einstieg` (Standard) oder `aktion_darf_genannt_werden` (#229) |
 
 **Fail-closed:** Fehlt `campaign` bei einem ausgehenden Anruf oder ist ein Feld ungültig oder zu lang, wählt der Agent nicht. Zu lange Texte werden nicht still gekürzt.
 
@@ -147,14 +147,14 @@ Eine Aktion ist ein benannter Rabatt mit Zeitraum. Sie wirkt an zwei Stellen.
 
 **Beim Rechnen** (`create_offer` und `kanaele_empfehlen`, Funktion `pickAktion` in [`agent-tools.ts`](../../n8n/workflows/src/agent-tools.ts), #213):
 
-- Eine Aktion kommt in Frage, wenn sie `Aktiv` ist, zur Kampagne des Leads gehört, am Tag des Anrufs im Zeitraum liegt und ihr `Prozent` größer 0 und höchstens der Deckel ist. Der Deckel ist die Rabattgrenze des Pakets oder `Config.kanal_max_rabatt_prozent`.
+- Eine Aktion kommt in Frage, wenn sie `Aktiv` ist, zur Kampagne des Leads gehört, am Tag des Anrufs im Zeitraum liegt und ihr `Prozent` größer 0 und höchstens der Deckel ist. Der Deckel ist die Rabattgrenze des Pakets (`Pakete.Max Rabatt`, leer → `Config.default_max_rabatt_prozent`). Für Kanal-Angebote gilt seit #460 keine Aktion.
 - Passen mehrere, gewinnt die speziellste Ebene: `angebot`, `kanal`, `kanal_art`, `portal`, `kampagne`. Danach die kleinste `Priorität`, dann der Name.
 - `fester_aktionsrabatt`: Der Rabatt ist immer der Wert der Aktion. Der Wert der Agentin zählt nicht.
 - `verhandlungsrabatt_bis`: Die Aktion ersetzt die Obergrenze. Die Agentin braucht weiter eine Begründung.
 - Mit Aktion setzt n8n `Angebote.Aktion` und `Angebote.Kampagne`. Das Angebot gilt höchstens bis zum Ende der Aktion.
 - Die Agentin bekommt nur Name, Prozent und „gültig bis“, nie die Regel.
 
-Alle Regeln: [`tools-webhook.md`](../contracts/tools-webhook.md), Abschnitt „Aktionen“. Die fachliche Leitplanke „nie Rabatt als Einstieg“ gilt weiter ([`AGENTS.md`](../../AGENTS.md) §5).
+Alle Regeln: [`tools-webhook.md`](../contracts/tools-webhook.md), Abschnitt „Aktionen“. Die fachliche Leitplanke „nie Rabatt als Einstieg“ gilt weiter, außer der Leitfaden hat `Rabatt-Modus` = `aktion_darf_genannt_werden` und es gilt eine Aktion ([`AGENTS.md`](../../AGENTS.md) §5, #229).
 
 ## Status einer Kampagne und eines Leitfadens
 
@@ -194,7 +194,7 @@ Der Ordner [`docs/kampagnen/`](../kampagnen/README.md) enthält die Checkliste a
 
 ## Offen
 
-Nicht entschiedene Punkte stehen in [ADR-0028](../adr/0028-kampagnen-modell.md), Abschnitt „Offen“ (unter anderem: Aktion über 10 %, Rabatt als Aufhänger, Rechtsgrundlage für ältere Anzeigen, Rufnummer je Kampagne), und in `schema.md`, „Offen und Annahmen“.
+Nicht entschiedene Punkte stehen in [ADR-0028](../adr/0028-kampagnen-modell.md), Abschnitt „Offen“ (unter anderem: Aktion über 10 %, Rechtsgrundlage für ältere Anzeigen, Rufnummer je Kampagne), und in `schema.md`, „Offen und Annahmen“.
 
 ## Tests
 
@@ -204,7 +204,7 @@ Nicht entschiedene Punkte stehen in [ADR-0028](../adr/0028-kampagnen-modell.md),
 | Kampagne im Dispatcher | `test_n8n_dispatcher_kampagne.py` |
 | Kampagne im Inbound; Auswahl-Code gleich dem Dispatcher | `test_n8n_inbound_kampagne.py`, `test_inbound.py` |
 | Regeln je Status gegen Dispatcher und Inbound; Szenarien-Kapitel nennt nur vorhandene Tests (#224) | `test_kampagnen_status_regeln.py` |
-| Hinweis „Aktiv ohne Testlauf“ im Tagesbericht (#224) | `test_n8n_tagesbericht_testlauf.py` |
+| Hinweise „… ohne Testlauf“ im Tagesbericht (#224) | `test_n8n_tagesbericht_testlauf.py` |
 | Aktionen im Angebot | `test_n8n_aktionen.py` |
 | Zuordnung am Lead und Lead-Regeln | `test_lead_campaign.py`, `test_lead_rules.py` |
 | Tabellen in `schema.json` gegen Code und Aufnahme-Datei | `test_kampagnen_schema.py`, `test_kampagne_vorlage.py` |

@@ -19,12 +19,19 @@ Für Denis. Ziel: der Workflow „StepSales – Zahlung“ läuft einmal komplet
 
 1. Vorhandene Credential **StepSales Stripe Test** (Typ **Stripe API**) verwenden. Nur falls sie fehlt: unter Credentials neu anlegen, Name genau **StepSales Stripe Test**, Testschlüssel (`sk_test_…`) hinterlegen. Änderungen in n8n brauchen vorher ein eigenes „bestätige“; keine zweite Credential gleichen Namens anlegen.
 2. Workflow aus `n8n/workflows/src/zahlung.ts` anlegen (Claude macht das auf Zuruf: `validate_workflow` → `create_workflow_from_code`), Credentials „StepSales Stripe Test“ und „StepSales Airtable“ zuweisen.
-3. **Keine Server-Variablen nötig** (seit 2026-12-03): der Workflow prüft die Echtheit eines Webhooks, indem er das Event mit dem eigenen API-Schlüssel bei Stripe abfragt (`GET /v1/events/{id}`). Ein Webhook-Secret (`whsec_…`) wird nicht gebraucht.
+3. **Keine Server-Variablen nötig.** Der Workflow prüft einen Webhook zweifach (#232): zuerst die Signatur von Stripe, danach fragt er das Event mit dem eigenen API-Schlüssel bei Stripe ab. Für die Signatur braucht n8n das Signing Secret des Endpunkts (Abschnitt 3).
 
 ## 3. Webhook in Stripe
 
-1. Entwickler → Webhooks → Endpunkt hinzufügen: `https://n8n.activi.io/webhook/stepsales-stripe`, Ereignis **`invoice.paid`**.
-3. Workflow in n8n aktivieren (nur Testmodus-Schlüssel hinterlegt!).
+Für Denis oder Adel. Die Schritte 3 bis 5 ändern n8n und brauchen je ein eigenes „bestätige“. Das Secret nie in Chat, Ticket oder Bildschirmfoto; direkt von Stripe nach n8n kopieren.
+
+1. Stripe im **Testmodus**: Workbench → Webhooks → „Create an event destination“ → „Your account“ → Format **Snapshot** (nicht „Thin“: der Workflow erwartet `invoice.paid` und eine ID `evt_…`) → Ereignis **`invoice.paid`** → „Webhook endpoint“ → Adresse `https://n8n.activi.io/webhook/stepsales-stripe`. Gibt es den Endpunkt schon, keinen zweiten anlegen.
+2. Auf der Seite des Endpunkts „Reveal secret“ und den Wert (`whsec_…`) kopieren, vollständig mit `whsec_`.
+3. In n8n unter Credentials neu anlegen: Typ **Crypto**, Name genau **`StepSales Stripe Webhook Test`**, Wert in das Feld **Hmac Secret**. Alle anderen Felder leer lassen.
+4. Nach der Übernahme des Workflows prüfen, dass der Node „Sign payload“ genau dieses Credential trägt. n8n hat beim Anlegen schon fremde Credentials zugewiesen.
+5. Workflow in n8n aktivieren (nur Testmodus-Schlüssel hinterlegt!). **Erst nach Schritt 3 und 4:** Ohne Secret lehnt der Workflow jede Meldung ab (`signature_unavailable`), auch echte.
+
+**Secret wechseln:** in Stripe am Endpunkt „Roll secret“ und den alten Wert noch bis zu 7 Tage gelten lassen, dann den neuen Wert in n8n eintragen. In dieser Zeit schickt Stripe beide Signaturen, und eine passende genügt.
 
 ## 4. Airtable Config
 
@@ -47,7 +54,8 @@ Mit einem **Testdaten-Lead** und einem Angebot im Status `sent`. Seit #144 (Stan
 | 5 | In Stripe beim Webhook-Ereignis „Erneut senden“ | nichts ändert sich (Idempotenz) |
 | 6 | Zweite Rechnung erzeugen, in Stripe „Als bezahlt markieren (außerhalb von Stripe)“ | `paid`, `Methode = bank_transfer` |
 | 7 | Dritte Rechnung mit `zahlungsziel_tage = 1`, nicht zahlen, nächster Werktag 08:30 | Fehler-Log „Rechnung überfällig“ |
-| 8 | Webhook mit erfundener Event-ID aufrufen (z. B. `{"id":"evt_FAKE00000000001"}`) | HTTP 400 `event_not_found` |
+| 8 | Webhook ohne Signatur aufrufen, mit erfundener Event-ID (z. B. `{"id":"evt_FAKE00000000001"}`) | HTTP 400 `signature_missing`; im Lauf ist „Stripe: fetch event“ nicht ausgeführt |
+| 8a | Wie 8, mit erfundenem Header `Stripe-Signature: t=<jetzt in Sekunden>,v1=<64 Hex-Zeichen>` | HTTP 400 `signature_invalid`; im Lauf ist „Stripe: fetch event“ nicht ausgeführt |
 | 9 | Wie 1, Lead ohne `Rechnung Straße` | `billing_address_missing`; keine Rechnung und kein Kunde in Stripe |
 | 10 | Wie 1, Lead mit `DNC` = an; danach ein Angebot eines Leads ohne `Testdaten` bei `test_mode=true` | `lead_dnc` bzw. `test_mode`; je ein Eintrag „Rechnung gesperrt“ im Fehler-Log (`warn`); nichts in Stripe |
 | 11 | Nach 1: Tabelle Follow-ups und Postfach prüfen | ein Eintrag `payment_link`, `sent`, Empfänger = Test-Mail; **notieren: kommt im Testmodus eine Mail von Stripe an?** (offen, ADR-0024); das PDF zeigt Empfänger und Anschrift des Kunden und den Vermerk „StepSales, eine Marke der Step2Job GmbH · Angebot …“ |
@@ -58,4 +66,4 @@ Ergebnis je Zeile ins Issue schreiben. Danach `payment_enabled` wieder auf `fals
 
 ## Live-Modus
 
-Erst nach erfolgreichem Test und „bestätige“ von Denis oder Adel: Live-Schlüssel als eigenes Credential („StepSales Stripe Live“), neuer Webhook-Endpunkt im Live-Modus.
+Erst nach erfolgreichem Test und „bestätige“ von Denis oder Adel: Live-Schlüssel als eigenes Credential („StepSales Stripe Live“), neuer Webhook-Endpunkt im Live-Modus und dessen Signing Secret als eigenes Credential („StepSales Stripe Webhook Live“, Typ Crypto, Feld „Hmac Secret“). Das Secret aus dem Testmodus gilt live nicht. Beide Credentials zusammen im Workflow umstellen (#122).

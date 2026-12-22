@@ -108,7 +108,7 @@ Hintergrund: [ADR-0011](../adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0
 | **Eingaben** | `tool`, `call_id`, `lead_id`, `agent`, `seq`, `args` und der Header `Idempotency-Key` ([`tools-webhook.md`](../contracts/tools-webhook.md)). Aus Airtable je Aufruf: `Config`, der Lead, der Anruf; je Tool `Pakete`, `Kanäle`, `Aktionen`, `Angebote`, `Termine` |
 | **Ausgaben** | Antwort an den Agent. `Leads` (Qualifizierung, Status, Rechnungsanschrift, Folgen des Ergebnisses), `Angebote`, `Termine`, `Anrufe` (Ergebnis). Aufrufe: „Mail senden“, „Zahlung“, Google Calendar, „Dispatcher“ |
 | **Fehlerfall** | Ungültige Anfrage: HTTP 400 mit `bad_request`, nichts geschrieben. Fachliche Ablehnung: HTTP 200 mit `ok: false` und einem Fehlercode. Technischer Fehler: der Lauf bricht ab, der Agent bekommt einen 5xx, wiederholt einmal und sagt dann offen, dass das System nicht erreichbar ist. Der Start des Dispatchers am Ende darf scheitern, ohne die Antwort zu ändern |
-| **Config** | `timezone`, `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_attempts`, `retry_slots`, `retry_cycles`, `retry_cycle_days`, `retry_cycle_windows`, `retry_day_gap_workdays`, `retry_min_gap_minutes`, `callback_default_time`, `callback_default_days`, `default_max_rabatt_prozent`, `kanal_max_rabatt_prozent`, `aufschlag_prozent`, `angebot_gueltig_tage`, `termin_dauer_min`, `kalender_dienst`, `kalender_id`, `zweittermin_durch`, `payment_enabled` |
+| **Config** | `kanal_listenpreis_nennen`, `empfehlungsregeln_tabelle` (beide seit #438 im Quelltext, in Airtable nicht angelegt), `timezone`, `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_attempts`, `retry_slots`, `retry_cycles`, `retry_cycle_days`, `retry_cycle_windows`, `retry_day_gap_workdays`, `retry_min_gap_minutes`, `callback_default_time`, `callback_default_days`, `default_max_rabatt_prozent`, `angebot_gueltig_tage`, `termin_dauer_min`, `kalender_dienst`, `kalender_id`, `zweittermin_durch`, `payment_enabled` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Tools Secret“ (Header-Auth), „StepSales Google Calendar“ |
 
 Aufbau: „Validate request“ prüft die Anfrage, dann lesen drei Nodes Config, Lead und Anruf. „Check call lead“ lehnt alle schreibenden Tools mit `call_lead_mismatch` ab, wenn der Anruf zu einem anderen Lead gehört (#523). Dann verzweigt „Route by tool“ auf einen Zweig je Tool.
@@ -116,7 +116,8 @@ Aufbau: „Validate request“ prüft die Anfrage, dann lesen drei Nodes Config,
 | Tool | Was der Zweig tut |
 | --- | --- |
 | `get_packages` | aktive Pakete lesen und zurückgeben |
-| `kanaele_empfehlen` | höchstens drei aktive Kanäle; Preis = `Kanäle.Verkaufspreis netto` aus Airtable, kein Rabatt (#460); Einkauf und Marktpreis verlassen n8n nie. Seit #438 je Kanal `leistungen` und höchstens zwei `aussagen` aus `Marketing-Aussagen` (Node „Channels: find statements“; fail-closed, Regeln im [Vertrag](../contracts/tools-webhook.md)) |
+| `kanaele_empfehlen` | höchstens drei aktive Kanäle; Preis = `Kanäle.Verkaufspreis netto` aus Airtable, kein Rabatt (#460); der Einkauf verlässt n8n nie, der Marktpreis nur mit `Config.kanal_listenpreis_nennen`. Seit #438 je Kanal `leistungen` und höchstens zwei `aussagen` aus `Marketing-Aussagen` (Node „Channels: find statements“; fail-closed, Regeln im [Vertrag](../contracts/tools-webhook.md)) |
+| `kanal_suchen` | sucht im ganzen Katalog nach Name und Alias („Search: list catalog“, danach derselbe Weg wie `kanaele_empfehlen`); nicht anbietbar → nur der Name, dazu Bundle oder Alternative (ADR-0038) |
 | `qualify_lead` | nur genannte Felder am Lead ändern, Score rechnen, Status höchstens anheben |
 | `create_offer` | Paket oder ein bis drei Kanäle; Rabatt gegen die Grenze prüfen; gültige Aktion suchen; Angebot mit Endpreis anlegen |
 | `send_followup` | nur mit `email_confirmed` aus dem Agent-Code (#523); Mail über „Mail senden“; bei einem Angebot danach Status „gesendet“ |
@@ -159,8 +160,8 @@ Der Code, der die Kampagne auswählt, ist eine wörtliche Kopie aus `dispatcher.
 | --- | --- |
 | **Zweck** | Schneller Rückfall, wenn ein Anruf ohne `log_call_outcome` endet (Absturz, Abbruch). Ohne ihn bliebe die Leitung bis zum Ablauf der Reservierung belegt |
 | **Auslöser** | Webhook `POST /webhook/stepsales-livekit`. n8n antwortet sofort mit 200 und arbeitet danach |
-| **Eingaben** | Das LiveKit-Ereignis mit Signatur im Header. Verarbeitet wird nur `room_finished` für Räume mit dem Namen `call-…`. Aus Airtable: der Lead mit dieser `Reservierung`, der Anruf mit dieser `Call-ID` |
-| **Ausgaben** | Nach 15 Sekunden Wartezeit: Trägt der Lead noch genau diese Reservierung und hat der Anruf kein Ergebnis, dann Anruf auf `failed`, Lead: `Reserviert bis` leer, `Wählbar` aus, `Fehlernotiz`. Danach Start des Dispatchers. Mit Ergebnis: nichts |
+| **Eingaben** | Das LiveKit-Ereignis mit Signatur im Header. Verarbeitet wird nur `room_finished` für Räume mit dem Namen `call-…` oder mit dem Merkmal `dnc_pending` in den Raum-Metadaten (#532, auch Inbound). Aus Airtable: der Lead mit dieser `Reservierung`, der Anruf mit dieser `Call-ID` |
+| **Ausgaben** | Nach 15 Sekunden Wartezeit: Trägt der Lead noch genau diese Reservierung und hat der Anruf kein Ergebnis, dann Anruf auf `failed`, Lead: `Reserviert bis` leer, `Wählbar` aus, `Fehlernotiz`. Danach Start des Dispatchers. Mit Ergebnis: nichts. **Mit Merkmal `dnc_pending`** (#532, statt dieses Wegs): Fehlt `DNC` am Lead oder `dnc_requested` am Anruf, wird beides nachgetragen, und im `Fehler-Log` steht „Sperrwunsch nachgetragen · <Call-ID>“ (Stufe `error`, der Alert meldet ihn). Ohne zugeordneten Lead: „Sperrwunsch ohne Lead · <Call-ID>“, von Hand sperren |
 | **Fehlerfall** | Falsche oder fehlende Signatur, falsche Prüfsumme, anderes Ereignis: nichts geschieht. Direkt vor dem Schreiben werden Anruf und Lead noch einmal gelesen, damit ein spät angekommenes Ergebnis nicht überschrieben wird. Abschalten heißt: Workflow deaktivieren; dann gilt wieder der Ergebnisabgleich |
 | **Config** | keine |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales LiveKit“ (prüft die Signatur) |
@@ -215,11 +216,11 @@ Die Vorlagen stehen in der Tabelle `Mail-Vorlagen`; ihre Texte sind in [`airtabl
 | **Auslöser** | Drei: (A) Sub-Workflow „Create invoice“, aufgerufen von Agent-Tools; (B) Webhook `POST /webhook/stepsales-stripe`; (C) Zeitplan `30 8 * * 1-5` |
 | **Eingaben** | (A) `angebot_id`, `email`, optional `lead_id`. (B) ein Stripe-Ereignis; verwendet wird nur dessen ID. (C) nichts. Aus Airtable: `Config`, `Angebote`, `Zahlungen`, `Follow-ups`, `Leads` |
 | **Ausgaben** | (A) Stripe: Kunde, Rechnung, Positionen, Finalisieren, Versand. `Zahlungen` neu (`pending`), Angebot und Lead auf `payment_pending`, `Follow-ups` mit dem Versand. (B) Zahlung, Angebot und Lead auf `paid`, oder `amount_mismatch`. (C) nur Einträge im `Fehler-Log` |
-| **Fehlerfall** | (A) Sperren vor jedem Stripe-Aufruf: Zahlung nicht freigeschaltet, DNC, Testbetrieb ohne Testdaten, Rechnungsanschrift fehlt; jeweils `ok: false` mit Code. Scheitert der Versand, bleibt die Rechnung offen, der Follow-up steht auf `failed`, ein Eintrag geht ins `Fehler-Log`, Antwort `invoice_send_failed`. (B) Unbekanntes Ereignis: 400. Anderer Typ als `invoice.paid`: 200 „ignored“. Betrag oder Modus passt nicht: nicht gebucht, Eintrag im `Fehler-Log`. Die Antwort kommt erst nach dem Schreiben, damit Stripe bei einem Fehler erneut sendet. (C) bucht nie |
+| **Fehlerfall** | (A) Sperren vor jedem Stripe-Aufruf: Zahlung nicht freigeschaltet, DNC, Testbetrieb ohne Testdaten, Rechnungsanschrift fehlt; jeweils `ok: false` mit Code. Scheitert der Versand, bleibt die Rechnung offen, der Follow-up steht auf `failed`, ein Eintrag geht ins `Fehler-Log`, Antwort `invoice_send_failed`. (B) Signatur fehlt, ist falsch oder älter als 5 Minuten: 400, ohne Anfrage an Stripe. Unbekanntes Ereignis: 400. Anderer Typ als `invoice.paid`: 200 „ignored“. Betrag oder Modus passt nicht: nicht gebucht, Eintrag im `Fehler-Log`. Die Antwort kommt erst nach dem Schreiben, damit Stripe bei einem Fehler erneut sendet. (C) bucht nie |
 | **Config** | `payment_enabled`, `stripe_tax_rate_id`, `zahlungsziel_tage`, `rechnung_fusszeile`, `rechnung_position`, `test_mode`, `timezone` |
-| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Stripe Test“ |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Stripe Test“, „StepSales Stripe Webhook Test“ |
 
-Die Echtheit des Webhooks prüft der Workflow, indem er das Ereignis mit dem eigenen Schlüssel bei Stripe abfragt. Ein Webhook-Secret gibt es nicht. Alles Weitere: [`zahlung.md`](../contracts/zahlung.md), Testablauf in [`stripe-test.md`](../runbooks/stripe-test.md).
+Die Echtheit des Webhooks prüft der Workflow zweifach: zuerst die Signatur von Stripe über den Rohtext (Secret im Credential „StepSales Stripe Webhook Test“), danach fragt er das Ereignis mit dem eigenen Schlüssel bei Stripe ab (#232). Alles Weitere: [`zahlung.md`](../contracts/zahlung.md), Testablauf in [`stripe-test.md`](../runbooks/stripe-test.md).
 
 ### Nach Zahlung
 
@@ -246,8 +247,9 @@ Entscheidung: [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md).
 | **Zweck** | Meldet neue Fehler per E-Mail und Telegram |
 | **Auslöser** | Zeitplan `*/10 * * * *` |
 | **Eingaben** | `Config`, `Fehler-Log` (Stufe `error` oder `critical`, noch kein Alert, nicht erledigt), fehlgeschlagene Mails aus `Follow-ups`, Anrufe, die der Ergebnisabgleich auf `failed` gesetzt hat, ein automatischer Stopp in `Config.dial_enabled`, das Lebenszeichen des Dispatchers in `Config.dispatcher_last_run` (#536): bei `dial_enabled` = `true` in der Anrufzeit älter als 10 Minuten, leer oder nicht lesbar → Eintrag „Dispatcher läuft nicht“ (`error`); Schlüssel fehlt → „Dispatcher-Lebenszeichen nicht eingerichtet“ (`warn`) |
+| **Kostendeckel (#223)** | Stoppt ein Kostendeckel eine Lead-Regel, macht „Alert“ aus der Zeile von „Lead-Quellen (TheirStack)“ im `Fehler-Log` einen eigenen Eintrag „Kostendeckel erreicht“ (`error`), einmal je Lead-Regel und Monat; die technische Zeile wird abgehakt, nicht zusätzlich gemeldet |
 | **Ausgaben** | Fehlende Einträge im `Fehler-Log` (Upsert über `Kurztext`), eine Sammelnachricht per E-Mail und Telegram, danach „Alert gesendet“ = an |
-| **Fehlerfall** | „Alert gesendet“ wird erst nach erfolgreichem Versand gesetzt; sonst versucht es der nächste Lauf erneut. Ein Fehler eines Versandwegs bricht den Lauf nicht ab |
+| **Fehlerfall** | „Alert gesendet“ wird erst nach erfolgreichem Versand gesetzt, seit #223 über die Datensatz-ID; sonst versucht es der nächste Lauf erneut. Ein Fehler eines Versandwegs bricht den Lauf nicht ab |
 | **Config** | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled`; seit #536 `dispatcher_last_run`, `timezone`, `call_days`, `sperrtage`, `call_window_start`, `call_window_end` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“, „StepSales Alerts (Telegram)“ |
 
@@ -362,10 +364,10 @@ Entscheidung: [ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md). 
 | --- | --- |
 | **Zweck** | Macht aus Firmen und Anzeigen Leads und hält bekannte Leads aktuell |
 | **Auslöser** | von Hand |
-| **Eingaben** | `Firmen`, `Stellenanzeigen`, `Leads`, `Kampagnen` (Status Aktiv oder Test), aktive `Lead-Regeln` |
-| **Ausgaben** | Neue Leads nur für Firmen mit dem Ergebnis `eligible` oder `needs_review`, immer `Wählbar` = aus. Bekannte Leads: nur `Eligibility Status`, `Eligibility Gründe`, `Rechtsgrundlage`, `Strategie`, `Score`, Link zur Firma, `Firmen-Schlüssel`, `Anzeige` (nur wenn noch leer), `Kampagne` (nur wenn noch leer), `Geprüft am`, `Regel-Version`. `Status`, `Wählbar` und `DNC` bleiben unberührt |
+| **Eingaben** | `Firmen`, `Stellenanzeigen`, `Leads`, `Kampagnen` (Status Aktiv oder Test), aktive `Lead-Regeln`, drei Schlüssel aus `Config` |
+| **Ausgaben** | Neue Leads nur für Firmen mit dem Ergebnis `eligible` oder `needs_review`, immer `Wählbar` = aus. Bekannte Leads: nur `Eligibility Status`, `Eligibility Gründe`, `Rechtsgrundlage`, `Strategie`, `Score`, Link zur Firma, `Firmen-Schlüssel`, `Anzeige` (nur wenn noch leer), `Kampagne` (nur wenn noch leer), `Geprüft am`, `Regel-Version`. `Status`, `Wählbar` und `DNC` bleiben unberührt. Ausnahme seit #501 (Wiederansprache, nur im Quelltext): Eine neue Anzeige startet einen abgeschlossenen Lead neu (`Status` = `new`, `Wählbar` = aus, `Versuche` = 0, Kampagne neu nach Priorität), nie bei DNC; an einem laufenden Lead wird die Anzeige nur verknüpft. Regeln: [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Abschnitt „Wiederansprache“ |
 | **Fehlerfall** | Ein Fehler in der Bewertung einer Firma führt zu `blocked`, nicht zu einem Anruf. Passt keine Kampagne, bleibt `Leads.Kampagne` leer; der Dispatcher wählt den Lead dann nicht |
-| **Config** | keine |
+| **Config** | `wiederansprache_ab` (leer = keine Wiederansprache), `max_attempts`, `retry_cycles` (#501) |
 | **Credentials im Quelltext** | „StepSales Airtable“ |
 
 Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus der Anzeige, kein DNC an Lead oder Firma (seit #518 auch über gleiche Domain, Nummer oder Firmen-Schlüssel eines DNC-Eintrags), kein Ausschluss (rechtsnah, öffentlich einschließlich Kammern, Krankenkassen und Kirchengemeinden seit #517, Konzern, Personaldienstleister, Sperrliste), Größe und Anzahl der Anzeigen im Rahmen der Lead-Regel, freigegebene Quelle, deutsche Anzeige, frische Daten, mindestens eine Anzeige, die keine Ausbildung, kein Praktikum, kein duales Studium, keine Werkstudenten- oder Trainee-Stelle und keine Abschlussarbeit ist (#320, nur für neue Leads; Quelltext, noch nicht in n8n). Die genaue Liste steht in der README (Abschnitt „Bibliothek `src/lib/`“) und im [Datenvertrag](../lead-intelligence/LEAD_DATA_CONTRACT.md).

@@ -78,6 +78,9 @@ TEST_KANAELE: list[dict[str, Any]] = [
     },
 ]
 
+# Steht im fiktiven Katalog, ist aber nicht im Angebot (Fall „klares Nein mit Alternative“).
+TEST_KANAL_NICHT_IM_ANGEBOT = "TEST-Altportal (fiktiv)"
+
 
 # Fiktiver Anzeigentext für den Browser-Test (#152). Keine echte Anzeige, keine echte Firma.
 TEST_AD_TEXT = (
@@ -160,8 +163,35 @@ class FakeToolsClient:
         fits = [k for k in TEST_KANAELE if budget is None or k["preis_netto"] <= budget]
         if not fits:
             cheapest = min(TEST_KANAELE, key=lambda k: k["preis_netto"])
-            return {"kanaele": [], "guenstigster": cheapest, "test_data": True}
-        return {"kanaele": fits, "test_data": True}
+            return {"kanaele": [], "guenstigster": cheapest, "regel": None, "test_data": True}
+        return {"kanaele": fits, "regel": None, "test_data": True}
+
+    def _kanal_suchen(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Einfacher Textvergleich; die echte Suche (Aliasse, Tippfehler) läuft nur in n8n."""
+
+        def key(text: str) -> str:
+            return "".join(c for c in text.lower() if c.isalnum())
+
+        query = key(str(args.get("suchbegriff", "")))
+        if len(query) < 2:
+            raise ToolRejected("invalid_query", "suchbegriff muss ein Name sein")
+        hits: list[dict[str, Any]] = [
+            {"anbietbar": True, **k, "enthalten_in": []}
+            for k in TEST_KANAELE
+            if query in key(k["name"])
+        ]
+        if not hits and query in key(TEST_KANAL_NICHT_IM_ANGEBOT):
+            hits = [{"name": TEST_KANAL_NICHT_IM_ANGEBOT, "anbietbar": False, "enthalten_in": []}]
+        offered = any(h["anbietbar"] for h in hits)
+        return {
+            "gefunden": bool(hits),
+            "treffer": hits,
+            "alternative": None if offered else TEST_KANAELE[0],
+            "hint": "Im Angebot. Preise sind netto."
+            if offered
+            else "Nicht im Angebot. Das klar sagen und die Alternative nennen. Preise sind netto.",
+            "test_data": True,
+        }
 
     def _create_offer(self, args: dict[str, Any]) -> dict[str, Any]:
         if args.get("kanal_ids"):

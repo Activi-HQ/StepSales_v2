@@ -375,8 +375,20 @@ const guideOk = (lf) => VERSION.test(str(lf['Version'])) && okText(lf['Leitfaden
   && okText(lf['Einstieg'], 600, true) && okText(lf['Positionierung'], 600, true)
   && okLines(lf['Fragen']) && okLines(lf['Verboten']) && okLines(lf['Einwände'])
   && lines(lf['Einwände']).every((x) => { const i = x.indexOf('=>'); return i > 0 && x.slice(i + 2).trim() !== ''; })
-  && (!lf['Rabatt-Modus'] || lf['Rabatt-Modus'] === 'nie_als_einstieg');
+  && (!lf['Rabatt-Modus'] || ['nie_als_einstieg', 'aktion_darf_genannt_werden'].includes(lf['Rabatt-Modus']));
 const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false);
+// #224: Textversion. Kennung aus dem Wortlaut (FNV-1a, 8 Hex-Zeichen), nicht von Hand gepflegt: Wer einen Text ändert,
+// bekommt ohne Zutun eine neue. k = Produkt und Ziel, a = Hinweis der Aktion, i = Inbound-Bezug und Inbound-Hinweise.
+// Leerraum zählt nicht, weil die Agentin jeden Text auf eine Zeile bringt.
+const fingerprint = (parts) => {
+  const s = parts.map((x) => str(x).replace(/\\s+/g, ' ')).join('\\n');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i += 1) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+};
+const campaignTextId = (c) => 'k' + fingerprint([c['Produkt'], c['Ziel']]);
+const hintTextId = (hint) => (str(hint) ? 'a' + fingerprint([hint]) : '');
+const inboundTextId = (c) => (str(c['Inbound-Bezug']) || lines(c['Inbound-Hinweise']).length ? 'i' + fingerprint([c['Inbound-Bezug']].concat(lines(c['Inbound-Hinweise']))) : '');
 const guides = rows('Find guides');
 // Leitfaden: passender Einsatz aus Leads.Strategie, sonst „standard“. Bei mehreren gewinnt die höchste Version.
 const pickGuide = (c, lead, test) => {
@@ -403,6 +415,7 @@ const campaignBlock = (c, lf, hint) => ({
   produkt: str(c['Produkt']),
   ziel: str(c['Ziel']) || null,
   aktionshinweis: hint,
+  textversion: [campaignTextId(c), hintTextId(hint)].filter(Boolean).join('.'),
   leitfaden: {
     name: str(lf['Leitfaden']), einsatz: lf['Einsatz'] || 'standard', version: str(lf['Version']),
     ziel: str(lf['Ziel']), einstieg: str(lf['Einstieg']), positionierung: str(lf['Positionierung']),
@@ -755,7 +768,8 @@ return $('Confirm reservation').all().map((item) => {
     'Kampagne': [sel.campaign_record_id],
     // Gleiches Format wie campaign.call_labels im Agent.
     'Strategie': sel.campaign.id + '/' + sel.campaign.leitfaden.einsatz,
-    'Prompt-Version': sel.campaign.leitfaden.version,
+    // #224: Version des Leitfadens, nach „+“ die Textversion der Kampagne.
+    'Prompt-Version': sel.campaign.leitfaden.version + (sel.campaign.textversion ? '+' + sel.campaign.textversion : ''),
     _metadata: JSON.stringify(meta),
   } };
 });`

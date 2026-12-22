@@ -94,7 +94,7 @@ Seit 2026-12-21 (#580, Entscheidung Denis): `OpenAI` für Outbound **und** Inbou
 Neue Felder:
 
 - **Leads:** `Firma (Datensatz)` (Link Firmen), `Strategie`, `Eligibility Status`, `Eligibility Gründe`, `Rechtsgrundlage`, `Geprüft am`, `Regel-Version`.
-- **Anrufe:** `Strategie`, `Prompt-Version` (für T11).
+- **Anrufe:** `Strategie`, `Prompt-Version` (für T11). `Prompt-Version` = Version des Leitfadens, seit #224 im Quelltext nach „+“ die Textversion der Kampagne, zum Beispiel `2026-12-10.1+k1a2b3c4d` ([`STATUS-REGELN.md`](../docs/kampagnen/STATUS-REGELN.md), Abschnitt 6). Kein neues Feld.
 - Bereits live, bisher nicht dokumentiert (Nachtrag): Leads `Slot`, `Notizen Team`, `Anrufhistorie`, `Firmen-Schlüssel`; Anrufe `Anrufer-Nummer`, `Log-Zeile`.
 
 Regeln:
@@ -123,7 +123,7 @@ Angelegt am 2026-12-06, 01:53 Uhr (Freigabe des Owners im Chat, 01:50 Uhr). `sch
 
 20. **Abgeleitete Domain ist kein Schlüssel:** `Firmen.Website-Domain` dient dem Firmen-Abgleich nur, wenn `Website-Domain Quelle` = `website` ist (leer zählt als `website`, weil bisher nur echte Websites gespeichert wurden). Eine Domain aus der E-Mail-Adresse der Anzeige füllt das Feld, legt aber nie zwei Firmen zusammen. Eine echte Website ersetzt sie.
 21. **Anschrift aus einem Text:** `Straße` wird nur zusammen mit der PLZ gesetzt, mit der sie in der Quelle steht. Die Anschrift ist ein Vorschlag; die Agentin lässt sie im Gespräch bestätigen (#143).
-22. **Bestehende Leads:** `Anzeige` wird nur gesetzt, wenn der Lead noch keinen Link hat und eine Anzeige der Firma denselben Titel trägt wie `Anzeigen-Titel`.
+22. **Bestehende Leads:** `Anzeige` wird nur gesetzt, wenn der Lead noch keinen Link hat und eine Anzeige der Firma denselben Titel trägt wie `Anzeigen-Titel`. Seit #501 (nur Quelltext, nicht in n8n) kommen neue Anzeigen dazu: an einem laufenden Lead hinten angehängt, bei einem Neuanlauf vorn eingefügt (die zuletzt importierte zuerst), die bisherigen Links bleiben dahinter. Die erste Anzeige im Feld ist die, für die angerufen wird (Dispatcher, Inbound). „Neu“ misst `lead-core` am Zeitpunkt, zu dem Airtable den Datensatz der Anzeige angelegt hat (`createdTime` der API, kein Feld der Tabelle); `Abgerufen am` taugt dafür nicht, weil jeder spätere Abruf es überschreibt.
 
 ## TheirStack als Lieferant (ADR-0030, Issue #252)
 
@@ -309,7 +309,7 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Art | Single select | Basis, Jobbörse, Social Media, Programmatic, Regional, Fachportal, Bundle |
 | Laufzeit Tage | Zahl | Laufzeit der Schaltung |
 | Einkauf netto | Währung | Unser Einkauf bei Stellencockpit |
-| Listenpreis SC | Währung | **Marktpreis** (#460): Listenpreis laut Stellencockpit; verlässt n8n nie |
+| Listenpreis SC | Währung | **Marktpreis** (#460): Listenpreis laut Stellencockpit. Geht nur mit `Config.kanal_listenpreis_nennen` = `true` als „Listenpreis des Anbieters“ an die Agentin (ADR-0038, Entscheidung Denis 2026-12-22) |
 | Verkaufspreis netto | Währung (`fldatrPgNKc07i9Ub`) | **Preis, zu dem die Agentin verkauft** (#460). Nie darunter, kein Rabatt. Angelegt 2026-12-16 („bestätige“ Denis), Werte trägt Denis ein |
 | Rabatt zum Marktpreis % | Formel (`fldruJnDwaEPKCKRW`) | Nur Anzeige: `ROUND((1 − Verkaufspreis netto / Listenpreis SC) × 100, 1)`, leer ohne beide Preise. Kein Abschlag; n8n liest das Feld nicht. Angelegt 2026-12-16 |
 | Enthält | Text | Leistungsumfang |
@@ -323,6 +323,37 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Marketing-Aussagen | Link → `Marketing-Aussagen` (`fld0oCZnbrTdjoiYU`) | Gegenfeld; entstand mit dem Link `Marketing-Aussagen.Kanäle` |
 
 198 Einträge, 11 aktiv (Stand 2026-12-07). **Testpreise im Piloten** (Entscheidung Denis, 2026-12-16, #460): Bei allen 11 aktiven Kanälen stehen `Listenpreis SC` = 3.500 € und `Verkaufspreis netto` = 3.000 € (Rabatt zum Marktpreis 14,3 %). Die Werte sind absichtlich gleich und hoch, damit sie in Angebot, Rechnung und Zahlungslink sofort als Testwerte erkennbar sind; mit ihnen ist jeder aktive Kanal anbietbar. Echte Preise trägt Denis vor dem Echtbetrieb ein. Die früheren Werte von `Listenpreis SC` stehen in #460 (Kommentar vom 2026-12-16). Seit #460 (Entscheidung Denis, 2026-12-16): Preis = `Verkaufspreis netto`, genau so wie eingetragen; n8n rechnet nichts. Angeboten wird ein Kanal nur mit `Aktiv`, `Einkauf netto` > 0, `Listenpreis SC` > 0 und `Verkaufspreis netto` ≥ `Einkauf netto`. Bis #460: Verkaufspreis = `Einkauf netto` × (1 + `Config.aufschlag_prozent`/100), aufgerundet auf volle Euro; berechnet nur in n8n (`kanaele_empfehlen`). Kanäle ohne Einkaufspreis (0 € oder leer) werden nie angeboten.
+
+### Kanal-Wissen: weitere Felder und `Empfehlungsregeln` (ADR-0038, Schritte B und C) – Vorschlag, in Airtable noch nicht angelegt
+
+**Am 2026-12-22 ist nichts davon angelegt;** das Anlegen braucht ein eigenes „bestätige“. Darum stehen die Felder nicht in `schema.json`; die IDs kommen nach dem Anlegen dorthin. Der Quelltext (`kanaele_empfehlen`, `kanal_suchen` in „Agent-Tools“) läuft ohne sie: Die Lese-Nodes auf `Kanäle` haben keine Feldliste, ein fehlendes Feld zählt als leer.
+
+Neue Felder in `Kanäle`:
+
+| Feld | Typ | Zweck |
+|---|---|---|
+| Aliasse | Text, mehrzeilig | Andere Namen und Schreibweisen für `kanal_suchen`, einer je Zeile |
+| Berufsfelder | Mehrfachauswahl | Für welche Berufsfelder der Kanal passt. Werte: `pflege_soziales`, `medizin_praxis`, `handwerk_bau`, `produktion_instandhaltung`, `technik_ingenieure`, `it`, `logistik_lager`, `gastro_hotel`, `handel_kundenservice`, `buero_kaufmaennisch`, `vertrieb`, `ausbildung`, `sonstiges`, `alle` |
+| Region | Single select | `bundesweit`, `regional`, `oesterreich`, `schweiz`. Ausgewertet wird nur `regional`: Der Kanal wird nur bei passendem Ort empfohlen |
+| Gebiet | Text | Nur bei `regional`: Orte oder Bundesländer, durch Komma getrennt. PLZ-Bereiche werden noch nicht ausgewertet |
+| Bestandteile | Link → `Kanäle`, mehrere | Nur bei Bundles: die enthaltenen Einzelkanäle |
+| Alternative | Link → `Kanäle`, einer | Welcher Kanal genannt wird, wenn dieser nicht anbietbar ist. Leer: n8n wählt über die Empfehlung |
+
+Neue Tabelle `Empfehlungsregeln` (eine Zeile = für diesen Kundentyp diese Kanäle in dieser Reihenfolge). Nach dem Anlegen kommt ihre Tabellen-ID in `Config.empfehlungsregeln_tabelle`; vorher liest sie kein Workflow.
+
+| Feld | Typ | Zweck |
+|---|---|---|
+| Regel | Text (primär) | Name; ohne Namen zählt die Regel nicht |
+| Berufsfeld | Single select | Werte wie `Kanäle.Berufsfelder`; Pflicht, sonst zählt die Regel nicht |
+| Region | Single select | `egal`, `bundesweit`, `regional`; leer = `egal` |
+| Dringlichkeit | Single select | `egal`, `niedrig`, `mittel`, `hoch`; leer = `egal` |
+| Budget bis | Währung | Optional. Gilt nur, wenn ein Budget genannt ist und höchstens so hoch ist |
+| Kanal 1, Kanal 2, Kanal 3 | je ein Link → `Kanäle` | Reihenfolge der Vorschläge |
+| Begründung | Text | Ein gesprochener Satz, warum Kanal 1 passt (`warum`, höchstens 200 Zeichen). Keine Zahlen |
+| Quelle | Text | Beleg mit Datum. Liest kein Workflow |
+| Kampagne | Link → `Kampagnen` | Optional; leer = alle Kampagnen |
+| Aktiv | Checkbox | Freigabe durch Denis |
+| Priorität | Zahl | Entscheidet bei gleich genauen Regeln, kleinste zuerst; leer zählt als 999 |
 
 ### `Marketing-Aussagen` (ADR-0038, Issue #438)
 
@@ -411,7 +442,7 @@ Wie die Agentin in einer Kampagne vorgeht; ersetzt die Strategien im Code. Schre
 | Positionierung | Text, mehrzeilig | Heute `Strategy.positioning` |
 | Einwände | Text, mehrzeilig | Eine Zeile je Einwand: `Einwand => Antwort`. Heute `Strategy.objections` |
 | Verboten | Text, mehrzeilig | Eine Zeile je Verbot. Die vier Verbote für alle Leitfäden (`COMMON_PROHIBITED`) bleiben im Code |
-| Rabatt-Modus | Single select | Werte: `nie_als_einstieg`, `aktion_darf_genannt_werden`. „nie_als_einstieg“ ist die heutige Regel (AGENTS.md §5). Der zweite Wert ist erst nutzbar, wenn der Owner ihn freigibt (#229) |
+| Rabatt-Modus | Single select | Werte: `nie_als_einstieg`, `aktion_darf_genannt_werden`. Leer = `nie_als_einstieg`, der Standard (AGENTS.md §5). Der zweite Wert erlaubt, eine gültige Aktion schon beim Einstieg zu nennen (Entscheidung Denis, 2026-12-22, #229); ohne gültige Aktion ändert er nichts, auf Kanäle gibt es weiter keinen Rabatt (#460). **Erst setzen, wenn Agent und Workflows mit diesem Stand laufen** (`n8n/workflows/README.md`, „Rabatt-Modus“): Vorher wird der Leitfaden still übergangen oder der Anruf bricht ab |
 | Version | Text | Zum Beispiel `2026-12-09.1`. Wird am Anruf festgehalten (`Anrufe.Strategie`, `Anrufe.Prompt-Version`) |
 | Status | Single select | Werte: `Entwurf`, `Test`, `Aktiv`, `Archiv`. Nur „Aktiv“ geht an echte Anrufe. Änderung = Prompt-Änderung (CHANGE-RULES) |
 | Freigegeben am | Datum | Tag der Freigabe durch den Owner |
@@ -562,15 +593,15 @@ Der „Tagesbericht“ liest für die Kennzahlen und Hinweise je Kampagne nur di
 
 | Tabelle | Felder | Wofür |
 |---|---|---|
-| Kampagnen | `Kampagne`, `Kampagnen-ID`, `Status`, `Ziel`, `Produkt`, `Start`, `Ende`, `Priorität`, `Rechtsgrundlage`, `Testdaten` | Zustand („läuft“ wie im Dispatcher), Reihenfolge, Hinweise „Kampagne endet bald“ und „Kampagne ungültig“. `Ziel` und `Produkt` nur für die Gültigkeitsprüfung des Dispatchers (`campaignOk`: vorhanden, nicht zu lang); ihr Inhalt steht nie im Bericht oder im Fehler-Log |
+| Kampagnen | `Kampagne`, `Kampagnen-ID`, `Status`, `Ziel`, `Produkt`, `Start`, `Ende`, `Priorität`, `Rechtsgrundlage`, `Testdaten`, `Inbound-Bezug`, `Inbound-Hinweise` | Zustand („läuft“ wie im Dispatcher), Reihenfolge, Hinweise „Kampagne endet bald“ und „Kampagne ungültig“. `Ziel` und `Produkt` nur für die Gültigkeitsprüfung des Dispatchers (`campaignOk`: vorhanden, nicht zu lang) und mit den zwei Inbound-Feldern für die Textversion (#224); ihr Inhalt steht nie im Bericht oder im Fehler-Log |
 | Leitfäden (Status `Aktiv` oder `Test`) | dieselben zwölf Felder wie der Dispatcher: `Leitfaden`, `Kampagne`, `Einsatz`, `Ziel`, `Einstieg`, `Fragen`, `Positionierung`, `Einwände`, `Verboten`, `Rabatt-Modus`, `Version`, `Status` | Hinweis „Leitfaden fehlt“ mit derselben Prüfung wie beim Wählen |
-| Aktionen (nur `Aktiv`) | `Aktion`, `Kampagne`, `Aktiv`, `Gültig von`, `Gültig bis` | Hinweis „Aktion läuft aus“ |
+| Aktionen (nur `Aktiv`) | `Aktion`, `Kampagne`, `Aktiv`, `Gültig von`, `Gültig bis`, `Info für die Agentin`, `Gilt für`, `Portal`, `Priorität` | Hinweis „Aktion läuft aus“; die letzten vier für „Aktionstext ohne Testlauf“ (#224), der Text steht nie im Bericht |
 | Leads (wählbar laut Formel des Dispatchers, ohne Zeitpunkt) | `Kampagne`, `Testdaten`, `Versuche`, `Strategie`; in der Formel dazu `Wählbar`, `DNC`, `Telefon` (nur „vorhanden“), `Eligibility Status`, `Status` | Zahl der wählbaren Leads je Kampagne, Hinweise „Kampagne ohne wählbare Leads“ und „Leitfaden fehlt“ |
 | Anrufe, Angebote (zusätzlich zu bisher) | `Kampagne` | Anrufe, Gespräche und Angebote je Kampagne im Zeitraum |
 | Zahlungen (zusätzlich zu bisher) | `Angebot` | Zahlung zählt zur Kampagne ihres Angebots (`Angebote.Kampagne`), wie im Dashboard; `Zahlungen` hat kein Feld für die Kampagne |
 | Fehler-Log (zusätzlich zu bisher) | `Kurztext`; in der Formel `Workflow` | frühere Hinweise des Berichts wiederfinden |
 | Kanäle (höchstens ein Datensatz; #219) | `Kanal`; in der Formel `Aktiv`, `Einkauf netto`, `Listenpreis SC`, `Verkaufspreis netto` (#460) | Testbetrieb erkennen (Regel 3), dieselbe Abfrage wie im Dispatcher. Der Inhalt steht nie im Bericht |
-| Anrufe (nur `Testdaten`, mit `Kampagne` und `Prompt-Version`; #224) | `Kampagne`, `Strategie`, `Prompt-Version`, `Ergebnis`, `Testdaten` | Hinweis „Aktiv ohne Testlauf“: Gibt es zu dem Leitfaden, den echte Leads bekämen, einen Testanruf mit Gespräch? Kein Gesprächsinhalt, keine Personendaten |
+| Anrufe (nur `Testdaten`, mit `Prompt-Version`; #224) | `Typ`, `Kampagne`, `Strategie`, `Prompt-Version`, `Ergebnis`, `Testdaten` | Hinweis „Aktiv ohne Testlauf“: Gibt es zu dem Leitfaden, den echte Leads bekämen, einen Testanruf mit Gespräch? Dazu die drei Hinweise zu den Texten der Kampagne. Kein Gesprächsinhalt, keine Personendaten |
 
 Der Bericht **schreibt** nur ins `Fehler-Log`, per Upsert über `Kurztext` (wie „Alert“), mit `Quelle` = `n8n` und `Workflow` = „StepSales – Tagesbericht“. Er setzt weder `Alert gesendet` noch `Erledigt`. In `Kurztext` und `Meldung` stehen nur Name und ID der Kampagne, Name der Aktion, Datum und Zahlen (Regel 17).
 
@@ -582,11 +613,12 @@ Der Bericht **schreibt** nur ins `Fehler-Log`, per Upsert über `Kurztext` (wie 
 | Leitfaden fehlt | `Leitfaden fehlt · <Kampagnen-ID> · <Tag, an dem es auffiel>` | `error` | die Kampagne hat keinen gültigen Leitfaden im Status `Aktiv`, oder wählbare Leads haben keinen (Prüfung `pickGuide` des Dispatchers) |
 | Kampagne ungültig | `Kampagne ungültig · <Kampagnen-ID> · <Tag, an dem es auffiel>` | `error` | eine Pflichtangabe der Kampagne fehlt oder ist ungültig (Prüfung `campaignOk` des Dispatchers: `Kampagnen-ID`, `Kampagne`, `Produkt`, `Ziel`); der Dispatcher wählt dann keinen ihrer Leads. Die Meldung nennt, welche Angabe betroffen ist, nie ihren Inhalt. Für diese Kampagne entfallen die Hinweise zu Leitfaden und Leads |
 | Aktiv ohne Testlauf (#224) | `Aktiv ohne Testlauf · <Kampagnen-ID> · <Einsatz> <Version>` | `warn` | zu einem Leitfaden, den echte Leads heute bekämen (je `Einsatz` die höchste aktive Version, `pickGuide` des Dispatchers), gibt es keinen Anruf mit `Testdaten`, derselben Kampagne, demselben Einsatz (`Anrufe.Strategie`) und derselben `Prompt-Version`, der ein Gespräch war. Ein Hinweis je Leitfaden, einmal je Kampagne, Einsatz und Version. Ob der Testlauf bestanden ist, steht nicht in Airtable ([`docs/kampagnen/STATUS-REGELN.md`](../docs/kampagnen/STATUS-REGELN.md), Abschnitt 5) |
+| Kampagnentext, Aktionstext, Rückruf-Text ohne Testlauf (#224, Quelltext, noch nicht in n8n) | `<Titel> · <Kampagnen-ID> · <Kennung>` | `warn` | zur aktuellen Textversion (`k…`, `a…`, `i…`) gibt es keinen Testanruf mit Gespräch; beim Rückruf-Text nur, wenn die Kampagne eigene hat, und nur ein eingehender Testanruf zählt. Einmal je Kampagne und Kennung ([`STATUS-REGELN.md`](../docs/kampagnen/STATUS-REGELN.md), Abschnitte 5 und 6) |
 
 - Ist die `Kampagnen-ID` leer oder ungültig, steht an ihrer Stelle die Datensatz-ID der Kampagne.
 - **Keine doppelten Einträge:** Steht ein `Kurztext` schon im Fehler-Log, schreibt der Bericht ihn nicht noch einmal. Bei den drei Hinweisen mit „Tag, an dem es auffiel“ gilt zusätzlich: Solange ein Eintrag dazu offen ist (`Erledigt` aus), entsteht kein neuer, auch nicht an späteren Tagen. Erst wenn jemand `Erledigt` setzt und der Zustand noch oder wieder besteht, schreibt der nächste Bericht einen neuen Eintrag mit dem neuen Tag.
 - **Fällt der Anlass weg,** bleibt der Eintrag stehen, bis jemand `Erledigt` setzt, wie bei allen Einträgen im Fehler-Log. Kein Workflow setzt `Erledigt` an einem bestehenden Eintrag. „Kampagnen-Import“ (#245) und „Lead-Quellen (TheirStack)“ legen ihre eigenen Protokollzeilen der Stufe `info` schon mit `Erledigt` = an an, ebenso Voice Control (#221); solche Zeilen sind keine Hinweise des Berichts.
-- **Meldung über „Alert“:** „Alert“ meldet wie bisher nur `error` und `critical`, einmal je Eintrag. Von den sechs Hinweisen gehen also nur „Leitfaden fehlt“ und „Kampagne ungültig“ als eigene Nachricht raus. Alle sechs stehen jeden Werktag im Tagesbericht, solange sie gelten, und im Dashboard unter den offenen Einträgen.
+- **Meldung über „Alert“:** „Alert“ meldet wie bisher nur `error` und `critical`, einmal je Eintrag. Von diesen Hinweisen gehen also nur „Leitfaden fehlt“ und „Kampagne ungültig“ als eigene Nachricht raus. Alle stehen jeden Werktag im Tagesbericht, solange sie gelten, und im Dashboard unter den offenen Einträgen.
 - **Testbetrieb:** Der Bericht nennt ihn mit Grund, wenn `Config.test_mode` nicht `false` ist, kein Kanal anbietbar ist (Regel 3) oder `Config.anzeigenummer` fehlt, und weist echte Leads dann als „im Testbetrieb nicht gewählt“ aus. Sind die Kanäle nicht lesbar und ist kein anderer Grund bekannt, steht „Testbetrieb unklar“ im Bericht, und wählbare echte Leads tragen den Zusatz „(echte nur, wenn ein Kanal anbietbar ist)“. Der Testbetrieb allein löst keinen Hinweis aus.
 - Nicht lesbare Werte erzeugen keinen Hinweis: ein `Ende` oder `Gültig bis`, das kein Datum ist; eine Tabelle, die sich nicht lesen ließ; `Config.timezone` oder `Config.max_attempts`, die nicht lesbar sind.
 
@@ -743,6 +775,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | max_parallel_calls | 1 | Gleichzeitige Anrufe (Wunsch). Wirksam ist höchstens `max_parallel_hard_limit` ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
 | max_parallel_hard_limit | 3 (Standard im Code, Schlüssel am 2026-12-02 nicht in Airtable) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Dispatcher in n8n gelesen seit 2026-12-02 |
 | loeschfrist_nicht_kunde_monate | 6 (gesetzt 2026-12-17, Entscheidung Denis vom 2026-12-16, #466; davor 60 als Platzhalter; leer → 60) | Monate bis zum Leeren der Personendaten von Leads ohne Kauf, 1–120 (#154, ADR-0026) |
+| wiederansprache_ab | *(leer; **nicht angelegt**, Vorschlag aus #501; Anlegen braucht „bestätige“)* | „Leads aus Firmen“: Zeitpunkt, ab dem die Wiederansprache gilt (#501). Datum (`2026-12-23`) oder Zeitstempel (`2026-12-23T08:00:00+01:00`). Nur Anzeigen, die Airtable danach angelegt hat, starten einen abgeschlossenen Lead neu. Leer, fehlend, doppelt oder kein Datum = aus: Kein Lead wird neu gestartet. Der Wert ist der Schutz davor, dass der erste Lauf nach dem Einbau den Bestand zurücksetzt; er gehört auf den Zeitpunkt der Übernahme nach n8n oder später, nie in die Vergangenheit |
 | loeschfrist_nicht_kunde_ab | letzter_kontakt (gesetzt 2026-12-08) | Startpunkt der Frist: `letzter_kontakt` oder `import` (#154) |
 | loeschung_aktiv | false (gesetzt 2026-12-08; leer = Probelauf) | Nur `true` leert Daten; sonst nur Zählung im Fehler-Log (#154) |
 | suchbegriffe_automatik_aktiv | false | Nur `true` lässt „Vorschlag umsetzen“ schreiben (Suchbegriffe einer Lead-Regel, Status der Vorschläge); sonst zählt der Lauf nur und schreibt eine Zeile je Tag ins Fehler-Log (#205, ADR-0031) |
@@ -756,8 +789,10 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | max_call_seconds | 600 | Harte Gesprächsgrenze |
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
-| aufschlag_prozent | **seit #460 von keinem Workflow gelesen** (Preis = `Kanäle.Verkaufspreis netto`). 10 (vorläufig; von Denis am 2026-12-15 von 40 auf 10 gesetzt, in Airtable gelesen 2026-12-15) | Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136). Leer oder ungültig: Tool antwortet `catalog_not_enabled`. Wert entscheidet Denis; Schlüssel seit 2026-12-07 in Airtable angelegt; endgültiger Wert offen (#180). Geplant: Preisgrundlage Listenpreis minus Rabatt statt Einkauf plus Aufschlag (Entscheidung Denis 2026-12-15, Umsetzung offen, #435). |
-| kanal_max_rabatt_prozent | **seit #460 von keinem Workflow gelesen** (kein Rabatt auf Kanal-Angebote). 10 (vorläufig; in Airtable gelesen 2026-12-09) | Höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07); entscheidet Denis. |
+| aufschlag_prozent | **seit #460 von keinem Workflow gelesen** (Preis = `Kanäle.Verkaufspreis netto`). 10 (vorläufig; von Denis am 2026-12-15 von 40 auf 10 gesetzt, in Airtable gelesen 2026-12-15) | Bis #460: Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136); leer oder ungültig: Tool antwortete `catalog_not_enabled`. Schlüssel seit 2026-12-07 in Airtable angelegt. |
+| kanal_listenpreis_nennen | *(leer = aus; **in Airtable nicht angelegt**, Anlegen braucht „bestätige“)* | Nur `true` liefert der Agentin `listenpreis_anbieter_netto` und `ersparnis_prozent` (`kanaele_empfehlen`, `kanal_suchen`), und nur bei Kanälen, deren Verkaufspreis mindestens 1 % unter `Listenpreis SC` liegt. **Erst einschalten, wenn bei allen aktiven Kanälen echte, belegte Preise stehen** (Entscheidung Denis, 2026-12-22, 13:27 Uhr, #435) |
+| empfehlungsregeln_tabelle | *(leer; **in Airtable nicht angelegt**, Anlegen braucht „bestätige“)* | Tabellen-ID (`tbl…`) von `Empfehlungsregeln`, sobald es die Tabelle gibt (ADR-0038). Leer oder keine gültige ID: Empfehlung ohne Regeln, die Tabelle wird nicht gelesen |
+| kanal_max_rabatt_prozent | **seit #460 von keinem Workflow gelesen** (kein Rabatt auf Kanal-Angebote). 10 (vorläufig; in Airtable gelesen 2026-12-09) | Bis #460: höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07). |
 | firma_name | StepSales | |
 | agent_persona | Lena Berger | |
 | anzeigenummer | *(gesetzt; Wert steht nur in Airtable)* | Berliner Festnetznummer, Issue #9. Ohne Wert bleibt der Dispatcher im Testbetrieb. Eigene Nummer je Kampagne: #243 |

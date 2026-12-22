@@ -93,6 +93,8 @@ Harte Ausschlüsse (zum Beispiel Rechtsanwälte, Notare) und die Sperrliste gelt
 | Was darf sie nie sagen? | `verboten` | ja |
 | Darf die Aktion genannt werden, oder nie als Einstieg? | `rabatt_modus` | ja |
 
+`rabatt_modus`: `nie_als_einstieg` ist der Standard. `aktion_darf_genannt_werden` erlaubt, eine gültige Aktion schon beim Einstieg zu nennen (Entscheidung Denis, 2026-12-22, #229); ohne gültige Aktion ändert er nichts, auf Kanäle gibt es keinen Rabatt (#460).
+
 Heute: sieben feste Strategien im Code. Als Daten geplant in #210 und #211. Den Wortlaut gibt Denis frei.
 
 ## 6. Rückruf (`inbound`)
@@ -115,7 +117,7 @@ Umgesetzt in #214 (Quelltext): Felder `Kampagnen.Inbound-Bezug` und `Kampagnen.I
 | Gültig von, gültig bis | `gueltig_von`, `gueltig_bis` | ja |
 | Gilt für: ganze Kampagne, ein Portal, eine Kanal-Art, einen Kanal oder ein einzelnes Angebot | `gilt_fuer` | ja |
 
-Heute: ein Höchstrabatt für alle (`Config.kanal_max_rabatt_prozent = 10`). Aktionen geplant in #213. Ob eine Aktion über 10 % liegen darf, ist offen (#229).
+Heute (Quelltext): Aktionen sind gebaut (#213) und mindern nur Paket-Angebote. Kanal-Angebote gibt es immer zum Verkaufspreis aus Airtable, ohne Rabatt und ohne Aktion (#460). Wie viel Rabatt erlaubt ist, steht nur in Airtable (#229); eine Aktion über dem Deckel des Pakets wird verworfen.
 
 ## 8. Anrufregeln (`anrufregeln`)
 

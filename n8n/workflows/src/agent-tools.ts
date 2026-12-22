@@ -7,6 +7,9 @@ const T_PAKETE = { __rl: true, mode: 'id', value: 'tblKplkdKcvxC3Lvy', cachedRes
 const T_KANAELE = { __rl: true, mode: 'id', value: 'tblRCiOn7gjjChedo', cachedResultName: 'Kanäle' };
 const T_AKTIONEN = { __rl: true, mode: 'id', value: 'tbltwhCG15ttfQ8aY', cachedResultName: 'Aktionen' };
 const T_AUSSAGEN = { __rl: true, mode: 'id', value: 'tbldRL9ECYi3fxhWK', cachedResultName: 'Marketing-Aussagen' };
+// ADR-0038, Schritt C: Die Tabelle „Empfehlungsregeln“ gibt es in Airtable noch nicht, also auch keine ID. Sie steht nach dem
+// Anlegen in Config.empfehlungsregeln_tabelle; bis dahin läuft „Channels: find rules“ gar nicht („Channels: options“).
+const T_REGELN = { __rl: true, mode: 'id', value: expr("{{ $('Channels: options').first().json.regeln_tabelle }}"), cachedResultName: 'Empfehlungsregeln' };
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
 const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
@@ -80,7 +83,8 @@ const pickAktion = (list, ctx, cap) => {
 // #460 (Entscheidung Denis, 2026-12-16): Der Preis eines Kanals steht fest in Airtable, n8n rechnet nichts.
 // Verkauft wird zu Kanäle.Verkaufspreis netto, nie darunter (kein Rabatt, keine Aktion auf Kanal-Angebote).
 // Anbietbar nur mit Einkauf > 0, Marktpreis (Listenpreis SC) > 0 und Verkaufspreis >= Einkauf; sonst null (fail-closed).
-// Einkauf und Marktpreis verlassen n8n nie.
+// Der Einkauf verlässt n8n nie, der Marktpreis nur mit Config.kanal_listenpreis_nennen (ADR-0038, „Channels result“).
+// Liegt der Verkaufspreis über dem Marktpreis, bleibt der Kanal anbietbar (Entscheidung Denis, 2026-12-22, #435).
 const kanalPreis = (r) => {
   const ek = Number(r['Einkauf netto']);
   const mp = Number(r['Listenpreis SC']);
@@ -117,7 +121,7 @@ const validate = node({
       jsCode: `const j = $input.first().json;
 const b = j.body || {};
 const h = j.headers || {};
-const TOOLS = ['get_packages', 'qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'kanaele_empfehlen', 'save_billing_address'];
+const TOOLS = ['get_packages', 'qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'kanaele_empfehlen', 'save_billing_address', 'kanal_suchen'];
 const bad = (m) => [{ json: { valid: false, response: { ok: false, error: { code: 'bad_request', message: m } } } }];
 if (!TOOLS.includes(b.tool)) return bad('unbekanntes tool');
 if (!/^rec[A-Za-z0-9]{14}$/.test(String(b.lead_id || ''))) return bad('lead_id ungültig');
@@ -191,7 +195,7 @@ const findCall = node({
 
 // #523 (M17): Anruf↔Lead einmal zentral, direkt nach „Find call“, für alle schreibenden Tools. Vorher prüften das nur
 // create_offer und log_call_outcome. Gehört der Anruf (Anrufe.Lead) zu einem anderen Lead als lead_id, kommt
-// call_lead_mismatch, bevor ein Tool etwas liest oder schreibt. Lesende Tools (get_packages, kanaele_empfehlen) laufen weiter.
+// call_lead_mismatch, bevor ein Tool etwas liest oder schreibt. Lesende Tools (get_packages, kanaele_empfehlen, kanal_suchen) laufen weiter.
 // Ohne Anruf-Datensatz oder ohne Lead am Anruf gibt es nichts zu vergleichen (Web-Test, Anruf noch nicht gespeichert).
 const checkCallLead = node({
   type: 'n8n-nodes-base.code',
@@ -247,7 +251,8 @@ const routeTool = switchCase({
           { renameOutput: true, outputKey: 'send_payment_link', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'send_payment_link' }], combinator: 'and' } },
           { renameOutput: true, outputKey: 'log_call_outcome', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'log_call_outcome' }], combinator: 'and' } },
           { renameOutput: true, outputKey: 'kanaele_empfehlen', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'kanaele_empfehlen' }], combinator: 'and' } },
-          { renameOutput: true, outputKey: 'save_billing_address', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'save_billing_address' }], combinator: 'and' } }
+          { renameOutput: true, outputKey: 'save_billing_address', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'save_billing_address' }], combinator: 'and' } },
+          { renameOutput: true, outputKey: 'kanal_suchen', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'kanal_suchen' }], combinator: 'and' } }
         ]
       }
     }
@@ -1308,8 +1313,10 @@ const outcomeRefill = node({
 
 
 // #136 Schritt 4: Kanal-Empfehlung aus dem Katalog. Preis = Kanäle.Verkaufspreis netto aus Airtable (#460, kanalPreis).
-// Einkauf und Listenpreis SC (Marktpreis) verlassen diesen Node nie. Kanal ohne gültigen Verkaufspreis: nicht angeboten.
+// Der Einkauf verlässt „Channels result“ nie, der Listenpreis nur mit Schalter. Kanal ohne gültigen Verkaufspreis: nicht angeboten.
 // #438 (ADR-0038, Schritt A): je Kanal zusätzlich leistungen (Kanäle.Leistungen) und aussagen (Tabelle Marketing-Aussagen).
+// ADR-0038, Schritte B bis D: kanal_suchen (ganzer Katalog), Empfehlungsregeln und Berufsfeld, Listenpreis des Anbieters.
+// Beide Tools teilen sich „Channels: find statements“ bis „Channels result“, damit Auswahl und Preisregel nur einmal existieren.
 const channelsFindActions = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -1331,10 +1338,26 @@ const listChannels = node({
     name: 'List active channels',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kanal', 'Art', 'Laufzeit Tage', 'Einkauf netto', 'Listenpreis SC', 'Verkaufspreis netto', 'Enthält', 'Empfehlen wenn', 'Pitch (1 Satz)', 'Leistungen'] } },
+    notes: 'Absichtlich ohne Feldliste: Airtable lehnt eine Abfrage mit einem unbekannten Feldnamen ab. So laufen die Tools auch, solange Berufsfelder, Region und Gebiet (ADR-0038) nicht angelegt sind. Was an die Agentin geht, bestimmt allein „Channels result“.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}' },
     credentials: AT
   },
   output: [{ json: { id: 'recKANAL000000001', Kanal: 'StepStone (30 Tage)', Art: 'Jobbörse', 'Laufzeit Tage': 30, 'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Verkaufspreis netto': 990, 'Empfehlen wenn': 'Bürokräfte, kaufmännische Stellen', 'Pitch (1 Satz)': 'Die bekannteste Jobbörse für Bürokräfte.' } }]
+});
+
+// kanal_suchen liest den ganzen Katalog (198 Einträge, zwei Seiten): auch ein nicht anbietbarer Kanal muss gefunden werden.
+const searchCatalog = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Search: list catalog',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Ganzer Katalog, auch inaktive Kanäle (ADR-0038 2.3). Ohne Feldliste, damit fehlende Felder (Aliasse, Bestandteile, Alternative) kein Fehler sind.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recKANAL000000001', Kanal: 'TEST-Jobbörse (30 Tage)', Art: 'Jobbörse', 'Laufzeit Tage': 30, 'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Verkaufspreis netto': 990, Aktiv: true } }]
 });
 
 const channelsFindStatements = node({
@@ -1352,6 +1375,45 @@ const channelsFindStatements = node({
   output: [{ json: { id: 'recAUSSAGE0000001', Aussage: 'TEST Aussage (fiktiv)', 'Kanäle': ['recKANAL000000001'], Art: 'eigene_aussage', Aktiv: true, 'Priorität': 1 } }]
 });
 
+const channelsOptions = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Channels: options',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `// Nur eine gültige Tabellen-ID in Config schaltet die Empfehlungsregeln ein; sonst wie bisher ohne Regeln.
+const t = String(cfg.empfehlungsregeln_tabelle || '');
+const ready = /^tbl[A-Za-z0-9]{14}$/.test(t);
+return [{ json: { _regeln: ready, regeln_tabelle: ready ? t : '' } }];`
+    }
+  },
+  output: [{ json: { _regeln: false, regeln_tabelle: '' } }]
+});
+
+const channelsRulesReady = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Channels: rules table set?',
+    parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._regeln }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  }
+});
+
+const channelsFindRules = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Channels: find rules',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    notes: 'Empfehlungsregeln (ADR-0038 1.3). Läuft nur mit Config.empfehlungsregeln_tabelle. Ist die Tabelle nicht lesbar, gilt die Rangfolge ohne Regeln.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_REGELN, returnAll: true, filterByFormula: '{Aktiv}' },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recREGEL000000001', Regel: 'TEST Regel (fiktiv)', Berufsfeld: 'handwerk_bau', Region: 'egal', Dringlichkeit: 'egal', 'Kanal 1': ['recKANAL000000001'], 'Begründung': 'TEST Begründung.', Aktiv: true, 'Priorität': 1 } }]
+});
+
 const channelsResult = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -1360,9 +1422,12 @@ const channelsResult = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: PRE + `const MAX = 3;
+const searching = req.tool === 'kanal_suchen';
+// Je nach Tool ist ein Lese-Node nicht gelaufen; $(…).all() wäre dort in n8n ein Fehler.
+const rowsIf = (name) => ($(name).isExecuted ? rows(name) : []);
 const DR = ['niedrig', 'mittel', 'hoch'];
 const dring = DR.includes(String(a.dringlichkeit || '').toLowerCase()) ? String(a.dringlichkeit).toLowerCase() : 'mittel';
-const budget = a.budget == null || a.budget === '' ? null : Number(a.budget);
+const budget = searching || a.budget == null || a.budget === '' ? null : Number(a.budget);
 if (budget !== null && (!Number.isFinite(budget) || budget <= 0)) return [{ json: fail('invalid_budget', 'budget muss eine positive Zahl (EUR netto) sein') }];
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/ß/g, 'ss');
 const STOP = ['und', 'oder', 'fuer', 'der', 'die', 'das', 'mit', 'bei', 'aus', 'von', 'im', 'in'];
@@ -1371,16 +1436,21 @@ const words = (s) => norm(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 2 && 
 const hit = (text, w) => w.length >= 4 ? text.includes(w) : text.split(/[^a-z0-9]+/).some((t) => t.startsWith(w));
 const brancheW = words(a.branche);
 const regionW = words(a.region);
+// ADR-0038 1.4: feste Liste, gleich im Agent (Berufsfeld in sales_agent.py). Unbekannter Wert = nicht genannt.
+const BERUFSFELDER = ['pflege_soziales', 'medizin_praxis', 'handwerk_bau', 'produktion_instandhaltung', 'technik_ingenieure', 'it', 'logistik_lager', 'gastro_hotel', 'handel_kundenservice', 'buero_kaufmaennisch', 'vertrieb', 'ausbildung', 'sonstiges'];
+const feldArg = String(a.berufsfeld || '').trim().toLowerCase();
+const feld = BERUFSFELDER.includes(feldArg) ? feldArg : null;
 const campaign = [].concat($('Get lead').first().json.Kampagne || ($('Get lead').first().json.fields || {}).Kampagne || [])[0] || '';
 const portal = $('Get lead').first().json['Quelle Portal'] || ($('Get lead').first().json.fields || {})['Quelle Portal'];
 // #460: kein Rabatt auf Kanal-Angebote; Deckel 0 → pickAktion liefert nie eine Aktion.
 const kmax = 0;
-const acts = rows('Channels: find actions');
+const acts = rowsIf('Channels: find actions');
 // #438 (ADR-0038 1.2): Aussagen nur aus der Tabelle Marketing-Aussagen, fail-closed. Geliefert wird eine Aussage nur mit
 // Aktiv, Text, bekannter Art, mindestens einem Kanal und nicht abgelaufenem „Gültig bis“ (der letzte Tag zählt ganz,
 // Config.timezone); herstellerangabe und slogan zusätzlich nur mit Quelle Name und Quelle URL. Je Kanal höchstens 2,
 // nach Priorität, dann Text. An die Agentin gehen text, art und quelle (Name); URL und Datum bleiben in Airtable.
 const txt = (v) => String(v == null ? '' : v).trim();
+const links = (v) => [].concat(v || []);
 const today = DateTime.now().setZone(tz).toISODate();
 const MAX_AUSSAGEN = 2;
 const MAX_LEISTUNGEN = 5;
@@ -1389,53 +1459,159 @@ const isUrl = (v) => ['http://', 'https://'].some((p) => txt(v).toLowerCase().st
 const prio = (x) => (typeof x['Priorität'] === 'number' ? x['Priorität'] : 999);
 const stmts = rows('Channels: find statements').filter((x) => {
   if (x['Aktiv'] !== true || !txt(x['Aussage']) || !ARTEN.includes(x['Art'])) return false;
-  if (![].concat(x['Kanäle'] || []).length) return false;
+  if (!links(x['Kanäle']).length) return false;
   const bis = String(x['Gültig bis'] || '').slice(0, 10);
   if (bis && bis < today) return false;
   if (x['Art'] !== 'eigene_aussage' && (!txt(x['Quelle Name']) || !isUrl(x['Quelle URL']))) return false;
   return true;
 }).sort((x, y) => prio(x) - prio(y) || txt(x['Aussage']).localeCompare(txt(y['Aussage'])));
-const aussagenFor = (id) => stmts.filter((x) => [].concat(x['Kanäle']).includes(id)).slice(0, MAX_AUSSAGEN)
+const aussagenFor = (id) => stmts.filter((x) => links(x['Kanäle']).includes(id)).slice(0, MAX_AUSSAGEN)
   .map((x) => ({ text: txt(x['Aussage']).slice(0, 300), art: x['Art'], quelle: txt(x['Quelle Name']).slice(0, 80) || null }));
 // Kanäle.Leistungen: eine Tatsache je Zeile, höchstens 5; Aufzählungszeichen am Zeilenanfang fallen weg.
-const leistungenOf = (v) => String(v || '').split(/\\r?\\n/).map((z) => z.replace(/^[\\s\\-–•*]+/, '').trim()).filter(Boolean)
-  .slice(0, MAX_LEISTUNGEN).map((z) => z.slice(0, 200));
-const all = rows('List active channels').map((r) => {
-  const preis = kanalPreis(r);
-  if (preis === null) return null;
-  const regel = norm(r['Empfehlen wenn']);
-  const rest = norm([r['Kanal'], r['Art'], r['Enthält']].join(' '));
-  // Regionalportal nur, wenn die Region passt; sonst gar nicht (auch nicht bei dünnem Katalog).
-  if (r['Art'] === 'Regional' && !regionW.some((w) => hit(regel, w) || hit(rest, w))) return null;
-  let score = 0;
-  brancheW.forEach((w) => { if (hit(regel, w)) score += 3; else if (hit(rest, w)) score += 1; });
-  regionW.forEach((w) => { if (hit(regel, w) || hit(rest, w)) score += r['Art'] === 'Regional' ? 3 : 1; });
-  if (dring === 'hoch' && ['Programmatic', 'Social Media', 'Bundle'].includes(r['Art'])) score += 1;
-  const warum = String(r['Empfehlen wenn'] || '').split(/(?<=[.!?])\\s/)[0].trim().slice(0, 200);
+const lines = (v) => String(v || '').split(/\\r?\\n/).map((z) => z.replace(/^[\\s\\-–•*]+/, '').trim()).filter(Boolean);
+const leistungenOf = (v) => lines(v).slice(0, MAX_LEISTUNGEN).map((z) => z.slice(0, 200));
+// Entscheidung Denis (2026-12-22, #435): Listenpreis des Anbieters und Ersparnis erst mit echten Preisen, darum nur mit
+// Config.kanal_listenpreis_nennen = true (Standard aus). Ist der Verkaufspreis nicht niedriger, fehlen beide Zahlen; der
+// Kanal bleibt anbietbar. Abgerundet auf ganze Prozent, unter 1 % keine Ersparnis.
+const nennen = String(cfg.kanal_listenpreis_nennen || '').toLowerCase() === 'true';
+const listenpreis = (r, preis) => {
+  if (!nennen) return {};
+  const lp = Math.round(Number(r['Listenpreis SC']) * 100);
+  const pct = Math.floor((lp - Math.round(preis * 100)) * 100 / lp);
+  return pct >= 1 ? { listenpreis_anbieter_netto: lp / 100, ersparnis_prozent: pct } : {};
+};
+// Einzige Stelle, die festlegt, was über einen Kanal nach außen geht. Der Einkauf gehört nie dazu.
+const kanalOut = (c, grund) => Object.assign({
+  kanal_id: c.r.id,
+  name: txt(c.r['Kanal']),
+  art: c.r['Art'] || null,
+  laufzeit_tage: c.r['Laufzeit Tage'] == null ? null : Number(c.r['Laufzeit Tage']),
+  preis_netto: c.preis,
+  pitch: txt(c.r['Pitch (1 Satz)']) || null,
+  leistungen: leistungenOf(c.r['Leistungen']),
+  aussagen: aussagenFor(c.r.id),
+  warum: txt(grund).slice(0, 200) || String(c.r['Empfehlen wenn'] || '').split(/(?<=[.!?])\\s/)[0].trim().slice(0, 200) || null,
+  aktion: (() => { const k = pickAktion(acts, { campaign: campaign, portal: portal, pkg: null, channels: [{ id: c.r.id, art: c.r['Art'] || null }] }, kmax); return k ? { name: k.name, prozent: k.prozent, gueltig_bis: k.gueltig_bis } : null; })(),
+}, listenpreis(c.r, c.preis));
+// Empfehlungsregeln (ADR-0038 2.2, Schritt 2). Es gewinnt die Regel mit den meisten gesetzten Kriterien, dann eine mit
+// Kampagne, dann kleinste Priorität, dann Name. Ohne Regel-Name oder mit unbekanntem Berufsfeld zählt eine Regel nicht
+// (halb ausgefüllt würde sie sonst für alle Stellen gelten).
+const regionArt = !regionW.length ? null : /bundesweit|deutschlandweit|ganz deutschland|^\\s*deutschland\\s*$/.test(norm(a.region)) ? 'bundesweit' : 'regional';
+const offen = (v) => !txt(v) || txt(v) === 'egal';
+const kriterien = (x) => {
+  const feldOk = x['Berufsfeld'] === 'alle' || (feld !== null && x['Berufsfeld'] === feld);
+  const grenze = Number(x['Budget bis'] || 0);
+  const kamp = links(x['Kampagne']);
+  if (x['Aktiv'] !== true || !txt(x['Regel']) || !feldOk) return -1;
+  if (kamp.length && !kamp.includes(campaign)) return -1;
+  if (!offen(x['Region']) && x['Region'] !== regionArt) return -1;
+  // Bei kanal_suchen ist die Dringlichkeit nicht bekannt: Regeln, die eine verlangen, gelten dort nicht.
+  if (!offen(x['Dringlichkeit']) && (searching || x['Dringlichkeit'] !== dring)) return -1;
+  if (grenze > 0 && (budget === null || budget > grenze)) return -1;
+  return (x['Berufsfeld'] === 'alle' ? 0 : 1) + (offen(x['Region']) ? 0 : 1) + (offen(x['Dringlichkeit']) ? 0 : 1) + (grenze > 0 ? 1 : 0);
+};
+const regel = rowsIf('Channels: find rules').map((x) => ({ x: x, n: kriterien(x) })).filter((x) => x.n >= 0)
+  .sort((p, q) => q.n - p.n || (links(q.x['Kampagne']).length ? 1 : 0) - (links(p.x['Kampagne']).length ? 1 : 0) || prio(p.x) - prio(q.x) || txt(p.x['Regel']).localeCompare(txt(q.x['Regel'])))
+  .map((x) => x.x)[0] || null;
+const mitPreis = (list) => list.map((r) => ({ r: r, preis: kanalPreis(r) })).filter((c) => c.preis !== null);
+// Rangfolge: erst die Kanäle der Regel (1, 2, 3), dann auffüllen nach Stichwörtern und Berufsfeld.
+const empfehlen = (angebot) => {
+  const ids = regel ? ['Kanal 1', 'Kanal 2', 'Kanal 3'].map((k) => links(regel[k])[0]) : [];
+  const ausRegel = ids.filter((id, i) => id && ids.indexOf(id) === i).map((id) => angebot.find((c) => c.r.id === id)).filter(Boolean);
+  const rest = angebot.filter((c) => !ausRegel.includes(c)).map((c) => {
+    const r = c.r;
+    const wenn = norm(r['Empfehlen wenn']);
+    const sonst = norm([r['Kanal'], r['Art'], r['Enthält']].join(' '));
+    const regional = r['Art'] === 'Regional' || r['Region'] === 'regional';
+    const ort = (w) => hit(wenn, w) || hit(sonst, w) || hit(norm(r['Gebiet']), w);
+    // Regionalportal nur, wenn die Region passt; sonst gar nicht (auch nicht bei dünnem Katalog).
+    if (regional && !regionW.some(ort)) return null;
+    let score = 0;
+    brancheW.forEach((w) => { if (hit(wenn, w)) score += 3; else if (hit(sonst, w)) score += 1; });
+    regionW.forEach((w) => { if (ort(w)) score += regional ? 3 : 1; });
+    if (feld) score += links(r['Berufsfelder']).includes(feld) ? 3 : links(r['Berufsfelder']).includes('alle') ? 1 : 0;
+    if (dring === 'hoch' && ['Programmatic', 'Social Media', 'Bundle'].includes(r['Art'])) score += 1;
+    return { c: c, score: score };
+  }).filter(Boolean).sort((x, y) => (y.score - x.score) || (x.c.preis - y.c.preis)).map((x) => x.c);
+  const imBudget = (c) => budget === null || c.preis <= budget;
+  // Die Begründung der Regel gilt nur für Kanal 1 (ADR-0038 1.3).
+  const out = (c) => kanalOut(c, regel && c.r.id === ids[0] ? regel['Begründung'] : '');
   return {
-    score: score,
-    out: {
-      kanal_id: r.id,
-      name: String(r['Kanal'] || '').trim(),
-      art: r['Art'] || null,
-      laufzeit_tage: r['Laufzeit Tage'] == null ? null : Number(r['Laufzeit Tage']),
-      preis_netto: preis,
-      pitch: String(r['Pitch (1 Satz)'] || '').trim() || null,
-      leistungen: leistungenOf(r['Leistungen']),
-      aussagen: aussagenFor(r.id),
-      warum: warum || null,
-      aktion: (() => { const k = pickAktion(acts, { campaign: campaign, portal: portal, pkg: null, channels: [{ id: r.id, art: r['Art'] || null }] }, kmax); return k ? { name: k.name, prozent: k.prozent, gueltig_bis: k.gueltig_bis } : null; })(),
-    },
+    // Günstigster zuerst; bei gleichem Preis die Reihenfolge des Katalogs.
+    alle: angebot.filter((c) => ausRegel.includes(c) || rest.includes(c)).sort((x, y) => x.preis - y.preis).map(out),
+    passend: ausRegel.concat(rest).filter(imBudget).slice(0, MAX).map(out),
+    regel: ausRegel.some(imBudget) ? txt(regel['Regel']).slice(0, 80) : null,
   };
-}).filter(Boolean);
-if (!all.length) return [{ json: fail('no_channels', 'Kein passender aktiver Kanal mit Verkaufspreis') }];
-const byRank = (x, y) => (y.score - x.score) || (x.out.preis_netto - y.out.preis_netto);
-const fits = all.filter((c) => budget === null || c.out.preis_netto <= budget).sort(byRank);
-if (!fits.length) {
-  const cheapest = all.slice().sort((x, y) => x.out.preis_netto - y.out.preis_netto)[0].out;
-  return [{ json: ok({ kanaele: [], guenstigster: cheapest, hint: 'Nichts im Budget. Den günstigsten Kanal nennen und fragen, ob das Budget passt.' }) }];
+};
+
+if (searching) {
+  // ADR-0038 2.3. Schlüssel zum Vergleichen: Kleinbuchstaben, ohne Umlaute (auch ae/oe/ue), ohne „.de“, ohne Trennzeichen.
+  const teile = (s) => norm(s).replace(/(\\.|\\s+punkt\\s+)(de|com|net|org|info|jobs|eu|at|ch)(?![a-z0-9])/g, ' ')
+    .replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u').split(/[^a-z0-9]+/).filter(Boolean);
+  const roh = txt(a.suchbegriff);
+  const q = teile(roh).join('');
+  if (roh.length < 2 || roh.length > 80 || q.length < 2) return [{ json: fail('invalid_query', 'suchbegriff muss ein Name mit 2 bis 80 Zeichen sein') }];
+  const katalog = rows('Search: list catalog').filter((r) => txt(r['Kanal']));
+  const angebot = mitPreis(katalog.filter((r) => r['Aktiv'] === true));
+  if (!angebot.length) return [{ json: fail('no_channels', 'Kein aktiver Kanal mit Verkaufspreis') }];
+  const angebotVon = (id) => angebot.find((c) => c.r.id === id) || null;
+  // Tippfehler: Abstand 1 ab 5 Zeichen, 2 ab 9 Zeichen; darunter nie, sonst träfe „IT“ oder „BA“ etwas Falsches.
+  const toleranz = q.length >= 9 ? 2 : q.length >= 5 ? 1 : 0;
+  const nah = (s) => {
+    if (!toleranz || s.length < 5 || Math.abs(s.length - q.length) > toleranz) return false;
+    let prev = Array.from({ length: q.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= s.length; i++) {
+      const cur = [i];
+      for (let k = 1; k <= q.length; k++) cur[k] = Math.min(prev[k] + 1, cur[k - 1] + 1, prev[k - 1] + (s[i - 1] === q[k - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[q.length] <= toleranz;
+  };
+  // 0 = Name oder Alias gleich, 1 = beginnt so (ab 4 Zeichen) oder enthält ihn als ganzes Wort, 2 = nur ähnlich, 9 = nein.
+  const rang = (name) => {
+    const t = teile(name);
+    const ganz = t.join('');
+    if (!ganz) return 9;
+    if (ganz === q) return 0;
+    const folgen = t.flatMap((_, i) => t.slice(i).map((__, k) => t.slice(i, i + k + 1).join('')));
+    if (folgen.includes(q) || (q.length >= 4 && ganz.startsWith(q))) return 1;
+    return folgen.some(nah) ? 2 : 9;
+  };
+  let funde = katalog.map((r) => ({ r: r, c: angebotVon(r.id), rang: Math.min(...[r['Kanal']].concat(lines(r['Aliasse'])).map(rang)) })).filter((f) => f.rang < 9);
+  // Ähnliche Namen nur, wenn kein Name wirklich passt.
+  const unsicher = funde.length > 0 && funde.every((f) => f.rang === 2);
+  if (!unsicher) funde = funde.filter((f) => f.rang < 2);
+  funde.sort((x, y) => x.rang - y.rang || (y.c ? 1 : 0) - (x.c ? 1 : 0) || (x.c && y.c ? x.c.preis - y.c.preis : 0) || txt(x.r['Kanal']).localeCompare(txt(y.r['Kanal'])));
+  funde = funde.slice(0, MAX);
+  const treffer = funde.map((f) => {
+    const enthalten = angebot.filter((c) => links(c.r['Bestandteile']).includes(f.r.id)).sort((x, y) => x.preis - y.preis).slice(0, MAX)
+      .map((c) => ({ kanal_id: c.r.id, name: txt(c.r['Kanal']), preis_netto: c.preis }));
+    if (!f.c) return { name: txt(f.r['Kanal']), anbietbar: false, enthalten_in: enthalten };
+    const teileNamen = links(f.r['Bestandteile']).map((id) => katalog.find((r) => r.id === id)).filter(Boolean).map((r) => txt(r['Kanal']));
+    return Object.assign({ anbietbar: true }, kanalOut(f.c, ''), teileNamen.length ? { bestandteile: teileNamen } : {}, { enthalten_in: enthalten });
+  });
+  const anbietbar = treffer.filter((t) => t.anbietbar).length;
+  const imBundle = treffer.some((t) => t.enthalten_in.length);
+  let alternative = null;
+  if (!anbietbar && !imBundle) {
+    const fest = funde.length ? angebotVon(links(funde[0].r['Alternative'])[0]) : null;
+    alternative = fest ? kanalOut(fest, '') : empfehlen(angebot).passend[0] || null;
+  }
+  const hint = (unsicher ? 'Nur ein ähnlicher Name gefunden: erst nachfragen, ob dieses Portal gemeint ist. ' : '')
+    + (anbietbar && treffer[0].anbietbar ? 'Im Angebot. Preise sind netto.'
+      : anbietbar ? 'Der erste Treffer ist nicht im Angebot, ein anderer schon. Das klar sagen. Preise sind netto.'
+        : imBundle ? 'Einzeln nicht im Angebot, aber in einem Bundle enthalten. Das klar sagen und das Bundle nennen. Preise sind netto.'
+          : alternative ? 'Nicht im Angebot. Das klar sagen und die Alternative nennen. Preise sind netto.'
+            : 'Nicht im Angebot. Das klar sagen.');
+  return [{ json: ok({ gefunden: treffer.length > 0, treffer: treffer, alternative: alternative, hint: hint }) }];
 }
-return [{ json: ok({ kanaele: fits.slice(0, MAX).map((c) => c.out), hint: 'Erst den ersten Kanal mit einem Satz Begründung nennen, die anderen nur auf Nachfrage. Preise sind netto.' }) }];`
+
+const e = empfehlen(mitPreis(rows('List active channels')));
+if (!e.alle.length) return [{ json: fail('no_channels', 'Kein passender aktiver Kanal mit Verkaufspreis') }];
+if (!e.passend.length) {
+  return [{ json: ok({ kanaele: [], guenstigster: e.alle[0], regel: null, hint: 'Nichts im Budget. Den günstigsten Kanal nennen und fragen, ob das Budget passt.' }) }];
+}
+return [{ json: ok({ kanaele: e.passend, regel: e.regel, hint: 'Erst den ersten Kanal mit einem Satz Begründung nennen, die anderen nur auf Nachfrage. Preise sind netto.' }) }];`
     }
   },
   output: [{ json: { ok: true, data: { kanaele: [] } } }]
@@ -1469,10 +1645,13 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
       .onCase(6, outcomeDecide.to(outcomeStore
         .onTrue(outcomeUpsertCall.to(outcomeLeadPayload.to(outcomeUpdateLead.to(outcomeResult.to(respond)))))
         .onFalse(outcomeResult)))
-      .onCase(7, channelsFindActions.to(listChannels.to(channelsFindStatements.to(channelsResult.to(respond)))))
+      .onCase(7, channelsFindActions.to(listChannels.to(channelsFindStatements.to(channelsOptions.to(channelsRulesReady
+        .onTrue(channelsFindRules.to(channelsResult.to(respond)))
+        .onFalse(channelsResult))))))
       .onCase(8, billingCompute.to(billingCanSave
         .onTrue(billingUpdate.to(billingResult.to(respond)))
-        .onFalse(billingResult))))
+        .onFalse(billingResult)))
+      .onCase(9, searchCatalog.to(channelsFindStatements)))
       .onFalse(respondMismatch))))))
     .onFalse(respondBad))
   .add(outcomeUpdateLead)
@@ -1484,7 +1663,9 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .add(note)
   .group('Gemeinsame Daten', [loadConfig, getLead, findCall], { description: 'Config, Lead und Anruf (Call-ID) einmal je Aufruf lesen.' })
   .group('get_packages', [listPackages, packagesResult], { description: 'Aktive Pakete aus Airtable, sortiert; Rabattgrenze in Prozent.' })
-  .group('kanaele_empfehlen', [channelsFindActions, listChannels, channelsFindStatements, channelsResult], { description: 'Höchstens 3 aktive Kanäle; Preis = Kanäle.Verkaufspreis netto (#460), Einkauf nie nach außen. Je Kanal Leistungen und max. 2 Aussagen (#438).' })
+  // Zwei Eingänge (kanaele_empfehlen über „List active channels“, kanal_suchen über „Search: list catalog“) treffen sich in „Channels: find statements“.
+  .group('kanaele_empfehlen', [channelsFindActions, listChannels], { description: 'Aktionen und aktive Kanäle lesen; Auswahl in der Gruppe „Kanäle auswerten“.' })
+  .group('Kanäle auswerten', [channelsFindStatements, channelsOptions, channelsRulesReady, channelsFindRules, channelsResult], { description: 'Für kanaele_empfehlen und kanal_suchen: max. 3 Kanäle, Preis = Verkaufspreis netto, Einkauf nie nach außen (ADR-0038).' })
   .group('qualify_lead', [qualifyPrepare, qualifyUpdate, qualifyResult], { description: 'Nur genannte Felder ändern, Score wie v1, kein Status-Downgrade.' })
   .group('create_offer', [offerFindExisting, offerFindPackage, offerFindChannels, offerFindActions, offerDecide, offerRoute, offerCreate, offerLeadPayload, offerUpdateLead, offerResult], { description: 'Paket oder Kanal-Positionen (kanal_ids), Rabatt ≤ Max, Begründung Pflicht, Endpreis serverseitig, Angebot-ID = Idempotency-Key.' })
   .group('send_followup', [fuFindOffer, fuPackages, fuPrepare, fuCanSend, fuSendMail, fuOfferSent, fuOfferPayload, fuUpdateOffer, fuResult], { description: 'Angebot/Recap/Material über Mail senden, nur mit email_confirmed (#523); Angebot danach auf sent.' })

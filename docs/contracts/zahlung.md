@@ -53,13 +53,26 @@ Die Vorlage `payment_link_v1` wird nicht mehr verschickt (Wortlaut und Deaktivie
 
 | Schritt | Regel |
 | --- | --- |
-| Echtheit | Aus dem Aufruf wird nur `id` (`evt_…`) genommen; das Event wird mit dem eigenen API-Schlüssel bei Stripe abgefragt (`GET /v1/events/{id}`) und nur dessen Inhalt verwendet. Unbekannte ID oder Abweichung → 400. Kein Webhook-Secret nötig. |
+| Echtheit 1: Signatur (#232, seit 2026-12-22 im Quelltext, in n8n noch nicht übernommen) | Header `Stripe-Signature`: genau ein `t`, mindestens ein `v1`; andere Einträge (`v0`, `secret`, `destination`, `payload`) zählen nicht. Erwartet wird HMAC-SHA256(Signing Secret, `t` + `.` + Rohtext) als Hex. Ein passendes `v1` genügt, weil Stripe beim Wechsel des Secrets je Secret eine Signatur schickt. Vergleich in fester Laufzeit. `t` darf höchstens 300 Sekunden von der Uhr abweichen, in beide Richtungen ([Stripe-Doku](https://docs.stripe.com/webhooks?verify=verify-manually#verify-manually), gelesen 2026-12-22). Ohne gültige Signatur: 400, keine Anfrage an Stripe, keine Buchung |
+| Echtheit 2: Abfrage | Aus dem signierten Rohtext wird nur `id` (`evt_…`) genommen; das Event wird mit dem eigenen API-Schlüssel bei Stripe abgefragt (`GET /v1/events/{id}`) und nur dessen Inhalt verwendet. Unbekannte ID oder Abweichung → 400 |
 | Ereignis | nur `invoice.paid`; alles andere 200 `ignored` |
 | Zuordnung | genau eine Zahlung mit `Zahlungs-Ref` = Rechnungs-ID, sonst Fehler-Log (error). Mehrere Zeilen derselben Rechnung mit gleichem Betrag und Angebot (alter Stand vor dem Upsert) gelten als eine; gebucht wird die erste (#522) |
 | Idempotenz | gleiche `Stripe Event-ID` oder Zahlung schon `paid` → 200, nichts geschrieben |
 | Modus | `livemode` muss zu `Testdaten` passen, sonst Fehler-Log (critical), nicht gebucht |
 | Betrag | `amount_paid` = `Betrag erwartet` und Währung EUR → `paid`; sonst `amount_mismatch` + Fehler-Log |
 | Folge | bei `paid`: Angebot und Lead → `paid`; `paid_out_of_band` → `Methode = bank_transfer` |
+
+Codes der Antwort 400 (`{"ok": false, "error": "<Code>"}`):
+
+| Code | Bedeutung |
+| --- | --- |
+| `signature_missing` | Header fehlt oder ist unvollständig, oder der Aufruf hat keinen Text |
+| `signature_unavailable` | n8n konnte die Signatur nicht berechnen: Credential fehlt oder „Hmac Secret“ ist leer |
+| `signature_invalid` | kein `v1` passt: falsches Secret (auch Test statt Live) oder veränderter Text |
+| `signature_expired` | Signatur passt, ist aber mehr als 5 Minuten alt; oder die Uhr des Servers geht falsch |
+| `event_id_invalid`, `event_not_found`, `event_invalid` | zweite Prüfung gescheitert |
+
+Secret: Credential „StepSales Stripe Webhook Test“ (Typ Crypto, Feld „Hmac Secret“), gelesen nur vom Node „Sign payload“ ([n8n-Doku](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.crypto/)). Es gehört zum selben Stripe-Modus wie „StepSales Stripe Test“; beide werden zusammen auf live umgestellt. Lehnt n8n echte Meldungen ab, wiederholt Stripe die Zustellung (live bis zu drei Tage) mit neuer Signatur; der tägliche Abgleich (C) meldet die Zahlung als „Zahlung ohne Webhook“.
 
 Nur dieser Weg setzt `paid` (ADR-0006). Antwort erst nach dem Schreiben, damit Stripe bei Fehlern erneut sendet.
 

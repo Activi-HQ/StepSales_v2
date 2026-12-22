@@ -130,10 +130,10 @@ Den Wortlaut bestimmt und gibt **Denis** frei. Eine Änderung am Leitfaden gilt 
 | Ziel, Einstieg, Positionierung | Pflicht, je höchstens 600 Zeichen |
 | Fragen, Verboten | je Zeile ein Eintrag, höchstens 8 Zeilen, je Zeile höchstens 300 Zeichen |
 | Einwände | wie Fragen; jede Zeile `Einwand => Antwort` |
-| Rabatt-Modus | leer oder `nie_als_einstieg`. Der andere Wert ist noch nicht freigegeben (#229) |
+| Rabatt-Modus | leer oder `nie_als_einstieg` = Standard. `aktion_darf_genannt_werden` = die Agentin darf eine gerade gültige Aktion schon beim Einstieg nennen (#229). ⏳ Den zweiten Wert erst setzen, wenn Agent und Workflows ihn kennen |
 | Version | Pflicht, nur Buchstaben, Ziffern, `.`, `_`, `-`, z. B. `2026-12-10.1` |
 | Status | `Entwurf`, `Test`, `Aktiv`, `Archiv`. Nur `Aktiv` geht an echte Kunden |
-| Freigegeben am, Freigegeben von | nach der Freigabe durch Denis |
+| Freigegeben am, Freigegeben von | nach der Freigabe durch Denis; `Freigegeben am` reicht als Nachweis |
 
 Belege: `dispatcher.ts`, `guideOk` und `pickGuide`; Einzelheiten [06 Kampagnen](../technik/06-kampagnen.md), Abschnitt 3.
 
@@ -143,7 +143,7 @@ Belege: `dispatcher.ts`, `guideOk` und `pickGuide`; Einzelheiten [06 Kampagnen](
 2. Testen wie in Schritt 3. Test-Leads bekommen die neue Fassung, echte Leads weiter die alte.
 3. Nach Freigabe durch Denis: neuen Leitfaden auf `Aktiv` und Freigabe-Felder füllen, den alten auf `Archiv`.
 
-**Ergebnis:** In `Anrufe` zeigt `Prompt-Version` bei neuen Anrufen die neue Version. Zeigt sie weiter die alte, ist die neue ungültig (Tabelle oben prüfen).
+**Ergebnis:** In `Anrufe` zeigt `Prompt-Version` bei neuen Anrufen die neue Version (vor dem „+“; dahinter steht die Kennung der Kampagnentexte, #224). Zeigt sie weiter die alte, ist die neue ungültig (Tabelle oben prüfen).
 
 Ein laufendes Gespräch behält immer den Leitfaden, mit dem es begonnen hat.
 

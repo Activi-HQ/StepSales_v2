@@ -531,6 +531,22 @@ PATHS: dict[str, dict[str, Route]] = {
             "List active channels",
             "Channels: find statements",
         ),
+        # „Channels: find rules“ läuft nur mit Config.empfehlungsregeln_tabelle (ADR-0038, C).
+        "kanaele_empfehlen_rules": _p(
+            "kanaele_empfehlen mit Tabelle Empfehlungsregeln",
+            *_TOOLS,
+            "Channels: find actions",
+            "List active channels",
+            "Channels: find statements",
+            "Channels: find rules",
+        ),
+        # Ganzer Katalog: 198 Einträge, also zwei Seiten (Stand 2026-12-21).
+        "kanal_suchen": _p(
+            "kanal_suchen (ganzer Katalog, 198 Einträge)",
+            *_TOOLS,
+            Step("Search: list catalog", pages=2),
+            "Channels: find statements",
+        ),
         "create_offer": _p(
             "create_offer, neues Angebot",
             *_TOOLS,
@@ -750,6 +766,17 @@ PATHS: dict[str, dict[str, Route]] = {
             "Re-check lead after call",
             "Write late outcome log",
         ),
+        "dnc_ok": _p(
+            "Merkmal dnc_pending, Sperre steht schon (#532)", "DNC: find call", "DNC: find leads"
+        ),
+        "dnc_repair": _p(
+            "Merkmal dnc_pending, Sperre fehlt: nachtragen und Fehler-Log (#532)",
+            "DNC: find call",
+            "DNC: find leads",
+            "DNC: lock lead",
+            "DNC: store call result",
+            "DNC: write log",
+        ),
     },
     "lead-quellen.ts": {
         "import": _p(
@@ -861,6 +888,7 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Leads lesen", pages="pl"),
             "Kampagnen lesen",
             "Lead-Regeln lesen",
+            "Config lesen",  # #501: wiederansprache_ab, max_attempts, retry_cycles
             Step("Lead aktualisieren", items="known"),
             Step("Lead anlegen", items="new"),
         ),

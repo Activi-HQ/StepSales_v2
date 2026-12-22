@@ -53,8 +53,20 @@ const guideOk = (lf) => VERSION.test(str(lf['Version'])) && okText(lf['Leitfaden
   && okText(lf['Einstieg'], 600, true) && okText(lf['Positionierung'], 600, true)
   && okLines(lf['Fragen']) && okLines(lf['Verboten']) && okLines(lf['Einwände'])
   && lines(lf['Einwände']).every((x) => { const i = x.indexOf('=>'); return i > 0 && x.slice(i + 2).trim() !== ''; })
-  && (!lf['Rabatt-Modus'] || lf['Rabatt-Modus'] === 'nie_als_einstieg');
+  && (!lf['Rabatt-Modus'] || ['nie_als_einstieg', 'aktion_darf_genannt_werden'].includes(lf['Rabatt-Modus']));
 const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false);
+// #224: Textversion. Kennung aus dem Wortlaut (FNV-1a, 8 Hex-Zeichen), nicht von Hand gepflegt: Wer einen Text ändert,
+// bekommt ohne Zutun eine neue. k = Produkt und Ziel, a = Hinweis der Aktion, i = Inbound-Bezug und Inbound-Hinweise.
+// Leerraum zählt nicht, weil die Agentin jeden Text auf eine Zeile bringt.
+const fingerprint = (parts) => {
+  const s = parts.map((x) => str(x).replace(/\\s+/g, ' ')).join('\\n');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i += 1) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+};
+const campaignTextId = (c) => 'k' + fingerprint([c['Produkt'], c['Ziel']]);
+const hintTextId = (hint) => (str(hint) ? 'a' + fingerprint([hint]) : '');
+const inboundTextId = (c) => (str(c['Inbound-Bezug']) || lines(c['Inbound-Hinweise']).length ? 'i' + fingerprint([c['Inbound-Bezug']].concat(lines(c['Inbound-Hinweise']))) : '');
 const guides = rows('Find guides');
 // Leitfaden: passender Einsatz aus Leads.Strategie, sonst „standard“. Bei mehreren gewinnt die höchste Version.
 const pickGuide = (c, lead, test) => {
@@ -81,6 +93,7 @@ const campaignBlock = (c, lf, hint) => ({
   produkt: str(c['Produkt']),
   ziel: str(c['Ziel']) || null,
   aktionshinweis: hint,
+  textversion: [campaignTextId(c), hintTextId(hint)].filter(Boolean).join('.'),
   leitfaden: {
     name: str(lf['Leitfaden']), einsatz: lf['Einsatz'] || 'standard', version: str(lf['Version']),
     ziel: str(lf['Ziel']), einstieg: str(lf['Einstieg']), positionierung: str(lf['Positionierung']),
@@ -100,9 +113,15 @@ return (lead) => {
   // nur Inbound: Grenzen prüft der Agent (campaign.py); zu lang = neutraler Ablauf
   k.inbound_bezug = str(c['Inbound-Bezug']) || null;
   k.inbound_hinweise = lines(c['Inbound-Hinweise']);
+  k.textversion = [k.textversion, inboundTextId(c)].filter(Boolean).join('.');
   return k;
 };
 })();
+// #224: Womit der Rückruf läuft (gleiches Format wie „Build dispatch“ im Dispatcher). Nichts, wenn der Agent die
+// Inbound-Texte ablehnen würde (Grenzen aus campaign.py) oder der Lead auf DNC steht: Dann läuft der Anruf neutral. Anrufe.Kampagne bleibt leer,
+// weil Tageslimit und Fehler-Stopp des Dispatchers darüber zählen.
+const callLabels = (k, lead) => (k && lead['DNC'] !== true && (k.inbound_bezug || '').length <= 600 && k.inbound_hinweise.length <= 8 && k.inbound_hinweise.every((x) => x.length <= 300)
+  ? { 'Strategie': k.id + '/' + k.leitfaden.einsatz, 'Prompt-Version': k.leitfaden.version + '+' + k.textversion } : {});
 const ok = (data) => ({ ok: true, data: data });
 const fail = (code, message) => ({ ok: false, error: { code: code, message: message } });
 const lines = (s, n) => String(s || '').split('\\n').map((x) => x.trim()).filter(Boolean).slice(0, n);
@@ -308,6 +327,8 @@ if (!call || !call['Start']) callRec['Start'] = now.toUTC().toISO();
 if (auto) { callRec['Lead'] = [auto.id]; callRec['Testdaten'] = auto['Testdaten'] === true; }
 else if (!call) callRec['Testdaten'] = cfg.test_mode !== 'false';
 const hold = auto ? { id: auto.id, 'Reserviert bis': holdUntil } : null;
+const kampagne = auto ? campaignFor(auto) : null;
+Object.assign(callRec, callLabels(kampagne, auto));
 let hint;
 if (auto && auto['DNC'] === true) hint = 'Kunde erkannt, steht aber auf DNC: freundlich Anliegen aufnehmen, nicht verkaufen.';
 else if (auto) hint = 'Kunde per Telefonnummer erkannt. Begrüßen, Firma oder Namen kurz bestätigen lassen, auf den letzten Kontakt Bezug nehmen.';
@@ -322,7 +343,7 @@ return [{ json: { callRec: callRec, hold: hold, response: ok({
   firma_name: cfg.firma_name || '',
   matches: matches,
   hint: hint,
-  kampagne: auto ? campaignFor(auto) : null,
+  kampagne: kampagne,
   // #360: Hormon-Modul der Agentin; der Agent liest es nur aus der ersten Suche
   hormones_enabled: cfg.hormones_enabled === 'true',
 }) } }];` } }
@@ -388,7 +409,9 @@ if (call && Array.isArray(call['Lead']) && call['Lead'].length && call['Lead'][0
 const callRec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbound', 'Modell': 'OpenAI', 'Lead': [lead.id], 'Testdaten': lead['Testdaten'] === true };
 if (!call || !call['Start']) callRec['Start'] = now.toUTC().toISO();
 if (req.caller_number && !(call && call['Anrufer-Nummer'])) callRec['Anrufer-Nummer'] = req.caller_number;
-return [{ json: { _action: 'link', callRec: callRec, hold: { id: lead.id, 'Reserviert bis': holdUntil }, response: ok({ linked: true, lead: view(lead, 'bestaetigt'), dnc: lead['DNC'] === true, kampagne: campaignFor(lead) }) } }];` } }
+const kampagne = campaignFor(lead);
+Object.assign(callRec, callLabels(kampagne, lead));
+return [{ json: { _action: 'link', callRec: callRec, hold: { id: lead.id, 'Reserviert bis': holdUntil }, response: ok({ linked: true, lead: view(lead, 'bestaetigt'), dnc: lead['DNC'] === true, kampagne: kampagne }) } }];` } }
 });
 
 const linkValid = ifElse({

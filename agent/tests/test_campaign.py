@@ -113,6 +113,22 @@ def test_without_action_no_action_line() -> None:
     assert "Aktuelle Aktion" not in prompt(raw)
 
 
+def test_action_may_open_the_call_only_if_the_guide_allows_it() -> None:
+    """#229: je Leitfaden erlaubt; Standard bleibt „nie als Einstieg“."""
+    default = "(nur nach der Rabatt-Regel unten, nie als Einstieg)"
+    allowed = "(darf schon beim Einstieg genannt werden, das geht der Rabatt-Regel unten vor; "
+    allowed += "auf Kanal-Angebote gibt es keinen Rabatt)"
+    mode = _broken("leitfaden.rabatt_modus", "aktion_darf_genannt_werden")
+    for raw in (CAMPAIGN, _broken("leitfaden.rabatt_modus", KeyError)):
+        assert default in prompt(raw) and allowed not in prompt(raw)
+    assert allowed in prompt(mode) and default not in prompt(mode)
+    # Sonst ändert der Modus nichts, und ohne gültige Aktion gar nichts.
+    assert prompt(mode).replace(allowed, default) == prompt(CAMPAIGN)
+    without = {k: v for k, v in CAMPAIGN.items() if k != "aktionshinweis"}
+    mode_without = {k: v for k, v in mode.items() if k != "aktionshinweis"}
+    assert prompt(mode_without) == prompt(without)
+
+
 def _broken(path: str, value: object) -> dict:
     raw = copy.deepcopy(CAMPAIGN)
     target = raw
@@ -146,7 +162,7 @@ def _broken(path: str, value: object) -> dict:
         (_broken("leitfaden.einstieg", ""), "leitfaden.einstieg fehlt"),
         (_broken("leitfaden.positionierung", KeyError), "positionierung fehlt"),
         (_broken("leitfaden.einsatz", "linkedin"), "einsatz unbekannt"),
-        (_broken("leitfaden.rabatt_modus", "aktion_darf_genannt_werden"), "nicht freigegeben"),
+        (_broken("leitfaden.rabatt_modus", "rabatt_als_einstieg"), "rabatt_modus unbekannt"),
         (_broken("leitfaden.einwaende", "Zu teuer ohne Pfeil"), "Einwand => Antwort"),
         (_broken("leitfaden.einwaende", " => nur Antwort"), "Einwand => Antwort"),
         (_broken("leitfaden.fragen", "\n".join(["F?"] * (LIST_MAX + 1))), "mehr als"),
@@ -167,6 +183,15 @@ def test_campaign_is_mandatory_for_every_outbound_call_type(call_type: str) -> N
     del data["campaign"]
     with pytest.raises(MetadataError, match="campaign fehlt"):
         parse_metadata(json.dumps(data), room_name=ROOM)
+
+
+def test_text_version_is_recorded_but_never_required() -> None:
+    """#224: Die Textversion dient der Nachverfolgung; ein kaputter Wert hält keinen Anruf auf."""
+    raw = _broken("textversion", "k1a2b3c4d.a5e6f7a8b")
+    assert call_labels(parse_campaign(raw))[1] == "2026-12-10.1+k1a2b3c4d.a5e6f7a8b"
+    for bad in (None, "", "k1\n", "K 1", 7, ["k1"], "k" * 41):
+        c = parse_campaign(_broken("textversion", bad))
+        assert c.textversion is None and call_labels(c)[1] == "2026-12-10.1"
 
 
 def test_call_labels_for_anrufe() -> None:

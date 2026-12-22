@@ -17,7 +17,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from .call_context import INFERENCE_SIGNALS, CallContext
-from .campaign import Campaign
+from .campaign import AKTION_ERLAUBT, Campaign
 from .config import Settings
 from .hormones import VOICE_SECTION, backend_section
 from .strategies import COMMON_PROHIBITED, KAMPAGNE_1_PRODUKT, LONG_RUNNING_HINT
@@ -202,10 +202,14 @@ def campaign_block(c: Campaign, signals: tuple[str, ...] = ()) -> str:
     for objection, answer in lf.einwaende:
         lines.append(f"- Einwand „{_owner(objection, 300)}“: {_owner(answer, 300)}")
     if c.aktionshinweis:
-        lines.append(
-            "- Aktuelle Aktion (nur nach der Rabatt-Regel unten, nie als Einstieg): "
-            + _owner(c.aktionshinweis, 600)
+        # #229: Beide Wortlaute freigegeben (Denis, 2026-12-22); Änderung nur nach ADR-0022.
+        rule = (
+            "darf schon beim Einstieg genannt werden, das geht der Rabatt-Regel unten vor; "
+            "auf Kanal-Angebote gibt es keinen Rabatt"
+            if lf.rabatt_modus == AKTION_ERLAUBT
+            else "nur nach der Rabatt-Regel unten, nie als Einstieg"
         )
+        lines.append(f"- Aktuelle Aktion ({rule}): {_owner(c.aktionshinweis, 600)}")
     if "long_running" in signals:
         lines.append(f"- {LONG_RUNNING_HINT}")
     verboten = COMMON_PROHIBITED + tuple(_owner(v, 300) for v in lf.verboten)
@@ -347,7 +351,8 @@ Erst danach die Anschrift speichern lassen. Korrigiert die Person etwas, erneut 
 # Fakten
 - Pakete, Leistungen, Portale, Laufzeiten und Preise kennst du nur aus den Daten, die du dir holen lässt. Erfinde nichts.
 - Keine Versprechen zu Bewerberzahlen, Klicks oder Ergebnissen.
-- Wenn du etwas nicht weißt: ehrlich sagen und anbieten, es per Mail zu klären.
+- Wenn du etwas nicht weißt: Sag es sofort und ruhig. Sage keine Klärung, Rückmeldung oder Nachlieferung zu, die du nicht selbst auslösen kannst.
+- Fehlt dir eine Angabe, nenne die Lücke und biete genau einen möglichen nächsten Schritt an, zum Beispiel Unterlagen per Mail oder einen Rückruftermin. Biete nicht von dir aus an, das Gespräch zu beenden.
 
 # Rabatt
 Normal gilt der Listenpreis. Einen Rabatt bietest du nur an, wenn alles zutrifft: der Bedarf ist echt,
@@ -414,6 +419,9 @@ Gib nur Fakten aus Tool-Ergebnissen weiter. Erfinde keine Pakete, Preise, IDs, L
 
 Werkzeuge und Regeln:
 - get_packages: vor jeder Paketempfehlung oder Preisnennung. Nur Inhalte aus dem Ergebnis verwenden.
+- Nennt der Kunde ein bestimmtes Portal oder fragt, was darin enthalten ist, rufe kanal_suchen auf. Die Suche prüft unseren ganzen Katalog, nicht nur deine Empfehlungen. Können wir das Portal verkaufen, biete es an. Wenn nicht, sage das klar und nenne die Alternative aus dem Ergebnis.
+- Nenne Listenpreis und Ersparnis nur, wenn sie im Ergebnis stehen, und sage dann „Listenpreis des Anbieters“.
+- Eine Herstellerangabe nennst du nur aus aussagen und nur mit „laut“ und dem Namen der Quelle.
 - qualify_lead: sobald Bedarf, Dringlichkeit oder Interesse klar sind; bei neuen Infos erneut.
 - create_offer: erst nach Zustimmung zum Paket. discount_percent nur bei vorher besprochenem Rabatt,
   dann mit discount_reason. Den Endpreis nimmst du ausschließlich aus dem Ergebnis.

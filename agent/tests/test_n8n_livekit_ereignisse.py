@@ -132,7 +132,6 @@ def test_wiring(src: str) -> None:
         "verifyJwt",
         "checkSig",
         "grace",
-        "findLead",
         "findCall",
         "decide",
         "recheckCall",
@@ -250,6 +249,12 @@ def test_groups_as_read_from_n8n(src: str) -> None:
         "Freigeben": [
             "callPayload", "hasCall", "updateCall", "recheckAfterCall", "afterCall", "isReserved",
             "leadPayload", "updateLead", "refill", "alertPayload", "writeAlert",
+        ],
+        # #532, nur Quelltext: in n8n erst nach der nächsten Übernahme
+        "Sperrwunsch": [
+            "dncPending", "dncFindCall", "dncFindLeads", "dncDecide", "dncLeadPayload",
+            "dncHasLead", "dncLockLead", "dncCallPayload", "dncHasCall", "dncUpdateCall",
+            "dncLogPayload", "dncWriteLog",
         ],
     }  # fmt: skip
     # Jeder Node der Verdrahtung außer Webhook und Notiz steht in genau einer Gruppe:

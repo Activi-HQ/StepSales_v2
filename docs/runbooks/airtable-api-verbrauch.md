@@ -77,7 +77,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 
 | Workflow | Auslöser | Läufe je Arbeitstag / Wochenendtag | Airtable-Nodes (lesen / schreiben) | direkte HTTP-Aufrufe | ruft auf | üblicher Weg | längster Weg |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Agent-Tools | Webhook | nach Bedarf | 23 (14 / 9) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
+| Agent-Tools | Webhook | nach Bedarf | 25 (16 / 9) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
 | Alert | Zeitplan `*/10 * * * *` | 144 / 144 | 6 (4 / 2) | 0 | – | 4 (nichts zu melden) | 6 (ein neuer Eintrag, eine Meldung) |
 | Anzeigentext nachtragen (einmalig) | manuell | nach Bedarf | 4 (2 / 2) | 0 | – | 424 (Nachtrag (einmalig, erledigt)) | 424 (Nachtrag (einmalig, erledigt)) |
 | Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 19 (15 / 4) | 0 | – | 11 (Anrufzeit, alle Leitungen belegt) | 19 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
@@ -90,8 +90,8 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Lead-Quellen (TheirStack) | manuell, Webhook, Zeitplan `5 * * * *` | 24 / 24, sonst nach Bedarf | 18 (8 / 10) | 1 | – | 1 (Zeitplan, nicht fällig oder Scraping aus) | 1.084 (Import aus TheirStack) |
 | Lead-Quellen (Apify) | manuell | nach Bedarf | 6 (2 / 4) | 0 | – | 305 (Import aus Apify) | 305 (Import aus Apify) |
 | Lead-Stichprobe (Apify) | manuell | nach Bedarf | 0 | 0 | – | 0 | 0 |
-| Leads aus Firmen | manuell | nach Bedarf | 7 (5 / 2) | 0 | – | 64 (Leads berechnen) | 64 (Leads berechnen) |
-| LiveKit-Ereignisse | Webhook | nach Bedarf | 8 (5 / 3) | 0 | Dispatcher | 2 (room_finished, Ergebnis liegt vor) | 7 (room_finished ohne Ergebnis (der Sofort-Lauf des Dispatchers danach zählt eigens)) |
+| Leads aus Firmen | manuell | nach Bedarf | 8 (6 / 2) | 0 | – | 65 (Leads berechnen) | 65 (Leads berechnen) |
+| LiveKit-Ereignisse | Webhook | nach Bedarf | 13 (7 / 6) | 0 | Dispatcher | 2 (room_finished, Ergebnis liegt vor) | 7 (room_finished ohne Ergebnis (der Sofort-Lauf des Dispatchers danach zählt eigens)) |
 | Löschfrist Leads | Zeitplan `15 3 * * *` | 1 / 1 | 6 (3 / 3) | 0 | – | 4 (Probelauf) | 6 (ein Lead fällig, eine Anzeige zu leeren) |
 | Mail senden | Sub-Workflow | nach Bedarf | 10 (6 / 4) | 0 | – | 8 (Mail gesendet) | 8 (Mail gesendet) |
 | Nach Zahlung | Zeitplan `*/10 * * * *`, Formular | 144 / 144, sonst nach Bedarf | 15 (9 / 6) | 1 | Mail senden | 6 (Zeitplan, nichts zu tun) | 18 (Zeitplan, eine neue Zahlung) |
@@ -113,6 +113,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Agent-Tools | get_packages (`get_packages`) | 4 | Load config (1) + Get lead (1) + Find call (1) + List active packages (1) |
 | Agent-Tools | qualify_lead (`qualify_lead`) | 4 | Load config (1) + Get lead (1) + Find call (1) + Qualify: update lead (1) |
 | Agent-Tools | kanaele_empfehlen (`kanaele_empfehlen`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Channels: find actions (1) + List active channels (1) + Channels: find statements (1) |
+| Agent-Tools | kanaele_empfehlen mit Tabelle Empfehlungsregeln (`kanaele_empfehlen_rules`) | 7 | Load config (1) + Get lead (1) + Find call (1) + Channels: find actions (1) + List active channels (1) + Channels: find statements (1) + Channels: find rules (1) |
+| Agent-Tools | kanal_suchen (ganzer Katalog, 198 Einträge) (`kanal_suchen`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Search: list catalog (2) + Channels: find statements (1) |
 | Agent-Tools | create_offer, neues Angebot (`create_offer`) | 9 | Load config (1) + Get lead (1) + Find call (1) + Offer: find existing (1) + Offer: find package (1) + Offer: find channels (1) + Offer: find actions (1) + Offer: create record (1) + Offer: update lead (1) |
 | Agent-Tools | send_followup, Mail geht raus (`send_followup`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Follow-up: find offer (1) + Follow-up: list packages (1) + Mail senden (8) + Follow-up: mark offer sent (1) |
 | Agent-Tools | schedule_second_call mit Bestätigungsmail (`schedule_second_call`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Appointment: find existing (1) + Appointment: create record (1) + Appointment: update lead (1) + Mail senden (8) |
@@ -148,10 +150,12 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Lead-Quellen (TheirStack) | Abbruch, weil ein anderer Lauf die Sperre hat (`locked`) | 5 | Config lesen (1) + Sperre setzen (1) + Sperren lesen (1) + Sperre-Abbruch protokollieren (1) + Sperre lösen (1) |
 | Lead-Quellen (TheirStack) | Automatischer Start, jede Regel durch Deckel oder fehlenden Wert gestoppt (`plan_stopped`) | 11 | Config lesen (1) + Sperre setzen (1) + Sperren lesen (1) + Kampagnen lesen (1) + Lead-Regeln lesen (1) + Stellenanzeigen lesen (3, je pa) + Quell-Läufe des Monats lesen (1, je pm) + Planung melden (1) + Sperre lösen (1) |
 | Lead-Quellen (Apify) | Import aus Apify (`import`) | 305 | Firmen lesen (3, je pf) + Quell-Läufe speichern (2, je runs) + Firma aktualisieren (14, je known) + Firma anlegen (80, je new) + Firmen neu lesen (6, je pf_again) + Stellenanzeigen speichern (200, je ads_written) |
-| Leads aus Firmen | Leads berechnen (`build`) | 64 | Firmen lesen (3, je pf) + Stellenanzeigen lesen (3, je pa) + Leads lesen (1, je pl) + Kampagnen lesen (1) + Lead-Regeln lesen (1) + Lead aktualisieren (55, je known) + Lead anlegen (0, je new) |
+| Leads aus Firmen | Leads berechnen (`build`) | 65 | Firmen lesen (3, je pf) + Stellenanzeigen lesen (3, je pa) + Leads lesen (1, je pl) + Kampagnen lesen (1) + Lead-Regeln lesen (1) + Config lesen (1) + Lead aktualisieren (55, je known) + Lead anlegen (0, je new) |
 | LiveKit-Ereignisse | room_finished, Ergebnis liegt vor (`result_known`) | 2 | Find reserved lead (1) + Find call (1) |
 | LiveKit-Ereignisse | room_finished ohne Ergebnis (der Sofort-Lauf des Dispatchers danach zählt eigens) (`release`) | 7 | Find reserved lead (1) + Find call (1) + Re-check call (1) + Re-check lead (1) + Mark call failed (1) + Re-check lead after call (1) + Release lead (1) |
 | LiveKit-Ereignisse | Ergebnis kam beim Markieren an (#282): Lead bleibt frei, Eintrag im Fehler-Log (`late_outcome`) | 7 | Find reserved lead (1) + Find call (1) + Re-check call (1) + Re-check lead (1) + Mark call failed (1) + Re-check lead after call (1) + Write late outcome log (1) |
+| LiveKit-Ereignisse | Merkmal dnc_pending, Sperre steht schon (#532) (`dnc_ok`) | 2 | DNC: find call (1) + DNC: find leads (1) |
+| LiveKit-Ereignisse | Merkmal dnc_pending, Sperre fehlt: nachtragen und Fehler-Log (#532) (`dnc_repair`) | 5 | DNC: find call (1) + DNC: find leads (1) + DNC: lock lead (1) + DNC: store call result (1) + DNC: write log (1) |
 | Löschfrist Leads | Probelauf (`dry_run`) | 4 | Load config (1) + Find leads (1, je pl) + Find ads (1, je pa) + Log run (1) |
 | Löschfrist Leads | ein Lead fällig, eine Anzeige zu leeren (`delete`) | 6 | Load config (1) + Find leads (1, je pl) + Find ads (1, je pa) + Log run (1) + Clear ad data (1, je n) + Clear personal data (1, je n) |
 | Mail senden | Mail gesendet (`sent`) | 8 | Load config (1) + Find template (1) + Find existing follow-up (1) + Get lead (1) + Find offer (1) + Find action (1) + Claim follow-up (1) + Store sent follow-up (1) |
@@ -396,6 +400,8 @@ Zum Einordnen: Die Base liegt seit dem 2026-12-06 in diesem Workspace, „Alert�
 
 ### Vorschlag für die Alerts bei 60 % und 85 % (nicht gebaut)
 
+**Entscheidung Denis (Chat, 2026-12-22, 14:57 Uhr, #226): wird nicht gebaut.** Stattdessen liest jemand die Zahl zweimal im Monat in Airtable ab (Vorschlag: am Monatsersten und zur Monatsmitte). Wer das macht, ist nicht festgelegt. Der Vorschlag unten bleibt als Hintergrund stehen.
+
 Ohne Schnittstelle gibt es zwei Wege. Empfohlen sind beide zusammen.
 
 1. **Eigener Zähler in n8n (Schätzung, täglich):** Ein Workflow zählt einmal am Tag die Ausführungen je StepSales-Workflow aus n8n und rechnet sie mit den Anfragen je Weg aus Tabelle B hoch. Er hält den Monatsstand in einer n8n-Data-Table (kein Airtable-Aufruf) und meldet über den vorhandenen Telegram-Weg:
@@ -454,14 +460,12 @@ Diese Vorlage entscheidet nichts. Die Entscheidung trifft Denis; ein Wechsel des
 
 | Punkt | Wer | Was fehlt |
 | --- | --- | --- |
-| Gemessener Monatswert | Denis | Zahl aus „Usage“ (Abschnitt 8), wenn möglich je Base |
-| Verbrauch der anderen neun Bases | Denis | ergibt sich aus derselben Ablesung |
-| Zeigt der Team-Tarif den Zähler überhaupt? | Denis | Die Doku widerspricht sich |
+| Gemessener Monatswert | erledigt | Abgelesen am 2026-12-22: 20.309 für StepSales, 131.497 für den Workspace (1. bis 22.12.), je Base; der Team-Tarif zeigt den Zähler ([#226](https://github.com/dsactivi-2/StepSales_v2/issues/226)) |
+| Ablesen zweimal im Monat | nicht festgelegt | wer abliest |
 | Anrufe je Tag im Pilot | Betrieb | Die Spanne 93 bis 372 je Leitung ist eine Annahme. Der Tagesbericht liefert die Zahl, sobald gewählt wird |
 | Verhalten des Airtable-Nodes auf n8n.activi.io | bei der nächsten Übernahme | gezählt ist der Quelltext von n8n `master`, nicht die Version auf dem Server |
 | Zählt `content.airtable.com` (Anhang hochladen) zur Monatsgrenze? | – | nicht in der Doku gefunden; hier als Aufruf mitgezählt |
 | Vorschläge V1 bis V6 | Denis | je ein Ticket und ein „bestätige“ |
-| Alerts bei 60 % und 85 % | Denis | Vorschlag in Abschnitt 8; Bau erst nach Entscheidung |
 | „Vorschlag umsetzen“ in n8n (#205) | bei der nächsten Übernahme, nach „bestätige“ | Gerechnet ist der Quelltext mit einer Annahme: 11 Läufe je Arbeitstag × 22 × 4 = 968 Anfragen im Monat, wenn an jedem Arbeitstag Vorschläge auf die Entscheidung warten, dazu 8 Änderungen × 5 = 40 (ein Lauf mit Änderung kostet 9 statt 4), zusammen 1.008; ohne offene Vorschläge 242 (11 × 22 × 1). Nicht eingerechnet: Schreibzugriffe für Hinweise, verfallene Vorschläge und den Probelauf (Abschnitt 6). In n8n ist der Workflow seit 2026-12-10 angelegt und inaktiv; dort steht noch die Fassung ohne den Vermerk vor dem Schreiben (ein Lauf mit einer Regeländerung: 8 statt 9 Anfragen). Solange er inaktiv ist, verbraucht er nichts |
 
 ## 11. Nachrechnen

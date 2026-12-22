@@ -97,7 +97,7 @@ Drei Teile in einem Workflow:
 | Teil | Eingang | Kern |
 | --- | --- | --- |
 | A Rechnung erzeugen | Sub-Workflow „Create invoice“ mit `angebot_id`, `email`, `lead_id` | Prüfungen (Freischaltung, DNC, Testbetrieb, Angebot offen und gültig, Steuersatz, Rechnungsanschrift), dann Stripe-Kunde, Rechnung mit Zahlungsziel, Positionen, Finalisieren, Versand durch Stripe |
-| B Webhook | `POST /webhook/stepsales-stripe` | Ereignis bei Stripe abfragen, nur `invoice.paid`, Betrag und Modus prüfen, dann Zahlung, Angebot und Lead auf `paid` |
+| B Webhook | `POST /webhook/stepsales-stripe` | Signatur prüfen, Ereignis bei Stripe abfragen, nur `invoice.paid`, Betrag und Modus prüfen, dann Zahlung, Angebot und Lead auf `paid` |
 | C Abgleich | täglich | überfällige Rechnungen und bezahlte ohne Webhook ins `Fehler-Log`; bucht nie |
 
 Regeln:
@@ -110,7 +110,9 @@ Regeln:
 
 ## LiveKit-Webhook (LiveKit → n8n)
 
-LiveKit meldet Ereignisse eines Raums an `POST /webhook/stepsales-livekit`. Der Workflow prüft die Signatur (JWT mit dem API-Secret des Projekts) und die Prüfsumme des Rohtexts und verarbeitet nur `room_finished` für Räume mit dem Namen `call-…`. Die Webhook-Adresse wird in LiveKit Cloud eingetragen; das ist ein Schritt der Einrichtung ([07 Betrieb und Einrichtung](07-betrieb-und-einrichtung.md)).
+LiveKit meldet Ereignisse eines Raums an `POST /webhook/stepsales-livekit`. Der Workflow prüft die Signatur (JWT mit dem API-Secret des Projekts) und die Prüfsumme des Rohtexts und verarbeitet nur `room_finished` für Räume mit dem Namen `call-…` und, seit #532, für jeden Raum mit dem Merkmal `dnc_pending`. Die Webhook-Adresse wird in LiveKit Cloud eingetragen; das ist ein Schritt der Einrichtung ([07 Betrieb und Einrichtung](07-betrieb-und-einrichtung.md)).
+
+**Merkmal `dnc_pending` (Agent → LiveKit → n8n, #532):** Erkennt der Code einen Sperrwunsch, schreibt der Agent in die Raum-Metadaten `{"dnc_pending": {"call_id": "…", "lead_id": "rec…"}}` (`lead_id` leer, wenn ein Anrufer nicht zugeordnet ist). Keine Namen, Nummern oder Gesprächsinhalte. LiveKit schickt den Raum samt `metadata` in `room_finished` mit. Das Merkmal heißt „Sperrwunsch erkannt“, nicht „Meldung gescheitert“; ob etwas fehlt, prüft der Workflow in Airtable. Quellen: [`dnc_marker.py`](../../agent/src/stepsales_agent/dnc_marker.py), Node „Check event“ in [`livekit-ereignisse.ts`](../../n8n/workflows/src/livekit-ereignisse.ts).
 
 ## Einen Vertrag ändern
 

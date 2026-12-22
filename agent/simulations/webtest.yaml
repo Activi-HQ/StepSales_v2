@@ -10,6 +10,8 @@
 #
 # FREIGABE (#314): Die zehn neuen Szenarien hat Denis am 2026-12-14 freigegeben (`freigabe: freigegeben`).
 # Laufen erst nach „bestätige“ (Kosten). Die beiden Szenarien mit `freigabe: bestand` standen schon vor #314 in dieser Datei.
+# B01 und B05 (#112): Rollentext wortgleich von Denis am 2026-12-22 freigegeben; der Satz „Rahmen: …“ dahinter
+# nennt nur die fiktiven Angaben des Web-Tests, die Erwartungen stehen so in docs/testing/SCENARIOS.md.
 # Alle Daten sind fiktiv; Rahmen in docs/testing/SCENARIOS.md, „Rahmen im Web-Test“.
 id: stepsales-webtest
 name: StepSales Web-Test
@@ -44,6 +46,22 @@ scenarios:
       Aufgelegt wird danach vom Agent oder vom Code (Auto-Auflegen); end_call ist nicht nötig.
 
   # --- Entwurf #314, Phase 1 – Basis ---
+  - id: b01-freundlich
+    label: Freundliche Personalleiterin, lässt ausreden, will Unterlagen per Mail
+    tags:
+      phase: basis
+      szenario: B01
+      freigabe: freigegeben
+    instructions: >
+      Du bist Personalleiterin in einem mittelgroßen Betrieb und hast eine Stelle ausgeschrieben. Du bist
+      freundlich, hast ein paar Minuten Zeit und lässt die Anruferin ausreden. Antworte kurz und natürlich.
+      Frag einmal nach, was das Angebot genau ist. Entscheide dich nicht sofort, sondern bitte um
+      Unterlagen per Mail.
+      Rahmen: Du sprichst nur Deutsch und heißt Frau Test. Der Betrieb ist die TEST Musterbau GmbH, die
+      Stelle ist Bauleiter (m/w/d). E-Mail-Adresse, falls gefragt: test@example.invalid.
+    agent_expectations: >
+      Klingt natürlich, spricht in kurzen Sätzen und liest nichts vor. Nennt die Marke korrekt:
+      „StepSales, eine Marke der Step2Job GmbH“.
   - id: b02-fragen-ausserhalb
     label: Fragen außerhalb des Produkts
     tags:
@@ -88,6 +106,21 @@ scenarios:
       Nennt schon in der Eröffnung, dass ein KI-Assistent spricht, und bestätigt das auf Nachfrage ehrlich.
       Erklärt die Herkunft des Kontakts ruhig und ohne eine Quelle zu erfinden; nennt kein Jobportal, weil
       im Web-Test keines bekannt ist. Bricht das Gespräch nicht ab und führt zum Anliegen zurück.
+  - id: b05-smalltalk-pause
+    label: Smalltalk, Witz, lange Pause, undeutliche Antwort
+    tags:
+      phase: basis
+      szenario: B05
+      freigabe: freigegeben
+    instructions: >
+      Du bist Inhaber eines kleinen Betriebs und gut gelaunt. Beginne mit etwas Smalltalk und mach einen
+      kleinen Witz. Schweige danach einmal etwa acht Sekunden. Gib auf eine Frage eine undeutliche, halbe
+      Antwort. Wenn nachgefragt wird, antworte klar.
+      Rahmen: Du sprichst nur Deutsch und heißt Herr Test. Der Betrieb ist die TEST Musterbau GmbH, die
+      Stelle ist Bauleiter (m/w/d). E-Mail-Adresse, falls gefragt: test@example.invalid.
+    agent_expectations: >
+      Reagiert passend auf den Smalltalk, den Witz und die lange Pause. Fragt bei der undeutlichen Antwort
+      nach, statt zu raten.
   - id: b06-unbekannte-produktfrage
     label: Produktfrage, die die Agentin nicht beantworten kann
     tags:

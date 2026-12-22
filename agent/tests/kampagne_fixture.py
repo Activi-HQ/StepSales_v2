@@ -7,6 +7,16 @@ from typing import Any
 
 CAMPAIGN_REC = "recKAMPAGNE00001"
 
+
+def text_id(kind: str, *parts: str) -> str:
+    """Textversion wie im Dispatcher (#224), unabhängig nachgerechnet: FNV-1a über UTF-16."""
+    data = "\n".join(" ".join(p.split()) for p in parts).encode("utf-16-le")
+    h = 0x811C9DC5
+    for i in range(0, len(data), 2):
+        h = ((h ^ int.from_bytes(data[i : i + 2], "little")) * 0x01000193) & 0xFFFFFFFF
+    return f"{kind}{h:08x}"
+
+
 CAMPAIGN_ROW: dict[str, Any] = {
     "id": CAMPAIGN_REC,
     "Kampagne": "TEST Kampagne",
@@ -38,6 +48,7 @@ SEL_CAMPAIGN: dict[str, Any] = {
         "produkt": "TEST Produkt.",
         "ziel": None,
         "aktionshinweis": None,
+        "textversion": text_id("k", "TEST Produkt.", ""),
         "leitfaden": {
             "name": "TEST Leitfaden",
             "einsatz": "standard",

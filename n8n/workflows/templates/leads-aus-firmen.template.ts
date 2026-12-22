@@ -4,6 +4,7 @@
 // "StepSales – Leads aus Firmen" (ADR-0015). Manual only. Reads Firmen, Stellenanzeigen, Leads;
 // runs lead-core buildLeadRows (evaluateEligibility, scoreLead, routeStrategy) and upserts Leads.
 // New leads always Wählbar = aus. Existing leads: only lead-intelligence fields. No Apify, no calls.
+// #501 (Wiederansprache): a new ad restarts a finished lead, only from the time in Config wiederansprache_ab.
 import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workflow-sdk';
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
@@ -12,6 +13,7 @@ const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedR
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
 const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
 const T_LEAD_REGELN = { __rl: true, mode: 'id', value: 'tbl9o4exgU3Wq1DoX', cachedResultName: 'Lead-Regeln' };
+const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 const OP_IS_UPDATE = { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ $json._op }}'), rightValue: 'update', operator: { type: 'string', operation: 'equals' } }], combinator: 'and' } };
@@ -61,7 +63,7 @@ const readLeads = node({
     name: 'Leads lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne', 'Testdaten', 'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung', 'Prüfung am', 'Prüfung Gründe'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne', 'Testdaten', 'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung', 'Prüfung am', 'Prüfung Gründe', 'Versuche', 'Letzter Versuch', 'Rückruf am', 'Erstellt am', 'Ansprechpartner', 'Rolle', 'E-Mail'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recLEADTEST00001', Firma: 'TEST Alt GmbH' } }]
@@ -95,6 +97,21 @@ const readRegeln = node({
   output: [{ json: { id: 'recREGELTEST0001', Kampagne: ['recKAMPTEST00001'], Aktiv: true } }]
 });
 
+const readConfig = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Config lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    notes: 'Wiederansprache (#501): wiederansprache_ab schaltet sie ein (leer oder nicht lesbar = aus); max_attempts und retry_cycles sagen, wann die Wählversuche eines Leads verbraucht sind: nach dem kleineren Wert aus max_attempts und retry_cycles × 4, wie in Agent-Tools.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "OR({Schlüssel}='wiederansprache_ab', {Schlüssel}='max_attempts', {Schlüssel}='retry_cycles')", options: { fields: ['Schlüssel', 'Wert'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCFGTEST000001', 'Schlüssel': 'wiederansprache_ab', Wert: '' } }]
+});
+
 const build = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -104,9 +121,21 @@ const build = node({
       mode: 'runOnceForAllItems',
       jsCode: PRE + `const TERMS = __TERMS__;
 const BLOCKLIST = __BLOCKLIST__;
-const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+// createdTime: when Airtable created the record; for an ad that is its first import (#501)
+const flat = (j) => Object.assign({ id: j.id, createdTime: j.createdTime }, j.fields || j);
 const rows = (name) => $(name).all().map((i) => flat(i.json)).filter((r) => r.id);
-const res = buildLeadRows(rows('Firmen lesen'), rows('Stellenanzeigen lesen'), rows('Leads lesen'), { now: DateTime.now().toISO(), shortageTerms: TERMS, blocklist: BLOCKLIST, campaigns: rows('Kampagnen lesen'), leadRules: rows('Lead-Regeln lesen') });
+// #501: Config for the Wiederansprache. Fail closed: not readable, a key twice or no time = no lead is restarted.
+let cfg = {};
+try {
+  const items = $('Config lesen').all().map((i) => i.json || {});
+  if (items.some((j) => j.error)) throw new Error('config');
+  items.map(flat).forEach((r) => { const k = String(r['Schlüssel'] || '').trim(); if (k) cfg[k] = k in cfg ? '' : String(r['Wert'] == null ? '' : r['Wert']).trim(); });
+} catch (e) { cfg = {}; }
+// same limit as "Agent-Tools" (planRetry): at most retry_cycles x 4 attempts; that caps a larger max_attempts on purpose
+// A value that is no number counts as missing: otherwise the limit is NaN and no lead ever counts as used up.
+const numOr = (v, d) => { const n = Number(v || d); return Number.isFinite(n) ? n : d; };
+const maxAttempts = Math.max(1, Math.min(numOr(cfg.max_attempts, 12), Math.max(1, numOr(cfg.retry_cycles, 3)) * 4));
+const res = buildLeadRows(rows('Firmen lesen'), rows('Stellenanzeigen lesen'), rows('Leads lesen'), { now: DateTime.now().toISO(), shortageTerms: TERMS, blocklist: BLOCKLIST, campaigns: rows('Kampagnen lesen'), leadRules: rows('Lead-Regeln lesen'), reapproachFrom: cfg.wiederansprache_ab || '', maxAttempts: maxAttempts });
 const out = [];
 res.update.forEach((r) => out.push({ json: Object.assign({ _op: 'update' }, r) }));
 res.create.forEach((r) => out.push({ json: Object.assign({ _op: 'create' }, r) }));
@@ -167,7 +196,7 @@ const createLead = node({
   output: [{ json: { id: 'recLEADTEST00002' } }]
 });
 
-const note = sticky('## StepSales – Leads aus Firmen\nNur manuell (ADR-0015). Liest Firmen, Stellenanzeigen, Leads; lead-core buildLeadRows.\nNeue Leads nur für eligible / needs_review, immer Wählbar = aus (Mensch schaltet frei).\nBekannte Leads: nur Eligibility, Strategie, Score, Firma-Link – Status/Wählbar/DNC bleiben.\nKampagne (#215): neue Leads und bekannte ohne Kampagne bekommen die passende laufende Kampagne mit der höchsten Priorität; eine vorhandene Kampagne bleibt.\nKein Apify, keine Anrufe. Quelle: templates/leads-aus-firmen.template.ts → scripts/gen_lead_quellen.py', [start, build], { color: 4 });
+const note = sticky('## StepSales – Leads aus Firmen\nNur manuell (ADR-0015). Liest Firmen, Stellenanzeigen, Leads; lead-core buildLeadRows.\nNeue Leads nur für eligible / needs_review, immer Wählbar = aus (Mensch schaltet frei).\nBekannte Leads: nur Eligibility, Strategie, Score, Firma-Link – Status/Wählbar/DNC bleiben.\nAusnahme Wiederansprache (#501): Eine neue Anzeige (in Airtable angelegt nach Config wiederansprache_ab) startet einen abgeschlossenen Lead neu – Status new, Wählbar aus, Versuche 0, Kampagne neu nach Priorität. Nie bei DNC. Ohne wiederansprache_ab passiert nichts.\nKampagne (#215): neue Leads und bekannte ohne Kampagne bekommen die passende laufende Kampagne mit der höchsten Priorität; eine vorhandene Kampagne bleibt.\nKein Apify, keine Anrufe. Quelle: templates/leads-aus-firmen.template.ts → scripts/gen_lead_quellen.py', [start, build], { color: 4 });
 
 export default workflow('stepsales-leads-aus-firmen', 'StepSales – Leads aus Firmen')
   .add(start)
@@ -176,6 +205,7 @@ export default workflow('stepsales-leads-aus-firmen', 'StepSales – Leads aus F
   .to(readLeads)
   .to(readKampagnen)
   .to(readRegeln)
+  .to(readConfig)
   .to(build)
   .to(isUpdate)
   .to(stripUpdate)

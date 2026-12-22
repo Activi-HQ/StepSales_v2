@@ -33,6 +33,8 @@ In Voice Control (Seite „Leads“) steht der Eligibility-Stand als „Regeln e
 
 ## Gesperrte Leads prüfen (Prüfliste)
 
+**Wer:** Adel, jeden Werktag bis 10:00 Uhr; Vertretung Denis (Entscheidung Denis, 2026-12-22, [`pilot-ablaeufe.md`](../runbooks/pilot-ablaeufe.md)).
+
 Leads mit `Wählbar` = aus und einer `Fehlernotiz` stehen in Voice Control in der **Prüfliste** auf der Übersicht ([02](02-voice-control.md)). Typische Fehlernotizen:
 
 | Fehlernotiz (Wortlaut aus dem Quelltext) | Entstanden durch | Was tun |
@@ -80,6 +82,8 @@ Regeln aus [AGENTS.md](../../AGENTS.md) §5 (Entscheidung Denis vom 2026-12-17, 
 
 **Im Gespräch** macht das die Agentin selbst: Ergebnis „Sperrwunsch“ (`dnc_requested`) setzt am Lead `DNC` = an und `Wählbar` = aus. „Kein Interesse“ und „Passt nicht“ setzen `Wählbar` = aus ([Vertrag](../contracts/tools-webhook.md), `log_call_outcome`). Für einen Lead mit DNC lehnen die Werkzeuge der Agentin auch Angebot, Zweittermin, Mail und Rechnung ab (`lead_dnc`).
 
+**Kam die Meldung der Agentin nicht an** (#532, im Quelltext; wirkt erst nach Deploy, Übernahme nach n8n und eingetragenem LiveKit-Webhook): Der Workflow „LiveKit-Ereignisse“ sperrt den Lead kurz nach dem Anruf selbst, und der Alert meldet „Sperrwunsch nachgetragen · <Call-ID>“. Bitte den Anruf ansehen. Bei „Sperrwunsch ohne Lead · <Call-ID>“ war der Anrufer keinem Lead zugeordnet: Lead suchen und von Hand sperren.
+
 **Von Hand** (Wunsch kam per Mail, Telefon oder Beschwerde):
 
 1. Airtable → `Leads` → Datensatz.
@@ -91,6 +95,23 @@ Regeln aus [AGENTS.md](../../AGENTS.md) §5 (Entscheidung Denis vom 2026-12-17, 
 **Nie:** `DNC` wieder ausschalten, damit ein Lead angerufen wird.
 
 Die DNC-Sperre gilt für alle Kampagnen. Beim Löschen alter Leads behält ein DNC-Lead seine Telefonnummer, damit die Sperre greift (`n8n/workflows/README.md`, „Löschfrist Leads“).
+
+## Neue Anzeige einer bekannten Firma (Wiederansprache)
+
+Entscheidung Denis vom 2026-12-17 (#500, Option B; #501): Jede neue Stellenanzeige einer bekannten Firma bringt einen neuen Anruf, außer die Firma oder der Lead steht auf DNC. **Stand: im Quelltext, noch nicht in n8n.** Auch danach passiert nichts, solange in `Config` der Schlüssel `wiederansprache_ab` fehlt.
+
+Was Sie in Airtable sehen, wenn „Leads aus Firmen“ läuft:
+
+- **Der Lead war abgeschlossen** („kein Interesse“ = `closed_lost`, `no_fit`, Kunde mit erledigtem Auftrag = `fulfilled`, oder alle Wählversuche verbraucht, auch `inactive`): Er steht wieder wie ein neuer Lead da. `Status` = `new`, `Wählbar` = aus, `Versuche` = 0, die alte Entscheidung in der Prüfung ist geleert. Im Feld `Anzeige` steht die neue Anzeige vorn (die früheren dahinter), `Anzeigen-Titel` nennt sie. Die Kampagne wird neu nach Priorität bestimmt und kann eine andere sein als vorher. **Sie prüfen und schalten `Wählbar` selbst ein**, wie bei jedem neuen Lead (Abschnitt „Neue Leads prüfen und freigeben“).
+- **Der Lead läuft gerade** (offen, Versuche laufen, Rückruf oder Termin vereinbart, Angebot, Zahlung offen oder Auftrag in Arbeit): Nichts wird zurückgesetzt. Die neue Anzeige hängt nur zusätzlich im Feld `Anzeige`.
+- **DNC an Lead oder Firma:** nichts. Die Firma wird nie wieder angesprochen.
+- **Mehrere neue Anzeigen auf einmal:** ein Neuanlauf, nicht mehrere.
+
+Was bleibt: die Anrufe in der Tabelle `Anrufe`, `Letzter Versuch`, Notizen und die Kontaktdaten am Lead. Hat die Löschfrist Telefon oder Ansprechpartner geleert, kommen sie aus den Anzeigen neu.
+
+Kein Neuanlauf, wenn die neue Anzeige eine Ausbildung, ein Praktikum oder Ähnliches ist, wenn sie nicht mehr online ist, wenn keine laufende Kampagne zu ihr passt (Fundort, Alter) oder wenn die Firma ausgeschlossen ist. Passt später eine Kampagne, kommt der Neuanlauf dann.
+
+Firmen mit vielen Anzeigen kommen dadurch öfter in die Prüfung. Die Bremse sind Sie: Ohne Ihr Häkchen bei `Wählbar` wird nicht gewählt.
 
 ## Status eines Leads: Voice Control und Airtable
 

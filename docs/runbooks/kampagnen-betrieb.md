@@ -101,12 +101,13 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 | Leitfaden fehlt | Die Kampagne läuft, aber es gibt keinen gültigen Leitfaden im Status `Aktiv`, oder ein Teil der wählbaren Leads hat keinen. Diese Leads wählt der Dispatcher nicht (Abschnitt 1.1) | Leitfaden nach Abschnitt 3.8 prüfen: Status, Pflichtfelder, Format von `Einwände`, `Version` |
 | Kampagne ungültig | Die Kampagne hat den Status `Aktiv`, aber eine Pflichtangabe fehlt oder ist ungültig: `Kampagnen-ID`, `Kampagne`, `Produkt` oder `Ziel` (Abschnitt 1.1, `campaignOk`). Der Dispatcher wählt keinen ihrer Leads. Im Bericht steht „läuft nicht (Angaben der Kampagne ungültig)“ | Die Angabe korrigieren, die die Meldung nennt: `Kampagnen-ID` aus Großbuchstaben, Ziffern und Unterstrich (3 bis 40 Zeichen), `Kampagne` höchstens 120 Zeichen, `Produkt` vorhanden und höchstens 600 Zeichen, `Ziel` höchstens 600 Zeichen |
 | Aktiv ohne Testlauf (#224) | Die Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (gleiche Kampagne, gleicher Einsatz, gleiche Version). Stufe `warn` | Den Leitfaden nach Abschnitt 3.2 testen. Bis dahin entscheidet Denis, ob die Kampagne pausiert wird. Regeln: [`docs/kampagnen/STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md) |
+| Kampagnentext, Aktionstext, Rückruf-Text ohne Testlauf (#224, Quelltext, noch nicht in n8n) | Zur aktuellen Fassung von `Produkt` und `Ziel`, vom Hinweis der Aktion oder von den eigenen Rückruf-Texten gibt es keinen Testanruf mit Gespräch. Die Meldung nennt die Kennung der Fassung. Stufe `warn` | Mit einem Test-Lead testen, beim Rückruf-Text die Inbound-Nummer anrufen. Regeln: `STATUS-REGELN.md`, Abschnitt 6 |
 
 - Jeder Hinweis steht einmal im `Fehler-Log` und jeden Werktag im Bericht, solange er gilt. „Leitfaden fehlt“ und „Kampagne ungültig“ haben die Stufe `error` und kommen deshalb zusätzlich einmal über „Alert“. Die Stufen und die 7 Tage sind ein Vorschlag (README, „Offen“).
 - Ist der Anlass behoben, im `Fehler-Log` `Erledigt` setzen. Der Eintrag verschwindet nicht von selbst. Tritt derselbe Zustand später wieder auf und der alte Eintrag ist noch offen, kommt **kein** neuer Eintrag.
 - Der Hinweis kommt höchstens einen Werktag nach dem Ereignis, nicht sofort.
 - **Testbetrieb:** Ist `Config.test_mode` nicht `false`, ist kein Kanal anbietbar (#219) oder fehlt `Config.anzeigenummer`, steht im Bericht „Testbetrieb: gewählt werden nur Test-Leads“ mit dem Grund, und echte Leads sind als „im Testbetrieb nicht gewählt“ ausgewiesen. Steht dort „Testbetrieb unklar“, waren die Kanäle nicht lesbar: im Dashboard nachsehen. Der Testbetrieb allein löst keinen Hinweis aus.
-- Nicht gemeldet wird: ein erreichtes `Tageslimit Anrufe` (#233). Kostendeckel des Scrapings: im Quelltext seit #217 bei Webhook und Zeitplan als `error` im Fehler-Log, also im Alert; noch nicht in n8n.
+- Nicht gemeldet wird: ein erreichtes `Tageslimit Anrufe` (#233). Kostendeckel des Scrapings: im Quelltext seit #217 bei Webhook und Zeitplan als `error` im Fehler-Log; „Alert“ macht daraus eine eigene Meldung „Kostendeckel erreicht“ je Lead-Regel und Monat (#223). Beides noch nicht in n8n.
 
 ## 2. Wer darf was
 
@@ -283,7 +284,7 @@ Erst stoppen, dann aufschreiben ([`incident.md`](incident.md)).
 
 **Kampagne pausieren ist der gezielte Stopp.** Die anderen Kampagnen wählen weiter. **Wirkt erst nach der Übernahme (#281):** Vorher hat `Status` in n8n keine Wirkung, dann bleibt nur der Kill-Switch.
 
-**Für einen falschen Rabatt reicht keiner der beiden.** Beide stoppen nur neue Anrufe. Den Rabatt stoppt `Aktionen.Aktiv` = aus (**wirkt erst nach der Übernahme, #281**). Kommt der falsche Rabatt nicht aus einer Aktion, sondern aus dem Deckel, ist der Wert in `Config.kanal_max_rabatt_prozent` bzw. `Pakete.Max Rabatt` falsch; den richtigen Wert nennt Denis.
+**Für einen falschen Rabatt reicht keiner der beiden.** Beide stoppen nur neue Anrufe. Den Rabatt stoppt `Aktionen.Aktiv` = aus (**wirkt erst nach der Übernahme, #281**). Kommt der falsche Rabatt nicht aus einer Aktion, sondern aus dem Deckel, ist der Wert in `Pakete.Max Rabatt` bzw., wenn der leer ist, in `Config.default_max_rabatt_prozent` falsch; den richtigen Wert nennt Denis. Kanal-Angebote haben seit #460 keinen Rabatt; dort zählt nur `Kanäle.Verkaufspreis netto`.
 
 ### 4.2 Reihenfolge
 
@@ -333,7 +334,7 @@ Der Quelltext und die Doku auf `main` beantworten diese Punkte nicht. Hier ist n
 6. **Leads einer beendeten Kampagne** behalten ihre Kampagne und werden nie wieder gewählt. Wann ein Lead die Kampagne wechseln darf, ist offen (README, „Kampagne am Lead“; #215, #73).
 7. **Aktionen gelten im Angebot auch bei pausierter Kampagne.** Gewollt?
 8. **Ein laufender Dispatcher-Lauf liest den Status der Kampagne nicht noch einmal,** nur `dial_enabled`. Reicht das?
-9. **Freigabe eines Leitfadens:** Reichen die Felder `Freigegeben am` und `Freigegeben von`, oder braucht der Wechsel auf `Aktiv` das Wort „bestätige“? `CHANGE-RULES.md` Regel 6 spricht nur vom Deploy.
+9. **Freigabe eines Leitfadens: entschieden** (Denis, 2026-12-22): `Freigegeben am` reicht als Nachweis. Das „bestätige“ für den Wechsel auf `Aktiv` folgt weiter aus `AGENTS.md` §4, weil danach echte Anrufe laufen.
 10. **Keine Meldung bei ungültigem Leitfaden:** Er wird still übergangen (README, „Kampagnen im Dispatcher“). Soll es eine Meldung geben? Stand #223 (in n8n seit 2026-12-14): Der Tagesbericht meldet „Leitfaden fehlt“, sobald eine laufende Kampagne oder ein Teil ihrer wählbaren Leads keinen gültigen Leitfaden hat (Abschnitt 1.5). Ungültige Angaben der Kampagne selbst meldet er als „Kampagne ungültig“. Offen bleibt, ob einmal je Werktag reicht.
 11. **Der Abruf prüft den Status der Kampagne nicht.** Soll eine Lead-Regel einer Kampagne im Status `Entwurf`, `Pausiert` oder `Beendet` weiter abgerufen werden?
 12. **Wer setzt `Beendet`, wenn `Ende` vorbei ist?** Kein Workflow schreibt in `Kampagnen`.

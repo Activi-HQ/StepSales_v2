@@ -11,11 +11,18 @@ import re
 from typing import Any
 
 import pytest
-from kampagne_fixture import CAMPAIGN_REC, CAMPAIGN_ROW, GUIDE_ROW, SEL_CAMPAIGN, with_campaign
+from kampagne_fixture import (
+    CAMPAIGN_REC,
+    CAMPAIGN_ROW,
+    GUIDE_ROW,
+    SEL_CAMPAIGN,
+    text_id,
+    with_campaign,
+)
 from n8n_code import extract_js, first_json, load_src, run_node
 
 from stepsales_agent.call_context import parse_metadata
-from stepsales_agent.campaign import call_labels
+from stepsales_agent.campaign import call_labels, parse_campaign
 
 NOW = "2026-12-10T10:00:00+01:00"
 GATE = {
@@ -138,12 +145,26 @@ def test_guide_in_test_status_only_for_test_leads(select_code: str) -> None:
         {"Version": "1 2"},
         {"Einstieg": ""},
         {"Einwände": "ohne Pfeil"},
-        {"Rabatt-Modus": "aktion_darf_genannt_werden"},
+        {"Rabatt-Modus": "rabatt_als_einstieg"},
         {"Fragen": "\n".join(["F?"] * 9)},
     ],
 )
 def test_without_valid_guide_no_call(select_code: str, changes: dict[str, Any]) -> None:
     assert pick(select_code, [lead(1)], guides=[guide(**changes)]) == []
+
+
+@pytest.mark.parametrize(
+    ("value", "sent"),
+    [
+        (None, "nie_als_einstieg"),
+        ("nie_als_einstieg", "nie_als_einstieg"),
+        ("aktion_darf_genannt_werden", "aktion_darf_genannt_werden"),
+    ],
+)
+def test_discount_mode_reaches_the_agent(select_code: str, value: Any, sent: str) -> None:
+    """#229: Beide Werte sind gültig; leer bleibt beim Standard."""
+    out = pick(select_code, [lead(1)], guides=[guide(**{"Rabatt-Modus": value})])
+    assert parse_campaign(out[0]["campaign"]).leitfaden.rabatt_modus == sent
 
 
 def test_guide_follows_lead_strategy_else_standard(select_code: str) -> None:
@@ -318,7 +339,49 @@ def test_build_dispatch_writes_campaign_to_call_and_metadata(build_code: str) ->
     assert ctx.campaign is not None
     # gleiches Format wie im Agent
     assert (out["Strategie"], out["Prompt-Version"]) == call_labels(ctx.campaign)
+    text = SEL_CAMPAIGN["campaign"]["textversion"]
+    assert out["Prompt-Version"] == f"2026-12-10.1+{text}"
     assert json.loads(out["_metadata"])["campaign"]["id"] == "TEST_KAMPAGNE_1"
+
+
+def test_text_version_follows_the_wording(select_code: str) -> None:
+    """#224: Jede Änderung an Produkt, Ziel oder Hinweis gibt ohne Zutun eine neue Kennung."""
+
+    def version(campaign: dict[str, Any], actions: list[dict[str, Any]] | None = None) -> str:
+        out = pick(select_code, [lead(1)], campaigns=[campaign], actions=actions)
+        return out[0]["campaign"]["textversion"]
+
+    base = version(camp(Ziel="TEST Ziel für Büros – neu."))
+    assert base == text_id("k", "TEST Produkt.", "TEST Ziel für Büros – neu.")
+    assert version(camp(Ziel="TEST Ziel für Büros – neu!")) != base
+    assert version(camp(Produkt="TEST Produkt?", Ziel="TEST Ziel für Büros – neu.")) != base
+    # Text von einem Feld ins andere verschoben ist eine andere Fassung
+    assert version(camp(Produkt="A B")) != version(camp(Produkt="A", Ziel="B"))
+    # nur Leerraum: gleicher Prompt, gleiche Kennung; Felder ohne Prompt-Text zählen nicht
+    same = camp(Ziel=" TEST Ziel  für\nBüros – neu. ", Notiz="TEST", **{"Priorität": 3})
+    assert version(same) == base
+    hint = text_id("a", "TEST Winteraktion.")
+    assert version(camp(), [action()]) == text_id("k", "TEST Produkt.", "") + "." + hint
+
+
+def test_build_dispatch_without_text_version_keeps_the_guide_version(build_code: str) -> None:
+    campaign = {k: v for k, v in SEL_CAMPAIGN["campaign"].items() if k != "textversion"}
+    sel = {
+        "lead_id": "recLEAD0000000001",
+        "phone": "+4930100000001",
+        "room": "call-LEAD0000000001-x",
+        "agent": "stepsales-gptlive",
+        "call_type": "erstgespraech",
+        "campaign_record_id": CAMPAIGN_REC,
+        "campaign": campaign,
+    }
+    nodes = {
+        "Select calls": [sel],
+        "Find first calls": [],
+        "Find postings": [],
+        "Confirm reservation": [{"id": "recLEAD0000000001", "Firma": "TEST GmbH"}],
+    }
+    assert first_json(run_node(build_code, nodes=nodes))["Prompt-Version"] == "2026-12-10.1"
 
 
 def test_campaign_nodes_read_only_needed_fields() -> None:
