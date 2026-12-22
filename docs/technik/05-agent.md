@@ -66,7 +66,7 @@ Der Inbound-Pfad steht in [01 Überblick](01-ueberblick.md#ablauf-eingehender-an
 
 ## Session Tags
 
-Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Damit lassen sich Sessions filtern, und Evals laufen nur auf der passenden Gesprächsart. Modul: [`session_tags.py`](../../agent/src/stepsales_agent/session_tags.py); Entscheidung: #312, Option 1.
+Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Evals können sie lesen und so nur auf der passenden Gesprächsart laufen. Die Session-Liste zeigt und filtert sie nicht, siehe „Wo die Tags stehen“ unten. Modul: [`session_tags.py`](../../agent/src/stepsales_agent/session_tags.py); Entscheidung: #312, Option 1.
 
 | Tag | Quelle im Code | Zeitpunkt |
 | --- | --- | --- |
@@ -86,7 +86,11 @@ Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Damit lassen 
 - `outcome:not_logged` heißt: Die Agentin hat kein Ergebnis gespeichert. Das technische Ersatzergebnis (`failed`, `no_answer`, `voicemail`, `dnc_requested`) schreibt der Shutdown-Callback, also nach dem Hochladen; es steht deshalb nicht als Tag an der Session.
 - Ein Fehler beim Taggen wird geloggt und bricht kein Gespräch ab.
 - Ohne Session lädt das SDK keinen Bericht hoch, dann gibt es auch keine Tags. Im Outbound startet die Session vor dem Wählen; nicht angenommene Anrufe und Mailbox haben also Tags (`outcome:not_logged`). Im Inbound gibt es ohne beigetretenen Anrufer keine Tags.
-- Werte von `LIVEKIT_AGENT_DEPLOYMENT` laut LiveKit-Doku ([Server options](https://docs.livekit.io/agents/server/options/), [Non-production deployments](https://docs.livekit.io/deploy/agents/deployments/)), gelesen in der Sitzung von Denis am 2026-12-10 (Kommentar in PR #330): Produktion = leere Zeichenkette, anderes Deployment = sein Name, `lk agent dev` = zufällige `dev-`-ID, sonst nicht gesetzt. Nicht geprüft: das Verhalten in einer laufenden Session.
+- **Wo die Tags stehen** (in LiveKit gelesen am 2026-12-22, #327):
+  - Im Session-Bericht: Dashboard, Session → Agent insights → Transcript → Eintrag „Session options“, Attribut `session.tags`. Belege: `RM_Gq46tD88FVJS` (Inbound: `call_type:inbound`, `deployment:production`, `outcome:not_logged`, `role:inbound`, `test:true`) und `RM_LaZKZNZvrhM2` (Outbound, zusätzlich `campaign:<id>`).
+  - In Evals: Eine Regel liest sie als Variable `tags`, zum Beispiel `{"in": ["role:outbound", {"var": "tags"}]}`. Geprüft mit einem Probe-Eval ohne Judges an der Console-Session `RM_VXwz95NFcFHs`: beide Regeln (`role:outbound`, `test:true`) „pass“; das Probe-Eval ist wieder gelöscht.
+  - **Nicht** im Feld `tags` der Session: `lk analytics session list --json` zeigt dort nur Tags der Plattform (bei Console-Sessions `lk.session.source` mit dem Wert `console`), `lk analytics session list --tag role:inbound` findet nichts, und die Session-Liste im Dashboard hat weder Spalte noch Filter für Tags.
+- Werte von `LIVEKIT_AGENT_DEPLOYMENT` laut LiveKit-Doku ([Server options](https://docs.livekit.io/agents/server/options/), [Non-production deployments](https://docs.livekit.io/deploy/agents/deployments/)), gelesen in der Sitzung von Denis am 2026-12-10 (Kommentar in PR #330): Produktion = leere Zeichenkette, anderes Deployment = sein Name, `lk agent dev` = zufällige `dev-`-ID, sonst nicht gesetzt. In den Sessions vom 2026-12-21 steht `deployment:production` (#327).
 
 ## Aufbau des Prompts
 
