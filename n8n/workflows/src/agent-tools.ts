@@ -13,6 +13,7 @@ const T_REGELN = { __rl: true, mode: 'id', value: expr("{{ $('Channels: options'
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
 const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
+const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
 const MAIL_WF = { __rl: true, mode: 'id', value: '9uPWJkD0fqWwTC2R', cachedResultName: 'StepSales – Mail senden' };
 const ZAHLUNG_WF = { __rl: true, mode: 'id', value: 'w3giwJuK4l2xNV4D', cachedResultName: 'StepSales – Zahlung' };
@@ -1136,6 +1137,32 @@ const billingResult = node({
   output: [{ json: { ok: true, data: { lead_id: 'recTESTLEAD000001' } } }]
 });
 
+const outcomeNeedsCampaign = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Outcome: inbound with campaign?',
+    parameters: { conditions: { options: COND, conditions: [
+      { leftValue: expr("{{ $('Find call').first().json.Typ }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'inbound' },
+      { leftValue: expr("{{ String([].concat($('Get lead').first().json.Kampagne || [])[0] || '') }}"), operator: { type: 'string', operation: 'notEmpty', singleValue: true }, rightValue: '' }
+    ], combinator: 'and' } }
+  }
+});
+
+const outcomeCampaign = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Outcome: find campaign',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    notes: 'Kampagne des Anrufers: Ist sie beendet, läuft sein gewünschter Rückruf in Config.inbound_kampagne (#639). Ein Lesefehler hält das Ergebnis nicht auf; dann bleibt die Kampagne.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: false, limit: 1, filterByFormula: expr("RECORD_ID()='{{ [].concat($('Get lead').first().json.Kampagne || [])[0] }}'"), options: { fields: ['Status', 'Ende'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTKAMPAGNE01', Status: 'Aktiv' } }]
+});
+
 const outcomeDecide = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -1327,6 +1354,80 @@ const planCallback = (raw) => {
   const when = intoWindow(want);
   return { when: when, note: +when !== +want ? 'Rückruf außerhalb der Anrufzeiten – auf ' + when.toFormat('dd.MM.yyyy HH:mm') + ' verschoben' : '' };
 };
+// #639 (Entscheidung Denis, 2026-12-22): Wer selbst anruft und einen Anruf vereinbart, wird ohne Prüfung automatisch
+// angerufen. Der Lead bekommt dafür die feste Kampagne (Config.inbound_kampagne, Record-ID), falls er keine hat, und die
+// Freigabe. Der Grund inbound_requested sagt lead-core, dass die Freigabe bis zu diesem Anruf bleibt.
+// Sperrwunsch, Ablehnung durch einen Menschen, Bestandskunden und ausgeschlossene Firmen (Entscheidung Denis, 2026-12-22,
+// 18:38 Uhr: B) bleiben außen vor: dann entscheidet ein Mensch. Ausgeschlossen laut gespeichertem Grund oder laut Name:
+// Gesperrte Firmen haben meist noch keinen Lead, ein neuer hat keine Gründe. Größe und Zahl der Anzeigen prüft erst lead-core.
+// BEGIN generiert aus lib/lead-core.js und config/sperrliste.json (scripts/gen_lead_quellen.py), nicht von Hand ändern
+const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
+function cleanText(v) {
+  let s = '';
+  for (const ch of String(v == null ? '' : v)) {
+    const c = ch.charCodeAt(0);
+    s += (c < 32 || c === 127 || (c >= 0x200b && c <= 0x200f) || c === 0x2028 || c === 0x2029) ? ' ' : ch;
+  }
+  return s.replace(/\\s+/g, ' ').trim();
+}
+function foldUmlauts(s) {
+  return String(s).toLowerCase().replace(/[äöüß]/g, (c) => UMLAUT[c]);
+}
+const EXCLUSION_PATTERNS = [
+  ['rechtsnah', /(rechtsanw|anw(?:a|ae)lt|(?<![a-z])kanzlei(?![a-z])|(?:steuer|anwalts|rechts|notar|patent|wirtschafts)kanzlei|(?<![a-z])notar(?:e|in|innen|iat|iate|iats)?(?![a-z])|steuerberat|wirtschaftspruef|sozietaet|\\bpartg(?:mbb)?\\b|\\bpartnerschaftsgesellschaft\\b)/],
+  ['konzern_verbund', /(sparkasse|volksbank|raiffeisen|\\bbank\\b|\\bbank ag\\b|versicherungs?(?:gesellschaft|ag\\b)|\\bversicherung ag\\b|\\bkgaa\\b)/],
+  ['oeffentlich', /(^|\\s)(landkreis|gemeinde|bezirksamt|landesamt|bundesamt|ministerium|universitaet|uniklinik|koerperschaft|anstalt des oeffentlichen)|(^|[\\s-])(samtgemeinde|zweckverband)/],
+  // Stadt, Kreis: whole word in a position that names the public body, or a fixed compound.
+  // "…-Kreis" (Rhein-Sieg-Kreis) only without a private legal form: "Bio-Kreis GmbH" is a company.
+  ['oeffentlich', /^stadt\\s|^(?:kreisfreie|freie)\\sstadt\\s|(?:^|\\s)(?:magistrat|verwaltung|rat|buergermeister(?:in)?|oberbuergermeister(?:in)?|eigenbetriebe?|klinikum|kliniken|krankenhaus|kindertagesstaetten|kitas?|schulen|feuerwehr|bauhof|jobcenter)\\s(?:der\\s)?stadt\\s|(?<![a-z])(?:landeshaupt|hanse|kreis|universitaets|bundes)stadt(?![a-z])|(?:^|\\s)stadt(?:verwaltung|werke|reinigung|entwaesserung|kasse|bibliothek|archiv|betriebe?)(?![a-z])/],
+  ['oeffentlich', /^kreis\\s|[a-z]-kreis(?![a-z])(?!.*(?<![a-z])(?:gmbh|mbh|ug|ag|kg|ohg|gbr|eg|e\\.\\s?k\\.|e\\.\\s?v\\.)(?![a-z]))|(?:^|\\s)kreis(?:verwaltung|ausschuss|klinik|kliniken|klinikum|krankenhaus|volkshochschule)(?![a-z])/],
+  ['oeffentlich', /(?<![a-z])(?:landratsamt|finanzamt|jobcenter)(?![a-z])|hochschule(?![a-z])|(?<![a-z])agentur fuer arbeit/],
+  // Kammern
+  ['oeffentlich', /(?<![a-z])(?:ihk|hwk)(?![a-z])|handelskammer|handwerkskammer|(?:aerzte|apotheker|psychotherapeuten|rechtsanwalts|notar|steuerberater|wirtschaftspruefer|architekten|ingenieur|landwirtschafts|pflege|arbeitnehmer)kammer/],
+  // Krankenkassen
+  ['oeffentlich', /krankenkasse|ersatzkasse|(?<![a-z])(?:aok|bkk|ikk)(?![a-z])|(?<![a-z])dak-gesundheit/],
+  // Kirchengemeinden
+  ['oeffentlich', /kirchengemeinde|kirchgemeinde|pfarrgemeinde|(?<![a-z])pfarr(?:ei|amt)/],
+  ['personaldienstleister', /(personaldienst|personalvermittlung|personalservice|zeitarbeit|arbeitnehmerueberlassung|personal ?leasing|\\bstaffing\\b|recruiting gmbh)/],
+];
+const LEGAL_TITLE_HINT = /(steuerfachangestellte|steuerfachwirt|steuerberater|rechtsanwaltsfachangestellte|notarfachangestellte|wirtschaftsprüfungsassistent)/i;
+function blocklistHit(name, list) {
+  const n = ' ' + foldUmlauts(cleanText(name)).replace(/[^a-z0-9]+/g, ' ') + ' ';
+  return (list || []).some((term) => {
+    const t = foldUmlauts(cleanText(term)).replace(/[^a-z0-9]+/g, ' ').trim();
+    return t.length >= 3 && n.includes(' ' + t + ' ');
+  });
+}
+function detectExclusions(companyName, titles, blocklist) {
+  const n = cleanText(companyName);
+  const folded = foldUmlauts(n);
+  const out = EXCLUSION_PATTERNS.filter(([, re]) => re.test(folded)).map(([id]) => id);
+  if ((titles || []).some((t) => LEGAL_TITLE_HINT.test(cleanText(t)))) out.push('rechtsnah');
+  const bl = blocklist || {};
+  for (const id of ['personaldienstleister', 'konzern_verbund']) if (blocklistHit(n, bl[id])) out.push(id);
+  return [...new Set(out)];
+}
+const EXCLUSION_BLOCKLIST = {"personaldienstleister": ["DIS AG", "Randstad", "Adecco", "Hays", "Manpower", "Orizon", "Tempton", "Timepartner", "Amadeus Fire", "Gi Group", "Persona Service", "Piening", "Robert Half", "Michael Page", "Page Personnel", "Avanti", "I.K. Hofmann", "Brunel", "Ferchau", "Expertum", "Jobactive"], "konzern_verbund": ["Deutsche Bahn", "EDEKA", "REWE", "Lidl", "Kaufland", "Aldi", "Siemens", "Bosch", "Deutsche Telekom", "Deutsche Post", "DHL", "Salzgitter", "Thyssenkrupp", "ODDO BHF", "Volkswagen", "BMW", "Mercedes-Benz", "BASF", "Bayer", "Allianz", "Commerzbank", "Deutsche Bank"]};
+// END generiert
+const excluded = /^(excluded_|size_out_of_range$)/m.test(lead['Eligibility Gründe'] || '') || detectExclusions(lead['Firma'], String(lead['Offene Rollen'] || lead['Anzeigen-Titel'] || '').split('\\n'), EXCLUSION_BLOCKLIST).length > 0;
+const releaseInbound = (status) => {
+  // Eine beendete Kampagne wählt der Dispatcher nie mehr; eine pausierte bleibt, die Pause ist gewollt.
+  const camp = $('Outcome: find campaign').isExecuted ? rows('Outcome: find campaign')[0] : null;
+  const ended = !!camp && (camp['Status'] === 'Beendet' || (!!camp['Ende'] && String(camp['Ende']).slice(0, 10) < now.toISODate()));
+  const kampagne = (!ended && [].concat(lead['Kampagne'] || [])[0]) || (/^rec[A-Za-z0-9]{14}$/.test(cfg.inbound_kampagne || '') ? cfg.inbound_kampagne : '');
+  const held = lead['DNC'] === true || lead['Status'] === 'dnc' || String(lead['Eligibility Gründe'] || '').split('\\n').some((x) => x.trim() === 'dnc') ? 'Sperrwunsch'
+    : lead['Prüfung Entscheidung'] === 'abgelehnt' ? 'in der Prüfung abgelehnt'
+    : LOCKED.includes(lead['Status']) ? 'Bestandskunde'
+    : excluded ? 'ausgeschlossene Firma'
+    : !lead['Telefon'] ? 'keine Telefonnummer'
+    : !kampagne ? 'keine Kampagne, Config.inbound_kampagne prüfen' : '';
+  if (held) { u['Wählbar'] = false; note('Anrufer wünscht einen Anruf, wird nicht automatisch gewählt (' + held + ') – bitte selbst klären'); return; }
+  // second_call_scheduled überspringt der Dispatcher ohne fälligen Termin: Für einen Rückruf zurück auf reached
+  if (TERMINAL.concat('second_call_scheduled').includes(lead['Status'])) u['Status'] = status;
+  if (kampagne !== [].concat(lead['Kampagne'] || [])[0]) u['Kampagne'] = [kampagne];
+  Object.assign(u, { 'Eligibility Status': 'eligible', 'Eligibility Gründe': 'inbound_requested', 'Geprüft am': now.toUTC().toISO() });
+};
+const inbound = !!call && call['Typ'] === 'inbound';
 if (outcome !== 'no_answer' && outcome !== 'voicemail') u['Slot'] = null;
 if (outcome === 'dnc_requested') { u['DNC'] = true; u['Wählbar'] = false; }
 else if (outcome === 'no_fit' || outcome === 'no_interest') { u['Wählbar'] = false; }
@@ -1334,10 +1435,11 @@ else if (outcome === 'callback_agreed') {
   const cb = planCallback(String(a.callback_iso || '').trim());
   u['Rückruf am'] = cb.when.toUTC().toISO(); u['Nächster Versuch'] = cb.when.toUTC().toISO(); u['Wählbar'] = true; u['Versuche'] = 0;
   if (cb.note) note(cb.note);
+  if (inbound) releaseInbound('reached');
 }
-else if (outcome === 'second_appointment_booked') { }
+else if (outcome === 'second_appointment_booked') { if (inbound && lead['Wählbar'] === true) releaseInbound('second_call_scheduled'); }
 else if (outcome === 'wrong_person') { u['Wählbar'] = false; note('Falsche Person erreicht – Ansprechpartner prüfen'); }
-else if (call && call['Typ'] === 'inbound' && outcome === 'no_answer') { } // #639: Anrufer hat aufgelegt, ein schon geplanter Anruf bleibt
+else if (inbound && outcome === 'no_answer') { } // #639: Anrufer hat aufgelegt, ein schon geplanter Anruf bleibt
 else if (outcome === 'no_answer' || outcome === 'voicemail') {
   const plan = planRetry();
   if (!plan) { u['Wählbar'] = false; u['Slot'] = null; if (['', 'new', 'reached'].includes(lead['Status'] || '')) u['Status'] = 'inactive'; note('Nach ' + maxAttempts + ' Versuchen nicht erreicht – inaktiv'); }
@@ -1772,9 +1874,11 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
       .onCase(5, paymentCheck.to(paymentCanInvoice
         .onTrue(paymentInvoice.to(paymentResult.to(respond)))
         .onFalse(paymentResult)))
-      .onCase(6, outcomeDecide.to(outcomeStore
-        .onTrue(outcomeUpsertCall.to(outcomeLeadPayload.to(outcomeUpdateLead.to(outcomeResult.to(respond)))))
-        .onFalse(outcomeResult)))
+      .onCase(6, outcomeNeedsCampaign
+        .onTrue(outcomeCampaign.to(outcomeDecide))
+        .onFalse(outcomeDecide.to(outcomeStore
+          .onTrue(outcomeUpsertCall.to(outcomeLeadPayload.to(outcomeUpdateLead.to(outcomeResult.to(respond)))))
+          .onFalse(outcomeResult))))
       .onCase(7, channelsFindActions.to(listChannels.to(channelsFindStatements.to(channelsOptions.to(channelsRulesReady
         .onTrue(channelsFindRules.to(channelsResult.to(respond)))
         .onFalse(channelsResult))))))

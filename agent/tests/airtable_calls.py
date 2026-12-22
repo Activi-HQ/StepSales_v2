@@ -403,6 +403,8 @@ _DISP_FULL = (
     "Find guides",
     "Find actions",
     Step("Find calls today", pages="pc"),
+    "Find blocked leads",
+    "Find blocked companies",
 )
 _DISP_DIAL = (
     *_DISP_FULL,
@@ -586,6 +588,13 @@ PATHS: dict[str, dict[str, Route]] = {
         "log_call_outcome": _p(
             "log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)",
             *_TOOLS,
+            "Outcome: store call",
+            "Outcome: update lead",
+        ),
+        "log_call_outcome_inbound": _p(
+            "log_call_outcome, eingehender Anruf eines Leads mit Kampagne (#639)",
+            *_TOOLS,
+            "Outcome: find campaign",
             "Outcome: store call",
             "Outcome: update lead",
         ),
@@ -1345,7 +1354,11 @@ def project_attempts(
     room = requests("livekit-ereignisse.ts", "result_known")
     talk = conversation_requests(a)
     # Rückruf: Zuordnung, Ergebnis und der Sofort-Lauf danach (hier: Leitungen belegt).
-    inbound = requests("inbound.ts", "lookup_known") + outcome + full
+    inbound = (
+        requests("inbound.ts", "lookup_known")
+        + requests("agent-tools.ts", "log_call_outcome_inbound")
+        + full
+    )
 
     conversations = month * a.reach_share
     offers = conversations * a.offer_share

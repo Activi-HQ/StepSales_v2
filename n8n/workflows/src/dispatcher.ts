@@ -10,6 +10,7 @@ const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedR
 const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
 const T_LEITFAEDEN = { __rl: true, mode: 'id', value: 'tbl7dLbcDiAVM7ync', cachedResultName: 'Leitfäden' };
 const T_AKTIONEN = { __rl: true, mode: 'id', value: 'tbltwhCG15ttfQ8aY', cachedResultName: 'Aktionen' };
+const T_FIRMEN = { __rl: true, mode: 'id', value: 'tbl2TL3aK8ttn5hGe', cachedResultName: 'Firmen' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 
@@ -307,6 +308,34 @@ const findCallsToday = node({
   output: [{ json: {} }]
 });
 
+const findBlockedLeads = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find blocked leads',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Leads mit Sperrwunsch: Er gilt sofort für die ganze Firma (#687), nicht erst nach dem nächsten Lauf von „Leads aus Firmen“.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, filterByFormula: "OR({DNC}, {Status}='dnc')", options: { fields: ['Telefon', 'Firma (Datensatz)', 'Firmen-Schlüssel'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
+const findBlockedFirms = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find blocked companies',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Firmen, die von Hand auf DNC stehen (#687).',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FIRMEN, returnAll: true, filterByFormula: '{DNC}', options: { fields: ['Telefone', 'Firmen-Schlüssel'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
 const selectCalls = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -441,12 +470,27 @@ const lineCap = (c) => {
   return pct > 0 ? Math.max(1, Math.floor((g.max_parallel * pct) / 100)) : 0;
 };
 const dayCap = (c) => (isNum(c['Tageslimit Anrufe']) ? Math.max(0, Math.floor(c['Tageslimit Anrufe'])) : Infinity);
+// #687: Ein Sperrwunsch gilt für die ganze Firma: gleicher Datensatz, gleiche Nummer oder gleicher Firmen-Schlüssel.
+// Der Schlüssel allein kann eine Firma gleichen Namens treffen; hat ein Mensch den Lead freigegeben, zählt er nicht.
+// Gleiche Website-Domain und abweichende Postleitzahl prüft weiter nur lead-core („Leads aus Firmen“).
+const blocked = { firms: new Set(), phones: new Set(), keys: new Set() };
+const block = (firms, phones, key) => {
+  firms.forEach((id) => blocked.firms.add(id));
+  phones.map(norm).filter(Boolean).forEach((p) => blocked.phones.add(p));
+  if (str(key)) blocked.keys.add(str(key));
+};
+rows('Find blocked leads').forEach((l) => block([].concat(l['Firma (Datensatz)'] || []), [l['Telefon']], l['Firmen-Schlüssel']));
+rows('Find blocked companies').forEach((f) => block([f.id], String(f['Telefone'] || '').split('\\n'), f['Firmen-Schlüssel']));
+const companyBlocked = (r, phone) => blocked.phones.has(phone)
+  || [].concat(r['Firma (Datensatz)'] || []).some((id) => blocked.firms.has(id))
+  || (r['Prüfung Entscheidung'] !== 'freigegeben' && blocked.keys.has(str(r['Firmen-Schlüssel'])));
 // #519: Rückrufe/Zweittermine aus der eigenen Abfrage zuerst, doppelte Leads nur einmal.
 const leadSeen = new Set();
 rows('Find priority leads').concat(rows('Find eligible leads')).filter((r) => !leadSeen.has(r.id) && leadSeen.add(r.id)).forEach((r) => {
   const phone = norm(r['Telefon']);
   if (!E164.test(phone) || !dialable(phone) || busy.has(phone)) return;
   if ((recentByPhone[phone] || []).some((id) => id !== r.id)) return;
+  if (companyBlocked(r, phone)) return;
   const test = r['Testdaten'] === true;
   const c = campaigns[link(r['Kampagne'])];
   if (!running(c, test) || !campaignOk(c)) return;
@@ -903,6 +947,8 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .to(findGuides)
   .to(findActions)
   .to(findCallsToday)
+  .to(findBlockedLeads)
+  .to(findBlockedFirms)
   .to(selectCalls)
   .to(reread)
   .to(verify)
@@ -920,7 +966,7 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .add(dispatch.onError(failurePayload.to(markFailed.to(stopRun))))
   .add(note)
   .group('Freigabe', [loadConfig, heartbeatPayload, writeHeartbeat, findOfferable, gate], { description: 'Lebenszeichen schreiben (#536). Kill-Switch, Anrufzeiten, Sperrtage, Testbetrieb.' })
-  .group('Auswahl', [findActive, findCampaigns, leadFilter, findEligible, findPriority, findAppointments, findGuides, findActions, findCallsToday, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, laufende Kampagnen mit Leitfaden, Aktion, Anteil und Tageslimit, Priorität und A/B.' })
+  .group('Auswahl', [findActive, findCampaigns, leadFilter, findEligible, findPriority, findAppointments, findGuides, findActions, findCallsToday, findBlockedLeads, findBlockedFirms, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, laufende Kampagnen mit Leitfaden, Aktion, Anteil und Tageslimit, Priorität und A/B.' })
   .group('Reservierung', [reread, verify, reserve, settle, recheckSwitch, readReservations, confirm], { description: 'Frisch lesen, erneut prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen lesen, bestätigen (fail-closed).' })
   .group('Dispatch', [findFirstCall, findPostings, buildDispatch, createCall, signToken, dispatch], { description: 'Erstgespräch und Anzeige lesen, Metadaten bauen, Anruf anlegen, kurzlebiges Token, Agent in den Raum schicken.' })
   .group('Bei Fehler', [failurePayload, markFailed, stopRun], { description: 'Lead sperren und mit Fehler enden: Fehler-Stopp schaltet das Wählen ab.' });

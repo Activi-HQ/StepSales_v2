@@ -126,6 +126,41 @@ def render(sources: dict | None = None, template: str = "lead-quellen") -> str:
     return out
 
 
+def agent_tools(src: str) -> str:
+    """Setzt den Namensfilter aus lead-core in „Outcome: decide“ (#639): eine Liste, zwei Workflows."""
+    import re
+
+    lib = (ROOT / "src" / "lib" / "lead-core.js").read_text(encoding="utf-8").replace("\r\n", "\n")
+    parts = []
+    for name in (
+        "const UMLAUT",
+        "function cleanText",
+        "function foldUmlauts",
+        "const EXCLUSION_PATTERNS",
+        "const LEGAL_TITLE_HINT",
+        "function blocklistHit",
+        "function detectExclusions",
+    ):
+        # one line ending in ";", or everything up to the closing bracket at the start of a line
+        found = re.search(rf"^{name}\b(?:[^\n]*;$|.*?^(?:\}}|\];)$)", lib, re.S | re.M)
+        if not found:
+            raise ValueError(f"{name} fehlt in lead-core.js")
+        parts.append(found.group(0))
+    bl = json.loads((ROOT / "config" / "sperrliste.json").read_text(encoding="utf-8"))
+    blocklist = {k: bl.get(k, []) for k in ("personaldienstleister", "konzern_verbund")}
+    parts.append(f"const EXCLUSION_BLOCKLIST = {json.dumps(blocklist, ensure_ascii=False)};")
+    block = _template_escape("\n".join(parts))
+    out, n = re.subn(
+        r"(// BEGIN generiert [^\n]*\n).*?(// END generiert\n)",
+        lambda m: m.group(1) + block + "\n" + m.group(2),
+        src,
+        flags=re.S,
+    )
+    if n != 1:
+        raise ValueError("Markierung „generiert“ in agent-tools.ts fehlt oder ist doppelt")
+    return out
+
+
 if __name__ == "__main__":
     for name in (
         "lead-quellen",
@@ -138,3 +173,6 @@ if __name__ == "__main__":
         target = ROOT / "src" / f"{name}.ts"
         target.write_text(render(template=name), encoding="utf-8", newline="\n")
         print(f"geschrieben: {target}")
+    target = ROOT / "src" / "agent-tools.ts"
+    target.write_text(agent_tools(target.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+    print(f"aktualisiert: {target}")

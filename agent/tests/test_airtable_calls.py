@@ -282,11 +282,11 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
     [
         ("dispatcher.ts", "gate_closed", {}, 3),
         ("dispatcher.ts", "no_lead", {}, 6),
-        ("dispatcher.ts", "lines_full", {}, 11),
-        ("dispatcher.ts", "lines_full", {"pa": 2, "pc": 6}, 17),
-        ("dispatcher.ts", "dial", {"k": 1}, 18),
-        ("dispatcher.ts", "dial", {"k": 3}, 24),
-        ("dispatcher.ts", "dial_failed", {"k": 1}, 19),
+        ("dispatcher.ts", "lines_full", {}, 13),
+        ("dispatcher.ts", "lines_full", {"pa": 2, "pc": 6}, 19),
+        ("dispatcher.ts", "dial", {"k": 1}, 20),
+        ("dispatcher.ts", "dial", {"k": 3}, 26),
+        ("dispatcher.ts", "dial_failed", {"k": 1}, 21),
         ("agent-tools.ts", "log_call_outcome", {}, 5),
         ("agent-tools.ts", "create_offer", {}, 9),
         ("agent-tools.ts", "send_followup", {}, 15),  # darin „Mail senden“ mit 8
@@ -452,8 +452,8 @@ def test_projection_adds_up_per_attempt() -> None:
     p = ac.project(1, "mittel", a)
     assert p.attempts_per_day == 186 and p.call_records_per_month == 186 * 22
     # 186 Versuche: 93 aktive Leads (1 Seite), 298 Anrufe in zwei Tagen (3 Seiten).
-    assert p.consumers["Dispatcher im Takt"] == 22 * (67 * 3 + 233 * (11 + 2))
-    assert p.consumers["Dispatcher Sofort-Lauf je Anrufende"] == 186 * 22 * (18 + 2)
+    assert p.consumers["Dispatcher im Takt"] == 22 * (67 * 3 + 233 * (13 + 2))
+    assert p.consumers["Dispatcher Sofort-Lauf je Anrufende"] == 186 * 22 * (20 + 2)
     assert p.consumers["Agent-Tools: Anrufergebnis"] == 186 * 22 * 5
     assert p.consumers["LiveKit-Ereignisse"] == 186 * 22 * 2
     assert p.total == sum(p.consumers.values())
@@ -484,7 +484,9 @@ def test_projection_grows_with_lines_and_pace() -> None:
     assert _order_violations(grid) == []
     # Kernaussage des Dokuments: schon eine Leitung im langsamen Tempo liegt über der Grenze.
     assert min(grid.values()) > ac.MONTHLY_LIMIT
-    assert ac.project(5, "hoch").requests_per_second < ac.RATE_LIMIT_PER_SECOND
+    # Drei Leitungen sind die Obergrenze (Config.max_parallel_hard_limit).
+    # Fünf im hohen Tempo lägen seit #687 darüber.
+    assert ac.project(3, "hoch").requests_per_second < ac.RATE_LIMIT_PER_SECOND
 
 
 @pytest.mark.parametrize(

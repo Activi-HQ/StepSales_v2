@@ -76,6 +76,8 @@ def campaign_nodes(
         "Find guides": copy.deepcopy([GUIDE_ROW] if guides is None else guides),
         "Find actions": copy.deepcopy(actions or []),
         "Find calls today": copy.deepcopy(calls_today or []),
+        "Find blocked leads": [],
+        "Find blocked companies": [],
     }
 
 

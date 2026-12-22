@@ -316,3 +316,47 @@ def test_workflow_reads_the_reservation() -> None:
     src = (SRC_DIR / "leads-aus-firmen.ts").read_text(encoding="utf-8")
     fields = src.split("name: 'Leads lesen'")[1].split("fields: [")[1].split("]")[0]
     assert "'Reserviert bis'" in fields and "'Kampagne'" in fields
+
+
+def test_requested_inbound_call_keeps_its_release() -> None:
+    # #639: Der nächtliche Lauf nimmt die Freigabe eines gewünschten Anrufs nicht zurück.
+    lead = {
+        "id": "recL1",
+        "Firma (Datensatz)": ["recF1"],
+        "Status": "reached",
+        "Nächster Schritt": "callback_agreed",
+        "Rückruf am": "2026-12-10T10:00:00+01:00",
+        "Eligibility Gründe": "inbound_requested",
+    }
+
+    def status(firm: dict | None = None, **changes: Any) -> tuple[str, str]:
+        r = build([firma(**(firm or {}))], [], [lead | changes], [], [])
+        return r["update"][0]["Eligibility Status"], r["update"][0]["Eligibility Gründe"]
+
+    assert status() == ("eligible", "inbound_requested")
+    row = build([firma()], [], [lead], [], [])["update"][0]
+    assert "Rechtsgrundlage" not in row  # eine eingetragene bleibt stehen
+    termin = {"Status": "second_call_scheduled", "Nächster Schritt": "second_appointment_booked"}
+    assert status(**termin) == ("eligible", "inbound_requested")
+    # nach dem Gespräch bleibt der Status stehen, die Freigabe nicht
+    assert status(**termin | {"Nächster Schritt": "material_promised"})[0] == "blocked"
+    assert status(**{"Eligibility Gründe": ""})[0] == "blocked"
+    assert status(**{"Nächster Schritt": "offer_promised"})[0] == "blocked"
+    assert status(**{"Prüfung Entscheidung": "abgelehnt"})[0] == "blocked"
+    assert status(DNC=True)[0] == "blocked"
+    assert status({"DNC": True})[0] == "blocked"
+
+    # ausgeschlossene Firma: ein Mensch ruft an, der Grund bleibt sichtbar
+    for firm, reason in (
+        ({"Größe": "über 5.000"}, "size_out_of_range"),
+        ({"Name": "TEST Zeitarbeit GmbH"}, "excluded_personaldienstleister"),
+    ):
+        row = build([firma(**firm)], [], [lead | {"Wählbar": True}], [], [])["update"][0]
+        assert row["Eligibility Status"] == "blocked" and reason in row["Eligibility Gründe"]
+        assert "inbound_requested" not in row["Eligibility Gründe"]
+        assert row["Wählbar"] is False and "ausgeschlossene Firma" in row["Fehlernotiz"]
+    assert "Wählbar" not in build([firma()], [], [lead], [], [])["update"][0]
+    # eine ältere Notiz bleibt stehen, z. B. der Wunsch nach einem Menschen (#637)
+    noted = lead | {"Fehlernotiz": "Person möchte einen Menschen sprechen"}
+    row = build([firma(**{"Größe": "über 5.000"})], [], [noted], [], [])["update"][0]
+    assert row["Fehlernotiz"].startswith("Person möchte einen Menschen sprechen\n")

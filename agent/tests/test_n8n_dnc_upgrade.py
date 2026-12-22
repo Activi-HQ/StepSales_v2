@@ -7,10 +7,11 @@ gescheitert, die Wiederholung trug die Sperre nicht nach).
 
 from __future__ import annotations
 
+import importlib.util
 from typing import Any
 
 import pytest
-from n8n_code import config_rows, extract_js, first_json, load_src, run_node
+from n8n_code import N8N_DIR, config_rows, extract_js, first_json, load_src, run_node
 from test_n8n_workflows import CALL, LEAD, REQ
 
 
@@ -24,6 +25,7 @@ def _decide(
     outcome: str,
     call: dict[str, Any],
     lead: dict[str, Any] | None = None,
+    campaign: dict[str, Any] | None = None,
     **extra: Any,
 ) -> dict:
     req = dict(REQ)
@@ -38,9 +40,12 @@ def _decide(
             code,
             nodes={
                 "Validate request": [req],
-                "Load config": config_rows(timezone="Europe/Berlin"),
+                "Load config": config_rows(
+                    timezone="Europe/Berlin", inbound_kampagne="recKAMPINBOUND001"
+                ),
                 "Get lead": [dict(LEAD) | (lead or {})],
                 "Find call": [dict(CALL) | call],
+                **({"Outcome: find campaign": [campaign]} if campaign is not None else {}),
             },
         )
     )
@@ -155,3 +160,97 @@ def test_hang_up_replans_outbound_but_leaves_an_inbound_caller_alone(code: str) 
     theirs = _decide(code, "no_answer", {"Typ": "inbound"}, {"Versuche": 12}, technical=True)
     assert theirs["Ergebnis"] == "no_answer"
     assert theirs["_lead"] == {"id": LEAD["id"], "Reserviert bis": None}
+
+
+INBOUND = {"Typ": "inbound"}
+
+
+def test_inbound_callback_is_released_for_the_dispatcher(code: str) -> None:
+    # #639: neuer Anrufer ohne Kampagne und Freigabe, der einen Rückruf vereinbart
+    out = _decide(code, "callback_agreed", INBOUND, {"Status": "reached", "Wählbar": False})
+    lead = out["_lead"]
+    assert lead["Wählbar"] is True and lead["Rückruf am"]
+    assert lead["Kampagne"] == ["recKAMPINBOUND001"]
+    assert lead["Eligibility Status"] == "eligible"
+    assert lead["Eligibility Gründe"] == "inbound_requested"
+    assert "Rechtsgrundlage" not in lead  # eine eingetragene bleibt stehen
+    # eigene Kampagne bleibt; ein früheres Nein öffnet der Anrufer selbst wieder
+    back = {"Status": "closed_lost", "Kampagne": ["recKAMPALT0000001"]}
+    lead = _decide(code, "callback_agreed", INBOUND, back)["_lead"]
+    assert "Kampagne" not in lead and lead["Status"] == "reached"
+    # alter Zweittermin: den Status überspringt der Dispatcher, der Rückruf braucht reached
+    moved = _decide(code, "callback_agreed", INBOUND, {"Status": "second_call_scheduled"})["_lead"]
+    assert moved["Status"] == "reached"
+
+
+@pytest.mark.parametrize(
+    ("campaign", "moved"),
+    [
+        ({"id": "recKAMPALT0000001", "Status": "Beendet"}, True),
+        ({"id": "recKAMPALT0000001", "Status": "Aktiv", "Ende": "2020-01-31"}, True),
+        ({"id": "recKAMPALT0000001", "Status": "Aktiv", "Ende": "2099-01-31"}, False),
+        ({"id": "recKAMPALT0000001", "Status": "Pausiert"}, False),  # Pause ist gewollt
+        ({"error": "Airtable nicht erreichbar"}, False),  # hält das Ergebnis nicht auf
+    ],
+)
+def test_callback_leaves_an_ended_campaign(
+    code: str, campaign: dict[str, Any], moved: bool
+) -> None:
+    lead = {"Kampagne": ["recKAMPALT0000001"]}
+    out = _decide(code, "callback_agreed", INBOUND, lead, campaign)["_lead"]
+    assert out["Eligibility Status"] == "eligible"
+    assert out.get("Kampagne") == (["recKAMPINBOUND001"] if moved else None)
+
+
+def test_inbound_appointment_is_released_only_when_the_agent_calls(code: str) -> None:
+    booked = {"Status": "closed_lost", "Wählbar": True}
+    lead = _decide(code, "second_appointment_booked", INBOUND, booked)["_lead"]
+    assert lead["Status"] == "second_call_scheduled" and lead["Eligibility Status"] == "eligible"
+    human = _decide(code, "second_appointment_booked", INBOUND, {"Wählbar": False})["_lead"]
+    assert "Eligibility Status" not in human
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [
+        {"DNC": True},
+        {"Eligibility Gründe": "data_too_old\ndnc"},
+        {"Prüfung Entscheidung": "abgelehnt"},
+        {"Status": "paid"},
+        {"Telefon": ""},
+        # ausgeschlossene Firma (Entscheidung Denis, 2026-12-22, 18:38 Uhr): gespeicherter Grund,
+        # Name nach Muster, Name aus der Sperrliste
+        {"Eligibility Gründe": "data_too_old\nexcluded_zu_viele_anzeigen"},
+        {"Eligibility Gründe": "size_out_of_range"},
+        {"Firma": "TEST Zeitarbeit Muster GmbH"},
+        {"Firma": "Randstad TEST"},
+        {"Offene Rollen": "Bürokraft (m/w/d)\nSteuerfachangestellte (m/w/d)"},
+    ],
+)
+def test_inbound_callback_needs_a_human(code: str, lead: dict[str, Any]) -> None:
+    out = _decide(code, "callback_agreed", INBOUND, lead)["_lead"]
+    assert out["Wählbar"] is False and "Eligibility Status" not in out
+    assert "nicht automatisch gewählt" in out["Fehlernotiz"]
+
+
+@pytest.mark.parametrize("outcome", ["callback_agreed", "second_appointment_booked"])
+def test_wish_for_a_human_beats_the_inbound_release(code: str, outcome: str) -> None:
+    # #637 vor #639: Der Kollege ruft an, nicht die Agentin
+    lead = _decide(code, outcome, INBOUND, {"Wählbar": True}, human_requested=True)["_lead"]
+    assert lead["Wählbar"] is False and lead["Nächster Versuch"] is None
+    assert "Person möchte einen Menschen sprechen" in lead["Fehlernotiz"]
+
+
+def test_outbound_callback_keeps_campaign_and_eligibility(code: str) -> None:
+    out = _decide(code, "callback_agreed", {"Typ": "erstgespraech"})["_lead"]
+    assert out["Wählbar"] is True and "Eligibility Status" not in out and "Kampagne" not in out
+
+
+def test_company_filter_is_the_one_from_lead_core() -> None:
+    path = N8N_DIR / "scripts" / "gen_lead_quellen.py"
+    spec = importlib.util.spec_from_file_location("gen_lead_quellen", path)
+    assert spec and spec.loader
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    src = load_src("agent-tools.ts").replace("\r\n", "\n")
+    assert gen.agent_tools(src) == src, "agent-tools.ts veraltet – gen_lead_quellen.py ausführen"
