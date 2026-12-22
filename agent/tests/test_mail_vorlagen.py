@@ -484,7 +484,7 @@ def _channel(n: int, **extra: Any) -> dict[str, Any]:
         "id": f"recKANALTEST0000{n}",
         "Kanal": f"TEST-Portal {n}",
         "Laufzeit Tage": 30,
-        "Leistungen": "- TEST Leistung A\nTEST Leistung B",
+        "Leistungen": "- schnelle TEST-Rückmeldung\n• social TEST-Media",
         "Einkauf netto": 701,
         "Listenpreis SC": 1203,
         "Verkaufspreis netto": 997,
@@ -503,7 +503,9 @@ CHANNELS = [
 IDS_627 = [c["id"] for c in CHANNELS]
 
 
-def _material(kanal_ids: Any = None, **args: Any) -> dict[str, Any]:
+def _material(
+    kanal_ids: Any = None, channels: list[dict[str, Any]] = CHANNELS, **args: Any
+) -> dict[str, Any]:
     """„Follow-up: prepare“ für material; kein Paket ist aktiv (Stand in Airtable)."""
     base = {"followup_type": "material", "email": "anna@example.invalid", "email_confirmed": True}
     if kanal_ids is not None:
@@ -516,7 +518,7 @@ def _material(kanal_ids: Any = None, **args: Any) -> dict[str, Any]:
         "Get lead": [LEAD],
         "Follow-up: find offer": [{}],
         "Follow-up: list packages": [{}],
-        "Follow-up: list channels": CHANNELS,
+        "Follow-up: list channels": channels,
     }
     return first_json(
         run_node(extract_js(load_src("agent-tools.ts"), "Follow-up: prepare"), nodes=nodes)
@@ -538,8 +540,9 @@ def test_material_mail_lists_channels_without_price(mail_src: str, count: int) -
     prepared = _material(IDS_627[:count], agreed_next_contact="12.01.2027")
     assert prepared["_action"] == "send", prepared
     lines = [
-        "- TEST-Portal 1, 30 Tage: TEST Leistung A; TEST Leistung B",
-        "- TEST-Portal 2 (60 Tage): TEST Leistung A; TEST Leistung B",  # Laufzeit nicht doppelt
+        "- TEST-Portal 1, 30 Tage: schnelle TEST-Rückmeldung; social TEST-Media",
+        # Laufzeit nicht doppelt
+        "- TEST-Portal 2 (60 Tage): schnelle TEST-Rückmeldung; social TEST-Media",
         "- TEST-Portal 3, 30 Tage",  # Leistungen noch leer: Mail geht trotzdem raus
     ][:count]
     out = _material_mail(mail_src, prepared)
@@ -556,7 +559,7 @@ def test_material_mail_without_callback_drops_the_sentence(
     out = _material_mail(mail_src, _material(IDS_627[:1], agreed_next_contact=contact))
     assert out["_action"] == "send", out
     assert "Ich melde mich" not in out["_body"] and "{{" not in out["_body"]
-    assert "TEST Leistung B\n\nFreundliche Grüße\n" in out["_body"]
+    assert "social TEST-Media\n\nFreundliche Grüße\n" in out["_body"]
 
 
 @pytest.mark.parametrize(
@@ -583,6 +586,86 @@ def test_material_without_valid_channels_is_rejected(ids: Any, code: str) -> Non
 def test_only_active_channels_are_read_for_material() -> None:
     src = load_src("agent-tools.ts")
     start = src.index("name: 'Follow-up: list channels'")
-    assert "table: T_KANAELE" in src[start : start + 400]
-    assert "filterByFormula: '{Aktiv}'" in src[start : start + 400]
+    assert "table: T_KANAELE" in src[start : start + 700]
+    assert "filterByFormula: '{Aktiv}'" in src[start : start + 700]
     assert "fuPackages.to(fuChannels.to(fuPrepare" in src
+
+
+def _followup_chain(src: str) -> list[str]:
+    """Node-Namen des Zweigs send_followup bis zur Verzweigung, aus der echten Verdrahtung."""
+    chain = re.search(r"\.onCase\(3, (fuFindOffer[\s\S]*?)\.onTrue\((fuSendMail)\b", src)
+    assert chain
+    names = []
+    for var in re.findall(r"\bfu\w+", chain.group(1)):
+        found = re.search(rf"const {var} = [\s\S]*?name: '([^']+)'", src)
+        assert found, var
+        names.append(found.group(1))
+    return names
+
+
+def _followup_with_broken_channels(args: dict[str, Any], broken: str) -> dict[str, Any]:
+    """Läuft den Zweig ab; „Follow-up: list channels“ scheitert. Ohne onError hielte n8n dort an."""
+    src = load_src("agent-tools.ts")
+    offer = {
+        "id": OFFER_REC,
+        "Lead": [LEAD["id"]],
+        "Status": "draft",
+        "Endpreis": 100,
+        "Gültig bis": "2026-12-03",
+        "Positionen": '[{"name": "TEST-Portal", "laufzeit_tage": 30, "preis_netto": 100}]',
+    }
+    package = {"id": "recPAKETTEST00001", "Name": "TEST-Paket"}
+    nodes: dict[str, list[dict[str, Any]]] = {
+        "Validate request": [
+            {
+                "key": "call-TEST-0001:send_followup:3",
+                "args": {"email": "anna@example.invalid", "email_confirmed": True, **args},
+            }
+        ],
+        "Load config": config_rows(timezone="Europe/Berlin"),
+        "Get lead": [LEAD],
+    }
+    for name in _followup_chain(src):
+        if name == "Follow-up: find offer":
+            nodes[name] = [offer]
+        elif name == "Follow-up: list packages":
+            nodes[name] = [package]
+        elif name == "Follow-up: list channels":
+            block = src[src.index(f"name: '{name}'") :].split("parameters:", 1)[0]
+            assert "onError: 'continueRegularOutput'" in block, "Lesefehler hält den Zweig an"
+            nodes[name] = [{"error": "TEST Airtable"}] if broken == "error_item" else [package]
+        elif name == "Follow-up: prepare":
+            nodes[name] = [first_json(run_node(extract_js(src, name), nodes=nodes))]
+        else:
+            assert name == "Follow-up: send?"
+    return nodes["Follow-up: prepare"][0]
+
+
+@pytest.mark.parametrize("broken", ["error_item", "input_passed_through"])
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"followup_type": "offer", "offer_id": "call-TEST-0001:create_offer:2"},
+        {"followup_type": "recap", "summary": "TEST Zusammenfassung"},
+    ],
+)
+def test_unreadable_channels_do_not_stop_offer_and_recap(args: dict[str, Any], broken: str) -> None:
+    out = _followup_with_broken_channels(args, broken)
+    assert out["_action"] == "send" and out["zweck"] == args["followup_type"]
+
+
+@pytest.mark.parametrize("broken", ["error_item", "input_passed_through"])
+def test_unreadable_channels_reject_material_with_a_clear_error(broken: str) -> None:
+    out = _followup_with_broken_channels(
+        {"followup_type": "material", "kanal_ids": IDS_627[:1]}, broken
+    )
+    assert out["_action"] == "reject"
+    # dieselbe Antwort geht über „Follow-up result“ an die Agentin
+    result = extract_js(load_src("agent-tools.ts"), "Follow-up result")
+    answer = first_json(run_node(result, nodes={"Follow-up: prepare": [out]}))
+    assert answer["ok"] is False and answer["error"]["code"] == "channels_unavailable"
+
+
+def test_material_without_any_active_channel_is_rejected() -> None:
+    out = _material(IDS_627[:1], channels=[{}])
+    assert out["_response"]["error"]["code"] == "channels_unavailable"
