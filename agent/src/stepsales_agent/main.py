@@ -26,6 +26,7 @@ from livekit.agents import (
     AgentServer,
     AgentSession,
     AMDCategory,
+    CloseEvent,
     CloseReason,
     JobContext,
     cli,
@@ -75,7 +76,6 @@ INBOUND_NUDGE = (
 INBOUND_JOIN_TIMEOUT_S = 30.0
 # #669: So lange darf ein Anrufer ab dem Verbinden nichts hören (Zuordnung und Start der Session
 # zählen mit), bevor sein Auflegen als „Agentin stumm“ gilt. Annahme, nicht gemessen.
-# Grenze: Wer vor session.start auflegt, löst kein Close-Ereignis aus (livekit-agents 1.8.13).
 SILENT_AGENT_AFTER_S = 8.0
 # „Alert“ in n8n sucht diesen Anfang in Anrufe.Zusammenfassung (alert.ts, test_n8n_alert.py)
 SILENT_AGENT_SUMMARY = "Agentin blieb stumm"
@@ -785,6 +785,11 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         # #505: Aufzeichnung ausdrücklich, nicht über die Projekt-Einstellung (ADR-0037).
         record=settings.record,
     )
+    if participant.identity not in ctx.room.remote_participants:
+        # #675: schon während der Zuordnung aufgelegt. Das SDK hört erst ab session.start auf das
+        # Auflegen und meldet es dann nicht mehr (livekit-agents 1.8.13).
+        _on_close(CloseEvent(reason=CloseReason.PARTICIPANT_DISCONNECTED))
+        return
     session.generate_reply(instructions=INBOUND_NUDGE)
 
     async def _limit_duration() -> None:

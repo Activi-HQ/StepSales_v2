@@ -363,6 +363,7 @@ async def test_setup_order_and_event_wiring(monkeypatch: pytest.MonkeyPatch, rol
     if role == "inbound":
 
         async def join() -> Any:
+            ctx.room.remote_participants["caller"] = object()
             attributes = {"sip.phoneNumber": "+4930123456789"}
             return SimpleNamespace(identity="caller", attributes=attributes)
 
@@ -426,6 +427,7 @@ async def _run_role(
     *,
     known: bool = True,
     on_lookup: Any = lambda: None,
+    leaves_during_lookup: bool = False,
     **settings: Any,
 ) -> FakeCtx:
     lead = {"lead_id": INBOUND_LEAD, "firma": "TEST Musterbau GmbH"}
@@ -434,6 +436,8 @@ async def _run_role(
     class Lookup:
         async def call(self, *_args: Any) -> dict[str, Any]:
             on_lookup()
+            if leaves_during_lookup:
+                ctx.room.remote_participants.clear()
             return dict(found) if known else {"identified": False, "matches": []}
 
         async def aclose(self) -> None:
@@ -445,6 +449,7 @@ async def _run_role(
         return ctx
 
     async def join() -> Any:
+        ctx.room.remote_participants["caller"] = object()
         return SimpleNamespace(identity="caller", attributes={"sip.phoneNumber": CALLER})
 
     ctx.wait_for_participant = join  # type: ignore[method-assign]
@@ -551,6 +556,28 @@ async def test_hang_up_while_the_session_starts(
     await ctx.finish()
     [(_tool, args)] = Recorder.created[0][1].sent
     assert args["summary"].startswith(main.SILENT_AGENT_SUMMARY) is reported
+
+
+@pytest.mark.parametrize(("lookup_s", "reported"), [(1, False), (8, True)])
+async def test_hang_up_during_the_lookup_ends_the_job_as_no_answer(
+    monkeypatch: pytest.MonkeyPatch, lookup_s: float, reported: bool
+) -> None:
+    # #675: Das SDK meldet dieses Auflegen nie. Ohne Prüfung begrüßte die Agentin einen leeren
+    # Raum, und am Ende stand failed: Lead gesperrt, vereinbarter Rückruf gestoppt.
+    clock = _fake_clock(monkeypatch)
+    ctx = await _run_role(
+        monkeypatch,
+        "inbound",
+        on_lookup=lambda: clock.wait(lookup_s),
+        leaves_during_lookup=True,
+    )
+    assert ctx.shutdown_reasons == ["session closed"]
+    assert FakeSession.instances[0].replies == []
+    await ctx.finish()
+    [(tool, args)] = Recorder.created[0][1].sent
+    assert (tool, args["outcome"]) == ("log_call_outcome", "no_answer")
+    assert args["summary"].startswith(main.SILENT_AGENT_SUMMARY) is reported
+    assert ctx.deleted == 1
 
 
 def _fake_clock(
