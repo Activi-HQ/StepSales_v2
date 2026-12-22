@@ -10,7 +10,7 @@ Entschieden von Denis am 2026-12-22, 13:31 Uhr (Europe/Sarajevo), Entscheidungss
 | Storno und Erstattung von Hand in Stripe | Denis entscheidet; wer in Stripe klickt, ist nicht festgelegt | gilt, keine Automatik |
 | Abgelaufenes Angebot: ein neues schicken | nicht festgelegt | gilt; das neue Angebot entsteht nur in einem Gespräch |
 | Anzeige vor dem Anruf nicht extra prüfen | – | gilt, nichts zu tun |
-| Kunde will einen Menschen sprechen: Ein Kollege ruft zurück | Mitarbeiter aus dem Callcenter-Vertrieb, bis Ende des nächsten Werktags | im Quelltext gebaut (#637), noch nicht in n8n und nicht deployt |
+| Kunde will einen Menschen sprechen: Ein Kollege ruft zurück | Mitarbeiter aus dem Callcenter-Vertrieb, bis Ende des nächsten Werktags | gebaut (#637), in n8n übernommen (inaktiv) und auf beiden Agents deployt |
 
 ## 1. Gesperrte Leads prüfen (Adel, jeden Werktag bis 10:00 Uhr)
 
@@ -61,7 +61,7 @@ Wird vor dem Anruf nicht extra geprüft. Es kann also vorkommen, dass die Agenti
 
 **Regel** (Denis, 2026-12-22, 17:07 und 17:08 Uhr, #637): Der Mitarbeiter aus dem Callcenter-Vertrieb ruft zurück, bis Ende des nächsten Werktags. Die Frist ist intern; der Kunde hört nur „Gern, ein Kollege meldet sich bei Ihnen.“ Durchgestellt wird nicht.
 
-**Stand 2026-12-22:** nur Quelltext. Bis „Agent-Tools“ übernommen und die Agents deployt sind, passiert davon nichts automatisch.
+**Stand 2026-12-22, 23:52 Uhr:** in „Agent-Tools“ übernommen und auf beiden Agents deployt (live gelesen). „Agent-Tools“ ist noch inaktiv; bis zum Aktivieren passiert davon nichts automatisch. Eine echte Meldung ist noch nicht geprüft.
 
 1. „Alert“ meldet per Telegram und Mail „Person möchte einen Menschen sprechen“ mit Frist, einer schon vereinbarten Zeit und Lead-Link, spätestens rund 10 Minuten nach dem Gespräch.
 2. Lead öffnen. **Steht `DNC` an, nicht anrufen.** Kommt später eine Meldung „Nicht mehr anrufen“, gilt sie.

@@ -418,7 +418,7 @@ def test_every_regular_end_leads_to_the_release() -> None:
     for part in (
         ".onFalse(hasNotice.onTrue(logPlan).onFalse(releaseRow))",
         ".add(logPlan)\n  .to(releaseRow)",
-        ".to(isRead.onTrue(readAds).onFalse(releaseRow))",
+        ".to(isRead.onTrue(reserveRows).onFalse(releaseRow))",
         ".to(saveRuns)\n  .to(releaseRow)",
         ".to(logRun)\n  .to(releaseRow)",
         ".add(releaseRow)\n  .to(release)",
@@ -550,6 +550,59 @@ def test_failed_count_reads_nothing_from_that_pot_and_is_reported() -> None:
     assert s["kosten_zaehlen"] == 4
 
 
+# ---------- Verbrauch vor dem Lesen vormerken (#217) ----------
+
+
+def reserve(usd: float | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    out = allocate(NIGHT, settings=dict(SETTINGS, nur_zaehlen=False))
+    nodes = {
+        "Budget verteilen": out,
+        "Start prüfen": [dict(START_MANUAL, usd_per_credit=usd)],
+        "Töpfe planen": plan(),
+    }
+    return out, jsons(run_node(code("Verbrauch vormerken"), nodes=nodes, now=NOW))
+
+
+def test_spend_is_reserved_before_anything_is_paid() -> None:
+    chain = SRC[SRC.index("export default") :]
+    order = ".add(reserveRows)\n  .to(saveReserve)\n  .to(requests)\n  .to(readAds)"
+    assert order in chain and chain.count(".to(readAds)") == 1
+    # Scheitert das Vormerken, bricht der Lauf ab, bevor er Anzeigen kauft.
+    node = SRC[SRC.index("const saveReserve = node(") : SRC.index("const requests = node(")]
+    assert "onError" not in node and "operation: 'upsert'" in node and "columns: RUN_MATCH" in node
+
+
+def test_reserved_spend_is_the_most_the_run_can_cost() -> None:
+    out, rows = reserve(usd=0.02)
+    s = out[0]
+    assert sum(r["Credits verbraucht"] for r in rows) == s["zu_lesen"] + s["kosten_zaehlen"]
+    first = rows[0]
+    # Regel-ID am Ende: der Monatsverbrauch bleibt bei der Regel.
+    assert first["Lauf-ID"] == "indeed:ts-20261210-140000-K1_MULTIPOSTING-0-7-recuhZoq07BWQB15C"
+    assert (first["Status"], first["Credits verbraucht"], first["Kosten USD"]) == (
+        "running",
+        45,
+        0.9,
+    )
+    assert [r["Lauf-ID"] for r in rows] == [t["run_id"] for t in s["toepfe"]]
+
+
+def test_a_run_that_breaks_off_counts_for_the_monthly_cap() -> None:
+    _, rows = reserve()
+    stored = [{"id": f"recRUN{i}", **row} for i, row in enumerate(rows)]
+    # K1 darf 2 USD bei 0,04 USD je Credit = 50 Credits, vorgemerkt sind 53.
+    rules = capped_rules(**{"Kostendeckel USD je Monat": 2.0})
+    start = auto_start(usd_per_credit=0.04)
+    stopped = "K1 – letzte 7 Tage: monatsdeckel_erreicht"
+    assert not any(stopped in o.get("Meldung", "") for o in plan(rules=rules, start=start))
+    assert stopped in plan(rules=rules, start=start, runs=stored)[-1]["Meldung"]
+
+
+def test_requests_keep_their_order_for_the_index() -> None:
+    out = allocate(NIGHT, settings=dict(SETTINGS, nur_zaehlen=False))
+    assert jsons(run_node(code("Abrufe"), nodes={"Budget verteilen": out}, now=NOW)) == out[1:]
+
+
 # ---------- Aufbereiten und Speichern ----------
 
 
@@ -563,6 +616,7 @@ def build(original_url: bool = False) -> dict[str, Any]:
         "toepfe": [
             {
                 "key": p["pot"]["key"],
+                "run_id": f"TEST-Lauf {p['pot']['key']}",
                 "topf": p["pot"]["label"],
                 "vorhanden": None if i == 8 else 10,
                 "geplant": 3,
@@ -613,8 +667,8 @@ def test_build_stores_every_paid_ad_with_its_reason() -> None:
     pot = b["pots"][0]
     assert pot["gelesen"] == 4 and pot["gueltig"] == 2
     assert pot["errors"] == ["doppelt geliefert: indeed:ts-101", "Abruf 2: 402 TEST"]
-    # Regel-ID am Ende: der Monatsverbrauch bleibt bei der Regel (#217).
-    assert pot["run_id"] == "indeed:ts-20261210-140000-K1_MULTIPOSTING-0-7-recuhZoq07BWQB15C"
+    # Dieselbe Lauf-ID wie beim Vormerken, sonst zählte der Verbrauch doppelt (#217).
+    assert pot["run_id"] == "TEST-Lauf K1_MULTIPOSTING|0-7|indeed"
 
 
 def test_build_groups_the_company_with_the_domain_from_theirstack() -> None:
@@ -834,6 +888,7 @@ def test_known_exclusions_of_a_company_are_kept() -> None:
         "toepfe": [
             {
                 "key": p["pot"]["key"],
+                "run_id": f"TEST-Lauf {p['pot']['key']}",
                 "topf": p["pot"]["label"],
                 "vorhanden": 1,
                 "geplant": 1,

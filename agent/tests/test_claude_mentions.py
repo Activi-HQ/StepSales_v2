@@ -19,6 +19,12 @@ def test_the_job_is_limited_to_the_owner_and_cannot_touch_its_own_rules() -> Non
     # ohne Leerzeichen dahinter: „@claude“ allein oder mit Zeilenumbruch zählt auch;
     # „@claudexyz“ sortiert die Action selbst aus
     assert "startsWith(github.event.comment.body, '@claude') &&" in condition
+    # Sonnet ist der Standard, Opus nur auf Zuruf; Kommentartext landet nie in den Argumenten
+    assert (
+        "--model ${{ startsWith(github.event.comment.body, '@claude opus')"
+        " && 'claude-opus-5-6' || 'claude-sonnet-5-6' }}"
+    ) in jobs[0]
+    assert jobs[0].split("claude_args:")[1].count("${{") == 1
     assert "contents: read" in jobs[0]
     assert "contents: write" not in jobs[0]
     denied = jobs[0].split('--disallowedTools "')[1].split('"')[0].split(",")

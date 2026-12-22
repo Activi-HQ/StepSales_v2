@@ -1,7 +1,7 @@
 # Kanal-Inhalte belegt: Pflege, Handwerk, Gastronomie und die aktiven Kanäle
 
 - **Stand:** 2026-12-22, 13:40 Uhr (Europe/Sarajevo). Issues #434 und #136. Auftrag: Entscheidung Denis vom 2026-12-22, 13:28 Uhr („Zuerst Pflege, Handwerk und Gastronomie“).
-- **Was das ist:** Belege aus Seiten der Anbieter und daraus **Vorschläge** für `Leistungen`, `Pitch (1 Satz)`, `Berufsfelder` und „Marketing-Aussagen“. Nichts davon ist freigegeben oder in Airtable eingetragen. Wortlaut, Preise und `Aktiv` entscheidet Denis.
+- **Was das ist:** Belege aus Seiten der Anbieter und daraus **Vorschläge** für `Leistungen`, `Pitch (1 Satz)`, `Berufsfelder` und „Marketing-Aussagen“. Freigegeben und in Airtable eingetragen sind nur die Texte der elf aktiven Kanäle (Abschnitt 5, seit 2026-12-22, 18:37 Uhr); alles andere ist Vorschlag. Wortlaut, Preise und `Aktiv` entscheidet Denis.
 - **Lesedatum aller Quellen in dieser Datei: 2026-12-22.** Gelesen mit einem Web-Lesedienst, zum Teil direkt; der Lesedienst kann einen älteren Stand liefern. Nur über ihn lesbar (direkt 403): Indeed, meinestadt.de Job-Shop, pflegejob.de, stellenanzeigen.de, Yourfirm. Vor der Übernahme nach Airtable die Seite noch einmal öffnen.
 - **Quellen:** nur Seiten und Preisblätter der Anbieter. Für Produkte des Einkaufsportals zählt Stellencockpit als Anbieter. Wiederverkäufer und Vergleichsportale zählen nicht als Beleg.
 - **Katalog:** Name, Laufzeit, `Enthält`, Pitch und `Aktiv` aus Airtable `Kanäle` gelesen am 2026-12-22, nichts geschrieben. Einkaufspreise wurden nicht gelesen und stehen hier nicht.
@@ -47,10 +47,10 @@ Vorerst nicht:
 
 ### 1.3 Befunde an den heute aktiven Kanälen
 
-1. **Bundle Regional I: Der Pitch verspricht „zwei Monate lang“.** Das gilt nicht für alle Bestandteile. Vor echten Gesprächen ändern.
+1. **Bundle Regional I: Der Pitch versprach „zwei Monate lang“.** Das galt nicht für alle Bestandteile. Erledigt: neuer Pitch in Airtable seit 2026-12-22, 18:37 Uhr.
 2. **stellenanzeigen.de 60 Tage:** Zeitungsportale als Partner sind belegt. Auf welchen die Anzeige erscheint, richtet sich laut Anbieter nach Eignung und Bedarf ([stellenanzeigen.de, Mediennetzwerk](https://www.stellenanzeigen.de/arbeitgeber/vorteile/mediennetzwerk/)). Nicht sagen, sie stehe „bei Tageszeitungen“, sondern auf Partnerportalen, darunter Jobportale von Tageszeitungen.
 3. **Kleinanzeigen:** Gewerbliche Anzeigen laufen seit dem 2026-09-01 nur noch 30 Tage. Der Katalogwert 30 stimmt.
-4. **indeed.de und stepstone.de Pro Plus:** Die Behauptungen im Pitch gehören nach „Marketing-Aussagen“ oder raus. Ersatz steht in Abschnitt 5.
+4. **indeed.de und stepstone.de Pro Plus:** Die Behauptungen im Pitch gehören nach „Marketing-Aussagen“ oder raus. Erledigt: Ersatz aus Abschnitt 5 steht seit 2026-12-22, 18:37 Uhr in Airtable.
 5. **JobIQ ist jetzt belegt.** Stellencockpit beschreibt „JobIQ Programmatic“ mit Kanälen und Laufzeit. Offen bleiben „PJAS“ bei LinkedIn und die Zusammensetzung von Bundle Regional I.
 6. **Stellencockpit zeigt Paketpreise öffentlich.** Kunden können dieselben Pakete dort sehen und buchen. Die Beträge stehen hier absichtlich nicht, weil Stellencockpit unsere Einkaufsquelle ist und sie dem Einkauf entsprechen könnten.
 
@@ -667,7 +667,7 @@ Abgleich: **B, nur über die Bestandteile belegt**
 | Auffrischung | Varianten im Bundle offen; regio-jobanzeiger.de Dynamic alle 30 Tage ([Regio-Jobanzeiger, Produkte](https://www.regio-jobanzeiger.de/produkte/stellenanzeigen/)); yourfirm.de je Variante nach 7, 15 oder 30 Tagen ([Yourfirm, Stellenanzeigen](https://www.yourfirm.de/arbeitgeber/produkte/stellenanzeigen/)) |
 | Zielgruppe | regionale Stellen; yourfirm.de laut Anbieter Mittelstand ([Yourfirm](https://www.yourfirm.de/arbeitgeber/)) |
 | Öffentlicher Preis (netto) | für das Bundle **nicht belegt**; einzeln: regio-jobanzeiger.de Dynamic 795 € ([Regio-Jobanzeiger, Produkte](https://www.regio-jobanzeiger.de/produkte/stellenanzeigen/)), yourfirm.de L 1.095 € ([Yourfirm, Stellenanzeigen](https://www.yourfirm.de/arbeitgeber/produkte/stellenanzeigen/)) |
-| Unterschied zum Katalogprodukt | **Der heutige Pitch sagt „zwei Monate lang“ für alle Portale. Belegt ist das nur für einen Teil.** Kleinanzeigen läuft öffentlich 30 Tage, stellenanzeigen.de steht im Bundle selbst mit 30 Tagen |
+| Unterschied zum Katalogprodukt | **Der frühere Pitch sagte „zwei Monate lang“ für alle Portale (ersetzt am 2026-12-22). Belegt ist das nur für einen Teil.** Kleinanzeigen läuft öffentlich 30 Tage, stellenanzeigen.de steht im Bundle selbst mit 30 Tagen |
 
 Vorschlag `Leistungen`:
 
@@ -771,7 +771,6 @@ Angaben der Anbieter über sich selbst, nicht unabhängig geprüft. **Freigabe j
 | Ist „JobIQ Social Media Ad“ dasselbe wie „JobAdd Social“? | Stellencockpit |
 | Listenpreis von pflegejob.de Premium CI (Anbieterseite gesperrt) | Stellencockpit oder Anbieter |
 | Fünf Kanäle aus 1.1 freigeben, Preise eintragen, aktivieren | Denis |
-| Neue Pitch-Sätze für die aktiven Kanäle freigeben, zuerst Bundle Regional I | Denis |
 | Marketing-Aussagen aus Abschnitt 6 je Zeile freigeben | Denis |
 
 Nicht untersucht, obwohl im Katalog und fachlich nah: sozialeberufe.de, jobs-sozial.de, socialnet.de, mfajobs.de, sanitaeterjobs, ErgoXchange, Bundle Fachbereich Therapie, kliniken.de 60 Tage Ärzte, Deutsches Ärzteblatt einzeln, Jobsterne (ahgz), foodjobs.de, baunetz.de, Jobninja und die übrigen Regional-Bundles. Für ZFA wäre mfajobs.de als Nächstes zu prüfen.

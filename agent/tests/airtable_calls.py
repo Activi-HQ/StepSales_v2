@@ -823,6 +823,7 @@ PATHS: dict[str, dict[str, Route]] = {
             "Lead-Regeln lesen",
             Step("Stellenanzeigen lesen", pages="pa"),
             Step("Quell-Läufe des Monats lesen", pages="pm"),
+            Step("Quell-Läufe vormerken", items="runs"),
             Step("Firmen lesen", pages="pf"),
             Step("Quell-Läufe speichern", items="runs"),
             Step("Firma aktualisieren", items="known"),
