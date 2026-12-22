@@ -154,7 +154,7 @@ Schritt für Schritt:
 5. **Wählen.** Der Agent ruft selbst über SIP an und erkennt eine Mailbox (dann legt er auf, Ergebnis `voicemail`).
 6. **Gespräch.** Die Agentin ruft Tools über den Tools-Webhook auf. n8n entscheidet über Preis, Rabatt, Status und IDs.
 7. **Ende.** Die Agentin speichert das Ergebnis mit `log_call_outcome`. Tut sie es nicht, meldet der Code ein technisches Ergebnis. n8n setzt die Folgen am Lead (zum Beispiel DNC oder den nächsten Versuch) und startet den Dispatcher neu.
-8. **Auffangnetze.** Kommt gar kein Ergebnis an, greifen „LiveKit-Ereignisse“ (sofort nach Raumende) und „Ergebnisabgleich“ (alle zehn Minuten): Anruf auf `failed`, Lead zur Prüfung gesperrt.
+8. **Auffangnetze.** Kommt gar kein Ergebnis an, greifen „LiveKit-Ereignisse“ (sofort nach Raumende) und „Ergebnisabgleich“ (alle zehn Minuten): Anruf auf `failed`, Lead zur Prüfung gesperrt. Hat der Agent einen Sperrwunsch erkannt, dessen Meldung nicht ankam, trägt „LiveKit-Ereignisse“ die Sperre nach (#532).
 
 ## Ablauf: eingehender Anruf
 
