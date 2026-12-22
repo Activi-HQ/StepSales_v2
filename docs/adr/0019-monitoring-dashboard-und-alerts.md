@@ -58,6 +58,10 @@ Täglicher Bericht, zweigeteilt (2026-12-03):
 
 Telegram-Bot und Gruppe stehen seit 2026-12-02 (#71).
 
+## Umsetzung Wächter (Claude, 2026-12-22, Issue #696)
+
+Auftrag Denis (Sprachchat, 2026-12-22, 20:36 Uhr). Nur Quelltext, nicht deployt. „Alert“ hängt an n8n und Airtable und kann deren Ausfall nicht melden. Der Dashboard-Worker prüft deshalb im Zeitplan (alle 5 Minuten) von außen und meldet Ausfälle direkt an Telegram; abgestürzte Workflows schreibt er ins Fehler-Log. Das Bot-Token liegt damit an zwei Stellen, in n8n und als Worker-Secret. Verworfen: ein externer Überwachungsdienst (neuer Anbieter, neue Kosten) und ein Error-Workflow an jedem n8n-Workflow (fällt mit n8n aus; „Fehler-Stopp“ würde außerdem das Wählen stoppen).
+
 ## Konsequenzen
 
 - Stufe 1 liefert schnell eine brauchbare Sicht, ohne vier Schnittstellen zu pflegen; sie zeigt aber nur, was in Airtable ankommt.

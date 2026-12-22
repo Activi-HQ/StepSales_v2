@@ -50,7 +50,7 @@ from .sales_agent import CallState, SalesAgent
 from .session_tags import on_session_end, tag_session_start
 from .telemetry import setup_langfuse
 from .transcript import TranscriptRecorder, store_transcript
-from .web_test import FakeInboundClient, FakeToolsClient, default_metadata
+from .web_test import FakeInboundClient, FakeToolsClient, default_metadata, on_simulation_end
 
 logger = logging.getLogger("stepsales")
 
@@ -337,7 +337,11 @@ def build_server(settings: Settings) -> AgentServer:
         )
     server = AgentServer()
     # on_session_end läuft vor dem Hochladen des Session-Berichts (Tags am Ende, #327)
-    server.rtc_session(agent_name=settings.agent_name, on_session_end=on_session_end)(entrypoint)
+    server.rtc_session(
+        agent_name=settings.agent_name,
+        on_session_end=on_session_end,
+        on_simulation_end=on_simulation_end,
+    )(entrypoint)
     return server
 
 
@@ -367,7 +371,12 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
 
     raw_metadata = ctx.job.metadata
     if settings.web_test and not raw_metadata:
-        raw_metadata = default_metadata(ctx.room.name, hormones=settings.web_test_hormones)
+        sim = ctx.simulation_context()
+        raw_metadata = default_metadata(
+            ctx.room.name,
+            hormones=settings.web_test_hormones,
+            scenario=sim.userdata() if sim else None,
+        )
     try:
         call: CallContext = parse_metadata(raw_metadata, room_name=ctx.room.name)
         call = web_test_hormones(call, settings)
@@ -412,6 +421,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     client: ToolsClient | FakeToolsClient
     if settings.web_test:
         client = FakeToolsClient(call_id=call.call_id, timezone=settings.timezone)
+        state.web_test_accepted = client.accepted
     else:
         client = ToolsClient(
             url=settings.tools_webhook_url,
@@ -648,6 +658,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     inbound_client: InboundClient | FakeInboundClient
     if settings.web_test:
         tools_client = FakeToolsClient(call_id=call_id, timezone=settings.timezone, lead_id="")
+        state.web_test_accepted = tools_client.accepted
         inbound_client = FakeInboundClient(call_id=call_id, hormones=settings.web_test_hormones)
     else:
         tools_client = ToolsClient(

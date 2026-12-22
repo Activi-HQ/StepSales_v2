@@ -34,6 +34,10 @@ Dashboard: https://vc.activi.io
 - Höchstens 20 Zeilen je Nachricht (`Config.alert_max_items`), der Rest: „… und N weitere im Fehler-Log.“
 - Jeder Eintrag wird **einmal** gemeldet. Er bleibt offen, bis jemand in Airtable `Erledigt` setzt.
 
+### Wächter: Alarm, wenn der Alarm selbst ausfällt ⏳
+
+Noch nicht deployt (#696). „Alert“ läuft in n8n und liest aus Airtable; fällt eins davon aus, schweigt er. Dafür prüft Voice Control alle 5 Minuten von außen und schreibt selbst in die Telegram-Gruppe („StepSales Wächter“): 🔴 beim Ausfall, ✅ wenn es wieder läuft. Was dann zu tun ist: [`dashboard.md`](../runbooks/dashboard.md), „Wächter“.
+
 ### Was bei welchem Alarm zu tun ist
 
 | Alarm (Anfang der Zeile) | Bedeutung | Was tun |

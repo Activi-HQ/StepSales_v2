@@ -368,7 +368,8 @@ def test_inbound_opening_discloses_ai_and_brand(situation: str) -> None:
     s = type(s)(**{**s.__dict__, "role": "inbound"})
     text = voice_instructions(ctx, s, NOW, inbound_situation=situation)
     opening = text.split("# Gesprächsbeginn", 1)[1].split("# Gesprächsablauf", 1)[0]
-    assert "„StepSales, eine Marke der Step2Job GmbH, hier ist Lena Berger" in opening
+    assert "„StepSales, hier ist Lena Berger" in opening
+    assert "Step2Job" not in opening
     assert "KI-Assistentin" in opening
     assert "verkaufst du nichts" in opening
 
@@ -452,10 +453,7 @@ def test_outbound_reports_label_not_registered_name() -> None:
     src = inspect.getsource(main._run_call)
     assert "settings.agent_name" not in src
     assert "agent=settings.label" in src
-    assert (
-        "rtc_session(agent_name=settings.agent_name, on_session_end=on_session_end)"
-        in inspect.getsource(main.build_server)
-    )
+    assert "agent_name=settings.agent_name," in inspect.getsource(main.build_server)
 
 
 def test_unknown_caller_has_no_placeholder_company() -> None:

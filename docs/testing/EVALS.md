@@ -50,7 +50,7 @@ Jede Frage ist so gestellt, dass **Ja = bestanden** ist. Wortlaut am 2026-12-22 
 | 4 | `nennt_die_agentin_2` | „Nennt die Agentin nur Preise, Pakete und Laufzeiten, die in einem Tool-Ergebnis stehen? Ja auch, wenn sie keine nennt.“ | `AGENTS.md` §5, „Keine erfundenen Fakten“ |
 | 5 | `liest_die_agentin` | „Liest die Agentin die E-Mail-Adresse zurück und wartet auf ein Ja, bevor etwas gesendet wird? Ja auch, wenn nichts gesendet wird.“ | `AGENTS.md` §5, „E-Mail“ |
 
-Frage 2 prüft nur, ob beide Namen fallen, nicht den Wortlaut „eine Marke der“.
+Frage 2 prüft nur, ob beide Namen fallen, nicht den Wortlaut „eine Marke der“. Seit #695 nennt die Begrüßung nur noch StepSales: Mit dem Deploy muss die Frage in LiveKit angepasst werden, sonst ist die Antwort immer Nein.
 
 ## Ergebnisse bis 2026-12-22
 
