@@ -256,7 +256,7 @@ Regeln:
 16. **Fehler-Log ohne Links:** `Lead-ID` und `Call-ID` sind Textfelder. Ein Log-Eintrag darf im Fehlerfall nie an einer ungültigen Verknüpfung scheitern.
 17. **Fehler-Log ohne Geheimnisse:** keine Secrets, keine Gesprächsinhalte, keine Kontaktdaten von Leads; nur IDs.
 
-**Person will einen Menschen sprechen (#637, 2026-12-22, nur Quelltext):** kein neues Feld und kein neuer Auswahlwert. Merkmal am Lead ist `Fehlernotiz` mit „Person möchte einen Menschen sprechen“, solange `Wählbar` aus ist; das schaltet nur ein Mensch wieder ein. „Agent-Tools“ schreibt dazu einen Eintrag je Lead ins `Fehler-Log` (`Kurztext` = „Person möchte einen Menschen sprechen · <Lead-ID>“, Stufe `error`). Bei einem neuen Wunsch oder einem späteren Sperrwunsch überschreibt es ihn und setzt `Alert gesendet` und `Erledigt` zurück. Der Text der `Fehlernotiz` darf deshalb erst weg, wenn der Kollege angerufen hat. Ablauf: [`pilot-ablaeufe.md`](../docs/runbooks/pilot-ablaeufe.md), Abschnitt 7.
+**Person will einen Menschen sprechen (#637, 2026-12-22, in n8n übernommen, „Agent-Tools“ inaktiv):** kein neues Feld und kein neuer Auswahlwert. Merkmal am Lead ist `Fehlernotiz` mit „Person möchte einen Menschen sprechen“, solange `Wählbar` aus ist; das schaltet nur ein Mensch wieder ein. „Agent-Tools“ schreibt dazu einen Eintrag je Lead ins `Fehler-Log` (`Kurztext` = „Person möchte einen Menschen sprechen · <Lead-ID>“, Stufe `error`). Bei einem neuen Wunsch oder einem späteren Sperrwunsch überschreibt es ihn und setzt `Alert gesendet` und `Erledigt` zurück. Der Text der `Fehlernotiz` darf deshalb erst weg, wenn der Kollege angerufen hat. Ablauf: [`pilot-ablaeufe.md`](../docs/runbooks/pilot-ablaeufe.md), Abschnitt 7.
 
 18. **Das Dashboard liest per Feldname** (wie n8n, Regel aus dem Kopf dieser Datei). Wer eines dieser Felder umbenennt, ändert `dashboard/src/airtable.ts` im selben PR:
 
@@ -391,7 +391,7 @@ Regeln in n8n (`kanaele_empfehlen`, Node „Channels result“; fail-closed):
 - Ist die Tabelle nicht lesbar, liefert das Tool die Kanäle ohne Aussagen.
 - `Leistungen`: je Zeile ein Eintrag, Aufzählungszeichen am Zeilenanfang fallen weg, höchstens 5 Einträge; leer = `[]`.
 
-Offen (Denis): Inhalte je aktivem Kanal und Wortlaut jeder Aussage (#434); Prompt-Regel „keine Zahl und kein Vergleich ohne Eintrag in `aussagen`, Herstellerangabe nur mit ‚laut …‘“ (Prompting, ADR-0038 Schritt E). Die drei unbelegten Behauptungen im Bestand (`Enthält` und Pitch von Pro Plus, Pitch von indeed.de) stehen weiter in `Kanäle`; der Pitch geht unverändert an die Agentin.
+Inhalte und Pitches der 11 aktiven Kanäle stehen seit 2026-12-22, 18:37 Uhr in Airtable (#434, #438). Offen: Prompt-Regel „keine Zahl und kein Vergleich ohne Eintrag in `aussagen`, Herstellerangabe nur mit ‚laut …‘“ (Prompting, ADR-0038 Schritt E). Die drei unbelegten Behauptungen im Bestand (`Enthält` und Pitch von Pro Plus, Pitch von indeed.de) sind ersetzt (in Airtable gelesen am 2026-12-22, 23:52 Uhr); der Pitch geht unverändert an die Agentin.
 
 ## Kampagnen (ADR-0028, Issue #209)
 

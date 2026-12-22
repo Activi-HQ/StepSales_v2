@@ -7,7 +7,7 @@
 
 ## Sicherheitsrelevante Regeln
 
-- Zahlungsstatus nur per Stripe-Webhook ([ADR-0006](docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)). Der Webhook prüft zuerst die Signatur von Stripe und fragt danach das Event bei Stripe ab (Entscheidung Denis, 2026-12-22, 13:30 Uhr: vor den ersten echten Zahlungen; #232, Befund M1). Im Quelltext seit 2026-12-22, in n8n noch nicht übernommen.
+- Zahlungsstatus nur per Stripe-Webhook ([ADR-0006](docs/adr/0006-zahlungsstatus-nur-per-stripe-webhook.md)). Der Webhook prüft zuerst die Signatur von Stripe und fragt danach das Event bei Stripe ab (Entscheidung Denis, 2026-12-22, 13:30 Uhr: vor den ersten echten Zahlungen; #232, Befund M1). In n8n übernommen seit 2026-12-22 („Zahlung“, inaktiv), mit dem richtigen Credential seit 22:35 Uhr; ob das Secret stimmt, zeigt erst eine Test-Zustellung von Stripe.
 - **Ein Airtable-Zugang für alle Workflows bleibt im Pilot** (Entscheidung Denis, 2026-12-22, 13:30 Uhr; #232, Befund N7): Alle Airtable-Nodes nutzen „StepSales Airtable“ mit Lese- und Schreibrecht, auch in Workflows, die nur lesen. Folge: Ein Fehler in einem lesenden Workflow könnte schreiben. Ein eigener Nur-Lese-Zugang für diese Workflows folgt nach dem Pilot.
 - n8n-Tool-Webhook nur mit Secret-Header ([ADR-0005](docs/adr/0005-agent-tools-ueber-einen-n8n-webhook.md)).
 - Agent-Eingaben aus dem Gespräch sind unvertrauenswürdig (Prompt-Injection): n8n validiert jede Eingabe.
@@ -131,7 +131,7 @@ Gegen `main` `c9deebe` am Quelltext nachgelesen (Claude, 2026-12-14). Nichts in 
 | Befund | Stand | Wo abzustellen | Wer |
 | --- | --- | --- | --- |
 | H1 Cloudflare-Konto: Mitglieder, Rollen, Zwei-Faktor | offen, zuletzt am 2026-12-11 live bestätigt | Cloudflare | Denis |
-| M1 Stripe-Webhook ohne Signaturprüfung | erledigt im Quelltext (2026-12-22, Entscheidung Denis 13:30 Uhr): Signatur über den Rohtext, danach wie bisher die Abfrage bei Stripe. Wirkt erst, wenn das Credential angelegt und der Workflow in n8n übernommen ist | n8n, Stripe ([Anleitung](docs/runbooks/stripe-test.md#3-webhook-in-stripe)) | Denis oder Adel |
+| M1 Stripe-Webhook ohne Signaturprüfung | erledigt im Quelltext (2026-12-22, Entscheidung Denis 13:30 Uhr): Signatur über den Rohtext, danach wie bisher die Abfrage bei Stripe. In n8n übernommen und Credential „StepSales Stripe Webhook Test“ zugeordnet (live gelesen 2026-12-22, 23:52 Uhr), Workflow inaktiv. Offen: eine Test-Zustellung von Stripe und das Credential für live | n8n, Stripe ([Anleitung](docs/runbooks/stripe-test.md#3-webhook-in-stripe)) | Denis oder Adel |
 | M2 Stripe-Schlüssel für live, Namen je Modus | teilweise: Der Quelltext nennt seit #335 „StepSales Stripe Test“ wie n8n. Offen: eingeschränkter Schlüssel und Credential für live | Stripe, n8n | Denis, Adel |
 | M3 Rotation nach dem Aufbau | Runbook [Zugänge tauschen](docs/runbooks/rotation.md) vorhanden, noch nicht ausgeführt. Rotation weiterhin offen | Repo (Runbook), danach alle Konten | Claude schreibt, Denis und Adel führen aus |
 | M4 n8n: Credential-Namen, fremde Credentials im selben Projekt | teilweise: LiveKit und Stripe heißen im Quelltext wie in n8n (#335). Offen: „StepSales Apify“ im Quelltext des archivierten Workflows „Lead-Stichprobe“, „StepSales Google Calendar“ fehlt in n8n, eigenes Projekt, feste Prüfung der Zuordnung nach jeder Übernahme | n8n | Adel, Denis |
@@ -139,11 +139,11 @@ Gegen `main` `c9deebe` am Quelltext nachgelesen (Claude, 2026-12-14). Nichts in 
 | M6 Apify: kontoweiter Token | offen | Apify, n8n, Cloudflare | Denis, Adel |
 | N1 Kennung des LiveKit-Schlüssels in der README | erledigt: durch einen Verweis ersetzt. Die Historie behält den Wert; er ist kein Geheimnis | Repo | Claude |
 | N2 `AGENTS.md` §7 nennt Cloudflare-Worker-Secrets nicht | erledigt (2026-12-22, Entscheidung Denis 13:30 Uhr): als vierter Ort ergänzt | Repo (`AGENTS.md`) | Claude |
-| N3 Dispatcher: Zieladresse ungeprüft aus `Config` | erledigt im Quelltext: „Gate“ lässt nur `https://<projekt>.livekit.cloud` zu und bricht sonst ab; das Dashboard zeigt den Fall als Konfigurationsfehler. In n8n erst nach der nächsten Übernahme des Dispatchers | Repo, danach n8n | Claude, Übernahme Adel |
+| N3 Dispatcher: Zieladresse ungeprüft aus `Config` | erledigt im Quelltext: „Gate“ lässt nur `https://<projekt>.livekit.cloud` zu und bricht sonst ab; das Dashboard zeigt den Fall als Konfigurationsfehler. In n8n übernommen (live gelesen 2026-12-22, 23:52 Uhr) | Repo, danach n8n | Claude, Übernahme Adel |
 | N4 LiveKit: ein Secret für Dispatch und Webhook-Signatur | offen | LiveKit, n8n | Adel |
 | N5 `setup-uv` in `security.yml` nur mit Tag | erledigt: auf den Commit aus `ci.yml` festgelegt; `agent/tests/test_ci_action_pins.py` prüft alle Workflows | Repo | Claude |
-| N6 Formular-Token: Anfang im Fehler-Log, kurze Tokens | erledigt im Quelltext: „Build form“ verlangt 16 bis 64 Hex-Zeichen wie der Planer; im Fehler-Log steht die ID der Einreichung. In n8n erst nach der nächsten Übernahme von „Nach Zahlung“ | Repo, danach n8n | Claude, Übernahme Adel |
-| N7 Ein Airtable-Token für alles; Workflows ohne Error-Workflow und Timeout | Airtable-Token entschieden (Denis, 2026-12-22): bleibt im Pilot, Nur-Lese-Zugang danach. Error-Workflow und Timeout offen. Die Einstellungen stehen nicht im Quelltext, sie werden in n8n gesetzt | n8n, Airtable | Denis, Adel |
+| N6 Formular-Token: Anfang im Fehler-Log, kurze Tokens | erledigt im Quelltext: „Build form“ verlangt 16 bis 64 Hex-Zeichen wie der Planer; im Fehler-Log steht die ID der Einreichung. In n8n übernommen (live gelesen 2026-12-22, 23:52 Uhr) | Repo, danach n8n | Claude, Übernahme Adel |
+| N7 Ein Airtable-Token für alles; Workflows ohne Error-Workflow und Timeout | Airtable-Token entschieden (Denis, 2026-12-22): bleibt im Pilot, Nur-Lese-Zugang danach. Error-Workflow und Timeout: „Dispatcher“ hat beides, „Agent-Tools“ nur einen Timeout (30 s), „Zahlung“ und „Nach Zahlung“ haben keins von beiden (live gelesen 2026-12-22, 23:52 Uhr; übrige Workflows nicht gelesen). Die Einstellungen stehen nicht im Quelltext, sie werden in n8n gesetzt | n8n, Airtable | Denis, Adel |
 
 Seit der Prüfung kamen drei Eingänge dazu: der Start des TheirStack-Abrufs (#217), der Kampagnen-Import (#245) und der TheirStack-Eingang (#258). Alle drei prüfen, bevor sie etwas lesen oder schreiben, und stehen mit Tests in der Tabelle „Webhooks und Formular“. Der Schalter für das Hormon-Modul (#360) nutzt den vorhandenen Weg `/api/control` des Dashboards (Access, eigener Ursprung, Schreib-Token) und bringt keinen neuen Eingang.
 
