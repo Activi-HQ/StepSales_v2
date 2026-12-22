@@ -749,9 +749,9 @@ Reihenfolge, je Schritt mit eigenem „bestätige“: 1. „Agent-Tools“, 2. �
 
 Geprüft: `agent/tests/test_n8n_workflows.py`, `agent/tests/test_n8n_nach_zahlung.py`. Nicht geprüft: `validate_workflow` in n8n und ein echter Upload.
 
-## Quelltext weiter als n8n: Person will einen Menschen sprechen (#637, 2026-12-22)
+## Person will einen Menschen sprechen (#637, 2026-12-22)
 
-Nur Quelltext, **nicht in n8n übernommen**. Kein neues Airtable-Feld und kein neuer Auswahlwert.
+**In n8n seit 2026-12-22, ca. 20 Uhr** (mit `61e8edc`, Abschnitt „Rückstand auf `main` `61e8edc` übernommen“), „Agent-Tools“ weiter inaktiv; am 2026-12-22, 23:52 Uhr in Version `ffe82616…` gelesen. Die Agents sind seit 19:35 und 19:37 Uhr damit deployt, also vor n8n; folgenlos, weil „Agent-Tools“ inaktiv ist. Kein neues Airtable-Feld und kein neuer Auswahlwert.
 
 | Workflow | Node | Änderung |
 | --- | --- | --- |
@@ -761,7 +761,7 @@ Nur Quelltext, **nicht in n8n übernommen**. Kein neues Airtable-Feld und kein n
 
 Telegram und Mail verschickt „Alert“ (aktiv, unverändert): Der Eintrag steht vorher im Fehler-Log, und „Alert“ versucht es weiter, bis eine der beiden Nachrichten rausging.
 
-Reihenfolge, je Schritt mit eigenem „bestätige“: 1. „Agent-Tools“, 2. Agents deployen. Umgekehrt ist es **nicht sicher**: Die alte Fassung kennt `human_requested` nicht und plant bei `callback_agreed` ohne Zeit einen Rückruf durch die Agentin in 7 Tagen. Rückfall: zuerst die Agents zurücksetzen, dann den Quelltext von `main` vor #637 übernehmen.
+Reihenfolge bei einer neuen Übernahme, je Schritt mit eigenem „bestätige“: 1. „Agent-Tools“, 2. Agents deployen. Umgekehrt ist es bei aktivem „Agent-Tools“ **nicht sicher**: Die alte Fassung kennt `human_requested` nicht und plant bei `callback_agreed` ohne Zeit einen Rückruf durch die Agentin in 7 Tagen. Rückfall: zuerst die Agents zurücksetzen, dann den Quelltext von `main` vor #637 übernehmen.
 
 Geprüft: `agent/tests/test_human_request.py`. Nicht geprüft: `validate_workflow` in n8n und eine echte Meldung.
 
