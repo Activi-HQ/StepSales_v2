@@ -231,7 +231,11 @@ const render = (text) => String(text || '').replace(/\\{\\{\\s*([a-z0-9_]+)\\s*\
   return String(v);
 });
 const subject = render(tpl['Betreff']);
-const body = render(tpl['Text']);
+// #627: Ist kein Rückruf vereinbart, entfällt die Zeile mit {{rueckruf}} samt Leerzeile davor, statt die Mail zu sperren.
+const text = String(vars.rueckruf == null ? '' : vars.rueckruf).trim()
+  ? tpl['Text']
+  : String(tpl['Text'] || '').replace(/(\\r?\\n)*[^\\r\\n]*\\{\\{\\s*rueckruf\\s*\\}\\}[^\\r\\n]*/g, '');
+const body = render(text);
 if (missing.length) return block('placeholder_missing', 'Fehlende Werte: ' + missing.join(', ') + (aktOver && missing.some((k) => k.indexOf('aktion_') === 0) ? ' (Aktion des Angebots ist vorbei oder abgeschaltet)' : ''));
 if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cfg.absender_adresse || '')) return block('sender_missing', 'Config absender_adresse fehlt oder ungültig');
 

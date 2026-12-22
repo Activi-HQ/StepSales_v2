@@ -54,6 +54,7 @@ Zu Gesprächsbeginn mit der SIP-Caller-ID, bei Bedarf erneut mit genannter Numme
 - `matches[]` ohne Erkennung (Kandidaten, #521): nur `lead_id`, `match: "kandidat"`, `firma`
 - DNC-Lead: `hint` sagt „Anliegen aufnehmen, nicht verkaufen“
 - `hormones_enabled` (#360, optional): Boolean aus `Config.hormones_enabled`. Der Agent liest ihn nur aus der ersten Suche vor der Begrüßung; nur `true` schaltet das Hormon-Modul ein. Aus allen Tool-Ergebnissen, die das Modell sieht, nimmt der Agent das Feld heraus. Der Quelltext von „Lookup: build“ sendet es seit PR 2 zu #360; in n8n noch nicht übernommen.
+- `max_call_seconds` (#640, optional): Gesprächsgrenze aus `Config.max_call_seconds`, gleiche Regel wie in den [Dispatch-Metadaten](dispatch-metadata.md). Der Agent liest sie nur aus der ersten Suche vor der Begrüßung und nimmt sie aus allen Tool-Ergebnissen heraus, die das Modell sieht. Fehlt sie, ist sie ungültig oder scheitert die Suche, gilt `STEPSALES_MAX_CALL_SECONDS`. In n8n noch nicht übernommen.
 - `anzeigen_text`, `anzeigen_url` (#152): Text (höchstens 7.000 Zeichen) und Link der Anzeige aus `Leads.Anzeige`, sonst `null`. Gleiche Regeln wie in den [Dispatch-Metadaten](dispatch-metadata.md). Gelesen in „Lookup: find postings“ bzw. „Link: find posting“; ein Fehler dort verhindert die Zuordnung nicht, die Felder sind dann `null`. **In n8n veröffentlicht am 2026-12-07, 02:05 Uhr** (Version `eb0267cf-6a4d-4139-89c6-1abee1d7bfe2`), nach dem Deploy der Agents ([README](../../n8n/workflows/README.md), „Stand in n8n: Anzeige an die Agentin“).
 - Agent-Seite: Der Anzeigentext ist fremder Inhalt. Er kommt nur bereinigt in den Datenblock des Prompts, und zwar wenn die Nummer den Lead vor der Begrüßung eindeutig erkennt. Aus den Tool-Ergebnissen von `lookup_caller` und `link_inbound_call`, die das Modell im Gespräch sieht, nimmt der Agent beide Felder heraus (`inbound.for_model`). Wird der Anrufer erst im Gespräch zugeordnet, kennt die Agentin den Anzeigentext deshalb nicht.
 
@@ -86,4 +87,4 @@ Die Call-ID eines eingehenden Anrufs enthält keine Anrufernummer (#521, M24): R
 | `Leads` | `Reserviert bis` = jetzt + `Config.inbound_hold_minutes` (Standard 60, min. 5) – sperrt den Lead für den Dispatcher |
 | `Leads` | nur bei `create_inbound_lead` ohne Dublette: neuer Datensatz |
 
-Config-Schlüssel: `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`.
+Config-Schlüssel: `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`, `hormones_enabled`, `max_call_seconds`.

@@ -48,6 +48,7 @@ Der Dispatcher ruft LiveKit `CreateDispatch` auf mit `agent_name`, `room` (= `ca
 | `previous_summary` | bei `zweittermin` | Thema des Termins und Zusammenfassung des Erstgesprächs |
 | `campaign` | ja, bei ausgehenden Anrufen | Kampagne mit Produkt, Leitfaden und Aktionshinweis ([06 Kampagnen](06-kampagnen.md)) |
 | `hormones_enabled` | nein | Boolean aus `Config.hormones_enabled`. Nur `true` schaltet das Hormon-Modul ein; fehlt das Feld, bleibt es aus ([08 Hormon-Modul](08-hormone.md)) |
+| `max_call_seconds` | nein | Gesprächsgrenze aus `Config.max_call_seconds`, 60 bis 1800 Sekunden. Fehlt das Feld oder ist es ungültig, gilt `STEPSALES_MAX_CALL_SECONDS` (#640) |
 | `strategy_id`, `prompt_version`, `lead_context` | nein | Aus der Lead-Intelligence. Werden gelesen und geloggt; `strategy_id` bestimmt den Prompt seit #210 nicht mehr. Der Dispatcher sendet sie nicht |
 
 Was der Agent damit tut (`parse_metadata`):
@@ -97,7 +98,7 @@ Drei Teile in einem Workflow:
 | Teil | Eingang | Kern |
 | --- | --- | --- |
 | A Rechnung erzeugen | Sub-Workflow „Create invoice“ mit `angebot_id`, `email`, `lead_id` | Prüfungen (Freischaltung, DNC, Testbetrieb, Angebot offen und gültig, Steuersatz, Rechnungsanschrift), dann Stripe-Kunde, Rechnung mit Zahlungsziel, Positionen, Finalisieren, Versand durch Stripe |
-| B Webhook | `POST /webhook/stepsales-stripe` | Signatur prüfen, Ereignis bei Stripe abfragen, nur `invoice.paid`, Betrag und Modus prüfen, dann Zahlung, Angebot und Lead auf `paid` |
+| B Webhook | `POST /webhook/stepsales-stripe` | Signatur prüfen, Ereignis bei Stripe abfragen, nur `invoice.paid`, Betrag und Modus prüfen, dann Angebot, Lead und zuletzt die Zahlung auf `paid` (#640) |
 | C Abgleich | täglich | überfällige Rechnungen und bezahlte ohne Webhook ins `Fehler-Log`; bucht nie |
 
 Regeln:

@@ -24,8 +24,8 @@ Eingabe: `{"angebot_id": "<Angebot-ID>", "email": "<E-Mail für die Rechnung>", 
 | Lead hat `DNC` oder Status `dnc` (ADR-0024); Eintrag im Fehler-Log (`warn`) | `lead_dnc` |
 | `Config.test_mode` ≠ `false` und weder Lead noch Angebot sind `Testdaten` (ADR-0024); Eintrag im Fehler-Log (`warn`) | `test_mode` |
 | E-Mail ungültig | `invalid_email` |
-| Angebot schon bezahlt | `already_paid` |
-| Angebot nicht `sent`, `accepted`, `payment_pending` | `offer_not_open` |
+| Angebot schon bezahlt: Angebot `paid` (auch wenn die Zahlung noch `pending` ist, siehe Teil B „Reihenfolge“) oder Zahlung `paid` | `already_paid` |
+| Angebot nicht `sent`, `accepted`, `payment_pending`. Bei `draft` nennt die Meldung den fehlenden Schritt (erst mit `send_followup` verschicken), sonst den Status (#640) | `offer_not_open` |
 | `Gültig bis` vorbei | `offer_expired` |
 | `Endpreis` fehlt | `price_missing` |
 | `Config.stripe_tax_rate_id` fehlt | `tax_rate_missing` |
@@ -61,6 +61,7 @@ Die Vorlage `payment_link_v1` wird nicht mehr verschickt (Wortlaut und Deaktivie
 | Modus | `livemode` muss zu `Testdaten` passen, sonst Fehler-Log (critical), nicht gebucht |
 | Betrag | `amount_paid` = `Betrag erwartet` und Währung EUR → `paid`; sonst `amount_mismatch` + Fehler-Log |
 | Folge | bei `paid`: Angebot und Lead → `paid`; `paid_out_of_band` → `Methode = bank_transfer` |
+| Reihenfolge (#640) | Die Zahlung wird **zuletzt** geschrieben: Angebot → Lead → Zahlung, bei `amount_mismatch` Fehler-Log → Zahlung. An der Zahlung erkennt der Webhook eine Wiederholung. Scheitert ein Schritt davor, bleibt sie `pending`, Stripe bekommt keine 200 und stellt erneut zu; der nächste Lauf schreibt alles noch einmal mit denselben Werten. Im Zwischenstand können Angebot und Lead schon `paid` sein, die Zahlung noch nicht: „Nach Zahlung“ schickt dann noch keine Einladung, Dashboard und Tagesbericht zählen noch keinen Geldeingang, der tägliche Abgleich meldet „Zahlung ohne Webhook“ |
 
 Codes der Antwort 400 (`{"ok": false, "error": "<Code>"}`):
 

@@ -2278,7 +2278,7 @@ def test_leads_aus_firmen_passes_config_to_the_restart() -> None:
     nodes = {
         "Firmen lesen": [_firma()],
         "Stellenanzeigen lesen": [_re_old_ad(), _re_new_ad()],
-        "Leads lesen": [_re_lead()],
+        "Leads lesen": [_re_lead(Testdaten=True)],
         "Kampagnen lesen": [_re_camp("recKA", 1)],
         "Lead-Regeln lesen": [_re_rule("recKA")],
     }
@@ -2286,6 +2286,8 @@ def test_leads_aus_firmen_passes_config_to_the_restart() -> None:
     def run(config: list | None) -> dict[str, Any]:
         full = nodes | ({} if config is None else {"Config lesen": config})
         out = run_node(code, nodes=full, now=NOW)
+        # Test-Lead: ohne leads_nur_testdaten = false kommt eine Zeile mit dem Modus dazu (#650)
+        assert out.pop()["json"]["_op"] == "none", out
         assert len(out) == 1 and out[0]["json"]["_op"] == "update", out
         return out[0]["json"]
 
@@ -2298,16 +2300,22 @@ def test_leads_aus_firmen_passes_config_to_the_restart() -> None:
     assert _untouched(run([{"error": "kaputt"}]))
     assert _untouched(run(None))
     # Versuchsgrenze wie in „Agent-Tools“: höchstens retry_cycles × 4
-    nodes["Leads lesen"] = [_re_lead(Status="new", Versuche=4) | {"Nächster Schritt": None}]
+    nodes["Leads lesen"] = [
+        _re_lead(Status="new", Versuche=4, Testdaten=True) | {"Nächster Schritt": None}
+    ]
     assert not _restarted(run(config_rows(wiederansprache_ab=RE_FROM)))
     assert _restarted(run(config_rows(wiederansprache_ab=RE_FROM, retry_cycles="1")))
     assert _restarted(run(config_rows(wiederansprache_ab=RE_FROM, max_attempts="4")))
     # keine Zahl = Vorgabe (12 bzw. 3), nicht NaN: verbrauchte Leads zählen weiter als abgeschlossen
-    nodes["Leads lesen"] = [_re_lead(Status="new", Versuche=12) | {"Nächster Schritt": None}]
+    nodes["Leads lesen"] = [
+        _re_lead(Status="new", Versuche=12, Testdaten=True) | {"Nächster Schritt": None}
+    ]
     for broken in ({"max_attempts": "zwölf"}, {"retry_cycles": "drei"}):
         assert _restarted(run(config_rows(wiederansprache_ab=RE_FROM, **broken))), broken
     # #629: ein geleerter Lead gilt nach der Frist aus Config als abgeschlossen
-    emptied = _re_lead(**(RE_EMPTY | {"Status": "new", "Versuche": 0, "Nächster Schritt": None}))
+    emptied = _re_lead(
+        **(RE_EMPTY | {"Status": "new", "Versuche": 0, "Nächster Schritt": None, "Testdaten": True})
+    )
     nodes["Leads lesen"] = [emptied]
     assert _restarted(
         run(config_rows(wiederansprache_ab=RE_FROM, loeschfrist_nicht_kunde_monate="6"))

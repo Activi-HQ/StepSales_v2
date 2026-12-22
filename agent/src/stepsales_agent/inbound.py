@@ -318,8 +318,10 @@ class InboundAgent(SalesAgent):
                 ),
             )
         # roh nie ans Modell: nur der bereinigte Block in „strategie“; der Schalter des
-        # Hormon-Moduls (#360) gilt nur aus der ersten Suche vor dem Gespräch
-        return {k: v for k, v in data.items() if k not in ("kampagne", "hormones_enabled")}
+        # Hormon-Moduls (#360) und die Gesprächsgrenze (#640) gelten nur aus der ersten Suche
+        # vor dem Gespräch
+        control = ("kampagne", "hormones_enabled", "max_call_seconds")
+        return {k: v for k, v in data.items() if k not in control}
 
     @function_tool
     async def link_inbound_call(self, context: RunContext, lead_id: str) -> dict[str, Any]:

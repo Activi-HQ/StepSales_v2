@@ -192,6 +192,29 @@ async def test_recap_followup_does_not_need_offer_id() -> None:
     ]
 
 
+async def test_material_sends_recommended_channels() -> None:
+    """#627: n8n bekommt nur die IDs; Name, Leistung und Laufzeit holt es selbst."""
+    client = FakeClient({"send_followup": {"status": "sent"}})
+    agent, _ = _agent(client)
+    await agent.confirm_email(None, email="a@example.com", confirmed=True)
+    await agent.send_followup(
+        None, email="a@example.com", followup_type="material", kanal_ids=["recK1", "recK2"]
+    )
+    assert client.calls[0][1]["kanal_ids"] == ["recK1", "recK2"]
+
+
+@pytest.mark.parametrize("ids", [None, [], ["a", "a"], ["a", "b", "c", "d"]])
+async def test_material_without_channels_is_a_fixable_error(ids: list[str] | None) -> None:
+    client = FakeClient()
+    agent, state = _agent(client)
+    await agent.confirm_email(None, email="a@example.com", confirmed=True)
+    with pytest.raises(ToolError, match="kanaele_empfehlen"):
+        await agent.send_followup(
+            None, email="a@example.com", followup_type="material", kanal_ids=ids
+        )
+    assert client.calls == [] and state.mails_sent == 0
+
+
 async def test_offer_response_without_id_is_not_tracked() -> None:
     client = FakeClient({"create_offer": {"final_price": 1490}})
     agent, state = _agent(client)
