@@ -759,6 +759,8 @@ Regeln in „Collect alerts“:
 - Lebenszeichen älter als 10 Minuten (`HEARTBEAT_MAX_MINUTES`; fünf ausgefallene Takte, zugleich der Takt von „Alert“), leer oder nicht lesbar → Eintrag `Dispatcher läuft nicht · <Datum>` mit Stufe `error`; „Alert“ meldet ihn per E-Mail und Telegram. Ein Eintrag je Tag; erkannt spätestens rund 20 Minuten nach dem letzten Lauf.
 - Schlüssel fehlt in `Config` → Eintrag `Dispatcher-Lebenszeichen nicht eingerichtet` mit Stufe `warn`: steht im Fehler-Log, im Tagesbericht und in Voice Control, es geht keine Nachricht raus.
 - Außerhalb der Anrufzeit oder bei `dial_enabled` ≠ `true`: keine Prüfung, kein Eintrag.
+- Ein Wert in `call_window_start` oder `call_window_end`, der keine Uhrzeit ist, bricht „Collect alerts“ nicht ab (sonst käme gar kein Alert mehr); dann gilt 09:00 bzw. 17:00 Uhr. Das Gate des Dispatchers bricht bei so einem Wert selbst ab.
+- Steht `dispatcher_last_run` versehentlich doppelt in `Config`, schreibt der Dispatcher jede Zeile; „Alert“ liest die letzte.
 
 Kosten: eine Airtable-Anfrage mehr je Dispatcher-Lauf (300 Takte je Arbeitstag, rund 6.600 im Monat, dazu die Sofort-Läufe); `docs/runbooks/airtable-api-verbrauch.md` ist neu erzeugt.
 

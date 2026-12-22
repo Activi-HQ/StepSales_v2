@@ -377,6 +377,24 @@ def test_missing_heartbeat_key_is_logged_as_warning_without_message(src: str) ->
     assert again == []
 
 
+@pytest.mark.parametrize(
+    "cfg",
+    [
+        {"call_window_start": "abc"},
+        {"call_window_end": "xx:yy"},
+        {"call_window_start": "25:00", "call_window_end": "17"},
+        {"call_days": " 1 , 4 "},
+        {"sperrtage": "morgen;;"},
+    ],
+)
+def test_broken_config_values_do_not_break_the_alert_run(src: str, cfg: dict[str, str]) -> None:
+    """Ein Wert, der keine Uhrzeit ist, darf „Collect alerts“ nicht abbrechen: Sonst käme gar kein
+    Alert mehr, auch kein anderer. Dann gilt der Standard (09:00 bis 17:00 Uhr)."""
+    out = _heartbeat(src, "2026-11-26T05:00:00.000Z", **cfg)
+    assert [d["Kurztext"] for d in out] == [HEARTBEAT_KEY]
+    assert _heartbeat(src, "2026-11-26T08:59:00.000Z", **cfg) == []
+
+
 def test_heartbeat_limits_match_the_dispatcher_schedule(src: str) -> None:
     """Die Grenzen in „Collect alerts“ hängen am Takt des Dispatchers: bei Änderung nachziehen."""
     dispatcher = load_src("dispatcher.ts")
@@ -403,6 +421,9 @@ def test_dispatcher_writes_heartbeat_to_existing_key_only() -> None:
     # Airtable-Form mit fields
     nested = [{"id": "recHB", "fields": {"Schlüssel": "dispatcher_last_run", "Wert": ""}}]
     assert first_json(_heartbeat_payload(nested))["id"] == "recHB"
+    # Doppelter Schlüssel: jede Zeile bekommt den Zeitpunkt, weil „Alert“ die letzte liest.
+    twice = [*rows, {"id": "recDUP", "Schlüssel": "dispatcher_last_run", "Wert": ""}]
+    assert [i["json"]["id"] for i in _heartbeat_payload(twice)] == [rows[1]["id"], "recDUP"]
     # Ohne den Schlüssel schreibt der Lauf nichts und legt nichts an.
     assert _heartbeat_payload(config_rows(dial_enabled="true")) == []
 

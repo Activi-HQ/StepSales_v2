@@ -96,11 +96,13 @@ const DISPATCHER_SCHEDULE = ['08:00', '18:00'];
 if (sw && String(sw['Wert'] || '').trim() === 'true') {
   const zoned = DateTime.now().setZone(val('timezone') || 'Europe/Berlin');
   const local = zoned.isValid ? zoned : DateTime.now().setZone('Europe/Berlin');
-  const at = (s) => { const p = String(s).split(':'); return local.set({ hour: Number(p[0]), minute: Number(p[1] || 0), second: 0, millisecond: 0 }); };
+  // Eine Uhrzeit, die keine ist (z. B. „abc“), darf diesen Lauf nicht abbrechen: sonst käme gar kein Alert mehr.
+  // Dann gilt der Standard des Dispatchers; dessen Gate bricht bei so einem Wert selbst ab (Fehler-Stopp).
+  const at = (s, d) => { const m = /^([01]?\\d|2[0-3]):([0-5]\\d)$/.exec(String(s).trim()) || /^(\\d\\d):(\\d\\d)$/.exec(d); return local.set({ hour: Number(m[1]), minute: Number(m[2]), second: 0, millisecond: 0 }); };
   const callDays = (val('call_days') || '1,2,3,4,5').split(',').map((x) => Number(x.trim())).filter((x) => x >= 1 && x <= 5);
   const blocked = val('sperrtage').split(/[\\s,;]+/).filter(Boolean);
-  const from = DateTime.max(at(val('call_window_start') || '09:00'), at(DISPATCHER_SCHEDULE[0])).plus({ minutes: HEARTBEAT_MAX_MINUTES });
-  const to = DateTime.min(at(val('call_window_end') || '17:00'), at(DISPATCHER_SCHEDULE[1]));
+  const from = DateTime.max(at(val('call_window_start'), '09:00'), at(DISPATCHER_SCHEDULE[0], '08:00')).plus({ minutes: HEARTBEAT_MAX_MINUTES });
+  const to = DateTime.min(at(val('call_window_end'), '17:00'), at(DISPATCHER_SCHEDULE[1], '18:00'));
   if (callDays.includes(local.weekday) && !blocked.includes(local.toISODate()) && local >= from && local <= to) {
     const hb = cfg.dispatcher_last_run;
     const last = DateTime.fromISO(String((hb && hb['Wert']) || '').trim());

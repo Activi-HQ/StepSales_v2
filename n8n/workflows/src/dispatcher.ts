@@ -55,9 +55,10 @@ const heartbeatPayload = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
-const row = $('Load config').all().map((i) => flat(i.json)).find((r) => r.id && r['Schlüssel'] === 'dispatcher_last_run');
-if (!row) return [];
-return [{ json: { id: row.id, 'Wert': DateTime.now().toUTC().toISO() } }];`
+// Steht der Schlüssel versehentlich doppelt in Config, bekommt jede Zeile den Zeitpunkt: „Alert“ liest die letzte.
+const at = DateTime.now().toUTC().toISO();
+return $('Load config').all().map((i) => flat(i.json)).filter((r) => r.id && r['Schlüssel'] === 'dispatcher_last_run')
+  .map((r) => ({ json: { id: r.id, 'Wert': at } }));`
     }
   },
   output: [{ json: { id: 'recCONFIGHEARTBEAT', Wert: '2026-11-26T09:00:00.000Z' } }]
