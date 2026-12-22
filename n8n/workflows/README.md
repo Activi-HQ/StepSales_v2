@@ -4,6 +4,19 @@ Stand: 2026-12-22 (Alert und Tagesbericht veröffentlicht) · Stand je Workflow 
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
+## Stand in n8n: „Agent-Tools“ auf `main` `e0247ca` (2026-12-22, #639)
+
+Freigabe Denis im Chat, 2026-12-22, 22:04 Uhr („bestätige“ zur Übernahme von „Agent-Tools“). Übernommen 22:06 Uhr (Europe/Sarajevo) per `update_workflow`. Bleibt inaktiv, nicht veröffentlicht, nicht ausgeführt.
+
+| Workflow | Vorher (Rückweg) | Nachher | Vergleich mit `compare_export.mjs` |
+| --- | --- | --- | --- |
+| Agent-Tools `RxfOpzUAF6C7yyoa`, inaktiv | `6bb56414-9e67-40a4-8b5e-c654032ae77f` | `ffe82616-e681-4244-a2d7-ddfab96d0e5b` | Code 21/26, Nodes 77/77, Verbindungen 96/96, Gruppen 11/11; dieselben fünf Code-Nodes ohne Wirkung anders wie im Abschnitt darunter, dazu fehlt der Hinweis an „List active channels“ |
+
+- **Neu:** „Outcome: inbound with campaign?“ und „Outcome: find campaign“ vor „Outcome: decide“ (#647, #705). Alle anderen Nodes, Gruppen und Einstellungen sind gleich geblieben.
+- **Vor dem ersten Lauf von „Leads aus Firmen“:** Der Workflow steht noch auf `69137a6` (`9b3b92e9…`, inaktiv) und kennt den Grund `inbound_requested` nicht. Ein Lauf nähme die Freigabe eines gewünschten Rückrufs zurück. Zuerst #647 übernehmen (eigenes „bestätige“).
+- **„Dispatcher“** (`26bf6a30…`, inaktiv): beim Abgleich um 22:07 Uhr Code 9/9 gleich mit `main`.
+- **Nicht geprüft:** ein Lauf mit dem neuen Stand.
+
 ## Stand in n8n: Rückstand auf `main` `61e8edc` übernommen (2026-12-22, #281)
 
 Auftrag Denis (Sprachchat, 2026-12-22, 20:00 Uhr): alles, was auf `main` ist, live auf Stand bringen. Stand 20:11 Uhr (Europe/Sarajevo). Nichts eingeschaltet, nichts ausgeführt; veröffentlicht nur „Alert“, das schon aktiv war.
