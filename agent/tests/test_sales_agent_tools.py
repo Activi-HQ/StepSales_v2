@@ -708,6 +708,38 @@ async def test_confirm_callback_needs_true_and_a_time() -> None:
     assert state.confirmed_callback_iso == "2026-12-09T14:30:00+01:00"
 
 
+@pytest.mark.parametrize(
+    "when",
+    ["nächste Woche", "morgen um 10", "2026-13-01", "2026-W60", "2026-12-09 14:30", "14:30"],
+)
+async def test_confirm_callback_rejects_what_n8n_cannot_read(when: str) -> None:
+    # #645: n8n setzte sonst still den Standard-Rückruf
+    agent, state = _agent(FakeClient())
+    with pytest.raises(ToolError, match="ISO 8601"):
+        await agent.confirm_callback(None, start_iso=when, confirmed=True)
+    assert state.confirmed_callback_iso is None
+
+
+@pytest.mark.parametrize(
+    ("confirmed", "logged"),
+    [
+        ("2026-12-09T14:30:00+01:00", "2026-12-09T13:30:00Z"),
+        ("2026-12-09T14:30:00+01:00", "2026-12-09T14:30"),  # ohne Zone: Europe/Berlin
+        ("2026-W50", "2026-W50"),
+    ],
+)
+async def test_same_callback_time_in_another_notation_is_accepted(
+    confirmed: str, logged: str
+) -> None:
+    client = FakeClient()
+    agent, _ = _agent(client)
+    await agent.confirm_callback(None, start_iso=confirmed, confirmed=True)
+    await agent.log_call_outcome(
+        None, outcome="callback_agreed", summary="Rückruf", callback_iso=logged
+    )
+    assert client.calls[0][1]["callback_iso"] == confirmed
+
+
 async def test_callback_agreed_uses_the_confirmed_time() -> None:
     client = FakeClient()
     agent, state = _agent(client)
