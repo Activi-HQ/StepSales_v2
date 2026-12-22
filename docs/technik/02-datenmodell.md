@@ -191,7 +191,7 @@ Welcher Workflow welchen Schlüssel liest, steht je Workflow in [03 Workflows](0
 | Wer | Recht | Quelle |
 | --- | --- | --- |
 | n8n | Token nur für diese Base, lesen und schreiben (Credential „StepSales Airtable“) | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Credentials“ |
-| Dashboard | zwei eigene Tokens: einer nur lesen, ein Schreib-Token (`AIRTABLE_WRITE_TOKEN`) nur für die Schalter | [`dashboard/README.md`](../../dashboard/README.md) |
+| Dashboard | zwei eigene Tokens: einer nur lesen, ein Schreib-Token (`AIRTABLE_WRITE_TOKEN`) nur für die Schalter und die Freigabe von Leads in Prüfung | [`dashboard/README.md`](../../dashboard/README.md) |
 | Agent | kein Zugriff | [ADR-0011](../adr/0011-anrufablauf-und-dispatch-vertrag.md) |
 | Menschen | Airtable-Oberfläche; für Kampagnen ein Airtable-Interface ([ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md)) | – |
 
