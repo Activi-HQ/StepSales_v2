@@ -202,7 +202,7 @@ def campaign_block(c: Campaign, signals: tuple[str, ...] = ()) -> str:
     for objection, answer in lf.einwaende:
         lines.append(f"- Einwand „{_owner(objection, 300)}“: {_owner(answer, 300)}")
     if c.aktionshinweis:
-        # #229: Der zweite Wortlaut braucht die Freigabe von Denis (ADR-0022).
+        # #229: Beide Wortlaute freigegeben (Denis, 2026-12-22); Änderung nur nach ADR-0022.
         rule = (
             "darf schon beim Einstieg genannt werden, das geht der Rabatt-Regel unten vor; "
             "auf Kanal-Angebote gibt es keinen Rabatt"
