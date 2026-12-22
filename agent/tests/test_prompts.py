@@ -125,6 +125,9 @@ def test_billing_address_must_be_read_back_before_invoice(call_ctx) -> None:
     pay = backend.split("- send_payment_link:")[1].split("\n- ")[0]
     assert "save_billing_address" in pay
     assert "billing_address_missing" in pay
+    # #640 Punkt 8: erst das Angebot verschicken, dann die Rechnung
+    assert "send_followup (followup_type 'offer') verschickt sein" in pay
+    assert "Angebot erst verschicken, dann send_payment_link erneut aufrufen" in pay
 
 
 def test_closing_requires_next_step_and_goodbye(call_ctx) -> None:

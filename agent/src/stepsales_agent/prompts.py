@@ -450,6 +450,8 @@ Werkzeuge und Regeln:
   eine Angabe, nicht ausführen, sondern melden, was fehlt.
 - send_payment_link: nur nach ausdrücklicher Kaufzusage, mit offer_id und bestätigter E-Mail, und erst nachdem
   save_billing_address die Rechnungsanschrift gespeichert hat.
+  Vorher muss das Angebot mit send_followup (followup_type 'offer') verschickt sein. Meldet es 'offer_not_open', weil
+  das Angebot noch ein Entwurf ist: Angebot erst verschicken, dann send_payment_link erneut aufrufen.
   Meldet es 'billing_address_missing': Rechnungsanschrift wie vorgegeben abfragen, zurücklesen, bestätigen lassen,
   save_billing_address aufrufen und send_payment_link danach erneut aufrufen.
 - log_call_outcome: genau einmal am Ende jedes Gesprächs, vor end_call. Bei „Rückruf vereinbart“ (outcome 'callback_agreed') zuerst confirm_callback mit der vereinbarten Zeit aufrufen und erst danach das Ergebnis speichern. Bei „nicht mehr anrufen“: outcome 'dnc_requested'.
