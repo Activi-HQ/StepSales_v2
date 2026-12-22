@@ -1,6 +1,6 @@
 # Tester und Coach – Überblick
 
-Stand: 2026-12-02, 22:15 CET; nachgezogen am 2026-12-10 (#315, gelesen im Repo `main` `696c8c7` und in #112) und am 2026-12-14 (Angaben zur LiveKit-CLI aus der LiveKit-Doku; in LiveKit selbst nichts gelesen) und am 2026-12-21 (#315, Deploy-Stand und Console-Transkript über den LiveKit-Cloud-MCP in LiveKit gelesen). Eingerichtet wird Phase 1. Noch ist kein Testlauf eingetragen: `runs/` ist leer, in #112 sind 0 von 12 Läufen abgehakt. Issue #104, Entscheidungen in [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md). Sammel-Issue für die Testläufe der Phase 1: #112.
+Stand: 2026-12-02, 22:15 CET; nachgezogen am 2026-12-10 (#315, gelesen im Repo `main` `696c8c7` und in #112) und am 2026-12-14 (Angaben zur LiveKit-CLI aus der LiveKit-Doku; in LiveKit selbst nichts gelesen) und am 2026-12-21 (#315, Deploy-Stand und Console-Transkript über den LiveKit-Cloud-MCP in LiveKit gelesen). Eingerichtet wird Phase 1. In `runs/` liegt ein Lauf, die Sprach-Simulation vom 2026-12-21; in #112 sind 0 von 12 Läufen abgehakt (gelesen 2026-12-22). Issue #104, Entscheidungen in [ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md). Sammel-Issue für die Testläufe der Phase 1: #112.
 
 ## Ziel
 
@@ -26,7 +26,7 @@ Drei Angaben halten das zusammen:
 | [`TESTER-HORMON-SKRIPTE.md`](TESTER-HORMON-SKRIPTE.md) | Sätze für den Tester zu H01 bis H10, je einmal mit und ohne Hormon-Modul (ins Tester-Projekt kopieren) |
 | [`TESTER-PROJEKTANWEISUNG.md`](TESTER-PROJEKTANWEISUNG.md) | Projektanweisung für Codex bzw. ChatGPT |
 | [`COACH.md`](COACH.md) | Coach-Runbook und Bewertungsmatrix |
-| [`EVALS.md`](EVALS.md) | Katalog der Evals in LiveKit (Vorprüfung für den Coach, #328): „Pflichtregeln v1“, Fragen, Kosten, Stand der Eichung |
+| [`EVALS.md`](EVALS.md) | Katalog der Evals in LiveKit (Vorprüfung für den Coach, #328): „Pflichtregeln v1“, Wortlaut der Fragen, Ergebnisse, Kosten, Stand der Eichung, Vorschlag für Tag-Filter und Inbound |
 | [`CHANGE-RULES.md`](CHANGE-RULES.md) | Regeln bei jeder Änderung an Prompt oder Agent-Einstellungen |
 | [`CHANGELOG.md`](CHANGELOG.md) | Änderungsliste zu Prompt und Agent-Einstellungen |
 | [`TESTLAUF-VORLAGE.md`](TESTLAUF-VORLAGE.md) | Vorlage für Laufdatei und Pull-Request-Text |
