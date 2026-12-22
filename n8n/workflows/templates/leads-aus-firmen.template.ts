@@ -3,7 +3,7 @@
 //
 // "StepSales – Leads aus Firmen" (ADR-0015). Manual only. Reads Firmen, Stellenanzeigen, Leads;
 // runs lead-core buildLeadRows (evaluateEligibility, scoreLead, routeStrategy) and upserts Leads.
-// New leads always Wählbar = aus. Existing leads: only lead-intelligence fields. No Apify, no calls.
+// New leads always Wählbar = aus. Existing leads: only lead-intelligence fields and the campaign (#215). No Apify, no calls.
 // #501 (Wiederansprache): a new ad restarts a finished lead, only from the time in Config wiederansprache_ab.
 import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workflow-sdk';
 
@@ -63,7 +63,7 @@ const readLeads = node({
     name: 'Leads lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne', 'Testdaten', 'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung', 'Prüfung am', 'Prüfung Gründe', 'Versuche', 'Letzter Versuch', 'Rückruf am', 'Erstellt am', 'Ansprechpartner', 'Rolle', 'E-Mail'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne', 'Testdaten', 'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung', 'Prüfung am', 'Prüfung Gründe', 'Versuche', 'Letzter Versuch', 'Rückruf am', 'Reserviert bis', 'Erstellt am', 'Ansprechpartner', 'Rolle', 'E-Mail'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recLEADTEST00001', Firma: 'TEST Alt GmbH' } }]
@@ -196,7 +196,7 @@ const createLead = node({
   output: [{ json: { id: 'recLEADTEST00002' } }]
 });
 
-const note = sticky('## StepSales – Leads aus Firmen\nNur manuell (ADR-0015). Liest Firmen, Stellenanzeigen, Leads; lead-core buildLeadRows.\nNeue Leads nur für eligible / needs_review, immer Wählbar = aus (Mensch schaltet frei).\nBekannte Leads: nur Eligibility, Strategie, Score, Firma-Link – Status/Wählbar/DNC bleiben.\nAusnahme Wiederansprache (#501): Eine neue Anzeige (in Airtable angelegt nach Config wiederansprache_ab) startet einen abgeschlossenen Lead neu – Status new, Wählbar aus, Versuche 0, Kampagne neu nach Priorität. Nie bei DNC. Ohne wiederansprache_ab passiert nichts.\nKampagne (#215): neue Leads und bekannte ohne Kampagne bekommen die passende laufende Kampagne mit der höchsten Priorität; eine vorhandene Kampagne bleibt.\nKein Apify, keine Anrufe. Quelle: templates/leads-aus-firmen.template.ts → scripts/gen_lead_quellen.py', [start, build], { color: 4 });
+const note = sticky('## StepSales – Leads aus Firmen\nNur manuell (ADR-0015). Liest Firmen, Stellenanzeigen, Leads; lead-core buildLeadRows.\nNeue Leads nur für eligible / needs_review, immer Wählbar = aus (Mensch schaltet frei).\nBekannte Leads: nur Eligibility, Strategie, Score, Firma-Link – Status/Wählbar/DNC bleiben.\nAusnahme Wiederansprache (#501): Eine neue Anzeige (in Airtable angelegt nach Config wiederansprache_ab) startet einen abgeschlossenen Lead neu – Status new, Wählbar aus, Versuche 0, Kampagne neu nach Priorität. Nie bei DNC. Ohne wiederansprache_ab passiert nichts.\nKampagne (#215): neue Leads und bekannte ohne Kampagne bekommen die passende laufende Kampagne mit der höchsten Priorität; ein Lead wechselt jederzeit in die Kampagne, die nach Priorität gewinnt. Nicht bei DNC, laufendem Anruf, laufendem Kauf oder abgeschlossenem Lead.\nAlter (#215): Ist die Anzeige heute älter als „Anzeige Alter bis Tage“, wird der Lead gesperrt (anzeige_zu_alt); nicht bei vereinbartem Rückruf, Zweittermin, offenem Angebot oder Kauf.\nKein Apify, keine Anrufe. Quelle: templates/leads-aus-firmen.template.ts → scripts/gen_lead_quellen.py', [start, build], { color: 4 });
 
 export default workflow('stepsales-leads-aus-firmen', 'StepSales – Leads aus Firmen')
   .add(start)

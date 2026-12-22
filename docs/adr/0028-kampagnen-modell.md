@@ -17,7 +17,7 @@ Denis will verschiedene Kampagnen verkaufen, ohne je Kampagne einen neuen Agent 
 3. **Leitfaden je Kampagne** (17:23 Uhr): Er liegt in der Kampagne, nicht im Prompt. Die Agentin bekommt ihn vor dem Anruf.
 4. **Inbound** (17:29 Uhr): Die Agentin lädt den Fall, nachdem sie den Anrufer erkannt hat. Einige Sekunden Wartezeit sind in Ordnung.
 5. **Airtable bleibt** für den Pilot (17:23 Uhr). Der Aufwand für den Pilot wird begrenzt; kein Technologiewechsel (17:04 Uhr).
-6. **Ein Lead gehört zu genau einer Kampagne.** Die von Denis gesetzte Priorität entscheidet, in welche (17:23 Uhr).
+6. **Ein Lead gehört zu genau einer Kampagne.** Die von Denis gesetzte Priorität entscheidet, in welche (17:23 Uhr). Nachtrag (Denis, 2026-12-22, 13:28 Uhr, #215): Er darf jederzeit nach Priorität wechseln, und er scheidet aus, wenn seine Anzeige für die Lead-Regel zu alt ist.
 7. **Rabatte sind benannte Aktionen** mit Name, Info, Prozent und Zeitraum, je Kampagne und Zeitraum anpassbar, zum Beispiel Weihnachtsrabatt oder Frühjahrsrabatt (17:23 Uhr).
 
 ## Vorschlag (Claude, mit dem Bau zu bestätigen)
