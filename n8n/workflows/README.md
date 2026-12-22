@@ -660,6 +660,24 @@ Reihenfolge, je Schritt mit eigenem „bestätige“: 1. Vorlage `material_v1` i
 
 Geprüft: `agent/tests/test_mail_vorlagen.py`. Nicht geprüft: `validate_workflow` in n8n und ein echter Versand.
 
+## Quelltext weiter als n8n: Sperrtage beim Zweittermin, Dateien nach der Zahlung (#639, 2026-12-22)
+
+Nur Quelltext, **nicht in n8n übernommen**. Vorher konnte ein Zweittermin auf einen Sperrtag fallen, an dem der Dispatcher nicht wählt. Beim Formular suchte „File payload“ die Dateien in der Airtable-Antwort, dort gibt es keine; Dateien über 5 MB fielen ohne Meldung weg.
+
+| Workflow | Node | Änderung |
+| --- | --- | --- |
+| Agent-Tools | Appointment: check slot | prüft `Config.sperrtage` wie beim Rückruf; Termin an einem Sperrtag → `outside_call_hours` |
+| Nach Zahlung | Collect answers | liest die Dateien, weil nur hier das Formular der Input ist; merkt sich je fehlender Datei den Grund |
+| Nach Zahlung | File payload | baut nur noch die Uploads daraus |
+| Nach Zahlung | Task text | zählt gespeicherte und fehlende Dateien; kürzt nur die Antworten, Hinweis und Airtable-Link bleiben |
+| Nach Zahlung | Task sent? | zusätzlicher Eintrag „Datei nicht gespeichert“ im Fehler-Log (Stufe `error`) mit Anzahl und Grund, ohne Dateinamen |
+
+Die n8n-Version der Instanz ist nicht geprüft: Der neue Weg liest die Datei per Name und braucht 1.114.0 nicht (erst ab da nimmt `getBinaryDataBuffer` ein Dateiobjekt an).
+
+Reihenfolge, je Schritt mit eigenem „bestätige“: 1. „Agent-Tools“, 2. „Nach Zahlung“, danach das Formular mit einer kleinen Testdatei und einer über 5 MB prüfen (Einreichung mit Testdaten). Beide Workflows hängen hier nicht voneinander ab, auch nicht vom Deploy der Agents. „Agent-Tools“ enthält auch die übrigen noch nicht übernommenen Änderungen, deren Reihenfolge gilt weiter. Rückfall: Quelltext von `main` vor #639 übernehmen.
+
+Geprüft: `agent/tests/test_n8n_workflows.py`, `agent/tests/test_n8n_nach_zahlung.py`. Nicht geprüft: `validate_workflow` in n8n und ein echter Upload.
+
 ## Quelltext weiter als n8n: Aktionen im Angebot (#213, 2026-12-10)
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
