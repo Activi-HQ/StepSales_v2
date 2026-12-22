@@ -48,7 +48,7 @@ Der Code besitzt Zustand und Wirkung. Das Modell führt nur das Gespräch.
 | --- | --- |
 | Ob überhaupt gewählt wird | Code (`parse_metadata`, Testanruf-Sperre, Trunk vorhanden) |
 | Wählen, Mailbox erkennen, auflegen | Code (`main.py`) |
-| Maximale Gesprächsdauer | Code (`STEPSALES_MAX_CALL_SECONDS`, Standard 600 Sekunden, danach 90 Sekunden zum Abschließen) |
+| Maximale Gesprächsdauer | `Config.max_call_seconds` über n8n (#640), sonst `STEPSALES_MAX_CALL_SECONDS` (Standard 600 Sekunden); danach 90 Sekunden zum Abschließen |
 | Ergebnis speichern | Modell über `log_call_outcome`; tut es das nicht, meldet der Code ein technisches Ergebnis |
 | Sperrwunsch | Modell; zusätzlich erkennt der Code eindeutige Sätze und meldet dann `dnc_requested` statt `failed`. Scheitert diese Meldung, trägt „LiveKit-Ereignisse“ die Sperre über das Merkmal `dnc_pending` nach (#532) |
 | Preis, Rabatt, Status, IDs | n8n, nie der Agent |
@@ -161,7 +161,7 @@ Namen ohne Werte. Die Vorlage ist [`.env.example`](../../.env.example); gelesen 
 | `OPENAI_BASE_URL` | nein | weglassen oder leer = globaler Endpunkt (USA). **Leer, aber vorhanden, wäre gefährlich:** die SDKs lesen die Variable selbst und kennen kein „leer heißt Standard“; `load_settings()` entfernt leere Werte deshalb aus der Umgebung (#586). EU-Endpunkt `https://eu.api.openai.com/v1` nur mit Key aus einem OpenAI-Projekt der Region Europa (#553). Der Code erzwingt keinen Endpunkt (#556) |
 | `STEPSALES_MODEL`, `STEPSALES_VOICE`, `STEPSALES_GEMINI_MODEL`, `STEPSALES_GEMINI_VOICE` | nein | Sprachmodell und Stimme; sonst die Standards aus `config.py` (GPT-Live seit #580: `openai/gpt-live-1.2`, [ADR-0039](../adr/0039-gpt-live-1-2-und-gpt-6-luna.md)) |
 | `STEPSALES_GPTLIVE_BACKEND_MODEL` | nein | Backend-Responses-Modell bei GPT-Live; Voreinstellung `gpt-6-luna` aus `config.py`, das Secret gewinnt. **Nackter Slug**, kein `openai/`-Präfix — der Wert geht roh an die Responses-API. Weicht das Secret vom Code-Stand ab, steht beim Start eine Warnung im Log |
-| `STEPSALES_MAX_CALL_SECONDS`, `STEPSALES_TOOLS_TIMEOUT_S` | nein | Gesprächsgrenze (600) und Zeitlimit je Tool-Aufruf (8 Sekunden) |
+| `STEPSALES_MAX_CALL_SECONDS`, `STEPSALES_TOOLS_TIMEOUT_S` | nein | Gesprächsgrenze (600), wenn n8n keine gültige mitschickt (#640), und Zeitlimit je Tool-Aufruf (8 Sekunden) |
 | `STEPSALES_COMPANY_NAME`, `STEPSALES_COMPANY_OWNER`, `STEPSALES_PERSONA_NAME`, `STEPSALES_TIMEZONE` | nein | Marke, Vertragspartner, Persona, Zeitzone |
 | `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | nein | Tracing läuft nur, wenn alle drei gesetzt sind |
 
