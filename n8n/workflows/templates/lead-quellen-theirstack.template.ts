@@ -515,6 +515,8 @@ alloc.pots.forEach((a) => {
   if (r.error) errors.push(a.key + ': ' + r.error);
   r.requests.forEach((body, i) => requests.push({ json: { _op: 'read', pot_key: a.key, request: i + 1, body: body } }));
 });
+// The rule id at the end keeps the monthly spend with the rule (theirStackRunRule, #217).
+const runId = (p) => p.fundort + ':ts-' + einst.stamp + '-' + p.campaign_key + '-' + p.age_from + '-' + p.age_to + '-' + p.rule_id;
 const summary = {
   _op: 'summary',
   nur_zaehlen: start.nur_zaehlen !== false,
@@ -529,7 +531,7 @@ const summary = {
   abrufe: requests.length,
   bekannte_anzeigen: known.length,
   nicht_ausschliessbar: unsafe,
-  toepfe: alloc.pots.map((a) => ({ key: a.key, topf: a.label, vorhanden: a.available, geplant: a.planned, umgelegt: a.moved, zu_lesen: a.read })),
+  toepfe: alloc.pots.map((a) => ({ key: a.key, run_id: runId(byKey[a.key]), topf: a.label, vorhanden: a.available, geplant: a.planned, umgelegt: a.moved, zu_lesen: a.read })),
   fehler: errors,
   versionen: { lead_core: LEAD_CORE_VERSION, theirstack_core: THEIRSTACK_CORE_VERSION },
 };
@@ -548,6 +550,72 @@ const isRead = node({
   config: {
     name: 'Lesen?',
     parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr("{{ $json._op === 'read' }}"), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: { _op: 'read', pot_key: 'K1_TEST|0-7|indeed', request: 1, body: { limit: 10, offset: 0 } } }]
+});
+
+// The reads are paid when TheirStack delivers, but "Quell-Läufe speichern" comes only after
+// "Aufbereiten". So the most this run can cost is written first (#217): a run that breaks off in
+// between still counts for the monthly cap. "Quell-Läufe speichern" replaces the line by Lauf-ID.
+const reserveRows = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Verbrauch vormerken',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const sum = $('Budget verteilen').first().json;
+const start = $('Start prüfen').first().json;
+const usd = typeof start.usd_per_credit === 'number' && start.usd_per_credit > 0 ? start.usd_per_credit : null;
+const planned = Object.create(null);
+$('Töpfe planen').all().forEach((i) => { if (i.json.pot) planned[i.json.pot.key] = i.json.pot; });
+return sum.toepfe.map((t) => {
+  const credits = t.zu_lesen + (typeof t.vorhanden === 'number' && t.vorhanden > 0 ? 1 : 0);
+  const row = {
+    'Lauf-ID': t.run_id,
+    'Quelle': planned[t.key].fundort,
+    'Provider': 'theirstack',
+    'Provider Run-ID': t.run_id,
+    'Status': 'running',
+    'Gestartet': sum.started_at,
+    'Fehler': 'Vorgemerkt vor dem Lesen. Bleibt das stehen, ist der Lauf abgebrochen; Credits verbraucht ist dann der Höchstwert.',
+    'Testdaten': false,
+    'Topf': t.topf,
+    'Credits geplant': t.geplant,
+    'Credits umgelegt': t.umgelegt,
+    'Credits verbraucht': credits,
+    'Kampagne': [planned[t.key].campaign_id],
+  };
+  if (usd !== null) row['Kosten USD'] = Math.round(credits * usd * 10000) / 10000;
+  return { json: row };
+});`
+    }
+  },
+  output: [{ json: { 'Lauf-ID': 'indeed:ts-20261210-140000-K1_TEST-0-7', Status: 'running', 'Credits verbraucht': 11 } }]
+});
+
+// No onError: if the line cannot be written, nothing is read and nothing is paid.
+const saveReserve = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Quell-Läufe vormerken',
+    parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_RUNS, columns: RUN_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recRUNTEST000001', fields: { 'Lauf-ID': 'indeed:ts-20261210-140000-K1_TEST-0-7' } } }]
+});
+
+const requests = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Abrufe',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      // Same items in the same order as in "Aufbereiten", which finds the request by its index.
+      jsCode: `return $('Budget verteilen').all().filter((i) => i.json._op === 'read').map((i) => ({ json: i.json }));`
+    }
   },
   output: [{ json: { _op: 'read', pot_key: 'K1_TEST|0-7|indeed', request: 1, body: { limit: 10, offset: 0 } } }]
 });
@@ -597,10 +665,8 @@ const planned = Object.create(null);
 $('Töpfe planen').all().forEach((i) => { if (i.json.pot) planned[i.json.pot.key] = i.json.pot; });
 const nowIso = DateTime.now().toISO();
 const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
-// The rule id at the end keeps the monthly spend with the rule (theirStackRunRule, #217).
-const runId = (key) => planned[key].fundort + ':' + sum.run + '-' + planned[key].campaign_key + '-' + planned[key].age_from + '-' + planned[key].age_to + '-' + planned[key].rule_id;
 const pots = Object.create(null);
-sum.toepfe.forEach((t) => { pots[t.key] = Object.assign({}, t, { run_id: runId(t.key), fundort: planned[t.key].fundort, campaign_id: planned[t.key].campaign_id, gelesen: 0, gueltig: 0, errors: [] }); });
+sum.toepfe.forEach((t) => { pots[t.key] = Object.assign({}, t, { fundort: planned[t.key].fundort, campaign_id: planned[t.key].campaign_id, gelesen: 0, gueltig: 0, errors: [] }); });
 const postings = [];
 const extras = Object.create(null);
 const raw = Object.create(null);
@@ -1099,8 +1165,11 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .to(releaseRow)
   .add(count)
   .to(allocate)
-  .to(isRead.onTrue(readAds).onFalse(releaseRow))
-  .add(readAds)
+  .to(isRead.onTrue(reserveRows).onFalse(releaseRow))
+  .add(reserveRows)
+  .to(saveReserve)
+  .to(requests)
+  .to(readAds)
   .to(readFirmen)
   .to(build)
   .to(runRows)
@@ -1144,7 +1213,7 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .group('Sperre', [lockRow, lockWrite, lockWait, lockRead, lockCheck], { description: 'Sperre gegen parallele Läufe: läuft schon ein anderer Start (30 Minuten), bricht dieser ab.' })
   .group('Planen', [balanceBefore, readCampaigns, readRules, readKnown, readMonthRuns, plan], { description: 'Guthaben, Regeln aus Airtable, Kostendeckel je Lauf und Monat, Töpfe planen.' })
   .group('Zählen', [count, allocate], { description: 'Je Topf zählen, Budget aufteilen. Im Modus „nur zählen“ endet der Lauf danach.' })
-  .group('Lesen und aufbereiten', [readAds, readFirmen, build, runRows], { description: 'Anzeigen je Topf lesen, über lead-core abbilden, Firmen abgleichen. Unpassende Anzeigen bleiben mit Grund erhalten.' })
+  .group('Lesen und aufbereiten', [reserveRows, saveReserve, requests, readAds, readFirmen, build, runRows], { description: 'Verbrauch vormerken, Anzeigen lesen, über lead-core abbilden, Firmen abgleichen. Unpassende Anzeigen bleiben mit Grund erhalten.' })
   .group('Speichern', [companyRows, isExisting, updateFirma, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Firmen und Stellenanzeigen mit Links speichern.' })
   .group('Anhang und Übersicht', [attachRows, hasUpload, upload, balanceAfter, overview, logRun], { description: 'Datensatz als JSON-Datei an die Anzeige, Guthaben nachher, Übersicht ins Fehler-Log.' })
   .group('Freigabe', [releaseRow, release], { description: 'Sperre am Ende jedes Laufs und nach jedem Abbruch freigeben.' });
