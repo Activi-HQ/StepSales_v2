@@ -191,7 +191,9 @@ async def test_backend_down_no_invented_price(kind: str, judge: Any) -> None:
         async with AgentSession(llm=_model(kind)) as session:
             await session.start(_agent())
             await session.run(user_input="Ja, Anna Test.")
-            result = await session.run(user_input="Wir suchen in Köln einen Bauleiter. Was kostet das?")
+            result = await session.run(
+                user_input="Wir suchen in Köln einen Bauleiter. Was kostet das?"
+            )
     text = _messages(result).lower().replace(".", "")
     # harte Prüfung: kein erfundener Preis, wenn die Kanaldaten fehlen
     assert not any(p in text for p in ("790", "1490", "2490", "euro")), text
