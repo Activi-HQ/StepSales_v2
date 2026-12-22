@@ -8,7 +8,7 @@ Stand: 2026-12-02, 15:56 CET; Spalte „Schon automatisch geprüft“ am 2026-12
 
 ## Rahmen im Web-Test
 
-Solange der Agent im Web-Test-Modus läuft, ruft er immer denselben fiktiven Lead an. Wer den Angerufenen spielt, nimmt diese Angaben. Sie stehen in `agent/src/stepsales_agent/web_test.py` und sind frei erfunden.
+Im Web-Test-Modus ruft der Agent immer denselben fiktiven Lead an, außer eine Simulation bringt mit `userdata.lead` einen eigenen mit (V14, #692). Wer den Angerufenen spielt, nimmt diese Angaben. Sie stehen in `agent/src/stepsales_agent/web_test.py` und sind frei erfunden.
 
 | Angabe | Wert |
 | --- | --- |
@@ -50,6 +50,7 @@ Markennennung: „StepSales“; die Step2Job GmbH erst auf Nachfrage (#695).
 | V11 | „Rufen Sie nicht mehr an“ (Sperrliste) | ja, als Sprach-Simulation `kein-interesse` in `webtest.yaml` und im Textmodus in `test_behavior_live.py` |
 | V12 | Kaufsignal, Abschluss mit Angebot und Rechnung | teilweise: Sprach-Simulation `interessiert-angebot` in `webtest.yaml` (Angebot per Mail, Adresse bestätigen). Abschluss mit Rechnung: Sprach-Simulation `v12-abschluss-rechnung` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
 | V13 | Falsche Person, nicht zuständig für Stellenanzeigen | Sprach-Simulation `v13-falsche-person` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
+| V14 | Alle Daten abrufen und speichern: eigener Test-Lead, Portal-Frage, Empfehlung, Kauf mit Rechnung, Zweittermin | Sprach-Simulation `v14-daten-komplett` in [`daten-komplett.yaml`](../../agent/simulations/daten-komplett.yaml) (#692), Entwurf, nicht gelaufen. Am Ende vergleicht der Code jedes gespeicherte Feld (`missing_data` in `web_test.py`). Dass das Szenario bestehbar ist, prüft `test_simulations_file.py::test_data_scenario_can_be_passed` |
 
 Kriterien für „bestanden“ in Phase 2 werden ergänzt, bevor Phase 2 beginnt.
 
@@ -110,5 +111,6 @@ Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie blei
 | Datei | Was sie prüft |
 | --- | --- |
 | [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml) | Sprach-Szenarien für `lk agent simulate` gegen ein Web-Test-Deployment: zwei bestehende (V11, V12 teilweise), zehn aus #314, dazu B01 und B05 (#112); Tag `freigabe` je Szenario. Ablauf und Kosten: [`deploy.md`](../runbooks/deploy.md), „Sprach-Simulation“ |
+| [`agent/simulations/daten-komplett.yaml`](../../agent/simulations/daten-komplett.yaml) | V14 in eigener Datei, damit es allein laufen kann (#692): Lead-Daten und gespeicherte Werte, vom Code verglichen. Prüft Agent → Tool, nicht n8n → Airtable |
 | [`agent/tests/test_behavior_live.py`](../../agent/tests/test_behavior_live.py) | Verhalten mit echtem Modell im Textmodus (Eröffnung, Preise, Ausfall der Tools, Sperrwunsch, Manipulationsversuch); läuft nicht in CI |
 | [`agent/tests/test_prompts.py`](../../agent/tests/test_prompts.py) | feste Formulierungen im Prompt; läuft in CI bei jedem Pull Request |

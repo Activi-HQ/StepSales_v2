@@ -453,10 +453,7 @@ def test_outbound_reports_label_not_registered_name() -> None:
     src = inspect.getsource(main._run_call)
     assert "settings.agent_name" not in src
     assert "agent=settings.label" in src
-    assert (
-        "rtc_session(agent_name=settings.agent_name, on_session_end=on_session_end)"
-        in inspect.getsource(main.build_server)
-    )
+    assert "agent_name=settings.agent_name," in inspect.getsource(main.build_server)
 
 
 def test_unknown_caller_has_no_placeholder_company() -> None:

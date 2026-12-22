@@ -133,10 +133,23 @@ Web-Test und SIP-Trunk schließen sich im Code aus (`load_settings` und `_run_ca
 | Tag `freigabe` | Bedeutung | Darf laufen |
 | --- | --- | --- |
 | `bestand` | stand schon vor #314 in der Datei (V11, V12 teilweise) | ja, nach „bestätige“ |
-| `entwurf` | Entwurf, den Denis noch freigeben muss (derzeit keiner) | **nein**, erst wenn Denis den Text freigegeben hat |
+| `entwurf` | Entwurf, den Denis noch freigeben muss (derzeit V14 in `daten-komplett.yaml`, #692) | **nein**, erst wenn Denis den Text freigegeben hat |
 | `freigegeben` | von Denis freigegeben (Datum und Fundstelle im PR). Derzeit die zehn Szenarien aus #314 (B02, B03, B04, B06, V05, V07, V08, V12, V13, Manipulationsversuch), freigegeben am 2026-12-14, und B01 und B05 (#112), freigegeben am 2026-12-22 | ja, nach „bestätige“ |
 
 Jedes Szenario trägt außerdem `phase` und `szenario` (Nummer aus [`SCENARIOS.md`](../testing/SCENARIOS.md)). `agent/tests/test_simulations_file.py` prüft die Datei bei jedem Commit nach den Regeln der CLI (Datei-`id`, eindeutige Szenario-IDs, Felder, Grenze je Lauf) und auf fiktive Daten. Ob LiveKit Cloud die IDs zusätzlich prüft, steht nicht im Quelltext der CLI; die IDs `interessiert-angebot` und `kein-interesse` haben dieselbe Form wie die neuen.
+
+### Datenprüfung (V14, #692)
+
+[`agent/simulations/daten-komplett.yaml`](../../agent/simulations/daten-komplett.yaml) prüft in einem Gespräch, ob die Agentin alle Lead-Daten kennt und alles richtig speichert. Die Datei steht für sich, weil die CLI einzelne Szenarien einer Datei nicht starten kann:
+
+```
+lk agent simulate audio --agent-name stepsales-gptlive --scenarios simulations/daten-komplett.yaml --concurrency 1 -y
+```
+
+- `userdata.lead` ersetzt den Standard-Lead („Frau Testmann“ statt „Herr Test“). `userdata.expected_calls` nennt je Werkzeug die Felder, die am Ende gespeichert sein müssen; den Vergleich macht `on_simulation_end` in `web_test.py`. Der Grund im Bericht nennt Werkzeug, Feld, erwarteten und gespeicherten Wert.
+- `expected_calls` geht auch in `webtest.yaml`; dort prüfen es V05 (Rückruf) und V11 (Sperrwunsch), weil sich beides mit einem Kauf ausschließt.
+- Braucht eine deployte Version mit #692. Ältere Versionen nehmen den Standard-Lead und vergleichen nichts.
+- **Grenze:** Die Werkzeuge sind simuliert. Ob n8n den richtigen Lead aus Airtable liest und die Werte dort ankommen, zeigt nur ein Testanruf mit Test-Lead (#225).
 
 ### Befehl
 
