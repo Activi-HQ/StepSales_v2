@@ -162,7 +162,7 @@ Ein Lead trägt drei Dinge, die man nicht verwechseln darf:
 | --- | --- | --- |
 | Verkaufsstand | `Status`, `Nächster Schritt` | Wo der Lead im Verkauf steht (`new` bis `fulfilled`, dazu `closed_lost`, `no_fit`, `dnc`, `inactive`). Ein Status wird nie zurückgestuft |
 | Darf er angerufen werden? | `Eligibility Status`, `DNC`, `Wählbar`, `Kampagne` | Pflichtprüfung aus `lead-core` (`eligible`, `blocked`, `needs_review`), Sperrwunsch, Freigabe durch einen Menschen, Zuordnung zur Kampagne |
-| Wann und wie oft? | `Versuche`, `Nächster Versuch`, `Letzter Versuch`, `Slot`, `Reserviert bis`, `Reservierung`, `Rückruf am` | Steuerung der Wiederwahl ([ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md)) und der Reservierung ([ADR-0020](../adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
+| Wann und wie oft? | `Versuche`, `Nächster Versuch`, `Letzter Versuch`, `Slot`, `Reserviert bis`, `Reservierung`, `Rückruf am`, `Neuanlauf am` (#629, noch nicht angelegt) | Steuerung der Wiederwahl ([ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md)) und der Reservierung ([ADR-0020](../adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
 
 Der Dispatcher wählt einen Lead nur, wenn alles zusammenkommt: `Wählbar` an, `DNC` aus, Telefon vorhanden, `Kampagne` gesetzt, `Eligibility Status` = `eligible` (oder `Testdaten`), kein Endstatus, Versuche unter der Grenze, nächster Versuch fällig, nicht reserviert. Die Formel steht im Node „Find eligible leads“ in [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts); die Regeln stehen in `schema.md` (Regeln 2, 3, 10, 19).
 
@@ -201,7 +201,7 @@ Grenzen des Airtable-Tarifs (Datensätze je Base, Aufrufe je Monat, Anfragen je 
 
 - Kontaktdaten kommen nur aus der Anzeige ([ADR-0014](../adr/0014-lead-pilot-quellen-und-berufsfilter.md), `schema.md` Regel 13). Das Feld `Hiring-Team (TheirStack)` ist nie ein Kontakt für den Anruf (Regel 26).
 - Das `Fehler-Log` enthält keine Secrets, keine Gesprächsinhalte und keine Kontaktdaten, nur IDs (Regel 17).
-- Leads ohne Kauf werden nach einer Frist geleert: Workflow „Löschfrist Leads“, [ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md).
+- Leads ohne Kauf werden nach einer Frist geleert: Workflow „Löschfrist Leads“, [ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md). Nach einem Neuanlauf (Wiederansprache) beginnt die Frist neu (#629).
 - Im Repo stehen keine echten Leads; Testdaten sind fiktiv und so benannt ([`AGENTS.md`](../../AGENTS.md) §7).
 
 ### Personendaten aus dem TheirStack-Import: wo sie liegen und was sie leert

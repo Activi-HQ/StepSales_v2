@@ -607,3 +607,44 @@ def test_data_documentation_names_every_place() -> None:
         assert f"`{name}`" in section, name
     for word in ("StepSales TheirStack-Puffer", "theirstack_puffer_tage", "#153", "#258"):
         assert word in section, word
+
+
+# ---- #629: Nach einem Neuanlauf (Wiederansprache, #501) beginnt die Frist neu ----
+
+LONG_AGO = {
+    "Erstellt am": "2026-01-10T10:00:00.000Z",
+    "Letzter Versuch": "2026-01-12T10:00:00.000Z",
+}
+
+
+@pytest.mark.parametrize("start", ["letzter_kontakt", "import"])
+def test_restart_starts_the_period_anew(src: str, start: str) -> None:
+    cfg = {"loeschfrist_nicht_kunde_monate": "6", "loeschfrist_nicht_kunde_ab": start}
+    lead = _lead("recA", Status="new", **LONG_AGO)
+    assert _plan(src, [lead], **cfg)["count"] == 1
+    fresh = lead | {"Neuanlauf am": "2026-12-07T10:00:00.000+01:00"}
+    assert _plan(src, [fresh], **cfg)["count"] == 0
+    # auch nach einem Neuanlauf läuft die Frist ab
+    assert _plan(src, [lead | {"Neuanlauf am": "2026-05-01T10:00:00.000Z"}], **cfg)["count"] == 1
+    # ein späterer Anruf zählt weiter, ein alter Neuanlauf verkürzt nichts
+    called = lead | {"Neuanlauf am": "2026-02-01T10:00:00.000Z"}
+    called["Letzter Versuch"] = "2026-10-01T10:00:00.000Z"
+    assert (
+        _plan(src, [called], **(cfg | {"loeschfrist_nicht_kunde_ab": "letzter_kontakt"}))["count"]
+        == 0
+    )
+
+
+def test_find_leads_reads_the_restart_time(src: str) -> None:
+    assert "'Neuanlauf am'" in _node_block(src, "Find leads")
+
+
+def test_restarted_lead_survives_the_next_night(src: str) -> None:
+    """Ganze Kette: Neuanlauf aus lead-core, danach der nächtliche Lauf."""
+    from test_lead_core import _re_build, _re_lead, _re_new_ad, _re_old_ad, _re_update
+
+    lead = _re_lead(**LONG_AGO)
+    after = lead | _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead]))
+    assert after["Status"] == "new"
+    out = _plan(src, [after], loeschfrist_nicht_kunde_monate="6", loeschung_aktiv="true")
+    assert out["count"] == 0

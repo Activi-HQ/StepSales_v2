@@ -93,12 +93,12 @@ Missing → today's behaviour (`default` strategy).
 
 ## 6a. Re-approach: a new ad of a known company (#501)
 
-Owner decision 2026-12-17 (#500 option B, E1 in #503): every new job ad of a known company brings a new call attempt, unless the company or the lead is DNC. Implemented in `buildLeadRows` (`lead-core` `2026-12-22.7`); source only, not in n8n.
+Owner decision 2026-12-17 (#500 option B, E1 in #503): every new job ad of a known company brings a new call attempt, unless the company or the lead is DNC. Implemented in `buildLeadRows` (`lead-core` `2026-12-22.10`); source only, not in n8n.
 
 | Term | Meaning |
 | --- | --- |
 | New ad | A regular ad (no training ad, #320) that is online and whose Airtable record was created (`createdTime`) after all of: `Config.wiederansprache_ab`, the lead's `Letzter Versuch`, the lead's `Erstellt am`, and every ad already linked in `Leads.Anzeige`. No `wiederansprache_ab` or no creation time: nothing is new (fail-closed) |
-| Finished lead | `closed_lost`, `no_fit`, `fulfilled`, `inactive`; or `new`/`reached` with `Versuche` at the attempt limit (`max_attempts`, at most `retry_cycles` × 4) and no `Rückruf am` in the future |
+| Finished lead | `closed_lost`, `no_fit`, `fulfilled`, `inactive`; or `new`/`reached` with `Versuche` at the attempt limit (`max_attempts`, at most `retry_cycles` × 4) and no `Rückruf am` in the future. Since #629 also a lead emptied by the deletion period (`Telefon`, `Ansprechpartner`, `Rolle`, `E-Mail` empty and `Config.loeschfrist_nicht_kunde_monate` passed since the last contact, import or restart, at least 60 days) in `new`, `reached`, `qualified`, `proposal_pending`, `second_call_scheduled` or `negotiating` |
 | Running lead | Every other lead, including `paid` and `onboarding_pending` |
 
 Rules:
@@ -106,10 +106,10 @@ Rules:
 1. DNC at the lead (`DNC`, status `dnc`) or the company (#518: record, domain, number, name key): nothing happens.
 2. Running lead: nothing is reset. The new ads are appended to `Leads.Anzeige` and are known from then on.
 3. Finished lead: the campaign is picked again by priority, from the new ads alone (their source and age decide). No fitting campaign, or the company would be blocked as a new lead: nothing happens, the ads stay new for a later run.
-4. Restart: judged like a new lead (regular ads only, no earlier objection). Written: `Status` = `new`, `Wählbar` = off, `Versuche` = 0, `Nächster Versuch`, `Nächster Schritt`, `Rückruf am`, `Prüfung Entscheidung` cleared, `Prüfung Gründe` empty, `Kampagne`, `Anzeige` (new ads first, latest import first; earlier links stay behind them), `Anzeigen-Titel`, `Anzeigen-Datum`, `Quelle Portal`, roles. `Telefon`, `Ansprechpartner`, `Rolle`, `E-Mail` only where the lead has none; a number that belongs to a lead of another company (#518) is not written, the lead goes to review with `phone_of_other_company`. Several new ads in one run are one restart.
+4. Restart: judged like a new lead (regular ads only, no earlier objection). Written: `Status` = `new`, `Wählbar` = off, `Versuche` = 0, `Nächster Versuch`, `Nächster Schritt`, `Rückruf am`, `Prüfung Entscheidung` cleared, `Prüfung Gründe` empty, `Kampagne`, `Anzeige` (new ads first, latest import first; earlier links stay behind them), `Anzeigen-Titel`, `Anzeigen-Datum`, `Neuanlauf am` (time of the run, #629), `Quelle Portal` (only portals where the job in `Anzeigen-Titel` is online, else the ad's own, #630; the same for new leads), roles. `Telefon`, `Ansprechpartner`, `Rolle`, `E-Mail` only where the lead has none; a number that belongs to a lead of another company (#518) is not written, the lead goes to review with `phone_of_other_company`. Several new ads in one run are one restart.
 5. Kept: the `Anrufe` records, `Letzter Versuch`, notes, qualification fields. `Wählbar` is still set only by a human.
 
-Known limits: a lead that ends without a dial attempt (inbound call, change by hand) keeps its old `Letzter Versuch`; ads linked while it was running do not restart it, later ones do. The 30-day window (#215) restarts by itself, because the new ad has a new `Zuletzt gesehen`. The interaction with the deletion period (#154, ADR-0026) is not verified.
+Known limits: a lead that ends without a dial attempt (inbound call, change by hand) keeps its old `Letzter Versuch`; ads linked while it was running do not restart it, later ones do. The 30-day window (#215) restarts by itself, because the new ad has a new `Zuletzt gesehen`. The deletion period (#154, ADR-0026) counts from `Neuanlauf am` after a restart (#629).
 
 ## 7. Airtable mapping (proposal)
 - New tables: **Companies**, **Postings**, **Source runs**.

@@ -107,7 +107,7 @@ Was Sie in Airtable sehen, wenn „Leads aus Firmen“ läuft:
 - **DNC an Lead oder Firma:** nichts. Die Firma wird nie wieder angesprochen.
 - **Mehrere neue Anzeigen auf einmal:** ein Neuanlauf, nicht mehrere.
 
-Was bleibt: die Anrufe in der Tabelle `Anrufe`, `Letzter Versuch`, Notizen und die Kontaktdaten am Lead. Hat die Löschfrist Telefon oder Ansprechpartner geleert, kommen sie aus den Anzeigen neu.
+Was bleibt: die Anrufe in der Tabelle `Anrufe`, `Letzter Versuch`, Notizen und die Kontaktdaten am Lead. Hat die Löschfrist Telefon oder Ansprechpartner geleert, kommen sie aus den Anzeigen neu. Mit dem Neuanlauf beginnt die Löschfrist von vorn (Feld `Neuanlauf am`, #629). Ein Lead, dessen Kontaktdaten die Löschfrist ganz geleert hat, wird durch eine neue Anzeige auch dann neu gestartet, wenn er vorher noch offen war.
 
 Kein Neuanlauf, wenn die neue Anzeige eine Ausbildung, ein Praktikum oder Ähnliches ist, wenn sie nicht mehr online ist, wenn keine laufende Kampagne zu ihr passt (Fundort, Alter) oder wenn die Firma ausgeschlossen ist. Passt später eine Kampagne, kommt der Neuanlauf dann.
 

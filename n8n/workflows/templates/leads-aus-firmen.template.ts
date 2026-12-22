@@ -63,7 +63,7 @@ const readLeads = node({
     name: 'Leads lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne', 'Testdaten', 'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung', 'Prüfung am', 'Prüfung Gründe', 'Versuche', 'Letzter Versuch', 'Rückruf am', 'Reserviert bis', 'Erstellt am', 'Ansprechpartner', 'Rolle', 'E-Mail'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne', 'Testdaten', 'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung', 'Prüfung am', 'Prüfung Gründe', 'Versuche', 'Letzter Versuch', 'Rückruf am', 'Reserviert bis', 'Erstellt am', 'Neuanlauf am', 'Ansprechpartner', 'Rolle', 'E-Mail'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recLEADTEST00001', Firma: 'TEST Alt GmbH' } }]
@@ -105,8 +105,8 @@ const readConfig = node({
     executeOnce: true,
     alwaysOutputData: true,
     onError: 'continueRegularOutput',
-    notes: 'Wiederansprache (#501): wiederansprache_ab schaltet sie ein (leer oder nicht lesbar = aus); max_attempts und retry_cycles sagen, wann die Wählversuche eines Leads verbraucht sind: nach dem kleineren Wert aus max_attempts und retry_cycles × 4, wie in Agent-Tools.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "OR({Schlüssel}='wiederansprache_ab', {Schlüssel}='max_attempts', {Schlüssel}='retry_cycles')", options: { fields: ['Schlüssel', 'Wert'] } },
+    notes: 'Wiederansprache (#501): wiederansprache_ab schaltet sie ein (leer oder nicht lesbar = aus); max_attempts und retry_cycles sagen, wann die Wählversuche eines Leads verbraucht sind: nach dem kleineren Wert aus max_attempts und retry_cycles × 4, wie in Agent-Tools; loeschfrist_nicht_kunde_monate sagt, ab wann ein Lead ohne Kontaktdaten als geleert gilt (#629).',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "OR({Schlüssel}='wiederansprache_ab', {Schlüssel}='max_attempts', {Schlüssel}='retry_cycles', {Schlüssel}='loeschfrist_nicht_kunde_monate')", options: { fields: ['Schlüssel', 'Wert'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCFGTEST000001', 'Schlüssel': 'wiederansprache_ab', Wert: '' } }]
@@ -135,7 +135,7 @@ try {
 // A value that is no number counts as missing: otherwise the limit is NaN and no lead ever counts as used up.
 const numOr = (v, d) => { const n = Number(v || d); return Number.isFinite(n) ? n : d; };
 const maxAttempts = Math.max(1, Math.min(numOr(cfg.max_attempts, 12), Math.max(1, numOr(cfg.retry_cycles, 3)) * 4));
-const res = buildLeadRows(rows('Firmen lesen'), rows('Stellenanzeigen lesen'), rows('Leads lesen'), { now: DateTime.now().toISO(), shortageTerms: TERMS, blocklist: BLOCKLIST, campaigns: rows('Kampagnen lesen'), leadRules: rows('Lead-Regeln lesen'), reapproachFrom: cfg.wiederansprache_ab || '', maxAttempts: maxAttempts });
+const res = buildLeadRows(rows('Firmen lesen'), rows('Stellenanzeigen lesen'), rows('Leads lesen'), { now: DateTime.now().toISO(), shortageTerms: TERMS, blocklist: BLOCKLIST, campaigns: rows('Kampagnen lesen'), leadRules: rows('Lead-Regeln lesen'), reapproachFrom: cfg.wiederansprache_ab || '', maxAttempts: maxAttempts, deletionMonths: Number(cfg.loeschfrist_nicht_kunde_monate) });
 const out = [];
 res.update.forEach((r) => out.push({ json: Object.assign({ _op: 'update' }, r) }));
 res.create.forEach((r) => out.push({ json: Object.assign({ _op: 'create' }, r) }));
