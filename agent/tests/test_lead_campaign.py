@@ -267,6 +267,18 @@ def test_move_uses_the_rule_of_the_new_campaign() -> None:
     assert move({}, rules=rules)["Regel-Version"].endswith("/ regel Neu")
 
 
+def test_move_of_a_negotiating_lead_uses_the_rule_that_fits_today() -> None:
+    """Zwei Regeln der neuen Kampagne: Die erste passt nur nach dem Alter beim Abruf (6 Tage), heute
+    ist die Anzeige 11 Tage alt. Es zählt die zweite, mit der der Wechsel begründet ist."""
+    first = rule("recKA", id="recR1", Regel="A eng", **{"Anzeige Alter bis Tage": 7})
+    first["Anrufbar Tage nach Abruf"] = 30
+    rules = [first, rule("recKA", id="recR2", Regel="B weit"), rule("recKB")]
+    seen = "2026-11-26T09:00:00+01:00"
+    ads = [ad(**{"Veröffentlicht am": "2026-11-20", "Abgerufen am": seen, "Zuletzt gesehen": seen})]
+    upd = move({"Status": "negotiating"}, rules=rules, anzeigen=ads)
+    assert upd["Kampagne"] == ["recKA"] and upd["Regel-Version"].endswith("/ regel B weit")
+
+
 def test_move_never_takes_a_callable_lead_into_review() -> None:
     """Ohne Veröffentlichungsdatum müsste recKA prüfen lassen; in recKB ist der Lead anrufbar."""
     old = rule("recKA", **{"Anzeige Alter von Tage": 90, "Anrufbar Tage nach Abruf": 30})
