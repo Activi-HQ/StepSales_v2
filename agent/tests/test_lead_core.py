@@ -2326,3 +2326,13 @@ def test_two_restarts_in_one_run_do_not_get_the_same_number() -> None:
     assert first["Telefon"] and "Telefon" not in second
     assert second["Eligibility Status"] == "needs_review"
     assert second["Eligibility Gründe"].startswith("phone_of_other_company")
+
+
+def test_two_companies_with_the_same_key_give_one_update_row() -> None:
+    # Die erste Firma hat keine neue Anzeige (normale Zeile), die zweite startet den Lead neu.
+    ads = [_re_old_ad(), _re_new_ad("recA3", "Disponent (m/w/d)", Firma=["recF2"])]
+    for firmen in ([_firma(), _re_twin()], [_re_twin(), _firma()]):
+        upd = _re_update(_re_build(ads, [_re_lead()], firmen))
+        assert _restarted(upd) and upd["Anzeige"] == ["recA3", "recA1"]
+    # ohne neue Anzeige: zwei Firmen, weiter eine Zeile
+    assert _untouched(_re_update(_re_build([_re_old_ad()], [_re_lead()], [_firma(), _re_twin()])))

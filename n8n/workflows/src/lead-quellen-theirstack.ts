@@ -31,7 +31,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.3';
+const LEAD_CORE_VERSION = '2026-12-22.4';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1688,6 +1688,16 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
   const restarted = new Map();
   const pendingAds = new Map();
   const restartPhones = new Map();
+  // One update row per lead: a later company's fields go into the row the lead already has
+  // (same result as writing both rows one after the other).
+  const updates = new Map();
+  const pushUpdate = (row) => {
+    const prior = updates.get(row.id);
+    if (prior) return Object.assign(prior, row);
+    updates.set(row.id, row);
+    out.update.push(row);
+    return row;
+  };
   // ---- #518: DNC holds for the company, not only for the one lead ----
   // A DNC entry is a lead with DNC (or status dnc) or a Firma with DNC. It blocks every company that
   // is linked to it or shares its real website domain or one of its phone numbers. The same name key
@@ -1852,8 +1862,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       const fill = { 'Telefon': phoneTaken ? '' : phone, 'Ansprechpartner': person.contact_name, 'Rolle': person.contact_role, 'E-Mail': (from.find((p) => p.contact_email) || {}).contact_email };
       for (const k of Object.keys(fill)) if (fill[k] && !cleanText(existing[k])) row[k] = fill[k];
       if (row['Telefon']) restartPhones.set(row['Telefon'], existing.id);
-      restarted.set(existing.id, row);
-      out.update.push(row);
+      restarted.set(existing.id, pushUpdate(row));
       continue;
     }
     if (existing) {
@@ -1864,7 +1873,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       const attach = newAds.length && !leadFinished(existing, opts && opts.maxAttempts, now)
         ? { 'Anzeige': linkedAds.concat(linked && linked.id && !linkedAds.includes(linked.id) ? [linked.id] : [], newAds.map((p) => p.id).filter((id) => !(linked && linked.id === id) && !linkedAds.includes(id))) } : {};
       if (attach['Anzeige']) pendingAds.set(existing.id, attach['Anzeige']);
-      out.update.push(Object.assign({ id: existing.id }, common, decided.fields, linked && linked.id ? { 'Anzeige': [linked.id] } : {}, attach));
+      pushUpdate(Object.assign({ id: existing.id }, common, decided.fields, linked && linked.id ? { 'Anzeige': [linked.id] } : {}, attach));
       continue;
     }
     if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }
@@ -3072,7 +3081,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.3';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.4';
 const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
 const b = $('Aufbereiten').first().json;
 const start = $('Start prüfen').first().json;
