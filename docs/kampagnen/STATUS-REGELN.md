@@ -72,7 +72,7 @@ Gilt für jeden neuen und jeden geänderten Leitfaden, zusätzlich zu den Regeln
 | Geänderter Leitfaden (neue `Version`) | KA01 und die KA-Szenarien zum geänderten Feld; B01, B03, B04 |
 | `Produkt` oder `Ziel` der Kampagne | KA01; B01, B03, B04 (wie beim geänderten Leitfaden; Vorschlag von Claude, 2026-12-22) |
 | `Inbound-Bezug` oder `Inbound-Hinweise` der Kampagne | KA06, KA07 |
-| Hinweis einer Aktion (`Info für die Agentin`) | KA05, V08 |
+| Hinweis einer Aktion (`Info für die Agentin`) oder `Rabatt-Modus` des Leitfadens | KA05, V08 |
 
 **Jedes Pflichtszenario läuft dreimal; bestanden ist es nur, wenn alle drei Läufe bestanden sind** (Entscheidung Denis, 2026-12-22).
 

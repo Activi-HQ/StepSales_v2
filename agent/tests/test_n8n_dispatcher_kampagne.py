@@ -22,7 +22,7 @@ from kampagne_fixture import (
 from n8n_code import extract_js, first_json, load_src, run_node
 
 from stepsales_agent.call_context import parse_metadata
-from stepsales_agent.campaign import call_labels
+from stepsales_agent.campaign import call_labels, parse_campaign
 
 NOW = "2026-12-10T10:00:00+01:00"
 GATE = {
@@ -145,12 +145,26 @@ def test_guide_in_test_status_only_for_test_leads(select_code: str) -> None:
         {"Version": "1 2"},
         {"Einstieg": ""},
         {"Einwände": "ohne Pfeil"},
-        {"Rabatt-Modus": "aktion_darf_genannt_werden"},
+        {"Rabatt-Modus": "rabatt_als_einstieg"},
         {"Fragen": "\n".join(["F?"] * 9)},
     ],
 )
 def test_without_valid_guide_no_call(select_code: str, changes: dict[str, Any]) -> None:
     assert pick(select_code, [lead(1)], guides=[guide(**changes)]) == []
+
+
+@pytest.mark.parametrize(
+    ("value", "sent"),
+    [
+        (None, "nie_als_einstieg"),
+        ("nie_als_einstieg", "nie_als_einstieg"),
+        ("aktion_darf_genannt_werden", "aktion_darf_genannt_werden"),
+    ],
+)
+def test_discount_mode_reaches_the_agent(select_code: str, value: Any, sent: str) -> None:
+    """#229: Beide Werte sind gültig; leer bleibt beim Standard."""
+    out = pick(select_code, [lead(1)], guides=[guide(**{"Rabatt-Modus": value})])
+    assert parse_campaign(out[0]["campaign"]).leitfaden.rabatt_modus == sent
 
 
 def test_guide_follows_lead_strategy_else_standard(select_code: str) -> None:
