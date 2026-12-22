@@ -553,7 +553,7 @@ def test_failed_count_reads_nothing_from_that_pot_and_is_reported() -> None:
 # ---------- Aufbereiten und Speichern ----------
 
 
-def build() -> dict[str, Any]:
+def build(original_url: bool = False) -> dict[str, Any]:
     planned = plan()
     key = planned[0]["pot"]["key"]
     summary = {
@@ -576,7 +576,11 @@ def build() -> dict[str, Any]:
         {"_op": "read", "pot_key": key, "request": 1, "body": {}},
         {"_op": "read", "pot_key": key, "request": 2, "body": {}},
     ]
-    good = ts_item(id=101, hiring_team=[{"full_name": "TEST Person", "role": "HR"}])
+    good = ts_item(
+        id=101,
+        hiring_team=[{"full_name": "TEST Person", "role": "HR"}],
+        final_url="https://karriere.test-mueller.example.com/jobs/101",
+    )
     linkedin = ts_item(
         id=102,
         source_url="https://www.linkedin.com/jobs/view/TESTFIKTIV02",
@@ -584,6 +588,7 @@ def build() -> dict[str, Any]:
     )
     closed = ts_item(id=103, closed_at="2026-12-09")
     nodes = {
+        "Start prüfen": [{**START_MANUAL, "original_url": original_url}],
         "Budget verteilen": [summary, *reads],
         "Töpfe planen": planned,
         "Anzeigen lesen": [
@@ -684,6 +689,32 @@ def test_posting_rows_carry_hiring_team_online_and_links() -> None:
     assert "linkedin_excluded" in rows["indeed:ts-102"]["Fehler"]
     assert "Firma" not in rows["indeed:ts-102"]
     assert "Kontakt Name" not in good or "TEST Person" not in good["Kontakt Name"]
+
+
+def test_original_url_is_written_only_with_the_switch() -> None:
+    """#306: Ohne Schalter fehlt das Feld ganz (Airtable lehnt unbekannte Feldnamen ab)."""
+
+    def rows(b: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        nodes = {"Aufbereiten": [b], "Firmen neu lesen": [], "Quell-Läufe speichern": []}
+        out = jsons(run_node(code("Anzeigen vorbereiten"), nodes=nodes, now=NOW))
+        return {r["Anzeigen-Key"]: r for r in out}
+
+    assert all("Original-URL" not in r for r in rows(build()).values())
+    on = rows(build(original_url=True))
+    good = on["indeed:ts-101"]
+    assert good["Original-URL"] == "https://karriere.test-mueller.example.com/jobs/101"
+    assert good["URL"] == "https://de.indeed.com/viewjob?jk=TESTFIKTIV01"
+    # ohne eigene Adresse der Firma bleibt das Feld weg, statt eine bekannte Adresse zu leeren
+    assert "Original-URL" not in on["indeed:ts-103"]
+
+
+@pytest.mark.parametrize(
+    ("value", "on"), [("true", True), (None, False), ("", False), ("false", False), ("ja", False)]
+)
+def test_start_check_passes_the_original_url_switch(value: Any, on: bool) -> None:
+    out = start_check("manuell", cfg_rows(theirstack_original_url=value) if value else [])
+    assert out[0]["_op"] == "go" and out[0]["original_url"] is on
+    assert "{Schlüssel} = 'theirstack_original_url'" in load_src("lead-quellen-theirstack.ts")
 
 
 def test_attachment_is_the_unchanged_dataset_and_never_added_twice() -> None:
@@ -824,6 +855,7 @@ def test_known_exclusions_of_a_company_are_kept() -> None:
     big = ts_item(id=201)
     big["company_object"]["employee_count"] = 900
     nodes = {
+        "Start prüfen": [START_MANUAL],
         "Budget verteilen": [summary, {"_op": "read", "pot_key": key, "request": 1, "body": {}}],
         "Töpfe planen": planned,
         "Anzeigen lesen": [{"data": [big], "metadata": {}}],

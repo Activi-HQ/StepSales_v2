@@ -93,7 +93,7 @@ Missing → today's behaviour (`default` strategy).
 
 ## 6a. Re-approach: a new ad of a known company (#501)
 
-Owner decision 2026-12-17 (#500 option B, E1 in #503): every new job ad of a known company brings a new call attempt, unless the company or the lead is DNC. Implemented in `buildLeadRows` (`lead-core` `2026-12-22.9`); source only, not in n8n.
+Owner decision 2026-12-17 (#500 option B, E1 in #503): every new job ad of a known company brings a new call attempt, unless the company or the lead is DNC. Implemented in `buildLeadRows` (`lead-core` `2026-12-22.10`); source only, not in n8n.
 
 | Term | Meaning |
 | --- | --- |

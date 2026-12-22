@@ -346,7 +346,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #260 | Claude | TheirStack-Skills ins Repo | geschlossen 2026-12-10 | #261 |
 | #279 | Claude | Ansprechpartner und Größe aus dem Anzeigentext | geschlossen 2026-12-10 | #280 |
 | #299 | Claude | Fehler in `lead-core` (Firmen-Schlüssel, Spracherkennung) | geschlossen 2026-12-10 | #318, #339 |
-| #306 | Denis | TheirStack-Import: E-Mail aus dem Text, Sammelportale | offen | #344. Punkte 1 und 2 entschieden (2026-12-10, 21:47 Uhr) und als Quelltext gebaut; in „Leads aus Firmen“ seit dem 2026-12-14 in n8n. Offen: Übernahme in „Lead-Quellen (TheirStack)“, Punkte 3 und 4 |
+| #306 | Denis | TheirStack-Import: E-Mail aus dem Text, Sammelportale | offen | #344. Punkte 1 und 2 entschieden (2026-12-10, 21:47 Uhr) und als Quelltext gebaut; in „Leads aus Firmen“ seit dem 2026-12-14 in n8n. Punkt 3 (Original-Adresse, Entscheidung 2026-12-22): Quelltext mit Schalter, Feld in Airtable noch nicht angelegt; Punkt 4: kein Feld (2026-12-15). Offen: Übernahme in „Lead-Quellen (TheirStack)“ und „TheirStack-Import“, Feld und Schalter |
 | #235 | – | Epic Dokumentation, Abnahme, Pakete für AI-Agents | offen | – |
 | #236 | Claude | Technische Dokumentation | offen | #298. Nachzug auf den Stand vom 2026-12-14 in eigenem PR |
 | #237 | Claude | Handbuch für Nutzer | offen | #338. Offen: Probe durch eine Person, die das System nicht kennt; Sprachen und Freigabe der Texte (Denis) |
@@ -380,7 +380,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 - #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
 - #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #232: Befunde der Sicherheitsprüfung.
 - #367: Hormon-Modul (#360) in Betrieb nehmen. Sechs Schritte, jeder mit eigenem „bestätige“ von Denis oder Adel; der Agent-Deploy hängt an #281. Vor dem Einschalten gibt Denis den Wortlaut der Lage-Hinweise frei (ADR-0033).
-- #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne? #306: Original-Adresse der Anzeige und Beschäftigungsart beim TheirStack-Import (Sammelportale und E-Mail sind entschieden).
+- #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne?
 
 Die Liste „Offene Punkte“ unten ist älter als dieser Abschnitt. Was davon am 2026-12-10 überholt ist, steht an ihrem Ende.
 

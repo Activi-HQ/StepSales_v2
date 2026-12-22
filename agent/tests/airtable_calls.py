@@ -865,6 +865,7 @@ PATHS: dict[str, dict[str, Route]] = {
             "Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse)",
             Step("Stellenanzeigen lesen", pages="pa"),
             Step("Firmen lesen", pages="pf"),
+            "Schalter lesen",  # #306: theirstack_original_url
             Step("Quell-Läufe speichern", items="runs"),
             Step("Firma aktualisieren", items="known"),
             Step("Firma anlegen", items="new"),

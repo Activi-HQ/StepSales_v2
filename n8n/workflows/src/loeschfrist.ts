@@ -10,8 +10,8 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // Anzeige, der nicht geleert wird, bleibt sie. Anzeigen ohne Lead erfasst diese Regel nicht (#153); der Lauf zählt sie.
 // #257, Nachzug (Entscheidung des Owners vom 2026-12-10, 16:24 Uhr): Der Lauf liest den Inhalt der zwei Felder nicht.
 // „Find ads“ fragt Airtable nur, welche Anzeigen gefüllt sind, und holt `id` und `Leads`.
-// #288: Geleert wird auch `Prüfung Notiz` (freier Text der Prüfung, kann Personendaten enthalten). Ein Lead, der nur
-// noch diese Notiz trägt, zählt deshalb als fällig. Entscheidung, Zeitpunkt und Gründe der Prüfung bleiben stehen.
+// #288: Geleert werden auch `Prüfung Notiz` (freier Text der Prüfung, kann Personendaten enthalten) und `Prüfung Voice
+// Control` (Adresse der Person, die im Dashboard entschieden hat). Ein Lead, der nur noch eines davon trägt, zählt deshalb als fällig. Entscheidung, Zeitpunkt und Gründe der Prüfung bleiben stehen.
 // #257, Rest: „Find leads“ liest alle Leads ohne Zahlung, auch schon geleerte. Sonst hielte ein Lead, der in einem
 // früheren Lauf geleert wurde, seine Anzeige für immer fest (er stand nicht mehr im Lauf und sah aus wie ein Kunde).
 // Ein geleerter Lead wird nicht noch einmal gezählt oder beschrieben; er gibt nur seine Anzeige frei.
@@ -53,7 +53,7 @@ const findLeads = node({
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true,
       filterByFormula: "COUNTA({Zahlungen})=0",
-      options: { fields: ['Status', 'DNC', 'Erstellt am', 'Letzter Versuch', 'Neuanlauf am', 'Reserviert bis', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Telefon', 'Notizen Team', 'Rechnungsempfänger', 'Rechnung Straße', 'Rechnung PLZ', 'Rechnung Ort', 'Prüfung Notiz', 'Testdaten'] }
+      options: { fields: ['Status', 'DNC', 'Erstellt am', 'Letzter Versuch', 'Neuanlauf am', 'Reserviert bis', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Telefon', 'Notizen Team', 'Rechnungsempfänger', 'Rechnung Straße', 'Rechnung PLZ', 'Rechnung Ort', 'Prüfung Notiz', 'Prüfung Voice Control', 'Testdaten'] }
     },
     credentials: AT
   },
@@ -123,8 +123,8 @@ for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   const start = restarted && (!base || restarted > base) ? restarted : base;
   if (!start || start > cutoff) continue;
   const dnc = r['DNC'] === true || r['Status'] === 'dnc';
-  const rest = ['Ansprechpartner', 'Rolle', 'E-Mail', 'Notizen Team', 'Rechnungsempfänger', 'Rechnung Straße', 'Rechnung PLZ', 'Rechnung Ort', 'Prüfung Notiz'].some((k) => String(r[k] || '').trim() !== '');
-  const fields = { id: r.id, 'Ansprechpartner': '', 'Rolle': '', 'E-Mail': '', 'Notizen Team': '', 'Rechnungsempfänger': '', 'Prüfung Notiz': '', 'Rechnung Straße': '', 'Rechnung PLZ': '', 'Rechnung Ort': '', 'Wählbar': false };
+  const rest = ['Ansprechpartner', 'Rolle', 'E-Mail', 'Notizen Team', 'Rechnungsempfänger', 'Rechnung Straße', 'Rechnung PLZ', 'Rechnung Ort', 'Prüfung Notiz', 'Prüfung Voice Control'].some((k) => String(r[k] || '').trim() !== '');
+  const fields = { id: r.id, 'Ansprechpartner': '', 'Rolle': '', 'E-Mail': '', 'Notizen Team': '', 'Rechnungsempfänger': '', 'Prüfung Notiz': '', 'Prüfung Voice Control': '', 'Rechnung Straße': '', 'Rechnung PLZ': '', 'Rechnung Ort': '', 'Wählbar': false };
   // DNC: Nummer bleibt, sonst würde die Firma beim nächsten Import wieder angerufen.
   if (!dnc) fields['Telefon'] = '';
   const entry = { fields: fields, test: r['Testdaten'] === true };

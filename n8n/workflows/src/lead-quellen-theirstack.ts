@@ -31,7 +31,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.9';
+const LEAD_CORE_VERSION = '2026-12-22.10';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1479,6 +1479,16 @@ function hiringTeamText(team) {
   }).filter(Boolean).join('\\n').slice(0, HIRING_TEAM_TEXT_MAX);
 }
 
+// #306 (owner decision 2026-12-22): the ad's own address at the company (career page or application system),
+// kept next to the portal URL. final_url first (the company's page), else url. Empty when there is none:
+// no http(s) address, the stored portal URL itself, another job portal, or a page of the provider.
+const ORIGINAL_URL_MAX = 2000;
+function originalUrl(item, storedUrl) {
+  const fits = (u) => /^https?:\\/\\//i.test(u) && u.length <= ORIGINAL_URL_MAX && u !== cleanText(storedUrl)
+    && !!urlHost(u) && !SHARED_DOMAIN_NAMES.test(urlHost(u)) && !/(^|\\.)theirstack\\.com$/.test(urlHost(u));
+  return [item.final_url, item.url].map(cleanText).find(fits) || '';
+}
+
 // o: one TheirStack job record. opts: { allowedSources } = the campaign's permitted portals (optional).
 // Returns { source, item, errors, extra }: item has the shape normalizePosting() reads, source goes
 // into its ctx. An unknown portal leaves source empty, so normalizePosting reports source_not_permitted.
@@ -1523,7 +1533,7 @@ function mapTheirStackItem(o, opts) {
     errors,
     extra: {
       provider: 'theirstack', theirstack_id: it.id != null ? it.id : null, fundort_host: found.host,
-      url: cleanText(it.url), final_url: cleanText(it.final_url),
+      url: cleanText(it.url), final_url: cleanText(it.final_url), original_url: originalUrl(it, adUrl),
       online: !it.closed_at, closed_at: it.closed_at || '',
       employee_count: employees, size_source: sizeHint ? 'theirstack' : '',
       posting_count_30d: count30, exclusions,
@@ -2054,7 +2064,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
 // TRAINING_AD_HEADS, TRAINING_STAFF_AFTER, GENDER_ENDING).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
+const THEIRSTACK_CORE_VERSION = '2026-12-22.1';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -2389,6 +2399,7 @@ function theirStackRequests(pot, n, knownQuellIds) {
 const THEIRSTACK_CONFIG_KEYS = [
   'scraping_enabled', 'scraping_schreiben', 'theirstack_usd_je_credit',
   'scraping_zeitplan_stunde', 'scraping_zeitplan_wochentag',
+  'theirstack_original_url',
 ];
 const THEIRSTACK_TRIGGERS = ['manuell', 'webhook', 'zeitplan'];
 const THEIRSTACK_CAMPAIGN_STOPPED = ['Pausiert', 'Beendet'];
@@ -2688,7 +2699,7 @@ const readConfig = node({
     executeOnce: true,
     alwaysOutputData: true,
     onError: 'continueRegularOutput',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "OR({Schlüssel} = 'scraping_enabled', {Schlüssel} = 'scraping_schreiben', {Schlüssel} = 'theirstack_usd_je_credit', {Schlüssel} = 'scraping_zeitplan_stunde', {Schlüssel} = 'scraping_zeitplan_wochentag')", options: { fields: ['Schlüssel', 'Wert'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "OR({Schlüssel} = 'scraping_enabled', {Schlüssel} = 'scraping_schreiben', {Schlüssel} = 'theirstack_usd_je_credit', {Schlüssel} = 'scraping_zeitplan_stunde', {Schlüssel} = 'scraping_zeitplan_wochentag', {Schlüssel} = 'theirstack_original_url')", options: { fields: ['Schlüssel', 'Wert'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCFGTEST000001', 'Schlüssel': 'scraping_enabled', Wert: 'false' } }]
@@ -2708,7 +2719,7 @@ const items = $('Config lesen').all().map((i) => i.json || {});
 const broken = items.some((j) => j.error);
 const cfg = theirStackConfig(broken ? [] : items.map(flat));
 const start = theirStackStart(cfg, einst.trigger, einst.clock, einst.nur_zaehlen);
-if (start.go) return [{ json: Object.assign({ _op: 'go', regel_ids: einst.regel_ids, clock: einst.clock, monat: einst.monat }, start) }];
+if (start.go) return [{ json: Object.assign({ _op: 'go', regel_ids: einst.regel_ids, clock: einst.clock, monat: einst.monat, original_url: cfg.theirstack_original_url === 'true' }, start) }];
 if (!start.log) return [];
 return [{ json: {
   'Kurztext': 'Lead-Quellen (TheirStack) · Start abgelehnt · ' + start.reason,
@@ -3152,6 +3163,7 @@ const build = node({
 const BLOCKLIST = {"personaldienstleister": ["DIS AG", "Randstad", "Adecco", "Hays", "Manpower", "Orizon", "Tempton", "Timepartner", "Amadeus Fire", "Gi Group", "Persona Service", "Piening", "Robert Half", "Michael Page", "Page Personnel", "Avanti", "I.K. Hofmann", "Brunel", "Ferchau", "Expertum", "Jobactive"], "konzern_verbund": ["Deutsche Bahn", "EDEKA", "REWE", "Lidl", "Kaufland", "Aldi", "Siemens", "Bosch", "Deutsche Telekom", "Deutsche Post", "DHL", "Salzgitter", "Thyssenkrupp", "ODDO BHF", "Volkswagen", "BMW", "Mercedes-Benz", "BASF", "Bayer", "Allianz", "Commerzbank", "Deutsche Bank"]};
 const sum = $('Budget verteilen').first().json;
 const reqs = $('Budget verteilen').all().map((i) => i.json).filter((j) => j._op === 'read');
+const withOriginalUrl = $('Start prüfen').first().json.original_url === true;
 const planned = Object.create(null);
 $('Töpfe planen').all().forEach((i) => { if (i.json.pot) planned[i.json.pot.key] = i.json.pot; });
 const nowIso = DateTime.now().toISO();
@@ -3189,6 +3201,7 @@ $('Anzeigen lesen').all().forEach((item) => {
     res.posting.errors = [...new Set(errors)];
     res.posting.online = m.extra.online !== false;
     res.posting.hiring_team_text = m.extra.hiring_team_text || '';
+    res.posting.original_url = withOriginalUrl ? m.extra.original_url : '';
     if (!res.posting.errors.length) stat.gueltig += 1;
     postings.push(res.posting);
     extras[key] = m.extra;
@@ -3237,8 +3250,8 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.9';
-const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.10';
+const THEIRSTACK_CORE_VERSION = '2026-12-22.1';
 const b = $('Aufbereiten').first().json;
 const start = $('Start prüfen').first().json;
 const usd = typeof start.usd_per_credit === 'number' && start.usd_per_credit > 0 ? start.usd_per_credit : null;
@@ -3424,6 +3437,8 @@ return b.postings.map((p) => {
   if (p.contact_email) row['Kontakt E-Mail'] = p.contact_email;
   // Stored for comparison only; never a contact for the call (ADR-0014 F1, ADR-0030).
   if (p.hiring_team_text) row['Hiring-Team (TheirStack)'] = p.hiring_team_text;
+  // #306: only with Config theirstack_original_url = true; Airtable refuses a field that does not exist.
+  if (p.original_url) row['Original-URL'] = p.original_url;
   if (firmaFor[p.anzeigen_key]) row['Firma'] = [firmaFor[p.anzeigen_key]];
   if (runIds[p.provider_run_id]) row['Quell-Lauf'] = [runIds[p.provider_run_id]];
   return { json: row };

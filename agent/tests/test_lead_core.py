@@ -750,6 +750,38 @@ def test_theirstack_portal_comes_from_where_the_ad_was_found(source_url: str, po
     assert ts_map(ts_item(source_url=source_url, url=source_url))["source"] == portal
 
 
+@pytest.mark.parametrize(
+    ("over", "original"),
+    [
+        (
+            {"final_url": "https://karriere.firma.example/jobs/1"},
+            "https://karriere.firma.example/jobs/1",
+        ),
+        ({"url": "https://firma.jobs.personio.de/job/1"}, "https://firma.jobs.personio.de/job/1"),
+        # die Seite der Firma vor der Adresse der Anzeige
+        (
+            {"url": "https://a.example/1", "final_url": "https://b.example/2"},
+            "https://b.example/2",
+        ),
+        ({}, ""),  # nur die Adresse auf dem Portal: steht schon in „URL“
+        ({"final_url": "https://www.stepstone.de/job/1"}, ""),
+        ({"final_url": "https://www.linkedin.com/jobs/view/1"}, ""),
+        ({"final_url": "https://app.theirstack.com/jobs/1"}, ""),
+        (
+            {"final_url": "https://www.stepstone.de/1", "url": "https://a.example/1"},
+            "https://a.example/1",
+        ),
+        ({"final_url": "javascript:alert(1)"}, ""),
+        ({"final_url": "https://a.example/" + "x" * 2000}, ""),
+    ],
+)
+def test_theirstack_original_url_is_the_companys_own_page(over: dict, original: str) -> None:
+    res = ts_posting(ts_item(**over))
+    assert res["extra"]["original_url"] == original
+    assert res["posting"]["source"] == "indeed"
+    assert res["posting"]["source_url"] == "https://de.indeed.com/viewjob?jk=TESTFIKTIV01"
+
+
 def test_theirstack_portal_falls_back_to_url_without_source_url() -> None:
     item = ts_item(source_url=None, url="https://www.stepstone.de/stellenangebote--TEST-2")
     assert ts_map(item)["source"] == "stepstone"

@@ -3,7 +3,7 @@
 // TRAINING_AD_HEADS, TRAINING_STAFF_AFTER, GENDER_ENDING).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
+const THEIRSTACK_CORE_VERSION = '2026-12-22.1';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -338,6 +338,7 @@ function theirStackRequests(pot, n, knownQuellIds) {
 const THEIRSTACK_CONFIG_KEYS = [
   'scraping_enabled', 'scraping_schreiben', 'theirstack_usd_je_credit',
   'scraping_zeitplan_stunde', 'scraping_zeitplan_wochentag',
+  'theirstack_original_url',
 ];
 const THEIRSTACK_TRIGGERS = ['manuell', 'webhook', 'zeitplan'];
 const THEIRSTACK_CAMPAIGN_STOPPED = ['Pausiert', 'Beendet'];

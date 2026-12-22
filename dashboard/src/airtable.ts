@@ -150,7 +150,7 @@ export function resetPacingForTests(clock: () => number = () => 0): void {
   paceClock = clock;
 }
 
-async function takeTurn(spacingMs: number, sleep: (ms: number) => Promise<void>): Promise<void> {
+export async function takeTurn(spacingMs: number, sleep: (ms: number) => Promise<void>): Promise<void> {
   const now = Math.max(paceClock(), reachedAt);
   const startAt = Math.max(now, lastStartAt + spacingMs);
   lastStartAt = startAt; // reserviert, bevor gewartet wird: die nächste Anfrage rechnet schon damit

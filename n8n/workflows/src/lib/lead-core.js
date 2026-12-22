@@ -3,7 +3,7 @@
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.9';
+const LEAD_CORE_VERSION = '2026-12-22.10';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1451,6 +1451,16 @@ function hiringTeamText(team) {
   }).filter(Boolean).join('\n').slice(0, HIRING_TEAM_TEXT_MAX);
 }
 
+// #306 (owner decision 2026-12-22): the ad's own address at the company (career page or application system),
+// kept next to the portal URL. final_url first (the company's page), else url. Empty when there is none:
+// no http(s) address, the stored portal URL itself, another job portal, or a page of the provider.
+const ORIGINAL_URL_MAX = 2000;
+function originalUrl(item, storedUrl) {
+  const fits = (u) => /^https?:\/\//i.test(u) && u.length <= ORIGINAL_URL_MAX && u !== cleanText(storedUrl)
+    && !!urlHost(u) && !SHARED_DOMAIN_NAMES.test(urlHost(u)) && !/(^|\.)theirstack\.com$/.test(urlHost(u));
+  return [item.final_url, item.url].map(cleanText).find(fits) || '';
+}
+
 // o: one TheirStack job record. opts: { allowedSources } = the campaign's permitted portals (optional).
 // Returns { source, item, errors, extra }: item has the shape normalizePosting() reads, source goes
 // into its ctx. An unknown portal leaves source empty, so normalizePosting reports source_not_permitted.
@@ -1495,7 +1505,7 @@ function mapTheirStackItem(o, opts) {
     errors,
     extra: {
       provider: 'theirstack', theirstack_id: it.id != null ? it.id : null, fundort_host: found.host,
-      url: cleanText(it.url), final_url: cleanText(it.final_url),
+      url: cleanText(it.url), final_url: cleanText(it.final_url), original_url: originalUrl(it, adUrl),
       online: !it.closed_at, closed_at: it.closed_at || '',
       employee_count: employees, size_source: sizeHint ? 'theirstack' : '',
       posting_count_30d: count30, exclusions,
