@@ -310,7 +310,8 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("tagesbericht.ts", "report", {"pc": 4, "pl": 3, "pm": 20, "pt": 3}, 41),
         ("tagesbericht.ts", "report_notice", {"m": 4}, 19),
         ("livekit-ereignisse.ts", "result_known", {}, 2),
-        ("leads-aus-firmen.ts", "build", ac.EXAMPLE_VARS["leads-aus-firmen.ts"], 64),
+        # seit #501 mit „Config lesen“
+        ("leads-aus-firmen.ts", "build", ac.EXAMPLE_VARS["leads-aus-firmen.ts"], 65),
         ("kampagnen-import.ts", "check", {}, 4),  # „nur prüfen“ liest vier Tabellen
         ("kampagnen-import.ts", "create", {"lf": 1, "ak": 1}, 10),
         ("kampagnen-import.ts", "create", ac.EXAMPLE_VARS["kampagnen-import.ts"], 58),
