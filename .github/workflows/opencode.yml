@@ -1,0 +1,141 @@
+name: OpenCode – Issues umsetzen
+
+# „/oc“ unter einem Issue: Sonnet 5.6, „/oc opus“: Opus 5.6. Text dahinter ist der Auftrag.
+# OpenCode ruft die Claude-API direkt auf; „@claude“ zählt als Claude Code und nutzt das Aktionsguthaben nicht (#711).
+'on':
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  # Hier läuft das Modell: API-Schlüssel, aber keine Schreibrechte im Repo.
+  arbeiten:
+    if: >-
+      github.repository == 'dsactivi-2/StepSales_v2' &&
+      !github.event.issue.pull_request &&
+      github.actor == 'dsactivi-2' &&
+      github.triggering_actor == github.actor &&
+      github.event.comment.user.login == github.actor &&
+      github.event.comment.user.type == 'User' &&
+      github.event.comment.author_association == 'OWNER' &&
+      startsWith(github.event.comment.body, '/oc') &&
+      contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Testabhängigkeiten und OpenCode installieren
+        run: |
+          npm ci --ignore-scripts --prefix n8n/workflows
+          uv sync --locked --directory agent
+          npm install --global opencode-ai@1.19.6
+
+      - name: Auftrag zusammenstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NR: ${{ github.event.issue.number }}
+          KOMMENTAR: ${{ github.event.comment.body }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/aus"
+          {
+            cat <<'REGELN'
+          Halte dich an AGENTS.md. Setze nur den Umfang dieses Issues um. Steht hinter /oc kein Auftrag, ist der offene Teil des Issues der Auftrag; bei einer Frage antwortest du nur. „opus“ direkt hinter /oc wählt nur das Modell.
+          Ist im Repo nichts mehr zu tun oder fehlt nur ein Live-Schritt, ändere nichts und sage das. Fehlt eine Angabe, frage und ändere nichts.
+          Prompt-Wortlaut, Preise, Geschäftsregeln und Rechtliches entscheidet Denis: frage nach.
+          Kein Commit, kein Push: Deine Dateiänderungen kommen danach von selbst auf einen eigenen Branch. Kein Zugriff auf n8n, Airtable, Stripe, LiveKit oder Cloudflare.
+          Shell-Befehle sind gesperrt, bis auf genau diese aus dem Repo-Stamm: uv run --directory agent pytest -m 'not live' | uv run --directory agent ruff check src tests | uv run --directory agent ruff format src tests
+          Deine letzte Nachricht wird der Kommentar im Issue, auf Deutsch: Ergebnis, Testausgabe, Restrisiken, nächster Schritt.
+          REGELN
+            # Das Repo ist öffentlich: nur Kommentare von Denis, fremde Texte sind kein Auftrag.
+            gh api "repos/$GH_REPO/issues/$NR" --jq '"\n# Issue #\(.number): \(.title)\n\n\(.body // "")"'
+            gh api --paginate "repos/$GH_REPO/issues/$NR/comments" \
+              --jq '.[] | select(.user.login == "dsactivi-2") | "\n## Kommentar \(.created_at)\n\n\(.body)"'
+            printf '\n# Dieser Aufruf\n\n%s\n' "$KOMMENTAR"
+          } > "$RUNNER_TEMP/auftrag.md"
+
+      - name: OpenCode
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENCODE_CONFIG: ${{ github.workspace }}/.github/opencode.json
+          OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS: "600000" # pytest braucht rund 5 Minuten
+          MODELL: ${{ startsWith(github.event.comment.body, '/oc opus') && 'claude-opus-5-6' || 'claude-sonnet-5-6' }}
+        run: |
+          set -uo pipefail
+          aus="$RUNNER_TEMP/aus"
+          opencode run --format json --model "anthropic/$MODELL" < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
+          code=$?
+          jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
+            (map(select(.type == "text")) | last | .part.text // empty)' "$RUNNER_TEMP/lauf.jsonl" > "$aus/antwort.md"
+          [ -s "$aus/antwort.md" ] || { echo "**Fehler:** keine Antwort (Code $code)." > "$aus/antwort.md"; code=1; }
+          git add --all
+          git diff --cached --binary > "$aus/aenderung.patch"
+          if grep -qrF -- "$ANTHROPIC_API_KEY" "$aus"; then
+            rm -r "$aus"
+            echo "::error::Der API-Schlüssel steht in der Ausgabe, nichts wird weitergegeben."
+            exit 1
+          fi
+          exit "$code"
+
+      - name: Ergebnis weitergeben
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ergebnis
+          path: ${{ runner.temp }}/aus
+          retention-days: 3
+
+  # Hier liegen die Schreibrechte: kein Modell, kein API-Schlüssel, es läuft nichts aus der Änderung.
+  veroeffentlichen:
+    needs: arbeiten
+    if: always() && needs.arbeiten.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: ergebnis
+        continue-on-error: true
+        with:
+          name: ergebnis
+          path: ${{ runner.temp }}/aus
+      - name: Branch und Kommentar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NR: ${{ github.event.issue.number }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BRANCH: opencode/${{ github.event.issue.number }}-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          aus="$RUNNER_TEMP/aus"
+          mkdir -p "$aus"
+          [ -s "$aus/antwort.md" ] || echo "**Fehler:** Der Lauf endete ohne Ergebnis." > "$aus/antwort.md"
+          fuss="[Lauf ansehen]($LAUF)"
+          if [ -s "$aus/aenderung.patch" ]; then
+            git apply --index --exclude='.github/*' --exclude='.claude/*' "$aus/aenderung.patch"
+            if ! git diff --cached --quiet; then
+              git config user.name 'github-actions[bot]'
+              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+              git switch --quiet --create "$BRANCH"
+              git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Umsetzung zu #$NR"
+              git push --quiet origin "$BRANCH"
+              fuss="[PR öffnen](https://github.com/$GH_REPO/compare/main...$BRANCH?quick_pull=1) · $fuss"
+            fi
+          fi
+          { head -c 60000 "$aus/antwort.md"; printf '\n\n---\n%s\n' "$fuss"; } > "$RUNNER_TEMP/kommentar.md"
+          gh issue comment "$NR" --body-file "$RUNNER_TEMP/kommentar.md"
