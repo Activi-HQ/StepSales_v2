@@ -40,7 +40,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.8';
+const LEAD_CORE_VERSION = '2026-12-22.9';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1488,6 +1488,16 @@ function hiringTeamText(team) {
   }).filter(Boolean).join('\\n').slice(0, HIRING_TEAM_TEXT_MAX);
 }
 
+// #306 (owner decision 2026-12-22): the ad's own address at the company (career page or application system),
+// kept next to the portal URL. final_url first (the company's page), else url. Empty when there is none:
+// no http(s) address, the stored portal URL itself, another job portal, or a page of the provider.
+const ORIGINAL_URL_MAX = 2000;
+function originalUrl(item, storedUrl) {
+  const fits = (u) => /^https?:\\/\\//i.test(u) && u.length <= ORIGINAL_URL_MAX && u !== cleanText(storedUrl)
+    && !!urlHost(u) && !SHARED_DOMAIN_NAMES.test(urlHost(u)) && !/(^|\\.)theirstack\\.com$/.test(urlHost(u));
+  return [item.final_url, item.url].map(cleanText).find(fits) || '';
+}
+
 // o: one TheirStack job record. opts: { allowedSources } = the campaign's permitted portals (optional).
 // Returns { source, item, errors, extra }: item has the shape normalizePosting() reads, source goes
 // into its ctx. An unknown portal leaves source empty, so normalizePosting reports source_not_permitted.
@@ -1532,7 +1542,7 @@ function mapTheirStackItem(o, opts) {
     errors,
     extra: {
       provider: 'theirstack', theirstack_id: it.id != null ? it.id : null, fundort_host: found.host,
-      url: cleanText(it.url), final_url: cleanText(it.final_url),
+      url: cleanText(it.url), final_url: cleanText(it.final_url), original_url: originalUrl(it, adUrl),
       online: !it.closed_at, closed_at: it.closed_at || '',
       employee_count: employees, size_source: sizeHint ? 'theirstack' : '',
       posting_count_30d: count30, exclusions,
@@ -2024,7 +2034,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
 // TRAINING_AD_HEADS, TRAINING_STAFF_AFTER, GENDER_ENDING).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
+const THEIRSTACK_CORE_VERSION = '2026-12-22.1';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -2359,6 +2369,7 @@ function theirStackRequests(pot, n, knownQuellIds) {
 const THEIRSTACK_CONFIG_KEYS = [
   'scraping_enabled', 'scraping_schreiben', 'theirstack_usd_je_credit',
   'scraping_zeitplan_stunde', 'scraping_zeitplan_wochentag',
+  'theirstack_original_url',
 ];
 const THEIRSTACK_TRIGGERS = ['manuell', 'webhook', 'zeitplan'];
 const THEIRSTACK_CAMPAIGN_STOPPED = ['Pausiert', 'Beendet'];
@@ -2626,6 +2637,21 @@ const readFirmen = node({
   output: [{ json: { id: 'recCOMPTEST00001', Name: 'TEST Alt GmbH', 'Firmen-Schlüssel': 'testalt' } }]
 });
 
+const readSwitch = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Schalter lesen',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    notes: '#306: Config.theirstack_original_url. Nur bei true schreibt der Import das Feld Original-URL. Fehlt der Schlüssel oder scheitert die Abfrage, läuft der Import ohne das Feld weiter.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "{Schlüssel}='theirstack_original_url'", options: { fields: ['Schlüssel', 'Wert'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCONFIG00000002', 'Schlüssel': 'theirstack_original_url', 'Wert': '' } }]
+});
+
 const build = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -2640,6 +2666,8 @@ const nowIso = now.toISO();
 const run = 'tswh-' + now.setZone('Europe/Berlin').toFormat('yyyyLLdd-HHmmss');
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const digits = (v) => (v != null && /^[0-9]{1,20}$/.test(String(v)) ? String(v) : '');
+const switches = $('Schalter lesen').all().map((i) => flat(i.json || {})).filter((r) => r['Schlüssel'] === 'theirstack_original_url');
+const withOriginalUrl = switches.length === 1 && cleanText(switches[0]['Wert']) === 'true';
 const buffer = $('Puffer lesen').all().map((i) => i.json || {}).filter((r) => r.event_id);
 const known = $('Stellenanzeigen lesen').all().map((i) => flat(i.json)).filter((r) => r.id);
 const knownByQid = Object.create(null);
@@ -2700,6 +2728,7 @@ jobs.forEach(({ event_id, job }) => {
   res.posting.errors = [...new Set(errors)];
   res.posting.online = m.extra.online !== false && !closed.has(digits(job.id)) && !(old && old['Online'] === false);
   res.posting.hiring_team_text = m.extra.hiring_team_text || '';
+  res.posting.original_url = withOriginalUrl ? m.extra.original_url : '';
   if (!res.posting.errors.length) st.gueltig += 1;
   else st.errors.push(key + ': ' + res.posting.errors.join(', '));
   postings.push(res.posting);
@@ -2759,8 +2788,8 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.8';
-const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.9';
+const THEIRSTACK_CORE_VERSION = '2026-12-22.1';
 const b = $('Aufbereiten').first().json;
 // One run per Fundort and import, like one run per pot in "Lead-Quellen (TheirStack)".
 const out = b.runs.map((r) => ({
@@ -2982,6 +3011,8 @@ const out = b.postings.map((p) => {
   if (p.contact_email) row['Kontakt E-Mail'] = p.contact_email;
   // Stored for comparison only; never a contact for the call (ADR-0014 F1, ADR-0030).
   if (p.hiring_team_text) row['Hiring-Team (TheirStack)'] = p.hiring_team_text;
+  // #306: only with Config theirstack_original_url = true; Airtable refuses a field that does not exist.
+  if (p.original_url) row['Original-URL'] = p.original_url;
   if (firmaFor[p.anzeigen_key]) row['Firma'] = [firmaFor[p.anzeigen_key]];
   if (runIds[p.provider_run_id]) row['Quell-Lauf'] = [runIds[p.provider_run_id]];
   return row;
@@ -3414,6 +3445,7 @@ export default workflow('stepsales-theirstack-import', 'StepSales – TheirStack
   .to(readClosed)
   .to(readKnown)
   .to(readFirmen)
+  .to(readSwitch)
   .to(build)
   .to(runRows)
   .to(hasRuns.onTrue(saveRuns).onFalse(knownRows))
@@ -3459,7 +3491,7 @@ export default workflow('stepsales-theirstack-import', 'StepSales – TheirStack
   .add(alertRows)
   .to(writeAlerts)
   .add(note)
-  .group('Lesen und aufbereiten', [readBuffer, readClosed, readKnown, readFirmen, build], { description: 'Offene Ereignisse, alle job.closed, TheirStack-Anzeigen und Firmen lesen; über lead-core abbilden.' })
+  .group('Lesen und aufbereiten', [readBuffer, readClosed, readKnown, readFirmen, readSwitch, build], { description: 'Offene Ereignisse, alle job.closed, TheirStack-Anzeigen und Firmen lesen; über lead-core abbilden.' })
   .group('Speichern', [runRows, hasRuns, saveRuns, knownRows, hasKnown, updateFirma, newRows, hasNew, createFirma, rereadFirmen, postingRows, hasPostings, savePostings, attachRows, hasUpload, upload], { description: 'Quell-Läufe je Fundort, Firmen, Stellenanzeigen, Datensatz als Anhang. Jede Stufe läuft genau einmal.' })
   .group('Geschlossen und Abschluss', [closeRows, hasClose, setOffline, bufferRows, markBuffer, overview, logRun], { description: 'job.closed → Online aus, Ereignisse markieren, Übersicht ins Fehler-Log.' })
   .group('Überwachung', [loadConfig, balance, webhookIdNode, hasWebhookId, failedEvents, lastEvent, check, isCleanup, cleanup, alertRows, writeAlerts], { description: 'Guthaben, fehlgeschlagene Zustellungen und Tage ohne Ereignis gegen Config; Meldung als error ins Fehler-Log.' });

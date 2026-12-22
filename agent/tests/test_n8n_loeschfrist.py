@@ -525,6 +525,7 @@ AD_FIELDS_COMPANY_OR_TECHNICAL = {
     "Anzeigen-Key", "Quelle", "Quell-ID", "URL", "Titel", "Firma (wie gedruckt)", "Sprache",
     "Abgerufen am", "Zuletzt gesehen", "Online", "Fehler", "Testdaten", "Adresse (Quelle)",
     "Straße", "Ort", "PLZ", "Veröffentlicht am", "Firma", "Quell-Lauf",
+    "Original-URL",  # #306: Adresse der Stellenanzeige bei der Firma, wie "URL"
 }  # fmt: skip
 ATTACHMENT_FIELD_ID = "fldb5eKbkZ2GkK87U"
 THEIRSTACK_WRITERS = ("lead-quellen-theirstack.ts", "theirstack-import.ts")

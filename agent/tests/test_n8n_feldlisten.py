@@ -55,6 +55,8 @@ LEAD_FIELDS = {
 AD_FIELDS = {
     "TheirStack Datensatz": LEAD_FIELDS["TheirStack Datensatz (Anzeige)"],
     "Hiring-Team (TheirStack)": LEAD_FIELDS["Hiring-Team (Anzeige)"][0],
+    # #306: Adresse der Anzeige bei der Firma, nur zum Nachsehen; geht nie an Agentin oder Kunden
+    "Original-URL": f"https://example.invalid/{MARK}-original",
 }
 PERSONAL_FIELDS = (*LEAD_FIELDS, *AD_FIELDS)
 
