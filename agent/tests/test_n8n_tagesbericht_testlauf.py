@@ -11,14 +11,15 @@ import json
 from typing import Any
 
 import pytest
-from kampagne_fixture import CAMPAIGN_REC, GUIDE_ROW, SEL_CAMPAIGN
+from kampagne_fixture import CAMPAIGN_REC, GUIDE_ROW, SEL_CAMPAIGN, text_id
 from n8n_code import extract_js, first_json, load_src, run_node
 from test_n8n_tagesbericht import (
     K1,
     K2,
+    PRODUKT,
     REPORT_WF,
     _camp_report,
-    _keys,
+    action,
     camp,
     guide,
     lead,
@@ -26,6 +27,12 @@ from test_n8n_tagesbericht import (
 
 UNTESTED = "Aktiv ohne Testlauf"
 VERSION = GUIDE_ROW["Version"]
+TEXT = text_id("k", PRODUKT, "")
+
+
+def _keys(out: dict[str, Any], title: str = UNTESTED) -> list[str]:
+    """Schlüssel im Fehler-Log zu einem der vier Hinweise „… ohne Testlauf“."""
+    return [e["Kurztext"] for e in out["log_entries"] if e["Kurztext"].startswith(title + " · ")]
 
 
 @pytest.fixture(scope="module")
@@ -39,7 +46,7 @@ def tcall(**changes: Any) -> dict[str, Any]:
         "id": "recCALLTEST000001",
         "Kampagne": [K1],
         "Strategie": "TEST_K1/standard",
-        "Prompt-Version": VERSION,
+        "Prompt-Version": f"{VERSION}+{TEXT}",
         "Ergebnis": "callback_agreed",
         "Testdaten": True,
         **changes,
@@ -162,7 +169,7 @@ def test_hint_is_written_once_per_guide_version(src: str) -> None:
     key = f"{UNTESTED} · TEST_K1 · standard {VERSION}"
     known = [{"id": "recLOG1", "Kurztext": key, "Workflow": REPORT_WF, "Erledigt": True}]
     out = _camp_report(src, Find_test_calls=[], Find_errors=known)
-    assert UNTESTED in out["text"] and out["log_entries"] == []
+    assert UNTESTED in out["text"] and _keys(out) == []
     newer = _camp_report(
         src, guides=[guide(Version="2026-12-11.1")], Find_test_calls=[], Find_errors=known
     )
@@ -219,3 +226,95 @@ def test_report_accepts_the_call_the_dispatcher_writes(src: str, use: str, versi
     assert UNTESTED not in _camp_report(src, [campaign], Find_test_calls=[call], **kw)["text"]
     other = _dispatched_call({"einsatz": use, "version": version + "x"})
     assert UNTESTED in _camp_report(src, [campaign], Find_test_calls=[other], **kw)["text"]
+
+
+# --- Texte der Kampagne: eigene Version, aus dem Wortlaut gerechnet (#224, Entscheidung 2026-12-22)
+
+CAMPAIGN_TEXT = "Kampagnentext ohne Testlauf"
+ACTION_TEXT = "Aktionstext ohne Testlauf"
+CALLBACK_TEXT = "Rückruf-Text ohne Testlauf"
+INFO = "TEST Hinweis GEHEIM-A."
+
+
+def _with(*texts: str, **changes: Any) -> dict[str, Any]:
+    return tcall(**{"Prompt-Version": "+".join([VERSION, ".".join(texts)]), **changes})
+
+
+def _callback(*texts: str, **changes: Any) -> dict[str, Any]:
+    """Rückruf, wie „Inbound“ ihn schreibt: ohne Kampagne, sie steht in ``Strategie``."""
+    return _with(*texts, **{"Typ": "inbound", "Kampagne": [], **changes})
+
+
+def test_changed_campaign_text_is_reported_without_anyone_raising_a_version(src: str) -> None:
+    assert _camp_report(src, Find_test_calls=[tcall()])["log_entries"] == []
+    out = _camp_report(src, [camp(Produkt=PRODUKT + " Neu.")], Find_test_calls=[tcall()])
+    new = text_id("k", PRODUKT + " Neu.", "")
+    assert [e["Kurztext"] for e in out["log_entries"]] == [f"{CAMPAIGN_TEXT} · TEST_K1 · {new}"]
+    assert out["log_entries"][0]["Stufe"] == "warn"
+    assert f"🟡 {CAMPAIGN_TEXT}: TEST Kampagne Eins läuft" in out["text"]
+    assert "GEHEIM" not in json.dumps(out, ensure_ascii=False)
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        tcall(**{"Prompt-Version": VERSION}),  # Anruf aus der Zeit vor der Textversion
+        tcall(Ergebnis="no_answer"),
+        tcall(Testdaten=False),
+        tcall(Kampagne=[K2]),
+        _callback(TEXT),  # ein Rückruf prüft nur die Rückruf-Texte
+    ],
+)
+def test_only_an_outbound_test_conversation_covers_the_campaign_text(
+    src: str, call: dict[str, Any]
+) -> None:
+    assert len(_keys(_camp_report(src, Find_test_calls=[call]), CAMPAIGN_TEXT)) == 1
+
+
+def test_action_hint_needs_a_test_call_only_while_the_action_is_used(src: str) -> None:
+    text = {"Info für die Agentin": INFO, "Gültig bis": "2027-03-31"}
+    hint = text_id("a", INFO)
+
+    def keys(*calls: dict[str, Any], **changes: Any) -> list[str]:
+        out = _camp_report(src, actions=[action(**{**text, **changes})], Find_test_calls=[*calls])
+        assert "GEHEIM" not in json.dumps(out, ensure_ascii=False)
+        return _keys(out, ACTION_TEXT)
+
+    assert keys(tcall()) == [f"{ACTION_TEXT} · TEST_K1 · {hint}"]
+    assert keys(tcall(), **{"Gilt für": "portal", "Portal": "indeed"}) != []
+    assert keys(_with(TEXT, hint)) == []
+    assert keys(tcall(), **{"Gültig von": "2026-12-11"}) == []
+    assert keys(tcall(), **{"Gilt für": "kanal"}) == []  # kommt nie zur Agentin
+
+
+def test_unreadable_actions_give_no_action_text_hint(src: str) -> None:
+    out = _camp_report(src, Find_actions=[{"error": "TEST"}], Find_test_calls=[tcall()])
+    assert out["log_entries"] == []
+
+
+def test_callback_test_is_required_only_for_own_inbound_texts(src: str) -> None:
+    """Entscheidung Denis, 2026-12-22: Rückruf-Test nur, wenn die Kampagne eigene Texte hat."""
+    assert _keys(_camp_report(src, Find_test_calls=[tcall()]), CALLBACK_TEXT) == []
+    own = camp(**{"Inbound-Bezug": "TEST GEHEIM-B.", "Inbound-Hinweise": "A\n\nB"})
+    i = text_id("i", "TEST GEHEIM-B.", "A", "B")
+
+    def keys(*calls: dict[str, Any]) -> list[str]:
+        out = _camp_report(src, [own], Find_test_calls=[tcall(), *calls])
+        assert "GEHEIM" not in json.dumps(out, ensure_ascii=False)
+        return _keys(out, CALLBACK_TEXT)
+
+    missing = [f"{CALLBACK_TEXT} · TEST_K1 · {i}"]
+    assert keys() == missing
+    assert keys(_callback(TEXT, i)) == []
+    assert keys(_callback(TEXT, "i00000000")) == missing
+    assert keys(_callback(TEXT, i, Strategie="TEST_K2/standard")) == missing
+    assert keys(_callback(TEXT, i, Ergebnis=None)) == missing
+
+
+def test_callback_does_not_count_as_test_of_the_guide(src: str) -> None:
+    assert _keys(_camp_report(src, Find_test_calls=[_callback(TEXT)])) != []
+
+
+def test_unreadable_test_calls_give_no_text_hint(src: str) -> None:
+    out = _camp_report(src, Find_test_calls=[{"error": "TEST Lesefehler"}])
+    assert "ohne Testlauf" not in out["text"]

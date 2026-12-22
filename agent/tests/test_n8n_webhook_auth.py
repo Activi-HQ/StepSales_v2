@@ -14,18 +14,19 @@ import importlib.util
 import json
 import re
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-from n8n_code import N8N_DIR, SRC_DIR, extract_js, first_json, load_src, run_node
+from n8n_code import N8N_DIR, NOW, SRC_DIR, extract_js, first_json, load_src, run_node
 
 # Datei -> (Art, Pfad, Prüfung). Stand der Sicherheitsprüfung vom 2026-12-10 (SECURITY.md).
 PUBLIC_ENTRIES: dict[str, tuple[str, str, str]] = {
     "agent-tools.ts": ("webhook", "stepsales-tools", "header_secret"),
     "inbound.ts": ("webhook", "stepsales-inbound", "header_secret"),
     "livekit-ereignisse.ts": ("webhook", "stepsales-livekit", "jwt_signature"),
-    "zahlung.ts": ("webhook", "stepsales-stripe", "event_lookup"),
+    "zahlung.ts": ("webhook", "stepsales-stripe", "hmac_signature_and_event_lookup"),
     "nach-zahlung.ts": ("form", "stepsales-angaben", "link_token"),
     "lead-quellen-theirstack.ts": ("webhook", "stepsales-scraping-start", "header_secret_own"),
     # #245, nur Quelltext: eigenes Secret, nicht das der Agents.
@@ -466,30 +467,197 @@ def test_livekit_event_without_token_or_hash_is_dropped() -> None:
     assert check({"authorization": "Bearer eyJ.a.b"}, "") == []
 
 
-# ---------- Stripe: Event wird bei Stripe abgefragt (kein Header-Secret möglich) ----------
+# ---------- Stripe: Signatur über den Rohtext, danach Abfrage bei Stripe (#232, M1) ----------
+
+# Verfahren aus der Stripe-Doku „Verify webhook signatures manually“, gelesen am 2026-12-22.
+# Secret und Event sind fiktiv.
+ST_FILE = "zahlung.ts"
+ST_SECRET = "whsec_FIKTIV_nur_fuer_tests"  # noqa: S105
+ST_NOW = int(datetime.fromisoformat(NOW).timestamp())
+ST_BODY = '{"id": "evt_TEST000000001",  "type": "invoice.paid", "note": "Müller & Söhne"}'
 
 
-def test_stripe_webhook_trusts_nothing_but_the_event_id() -> None:
-    src = load_src("zahlung.ts")
-    block = _block("zahlung.ts")
+def _st_sig(body: str = ST_BODY, t: int | str = ST_NOW, secret: str = ST_SECRET) -> str:
+    return hmac.new(secret.encode(), f"{t}.{body}".encode(), hashlib.sha256).hexdigest()
+
+
+def _st_run(
+    header: Any, body: str | None = ST_BODY, crypto: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Webhook → „Read signature“ → „Sign payload“ (hier in Python) → „Check signature“.
+
+    ``crypto`` ersetzt das Ergebnis des Crypto-Nodes (Fehlerfälle)."""
+    src = load_src(ST_FILE)
+    headers = {} if header is None else {"stripe-signature": header}
+    read = first_json(
+        run_node(
+            extract_js(src, "Read signature"),
+            input_json={"headers": headers, "body": {"id": "evt_NICHTGEPRUEFT1"}},
+            binary=None if body is None else {"data": body},
+        )
+    )
+    if crypto is None:
+        mac = hmac.new(ST_SECRET.encode(), read["signed_payload"].encode(), hashlib.sha256)
+        crypto = {**read, "expected": mac.hexdigest()}
+    nodes = {"Read signature": [read]}
+    out = first_json(run_node(extract_js(src, "Check signature"), nodes=nodes, input_json=crypto))
+    # Die erwartete Signatur und der Rohtext verlassen die Prüfung nicht (Antwort 400 liest $json).
+    assert set(out) <= {"valid", "reason"}
+    return out
+
+
+def test_stripe_valid_signature_passes() -> None:
+    assert _st_run(f"t={ST_NOW},v1={_st_sig()}") == {"valid": True}
+
+
+def test_stripe_header_order_and_unknown_entries_do_not_matter() -> None:
+    header = f"payload=a25aefc6,v0={'0' * 64},v1={_st_sig()},secret=whsec_***x,t={ST_NOW}"
+    assert _st_run(header) == {"valid": True}
+
+
+@pytest.mark.parametrize("own_first", [True, False])
+def test_stripe_one_matching_v1_is_enough_while_the_secret_is_rolled(own_first: bool) -> None:
+    sigs = [_st_sig(), _st_sig(secret="whsec_FIKTIV_anderes")]
+    if not own_first:
+        sigs.reverse()
+    assert _st_run(f"t={ST_NOW},v1={sigs[0]},v1={sigs[1]}") == {"valid": True}
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        None,
+        "",
+        "Unsinn",
+        f"t={ST_NOW}",
+        f"v1={_st_sig()}",
+        f"t=,v1={_st_sig(t='')}",
+        f"t=NaN,v1={_st_sig(t='NaN')}",
+        f"t=-1,v1={_st_sig(t='-1')}",
+        f"t={ST_NOW},t={ST_NOW - 1},v1={_st_sig()}",
+        f"t={ST_NOW},v1=",
+        f"t={ST_NOW},v1={_st_sig()[:-1]}",
+        # Nur v1 zählt (Stripe: Schutz gegen Downgrade)
+        f"t={ST_NOW},v0={_st_sig()}",
+    ],
+)
+def test_stripe_missing_or_malformed_signature_is_rejected(header: Any) -> None:
+    assert _st_run(header) == {"valid": False, "reason": "signature_missing"}
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        f"t={ST_NOW},v1={_st_sig(secret='whsec_FIKTIV_anderes')}",
+        f"t={ST_NOW},v1={_st_sig(body=ST_BODY + ' ')}",
+        # Signatur über das neu serialisierte JSON statt über den Rohtext
+        f"t={ST_NOW},v1={_st_sig(body=json.dumps(json.loads(ST_BODY)))}",
+        # Zeitstempel nachträglich aufgefrischt
+        f"t={ST_NOW},v1={_st_sig(t=ST_NOW - 3600)}",
+        # Signatur über den Rohtext ohne Zeitstempel
+        f"t={ST_NOW},v1={hmac.new(ST_SECRET.encode(), ST_BODY.encode(), 'sha256').hexdigest()}",
+    ],
+)
+def test_stripe_wrong_signature_is_rejected(header: str) -> None:
+    assert _st_run(header) == {"valid": False, "reason": "signature_invalid"}
+
+
+@pytest.mark.parametrize(
+    ("offset", "ok"), [(-300, True), (-301, False), (300, True), (301, False), (-86400, False)]
+)
+def test_stripe_signature_expires_after_five_minutes(offset: int, ok: bool) -> None:
+    t = ST_NOW + offset
+    want = {"valid": True} if ok else {"valid": False, "reason": "signature_expired"}
+    assert _st_run(f"t={t},v1={_st_sig(t=t)}") == want
+
+
+@pytest.mark.parametrize("body", [None, ""])
+def test_stripe_without_a_raw_body_nothing_passes(body: str | None) -> None:
+    header = f"t={ST_NOW},v1={_st_sig(body='')}"
+    assert _st_run(header, body) == {"valid": False, "reason": "signature_missing"}
+
+
+@pytest.mark.parametrize(
+    "crypto",
+    [
+        # n8n reicht bei fehlendem Secret die Eingabe durch oder liefert {error: …}
+        {"ok": True, "signed_payload": "x"},
+        {"error": {"message": "No HMAC secret set in credentials."}},
+        {"expected": ""},
+        {"expected": None},
+        {"expected": "zz"},
+    ],
+)
+def test_stripe_without_a_computed_hmac_nothing_passes(crypto: dict[str, Any]) -> None:
+    out = _st_run(f"t={ST_NOW},v1={_st_sig()}", crypto=crypto)
+    assert out == {"valid": False, "reason": "signature_unavailable"}
+
+
+def test_stripe_signature_node_takes_the_secret_from_its_own_credential() -> None:
+    src = load_src(ST_FILE)
+    block = _block(ST_FILE)
     assert "authentication: 'none'" in block and "httpMethod: 'POST'" in block
+    assert "rawBody: true" in block and "responseMode: 'responseNode'" in block
+    assert "multipleMethods" not in block
+    sign = _node(src, "Sign payload")
+    for part in (
+        "action: 'hmac'",
+        "type: 'SHA256'",
+        "binaryData: false",
+        "value: expr('{{ $json.signed_payload }}')",
+        "dataPropertyName: 'expected'",
+        "encoding: 'hex'",
+        "credentials: STRIPE_SIGNATURE",
+        # Ein Fehler vor der Prüfung darf keinen Fehler-Stopp auslösen; „Check signature“ lehnt ab.
+        "onError: 'continueRegularOutput'",
+    ):
+        assert part in sign, part
+    assert (
+        "const STRIPE_SIGNATURE = { crypto: newCredential('StepSales Stripe Webhook Test') };"
+        in src
+    )
+    # Kein Secret im Quelltext und keins über Server-Variablen.
+    assert not re.search(r"whsec_[A-Za-z0-9]", src) and "$env" not in src
+
+
+def test_stripe_signatures_are_compared_in_constant_time() -> None:
+    code = extract_js(load_src(ST_FILE), "Check signature")
+    assert "d |= a.charCodeAt(i) ^ b.charCodeAt(i)" in code
+    # Kein Abbruch beim ersten Treffer und kein direkter Vergleich mit der erwarteten Signatur.
+    assert ".some(" not in code and ".includes(" not in code
+    assert not re.search(r"===\s*expected|expected\s*===", code)
+
+
+def test_stripe_event_is_still_fetched_from_stripe_as_second_check() -> None:
+    src = load_src(ST_FILE)
     fetch = _node(src, "Stripe: fetch event")
     assert "method: 'GET'" in fetch
     assert 'expr("https://api.stripe.com/v1/events/{{ $json.event_id }}")' in fetch
     assert "nodeCredentialType: 'stripeApi'" in fetch and "credentials: STRIPE" in fetch
-    assert "credentials:" not in _node(src, "Parse event")
-    assert "credentials:" not in _node(src, "Verify event")
+    for name in ("Read signature", "Check signature", "Parse event", "Verify event"):
+        assert "credentials:" not in _node(src, name), name
 
 
-def test_stripe_webhook_rejects_before_any_booking() -> None:
-    chain = _chain("zahlung.ts")
+def test_stripe_webhook_rejects_before_any_request_or_booking() -> None:
+    chain = _chain(ST_FILE)
     hook = chain[chain.index(".add(stripeWebhook)") : chain.index(".add(daily)")]
-    order = ["parseEvent", "isParsed", "fetchEvent", "verify", "isVerified", "whFindPayment"]
-    pos = [hook.index(name) for name in order]
+    # Ein einziger Weg: Der Webhook führt nur in die Signaturprüfung, und nur ihr gültiger
+    # Ausgang führt zur Abfrage bei Stripe.
+    gate = (
+        ".add(stripeWebhook)\n  .to(readSignature.to(signPayload.to(checkSignature.to(isSigned\n"
+        "    .onTrue(parseEvent.to(isParsed\n"
+    )
+    assert hook.startswith(gate)
+    for name in ("readSignature", "signPayload", "checkSignature", "isSigned", "parseEvent"):
+        assert len(re.findall(rf"\b{name}\b", chain)) == 1, name
+    order = ["isSigned", "parseEvent", "isParsed", "fetchEvent", "verify", "isVerified"]
+    pos = [hook.index(name) for name in [*order, "whFindPayment"]]
     assert pos == sorted(pos)
-    # Beide Prüfungen haben einen Ablehnungszweig mit HTTP 400.
-    assert hook.count(".onFalse(respond400)") == 2
-    assert "responseCode: 400" in _node(load_src("zahlung.ts"), "Respond 400")
+    # Alle drei Prüfungen haben einen Ablehnungszweig mit HTTP 400.
+    assert hook.count(".onFalse(respond400)") == 3
+    src = load_src(ST_FILE)
+    assert "responseCode: 400" in _node(src, "Respond 400")
+    assert "leftValue: expr('{{ $json.valid }}')" in _node(src, "Signature valid?")
     for name in ("whUpdatePayment", "whUpdateOffer", "whUpdateLead", "whLog"):
         assert hook.index(name) > hook.index("isVerified"), name
 
@@ -511,8 +679,19 @@ def test_stripe_webhook_rejects_before_any_booking() -> None:
 )
 def test_stripe_event_id_cannot_change_the_request_to_stripe(event_id: Any) -> None:
     code = extract_js(load_src("zahlung.ts"), "Parse event")
-    out = first_json(run_node(code, input_json={"body": {"id": event_id}}))
+    raw = f"{ST_NOW}." + json.dumps({"id": event_id})
+    out = first_json(run_node(code, nodes={"Read signature": [{"signed_payload": raw}]}))
     assert out == {"ok": False, "reason": "event_id_invalid"}
+
+
+def test_stripe_event_id_comes_from_the_signed_text() -> None:
+    code = extract_js(load_src("zahlung.ts"), "Parse event")
+    nodes = {
+        "Read signature": [{"signed_payload": f"{ST_NOW}.{ST_BODY}"}],
+        "Stripe event": [{"body": {"id": "evt_NICHTGEPRUEFT1"}}],
+    }
+    out = first_json(run_node(code, nodes=nodes, input_json={"valid": True}))
+    assert out == {"ok": True, "event_id": "evt_TEST000000001"}
 
 
 def test_stripe_event_must_be_the_one_stripe_returned() -> None:

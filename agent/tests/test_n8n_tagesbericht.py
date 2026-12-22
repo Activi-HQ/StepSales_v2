@@ -998,6 +998,9 @@ def test_new_read_nodes_load_fixed_fields_without_personal_data(src: str) -> Non
         "Priorität",
         "Rechtsgrundlage",
         "Testdaten",
+        # #224: nur für die Textversion
+        "Inbound-Bezug",
+        "Inbound-Hinweise",
     ]
     # Genau die Felder, die campaignOk des Dispatchers liest, kommen dazu, kein weiteres.
     ok = re.search(r"const campaignOk = \(c\) => (.*);", extract_js(src, "Build report"))
@@ -1007,11 +1010,23 @@ def test_new_read_nodes_load_fixed_fields_without_personal_data(src: str) -> Non
         "Produkt",
         "Ziel",
     }
-    assert fields["Find actions"] == ["Aktion", "Kampagne", "Aktiv", "Gültig von", "Gültig bis"]
+    assert fields["Find actions"] == [
+        "Aktion",
+        "Kampagne",
+        "Aktiv",
+        "Gültig von",
+        "Gültig bis",
+        # #224: Textversion des Hinweises, den der Dispatcher wählt (pickHint)
+        "Info für die Agentin",
+        "Gilt für",
+        "Portal",
+        "Priorität",
+    ]
     assert fields["Find paid offers"] == ["Kampagne"]
     assert fields["Find errors"] == ["Zeit", "Stufe", "Erledigt", "Testdaten", "Kurztext"]
     assert fields["Find offerable channels"] == ["Kanal"]
     assert fields["Find test calls"] == [
+        "Typ",
         "Kampagne",
         "Strategie",
         "Prompt-Version",
@@ -1052,12 +1067,16 @@ def test_campaign_code_is_verbatim_copy_of_dispatcher(src: str) -> None:
     start = text.index("// ---- Kopie dispatcher.ts Anfang ----\n")
     copy = text[start : text.index("// ---- Kopie dispatcher.ts Ende ----")].split("\n", 1)[1]
     original = disp[
-        disp.index("const today = local.toISODate();") : disp.index(
-            "// Aktionshinweis: aktive Aktion"
-        )
+        disp.index("const today = local.toISODate();") : disp.index("const campaignBlock = ")
     ]
     assert copy.strip() == original.strip(), "tagesbericht.ts: Kampagnen-Code weicht ab"
-    for rule in ("running = (c, test)", "campaignOk = (c)", "pickGuide = (c, lead, test)"):
+    for rule in (
+        "running = (c, test)",
+        "campaignOk = (c)",
+        "pickGuide = (c, lead, test)",
+        "pickHint = (c, lead)",
+        "campaignTextId = (c)",
+    ):
         assert f"const {rule} =>" in copy, rule
 
 

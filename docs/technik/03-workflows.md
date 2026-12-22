@@ -215,11 +215,11 @@ Die Vorlagen stehen in der Tabelle `Mail-Vorlagen`; ihre Texte sind in [`airtabl
 | **Auslöser** | Drei: (A) Sub-Workflow „Create invoice“, aufgerufen von Agent-Tools; (B) Webhook `POST /webhook/stepsales-stripe`; (C) Zeitplan `30 8 * * 1-5` |
 | **Eingaben** | (A) `angebot_id`, `email`, optional `lead_id`. (B) ein Stripe-Ereignis; verwendet wird nur dessen ID. (C) nichts. Aus Airtable: `Config`, `Angebote`, `Zahlungen`, `Follow-ups`, `Leads` |
 | **Ausgaben** | (A) Stripe: Kunde, Rechnung, Positionen, Finalisieren, Versand. `Zahlungen` neu (`pending`), Angebot und Lead auf `payment_pending`, `Follow-ups` mit dem Versand. (B) Zahlung, Angebot und Lead auf `paid`, oder `amount_mismatch`. (C) nur Einträge im `Fehler-Log` |
-| **Fehlerfall** | (A) Sperren vor jedem Stripe-Aufruf: Zahlung nicht freigeschaltet, DNC, Testbetrieb ohne Testdaten, Rechnungsanschrift fehlt; jeweils `ok: false` mit Code. Scheitert der Versand, bleibt die Rechnung offen, der Follow-up steht auf `failed`, ein Eintrag geht ins `Fehler-Log`, Antwort `invoice_send_failed`. (B) Unbekanntes Ereignis: 400. Anderer Typ als `invoice.paid`: 200 „ignored“. Betrag oder Modus passt nicht: nicht gebucht, Eintrag im `Fehler-Log`. Die Antwort kommt erst nach dem Schreiben, damit Stripe bei einem Fehler erneut sendet. (C) bucht nie |
+| **Fehlerfall** | (A) Sperren vor jedem Stripe-Aufruf: Zahlung nicht freigeschaltet, DNC, Testbetrieb ohne Testdaten, Rechnungsanschrift fehlt; jeweils `ok: false` mit Code. Scheitert der Versand, bleibt die Rechnung offen, der Follow-up steht auf `failed`, ein Eintrag geht ins `Fehler-Log`, Antwort `invoice_send_failed`. (B) Signatur fehlt, ist falsch oder älter als 5 Minuten: 400, ohne Anfrage an Stripe. Unbekanntes Ereignis: 400. Anderer Typ als `invoice.paid`: 200 „ignored“. Betrag oder Modus passt nicht: nicht gebucht, Eintrag im `Fehler-Log`. Die Antwort kommt erst nach dem Schreiben, damit Stripe bei einem Fehler erneut sendet. (C) bucht nie |
 | **Config** | `payment_enabled`, `stripe_tax_rate_id`, `zahlungsziel_tage`, `rechnung_fusszeile`, `rechnung_position`, `test_mode`, `timezone` |
-| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Stripe Test“ |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Stripe Test“, „StepSales Stripe Webhook Test“ |
 
-Die Echtheit des Webhooks prüft der Workflow, indem er das Ereignis mit dem eigenen Schlüssel bei Stripe abfragt. Ein Webhook-Secret gibt es nicht. Alles Weitere: [`zahlung.md`](../contracts/zahlung.md), Testablauf in [`stripe-test.md`](../runbooks/stripe-test.md).
+Die Echtheit des Webhooks prüft der Workflow zweifach: zuerst die Signatur von Stripe über den Rohtext (Secret im Credential „StepSales Stripe Webhook Test“), danach fragt er das Ereignis mit dem eigenen Schlüssel bei Stripe ab (#232). Alles Weitere: [`zahlung.md`](../contracts/zahlung.md), Testablauf in [`stripe-test.md`](../runbooks/stripe-test.md).
 
 ### Nach Zahlung
 
@@ -246,8 +246,9 @@ Entscheidung: [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md).
 | **Zweck** | Meldet neue Fehler per E-Mail und Telegram |
 | **Auslöser** | Zeitplan `*/10 * * * *` |
 | **Eingaben** | `Config`, `Fehler-Log` (Stufe `error` oder `critical`, noch kein Alert, nicht erledigt), fehlgeschlagene Mails aus `Follow-ups`, Anrufe, die der Ergebnisabgleich auf `failed` gesetzt hat, ein automatischer Stopp in `Config.dial_enabled`, das Lebenszeichen des Dispatchers in `Config.dispatcher_last_run` (#536): bei `dial_enabled` = `true` in der Anrufzeit älter als 10 Minuten, leer oder nicht lesbar → Eintrag „Dispatcher läuft nicht“ (`error`); Schlüssel fehlt → „Dispatcher-Lebenszeichen nicht eingerichtet“ (`warn`) |
+| **Kostendeckel (#223)** | Stoppt ein Kostendeckel eine Lead-Regel, macht „Alert“ aus der Zeile von „Lead-Quellen (TheirStack)“ im `Fehler-Log` einen eigenen Eintrag „Kostendeckel erreicht“ (`error`), einmal je Lead-Regel und Monat; die technische Zeile wird abgehakt, nicht zusätzlich gemeldet |
 | **Ausgaben** | Fehlende Einträge im `Fehler-Log` (Upsert über `Kurztext`), eine Sammelnachricht per E-Mail und Telegram, danach „Alert gesendet“ = an |
-| **Fehlerfall** | „Alert gesendet“ wird erst nach erfolgreichem Versand gesetzt; sonst versucht es der nächste Lauf erneut. Ein Fehler eines Versandwegs bricht den Lauf nicht ab |
+| **Fehlerfall** | „Alert gesendet“ wird erst nach erfolgreichem Versand gesetzt, seit #223 über die Datensatz-ID; sonst versucht es der nächste Lauf erneut. Ein Fehler eines Versandwegs bricht den Lauf nicht ab |
 | **Config** | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled`; seit #536 `dispatcher_last_run`, `timezone`, `call_days`, `sperrtage`, `call_window_start`, `call_window_end` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“, „StepSales Alerts (Telegram)“ |
 

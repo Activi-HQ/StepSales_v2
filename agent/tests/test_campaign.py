@@ -169,6 +169,15 @@ def test_campaign_is_mandatory_for_every_outbound_call_type(call_type: str) -> N
         parse_metadata(json.dumps(data), room_name=ROOM)
 
 
+def test_text_version_is_recorded_but_never_required() -> None:
+    """#224: Die Textversion dient der Nachverfolgung; ein kaputter Wert hält keinen Anruf auf."""
+    raw = _broken("textversion", "k1a2b3c4d.a5e6f7a8b")
+    assert call_labels(parse_campaign(raw))[1] == "2026-12-10.1+k1a2b3c4d.a5e6f7a8b"
+    for bad in (None, "", "k1\n", "K 1", 7, ["k1"], "k" * 41):
+        c = parse_campaign(_broken("textversion", bad))
+        assert c.textversion is None and call_labels(c)[1] == "2026-12-10.1"
+
+
 def test_call_labels_for_anrufe() -> None:
     """Werte für Anrufe.Strategie und Anrufe.Prompt-Version."""
     c = ctx_with(CAMPAIGN).campaign

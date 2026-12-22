@@ -60,6 +60,10 @@ Gelesen am 2026-12-05: Rechnungsnummern fortlaufend auf Kontoebene, Präfix `SA`
 
 Nicht geprüft: ob Stripe dem Zahlungsbeleg das Rechnungs-PDF anhängt; ob ein Workflow zusätzlich `payment_confirmation_v1` verschickt.
 
+## Ergänzung 2026-12-22 (#232)
+
+„Signaturgeprüft“ in Punkt 3 ist seit 2026-12-22 im Quelltext umgesetzt; vorher prüfte der Workflow nur über die Abfrage des Events bei Stripe. Einzelheiten: [ADR-0006](0006-zahlungsstatus-nur-per-stripe-webhook.md), Ergänzung 2026-12-22.
+
 ## Verworfene Alternativen
 
 - **Nur Sofortzahlung per Checkout-Link:** deckt Kunden nicht ab, die auf Rechnung zahlen wollen.

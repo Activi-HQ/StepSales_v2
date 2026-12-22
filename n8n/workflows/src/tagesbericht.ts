@@ -146,8 +146,8 @@ const findCampaigns = node({
   version: 2.2,
   config: {
     name: 'Find campaigns', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
-    notes: '#223: alle Kampagnen, feste Feldliste (Ziel und Produkt nur für die Gültigkeitsprüfung des Dispatchers). Ob eine Kampagne heute läuft, rechnet „Build report“ wie der Dispatcher in Config.timezone. Ein Lesefehler bricht den Bericht nicht ab.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: true, options: { fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Ziel', 'Produkt', 'Start', 'Ende', 'Priorität', 'Rechtsgrundlage', 'Testdaten'] } },
+    notes: '#223: alle Kampagnen, feste Feldliste (Ziel und Produkt nur für die Gültigkeitsprüfung des Dispatchers, dazu mit den zwei Inbound-Feldern für die Textversion, #224). Ob eine Kampagne heute läuft, rechnet „Build report“ wie der Dispatcher in Config.timezone. Ein Lesefehler bricht den Bericht nicht ab.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: true, options: { fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Ziel', 'Produkt', 'Start', 'Ende', 'Priorität', 'Rechtsgrundlage', 'Testdaten', 'Inbound-Bezug', 'Inbound-Hinweise'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recKAMPTEST00001', Kampagne: 'TEST Kampagne', 'Kampagnen-ID': 'TEST_KAMPAGNE_1', Status: 'Aktiv', Produkt: 'TEST Produkt', Start: '2026-12-01', Ende: '2026-12-31', Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad' } }]
@@ -170,8 +170,8 @@ const findActions = node({
   version: 2.2,
   config: {
     name: 'Find actions', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
-    notes: '#223: nur aktive Aktionen, für den Hinweis „Aktion läuft aus“.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_AKTIONEN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Aktion', 'Kampagne', 'Aktiv', 'Gültig von', 'Gültig bis'] } },
+    notes: '#223: nur aktive Aktionen, für den Hinweis „Aktion läuft aus“. #224: Hinweistext, Ebene, Portal und Priorität für die Textversion; der Text steht nie im Bericht.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_AKTIONEN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Aktion', 'Kampagne', 'Aktiv', 'Gültig von', 'Gültig bis', 'Info für die Agentin', 'Gilt für', 'Portal', 'Priorität'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recAKTTEST000001', Aktion: 'TEST Aktion', Kampagne: ['recKAMPTEST00001'], Aktiv: true, 'Gültig bis': '2026-12-31' } }]
@@ -206,11 +206,11 @@ const findTestCalls = node({
   version: 2.2,
   config: {
     name: 'Find test calls', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
-    notes: '#224: Testanrufe mit Kampagne und Leitfaden-Version, für den Hinweis „Aktiv ohne Testlauf“. Nur Kampagne, Strategie, Prompt-Version und Ergebnis, keine Personendaten und kein Gesprächsinhalt. Ein Lesefehler bricht den Bericht nicht ab und erzeugt keinen Hinweis.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND({Testdaten}, {Kampagne}!='', {Prompt-Version}!='')", options: { fields: ['Kampagne', 'Strategie', 'Prompt-Version', 'Ergebnis', 'Testdaten'] } },
+    notes: '#224: Testanrufe mit Version, für die Hinweise „… ohne Testlauf“. Eingehende haben keine Kampagne am Anruf, nur Strategie. Nur Typ, Kampagne, Strategie, Prompt-Version und Ergebnis, keine Personendaten und kein Gesprächsinhalt. Ein Lesefehler bricht den Bericht nicht ab und erzeugt keinen Hinweis.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND({Testdaten}, {Prompt-Version}!='')", options: { fields: ['Typ', 'Kampagne', 'Strategie', 'Prompt-Version', 'Ergebnis', 'Testdaten'] } },
     credentials: AT
   },
-  output: [{ json: { id: 'recCALL0000000002', Kampagne: ['recKAMPTEST00001'], Strategie: 'TEST_KAMPAGNE_1/standard', 'Prompt-Version': '2026-12-10.1', Ergebnis: 'callback_agreed', Testdaten: true } }]
+  output: [{ json: { id: 'recCALL0000000002', Kampagne: ['recKAMPTEST00001'], Strategie: 'TEST_KAMPAGNE_1/standard', 'Prompt-Version': '2026-12-10.1+k1a2b3c4d', Typ: 'erstgespraech', Ergebnis: 'callback_agreed', Testdaten: true } }]
 });
 
 // ---- #233: Kosten und Monatsbudget. Monat des letzten Berichtstags (Europe/Berlin), bis zum Ende des Zeitraums. ----
@@ -361,6 +361,18 @@ const guideOk = (lf) => VERSION.test(str(lf['Version'])) && okText(lf['Leitfaden
   && lines(lf['Einwände']).every((x) => { const i = x.indexOf('=>'); return i > 0 && x.slice(i + 2).trim() !== ''; })
   && (!lf['Rabatt-Modus'] || lf['Rabatt-Modus'] === 'nie_als_einstieg');
 const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false);
+// #224: Textversion. Kennung aus dem Wortlaut (FNV-1a, 8 Hex-Zeichen), nicht von Hand gepflegt: Wer einen Text ändert,
+// bekommt ohne Zutun eine neue. k = Produkt und Ziel, a = Hinweis der Aktion, i = Inbound-Bezug und Inbound-Hinweise.
+// Leerraum zählt nicht, weil die Agentin jeden Text auf eine Zeile bringt.
+const fingerprint = (parts) => {
+  const s = parts.map((x) => str(x).replace(/\\s+/g, ' ')).join('\\n');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i += 1) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+};
+const campaignTextId = (c) => 'k' + fingerprint([c['Produkt'], c['Ziel']]);
+const hintTextId = (hint) => (str(hint) ? 'a' + fingerprint([hint]) : '');
+const inboundTextId = (c) => (str(c['Inbound-Bezug']) || lines(c['Inbound-Hinweise']).length ? 'i' + fingerprint([c['Inbound-Bezug']].concat(lines(c['Inbound-Hinweise']))) : '');
 const guides = rows('Find guides');
 // Leitfaden: passender Einsatz aus Leads.Strategie, sonst „standard“. Bei mehreren gewinnt die höchste Version.
 const pickGuide = (c, lead, test) => {
@@ -369,8 +381,20 @@ const pickGuide = (c, lead, test) => {
   const best = (e) => usable.filter((lf) => (lf['Einsatz'] || 'standard') === e).sort((a, b) => str(b['Version']).localeCompare(str(a['Version']), 'en', { numeric: true }))[0];
   return best(EINSATZ[lead['Strategie']] || 'standard') || best('standard') || null;
 };
+// Aktionshinweis: aktive Aktion der Kampagne im Zeitraum; Portal vor Kampagne, dann Priorität (1 = zuerst).
+const actions = rows('Find actions');
+const pickHint = (c, lead) => {
+  const portal = String(lead['Quelle Portal'] || '').toLowerCase();
+  const level = (a) => (a['Gilt für'] === 'portal' ? 0 : 1);
+  const hit = actions.filter((a) => a['Aktiv'] === true && [].concat(a['Kampagne'] || []).includes(c.id)
+    && (!day(a['Gültig von']) || day(a['Gültig von']) <= today) && (!day(a['Gültig bis']) || day(a['Gültig bis']) >= today)
+    && ((a['Gilt für'] || 'kampagne') === 'kampagne' || (a['Gilt für'] === 'portal' && str(a['Portal']) && portal.split(/[,;/]/).map((x) => x.trim()).includes(str(a['Portal']).toLowerCase())))
+    && okText(a['Info für die Agentin'], 600, true))
+    .sort((a, b) => level(a) - level(b) || (Number(a['Priorität']) || 999) - (Number(b['Priorität']) || 999));
+  return hit.length ? str(hit[0]['Info für die Agentin']) : null;
+};
 // ---- Kopie dispatcher.ts Ende ----
-    return { today: today, dayOf: day, link: link, str: str, campaigns: campaigns, running: running, CID: CID, EINSATZ: EINSATZ, okText: okText, campaignOk: campaignOk, pickGuide: pickGuide };
+    return { today: today, dayOf: day, link: link, str: str, campaigns: campaigns, running: running, CID: CID, EINSATZ: EINSATZ, okText: okText, campaignOk: campaignOk, pickGuide: pickGuide, actions: actions, pickHint: pickHint, campaignTextId: campaignTextId, hintTextId: hintTextId, inboundTextId: inboundTextId };
   })();
   const utc = (iso) => DateTime.fromISO(iso, { zone: 'utc' });
   const daysUntil = (iso) => Math.round(utc(iso).diff(utc(d.today), 'days').days);
@@ -409,14 +433,20 @@ const pickGuide = (c, lead, test) => {
     if (!d.pickGuide(c, l, false)) s.noGuide += 1;
   });
   // #224: Testanrufe mit Gespräch je Kampagne, Einsatz und Leitfaden-Version. Der Dispatcher schreibt am Anruf
-  // Strategie = „<Kampagnen-ID>/<Einsatz>“ und Prompt-Version = Version des Leitfadens („Build dispatch“).
+  // Strategie = „<Kampagnen-ID>/<Einsatz>“ und Prompt-Version = „<Version des Leitfadens>+<Textversion>“ („Build dispatch“;
+  // ältere Anrufe ohne „+“). Ein Rückruf (Typ inbound) zählt nur für die Inbound-Texte; seine Kampagne steht in Strategie.
   const testCallsOk = readable('Find test calls');
   const tested = {};
+  const textTested = {};
+  const byKid = {};
+  campRows.forEach((c) => { byKid[kid(c)] = c.id; });
   if (testCallsOk) rows('Find test calls').forEach((a) => {
-    const id = known(a['Kampagne']);
-    const v = d.str(a['Prompt-Version']);
+    const inboundCall = a['Typ'] === 'inbound';
+    const id = inboundCall ? byKid[d.str(a['Strategie']).split('/')[0]] : known(a['Kampagne']);
+    const [v, texts] = d.str(a['Prompt-Version']).split('+');
     if (!id || !v || a['Testdaten'] !== true || !reached.includes(a['Ergebnis'])) return;
-    tested[id + ' ' + d.str(a['Strategie']).split('/').pop() + ' ' + v] = true;
+    String(texts || '').split('.').filter((x) => (x[0] === 'i') === inboundCall).forEach((x) => { textTested[id + ' ' + x] = true; });
+    if (!inboundCall) tested[id + ' ' + d.str(a['Strategie']).split('/').pop() + ' ' + v] = true;
   });
   // ---- Hinweise, nur für Kampagnen, die heute für echte Leads laufen ----
   // Schlüssel = Kurztext im Fehler-Log. Jeder Schlüssel wird einmal geschrieben; „Alert“ meldet error einmal.
@@ -487,6 +517,20 @@ const pickGuide = (c, lead, test) => {
       // Ein Hinweis je Leitfaden: Der Schlüssel trägt Einsatz und Version ungekürzt (höchstens 56 Zeichen), damit
       // zwei verschiedene Leitfäden nie denselben Schlüssel bekommen.
       Object.keys(open).sort().forEach((g) => hint(c, 'warn', 'Aktiv ohne Testlauf', kid(c), g, true, cname(c) + ' läuft für echte Leads, aber zum Leitfaden ' + g + ' (Einsatz und Version) gibt es keinen Testanruf mit Gespräch.'));
+    }
+    // #224: Texte der Kampagne ohne Testlauf. Die Textversion ist aus dem Wortlaut gerechnet; im Bericht steht nur sie.
+    if (testCallsOk) {
+      const untested = (id) => !!id && !textTested[c.id + ' ' + id];
+      const k = d.campaignTextId(c);
+      if (untested(k)) hint(c, 'warn', 'Kampagnentext ohne Testlauf', kid(c), k, true, cname(c) + ' läuft für echte Leads, aber zu Produkt und Ziel in der Fassung ' + k + ' gibt es keinen Testanruf mit Gespräch.');
+      // Die Hinweise, die echte Leads heute bekämen: einmal ohne passendes Portal, einmal je Portal einer Aktion.
+      if (readable('Find actions')) {
+        const portals = [''].concat(d.actions.map((a) => d.str(a['Portal'])));
+        Array.from(new Set(portals.map((p) => d.hintTextId(d.pickHint(c, { 'Quelle Portal': p }))))).filter(untested).sort()
+          .forEach((id) => hint(c, 'warn', 'Aktionstext ohne Testlauf', kid(c), id, true, cname(c) + ' läuft für echte Leads, aber zum Hinweis der Aktion in der Fassung ' + id + ' gibt es keinen Testanruf mit Gespräch.'));
+      }
+      const i = d.inboundTextId(c);
+      if (untested(i)) hint(c, 'warn', 'Rückruf-Text ohne Testlauf', kid(c), i, true, cname(c) + ' läuft für echte Leads, aber zu den eigenen Rückruf-Texten in der Fassung ' + i + ' gibt es keinen Test-Rückruf mit Gespräch.');
     }
     if (leadsOk && s.dial === 0) hint(c, 'warn', 'Kampagne ohne wählbare Leads', kid(c), '', false, cname(c) + ' läuft, hat aber keinen wählbaren Lead' + (s.dialTest ? ' (' + s.dialTest + ' Test-Leads wählbar)' : '') + '.');
   });
@@ -678,7 +722,7 @@ const sendTelegram = node({
   output: [{ json: { ok: true } }]
 });
 
-const note = sticky('## StepSales – Tagesbericht (#64, #223, #224)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\n#224: Hinweis „Aktiv ohne Testlauf“ (warn): Eine Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (Anrufe mit Testdaten, gleiche Kampagne, gleicher Einsatz, gleiche Prompt-Version). Ein Hinweis je Leitfaden, einmal je Kampagne, Einsatz und Version im Fehler-Log.\nTestbetrieb: Der Bericht nennt ihn mit Grund, wie der Dispatcher: Config.test_mode, kein anbietbarer Kanal (#219), Config.anzeigenummer. Sind die Kanäle nicht lesbar, sagt er das.\n#233: Kosten der Anrufe im Zeitraum (Dauer × Config.kosten_*_usd_je_min) und Monatsbudget je Anbieter (Config.budget_*): 🟡 ab der ersten, 🟠 ab der zweiten Stufe (Config.budget_warnstufen_prozent, Vorgabe 60,85), 🔴 ab 100 %. Ohne Preis oder Budget in Config keine Zeile.', [daily, buildReport], { color: 4 });
+const note = sticky('## StepSales – Tagesbericht (#64, #223, #224)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\n#224: Hinweis „Aktiv ohne Testlauf“ (warn): Eine Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (Anrufe mit Testdaten, gleiche Kampagne, gleicher Einsatz, gleiche Version). Ein Hinweis je Leitfaden, einmal je Kampagne, Einsatz und Version im Fehler-Log. Ebenso „Kampagnentext …“, „Aktionstext …“ und „Rückruf-Text ohne Testlauf“ je Textversion (aus dem Wortlaut gerechnet, steht nach „+“ in Anrufe.Prompt-Version).\nTestbetrieb: Der Bericht nennt ihn mit Grund, wie der Dispatcher: Config.test_mode, kein anbietbarer Kanal (#219), Config.anzeigenummer. Sind die Kanäle nicht lesbar, sagt er das.\n#233: Kosten der Anrufe im Zeitraum (Dauer × Config.kosten_*_usd_je_min) und Monatsbudget je Anbieter (Config.budget_*): 🟡 ab der ersten, 🟠 ab der zweiten Stufe (Config.budget_warnstufen_prozent, Vorgabe 60,85), 🔴 ab 100 %. Ohne Preis oder Budget in Config keine Zeile.', [daily, buildReport], { color: 4 });
 
 // Der Bericht geht in beiden Fällen raus; die Sende-Nodes lesen aus „Build report“, nicht aus dem Vorgänger.
 const sendBranch = sendMail.to(hasTelegram.onTrue(sendTelegram));

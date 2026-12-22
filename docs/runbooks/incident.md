@@ -21,7 +21,7 @@ Ziel: Schaden stoppen, Betroffene richtig behandeln, Ursache beheben. Erst hande
 ## 3. Betroffene
 
 - **„Nicht mehr anrufen“ nicht beachtet:** Lead auf `DNC` = an, `Wählbar` = aus; Denis entscheidet, ob eine Entschuldigung rausgeht.
-- **Falsche Zahlung:** Denis entscheidet über Rückerstattung (Storno/Mahnwesen ist noch offen, #73). Nie per Agent oder Workflow erstatten.
+- **Falsche Zahlung:** Denis entscheidet über Rückerstattung (Storno und Erstattung von Hand in Stripe, [`pilot-ablaeufe.md`](pilot-ablaeufe.md), #73). Nie per Agent oder Workflow erstatten.
 - **Datenpanne mit Personenbezug:** Denis sofort informieren. Meldepflicht nach DSGVO Art. 33 binnen 72 Stunden prüft der Owner, nicht Claude.
 
 ## 4. Beheben

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -262,3 +263,38 @@ def test_lead_data_shows_only_known_portal(portal: str, shown: str | None) -> No
     lines = [line for line in text.splitlines() if line.startswith("- Gesehen auf")]
     assert lines == ([f"- Gesehen auf: {shown}"] if shown else [])
     assert "TEST-Portal" not in text
+
+
+# Wortlaut von Denis freigegeben (2026-12-22, #597).
+NO_EMPTY_PROMISE = (
+    "- Wenn du etwas nicht weißt: Sag es sofort und ruhig. Sage keine Klärung, Rückmeldung oder "
+    "Nachlieferung zu, die du nicht selbst auslösen kannst."
+)
+
+
+def _facts_section(text: str) -> str:
+    return text.split("# Fakten\n", 1)[1].split("\n# ", 1)[0]
+
+
+@pytest.mark.parametrize("call_type", ["erstgespraech", "zweittermin", "rueckruf", "inbound"])
+def test_no_promise_the_agent_cannot_trigger(call_type: str) -> None:
+    ctx = replace(parse_metadata(make_metadata(), room_name=ROOM), call_type=call_type)
+    for build in (voice_instructions, combined_instructions):
+        text = build(ctx, make_settings(), NOW)
+        assert NO_EMPTY_PROMISE in _facts_section(text).splitlines()
+        assert "anbieten, es per Mail zu klären" not in text
+
+
+# Wortlaut von Denis freigegeben (2026-12-22, #598).
+DATA_GAP_NEXT_STEP = (
+    "- Fehlt dir eine Angabe, nenne die Lücke und biete genau einen möglichen nächsten Schritt an, "
+    "zum Beispiel Unterlagen per Mail oder einen Rückruftermin. Biete nicht von dir aus an, das "
+    "Gespräch zu beenden."
+)
+
+
+@pytest.mark.parametrize("call_type", ["erstgespraech", "zweittermin", "rueckruf", "inbound"])
+def test_data_gap_leads_to_one_next_step(call_type: str) -> None:
+    ctx = replace(parse_metadata(make_metadata(), room_name=ROOM), call_type=call_type)
+    for build in (voice_instructions, combined_instructions):
+        assert DATA_GAP_NEXT_STEP in _facts_section(build(ctx, make_settings(), NOW)).splitlines()

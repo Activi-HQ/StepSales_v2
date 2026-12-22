@@ -1,6 +1,6 @@
 # Regeln bei jeder Änderung
 
-Stand: 2026-12-02, 15:56 CET; Leitfäden der Kampagnen ergänzt am 2026-12-14 (#224).
+Stand: 2026-12-02, 15:56 CET; Leitfäden der Kampagnen ergänzt am 2026-12-14, Texte der Kampagnen am 2026-12-22 (#224).
 
 Gilt für Prompt, Leitfäden der Kampagnen in Airtable, Stimme, Modell, Modellversion, Unterbrechungs- und Pauseneinstellungen, Tools und Agent-Code.
 
@@ -13,7 +13,7 @@ Gilt für Prompt, Leitfäden der Kampagnen in Airtable, Stimme, Modell, Modellve
 | --- | --- |
 | Prompt-Abschnitt zu Ton, Stil, Persönlichkeit | alle B-Szenarien |
 | Prompt-Abschnitt zu einer Verkaufsstufe | die betroffenen V-Szenarien und B01, B03, B04 |
-| Leitfaden einer Kampagne in Airtable, neu oder geändert (auch `Inbound-Bezug`, `Inbound-Hinweise`, Hinweis einer Aktion) | die KA-Szenarien nach [`docs/kampagnen/STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 3, und die dort genannten B-Szenarien |
+| Leitfaden einer Kampagne in Airtable, neu oder geändert (auch `Produkt`, `Ziel`, `Inbound-Bezug`, `Inbound-Hinweise`, Hinweis einer Aktion) | die KA-Szenarien nach [`docs/kampagnen/STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 3, und die dort genannten B-Szenarien |
 | Stimme, Modell, Modellversion | alle B-Szenarien, in Phase 2 zusätzlich V02, V07, V12 |
 | Unterbrechung, Pausen, Sprecherwechsel | B03, B05, V06 |
 | Tools, Metadaten, Lead-Quelle | V10, V11, V12 und B01 |
@@ -40,6 +40,8 @@ Ein neuer oder geänderter Leitfaden ist eine Änderung am Prompt ([ADR-0028](..
 | 7. Protokoll | Eintrag in [`CHANGELOG.md`](CHANGELOG.md) in diesem Ordner mit Kampagnen-ID, `Einsatz`, alter und neuer `Version`. Der Wortlaut kommt nicht ins Repo |
 
 Status `Test` erlaubt nur Test-Leads; das setzt der Quelltext durch. `Aktiv` erst nach bestandenen Läufen; das setzt kein Workflow durch, der Tagesbericht meldet nur einen fehlenden Testanruf. Beides mit Belegen: `STATUS-REGELN.md`, Abschnitte 1 und 5.
+
+**Texte der Kampagne** (`Produkt`, `Ziel`, `Inbound-Bezug`, `Inbound-Hinweise`, Hinweis einer Aktion) dürfen auch bei laufender Kampagne geändert werden (Entscheidung Denis, 2026-12-22). Ihre Versionsnummer rechnet n8n aus dem Wortlaut; niemand pflegt sie. Pflichttests und Protokoll gelten wie beim Leitfaden, mit der Kennung statt der `Version` ([`STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 6). Jedes Pflichtszenario läuft dreimal, alle Läufe müssen bestanden sein.
 
 ## Wo die Änderung im Repo liegt
 
