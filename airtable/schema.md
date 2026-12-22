@@ -308,7 +308,7 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Art | Single select | Basis, Jobbörse, Social Media, Programmatic, Regional, Fachportal, Bundle |
 | Laufzeit Tage | Zahl | Laufzeit der Schaltung |
 | Einkauf netto | Währung | Unser Einkauf bei Stellencockpit |
-| Listenpreis SC | Währung | **Marktpreis** (#460): Listenpreis laut Stellencockpit; verlässt n8n nie |
+| Listenpreis SC | Währung | **Marktpreis** (#460): Listenpreis laut Stellencockpit. Geht nur mit `Config.kanal_listenpreis_nennen` = `true` als „Listenpreis des Anbieters“ an die Agentin (ADR-0038, Entscheidung Denis 2026-12-22) |
 | Verkaufspreis netto | Währung (`fldatrPgNKc07i9Ub`) | **Preis, zu dem die Agentin verkauft** (#460). Nie darunter, kein Rabatt. Angelegt 2026-12-16 („bestätige“ Denis), Werte trägt Denis ein |
 | Rabatt zum Marktpreis % | Formel (`fldruJnDwaEPKCKRW`) | Nur Anzeige: `ROUND((1 − Verkaufspreis netto / Listenpreis SC) × 100, 1)`, leer ohne beide Preise. Kein Abschlag; n8n liest das Feld nicht. Angelegt 2026-12-16 |
 | Enthält | Text | Leistungsumfang |
@@ -322,6 +322,37 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Marketing-Aussagen | Link → `Marketing-Aussagen` (`fld0oCZnbrTdjoiYU`) | Gegenfeld; entstand mit dem Link `Marketing-Aussagen.Kanäle` |
 
 198 Einträge, 11 aktiv (Stand 2026-12-07). **Testpreise im Piloten** (Entscheidung Denis, 2026-12-16, #460): Bei allen 11 aktiven Kanälen stehen `Listenpreis SC` = 3.500 € und `Verkaufspreis netto` = 3.000 € (Rabatt zum Marktpreis 14,3 %). Die Werte sind absichtlich gleich und hoch, damit sie in Angebot, Rechnung und Zahlungslink sofort als Testwerte erkennbar sind; mit ihnen ist jeder aktive Kanal anbietbar. Echte Preise trägt Denis vor dem Echtbetrieb ein. Die früheren Werte von `Listenpreis SC` stehen in #460 (Kommentar vom 2026-12-16). Seit #460 (Entscheidung Denis, 2026-12-16): Preis = `Verkaufspreis netto`, genau so wie eingetragen; n8n rechnet nichts. Angeboten wird ein Kanal nur mit `Aktiv`, `Einkauf netto` > 0, `Listenpreis SC` > 0 und `Verkaufspreis netto` ≥ `Einkauf netto`. Bis #460: Verkaufspreis = `Einkauf netto` × (1 + `Config.aufschlag_prozent`/100), aufgerundet auf volle Euro; berechnet nur in n8n (`kanaele_empfehlen`). Kanäle ohne Einkaufspreis (0 € oder leer) werden nie angeboten.
+
+### Kanal-Wissen: weitere Felder und `Empfehlungsregeln` (ADR-0038, Schritte B und C) – Vorschlag, in Airtable noch nicht angelegt
+
+**Am 2026-12-22 ist nichts davon angelegt;** das Anlegen braucht ein eigenes „bestätige“. Darum stehen die Felder nicht in `schema.json`; die IDs kommen nach dem Anlegen dorthin. Der Quelltext (`kanaele_empfehlen`, `kanal_suchen` in „Agent-Tools“) läuft ohne sie: Die Lese-Nodes auf `Kanäle` haben keine Feldliste, ein fehlendes Feld zählt als leer.
+
+Neue Felder in `Kanäle`:
+
+| Feld | Typ | Zweck |
+|---|---|---|
+| Aliasse | Text, mehrzeilig | Andere Namen und Schreibweisen für `kanal_suchen`, einer je Zeile |
+| Berufsfelder | Mehrfachauswahl | Für welche Berufsfelder der Kanal passt. Werte: `pflege_soziales`, `medizin_praxis`, `handwerk_bau`, `produktion_instandhaltung`, `technik_ingenieure`, `it`, `logistik_lager`, `gastro_hotel`, `handel_kundenservice`, `buero_kaufmaennisch`, `vertrieb`, `ausbildung`, `sonstiges`, `alle` |
+| Region | Single select | `bundesweit`, `regional`, `oesterreich`, `schweiz`. Ausgewertet wird nur `regional`: Der Kanal wird nur bei passendem Ort empfohlen |
+| Gebiet | Text | Nur bei `regional`: Orte oder Bundesländer, durch Komma getrennt. PLZ-Bereiche werden noch nicht ausgewertet |
+| Bestandteile | Link → `Kanäle`, mehrere | Nur bei Bundles: die enthaltenen Einzelkanäle |
+| Alternative | Link → `Kanäle`, einer | Welcher Kanal genannt wird, wenn dieser nicht anbietbar ist. Leer: n8n wählt über die Empfehlung |
+
+Neue Tabelle `Empfehlungsregeln` (eine Zeile = für diesen Kundentyp diese Kanäle in dieser Reihenfolge). Nach dem Anlegen kommt ihre Tabellen-ID in `Config.empfehlungsregeln_tabelle`; vorher liest sie kein Workflow.
+
+| Feld | Typ | Zweck |
+|---|---|---|
+| Regel | Text (primär) | Name; ohne Namen zählt die Regel nicht |
+| Berufsfeld | Single select | Werte wie `Kanäle.Berufsfelder`; Pflicht, sonst zählt die Regel nicht |
+| Region | Single select | `egal`, `bundesweit`, `regional`; leer = `egal` |
+| Dringlichkeit | Single select | `egal`, `niedrig`, `mittel`, `hoch`; leer = `egal` |
+| Budget bis | Währung | Optional. Gilt nur, wenn ein Budget genannt ist und höchstens so hoch ist |
+| Kanal 1, Kanal 2, Kanal 3 | je ein Link → `Kanäle` | Reihenfolge der Vorschläge |
+| Begründung | Text | Ein gesprochener Satz, warum Kanal 1 passt (`warum`, höchstens 200 Zeichen). Keine Zahlen |
+| Quelle | Text | Beleg mit Datum. Liest kein Workflow |
+| Kampagne | Link → `Kampagnen` | Optional; leer = alle Kampagnen |
+| Aktiv | Checkbox | Freigabe durch Denis |
+| Priorität | Zahl | Entscheidet bei gleich genauen Regeln, kleinste zuerst; leer zählt als 999 |
 
 ### `Marketing-Aussagen` (ADR-0038, Issue #438)
 
@@ -756,6 +787,8 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
 | aufschlag_prozent | **seit #460 von keinem Workflow gelesen** (Preis = `Kanäle.Verkaufspreis netto`). 10 (vorläufig; von Denis am 2026-12-15 von 40 auf 10 gesetzt, in Airtable gelesen 2026-12-15) | Bis #460: Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136); leer oder ungültig: Tool antwortete `catalog_not_enabled`. Schlüssel seit 2026-12-07 in Airtable angelegt. |
+| kanal_listenpreis_nennen | *(leer = aus; **in Airtable nicht angelegt**, Anlegen braucht „bestätige“)* | Nur `true` liefert der Agentin `listenpreis_anbieter_netto` und `ersparnis_prozent` (`kanaele_empfehlen`, `kanal_suchen`), und nur bei Kanälen, deren Verkaufspreis mindestens 1 % unter `Listenpreis SC` liegt. **Erst einschalten, wenn bei allen aktiven Kanälen echte, belegte Preise stehen** (Entscheidung Denis, 2026-12-22, 13:27 Uhr, #435) |
+| empfehlungsregeln_tabelle | *(leer; **in Airtable nicht angelegt**, Anlegen braucht „bestätige“)* | Tabellen-ID (`tbl…`) von `Empfehlungsregeln`, sobald es die Tabelle gibt (ADR-0038). Leer oder keine gültige ID: Empfehlung ohne Regeln, die Tabelle wird nicht gelesen |
 | kanal_max_rabatt_prozent | **seit #460 von keinem Workflow gelesen** (kein Rabatt auf Kanal-Angebote). 10 (vorläufig; in Airtable gelesen 2026-12-09) | Bis #460: höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07). |
 | firma_name | StepSales | |
 | agent_persona | Lena Berger | |

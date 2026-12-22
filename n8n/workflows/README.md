@@ -714,6 +714,21 @@ Nur Quelltext, **nicht in n8n übernommen** und nichts aktiviert (erst nach „b
 
 Damit hat „Agent-Tools“ im Quelltext einen Airtable-Node und eine Verbindung mehr als die Fassung in n8n; die Gruppe `kanaele_empfehlen` hat vier statt drei Nodes. Vor der Übernahme `validate_workflow`, danach Vergleich nach [`docs/runbooks/n8n-abgleich.md`](../../docs/runbooks/n8n-abgleich.md). Tests: `agent/tests/test_n8n_marketing_aussagen.py`.
 
+## Quelltext weiter als n8n: `kanal_suchen`, Empfehlungsregeln, Listenpreis (#438, 2026-12-22)
+
+Nur Quelltext, **nicht in n8n übernommen** und nichts aktiviert (erst nach „bestätige“). Reihenfolge: zuerst „Agent-Tools“ übernehmen, dann den Agent deployen; der bisherige Workflow lehnt `kanal_suchen` mit `bad_request` ab. Neue Airtable-Felder, die Tabelle `Empfehlungsregeln` und die zwei Config-Schlüssel sind für die Übernahme nicht nötig ([`airtable/schema.md`](../../airtable/schema.md), Abschnitt „Kanal-Wissen“).
+
+| Workflow | Node | Änderung im Quelltext |
+| --- | --- | --- |
+| Agent-Tools | Validate request, Route by tool | zehntes Tool `kanal_suchen` (Ausgang 9) |
+| Agent-Tools | List active channels | keine Feldliste mehr, damit noch nicht angelegte Felder kein Fehler sind |
+| Agent-Tools | Search: list catalog (neu) | ganzer Katalog für `kanal_suchen`, zwei Seiten; danach „Channels: find statements“ |
+| Agent-Tools | Channels: options, Channels: rules table set? (neu) | nur mit gültiger ID in `Config.empfehlungsregeln_tabelle` weiter zu „Channels: find rules“ |
+| Agent-Tools | Channels: find rules (neu) | `Empfehlungsregeln` mit `{Aktiv}`, Tabelle als Ausdruck, `onError: continueRegularOutput`; Credential „StepSales Airtable“ |
+| Agent-Tools | Channels result | Empfehlung mit Berufsfeld und Regeln, Suche, Listenpreis mit Schalter `Config.kanal_listenpreis_nennen` |
+
+Die Gruppe `kanaele_empfehlen` ist geteilt: „Kanäle auswerten“ gehört jetzt beiden Tools. Regeln im [Vertrag](../../docs/contracts/tools-webhook.md). Zu prüfen bei der Übernahme: Der Node „Channels: find rules“ bekommt die Tabellen-ID über einen Ausdruck; ein Lauf damit steht aus.
+
 ## Quelltext weiter als n8n: Bestätigung im Code, Anruf↔Lead, stille Fälle (#523, 2026-12-21)
 
 Nur Quelltext, **nicht in n8n übernommen** und nichts aktiviert (erst nach „bestätige“). Reihenfolge: zuerst den Agent deployen, dann „Agent-Tools“ übernehmen, weil der Workflow Mails und Rechnungen ohne `email_confirmed` bzw. `purchase_confirmed` ablehnt und ein Agent-Stand vor #523 diese Kennzeichen nicht schickt ([Vertrag](../../docs/contracts/tools-webhook.md), „Bestätigung als Zustand“). „Nach Zahlung“ hängt nicht am Agent.

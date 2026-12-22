@@ -210,9 +210,10 @@ def test_statement_node_reads_only_existing_fields_of_the_new_table() -> None:
 
 
 def test_channel_node_reads_leistungen_from_schema() -> None:
+    """Ohne feste Feldliste: noch nicht angelegte Felder (ADR-0038 B und C) sind kein Fehler."""
     names = {f["name"] for f in TABLES["Kanäle"]["fields"]}
-    assert "Leistungen" in _fields("List active channels")
-    assert set(_fields("List active channels")) <= names
+    block = SRC[SRC.index("name: 'List active channels'") :]
+    assert "fields:" not in block[: block.index("credentials:")]
     assert {"Leistungen", "Quelle Inhalt", "Geprüft am", "Marketing-Aussagen"} <= names
 
 

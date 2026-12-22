@@ -103,6 +103,21 @@ async def test_fake_channels_have_services_and_statements() -> None:
     assert none["kanaele"] == [] and none["guenstigster"]["preis_netto"] == 400
 
 
+async def test_fake_search_covers_yes_and_no() -> None:
+    """ADR-0038: im Angebot, im Katalog ohne Angebot, unbekannt; Schlüssel wie in n8n."""
+    client = FakeToolsClient(call_id=ROOM)
+    yes = await client.call("kanal_suchen", {"suchbegriff": "Fachportal"})
+    assert yes["treffer"][0]["kanal_id"] == "recWEBTESTKANAL02" and yes["alternative"] is None
+    no = await client.call("kanal_suchen", {"suchbegriff": "Altportal"})
+    assert no["gefunden"] is True and no["treffer"][0]["anbietbar"] is False
+    assert "preis_netto" not in no["treffer"][0] and no["alternative"]["kanal_id"]
+    unknown = await client.call("kanal_suchen", {"suchbegriff": "gibtsnicht"})
+    assert unknown["gefunden"] is False and unknown["alternative"]
+    with pytest.raises(ToolRejected) as exc:
+        await client.call("kanal_suchen", {"suchbegriff": "-"})
+    assert exc.value.code == "invalid_query"
+
+
 async def test_fake_channel_offer_sums_prices_without_discount() -> None:
     client = FakeToolsClient(call_id=ROOM)
     ids = ["recWEBTESTKANAL01", "recWEBTESTKANAL02"]

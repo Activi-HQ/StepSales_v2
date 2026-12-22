@@ -36,6 +36,24 @@ Objection = Literal[
     "price", "timing", "trust", "authority", "existing_provider", "no_need", "other", "none"
 ]
 
+# ADR-0038 1.4: feste Einteilung von Stellen, kein Produktwissen. Gleiche Liste in n8n
+# (agent-tools.ts) und in airtable/schema.md; test_n8n_kanal_wissen.py hält sie gleich.
+Berufsfeld = Literal[
+    "pflege_soziales",
+    "medizin_praxis",
+    "handwerk_bau",
+    "produktion_instandhaltung",
+    "technik_ingenieure",
+    "it",
+    "logistik_lager",
+    "gastro_hotel",
+    "handel_kundenservice",
+    "buero_kaufmaennisch",
+    "vertrieb",
+    "ausbildung",
+    "sonstiges",
+]
+
 
 UNAVAILABLE_MESSAGE = (
     "System gerade nicht erreichbar. Nichts wurde gespeichert oder gesendet. "
@@ -234,6 +252,7 @@ class SalesAgent(Agent):
         region: str,
         dringlichkeit: str = "mittel",
         budget: float | None = None,
+        berufsfeld: Berufsfeld | None = None,
     ) -> dict[str, Any]:
         """Empfiehlt höchstens drei passende Kanäle aus dem Katalog mit Laufzeit, Preis
         (EUR netto), Pitch und Begründung. Nur aufrufen, wenn die Anweisungen den Katalog
@@ -244,6 +263,7 @@ class SalesAgent(Agent):
             region: Ort oder Region der Stelle, z. B. "Nürnberg".
             dringlichkeit: niedrig, mittel oder hoch.
             budget: Budget in EUR netto, nur wenn genannt.
+            berufsfeld: Berufsfeld, zu dem die Stelle gehört. Weglassen, wenn unklar.
         """
         dringlichkeit = (dringlichkeit or "mittel").strip().lower()
         if dringlichkeit not in ("niedrig", "mittel", "hoch"):
@@ -257,7 +277,37 @@ class SalesAgent(Agent):
         }
         if budget is not None:
             args["budget"] = budget
+        if berufsfeld is not None:
+            args["berufsfeld"] = berufsfeld
         return await self._call("kanaele_empfehlen", args)
+
+    @function_tool
+    async def kanal_suchen(
+        self,
+        context: RunContext,
+        suchbegriff: str,
+        berufsfeld: Berufsfeld | None = None,
+        region: str | None = None,
+    ) -> dict[str, Any]:
+        """Sucht ein bestimmtes Portal oder Produkt im ganzen Katalog und sagt, ob es im
+        Angebot ist; sonst mit einer Alternative. Nur aufrufen, wenn die Anweisungen den
+        Katalog nennen und die Person einen Namen nennt oder fragt, was darin enthalten ist.
+        Preise und Inhalte nur aus diesem Ergebnis nennen.
+
+        Args:
+            suchbegriff: Nur der Name, wie die Person ihn gesagt hat, ohne weitere Wörter.
+            berufsfeld: Berufsfeld der Stelle für die Alternative, nur wenn bekannt.
+            region: Ort oder Region der Stelle für die Alternative, nur wenn bekannt.
+        """
+        name = (suchbegriff or "").strip()
+        if not 2 <= len(name) <= 80:
+            raise ToolError("suchbegriff muss ein Name mit 2 bis 80 Zeichen sein")
+        args: dict[str, Any] = {"suchbegriff": name}
+        if berufsfeld is not None:
+            args["berufsfeld"] = berufsfeld
+        if region and region.strip():
+            args["region"] = region.strip()
+        return await self._call("kanal_suchen", args)
 
     @function_tool
     async def qualify_lead(
@@ -318,12 +368,13 @@ class SalesAgent(Agent):
         discount_reason: str | None = None,
     ) -> dict[str, Any]:
         """Erstellt ein Angebot, dem die Person zugestimmt hat: entweder für ein Paket
-        oder für ein bis drei Kanäle aus kanaele_empfehlen. Liefert offer_id, Endpreis
-        und Gültigkeit. Der Endpreis wird vom System berechnet.
+        oder für ein bis drei Kanäle aus kanaele_empfehlen oder kanal_suchen. Liefert
+        offer_id, Endpreis und Gültigkeit. Der Endpreis wird vom System berechnet.
 
         Args:
             package_id: Paket-ID aus get_packages, z. B. MULTI_M. Nicht zusammen mit kanal_ids.
-            kanal_ids: Ein bis drei kanal_id aus kanaele_empfehlen. Nicht zusammen mit package_id.
+            kanal_ids: Ein bis drei kanal_id aus kanaele_empfehlen oder kanal_suchen. Nicht
+                zusammen mit package_id.
             discount_percent: Rabatt in Prozent, nur wenn im Gespräch angeboten; sonst 0.
             discount_reason: Pflicht bei Rabatt, z. B. "Entscheidung diese Woche".
         """
