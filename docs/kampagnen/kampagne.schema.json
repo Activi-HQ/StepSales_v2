@@ -16,6 +16,8 @@
     "zahl_oder_leer": { "type": ["number", "null"], "minimum": 0 },
     "prozent_oder_leer": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
     "textliste": { "type": "array", "items": { "type": "string", "maxLength": 600 }, "maxItems": 30 },
+    "agententext_oder_leer": { "type": ["string", "null"], "maxLength": 600 },
+    "agentenliste": { "type": "array", "items": { "type": "string", "maxLength": 300 }, "maxItems": 8 },
     "spanne": {
       "type": "object",
       "additionalProperties": false,
@@ -66,7 +68,7 @@
       "additionalProperties": false,
       "required": ["beschreibung", "quelle", "positionen", "nicht_versprechen", "abschlussweg", "nach_dem_kauf"],
       "properties": {
-        "beschreibung": { "type": "string", "minLength": 3, "maxLength": 800 },
+        "beschreibung": { "type": "string", "minLength": 3, "maxLength": 600 },
         "quelle": { "enum": ["kanal_katalog", "eigene_liste"] },
         "positionen": {
           "type": "array",
@@ -143,22 +145,23 @@
           "portal": { "$ref": "#/$defs/text_oder_leer" },
           "ziel": { "type": "string", "minLength": 3, "maxLength": 400 },
           "einstieg": { "type": "string", "minLength": 3, "maxLength": 600 },
-          "fragen": { "$ref": "#/$defs/textliste" },
+          "fragen": { "$ref": "#/$defs/agentenliste" },
           "positionierung": { "type": "string", "minLength": 3, "maxLength": 600 },
           "einwaende": {
+            "description": "Einwand und Antwort stehen in Airtable in einer Zeile „Einwand => Antwort“. Die ganze Zeile hat höchstens 300 Zeichen; das prüft der Import.",
             "type": "array",
-            "maxItems": 20,
+            "maxItems": 8,
             "items": {
               "type": "object",
               "additionalProperties": false,
               "required": ["einwand", "antwort"],
               "properties": {
-                "einwand": { "type": "string", "maxLength": 300 },
-                "antwort": { "type": "string", "maxLength": 600 }
+                "einwand": { "type": "string", "maxLength": 295 },
+                "antwort": { "type": "string", "maxLength": 295 }
               }
             }
           },
-          "verboten": { "$ref": "#/$defs/textliste" },
+          "verboten": { "$ref": "#/$defs/agentenliste" },
           "rabatt_modus": { "enum": ["nie_als_einstieg", "aktion_darf_genannt_werden"] }
         }
       }
@@ -168,8 +171,8 @@
       "additionalProperties": false,
       "required": ["bezug", "hinweise"],
       "properties": {
-        "bezug": { "$ref": "#/$defs/text_oder_leer" },
-        "hinweise": { "$ref": "#/$defs/textliste" }
+        "bezug": { "$ref": "#/$defs/agententext_oder_leer" },
+        "hinweise": { "$ref": "#/$defs/agentenliste" }
       }
     },
     "aktionen": {
