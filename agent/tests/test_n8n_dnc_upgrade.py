@@ -202,6 +202,32 @@ def test_callback_leaves_an_ended_campaign(
     assert out.get("Kampagne") == (["recKAMPINBOUND001"] if moved else None)
 
 
+@pytest.mark.parametrize(
+    ("ende", "moved"),
+    [("2026-11-27", True), ("2026-11-30", False)],  # der letzte Tag zählt ganz
+)
+def test_campaign_must_last_until_the_agreed_call(code: str, ende: str, moved: bool) -> None:
+    # heute ist der 2026-11-26, vereinbart ist der 2026-11-30
+    lead = {"Kampagne": ["recKAMPALT0000001"], "Wählbar": True}
+    campaign = {"id": "recKAMPALT0000001", "Status": "Aktiv", "Ende": ende}
+    expected = ["recKAMPINBOUND001"] if moved else None
+    when = "2026-11-30T10:00:00+01:00"
+    out = _decide(code, "callback_agreed", INBOUND, lead, campaign, callback_iso=when)
+    assert out["_lead"].get("Kampagne") == expected
+    # Zweittermin: schedule_second_call hat die Zeit schon am Lead gespeichert
+    booked = lead | {"Nächster Versuch": when}
+    out = _decide(code, "second_appointment_booked", INBOUND, booked, campaign)
+    assert out["_lead"].get("Kampagne") == expected
+
+
+def test_past_attempt_on_the_lead_does_not_keep_an_ended_campaign(code: str) -> None:
+    lead = {"Kampagne": ["recKAMPALT0000001"], "Wählbar": True}
+    lead["Nächster Versuch"] = "2026-11-10T09:00:00.000Z"
+    campaign = {"id": "recKAMPALT0000001", "Status": "Aktiv", "Ende": "2026-11-25"}
+    out = _decide(code, "second_appointment_booked", INBOUND, lead, campaign)["_lead"]
+    assert out["Kampagne"] == ["recKAMPINBOUND001"]
+
+
 def test_inbound_appointment_is_released_only_when_the_agent_calls(code: str) -> None:
     booked = {"Status": "closed_lost", "Wählbar": True}
     lead = _decide(code, "second_appointment_booked", INBOUND, booked)["_lead"]
