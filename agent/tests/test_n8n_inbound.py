@@ -204,20 +204,50 @@ def test_company_search_ignores_legal_form(inbound_src: str) -> None:
     assert out["formula"] == "OR(FIND(LOWER('Muster Bau'), LOWER({Firma})))"
 
 
-def test_create_matches_existing_lead_only_by_caller_number(inbound_src: str) -> None:
-    req = _validate(
-        inbound_src,
-        _body(
-            "create_inbound_lead",
-            firma="TEST",
-            caller_number="+4930999999",
-            telefon="030 123456789",
+CALLER = "{Telefon normalisiert}='+4930999999'"
+SPOKEN = "{Telefon normalisiert}='+4930123456789'"
+
+
+@pytest.mark.parametrize(
+    ("args", "formula"),
+    [
+        ({"name": "Anna Test", "caller_number": "+4930999999"}, CALLER),
+        # genannte Nummer allein ordnet nie zu (#521)
+        ({"name": "Anna Test", "telefon": "030 123456789"}, "FALSE()"),
+        ({"firma": "GmbH", "telefon": "030 123456789"}, "FALSE()"),
+        # #645: genannte Nummer und Firma zusammen, auch ohne Anruferkennung
+        (
+            {"firma": "Musterbau GmbH", "telefon": "030 123456789"},
+            f"OR(FALSE(), AND(OR({SPOKEN}), FIND(LOWER('Musterbau'), LOWER({{Firma}}))))",
         ),
-    )
-    assert req["formula_caller"] == "{Telefon normalisiert}='+4930999999'"
-    src = inbound_src
-    block = src[src.index("name: 'Create: find by phone'") :][:700]
-    assert "json.formula_caller" in block and "json.formula_phone" not in block
+    ],
+)
+def test_create_finds_existing_lead_by_caller_id_or_number_and_company(
+    inbound_src: str, args: dict[str, Any], formula: str
+) -> None:
+    req = _validate(inbound_src, _body("create_inbound_lead", **args))
+    assert req["formula_create"] == formula
+    block = inbound_src.split("name: 'Create: find by phone'")[1].split("const createDecide")[0]
+    assert "json.formula_create" in block and "json.formula_phone" not in block
+
+
+def test_create_prefers_the_lead_of_the_caller_id(inbound_src: str) -> None:
+    args = {"firma": "Musterbau", "caller_number": "+4930999999", "telefon": "030 123456789"}
+    by_caller = {"id": "recTESTLEAD000002", "Telefon normalisiert": "+4930999999"}
+    for leads, lead_id in [([LEAD, by_caller], by_caller["id"]), ([LEAD], LEAD["id"])]:
+        out = first_json(
+            run_node(
+                extract_js(inbound_src, "Create: decide"),
+                nodes={
+                    "Validate inbound": [
+                        _validate(inbound_src, _body("create_inbound_lead", **args))
+                    ],
+                    "Load config": [],
+                    "Create: find by phone": leads,
+                },
+            )
+        )
+        assert (out["_action"], out["lead_id"]) == ("existing", lead_id)
 
 
 def test_create_returns_dnc_of_existing_lead(inbound_src: str) -> None:

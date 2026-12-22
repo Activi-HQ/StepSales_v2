@@ -87,7 +87,7 @@ Drei Regeln aus dem Vertrag, die man kennen muss:
 | --- | --- | --- |
 | `lookup_caller` | zu Beginn mit der Nummer des Anrufers, bei Bedarf erneut mit genannter Nummer, Firma oder Name | `identified`, bis zu drei Treffer, Hinweis, bei eindeutigem Treffer die `kampagne` |
 | `link_inbound_call` | wenn der Anrufer einen Treffer bestätigt hat | Anruf mit dem Lead verknüpft, `kampagne` |
-| `create_inbound_lead` | wenn es keinen Treffer gibt | neuer Lead (`Quelle Portal` = `inbound`, nicht wählbar) oder der vorhandene Lead zur Nummer |
+| `create_inbound_lead` | wenn es keinen Treffer gibt | neuer Lead (`Quelle Portal` = `inbound`, nicht wählbar) oder der vorhandene Lead zur Anrufernummer bzw. zu genannter Nummer und Firma (#645) |
 
 Jeder Aufruf schreibt den Anruf in `Anrufe` (Typ `inbound`) und sperrt den Lead für den Dispatcher. Der Agent merkt sich, welche Leads n8n vorgeschlagen hat; das Modell darf nur einen davon verknüpfen oder einen neuen Lead anlegen lassen. Anzeigentext und Link nimmt der Agent aus den Tool-Ergebnissen heraus, bevor das Modell sie sieht (`inbound.for_model`).
 
