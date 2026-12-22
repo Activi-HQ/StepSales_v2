@@ -269,8 +269,18 @@ test('Zeitüberschreitung beim Schreiben: neu lesen; angekommen = gespeichert, u
   for (const body of [approve(), reject()]) {
     const late = world({ fail: (kind) => (kind === 'patch' ? 'late' : undefined) });
     assert.equal((await answer(await late.post(body))).body.changed, true);
-    const lost = world({ fail: (kind) => (kind === 'patch' ? 'timeout' : undefined) });
-    assert.deepEqual(await answer(await lost.post(body)), { status: 502, body: { ok: false, code: 'airtable_error' } });
+  }
+  const lostReject = world({ fail: (kind) => (kind === 'patch' ? 'timeout' : undefined) });
+  assert.deepEqual(await answer(await lostReject.post(reject())), { status: 502, body: { ok: false, code: 'airtable_error' } });
+  // Eine Freigabe, die beim Nachlesen fehlt, kann noch ankommen: Wählbar aus und „unklar“, nie „nicht gespeichert“.
+  const lost = world({ fail: (kind, n) => (kind === 'patch' && n === 1 ? 'timeout' : undefined) });
+  assert.deepEqual(await answer(await lost.post(approve())), { status: 502, body: { ok: false, code: 'change_unclear' } });
+  assert.equal(lost.patches()[1].Wählbar, false);
+  assert.match(String(lost.logs()[1].Kurztext), /Ausführung unklar/);
+  // Scheitert auch die Rücknahme, verlangt die Antwort sofortiges Nachsehen; mit und ohne lesbaren Lead.
+  for (const readable of [true, false]) {
+    const stuck = world({ fail: (kind, n) => (kind === 'patch' ? 'timeout' : !readable && kind === 'getLead' && n >= 3 ? 500 : undefined) });
+    assert.deepEqual(await answer(await stuck.post(approve())), { status: 502, body: { ok: false, code: 'review_revert_failed' } });
   }
   const unclear = world({ fail: (kind, n) => (kind === 'patch' && n === 1 ? 'late' : kind === 'getLead' && n >= 3 ? 500 : undefined) });
   assert.deepEqual(await answer(await unclear.post(approve())), { status: 502, body: { ok: false, code: 'change_unclear' } });

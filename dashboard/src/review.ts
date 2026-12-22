@@ -185,6 +185,13 @@ export async function runReview(
     }
   };
 
+  /**
+   * Freigabe mit unbekanntem Ausgang: Sie kann schon stehen oder noch ankommen, ohne dass die Prüfung danach lief.
+   * Deshalb zurücknehmen und nie „nicht gespeichert“ melden; scheitert auch das, muss sofort jemand nachsehen.
+   */
+  const unclearApproval = async (): Promise<ControlResult> =>
+    notDone(fail(502, (await takeBack()) ? 'change_unclear' : 'review_revert_failed'), true);
+
   let written: Rec | null = null;
   try {
     const decidedAt = timeOf(fresh.fields['Prüfung am']);
@@ -202,13 +209,12 @@ export async function runReview(
     try {
       written = await w.get(TABLES.leads, req.id);
     } catch {
-      // Stand unbekannt: eine Freigabe sicherheitshalber zurücknehmen; eine Ablehnung schadet nicht.
-      if (approve) await takeBack();
-      return notDone(fail(502, 'change_unclear'), true);
+      // Eine Ablehnung mit unklarem Ausgang löst keinen Anruf aus; sie muss niemand zurücknehmen.
+      return approve ? unclearApproval() : notDone(fail(502, 'change_unclear'), true);
     }
     // Airtable lässt ein Häkchen-Feld ohne Haken in der Antwort weg.
     const arrived = Object.entries(fields).every(([name, want]) => (typeof want === 'boolean' ? (written?.fields[name] === true) === want : name === 'Prüfung Notiz' || written?.fields[name] === want));
-    if (!arrived) return notDone(errorCode(0));
+    if (!arrived) return approve ? unclearApproval() : notDone(errorCode(0));
   }
 
   if (approve) {

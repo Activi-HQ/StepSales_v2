@@ -293,8 +293,8 @@ Ablauf einer Freigabe: Lead und Firma prüfen, Eintrag im Fehler-Log, beide noch
 | `review_not_open`, `review_decided`, `review_changed` | inzwischen entschieden oder neu geprüft; nichts geändert | Liste ansehen, bei Bedarf neu entscheiden |
 | `review_company_unclear` | `Firma (Datensatz)` fehlt oder ist nicht lesbar, DNC an der Firma nicht prüfbar | Verknüpfung in Airtable prüfen |
 | `review_taken_back` | Lead oder Firma änderte sich im Moment des Schreibens, oder die Firma war danach nicht lesbar; Freigabe zurückgenommen. Der Lead steht auf `needs_review` oder, bei neuen Gründen oder einer Sperre, auf `blocked`, bis „Leads aus Firmen“ neu rechnet | steht er wieder in der Liste: neu entscheiden; sonst den nächsten Lauf abwarten |
-| `review_revert_failed` | wie oben, aber die Rücknahme scheiterte | **sofort** in Airtable `Wählbar` am Lead ausschalten |
-| `change_unclear` | Zeitüberschreitung, Stand nicht lesbar; bei einer Freigabe wurde versucht, `Wählbar` auszuschalten | Lead in Airtable ansehen |
+| `review_revert_failed` | Freigabe nicht mehr gültig oder ihr Ausgang unbekannt, und die Rücknahme scheiterte | **sofort** in Airtable `Wählbar` am Lead ausschalten |
+| `change_unclear` | Zeitüberschreitung, Ausgang unbekannt; bei einer Freigabe wurde `Wählbar` ausgeschaltet, die erste Änderung kann aber noch verspätet ankommen | Lead in Airtable ansehen, vor allem `Wählbar` |
 
 Die übrigen Codes (`log_failed_not_changed`, `not_changed_log_stale`, `auth`, `rate_limit`, `airtable_error`) bedeuten dasselbe wie bei den Schaltern.
 

@@ -90,7 +90,7 @@ Umsetzung von Entscheidung 4, zweiter Teil: weitere Schreibaktion neben den fün
 
 - Voice Control kann jetzt einen einzelnen Lead zum Anruf freigeben. Wer das Dashboard öffnen darf (Denis und Adel), darf das; eine feinere Rolle gibt es nicht.
 - `Prüfung Notiz` enthält bei Entscheidungen über das Dashboard die Adresse der Person. „Löschfrist Leads“ leert das Feld mit.
-- Restlücke: Airtable kennt kein bedingtes Schreiben. Lehnt jemand im selben Augenblick ab (zwischen dem zweiten Lesen und dem Schreiben), überschreibt die Freigabe das. Beide Entscheidungen stehen im Fehler-Log, wenn sie über Voice Control kamen.
+- Restlücke: Airtable kennt kein bedingtes Schreiben. Lehnt jemand im selben Augenblick ab (zwischen dem zweiten Lesen und dem Schreiben), überschreibt die Freigabe das; ebenso ein von Hand gesetztes `blocked` ohne neuen Grund. Beide Entscheidungen stehen im Fehler-Log, wenn sie über Voice Control kamen.
 
 ### Aus der Ergänzung vom 2026-12-17 (#510)
 
