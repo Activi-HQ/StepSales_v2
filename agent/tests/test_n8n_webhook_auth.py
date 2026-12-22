@@ -428,16 +428,22 @@ def test_livekit_failed_checks_lead_nowhere() -> None:
     chain = _chain("livekit-ereignisse.ts")
     # Fehlerausgänge von „Hash body“ und „Verify signature“ sind nicht verdrahtet.
     assert ".onError(" not in chain
-    # Verzweigungen gibt es nur nach der Signaturprüfung (#282: „Has call?“, „Lock lead?“).
-    assert chain.count("onFalse") == 2
+    # Verzweigungen gibt es nur nach der Signaturprüfung (#282: „Has call?“, „Lock lead?“;
+    # #532: „DNC pending?“, „DNC: has lead?“, „DNC: has call?“).
+    assert chain.count("onFalse") == 5
+    assert ".to(dncPending.onTrue(dncFindCall).onFalse(findLead))" in chain
     assert ".to(hasCall.onTrue(updateCall).onFalse(recheckAfterCall))" in chain
     assert ".to(isReserved.onTrue(leadPayload).onFalse(alertPayload))" in chain
     assert chain.index("onFalse") > chain.index(".to(checkSig)")
     # Bis zur bestandenen Prüfung liest und schreibt nichts in Airtable und startet keinen Workflow.
     gate = chain.index(".to(checkSig)")
-    for edge in ("findLead", "findCall", "updateLead", "refill", "writeAlert", "recheckAfterCall"):
+    for edge in (
+        "findCall", "updateLead", "refill", "writeAlert", "recheckAfterCall", "dncFindLeads",
+        "dncDecide", "dncWriteLog",
+    ):  # fmt: skip
         assert chain.index(f".to({edge})") > gate, edge
-    assert chain.index("onTrue(updateCall)") > gate
+    for branch in ("onTrue(updateCall)", "onFalse(findLead)", "onTrue(dncLockLead)"):
+        assert chain.index(branch) > gate, branch
     for name in ("LiveKit webhook", "Hash body", "Check event", "Check signature"):
         assert "credentials:" not in _node(src, name), name
 
