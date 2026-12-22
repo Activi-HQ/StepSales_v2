@@ -631,7 +631,7 @@ Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Deni
 - „Leads aus Firmen“ liest neu `Kampagnen` (Status Aktiv oder Test) und aktive `Lead-Regeln` und gibt sie an `buildLeadRows` (`lead-core` `2026-12-10.2`).
 - Eine Kampagne nimmt neue Leads, wenn sie läuft (Status `Aktiv`, `Test` nur für Testdaten; `Start` erreicht, `Ende` nicht vorbei) und mindestens eine aktive Lead-Regel passt: `Quellen` (leer = alle) enthält die Quelle einer Online-Anzeige, und das Alter der neuesten Anzeige liegt in `Anzeige Alter von/bis Tage`. Seit #216 prüft die Zuordnung auch Größe und Anzeigenzahl der Regel.
 - Passen mehrere, gewinnt die kleinste `Priorität` (1 = zuerst, leer = zuletzt), dann die `Kampagnen-ID`.
-- Neue Leads und bekannte Leads **ohne** Kampagne bekommen sie. Eine vorhandene Kampagne bleibt: Wann ein Lead in eine andere Kampagne wechseln darf, entscheidet Denis (#215, #73 Punkt 10).
+- Neue Leads und bekannte Leads **ohne** Kampagne bekommen sie. Eine vorhandene Kampagne blieb hier noch; seit der Entscheidung vom 2026-12-22 wechselt ein Lead jederzeit nach Priorität (Abschnitt „Kampagnenwechsel und Höchstalter der Anzeige“).
 - Passt keine Kampagne, bleibt `Leads.Kampagne` leer; der Dispatcher wählt den Lead dann nicht (#212).
 - Dubletten-Schutz (Verknüpfung, Firmen-Schlüssel, Telefon) und DNC gelten wie bisher über alle Kampagnen.
 - `lead-quellen.ts` und `anzeigentext-nachtragen.ts` sind nur neu erzeugt (gleiche Bibliothek), ihr Ablauf ist unverändert.
@@ -648,6 +648,7 @@ Vorher (`lead-core` bis `2026-12-10.13`): „Anzeige Alter bis Tage“ entschied
 
 Neu (`lead-core` `2026-12-11.4`, Eligibility `2026-12-11.1`): Feld `Lead-Regeln.Anrufbar Tage nach Abruf` (ganze Zahl 1 bis 90).
 
+- **Überholt am 2026-12-22 (Entscheidung Denis):** Die Obergrenze „Anzeige Alter bis Tage“ zählt wieder am Tag der Bewertung, siehe „Kampagnenwechsel und Höchstalter der Anzeige“. Der Rest dieses Abschnitts gilt weiter, für das Alter also nur noch das Mindestalter.
 - **Gesetzt:** Das Alter der Anzeige zählt am Tag, an dem sie zuletzt gesehen wurde (`adAge`, in `ruleFits` und bei `anzeige_zu_neu`). Die Regel nimmt keine Firma, deren Anzeigen länger als der Wert nicht gesehen wurden. `data_too_old` und das Fenster von „aktiv am Rekrutieren“ (`extractSignals`, `activeDays`) benutzen den Wert.
 - **Höchstalter für Leads, die ihre Kampagne behalten (Graphify an PR #356; nachgezogen 2026-12-15, `lead-core` `2026-12-15.1`, Eligibility `2026-12-15.1`):** Wird eine Anzeige später erneut gesehen und ist dann älter als „Anzeige Alter bis Tage“, sperrt die Bewertung den Lead mit `anzeige_zu_alt`. Sonst bliebe er in einer Kampagne für frische Anzeigen anrufbar. Der Lead wechselt dabei nicht in eine andere Kampagne (offen: #215, #73 Punkt 10). TheirStack liest jede Anzeige einmal; dort tritt der Fall nicht auf. Der Fix lag seit dem 2026-12-11 nur auf dem Branch `fix/215-fristen-je-kampagne` (nach dem Merge von PR #356 gepusht) und kam nicht nach `main`; gefunden bei der Branch-Hygiene am 2026-12-15. Nicht nach n8n übernommen.
 - **Leer oder ungültig** (0, negativ, über 90, keine ganze Zahl): alles wie vorher.
@@ -1751,9 +1752,43 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Schritte bis zum Betrieb, jeder mit eigenem „bestätige“:** fünf Config-Zeilen mit Werten (Denis; seit 2026-12-15 als Entwurf angelegt, Preis je Credit noch leer); Kostendeckel je Regel setzen; Aktivieren. Erledigt: Workflow in n8n übernommen (2026-12-15); Credential „StepSales Scraping Secret“ am Node „Start per Webhook“, Beschreibung angepasst, Webhook mit und ohne Secret aufgerufen (2026-12-17, #465).
 
+## Quelltext weiter als n8n: Kampagnenwechsel und Höchstalter der Anzeige (2026-12-22, #215)
+
+**Nur Quelltext. In n8n und in Airtable ist nichts geändert.** `lead-core` `2026-12-22.8`, Regeln `2026-12-22.1`, Zuordnung `2026-12-22.1`. Die Logik wirkt nur in „Leads aus Firmen“ (`buildLeadRows`); die anderen Workflows mit `lead-core` sind nur neu erzeugt. Grundlage: zwei Entscheidungen von Denis vom 2026-12-22, 13:28 Uhr (#215): Wechsel „Jederzeit nach Priorität“ und „Ja, er scheidet aus“, wenn die Anzeige zu alt wird. Die zweite ersetzt die Regel vom 2026-12-11.
+
+**1. Wechsel** (`campaignMove`, `moveOf`). Bei jedem Lauf wird für bekannte Leads neu geprüft, welche Kampagne nach Priorität gewinnt (`pickCampaign`, gleiche Bedingungen wie bei neuen Leads). Ist es eine andere, schreibt der Lauf `Leads.Kampagne` neu und bewertet den Lead nach der Regel der neuen Kampagne. Das gilt auch bei offenem Angebot und vereinbartem Rückruf; so stand es bei der gewählten Antwort. `Status`, `Rückruf am`, `Nächster Schritt`, `Wählbar`, `Versuche`, `Anzeige`, Termine und Angebote bleiben. `Angebote.Kampagne` und `Anrufe.Kampagne` behalten die Kampagne von damals.
+
+- Läuft die eigene Kampagne nicht mehr (beendet, pausiert, `Ende` vorbei) oder passt der Lead nicht mehr zu ihr, wechselt er auch in eine mit niedrigerer Priorität.
+- Gleiche Priorität ist kein Grund zu wechseln, solange die eigene Kampagne läuft und passt.
+- Passt keine Kampagne, bleibt das Feld, wie es ist.
+
+**2. Wer nicht wechselt:** DNC an Lead oder Firma (auch an einem zweiten Firmen-Datensatz desselben Leads); abgeschlossene Leads (nur die Wiederansprache #501 gibt ihnen eine neue Kampagne); ein Lead mit laufender Reservierung (`Reserviert bis` in der Zukunft; er wechselt im nächsten Lauf). „Leads lesen“ holt dafür `Reserviert bis`.
+
+**3. Höchstalter** (`tooOld`, Grund `anzeige_zu_alt`). Ist die neueste Anzeige der Firma **heute** älter als „Anzeige Alter bis Tage“ der Regel, nimmt die Regel keinen neuen Lead und ein Lead der Kampagne wird `blocked`, auch wenn die Anzeige noch online ist. Passt eine andere Kampagne (z. B. die für alte Anzeigen), wechselt er dorthin. Folge für Kampagne 1 (bis 14 Tage): Die 30 Tage aus „Anrufbar Tage nach Abruf“ werden dort nicht mehr ausgeschöpft. Das **Mindestalter** zählt weiter am Tag, an dem die Anzeige zuletzt gesehen wurde.
+
+**Annahmen, offen für Denis** (nirgends entschieden, vorsichtige Variante gebaut):
+
+- **Vereinbartes scheidet nicht aus.** Bei Rückruf mit Termin, Zweittermin, offenem Angebot (`proposal_pending`, `negotiating`, `verbally_closed`), Kauf oder laufendem Anruf zählt das Höchstalter wie vor dem 2026-12-22 am Tag des letzten Abrufs und nur mit „Anrufbar Tage nach Abruf“ (`leadInProgress`). `data_too_old` und „aktiv am Rekrutieren“ gelten auch für sie.
+- **Während eines Kaufs kein Wechsel** (`payment_pending`, `paid`, `onboarding_pending`).
+- **Ein Wechsel macht keinen anrufbaren Lead unanrufbar:** nicht in eine Kampagne, in der er gesperrt wäre, und nicht von anrufbar in die Prüfung.
+- **`Wählbar` bleibt beim Wechsel.** Ein freigegebener Lead kann danach ohne neue Freigabe in der neuen Kampagne angerufen werden.
+- **„Anzeige Alter bis Tage“ leer:** Es gilt die Vorgabe von 30 Tagen, wie schon bei der Zuordnung. In Airtable haben die drei angelegten Regeln laut `airtable/schema.md` einen Wert.
+
+**Bekannte Grenzen:**
+
+- Beides wirkt nur, wenn „Leads aus Firmen“ läuft, und das geht nur von Hand. Der Dispatcher liest den gespeicherten `Eligibility Status`; ohne Lauf bleibt ein Lead mit zu alter Anzeige wählbar. Eine Prüfung im Dispatcher bräuchte dort die Lead-Regeln, also alle 2 Minuten eine weitere Airtable-Abfrage.
+- Ob die neue Kampagne einen gültigen Leitfaden und eine Rechtsgrundlage hat, prüft der Wechsel nicht; ohne beides wählt der Dispatcher den Lead nicht. Beides gehört vor `Aktiv` (`docs/kampagnen/STATUS-REGELN.md`, Abschnitt 4).
+- Ein neues oder geändertes Angebot nach dem Wechsel rechnet mit den Aktionen der neuen Kampagne.
+- Bekannte Leads werden weiter nach allen Anzeigen der Firma bewertet, auch nach Ausbildungsanzeigen (#320). Eine Ausbildungsanzeige allein löst keinen Wechsel aus.
+- Treffen zwei Firmen-Datensätze denselben Lead, wechselt er nur, wenn beide zur selben Kampagne führen.
+
+**Tests:** `agent/tests/test_lead_campaign.py`, `agent/tests/test_lead_rules.py` (Abschnitte #215).
+
+**Live-Schritt (eigenes „bestätige“):** „Leads aus Firmen“ übernehmen und vergleichen (`docs/runbooks/n8n-abgleich.md`), dann ein Lauf von Hand. Der Lauf schreibt in Airtable: Er kann `Kampagne` und `Eligibility Status` vieler Leads ändern. Kein neues Airtable-Feld nötig. Rückfall: vorherige Version in n8n wiederherstellen; schon geänderte Kampagnen stehen im Verlauf des Datensatzes in Airtable.
+
 ## Quelltext weiter als n8n: Wiederansprache (2026-12-22, #501)
 
-**Nur Quelltext. In n8n und in Airtable ist nichts geändert; kein Workflow wurde übernommen oder ausgeführt, kein Config-Schlüssel angelegt.** `lead-core` steht im Repo auf `2026-12-22.9` (Regeln unverändert `2026-12-21.2`). Die Logik wirkt nur in „Leads aus Firmen“ (`buildLeadRows`); „Lead-Quellen (Apify)“, „Lead-Quellen (TheirStack)“, „TheirStack-Import“ und „Anzeigentext nachtragen“ betten `lead-core` ein und sind deshalb neu erzeugt, rufen `buildLeadRows` aber nicht auf. Grundlage: Entscheidung Denis vom 2026-12-17 (#500, Option B; E1 in #503).
+**Nur Quelltext. In n8n und in Airtable ist nichts geändert; kein Workflow wurde übernommen oder ausgeführt, kein Config-Schlüssel angelegt.** `lead-core` stand mit #501 auf `2026-12-22.7` (Regeln unverändert `2026-12-21.2`), mit #629 und #630 (Punkte 7 und 8) auf `2026-12-22.9`. Die Logik wirkt nur in „Leads aus Firmen“ (`buildLeadRows`); „Lead-Quellen (Apify)“, „Lead-Quellen (TheirStack)“, „TheirStack-Import“ und „Anzeigentext nachtragen“ betten `lead-core` ein und sind deshalb neu erzeugt, rufen `buildLeadRows` aber nicht auf. Grundlage: Entscheidung Denis vom 2026-12-17 (#500, Option B; E1 in #503).
 
 **Regel:** Jede neue Stellenanzeige einer bekannten Firma bringt einen neuen Anruf, außer die Firma oder der Lead steht auf DNC.
 
@@ -1771,9 +1806,9 @@ Geschrieben wird beim Neuanlauf: `Status` = `new`, `Wählbar` = aus, `Versuche` 
 
 **6. DNC:** an Lead (`DNC`, Status `dnc`) oder Firma (#518: Datensatz, Domain, Nummer, Firmen-Schlüssel) → weder Neuanlauf noch Anhängen.
 
-**7. Löschfrist (#629).** Der Neuanlauf schreibt seinen Zeitpunkt nach `Leads.Neuanlauf am`; „Löschfrist Leads“ rechnet ab dem späteren Wert aus diesem Zeitpunkt und dem bisherigen Startpunkt. Vorher war ein Lead mit altem letzten Kontakt in der Nacht nach dem Neuanlauf wieder fällig. Ein Lead ohne jede Kontaktangabe (`Telefon`, `Ansprechpartner`, `Rolle`, `E-Mail` leer, so hinterlässt ihn die Löschfrist) zählt in den Status `new`, `reached`, `qualified`, `proposal_pending`, `second_call_scheduled` und `negotiating` als abgeschlossen (`leadEmptied`), außer ein Rückruf steht noch an: Er ist nicht mehr anrufbar, erst eine neue Anzeige bringt wieder eine Nummer. **Das Feld `Neuanlauf am` ist in Airtable noch nicht angelegt.** Es muss vor der Übernahme von „Löschfrist Leads“ und „Leads aus Firmen“ da sein: Airtable lehnt eine Abfrage mit unbekanntem Feldnamen ab, der nächtliche Lauf bräche jede Nacht ab und es würde nichts gelöscht. „Löschfrist Leads“ hat in n8n keinen Error-Workflow (gelesen am 2026-12-22), der Ausfall würde also nicht gemeldet.
+**7. Löschfrist (#629).** Der Neuanlauf schreibt seinen Zeitpunkt nach `Leads.Neuanlauf am`; „Löschfrist Leads“ rechnet ab dem späteren Wert aus diesem Zeitpunkt und dem bisherigen Startpunkt. Vorher war ein Lead mit altem letzten Kontakt in der Nacht nach dem Neuanlauf wieder fällig. Ein von der Löschfrist geleerter Lead zählt in den Status `new`, `reached`, `qualified`, `proposal_pending`, `second_call_scheduled` und `negotiating` als abgeschlossen (`leadEmptied`): Er ist nicht mehr anrufbar, erst eine neue Anzeige bringt wieder eine Nummer. Geleert heißt: `Telefon`, `Ansprechpartner`, `Rolle` und `E-Mail` sind leer **und** die Frist aus `Config.loeschfrist_nicht_kunde_monate` (ungültig oder leer = 60) ist abgelaufen, mindestens aber 60 Tage (so weit im Voraus kann ein Zweittermin liegen). Leere Felder allein reichen nicht: Ein junger Lead, der nie Kontaktdaten hatte, läuft weiter, und die Entscheidung der Prüfung bleibt stehen. Ausgenommen sind Leads mit Rückruf in der Zukunft oder laufender Reservierung. „Config lesen“ und „Leads lesen“ holen dafür den Schlüssel bzw. `Neuanlauf am`. **Das Feld `Neuanlauf am` ist in Airtable noch nicht angelegt.** Es muss vor der Übernahme von „Löschfrist Leads“ und „Leads aus Firmen“ da sein: Airtable lehnt eine Abfrage mit unbekanntem Feldnamen ab, der nächtliche Lauf bräche jede Nacht ab und es würde nichts gelöscht. „Löschfrist Leads“ hat in n8n keinen Error-Workflow (gelesen am 2026-12-22), der Ausfall würde also nicht gemeldet.
 
-**8. Portal (#630).** `Quelle Portal` nennt nur noch die Portale, auf denen die Stelle aus `Anzeigen-Titel` steht: das Portal der Anzeige selbst, dazu weitere Portale, auf denen eine Anzeige mit demselben Titel online ist (`adPortals`). Das gilt beim Neuanlauf und bei neuen Leads. Vorher standen dort die Portale aller Anzeigen der Firma, und die Agentin nannte sie im Einstieg. Bestehende Leads ändert das nicht. Aktionen mit `Gilt für` = `portal` richten sich damit ebenfalls nach dem Portal dieser Anzeige. `Strategie` kommt weiter aus allen Anzeigen der Firma, die online sind.
+**8. Portal (#630).** `Quelle Portal` nennt nur noch die Portale, auf denen die Stelle aus `Anzeigen-Titel` steht: das Portal der Anzeige selbst und weitere Portale, auf denen eine Anzeige mit demselben Titel online ist (`adPortals`). Ist die Stelle nirgends mehr online, bleibt das Portal der Anzeige stehen. Das gilt beim Neuanlauf und bei neuen Leads. Vorher standen dort die Portale aller Anzeigen der Firma, und die Agentin nannte sie im Einstieg. Bestehende Leads ändert das nicht. Aktionen mit `Gilt für` = `portal` richten sich damit ebenfalls nach dem Portal dieser Anzeige. `Strategie` kommt weiter aus allen Anzeigen der Firma, die online sind.
 
 **Workflow „Leads aus Firmen“:** neuer Node „Config lesen“ (`wiederansprache_ab`, `max_attempts`, `retry_cycles`; ein Aufruf je Lauf, Fehler stoppt den Lauf nicht, sondern schaltet die Wiederansprache aus; `max_attempts` oder `retry_cycles`, die keine Zahl sind, zählen als leer: 12 bzw. 3). „Leads lesen“ holt zusätzlich `Versuche`, `Letzter Versuch`, `Rückruf am`, `Erstellt am`, `Ansprechpartner`, `Rolle`, `E-Mail`. „Leads berechnen“ reicht `createdTime` der Datensätze durch. Ein Node mehr als bisher.
 

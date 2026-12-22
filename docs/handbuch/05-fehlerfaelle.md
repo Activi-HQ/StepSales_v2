@@ -58,7 +58,7 @@ Meldung „Nicht gespeichert (*Code*)“. Es wurde **nichts** geändert.
 | ⏳ `Prompt-Version` zeigt nach einer Änderung die alte Version | neuer Leitfaden ist ungültig | Leitfaden-Regeln prüfen ([01](01-kampagnen.md), Schritt 6) |
 | ⏳ Rabatt einer Aktion wird nicht angeboten | Aktion aus, nicht im Zeitraum, über dem Deckel (wird still verworfen), falsche Ebene in „Gilt für“ | [01](01-kampagnen.md), Schritt 7 |
 | **Falscher Leitfaden oder falscher Rabatt ist live** | – | [Not-Stopp](03-alerts-und-tagesbericht.md#not-stopp), dann [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 4 |
-| Lead kommt in die falsche Kampagne | Priorität der Kampagnen, Lead-Regeln | Priorität prüfen. Wann ein Lead die Kampagne wechseln darf, ist **nicht entschieden** (#215) |
+| Lead kommt in die falsche Kampagne | Priorität der Kampagnen, Lead-Regeln | Priorität prüfen. ⏳ Nach der Übernahme von #215 wechselt ein Lead beim nächsten Lauf von „Leads aus Firmen“ von selbst in die Kampagne, die nach Priorität gewinnt |
 
 ⏳ = wirkt erst nach #281.
 

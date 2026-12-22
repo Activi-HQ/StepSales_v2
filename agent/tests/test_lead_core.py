@@ -2059,7 +2059,9 @@ def test_two_new_ads_in_one_run_are_one_restart() -> None:
     ],
 )
 def test_running_lead_is_not_reset_the_new_ad_is_only_linked(lead: dict) -> None:
-    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead(**lead)]))
+    # Nur die Kampagne des Leads läuft: der Wechsel nach Priorität (#215) ist ein eigenes Thema
+    only_b: dict[str, Any] = {"campaigns": [_re_camp("recKB", 2)]}
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead(**lead)], **only_b))
     assert not ({*RE_RESET, "Kampagne", "Anzeigen-Titel", "Telefon"} & set(upd)), upd
     # die Anzeige, für die angerufen wird, bleibt vorn
     assert upd["Anzeige"] == ["recA1", "recA2"]
@@ -2272,6 +2274,15 @@ def test_leads_aus_firmen_passes_config_to_the_restart() -> None:
     nodes["Leads lesen"] = [_re_lead(Status="new", Versuche=12) | {"Nächster Schritt": None}]
     for broken in ({"max_attempts": "zwölf"}, {"retry_cycles": "drei"}):
         assert _restarted(run(config_rows(wiederansprache_ab=RE_FROM, **broken))), broken
+    # #629: ein geleerter Lead gilt nach der Frist aus Config als abgeschlossen
+    emptied = _re_lead(**(RE_EMPTY | {"Status": "new", "Versuche": 0, "Nächster Schritt": None}))
+    nodes["Leads lesen"] = [emptied]
+    assert _restarted(
+        run(config_rows(wiederansprache_ab=RE_FROM, loeschfrist_nicht_kunde_monate="6"))
+    )
+    assert not _restarted(run(config_rows(wiederansprache_ab=RE_FROM)))
+    src = load_src("leads-aus-firmen.ts")
+    assert "{Schlüssel}='loeschfrist_nicht_kunde_monate'" in src and "'Neuanlauf am'" in src
 
 
 def test_inactive_lead_is_restarted() -> None:
@@ -2501,7 +2512,21 @@ def test_restart_keeps_the_leads_number_when_the_new_ad_has_none() -> None:
 
 # ---- #629: Neuanlauf und Löschfrist, #630: Portal der Anzeige ----
 
-RE_EMPTY = {"Telefon": "", "Ansprechpartner": "", "Rolle": "", "E-Mail": "", "Wählbar": False}
+# So hinterlässt die Löschfrist einen Lead: ohne Kontaktdaten, letzter Kontakt vor über 6 Monaten.
+RE_EMPTY = {
+    "Telefon": "",
+    "Ansprechpartner": "",
+    "Rolle": "",
+    "E-Mail": "",
+    "Wählbar": False,
+    "Erstellt am": "2026-01-10T10:00:00.000Z",
+    "Letzter Versuch": "2026-01-12T10:00:00.000Z",
+}
+
+
+def _re_emptied(lead: dict, **opts: Any) -> dict[str, Any]:
+    ads = [_re_old_ad(), _re_new_ad()]
+    return _re_update(_re_build(ads, [lead], **({"deletionMonths": 6} | opts)))
 
 
 def test_restart_records_its_time_for_the_deletion_period() -> None:
@@ -2519,7 +2544,7 @@ def test_restart_records_its_time_for_the_deletion_period() -> None:
 )
 def test_lead_emptied_by_the_deletion_period_restarts_with_a_new_ad(status: str) -> None:
     lead = _re_lead(**(RE_EMPTY | {"Status": status, "Versuche": 0, "Nächster Schritt": None}))
-    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead]))
+    upd = _re_emptied(lead)
     assert _restarted(upd) and upd["Telefon"] == "+49300000001", upd
 
 
@@ -2531,6 +2556,12 @@ def test_lead_emptied_by_the_deletion_period_restarts_with_a_new_ad(status: str)
         {"Rolle": "Leitung"},
         {"E-Mail": "test@example.invalid"},
         {"Rückruf am": "2026-12-05T10:00:00.000Z"},
+        {"Reserviert bis": "2026-12-05T10:00:00.000Z"},
+        # Frist nicht abgelaufen: ein Lead, der nie Kontaktdaten hatte, ist nicht geleert
+        {"Letzter Versuch": "2026-11-12T10:00:00.000Z"},
+        {"Letzter Versuch": None, "Erstellt am": "2026-11-10T10:00:00.000Z"},
+        {"Neuanlauf am": "2026-10-01T10:00:00.000Z"},
+        {"Letzter Versuch": None, "Erstellt am": None},
         {"Status": "verbally_closed"},
         {"Status": "payment_pending"},
         {"Status": "paid"},
@@ -2539,14 +2570,33 @@ def test_lead_emptied_by_the_deletion_period_restarts_with_a_new_ad(status: str)
 )
 def test_lead_with_contact_data_callback_or_purchase_keeps_running(kept: dict) -> None:
     lead = _re_lead(**(RE_EMPTY | {"Status": "new", "Versuche": 0, "Nächster Schritt": None}))
-    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead | kept]))
+    upd = _re_emptied(lead | kept | {"Prüfung Entscheidung": "abgelehnt"})
     assert not _restarted(upd) and "Neuanlauf am" not in upd, upd
+    assert "Prüfung Entscheidung" not in upd  # die Entscheidung eines Menschen bleibt
+
+
+@pytest.mark.parametrize(
+    ("months", "last", "restarts"),
+    [
+        (6, "2026-05-29T10:00:00.000Z", True),
+        (6, "2026-06-02T10:00:00.000Z", False),
+        (1, "2026-10-15T10:00:00.000Z", False),  # jünger als der späteste Zweittermin (60 Tage)
+        (1, "2026-09-15T10:00:00.000Z", True),
+        (None, "2026-01-12T10:00:00.000Z", False),  # Config fehlt: 60 Monate, wie in der Löschfrist
+        (0, "2026-01-12T10:00:00.000Z", False),
+    ],
+)
+def test_emptied_needs_the_configured_deletion_period(
+    months: int | None, last: str, restarts: bool
+) -> None:
+    lead = _re_lead(**(RE_EMPTY | {"Status": "new", "Versuche": 0, "Letzter Versuch": last}))
+    assert _restarted(_re_emptied(lead, deletionMonths=months)) is restarts
 
 
 @pytest.mark.parametrize("lock", [{"DNC": True}, {"Status": "dnc"}])
 def test_emptied_dnc_lead_stays_locked(lock: dict) -> None:
     lead = _re_lead(**(RE_EMPTY | {"Status": "new", "Versuche": 0} | lock))
-    assert _untouched(_re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead])))
+    assert _untouched(_re_emptied(lead))
 
 
 @pytest.mark.parametrize("old_online", [False, True])
@@ -2569,6 +2619,26 @@ def test_new_lead_names_only_the_portal_of_its_ad() -> None:
     other = _re_old_ad() | {"Quelle": "stepstone", "Zuletzt gesehen": "2026-11-20T09:00:00+01:00"}
     new = _re_build([other, _re_new_ad(Quelle="indeed")], [])["create"][0]
     assert (new["Anzeigen-Titel"], new["Quelle Portal"]) == ("Lagerist (m/w/d)", "indeed")
+
+
+def test_new_lead_from_an_offline_ad_prefers_the_portal_where_the_job_is_online() -> None:
+    gone = _re_new_ad(Quelle="stepstone", Online=False)
+    live = _re_new_ad("recA3", Quelle="indeed", **{"Zuletzt gesehen": "2026-11-29T09:00:00+01:00"})
+    new = _re_build([gone, live], [])["create"][0]
+    assert new["Anzeige"] == ["recA2"] and new["Quelle Portal"] == "indeed"
+
+
+def test_portals_of_an_ad() -> None:
+    def portals(*ads: tuple[str, str, bool]) -> str:
+        rows = [{"source": s, "title": t, "online": o} for s, t, o in ads]
+        return call(f"(() => {{ const p = {js(rows)}; return adPortals(p[0], p); }})()")
+
+    assert portals(("indeed", "A", True), ("stepstone", "B", True)) == "indeed"
+    # nirgends mehr online: das Portal, auf dem die Anzeige stand
+    assert portals(("stepstone", "A", False), ("indeed", "B", True)) == "stepstone"
+    # ohne Titel zählt nur die Anzeige selbst
+    assert portals(("indeed", "", True), ("stepstone", "", True)) == "indeed"
+    assert call("adPortals(undefined, [])") == ""
 
 
 def test_opening_sentence_names_the_portal_the_ad_is_on(call_ctx: Any) -> None:

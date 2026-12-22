@@ -303,7 +303,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #218 | Claude | `Config` vervollständigen | geschlossen 2026-12-10 | #248, #265, #272 |
 | #210 | Claude | Agent: Basis-Prompt, Kampagne im Dispatch-Vertrag | offen | #268, #276. Offen: Deploy (#281), Ausgangswert (#112) |
 | #212 | Claude | Dispatcher: nur laufende Kampagnen | geschlossen 2026-12-14 | #269. In n8n übernommen am 2026-12-11 (inaktiv). Veröffentlichen mit dem Agent-Deploy: #281 |
-| #215 | Claude | Zuordnung: ein Lead, eine Kampagne | offen | #270, #356, #359, #378, #384. „Leads aus Firmen“ in n8n seit 2026-12-14 auf `main` `9962d09` (inaktiv). Offen: Regel für den Wechsel in eine andere Kampagne (Entscheidung Denis), Zuordnung des Bestands (Lauf erst, wenn Kampagne 1 „Aktiv“ ist), Frage vom 2026-12-11 im Ticket |
+| #215 | Claude | Zuordnung: ein Lead, eine Kampagne | offen | #270, #356, #359, #378, #384. „Leads aus Firmen“ in n8n seit 2026-12-14 auf `main` `9962d09` (inaktiv). Wechsel nach Priorität und Höchstalter der Anzeige (Entscheidungen Denis, 2026-12-22): Quelltext, noch nicht in n8n. Offen: Übernahme, Zuordnung des Bestands (Lauf erst, wenn Kampagne 1 „Aktiv“ ist), Annahmen in der README |
 | #213 | Claude | Aktionen in Angebot, Mail und Rechnung | geschlossen 2026-12-10 | #271. Übernahme nach n8n steht aus (#281); Zeile in der Vorlage `offer_v1` |
 | #214 | Claude | Inbound: Leitfaden über `lookup_caller` | offen | #273. Offen: Übernahme. Inbound-Szenarien KA06 und KA07 stehen seit #224 in `docs/testing/SCENARIOS.md`; gelaufen ist keines |
 | #211 | Denis | Kampagne 1 befüllen: Leitfäden | geschlossen 2026-12-22 | drei Leitfäden (`standard`, `indeed`, `stepstone`) im Status „Test“ |
