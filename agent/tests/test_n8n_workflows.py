@@ -1563,6 +1563,7 @@ def _fresh_lead(lead_id: str = "recTESTLEAD000001") -> dict[str, Any]:
         "Telefon": "+4930123456789",
         "Versuche": 0,
         "Firma": "TEST Musterbau GmbH",
+        "Kampagne": [SEL_CAMPAIGN["campaign_record_id"]],
     }
 
 
