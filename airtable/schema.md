@@ -67,7 +67,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Stellenanzeigen.Quelle, Quell-Läufe.Quelle | stellenanzeigen · stepstone · indeed |
 | Stellenanzeigen.Sprache | de · en · unbekannt (nur de wird verarbeitet) |
 | Quell-Läufe.Status | running · succeeded · failed · partial |
-| Abfrageliste.Typ | text_kurz · text_lang · datei · auswahl · ja_nein · datum · url · email · telefon |
+| Abfrageliste.Typ | text_kurz · text_lang · datei · auswahl · ja_nein · datum · url · email · telefon; dazu `bestaetigung` (Pflicht-Häkchen, #72), **in Airtable noch nicht angelegt** (Anlegen braucht „bestätige“, erst nach der Übernahme von „Nach Zahlung“) |
 | Fehler-Log.Stufe | info · warn · error · critical (error und critical lösen einen Alert aus) |
 | Fehler-Log.Quelle | n8n · agent · stripe · dashboard · sonstige |
 

@@ -360,11 +360,13 @@ if (sub['Status'] !== 'offen') return fail('Ihre Angaben liegen uns bereits vor.
 const qs = rows('Form: find questions').sort((a, b) => (Number(a['Reihenfolge']) || 0) - (Number(b['Reihenfolge']) || 0));
 if (!qs.length) return fail('Das Formular ist gerade nicht verfügbar. Bitte antworten Sie auf unsere E-Mail.');
 if (sub['Testdaten'] !== true && qs.some((q) => q['Platzhalter'] === true)) return fail('Das Formular ist gerade nicht verfügbar. Bitte antworten Sie auf unsere E-Mail.');
-const types = { text_kurz: 'text', text_lang: 'textarea', datei: 'file', auswahl: 'dropdown', ja_nein: 'radio', datum: 'date', url: 'text', email: 'email', telefon: 'text' };
+const types = { text_kurz: 'text', text_lang: 'textarea', datei: 'file', auswahl: 'dropdown', ja_nein: 'radio', bestaetigung: 'checkbox', datum: 'date', url: 'text', email: 'email', telefon: 'text' };
 const fields = qs.map((q, i) => {
   const t = types[q['Typ']] || 'text';
   const label = String(q['Frage'] || '').replace(/^PLATZHALTER:\\s*/, '') + (q['Hilfetext'] ? ' (' + String(q['Hilfetext']).trim() + ')' : '');
   const f = { fieldLabel: label, fieldName: 'q' + (i + 1), fieldType: t, requiredField: q['Pflicht'] === true };
+  // #72: ein Häkchen, ohne das das Formular nicht abgeht, auch wenn „Pflicht“ in Airtable fehlt
+  if (t === 'checkbox') { f.requiredField = true; f.fieldOptions = { values: [{ option: 'Ja, ich bestätige das.' }] }; }
   if (q['Typ'] === 'url') f.placeholder = 'https://';
   if (q['Typ'] === 'telefon') f.placeholder = '+49 …';
   if (t === 'file') f.multipleFiles = true;
