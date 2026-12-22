@@ -81,7 +81,7 @@ Die Call-ID eines eingehenden Anrufs enthält keine Anrufernummer (#521, M24): R
 
 | Tabelle | Was |
 | --- | --- |
-| `Anrufe` | Upsert per `Call-ID`: `Typ = inbound`, `Agent = stepsales-inbound`, `Modell = inbound`, `Anrufer-Nummer`, `Start` (nur beim ersten Mal), `Lead` sobald bekannt, `Testdaten` |
+| `Anrufe` | Upsert per `Call-ID`: `Typ = inbound`, `Agent = stepsales-inbound`, `Modell = OpenAI` (#580, Anbieter statt Rolle oder Modellversion), `Anrufer-Nummer`, `Start` (nur beim ersten Mal), `Lead` sobald bekannt, `Testdaten` |
 | `Leads` | `Reserviert bis` = jetzt + `Config.inbound_hold_minutes` (Standard 60, min. 5) – sperrt den Lead für den Dispatcher |
 | `Leads` | nur bei `create_inbound_lead` ohne Dublette: neuer Datensatz |
 

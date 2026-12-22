@@ -121,6 +121,58 @@ def test_lookup_without_unique_match_asks_for_confirmation(inbound_src: str) -> 
     assert none["callRec"]["Testdaten"] is True
 
 
+def test_inbound_call_records_write_openai_provider_not_role(inbound_src: str) -> None:
+    """#580: Anrufe.Modell ist der Anbieter. Vorher stand bei Inbound die Rolle ``inbound``;
+    eine Regression würde Auswertungen und den Vertrag wieder mit der Rolle füllen."""
+    lookup = _lookup(inbound_src, [LEAD])
+    assert lookup["callRec"]["Modell"] == "OpenAI"
+    assert lookup["callRec"]["Agent"] == "stepsales-inbound"
+    assert lookup["callRec"]["Modell"] != "inbound"
+
+    req = _validate(inbound_src, _body("link_inbound_call", lead_id=LEAD["id"]))
+    linked = first_json(
+        run_node(
+            extract_js(inbound_src, "Link: build"),
+            nodes={
+                "Validate inbound": [req],
+                "Load config": config_rows(),
+                "Link: get lead": [LEAD],
+                "Find call": [],
+            },
+        )
+    )
+    assert linked["_action"] == "link"
+    assert linked["callRec"]["Modell"] == "OpenAI"
+    assert linked["callRec"]["Agent"] == "stepsales-inbound"
+
+    create_req = _validate(
+        inbound_src, _body("create_inbound_lead", firma="TEST", caller_number="+4930123456789")
+    )
+    decide = first_json(
+        run_node(
+            extract_js(inbound_src, "Create: decide"),
+            nodes={
+                "Validate inbound": [create_req],
+                "Load config": [],
+                "Create: find by phone": [LEAD],
+            },
+        )
+    )
+    payload = first_json(
+        run_node(
+            extract_js(inbound_src, "Create: call payload"),
+            nodes={
+                "Validate inbound": [create_req],
+                "Load config": [],
+                "Create: decide": [decide],
+                "Find call": [],
+            },
+        )
+    )
+    assert payload["Modell"] == "OpenAI"
+    assert payload["Agent"] == "stepsales-inbound"
+
+
 def test_link_rejects_call_bound_to_other_lead(inbound_src: str) -> None:
     req = _validate(inbound_src, _body("link_inbound_call", lead_id=LEAD["id"]))
     out = first_json(

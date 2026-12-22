@@ -16,6 +16,7 @@ from n8n_code import extract_js, first_json, load_src, run_node
 
 from stepsales_agent.call_context import parse_metadata
 from stepsales_agent.campaign import call_labels
+from stepsales_agent.config import AGENT_NAMES
 
 NOW = "2026-12-10T10:00:00+01:00"
 GATE = {
@@ -319,6 +320,44 @@ def test_build_dispatch_writes_campaign_to_call_and_metadata(build_code: str) ->
     # gleiches Format wie im Agent
     assert (out["Strategie"], out["Prompt-Version"]) == call_labels(ctx.campaign)
     assert json.loads(out["_metadata"])["campaign"]["id"] == "TEST_KAMPAGNE_1"
+
+
+def _dispatch_row(build_code: str, agent: str) -> dict[str, Any]:
+    sel = {
+        "lead_id": "recLEAD0000000001",
+        "phone": "+4930100000001",
+        "room": "call-LEAD0000000001-x",
+        "agent": agent,
+        "call_type": "erstgespraech",
+        **SEL_CAMPAIGN,
+    }
+    return first_json(
+        run_node(
+            build_code,
+            nodes={
+                "Select calls": [sel],
+                "Find first calls": [],
+                "Find postings": [],
+                "Confirm reservation": [
+                    {"id": "recLEAD0000000001", "Firma": "TEST GmbH", "Testdaten": True}
+                ],
+            },
+        )
+    )
+
+
+def test_build_dispatch_writes_provider_not_model_version(build_code: str) -> None:
+    """#580: Anrufe.Modell trägt den Anbieter. Eine neue Modellversion darf die Zeile nicht
+    wieder zur Versionsnummer machen — sonst stehen in Airtable gemischte Werte, und niemand
+    merkt es, weil keine Auswertung das Feld liest."""
+    expected = {"stepsales-gptlive": "OpenAI", "stepsales-gemini": "Google"}
+    assert set(AGENT_NAMES.values()) == set(expected)
+    for agent, provider in expected.items():
+        row = _dispatch_row(build_code, agent)
+        assert row["Modell"] == provider
+        assert row["Agent"] == agent
+        assert "gpt-live" not in str(row["Modell"]).lower()
+        assert row["Modell"] != "inbound"
 
 
 def test_campaign_nodes_read_only_needed_fields() -> None:

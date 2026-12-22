@@ -559,6 +559,38 @@ async def test_callback_agreed_with_a_deviating_time_is_rejected() -> None:
     assert client.calls == []
 
 
+async def test_callback_agreed_accepts_a_week() -> None:
+    """#592 / #60: nur Woche ist eine gültige Zeitangabe; n8n legt sie in die Anrufzeiten."""
+    client = FakeClient()
+    agent, _ = _agent(client)
+    await agent.confirm_callback(None, start_iso=" 2026-W50 ", confirmed=True)
+    await agent.log_call_outcome(None, outcome="callback_agreed", summary="Rückruf")
+    assert client.calls[0][1]["callback_iso"] == "2026-W50"
+
+
+async def test_callback_confirmation_can_be_corrected() -> None:
+    """#592: Korrektur im Gespräch braucht ein neues confirm_callback; die alte Zeit gilt nicht."""
+    client = FakeClient()
+    agent, state = _agent(client)
+    await agent.confirm_callback(None, start_iso="2026-12-09T14:30:00+01:00", confirmed=True)
+    await agent.confirm_callback(None, start_iso="2026-12-10T09:00:00+01:00", confirmed=True)
+    assert state.confirmed_callback_iso == "2026-12-10T09:00:00+01:00"
+    with pytest.raises(ToolError, match="weicht"):
+        await agent.log_call_outcome(
+            None,
+            outcome="callback_agreed",
+            summary="Rückruf",
+            callback_iso="2026-12-09T14:30:00+01:00",
+        )
+    await agent.log_call_outcome(
+        None,
+        outcome="callback_agreed",
+        summary="Rückruf",
+        callback_iso="2026-12-10T09:00:00+01:00",
+    )
+    assert client.calls[0][1]["callback_iso"] == "2026-12-10T09:00:00+01:00"
+
+
 async def test_second_appointment_booked_is_not_gated_yet() -> None:
     """#592, Akzeptanzkriterium 5: `second_appointment_booked` hat dieselbe Fehlerklasse, ist
     aber nicht abgesichert – hier festgehalten, nicht behoben. Wird das Gate ergänzt, fällt
