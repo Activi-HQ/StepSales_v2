@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from typing import Any
 
@@ -412,3 +413,80 @@ def test_telegram_failure_still_shows_thanks_page(src: str) -> None:
     block = src[start : start + 300]
     # ein Fehler beim Schreiben ins Fehler-Log darf dem Kunden keine Fehlerseite zeigen
     assert "onError: 'continueRegularOutput'" in block and "T_FEHLERLOG" in block
+
+
+def _file_payload(src: str, sizes: dict[str, int]) -> list[dict[str, Any]]:
+    """„File payload“ mit Dateien am Formular-Node; der Input (Airtable) hat wie in n8n keine."""
+    files = {
+        k: {
+            "fileName": f"{k}.png",
+            "mimeType": "image/png",
+            "data": base64.b64encode(b"x" * n).decode(),
+        }
+        for k, n in sizes.items()
+    }
+    form = "({ binary: " + json.dumps(files) + " })"
+    code = extract_js(src, "File payload").replace("$('Form: questions').first()", form)
+    nodes = {"Collect answers": [{"files": list(files)}], "Build form": [{"sub_id": "recSUB"}]}
+    return [i["json"] for i in run_node(code, nodes=nodes)]
+
+
+def test_file_is_read_from_the_form_not_from_the_airtable_input(src: str) -> None:
+    out = _file_payload(src, {"q2_0": 3})
+    assert len(out) == 1 and "/recSUB/" in out[0]["url"]
+    assert out[0]["body"] == {
+        "contentType": "image/png",
+        "filename": "q2_0.png",
+        "file": base64.b64encode(b"xxx").decode(),
+    }
+
+
+def test_file_limit_is_five_mb(src: str) -> None:
+    limit = 5 * 1024 * 1024
+    out = _file_payload(src, {"gross": limit + 1, "passt": limit})
+    assert [o["body"]["filename"] for o in out] == ["passt.png"]
+    assert _file_payload(src, {"gross": limit + 1}) == [{"_skip": True}]
+
+
+@pytest.mark.parametrize(
+    ("uploads", "lost"),
+    [
+        ([{"id": "recSUB"}, {"id": "recSUB"}], 0),
+        ([{"id": "recSUB"}, {"error": {"message": "413"}}], 1),
+        ([{"id": "recSUB"}], 1),  # eine Datei war zu groß
+        (None, 2),  # alle zu groß: „Upload file“ lief nicht
+    ],
+)
+def test_lost_files_are_logged_without_names(
+    src: str, uploads: list[dict[str, Any]] | None, lost: int
+) -> None:
+    build = {"sub_id": "recSUB", "lead_id": LEAD["id"], "test": True}
+    nodes: dict[str, list[dict[str, Any]]] = {
+        "Form: load config": config_rows(telegram_chat_id="-100123"),
+        "Build form": [build],
+        "Collect answers": [{"files": ["q2_0", "q2_1"], "text": "Logo:\nAnna Test.png"}],
+    }
+    if uploads is not None:
+        nodes["Upload file"] = uploads
+    task = first_json(run_node(extract_js(src, "Task text"), nodes=nodes))
+    assert task["lost"] == lost
+    assert f"Dateien: {2 - lost} (in Airtable)" in task["text"]
+
+    def logs(result: dict[str, Any]) -> list[dict[str, Any]]:
+        out = run_node(
+            extract_js(src, "Task sent?"),
+            nodes={"Task text": [task], "Build form": [build]},
+            input_json=result,
+            now=NOW,
+        )
+        return [i["json"] for i in out]
+
+    ok = logs({"ok": True, "result": {"message_id": 7}})
+    if not lost:
+        assert ok == [{"_skip": True}]
+        return
+    assert [entry["Kurztext"] for entry in ok] == ["Datei nicht gespeichert · recSUB"]
+    assert ok[0]["Stufe"] == "error" and ok[0]["Meldung"].startswith(f"{lost} Datei(en)")
+    assert "Anna" not in json.dumps(ok, ensure_ascii=False)
+    # scheitert auch Telegram, stehen beide Einträge im Fehler-Log
+    assert len(logs({"error": "x"})) == 2

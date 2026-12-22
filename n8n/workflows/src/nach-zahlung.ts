@@ -451,7 +451,10 @@ const form = $('Form: questions').first();
 const out = [];
 for (const k of c.files) {
   const meta = form.binary[k];
-  const buf = await this.helpers.getBinaryDataBuffer(0, k);
+  // #639: Dateiobjekt statt Name, denn der Input („Save answers“, Airtable) enthält keine Dateien. Was hier oder in
+  // „Upload file“ ausfällt, zählt „Task text“, und „Task sent?“ schreibt es ins Fehler-Log.
+  let buf;
+  try { buf = await this.helpers.getBinaryDataBuffer(0, meta); } catch (e) { continue; }
   if (buf.length > 5 * 1024 * 1024) continue;
   out.push({ json: { url: 'https://content.airtable.com/v0/appLXW1HK6fe213yO/' + subId + '/fldFhNnIEyVc8B9Ad/uploadAttachment', body: { contentType: meta.mimeType || 'application/octet-stream', filename: meta.fileName || k, file: buf.toString('base64') } } });
 }
@@ -489,9 +492,11 @@ const b = $('Build form').first().json;
 const c = $('Collect answers').first().json;
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const link = 'https://airtable.com/appLXW1HK6fe213yO/tblSsyBF6mAQkjGiY/' + b.sub_id;
+const sent = $('Upload file').isExecuted ? $('Upload file').all().filter((i) => i.json.id && i.json.error === undefined).length : 0;
+const lost = Math.max(0, c.files.length - sent);
 const head = (b.test ? '[TEST] ' : '') + '📝 Neue Anzeige zur Veröffentlichung';
-const body = head + '\\n\\n' + c.text + (c.files.length ? '\\n\\nDateien: ' + c.files.length + ' (in Airtable)' : '') + '\\n\\nNach Veröffentlichung in Airtable Status auf „veröffentlicht“ setzen: ' + link;
-return [{ json: { chat: cfg.telegram_chat_id || '', text: esc(body.slice(0, 3900)) } }];`
+const body = head + '\\n\\n' + c.text + (c.files.length ? '\\n\\nDateien: ' + sent + ' (in Airtable)' + (lost ? ', ' + lost + ' nicht gespeichert (siehe Fehler-Log)' : '') : '') + '\\n\\nNach Veröffentlichung in Airtable Status auf „veröffentlicht“ setzen: ' + link;
+return [{ json: { chat: cfg.telegram_chat_id || '', text: esc(body.slice(0, 3900)), lost: lost } }];`
     }
   },
   output: [{ json: { chat: '-100123', text: 'Neue Anzeige' } }]
@@ -522,8 +527,12 @@ const taskCheck = node({
 const t = $('Task text').first().json;
 const b = $('Build form').first().json;
 const failed = !t.chat || r.error !== undefined || r.ok === false || (r.ok !== true && r.result === undefined && r.message_id === undefined);
-if (!failed) return [{ json: { _skip: true } }];
-return [{ json: { 'Kurztext': 'Telegram-Aufgabe gescheitert · ' + b.sub_id, 'Zeit': DateTime.now().toUTC().toISO(), 'Quelle': 'n8n', 'Stufe': 'error', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': 'Angaben sind eingereicht, aber die Aufgabe ging nicht per Telegram ans Team' + (t.chat ? '' : ' (Config.telegram_chat_id ist leer)') + '. Einreichung in Airtable öffnen, Anzeige veröffentlichen und Status auf „veröffentlicht“ setzen.', 'Lead-ID': b.lead_id || '', 'Testdaten': b.test === true } }];`
+const log = (kurz, meldung) => ({ json: { 'Kurztext': kurz + ' · ' + b.sub_id, 'Zeit': DateTime.now().toUTC().toISO(), 'Quelle': 'n8n', 'Stufe': 'error', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': meldung, 'Lead-ID': b.lead_id || '', 'Testdaten': b.test === true } });
+const logs = [];
+// #639: nur die Anzahl, keine Dateinamen (können Personendaten enthalten)
+if (t.lost > 0) logs.push(log('Datei nicht gespeichert', t.lost + ' Datei(en) aus dem Formular fehlen in der Einreichung: größer als 5 MB, nicht lesbar oder von Airtable abgelehnt. Die Antworten sind gespeichert.'));
+if (failed) logs.push(log('Telegram-Aufgabe gescheitert', 'Angaben sind eingereicht, aber die Aufgabe ging nicht per Telegram ans Team' + (t.chat ? '' : ' (Config.telegram_chat_id ist leer)') + '. Einreichung in Airtable öffnen, Anzeige veröffentlichen und Status auf „veröffentlicht“ setzen.'));
+return logs.length ? logs : [{ json: { _skip: true } }];`
     }
   },
   output: [{ json: { _skip: true } }]
@@ -552,7 +561,7 @@ const invalid = node({
   output: [{ json: {} }]
 });
 
-const note = sticky('## StepSales – Nach Zahlung (#62)\nAlle 10 Min.: Zahlung paid ohne Einreichung → Einreichung (Token) + Lead onboarding_pending; nächster Lauf mailt den Formular-Link (post_sale_request). Erinnerung nach Config.onboarding_reminder_days (3), Fehler-Log-Warnung nach onboarding_warn_days (7). Blockierte Mails, fehlender Lead und „eingereicht“ ohne Veröffentlichung nach onboarding_publish_warn_days (2) stehen ebenfalls im Fehler-Log (#523). Status „veröffentlicht“ (Team, von Hand) → Mail published_confirmation + Lead fulfilled.\nFormular /form/stepsales-angaben?token=…: Fragen aus der Abfrageliste (Aktiv, Reihenfolge); Platzhalter-Fragen nur für Testdaten. Antworten + Dateien in Einreichungen, Telegram-Aufgabe ans Team; scheitert Telegram, Eintrag im Fehler-Log (#523).', [every10min, plan], { color: 4 });
+const note = sticky('## StepSales – Nach Zahlung (#62)\nAlle 10 Min.: Zahlung paid ohne Einreichung → Einreichung (Token) + Lead onboarding_pending; nächster Lauf mailt den Formular-Link (post_sale_request). Erinnerung nach Config.onboarding_reminder_days (3), Fehler-Log-Warnung nach onboarding_warn_days (7). Blockierte Mails, fehlender Lead und „eingereicht“ ohne Veröffentlichung nach onboarding_publish_warn_days (2) stehen ebenfalls im Fehler-Log (#523). Status „veröffentlicht“ (Team, von Hand) → Mail published_confirmation + Lead fulfilled.\nFormular /form/stepsales-angaben?token=…: Fragen aus der Abfrageliste (Aktiv, Reihenfolge); Platzhalter-Fragen nur für Testdaten. Antworten + Dateien in Einreichungen, Telegram-Aufgabe ans Team; scheitert Telegram (#523) oder fehlt eine Datei (#639), Eintrag im Fehler-Log.', [every10min, plan], { color: 4 });
 
 const logStage = logPayload.to(hasLogs.onTrue(writeLogs).onFalse(node({ type: 'n8n-nodes-base.noOp', version: 1, config: { name: 'Done' }, output: [{ json: {} }] })));
 const leadStage = leadPayload.to(hasLeadUpd.onTrue(updLeads.to(logStage)).onFalse(logStage));

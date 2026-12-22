@@ -26,7 +26,7 @@ Nach der Zahlung bekommt der Kunde einen Link zu einem Formular. Die Fragen komm
 Warum so:
 
 - Frage 20 verbindet Text und Link, weil das Formular keine Bedingung „Pflicht, wenn kein Link“ kennt.
-- Die 5 MB in Frage 90 sind eine echte Grenze: Größere Dateien lässt der Workflow ohne Meldung weg (Node „File payload“ in [`nach-zahlung.ts`](../../n8n/workflows/src/nach-zahlung.ts)).
+- Die 5 MB in Frage 90 sind eine echte Grenze: Größere Dateien speichert der Workflow nicht; seit #639 (Quelltext) steht das im Fehler-Log (Node „File payload“ in [`nach-zahlung.ts`](../../n8n/workflows/src/nach-zahlung.ts)).
 
 ## Das Pflicht-Häkchen (#487)
 
