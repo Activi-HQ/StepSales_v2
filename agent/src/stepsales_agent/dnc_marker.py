@@ -36,13 +36,17 @@ class DncMarker:
         self._client = client
         self._call_id = call_id
         self._enabled = enabled
-        self._written: str | None = None
+        self._written: dict[str, str] | None = None
         self._task: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
 
     def schedule(self, technical: dict[str, str]) -> None:
-        """Im Gespräch, aus einem synchronen Ereignis: einmal im Hintergrund ablegen."""
-        if self._enabled and self._task is None and technical.get("dnc_detected"):
+        """Im Gespräch, aus einem synchronen Ereignis: im Hintergrund ablegen. Jede weitere Äußerung
+        holt einen gescheiterten Versuch oder einen neu zugeordneten Lead nach; steht das Merkmal
+        schon richtig, schreibt ``ensure`` nichts."""
+        if not self._enabled or not technical.get("dnc_detected"):
+            return
+        if self._task is None or self._task.done():
             self._task = asyncio.create_task(self.ensure(technical))
 
     async def ensure(self, technical: dict[str, str]) -> None:
@@ -52,9 +56,10 @@ class DncMarker:
             return
         async with self._lock:
             marker = {"call_id": self._call_id, "lead_id": getattr(self._client, "lead_id", "")}
-            value = json.dumps({METADATA_KEY: marker})
-            if value == self._written:
+            if marker == self._written:
                 return
+            # update_room_metadata ersetzt den ganzen Wert: vorhandene Angaben mitnehmen
+            value = json.dumps(self._existing() | {METADATA_KEY: marker})
             try:
                 await asyncio.wait_for(
                     self._ctx.api.room.update_room_metadata(
@@ -65,4 +70,13 @@ class DncMarker:
             except Exception:  # noqa: BLE001 - Merkmal ist die zweite Sicherung, nie ein Abbruch
                 logger.exception("dnc marker not stored")
             else:
-                self._written = value
+                self._written = marker
+
+    def _existing(self) -> dict[str, Any]:
+        """Vorhandene Raum-Metadaten, wenn sie ein JSON-Objekt sind; sonst leer. Im Repo setzt sie
+        sonst niemand (Stand #532); die Sperre geht vor einem Wert ohne JSON-Objekt."""
+        try:
+            data = json.loads(self._ctx.room.metadata or "{}")
+        except (AttributeError, TypeError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}

@@ -87,6 +87,40 @@ async def test_marker_failure_never_raises(
     assert len(room_api.updates) == 1
 
 
+async def test_next_utterance_retries_and_picks_up_a_new_lead() -> None:
+    """Graphify PR #607: nicht erst beim Beenden nachholen."""
+    room_api = RoomApi(error=RuntimeError("weg"))
+    client = SimpleNamespace(lead_id="")
+    marker = DncMarker(_ctx(room_api, "inbound-raum"), client, call_id="inbound-abc")
+
+    async def utterance() -> None:
+        marker.schedule(DETECTED)
+        assert marker._task is not None  # noqa: SLF001
+        await marker._task  # noqa: SLF001
+
+    await utterance()
+    assert room_api.updates == []
+    room_api.error = None
+    await utterance()
+    client.lead_id = LEAD
+    await utterance()
+    await utterance()  # unverändert: kein weiterer Aufruf
+    assert [m["dnc_pending"]["lead_id"] for _, m in room_api.updates] == ["", LEAD]
+
+
+@pytest.mark.parametrize(
+    ("existing", "kept"),
+    [('{"andere": 1}', {"andere": 1}), ("kein json", {}), ("[1]", {}), ("", {}), (None, {})],
+)
+async def test_marker_keeps_other_room_metadata(existing: Any, kept: dict[str, Any]) -> None:
+    room_api = RoomApi()
+    ctx = _ctx(room_api)
+    ctx.room.metadata = existing
+    await DncMarker(ctx, SimpleNamespace(lead_id=LEAD), call_id=ROOM).ensure(DETECTED)
+    mark = {"dnc_pending": {"call_id": ROOM, "lead_id": LEAD}}
+    assert room_api.updates == [(ROOM, kept | mark)]
+
+
 async def test_marker_is_off_in_web_test() -> None:
     room_api = RoomApi()
     marker = DncMarker(_ctx(room_api), SimpleNamespace(lead_id=LEAD), call_id=ROOM, enabled=False)
