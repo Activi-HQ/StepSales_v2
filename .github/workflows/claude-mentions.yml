@@ -17,8 +17,7 @@ jobs:
       github.event.comment.user.login == github.actor &&
       github.event.comment.user.type == 'User' &&
       github.event.comment.author_association == 'OWNER' &&
-      startsWith(github.event.comment.body, '@claude ') &&
-      !startsWith(github.event.comment.body, '@claude umsetzen')
+      startsWith(github.event.comment.body, '@claude ')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -58,7 +57,7 @@ jobs:
       github.event.comment.user.login == github.actor &&
       github.event.comment.user.type == 'User' &&
       github.event.comment.author_association == 'OWNER' &&
-      startsWith(github.event.comment.body, '@claude umsetzen') &&
+      startsWith(github.event.comment.body, '/udri mujo ') &&
       contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -88,6 +87,7 @@ jobs:
           allow_fork_prs: 'false'
           restrict_untrusted_prs: 'true'
           include_comments_by_actor: dsactivi-2
+          trigger_phrase: '/udri mujo'
           # BASH_DEFAULT_TIMEOUT_MS: pytest braucht rund 5 Minuten, ohne Angabe wartet Claude Code nur 2.
           claude_args: >-
             --model claude-opus-5-6

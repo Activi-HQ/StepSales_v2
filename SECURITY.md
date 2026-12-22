@@ -180,7 +180,7 @@ Nur Namen und Orte. „Rechte laut Repo“ ist das, was Quelltext und Runbooks v
 | Langfuse | `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | LiveKit-Cloud-Secrets der Agents | Traces mit Transkripten (ADR-0008) | Schlüsselpaar des Projekts |
 | Cloudflare Access | `TEAM_DOMAIN`, `POLICY_AUD`, `ALLOWED_EMAILS` | Cloudflare-Worker-Secrets | Worker prüft das Access-Token selbst | keine Zugangsdaten, aber nicht öffentlich |
 | GitHub Actions | `GITHUB_TOKEN` | von GitHub je Lauf | gitleaks | `contents: read`, `pull-requests: read` |
-| Claude (GitHub Actions) | `ANTHROPIC_API_KEY` | GitHub-Actions-Secret des Repos (laut Denis gesetzt am 2026-12-22, nicht nachgelesen) | `claude-mentions.yml`: Claude antwortet auf `@claude`-Kommentare des Owners; mit `@claude umsetzen` ändert es Code auf einem eigenen Branch und führt die Tests im selben Job aus, in dem der Schlüssel liegt (deshalb keine weiteren Secrets im Repo) | eigener Schlüssel nur für diesen Workflow, mit Ausgabenlimit in der Claude Console |
+| Claude (GitHub Actions) | `ANTHROPIC_API_KEY` | GitHub-Actions-Secret des Repos (laut Denis gesetzt am 2026-12-22, nicht nachgelesen) | `claude-mentions.yml`: Claude antwortet auf `@claude`-Kommentare des Owners; mit `/udri mujo` ändert es Code auf einem eigenen Branch und führt die Tests im selben Job aus, in dem der Schlüssel liegt (deshalb keine weiteren Secrets im Repo) | eigener Schlüssel nur für diesen Workflow, mit Ausgabenlimit in der Claude Console |
 
 ### Webhooks und Formular
 

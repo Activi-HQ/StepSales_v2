@@ -19,6 +19,7 @@ def test_every_job_is_limited_to_the_owner_and_reads_only() -> None:
         assert "github.event.comment.author_association == 'OWNER' &&" in condition
         assert "contents: read" in job
         assert "contents: write" not in job
-    # genau ein Job je Kommentar: „umsetzen“ startet nie auch die Analyse
-    assert "!startsWith(github.event.comment.body, '@claude umsetzen')" in jobs[0]
-    assert " startsWith(github.event.comment.body, '@claude umsetzen')" in jobs[1]
+    # genau ein Job je Kommentar; die Action selbst prüft dasselbe Wort
+    assert "startsWith(github.event.comment.body, '@claude ')" in jobs[0]
+    assert "startsWith(github.event.comment.body, '/udri mujo ')" in jobs[1]
+    assert "trigger_phrase: '/udri mujo'" in jobs[1]
