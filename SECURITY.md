@@ -169,6 +169,7 @@ Nur Namen und Orte. „Rechte laut Repo“ ist das, was Quelltext und Runbooks v
 | Stripe (Dashboard) | `STRIPE_API_KEY` | Cloudflare-Worker-Secret | offene und bezahlte Rechnungen zählen | eingeschränkter Schlüssel, nur „Invoices: Read“ |
 | Stripe-Webhook | Credential „StepSales Stripe Webhook Test“ (Typ Crypto, Feld „Hmac Secret“); für live geplant „StepSales Stripe Webhook Live“ | n8n, **noch nicht angelegt** (#232, nur Quelltext); den Wert erzeugt Stripe je Endpunkt (`whsec_…`) | Signatur jeder Zustellung prüfen | nur Prüfung, kein Zugriff auf Stripe; Test und Live haben verschiedene Werte; nicht der API-Schlüssel |
 | Apify (n8n) | Credential „Apify account“ (im Quelltext von „Lead-Stichprobe“: „StepSales Apify“) | n8n | Abruf der Lead-Quellen | nicht festgelegt |
+| Telegram (Wächter, #696) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Cloudflare-Worker-Secret (noch nicht gesetzt); derselbe Bot wie in n8n | Ausfälle melden | nur Nachrichten des Bots |
 | Apify (Dashboard) | `APIFY_TOKEN` | Cloudflare-Worker-Secret | Verbrauch gegen Limit | nicht festgelegt (Runbook: „Personal API token“) |
 | TheirStack | Credential „Theirstack“ (Header `Authorization`) | n8n | Abruf über die Schnittstelle (ADR-0030) | nicht festgelegt |
 | Telegram | Credential „StepSales Alerts (Telegram)“ | n8n | Alert, Tagesbericht, Aufgabe nach Zahlung | Bot-Token; Gruppe aus `Config.telegram_chat_id` |

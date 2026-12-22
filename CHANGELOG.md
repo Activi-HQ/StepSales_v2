@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ## [Unreleased]
 
+### Added
+- #696 (2026-12-22, nur Quelltext, nicht deployt; Auftrag Denis, Sprachchat, 20:36 Uhr): Wächter im Dashboard-Worker (`dashboard/src/watch.ts`), alle 5 Minuten. Meldet Ausfälle von n8n, LiveKit, Stripe, Apify und „Alert“ direkt an Telegram, abgestürzte Workflows ins Fehler-Log. Neu: Zeitplan, KV-Speicher `WATCH_STATE`, Secrets `TELEGRAM_BOT_TOKEN` und `TELEGRAM_CHAT_ID`. Nebenbei: `dispatcher-compare.test.ts` kennt die zwei Abfragen aus #687; seit `5b70810` schlugen auf `main` 34 Dashboard-Tests fehl.
+
 ### Changed
 - #695 (2026-12-22, nur Quelltext, nicht deployt; Denis, Sprachchat): Begrüßung nennt nur noch „StepSales“, die Step2Job GmbH erst auf Nachfrage (ADR-0017, Ergänzung). Mails, Angebot und Rechnung unverändert.
 - #692 (2026-12-22, nur Quelltext, nicht deployt; Auftrag Denis, Sprachchat, 20:34 Uhr): Simulation V14 `daten-komplett.yaml` mit eigenem Test-Lead. Am Ende vergleicht der Code, was die Agentin gespeichert hat, und nennt jedes falsche Feld; V05 und V11 prüfen ihr Ergebnis genauso. Prüft Agent → Tool, nicht n8n → Airtable.

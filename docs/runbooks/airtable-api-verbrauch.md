@@ -276,6 +276,8 @@ Mehrere Fenster zur selben Zeit kosten kaum mehr, solange sie dieselbe Worker-In
 
 Seit #284 (deployt mit dem Stand vom 2026-12-15) liest die Übersicht zusätzlich die Zahl der offenen Vorschläge zu den Suchbegriffen: eine Anfrage an `Suchbegriff-Vorschläge`, höchstens alle 3 Stunden je Worker-Instanz (`OPEN_PROPOSALS_TTL_MS` in `dashboard/src/page-routes.ts`; Entscheidung von Denis am 2026-12-14), getrennt vom Abruf der Übersicht. Bei 1 Stunde je Arbeitstag: 22 × 1 = 22 im Monat, bei 8 Stunden 22 × 3 = 66 (Rechnung aus der Annahme). In den Tabellen A bis G und in der Zeile „Dashboard“ ist dieser Posten nicht enthalten.
 
+Der Wächter (#696, nicht deployt) fragt Airtable im Normalfall nicht. Eine Anfrage fällt an je abgestürztem Workflow und Tag sowie alle 5 Minuten, solange „Alert“ keinen Erfolg hat.
+
 Der Worker schreibt bei jedem Abruf `airtable_refresh` mit der Zahl der Anfragen in sein Log. Der Verbrauch des Dashboards lässt sich also in den Cloudflare-Logs nachzählen.
 
 ### Seiten je Bereich (#222, #233, #284)

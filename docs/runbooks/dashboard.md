@@ -307,6 +307,34 @@ Kontrolle nach dem Deploy (jeder Schritt schreibt in Airtable und braucht ein �
 
 Zurücknehmen: vorige Version des Workers ausrollen oder den Schreib-Token entfernen (sperrt auch die Schalter).
 
+## Wächter (Issue #696)
+
+Was er prüft: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Wächter“. Stand 2026-12-22: nur Quelltext, nicht deployt.
+
+**Einrichten (Owner, einmalig, vor dem Deploy):** dieselben Werte wie für „Alert“ in n8n, also Bot @Verena_StepSales_bot und die Gruppe „StepSales Telegram“. Das Token gibt @BotFather mit `/token` aus (nicht `/revoke`, sonst verliert n8n den Zugang). Die Chat-ID steht in Airtable, `Config`, Schlüssel `telegram_chat_id`. Jeder Befehl fragt nach dem Wert:
+
+```
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put TELEGRAM_CHAT_ID
+```
+
+Den KV-Speicher `WATCH_STATE` legt `npx wrangler deploy` beim ersten Mal selbst an. Trägt Wrangler dabei die `id` in `wrangler.jsonc` ein, diese Zeile per PR übernehmen (kein Geheimnis). Wer über die Cloudflare-API deployt, legt Speicher und Zeitplan von Hand an.
+
+**Kontrolle nach dem Deploy:**
+
+1. Cloudflare → Workers & Pages → `stepsales-dashboard` → Logs: alle 5 Minuten `{"message":"watch","down":[],…}`.
+2. Probe der Nachricht, mit „bestätige“: In n8n „StepSales – Alert“ kurz abschalten. Nach 5 bis 10 Minuten kommt „🔴 Alarm-Workflow: ist in n8n nicht aktiv“. Wieder einschalten, danach kommt „✅“.
+
+| Nachricht | Vorgehen |
+| --- | --- |
+| 🔴 n8n | `https://n8n.activi.io` öffnen. Lädt es nicht: Server prüfen. Es wird nicht gewählt, solange n8n steht |
+| 🔴 Alarm-Workflow … Airtable antwortet nicht | [status.airtable.com](https://status.airtable.com) und Token in n8n prüfen |
+| 🔴 Alarm-Workflow, Airtable antwortet | Letzte Ausführungen von „StepSales – Alert“ in n8n ansehen |
+| 🔴 LiveKit, Stripe oder Apify „Zugriff abgelehnt“ | Schlüssel am Worker abgelaufen oder widerrufen, Abschnitt „Stufe 2“ |
+| 🟠 Workflow abgestürzt (kommt über „Alert“) | Link in der Meldung öffnen, Ursache beheben, im Fehler-Log `Erledigt` setzen |
+
+**Abschalten:** `"crons": []` in `wrangler.jsonc` und neu deployen.
+
 ## Störungen
 
 | Anzeige | Bedeutung | Vorgehen |

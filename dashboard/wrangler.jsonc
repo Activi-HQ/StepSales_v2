@@ -33,6 +33,10 @@
   // Transkript-Ablage (#483): privater Bucket in der EU-Jurisdiktion, nur lesend benutzt. Der Bucket muss vor dem
   // Deploy bestehen (docs/runbooks/dashboard.md). Geschrieben wird von n8n, nicht von diesem Worker.
   "r2_buckets": [{ "binding": "TRANSCRIPTS", "bucket_name": "stepsales-transkripte", "jurisdiction": "eu" }],
+  // Wächter (#696): alle 5 Minuten. WATCH_STATE merkt sich, was schon gemeldet ist. Ohne id legt `wrangler deploy` den
+  // Speicher beim ersten Mal selbst an und verbindet ihn danach weiter.
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "kv_namespaces": [{ "binding": "WATCH_STATE" }],
   // Werte setzt der Owner beim Deploy mit `wrangler secret put` (docs/runbooks/dashboard.md).
   "secrets": {
     "required": ["AIRTABLE_TOKEN", "TEAM_DOMAIN", "POLICY_AUD", "ALLOWED_EMAILS"]

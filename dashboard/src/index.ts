@@ -8,6 +8,7 @@ import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { isStaleReview, runReview } from './review.ts';
 import { buildSummary } from './summary.ts';
+import { runWatch, type WatchEnv } from './watch.ts';
 import type { Lang, Raw, Scope } from './types.ts';
 import { handleOpenProposals, handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
@@ -333,5 +334,8 @@ export default {
       log('error', { message: 'unhandled', error: error instanceof Error ? error.message : String(error) });
       return respond('Interner Fehler.', { status: 500, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     }
+  },
+  async scheduled(_event, env): Promise<void> {
+    await runWatch(env as unknown as WatchEnv, fetch, new Date());
   },
 } satisfies ExportedHandler<Env>;
