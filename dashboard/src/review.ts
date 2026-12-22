@@ -202,7 +202,11 @@ export async function runReview(
     if (approve && str(fresh.fields, 'Prüfung Entscheidung') === 'freigegeben' && (decidedAt === null || (checkedAt !== null && decidedAt <= checkedAt))) {
       // Eine ältere Freigabe steht noch da. Derselbe Wert ändert `Prüfung am` nicht, und lead-core hielte den neuen
       // Klick für alt (applyReviewDecision). Deshalb zuerst leeren; der Lead bleibt dabei in der Prüfung.
-      await w.patch(TABLES.leads, req.id, { 'Prüfung Entscheidung': null });
+      const cleared = (await w.patch(TABLES.leads, req.id, { 'Prüfung Entscheidung': null })) ?? (await w.get(TABLES.leads, req.id));
+      // Die Antwort zeigt den neuesten Stand: Eine Sperre, die inzwischen kam, sähe man nach der Freigabe nicht mehr.
+      const late = hardStop(cleared.fields) ?? (sameAsSeen(cleared.fields, req.seen) && sameCompany(fresh.fields, cleared.fields) ? null : 'review_changed');
+      if (late) return notDone(conflict(late));
+      fields['Prüfung Notiz'] = noteWith(str(cleared.fields, 'Prüfung Notiz'), line(req.value));
     }
     written = await w.patch(TABLES.leads, req.id, fields);
   } catch (error) {

@@ -285,7 +285,7 @@ Stand 2026-12-22, 11:55 Uhr (Europe/Sarajevo): im Quelltext, **nicht deployt**. 
 
 Wer und wann: `Prüfung am` stimmt. `Prüfung von` zeigt das Airtable-Konto, dem der Schreib-Token gehört, nicht die Person. Die Person steht in `Prüfung Notiz` („Voice Control, Zeit in UTC: freigegeben (Adresse)“) und im Fehler-Log (`Lead-ID`, Meldung `wer`).
 
-Ablauf einer Freigabe: Lead und Firma prüfen, Eintrag im Fehler-Log, beide noch einmal prüfen, schreiben, Antwort und Firma prüfen. Beim Ablehnen entfällt die Firma. Steht eine alte Freigabe noch am Lead, wird sie vorher geleert, damit `Prüfung am` den neuen Klick zeigt. Eine Freigabe braucht sieben Airtable-Anfragen, eine Ablehnung vier, eine Rücknahme drei mehr, im gemeinsamen Takt von 350 ms.
+Ablauf einer Freigabe: Lead und Firma prüfen, Eintrag im Fehler-Log, beide noch einmal prüfen, schreiben, Antwort und Firma prüfen. Beim Ablehnen entfällt die Firma. Steht eine alte Freigabe noch am Lead, wird sie vorher geleert, damit `Prüfung am` den neuen Klick zeigt. Zeigt die Antwort darauf eine neue Sperre oder neue Gründe, wird nicht freigegeben; die alte Freigabe bleibt dann geleert. Eine Freigabe braucht sieben Airtable-Anfragen, eine Ablehnung vier, eine Rücknahme drei mehr, im gemeinsamen Takt von 350 ms.
 
 | Code | Bedeutung | Vorgehen |
 | --- | --- | --- |
