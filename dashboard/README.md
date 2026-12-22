@@ -111,6 +111,20 @@ Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
 
+## Wächter (#696)
+
+`src/watch.ts`, Zeitplan alle 5 Minuten (`triggers` in `wrangler.jsonc`), unabhängig davon, ob das Dashboard offen ist.
+
+| Prüft | Meldet | Wohin |
+| --- | --- | --- |
+| n8n, LiveKit, Stripe, Apify (dieselben Abfragen wie „Systeme live“; ohne Schlüssel keine Prüfung) | gestört in zwei Läufen hintereinander, danach „wieder in Ordnung“ | direkt an Telegram |
+| „StepSales – Alert“: aktiv und letzter Erfolg höchstens 25 Minuten alt | wie oben, mit der Angabe, ob Airtable antwortet | direkt an Telegram |
+| abgestürzte Workflows (`error`, `crashed`), ohne Läufe von Hand im Editor | ein Eintrag je Workflow und Tag, mit Ausführungs-ID und Link, ohne Fehlertext | `Fehler-Log`; „Alert“ schickt ihn weiter |
+
+- Airtable fragt der Wächter nur, wenn „Alert“ keinen Erfolg hatte oder etwas zu schreiben ist. Ein Ausfall von Airtable fällt deshalb erst nach rund 30 Minuten auf.
+- Was gemeldet ist, steht im KV-Speicher `WATCH_STATE`. Scheitert Telegram oder Airtable, versucht es der nächste Lauf erneut.
+- Nicht erkannt: ein Ausfall von Cloudflare oder Telegram, eine abgestürzte Agentin (LiveKit gibt den Zustand nicht per API-Schlüssel heraus).
+
 ## Spiegel des Dispatchers (#524, M21)
 
 `src/summary.ts` rechnet „Wählbereit“ und „jetzt wählbar“ nach den Regeln des Dispatchers (`n8n/workflows/src/dispatcher.ts`, Trigger, „Gate“ und „Select calls“). Seit #524 gehören dazu:
@@ -216,6 +230,7 @@ src/access.ts     Prüfung des Access-Tokens (jose), Adressliste, fail-closed; S
 src/airtable.ts   Lesender Airtable-Zugriff, Tabellen-IDs, Feldnamen, Seitengrenzen
 src/summary.ts    Auswertung als reine Funktionen
 src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quelle mit eigenem Zustand (#67)
+src/watch.ts      Wächter im Zeitplan: Ausfälle an Telegram, abgestürzte Workflows ins Fehler-Log (#696)
 src/control.ts    Karte „Steuerung“: fünf Schalter, Prüfung, Schreiben mit AIRTABLE_WRITE_TOKEN, Protokoll im Fehler-Log (#221)
 src/review.ts     Leads in Prüfung freigeben und ablehnen: Prüfung an frischen Daten, Protokoll, Schreiben, Rücknahme (#288)
 src/pages.ts      Auswertung der Seiten Kampagnen, Leads, Scraping, Fehler und Alerts als reine Funktionen (#222)
@@ -259,6 +274,7 @@ Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TO
 | `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen; je Adresse optional die voreingestellte Sprache (`adresse=bs`, `=en`, `=de`) |
 | `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3) und die Knöpfe der Karte „Leads in Prüfung“. Fehlt er: nur Anzeige |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY` | Secret, optional | Karte „Systeme live“ (Stufe 2). Fehlt einer: diese Quelle „Nicht eingerichtet“ |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Secret, optional | Wächter (#696). Ohne sie schreibt er abgestürzte Workflows weiter ins Fehler-Log, meldet Ausfälle aber nur im Worker-Log |
 | `AIRTABLE_BASE_ID`, `AIRTABLE_API_URL`, `CACHE_TTL_SECONDS`, `N8N_API_URL`, `N8N_NAME_PREFIX`, `LIVEKIT_URL` | Variable in `wrangler.jsonc` | keine Geheimnisse |
 | `DEV_NO_AUTH` | Variable, immer `false` | nur `.dev.vars` setzt sie lokal auf `true` |
 

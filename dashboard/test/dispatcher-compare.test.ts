@@ -166,6 +166,9 @@ function dispatcherPicks(s: Scenario): number {
     items['Find active calls'] = leads.filter((l) => Date.parse(String(l['Reserviert bis'] ?? '')) > nowMs
       || Date.parse(String(l['Letzter Versuch'] ?? '')) > nowMs - RECENT_PHONE_HOURS * 3_600_000);
     items['Find due appointments'] = [];
+    // Sperrwunsch für die ganze Firma (#687). summary.ts kennt ihn noch nicht; kein Szenario hier hängt davon ab.
+    items['Find blocked leads'] = leads.filter((l) => l.DNC === true || l.Status === 'dnc');
+    items['Find blocked companies'] = [];
     items['Find actions'] = [];
     items['Find guides'] = s.guides === false ? [] : campaigns.map((c, i) => ({
       id: `recTESTLEITFADEN${i}`, Kampagne: [c.id], Status: c.Status === 'Test' ? 'Test' : 'Aktiv', Einsatz: 'standard', Version: '1.0',

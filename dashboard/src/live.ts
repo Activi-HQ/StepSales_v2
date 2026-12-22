@@ -19,7 +19,7 @@ export interface N8nData {
   errors24h: number;
   /** Seitendeckel erreicht: errors24h ist eine Untergrenze (#640). */
   errorsPartial: boolean;
-  workflows: { id: string; name: string; active: boolean; lastRun: string | null; lastStatus: string; errors24h: number }[];
+  workflows: { id: string; name: string; active: boolean; lastRun: string | null; lastStatus: string; errors24h: number; lastFailed: { id: string; at: string } | null }[];
 }
 export interface ApifyData { usedUsd: number; limitUsd: number | null; cycleEnd: string | null }
 export interface StripeData {
@@ -151,8 +151,11 @@ export async function loadN8n(env: LiveEnv, fetchImpl: typeof fetch, now: Date):
     .map((w: any) => {
       const mine = executions.filter((e) => e.workflowId === w.id);
       const last = mine.reduce<any>((a, e) => (!a || String(e.startedAt) > String(a.startedAt) ? e : a), null);
-      const errors24h = failed.filter((e) => e.workflowId === w.id).length;
-      return { id: String(w.id), name: String(w.name ?? ''), active: !!w.active, lastRun: last?.startedAt ?? null, lastStatus: String(last?.status ?? ''), errors24h };
+      const mineFailed = failed.filter((e) => e.workflowId === w.id);
+      // Für den Wächter (#696): Läufe von Hand im Editor sind keine Störung.
+      const newest = mineFailed.filter((e) => e.mode !== 'manual').sort((a, b) => time(b) - time(a))[0];
+      const lastFailed = newest ? { id: String(newest.id), at: new Date(time(newest)).toISOString() } : null;
+      return { id: String(w.id), name: String(w.name ?? ''), active: !!w.active, lastRun: last?.startedAt ?? null, lastStatus: String(last?.status ?? ''), errors24h: mineFailed.length, lastFailed };
     })
     .sort((a: any, b: any) => b.errors24h - a.errors24h || Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
   return {
@@ -162,6 +165,13 @@ export async function loadN8n(env: LiveEnv, fetchImpl: typeof fetch, now: Date):
     errorsPartial: errors.partial || crashed.partial,
     workflows,
   };
+}
+
+/** Beginn des letzten erfolgreichen Laufs, für den Wächter (#696). */
+export async function lastSuccessAt(env: LiveEnv, fetchImpl: typeof fetch, workflowId: string): Promise<string | null> {
+  const url = `${(env.N8N_API_URL ?? '').replace(/\/+$/, '')}/api/v1/executions?limit=1&includeData=false&status=success&workflowId=${encodeURIComponent(workflowId)}`;
+  const body = await getJson(fetchImpl, url, { [N8N_KEY_HEADER]: env.N8N_API_KEY ?? '' });
+  return body?.data?.[0]?.startedAt ?? null;
 }
 
 export async function loadApify(env: LiveEnv, fetchImpl: typeof fetch): Promise<ApifyData> {

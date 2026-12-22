@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ## [Unreleased]
 
+### Added
+- #696 (2026-12-22, nur Quelltext, nicht deployt; Auftrag Denis, Sprachchat, 20:36 Uhr): Wächter im Dashboard-Worker (`dashboard/src/watch.ts`), alle 5 Minuten. Meldet Ausfälle von n8n, LiveKit, Stripe, Apify und „Alert“ direkt an Telegram, abgestürzte Workflows ins Fehler-Log. Neu: Zeitplan, KV-Speicher `WATCH_STATE`, Secrets `TELEGRAM_BOT_TOKEN` und `TELEGRAM_CHAT_ID`. Nebenbei: `dispatcher-compare.test.ts` kennt die zwei Abfragen aus #687; seit `5b70810` schlugen auf `main` 34 Dashboard-Tests fehl.
+
 ### Changed
 - #281, #217 (2026-12-22, n8n, Airtable und Doku; Auftrag Denis, Sprachchat, 20:00 Uhr): Rückstand auf `main` `61e8edc` in n8n übernommen: „Alert“ (veröffentlicht), „Ergebnisabgleich“, „Zahlung“, „Nach Zahlung“ und „Agent-Tools“ (alle vier weiter inaktiv). Offen: Credential „StepSales Stripe Webhook Test“, „Löschfrist Leads“ (#640), Dashboard-Deploy. `Config.theirstack_usd_je_credit` eingetragen. Stand in `n8n/workflows/README.md`.
 - #288, #460 (2026-12-22, nur Doku): Probe der Freigabe in Voice Control mit einem Test-Lead festgehalten (Ablehnen und DNC live noch offen, #180). Entscheidung Denis, Chat, 18:58 Uhr: keine feste Obergrenze in Prozent für den Rabatt auf Kanäle.
