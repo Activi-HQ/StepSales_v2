@@ -450,9 +450,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         await asyncio.gather(
             marker.ensure(technical),
             _report_technical_outcome(client, state, *fallback_outcome(technical, state)),
-            errors.report(client, test=call.test),
         )
-        await _close_quietly(client)
         if tracer is not None:
             tracer.force_flush()
         # jede Exit-Route legt auf (auch Mailbox/Abbruch)
@@ -464,6 +462,9 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         await _store_and_close(
             transcripts, recorder, test=call.test, test_only=settings.transcript_test_only
         )
+        # #697: erst jetzt, damit auch Fehler aus den Schritten davor in der Meldung stehen
+        await errors.report(client, test=call.test)
+        await _close_quietly(client)
 
     ctx.add_shutdown_callback(on_shutdown)
 
@@ -696,9 +697,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         await asyncio.gather(
             marker.ensure(technical),
             _report_technical_outcome(tools_client, state, *fallback_outcome(technical, state)),
-            errors.report(tools_client, test=inbound_is_test(settings, caller_number)),
         )
-        await _close_quietly(tools_client, inbound_client)
         try:
             await ctx.delete_room()
         except Exception:  # noqa: BLE001 - Raum kann schon weg sein
@@ -709,6 +708,9 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
             test=inbound_is_test(settings, caller_number),
             test_only=settings.transcript_test_only,
         )
+        # #697: erst jetzt, damit auch Fehler aus den Schritten davor in der Meldung stehen
+        await errors.report(tools_client, test=inbound_is_test(settings, caller_number))
+        await _close_quietly(tools_client, inbound_client)
         # zuletzt: force_flush wartet auf Langfuse, da soll niemand mehr in der Leitung sein
         if tracer is not None:
             tracer.force_flush()

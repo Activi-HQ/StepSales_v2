@@ -39,7 +39,7 @@ class ErrorCollector(logging.Handler):
             self.counts[line] += 1
 
     async def report(self, client: Any, *, test: bool) -> None:
-        """Am Gesprächsende. Wirft nie: Auflegen und Ergebnis gehen vor."""
+        """Nach Ergebnis, Auflegen und Transkript. Wirft nie."""
         logging.getLogger().removeHandler(self)
         if not self.counts:
             return

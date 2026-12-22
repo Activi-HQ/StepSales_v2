@@ -22,6 +22,7 @@ from conftest import ROOM, make_metadata, make_settings
 
 from stepsales_agent import main
 from stepsales_agent.main import CALLEE_IDENTITY, AMDCategory, CloseReason
+from stepsales_agent.n8n_client import ToolsUnavailable
 from stepsales_agent.sales_agent import CallState
 
 # ---------- Attrappen ----------
@@ -478,6 +479,34 @@ async def test_errors_during_the_call_are_reported_once_at_the_end(
     assert tool == "report_error" and args["test"] is True
     assert args["errors"] == ["livekit.agents: the model did not start speaking"]
     assert ctx.deleted == 1
+
+
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+async def test_errors_while_hanging_up_are_reported_too(
+    monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    """#697: Das Ergebnis scheitert erst nach einem await; die Meldung muss darauf warten."""
+    steps: list[tuple[str, int]] = []
+    reported: list[str] = []
+
+    class SlowFailure(Recorder):
+        async def call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+            await asyncio.sleep(0)
+            steps.append((tool, ctx.deleted))
+            if tool == "log_call_outcome":
+                raise ToolsUnavailable("n8n weg")
+            reported.extend(args["errors"])
+            return {"stored": True}
+
+        async def aclose(self) -> None:
+            steps.append(("aclose", ctx.deleted))
+
+    monkeypatch.setattr(main, "ToolsClient", lambda **k: SlowFailure("real", **k))
+    ctx = await _run_role(monkeypatch, role)
+    await ctx.finish()
+    # Zahl = Raum schon gelöscht: Ergebnis davor, Meldung danach, Client zuletzt geschlossen
+    assert steps == [("log_call_outcome", 0), ("report_error", 1), ("aclose", 1)]
+    assert reported == ["stepsales: could not report technical outcome (ToolsUnavailable)"]
 
 
 @pytest.mark.parametrize(
