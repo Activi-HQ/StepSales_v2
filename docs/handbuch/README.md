@@ -32,9 +32,8 @@ Viele Teile sind gebaut, aber noch nicht eingeschaltet. Jede Seite markiert das.
 | Voice Control: Seiten Kampagnen, Leads, Scraping, Fehler und Alerts, Berufsgruppen; fünfter Schalter „Hormon-Modul“ | **deployt** seit dem 2026-12-14, 16:03 Uhr (`main` `28e22bf`); PR #401, #402 und #403 seit dem 2026-12-14, 23:40 Uhr; Seite „Gespräche“ (#483) seit dem 2026-12-16. Schreib-Token gesetzt (Zeile oben) | #222, #284, #360, #483; [`dashboard.md`](../runbooks/dashboard.md), „Deploy-Verlauf“ |
 | Alert und Tagesbericht | in n8n aktiv. Telegram kommt an; die Mail scheitert, weil in n8n die Gmail-Anmeldung fehlt | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Übersicht |
 | Tagesbericht je Kampagne mit Hinweisen | **in n8n seit 2026-12-14** (#223, #224), erster Bericht nach Zeitplan am 2026-12-15 | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Übernahme Tagesbericht“ |
-| Leads in Prüfung freigeben | **noch nicht wirksam** (#288): Karte im Dashboard seit 2026-12-14 deployt (nur Anzeige), Automationen in Airtable laut Schema aus. `lead-core` mit der Regel dazu ist seit dem 2026-12-14 in „Leads aus Firmen“ in n8n | [`airtable/schema.md`](../../airtable/schema.md), „Leads in der Prüfung“; [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Entscheidung der Prüfung“ |
+| Leads in Prüfung freigeben | **wirksam in Voice Control** seit dem 2026-12-22 (#288), Freigeben mit einem Test-Lead geprüft. Im Airtable-Interface wirkt eine Freigabe erst, wenn die Automationen eingeschaltet sind (aus) | [`dashboard.md`](../runbooks/dashboard.md), „Leads in Prüfung freigeben und ablehnen“ |
 | Kampagne aus einer Datei importieren | **nur Quelltext** (#245): Der Import ist in n8n nicht angelegt. Angelegt wird von Hand | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Nur Quelltext: Kampagnen-Import“ |
-| Höhe und Regeln des Rabatts | **nicht entschieden** (#229). Bis dahin höchstens 10 % je Aktion | [`AGENTS.md`](../../AGENTS.md) §5 |
 
 Ändert sich einer dieser Punkte, wird diese Tabelle im selben PR nachgezogen.
 

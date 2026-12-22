@@ -37,6 +37,11 @@ from stepsales_agent.sales_agent import CallState
         "Ich möchte mit einem Ihrer Mitarbeiter sprechen",
         "Kann ich mit einer Ihrer Kolleginnen reden?",
         "Ich will mit einem Mitarbeiter von Ihnen sprechen",
+        "Kann ich bitte nicht mit einem Menschen sprechen?",
+        "Können Sie mich nicht mit einem Menschen verbinden?",
+        "Ich brauche einen Menschen zum Sprechen",
+        "Wir brauchen nichts, ich will mit einem Menschen sprechen",
+        "Ich möchte mit einem Menschen sprechen, wir suchen gerade niemanden",
     ],
 )
 def test_wish_is_detected(text: str) -> None:
@@ -49,7 +54,11 @@ def test_wish_is_detected(text: str) -> None:
         "Spreche ich mit einem Menschen?",
         "Ich möchte wissen, ob ich mit einem Menschen spreche",
         "Wir wollen einen Menschen einstellen, der reden kann",
+        "Wir wollen einen Menschen, der reden kann, einstellen",
+        "Wir wollen jemanden finden, der mit einem echten Menschen reden kann",
+        "Wir brauchen einen Menschen zum Telefonieren",
         "Wir möchten mit Bewerbern sprechen",
+        "Leider kann ich gerade nicht mit einem Ihrer Kollegen sprechen",
         "Ich möchte nicht mit einem echten Mitarbeiter sprechen.",
         "Ich möchte nicht unbedingt mit einem Ihrer Kollegen sprechen",
         "Ich will keinen Menschen sprechen",

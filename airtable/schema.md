@@ -123,7 +123,7 @@ Angelegt am 2026-12-06, 01:53 Uhr (Freigabe des Owners im Chat, 01:50 Uhr). `sch
 
 20. **Abgeleitete Domain ist kein Schlüssel:** `Firmen.Website-Domain` dient dem Firmen-Abgleich nur, wenn `Website-Domain Quelle` = `website` ist (leer zählt als `website`, weil bisher nur echte Websites gespeichert wurden). Eine Domain aus der E-Mail-Adresse der Anzeige füllt das Feld, legt aber nie zwei Firmen zusammen. Eine echte Website ersetzt sie.
 21. **Anschrift aus einem Text:** `Straße` wird nur zusammen mit der PLZ gesetzt, mit der sie in der Quelle steht. Die Anschrift ist ein Vorschlag; die Agentin lässt sie im Gespräch bestätigen (#143).
-22. **Bestehende Leads:** `Anzeige` wird nur gesetzt, wenn der Lead noch keinen Link hat und eine Anzeige der Firma denselben Titel trägt wie `Anzeigen-Titel`. Seit #501 (nur Quelltext, nicht in n8n) kommen neue Anzeigen dazu: an einem laufenden Lead hinten angehängt, bei einem Neuanlauf vorn eingefügt (die zuletzt importierte zuerst), die bisherigen Links bleiben dahinter. Die erste Anzeige im Feld ist die, für die angerufen wird (Dispatcher, Inbound). Beim Neuanlauf schreibt „Leads aus Firmen“ den Zeitpunkt nach `Leads.Neuanlauf am` (Datum mit Uhrzeit, #629; **in Airtable nicht angelegt**, Anlegen braucht „bestätige“ und kommt vor der Übernahme nach n8n; darum nicht in `schema.json`); „Löschfrist Leads“ liest ihn. `Quelle Portal` nennt bei neuen und neu gestarteten Leads nur Portale, auf denen die Stelle aus `Anzeigen-Titel` steht (#630). „Neu“ misst `lead-core` am Zeitpunkt, zu dem Airtable den Datensatz der Anzeige angelegt hat (`createdTime` der API, kein Feld der Tabelle); `Abgerufen am` taugt dafür nicht, weil jeder spätere Abruf es überschreibt.
+22. **Bestehende Leads:** `Anzeige` wird nur gesetzt, wenn der Lead noch keinen Link hat und eine Anzeige der Firma denselben Titel trägt wie `Anzeigen-Titel`. Seit #501 (nur Quelltext, nicht in n8n) kommen neue Anzeigen dazu: an einem laufenden Lead hinten angehängt, bei einem Neuanlauf vorn eingefügt (die zuletzt importierte zuerst), die bisherigen Links bleiben dahinter. Die erste Anzeige im Feld ist die, für die angerufen wird (Dispatcher, Inbound). Beim Neuanlauf schreibt „Leads aus Firmen“ den Zeitpunkt nach `Leads.Neuanlauf am` (Datum mit Uhrzeit, #629; in Airtable angelegt am 2026-12-22, `fldomecp9zQwa7lLV`); „Löschfrist Leads“ liest ihn. `Quelle Portal` nennt bei neuen und neu gestarteten Leads nur Portale, auf denen die Stelle aus `Anzeigen-Titel` steht (#630). „Neu“ misst `lead-core` am Zeitpunkt, zu dem Airtable den Datensatz der Anzeige angelegt hat (`createdTime` der API, kein Feld der Tabelle); `Abgerufen am` taugt dafür nicht, weil jeder spätere Abruf es überschreibt.
 
 ## TheirStack als Lieferant (ADR-0030, Issue #252)
 
@@ -362,7 +362,7 @@ Neue Tabelle `Empfehlungsregeln` (eine Zeile = für diesen Kundentyp diese Kanä
 
 ### `Marketing-Aussagen` (ADR-0038, Issue #438)
 
-**In Airtable angelegt am 2026-12-21 gegen 14:15 Uhr (Europe/Sarajevo)** nach „bestätige“ von Adel im Chat: Tabelle `Marketing-Aussagen` (`tbldRL9ECYi3fxhWK`, 10 Felder, leer) und in `Kanäle` die Felder `Leistungen`, `Quelle Inhalt`, `Geprüft am` sowie das Gegenfeld `Marketing-Aussagen`. Alle neuen Felder sind leer; Inhalte und Wortlaut gibt Denis frei (#434). Im Betrieb liest sie noch kein Workflow: Der Quelltext von „Agent-Tools“ ist nicht nach n8n übernommen (`n8n/workflows/README.md`).
+**In Airtable angelegt am 2026-12-21 gegen 14:15 Uhr (Europe/Sarajevo)** nach „bestätige“ von Adel im Chat: Tabelle `Marketing-Aussagen` (`tbldRL9ECYi3fxhWK`, 10 Felder) und in `Kanäle` die Felder `Leistungen`, `Quelle Inhalt`, `Geprüft am` sowie das Gegenfeld `Marketing-Aussagen`. **Befüllt am 2026-12-22, 18:37 Uhr** (Freigabe Denis, Chat, 18:36 Uhr): `Leistungen`, `Quelle Inhalt`, `Geprüft am` und neuer Pitch bei allen 11 aktiven Kanälen, dazu zwei aktive Aussagen (StepStone Pro und Pro Plus: bis zu 700 Partner-Jobbörsen; salesjob.de: nur Vertrieb). Im Betrieb liest sie noch kein Workflow: Der Quelltext von „Agent-Tools“ ist nicht nach n8n übernommen (`n8n/workflows/README.md`).
 
 ```
 Kanäle ──< Marketing-Aussagen      (eine Aussage kann für mehrere Kanäle gelten)
@@ -426,7 +426,7 @@ Ein Datensatz je Kampagne: Zeitraum, Priorität, Grenzen, Status. Schreibt: Owne
 | Priorität | Zahl | Ganze Zahl, 1 = zuerst. Entscheidet, in welche Kampagne ein Lead kommt, der zu mehreren passt (ADR-0028, Entscheidung 6) |
 | Anteil Leitungen % | Zahl | 0 bis 100; Anteil der gleichzeitigen Anrufe (`Config.max_parallel_calls`). Leer = keine eigene Grenze |
 | Tageslimit Anrufe | Zahl | Höchstens so viele Wählversuche je Tag. Leer = keine eigene Grenze |
-| Rechtsgrundlage | Single select | Werte: `uwg7_b2b_presumed_consent_job_ad`. Gleiche Werte wie `Leads.Rechtsgrundlage`. Leer = es wird nicht gewählt. Ein neuer Wert braucht eine Entscheidung des Owners (#229) |
+| Rechtsgrundlage | Single select | Werte: `uwg7_b2b_presumed_consent_job_ad`. Gleiche Werte wie `Leads.Rechtsgrundlage`. Leer = es wird nicht gewählt. Ein neuer Wert braucht eine Entscheidung des Owners |
 | Inbound-Bezug | Text, mehrzeilig | Worauf sich die Agentin bei einem Rückruf bezieht (#214). Ergänzt gegenüber ADR-0028 |
 | Inbound-Hinweise | Text, mehrzeilig | Eine Zeile je Hinweis für eingehende Anrufe (#214). Ergänzt gegenüber ADR-0028 |
 | Läuft gerade | Formel | Nur Anzeige. n8n rechnet selbst mit `Config.timezone`. Formel ist ein Entwurf und wird beim Anlegen geprüft. Formel: `IF(AND({Status} = 'Aktiv', {Start}, {Start} <= TODAY(), OR(NOT({Ende}), {Ende} >= TODAY())), 'ja', 'nein')` |
@@ -489,7 +489,7 @@ Benannte Rabatte mit Zeitraum (ADR-0028, Entscheidung 7). Schreibt: Owner (Airta
 | Aktion | Text (primär) | Name, zum Beispiel „Weihnachtsrabatt“ |
 | Aktiv | Checkbox | Aus = Aktion gilt nicht, auch im Zeitraum |
 | Info für die Agentin | Text, mehrzeilig | Was die Agentin zur Aktion sagen darf. Keine Preise; die rechnet n8n |
-| Prozent | Zahl | Ganze Zahl: 10 = 10 %, wie in `Config`. Anders als `Angebote.Rabatt` (dort Bruch). Der Deckel in `Config` gilt weiter; mehr als 10 % ist nicht entschieden (#229) |
+| Prozent | Zahl | Ganze Zahl: 10 = 10 %, wie in `Config`. Anders als `Angebote.Rabatt` (dort Bruch). Über dem Deckel des Pakets wird die Aktion verworfen |
 | Art | Single select | Werte: `verhandlungsrabatt_bis`, `fester_aktionsrabatt`. „bis“ = Obergrenze, über die die Agentin verhandeln darf; „fest“ = gilt für jedes Angebot im Zeitraum |
 | Gültig von | Datum | Erster Tag |
 | Gültig bis | Datum | Letzter Tag. Ein Angebot gilt höchstens bis hierhin |
@@ -558,7 +558,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 
 ### Bewusst nicht in diesem Schritt
 
-- Auftritt je Kampagne (Anrufername, Rechnungssteller) und Rufnummer je Kampagne: offen beim Owner (#229), Umsetzung #243.
+- Rufnummer je Kampagne: #243. Auftritt: Beide Kampagnen laufen als StepSales (Entscheidung Denis, 2026-12-22).
 - Mail-Vorlagen je Kampagne: #231, siehe Abschnitt „Mail-Vorlagen und Follow-ups je Kampagne“ unten (Vorschlag, noch nicht angelegt).
 - Eigene Produktliste für Kampagnen ohne Kanal-Katalog: erst mit einer Kampagne, die sie braucht.
 - Verknüpfung `Leads.Leitfaden`: nicht angelegt (#215). Der Dispatcher wählt den Leitfaden bei jedem Anruf aus Kampagne und `Leads.Strategie` (#212); ein fester Leitfaden am Lead würde eine neue Version nicht übernehmen.
@@ -802,10 +802,10 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | max_call_seconds | 600 | Gesprächsgrenze in Sekunden, 60 bis 1800; danach 90 Sekunden zum Abschließen. Leer, `0` oder keine Zahl → 600, darunter → 60, darüber → 1800. Gilt für das Gespräch (Dispatcher und Inbound geben den Wert an den Agent), die Reservierung und den „Ergebnisabgleich“. Wirkt ab dem nächsten Anruf, sobald Agent und Workflows den Stand aus #640 haben; bis dahin begrenzt nur `STEPSALES_MAX_CALL_SECONDS` das Gespräch |
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
-| aufschlag_prozent | **seit #460 von keinem Workflow gelesen** (Preis = `Kanäle.Verkaufspreis netto`). 10 (vorläufig; von Denis am 2026-12-15 von 40 auf 10 gesetzt, in Airtable gelesen 2026-12-15) | Bis #460: Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136); leer oder ungültig: Tool antwortete `catalog_not_enabled`. Schlüssel seit 2026-12-07 in Airtable angelegt. |
+| aufschlag_prozent | **In Airtable gelöscht am 2026-12-22** (Freigabe Denis, Chat, 18:36 Uhr, #438); seit #460 von keinem Workflow gelesen (Preis = `Kanäle.Verkaufspreis netto`). Letzter Wert: 10 | Bis #460: Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136); leer oder ungültig: Tool antwortete `catalog_not_enabled`. Schlüssel seit 2026-12-07 in Airtable angelegt. |
 | kanal_listenpreis_nennen | *(leer = aus; **in Airtable nicht angelegt**, Anlegen braucht „bestätige“)* | Nur `true` liefert der Agentin `listenpreis_anbieter_netto` und `ersparnis_prozent` (`kanaele_empfehlen`, `kanal_suchen`), und nur bei Kanälen, deren Verkaufspreis mindestens 1 % unter `Listenpreis SC` liegt. **Erst einschalten, wenn bei allen aktiven Kanälen echte, belegte Preise stehen** (Entscheidung Denis, 2026-12-22, 13:27 Uhr, #435) |
 | empfehlungsregeln_tabelle | *(leer; **in Airtable nicht angelegt**, Anlegen braucht „bestätige“)* | Tabellen-ID (`tbl…`) von `Empfehlungsregeln`, sobald es die Tabelle gibt (ADR-0038). Leer oder keine gültige ID: Empfehlung ohne Regeln, die Tabelle wird nicht gelesen |
-| kanal_max_rabatt_prozent | **seit #460 von keinem Workflow gelesen** (Höchstrabatt steht je Kanal in `Kanäle.Max Rabatt %`). 10 (vorläufig; in Airtable gelesen 2026-12-09) | Bis #460: höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07). |
+| kanal_max_rabatt_prozent | **In Airtable gelöscht am 2026-12-22** (Freigabe Denis, Chat, 18:36 Uhr, #438); seit #460 von keinem Workflow gelesen (Höchstrabatt steht je Kanal in `Kanäle.Max Rabatt %`). Letzter Wert: 10 | Bis #460: höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07). |
 | firma_name | StepSales | |
 | agent_persona | Lena Berger | |
 | anzeigenummer | *(gesetzt; Wert steht nur in Airtable)* | Berliner Festnetznummer, Issue #9. Ohne Wert bleibt der Dispatcher im Testbetrieb. Eigene Nummer je Kampagne: #243 |
