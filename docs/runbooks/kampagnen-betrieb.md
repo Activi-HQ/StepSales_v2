@@ -106,7 +106,7 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 - Ist der Anlass behoben, im `Fehler-Log` `Erledigt` setzen. Der Eintrag verschwindet nicht von selbst. Tritt derselbe Zustand später wieder auf und der alte Eintrag ist noch offen, kommt **kein** neuer Eintrag.
 - Der Hinweis kommt höchstens einen Werktag nach dem Ereignis, nicht sofort.
 - **Testbetrieb:** Ist `Config.test_mode` nicht `false`, ist kein Kanal anbietbar (#219) oder fehlt `Config.anzeigenummer`, steht im Bericht „Testbetrieb: gewählt werden nur Test-Leads“ mit dem Grund, und echte Leads sind als „im Testbetrieb nicht gewählt“ ausgewiesen. Steht dort „Testbetrieb unklar“, waren die Kanäle nicht lesbar: im Dashboard nachsehen. Der Testbetrieb allein löst keinen Hinweis aus.
-- Nicht gemeldet wird: ein erreichtes `Tageslimit Anrufe` (#233). Kostendeckel des Scrapings: im Quelltext seit #217 bei Webhook und Zeitplan als `error` im Fehler-Log, also im Alert; noch nicht in n8n.
+- Nicht gemeldet wird: ein erreichtes `Tageslimit Anrufe` (#233). Kostendeckel des Scrapings: im Quelltext seit #217 bei Webhook und Zeitplan als `error` im Fehler-Log; „Alert“ macht daraus eine eigene Meldung „Kostendeckel erreicht“ je Lead-Regel und Monat (#223). Beides noch nicht in n8n.
 
 ## 2. Wer darf was
 
