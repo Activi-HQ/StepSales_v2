@@ -5,8 +5,8 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // Einträge ins Fehler-Log und meldet neue error/critical per E-Mail und Telegram (eine Nachricht je Lauf).
 // #536: prüft dabei das Lebenszeichen des Dispatchers (Config.dispatcher_last_run).
 // #223: macht aus einem erreichten Kostendeckel des Lead-Abrufs eine eigene Meldung je Lead-Regel und Monat.
-// updateAllMatches an beiden Upserts: „Planung melden“ legt je Lauf eine neue Zeile mit gleichem Kurztext an.
-// Ohne die Option ändert n8n nur den ersten Treffer; die neue Zeile bliebe offen und käme alle 10 Min.
+// „Alert gesendet“ wird über die Datensatz-ID gesetzt, nicht über Kurztext: „Planung melden“ legt je Lauf eine neue Zeile mit
+// gleichem Kurztext an. Über Kurztext träfe n8n nur die erste (die neue käme alle 10 Min.) oder auch nie gemeldete Zeilen.
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
@@ -15,6 +15,7 @@ const T_FU = { __rl: true, mode: 'id', value: 'tblTnWina3R6xUidx', cachedResultN
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const LOG_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Kurztext'], schema: [{ id: 'Kurztext', displayName: 'Kurztext', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] };
+const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
 const COND = { caseSensitive: true, leftValue: '', typeValidation: 'strict' };
 
 const every10min = trigger({
@@ -131,13 +132,16 @@ const CAPS = {
 };
 const capOnly = new Set();
 log.filter((r) => r['Workflow'] === CAP_WORKFLOW && r['Erledigt'] !== true).forEach((r) => {
+  // Monat des Starts aus der Lauf-Kennung (ts-JJJJMMTT-…, Berliner Zeit): Die Übersicht entsteht erst am Ende des Laufs,
+  // über Mitternacht am Monatsende also im Folgemonat. Ohne Kennung gilt die Zeit der Zeile.
+  const run = /Lauf ts-([0-9]{4})([0-9]{2})[0-9]{2}-/.exec(String(r['Meldung'] || ''));
+  const at = DateTime.fromISO(String(r['Zeit'] || ''));
+  const month = run ? run[1] + '-' + run[2] : (at.isValid ? at : DateTime.now()).setZone('Europe/Berlin').toFormat('yyyy-MM');
   const all = String(r['Meldung'] || '').split('\\n');
   const rest = all.filter((line) => {
     const m = /^- (.+): ([a-z_]+)$/.exec(line.trim());
     const cap = m && Object.prototype.hasOwnProperty.call(CAPS, m[2]) ? CAPS[m[2]] : null;
     if (!cap) return true;
-    const at = DateTime.fromISO(String(r['Zeit'] || ''));
-    const month = (at.isValid ? at : DateTime.now()).setZone('Europe/Berlin').toFormat('yyyy-MM');
     add({ 'Kurztext': cap[0] + ' · ' + m[1] + ' · ' + month, 'Stufe': 'error', 'Workflow': CAP_WORKFLOW, 'Meldung': cap[1], 'Testdaten': r['Testdaten'] === true });
     return false;
   });
@@ -147,9 +151,7 @@ log.filter((r) => r['Workflow'] === CAP_WORKFLOW && r['Erledigt'] !== true).forE
 });
 const open = log.filter((r) => ['error', 'critical'].includes(r['Stufe']) && r['Alert gesendet'] !== true && r['Erledigt'] !== true);
 const pending = open.filter((r) => !capOnly.has(r.id));
-// Abhaken nur, wenn keine offene Zeile mit demselben Kurztext noch gemeldet werden muss: Der Upsert trifft alle.
-const stillOpen = new Set(pending.map((r) => r['Kurztext']));
-const seen = [...new Set(open.filter((r) => capOnly.has(r.id)).map((r) => r['Kurztext']))].filter((k) => !stillOpen.has(k)).map((k) => ({ 'Kurztext': k, 'Alert gesendet': true }));
+const seen = open.filter((r) => capOnly.has(r.id)).map((r) => r.id);
 const alerts = pending.map((r) => ({ 'Kurztext': r['Kurztext'], 'Stufe': r['Stufe'], 'Workflow': r['Workflow'] || '', 'Meldung': r['Meldung'] || '', 'Testdaten': r['Testdaten'] === true }))
   .concat(derived.filter((d) => ['error', 'critical'].includes(d['Stufe'])));
 const max = Math.max(1, Math.min(50, Number((cfg.alert_max_items && cfg.alert_max_items['Wert']) || 20)));
@@ -168,12 +170,14 @@ return [{ json: {
   subject: subject,
   text: text,
   telegram_text: esc(text.slice(0, 3900)),
-  derived: derived.concat(seen),
+  derived: derived,
   alerted: alerts.map((a) => a['Kurztext']),
+  mark_ids: pending.map((r) => r.id),
+  seen_ids: seen,
 } }];`
     }
   },
-  output: [{ json: { send: true, mail_to: 'owner@example.com', telegram_chat: '', subject: 'StepSales: 1 Fehler', text: 'Text', derived: [], alerted: ['x'] } }]
+  output: [{ json: { send: true, mail_to: 'owner@example.com', telegram_chat: '', subject: 'StepSales: 1 Fehler', text: 'Text', derived: [], alerted: ['x'], mark_ids: ['recLOG00000000001'], seen_ids: [] } }]
 });
 
 const writeDerivedPayload = node({
@@ -192,7 +196,7 @@ const hasDerived = ifElse({
 const writeDerived = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Write new log entries', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true, updateAllMatches: true } }, credentials: AT },
+  config: { name: 'Write new log entries', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT },
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
@@ -252,19 +256,26 @@ const markPayload = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const ok = (name) => { try { const j = $(name).first().json; return !!j && !j.error; } catch (e) { return false; } };
+const c = $('Collect alerts').first().json;
+const mark = (ids) => [...new Set(ids)].filter(Boolean).map((id) => ({ json: { id: id, 'Alert gesendet': true } }));
+// Nichts zu senden: nur Kostendeckel-Zeilen abhaken, deren Fall diesen Monat schon gemeldet ist (#223).
+if (!c.send) return mark(c.seen_ids);
 const mailOk = ok('Send alert mail');
 const tgOk = $('Send alert Telegram').isExecuted ? ok('Send alert Telegram') : false;
 if (!mailOk && !tgOk) throw new Error('Alert weder per Mail noch per Telegram gesendet');
-return $('Collect alerts').first().json.alerted.map((k) => ({ json: { 'Kurztext': k, 'Alert gesendet': true } }));`
+// Nur Zeilen, die in dieser Nachricht standen: gelesene über ihre ID, neue über die ID aus „Write new log entries“.
+const sent = new Set(c.alerted);
+const written = $('Write new log entries').isExecuted ? $('Write new log entries').all().map((i) => i.json).filter((j) => sent.has((j.fields || j)['Kurztext'])).map((j) => j.id) : [];
+return mark(c.mark_ids.concat(written, c.seen_ids));`
     }
   },
-  output: [{ json: { Kurztext: 'x', 'Alert gesendet': true } }]
+  output: [{ json: { id: 'recLOG00000000001', 'Alert gesendet': true } }]
 });
 
 const markSent = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Mark alerts sent', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true, updateAllMatches: true } }, credentials: AT },
+  config: { name: 'Mark alerts sent', parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: ID_MATCH, options: { typecast: true } }, credentials: AT },
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
@@ -273,7 +284,8 @@ const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sam
 const sendBranch = needSend
   .onTrue(sendMail.to(hasTelegram
     .onTrue(sendTelegram.to(markPayload.to(markSent)))
-    .onFalse(markPayload)));
+    .onFalse(markPayload)))
+  .onFalse(markPayload);
 
 export default workflow('stepsales-alert', 'StepSales – Alert')
   .add(every10min)

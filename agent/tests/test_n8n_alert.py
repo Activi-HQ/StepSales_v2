@@ -110,29 +110,48 @@ def test_long_lists_are_capped(src: str) -> None:
 
 
 def _mark(
-    src: str, mail: dict[str, Any], tg: dict[str, Any] | None, alerted: list[str] | None = None
-) -> list[Any]:
+    src: str,
+    mail: dict[str, Any] | None,
+    tg: dict[str, Any] | None,
+    collected: dict[str, Any] | None = None,
+    written: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """„Mark sent payload“; mail=None heißt: nichts gesendet, written=None: nichts geschrieben."""
+    default = {"send": True, "alerted": ["A", "B"], "mark_ids": ["recA", "recB"], "seen_ids": []}
     nodes = {
-        "Collect alerts": [{"alerted": ["A", "B"] if alerted is None else alerted}],
-        "Send alert mail": [mail],
+        "Collect alerts": [default if collected is None else collected],
+        "Send alert mail": [mail or {}],
         "Send alert Telegram": [tg or {}],
+        "Write new log entries": written or [],
     }
-    return run_node(
-        extract_js(src, "Mark sent payload"),
-        nodes=nodes,
-        executed={"Send alert Telegram": tg is not None},
-    )
+    executed = {
+        "Send alert mail": mail is not None,
+        "Send alert Telegram": tg is not None,
+        "Write new log entries": written is not None,
+    }
+    out = run_node(extract_js(src, "Mark sent payload"), nodes=nodes, executed=executed)
+    return [i["json"] for i in out]
 
 
 def test_marked_only_after_successful_send(src: str) -> None:
-    out = _mark(src, {"id": "m1"}, None)
-    assert [i["json"] for i in out] == [
-        {"Kurztext": "A", "Alert gesendet": True},
-        {"Kurztext": "B", "Alert gesendet": True},
+    assert _mark(src, {"id": "m1"}, None) == [
+        {"id": "recA", "Alert gesendet": True},
+        {"id": "recB", "Alert gesendet": True},
     ]
     assert len(_mark(src, {"error": "quota"}, {"ok": True})) == 2
     with pytest.raises(RuntimeError, match="weder per Mail noch per Telegram"):
         _mark(src, {"error": "quota"}, {"error": "bot blocked"})
+
+
+def test_new_entries_are_marked_by_the_id_airtable_returned(src: str) -> None:
+    """Ein neuer Eintrag hat beim Sammeln noch keine ID. Einträge, die nicht gemeldet wurden
+    (Stufe warn), bleiben ohne „Alert gesendet“."""
+    collected = {"send": True, "alerted": ["neu"], "mark_ids": [], "seen_ids": []}
+    written = [
+        {"id": "recNEU", "fields": {"Kurztext": "neu"}},
+        {"id": "recWARN", "Kurztext": "nur Hinweis"},
+    ]
+    assert [m["id"] for m in _mark(src, {"id": "m"}, None, collected, written)] == ["recNEU"]
 
 
 def test_recent_log_window_uses_last_modified(src: str) -> None:
@@ -189,13 +208,10 @@ def test_campaign_notices_from_the_report_are_alerted_once(src: str) -> None:
     # „Alert“ legt dazu keinen eigenen Eintrag an: Der Schlüssel aus dem Bericht bleibt der einzige.
     assert out["derived"] == []
     # „Mark sent payload“ markiert genau diesen Schlüssel; danach meldet der nächste Lauf nichts.
-    marked = [i["json"] for i in _mark(src, {"id": "m1"}, None, alerted=out["alerted"])]
-    assert marked == [
-        {"Kurztext": "Leitfaden fehlt · TEST_K1 · 2026-12-10", "Alert gesendet": True}
-    ]
-    by_key = {m["Kurztext"]: m for m in marked}
-    after = [dict(r, **by_key.get(r["Kurztext"], {})) for r in rows]
-    assert [r["Kurztext"] for r in after if r.get("Alert gesendet")] == out["alerted"]
+    guide = next(r for r in rows if r["Kurztext"] == out["alerted"][0])
+    marked = _mark(src, {"id": "m1"}, None, out)
+    assert marked == [{"id": guide["id"], "Alert gesendet": True}]
+    after = [{**r, **(marked[0] if r["id"] == guide["id"] else {})} for r in rows]
     assert _collect(src, Find_recent_log=after) == []
 
 
@@ -470,16 +486,25 @@ def _stopped(rec: str = "recSTOP1", *, all_rules: bool = False, **over: Any) -> 
     return {"id": rec, **out[-1]}
 
 
-def _apply(rows: list[dict[str, Any]], writes: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Upsert über Kurztext mit „alle Treffer“, wie die beiden Schreib-Nodes."""
-    rows = [dict(r) for r in rows]
-    for w in writes:
-        hits = [r for r in rows if r["Kurztext"] == w["Kurztext"]]
-        for r in hits:
-            r.update(w)
-        if not hits:
-            rows.append({"id": f"recNEW{len(rows)}", **w})
-    return rows
+def _run(
+    src: str, log: list[dict[str, Any]], *, mail_ok: bool = True, late: Any = None
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Ein ganzer Lauf: sammeln, schreiben, senden, markieren. Gibt Fehler-Log und Meldungen zurück.
+    late: Zeile, die erst nach dem Lesen entsteht."""
+    log = [dict(r) for r in log]
+    items = _collect(src, Find_recent_log=log)
+    if not items:
+        return log, []
+    out = first_json(items)
+    written = [{"id": f"recNEW{len(log) + i}", **d} for i, d in enumerate(out["derived"])]
+    log += written + ([late] if late else [])
+    mail = ({"id": "m"} if mail_ok else {"error": "quota"}) if out["send"] else None
+    try:
+        marks = _mark(src, mail, None, out, written or None)
+    except RuntimeError:
+        return log, []
+    by_id = {m["id"]: m for m in marks}
+    return [{**r, **by_id.get(r["id"], {})} for r in log], out["alerted"]
 
 
 def test_reached_monthly_cap_is_alerted_in_plain_words(src: str) -> None:
@@ -495,34 +520,43 @@ def test_reached_monthly_cap_is_alerted_in_plain_words(src: str) -> None:
         in out["text"]
     )
     assert "monatsdeckel_erreicht" not in out["text"]
-    entry, seen = out["derived"]
+    (entry,) = out["derived"]
     assert entry["Kurztext"] == CAP_KEY
     assert entry["Stufe"] == "error"
     assert entry["Workflow"] == CAP_WORKFLOW
     assert entry["Testdaten"] is False
     assert "Alert gesendet" not in entry
-    # Die technische Zeile gilt als gemeldet, sonst bliebe sie für immer in der Abfrage.
-    assert seen == {"Kurztext": row["Kurztext"], "Alert gesendet": True}
+    # Die technische Zeile wird mit abgehakt, sonst bliebe sie für immer in der Abfrage.
+    assert out["seen_ids"] == [row["id"]] and out["mark_ids"] == []
 
 
 def test_cap_is_alerted_once_per_rule_and_month(src: str) -> None:
-    first = first_json(_collect(src, Find_recent_log=[_stopped()]))
-    log = _apply([_stopped()], first["derived"])
-    # Versand gescheitert: Der Eintrag ist offen, der nächste Lauf meldet ihn erneut, nur ihn.
-    retry = first_json(_collect(src, Find_recent_log=log))
-    assert retry["alerted"] == [CAP_KEY] and retry["derived"] == []
-    log = _apply(log, [i["json"] for i in _mark(src, {"id": "m"}, None, alerted=retry["alerted"])])
+    # Versand gescheitert: Der Eintrag bleibt offen, der nächste Lauf meldet ihn, nur ihn.
+    log, sent = _run(src, [_stopped()], mail_ok=False)
+    assert sent == [] and not any(r.get("Alert gesendet") for r in log)
+    log, sent = _run(src, log)
+    assert sent == [CAP_KEY] and all(r["Alert gesendet"] for r in log) and len(log) == 2
     assert _collect(src, Find_recent_log=log) == []
-    # Am nächsten Tag stoppt derselbe Deckel wieder: keine Nachricht, die Zeile wird abgehakt.
-    log.append(_stopped("recSTOP2"))
-    again = first_json(_collect(src, Find_recent_log=log))
-    assert again["send"] is False and again["alerted"] == []
-    assert [d["Kurztext"] for d in again["derived"]] == [log[0]["Kurztext"]]
-    log = _apply(log, again["derived"])
+    # Am nächsten Tag stoppt derselbe Deckel wieder, mit gleichem Kurztext: keine Nachricht,
+    # die neue Zeile wird abgehakt.
+    log, sent = _run(src, [*log, _stopped("recSTOP2")])
+    assert sent == [] and all(r["Alert gesendet"] for r in log) and len(log) == 3
     assert _collect(src, Find_recent_log=log) == []
-    # Neuer Monat, neue Meldung. Es zählt der Monat des Stopps in deutscher Zeit.
-    january = dict(_stopped("recSTOP3"), Zeit="2026-12-31T23:30:00.000Z")
+    # Neuer Monat, neue Meldung.
+    january = _stopped("recSTOP3")
+    january["Meldung"] = january["Meldung"].replace("ts-20261210-", "ts-20270104-")
     out = first_json(_collect(src, Find_recent_log=[*log, january]))
+    assert out["alerted"] == [f"Kostendeckel erreicht · {CAP_RULE} · 2027-01"]
+
+
+def test_cap_month_is_the_month_in_which_the_run_started(src: str) -> None:
+    # Lauf vom 31.12., Übersicht erst nach Mitternacht geschrieben: Es gilt der Deckel vom Dezember.
+    late = dict(_stopped(), Zeit="2026-12-31T23:30:00.000Z")
+    assert "Lauf ts-202612" in late["Meldung"]
+    assert first_json(_collect(src, Find_recent_log=[late]))["alerted"] == [CAP_KEY]
+    # Ohne Lauf-Kennung zählt die Zeit der Zeile, in deutscher Zeit.
+    bare = dict(late, Meldung=f"- {CAP_RULE}: monatsdeckel_erreicht")
+    out = first_json(_collect(src, Find_recent_log=[bare]))
     assert out["alerted"] == [f"Kostendeckel erreicht · {CAP_RULE} · 2027-01"]
 
 
@@ -552,13 +586,17 @@ def test_other_reasons_stay_in_the_general_alert(src: str) -> None:
     assert out["alerted"] == [row["Kurztext"]] and out["derived"] == []
 
 
-def test_same_short_text_with_another_reason_is_not_ticked_off_early(src: str) -> None:
-    """„Regel gestoppt · 1“ kann zweimal offen sein. Solange eine davon noch gemeldet werden muss,
-    darf die andere den gemeinsamen Kurztext nicht vor dem Versand abhaken."""
+def test_same_short_text_marks_only_the_rows_that_were_alerted(src: str) -> None:
+    """„Regel gestoppt · 1“ entsteht je Lauf neu, auch mit anderem Grund. Markiert wird über die
+    ID: jede gemeldete Zeile, aber keine, die erst nach dem Lesen entstand (Bugbot, PR #613)."""
     other = dict(_stopped("recSTOP2"), Meldung="Start\n- K9: usd_je_credit_fehlt")
-    out = first_json(_collect(src, Find_recent_log=[_stopped(), other]))
-    assert out["alerted"] == [other["Kurztext"], CAP_KEY]
-    assert [d["Kurztext"] for d in out["derived"]] == [CAP_KEY]
+    late = dict(other, id="recLATE")
+    log, sent = _run(src, [_stopped(), other], late=late)
+    assert sent == [other["Kurztext"], CAP_KEY]
+    assert [r["id"] for r in log if not r.get("Alert gesendet")] == ["recLATE"]
+    log, sent = _run(src, log)
+    assert sent == [other["Kurztext"]]
+    assert _collect(src, Find_recent_log=log) == []
 
 
 def test_cap_in_the_overview_of_a_manual_run_is_alerted(src: str) -> None:
@@ -607,10 +645,9 @@ def test_cap_entries_of_the_month_stay_known(src: str) -> None:
     assert src.count("operation: 'search'") == 4
 
 
-@pytest.mark.parametrize("node", ["Write new log entries", "Mark alerts sent"])
-def test_upserts_reach_every_row_with_the_same_short_text(src: str, node: str) -> None:
-    """„Planung melden“ legt je Lauf eine neue Zeile mit gleichem Kurztext an. Ohne diese Option
-    ändert der Airtable-Node nur den ersten Treffer; die neue Zeile bliebe offen und käme alle
-    10 Minuten als Nachricht."""
-    start = src.index(f"name: '{node}'")
-    assert "options: { typecast: true, updateAllMatches: true }" in src[start : start + 500]
+def test_sent_flag_is_written_by_record_id(src: str) -> None:
+    start = src.index("name: 'Mark alerts sent'")
+    block = src[start : start + 300]
+    assert "operation: 'update'" in block and "columns: ID_MATCH" in block
+    # Auch ohne Nachricht läuft der Weg zum Abhaken.
+    assert src.count(".onFalse(markPayload)") == 2

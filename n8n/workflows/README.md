@@ -776,13 +776,14 @@ Tests: `agent/tests/test_n8n_alert.py` (Abschnitt #536; auch die beiden Dispatch
 
 Nur Quelltext, **nicht in n8n übernommen** (Übernahme erst nach „bestätige“ von Denis oder Adel). Entscheidung Denis, 2026-12-22, 13:30 Uhr: Ein erreichter Kostendeckel löst sofort eine eigene Meldung aus.
 
-Vorher: „Alert“ meldete den Fall schon, aber als `Lead-Quellen (TheirStack) · Regel gestoppt · 1` mit der Kennung `monatsdeckel_erreicht`. Und weil „Planung melden“ je Lauf eine neue Zeile mit demselben `Kurztext` anlegt, hätte „Mark alerts sent“ ab dem zweiten Tag nur die älteste Zeile markiert (n8n ändert bei mehreren Treffern ohne `updateAllMatches` nur den ersten, nachgelesen im Quelltext des Airtable-Nodes): Die neue Zeile wäre alle 10 Minuten wieder gemeldet worden.
+Vorher: „Alert“ meldete den Fall schon, aber als `Lead-Quellen (TheirStack) · Regel gestoppt · 1` mit der Kennung `monatsdeckel_erreicht`. Und weil „Planung melden“ je Lauf eine neue Zeile mit demselben `Kurztext` anlegt, hätte „Mark alerts sent“ ab dem zweiten Tag nur die älteste Zeile markiert (der Upsert über `Kurztext` ändert bei mehreren Treffern nur den ersten, nachgelesen im Quelltext des Airtable-Nodes): Die neue Zeile wäre alle 10 Minuten wieder gemeldet worden.
 
 | Node in „Alert“ | Änderung im Quelltext |
 | --- | --- |
 | Collect alerts | erkennt in Zeilen von „Lead-Quellen (TheirStack)“ die Kennungen `monatsdeckel_erreicht` und `laufdeckel_zu_klein` und legt je Lead-Regel und Monat (Europe/Berlin) einen Eintrag `Kostendeckel erreicht · <Regel> · <JJJJ-MM>` bzw. `Kostendeckel zu niedrig · …` mit Stufe `error` an. Nennt eine Zeile nur Kostendeckel, wird sie abgehakt (`Alert gesendet`), nicht zusätzlich gemeldet; andere Gründe darin (z. B. `usd_je_credit_fehlt`, `monatsdeckel_fehlt`) kommen weiter in der alten Meldung |
 | Find recent log | liest zusätzlich die eigenen Kostendeckel-Einträge der letzten 32 Tage, damit die Meldung im Monat nicht wiederkommt. Dieselbe Abfrage, kein weiterer Node |
-| Write new log entries, Mark alerts sent | `updateAllMatches: true` (in n8n: „Update All Matches“). Gilt für alle Alerts: Haben mehrere Zeilen denselben `Kurztext`, werden alle markiert |
+| Mark sent payload, Mark alerts sent | markiert über die Datensatz-ID statt über `Kurztext` (`update`, Abgleich über `id`): genau die Zeilen, die in der Nachricht standen; neue Einträge über die ID, die „Write new log entries“ zurückgibt. Gilt für alle Alerts. Gibt es nichts zu senden, werden nur Kostendeckel-Zeilen abgehakt, deren Fall diesen Monat schon gemeldet ist |
+| Anything to send? | neue Verbindung: Ausgang „false“ → „Mark sent payload“ |
 
 Grenzen:
 
@@ -792,12 +793,12 @@ Grenzen:
 - Die Apify-Quellen (Reserve) halten einen erreichten Deckel nicht fest; Apify beendet den Lauf selbst.
 - Wird der Deckel im selben Monat erhöht und wieder erreicht, kommt keine zweite Meldung.
 
-Kosten: kein weiterer Lesezugriff, weiter 4 Anfragen je ruhigem Lauf. An Tagen mit einem Stopp kommen einzelne Schreibzugriffe dazu; bei mehreren Zeilen mit gleichem `Kurztext` braucht der Node je Upsert drei Anfragen statt einer.
+Kosten: kein weiterer Lesezugriff, weiter 4 Anfragen je ruhigem Lauf. An Tagen mit einem Stopp kommen einzelne Schreibzugriffe dazu (abgehakte Zeile, beim ersten Mal der neue Eintrag).
 
 Übernahme (jeder Schritt mit „bestätige“):
 
 1. Vergleich davor: In n8n ist die Version `62d8a9a7-5e9e-498c-a63d-974876d5927b` veröffentlicht; ihre Code-Nodes und Formeln gleichen `alert.ts` aus Commit `6a04bf3`. Der Entwurf `2dc3137a-c551-46b6-a226-8f976bc88e1d` gleicht `aebdaa9` (#520) und ist nicht veröffentlicht (beides gelesen am 2026-12-22). Wer den Stand aus #223 übernimmt, bringt also #520 und #536 mit; vorher die Reihenfolge in „Lebenszeichen des Dispatchers“ beachten.
-2. Am bestehenden Workflow `0ClyhKXnoYzqQi3D` ändern: Code von „Collect alerts“, Formel von „Find recent log“ und „Find calls without result“, Option „Update All Matches“ an „Write new log entries“ und „Mark alerts sent“, Notiz. Credentials bleiben, keine neue Verbindung.
+2. Am bestehenden Workflow `0ClyhKXnoYzqQi3D` ändern: Code von „Collect alerts“ und „Mark sent payload“; Formel von „Find recent log“ und „Find calls without result“; „Mark alerts sent“ auf „Update“ mit Abgleich über `id`; Verbindung „Anything to send?“ (false) → „Mark sent payload“; Notiz. Credentials bleiben.
 3. Mit `scripts/compare_export.mjs` gegen den Quelltext vergleichen, dann veröffentlichen.
 4. Nächsten Lauf ansehen: ohne neue Fehler endet er nach „Collect alerts“, ohne Nachricht.
 
