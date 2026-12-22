@@ -125,6 +125,7 @@ Aufbau: „Validate request“ prüft die Anfrage, dann lesen drei Nodes Config,
 | `save_billing_address` | bestätigte Rechnungsanschrift am Lead speichern |
 | `send_payment_link` | Freischaltung, Kaufzusage (`purchase_confirmed`), bestätigte E-Mail, DNC und bestätigte Anschrift prüfen, dann „Zahlung“ aufrufen |
 | `log_call_outcome` | Ergebnis am Anruf speichern, Folgen am Lead setzen (DNC, Rückruf, nächster Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md)), danach den Dispatcher starten |
+| `report_error` | technische Fehler der Agentin ins `Fehler-Log`, ein Eintrag je Meldung (eine je Anruf, am Ende); zweigt vor allen Abfragen ab, auch ohne Lead (#697) |
 
 Alle Regeln und Fehlercodes: [`tools-webhook.md`](../contracts/tools-webhook.md).
 

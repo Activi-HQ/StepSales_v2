@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import logging
 from types import SimpleNamespace
 from typing import Any
 
@@ -21,6 +22,7 @@ from conftest import ROOM, make_metadata, make_settings
 
 from stepsales_agent import main
 from stepsales_agent.main import CALLEE_IDENTITY, AMDCategory, CloseReason
+from stepsales_agent.n8n_client import ToolsUnavailable
 from stepsales_agent.sales_agent import CallState
 
 # ---------- Attrappen ----------
@@ -184,8 +186,10 @@ async def test_dial_failure_ends_call_reports_and_hangs_up(
     await ctx.finish()
     [(kind, client)] = Recorder.created
     assert kind == "real"
-    [(tool, args)] = client.sent
+    (tool, args), *errors = client.sent
     assert tool == "log_call_outcome" and args["outcome"] == outcome and args["technical"] is True
+    # #697: Der Wählfehler steht im Log und wird zusätzlich als technischer Fehler gemeldet.
+    assert [tool for tool, _ in errors] == (["report_error"] if outcome == "failed" else [])
     assert ctx.deleted == 1
 
 
@@ -458,6 +462,51 @@ async def _run_role(
     inbound = _settings(role="inbound", inbound_test_numbers=(CALLER,), **settings)
     await main._run_inbound(ctx, inbound)  # type: ignore[arg-type]
     return ctx
+
+
+@pytest.mark.parametrize(
+    ("role", "known"), [("outbound", True), ("inbound", True), ("inbound", False)]
+)
+async def test_errors_during_the_call_are_reported_once_at_the_end(
+    monkeypatch: pytest.MonkeyPatch, role: str, known: bool
+) -> None:
+    """#697: auch nach gespeichertem Ergebnis und ohne zugeordneten Lead."""
+    ctx = await _run_role(monkeypatch, role, known=known)
+    logging.getLogger("livekit.agents").error("the model did not start speaking")
+    FakeSession.instances[0].kwargs["userdata"].outcome_logged = True
+    await ctx.finish()
+    [(tool, args)] = Recorder.created[0][1].sent
+    assert tool == "report_error" and args["test"] is True
+    assert args["errors"] == ["livekit.agents: the model did not start speaking"]
+    assert ctx.deleted == 1
+
+
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+async def test_errors_while_hanging_up_are_reported_too(
+    monkeypatch: pytest.MonkeyPatch, role: str
+) -> None:
+    """#697: Das Ergebnis scheitert erst nach einem await; die Meldung muss darauf warten."""
+    steps: list[tuple[str, int]] = []
+    reported: list[str] = []
+
+    class SlowFailure(Recorder):
+        async def call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+            await asyncio.sleep(0)
+            steps.append((tool, ctx.deleted))
+            if tool == "log_call_outcome":
+                raise ToolsUnavailable("n8n weg")
+            reported.extend(args["errors"])
+            return {"stored": True}
+
+        async def aclose(self) -> None:
+            steps.append(("aclose", ctx.deleted))
+
+    monkeypatch.setattr(main, "ToolsClient", lambda **k: SlowFailure("real", **k))
+    ctx = await _run_role(monkeypatch, role)
+    await ctx.finish()
+    # Zahl = Raum schon gelöscht: Ergebnis davor, Meldung danach, Client zuletzt geschlossen
+    assert steps == [("log_call_outcome", 0), ("report_error", 1), ("aclose", 1)]
+    assert reported == ["stepsales: could not report technical outcome (ToolsUnavailable)"]
 
 
 @pytest.mark.parametrize(

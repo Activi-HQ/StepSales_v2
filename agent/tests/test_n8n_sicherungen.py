@@ -175,7 +175,9 @@ def test_request_valid_switch_routes_valid_requests_on() -> None:
     assert "leftValue: expr('{{ $json.valid }}')" in block
     assert "operation: 'true'" in block
     chain = re.sub(r"\s+", "", TOOLS[TOOLS.index("export default workflow") :])
-    assert ".to(isValid.onTrue(loadConfig" in chain
+    # #697: Fehlermeldungen der Agentin zweigen vorher ab, alles andere geht weiter wie bisher
+    assert ".to(isValid.onTrue(isErrorReport.onTrue(errorEntry" in chain
+    assert ".onFalse(loadConfig" in chain
     assert ".onFalse(respondBad))" in chain
 
 

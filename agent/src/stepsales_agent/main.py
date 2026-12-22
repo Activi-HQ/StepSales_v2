@@ -29,6 +29,7 @@ from livekit.agents import (
     CloseEvent,
     CloseReason,
     JobContext,
+    JobExecutorType,
     cli,
     room_io,
 )
@@ -40,6 +41,7 @@ from .campaign import call_labels
 from .config import DEFAULT_BACKEND_MODEL, Settings, load_settings
 from .dnc_guard import DNC_FALLBACK_REASON, detects_dnc
 from .dnc_marker import DncMarker
+from .error_report import ErrorCollector
 from .hormones import HormoneController
 from .human_guard import detects_human_request
 from .inbound import InboundAgent, InboundState, match_to_context
@@ -335,7 +337,8 @@ def build_server(settings: Settings) -> AgentServer:
             "backend model deviates from the code default",
             extra={"backend_model": settings.backend_model, "default": DEFAULT_BACKEND_MODEL},
         )
-    server = AgentServer()
+    # Ein Prozess je Gespräch: ErrorCollector (#697) hängt am Root-Logger des Prozesses.
+    server = AgentServer(job_executor_type=JobExecutorType.PROCESS)
     # on_session_end läuft vor dem Hochladen des Session-Berichts (Tags am Ende, #327)
     server.rtc_session(
         agent_name=settings.agent_name,
@@ -435,6 +438,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     watchdog: asyncio.Task[None] | None = None
     hangup = AutoHangup(state, lambda: ctx.shutdown("auto hangup after outcome"))
     recorder = TranscriptRecorder()
+    errors = ErrorCollector()
     transcripts = transcript_client(settings, call.call_id)
     marker = DncMarker(ctx, client, call_id=call.call_id, enabled=not settings.web_test)
 
@@ -447,7 +451,6 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
             marker.ensure(technical),
             _report_technical_outcome(client, state, *fallback_outcome(technical, state)),
         )
-        await _close_quietly(client)
         if tracer is not None:
             tracer.force_flush()
         # jede Exit-Route legt auf (auch Mailbox/Abbruch)
@@ -459,6 +462,9 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         await _store_and_close(
             transcripts, recorder, test=call.test, test_only=settings.transcript_test_only
         )
+        # #697: erst jetzt, damit auch Fehler aus den Schritten davor in der Meldung stehen
+        await errors.report(client, test=call.test)
+        await _close_quietly(client)
 
     ctx.add_shutdown_callback(on_shutdown)
 
@@ -680,6 +686,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     watchdog: asyncio.Task[None] | None = None
     tracer: TracerProvider | None = None
     recorder = TranscriptRecorder()
+    errors = ErrorCollector()
     transcripts = transcript_client(settings, call_id)
     marker = DncMarker(ctx, tools_client, call_id=call_id, enabled=not settings.web_test)
 
@@ -691,7 +698,6 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
             marker.ensure(technical),
             _report_technical_outcome(tools_client, state, *fallback_outcome(technical, state)),
         )
-        await _close_quietly(tools_client, inbound_client)
         try:
             await ctx.delete_room()
         except Exception:  # noqa: BLE001 - Raum kann schon weg sein
@@ -702,6 +708,9 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
             test=inbound_is_test(settings, caller_number),
             test_only=settings.transcript_test_only,
         )
+        # #697: erst jetzt, damit auch Fehler aus den Schritten davor in der Meldung stehen
+        await errors.report(tools_client, test=inbound_is_test(settings, caller_number))
+        await _close_quietly(tools_client, inbound_client)
         # zuletzt: force_flush wartet auf Langfuse, da soll niemand mehr in der Leitung sein
         if tracer is not None:
             tracer.force_flush()
