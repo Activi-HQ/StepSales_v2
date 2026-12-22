@@ -32,7 +32,7 @@ class ErrorCollector(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         exc = record.exc_info[0].__name__ if record.exc_info and record.exc_info[0] else ""
         # Nach „: “ und ab Zeile 2 setzen LiveKit und asyncio den Text der Ausnahme ein.
-        fixed = ""
+        fixed = re.split(r": |\n", str(record.msg), maxsplit=1)[0]
         text = _PRIVATE.sub("…", fixed)[:150]
         line = f"{record.name}: {text}" + (f" ({exc})" if exc else "")
         if line in self.counts or len(self.counts) < MAX_ERRORS:
