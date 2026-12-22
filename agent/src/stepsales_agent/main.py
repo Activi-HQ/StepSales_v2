@@ -15,6 +15,7 @@ import asyncio
 import logging
 import re
 import secrets
+import time
 from dataclasses import replace
 from typing import Any
 
@@ -71,6 +72,11 @@ INBOUND_NUDGE = (
     "Frage, was du für die Person tun kannst. Nichts ankündigen, nichts delegieren."
 )
 INBOUND_JOIN_TIMEOUT_S = 30.0
+# #669: So lange darf die Begrüßung eines Anrufers ausbleiben, bevor ein Auflegen als „Agentin
+# stumm“ gilt. Annahme, nicht gemessen; wer früher auflegt, wird nicht gemeldet.
+SILENT_AGENT_AFTER_S = 8.0
+# „Alert“ in n8n sucht diesen Anfang in Anrufe.Zusammenfassung (alert.ts, test_n8n_alert.py)
+SILENT_AGENT_SUMMARY = "Agentin blieb stumm"
 SILENT_AFTER_ANSWER = "Die Person hat abgenommen, sagt aber nichts."
 CONNECTED_IN_BROWSER = "Die Person ist verbunden."
 _ROOM_SAFE = re.compile(r"[^A-Za-z0-9_-]")
@@ -216,7 +222,11 @@ def fallback_outcome(technical: dict[str, str], state: CallState) -> tuple[str, 
         return "offer_promised", note + "Angebot gesendet"
     if technical.get("hung_up") and technical["outcome"] == "failed":
         # wie besetzt/abgelehnt: neuer Versuch nach ADR-0016 (Entscheidung Denis, 2026-12-22)
-        return "no_answer", "Person hat aufgelegt, kein Ergebnis gespeichert"
+        reason = "Person hat aufgelegt, kein Ergebnis gespeichert"
+        if technical.get("silent_agent"):
+            # #669: nur ein Hinweis für „Alert“; das Ergebnis und damit der Lead bleiben gleich
+            reason = f"{SILENT_AGENT_SUMMARY}. {reason}"
+        return "no_answer", reason
     return technical["outcome"], technical["reason"]
 
 
@@ -726,9 +736,17 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     session: AgentSession = AgentSession(**session_kwargs)
     recorder.attach(session)
 
+    greeting_due: float | None = None
+
     @session.on("close")
     def _on_close(ev: object) -> None:
         on_session_close(ev, technical)
+        if (
+            greeting_due is not None
+            and not technical.get("agent_spoke")
+            and time.monotonic() - greeting_due >= SILENT_AGENT_AFTER_S
+        ):
+            technical["silent_agent"] = "true"
         ctx.shutdown("session closed")
 
     @session.on("agent_state_changed")
@@ -754,6 +772,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         record=settings.record,
     )
     session.generate_reply(instructions=INBOUND_NUDGE)
+    greeting_due = time.monotonic()
 
     async def _limit_duration() -> None:
         await asyncio.sleep(call.max_call_seconds or settings.max_call_seconds)

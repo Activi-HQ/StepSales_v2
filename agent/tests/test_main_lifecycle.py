@@ -498,6 +498,49 @@ async def test_no_tracing_without_langfuse_keys(monkeypatch: pytest.MonkeyPatch,
     assert ctx.deleted == 1
 
 
+# ---------- Stummer Agent im eingehenden Anruf (#669) ----------
+
+
+@pytest.mark.parametrize(
+    ("after_s", "speaks", "reported"),
+    [
+        (main.SILENT_AGENT_AFTER_S, False, True),
+        (main.SILENT_AGENT_AFTER_S - 1, False, False),  # schnell aufgelegt
+        (60, True, False),
+    ],
+)
+async def test_silent_inbound_agent_is_noted_without_changing_the_outcome(
+    monkeypatch: pytest.MonkeyPatch, after_s: float, speaks: bool, reported: bool
+) -> None:
+    clock = SimpleNamespace(now=1000.0)
+    monkeypatch.setattr(main, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    ctx = await _run_role(monkeypatch, "inbound")
+    session = FakeSession.instances[0]
+    if speaks:
+        session.agent_speaks()
+    clock.now += after_s
+    session.hang_up()
+    await ctx.finish()
+    [(tool, args)] = Recorder.created[0][1].sent
+    assert tool == "log_call_outcome"
+    # no_answer lässt Lead und vereinbarten Rückruf stehen (test_n8n_dnc_upgrade.py)
+    assert args["outcome"] == "no_answer"
+    assert args["summary"].startswith(main.SILENT_AGENT_SUMMARY) is reported
+
+
+async def test_hang_up_before_the_greeting_is_not_a_silent_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def start(self: FakeSession, **_kwargs: Any) -> None:
+        self.hang_up()
+
+    monkeypatch.setattr(FakeSession, "start", start)
+    ctx = await _run_role(monkeypatch, "inbound")
+    await ctx.finish()
+    [(_tool, args)] = Recorder.created[0][1].sent
+    assert args["summary"] == "Person hat aufgelegt, kein Ergebnis gespeichert"
+
+
 # ---------- Einstieg und DNC-Sicherung ----------
 
 
