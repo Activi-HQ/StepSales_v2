@@ -179,8 +179,8 @@ Nur Namen und Orte. „Rechte laut Repo“ ist das, was Quelltext und Runbooks v
 | OpenAI | `OPENAI_API_KEY` | LiveKit-Cloud-Secret beider Agents; Pflicht bei `STEPSALES_GPTLIVE_BACKEND=openai` (Standard seit #549) | GPT-Live direkt bei OpenAI (ADR-0013) | nicht festgelegt |
 | Langfuse | `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | LiveKit-Cloud-Secrets der Agents | Traces mit Transkripten (ADR-0008) | Schlüsselpaar des Projekts |
 | Cloudflare Access | `TEAM_DOMAIN`, `POLICY_AUD`, `ALLOWED_EMAILS` | Cloudflare-Worker-Secrets | Worker prüft das Access-Token selbst | keine Zugangsdaten, aber nicht öffentlich |
-| GitHub Actions | `GITHUB_TOKEN` | von GitHub je Lauf | gitleaks | `contents: read`, `pull-requests: read` |
-| Claude (GitHub Actions) | `ANTHROPIC_API_KEY` | GitHub-Actions-Secret des Repos (laut Denis gesetzt am 2026-12-22, nicht nachgelesen) | `claude-mentions.yml`: Claude antwortet auf `@claude`-Kommentare des Owners; mit `/udri mujo` ändert es Code auf einem eigenen Branch und führt die Tests im selben Job aus, in dem der Schlüssel liegt (deshalb keine weiteren Secrets im Repo) | eigener Schlüssel nur für diesen Workflow, mit Ausgabenlimit in der Claude Console |
+| GitHub Actions | `GITHUB_TOKEN` | von GitHub je Lauf | gitleaks; Labels und Kommentare für die Backlog-Stufen (`backlog-stufen.yml`, #711) | gitleaks: `contents: read`, `pull-requests: read`; Backlog-Stufen: `issues: write` |
+| Claude (GitHub Actions) | `ANTHROPIC_API_KEY` | GitHub-Actions-Secret des Repos (laut Denis gesetzt am 2026-12-22, nicht nachgelesen) | `claude-mentions.yml`: Claude setzt auf `@claude`-Kommentare des Owners Issues auf einem eigenen Branch um und führt die Tests im selben Job aus, in dem der Schlüssel liegt (deshalb keine weiteren Secrets im Repo) | eigener Schlüssel nur für diesen Workflow, mit Ausgabenlimit in der Claude Console |
 
 ### Webhooks und Formular
 

@@ -1,0 +1,45 @@
+name: Backlog-Stufen
+
+# Ist das letzte Issue mit „Jetzt dran“ zu, rückt die niedrigste offene Stufe „Backlog N“ nach.
+'on':
+  issues:
+    types: [closed]
+
+permissions: {}
+
+# Zwei Issues zugleich geschlossen: nacheinander, jeder Lauf liest den ganzen Stand neu.
+concurrency:
+  group: backlog-stufen
+
+jobs:
+  nachruecken:
+    if: contains(github.event.issue.labels.*.name, 'Jetzt dran')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Nächste Stufe freigeben
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          offen() { gh issue list --state open --limit 200 --label "$1" --json number --jq '.[].number'; }
+          rest=$(offen 'Jetzt dran')
+          if [ -n "$rest" ]; then
+            echo "Noch offen:" $rest
+            exit 0
+          fi
+          for stufe in 1 2 3 4 5 6 7 8 9; do
+            issues=$(offen "Backlog $stufe")
+            [ -n "$issues" ] || continue
+            fehler=0 # ein Fehler hält den Rest der Stufe nicht auf, der Lauf wird am Ende rot
+            for nr in $issues; do
+              gh issue edit "$nr" --add-label 'Jetzt dran' --remove-label "Backlog $stufe" &&
+                gh issue comment "$nr" --body "Die vorige Stufe ist fertig, dieses Issue ist jetzt dran (vorher Backlog $stufe). Zum Umsetzen hier \`@claude\` kommentieren." ||
+                fehler=1
+            done
+            exit "$fehler"
+          done
+          echo "Keine Backlog-Stufe mehr offen"
