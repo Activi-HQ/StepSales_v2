@@ -36,7 +36,7 @@ const findStale = node({
     executeOnce: true,
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true,
-      filterByFormula: expr("AND({Ergebnis}=BLANK(), {Start}!=BLANK(), IS_BEFORE({Start}, DATEADD(NOW(), -{{ Math.ceil((Number((($json.fields || $json)['Wert'])) || 600) / 60) + 15 }}, 'minutes')))"),
+      filterByFormula: expr("AND({Ergebnis}=BLANK(), {Start}!=BLANK(), IS_BEFORE({Start}, DATEADD(NOW(), -{{ Math.ceil(Math.min(1800, Math.max(60, Number(($json.fields || $json)['Wert']) || 600)) / 60) + 15 }}, 'minutes')))"),
       options: { fields: ['Call-ID', 'Start', 'Lead', 'Agent'] }
     },
     credentials: AT

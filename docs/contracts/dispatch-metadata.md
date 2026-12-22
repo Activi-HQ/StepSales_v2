@@ -114,7 +114,7 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 - **Fail-closed:** Fehlt `campaign` oder ist ein Feld ungültig oder zu lang, beendet der Agent den Job ohne zu wählen. Zu lange Texte werden nicht still gekürzt.
 - Die Texte sind Anweisungen des Owners (ADR-0028), werden im Prompt aber wie Lead-Werte auf eine Zeile ohne Strukturzeichen gebracht. Die vier Verbote für alle Kampagnen (`COMMON_PROHIBITED`) und alle Regeln des Basis-Prompts gelten immer und gehen vor.
 - `Anrufe.Strategie` = `<campaign.id>/<leitfaden.einsatz>`, `Anrufe.Prompt-Version` = `<leitfaden.version>+<textversion>`, ohne Textversion nur `leitfaden.version` (`campaign.call_labels`; Bedeutung: [`STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 6). Der Dispatcher legt den Datensatz in **Anrufe** vor dem Dispatch an und schreibt die beiden Werte dort (#212); der Agent loggt sie beim Start.
-- **Inbound:** kein `campaign` in den Metadaten. Die Kampagne kommt nach der Zuordnung als `kampagne` über `lookup_caller` bzw. `link_inbound_call` ([Inbound-Vertrag](inbound-webhook.md), #214). Vor der Zuordnung und ohne laufende Kampagne steht weiter der Produktsatz von Kampagne 1 im Inbound-Prompt.
+- **Inbound:** kein `campaign` in den Metadaten. Die Kampagne kommt nach der Zuordnung als `kampagne` über `lookup_caller` bzw. `link_inbound_call` ([Inbound-Vertrag](inbound-webhook.md), #214). Vor der Zuordnung und ohne laufende Kampagne steht ein neutraler Satz ohne Kampagnen-Produkt im Inbound-Prompt (#640).
 - **Übergang:** Der Quelltext des Dispatchers sendet `campaign` seit #212 (siehe unten). Solange er nicht nach n8n übernommen ist, wählt ein Agent mit dem Stand aus #210 keinen echten Lead. Der Web-Test nutzt den Entwurf von Kampagne 1 aus `strategies.campaign_from_strategy`.
 - `strategy_id` (unten) wird weiter gelesen und geloggt, bestimmt den Prompt aber nicht mehr.
 
@@ -125,6 +125,17 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 | hormones_enabled | Boolean aus `Config.hormones_enabled`. Nur `true` schaltet das Hormon-Modul für diesen Anruf ein. Fehlt das Feld oder ist es kein Boolean, bleibt das Modul aus; ein ungültiger Wert erscheint als Warnung im Log, der Anruf läuft normal weiter. |
 
 Was das Modul tut: [`docs/technik/08-hormone.md`](../technik/08-hormone.md). Der Quelltext des Dispatchers sendet das Feld seit PR 2 zu #360 immer als Boolean („Gate“ → „Build dispatch“); in n8n ist das noch nicht übernommen.
+
+### Optional: Gesprächsgrenze (#640)
+
+| Feld | Regel |
+| --- | --- |
+| max_call_seconds | Zahl von 60 bis 1800 aus `Config.max_call_seconds`. Nach so vielen Sekunden fordert der Agent zum Abschluss auf, 90 Sekunden später legt er auf. Fehlt das Feld (Dispatcher vor #640) oder ist es ungültig, gilt `STEPSALES_MAX_CALL_SECONDS` (Standard 600); ein ungültiger Wert erscheint als Warnung im Log. **Nie Abbruch, nie ohne Grenze.** |
+
+- „Gate“ macht aus dem Config-Wert immer eine gültige Zahl: leer, `0` oder keine Zahl → 600, unter 60 (auch negativ) → 60, über 1800 → 1800. Aus derselben Zahl rechnet „Select calls“ die Reservierung (Grenze plus 10 Minuten). „Ergebnisabgleich“ wendet dieselbe Regel an und wartet ab Anrufbeginn die Grenze plus 15 Minuten. Wählen (höchstens 60 Sekunden), Mailbox-Erkennung und die 90 Sekunden Nachlauf passen in beide Zuschläge.
+- 1800 ist eine technische Obergrenze: Mit Nachlauf bleibt ein eingehendes Gespräch damit unter der Sperre des Leads (`Config.inbound_hold_minutes`, Standard 60 Minuten).
+- Inbound bekommt den Wert über `lookup_caller` ([Inbound-Vertrag](inbound-webhook.md)).
+- Ausrollen: zuerst den Agent deployen, dann die Workflows übernehmen. Umgekehrt geht nichts kaputt; ein Agent vor #640 ignoriert das Feld und nutzt weiter seine Umgebung.
 
 **Fail-closed:** Fehlt ein Pflichtfeld oder ist es ungültig, beendet der Agent den Job ohne zu wählen.
 Solange `STEPSALES_TEST_CALLS_ONLY` nicht `false` ist, werden nur Aufträge mit `test: true` angerufen.

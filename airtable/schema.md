@@ -320,7 +320,7 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Pitch (1 Satz) | Text | Satz für den Agenten |
 | Aktiv | Checkbox | Nur aktive Kanäle werden angeboten |
 | Notiz | Text | Quelle und Datum |
-| Leistungen | Text, mehrzeilig (`fldaVxEUmviiMuCNv`) | Was der Kanal enthält, **für das Gespräch** (#438, ADR-0038). Eine Tatsache je Zeile, höchstens 5 Zeilen, als gesprochener Satzteil. Keine Vergleiche, keine Wirkungsversprechen, keine Preise. Geht als Liste `leistungen` an die Agentin; `Enthält` bleibt interne Notiz |
+| Leistungen | Text, mehrzeilig (`fldaVxEUmviiMuCNv`) | Was der Kanal enthält, **für das Gespräch** (#438, ADR-0038). Eine Tatsache je Zeile, höchstens 5 Zeilen, als gesprochener Satzteil. Keine Vergleiche, keine Wirkungsversprechen, keine Preise. Geht als Liste `leistungen` an die Agentin und seit #627 (Quelltext) in die Kundenmail „Unterlagen“; `Enthält` bleibt interne Notiz |
 | Quelle Inhalt | URL (`fldXHKbYAa3MiUwjJ`) | Seite des Anbieters oder Produktblatt, aus dem `Leistungen` stammt. Liest kein Workflow |
 | Geprüft am | Datum (`fldeiWULtln8MfsJx`) | Wann `Leistungen` zuletzt gegen die Quelle gelesen wurde. Liest kein Workflow |
 | Marketing-Aussagen | Link → `Marketing-Aussagen` (`fld0oCZnbrTdjoiYU`) | Gegenfeld; entstand mit dem Link `Marketing-Aussagen.Kanäle` |
@@ -573,7 +573,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 
 ### Kampagnen-Import (#245) – nur Quelltext, in n8n nicht angelegt
 
-Der Workflow „StepSales – Kampagnen-Import“ (`n8n/workflows/src/kampagnen-import.ts`) schreibt in `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` und `Fehler-Log`. **Am 2026-12-10 hat er nichts geschrieben:** Er steht nur im Repo. Er braucht kein neues Feld und keine neue Tabelle. Welches Feld der Datei in welches Airtable-Feld geht: [`docs/kampagnen/README.md`](../docs/kampagnen/README.md), „Was der Import schreibt“. Vertrag: [`docs/contracts/kampagnen-import.md`](../docs/contracts/kampagnen-import.md).
+Der Workflow „StepSales – Kampagnen-Import“ (`n8n/workflows/src/kampagnen-import.ts`) schreibt in `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` und `Fehler-Log`. **Am 2026-12-10 hat er nichts geschrieben:** Er steht nur im Repo. Er braucht ein neues Feld, `Kampagnen.Aufnahme-Datei` (unten). Welches Feld der Datei in welches Airtable-Feld geht: [`docs/kampagnen/README.md`](../docs/kampagnen/README.md), „Was der Import schreibt“. Vertrag: [`docs/contracts/kampagnen-import.md`](../docs/contracts/kampagnen-import.md).
 
 | Tabelle | Schreibt der Import | Setzt der Import fest | Setzt der Import nie |
 |---|---|---|---|
@@ -586,9 +586,15 @@ Der Workflow „StepSales – Kampagnen-Import“ (`n8n/workflows/src/kampagnen-
 - **Protokoll ohne neues Feld:** „wer, wann, welche Datei“ steht im `Fehler-Log` (Stufe `info`, `Erledigt` = an; bei einem Abbruch Stufe `error`, offen) und in `Kampagnen.Notiz`. So protokolliert auch Voice Control (#221). Regel 17 gilt: keine Inhalte der Datei, nur Kennungen, Feldnamen und der Fingerabdruck (SHA-256).
 - **`Kampagnen.Notiz`:** Der Import schreibt dort `Import unvollständig: …` und ersetzt den Text am Ende durch `Import abgeschlossen: …`. Er ersetzt nur eine leere Notiz oder seinen eigenen Text, nie die Notiz eines Menschen.
 - **Ohne `typecast`:** Der Import legt nie einen neuen Auswahlwert an. `Quellen`, `Einsatz` und `Kanal-Art` prüft er vorher gegen die Werte aus `schema.json`; ein neuer Wert dort braucht einen neuen Lauf des Generators (`n8n/workflows/scripts/gen_lead_quellen.py`).
-- **Kein Feld für einen Teil der Datei:** Auftritt, Teile von Produkt, Tests, Erfolg, offene Punkte und die Follow-up-Abstände (Feld nur vorgeschlagen, siehe unten) werden nicht gespeichert. Liste: `docs/kampagnen/README.md`, „Was danach nicht in Airtable steht“.
+- **Kein Feld für einen Teil der Datei:** Auftritt, Teile von Produkt, Tests, Erfolg, offene Punkte und die Follow-up-Abstände (Feld nur vorgeschlagen, siehe unten) stehen nur in der angehängten Datei. Liste: `docs/kampagnen/README.md`, „Was danach nur in der Datei steht“.
 
-**Vorschlag, nicht angelegt:** ein Anhangfeld `Kampagnen.Aufnahme-Datei`, in dem die importierte Datei an der Kampagne liegt. Das wäre eine der Möglichkeiten für den Ablageort der Datei, den Denis noch entscheidet (#245). Der Quelltext schreibt das Feld nicht. Anlegen nur nach „bestätige“; die Feld-ID käme dann nach `schema.json`.
+**Neues Feld, in Airtable noch nicht angelegt** (Entscheidung Denis, 2026-12-22, 13:29 Uhr, #245; Anlegen braucht „bestätige“):
+
+| Tabelle | Feld | Typ | Schreibt | Zweck |
+|---|---|---|---|---|
+| Kampagnen | `Aufnahme-Datei` | Anhang (`multipleAttachments`) | Kampagnen-Import | Die importierte Aufnahme-Datei als JSON, Name `<Kampagnen-ID>-<16 Zeichen SHA-256>.json`. Einziger Ort für Angaben ohne eigenes Feld. Der Import hängt nur an, er ersetzt und löscht nichts |
+
+Bis dahin lehnt der Import jeden Schreiblauf mit `feld_nicht_angelegt` ab. Nach dem Anlegen: Feld mit ID in `schema.json` eintragen, `python n8n/workflows/scripts/gen_lead_quellen.py` laufen lassen. „Inbound“ und „Follow-up-Sequenz“ lesen `Kampagnen` ohne feste Feldliste und bekommen dann Name und Adresse des Anhangs in ihre Ausführungsdaten; die Datei kann Geschäftsdaten enthalten (Preise, Rabatte).
 
 ### Tagesbericht und Hinweise je Kampagne (#223, in n8n seit 2026-12-14)
 
@@ -779,6 +785,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | max_parallel_calls | 1 | Gleichzeitige Anrufe (Wunsch). Wirksam ist höchstens `max_parallel_hard_limit` ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
 | max_parallel_hard_limit | 3 (Standard im Code, Schlüssel am 2026-12-02 nicht in Airtable) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Dispatcher in n8n gelesen seit 2026-12-02 |
 | loeschfrist_nicht_kunde_monate | 6 (gesetzt 2026-12-17, Entscheidung Denis vom 2026-12-16, #466; davor 60 als Platzhalter; leer → 60) | Monate bis zum Leeren der Personendaten von Leads ohne Kauf, 1–120 (#154, ADR-0026) |
+| leads_nur_testdaten | *(**nicht angelegt**, #650; Anlegen oder Ändern braucht „bestätige“)* | „Leads aus Firmen“ schreibt nur Leads mit `Testdaten`. Nur der Wert `false` lässt echte Leads zu; fehlend, leer, doppelt oder nicht lesbar = nur Testleads. **Vor dem Pilot auf `false` setzen**, sonst entstehen keine echten Leads. Unabhängig von `test_mode`, das nur das Wählen steuert |
 | wiederansprache_ab | *(leer; **nicht angelegt**, Vorschlag aus #501; Anlegen braucht „bestätige“)* | „Leads aus Firmen“: Zeitpunkt, ab dem die Wiederansprache gilt (#501). Datum (`2026-12-23`) oder Zeitstempel (`2026-12-23T08:00:00+01:00`). Nur Anzeigen, die Airtable danach angelegt hat, starten einen abgeschlossenen Lead neu. Leer, fehlend, doppelt oder kein Datum = aus: Kein Lead wird neu gestartet. Der Wert ist der Schutz davor, dass der erste Lauf nach dem Einbau den Bestand zurücksetzt; er gehört auf den Zeitpunkt der Übernahme nach n8n oder später, nie in die Vergangenheit |
 | loeschfrist_nicht_kunde_ab | letzter_kontakt (gesetzt 2026-12-08) | Startpunkt der Frist: `letzter_kontakt` oder `import` (#154) |
 | loeschung_aktiv | false (gesetzt 2026-12-08; leer = Probelauf) | Nur `true` leert Daten; sonst nur Zählung im Fehler-Log (#154) |
@@ -790,7 +797,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | scraping_zeitplan_stunde | 6 (Entwurf, angelegt 2026-12-15; Wert entscheidet Denis) | Stunde 0–23 (Europe/Berlin), in der der stündliche Zeitplan von „Lead-Quellen (TheirStack)“ fällig ist. Leer oder ungültig: kein Lauf nach Zeitplan (#217) |
 | scraping_zeitplan_wochentag | 1 (Entwurf, angelegt 2026-12-15; Wert entscheidet Denis) | Tag 1–7 (1 = Montag) für Regeln mit `Zeitplan` = `woechentlich`. Leer: solche Regeln laufen nicht und werden im Fehler-Log gemeldet (#217) |
 | suchbegriffe_max_je_regel | 50 (erlaubt 1–200, sonst gilt 50) | Höchstzahl verschiedener Suchbegriffe je Lead-Regel; ist sie erreicht, wird „aufnehmen“ nicht umgesetzt (#205) |
-| max_call_seconds | 600 | Harte Gesprächsgrenze |
+| max_call_seconds | 600 | Gesprächsgrenze in Sekunden, 60 bis 1800; danach 90 Sekunden zum Abschließen. Leer, `0` oder keine Zahl → 600, darunter → 60, darüber → 1800. Gilt für das Gespräch (Dispatcher und Inbound geben den Wert an den Agent), die Reservierung und den „Ergebnisabgleich“. Wirkt ab dem nächsten Anruf, sobald Agent und Workflows den Stand aus #640 haben; bis dahin begrenzt nur `STEPSALES_MAX_CALL_SECONDS` das Gespräch |
 | ab_split_gptlive_percent | 100 (seit 2026-12-02, vorher 50) | A/B-Anteil GPT-Live. 100 = alle Anrufe an GPT-Live; der A/B-Vergleich ist pausiert und der Agent `stepsales-gemini` gelöscht ([ADR-0021](../docs/adr/0021-inbound-rolle-und-deployments.md)). Nicht unter 100 setzen, solange es keinen produktiven Gemini-Agent gibt |
 | default_max_rabatt_prozent | 10 | Fallback |
 | aufschlag_prozent | **seit #460 von keinem Workflow gelesen** (Preis = `Kanäle.Verkaufspreis netto`). 10 (vorläufig; von Denis am 2026-12-15 von 40 auf 10 gesetzt, in Airtable gelesen 2026-12-15) | Bis #460: Aufschlag auf `Kanäle.Einkauf netto` für den Verkaufspreis in `kanaele_empfehlen` (#136); leer oder ungültig: Tool antwortete `catalog_not_enabled`. Schlüssel seit 2026-12-07 in Airtable angelegt. |

@@ -241,6 +241,7 @@ def test_leads_from_companies_carry_no_theirstack_data(existing: bool) -> None:
         "Leads lesen": [{**row, **LEAD_FIELDS} for row in leads],
         "Kampagnen lesen": [],
         "Lead-Regeln lesen": [],
+        "Config lesen": config_rows(leads_nur_testdaten="false"),
     }
     out = run_node(code, nodes=nodes, now="2026-12-01T10:00:00+01:00")
     assert out[0]["json"]["_op"] == ("update" if existing else "create"), out
