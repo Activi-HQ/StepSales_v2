@@ -547,7 +547,8 @@ def test_material_mail_lists_channels_without_price(mail_src: str, count: int) -
     ][:count]
     out = _material_mail(mail_src, prepared)
     assert out["_action"] == "send", out
-    assert "\n".join(lines) + "\n\nIch melde mich am 12.01.2027 wieder" in out["_body"]
+    callback = "Wir hatten für den Rückruf vereinbart: 12.01.2027."
+    assert "\n".join([*lines, "", callback]) in out["_body"]
     for internal in ("701", "1203", "997", "€", "netto", "Rabatt", "Paket"):
         assert internal not in out["_body"]
 
@@ -558,7 +559,7 @@ def test_material_mail_without_callback_drops_the_sentence(
 ) -> None:
     out = _material_mail(mail_src, _material(IDS_627[:1], agreed_next_contact=contact))
     assert out["_action"] == "send", out
-    assert "Ich melde mich" not in out["_body"] and "{{" not in out["_body"]
+    assert "Rückruf" not in out["_body"] and "{{" not in out["_body"]
     assert "social TEST-Media\n\nFreundliche Grüße\n" in out["_body"]
 
 
