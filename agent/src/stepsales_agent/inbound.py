@@ -69,7 +69,8 @@ INBOUND_STRATEGIES: dict[str, InboundStrategy] = {
             steps=(
                 "Auf das offene Angebot bzw. den vereinbarten Termin Bezug nehmen.",
                 "Fragen, was die Person noch wissen möchte; den Bedarf nicht von vorn abfragen.",
-                "Bei Zustimmung Zahlungslink, sonst konkreten nächsten Schritt vereinbaren.",
+                "Bei Zustimmung die Rechnungsanschrift klären, dann kommt die Rechnung mit Bezahllink per Mail; "
+                "sonst konkreten nächsten Schritt vereinbaren.",
             ),
         ),
         InboundStrategy(

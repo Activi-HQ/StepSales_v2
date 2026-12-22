@@ -193,7 +193,7 @@ Spalte „Ticket am 2026-12-10“: bei GitHub gelesen. Die Tickets des Kampagnen
 | D10 | #112 | Denis | Testläufe Phase 1: Tester und Coach einrichten, Ausgangswert B01 bis B06 (Sammel-Issue, [`docs/testing/`](testing/README.md)) | offen |
 | – | #136 | Denis | Katalog statt Pakete: Tabelle `Kanäle`, Tool `kanaele_empfehlen`, Angebot und Rechnung aus Kanal-Positionen. Offen: aktive Kanäle in `Kanäle` und endgültige Werte für `Config.aufschlag_prozent` und `Config.kanal_max_rabatt_prozent` (vorläufig 10 und 10; Aufschlag am 2026-12-15 von 40 auf 10). Prompt und Szenarien nicht im Basis-Prompt: Entwurfs-PRs #190 und #191 am 2026-12-15 ungemergt geschlossen (Entscheidung Denis); die Verkaufsregeln kommen als Leitfaden von Kampagne 1 (#211), Preise bleiben in `Kanäle`, Rabatte als `Aktionen` der Kampagne | offen |
 | – | #122 | Adel | Stripe Live-Modus und erste echte Zahlung | offen |
-| – | #146 | Denis | Agent-Prompt: Rechnung per Mail ankündigen (Entwurfs-PRs #172, #183) | offen |
+| – | #146 | Denis | Agent-Prompt: Rechnung per Mail ankündigen (PR #172 und #183 gemergt am 2026-12-14, Inbound-Satz am 2026-12-22). Offen: Deploy und Pflichttests | offen |
 | – | #153, #154, #155 | Denis | Löschfristen und Information nach Art. 14 DSGVO | offen |
 | – | #180 | – | Epic Go-Live: alles, was nur in der Produktion geht | offen |
 
@@ -306,16 +306,16 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #215 | Claude | Zuordnung: ein Lead, eine Kampagne | offen | #270, #356, #359, #378, #384. „Leads aus Firmen“ in n8n seit 2026-12-14 auf `main` `9962d09` (inaktiv). Wechsel nach Priorität und Höchstalter der Anzeige (Entscheidungen Denis, 2026-12-22): Quelltext, noch nicht in n8n. Offen: Übernahme, Zuordnung des Bestands (Lauf erst, wenn Kampagne 1 „Aktiv“ ist), Annahmen in der README |
 | #213 | Claude | Aktionen in Angebot, Mail und Rechnung | geschlossen 2026-12-10 | #271. Übernahme nach n8n steht aus (#281); Zeile in der Vorlage `offer_v1` |
 | #214 | Claude | Inbound: Leitfaden über `lookup_caller` | offen | #273. Offen: Übernahme. Inbound-Szenarien KA06 und KA07 stehen seit #224 in `docs/testing/SCENARIOS.md`; gelaufen ist keines |
-| #211 | Denis | Kampagne 1 befüllen: Leitfäden | offen | – |
-| #224 | Claude | Änderungsregeln und Szenarien für Kampagnen | offen | #382: Regeln je Status (`docs/kampagnen/STATUS-REGELN.md`), Szenarien KA01 bis KA08, Hinweis „Aktiv ohne Testlauf“ im Tagesbericht (in n8n seit 2026-12-14, `n8n/workflows/README.md`, „Übernahme Tagesbericht“). Offen: Testläufe mit einer Kampagne im Status „Test“, Wortlaut der Leitfäden (Denis, #211) |
+| #211 | Denis | Kampagne 1 befüllen: Leitfäden | geschlossen 2026-12-22 | drei Leitfäden (`standard`, `indeed`, `stepstone`) im Status „Test“ |
+| #224 | Claude | Änderungsregeln und Szenarien für Kampagnen | offen | #382: Regeln je Status (`docs/kampagnen/STATUS-REGELN.md`), Szenarien KA01 bis KA08, Hinweis „Aktiv ohne Testlauf“ im Tagesbericht (in n8n seit 2026-12-14, `n8n/workflows/README.md`, „Übernahme Tagesbericht“). #619: Textversion, im Tagesbericht in n8n seit 2026-12-22. Offen: Textversion in Dispatcher und Inbound, Testläufe |
 | #225 | Denis | Testläufe Kampagne 1 | offen, blockiert | – |
 | #216 | Claude | Lead-Regeln als Parameter | geschlossen 2026-12-14 | #275, #405. Frische der Daten: entschieden am 2026-12-11, eigenes Feld „Anrufbar Tage nach Abruf“ (#356, #359) |
 | #217 | Claude | Scraping-Steuerung | offen | #350 (TheirStack: Start per Webhook und Zeitplan, Kostendeckel je Regel; seit 2026-12-15 in n8n übernommen, inaktiv). Der Teil für Apify wird laut Kommentar vom 2026-12-10 nicht gebaut. Credential „StepSales Scraping Secret“ seit 2026-12-17 am Webhook-Node (#465). Offen: Werte der fünf `Config`-Schlüssel (seit 2026-12-15 als Entwurf angelegt, Preis je Credit leer; entscheidet Denis), Kostendeckel je Regel. Gruppen seit 2026-12-15 in n8n (#450) |
 | #220 | Claude | Airtable-Interface „Kampagnen-Verwaltung“ | offen | #291 |
 | #221 | Claude | Voice Control: vier Schalter | offen | #294. Schreib-Token gesetzt seit 2026-12-14, 21:05 Uhr. Fünfter Schalter (Hormon-Modul): #363, deployt 2026-12-14. #401 deployt seit 2026-12-14, 23:40 Uhr; #452, #455 und #458 deployt am 2026-12-15 |
 | #222 | Claude | Voice Control: Seiten je Bereich | offen | #300, #321, deployt 2026-12-14; #455 deployt 2026-12-15 ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Deploy-Verlauf“). Offen: Stichprobe der Zahlen am laufenden Dashboard, Zuordnung der Zahlungen (Denis) |
-| #223 | Claude | Berichte und Alerts je Kampagne | offen | #319, #329. „Tagesbericht“ in n8n seit 2026-12-14 (#389) |
-| #226 | Claude | Airtable-API-Verbrauch | offen | #303 (Zählung am Quelltext, Hochrechnung). Offen: gemessener Monatswert |
+| #223 | Claude | Berichte und Alerts je Kampagne | geschlossen 2026-12-22 | #319, #329, #613. „Tagesbericht“ in n8n seit 2026-12-14 (#389), Kostendeckel-Meldung im „Alert“ seit 2026-12-22 |
+| #226 | Claude | Airtable-API-Verbrauch | geschlossen 2026-12-22 | #303 (Zählung am Quelltext, Hochrechnung), Monatswert abgelesen. Keine automatische Warnung, stattdessen zweimal im Monat ablesen (Denis, 2026-12-22) |
 | #227 | Claude | Runbook Kampagnen-Betrieb, Backup | offen | #308. Offen: Probe der Wiederherstellung mit Testdaten |
 | #219 | Claude | Altbestand aufräumen: Pakete, `get_packages`, alte Workflows | geschlossen 2026-12-15 | Laut Kommentar vom 2026-12-10 drei Workflows in n8n archiviert. Rest (Pakete und `get_packages` entfernen): #440 |
 | #228 | Claude | Doku nachziehen | geschlossen 2026-12-14 | #285, #317, #342, #375; dazu der PR mit dieser Fassung |
@@ -338,7 +338,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #251 | Claude | ADR-0030 | geschlossen 2026-12-10 | #262 |
 | #252 | Claude | Airtable: Felder und Auswahlwerte für TheirStack | geschlossen 2026-12-15 | #264, #351 |
 | #253 | Claude | `lead-core`: Adapter für TheirStack | geschlossen 2026-12-10 | #259 |
-| #254 | Claude | Workflow „Lead-Quellen (TheirStack)“ | offen | #277, #278, #287 |
+| #254 | Claude | Workflow „Lead-Quellen (TheirStack)“ | geschlossen 2026-12-22 | #277, #278, #287; zweiter Schreiblauf ohne Dublette am 2026-12-18 |
 | #255 | Denis | TheirStack-Zugangsdaten in n8n | geschlossen 2026-12-10 | – |
 | #256 | Claude | Grundbestand laden | geschlossen 2026-12-10 | #307 |
 | #257 | Claude | Löschfrist und Art. 14 für die neuen Felder | geschlossen 2026-12-15 | #297, #305, #379; in n8n seit 2026-12-14 (#390), inaktiv. Test und Probelauf belegt (Ausführung `175534` vom 2026-12-15, PR #437) |
@@ -378,7 +378,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 - #229: Rabatt über 10 %, Jahresvertrag, Rechtsgrundlage für Kampagne 2, Rabatt als Aufhänger, Startdatum Kampagne 2, Auftritt je Kampagne. Rabatt als Aufhänger ist seit dem 2026-12-22 entschieden: je Kampagne erlaubt (`Leitfäden.Rabatt-Modus`), Standard bleibt „nie Rabatt als Einstieg“. Bis zu den übrigen Entscheidungen gilt der Auftritt „StepSales, eine Marke der Step2Job GmbH“. Zum Rabatt seit dem 2026-12-10, 18:04 Uhr (Entscheidung 53): Höhe und Regeln sind nicht entschieden; im Quelltext gelten bis dahin vorläufige Deckel ([`contracts/tools-webhook.md`](contracts/tools-webhook.md), Abschnitt „Aktionen“).
 - #211: Wortlaut der Leitfäden für Kampagne 1. Ohne Leitfaden im Status „Test“ oder „Aktiv“ wählt der neue Dispatcher niemanden.
 - #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
-- #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #226: Monatswert der Airtable-API ablesen. #232: Befunde der Sicherheitsprüfung.
+- #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #232: Befunde der Sicherheitsprüfung.
 - #367: Hormon-Modul (#360) in Betrieb nehmen. Sechs Schritte, jeder mit eigenem „bestätige“ von Denis oder Adel; der Agent-Deploy hängt an #281. Vor dem Einschalten gibt Denis den Wortlaut der Lage-Hinweise frei (ADR-0033).
 - #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne? #306: Original-Adresse der Anzeige und Beschäftigungsart beim TheirStack-Import (Sammelportale und E-Mail sind entschieden).
 
