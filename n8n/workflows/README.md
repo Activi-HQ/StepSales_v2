@@ -208,14 +208,14 @@ Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“); die Workflows sin
 
 ### Quelltext weiter als n8n: Rabatt-Modus (#229, 2026-12-22)
 
-**Im Tagesbericht in n8n seit 2026-12-22 (Version `e27fe487`), in Dispatcher und Inbound noch nicht.** Der Wert ist in Airtable nirgends gesetzt. `guideOk` in Dispatcher, Inbound und Tagesbericht nimmt neben `nie_als_einstieg` auch `aktion_darf_genannt_werden` an; jeder andere Wert bleibt ungültig. Kein neues Feld.
+**Im Tagesbericht in n8n seit 2026-12-22 (Version `e27fe487`), im Dispatcher seit 2026-12-22, 18:48 Uhr (Version `20e4b07b`, inaktiv).** Der Wert ist in Airtable nirgends gesetzt. `guideOk` in Dispatcher, Inbound und Tagesbericht nimmt neben `nie_als_einstieg` auch `aktion_darf_genannt_werden` an; jeder andere Wert bleibt ungültig. Kein neues Feld.
 
 - **Reihenfolge:** zuerst den Agent deployen, dann die drei Workflows übernehmen, erst danach den Wert in Airtable setzen. Ein Agent ohne diesen Stand lehnt den Wert ab: Der ausgehende Anruf bricht vor dem Wählen ab, der Rückruf läuft neutral.
 - Tests: `test_campaign.py`, `test_n8n_dispatcher_kampagne.py`, `test_n8n_inbound_kampagne.py`, `test_n8n_tagesbericht.py`.
 
 ### Quelltext weiter als n8n: Textversion der Kampagne (#224, 2026-12-22)
 
-**Tagesbericht in n8n übernommen und veröffentlicht am 2026-12-22** (Freigabe Denis im Chat, 14:52 Uhr): Version `e27fe487-1db9-4a6b-afab-214ee5bfe12e`, Stand `main` `9c8dc1d`; Code 5/5, Nodes 26/26, Verbindungen 26/26 gleich; abweichend nur die Node-Notizen an „Find campaigns“, „Find actions“ und „Find test calls“ (das Werkzeug ändert keine Notizen). Rückfall: Version `d6d43242-f672-42dc-b88e-3b6acd5696fb`. Erster Lauf: 2026-12-23, 07:30 Uhr. **Dispatcher und Inbound noch nicht in n8n.** Kein neues Airtable-Feld, kein neuer Node, keine neue Anfrage. Die Kennung rechnet n8n aus dem Wortlaut (`STATUS-REGELN.md`, Abschnitt 6).
+**Tagesbericht in n8n übernommen und veröffentlicht am 2026-12-22** (Freigabe Denis im Chat, 14:52 Uhr): Version `e27fe487-1db9-4a6b-afab-214ee5bfe12e`, Stand `main` `9c8dc1d`; Code 5/5, Nodes 26/26, Verbindungen 26/26 gleich; abweichend nur die Node-Notizen an „Find campaigns“, „Find actions“ und „Find test calls“ (das Werkzeug ändert keine Notizen). Rückfall: Version `d6d43242-f672-42dc-b88e-3b6acd5696fb`. Erster Lauf: 2026-12-23, 07:30 Uhr. Dispatcher seit 2026-12-22, 18:48 Uhr in n8n (Abschnitt „Lebenszeichen des Dispatchers“). Kein neues Airtable-Feld, kein neuer Node, keine neue Anfrage. Die Kennung rechnet n8n aus dem Wortlaut (`STATUS-REGELN.md`, Abschnitt 6).
 
 | Workflow | Was |
 | --- | --- |
@@ -591,7 +591,7 @@ Rückfall: `Config.hormones_enabled` auf `false` setzen oder löschen (wirkt ab 
 
 ## Quelltext weiter als n8n: Gesprächsgrenze aus Config (#640, 2026-12-22)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
+„Dispatcher“ in n8n seit 2026-12-22, 18:48 Uhr (Version `20e4b07b`, inaktiv). „Ergebnisabgleich“ noch **nicht** übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
 
 - „Dispatcher“: „Gate“ begrenzt `max_call_seconds` auf 60 bis 1800 (leer, `0` oder keine Zahl → 600), „Build dispatch“ schreibt den Wert in die Metadaten.
 - „Inbound“: „Lookup: build“ gibt `max_call_seconds` in der Antwort von `lookup_caller` zurück.
@@ -705,7 +705,6 @@ Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Deni
 - Regeln: `docs/contracts/tools-webhook.md`, Abschnitt „Aktionen“. Ohne Aktion bleibt alles wie bisher.
 - Angebotsmail: Variable `{{rabatt}}`; die Zeile in `offer_v1` ist ein Vorschlag (`airtable/mail-vorlagen.md`).
 - Heute gibt es keine Aktion in Airtable, also ändert sich nach der Übernahme nichts, bis jemand eine anlegt.
-- Offen (Denis): ob eine Aktion über dem Deckel von 10 % liegen darf (#229).
 
 Rückfall: Quelltext von `main` vor #213 nach n8n übernehmen.
 
@@ -881,7 +880,11 @@ Rückfall: Quelltext von `main` vor diesem PR übernehmen.
 
 ## Quelltext weiter als n8n: Lebenszeichen des Dispatchers (#536, 2026-12-22)
 
-Der Alert-Teil ist **seit 2026-12-22 in n8n** (Version `e020d656`, zusammen mit #223), der Schlüssel `dispatcher_last_run` in Airtable angelegt (leer, gelesen am 2026-12-22). Der Dispatcher-Teil ist **nicht übernommen** (erst nach „bestätige“ von Denis oder Adel). Rest aus #520 (Befund M19, zweiter Teil): Ein Dispatcher, der gar nicht mehr läuft (deaktiviert, Fehler vor dem Error-Workflow, n8n-Ausfall), fiel bisher nicht auf.
+Der Alert-Teil ist **seit 2026-12-22 in n8n** (Version `e020d656`, zusammen mit #223), der Schlüssel `dispatcher_last_run` in Airtable angelegt (leer, gelesen am 2026-12-22). Der Dispatcher-Teil folgte am selben Tag:
+
+**Dispatcher in n8n seit 2026-12-22, 18:48 Uhr** (Freigabe Denis, Chat, 18:23 Uhr): Version `20e4b07b-2554-4526-8c82-52372f0b0dd9`, vorher `5bdab6b1-29f1-487f-bc93-999a54276637` (Rückweg), inaktiv, kein Lauf. `compare_export.mjs`: Code 9/9, Nodes 33/33, Verbindungen 32/32, Gruppen 5/5 gleich; abweichend nur drei Node-Hinweise und die Notiz. Mit übernommen: #215, #224, #229, #536, #640.
+
+Rest aus #520 (Befund M19, zweiter Teil): Ein Dispatcher, der gar nicht mehr läuft (deaktiviert, Fehler vor dem Error-Workflow, n8n-Ausfall), fiel bisher nicht auf.
 
 | Workflow / Node | Änderung im Quelltext |
 | --- | --- |
@@ -1900,11 +1903,13 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Live-Schritte (je mit eigenem „bestätige“):** zuerst den Dispatcher, dann „Leads aus Firmen“ übernehmen und vergleichen (`docs/runbooks/n8n-abgleich.md`), dann ein Lauf von Hand. Der Lauf schreibt in Airtable: Er kann `Kampagne` und `Eligibility Status` vieler Leads ändern. Kein neues Airtable-Feld nötig. Rückfall: vorherige Version in n8n wiederherstellen; schon geänderte Kampagnen stehen im Verlauf des Datensatzes in Airtable.
 
-## Quelltext weiter als n8n: Telefonmuster der TheirStack-Suche (2026-12-22, #641)
+## Telefonmuster der TheirStack-Suche (2026-12-22, #641)
 
-**Nur Quelltext; „Lead-Quellen (TheirStack)“ in n8n hat den Fehler noch.** `theirstack-core` `2026-12-22.2`. `PHONE_IN_TEXT` enthält seit #515 einen Lookahead. TheirStack wertet Muster mit RE2 aus und lehnt damit jede Suche und jede Zählung mit `422` ab. Gesendet wird das Muster jetzt ohne den Lookahead: Die Suche findet dieselben Anzeigen oder mehr, die Nummer wählt weiter `phonesInText` mit dem vollen Muster. Geprüft am 2026-12-22 mit vier Zählungen direkt bei TheirStack (Zahlen in #325), nicht mit einem Lauf des Workflows.
+**Live seit 2026-12-22, 18:22 Uhr (Europe/Sarajevo; Freigabe Denis im Chat, 18:21 Uhr):** „Lead-Quellen (TheirStack)“ (`sfjTkghxLsk9h4iP`) steht in n8n auf `main` `78ddc03`, Version `97d22963-9193-4846-974b-3a21140f4e03`, vorher `aac46d10-0c67-407d-b87e-23b393a2ca2f` (Rückweg), inaktiv. `compare_export.mjs`: gleich (Code 14/14, Nodes 51/51, Verbindungen 57/57, Gruppen 8/8). Übernommen mit einem einmaligen Hilfs-Workflow (`pXDOlX69sxcS8Qhy`, archiviert). `theirstack-core` `2026-12-22.2`. `PHONE_IN_TEXT` enthält seit #515 einen Lookahead. TheirStack wertet Muster mit RE2 aus und lehnt damit jede Suche und jede Zählung mit `422` ab. Gesendet wird das Muster jetzt ohne den Lookahead: Die Suche findet dieselben Anzeigen oder mehr, die Nummer wählt weiter `phonesInText` mit dem vollen Muster.
 
-**Live-Schritt (eigenes „bestätige“):** „Lead-Quellen (TheirStack)“ übernehmen und vergleichen, danach eine Zählung (`NUR_ZAEHLEN = true`). Vor dem Aktivieren Pflicht: Ohne die Übernahme liefert der Lead-Abruf nichts.
+**Zähllauf** (Ausführung `212248`, 18:35 bis 18:36 Uhr, von Hand, `NUR_ZAEHLEN = true`, Freigabe Denis im Chat, 18:35 Uhr): sechs Zählungen, kein `422`, keine Fehler. Kampagne 2 (90 bis 180 Tage): indeed 3.875, stepstone 0, stellenanzeigen 0. Kampagne 1 (letzte 14 Tage): indeed 2.283, stepstone 3, stellenanzeigen 1. Guthaben 1.271 vorher, 1.267 nachher. Keine Anzeige gelesen.
+
+**Auch „nur zählen“ schreibt in Airtable:** eine Zeile im `Fehler-Log` als Sperre gegen parallele Läufe, am Ende auf „Ende“ gesetzt. Vor einem Zähllauf in der Freigabe nennen.
 
 ## Original-Adresse der Anzeige (2026-12-22, #306)
 

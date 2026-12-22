@@ -89,7 +89,7 @@ Gibt es die Kampagnen-ID schon, schreibt der Import nichts und sagt das. Mit der
 | `leitfaeden[].einwaende[]` | `Leitfäden.Einwände` | je Zeile `Einwand => Antwort`, höchstens 8 Zeilen zu je 300 Zeichen |
 | `lead_regel`: `quellen`, `suchbegriffe`, `region`, `anzeige_alter_tage`, `anrufbar_tage_nach_abruf`, `firmengroesse`, `max_anzeigen_je_firma`, `zusaetzliche_ausschluesse` | `Lead-Regeln`: `Quellen`, `Suchbegriffe`, `Region`, `Anzeige Alter von/bis Tage`, `Anrufbar Tage nach Abruf` (leer = nicht geschrieben), `Firmengröße von/bis`, `Max Anzeigen je Firma`, `Zusätzliche Ausschlüsse` | eine Regel je Datei, Name `<Kampagnen-ID> – Lead-Regel`. `Aktiv` immer aus. `quellen` nur Werte, die Airtable kennt |
 | `lead_regel.scraping`: `limit_anzeigen_je_lauf`, `kostendeckel_usd_je_lauf`, `kostendeckel_usd_je_monat`, `zeitplan` | `Lead-Regeln`: `Limit Anzeigen je Lauf`, `Kostendeckel USD je Lauf`, `Kostendeckel USD je Monat`, `Zeitplan` | `Scraping aktiv` immer aus. `Lieferant` bleibt leer |
-| `aktionen[]`: `name`, `info_fuer_agentin`, `prozent`, `art`, `gueltig_von`, `gueltig_bis`, `gilt_fuer.ebene` | `Aktionen`: `Aktion`, `Info für die Agentin`, `Prozent`, `Art`, `Gültig von`, `Gültig bis`, `Gilt für` | `Aktiv` immer aus. Der Import prüft keine Rabattregel; Höhe und Regeln entscheidet Denis (#229) |
+| `aktionen[]`: `name`, `info_fuer_agentin`, `prozent`, `art`, `gueltig_von`, `gueltig_bis`, `gilt_fuer.ebene` | `Aktionen`: `Aktion`, `Info für die Agentin`, `Prozent`, `Art`, `Gültig von`, `Gültig bis`, `Gilt für` | `Aktiv` immer aus. Der Import prüft keine Rabattregel; wie viel Rabatt erlaubt ist, steht nur in Airtable |
 | `aktionen[].gilt_fuer.wert` | `Aktionen.Portal` (Ebene `portal`) oder `Aktionen.Kanal-Art` (Ebene `kanal_art`) | Ebene `kanal` und `angebot`: Die Verknüpfung zu `Kanäle` bzw. `Pakete` setzt ein Mensch; ohne sie passt die Aktion auf kein Angebot |
 
 ### Was danach nur in der Datei steht
@@ -98,7 +98,7 @@ Diese Angaben stehen in keinem Feld, sondern nur in der angehängten Datei (Ents
 
 | Angabe | Grund |
 | --- | --- |
-| `auftritt` (Anrufername, Vertragspartner, Rechnungssteller, Persona, Rufnummer, Absender, Antwort-Adresse) | kein Feld; Auftritt je Kampagne ist offen (#229), Rufnummer je Kampagne #243 |
+| `auftritt` (Anrufername, Vertragspartner, Rechnungssteller, Persona, Rufnummer, Absender, Antwort-Adresse) | kein Feld; Auftritt für alle Kampagnen gleich, Rufnummer je Kampagne #243 |
 | `produkt.quelle`, `.positionen`, `.nicht_versprechen`, `.abschlussweg`, `.nach_dem_kauf` | kein Feld |
 | `lead_regel.rechtsgrundlage` | `Kampagnen.Rechtsgrundlage` gibt es, den Wert setzt Denis von Hand. Ohne ihn wird nicht gewählt |
 | `anrufregeln.abweichende_anrufzeiten` | kein Feld |
@@ -121,6 +121,6 @@ Damit eine importierte Kampagne wählen kann, muss ein Mensch im Airtable-Interf
 
 ## Offen
 
-- Auftritt je Kampagne (anderer Anrufername, anderer Rechnungssteller): wird abgefragt, ist aber nicht entschieden (#229) und nicht gebaut. Bis dahin gilt für jede Kampagne „StepSales, eine Marke der Step2Job GmbH“ (ADR-0017).
+- Auftritt je Kampagne (anderer Anrufername, anderer Rechnungssteller): wird abgefragt, ist aber nicht gebaut. Für jede Kampagne gilt „StepSales, eine Marke der Step2Job GmbH“ (ADR-0017), auch für Kampagne 2 (Entscheidung Denis, 2026-12-22).
 - Eigene Rufnummer je Kampagne: #243.
 - Eigene Produktliste statt Kanal-Katalog: nicht gebaut.

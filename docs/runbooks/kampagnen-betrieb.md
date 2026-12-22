@@ -244,7 +244,7 @@ Was der Quelltext verlangt, damit die Aktion zählt (`agent-tools.ts`, `pickAkti
 
 - `Aktiv` = an und genau eine `Kampagne` verknüpft.
 - Heute liegt zwischen `Gültig von` und `Gültig bis`. Ein leeres Datum heißt: auf dieser Seite offen.
-- `Prozent` ist größer als 0 und nicht größer als der Deckel. Der Deckel ist die Rabattgrenze des Pakets. Auf Kanal-Angebote wirkt seit #460 keine Aktion (Rabatt dort nur über `Kanäle.Max Rabatt %`). **Eine Aktion über dem Deckel wird still verworfen.** Ob mehr als 10 % erlaubt ist, ist offen (#229).
+- `Prozent` ist größer als 0 und nicht größer als der Deckel. Der Deckel ist die Rabattgrenze des Pakets. Auf Kanal-Angebote wirkt seit #460 keine Aktion (Rabatt dort nur über `Kanäle.Max Rabatt %`). **Eine Aktion über dem Deckel wird still verworfen.**
 - `Art` ist `verhandlungsrabatt_bis` oder `fester_aktionsrabatt`.
 - `Gilt für` passt zum Angebot. Je nach Ebene sind `Portal`, `Kanal-Art`, `Kanäle` oder `Pakete` zu füllen.
 
@@ -342,4 +342,4 @@ Der Quelltext und die Doku auf `main` beantworten diese Punkte nicht. Hier ist n
 13. **Kampagnen-Import (#245), Auslöser und Ablageort: entschieden** (Denis, 2026-12-22): Auslösen dürfen Denis und Adel; die Datei liegt als Anhang an der Kampagne (Abschnitt 3.1a). Das Feld `Kampagnen.Aufnahme-Datei` ist seit dem 2026-12-22 angelegt.
 14. **Kampagnen-Import, zweiter Lauf: entschieden** (Denis, 2026-12-22): Er ergänzt nur Fehlendes, solange die Kampagne auf `Entwurf` steht (Abschnitt 3.1a).
 
-Dazu die offenen Punkte aus [ADR-0028](../adr/0028-kampagnen-modell.md), Abschnitt „Offen“ (#229).
+Dazu die offenen Punkte aus [ADR-0028](../adr/0028-kampagnen-modell.md), Abschnitt „Offen“.
