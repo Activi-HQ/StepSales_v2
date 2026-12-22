@@ -113,7 +113,8 @@ _RULES = [
         _r(
             rf"{_WANT}\s+(\w+\s+){{0,2}}?nicht(\s+mehr)?,?\s+dass\s+(sie|ihr)\s+"
             rf"({_FILL}*(anrufen|anruft|kontaktieren|kontaktiert)|sich\s+{_FILL}+melden)\b(?!\s+\w)"
-        )
+        ),
+        forbids=_r(r"\?"),
     ),
     # „Ich verbiete Ihnen, hier anzurufen“, „Ich untersage Ihnen weitere Anrufe“
     _Rule(

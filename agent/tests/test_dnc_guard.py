@@ -250,6 +250,7 @@ def test_detects_clear_dnc_requests(text: str) -> None:
         "Bitte nicht nochmal anrufen, schicken Sie das Angebot per Mail, das reicht mir.",
         "Lassen Sie mich in Ruhe und mit Bedacht entscheiden.",
         "Unsere Bewerber sind versorgt. Ich will nicht, dass sie nochmal anrufen.",
+        "Will er nicht, dass Sie anrufen?",
         None,
         "",
     ],
