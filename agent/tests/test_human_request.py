@@ -31,6 +31,12 @@ from stepsales_agent.sales_agent import CallState
         "Kann ich bitte mit einem echten Menschen reden?",
         "Nein. Verbinden Sie mich mit einem richtigen Mitarbeiter!",
         "Ich will nicht mit einer Maschine, sondern mit einem Menschen sprechen",
+        "Kann ich nicht mit einem Menschen sprechen?",
+        "Ich möchte mit einem Menschen sprechen, ob das möglich ist.",
+        "Ich würde gern, wenn es geht, mit einem Menschen sprechen",
+        "Ich möchte mit einem Ihrer Mitarbeiter sprechen",
+        "Kann ich mit einer Ihrer Kolleginnen reden?",
+        "Ich will mit einem Mitarbeiter von Ihnen sprechen",
     ],
 )
 def test_wish_is_detected(text: str) -> None:
@@ -44,6 +50,12 @@ def test_wish_is_detected(text: str) -> None:
         "Ich möchte wissen, ob ich mit einem Menschen spreche",
         "Wir wollen einen Menschen einstellen, der reden kann",
         "Wir möchten mit Bewerbern sprechen",
+        "Ich möchte nicht mit einem echten Mitarbeiter sprechen.",
+        "Ich möchte nicht unbedingt mit einem Ihrer Kollegen sprechen",
+        "Ich will keinen Menschen sprechen",
+        # eigene Mitarbeiter der Firma
+        "Sie können mit einem Mitarbeiter sprechen",
+        "Dann möchten Sie mit einem Mitarbeiter von uns sprechen",
         "Ich muss nicht mit einem Menschen sprechen, ich will nur den Preis",
         "",
         None,
@@ -56,6 +68,8 @@ def test_other_sentences_are_not_a_wish(text: str | None) -> None:
 def test_promise_counts_only_from_the_agent() -> None:
     assert detects_human_request("assistant", f"Verstehe. {HUMAN_PROMISE}")
     assert not detects_human_request("user", HUMAN_PROMISE)
+    assert not detects_human_request("assistant", "Ein Kollege meldet sich nicht.")
+    assert not detects_human_request("assistant", "Ein Kollege meldet sich bei Ihnen nicht.")
     assert not detects_human_request("assistant", "Möchten Sie mit einem Menschen sprechen?")
 
 
@@ -165,7 +179,7 @@ def test_wish_locks_the_lead_and_writes_the_log(outcome: str) -> None:
     assert "Person möchte einen Menschen sprechen" in lead["Fehlernotiz"]
     log = out["_log"]
     assert log["Stufe"] == "error" and log["Alert gesendet"] is False  # „Alert“ schickt es
-    assert "bis Ende Freitag, 27.11.2026" in log["Meldung"]
+    assert "bis Ende Fr, 27.11.2026" in log["Meldung"]
     assert log["Meldung"].endswith("/tblaT64e3mBSfULhx/" + LEAD["id"])
     assert len(log["Meldung"]) <= 200  # „Alert“ kürzt danach, der Link muss ganz bleiben
     # Regel 17: keine Kontaktdaten, kein Gesprächsinhalt
@@ -177,14 +191,63 @@ def test_wish_locks_the_lead_and_writes_the_log(outcome: str) -> None:
 @pytest.mark.parametrize(
     ("now", "blocked", "due"),
     [
-        ("2026-11-27T16:00:00+01:00", "", "Montag, 30.11.2026"),
-        ("2026-11-27T16:00:00+01:00", "2026-11-30", "Dienstag, 01.12.2026"),
-        ("2026-11-28T12:00:00+01:00", "", "Montag, 30.11.2026"),
+        ("2026-11-27T16:00:00+01:00", "", "Mo, 30.11.2026"),
+        ("2026-11-27T16:00:00+01:00", "2026-11-30", "Di, 01.12.2026"),
+        ("2026-11-28T12:00:00+01:00", "", "Mo, 30.11.2026"),
     ],
 )
 def test_due_date_is_the_next_working_day(now: str, blocked: str, due: str) -> None:
     out = _decide("callback_agreed", human_requested=True, now=now, cfg={"sperrtage": blocked})
     assert f"bis Ende {due}" in out["_log"]["Meldung"]
+
+
+@pytest.mark.parametrize(
+    ("iso", "text"),
+    [
+        ("2026-12-01T09:00:00Z", "Vereinbart: Di, 01.12.2026, 10:00 Uhr."),
+        ("2026-12-01", "Vereinbart: Di, 01.12.2026."),
+        ("2026-W49", "Vereinbart: Woche ab Mo, 30.11.2026."),
+    ],
+)
+def test_agreed_time_reaches_the_colleague(iso: str, text: str) -> None:
+    # in diesem Aufruf gemeldet oder vorher am Lead gespeichert
+    saved = {"call": {"Ergebnis": "callback_agreed"}, "lead": {"Rückruf am": iso}}
+    for out in (
+        _decide("callback_agreed", human_requested=True, callback_iso=iso),
+        _decide("callback_agreed", human_requested=True, **saved),
+    ):
+        assert text in out["_log"]["Meldung"] and text in out["_lead"]["Fehlernotiz"]
+        assert len(out["_log"]["Meldung"]) <= 200
+        assert out["_lead"]["Rückruf am"] is None and out["_lead"]["Wählbar"] is False
+
+
+def test_no_invented_or_past_time() -> None:
+    # der Rückruf, der gerade geführt wird (NOW ist 10:00 Uhr)
+    past = {"Rückruf am": "2026-11-26T08:55:00.000Z"}
+    out = _decide("callback_agreed", human_requested=True, lead=past)
+    assert "Vereinbart" not in out["_log"]["Meldung"]
+    assert "Standard-Rückruf" not in out["_lead"]["Fehlernotiz"]
+    out = _decide("second_appointment_booked", human_requested=True)
+    assert "Zweittermin in Termine." in out["_log"]["Meldung"]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "note"), [("wrong_person", "Falsche Person"), ("failed", "Technischer Abbruch")]
+)
+def test_new_note_is_kept_beside_the_wish(outcome: str, note: str) -> None:
+    for out in (
+        _decide(outcome, technical=True, lead=OPEN),
+        _decide(outcome, technical=True, human_requested=True),
+    ):
+        assert note in out["_lead"]["Fehlernotiz"]
+        assert "Person möchte einen Menschen sprechen" in out["_lead"]["Fehlernotiz"]
+
+
+def test_wish_never_changes_a_saved_outcome() -> None:
+    out = _decide("callback_agreed", human_requested=True, call={"Ergebnis": "no_interest"})
+    assert out["Ergebnis"] == "no_interest"
+    assert out["_response"]["data"]["outcome"] == "no_interest"
+    assert "Status" not in out["_lead"] and "Zusammenfassung" not in out
 
 
 def test_wish_after_a_saved_outcome_is_added() -> None:

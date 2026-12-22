@@ -63,7 +63,7 @@ Wird vor dem Anruf nicht extra geprüft. Es kann also vorkommen, dass die Agenti
 
 **Stand 2026-12-22:** nur Quelltext. Bis „Agent-Tools“ übernommen und die Agents deployt sind, passiert davon nichts automatisch.
 
-1. „Alert“ meldet per Telegram und Mail „Person möchte einen Menschen sprechen“ mit Frist und Lead-Link, spätestens rund 10 Minuten nach dem Gespräch.
+1. „Alert“ meldet per Telegram und Mail „Person möchte einen Menschen sprechen“ mit Frist, einer schon vereinbarten Zeit und Lead-Link, spätestens rund 10 Minuten nach dem Gespräch.
 2. Lead öffnen. **Steht `DNC` an, nicht anrufen.** Kommt später eine Meldung „Nicht mehr anrufen“, gilt sie.
 3. Anrufen und das Ergebnis in `Notizen Team` festhalten, ohne Personendaten.
 4. Im `Fehler-Log` den Eintrag auf `Erledigt` setzen.

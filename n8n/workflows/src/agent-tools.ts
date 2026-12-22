@@ -1164,7 +1164,17 @@ const humanDue = () => {
   const off = String(cfg.sperrtage || '').split(/[\\s,;]+/);
   let d = now.plus({ days: 1 });
   for (let g = 0; g < 90 && (d.weekday > 5 || off.includes(d.toISODate())); g += 1) d = d.plus({ days: 1 });
-  return d.setLocale('de').toFormat('cccc, dd.MM.yyyy');
+  return d.setLocale('de').toFormat('ccc, dd.MM.yyyy');
+};
+// Schon zugesagte Zeiten braucht der Kollege: Die Agentin ruft dann nicht an, und „Rückruf am“ wird geleert.
+const humanAgreed = (result) => {
+  const raw = String(a.callback_iso || lead['Rückruf am'] || '').trim();
+  const d = DateTime.fromISO(raw, { zone: tz });
+  const day = d.setLocale('de').toFormat('ccc, dd.MM.yyyy');
+  const unit = raw.includes('W') ? 'week' : raw.includes('T') ? 'minute' : 'day';
+  // Vergangen heißt erledigt, z. B. der Rückruf, der gerade geführt wird
+  const when = !d.isValid || d < now.startOf(unit) ? '' : unit === 'week' ? 'Woche ab ' + day : unit === 'day' ? day : day + d.toFormat(', HH:mm') + ' Uhr';
+  return (when ? ' Vereinbart: ' + when + '.' : '') + (result === 'second_appointment_booked' ? ' Zweittermin in Termine.' : '');
 };
 // Ein Eintrag je Lead; Alert gesendet = aus, damit auch ein neuer Wunsch oder der Sperrwunsch gemeldet wird. Nur IDs (Regel 17).
 const humanLog = (text) => ({
@@ -1172,11 +1182,14 @@ const humanLog = (text) => ({
   'Meldung': text + ' Lead: https://airtable.com/appLXW1HK6fe213yO/tblaT64e3mBSfULhx/' + lead.id,
   'Lead-ID': lead.id, 'Call-ID': req.call_id, 'Alert gesendet': false, 'Erledigt': false, 'Testdaten': lead['Testdaten'] === true,
 });
-const holdForHuman = (u) => {
+const holdForHuman = (u, result) => {
   const due = humanDue();
+  const agreed = humanAgreed(result);
+  // Notizen zur Planung der Agentin („Standard-Rückruf gesetzt“) gelten nicht mehr, andere bleiben stehen
+  const old = result !== 'callback_agreed' && u['Fehlernotiz'] ? ' · ' + u['Fehlernotiz'] : '';
   Object.assign(u, { 'Wählbar': false, 'Slot': null, 'Nächster Versuch': null, 'Rückruf am': null });
-  u['Fehlernotiz'] = now.toFormat('dd.MM.yyyy HH:mm') + ' ' + HUMAN + ' – Kollege ruft zurück bis Ende ' + due;
-  return humanLog(lead['DNC'] === true ? 'Achtung, am Lead steht ein Sperrwunsch: vor einem Anruf klären.' : 'Rückruf durch den Callcenter-Vertrieb bis Ende ' + due + '.');
+  u['Fehlernotiz'] = now.toFormat('dd.MM.yyyy HH:mm') + ' ' + HUMAN + ' – Kollege ruft zurück bis Ende ' + due + '.' + agreed + old;
+  return humanLog(lead['DNC'] === true ? 'Achtung, am Lead steht ein Sperrwunsch: vor einem Anruf klären.' : 'Rückruf durch den Callcenter-Vertrieb bis Ende ' + due + '.' + agreed);
 };
 const noHumanCall = () => humanLog('Nicht mehr anrufen: Sperrwunsch nach dem Wunsch, einen Menschen zu sprechen.');
 if (call && call['Ergebnis']) {
@@ -1209,7 +1222,7 @@ if (call && call['Ergebnis']) {
   // #637: Wunsch nach dem gespeicherten Ergebnis oder Wiederholung nach gescheitertem Lead-Update: nachtragen
   if (humanWish && prev !== 'dnc_requested' && recent) {
     const uh = { id: lead.id, 'Reserviert bis': null };
-    const lh = holdForHuman(uh);
+    const lh = holdForHuman(uh, prev);
     return [{ json: { 'Call-ID': req.call_id, 'Ergebnis': prev, _action: 'store', _lead: uh, _log: lh, _response: ok({ stored: true, outcome: prev, human_requested: true }) } }];
   }
   return [{ json: { _action: 'done', _response: ok({ stored: false, already_logged: true, outcome: prev }) } }];
@@ -1334,9 +1347,12 @@ else if (outcome === 'failed') { u['Wählbar'] = false; note('Technischer Abbruc
 else { u['Wählbar'] = false; }
 // #637: zuletzt, damit kein Ergebnis oben den Lead wieder freigibt
 let log = null;
-if (humanWish) log = holdForHuman(u);
+if (humanWish) log = holdForHuman(u, outcome);
 else if (humanOpen && outcome === 'dnc_requested') { u['Fehlernotiz'] = null; log = noHumanCall(); }
-else if (humanOpen) { Object.assign(u, { 'Wählbar': false, 'Nächster Versuch': null }); delete u['Fehlernotiz']; }
+else if (humanOpen) {
+  Object.assign(u, { 'Wählbar': false, 'Nächster Versuch': null });
+  if (u['Fehlernotiz']) u['Fehlernotiz'] = lead['Fehlernotiz'] + ' · ' + u['Fehlernotiz']; // Merkmal bleibt erhalten
+}
 return [{ json: Object.assign(callRec, { _action: 'store', _lead: u, _log: log, _response: ok(Object.assign({ stored: true, outcome: outcome, next_attempt: u['Nächster Versuch'] || null }, humanWish ? { human_requested: true } : {})) }) }];`
     }
   },

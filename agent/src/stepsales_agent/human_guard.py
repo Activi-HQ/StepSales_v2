@@ -11,11 +11,16 @@ import re
 # Freigegebener Wortlaut (Denis, 2026-12-22, 17:08 Uhr). Der Prompt benutzt dieselbe Konstante.
 HUMAN_PROMISE = "Gern, ein Kollege meldet sich bei Ihnen."
 
-_PROMISE = re.compile(r"\bein\s+kollege\s+meldet\s+sich\b", re.IGNORECASE)
-# shortcut: nur „Mensch“ und „echter Mitarbeiter“ u. Ä.; „mit einem Mitarbeiter“ erkennt das
-# Modell und dann der Satz der Agentin. Erweitern, wenn Transkripte verlorene Wünsche zeigen.
+_PROMISE = re.compile(
+    r"\bein\s+kollege\s+meldet\s+sich\b(?!(\s+\w+){0,3}\s+nicht\b)", re.IGNORECASE
+)
+# shortcut: „mit einem Mitarbeiter“ allein zählt nicht, die Person kann ihre eigenen meinen; dann
+# greifen Modell und Satz der Agentin. Erweitern, wenn Transkripte verlorene Wünsche zeigen.
+_STAFF = r"(mitarbeiter\w*|kolleg\w*|berater\w*)"
 _PERSON = (
-    r"einen?m?\s+(\w+\s+)?(menschen|(echten|richtigen|realen)\s+(mitarbeiter|kollegen|berater))\b"
+    rf"(einen?m?\s+(\w+\s+)?(menschen|(echten|richtigen|realen)\s+{_STAFF})"
+    rf"|eine[nmr]\s+ihrer\s+(\w+\s+)?{_STAFF}"
+    rf"|eine[nmr]\s+{_STAFF}\s+von\s+ihnen)\b"
 )
 _WISH = re.compile(
     r"\b(will|wollen|möchten?|würden?|lieber|kann\s+ich|könnte\s+ich|können\s+wir|können\s+sie"
@@ -23,9 +28,12 @@ _WISH = re.compile(
     re.IGNORECASE,
 )
 _TALK = re.compile(r"\b(sprechen|reden|telefonieren|verbinden|geben)\b", re.IGNORECASE)
-# Frage nach der KI oder Bezug auf andere Menschen, kein Wunsch
+# Suche nach Bewerbern, Frage nach der KI („ob ich mit einem Menschen spreche“) oder Verneinung.
+# „Kann ich nicht mit einem Menschen sprechen?“ ist dagegen ein höflicher Wunsch.
 _VETO = re.compile(
-    r"\b(ob|einstellen|suchen|finden|brauchen)\b|\bnicht\s+mit\s+einem\s+menschen\b",
+    r"\b(einstellen|suchen|finden|brauchen)\b"
+    rf"|\bob\b.*\b{_PERSON}"
+    rf"|(?<!kann\sich\s)(?<!könnte\sich\s)(?<!können\swir\s)\bnicht\s+(\w+\s+){{0,2}}?mit\s+{_PERSON}",
     re.IGNORECASE,
 )
 
