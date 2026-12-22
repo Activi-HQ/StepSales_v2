@@ -136,3 +136,32 @@ test('Telegram scheitert oder fehlt: nächster Lauf versucht es erneut, das Toke
   assert.equal(world.messages.length, 1);
   assert.ok(errors.mock.calls.length > 0 && !JSON.stringify(errors.mock.calls.map((c) => c.arguments)).includes(TOKEN));
 });
+
+test('zweite Störung, während Telegram ausfällt: Beginn bleibt, beide werden danach gemeldet', async () => {
+  const { world, run } = setup();
+  world.alertActive = false;
+  await run(); // 11:00 Alarm-Workflow entdeckt
+  world.telegram = 500;
+  world.n8n = 502;
+  await run(); // 11:05 n8n entdeckt
+  await run(); // 11:10 Meldung scheitert
+  world.telegram = 200;
+  await run();
+  assert.match(world.messages.join(), /n8n: .*seit 04\.12\., 11:05/);
+  world.n8n = 200;
+  await run();
+  assert.match(world.messages.join(), /Alarm-Workflow: .*seit 04\.12\., 11:00/);
+});
+
+test('neue Störung im selben Lauf wie eine gescheiterte Meldung geht nicht verloren', async () => {
+  const { world, env, run } = setup();
+  world.n8n = 502;
+  await run(); // 11:00 n8n entdeckt
+  world.telegram = 500;
+  env.STRIPE_API_KEY = 'rk_test_x'; // die Nachstellung antwortet Stripe wie n8n: 502
+  await run(); // 11:05 Meldung zu n8n scheitert, Stripe neu entdeckt
+  world.telegram = 200;
+  await run(); // 11:10
+  assert.match(world.messages[0], /n8n: .*seit 04\.12\., 11:00/);
+  assert.match(world.messages[0], /Stripe: .*seit 04\.12\., 11:05/);
+});
