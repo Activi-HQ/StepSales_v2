@@ -40,7 +40,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.6';
+const LEAD_CORE_VERSION = '2026-12-22.7';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1630,7 +1630,8 @@ function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v
 // - Restart: the campaign is picked again by priority from the new ads alone (age and source of the
 //   new ad decide, ADR-0028 decision 6); without a fitting campaign, or when the company is blocked
 //   as a new lead would be, nothing happens and the ads stay new for a later run. Several new ads in
-//   one run are one restart, also when two Firma records match the same lead (their ads count
+//   one run are one restart. Eligibility and signals of the restart come from the new ads alone;
+//   older ads of the company do not block it. Also one restart when two Firma records match the same lead (their ads count
 //   together, and DNC at one of them blocks). The lead is judged like a new one and goes back to a human: Status new,
 //   Wählbar off, attempts 0, the old review decision cleared. Calls stay as history (table Anrufe,
 //   Letzter Versuch), and so do the ads linked before (behind the new ones).
@@ -1800,15 +1801,20 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const rules = opts && opts.leadRules;
     const regular = allPs.filter((p) => !trainingAdKind(p.title));
     // asNew: judged like a new lead (#320: from the regular ads only). pick: campaign and rule.
-    const judge = (asNew, pick) => {
+    // ads (#501, restart): the new ads the restart is for. Signals and eligibility come from them alone:
+    // an old ad (other language, source no longer permitted, long offline) says nothing about the new case.
+    // What describes the company (exclusions, number of ads, size) still counts through \`company\`.
+    const judge = (asNew, pick, ads) => {
       const jps = asNew ? regular : allPs;
-      const jphone = asNew ? (phoneOf(byNewest(jps)) || firmPhone) : matchPhone;
+      const from = ads || jps;
+      const jphone = asNew ? ((ads ? phoneOf(byNewest(ads)) : '') || phoneOf(byNewest(jps)) || firmPhone) : matchPhone;
       const jlead = existing && !asNew
         ? { phone_from_ad: jphone, status: cleanText(ex['Status']), next_step: cleanText(ex['Nächster Schritt']), dnc: ex['DNC'] === true }
-        : { phone_from_ad: jphone, status: '', next_step: '', dnc: false };
+        // restart: the number the lead already has counts too (it is kept, see below)
+        : { phone_from_ad: jphone || (ads ? dialablePhone(ex['Telefon']) : ''), status: '', next_step: '', dnc: false };
       // #215: the rule decides how long after the last sighting an ad still counts as live
-      const jsignals = extractSignals(jps, { now, shortageTerms: (opts && opts.shortageTerms) || [], activeDays: ruleParams(pick.rule).callableDays });
-      return { ps: jps, phone: jphone, signals: jsignals, elig: evaluateEligibility(jlead, company, allPs, jsignals, { now, rule: pick.rule, keepTrainingAds: !asNew }) };
+      const jsignals = extractSignals(from, { now, shortageTerms: (opts && opts.shortageTerms) || [], activeDays: ruleParams(pick.rule).callableDays });
+      return { ps: jps, phone: jphone, signals: jsignals, elig: evaluateEligibility(jlead, company, ads || allPs, jsignals, { now, rule: pick.rule, keepTrainingAds: !asNew }) };
     };
     // #501: new ads of a known company. DNC at the company or the lead: nothing at all.
     // Also when another Firma record that matches the same lead is DNC.
@@ -1836,7 +1842,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const starter = newAds.length ? group.firmIds.filter((id) => newAds[0].firm_ids.includes(id)).sort()[0] : null;
     if (starter === f.id && leadFinished(existing, opts && opts.maxAttempts, now)) {
       const pick = pickCampaign(opts && opts.campaigns, rules, newAds, test, now, company);
-      const j = pick.id ? judge(true, pick) : null;
+      const j = pick.id ? judge(true, pick, newAds) : null;
       if (j && j.elig.status !== 'blocked') restart = { pick: pick, j: j };
     }
     // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
@@ -1916,7 +1922,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
         ? { 'Anzeige': linkedAds.concat(linked && linked.id && !linkedAds.includes(linked.id) ? [linked.id] : [], newAds.map((p) => p.id).filter((id) => !(linked && linked.id === id) && !linkedAds.includes(id))) } : {};
       if (attach['Anzeige']) pendingAds.set(existing.id, attach['Anzeige']);
       else if (linked && linked.id) pendingAds.set(existing.id, [linked.id]);
-      pushUpdate(Object.assign({ id: existing.id }, common, decided.fields, linked && linked.id ? { 'Anzeige': [linked.id] } : {}, attach));
+      pushUpdate(Object.assign({ id: existing.id }, common, decided.fields, linked && linked.id && !attach['Anzeige'] ? { 'Anzeige': [linked.id] } : {}, attach));
       continue;
     }
     if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }
@@ -2683,7 +2689,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.6';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.7';
 const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
 const b = $('Aufbereiten').first().json;
 // One run per Fundort and import, like one run per pot in "Lead-Quellen (TheirStack)".

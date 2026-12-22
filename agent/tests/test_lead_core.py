@@ -2467,3 +2467,33 @@ def test_twin_records_keep_the_ad_with_the_leads_title(order: Any) -> None:
     ads = [_re_old_ad(), _re_new_ad("recA3", "Disponent (m/w/d)", Firma=["recF2"])]
     upd = _re_update(_re_build(ads, [lead], order(_firma(), _re_twin())))
     assert _restarted(upd) and upd["Anzeige"] == ["recA3", "recA1"]
+
+
+@pytest.mark.parametrize(
+    "old",
+    [
+        {"Sprache": "en"},  # frühere Anzeige in anderer Sprache
+        {"Quelle": "unbekanntes-portal"},  # Quelle nicht (mehr) erlaubt
+        {"Online": False, "Zuletzt gesehen": "2026-08-01T09:00:00+02:00"},  # lange offline
+    ],
+)
+def test_old_ads_do_not_block_the_restart(old: dict) -> None:
+    # Bewertet wird der Neuanlauf nur nach den neuen Anzeigen.
+    old_ad = _re_old_ad() | old
+    upd = _re_update(_re_build([old_ad, _re_new_ad()], [_re_lead()]))
+    assert _restarted(upd) and upd["Eligibility Status"] == "eligible", upd
+
+
+@pytest.mark.parametrize("new", [{"Sprache": "en"}, {"Quelle": "unbekanntes-portal"}])
+def test_new_ad_that_is_not_allowed_does_not_restart(new: dict) -> None:
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad(**new)], [_re_lead()]))
+    assert not _restarted(upd) and "Anzeige" not in upd, upd
+
+
+def test_restart_keeps_the_leads_number_when_the_new_ad_has_none() -> None:
+    ads = [_re_old_ad() | {"Kontakt Telefon": ""}, _re_new_ad(**{"Kontakt Telefon": ""})]
+    upd = _re_update(_re_build(ads, [_re_lead()]))
+    assert _restarted(upd) and "Telefon" not in upd
+    assert "no_phone_from_ad" not in upd["Eligibility Gründe"]
+    # ohne Nummer am Lead und in den Anzeigen: kein Neuanlauf
+    assert not _restarted(_re_update(_re_build(ads, [_re_lead(Telefon="")])))
