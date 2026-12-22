@@ -20,14 +20,18 @@ def code() -> str:
 
 
 def _decide(
-    code: str, outcome: str, call: dict[str, Any], lead: dict[str, Any] | None = None
+    code: str,
+    outcome: str,
+    call: dict[str, Any],
+    lead: dict[str, Any] | None = None,
+    **extra: Any,
 ) -> dict:
     req = dict(REQ)
     req.update(
         tool="log_call_outcome",
         seq=9,
         key="call-TEST-0001:log_call_outcome:9",
-        args={"outcome": outcome, "summary": "Person will nicht mehr angerufen werden"},
+        args={"outcome": outcome, "summary": "Person will nicht mehr angerufen werden"} | extra,
     )
     return first_json(
         run_node(
@@ -141,3 +145,13 @@ def test_late_upgrade_does_not_restore_a_cleared_dnc(code: str) -> None:
     )
     assert out["_action"] == "done"
     assert "_lead" not in out
+
+
+def test_hang_up_replans_outbound_but_leaves_an_inbound_caller_alone(code: str) -> None:
+    # #639: Aufgelegt nach unserem Anruf = neuer Versuch, Lead bleibt wählbar.
+    ours = _decide(code, "no_answer", {}, {"Versuche": 1}, technical=True)["_lead"]
+    assert ours["Nächster Versuch"] and "Wählbar" not in ours
+    # Wer selbst anruft und auflegt, behält den schon vereinbarten Rückruf.
+    theirs = _decide(code, "no_answer", {"Typ": "inbound"}, {"Versuche": 12}, technical=True)
+    assert theirs["Ergebnis"] == "no_answer"
+    assert theirs["_lead"] == {"id": LEAD["id"], "Reserviert bis": None}
