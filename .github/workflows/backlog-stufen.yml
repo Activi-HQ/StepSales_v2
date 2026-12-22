@@ -37,7 +37,7 @@ jobs:
             fehler=0 # ein Fehler hält den Rest der Stufe nicht auf, der Lauf wird am Ende rot
             for nr in $issues; do
               gh issue edit "$nr" --add-label 'Jetzt dran' --remove-label "Backlog $stufe" &&
-                gh issue comment "$nr" --body "Die vorige Stufe ist fertig, dieses Issue ist jetzt dran (vorher Backlog $stufe). Zum Umsetzen hier \`@claude\` kommentieren." ||
+                gh issue comment "$nr" --body "Die vorige Stufe ist fertig, dieses Issue ist jetzt dran (vorher Backlog $stufe). Zum Umsetzen hier \`@claude\` kommentieren (schwierige Aufgaben: \`@claude Opus\`)." ||
                 fehler=1
             done
             exit "$fehler"
