@@ -4,6 +4,19 @@ Stand: 2026-12-22 (Alert und Tagesbericht veröffentlicht) · Stand je Workflow 
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
+## Stand in n8n: „Leads aus Firmen“ auf `main` `5b70810` (2026-12-22, #639)
+
+Freigabe Denis im Chat, 2026-12-22, 22:38 Uhr („bestätige“ zur Übernahme von „Leads aus Firmen“). Übernommen 22:41 Uhr (Europe/Sarajevo). Bleibt inaktiv, nicht veröffentlicht, nicht ausgeführt.
+
+| Workflow | Vorher (Rückweg) | Nachher | Vergleich mit `compare_export.mjs` |
+| --- | --- | --- | --- |
+| Leads aus Firmen `sxsIozeOtAoN4TBk`, inaktiv | `9b3b92e9-60c2-4a4f-869d-1db616ee743c` | `337a936c-1998-40ad-92fb-688473f9a1ed` | Code 3/3, Nodes 14/14, Verbindungen 13/13, Notiz 1/1; einzige Abweichung die Gruppe „Lesen“ nur in n8n (wie bisher) |
+
+- **Neu:** `lead-core` `2026-12-22.12` (#647): Die Freigabe eines gewünschten Rückrufs (`inbound_requested`) bleibt bis zum vereinbarten Anruf stehen. „Leads lesen“ liest dafür zusätzlich `Fehlernotiz`.
+- **Weg:** einmaliger Hilfs-Workflow `grHycJZop28esXH4` (Lauf 213061, archiviert): Live-Fassung lesen, fünf Codestellen und die Feldliste ändern, Version und Prüfsummen vorher und nachher prüfen, per n8n-API mit `publishIfActive=false` schreiben. Alle anderen Nodes, Verbindungen, Gruppen und Einstellungen sind gleich geblieben.
+- **Nicht übernommen:** `lead-core` `2026-12-22.12` in den Lead-Quellen (Apify, TheirStack) und im TheirStack-Import.
+- **Nicht geprüft:** ein Lauf mit dem neuen Stand.
+
 ## Stand in n8n: „Agent-Tools“ auf `main` `e0247ca` (2026-12-22, #639)
 
 Freigabe Denis im Chat, 2026-12-22, 22:04 Uhr („bestätige“ zur Übernahme von „Agent-Tools“). Übernommen 22:06 Uhr (Europe/Sarajevo) per `update_workflow`. Bleibt inaktiv, nicht veröffentlicht, nicht ausgeführt.
@@ -13,7 +26,7 @@ Freigabe Denis im Chat, 2026-12-22, 22:04 Uhr („bestätige“ zur Übernahme v
 | Agent-Tools `RxfOpzUAF6C7yyoa`, inaktiv | `6bb56414-9e67-40a4-8b5e-c654032ae77f` | `ffe82616-e681-4244-a2d7-ddfab96d0e5b` | Code 21/26, Nodes 77/77, Verbindungen 96/96, Gruppen 11/11; dieselben fünf Code-Nodes ohne Wirkung anders wie im Abschnitt darunter, dazu fehlt der Hinweis an „List active channels“ |
 
 - **Neu:** „Outcome: inbound with campaign?“ und „Outcome: find campaign“ vor „Outcome: decide“ (#647, #705). Alle anderen Nodes, Gruppen und Einstellungen sind gleich geblieben.
-- **Vor dem ersten Lauf von „Leads aus Firmen“:** Der Workflow steht noch auf `69137a6` (`9b3b92e9…`, inaktiv) und kennt den Grund `inbound_requested` nicht. Ein Lauf nähme die Freigabe eines gewünschten Rückrufs zurück. Zuerst #647 übernehmen (eigenes „bestätige“).
+- **„Leads aus Firmen“** ist seit 22:41 Uhr nachgezogen (Abschnitt darüber).
 - **„Dispatcher“** (`26bf6a30…`, inaktiv): beim Abgleich um 22:07 Uhr Code 9/9 gleich mit `main`.
 - **Nicht geprüft:** ein Lauf mit dem neuen Stand.
 
