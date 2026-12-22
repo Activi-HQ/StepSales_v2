@@ -15,6 +15,8 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // #257, Rest: „Find leads“ liest alle Leads ohne Zahlung, auch schon geleerte. Sonst hielte ein Lead, der in einem
 // früheren Lauf geleert wurde, seine Anzeige für immer fest (er stand nicht mehr im Lauf und sah aus wie ein Kunde).
 // Ein geleerter Lead wird nicht noch einmal gezählt oder beschrieben; er gibt nur seine Anzeige frei.
+// #629: Nach einem Neuanlauf (Wiederansprache, #501) zählt die Frist ab `Neuanlauf am`. Das Feld muss in Airtable
+// angelegt sein, bevor dieser Stand nach n8n kommt: ein unbekannter Feldname lässt „Find leads“ scheitern.
 // In n8n: uacEgAhxJw4RBGwt (inaktiv, angelegt 2026-12-08).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
@@ -51,7 +53,7 @@ const findLeads = node({
     parameters: {
       resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true,
       filterByFormula: "COUNTA({Zahlungen})=0",
-      options: { fields: ['Status', 'DNC', 'Erstellt am', 'Letzter Versuch', 'Reserviert bis', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Telefon', 'Notizen Team', 'Rechnungsempfänger', 'Rechnung Straße', 'Rechnung PLZ', 'Rechnung Ort', 'Prüfung Notiz', 'Testdaten'] }
+      options: { fields: ['Status', 'DNC', 'Erstellt am', 'Letzter Versuch', 'Neuanlauf am', 'Reserviert bis', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Telefon', 'Notizen Team', 'Rechnungsempfänger', 'Rechnung Straße', 'Rechnung PLZ', 'Rechnung Ort', 'Prüfung Notiz', 'Testdaten'] }
     },
     credentials: AT
   },
@@ -115,7 +117,10 @@ for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   if (held && held > now) { skipped++; continue; }
   const created = iso(r['Erstellt am']);
   const last = iso(r['Letzter Versuch']);
-  const start = from === 'import' ? created : (last && created ? (last > created ? last : created) : (last || created));
+  const base = from === 'import' ? created : (last && created ? (last > created ? last : created) : (last || created));
+  // #629: eine neue Anzeige hat den Lead neu gestartet (Wiederansprache, #501), die Frist beginnt neu
+  const restarted = iso(r['Neuanlauf am']);
+  const start = restarted && (!base || restarted > base) ? restarted : base;
   if (!start || start > cutoff) continue;
   const dnc = r['DNC'] === true || r['Status'] === 'dnc';
   const rest = ['Ansprechpartner', 'Rolle', 'E-Mail', 'Notizen Team', 'Rechnungsempfänger', 'Rechnung Straße', 'Rechnung PLZ', 'Rechnung Ort', 'Prüfung Notiz'].some((k) => String(r[k] || '').trim() !== '');
@@ -258,7 +263,7 @@ const updateLeads = node({
   output: [{ json: { id: 'recTESTLEAD000001' } }]
 });
 
-const note = sticky('## Löschfrist Leads (#154)\nNachts: Leads ohne Zahlung und ohne Abschluss, deren Frist abgelaufen ist → Personendaten leeren (Firma bleibt, DNC behält Telefon). Vorher an der verknüpften Anzeige TheirStack-Datensatz und Hiring-Team leeren (#257); Anzeigen ohne Lead bleiben (#153) und werden gezählt.\nConfig: loeschfrist_nicht_kunde_monate (Standard 60), loeschfrist_nicht_kunde_ab (letzter_kontakt | import), loeschung_aktiv (nur „true“ ändert Daten).\nJeder Lauf schreibt eine Zeile ins Fehler-Log (Stufe info).', [nightly, loadConfig, findLeads, findAds, plan], { color: 4 });
+const note = sticky('## Löschfrist Leads (#154)\nNachts: Leads ohne Zahlung und ohne Abschluss, deren Frist abgelaufen ist → Personendaten leeren (nach einem Neuanlauf zählt die Frist ab Neuanlauf am, #629) (Firma bleibt, DNC behält Telefon). Vorher an der verknüpften Anzeige TheirStack-Datensatz und Hiring-Team leeren (#257); Anzeigen ohne Lead bleiben (#153) und werden gezählt.\nConfig: loeschfrist_nicht_kunde_monate (Standard 60), loeschfrist_nicht_kunde_ab (letzter_kontakt | import), loeschung_aktiv (nur „true“ ändert Daten).\nJeder Lauf schreibt eine Zeile ins Fehler-Log (Stufe info).', [nightly, loadConfig, findLeads, findAds, plan], { color: 4 });
 
 export default workflow('stepsales-loeschfrist', 'StepSales – Löschfrist Leads')
   .add(nightly)

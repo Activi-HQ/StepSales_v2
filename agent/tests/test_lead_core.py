@@ -2497,3 +2497,89 @@ def test_restart_keeps_the_leads_number_when_the_new_ad_has_none() -> None:
     assert "no_phone_from_ad" not in upd["Eligibility Gründe"]
     # ohne Nummer am Lead und in den Anzeigen: kein Neuanlauf
     assert not _restarted(_re_update(_re_build(ads, [_re_lead(Telefon="")])))
+
+
+# ---- #629: Neuanlauf und Löschfrist, #630: Portal der Anzeige ----
+
+RE_EMPTY = {"Telefon": "", "Ansprechpartner": "", "Rolle": "", "E-Mail": "", "Wählbar": False}
+
+
+def test_restart_records_its_time_for_the_deletion_period() -> None:
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead()]))
+    assert upd["Neuanlauf am"] == NOW
+    # nur ein Neuanlauf schreibt das Feld: weder ein laufender Lead noch ein neuer
+    running = _re_lead(Status="qualified")
+    assert "Neuanlauf am" not in _re_update(_re_build([_re_old_ad(), _re_new_ad()], [running]))
+    assert "Neuanlauf am" not in _re_build([_re_new_ad()], [])["create"][0]
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["new", "reached", "qualified", "proposal_pending", "second_call_scheduled", "negotiating"],
+)
+def test_lead_emptied_by_the_deletion_period_restarts_with_a_new_ad(status: str) -> None:
+    lead = _re_lead(**(RE_EMPTY | {"Status": status, "Versuche": 0, "Nächster Schritt": None}))
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead]))
+    assert _restarted(upd) and upd["Telefon"] == "+49300000001", upd
+
+
+@pytest.mark.parametrize(
+    "kept",
+    [
+        {"Telefon": "+49300000001"},
+        {"Ansprechpartner": "Frau Test"},
+        {"Rolle": "Leitung"},
+        {"E-Mail": "test@example.invalid"},
+        {"Rückruf am": "2026-12-05T10:00:00.000Z"},
+        {"Status": "verbally_closed"},
+        {"Status": "payment_pending"},
+        {"Status": "paid"},
+        {"Status": "onboarding_pending"},
+    ],
+)
+def test_lead_with_contact_data_callback_or_purchase_keeps_running(kept: dict) -> None:
+    lead = _re_lead(**(RE_EMPTY | {"Status": "new", "Versuche": 0, "Nächster Schritt": None}))
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead | kept]))
+    assert not _restarted(upd) and "Neuanlauf am" not in upd, upd
+
+
+@pytest.mark.parametrize("lock", [{"DNC": True}, {"Status": "dnc"}])
+def test_emptied_dnc_lead_stays_locked(lock: dict) -> None:
+    lead = _re_lead(**(RE_EMPTY | {"Status": "new", "Versuche": 0} | lock))
+    assert _untouched(_re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead])))
+
+
+@pytest.mark.parametrize("old_online", [False, True])
+def test_restart_names_only_the_portal_of_the_new_ad(old_online: bool) -> None:
+    old = _re_old_ad() | {"Quelle": "stepstone", "Online": old_online}
+    upd = _re_update(_re_build([old, _re_new_ad(Quelle="indeed")], [_re_lead()]))
+    assert upd["Anzeigen-Titel"] == "Lagerist (m/w/d)"
+    assert upd["Quelle Portal"] == "indeed"
+
+
+def test_same_job_on_two_portals_names_both() -> None:
+    twin = _re_new_ad("recA3", Quelle="stepstone", createdTime="2026-11-29T08:00:00.000Z")
+    ads = [_re_old_ad(), _re_new_ad(Quelle="indeed"), twin]
+    assert _re_update(_re_build(ads, [_re_lead()]))["Quelle Portal"] == "indeed, stepstone"
+    ads[2] = twin | {"Online": False}
+    assert _re_update(_re_build(ads, [_re_lead()]))["Quelle Portal"] == "indeed"
+
+
+def test_new_lead_names_only_the_portal_of_its_ad() -> None:
+    other = _re_old_ad() | {"Quelle": "stepstone", "Zuletzt gesehen": "2026-11-20T09:00:00+01:00"}
+    new = _re_build([other, _re_new_ad(Quelle="indeed")], [])["create"][0]
+    assert (new["Anzeigen-Titel"], new["Quelle Portal"]) == ("Lagerist (m/w/d)", "indeed")
+
+
+def test_opening_sentence_names_the_portal_the_ad_is_on(call_ctx: Any) -> None:
+    from dataclasses import replace
+
+    from stepsales_agent.prompts import _anlass
+
+    old = _re_old_ad() | {"Quelle": "stepstone", "Online": False}
+    upd = _re_update(_re_build([old, _re_new_ad(Quelle="indeed")], [_re_lead()]))
+    lead = replace(
+        call_ctx.lead, anzeigen_titel=upd["Anzeigen-Titel"], quelle_portal=upd["Quelle Portal"]
+    )
+    text = _anlass(replace(call_ctx, lead=lead))
+    assert "Indeed" in text and "StepStone" not in text

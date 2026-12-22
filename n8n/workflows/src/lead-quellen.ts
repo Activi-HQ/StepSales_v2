@@ -21,7 +21,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.7';
+const LEAD_CORE_VERSION = '2026-12-22.9';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1608,6 +1608,7 @@ function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v
 //   (a customer whose order is done) or inactive (attempts used up, ADR-0016); also new/reached with
 //   all dial attempts used up (opts.maxAttempts) and no callback ahead. Every other lead is running: nothing is reset, the new
 //   ads are only linked to it, so they never count as new again.
+//   Exception (#629): a lead without any contact data left (leadEmptied) counts as finished.
 // - Restart: the campaign is picked again by priority from the new ads alone (age and source of the
 //   new ad decide, ADR-0028 decision 6); without a fitting campaign, or when the company is blocked
 //   as a new lead would be, nothing happens and the ads stay new for a later run. Several new ads in
@@ -1616,6 +1617,7 @@ function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v
 //   together, and DNC at one of them blocks). The lead is judged like a new one and goes back to a human: Status new,
 //   Wählbar off, attempts 0, the old review decision cleared. Calls stay as history (table Anrufe,
 //   Letzter Versuch), and so do the ads linked before (behind the new ones).
+//   'Neuanlauf am' records the time: the deletion period (loeschfrist.ts) starts anew from there (#629).
 // inactive: Agent-Tools sets it when the attempts are used up (ADR-0016)
 const REAPPROACH_FINISHED = ['closed_lost', 'no_fit', 'fulfilled', 'inactive'];
 const REAPPROACH_EXHAUSTED = ['new', 'reached'];
@@ -1639,15 +1641,33 @@ function reapproachAds(lead, postings, from) {
     .sort((a, b) => ms(b.created_at) - ms(a.created_at) || String(a.id).localeCompare(String(b.id)));
 }
 
+// #629: the deletion period (#154) empties the contact data and leaves the status. Such a lead can never be
+// called again, so it does not count as running. Not for the statuses the deletion never touches (KEEP in loeschfrist.ts).
+const REAPPROACH_EMPTIED = ['new', 'reached', 'qualified', 'proposal_pending', 'second_call_scheduled', 'negotiating'];
+
+function leadEmptied(lead) {
+  return REAPPROACH_EMPTIED.includes(cleanText(lead['Status']))
+    && !['Telefon', 'Ansprechpartner', 'Rolle', 'E-Mail'].some((k) => cleanText(lead[k]));
+}
+
 function leadFinished(lead, maxAttempts, now) {
   const l = lead || {};
   const status = cleanText(l['Status']);
   if (REAPPROACH_FINISHED.includes(status)) return true;
-  if (!REAPPROACH_EXHAUSTED.includes(status)) return false;
   const used = l['Versuche'];
-  if (!(typeof maxAttempts === 'number' && maxAttempts >= 1 && typeof used === 'number' && used >= maxAttempts)) return false;
+  const usedUp = REAPPROACH_EXHAUSTED.includes(status)
+    && typeof maxAttempts === 'number' && maxAttempts >= 1 && typeof used === 'number' && used >= maxAttempts;
+  if (!usedUp && !leadEmptied(l)) return false;
   const callback = ms(l['Rückruf am']);
   return !(callback !== null && ms(now) !== null && callback > ms(now));
+}
+
+// #630: portals for 'Quelle Portal'. The agent opens with "the ad <Anzeigen-Titel> you saw on <Quelle Portal>",
+// so only portals count where that very job is online: the ad itself first, then ads with the same title.
+function adPortals(ad, postings) {
+  if (!ad) return '';
+  const same = (postings || []).filter((p) => p.online && !!ad.title && p.title === ad.title);
+  return [...new Set([ad].concat(same).map((p) => p.source).filter(Boolean))].join(', ');
 }
 
 function postingFromRow(r) {
@@ -1876,9 +1896,9 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       Object.assign(common, { 'Eligibility Status': elig.status, 'Eligibility Gründe': elig.reasons.join('\\n'), 'Rechtsgrundlage': elig.legal_basis || null });
       const row = Object.assign({ id: existing.id }, common, {
         'Status': 'new', 'Wählbar': false, 'Versuche': 0, 'Nächster Versuch': null, 'Nächster Schritt': null, 'Rückruf am': null,
-        'Prüfung Entscheidung': null, 'Prüfung Gründe': '',
+        'Neuanlauf am': now, 'Prüfung Entscheidung': null, 'Prüfung Gründe': '',
         'Anzeige': newAds.map((p) => p.id).concat(linkedAds.filter((id) => !newAds.some((p) => p.id === id))), 'Anzeigen-Titel': ad.title || '', 'Anzeigen-Datum': toIsoDate(ad.published_at) || null,
-        'Quelle Portal': [...new Set(ps.map((p) => p.source))].join(', '),
+        'Quelle Portal': adPortals(ad, ps),
         'Aktiv am Rekrutieren': signals.some((s) => s.id === 'active_recruiting'),
         'Offene Rollen': liveTitles.join('\\n'), 'Anzahl Rollen': liveTitles.length,
       });
@@ -1920,7 +1940,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     out.create.push(Object.assign({
       'Firma': company.name, 'Ansprechpartner': contact.contact_name || '', 'Rolle': contact.contact_role || '',
       'Telefon': phone, 'E-Mail': (newest.find((p) => p.contact_email) || {}).contact_email || null,
-      'Status': 'new', 'Quelle Portal': [...new Set(ps.map((p) => p.source))].join(', '),
+      'Status': 'new', 'Quelle Portal': adPortals(top, ps),
       'Anzeigen-Titel': top.title || '', 'Anzeigen-Datum': toIsoDate(top.published_at) || null,
       'Anzeige': top.id ? [top.id] : [],
       'Aktiv am Rekrutieren': signals.some((s) => s.id === 'active_recruiting'),
@@ -2085,7 +2105,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.7';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.9';
 const b = $('Aufbereiten').first().json;
 return b.runs.map((r) => ({ json: {
   'Lauf-ID': r.run_id,
