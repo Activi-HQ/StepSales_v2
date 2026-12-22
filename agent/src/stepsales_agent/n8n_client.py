@@ -228,7 +228,10 @@ class InboundClient:
                         if resp.status < 400:
                             raise
                         body = None  # 4xx mit Text oder HTML: Ablehnung, nicht unklar (#639)
-                    if resp.status >= 400 and not (isinstance(body, dict) and "ok" in body):
+                    # 400 mit ok=false ist laut Vertrag eine Ablehnung, ok=true mit 4xx nie Erfolg
+                    if resp.status >= 400 and not (
+                        isinstance(body, dict) and body.get("ok") is False
+                    ):
                         raise ToolsUnavailable(
                             f"n8n lehnte Anfrage ab ({resp.status})", unclear=False
                         )

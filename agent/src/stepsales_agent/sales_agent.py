@@ -85,13 +85,6 @@ ONCE_TOOLS = frozenset(
 )
 
 
-def unavailable_message(exc: ToolsUnavailable, tool: str, *, mail: bool = False) -> str:
-    if not exc.unclear:
-        return UNAVAILABLE_MESSAGE
-    text = UNCLEAR_MAIL_MESSAGE if mail else UNCLEAR_MESSAGE
-    return text + NO_REPEAT if tool in ONCE_TOOLS else text
-
-
 # #523: höchstens so viele Mails je Anruf (Angebot, Zusammenfassung, Material, Terminbestätigung,
 # Rechnung zusammen). Gezählt wird im Code, nicht vom Modell.
 MAX_MAILS_PER_CALL = 5
@@ -213,17 +206,26 @@ class SalesAgent(Agent):
         except ToolsUnavailable as exc:
             self._state.tool_failures += 1
             logger.warning("tool unavailable", extra={"tool": tool})
-            # email_confirmed setzt der Code bei jedem Mail-Tool, nicht bei create_inbound_lead
-            mail = args.get("email_confirmed") is True
-            message = unavailable_message(exc, tool, mail=mail)
             if not exc.unclear:
                 blocked.pop(action, None)
-            elif tool in ONCE_TOOLS:
-                blocked[action] = message
-                if mail:
-                    # wie bei duplicate: Der unklare Fall zählt zur Obergrenze
-                    self._state.mails_sent += 1
-            raise ToolError(message) from exc
+                raise ToolError(UNAVAILABLE_MESSAGE) from exc
+            raise ToolError(self._mark_unclear(action, args)) from exc
+        except BaseException:
+            # Abbruch oder unerwarteter Fehler: Der Request kann n8n erreicht haben, Sperre bleibt
+            self._mark_unclear(action, args)
+            raise
+
+    def _mark_unclear(self, action: tuple[str, ...], args: dict[str, Any]) -> str:
+        # email_confirmed setzt der Code bei jedem Mail-Tool, nicht bei create_inbound_lead
+        mail = args.get("email_confirmed") is True
+        message = UNCLEAR_MAIL_MESSAGE if mail else UNCLEAR_MESSAGE
+        if action[0] in ONCE_TOOLS:
+            message += NO_REPEAT
+            self._state.unclear_actions[action] = message
+            if mail:
+                # wie bei duplicate: Der unklare Fall zählt zur Obergrenze
+                self._state.mails_sent += 1
+        return message
 
     def _mail_recipient(self, email: str) -> str:
         """Gibt die bestätigte Adresse zurück oder lehnt ab (#523). Der Empfänger kommt aus

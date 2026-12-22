@@ -207,6 +207,40 @@ async def test_parallel_send_runs_once_and_is_free_afterwards(answer: Any) -> No
     assert len(client.calls) == 2
 
 
+@pytest.mark.parametrize("cancel", [True, False])
+@pytest.mark.parametrize("mail", [True, False])
+async def test_interrupted_action_stays_blocked_as_unclear(cancel: bool, mail: bool) -> None:
+    """Abbruch oder unerwarteter Fehler: Der Request kann n8n erreicht haben."""
+    started = asyncio.Event()
+
+    class BrokenClient(FakeClient):
+        async def call(self, tool: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+            self.calls.append((tool, args or {}))
+            started.set()
+            if cancel:
+                await asyncio.Event().wait()
+            raise KeyError("unerwartet")
+
+    client = BrokenClient()
+    agent, state = _agent(client, CallState(confirmed_email="a@example.com"))
+
+    def run() -> Any:
+        if mail:
+            return agent.send_followup(None, email="a@example.com", followup_type="recap")
+        return agent.schedule_second_call(None, start_iso="2026-12-01T10:30:00+01:00", topic="x")
+
+    task = asyncio.create_task(run())
+    await started.wait()
+    if cancel:
+        task.cancel()
+    with pytest.raises(asyncio.CancelledError if cancel else KeyError):
+        await task
+    with pytest.raises(ToolError, match="Nicht noch einmal") as exc:
+        await run()
+    assert NO_CONFIRMATION in str(exc.value) and ("Postfach" in str(exc.value)) is mail
+    assert len(client.calls) == 1 and state.mails_sent == int(mail)
+
+
 async def test_mail_that_surely_did_not_run_can_be_sent_later() -> None:
     client = FakeClient({"send_followup": ToolsUnavailable("refused", unclear=False)})
     agent, state = _agent(client)

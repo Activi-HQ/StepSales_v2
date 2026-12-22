@@ -240,3 +240,17 @@ async def test_unclear_only_if_n8n_may_have_run(
         await client.call("lookup_caller")
     await client.aclose()
     assert exc.value.unclear is unclear
+
+
+async def test_inbound_4xx_is_never_success(n8n: FakeN8n) -> None:
+    client = InboundClient(url=n8n.url, secret="s", call_id="c")  # type: ignore[attr-defined]
+    n8n.responses = [(404, {"ok": True, "data": {"lead_id": "x"}})]
+    with pytest.raises(ToolsUnavailable) as unavailable:
+        await client.call("lookup_caller")
+    assert unavailable.value.unclear is False
+    # Vertrag (inbound-webhook.md): Schemafehler = 400 mit ok=false
+    n8n.responses = [(400, {"ok": False, "error": {"code": "bad_request", "message": "x"}})]
+    with pytest.raises(ToolRejected, match="bad_request"):
+        await client.call("lookup_caller")
+    await client.aclose()
+    assert len(n8n.requests) == 2
