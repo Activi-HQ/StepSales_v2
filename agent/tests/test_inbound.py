@@ -368,7 +368,8 @@ def test_inbound_opening_discloses_ai_and_brand(situation: str) -> None:
     s = type(s)(**{**s.__dict__, "role": "inbound"})
     text = voice_instructions(ctx, s, NOW, inbound_situation=situation)
     opening = text.split("# Gesprächsbeginn", 1)[1].split("# Gesprächsablauf", 1)[0]
-    assert "„StepSales, eine Marke der Step2Job GmbH, hier ist Lena Berger" in opening
+    assert "„StepSales, hier ist Lena Berger" in opening
+    assert "Step2Job" not in opening
     assert "KI-Assistentin" in opening
     assert "verkaufst du nichts" in opening
 

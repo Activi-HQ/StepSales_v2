@@ -237,7 +237,7 @@ def inbound_campaign_lines(c: Campaign) -> str:
 def _inbound_opening(s: Settings, situation: str) -> str:
     return (
         "Dies ist ein eingehender Anruf. Du meldest dich sofort, ohne auf eine Begrüßung zu "
-        f"warten: „{s.brand_line}, hier ist {s.persona_name}, ich bin eine KI-Assistentin. "
+        f"warten: „{s.company_name}, hier ist {s.persona_name}, ich bin eine KI-Assistentin. "
         "Was kann ich für Sie tun?“ "
         f"{INBOUND_SITUATIONS.get(situation, INBOUND_SITUATIONS['unknown'])} "
         "Bevor der Anruf einem Lead zugeordnet ist, verkaufst du nichts und erstellst kein Angebot."
@@ -254,14 +254,14 @@ def _opening(ctx: CallContext, s: Settings) -> str:
         return (
             f"{WAIT_FOR_GREETING}"
             f"Dies ist der vereinbarte Zweittermin. Begrüße {who}, nenne deinen Namen "
-            f"({s.persona_name} von „{s.brand_line}“), sage, dass du eine KI-Assistentin bist, "
+            f"({s.persona_name} von „{s.company_name}“), sage, dass du eine KI-Assistentin bist, "
             "und knüpfe an den Stand aus dem Erstgespräch an. Ziel ist jetzt die Entscheidung."
         )
     if ctx.call_type == "rueckruf":
         return (
             f"{WAIT_FOR_GREETING}"
             f"Dies ist ein vereinbarter Rückruf. Begrüße {who}, nenne deinen Namen "
-            f"({s.persona_name} von „{s.brand_line}“), sage, dass du eine KI-Assistentin bist, "
+            f"({s.persona_name} von „{s.company_name}“), sage, dass du eine KI-Assistentin bist, "
             "und erinnere kurz an den Anlass des Rückrufs."
         )
     portal_rule = (
@@ -271,7 +271,7 @@ def _opening(ctx: CallContext, s: Settings) -> str:
     )
     return (
         f"{WAIT_FOR_GREETING}"
-        f"Erste Antwort: nenne deinen Namen ({s.persona_name}) und „{s.brand_line}“, sage in "
+        f"Erste Antwort: nenne deinen Namen ({s.persona_name}) und „{s.company_name}“, sage in "
         "einem kurzen Halbsatz, dass du eine KI-Assistentin bist, und frage nur, ob du mit "
         f"{who} sprichst. "
         f"Erst nach Bestätigung: nenne als Anlass {_anlass(ctx)} und frage, ob zwei Minuten passen. "

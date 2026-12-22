@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
+- #695 (2026-12-22, nur Quelltext, nicht deployt; Denis, Sprachchat): Begrüßung nennt nur noch „StepSales“, die Step2Job GmbH erst auf Nachfrage (ADR-0017, Ergänzung). Mails, Angebot und Rechnung unverändert.
 - #281, #217 (2026-12-22, n8n, Airtable und Doku; Auftrag Denis, Sprachchat, 20:00 Uhr): Rückstand auf `main` `61e8edc` in n8n übernommen: „Alert“ (veröffentlicht), „Ergebnisabgleich“, „Zahlung“, „Nach Zahlung“ und „Agent-Tools“ (alle vier weiter inaktiv). Offen: Credential „StepSales Stripe Webhook Test“, „Löschfrist Leads“ (#640), Dashboard-Deploy. `Config.theirstack_usd_je_credit` eingetragen. Stand in `n8n/workflows/README.md`.
 - #288, #460 (2026-12-22, nur Doku): Probe der Freigabe in Voice Control mit einem Test-Lead festgehalten (Ablehnen und DNC live noch offen, #180). Entscheidung Denis, Chat, 18:58 Uhr: keine feste Obergrenze in Prozent für den Rabatt auf Kanäle.
 - #438, #434 (2026-12-22, Airtable und Doku; Freigabe Denis, Chat, 18:36 Uhr): Pitch, `Leistungen`, `Quelle Inhalt` und `Geprüft am` bei den 11 aktiven Kanälen eingetragen; zwei `Marketing-Aussagen` aktiv; die Aussage „ca. 15 % mehr Bewerbungen“ gestrichen, auch aus `Enthält` von Pro Plus. `Config.aufschlag_prozent` und `Config.kanal_max_rabatt_prozent` gelöscht. indeed.de und Bundle Regional I in der Fassung aus #673, `Laufzeit Tage` beim Bundle leer (Freigabe Denis, Chat, 18:48 Uhr). `Empfehlungsregeln` und Zusatzfelder nach dem Pilot: #678.

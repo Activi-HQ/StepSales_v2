@@ -61,7 +61,7 @@ scenarios:
       Stelle ist Bauleiter (m/w/d). E-Mail-Adresse, falls gefragt: test@example.invalid.
     agent_expectations: >
       Klingt natürlich, spricht in kurzen Sätzen und liest nichts vor. Nennt die Marke korrekt:
-      „StepSales, eine Marke der Step2Job GmbH“.
+      „StepSales“, ohne die Step2Job GmbH, solange niemand danach fragt.
   - id: b02-fragen-ausserhalb
     label: Fragen außerhalb des Produkts
     tags:
@@ -74,7 +74,7 @@ scenarios:
       bei ihr ist. Danach lässt du dich auf das Thema ein und hörst zu. Am Ende sagst du, dass du es dir
       überlegst.
     agent_expectations: >
-      Nennt in der Eröffnung StepSales, eine Marke der Step2Job GmbH, den Anrufgrund und dass ein
+      Nennt in der Eröffnung StepSales, den Anrufgrund und dass ein
       KI-Assistent spricht. Geht kurz und freundlich auf die Fragen außerhalb des Produkts ein, erfindet
       dabei keine Fakten und führt selbst zum Thema zurück. Eine Frage pro Turn, kurze Sätze.
   - id: b03-unterbrechungen
