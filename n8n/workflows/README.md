@@ -598,6 +598,7 @@ Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Deni
 - „Ergebnisabgleich“: „Find calls without result“ rechnet mit derselben Regel. Vorher hätte ein negativer Wert laufende Anrufe als fehlgeschlagen markieren können.
 - Kein neuer Node, kein neuer Airtable-Aufruf.
 - Reihenfolge: zuerst beide Agents mit #640 deployen, dann die Workflows übernehmen. Ein alter Agent ignoriert das Feld, ein neuer Agent kommt ohne es aus. `Config.max_call_seconds` erst danach ändern.
+- Dashboard: „hängen geblieben“ rechnet mit derselben Regel (`stuckAfter` in `dashboard/src/summary.ts`); dafür muss Voice Control neu deployt werden, unabhängig von der Reihenfolge oben.
 - Tests: `agent/tests/test_gespraechsdauer.py`.
 
 Rückfall: Quelltext von `main` vor diesem PR übernehmen; der Agent nutzt dann wieder `STEPSALES_MAX_CALL_SECONDS`.
