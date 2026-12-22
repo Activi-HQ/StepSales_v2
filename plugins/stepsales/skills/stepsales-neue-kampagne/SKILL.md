@@ -71,6 +71,16 @@ Pflichtformate (aus `kampagne.schema.json`; gelten auch, wenn das Schema nicht v
 - Mindestens ein Eintrag in `lead_regel.quellen`, `produkt.abschlussweg` und `leitfaeden`.
 - Nicht leer: `kampagne.name`, `kampagne.ziel`, `auftritt.anrufer_name`, `vertragspartner`, `rechnungssteller`, `produkt.beschreibung`, im Leitfaden `ziel`, `einstieg`, `positionierung`, `tests.szenario_outbound` und `szenario_inbound` (je mindestens 3 Zeichen); `kampagne.verantwortlich`, Leitfaden-`name`, Aktions-`name`, Positions-`name` und `tests.freigabe_durch` mindestens 2 Zeichen.
 
+Längen und Anzahl (dieselben Grenzen wenden „Dispatcher“, „Inbound“ und Agent an; Längeres lehnt der Import ab, nichts wird gekürzt):
+
+- `produkt.beschreibung`: höchstens 600 Zeichen.
+- `leitfaeden[].einstieg` und `leitfaeden[].positionierung`: höchstens 600 Zeichen. `leitfaeden[].ziel` und `kampagne.ziel`: höchstens 400 Zeichen.
+- `leitfaeden[].fragen`, `leitfaeden[].verboten` und `inbound.hinweise`: höchstens 8 Einträge zu je 300 Zeichen.
+- `leitfaeden[].einwaende`: höchstens 8 Einträge; Einwand und Antwort zusammen höchstens 296 Zeichen (die Zeile `Einwand => Antwort` hat höchstens 300).
+- `inbound.bezug`: höchstens 600 Zeichen.
+- `aktionen[].info_fuer_agentin`: höchstens 600 Zeichen.
+- Ist ein Text zu lang: der Person sagen, wo und um wie viel, und sie kürzen lassen. Nicht selbst kürzen.
+
 Erlaubte Werte: `quelle` = `kanal_katalog` oder `eigene_liste`; `abschlussweg` = `angebot_per_mail`, `rechnung_per_stripe`, `zweittermin`; `zeitplan` = `manuell`, `taeglich`, `woechentlich`; `rabatt_modus` = `nie_als_einstieg` oder `aktion_darf_genannt_werden`; `art` = `verhandlungsrabatt_bis` oder `fester_aktionsrabatt`; `gilt_fuer.ebene` = `kampagne`, `portal`, `kanal_art`, `kanal`, `angebot`.
 
 ## Was heute für alle Kampagnen gleich ist (Stand 2026-12-09)
