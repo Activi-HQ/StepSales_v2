@@ -1,6 +1,6 @@
 # ADR-0038: Wissensdatenbank Kanäle – Inhalte und Marketing-Aussagen in Airtable, Empfehlung und Suche über zwei Agent-Tools
 
-- **Status:** Vorgeschlagen. Akzeptiert sind nur die Punkte unter „Entschieden“ (Denis, Sprachchat 2026-12-15 und 2026-12-16). Alles unter „Vorschlag“ ist nicht entschieden und nicht gebaut. Die Punkte unter „Offen“ entscheidet Denis.
+- **Status:** Akzeptiert für alle Punkte unter „Entschieden“ (Denis, Sprachchat 2026-12-15 und 2026-12-16, Entscheidungsseite 2026-12-22). Schritte A bis D sind im Quelltext gebaut (Stand am Ende von Abschnitt 6), aus Schritt E (Prompt) die Regeln zu `kanal_suchen`, Listenpreis und Herstellerangaben (Wortlaut freigegeben von Denis (Chat, 2026-12-22, 14:42 Uhr)). Feld- und Tabellennamen, die es in Airtable noch nicht gibt, bleiben Vorschlag. Offen sind noch die Punkte 9 und 10 sowie die Prompt-Regel, wann die Agentin `kanaele_empfehlen` statt `get_packages` nutzt.
 - **Datum:** 2026-12-21
 - **Issue:** #435 (dieses ADR, Arbeitspaket 4), Umsetzung in #438; Bezug #434 (Produktwissen belegen), #136 (Katalog statt Pakete), #211 (Leitfaden Kampagne 1), #460 (Kanal-Preis), #439, #229, #230
 - **Recherche dazu:** [`docs/wissensdatenbank/KANAL-RECHERCHE.md`](../wissensdatenbank/KANAL-RECHERCHE.md)
@@ -28,6 +28,15 @@ Stand der Quellen: `main` `012e7dd`; Airtable `Kanäle` nur gelesen am 2026-12-2
 6. **Umfang der Wissensdatenbank:** Neben Preis und Laufzeit gehören Inhalte, Marketing-Aussagen, Aktionen und Rabatte hinein (2026-12-15, ca. 01:40 Uhr).
 7. **Verhalten im Gespräch** (Auftrag vom 2026-12-15, 01:06 bis 01:08 Uhr): proaktiv nur 2 bis 3 Vorschläge. Auf die Frage nach einem bestimmten Portal oder Produkt eine Suche im ganzen Katalog; wenn anbietbar, ein aktives Angebot, sonst ein klares Nein mit einer Alternative. Inhalte, Laufzeiten und Preise nur aus Daten.
 8. **Airtable bleibt** der Speicher im Pilot ([ADR-0028](0028-kampagnen-modell.md), Entscheidung 5). Mit Entscheidung 5 oben liegt auch die Wissensdatenbank dort.
+
+### Entscheidungen vom 2026-12-22 (Entscheidungsseite, im Chat bestätigt um 13:32 Uhr, Europe/Sarajevo; #435)
+
+| ID | Uhrzeit | Frage | Entscheidung | Folge |
+| --- | --- | --- | --- | --- |
+| `ersparnis` | 13:27 | Darf die Agentin Listenpreis und Ersparnis als Zahl nennen? | **Ja, sobald echte Preise drin sind** | Gesperrt, bis echte Preise stehen: Schalter `Config.kanal_listenpreis_nennen`, Standard aus. Bezeichnung „Listenpreis des Anbieters“, nicht „Marktpreis“. Offen 2 |
+| `ueber-markt` | 13:27 | Sperren wir Kanäle, die bei uns teurer sind als beim Anbieter? | **Nein** | Keine weitere Bedingung in „anbietbar“. Liegt der Verkaufspreis nicht unter dem Listenpreis, wird keine Ersparnis genannt. Offen 7 |
+| `kanaele-regeln` | 13:28 | Übernehmen wir sechs kleinere Regeln für die Kanal-Empfehlung? | **Alle sechs übernehmen** | (1) bis zu drei Vorschläge, einer zuerst; (2) Aktion = geänderter Verkaufspreis; (3) klares Nein mit Alternative; (4) die 13 Berufsfelder; (5) Hinweis nach 180 Tagen; (6) zwei alte Config-Schlüssel löschen, mit eigenem „bestätige“. Offen 1, 3, 4, 5, 6, 8 |
+| `neue-kanaele` | 13:28 | Welche Kanäle bereiten wir zusätzlich vor? | **Zuerst Pflege, Handwerk und Gastronomie** | Inhalt und Quelle je Kanal sammeln (#136, #434). Preise und Aktivieren bleiben bei Denis. Teil von Offen 10 |
 
 ## Vorschlag (Claude, mit dem Bau zu bestätigen)
 
@@ -127,10 +136,10 @@ Beide Tools laufen in n8n „Agent-Tools“ ([ADR-0005](0005-agent-tools-ueber-e
 | `kanal_id`, `name`, `art`, `laufzeit_tage`, `preis_netto`, `pitch` | wie heute | nein |
 | `leistungen` | `Kanäle.Leistungen`, als Liste von höchstens 5 Zeilen; leer = `[]` | ja |
 | `aussagen` | höchstens 2 aus `Marketing-Aussagen`: `text`, `art`, `quelle`; sonst `[]` | ja |
-| `bestandteile` | nur bei Bundles: Namen der enthaltenen Kanäle | ja |
-| `warum` | `Empfehlungsregeln.Begründung` der getroffenen Regel; ohne Regel wie heute der erste Satz aus `Empfehlen wenn` | geändert |
-| `marktpreis_netto`, `ersparnis_prozent` | `Listenpreis SC` und der Abstand zum Verkaufspreis, in n8n gerechnet und auf ganze Prozent abgerundet. Nur wenn Offen 2 so entschieden wird | offen |
-| `aktion` | bleibt `null` (seit #460). Siehe Offen 3 | nein |
+| `bestandteile` | nur bei Bundles und nur in `kanal_suchen`: Namen der enthaltenen Kanäle. `kanaele_empfehlen` liest nur aktive Kanäle und könnte die Namen inaktiver Bestandteile nicht auflösen; eine halbe Liste wäre falsch | ja |
+| `warum` | `Empfehlungsregeln.Begründung` der getroffenen Regel, nur bei Kanal 1 dieser Regel (1.3); sonst wie heute der erste Satz aus `Empfehlen wenn` | geändert |
+| `listenpreis_anbieter_netto`, `ersparnis_prozent` | `Listenpreis SC` und der Abstand zum Verkaufspreis, in n8n gerechnet und auf ganze Prozent abgerundet. Nur mit `Config.kanal_listenpreis_nennen` = `true` und nur, wenn der Verkaufspreis mindestens 1 % unter dem Listenpreis liegt; sonst fehlen beide Schlüssel (Entscheidungen `ersparnis`, `ueber-markt`) | ja |
+| `aktion` | bleibt `null` (seit #460). Eine Aktion ist ein geänderter Verkaufspreis (Entscheidung `kanaele-regeln`) | nein |
 
 Tools liefern weiter Fakten als kompaktes Objekt, keine fertigen Sätze.
 
@@ -188,10 +197,10 @@ Semantische Suche über Embeddings („Was haben Sie für Pflegekräfte?“) wir
 | --- | --- | --- | --- |
 | Verkaufspreis | Einkauf × (1 + `aufschlag_prozent`/100), in n8n gerechnet | `Kanäle.Verkaufspreis netto`, wie eingetragen | unverändert |
 | Rabatt | bis `kanal_max_rabatt_prozent`, als Abschlag | keiner (`discount_not_allowed`) | unverändert |
-| Marktpreis | verlässt n8n nie | verlässt n8n nie | geht als `marktpreis_netto` an die Agentin, zusammen mit `ersparnis_prozent` (Offen 2) |
+| Marktpreis | verlässt n8n nie | verlässt n8n nie | geht als `listenpreis_anbieter_netto` an die Agentin, zusammen mit `ersparnis_prozent`, sobald der Schalter an ist |
 | Einkauf | verlässt n8n nie | verlässt n8n nie | unverändert, auch nicht über die Suche |
 | `Config.aufschlag_prozent`, `Config.kanal_max_rabatt_prozent` | gelesen | von keinem Workflow gelesen | bleiben ungelesen; Aufräumen siehe Offen 8 |
-| Aktionen auf Kanäle | Prozent als Abschlag | gelten nicht (`aktion` immer `null`) | Offen 3 |
+| Aktionen auf Kanäle | Prozent als Abschlag | gelten nicht (`aktion` immer `null`) | unverändert; eine Aktion ist ein geänderter Verkaufspreis |
 
 Die Entscheidung „Listenpreis und Rabatt, nie Einkauf“ (Entscheidung 4) ist beim Preis selbst umgesetzt. Was fehlt: Die Agentin kennt den Marktpreis nicht und kann das Verkaufsargument „Sie sparen gegenüber dem Listenpreis“ nicht mit einer Zahl nennen. Der Vorschlag liefert beide Zahlen aus n8n, damit sie nichts rechnet und nichts erfindet. Das ändert den Satz „Einkauf und Marktpreis verlassen n8n nie“ im Vertrag und in `agent-tools.ts`: künftig verlässt nur der Einkauf n8n nie.
 
@@ -223,54 +232,62 @@ Es steht weiter kein Produktwissen im Prompt. Die Liste der Berufsfelder im Tool
 | Schritt | Inhalt | Ticket |
 | --- | --- | --- |
 | A | Tabelle `Marketing-Aussagen`, Felder `Leistungen`, `Quelle Inhalt`, `Geprüft am` in `Kanäle`; `kanaele_empfehlen` liefert `leistungen` und `aussagen`; Vertrag, Schema, Tests, Web-Test-Attrappe | #438 |
-| B | Felder `Aliasse`, `Bestandteile`, `Alternative`; Tool `kanal_suchen` (n8n, Agent, Vertrag, Tests mit mindestens 20 Fragen, darunter Tippfehler und alte Namen) | neues Ticket |
-| C | Felder `Berufsfelder`, `Region`, `Gebiet`; Tabelle `Empfehlungsregeln`; Argument `berufsfeld` | neues Ticket, nach Freigabe der Matrix |
-| D | `marktpreis_netto` und `ersparnis_prozent` | nach Offen 2 und echten Preisen (#460) |
+| B | Felder `Aliasse`, `Bestandteile`, `Alternative`; Tool `kanal_suchen` (n8n, Agent, Vertrag, Tests mit mindestens 20 Fragen, darunter Tippfehler und alte Namen) | #438 |
+| C | Felder `Berufsfelder`, `Region`, `Gebiet`; Tabelle `Empfehlungsregeln`; Argument `berufsfeld` | #438; die Regeln selbst nach Freigabe der Matrix |
+| D | `listenpreis_anbieter_netto` und `ersparnis_prozent` | #438; einschalten erst mit echten Preisen (#460) |
 | E | Tool-Regeln im Basis-Prompt, Szenarien und Simulationen | Denis (Prompting), #211, #224 |
 
 **Stand Schritt A (2026-12-21, #438):** im Quelltext gebaut, nicht in n8n übernommen. In Airtable angelegt und leer (nach „bestätige“ von Adel): Tabelle `Marketing-Aussagen` mit den zehn Feldern aus 1.2 und in `Kanäle` die Felder `Leistungen`, `Quelle Inhalt`, `Geprüft am`; die Namen sind damit Schnittstelle ([`airtable/schema.md`](../../airtable/schema.md)). Über 1.2 hinaus festgelegt: Eine Aussage ohne oder mit unbekannter `Art` wird nicht geliefert, und `Quelle URL` muss mit `http://` oder `https://` beginnen.
 
-Schritt A kann sofort beginnen und hängt an keiner offenen Entscheidung. B hängt nur an Offen 4. Jede Übernahme nach n8n und jedes Schreiben in Airtable braucht ein eigenes „bestätige“.
+**Stand Schritte B bis D (2026-12-22, #438):** im Quelltext gebaut, nicht in n8n übernommen und nicht deployt. In Airtable ist nichts davon angelegt; ohne die neuen Felder, die Tabelle und die zwei Config-Schlüssel liefert `kanaele_empfehlen` dieselben Kanäle wie bisher. Beim Bau festgelegt:
+
+- **Fehlende Felder:** „List active channels“ und „Search: list catalog“ lesen ohne Feldliste, weil Airtable eine Abfrage mit einem unbekannten Feldnamen ablehnt. Ein Feld wirkt, sobald es angelegt und gefüllt ist.
+- **Fehlende Tabelle:** `Empfehlungsregeln` wird nur gelesen, wenn `Config.empfehlungsregeln_tabelle` eine Tabellen-ID (`tbl…`) enthält. Vorher läuft der Lese-Node nicht und kostet nichts. Ist die Tabelle trotz ID nicht lesbar, gilt die Rangfolge ohne Regeln.
+- **Regeln:** Eine Regel ohne Namen oder ohne gültiges `Berufsfeld` zählt nicht; leere `Region` und `Dringlichkeit` zählen wie `egal`. `regional` heißt: Ein Ort ist genannt und er lautet nicht „bundesweit“, „deutschlandweit“ oder „Deutschland“. `Budget bis` gilt nur, wenn ein Budget genannt wurde. Bei `kanal_suchen` gelten Regeln mit Dringlichkeit nicht. `regel` ist `null`, wenn kein Kanal der Regel übrig bleibt.
+- **`Region` und `Gebiet`:** `Region` = `regional` wirkt wie Art „Regional“; `Gebiet` zählt beim Ortsvergleich mit. PLZ-Bereiche und die Werte `oesterreich` und `schweiz` wertet noch nichts aus.
+- **Suche:** Der Anfang eines Namens zählt ab 4 Zeichen. Ähnliche Namen kommen nur, wenn kein Name wirklich passt; der `hint` verlangt dann eine Rückfrage. Als Alternative dient ein Bundle, das den Kanal enthält, vor `Kanäle.Alternative`.
+
+Jede Übernahme nach n8n und jedes Schreiben in Airtable braucht ein eigenes „bestätige“.
 
 Was #438 beim Bau mitziehen muss (AGENTS.md §6): `airtable/schema.md` und `schema.json`, `docs/contracts/tools-webhook.md`, Tool-Tabelle in `docs/PLAN.md`, `PATHS` in `agent/tests/airtable_calls.py` (neue Airtable-Nodes), `web_test.py`.
 
 ## Offen (Denis)
 
-Je Punkt die Möglichkeiten und eine Empfehlung von Claude.
+Je Punkt die Möglichkeiten und eine Empfehlung von Claude. Die Punkte 1 bis 8 hat Denis am 2026-12-22 entschieden; der Text bleibt als Begründung stehen. Offen sind 9 und der Rest von 10.
 
-1. **Wie viele Vorschläge proaktiv?**
+1. **Wie viele Vorschläge proaktiv?** _[Entschieden 2026-12-22, `kanaele-regeln`, 13:28 Uhr: Möglichkeit 1]_
    1. Das Tool liefert bis zu 3, die Agentin nennt zuerst einen und die anderen auf Nachfrage (heute).
    2. Das Tool liefert höchstens 2.
    - Empfehlung: 1. Es entspricht „2 bis 3“ und „eine Frage pro Turn“ und braucht keine Änderung.
-2. **Bekommt die Agentin Marktpreis und Ersparnis als Zahl?**
+2. **Bekommt die Agentin Marktpreis und Ersparnis als Zahl?** _[Entschieden 2026-12-22, `ersparnis`, 13:27 Uhr: Möglichkeit 1, sobald echte Preise eingetragen sind; Bezeichnung „Listenpreis des Anbieters“]_
    1. Ja: `marktpreis_netto` und `ersparnis_prozent` aus dem Tool. Sie darf sagen, was der Kanal laut Liste kostet und was er bei StepSales kostet.
    2. Nur die Ersparnis in Prozent.
    3. Keine Zahl; nur der Text-Hinweis je Lead vor dem Anruf.
    - Empfehlung: 1, aber erst mit echten, belegten Preisen. Mit Testpreisen wäre jede genannte Ersparnis falsch. Zu klären ist dabei auch das Wort: „Listenpreis des Anbieters“ ist belegbar, „Marktpreis“ ist eine eigene Behauptung.
-3. **Wie erscheinen Aktionen am Kanal?** (Entscheidung 6 nennt Aktionen; nach #460 mindern sie den Preis nicht.)
+3. **Wie erscheinen Aktionen am Kanal?** _[Entschieden 2026-12-22, `kanaele-regeln`, 13:28 Uhr: Möglichkeit 1]_ (Entscheidung 6 nennt Aktionen; nach #460 mindern sie den Preis nicht.)
    1. Eine Aktion ist ein geänderter Verkaufspreis in Airtable. Die Agentin nennt nur Preis und Ersparnis.
    2. Zusätzlich eine benannte Aktion aus `Aktionen` als Hinweis (Name, `Info für die Agentin`, gültig bis), ohne Rechnung.
    3. Wieder ein gerechneter Abschlag.
    - Empfehlung: 1 für den Pilot, 2 danach. 3 widerspricht #460. Bei 2 muss jemand den Verkaufspreis am Ende der Aktion zurückstellen; das spricht für einen späteren, eigenen Schritt.
-4. **Kunde fragt nach einem Kanal, der im Katalog steht, aber nicht anbietbar ist.** Nicht angeboten wird er in jedem Fall (Entscheidung 3). Offen ist, was danach geschieht:
+4. **Kunde fragt nach einem Kanal, der im Katalog steht, aber nicht anbietbar ist.** _[Entschieden 2026-12-22, `kanaele-regeln`, 13:28 Uhr: Möglichkeit 1]_ Nicht angeboten wird er in jedem Fall (Entscheidung 3). Offen ist, was danach geschieht:
    1. Klares Nein und Alternative, sonst nichts.
    2. Zusätzlich ein Vermerk für das Team, damit sichtbar wird, welche Portale verlangt werden.
    - Empfehlung: 1 für den ersten Bau. 2 als Folgearbeit, sobald klar ist, wohin der Vermerk geht.
-5. **Berufsfelder:** Die Liste in 1.4 übernehmen oder ändern? Empfehlung: übernehmen und nach den ersten Testläufen prüfen.
-6. **Veraltete Inhalte:**
+5. **Berufsfelder:** _[Entschieden 2026-12-22, `kanaele-regeln`, 13:28 Uhr: Liste übernommen]_ Die Liste in 1.4 übernehmen oder ändern? Empfehlung: übernehmen und nach den ersten Testläufen prüfen.
+6. **Veraltete Inhalte:** _[Entschieden 2026-12-22, `kanaele-regeln`, 13:28 Uhr: Möglichkeit 1 mit 180 Tagen; der Hinweis im Tagesbericht ist noch nicht gebaut]_
    1. Hinweis im Tagesbericht, wenn `Geprüft am` oder `Gelesen am` älter als N Tage ist; geliefert wird weiter.
    2. Harte Sperre: Nach N Tagen liefert n8n die Aussage nicht mehr.
    - Empfehlung: 1 mit N = 180 für Inhalte, dazu `Gültig bis` an Aussagen, die ein Enddatum haben. Eine harte Sperre nähme der Agentin ohne Vorwarnung ihre Argumente.
-7. **Preis über dem Marktpreis** (Frage 6 aus #435): Soll ein Kanal mit `Verkaufspreis netto` über `Listenpreis SC` als nicht anbietbar gelten?
+7. **Preis über dem Marktpreis** _[Entschieden 2026-12-22, `ueber-markt`, 13:27 Uhr: Möglichkeit 2, keine Sperre]_ (Frage 6 aus #435): Soll ein Kanal mit `Verkaufspreis netto` über `Listenpreis SC` als nicht anbietbar gelten?
    1. Ja, als weitere Bedingung in „anbietbar“.
    2. Nein.
    - Empfehlung: 1. Sonst wäre StepSales teurer als der Anbieter selbst, und die Ersparnis wäre negativ.
-8. **`Config.aufschlag_prozent` und `Config.kanal_max_rabatt_prozent`:**
+8. **`Config.aufschlag_prozent` und `Config.kanal_max_rabatt_prozent`:** _[Entschieden 2026-12-22, `kanaele-regeln`, 13:28 Uhr: Möglichkeit 2; das Löschen braucht ein eigenes „bestätige“]_
    1. Stehen lassen, als veraltet beschrieben (heute).
    2. In Airtable löschen, sobald #439 und #229 entschieden sind.
    - Empfehlung: 2, mit eigenem „bestätige“. Ein Schlüssel, den nichts liest, verleitet dazu, ihn zu ändern und eine Wirkung zu erwarten.
 9. **Kampagne 2 (Reposting):** Welche Kanäle dort angeboten werden, ist nicht entschieden (#230). `Empfehlungsregeln.Kampagne` reicht für eigene Regeln je Kampagne. „Zuerst dasselbe Portal neu schalten“ braucht zusätzlich `Leads.Quelle Portal` im Tool und ist nicht Teil dieses ADR. Empfehlung: mit #230 entscheiden.
-10. **Katalog und Zielgruppe passen nicht zusammen** (Kontext, Recherche): Welche Kanäle werden für die Berufsfelder der Lead-Regeln aktiv (#136)? Ohne passende aktive Kanäle bleibt die Matrix für Pflege, Handwerk und Produktion dünn. Empfehlung: die Liste aus der Recherche, Abschnitt „Lücken im aktiven Katalog“, durchgehen.
+10. **Katalog und Zielgruppe passen nicht zusammen** _[Entschieden 2026-12-22, `neue-kanaele`, 13:28 Uhr: zuerst Pflege, Handwerk und Gastronomie vorbereiten; welche Kanäle aktiv werden, bleibt offen]_ (Kontext, Recherche): Welche Kanäle werden für die Berufsfelder der Lead-Regeln aktiv (#136)? Ohne passende aktive Kanäle bleibt die Matrix für Pflege, Handwerk und Produktion dünn. Empfehlung: die Liste aus der Recherche, Abschnitt „Lücken im aktiven Katalog“, durchgehen.
 
 ## Konsequenzen
 
@@ -280,7 +297,7 @@ Je Punkt die Möglichkeiten und eine Empfehlung von Claude.
 - Mehr Pflege: neun Felder und zwei Tabellen. Leere Felder schaden nicht (`leistungen` und `aussagen` sind dann leer), bringen aber auch nichts.
 - Mehr Airtable-Aufrufe je Tool-Aufruf: `kanaele_empfehlen` liest zusätzlich `Marketing-Aussagen` und `Empfehlungsregeln`; `kanal_suchen` liest den ganzen Katalog in zwei Seiten. Das gehört in [`airtable-api-verbrauch.md`](../runbooks/airtable-api-verbrauch.md). Die Antwortzeit wird in der Simulation gemessen; liegt sie spürbar über der heutigen, kommt ein kurzer Statussatz oder ein Wartegeräusch dazu (LiveKit-Doku, „User feedback“).
 - Die Liste der Berufsfelder steht an drei Stellen und im Tool-Argument. Ein Test hält sie gleich.
-- Der Vertrag ändert sich: Der Marktpreis darf n8n verlassen (nur mit Offen 2).
+- Der Vertrag ändert sich: Der Listenpreis des Anbieters darf n8n verlassen, aber nur mit `Config.kanal_listenpreis_nennen` = `true`.
 - Rechtlich: Herstellerangaben und Preisvergleiche müssen stimmen und belegt sein (Recherche, „Rechtlicher Hinweis“; keine Rechtsberatung). Die Quelle je Aussage ist dafür die Grundlage.
 - Der Lerneffekt hängt am Modell: Ob GPT-Live die Regel „Zahl nur aus `aussagen`“ hält, zeigen erst Testläufe (ADR-0022).
 

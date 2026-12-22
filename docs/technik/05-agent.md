@@ -106,12 +106,13 @@ Ein Portal nennt die Agentin nur, wenn es in `PORTAL_NAMES` steht; sonst steigt 
 
 ## Die Tools der Agentin
 
-Neun Tools gehen über den Tools-Webhook an n8n. Dazu kommt `end_call` (LiveKit, kein Webhook) und im Inbound drei Tools über den Inbound-Webhook.
+Zehn Tools gehen über den Tools-Webhook an n8n. Dazu kommt `end_call` (LiveKit, kein Webhook) und im Inbound drei Tools über den Inbound-Webhook.
 
 | Tool | Zweck | Prüfung schon im Agent |
 | --- | --- | --- |
 | `get_packages` | aktive Pakete mit Leistungen, Laufzeit, Listenpreis und Rabattgrenze laden | – |
-| `kanaele_empfehlen` | bis zu drei Kanäle aus dem Katalog mit Preis und Begründung; seit #438 liefert n8n je Kanal zusätzlich `leistungen` und `aussagen` (der Agent-Code reicht das Ergebnis unverändert durch; Tool-Beschreibung und Prompt nennen die Schlüssel noch nicht) | `dringlichkeit` nur niedrig, mittel, hoch; `budget` positiv |
+| `kanaele_empfehlen` | bis zu drei Kanäle aus dem Katalog mit Preis und Begründung; seit #438 liefert n8n je Kanal zusätzlich `leistungen` und `aussagen` (der Agent-Code reicht das Ergebnis unverändert durch; Tool-Beschreibung und Prompt nennen die Schlüssel noch nicht) | `dringlichkeit` nur niedrig, mittel, hoch; `budget` positiv; `berufsfeld` nur einer von 13 Werten |
+| `kanal_suchen` | bestimmtes Portal oder Produkt im ganzen Katalog suchen; nicht im Angebot → klares Nein mit Alternative (ADR-0038) | `suchbegriff` 2 bis 80 Zeichen |
 | `qualify_lead` | Qualifizierung speichern (nur genannte Felder) | – |
 | `create_offer` | Angebot für ein Paket oder ein bis drei Kanäle | genau eines von `package_id` und `kanal_ids`; Rabatt nicht negativ; bei Rabatt Begründung Pflicht |
 | `confirm_email` | bestätigte E-Mail-Adresse als Zustand festhalten (#523); läuft im Agent, kein Webhook | nur mit `confirmed=true` und gültiger Adresse |

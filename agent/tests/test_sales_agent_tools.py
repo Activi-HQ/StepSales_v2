@@ -290,6 +290,24 @@ async def test_kanaele_empfehlen_accepts_capitalised_urgency() -> None:
     assert client.calls[0][1]["dringlichkeit"] == "hoch"
 
 
+async def test_channel_tools_send_only_named_arguments() -> None:
+    """ADR-0038: ``berufsfeld`` optional; ``kanal_suchen`` prüft die Länge vor dem Aufruf."""
+    client = FakeClient({"kanaele_empfehlen": {"kanaele": []}, "kanal_suchen": {"treffer": []}})
+    agent, _ = _agent(client)
+    for bad in ("", " x ", "a" * 81):
+        with pytest.raises(ToolError):
+            await agent.kanal_suchen(None, suchbegriff=bad)
+    assert client.calls == []
+    await agent.kanaele_empfehlen(None, branche="Bau", region="Köln", berufsfeld="handwerk_bau")
+    await agent.kanal_suchen(None, suchbegriff=" TEST-Portal ")
+    await agent.kanal_suchen(None, suchbegriff="TEST-Portal", berufsfeld="it", region="Köln")
+    assert client.calls[0][1]["berufsfeld"] == "handwerk_bau"
+    assert client.calls[1:] == [
+        ("kanal_suchen", {"suchbegriff": "TEST-Portal"}),
+        ("kanal_suchen", {"suchbegriff": "TEST-Portal", "berufsfeld": "it", "region": "Köln"}),
+    ]
+
+
 async def test_offer_from_channels_sends_kanal_ids_only() -> None:
     """#136 Schritt 5: Angebot aus Kanälen; package_id wird dann nicht mitgeschickt."""
     client = FakeClient({"create_offer": {"offer_id": "OFF-2", "final_price": 1050}})

@@ -419,6 +419,9 @@ Gib nur Fakten aus Tool-Ergebnissen weiter. Erfinde keine Pakete, Preise, IDs, L
 
 Werkzeuge und Regeln:
 - get_packages: vor jeder Paketempfehlung oder Preisnennung. Nur Inhalte aus dem Ergebnis verwenden.
+- Nennt der Kunde ein bestimmtes Portal oder fragt, was darin enthalten ist, rufe kanal_suchen auf. Die Suche prüft unseren ganzen Katalog, nicht nur deine Empfehlungen. Können wir das Portal verkaufen, biete es an. Wenn nicht, sage das klar und nenne die Alternative aus dem Ergebnis.
+- Nenne Listenpreis und Ersparnis nur, wenn sie im Ergebnis stehen, und sage dann „Listenpreis des Anbieters“.
+- Eine Herstellerangabe nennst du nur aus aussagen und nur mit „laut“ und dem Namen der Quelle.
 - qualify_lead: sobald Bedarf, Dringlichkeit oder Interesse klar sind; bei neuen Infos erneut.
 - create_offer: erst nach Zustimmung zum Paket. discount_percent nur bei vorher besprochenem Rabatt,
   dann mit discount_reason. Den Endpreis nimmst du ausschließlich aus dem Ergebnis.

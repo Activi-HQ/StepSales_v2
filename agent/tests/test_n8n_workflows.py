@@ -36,6 +36,7 @@ AGENT_TOOLS = [
     "log_call_outcome",
     "kanaele_empfehlen",
     "save_billing_address",
+    "kanal_suchen",
 ]
 
 
@@ -2260,7 +2261,7 @@ def test_group_descriptions_fit_n8n_limit() -> None:
                 too_long.append(f"{path.name}: {name} ({len(desc)})")
     assert not too_long, too_long
     groups = _group_descriptions((src / "agent-tools.ts").read_text(encoding="utf-8"))
-    assert len(groups) == 10 and all(d for _, d in groups)
+    assert len(groups) == 11 and all(d for _, d in groups)
 
 
 def test_group_description_parser_handles_parens_and_escapes() -> None:

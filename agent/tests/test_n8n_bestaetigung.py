@@ -19,7 +19,7 @@ WRITING = [
     "log_call_outcome",
     "save_billing_address",
 ]
-READING = ["get_packages", "kanaele_empfehlen"]
+READING = ["get_packages", "kanaele_empfehlen", "kanal_suchen"]
 
 
 @pytest.fixture(scope="module")

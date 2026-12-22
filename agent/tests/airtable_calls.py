@@ -531,6 +531,22 @@ PATHS: dict[str, dict[str, Route]] = {
             "List active channels",
             "Channels: find statements",
         ),
+        # „Channels: find rules“ läuft nur mit Config.empfehlungsregeln_tabelle (ADR-0038, C).
+        "kanaele_empfehlen_rules": _p(
+            "kanaele_empfehlen mit Tabelle Empfehlungsregeln",
+            *_TOOLS,
+            "Channels: find actions",
+            "List active channels",
+            "Channels: find statements",
+            "Channels: find rules",
+        ),
+        # Ganzer Katalog: 198 Einträge, also zwei Seiten (Stand 2026-12-21).
+        "kanal_suchen": _p(
+            "kanal_suchen (ganzer Katalog, 198 Einträge)",
+            *_TOOLS,
+            Step("Search: list catalog", pages=2),
+            "Channels: find statements",
+        ),
         "create_offer": _p(
             "create_offer, neues Angebot",
             *_TOOLS,
