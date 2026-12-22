@@ -110,7 +110,7 @@ def test_old_data_blocked() -> None:
 def test_workflow_code_node_runs() -> None:
     import importlib.util
 
-    from n8n_code import N8N_DIR, extract_js
+    from n8n_code import N8N_DIR, config_rows, extract_js
 
     gen = N8N_DIR / "scripts" / "gen_lead_quellen.py"
     spec = importlib.util.spec_from_file_location("gen", gen)
@@ -129,11 +129,70 @@ def test_workflow_code_node_runs() -> None:
             {"id": "recKAMP1", "Kampagnen-ID": "TEST_K1", "Status": "Aktiv", "Start": "2026-11-01"}
         ],
         "Lead-Regeln lesen": [{"id": "recREGEL1", "Kampagne": ["recKAMP1"], "Aktiv": True}],
+        "Config lesen": config_rows(leads_nur_testdaten="false"),
     }
     out = run_node(code, nodes=nodes, now="2026-12-01T10:00:00+01:00")
     assert out[0]["json"]["_op"] == "create", out
     assert out[0]["json"]["Wählbar"] is False
     assert out[0]["json"]["Kampagne"] == ["recKAMP1"]
+
+
+def test_only_test_leads_are_written_unless_switched_off() -> None:
+    """#650: ohne ``leads_nur_testdaten`` = ``false`` bleiben echte Leads unberührt."""
+    from n8n_code import config_rows, extract_js, load_src
+
+    src = load_src("leads-aus-firmen.ts")
+    assert "{Schlüssel}='leads_nur_testdaten'" in src
+    code = extract_js(src, "Leads berechnen")
+
+    def company(n: int, **kw: Any) -> dict[str, Any]:
+        fields = {"Name": f"TEST Firma {n} GmbH", "Domain": f"firma{n}.example"}
+        return firma(f"recF{n}", **(fields | {"Firmen-Schlüssel": f"testfirma{n}"} | kw))
+
+    def posting(n: int) -> dict[str, Any]:
+        return ad(f"recA{n}", Firma=[f"recF{n}"], **{"Kontakt Telefon": f"+49 30 000010{n}"})
+
+    nodes = {
+        # 1 echt neu, 2 Test neu, 3 echter Lead, 4 Test-Lead, 5 Test-Firma trifft echten Lead
+        "Firmen lesen": [
+            company(1),
+            company(2, Testdaten=True),
+            company(3),
+            company(4),
+            company(5, Testdaten=True),
+        ],
+        "Stellenanzeigen lesen": [posting(n) for n in range(1, 6)],
+        "Leads lesen": [
+            {"id": "recL3", "Firma (Datensatz)": ["recF3"], "Status": "new"},
+            {"id": "recL4", "Firma (Datensatz)": ["recF4"], "Status": "new", "Testdaten": True},
+            {"id": "recL5", "Telefon": "+49 30 0000105", "Status": "new"},
+        ],
+        "Kampagnen lesen": [],
+        "Lead-Regeln lesen": [],
+    }
+
+    def run(config: list | None) -> tuple[set[str], dict[str, Any] | None]:
+        full = nodes | ({} if config is None else {"Config lesen": config})
+        out = [o["json"] for o in run_node(code, nodes=full, now="2026-12-01T10:00:00+01:00")]
+        written = {o.get("id") or o["Firma"] for o in out if o["_op"] != "none"}
+        return written, next((o for o in out if o["_op"] == "none"), None)
+
+    everything = {"TEST Firma 1 GmbH", "TEST Firma 2 GmbH", "recL3", "recL4", "recL5"}
+    assert run(config_rows(leads_nur_testdaten="false")) == (everything, None)
+
+    off = config_rows(leads_nur_testdaten="false")
+    unreadable = [{"error": "kaputt"}]
+    for config in (
+        None,
+        [],
+        off + off,
+        unreadable,
+        *(config_rows(leads_nur_testdaten=v) for v in ("", "true", "nein", "0")),
+    ):
+        written, info = run(config)
+        assert written == {"TEST Firma 2 GmbH", "recL4"}, config
+        assert info is not None
+        assert info["nur_testdaten"] is True and info["echte_ausgelassen"] == 3
 
 
 # ---- #149: Lead zeigt direkt auf die Anzeige, für die angerufen wird ----

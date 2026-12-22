@@ -20,7 +20,7 @@ from stepsales_agent.campaign import (
     parse_campaign,
 )
 from stepsales_agent.inbound import match_to_context
-from stepsales_agent.prompts import combined_instructions, voice_instructions
+from stepsales_agent.prompts import INBOUND_PRODUCT, combined_instructions, voice_instructions
 from stepsales_agent.strategies import KAMPAGNE_1_PRODUKT, campaign_from_strategy
 
 NOW = datetime(2026, 12, 10, 10, 0, tzinfo=ZoneInfo("Europe/Berlin"))
@@ -200,11 +200,12 @@ def test_call_labels_for_anrufe() -> None:
     assert call_labels(c) == ("TEST_KAMPAGNE_2/standard", "2026-12-10.1")  # type: ignore[arg-type]
 
 
-def test_inbound_keeps_product_until_214() -> None:
-    """Inbound kennt die Kampagne erst mit #214; bis dahin bleibt der Produktsatz."""
+def test_inbound_names_no_campaign_product_before_assignment() -> None:
+    """#640: Vor der Zuordnung steht der neutrale Satz, nie das Produkt einer Kampagne."""
     ctx = match_to_context("call-TEST", "+4930123456789", None)
     text = voice_instructions(ctx, make_settings(), NOW, inbound_situation="unknown")
-    assert KAMPAGNE_1_PRODUKT in text
+    assert INBOUND_PRODUCT in text
+    assert KAMPAGNE_1_PRODUKT not in text
     assert "# Kampagne:" not in text
 
 

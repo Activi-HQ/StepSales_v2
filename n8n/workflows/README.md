@@ -80,7 +80,7 @@ Rückfall: die drei vorherigen Code-Werte aus der lokalen Sicherung außerhalb d
 | StepSales – Zahlung | `w3giwJuK4l2xNV4D` (angelegt 2026-12-03, **inaktiv**, Zeitzone Europe/Berlin) | Sub-Workflow „Create invoice“; Webhook `POST /webhook/stepsales-stripe` (Echtheit per Event-Abfrage bei Stripe; im Quelltext seit 2026-12-22 zusätzlich per Signatur, #232); Cron `30 8 * * 1-5` | Stripe-Rechnung mit Zahlungsziel und Bezahlseite, einziger Weg zu `paid`, täglicher Abgleich ([Vertrag](../../docs/contracts/zahlung.md)), Quelle `src/zahlung.ts` | Credentials „StepSales Airtable“, „StepSales Stripe Test“ (Testmodus); keine Server-Variablen nötig; Test: [Runbook](../../docs/runbooks/stripe-test.md). PDF in A4 (#134) seit 2026-12-05 auch in n8n („Invoice: prepare“). Versand durch Stripe (ADR-0024) noch nicht gebaut (#144) |
 | StepSales – Inbound | `jkSywgFAkTd5nmuJ` | Webhook `POST /webhook/stepsales-inbound` (Header-Auth, gleiches Secret wie Agent-Tools) | Anrufer zuordnen: `lookup_caller`, `link_inbound_call`, `create_inbound_lead` ([Vertrag](../../docs/contracts/inbound-webhook.md)), Quelle `src/inbound.ts` | **aktiv**, live `98ded52b` seit 2026-12-21, 16:42 (#521, Abschnitt „Inbound veröffentlicht“); alle Airtable-Nodes auf „StepSales Airtable“ (gelesen 2026-12-07); kein Error-Workflow, kein Timeout gesetzt |
 | StepSales – LiveKit-Ereignisse | `xuCd3R8o3PcI3Rjp` (angelegt 2026-12-09, **inaktiv**: lässt sich erst veröffentlichen, wenn der Dispatcher veröffentlicht ist) | Webhook `POST /webhook/stepsales-livekit` (LiveKit-Signatur: JWT mit API-Secret + SHA-256 des Rohtexts) | Rückfall bei `room_finished` ohne Ergebnis: Reservierung freigeben, Lead zur Prüfung sperren, Anruf `failed`, Dispatcher starten. Seit #532 im Quelltext, nicht in n8n: Merkmal `dnc_pending` am Raum → fehlende Sperre nachtragen und Fehler-Log. Quelle `src/livekit-ereignisse.ts` | Credentials „StepSales Airtable“, „StepSales LiveKit“ (dieselbe wie im Dispatcher; bis #335 im Quelltext „StepSales LiveKit (Dispatcher)“); in LiveKit Cloud Webhook-URL eintragen; Dispatcher muss den Aufruf erlauben |
-| StepSales – Kampagnen-Import | – (**nur Quelltext**, in n8n nicht angelegt, nie gelaufen; #245) | Webhook `POST /webhook/stepsales-kampagnen-import` (Header-Auth, eigenes Secret) | Aufnahme-Datei prüfen und als Entwurf anlegen: Kampagne, Leitfäden, Lead-Regel, Aktionen, Verknüpfungen, eine Zeile im Fehler-Log ([Vertrag](../../docs/contracts/kampagnen-import.md)), Quelle `src/kampagnen-import.ts` (generiert) | Vorgabe „nur prüfen“; geschrieben wird nur mit `nur_pruefen` = `false`. Kein Error-Workflow. Credentials „StepSales Airtable“, „StepSales Kampagnen-Import Secret“ (noch nicht angelegt) |
+| StepSales – Kampagnen-Import | – (**nur Quelltext**, in n8n nicht angelegt, nie gelaufen; #245) | Webhook `POST /webhook/stepsales-kampagnen-import` (Header-Auth, eigenes Secret) | Aufnahme-Datei prüfen und als Entwurf anlegen: Kampagne, Leitfäden, Lead-Regel, Aktionen, Verknüpfungen, die Datei als Anhang, eine Zeile im Fehler-Log ([Vertrag](../../docs/contracts/kampagnen-import.md)), Quelle `src/kampagnen-import.ts` (generiert) | Vorgabe „nur prüfen“; geschrieben wird nur mit `nur_pruefen` = `false`. Kein Error-Workflow. Credentials „StepSales Airtable“, „StepSales Kampagnen-Import Secret“ (noch nicht angelegt) |
 | StepSales – TheirStack-Eingang | – (**nur Quelltext**, in n8n nicht angelegt, nie gelaufen; #258) | Webhook `POST /webhook/stepsales-theirstack-2fbee4dad6b4` (ohne Header-Auth; Signatur `X-TheirStack-Signature-256` = HMAC-SHA256 über den Rohtext) | Zustellung von TheirStack (`job.new`, `job.closed`) prüfen, im Puffer ablegen (Data Table „StepSales TheirStack-Puffer“, Dubletten über die Ereignis-`id`), sofort `200`; falsch signiert `403`, Speichern gescheitert `500`. Quelle `src/theirstack-eingang.ts` (Abschnitt „Nur Quelltext: TheirStack-Webhook“) | Credentials „StepSales TheirStack Webhook Secret“ (Typ Crypto, noch nicht angelegt), „StepSales Airtable“ (nur Fehler-Log bei falscher Signatur). **Kein** Error-Workflow „Fehler-Stopp“ |
 | StepSales – TheirStack-Import | – (**nur Quelltext**, in n8n nicht angelegt, nie gelaufen; #258) | Cron `7 * * * *` (Sammel-Import); Cron `41 6 * * *` (Überwachung) | Stündlich: offene Ereignisse aus dem Puffer über lead-core nach Quell-Läufe, Firmen, Stellenanzeigen (mit Datensatz); `job.closed` → `Stellenanzeigen.Online` aus; Ereignisse markieren, Zeile im Fehler-Log. Täglich: Guthaben, fehlgeschlagene Zustellungen und Tage ohne Ereignis gegen `Config` (offen, ohne Wert aus) → Fehler-Log `error`. Quelle `src/theirstack-import.ts` (generiert) | Credentials „StepSales Airtable“, „Theirstack“ (`VJI6uGlQq0uL42yl`, nur Guthaben und fehlgeschlagene Zustellungen). **Kein** Error-Workflow „Fehler-Stopp“. Legt keine Leads an |
 | StepSales – Transkript ablegen | `7Nx2SoG7xwrSDfip` (angelegt 2026-12-16, **inaktiv**, ein manueller Probelauf am 2026-12-16 hat nach R2 geschrieben, die Probedatei ist gelöscht; Zeitzone Europe/Berlin, Ausführungen werden nicht gespeichert; Aktivieren nur mit eigenem „bestätige“; #483) | Webhook `POST /webhook/stepsales-transkript` (Header-Auth, „StepSales Tools Secret“) | Transkript vom Agent prüfen, Anruf über die Call-ID in Airtable suchen, nur bei `Testdaten` als JSON nach R2 schreiben (`stepsales-transkripte`, `transkripte/v1/<Call-ID>.json`, [Vertrag](../../docs/contracts/transkript-ablage.md)). Quelle `src/transkript-ablegen.ts` | Credentials „StepSales Airtable“, „StepSales Tools Secret“, neu „StepSales R2 Transkripte“ (Typ S3). Ausführungen in n8n nicht speichern. [Runbook](../../docs/runbooks/transkripte.md) |
@@ -589,6 +589,19 @@ Offene Schritte bis zum Betrieb (Agent, n8n, Airtable, Dashboard, Einschalten, D
 
 Rückfall: `Config.hormones_enabled` auf `false` setzen oder löschen (wirkt ab dem nächsten Anruf); sonst Quelltext von `main` vor diesem PR übernehmen.
 
+## Quelltext weiter als n8n: Gesprächsgrenze aus Config (#640, 2026-12-22)
+
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
+
+- „Dispatcher“: „Gate“ begrenzt `max_call_seconds` auf 60 bis 1800 (leer, `0` oder keine Zahl → 600), „Build dispatch“ schreibt den Wert in die Metadaten.
+- „Inbound“: „Lookup: build“ gibt `max_call_seconds` in der Antwort von `lookup_caller` zurück.
+- „Ergebnisabgleich“: „Find calls without result“ rechnet mit derselben Regel. Vorher hätte ein negativer Wert laufende Anrufe als fehlgeschlagen markieren können.
+- Kein neuer Node, kein neuer Airtable-Aufruf.
+- Reihenfolge: zuerst beide Agents mit #640 deployen, dann die Workflows übernehmen. Ein alter Agent ignoriert das Feld, ein neuer Agent kommt ohne es aus. `Config.max_call_seconds` erst danach ändern.
+- Tests: `agent/tests/test_gespraechsdauer.py`.
+
+Rückfall: Quelltext von `main` vor diesem PR übernehmen; der Agent nutzt dann wieder `STEPSALES_MAX_CALL_SECONDS`.
+
 ## Quelltext weiter als n8n: Mail-Vorlagen und Follow-ups je Kampagne (#231, 2026-12-10)
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel. Die zwei Felder dazu (`Mail-Vorlagen.Kampagne`, `Kampagnen.Follow-up Abstände Tage`) sind in Airtable noch nicht angelegt (Vorschlag in `airtable/schema.md`). Der Quelltext liest sie per Name und läuft ohne sie wie bisher.
@@ -631,6 +644,20 @@ Nicht geprüft: `validate_workflow` in n8n; echte Antworten von Airtable. Annahm
 Rückfall: Quelltext von `main` vor #231 nach n8n übernehmen. Sind dann schon Vorlagen einer Kampagne zugeordnet, vorher deren Feld `Kampagne` leeren oder sie auf inaktiv setzen.
 
 Geprüft: `agent/tests/test_mail_vorlagen.py`, `agent/tests/test_n8n_follow_up_paket.py`.
+
+## Quelltext weiter als n8n: Mail „Unterlagen“ mit Kanälen (#627, 2026-12-22)
+
+Nur Quelltext, **nicht in n8n übernommen**. Vorher ging die Mail `material` nie raus: `paketuebersicht` kam aus aktiven Paketen, und keins ist aktiv; auch ohne Rückruf blieb sie hängen (`placeholder_missing`).
+
+| Workflow | Node | Änderung |
+| --- | --- | --- |
+| Agent-Tools | Follow-up: list channels | neu, zwischen „Follow-up: list packages“ und „Follow-up: prepare“: aktive Kanäle (eine Airtable-Abfrage mehr je `send_followup`) |
+| Agent-Tools | Follow-up: prepare | `material` baut `kanaluebersicht` aus `kanal_ids` (Name, Laufzeit, Leistungen, ohne Preis); ohne gültige Kanäle `kanal_ids_missing`, `kanal_ids_invalid` oder `kanal_not_found` |
+| Mail senden | Render mail | ohne Wert für `{{rueckruf}}` entfällt dessen Zeile, statt den Versand zu blockieren |
+
+Reihenfolge, je Schritt mit eigenem „bestätige“: 1. Vorlage `material_v1` in Airtable (Text in [`airtable/mail-vorlagen.md`](../../airtable/mail-vorlagen.md), vorher Freigabe durch Denis), 2. „Mail senden“, dann „Agent-Tools“ nach n8n, 3. Agents deployen (Argument `kanal_ids`). Zwischen den Schritten geht die Mail wie heute nicht raus; Angebot und Zusammenfassung laufen durchgehend weiter. Rückfall: Quelltext von `main` vor #627 übernehmen und die alte Vorlage eintragen.
+
+Geprüft: `agent/tests/test_mail_vorlagen.py`. Nicht geprüft: `validate_workflow` in n8n und ein echter Versand.
 
 ## Quelltext weiter als n8n: Aktionen im Angebot (#213, 2026-12-10)
 
@@ -904,6 +931,16 @@ Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“). Reihen
 | Parse event | Event-ID aus dem signierten Rohtext statt aus `body` |
 
 Geprüft: die neue Kette verkürzt mit `validate_workflow` (gültig), nicht der ganze Workflow; kein Aufruf in n8n.
+
+## Quelltext weiter als n8n: Reihenfolge am Stripe-Webhook, Meldung bei Entwurf (#640, 2026-12-22)
+
+Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“, zusammen mit der Signatur aus #232).
+
+| Zahlung / Node | Änderung im Quelltext |
+| --- | --- |
+| Webhook: route, Ausgang `paid` | Reihenfolge Angebot → Lead → Zahlung (vorher Zahlung zuerst) |
+| Webhook: route, Ausgang `mismatch`; Webhook: mismatch? (neu) | erst „Webhook: write log“, dann „Webhook: mark mismatch“ (vorher umgekehrt) |
+| Invoice: prepare | `offer_not_open` nennt bei `draft` den fehlenden Versand, sonst den Status; Angebot `paid` → `already_paid`, auch bei noch offener Zahlung |
 
 ## Quelltext weiter als n8n: Rabatt-Deckel und Zahlung (#522, 2026-12-18)
 
@@ -1876,6 +1913,18 @@ Geschrieben wird beim Neuanlauf: `Status` = `new`, `Wählbar` = aus, `Versuche` 
 
 **Schritte bis zum Betrieb, jeder mit eigenem „bestätige“, in dieser Reihenfolge:** Feld `Leads.Neuanlauf am` (Datum mit Uhrzeit) in Airtable anlegen und in `airtable/schema.json` nachtragen; „Löschfrist Leads“ in n8n übernehmen (der Workflow ist aktiv); „Leads aus Firmen“ in n8n übernehmen und mit `main` vergleichen (`docs/runbooks/n8n-abgleich.md`); an einer Ausführung prüfen, dass `createdTime` ankommt; `wiederansprache_ab` in `Config` anlegen (Wert: Zeitpunkt der Übernahme oder später).
 
+## Quelltext weiter als n8n: „Leads aus Firmen“ nur für Testleads (2026-12-22, #650)
+
+Entscheidung Denis, Chat, 2026-12-22, 16:53 und 17:00 Uhr. Nur Quelltext; `lead-core` unverändert, kein anderer Workflow betroffen.
+
+- **Schalter:** `Config.leads_nur_testdaten`. Nur `false` lässt echte Leads zu. Fehlt der Schlüssel, ist er leer, doppelt oder „Config lesen“ nicht lesbar, schreibt der Lauf nur Testleads.
+- **Was als Testlead zählt:** bei bekannten Leads `Testdaten` am Lead selbst (eine Test-Firma kann über Telefon oder Firmen-Schlüssel einen echten Lead treffen, der bleibt dann unberührt), bei neuen Leads `Testdaten` des neuen Leads (von Firma oder Anzeige).
+- **Ergebnis:** „Leads berechnen“ gibt im Testschutz zusätzlich eine Zeile `_op` = `none` mit `nur_testdaten` und `echte_ausgelassen` aus. Sie wird nicht geschrieben.
+- **Gerechnet und gelesen** wird weiter mit allen Datensätzen; die Zahl der Lesezugriffe bleibt gleich.
+- **Warum nicht `test_mode`:** Der steuert das Wählen. Echte Leads müssen angelegt und geprüft sein, bevor er ausgeht.
+
+**Schritte, jeder mit eigenem „bestätige“:** Feld `Leads.Neuanlauf am` anlegen; „Leads aus Firmen“ übernehmen und mit `main` vergleichen; Testlauf und `echte_ausgelassen` prüfen; vor dem Pilot `leads_nur_testdaten` = `false` anlegen.
+
 ## Quelltext weiter als n8n: Firmen-Abgleich und DNC an der Firma (2026-12-21, #518)
 
 **Nachtrag 2026-12-21, 17:13 Uhr:** „Leads aus Firmen“, „Lead-Quellen (TheirStack)“ und „Lead-Quellen (Apify)“ stehen in n8n auf diesem Stand (`lead-core` `2026-12-21.2`), siehe „Stand in n8n: Lead-Workflows auf `main` `c8ca4dd`“. Nichts aktiviert, kein Lauf. Der Text unten beschreibt den Stand davor.
@@ -2544,14 +2593,15 @@ Tests: `agent/tests/test_lead_review_decision.py`, `agent/tests/test_n8n_loeschf
 
 `src/kampagnen-import.ts` – „StepSales – Kampagnen-Import“, **generiert**: Vorlage `templates/kampagnen-import.template.ts`, derselbe Generator (`python n8n/workflows/scripts/gen_lead_quellen.py`). Er bettet `src/lib/kampagnen-import-core.js`, das Schema `docs/kampagnen/kampagne.schema.json` und die Auswahlwerte von `Lead-Regeln.Quellen`, `Leitfäden.Einsatz` und `Aktionen.Kanal-Art` aus `airtable/schema.json` ein. Vertrag: [`docs/contracts/kampagnen-import.md`](../../docs/contracts/kampagnen-import.md). Feldzuordnung: [`docs/kampagnen/README.md`](../../docs/kampagnen/README.md), „Was der Import schreibt“.
 
-**Stand 2026-12-10: nur im Repo.** In n8n nicht angelegt, kein Credential, nie gelaufen, nichts in Airtable geschrieben. Der Aufbau ist mit `scripts/compare_export.mjs --source-only` gelesen (32 Nodes, 38 Verbindungen), **nicht** mit `validate_workflow` von n8n geprüft.
+**Stand 2026-12-22: nur im Repo.** In n8n nicht angelegt, kein Credential, nie gelaufen, nichts in Airtable geschrieben. Der Aufbau ist mit `scripts/compare_export.mjs --source-only` gelesen (35 Nodes, 42 Verbindungen), **nicht** mit `validate_workflow` von n8n geprüft.
 
-- **Eingang:** Webhook `POST /webhook/stepsales-kampagnen-import`, Header-Auth mit dem eigenen Credential „StepSales Kampagnen-Import Secret“. Bewusst nicht „StepSales Tools Secret“: Das kennen die Agents, und der Import schreibt Texte, die später Anweisungen an die Agentin sind (ADR-0028). Wer das Secret bekommt, entscheidet Denis.
+- **Eingang:** Webhook `POST /webhook/stepsales-kampagnen-import`, Header-Auth mit dem eigenen Credential „StepSales Kampagnen-Import Secret“. Bewusst nicht „StepSales Tools Secret“: Das kennen die Agents, und der Import schreibt Texte, die später Anweisungen an die Agentin sind (ADR-0028). Auslösen dürfen Denis und Adel (Entscheidung Denis, 2026-12-22): Nur sie bekommen das Secret, und ein Schreiblauf nimmt als `ausgeloest_von` nur `Denis` oder `Adel`.
+- **Datei an der Kampagne** (Entscheidung Denis, 2026-12-22): „Aufnahme-Datei anhängen“ lädt die Datei direkt nach dem Anlegen der Kampagne in `Kampagnen.Aufnahme-Datei` (Airtable „Upload attachment“, höchstens 5 MB). **Das Feld ist nicht angelegt:** Solange es in `airtable/schema.json` fehlt, lehnt der Import jeden Schreiblauf vor dem ersten Schreiben ab (`feld_nicht_angelegt`); „nur prüfen“ geht.
 - **Erst prüfen:** „Anfrage prüfen“ prüft Anfrage und Datei, bevor ein Airtable-Node läuft. Ungültig: Antwort 400 mit Feldpfad und Art je Fehler, ohne Inhalt der Datei; 0 Airtable-Anfragen.
 - **Vorgabe „nur prüfen“:** Ohne `nur_pruefen` = `false` endet der Lauf nach dem Lesen (4 Anfragen: „Kampagne suchen“, „Leitfäden lesen“, „Lead-Regeln lesen“, „Aktionen lesen“) und zeigt, was angelegt würde.
 - **Schreiben:** Kampagne (`Status` = `Entwurf`), Leitfäden (`Status` = `Entwurf`, ohne `Version`), eine Lead-Regel (`Aktiv` und `Scraping aktiv` aus, `Lieferant` leer), Aktionen (`Aktiv` aus), je verknüpft über `Kampagne`. Danach die Notiz der Kampagne und eine Zeile im Fehler-Log. `Rechtsgrundlage` setzt der Import nie. Ohne `typecast`: Ein Auswahlwert, den Airtable nicht kennt, wird vor dem Schreiben abgelehnt und nie neu angelegt.
-- **Anfragen je Lauf:** nur prüfen 4. Neue Kampagne: 4 lesen + 1 Kampagne + 1 je Leitfaden + 1 Lead-Regel + 1 je Aktion + 1 Notiz + 1 Fehler-Log, also 8 + Leitfäden + Aktionen (Vorlage mit einem Leitfaden und einer Aktion: 10; Obergrenze der Datei mit 20 Leitfäden und 30 Aktionen: 58). Zählung: `agent/tests/airtable_calls.py`.
-- **Vorhandene Kampagnen-ID:** ohne Wahl nichts schreiben (`kampagne_vorhanden`). Mit `bei_vorhandener_kampagne` = `fehlendes_ergaenzen`: nur fehlende Leitfäden, Lead-Regel und Aktionen anlegen (Abgleich über den Namen) und leere Felder der Kampagne füllen. Kein Überschreiben, kein Löschen. Status nicht `Entwurf`: immer abgelehnt (`kampagne_nicht_entwurf`).
+- **Anfragen je Lauf:** nur prüfen 4. Neue Kampagne: 4 lesen + 1 Kampagne + 1 Datei + 1 je Leitfaden + 1 Lead-Regel + 1 je Aktion + 1 Notiz + 1 Fehler-Log, also 9 + Leitfäden + Aktionen (Vorlage mit einem Leitfaden und einer Aktion: 11; Obergrenze der Datei mit 20 Leitfäden und 30 Aktionen: 59). Zählung: `agent/tests/airtable_calls.py`.
+- **Vorhandene Kampagnen-ID:** ohne Wahl nichts schreiben (`kampagne_vorhanden`). Mit `bei_vorhandener_kampagne` = `fehlendes_ergaenzen`: nur fehlende Leitfäden, Lead-Regel und Aktionen anlegen (Abgleich über den Namen), leere Felder der Kampagne füllen und die Datei anhängen, wenn genau diese fehlt. Kein Überschreiben, kein Löschen. Status nicht `Entwurf`: immer abgelehnt (`kampagne_nicht_entwurf`).
 - **Abbruch mittendrin:** Jeder Schreib-Node hat `onError: continueRegularOutput`; ein Schritt zählt nur, wenn jeder Datensatz mit ID zurückkam. Nach dem ersten Fehler schreibt kein weiterer Schritt. Antwort 500 mit den Datensatz-IDs, Fehler-Log-Eintrag der Stufe `error` (der Workflow „Alert“ meldet ihn), Notiz `Import unvollständig` an der Kampagne. Aufräumen: Aufruf mit `fehlendes_ergaenzen` wiederholen oder die genannten Datensätze von Hand löschen. Der Import löscht nichts.
 - **Protokoll:** Fehler-Log, `Kurztext` „Kampagnen-Import: …“, `Meldung` als JSON (wer, wann, Datei mit Name und SHA-256, Datensatz-IDs). Kein Inhalt der Datei.
 - **Kein Error-Workflow „Fehler-Stopp“ anhängen:** Er würde das Wählen abschalten.
@@ -2560,11 +2610,11 @@ Tests: `agent/tests/test_lead_review_decision.py`, `agent/tests/test_n8n_loeschf
 
 Vor der Übernahme nach n8n (je ein „bestätige“ von Denis):
 
-1. Entscheiden, wer den Import auslösen darf und wo die Datei liegt (offen, #245).
+1. Anhangfeld `Kampagnen.Aufnahme-Datei` in Airtable anlegen, mit ID in `airtable/schema.json` eintragen, Generator laufen lassen, mergen.
 2. Credential „StepSales Kampagnen-Import Secret“ (Header Auth) mit einem neuen, eigenen Wert anlegen.
 3. Workflow mit `validate_workflow` prüfen, dann anlegen; alle Airtable-Nodes auf „StepSales Airtable“ stellen (Abschnitt „Credentials“).
 4. **Pflicht: nur ein Lauf zugleich.** Zwei gleichzeitige Schreibläufe können dieselbe Kampagne oder dieselben Leitfäden, Lead-Regeln und Aktionen doppelt anlegen: Beide lesen den Bestand, bevor einer schreibt, und Airtable kennt kein eindeutiges Feld. Der Quelltext verhindert das nicht. Beim Anlegen in n8n prüfen, ob sich der Workflow auf einen Lauf zugleich begrenzen lässt. **Zu prüfen, nicht belegt:** Die n8n-Doku „Concurrency control“ (gelesen 2026-12-10) nennt nur eine Grenze für die ganze Instanz (`N8N_CONCURRENCY_PRODUCTION_LIMIT`, gilt für alle Läufe aus Webhooks und Triggern, Vorgabe aus) und keine Einstellung je Workflow; die Grenze der Instanz würde auch Agent-Tools und Inbound bremsen und ist deshalb kein Ersatz. Solange es keine technische Sperre gibt: Den Import löst immer nur eine Person aus und wartet die Antwort ab; ein Aufrufer in #220 oder #221 sperrt seinen Knopf, bis die Antwort da ist. Doppelte Datensätze erkennt man daran, dass der nächste Aufruf `kampagnen_id_nicht_eindeutig` meldet.
-5. Erster Lauf nur mit `nur_pruefen` = `true`. Erster Schreiblauf mit einer TEST-Datei und `testdaten` = `true`; die Testdatensätze danach von Hand löschen.
+5. Erster Lauf nur mit `nur_pruefen` = `true`. Erster Schreiblauf mit einer TEST-Datei und `testdaten` = `true`; ein zweiter mit geänderter Datei und `fehlendes_ergaenzen` zeigt, ob der erste Anhang stehen bleibt. Die Testdatensätze danach von Hand löschen.
 6. In n8n für diesen Workflow klären, wie lange Ausführungsdaten gespeichert werden: Sie enthalten die Datei.
 
 ## Nur Quelltext: TheirStack-Webhook (2026-12-11, #258)

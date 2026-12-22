@@ -102,6 +102,9 @@ const kanalMaxRabatt = (r) => {
   const ek = Number(r['Einkauf netto']);
   return vk * (100 - cap) / 100 >= ek ? cap : 0;
 };
+// Kanäle.Leistungen: eine Tatsache je Zeile, höchstens 5; Aufzählungszeichen am Zeilenanfang fallen weg.
+const lines = (v) => String(v || '').split(/\\r?\\n/).map((z) => z.replace(/^[\\s\\-–•*]+/, '').trim()).filter(Boolean);
+const leistungenOf = (v) => lines(v).slice(0, 5).map((z) => z.slice(0, 200));
 `;
 
 const webhookTrigger = trigger({
@@ -613,6 +616,20 @@ const fuPackages = node({
   output: [{ json: { id: 'recPAKET000000001', 'Paket-ID': 'MULTI_M', Name: 'Paket M', Leistungen: 'Text', 'Listenpreis netto': 1490, Aktiv: true } }]
 });
 
+// #627: Kanäle für die Mail „Unterlagen“. Preise bleiben in n8n; sie prüfen nur, ob der Kanal anbietbar ist.
+const fuChannels = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Follow-up: list channels',
+    executeOnce: true,
+    alwaysOutputData: true,
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}' },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recKANAL000000001', Kanal: 'StepStone (30 Tage)', 'Laufzeit Tage': 30, Leistungen: 'Text', 'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Verkaufspreis netto': 990 } }]
+});
+
 const fuPrepare = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -630,6 +647,7 @@ if (!['offer', 'recap', 'material'].includes(type)) return reject('followup_type
 // #523 (M17): Versand nur an eine bestätigte Adresse. Das Kennzeichen setzt der Agent-Code aus seinem Zustand
 // (confirm_email), nicht das Modell; ohne Kennzeichen geht nichts raus (fail-closed).
 if (a.email_confirmed !== true) return reject('email_not_confirmed', 'E-Mail-Adresse ist nicht bestätigt. Erst zurücklesen, bestätigen lassen und mit confirm_email festhalten.');
+const mitLaufzeit = (name, tage) => name + (tage && !/Tage/i.test(name) ? ', ' + tage + ' Tage' : '');
 const vars = {};
 let angebotId = '';
 if (type === 'offer') {
@@ -643,7 +661,7 @@ if (type === 'offer') {
   if (pos.length) {
     // Angebot aus Kanal-Positionen (#136 Schritt 5): Name je Kanal, Laufzeit und Verkaufspreis netto
     vars.paket = pos.map((p) => p.name).join(' + ');
-    vars.leistungen = '\\n' + pos.map((p) => '- ' + p.name + (p.laufzeit_tage && !/Tage/i.test(p.name) ? ', ' + p.laufzeit_tage + ' Tage' : '') + ': ' + eur(p.preis_netto) + ' netto').join('\\n');
+    vars.leistungen = '\\n' + pos.map((p) => '- ' + mitLaufzeit(p.name, p.laufzeit_tage) + ': ' + eur(p.preis_netto) + ' netto').join('\\n');
   } else {
     const pkg = pkgs.find((p) => Array.isArray(offer['Paket']) && p.id === offer['Paket'][0]);
     if (!pkg) return reject('package_not_found', 'Paket zum Angebot fehlt');
@@ -661,7 +679,20 @@ if (type === 'recap') {
   vars.naechster_schritt = String(a.agreed_next_contact || '').trim();
 }
 if (type === 'material') {
-  vars.paketuebersicht = pkgs.filter((p) => p['Aktiv'] === true).map((p) => '- ' + p['Name'] + ': ' + (p['Leistungen'] || '') + ' (' + eur(p['Listenpreis netto']) + ' netto)').join('\\n');
+  // #627 (Entscheidung Denis, 2026-12-22): die empfohlenen Kanäle mit Leistung und Laufzeit, ohne Preis. Der Agent
+  // schickt nur kanal_ids; alle Texte kommen aus Airtable. Ohne gültige Kanäle geht keine Mail raus.
+  const ids = (Array.isArray(a.kanal_ids) ? a.kanal_ids : []).map((x) => String(x || '').trim()).filter(Boolean);
+  if (!ids.length) return reject('kanal_ids_missing', 'Für die Unterlagen fehlen die Kanäle: ein bis drei kanal_ids aus kanaele_empfehlen angeben; ist noch nichts empfohlen, zuerst kanaele_empfehlen aufrufen');
+  if (ids.length > 3 || new Set(ids).size !== ids.length) return reject('kanal_ids_invalid', 'Ein bis drei verschiedene kanal_ids aus kanaele_empfehlen');
+  const active = rows('Follow-up: list channels');
+  const zeilen = [];
+  for (const id of ids) {
+    const r = active.find((c) => c.id === id);
+    if (!r || kanalPreis(r) === null) return reject('kanal_not_found', 'Kanal nicht gefunden, nicht aktiv oder nicht anbietbar: ' + id.slice(0, 40));
+    const leistungen = leistungenOf(r['Leistungen']);
+    zeilen.push('- ' + mitLaufzeit(String(r['Kanal'] || '').trim(), r['Laufzeit Tage']) + (leistungen.length ? ': ' + leistungen.join('; ') : ''));
+  }
+  vars.kanaluebersicht = zeilen.join('\\n');
   vars.rueckruf = String(a.agreed_next_contact || '').trim();
 }
 return [{ json: { _action: 'send', zweck: type, lead_id: lead.id, empfaenger: String(a.email || '').trim(), fu_id: req.key, angebot_id: angebotId, vars: vars } }];`
@@ -1487,7 +1518,6 @@ const txt = (v) => String(v == null ? '' : v).trim();
 const links = (v) => [].concat(v || []);
 const today = DateTime.now().setZone(tz).toISODate();
 const MAX_AUSSAGEN = 2;
-const MAX_LEISTUNGEN = 5;
 const ARTEN = ['herstellerangabe', 'slogan', 'eigene_aussage'];
 const isUrl = (v) => ['http://', 'https://'].some((p) => txt(v).toLowerCase().startsWith(p) && txt(v).length > p.length);
 const prio = (x) => (typeof x['Priorität'] === 'number' ? x['Priorität'] : 999);
@@ -1501,9 +1531,6 @@ const stmts = rows('Channels: find statements').filter((x) => {
 }).sort((x, y) => prio(x) - prio(y) || txt(x['Aussage']).localeCompare(txt(y['Aussage'])));
 const aussagenFor = (id) => stmts.filter((x) => links(x['Kanäle']).includes(id)).slice(0, MAX_AUSSAGEN)
   .map((x) => ({ text: txt(x['Aussage']).slice(0, 300), art: x['Art'], quelle: txt(x['Quelle Name']).slice(0, 80) || null }));
-// Kanäle.Leistungen: eine Tatsache je Zeile, höchstens 5; Aufzählungszeichen am Zeilenanfang fallen weg.
-const lines = (v) => String(v || '').split(/\\r?\\n/).map((z) => z.replace(/^[\\s\\-–•*]+/, '').trim()).filter(Boolean);
-const leistungenOf = (v) => lines(v).slice(0, MAX_LEISTUNGEN).map((z) => z.slice(0, 200));
 // Entscheidung Denis (2026-12-22, #435): Listenpreis des Anbieters und Ersparnis erst mit echten Preisen, darum nur mit
 // Config.kanal_listenpreis_nennen = true (Standard aus). Ist der Verkaufspreis nicht niedriger, fehlen beide Zahlen; der
 // Kanal bleibt anbietbar. Abgerundet auf ganze Prozent, unter 1 % keine Ersparnis.
@@ -1664,11 +1691,11 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
       .onCase(2, offerFindExisting.to(offerFindPackage.to(offerFindChannels.to(offerFindActions.to(offerDecide.to(offerRoute
         .onCase(0, offerCreate.to(offerLeadPayload.to(offerUpdateLead.to(offerResult.to(respond)))))
         .onCase(1, offerResult)))))))
-      .onCase(3, fuFindOffer.to(fuPackages.to(fuPrepare.to(fuCanSend
+      .onCase(3, fuFindOffer.to(fuPackages.to(fuChannels.to(fuPrepare.to(fuCanSend
         .onTrue(fuSendMail.to(fuOfferSent
           .onTrue(fuOfferPayload.to(fuUpdateOffer.to(fuResult.to(respond))))
           .onFalse(fuResult)))
-        .onFalse(fuResult)))))
+        .onFalse(fuResult))))))
       .onCase(4, terminFindExisting.to(terminPrepare.to(terminCanCreate
         .onTrue(terminNeedsCalendar
           .onTrue(terminCalendar.to(terminBuild))
@@ -1703,7 +1730,7 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .group('Kanäle auswerten', [channelsFindStatements, channelsOptions, channelsRulesReady, channelsFindRules, channelsResult], { description: 'Für kanaele_empfehlen und kanal_suchen: max. 3 Kanäle, Preis = Verkaufspreis netto, Einkauf nie nach außen (ADR-0038).' })
   .group('qualify_lead', [qualifyPrepare, qualifyUpdate, qualifyResult], { description: 'Nur genannte Felder ändern, Score wie v1, kein Status-Downgrade.' })
   .group('create_offer', [offerFindExisting, offerFindPackage, offerFindChannels, offerFindActions, offerDecide, offerRoute, offerCreate, offerLeadPayload, offerUpdateLead, offerResult], { description: 'Paket oder Kanal-Positionen (kanal_ids), Rabatt ≤ Max, Begründung Pflicht, Endpreis serverseitig, Angebot-ID = Idempotency-Key.' })
-  .group('send_followup', [fuFindOffer, fuPackages, fuPrepare, fuCanSend, fuSendMail, fuOfferSent, fuOfferPayload, fuUpdateOffer, fuResult], { description: 'Angebot/Recap/Material über Mail senden, nur mit email_confirmed (#523); Angebot danach auf sent.' })
+  .group('send_followup', [fuFindOffer, fuPackages, fuChannels, fuPrepare, fuCanSend, fuSendMail, fuOfferSent, fuOfferPayload, fuUpdateOffer, fuResult], { description: 'Angebot/Recap/Material über Mail senden, nur mit email_confirmed (#523); Angebot danach auf sent.' })
   .group('schedule_second_call', [terminFindExisting, terminPrepare, terminCanCreate, terminNeedsCalendar, terminCalendar, terminBuild, terminCreate, terminLeadPayload, terminUpdateLead, terminHasEmail, terminMailInput, terminSendMail, terminResult], { description: 'Slot in Anrufzeiten prüfen, Kalender, Termin, Lead, optional Bestätigungsmail.' })
   .group('send_payment_link', [paymentCheck, paymentCanInvoice, paymentInvoice, paymentResult], { description: 'Freischaltung, Kaufzusage, bestätigte E-Mail, DNC und bestätigte Rechnungsanschrift prüfen; Rechnung über „StepSales – Zahlung“ (Stripe).' })
   .group('save_billing_address', [billingCompute, billingCanSave, billingUpdate, billingResult], { description: 'Bestätigte Rechnungsanschrift am Lead speichern; unvollständig oder unbestätigt wird abgelehnt.' })
