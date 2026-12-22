@@ -274,7 +274,7 @@ Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api
 
 ### Leads in Prüfung freigeben und ablehnen (Issue #288, Schritt 2)
 
-Deployt am 2026-12-22, 16:21 Uhr (Europe/Sarajevo); Kontrolle mit einem Test-Lead steht aus. Karte „Leads in Prüfung“ auf der Übersicht, zwei Knöpfe je Lead. Gleiche Adresse (`/api/control`), gleicher Schutz und gleicher Schreib-Token wie die Schalter; ohne Token sind die Knöpfe gesperrt.
+Deployt am 2026-12-22, 16:21 Uhr (Europe/Sarajevo); Kontrolle in Voice Control am 2026-12-22: Freigeben bei einem Test-Lead geprüft (17:33 Uhr; Felder, `Prüfung Voice Control` und Fehler-Log stimmen, kein anderer Lead geändert). **Live noch nicht geprüft:** Ablehnen und die Verweigerung bei `DNC` (dafür gibt es automatische Tests); beides steht in #180 vor dem Einschalten des Wählbetriebs. Karte „Leads in Prüfung“ auf der Übersicht, zwei Knöpfe je Lead. Gleiche Adresse (`/api/control`), gleicher Schutz und gleicher Schreib-Token wie die Schalter; ohne Token sind die Knöpfe gesperrt.
 
 | Knopf | Schreibt an `Leads` | Bedingung |
 | --- | --- | --- |
