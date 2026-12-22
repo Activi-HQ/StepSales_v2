@@ -203,7 +203,7 @@ for (const a of adsWithData) {
 // #640: Ein Anruf oder Follow-up wird geleert, wenn es selbst älter als die Frist ist und die Frist jedes Leads daran
 // abgelaufen ist. Ein Anruf ohne Lead zählt ab dem Anruf (Entscheidung Denis); ein Follow-up ohne Lead bleibt stehen.
 // Das eigene Alter zählt mit, weil ein eingehender Anruf „Letzter Versuch“ am Lead nicht ändert.
-const clearable = (name, dateField) => $(name).all().map((i) => flat(i.json)).filter((r) => {
+const clearable = (name, dateField) => $(name).all().map((i) => Object.assign({ createdTime: i.json.createdTime }, flat(i.json))).filter((r) => {
   const at = iso(r[dateField]) || iso(r.createdTime);
   return r.id && at && at <= cutoff && arr(r['Lead']).every((l) => expired.has(l));
 });

@@ -735,11 +735,16 @@ def test_call_without_lead_counts_from_the_call(src: str) -> None:
         _call("recAlt", None),
         _call("recNeu", None, NEW_DAY),
         {"id": "recOhneStart", "createdTime": OLD_DAY},
+        {"id": "recVerschachtelt", "createdTime": OLD_DAY, "fields": {}},
         {"id": "recOhneDatum"},  # ohne jedes Datum bleibt der Anruf stehen
         {},  # leeres Item von n8n
     ]
     out = _plan(src, [], calls=calls, **SIX)
-    assert [u["id"] for u in out["call_updates"]] == ["recAlt", "recOhneStart"]
+    assert [u["id"] for u in out["call_updates"]] == [
+        "recAlt",
+        "recOhneStart",
+        "recVerschachtelt",
+    ]
 
 
 def test_followup_without_lead_stays(src: str) -> None:
