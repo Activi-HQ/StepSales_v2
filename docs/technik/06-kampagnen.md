@@ -147,7 +147,7 @@ Eine Aktion ist ein benannter Rabatt mit Zeitraum. Sie wirkt an zwei Stellen.
 
 **Beim Rechnen** (`create_offer` und `kanaele_empfehlen`, Funktion `pickAktion` in [`agent-tools.ts`](../../n8n/workflows/src/agent-tools.ts), #213):
 
-- Eine Aktion kommt in Frage, wenn sie `Aktiv` ist, zur Kampagne des Leads gehört, am Tag des Anrufs im Zeitraum liegt und ihr `Prozent` größer 0 und höchstens der Deckel ist. Der Deckel ist die Rabattgrenze des Pakets oder `Config.kanal_max_rabatt_prozent`.
+- Eine Aktion kommt in Frage, wenn sie `Aktiv` ist, zur Kampagne des Leads gehört, am Tag des Anrufs im Zeitraum liegt und ihr `Prozent` größer 0 und höchstens der Deckel ist. Der Deckel ist die Rabattgrenze des Pakets (`Pakete.Max Rabatt`, leer → `Config.default_max_rabatt_prozent`). Für Kanal-Angebote gilt seit #460 keine Aktion.
 - Passen mehrere, gewinnt die speziellste Ebene: `angebot`, `kanal`, `kanal_art`, `portal`, `kampagne`. Danach die kleinste `Priorität`, dann der Name.
 - `fester_aktionsrabatt`: Der Rabatt ist immer der Wert der Aktion. Der Wert der Agentin zählt nicht.
 - `verhandlungsrabatt_bis`: Die Aktion ersetzt die Obergrenze. Die Agentin braucht weiter eine Begründung.
