@@ -193,20 +193,23 @@ test('kommt dieselbe Entscheidung zwischen Prüfung und Schreiben an, gilt sie a
 });
 
 test('Sperre oder neuer Lauf genau vor dem Schreiben: Freigabe zurück; eine Sperre wird nie wieder zur Freigabe angeboten', async () => {
-  const changes: [Fields, string][] = [
-    [{ DNC: true }, 'blocked'],
-    [{ Status: 'dnc' }, 'blocked'],
-    [{ 'Eligibility Status': 'blocked', 'Eligibility Gründe': 'dnc' }, 'blocked'],
-    [{ 'Eligibility Gründe': `${REASONS[0]}\nad_age_unknown` }, 'blocked'],
-    [{ 'Firma (Datensatz)': ['recTESTFIRMA00002'] }, 'needs_review'],
-    [{ 'Geprüft am': NOW.toISOString() }, 'needs_review'],
+  // Dritter Wert: `grund` im Fehler-Log
+  const changes: [Fields, string, string][] = [
+    [{ DNC: true }, 'blocked', 'review_dnc'],
+    [{ Status: 'dnc' }, 'blocked', 'review_dnc'],
+    [{ Status: 'paid' }, 'blocked', 'review_settled'],
+    [{ 'Eligibility Status': 'blocked', 'Eligibility Gründe': 'dnc' }, 'blocked', 'review_changed'],
+    [{ 'Eligibility Gründe': `${REASONS[0]}\nad_age_unknown` }, 'blocked', 'review_changed'],
+    [{ 'Firma (Datensatz)': ['recTESTFIRMA00002'] }, 'needs_review', 'review_changed'],
+    [{ 'Geprüft am': NOW.toISOString() }, 'needs_review', 'review_changed'],
   ];
-  for (const [change, status] of changes) {
+  for (const [change, status, grund] of changes) {
     const w = world({ before: (kind, n, lead) => { if (kind === 'patch' && n === 1) Object.assign(lead, change); } });
     assert.deepEqual(await answer(await w.post(approve())), { status: 409, body: { ok: false, code: 'review_taken_back' } }, JSON.stringify(change));
     assert.deepEqual([w.lead['Prüfung Entscheidung'], w.lead['Eligibility Status'], w.lead.Wählbar], [null, status, false], JSON.stringify(change));
     if ('Eligibility Gründe' in change) assert.equal(w.lead['Eligibility Gründe'], change['Eligibility Gründe']);
     assert.match(String(w.logs()[1].Kurztext), /Freigabe zurückgenommen/);
+    assert.equal(JSON.parse(String(w.logs()[1].Meldung)).grund, grund, JSON.stringify(change));
     assert.match(String(w.lead['Prüfung Notiz']), /Freigabe zurückgenommen \(denis@example.com\)\n.*freigegeben \(denis@example.com\)$/);
     if (status === 'blocked') assert.equal((await w.post(approve({ seen: { reasons: String(w.lead['Eligibility Gründe']).split('\n'), checkedAt: CHECKED } }))).status, 409);
   }
@@ -229,9 +232,11 @@ test('DNC an der Firma während der Freigabe: vor dem Schreiben nichts geändert
   const late = world({ before: (kind, n, _lead, company) => { if (kind === 'getCompany' && n === 3) company.DNC = true; } });
   assert.deepEqual(await answer(await late.post(approve())), { status: 409, body: { ok: false, code: 'review_taken_back' } });
   assert.equal(late.lead.Wählbar, false);
+  assert.equal(JSON.parse(String(late.logs()[1].Meldung)).grund, 'review_dnc');
   const unreadable = world({ fail: (kind, n) => (kind === 'getCompany' && n === 3 ? 500 : undefined) });
   assert.equal((await answer(await unreadable.post(approve()))).body.code, 'review_taken_back');
   assert.equal(unreadable.lead.Wählbar, false);
+  assert.equal(JSON.parse(String(unreadable.logs()[1].Meldung)).grund, 'review_company_unclear');
 });
 
 test('ist der Lead bei der Rücknahme nicht lesbar, ist nur Wählbar aus: „unklar“ statt „zurückgenommen“', async () => {

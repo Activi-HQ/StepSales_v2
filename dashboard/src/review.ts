@@ -225,19 +225,20 @@ export async function runReview(
     // Sperre oder ein Lauf von lead-core dazwischen, hätte die Freigabe sie überschrieben.
     const f = written?.fields;
     const approved = !!f && f['Prüfung Entscheidung'] === 'freigegeben' && f['Eligibility Status'] === 'eligible' && f['Wählbar'] === true;
-    let safe = !!f && approved && !hardStop(f) && sameAsSeen(f, req.seen) && sameCompany(fresh.fields, f);
-    if (safe && f) {
+    // Warum die Freigabe nicht stehen bleiben darf; null = sie gilt. Der Grund steht im Fehler-Log.
+    let cause = f ? hardStop(f) ?? (approved && sameAsSeen(f, req.seen) && sameCompany(fresh.fields, f) ? null : 'review_changed') : 'review_changed';
+    if (!cause && f) {
       try {
-        safe = (await companyStop(w, f)) === null;
+        cause = await companyStop(w, f);
       } catch {
-        safe = false; // DNC an der Firma nicht prüfbar
+        cause = 'review_company_unclear'; // DNC an der Firma nicht prüfbar
       }
     }
-    if (!safe) {
+    if (cause) {
       const reverted = await takeBack();
       try {
         const what = { done: 'Freigabe zurückgenommen', dial_off: 'Freigabe nicht ganz zurückgenommen, nur Wählbar ausgeschaltet, bitte prüfen', failed: 'Freigabe nicht zurückgenommen, bitte prüfen' }[reverted];
-        await log(`${what}: Leads (${req.id})`, { grund: 'review_changed', zurueckgenommen: reverted === 'done' });
+        await log(`${what}: Leads (${req.id})`, { grund: cause, zurueckgenommen: reverted === 'done' });
       } catch {
         // nichts weiter: die Antwort nennt den Fehler schon
       }
