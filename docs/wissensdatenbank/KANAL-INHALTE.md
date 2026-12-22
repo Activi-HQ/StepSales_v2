@@ -442,7 +442,7 @@ Vorschlag `Berufsfelder`: `gastro_hotel`
 
 ## 5. Die elf aktiven Kanäle
 
-**Vorlage zur Freigabe, Stand 2026-12-22, 18:28 Uhr (#434).** Die Quellen der Tabelle sind am selben Abend erneut gelesen (Web-Lesedienst); die Angaben in `Leistungen` stimmen weiter. Geändert wurden danach zwei Vorschläge: `Leistungen` von indeed.de (kein Betrag, vorsichtiger bei Laufzeit und E-Mail) und der Pitch von Bundle Regional I (nicht alle Portale darin sind regional). In Airtable ist noch nichts eingetragen; das braucht ein eigenes „bestätige“.
+**Vorlage zur Freigabe, Stand 2026-12-22, 18:28 Uhr (#434).** Die Quellen der Tabelle sind am selben Abend erneut gelesen (Web-Lesedienst); die Angaben in `Leistungen` stimmen weiter. Geändert wurden danach zwei Vorschläge: `Leistungen` von indeed.de (kein Betrag, vorsichtiger bei Laufzeit und E-Mail) und der Pitch von Bundle Regional I (nicht alle Portale darin sind regional). **In Airtable eingetragen am 2026-12-22, 18:37 Uhr** (Freigabe Denis, Chat, 18:36 Uhr, #438), bei indeed.de und Bundle Regional I noch mit der Fassung vor dieser Änderung; die neue Fassung dieser zwei braucht ein eigenes „bestätige“.
 
 Beim Eintragen kommen je Kanal `Leistungen` und `Pitch (1 Satz)` aus den Abschnitten unten, `Geprüft am` = 2026-12-22 und diese `Quelle Inhalt` (das Feld fasst eine Adresse, weitere Belege stehen unten):
 
@@ -737,7 +737,7 @@ Angaben der Anbieter über sich selbst, nicht unabhängig geprüft. **Freigabe j
 
 | Kanal | Aussage (Vorschlag) | Art | Quelle Name | Quelle | Hinweis |
 | --- | --- | --- | --- | --- | --- |
-| stepstone.de Pro Plus | Pro Plus bringt ca. 15 % mehr Bewerbungen als Pro | herstellerangabe | StepStone | [StepStone, Einzelanzeigen](https://www.stepstone.de/e-recruiting/produkte/einzelne-stellenanzeigen) | am 2026-12-22 erneut gelesen; die Fußnote mit der Grundlage lag nicht vor |
+| stepstone.de Pro Plus | Pro Plus bringt ca. 15 % mehr Bewerbungen als Pro | herstellerangabe | StepStone | [StepStone, Einzelanzeigen](https://www.stepstone.de/e-recruiting/produkte/einzelne-stellenanzeigen) | **gestrichen** (Denis, Chat, 2026-12-22, 18:36 Uhr); nicht eintragen |
 | stepstone.de Pro, Pro Plus | Die Anzeige läuft auf bis zu 700 Partner-Jobbörsen | herstellerangabe | StepStone | [StepStone, Einzelanzeigen](https://www.stepstone.de/e-recruiting/produkte/einzelne-stellenanzeigen) | – |
 | stellenanzeigen.de 60 Tage | Das Netzwerk umfasst mehr als 500 Partner-Websites | herstellerangabe | stellenanzeigen.de | [stellenanzeigen.de, Anzeige schalten](https://www.stellenanzeigen.de/arbeitgeber/stellenanzeige-schalten/) | andere Seiten desselben Anbieters nennen über 300 oder über 400 |
 | indeed.de 600 € Budget | Gesponserte Anzeigen bekommen dreimal so viele Bewerbungen wie kostenlose | herstellerangabe | Indeed | [Indeed, Preise](https://de.indeed.com/hire/preise) | Vergleich mit kostenlosen Anzeigen, nicht mit anderen Portalen |
