@@ -26,9 +26,11 @@ Implementierung Agent-Seite: `agent/src/stepsales_agent/n8n_client.py`, `sales_a
 | Erfolg | 200 | `{"ok": true, "data": {…}}` |
 | Fachliche Ablehnung | 200 | `{"ok": false, "error": {"code": "…", "message": "…"}}` |
 | Auth/Schema-Fehler | 4xx | `{"ok": false, "error": {"code": "bad_request", …}}` bei Schemafehlern – Agent wiederholt nicht |
-| Technischer Fehler | 5xx | Agent wiederholt einmal, dann „System nicht erreichbar“ |
+| Technischer Fehler | 5xx | Agent wiederholt einmal (`send_payment_link` nie), dann „unklar“, siehe unten |
 
-Timeout Agent-Seite: `STEPSALES_TOOLS_TIMEOUT_S` (Default 8 s).
+Timeout Agent-Seite: `STEPSALES_TOOLS_TIMEOUT_S` (Default 8 s), `send_payment_link` 30 s.
+
+**Unklarer Ausgang (#639, Entscheidung Denis, 2026-12-22, 17:09 Uhr):** Nach Zeitüberschreitung, Verbindungsabbruch, 5xx, unlesbarer Antwort oder `status: sending` kann n8n die Aktion ausgeführt haben. Die Agentin behauptet dann weder Erfolg noch Fehlschlag, sondern sagt, dass die Bestätigung fehlt, und bittet bei Mail oder Rechnung um einen Blick ins Postfach. Der Agent-Code löst danach im selben Gespräch dieselbe Mail (auch an eine andere Adresse), dieselbe Rechnung, dasselbe Angebot und jeden weiteren Zweittermin nicht mehr aus (`ONCE_TOOLS`); eine unklare Mail zählt zur Obergrenze. „Nichts wurde gespeichert oder gesendet“ gilt nur ohne Verbindung oder bei 4xx.
 
 ## Tools
 
@@ -58,7 +60,7 @@ Bis #523 standen E-Mail-Bestätigung, Kaufzusage und bestätigte Anschrift nur i
 | Rückruf (#592) | Tool `confirm_callback(start_iso, confirmed)` läuft nur im Agent, ohne Webhook. Es merkt sich die vereinbarte Rückrufzeit. `log_call_outcome` mit `outcome='callback_agreed'` wird ohne diese Bestätigung abgelehnt; die gespeicherte Zeit kommt aus dem Zustand, nicht aus dem Argument. Eine Korrektur braucht ein neues `confirm_callback` | – (n8n nimmt `callback_agreed` unverändert an; das Kennzeichen gibt es hier noch nicht) |
 | Kaufzusage | `send_payment_link` braucht `purchase_confirmed=true` | verlangt `purchase_confirmed: true`, sonst `purchase_not_confirmed` |
 | Rechnungsanschrift | `send_payment_link` erst, nachdem `save_billing_address` in diesem Gespräch gespeichert hat | Anschrift zählt nur mit `Leads.Rechnungsanschrift bestätigt am`, sonst `billing_address_missing` |
-| Obergrenze Mails | höchstens `MAX_MAILS_PER_CALL` (5) erfolgreiche Mails je Gespräch über alle drei Tools; danach wird jede weitere abgelehnt, auch an eine neu bestätigte Adresse. Der Wert ist eine Startannahme von Claude | zählt nicht mit |
+| Obergrenze Mails | höchstens `MAX_MAILS_PER_CALL` (5) erfolgreiche oder unklare (#639) Mails je Gespräch über alle drei Tools; danach wird jede weitere abgelehnt, auch an eine neu bestätigte Adresse. Der Wert ist eine Startannahme von Claude | zählt nicht mit |
 
 `email_confirmed` und `purchase_confirmed` setzt der Agent-Code, nachdem er seinen Zustand geprüft hat. Das Sprachmodell kann `email_confirmed` nicht selbst angeben. Ob die Person wirklich zugestimmt hat, kann kein Code prüfen: Das meldet weiter das Modell, jetzt aber als eigener Schritt, an den der Empfänger gebunden ist.
 

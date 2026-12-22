@@ -24,7 +24,7 @@ from .campaign import Campaign, CampaignError, call_labels, parse_campaign
 from .hormones import HormoneController
 from .n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
 from .prompts import campaign_block, inbound_campaign_lines
-from .sales_agent import UNAVAILABLE_MESSAGE, CallState, SalesAgent
+from .sales_agent import NO_REPEAT, UNCLEAR_MESSAGE, CallState, SalesAgent, unavailable_message
 
 logger = logging.getLogger("stepsales.inbound")
 
@@ -269,7 +269,7 @@ class InboundAgent(SalesAgent):
             raise ToolError(f"abgelehnt ({exc.code}): {exc.message}") from exc
         except ToolsUnavailable as exc:
             self._state.tool_failures += 1
-            raise ToolError(UNAVAILABLE_MESSAGE) from exc
+            raise ToolError(unavailable_message(exc, tool)) from exc
 
     @function_tool
     async def lookup_caller(
@@ -382,7 +382,8 @@ class InboundAgent(SalesAgent):
         )
         lead_id = str(data.get("lead_id") or "")
         if not _REC.match(lead_id):
-            raise ToolError(UNAVAILABLE_MESSAGE)
+            # n8n meldet Erfolg ohne gültige ID: Der Lead kann angelegt sein (#639)
+            raise ToolError(UNCLEAR_MESSAGE + NO_REPEAT)
         # neu angelegt: weiter wie bei einem unbekannten Anrufer; bestehende Nummer: Rückruf.
         # #521 (M10): Status und DNC des bestehenden Leads gelten; DNC heißt nicht verkaufen.
         created = data.get("created") is True

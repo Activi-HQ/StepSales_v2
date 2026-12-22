@@ -56,9 +56,38 @@ Berufsfeld = Literal[
 
 
 UNAVAILABLE_MESSAGE = (
-    "System gerade nicht erreichbar. Nichts wurde gespeichert oder gesendet. "
-    "Sag das offen und biete an, es per Mail nachzuholen."
+    "System gerade nicht erreichbar. Nichts wurde gespeichert oder gesendet. Sag das offen."
 )
+
+# #639: n8n kann die Aktion ausgeführt haben. Sätze an den Kunden: Denis, 2026-12-22, 17:09 Uhr.
+UNCLEAR_MESSAGE = (
+    "Unklar, ob das ausgeführt wurde; behaupte weder Erfolg noch Fehlschlag. "
+    "Sag: „Ich bekomme gerade keine Bestätigung vom System.“"
+)
+UNCLEAR_MAIL_MESSAGE = (
+    "Unklar, ob die Mail raus ist; behaupte weder Erfolg noch Fehlschlag. "
+    "Sag: „Ich bekomme gerade keine Bestätigung vom System. Bitte schauen Sie kurz in Ihr "
+    "Postfach, ob die Mail angekommen ist.“ Ist nichts da, biete einen Rückruftermin an."
+)
+NO_REPEAT = " Nicht noch einmal auslösen."
+# Ein neuer Aufruf hat einen neuen Idempotency-Key und würde doppelt wirken. Die übrigen Tools
+# lesen nur oder überschreiben denselben Datensatz; log_call_outcome muss wiederholbar bleiben.
+ONCE_TOOLS = frozenset(
+    {
+        "create_offer",
+        "send_followup",
+        "schedule_second_call",
+        "send_payment_link",
+        "create_inbound_lead",
+    }
+)
+
+
+def unavailable_message(exc: ToolsUnavailable, tool: str, *, mail: bool = False) -> str:
+    if not exc.unclear:
+        return UNAVAILABLE_MESSAGE
+    text = UNCLEAR_MAIL_MESSAGE if mail else UNCLEAR_MESSAGE
+    return text + NO_REPEAT if tool in ONCE_TOOLS else text
 
 
 # #523: höchstens so viele Mails je Anruf (Angebot, Zusammenfassung, Material, Terminbestätigung,
@@ -92,6 +121,8 @@ class CallState:
     # 'callback_agreed' geht nur damit an n8n; sonst steht keine Einwilligung im Datensatz.
     confirmed_callback_iso: str | None = None
     mails_sent: int = 0
+    # #639: Aktionen ohne Bestätigung von n8n; der Code löst sie nicht noch einmal aus
+    unclear_actions: dict[tuple[str, ...], str] = field(default_factory=dict)
     # #639: Zusagen, die n8n schon gespeichert hat. Legt die Person danach auf, meldet der Code
     # sie als Ergebnis (main.fallback_outcome); sonst gingen sie verloren.
     second_call_booked: bool = False
@@ -148,15 +179,29 @@ class SalesAgent(Agent):
                 "Der Anrufer ist noch keinem Lead zugeordnet. Erst Firma und Namen klären und "
                 "den Anruf zuordnen oder einen neuen Lead anlegen lassen."
             )
+        # gleiche Aktion auch bei anderer Adresse, Zeit oder Zusammenfassung
+        action = (tool, *(str(args.get(k)) for k in ("followup_type", "offer_id", "kanal_ids")))
+        if action in self._state.unclear_actions:
+            raise ToolError(self._state.unclear_actions[action])
         try:
-            return await self._client.call(tool, args)
+            data = await self._client.call(tool, args)
+            if data.get("status") == "sending":
+                # Wiederholung, während der erste Lauf in n8n noch sendet: nicht bestätigt
+                raise ToolsUnavailable("Versand läuft noch")
+            return data
         except ToolRejected as exc:
             # fachliche Ablehnung: Fakt für das Modell, kein Absturz
             raise ToolError(f"abgelehnt ({exc.code}): {exc.message}") from exc
         except ToolsUnavailable as exc:
             self._state.tool_failures += 1
             logger.warning("tool unavailable", extra={"tool": tool})
-            raise ToolError(UNAVAILABLE_MESSAGE) from exc
+            message = unavailable_message(exc, tool, mail="email" in args)
+            if exc.unclear and tool in ONCE_TOOLS:
+                self._state.unclear_actions[action] = message
+                if "email" in args:
+                    # wie bei duplicate: Der unklare Fall zählt zur Obergrenze
+                    self._state.mails_sent += 1
+            raise ToolError(message) from exc
 
     def _mail_recipient(self, email: str) -> str:
         """Gibt die bestätigte Adresse zurück oder lehnt ab (#523). Der Empfänger kommt aus

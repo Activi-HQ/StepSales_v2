@@ -105,11 +105,70 @@ async def test_business_rejection_becomes_tool_error() -> None:
 
 
 async def test_backend_down_becomes_honest_tool_error() -> None:
-    client = FakeClient({"kanaele_empfehlen": ToolsUnavailable("502")})
+    client = FakeClient({"kanaele_empfehlen": ToolsUnavailable("401", unclear=False)})
     agent, state = _agent(client)
     with pytest.raises(ToolError, match="Nichts wurde gespeichert"):
         await agent.kanaele_empfehlen(None, branche="Bau", region="Köln")
     assert state.tool_failures == 1
+
+
+NO_CONFIRMATION = "„Ich bekomme gerade keine Bestätigung vom System."
+CHECK_INBOX = "Bitte schauen Sie kurz in Ihr Postfach, ob die Mail angekommen ist.“"
+
+
+@pytest.mark.parametrize("answer", [ToolsUnavailable("timeout"), {"status": "sending"}])
+async def test_unclear_mail_is_neither_claimed_nor_sent_again(answer: Any) -> None:
+    """#639: Nach einer Zeitüberschreitung kann die Mail raus sein. Zählt mit, kein zweites Mal."""
+    client = FakeClient({"send_followup": answer})
+    agent, state = _agent(client)
+    await agent.confirm_email(None, email="a@example.com", confirmed=True)
+    for _ in range(2):
+        with pytest.raises(ToolError) as exc:
+            await agent.send_followup(None, email="a@example.com", followup_type="recap")
+        text = str(exc.value)
+        assert NO_CONFIRMATION in text and CHECK_INBOX in text and "Rückruftermin" in text
+        assert "Nichts wurde" not in text
+    # auch nicht an eine andere Adresse
+    await agent.confirm_email(None, email="b@example.com", confirmed=True)
+    with pytest.raises(ToolError, match="Postfach"):
+        await agent.send_followup(None, email="b@example.com", followup_type="recap")
+    assert len(client.calls) == 1 and state.mails_sent == 1
+    # eine andere Mail bleibt möglich
+    client.responses = {}
+    await agent.send_followup(None, email="b@example.com", followup_type="material")
+    assert state.mails_sent == 2
+
+
+async def test_unclear_payment_link_and_appointment() -> None:
+    down = ToolsUnavailable("timeout")
+    client = FakeClient({"send_payment_link": down, "schedule_second_call": down})
+    agent, state = _agent(
+        client,
+        CallState(offer_ids=["OFF-1"], billing_confirmed=True, confirmed_email="a@example.com"),
+    )
+    for _ in range(2):
+        with pytest.raises(ToolError, match="Postfach"):
+            await agent.send_payment_link(
+                None, offer_id="OFF-1", email="a@example.com", purchase_confirmed=True
+            )
+        # Termin ohne Mail: nur der erste Satz
+        with pytest.raises(ToolError) as exc:
+            await agent.schedule_second_call(None, start_iso="2026-12-01T10:30:00+01:00", topic="x")
+        assert NO_CONFIRMATION in str(exc.value) and "Postfach" not in str(exc.value)
+    assert [c[0] for c in client.calls] == ["send_payment_link", "schedule_second_call"]
+    assert state.mails_sent == 1 and not state.payment_link_sent and not state.second_call_booked
+
+
+async def test_mail_that_surely_did_not_run_can_be_sent_later() -> None:
+    client = FakeClient({"send_followup": ToolsUnavailable("refused", unclear=False)})
+    agent, state = _agent(client)
+    await agent.confirm_email(None, email="a@example.com", confirmed=True)
+    with pytest.raises(ToolError, match="Nichts wurde gespeichert"):
+        await agent.send_followup(None, email="a@example.com", followup_type="recap")
+    assert state.mails_sent == 0
+    client.responses = {}
+    await agent.send_followup(None, email="a@example.com", followup_type="recap")
+    assert state.mails_sent == 1
 
 
 async def test_outcome_marked_only_after_successful_write() -> None:
