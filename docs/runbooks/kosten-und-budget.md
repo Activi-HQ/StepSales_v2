@@ -9,7 +9,7 @@ Stand: 2026-12-14 · Dashboard deployt (16:03 Uhr, `main` `28e22bf`), Tagesberic
 
 ## Offen (nicht erfunden)
 
-- **Preise und Budgets entscheidet Denis** (#73, Punkt 8, noch nicht entschieden). Alle zwölf Schlüssel `kosten_*` und `budget_*` sind leer und in Airtable nicht angelegt. Ohne Wert zeigt das Dashboard einen Strich und der Tagesbericht keine Zeile; es gibt keinen Alert.
+- **Preise und Budgets entscheidet Denis** (#73, Punkt 8; Entscheidung vom 2026-12-22, 13:29 Uhr: erst nach dem Pilot). Alle zwölf Schlüssel `kosten_*` und `budget_*` sind leer und in Airtable nicht angelegt. Ohne Wert zeigt das Dashboard einen Strich und der Tagesbericht keine Zeile; es gibt keinen Alert.
 - **Offizielle Preislisten nicht gelesen.** Am 2026-12-10 waren die Preisseiten von LiveKit, OpenAI, sipgate, TheirStack, Stripe und Apify aus der Arbeitsumgebung nicht erreichbar (Netz gesperrt). Im Repo steht deshalb kein Preis. Wer die Werte einträgt, liest sie auf der jeweiligen Preisseite nach und vermerkt das Datum im Issue.
 - Rundet ein Anbieter auf ganze Minuten auf, ist die gerechnete Zahl eine Untergrenze (die Rechnung nimmt die Sekunden genau).
 

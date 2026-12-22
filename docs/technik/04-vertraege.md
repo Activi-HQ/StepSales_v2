@@ -97,7 +97,7 @@ Drei Teile in einem Workflow:
 | Teil | Eingang | Kern |
 | --- | --- | --- |
 | A Rechnung erzeugen | Sub-Workflow „Create invoice“ mit `angebot_id`, `email`, `lead_id` | Prüfungen (Freischaltung, DNC, Testbetrieb, Angebot offen und gültig, Steuersatz, Rechnungsanschrift), dann Stripe-Kunde, Rechnung mit Zahlungsziel, Positionen, Finalisieren, Versand durch Stripe |
-| B Webhook | `POST /webhook/stepsales-stripe` | Ereignis bei Stripe abfragen, nur `invoice.paid`, Betrag und Modus prüfen, dann Zahlung, Angebot und Lead auf `paid` |
+| B Webhook | `POST /webhook/stepsales-stripe` | Signatur prüfen, Ereignis bei Stripe abfragen, nur `invoice.paid`, Betrag und Modus prüfen, dann Zahlung, Angebot und Lead auf `paid` |
 | C Abgleich | täglich | überfällige Rechnungen und bezahlte ohne Webhook ins `Fehler-Log`; bucht nie |
 
 Regeln:

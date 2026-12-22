@@ -33,6 +33,8 @@ In Voice Control (Seite „Leads“) steht der Eligibility-Stand als „Regeln e
 
 ## Gesperrte Leads prüfen (Prüfliste)
 
+**Wer:** Adel, jeden Werktag bis 10:00 Uhr; Vertretung Denis (Entscheidung Denis, 2026-12-22, [`pilot-ablaeufe.md`](../runbooks/pilot-ablaeufe.md)).
+
 Leads mit `Wählbar` = aus und einer `Fehlernotiz` stehen in Voice Control in der **Prüfliste** auf der Übersicht ([02](02-voice-control.md)). Typische Fehlernotizen:
 
 | Fehlernotiz (Wortlaut aus dem Quelltext) | Entstanden durch | Was tun |

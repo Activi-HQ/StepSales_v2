@@ -21,6 +21,8 @@ Betriebsanleitungen. Werden mit den jeweiligen Stufen angelegt:
 | [`stripe-test.md`](stripe-test.md) | 5 | Stripe-Zahlung im Testmodus einrichten und prüfen (#20) |
 | [`n8n-abgleich.md`](n8n-abgleich.md) | 3 ✓ (einmal ausgeführt, 2026-12-10) | Stand in n8n nur lesend mit dem Quelltext vergleichen: Code-Nodes Zeichen für Zeichen, Nodes, Verbindungen, Einstellungen (#283) |
 | [`rotation.md`](rotation.md) | 6 (nicht ausgeführt) | Zugänge tauschen: Reihenfolge je Wert, wo neu erzeugen, wo eintragen, wie prüfen, wann den alten Wert sperren (#232) |
+| [`pilot-ablaeufe.md`](pilot-ablaeufe.md) | 6 | Wer im Pilot was von Hand erledigt: gesperrte Leads, Antworten auf Mails, Storno, abgelaufenes Angebot, Wunsch nach einem Menschen (#73) |
+| [`abfrageliste-entwurf.md`](abfrageliste-entwurf.md) | 6 (Entwurf, nicht freigegeben) | Fragen an den Kunden nach dem Kauf und Pflicht-Häkchen für die Rechte an Text und Logo (#72, #487) |
 | [`incident.md`](incident.md) | 4 | Vorgehen bei Fehlanrufen, falschen Zahlungen, Datenpannen |
 
 Jedes Runbook: Auslöser · Schritte · Kontrolle danach · Eskalation.
