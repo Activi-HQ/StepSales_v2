@@ -201,6 +201,14 @@ class FakeToolsClient:
         # #523: wie n8n nur mit dem Kennzeichen aus dem Agent-Code
         if args.get("email_confirmed") is not True:
             raise ToolRejected("email_not_confirmed", "E-Mail-Adresse ist nicht bestätigt")
+        if args.get("followup_type") == "material":  # #627: Kanäle Pflicht wie in n8n
+            ids = args.get("kanal_ids") or []
+            if not ids:
+                raise ToolRejected("kanal_ids_missing", "Für die Unterlagen fehlen die Kanäle")
+            if len(ids) > 3 or len(set(ids)) != len(ids):
+                raise ToolRejected("kanal_ids_invalid", "Ein bis drei verschiedene kanal_ids")
+            if not set(ids) <= {k["kanal_id"] for k in TEST_KANAELE}:
+                raise ToolRejected("kanal_not_found", "Kanal nicht gefunden oder nicht aktiv")
         # gleiche Antwort wie n8n bei Erfolg; dass nichts versendet wird, steht im Modul-Docstring
         return {"status": "sent"}
 

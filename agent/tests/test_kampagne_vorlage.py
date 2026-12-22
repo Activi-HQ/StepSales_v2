@@ -14,6 +14,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from n8n_code import load_src
+
+from stepsales_agent.campaign import ITEM_MAX, LIST_MAX, NAME_MAX, TEXT_MAX
 
 DIR = Path(__file__).resolve().parents[2] / "docs" / "kampagnen"
 SCHEMA = json.loads((DIR / "kampagne.schema.json").read_text(encoding="utf-8"))
@@ -252,6 +255,83 @@ def test_skill_names_every_pattern_of_the_schema() -> None:
     """#240: Außerhalb des Repos fehlt das Schema; jedes Muster muss im Skill stehen."""
     missing = [p for p in _schema_values(SCHEMA, "pattern") if f"`{p}`" not in SKILL]
     assert not missing, f"Muster fehlen im Skill stepsales-neue-kampagne: {missing}"
+
+
+def _limit(path: str) -> dict[str, Any]:
+    """Teilschema zu einem Pfad wie ``leitfaeden[].fragen``, mit aufgelöstem ``$ref``."""
+    node: dict[str, Any] = SCHEMA
+    for key in path.replace("[]", ".[]").split("."):
+        node = node["items"] if key == "[]" else node["properties"][key]
+        if "$ref" in node:
+            node = SCHEMA["$defs"][node["$ref"].rsplit("/", 1)[1]]
+    return node
+
+
+TEXTS = (
+    "produkt.beschreibung",
+    "kampagne.ziel",
+    "leitfaeden[].ziel",
+    "leitfaeden[].einstieg",
+    "leitfaeden[].positionierung",
+    "inbound.bezug",
+    "aktionen[].info_fuer_agentin",
+)
+LISTS = ("leitfaeden[].fragen", "leitfaeden[].verboten", "inbound.hinweise")
+
+
+def test_schema_allows_nothing_the_agent_would_reject() -> None:
+    """#661: Was die Datei erlaubt, nimmt auch der Agent an (``campaign.py``)."""
+    for path in TEXTS:
+        assert _limit(path)["maxLength"] <= TEXT_MAX, path
+    for path in ("kampagne.name", "leitfaeden[].name"):
+        assert _limit(path)["maxLength"] == NAME_MAX, path
+    for path in LISTS:
+        node = _limit(path)
+        assert (node["maxItems"], node["items"]["maxLength"]) == (LIST_MAX, ITEM_MAX), path
+    # Ein Einwand steht mit seiner Antwort in einer Zeile; die Summe prüft der Import.
+    assert _limit("leitfaeden[].einwaende")["maxItems"] == LIST_MAX
+    for part in ("einwand", "antwort"):
+        assert _limit(f"leitfaeden[].einwaende[].{part}")["maxLength"] == ITEM_MAX - len("x => ")
+
+
+@pytest.mark.parametrize("name", ["dispatcher.ts", "inbound.ts", "tagesbericht.ts"])
+def test_workflows_apply_the_limits_of_the_agent(name: str) -> None:
+    """#661: Die Kopien der Prüfung in n8n haben dieselben Zahlen wie ``campaign.py``."""
+    src = load_src(name)
+    assert f"l.length <= {LIST_MAX} && l.every((x) => x.length <= {ITEM_MAX})" in src
+    limits = dict(re.findall(r"okText\(\w+\['([^']+)'\], (\d+), \w+\)", src))
+    assert limits == {
+        "Leitfaden": str(NAME_MAX),
+        "Kampagne": str(NAME_MAX),
+        **dict.fromkeys(
+            ("Ziel", "Einstieg", "Positionierung", "Produkt", "Info für die Agentin"),
+            str(TEXT_MAX),
+        ),
+    }
+    if name == "inbound.ts":
+        assert (
+            f"(k.inbound_bezug || '').length <= {TEXT_MAX} && k.inbound_hinweise.length <= "
+            f"{LIST_MAX} && k.inbound_hinweise.every((x) => x.length <= {ITEM_MAX})" in src
+        )
+
+
+def test_skill_and_checklist_name_the_limits_of_the_schema() -> None:
+    checklist = (DIR / "AUFNAHME.md").read_text(encoding="utf-8")
+    for text in (SKILL, checklist):
+        rows = [line for line in text.splitlines() if line.startswith("- `")]
+        for path in TEXTS:
+            pattern = (
+                re.escape(f"`{path}`") + f"[^:]*: höchstens {_limit(path)['maxLength']} Zeichen"
+            )
+            assert any(re.search(pattern, row) for row in rows), path
+        for path in LISTS:
+            want = f"höchstens {LIST_MAX} Einträge zu je {ITEM_MAX} Zeichen"
+            assert any(f"`{path}`" in row and want in row for row in rows), path
+        want = (
+            f"`leitfaeden[].einwaende`: höchstens {LIST_MAX} Einträge; Einwand und Antwort "
+            f"zusammen höchstens {ITEM_MAX - len(' => ')} Zeichen"
+        )
+        assert any(want in row for row in rows)
 
 
 def _object_schemas(schema: dict[str, Any]) -> list[dict[str, Any]]:

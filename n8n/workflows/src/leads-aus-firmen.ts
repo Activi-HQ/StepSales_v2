@@ -1980,7 +1980,8 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     // #518: the number already belongs to a lead of another company
     if (!existing && phoneOfOther && elig.status !== 'blocked') { elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons : [])]; elig.status = 'needs_review'; elig.legal_basis = ''; }
     // #639: age of the ad, size and the like say nothing about a call the company asked for; only DNC does
-    if (existing && !restart && !company.dnc && !leadDnc && inboundRequested(existing)) { elig.status = 'eligible'; elig.reasons = [INBOUND_REQUESTED]; }
+    const requested = existing && !restart && !company.dnc && !leadDnc && inboundRequested(existing);
+    if (requested) { elig.status = 'eligible'; elig.reasons = [INBOUND_REQUESTED]; }
     // #288: the decision of a human on a lead in review
     // #501: a restarted lead is a new case for the human; the old decision does not carry over
     const decided = existing && !restart ? applyReviewDecision(elig, existing) : { fields: {} };
@@ -1995,6 +1996,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
         + (rule ? ' / regel ' + (cleanText(rule['Regel']).slice(0, 60) || rule.id) : ''),
       'Score': score.score,
     };
+    if (requested) delete common['Rechtsgrundlage']; // the ad is not the basis for this call: leave what is stored
     if ((!kept || move) && campaign) common['Kampagne'] = [campaign];
     const liveTitles = [...new Set(newest.filter((p) => p.online).map((p) => p.title).filter(Boolean))];
     if (restart) {
@@ -2146,8 +2148,8 @@ const readConfig = node({
     executeOnce: true,
     alwaysOutputData: true,
     onError: 'continueRegularOutput',
-    notes: 'Wiederansprache (#501): wiederansprache_ab schaltet sie ein (leer oder nicht lesbar = aus); max_attempts und retry_cycles sagen, wann die Wählversuche eines Leads verbraucht sind: nach dem kleineren Wert aus max_attempts und retry_cycles × 4, wie in Agent-Tools; loeschfrist_nicht_kunde_monate sagt, ab wann ein Lead ohne Kontaktdaten als geleert gilt (#629).',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "OR({Schlüssel}='wiederansprache_ab', {Schlüssel}='max_attempts', {Schlüssel}='retry_cycles', {Schlüssel}='loeschfrist_nicht_kunde_monate')", options: { fields: ['Schlüssel', 'Wert'] } },
+    notes: 'Wiederansprache (#501): wiederansprache_ab schaltet sie ein (leer oder nicht lesbar = aus); max_attempts und retry_cycles sagen, wann die Wählversuche eines Leads verbraucht sind: nach dem kleineren Wert aus max_attempts und retry_cycles × 4, wie in Agent-Tools; loeschfrist_nicht_kunde_monate sagt, ab wann ein Lead ohne Kontaktdaten als geleert gilt (#629); leads_nur_testdaten: nur der Wert false lässt echte Leads zu, sonst schreibt der Lauf nur Leads mit Testdaten (#650).',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "OR({Schlüssel}='wiederansprache_ab', {Schlüssel}='max_attempts', {Schlüssel}='retry_cycles', {Schlüssel}='loeschfrist_nicht_kunde_monate', {Schlüssel}='leads_nur_testdaten')", options: { fields: ['Schlüssel', 'Wert'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recCFGTEST000001', 'Schlüssel': 'wiederansprache_ab', Wert: '' } }]
@@ -2178,9 +2180,15 @@ const numOr = (v, d) => { const n = Number(v || d); return Number.isFinite(n) ? 
 const maxAttempts = Math.max(1, Math.min(numOr(cfg.max_attempts, 12), Math.max(1, numOr(cfg.retry_cycles, 3)) * 4));
 const res = buildLeadRows(rows('Firmen lesen'), rows('Stellenanzeigen lesen'), rows('Leads lesen'), { now: DateTime.now().toISO(), shortageTerms: TERMS, blocklist: BLOCKLIST, campaigns: rows('Kampagnen lesen'), leadRules: rows('Lead-Regeln lesen'), reapproachFrom: cfg.wiederansprache_ab || '', maxAttempts: maxAttempts, deletionMonths: Number(cfg.loeschfrist_nicht_kunde_monate) });
 const out = [];
-res.update.forEach((r) => out.push({ json: Object.assign({ _op: 'update' }, r) }));
-res.create.forEach((r) => out.push({ json: Object.assign({ _op: 'create' }, r) }));
-if (!out.length) out.push({ json: { _op: 'none', skipped: res.skipped } });
+// #650: only the value false lets real leads through. For a known lead its own Testdaten counts:
+// a test company can match a real lead by phone or key.
+const onlyTest = cfg.leads_nur_testdaten !== 'false';
+const testIds = new Set(rows('Leads lesen').filter((l) => l['Testdaten'] === true).map((l) => l.id));
+const update = res.update.filter((r) => !onlyTest || testIds.has(r.id));
+const create = res.create.filter((r) => !onlyTest || r['Testdaten'] === true);
+update.forEach((r) => out.push({ json: Object.assign({ _op: 'update' }, r) }));
+create.forEach((r) => out.push({ json: Object.assign({ _op: 'create' }, r) }));
+if (onlyTest || !out.length) out.push({ json: { _op: 'none', nur_testdaten: onlyTest, echte_ausgelassen: res.update.length + res.create.length - update.length - create.length, skipped: res.skipped } });
 return out;`
     }
   },
@@ -2237,7 +2245,7 @@ const createLead = node({
   output: [{ json: { id: 'recLEADTEST00002' } }]
 });
 
-const note = sticky('## StepSales – Leads aus Firmen\nNur manuell (ADR-0015). Liest Firmen, Stellenanzeigen, Leads; lead-core buildLeadRows.\nNeue Leads nur für eligible / needs_review, immer Wählbar = aus (Mensch schaltet frei).\nBekannte Leads: nur Eligibility, Strategie, Score, Firma-Link – Status/Wählbar/DNC bleiben.\nAusnahme Wiederansprache (#501): Eine neue Anzeige (in Airtable angelegt nach Config wiederansprache_ab) startet einen abgeschlossenen Lead neu – Status new, Wählbar aus, Versuche 0, Kampagne neu nach Priorität. Nie bei DNC. Ohne wiederansprache_ab passiert nichts.\nKampagne (#215): neue Leads und bekannte ohne Kampagne bekommen die passende laufende Kampagne mit der höchsten Priorität; ein Lead wechselt jederzeit in die Kampagne, die nach Priorität gewinnt. Nicht bei DNC, laufendem Anruf, laufendem Kauf oder abgeschlossenem Lead.\nAlter (#215): Ist die Anzeige heute älter als „Anzeige Alter bis Tage“, wird der Lead gesperrt (anzeige_zu_alt); nicht bei vereinbartem Rückruf, Zweittermin, offenem Angebot oder Kauf.\nKein Apify, keine Anrufe. Quelle: templates/leads-aus-firmen.template.ts → scripts/gen_lead_quellen.py', [start, build], { color: 4 });
+const note = sticky('## StepSales – Leads aus Firmen\nNur manuell (ADR-0015). Liest Firmen, Stellenanzeigen, Leads; lead-core buildLeadRows.\nTestschutz (#650): Schreibt nur Leads mit Testdaten, solange Config leads_nur_testdaten nicht false ist. Das Ergebnis von „Leads berechnen“ nennt die ausgelassenen echten Leads.\nNeue Leads nur für eligible / needs_review, immer Wählbar = aus (Mensch schaltet frei).\nBekannte Leads: nur Eligibility, Strategie, Score, Firma-Link – Status/Wählbar/DNC bleiben.\nAusnahme Wiederansprache (#501): Eine neue Anzeige (in Airtable angelegt nach Config wiederansprache_ab) startet einen abgeschlossenen Lead neu – Status new, Wählbar aus, Versuche 0, Kampagne neu nach Priorität. Nie bei DNC. Ohne wiederansprache_ab passiert nichts.\nKampagne (#215): neue Leads und bekannte ohne Kampagne bekommen die passende laufende Kampagne mit der höchsten Priorität; ein Lead wechselt jederzeit in die Kampagne, die nach Priorität gewinnt. Nicht bei DNC, laufendem Anruf, laufendem Kauf oder abgeschlossenem Lead.\nAlter (#215): Ist die Anzeige heute älter als „Anzeige Alter bis Tage“, wird der Lead gesperrt (anzeige_zu_alt); nicht bei vereinbartem Rückruf, Zweittermin, offenem Angebot oder Kauf.\nKein Apify, keine Anrufe. Quelle: templates/leads-aus-firmen.template.ts → scripts/gen_lead_quellen.py', [start, build], { color: 4 });
 
 export default workflow('stepsales-leads-aus-firmen', 'StepSales – Leads aus Firmen')
   .add(start)

@@ -18,6 +18,15 @@ Der Import legt immer nur einen **Entwurf** an. Er startet kein Scraping und kei
 - Datum als `JJJJ-MM-TT`, Rufnummer als `+49…` ohne Leerzeichen.
 - Die Spalte „Heute“ sagt, was das System am 2026-12-09 kann. „geplant“ heißt: Das Feld wird gespeichert, wirkt aber erst nach dem genannten Ticket.
 
+Längen und Anzahl (nie mehr, als „Dispatcher“, „Inbound“ und Agent annehmen; Längeres lehnt der Import ab, nichts wird gekürzt):
+
+- `produkt.beschreibung`: höchstens 600 Zeichen.
+- `leitfaeden[].einstieg` und `leitfaeden[].positionierung`: höchstens 600 Zeichen. `leitfaeden[].ziel` und `kampagne.ziel`: höchstens 400 Zeichen.
+- `leitfaeden[].fragen`, `leitfaeden[].verboten` und `inbound.hinweise`: höchstens 8 Einträge zu je 300 Zeichen.
+- `leitfaeden[].einwaende`: höchstens 8 Einträge; Einwand und Antwort zusammen höchstens 296 Zeichen (die Zeile `Einwand => Antwort` hat höchstens 300).
+- `inbound.bezug`: höchstens 600 Zeichen.
+- `aktionen[].info_fuer_agentin`: höchstens 600 Zeichen.
+
 ## 1. Grunddaten (`kampagne`)
 
 | Frage | Feld | Pflicht | Heute |

@@ -17,6 +17,7 @@ Geprüft wird vor allem:
 
 from __future__ import annotations
 
+import base64
 import copy
 import importlib.util
 import json
@@ -28,6 +29,8 @@ from kampagne_fixture import with_campaign
 from n8n_code import N8N_DIR, SRC_DIR, extract_js, first_json, load_src, run_node
 from test_kampagne_vorlage import KNOWN, SCHEMA, TEMPLATE
 from test_kampagne_vorlage import errors as py_errors
+
+from stepsales_agent.campaign import ITEM_MAX, parse_campaign
 
 GEN = N8N_DIR / "scripts" / "gen_lead_quellen.py"
 NAME = "kampagnen-import"
@@ -50,6 +53,11 @@ NODE_TABLE = {
     "Aktionen anlegen": "Aktionen",
     "Import protokollieren": "Fehler-Log",
 }
+# Hängt die Datei an (Airtable „Upload attachment“), kein Airtable-Node.
+UPLOAD = "Aufnahme-Datei anhängen"
+# Feld-ID wie nach dem Anlegen von Kampagnen.Aufnahme-Datei; heute steht im Quelltext ''.
+FIELD = "fldDATEITEST00001"
+FILE_NAME = f"TEST_IMPORT_1-{SHA[:16]}.json"
 
 
 def _gen() -> Any:
@@ -171,7 +179,7 @@ def req(file: dict[str, Any] | None = None, **fields: Any) -> dict[str, Any]:
 
 
 def write_req(file: dict[str, Any] | None = None, **fields: Any) -> dict[str, Any]:
-    return req(file, nur_pruefen=False, ausgeloest_von="TEST Auslöser", **fields)
+    return req(file, nur_pruefen=False, ausgeloest_von="Denis", **fields)
 
 
 def decide(
@@ -181,6 +189,7 @@ def decide(
     regeln: list[dict[str, Any]] | None = None,
     aktionen: list[dict[str, Any]] | None = None,
     sha: str = SHA,
+    feld: str = FIELD,
 ) -> dict[str, Any]:
     """Node „Entscheiden“ mit dem Bestand, den Airtable geliefert hätte."""
     nodes = {
@@ -191,7 +200,14 @@ def decide(
         "Lead-Regeln lesen": regeln or [{}],
         "Aktionen lesen": aktionen or [{}],
     }
-    return first_json(run_node(code("Entscheiden"), nodes=nodes, now=NOW))
+    source, n = re.subn(
+        r"^const DATEI_FELD = '\w*';$",
+        f"const DATEI_FELD = '{feld}';",
+        code("Entscheiden"),
+        flags=re.M,
+    )
+    assert n == 1
+    return first_json(run_node(source, nodes=nodes, now=NOW))
 
 
 def rec(prefix: str, n: int) -> str:
@@ -203,7 +219,11 @@ def created(rows: list[dict[str, Any]], prefix: str) -> list[dict[str, Any]]:
     return [{"id": rec(prefix, i + 1), "fields": row} for i, row in enumerate(rows)]
 
 
-def run_chain(dec: dict[str, Any], fail: dict[str, Any] | None = None) -> dict[str, Any]:
+def run_chain(
+    dec: dict[str, Any],
+    fail: dict[str, Any] | None = None,
+    file: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Spielt die Schreibkette nach. ``fail``: Node-Name -> Antworten statt der erfolgreichen.
 
     Rückgabe: die Zeilen, die jeder Schreib-Node bekommen hätte, und was er geantwortet hat.
@@ -213,7 +233,8 @@ def run_chain(dec: dict[str, Any], fail: dict[str, Any] | None = None) -> dict[s
     sent: dict[str, list[dict[str, Any]]] = {}
 
     def call(node: str) -> list[dict[str, Any]]:
-        nodes = {"Entscheiden": [dec], **outputs}
+        call_in = {"body": {"datei": datei() if file is None else file}}
+        nodes = {"Import-Aufruf": [call_in], "Entscheiden": [dec], **outputs}
         return [i["json"] for i in run_node(code(node), nodes=nodes, now=NOW)]
 
     def write(node: str, rows: list[dict[str, Any]], prefix: str) -> None:
@@ -232,6 +253,10 @@ def run_chain(dec: dict[str, Any], fail: dict[str, Any] | None = None) -> dict[s
         outputs["Kampagne ergänzen"] = fail.get(
             "Kampagne ergänzen", [{"id": first[0]["id"], "fields": {}}]
         )
+    upload = call("Datei vorbereiten")
+    if upload:
+        sent[UPLOAD] = upload
+        outputs[UPLOAD] = fail.get(UPLOAD, [{"id": upload[0]["record_id"], "fields": {}}])
     write("Leitfäden anlegen", call("Leitfäden vorbereiten"), "LEIT")
     write("Lead-Regel anlegen", call("Lead-Regel vorbereiten"), "REGEL")
     write("Aktionen anlegen", call("Aktionen vorbereiten"), "AKT")
@@ -461,7 +486,7 @@ def test_incomplete_file_is_refused_with_the_missing_path(
 ) -> None:
     data = datei()
     del _at(data, missing[:-1])[missing[-1]]
-    out = request({"datei": data, "nur_pruefen": False, "ausgeloest_von": "TEST Auslöser"})
+    out = request({"datei": data, "nur_pruefen": False, "ausgeloest_von": "Denis"})
     assert out["valid"] is False
     error = out["response"]["error"]
     assert error["code"] == "bad_request" and "nichts geschrieben" in error["message"]
@@ -555,6 +580,66 @@ def test_extra_checks_never_echo_content_either() -> None:
     assert allowed == {tuple(v) for v in CHOICES.values()}
 
 
+def test_file_at_every_limit_gives_a_guide_the_agent_accepts() -> None:
+    """#661: Eine Datei an allen Grenzen ergibt eine Kampagne, die der Agent annimmt."""
+    data = datei()
+    data["produkt"]["beschreibung"] = "p" * 600
+    guide = data["leitfaeden"][0]
+    guide.update(ziel="z" * 400, einstieg="e" * 600, positionierung="n" * 600)
+    guide.update(fragen=["f" * 300] * 8, verboten=["v" * 300] * 8)
+    guide["einwaende"] = [{"einwand": "e" * 100, "antwort": "a" * 196}] * 8
+    data["inbound"] = {"bezug": "b" * 600, "hinweise": ["h" * 300] * 8}
+    plan = req(data)["plan"]
+    camp, row = plan["kampagne"], plan["leitfaeden"][0]
+    parsed = parse_campaign(
+        {
+            "id": camp["Kampagnen-ID"],
+            "name": camp["Kampagne"],
+            "produkt": camp["Produkt"],
+            "ziel": camp["Ziel"],
+            "inbound_bezug": camp["Inbound-Bezug"],
+            "inbound_hinweise": camp["Inbound-Hinweise"],
+            "leitfaden": {
+                "name": row["Leitfaden"],
+                "version": "1",
+                "ziel": row["Ziel"],
+                "einstieg": row["Einstieg"],
+                "positionierung": row["Positionierung"],
+                "fragen": row["Fragen"],
+                "einwaende": row["Einwände"],
+                "verboten": row["Verboten"],
+            },
+        }
+    )
+    assert len(parsed.leitfaden.einwaende) == 8 and len(parsed.inbound_hinweise) == 8
+
+
+def test_objection_line_over_the_limit_is_refused() -> None:
+    data = datei()
+    data["leitfaeden"][0]["einwaende"] = [{"einwand": "e" * 100, "antwort": "a" * 197}]
+    out = request({"datei": data})
+    assert out["response"]["error"]["fehler"] == [
+        {"pfad": "$.leitfaeden[0].einwaende[0]", "art": "zeile_zu_lang"}
+    ]
+    assert lib("KI_ZEILE_MAX") == ITEM_MAX
+
+
+@pytest.mark.parametrize(("emojis", "ok"), [(138, True), (139, False)])
+def test_objection_line_is_counted_like_the_dispatcher_counts(emojis: int, ok: bool) -> None:
+    """Ein Emoji zählt im Dispatcher doppelt (``.length``). Nach Codepoints gezählt käme die Zeile
+    durch den Import, und der Dispatcher würde den Leitfaden später übergehen (#661)."""
+    entry = {"einwand": "\U0001f600" * emojis, "antwort": "a" * 20}
+    data = datei()
+    data["leitfaeden"][0]["einwaende"] = [entry]
+    assert request({"datei": data})["valid"] is ok
+    line = f"{entry['einwand']} => {entry['antwort']}"
+    assert len(line) < ITEM_MAX
+    source = extract_js(load_src("dispatcher.ts"), "Select calls")
+    helpers = re.findall(r"^const (?:lines|okLines) = .*$", source, re.M)
+    assert len(helpers) == 2
+    assert run_node("\n".join([*helpers, f"return okLines({js(line)});"])) is ok
+
+
 def test_error_list_is_capped() -> None:
     data = datei()
     data["lead_regel"]["suchbegriffe"] = [1] * 500
@@ -575,10 +660,14 @@ def test_error_list_is_capped() -> None:
         (
             {"datei": "DATEI", "nur_pruefen": False, "ausgeloest_von": " "},
             "anfrage.ausgeloest_von",
-            "muster",
+            "wert_nicht_erlaubt",
         ),
-        ({"datei": "DATEI", "ausgeloest_von": "x" * 121}, "anfrage.ausgeloest_von", "muster"),
-        ({"datei": "DATEI", "ausgeloest_von": 7}, "anfrage.ausgeloest_von", "muster"),
+        (
+            {"datei": "DATEI", "ausgeloest_von": "x" * 121},
+            "anfrage.ausgeloest_von",
+            "wert_nicht_erlaubt",
+        ),
+        ({"datei": "DATEI", "ausgeloest_von": 7}, "anfrage.ausgeloest_von", "wert_nicht_erlaubt"),
         (
             {"datei": "DATEI", "bei_vorhandener_kampagne": "ueberschreiben"},
             "anfrage.bei_vorhandener_kampagne",
@@ -782,13 +871,17 @@ def test_every_row_the_chain_sends_fits_the_airtable_schema() -> None:
         }
     )
     run = run_chain(decide(write_req(data, testdaten=True)))
-    assert set(run["sent"]) == set(NODE_TABLE) - {"Kampagne ergänzen"}
+    assert set(run["sent"]) == set(NODE_TABLE) - {"Kampagne ergänzen"} | {UPLOAD}
     for node, rows in run["sent"].items():
+        if node == UPLOAD:
+            continue
         for row in rows:
             _check_row(NODE_TABLE[node], row)
     fill = run_chain(_ergaenzen(kampagne={"Notiz": ""}))
     assert "Kampagne ergänzen" in fill["sent"]
     for node, rows in fill["sent"].items():
+        if node == UPLOAD:
+            continue
         for row in rows:
             _check_row(NODE_TABLE[node], row)
 
@@ -1004,10 +1097,10 @@ def test_dry_run_shows_what_would_be_created_and_writes_nothing() -> None:
 def test_new_campaign_is_written_only_with_the_switch() -> None:
     dec = decide(write_req(datei_name="TEST-kampagne.json"))
     assert dec["schreiben"] is True and dec["fall"] == "neu" and "response" not in dec
-    assert dec["wer"] == "TEST Auslöser" and dec["datei"]["name"] == "TEST-kampagne.json"
+    assert dec["wer"] == "Denis" and dec["datei"]["name"] == "TEST-kampagne.json"
     note = dec["anlegen"]["kampagne"]["Notiz"]
     assert note.startswith("Import unvollständig: Lauf ki-20261210-140000")
-    assert "TEST-kampagne.json" in note and SHA[:16] in note and "TEST Auslöser" in note
+    assert "TEST-kampagne.json" in note and SHA[:16] in note and "Denis" in note
 
 
 @pytest.mark.parametrize("sha", ["", "abc", None, "AB" * 32, "zz" * 32])
@@ -1060,6 +1153,7 @@ def test_campaign_outside_entwurf_is_never_changed(
     assert dec["anlegen"] == {
         "kampagne": None,
         "fuellen": None,
+        "datei": None,
         "leitfaeden": [],
         "lead_regel": None,
         "aktionen": [],
@@ -1169,6 +1263,7 @@ def test_choice_closes_the_note_when_only_the_final_step_was_missing() -> None:
     run = run_chain(dec)
     assert set(run["sent"]) == {
         "Kampagne ergänzen",
+        UPLOAD,
         "Kampagne abschließen",
         "Import protokollieren",
     }
@@ -1179,12 +1274,93 @@ def test_choice_closes_the_note_when_only_the_final_step_was_missing() -> None:
 def test_choice_with_nothing_missing_writes_nothing() -> None:
     plan = req()["plan"]
     dec = _ergaenzen(
-        kampagne={**plan["kampagne"], "Notiz": "TEST Notiz"},
+        kampagne={
+            **plan["kampagne"],
+            "Notiz": "TEST Notiz",
+            "Aufnahme-Datei": [{"id": "attTEST", "filename": FILE_NAME}],
+        },
         leitfaeden=as_airtable(plan["leitfaeden"], "LEIT", Kampagne=[CAMP_REC]),
         regeln=as_airtable([plan["lead_regel"]], "REGEL", Kampagne=[CAMP_REC]),
         aktionen=as_airtable(plan["aktionen"], "AKT", Kampagne=[CAMP_REC]),
     )
     assert dec["schreiben"] is False and dec["response"]["data"]["nichts_zu_tun"] is True
+
+
+# ---------- Entscheidung vom 2026-12-22: Datei an der Kampagne, Auslöser ----------
+
+
+def test_file_is_attached_as_it_was_hashed() -> None:
+    file = datei()
+    run = run_chain(decide(write_req(file)), file=file)
+    row = run["sent"][UPLOAD][0]
+    assert row["record_id"] == rec("KAMP", 1) and row["field_id"] == FIELD
+    assert row["filename"] == FILE_NAME
+    text = base64.b64decode(row["file"]).decode()
+    assert json.loads(text) == file
+    # Derselbe Text wie im Fingerabdruck: Der SHA-256 im Protokoll passt zur Datei am Datensatz.
+    assert text == json.dumps(file, ensure_ascii=False, indent=2)
+    assert "JSON.stringify($('Import-Aufruf').first().json.body.datei, null, 2)" in _node(
+        "Datei-Fingerabdruck"
+    )
+    node = _node(UPLOAD)
+    assert "https://content.airtable.com/v0/appLXW1HK6fe213yO/{{ $json.record_id }}/" in node
+    assert "{{ $json.field_id }}/uploadAttachment" in node
+
+
+@pytest.mark.parametrize("wahl", ["neu", "ergaenzen"])
+def test_without_the_attachment_field_nothing_is_written(wahl: str) -> None:
+    kampagnen = None if wahl == "neu" else [_existing()]
+    request_ = write_req(bei_vorhandener_kampagne="fehlendes_ergaenzen")
+    dec = decide(request_, kampagnen=kampagnen, feld="")
+    assert dec["schreiben"] is False and dec["response"]["ok"] is False
+    assert dec["response"]["error"]["code"] == "feld_nicht_angelegt"
+    assert dec["response"]["data"] == {"feld": "Kampagnen.Aufnahme-Datei"}
+    # „Nur prüfen“ geht weiter und sagt, dass das Feld fehlt.
+    data = decide(req(), feld="")["response"]["data"]
+    assert data["wuerde_anhaengen"] == {"name": FILE_NAME, "feld_angelegt": False}
+
+
+def test_embedded_field_id_is_the_one_from_the_airtable_schema() -> None:
+    field = TABLES["Kampagnen"].get("Aufnahme-Datei", {"id": ""})
+    assert f"const DATEI_FELD = '{field['id']}';" in code("Entscheiden")
+
+
+def test_second_run_attaches_a_file_only_when_this_one_is_missing() -> None:
+    same = [{"id": "attTEST", "filename": FILE_NAME}]
+    dec = _ergaenzen(kampagne={"Aufnahme-Datei": same})
+    assert dec["anlegen"]["datei"] is None and UPLOAD not in run_chain(dec)["sent"]
+    # Eine andere Datei bleibt liegen, diese kommt dazu: Der Aufruf von Airtable ersetzt nichts.
+    dec = _ergaenzen(kampagne={"Aufnahme-Datei": [{"id": "attALT", "filename": "TEST-alt.json"}]})
+    assert (
+        dec["anlegen"]["datei"] == FILE_NAME and "Aufnahme-Datei" not in dec["anlegen"]["fuellen"]
+    )
+    assert run_chain(dec)["sent"][UPLOAD][0]["record_id"] == CAMP_REC
+
+
+def test_file_too_big_for_an_attachment_is_refused() -> None:
+    data = datei()
+    data["produkt"]["abschlussweg"] = ["angebot_per_mail"] * 200_000
+    out = request({"datei": data})
+    assert out["valid"] is False
+    assert out["response"]["error"]["fehler"] == [{"pfad": "$", "art": "datei_zu_gross"}]
+
+
+@pytest.mark.parametrize("name", ["Denis", "Adel"])
+def test_denis_and_adel_may_write(name: str) -> None:
+    assert request({"datei": datei(), "nur_pruefen": False, "ausgeloest_von": name})["wer"] == name
+
+
+@pytest.mark.parametrize("name", ["Claude", "denis", "Denis ", "TEST Person", "", 7, ["Denis"]])
+def test_nobody_else_may_write(name: Any) -> None:
+    out = request({"datei": datei(), "nur_pruefen": False, "ausgeloest_von": name})
+    assert out["valid"] is False
+    assert out["response"]["error"]["fehler"] == [
+        {
+            "pfad": "anfrage.ausgeloest_von",
+            "art": "wert_nicht_erlaubt",
+            "erlaubt": ["Denis", "Adel"],
+        }
+    ]
 
 
 # ---------- Schreibkette: Reihenfolge, Abbruch, Protokoll ----------
@@ -1211,6 +1387,7 @@ def test_write_chain_creates_everything_linked_and_closes_the_note() -> None:
     assert data["protokoll"] is True and "fehlgeschlagen" not in data
     assert {k: len(v) for k, v in data["geschrieben"].items()} == {
         "kampagne": 1,
+        "datei": 1,
         "leitfaeden": 2,
         "lead_regel": 1,
         "aktionen": 2,
@@ -1226,7 +1403,7 @@ def test_log_says_who_when_and_which_file_without_any_content() -> None:
     assert log["Workflow"] == "StepSales – Kampagnen-Import" and log["Testdaten"] is True
     assert log["Erledigt von"] == "Kampagnen-Import" and "Ausführungs-ID" not in log
     message = json.loads(log["Meldung"])
-    assert message["wer"] == "TEST Auslöser"
+    assert message["wer"] == "Denis"
     assert message["wann"] == "2026-12-10T13:00:00.000Z" == log["Zeit"]
     assert message["datei"] == {
         "name": "TEST-kampagne.json",
@@ -1248,6 +1425,12 @@ def test_log_says_who_when_and_which_file_without_any_content() -> None:
             "Kampagne anlegen",
             [{"error": "x"}],
             "kampagne",
+            [UPLOAD, "Leitfäden anlegen", "Lead-Regel anlegen", "Aktionen anlegen"],
+        ),
+        (
+            UPLOAD,
+            [{"error": "x"}],
+            "datei",
             ["Leitfäden anlegen", "Lead-Regel anlegen", "Aktionen anlegen"],
         ),
         (
@@ -1336,7 +1519,7 @@ def test_execution_id_goes_into_the_log_when_n8n_provides_it() -> None:
 
 def test_outputs_of_nodes_that_did_not_run_count_as_nothing() -> None:
     names = lib("KI_NODES")
-    assert set(names.values()) == set(NODE_TABLE)
+    assert set(names.values()) == set(NODE_TABLE) | {UPLOAD}
     for name in names.values():
         assert f"name: '{name}'" in SRC, name
     out = run_node(
@@ -1389,6 +1572,7 @@ def test_every_write_node_comes_after_the_write_switch() -> None:
     for handle in (
         "createCampaign",
         "fillCampaign",
+        "uploadFile",
         "createGuides",
         "createRule",
         "createActions",
@@ -1403,7 +1587,7 @@ def test_every_write_node_comes_after_the_write_switch() -> None:
 
 
 def test_write_nodes_report_errors_instead_of_stopping_silently() -> None:
-    for name in NODE_TABLE:
+    for name in [*NODE_TABLE, UPLOAD]:
         node = _node(name)
         assert "onError: 'continueRegularOutput'" in node, name
         assert "typecast" not in node, name

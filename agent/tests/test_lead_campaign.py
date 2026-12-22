@@ -334,6 +334,8 @@ def test_requested_inbound_call_keeps_its_release() -> None:
         return r["update"][0]["Eligibility Status"], r["update"][0]["Eligibility Gründe"]
 
     assert status() == ("eligible", "inbound_requested")
+    row = build([firma()], [], [lead], [], [])["update"][0]
+    assert "Rechtsgrundlage" not in row  # eine eingetragene bleibt stehen
     assert status(**{"Eligibility Gründe": ""})[0] == "blocked"
     assert status(**{"Nächster Schritt": "offer_promised"})[0] == "blocked"
     assert status(**{"Prüfung Entscheidung": "abgelehnt"})[0] == "blocked"

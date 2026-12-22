@@ -77,7 +77,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 
 | Workflow | Auslöser | Läufe je Arbeitstag / Wochenendtag | Airtable-Nodes (lesen / schreiben) | direkte HTTP-Aufrufe | ruft auf | üblicher Weg | längster Weg |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Agent-Tools | Webhook | nach Bedarf | 25 (16 / 9) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
+| Agent-Tools | Webhook | nach Bedarf | 26 (17 / 9) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
 | Alert | Zeitplan `*/10 * * * *` | 144 / 144 | 6 (4 / 2) | 0 | – | 4 (nichts zu melden) | 6 (ein neuer Eintrag, eine Meldung) |
 | Anzeigentext nachtragen (einmalig) | manuell | nach Bedarf | 4 (2 / 2) | 0 | – | 424 (Nachtrag (einmalig, erledigt)) | 424 (Nachtrag (einmalig, erledigt)) |
 | Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 19 (15 / 4) | 0 | – | 11 (Anrufzeit, alle Leitungen belegt) | 19 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
@@ -86,7 +86,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Follow-up-Sequenz | Zeitplan `0 10 * * 1-5` | 1 / 0 | 7 (7 / 0) | 0 | Mail senden | 7 (Angebote da, kein Follow-up fällig) | 15 (ein Follow-up fällig) |
 | Import Stichprobe → Leads | manuell | nach Bedarf | 2 (1 / 1) | 0 | – | 201 (Stichprobe importieren) | 201 (Stichprobe importieren) |
 | Inbound | Webhook | nach Bedarf | 17 (11 / 6) | 0 | – | 10 (lookup_caller, Anrufer bekannt) | 10 (lookup_caller, Anrufer bekannt) |
-| Kampagnen-Import | Webhook | nach Bedarf | 11 (4 / 7) | 0 | – | 4 (nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt) | 58 (neue Kampagne anlegen) |
+| Kampagnen-Import | Webhook | nach Bedarf | 11 (4 / 7) | 1 | – | 4 (nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt) | 59 (neue Kampagne anlegen) |
 | Lead-Quellen (TheirStack) | manuell, Webhook, Zeitplan `5 * * * *` | 24 / 24, sonst nach Bedarf | 18 (8 / 10) | 1 | – | 1 (Zeitplan, nicht fällig oder Scraping aus) | 1.084 (Import aus TheirStack) |
 | Lead-Quellen (Apify) | manuell | nach Bedarf | 6 (2 / 4) | 0 | – | 305 (Import aus Apify) | 305 (Import aus Apify) |
 | Lead-Stichprobe (Apify) | manuell | nach Bedarf | 0 | 0 | – | 0 | 0 |
@@ -116,7 +116,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Agent-Tools | kanaele_empfehlen mit Tabelle Empfehlungsregeln (`kanaele_empfehlen_rules`) | 7 | Load config (1) + Get lead (1) + Find call (1) + Channels: find actions (1) + List active channels (1) + Channels: find statements (1) + Channels: find rules (1) |
 | Agent-Tools | kanal_suchen (ganzer Katalog, 198 Einträge) (`kanal_suchen`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Search: list catalog (2) + Channels: find statements (1) |
 | Agent-Tools | create_offer, neues Angebot (`create_offer`) | 9 | Load config (1) + Get lead (1) + Find call (1) + Offer: find existing (1) + Offer: find package (1) + Offer: find channels (1) + Offer: find actions (1) + Offer: create record (1) + Offer: update lead (1) |
-| Agent-Tools | send_followup, Mail geht raus (`send_followup`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Follow-up: find offer (1) + Follow-up: list packages (1) + Mail senden (8) + Follow-up: mark offer sent (1) |
+| Agent-Tools | send_followup, Mail geht raus (`send_followup`) | 15 | Load config (1) + Get lead (1) + Find call (1) + Follow-up: find offer (1) + Follow-up: list packages (1) + Follow-up: list channels (1) + Mail senden (8) + Follow-up: mark offer sent (1) |
 | Agent-Tools | schedule_second_call mit Bestätigungsmail (`schedule_second_call`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Appointment: find existing (1) + Appointment: create record (1) + Appointment: update lead (1) + Mail senden (8) |
 | Agent-Tools | send_payment_link, Rechnung entsteht (`send_payment_link`) | 13 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (10) |
 | Agent-Tools | send_payment_link, Versand durch Stripe scheitert (`send_payment_link_failed`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (11) |
@@ -141,8 +141,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Inbound | link_inbound_call (`link`) | 9 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Link: get lead (1) + Link: find posting (1) + Link: store call (1) + Link: block dispatcher (1) |
 | Inbound | create_inbound_lead, neuer Lead (`create`) | 8 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Create: find by phone (1) + Create: lead record (1) + Create: store call (1) |
 | Kampagnen-Import | nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt (`check`) | 4 | Kampagne suchen (1) + Leitfäden lesen (1) + Lead-Regeln lesen (1) + Aktionen lesen (1) |
-| Kampagnen-Import | neue Kampagne anlegen (`create`) | 58 | Kampagne suchen (1) + Leitfäden lesen (1) + Lead-Regeln lesen (1) + Aktionen lesen (1) + Kampagne anlegen (1) + Leitfäden anlegen (20, je lf) + Lead-Regel anlegen (1) + Aktionen anlegen (30, je ak) + Kampagne abschließen (1) + Import protokollieren (1) |
-| Kampagnen-Import | vorhandenen Entwurf ergänzen (`add`) | 58 | Kampagne suchen (1) + Leitfäden lesen (1) + Lead-Regeln lesen (1) + Aktionen lesen (1) + Kampagne ergänzen (1) + Leitfäden anlegen (20, je lf) + Lead-Regel anlegen (1) + Aktionen anlegen (30, je ak) + Kampagne abschließen (1) + Import protokollieren (1) |
+| Kampagnen-Import | neue Kampagne anlegen (`create`) | 59 | Kampagne suchen (1) + Leitfäden lesen (1) + Lead-Regeln lesen (1) + Aktionen lesen (1) + Kampagne anlegen (1) + Aufnahme-Datei anhängen (1, HTTP) + Leitfäden anlegen (20, je lf) + Lead-Regel anlegen (1) + Aktionen anlegen (30, je ak) + Kampagne abschließen (1) + Import protokollieren (1) |
+| Kampagnen-Import | vorhandenen Entwurf ergänzen (`add`) | 59 | Kampagne suchen (1) + Leitfäden lesen (1) + Lead-Regeln lesen (1) + Aktionen lesen (1) + Kampagne ergänzen (1) + Aufnahme-Datei anhängen (1, HTTP) + Leitfäden anlegen (20, je lf) + Lead-Regel anlegen (1) + Aktionen anlegen (30, je ak) + Kampagne abschließen (1) + Import protokollieren (1) |
 | Lead-Quellen (TheirStack) | Import aus TheirStack (`import`) | 1.084 | Config lesen (1) + Sperre setzen (1) + Sperren lesen (1) + Kampagnen lesen (1) + Lead-Regeln lesen (1) + Stellenanzeigen lesen (3, je pa) + Quell-Läufe des Monats lesen (1, je pm) + Firmen lesen (3, je pf) + Quell-Läufe speichern (5, je runs) + Firma aktualisieren (51, je known) + Firma anlegen (200, je new) + Firmen neu lesen (10, je pf_again) + Stellenanzeigen speichern (536, je ads_written) + Datensatz hochladen (268, HTTP) + Lauf protokollieren (1) + Sperre lösen (1) |
 | Lead-Quellen (TheirStack) | Nur zählen (Webhook oder Zeitplan ohne scraping_schreiben) (`count_only`) | 10 | Config lesen (1) + Sperre setzen (1) + Sperren lesen (1) + Kampagnen lesen (1) + Lead-Regeln lesen (1) + Stellenanzeigen lesen (3, je pa) + Quell-Läufe des Monats lesen (1, je pm) + Sperre lösen (1) |
 | Lead-Quellen (TheirStack) | Zeitplan, nicht fällig oder Scraping aus (`tick_idle`) | 1 | Config lesen (1) |
@@ -177,8 +177,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Zahlung | Rechnung anlegen (`invoice`) | 10 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: recheck payment (1) + Invoice: store payment (1) + Invoice: update offer (1) + Invoice: update lead (1) + Invoice: store follow-up (1) |
 | Zahlung | Rechnung anlegen, Versand durch Stripe scheitert (`invoice_send_failed`) | 11 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: recheck payment (1) + Invoice: store payment (1) + Invoice: update offer (1) + Invoice: update lead (1) + Invoice: store follow-up (1) + Invoice: write send log (1) |
 | Zahlung | Rechnung gesperrt (`invoice_blocked`) | 6 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: write block log (1) |
-| Zahlung | Stripe meldet bezahlt (`webhook_paid`) | 4 | Webhook: find payment (1) + Webhook: update payment (1) + Webhook: update offer (1) + Webhook: update lead (1) |
-| Zahlung | Stripe meldet anderen Betrag (`webhook_mismatch`) | 3 | Webhook: find payment (1) + Webhook: mark mismatch (1) + Webhook: write log (1) |
+| Zahlung | Stripe meldet bezahlt (`webhook_paid`) | 4 | Webhook: find payment (1) + Webhook: update offer (1) + Webhook: update lead (1) + Webhook: update payment (1) |
+| Zahlung | Stripe meldet anderen Betrag (`webhook_mismatch`) | 3 | Webhook: find payment (1) + Webhook: write log (1) + Webhook: mark mismatch (1) |
 | Zahlung | täglicher Abgleich, nichts auffällig (`daily`) | 1 | Daily: pending payments (1) |
 | Zahlung | täglicher Abgleich, ein Eintrag (`daily_log`) | 2 | Daily: pending payments (1) + Daily: write log (1, je n) |
 
@@ -202,15 +202,15 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 
 | Leitungen | Tempo (Umlauf je Versuch) | Versuche je Arbeitstag | Aufrufe je Monat | Anteil an der Grenze | Anfragen je Sekunde in der Anrufzeit (Mittel) | neue Datensätze in `Anrufe` je Monat |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | niedrig (300 s) | 93 | 208.537 | 209 % | 0,2 | 2.046 |
-| 1 | mittel (150 s) | 186 | 299.839 | 300 % | 0,3 | 4.092 |
-| 1 | hoch (75 s) | 372 | 515.282 | 515 % | 0,6 | 8.184 |
-| 3 | niedrig (300 s) | 279 | 415.419 | 415 % | 0,5 | 6.138 |
-| 3 | mittel (150 s) | 558 | 750.917 | 751 % | 1,0 | 12.276 |
-| 3 | hoch (75 s) | 1.116 | 1.638.310 | 1638 % | 2,3 | 24.552 |
-| 5 | niedrig (300 s) | 465 | 645.131 | 645 % | 0,8 | 10.230 |
-| 5 | mittel (150 s) | 930 | 1.309.105 | 1309 % | 1,8 | 20.460 |
-| 5 | hoch (75 s) | 1.860 | 3.288.970 | 3289 % | 4,9 | 40.920 |
+| 1 | niedrig (300 s) | 93 | 208.639 | 209 % | 0,2 | 2.046 |
+| 1 | mittel (150 s) | 186 | 300.043 | 300 % | 0,3 | 4.092 |
+| 1 | hoch (75 s) | 372 | 515.691 | 516 % | 0,6 | 8.184 |
+| 3 | niedrig (300 s) | 279 | 415.726 | 416 % | 0,5 | 6.138 |
+| 3 | mittel (150 s) | 558 | 751.530 | 752 % | 1,0 | 12.276 |
+| 3 | hoch (75 s) | 1.116 | 1.639.538 | 1640 % | 2,3 | 24.552 |
+| 5 | niedrig (300 s) | 465 | 645.642 | 646 % | 0,8 | 10.230 |
+| 5 | mittel (150 s) | 930 | 1.310.128 | 1310 % | 1,8 | 20.460 |
+| 5 | hoch (75 s) | 1.860 | 3.291.016 | 3291 % | 4,9 | 40.920 |
 
 ### Tabelle E: Verbraucher bei mittlerem Tempo, je Monat
 
@@ -222,14 +222,14 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Nach Zahlung | 25.920 | 25.920 | 25.920 |
 | Agent-Tools: Anrufergebnis | 20.460 | 61.380 | 102.300 |
 | Alert | 17.280 | 17.280 | 17.280 |
-| Agent-Tools im Gespräch | 14.036 | 42.107 | 70.178 |
+| Agent-Tools im Gespräch | 14.240 | 42.720 | 71.201 |
 | Lead-Nachschub (Import) | 8.717 | 26.152 | 43.586 |
 | LiveKit-Ereignisse | 8.184 | 24.552 | 40.920 |
 | Ergebnisabgleich | 7.920 | 7.920 | 7.920 |
 | Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.802 | 19.243 | 31.632 |
 | Inbound (Rückrufe) | 2.292 | 8.839 | 18.005 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 1.008 | 1.008 | 1.008 |
-| **Summe** | **299.839** | **750.917** | **1.309.105** |
+| **Summe** | **300.043** | **751.530** | **1.310.128** |
 
 ### Tabelle F: Vorschläge, Ersparnis bei mittlerem Tempo
 
@@ -242,13 +242,13 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 44.044 | 68.508 | 92.972 |
 | V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 27.456 | 48.576 | 48.576 |
 | | **V1 bis V4 und V6 zusammen** | **114.983** | **267.850** | **499.768** |
-| | Verbrauch danach | 184.856 (185 %) | 483.067 (483 %) | 809.337 (809 %) |
+| | Verbrauch danach | 185.060 (185 %) | 483.680 (484 %) | 810.360 (810 %) |
 
 ### Tabelle G: Wie viele Wählversuche passen in die Grenze
 
 | Budget für StepSales je Monat | Wählversuche je Arbeitstag, Stand `main` | nach V1 bis V4 und V6 |
 | --- | --- | --- |
-| 100.000 (100 % der Grenze) | 0 bis 2 (untere Zahl: die Grundlast liegt über dem Budget) | 61 bis 67 |
+| 100.000 (100 % der Grenze) | 0 bis 2 (untere Zahl: die Grundlast liegt über dem Budget) | 60 bis 67 |
 | 85.000 (85 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 39 bis 47 |
 | 60.000 (60 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 5 bis 12 |
 

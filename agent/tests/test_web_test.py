@@ -178,6 +178,21 @@ def test_web_test_true_is_case_insensitive(monkeypatch) -> None:
     assert load_settings().tools_webhook_url == ""
 
 
+async def test_fake_material_mail_needs_known_channels_like_n8n() -> None:
+    client = FakeToolsClient(call_id=ROOM)
+    args = {"email": "t@example.invalid", "email_confirmed": True, "followup_type": "material"}
+    for ids, code in (
+        (None, "kanal_ids_missing"),
+        (["recWEBTESTKANAL01"] * 2, "kanal_ids_invalid"),
+        (["recUNBEKANNT000001"], "kanal_not_found"),
+    ):
+        with pytest.raises(ToolRejected) as exc:
+            await client.call("send_followup", args | {"kanal_ids": ids})
+        assert exc.value.code == code
+    ok = await client.call("send_followup", args | {"kanal_ids": ["recWEBTESTKANAL01"]})
+    assert ok == {"status": "sent"}
+
+
 async def test_fake_tools_reject_unconfirmed_mail_like_n8n() -> None:
     """#523: Der Browser-Test lehnt wie n8n ab, wenn das Kennzeichen aus dem Agent-Code fehlt."""
     client = FakeToolsClient(call_id=ROOM)

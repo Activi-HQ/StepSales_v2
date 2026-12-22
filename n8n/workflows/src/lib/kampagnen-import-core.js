@@ -8,7 +8,7 @@
 //   get Aktiv = false, Scraping aktiv = false. Rechtsgrundlage and Leitfaden-Version are never set.
 // - Nothing is overwritten and nothing is deleted.
 
-const KAMPAGNEN_IMPORT_VERSION = '2026-12-10.2';
+const KAMPAGNEN_IMPORT_VERSION = '2026-12-22.2';
 
 // The keywords docs/kampagnen/kampagne.schema.json uses. Same list as KNOWN in
 // agent/tests/test_kampagne_vorlage.py; a test compares both. An unknown keyword throws: a rule
@@ -18,7 +18,19 @@ const KI_KEYWORDS = ['$schema', '$id', '$defs', '$ref', 'title', 'description', 
   'minimum', 'maximum', 'pattern'];
 const KI_MAX_ERRORS = 100;
 const KI_REQUEST_FIELDS = ['datei', 'nur_pruefen', 'bei_vorhandener_kampagne', 'ausgeloest_von', 'datei_name', 'testdaten'];
-// What a second run may do with a campaign that already exists. More than this is an owner decision.
+// Who may trigger a write run (owner decision 2026-12-22, #245). The caller states the name; the
+// webhook secret cannot tell people apart.
+const KI_AUSLOESER = ['Denis', 'Adel'];
+// The intake file is attached to the campaign (same decision). Airtable "Upload attachment" takes at
+// most 5 MB per file; a bigger file is refused before anything is written.
+const KI_DATEI_FELD = 'Aufnahme-Datei';
+const KI_DATEI_MAX_BYTES = 5000000;
+// Dispatcher and agent (ITEM_MAX in campaign.py) reject a guide with a longer line; an objection and its
+// answer share one line, which the schema cannot express. Counted with .length like okLines in the
+// dispatcher (an emoji counts twice): by code points a line could pass here and be skipped there.
+const KI_ZEILE_MAX = 300;
+const KI_FIELD_ID = /^fld[A-Za-z0-9]{14}$/;
+// What a second run may do with a campaign that already exists: only add (same decision).
 const KI_WAHL = ['nichts', 'fehlendes_ergaenzen'];
 const KI_RECORD_ID = /^rec[A-Za-z0-9]{14}$/;
 const KI_SHA256 = /^[a-f0-9]{64}$/;
@@ -29,6 +41,7 @@ const KI_WORKFLOW = 'StepSales – Kampagnen-Import';
 const KI_NODES = {
   kampagne_neu: 'Kampagne anlegen',
   kampagne_fuellen: 'Kampagne ergänzen',
+  datei: 'Aufnahme-Datei anhängen',
   leitfaeden: 'Leitfäden anlegen',
   lead_regel: 'Lead-Regel anlegen',
   aktionen: 'Aktionen anlegen',
@@ -93,7 +106,8 @@ const KI_MAP_SPECIAL = ['leitfaeden[].portal', 'leitfaeden[].einwaende[].einwand
   'aktionen[].gilt_fuer.wert'];
 // The schema fixes these to one value; the import sets the matching Airtable value itself or needs none.
 const KI_FIXED = ['format_version', 'kampagne.status', 'kampagne.sprache', 'lead_regel.scraping.aktiv'];
-// Intake fields that have no place in Airtable today. They are reported, never dropped silently.
+// Intake fields that have no place in Airtable today. They stay in the attached file only and are
+// reported, never dropped silently.
 // kein_feld: no field in airtable/schema.md. feld_nicht_angelegt: field proposed, not created (#231).
 // setzt_der_owner: the field exists, but the value is an owner decision (Kampagnen.Rechtsgrundlage).
 const KI_NOT_STORED = [
@@ -263,14 +277,22 @@ function kiEinsatz(portal, choices) {
   return kiArr(choices.einsatz).includes(p) ? p : '';
 }
 
+// The attachment: exactly the text the node "Datei-Fingerabdruck" hashes, so the SHA-256 in the log
+// matches the attached file.
+function kiFileText(file) {
+  return JSON.stringify(file, null, 2);
+}
+
 // Checks beyond the schema. They only cover what Airtable would refuse in the middle of the write
 // (a date that does not exist, a select value Airtable does not have) or what the row format
-// cannot carry (two entries with the same name, "=>" inside an objection, a whole-number field with decimals).
+// cannot carry (two entries with the same name, "=>" inside an objection, a whole-number field with decimals),
+// or what does not fit into an attachment, or a line that dispatcher and agent would reject later.
 // file has passed kiSchemaErrors. choices: { quellen, einsatz, kanal_art } from airtable/schema.json.
 function kiExtraErrors(file, choices) {
   const out = [];
   const add = (pfad, art, erlaubt) => out.push(erlaubt ? { pfad, art, erlaubt: erlaubt.slice() } : { pfad, art });
   const date = (pfad, v) => { if (v != null && !kiRealDate(v)) add(pfad, 'kein_datum'); };
+  if (Buffer.byteLength(kiFileText(file), 'utf8') > KI_DATEI_MAX_BYTES) add('$', 'datei_zu_gross');
   if (!kiLine(file.kampagne.name)) add('$.kampagne.name', 'leer');
   date('$.kampagne.start', file.kampagne.start);
   date('$.kampagne.ende', file.kampagne.ende);
@@ -300,6 +322,7 @@ function kiExtraErrors(file, choices) {
       if (!kiLine(e.einwand)) add(base + '.einwand', 'leer');
       else if (kiLine(e.einwand).indexOf('=>') >= 0) add(base + '.einwand', 'trennzeichen_im_text');
       if (!kiLine(e.antwort)) add(base + '.antwort', 'leer');
+      if (kiObjectionLine(e).length > KI_ZEILE_MAX) add(base, 'zeile_zu_lang');
     });
   });
   file.aktionen.forEach((a, i) => {
@@ -315,6 +338,10 @@ function kiExtraErrors(file, choices) {
     }
   });
   return out;
+}
+
+function kiObjectionLine(e) {
+  return kiLine(e.einwand) + ' => ' + kiLine(e.antwort);
 }
 
 function kiConvert(kind, v) {
@@ -353,7 +380,7 @@ function kiPlan(file, choices, opts) {
   const leitfaeden = file.leitfaeden.map((lf) => {
     const row = kiRow(lf, KI_MAP_LEITFADEN);
     row['Einsatz'] = kiEinsatz(lf.portal, choices);
-    const objections = lf.einwaende.map((e) => kiLine(e.einwand) + ' => ' + kiLine(e.antwort)).join('\n');
+    const objections = lf.einwaende.map(kiObjectionLine).join('\n');
     if (objections) row['Einwände'] = objections;
     // Never usable by a call as imported: no Version, Status Entwurf, no release.
     row['Status'] = 'Entwurf';
@@ -418,12 +445,10 @@ function kiRequest(body, schema, choices, nowStamp) {
     if (typeof body.datei_name !== 'string' || !/^[A-Za-z0-9._ -]{1,120}$/.test(body.datei_name)) errs.push({ pfad: 'anfrage.datei_name', art: 'muster' });
     else dateiName = body.datei_name.trim();
   }
-  // Who triggered the run. The caller states it; the webhook secret cannot tell people apart.
   let wer = '';
   if (kiHas(body, 'ausgeloest_von') && body.ausgeloest_von !== null) {
-    const w = typeof body.ausgeloest_von === 'string' ? body.ausgeloest_von.trim() : null;
-    if (w === null || Array.from(w).length < 2 || Array.from(w).length > 120 || /[\u0000-\u001f\u007f]/.test(w)) errs.push({ pfad: 'anfrage.ausgeloest_von', art: 'muster' });
-    else wer = w;
+    if (!KI_AUSLOESER.includes(body.ausgeloest_von)) errs.push({ pfad: 'anfrage.ausgeloest_von', art: 'wert_nicht_erlaubt', erlaubt: KI_AUSLOESER.slice() });
+    else wer = body.ausgeloest_von;
   }
   if (!nurPruefen && !wer && !errs.some((e) => e.pfad === 'anfrage.ausgeloest_von')) errs.push({ pfad: 'anfrage.ausgeloest_von', art: 'fehlt' });
   if (errs.length) return bad(errs);
@@ -460,7 +485,8 @@ function kiDateiLabel(datei) {
 }
 
 // Decides what this run does. req: result of kiRequest. existing: flat Airtable rows with id
-// { kampagnen, leitfaeden, lead_regeln, aktionen }. meta: { sha256, now_iso }.
+// { kampagnen, leitfaeden, lead_regeln, aktionen }. meta: { sha256, now_iso, datei_feld }; datei_feld is
+// the id of Kampagnen.Aufnahme-Datei, empty while Airtable does not have the field.
 // Returns one item for the node "Entscheiden": schreiben says whether the write chain runs.
 function kiDecide(req, existing, meta) {
   const plan = req.plan;
@@ -480,8 +506,9 @@ function kiDecide(req, existing, meta) {
     testdaten: req.testdaten === true,
     gestartet: kiStr(m.now_iso),
     kampagne_record: '',
+    datei_feld: KI_FIELD_ID.test(kiStr(m.datei_feld)) ? kiStr(m.datei_feld) : '',
     notiz_eigen: false,
-    anlegen: { kampagne: null, fuellen: null, leitfaeden: [], lead_regel: null, aktionen: [] },
+    anlegen: { kampagne: null, fuellen: null, datei: null, leitfaeden: [], lead_regel: null, aktionen: [] },
     nicht_uebernommen: plan.nicht_uebernommen,
   };
   const refuse = (status, code, message, data) => Object.assign(base, {
@@ -491,6 +518,8 @@ function kiDecide(req, existing, meta) {
   // Without the fingerprint the log could not say which file was imported: no decision at all.
   if (!KI_SHA256.test(datei.sha256)) return refuse(500, 'fingerabdruck_fehlt', 'Der Fingerabdruck der Datei fehlt. Es wurde nichts geschrieben.');
   const wanted = plan.kampagnen_id;
+  // The fingerprint in the name tells whether this very file is already attached.
+  const anhang = wanted + '-' + datei.sha256.slice(0, 16) + '.json';
   const matches = kiArr(ex.kampagnen).filter((c) => c && c.id && kiStr(c['Kampagnen-ID']).toUpperCase() === wanted);
   if (matches.length > 1) {
     return refuse(200, 'kampagnen_id_nicht_eindeutig', 'Die Kampagnen-ID steht in Airtable mehr als einmal. Es wurde nichts geschrieben.', { treffer: matches.length });
@@ -498,7 +527,7 @@ function kiDecide(req, existing, meta) {
   const note = (prefix, tail) => prefix + ' Lauf ' + req.lauf + ', Datei ' + kiDateiLabel(datei) + ', ausgelöst von ' + (req.wer || 'unbekannt') + '. ' + tail;
   const openNote = note(KI_NOTE_OPEN, 'Steht dieser Text noch hier, ist der Import nicht fertig geworden (Fehler-Log und n8n-Ausführung ansehen).');
   const notStored = plan.nicht_uebernommen.map((n) => n.pfad);
-  base.notiz_fertig = note(KI_NOTE_DONE, notStored.length ? 'Aus der Datei nicht nach Airtable übernommen: ' + notStored.join(', ') + '.' : 'Alle Angaben der Datei sind übernommen.');
+  base.notiz_fertig = note(KI_NOTE_DONE, notStored.length ? 'Nur in der angehängten Aufnahme-Datei, nicht in Feldern: ' + notStored.join(', ') + '.' : 'Alle Angaben der Datei stehen in Feldern.');
   let vergleich = null;
   if (!matches.length) {
     base.fall = 'neu';
@@ -506,6 +535,7 @@ function kiDecide(req, existing, meta) {
     base.anlegen = {
       kampagne: Object.assign({}, plan.kampagne, { 'Notiz': openNote }),
       fuellen: null,
+      datei: anhang,
       leitfaeden: plan.leitfaeden,
       lead_regel: plan.lead_regel,
       aktionen: plan.aktionen,
@@ -531,6 +561,7 @@ function kiDecide(req, existing, meta) {
     const lf = split(ex.leitfaeden, 'Leitfaden', plan.leitfaeden);
     const lr = split(ex.lead_regeln, 'Regel', [plan.lead_regel]);
     const ak = split(ex.aktionen, 'Aktion', plan.aktionen);
+    const dateiFehlt = !kiArr(c[KI_DATEI_FELD]).some((f) => f && f.filename === anhang);
     const fill = {};
     const gleich = [];
     const abweichend = [];
@@ -550,19 +581,21 @@ function kiDecide(req, existing, meta) {
       leitfaeden: count(lf),
       lead_regeln: count(lr),
       aktionen: count(ak),
+      aufnahme_datei: { fehlt: dateiFehlt },
     };
     if (req.wahl !== 'fehlendes_ergaenzen') {
       return refuse(200, 'kampagne_vorhanden', 'Die Kampagne gibt es schon. Ohne ausdrückliche Wahl (bei_vorhandener_kampagne) schreibt der Import nichts.', { vergleich, wahl_moeglich: KI_WAHL.filter((w) => w !== 'nichts') });
     }
     base.fall = 'ergaenzen';
     // An open marker is work too: every record may be there while the final note is still missing.
-    const todo = lf.fehlen.length + lr.fehlen.length + ak.fehlen.length + Object.keys(fill).length + (markerOpen ? 1 : 0);
+    const todo = lf.fehlen.length + lr.fehlen.length + ak.fehlen.length + Object.keys(fill).length + (dateiFehlt ? 1 : 0) + (markerOpen ? 1 : 0);
     base.notiz_eigen = noteOurs && todo > 0;
     const first = Object.assign({}, fill);
     if (base.notiz_eigen) first['Notiz'] = openNote;
     base.anlegen = {
       kampagne: null,
       fuellen: Object.keys(first).length ? first : null,
+      datei: dateiFehlt ? anhang : null,
       leitfaeden: lf.fehlen,
       lead_regel: lr.fehlen.length ? plan.lead_regel : null,
       aktionen: ak.fehlen,
@@ -576,9 +609,15 @@ function kiDecide(req, existing, meta) {
     const wuerde = { 'Leitfäden': a.leitfaeden, 'Lead-Regeln': a.lead_regel ? [a.lead_regel] : [], 'Aktionen': a.aktionen };
     if (a.kampagne) wuerde['Kampagnen'] = [a.kampagne];
     const data = { modus: 'nur_pruefen', fall: base.fall, kampagnen_id: wanted, wuerde_anlegen: wuerde, nicht_uebernommen: plan.nicht_uebernommen, datei };
+    if (a.datei) data.wuerde_anhaengen = { name: a.datei, feld_angelegt: !!base.datei_feld };
     if (a.fuellen) data.wuerde_ergaenzen = { 'Kampagnen': a.fuellen };
     if (vergleich) data.vergleich = vergleich;
     return Object.assign(base, { response: { ok: true, data } });
+  }
+  // Before the first write: without the field the file has no place, and a campaign without its file
+  // would be half an import.
+  if (a.datei && !base.datei_feld) {
+    return refuse(200, 'feld_nicht_angelegt', 'Das Anhangfeld „Kampagnen.' + KI_DATEI_FELD + '“ ist in Airtable nicht angelegt oder im Workflow nicht eingetragen. Ohne das Feld kann die Datei nicht an der Kampagne liegen. Es wurde nichts geschrieben.', { feld: 'Kampagnen.' + KI_DATEI_FELD });
   }
   return Object.assign(base, { schreiben: true, vergleich });
 }
@@ -600,7 +639,8 @@ function kiOutputs($) {
   return out;
 }
 
-const KI_STEPS = ['kampagne', 'leitfaeden', 'lead_regel', 'aktionen', 'abschluss'];
+// The file comes right after the campaign: a failed upload leaves one draft and nothing else.
+const KI_STEPS = ['kampagne', 'datei', 'leitfaeden', 'lead_regel', 'aktionen', 'abschluss'];
 
 // What has been written so far. upTo: evaluate only the steps before this one (a preparing node asks
 // about its predecessors); without upTo all steps. A step counts as done only when every planned
@@ -611,6 +651,7 @@ function kiProgress(decision, outputs, upTo) {
   const o = outputs || {};
   const planned = {
     kampagne: a.kampagne || a.fuellen ? 1 : 0,
+    datei: a.datei ? 1 : 0,
     leitfaeden: a.leitfaeden.length,
     lead_regel: a.lead_regel ? 1 : 0,
     aktionen: a.aktionen.length,
@@ -618,6 +659,7 @@ function kiProgress(decision, outputs, upTo) {
   };
   const items = {
     kampagne: a.kampagne ? o.kampagne_neu : o.kampagne_fuellen,
+    datei: o.datei,
     leitfaeden: o.leitfaeden,
     lead_regel: o.lead_regel,
     aktionen: o.aktionen,
@@ -647,6 +689,20 @@ function kiCampaignRow(decision) {
   if (a.kampagne) return [Object.assign({ _op: 'create' }, a.kampagne)];
   if (a.fuellen) return [Object.assign({ _op: 'update', id: decision.kampagne_record }, a.fuellen)];
   return [{ _op: 'none' }];
+}
+
+// Body data for "Upload attachment". The call adds a file; that it keeps the ones
+// already there is not spelled out in the Airtable docs (check in the first test run). Returns [] when the
+// file is already attached or the campaign was not written.
+function kiFileRow(decision, outputs, file) {
+  const state = kiProgress(decision, outputs, 'datei');
+  if (state.fehlgeschlagen || !decision.anlegen.datei) return [];
+  return [{
+    record_id: state.kampagne_record,
+    field_id: decision.datei_feld,
+    filename: decision.anlegen.datei,
+    file: Buffer.from(kiFileText(file), 'utf8').toString('base64'),
+  }];
 }
 
 // Rows of one child table, each linked to the campaign. kind: leitfaeden | lead_regel | aktionen.

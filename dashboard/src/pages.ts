@@ -14,7 +14,7 @@
 import { buildBudget, callCosts, leadCosts, ratesOf } from './costs.ts';
 import { transcriptKey } from './transcripts.ts';
 import {
-  byScope, callStats, campaignRunsOn, countBy, DEFAULT_TZ, formatter, LEAD_STATUS_ORDER, localTime, OFFER_OPEN, STUCK_GRACE_SECONDS, time,
+  byScope, callStats, campaignRunsOn, countBy, DEFAULT_TZ, formatter, LEAD_STATUS_ORDER, localTime, OFFER_OPEN, stuckAfter, time,
 } from './summary.ts';
 import type {
   AlertsExtra, AlertsPage, CallRow, CallsPage, Campaign, CampaignCall, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, JobGroupsExtra, JobGroupsPage, Lead,
@@ -115,7 +115,7 @@ function group<T>(rows: T[], key: (row: T) => string | null): Map<string, T[]> {
 export function buildCampaigns(raw: Raw, extra: CampaignExtra, now: Date, scope: Scope): CampaignsPage {
   const nowMs = now.getTime();
   const { fmt, date: day } = today(raw, now);
-  const stuckAfterMs = (Math.max(60, Number(raw.config.max_call_seconds || 600)) + STUCK_GRACE_SECONDS) * 1000;
+  const stuckAfterMs = stuckAfter(raw.config);
   const known = new Set(raw.campaigns.map((c) => c.id));
   // Eine Verknüpfung auf eine unbekannte Kampagne zählt wie "ohne Kampagne": sonst fehlte der Datensatz in jeder Zeile.
   const campaignOf = (id: string | null): string => (id && known.has(id) ? id : '');
