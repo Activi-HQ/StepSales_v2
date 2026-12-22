@@ -750,6 +750,17 @@ PATHS: dict[str, dict[str, Route]] = {
             "Re-check lead after call",
             "Write late outcome log",
         ),
+        "dnc_ok": _p(
+            "Merkmal dnc_pending, Sperre steht schon (#532)", "DNC: find call", "DNC: find leads"
+        ),
+        "dnc_repair": _p(
+            "Merkmal dnc_pending, Sperre fehlt: nachtragen und Fehler-Log (#532)",
+            "DNC: find call",
+            "DNC: find leads",
+            "DNC: lock lead",
+            "DNC: store call result",
+            "DNC: write log",
+        ),
     },
     "lead-quellen.ts": {
         "import": _p(

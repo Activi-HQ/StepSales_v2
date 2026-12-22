@@ -88,6 +88,15 @@ Der 2-Minuten-Takt fängt einen abgestürzten Agenten nur zum Teil ab: Die Reser
 - Kein neues Geheimnis: Die Signatur wird mit der vorhandenen Credential „StepSales LiveKit (Dispatcher)“ geprüft (JWT HS256 plus SHA-256 des Rohtexts).
 - Der Rückfall erzeugt einen weiteren möglichen Dispatcher-Lauf. Die Reservierung oben gilt für ihn unverändert.
 
+## Nachtrag 2026-12-22 (#532): Sperrwunsch über die Raum-Metadaten
+
+Scheitert das Hochstufen auf `dnc_requested` am Gesprächsende, blieb das ältere Ergebnis stehen, und kein Abgleich sah den Fall. Der Agent legt deshalb bei jedem erkannten Sperrwunsch das Merkmal `dnc_pending` in den Metadaten des LiveKit-Raums ab, schon im Gespräch. `room_finished` bringt den Raum mit; „LiveKit-Ereignisse“ trägt eine fehlende Sperre nach und schreibt ins `Fehler-Log` (Stufe `error`, der Alert meldet ihn).
+
+- **Warum Raum-Metadaten:** `room_finished` enthält laut Doku den Raum (Typ `Room` mit Feld `metadata`), und dieses Ereignis verarbeitet der Workflow schon. Kein neues Airtable-Feld, keine neue Credential.
+- **Verworfen, Session-Tag:** steht nur im Session-Bericht; kein Webhook bringt ihn mit.
+- **Verworfen, Teilnehmer-Attribut:** käme mit `participant_left`; dafür müsste der Workflow ein weiteres Ereignis verarbeiten.
+- **Grenze:** Ist n8n so lange weg, dass auch LiveKit die Zustellung aufgibt, geht das Merkmal verloren. LiveKit wiederholt laut Doku mehrmals, garantiert die Zustellung aber nicht. Dann bleibt nur der Fehler im Agent-Log.
+
 
 - **Takt auf 15 oder 30 Sekunden verkürzen:** einfacher, aber ein Vielfaches an Airtable-Aufrufen im Leerlauf (Limit 5 je Sekunde je Base, Monatskontingent) und weiterhin Wartezeit.
 - **Nur Kennung schreiben und sofort zurücklesen:** schützt nicht, wenn der zweite Lauf erst nach dem Zurücklesen des ersten schreibt.
