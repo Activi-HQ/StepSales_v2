@@ -179,6 +179,18 @@ def test_strategy_by_lead_status(status: str | None, known: bool, sid: str) -> N
     assert sid in INBOUND_STRATEGIES
 
 
+def test_open_offer_announces_invoice_by_mail() -> None:
+    """#146: angekündigt wird die Rechnung per Mail, kein „Zahlungslink“ (Wortlaut Denis)."""
+    block = inbound_strategy_block("inbound_angebot_v1", dnc=False)
+    assert (
+        "Bei Zustimmung die Rechnungsanschrift klären, "
+        "dann kommt die Rechnung mit Bezahllink per Mail; "
+        "sonst konkreten nächsten Schritt vereinbaren."
+    ) in block
+    for sid in INBOUND_STRATEGIES:
+        assert "Zahlungslink" not in inbound_strategy_block(sid, dnc=False)
+
+
 def test_dnc_rule_added_to_strategy() -> None:
     assert "nichts verkaufen" in inbound_strategy_block("inbound_rueckruf_v1", dnc=True)
     assert "nichts verkaufen" not in inbound_strategy_block("inbound_rueckruf_v1", dnc=False)

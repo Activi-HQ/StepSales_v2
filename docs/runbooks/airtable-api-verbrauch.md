@@ -400,6 +400,8 @@ Zum Einordnen: Die Base liegt seit dem 2026-12-06 in diesem Workspace, „Alert�
 
 ### Vorschlag für die Alerts bei 60 % und 85 % (nicht gebaut)
 
+**Entscheidung Denis (Chat, 2026-12-22, 14:57 Uhr, #226): wird nicht gebaut.** Stattdessen liest jemand die Zahl zweimal im Monat in Airtable ab (Vorschlag: am Monatsersten und zur Monatsmitte). Wer das macht, ist nicht festgelegt. Der Vorschlag unten bleibt als Hintergrund stehen.
+
 Ohne Schnittstelle gibt es zwei Wege. Empfohlen sind beide zusammen.
 
 1. **Eigener Zähler in n8n (Schätzung, täglich):** Ein Workflow zählt einmal am Tag die Ausführungen je StepSales-Workflow aus n8n und rechnet sie mit den Anfragen je Weg aus Tabelle B hoch. Er hält den Monatsstand in einer n8n-Data-Table (kein Airtable-Aufruf) und meldet über den vorhandenen Telegram-Weg:
@@ -458,14 +460,12 @@ Diese Vorlage entscheidet nichts. Die Entscheidung trifft Denis; ein Wechsel des
 
 | Punkt | Wer | Was fehlt |
 | --- | --- | --- |
-| Gemessener Monatswert | Denis | Zahl aus „Usage“ (Abschnitt 8), wenn möglich je Base |
-| Verbrauch der anderen neun Bases | Denis | ergibt sich aus derselben Ablesung |
-| Zeigt der Team-Tarif den Zähler überhaupt? | Denis | Die Doku widerspricht sich |
+| Gemessener Monatswert | erledigt | Abgelesen am 2026-12-22: 20.309 für StepSales, 131.497 für den Workspace (1. bis 22.12.), je Base; der Team-Tarif zeigt den Zähler ([#226](https://github.com/dsactivi-2/StepSales_v2/issues/226)) |
+| Ablesen zweimal im Monat | nicht festgelegt | wer abliest |
 | Anrufe je Tag im Pilot | Betrieb | Die Spanne 93 bis 372 je Leitung ist eine Annahme. Der Tagesbericht liefert die Zahl, sobald gewählt wird |
 | Verhalten des Airtable-Nodes auf n8n.activi.io | bei der nächsten Übernahme | gezählt ist der Quelltext von n8n `master`, nicht die Version auf dem Server |
 | Zählt `content.airtable.com` (Anhang hochladen) zur Monatsgrenze? | – | nicht in der Doku gefunden; hier als Aufruf mitgezählt |
 | Vorschläge V1 bis V6 | Denis | je ein Ticket und ein „bestätige“ |
-| Alerts bei 60 % und 85 % | Denis | Vorschlag in Abschnitt 8; Bau erst nach Entscheidung |
 | „Vorschlag umsetzen“ in n8n (#205) | bei der nächsten Übernahme, nach „bestätige“ | Gerechnet ist der Quelltext mit einer Annahme: 11 Läufe je Arbeitstag × 22 × 4 = 968 Anfragen im Monat, wenn an jedem Arbeitstag Vorschläge auf die Entscheidung warten, dazu 8 Änderungen × 5 = 40 (ein Lauf mit Änderung kostet 9 statt 4), zusammen 1.008; ohne offene Vorschläge 242 (11 × 22 × 1). Nicht eingerechnet: Schreibzugriffe für Hinweise, verfallene Vorschläge und den Probelauf (Abschnitt 6). In n8n ist der Workflow seit 2026-12-10 angelegt und inaktiv; dort steht noch die Fassung ohne den Vermerk vor dem Schreiben (ein Lauf mit einer Regeländerung: 8 statt 9 Anfragen). Solange er inaktiv ist, verbraucht er nichts |
 
 ## 11. Nachrechnen
