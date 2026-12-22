@@ -2009,7 +2009,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       'Score': score.score,
     };
     if (requested) delete common['Rechtsgrundlage']; // the ad is not the basis for this call: leave what is stored
-    if (toHuman) Object.assign(common, { 'Wählbar': false, 'Fehlernotiz': toIsoDate(now).split('-').reverse().join('.') + ' Anrufer wünscht einen Anruf, wird nicht automatisch gewählt (ausgeschlossene Firma) – bitte selbst klären' });
+    if (toHuman) Object.assign(common, { 'Wählbar': false, 'Fehlernotiz': [cleanText(existing['Fehlernotiz']), toIsoDate(now).split('-').reverse().join('.') + ' Anrufer wünscht einen Anruf, wird nicht automatisch gewählt (ausgeschlossene Firma) – bitte selbst klären'].filter(Boolean).join('\\n') });
     if ((!kept || move) && campaign) common['Kampagne'] = [campaign];
     const liveTitles = [...new Set(newest.filter((p) => p.online).map((p) => p.title).filter(Boolean))];
     if (restart) {
@@ -2120,7 +2120,7 @@ const readLeads = node({
     name: 'Leads lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne', 'Testdaten', 'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung', 'Prüfung am', 'Prüfung Gründe', 'Versuche', 'Letzter Versuch', 'Rückruf am', 'Reserviert bis', 'Erstellt am', 'Neuanlauf am', 'Ansprechpartner', 'Rolle', 'E-Mail'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne', 'Testdaten', 'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung', 'Prüfung am', 'Prüfung Gründe', 'Versuche', 'Letzter Versuch', 'Rückruf am', 'Reserviert bis', 'Erstellt am', 'Neuanlauf am', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Fehlernotiz'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recLEADTEST00001', Firma: 'TEST Alt GmbH' } }]

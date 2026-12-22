@@ -63,7 +63,7 @@ const readLeads = node({
     name: 'Leads lesen',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne', 'Testdaten', 'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung', 'Prüfung am', 'Prüfung Gründe', 'Versuche', 'Letzter Versuch', 'Rückruf am', 'Reserviert bis', 'Erstellt am', 'Neuanlauf am', 'Ansprechpartner', 'Rolle', 'E-Mail'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: true, options: { fields: ['Firma', 'Telefon', 'Status', 'Nächster Schritt', 'DNC', 'Firmen-Schlüssel', 'Firma (Datensatz)', 'Anzeigen-Titel', 'Anzeige', 'Kampagne', 'Testdaten', 'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung', 'Prüfung am', 'Prüfung Gründe', 'Versuche', 'Letzter Versuch', 'Rückruf am', 'Reserviert bis', 'Erstellt am', 'Neuanlauf am', 'Ansprechpartner', 'Rolle', 'E-Mail', 'Fehlernotiz'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recLEADTEST00001', Firma: 'TEST Alt GmbH' } }]

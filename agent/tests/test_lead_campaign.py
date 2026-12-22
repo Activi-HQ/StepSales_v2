@@ -356,3 +356,7 @@ def test_requested_inbound_call_keeps_its_release() -> None:
         assert "inbound_requested" not in row["Eligibility Gründe"]
         assert row["Wählbar"] is False and "ausgeschlossene Firma" in row["Fehlernotiz"]
     assert "Wählbar" not in build([firma()], [], [lead], [], [])["update"][0]
+    # eine ältere Notiz bleibt stehen, z. B. der Wunsch nach einem Menschen (#637)
+    noted = lead | {"Fehlernotiz": "Person möchte einen Menschen sprechen"}
+    row = build([firma(**{"Größe": "über 5.000"})], [], [noted], [], [])["update"][0]
+    assert row["Fehlernotiz"].startswith("Person möchte einen Menschen sprechen\n")

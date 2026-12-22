@@ -1382,7 +1382,7 @@ function detectExclusions(companyName, titles, blocklist) {
 }
 const EXCLUSION_BLOCKLIST = {"personaldienstleister": ["DIS AG", "Randstad", "Adecco", "Hays", "Manpower", "Orizon", "Tempton", "Timepartner", "Amadeus Fire", "Gi Group", "Persona Service", "Piening", "Robert Half", "Michael Page", "Page Personnel", "Avanti", "I.K. Hofmann", "Brunel", "Ferchau", "Expertum", "Jobactive"], "konzern_verbund": ["Deutsche Bahn", "EDEKA", "REWE", "Lidl", "Kaufland", "Aldi", "Siemens", "Bosch", "Deutsche Telekom", "Deutsche Post", "DHL", "Salzgitter", "Thyssenkrupp", "ODDO BHF", "Volkswagen", "BMW", "Mercedes-Benz", "BASF", "Bayer", "Allianz", "Commerzbank", "Deutsche Bank"]};
 // END generiert
-const excluded = /^(excluded_|size_out_of_range$)/m.test(lead['Eligibility Gründe'] || '') || detectExclusions(lead['Firma'], [], EXCLUSION_BLOCKLIST).length > 0;
+const excluded = /^(excluded_|size_out_of_range$)/m.test(lead['Eligibility Gründe'] || '') || detectExclusions(lead['Firma'], String(lead['Offene Rollen'] || lead['Anzeigen-Titel'] || '').split('\\n'), EXCLUSION_BLOCKLIST).length > 0;
 const releaseInbound = (status) => {
   const kampagne = [].concat(lead['Kampagne'] || [])[0] || (/^rec[A-Za-z0-9]{14}$/.test(cfg.inbound_kampagne || '') ? cfg.inbound_kampagne : '');
   const held = lead['DNC'] === true || lead['Status'] === 'dnc' || String(lead['Eligibility Gründe'] || '').split('\\n').some((x) => x.trim() === 'dnc') ? 'Sperrwunsch'

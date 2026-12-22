@@ -2015,7 +2015,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       'Score': score.score,
     };
     if (requested) delete common['Rechtsgrundlage']; // the ad is not the basis for this call: leave what is stored
-    if (toHuman) Object.assign(common, { 'Wählbar': false, 'Fehlernotiz': toIsoDate(now).split('-').reverse().join('.') + ' Anrufer wünscht einen Anruf, wird nicht automatisch gewählt (ausgeschlossene Firma) – bitte selbst klären' });
+    if (toHuman) Object.assign(common, { 'Wählbar': false, 'Fehlernotiz': [cleanText(existing['Fehlernotiz']), toIsoDate(now).split('-').reverse().join('.') + ' Anrufer wünscht einen Anruf, wird nicht automatisch gewählt (ausgeschlossene Firma) – bitte selbst klären'].filter(Boolean).join('\\n') });
     if ((!kept || move) && campaign) common['Kampagne'] = [campaign];
     const liveTitles = [...new Set(newest.filter((p) => p.online).map((p) => p.title).filter(Boolean))];
     if (restart) {

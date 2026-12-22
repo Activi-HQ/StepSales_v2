@@ -203,6 +203,7 @@ def test_inbound_appointment_is_released_only_when_the_agent_calls(code: str) ->
         {"Eligibility Gründe": "size_out_of_range"},
         {"Firma": "TEST Zeitarbeit Muster GmbH"},
         {"Firma": "Randstad TEST"},
+        {"Offene Rollen": "Bürokraft (m/w/d)\nSteuerfachangestellte (m/w/d)"},
     ],
 )
 def test_inbound_callback_needs_a_human(code: str, lead: dict[str, Any]) -> None:
