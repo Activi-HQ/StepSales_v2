@@ -243,7 +243,7 @@ Was der Quelltext verlangt, damit die Aktion zählt (`agent-tools.ts`, `pickAkti
 
 - `Aktiv` = an und genau eine `Kampagne` verknüpft.
 - Heute liegt zwischen `Gültig von` und `Gültig bis`. Ein leeres Datum heißt: auf dieser Seite offen.
-- `Prozent` ist größer als 0 und nicht größer als der Deckel. Der Deckel ist die Rabattgrenze des Pakets. Auf Kanal-Angebote wirkt seit #460 keine Aktion (Preis = `Kanäle.Verkaufspreis netto`, nie darunter). **Eine Aktion über dem Deckel wird still verworfen.** Ob mehr als 10 % erlaubt ist, ist offen (#229).
+- `Prozent` ist größer als 0 und nicht größer als der Deckel. Der Deckel ist die Rabattgrenze des Pakets. Auf Kanal-Angebote wirkt seit #460 keine Aktion (Rabatt dort nur über `Kanäle.Max Rabatt %`). **Eine Aktion über dem Deckel wird still verworfen.** Ob mehr als 10 % erlaubt ist, ist offen (#229).
 - `Art` ist `verhandlungsrabatt_bis` oder `fester_aktionsrabatt`.
 - `Gilt für` passt zum Angebot. Je nach Ebene sind `Portal`, `Kanal-Art`, `Kanäle` oder `Pakete` zu füllen.
 
