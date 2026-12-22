@@ -326,7 +326,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #233 | Claude | Kosten je Anruf und Budget-Alerts | offen | #340. Teil im „Tagesbericht“ in n8n seit 2026-12-14; Dashboard deployt seit 2026-12-14; Preise und Budgets in `Config` ohne Wert (Denis) |
 | #243 | Claude | Rufnummern getrennt je Projekt | offen | – |
 | #244 | Claude | Kampagnen-Aufnahme und Skill | geschlossen 2026-12-10 | #246 |
-| #245 | Claude | Import aus der Aufnahme-Datei | offen | #322 (nur Quelltext, gemergt 2026-12-10). Offen: Workflow in n8n anlegen (am 2026-12-14 dort nicht vorhanden), Aufrufer in #220/#221, Feld `Kampagnen.Aufnahme-Datei` anlegen. Ablageort und Auslöser entschieden am 2026-12-22 |
+| #245 | Claude | Import aus der Aufnahme-Datei | offen | #322 (nur Quelltext, gemergt 2026-12-10). Offen: Workflow in n8n anlegen (am 2026-12-14 dort nicht vorhanden), Aufrufer in #220/#221. Feld `Kampagnen.Aufnahme-Datei` angelegt am 2026-12-22. Ablageort und Auslöser entschieden am 2026-12-22 |
 | #281 | Claude | Kampagnen-Stand live nehmen | offen | #285 (Reihenfolge im Runbook). Jeder Schritt braucht ein eigenes „bestätige“ |
 | #283 | Claude | n8n gegen Quelltext abgleichen | geschlossen 2026-12-10 | #301, #333 |
 | #284 | Claude | Voice Control: Abschnitt „Berufsgruppen“ | offen | #346, #403, deployt 2026-12-14 ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Deploy-Verlauf“). Offen: Stichprobe gegen Airtable |
