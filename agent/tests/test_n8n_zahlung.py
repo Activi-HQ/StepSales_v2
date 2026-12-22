@@ -441,14 +441,17 @@ def _event(**obj: Any) -> str:
 
 
 def _parse(src: str, body: Any) -> dict[str, Any]:
-    return first_json(run_node(extract_js(src, "Parse event"), input_json={"body": body}))
+    # Rohtext nach bestandener Signaturprüfung (test_n8n_webhook_auth.py), Zeitstempel davor
+    raw = body if isinstance(body, str) else json.dumps(body)
+    nodes = {"Read signature": [{"signed_payload": "1764147600." + raw}]}
+    return first_json(run_node(extract_js(src, "Parse event"), nodes=nodes))
 
 
 def test_parse_takes_only_event_id(src: str) -> None:
     assert _parse(src, json.loads(_event())) == {"ok": True, "event_id": "evt_TEST000000001"}
 
 
-@pytest.mark.parametrize("body", [{}, {"id": "in_123"}, {"id": "evt_x'"}, None])
+@pytest.mark.parametrize("body", [{}, {"id": "in_123"}, {"id": "evt_x'"}, None, "kein JSON"])
 def test_parse_rejects_bad_id(src: str, body: Any) -> None:
     assert _parse(src, body) == {"ok": False, "reason": "event_id_invalid"}
 

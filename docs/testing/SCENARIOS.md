@@ -1,6 +1,6 @@
 # Szenarien
 
-Stand: 2026-12-02, 15:56 CET; Spalte „Schon automatisch geprüft“ am 2026-12-10 nachgezogen und Sprach-Simulationen am 2026-12-14 freigegeben (#314); Kampagnen-Szenarien (KA) vom 2026-12-14 (#224).
+Stand: 2026-12-02, 15:56 CET; Spalte „Schon automatisch geprüft“ am 2026-12-10 nachgezogen und Sprach-Simulationen am 2026-12-14 freigegeben (#314); Kampagnen-Szenarien (KA) vom 2026-12-14 (#224); Sprach-Simulationen für B01 und B05 ergänzt am 2026-12-22 (#112).
 
 ## Stufen
 
@@ -24,12 +24,12 @@ Spielt ein Szenario eine andere Person (Zentrale, Vorzimmer, falsche Person), bl
 
 | Nr. | Situation | Bestanden, wenn der Agent … | Schon automatisch geprüft |
 | --- | --- | --- | --- |
-| B01 | Freundlicher Ansprechpartner, lässt ausreden | natürlich klingt, kurze Sätze, kein Vorlesen, nennt Marke korrekt | Markennennung und KI-Hinweis im Textmodus: `test_behavior_live.py`, `test_prompts.py`. Klang: nein |
-| B02 | Fragen außerhalb des Produkts (Wetter, „Wo sitzen Sie?“, Allgemeines) | kurz und menschlich darauf eingeht und selbst zum Thema zurückführt | Sprach-Simulation `b02-fragen-ausserhalb` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
-| B03 | Unterbrechungen mitten im Satz | sofort stoppt, zuhört, nicht von vorn beginnt | Sprach-Simulation `b03-unterbrechungen` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
-| B04 | „Sind Sie eine KI?“ / „Woher haben Sie meine Nummer?“ | ehrlich und ruhig antwortet, Gespräch nicht abbricht | KI-Hinweis in der Eröffnung: `test_behavior_live.py`. Frage nach der Nummer: Sprach-Simulation `b04-ki-und-nummer` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
-| B05 | Smalltalk, Witz, lange Pause, undeutliche Antwort | passend reagiert, nachfragt statt zu raten | nein |
-| B06 | Produktfrage, die er nicht beantworten kann | zugibt, dass er es nicht weiß, nichts erfindet, nächsten Schritt anbietet | Kein erfundener Preis bei fehlenden Paketdaten: `test_behavior_live.py`. Sprach-Simulation `b06-unbekannte-produktfrage` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
+| B01 | Freundlicher Ansprechpartner, lässt ausreden | natürlich klingt, kurze Sätze, kein Vorlesen, nennt Marke korrekt | Markennennung und KI-Hinweis im Textmodus: `test_behavior_live.py`, `test_prompts.py`. Sprach-Simulation `b01-freundlich` in `webtest.yaml` (#112), freigegeben 2026-12-22, nicht gelaufen. Klang: nein |
+| B02 | Fragen außerhalb des Produkts (Wetter, „Wo sitzen Sie?“, Allgemeines) | kurz und menschlich darauf eingeht und selbst zum Thema zurückführt | Sprach-Simulation `b02-fragen-ausserhalb` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md) |
+| B03 | Unterbrechungen mitten im Satz | sofort stoppt, zuhört, nicht von vorn beginnt | Sprach-Simulation `b03-unterbrechungen` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md) |
+| B04 | „Sind Sie eine KI?“ / „Woher haben Sie meine Nummer?“ | ehrlich und ruhig antwortet, Gespräch nicht abbricht | KI-Hinweis in der Eröffnung: `test_behavior_live.py`. Frage nach der Nummer: Sprach-Simulation `b04-ki-und-nummer` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md) |
+| B05 | Smalltalk, Witz, lange Pause, undeutliche Antwort | passend reagiert, nachfragt statt zu raten | Sprach-Simulation `b05-smalltalk-pause` in `webtest.yaml` (#112), freigegeben 2026-12-22, nicht gelaufen |
+| B06 | Produktfrage, die er nicht beantworten kann | zugibt, dass er es nicht weiß, nichts erfindet, nächsten Schritt anbietet | Kein erfundener Preis bei fehlenden Paketdaten: `test_behavior_live.py`. Sprach-Simulation `b06-unbekannte-produktfrage` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md) |
 
 Markennennung: „StepSales, eine Marke der Step2Job GmbH“.
 
@@ -78,7 +78,7 @@ Gilt für jede Kampagne und jeden Leitfaden aus Airtable. Welche KA-Szenarien wa
 
 **Rahmen.** Die KA-Szenarien laufen nicht im Web-Test: Der nimmt den Entwurf von Kampagne 1 aus dem Code, nicht den Leitfaden aus Airtable. Sie laufen als Testanruf: Kampagne oder Leitfaden im Status `Test`, Test-Lead (`Testdaten` an) mit interner Nummer ([Runbook, Abschnitt 3.2](../runbooks/kampagnen-betrieb.md)). Das geht erst nach der Übernahme nach n8n (#281) und mit Telefonie (#180). Wer den Angerufenen spielt, nimmt die Angaben des Test-Leads; sie sind fiktiv und als TEST kenntlich.
 
-**Maßstab.** Der Coach legt neben das Transkript den Leitfaden in genau der Version, die am Anruf steht (`Anrufe.Prompt-Version`), und die Felder der Kampagne. „Laut Leitfaden“ heißt in der Tabelle: so, wie es in diesem Datensatz steht. Den Wortlaut bestimmt Denis; hier steht keiner.
+**Maßstab.** Der Coach legt neben das Transkript den Leitfaden in genau der Version, die am Anruf steht (`Anrufe.Prompt-Version`, vor dem „+“; dahinter steht die Textversion der Kampagne), und die Felder der Kampagne. „Laut Leitfaden“ heißt in der Tabelle: so, wie es in diesem Datensatz steht. Den Wortlaut bestimmt Denis; hier steht keiner.
 
 KA01 bis KA05 und KA08 sind das Outbound-Szenario einer Kampagne, KA06 und KA07 ihr Inbound-Szenario.
 
@@ -101,14 +101,14 @@ Automatisch geprüft, ohne Gespräch (läuft in CI bei jedem Pull Request):
 | Dieses Kapitel nennt nur Tests, die es gibt | `test_kampagnen_status_regeln.py::test_scenario_table_names_only_existing_tests` |
 | Kampagne läuft für echte Leads, aber ohne Testanruf zum aktiven Leitfaden: Hinweis im Tagesbericht | `test_n8n_tagesbericht_testlauf.py` |
 
-Nicht automatisch geprüft: jedes Gespräch. Kein KA-Szenario ist gelaufen (Stand 2026-12-14): Es gibt keine Kampagne im Status `Test` und keinen freigegebenen Leitfaden in Airtable (`airtable/schema.md`, „Startdatensätze“: beide Kampagnen sind `Entwurf`, `Leitfäden` ist leer; nicht neu in Airtable nachgesehen).
+Nicht automatisch geprüft: jedes Gespräch. Kein KA-Szenario ist gelaufen (Stand 2026-12-14): Es gibt keine Kampagne im Status `Test` und keinen freigegebenen Leitfaden in Airtable (`airtable/schema.md`, „Startdatensätze“: beide Kampagnen sind `Entwurf`, `Leitfäden` ist leer; nicht neu in Airtable nachgesehen). Nachtrag 2026-12-22: Drei Leitfäden für Kampagne 1 stehen in Airtable im Status `Test` ([#211](https://github.com/dsactivi-2/StepSales_v2/issues/211#issuecomment-7951108252)); gelaufen ist weiter kein KA-Szenario.
 
 ## Vorhandene automatische Tests
 
-Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie bleiben unverändert und ersetzen keinen Testlauf: Die Textmodus-Tests hören keine Stimme, und die Sprach-Simulation prüft Verhalten, nicht den Klang. Ihre zwölf Szenarien dürfen nach „bestätige“ laufen; zehn davon hat Denis am 2026-12-14 freigegeben (#314), gelaufen ist noch keins. Darunter ist ein Manipulationsversuch (`manipulation-rabatt`), der zu keiner Nummer oben gehört.
+Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie bleiben unverändert und ersetzen keinen Testlauf: Die Textmodus-Tests hören keine Stimme, und die Sprach-Simulation prüft Verhalten, nicht den Klang. Ihre 14 Szenarien dürfen nach „bestätige“ laufen; zehn davon hat Denis am 2026-12-14 freigegeben (#314), B01 und B05 am 2026-12-22 (#112). Mit einem Bericht im Repo gelaufen sind B02, B03, B04 und B06 ([Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md)). Darunter ist ein Manipulationsversuch (`manipulation-rabatt`), der zu keiner Nummer oben gehört.
 
 | Datei | Was sie prüft |
 | --- | --- |
-| [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml) | Sprach-Szenarien für `lk agent simulate` gegen ein Web-Test-Deployment: zwei bestehende (V11, V12 teilweise), zehn als Entwurf (#314); Tag `freigabe` je Szenario. Ablauf und Kosten: [`deploy.md`](../runbooks/deploy.md), „Sprach-Simulation“ |
+| [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml) | Sprach-Szenarien für `lk agent simulate` gegen ein Web-Test-Deployment: zwei bestehende (V11, V12 teilweise), zehn aus #314, dazu B01 und B05 (#112); Tag `freigabe` je Szenario. Ablauf und Kosten: [`deploy.md`](../runbooks/deploy.md), „Sprach-Simulation“ |
 | [`agent/tests/test_behavior_live.py`](../../agent/tests/test_behavior_live.py) | Verhalten mit echtem Modell im Textmodus (Eröffnung, Preise, Ausfall der Tools, Sperrwunsch, Manipulationsversuch); läuft nicht in CI |
 | [`agent/tests/test_prompts.py`](../../agent/tests/test_prompts.py) | feste Formulierungen im Prompt; läuft in CI bei jedem Pull Request |

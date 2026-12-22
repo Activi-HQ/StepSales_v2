@@ -16,6 +16,7 @@ Für wen: alle, die StepSales bedienen, ohne Technikwissen. Was hier steht: wo m
 | [03 Alerts und Tagesbericht](03-alerts-und-tagesbericht.md) | Welche Nachrichten kommen wann? Was tue ich bei welchem Alarm? Wie stoppe ich alles sofort? |
 | [04 Leads, Rückrufe, „nicht mehr anrufen“](04-leads-rueckrufe-dnc.md) | Wie prüfe und gebe ich Leads frei? Was passiert mit Rückrufen? Was tun, wenn jemand nicht mehr angerufen werden will? |
 | [05 Fehlerfälle](05-fehlerfaelle.md) | Ich sehe eine Meldung oder etwas stimmt nicht: Was bedeutet das, was tue ich? |
+| [06 Preise der Kanäle ändern](06-kanal-preise-aendern.md) | Wo ändere ich den Verkaufspreis eines Kanals, ab wann gilt er, wie ersetze ich die Testpreise? |
 
 ## Zuerst lesen: Was heute schon wirkt
 

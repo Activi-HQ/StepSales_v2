@@ -1,6 +1,6 @@
 # ADR-0027: Information nach Art. 14 DSGVO für Leads aus Stellenanzeigen
 
-- **Status:** Vorgeschlagen (Entwurf für Denis, #155); Frage 1 entschieden, Antwort zu Frage 3 zur Prüfung (Denis, 2026-12-15). **Keine Rechtsberatung.** Texte und Vorgehen vor dem ersten echten Anruf von einer Fachperson für Datenschutz prüfen lassen.
+- **Status:** Vorgeschlagen (Entwurf für Denis, #155); Frage 1 entschieden, Antwort zu Frage 3 zur Prüfung (Denis, 2026-12-15); Fragen 4 (Ort) und 5 (Zeitpunkt der Prüfung) entschieden (Denis, 2026-12-22). **Keine Rechtsberatung, rechtlich nicht geprüft.** Die Prüfung durch eine Fachperson kommt nach Entscheidung von Denis nach dem Pilot.
 - **Datum:** 2026-12-08; Stand gegen `main` nachgezogen am 2026-12-14 (Abschnitt „Nachtrag“)
 
 ## Kontext
@@ -11,7 +11,7 @@ Verwandt: Löschfrist (#154, ADR-0026, jetzt in `Config`), Langfuse/Aufzeichnung
 
 ## Vorschlag: drei Ebenen, ein Text
 
-1. **Ein vollständiger Hinweis auf der Website** (z. B. `stepsales.net/datenschutz-kontakte`). Inhalt: Entwurf in [`docs/compliance/art14-hinweis-entwurf.md`](../compliance/art14-hinweis-entwurf.md). Er ist die einzige Stelle mit dem ganzen Text; alle anderen Wege verweisen darauf.
+1. **Ein vollständiger Hinweis auf der Website** (z. B. `stepsales.net/datenschutz-kontakte`). Inhalt: Entwurf in [`docs/compliance/art14-seite-stepsales-net.md`](../compliance/art14-seite-stepsales-net.md). Er ist die einzige Stelle mit dem ganzen Text; alle anderen Wege verweisen darauf.
 2. **Kurzhinweis in jeder Mail** über die Signatur (`Config.mail_signatur`, seit 2026-12-03 mit den Pflichtangaben der GmbH gesetzt, #66): eine weitere Zeile mit Quelle der Daten, Widerspruchsmöglichkeit und Link. Keine Codeänderung nötig, „Mail senden“ setzt `{{signatur}}` schon in jede Vorlage.
 3. **Im Gespräch** nur auf Nachfrage oder bei Widerspruch ein kurzer Satz mit Quelle und Link per Mail (Prompt-Änderung, gehört Denis, eigener Draft-PR nach `docs/testing/CHANGE-RULES.md`). Der Einstieg bleibt kurz.
 
@@ -27,8 +27,11 @@ Verwandt: Löschfrist (#154, ADR-0026, jetzt in `Config`), Langfuse/Aufzeichnung
 3. Rechtsgrundlage (Entwurf nennt Art. 6 Abs. 1 lit. f, berechtigtes Interesse) und die Interessenabwägung; Zusammenhang mit UWG § 7 (#73).
    **Antwort Denis (Chat, 2026-12-15, 00:10 Uhr), zur Prüfung durch die Fachperson:** Telefonische Ansprache nur von Unternehmen (B2B) auf Grundlage einer mutmaßlichen Einwilligung nach § 7 Abs. 2 Nr. 1 UWG, unter der Annahme, dass die Anrufe der KI-Agentin wie Anrufe eines Menschen eingestuft werden. Die Umstände der mutmaßlichen Einwilligung werden je Lead geprüft und dokumentiert (was genau, ist offen). Für personenbezogene Daten bleibt die Rechtsgrundlage nach DSGVO gesondert zu prüfen; StepSales speichert heute Personendaten (Ansprechpartner, Kontakt aus der Anzeige, Gesprächszusammenfassungen). **Vorbehalt:** Gilt die Agentin als automatische Anrufmaschine, verlangt § 7 Abs. 2 Nr. 2 UWG eine vorherige ausdrückliche Einwilligung, auch im B2B. Einzelheiten und offene Punkte: GitHub-Discussion zu Frage 3 (#155).
 4. Wo die Website-Seite liegt und wer sie pflegt.
+   **Ort entschieden (Denis, 2026-12-22, 13:30 Uhr): feste Seite auf stepsales.net** (Weg C unten). Veröffentlichen erst nach „bestätige“. Wer sie pflegt, ist offen.
 5. Zeitpunkt: vor dem Pilot (#21) oder danach. Empfehlung: vor dem ersten echten Anruf.
+   **Entschieden (Denis, 2026-12-22, 13:31 Uhr): Die Fachperson prüft nach dem Pilot.** Das weicht von der Empfehlung ab. Die Prüfung blockiert den Pilot nicht mehr; das Risiko bei echten Anrufen (§ 7 UWG, Art. 14 DSGVO) liegt bis dahin bei der Step2Job GmbH. Ob die Seite vor dem ersten echten Anruf online ist, ist offen.
 6. Wie die Speicherdauer im Website-Hinweis aktuell bleibt (siehe unten).
+   **Folge aus Frage 4:** von Hand. Wer `Config.loeschfrist_nicht_kunde_monate` ändert, ändert am selben Tag die Seite.
 
 ## Speicherdauer direkt aus Airtable (Option, Adel 2026-12-08)
 
@@ -36,9 +39,9 @@ Damit der Wert im Hinweis nicht von Hand nachgezogen werden muss, kann er aus `C
 
 | Weg | Wie | Aufwand | Bewertung |
 | --- | --- | --- | --- |
-| **A. n8n-Webhook als Seite** (Empfehlung Claude) | `GET …/datenschutz-kontakte` liest Config und liefert den Hinweis als HTML mit dem aktuellen Wert | kleiner Workflow + Test | Text an einer Stelle, Wert immer aktuell; Seite hängt an der Verfügbarkeit von n8n |
+| A. n8n-Webhook als Seite (Empfehlung Claude bis 2026-12-22) | `GET …/datenschutz-kontakte` liest Config und liefert den Hinweis als HTML mit dem aktuellen Wert | kleiner Workflow + Test | Text an einer Stelle, Wert immer aktuell; Seite hängt an der Verfügbarkeit von n8n |
 | B. Seite im Dashboard (`vc.activi.io`) | Dashboard liest Config wie heute schon andere Werte | mittel | wie A, aber im Dashboard-Code |
-| C. Statische Seite (z. B. stepsales.net) | Wert von Hand eintragen | keiner | Gefahr, dass Seite und Config auseinanderlaufen |
+| **C. Statische Seite auf stepsales.net** (gewählt, Denis, 2026-12-22) | Wert von Hand eintragen | keiner | hängt nicht an n8n; Gefahr, dass Seite und Config auseinanderlaufen, daher die Regel unter Frage 6 |
 
 **Mail:** Der Kurzhinweis nennt keine Frist, nur den Link; dafür ist nichts nötig. Soll die Frist doch in die Mail, braucht „Mail senden“ eine kleine Änderung: Platzhalter werden heute nur einmal ersetzt, ein `{{…}}` innerhalb von `Config.mail_signatur` bliebe stehen (und würde den Versand mit `placeholder_missing` blockieren).
 
@@ -61,6 +64,12 @@ Nur Stand, keine Entscheidung. Die Fragen gehen an Denis und die Fachperson.
 - **Kampagnen (ADR-0028):** Was verkauft wird, steht je Kampagne in Airtable, und `Kampagnen.Rechtsgrundlage` wird je Kampagne gesetzt (bisher ein Wert, neue Werte entscheidet der Owner, #229). Der Entwurf nennt einen Zweck („Stellenanzeigen auf weiteren Portalen“) und eine Rechtsgrundlage. Offen: ob ein Hinweis für alle Kampagnen reicht.
 - **Dashboard (Weg B):** `vc.activi.io` liegt hinter Cloudflare Access (`SECURITY.md`). Eine öffentliche Seite dort bräuchte eine Ausnahme.
 - **Zahl „26 von 55 mit E-Mail“** unten: Stand 2026-12-05, vor dem Laden des Grundbestands über TheirStack (#256). Nicht neu gezählt.
+
+## Nachtrag 2026-12-22
+
+- **Aufzeichnung:** Der bisherige Text sagte nur „schriftlich mitprotokolliert“. Laut [ADR-0037](0037-aufzeichnung-von-gespraechen.md) werden auch Ton und Transkript aufgezeichnet. Der Seitenentwurf lässt den Wortlaut offen und führt ihn als Rechtsfrage.
+- **Löschfrist:** 6 Monate ab letztem Kontakt, seit 2026-12-17 eingeschaltet ([ADR-0026](0026-loeschfrist-leads-ueber-config.md)). Geleert werden nur Kontaktfelder am Lead; die übrigen Fristen sind im Entwurf offen.
+- **TheirStack** steht nicht mehr im Text der Seite, weil er Kunden nie genannt wird (ADR-0030). Ob das für Art. 14 genügt, ist eine offene Rechtsfrage.
 
 ## Verworfene Alternativen
 

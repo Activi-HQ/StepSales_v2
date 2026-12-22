@@ -15,6 +15,14 @@ Stripe Checkout-Links werden von n8n erzeugt (seit ADR-0018 eine Stripe-Rechnung
 
 Kein Agent kann Zahlungen fälschen. Bedarf: Stripe-Webhook-Secret in n8n.
 
+## Ergänzung 2026-12-22 (#232, Befund M1)
+
+Von 2026-12-03 bis 2026-12-22 prüfte der Quelltext die Echtheit nur über die Abfrage des Events bei Stripe, nicht über die Signatur. Entscheidung Denis, 2026-12-22, 13:30 Uhr: zusätzlich die Signatur prüfen, vor den ersten echten Zahlungen.
+
+- Reihenfolge: erst Signatur über den Rohtext, dann Abfrage bei Stripe. Beide müssen bestehen; ohne gültige Signatur gibt es keine Anfrage an Stripe und keine Buchung.
+- Das Signing Secret liegt in einem n8n-Credential vom Typ Crypto. Gerechnet wird im Crypto-Node, weil ein Code-Node Credentials nicht lesen kann und eine Server-Variable für alle Workflows lesbar wäre.
+- Einzelheiten: [Vertrag](../contracts/zahlung.md), Abschnitt B. In n8n noch nicht übernommen.
+
 ## Verworfene Alternativen
 
 Tool `mark_payment_received` im Agent.

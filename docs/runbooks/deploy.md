@@ -131,7 +131,7 @@ Web-Test und SIP-Trunk schließen sich im Code aus (`load_settings` und `_run_ca
 | --- | --- | --- |
 | `bestand` | stand schon vor #314 in der Datei (V11, V12 teilweise) | ja, nach „bestätige“ |
 | `entwurf` | Entwurf, den Denis noch freigeben muss (derzeit keiner) | **nein**, erst wenn Denis den Text freigegeben hat |
-| `freigegeben` | von Denis freigegeben (Datum und Fundstelle im PR). Derzeit die zehn Szenarien aus #314 (B02, B03, B04, B06, V05, V07, V08, V12, V13, Manipulationsversuch), freigegeben am 2026-12-14 | ja, nach „bestätige“ |
+| `freigegeben` | von Denis freigegeben (Datum und Fundstelle im PR). Derzeit die zehn Szenarien aus #314 (B02, B03, B04, B06, V05, V07, V08, V12, V13, Manipulationsversuch), freigegeben am 2026-12-14, und B01 und B05 (#112), freigegeben am 2026-12-22 | ja, nach „bestätige“ |
 
 Jedes Szenario trägt außerdem `phase` und `szenario` (Nummer aus [`SCENARIOS.md`](../testing/SCENARIOS.md)). `agent/tests/test_simulations_file.py` prüft die Datei bei jedem Commit nach den Regeln der CLI (Datei-`id`, eindeutige Szenario-IDs, Felder, Grenze je Lauf) und auf fiktive Daten. Ob LiveKit Cloud die IDs zusätzlich prüft, steht nicht im Quelltext der CLI; die IDs `interessiert-angebot` und `kein-interesse` haben dieselbe Form wie die neuen.
 
@@ -170,7 +170,8 @@ Kosten LiveKit ≈ Simulationen × Turns je Simulation × Preis je Audio-Turn
 | Lauf | Simulationen | Turns (10 bis 20 je Simulation) | bei 0,05 USD je Audio-Turn |
 | --- | --- | --- | --- |
 | nur `bestand` (2 Szenarien, `-k 3`) | 6 | 60 bis 120 | 3 bis 6 USD |
-| alle 12 Szenarien, `-k 3` | 36 | 360 bis 720 | 18 bis 36 USD |
+| nur Basis B01 bis B06 (6 Szenarien, `-k 3`) | 18 | 180 bis 360 | 9 bis 18 USD |
+| alle 14 Szenarien, `-k 3` | 42 | 420 bis 840 | 21 bis 42 USD |
 
 - Preis 0,05 USD je Audio-Turn im Plan Ship laut #314 (livekit.com/pricing, dort gelesen 2026-12-10). Wie LiveKit einen Turn zählt, ist offen: vor dem ersten Lauf an einem alten Lauf nachlesen (`lk agent simulate view RUN_ID`) und die Zahl im Ticket nennen.
 - Dazu kommen Modellkosten: simulierter Anrufer, Agent und Bewerter verbrauchen Tokens (#314, LiveKit-Doku „Simulations“). `stepsales-gptlive` läuft über den eigenen OpenAI-Key (siehe oben); diese Kosten erscheinen bei OpenAI, nicht bei LiveKit.
