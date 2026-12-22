@@ -1876,6 +1876,18 @@ Geschrieben wird beim Neuanlauf: `Status` = `new`, `Wählbar` = aus, `Versuche` 
 
 **Schritte bis zum Betrieb, jeder mit eigenem „bestätige“, in dieser Reihenfolge:** Feld `Leads.Neuanlauf am` (Datum mit Uhrzeit) in Airtable anlegen und in `airtable/schema.json` nachtragen; „Löschfrist Leads“ in n8n übernehmen (der Workflow ist aktiv); „Leads aus Firmen“ in n8n übernehmen und mit `main` vergleichen (`docs/runbooks/n8n-abgleich.md`); an einer Ausführung prüfen, dass `createdTime` ankommt; `wiederansprache_ab` in `Config` anlegen (Wert: Zeitpunkt der Übernahme oder später).
 
+## Quelltext weiter als n8n: „Leads aus Firmen“ nur für Testleads (2026-12-22, #650)
+
+Entscheidung Denis, Chat, 2026-12-22, 16:53 und 17:00 Uhr. Nur Quelltext; `lead-core` unverändert, kein anderer Workflow betroffen.
+
+- **Schalter:** `Config.leads_nur_testdaten`. Nur `false` lässt echte Leads zu. Fehlt der Schlüssel, ist er leer, doppelt oder „Config lesen“ nicht lesbar, schreibt der Lauf nur Testleads.
+- **Was als Testlead zählt:** bei bekannten Leads `Testdaten` am Lead selbst (eine Test-Firma kann über Telefon oder Firmen-Schlüssel einen echten Lead treffen, der bleibt dann unberührt), bei neuen Leads `Testdaten` des neuen Leads (von Firma oder Anzeige).
+- **Ergebnis:** „Leads berechnen“ gibt im Testschutz zusätzlich eine Zeile `_op` = `none` mit `nur_testdaten` und `echte_ausgelassen` aus. Sie wird nicht geschrieben.
+- **Gerechnet und gelesen** wird weiter mit allen Datensätzen; die Zahl der Lesezugriffe bleibt gleich.
+- **Warum nicht `test_mode`:** Der steuert das Wählen. Echte Leads müssen angelegt und geprüft sein, bevor er ausgeht.
+
+**Schritte, jeder mit eigenem „bestätige“:** Feld `Leads.Neuanlauf am` anlegen; „Leads aus Firmen“ übernehmen und mit `main` vergleichen; Testlauf und `echte_ausgelassen` prüfen; vor dem Pilot `leads_nur_testdaten` = `false` anlegen.
+
 ## Quelltext weiter als n8n: Firmen-Abgleich und DNC an der Firma (2026-12-21, #518)
 
 **Nachtrag 2026-12-21, 17:13 Uhr:** „Leads aus Firmen“, „Lead-Quellen (TheirStack)“ und „Lead-Quellen (Apify)“ stehen in n8n auf diesem Stand (`lead-core` `2026-12-21.2`), siehe „Stand in n8n: Lead-Workflows auf `main` `c8ca4dd`“. Nichts aktiviert, kein Lauf. Der Text unten beschreibt den Stand davor.
