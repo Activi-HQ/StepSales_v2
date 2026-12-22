@@ -25,6 +25,7 @@ def _decide(
     outcome: str,
     call: dict[str, Any],
     lead: dict[str, Any] | None = None,
+    campaign: dict[str, Any] | None = None,
     **extra: Any,
 ) -> dict:
     req = dict(REQ)
@@ -44,6 +45,7 @@ def _decide(
                 ),
                 "Get lead": [dict(LEAD) | (lead or {})],
                 "Find call": [dict(CALL) | call],
+                **({"Outcome: find campaign": [campaign]} if campaign is not None else {}),
             },
         )
     )
@@ -179,6 +181,25 @@ def test_inbound_callback_is_released_for_the_dispatcher(code: str) -> None:
     # alter Zweittermin: den Status überspringt der Dispatcher, der Rückruf braucht reached
     moved = _decide(code, "callback_agreed", INBOUND, {"Status": "second_call_scheduled"})["_lead"]
     assert moved["Status"] == "reached"
+
+
+@pytest.mark.parametrize(
+    ("campaign", "moved"),
+    [
+        ({"id": "recKAMPALT0000001", "Status": "Beendet"}, True),
+        ({"id": "recKAMPALT0000001", "Status": "Aktiv", "Ende": "2020-01-31"}, True),
+        ({"id": "recKAMPALT0000001", "Status": "Aktiv", "Ende": "2099-01-31"}, False),
+        ({"id": "recKAMPALT0000001", "Status": "Pausiert"}, False),  # Pause ist gewollt
+        ({"error": "Airtable nicht erreichbar"}, False),  # hält das Ergebnis nicht auf
+    ],
+)
+def test_callback_leaves_an_ended_campaign(
+    code: str, campaign: dict[str, Any], moved: bool
+) -> None:
+    lead = {"Kampagne": ["recKAMPALT0000001"]}
+    out = _decide(code, "callback_agreed", INBOUND, lead, campaign)["_lead"]
+    assert out["Eligibility Status"] == "eligible"
+    assert out.get("Kampagne") == (["recKAMPINBOUND001"] if moved else None)
 
 
 def test_inbound_appointment_is_released_only_when_the_agent_calls(code: str) -> None:

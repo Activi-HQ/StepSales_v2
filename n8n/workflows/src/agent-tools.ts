@@ -13,6 +13,7 @@ const T_REGELN = { __rl: true, mode: 'id', value: expr("{{ $('Channels: options'
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
 const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
+const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
 const MAIL_WF = { __rl: true, mode: 'id', value: '9uPWJkD0fqWwTC2R', cachedResultName: 'StepSales – Mail senden' };
 const ZAHLUNG_WF = { __rl: true, mode: 'id', value: 'w3giwJuK4l2xNV4D', cachedResultName: 'StepSales – Zahlung' };
@@ -1136,6 +1137,32 @@ const billingResult = node({
   output: [{ json: { ok: true, data: { lead_id: 'recTESTLEAD000001' } } }]
 });
 
+const outcomeNeedsCampaign = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Outcome: inbound with campaign?',
+    parameters: { conditions: { options: COND, conditions: [
+      { leftValue: expr("{{ $('Find call').first().json.Typ }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'inbound' },
+      { leftValue: expr("{{ String([].concat($('Get lead').first().json.Kampagne || [])[0] || '') }}"), operator: { type: 'string', operation: 'notEmpty', singleValue: true }, rightValue: '' }
+    ], combinator: 'and' } }
+  }
+});
+
+const outcomeCampaign = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Outcome: find campaign',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    notes: 'Kampagne des Anrufers: Ist sie beendet, läuft sein gewünschter Rückruf in Config.inbound_kampagne (#639). Ein Lesefehler hält das Ergebnis nicht auf; dann bleibt die Kampagne.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: false, limit: 1, filterByFormula: expr("RECORD_ID()='{{ [].concat($('Get lead').first().json.Kampagne || [])[0] }}'"), options: { fields: ['Status', 'Ende'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTKAMPAGNE01', Status: 'Aktiv' } }]
+});
+
 const outcomeDecide = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -1384,7 +1411,10 @@ const EXCLUSION_BLOCKLIST = {"personaldienstleister": ["DIS AG", "Randstad", "Ad
 // END generiert
 const excluded = /^(excluded_|size_out_of_range$)/m.test(lead['Eligibility Gründe'] || '') || detectExclusions(lead['Firma'], String(lead['Offene Rollen'] || lead['Anzeigen-Titel'] || '').split('\\n'), EXCLUSION_BLOCKLIST).length > 0;
 const releaseInbound = (status) => {
-  const kampagne = [].concat(lead['Kampagne'] || [])[0] || (/^rec[A-Za-z0-9]{14}$/.test(cfg.inbound_kampagne || '') ? cfg.inbound_kampagne : '');
+  // Eine beendete Kampagne wählt der Dispatcher nie mehr; eine pausierte bleibt, die Pause ist gewollt.
+  const camp = $('Outcome: find campaign').isExecuted ? rows('Outcome: find campaign')[0] : null;
+  const ended = !!camp && (camp['Status'] === 'Beendet' || (!!camp['Ende'] && String(camp['Ende']).slice(0, 10) < now.toISODate()));
+  const kampagne = (!ended && [].concat(lead['Kampagne'] || [])[0]) || (/^rec[A-Za-z0-9]{14}$/.test(cfg.inbound_kampagne || '') ? cfg.inbound_kampagne : '');
   const held = lead['DNC'] === true || lead['Status'] === 'dnc' || String(lead['Eligibility Gründe'] || '').split('\\n').some((x) => x.trim() === 'dnc') ? 'Sperrwunsch'
     : lead['Prüfung Entscheidung'] === 'abgelehnt' ? 'in der Prüfung abgelehnt'
     : LOCKED.includes(lead['Status']) ? 'Bestandskunde'
@@ -1394,7 +1424,7 @@ const releaseInbound = (status) => {
   if (held) { u['Wählbar'] = false; note('Anrufer wünscht einen Anruf, wird nicht automatisch gewählt (' + held + ') – bitte selbst klären'); return; }
   // second_call_scheduled überspringt der Dispatcher ohne fälligen Termin: Für einen Rückruf zurück auf reached
   if (TERMINAL.concat('second_call_scheduled').includes(lead['Status'])) u['Status'] = status;
-  if (![].concat(lead['Kampagne'] || []).length) u['Kampagne'] = [kampagne];
+  if (kampagne !== [].concat(lead['Kampagne'] || [])[0]) u['Kampagne'] = [kampagne];
   Object.assign(u, { 'Eligibility Status': 'eligible', 'Eligibility Gründe': 'inbound_requested', 'Geprüft am': now.toUTC().toISO() });
 };
 const inbound = !!call && call['Typ'] === 'inbound';
@@ -1844,9 +1874,11 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
       .onCase(5, paymentCheck.to(paymentCanInvoice
         .onTrue(paymentInvoice.to(paymentResult.to(respond)))
         .onFalse(paymentResult)))
-      .onCase(6, outcomeDecide.to(outcomeStore
-        .onTrue(outcomeUpsertCall.to(outcomeLeadPayload.to(outcomeUpdateLead.to(outcomeResult.to(respond)))))
-        .onFalse(outcomeResult)))
+      .onCase(6, outcomeNeedsCampaign
+        .onTrue(outcomeCampaign.to(outcomeDecide))
+        .onFalse(outcomeDecide.to(outcomeStore
+          .onTrue(outcomeUpsertCall.to(outcomeLeadPayload.to(outcomeUpdateLead.to(outcomeResult.to(respond)))))
+          .onFalse(outcomeResult))))
       .onCase(7, channelsFindActions.to(listChannels.to(channelsFindStatements.to(channelsOptions.to(channelsRulesReady
         .onTrue(channelsFindRules.to(channelsResult.to(respond)))
         .onFalse(channelsResult))))))

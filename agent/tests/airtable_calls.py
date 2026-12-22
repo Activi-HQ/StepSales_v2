@@ -591,6 +591,13 @@ PATHS: dict[str, dict[str, Route]] = {
             "Outcome: store call",
             "Outcome: update lead",
         ),
+        "log_call_outcome_inbound": _p(
+            "log_call_outcome, eingehender Anruf eines Leads mit Kampagne (#639)",
+            *_TOOLS,
+            "Outcome: find campaign",
+            "Outcome: store call",
+            "Outcome: update lead",
+        ),
         "log_call_outcome_human": _p(
             "log_call_outcome, Person möchte einen Menschen sprechen (#637)",
             *_TOOLS,
@@ -1347,7 +1354,11 @@ def project_attempts(
     room = requests("livekit-ereignisse.ts", "result_known")
     talk = conversation_requests(a)
     # Rückruf: Zuordnung, Ergebnis und der Sofort-Lauf danach (hier: Leitungen belegt).
-    inbound = requests("inbound.ts", "lookup_known") + outcome + full
+    inbound = (
+        requests("inbound.ts", "lookup_known")
+        + requests("agent-tools.ts", "log_call_outcome_inbound")
+        + full
+    )
 
     conversations = month * a.reach_share
     offers = conversations * a.offer_share

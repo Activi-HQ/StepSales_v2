@@ -77,7 +77,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 
 | Workflow | Auslöser | Läufe je Arbeitstag / Wochenendtag | Airtable-Nodes (lesen / schreiben) | direkte HTTP-Aufrufe | ruft auf | üblicher Weg | längster Weg |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Agent-Tools | Webhook | nach Bedarf | 27 (17 / 10) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
+| Agent-Tools | Webhook | nach Bedarf | 28 (18 / 10) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
 | Alert | Zeitplan `*/10 * * * *` | 144 / 144 | 6 (4 / 2) | 0 | – | 4 (nichts zu melden) | 6 (ein neuer Eintrag, eine Meldung) |
 | Anzeigentext nachtragen (einmalig) | manuell | nach Bedarf | 4 (2 / 2) | 0 | – | 424 (Nachtrag (einmalig, erledigt)) | 424 (Nachtrag (einmalig, erledigt)) |
 | Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 21 (17 / 4) | 0 | – | 13 (Anrufzeit, alle Leitungen belegt) | 21 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
@@ -122,6 +122,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Agent-Tools | send_payment_link, Versand durch Stripe scheitert (`send_payment_link_failed`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (11) |
 | Agent-Tools | save_billing_address (`save_billing_address`) | 4 | Load config (1) + Get lead (1) + Find call (1) + Billing address: update lead (1) |
 | Agent-Tools | log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens) (`log_call_outcome`) | 5 | Load config (1) + Get lead (1) + Find call (1) + Outcome: store call (1) + Outcome: update lead (1) |
+| Agent-Tools | log_call_outcome, eingehender Anruf eines Leads mit Kampagne (#639) (`log_call_outcome_inbound`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Outcome: find campaign (1) + Outcome: store call (1) + Outcome: update lead (1) |
 | Agent-Tools | log_call_outcome, Person möchte einen Menschen sprechen (#637) (`log_call_outcome_human`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Outcome: store call (1) + Outcome: update lead (1) + Outcome: log human request (1) |
 | Alert | nichts zu melden (`quiet`) | 4 | Load config (1) + Find recent log (1) + Find failed mails (1) + Find calls without result (1) |
 | Alert | ein neuer Eintrag, eine Meldung (`alert`) | 6 | Load config (1) + Find recent log (1) + Find failed mails (1) + Find calls without result (1) + Write new log entries (1, je d) + Mark alerts sent (1, je a) |
@@ -203,15 +204,15 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 
 | Leitungen | Tempo (Umlauf je Versuch) | Versuche je Arbeitstag | Aufrufe je Monat | Anteil an der Grenze | Anfragen je Sekunde in der Anrufzeit (Mittel) | neue Datensätze in `Anrufe` je Monat |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | niedrig (300 s) | 93 | 223.125 | 223 % | 0,2 | 2.046 |
-| 1 | mittel (150 s) | 186 | 318.702 | 319 % | 0,3 | 4.092 |
-| 1 | hoch (75 s) | 372 | 542.698 | 543 % | 0,7 | 8.184 |
-| 3 | niedrig (300 s) | 279 | 438.559 | 439 % | 0,5 | 6.138 |
-| 3 | mittel (150 s) | 558 | 786.885 | 787 % | 1,0 | 12.276 |
-| 3 | hoch (75 s) | 1.116 | 1.699.936 | 1700 % | 2,4 | 24.552 |
-| 5 | niedrig (300 s) | 465 | 676.823 | 677 % | 0,9 | 10.230 |
-| 5 | mittel (150 s) | 930 | 1.362.178 | 1362 % | 1,9 | 20.460 |
-| 5 | hoch (75 s) | 1.860 | 3.384.804 | 3385 % | 5,1 | 40.920 |
+| 1 | niedrig (300 s) | 93 | 223.166 | 223 % | 0,2 | 2.046 |
+| 1 | mittel (150 s) | 186 | 318.784 | 319 % | 0,3 | 4.092 |
+| 1 | hoch (75 s) | 372 | 542.862 | 543 % | 0,7 | 8.184 |
+| 3 | niedrig (300 s) | 279 | 438.682 | 439 % | 0,5 | 6.138 |
+| 3 | mittel (150 s) | 558 | 787.130 | 787 % | 1,0 | 12.276 |
+| 3 | hoch (75 s) | 1.116 | 1.700.427 | 1700 % | 2,4 | 24.552 |
+| 5 | niedrig (300 s) | 465 | 677.028 | 677 % | 0,9 | 10.230 |
+| 5 | mittel (150 s) | 930 | 1.362.587 | 1363 % | 1,9 | 20.460 |
+| 5 | hoch (75 s) | 1.860 | 3.385.623 | 3386 % | 5,1 | 40.920 |
 
 ### Tabelle E: Verbraucher bei mittlerem Tempo, je Monat
 
@@ -228,9 +229,9 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | LiveKit-Ereignisse | 8.184 | 24.552 | 40.920 |
 | Ergebnisabgleich | 7.920 | 7.920 | 7.920 |
 | Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.862 | 19.303 | 31.692 |
-| Inbound (Rückrufe) | 2.455 | 9.330 | 18.823 |
+| Inbound (Rückrufe) | 2.537 | 9.575 | 19.232 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 1.008 | 1.008 | 1.008 |
-| **Summe** | **318.702** | **786.885** | **1.362.178** |
+| **Summe** | **318.784** | **787.130** | **1.362.587** |
 
 ### Tabelle F: Vorschläge, Ersparnis bei mittlerem Tempo
 
@@ -238,12 +239,12 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | --- | --- | --- | --- | --- |
 | V1 | „Nach Zahlung“ stündlich Mo–Fr 8–18 Uhr statt alle 10 Minuten rund um die Uhr | 24.468 | 24.468 | 24.468 |
 | V2 | „Alert“ alle 10 Minuten nur Mo–Fr 8–19 Uhr, sonst stündlich | 9.120 | 9.120 | 9.120 |
-| V3 | Dispatcher hört nach „Find active calls“ auf, wenn keine Leitung frei ist | 52.078 | 85.945 | 121.774 |
-| V4 | „Find calls today“ durch ein Zählfeld an der Kampagne ersetzen | 27.899 | 158.828 | 389.928 |
+| V3 | Dispatcher hört nach „Find active calls“ auf, wenn keine Leitung frei ist | 52.078 | 85.944 | 121.774 |
+| V4 | „Find calls today“ durch ein Zählfeld an der Kampagne ersetzen | 27.899 | 158.827 | 389.928 |
 | V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 50.160 | 74.624 | 99.088 |
 | V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 27.456 | 48.576 | 48.576 |
-| | **V1 bis V4 und V6 zusammen** | **125.398** | **278.593** | **510.838** |
-| | Verbrauch danach | 193.304 (193 %) | 508.292 (508 %) | 851.340 (851 %) |
+| | **V1 bis V4 und V6 zusammen** | **125.398** | **278.592** | **510.838** |
+| | Verbrauch danach | 193.386 (193 %) | 508.538 (509 %) | 851.749 (852 %) |
 
 ### Tabelle G: Wie viele Wählversuche passen in die Grenze
 
