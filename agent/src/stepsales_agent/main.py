@@ -30,6 +30,7 @@ from livekit.agents import (
     cli,
     room_io,
 )
+from opentelemetry.sdk.trace import TracerProvider
 
 from .auto_hangup import AutoHangup
 from .call_context import CallContext, MetadataError, call_seconds, hormones_flag, parse_metadata
@@ -312,6 +313,27 @@ def build_server(settings: Settings) -> AgentServer:
     return server
 
 
+def _start_tracing(
+    ctx: JobContext, settings: Settings, call: CallContext, *, test: bool
+) -> TracerProvider | None:
+    """Langfuse für dieses Gespräch einschalten (#14, ADR-0008), None = nicht eingerichtet."""
+    if not settings.langfuse_enabled:
+        return None
+    metadata: dict[str, Any] = {
+        "langfuse.session.id": ctx.room.name,
+        "stepsales.agent": settings.label,
+        "stepsales.model": settings.model,
+        "stepsales.lead_id": call.lead_id,
+        "stepsales.call_type": call.call_type,
+        "stepsales.test": test,
+        "stepsales.web_test": settings.web_test,
+    }
+    if settings.backend_model:
+        # #578: welches Backend-Modell das Reasoning und die Tool-Aufrufe gemacht hat
+        metadata["stepsales.backend_model"] = settings.backend_model
+    return setup_langfuse(metadata)
+
+
 async def _run_call(ctx: JobContext, settings: Settings) -> None:
     ctx.log_context_fields = {"room": ctx.room.name, "agent": settings.label}
 
@@ -355,21 +377,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         ctx.shutdown("missing trunk")
         return
 
-    tracer = None
-    if settings.langfuse_enabled:
-        trace_metadata: dict[str, Any] = {
-            "langfuse.session.id": ctx.room.name,
-            "stepsales.agent": settings.label,
-            "stepsales.model": settings.model,
-            "stepsales.lead_id": call.lead_id,
-            "stepsales.call_type": call.call_type,
-            "stepsales.test": call.test,
-            "stepsales.web_test": settings.web_test,
-        }
-        if settings.backend_model:
-            # #578: welches Backend-Modell das Reasoning und die Tool-Aufrufe gemacht hat
-            trace_metadata["stepsales.backend_model"] = settings.backend_model
-        tracer = setup_langfuse(trace_metadata)
+    tracer = _start_tracing(ctx, settings, call, test=call.test)
 
     state = CallState()
     tag_session_start(ctx, settings, call, state)
@@ -630,6 +638,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     technical = {"outcome": "failed", "reason": "Inbound-Gespräch ohne gespeichertes Ergebnis"}
     hangup = AutoHangup(state, lambda: ctx.shutdown("auto hangup after outcome"))
     watchdog: asyncio.Task[None] | None = None
+    tracer: TracerProvider | None = None
     recorder = TranscriptRecorder()
     transcripts = transcript_client(settings, call_id)
     marker = DncMarker(ctx, tools_client, call_id=call_id, enabled=not settings.web_test)
@@ -653,6 +662,9 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
             test=inbound_is_test(settings, caller_number),
             test_only=settings.transcript_test_only,
         )
+        # zuletzt: force_flush wartet auf Langfuse, da soll niemand mehr in der Leitung sein
+        if tracer is not None:
+            tracer.force_flush()
 
     ctx.add_shutdown_callback(on_shutdown)
 
@@ -686,6 +698,10 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         match_to_context(call_id, caller_number, match),
         hormones_enabled=hormones_on,
         max_call_seconds=max_seconds,
+    )
+    # #14: erst nach der Zuordnung, damit die Lead-ID am Trace steht (unbekannter Anrufer: leer)
+    tracer = _start_tracing(
+        ctx, settings, call, test=settings.web_test or inbound_is_test(settings, caller_number)
     )
     tag_session_start(ctx, settings, call, state)
     kwargs = {
