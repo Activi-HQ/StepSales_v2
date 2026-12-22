@@ -82,6 +82,8 @@ Regeln aus [AGENTS.md](../../AGENTS.md) §5 (Entscheidung Denis vom 2026-12-17, 
 
 **Im Gespräch** macht das die Agentin selbst: Ergebnis „Sperrwunsch“ (`dnc_requested`) setzt am Lead `DNC` = an und `Wählbar` = aus. „Kein Interesse“ und „Passt nicht“ setzen `Wählbar` = aus ([Vertrag](../contracts/tools-webhook.md), `log_call_outcome`). Für einen Lead mit DNC lehnen die Werkzeuge der Agentin auch Angebot, Zweittermin, Mail und Rechnung ab (`lead_dnc`).
 
+**Kam die Meldung der Agentin nicht an** (#532, im Quelltext; wirkt erst nach Deploy, Übernahme nach n8n und eingetragenem LiveKit-Webhook): Der Workflow „LiveKit-Ereignisse“ sperrt den Lead kurz nach dem Anruf selbst, und der Alert meldet „Sperrwunsch nachgetragen · <Call-ID>“. Bitte den Anruf ansehen. Bei „Sperrwunsch ohne Lead · <Call-ID>“ war der Anrufer keinem Lead zugeordnet: Lead suchen und von Hand sperren.
+
 **Von Hand** (Wunsch kam per Mail, Telefon oder Beschwerde):
 
 1. Airtable → `Leads` → Datensatz.
