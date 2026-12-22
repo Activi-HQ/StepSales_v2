@@ -1978,7 +1978,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     // #518: the number already belongs to a lead of another company
     if (!existing && phoneOfOther && elig.status !== 'blocked') { elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons : [])]; elig.status = 'needs_review'; elig.legal_basis = ''; }
     // #639: age of the ad, size and the like say nothing about a call the company asked for; only DNC does
-    if (existing && !restart && !company.dnc && !leadDnc && inboundRequested(existing)) { elig.status = 'eligible'; elig.reasons = [INBOUND_REQUESTED]; elig.legal_basis = ''; }
+    if (existing && !restart && !company.dnc && !leadDnc && inboundRequested(existing)) { elig.status = 'eligible'; elig.reasons = [INBOUND_REQUESTED]; }
     // #288: the decision of a human on a lead in review
     // #501: a restarted lead is a new case for the human; the old decision does not carry over
     const decided = existing && !restart ? applyReviewDecision(elig, existing) : { fields: {} };

@@ -1243,7 +1243,7 @@ const releaseInbound = (status) => {
   // second_call_scheduled überspringt der Dispatcher ohne fälligen Termin: Für einen Rückruf zurück auf reached
   if (TERMINAL.concat('second_call_scheduled').includes(lead['Status'])) u['Status'] = status;
   if (![].concat(lead['Kampagne'] || []).length) u['Kampagne'] = [kampagne];
-  Object.assign(u, { 'Eligibility Status': 'eligible', 'Eligibility Gründe': 'inbound_requested', 'Rechtsgrundlage': null, 'Geprüft am': now.toUTC().toISO() });
+  Object.assign(u, { 'Eligibility Status': 'eligible', 'Eligibility Gründe': 'inbound_requested', 'Geprüft am': now.toUTC().toISO() });
 };
 const inbound = !!call && call['Typ'] === 'inbound';
 if (outcome !== 'no_answer' && outcome !== 'voicemail') u['Slot'] = null;

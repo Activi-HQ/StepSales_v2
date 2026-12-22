@@ -170,6 +170,7 @@ def test_inbound_callback_is_released_for_the_dispatcher(code: str) -> None:
     assert lead["Kampagne"] == ["recKAMPINBOUND001"]
     assert lead["Eligibility Status"] == "eligible"
     assert lead["Eligibility Gründe"] == "inbound_requested"
+    assert "Rechtsgrundlage" not in lead  # eine eingetragene bleibt stehen
     # eigene Kampagne bleibt; ein früheres Nein öffnet der Anrufer selbst wieder
     back = {"Status": "closed_lost", "Kampagne": ["recKAMPALT0000001"]}
     lead = _decide(code, "callback_agreed", INBOUND, back)["_lead"]
