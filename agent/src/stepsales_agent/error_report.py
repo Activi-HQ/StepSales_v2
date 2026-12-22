@@ -41,8 +41,10 @@ class ErrorCollector(logging.Handler):
         logging.getLogger().removeHandler(self)
         if not self.counts:
             return
-        errors = [f"{line} ×{n}" if n > 1 else line for line, n in self.counts.items()]
         try:
+            # Kopie: Andere Threads (LiveKit) können noch mitten im Eintragen sein.
+            counts = dict(self.counts)
+            errors = [f"{line} ×{n}" if n > 1 else line for line, n in counts.items()]
             await client.call("report_error", {"errors": errors, "test": test})
         except Exception as exc:  # noqa: BLE001
             logger.warning("errors not reported: %s", type(exc).__name__)
