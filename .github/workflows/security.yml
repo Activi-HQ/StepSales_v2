@@ -46,7 +46,12 @@ jobs:
         working-directory: agent
         run: |
           uv export --format requirements-txt --no-emit-project -o "$RUNNER_TEMP/requirements.txt"
-          uvx pip-audit@2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip
+          # Ausnahme (2026-12-22, #601): pillow 13.0.0 hat CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9)
+          # OHNE veröffentlichten Fix (OSV: introduced 0 … last_affected 13.0.0). Pillow kommt nur
+          # transitiv über livekit-plugins-openai (Bild-Helfer) und wird im Repo nie benutzt
+          # (kein `import PIL`). Entfernen, sobald pillow > 13.0.0 verfügbar ist.
+          uvx pip-audit@2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9
       - name: Node-Abhängigkeiten aus package-lock.json prüfen
         working-directory: n8n/workflows
         run: npm audit --audit-level=high
