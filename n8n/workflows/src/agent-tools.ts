@@ -624,6 +624,8 @@ const fuChannels = node({
     name: 'Follow-up: list channels',
     executeOnce: true,
     alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    notes: 'Nur für material. Nicht lesbar: Angebot und Zusammenfassung gehen trotzdem raus, material antwortet channels_unavailable (#627).',
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}' },
     credentials: AT
   },
@@ -684,7 +686,9 @@ if (type === 'material') {
   const ids = (Array.isArray(a.kanal_ids) ? a.kanal_ids : []).map((x) => String(x || '').trim()).filter(Boolean);
   if (!ids.length) return reject('kanal_ids_missing', 'Für die Unterlagen fehlen die Kanäle: ein bis drei kanal_ids aus kanaele_empfehlen angeben; ist noch nichts empfohlen, zuerst kanaele_empfehlen aufrufen');
   if (ids.length > 3 || new Set(ids).size !== ids.length) return reject('kanal_ids_invalid', 'Ein bis drei verschiedene kanal_ids aus kanaele_empfehlen');
-  const active = rows('Follow-up: list channels');
+  // Nach einem Lesefehler liefert der Node ein Fehler-Item oder seine Eingabe; beides hat kein Feld „Kanal“.
+  const active = rows('Follow-up: list channels').filter((r) => r['Kanal']);
+  if (!active.length) return reject('channels_unavailable', 'Die Kanäle sind gerade nicht lesbar oder keiner ist aktiv; die Unterlagen wurden nicht gesendet');
   const zeilen = [];
   for (const id of ids) {
     const r = active.find((c) => c.id === id);
