@@ -145,6 +145,9 @@ from stepsales_agent.sales_agent import CallState
         "Ich will nicht, dass ihr nochmal anruft.",
         "Rufen Sie mich nicht mehr an, ich will das nur per Mail.",
         "Lassen Sie mich in Ruhe, ich habe zu tun.",
+        "Ich will nicht, dass Sie anrufen.",
+        "Unsere Bewerber sind bereits versorgt. Ich will nicht, dass Sie anrufen.",
+        "Wir haben genug Bewerber, ich will nicht, dass Sie nochmal anrufen.",
     ],
 )
 def test_detects_clear_dnc_requests(text: str) -> None:
@@ -246,6 +249,7 @@ def test_detects_clear_dnc_requests(text: str) -> None:
         "Bitte nicht mehr anrufen, schicken Sie es per Mail und rufen Sie am Freitag an.",
         "Bitte nicht nochmal anrufen, schicken Sie das Angebot per Mail, das reicht mir.",
         "Lassen Sie mich in Ruhe und mit Bedacht entscheiden.",
+        "Unsere Bewerber sind versorgt. Ich will nicht, dass sie nochmal anrufen.",
         None,
         "",
     ],

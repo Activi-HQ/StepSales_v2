@@ -112,7 +112,7 @@ _RULES = [
     _Rule(
         _r(
             rf"{_WANT}\s+(\w+\s+){{0,2}}?nicht(\s+mehr)?,?\s+dass\s+(sie|ihr)\s+"
-            rf"({_FILL}+(anrufen|anruft|kontaktieren|kontaktiert)|sich\s+{_FILL}+melden)\b(?!\s+\w)"
+            rf"({_FILL}*(anrufen|anruft|kontaktieren|kontaktiert)|sich\s+{_FILL}+melden)\b(?!\s+\w)"
         )
     ),
     # „Ich verbiete Ihnen, hier anzurufen“, „Ich untersage Ihnen weitere Anrufe“
@@ -263,9 +263,10 @@ _NO_MORE = re.compile(
     r"|(?!.*(ruf|kontaktier|meld)))",
     re.IGNORECASE,
 )
-# „Bewerber sollen schreiben. Ich will nicht, dass sie uns anrufen“: „sie“ sind die Bewerber
+# „Bewerber sollen schreiben. Ich will nicht, dass sie uns anrufen“: Klein geschrieben kann „sie“
+# die Bewerber meinen, dann zählt der Satz nicht. Groß („dass Sie“) ist die Agentin gemeint.
 _APPLICANTS = re.compile(r"\b(bewerber\w*|kandidat\w*)\b", re.IGNORECASE)
-_THAT_THEY = re.compile(r"\bnicht(\s+mehr)?,?\s+dass\s+sie\b", re.IGNORECASE)
+_THAT_THEY = re.compile(r"\bnicht(\s+mehr)?,?\s+dass\s+sie\b")
 # Wiedergegebene Rede eines anderen („er hat gesagt, …“, „man soll …“); die Person selbst
 # („ich habe gesagt, …“) zählt.
 _REPORTED = re.compile(r"\b(man\s+soll|hat\s+gesagt|haben\s+gesagt|sagte|meinte)\b", re.IGNORECASE)
@@ -318,7 +319,7 @@ def detects_dnc(text: str | None) -> bool:
             before = ", ".join(clauses[max(0, i - 1) : i] + [unit])
             if _REPORTED.search(before) and not _SELF_REPORTED.search(before):
                 continue
-            if _THAT_THEY.search(unit) and _APPLICANTS.search(text):
+            if _THAT_THEY.search(sentence) and _THAT_THEY.search(unit) and _APPLICANTS.search(text):
                 continue
             rest = after
             if not _STRONG.search(unit) and _CONDITION.search(unit):
