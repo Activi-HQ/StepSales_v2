@@ -10,7 +10,7 @@ Live gegen den Quelltext auf `main` `5b0f4d7` geprüft — nur gelesen (`get_wor
 
 | Workflow | Stand in n8n | Ergebnis des Vergleichs |
 | --- | --- | --- |
-| Agent-Tools `RxfOpzUAF6C7yyoa` | `a727c335…`, inaktiv, nicht veröffentlicht | **gleich** (24/24 Code-Nodes, 68/68 Nodes, 84/84 Verbindungen, Notiz 1/1, Gruppen 10/10) |
+| Agent-Tools `RxfOpzUAF6C7yyoa` | `a727c335…`, inaktiv, nicht veröffentlicht | **gleich** (24/24 Code-Nodes, 68/68 Nodes, 84/84 Verbindungen, Notiz 1/1, Gruppen 10/10). Später am selben Tag ersetzt durch `73b514dc…` (Abschnitt „Agent-Tools und Leads aus Firmen übernommen“) |
 | Dispatcher `24V2NkLhWgBrSgWW` | `5bdab6b1…`, inaktiv, nicht veröffentlicht | Code **8/8 gleich**, Nodes 31/31, Verbindungen 30/30, Gruppen 5/5; 3 Abweichungen nur `notes` („Find eligible leads“ fehlt in n8n, „Find calls today“ und „Select calls“ weichen ab) |
 | Inbound `jkSywgFAkTd5nmuJ` | Entwurf `0aaf495a…`; **live/veröffentlicht weiter `98ded52b…`**, aktiv | Code **12/12 gleich**, Nodes 37/37, Verbindungen 41/41, Notiz 1/1; 4 Abweichungen nur Gruppen (die vier `nodeGroups` fehlen im Quelltext) |
 | Tagesbericht `V3McugqZJLzPvk3I` | `d6d43242…` (`activeVersion.sameAsDraft: true`), aktiv, veröffentlicht | **gleich** (5/5 Code-Nodes, 26/26 Nodes, 26/26 Verbindungen, Notiz 1/1, Gruppen 0/0). Später am selben Tag ersetzt durch `e27fe487…` (Abschnitt „Textversion der Kampagne“) |
@@ -22,6 +22,19 @@ Was das heißt:
 - **Korrigiert:** Frühere Abschnitte dieses READMEs sagten, „Dispatcher“ und „Tagesbericht“ liefen noch mit „Find placeholder packages“ (#219). Live haben **beide** den Node „Find offerable channels“ (`Kanäle`, Formel wie im Dashboard, #219/#460) — mit diesem Vergleich bestätigt.
 
 Nicht erneut geprüft am 2026-12-22: die übrigen StepSales-Workflows (Lead-Quellen, Zahlung, Alert, Löschfrist u. a.). Ihr Stand steht in den datierten Abschnitten weiter unten; eine vollständige Runde läuft nach [`docs/runbooks/n8n-abgleich.md`](../../docs/runbooks/n8n-abgleich.md). Historische Abgleich-Tabellen beschreiben weiter ihren damaligen Stand.
+
+## Stand in n8n: Agent-Tools und Leads aus Firmen übernommen (2026-12-22, #438, #501)
+
+Freigaben Denis im Chat: „bestätige“ (15:04 Uhr, Agent-Tools), „ja“ (15:16 Uhr, Leads aus Firmen). Beide Workflows bleiben **inaktiv**, nicht veröffentlicht, nicht ausgeführt.
+
+| Workflow | Vorher | Nachher | Quelltext | Vergleich mit `compare_export.mjs` |
+| --- | --- | --- | --- | --- |
+| Agent-Tools `RxfOpzUAF6C7yyoa` | `a727c335…` | `73b514dc-6264-434b-9b58-aecc4a8dd306` (15:08 Uhr) | `50b074f` | Nodes 72/72, Verbindungen 90/90, Gruppen 11/11, Notiz 1/1. Neun Abweichungen ohne Wirkung: In acht Code-Nodes unterscheiden sich nur zwei Kommentarzeilen in `PRE`; an „List active channels“ fehlt `notes` |
+| Leads aus Firmen `sxsIozeOtAoN4TBk` | `943596bb…` | `7fbe99f3-7c3b-4a83-89f6-08ccbe202938` (15:28 Uhr) | `fb07cec` (mit #604) | Code 3/3, Nodes 14/14, Verbindungen 13/13, Notiz 1/1; einzige Abweichung die Gruppe „Lesen“ nur in n8n (wie bisher) |
+
+- **Leads aus Firmen ist seitdem wieder hinter `main`:** #628 (#215) und #632 (#629, #630) sind nicht übernommen. `Config.wiederansprache_ab` ist nicht angelegt.
+- **Weg für großen Code (133.059 Zeichen):** Struktur mit `update_workflow`, danach ein einmaliger Hilfs-Workflow in n8n: Quelltext vom festen Commit aus GitHub laden, Version, Zustand und Prüfsumme prüfen, per n8n-API (`PUT /workflows/{id}?publishIfActive=false`, Credential „StepSales n8n API“) schreiben. Löschen und Import im Editor entfallen, Gruppen und Parameter bleiben erhalten. Hilfs-Workflow `5y90eL2tNgtstfbb`, Lauf 211617, archiviert.
+- **Nicht geprüft:** ein Lauf mit dem neuen Stand.
 
 ## Stand in n8n: Löschfrist aus PR #379 (2026-12-14)
 
@@ -738,7 +751,7 @@ Damit hat „Agent-Tools“ im Quelltext einen Airtable-Node und eine Verbindung
 
 ## Quelltext weiter als n8n: `kanal_suchen`, Empfehlungsregeln, Listenpreis (#438, 2026-12-22)
 
-Nur Quelltext, **nicht in n8n übernommen** und nichts aktiviert (erst nach „bestätige“). Reihenfolge: zuerst „Agent-Tools“ übernehmen, dann den Agent deployen; der bisherige Workflow lehnt `kanal_suchen` mit `bad_request` ab. Neue Airtable-Felder, die Tabelle `Empfehlungsregeln` und die zwei Config-Schlüssel sind für die Übernahme nicht nötig ([`airtable/schema.md`](../../airtable/schema.md), Abschnitt „Kanal-Wissen“).
+**Am 2026-12-22 übernommen (15:08 Uhr) und der Agent deployt (16:16 Uhr)**, siehe „Agent-Tools und Leads aus Firmen übernommen“; der Workflow bleibt inaktiv. Reihenfolge war: zuerst „Agent-Tools“ übernehmen, dann den Agent deployen; der bisherige Workflow lehnt `kanal_suchen` mit `bad_request` ab. Neue Airtable-Felder, die Tabelle `Empfehlungsregeln` und die zwei Config-Schlüssel sind für die Übernahme nicht nötig ([`airtable/schema.md`](../../airtable/schema.md), Abschnitt „Kanal-Wissen“).
 
 | Workflow | Node | Änderung im Quelltext |
 | --- | --- | --- |
@@ -1811,7 +1824,7 @@ Rückfall: Schlüssel auf `false`.
 
 ## Quelltext weiter als n8n: Wiederansprache (2026-12-22, #501)
 
-**Nur Quelltext. In n8n und in Airtable ist nichts geändert; kein Workflow wurde übernommen oder ausgeführt, kein Config-Schlüssel angelegt.** `lead-core` stand mit #501 auf `2026-12-22.7` (Regeln unverändert `2026-12-21.2`), mit #629 und #630 (Punkte 7 und 8) auf `2026-12-22.10`. Die Logik wirkt nur in „Leads aus Firmen“ (`buildLeadRows`); „Lead-Quellen (Apify)“, „Lead-Quellen (TheirStack)“, „TheirStack-Import“ und „Anzeigentext nachtragen“ betten `lead-core` ein und sind deshalb neu erzeugt, rufen `buildLeadRows` aber nicht auf. Grundlage: Entscheidung Denis vom 2026-12-17 (#500, Option B; E1 in #503).
+**„Leads aus Firmen“ steht seit dem 2026-12-22, 15:28 Uhr, mit dem Stand von #604 in n8n, inaktiv; siehe „Agent-Tools und Leads aus Firmen übernommen“. In Airtable ist nichts geändert, kein Config-Schlüssel angelegt.** `lead-core` stand mit #501 auf `2026-12-22.7` (Regeln unverändert `2026-12-21.2`), mit #629 und #630 (Punkte 7 und 8) auf `2026-12-22.10`. Die Logik wirkt nur in „Leads aus Firmen“ (`buildLeadRows`); „Lead-Quellen (Apify)“, „Lead-Quellen (TheirStack)“, „TheirStack-Import“ und „Anzeigentext nachtragen“ betten `lead-core` ein und sind deshalb neu erzeugt, rufen `buildLeadRows` aber nicht auf. Grundlage: Entscheidung Denis vom 2026-12-17 (#500, Option B; E1 in #503).
 
 **Regel:** Jede neue Stellenanzeige einer bekannten Firma bringt einen neuen Anruf, außer die Firma oder der Lead steht auf DNC.
 
