@@ -48,7 +48,7 @@ Der Plan für die Pakete (ein Inhalt, drei Verpackungen) steht in [`PAKETE-PLAN.
 
 In einer Session sagen, dass eine neue Kampagne angelegt oder vorbereitet werden soll, zum Beispiel: „Neue Kampagne für StepSales aufnehmen“. Der Skill stellt die Fragen. Am Ende steht die Datei.
 
-Ablegen der fertigen Datei: noch nicht festgelegt. Sie enthält keine Secrets, kann aber Geschäftsdaten enthalten (Preise, Rabatte). Deshalb nicht ungeprüft ins Repo legen. Der Import (#245) legt die Datei selbst nirgends ab: Er bekommt sie im Aufruf und hält im Protokoll nur Namen und Fingerabdruck (SHA-256) fest. Den Ort entscheidet Denis (offen, #245).
+Ablegen der fertigen Datei: als Anhang an der Kampagne in Airtable (Entscheidung Denis, 2026-12-22, #245). Das macht der Import; das Feld `Kampagnen.Aufnahme-Datei` ist noch nicht angelegt. Die Datei enthält keine Secrets, kann aber Geschäftsdaten enthalten (Preise, Rabatte): nicht ins Repo legen.
 
 ## Vom Ergebnis zur Kampagne
 
@@ -70,8 +70,8 @@ Vertrag mit allen Antworten: [`docs/contracts/kampagnen-import.md`](../contracts
 ### Ablauf in einfachen Worten
 
 1. **Prüfen.** Die Datei wird gegen `kampagne.schema.json` geprüft. Bei einem Fehler wird nichts gelesen und nichts geschrieben; die Antwort nennt je Fehler das Feld und die Art, nie den Inhalt.
-2. **Zeigen.** Ohne weiteren Schalter zeigt die Antwort, was angelegt würde („nur prüfen“). Geschrieben wird nur mit `nur_pruefen` = `false`.
-3. **Anlegen.** Kampagne, Leitfäden, eine Lead-Regel und Aktionen, alle mit der Kampagne verknüpft. Alles ist ohne Wirkung: Kampagne und Leitfaden stehen auf „Entwurf“, Aktion und Lead-Regel sind nicht aktiv, Scraping ist aus.
+2. **Zeigen.** Ohne weiteren Schalter zeigt die Antwort, was angelegt würde („nur prüfen“). Geschrieben wird nur mit `nur_pruefen` = `false` und nur, wenn Denis oder Adel als Auslöser genannt ist.
+3. **Anlegen.** Kampagne, Leitfäden, eine Lead-Regel und Aktionen, alle mit der Kampagne verknüpft; die Datei hängt an der Kampagne. Alles ist ohne Wirkung: Kampagne und Leitfaden stehen auf „Entwurf“, Aktion und Lead-Regel sind nicht aktiv, Scraping ist aus.
 4. **Protokoll.** Eine Zeile im Fehler-Log (wer, wann, welche Datei) und eine Notiz an der Kampagne.
 
 Gibt es die Kampagnen-ID schon, schreibt der Import nichts und sagt das. Mit der ausdrücklichen Wahl `fehlendes_ergaenzen` legt er nur an, was fehlt, und füllt nur leere Felder. Er überschreibt nichts und löscht nichts. Eine Kampagne, die nicht mehr auf „Entwurf“ steht, ändert er nie.
@@ -92,9 +92,9 @@ Gibt es die Kampagnen-ID schon, schreibt der Import nichts und sagt das. Mit der
 | `aktionen[]`: `name`, `info_fuer_agentin`, `prozent`, `art`, `gueltig_von`, `gueltig_bis`, `gilt_fuer.ebene` | `Aktionen`: `Aktion`, `Info für die Agentin`, `Prozent`, `Art`, `Gültig von`, `Gültig bis`, `Gilt für` | `Aktiv` immer aus. Der Import prüft keine Rabattregel; Höhe und Regeln entscheidet Denis (#229) |
 | `aktionen[].gilt_fuer.wert` | `Aktionen.Portal` (Ebene `portal`) oder `Aktionen.Kanal-Art` (Ebene `kanal_art`) | Ebene `kanal` und `angebot`: Die Verknüpfung zu `Kanäle` bzw. `Pakete` setzt ein Mensch; ohne sie passt die Aktion auf kein Angebot |
 
-### Was danach nicht in Airtable steht
+### Was danach nur in der Datei steht
 
-Für diese Angaben gibt es heute kein Feld. Der Import lässt sie weg und nennt sie in der Antwort, im Protokoll und in der Notiz der Kampagne (nur den Feldnamen, nicht den Inhalt). Die Datei bleibt die Quelle dafür.
+Diese Angaben stehen in keinem Feld, sondern nur in der angehängten Datei (Entscheidung Denis, 2026-12-22). Der Import nennt sie in der Antwort, im Protokoll und in der Notiz der Kampagne (nur den Feldnamen, nicht den Inhalt).
 
 | Angabe | Grund |
 | --- | --- |
