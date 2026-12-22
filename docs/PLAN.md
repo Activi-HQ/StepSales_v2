@@ -59,7 +59,7 @@ Die Skizze zeigt den Kern vom 2026-11-25. Seitdem dazugekommen: der Inbound-Agen
 ### Pakete leicht änderbar (Entscheidung 5)
 
 - Tabelle `Pakete` in Airtable: `paket_id`, `name`, `leistungen` (Kurztext für den Agenten), `portale`, `laufzeit_tage`, `listenpreis_eur_netto`, `max_rabatt_prozent`, `empfehlen_wenn`, `aktiv`.
-- Der Agent lädt beim Gesprächsstart nur aktive Pakete über das Tool `get_packages` und nennt nichts, was dort nicht steht.
+- Bis 2026-12-22 lud der Agent aktive Pakete über das Tool `get_packages`. Seitdem bietet er nur Kanäle an (Entscheidung Denis, #440).
 - Endpreis und Rabattgrenze rechnet **n8n**, nie der Agent. Änderung in Airtable wirkt beim nächsten Anruf, ohne Deploy.
 
 Stand 2026-12-10: Seit der Entscheidung vom 2026-12-04 (Entscheidung 35) gibt es keine festen Pakete S/M/L mehr; das Angebot kommt aus dem Kanal-Katalog (Tabelle `Kanäle`, Tool `kanaele_empfehlen`, #136). Die Tabelle `Pakete` und das Tool `get_packages` bleiben parallel, bis #440 sie entfernt (#219 ist seit 2026-12-15 geschlossen, der Rest steht in #440); die drei Pakete sind Platzhalter. Was eine Kampagne anbietet, steht in der Kampagne (Entscheidungen 36 bis 38).
@@ -71,9 +71,9 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 
 | Tool | Zweck | Schreibt in |
 | --- | --- | --- |
-| `get_packages` | Aktive Pakete + Preise laden | – |
+| `get_packages` | Aktive Pakete + Preise laden; seit 2026-12-22 nur noch in n8n vorhanden, die Agentin hat das Tool nicht mehr (#440) | – |
 | `qualify_lead` | Qualifizierung + Score | Leads |
-| `create_offer` | Angebot für ein Paket oder für ein bis drei Kanäle; Preis serverseitig; Rabatt ≤ Deckel; eine Aktion der Kampagne kann den Rabatt begründen (#213, Regeln im Vertrag) | Angebote |
+| `create_offer` | Angebot für ein bis drei Kanäle (n8n nimmt bis #440 auch noch ein Paket an); Preis serverseitig; Rabatt ≤ Deckel; eine Aktion der Kampagne kann den Rabatt begründen (#213, Regeln im Vertrag) | Angebote |
 | `confirm_email` | Hält die im Gespräch bestätigte E-Mail-Adresse als Zustand fest (#523); läuft im Agent, kein Webhook. Ohne sie geht keine Mail und keine Rechnung raus | – |
 | `confirm_callback` | Hält den im Gespräch vereinbarten Rückruf als Zustand fest (#592); läuft im Agent, kein Webhook. Ohne sie speichert `log_call_outcome` kein `callback_agreed` | – |
 | `send_followup` | Angebot/Recap/Material per Mail, nur an die mit `confirm_email` bestätigte Adresse; höchstens 5 Mails je Gespräch über alle Tools (#523) | Follow-ups |

@@ -46,7 +46,7 @@ async def test_discount_requires_reason_and_is_not_sent() -> None:
     client = FakeClient()
     agent, _ = _agent(client)
     with pytest.raises(ToolError):
-        await agent.create_offer(None, package_id="MULTI_M", discount_percent=10)
+        await agent.create_offer(None, kanal_ids=["recK1"], discount_percent=10)
     assert client.calls == []
 
 
@@ -54,14 +54,14 @@ async def test_negative_discount_rejected() -> None:
     client = FakeClient()
     agent, _ = _agent(client)
     with pytest.raises(ToolError):
-        await agent.create_offer(None, package_id="MULTI_M", discount_percent=-5)
+        await agent.create_offer(None, kanal_ids=["recK1"], discount_percent=-5)
     assert client.calls == []
 
 
 async def test_offer_id_tracked_for_payment_link() -> None:
     client = FakeClient({"create_offer": {"offer_id": "OFF-1", "final_price": 1490}})
     agent, state = _agent(client)
-    await agent.create_offer(None, package_id="MULTI_M")
+    await agent.create_offer(None, kanal_ids=["recK1"])
     await agent.confirm_email(None, email="a@example.com", confirmed=True)
     await agent.save_billing_address(None, confirmed=True, **ADDRESS_ARGS)
     await agent.send_payment_link(
@@ -98,16 +98,16 @@ async def test_business_rejection_becomes_tool_error() -> None:
     agent, state = _agent(client)
     with pytest.raises(ToolError, match="discount_too_high"):
         await agent.create_offer(
-            None, package_id="MULTI_M", discount_percent=20, discount_reason="x"
+            None, kanal_ids=["recK1"], discount_percent=20, discount_reason="x"
         )
     assert state.offer_ids == []
 
 
 async def test_backend_down_becomes_honest_tool_error() -> None:
-    client = FakeClient({"get_packages": ToolsUnavailable("502")})
+    client = FakeClient({"kanaele_empfehlen": ToolsUnavailable("502")})
     agent, state = _agent(client)
     with pytest.raises(ToolError, match="Nichts wurde gespeichert"):
-        await agent.get_packages(None)
+        await agent.kanaele_empfehlen(None, branche="Bau", region="Köln")
     assert state.tool_failures == 1
 
 
@@ -194,7 +194,7 @@ async def test_recap_followup_does_not_need_offer_id() -> None:
 async def test_offer_response_without_id_is_not_tracked() -> None:
     client = FakeClient({"create_offer": {"final_price": 1490}})
     agent, state = _agent(client)
-    await agent.create_offer(None, package_id="MULTI_M")
+    await agent.create_offer(None, kanal_ids=["recK1"])
     assert state.offer_ids == []
 
 
@@ -309,7 +309,7 @@ async def test_channel_tools_send_only_named_arguments() -> None:
 
 
 async def test_offer_from_channels_sends_kanal_ids_only() -> None:
-    """#136 Schritt 5: Angebot aus Kanälen; package_id wird dann nicht mitgeschickt."""
+    """#136 Schritt 5: Angebot nur aus Kanälen, nie mit package_id (#440)."""
     client = FakeClient({"create_offer": {"offer_id": "OFF-2", "final_price": 1050}})
     agent, state = _agent(client)
     await agent.create_offer(None, kanal_ids=["recK1", "recK4"])
@@ -323,13 +323,12 @@ async def test_offer_from_channels_sends_kanal_ids_only() -> None:
 @pytest.mark.parametrize(
     "kwargs",
     [
-        {},
-        {"package_id": "MULTI_M", "kanal_ids": ["recK1"]},
+        {"kanal_ids": []},
         {"kanal_ids": ["recK1", "recK1"]},
         {"kanal_ids": ["a", "b", "c", "d"]},
     ],
 )
-async def test_offer_needs_exactly_package_or_channels(kwargs: dict) -> None:
+async def test_offer_needs_one_to_three_different_channels(kwargs: dict) -> None:
     client = FakeClient()
     agent, _ = _agent(client)
     with pytest.raises(ToolError):
@@ -344,7 +343,7 @@ async def test_send_without_confirmation_is_rejected() -> None:
     """Versand ohne Bestätigung abgelehnt: kein confirm_email, also geht nichts an n8n."""
     client = FakeClient({"create_offer": {"offer_id": "OFF-1"}})
     agent, state = _agent(client)
-    await agent.create_offer(None, package_id="MULTI_M")
+    await agent.create_offer(None, kanal_ids=["recK1"])
     with pytest.raises(ToolError, match="nicht bestätigt"):
         await agent.send_followup(None, email="a@example.com", followup_type="recap")
     with pytest.raises(ToolError, match="nicht bestätigt"):
@@ -403,7 +402,7 @@ async def test_second_call_without_email_needs_no_confirmation() -> None:
 async def test_payment_link_needs_purchase_address_and_email_state() -> None:
     client = FakeClient({"create_offer": {"offer_id": "OFF-1"}})
     agent, state = _agent(client)
-    await agent.create_offer(None, package_id="MULTI_M")
+    await agent.create_offer(None, kanal_ids=["recK1"])
 
     async def send(**kw: Any) -> None:
         args = {"offer_id": "OFF-1", "email": "a@example.com", "purchase_confirmed": True} | kw

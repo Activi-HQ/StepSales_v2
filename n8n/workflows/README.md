@@ -1754,7 +1754,7 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 ## Quelltext weiter als n8n: Kampagnenwechsel und Höchstalter der Anzeige (2026-12-22, #215)
 
-**Nur Quelltext. In n8n und in Airtable ist nichts geändert.** `lead-core` `2026-12-22.8`, Regeln `2026-12-22.1`, Zuordnung `2026-12-22.1`. Die Logik wirkt nur in „Leads aus Firmen“ (`buildLeadRows`); die anderen Workflows mit `lead-core` sind nur neu erzeugt. Grundlage: zwei Entscheidungen von Denis vom 2026-12-22, 13:28 Uhr (#215): Wechsel „Jederzeit nach Priorität“ und „Ja, er scheidet aus“, wenn die Anzeige zu alt wird. Die zweite ersetzt die Regel vom 2026-12-11.
+**Nur Quelltext. In n8n und in Airtable ist nichts geändert.** `lead-core` `2026-12-22.8`, Regeln `2026-12-22.1`, Zuordnung `2026-12-22.1`. Die Logik wirkt in „Leads aus Firmen“ (`buildLeadRows`), dazu eine Prüfung im Dispatcher; die anderen Workflows mit `lead-core` sind nur neu erzeugt. Grundlage: zwei Entscheidungen von Denis vom 2026-12-22, 13:28 Uhr (#215): Wechsel „Jederzeit nach Priorität“ und „Ja, er scheidet aus“, wenn die Anzeige zu alt wird. Die zweite ersetzt die Regel vom 2026-12-11.
 
 **1. Wechsel** (`campaignMove`, `moveOf`). Bei jedem Lauf wird für bekannte Leads neu geprüft, welche Kampagne nach Priorität gewinnt (`pickCampaign`, gleiche Bedingungen wie bei neuen Leads). Ist es eine andere, schreibt der Lauf `Leads.Kampagne` neu und bewertet den Lead nach der Regel der neuen Kampagne. Das gilt auch bei offenem Angebot und vereinbartem Rückruf; so stand es bei der gewählten Antwort. `Status`, `Rückruf am`, `Nächster Schritt`, `Wählbar`, `Versuche`, `Anzeige`, Termine und Angebote bleiben. `Angebote.Kampagne` und `Anrufe.Kampagne` behalten die Kampagne von damals.
 
@@ -1763,6 +1763,8 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 - Passt keine Kampagne, bleibt das Feld, wie es ist.
 
 **2. Wer nicht wechselt:** DNC an Lead oder Firma (auch an einem zweiten Firmen-Datensatz desselben Leads); abgeschlossene Leads (nur die Wiederansprache #501 gibt ihnen eine neue Kampagne); ein Lead mit laufender Reservierung (`Reserviert bis` in der Zukunft; er wechselt im nächsten Lauf). „Leads lesen“ holt dafür `Reserviert bis`.
+
+**Dispatcher:** „Verify and reserve“ vergleicht beim frischen Lesen die Kampagne des Leads mit der ausgewählten. Hat der Lead dazwischen gewechselt, wird er in diesem Lauf nicht reserviert (Hinweis von Graphify an PR #628). Rest: Liest „Leads aus Firmen“ den Lead vor der Reservierung und schreibt erst danach, läuft dieser eine Anruf mit dem Leitfaden der alten Kampagne.
 
 **3. Höchstalter** (`tooOld`, Grund `anzeige_zu_alt`). Ist die neueste Anzeige der Firma **heute** älter als „Anzeige Alter bis Tage“ der Regel, nimmt die Regel keinen neuen Lead und ein Lead der Kampagne wird `blocked`, auch wenn die Anzeige noch online ist. Passt eine andere Kampagne (z. B. die für alte Anzeigen), wechselt er dorthin. Folge für Kampagne 1 (bis 14 Tage): Die 30 Tage aus „Anrufbar Tage nach Abruf“ werden dort nicht mehr ausgeschöpft. Das **Mindestalter** zählt weiter am Tag, an dem die Anzeige zuletzt gesehen wurde.
 
@@ -1784,7 +1786,7 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Tests:** `agent/tests/test_lead_campaign.py`, `agent/tests/test_lead_rules.py` (Abschnitte #215).
 
-**Live-Schritt (eigenes „bestätige“):** „Leads aus Firmen“ übernehmen und vergleichen (`docs/runbooks/n8n-abgleich.md`), dann ein Lauf von Hand. Der Lauf schreibt in Airtable: Er kann `Kampagne` und `Eligibility Status` vieler Leads ändern. Kein neues Airtable-Feld nötig. Rückfall: vorherige Version in n8n wiederherstellen; schon geänderte Kampagnen stehen im Verlauf des Datensatzes in Airtable.
+**Live-Schritte (je mit eigenem „bestätige“):** zuerst den Dispatcher, dann „Leads aus Firmen“ übernehmen und vergleichen (`docs/runbooks/n8n-abgleich.md`), dann ein Lauf von Hand. Der Lauf schreibt in Airtable: Er kann `Kampagne` und `Eligibility Status` vieler Leads ändern. Kein neues Airtable-Feld nötig. Rückfall: vorherige Version in n8n wiederherstellen; schon geänderte Kampagnen stehen im Verlauf des Datensatzes in Airtable.
 
 ## Quelltext weiter als n8n: Original-Adresse der Anzeige (2026-12-22, #306)
 
