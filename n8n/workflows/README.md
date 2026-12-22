@@ -193,6 +193,13 @@ Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“); die Workflows sin
 - **Entschieden (Denis, 2026-12-22):** Stufe `warn`, keine technische Sperre, `Freigegeben am` reicht als Nachweis (`STATUS-REGELN.md`, Abschnitt 6).
 - Tests: `agent/tests/test_n8n_tagesbericht_testlauf.py`.
 
+### Quelltext weiter als n8n: Rabatt-Modus (#229, 2026-12-22)
+
+**Noch nicht in n8n.** `guideOk` in Dispatcher, Inbound und Tagesbericht nimmt neben `nie_als_einstieg` auch `aktion_darf_genannt_werden` an; jeder andere Wert bleibt ungültig. Kein neues Feld.
+
+- **Reihenfolge:** zuerst den Agent deployen, dann die drei Workflows übernehmen, erst danach den Wert in Airtable setzen. Ein Agent ohne diesen Stand lehnt den Wert ab: Der ausgehende Anruf bricht vor dem Wählen ab, der Rückruf läuft neutral.
+- Tests: `test_campaign.py`, `test_n8n_dispatcher_kampagne.py`, `test_n8n_inbound_kampagne.py`, `test_n8n_tagesbericht.py`.
+
 ### Quelltext weiter als n8n: Textversion der Kampagne (#224, 2026-12-22)
 
 **Noch nicht in n8n.** Kein neues Airtable-Feld, kein neuer Node, keine neue Anfrage. Die Kennung rechnet n8n aus dem Wortlaut (`STATUS-REGELN.md`, Abschnitt 6).

@@ -17,7 +17,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from .call_context import INFERENCE_SIGNALS, CallContext
-from .campaign import Campaign
+from .campaign import AKTION_ERLAUBT, Campaign
 from .config import Settings
 from .hormones import VOICE_SECTION, backend_section
 from .strategies import COMMON_PROHIBITED, KAMPAGNE_1_PRODUKT, LONG_RUNNING_HINT
@@ -202,10 +202,14 @@ def campaign_block(c: Campaign, signals: tuple[str, ...] = ()) -> str:
     for objection, answer in lf.einwaende:
         lines.append(f"- Einwand „{_owner(objection, 300)}“: {_owner(answer, 300)}")
     if c.aktionshinweis:
-        lines.append(
-            "- Aktuelle Aktion (nur nach der Rabatt-Regel unten, nie als Einstieg): "
-            + _owner(c.aktionshinweis, 600)
+        # #229: Der zweite Wortlaut braucht die Freigabe von Denis (ADR-0022).
+        rule = (
+            "darf schon beim Einstieg genannt werden, abweichend von der Rabatt-Regel unten; "
+            "auf Kanal-Angebote gibt es keinen Rabatt"
+            if lf.rabatt_modus == AKTION_ERLAUBT
+            else "nur nach der Rabatt-Regel unten, nie als Einstieg"
         )
+        lines.append(f"- Aktuelle Aktion ({rule}): {_owner(c.aktionshinweis, 600)}")
     if "long_running" in signals:
         lines.append(f"- {LONG_RUNNING_HINT}")
     verboten = COMMON_PROHIBITED + tuple(_owner(v, 300) for v in lf.verboten)

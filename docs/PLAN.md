@@ -374,7 +374,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 
 ### Offen bei Denis
 
-- #229: Rabatt über 10 %, Jahresvertrag, Rechtsgrundlage für Kampagne 2, Rabatt als Aufhänger, Startdatum Kampagne 2, Auftritt je Kampagne. Bis dahin gilt: „nie Rabatt als Einstieg“ und der Auftritt „StepSales, eine Marke der Step2Job GmbH“. Zum Rabatt seit dem 2026-12-10, 18:04 Uhr (Entscheidung 53): Höhe und Regeln sind nicht entschieden; im Quelltext gelten bis dahin vorläufige Deckel ([`contracts/tools-webhook.md`](contracts/tools-webhook.md), Abschnitt „Aktionen“).
+- #229: Rabatt über 10 %, Jahresvertrag, Rechtsgrundlage für Kampagne 2, Rabatt als Aufhänger, Startdatum Kampagne 2, Auftritt je Kampagne. Rabatt als Aufhänger ist seit dem 2026-12-22 entschieden: je Kampagne erlaubt (`Leitfäden.Rabatt-Modus`), Standard bleibt „nie Rabatt als Einstieg“. Bis zu den übrigen Entscheidungen gilt der Auftritt „StepSales, eine Marke der Step2Job GmbH“. Zum Rabatt seit dem 2026-12-10, 18:04 Uhr (Entscheidung 53): Höhe und Regeln sind nicht entschieden; im Quelltext gelten bis dahin vorläufige Deckel ([`contracts/tools-webhook.md`](contracts/tools-webhook.md), Abschnitt „Aktionen“).
 - #211: Wortlaut der Leitfäden für Kampagne 1. Ohne Leitfaden im Status „Test“ oder „Aktiv“ wählt der neue Dispatcher niemanden.
 - #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
 - #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #226: Monatswert der Airtable-API ablesen. #232: Befunde der Sicherheitsprüfung.

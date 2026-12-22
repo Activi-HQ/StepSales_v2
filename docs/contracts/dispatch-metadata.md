@@ -109,7 +109,7 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 | leitfaden.ziel, .einstieg, .positionierung | ja | gleichnamige Felder, je höchstens 600 Zeichen |
 | leitfaden.fragen, .verboten | nein | ein Eintrag je Zeile (oder JSON-Liste), höchstens 8 Einträge zu je 300 Zeichen |
 | leitfaden.einwaende | nein | eine Zeile je Einwand im Format `Einwand => Antwort`, sonst Abbruch |
-| leitfaden.rabatt_modus | nein | nur `nie_als_einstieg`. `aktion_darf_genannt_werden` gilt als ungültig, bis der Owner ihn freigibt (#229) |
+| leitfaden.rabatt_modus | nein | `nie_als_einstieg` (Standard, auch wenn das Feld fehlt) oder `aktion_darf_genannt_werden` (#229); anderer Wert → Abbruch. Der zweite Wert wirkt nur zusammen mit `aktionshinweis` |
 
 - **Fail-closed:** Fehlt `campaign` oder ist ein Feld ungültig oder zu lang, beendet der Agent den Job ohne zu wählen. Zu lange Texte werden nicht still gekürzt.
 - Die Texte sind Anweisungen des Owners (ADR-0028), werden im Prompt aber wie Lead-Werte auf eine Zeile ohne Strukturzeichen gebracht. Die vier Verbote für alle Kampagnen (`COMMON_PROHIBITED`) und alle Regeln des Basis-Prompts gelten immer und gehen vor.

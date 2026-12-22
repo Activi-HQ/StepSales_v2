@@ -26,9 +26,10 @@ TEXTVERSION = re.compile(r"^[a-z0-9.]{1,40}$")
 EINSATZ = frozenset(
     {"standard", "indeed", "stepstone", "jobboerse", "regional", "karriereseite", "mehrere_quellen"}
 )
-# „aktion_darf_genannt_werden“ ist in Airtable angelegt, aber vom Owner nicht freigegeben (#229).
-# Bis dahin ist er ungültig: lieber nicht wählen als gegen AGENTS.md §5 („nie Rabatt als Einstieg“).
-RABATT_MODI = frozenset({"nie_als_einstieg"})
+# „aktion_darf_genannt_werden“: je Kampagne erlaubt (Denis, 2026-12-22, #229). Wirkt nur
+# mit gültiger Aktion (``aktionshinweis``); Standard bleibt „nie_als_einstieg“ (AGENTS.md §5).
+AKTION_ERLAUBT = "aktion_darf_genannt_werden"
+RABATT_MODI = frozenset({"nie_als_einstieg", AKTION_ERLAUBT})
 
 TEXT_MAX = 600
 NAME_MAX = 120
@@ -145,7 +146,7 @@ def parse_campaign(raw: object) -> Campaign:
         raise CampaignError(f"{w}.einsatz unbekannt")
     rabatt = lf.get("rabatt_modus") or "nie_als_einstieg"
     if not isinstance(rabatt, str) or rabatt not in RABATT_MODI:
-        raise CampaignError(f"{w}.rabatt_modus nicht freigegeben")
+        raise CampaignError(f"{w}.rabatt_modus unbekannt")
     leitfaden = Leitfaden(
         name=_text(lf, "name", NAME_MAX, required=True, where=w) or "",
         einsatz=einsatz,
