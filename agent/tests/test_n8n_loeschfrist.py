@@ -28,9 +28,17 @@ def _plan(
     src: str,
     leads: list[dict[str, Any]],
     ads: list[dict[str, Any]] | None = None,
+    calls: list[dict[str, Any]] | None = None,
+    followups: list[dict[str, Any]] | None = None,
     **cfg: str,
 ) -> dict[str, Any]:
-    nodes = {"Load config": config_rows(**cfg), "Find leads": leads, "Find ads": ads or []}
+    nodes = {
+        "Load config": config_rows(**cfg),
+        "Find leads": leads,
+        "Find ads": ads or [],
+        "Find calls": calls or [],
+        "Find follow-ups": followups or [],
+    }
     return first_json(run_node(extract_js(src, "Plan deletion"), nodes=nodes, now=NOW))
 
 
@@ -220,7 +228,10 @@ def test_ads_are_cleared_even_when_no_lead_is_due(src: str) -> None:
     # Lauf ohne fälligen Lead gar nicht bis "Clear ad data" kommen.
     node = src[src.index("name: 'Deletion active?'") :].split("\n")[0]
     assert "json.active && (" in node
-    assert "json.count > 0 || $('Plan deletion').first().json.ad_count > 0)" in node
+    assert "json.count > 0 || $('Plan deletion').first().json.ad_count > 0 ||" in node
+    # #640: ebenso, wenn nur noch Anrufe oder Follow-ups fällig sind
+    for key in ("call_updates", "followup_updates"):
+        assert f"json.{key}.length > 0" in node
 
 
 def test_ads_are_read_and_cleared_in_the_ad_table(src: str) -> None:
@@ -236,7 +247,9 @@ def test_the_only_way_to_the_leads_runs_through_the_ads(src: str) -> None:
     chain = "".join(src[src.index("export default workflow") :].split())
     wiring = (
         ".to(isActive.onTrue(splitAds)).add(splitAds).to(hasAds.onTrue(updateAds).onFalse(split))"
-        ".add(updateAds).to(split).add(split).to(updateLeads).add(note)"
+        ".add(updateAds).to(split).add(split).to(updateLeads)"
+        ".add(splitAds).to(splitCalls).to(updateCalls)"
+        ".add(splitAds).to(splitFollowups).to(updateFollowups).add(note)"
     )
     # Die Gruppe (#334) nennt die Nodes noch einmal, verbindet aber nichts: gezählt wird davor.
     wired = chain.split(".group(")[0]
@@ -259,8 +272,9 @@ def test_group_as_read_from_n8n(src: str) -> None:
     wired_nodes = set(re.findall(r"\.(?:add|to|onTrue|onFalse)\((\w+)", chain.split(".group(")[0]))
     assert wired_nodes - {"nightly", "note"} == set(members)
     assert members == [
-        "loadConfig", "findLeads", "findAds", "plan", "logRun", "isActive",
-        "splitAds", "hasAds", "updateAds", "split", "updateLeads",
+        "loadConfig", "findLeads", "findAds", "findCalls", "findFollowups", "plan", "logRun",
+        "isActive", "splitAds", "hasAds", "updateAds", "split", "updateLeads",
+        "splitCalls", "updateCalls", "splitFollowups", "updateFollowups",
     ]  # fmt: skip
 
 
@@ -350,7 +364,7 @@ def test_no_node_reads_the_content_of_the_two_fields(src: str) -> None:
     # 1. Jeder Such-Node nennt seine Felder (ohne Liste liefert Airtable alle), keiner die zwei
     #    Inhaltsfelder und keiner die Nachschlagefelder am Lead, die denselben Inhalt zeigen.
     lists = re.findall(r"options: \{ fields: \[([^\]]*)\] \}", src)
-    assert len(lists) == src.count("operation: 'search'") == 3
+    assert len(lists) == src.count("operation: 'search'") == 5
     for names in lists:
         assert "TheirStack" not in names and "Hiring-Team" not in names
     assert "downloadFields" not in src
@@ -648,3 +662,103 @@ def test_restarted_lead_survives_the_next_night(src: str) -> None:
     assert after["Status"] == "new"
     out = _plan(src, [after], loeschfrist_nicht_kunde_monate="6", loeschung_aktiv="true")
     assert out["count"] == 0
+
+
+# ---- #640, Punkt 9: Anrufe und Follow-ups mit derselben Frist ----
+
+SIX = {"loeschfrist_nicht_kunde_monate": "6"}
+OLD_DAY = "2026-01-10T10:00:00.000Z"
+NEW_DAY = "2026-11-20T10:00:00.000Z"
+
+
+def _call(rid: str, leads: list[str] | None, day: str = OLD_DAY) -> dict[str, Any]:
+    return {"id": rid, "Start": day} | ({"Lead": leads} if leads else {})
+
+
+def _followup(rid: str, leads: list[str], day: str = OLD_DAY) -> dict[str, Any]:
+    return {"id": rid, "Gesendet am": day, "Lead": leads}
+
+
+def test_calls_and_followups_are_cleared_with_the_lead(src: str) -> None:
+    out = _plan(
+        src,
+        [_lead("recOld", **OLD)],
+        calls=[_call("recC", ["recOld"])],
+        followups=[_followup("recF", ["recOld"])],
+        **SIX,
+    )
+    # Nur diese Felder: Datum, Dauer und Ergebnis bleiben für die Statistik.
+    assert out["call_updates"] == [{"id": "recC", "Anrufer-Nummer": "", "Zusammenfassung": ""}]
+    assert out["followup_updates"] == [{"id": "recF", "Empfänger": ""}]
+    assert "Anrufe: 1 fällig, Follow-ups: 1 fällig." in out["log"]["Meldung"]
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [
+        None,  # hat bezahlt: steht nicht in "Find leads"
+        _lead("recL", Status="fulfilled", **OLD),
+        _lead("recL", **OLD, **{"Reserviert bis": "2026-12-08T10:00:00.000Z"}),
+        _lead("recL", **{"Erstellt am": NEW_DAY}),
+        _lead("recL", **OLD, **{"Neuanlauf am": NEW_DAY}),
+    ],
+    ids=["Zahlung", "Kunde", "reserviert", "Frist läuft", "Neuanlauf"],
+)
+def test_calls_and_followups_stay_while_the_lead_stays(
+    src: str, lead: dict[str, Any] | None
+) -> None:
+    out = _plan(
+        src,
+        [lead] if lead else [],
+        calls=[_call("recC", ["recL"])],
+        followups=[_followup("recF", ["recL"])],
+        **SIX,
+    )
+    assert out["call_updates"] == [] and out["followup_updates"] == []
+
+
+def test_recent_inbound_call_of_an_expired_lead_stays(src: str) -> None:
+    # Ein eingehender Anruf ändert "Letzter Versuch" nicht; sein eigenes Alter schützt ihn.
+    calls = [_call("recNew", ["recOld"], NEW_DAY), _call("recAlt", ["recOld"])]
+    out = _plan(src, [_lead("recOld", **OLD)], calls=calls, **SIX)
+    assert [u["id"] for u in out["call_updates"]] == ["recAlt"]
+
+
+def test_call_of_an_already_cleared_lead_is_cleared_later(src: str) -> None:
+    out = _plan(src, [CLEARED], calls=[_call("recC", ["recCleared"])], **SIX)
+    assert out["count"] == 0
+    assert [u["id"] for u in out["call_updates"]] == ["recC"]
+
+
+def test_call_without_lead_counts_from_the_call(src: str) -> None:
+    calls = [
+        _call("recAlt", None),
+        _call("recNeu", None, NEW_DAY),
+        {"id": "recOhneStart", "createdTime": OLD_DAY},
+        {"id": "recVerschachtelt", "createdTime": OLD_DAY, "fields": {}},
+        {"id": "recOhneDatum"},  # ohne jedes Datum bleibt der Anruf stehen
+        {},  # leeres Item von n8n
+    ]
+    out = _plan(src, [], calls=calls, **SIX)
+    assert [u["id"] for u in out["call_updates"]] == [
+        "recAlt",
+        "recOhneStart",
+        "recVerschachtelt",
+    ]
+
+
+def test_followup_without_lead_stays(src: str) -> None:
+    # Entschieden ist die Frist ohne Lead nur für Anrufe.
+    out = _plan(src, [], followups=[_followup("recF", [])], **SIX)
+    assert out["followup_updates"] == []
+
+
+def test_calls_and_followups_are_not_read_with_content(src: str) -> None:
+    for name, fields, table in (
+        ("Find calls", "['Lead', 'Start']", "T_ANRUFE"),
+        ("Find follow-ups", "['Lead', 'Gesendet am']", "T_FU"),
+    ):
+        node = _node_block(src, name)
+        assert f"options: {{ fields: {fields} }}" in node and f"table: {table}," in node
+    assert "table: T_ANRUFE," in _node_block(src, "Clear call data")
+    assert "table: T_FU," in _node_block(src, "Clear follow-up recipient")
