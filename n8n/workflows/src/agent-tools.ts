@@ -1240,8 +1240,10 @@ const releaseInbound = (status) => {
     : !lead['Telefon'] ? 'keine Telefonnummer'
     : !kampagne ? 'keine Kampagne, Config.inbound_kampagne prüfen' : '';
   if (held) { u['Wählbar'] = false; note('Anrufer wünscht einen Anruf, wird nicht automatisch gewählt (' + held + ') – bitte selbst klären'); return; }
-  if (TERMINAL.includes(lead['Status'])) u['Status'] = status;
-  Object.assign(u, { 'Kampagne': [kampagne], 'Eligibility Status': 'eligible', 'Eligibility Gründe': 'inbound_requested', 'Rechtsgrundlage': null, 'Geprüft am': now.toUTC().toISO() });
+  // second_call_scheduled überspringt der Dispatcher ohne fälligen Termin: Für einen Rückruf zurück auf reached
+  if (TERMINAL.concat('second_call_scheduled').includes(lead['Status'])) u['Status'] = status;
+  if (![].concat(lead['Kampagne'] || []).length) u['Kampagne'] = [kampagne];
+  Object.assign(u, { 'Eligibility Status': 'eligible', 'Eligibility Gründe': 'inbound_requested', 'Rechtsgrundlage': null, 'Geprüft am': now.toUTC().toISO() });
 };
 const inbound = !!call && call['Typ'] === 'inbound';
 if (outcome !== 'no_answer' && outcome !== 'voicemail') u['Slot'] = null;

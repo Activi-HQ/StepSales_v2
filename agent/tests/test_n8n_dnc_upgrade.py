@@ -173,7 +173,10 @@ def test_inbound_callback_is_released_for_the_dispatcher(code: str) -> None:
     # eigene Kampagne bleibt; ein früheres Nein öffnet der Anrufer selbst wieder
     back = {"Status": "closed_lost", "Kampagne": ["recKAMPALT0000001"]}
     lead = _decide(code, "callback_agreed", INBOUND, back)["_lead"]
-    assert lead["Kampagne"] == ["recKAMPALT0000001"] and lead["Status"] == "reached"
+    assert "Kampagne" not in lead and lead["Status"] == "reached"
+    # alter Zweittermin: den Status überspringt der Dispatcher, der Rückruf braucht reached
+    moved = _decide(code, "callback_agreed", INBOUND, {"Status": "second_call_scheduled"})["_lead"]
+    assert moved["Status"] == "reached"
 
 
 def test_inbound_appointment_is_released_only_when_the_agent_calls(code: str) -> None:
