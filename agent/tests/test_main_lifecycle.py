@@ -363,6 +363,7 @@ async def test_setup_order_and_event_wiring(monkeypatch: pytest.MonkeyPatch, rol
     if role == "inbound":
 
         async def join() -> Any:
+            ctx.room.remote_participants["caller"] = object()
             attributes = {"sip.phoneNumber": "+4930123456789"}
             return SimpleNamespace(identity="caller", attributes=attributes)
 
@@ -421,13 +422,22 @@ INBOUND_LEAD = "recTESTLEAD000001"
 
 
 async def _run_role(
-    monkeypatch: pytest.MonkeyPatch, role: str, *, known: bool = True, **settings: Any
+    monkeypatch: pytest.MonkeyPatch,
+    role: str,
+    *,
+    known: bool = True,
+    on_lookup: Any = lambda: None,
+    leaves_during_lookup: bool = False,
+    **settings: Any,
 ) -> FakeCtx:
     lead = {"lead_id": INBOUND_LEAD, "firma": "TEST Musterbau GmbH"}
     found = {"identified": True, "lead_id": INBOUND_LEAD, "matches": [lead]}
 
     class Lookup:
         async def call(self, *_args: Any) -> dict[str, Any]:
+            on_lookup()
+            if leaves_during_lookup:
+                ctx.room.remote_participants.clear()
             return dict(found) if known else {"identified": False, "matches": []}
 
         async def aclose(self) -> None:
@@ -439,6 +449,7 @@ async def _run_role(
         return ctx
 
     async def join() -> Any:
+        ctx.room.remote_participants["caller"] = object()
         return SimpleNamespace(identity="caller", attributes={"sip.phoneNumber": CALLER})
 
     ctx.wait_for_participant = join  # type: ignore[method-assign]
@@ -496,6 +507,95 @@ async def test_no_tracing_without_langfuse_keys(monkeypatch: pytest.MonkeyPatch,
     ctx = await _run_role(monkeypatch, role, langfuse_enabled=False)
     await ctx.finish()
     assert ctx.deleted == 1
+
+
+# ---------- Stummer Agent im eingehenden Anruf (#669) ----------
+
+
+@pytest.mark.parametrize(
+    ("lookup_s", "start_s", "after_s", "speaks", "reported"),
+    [
+        (0, 0, 8, False, True),
+        (0, 0, 7, False, False),
+        (0, 0, 0, False, False),  # sofort aufgelegt
+        (7, 0, 1, False, True),  # langsame Zuordnung zählt mit
+        (0, 7, 1, False, True),  # Start der Session zählt mit
+        (7, 0, 60, True, False),
+    ],
+)
+async def test_silent_inbound_agent_is_noted_without_changing_the_outcome(
+    monkeypatch: pytest.MonkeyPatch,
+    lookup_s: float,
+    start_s: float,
+    after_s: float,
+    speaks: bool,
+    reported: bool,
+) -> None:
+    clock = _fake_clock(monkeypatch, start_s=start_s)
+    ctx = await _run_role(monkeypatch, "inbound", on_lookup=lambda: clock.wait(lookup_s))
+    session = FakeSession.instances[0]
+    if speaks:
+        session.agent_speaks()
+    clock.wait(after_s)
+    session.hang_up()
+    await ctx.finish()
+    [(tool, args)] = Recorder.created[0][1].sent
+    assert tool == "log_call_outcome"
+    # no_answer lässt Lead und vereinbarten Rückruf stehen (test_n8n_dnc_upgrade.py)
+    assert args["outcome"] == "no_answer"
+    assert args["summary"].startswith(main.SILENT_AGENT_SUMMARY) is reported
+
+
+@pytest.mark.parametrize(("start_s", "reported"), [(8, True), (1, False)])
+async def test_hang_up_while_the_session_starts(
+    monkeypatch: pytest.MonkeyPatch, start_s: float, reported: bool
+) -> None:
+    # Das SDK meldet dieses Auflegen, sobald der Start fertig ist, also vor der Begrüßung.
+    _fake_clock(monkeypatch, start_s=start_s, hang_up=True)
+    ctx = await _run_role(monkeypatch, "inbound")
+    await ctx.finish()
+    [(_tool, args)] = Recorder.created[0][1].sent
+    assert args["summary"].startswith(main.SILENT_AGENT_SUMMARY) is reported
+
+
+@pytest.mark.parametrize(("lookup_s", "reported"), [(1, False), (8, True)])
+async def test_hang_up_during_the_lookup_ends_the_job_as_no_answer(
+    monkeypatch: pytest.MonkeyPatch, lookup_s: float, reported: bool
+) -> None:
+    # #675: Das SDK meldet dieses Auflegen nie. Ohne Prüfung begrüßte die Agentin einen leeren
+    # Raum, und am Ende stand failed: Lead gesperrt, vereinbarter Rückruf gestoppt.
+    clock = _fake_clock(monkeypatch)
+    ctx = await _run_role(
+        monkeypatch,
+        "inbound",
+        on_lookup=lambda: clock.wait(lookup_s),
+        leaves_during_lookup=True,
+    )
+    assert ctx.shutdown_reasons == ["session closed"]
+    assert FakeSession.instances[0].replies == []
+    await ctx.finish()
+    [(tool, args)] = Recorder.created[0][1].sent
+    assert (tool, args["outcome"]) == ("log_call_outcome", "no_answer")
+    assert args["summary"].startswith(main.SILENT_AGENT_SUMMARY) is reported
+    assert ctx.deleted == 1
+
+
+def _fake_clock(
+    monkeypatch: pytest.MonkeyPatch, *, start_s: float = 0, hang_up: bool = False
+) -> Any:
+    now = [1000.0]
+
+    def wait(seconds: float) -> None:
+        now[0] += seconds
+
+    async def start(self: FakeSession, **_kwargs: Any) -> None:
+        wait(start_s)
+        if hang_up:
+            self.hang_up()
+
+    monkeypatch.setattr(FakeSession, "start", start)
+    monkeypatch.setattr(main, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    return SimpleNamespace(wait=wait)
 
 
 # ---------- Einstieg und DNC-Sicherung ----------

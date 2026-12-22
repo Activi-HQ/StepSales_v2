@@ -7,10 +7,11 @@ gescheitert, die Wiederholung trug die Sperre nicht nach).
 
 from __future__ import annotations
 
+import importlib.util
 from typing import Any
 
 import pytest
-from n8n_code import config_rows, extract_js, first_json, load_src, run_node
+from n8n_code import N8N_DIR, config_rows, extract_js, first_json, load_src, run_node
 from test_n8n_workflows import CALL, LEAD, REQ
 
 
@@ -196,6 +197,12 @@ def test_inbound_appointment_is_released_only_when_the_agent_calls(code: str) ->
         {"Prüfung Entscheidung": "abgelehnt"},
         {"Status": "paid"},
         {"Telefon": ""},
+        # ausgeschlossene Firma (Entscheidung Denis, 2026-12-22, 18:38 Uhr): gespeicherter Grund,
+        # Name nach Muster, Name aus der Sperrliste
+        {"Eligibility Gründe": "data_too_old\nexcluded_zu_viele_anzeigen"},
+        {"Eligibility Gründe": "size_out_of_range"},
+        {"Firma": "TEST Zeitarbeit Muster GmbH"},
+        {"Firma": "Randstad TEST"},
     ],
 )
 def test_inbound_callback_needs_a_human(code: str, lead: dict[str, Any]) -> None:
@@ -207,3 +214,13 @@ def test_inbound_callback_needs_a_human(code: str, lead: dict[str, Any]) -> None
 def test_outbound_callback_keeps_campaign_and_eligibility(code: str) -> None:
     out = _decide(code, "callback_agreed", {"Typ": "erstgespraech"})["_lead"]
     assert out["Wählbar"] is True and "Eligibility Status" not in out and "Kampagne" not in out
+
+
+def test_company_filter_is_the_one_from_lead_core() -> None:
+    path = N8N_DIR / "scripts" / "gen_lead_quellen.py"
+    spec = importlib.util.spec_from_file_location("gen_lead_quellen", path)
+    assert spec and spec.loader
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    src = load_src("agent-tools.ts").replace("\r\n", "\n")
+    assert gen.agent_tools(src) == src, "agent-tools.ts veraltet – gen_lead_quellen.py ausführen"

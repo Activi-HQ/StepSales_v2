@@ -345,3 +345,14 @@ def test_requested_inbound_call_keeps_its_release() -> None:
     assert status(**{"Prüfung Entscheidung": "abgelehnt"})[0] == "blocked"
     assert status(DNC=True)[0] == "blocked"
     assert status({"DNC": True})[0] == "blocked"
+
+    # ausgeschlossene Firma: ein Mensch ruft an, der Grund bleibt sichtbar
+    for firm, reason in (
+        ({"Größe": "über 5.000"}, "size_out_of_range"),
+        ({"Name": "TEST Zeitarbeit GmbH"}, "excluded_personaldienstleister"),
+    ):
+        row = build([firma(**firm)], [], [lead | {"Wählbar": True}], [], [])["update"][0]
+        assert row["Eligibility Status"] == "blocked" and reason in row["Eligibility Gründe"]
+        assert "inbound_requested" not in row["Eligibility Gründe"]
+        assert row["Wählbar"] is False and "ausgeschlossene Firma" in row["Fehlernotiz"]
+    assert "Wählbar" not in build([firma()], [], [lead], [], [])["update"][0]

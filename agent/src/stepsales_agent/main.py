@@ -15,6 +15,7 @@ import asyncio
 import logging
 import re
 import secrets
+import time
 from dataclasses import replace
 from typing import Any
 
@@ -25,6 +26,7 @@ from livekit.agents import (
     AgentServer,
     AgentSession,
     AMDCategory,
+    CloseEvent,
     CloseReason,
     JobContext,
     cli,
@@ -39,6 +41,7 @@ from .config import DEFAULT_BACKEND_MODEL, Settings, load_settings
 from .dnc_guard import DNC_FALLBACK_REASON, detects_dnc
 from .dnc_marker import DncMarker
 from .hormones import HormoneController
+from .human_guard import detects_human_request
 from .inbound import InboundAgent, InboundState, match_to_context
 from .models import build_llm, build_vad
 from .n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
@@ -71,6 +74,11 @@ INBOUND_NUDGE = (
     "Frage, was du für die Person tun kannst. Nichts ankündigen, nichts delegieren."
 )
 INBOUND_JOIN_TIMEOUT_S = 30.0
+# #669: So lange darf ein Anrufer ab dem Verbinden nichts hören (Zuordnung und Start der Session
+# zählen mit), bevor sein Auflegen als „Agentin stumm“ gilt. Annahme, nicht gemessen.
+SILENT_AGENT_AFTER_S = 8.0
+# „Alert“ in n8n sucht diesen Anfang in Anrufe.Zusammenfassung (alert.ts, test_n8n_alert.py)
+SILENT_AGENT_SUMMARY = "Agentin blieb stumm"
 SILENT_AFTER_ANSWER = "Die Person hat abgenommen, sagt aber nichts."
 CONNECTED_IN_BROWSER = "Die Person ist verbunden."
 _ROOM_SAFE = re.compile(r"[^A-Za-z0-9_-]")
@@ -181,10 +189,14 @@ def _technical_from_sip(exc: api.SipCallError) -> tuple[str, str]:
 
 
 def on_conversation_item(item: Any, technical: dict[str, str]) -> None:
-    """DNC-Sicherung: Sperrwunsch der Person merken, falls das Modell ihn nicht speichert."""
-    if getattr(item, "role", None) != "user":
-        return
+    """Sperrwunsch (DNC) und Wunsch nach einem Menschen (#637) merken, falls das Modell ihn
+    nicht speichert."""
+    role = getattr(item, "role", None)
     text = item.text_content if hasattr(item, "text_content") else None
+    if detects_human_request(role, text):
+        technical["human_requested"] = "true"
+    if role != "user":
+        return
     if detects_dnc(text) and not technical.get("dnc_detected"):
         # eigener Schlüssel: spätere technical.update (Zeitlimit o. Ä.) überschreiben ihn nicht
         logger.info("dnc request detected in user speech")
@@ -203,6 +215,8 @@ def on_session_close(ev: Any, technical: dict[str, str]) -> None:
 
 def fallback_outcome(technical: dict[str, str], state: CallState) -> tuple[str, str]:
     """Ergebnis, wenn das Modell keins gespeichert hat: Sperrwunsch, dann Zusagen, dann Technik."""
+    if technical.get("human_requested"):
+        state.human_requested = True  # geht unten in _report_technical_outcome mit (#637)
     if technical.get("dnc_detected"):
         return "dnc_requested", DNC_FALLBACK_REASON
     note = "Gespräch ohne gespeichertes Ergebnis beendet, vom Code ergänzt: "
@@ -214,9 +228,15 @@ def fallback_outcome(technical: dict[str, str], state: CallState) -> tuple[str, 
         return "closed", note + "Kauf zugesagt, Rechnung gesendet"
     if state.offer_sent:
         return "offer_promised", note + "Angebot gesendet"
+    if state.human_requested:
+        return "callback_agreed", note + "Person möchte einen Menschen sprechen"
     if technical.get("hung_up") and technical["outcome"] == "failed":
         # wie besetzt/abgelehnt: neuer Versuch nach ADR-0016 (Entscheidung Denis, 2026-12-22)
-        return "no_answer", "Person hat aufgelegt, kein Ergebnis gespeichert"
+        reason = "Person hat aufgelegt, kein Ergebnis gespeichert"
+        if technical.get("silent_agent"):
+            # #669: nur ein Hinweis für „Alert“; das Ergebnis und damit der Lead bleiben gleich
+            reason = f"{SILENT_AGENT_SUMMARY}. {reason}"
+        return "no_answer", reason
     return technical["outcome"], technical["reason"]
 
 
@@ -229,7 +249,11 @@ async def _report_technical_outcome(
     Ergebnis gespeichert hat (z. B. Rückruf); n8n stuft das Ergebnis dann auf dnc_requested hoch.
     """
     upgrade_to_dnc = outcome == "dnc_requested" and state.outcome != "dnc_requested"
-    if state.outcome_logged and not upgrade_to_dnc:
+    # #637: Der Wunsch nach einem Menschen geht auch nach einem gespeicherten Ergebnis noch raus.
+    # Ein Sperrwunsch geht vor.
+    human = state.human_requested and "dnc_requested" not in (outcome, state.outcome)
+    human_open = human and not state.human_reported
+    if state.outcome_logged and not upgrade_to_dnc and not human_open:
         return
     if not getattr(client, "lead_id", "x"):
         # Inbound ohne Zuordnung: kein Lead, an dem ein Ergebnis hängen könnte
@@ -244,10 +268,14 @@ async def _report_technical_outcome(
     }
     if outcome == "callback_agreed":
         args["callback_iso"] = state.confirmed_callback_iso
+    if human:
+        args["human_requested"] = True
     try:
         await client.call("log_call_outcome", args)
+        state.human_reported = human
+        if not state.outcome_logged or upgrade_to_dnc:
+            state.outcome = outcome
         state.outcome_logged = True
-        state.outcome = outcome
     except (ToolRejected, ToolsUnavailable):
         # n8n-Ergebnisabgleich findet Anrufe ohne Ergebnis und setzt sie auf Prüfung. Einen
         # Sperrwunsch über einem älteren Ergebnis sieht er nicht: dafür das Merkmal (#532).
@@ -608,6 +636,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         logger.warning("inbound: no caller joined")
         ctx.shutdown("inbound no caller")
         return
+    connected_at = time.monotonic()
     caller_number = "" if settings.web_test else participant.attributes.get("sip.phoneNumber", "")
     if not inbound_allowed(settings, caller_number):
         logger.error("Inbound nur für Testnummern – Anruf abgewiesen")
@@ -729,6 +758,9 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     @session.on("close")
     def _on_close(ev: object) -> None:
         on_session_close(ev, technical)
+        waited = time.monotonic() - connected_at
+        if not technical.get("agent_spoke") and waited >= SILENT_AGENT_AFTER_S:
+            technical["silent_agent"] = "true"
         ctx.shutdown("session closed")
 
     @session.on("agent_state_changed")
@@ -753,6 +785,11 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         # #505: Aufzeichnung ausdrücklich, nicht über die Projekt-Einstellung (ADR-0037).
         record=settings.record,
     )
+    if participant.identity not in ctx.room.remote_participants:
+        # #675: schon während der Zuordnung aufgelegt. Das SDK hört erst ab session.start auf das
+        # Auflegen und meldet es dann nicht mehr (livekit-agents 1.8.13).
+        _on_close(CloseEvent(reason=CloseReason.PARTICIPANT_DISCONNECTED))
+        return
     session.generate_reply(instructions=INBOUND_NUDGE)
 
     async def _limit_duration() -> None:

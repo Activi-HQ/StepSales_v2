@@ -1560,6 +1560,7 @@ function mapTheirStackItem(o, opts) {
 // Input rows are flat Airtable records (field names as in airtable/schema.json).
 // Never sets Wählbar on: a lead becomes dialable only when a human ticks it (and it is eligible).
 // Existing leads: only lead-intelligence fields and the campaign (#215) are updated; Status, Wählbar, DNC, call data stay untouched.
+// Exception (#639): an excluded company that asked for a call gets Wählbar off and a note for a human.
 // Exception since #501: a new ad restarts a finished lead (see "Wiederansprache" below).
 // New leads: created only for eligible / needs_review companies (blocked companies create no lead).
 
@@ -1673,6 +1674,8 @@ function campaignMove(campaigns, rules, currentId, postings, test, now, company,
 
 // #639: the caller asked for this call (set by Agent-Tools). Holds until the agreed call has had an outcome of its own.
 const INBOUND_REQUESTED = 'inbound_requested';
+// Reasons that say "we do not sell to this company", not "this ad does not fit"
+const COMPANY_EXCLUDED = /^(excluded_|size_out_of_range$)/;
 function inboundRequested(lead) {
   return String(lead['Eligibility Gründe'] || '').split('\\n').map(cleanText).includes(INBOUND_REQUESTED)
     && (cleanText(lead['Nächster Schritt']) === 'second_appointment_booked' || (cleanText(lead['Nächster Schritt']) === 'callback_agreed' && ms(lead['Rückruf am']) !== null));
@@ -2000,9 +2003,11 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     // #518: the number already belongs to a lead of another company
     if (!existing && phoneOfOther && elig.status !== 'blocked') { elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons : [])]; elig.status = 'needs_review'; elig.legal_basis = ''; }
     // #639: the caller asked for this call, so it is released without review (decision Denis, 2026-12-22, 16:31).
-    // On purpose this also lifts the blocks above: exclusions, size, age of the ad, an earlier "no". Only DNC and a
-    // rejection by a human stand. The lifted reasons are judged anew in every run and return once the request has ended.
-    const requested = existing && !restart && !company.dnc && !leadDnc && inboundRequested(existing);
+    // On purpose this also lifts the age of the ad and an earlier "no". DNC, a rejection by a human and an excluded
+    // company stand; for the latter a human makes the promised call (decision Denis, 2026-12-22, 18:38: option B).
+    const asked = existing && !restart && !company.dnc && !leadDnc && inboundRequested(existing);
+    const toHuman = asked && elig.reasons.some((x) => COMPANY_EXCLUDED.test(x));
+    const requested = asked && !toHuman;
     if (requested) { elig.status = 'eligible'; elig.reasons = [INBOUND_REQUESTED]; }
     // #288: the decision of a human on a lead in review
     // #501: a restarted lead is a new case for the human; the old decision does not carry over
@@ -2019,6 +2024,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       'Score': score.score,
     };
     if (requested) delete common['Rechtsgrundlage']; // the ad is not the basis for this call: leave what is stored
+    if (toHuman) Object.assign(common, { 'Wählbar': false, 'Fehlernotiz': toIsoDate(now).split('-').reverse().join('.') + ' Anrufer wünscht einen Anruf, wird nicht automatisch gewählt (ausgeschlossene Firma) – bitte selbst klären' });
     if ((!kept || move) && campaign) common['Kampagne'] = [campaign];
     const liveTitles = [...new Set(newest.filter((p) => p.online).map((p) => p.title).filter(Boolean))];
     if (restart) {
