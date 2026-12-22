@@ -96,6 +96,7 @@ def _followup(src: str, args: dict[str, Any]) -> dict[str, Any]:
         "Get lead": [dict(LEAD)],
         "Follow-up: find offer": [{}],
         "Follow-up: list packages": [],
+        "Follow-up: list channels": [],
     }
     return first_json(run_node(extract_js(src, "Follow-up: prepare"), nodes=nodes))
 

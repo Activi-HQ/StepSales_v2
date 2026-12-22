@@ -123,7 +123,7 @@ Neun Tools gehen über den Tools-Webhook an n8n. Dazu kommt `end_call` (LiveKit,
 | `create_offer` | Angebot für ein bis drei Kanäle, keine Pakete (#440) | ein bis drei verschiedene `kanal_ids`; Rabatt nicht negativ; bei Rabatt Begründung Pflicht |
 | `confirm_email` | bestätigte E-Mail-Adresse als Zustand festhalten (#523); läuft im Agent, kein Webhook | nur mit `confirmed=true` und gültiger Adresse |
 | `confirm_callback` | im Gespräch vereinbarte Rückrufzeit als Zustand festhalten (#592); läuft im Agent, kein Webhook | nur mit `confirmed=true` und einer Zeitangabe; `log_call_outcome` mit `callback_agreed` nur danach |
-| `send_followup` | Mail (Angebot, Zusammenfassung, Material) an die bestätigte Adresse | bei `offer` muss eine `offer_id` da sein; Adresse muss die aus `confirm_email` sein; höchstens 5 Mails je Gespräch |
+| `send_followup` | Mail (Angebot, Zusammenfassung, Material) an die bestätigte Adresse | bei `offer` muss eine `offer_id` da sein, bei `material` ein bis drei `kanal_ids` (#627); Adresse muss die aus `confirm_email` sein; höchstens 5 Mails je Gespräch |
 | `schedule_second_call` | Zweittermin eintragen; `topic` ist Pflicht | mit `email` nur an die Adresse aus `confirm_email` |
 | `save_billing_address` | bestätigte Rechnungsanschrift speichern | nur mit `confirmed=true` |
 | `send_payment_link` | Rechnung zu einem Angebot auslösen | nur für eine `offer_id` aus diesem Gespräch, mit `purchase_confirmed=true`, nach `save_billing_address` in diesem Gespräch und an die Adresse aus `confirm_email` |

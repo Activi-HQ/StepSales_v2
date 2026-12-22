@@ -320,7 +320,7 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Pitch (1 Satz) | Text | Satz für den Agenten |
 | Aktiv | Checkbox | Nur aktive Kanäle werden angeboten |
 | Notiz | Text | Quelle und Datum |
-| Leistungen | Text, mehrzeilig (`fldaVxEUmviiMuCNv`) | Was der Kanal enthält, **für das Gespräch** (#438, ADR-0038). Eine Tatsache je Zeile, höchstens 5 Zeilen, als gesprochener Satzteil. Keine Vergleiche, keine Wirkungsversprechen, keine Preise. Geht als Liste `leistungen` an die Agentin; `Enthält` bleibt interne Notiz |
+| Leistungen | Text, mehrzeilig (`fldaVxEUmviiMuCNv`) | Was der Kanal enthält, **für das Gespräch** (#438, ADR-0038). Eine Tatsache je Zeile, höchstens 5 Zeilen, als gesprochener Satzteil. Keine Vergleiche, keine Wirkungsversprechen, keine Preise. Geht als Liste `leistungen` an die Agentin und seit #627 (Quelltext) in die Kundenmail „Unterlagen“; `Enthält` bleibt interne Notiz |
 | Quelle Inhalt | URL (`fldXHKbYAa3MiUwjJ`) | Seite des Anbieters oder Produktblatt, aus dem `Leistungen` stammt. Liest kein Workflow |
 | Geprüft am | Datum (`fldeiWULtln8MfsJx`) | Wann `Leistungen` zuletzt gegen die Quelle gelesen wurde. Liest kein Workflow |
 | Marketing-Aussagen | Link → `Marketing-Aussagen` (`fld0oCZnbrTdjoiYU`) | Gegenfeld; entstand mit dem Link `Marketing-Aussagen.Kanäle` |
