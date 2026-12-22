@@ -153,6 +153,7 @@ async def test_inbound_watchdog_uses_lookup_value(
     caller = SimpleNamespace(identity="x", attributes={"sip.phoneNumber": "+4930123456789"})
 
     async def join() -> Any:
+        ctx.room.remote_participants[caller.identity] = caller
         return caller
 
     ctx.wait_for_participant = join  # type: ignore[method-assign]
