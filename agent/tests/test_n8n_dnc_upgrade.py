@@ -38,7 +38,9 @@ def _decide(
             code,
             nodes={
                 "Validate request": [req],
-                "Load config": config_rows(timezone="Europe/Berlin"),
+                "Load config": config_rows(
+                    timezone="Europe/Berlin", inbound_kampagne="recKAMPINBOUND001"
+                ),
                 "Get lead": [dict(LEAD) | (lead or {})],
                 "Find call": [dict(CALL) | call],
             },
@@ -155,3 +157,49 @@ def test_hang_up_replans_outbound_but_leaves_an_inbound_caller_alone(code: str) 
     theirs = _decide(code, "no_answer", {"Typ": "inbound"}, {"Versuche": 12}, technical=True)
     assert theirs["Ergebnis"] == "no_answer"
     assert theirs["_lead"] == {"id": LEAD["id"], "Reserviert bis": None}
+
+
+INBOUND = {"Typ": "inbound"}
+
+
+def test_inbound_callback_is_released_for_the_dispatcher(code: str) -> None:
+    # #639: neuer Anrufer ohne Kampagne und Freigabe, der einen Rückruf vereinbart
+    out = _decide(code, "callback_agreed", INBOUND, {"Status": "reached", "Wählbar": False})
+    lead = out["_lead"]
+    assert lead["Wählbar"] is True and lead["Rückruf am"]
+    assert lead["Kampagne"] == ["recKAMPINBOUND001"]
+    assert lead["Eligibility Status"] == "eligible"
+    assert lead["Eligibility Gründe"] == "inbound_requested"
+    # eigene Kampagne bleibt; ein früheres Nein öffnet der Anrufer selbst wieder
+    back = {"Status": "closed_lost", "Kampagne": ["recKAMPALT0000001"]}
+    lead = _decide(code, "callback_agreed", INBOUND, back)["_lead"]
+    assert lead["Kampagne"] == ["recKAMPALT0000001"] and lead["Status"] == "reached"
+
+
+def test_inbound_appointment_is_released_only_when_the_agent_calls(code: str) -> None:
+    booked = {"Status": "closed_lost", "Wählbar": True}
+    lead = _decide(code, "second_appointment_booked", INBOUND, booked)["_lead"]
+    assert lead["Status"] == "second_call_scheduled" and lead["Eligibility Status"] == "eligible"
+    human = _decide(code, "second_appointment_booked", INBOUND, {"Wählbar": False})["_lead"]
+    assert "Eligibility Status" not in human
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [
+        {"DNC": True},
+        {"Eligibility Gründe": "data_too_old\ndnc"},
+        {"Prüfung Entscheidung": "abgelehnt"},
+        {"Status": "paid"},
+        {"Telefon": ""},
+    ],
+)
+def test_inbound_callback_needs_a_human(code: str, lead: dict[str, Any]) -> None:
+    out = _decide(code, "callback_agreed", INBOUND, lead)["_lead"]
+    assert out["Wählbar"] is False and "Eligibility Status" not in out
+    assert "nicht automatisch gewählt" in out["Fehlernotiz"]
+
+
+def test_outbound_callback_keeps_campaign_and_eligibility(code: str) -> None:
+    out = _decide(code, "callback_agreed", {"Typ": "erstgespraech"})["_lead"]
+    assert out["Wählbar"] is True and "Eligibility Status" not in out and "Kampagne" not in out

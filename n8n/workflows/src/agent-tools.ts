@@ -1228,6 +1228,22 @@ const planCallback = (raw) => {
   const when = intoWindow(want);
   return { when: when, note: +when !== +want ? 'Rückruf außerhalb der Anrufzeiten – auf ' + when.toFormat('dd.MM.yyyy HH:mm') + ' verschoben' : '' };
 };
+// #639 (Entscheidung Denis, 2026-12-22): Wer selbst anruft und einen Anruf vereinbart, wird ohne Prüfung automatisch
+// angerufen. Der Lead bekommt dafür die feste Kampagne (Config.inbound_kampagne, Record-ID), falls er keine hat, und die
+// Freigabe. Der Grund inbound_requested sagt lead-core, dass die Freigabe bis zu diesem Anruf bleibt.
+// Sperrwunsch, Ablehnung durch einen Menschen und Bestandskunden bleiben außen vor: dann entscheidet ein Mensch.
+const releaseInbound = (status) => {
+  const kampagne = [].concat(lead['Kampagne'] || [])[0] || (/^rec[A-Za-z0-9]{14}$/.test(cfg.inbound_kampagne || '') ? cfg.inbound_kampagne : '');
+  const held = lead['DNC'] === true || lead['Status'] === 'dnc' || String(lead['Eligibility Gründe'] || '').split('\\n').some((x) => x.trim() === 'dnc') ? 'Sperrwunsch'
+    : lead['Prüfung Entscheidung'] === 'abgelehnt' ? 'in der Prüfung abgelehnt'
+    : LOCKED.includes(lead['Status']) ? 'Bestandskunde'
+    : !lead['Telefon'] ? 'keine Telefonnummer'
+    : !kampagne ? 'keine Kampagne, Config.inbound_kampagne prüfen' : '';
+  if (held) { u['Wählbar'] = false; note('Anrufer wünscht einen Anruf, wird nicht automatisch gewählt (' + held + ') – bitte selbst klären'); return; }
+  if (TERMINAL.includes(lead['Status'])) u['Status'] = status;
+  Object.assign(u, { 'Kampagne': [kampagne], 'Eligibility Status': 'eligible', 'Eligibility Gründe': 'inbound_requested', 'Rechtsgrundlage': null, 'Geprüft am': now.toUTC().toISO() });
+};
+const inbound = !!call && call['Typ'] === 'inbound';
 if (outcome !== 'no_answer' && outcome !== 'voicemail') u['Slot'] = null;
 if (outcome === 'dnc_requested') { u['DNC'] = true; u['Wählbar'] = false; }
 else if (outcome === 'no_fit' || outcome === 'no_interest') { u['Wählbar'] = false; }
@@ -1235,10 +1251,11 @@ else if (outcome === 'callback_agreed') {
   const cb = planCallback(String(a.callback_iso || '').trim());
   u['Rückruf am'] = cb.when.toUTC().toISO(); u['Nächster Versuch'] = cb.when.toUTC().toISO(); u['Wählbar'] = true; u['Versuche'] = 0;
   if (cb.note) note(cb.note);
+  if (inbound) releaseInbound('reached');
 }
-else if (outcome === 'second_appointment_booked') { }
+else if (outcome === 'second_appointment_booked') { if (inbound && lead['Wählbar'] === true) releaseInbound('second_call_scheduled'); }
 else if (outcome === 'wrong_person') { u['Wählbar'] = false; note('Falsche Person erreicht – Ansprechpartner prüfen'); }
-else if (call && call['Typ'] === 'inbound' && outcome === 'no_answer') { } // #639: Anrufer hat aufgelegt, ein schon geplanter Anruf bleibt
+else if (inbound && outcome === 'no_answer') { } // #639: Anrufer hat aufgelegt, ein schon geplanter Anruf bleibt
 else if (outcome === 'no_answer' || outcome === 'voicemail') {
   const plan = planRetry();
   if (!plan) { u['Wählbar'] = false; u['Slot'] = null; if (['', 'new', 'reached'].includes(lead['Status'] || '')) u['Status'] = 'inactive'; note('Nach ' + maxAttempts + ' Versuchen nicht erreicht – inaktiv'); }

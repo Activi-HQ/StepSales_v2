@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.10';
+const LEAD_CORE_VERSION = '2026-12-22.11';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1649,6 +1649,13 @@ function campaignMove(campaigns, rules, currentId, postings, test, now, company,
   return stays ? null : best;
 }
 
+// #639: the caller asked for this call (set by Agent-Tools). Holds until the agreed call has had an outcome of its own.
+const INBOUND_REQUESTED = 'inbound_requested';
+function inboundRequested(lead) {
+  return String(lead['Eligibility Gründe'] || '').split('\\n').map(cleanText).includes(INBOUND_REQUESTED)
+    && (cleanText(lead['Status']) === 'second_call_scheduled' || (cleanText(lead['Nächster Schritt']) === 'callback_agreed' && ms(lead['Rückruf am']) !== null));
+}
+
 function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]); }
 
 // ---- #501: Wiederansprache (decision Denis 2026-12-17, #500 option B; E1 in #503) ----
@@ -1970,6 +1977,8 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     if (!existing && (byKey.length > 1 || byPhone.length > 1) && elig.status !== 'blocked') { elig.status = 'needs_review'; elig.reasons = ['multiple_existing_leads', ...elig.reasons.filter((x) => x !== 'multiple_existing_leads')]; elig.legal_basis = ''; }
     // #518: the number already belongs to a lead of another company
     if (!existing && phoneOfOther && elig.status !== 'blocked') { elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons : [])]; elig.status = 'needs_review'; elig.legal_basis = ''; }
+    // #639: age of the ad, size and the like say nothing about a call the company asked for; only DNC does
+    if (existing && !restart && !company.dnc && !leadDnc && inboundRequested(existing)) { elig.status = 'eligible'; elig.reasons = [INBOUND_REQUESTED]; elig.legal_basis = ''; }
     // #288: the decision of a human on a lead in review
     // #501: a restarted lead is a new case for the human; the old decision does not carry over
     const decided = existing && !restart ? applyReviewDecision(elig, existing) : { fields: {} };

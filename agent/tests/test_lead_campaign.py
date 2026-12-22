@@ -316,3 +316,26 @@ def test_workflow_reads_the_reservation() -> None:
     src = (SRC_DIR / "leads-aus-firmen.ts").read_text(encoding="utf-8")
     fields = src.split("name: 'Leads lesen'")[1].split("fields: [")[1].split("]")[0]
     assert "'Reserviert bis'" in fields and "'Kampagne'" in fields
+
+
+def test_requested_inbound_call_keeps_its_release() -> None:
+    # #639: Der nächtliche Lauf nimmt die Freigabe eines gewünschten Anrufs nicht zurück.
+    lead = {
+        "id": "recL1",
+        "Firma (Datensatz)": ["recF1"],
+        "Status": "reached",
+        "Nächster Schritt": "callback_agreed",
+        "Rückruf am": "2026-12-10T10:00:00+01:00",
+        "Eligibility Gründe": "inbound_requested",
+    }
+
+    def status(firm: dict | None = None, **changes: Any) -> tuple[str, str]:
+        r = build([firma(**(firm or {}))], [], [lead | changes], [], [])
+        return r["update"][0]["Eligibility Status"], r["update"][0]["Eligibility Gründe"]
+
+    assert status() == ("eligible", "inbound_requested")
+    assert status(**{"Eligibility Gründe": ""})[0] == "blocked"
+    assert status(**{"Nächster Schritt": "offer_promised"})[0] == "blocked"
+    assert status(**{"Prüfung Entscheidung": "abgelehnt"})[0] == "blocked"
+    assert status(DNC=True)[0] == "blocked"
+    assert status({"DNC": True})[0] == "blocked"
