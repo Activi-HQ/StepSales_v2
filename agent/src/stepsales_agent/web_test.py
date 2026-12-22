@@ -31,6 +31,7 @@ TEST_KANAELE: list[dict[str, Any]] = [
         "art": "Jobbörse",
         "laufzeit_tage": 30,
         "preis_netto": 900,
+        "max_rabatt_prozent": 5,
         "pitch": "Eine allgemeine Jobbörse für Testzwecke.",
         "leistungen": ["dreißig Tage Laufzeit", "Auffrischung nach fünfzehn Tagen (Testdaten)"],
         "aussagen": [
@@ -49,6 +50,7 @@ TEST_KANAELE: list[dict[str, Any]] = [
         "art": "Fachportal",
         "laufzeit_tage": 30,
         "preis_netto": 400,
+        "max_rabatt_prozent": 0,
         "pitch": "Ein Fachportal für Testzwecke.",
         "leistungen": [],
         "aussagen": [],
@@ -170,17 +172,26 @@ class FakeToolsClient:
         }
 
     def _create_offer(self, args: dict[str, Any]) -> dict[str, Any]:
-        """Angebot aus Kanälen wie in n8n seit #460: Summe der Preise, kein Rabatt."""
+        """Angebot aus Kanälen wie in n8n (#460): Rabatt höchstens bis zum kleinsten Höchstwert."""
         by_id = {k["kanal_id"]: k for k in TEST_KANAELE}
         chosen = [by_id.get(i) for i in args.get("kanal_ids") or []]
         if not chosen or any(k is None for k in chosen):
             raise ToolRejected("kanal_not_found", "Kanal unbekannt oder nicht anbietbar")
-        if float(args.get("discount_percent") or 0) > 0:
-            raise ToolRejected("discount_not_allowed", "Auf Kanal-Angebote gibt es keinen Rabatt")
+        discount = float(args.get("discount_percent") or 0)
+        if discount < 0:
+            raise ToolRejected("discount_invalid", "Rabatt ungültig")
+        cap = min(k["max_rabatt_prozent"] for k in chosen if k)
+        if discount > 0 and cap == 0:
+            raise ToolRejected("discount_not_allowed", "Auf diese Auswahl gibt es keinen Rabatt")
+        if discount > cap:
+            raise ToolRejected("discount_too_high", f"Rabatt über {cap} % ist nicht freigegeben")
         valid = (datetime.now(self._tz) + timedelta(days=7)).date().isoformat()
         return {
             "offer_id": f"{self._call_id}:create_offer:{self._seq}",
-            "final_price": sum(k["preis_netto"] for k in chosen if k),
+            "discount_percent": discount,
+            "final_price": round(
+                sum(k["preis_netto"] for k in chosen if k) * (100 - discount) / 100, 2
+            ),
             "currency": "EUR",
             "valid_until": valid,
             "test_data": True,

@@ -117,7 +117,7 @@ def test_action_may_open_the_call_only_if_the_guide_allows_it() -> None:
     """#229: je Leitfaden erlaubt; Standard bleibt „nie als Einstieg“."""
     default = "(nur nach der Rabatt-Regel unten, nie als Einstieg)"
     allowed = "(darf schon beim Einstieg genannt werden, das geht der Rabatt-Regel unten vor; "
-    allowed += "auf Kanal-Angebote gibt es keinen Rabatt)"
+    allowed += "auf Kanal-Angebote gilt die Aktion nicht)"
     mode = _broken("leitfaden.rabatt_modus", "aktion_darf_genannt_werden")
     for raw in (CAMPAIGN, _broken("leitfaden.rabatt_modus", KeyError)):
         assert default in prompt(raw) and allowed not in prompt(raw)

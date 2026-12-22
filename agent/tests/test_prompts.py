@@ -81,7 +81,13 @@ def test_second_call_carries_previous_summary() -> None:
 def test_discount_rules_present(call_ctx) -> None:
     text = voice_instructions(call_ctx, make_settings(), NOW)
     assert "nie zu Beginn" in text
-    assert "Listenpreis" in text
+    assert "Normal gilt der genannte Preis." in text
+    assert "geh nie darüber" in text and "der Preis fest ist" in text
+    assert text.index("nie als Lockmittel") < text.index("Ist keiner möglich, sag freundlich")
+    assert "max_rabatt_prozent" not in text  # Feldnamen kennt nur das Backend
+    assert "max_rabatt_prozent ist der höchste Rabatt je Kanal und nur intern" in (
+        backend_instructions(make_settings())
+    )
 
 
 def test_dnc_rule_in_backend() -> None:
