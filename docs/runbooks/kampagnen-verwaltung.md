@@ -32,7 +32,7 @@ Wer einen Schritt auslösen darf, was er laut Quelltext bewirkt und was im Notfa
 Airtable-Interfaces prüfen das nicht selbst; bitte von Hand beachten:
 
 - Ende nicht vor Start (Kampagnen, Aktionen).
-- Prozent einer Aktion zwischen 0 und 10, bis #229 entschieden ist. Höhere Werte überspringt `create_offer`.
+- Prozent einer Aktion größer als 0 und höchstens der Deckel des Pakets. Höhere Werte überspringt `create_offer`.
 - Lead-Regel: Wer „Anzeige Alter von Tage“ setzt, setzt auch „bis“ (#216).
 
 Offen: Seite „Leads“ nur lesbar machen (Felder sperren) und Pflichtfelder im Formular setzen. Das geht über das MCP-Werkzeug nicht; in Airtable im Interface-Editor je Feld „Editable“ ausschalten.

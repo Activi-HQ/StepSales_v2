@@ -703,7 +703,6 @@ Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Deni
 - Regeln: `docs/contracts/tools-webhook.md`, Abschnitt „Aktionen“. Ohne Aktion bleibt alles wie bisher.
 - Angebotsmail: Variable `{{rabatt}}`; die Zeile in `offer_v1` ist ein Vorschlag (`airtable/mail-vorlagen.md`).
 - Heute gibt es keine Aktion in Airtable, also ändert sich nach der Übernahme nichts, bis jemand eine anlegt.
-- Offen (Denis): ob eine Aktion über dem Deckel von 10 % liegen darf (#229).
 
 Rückfall: Quelltext von `main` vor #213 nach n8n übernehmen.
 
