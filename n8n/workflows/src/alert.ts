@@ -4,6 +4,9 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // Sammelt alle 10 Min. Fehler aus Fehler-Log, Follow-ups, Anrufe und Config, schreibt fehlende
 // Einträge ins Fehler-Log und meldet neue error/critical per E-Mail und Telegram (eine Nachricht je Lauf).
 // #536: prüft dabei das Lebenszeichen des Dispatchers (Config.dispatcher_last_run).
+// #223: macht aus einem erreichten Kostendeckel des Lead-Abrufs eine eigene Meldung je Lead-Regel und Monat.
+// updateAllMatches an beiden Upserts: „Planung melden“ legt je Lauf eine neue Zeile mit gleichem Kurztext an.
+// Ohne die Option ändert n8n nur den ersten Treffer; die neue Zeile bliebe offen und käme alle 10 Min.
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
@@ -33,7 +36,7 @@ const findLog = node({
   version: 2.2,
   config: {
     name: 'Find recent log', executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "OR(AND(NOT({Alert gesendet}), NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical')), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -3, 'days')))", options: { fields: ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Erledigt', 'Testdaten'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, returnAll: true, filterByFormula: "OR(AND(NOT({Alert gesendet}), NOT({Erledigt}), OR({Stufe}='error', {Stufe}='critical')), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -3, 'days')), AND(FIND('Kostendeckel ', {Kurztext}) = 1, IS_AFTER({Zeit}, DATEADD(NOW(), -32, 'days'))))", options: { fields: ['Kurztext', 'Zeit', 'Stufe', 'Quelle', 'Workflow', 'Meldung', 'Lead-ID', 'Call-ID', 'Alert gesendet', 'Erledigt', 'Testdaten'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -117,11 +120,40 @@ if (sw && String(sw['Wert'] || '').trim() === 'true') {
 rows('Find failed mails').forEach((f) => add({ 'Kurztext': 'Mail fehlgeschlagen · ' + f['FU-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Mail senden', 'Meldung': String(f['Fehler'] || '').slice(0, 450), 'Lead-ID': (f['Lead'] || [])[0] || '', 'Testdaten': f['Testdaten'] === true }));
 // Anruf ohne Ergebnis (vom Ergebnisabgleich auf failed gesetzt)
 rows('Find calls without result').forEach((c) => add({ 'Kurztext': 'Anruf ohne Ergebnis · ' + c['Call-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Ergebnisabgleich / LiveKit-Ereignisse', 'Meldung': 'Agent hat kein Ergebnis gemeldet; Lead zur Prüfung gesperrt.', 'Lead-ID': (c['Lead'] || [])[0] || '', 'Call-ID': c['Call-ID'] || '', 'Testdaten': c['Testdaten'] === true }));
-const pending = log.filter((r) => ['error', 'critical'].includes(r['Stufe']) && r['Alert gesendet'] !== true && r['Erledigt'] !== true);
+// #223: Kostendeckel des Lead-Abrufs. „Lead-Quellen (TheirStack)“ schreibt jede gestoppte Regel als Zeile
+// „- <Regel>: <Kennung>“ ins Fehler-Log (error; in der Übersicht eines Laufs warn). Beides liest „Find recent log“ schon.
+// Daraus wird ein eigener Eintrag je Lead-Regel und Monat (Europe/Berlin, wie der Monatsdeckel). Eine Zeile, die nur
+// Kostendeckel nennt, wird nicht zusätzlich gemeldet, sondern abgehakt; andere Gründe darin bleiben in der alten Meldung.
+const CAP_WORKFLOW = 'StepSales – Lead-Quellen (TheirStack)';
+const CAPS = {
+  monatsdeckel_erreicht: ['Kostendeckel erreicht', 'Der Kostendeckel je Monat ist erreicht. Diese Lead-Regel holt bis zum Monatsende keine neuen Anzeigen, außer der Deckel wird erhöht (Airtable, Lead-Regeln).'],
+  laufdeckel_zu_klein: ['Kostendeckel zu niedrig', 'Der Kostendeckel je Lauf reicht nicht für eine einzige Anzeige. Diese Lead-Regel holt nichts, bis der Deckel erhöht wird (Airtable, Lead-Regeln).'],
+};
+const capOnly = new Set();
+log.filter((r) => r['Workflow'] === CAP_WORKFLOW && r['Erledigt'] !== true).forEach((r) => {
+  const all = String(r['Meldung'] || '').split('\\n');
+  const rest = all.filter((line) => {
+    const m = /^- (.+): ([a-z_]+)$/.exec(line.trim());
+    const cap = m && Object.prototype.hasOwnProperty.call(CAPS, m[2]) ? CAPS[m[2]] : null;
+    if (!cap) return true;
+    const at = DateTime.fromISO(String(r['Zeit'] || ''));
+    const month = (at.isValid ? at : DateTime.now()).setZone('Europe/Berlin').toFormat('yyyy-MM');
+    add({ 'Kurztext': cap[0] + ' · ' + m[1] + ' · ' + month, 'Stufe': 'error', 'Workflow': CAP_WORKFLOW, 'Meldung': cap[1], 'Testdaten': r['Testdaten'] === true });
+    return false;
+  });
+  if (rest.length === all.length) return;
+  r['Meldung'] = rest.join('\\n');
+  if (!rest.some((line) => line.trim().indexOf('- ') === 0)) capOnly.add(r.id);
+});
+const open = log.filter((r) => ['error', 'critical'].includes(r['Stufe']) && r['Alert gesendet'] !== true && r['Erledigt'] !== true);
+const pending = open.filter((r) => !capOnly.has(r.id));
+// Abhaken nur, wenn keine offene Zeile mit demselben Kurztext noch gemeldet werden muss: Der Upsert trifft alle.
+const stillOpen = new Set(pending.map((r) => r['Kurztext']));
+const seen = [...new Set(open.filter((r) => capOnly.has(r.id)).map((r) => r['Kurztext']))].filter((k) => !stillOpen.has(k)).map((k) => ({ 'Kurztext': k, 'Alert gesendet': true }));
 const alerts = pending.map((r) => ({ 'Kurztext': r['Kurztext'], 'Stufe': r['Stufe'], 'Workflow': r['Workflow'] || '', 'Meldung': r['Meldung'] || '', 'Testdaten': r['Testdaten'] === true }))
   .concat(derived.filter((d) => ['error', 'critical'].includes(d['Stufe'])));
 const max = Math.max(1, Math.min(50, Number((cfg.alert_max_items && cfg.alert_max_items['Wert']) || 20)));
-if (!alerts.length && !derived.length) return [];
+if (!alerts.length && !derived.length && !seen.length) return [];
 const critical = alerts.filter((a) => a['Stufe'] === 'critical').length;
 const lines = alerts.slice(0, max).map((a) => (a['Stufe'] === 'critical' ? '🔴 ' : '🟠 ') + (a['Testdaten'] ? '[TEST] ' : '') + a['Kurztext'] + (a['Meldung'] ? ' – ' + String(a['Meldung']).replace(/\\s+/g, ' ').slice(0, 200) : ''));
 if (alerts.length > max) lines.push('… und ' + (alerts.length - max) + ' weitere im Fehler-Log.');
@@ -136,7 +168,7 @@ return [{ json: {
   subject: subject,
   text: text,
   telegram_text: esc(text.slice(0, 3900)),
-  derived: derived,
+  derived: derived.concat(seen),
   alerted: alerts.map((a) => a['Kurztext']),
 } }];`
     }
@@ -160,7 +192,7 @@ const hasDerived = ifElse({
 const writeDerived = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Write new log entries', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT },
+  config: { name: 'Write new log entries', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true, updateAllMatches: true } }, credentials: AT },
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
@@ -232,11 +264,11 @@ return $('Collect alerts').first().json.alerted.map((k) => ({ json: { 'Kurztext'
 const markSent = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Mark alerts sent', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT },
+  config: { name: 'Mark alerts sent', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true, updateAllMatches: true } }, credentials: AT },
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
-const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Lebenszeichen des Dispatchers älter als 10 Min. in der Anrufzeit bei dial_enabled = true (#536), Gmail-Fehler aus Follow-ups, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
+const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Lebenszeichen des Dispatchers älter als 10 Min. in der Anrufzeit bei dial_enabled = true (#536), erreichter Kostendeckel des Lead-Abrufs einmal je Lead-Regel und Monat (#223), Gmail-Fehler aus Follow-ups, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
 
 const sendBranch = needSend
   .onTrue(sendMail.to(hasTelegram

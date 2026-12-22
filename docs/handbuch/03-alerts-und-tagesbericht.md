@@ -30,7 +30,7 @@ Dashboard: https://vc.activi.io
 
 - 🔴 = kritisch, 🟠 = Fehler. `[TEST]` = betrifft Testdaten.
 - Gemeldet werden offene Einträge im Fehler-Log mit Stufe `error` oder `critical`, die noch keinen Alert hatten. Warnungen (`warn`) und Infos kommen **nicht** als Alert; sie stehen im Tagesbericht und in Voice Control.
-- Zusätzlich erkennt der Alert selbst drei Fälle und schreibt sie ins Fehler-Log: Kill-Switch automatisch ausgelöst, Mail fehlgeschlagen, Anruf ohne Ergebnis. Ein vierter kommt mit #536 dazu (im Quelltext, noch nicht in n8n): „Dispatcher läuft nicht“.
+- Zusätzlich erkennt der Alert selbst drei Fälle und schreibt sie ins Fehler-Log: Kill-Switch automatisch ausgelöst, Mail fehlgeschlagen, Anruf ohne Ergebnis. Ein vierter kommt mit #536 dazu (im Quelltext, noch nicht in n8n): „Dispatcher läuft nicht“. Ein fünfter mit #223 (ebenfalls noch nicht in n8n): „Kostendeckel erreicht“ beim Holen neuer Anzeigen, eine Meldung je Lead-Regel und Monat.
 - Höchstens 20 Zeilen je Nachricht (`Config.alert_max_items`), der Rest: „… und N weitere im Fehler-Log.“
 - Jeder Eintrag wird **einmal** gemeldet. Er bleibt offen, bis jemand in Airtable `Erledigt` setzt.
 
@@ -40,6 +40,8 @@ Dashboard: https://vc.activi.io
 | --- | --- | --- |
 | 🔴 **Kill-Switch ausgelöst** | Ein Fehler in Dispatcher, Ergebnisabgleich oder Agent-Tools hat das Wählen automatisch gestoppt (`dial_enabled` = `false`) | Nichts einschalten. Ursache steht in Airtable `Config` → Zeile `dial_enabled` → `Beschreibung` (`AUTO-STOP <Zeit>: <Workflow> / <Node>: <Fehler>`). Vorgehen: [`kill-switch.md`](../runbooks/kill-switch.md), „Ursache prüfen“ und „Wieder freigeben“ |
 | 🟠 **Dispatcher läuft nicht** (#536, noch nicht in n8n) | Das Wählen ist eingeschaltet und es ist Anrufzeit, aber der Dispatcher hat sich seit mehr als 10 Minuten nicht gemeldet. Es wird nicht gewählt. Kommt einmal je Tag | In n8n nachsehen, ob „StepSales – Dispatcher“ aktiv ist und was die letzten Ausführungen zeigen: [`kill-switch.md`](../runbooks/kill-switch.md), „Dispatcher läuft nicht“ |
+| 🟠 **Kostendeckel erreicht** (#223, noch nicht in n8n) | Eine Lead-Regel hat ihren Kostendeckel für den Monat verbraucht und holt bis zum Monatsende keine neuen Anzeigen. Vorhandene Leads werden weiter angerufen. Kommt einmal je Lead-Regel und Monat, beim ersten Start, den der Deckel verhindert | Nichts, wenn das so gewollt ist: Im neuen Monat geht es von selbst weiter. Sonst entscheidet Denis über einen höheren Deckel (Airtable, `Lead-Regeln`, `Kostendeckel USD je Monat`) |
+| 🟠 **Kostendeckel zu niedrig** (#223, noch nicht in n8n) | Der Kostendeckel je Lauf reicht nicht für eine einzige Anzeige; die Lead-Regel holt nichts | Denis entscheidet über den Wert (Airtable, `Lead-Regeln`, `Kostendeckel USD je Lauf`) |
 | 🟠 **Anruf ohne Ergebnis** | Ein Gespräch endete, ohne dass ein Ergebnis gespeichert wurde. Der Lead ist zur Prüfung gesperrt | Lead in der Prüfliste ansehen ([04](04-leads-rueckrufe-dnc.md)). Häuft es sich: im Issue melden |
 | 🟠 **Mail fehlgeschlagen** | Eine Mail an einen Kunden ging nicht raus | Tabelle `Follow-ups`, Spalte `Fehler`. Solange Gmail in n8n fehlt, ist das zu erwarten |
 | 🟠 **Leitfaden fehlt** ⏳ | Eine laufende Kampagne hat keinen gültigen aktiven Leitfaden; ihre Leads werden nicht gewählt | Leitfaden prüfen ([01](01-kampagnen.md), Schritt 6) |
