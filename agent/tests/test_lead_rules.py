@@ -247,14 +247,77 @@ def k2(**kw: Any) -> dict:
     return rule("recKA", **{"Anzeige Alter von Tage": 90, "Anzeige Alter bis Tage": 180, **kw})
 
 
-def test_fresh_campaign_keeps_lead_after_the_age_limit_has_passed() -> None:
-    """Beim Abruf 3 Tage alt, bewertet 18 Tage später (heute 2026-12-01): mit dem Feld bleibt der
-    Lead in der Kampagne und anrufbar; ohne das Feld passt die Anzeige nicht mehr (21 Tage > 14)."""
+def test_lead_drops_out_when_the_age_limit_has_passed() -> None:
+    """Entscheidung Denis, 2026-12-22: Beim Abruf 3 Tage alt, heute (2026-12-01) 21 Tage: Die Regel
+    erlaubt 14, der Lead scheidet aus, auch wenn „Anrufbar Tage nach Abruf“ noch läuft."""
     ads = seen_ad("2026-11-10", "2026-11-13")
-    lead = lead_of([k1(**{CALLABLE: 30})], anzeigen=ads)
-    assert lead["Kampagne"] == ["recKA"] and lead["Eligibility Status"] == "eligible"
-    assert lead["Aktiv am Rekrutieren"] is True
-    assert lead_of([k1()], anzeigen=ads) == {"skipped": ["not_active_recruiting"]}
+    assert "Kampagne" not in lead_of([k1(**{CALLABLE: 30})], anzeigen=ads)
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    upd = build([firma()], ads, [existing], [camp("recKA")], [k1(**{CALLABLE: 30})])["update"][0]
+    assert upd["Eligibility Status"] == "blocked"
+    assert upd["Eligibility Gründe"] == "anzeige_zu_alt"
+    # am 14. Tag gilt die Regel noch
+    ok = lead_of([k1(**{CALLABLE: 30})], anzeigen=seen_ad("2026-11-17", "2026-11-18"))
+    assert ok["Kampagne"] == ["recKA"] and ok["Eligibility Status"] == "eligible"
+
+
+@pytest.mark.parametrize("extra", [{}, {CALLABLE: 30}])
+def test_example_of_the_decision_ad_still_online_but_20_days_old(extra: dict) -> None:
+    """Beispiel aus der Frage an Denis: höchstens 14 Tage, Anzeige 20 Tage alt, noch online."""
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    ads = seen_ad("2026-11-11", "2026-11-30")
+    upd = build([firma()], ads, [existing], [camp("recKA")], [k1(**extra)])["update"][0]
+    assert upd["Eligibility Status"] == "blocked"
+    assert "anzeige_zu_alt" in upd["Eligibility Gründe"].split("\n")
+    # ein Lead ohne Kampagne hat keine Regel und damit kein Höchstalter
+    free = build([firma()], ads, [{**existing, "Kampagne": []}], [], [])["update"][0]
+    assert free["Eligibility Status"] == "eligible"
+
+
+@pytest.mark.parametrize(
+    ("lead", "status"),
+    [
+        ({"Nächster Schritt": "callback_agreed", "Rückruf am": "2026-12-03T09:00:00Z"}, "eligible"),
+        ({"Status": "second_call_scheduled"}, "eligible"),
+        ({"Status": "proposal_pending"}, "eligible"),
+        ({"Status": "negotiating"}, "eligible"),
+        ({"Status": "verbally_closed"}, "eligible"),
+        ({"Status": "payment_pending"}, "eligible"),
+        ({"Reserviert bis": "2026-12-01T09:20:00Z"}, "eligible"),
+        ({"Status": "reached"}, "blocked"),
+        ({"Status": "qualified"}, "blocked"),
+        ({"Nächster Schritt": "callback_agreed"}, "blocked"),  # ohne Termin
+        (
+            {"Nächster Schritt": "callback_agreed", "Rückruf am": "2026-12-03", "DNC": True},
+            "blocked",
+        ),
+    ],
+)
+@pytest.mark.parametrize("extra", [{}, {CALLABLE: 30}])
+def test_agreed_calls_and_open_offers_survive_the_age_limit(
+    lead: dict, status: str, extra: dict
+) -> None:
+    """Annahme, offen für Denis: Vereinbartes scheidet nicht aus, wenn die Anzeige altert."""
+    base = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"], "Status": "new"}
+    ads = seen_ad("2026-11-15", "2026-11-25")
+    # recKB mit niedrigerer Priorität passt, nimmt den vereinbarten Rückruf aber nicht weg
+    camps = [camp("recKA", 1), camp("recKB", 2)]
+    rules = [k1(**extra), rule("recKB")]
+    upd = build([firma()], ads, [{**base, **lead}], camps[:1], rules)["update"][0]
+    assert upd["Eligibility Status"] == status
+    both = build([firma()], ads, [{**base, **lead}], camps, rules)["update"][0]
+    moves = status == "blocked" and "DNC" not in lead
+    assert both.get("Kampagne") == (["recKB"] if moves else None)
+
+
+def test_lead_too_old_for_one_campaign_moves_to_the_one_for_old_ads() -> None:
+    """Beide Entscheidungen zusammen: zu alt für recKA, passend für recKB."""
+    rules = [k1(**{CALLABLE: 30}), {**k2(**{CALLABLE: 30}), "id": "recRB", "Kampagne": ["recKB"]}]
+    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
+    ads = seen_ad("2026-08-20", "2026-11-28")
+    camps = [camp("recKA", 1), camp("recKB", 2)]
+    upd = build([firma()], ads, [existing], camps, rules)["update"][0]
+    assert upd["Kampagne"] == ["recKB"] and upd["Eligibility Status"] == "eligible"
 
 
 def test_old_ad_campaign_is_callable_beyond_14_days_after_the_fetch() -> None:
@@ -269,7 +332,7 @@ def test_callable_days_end_the_lead() -> None:
     """Zuletzt gesehen vor 31 Tagen, erlaubt sind 30: neue Firma bekommt die Kampagne nicht,
     ein Lead der Kampagne wird gesperrt."""
     ads = seen_ad("2026-10-29", "2026-10-31")
-    rules = [k1(**{CALLABLE: 30})]
+    rules = [k1(**{"Anzeige Alter bis Tage": 60, CALLABLE: 30})]
     assert lead_of(rules, anzeigen=ads) == {"skipped": ["data_too_old", "not_active_recruiting"]}
     existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
     upd = build([firma()], ads, [existing], [camp("recKA")], rules)["update"][0]
@@ -285,12 +348,12 @@ def test_callable_days_end_the_lead() -> None:
     [
         ("2026-08-22", True),  # am Tag des Abrufs 90 Tage alt
         ("2026-08-27", False),  # 85 Tage beim Abruf, heute 96: zählt nicht als alt genug
-        ("2026-05-24", True),  # 180 Tage
-        ("2026-05-23", False),  # 181 Tage
+        ("2026-06-04", True),  # heute 180 Tage: die Obergrenze zählt heute (Denis, 2026-12-22)
+        ("2026-06-03", False),  # heute 181 Tage, beim Abruf 170
     ],
 )
 def test_ad_age_counts_on_the_day_it_was_seen(published: str, fits: bool) -> None:
-    """Abruf am 2026-11-20, heute 2026-12-01. Das Alter zählt am Tag des Abrufs, nicht heute."""
+    """Abruf am 2026-11-20, heute 2026-12-01. Das Mindestalter zählt am Tag des Abrufs."""
     lead = lead_of([k2(**{CALLABLE: 30})], anzeigen=seen_ad(published, "2026-11-20"))
     assert (lead.get("Kampagne") == ["recKA"]) is fits
 
@@ -403,39 +466,28 @@ def test_ad_age_counts_calendar_days_with_a_time_zone_offset() -> None:
 
 def test_empty_upper_age_keeps_the_default_of_30_days_for_the_fit() -> None:
     """Graphify (PR #356): „Anrufbar Tage nach Abruf“ ersetzt nicht das Höchstalter der Anzeige.
-    Ohne „bis“ gilt die Vorgabe 30: eine Anzeige, die beim Abruf 40 Tage alt war, passt nicht."""
+    Ohne „bis“ gilt die Vorgabe 30: eine Anzeige, die heute 31 Tage alt ist, passt nicht."""
     r = rule("recKA", **{CALLABLE: 60})
-    assert "Kampagne" not in lead_of([r], anzeigen=seen_ad("2026-10-11", "2026-11-20"))
-    assert lead_of([r], anzeigen=seen_ad("2026-10-25", "2026-11-20"))["Kampagne"] == ["recKA"]
+    assert "Kampagne" not in lead_of([r], anzeigen=seen_ad("2026-10-31", "2026-11-20"))
+    assert lead_of([r], anzeigen=seen_ad("2026-11-01", "2026-11-20"))["Kampagne"] == ["recKA"]
 
 
-def test_existing_lead_is_blocked_when_its_ad_is_seen_again_beyond_the_upper_age() -> None:
-    """Graphify (PR #356): Ein Lead behält seine Kampagne. Wird die Anzeige später mit 40 Tagen
-    erneut gesehen, darf er in der Kampagne für frische Anzeigen nicht anrufbar bleiben."""
-    rules = [k1(**{CALLABLE: 30})]
+def test_upper_age_of_an_existing_lead_at_the_limit_and_without_upper_age() -> None:
+    """Genau an der Grenze bleibt der Lead; ohne „bis“ gilt wie bei der Zuordnung die Vorgabe 30."""
     existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
-    old = build([firma()], seen_ad("2026-10-21", "2026-11-30"), [existing], [camp("recKA")], rules)
-    upd = old["update"][0]
-    assert upd["Eligibility Status"] == "blocked" and "anzeige_zu_alt" in upd["Eligibility Gründe"]
-    ok = build([firma()], seen_ad("2026-11-16", "2026-11-30"), [existing], [camp("recKA")], rules)
-    assert ok["update"][0]["Eligibility Status"] == "eligible"  # 14 Tage: genau an der Grenze
-    # ohne „Anrufbar Tage nach Abruf“ gibt es den Grund nicht
-    plain = build(
-        [firma()], seen_ad("2026-10-21", "2026-11-30"), [existing], [camp("recKA")], [k1()]
-    )
-    assert "anzeige_zu_alt" not in plain["update"][0]["Eligibility Gründe"]
 
+    def status(published: str, r: dict, **lead: Any) -> tuple[str, str]:
+        ads = seen_ad(published, "2026-11-25")
+        upd = build([firma()], ads, [{**existing, **lead}], [camp("recKA")], [r])["update"][0]
+        return upd["Eligibility Status"], upd["Eligibility Gründe"]
 
-def test_existing_lead_without_upper_age_stays_callable_for_the_whole_window() -> None:
-    """Graphify (PR #445): „anzeige_zu_alt“ misst das Alter der Anzeige am Tag des Abrufs, nicht die
-    Tage seit dem Abruf. Ohne „bis“ und mit 60 Tagen Frist bleibt ein Lead mit junger Anzeige, die
-    vor 40 Tagen zuletzt gesehen wurde, anrufbar; erst eine beim Abruf über 30 Tage alte Anzeige
-    sperrt."""
-    rules = [rule("recKA", **{CALLABLE: 60})]
-    existing = {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Kampagne": ["recKA"]}
-    camps = [camp("recKA")]
-    young = build([firma()], seen_ad("2026-10-17", "2026-10-22"), [existing], camps, rules)
-    assert young["update"][0]["Eligibility Status"] == "eligible"
-    old = build([firma()], seen_ad("2026-09-12", "2026-10-22"), [existing], camps, rules)
-    upd = old["update"][0]
-    assert upd["Eligibility Status"] == "blocked" and "anzeige_zu_alt" in upd["Eligibility Gründe"]
+    limit = k1(**{CALLABLE: 30})
+    assert status("2026-11-17", limit)[0] == "eligible"  # heute 14 Tage
+    assert status("2026-11-16", limit) == ("blocked", "anzeige_zu_alt")
+    empty = rule("recKA", **{CALLABLE: 60})
+    assert status("2026-11-01", empty)[0] == "eligible"  # heute 30 Tage
+    assert status("2026-10-31", empty) == ("blocked", "anzeige_zu_alt")
+    # etwas ist vereinbart: das Alter zählt am Tag des Abrufs (wie vor dem 2026-12-22)
+    offer = {"Status": "proposal_pending"}
+    assert status("2026-11-11", limit, **offer)[0] == "eligible"  # beim Abruf 14 Tage
+    assert status("2026-11-10", limit, **offer) == ("blocked", "anzeige_zu_alt")

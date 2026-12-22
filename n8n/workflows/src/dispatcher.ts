@@ -554,7 +554,9 @@ $input.all().forEach((item, i) => {
     && okEligible
     && String(r['Telefon'] || '').replace(/\\(0\\)/g, '').replace(/[^0-9+]/g, '').replace(/^[+]490/, '+49') === sel.phone
     && (!reservedUntil || reservedUntil < now)
-    && (Number(r['Versuche']) || 0) + 1 === sel.attempts;
+    && (Number(r['Versuche']) || 0) + 1 === sel.attempts
+    // #215: Der Lead kann seit der Auswahl die Kampagne gewechselt haben; dann gilt der Leitfaden nicht mehr.
+    && [].concat(r['Kampagne'] || [])[0] === sel.campaign_record_id;
   if (!ok) return;
   const u = {
     id: r.id,

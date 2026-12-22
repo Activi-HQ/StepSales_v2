@@ -191,6 +191,14 @@ def test_open_offer_announces_invoice_by_mail() -> None:
         assert "Zahlungslink" not in inbound_strategy_block(sid, dnc=False)
 
 
+def test_open_offer_dnc_gets_no_invoice_step() -> None:
+    """#146: Gesperrter Kontakt mit offenem Angebot: keine Rechnung zusagen (Hinweis in PR #624)."""
+    block = inbound_strategy_block("inbound_angebot_v1", dnc=True)
+    assert "nichts verkaufen" in block
+    assert "Rechnung" not in block and "Bezahllink" not in block
+    assert "Offene Fragen" in block
+
+
 def test_dnc_rule_added_to_strategy() -> None:
     assert "nichts verkaufen" in inbound_strategy_block("inbound_rueckruf_v1", dnc=True)
     assert "nichts verkaufen" not in inbound_strategy_block("inbound_rueckruf_v1", dnc=False)
@@ -244,7 +252,7 @@ def _agent(responses: dict[str, Any]) -> tuple[InboundAgent, FakeTools, FakeInbo
 async def test_sales_tools_blocked_until_caller_linked() -> None:
     agent, tools, _, _ = _agent({})
     with pytest.raises(ToolError, match="noch keinem Lead zugeordnet"):
-        await agent.get_packages(None)
+        await agent.kanal_suchen(None, suchbegriff="TEST-Portal")
     assert tools.calls == []
 
 
@@ -270,8 +278,8 @@ async def test_link_only_accepts_offered_lead() -> None:
     out = await agent.link_inbound_call(None, lead_id=LEAD)
     assert tools.lead_id == LEAD
     assert "inbound_kunde_v1" in out["strategie"]
-    await agent.get_packages(None)
-    assert tools.calls == [("get_packages", {})]
+    await agent.kanal_suchen(None, suchbegriff="TEST-Portal")
+    assert tools.calls == [("kanal_suchen", {"suchbegriff": "TEST-Portal"})]
 
 
 async def test_dnc_on_link_adds_rule() -> None:

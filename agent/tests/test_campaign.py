@@ -95,7 +95,7 @@ def test_base_prompt_names_no_product() -> None:
     """ADR-0028 Entscheidung 1: Produkt kommt aus der Kampagne, nicht aus dem Code."""
     text = prompt()
     assert "Multiposting" not in text
-    assert "passendes Paket empfehlen" not in text
+    assert "passende Kanäle empfehlen" not in text
     assert "steht im Abschnitt „Kampagne“" in text
 
 

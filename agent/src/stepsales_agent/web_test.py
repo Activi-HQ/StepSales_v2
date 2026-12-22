@@ -4,7 +4,7 @@ Zweck: Stimme, Pausen, Unterbrechungen und Gesprächsführung beider Modelle per
 prüfen, bevor Telefonie und n8n-Credentials stehen (Issue #26).
 
 Alle Daten hier sind FIKTIV und klar als TEST gekennzeichnet. Sie sind keine echten
-Paketinhalte oder Preise (die kommen in Produktion nur aus Airtable ``Pakete``).
+Kanäle oder Preise (die kommen in Produktion nur aus Airtable ``Kanäle``).
 Kein Aufruf verlässt den Prozess: kein n8n, kein Airtable, keine Mail, kein Zahlungslink.
 """
 
@@ -20,27 +20,6 @@ from .n8n_client import ToolRejected
 from .strategies import campaign_from_strategy
 
 logger = logging.getLogger("stepsales.webtest")
-
-TEST_PACKAGES: list[dict[str, Any]] = [
-    {
-        "package_id": "TEST_S",
-        "name": "TEST-Paket S (fiktiv)",
-        "leistungen": "Anzeige zusätzlich auf zwei Portalen (Testdaten)",
-        "laufzeit_tage": 30,
-        "listenpreis_eur_netto": 790,
-        "max_rabatt_prozent": 10,
-        "empfehlen_wenn": "eine Stelle, wenig Zeitdruck",
-    },
-    {
-        "package_id": "TEST_M",
-        "name": "TEST-Paket M (fiktiv)",
-        "leistungen": "Anzeige zusätzlich auf fünf Portalen (Testdaten)",
-        "laufzeit_tage": 30,
-        "listenpreis_eur_netto": 1490,
-        "max_rabatt_prozent": 10,
-        "empfehlen_wenn": "mehrere Stellen oder hohe Dringlichkeit",
-    },
-]
 
 # Fiktive Kanäle für ``kanaele_empfehlen`` (#438, ADR-0038). Gleiche Form wie die Antwort von n8n:
 # ``leistungen`` als Liste, ``aussagen`` mit text, art und quelle. Keine echten Portale, Preise
@@ -152,9 +131,6 @@ class FakeToolsClient:
             raise ToolRejected("unknown_tool", f"Tool {tool} unbekannt")
         return handler(clean)
 
-    def _get_packages(self, _args: dict[str, Any]) -> dict[str, Any]:
-        return {"packages": TEST_PACKAGES, "test_data": True}
-
     def _qualify_lead(self, _args: dict[str, Any]) -> dict[str, Any]:
         return {"lead_id": "recWEBTEST00001", "score": 70, "status": "qualified"}
 
@@ -194,31 +170,10 @@ class FakeToolsClient:
         }
 
     def _create_offer(self, args: dict[str, Any]) -> dict[str, Any]:
-        if args.get("kanal_ids"):
-            return self._create_channel_offer(args)
-        pkg = next((p for p in TEST_PACKAGES if p["package_id"] == args.get("package_id")), None)
-        if pkg is None:
-            raise ToolRejected("unknown_package", "Paket-ID unbekannt")
-        discount = float(args.get("discount_percent") or 0)
-        if discount > pkg["max_rabatt_prozent"]:
-            raise ToolRejected(
-                "discount_too_high", f"Maximal {pkg['max_rabatt_prozent']} % Rabatt möglich"
-            )
-        final = round(pkg["listenpreis_eur_netto"] * (1 - discount / 100), 2)
-        valid = (datetime.now(self._tz) + timedelta(days=7)).date().isoformat()
-        return {
-            "offer_id": f"{self._call_id}:create_offer:{self._seq}",
-            "final_price": final,
-            "currency": "EUR",
-            "valid_until": valid,
-            "test_data": True,
-        }
-
-    def _create_channel_offer(self, args: dict[str, Any]) -> dict[str, Any]:
         """Angebot aus Kanälen wie in n8n seit #460: Summe der Preise, kein Rabatt."""
         by_id = {k["kanal_id"]: k for k in TEST_KANAELE}
-        chosen = [by_id.get(i) for i in args["kanal_ids"]]
-        if any(k is None for k in chosen):
+        chosen = [by_id.get(i) for i in args.get("kanal_ids") or []]
+        if not chosen or any(k is None for k in chosen):
             raise ToolRejected("kanal_not_found", "Kanal unbekannt oder nicht anbietbar")
         if float(args.get("discount_percent") or 0) > 0:
             raise ToolRejected("discount_not_allowed", "Auf Kanal-Angebote gibt es keinen Rabatt")

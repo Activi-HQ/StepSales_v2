@@ -16,7 +16,8 @@ from stepsales_agent.prompts import (
 )
 
 TOOL_NAMES = [
-    "get_packages",
+    "kanaele_empfehlen",
+    "kanal_suchen",
     "qualify_lead",
     "create_offer",
     "send_followup",
@@ -52,7 +53,7 @@ def test_backend_prompt_covers_every_tool() -> None:
 
 
 def test_no_hardcoded_prices_or_package_contents(call_ctx) -> None:
-    # Pakete/Preise kommen nur aus Airtable (ADR-0009)
+    # Kanäle und Preise kommen nur aus Airtable (#440)
     text = combined_instructions(call_ctx, make_settings(), NOW)
     assert not re.search(r"\b\d{3,4}\s*(€|Euro)", text)
     assert "MULTI_" not in text
@@ -319,3 +320,17 @@ def test_catalog_search_rules(call_ctx, role: str) -> None:
     assert all(lines.count(rule) == 1 for rule in CATALOG_RULES)
     # Werkzeugnamen gehören nur ins Backend, nie in die Stimme.
     assert "kanal_suchen" not in voice_instructions(call_ctx, make_settings(), NOW)
+
+
+# Wortlaut von Denis freigegeben (2026-12-22, 15:01 Uhr, #440).
+CHANNELS_ONLY = (
+    "- Vor jeder Empfehlung oder Preisnennung rufe kanaele_empfehlen auf. Empfiehl nur Kanäle aus "
+    "dem Ergebnis und nenne zuerst den ersten mit einem Satz Begründung. Biete keine Pakete an."
+)
+
+
+def test_only_channels_are_sold(call_ctx) -> None:
+    text = combined_instructions(call_ctx, make_settings(), NOW)
+    assert text.splitlines().count(CHANNELS_ONLY) == 1
+    assert "Paket" not in text.replace("Biete keine Pakete an.", "")
+    assert "get_packages" not in text
