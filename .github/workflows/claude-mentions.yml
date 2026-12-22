@@ -7,52 +7,8 @@ name: Claude Code – Erwähnungen
 permissions: {}
 
 jobs:
-  claude:
-    # issue_comment gilt für die Konversation auf Issues und PRs.
-    # Absichtlich kein Inline-Review, kein Trigger durch Issue-/PR-Text.
-    if: >-
-      github.repository == 'dsactivi-2/StepSales_v2' &&
-      github.actor == 'dsactivi-2' &&
-      github.triggering_actor == github.actor &&
-      github.event.comment.user.login == github.actor &&
-      github.event.comment.user.type == 'User' &&
-      github.event.comment.author_association == 'OWNER' &&
-      startsWith(github.event.comment.body, '@claude ')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Vertrauenswürdigen Default-Branch-Stand auschecken
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0 # Merge-Basis und origin/main für die Konflikt-Analyse
-          persist-credentials: false
-
-      - name: Claude Code – Analyse und Kommentar
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1, aufgelöst 2026-12-22
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          allow_fork_prs: 'false'
-          restrict_untrusted_prs: 'true'
-          include_comments_by_actor: dsactivi-2
-          # git show und git log brauchen keine Freigabe: Claude Code erlaubt ihre reinen Lese-Formen selbst.
-          # Eine Freigabe mit :* ließe auch --output=<datei> zu. Die Sperren für add/commit/push/rm gelten auch
-          # für die Skripte der Action; git remote und git config zeigen das Token in der origin-Adresse.
-          claude_args: >-
-            --model claude-sonnet-5-6
-            --max-turns 15
-            --permission-mode default
-            --settings '{"disableAllHooks":true}'
-            --strict-mcp-config
-            --tools "Read,Glob,Grep,Bash"
-            --append-system-prompt "Du liest nur und änderst nichts: kein Commit, kein Push. Merge-Konflikte dieses PRs mit main prüfst du mit genau diesen Befehlen: git merge-tree --write-tree origin/main HEAD (Exit-Code 1 heißt Konflikt, die erste Zeile ist der Tree), danach je Datei git show <tree>:<datei> | grep -n -A 40 '<<<<<<<' und für die Herkunft git log --oneline origin/main..HEAD -- <datei>."
-            --allowedTools "Bash(git merge-tree --write-tree origin/main HEAD)"
-            --disallowedTools "Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git rm:*),Bash(git remote:*),Bash(git config:*),PowerShell,Edit,Write,NotebookEdit,Read(./.git/**),mcp__github_ci__*,mcp__github_file_ops__*"
-
   umsetzen:
+    # Stufe 2: „@claude“ allein heißt „setze dieses Issue um“, mit Text gilt der Text.
     # Ändert Code auf einem eigenen Branch. Den PR öffnet ein Mensch über den Link in der Antwort; kein Merge, kein Deploy.
     # Der Issue-Text steuert den Lauf mit: nur Issues und PRs vom Owner oder von Mitwirkenden.
     if: >-
@@ -62,7 +18,7 @@ jobs:
       github.event.comment.user.login == github.actor &&
       github.event.comment.user.type == 'User' &&
       github.event.comment.author_association == 'OWNER' &&
-      startsWith(github.event.comment.body, '/udri mujo ') &&
+      startsWith(format('{0} ', github.event.comment.body), '@claude ') &&
       contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -74,7 +30,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 1
+          fetch-depth: 0 # origin/main und Merge-Basis für Merge-Konflikte
           persist-credentials: false
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -92,7 +48,6 @@ jobs:
           allow_fork_prs: 'false'
           restrict_untrusted_prs: 'true'
           include_comments_by_actor: dsactivi-2
-          trigger_phrase: '/udri mujo'
           # BASH_DEFAULT_TIMEOUT_MS: pytest braucht rund 5 Minuten, ohne Angabe wartet Claude Code nur 2.
           claude_args: >-
             --model claude-opus-5-6
@@ -100,6 +55,6 @@ jobs:
             --permission-mode acceptEdits
             --settings '{"disableAllHooks":true,"env":{"BASH_DEFAULT_TIMEOUT_MS":"600000"}}'
             --strict-mcp-config
-            --append-system-prompt "Halte dich an AGENTS.md. Setze nur den Umfang dieses Issues um. Tests und Lint laufen nur mit genau diesen Befehlen aus dem Repo-Stamm, andere Shell-Befehle sind gesperrt: uv run --directory agent pytest -m 'not live' | uv run --directory agent ruff check src tests | uv run --directory agent ruff format src tests. Kein Merge, kein Deploy, keine Aufrufe an n8n, Airtable, Stripe, LiveKit oder Cloudflare. Fehlt eine Angabe, frage im Kommentar und ändere nichts. Berichte am Ende Ergebnis, Testausgabe, Restrisiken und nächsten Schritt."
-            --allowedTools "Bash(uv run --directory agent pytest -m 'not live'),Bash(uv run --directory agent ruff check src tests),Bash(uv run --directory agent ruff format src tests)"
+            --append-system-prompt "Halte dich an AGENTS.md. Setze nur den Umfang dieses Issues um. Steht hinter @claude kein Auftrag, ist der offene Teil des Issues der Auftrag; bei einer Frage antwortest du nur. Ist im Repo nichts mehr zu tun, fehlt nur ein Live-Schritt oder gibt es schon einen Branch zur Issue-Nummer (git branch -r), ändere nichts und sage das. Prompt-Wortlaut, Preise, Geschäftsregeln und Rechtliches entscheidet Denis: frage nach. Merge-Konflikte mit main zeigt git merge-tree --write-tree origin/main HEAD. Tests und Lint laufen nur mit genau diesen Befehlen aus dem Repo-Stamm, andere Shell-Befehle sind gesperrt: uv run --directory agent pytest -m 'not live' | uv run --directory agent ruff check src tests | uv run --directory agent ruff format src tests. Kein Merge, kein Deploy, keine Aufrufe an n8n, Airtable, Stripe, LiveKit oder Cloudflare. Fehlt eine Angabe, frage im Kommentar und ändere nichts. Berichte am Ende Ergebnis, Testausgabe, Restrisiken und nächsten Schritt."
+            --allowedTools "Bash(git merge-tree --write-tree origin/main HEAD),Bash(uv run --directory agent pytest -m 'not live'),Bash(uv run --directory agent ruff check src tests),Bash(uv run --directory agent ruff format src tests)"
             --disallowedTools "WebFetch,WebSearch,PowerShell,Edit(./.github/**),Write(./.github/**),Edit(./.claude/**),Write(./.claude/**),Read(./.git/**)"
