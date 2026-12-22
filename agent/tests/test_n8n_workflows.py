@@ -174,9 +174,8 @@ def test_agent_tool_names_match_n8n_router(agent_tools_src: str) -> None:
     assert tools
     listed = [t.strip().strip("'") for t in tools.group(1).split(",")]
     assert listed == AGENT_TOOLS
-    methods = [name for name in AGENT_TOOLS]
-    for name in methods:
-        assert hasattr(SalesAgent, name)
+    # #440: get_packages gibt es nur noch in n8n, bis der Paket-Pfad dort entfällt.
+    assert [name for name in AGENT_TOOLS if not hasattr(SalesAgent, name)] == ["get_packages"]
     assert not hasattr(SalesAgent, "mark_payment_received")
 
 

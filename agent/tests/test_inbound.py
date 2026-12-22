@@ -232,7 +232,7 @@ def _agent(responses: dict[str, Any]) -> tuple[InboundAgent, FakeTools, FakeInbo
 async def test_sales_tools_blocked_until_caller_linked() -> None:
     agent, tools, _, _ = _agent({})
     with pytest.raises(ToolError, match="noch keinem Lead zugeordnet"):
-        await agent.get_packages(None)
+        await agent.kanal_suchen(None, suchbegriff="TEST-Portal")
     assert tools.calls == []
 
 
@@ -258,8 +258,8 @@ async def test_link_only_accepts_offered_lead() -> None:
     out = await agent.link_inbound_call(None, lead_id=LEAD)
     assert tools.lead_id == LEAD
     assert "inbound_kunde_v1" in out["strategie"]
-    await agent.get_packages(None)
-    assert tools.calls == [("get_packages", {})]
+    await agent.kanal_suchen(None, suchbegriff="TEST-Portal")
+    assert tools.calls == [("kanal_suchen", {"suchbegriff": "TEST-Portal"})]
 
 
 async def test_dnc_on_link_adds_rule() -> None:
