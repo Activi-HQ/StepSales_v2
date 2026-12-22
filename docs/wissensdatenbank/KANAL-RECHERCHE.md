@@ -56,6 +56,8 @@ Was die Quellen **nicht** hergeben:
 
 ## 3. Herstellerangaben zu den aktiven Kanälen
 
+> **Nachtrag 2026-12-22:** Neuere Belege je Kanal, auch zu StepStone, stellenanzeigen.de und JobIQ, dazu Vorschläge für `Leistungen`, Pitch und `Berufsfelder` stehen in [`KANAL-INHALTE.md`](KANAL-INHALTE.md). Bei Abweichungen gilt der neuere Stand dort.
+
 Das ist der Rohstoff für `Leistungen` und „Marketing-Aussagen“ (#434, #438). Jede Zeile braucht vor der Übernahme die Freigabe von Denis.
 
 | Kanal | Angabe des Anbieters | Quelle | Stand |
@@ -122,6 +124,8 @@ Im Katalog (198 Einträge) gibt es zu den dünnen Feldern Einträge, die nicht `
 | `gastro_hotel` | hogapage SC | Q2 |
 | `technik_ingenieure`, `it` | jobvector.de (Professional 30 und 60), ingenieur.de, ingenieurcenter.de, IT-Jobs Matching Machine, jobware.de | Jobvector: Q1c; Jobware: Q1a |
 | `ausbildung` | Bundle Auszubildende / Azubi, azubi.de (90 Tage), meinestadt.de 90 Tage Azubis, stepstone.de Pro Campus, jobware.de Campus-Anzeige | Azubi.de: Q1e |
+
+> **Nachtrag 2026-12-22:** Pflege, Medizin, Handwerk und Gastronomie sind geprüft, mit Quellen und einer Empfehlung für die ersten fünf Kanäle: [`KANAL-INHALTE.md`](KANAL-INHALTE.md), Abschnitte 1 bis 4 (Entscheidung Denis vom selben Tag, #434, #136).
 
 Welche davon aktiv werden, entscheidet Denis (#136; ADR-0038, Offen 10). Für jeden braucht es Einkauf, Marktpreis, Verkaufspreis, `Leistungen` mit Quelle und einen Pitch.
 
