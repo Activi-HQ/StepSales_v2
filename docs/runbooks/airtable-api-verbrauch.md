@@ -80,7 +80,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Agent-Tools | Webhook | nach Bedarf | 23 (14 / 9) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
 | Alert | Zeitplan `*/10 * * * *` | 144 / 144 | 6 (4 / 2) | 0 | – | 4 (nichts zu melden) | 6 (ein neuer Eintrag, eine Meldung) |
 | Anzeigentext nachtragen (einmalig) | manuell | nach Bedarf | 4 (2 / 2) | 0 | – | 424 (Nachtrag (einmalig, erledigt)) | 424 (Nachtrag (einmalig, erledigt)) |
-| Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 18 (15 / 3) | 0 | – | 10 (Anrufzeit, alle Leitungen belegt) | 18 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
+| Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 19 (15 / 4) | 0 | – | 11 (Anrufzeit, alle Leitungen belegt) | 19 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
 | Ergebnisabgleich | Zeitplan `*/10 8-19 * * 1-5` | 72 / 0 | 11 (6 / 5) | 0 | – | 5 (nichts zu tun) | 11 (je ein hängender Anruf, verpasster Zweittermin, überfälliger Rückruf) |
 | Fehler-Stopp | Fehler | nach Bedarf | 2 (1 / 1) | 0 | – | 2 (Wählen abschalten) | 2 (Wählen abschalten) |
 | Follow-up-Sequenz | Zeitplan `0 10 * * 1-5` | 1 / 0 | 7 (7 / 0) | 0 | Mail senden | 7 (Angebote da, kein Follow-up fällig) | 15 (ein Follow-up fällig) |
@@ -123,11 +123,11 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Alert | nichts zu melden (`quiet`) | 4 | Load config (1) + Find recent log (1) + Find failed mails (1) + Find calls without result (1) |
 | Alert | ein neuer Eintrag, eine Meldung (`alert`) | 6 | Load config (1) + Find recent log (1) + Find failed mails (1) + Find calls without result (1) + Write new log entries (1, je d) + Mark alerts sent (1, je a) |
 | Anzeigentext nachtragen (einmalig) | Nachtrag (einmalig, erledigt) (`backfill`) | 424 | Stellenanzeigen lesen (3, je pa) + Firmen lesen (3, je pf) + Anzeige aktualisieren (216, je ads) + Firma aktualisieren (202, je known) |
-| Dispatcher | Kill-Switch aus, außerhalb der Anrufzeit oder Sperrtag (`gate_closed`) | 2 | Load config (1) + Find offerable channels (1) |
-| Dispatcher | Anrufzeit, kein wählbarer Lead (`no_lead`) | 5 | Load config (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) |
-| Dispatcher | Anrufzeit, alle Leitungen belegt (`lines_full`) | 10 | Load config (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) + Find priority leads (1) + Find due appointments (1) + Find guides (1) + Find actions (1) + Find calls today (1, je pc) |
-| Dispatcher | wählt k Leads (`dial`) | 17 | Load config (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) + Find priority leads (1) + Find due appointments (1) + Find guides (1) + Find actions (1) + Find calls today (1, je pc) + Re-read lead (1, je k) + Reserve lead (1, je k) + Re-check kill switch (1) + Read reservations (1) + Find first calls (1) + Find postings (1) + Create call record (1, je k) |
-| Dispatcher | wählt, LiveKit lehnt ab (danach Fehler-Stopp) (`dial_failed`) | 18 | Load config (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) + Find priority leads (1) + Find due appointments (1) + Find guides (1) + Find actions (1) + Find calls today (1, je pc) + Re-read lead (1, je k) + Reserve lead (1, je k) + Re-check kill switch (1) + Read reservations (1) + Find first calls (1) + Find postings (1) + Create call record (1, je k) + Dispatch failed: mark lead (1, je k) |
+| Dispatcher | Kill-Switch aus, außerhalb der Anrufzeit oder Sperrtag (`gate_closed`) | 3 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) |
+| Dispatcher | Anrufzeit, kein wählbarer Lead (`no_lead`) | 6 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) |
+| Dispatcher | Anrufzeit, alle Leitungen belegt (`lines_full`) | 11 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) + Find priority leads (1) + Find due appointments (1) + Find guides (1) + Find actions (1) + Find calls today (1, je pc) |
+| Dispatcher | wählt k Leads (`dial`) | 18 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) + Find priority leads (1) + Find due appointments (1) + Find guides (1) + Find actions (1) + Find calls today (1, je pc) + Re-read lead (1, je k) + Reserve lead (1, je k) + Re-check kill switch (1) + Read reservations (1) + Find first calls (1) + Find postings (1) + Create call record (1, je k) |
+| Dispatcher | wählt, LiveKit lehnt ab (danach Fehler-Stopp) (`dial_failed`) | 19 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) + Find priority leads (1) + Find due appointments (1) + Find guides (1) + Find actions (1) + Find calls today (1, je pc) + Re-read lead (1, je k) + Reserve lead (1, je k) + Re-check kill switch (1) + Read reservations (1) + Find first calls (1) + Find postings (1) + Create call record (1, je k) + Dispatch failed: mark lead (1, je k) |
 | Ergebnisabgleich | nichts zu tun (`quiet`) | 5 | Load config (1) + Find calls without result (1) + Find missed appointments (1) + Load callback config (1) + Find overdue callbacks (1) |
 | Ergebnisabgleich | je ein hängender Anruf, verpasster Zweittermin, überfälliger Rückruf (`all`) | 11 | Load config (1) + Find calls without result (1) + Find missed appointments (1) + Load callback config (1) + Find overdue callbacks (1) + Mark calls failed (1, je k) + Lock leads for review (1, je k) + Find second calls (1) + Mark appointments rescheduled (1, je m) + Lock leads with missed appointment (1, je m) + Log overdue callbacks (1, je c) |
 | Fehler-Stopp | Wählen abschalten (`stop`) | 2 | Load config (1) + Turn off dialing (1) |
@@ -185,35 +185,35 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Alert | 17.280 | 17.280 | 17.280 |
 | Nach Zahlung | 0 | 25.920 | 25.920 |
 | Ergebnisabgleich | 0 | 7.920 | 7.920 |
-| Dispatcher im Takt | 0 | 13.200 | 28.578 |
+| Dispatcher im Takt | 0 | 19.800 | 35.178 |
 | Tagesbericht | 330 | 330 | 330 |
 | Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 0 | 186 | 186 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 0 | 1.008 | 1.008 |
 | Lead-Quellen (TheirStack), Zeitplan stündlich | 0 | 720 | 720 |
 | Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 10.560 | 10.560 | 10.560 |
-| **Summe je Monat** | **28.170** | **77.124** | **92.502** |
-| Anteil an 100.000 | 28 % | 77 % | 93 % |
+| **Summe je Monat** | **28.170** | **83.724** | **99.102** |
+| Anteil an 100.000 | 28 % | 84 % | 99 % |
 
 ### Tabelle D: Hochrechnung, alle Workflows aus `main` aktiv
 
 | Leitungen | Tempo (Umlauf je Versuch) | Versuche je Arbeitstag | Aufrufe je Monat | Anteil an der Grenze | Anfragen je Sekunde in der Anrufzeit (Mittel) | neue Datensätze in `Anrufe` je Monat |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | niedrig (300 s) | 93 | 199.850 | 200 % | 0,2 | 2.046 |
-| 1 | mittel (150 s) | 186 | 289.065 | 289 % | 0,3 | 4.092 |
-| 1 | hoch (75 s) | 372 | 500.334 | 500 % | 0,6 | 8.184 |
-| 3 | niedrig (300 s) | 279 | 402.558 | 403 % | 0,5 | 6.138 |
-| 3 | mittel (150 s) | 558 | 731.795 | 732 % | 0,9 | 12.276 |
-| 3 | hoch (75 s) | 1.116 | 1.606.667 | 1607 % | 2,3 | 24.552 |
-| 5 | niedrig (300 s) | 465 | 628.096 | 628 % | 0,8 | 10.230 |
-| 5 | mittel (150 s) | 930 | 1.281.636 | 1282 % | 1,8 | 20.460 |
-| 5 | hoch (75 s) | 1.860 | 3.240.631 | 3241 % | 4,8 | 40.920 |
+| 1 | niedrig (300 s) | 93 | 208.537 | 209 % | 0,2 | 2.046 |
+| 1 | mittel (150 s) | 186 | 299.839 | 300 % | 0,3 | 4.092 |
+| 1 | hoch (75 s) | 372 | 515.282 | 515 % | 0,6 | 8.184 |
+| 3 | niedrig (300 s) | 279 | 415.419 | 415 % | 0,5 | 6.138 |
+| 3 | mittel (150 s) | 558 | 750.917 | 751 % | 1,0 | 12.276 |
+| 3 | hoch (75 s) | 1.116 | 1.638.310 | 1638 % | 2,3 | 24.552 |
+| 5 | niedrig (300 s) | 465 | 645.131 | 645 % | 0,8 | 10.230 |
+| 5 | mittel (150 s) | 930 | 1.309.105 | 1309 % | 1,8 | 20.460 |
+| 5 | hoch (75 s) | 1.860 | 3.288.970 | 3289 % | 4,9 | 40.920 |
 
 ### Tabelle E: Verbraucher bei mittlerem Tempo, je Monat
 
 | Verbraucher | 1 Leitung | 3 Leitungen | 5 Leitungen |
 | --- | --- | --- | --- |
-| Dispatcher Sofort-Lauf je Anrufende | 77.748 | 331.452 | 716.100 |
-| Dispatcher im Takt | 64.460 | 105.468 | 146.476 |
+| Dispatcher Sofort-Lauf je Anrufende | 81.840 | 343.728 | 736.560 |
+| Dispatcher im Takt | 71.060 | 112.068 | 153.076 |
 | Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 34.320 | 60.720 | 60.720 |
 | Nach Zahlung | 25.920 | 25.920 | 25.920 |
 | Agent-Tools: Anrufergebnis | 20.460 | 61.380 | 102.300 |
@@ -223,9 +223,9 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | LiveKit-Ereignisse | 8.184 | 24.552 | 40.920 |
 | Ergebnisabgleich | 7.920 | 7.920 | 7.920 |
 | Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.802 | 19.243 | 31.632 |
-| Inbound (Rückrufe) | 2.210 | 8.593 | 17.596 |
+| Inbound (Rückrufe) | 2.292 | 8.839 | 18.005 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 1.008 | 1.008 | 1.008 |
-| **Summe** | **289.065** | **731.795** | **1.281.636** |
+| **Summe** | **299.839** | **750.917** | **1.309.105** |
 
 ### Tabelle F: Vorschläge, Ersparnis bei mittlerem Tempo
 
@@ -233,20 +233,20 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | --- | --- | --- | --- | --- |
 | V1 | „Nach Zahlung“ stündlich Mo–Fr 8–18 Uhr statt alle 10 Minuten rund um die Uhr | 24.468 | 24.468 | 24.468 |
 | V2 | „Alert“ alle 10 Minuten nur Mo–Fr 8–19 Uhr, sonst stündlich | 9.120 | 9.120 | 9.120 |
-| V3 | Dispatcher hört nach „Find active calls“ auf, wenn keine Leitung frei ist | 41.663 | 75.201 | 110.704 |
-| V4 | „Find calls today“ durch ein Zählfeld an der Kampagne ersetzen | 27.900 | 158.827 | 389.928 |
-| V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 39.556 | 64.020 | 88.484 |
+| V3 | Dispatcher hört nach „Find active calls“ auf, wenn keine Leitung frei ist | 41.663 | 75.202 | 110.704 |
+| V4 | „Find calls today“ durch ein Zählfeld an der Kampagne ersetzen | 27.900 | 158.828 | 389.928 |
+| V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 44.044 | 68.508 | 92.972 |
 | V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 27.456 | 48.576 | 48.576 |
-| | **V1 bis V4 und V6 zusammen** | **114.983** | **267.849** | **499.768** |
-| | Verbrauch danach | 174.082 (174 %) | 463.946 (464 %) | 781.868 (782 %) |
+| | **V1 bis V4 und V6 zusammen** | **114.983** | **267.850** | **499.768** |
+| | Verbrauch danach | 184.856 (185 %) | 483.067 (483 %) | 809.337 (809 %) |
 
 ### Tabelle G: Wie viele Wählversuche passen in die Grenze
 
 | Budget für StepSales je Monat | Wählversuche je Arbeitstag, Stand `main` | nach V1 bis V4 und V6 |
 | --- | --- | --- |
-| 100.000 (100 % der Grenze) | 0 bis 11 (untere Zahl: die Grundlast liegt über dem Budget) | 72 bis 79 |
-| 85.000 (85 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 50 bis 58 |
-| 60.000 (60 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 14 bis 22 |
+| 100.000 (100 % der Grenze) | 0 bis 2 (untere Zahl: die Grundlast liegt über dem Budget) | 61 bis 67 |
+| 85.000 (85 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 39 bis 47 |
+| 60.000 (60 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 5 bis 12 |
 
 <!-- airtable-calls:end -->
 

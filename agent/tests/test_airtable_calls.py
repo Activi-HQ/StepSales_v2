@@ -279,13 +279,13 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
 @pytest.mark.parametrize(
     ("filename", "path", "values", "expected"),
     [
-        ("dispatcher.ts", "gate_closed", {}, 2),
-        ("dispatcher.ts", "no_lead", {}, 5),
-        ("dispatcher.ts", "lines_full", {}, 10),
-        ("dispatcher.ts", "lines_full", {"pa": 2, "pc": 6}, 16),
-        ("dispatcher.ts", "dial", {"k": 1}, 17),
-        ("dispatcher.ts", "dial", {"k": 3}, 23),
-        ("dispatcher.ts", "dial_failed", {"k": 1}, 18),
+        ("dispatcher.ts", "gate_closed", {}, 3),
+        ("dispatcher.ts", "no_lead", {}, 6),
+        ("dispatcher.ts", "lines_full", {}, 11),
+        ("dispatcher.ts", "lines_full", {"pa": 2, "pc": 6}, 17),
+        ("dispatcher.ts", "dial", {"k": 1}, 18),
+        ("dispatcher.ts", "dial", {"k": 3}, 24),
+        ("dispatcher.ts", "dial_failed", {"k": 1}, 19),
         ("agent-tools.ts", "log_call_outcome", {}, 5),
         ("agent-tools.ts", "create_offer", {}, 9),
         ("agent-tools.ts", "send_followup", {}, 14),  # darin „Mail senden“ mit 8
@@ -395,8 +395,8 @@ def test_fixed_base_without_a_single_call() -> None:
     assert today["Alert"] == 144 * 30 * 4 == 17_280
     assert today["Nach Zahlung"] == 0 and off["Nach Zahlung"] == 144 * 30 * 6 == 25_920
     assert off["Ergebnisabgleich"] == 72 * 22 * 5 == 7_920
-    assert off["Dispatcher im Takt"] == 300 * 22 * 2 == 13_200
-    assert on["Dispatcher im Takt"] == 22 * (67 * 2 + 233 * 5) == 28_578
+    assert off["Dispatcher im Takt"] == 300 * 22 * 3 == 19_800
+    assert on["Dispatcher im Takt"] == 22 * (67 * 3 + 233 * 6) == 35_178
     assert (
         today["Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme)"]
         == 22 * 60 * 8
@@ -450,8 +450,8 @@ def test_projection_adds_up_per_attempt() -> None:
     p = ac.project(1, "mittel", a)
     assert p.attempts_per_day == 186 and p.call_records_per_month == 186 * 22
     # 186 Versuche: 93 aktive Leads (1 Seite), 298 Anrufe in zwei Tagen (3 Seiten).
-    assert p.consumers["Dispatcher im Takt"] == 22 * (67 * 2 + 233 * (10 + 2))
-    assert p.consumers["Dispatcher Sofort-Lauf je Anrufende"] == 186 * 22 * (17 + 2)
+    assert p.consumers["Dispatcher im Takt"] == 22 * (67 * 3 + 233 * (11 + 2))
+    assert p.consumers["Dispatcher Sofort-Lauf je Anrufende"] == 186 * 22 * (18 + 2)
     assert p.consumers["Agent-Tools: Anrufergebnis"] == 186 * 22 * 5
     assert p.consumers["LiveKit-Ereignisse"] == 186 * 22 * 2
     assert p.total == sum(p.consumers.values())
