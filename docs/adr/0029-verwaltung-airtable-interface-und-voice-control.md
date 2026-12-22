@@ -34,7 +34,7 @@ Entscheidung von Denis im Chat, 2026-12-14, 14:27 Uhr (Europe/Sarajevo):
 
 ### Ergänzung vom 2026-12-22: Freigeben und Ablehnen im Dashboard (#288, Schritt 2)
 
-Umsetzung von Entscheidung 4, zweiter Teil: weitere Schreibaktion neben den fünf Schaltern. Keine neue Entscheidung von Denis; die Technik darunter ist von Claude gewählt (Stand 2026-12-22, 11:55 Uhr, Europe/Sarajevo; im Quelltext, nicht deployt).
+Umsetzung von Entscheidung 4, zweiter Teil: weitere Schreibaktion neben den fünf Schaltern. Keine neue Entscheidung von Denis; die Technik darunter ist von Claude gewählt (deployt am 2026-12-22, 16:21 Uhr, Europe/Sarajevo).
 
 - Knöpfe „Freigeben“ und „Ablehnen“ in der Karte „Leads in Prüfung“, nur bei `Eligibility Status` = `needs_review`. „Freigeben“ nennt vorher, dass ein echter Anruf folgen kann (Entscheidung 6).
 - Der Worker schreibt dieselben Felder wie Interface und Automationen und setzt sie in einem Aufruf. Er braucht die Automationen nicht; sind sie an, ändern sie nichts mehr.
