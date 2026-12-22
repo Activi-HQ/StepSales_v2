@@ -201,13 +201,14 @@ for (const a of adsWithData) {
   adsWaiting++;
 }
 // #640: Ein Anruf oder Follow-up wird geleert, wenn es selbst älter als die Frist ist und die Frist jedes Leads daran
-// abgelaufen ist. Das eigene Alter zählt mit, weil ein eingehender Anruf „Letzter Versuch“ am Lead nicht ändert.
+// abgelaufen ist. Ein Anruf ohne Lead zählt ab dem Anruf (Entscheidung Denis); ein Follow-up ohne Lead bleibt stehen.
+// Das eigene Alter zählt mit, weil ein eingehender Anruf „Letzter Versuch“ am Lead nicht ändert.
 const clearable = (name, dateField) => $(name).all().map((i) => flat(i.json)).filter((r) => {
   const at = iso(r[dateField]) || iso(r.createdTime);
   return r.id && at && at <= cutoff && arr(r['Lead']).every((l) => expired.has(l));
 });
 const callUpdates = clearable('Find calls', 'Start').map((r) => ({ id: r.id, 'Anrufer-Nummer': '', 'Zusammenfassung': '' }));
-const followupUpdates = clearable('Find follow-ups', 'Gesendet am').map((r) => ({ id: r.id, 'Empfänger': '' }));
+const followupUpdates = clearable('Find follow-ups', 'Gesendet am').filter((r) => arr(r['Lead']).length > 0).map((r) => ({ id: r.id, 'Empfänger': '' }));
 const label = months + ' Monate ab ' + (from === 'import' ? 'Import' : 'letztem Kontakt');
 return [{ json: {
   active: active,

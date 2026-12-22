@@ -742,6 +742,12 @@ def test_call_without_lead_counts_from_the_call(src: str) -> None:
     assert [u["id"] for u in out["call_updates"]] == ["recAlt", "recOhneStart"]
 
 
+def test_followup_without_lead_stays(src: str) -> None:
+    # Entschieden ist die Frist ohne Lead nur für Anrufe.
+    out = _plan(src, [], followups=[_followup("recF", [])], **SIX)
+    assert out["followup_updates"] == []
+
+
 def test_calls_and_followups_are_not_read_with_content(src: str) -> None:
     for name, fields, table in (
         ("Find calls", "['Lead', 'Start']", "T_ANRUFE"),
