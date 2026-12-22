@@ -59,7 +59,7 @@ const findStaleCalls = node({
   version: 2.2,
   config: {
     name: 'Find calls without result', executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND({Ergebnis}='failed', OR(FIND('vom Ergebnisabgleich gesetzt', {Zusammenfassung}), FIND('von LiveKit-Ereignisse gesetzt', {Zusammenfassung})), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -1, 'days')))", options: { fields: ['Call-ID', 'Start', 'Lead', 'Testdaten'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: "AND(OR(AND({Ergebnis}='failed', OR(FIND('vom Ergebnisabgleich gesetzt', {Zusammenfassung}), FIND('von LiveKit-Ereignisse gesetzt', {Zusammenfassung}))), AND({Ergebnis}='no_answer', FIND('Agentin blieb stumm', {Zusammenfassung}) = 1)), IS_AFTER(LAST_MODIFIED_TIME(), DATEADD(NOW(), -1, 'days')))", options: { fields: ['Call-ID', 'Start', 'Lead', 'Ergebnis', 'Testdaten'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -119,8 +119,10 @@ if (sw && String(sw['Wert'] || '').trim() === 'true') {
 }
 // Mail-Fehler (Gmail) aus „Mail senden“
 rows('Find failed mails').forEach((f) => add({ 'Kurztext': 'Mail fehlgeschlagen · ' + f['FU-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Mail senden', 'Meldung': String(f['Fehler'] || '').slice(0, 450), 'Lead-ID': (f['Lead'] || [])[0] || '', 'Testdaten': f['Testdaten'] === true }));
+// #669: no_answer aus dieser Abfrage = der Agent meldet selbst, dass die Agentin einem Anrufer nichts gesagt hat. Der Lead bleibt unberührt.
+rows('Find calls without result').filter((c) => c['Ergebnis'] === 'no_answer').forEach((c) => add({ 'Kurztext': 'Agentin stumm · ' + c['Call-ID'], 'Stufe': 'error', 'Workflow': 'Agent stepsales-inbound', 'Meldung': 'Eingehender Anruf: Die Agentin hat nichts gesagt, der Anrufer hat aufgelegt. Lead unverändert. Agent-Logs prüfen.', 'Lead-ID': (c['Lead'] || [])[0] || '', 'Call-ID': c['Call-ID'] || '', 'Testdaten': c['Testdaten'] === true }));
 // Anruf ohne Ergebnis (vom Ergebnisabgleich auf failed gesetzt)
-rows('Find calls without result').forEach((c) => add({ 'Kurztext': 'Anruf ohne Ergebnis · ' + c['Call-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Ergebnisabgleich / LiveKit-Ereignisse', 'Meldung': 'Agent hat kein Ergebnis gemeldet; Lead zur Prüfung gesperrt.', 'Lead-ID': (c['Lead'] || [])[0] || '', 'Call-ID': c['Call-ID'] || '', 'Testdaten': c['Testdaten'] === true }));
+rows('Find calls without result').filter((c) => c['Ergebnis'] !== 'no_answer').forEach((c) => add({ 'Kurztext': 'Anruf ohne Ergebnis · ' + c['Call-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Ergebnisabgleich / LiveKit-Ereignisse', 'Meldung': 'Agent hat kein Ergebnis gemeldet; Lead zur Prüfung gesperrt.', 'Lead-ID': (c['Lead'] || [])[0] || '', 'Call-ID': c['Call-ID'] || '', 'Testdaten': c['Testdaten'] === true }));
 // #223: Kostendeckel des Lead-Abrufs. „Lead-Quellen (TheirStack)“ schreibt jede gestoppte Regel als Zeile
 // „- <Regel>: <Kennung>“ ins Fehler-Log (error; in der Übersicht eines Laufs warn). Beides liest „Find recent log“ schon.
 // Daraus wird ein eigener Eintrag je Lead-Regel und Monat (Europe/Berlin, wie der Monatsdeckel). Eine Zeile, die nur
@@ -279,7 +281,7 @@ const markSent = node({
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
-const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Lebenszeichen des Dispatchers älter als 10 Min. in der Anrufzeit bei dial_enabled = true (#536), erreichter Kostendeckel des Lead-Abrufs einmal je Lead-Regel und Monat (#223), Gmail-Fehler aus Follow-ups, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
+const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Lebenszeichen des Dispatchers älter als 10 Min. in der Anrufzeit bei dial_enabled = true (#536), erreichter Kostendeckel des Lead-Abrufs einmal je Lead-Regel und Monat (#223), Gmail-Fehler aus Follow-ups, Anrufe ohne Ergebnis, eingehende Anrufe mit stummer Agentin (#669)), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
 
 const sendBranch = needSend
   .onTrue(sendMail.to(hasTelegram
