@@ -6,6 +6,7 @@ import { authenticate } from './access.ts';
 import { AirtableError, createClient, INTERFACE_PAGES, loadRaw, TABLES } from './airtable.ts';
 import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
+import { isStaleReview, runReview } from './review.ts';
 import { buildSummary } from './summary.ts';
 import type { Lang, Raw, Scope } from './types.ts';
 import { handleOpenProposals, handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
@@ -169,6 +170,8 @@ async function summary(request: Request, env: Env, deps: Deps, viewer: string): 
       base: `https://airtable.com/${env.AIRTABLE_BASE_ID}`, tables: { leads: TABLES.leads, errors: TABLES.errors },
       // #288: Seite „Leads in Prüfung“ im Airtable-Interface; dort wird freigegeben und abgelehnt.
       pages: { review: INTERFACE_PAGES.review },
+      // #288: Knöpfe „Freigeben“ und „Ablehnen“ nur mit Schreib-Token
+      canReview: !!(env as unknown as { AIRTABLE_WRITE_TOKEN?: string }).AIRTABLE_WRITE_TOKEN,
     },
   });
 }
@@ -253,9 +256,17 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
   const parsed = parseControl(body);
   if (typeof parsed === 'string') return json({ ok: false, code: parsed }, 400);
   const now = (deps.now ?? (() => new Date()))();
-  const result = await runControl(parsed, env as unknown as Parameters<typeof runControl>[1], viewer, now, deps.fetchImpl ?? fetch, deps.sleep);
+  const writeEnv = env as unknown as Parameters<typeof runControl>[1];
+  const doFetch = deps.fetchImpl ?? fetch;
+  const result = parsed.action === 'review'
+    ? await runReview(parsed, writeEnv, viewer, now, doFetch, deps.sleep)
+    : await runControl(parsed, writeEnv, viewer, now, doFetch, deps.sleep);
   log(result.ok ? 'log' : 'error', { message: 'control', viewer, action: parsed.action, ...(result.ok ? { changed: result.changed, logged: result.logged } : { code: result.code }) });
-  if (!result.ok) return json({ ok: false, code: result.code }, result.status);
+  if (!result.ok) {
+    // #288: Der Lead steht nicht mehr so da, wie die Liste ihn zeigt: beim nächsten Abruf frisch lesen.
+    if (parsed.action === 'review' && isStaleReview(result.code) && cache) cache = { ...cache, at: 0 };
+    return json({ ok: false, code: result.code }, result.status);
+  }
   // Nach einer Änderung sofort frisch lesen.
   // Alten Stand behalten, aber beim nächsten Aufruf frisch lesen (auch während einer Sperre bleibt so etwas zu zeigen).
   if (result.changed && cache) cache = { ...cache, at: 0 };

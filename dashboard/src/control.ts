@@ -36,6 +36,26 @@ export type ControlRequest =
   | { action: 'scraping'; id: string; value: boolean }
   | { action: 'hormones_enabled'; value: boolean };
 
+/**
+ * #288: Lead in Prüfung freigeben oder ablehnen; ausgeführt in review.ts. `seen` ist, was die Person beim Klick sah:
+ * Hat sich davon etwas geändert, gilt eine Freigabe nicht.
+ */
+export interface ReviewRequest {
+  action: 'review';
+  id: string;
+  value: 'freigegeben' | 'abgelehnt';
+  seen: { reasons: string[]; checkedAt: string | null };
+}
+
+const SEEN_REASONS_MAX = 50;
+function parseSeen(value: unknown): ReviewRequest['seen'] | null {
+  if (!value || typeof value !== 'object') return null;
+  const { reasons, checkedAt } = value as Record<string, unknown>;
+  if (!Array.isArray(reasons) || reasons.length > SEEN_REASONS_MAX || !reasons.every((r) => typeof r === 'string')) return null;
+  if (checkedAt !== null && (typeof checkedAt !== 'string' || !Number.isFinite(Date.parse(checkedAt)))) return null;
+  return { reasons: reasons as string[], checkedAt };
+}
+
 export type ControlResult =
   | { ok: true; changed: boolean; action: string; old: unknown; new: unknown; logged: boolean }
   | { ok: false; status: number; code: string };
@@ -46,10 +66,10 @@ export interface ControlEnv {
   AIRTABLE_API_URL?: string;
 }
 
-const fail = (status: number, code: string): ControlResult => ({ ok: false, status, code });
+export const fail = (status: number, code: string): ControlResult => ({ ok: false, status, code });
 
 /** Prüft den Rumpf. Ohne confirm = true wird nichts geschrieben: die Oberfläche fragt vorher nach. */
-export function parseControl(body: unknown): ControlRequest | string {
+export function parseControl(body: unknown): ControlRequest | ReviewRequest | string {
   if (!body || typeof body !== 'object') return 'bad_body';
   const b = body as Record<string, unknown>;
   if (b.confirm !== true) return 'confirm_missing';
@@ -71,14 +91,20 @@ export function parseControl(body: unknown): ControlRequest | string {
     case 'hormones_enabled':
       // #360: Hormon-Modul der Agentin an oder aus; wirkt ab dem nächsten Anruf
       return typeof b.value === 'boolean' ? { action: 'hormones_enabled', value: b.value } : 'bad_value';
+    case 'review': {
+      if (typeof b.id !== 'string' || !RECORD_ID.test(b.id)) return 'bad_id';
+      if (b.value !== 'freigegeben' && b.value !== 'abgelehnt') return 'bad_value';
+      const seen = parseSeen(b.seen);
+      return seen ? { action: 'review', id: b.id, value: b.value, seen } : 'bad_seen';
+    }
     default:
       return 'bad_action';
   }
 }
 
-type Rec = { id: string; fields: Record<string, unknown> };
+export type Rec = { id: string; fields: Record<string, unknown> };
 
-class WriteError extends Error {
+export class WriteError extends Error {
   readonly status: number;
 
   constructor(status: number) {
@@ -90,9 +116,11 @@ class WriteError extends Error {
 /** Höchstens so viele Seiten (je 100 Zeilen) liest configRows für die gesuchten Schlüssel. */
 const CONFIG_MAX_PAGES = 10;
 
-function writer(env: ControlEnv, doFetch: typeof fetch) {
+/** `pace` wartet vor jeder Anfrage, zum Beispiel auf den gemeinsamen Takt; die Schalter schreiben ohne Warten. */
+export function writer(env: ControlEnv, doFetch: typeof fetch, pace?: () => Promise<void>) {
   const base = `${env.AIRTABLE_API_URL}/v0/${env.AIRTABLE_BASE_ID}`;
   const call = async (path: string, method: string, body?: unknown): Promise<any> => {
+    await pace?.();
     let response: Response;
     try {
       response = await doFetch(`${base}/${path}`, {
@@ -135,8 +163,11 @@ function writer(env: ControlEnv, doFetch: typeof fetch) {
     async get(table: string, id: string): Promise<Rec> {
       return call(`${table}/${id}`, 'GET');
     },
-    async patch(table: string, id: string, fields: Record<string, unknown>): Promise<void> {
-      await call(table, 'PATCH', { records: [{ id, fields }] });
+    /** Gibt den Datensatz zurück, wie Airtable ihn danach gespeichert hat; null, wenn die Antwort ihn nicht nennt. */
+    async patch(table: string, id: string, fields: Record<string, unknown>): Promise<Rec | null> {
+      const body = await call(table, 'PATCH', { records: [{ id, fields }] });
+      const rec = body?.records?.[0];
+      return rec?.id === id && rec.fields ? rec : null;
     },
     /** Mehrere Datensätze in einem Aufruf (höchstens 10, Grenze von Airtable). */
     async patchMany(table: string, records: { id: string; fields: Record<string, unknown> }[]): Promise<void> {
@@ -160,7 +191,7 @@ const configValue = (rows: Rec[], key: string): { id: string; value: string } | 
   return { id: matches[0].id, value: typeof v === 'string' ? v.trim() : '' };
 };
 
-const errorCode = (status: number): ControlResult => {
+export const errorCode = (status: number): ControlResult => {
   if (status === 404) return fail(404, 'record_not_found');
   return fail(502, status === 401 || status === 403 ? 'auth' : status === 429 ? 'rate_limit' : 'airtable_error');
 };

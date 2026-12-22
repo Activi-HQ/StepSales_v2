@@ -406,25 +406,32 @@ def test_plan_needs_only_id_and_leads_of_an_ad(src: str, extra: dict[str, Any]) 
 # ---- #288: freie Notiz zur Prüfung ----
 
 
-def test_review_note_is_cleared_with_the_lead(src: str) -> None:
-    lead = _lead("recOld", **OLD, **{"Prüfung Notiz": "TEST Notiz mit Namen"})
+# Notiz eines Menschen und Adresse der Person aus dem Dashboard
+REVIEW_TEXT = ["Prüfung Notiz", "Prüfung Voice Control"]
+
+
+@pytest.mark.parametrize("field", REVIEW_TEXT)
+def test_review_note_is_cleared_with_the_lead(src: str, field: str) -> None:
+    lead = _lead("recOld", **OLD, **{field: "TEST Notiz mit Namen"})
     out = _plan(src, [lead], loeschfrist_nicht_kunde_monate="6", loeschung_aktiv="true")
-    assert out["updates"][0]["Prüfung Notiz"] == ""
+    assert out["updates"][0][field] == ""
 
 
-def test_cleared_dnc_lead_with_only_a_review_note_is_due(src: str) -> None:
+@pytest.mark.parametrize("field", REVIEW_TEXT)
+def test_cleared_dnc_lead_with_only_a_review_note_is_due(src: str, field: str) -> None:
     # Bei DNC bleibt die Nummer; steht nur noch die Notiz da, muss der Lead trotzdem fällig sein.
-    lead = {"id": "recD", "Status": "dnc", "Telefon": "+4930123", "Prüfung Notiz": "TEST", **OLD}
+    lead = {"id": "recD", "Status": "dnc", "Telefon": "+4930123", field: "TEST", **OLD}
     out = _plan(src, [lead], loeschfrist_nicht_kunde_monate="1")
     assert out["count"] == 1
 
 
-def test_review_note_is_read_and_decides_whether_a_lead_is_cleared(src: str) -> None:
+@pytest.mark.parametrize("field", REVIEW_TEXT)
+def test_review_note_is_read_and_decides_whether_a_lead_is_cleared(src: str, field: str) -> None:
     # Seit dem Rest von #257 filtert "Find leads" nicht mehr nach Personendaten; ob ein Lead noch
     # welche trägt, entscheidet "Plan deletion". Die Notiz muss dafür gelesen werden.
     node = src.split("name: 'Find leads'")[1].split("name: '")[0]
-    assert "'Prüfung Notiz'" in node.split("fields:")[1]
-    lead = {"id": "recN", "Status": "closed_lost", "Prüfung Notiz": "TEST", **OLD}
+    assert f"'{field}'" in node.split("fields:")[1]
+    lead = {"id": "recN", "Status": "closed_lost", field: "TEST", **OLD}
     assert _plan(src, [lead], loeschfrist_nicht_kunde_monate="1")["count"] == 1
 
 
