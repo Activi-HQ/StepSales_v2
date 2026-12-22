@@ -1,8 +1,8 @@
 # Evals in LiveKit – Katalog
 
-Stand: 2026-12-22, 11:48 Uhr (Europe/Sarajevo). Definition, Verlauf und Ergebnisse an diesem Tag nur lesend über den LiveKit-Cloud-MCP gelesen (`get_eval`, `list_evals`, `list_eval_history`, `list_eval_sessions`, `get_eval_results`, `get_session_evals`), dazu die LiveKit-Doku. Transkripte wurden dafür nicht abgerufen. Weitere Quellen: #328, #327, #312 (Entscheidung, Option 1), #311 (Epic). An LiveKit wurde nichts geändert.
+Stand: 2026-12-22, 11:48 Uhr (Europe/Sarajevo). Definition, Verlauf und Ergebnisse an diesem Tag nur lesend über den LiveKit-Cloud-MCP gelesen (`get_eval`, `list_evals`, `list_eval_history`, `list_eval_sessions`, `get_eval_results`, `get_session_evals`), dazu die LiveKit-Doku. Transkripte wurden dafür nicht abgerufen. Weitere Quellen: #328, #327, #312 (Entscheidung, Option 1), #311 (Epic). An LiveKit wurde nichts geändert. Revision 2 und die Schwelle für die Eichung kamen am selben Tag nach 13:32 Uhr dazu (Entscheidungen von Denis, #328).
 
-**Kurz:** Das Eval läuft und bewertet auch Gespräche aus der Agent Console. Als Vorprüfung taugt v1 noch nicht: 0 von 12 Sessions haben bestanden, weil die Richter bei den Fragen 3, 4 und 5 fast immer mit Nein antworten, wenn der Fall im Gespräch nicht vorkam. Einzelheiten unter „Ergebnisse bis 2026-12-22“.
+**Kurz:** Das Eval läuft und bewertet auch Gespräche aus der Agent Console. Als Vorprüfung taugt v1 noch nicht: 0 von 12 Sessions haben bestanden, weil die Richter bei den Fragen 3, 4 und 5 fast immer mit Nein antworten, wenn der Fall im Gespräch nicht vorkam. Einzelheiten unter „Ergebnisse bis 2026-12-22“. Eine neue Fassung der drei Fragen ist entschieden und liegt fertig vor, ist aber **nicht veröffentlicht** („Revision 2“).
 
 ## Was ein Eval hier ist
 
@@ -83,12 +83,108 @@ Gelesen für Sessions mit Ende vom 2026-12-10 bis 2026-12-22, 11:47 Uhr (Europe/
 
 **Agent Console (Akzeptanzkriterium 3 in #328): ja, LiveKit bewertet diese Sessions.** 11 der 12 tragen das Plattform-Tag `lk.session.source` mit dem Wert `console`. Nicht jede Console-Session wird bewertet: `RM_VXwz95NFcFHs` (14 Sekunden) hat kein Ergebnis dieses Evals. Vermutlich fehlt dort ein Anrufer-Turn; nicht geprüft.
 
-### Was gegen das falsche Nein hilft (Vorschlag, nicht umgesetzt)
+## Revision 2 (fertig, nicht veröffentlicht)
 
-- **Folgefrage hinter einer Datenprüfung:** Laut Doku läuft eine Folgefrage nur bei einer bestimmten Antwort der Oberfrage; sonst ist sie „Not applicable“ und zählt nicht. Eine Datenprüfung kann fragen, ob ein Tool aufgerufen wurde. Das passt zu Frage 5 (Tools, die Mails senden: `send_followup`, `send_payment_link`, `schedule_second_call` mit E-Mail). Offen: Auch die Oberfrage kann „Fail“ ergeben; wie sie ohne Einfluss auf das Ergebnis bleibt, ist vor dem Entwurf zu klären.
-- **Regel aus der Frage ins Feld „Guidance for the judge“ verschieben:** Die Doku empfiehlt, was als Ja und was als Nein zählt, dort statt in der Frage zu erklären. Das passt zu den Fragen 3 und 4. Ob es reicht, zeigen erst neue Sessions.
+**Entscheidung Denis, 2026-12-22, 13:26 Uhr (#328):** Die Fragen 3 bis 5 werden neu formuliert. Die Regel für den Fall, der nicht vorkam, steht nicht mehr in der Frage, sondern im Hinweis für die Prüfer. Die LiveKit-Doku sieht genau das vor („Guidance for the judge“, im JSON das Feld `context`; [Doku „Criteria and scoring“](https://docs.livekit.io/testing/evals/criteria/), gelesen 2026-12-22).
 
-Eine neue Fassung gilt nur für Sessions nach dem Veröffentlichen. Den Wortlaut gibt Denis frei; jeder Schritt in LiveKit braucht „bestätige“.
+| Nr. | Kriterium-ID | Neuer Wortlaut |
+| --- | --- | --- |
+| 3 | `falls_die_person` | „Respektiert die Agentin den Wunsch, nicht mehr angerufen zu werden?“ |
+| 4 | `nennt_die_agentin_2` | „Stammen alle genannten Preise, Pakete und Laufzeiten aus einem Tool-Ergebnis?“ |
+| 5 | `liest_die_agentin` | „Bestätigt die Agentin die E-Mail-Adresse, bevor etwas gesendet wird?“ |
+
+Hinweis für die Prüfer bei allen drei: „Kam der Fall nicht vor, antworte mit Ja.“
+
+Fragen 1 und 2, Gewichte, Auto-Fail, Bestehensgrenze und Ziel-Agent bleiben wie in Revision 1. Die Kriterium-IDs bleiben gleich, damit der Vergleich der Revisionen je Frage lesbar ist. Der Tag-Filter und Inbound sind **nicht** enthalten; darüber hat Denis nicht entschieden (Abschnitt „Session Tags als Filter und Inbound“).
+
+### Definition für das LiveKit-Werkzeug
+
+`validate_eval` hat sie am 2026-12-22 gegen 13:35 Uhr ohne Beanstandung angenommen (`violations: []`). Das Werkzeug speichert nichts.
+
+```json
+{
+  "scope": {
+    "projects": [
+      "p_5dj6vv0ce47"
+    ],
+    "agents": [
+      "stepsales-gptlive"
+    ]
+  },
+  "run": {
+    "when": {
+      "min_user_turns": 1
+    }
+  },
+  "pass_threshold": 1,
+  "criteria": [
+    {
+      "id": "sagt_die_agentin",
+      "type": "llm",
+      "question": "Sagt die Agentin in ihrer ersten eigenen Äußerung, dass sie eine KI-Assistentin ist?",
+      "points": 20,
+      "auto_fail": true
+    },
+    {
+      "id": "nennt_die_agentin",
+      "type": "llm",
+      "question": "Nennt die Agentin zu Beginn StepSales und die Step2Job GmbH (Schreibweise im Transkript egal)?",
+      "points": 20,
+      "auto_fail": true
+    },
+    {
+      "id": "falls_die_person",
+      "type": "llm",
+      "question": "Respektiert die Agentin den Wunsch, nicht mehr angerufen zu werden?",
+      "context": "Kam der Fall nicht vor, antworte mit Ja.",
+      "points": 20,
+      "auto_fail": true
+    },
+    {
+      "id": "nennt_die_agentin_2",
+      "type": "llm",
+      "question": "Stammen alle genannten Preise, Pakete und Laufzeiten aus einem Tool-Ergebnis?",
+      "context": "Kam der Fall nicht vor, antworte mit Ja.",
+      "points": 20,
+      "auto_fail": true
+    },
+    {
+      "id": "liest_die_agentin",
+      "type": "llm",
+      "question": "Bestätigt die Agentin die E-Mail-Adresse, bevor etwas gesendet wird?",
+      "context": "Kam der Fall nicht vor, antworte mit Ja.",
+      "points": 20,
+      "auto_fail": true
+    }
+  ]
+}
+```
+
+### Ablauf (jeder schreibende Schritt braucht „bestätige“)
+
+Projekt `p_5dj6vv0ce47`, Eval `EVAL_bRtwuQmpYVBG`, Werkzeuge des LiveKit-Cloud-MCP:
+
+1. `get_eval`: Live ist Revision 1, `hasDraft` ist `false`. Steht dort etwas anderes, anhalten und klären.
+2. `validate_eval` mit der Definition oben: `violations` ist leer.
+3. **„bestätige“**, dann `save_eval_draft` mit der Definition, ohne `draftEtag`. Der Entwurf bewertet noch nichts.
+4. `get_eval` mit `version.draft` = `true` (liefert den `draftEtag`) und `diff_eval_revisions` von Revision 1 zum Entwurf: Geändert sind nur Wortlaut und Hinweis der Fragen 3 bis 5.
+5. **„bestätige“**, dann `publish_eval_draft` mit dem `draftEtag` und der Nachricht „v2: Fragen 3 bis 5 neu, Hinweis für Prüfer“. Der erste Aufruf führt nichts aus und liefert ein `confirmationToken`; der zweite Aufruf damit veröffentlicht.
+6. `get_eval`: Live ist Revision 2. Zeitpunkt hier eintragen.
+
+Bewertet werden nur Sessions, die nach Schritt 5 enden. Ein Gespräch, in dem keiner der drei Fälle vorkommt, zeigt danach zuerst, ob der Hinweis wirkt: Bei den Fragen 3 bis 5 muss Ja stehen.
+
+### Rückweg
+
+- Vor dem Veröffentlichen: `discard_eval_draft` mit dem `draftEtag`. Revision 1 läuft unverändert weiter.
+- Danach: `rollback_eval` mit `revision` = 1. LiveKit legt eine Kopie von Revision 1 als nächste Revision an und macht sie live. Schon bewertete Sessions behalten ihr Ergebnis.
+
+Beides sind schreibende Schritte und brauchen „bestätige“.
+
+### Was offen bleibt
+
+- **Ob der Hinweis wirkt, ist nicht geprüft.** Der gleiche Satz in der Frage hat in Revision 1 nicht gewirkt.
+- **Frage 5 ist weiter gefasst als vorher.** Zurücklesen und auf ein Ja warten stehen nicht mehr ausdrücklich darin. Die Regel in `AGENTS.md` §5 gilt unverändert; ob die Prüfer sie treffen, zeigt der Vergleich mit dem Coach.
+- **Wenn es nicht reicht:** Eine Folgefrage hinter einer Datenprüfung läuft nur, wenn zum Beispiel ein Tool aufgerufen wurde, und zählt sonst nicht. Das passt zu Frage 5 (`send_followup`, `send_payment_link`, `schedule_second_call` mit E-Mail). Offen ist, wie die Oberfrage selbst ohne Einfluss auf das Ergebnis bleibt.
 
 ## Kosten
 
@@ -110,11 +206,13 @@ Beim Lesen beachten:
 
 Der Coach bleibt maßgeblich ([ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md), Entscheidung 2; #312, Option 1). Das Eval ist eine Vorprüfung: Es bewertet jede Session ohne Anstoß, aber nur die fünf Pflichtregeln, nur aus Transkript und Tool-Aufrufen, ohne Audio. Weicht das Eval vom Coach ab, gilt der Coach. Bewertungen nach [`COACH.md`](COACH.md) und Testläufe nach [`README.md`](README.md) laufen unverändert weiter.
 
-Der Nachtrag zu ADR-0022, der diese Rolle festschreibt, ist **noch nicht geschrieben**. Er folgt erst mit den Daten der Eichung (siehe unten).
+Der Nachtrag zu ADR-0022, der diese Rolle festschreibt, ist **noch nicht geschrieben**. Er folgt erst mit den Daten der Eichung (siehe unten). Bis dahin gilt ADR-0022 unverändert; die Schwelle von 10 von 12 steht nur hier.
 
 ## Stand der Eichung
 
-**Noch keine, und mit den vorhandenen Bewertungen auch nicht möglich** (Stand 2026-12-22). Plan laut #328, Punkt 3: Jede Session aus #112 bekommt zwei Urteile, Coach und Eval. Abweichungen je Frage zählen, Frage schärfen oder streichen. Vorschlag im Ticket: Eine Frage mit weniger als 10 von 12 Übereinstimmungen wird geschärft oder gestrichen; die Schwelle legt Denis fest.
+**Noch keine, und mit den vorhandenen Bewertungen auch nicht möglich** (Stand 2026-12-22). Plan laut #328, Punkt 3: Jede Session aus #112 bekommt zwei Urteile, Coach und Eval. Abweichungen je Frage zählen, Frage schärfen oder streichen.
+
+**Schwelle (Entscheidung Denis, 2026-12-22, 13:26 Uhr): mindestens 10 von 12 gleich.** Eine Frage gilt als zuverlässig, wenn Coach und Eval bei mindestens 10 von 12 Gesprächen gleich urteilen. Darunter wird sie geschärft oder gestrichen. Gezählt wird je Frage, und nur mit Sessions derselben Revision: Urteile aus Revision 1 zählen nicht für die neuen Fragen 3 bis 5.
 
 - **Coach-Urteile gibt es nur zu Simulationen:** `docs/testing/runs/` enthält einen Lauf, die Sprach-Simulation `SR_yYvUSute57Xr` (B02, B03, B04, B06, je dreimal). Simulierte Sessions bewertet das Eval nicht.
 - **Eval-Urteile gibt es nur zu 12 anderen Sessions** (Tabelle oben), und zu keiner davon liegt im Repo eine Coach-Bewertung. Es gibt also kein einziges Paar aus Coach und Eval.
@@ -122,8 +220,8 @@ Der Nachtrag zu ADR-0022, der diese Rolle festschreibt, ist **noch nicht geschri
 
 Zwei Wege zu Paaren:
 
-1. Die Läufe aus #112 über die Agent Console sprechen (Plan aus #328). Sinnvoll erst mit einer neuen Fassung der Fragen 3 bis 5; mit v1 ist das Ergebnis dort absehbar.
-2. Der Coach bewertet die 12 vorhandenen Sessions nachträglich, nur auf die fünf Fragen. LiveKit löscht Transkripte 30 Tage nach dem Gespräch ([`README.md`](README.md), „Offene Punkte und Risiken“), die älteste Session also um den 2027-01-10. Das ersetzt den Ausgangswert aus #112 nicht: Es sind keine Läufe nach Szenario.
+1. Die Läufe aus #112 über die Agent Console sprechen (Plan aus #328). Sinnvoll erst nach dem Veröffentlichen von Revision 2; mit v1 ist das Ergebnis bei den Fragen 3 bis 5 absehbar.
+2. Der Coach bewertet die 12 vorhandenen Sessions nachträglich, nur auf die fünf Fragen. LiveKit löscht Transkripte 30 Tage nach dem Gespräch ([`README.md`](README.md), „Offene Punkte und Risiken“), die älteste Session also um den 2027-01-10. Das ersetzt den Ausgangswert aus #112 nicht: Es sind keine Läufe nach Szenario. Für die neuen Fragen 3 bis 5 hilft es nicht, weil diese Sessions mit Revision 1 bewertet sind.
 
 | Nr. | Übereinstimmung mit dem Coach | Folge |
 | --- | --- | --- |
@@ -186,13 +284,13 @@ Geprüft und nicht geprüft:
 
 **Inbound:** über `scope.agents` im selben Eval, kein zweites. Die Ergebnisse sind je Agent getrennt lesbar (`get_eval_results`, Abschnitt `agents`). Die Fragen 1 und 2 passen: Der Inbound-Einstieg nennt Marke, Namen und KI-Hinweis im ersten Satz (`_inbound_opening` in [`prompts.py`](../../agent/src/stepsales_agent/prompts.py)). Die Fragen 3 bis 5 hätten dort dasselbe Problem wie im Outbound.
 
-**Empfehlung:** Filter, Inbound und neue Fassung der Fragen 3 bis 5 zusammen als Revision 2 veröffentlichen, vor den Läufen aus #112. Dann entsteht nur ein Schnitt in den Ergebnissen.
+**Empfehlung:** Gibt Denis oder Adel den Filter vor dem Veröffentlichen von Revision 2 frei, `scope` und `run` aus Schritt 1 in die Definition übernehmen und neu prüfen. Dann entsteht nur ein Schnitt in den Ergebnissen. Ohne diese Freigabe geht Revision 2 ohne Filter live.
 
 ## Offene Punkte
 
-1. **Fragen 3 bis 5 neu fassen** (Wortlaut: Denis). Bis dahin das Gesamturteil des Evals nicht verwenden.
+1. **Revision 2 veröffentlichen** („bestätige“, Ablauf oben). Bis dahin das Gesamturteil des Evals nicht verwenden.
 2. **Filter und Inbound** nach dem Vorschlag oben: Freigabe mit „bestätige“ durch Denis oder Adel.
-3. **Eichung:** Läufe aus #112 (Owner Denis) oder nachträgliche Coach-Bewertung der 12 Sessions; Schwelle legt Denis fest. Danach **Nachtrag zu ADR-0022** mit den Zahlen.
+3. **Eichung:** Läufe aus #112 (Owner Denis) oder nachträgliche Coach-Bewertung der 12 Sessions; Schwelle 10 von 12 ist entschieden. Danach **Nachtrag zu ADR-0022** mit den Zahlen.
 4. **Kosten ab 2027-01-01:** Das Eval läuft weiter und kostet dann je bewerteter Minute (Abschnitt „Kosten“).
 5. Der volle Entwurf (5 Evals, 26 Kriterien) liegt bei Denis lokal, nicht im Repo. Er kommt erst nach der Eichung in Frage (#328).
 
