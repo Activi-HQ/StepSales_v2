@@ -3,7 +3,7 @@
 // TRAINING_AD_HEADS, TRAINING_STAFF_AFTER, GENDER_ENDING).
 // Unit-tested from agent/tests/test_theirstack_core.py. Plain JS, same reason as lead-core.
 
-const THEIRSTACK_CORE_VERSION = '2026-12-22.1';
+const THEIRSTACK_CORE_VERSION = '2026-12-22.2';
 
 // Hard limits. A rule in Airtable can neither raise nor remove them; changing one is a PR
 // (owner decision 2026-12-10, 13:00: rules in Airtable, limits in the repo).
@@ -169,7 +169,9 @@ function theirStackPots(rules, campaigns, opts) {
     if (search.ohne_ausgeschlossene_branchen === true) base.industry_id_not_or_null = theirStackExcludedIndustryIds();
     // No lower bound: TheirStack often reports too few employees (owner decision 2026-12-10).
     base.max_employee_count_or_null = sizeMax !== null && sizeMax > 0 ? sizeMax : SIZE_MAX;
-    if (search.telefon_im_text === true) base.job_description_pattern_or = [PHONE_IN_TEXT.source];
+    // #641: TheirStack runs RE2 and rejects lookaheads (422). Without them the search matches the same
+    // ads or more; phonesInText still picks the number with the full pattern.
+    if (search.telefon_im_text === true) base.job_description_pattern_or = [PHONE_IN_TEXT.source.replace(/\(\?!(?:[^()]|\([^()]*\))*\)/g, '')];
     // #325: such ads are not read at all, so they cost no credit.
     if (search.ohne_ausbildung_praktikum === true && titleNot.length) base.job_title_pattern_not = titleNot.slice();
     const window = from > 0 ? from + ' bis ' + to + ' Tage' : 'letzte ' + to + ' Tage';
