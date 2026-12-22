@@ -168,6 +168,18 @@ test('Kampagnen: „Abgehoben“ zählt wie die Übersicht', () => {
   assert.equal(page.campaigns[0].calls.answered, 9);
 });
 
+test('Hängen geblieben: Gesprächsgrenze wie im Dispatcher, in Übersicht und Kampagnen (#640)', () => {
+  // Config-Wert → Gesprächsgrenze in Sekunden; dazu kommen 5 Minuten Zuschlag
+  for (const [value, seconds] of [['600', 600], ['300', 300], ['30', 60], ['-300', 60], ['1800', 1800], ['999999', 1800], ['0', 600], ['', 600], ['abc', 600]] as const) {
+    const limit = seconds / 60 + 5;
+    const calls = [call({ outcome: '', start: iso(-limit + 1) }), call({ outcome: '', start: iso(-limit - 1) })];
+    const data = raw({ config: { timezone: 'Europe/Berlin', max_call_seconds: value }, calls });
+    for (const s of [buildSummary(data, NOW, 'all').calls.today, buildCampaigns(data, extra({ calls }), NOW, 'all').campaigns[0].calls]) {
+      assert.deepEqual([s.running, s.stuck], [1, 1], `max_call_seconds=${JSON.stringify(value)}`);
+    }
+  }
+});
+
 test('Kampagnen: Filter Echtdaten und Testdaten; das Tageslimit zählt alle Anrufe des Tages', () => {
   const data = raw({ leads: [lead(), lead({ test: true })], offers: [offer(), offer({ test: true })] });
   const calls = extra({

@@ -47,7 +47,10 @@ export const CALLBACK_OVERDUE_MINUTES = 60;
 /** Annahme: Ein offenes Angebot "läuft bald ab", wenn die Frist in höchstens 2 Tagen endet. */
 export const OFFER_EXPIRING_DAYS = 2;
 /** Ein Anruf ohne Ergebnis gilt als hängen geblieben, wenn er so lange über max_call_seconds liegt. */
-export const STUCK_GRACE_SECONDS = 300;
+const STUCK_GRACE_SECONDS = 300;
+/** Gesprächsgrenze nach derselben Regel wie „Gate“ im Dispatcher (60 bis 1800, sonst 600; #640) plus Zuschlag. */
+export const stuckAfter = (config: Raw['config']): number =>
+  (Math.min(1800, Math.max(60, Number(config.max_call_seconds) || 600)) + STUCK_GRACE_SECONDS) * 1000;
 const REVIEW_LIMIT = 50;
 const ERROR_LIMIT = 50;
 
@@ -336,7 +339,7 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
     if (!Number.isFinite(startMs)) continue;
     perDayMap.get(localTime(fmt, new Date(startMs)).date)?.push(c);
   }
-  const stuckAfterMs = (Math.max(60, Number(cfg.max_call_seconds || 600)) + STUCK_GRACE_SECONDS) * 1000;
+  const stuckAfterMs = stuckAfter(cfg);
   const week = days.flatMap((d) => perDayMap.get(d) ?? []);
   const outcomeCounts = countBy(week.filter((c) => c.outcome), (c) => c.outcome, OUTCOME_ORDER);
   const outcomes = outcomeCounts
