@@ -358,7 +358,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #282 | Adel | Fehler: Rückfall in „LiveKit-Ereignisse“ kann ein Ergebnis überschreiben | geschlossen 2026-12-10 | #316. Am selben Tag nach n8n übernommen, Workflow inaktiv (README, zweiter Abgleich) |
 | #310 | Claude | Cognee Cloud als Wissensindex testen | offen | #353 (ADR-0032, Prüfablauf). Offen: Abnahme in Cognee und Ergebnis |
 | #311 | – | Epic Gesprächsqualität messbar machen (#312 Denis, geschlossen 2026-12-14; #313, #314) | offen | #314: PR #331 ist offen (Entwurf) |
-| #327 | Claude | Session Tags im Agent | geschlossen 2026-12-10 | #330, #343. Nicht deployt |
+| #327 | Claude | Session Tags im Agent | offen (wieder geöffnet 2026-12-15) | #330, #343. Deployt am 2026-12-21; Tags im Session-Bericht und in Evals geprüft am 2026-12-22, nicht in der Session-Liste ([05 Agent](technik/05-agent.md#session-tags)). Offen: B01 als Rauchtest |
 | #328 | Claude | Eval „Pflichtregeln v1“ in LiveKit | offen | #347 (`docs/testing/EVALS.md`) |
 | #320 | Claude | TheirStack-Adapter: Stichprobe zum Portal | geschlossen 2026-12-14 | #323, #385 |
 | #325 | Claude | TheirStack-Suche: Ausbildung, Praktikum und ähnliche ausschließen | offen | #380 (seit 2026-12-15 in n8n übernommen, inaktiv). Offen: Zählung bei TheirStack |
