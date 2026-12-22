@@ -89,6 +89,19 @@ Zustand von LiveKit (Gespräche jetzt), n8n (Workflows aktiv, Fehler in 24 h), A
 | **Rückruf vereinbart, Lead gesperrt** | Der Kunde erwartet einen Anruf, der Lead hat aber `Wählbar` = aus | **Prüfen.** Wird nicht angerufen ([04](04-leads-rueckrufe-dnc.md)) |
 | Zweittermine | Leads mit vereinbartem Zweittermin | – |
 
+### Leads in Prüfung
+
+⏳ Knöpfe im Quelltext seit 2026-12-22 (#288), noch nicht deployt; bis dahin zeigt die Karte nur an.
+
+Die Regeln lassen diese Leads nicht allein durch. Die Karte nennt Firma, Grund und Zeitpunkt der Prüfung, dazu zwei Knöpfe:
+
+| Knopf | Was passiert |
+| --- | --- |
+| **Freigeben** | Der Lead gilt als passend **und** ist zum Anruf freigegeben. Läuft die Kampagne und ist der Wählbetrieb an, kann das einen echten Anruf auslösen. Die Nachfrage sagt das |
+| **Ablehnen** | Der Lead wird nicht angerufen |
+
+Leads mit „nicht anrufen“ (DNC, auch an der Firma) und gesperrte Leads lassen sich nicht freigeben. Hat sich der Lead seit der Anzeige geändert, sagt die Karte das und lädt neu. Wer entschieden hat, steht am Lead in `Prüfung Notiz` und im Fehler-Log; `Prüfung von` zeigt bei diesem Weg nur das Konto des Dashboards. Eine Freigabe zurücknehmen: in Airtable `Prüfung Entscheidung` auf „abgelehnt“ und `Wählbar` ausschalten.
+
 ### Prüfliste
 
 ![Prüfliste](bilder/05-pruefliste.png)
@@ -168,6 +181,6 @@ Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erl
 - Kampagnen anlegen, Leitfäden oder Aktionen ändern: im Airtable-Interface.
 - Wählbetrieb einschalten: nur in Airtable.
 - Vorschläge zu den Suchbegriffen annehmen oder ablehnen: in Airtable. Die Übersicht zeigt nach dem nächsten Deploy die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge (#284); die Zahl kann bis zu 3 Stunden alt sein, die Karte nennt ihren Stand und führt zur Seite „Berufsgruppen“.
-- Leads freigeben oder sperren: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Die Karte „Leads in Prüfung“ (#288) zeigt die Leads in der Prüfung, nur als Anzeige (der Link ins Airtable-Interface kommt erst mit dem nächsten Deploy, PR #402); freigegeben wird im Airtable-Interface, Knöpfe in Voice Control sind nicht gebaut.
+- Leads außerhalb der Prüfung freigeben oder sperren: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Nur Leads in Prüfung lassen sich hier freigeben oder ablehnen (Abschnitt „Leads in Prüfung“, #288, noch nicht deployt).
 - Einen Abruf von Anzeigen starten: nur von Hand in n8n.
 - Laufende Gespräche beenden: im LiveKit-Dashboard ([`kill-switch.md`](../runbooks/kill-switch.md)).

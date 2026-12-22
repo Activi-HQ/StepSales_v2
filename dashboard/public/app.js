@@ -307,15 +307,68 @@ function renderInReview(d) {
     link.removeAttribute('href');
     link.hidden = true;
   }
+  const canReview = !!(d.airtable && d.airtable.canReview);
+  setText('inreview-status', reviewMessageText() || (canReview ? '' : t('control.readOnly')));
   if (!d.inReview.items.length) {
-    fill('inreview', [el('tr', {}, el('td', { colspan: '3', class: 'empty', text: t('inreview.empty') }))]);
+    fill('inreview', [el('tr', {}, el('td', { colspan: '4', class: 'empty', text: t('inreview.empty') }))]);
     return;
   }
   fill('inreview', d.inReview.items.map((r) => el('tr', {}, [
     el('td', {}, [leadLink(d, r.id, r.firma), r.test ? el('span', { class: 'tag', text: t('tag.test') }) : null]),
     el('td', { class: 'wide', text: r.reasons.length ? r.reasons.map((code) => label('inreview.reason', code)).join(' · ') : t('empty') }),
     el('td', { class: 'nowrap', text: dateTime(r.checkedAt) }),
+    el('td', { class: 'nowrap' }, el('span', { class: 'control-actions' }, [
+      reviewButton(r, 'freigegeben', canReview),
+      reviewButton(r, 'abgelehnt', canReview),
+    ])),
   ])));
+}
+
+// --- Freigeben und ablehnen (#288, Schritt 2) --------------------------------
+
+function reviewButton(r, value, canReview) {
+  const approve = value === 'freigegeben';
+  const firma = r.firma || r.id;
+  const text = t(approve ? 'inreview.approve' : 'inreview.reject');
+  const button = controlButton(text, () => sendReview(r, value, t(approve ? 'inreview.confirmApprove' : 'inreview.confirmReject', { firma })), !canReview || !!state.reviewBusy);
+  button.setAttribute('aria-label', `${text}: ${firma}`);
+  return button;
+}
+
+/** Meldung zum letzten Klick in der aktuellen Sprache; ohne Meldung leer. */
+function reviewMessageText() {
+  const m = state.reviewMessage;
+  if (!m) return '';
+  // Codes des Workers mit eigenem Text; alle anderen zeigt „Nicht gespeichert (Code)“.
+  const own = m.key === 'control.failed' ? `inreview.fail.${m.params.code}` : '';
+  return `${m.firma}: ${own && own in I18N.de ? t(own) : t(m.key, m.params)}`;
+}
+
+/**
+ * Eigene Sperre statt der von „Steuerung“: Während eine Freigabe läuft, muss „Ausschalten“ des Wählbetriebs
+ * erreichbar bleiben. Die Sperre gilt, bis die Übersicht neu geladen ist; so ist kein Klick auf einen Lead
+ * möglich, über den gerade entschieden wurde.
+ */
+async function sendReview(r, value, question) {
+  if (state.reviewBusy || !window.confirm(question)) return;
+  state.reviewBusy = true;
+  $('inreview').querySelectorAll('button').forEach((node) => { node.disabled = true; });
+  try {
+    // `seen`: der Stand, über den die Person entscheidet. Hat er sich geändert, lehnt der Worker die Freigabe ab.
+    const message = await postControl({ action: 'review', id: r.id, value, seen: { reasons: r.reasons, checkedAt: r.checkedAt } });
+    state.reviewMessage = { ...message, firma: r.firma || r.id };
+    setText('inreview-status', reviewMessageText());
+    const shown = (state.reviewMessageNo = (state.reviewMessageNo || 0) + 1);
+    setTimeout(() => {
+      if (state.reviewMessageNo !== shown) return;
+      state.reviewMessage = null;
+      setText('inreview-status', '');
+    }, 30000);
+    await load();
+  } finally {
+    state.reviewBusy = false;
+    if (state.data) drawOverview(state.data);
+  }
 }
 
 const kv = (id, rows, emptyText) => fill(id, rows.length
@@ -552,11 +605,8 @@ function controlFailCode(response, result) {
   return response.ok ? 'bad_response' : String(response.status);
 }
 
-async function sendControl(body, question) {
-  if (state.controlBusy || !window.confirm(question)) return;
-  state.controlBusy = true;
-  $('control').querySelectorAll('button, input').forEach((node) => { node.disabled = true; });
-  let message;
+/** Schickt eine bestätigte Änderung an den Worker und gibt die Meldung dazu zurück: Schlüssel, Platzhalter, Code. */
+async function postControl(body) {
   try {
     const response = await fetch('/api/control', {
       method: 'POST', redirect: 'manual', cache: 'no-store',
@@ -571,17 +621,21 @@ async function sendControl(body, question) {
     // Ein 403 des Workers mit eigenem Code (zum Beispiel bad_origin) bleibt eine Fehlermeldung mit Code.
     const hasCode = result !== null && typeof result === 'object' && typeof result.code === 'string';
     const expired = response.type === 'opaqueredirect' || ((response.status === 401 || response.status === 403) && !hasCode);
-    message = confirmed
-      ? { key: result.changed ? (result.logged ? 'control.done' : 'control.doneNoLog') : 'control.unchanged' }
-      : expired
-        ? { key: 'banner.session' }
-        // Kill-Switch bei doppeltem Schlüssel: ein Teil der Zeilen ist aus, ein Teil nicht (#524).
-        : hasCode && result.code === 'change_partial'
-          ? { key: 'control.partial' }
-          : { key: 'control.failed', params: { code: controlFailCode(response, result) } };
+    if (confirmed) return { key: result.changed ? (result.logged ? 'control.done' : 'control.doneNoLog') : 'control.unchanged' };
+    if (expired) return { key: 'banner.session' };
+    // Kill-Switch bei doppeltem Schlüssel: ein Teil der Zeilen ist aus, ein Teil nicht (#524).
+    if (hasCode && result.code === 'change_partial') return { key: 'control.partial' };
+    return { key: 'control.failed', params: { code: controlFailCode(response, result) } };
   } catch {
-    message = { key: 'control.failed', params: { code: 'network' } };
+    return { key: 'control.failed', params: { code: 'network' } };
   }
+}
+
+async function sendControl(body, question) {
+  if (state.controlBusy || !window.confirm(question)) return;
+  state.controlBusy = true;
+  $('control').querySelectorAll('button, input').forEach((node) => { node.disabled = true; });
+  const message = await postControl(body);
   // Gemerkt wird der Schlüssel, nicht der Text: Nach einem Sprachwechsel steht die Meldung in der neuen Sprache (#221).
   state.controlMessage = message;
   // Jede Meldung hat eine eigene Nummer: Die Uhr einer früheren Meldung räumt eine spätere mit gleichem Text nicht vorzeitig ab.

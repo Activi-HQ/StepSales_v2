@@ -1,8 +1,9 @@
 // Lokaler Airtable-Ersatz für die Entwicklung: npm run mock
 //
 // Liefert ausschließlich FIKTIVE Daten (TEST-Firmen, erfundene Nummern aus dem
-// Bereich +49 30 0000…). Kennt nur POST /v0/<base>/<tabelle>/listRecords und
-// ignoriert Formeln und Sortierung; die Daten sind so gebaut, dass das Ergebnis trotzdem passt.
+// Bereich +49 30 0000…). Kennt POST /v0/<base>/<tabelle>/listRecords und für die Knöpfe der Karte
+// „Leads in Prüfung“ (#288) das Lesen und Ändern einzelner Datensätze und neue Einträge im Fehler-Log; Änderungen
+// bleiben nur im Speicher. Er ignoriert Formeln und Sortierung; die Daten sind so gebaut, dass das Ergebnis trotzdem passt.
 // Einzige Ausnahme: im Fehler-Log trennt {Erledigt} offene von erledigten Einträgen (Seite „Fehler und Alerts“);
 // eine andere Formel für diese Tabelle beantwortet der Ersatz mit 422.
 // Mit MOCK_FAIL=429 antwortet jede Anfrage mit diesem Status.
@@ -15,7 +16,7 @@ const T = {
   config: 'tblF7wK3OESuyDoFJ', packages: 'tblKplkdKcvxC3Lvy', leads: 'tblaT64e3mBSfULhx', calls: 'tblOX9jhoT5mr49jh',
   offers: 'tblysTSwcnTCjcd9p', payments: 'tbltUaSlEoArrQpgW', errors: 'tbl4Bi56YZstrhe6i', campaigns: 'tbl0U04ayfsMry4mc',
   actions: 'tbltwhCG15ttfQ8aY', rules: 'tbl9o4exgU3Wq1DoX', runs: 'tbl0K4k27sAczQhtM',
-  proposals: 'tblNHhlFqTheKuzhK', reports: 'tblaOE1GWoLvJMkhw',
+  companies: 'tbl2TL3aK8ttn5hGe', proposals: 'tblNHhlFqTheKuzhK', reports: 'tblaOE1GWoLvJMkhw',
 };
 
 // Fester Startwert: jede Ausführung zeigt dieselben Zahlen.
@@ -56,6 +57,11 @@ function build() {
     lead({ Status: status, Wählbar: !['paid', 'onboarding_pending', 'fulfilled'].includes(status), Versuche: 1 + Math.floor(rnd() * 3), 'Nächster Versuch': at(2000 + rnd() * 4000) });
   }
   for (let i = 0; i < 6; i += 1) lead({ Status: pick(['closed_lost', 'no_fit', 'dnc', 'inactive']), DNC: i % 3 === 0, Versuche: 3 + i });
+  // Leads in Prüfung (#288): zwei lassen sich freigeben, beim dritten steht DNC an der Firma.
+  const companies = [{}, { DNC: true }].map((fields, i) => ({ id: id('FIRMA', i + 1), fields: { Firma: `TEST Firma ${i + 1}`, ...fields } }));
+  [['company_match_needs_review', 1, -30], ['large_legal_form_unknown_size\nsize_in_ad_text_above_max', 1, -90], ['ad_age_unknown', 2, -200]].forEach(([reasons, company, minutes]) => lead({
+    Status: 'new', 'Eligibility Status': 'needs_review', 'Eligibility Gründe': reasons, 'Geprüft am': at(minutes), 'Firma (Datensatz)': [id('FIRMA', company)],
+  }));
 
   const OUTCOMES = [
     ['no_answer', 34], ['voicemail', 18], ['no_interest', 12], ['callback_agreed', 9], ['offer_promised', 7], ['material_promised', 5],
@@ -150,7 +156,7 @@ function build() {
   rules[0].fields.Suchbegriffe = 'TEST Bauleiter\nTEST Polier\nTEST Maurer';
 
   return {
-    [T.proposals]: proposals, [T.reports]: reports,
+    [T.companies]: companies, [T.proposals]: proposals, [T.reports]: reports,
     [T.config]: config, [T.packages]: [{ id: id('PKG', 1), fields: { Platzhalter: true } }], [T.leads]: leads, [T.calls]: calls, [T.offers]: offers,
     [T.payments]: payments, [T.errors]: errors, [T.campaigns]: campaigns, [T.actions]: actions, [T.rules]: rules, [T.runs]: runs,
   };
@@ -158,12 +164,34 @@ function build() {
 
 const data = build();
 
+/** Einen Datensatz lesen (GET), ändern (PATCH) oder im Fehler-Log anlegen (POST), nur im Speicher. */
+function record(request, send, table, recordId) {
+  const find = (wanted) => (data[table] || []).find((row) => row.id === wanted);
+  if (request.method === 'GET') return find(recordId) ? send(200, find(recordId)) : send(404, { error: 'NOT_FOUND' });
+  let raw = '';
+  request.on('data', (chunk) => { raw += chunk; });
+  request.on('end', () => {
+    const records = raw ? JSON.parse(raw).records || [] : [];
+    if (request.method === 'POST' && table === T.errors) {
+      const added = records.map(({ fields }, i) => ({ id: id('NEW', data[table].length + i + 1), fields }));
+      data[table].push(...added);
+      return send(200, { records: added });
+    }
+    if (request.method !== 'PATCH' || !records.every((row) => find(row.id))) return send(404, { error: 'NOT_FOUND' });
+    for (const row of records) Object.assign(find(row.id).fields, row.fields);
+    send(200, { records: records.map((row) => find(row.id)) });
+  });
+}
+
 createServer((request, response) => {
   const send = (status, body) => {
     response.writeHead(status, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(body));
   };
-  const match = /^\/v0\/[^/]+\/([^/]+)\/listRecords$/.exec(new URL(request.url, 'http://x').pathname);
+  const path = new URL(request.url, 'http://x').pathname;
+  const single = /^\/v0\/[^/]+\/([^/]+)(?:\/(rec[A-Za-z0-9]{14}))?$/.exec(path);
+  if (single && !FAIL) return record(request, send, single[1], single[2]);
+  const match = /^\/v0\/[^/]+\/([^/]+)\/listRecords$/.exec(path);
   if (request.method !== 'POST' || !match) return send(404, { error: 'NOT_FOUND' });
   if (FAIL) return send(FAIL, { error: { type: 'MOCK_FAILURE' } });
   let raw = '';

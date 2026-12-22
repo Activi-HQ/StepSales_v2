@@ -96,6 +96,7 @@ test('Zusammenfassung: lesende Anfragen nacheinander, mit Abstand und Token', as
   assert.equal(body.review.items[0].firma, 'TEST Gesperrt KG');
   assert.equal(body.errors.open.error, 1);
   assert.equal(body.airtable.base, 'https://airtable.com/appTESTBASE0000000');
+  assert.equal(body.airtable.canReview, false); // #288: ohne Schreib-Token nur Anzeige
   assert.deepEqual(body.airtable.pages, { review: 'pagVSPieuLlSWZBdF' }); // #288: Seite „Leads in Prüfung“ im Interface
 });
 

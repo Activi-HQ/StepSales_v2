@@ -32,6 +32,16 @@ Entscheidung von Denis im Chat, 2026-12-14, 14:27 Uhr (Europe/Sarajevo):
 8. **Erst protokollieren, dann ändern** (Lösung 4 aus #364). Voice Control schreibt den Eintrag ins Fehler-Log vor der Änderung. Scheitert der Eintrag, wird nichts geändert. Eine Rücknahme gibt es nicht mehr. Scheitert nach dem Eintrag die Änderung, stellt ein zweiter Eintrag „nicht ausgeführt“ das richtig; er hat Stufe `info` und löst keinen Alert aus (so gewollt). Ausnahme: Das Ausschalten des Wählbetriebs schreibt zuerst den Wert, damit der Kill-Switch nie auf das Fehler-Log wartet.
    Nicht gewählt: Sperre im Worker (Durable Object), Versionsfeld in Airtable, keine Rücknahme mit Alert.
 
+### Ergänzung vom 2026-12-22: Freigeben und Ablehnen im Dashboard (#288, Schritt 2)
+
+Umsetzung von Entscheidung 4, zweiter Teil: weitere Schreibaktion neben den fünf Schaltern. Keine neue Entscheidung von Denis; die Technik darunter ist von Claude gewählt (Stand 2026-12-22, 11:55 Uhr, Europe/Sarajevo; im Quelltext, nicht deployt).
+
+- Knöpfe „Freigeben“ und „Ablehnen“ in der Karte „Leads in Prüfung“, nur bei `Eligibility Status` = `needs_review`. „Freigeben“ nennt vorher, dass ein echter Anruf folgen kann (Entscheidung 6).
+- Der Worker schreibt dieselben Felder wie Interface und Automationen und setzt sie in einem Aufruf. Er braucht die Automationen nicht; sind sie an, ändern sie nichts mehr.
+- Der Worker prüft an frisch gelesenen Daten, fail-closed: DNC am Lead, DNC an der Firma, `blocked`, abgeschlossene Leads und ein seit der Anzeige geänderter Prüfstand verhindern die Freigabe.
+- Reihenfolge nach Entscheidung 8 (erst Protokoll, dann Änderung). Abweichung wie beim Einschalten des Wählbetriebs: Zeigt die Antwort von Airtable, dass im selben Moment eine Sperre oder ein neuer Prüflauf dazukam, nimmt der Worker die Freigabe zurück (`needs_review`, `Wählbar` aus, Entscheidung leer). Das geht nur in die sichere Richtung.
+- `Prüfung von` füllt Airtable mit dem Konto des Schreib-Tokens, nicht mit der angemeldeten Person. Wer entschieden hat, steht deshalb als Zeile in `Prüfung Notiz` und im Fehler-Log (Adresse aus Cloudflare Access).
+
 ## Vorschlag (Claude, mit dem Bau zu bestätigen)
 
 ### Aufteilung
@@ -75,6 +85,12 @@ Entscheidung von Denis im Chat, 2026-12-14, 14:27 Uhr (Europe/Sarajevo):
 
 - Jede Änderung über Voice Control steht im Fehler-Log, bevor sie in Airtable steht (außer „Wählbetrieb aus“). Die Kehrseite: Im Fehler-Log kann ein Eintrag über eine Änderung stehen, die nicht ausgeführt wurde. Der zweite Eintrag stellt das richtig; fehlt er (Abbruch zwischen den Schritten, `not_changed_log_stale`, `change_unclear`), den Wert in Airtable ansehen. Fälle und Codes: `docs/runbooks/dashboard.md`, „Stufe 3: Steuerung“.
 - Ändern zwei Personen fast gleichzeitig auf verschiedene Werte, gewinnt weiter die zuletzt gespeicherte Änderung; Airtable kennt kein bedingtes Schreiben.
+
+### Aus der Ergänzung vom 2026-12-22 (#288)
+
+- Voice Control kann jetzt einen einzelnen Lead zum Anruf freigeben. Wer das Dashboard öffnen darf (Denis und Adel), darf das; eine feinere Rolle gibt es nicht.
+- `Prüfung Notiz` enthält bei Entscheidungen über das Dashboard die Adresse der Person. „Löschfrist Leads“ leert das Feld mit.
+- Restlücke: Airtable kennt kein bedingtes Schreiben. Lehnt jemand im selben Augenblick ab (zwischen dem zweiten Lesen und dem Schreiben), überschreibt die Freigabe das; ebenso bleibt ein DNC unerkannt, das genau dann nur an der Firma gesetzt wird. Beide Entscheidungen stehen im Fehler-Log, wenn sie über Voice Control kamen.
 
 ### Aus der Ergänzung vom 2026-12-17 (#510)
 

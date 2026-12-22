@@ -272,6 +272,40 @@ npx wrangler secret put AIRTABLE_WRITE_TOKEN
 
 Ohne `AIRTABLE_WRITE_TOKEN` zeigt die Karte nur an („Nur Anzeige“) und `/api/control` antwortet 503. Zurücknehmen: Secret löschen (`npx wrangler secret delete AIRTABLE_WRITE_TOKEN`) oder den Token in Airtable widerrufen.
 
+### Leads in Prüfung freigeben und ablehnen (Issue #288, Schritt 2)
+
+Stand 2026-12-22, 11:55 Uhr (Europe/Sarajevo): im Quelltext, **nicht deployt**. Karte „Leads in Prüfung“ auf der Übersicht, zwei Knöpfe je Lead. Gleiche Adresse (`/api/control`), gleicher Schutz und gleicher Schreib-Token wie die Schalter; ohne Token sind die Knöpfe gesperrt.
+
+| Knopf | Schreibt an `Leads` | Bedingung |
+| --- | --- | --- |
+| Freigeben | `Prüfung Entscheidung` = `freigegeben`, `Eligibility Status` = `eligible`, `Wählbar` = an, Zeile in `Prüfung Notiz` | `needs_review`; kein DNC am Lead oder an der Firma; nicht `blocked` oder abgeschlossen; Gründe und `Geprüft am` wie angezeigt |
+| Ablehnen | `Prüfung Entscheidung` = `abgelehnt`, `Wählbar` = aus, Zeile in `Prüfung Notiz`; `blocked` setzt `lead-core` beim nächsten Lauf | `needs_review` |
+
+**Eine Freigabe kann einen echten Anruf auslösen**, sobald Kampagne, Wählbetrieb und Anrufzeit es erlauben. Die Nachfrage nennt das.
+
+Wer und wann: `Prüfung am` stimmt. `Prüfung von` zeigt das Airtable-Konto, dem der Schreib-Token gehört, nicht die Person. Die Person steht in `Prüfung Notiz` („Voice Control, Zeit in UTC: freigegeben (Adresse)“) und im Fehler-Log (`Lead-ID`, Meldung `wer`).
+
+Ablauf: lesen und prüfen (Lead, Firma), Eintrag im Fehler-Log, Lead noch einmal lesen und prüfen, schreiben, Antwort prüfen. Steht eine alte Freigabe noch am Lead, wird sie vorher geleert, damit `Prüfung am` den neuen Klick zeigt. Fünf bis sieben Airtable-Anfragen, bei Rücknahme mehr, im gemeinsamen Takt von 350 ms.
+
+| Code | Bedeutung | Vorgehen |
+| --- | --- | --- |
+| `review_dnc`, `review_blocked`, `review_settled` | gesperrt oder abgeschlossen; nichts geändert | keins, das ist gewollt |
+| `review_not_open`, `review_decided`, `review_changed` | inzwischen entschieden oder neu geprüft; nichts geändert | Liste ansehen, bei Bedarf neu entscheiden |
+| `review_company_unclear` | `Firma (Datensatz)` fehlt oder ist nicht lesbar, DNC an der Firma nicht prüfbar | Verknüpfung in Airtable prüfen |
+| `review_taken_back` | Der Lead änderte sich im Moment des Schreibens; Freigabe zurückgenommen, er bleibt in Prüfung | neu ansehen und entscheiden |
+| `review_revert_failed` | wie oben, aber die Rücknahme scheiterte | **sofort** in Airtable `Wählbar` am Lead ausschalten |
+| `change_unclear` | Zeitüberschreitung, Stand nicht lesbar; bei einer Freigabe wurde die Rücknahme versucht | Lead in Airtable ansehen |
+
+Die übrigen Codes (`log_failed_not_changed`, `not_changed_log_stale`, `auth`, `rate_limit`, `airtable_error`) bedeuten dasselbe wie bei den Schaltern.
+
+Kontrolle nach dem Deploy (jeder Schritt schreibt in Airtable und braucht ein „bestätige“):
+
+1. Rechte des Schreib-Tokens: `data.records:read` und `data.records:write` auf der Base „StepSales“. Gebraucht werden die Tabellen `Leads`, `Firmen` (nur lesen) und `Fehler-Log`.
+2. Wählbetrieb aus. Einen Test-Lead (`Testdaten` = an, ohne Telefonnummer, mit verknüpfter Test-Firma) auf `needs_review` setzen, freigeben, Felder und Fehler-Log vergleichen, danach `Wählbar` ausschalten.
+3. Dasselbe mit „Ablehnen“ und mit `DNC` = an (erwartet: `review_dnc`, keine Änderung).
+
+Zurücknehmen: vorige Version des Workers ausrollen oder den Schreib-Token entfernen (sperrt auch die Schalter).
+
 ## Störungen
 
 | Anzeige | Bedeutung | Vorgehen |
