@@ -95,6 +95,14 @@ def test_verify_never_reserves_blocked_lead(change: dict[str, Any]) -> None:
     assert _verify(DISPATCHER, lead, sel) == []
 
 
+@pytest.mark.parametrize("campaign", [["recANDERE00000001"], [], None])
+def test_verify_does_not_reserve_after_a_campaign_change(campaign: Any) -> None:
+    """#215: Wechselt der Lead nach der Auswahl die Kampagne, passt der Leitfaden nicht mehr."""
+    lead = _fresh_lead() | {"Kampagne": campaign}
+    sel = _selection(lead["id"], "call-TESTLEAD000001-runA")
+    assert _verify(DISPATCHER, lead, sel) == []
+
+
 def test_verify_in_test_mode_reserves_only_test_data() -> None:
     sel = _selection("recTESTLEAD000001", "call-TESTLEAD000001-runA")
     real = _fresh_lead() | {"Testdaten": False, "Eligibility Status": "eligible"}

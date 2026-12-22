@@ -71,24 +71,6 @@ def test_default_metadata_is_valid_test_call() -> None:
     assert call.lead.firma.startswith("TEST")
 
 
-async def test_fake_packages_are_marked_as_test() -> None:
-    client = FakeToolsClient(call_id=ROOM)
-    data = await client.call("get_packages", {})
-    assert data["test_data"] is True
-    assert all("TEST" in p["name"] for p in data["packages"])
-
-
-async def test_fake_offer_enforces_max_discount() -> None:
-    client = FakeToolsClient(call_id=ROOM)
-    with pytest.raises(ToolRejected) as exc:
-        await client.call("create_offer", {"package_id": "TEST_M", "discount_percent": 15})
-    assert exc.value.code == "discount_too_high"
-    ok = await client.call(
-        "create_offer", {"package_id": "TEST_M", "discount_percent": 5, "discount_reason": "x"}
-    )
-    assert ok["final_price"] == 1415.5
-
-
 async def test_fake_channels_have_services_and_statements() -> None:
     """#438: gleiche Schlüssel wie n8n, damit der Web-Test Leistungen und Aussagen zeigt."""
     client = FakeToolsClient(call_id=ROOM)
@@ -145,7 +127,7 @@ async def test_fake_tools_log_without_reserved_record_keys(caplog) -> None:
     caplog.set_level(logging.INFO, logger="stepsales.webtest")
     client = FakeToolsClient(call_id=ROOM)
     for tool, args in [
-        ("get_packages", {}),
+        ("kanaele_empfehlen", {}),
         ("qualify_lead", {"active_hiring": True}),
         (
             "send_followup",
@@ -176,9 +158,9 @@ async def test_fake_unknown_tool_and_package_are_rejected() -> None:
     with pytest.raises(ToolRejected) as unknown:
         await client.call("delete_lead", {})
     assert unknown.value.code == "unknown_tool"
-    with pytest.raises(ToolRejected) as pkg:
-        await client.call("create_offer", {"package_id": "MULTI_M"})
-    assert pkg.value.code == "unknown_package"
+    for tool, args in (("get_packages", {}), ("create_offer", {"package_id": "MULTI_M"})):
+        with pytest.raises(ToolRejected):
+            await client.call(tool, args)
 
 
 def test_web_test_true_is_case_insensitive(monkeypatch) -> None:

@@ -238,13 +238,6 @@ class SalesAgent(Agent):
         return {"start_iso": when, "confirmed": True}
 
     @function_tool
-    async def get_packages(self, context: RunContext) -> dict[str, Any]:
-        """Lädt die aktiven Multiposting-Pakete mit Leistungen, Portalen, Laufzeit, Listenpreis
-        (EUR netto) und maximal erlaubtem Rabatt. Vor jeder Paketempfehlung oder Preisnennung
-        aufrufen."""
-        return await self._call("get_packages", {})
-
-    @function_tool
     async def kanaele_empfehlen(
         self,
         context: RunContext,
@@ -255,8 +248,8 @@ class SalesAgent(Agent):
         berufsfeld: Berufsfeld | None = None,
     ) -> dict[str, Any]:
         """Empfiehlt höchstens drei passende Kanäle aus dem Katalog mit Laufzeit, Preis
-        (EUR netto), Pitch und Begründung. Nur aufrufen, wenn die Anweisungen den Katalog
-        nennen, und erst nach der Qualifizierung. Preise nur aus diesem Ergebnis nennen.
+        (EUR netto), Pitch und Begründung. Vor jeder Empfehlung oder Preisnennung aufrufen,
+        sobald der Bedarf klar ist. Preise nur aus diesem Ergebnis nennen.
 
         Args:
             branche: Branche oder Stellenart, z. B. "Pflege" oder "Bürokraft".
@@ -362,25 +355,20 @@ class SalesAgent(Agent):
     async def create_offer(
         self,
         context: RunContext,
-        package_id: str | None = None,
-        kanal_ids: list[str] | None = None,
+        kanal_ids: list[str],
         discount_percent: float = 0,
         discount_reason: str | None = None,
     ) -> dict[str, Any]:
-        """Erstellt ein Angebot, dem die Person zugestimmt hat: entweder für ein Paket
-        oder für ein bis drei Kanäle aus kanaele_empfehlen oder kanal_suchen. Liefert
-        offer_id, Endpreis und Gültigkeit. Der Endpreis wird vom System berechnet.
+        """Erstellt ein Angebot, dem die Person zugestimmt hat: ein bis drei Kanäle
+        aus kanaele_empfehlen oder kanal_suchen. Liefert offer_id, Endpreis und
+        Gültigkeit. Der Endpreis wird vom System berechnet.
 
         Args:
-            package_id: Paket-ID aus get_packages, z. B. MULTI_M. Nicht zusammen mit kanal_ids.
-            kanal_ids: Ein bis drei kanal_id aus kanaele_empfehlen oder kanal_suchen. Nicht
-                zusammen mit package_id.
+            kanal_ids: Ein bis drei kanal_id aus kanaele_empfehlen oder kanal_suchen.
             discount_percent: Rabatt in Prozent, nur wenn im Gespräch angeboten; sonst 0.
             discount_reason: Pflicht bei Rabatt, z. B. "Entscheidung diese Woche".
         """
-        if bool(package_id) == bool(kanal_ids):
-            raise ToolError("Genau eines angeben: package_id oder kanal_ids")
-        if kanal_ids and (len(kanal_ids) > 3 or len(set(kanal_ids)) != len(kanal_ids)):
+        if not 1 <= len(kanal_ids or []) <= 3 or len(set(kanal_ids)) != len(kanal_ids):
             raise ToolError("kanal_ids: ein bis drei verschiedene Kanäle")
         if discount_percent < 0:
             raise ToolError("discount_percent darf nicht negativ sein")
@@ -389,7 +377,7 @@ class SalesAgent(Agent):
         data = await self._call(
             "create_offer",
             {
-                **({"kanal_ids": list(kanal_ids)} if kanal_ids else {"package_id": package_id}),
+                "kanal_ids": list(kanal_ids),
                 "discount_percent": discount_percent,
                 "discount_reason": discount_reason,
             },
@@ -414,7 +402,7 @@ class SalesAgent(Agent):
         Args:
             email: Von der Person bestätigte E-Mail-Adresse, vorher mit confirm_email festgehalten.
             followup_type: 'offer' (Angebot, braucht offer_id), 'recap' (Zusammenfassung)
-                oder 'material' (Paketinfos).
+                oder 'material' (Unterlagen).
             offer_id: Aus create_offer, nur bei 'offer'.
             summary: Kurze Zusammenfassung des Gesprächs für 'recap'.
             agreed_next_contact: Vereinbarter nächster Kontakt in Worten der Person.

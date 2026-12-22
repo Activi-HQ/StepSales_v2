@@ -2,7 +2,7 @@
 """Quellenabhängige Gesprächsstrategien – seit #210 nur noch Entwurf für Kampagne 1 (ADR-0015, docs/lead-intelligence/SALES_STRATEGY_DESIGN.md).
 
 Vertrauenswürdiger Inhalt aus dem Repo, keine Daten aus Anzeigen. Eine Strategie *spezialisiert*
-den Basis-Gesprächsablauf (agent-pack/02); Compliance-Regeln und Fakten aus get_packages gelten
+den Basis-Gesprächsablauf (agent-pack/02); Compliance-Regeln und Fakten aus kanaele_empfehlen gelten
 immer und werden von hier nie überschrieben. Texte vom Owner freigegeben (D6, 2026-11-30).
 """
 
@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from .call_context import DEFAULT_STRATEGY
 
-STRATEGY_VERSION = "2026-11-30.1"
+STRATEGY_VERSION = "2026-12-22.1"
 
 # Gilt für jede Strategie (SALES_STRATEGY_DESIGN §3 prohibited_claims).
 COMMON_PROHIBITED = (
@@ -41,7 +41,7 @@ STRATEGIES: dict[str, Strategy] = {
         Strategy(
             id="default_v1",
             title="Standard",
-            objective="Bedarf verstehen und passendes Paket empfehlen.",
+            objective="Bedarf verstehen und passende Kanäle empfehlen.",
             opening_angle="Anlass ist die aktuelle Stellenanzeige der Firma.",
             questions=(),
             positioning="Zusätzliche Reichweite für die offene Stelle auf weiteren Jobportalen.",
@@ -101,10 +101,10 @@ STRATEGIES: dict[str, Strategy] = {
         Strategy(
             id="multi_source_v1",
             title="Mehrere Portale",
-            objective="Effizienz anbieten: ein Paket statt vieler Einzelverträge.",
+            objective="Effizienz anbieten: ein Ansprechpartner statt vieler Einzelverträge.",
             opening_angle="„Ich sehe Ihre Stelle auf mehreren Portalen. Wie viel Aufwand ist es für Sie, das alles einzeln zu betreuen?“",
             questions=("„Wer kümmert sich bei Ihnen um die Anzeigen?“",),
-            positioning="Ein Ansprechpartner und ein Paket statt mehrerer Verträge; nie behaupten, dass die Suche scheitert.",
+            positioning="Ein Ansprechpartner und eine Rechnung statt mehrerer Verträge; nie behaupten, dass die Suche scheitert.",
         ),
     )
 }
