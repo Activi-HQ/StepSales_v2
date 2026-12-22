@@ -68,8 +68,10 @@ def build(
     closed: list[dict[str, Any]] | None = None,
     known: list[dict[str, Any]] | None = None,
     firmen: list[dict[str, Any]] | None = None,
+    switch: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     nodes = {
+        "Schalter lesen": switch or [{}],
         "Puffer lesen": buffer,
         "Geschlossene lesen": closed or [{}],
         "Stellenanzeigen lesen": known or [{}],
@@ -289,6 +291,26 @@ def test_hiring_team_is_never_a_contact() -> None:
     p = b["postings"][0]
     assert "TEST Person" in p["hiring_team_text"]
     assert "TEST Person" not in (p.get("contact_name") or "")
+
+
+@pytest.mark.parametrize(
+    ("switch", "on"),
+    [
+        (config_rows(theirstack_original_url="true"), True),
+        (config_rows(theirstack_original_url="false"), False),
+        (config_rows(theirstack_original_url="true") * 2, False),  # doppelter Schlüssel
+        ([{}], False),  # Schlüssel nicht angelegt
+        ([{"error": "TEST Airtable nicht erreichbar"}], False),
+    ],
+)
+def test_original_url_only_with_the_switch(switch: list[dict[str, Any]], on: bool) -> None:
+    url = "https://karriere.test-mueller.example.com/jobs/160"
+    b = build([event(60, "job.new", ts_item(id=160, final_url=url))], switch=switch)
+    nodes = {"Aufbereiten": [b], "Firmen neu lesen": [{}], "Quell-Läufe speichern": [{}]}
+    row = jsons(run_node(extract_js(IMPORT, "Anzeigen vorbereiten"), nodes=nodes, now=NOW))[0]
+    assert row["URL"] == "https://de.indeed.com/viewjob?jk=TESTFIKTIV01"
+    assert row.get("Original-URL") == (url if on else None)
+    assert ("Original-URL" in row) is on
 
 
 # ---------- Import: Stufen laufen genau einmal ----------

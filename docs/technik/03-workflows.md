@@ -435,9 +435,9 @@ Ermittelt mit derselben Suche wie in [`agent/tests/test_config_keys.py`](../../a
 | Zahlung | 7 | `payment_enabled`, `stripe_tax_rate_id`, `zahlungsziel_tage`, `rechnung_fusszeile`, `rechnung_position`, `test_mode`, `timezone` |
 | Alert | 12 | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled`; seit #536 `dispatcher_last_run`, `timezone`, `call_days`, `sperrtage`, `call_window_start`, `call_window_end` |
 | Inbound | 6 | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`; seit #360 `hormones_enabled` |
-| Lead-Quellen (TheirStack) | 5 | `scraping_enabled`, `scraping_schreiben`, `scraping_zeitplan_stunde`, `scraping_zeitplan_wochentag`, `theirstack_usd_je_credit` (seit #217) |
+| Lead-Quellen (TheirStack) | 6 | `scraping_enabled`, `scraping_schreiben`, `scraping_zeitplan_stunde`, `scraping_zeitplan_wochentag`, `theirstack_usd_je_credit` (seit #217), `theirstack_original_url` (#306) |
 | Nach Zahlung | 5 | `angaben_form_url`, `onboarding_reminder_days`, `onboarding_warn_days`, `onboarding_publish_warn_days`, `telegram_chat_id` |
-| TheirStack-Import | 4 | `theirstack_min_credits`, `theirstack_max_tage_ohne_ereignis`, `theirstack_puffer_tage`, `theirstack_webhook_id` (seit #258) |
+| TheirStack-Import | 5 | `theirstack_min_credits`, `theirstack_max_tage_ohne_ereignis`, `theirstack_puffer_tage`, `theirstack_webhook_id` (seit #258), `theirstack_original_url` (#306) |
 | Fehler-Stopp | 3 | `dial_enabled`, `alarm_email`, `absender_adresse` |
 | Löschfrist Leads | 3 | `loeschfrist_nicht_kunde_monate`, `loeschfrist_nicht_kunde_ab`, `loeschung_aktiv` |
 | Vorschlag umsetzen | 3 | `suchbegriffe_automatik_aktiv`, `suchbegriffe_max_aenderungen_monat`, `suchbegriffe_max_je_regel` (seit #205) |

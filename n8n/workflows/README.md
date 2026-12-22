@@ -1788,6 +1788,27 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Live-Schritte (je mit eigenem „bestätige“):** zuerst den Dispatcher, dann „Leads aus Firmen“ übernehmen und vergleichen (`docs/runbooks/n8n-abgleich.md`), dann ein Lauf von Hand. Der Lauf schreibt in Airtable: Er kann `Kampagne` und `Eligibility Status` vieler Leads ändern. Kein neues Airtable-Feld nötig. Rückfall: vorherige Version in n8n wiederherstellen; schon geänderte Kampagnen stehen im Verlauf des Datensatzes in Airtable.
 
+## Quelltext weiter als n8n: Original-Adresse der Anzeige (2026-12-22, #306)
+
+**Nur Quelltext. In n8n und in Airtable ist nichts geändert; das Feld `Original-URL` gibt es in Airtable noch nicht.** `lead-core` `2026-12-22.9`, `theirstack-core` `2026-12-22.1`. Entscheidung Denis, 2026-12-22, 13:29 Uhr (#306, Punkt 3): „Ja, neues Feld“.
+
+- **Was gespeichert wird** (`originalUrl`): die Adresse der Anzeige bei der Firma selbst, also Karriereseite oder Bewerbersystem. Zuerst `final_url` aus dem Datensatz, sonst `url`. `Stellenanzeigen.URL` bleibt die Adresse auf dem Portal; `Quelle` und der Portalname im Gespräch ändern sich nicht.
+- **Leer bleibt es,** wenn die Adresse kein `http(s)` ist, schon in `URL` steht, auf ein anderes Jobportal oder auf den Lieferanten zeigt oder länger als 2.000 Zeichen ist. Dann schreibt der Import das Feld gar nicht und leert nichts.
+- **Schalter `Config.theirstack_original_url`:** Nur bei genau `true` schreiben „Lead-Quellen (TheirStack)“ und „TheirStack-Import“ das Feld. Fehlt der Schlüssel, steht er doppelt oder ist Config nicht lesbar, laufen beide wie bisher. Grund: Airtable lehnt einen Datensatz mit unbekanntem Feldnamen ab, und die Credits wären dann schon ausgegeben.
+- **Nie an Agentin oder Kunden:** Das Feld ist nur zum Nachsehen. Kein Workflow liest es; der Test `test_n8n_feldlisten.py` prüft, dass es weder in die Daten für die Agentin noch in Mail, Rechnung oder Lead gelangt.
+- „TheirStack-Import“ hat dafür den neuen Node „Schalter lesen“ (eine Airtable-Anfrage je Lauf mit Ereignissen). „Lead-Quellen (TheirStack)“ liest den Schlüssel mit der vorhandenen Abfrage.
+- Anzeigen aus Apify haben keine zweite Adresse; dort ändert sich nichts.
+
+**Live-Schritte, jeder mit eigenem „bestätige“, in dieser Reihenfolge:**
+
+1. „Lead-Quellen (TheirStack)“ und „TheirStack-Import“ nach n8n übernehmen und vergleichen (`docs/runbooks/n8n-abgleich.md`). Ohne Schalter ändert sich am Schreiben nichts.
+2. In Airtable `Stellenanzeigen` das Feld `Original-URL` (Typ URL) anlegen, genau so geschrieben; Feld-ID in `airtable/schema.json` und `schema.md` nachtragen.
+3. Erst danach `Config.theirstack_original_url` = `true` anlegen. **Nie vor Schritt 2:** Der Import würde beim Speichern der Anzeigen abbrechen.
+
+Rückfall: Schlüssel auf `false`.
+
+**Grenzen:** Schon gespeicherte Anzeigen bekommen die Adresse nicht; ein Nachtrag aus dem Anhang `TheirStack Datensatz` wäre ohne Credits möglich und braucht einen eigenen Auftrag. Ein Jobportal, das nicht in der Liste `SHARED_DOMAIN_NAMES` steht, wird nicht erkannt und kann im Feld landen. Der Schreibweg gegen das echte Feld ist nicht geprüft.
+
 ## Quelltext weiter als n8n: Wiederansprache (2026-12-22, #501)
 
 **Nur Quelltext. In n8n und in Airtable ist nichts geändert; kein Workflow wurde übernommen oder ausgeführt, kein Config-Schlüssel angelegt.** `lead-core` stand mit #501 auf `2026-12-22.7` (Regeln unverändert `2026-12-21.2`). Die Logik wirkt nur in „Leads aus Firmen“ (`buildLeadRows`); „Lead-Quellen (Apify)“, „Lead-Quellen (TheirStack)“, „TheirStack-Import“ und „Anzeigentext nachtragen“ betten `lead-core` ein und sind deshalb neu erzeugt, rufen `buildLeadRows` aber nicht auf. Grundlage: Entscheidung Denis vom 2026-12-17 (#500, Option B; E1 in #503).
@@ -2342,7 +2363,7 @@ Entscheidungen von Denis im Chat, 2026-12-10, 21:47 Uhr (#306, Punkte 1 und 2). 
 - Fehlt im Text das Leerzeichen nach der Adresse, kann ein folgendes Wort an der Adresse hängen bleiben.
 - Eine persönliche Adresse ist ein Personendatum. `Leads.E-Mail` leert die Löschfrist; für `Stellenanzeigen.Kontakt E-Mail` gilt wie für den Anzeigentext #153.
 - Für die 260 schon gespeicherten Anzeigen und die 117 Leads daraus wird nichts nachgetragen: Der Import überspringt gelesene Anzeigen, und „Leads aus Firmen“ ändert an bestehenden Leads nur die Felder der Bewertung. Ein Nachtrag wäre aus dem gespeicherten Anzeigentext möglich, ohne Credits, und braucht einen eigenen Auftrag.
-- Nicht entschieden und nicht gebaut: Original-Adresse der Anzeige als Feld, Beschäftigungsart (#306, Punkte 3 und 4).
+- Punkt 3 (Original-Adresse) ist seit dem 2026-12-22 entschieden und als Quelltext gebaut, siehe „Original-Adresse der Anzeige“. Punkt 4 (Beschäftigungsart): kein eigenes Feld (Entscheidung Denis, 2026-12-15).
 
 ## Quelltext weiter als n8n: Ansprechpartner im Bewerbungs-Adressblock und Inhaber im Firmennamen (2026-12-16, #480)
 
