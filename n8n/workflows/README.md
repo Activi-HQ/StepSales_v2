@@ -228,14 +228,14 @@ Seit 2026-12-02 in n8n übernommen (siehe „Stand in n8n“); die Workflows sin
 
 ### Quelltext weiter als n8n: Rabatt-Modus (#229, 2026-12-22)
 
-**Im Tagesbericht in n8n seit 2026-12-22 (Version `e27fe487`), in Dispatcher und Inbound noch nicht.** Der Wert ist in Airtable nirgends gesetzt. `guideOk` in Dispatcher, Inbound und Tagesbericht nimmt neben `nie_als_einstieg` auch `aktion_darf_genannt_werden` an; jeder andere Wert bleibt ungültig. Kein neues Feld.
+**Im Tagesbericht in n8n seit 2026-12-22 (Version `e27fe487`), im Dispatcher seit 2026-12-22, 18:48 Uhr (Version `20e4b07b`, inaktiv).** Der Wert ist in Airtable nirgends gesetzt. `guideOk` in Dispatcher, Inbound und Tagesbericht nimmt neben `nie_als_einstieg` auch `aktion_darf_genannt_werden` an; jeder andere Wert bleibt ungültig. Kein neues Feld.
 
 - **Reihenfolge:** zuerst den Agent deployen, dann die drei Workflows übernehmen, erst danach den Wert in Airtable setzen. Ein Agent ohne diesen Stand lehnt den Wert ab: Der ausgehende Anruf bricht vor dem Wählen ab, der Rückruf läuft neutral.
 - Tests: `test_campaign.py`, `test_n8n_dispatcher_kampagne.py`, `test_n8n_inbound_kampagne.py`, `test_n8n_tagesbericht.py`.
 
 ### Quelltext weiter als n8n: Textversion der Kampagne (#224, 2026-12-22)
 
-**Tagesbericht in n8n übernommen und veröffentlicht am 2026-12-22** (Freigabe Denis im Chat, 14:52 Uhr): Version `e27fe487-1db9-4a6b-afab-214ee5bfe12e`, Stand `main` `9c8dc1d`; Code 5/5, Nodes 26/26, Verbindungen 26/26 gleich; abweichend nur die Node-Notizen an „Find campaigns“, „Find actions“ und „Find test calls“ (das Werkzeug ändert keine Notizen). Rückfall: Version `d6d43242-f672-42dc-b88e-3b6acd5696fb`. Erster Lauf: 2026-12-23, 07:30 Uhr. **Dispatcher und Inbound noch nicht in n8n.** Kein neues Airtable-Feld, kein neuer Node, keine neue Anfrage. Die Kennung rechnet n8n aus dem Wortlaut (`STATUS-REGELN.md`, Abschnitt 6).
+**Tagesbericht in n8n übernommen und veröffentlicht am 2026-12-22** (Freigabe Denis im Chat, 14:52 Uhr): Version `e27fe487-1db9-4a6b-afab-214ee5bfe12e`, Stand `main` `9c8dc1d`; Code 5/5, Nodes 26/26, Verbindungen 26/26 gleich; abweichend nur die Node-Notizen an „Find campaigns“, „Find actions“ und „Find test calls“ (das Werkzeug ändert keine Notizen). Rückfall: Version `d6d43242-f672-42dc-b88e-3b6acd5696fb`. Erster Lauf: 2026-12-23, 07:30 Uhr. Dispatcher seit 2026-12-22, 18:48 Uhr in n8n (Abschnitt „Lebenszeichen des Dispatchers“). Kein neues Airtable-Feld, kein neuer Node, keine neue Anfrage. Die Kennung rechnet n8n aus dem Wortlaut (`STATUS-REGELN.md`, Abschnitt 6).
 
 | Workflow | Was |
 | --- | --- |
@@ -558,7 +558,7 @@ Die neuen Formen ohne Anrede gelten nur, wenn der Name wie eine Person aussieht:
 **Nur Quelltext. In n8n und in Airtable ist nichts geändert.** Entscheidung Denis (Chat, 2026-12-22, 15:40 und 15:45 Uhr): Rabatt auf Kanäle ist erlaubt, mit eigenem Prozentsatz je Kanal in Airtable, nie unter Einkaufspreis. Ersetzt für den Rabatt die Entscheidung vom 2026-12-16 unten.
 
 - „Agent-Tools“: neue Hilfsfunktion `kanalMaxRabatt` (liest `Kanäle.Max Rabatt %`; leer oder unlesbar = 0; läge der Rabatt unter `Einkauf netto`, ebenfalls 0). `create_offer` lehnt mehr ab (`discount_too_high`, bei 0 `discount_not_allowed`); bei mehreren Kanälen zählt der kleinste Wert. `kanaele_empfehlen` und `kanal_suchen` liefern `max_rabatt_prozent`. Aktionen gelten weiter nicht für Kanäle.
-- **Reihenfolge, je mit „bestätige“:** 1. Feld `Max Rabatt %` (Zahl) in `Kanäle` anlegen. 2. „Agent-Tools“ übernehmen. 3. Agent deployen. Fehlt das Feld noch, läuft alles weiter, nur ohne Rabatt („Offer: find channels“ liest deshalb ohne Feldliste).
+- **Reihenfolge, je mit „bestätige“:** 1. Feld `Max Rabatt %` (Zahl) in `Kanäle` anlegen (**erledigt am 2026-12-22**, noch ohne Werte). 2. „Agent-Tools“ übernehmen. 3. Agent deployen. Fehlt das Feld noch, läuft alles weiter, nur ohne Rabatt („Offer: find channels“ liest deshalb ohne Feldliste).
 - Rechnung und Angebotsmail kennen den Rabatt schon (`Rabatt`, `Rabattgrund`, `Endpreis`).
 - Tests: `agent/tests/test_n8n_workflows.py` (`test_offer_channel_discount_*`), `test_web_test.py`. Rückfall: vorherige Version in n8n; oder `Max Rabatt %` leeren, dann gibt es sofort keinen Rabatt mehr.
 
@@ -611,7 +611,7 @@ Rückfall: `Config.hormones_enabled` auf `false` setzen oder löschen (wirkt ab 
 
 ## Quelltext weiter als n8n: Gesprächsgrenze aus Config (#640, 2026-12-22)
 
-Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
+„Dispatcher“ in n8n seit 2026-12-22, 18:48 Uhr (Version `20e4b07b`, inaktiv). „Ergebnisabgleich“ noch **nicht** übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
 
 - „Dispatcher“: „Gate“ begrenzt `max_call_seconds` auf 60 bis 1800 (leer, `0` oder keine Zahl → 600), „Build dispatch“ schreibt den Wert in die Metadaten.
 - „Inbound“: „Lookup: build“ gibt `max_call_seconds` in der Antwort von `lookup_caller` zurück.
@@ -675,6 +675,8 @@ Nur Quelltext, **nicht in n8n übernommen**. Vorher ging die Mail `material` nie
 | Agent-Tools | Follow-up: list channels | neu, zwischen „Follow-up: list packages“ und „Follow-up: prepare“: aktive Kanäle (eine Airtable-Abfrage mehr je `send_followup`); scheitert das Lesen, läuft der Zweig weiter (`onError`), nur `material` antwortet `channels_unavailable` |
 | Agent-Tools | Follow-up: prepare | `material` baut `kanaluebersicht` aus `kanal_ids` (Name, Laufzeit, Leistungen, ohne Preis); ohne gültige Kanäle `kanal_ids_missing`, `kanal_ids_invalid`, `kanal_not_found` oder `channels_unavailable` |
 | Mail senden | Render mail | ohne Wert für `{{rueckruf}}` entfällt dessen Zeile, statt den Versand zu blockieren |
+
+**Stand 2026-12-22, 18:41 Uhr (Freigabe Denis, Chat, 18:23 Uhr):** Schritt 1 erledigt. „Mail senden“ übernommen: Version `1381dbe6-20e6-4910-b265-76b78b1d10a8`, vorher `10c82f69-b0e7-4b47-96c5-416e805e84ba` (Rückweg), inaktiv, Code 9 von 9 gleich, kein Lauf. „Agent-Tools“ und Agents offen.
 
 Reihenfolge, je Schritt mit eigenem „bestätige“: 1. Vorlage `material_v1` in Airtable (Text in [`airtable/mail-vorlagen.md`](../../airtable/mail-vorlagen.md), freigegeben von Denis am 2026-12-22, 17:53 Uhr), 2. „Mail senden“, dann „Agent-Tools“ nach n8n, 3. Agents deployen (Argument `kanal_ids`). Zwischen den Schritten geht die Mail wie heute nicht raus; Angebot und Zusammenfassung laufen durchgehend weiter. Rückfall: Quelltext von `main` vor #627 übernehmen und die alte Vorlage eintragen.
 
@@ -898,7 +900,11 @@ Rückfall: Quelltext von `main` vor diesem PR übernehmen.
 
 ## Quelltext weiter als n8n: Lebenszeichen des Dispatchers (#536, 2026-12-22)
 
-Der Alert-Teil ist **seit 2026-12-22 in n8n** (Version `e020d656`, zusammen mit #223), der Schlüssel `dispatcher_last_run` in Airtable angelegt (leer, gelesen am 2026-12-22). Der Dispatcher-Teil ist **nicht übernommen** (erst nach „bestätige“ von Denis oder Adel). Rest aus #520 (Befund M19, zweiter Teil): Ein Dispatcher, der gar nicht mehr läuft (deaktiviert, Fehler vor dem Error-Workflow, n8n-Ausfall), fiel bisher nicht auf.
+Der Alert-Teil ist **seit 2026-12-22 in n8n** (Version `e020d656`, zusammen mit #223), der Schlüssel `dispatcher_last_run` in Airtable angelegt (leer, gelesen am 2026-12-22). Der Dispatcher-Teil folgte am selben Tag:
+
+**Dispatcher in n8n seit 2026-12-22, 18:48 Uhr** (Freigabe Denis, Chat, 18:23 Uhr): Version `20e4b07b-2554-4526-8c82-52372f0b0dd9`, vorher `5bdab6b1-29f1-487f-bc93-999a54276637` (Rückweg), inaktiv, kein Lauf. `compare_export.mjs`: Code 9/9, Nodes 33/33, Verbindungen 32/32, Gruppen 5/5 gleich; abweichend nur drei Node-Hinweise und die Notiz. Mit übernommen: #215, #224, #229, #536, #640.
+
+Rest aus #520 (Befund M19, zweiter Teil): Ein Dispatcher, der gar nicht mehr läuft (deaktiviert, Fehler vor dem Error-Workflow, n8n-Ausfall), fiel bisher nicht auf.
 
 | Workflow / Node | Änderung im Quelltext |
 | --- | --- |
@@ -2676,7 +2682,7 @@ Tests: `agent/tests/test_lead_review_decision.py`, `agent/tests/test_n8n_loeschf
 **Stand 2026-12-22: nur im Repo.** In n8n nicht angelegt, kein Credential, nie gelaufen, nichts in Airtable geschrieben. Der Aufbau ist mit `scripts/compare_export.mjs --source-only` gelesen (35 Nodes, 42 Verbindungen), **nicht** mit `validate_workflow` von n8n geprüft.
 
 - **Eingang:** Webhook `POST /webhook/stepsales-kampagnen-import`, Header-Auth mit dem eigenen Credential „StepSales Kampagnen-Import Secret“. Bewusst nicht „StepSales Tools Secret“: Das kennen die Agents, und der Import schreibt Texte, die später Anweisungen an die Agentin sind (ADR-0028). Auslösen dürfen Denis und Adel (Entscheidung Denis, 2026-12-22): Nur sie bekommen das Secret, und ein Schreiblauf nimmt als `ausgeloest_von` nur `Denis` oder `Adel`.
-- **Datei an der Kampagne** (Entscheidung Denis, 2026-12-22): „Aufnahme-Datei anhängen“ lädt die Datei direkt nach dem Anlegen der Kampagne in `Kampagnen.Aufnahme-Datei` (Airtable „Upload attachment“, höchstens 5 MB). **Das Feld ist nicht angelegt:** Solange es in `airtable/schema.json` fehlt, lehnt der Import jeden Schreiblauf vor dem ersten Schreiben ab (`feld_nicht_angelegt`); „nur prüfen“ geht.
+- **Datei an der Kampagne** (Entscheidung Denis, 2026-12-22): „Aufnahme-Datei anhängen“ lädt die Datei direkt nach dem Anlegen der Kampagne in `Kampagnen.Aufnahme-Datei` (Airtable „Upload attachment“, höchstens 5 MB). Das Feld ist seit dem 2026-12-22 angelegt. Fehlt es in `airtable/schema.json`, lehnt der Import jeden Schreiblauf vor dem ersten Schreiben ab (`feld_nicht_angelegt`).
 - **Erst prüfen:** „Anfrage prüfen“ prüft Anfrage und Datei, bevor ein Airtable-Node läuft. Ungültig: Antwort 400 mit Feldpfad und Art je Fehler, ohne Inhalt der Datei; 0 Airtable-Anfragen.
 - **Vorgabe „nur prüfen“:** Ohne `nur_pruefen` = `false` endet der Lauf nach dem Lesen (4 Anfragen: „Kampagne suchen“, „Leitfäden lesen“, „Lead-Regeln lesen“, „Aktionen lesen“) und zeigt, was angelegt würde.
 - **Schreiben:** Kampagne (`Status` = `Entwurf`), Leitfäden (`Status` = `Entwurf`, ohne `Version`), eine Lead-Regel (`Aktiv` und `Scraping aktiv` aus, `Lieferant` leer), Aktionen (`Aktiv` aus), je verknüpft über `Kampagne`. Danach die Notiz der Kampagne und eine Zeile im Fehler-Log. `Rechtsgrundlage` setzt der Import nie. Ohne `typecast`: Ein Auswahlwert, den Airtable nicht kennt, wird vor dem Schreiben abgelehnt und nie neu angelegt.
@@ -2690,7 +2696,7 @@ Tests: `agent/tests/test_lead_review_decision.py`, `agent/tests/test_n8n_loeschf
 
 Vor der Übernahme nach n8n (je ein „bestätige“ von Denis):
 
-1. Anhangfeld `Kampagnen.Aufnahme-Datei` in Airtable anlegen, mit ID in `airtable/schema.json` eintragen, Generator laufen lassen, mergen.
+1. Anhangfeld `Kampagnen.Aufnahme-Datei` in Airtable: **erledigt am 2026-12-22**.
 2. Credential „StepSales Kampagnen-Import Secret“ (Header Auth) mit einem neuen, eigenen Wert anlegen.
 3. Workflow mit `validate_workflow` prüfen, dann anlegen; alle Airtable-Nodes auf „StepSales Airtable“ stellen (Abschnitt „Credentials“).
 4. **Pflicht: nur ein Lauf zugleich.** Zwei gleichzeitige Schreibläufe können dieselbe Kampagne oder dieselben Leitfäden, Lead-Regeln und Aktionen doppelt anlegen: Beide lesen den Bestand, bevor einer schreibt, und Airtable kennt kein eindeutiges Feld. Der Quelltext verhindert das nicht. Beim Anlegen in n8n prüfen, ob sich der Workflow auf einen Lauf zugleich begrenzen lässt. **Zu prüfen, nicht belegt:** Die n8n-Doku „Concurrency control“ (gelesen 2026-12-10) nennt nur eine Grenze für die ganze Instanz (`N8N_CONCURRENCY_PRODUCTION_LIMIT`, gilt für alle Läufe aus Webhooks und Triggern, Vorgabe aus) und keine Einstellung je Workflow; die Grenze der Instanz würde auch Agent-Tools und Inbound bremsen und ist deshalb kein Ersatz. Solange es keine technische Sperre gibt: Den Import löst immer nur eine Person aus und wartet die Antwort ab; ein Aufrufer in #220 oder #221 sperrt seinen Knopf, bis die Antwort da ist. Doppelte Datensätze erkennt man daran, dass der nächste Aufruf `kampagnen_id_nicht_eindeutig` meldet.

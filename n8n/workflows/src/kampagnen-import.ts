@@ -957,7 +957,7 @@ const decide = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: PRE + `// Id of Kampagnen.Aufnahme-Datei from airtable/schema.json, embedded by the generator. Empty = not created yet.
-const DATEI_FELD = '';
+const DATEI_FELD = 'fldzLziJ9Z83W5ZcT';
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const rows = (name) => $(name).all().map((i) => flat(i.json || {})).filter((r) => r.id);
 const req = $('Anfrage prüfen').first().json;
