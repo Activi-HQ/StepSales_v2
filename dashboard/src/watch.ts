@@ -112,7 +112,9 @@ export async function runWatch(env: WatchEnv, doFetch: typeof fetch, now: Date):
       down[name] = { ...known, sent: true };
     }
   }
-  if (!news.length || (await sendTelegram(env, `StepSales Wächter\n\n${news.join('\n')}\n\nDashboard: https://vc.activi.io`, doFetch))) state.down = down;
+  const delivered = !news.length || (await sendTelegram(env, `StepSales Wächter\n\n${news.join('\n')}\n\nDashboard: https://vc.activi.io`, doFetch));
+  // Nicht zugestellt: Bekanntes bleibt, wie es war, und wird erneut gemeldet; neu Entdecktes geht nicht verloren.
+  state.down = delivered ? down : { ...down, ...state.down };
   const after = JSON.stringify(state);
   if (after !== before) await env.WATCH_STATE.put('state', after);
   console.log(JSON.stringify({ message: 'watch', down: Object.keys(state.down), crashes: state.crashes.length }));
