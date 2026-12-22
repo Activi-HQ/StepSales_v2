@@ -1238,6 +1238,7 @@ else if (outcome === 'callback_agreed') {
 }
 else if (outcome === 'second_appointment_booked') { }
 else if (outcome === 'wrong_person') { u['Wählbar'] = false; note('Falsche Person erreicht – Ansprechpartner prüfen'); }
+else if (call && call['Typ'] === 'inbound' && outcome === 'no_answer') { } // #639: Anrufer hat aufgelegt, ein schon geplanter Anruf bleibt
 else if (outcome === 'no_answer' || outcome === 'voicemail') {
   const plan = planRetry();
   if (!plan) { u['Wählbar'] = false; u['Slot'] = null; if (['', 'new', 'reached'].includes(lead['Status'] || '')) u['Status'] = 'inactive'; note('Nach ' + maxAttempts + ' Versuchen nicht erreicht – inaktiv'); }

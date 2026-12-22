@@ -8,6 +8,7 @@ import pytest
 
 from stepsales_agent.dnc_guard import detects_dnc
 from stepsales_agent.main import fallback_outcome, on_conversation_item
+from stepsales_agent.sales_agent import CallState
 
 
 # #516: Sätze aus der Tiefenprüfung vom 2026-12-17 (AL-02, AT-06), aus dem Review von PR #531
@@ -182,10 +183,10 @@ def test_user_dnc_turns_fallback_into_dnc() -> None:
     technical = {"outcome": "failed", "reason": "x"}
     on_conversation_item(_item("user", "Bitte rufen Sie mich nicht mehr an"), technical)
     technical.update(outcome="failed", reason="Zeitlimit")  # späteres Update darf es nicht kippen
-    assert fallback_outcome(technical)[0] == "dnc_requested"
+    assert fallback_outcome(technical, CallState())[0] == "dnc_requested"
 
 
 def test_agent_speech_never_triggers_dnc() -> None:
     technical = {"outcome": "failed", "reason": "x"}
     on_conversation_item(_item("assistant", "Wir rufen Sie nicht mehr an."), technical)
-    assert fallback_outcome(technical) == ("failed", "x")
+    assert fallback_outcome(technical, CallState()) == ("failed", "x")
