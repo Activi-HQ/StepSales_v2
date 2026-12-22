@@ -227,7 +227,7 @@ return [{ json: {
 } }];`
     }
   },
-  output: [{ json: { valid: true, tool: 'lookup_caller', call_id: 'call-TEST-0001', agent: 'stepsales-inbound', args: {}, phones: ['+4930123456789'], caller_number: '+4930123456789', firma: '', name: '', lead_id: '', formula: 'FALSE()', formula_phone: 'FALSE()', caller_phone: '+4930123456789', formula_caller: "{Telefon normalisiert}='+4930123456789'" } }]
+  output: [{ json: { valid: true, tool: 'lookup_caller', call_id: 'call-TEST-0001', agent: 'stepsales-inbound', args: {}, phones: ['+4930123456789'], caller_number: '+4930123456789', firma: '', name: '', lead_id: '', formula: 'FALSE()', formula_phone: 'FALSE()', caller_phone: '+4930123456789', formula_caller: "{Telefon normalisiert}='+4930123456789'", formula_create: "{Telefon normalisiert}='+4930123456789'" } }]
 });
 
 const isValid = ifElse({
@@ -458,7 +458,7 @@ const linkResult = node({
 const createFind = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Create: find by phone', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_LEADS, returnAll: false, limit: 5,
+  config: { name: 'Create: find by phone', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_LEADS, returnAll: false, limit: 100,
   filterByFormula: expr("{{ $('Validate inbound').first().json.formula_create }}") }, credentials: AT }
 });
 

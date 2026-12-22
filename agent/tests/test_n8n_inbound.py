@@ -227,9 +227,8 @@ def test_create_finds_existing_lead_by_caller_id_or_number_and_company(
 ) -> None:
     req = _validate(inbound_src, _body("create_inbound_lead", **args))
     assert req["formula_create"] == formula
-    src = inbound_src
-    block = src[src.index("name: 'Create: find by phone'") :][:700]
-    assert "json.formula_create" in block
+    block = inbound_src.split("name: 'Create: find by phone'")[1].split("const createDecide")[0]
+    assert "json.formula_create" in block and "json.formula_phone" not in block
 
 
 def test_create_prefers_the_lead_of_the_caller_id(inbound_src: str) -> None:

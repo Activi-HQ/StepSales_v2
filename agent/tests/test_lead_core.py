@@ -2704,6 +2704,7 @@ def test_new_lead_is_about_the_newest_ad_that_is_online() -> None:
         ("Ihre Ansprechpartnerin: Frau Anna Freitag", "Frau Anna Freitag"),
         ("Ihr Ansprechpartner: Herr Freitag, Tel. 030 0000000", "Herr Freitag"),
         ("Ihr Ansprechpartner: Peter Freitag, Tel. 030 0000000", "Peter Freitag"),
+        ("Ihre Ansprechpartnerin: Frau Anna von Freitag", "Frau Anna von Freitag"),
         # Wochentag hinter dem Nachnamen
         ("Ihre Ansprechpartnerin: Frau Muster Freitag 9 bis 12 Uhr", "Frau Muster"),
         ("Ihre Ansprechpartnerin: Frau Anna Muster Freitag 9 bis 12 Uhr", "Frau Anna Muster"),

@@ -1177,8 +1177,9 @@ function trimContactName(raw, needTwo) {
   while (tokens.length && (/^(Frau|Herr)$/.test(tokens[0]) || new RegExp('^' + PERSON_TITLE + '$').test(tokens[0]))) lead.push(tokens.shift());
   // #645: "Freitag" is also a surname. It is one where the surname is still missing ("Frau Freitag",
   // "Peter Freitag"); after a surname it is the weekday ("Frau Muster Freitag 9 bis 12 Uhr").
+  // shortcut: a first name missing in FIRST_NAMES counts as a surname, extend the list when one turns up.
   const isFreitag = (t, i) => /^Freitag[.,]?$/.test(t) && lead.length + i > 0
-    && tokens.slice(0, i).every((b) => FIRST_NAMES.has(b.toLowerCase().split('-')[0]));
+    && tokens.slice(0, i).every((b) => PARTICLE_WORD.test(b) || FIRST_NAMES.has(b.toLowerCase().split('-')[0]));
   const isWord = (t, i) => !isFreitag(t, i) && (NOT_A_NAME.test(t.replace(/[.,]$/, '')) || ROLE_WORD.test(t));
   // Only a compound counts ("Musterschule"); the bare word "Schule" can be a surname (Graphify, PR #548).
   const isPlace = (t) => { const w = t.replace(/[.,]$/, ''); return PLACE_WORD_END.test(w) && !/^(schule|zentrum)$/i.test(w); };
