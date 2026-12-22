@@ -10,7 +10,7 @@ Workflow „StepSales – Kampagnen-Import“, Quelle [`n8n/workflows/src/kampag
 
 | # | Regel (Denis, 2026-12-22) | Im Quelltext |
 | --- | --- | --- |
-| 1 | Die Datei liegt als Anhang an der Kampagne | Schritt `datei`, Feld `Kampagnen.Aufnahme-Datei` (**in Airtable noch nicht angelegt**); ohne das Feld schreibt der Import nichts (`feld_nicht_angelegt`) |
+| 1 | Die Datei liegt als Anhang an der Kampagne | Schritt `datei`, Feld `Kampagnen.Aufnahme-Datei` (in Airtable angelegt am 2026-12-22); ohne das Feld schreibt der Import nichts (`feld_nicht_angelegt`) |
 | 2 | Auslösen dürfen Denis und Adel | `ausgeloest_von` nur `Denis` oder `Adel`; Grenze: siehe „Grenzen“ |
 | 3 | Ein zweiter Lauf ergänzt nur Fehlendes | `fehlendes_ergaenzen`; Überschreiben gibt es nicht |
 | 4 | Die Lead-Regel bleibt aus | `Aktiv` und `Scraping aktiv` = aus |

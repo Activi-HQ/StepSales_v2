@@ -316,7 +316,7 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Listenpreis SC | Währung | **Marktpreis** (#460): Listenpreis laut Stellencockpit. Geht nur mit `Config.kanal_listenpreis_nennen` = `true` als „Listenpreis des Anbieters“ an die Agentin (ADR-0038, Entscheidung Denis 2026-12-22) |
 | Verkaufspreis netto | Währung (`fldatrPgNKc07i9Ub`) | **Preis, zu dem die Agentin verkauft** (#460). Darunter nur mit `Max Rabatt %`. Angelegt 2026-12-16 („bestätige“ Denis), Werte trägt Denis ein |
 | Rabatt zum Marktpreis % | Formel (`fldruJnDwaEPKCKRW`) | Nur Anzeige: `ROUND((1 − Verkaufspreis netto / Listenpreis SC) × 100, 1)`, leer ohne beide Preise. Kein Abschlag; n8n liest das Feld nicht. Angelegt 2026-12-16 |
-| Max Rabatt % | Zahl, eine Nachkommastelle (**in Airtable noch nicht angelegt**, Anlegen braucht „bestätige“) | Höchster Rabatt, den die Agentin auf diesen Kanal geben darf (#460, Entscheidung Denis 2026-12-22). 10 = 10 %, **nicht** als Prozentfeld anlegen (0,1 hieße dann 0,1 %). Leer, 0, nicht lesbar oder außerhalb 0–100 = kein Rabatt. Nie unter `Einkauf netto`: Läge der eingetragene Rabatt darunter, gibt es auf diesen Kanal keinen Rabatt (kein abgeleiteter Wert, sonst ließe sich der Einkauf ausrechnen). Bei mehreren Kanälen im Angebot gilt der kleinste Wert |
+| Max Rabatt % | Zahl, eine Nachkommastelle (`fldNEV9aLxipn105W`), angelegt am 2026-12-22, 18:39 Uhr (Freigabe Denis, Chat, 18:23 Uhr), noch ohne Werte | Höchster Rabatt, den die Agentin auf diesen Kanal geben darf (#460, Entscheidung Denis 2026-12-22). 10 = 10 %, **nicht** als Prozentfeld anlegen (0,1 hieße dann 0,1 %). Leer, 0, nicht lesbar oder außerhalb 0–100 = kein Rabatt. Nie unter `Einkauf netto`: Läge der eingetragene Rabatt darunter, gibt es auf diesen Kanal keinen Rabatt (kein abgeleiteter Wert, sonst ließe sich der Einkauf ausrechnen). Bei mehreren Kanälen im Angebot gilt der kleinste Wert |
 | Enthält | Text | Leistungsumfang |
 | Empfehlen wenn | Text | Regel für die Empfehlung |
 | Pitch (1 Satz) | Text | Satz für den Agenten |
@@ -430,6 +430,7 @@ Ein Datensatz je Kampagne: Zeitraum, Priorität, Grenzen, Status. Schreibt: Owne
 | Inbound-Bezug | Text, mehrzeilig | Worauf sich die Agentin bei einem Rückruf bezieht (#214). Ergänzt gegenüber ADR-0028 |
 | Inbound-Hinweise | Text, mehrzeilig | Eine Zeile je Hinweis für eingehende Anrufe (#214). Ergänzt gegenüber ADR-0028 |
 | Läuft gerade | Formel | Nur Anzeige. n8n rechnet selbst mit `Config.timezone`. Formel ist ein Entwurf und wird beim Anlegen geprüft. Formel: `IF(AND({Status} = 'Aktiv', {Start}, {Start} <= TODAY(), OR(NOT({Ende}), {Ende} >= TODAY())), 'ja', 'nein')` |
+| Aufnahme-Datei | Anhang (`fldzLziJ9Z83W5ZcT`) | Importierte Aufnahme-Datei als JSON; schreibt nur der Kampagnen-Import (#245, unten) |
 | Testdaten | Checkbox | Wie in den anderen Tabellen |
 | Notiz | Text, mehrzeilig | Frei, für das Team |
 
@@ -590,13 +591,13 @@ Der Workflow „StepSales – Kampagnen-Import“ (`n8n/workflows/src/kampagnen-
 - **Ohne `typecast`:** Der Import legt nie einen neuen Auswahlwert an. `Quellen`, `Einsatz` und `Kanal-Art` prüft er vorher gegen die Werte aus `schema.json`; ein neuer Wert dort braucht einen neuen Lauf des Generators (`n8n/workflows/scripts/gen_lead_quellen.py`).
 - **Kein Feld für einen Teil der Datei:** Auftritt, Teile von Produkt, Tests, Erfolg, offene Punkte und die Follow-up-Abstände (Feld nur vorgeschlagen, siehe unten) stehen nur in der angehängten Datei. Liste: `docs/kampagnen/README.md`, „Was danach nur in der Datei steht“.
 
-**Neues Feld, in Airtable noch nicht angelegt** (Entscheidung Denis, 2026-12-22, 13:29 Uhr, #245; Anlegen braucht „bestätige“):
+**Neues Feld, in Airtable angelegt am 2026-12-22, 18:39 Uhr** (`fldzLziJ9Z83W5ZcT`; Entscheidung Denis, 2026-12-22, 13:29 Uhr, #245; Freigabe 18:23 Uhr):
 
 | Tabelle | Feld | Typ | Schreibt | Zweck |
 |---|---|---|---|---|
 | Kampagnen | `Aufnahme-Datei` | Anhang (`multipleAttachments`) | Kampagnen-Import | Die importierte Aufnahme-Datei als JSON, Name `<Kampagnen-ID>-<16 Zeichen SHA-256>.json`. Einziger Ort für Angaben ohne eigenes Feld. Der Import hängt nur an, er ersetzt und löscht nichts |
 
-Bis dahin lehnt der Import jeden Schreiblauf mit `feld_nicht_angelegt` ab. Nach dem Anlegen: Feld mit ID in `schema.json` eintragen, `python n8n/workflows/scripts/gen_lead_quellen.py` laufen lassen. „Inbound“ und „Follow-up-Sequenz“ lesen `Kampagnen` ohne feste Feldliste und bekommen dann Name und Adresse des Anhangs in ihre Ausführungsdaten; die Datei kann Geschäftsdaten enthalten (Preise, Rabatte).
+Die Feld-ID steht in `schema.json` und im erzeugten Workflow. „Inbound“ und „Follow-up-Sequenz“ lesen `Kampagnen` ohne feste Feldliste und bekommen Name und Adresse des Anhangs in ihre Ausführungsdaten; die Datei kann Geschäftsdaten enthalten (Preise, Rabatte).
 
 ### Tagesbericht und Hinweise je Kampagne (#223, in n8n seit 2026-12-14)
 

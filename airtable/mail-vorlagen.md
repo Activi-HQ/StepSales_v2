@@ -10,7 +10,7 @@ Stand: 2026-12-08 (#66, [ADR-0024](../docs/adr/0024-rechnungsversand-durch-strip
 
 Stand: 2026-12-10 (#231): „Mail senden“ kann im Quelltext eine Vorlage je Kampagne wählen und kennt drei Platzhalter für die Aktion. Noch nicht in n8n übernommen; das Feld `Mail-Vorlagen.Kampagne` ist in Airtable noch nicht angelegt. Kein Text unten wurde geändert, und keine Vorlage nutzt die neuen Platzhalter. Die Texte schreibt Denis.
 
-Stand: 2026-12-22 (#627, Entscheidung Denis, 17:06 Uhr): `material_v1` nennt die empfohlenen Kanäle mit Leistung und Laufzeit, ohne Preis, statt der Pakete. Den ganzen Text hat Denis freigegeben (Chat, 2026-12-22, 17:53 Uhr). **In Airtable noch nicht geändert**; das Ändern braucht „bestätige“.
+Stand: 2026-12-22 (#627, Entscheidung Denis, 17:06 Uhr): `material_v1` nennt die empfohlenen Kanäle mit Leistung und Laufzeit, ohne Preis, statt der Pakete. Den ganzen Text hat Denis freigegeben (Chat, 2026-12-22, 17:53 Uhr). In Airtable geändert am 2026-12-22 gegen 18:39 Uhr (Freigabe Denis, Chat, 18:23 Uhr).
 
 Platzhalter `{{…}}` füllt „StepSales – Mail senden“. Fehlt ein Wert (auch `{{signatur}}` aus `Config.mail_signatur`), wird nicht gesendet. Einzige Ausnahme (#627): Ist kein Rückruf vereinbart, entfällt im Text die ganze Zeile mit `{{rueckruf}}` samt Leerzeile davor. Der Satz muss darum in einer eigenen Zeile stehen.
 

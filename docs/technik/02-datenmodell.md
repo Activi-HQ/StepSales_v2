@@ -16,7 +16,7 @@ Diese Seite gibt den Überblick. Sie führt **keine** Feldliste. Verbindlich sin
 | Alle Tabellen- und Feld-IDs, maschinenlesbar | [`airtable/schema.json`](../../airtable/schema.json) |
 | Texte der Mail-Vorlagen | [`airtable/mail-vorlagen.md`](../../airtable/mail-vorlagen.md) |
 
-`schema.json` enthält 21 Tabellen mit 358 Feldern (gezählt aus der Datei). Je Feld stehen dort ID, Name und Typ. Wo es zutrifft, kommen dazu: `primary` (Primärfeld), `linksTo` (Zieltabelle eines Link-Felds, 60 Felder), `choices` (Auswahlwerte, 50 Felder), `symbol` (Währung), `formula` und `note`. Zweck und Regeln eines Felds stehen nur in `schema.md`.
+`schema.json` enthält 24 Tabellen mit 410 Feldern (gezählt aus der Datei). Je Feld stehen dort ID, Name und Typ. Wo es zutrifft, kommen dazu: `primary` (Primärfeld), `linksTo` (Zieltabelle eines Link-Felds, 60 Felder), `choices` (Auswahlwerte, 50 Felder), `symbol` (Währung), `formula` und `note`. Zweck und Regeln eines Felds stehen nur in `schema.md`.
 
 Seit PR #292 (nach `cb51c8f`, über GitHub gelesen) gibt es zwei weitere Tabellen: `Suchbegriff-Vorschläge` und `Berufsgruppen-Berichte` ([ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md)). Am 2026-12-14 zählt `schema.json` 23 Tabellen und 389 Felder. Seit PR #309 liest und schreibt der Workflow „Vorschlag umsetzen“ die Tabelle `Suchbegriff-Vorschläge` ([03 Workflows](03-workflows.md)); das Dashboard liest beide Tabellen für die Seite „Berufsgruppen“ (#284). Ob in der Base Zeilen stehen, ist hier nicht gelesen.
 

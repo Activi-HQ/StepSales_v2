@@ -48,7 +48,7 @@ Der Plan für die Pakete (ein Inhalt, drei Verpackungen) steht in [`PAKETE-PLAN.
 
 In einer Session sagen, dass eine neue Kampagne angelegt oder vorbereitet werden soll, zum Beispiel: „Neue Kampagne für StepSales aufnehmen“. Der Skill stellt die Fragen. Am Ende steht die Datei.
 
-Ablegen der fertigen Datei: als Anhang an der Kampagne in Airtable (Entscheidung Denis, 2026-12-22, #245). Das macht der Import; das Feld `Kampagnen.Aufnahme-Datei` ist noch nicht angelegt. Die Datei enthält keine Secrets, kann aber Geschäftsdaten enthalten (Preise, Rabatte): nicht ins Repo legen.
+Ablegen der fertigen Datei: als Anhang an der Kampagne in Airtable (Entscheidung Denis, 2026-12-22, #245). Das macht der Import; das Feld `Kampagnen.Aufnahme-Datei` ist seit dem 2026-12-22 angelegt, der Workflow noch nicht in n8n. Die Datei enthält keine Secrets, kann aber Geschäftsdaten enthalten (Preise, Rabatte): nicht ins Repo legen.
 
 ## Vom Ergebnis zur Kampagne
 
