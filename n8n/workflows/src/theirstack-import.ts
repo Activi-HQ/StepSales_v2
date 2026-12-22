@@ -40,7 +40,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-21.2';
+const LEAD_CORE_VERSION = '2026-12-22.7';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1536,6 +1536,7 @@ function mapTheirStackItem(o, opts) {
 // Input rows are flat Airtable records (field names as in airtable/schema.json).
 // Never sets Wählbar on: a lead becomes dialable only when a human ticks it (and it is eligible).
 // Existing leads: only lead-intelligence fields are updated; Status, Wählbar, DNC, call data stay untouched.
+// Exception since #501: a new ad restarts a finished lead (see "Wiederansprache" below).
 // New leads: created only for eligible / needs_review companies (blocked companies create no lead).
 
 const LEAD_BUILD_VERSION = '2026-12-10.1';
@@ -1615,6 +1616,59 @@ function ruleForCampaign(rules, campaignId, postings, now, company) {
 
 function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]); }
 
+// ---- #501: Wiederansprache (decision Denis 2026-12-17, #500 option B; E1 in #503) ----
+// A new ad of a known company restarts its lead, unless the company or the lead is DNC.
+// - New ad: a regular ad (no training ad, #320) that is online and whose record in Airtable was
+//   created (createdTime) after all of: opts.reapproachFrom, the lead's last dial attempt, the day the
+//   lead was created, and every ad already linked to the lead. Without opts.reapproachFrom, or without
+//   a creation time on the ad, nothing counts as new (fail-closed). That is what keeps the first run
+//   after this change from restarting leads for ads that were imported long ago.
+// - Finished lead: closed_lost, no_fit ("kein Interesse" does not block, only DNC does), fulfilled
+//   (a customer whose order is done) or inactive (attempts used up, ADR-0016); also new/reached with
+//   all dial attempts used up (opts.maxAttempts) and no callback ahead. Every other lead is running: nothing is reset, the new
+//   ads are only linked to it, so they never count as new again.
+// - Restart: the campaign is picked again by priority from the new ads alone (age and source of the
+//   new ad decide, ADR-0028 decision 6); without a fitting campaign, or when the company is blocked
+//   as a new lead would be, nothing happens and the ads stay new for a later run. Several new ads in
+//   one run are one restart. Eligibility and signals of the restart come from the new ads alone;
+//   older ads of the company do not block it. Also one restart when two Firma records match the same lead (their ads count
+//   together, and DNC at one of them blocks). The lead is judged like a new one and goes back to a human: Status new,
+//   Wählbar off, attempts 0, the old review decision cleared. Calls stay as history (table Anrufe,
+//   Letzter Versuch), and so do the ads linked before (behind the new ones).
+// inactive: Agent-Tools sets it when the attempts are used up (ADR-0016)
+const REAPPROACH_FINISHED = ['closed_lost', 'no_fit', 'fulfilled', 'inactive'];
+const REAPPROACH_EXHAUSTED = ['new', 'reached'];
+
+function ms(v) {
+  const t = Date.parse(v || '');
+  return Number.isFinite(t) ? t : null;
+}
+
+// postings: postingFromRow rows of the company. Returns the new ads, latest created first.
+function reapproachAds(lead, postings, from) {
+  // a date or a time stamp, nothing else (Config value typed by a human)
+  const cut = /^\\d{4}-\\d{2}-\\d{2}(T|$)/.test(cleanText(from)) ? ms(cleanText(from)) : null;
+  if (cut === null) return [];
+  const l = lead || {};
+  const linked = arr(l['Anzeige']);
+  const seen = (postings || []).filter((p) => linked.includes(p.id)).map((p) => ms(p.created_at));
+  const ref = Math.max(cut, ...[ms(l['Letzter Versuch']), ms(l['Erstellt am'])].concat(seen).filter((t) => t !== null));
+  return (postings || [])
+    .filter((p) => p.online && !linked.includes(p.id) && !trainingAdKind(p.title) && ms(p.created_at) !== null && ms(p.created_at) > ref)
+    .sort((a, b) => ms(b.created_at) - ms(a.created_at) || String(a.id).localeCompare(String(b.id)));
+}
+
+function leadFinished(lead, maxAttempts, now) {
+  const l = lead || {};
+  const status = cleanText(l['Status']);
+  if (REAPPROACH_FINISHED.includes(status)) return true;
+  if (!REAPPROACH_EXHAUSTED.includes(status)) return false;
+  const used = l['Versuche'];
+  if (!(typeof maxAttempts === 'number' && maxAttempts >= 1 && typeof used === 'number' && used >= maxAttempts)) return false;
+  const callback = ms(l['Rückruf am']);
+  return !(callback !== null && ms(now) !== null && callback > ms(now));
+}
+
 function postingFromRow(r) {
   return {
     id: r.id, source: cleanText(r['Quelle']), title: cleanText(r['Titel']), source_url: cleanText(r['URL']),
@@ -1622,6 +1676,9 @@ function postingFromRow(r) {
     online: r['Online'] === true, language: cleanText(r['Sprache']), contact_name: cleanText(r['Kontakt Name']),
     contact_role: cleanText(r['Kontakt Rolle']), contact_phone: cleanText(r['Kontakt Telefon']), contact_email: cleanText(r['Kontakt E-Mail']),
     firm_ids: arr(r['Firma']), test: r['Testdaten'] === true,
+    // #501: when Airtable created the record = when the ad was imported for the first time.
+    // 'Abgerufen am' is no substitute: every later sighting overwrites it.
+    created_at: r.createdTime || '',
     // #279: head count the ad text states (null when none); needs the field Anzeigentext in the read
     size_in_text: sizeInText(r['Anzeigentext']),
   };
@@ -1629,6 +1686,7 @@ function postingFromRow(r) {
 
 // firmen, anzeigen, leads: flat Airtable rows with id.
 // opts: { now (ISO), shortageTerms, blocklist, campaigns, leadRules } (campaigns/leadRules: #215; missing = no campaign)
+//       reapproachFrom (ISO), maxAttempts: #501, see "Wiederansprache"; without reapproachFrom no lead is restarted
 // Returns { create: [fields], update: [{id, ...fields}], skipped: [{firma_id, name, reasons}] }
 function buildLeadRows(firmen, anzeigen, leads, opts) {
   const now = opts && opts.now;
@@ -1636,6 +1694,22 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
   const postings = (anzeigen || []).map(postingFromRow);
   const ls = leads || [];
   const out = { create: [], update: [], skipped: [] };
+  // #501: two Firma records can match the same lead (same name key). What this run already decided
+  // for a lead counts for the next company: the restart row, the ad links, the numbers given out.
+  const restarted = new Map();
+  const pendingAds = new Map();
+  const restartPhones = new Map();
+  const createdPhones = new Set();
+  // One update row per lead: a later company's fields go into the row the lead already has
+  // (same result as writing both rows one after the other).
+  const updates = new Map();
+  const pushUpdate = (row) => {
+    const prior = updates.get(row.id);
+    if (prior) return Object.assign(prior, row);
+    updates.set(row.id, row);
+    out.update.push(row);
+    return row;
+  };
   // ---- #518: DNC holds for the company, not only for the one lead ----
   // A DNC entry is a lead with DNC (or status dnc) or a Firma with DNC. It blocks every company that
   // is linked to it or shares its real website domain or one of its phone numbers. The same name key
@@ -1663,7 +1737,10 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const lk = cleanText(l['Firmen-Schlüssel']);
     if (lk && !linked.some((x) => cleanText(x['Firmen-Schlüssel']) === lk)) dncKey(lk, '');
   });
-  for (const f of firmList) {
+  // Which lead a Firma record belongs to, and what is known about the company. Done for all records
+  // first: two Firma records can match the same lead (same name key), and what is decided for that
+  // lead must not depend on which of them comes first (#501).
+  const matchFirm = (f) => {
     const allPs = postings.filter((p) => p.firm_ids.includes(f.id));
     const byLink = ls.find((l) => arr(l['Firma (Datensatz)']).includes(f.id));
     const key = cleanText(f['Firmen-Schlüssel']);
@@ -1685,13 +1762,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const byPhone = samePhone.filter((l) => !ofOther(l));
     const phoneOfOther = samePhone.some(ofOther);
     const existing = byLink || (byKey.length === 1 ? byKey[0] : null) || (byPhone.length === 1 ? byPhone[0] : null);
-    // #320: a new lead is built from the regular ads only (title, contact, phone, signals, campaign).
-    // A lead that already exists is judged from all ads as before: nothing is changed in retrospect.
-    const ps = existing ? allPs : allPs.filter((p) => !trainingAdKind(p.title));
-    const newest = byNewest(ps);
-    const phone = existing ? matchPhone : (phoneOf(newest) || firmPhone);
     const ex = existing || {};
-    const lead = { phone_from_ad: phone, status: cleanText(ex['Status']), next_step: cleanText(ex['Nächster Schritt']), dnc: ex['DNC'] === true };
     const company = {
       name: cleanText(f['Name']), size_hint: cleanText(f['Größe']), legal_form: cleanText(f['Rechtsform']),
       exclusions: [...arr(f['Ausschlüsse']), ...detectExclusions(f['Name'], allPs.map((p) => p.title), opts && opts.blocklist)],
@@ -1707,20 +1778,90 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     company.dnc = f['DNC'] === true || dnc.firmIds.has(f.id) || (!!firmDomain(f) && dnc.domains.has(firmDomain(f)))
       || ownPhones.some((n) => dnc.phones.has(n)) || (!!keyPlz && !namesake);
     company.dnc_same_name = namesake;
+    return { firmId: f.id, allPs, byLink, key, byKey, byNewest, phoneOf, firmPhone, matchPhone, ofOther, byPhone, phoneOfOther, existing, ex, company };
+  };
+  const matched = firmList.map(matchFirm);
+  // Per lead: all ads of the Firma records that match it, and whether one of them is DNC.
+  const groups = new Map();
+  matched.forEach((m) => {
+    if (!m.existing) return;
+    const g = groups.get(m.existing.id) || { dnc: false, ps: [], firmIds: [] };
+    g.dnc = g.dnc || m.company.dnc;
+    g.firmIds.push(m.firmId);
+    m.allPs.forEach((p) => { if (!g.ps.includes(p)) g.ps.push(p); });
+    groups.set(m.existing.id, g);
+  });
+  for (let fi = 0; fi < firmList.length; fi++) {
+    const f = firmList[fi];
+    const { allPs, byLink, key, byKey, byNewest, phoneOf, firmPhone, matchPhone, ofOther, byPhone, phoneOfOther, existing, ex, company } = matched[fi];
+    const group = existing ? groups.get(existing.id) : null;
     // Testdaten an Firma, Anzeige oder am Lead, der fest mit dieser Firma verknüpft ist (Graphify, PR #270).
     // Nicht bei Treffer nur über Telefon/Firmen-Schlüssel: sonst käme eine echte Firma in eine Test-Kampagne (PR #276).
     const test = f['Testdaten'] === true || allPs.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
+    const rules = opts && opts.leadRules;
+    const regular = allPs.filter((p) => !trainingAdKind(p.title));
+    // asNew: judged like a new lead (#320: from the regular ads only). pick: campaign and rule.
+    // ads (#501, restart): the new ads the restart is for. Signals and eligibility come from them alone:
+    // an old ad (other language, source no longer permitted, long offline) says nothing about the new case.
+    // What describes the company (exclusions, number of ads, size) still counts through \`company\`.
+    const judge = (asNew, pick, ads) => {
+      const jps = asNew ? regular : allPs;
+      const from = ads || jps;
+      const jphone = asNew ? ((ads ? phoneOf(byNewest(ads)) : '') || phoneOf(byNewest(jps)) || firmPhone) : matchPhone;
+      const jlead = existing && !asNew
+        ? { phone_from_ad: jphone, status: cleanText(ex['Status']), next_step: cleanText(ex['Nächster Schritt']), dnc: ex['DNC'] === true }
+        // restart: the number the lead already has counts too (it is kept, see below)
+        : { phone_from_ad: jphone || (ads ? dialablePhone(ex['Telefon']) : ''), status: '', next_step: '', dnc: false };
+      // #215: the rule decides how long after the last sighting an ad still counts as live
+      const jsignals = extractSignals(from, { now, shortageTerms: (opts && opts.shortageTerms) || [], activeDays: ruleParams(pick.rule).callableDays });
+      return { ps: jps, phone: jphone, signals: jsignals, elig: evaluateEligibility(jlead, company, ads || allPs, jsignals, { now, rule: pick.rule, keepTrainingAds: !asNew }) };
+    };
+    // #501: new ads of a known company. DNC at the company or the lead: nothing at all.
+    // Also when another Firma record that matches the same lead is DNC.
+    const leadDnc = ex['DNC'] === true || cleanText(ex['Status']) === 'dnc' || (!!group && group.dnc);
+    // The new ads of all Firma records of this lead count together: one restart, no ad left out.
+    const newAds = existing && !company.dnc && !leadDnc ? reapproachAds(existing, group.ps, opts && opts.reapproachFrom) : [];
+    // The lead was restarted for another company in this run: one restart; these ads join it.
+    const before = existing ? restarted.get(existing.id) : null;
+    if (before) {
+      // behind the new ads of the restart, before the ads the lead had already
+      const had = arr(before['Anzeige']);
+      const old = pendingAds.get(existing.id) || arr(existing['Anzeige']);
+      const add = newAds.map((p) => p.id).filter((id) => !had.includes(id));
+      before['Anzeige'] = had.filter((id) => !old.includes(id)).concat(add, had.filter((id) => old.includes(id)));
+      // the ad the lead was created for (same title), as below: only where the lead had no link at all
+      const t = cleanText(existing['Anzeigen-Titel']);
+      const first = !old.length && t ? byNewest(allPs).find((p) => p.title === t && !newAds.includes(p)) : null;
+      if (first && !before['Anzeige'].includes(first.id)) { before['Anzeige'].push(first.id); pendingAds.set(existing.id, [first.id]); }
+      continue;
+    }
+    const linkedAds = existing ? (pendingAds.get(existing.id) || arr(existing['Anzeige'])) : [];
+    let restart = null;
+    // One record starts the restart and is judged from its own ads: the one the newest new ad belongs
+    // to (the smallest id if it belongs to several). Which record comes first in the list does not matter.
+    const starter = newAds.length ? group.firmIds.filter((id) => newAds[0].firm_ids.includes(id)).sort()[0] : null;
+    if (starter === f.id && leadFinished(existing, opts && opts.maxAttempts, now)) {
+      const pick = pickCampaign(opts && opts.campaigns, rules, newAds, test, now, company);
+      const j = pick.id ? judge(true, pick, newAds) : null;
+      if (j && j.elig.status !== 'blocked') restart = { pick: pick, j: j };
+    }
     // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
     // #216: the campaign's Lead-Regel sets the eligibility parameters; no rule = defaults.
-    const kept = arr(ex['Kampagne'])[0] || '';
-    const rules = opts && opts.leadRules;
-    const picked = kept ? { id: kept, rule: ruleForCampaign(rules, kept, ps, now, company) }
-      : pickCampaign(opts && opts.campaigns, rules, ps, test, now, company);
+    // #501: a restarted lead gets its campaign anew.
+    const kept = restart ? '' : (arr(ex['Kampagne'])[0] || '');
+    // #320: a new lead is built from the regular ads only (title, contact, phone, signals, campaign).
+    // A lead that already exists is judged from all ads as before: nothing is changed in retrospect.
+    const picked = restart ? restart.pick
+      : kept ? { id: kept, rule: ruleForCampaign(rules, kept, allPs, now, company) }
+        : pickCampaign(opts && opts.campaigns, rules, existing ? allPs : regular, test, now, company);
     const campaign = picked.id;
     const rule = picked.rule;
-    // #215: the rule decides how long after the last sighting an ad still counts as live
-    const signals = extractSignals(ps, { now, shortageTerms: (opts && opts.shortageTerms) || [], activeDays: ruleParams(rule).callableDays });
-    const elig = evaluateEligibility(lead, company, allPs, signals, { now, rule, keepTrainingAds: !!existing });
+    const judged = restart ? restart.j : judge(!existing, picked);
+    const ps = judged.ps;
+    const newest = byNewest(ps);
+    const phone = judged.phone;
+    const signals = judged.signals;
+    const elig = judged.elig;
     // #357: a blocked company stays blocked with its reasons, also with an ambiguous match (no new lead).
     // That covers DNC, an earlier objection, exclusions and, since #320, only training ads.
     // Reasons that already send the company to review stay next to the new one (Graphify, PR #378).
@@ -1728,8 +1869,9 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     // #518: the number already belongs to a lead of another company
     if (!existing && phoneOfOther && elig.status !== 'blocked') { elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons : [])]; elig.status = 'needs_review'; elig.legal_basis = ''; }
     // #288: the decision of a human on a lead in review
-    const decided = existing ? applyReviewDecision(elig, existing) : { fields: {} };
-    if (existing) { elig.status = decided.status; elig.reasons = decided.reasons; elig.legal_basis = decided.legal_basis; }
+    // #501: a restarted lead is a new case for the human; the old decision does not carry over
+    const decided = existing && !restart ? applyReviewDecision(elig, existing) : { fields: {} };
+    if (existing && !restart) { elig.status = decided.status; elig.reasons = decided.reasons; elig.legal_basis = decided.legal_basis; }
     const score = scoreLead(signals, ps);
     const strat = routeStrategy(ps.filter((p) => p.online).map((p) => p.source), signals);
     const common = {
@@ -1741,17 +1883,58 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       'Score': score.score,
     };
     if (!kept && campaign) common['Kampagne'] = [campaign];
+    const liveTitles = [...new Set(newest.filter((p) => p.online).map((p) => p.title).filter(Boolean))];
+    if (restart) {
+      // #501: the call is about the newest new ad; it comes first in 'Anzeige' (dispatcher and inbound read the first link).
+      // The ads the lead was linked to before stay behind it, as history.
+      const ad = newAds[0];
+      // #518: a number that already belongs to a lead of another company is not written to this lead; a human compares the two.
+      const fillPhone = !cleanText(existing['Telefon']) && !!phone;
+      const phoneTaken = fillPhone && (ls.some((l) => l !== existing && normPhone(l['Telefon']) === phone && ofOther(l)) || restartPhones.has(phone) || createdPhones.has(phone));
+      if (phoneTaken) { elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons : [])]; elig.status = 'needs_review'; elig.legal_basis = ''; }
+      Object.assign(common, { 'Eligibility Status': elig.status, 'Eligibility Gründe': elig.reasons.join('\\n'), 'Rechtsgrundlage': elig.legal_basis || null });
+      const row = Object.assign({ id: existing.id }, common, {
+        'Status': 'new', 'Wählbar': false, 'Versuche': 0, 'Nächster Versuch': null, 'Nächster Schritt': null, 'Rückruf am': null,
+        'Prüfung Entscheidung': null, 'Prüfung Gründe': '',
+        'Anzeige': newAds.map((p) => p.id).concat(linkedAds.filter((id) => !newAds.some((p) => p.id === id))), 'Anzeigen-Titel': ad.title || '', 'Anzeigen-Datum': toIsoDate(ad.published_at) || null,
+        'Quelle Portal': [...new Set(ps.map((p) => p.source))].join(', '),
+        'Aktiv am Rekrutieren': signals.some((s) => s.id === 'active_recruiting'),
+        'Offene Rollen': liveTitles.join('\\n'), 'Anzahl Rollen': liveTitles.length,
+      });
+      // Contact data only where the lead has none (emptied by the deletion period, #154): from the ads, as for a new lead.
+      // The person named in the new ads comes first.
+      const from = newAds.concat(newest);
+      const person = from.find((p) => p.contact_name) || {};
+      const fill = { 'Telefon': phoneTaken ? '' : phone, 'Ansprechpartner': person.contact_name, 'Rolle': person.contact_role, 'E-Mail': (from.find((p) => p.contact_email) || {}).contact_email };
+      for (const k of Object.keys(fill)) if (fill[k] && !cleanText(existing[k])) row[k] = fill[k];
+      if (row['Telefon']) restartPhones.set(row['Telefon'], existing.id);
+      restarted.set(existing.id, pushUpdate(row));
+      continue;
+    }
     if (existing) {
       // Link the posting the lead was created for (same title), only where no link exists yet.
       const exTitle = cleanText(existing['Anzeigen-Titel']);
-      const linked = !arr(existing['Anzeige']).length && exTitle ? newest.find((p) => p.title === exTitle) : null;
-      out.update.push(Object.assign({ id: existing.id }, common, decided.fields, linked && linked.id ? { 'Anzeige': [linked.id] } : {}));
+      // "no link yet" also counts what another company's record linked in this run (#501)
+      // A new ad is never linked this way: after a restart that did not happen it has to stay new.
+      const linked = !linkedAds.length && exTitle ? newest.find((p) => p.title === exTitle && !newAds.includes(p)) : null;
+      // #501: new ads of a running lead are only linked (after the ad the lead is called for), so they are known from now on
+      const attach = newAds.length && !leadFinished(existing, opts && opts.maxAttempts, now)
+        ? { 'Anzeige': linkedAds.concat(linked && linked.id && !linkedAds.includes(linked.id) ? [linked.id] : [], newAds.map((p) => p.id).filter((id) => !(linked && linked.id === id) && !linkedAds.includes(id))) } : {};
+      if (attach['Anzeige']) pendingAds.set(existing.id, attach['Anzeige']);
+      else if (linked && linked.id) pendingAds.set(existing.id, [linked.id]);
+      pushUpdate(Object.assign({ id: existing.id }, common, decided.fields, linked && linked.id && !attach['Anzeige'] ? { 'Anzeige': [linked.id] } : {}, attach));
       continue;
     }
     if (elig.status === 'blocked') { out.skipped.push({ firma_id: f.id, name: company.name, reasons: elig.reasons }); continue; }
+    // #501/#518: the number was given to a restarted lead of another company in this run
+    if (phone && restartPhones.has(phone)) {
+      elig.reasons = ['phone_of_other_company', ...(elig.status === 'needs_review' ? elig.reasons.filter((x) => x !== 'phone_of_other_company') : [])];
+      elig.status = 'needs_review'; elig.legal_basis = '';
+      Object.assign(common, { 'Eligibility Status': elig.status, 'Eligibility Gründe': elig.reasons.join('\\n'), 'Rechtsgrundlage': null });
+    }
+    if (phone) createdPhones.add(phone);
     const contact = newest.find((p) => p.contact_name) || {};
-    const live = newest.filter((p) => p.online);
-    const titles = [...new Set(live.map((p) => p.title).filter(Boolean))];
+    const titles = liveTitles;
     const top = newest[0] || {};
     out.create.push(Object.assign({
       'Firma': company.name, 'Ansprechpartner': contact.contact_name || '', 'Rolle': contact.contact_role || '',
@@ -2506,7 +2689,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-21.2';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.7';
 const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
 const b = $('Aufbereiten').first().json;
 // One run per Fundort and import, like one run per pot in "Lead-Quellen (TheirStack)".
