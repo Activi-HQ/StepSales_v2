@@ -25,6 +25,7 @@ from livekit.agents import (
     AgentServer,
     AgentSession,
     AMDCategory,
+    CloseReason,
     JobContext,
     cli,
     room_io,
@@ -189,9 +190,32 @@ def on_conversation_item(item: Any, technical: dict[str, str]) -> None:
         technical["dnc_detected"] = "true"
 
 
-def fallback_outcome(technical: dict[str, str]) -> tuple[str, str]:
+def on_session_close(ev: Any, technical: dict[str, str]) -> None:
+    """#639: Merken, dass die Person aufgelegt hat. Das ist kein technischer Fehler.
+
+    Ausnahme: Die Agentin war dran (``reply_due``) und blieb stumm. Dann bleibt es ``failed``,
+    damit der Fehler-Stopp des Dispatchers (#520) einen stummen Agenten weiter erkennt."""
+    silent = technical.get("reply_due") and not technical.get("agent_spoke")
+    if getattr(ev, "reason", None) == CloseReason.PARTICIPANT_DISCONNECTED and not silent:
+        technical["hung_up"] = "true"
+
+
+def fallback_outcome(technical: dict[str, str], state: CallState) -> tuple[str, str]:
+    """Ergebnis, wenn das Modell keins gespeichert hat: Sperrwunsch, dann Zusagen, dann Technik."""
     if technical.get("dnc_detected"):
         return "dnc_requested", DNC_FALLBACK_REASON
+    note = "Gespräch ohne gespeichertes Ergebnis beendet, vom Code ergänzt: "
+    if state.second_call_booked:
+        return "second_appointment_booked", note + "Zweittermin eingetragen"
+    if state.confirmed_callback_iso:
+        return "callback_agreed", note + "Rückruf vereinbart"
+    if state.payment_link_sent:
+        return "closed", note + "Kauf zugesagt, Rechnung gesendet"
+    if state.offer_sent:
+        return "offer_promised", note + "Angebot gesendet"
+    if technical.get("hung_up") and technical["outcome"] == "failed":
+        # wie besetzt/abgelehnt: neuer Versuch nach ADR-0016 (Entscheidung Denis, 2026-12-22)
+        return "no_answer", "Person hat aufgelegt, kein Ergebnis gespeichert"
     return technical["outcome"], technical["reason"]
 
 
@@ -210,17 +234,17 @@ async def _report_technical_outcome(
         # Inbound ohne Zuordnung: kein Lead, an dem ein Ergebnis hängen könnte
         logger.info("no lead linked – technical outcome skipped")
         return
+    args: dict[str, Any] = {
+        "outcome": outcome,
+        "summary": reason,
+        "technical": True,
+        "objection_type": "none",
+        "confidence": "low",
+    }
+    if outcome == "callback_agreed":
+        args["callback_iso"] = state.confirmed_callback_iso
     try:
-        await client.call(
-            "log_call_outcome",
-            {
-                "outcome": outcome,
-                "summary": reason,
-                "technical": True,
-                "objection_type": "none",
-                "confidence": "low",
-            },
-        )
+        await client.call("log_call_outcome", args)
         state.outcome_logged = True
         state.outcome = outcome
     except (ToolRejected, ToolsUnavailable):
@@ -375,7 +399,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         # #532: Merkmal am Raum parallel zur Meldung, damit n8n ein gescheitertes Hochstufen sieht
         await asyncio.gather(
             marker.ensure(technical),
-            _report_technical_outcome(client, state, *fallback_outcome(technical)),
+            _report_technical_outcome(client, state, *fallback_outcome(technical, state)),
         )
         await _close_quietly(client)
         if tracer is not None:
@@ -406,11 +430,14 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     recorder.attach(session)
 
     @session.on("close")
-    def _on_close(_ev: object) -> None:
+    def _on_close(ev: object) -> None:
+        on_session_close(ev, technical)
         ctx.shutdown("session closed")
 
     @session.on("agent_state_changed")
     def _on_agent_state(ev: Any) -> None:
+        if ev.new_state == "speaking":
+            technical["agent_spoke"] = "true"
         hangup.on_agent_state(ev.new_state)
 
     @session.on("user_state_changed")
@@ -455,6 +482,8 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     else:
         if not await _dial_and_detect(ctx, settings, call, session, technical):
             return
+        # ab hier darf und soll die Agentin sprechen (bis dahin sperrt die Mailbox-Erkennung)
+        technical["reply_due"] = "true"
 
     async def _limit_duration() -> None:
         await asyncio.sleep(settings.max_call_seconds)
@@ -611,7 +640,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         hangup.cancel()
         await asyncio.gather(
             marker.ensure(technical),
-            _report_technical_outcome(tools_client, state, *fallback_outcome(technical)),
+            _report_technical_outcome(tools_client, state, *fallback_outcome(technical, state)),
         )
         await _close_quietly(tools_client, inbound_client)
         try:
@@ -676,11 +705,14 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     recorder.attach(session)
 
     @session.on("close")
-    def _on_close(_ev: object) -> None:
+    def _on_close(ev: object) -> None:
+        on_session_close(ev, technical)
         ctx.shutdown("session closed")
 
     @session.on("agent_state_changed")
     def _on_agent_state(ev: Any) -> None:
+        if ev.new_state == "speaking":
+            technical["agent_spoke"] = "true"
         hangup.on_agent_state(ev.new_state)
 
     @session.on("user_state_changed")

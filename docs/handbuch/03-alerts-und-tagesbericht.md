@@ -81,7 +81,7 @@ Die Zahlen sind Beispiele. „(+N Test)“ heißt: so viele Testdaten zusätzlic
 | Zeile | Achten auf |
 | --- | --- |
 | Anrufe, Gespräche | Plötzlich 0 an einem Werktag: Wählbetrieb gestoppt? Voice Control, Kachel „Wählbetrieb laut Config“ |
-| Ergebnisse | viele `failed`: technisches Problem, Issue anlegen |
+| Ergebnisse | viele `failed`: technisches Problem, Issue anlegen. `no_answer` enthält auch Personen, die mitten im Gespräch aufgelegt haben |
 | Fehler | „offen insgesamt“ größer 0: Fehler-Log ansehen und erledigen |
 
 ### Teil „Kampagnen“ und „Hinweise“ ⏳

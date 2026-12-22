@@ -68,6 +68,7 @@ async def test_offer_id_tracked_for_payment_link() -> None:
         None, offer_id="OFF-1", email="a@example.com", purchase_confirmed=True
     )
     assert state.offer_ids == ["OFF-1"]
+    assert state.payment_link_sent is True
     assert [c[0] for c in client.calls] == [
         "create_offer",
         "save_billing_address",
@@ -387,6 +388,23 @@ async def test_mail_goes_only_to_the_confirmed_address() -> None:
     await agent.send_followup(None, email="anna.neu@example.com", followup_type="recap")
     assert [c[1]["email"] for c in client.calls] == ["anna@example.com", "anna.neu@example.com"]
     assert state.mails_sent == 2
+
+
+async def test_promises_are_remembered_only_after_n8n_stored_them() -> None:
+    # #639: main.fallback_outcome meldet sie, wenn die Person danach auflegt
+    client = FakeClient()
+    agent, state = _agent(client)
+    await agent.confirm_email(None, email="a@example.com", confirmed=True)
+    await agent.send_followup(None, email="a@example.com", followup_type="recap")
+    assert not state.offer_sent
+    await agent.send_followup(None, email="a@example.com", followup_type="offer", offer_id="OFF-1")
+    await agent.schedule_second_call(None, start_iso="2026-12-01T10:30:00+01:00", topic="x")
+    assert state.offer_sent and state.second_call_booked
+
+    agent, state = _agent(FakeClient({"schedule_second_call": ToolsUnavailable("down")}))
+    with pytest.raises(ToolError):
+        await agent.schedule_second_call(None, start_iso="2026-12-01T10:30:00+01:00", topic="x")
+    assert not state.second_call_booked
 
 
 async def test_second_call_without_email_needs_no_confirmation() -> None:

@@ -110,6 +110,11 @@ class CallState:
     # 'callback_agreed' geht nur damit an n8n; sonst steht keine Einwilligung im Datensatz.
     confirmed_callback_iso: str | None = None
     mails_sent: int = 0
+    # #639: Zusagen, die n8n schon gespeichert hat. Legt die Person danach auf, meldet der Code
+    # sie als Ergebnis (main.fallback_outcome); sonst gingen sie verloren.
+    second_call_booked: bool = False
+    offer_sent: bool = False
+    payment_link_sent: bool = False
     # nur Inbound: geprüfte Kampagnen-ID nach der Zuordnung (Session Tag am Ende, #327)
     campaign_id: str | None = None
     # #360: Zustand des Hormon-Moduls, nur wenn eingeschaltet (Session Tags am Ende)
@@ -447,6 +452,8 @@ class SalesAgent(Agent):
             },
         )
         self._state.mails_sent += 1
+        if followup_type == "offer":
+            self._state.offer_sent = True
         return data
 
     @function_tool
@@ -470,6 +477,7 @@ class SalesAgent(Agent):
             args["email"] = self._mail_recipient(email)
             args["email_confirmed"] = True
         data = await self._call("schedule_second_call", args)
+        self._state.second_call_booked = True
         # Gezählt wird, solange n8n nicht ausdrücklich „nicht gesendet“ meldet. Fehlt die Angabe
         # (Wiederholung mit demselben Idempotency-Key: Antwort mit duplicate, ohne
         # confirmation_mail), ist offen, ob der erste Lauf die Mail verschickt hat. Die Obergrenze
@@ -555,6 +563,7 @@ class SalesAgent(Agent):
             },
         )
         self._state.mails_sent += 1
+        self._state.payment_link_sent = True
         return data
 
     @function_tool
