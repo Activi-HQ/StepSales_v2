@@ -4,6 +4,28 @@ Stand: 2026-12-22 (Alert und Tagesbericht veröffentlicht) · Stand je Workflow 
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
+## Stand in n8n: Rückstand auf `main` `61e8edc` übernommen (2026-12-22, #281)
+
+Auftrag Denis (Sprachchat, 2026-12-22, 20:00 Uhr): alles, was auf `main` ist, live auf Stand bringen. Stand 20:11 Uhr (Europe/Sarajevo). Nichts eingeschaltet, nichts ausgeführt; veröffentlicht nur „Alert“, das schon aktiv war.
+
+| Workflow | Vorher (Rückweg) | Nachher | Vergleich mit `compare_export.mjs` |
+| --- | --- | --- | --- |
+| Ergebnisabgleich `1uidBkcPnCccRKnb`, inaktiv | `7caa7823…` | `62abf53d-08ef-4cb3-bdb8-cb25c7fd2a76` | gleich |
+| Alert `0ClyhKXnoYzqQi3D`, **aktiv** | `e020d656-d812-450b-b5a9-1029b14b046d` | `b7a749e2-61c9-44c3-83ce-85159c1639e5`, veröffentlicht | gleich |
+| Zahlung `w3giwJuK4l2xNV4D`, inaktiv | `48f82416…` | `e3b2663e-7e76-4314-b5e4-558f4403867b` | Code 24/24, Nodes 70/70, Verbindungen 77/77; `notes` an drei Nodes; **falsche Credential an „Sign payload“** (siehe unten) |
+| Nach Zahlung `WTifjEUpn48261mn`, inaktiv | `396dfb9e…` | `020000ab-0115-4193-965c-057f10e087c3` | Code 13/13, Nodes 46/46, Verbindungen 50/50; Rest nur Standardwerte |
+| Agent-Tools `RxfOpzUAF6C7yyoa`, inaktiv | `73b514dc-6264-434b-9b58-aecc4a8dd306` | `6bb56414-9e67-40a4-8b5e-c654032ae77f` | Code 21/26, Nodes 75/75, Verbindungen 93/93, Gruppen 11/11; fünf Code-Nodes ohne Wirkung anders (siehe unten) |
+
+Offen:
+
+- **Zahlung, vor dem Einschalten:** „Sign payload“ braucht die Credential „StepSales Stripe Webhook Test“ (Typ Crypto, Signing Secret aus Stripe). Es gibt sie in n8n noch nicht. n8n hat beim Anlegen des Nodes von selbst „StepSales TheirStack Webhook Secret“ zugeordnet, auch beim zweiten Versuch. Folge: Echte Stripe-Ereignisse werden mit 400 abgelehnt, gebucht wird nichts.
+- **Agent-Tools:** „Packages result“, „Qualify: compute“, „Payment link: check“, „Channels: options“ und „Billing address: compute“ haben noch den alten gemeinsamen Vorspann. Es fehlen nur Kommentare und drei Hilfsfunktionen, die diese Nodes nicht aufrufen.
+- **TheirStack-Import** `bwVQgIeJ0JszhvjT` (inaktiv, `37e61b07…`): `theirstack-core` steht auf dem Stand vor `2026-12-22.2` (#641). Der geänderte Suchfilter wird im Import nicht verwendet.
+- **Löschfrist Leads** `uacEgAhxJw4RBGwt` (aktiv, `f324b669…`): #640, Punkt 9 ist nicht übernommen. Löscht Daten endgültig und braucht ein eigenes „bestätige“.
+- **Nicht geprüft:** ein Lauf mit den neuen Ständen.
+
+Bei den übrigen StepSales-Workflows aus `src/` war der Code beim Abgleich (ca. 20:05 Uhr) gleich.
+
 ## Stand in n8n: Inbound live, Lead-Workflows auf `main` `69137a6` (2026-12-22, #645)
 
 Freigabe Denis im Chat, 2026-12-22, 17:57 Uhr („setzet alles live“ zu Agent-Deploy, Inbound, `Neuanlauf am`, „Leads aus Firmen“ und Lead-Import). Uhrzeiten Europe/Sarajevo.
