@@ -161,7 +161,7 @@ Code ohne Doku ist nicht fertig.
 
 ## 7. Secrets und Daten
 
-- Secrets nur in `.env` (git-ignoriert), LiveKit-Cloud-Secrets, n8n-Credentials. `.env.example` enthält nur Namen.
+- Secrets nur in `.env` (git-ignoriert), LiveKit-Cloud-Secrets, n8n-Credentials oder, für das Dashboard, Cloudflare-Worker-Secrets. `.env.example` enthält nur Namen.
 - n8n-Exporte ohne Credential-Daten committen; Webhook-Secrets nie im Klartext.
 - Keine echten Leads, Telefonnummern, E-Mails oder Transkripte im Repo; Testdaten klar als fiktiv kennzeichnen.
 - Geleakte Secrets sofort rotieren und im Issue vermerken (siehe `SECURITY.md`).
