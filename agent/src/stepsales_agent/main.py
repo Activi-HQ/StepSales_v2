@@ -40,6 +40,7 @@ from .config import DEFAULT_BACKEND_MODEL, Settings, load_settings
 from .dnc_guard import DNC_FALLBACK_REASON, detects_dnc
 from .dnc_marker import DncMarker
 from .hormones import HormoneController
+from .human_guard import detects_human_request
 from .inbound import InboundAgent, InboundState, match_to_context
 from .models import build_llm, build_vad
 from .n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
@@ -188,10 +189,14 @@ def _technical_from_sip(exc: api.SipCallError) -> tuple[str, str]:
 
 
 def on_conversation_item(item: Any, technical: dict[str, str]) -> None:
-    """DNC-Sicherung: Sperrwunsch der Person merken, falls das Modell ihn nicht speichert."""
-    if getattr(item, "role", None) != "user":
-        return
+    """Sperrwunsch (DNC) und Wunsch nach einem Menschen (#637) merken, falls das Modell ihn
+    nicht speichert."""
+    role = getattr(item, "role", None)
     text = item.text_content if hasattr(item, "text_content") else None
+    if detects_human_request(role, text):
+        technical["human_requested"] = "true"
+    if role != "user":
+        return
     if detects_dnc(text) and not technical.get("dnc_detected"):
         # eigener Schlüssel: spätere technical.update (Zeitlimit o. Ä.) überschreiben ihn nicht
         logger.info("dnc request detected in user speech")
@@ -210,6 +215,8 @@ def on_session_close(ev: Any, technical: dict[str, str]) -> None:
 
 def fallback_outcome(technical: dict[str, str], state: CallState) -> tuple[str, str]:
     """Ergebnis, wenn das Modell keins gespeichert hat: Sperrwunsch, dann Zusagen, dann Technik."""
+    if technical.get("human_requested"):
+        state.human_requested = True  # geht unten in _report_technical_outcome mit (#637)
     if technical.get("dnc_detected"):
         return "dnc_requested", DNC_FALLBACK_REASON
     note = "Gespräch ohne gespeichertes Ergebnis beendet, vom Code ergänzt: "
@@ -221,6 +228,8 @@ def fallback_outcome(technical: dict[str, str], state: CallState) -> tuple[str, 
         return "closed", note + "Kauf zugesagt, Rechnung gesendet"
     if state.offer_sent:
         return "offer_promised", note + "Angebot gesendet"
+    if state.human_requested:
+        return "callback_agreed", note + "Person möchte einen Menschen sprechen"
     if technical.get("hung_up") and technical["outcome"] == "failed":
         # wie besetzt/abgelehnt: neuer Versuch nach ADR-0016 (Entscheidung Denis, 2026-12-22)
         reason = "Person hat aufgelegt, kein Ergebnis gespeichert"
@@ -240,7 +249,11 @@ async def _report_technical_outcome(
     Ergebnis gespeichert hat (z. B. Rückruf); n8n stuft das Ergebnis dann auf dnc_requested hoch.
     """
     upgrade_to_dnc = outcome == "dnc_requested" and state.outcome != "dnc_requested"
-    if state.outcome_logged and not upgrade_to_dnc:
+    # #637: Der Wunsch nach einem Menschen geht auch nach einem gespeicherten Ergebnis noch raus.
+    # Ein Sperrwunsch geht vor.
+    human = state.human_requested and "dnc_requested" not in (outcome, state.outcome)
+    human_open = human and not state.human_reported
+    if state.outcome_logged and not upgrade_to_dnc and not human_open:
         return
     if not getattr(client, "lead_id", "x"):
         # Inbound ohne Zuordnung: kein Lead, an dem ein Ergebnis hängen könnte
@@ -255,10 +268,14 @@ async def _report_technical_outcome(
     }
     if outcome == "callback_agreed":
         args["callback_iso"] = state.confirmed_callback_iso
+    if human:
+        args["human_requested"] = True
     try:
         await client.call("log_call_outcome", args)
+        state.human_reported = human
+        if not state.outcome_logged or upgrade_to_dnc:
+            state.outcome = outcome
         state.outcome_logged = True
-        state.outcome = outcome
     except (ToolRejected, ToolsUnavailable):
         # n8n-Ergebnisabgleich findet Anrufe ohne Ergebnis und setzt sie auf Prüfung. Einen
         # Sperrwunsch über einem älteren Ergebnis sieht er nicht: dafür das Merkmal (#532).

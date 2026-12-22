@@ -256,6 +256,8 @@ Regeln:
 16. **Fehler-Log ohne Links:** `Lead-ID` und `Call-ID` sind Textfelder. Ein Log-Eintrag darf im Fehlerfall nie an einer ungültigen Verknüpfung scheitern.
 17. **Fehler-Log ohne Geheimnisse:** keine Secrets, keine Gesprächsinhalte, keine Kontaktdaten von Leads; nur IDs.
 
+**Person will einen Menschen sprechen (#637, 2026-12-22, nur Quelltext):** kein neues Feld und kein neuer Auswahlwert. Merkmal am Lead ist `Fehlernotiz` mit „Person möchte einen Menschen sprechen“, solange `Wählbar` aus ist; das schaltet nur ein Mensch wieder ein. „Agent-Tools“ schreibt dazu einen Eintrag je Lead ins `Fehler-Log` (`Kurztext` = „Person möchte einen Menschen sprechen · <Lead-ID>“, Stufe `error`). Bei einem neuen Wunsch oder einem späteren Sperrwunsch überschreibt es ihn und setzt `Alert gesendet` und `Erledigt` zurück. Der Text der `Fehlernotiz` darf deshalb erst weg, wenn der Kollege angerufen hat. Ablauf: [`pilot-ablaeufe.md`](../docs/runbooks/pilot-ablaeufe.md), Abschnitt 7.
+
 18. **Das Dashboard liest per Feldname** (wie n8n, Regel aus dem Kopf dieser Datei). Wer eines dieser Felder umbenennt, ändert `dashboard/src/airtable.ts` im selben PR:
 
     | Tabelle | Felder |

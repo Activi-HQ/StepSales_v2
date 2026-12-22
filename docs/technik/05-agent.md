@@ -127,7 +127,7 @@ Neun Tools gehen über den Tools-Webhook an n8n. Dazu kommt `end_call` (LiveKit,
 | `schedule_second_call` | Zweittermin eintragen; `topic` ist Pflicht | mit `email` nur an die Adresse aus `confirm_email` |
 | `save_billing_address` | bestätigte Rechnungsanschrift speichern | nur mit `confirmed=true` |
 | `send_payment_link` | Rechnung zu einem Angebot auslösen | nur für eine `offer_id` aus diesem Gespräch, mit `purchase_confirmed=true`, nach `save_billing_address` in diesem Gespräch und an die Adresse aus `confirm_email` |
-| `log_call_outcome` | Ergebnis speichern, genau einmal am Ende | – |
+| `log_call_outcome` | Ergebnis speichern, genau einmal am Ende; mit `human_requested`, wenn die Person einen Menschen sprechen will (#637) | den Wunsch meldet der Code am Ende nach, falls das Modell ihn nicht gespeichert hat (`human_guard.py`); ein Sperrwunsch geht vor |
 | `end_call` | auflegen | – |
 | `lookup_caller`, `link_inbound_call`, `create_inbound_lead` | nur Inbound: Anrufer zuordnen | verknüpft werden nur Leads, die n8n vorgeschlagen hat |
 | `update_hormones` | nur mit eingeschaltetem Hormon-Modul (#360): Das Backend-Modell meldet die Gesprächslage; läuft im Agent, kein Webhook. Anleitung: [08 Hormon-Modul](08-hormone.md) | unbekannte Lage → `neutral`, unbekannte Stärke → `mittel`; der genannte Grund wird nicht gespeichert |

@@ -42,6 +42,7 @@ Leads mit `Wählbar` = aus und einer `Fehlernotiz` stehen in Voice Control in de
 | „<Zeit> Anruf <Call-ID> ohne Ergebnis – bitte prüfen“ oder „… ohne Ergebnis beendet (room_finished) – bitte prüfen“ | Gespräch endete ohne gespeichertes Ergebnis (Ergebnisabgleich, LiveKit-Ereignisse) | Anruf in `Anrufe` ansehen (nur IDs notieren). War es technisch, Lead wieder freigeben |
 | „<Zeit> Dispatch fehlgeschlagen (<Call-ID>): …“ | LiveKit hat den Anruf nicht angenommen (Dispatcher); dazu stoppt der Fehler-Stopp das Wählen | Ursache klären ([`kill-switch.md`](../runbooks/kill-switch.md)), dann freigeben |
 | „Zweittermin am <Zeit> nicht gewählt – neu vereinbaren“ | Zweittermin wurde 45 Minuten nach Beginn nicht geführt (z. B. Kampagne pausiert) | Termin neu vereinbaren, dann freigeben |
+| „<Zeit> Person möchte einen Menschen sprechen – Kollege ruft zurück bis Ende <Tag>“ | Wunsch im Gespräch (Agent-Tools, #637) | nicht freigeben, bevor der Kollege angerufen hat; Ablauf: [`pilot-ablaeufe.md`](../runbooks/pilot-ablaeufe.md), Abschnitt 7 |
 | Ergebnis `wrong_person` oder `failed` am letzten Anruf | Agentin hat falsche Person oder einen Fehler gemeldet | Daten am Lead prüfen |
 
 Belege: [`ergebnisabgleich.ts`](../../n8n/workflows/src/ergebnisabgleich.ts), [`livekit-ereignisse.ts`](../../n8n/workflows/src/livekit-ereignisse.ts), [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts); `wrong_person` und `failed`: [Vertrag](../contracts/tools-webhook.md), `log_call_outcome`.

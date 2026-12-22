@@ -13,6 +13,7 @@ const T_REGELN = { __rl: true, mode: 'id', value: expr("{{ $('Channels: options'
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
 const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
 const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
+const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
 const MAIL_WF = { __rl: true, mode: 'id', value: '9uPWJkD0fqWwTC2R', cachedResultName: 'StepSales – Mail senden' };
 const ZAHLUNG_WF = { __rl: true, mode: 'id', value: 'w3giwJuK4l2xNV4D', cachedResultName: 'StepSales – Zahlung' };
 const DISPATCH_WF = { __rl: true, mode: 'id', value: '24V2NkLhWgBrSgWW', cachedResultName: 'StepSales – Dispatcher' };
@@ -1152,6 +1153,45 @@ const outcome = a.outcome;
 if (!(technical ? TECH.concat(AGENT) : AGENT).includes(outcome)) return reject('outcome_invalid', 'outcome ungültig');
 if (call && Array.isArray(call['Lead']) && call['Lead'].length && call['Lead'][0] !== lead.id) return reject('call_lead_mismatch', 'Anruf gehört zu einem anderen Lead');
 const now = DateTime.now().setZone(tz);
+// #637: Die Person will einen Menschen sprechen. Ein Kollege ruft zurück (Entscheidung Denis, 2026-12-22), intern bis
+// Ende des nächsten Werktags. Die Agentin ruft nicht an, bis ein Mensch Wählbar wieder einschaltet. Merkmal ist die
+// Fehlernotiz, solange Wählbar aus ist. Gemeldet wird über das Fehler-Log: „Alert“ schickt error per Telegram und Mail
+// und versucht es bei jedem Lauf erneut, bis eine Nachricht rausging. Ein Sperrwunsch geht vor.
+const HUMAN = 'Person möchte einen Menschen sprechen';
+const humanWish = a.human_requested === true && outcome !== 'dnc_requested';
+const humanOpen = lead['Wählbar'] !== true && String(lead['Fehlernotiz'] || '').includes(HUMAN);
+const humanDue = () => {
+  const off = String(cfg.sperrtage || '').split(/[\\s,;]+/);
+  let d = now.plus({ days: 1 });
+  for (let g = 0; g < 90 && (d.weekday > 5 || off.includes(d.toISODate())); g += 1) d = d.plus({ days: 1 });
+  return d.setLocale('de').toFormat('ccc, dd.MM.yyyy');
+};
+// Schon zugesagte Zeiten braucht der Kollege: Die Agentin ruft dann nicht an, und „Rückruf am“ wird geleert.
+const humanAgreed = (result) => {
+  const raw = String(a.callback_iso || lead['Rückruf am'] || '').trim();
+  const d = DateTime.fromISO(raw, { zone: tz });
+  const day = d.setLocale('de').toFormat('ccc, dd.MM.yyyy');
+  const unit = raw.includes('W') ? 'week' : raw.includes('T') ? 'minute' : 'day';
+  // Vergangen heißt erledigt, z. B. der Rückruf, der gerade geführt wird
+  const when = !d.isValid || d < now.startOf(unit) ? '' : unit === 'week' ? 'Woche ab ' + day : unit === 'day' ? day : day + d.toFormat(', HH:mm') + ' Uhr';
+  return (when ? ' Vereinbart: ' + when + '.' : '') + (result === 'second_appointment_booked' ? ' Zweittermin in Termine.' : '');
+};
+// Ein Eintrag je Lead; Alert gesendet = aus, damit auch ein neuer Wunsch oder der Sperrwunsch gemeldet wird. Nur IDs (Regel 17).
+const humanLog = (text) => ({
+  'Kurztext': HUMAN + ' · ' + lead.id, 'Zeit': now.toUTC().toISO(), 'Quelle': 'n8n', 'Stufe': 'error', 'Workflow': 'StepSales – Agent-Tools',
+  'Meldung': text + ' Lead: https://airtable.com/appLXW1HK6fe213yO/tblaT64e3mBSfULhx/' + lead.id,
+  'Lead-ID': lead.id, 'Call-ID': req.call_id, 'Alert gesendet': false, 'Erledigt': false, 'Testdaten': lead['Testdaten'] === true,
+});
+const holdForHuman = (u, result) => {
+  const due = humanDue();
+  const agreed = humanAgreed(result);
+  // Notizen zur Planung der Agentin („Standard-Rückruf gesetzt“) gelten nicht mehr, andere bleiben stehen
+  const old = result !== 'callback_agreed' && u['Fehlernotiz'] ? ' · ' + u['Fehlernotiz'] : '';
+  Object.assign(u, { 'Wählbar': false, 'Slot': null, 'Nächster Versuch': null, 'Rückruf am': null });
+  u['Fehlernotiz'] = now.toFormat('dd.MM.yyyy HH:mm') + ' ' + HUMAN + ' – Kollege ruft zurück bis Ende ' + due + '.' + agreed + old;
+  return humanLog(lead['DNC'] === true ? 'Achtung, am Lead steht ein Sperrwunsch: vor einem Anruf klären.' : 'Rückruf durch den Callcenter-Vertrieb bis Ende ' + due + '.' + agreed);
+};
+const noHumanCall = () => humanLog('Nicht mehr anrufen: Sperrwunsch nach dem Wunsch, einen Menschen zu sprechen.');
 if (call && call['Ergebnis']) {
   const prev = call['Ergebnis'];
   // #516: Ein Sperrwunsch geht nie verloren. Er stuft ein schon gespeichertes Ergebnis hoch (z. B. erst
@@ -1176,7 +1216,14 @@ if (call && call['Ergebnis']) {
       rec['Zusammenfassung'] = [old, note].filter(Boolean).join('\\n');
     }
     const info = upgrade ? { upgraded_from: prev } : { repaired: true };
-    return [{ json: Object.assign(rec, { _action: 'store', _lead: ud, _response: ok(Object.assign({ stored: true, outcome: 'dnc_requested' }, info)) }) }];
+    if (humanOpen) ud['Fehlernotiz'] = null;
+    return [{ json: Object.assign(rec, { _action: 'store', _lead: ud, _log: humanOpen ? noHumanCall() : null, _response: ok(Object.assign({ stored: true, outcome: 'dnc_requested' }, info)) }) }];
+  }
+  // #637: Wunsch nach dem gespeicherten Ergebnis oder Wiederholung nach gescheitertem Lead-Update: nachtragen
+  if (humanWish && prev !== 'dnc_requested' && recent) {
+    const uh = { id: lead.id, 'Reserviert bis': null };
+    const lh = holdForHuman(uh, prev);
+    return [{ json: { 'Call-ID': req.call_id, 'Ergebnis': prev, _action: 'store', _lead: uh, _log: lh, _response: ok({ stored: true, outcome: prev, human_requested: true }) } }];
   }
   return [{ json: { _action: 'done', _response: ok({ stored: false, already_logged: true, outcome: prev }) } }];
 }
@@ -1298,7 +1345,15 @@ else if (outcome === 'no_answer' || outcome === 'voicemail') {
 }
 else if (outcome === 'failed') { u['Wählbar'] = false; note('Technischer Abbruch: ' + summary.slice(0, 300)); }
 else { u['Wählbar'] = false; }
-return [{ json: Object.assign(callRec, { _action: 'store', _lead: u, _response: ok({ stored: true, outcome: outcome, next_attempt: u['Nächster Versuch'] || null }) }) }];`
+// #637: zuletzt, damit kein Ergebnis oben den Lead wieder freigibt
+let log = null;
+if (humanWish) log = holdForHuman(u, outcome);
+else if (humanOpen && outcome === 'dnc_requested') { u['Fehlernotiz'] = null; log = noHumanCall(); }
+else if (humanOpen) {
+  Object.assign(u, { 'Wählbar': false, 'Nächster Versuch': null });
+  if (u['Fehlernotiz']) u['Fehlernotiz'] = lead['Fehlernotiz'] + ' · ' + u['Fehlernotiz']; // Merkmal bleibt erhalten
+}
+return [{ json: Object.assign(callRec, { _action: 'store', _lead: u, _log: log, _response: ok(Object.assign({ stored: true, outcome: outcome, next_attempt: u['Nächster Versuch'] || null }, humanWish ? { human_requested: true } : {})) }) }];`
     }
   },
   output: [{ json: { 'Call-ID': 'call-TEST-0001', Ergebnis: 'offer_promised', _action: 'store', _lead: { id: 'recTESTLEAD000001' }, _response: { ok: true, data: { stored: true } } } }]
@@ -1320,7 +1375,7 @@ const outcomeUpsertCall = node({
     parameters: {
       resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE,
       columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Call-ID'], schema: [{ id: 'Call-ID', displayName: 'Call-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] },
-      options: { typecast: true, ignoreFields: '_action,_lead,_response' }
+      options: { typecast: true, ignoreFields: '_action,_lead,_log,_response' }
     },
     credentials: AT
   },
@@ -1364,6 +1419,31 @@ const outcomeRefill = node({
   output: [{ json: { executionId: '1234' } }]
 });
 
+const outcomeHuman = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Outcome: human request', parameters: { mode: 'runOnceForAllItems', jsCode: `const l = $('Outcome: decide').first().json._log;
+return l ? [{ json: l }] : [];` } },
+  output: [{ json: { Kurztext: 'Person möchte einen Menschen sprechen · recTESTLEAD000001', Stufe: 'error' } }]
+});
+
+const outcomeHumanLog = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Outcome: log human request',
+    notes: '#637: „Alert“ (alle 10 Min.) schickt den Eintrag per Telegram und Mail. Scheitert das Schreiben, steht der Wunsch noch als Fehlernotiz am Lead (Prüfliste).',
+    onError: 'continueRegularOutput',
+    retryOnFail: true,
+    parameters: {
+      resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG,
+      columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Kurztext'], schema: [{ id: 'Kurztext', displayName: 'Kurztext', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] },
+      options: { typecast: true }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOG00000000001' } }]
+});
 
 // #136 Schritt 4: Kanal-Empfehlung aus dem Katalog. Preis = Kanäle.Verkaufspreis netto aus Airtable (#460, kanalPreis).
 // Der Einkauf verlässt „Channels result“ nie, der Listenpreis nur mit Schalter. Kanal ohne gültigen Verkaufspreis: nicht angeboten.
@@ -1667,7 +1747,7 @@ return [{ json: ok({ kanaele: e.passend, regel: e.regel, hint: 'Erst den ersten 
   output: [{ json: { ok: true, data: { kanaele: [] } } }]
 });
 
-const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link: nur mit Config.payment_enabled = true und Rechnungsanschrift am Lead; ruft „StepSales – Zahlung“ auf, Stripe verschickt die Rechnung (ADR-0024)\n- save_billing_address: bestätigte Rechnungsanschrift am Lead (ADR-0025)\n- #523: Anruf↔Lead zentral nach „Find call“ für alle schreibenden Tools (call_lead_mismatch); Mails und Rechnung nur mit email_confirmed bzw. purchase_confirmed aus dem Agent-Code', [webhookTrigger, validate], { color: 4 });
+const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link: nur mit Config.payment_enabled = true und Rechnungsanschrift am Lead; ruft „StepSales – Zahlung“ auf, Stripe verschickt die Rechnung (ADR-0024)\n- save_billing_address: bestätigte Rechnungsanschrift am Lead (ADR-0025)\n- #523: Anruf↔Lead zentral nach „Find call“ für alle schreibenden Tools (call_lead_mismatch); Mails und Rechnung nur mit email_confirmed bzw. purchase_confirmed aus dem Agent-Code\n- #637: human_requested sperrt den Lead für die Agentin, bis ein Mensch ihn freigibt, und schreibt ins Fehler-Log; „Alert“ meldet es', [webhookTrigger, validate], { color: 4 });
 
 export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .add(webhookTrigger)
@@ -1706,6 +1786,8 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
     .onFalse(respondBad))
   .add(outcomeUpdateLead)
   .to(outcomeRefill)
+  .add(outcomeUpdateLead)
+  .to(outcomeHuman.to(outcomeHumanLog))
   .add(terminBuild)
   .to(terminCreate.to(terminLeadPayload.to(terminUpdateLead.to(terminHasEmail
     .onTrue(terminMailInput.to(terminSendMail.to(terminResult)))
