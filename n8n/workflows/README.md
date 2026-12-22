@@ -652,8 +652,8 @@ Nur Quelltext, **nicht in n8n übernommen**. Vorher ging die Mail `material` nie
 
 | Workflow | Node | Änderung |
 | --- | --- | --- |
-| Agent-Tools | Follow-up: list channels | neu, zwischen „Follow-up: list packages“ und „Follow-up: prepare“: aktive Kanäle (eine Airtable-Abfrage mehr je `send_followup`) |
-| Agent-Tools | Follow-up: prepare | `material` baut `kanaluebersicht` aus `kanal_ids` (Name, Laufzeit, Leistungen, ohne Preis); ohne gültige Kanäle `kanal_ids_missing`, `kanal_ids_invalid` oder `kanal_not_found` |
+| Agent-Tools | Follow-up: list channels | neu, zwischen „Follow-up: list packages“ und „Follow-up: prepare“: aktive Kanäle (eine Airtable-Abfrage mehr je `send_followup`); scheitert das Lesen, läuft der Zweig weiter (`onError`), nur `material` antwortet `channels_unavailable` |
+| Agent-Tools | Follow-up: prepare | `material` baut `kanaluebersicht` aus `kanal_ids` (Name, Laufzeit, Leistungen, ohne Preis); ohne gültige Kanäle `kanal_ids_missing`, `kanal_ids_invalid`, `kanal_not_found` oder `channels_unavailable` |
 | Mail senden | Render mail | ohne Wert für `{{rueckruf}}` entfällt dessen Zeile, statt den Versand zu blockieren |
 
 Reihenfolge, je Schritt mit eigenem „bestätige“: 1. Vorlage `material_v1` in Airtable (Text in [`airtable/mail-vorlagen.md`](../../airtable/mail-vorlagen.md), vorher Freigabe durch Denis), 2. „Mail senden“, dann „Agent-Tools“ nach n8n, 3. Agents deployen (Argument `kanal_ids`). Zwischen den Schritten geht die Mail wie heute nicht raus; Angebot und Zusammenfassung laufen durchgehend weiter. Rückfall: Quelltext von `main` vor #627 übernehmen und die alte Vorlage eintragen.

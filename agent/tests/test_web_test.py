@@ -181,7 +181,11 @@ def test_web_test_true_is_case_insensitive(monkeypatch) -> None:
 async def test_fake_material_mail_needs_known_channels_like_n8n() -> None:
     client = FakeToolsClient(call_id=ROOM)
     args = {"email": "t@example.invalid", "email_confirmed": True, "followup_type": "material"}
-    for ids, code in ((None, "kanal_ids_missing"), (["recUNBEKANNT000001"], "kanal_not_found")):
+    for ids, code in (
+        (None, "kanal_ids_missing"),
+        (["recWEBTESTKANAL01"] * 2, "kanal_ids_invalid"),
+        (["recUNBEKANNT000001"], "kanal_not_found"),
+    ):
         with pytest.raises(ToolRejected) as exc:
             await client.call("send_followup", args | {"kanal_ids": ids})
         assert exc.value.code == code
