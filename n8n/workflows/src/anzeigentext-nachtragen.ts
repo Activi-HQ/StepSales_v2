@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.10';
+const LEAD_CORE_VERSION = '2026-12-22.11';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1167,11 +1167,16 @@ function trimContactName(raw, needTwo) {
   const tokens = cleanText(raw).replace(/^Herrn\\b/, 'Herr').split(' ');
   const lead = [];
   while (tokens.length && (/^(Frau|Herr)$/.test(tokens[0]) || new RegExp('^' + PERSON_TITLE + '$').test(tokens[0]))) lead.push(tokens.shift());
-  const isWord = (t) => NOT_A_NAME.test(t.replace(/[.,]$/, '')) || ROLE_WORD.test(t);
+  // #645: "Freitag" is also a surname. It is one where the surname is still missing ("Frau Freitag",
+  // "Peter Freitag"); after a surname it is the weekday ("Frau Muster Freitag 9 bis 12 Uhr").
+  // shortcut: a first name missing in FIRST_NAMES counts as a surname, extend the list when one turns up.
+  const isFreitag = (t, i) => /^Freitag[.,]?$/.test(t) && lead.length + i > 0
+    && tokens.slice(0, i).every((b) => PARTICLE_WORD.test(b) || FIRST_NAMES.has(b.toLowerCase().split('-')[0]));
+  const isWord = (t, i) => !isFreitag(t, i) && (NOT_A_NAME.test(t.replace(/[.,]$/, '')) || ROLE_WORD.test(t));
   // Only a compound counts ("Musterschule"); the bare word "Schule" can be a surname (Graphify, PR #548).
   const isPlace = (t) => { const w = t.replace(/[.,]$/, ''); return PLACE_WORD_END.test(w) && !/^(schule|zentrum)$/i.test(w); };
   // Trailing words, place words and particles go: "Erika Muster Über", "Erika Muster von der" (#494, sample 2026-12-18).
-  while (tokens.length > 1 && (isWord(tokens[tokens.length - 1]) || isPlace(tokens[tokens.length - 1]) || PARTICLE_WORD.test(tokens[tokens.length - 1]))) tokens.pop();
+  while (tokens.length > 1 && (isWord(tokens[tokens.length - 1], tokens.length - 1) || isPlace(tokens[tokens.length - 1]) || PARTICLE_WORD.test(tokens[tokens.length - 1]))) tokens.pop();
   // A place word in the middle of a name stays (a surname may end like that); a "name" of place words only is none.
   if (!tokens.length || tokens.some(isWord) || tokens.every(isPlace)) return '';
   if (needTwo && tokens.filter((t) => !PARTICLE_WORD.test(t)).length < 2) return '';
@@ -1732,8 +1737,8 @@ function leadFinished(lead, maxAttempts, now, deletionMonths) {
 }
 
 // #630: portals for 'Quelle Portal'. The agent opens with "the ad <Anzeigen-Titel> you saw on <Quelle Portal>",
-// so only portals count where that very job is online, the ad's own first. Is it online nowhere (a new lead can be
-// built from an ad that went offline), the ad's own portal is named: that is where it was seen.
+// so only portals count where that very job is online, the ad's own first. Is it online nowhere,
+// the ad's own portal is named: that is where it was seen.
 function adPortals(ad, postings) {
   if (!ad) return '';
   const same = (postings || []).filter((p) => p !== ad && !!ad.title && p.title === ad.title);
@@ -2037,7 +2042,8 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     if (phone) createdPhones.add(phone);
     const contact = newest.find((p) => p.contact_name) || {};
     const titles = liveTitles;
-    const top = newest[0] || {};
+    // #645: the call is about the newest ad that is online
+    const top = newest.find((p) => p.online) || {};
     out.create.push(Object.assign({
       'Firma': company.name, 'Ansprechpartner': contact.contact_name || '', 'Rolle': contact.contact_role || '',
       'Telefon': phone, 'E-Mail': (newest.find((p) => p.contact_email) || {}).contact_email || null,

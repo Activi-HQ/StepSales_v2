@@ -160,7 +160,7 @@ Annahmen von Claude, nicht vom Owner entschieden:
 | Quoten beziehen sich auf Anrufe mit Ergebnis | – | `callStats` |
 | Rückruf gilt als überfällig nach | 60 Minuten | `CALLBACK_OVERDUE_MINUTES` |
 | Angebot „läuft bald ab“ | Frist endet in höchstens 2 Tagen | `OFFER_EXPIRING_DAYS` |
-| Anruf ohne Ergebnis gilt als hängen geblieben nach | `max_call_seconds` + 5 Minuten | `STUCK_GRACE_SECONDS` |
+| Anruf ohne Ergebnis gilt als hängen geblieben nach | `max_call_seconds` + 5 Minuten; Regel wie im Dispatcher: 60 bis 1800, leer, `0` oder keine Zahl → 600 (#640) | `stuckAfter` |
 
 ## Schutz der Airtable-Base
 

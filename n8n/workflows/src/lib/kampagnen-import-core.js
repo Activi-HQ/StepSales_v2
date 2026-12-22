@@ -8,7 +8,7 @@
 //   get Aktiv = false, Scraping aktiv = false. Rechtsgrundlage and Leitfaden-Version are never set.
 // - Nothing is overwritten and nothing is deleted.
 
-const KAMPAGNEN_IMPORT_VERSION = '2026-12-22.1';
+const KAMPAGNEN_IMPORT_VERSION = '2026-12-22.2';
 
 // The keywords docs/kampagnen/kampagne.schema.json uses. Same list as KNOWN in
 // agent/tests/test_kampagne_vorlage.py; a test compares both. An unknown keyword throws: a rule
@@ -25,6 +25,10 @@ const KI_AUSLOESER = ['Denis', 'Adel'];
 // most 5 MB per file; a bigger file is refused before anything is written.
 const KI_DATEI_FELD = 'Aufnahme-Datei';
 const KI_DATEI_MAX_BYTES = 5000000;
+// Dispatcher and agent (ITEM_MAX in campaign.py) reject a guide with a longer line; an objection and its
+// answer share one line, which the schema cannot express. Counted with .length like okLines in the
+// dispatcher (an emoji counts twice): by code points a line could pass here and be skipped there.
+const KI_ZEILE_MAX = 300;
 const KI_FIELD_ID = /^fld[A-Za-z0-9]{14}$/;
 // What a second run may do with a campaign that already exists: only add (same decision).
 const KI_WAHL = ['nichts', 'fehlendes_ergaenzen'];
@@ -282,7 +286,7 @@ function kiFileText(file) {
 // Checks beyond the schema. They only cover what Airtable would refuse in the middle of the write
 // (a date that does not exist, a select value Airtable does not have) or what the row format
 // cannot carry (two entries with the same name, "=>" inside an objection, a whole-number field with decimals),
-// or what does not fit into an attachment.
+// or what does not fit into an attachment, or a line that dispatcher and agent would reject later.
 // file has passed kiSchemaErrors. choices: { quellen, einsatz, kanal_art } from airtable/schema.json.
 function kiExtraErrors(file, choices) {
   const out = [];
@@ -318,6 +322,7 @@ function kiExtraErrors(file, choices) {
       if (!kiLine(e.einwand)) add(base + '.einwand', 'leer');
       else if (kiLine(e.einwand).indexOf('=>') >= 0) add(base + '.einwand', 'trennzeichen_im_text');
       if (!kiLine(e.antwort)) add(base + '.antwort', 'leer');
+      if (kiObjectionLine(e).length > KI_ZEILE_MAX) add(base, 'zeile_zu_lang');
     });
   });
   file.aktionen.forEach((a, i) => {
@@ -333,6 +338,10 @@ function kiExtraErrors(file, choices) {
     }
   });
   return out;
+}
+
+function kiObjectionLine(e) {
+  return kiLine(e.einwand) + ' => ' + kiLine(e.antwort);
 }
 
 function kiConvert(kind, v) {
@@ -371,7 +380,7 @@ function kiPlan(file, choices, opts) {
   const leitfaeden = file.leitfaeden.map((lf) => {
     const row = kiRow(lf, KI_MAP_LEITFADEN);
     row['Einsatz'] = kiEinsatz(lf.portal, choices);
-    const objections = lf.einwaende.map((e) => kiLine(e.einwand) + ' => ' + kiLine(e.antwort)).join('\n');
+    const objections = lf.einwaende.map(kiObjectionLine).join('\n');
     if (objections) row['Einwände'] = objections;
     // Never usable by a call as imported: no Version, Status Entwurf, no release.
     row['Status'] = 'Entwurf';
