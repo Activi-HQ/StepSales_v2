@@ -1,0 +1,49 @@
+# Lokaler Entwurf: nicht aktiv. Zielpfad erst nach Freigabe:
+# .github/workflows/claude-mentions.yml auf dem Default Branch
+name: Claude Code – Erwähnungen
+
+'on':
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  claude:
+    # issue_comment gilt für die Konversation auf Issues und PRs.
+    # Absichtlich kein Inline-Review, kein Trigger durch Issue-/PR-Text.
+    if: >-
+      github.repository == 'dsactivi-2/StepSales_v2' &&
+      github.actor == 'dsactivi-2' &&
+      github.triggering_actor == github.actor &&
+      github.event.comment.user.login == github.actor &&
+      github.event.comment.user.type == 'User' &&
+      github.event.comment.author_association == 'OWNER' &&
+      startsWith(github.event.comment.body, '@claude ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Vertrauenswürdigen Default-Branch-Stand auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Claude Code – Analyse und Kommentar
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1, aufgelöst 2026-12-22
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          allow_fork_prs: 'false'
+          restrict_untrusted_prs: 'true'
+          include_comments_by_actor: dsactivi-2
+          claude_args: >-
+            --max-turns 5
+            --permission-mode default
+            --settings '{"disableAllHooks":true}'
+            --strict-mcp-config
+            --tools "Read,Glob,Grep"
+            --disallowedTools "Bash,PowerShell,Edit,Write,NotebookEdit,Read(./.git/**),mcp__github_ci__*,mcp__github_file_ops__*"
