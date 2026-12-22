@@ -81,7 +81,7 @@ const pickAktion = (list, ctx, cap) => {
   return { id: h.id, name: txt(h['Aktion']).slice(0, 80), prozent: pct(h), fest: h['Art'] === 'fester_aktionsrabatt', gueltig_bis: day(h['Gültig bis']) || null };
 };
 // #460 (Entscheidung Denis, 2026-12-16): Der Preis eines Kanals steht fest in Airtable, n8n rechnet nichts.
-// Verkauft wird zu Kanäle.Verkaufspreis netto, nie darunter (kein Rabatt, keine Aktion auf Kanal-Angebote).
+// Verkauft wird zu Kanäle.Verkaufspreis netto; darunter nur mit dem Rabatt des Kanals (kanalMaxRabatt). Aktionen gelten nicht.
 // Anbietbar nur mit Einkauf > 0, Marktpreis (Listenpreis SC) > 0 und Verkaufspreis >= Einkauf; sonst null (fail-closed).
 // Der Einkauf verlässt n8n nie, der Marktpreis nur mit Config.kanal_listenpreis_nennen (ADR-0038, „Channels result“).
 // Liegt der Verkaufspreis über dem Marktpreis, bleibt der Kanal anbietbar (Entscheidung Denis, 2026-12-22, #435).
@@ -91,6 +91,16 @@ const kanalPreis = (r) => {
   const vk = Number(r['Verkaufspreis netto']);
   if (!Number.isFinite(ek) || ek <= 0 || !Number.isFinite(mp) || mp <= 0 || !Number.isFinite(vk) || vk <= 0 || vk < ek) return null;
   return Math.round(vk * 100) / 100;
+};
+// #460 (Entscheidung Denis, 2026-12-22): Höchstrabatt je Kanal aus Kanäle.Max Rabatt % (Zahl, 10 = 10 %). Leer, nicht lesbar
+// oder außerhalb 0–100 = kein Rabatt (fail-closed). Nie unter Einkauf: Reicht der Abstand für den eingetragenen
+// Wert nicht, gibt es keinen Rabatt. Nie einen Wert aus dem Einkauf ableiten, sonst ließe er sich ausrechnen.
+const kanalMaxRabatt = (r) => {
+  const vk = kanalPreis(r);
+  if (vk === null) return 0;
+  const cap = Math.floor(Math.round(capPct(r['Max Rabatt %']) * 1000) / 100) / 10;
+  const ek = Number(r['Einkauf netto']);
+  return vk * (100 - cap) / 100 >= ek ? cap : 0;
 };
 `;
 
@@ -397,7 +407,8 @@ const offerFindPackage = node({
 });
 
 // #136 Schritt 5: Kanäle für ein Angebot aus Kanal-Positionen (create_offer mit kanal_ids). Nur aktive; Einkauf bleibt in n8n.
-// #460: Preis je Kanal = Verkaufspreis netto aus Airtable (kanalPreis), kein Rabatt.
+// #460: Preis je Kanal = Verkaufspreis netto aus Airtable (kanalPreis), Höchstrabatt je Kanal = Max Rabatt % (kanalMaxRabatt).
+// Ohne Feldliste: Airtable lehnt eine Abfrage mit einem Feld ab, das es noch nicht gibt (Max Rabatt %).
 const offerFindChannels = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -405,10 +416,10 @@ const offerFindChannels = node({
     name: 'Offer: find channels',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kanal', 'Art', 'Laufzeit Tage', 'Einkauf netto', 'Listenpreis SC', 'Verkaufspreis netto'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}' },
     credentials: AT
   },
-  output: [{ json: { id: 'recKANAL000000001', Kanal: 'StepStone (30 Tage)', 'Laufzeit Tage': 30, 'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Verkaufspreis netto': 990 } }]
+  output: [{ json: { id: 'recKANAL000000001', Kanal: 'StepStone (30 Tage)', 'Laufzeit Tage': 30, 'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Verkaufspreis netto': 990, 'Max Rabatt %': 5 } }]
 });
 
 const offerFindActions = node({
@@ -457,17 +468,19 @@ if (ids && ids.length) {
   if (ids.length > 3 || new Set(ids).size !== ids.length) return reject('kanal_ids_invalid', 'Ein bis drei verschiedene kanal_ids aus kanaele_empfehlen');
   const active = rows('Offer: find channels');
   positionen = [];
+  const caps = [];
   for (const id of ids) {
     const r = active.find((c) => c.id === id);
     const preis = r ? kanalPreis(r) : null;
     if (!r || preis === null) return reject('kanal_not_found', 'Kanal nicht gefunden, nicht aktiv oder ohne gültigen Verkaufspreis: ' + id.slice(0, 40));
     // gleicher Preis wie kanaele_empfehlen: Verkaufspreis netto aus Airtable (#460)
     arts[r.id] = r['Art'] || null;
+    caps.push(kanalMaxRabatt(r));
     positionen.push({ kanal_id: r.id, name: String(r['Kanal'] || '').trim(), laufzeit_tage: r['Laufzeit Tage'] == null ? null : Number(r['Laufzeit Tage']), preis_netto: preis });
   }
   list = Math.round(positionen.reduce((s, p) => s + p.preis_netto * 100, 0)) / 100;
-  // #460: nie unter dem Verkaufspreis. Deckel 0 → keine Aktion passt (pickAktion verlangt Prozent > 0 und <= Deckel).
-  max = 0;
+  // Bei mehreren Kanälen gilt der kleinste Höchstrabatt: So bleibt jeder Kanal in seiner Grenze und über Einkauf.
+  max = Math.min(...caps);
   name = positionen.map((p) => p.name).join(' + ');
 } else {
   if (!pkg) return reject('package_not_found', 'Paket nicht gefunden oder nicht aktiv');
@@ -477,12 +490,13 @@ if (ids && ids.length) {
   name = pkg['Name'];
 }
 const campaign = [].concat(lead['Kampagne'] || [])[0] || '';
-const akt = pickAktion(rows('Offer: find actions'), { campaign: campaign, portal: lead['Quelle Portal'], pkg: positionen ? null : pkg.id, channels: positionen ? positionen.map((p) => ({ id: p.kanal_id, art: arts[p.kanal_id] })) : [] }, max);
+const akt = pickAktion(rows('Offer: find actions'), { campaign: campaign, portal: lead['Quelle Portal'], pkg: positionen ? null : pkg.id, channels: positionen ? positionen.map((p) => ({ id: p.kanal_id, art: arts[p.kanal_id] })) : [] }, positionen ? 0 : max);
+// Kanäle: Deckel 0 → keine Aktion passt (#460; pickAktion verlangt Prozent > 0 und <= Deckel).
 // fester Aktionsrabatt gilt immer; „verhandlungsrabatt_bis“ ersetzt den Höchstwert (nie über dem Deckel).
 if (akt && !akt.fest) max = akt.prozent;
 let d = a.discount_percent == null ? 0 : Number(a.discount_percent);
 if (!Number.isFinite(d) || d < 0) return reject('discount_invalid', 'Rabatt ungültig');
-if (positionen && d > 0) return reject('discount_not_allowed', 'Kanal-Angebote gibt es nur zum Verkaufspreis, ohne Rabatt');
+if (positionen && d > 0 && max === 0) return reject('discount_not_allowed', 'Auf diese Auswahl gibt es keinen Rabatt');
 if (akt && akt.fest) d = akt.prozent;
 if (!(d <= Math.min(max, 100))) return reject('discount_too_high', 'Rabatt über ' + max + ' % ist nicht freigegeben');
 let reason = String(a.discount_reason || '').trim();
@@ -1462,7 +1476,7 @@ const feldArg = String(a.berufsfeld || '').trim().toLowerCase();
 const feld = BERUFSFELDER.includes(feldArg) ? feldArg : null;
 const campaign = [].concat($('Get lead').first().json.Kampagne || ($('Get lead').first().json.fields || {}).Kampagne || [])[0] || '';
 const portal = $('Get lead').first().json['Quelle Portal'] || ($('Get lead').first().json.fields || {})['Quelle Portal'];
-// #460: kein Rabatt auf Kanal-Angebote; Deckel 0 → pickAktion liefert nie eine Aktion.
+// #460: Aktionen gelten nicht für Kanal-Angebote; Deckel 0 → pickAktion liefert nie eine Aktion.
 const kmax = 0;
 const acts = rowsIf('Channels: find actions');
 // #438 (ADR-0038 1.2): Aussagen nur aus der Tabelle Marketing-Aussagen, fail-closed. Geliefert wird eine Aussage nur mit
@@ -1507,6 +1521,7 @@ const kanalOut = (c, grund) => Object.assign({
   art: c.r['Art'] || null,
   laufzeit_tage: c.r['Laufzeit Tage'] == null ? null : Number(c.r['Laufzeit Tage']),
   preis_netto: c.preis,
+  max_rabatt_prozent: kanalMaxRabatt(c.r),
   pitch: txt(c.r['Pitch (1 Satz)']) || null,
   leistungen: leistungenOf(c.r['Leistungen']),
   aussagen: aussagenFor(c.r.id),

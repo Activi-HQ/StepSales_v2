@@ -4,7 +4,7 @@
 - **Für wen:** Denis. Preise legt nur er fest ([Handbuch, „Wer darf was“](README.md#wer-darf-was)).
 - **Dauer der Testpreise:** bis zum ersten echten Kunden (Entscheidung Denis, 2026-12-22, 13:27 Uhr, #460).
 
-**Kurz:** Du änderst eine Zahl in Airtable. Mehr ist nicht nötig, kein Code und kein Deploy. Die Agentin verkauft genau zu dieser Zahl, nie darunter.
+**Kurz:** Du änderst eine Zahl in Airtable. Mehr ist nicht nötig, kein Code und kein Deploy. Die Agentin verkauft zu dieser Zahl. Rabatt gibt sie nur, wenn du ihn beim Kanal erlaubst (`Max Rabatt %`), und nie unter unseren Einkaufspreis.
 
 ## Wo die Preise stehen
 
@@ -15,6 +15,7 @@ Airtable → Base **StepSales** → Tabelle **Kanäle**. Jede Zeile ist ein Kana
 | `Verkaufspreis netto` | Was der Kunde bezahlt, ohne Mehrwertsteuer | **Ja, das ist dein Preis** |
 | `Listenpreis SC` | Marktpreis: was der Kanal laut Liste kostet | Ja, wenn sich der Listenpreis ändert |
 | `Einkauf netto` | Was wir selbst bezahlen. Die Agentin erfährt ihn nie | Nur, wenn sich unser Einkauf ändert |
+| `Max Rabatt %` | Höchster Rabatt auf diesen Kanal. 10 heißt 10 %, leer oder 0 heißt kein Rabatt. **Das Feld ist noch nicht angelegt, und die Regel läuft noch nicht in n8n (Stand 2026-12-22)** | Ja, das ist dein Spielraum für die Agentin |
 | `Aktiv` | Häkchen an: Der Kanal darf angeboten werden | Ja, zum Ein- und Ausschalten |
 | `Rabatt zum Marktpreis %` | Rechnet Airtable selbst aus. Nur zur Ansicht | Nein |
 
@@ -37,6 +38,13 @@ Airtable → Base **StepSales** → Tabelle **Kanäle**. Jede Zeile ist ein Kana
 Soll ein Kunde mit altem Angebot den neuen Preis bekommen, braucht er ein neues Angebot.
 
 Der Preis beeinflusst auch die Auswahl: Passen zwei Kanäle gleich gut, kommt der günstigere zuerst. Nennt der Kunde ein Budget, fallen teurere Kanäle weg.
+
+## Rabatt erlauben
+
+- Trage je Kanal in `Max Rabatt %` die Zahl ein, zum Beispiel `10`. Leer heißt: kein Rabatt.
+- **Nie unter Einkauf:** Führt der eingetragene Rabatt unter `Einkauf netto`, gibt es auf diesen Kanal **gar keinen** Rabatt. Beispiel: Einkauf 700 €, Verkauf 770 €, eingetragen 10. 10 % wären 693 €, also gibt es keinen Rabatt. Trage dann einen kleineren Wert ein, hier höchstens 9. Das System kürzt nicht selbst, damit die Agentin unseren Einkaufspreis nicht ausrechnen kann.
+- **Mehrere Kanäle in einem Angebot:** Es gilt der kleinste Wert. Ist ein Kanal ohne Eintrag dabei, gibt es auf das ganze Angebot keinen Rabatt.
+- Rabatt-Aktionen einer Kampagne gelten nicht für Kanäle.
 
 ## Wann ein Kanal nicht angeboten wird
 
@@ -89,7 +97,7 @@ Hat ein Kunde schon einen falschen Preis bekommen: [Vorfall-Runbook](../runbooks
 | Aussage | Quelle |
 | --- | --- |
 | Preis = `Verkaufspreis netto`; wann ein Kanal nicht anbietbar ist | [`agent-tools.ts`](../../n8n/workflows/src/agent-tools.ts), Funktion `kanalPreis` |
-| Kein Rabatt auf Kanäle | `agent-tools.ts`, Node „Offer: calculate“ (`discount_not_allowed`) |
+| Höchstrabatt je Kanal, nie unter Einkauf | `agent-tools.ts`, Funktion `kanalMaxRabatt` und Node „Offer: calculate“ |
 | Jeder Aufruf liest Airtable neu; Reihenfolge und Budget | `agent-tools.ts`, Nodes „List active channels“, „Offer: find channels“, „Channels result“ |
 | Altes Angebot behält seinen Preis, auch auf der Rechnung | [`schema.md`](../../airtable/schema.md), `Angebote.Positionen`; [`zahlung.ts`](../../n8n/workflows/src/zahlung.ts) (`Endpreis`, `Positionen`) |
 | Kein anbietbarer Kanal → Testbetrieb | [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts), Node „Find offerable channels“; `schema.md`, Regel 3 |

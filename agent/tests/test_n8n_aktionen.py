@@ -112,7 +112,7 @@ def test_last_day_counts_fully_in_config_timezone() -> None:
 
 
 def test_channels_never_show_action() -> None:
-    """#460: Kanal-Angebote nur zum Verkaufspreis; eine Aktion mindert sie nie."""
+    """#460: Eine Aktion mindert Kanal-Angebote nie; ohne „Max Rabatt %“ ist der Höchstrabatt 0."""
     nodes = _channel_nodes({"branche": "Altenpflege", "region": "Berlin"})
     nodes["Get lead"] = [dict(LEAD, Kampagne=[CAMP])]
     nodes["Load config"].append(
@@ -124,4 +124,4 @@ def test_channels_never_show_action() -> None:
     ]
     data = first_json(run_node(CHANNELS, nodes=nodes, now=NOW))["data"]
     assert data["kanaele"]
-    assert all(k["aktion"] is None for k in data["kanaele"])
+    assert all(k["aktion"] is None and k["max_rabatt_prozent"] == 0 for k in data["kanaele"])

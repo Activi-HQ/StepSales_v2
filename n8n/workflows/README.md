@@ -533,6 +533,15 @@ Die neuen Formen ohne Anrede gelten nur, wenn der Name wie eine Person aussieht:
 - Übernahme nach n8n: „Lead-Quellen (TheirStack)“, „Leads aus Firmen“, „TheirStack-Import“ betten `lead-core` ein.
 - Bestand nachtragen: Der Einmal-Workflow „Anzeigentext nachtragen“ liest `Kontakt Name` nicht neu aus dem gespeicherten Text. Ein Nachtrag für `Stellenanzeigen.Kontakt Name` (und danach `Leads.Ansprechpartner`) ist nicht gebaut. Ein Probelauf ohne Schreiben würde auch die Quote über alle Anzeigen messen.
 
+## Quelltext weiter als n8n: Höchstrabatt je Kanal (#460, 2026-12-22)
+
+**Nur Quelltext. In n8n und in Airtable ist nichts geändert.** Entscheidung Denis (Chat, 2026-12-22, 15:40 und 15:45 Uhr): Rabatt auf Kanäle ist erlaubt, mit eigenem Prozentsatz je Kanal in Airtable, nie unter Einkaufspreis. Ersetzt für den Rabatt die Entscheidung vom 2026-12-16 unten.
+
+- „Agent-Tools“: neue Hilfsfunktion `kanalMaxRabatt` (liest `Kanäle.Max Rabatt %`; leer oder unlesbar = 0; läge der Rabatt unter `Einkauf netto`, ebenfalls 0). `create_offer` lehnt mehr ab (`discount_too_high`, bei 0 `discount_not_allowed`); bei mehreren Kanälen zählt der kleinste Wert. `kanaele_empfehlen` und `kanal_suchen` liefern `max_rabatt_prozent`. Aktionen gelten weiter nicht für Kanäle.
+- **Reihenfolge, je mit „bestätige“:** 1. Feld `Max Rabatt %` (Zahl) in `Kanäle` anlegen. 2. „Agent-Tools“ übernehmen. 3. Agent deployen. Fehlt das Feld noch, läuft alles weiter, nur ohne Rabatt („Offer: find channels“ liest deshalb ohne Feldliste).
+- Rechnung und Angebotsmail kennen den Rabatt schon (`Rabatt`, `Rabattgrund`, `Endpreis`).
+- Tests: `agent/tests/test_n8n_workflows.py` (`test_offer_channel_discount_*`), `test_web_test.py`. Rückfall: vorherige Version in n8n; oder `Max Rabatt %` leeren, dann gibt es sofort keinen Rabatt mehr.
+
 ## Quelltext weiter als n8n: Kanal-Preis aus Airtable (#460, 2026-12-16)
 
 Entscheidung Denis (Sprachchat, 2026-12-16): n8n rechnet keinen Kanal-Preis mehr. „Agent-Tools“ (`kanaele_empfehlen`, `create_offer` mit `kanal_ids`) nimmt `Kanäle.Verkaufspreis netto` genau so, wie er eingetragen ist; kein Rabatt (`discount_not_allowed`), keine Aktion. Anbietbar nur mit Einkauf > 0, `Listenpreis SC` (Marktpreis) > 0 und Verkaufspreis ≥ Einkauf (Hilfsfunktion `kanalPreis`). „Find offerable channels“ in Dispatcher und Tagesbericht hat dieselbe Regel in der Formel. `Config.aufschlag_prozent` und `kanal_max_rabatt_prozent` liest kein Workflow mehr.
