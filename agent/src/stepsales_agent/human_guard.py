@@ -24,16 +24,27 @@ _PERSON = (
 )
 _WISH = re.compile(
     r"\b(will|wollen|möchten?|würden?|lieber|kann\s+ich|könnte\s+ich|können\s+wir|können\s+sie"
-    r"|verbinden\s+sie|geben\s+sie)\b.*\b" + _PERSON,
+    r"|verbinden\s+sie|geben\s+sie)\b.*\b"
+    + _PERSON
+    # Nur „ich“: „Wir brauchen einen Menschen zum Telefonieren“ ist eine offene Stelle
+    + rf"|\bich\s+brauche\s+(\w+\s+)?{_PERSON}\s+zum\s+(sprechen|reden)\b",
     re.IGNORECASE,
 )
 _TALK = re.compile(r"\b(sprechen|reden|telefonieren|verbinden|geben)\b", re.IGNORECASE)
-# Suche nach Bewerbern, Frage nach der KI („ob ich mit einem Menschen spreche“) oder Verneinung.
-# „Kann ich nicht mit einem Menschen sprechen?“ ist dagegen ein höflicher Wunsch.
+# „Kann ich (bitte) nicht mit einem Menschen sprechen?“ ist ein höflicher Wunsch, keine Verneinung.
+_POLITE_NOT = re.compile(
+    r"\b((kann|könnte)\s+ich|können\s+(wir|sie\s+(mich|uns)))"
+    r"((\s+(bitte|denn|vielleicht|auch|mal|einfach|doch)){0,2})\s+nicht\b",
+    re.IGNORECASE,
+)
+# Suche nach Bewerbern (Verb und Person im selben Satzteil, auch über einen Relativsatz), Frage nach
+# der KI („ob ich mit einem Menschen spreche“) oder Verneinung.
+_HIRE = r"\b(einstellen|suchen|finden|brauchen)\b"
 _VETO = re.compile(
-    r"\b(einstellen|suchen|finden|brauchen)\b"
+    rf"{_HIRE}([^,]*,\s*(der|die|das)\b)?[^,]*\b{_PERSON}"
+    rf"|\b{_PERSON}(\s*,\s*(der|die|das)\b[^,]*,)?[^,]*{_HIRE}"
     rf"|\bob\b.*\b{_PERSON}"
-    rf"|(?<!kann\sich\s)(?<!könnte\sich\s)(?<!können\swir\s)\bnicht\s+(\w+\s+){{0,2}}?mit\s+{_PERSON}",
+    rf"|\bnicht\s+(\w+\s+){{0,2}}?mit\s+{_PERSON}",
     re.IGNORECASE,
 )
 
@@ -46,6 +57,6 @@ def detects_human_request(role: str | None, text: str | None) -> bool:
     if role != "user":
         return False
     return any(
-        _WISH.search(s) and _TALK.search(s) and not _VETO.search(s)
+        _WISH.search(s) and _TALK.search(s) and not _VETO.search(_POLITE_NOT.sub(r"\1", s))
         for s in re.split(r"[.!?;]+", " ".join(text.split()))
     )
