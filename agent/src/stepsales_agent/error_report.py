@@ -13,8 +13,8 @@ from typing import Any
 logger = logging.getLogger("stepsales.errors")
 
 MAX_ERRORS = 10
-# Links, E-Mail-Adressen und Ziffernfolgen (auch „0151 234-5678“)
-_PRIVATE = re.compile(r"\w+://\S+|\S+@\S+|\+?\d[\d ()/.-]{2,}\d")
+# Links, E-Mail-Adressen, Werte in '…' und Ziffernfolgen (auch „0151 234-5678“)
+_PRIVATE = re.compile(r"\w+://\S+|\S+@\S+|'[^']*'|\+?\d[\d ()/.-]{2,}\d")
 
 
 class ErrorCollector(logging.Handler):
@@ -31,7 +31,9 @@ class ErrorCollector(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         exc = record.exc_info[0].__name__ if record.exc_info and record.exc_info[0] else ""
-        text = _PRIVATE.sub("…", str(record.msg))[:150]
+        # Nach „: “ und ab Zeile 2 setzen LiveKit und asyncio den Text der Ausnahme ein.
+        fixed = re.split(r": |\n", str(record.msg), maxsplit=1)[0]
+        text = _PRIVATE.sub("…", fixed)[:150]
         line = f"{record.name}: {text}" + (f" ({exc})" if exc else "")
         if line in self.counts or len(self.counts) < MAX_ERRORS:
             self.counts[line] += 1

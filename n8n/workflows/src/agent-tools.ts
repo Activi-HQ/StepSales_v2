@@ -191,7 +191,7 @@ const errorEntry = node({
       jsCode: `const req = $('Validate request').first().json;
 const errors = (Array.isArray(req.args.errors) ? req.args.errors : []).slice(0, 10).map((e) => '- ' + String(e).slice(0, 250));
 return [{ json: {
-  'Kurztext': 'Fehler der Agentin · ' + req.call_id,
+  'Kurztext': 'Fehler der Agentin · ' + req.call_id + ' · ' + req.seq,
   'Zeit': DateTime.now().toUTC().toISO(),
   'Stufe': 'error',
   'Quelle': 'agent',
@@ -203,7 +203,7 @@ return [{ json: {
 } }];`
     }
   },
-  output: [{ json: { Kurztext: 'Fehler der Agentin · call-TEST-0001', Stufe: 'error' } }]
+  output: [{ json: { Kurztext: 'Fehler der Agentin · call-TEST-0001 · 1', Stufe: 'error' } }]
 });
 
 const errorStore = node({
@@ -211,7 +211,7 @@ const errorStore = node({
   version: 2.2,
   config: {
     name: 'Error report: store',
-    notes: 'Ein Eintrag je Anruf (Kurztext). Scheitert das Schreiben, bricht der Lauf nicht ab: Eine verlorene Fehlermeldung soll nicht über den Fehler-Stopp das Wählen stoppen.',
+    notes: 'Ein Eintrag je Meldung (Call-ID und seq im Kurztext, Wiederholungen schreiben nichts doppelt). Scheitert das Schreiben, bricht der Lauf nicht ab: Eine verlorene Fehlermeldung soll nicht über den Fehler-Stopp das Wählen stoppen.',
     onError: 'continueRegularOutput',
     retryOnFail: true,
     parameters: {

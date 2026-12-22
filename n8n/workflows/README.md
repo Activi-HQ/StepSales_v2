@@ -11,7 +11,7 @@ Nur Quelltext, **nicht in n8n**. „Agent-Tools“, neuer Zweig zwischen „Requ
 | Node | Aufgabe |
 | --- | --- |
 | Error report? (IF) | `tool` = `report_error` → neuer Zweig, alles andere weiter nach „Load config“ wie bisher |
-| Error report: entry (Code) | Zeile fürs `Fehler-Log`: `Kurztext` = `Fehler der Agentin · <Call-ID>`, Stufe `error`, Quelle `agent`, höchstens 10 Meldungen |
+| Error report: entry (Code) | Zeile fürs `Fehler-Log`: `Kurztext` = `Fehler der Agentin · <Call-ID> · <seq>`, Stufe `error`, Quelle `agent`, höchstens 10 Meldungen |
 | Error report: store (Airtable) | Upsert über `Kurztext`, `onError: continueRegularOutput` |
 | Respond error report | `{"ok": true, "data": {"stored": …}}` |
 

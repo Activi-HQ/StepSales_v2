@@ -50,9 +50,23 @@ async def test_errors_are_bundled_without_values(collector: ErrorCollector) -> N
     assert tool == "report_error" and args["test"] is True
     assert args["errors"] == [
         "livekit.agents: the model did not start speaking ×2",
-        "livekit.agents: invalid metadata: %s",
+        "livekit.agents: invalid metadata",
         "livekit.agents: call to … / … / … failed",
         "livekit.agents: dial failed (ValueError)",
+    ]
+
+
+async def test_exception_text_inside_the_message_is_dropped(collector: ErrorCollector) -> None:
+    # so bauen LiveKit und asyncio ihre Meldungen (f-String, mehrere Zeilen)
+    lk.error(f"AgentSession is closing due to unrecoverable error: {ValueError('Anna Test')}")
+    lk.error(f"error in participant entrypoint run for '{'Anna Test'}'")
+    logging.getLogger("asyncio").error(
+        "Task exception was never retrieved\nfuture: <Task exception=ValueError('Anna Test')>"
+    )
+    assert list(collector.counts) == [
+        "livekit.agents: AgentSession is closing due to unrecoverable error",
+        "livekit.agents: error in participant entrypoint run for …",
+        "asyncio: Task exception was never retrieved",
     ]
 
 
@@ -107,7 +121,8 @@ def test_entry_for_the_error_log(src: str, errors: Any) -> None:
     req = _validate(src, args={"errors": errors, "test": True})
     nodes = {"Validate request": [req]}
     out = first_json(run_node(extract_js(src, "Error report: entry"), nodes=nodes))
-    assert out["Kurztext"] == "Fehler der Agentin · inbound-abc"
+    # seq: eine zweite Meldung im selben Anruf überschreibt die erste nicht
+    assert out["Kurztext"] == "Fehler der Agentin · inbound-abc · 4"
     assert (out["Stufe"], out["Quelle"], out["Testdaten"]) == ("error", "agent", True)
     first = "- a: x\n- b: y\n" if isinstance(errors, list) else "- ohne Angabe\n"
     assert out["Meldung"].startswith(first)

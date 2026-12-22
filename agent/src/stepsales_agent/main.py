@@ -29,6 +29,7 @@ from livekit.agents import (
     CloseEvent,
     CloseReason,
     JobContext,
+    JobExecutorType,
     cli,
     room_io,
 )
@@ -336,7 +337,8 @@ def build_server(settings: Settings) -> AgentServer:
             "backend model deviates from the code default",
             extra={"backend_model": settings.backend_model, "default": DEFAULT_BACKEND_MODEL},
         )
-    server = AgentServer()
+    # Ein Prozess je Gespräch: ErrorCollector (#697) hängt am Root-Logger des Prozesses.
+    server = AgentServer(job_executor_type=JobExecutorType.PROCESS)
     # on_session_end läuft vor dem Hochladen des Session-Berichts (Tags am Ende, #327)
     server.rtc_session(
         agent_name=settings.agent_name,
