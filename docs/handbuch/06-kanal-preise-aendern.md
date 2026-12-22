@@ -42,7 +42,7 @@ Der Preis beeinflusst auch die Auswahl: Passen zwei Kanäle gleich gut, kommt de
 ## Rabatt erlauben
 
 - Trage je Kanal in `Max Rabatt %` die Zahl ein, zum Beispiel `10`. Leer heißt: kein Rabatt.
-- **Nie unter Einkauf:** Würde der Rabatt unter `Einkauf netto` führen, erlaubt das System weniger. Beispiel: Einkauf 700 €, Verkauf 770 €, eingetragen 10. 10 % wären 693 €, also erlaubt das System nur 5 % (731,50 €). Es geht in Fünferschritten herunter, damit die Agentin unseren Einkaufspreis nicht ausrechnen kann.
+- **Nie unter Einkauf:** Führt der eingetragene Rabatt unter `Einkauf netto`, gibt es auf diesen Kanal **gar keinen** Rabatt. Beispiel: Einkauf 700 €, Verkauf 770 €, eingetragen 10. 10 % wären 693 €, also gibt es keinen Rabatt. Trage dann einen kleineren Wert ein, hier höchstens 9. Das System kürzt nicht selbst, damit die Agentin unseren Einkaufspreis nicht ausrechnen kann.
 - **Mehrere Kanäle in einem Angebot:** Es gilt der kleinste Wert. Ist ein Kanal ohne Eintrag dabei, gibt es auf das ganze Angebot keinen Rabatt.
 - Rabatt-Aktionen einer Kampagne gelten nicht für Kanäle.
 

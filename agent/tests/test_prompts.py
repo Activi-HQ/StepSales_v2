@@ -83,6 +83,7 @@ def test_discount_rules_present(call_ctx) -> None:
     assert "nie zu Beginn" in text
     assert "Normal gilt der genannte Preis." in text
     assert "geh nie darüber" in text and "der Preis fest ist" in text
+    assert text.index("nie als Lockmittel") < text.index("Ist keiner möglich, sag freundlich")
     assert "max_rabatt_prozent" not in text  # Feldnamen kennt nur das Backend
     assert "max_rabatt_prozent ist der höchste Rabatt je Kanal und nur intern" in (
         backend_instructions(make_settings())

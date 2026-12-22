@@ -93,14 +93,14 @@ const kanalPreis = (r) => {
   return Math.round(vk * 100) / 100;
 };
 // #460 (Entscheidung Denis, 2026-12-22): Höchstrabatt je Kanal aus Kanäle.Max Rabatt % (Zahl, 10 = 10 %). Leer, nicht lesbar
-// oder außerhalb 0–100 = kein Rabatt (fail-closed). Nie unter Einkauf: Reicht der Abstand nicht, geht es in
-// Fünferschritten herunter (10 → 5 → 0). Der genaue Abstand geht nie nach außen, sonst ließe sich der Einkauf ausrechnen.
+// oder außerhalb 0–100 = kein Rabatt (fail-closed). Nie unter Einkauf: Reicht der Abstand für den eingetragenen
+// Wert nicht, gibt es keinen Rabatt. Nie einen Wert aus dem Einkauf ableiten, sonst ließe er sich ausrechnen.
 const kanalMaxRabatt = (r) => {
   const vk = kanalPreis(r);
   if (vk === null) return 0;
   const cap = Math.floor(Math.round(capPct(r['Max Rabatt %']) * 1000) / 100) / 10;
   const ek = Number(r['Einkauf netto']);
-  return vk * (100 - cap) / 100 >= ek ? cap : Math.max(0, Math.floor((vk - ek) * 20 / vk) * 5);
+  return vk * (100 - cap) / 100 >= ek ? cap : 0;
 };
 `;
 

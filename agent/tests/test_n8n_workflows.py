@@ -672,7 +672,7 @@ def test_offer_channel_discount_within_cap(
     ("cap", "percent", "code"),
     [
         (10, 11, "discount_too_high"),
-        (50, 26, "discount_too_high"),  # Einkauf 700 von 980 (28,5 %): Fünferschritt 25
+        (29, 1, "discount_not_allowed"),  # 29 % von 980 läge unter Einkauf 700: gar kein Rabatt
         (0, 1, "discount_not_allowed"),
         (None, 1, "discount_not_allowed"),
         ("viel", 1, "discount_not_allowed"),
@@ -689,19 +689,20 @@ def test_offer_channel_discount_rejected(
 
 
 def test_offer_channel_discount_never_below_purchase_price(agent_tools_src: str) -> None:
-    """Fall aus #460: Einkauf 700, Verkauf 770, 10 % eingetragen → 5 %, nie 693 €."""
+    """Fall aus #460: Einkauf 700, Verkauf 770, 10 % eingetragen → kein Rabatt, nie 693 €."""
     js = extract_js(agent_tools_src, "Offer: calculate")
 
-    def run(percent: float) -> dict[str, Any]:
+    def run(percent: float, cap: float = 10) -> dict[str, Any]:
         nodes = _channel_offer(
             {"kanal_ids": ["recK1"], "discount_percent": percent, "discount_reason": "Sofort"}
         )
-        nodes["Offer: find channels"][0].update({"Verkaufspreis netto": 770, "Max Rabatt %": 10})
+        nodes["Offer: find channels"][0].update({"Verkaufspreis netto": 770, "Max Rabatt %": cap})
         return first_json(run_node(js, nodes=nodes))
 
-    assert run(10)["_response"]["error"]["code"] == "discount_too_high"
-    assert run(9)["_response"]["error"]["code"] == "discount_too_high"  # 9 % verriete den Einkauf
-    assert run(5)["Endpreis"] == 731.5
+    assert run(10)["_response"]["error"]["code"] == "discount_not_allowed"
+    # auch 1 % nicht: Ein abgeleiteter Wert verriete den Einkauf
+    assert run(1)["_response"]["error"]["code"] == "discount_not_allowed"
+    assert run(9, cap=9)["Endpreis"] == 700.7
 
 
 @pytest.mark.parametrize("caps", [(10, 5), (5, 10)])
