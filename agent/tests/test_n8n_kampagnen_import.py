@@ -624,6 +624,22 @@ def test_objection_line_over_the_limit_is_refused() -> None:
     assert lib("KI_ZEILE_MAX") == ITEM_MAX
 
 
+@pytest.mark.parametrize(("emojis", "ok"), [(138, True), (139, False)])
+def test_objection_line_is_counted_like_the_dispatcher_counts(emojis: int, ok: bool) -> None:
+    """Ein Emoji zählt im Dispatcher doppelt (``.length``). Nach Codepoints gezählt käme die Zeile
+    durch den Import, und der Dispatcher würde den Leitfaden später übergehen (#661)."""
+    entry = {"einwand": "\U0001f600" * emojis, "antwort": "a" * 20}
+    data = datei()
+    data["leitfaeden"][0]["einwaende"] = [entry]
+    assert request({"datei": data})["valid"] is ok
+    line = f"{entry['einwand']} => {entry['antwort']}"
+    assert len(line) < ITEM_MAX
+    source = extract_js(load_src("dispatcher.ts"), "Select calls")
+    helpers = re.findall(r"^const (?:lines|okLines) = .*$", source, re.M)
+    assert len(helpers) == 2
+    assert run_node("\n".join([*helpers, f"return okLines({js(line)});"])) is ok
+
+
 def test_error_list_is_capped() -> None:
     data = datei()
     data["lead_regel"]["suchbegriffe"] = [1] * 500

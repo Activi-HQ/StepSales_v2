@@ -53,7 +53,8 @@ const KI_AUSLOESER = ['Denis', 'Adel'];
 const KI_DATEI_FELD = 'Aufnahme-Datei';
 const KI_DATEI_MAX_BYTES = 5000000;
 // Dispatcher and agent (ITEM_MAX in campaign.py) reject a guide with a longer line; an objection and its
-// answer share one line, which the schema cannot express.
+// answer share one line, which the schema cannot express. Counted with .length like okLines in the
+// dispatcher (an emoji counts twice): by code points a line could pass here and be skipped there.
 const KI_ZEILE_MAX = 300;
 const KI_FIELD_ID = /^fld[A-Za-z0-9]{14}$/;
 // What a second run may do with a campaign that already exists: only add (same decision).

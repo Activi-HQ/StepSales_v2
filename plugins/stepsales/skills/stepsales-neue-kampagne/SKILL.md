@@ -71,7 +71,7 @@ Pflichtformate (aus `kampagne.schema.json`; gelten auch, wenn das Schema nicht v
 - Mindestens ein Eintrag in `lead_regel.quellen`, `produkt.abschlussweg` und `leitfaeden`.
 - Nicht leer: `kampagne.name`, `kampagne.ziel`, `auftritt.anrufer_name`, `vertragspartner`, `rechnungssteller`, `produkt.beschreibung`, im Leitfaden `ziel`, `einstieg`, `positionierung`, `tests.szenario_outbound` und `szenario_inbound` (je mindestens 3 Zeichen); `kampagne.verantwortlich`, Leitfaden-`name`, Aktions-`name`, Positions-`name` und `tests.freigabe_durch` mindestens 2 Zeichen.
 
-Längen und Anzahl (dieselben Grenzen wenden „Dispatcher“, „Inbound“ und Agent an; Längeres lehnt der Import ab, nichts wird gekürzt):
+Längen und Anzahl (nie mehr, als „Dispatcher“, „Inbound“ und Agent annehmen; Längeres lehnt der Import ab, nichts wird gekürzt):
 
 - `produkt.beschreibung`: höchstens 600 Zeichen.
 - `leitfaeden[].einstieg` und `leitfaeden[].positionierung`: höchstens 600 Zeichen. `leitfaeden[].ziel` und `kampagne.ziel`: höchstens 400 Zeichen.
