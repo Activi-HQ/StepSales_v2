@@ -586,7 +586,7 @@ def test_offer_from_channels_keeps_cents(agent_tools_src: str) -> None:
 
 
 def test_offer_from_channels_never_below_sale_price(agent_tools_src: str) -> None:
-    """#460: kein Rabatt auf Kanal-Angebote, auch nicht mit Begründung oder fester Aktion."""
+    """#460: Ohne Eintrag in „Max Rabatt %“ kein Rabatt, auch nicht mit fester Aktion."""
     code = extract_js(agent_tools_src, "Offer: calculate")
     out = first_json(
         run_node(
@@ -644,6 +644,90 @@ def test_offer_from_channels_rejects(
     out = first_json(run_node(js, nodes=_channel_offer(args, **cfg)))
     assert out["_action"] == "reject"
     assert out["_response"]["error"]["code"] == code
+
+
+def _discount_offer(js: str, cap: Any, percent: float, ids: tuple[str, ...] = ("recK1",)) -> dict:
+    nodes = _channel_offer(
+        {"kanal_ids": list(ids), "discount_percent": percent, "discount_reason": "Sofort"}
+    )
+    nodes["Offer: find channels"][0]["Max Rabatt %"] = cap
+    return first_json(run_node(js, nodes=nodes))
+
+
+@pytest.mark.parametrize(
+    ("cap", "percent", "price"),
+    [(10, 10, 882), (10, 4, 940.8), ("7,5", 7.5, 906.5), (28, 28, 705.6)],
+)
+def test_offer_channel_discount_within_cap(
+    agent_tools_src: str, cap: Any, percent: float, price: float
+) -> None:
+    """#460 (Denis, 2026-12-22): Höchstrabatt je Kanal aus „Max Rabatt %“."""
+    out = _discount_offer(extract_js(agent_tools_src, "Offer: calculate"), cap, percent)
+    assert out["_action"] == "create" and out["Endpreis"] == price
+    assert out["Listenpreis"] == 980 and out["Rabattgrund"] == "Sofort"
+    assert out["_response"]["data"]["positionen"][0]["preis_netto"] == 980
+
+
+@pytest.mark.parametrize(
+    ("cap", "percent", "code"),
+    [
+        (10, 11, "discount_too_high"),
+        (29, 1, "discount_not_allowed"),  # 29 % von 980 läge unter Einkauf 700: gar kein Rabatt
+        (0, 1, "discount_not_allowed"),
+        (None, 1, "discount_not_allowed"),
+        ("viel", 1, "discount_not_allowed"),
+        (150, 1, "discount_not_allowed"),
+        (-5, 1, "discount_not_allowed"),
+    ],
+)
+def test_offer_channel_discount_rejected(
+    agent_tools_src: str, cap: Any, percent: float, code: str
+) -> None:
+    out = _discount_offer(extract_js(agent_tools_src, "Offer: calculate"), cap, percent)
+    assert out["_action"] == "reject" and out["_response"]["error"]["code"] == code
+    assert "700" not in json.dumps(out)
+
+
+def test_offer_channel_discount_never_below_purchase_price(agent_tools_src: str) -> None:
+    """Fall aus #460: Einkauf 700, Verkauf 770, 10 % eingetragen → kein Rabatt, nie 693 €."""
+    js = extract_js(agent_tools_src, "Offer: calculate")
+
+    def run(percent: float, cap: float = 10) -> dict[str, Any]:
+        nodes = _channel_offer(
+            {"kanal_ids": ["recK1"], "discount_percent": percent, "discount_reason": "Sofort"}
+        )
+        nodes["Offer: find channels"][0].update({"Verkaufspreis netto": 770, "Max Rabatt %": cap})
+        return first_json(run_node(js, nodes=nodes))
+
+    assert run(10)["_response"]["error"]["code"] == "discount_not_allowed"
+    # auch 1 % nicht: Ein abgeleiteter Wert verriete den Einkauf
+    assert run(1)["_response"]["error"]["code"] == "discount_not_allowed"
+    assert run(9, cap=9)["Endpreis"] == 700.7
+
+
+@pytest.mark.parametrize("caps", [(10, 5), (5, 10)])
+def test_offer_with_two_channels_uses_the_smaller_cap(agent_tools_src: str, caps: Any) -> None:
+    js = extract_js(agent_tools_src, "Offer: calculate")
+
+    def run(percent: float, second: Any) -> dict[str, Any]:
+        nodes = _channel_offer(
+            {"kanal_ids": ["recK1", "recK4"], "discount_percent": percent, "discount_reason": "x"}
+        )
+        nodes["Offer: find channels"][0]["Max Rabatt %"] = caps[0]
+        nodes["Offer: find channels"][1]["Max Rabatt %"] = second
+        return first_json(run_node(js, nodes=nodes))
+
+    assert run(5, caps[1])["Endpreis"] == 997.5
+    assert run(6, caps[1])["_response"]["error"]["code"] == "discount_too_high"
+    # ein Kanal ohne Höchstrabatt: kein Rabatt auf das ganze Angebot
+    assert run(1, None)["_response"]["error"]["code"] == "discount_not_allowed"
+
+
+def test_offer_reads_channels_without_a_field_list(agent_tools_src: str) -> None:
+    """Fehlt „Max Rabatt %“ noch in Airtable, darf die Abfrage nicht scheitern."""
+    start = agent_tools_src.index("name: 'Offer: find channels'")
+    query = agent_tools_src[start : agent_tools_src.index("credentials", start)]
+    assert "T_KANAELE" in query and "fields" not in query
 
 
 def test_offer_duplicate_from_channels_returns_positions(agent_tools_src: str) -> None:

@@ -117,7 +117,7 @@ Umgesetzt in #214 (Quelltext): Felder `Kampagnen.Inbound-Bezug` und `Kampagnen.I
 | Gültig von, gültig bis | `gueltig_von`, `gueltig_bis` | ja |
 | Gilt für: ganze Kampagne, ein Portal, eine Kanal-Art, einen Kanal oder ein einzelnes Angebot | `gilt_fuer` | ja |
 
-Heute (Quelltext): Aktionen sind gebaut (#213) und mindern nur Paket-Angebote. Kanal-Angebote gibt es immer zum Verkaufspreis aus Airtable, ohne Rabatt und ohne Aktion (#460). Wie viel Rabatt erlaubt ist, steht nur in Airtable (#229); eine Aktion über dem Deckel des Pakets wird verworfen.
+Heute (Quelltext): Aktionen sind gebaut (#213) und mindern nur Paket-Angebote. Kanal-Angebote gibt es zum Verkaufspreis aus Airtable, ohne Aktion; Rabatt nur bis `Kanäle.Max Rabatt %` (#460). Wie viel Rabatt erlaubt ist, steht nur in Airtable (#229); eine Aktion über dem Deckel des Pakets wird verworfen.
 
 ## 8. Anrufregeln (`anrufregeln`)
 
