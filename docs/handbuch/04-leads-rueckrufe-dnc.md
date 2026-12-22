@@ -109,7 +109,7 @@ Was Sie in Airtable sehen, wenn „Leads aus Firmen“ läuft:
 
 Was bleibt: die Anrufe in der Tabelle `Anrufe`, `Letzter Versuch`, Notizen und die Kontaktdaten am Lead. Hat die Löschfrist Telefon oder Ansprechpartner geleert, kommen sie aus den Anzeigen neu.
 
-Löschfrist und Neuanlauf (#629, im Quelltext, noch nicht in n8n): Mit dem Neuanlauf beginnt die Löschfrist für diesen Lead neu; der Zeitpunkt steht im Feld `Neuanlauf am`. Ein Lead, dessen Kontaktdaten die Löschfrist geleert hat, zählt als abgeschlossen, auch wenn sein Status noch „offen“ sagt: Eine neue Anzeige startet ihn neu. DNC bleibt gesperrt.
+Löschfrist und Neuanlauf (#629, im Quelltext, noch nicht in n8n): Mit dem Neuanlauf beginnt die Löschfrist für diesen Lead neu; der Zeitpunkt steht im Feld `Neuanlauf am`. Ein Lead, dessen Kontaktdaten die Löschfrist geleert hat (Feld `Geleert am`), wird durch eine neue Anzeige neu gestartet, auch wenn sein Status noch „offen“ sagt. DNC bleibt gesperrt.
 
 Kein Neuanlauf, wenn die neue Anzeige eine Ausbildung, ein Praktikum oder Ähnliches ist, wenn sie nicht mehr online ist, wenn keine laufende Kampagne zu ihr passt (Fundort, Alter) oder wenn die Firma ausgeschlossen ist. Passt später eine Kampagne, kommt der Neuanlauf dann.
 

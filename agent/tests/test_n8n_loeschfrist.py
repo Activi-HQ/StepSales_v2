@@ -669,8 +669,12 @@ def test_emptied_lead_is_restarted_by_the_next_new_ad(src: str) -> None:
     assert out["count"] == 1
     emptied = lead | out["updates"][0]
     assert emptied["Telefon"] == "" and emptied["Ansprechpartner"] == ""
+    # der Lauf hält fest, wann er geleert hat; daran erkennt lead-core den geleerten Lead
+    assert emptied["Geleert am"].startswith("2026-12-08T03:15:00")
+    unmarked = {k: v for k, v in emptied.items() if k != "Geleert am"}
+    assert not _restarted(_re_update(_re_build([_re_old_ad(), _re_new_ad()], [unmarked])))
     upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [emptied]))
     assert _restarted(upd), upd
-    assert upd["Telefon"] == "+49300000001"
+    assert upd["Telefon"] == "+49300000001" and upd["Geleert am"] is None
     # und die Frist beginnt neu
     assert _plan(src, [emptied | upd], **SIX)["count"] == 0

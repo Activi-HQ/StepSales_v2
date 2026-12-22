@@ -1671,9 +1671,11 @@ function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v
 // - #629: the restart writes its time to 'Neuanlauf am'. The deletion period (#154, "Löschfrist Leads")
 //   counts from there (decision Denis 2026-12-22); otherwise it would empty the restarted lead in
 //   the next night, because 'Letzter Versuch' and 'Erstellt am' are old.
-// - #629: a lead the deletion period has emptied (no number, no contact person, no role, no e-mail)
-//   cannot be called and is not running, whatever its status says: a new ad restarts it and the
-//   contact data come from the ads again. Customers in the making are never restarted this way.
+// - #629: a lead the deletion period has emptied ('Geleert am' set by "Löschfrist Leads", and still no
+//   number, contact person, role or e-mail) cannot be called and is not running, whatever its status
+//   says: a new ad restarts it and the contact data come from the ads again. A lead that never had
+//   contact data carries no 'Geleert am' and stays running. Never restarted this way: verbally_closed,
+//   payment_pending, paid, onboarding_pending (a purchase is agreed or under way).
 // inactive: Agent-Tools sets it when the attempts are used up (ADR-0016)
 const REAPPROACH_FINISHED = ['closed_lost', 'no_fit', 'fulfilled', 'inactive'];
 const REAPPROACH_EXHAUSTED = ['new', 'reached'];
@@ -1681,10 +1683,11 @@ const REAPPROACH_EXHAUSTED = ['new', 'reached'];
 const REAPPROACH_OPEN = ['new', 'reached', 'qualified', 'proposal_pending', 'second_call_scheduled', 'negotiating'];
 const REAPPROACH_CONTACT = ['Telefon', 'Ansprechpartner', 'Rolle', 'E-Mail'];
 
-// #629: emptied by the deletion period: none of the contact fields it clears is left.
+// #629: emptied by the deletion period: it noted when ('Geleert am'), and none of the contact fields
+// it clears has come back since. Blank fields alone say nothing: a lead can be created without them.
 function leadEmptied(lead) {
   const l = lead || {};
-  return REAPPROACH_CONTACT.every((k) => !cleanText(l[k]));
+  return ms(l['Geleert am']) !== null && REAPPROACH_CONTACT.every((k) => !cleanText(l[k]));
 }
 
 function ms(v) {
@@ -1982,6 +1985,8 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
         'Prüfung Entscheidung': null, 'Prüfung Gründe': '',
         // #629: the deletion period counts from the restart
         'Neuanlauf am': now,
+        // #629: the note of the deletion period is used up; without it the lead is an ordinary one again
+        ...(ms(existing['Geleert am']) !== null ? { 'Geleert am': null } : {}),
         'Anzeige': newAds.map((p) => p.id).concat(linkedAds.filter((id) => !newAds.some((p) => p.id === id))), 'Anzeigen-Titel': ad.title || '', 'Anzeigen-Datum': toIsoDate(ad.published_at) || null,
         'Quelle Portal': [...new Set(ps.map((p) => p.source))].join(', '),
         'Aktiv am Rekrutieren': signals.some((s) => s.id === 'active_recruiting'),

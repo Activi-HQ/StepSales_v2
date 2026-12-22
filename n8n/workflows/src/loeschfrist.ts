@@ -16,6 +16,7 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // früheren Lauf geleert wurde, seine Anzeige für immer fest (er stand nicht mehr im Lauf und sah aus wie ein Kunde).
 // Ein geleerter Lead wird nicht noch einmal gezählt oder beschrieben; er gibt nur seine Anzeige frei.
 // #629: Die Frist beginnt mit einem Neuanlauf neu (`Leads.Neuanlauf am`, schreibt lead-core beim Neuanlauf, #501).
+// Beim Leeren schreibt der Lauf `Leads.Geleert am`; daran erkennt lead-core einen geleerten Lead.
 // In n8n: uacEgAhxJw4RBGwt (inaktiv, angelegt 2026-12-08).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
@@ -125,6 +126,9 @@ for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   const dnc = r['DNC'] === true || r['Status'] === 'dnc';
   const rest = ['Ansprechpartner', 'Rolle', 'E-Mail', 'Notizen Team', 'Rechnungsempfänger', 'Rechnung Straße', 'Rechnung PLZ', 'Rechnung Ort', 'Prüfung Notiz'].some((k) => String(r[k] || '').trim() !== '');
   const fields = { id: r.id, 'Ansprechpartner': '', 'Rolle': '', 'E-Mail': '', 'Notizen Team': '', 'Rechnungsempfänger': '', 'Prüfung Notiz': '', 'Rechnung Straße': '', 'Rechnung PLZ': '', 'Rechnung Ort': '', 'Wählbar': false };
+  // #629: Zeitpunkt des Leerens. Daran erkennt die Wiederansprache einen geleerten Lead; leere Felder
+  // allein sagen das nicht (ein Lead kann ohne Kontaktdaten entstehen).
+  fields['Geleert am'] = now.toISO();
   // DNC: Nummer bleibt, sonst würde die Firma beim nächsten Import wieder angerufen.
   if (!dnc) fields['Telefon'] = '';
   const entry = { fields: fields, test: r['Testdaten'] === true };

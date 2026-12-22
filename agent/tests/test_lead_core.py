@@ -2516,7 +2516,15 @@ def test_restart_notes_its_time_for_the_deletion_period() -> None:
     assert not _restarted(upd) and "Neuanlauf am" not in upd
 
 
-RE_EMPTIED = {"Telefon": "", "Ansprechpartner": "", "Rolle": "", "E-Mail": "", "Wählbar": False}
+RE_EMPTIED = {
+    "Telefon": "",
+    "Ansprechpartner": "",
+    "Rolle": "",
+    "E-Mail": "",
+    "Wählbar": False,
+    # schreibt „Löschfrist Leads“ beim Leeren
+    "Geleert am": "2026-11-15T03:15:00.000+01:00",
+}
 
 
 @pytest.mark.parametrize(
@@ -2537,6 +2545,29 @@ def test_lead_emptied_by_the_deletion_period_is_restarted(status: str) -> None:
     assert upd["Ansprechpartner"] == "Frau Neu"
     assert upd["E-Mail"] == "neu@example.test"
     assert upd["Anzeige"] == ["recA2", "recA1"]
+    # der Vermerk der Löschfrist ist verbraucht
+    assert upd["Geleert am"] is None
+
+
+@pytest.mark.parametrize(
+    "marker", [{}, {"Geleert am": None}, {"Geleert am": ""}, {"Geleert am": "ja"}]
+)
+def test_lead_that_never_had_contact_data_is_not_restarted(marker: dict) -> None:
+    # Hinweis von Graphify in PR #635: Leere Felder allein heißen nicht „geleert“.
+    # Ein Lead kann ohne Kontaktdaten entstehen; seine Prüfung und sein Rückruf bleiben.
+    blank = {k: v for k, v in RE_EMPTIED.items() if k != "Geleert am"} | marker
+    lead = _re_lead(Status="reached", Versuche=0, **blank)
+    lead["Nächster Schritt"] = "callback_agreed"
+    lead["Rückruf am"] = "2026-12-02T10:00:00+01:00"
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead]))
+    assert not _restarted(upd), upd
+    assert not ({"Prüfung Entscheidung", "Rückruf am", "Neuanlauf am", "Geleert am"} & set(upd))
+    assert upd["Anzeige"] == ["recA1", "recA2"]
+
+
+def test_restart_of_an_ordinary_finished_lead_does_not_write_the_deletion_note() -> None:
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead()]))
+    assert _restarted(upd) and "Geleert am" not in upd
 
 
 def test_emptied_lead_with_an_old_callback_date_is_restarted() -> None:
