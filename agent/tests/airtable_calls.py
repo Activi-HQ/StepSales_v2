@@ -403,6 +403,8 @@ _DISP_FULL = (
     "Find guides",
     "Find actions",
     Step("Find calls today", pages="pc"),
+    "Find blocked leads",
+    "Find blocked companies",
 )
 _DISP_DIAL = (
     *_DISP_FULL,

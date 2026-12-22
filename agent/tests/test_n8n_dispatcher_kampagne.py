@@ -96,6 +96,59 @@ def test_running_campaign_is_dialed_with_campaign_block(select_code: str) -> Non
     assert out[0]["campaign"] == SEL_CAMPAIGN["campaign"]
 
 
+COMPANY = {"Firma (Datensatz)": ["recFIRMA1"], "Firmen-Schlüssel": "test musterbau"}
+
+
+@pytest.mark.parametrize(
+    ("blocked_leads", "blocked_companies"),
+    [
+        ([{"id": "recDNC", "Firma (Datensatz)": ["recFIRMA1"]}], []),
+        ([{"id": "recDNC", "Telefon": "+49 (0)30 100000001"}], []),
+        ([{"id": "recDNC", "Firmen-Schlüssel": "test musterbau"}], []),
+        ([], [{"id": "recFIRMA1"}]),
+        ([], [{"id": "recFIRMA2", "Telefone": "+493099\n+4930100000001"}]),
+    ],
+)
+def test_dnc_of_the_company_blocks_its_other_leads(
+    select_code: str, blocked_leads: list, blocked_companies: list
+) -> None:
+    # #687: sofort, ohne Lauf von „Leads aus Firmen“; auch der gewünschte Rückruf (#639)
+    callback = {
+        "Nächster Schritt": "callback_agreed",
+        "Rückruf am": "2026-12-10T10:00:00+01:00",
+        "Eligibility Gründe": "inbound_requested",
+    }
+    other = lead(2)
+    for r in (lead(1, **COMPANY), lead(1, **COMPANY, **callback)):
+        nodes = with_campaign(
+            {
+                "Gate": [GATE],
+                "Find active calls": [],
+                "Find due appointments": [],
+                "Find eligible leads": [r, other],
+            }
+        )
+        nodes |= {
+            "Find blocked leads": blocked_leads,
+            "Find blocked companies": blocked_companies,
+        }
+        out = [i["json"]["lead_id"] for i in run_node(select_code, nodes=nodes, now=NOW)]
+        assert out == [other["id"]]  # der nächste Lead kommt dran, nichts bleibt hängen
+
+
+def test_same_name_alone_does_not_block_a_lead_released_by_a_human(select_code: str) -> None:
+    nodes = with_campaign(
+        {
+            "Gate": [GATE],
+            "Find active calls": [],
+            "Find due appointments": [],
+            "Find eligible leads": [lead(1, **COMPANY, **{"Prüfung Entscheidung": "freigegeben"})],
+        }
+    )
+    nodes["Find blocked leads"] = [{"id": "recDNC", "Firmen-Schlüssel": "test musterbau"}]
+    assert len(run_node(select_code, nodes=nodes, now=NOW)) == 1
+
+
 def test_lead_without_campaign_is_not_dialed(select_code: str) -> None:
     assert pick(select_code, [lead(1, Kampagne=[])]) == []
     assert pick(select_code, [lead(1, Kampagne=["recANDEREKAMPAGNE"])]) == []
