@@ -2684,7 +2684,34 @@ def test_new_lead_from_an_offline_ad_prefers_the_portal_where_the_job_is_online(
     gone = _re_new_ad(Quelle="stepstone", Online=False)
     live = _re_new_ad("recA3", Quelle="indeed", **{"Zuletzt gesehen": "2026-11-29T09:00:00+01:00"})
     new = _re_build([gone, live], [])["create"][0]
-    assert new["Anzeige"] == ["recA2"] and new["Quelle Portal"] == "indeed"
+    # #645: auch die verknüpfte Anzeige ist die, die online ist
+    assert new["Anzeige"] == ["recA3"] and new["Quelle Portal"] == "indeed"
+
+
+def test_new_lead_is_about_the_newest_ad_that_is_online() -> None:
+    newest = _re_new_ad(Quelle="stepstone", Online=False)
+    older = _re_old_ad() | {"Quelle": "indeed", "Zuletzt gesehen": "2026-11-20T09:00:00+01:00"}
+    new = _re_build([newest, older | {"Online": True}], [])["create"][0]
+    assert (new["Anzeigen-Titel"], new["Quelle Portal"]) == ("Buchhalter (m/w/d)", "indeed")
+    assert new["Anzeige"] == [older["id"]]
+    # ganz ohne Online-Anzeige entsteht kein Lead
+    assert _re_build([newest, older | {"Online": False}], [])["create"] == []
+
+
+@pytest.mark.parametrize(
+    ("text", "name"),
+    [
+        ("Ihre Ansprechpartnerin: Frau Anna Freitag", "Frau Anna Freitag"),
+        ("Ihr Ansprechpartner: Herr Freitag, Tel. 030 0000000", "Herr Freitag"),
+        ("Ihr Ansprechpartner: Peter Freitag, Tel. 030 0000000", "Peter Freitag"),
+        # Wochentag hinter dem Nachnamen
+        ("Ihre Ansprechpartnerin: Frau Muster Freitag 9 bis 12 Uhr", "Frau Muster"),
+        ("Ihre Ansprechpartnerin: Frau Anna Muster Freitag 9 bis 12 Uhr", "Frau Anna Muster"),
+        ("Ihre Ansprechpartnerin: Frau Anna Freitag Montag bis Mittwoch", "Frau Anna Freitag"),
+    ],
+)
+def test_surname_freitag_is_not_a_weekday(text: str, name: str) -> None:
+    assert call(f"contactInText({js(text)}, 'TEST Musterbau GmbH')") == name
 
 
 def test_portals_of_an_ad() -> None:

@@ -201,8 +201,11 @@ const leadId = /^rec[A-Za-z0-9]{14}$/.test(String(a.lead_id || '')) ? String(a.l
 if (b.tool === 'link_inbound_call' && !leadId) return bad('lead_id ungültig');
 if (b.tool === 'create_inbound_lead' && firma.length < 2 && name.length < 2) return bad('firma oder name fehlt');
 const phoneParts = phones.map((p) => "{Telefon normalisiert}='" + p + "'");
+const formulaPhone = phoneParts.length ? 'OR(' + phoneParts.join(', ') + ')' : 'FALSE()';
+const formulaCaller = callerPhone ? "{Telefon normalisiert}='" + callerPhone + "'" : 'FALSE()';
 const parts = phoneParts.slice();
-if (firmaCore.length >= 3) parts.push("FIND(LOWER('" + firmaCore + "'), LOWER({Firma}))");
+const firmaPart = firmaCore.length >= 3 ? "FIND(LOWER('" + firmaCore + "'), LOWER({Firma}))" : '';
+if (firmaPart) parts.push(firmaPart);
 if (name.length >= 3) parts.push("FIND(LOWER('" + name + "'), LOWER({Ansprechpartner}))");
 return [{ json: {
   valid: true,
@@ -217,8 +220,10 @@ return [{ json: {
   name: name,
   lead_id: leadId,
   formula: parts.length ? 'OR(' + parts.join(', ') + ')' : 'FALSE()',
-  formula_phone: phoneParts.length ? 'OR(' + phoneParts.join(', ') + ')' : 'FALSE()',
-  formula_caller: callerPhone ? "{Telefon normalisiert}='" + callerPhone + "'" : 'FALSE()',
+  formula_phone: formulaPhone,
+  formula_caller: formulaCaller,
+  // #645: Dublette vor dem Anlegen: Anruferkennung, oder genannte Nummer und Firma zusammen. Die Nummer allein ordnet nie zu (#521).
+  formula_create: firmaPart ? 'OR(' + formulaCaller + ', AND(' + formulaPhone + ', ' + firmaPart + '))' : formulaCaller,
 } }];`
     }
   },
@@ -453,15 +458,16 @@ const linkResult = node({
 const createFind = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Create: find by phone', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_LEADS, returnAll: false, limit: 1,
-  filterByFormula: expr("{{ $('Validate inbound').first().json.formula_caller }}") }, credentials: AT }
+  config: { name: 'Create: find by phone', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_LEADS, returnAll: false, limit: 5,
+  filterByFormula: expr("{{ $('Validate inbound').first().json.formula_create }}") }, credentials: AT }
 });
 
 const createDecide = node({
   type: 'n8n-nodes-base.code',
   version: 2,
-  config: { name: 'Create: decide', parameters: { mode: 'runOnceForAllItems', jsCode: PRE + `const existing = rows('Create: find by phone')[0];
-// #521 (M10): nur über die Anruferkennung; Status und DNC gehen an den Agenten zurück
+  config: { name: 'Create: decide', parameters: { mode: 'runOnceForAllItems', jsCode: PRE + `const found = rows('Create: find by phone');
+// #521 (M10), #645: Anruferkennung zuerst, sonst genannte Nummer und Firma zusammen (formula_create); Status und DNC gehen an den Agenten zurück
+const existing = found.find((l) => req.caller_phone && String(l['Telefon normalisiert'] || '') === req.caller_phone) || found[0];
 if (existing) return [{ json: { _action: 'existing', lead_id: existing.id, existing: true, status: existing['Status'] || null, dnc: existing['DNC'] === true } }];
 const email = String(a.email || '').trim();
 const rec = {

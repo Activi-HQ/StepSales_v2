@@ -20,7 +20,7 @@
 2. **Alle verfügbaren Angaben werden übernommen**, wenn die Quelle sie liefert: Anschrift, Rechtsform, E-Mail, Website (2026-12-05, 23:40 Uhr). Fehlende Angaben sperren keinen Anruf; eine fehlende Anschrift fragt die Agentin im Gespräch ab (#143).
 3. **Quelle bleibt die Anzeige** (2026-12-05, 23:49 Uhr). Firmen-Website und Impressum werden nicht gelesen; ADR-0014 F1 gilt unverändert.
 4. **Die Website-Domain wird aus der E-Mail-Adresse der Anzeige abgeleitet**, ohne Freemail-Anbieter (2026-12-06, 01:09 Uhr).
-5. **Der Lead zeigt direkt auf die Anzeige, für die angerufen wird**; es gilt die neueste, wie bisher bei `Anzeigen-Titel` (2026-12-06, 00:57 Uhr).
+5. **Der Lead zeigt direkt auf die Anzeige, für die angerufen wird**; es gilt die neueste, wie bisher bei `Anzeigen-Titel` (2026-12-06, 00:57 Uhr). *Ergänzung 2026-12-22 (#645, Auftrag Denis, Chat, 16:27 Uhr): die neueste, die online ist.*
 6. **Löschfristen werden später entschieden** (#153, #154); bis dahin wird nichts gelöscht (2026-12-06, 01:17 Uhr).
 
 ### Technik (Vorschlag von Claude)

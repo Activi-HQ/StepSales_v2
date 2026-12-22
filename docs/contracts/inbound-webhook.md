@@ -70,7 +70,7 @@ Wenn der Anrufer einen Treffer bestätigt hat.
 Wenn es keinen Treffer gibt.
 
 - args: `firma` oder `name` (mind. eins, ≥ 2 Zeichen), optional `caller_number`/`telefon`, `email`, `rolle`, `anliegen`
-- Gibt es die **Anrufernummer** (`caller_number`) schon als Lead, wird kein neuer angelegt (`existing: true`), der Anruf wird diesem Lead zugeordnet. Eine genannte andere Nummer (`telefon`) ordnet nie einem bestehenden Lead zu (#521)
+- Gibt es die **Anrufernummer** (`caller_number`) schon als Lead, wird kein neuer angelegt (`existing: true`), der Anruf wird diesem Lead zugeordnet. Dasselbe gilt, wenn eine genannte Nummer (`telefon`) **und** die genannte `firma` (ohne Rechtsform, ab 3 Zeichen, in `Leads.Firma` enthalten) zum selben Lead passen, auch ohne Anruferkennung (#645, nur Quelltext). Die Anruferkennung geht vor. Eine genannte Nummer allein ordnet nie einem bestehenden Lead zu (#521)
 - Neuer Lead: `Status = reached`, `Quelle Portal = inbound`, `Wählbar = false`, `Testdaten` nach `Config.test_mode`, Anliegen in `Notizen Team`
 - data: `lead_id`, `created`, `existing`, `status` (bei `existing` der Status des Leads, sonst `reached`), `dnc` (bei `existing` `Leads.DNC`), `hint`. Der Agent übernimmt Status und DNC; bei DNC Inbound-Strategie ohne Verkauf (#521)
 

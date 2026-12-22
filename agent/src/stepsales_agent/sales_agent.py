@@ -9,7 +9,9 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from livekit.agents import Agent, RunContext, function_tool
 from livekit.agents.beta.tools import EndCallTool
@@ -72,8 +74,24 @@ def _norm_email(email: str | None) -> str:
 
 
 def _norm_callback(when: str | None) -> str:
-    # #592: gleiche Schreibweise vergleichen; n8n parst Zeitpunkt, Tag und Woche (#60)
     return (when or "").strip()
+
+
+def _callback_key(when: str) -> date | datetime | tuple[int, int] | None:
+    """Vergleichswert für Zeitpunkt, Tag oder Woche; None für alles, was n8n nicht
+    lesen kann („planCallback“ in agent-tools.ts) und still durch den Standard-Rückruf ersetzt
+    (#645)."""
+    try:
+        if re.fullmatch(r"[0-9]{4}-W[0-9]{2}", when):
+            return date.fromisocalendar(int(when[:4]), int(when[6:]), 1).isocalendar()[:2]
+        if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", when):
+            return date.fromisoformat(when)
+        if re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", when):
+            t = datetime.fromisoformat(when)
+            return t if t.tzinfo else t.replace(tzinfo=ZoneInfo("Europe/Berlin"))
+    except ValueError:
+        pass
+    return None
 
 
 @dataclass
@@ -183,7 +201,8 @@ class SalesAgent(Agent):
                 "Rückruf ist nicht bestätigt – erst der Person die Zeit nennen, zustimmen lassen "
                 "und confirm_callback aufrufen, dann das Ergebnis speichern"
             )
-        if callback_iso and _norm_callback(callback_iso) != confirmed:
+        given = _norm_callback(callback_iso)
+        if given and _callback_key(given) != _callback_key(confirmed):
             raise ToolError(
                 "Diese Rückrufzeit weicht von der bestätigten ab – die bestätigte Zeit verwenden "
                 "oder die Person erneut bestätigen lassen und confirm_callback aufrufen"
@@ -234,6 +253,11 @@ class SalesAgent(Agent):
         when = _norm_callback(start_iso)
         if not when:
             raise ToolError("Rückruf ohne Zeitangabe – erst eine Zeit vereinbaren, dann festhalten")
+        if _callback_key(when) is None:
+            raise ToolError(
+                "Rückrufzeit ist kein gültiges ISO 8601 – vereinbarte Zeit, Tag oder Woche in der "
+                "beschriebenen Form angeben, dann festhalten"
+            )
         self._state.confirmed_callback_iso = when
         return {"start_iso": when, "confirmed": True}
 

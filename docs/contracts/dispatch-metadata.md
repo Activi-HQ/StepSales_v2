@@ -42,7 +42,7 @@ Der n8n-Dispatcher startet einen Anruf mit `CreateAgentDispatch` (LiveKit API):
 
 ### Optional: Text und Link der Anzeige (#152)
 
-`lead.anzeigen_text` und `lead.anzeigen_url` gehören zu der Anzeige, die in `Leads.Anzeige` steht (die neueste Anzeige der Firma). Von weiteren Anzeigen kommt wie bisher nur der Titel.
+`lead.anzeigen_text` und `lead.anzeigen_url` gehören zu der Anzeige, die in `Leads.Anzeige` steht (bei neuen Leads die neueste Anzeige der Firma, die online ist, #645). Von weiteren Anzeigen kommt wie bisher nur der Titel.
 
 - Fehlen die Felder oder sind sie `null`, verhält sich der Agent wie vorher.
 - Ungültige Werte (kein Text, keine saubere http(s)-Adresse) werden verworfen und als Warnung geloggt. **Nie Abbruch.**
