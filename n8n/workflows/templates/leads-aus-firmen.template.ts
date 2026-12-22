@@ -105,7 +105,7 @@ const readConfig = node({
     executeOnce: true,
     alwaysOutputData: true,
     onError: 'continueRegularOutput',
-    notes: 'Wiederansprache (#501): wiederansprache_ab schaltet sie ein (leer oder nicht lesbar = aus); max_attempts und retry_cycles sagen, wann die Wählversuche eines Leads verbraucht sind.',
+    notes: 'Wiederansprache (#501): wiederansprache_ab schaltet sie ein (leer oder nicht lesbar = aus); max_attempts und retry_cycles sagen, wann die Wählversuche eines Leads verbraucht sind: nach dem kleineren Wert aus max_attempts und retry_cycles × 4, wie in Agent-Tools.',
     parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, returnAll: true, filterByFormula: "OR({Schlüssel}='wiederansprache_ab', {Schlüssel}='max_attempts', {Schlüssel}='retry_cycles')", options: { fields: ['Schlüssel', 'Wert'] } },
     credentials: AT
   },
@@ -131,7 +131,7 @@ try {
   if (items.some((j) => j.error)) throw new Error('config');
   items.map(flat).forEach((r) => { const k = String(r['Schlüssel'] || '').trim(); if (k) cfg[k] = k in cfg ? '' : String(r['Wert'] == null ? '' : r['Wert']).trim(); });
 } catch (e) { cfg = {}; }
-// same limit as "Agent-Tools" (planRetry): at most retry_cycles x 4 attempts
+// same limit as "Agent-Tools" (planRetry): at most retry_cycles x 4 attempts; that caps a larger max_attempts on purpose
 // A value that is no number counts as missing: otherwise the limit is NaN and no lead ever counts as used up.
 const numOr = (v, d) => { const n = Number(v || d); return Number.isFinite(n) ? n : d; };
 const maxAttempts = Math.max(1, Math.min(numOr(cfg.max_attempts, 12), Math.max(1, numOr(cfg.retry_cycles, 3)) * 4));

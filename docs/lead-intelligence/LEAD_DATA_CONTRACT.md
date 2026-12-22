@@ -93,12 +93,12 @@ Missing → today's behaviour (`default` strategy).
 
 ## 6a. Re-approach: a new ad of a known company (#501)
 
-Owner decision 2026-12-17 (#500 option B, E1 in #503): every new job ad of a known company brings a new call attempt, unless the company or the lead is DNC. Implemented in `buildLeadRows` (`lead-core` `2026-12-22.2`); source only, not in n8n.
+Owner decision 2026-12-17 (#500 option B, E1 in #503): every new job ad of a known company brings a new call attempt, unless the company or the lead is DNC. Implemented in `buildLeadRows` (`lead-core` `2026-12-22.3`); source only, not in n8n.
 
 | Term | Meaning |
 | --- | --- |
 | New ad | A regular ad (no training ad, #320) that is online and whose Airtable record was created (`createdTime`) after all of: `Config.wiederansprache_ab`, the lead's `Letzter Versuch`, the lead's `Erstellt am`, and every ad already linked in `Leads.Anzeige`. No `wiederansprache_ab` or no creation time: nothing is new (fail-closed) |
-| Finished lead | `closed_lost`, `no_fit`, `fulfilled`; or `new`/`reached` with `Versuche` at the attempt limit (`max_attempts`, at most `retry_cycles` × 4) and no `Rückruf am` in the future |
+| Finished lead | `closed_lost`, `no_fit`, `fulfilled`, `inactive`; or `new`/`reached` with `Versuche` at the attempt limit (`max_attempts`, at most `retry_cycles` × 4) and no `Rückruf am` in the future |
 | Running lead | Every other lead, including `paid` and `onboarding_pending` |
 
 Rules:

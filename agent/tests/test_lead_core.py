@@ -2272,3 +2272,57 @@ def test_leads_aus_firmen_passes_config_to_the_restart() -> None:
     nodes["Leads lesen"] = [_re_lead(Status="new", Versuche=12) | {"Nächster Schritt": None}]
     for broken in ({"max_attempts": "zwölf"}, {"retry_cycles": "drei"}):
         assert _restarted(run(config_rows(wiederansprache_ab=RE_FROM, **broken))), broken
+
+
+def test_inactive_lead_is_restarted() -> None:
+    # Agent-Tools setzt inactive, wenn die Wählversuche verbraucht sind (ADR-0016).
+    lead = _re_lead(Status="inactive", Versuche=12) | {"Nächster Schritt": None}
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead]))
+    assert _restarted(upd) and upd["Versuche"] == 0
+
+
+def _re_twin() -> dict[str, Any]:
+    """Zweiter Firmen-Datensatz mit demselben Schlüssel; der Lead hängt nur an recF1."""
+    return _firma(id="recF2")
+
+
+def test_two_companies_with_the_same_key_are_one_restart() -> None:
+    ads = [_re_old_ad(), _re_new_ad(), _re_new_ad("recA3", "Disponent (m/w/d)", Firma=["recF2"])]
+    for firmen in ([_firma(), _re_twin()], [_re_twin(), _firma()]):
+        upd = _re_update(_re_build(ads, [_re_lead()], firmen))
+        assert _restarted(upd)
+        # keine der neuen Anzeigen geht verloren, die frühere bleibt dahinter
+        assert sorted(upd["Anzeige"][:2]) == ["recA2", "recA3"] and upd["Anzeige"][2:] == ["recA1"]
+
+
+def test_two_companies_with_the_same_key_link_all_ads_to_a_running_lead() -> None:
+    ads = [_re_old_ad(), _re_new_ad(), _re_new_ad("recA3", "Disponent (m/w/d)", Firma=["recF2"])]
+    lead = _re_lead(Status="new", Versuche=3) | {"Nächster Schritt": None}
+    r = _re_build(ads, [lead], [_firma(), _re_twin()])
+    last = [u for u in r["update"] if u["id"] == "recL1"][-1]
+    assert not _restarted(last)
+    assert last["Anzeige"] == ["recA1", "recA2", "recA3"]
+
+
+def test_two_restarts_in_one_run_do_not_get_the_same_number() -> None:
+    # Beide Leads haben keine Nummer mehr; die neuen Anzeigen nennen dieselbe.
+    phone = {"Kontakt Telefon": "+49 30 0000099"}
+    ads = [
+        _re_new_ad("recA2", **phone),
+        _re_new_ad("recA3", "Disponent (m/w/d)", Firma=["recF2"], **phone),
+    ]
+    leads = [
+        _re_lead(Telefon="", Anzeige=[]),
+        _re_lead(id="recL2", Telefon="", Anzeige=[])
+        | {"Firma (Datensatz)": ["recF2"], "Firmen-Schlüssel": "testandere"},
+    ]
+    firmen = [
+        _firma(),
+        _firma(id="recF2", Name="TEST Andere GmbH") | {"Firmen-Schlüssel": "testandere"},
+    ]
+    r = _re_build(ads, leads, firmen)
+    first, second = r["update"]
+    assert _restarted(first) and _restarted(second)
+    assert first["Telefon"] and "Telefon" not in second
+    assert second["Eligibility Status"] == "needs_review"
+    assert second["Eligibility Gründe"].startswith("phone_of_other_company")

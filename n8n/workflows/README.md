@@ -1630,7 +1630,7 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 ## Quelltext weiter als n8n: Wiederansprache (2026-12-22, #501)
 
-**Nur Quelltext. In n8n und in Airtable ist nichts geändert; kein Workflow wurde übernommen oder ausgeführt, kein Config-Schlüssel angelegt.** `lead-core` steht im Repo auf `2026-12-22.2` (Regeln unverändert `2026-12-21.2`). Die Logik wirkt nur in „Leads aus Firmen“ (`buildLeadRows`); „Lead-Quellen (Apify)“, „Lead-Quellen (TheirStack)“, „TheirStack-Import“ und „Anzeigentext nachtragen“ betten `lead-core` ein und sind deshalb neu erzeugt, rufen `buildLeadRows` aber nicht auf. Grundlage: Entscheidung Denis vom 2026-12-17 (#500, Option B; E1 in #503).
+**Nur Quelltext. In n8n und in Airtable ist nichts geändert; kein Workflow wurde übernommen oder ausgeführt, kein Config-Schlüssel angelegt.** `lead-core` steht im Repo auf `2026-12-22.3` (Regeln unverändert `2026-12-21.2`). Die Logik wirkt nur in „Leads aus Firmen“ (`buildLeadRows`); „Lead-Quellen (Apify)“, „Lead-Quellen (TheirStack)“, „TheirStack-Import“ und „Anzeigentext nachtragen“ betten `lead-core` ein und sind deshalb neu erzeugt, rufen `buildLeadRows` aber nicht auf. Grundlage: Entscheidung Denis vom 2026-12-17 (#500, Option B; E1 in #503).
 
 **Regel:** Jede neue Stellenanzeige einer bekannten Firma bringt einen neuen Anruf, außer die Firma oder der Lead steht auf DNC.
 
@@ -1638,7 +1638,7 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **2. Kein massenhaftes Zurücksetzen.** `wiederansprache_ab` fehlt in Airtable. Solange das so ist, ändert der neue Stand an bestehenden Leads nichts gegenüber `2026-12-21.2`. Wer den Schlüssel anlegt, setzt ihn auf den Zeitpunkt der Übernahme oder später: Dann lösen nur Anzeigen aus, die danach importiert werden. Ein Datum in der Vergangenheit würde alle seitdem importierten Anzeigen abgeschlossener Leads auf einmal auslösen. Nicht lesbare Config, doppelter Schlüssel oder ein Wert, der kein Datum ist: aus.
 
-**3. Abgeschlossen oder laufend** (`leadFinished`). Abgeschlossen: `closed_lost`, `no_fit`, `fulfilled`; außerdem `new` oder `reached` mit `Versuche` an der Grenze (wie in „Agent-Tools“: `max_attempts`, höchstens `retry_cycles` × 4) und ohne `Rückruf am` in der Zukunft. Alles andere läuft, auch `paid` und `onboarding_pending` (der Kauf wird noch abgewickelt).
+**3. Abgeschlossen oder laufend** (`leadFinished`). Abgeschlossen: `closed_lost`, `no_fit`, `fulfilled`, `inactive` (setzt „Agent-Tools“, wenn die Wählversuche verbraucht sind, ADR-0016); außerdem `new` oder `reached` mit `Versuche` an der Grenze und ohne `Rückruf am` in der Zukunft. Die Grenze ist dieselbe wie in „Agent-Tools“: der kleinere Wert aus `max_attempts` und `retry_cycles` × 4; ein größeres `max_attempts` wird also mit Absicht gekappt. Treffen zwei Firmen-Datensätze mit demselben Schlüssel denselben Lead, zählt, was der Lauf für den Lead schon entschieden hat: ein Neuanlauf, die neuen Anzeigen beider Firmen hängen daran; an einem laufenden Lead werden alle verknüpft. Eine Nummer, die in diesem Lauf schon ein anderer neu gestarteter Lead bekommen hat, wird nicht noch einmal vergeben (`phone_of_other_company`, Prüfung). Alles andere läuft, auch `paid` und `onboarding_pending` (der Kauf wird noch abgewickelt).
 
 **4. Laufender Lead:** nichts wird zurückgesetzt. Die neuen Anzeigen werden hinten an `Leads.Anzeige` angehängt und gelten ab dann als bekannt. Die erste Anzeige im Feld bleibt die, für die angerufen wird.
 
