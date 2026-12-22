@@ -278,3 +278,19 @@ async def test_simulation_fails_on_wrong_data(userdata: dict[str, Any], failed: 
     )
     await on_simulation_end(ctx)  # type: ignore[arg-type]
     assert bool(reasons) is failed
+
+
+async def test_simulation_without_session_fails_with_reason() -> None:
+    class NoSession:
+        @property
+        def primary_session(self) -> Any:
+            raise RuntimeError("No AgentSession was started for this job")
+
+    reasons: list[str] = []
+    ctx = SimpleNamespace(
+        userdata=lambda: {"expected_calls": {"log_call_outcome": None}},
+        fail=reasons.append,
+        job_context=NoSession(),
+    )
+    await on_simulation_end(ctx)  # type: ignore[arg-type]
+    assert reasons == ["Kein Gespräch zustande gekommen, nichts gespeichert"]

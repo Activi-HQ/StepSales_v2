@@ -288,7 +288,11 @@ async def on_simulation_end(ctx: SimulationContext) -> None:
     expected = ctx.userdata().get("expected_calls")
     if not expected:
         return
-    accepted = ctx.job_context.primary_session.userdata.web_test_accepted
+    try:
+        accepted = ctx.job_context.primary_session.userdata.web_test_accepted
+    except RuntimeError:  # Job endete vor dem Gesprächsbeginn
+        ctx.fail("Kein Gespräch zustande gekommen, nichts gespeichert")
+        return
     if problems := missing_data(accepted, expected):
         ctx.fail("Daten fehlen oder sind falsch: " + "; ".join(problems))
 
