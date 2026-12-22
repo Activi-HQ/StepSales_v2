@@ -900,10 +900,11 @@ export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
         // #640: Die Zahlung immer zuletzt. An ihr erkennt „Webhook: decide“ eine Wiederholung; scheitert ein Schritt davor,
         // holt die nächste Zustellung von Stripe alles nach.
         .onCase(0, whOfferPayload.to(whUpdateOffer.to(whLeadPayload.to(whUpdateLead.to(whPaymentPayload.to(whUpdatePayment.to(whRespond)))))))
-        .onCase(1, whLogPayload)
-        .onCase(2, whLogPayload.to(whLog.to(whIsMismatch
+        .onCase(1, whLogPayload.to(whLog.to(whIsMismatch
           .onTrue(whMismatchPayload.to(whUpdateMismatch.to(whRespond)))
           .onFalse(whRespond))))
+        // „log“ nutzt dieselben Nodes ab „Webhook: log payload“; „Webhook: mismatch?“ führt dann direkt zur Antwort.
+        .onCase(2, whLogPayload)
         .onCase(3, whRespond))))
       .onFalse(respondIgnored))
     .onFalse(respond400))))

@@ -102,6 +102,17 @@ def test_draft_offer_names_the_missing_step(src: str) -> None:
     assert "Entwurf" in error["message"] and "send_followup" in error["message"]
 
 
+def test_draft_offer_with_open_invoice_returns_that_invoice(src: str) -> None:
+    """Nur durch Handarbeit in Airtable möglich: Die Rechnung gibt es schon, also keine zweite."""
+    open_pay = dict(PAY, Zahlungslink="https://invoice.stripe.com/i/test")
+    out = _prepare(
+        src, Invoice_find_offer=[dict(OFFER, Status="draft")], Invoice_find_payment=[open_pay]
+    )
+    assert out["_action"] == "reply"
+    assert out["response"]["data"]["payment_ref"] == PAY["Zahlungs-Ref"]
+    assert out["response"]["data"]["existing"] is True
+
+
 def test_paid_offer_with_pending_payment_counts_as_paid(src: str) -> None:
     """#640 Punkt 14: Zwischenstand des Webhooks (Angebot gebucht, Zahlung noch nicht)."""
     open_pay = dict(PAY, Zahlungslink="https://invoice.stripe.com/i/test")
@@ -704,6 +715,26 @@ def test_retry_completes_booking_after_partial_failure(
     assert state["lead"]["Status"] == "onboarding_pending"
 
 
+def test_mismatch_route_writes_log_and_marks_payment(
+    src: str, edges: dict[tuple[str, int], str]
+) -> None:
+    """Weg der Aktion ``mismatch`` über die Verbindungen; ``log`` teilt die Nodes ohne Buchung."""
+    state = _state()
+    response, writes = _deliver(src, edges, state, 100000)
+    assert response == {"ok": True, "status": "amount_mismatch"}
+    assert writes == ["Webhook: write log", "Webhook: mark mismatch"]
+    assert state["payment"]["Status"] == "amount_mismatch"
+    assert state["payment"]["Betrag erhalten"] == 1000
+    assert list(state["logs"]) == ["Zahlungsbetrag weicht ab · in_TEST000000001"]
+
+    wrong_mode = _state()
+    wrong_mode["payment"]["Testdaten"] = False
+    response, writes = _deliver(src, edges, wrong_mode, 177310)
+    assert response == {"ok": True, "mode_mismatch": True}
+    assert writes == ["Webhook: write log"]
+    assert wrong_mode["payment"]["Status"] == "pending"
+
+
 @pytest.mark.parametrize("written", [False, True])
 @pytest.mark.parametrize("fail", ["Webhook: write log", "Webhook: mark mismatch"])
 def test_retry_keeps_log_entry_of_amount_mismatch(
@@ -712,6 +743,9 @@ def test_retry_keeps_log_entry_of_amount_mismatch(
     state = _state()
     response, _ = _deliver(src, edges, state, 100000, fail=fail, written=written)
     assert response is None
+    if fail == "Webhook: write log":
+        # Zahlung unberührt: Die nächste Zustellung erkennt die Abweichung noch.
+        assert state["payment"] == PAY
     response, _ = _deliver(src, edges, state, 100000)
     assert response is not None and response["ok"] is True
     assert state["payment"]["Status"] == "amount_mismatch"
