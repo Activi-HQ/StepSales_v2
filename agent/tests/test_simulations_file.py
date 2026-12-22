@@ -86,9 +86,9 @@ def test_run_stays_within_cli_limit() -> None:
 APPROVED_ROLE_TEXTS = {
     "B01": (
         "Du bist Personalleiterin in einem mittelgroßen Betrieb und hast eine Stelle "
-        "ausgeschrieben. Du bist freundlich, hast ein paar Minuten Zeit und lässt die Anruferin ausreden. Antworte "
-        "kurz und natürlich. Frag einmal nach, was das Angebot genau ist. Entscheide dich nicht "
-        "sofort, sondern bitte um Unterlagen per Mail."
+        "ausgeschrieben. Du bist freundlich, hast ein paar Minuten Zeit und lässt die "
+        "Anruferin ausreden. Antworte kurz und natürlich. Frag einmal nach, was das Angebot "
+        "genau ist. Entscheide dich nicht sofort, sondern bitte um Unterlagen per Mail."
     ),
     "B05": (
         "Du bist Inhaber eines kleinen Betriebs und gut gelaunt. Beginne mit etwas Smalltalk und "
