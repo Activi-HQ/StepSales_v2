@@ -13,7 +13,8 @@ heute, an dieser Nummer, „Sie müssen nicht …“, Bewerber oder Kollegen, zi
 Eine Zeitgrenze in einem späteren Teilsatz („…, heute“) hebt jeden Wunsch auf; eine Bedingung
 dort („…, wenn …“, „…, bevor Sie das Angebot schicken“, „…, wir rufen Sie an“) nur einen weichen
 Wunsch, nicht „nie wieder“ oder „in Zukunft nicht mehr“. „Nicht mehr anrufen, schicken Sie es per
-Mail“ bleibt ein Sperrwunsch, „Sie müssen nicht mehr anrufen, schicken Sie …“ nicht (#640).
+Mail“ und „Nicht anrufen, schicken Sie mir lieber eine Mail“ bleiben Sperrwünsche, „Sie müssen
+nicht mehr anrufen, schicken Sie …“ nicht (#640).
 Wiedergegebene Rede eines anderen („er hat gesagt, …“) zählt nicht, Berichte („Sie haben mich
 nie angerufen“) auch nicht.
 „Kein Interesse“ allein zählt nicht (Entscheidung Denis 2026-12-17, E1,
@@ -251,6 +252,12 @@ _LATER_MAIL = re.compile(r"\b(schicken|mail|e-mail|schreiben)\b", re.IGNORECASE)
 _MAIL_INSTEAD = re.compile(
     r"\b(schicken|senden|schreiben)\s+sie\b|\b(nur|lieber|alles)\b.*\bmail\b", re.IGNORECASE
 )
+# „Rufen Sie mich nicht an, schicken Sie mir lieber eine Mail“ sperrt auch ohne „mehr“ (Entscheidung
+# Denis, 2026-12-22, 17:55 Uhr), nicht bei „Sie müssen nicht …“ und nicht mit Verweis auf andere.
+_RATHER_MAIL = re.compile(
+    r"^(?!.*\b(kolleg\w*|frau|herrn?)\b).*\b(lieber|stattdessen)\b", re.IGNORECASE
+)
+_NOT_NEEDED = re.compile(r"\b(müssen|brauchen)\b", re.IGNORECASE)
 # „schicken Sie erst das Angebot“, „…, dann telefonieren wir“: Reihenfolge, kein Sperrwunsch
 _MAIL_FIRST = re.compile(
     r"\b(erst|zuerst|vorher)\b|\b(telefonieren|sprechen|reden|anrufen|rufen?)\b"
@@ -291,7 +298,8 @@ def _wish(clause: str) -> bool:
 def _later_mail_veto(unit: str, rest: str) -> bool:
     if not _LATER_MAIL.search(rest):
         return False
-    instead = _NO_MORE.search(unit) and _MAIL_INSTEAD.search(rest)
+    no_calls = _NO_MORE.search(unit) or (_RATHER_MAIL.search(rest) and not _NOT_NEEDED.search(unit))
+    instead = no_calls and _MAIL_INSTEAD.search(rest)
     return not instead or bool(_MAIL_FIRST.search(rest))
 
 
