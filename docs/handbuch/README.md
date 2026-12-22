@@ -34,7 +34,6 @@ Viele Teile sind gebaut, aber noch nicht eingeschaltet. Jede Seite markiert das.
 | Tagesbericht je Kampagne mit Hinweisen | **in n8n seit 2026-12-14** (#223, #224), erster Bericht nach Zeitplan am 2026-12-15 | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Übernahme Tagesbericht“ |
 | Leads in Prüfung freigeben | **noch nicht wirksam** (#288): Karte im Dashboard seit 2026-12-14 deployt (nur Anzeige), Automationen in Airtable laut Schema aus. `lead-core` mit der Regel dazu ist seit dem 2026-12-14 in „Leads aus Firmen“ in n8n | [`airtable/schema.md`](../../airtable/schema.md), „Leads in der Prüfung“; [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Entscheidung der Prüfung“ |
 | Kampagne aus einer Datei importieren | **nur Quelltext** (#245): Der Import ist in n8n nicht angelegt. Angelegt wird von Hand | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Nur Quelltext: Kampagnen-Import“ |
-| Höhe und Regeln des Rabatts | **nicht entschieden** (#229). Bis dahin höchstens 10 % je Aktion | [`AGENTS.md`](../../AGENTS.md) §5 |
 
 Ändert sich einer dieser Punkte, wird diese Tabelle im selben PR nachgezogen.
 
