@@ -111,15 +111,15 @@ async def test_next_utterance_retries_and_picks_up_a_new_lead() -> None:
 async def test_hanging_background_write_delays_hangup_by_one_deadline_only(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(dnc_marker, "MARK_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(dnc_marker, "MARK_TIMEOUT_S", 1.0)
     marker = DncMarker(_ctx(RoomApi(hang=True)), SimpleNamespace(lead_id=LEAD), call_id=ROOM)
     marker.schedule(DETECTED)
     await asyncio.sleep(0.1)
     loop = asyncio.get_running_loop()
     start = loop.time()
     await marker.ensure(DETECTED)
-    # getrennte Fristen für Warten und Schreiben ergäben 0,1 + 0,2 = 0,3 s
-    assert loop.time() - start < 0.27
+    # eine Frist: 1,0 s; getrennte Fristen für Warten und Schreiben ergäben 0,9 + 1,0 = 1,9 s
+    assert loop.time() - start < 1.6
 
 
 @pytest.mark.parametrize(
