@@ -19,7 +19,8 @@ import pytest
 from conftest import ROOM, make_metadata, make_settings
 
 from stepsales_agent import main
-from stepsales_agent.main import CALLEE_IDENTITY, AMDCategory
+from stepsales_agent.main import CALLEE_IDENTITY, AMDCategory, CloseReason
+from stepsales_agent.sales_agent import CallState
 
 # ---------- Attrappen ----------
 
@@ -30,10 +31,17 @@ class FakeSession:
     def __init__(self, **kwargs: Any) -> None:
         self.kwargs = kwargs
         self.replies: list[str] = []
+        self.handlers: dict[str, Any] = {}
         FakeSession.instances.append(self)
 
-    def on(self, _event: str) -> Any:
-        return lambda fn: fn
+    def on(self, event: str) -> Any:
+        return lambda fn: self.handlers.setdefault(event, fn)
+
+    def hang_up(self) -> None:
+        self.handlers["close"](SimpleNamespace(reason=CloseReason.PARTICIPANT_DISCONNECTED))
+
+    def agent_speaks(self) -> None:
+        self.handlers["agent_state_changed"](SimpleNamespace(new_state="speaking"))
 
     async def start(self, **_kwargs: Any) -> None:
         return None
@@ -85,6 +93,9 @@ class Hangup:
         return None
 
     def cancel(self) -> None:
+        return None
+
+    def on_agent_state(self, _state: str) -> None:
         return None
 
 
@@ -216,6 +227,62 @@ async def test_outcome_already_logged_is_not_reported_again() -> None:
     await ctx.finish()
     assert Recorder.created[0][1].sent == []
     assert ctx.deleted == 1
+
+
+# ---------- Auflegen ohne gespeichertes Ergebnis (#639) ----------
+
+
+async def _hang_up_after(*, speaks: bool = True, **promises: Any) -> dict[str, Any]:
+    """Angenommener Anruf, die Person legt auf. Gibt die Meldung an n8n zurück."""
+    ctx = FakeCtx(make_metadata())
+    await main._run_call(ctx, _settings())  # type: ignore[arg-type]
+    session = FakeSession.instances[0]
+    for name, value in promises.items():
+        setattr(session.kwargs["userdata"], name, value)
+    if speaks:
+        session.agent_speaks()
+    session.hang_up()
+    assert ctx.shutdown_reasons == ["session closed"]
+    await ctx.finish()
+    [(tool, args)] = Recorder.created[0][1].sent
+    assert tool == "log_call_outcome" and args["technical"] is True
+    return args
+
+
+async def test_hang_up_is_a_new_attempt_not_a_failure() -> None:
+    assert (await _hang_up_after())["outcome"] == "no_answer"
+
+
+async def test_hang_up_on_a_silent_agent_stays_a_failure() -> None:
+    # sonst wählte der Dispatcher mit einem stummen Agenten endlos weiter (#520)
+    assert (await _hang_up_after(speaks=False))["outcome"] == "failed"
+
+
+@pytest.mark.parametrize(
+    ("promises", "outcome"),
+    [
+        ({"second_call_booked": True, "offer_sent": True}, "second_appointment_booked"),
+        ({"confirmed_callback_iso": "2026-12-09T14:30:00+01:00"}, "callback_agreed"),
+        ({"payment_link_sent": True, "offer_sent": True}, "closed"),
+        ({"offer_sent": True}, "offer_promised"),
+    ],
+)
+async def test_promise_survives_hang_up(promises: dict[str, Any], outcome: str) -> None:
+    args = await _hang_up_after(**promises)
+    assert args["outcome"] == outcome
+    assert args.get("callback_iso") == promises.get("confirmed_callback_iso")
+
+
+def test_close_during_voicemail_detection_and_other_reasons() -> None:
+    # Während der Mailbox-Erkennung darf die Agentin noch nicht sprechen: Auflegen ist kein Fehler.
+    early = {"outcome": "failed", "reason": "x"}
+    main.on_session_close(SimpleNamespace(reason=CloseReason.PARTICIPANT_DISCONNECTED), early)
+    assert main.fallback_outcome(early, CallState())[0] == "no_answer"
+    error = {"outcome": "failed", "reason": "x", "agent_spoke": "true"}
+    main.on_session_close(SimpleNamespace(reason=CloseReason.ERROR), error)
+    assert main.fallback_outcome(error, CallState())[0] == "failed"
+    dnc = {**early, "dnc_detected": "true"}
+    assert main.fallback_outcome(dnc, CallState(second_call_booked=True))[0] == "dnc_requested"
 
 
 # ---------- Web-Test ----------
