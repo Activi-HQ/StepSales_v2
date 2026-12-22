@@ -442,6 +442,26 @@ Vorschlag `Berufsfelder`: `gastro_hotel`
 
 ## 5. Die elf aktiven Kanäle
 
+**Vorlage zur Freigabe, Stand 2026-12-22, 18:28 Uhr (#434).** Die Quellen der Tabelle sind am selben Abend erneut gelesen (Web-Lesedienst); die Angaben in `Leistungen` stimmen weiter. Geändert wurden danach zwei Vorschläge: `Leistungen` von indeed.de (kein Betrag, vorsichtiger bei Laufzeit und E-Mail) und der Pitch von Bundle Regional I (nicht alle Portale darin sind regional). In Airtable ist noch nichts eingetragen; das braucht ein eigenes „bestätige“.
+
+Beim Eintragen kommen je Kanal `Leistungen` und `Pitch (1 Satz)` aus den Abschnitten unten, `Geprüft am` = 2026-12-22 und diese `Quelle Inhalt` (das Feld fasst eine Adresse, weitere Belege stehen unten):
+
+| Kanal | `Quelle Inhalt` | Noch bei Stellencockpit zu bestätigen |
+| --- | --- | --- |
+| stepstone.de Pro | https://www.stepstone.de/e-recruiting/produkte/einzelne-stellenanzeigen | – |
+| stepstone.de Pro Plus | https://www.stepstone.de/e-recruiting/produkte/einzelne-stellenanzeigen | – |
+| stellenanzeigen.de 60 Tage | https://www.stellenanzeigen.de/arbeitgeber/produkte/stellenanzeigen/kosten/ | – |
+| indeed.de 600 € Budget | https://de.indeed.com/hire/preise | Endet die Anzeige früher, wenn das Budget verbraucht ist? |
+| LinkedIn Pro (PJAS) | https://www.stellencockpit.de/produkte/einzelschaltungen | Was heißt „PJAS“, ist die Anzeige gesponsert? |
+| Kleinanzeigen + Google for Jobs | https://themen.kleinanzeigen.de/gebuehren-kleinanzeigen-gewerbliche-nutzer/ | – |
+| JobIQ Programmatic | https://www.stellencockpit.de/jobiq | – |
+| JobIQ Social Media Ad | https://www.stellencockpit.de/jobiq | Ist es dasselbe wie „JobAdd Social“? |
+| Bundle Regional I | https://www.regio-jobanzeiger.de/produkte/stellenanzeigen/ | Zusammensetzung (bisher nur aus `Enthält`) und Laufzeit je Portal |
+| salesjob.de | https://www.salesjob.de/angebot/ | – |
+| sekretaerin.de (30 Tage) | https://www.sekretaerin.de/stellenanzeige-schalten | – |
+
+**Bundle Regional I, `Laufzeit Tage`:** In Airtable steht 60. Das Feld geht an die Agentin, in die Mails „Angebot“ und „Unterlagen“ und in die Rechnung („Agent-Tools“, „Zahlung“). Belegt sind 60 Tage nur für einen Teil der Portale. Vorschlag: Feld leeren, bis Stellencockpit die Laufzeiten bestätigt; ohne Wert nennen die Workflows keine Laufzeit.
+
 ### stepstone.de Pro
 
 Abgleich: **A**
@@ -534,13 +554,13 @@ Abgleich: **A, über Stellencockpit belegt**
 Vorschlag `Leistungen`:
 
 - gesponserte Anzeige auf Indeed
-- Klickbudget von 600 Euro, Laufzeit 30 Tage
-- wird vor kostenlosen Anzeigen gezeigt
-- Versand per E-Mail an passende Jobsuchende möglich
+- festes Klickbudget, angelegt auf 30 Tage
+- wird in passenden Suchergebnissen vor kostenlosen Anzeigen gezeigt
+- kann zusätzlich per E-Mail an passende Jobsuchende gehen
 
 Vorschlag `Pitch (1 Satz)`: „Das ist eine gesponserte Anzeige auf Indeed, bezahlt aus einem festen Klickbudget.“
 
-Vorschlag `Berufsfelder`: `alle`. Das Budget ist Teil des Produkts, trotzdem eine Zahl in Euro: Denis entscheidet, ob Zeile 2 so bleibt
+Vorschlag `Berufsfelder`: `alle`. Der Betrag steht nicht in `Leistungen` (Regel „keine Preise“ in `airtable/schema.md`); er steht im Namen des Kanals
 
 ### LinkedIn Pro (PJAS)
 
@@ -656,7 +676,7 @@ Vorschlag `Leistungen`:
 - zusätzlich für die Jobsuche von Google bereitgestellt
 - auf regio-jobanzeiger.de 60 Tage online
 
-Vorschlag `Pitch (1 Satz)`: „Damit steht Ihre Anzeige auf mehreren regionalen Portalen rund um Ihren Standort.“
+Vorschlag `Pitch (1 Satz)`: „Damit steht Ihre Anzeige auf mehreren Jobportalen gleichzeitig, darunter regionale Portale für Ihren Standort.“
 
 Vorschlag `Berufsfelder`: `alle`
 

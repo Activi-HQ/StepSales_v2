@@ -15,6 +15,7 @@ import asyncio
 import logging
 import re
 import secrets
+import time
 from dataclasses import replace
 from typing import Any
 
@@ -71,6 +72,12 @@ INBOUND_NUDGE = (
     "Frage, was du für die Person tun kannst. Nichts ankündigen, nichts delegieren."
 )
 INBOUND_JOIN_TIMEOUT_S = 30.0
+# #669: So lange darf ein Anrufer ab dem Verbinden nichts hören (Zuordnung und Start der Session
+# zählen mit), bevor sein Auflegen als „Agentin stumm“ gilt. Annahme, nicht gemessen.
+# Grenze: Wer vor session.start auflegt, löst kein Close-Ereignis aus (livekit-agents 1.8.13).
+SILENT_AGENT_AFTER_S = 8.0
+# „Alert“ in n8n sucht diesen Anfang in Anrufe.Zusammenfassung (alert.ts, test_n8n_alert.py)
+SILENT_AGENT_SUMMARY = "Agentin blieb stumm"
 SILENT_AFTER_ANSWER = "Die Person hat abgenommen, sagt aber nichts."
 CONNECTED_IN_BROWSER = "Die Person ist verbunden."
 _ROOM_SAFE = re.compile(r"[^A-Za-z0-9_-]")
@@ -216,7 +223,11 @@ def fallback_outcome(technical: dict[str, str], state: CallState) -> tuple[str, 
         return "offer_promised", note + "Angebot gesendet"
     if technical.get("hung_up") and technical["outcome"] == "failed":
         # wie besetzt/abgelehnt: neuer Versuch nach ADR-0016 (Entscheidung Denis, 2026-12-22)
-        return "no_answer", "Person hat aufgelegt, kein Ergebnis gespeichert"
+        reason = "Person hat aufgelegt, kein Ergebnis gespeichert"
+        if technical.get("silent_agent"):
+            # #669: nur ein Hinweis für „Alert“; das Ergebnis und damit der Lead bleiben gleich
+            reason = f"{SILENT_AGENT_SUMMARY}. {reason}"
+        return "no_answer", reason
     return technical["outcome"], technical["reason"]
 
 
@@ -608,6 +619,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         logger.warning("inbound: no caller joined")
         ctx.shutdown("inbound no caller")
         return
+    connected_at = time.monotonic()
     caller_number = "" if settings.web_test else participant.attributes.get("sip.phoneNumber", "")
     if not inbound_allowed(settings, caller_number):
         logger.error("Inbound nur für Testnummern – Anruf abgewiesen")
@@ -729,6 +741,9 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     @session.on("close")
     def _on_close(ev: object) -> None:
         on_session_close(ev, technical)
+        waited = time.monotonic() - connected_at
+        if not technical.get("agent_spoke") and waited >= SILENT_AGENT_AFTER_S:
+            technical["silent_agent"] = "true"
         ctx.shutdown("session closed")
 
     @session.on("agent_state_changed")

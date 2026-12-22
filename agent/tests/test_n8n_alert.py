@@ -13,6 +13,8 @@ import test_lead_quellen_theirstack as scraping
 import test_n8n_tagesbericht as report
 from n8n_code import config_rows, extract_js, first_json, load_src, run_node
 
+from stepsales_agent.main import SILENT_AGENT_SUMMARY
+
 
 @pytest.fixture(scope="module")
 def src() -> str:
@@ -238,6 +240,34 @@ def test_calls_without_result_include_livekit_events(src: str) -> None:
         marker = re.search(r"(vo[mn] [\w-]+ gesetzt)", load_src(name))
         assert marker, name
         assert f"FIND('{marker.group(1)}', {{Zusammenfassung}})" in formula, name
+
+
+def test_silent_inbound_agent_is_alerted_once(src: str) -> None:
+    """#669: Der Agent meldet no_answer mit diesem Anfang; der Lead ist nicht gesperrt."""
+    start = src.index("name: 'Find calls without result'")
+    query = src[start : src.index("credentials:", start)]
+    assert (
+        f"AND({{Ergebnis}}='no_answer', FIND('{SILENT_AGENT_SUMMARY}', {{Zusammenfassung}}) = 1)"
+        in query
+    )
+    assert "'Ergebnis'" in query[query.index("fields:") :]
+    calls = [
+        {"id": "recC1", "Call-ID": "in-1", "Lead": ["recL"], "Ergebnis": "no_answer"},
+        {"id": "recC2", "Call-ID": "call-2", "Ergebnis": "failed"},
+    ]
+    derived = first_json(_collect(src, Find_calls_without_result=calls))["derived"]
+    kinds = {d["Kurztext"]: d for d in derived}
+    assert set(kinds) == {"Agentin stumm · in-1", "Anruf ohne Ergebnis · call-2"}
+    silent = kinds["Agentin stumm · in-1"]
+    assert (silent["Stufe"], silent["Lead-ID"], silent["Call-ID"]) == ("error", "recL", "in-1")
+    assert "gesperrt" not in silent["Meldung"]
+    known = {
+        "id": "recLOG1",
+        "Kurztext": "Agentin stumm · in-1",
+        "Stufe": "error",
+        "Alert gesendet": True,
+    }
+    assert _collect(src, Find_recent_log=[known], Find_calls_without_result=calls[:1]) == []
 
 
 # ---- #536: Lebenszeichen des Dispatchers -------------------------------------------------------

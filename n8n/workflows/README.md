@@ -868,6 +868,19 @@ Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“, zusamme
 | `view` (PRE) | ohne `notizen_team` |
 | Create: find by phone | sucht nur über `formula_caller` |
 | Create: decide, call payload, result | geben `status` und `dnc` eines bestehenden Leads zurück |
+
+## Quelltext weiter als n8n: stumme Agentin im eingehenden Anruf (#669, 2026-12-22)
+
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
+
+- „Alert“, Node „Find calls without result“: liest zusätzlich Anrufe mit `no_answer`, deren Zusammenfassung mit „Agentin blieb stumm“ beginnt, und das Feld `Ergebnis`. „Collect alerts“ macht daraus einmal je Anruf den Eintrag „Agentin stumm · <Call-ID>“ (`error`). Kein neuer Node, keine zusätzliche Abfrage; `Leads` wird nicht geschrieben.
+- Den Text schreibt der Agent, wenn ein Anrufer ab dem Verbinden mindestens 8 Sekunden nichts von der Agentin gehört hat (`SILENT_AGENT_AFTER_S` in `main.py`, Annahme) und auflegt. Das Ergebnis bleibt `no_answer`.
+- **Grenze:** Ohne zugeordneten Lead meldet der Agent kein Ergebnis. Diese Anrufe erfasst der „Ergebnisabgleich“ als „Anruf ohne Ergebnis“, sobald er aktiv ist. Wer noch während der Zuordnung auflegt, also vor dem Start der Session, wird nicht erfasst: Das SDK (livekit-agents 1.8.13) meldet dann kein Auflegen.
+- Reihenfolge beliebig: Ohne den neuen Agent findet „Alert“ nichts, ohne den neuen „Alert“ steht der Hinweis nur am Anruf.
+- Tests: `test_main_lifecycle.py`, `test_n8n_alert.py`.
+
+Rückfall: Quelltext von `main` vor diesem PR übernehmen.
+
 ## Quelltext weiter als n8n: Lebenszeichen des Dispatchers (#536, 2026-12-22)
 
 Der Alert-Teil ist **seit 2026-12-22 in n8n** (Version `e020d656`, zusammen mit #223), der Schlüssel `dispatcher_last_run` in Airtable angelegt (leer, gelesen am 2026-12-22). Der Dispatcher-Teil ist **nicht übernommen** (erst nach „bestätige“ von Denis oder Adel). Rest aus #520 (Befund M19, zweiter Teil): Ein Dispatcher, der gar nicht mehr läuft (deaktiviert, Fehler vor dem Error-Workflow, n8n-Ausfall), fiel bisher nicht auf.
