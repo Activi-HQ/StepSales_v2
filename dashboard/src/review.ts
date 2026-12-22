@@ -161,9 +161,11 @@ export async function runReview(
    * dann zurück auf `needs_review`, wenn am Lead weiter nur Gründe stehen, die die Person gesehen hat. Sonst wird er
    * `blocked`: Die Freigabe kann ein gerade gesetztes `blocked` überschrieben haben, und eine Sperre darf nie wieder
    * zur Freigabe angeboten werden. Der nächste Lauf von lead-core rechnet den Status neu. Hat inzwischen jemand
-   * anders entschieden oder gesperrt, bleibt das stehen. Ist der Lead nicht lesbar, wird nur `Wählbar` ausgeschaltet.
+   * anders entschieden oder gesperrt, bleibt das stehen. Ist der Lead nicht lesbar, wird nur `Wählbar` ausgeschaltet:
+   * 'dial_off', denn Entscheidung und Status können dann noch auf Freigabe stehen.
    */
-  const takeBack = async (): Promise<boolean> => {
+  const takeBack = async (): Promise<'done' | 'dial_off' | 'failed'> => {
+    let readable = true;
     const undo: Record<string, unknown> = { Wählbar: false };
     try {
       const { fields: f } = await w.get(TABLES.leads, req.id);
@@ -176,12 +178,13 @@ export async function runReview(
       undo['Prüfung Notiz'] = noteWith(str(f, 'Prüfung Notiz'), line('Freigabe zurückgenommen'));
     } catch {
       // Stand unbekannt: nur das ausschalten, was einen Anruf auslösen kann
+      readable = false;
     }
     try {
       await w.patch(TABLES.leads, req.id, undo);
-      return true;
+      return readable ? 'done' : 'dial_off';
     } catch {
-      return false;
+      return 'failed';
     }
   };
 
@@ -190,7 +193,7 @@ export async function runReview(
    * Deshalb zurücknehmen und nie „nicht gespeichert“ melden; scheitert auch das, muss sofort jemand nachsehen.
    */
   const unclearApproval = async (): Promise<ControlResult> =>
-    notDone(fail(502, (await takeBack()) ? 'change_unclear' : 'review_revert_failed'), true);
+    notDone(fail(502, (await takeBack()) === 'failed' ? 'review_revert_failed' : 'change_unclear'), true);
 
   let written: Rec | null = null;
   try {
@@ -233,11 +236,13 @@ export async function runReview(
     if (!safe) {
       const reverted = await takeBack();
       try {
-        await log(`${reverted ? 'Freigabe zurückgenommen' : 'Freigabe nicht zurückgenommen, bitte prüfen'}: Leads (${req.id})`, { grund: 'review_changed', zurueckgenommen: reverted });
+        const what = { done: 'Freigabe zurückgenommen', dial_off: 'Freigabe nicht ganz zurückgenommen, nur Wählbar ausgeschaltet, bitte prüfen', failed: 'Freigabe nicht zurückgenommen, bitte prüfen' }[reverted];
+        await log(`${what}: Leads (${req.id})`, { grund: 'review_changed', zurueckgenommen: reverted === 'done' });
       } catch {
         // nichts weiter: die Antwort nennt den Fehler schon
       }
-      return reverted ? conflict('review_taken_back') : fail(502, 'review_revert_failed');
+      if (reverted === 'done') return conflict('review_taken_back');
+      return fail(502, reverted === 'dial_off' ? 'change_unclear' : 'review_revert_failed');
     }
   }
   return { ok: true, changed: true, action: 'review', old: oldValue, new: req.value, logged: true };

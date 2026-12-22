@@ -234,6 +234,20 @@ test('DNC an der Firma während der Freigabe: vor dem Schreiben nichts geändert
   assert.equal(unreadable.lead.Wählbar, false);
 });
 
+test('ist der Lead bei der Rücknahme nicht lesbar, ist nur Wählbar aus: „unklar“ statt „zurückgenommen“', async () => {
+  const w = world({
+    before: (kind, n, _lead, company) => { if (kind === 'getCompany' && n === 3) company.DNC = true; },
+    fail: (kind, n) => (kind === 'getLead' && n === 3 ? 500 : undefined),
+  });
+  assert.deepEqual(await answer(await w.post(approve())), { status: 502, body: { ok: false, code: 'change_unclear' } });
+  assert.deepEqual(w.patches()[1], { Wählbar: false });
+  // Entscheidung und Status stehen noch am Lead: Das Fehler-Log darf die Freigabe nicht als zurückgenommen führen.
+  assert.deepEqual([w.lead['Prüfung Entscheidung'], w.lead['Eligibility Status'], w.lead.Wählbar], ['freigegeben', 'eligible', false]);
+  const log = w.logs()[1];
+  assert.match(String(log.Kurztext), /nur Wählbar ausgeschaltet, bitte prüfen/);
+  assert.equal(JSON.parse(String(log.Meldung)).zurueckgenommen, false);
+});
+
 test('scheitert die Rücknahme, sagt die Antwort das eigens', async () => {
   const w = world({ before: (kind, n, lead) => { if (kind === 'patch' && n === 1) lead.DNC = true; }, fail: (kind, n) => (kind === 'patch' && n === 2 ? 500 : undefined) });
   assert.deepEqual(await answer(await w.post(approve())), { status: 502, body: { ok: false, code: 'review_revert_failed' } });

@@ -294,7 +294,7 @@ Ablauf einer Freigabe: Lead und Firma prüfen, Eintrag im Fehler-Log, beide noch
 | `review_company_unclear` | `Firma (Datensatz)` fehlt oder ist nicht lesbar, DNC an der Firma nicht prüfbar | Verknüpfung in Airtable prüfen |
 | `review_taken_back` | Lead oder Firma änderte sich im Moment des Schreibens, oder die Firma war danach nicht lesbar; Freigabe zurückgenommen. Der Lead steht auf `needs_review` oder, bei neuen Gründen oder einer Sperre, auf `blocked`, bis „Leads aus Firmen“ neu rechnet | steht er wieder in der Liste: neu entscheiden; sonst den nächsten Lauf abwarten |
 | `review_revert_failed` | Freigabe nicht mehr gültig oder ihr Ausgang unbekannt, und die Rücknahme scheiterte | **sofort** in Airtable `Wählbar` am Lead ausschalten |
-| `change_unclear` | Zeitüberschreitung, Ausgang unbekannt; bei einer Freigabe wurde `Wählbar` ausgeschaltet, die erste Änderung kann aber noch verspätet ankommen | Lead in Airtable ansehen, vor allem `Wählbar` |
+| `change_unclear` | Zeitüberschreitung, Ausgang unbekannt; bei einer Freigabe wurde `Wählbar` ausgeschaltet, die erste Änderung kann aber noch verspätet ankommen. Oder: Die Freigabe musste zurück, der Lead war dabei aber nicht lesbar; dann ist nur `Wählbar` aus, `freigegeben` und `eligible` können noch dastehen und der Lead fehlt in der Liste | Lead in Airtable ansehen, vor allem `Wählbar`. Steht dort noch `freigegeben`: `Prüfung Entscheidung` leeren und `Eligibility Status` auf `blocked` setzen, bis „Leads aus Firmen“ neu rechnet; nicht von Hand auf `needs_review`, die Freigabe kann eine Sperre überschrieben haben |
 
 Die übrigen Codes (`log_failed_not_changed`, `not_changed_log_stale`, `auth`, `rate_limit`, `airtable_error`) bedeuten dasselbe wie bei den Schaltern.
 
