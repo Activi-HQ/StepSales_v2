@@ -36,7 +36,7 @@ Produktiv vorgesehen sind `stepsales-gptlive` und `stepsales-inbound`; der A/B-V
 | [`dnc_guard.py`](../../agent/src/stepsales_agent/dnc_guard.py) | Erkennt „nicht mehr anrufen“ in den Äußerungen der Person. Sicherung, falls das Modell das Ergebnis nicht speichert |
 | [`dnc_marker.py`](../../agent/src/stepsales_agent/dnc_marker.py) | Legt bei einem erkannten Sperrwunsch das Merkmal `dnc_pending` (Call-ID, Lead-ID) in den Raum-Metadaten ab. Damit findet n8n den Fall auch, wenn die Meldung am Gesprächsende scheitert (#532) |
 | [`auto_hangup.py`](../../agent/src/stepsales_agent/auto_hangup.py) | Legt auf, wenn das Ergebnis gespeichert ist und einige Sekunden niemand spricht |
-| [`telemetry.py`](../../agent/src/stepsales_agent/telemetry.py) | Langfuse-Tracing über OpenTelemetry |
+| [`telemetry.py`](../../agent/src/stepsales_agent/telemetry.py) | Langfuse-Tracing über OpenTelemetry, für ausgehende und eingehende Gespräche (#14). Inbound startet es nach der Zuordnung des Anrufers; ohne erkannten Lead bleibt `stepsales.lead_id` leer, auch wenn der Lead erst im Gespräch zugeordnet wird |
 | [`session_tags.py`](../../agent/src/stepsales_agent/session_tags.py) | Session Tags in LiveKit (#327): Etiketten aus Code-Zustand, siehe [Session Tags](#session-tags) |
 | [`web_test.py`](../../agent/src/stepsales_agent/web_test.py) | Browser-Test: fiktiver Lead, simulierte Tools, kein n8n, kein SIP |
 
@@ -67,7 +67,7 @@ Ergebnis-Rückfall (`fallback_outcome`, #639), wenn die Agentin kein Ergebnis ge
 
 1. Sperrwunsch erkannt: `dnc_requested`.
 2. Zusage im Gespräch schon festgehalten: Zweittermin eingetragen (`second_appointment_booked`), Rückruf bestätigt (`callback_agreed`), Rechnung gesendet (`closed`), Angebot gesendet (`offer_promised`).
-3. Person hat aufgelegt: `no_answer`, neuer Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md) (Entscheidung Denis, 2026-12-22). Ausnahme: Die Agentin war dran und blieb stumm, dann `failed`, damit der Fehler-Stopp greift.
+3. Person hat aufgelegt: `no_answer`, neuer Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md) (Entscheidung Denis, 2026-12-22). Ausnahme: Die Agentin war dran und blieb stumm, dann `failed`, damit der Fehler-Stopp greift. Die Ausnahme gilt nur ausgehend: Bei Inbound bleibt es `no_answer`, weil `failed` den Lead sperren und einen vereinbarten Rückruf stoppen würde; der Fehler-Stopp zählt eingehende Anrufe nicht.
 4. Sonst der technische Grund (`failed`, `no_answer`, `voicemail`).
 
 Der Inbound-Pfad steht in [01 Überblick](01-ueberblick.md#ablauf-eingehender-anruf) und in [`inbound.md`](../runbooks/inbound.md).
