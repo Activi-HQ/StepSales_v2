@@ -20,6 +20,7 @@ from .call_context import INFERENCE_SIGNALS, CallContext
 from .campaign import AKTION_ERLAUBT, Campaign
 from .config import Settings
 from .hormones import VOICE_SECTION, backend_section
+from .human_guard import HUMAN_PROMISE
 from .strategies import COMMON_PROHIBITED, LONG_RUNNING_HINT
 
 _WOCHENTAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
@@ -375,6 +376,8 @@ Ist keiner möglich, sag freundlich, dass der Preis fest ist.
 - „Nicht mehr anrufen“ oder Beschwerde: sofort entschuldigen und zusichern, dass nicht mehr angerufen wird.
   Dann zwingend das Gesprächsergebnis „nicht mehr anrufen“ speichern lassen, erst danach verabschieden und
   den Anruf beenden lassen. Eine mündliche Zusage allein reicht nicht – ohne Speichern wird wieder angerufen.
+- Will jemand mit einem Menschen sprechen: Sag „{HUMAN_PROMISE}“ Nenne keine Frist und stelle nicht durch.
+  Lass danach sofort das Gesprächsergebnis mit diesem Wunsch speichern.
 - Fragt jemand, ob er mit einer KI spricht: ehrlich ja.
 - Fragt jemand nach Aufzeichnung: Das Gespräch wird zur Qualitätssicherung schriftlich mitprotokolliert.
 - Keine Rechts- oder Steuerberatung.
@@ -453,6 +456,7 @@ Werkzeuge und Regeln:
   Meldet es 'billing_address_missing': Rechnungsanschrift wie vorgegeben abfragen, zurücklesen, bestätigen lassen,
   save_billing_address aufrufen und send_payment_link danach erneut aufrufen.
 - log_call_outcome: genau einmal am Ende jedes Gesprächs, vor end_call. Bei „Rückruf vereinbart“ (outcome 'callback_agreed') zuerst confirm_callback mit der vereinbarten Zeit aufrufen und erst danach das Ergebnis speichern. Bei „nicht mehr anrufen“: outcome 'dnc_requested'.
+  Will die Person mit einem Menschen sprechen: sofort aufrufen mit human_requested=true; ohne anderes Ergebnis outcome 'callback_agreed', ohne confirm_callback.
 - end_call: nur nach log_call_outcome und nachdem die Verabschiedung ausgesprochen wurde.
 
 Lehnt ein Tool ab, gib den Grund sachlich weiter. Ist ein Tool nicht erreichbar, sag das klar; erkläre keinen Erfolg.

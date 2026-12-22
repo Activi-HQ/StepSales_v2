@@ -678,6 +678,22 @@ Reihenfolge, je Schritt mit eigenem „bestätige“: 1. „Agent-Tools“, 2. �
 
 Geprüft: `agent/tests/test_n8n_workflows.py`, `agent/tests/test_n8n_nach_zahlung.py`. Nicht geprüft: `validate_workflow` in n8n und ein echter Upload.
 
+## Quelltext weiter als n8n: Person will einen Menschen sprechen (#637, 2026-12-22)
+
+Nur Quelltext, **nicht in n8n übernommen**. Kein neues Airtable-Feld und kein neuer Auswahlwert.
+
+| Workflow | Node | Änderung |
+| --- | --- | --- |
+| Agent-Tools | Outcome: decide | `human_requested` sperrt den Lead (`Wählbar` aus, keine geplante Zeit, `Fehlernotiz` mit Frist), auch nach einem schon gespeicherten Ergebnis; frei gibt ihn nur ein Mensch; `dnc_requested` geht vor |
+| Agent-Tools | Outcome: store call | `ignoreFields` um `_log` ergänzt |
+| Agent-Tools | Outcome: human request, Outcome: log human request | neu, hinter „Outcome: update lead“: ein Eintrag je Lead im Fehler-Log (Stufe `error`, nur IDs und Lead-Link) |
+
+Telegram und Mail verschickt „Alert“ (aktiv, unverändert): Der Eintrag steht vorher im Fehler-Log, und „Alert“ versucht es weiter, bis eine der beiden Nachrichten rausging.
+
+Reihenfolge, je Schritt mit eigenem „bestätige“: 1. „Agent-Tools“, 2. Agents deployen. Umgekehrt ist es **nicht sicher**: Die alte Fassung kennt `human_requested` nicht und plant bei `callback_agreed` ohne Zeit einen Rückruf durch die Agentin in 7 Tagen. Rückfall: zuerst die Agents zurücksetzen, dann den Quelltext von `main` vor #637 übernehmen.
+
+Geprüft: `agent/tests/test_human_request.py`. Nicht geprüft: `validate_workflow` in n8n und eine echte Meldung.
+
 ## Quelltext weiter als n8n: Aktionen im Angebot (#213, 2026-12-10)
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
