@@ -130,7 +130,7 @@ Den Wortlaut bestimmt und gibt **Denis** frei. Eine Änderung am Leitfaden gilt 
 | Ziel, Einstieg, Positionierung | Pflicht, je höchstens 600 Zeichen |
 | Fragen, Verboten | je Zeile ein Eintrag, höchstens 8 Zeilen, je Zeile höchstens 300 Zeichen |
 | Einwände | wie Fragen; jede Zeile `Einwand => Antwort` |
-| Rabatt-Modus | leer oder `nie_als_einstieg`. Der andere Wert ist noch nicht freigegeben (#229) |
+| Rabatt-Modus | leer oder `nie_als_einstieg` = Standard. `aktion_darf_genannt_werden` = die Agentin darf eine gerade gültige Aktion schon beim Einstieg nennen (#229). ⏳ Den zweiten Wert erst setzen, wenn Agent und Workflows ihn kennen |
 | Version | Pflicht, nur Buchstaben, Ziffern, `.`, `_`, `-`, z. B. `2026-12-10.1` |
 | Status | `Entwurf`, `Test`, `Aktiv`, `Archiv`. Nur `Aktiv` geht an echte Kunden |
 | Freigegeben am, Freigegeben von | nach der Freigabe durch Denis; `Freigegeben am` reicht als Nachweis |

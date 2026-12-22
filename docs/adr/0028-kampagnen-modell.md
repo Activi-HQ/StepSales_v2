@@ -58,7 +58,7 @@ Denis will verschiedene Kampagnen verkaufen, ohne je Kampagne einen neuen Agent 
 - Darf eine Aktion über 10 % liegen, und wo liegt die Untergrenze der Marge?
 - Was ist der „Jahresvertrag“?
 - Rechtsgrundlage für Kampagne 2 (Anzeigen, die 60 bis 90 Tage alt sind). ADR-0014 F1 stützt sich auf eine aktuelle Anzeige.
-- Darf Rabatt je Kampagne der Aufhänger sein? `AGENTS.md` §5 sagt heute „nie Rabatt als Einstieg“.
+- ~~Darf Rabatt je Kampagne der Aufhänger sein?~~ **Entschieden (Denis, 2026-12-22, 13:28 Uhr, #229): je Kampagne erlauben**, über `Leitfäden.Rabatt-Modus` = `aktion_darf_genannt_werden`. Standard bleibt „nie Rabatt als Einstieg“.
 - Rufnummern getrennt je Projekt (Denis, 17:58 Uhr, #243). Offen ist, ob „Projekt“ eine Kampagne oder ein eigenes Projekt neben StepSales meint; heute gibt es eine `Config.anzeigenummer` und einen Outbound-Trunk.
 
 ## Konsequenzen

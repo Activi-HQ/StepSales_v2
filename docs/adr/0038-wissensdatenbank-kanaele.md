@@ -1,6 +1,6 @@
 # ADR-0038: Wissensdatenbank Kanäle – Inhalte und Marketing-Aussagen in Airtable, Empfehlung und Suche über zwei Agent-Tools
 
-- **Status:** Akzeptiert für alle Punkte unter „Entschieden“ (Denis, Sprachchat 2026-12-15 und 2026-12-16, Entscheidungsseite 2026-12-22). Schritte A bis D sind im Quelltext gebaut (Stand am Ende von Abschnitt 6), Schritt E (Prompt) nicht. Feld- und Tabellennamen, die es in Airtable noch nicht gibt, bleiben Vorschlag. Offen sind noch die Punkte 9 und 10 sowie der Wortlaut im Prompt.
+- **Status:** Akzeptiert für alle Punkte unter „Entschieden“ (Denis, Sprachchat 2026-12-15 und 2026-12-16, Entscheidungsseite 2026-12-22). Schritte A bis D sind im Quelltext gebaut (Stand am Ende von Abschnitt 6), aus Schritt E (Prompt) die Regeln zu `kanal_suchen`, Listenpreis und Herstellerangaben (Wortlaut freigegeben von Denis (Chat, 2026-12-22, 14:42 Uhr)). Feld- und Tabellennamen, die es in Airtable noch nicht gibt, bleiben Vorschlag. Offen sind noch die Punkte 9 und 10 sowie die Prompt-Regel, wann die Agentin `kanaele_empfehlen` statt `get_packages` nutzt.
 - **Datum:** 2026-12-21
 - **Issue:** #435 (dieses ADR, Arbeitspaket 4), Umsetzung in #438; Bezug #434 (Produktwissen belegen), #136 (Katalog statt Pakete), #211 (Leitfaden Kampagne 1), #460 (Kanal-Preis), #439, #229, #230
 - **Recherche dazu:** [`docs/wissensdatenbank/KANAL-RECHERCHE.md`](../wissensdatenbank/KANAL-RECHERCHE.md)

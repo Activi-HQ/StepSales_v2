@@ -441,7 +441,7 @@ Wie die Agentin in einer Kampagne vorgeht; ersetzt die Strategien im Code. Schre
 | Positionierung | Text, mehrzeilig | Heute `Strategy.positioning` |
 | Einwände | Text, mehrzeilig | Eine Zeile je Einwand: `Einwand => Antwort`. Heute `Strategy.objections` |
 | Verboten | Text, mehrzeilig | Eine Zeile je Verbot. Die vier Verbote für alle Leitfäden (`COMMON_PROHIBITED`) bleiben im Code |
-| Rabatt-Modus | Single select | Werte: `nie_als_einstieg`, `aktion_darf_genannt_werden`. „nie_als_einstieg“ ist die heutige Regel (AGENTS.md §5). Der zweite Wert ist erst nutzbar, wenn der Owner ihn freigibt (#229) |
+| Rabatt-Modus | Single select | Werte: `nie_als_einstieg`, `aktion_darf_genannt_werden`. Leer = `nie_als_einstieg`, der Standard (AGENTS.md §5). Der zweite Wert erlaubt, eine gültige Aktion schon beim Einstieg zu nennen (Entscheidung Denis, 2026-12-22, #229); ohne gültige Aktion ändert er nichts, auf Kanäle gibt es weiter keinen Rabatt (#460). **Erst setzen, wenn Agent und Workflows mit diesem Stand laufen** (`n8n/workflows/README.md`, „Rabatt-Modus“): Vorher wird der Leitfaden still übergangen oder der Anruf bricht ab |
 | Version | Text | Zum Beispiel `2026-12-09.1`. Wird am Anruf festgehalten (`Anrufe.Strategie`, `Anrufe.Prompt-Version`) |
 | Status | Single select | Werte: `Entwurf`, `Test`, `Aktiv`, `Archiv`. Nur „Aktiv“ geht an echte Anrufe. Änderung = Prompt-Änderung (CHANGE-RULES) |
 | Freigegeben am | Datum | Tag der Freigabe durch den Owner |

@@ -518,7 +518,7 @@ def test_running_campaign_without_dialable_leads(src: str) -> None:
         [guide(Version="1 2")],  # ungültig: der Dispatcher übergeht ihn still
         [guide(Einstieg="")],
         [guide(**{"Einwände": "ohne Pfeil"})],
-        [guide(**{"Rabatt-Modus": "aktion_darf_genannt_werden"})],
+        [guide(**{"Rabatt-Modus": "rabatt_als_einstieg"})],
     ],
 )
 def test_running_campaign_without_valid_guide(src: str, guides: list[dict[str, Any]]) -> None:

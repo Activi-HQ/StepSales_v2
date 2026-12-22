@@ -298,3 +298,24 @@ def test_data_gap_leads_to_one_next_step(call_type: str) -> None:
     ctx = replace(parse_metadata(make_metadata(), room_name=ROOM), call_type=call_type)
     for build in (voice_instructions, combined_instructions):
         assert DATA_GAP_NEXT_STEP in _facts_section(build(ctx, make_settings(), NOW)).splitlines()
+
+
+# Wortlaut von Denis freigegeben (2026-12-22, 14:42 Uhr, #438).
+CATALOG_RULES = (
+    "- Nennt der Kunde ein bestimmtes Portal oder fragt, was darin enthalten ist, rufe "
+    "kanal_suchen auf. Die Suche prüft unseren ganzen Katalog, nicht nur deine Empfehlungen. Können wir das "
+    "Portal verkaufen, biete es an. Wenn nicht, sage das klar und nenne die Alternative aus dem "
+    "Ergebnis.",
+    "- Nenne Listenpreis und Ersparnis nur, wenn sie im Ergebnis stehen, und sage dann "
+    "„Listenpreis des Anbieters“.",
+    "- Eine Herstellerangabe nennst du nur aus aussagen und nur mit „laut“ und dem Namen "
+    "der Quelle.",
+)
+
+
+@pytest.mark.parametrize("role", ["outbound", "inbound"])
+def test_catalog_search_rules(call_ctx, role: str) -> None:
+    lines = backend_instructions(replace(make_settings(), role=role)).splitlines()
+    assert all(lines.count(rule) == 1 for rule in CATALOG_RULES)
+    # Werkzeugnamen gehören nur ins Backend, nie in die Stimme.
+    assert "kanal_suchen" not in voice_instructions(call_ctx, make_settings(), NOW)

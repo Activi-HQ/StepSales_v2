@@ -181,3 +181,9 @@ def test_callback_of_a_dnc_lead_records_no_version(build: Any) -> None:
     """Bei DNC bekommt die Agentin keinen Kampagnen-Block (inbound-webhook.md)."""
     rec = build(dict(KLEAD, DNC=True))["callRec"]
     assert not {"Strategie", "Prompt-Version"} & set(rec)
+
+
+def test_callback_gets_the_discount_mode_of_the_guide() -> None:
+    row = dict(GUIDE_ROW, **{"Rabatt-Modus": "aktion_darf_genannt_werden"})
+    k = lookup(KLEAD, **{"Find guides": [row]})["kampagne"]
+    assert parse_campaign(k).leitfaden.rabatt_modus == "aktion_darf_genannt_werden"
