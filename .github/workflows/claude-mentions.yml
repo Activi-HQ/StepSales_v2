@@ -18,7 +18,7 @@ jobs:
       github.event.comment.user.login == github.actor &&
       github.event.comment.user.type == 'User' &&
       github.event.comment.author_association == 'OWNER' &&
-      startsWith(format('{0} ', github.event.comment.body), '@claude ') &&
+      startsWith(github.event.comment.body, '@claude') &&
       contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association)
     runs-on: ubuntu-latest
     timeout-minutes: 45

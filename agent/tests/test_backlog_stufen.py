@@ -14,6 +14,8 @@ FAKE_GH = """#!/usr/bin/env bash
 if [ "$2" = list ]; then
   while [ "$1" != --label ]; do shift; done
   cat "$FAKE/$2" 2>/dev/null || true
+elif [ "$3" = 13 ]; then
+  exit 1
 else
   echo "$2 $3 ${*:4}" >> "$FAKE/log"
 fi
@@ -26,6 +28,8 @@ fi
         ({"Jetzt dran": "5", "Backlog 1": "6"}, []),
         ({"Backlog 2": "7\n8", "Backlog 3": "9"}, [("7", 2), ("8", 2)]),
         ({}, []),
+        # 13 scheitert: der Rest der Stufe rückt trotzdem nach, der Lauf meldet den Fehler
+        ({"Backlog 1": "13\n14"}, [("14", 1)]),
     ],
 )
 def test_next_stage_moves_up_only_when_the_current_one_is_done(
@@ -38,7 +42,8 @@ def test_next_stage_moves_up_only_when_the_current_one_is_done(
     for label, numbers in open_issues.items():
         (tmp_path / label).write_text(numbers + "\n", encoding="utf-8")
     env = {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "FAKE": str(tmp_path)}
-    subprocess.run(["bash", "-c", script], env=env, check=True)  # noqa: S603, S607
+    result = subprocess.run(["bash", "-c", script], env=env, check=False)  # noqa: S603, S607
+    assert result.returncode == int("13" in "".join(open_issues.values()))
     log = tmp_path / "log"
     lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
     assert [line for line in lines if line.startswith("edit")] == [
