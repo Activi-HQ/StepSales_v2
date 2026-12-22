@@ -573,7 +573,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 
 ### Kampagnen-Import (#245) – nur Quelltext, in n8n nicht angelegt
 
-Der Workflow „StepSales – Kampagnen-Import“ (`n8n/workflows/src/kampagnen-import.ts`) schreibt in `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` und `Fehler-Log`. **Am 2026-12-10 hat er nichts geschrieben:** Er steht nur im Repo. Er braucht kein neues Feld und keine neue Tabelle. Welches Feld der Datei in welches Airtable-Feld geht: [`docs/kampagnen/README.md`](../docs/kampagnen/README.md), „Was der Import schreibt“. Vertrag: [`docs/contracts/kampagnen-import.md`](../docs/contracts/kampagnen-import.md).
+Der Workflow „StepSales – Kampagnen-Import“ (`n8n/workflows/src/kampagnen-import.ts`) schreibt in `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` und `Fehler-Log`. **Am 2026-12-10 hat er nichts geschrieben:** Er steht nur im Repo. Er braucht ein neues Feld, `Kampagnen.Aufnahme-Datei` (unten). Welches Feld der Datei in welches Airtable-Feld geht: [`docs/kampagnen/README.md`](../docs/kampagnen/README.md), „Was der Import schreibt“. Vertrag: [`docs/contracts/kampagnen-import.md`](../docs/contracts/kampagnen-import.md).
 
 | Tabelle | Schreibt der Import | Setzt der Import fest | Setzt der Import nie |
 |---|---|---|---|
@@ -586,9 +586,15 @@ Der Workflow „StepSales – Kampagnen-Import“ (`n8n/workflows/src/kampagnen-
 - **Protokoll ohne neues Feld:** „wer, wann, welche Datei“ steht im `Fehler-Log` (Stufe `info`, `Erledigt` = an; bei einem Abbruch Stufe `error`, offen) und in `Kampagnen.Notiz`. So protokolliert auch Voice Control (#221). Regel 17 gilt: keine Inhalte der Datei, nur Kennungen, Feldnamen und der Fingerabdruck (SHA-256).
 - **`Kampagnen.Notiz`:** Der Import schreibt dort `Import unvollständig: …` und ersetzt den Text am Ende durch `Import abgeschlossen: …`. Er ersetzt nur eine leere Notiz oder seinen eigenen Text, nie die Notiz eines Menschen.
 - **Ohne `typecast`:** Der Import legt nie einen neuen Auswahlwert an. `Quellen`, `Einsatz` und `Kanal-Art` prüft er vorher gegen die Werte aus `schema.json`; ein neuer Wert dort braucht einen neuen Lauf des Generators (`n8n/workflows/scripts/gen_lead_quellen.py`).
-- **Kein Feld für einen Teil der Datei:** Auftritt, Teile von Produkt, Tests, Erfolg, offene Punkte und die Follow-up-Abstände (Feld nur vorgeschlagen, siehe unten) werden nicht gespeichert. Liste: `docs/kampagnen/README.md`, „Was danach nicht in Airtable steht“.
+- **Kein Feld für einen Teil der Datei:** Auftritt, Teile von Produkt, Tests, Erfolg, offene Punkte und die Follow-up-Abstände (Feld nur vorgeschlagen, siehe unten) stehen nur in der angehängten Datei. Liste: `docs/kampagnen/README.md`, „Was danach nur in der Datei steht“.
 
-**Vorschlag, nicht angelegt:** ein Anhangfeld `Kampagnen.Aufnahme-Datei`, in dem die importierte Datei an der Kampagne liegt. Das wäre eine der Möglichkeiten für den Ablageort der Datei, den Denis noch entscheidet (#245). Der Quelltext schreibt das Feld nicht. Anlegen nur nach „bestätige“; die Feld-ID käme dann nach `schema.json`.
+**Neues Feld, in Airtable noch nicht angelegt** (Entscheidung Denis, 2026-12-22, 13:29 Uhr, #245; Anlegen braucht „bestätige“):
+
+| Tabelle | Feld | Typ | Schreibt | Zweck |
+|---|---|---|---|---|
+| Kampagnen | `Aufnahme-Datei` | Anhang (`multipleAttachments`) | Kampagnen-Import | Die importierte Aufnahme-Datei als JSON, Name `<Kampagnen-ID>-<16 Zeichen SHA-256>.json`. Einziger Ort für Angaben ohne eigenes Feld. Der Import hängt nur an, er ersetzt und löscht nichts |
+
+Bis dahin lehnt der Import jeden Schreiblauf mit `feld_nicht_angelegt` ab. Nach dem Anlegen: Feld mit ID in `schema.json` eintragen, `python n8n/workflows/scripts/gen_lead_quellen.py` laufen lassen. „Inbound“ und „Follow-up-Sequenz“ lesen `Kampagnen` ohne feste Feldliste und bekommen dann Name und Adresse des Anhangs in ihre Ausführungsdaten; die Datei kann Geschäftsdaten enthalten (Preise, Rabatte).
 
 ### Tagesbericht und Hinweise je Kampagne (#223, in n8n seit 2026-12-14)
 

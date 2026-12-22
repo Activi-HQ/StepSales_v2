@@ -154,12 +154,13 @@ Die Klicks stehen in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md), Absch
 
 | Frage | Antwort aus dem Quelltext | Beleg |
 | --- | --- | --- |
-| Wer darf auslösen | **nicht geregelt.** Technisch jeder, der das Secret des Webhooks hat. Das Secret ist ein eigenes, nicht das der Agents | `kampagnen-import.ts`, Node „Import-Aufruf“; Frage 13 in Abschnitt 5 |
+| Wer darf auslösen | Denis und Adel (Entscheidung Denis, 2026-12-22). Ein Schreiblauf nimmt als `ausgeloest_von` nur `Denis` oder `Adel`. Das ist eine Angabe, kein Nachweis: Das Secret des Webhooks bekommen deshalb nur die beiden | `kampagnen-import-core.js`, `KI_AUSLOESER` |
+| Wo liegt die Datei | Als Anhang an der Kampagne, `Kampagnen.Aufnahme-Datei` (Entscheidung Denis, 2026-12-22). **Das Feld ist noch nicht angelegt;** bis dahin schreibt der Import nichts und antwortet `feld_nicht_angelegt` | `kiDecide`, `kiFileRow` |
 | Braucht „bestätige“ | Ja für Claude und andere Coding-Agents: Ein Schreiblauf schreibt in die Produktions-Base (`AGENTS.md` §4). „Nur prüfen“ schreibt nichts, liest aber vier Tabellen | `AGENTS.md` §4 |
 | Was passiert ohne Schalter | Nur Prüfung und Vorschau. Geschrieben wird nur mit `nur_pruefen` = `false` | `kampagnen-import-core.js`, `kiRequest` |
 | Was wird angelegt | Kampagne und Leitfäden mit `Status` = `Entwurf`, eine Lead-Regel und Aktionen mit `Aktiv` = aus, `Scraping aktiv` = aus. `Rechtsgrundlage` und `Version` bleiben leer | `kampagnen-import-core.js`, `kiPlan` |
 | Wirkung auf Wählen, Leads, Abruf, Angebote | keine. Dispatcher, „Leads aus Firmen“, TheirStack-Abruf und `create_offer` greifen nichts davon auf | Abschnitt 1.2; `agent/tests/test_n8n_kampagnen_import.py`, Tests unter „Der Import aktiviert nichts“ |
-| Kampagnen-ID gibt es schon | Ohne Wahl wird nichts geschrieben. Mit `fehlendes_ergaenzen` nur Fehlendes anlegen und leere Felder füllen. Status nicht `Entwurf`: nie | `kiDecide` |
+| Kampagnen-ID gibt es schon | Ohne Wahl wird nichts geschrieben. Mit `fehlendes_ergaenzen` nur Fehlendes anlegen, leere Felder füllen und die Datei anhängen, wenn genau diese fehlt. Status nicht `Entwurf`: nie | `kiDecide` |
 | Woran man es erkennt | Fehler-Log: `Kampagnen-Import: <Kampagnen-ID> angelegt (Entwurf)`; an der Kampagne die Notiz `Import abgeschlossen: …` | `kiLogRow`, `kiDecide` |
 
 **Anders als beim Anlegen von Hand:** Die Lead-Regel kommt mit `Aktiv` = aus an. Die Achtung aus 3.1 (Abruf trotz „Entwurf“) trifft eine importierte Regel deshalb erst, wenn ein Mensch `Aktiv` und `Scraping aktiv` einschaltet.
@@ -338,7 +339,7 @@ Der Quelltext und die Doku auf `main` beantworten diese Punkte nicht. Hier ist n
 10. **Keine Meldung bei ungültigem Leitfaden:** Er wird still übergangen (README, „Kampagnen im Dispatcher“). Soll es eine Meldung geben? Stand #223 (in n8n seit 2026-12-14): Der Tagesbericht meldet „Leitfaden fehlt“, sobald eine laufende Kampagne oder ein Teil ihrer wählbaren Leads keinen gültigen Leitfaden hat (Abschnitt 1.5). Ungültige Angaben der Kampagne selbst meldet er als „Kampagne ungültig“. Offen bleibt, ob einmal je Werktag reicht.
 11. **Der Abruf prüft den Status der Kampagne nicht.** Soll eine Lead-Regel einer Kampagne im Status `Entwurf`, `Pausiert` oder `Beendet` weiter abgerufen werden?
 12. **Wer setzt `Beendet`, wenn `Ende` vorbei ist?** Kein Workflow schreibt in `Kampagnen`.
-13. **Kampagnen-Import (#245): Wer darf ihn auslösen, und wo liegt die Aufnahme-Datei?** Der Quelltext prüft nur das Secret des Webhooks und hält fest, wen der Aufrufer als Auslöser nennt. Die Datei legt er nirgends ab; im Protokoll stehen Name und Fingerabdruck.
-14. **Kampagnen-Import: Was darf ein zweiter Lauf mit derselben Kampagnen-ID ändern?** Gebaut ist nur „Fehlendes ergänzen“ für eine Kampagne im Status `Entwurf` (Abschnitt 3.1a). Überschreiben oder Ersetzen von Leitfäden und Aktionen gibt es nicht.
+13. **Kampagnen-Import (#245), Auslöser und Ablageort: entschieden** (Denis, 2026-12-22): Auslösen dürfen Denis und Adel; die Datei liegt als Anhang an der Kampagne (Abschnitt 3.1a). Offen ist nur das Anlegen des Felds `Kampagnen.Aufnahme-Datei` in Airtable.
+14. **Kampagnen-Import, zweiter Lauf: entschieden** (Denis, 2026-12-22): Er ergänzt nur Fehlendes, solange die Kampagne auf `Entwurf` steht (Abschnitt 3.1a).
 
 Dazu die offenen Punkte aus [ADR-0028](../adr/0028-kampagnen-modell.md), Abschnitt „Offen“ (#229).
