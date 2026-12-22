@@ -104,7 +104,7 @@ Dieser Teil nennt Konten, Credentials und Reihenfolge. Er nennt **keine Werte**.
 | „StepSales Google Calendar“ | Google Calendar OAuth2 | Agent-Tools (Zweittermin) |
 | „StepSales LiveKit“ | JWT (HS256) mit dem API-Secret des LiveKit-Projekts | Dispatcher (Token), LiveKit-Ereignisse (Signatur prüfen) |
 | „StepSales Stripe Test“ | Stripe API | Zahlung |
-| „StepSales Stripe Webhook Test“ (noch nicht angelegt, #232) | Crypto, Feld „Hmac Secret“ | Zahlung: Signatur des Stripe-Webhooks |
+| „StepSales Stripe Webhook Test“ (#232) | Crypto, Feld „Hmac Secret“ | Zahlung: Signatur des Stripe-Webhooks |
 | „StepSales Alerts (Telegram)“ | Telegram-Bot | Alert, Tagesbericht, Nach Zahlung |
 | „Theirstack“ | Header-Auth | Lead-Quellen (TheirStack) |
 | „Apify account“, „StepSales Apify“ | Apify | Lead-Quellen (Apify), Anzeigentext nachtragen, Lead-Stichprobe |
