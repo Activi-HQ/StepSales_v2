@@ -2336,3 +2336,19 @@ def test_two_companies_with_the_same_key_give_one_update_row() -> None:
         assert _restarted(upd) and upd["Anzeige"] == ["recA3", "recA1"]
     # ohne neue Anzeige: zwei Firmen, weiter eine Zeile
     assert _untouched(_re_update(_re_build([_re_old_ad()], [_re_lead()], [_firma(), _re_twin()])))
+
+
+def test_second_company_does_not_wipe_ad_links_of_a_running_lead() -> None:
+    # Der Lead hat noch keine Anzeige verknüpft. Eine Firma bringt eine neue Anzeige, die andere
+    # findet nur die Anzeige mit dem Titel des Leads.
+    lead = _re_lead(Status="new", Versuche=3, Anzeige=[]) | {
+        "Nächster Schritt": None,
+        "Anzeigen-Titel": "Buchhalter (m/w/d)",
+    }
+    ads = [_re_new_ad(), _ad("recA1", "Buchhalter (m/w/d)", createdTime=RE_OLD, Firma=["recF2"])]
+    for firmen in ([_firma(), _re_twin()], [_re_twin(), _firma()]):
+        upd = _re_update(_re_build(ads, [lead], firmen))
+        assert not _restarted(upd)
+        assert "recA2" in upd["Anzeige"], upd["Anzeige"]
+    # die Anzeige mit dem Titel des Leads bleibt vorn, wenn sie zuerst verknüpft wurde
+    assert upd["Anzeige"] == ["recA1", "recA2"]

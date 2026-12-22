@@ -31,7 +31,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.4';
+const LEAD_CORE_VERSION = '2026-12-22.5';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1868,11 +1868,13 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     if (existing) {
       // Link the posting the lead was created for (same title), only where no link exists yet.
       const exTitle = cleanText(existing['Anzeigen-Titel']);
-      const linked = !arr(existing['Anzeige']).length && exTitle ? newest.find((p) => p.title === exTitle) : null;
+      // "no link yet" also counts what another company's record linked in this run (#501)
+      const linked = !linkedAds.length && exTitle ? newest.find((p) => p.title === exTitle) : null;
       // #501: new ads of a running lead are only linked (after the ad the lead is called for), so they are known from now on
       const attach = newAds.length && !leadFinished(existing, opts && opts.maxAttempts, now)
         ? { 'Anzeige': linkedAds.concat(linked && linked.id && !linkedAds.includes(linked.id) ? [linked.id] : [], newAds.map((p) => p.id).filter((id) => !(linked && linked.id === id) && !linkedAds.includes(id))) } : {};
       if (attach['Anzeige']) pendingAds.set(existing.id, attach['Anzeige']);
+      else if (linked && linked.id) pendingAds.set(existing.id, [linked.id]);
       pushUpdate(Object.assign({ id: existing.id }, common, decided.fields, linked && linked.id ? { 'Anzeige': [linked.id] } : {}, attach));
       continue;
     }
@@ -3081,7 +3083,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.4';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.5';
 const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
 const b = $('Aufbereiten').first().json;
 const start = $('Start prüfen').first().json;
