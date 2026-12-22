@@ -742,6 +742,34 @@ Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“, zusamme
 | `view` (PRE) | ohne `notizen_team` |
 | Create: find by phone | sucht nur über `formula_caller` |
 | Create: decide, call payload, result | geben `status` und `dnc` eines bestehenden Leads zurück |
+## Quelltext weiter als n8n: Lebenszeichen des Dispatchers (#536, 2026-12-22)
+
+Nur Quelltext, **nicht in n8n übernommen**; der Schlüssel `dispatcher_last_run` ist in Airtable **nicht angelegt** (beides erst nach „bestätige“ von Denis oder Adel). Rest aus #520 (Befund M19, zweiter Teil): Ein Dispatcher, der gar nicht mehr läuft (deaktiviert, Fehler vor dem Error-Workflow, n8n-Ausfall), fiel bisher nicht auf.
+
+| Workflow / Node | Änderung im Quelltext |
+| --- | --- |
+| Dispatcher / Heartbeat payload (neu, Code) | hängt als eigener Zweig an „Load config“, neben „Find offerable channels“ → „Gate“. Sucht den Eintrag `dispatcher_last_run` in der schon gelesenen Config und gibt `id` und `Wert` (jetzt, UTC, ISO 8601) aus. Fehlt der Eintrag, gibt der Node nichts aus und der Zweig endet |
+| Dispatcher / Write heartbeat (neu, Airtable) | `update` auf `Config`, Abgleich über `id`, `onError: continueRegularOutput`. Schreibt bei **jedem** Lauf (Takt und Sofort-Lauf), auch wenn das Gate danach nichts durchlässt. Ein Fehler beim Schreiben bricht den Lauf nicht ab und löst keinen Fehler-Stopp aus |
+| Dispatcher / Gruppe „Freigabe“, Notiz | um die beiden Nodes und einen Satz ergänzt |
+| Alert / Collect alerts | prüft das Lebenszeichen, kein neuer Airtable-Node (liest `dispatcher_last_run` aus „Load config“). Notiz ergänzt |
+
+Regeln in „Collect alerts“:
+
+- Geprüft wird nur, wenn gewählt werden soll: `dial_enabled` genau `true`, heute ein Anruftag (`call_days`, nur Mo–Fr) und kein Sperrtag, Uhrzeit in `Config.timezone` zwischen `call_window_start` und `call_window_end`, höchstens aber 08:00 bis 18:00 Uhr (Takt des Dispatchers `*/2 8-17 * * 1-5`). Die ersten 10 Minuten nach Beginn zählen nicht.
+- Lebenszeichen älter als 10 Minuten (`HEARTBEAT_MAX_MINUTES`; fünf ausgefallene Takte, zugleich der Takt von „Alert“), leer oder nicht lesbar → Eintrag `Dispatcher läuft nicht · <Datum>` mit Stufe `error`; „Alert“ meldet ihn per E-Mail und Telegram. Ein Eintrag je Tag; erkannt spätestens rund 20 Minuten nach dem letzten Lauf.
+- Schlüssel fehlt in `Config` → Eintrag `Dispatcher-Lebenszeichen nicht eingerichtet` mit Stufe `warn`: steht im Fehler-Log, im Tagesbericht und in Voice Control, es geht keine Nachricht raus.
+- Außerhalb der Anrufzeit oder bei `dial_enabled` ≠ `true`: keine Prüfung, kein Eintrag.
+
+Kosten: eine Airtable-Anfrage mehr je Dispatcher-Lauf (300 Takte je Arbeitstag, rund 6.600 im Monat, dazu die Sofort-Läufe); `docs/runbooks/airtable-api-verbrauch.md` ist neu erzeugt.
+
+Reihenfolge beim Ausrollen, jeder Schritt mit „bestätige“:
+
+1. In Airtable `Config` den Eintrag `dispatcher_last_run` anlegen, `Wert` leer, mit Beschreibung („Schreibt der Dispatcher. Nicht von Hand ändern.“).
+2. „Dispatcher“ nach n8n übernehmen. Solange er inaktiv ist, schreibt er nichts.
+3. „Alert“ nach n8n übernehmen. „Alert“ ist aktiv: ab hier gilt die Prüfung. Solange `dial_enabled` = `false` ist, meldet sie nichts. Wird „Alert“ vor dem Dispatcher übernommen und steht `dial_enabled` auf `true`, kommt in der Anrufzeit der Alert „Dispatcher läuft nicht“.
+
+Tests: `agent/tests/test_n8n_alert.py` (Abschnitt #536; auch die beiden Dispatcher-Nodes), `agent/tests/test_airtable_calls.py`. Nicht geprüft: `validate_workflow` in n8n und ein echter Lauf; dass ein zweiter Zweig an „Load config“ das Wählen nicht verzögert oder stört, ist aus dem Aufbau geschlossen (n8n arbeitet Zweige nacheinander ab), nicht gemessen. Runbook: [`kill-switch.md`](../../docs/runbooks/kill-switch.md), „Dispatcher läuft nicht“.
+
 ## Quelltext weiter als n8n: Fehlschläge, Fehler-Stopp und Alert (#520, 2026-12-18)
 
 Nur Quelltext, **nicht in n8n übernommen** (Übernahme erst nach „bestätige“ von Denis oder Adel).

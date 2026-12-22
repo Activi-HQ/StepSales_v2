@@ -81,10 +81,12 @@ n8n veröffentlicht einen Workflow nur, wenn alle aufgerufenen Sub-Workflows ver
 | **Zweck** | Wählt fällige Leads aus, reserviert sie und startet je Lead einen Agent über LiveKit. n8n wählt nicht selbst; das tut der Agent |
 | **Auslöser** | Zeitplan `*/2 8-17 * * 1-5` (alle zwei Minuten, Mo bis Fr). Dazu der Sub-Workflow-Eingang „On call ended“: Agent-Tools und LiveKit-Ereignisse starten ihn sofort, wenn eine Leitung frei wird |
 | **Eingaben** | Keine Nutzdaten; ein Sofort-Lauf liest alles neu. Aus Airtable: `Config`, `Kanäle` (gibt es einen anbietbaren Kanal? #219), `Leads`, `Termine`, `Kampagnen`, `Leitfäden`, `Aktionen`, `Anrufe`, `Stellenanzeigen` |
-| **Ausgaben** | `Leads`: `Reserviert bis`, `Reservierung`, `Versuche`, `Letzter Versuch`, vorläufiger `Nächster Versuch`, beim ersten Wählen `Agent`. `Anrufe`: neuer Datensatz mit `Call-ID`, `Kampagne`, `Strategie`, `Prompt-Version`. LiveKit: `CreateDispatch` mit den Metadaten aus [`dispatch-metadata.md`](../contracts/dispatch-metadata.md) |
-| **Fehlerfall** | Darf nicht gewählt werden (Kill-Switch, Anrufzeit, Sperrtag), endet der Lauf im Node „Gate“ ohne Fehler. Fehlt `livekit_api_key`, fehlt bei einem Zweittermin der Gesprächsstand oder fehlt die Kampagne, wirft der Lauf einen Fehler. Schlägt der Dispatch fehl, wird der Lead gesperrt (`Wählbar` aus, `Fehlernotiz`) und der Lauf wirft absichtlich einen Fehler. Jeder dieser Fehler löst den Fehler-Stopp aus, wenn er als Error-Workflow verknüpft ist |
-| **Config** | `dial_enabled`, `test_mode`, `anzeigenummer`, `timezone`, `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_attempts`, `max_parallel_calls`, `max_parallel_hard_limit`, `max_call_seconds`, `retry_hours`, `retry_slots`, `ab_split_gptlive_percent`, `livekit_api_key`, `livekit_http_url`, `hormones_enabled` (nur weitergereicht, #360) |
+| **Ausgaben** | `Config`: `dispatcher_last_run` (Lebenszeichen, bei jedem Lauf, #536). `Leads`: `Reserviert bis`, `Reservierung`, `Versuche`, `Letzter Versuch`, vorläufiger `Nächster Versuch`, beim ersten Wählen `Agent`. `Anrufe`: neuer Datensatz mit `Call-ID`, `Kampagne`, `Strategie`, `Prompt-Version`. LiveKit: `CreateDispatch` mit den Metadaten aus [`dispatch-metadata.md`](../contracts/dispatch-metadata.md) |
+| **Fehlerfall** | Darf nicht gewählt werden (Kill-Switch, Anrufzeit, Sperrtag), endet der Lauf im Node „Gate“ ohne Fehler. Fehlt `livekit_api_key`, fehlt bei einem Zweittermin der Gesprächsstand oder fehlt die Kampagne, wirft der Lauf einen Fehler. Schlägt der Dispatch fehl, wird der Lead gesperrt (`Wählbar` aus, `Fehlernotiz`) und der Lauf wirft absichtlich einen Fehler. Jeder dieser Fehler löst den Fehler-Stopp aus, wenn er als Error-Workflow verknüpft ist. Ein Fehler beim Schreiben des Lebenszeichens bricht den Lauf nicht ab; läuft der Dispatcher gar nicht mehr, meldet das der [Alert](#alert) |
+| **Config** | `dispatcher_last_run` (wird geschrieben, #536), `dial_enabled`, `test_mode`, `anzeigenummer`, `timezone`, `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_attempts`, `max_parallel_calls`, `max_parallel_hard_limit`, `max_call_seconds`, `retry_hours`, `retry_slots`, `ab_split_gptlive_percent`, `livekit_api_key`, `livekit_http_url`, `hormones_enabled` (nur weitergereicht, #360) |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales LiveKit“ (JWT) |
+
+Vor dem Gate schreibt jeder Lauf sein Lebenszeichen: den Beginn des Laufs nach `Config.dispatcher_last_run` (Nodes „Heartbeat payload“ und „Write heartbeat“, eigener Zweig an „Load config“, #536). Das geschieht auch, wenn das Gate danach nichts durchlässt. Fehlt der Schlüssel in `Config`, schreibt der Lauf nichts.
 
 Der Ablauf in sechs Schritten:
 
@@ -243,10 +245,10 @@ Entscheidung: [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md).
 | --- | --- |
 | **Zweck** | Meldet neue Fehler per E-Mail und Telegram |
 | **Auslöser** | Zeitplan `*/10 * * * *` |
-| **Eingaben** | `Config`, `Fehler-Log` (Stufe `error` oder `critical`, noch kein Alert, nicht erledigt), fehlgeschlagene Mails aus `Follow-ups`, Anrufe, die der Ergebnisabgleich auf `failed` gesetzt hat, ein automatischer Stopp in `Config.dial_enabled` |
+| **Eingaben** | `Config`, `Fehler-Log` (Stufe `error` oder `critical`, noch kein Alert, nicht erledigt), fehlgeschlagene Mails aus `Follow-ups`, Anrufe, die der Ergebnisabgleich auf `failed` gesetzt hat, ein automatischer Stopp in `Config.dial_enabled`, das Lebenszeichen des Dispatchers in `Config.dispatcher_last_run` (#536): bei `dial_enabled` = `true` in der Anrufzeit älter als 10 Minuten, leer oder nicht lesbar → Eintrag „Dispatcher läuft nicht“ (`error`); Schlüssel fehlt → „Dispatcher-Lebenszeichen nicht eingerichtet“ (`warn`) |
 | **Ausgaben** | Fehlende Einträge im `Fehler-Log` (Upsert über `Kurztext`), eine Sammelnachricht per E-Mail und Telegram, danach „Alert gesendet“ = an |
 | **Fehlerfall** | „Alert gesendet“ wird erst nach erfolgreichem Versand gesetzt; sonst versucht es der nächste Lauf erneut. Ein Fehler eines Versandwegs bricht den Lauf nicht ab |
-| **Config** | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled` |
+| **Config** | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled`; seit #536 `dispatcher_last_run`, `timezone`, `call_days`, `sperrtage`, `call_window_start`, `call_window_end` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“, „StepSales Alerts (Telegram)“ |
 
 ### Tagesbericht
@@ -429,7 +431,7 @@ Ermittelt mit derselben Suche wie in [`agent/tests/test_config_keys.py`](../../a
 | Tagesbericht | 16 | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`; seit #223 `timezone`, `max_attempts`, `test_mode`, `anzeigenummer`, `kampagne_ende_warn_tage`, `aktion_ende_warn_tage`; seit #233 `kosten_livekit_usd_je_min`, `kosten_openai_usd_je_min`, `kosten_telefonie_usd_je_min`, `kosten_stripe_fix_eur`, `kosten_stripe_prozent`, `budget_warnstufen_prozent`. Dazu sechs Monatsbudgets, die der Code über eine Liste liest und die die Suche deshalb nicht zählt: `budget_livekit_usd_monat`, `budget_telefonie_usd_monat`, `budget_openai_usd_monat`, `budget_apify_usd_monat`, `budget_theirstack_credits_monat`, `budget_stripe_eur_monat`. Bedeutung: [`kosten-und-budget.md`](../runbooks/kosten-und-budget.md) |
 | Mail senden | 8 | `mail_dienst`, `absender_name`, `absender_adresse`, `reply_to`, `mail_bcc_intern`, `mail_signatur`, `test_mode`, `timezone` (seit #231) |
 | Zahlung | 7 | `payment_enabled`, `stripe_tax_rate_id`, `zahlungsziel_tage`, `rechnung_fusszeile`, `rechnung_position`, `test_mode`, `timezone` |
-| Alert | 6 | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled` |
+| Alert | 12 | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled`; seit #536 `dispatcher_last_run`, `timezone`, `call_days`, `sperrtage`, `call_window_start`, `call_window_end` |
 | Inbound | 6 | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`; seit #360 `hormones_enabled` |
 | Lead-Quellen (TheirStack) | 5 | `scraping_enabled`, `scraping_schreiben`, `scraping_zeitplan_stunde`, `scraping_zeitplan_wochentag`, `theirstack_usd_je_credit` (seit #217) |
 | Nach Zahlung | 5 | `angaben_form_url`, `onboarding_reminder_days`, `onboarding_warn_days`, `onboarding_publish_warn_days`, `telegram_chat_id` |

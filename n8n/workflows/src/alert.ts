@@ -3,6 +3,7 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // „StepSales – Alert“ (#64, ADR-0019). Nur Quelltext, in n8n noch nicht angelegt.
 // Sammelt alle 10 Min. Fehler aus Fehler-Log, Follow-ups, Anrufe und Config, schreibt fehlende
 // Einträge ins Fehler-Log und meldet neue error/critical per E-Mail und Telegram (eine Nachricht je Lauf).
+// #536: prüft dabei das Lebenszeichen des Dispatchers (Config.dispatcher_last_run).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
@@ -75,6 +76,7 @@ rows('Load config').forEach((r) => { if (r['Schlüssel']) cfg[r['Schlüssel']] =
 const log = rows('Find recent log');
 const known = new Set(log.map((r) => r['Kurztext']));
 const derived = [];
+const val = (k) => String((cfg[k] && cfg[k]['Wert']) || '').trim();
 const add = (e) => { if (!known.has(e['Kurztext'])) { known.add(e['Kurztext']); derived.push(Object.assign({ 'Zeit': now, 'Quelle': 'n8n', 'Testdaten': false }, e)); } };
 // Kill-Switch vom Fehler-Stopp ausgelöst
 const sw = cfg.dial_enabled;
@@ -82,6 +84,32 @@ if (sw && String(sw['Wert'] || '').trim() === 'false') {
   const desc = String(sw['Beschreibung'] || '');
   const m = desc.match(/AUTO-STOP ([0-9.]+ [0-9]{1,2}:[0-9]{2})/);
   if (m) add({ 'Kurztext': 'Kill-Switch ausgelöst · ' + m[1], 'Stufe': 'critical', 'Workflow': 'StepSales – Fehler-Stopp', 'Meldung': desc.slice(desc.indexOf('AUTO-STOP'), desc.indexOf('AUTO-STOP') + 450) });
+}
+// #536: Lebenszeichen des Dispatchers (Config.dispatcher_last_run, geschrieben bei jedem Lauf vor dem Gate).
+// Geprüft wird nur, wenn gewählt werden soll: dial_enabled = true, Anruftag (Mo–Fr laut call_days, kein Sperrtag)
+// und Anrufzeit, soweit der Takt des Dispatchers sie abdeckt (Cron */2 8-17 * * 1-5 = 08:00 bis 18:00 Uhr;
+// test_n8n_alert.py hält beide Dateien zusammen). Die ersten HEARTBEAT_MAX_MINUTES nach Beginn zählen nicht.
+// Älter als HEARTBEAT_MAX_MINUTES, leer oder nicht lesbar → error, ein Eintrag je Tag.
+// Fehlt der Schlüssel ganz, kann der Dispatcher nichts schreiben: Hinweis (warn) im Fehler-Log, keine Nachricht.
+const HEARTBEAT_MAX_MINUTES = 10;
+const DISPATCHER_SCHEDULE = ['08:00', '18:00'];
+if (sw && String(sw['Wert'] || '').trim() === 'true') {
+  const zoned = DateTime.now().setZone(val('timezone') || 'Europe/Berlin');
+  const local = zoned.isValid ? zoned : DateTime.now().setZone('Europe/Berlin');
+  const at = (s) => { const p = String(s).split(':'); return local.set({ hour: Number(p[0]), minute: Number(p[1] || 0), second: 0, millisecond: 0 }); };
+  const callDays = (val('call_days') || '1,2,3,4,5').split(',').map((x) => Number(x.trim())).filter((x) => x >= 1 && x <= 5);
+  const blocked = val('sperrtage').split(/[\\s,;]+/).filter(Boolean);
+  const from = DateTime.max(at(val('call_window_start') || '09:00'), at(DISPATCHER_SCHEDULE[0])).plus({ minutes: HEARTBEAT_MAX_MINUTES });
+  const to = DateTime.min(at(val('call_window_end') || '17:00'), at(DISPATCHER_SCHEDULE[1]));
+  if (callDays.includes(local.weekday) && !blocked.includes(local.toISODate()) && local >= from && local <= to) {
+    const hb = cfg.dispatcher_last_run;
+    const last = DateTime.fromISO(String((hb && hb['Wert']) || '').trim());
+    const age = last.isValid ? Math.floor(local.diff(last).as('minutes')) : null;
+    const todo = ' In n8n prüfen: Ist „StepSales – Dispatcher“ aktiv, was zeigen die letzten Ausführungen? Runbook kill-switch.md, Abschnitt „Dispatcher läuft nicht“.';
+    if (!hb) add({ 'Kurztext': 'Dispatcher-Lebenszeichen nicht eingerichtet', 'Stufe': 'warn', 'Workflow': 'StepSales – Dispatcher', 'Meldung': 'Config.dispatcher_last_run fehlt. Ohne den Schlüssel schreibt der Dispatcher kein Lebenszeichen, und ein Dispatcher, der nicht läuft, fällt nicht auf. Schlüssel in Config anlegen (Wert leer).' });
+    else if (age === null) add({ 'Kurztext': 'Dispatcher läuft nicht · ' + local.toISODate(), 'Stufe': 'error', 'Workflow': 'StepSales – Dispatcher', 'Meldung': 'Kein lesbares Lebenszeichen in Config.dispatcher_last_run, obwohl gewählt werden soll (dial_enabled = true, Anrufzeit).' + todo });
+    else if (age > HEARTBEAT_MAX_MINUTES) add({ 'Kurztext': 'Dispatcher läuft nicht · ' + local.toISODate(), 'Stufe': 'error', 'Workflow': 'StepSales – Dispatcher', 'Meldung': 'Letztes Lebenszeichen ' + last.setZone(local.zoneName).toFormat('dd.MM.yyyy HH:mm') + ' Uhr, vor ' + age + ' Min. (erwartet alle 2 Min., gemeldet ab ' + HEARTBEAT_MAX_MINUTES + ' Min.), obwohl gewählt werden soll.' + todo });
+  }
 }
 // Mail-Fehler (Gmail) aus „Mail senden“
 rows('Find failed mails').forEach((f) => add({ 'Kurztext': 'Mail fehlgeschlagen · ' + f['FU-ID'], 'Stufe': 'error', 'Workflow': 'StepSales – Mail senden', 'Meldung': String(f['Fehler'] || '').slice(0, 450), 'Lead-ID': (f['Lead'] || [])[0] || '', 'Testdaten': f['Testdaten'] === true }));
@@ -95,7 +123,6 @@ if (!alerts.length && !derived.length) return [];
 const critical = alerts.filter((a) => a['Stufe'] === 'critical').length;
 const lines = alerts.slice(0, max).map((a) => (a['Stufe'] === 'critical' ? '🔴 ' : '🟠 ') + (a['Testdaten'] ? '[TEST] ' : '') + a['Kurztext'] + (a['Meldung'] ? ' – ' + String(a['Meldung']).replace(/\\s+/g, ' ').slice(0, 200) : ''));
 if (alerts.length > max) lines.push('… und ' + (alerts.length - max) + ' weitere im Fehler-Log.');
-const val = (k) => String((cfg[k] && cfg[k]['Wert']) || '').trim();
 const subject = 'StepSales: ' + alerts.length + ' Fehler' + (critical ? ' (' + critical + ' kritisch)' : '');
 const text = subject + '\\n\\n' + lines.join('\\n') + '\\n\\nDashboard: ' + (val('dashboard_url') || 'https://vc.activi.io');
 // Telegram parst den Text als HTML: <, > und & aus Fehlermeldungen würden die Nachricht sonst zum Scheitern bringen
@@ -207,7 +234,7 @@ const markSent = node({
   output: [{ json: { id: 'recLOG00000000001' } }]
 });
 
-const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Gmail-Fehler aus Follow-ups, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
+const note = sticky('## StepSales – Alert (#64)\nAlle 10 Min.: neue Fehler sammeln (Fehler-Log error/critical ohne „Alert gesendet“, Kill-Switch-AUTO-STOP, Lebenszeichen des Dispatchers älter als 10 Min. in der Anrufzeit bei dial_enabled = true (#536), Gmail-Fehler aus Follow-ups, Anrufe ohne Ergebnis), fehlende Einträge ins Fehler-Log schreiben, eine Nachricht per E-Mail (Config.alarm_email) und Telegram (Config.telegram_chat_id, Credential „StepSales Alerts (Telegram)“).\nErst nach erfolgreichem Versand „Alert gesendet“ = an; sonst nächster Lauf erneut.', [every10min, collect], { color: 3 });
 
 const sendBranch = needSend
   .onTrue(sendMail.to(hasTelegram

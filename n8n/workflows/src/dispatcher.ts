@@ -43,6 +43,40 @@ const loadConfig = node({
   output: [{ json: { id: 'recaVJAccCixYgmwv', 'Schlüssel': 'dial_enabled', 'Wert': 'true' } }]
 });
 
+// #536: Lebenszeichen. Jeder Lauf (Takt und Sofort-Lauf) schreibt seinen Beginn nach Config.dispatcher_last_run,
+// vor dem Gate: auch bei Kill-Switch aus oder außerhalb der Anrufzeit. „Alert“ meldet, wenn das Lebenszeichen
+// in der Anrufzeit bei dial_enabled = true zu alt ist. Eigener Zweig neben der Freigabe: er hält das Wählen nicht auf.
+const heartbeatPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Heartbeat payload',
+    notes: 'Lebenszeichen (#536): Beginn dieses Laufs für Config.dispatcher_last_run. Fehlt der Schlüssel in Config, schreibt der Lauf nichts; ein Workflow legt keinen Config-Schlüssel an.',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+const row = $('Load config').all().map((i) => flat(i.json)).find((r) => r.id && r['Schlüssel'] === 'dispatcher_last_run');
+if (!row) return [];
+return [{ json: { id: row.id, 'Wert': DateTime.now().toUTC().toISO() } }];`
+    }
+  },
+  output: [{ json: { id: 'recCONFIGHEARTBEAT', Wert: '2026-11-26T09:00:00.000Z' } }]
+});
+
+const writeHeartbeat = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Write heartbeat',
+    // Ein Fehler beim Schreiben stoppt das Wählen nicht (kein Fehler-Stopp); das Lebenszeichen wird dann alt, und „Alert“ meldet es.
+    onError: 'continueRegularOutput',
+    notes: 'Schreibt nur Wert am vorhandenen Eintrag dispatcher_last_run (Abgleich über id). Ein Fehler hier bricht den Lauf nicht ab.',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_CONFIG, columns: ID_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCONFIGHEARTBEAT' } }]
+});
+
 // #219: Testbetrieb, solange kein Kanal anbietbar ist (anbietbar = Aktiv, Einkauf netto > 0 und Listenpreis SC > 0,
 // Entscheidung #435; seit #460 zusätzlich Verkaufspreis netto >= Einkauf netto, dieselbe Regel wie kanalPreis in Agent-Tools). Ersetzt die frühere Abfrage nach aktiven Platzhalter-Paketen. Gelesen wird höchstens ein Datensatz,
 // nur das Feld Kanal; Einkauf und Listenpreis stehen nur in der Formel und verlassen Airtable nicht.
@@ -827,13 +861,16 @@ const stopRun = node({
   }
 });
 
-const note = sticky('## StepSales – Dispatcher\nAlle 2 Min. (Europe/Berlin) und sofort nach jedem Anrufende (Aufruf aus Agent-Tools). Wählt nur bei Config.dial_enabled = true, in den Anrufzeiten, außerhalb Config.sperrtage.\nLeitungen: max_parallel_calls, gedeckelt durch max_parallel_hard_limit (Standard 3, nie über 20).\nTestbetrieb (test_mode, kein anbietbarer Kanal oder leere anzeigenummer): nur Leads mit Testdaten.\nReservierung fail-closed: frisch lesen, prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen neu lesen. Gewählt wird nur, was die eigene Kennung trägt und innerhalb der Leitungszahl liegt (ADR-0020).\nKampagnen (#212): nur Leads mit laufender Kampagne (Status Aktiv, Test nur für Testdaten; Start/Ende in Config.timezone; Rechtsgrundlage gesetzt) und gültigem Leitfaden. Anteil Leitungen und Tageslimit je Kampagne. Die Kampagne geht als campaign in die Metadaten.\nA/B: Leads.Agent wird beim ersten Wählen gesetzt und nie geändert.\nn8n dispatcht nur; der Agent wählt selbst. Jeder Dispatch-Fehler stoppt das Wählen (Fehler-Stopp).\nRunbook: docs/runbooks/kill-switch.md', [every2min, onCallEnded, loadConfig, gate], { color: 4 });
+const note = sticky('## StepSales – Dispatcher\nAlle 2 Min. (Europe/Berlin) und sofort nach jedem Anrufende (Aufruf aus Agent-Tools). Wählt nur bei Config.dial_enabled = true, in den Anrufzeiten, außerhalb Config.sperrtage.\nLeitungen: max_parallel_calls, gedeckelt durch max_parallel_hard_limit (Standard 3, nie über 20).\nTestbetrieb (test_mode, kein anbietbarer Kanal oder leere anzeigenummer): nur Leads mit Testdaten.\nReservierung fail-closed: frisch lesen, prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen neu lesen. Gewählt wird nur, was die eigene Kennung trägt und innerhalb der Leitungszahl liegt (ADR-0020).\nKampagnen (#212): nur Leads mit laufender Kampagne (Status Aktiv, Test nur für Testdaten; Start/Ende in Config.timezone; Rechtsgrundlage gesetzt) und gültigem Leitfaden. Anteil Leitungen und Tageslimit je Kampagne. Die Kampagne geht als campaign in die Metadaten.\nA/B: Leads.Agent wird beim ersten Wählen gesetzt und nie geändert.\nn8n dispatcht nur; der Agent wählt selbst. Jeder Dispatch-Fehler stoppt das Wählen (Fehler-Stopp).\nLebenszeichen (#536): Jeder Lauf schreibt seinen Beginn nach Config.dispatcher_last_run, auch wenn nicht gewählt wird; „Alert“ meldet, wenn es in der Anrufzeit ausbleibt.\nRunbook: docs/runbooks/kill-switch.md', [every2min, onCallEnded, loadConfig, gate], { color: 4 });
 
 export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .add(every2min)
   .to(loadConfig)
   .add(onCallEnded)
   .to(loadConfig)
+  .add(loadConfig)
+  .to(heartbeatPayload)
+  .to(writeHeartbeat)
   .add(loadConfig)
   .to(findOfferable)
   .to(gate)
@@ -862,7 +899,7 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .to(dispatch)
   .add(dispatch.onError(failurePayload.to(markFailed.to(stopRun))))
   .add(note)
-  .group('Freigabe', [loadConfig, findOfferable, gate], { description: 'Kill-Switch, Anrufzeiten, Sperrtage, Testbetrieb.' })
+  .group('Freigabe', [loadConfig, heartbeatPayload, writeHeartbeat, findOfferable, gate], { description: 'Lebenszeichen schreiben (#536). Kill-Switch, Anrufzeiten, Sperrtage, Testbetrieb.' })
   .group('Auswahl', [findActive, findCampaigns, leadFilter, findEligible, findPriority, findAppointments, findGuides, findActions, findCallsToday, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, laufende Kampagnen mit Leitfaden, Aktion, Anteil und Tageslimit, Priorität und A/B.' })
   .group('Reservierung', [reread, verify, reserve, settle, recheckSwitch, readReservations, confirm], { description: 'Frisch lesen, erneut prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen lesen, bestätigen (fail-closed).' })
   .group('Dispatch', [findFirstCall, findPostings, buildDispatch, createCall, signToken, dispatch], { description: 'Erstgespräch und Anzeige lesen, Metadaten bauen, Anruf anlegen, kurzlebiges Token, Agent in den Raum schicken.' })

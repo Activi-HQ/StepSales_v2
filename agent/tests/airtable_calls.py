@@ -387,7 +387,9 @@ def _p(title: str, *steps: Step | Sub | Http | str) -> Route:
     return Route(title, tuple(Step(s) if isinstance(s, str) else s for s in steps))
 
 
-_DISP_GATE = ("Load config", "Find offerable channels")
+# „Write heartbeat“ (#536): Lebenszeichen, bei jedem Lauf einmal, vor dem Gate (gerechnet mit
+# angelegtem Schlüssel ``dispatcher_last_run``; ohne ihn entfällt die Anfrage).
+_DISP_GATE = ("Load config", "Write heartbeat", "Find offerable channels")
 _DISP_LEADS = (
     *_DISP_GATE,
     Step("Find active calls", pages="pa"),
