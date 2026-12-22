@@ -204,6 +204,14 @@ def test_inbound_callback_needs_a_human(code: str, lead: dict[str, Any]) -> None
     assert "nicht automatisch gewählt" in out["Fehlernotiz"]
 
 
+@pytest.mark.parametrize("outcome", ["callback_agreed", "second_appointment_booked"])
+def test_wish_for_a_human_beats_the_inbound_release(code: str, outcome: str) -> None:
+    # #637 vor #639: Der Kollege ruft an, nicht die Agentin
+    lead = _decide(code, outcome, INBOUND, {"Wählbar": True}, human_requested=True)["_lead"]
+    assert lead["Wählbar"] is False and lead["Nächster Versuch"] is None
+    assert "Person möchte einen Menschen sprechen" in lead["Fehlernotiz"]
+
+
 def test_outbound_callback_keeps_campaign_and_eligibility(code: str) -> None:
     out = _decide(code, "callback_agreed", {"Typ": "erstgespraech"})["_lead"]
     assert out["Wählbar"] is True and "Eligibility Status" not in out and "Kampagne" not in out

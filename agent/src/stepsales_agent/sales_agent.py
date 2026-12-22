@@ -140,6 +140,9 @@ class CallState:
     # sie als Ergebnis (main.fallback_outcome); sonst gingen sie verloren.
     second_call_booked: bool = False
     offer_sent: bool = False
+    # #637: Person will einen Menschen sprechen; reported = n8n hat den Wunsch gespeichert
+    human_requested: bool = False
+    human_reported: bool = False
     payment_link_sent: bool = False
     # nur Inbound: geprüfte Kampagnen-ID nach der Zuordnung (Session Tag am Ende, #327)
     campaign_id: str | None = None
@@ -655,6 +658,7 @@ class SalesAgent(Agent):
         interest_level: Level | None = None,
         callback_iso: str | None = None,
         confidence: Level = "medium",
+        human_requested: bool = False,
     ) -> dict[str, Any]:
         """Speichert das Gesprächsergebnis. Genau einmal am Ende, vor end_call.
 
@@ -669,11 +673,18 @@ class SalesAgent(Agent):
                 als 2026-W50. Ohne konkrete Angabe weglassen. Bei outcome='callback_agreed'
                 vorher mit confirm_callback festgehalten.
             confidence: Wie sicher die Einschätzung ist.
+            human_requested: true, wenn die Person mit einem Menschen sprechen will.
         """
-        if outcome == "callback_agreed":
+        if human_requested:
+            # vor dem Speichern merken: Scheitert es, meldet der Code den Wunsch am Ende (#637)
+            self._state.human_requested = True
+        human = self._state.human_requested and outcome != "dnc_requested"
+        if outcome == "callback_agreed" and not (human and not self._state.confirmed_callback_iso):
             # #592: „Rückruf vereinbart“ nur mit im Gespräch bestätigter Zeit, sonst keine
             # falsche Einwilligung im Datensatz. Die Zeit kommt aus dem Zustand, nicht vom Modell.
             callback_iso = self._callback_time(callback_iso)
+        elif human:
+            callback_iso = None  # ein Kollege ruft zurück, nicht die Agentin
         data = await self._call(
             "log_call_outcome",
             {
@@ -684,9 +695,11 @@ class SalesAgent(Agent):
                 "interest_level": interest_level,
                 "callback_iso": callback_iso,
                 "confidence": confidence,
+                **({"human_requested": True} if human else {}),
             },
         )
         # erst nach bestätigtem Schreiben als erledigt markieren
         self._state.outcome_logged = True
         self._state.outcome = outcome
+        self._state.human_reported = human
         return data

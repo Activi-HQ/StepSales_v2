@@ -10,7 +10,7 @@ Entschieden von Denis am 2026-12-22, 13:31 Uhr (Europe/Sarajevo), Entscheidungss
 | Storno und Erstattung von Hand in Stripe | Denis entscheidet; wer in Stripe klickt, ist nicht festgelegt | gilt, keine Automatik |
 | Abgelaufenes Angebot: ein neues schicken | nicht festgelegt | gilt; das neue Angebot entsteht nur in einem Gespräch |
 | Anzeige vor dem Anruf nicht extra prüfen | – | gilt, nichts zu tun |
-| Kunde will einen Menschen sprechen: Ein Kollege ruft zurück | nicht festgelegt | **entschieden, noch nicht gebaut** |
+| Kunde will einen Menschen sprechen: Ein Kollege ruft zurück | Mitarbeiter aus dem Callcenter-Vertrieb, bis Ende des nächsten Werktags | im Quelltext gebaut (#637), noch nicht in n8n und nicht deployt |
 
 ## 1. Gesperrte Leads prüfen (Adel, jeden Werktag bis 10:00 Uhr)
 
@@ -57,11 +57,21 @@ Heute legt nur die Agentin im Gespräch ein Angebot an (`create_offer`). Es brau
 
 Wird vor dem Anruf nicht extra geprüft. Es kann also vorkommen, dass die Agentin zu einer Anzeige anruft, die schon offline ist.
 
-## 7. Kunde will einen Menschen sprechen (noch nicht gebaut)
+## 7. Kunde will einen Menschen sprechen (Callcenter-Vertrieb)
 
-**Entschiedene Regel:** Ein Kollege ruft zurück. Der Lead wird markiert, und das Team bekommt eine Meldung in Telegram. Direkt durchgestellt wird nicht.
+**Regel** (Denis, 2026-12-22, 17:07 und 17:08 Uhr, #637): Der Mitarbeiter aus dem Callcenter-Vertrieb ruft zurück, bis Ende des nächsten Werktags. Die Frist ist intern; der Kunde hört nur „Gern, ein Kollege meldet sich bei Ihnen.“ Durchgestellt wird nicht.
 
-**Heute passiert davon nichts automatisch.** Es fehlen die Markierung am Lead, die Meldung und der Satz der Agentin. Den Satz gibt Denis frei. Bis dahin nicht darauf verlassen, dass ein solcher Wunsch auffällt.
+**Stand 2026-12-22:** nur Quelltext. Bis „Agent-Tools“ übernommen und die Agents deployt sind, passiert davon nichts automatisch.
+
+1. „Alert“ meldet per Telegram und Mail „Person möchte einen Menschen sprechen“ mit Frist, einer schon vereinbarten Zeit und Lead-Link, spätestens rund 10 Minuten nach dem Gespräch.
+2. Lead öffnen. **Steht `DNC` an, nicht anrufen.** Kommt später eine Meldung „Nicht mehr anrufen“, gilt sie.
+3. Anrufen und das Ergebnis in `Notizen Team` festhalten, ohne Personendaten.
+4. Im `Fehler-Log` den Eintrag auf `Erledigt` setzen.
+5. Soll die Agentin den Lead wieder anrufen dürfen: `Fehlernotiz` leeren und `Wählbar` einschalten. Sonst nichts tun, der Lead bleibt gesperrt.
+
+**Kommt keine Meldung an:** Der Wunsch steht auch als `Fehlernotiz` am Lead und damit in der Prüfliste (Abschnitt 1).
+
+**Voraussetzung, noch offen:** Der Mitarbeiter braucht Zugang zu den Telegram-Meldungen und zum Lead.
 
 ## Eskalation
 
@@ -70,7 +80,5 @@ Wird vor dem Anruf nicht extra geprüft. Es kann also vorkommen, dass die Agenti
 
 ## Offen für Denis
 
-1. Wer ruft zurück, wenn ein Kunde einen Menschen will, und bis wann?
-2. Mit welchem Satz kündigt die Agentin den Rückruf an?
-3. Wer führt Storno und Erstattung in Stripe aus: nur Denis oder auch Adel?
-4. Wer kümmert sich um ein neues Angebot, wenn das alte abgelaufen ist?
+1. Wer führt Storno und Erstattung in Stripe aus: nur Denis oder auch Adel?
+2. Wer kümmert sich um ein neues Angebot, wenn das alte abgelaufen ist?

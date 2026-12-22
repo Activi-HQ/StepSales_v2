@@ -589,6 +589,13 @@ PATHS: dict[str, dict[str, Route]] = {
             "Outcome: store call",
             "Outcome: update lead",
         ),
+        "log_call_outcome_human": _p(
+            "log_call_outcome, Person möchte einen Menschen sprechen (#637)",
+            *_TOOLS,
+            "Outcome: store call",
+            "Outcome: update lead",
+            "Outcome: log human request",
+        ),
     },
     "mail-senden.ts": {
         "sent": _p("Mail gesendet", *_MAIL, "Claim follow-up", "Store sent follow-up"),

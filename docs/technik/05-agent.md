@@ -67,7 +67,7 @@ Ergebnis-Rückfall (`fallback_outcome`, #639), wenn die Agentin kein Ergebnis ge
 
 1. Sperrwunsch erkannt: `dnc_requested`.
 2. Zusage im Gespräch schon festgehalten: Zweittermin eingetragen (`second_appointment_booked`), Rückruf bestätigt (`callback_agreed`), Rechnung gesendet (`closed`), Angebot gesendet (`offer_promised`).
-3. Person hat aufgelegt: `no_answer`, neuer Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md) (Entscheidung Denis, 2026-12-22). Ausnahme: Die Agentin war dran und blieb stumm, dann `failed`, damit der Fehler-Stopp greift. Die Ausnahme gilt nur ausgehend: Bei Inbound bleibt es `no_answer`, weil `failed` den Lead sperren und einen vereinbarten Rückruf stoppen würde; der Fehler-Stopp zählt eingehende Anrufe nicht.
+3. Person hat aufgelegt: `no_answer`, neuer Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md) (Entscheidung Denis, 2026-12-22). Ausnahme: Die Agentin war dran und blieb stumm, dann `failed`, damit der Fehler-Stopp greift. Die Ausnahme gilt nur ausgehend: Bei Inbound bleibt es `no_answer`, weil `failed` den Lead sperren und einen vereinbarten Rückruf stoppen würde; der Fehler-Stopp zählt eingehende Anrufe nicht. Hat die Inbound-Agentin in mindestens 8 Sekunden ab dem Verbinden (`SILENT_AGENT_AFTER_S`, Annahme; Zuordnung und Start der Session zählen mit) nichts gesagt, beginnt die Zusammenfassung stattdessen mit „Agentin blieb stumm“; daraus macht „Alert“ einen Eintrag im Fehler-Log (#669). Legt der Anrufer schon während der Zuordnung auf, meldet das SDK (livekit-agents 1.8.13) das nicht. Der Agent prüft deshalb nach dem Start der Session, ob der Anrufer noch im Raum ist, und beendet den Job sonst sofort nach denselben Regeln (#675).
 4. Sonst der technische Grund (`failed`, `no_answer`, `voicemail`).
 
 Der Inbound-Pfad steht in [01 Überblick](01-ueberblick.md#ablauf-eingehender-anruf) und in [`inbound.md`](../runbooks/inbound.md).
@@ -127,7 +127,7 @@ Neun Tools gehen über den Tools-Webhook an n8n. Dazu kommt `end_call` (LiveKit,
 | `schedule_second_call` | Zweittermin eintragen; `topic` ist Pflicht | mit `email` nur an die Adresse aus `confirm_email` |
 | `save_billing_address` | bestätigte Rechnungsanschrift speichern | nur mit `confirmed=true` |
 | `send_payment_link` | Rechnung zu einem Angebot auslösen | nur für eine `offer_id` aus diesem Gespräch, mit `purchase_confirmed=true`, nach `save_billing_address` in diesem Gespräch und an die Adresse aus `confirm_email` |
-| `log_call_outcome` | Ergebnis speichern, genau einmal am Ende | – |
+| `log_call_outcome` | Ergebnis speichern, genau einmal am Ende; mit `human_requested`, wenn die Person einen Menschen sprechen will (#637) | den Wunsch meldet der Code am Ende nach, falls das Modell ihn nicht gespeichert hat (`human_guard.py`); ein Sperrwunsch geht vor |
 | `end_call` | auflegen | – |
 | `lookup_caller`, `link_inbound_call`, `create_inbound_lead` | nur Inbound: Anrufer zuordnen | verknüpft werden nur Leads, die n8n vorgeschlagen hat |
 | `update_hormones` | nur mit eingeschaltetem Hormon-Modul (#360): Das Backend-Modell meldet die Gesprächslage; läuft im Agent, kein Webhook. Anleitung: [08 Hormon-Modul](08-hormone.md) | unbekannte Lage → `neutral`, unbekannte Stärke → `mittel`; der genannte Grund wird nicht gespeichert |

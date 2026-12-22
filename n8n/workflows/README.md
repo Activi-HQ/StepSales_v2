@@ -679,6 +679,22 @@ Reihenfolge, je Schritt mit eigenem „bestätige“: 1. „Agent-Tools“, 2. �
 
 Geprüft: `agent/tests/test_n8n_workflows.py`, `agent/tests/test_n8n_nach_zahlung.py`. Nicht geprüft: `validate_workflow` in n8n und ein echter Upload.
 
+## Quelltext weiter als n8n: Person will einen Menschen sprechen (#637, 2026-12-22)
+
+Nur Quelltext, **nicht in n8n übernommen**. Kein neues Airtable-Feld und kein neuer Auswahlwert.
+
+| Workflow | Node | Änderung |
+| --- | --- | --- |
+| Agent-Tools | Outcome: decide | `human_requested` sperrt den Lead (`Wählbar` aus, keine geplante Zeit, `Fehlernotiz` mit Frist), auch nach einem schon gespeicherten Ergebnis; frei gibt ihn nur ein Mensch; `dnc_requested` geht vor |
+| Agent-Tools | Outcome: store call | `ignoreFields` um `_log` ergänzt |
+| Agent-Tools | Outcome: human request, Outcome: log human request | neu, hinter „Outcome: update lead“: ein Eintrag je Lead im Fehler-Log (Stufe `error`, nur IDs und Lead-Link) |
+
+Telegram und Mail verschickt „Alert“ (aktiv, unverändert): Der Eintrag steht vorher im Fehler-Log, und „Alert“ versucht es weiter, bis eine der beiden Nachrichten rausging.
+
+Reihenfolge, je Schritt mit eigenem „bestätige“: 1. „Agent-Tools“, 2. Agents deployen. Umgekehrt ist es **nicht sicher**: Die alte Fassung kennt `human_requested` nicht und plant bei `callback_agreed` ohne Zeit einen Rückruf durch die Agentin in 7 Tagen. Rückfall: zuerst die Agents zurücksetzen, dann den Quelltext von `main` vor #637 übernehmen.
+
+Geprüft: `agent/tests/test_human_request.py`. Nicht geprüft: `validate_workflow` in n8n und eine echte Meldung.
+
 ## Quelltext weiter als n8n: Aktionen im Angebot (#213, 2026-12-10)
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
@@ -848,6 +864,19 @@ Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“, zusamme
 | `view` (PRE) | ohne `notizen_team` |
 | Create: find by phone | sucht nur über `formula_caller` |
 | Create: decide, call payload, result | geben `status` und `dnc` eines bestehenden Leads zurück |
+
+## Quelltext weiter als n8n: stumme Agentin im eingehenden Anruf (#669, 2026-12-22)
+
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
+
+- „Alert“, Node „Find calls without result“: liest zusätzlich Anrufe mit `no_answer`, deren Zusammenfassung mit „Agentin blieb stumm“ beginnt, und das Feld `Ergebnis`. „Collect alerts“ macht daraus einmal je Anruf den Eintrag „Agentin stumm · <Call-ID>“ (`error`). Kein neuer Node, keine zusätzliche Abfrage; `Leads` wird nicht geschrieben.
+- Den Text schreibt der Agent, wenn ein Anrufer ab dem Verbinden mindestens 8 Sekunden nichts von der Agentin gehört hat (`SILENT_AGENT_AFTER_S` in `main.py`, Annahme) und auflegt. Das Ergebnis bleibt `no_answer`.
+- **Grenze:** Ohne zugeordneten Lead meldet der Agent kein Ergebnis. Diese Anrufe erfasst der „Ergebnisabgleich“ als „Anruf ohne Ergebnis“, sobald er aktiv ist. Auflegen schon während der Zuordnung zählt seit #675 mit.
+- Reihenfolge beliebig: Ohne den neuen Agent findet „Alert“ nichts, ohne den neuen „Alert“ steht der Hinweis nur am Anruf.
+- Tests: `test_main_lifecycle.py`, `test_n8n_alert.py`.
+
+Rückfall: Quelltext von `main` vor diesem PR übernehmen.
+
 ## Quelltext weiter als n8n: Lebenszeichen des Dispatchers (#536, 2026-12-22)
 
 Der Alert-Teil ist **seit 2026-12-22 in n8n** (Version `e020d656`, zusammen mit #223), der Schlüssel `dispatcher_last_run` in Airtable angelegt (leer, gelesen am 2026-12-22). Der Dispatcher-Teil ist **nicht übernommen** (erst nach „bestätige“ von Denis oder Adel). Rest aus #520 (Befund M19, zweiter Teil): Ein Dispatcher, der gar nicht mehr läuft (deaktiviert, Fehler vor dem Error-Workflow, n8n-Ausfall), fiel bisher nicht auf.

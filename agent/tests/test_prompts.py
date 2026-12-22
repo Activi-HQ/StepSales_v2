@@ -352,3 +352,10 @@ def test_only_channels_are_sold(call_ctx) -> None:
     assert text.splitlines().count(CHANNELS_ONLY) == 1
     assert "Paket" not in text.replace("Biete keine Pakete an.", "")
     assert "get_packages" not in text
+
+
+def test_human_request_uses_only_the_approved_sentence(call_ctx) -> None:
+    """#637, Wortlaut freigegeben von Denis (2026-12-22, 17:08 Uhr): keine Frist."""
+    voice = voice_instructions(call_ctx, make_settings())
+    assert "„Gern, ein Kollege meldet sich bei Ihnen.“ Nenne keine Frist" in voice
+    assert "human_requested=true" in backend_instructions(make_settings())
