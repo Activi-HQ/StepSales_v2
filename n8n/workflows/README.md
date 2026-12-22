@@ -598,6 +598,7 @@ Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Deni
 - „Ergebnisabgleich“: „Find calls without result“ rechnet mit derselben Regel. Vorher hätte ein negativer Wert laufende Anrufe als fehlgeschlagen markieren können.
 - Kein neuer Node, kein neuer Airtable-Aufruf.
 - Reihenfolge: zuerst beide Agents mit #640 deployen, dann die Workflows übernehmen. Ein alter Agent ignoriert das Feld, ein neuer Agent kommt ohne es aus. `Config.max_call_seconds` erst danach ändern.
+- Dashboard: „hängen geblieben“ rechnet mit derselben Regel (`stuckAfter` in `dashboard/src/summary.ts`); dafür muss Voice Control neu deployt werden, unabhängig von der Reihenfolge oben.
 - Tests: `agent/tests/test_gespraechsdauer.py`.
 
 Rückfall: Quelltext von `main` vor diesem PR übernehmen; der Agent nutzt dann wieder `STEPSALES_MAX_CALL_SECONDS`.
@@ -651,8 +652,8 @@ Nur Quelltext, **nicht in n8n übernommen**. Vorher ging die Mail `material` nie
 
 | Workflow | Node | Änderung |
 | --- | --- | --- |
-| Agent-Tools | Follow-up: list channels | neu, zwischen „Follow-up: list packages“ und „Follow-up: prepare“: aktive Kanäle (eine Airtable-Abfrage mehr je `send_followup`) |
-| Agent-Tools | Follow-up: prepare | `material` baut `kanaluebersicht` aus `kanal_ids` (Name, Laufzeit, Leistungen, ohne Preis); ohne gültige Kanäle `kanal_ids_missing`, `kanal_ids_invalid` oder `kanal_not_found` |
+| Agent-Tools | Follow-up: list channels | neu, zwischen „Follow-up: list packages“ und „Follow-up: prepare“: aktive Kanäle (eine Airtable-Abfrage mehr je `send_followup`); scheitert das Lesen, läuft der Zweig weiter (`onError`), nur `material` antwortet `channels_unavailable` |
+| Agent-Tools | Follow-up: prepare | `material` baut `kanaluebersicht` aus `kanal_ids` (Name, Laufzeit, Leistungen, ohne Preis); ohne gültige Kanäle `kanal_ids_missing`, `kanal_ids_invalid`, `kanal_not_found` oder `channels_unavailable` |
 | Mail senden | Render mail | ohne Wert für `{{rueckruf}}` entfällt dessen Zeile, statt den Versand zu blockieren |
 
 Reihenfolge, je Schritt mit eigenem „bestätige“: 1. Vorlage `material_v1` in Airtable (Text in [`airtable/mail-vorlagen.md`](../../airtable/mail-vorlagen.md), vorher Freigabe durch Denis), 2. „Mail senden“, dann „Agent-Tools“ nach n8n, 3. Agents deployen (Argument `kanal_ids`). Zwischen den Schritten geht die Mail wie heute nicht raus; Angebot und Zusammenfassung laufen durchgehend weiter. Rückfall: Quelltext von `main` vor #627 übernehmen und die alte Vorlage eintragen.
@@ -931,6 +932,16 @@ Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“). Reihen
 | Parse event | Event-ID aus dem signierten Rohtext statt aus `body` |
 
 Geprüft: die neue Kette verkürzt mit `validate_workflow` (gültig), nicht der ganze Workflow; kein Aufruf in n8n.
+
+## Quelltext weiter als n8n: Reihenfolge am Stripe-Webhook, Meldung bei Entwurf (#640, 2026-12-22)
+
+Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“, zusammen mit der Signatur aus #232).
+
+| Zahlung / Node | Änderung im Quelltext |
+| --- | --- |
+| Webhook: route, Ausgang `paid` | Reihenfolge Angebot → Lead → Zahlung (vorher Zahlung zuerst) |
+| Webhook: route, Ausgang `mismatch`; Webhook: mismatch? (neu) | erst „Webhook: write log“, dann „Webhook: mark mismatch“ (vorher umgekehrt) |
+| Invoice: prepare | `offer_not_open` nennt bei `draft` den fehlenden Versand, sonst den Status; Angebot `paid` → `already_paid`, auch bei noch offener Zahlung |
 
 ## Quelltext weiter als n8n: Rabatt-Deckel und Zahlung (#522, 2026-12-18)
 

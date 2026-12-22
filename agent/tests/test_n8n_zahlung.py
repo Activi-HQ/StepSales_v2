@@ -3,11 +3,23 @@
 from __future__ import annotations
 
 import json
+import re
+import subprocess
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
 import pytest
-from n8n_code import config_rows, extract_js, first_json, load_src, run_node
+from n8n_code import (
+    N8N_DIR,
+    SRC_DIR,
+    config_rows,
+    ensure_luxon,
+    extract_js,
+    first_json,
+    load_src,
+    run_node,
+)
 
 NOW_TS = 1795683600  # 2026-11-26T09:00:00Z = NOW aus n8n_code
 OFFER = {
@@ -80,6 +92,34 @@ def test_invoice_requires_tax_rate_and_valid_offer(src: str) -> None:
     assert expired["response"]["error"]["code"] == "offer_expired"
     rejected = _prepare(src, Invoice_find_offer=[dict(OFFER, Status="rejected")])
     assert rejected["response"]["error"]["code"] == "offer_not_open"
+    assert "rejected" in rejected["response"]["error"]["message"]
+
+
+def test_draft_offer_names_the_missing_step(src: str) -> None:
+    """#640 Punkt 8: Die Meldung sagt, dass das Angebot erst verschickt werden muss."""
+    error = _prepare(src, Invoice_find_offer=[dict(OFFER, Status="draft")])["response"]["error"]
+    assert error["code"] == "offer_not_open"
+    assert "Entwurf" in error["message"] and "send_followup" in error["message"]
+
+
+def test_draft_offer_with_open_invoice_returns_that_invoice(src: str) -> None:
+    """Nur durch Handarbeit in Airtable möglich: Die Rechnung gibt es schon, also keine zweite."""
+    open_pay = dict(PAY, Zahlungslink="https://invoice.stripe.com/i/test")
+    out = _prepare(
+        src, Invoice_find_offer=[dict(OFFER, Status="draft")], Invoice_find_payment=[open_pay]
+    )
+    assert out["_action"] == "reply"
+    assert out["response"]["data"]["payment_ref"] == PAY["Zahlungs-Ref"]
+    assert out["response"]["data"]["existing"] is True
+
+
+def test_paid_offer_with_pending_payment_counts_as_paid(src: str) -> None:
+    """#640 Punkt 14: Zwischenstand des Webhooks (Angebot gebucht, Zahlung noch nicht)."""
+    open_pay = dict(PAY, Zahlungslink="https://invoice.stripe.com/i/test")
+    out = _prepare(
+        src, Invoice_find_offer=[dict(OFFER, Status="paid")], Invoice_find_payment=[open_pay]
+    )
+    assert out["response"]["error"]["code"] == "already_paid"
 
 
 def test_invoice_reuses_open_payment_link(src: str) -> None:
@@ -556,6 +596,161 @@ def test_unknown_invoice_and_live_mode_for_test_payment_are_logged(src: str) -> 
     assert live["_action"] == "log"
     assert live["_log"]["Stufe"] == "critical"
     assert "payment" not in live
+
+
+# ---------- #640 Punkt 14: Teilfehler und Wiederholung durch Stripe ----------
+
+UPDATES = {
+    "Webhook: update offer": "offer",
+    "Webhook: update lead": "lead",
+    "Webhook: update payment": "payment",
+    "Webhook: mark mismatch": "payment",
+}
+
+
+@pytest.fixture(scope="module")
+def edges(tmp_path_factory: pytest.TempPathFactory) -> dict[tuple[str, int], str]:
+    """Verbindungen aus dem Quelltext, gelesen mit compare_export.mjs gegen einen leeren Export."""
+    ensure_luxon()
+    export = tmp_path_factory.mktemp("zahlung") / "export.json"
+    dummy = {"name": "Dummy", "type": "n8n-nodes-base.noOp", "typeVersion": 1, "parameters": {}}
+    export.write_text(json.dumps({"nodes": [dummy], "connections": {}}), encoding="utf-8")
+    script: Path = N8N_DIR / "scripts" / "compare_export.mjs"
+    source = SRC_DIR / "zahlung.ts"
+    proc = subprocess.run(
+        ["node", str(script), "--export", str(export), "--source", str(source), "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 1, proc.stderr
+    pattern = re.compile(r"nur im Quelltext: (.+) \[main (\d+)\] → (.+) \[main 0\]")
+    found: dict[tuple[str, int], str] = {}
+    for finding in json.loads(proc.stdout)["findings"]:
+        match = pattern.fullmatch(finding["text"])
+        if match:
+            key = (match[1], int(match[2]))
+            assert key not in found, f"{key} verzweigt parallel"
+            found[key] = match[3]
+    return found
+
+
+def _state() -> dict[str, Any]:
+    return {
+        "payment": dict(PAY),
+        "offer": {"id": OFFER["id"], "Status": "payment_pending"},
+        "lead": {"id": LEAD["id"], "Status": "payment_pending"},
+        "logs": {},
+    }
+
+
+def _deliver(
+    src: str,
+    edges: dict[tuple[str, int], str],
+    state: dict[str, Any],
+    amount: int,
+    fail: str | None = None,
+    written: bool = False,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Eine Zustellung von Stripe ab „Webhook: find payment“.
+
+    ``fail``: Dieser Node bricht den Lauf ab; mit ``written`` erst nach dem Schreiben (Antwort von
+    Airtable verloren). Rückgabe: Antwort an Stripe (None = Abbruch, Stripe wiederholt) und die
+    Schreib-Nodes in ihrer Reihenfolge.
+    """
+    decision = _decide(src, [dict(state["payment"])], amount_paid=amount)
+    routes = {"paid": 0, "mismatch": 1, "log": 2, "reply": 3}
+    node = edges["Webhook: route", routes[decision["_action"]]]
+    data: dict[str, Any] = {}
+    writes: list[str] = []
+    while node != "Respond 200":
+        output = 0
+        if node.endswith(" payload"):
+            data = first_json(
+                run_node(extract_js(src, node), nodes={"Webhook: decide": [decision]})
+            )
+        elif node == "Webhook: mismatch?":
+            output = 0 if decision["_action"] == "mismatch" else 1
+        else:
+            writes.append(node)
+            if node == fail and not written:
+                return None, writes
+            if node == "Webhook: write log":
+                state["logs"][data["Kurztext"]] = data
+            else:
+                row = state[UPDATES[node]]
+                assert data["id"] == row["id"]
+                row.update(data)
+            if node == fail:
+                return None, writes
+        node = edges[node, output]
+    return decision["response"], writes
+
+
+@pytest.mark.parametrize("written", [False, True])
+@pytest.mark.parametrize(
+    "fail", ["Webhook: update offer", "Webhook: update lead", "Webhook: update payment"]
+)
+def test_retry_completes_booking_after_partial_failure(
+    src: str, edges: dict[tuple[str, int], str], fail: str, written: bool
+) -> None:
+    state = _state()
+    response, _ = _deliver(src, edges, state, 177310, fail=fail, written=written)
+    assert response is None  # keine Antwort 200, Stripe stellt erneut zu
+    # „Nach Zahlung“, Dashboard und Tagesbericht lesen die Zahlung: Sie darf nie vor Angebot und
+    # Lead auf paid stehen, sonst laufen Einladung und Status auf halbem Stand.
+    if state["payment"]["Status"] == "paid":
+        assert state["offer"]["Status"] == state["lead"]["Status"] == "paid"
+    response, _ = _deliver(src, edges, state, 177310)
+    assert response is not None and response["ok"] is True
+    assert {state[k]["Status"] for k in ("payment", "offer", "lead")} == {"paid"}
+    assert state["payment"]["Betrag erhalten"] == 1773.1
+    assert state["logs"] == {}
+
+    # „Nach Zahlung“ hat inzwischen übernommen: Eine dritte Zustellung schreibt nichts mehr.
+    state["lead"]["Status"] = "onboarding_pending"
+    response, writes = _deliver(src, edges, state, 177310)
+    assert response == {"ok": True, "duplicate": True}
+    assert writes == []
+    assert state["lead"]["Status"] == "onboarding_pending"
+
+
+def test_mismatch_route_writes_log_and_marks_payment(
+    src: str, edges: dict[tuple[str, int], str]
+) -> None:
+    """Weg der Aktion ``mismatch`` über die Verbindungen; ``log`` teilt die Nodes ohne Buchung."""
+    state = _state()
+    response, writes = _deliver(src, edges, state, 100000)
+    assert response == {"ok": True, "status": "amount_mismatch"}
+    assert writes == ["Webhook: write log", "Webhook: mark mismatch"]
+    assert state["payment"]["Status"] == "amount_mismatch"
+    assert state["payment"]["Betrag erhalten"] == 1000
+    assert list(state["logs"]) == ["Zahlungsbetrag weicht ab · in_TEST000000001"]
+
+    wrong_mode = _state()
+    wrong_mode["payment"]["Testdaten"] = False
+    response, writes = _deliver(src, edges, wrong_mode, 177310)
+    assert response == {"ok": True, "mode_mismatch": True}
+    assert writes == ["Webhook: write log"]
+    assert wrong_mode["payment"]["Status"] == "pending"
+
+
+@pytest.mark.parametrize("written", [False, True])
+@pytest.mark.parametrize("fail", ["Webhook: write log", "Webhook: mark mismatch"])
+def test_retry_keeps_log_entry_of_amount_mismatch(
+    src: str, edges: dict[tuple[str, int], str], fail: str, written: bool
+) -> None:
+    state = _state()
+    response, _ = _deliver(src, edges, state, 100000, fail=fail, written=written)
+    assert response is None
+    if fail == "Webhook: write log":
+        # Zahlung unberührt: Die nächste Zustellung erkennt die Abweichung noch.
+        assert state["payment"] == PAY
+    response, _ = _deliver(src, edges, state, 100000)
+    assert response is not None and response["ok"] is True
+    assert state["payment"]["Status"] == "amount_mismatch"
+    assert list(state["logs"]) == ["Zahlungsbetrag weicht ab · in_TEST000000001"]
+    assert state["offer"]["Status"] == state["lead"]["Status"] == "payment_pending"
 
 
 # ---------- C) Täglicher Abgleich ----------
