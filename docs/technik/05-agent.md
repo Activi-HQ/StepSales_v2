@@ -34,6 +34,7 @@ Produktiv vorgesehen sind `stepsales-gptlive` und `stepsales-inbound`; der A/B-V
 | [`models.py`](../../agent/src/stepsales_agent/models.py) | Baut das Sprachmodell je Variante (LiveKit Inference oder direkt OpenAI) |
 | [`strategies.py`](../../agent/src/stepsales_agent/strategies.py) | Sieben Gesprächsstrategien. Seit #210 nur noch Entwurf für Kampagne 1, für den Web-Test und für Tests. Enthält die vier Verbote, die für alle Kampagnen gelten (`COMMON_PROHIBITED`) |
 | [`dnc_guard.py`](../../agent/src/stepsales_agent/dnc_guard.py) | Erkennt „nicht mehr anrufen“ in den Äußerungen der Person. Sicherung, falls das Modell das Ergebnis nicht speichert |
+| [`dnc_marker.py`](../../agent/src/stepsales_agent/dnc_marker.py) | Legt bei einem erkannten Sperrwunsch das Merkmal `dnc_pending` (Call-ID, Lead-ID) in den Raum-Metadaten ab. Damit findet n8n den Fall auch, wenn die Meldung am Gesprächsende scheitert (#532) |
 | [`auto_hangup.py`](../../agent/src/stepsales_agent/auto_hangup.py) | Legt auf, wenn das Ergebnis gespeichert ist und einige Sekunden niemand spricht |
 | [`telemetry.py`](../../agent/src/stepsales_agent/telemetry.py) | Langfuse-Tracing über OpenTelemetry |
 | [`session_tags.py`](../../agent/src/stepsales_agent/session_tags.py) | Session Tags in LiveKit (#327): Etiketten aus Code-Zustand, siehe [Session Tags](#session-tags) |
@@ -49,7 +50,7 @@ Der Code besitzt Zustand und Wirkung. Das Modell führt nur das Gespräch.
 | Wählen, Mailbox erkennen, auflegen | Code (`main.py`) |
 | Maximale Gesprächsdauer | Code (`STEPSALES_MAX_CALL_SECONDS`, Standard 600 Sekunden, danach 90 Sekunden zum Abschließen) |
 | Ergebnis speichern | Modell über `log_call_outcome`; tut es das nicht, meldet der Code ein technisches Ergebnis |
-| Sperrwunsch | Modell; zusätzlich erkennt der Code eindeutige Sätze und meldet dann `dnc_requested` statt `failed` |
+| Sperrwunsch | Modell; zusätzlich erkennt der Code eindeutige Sätze und meldet dann `dnc_requested` statt `failed`. Scheitert diese Meldung, trägt „LiveKit-Ereignisse“ die Sperre über das Merkmal `dnc_pending` nach (#532) |
 | Preis, Rabatt, Status, IDs | n8n, nie der Agent |
 
 ## Ablauf eines ausgehenden Anrufs im Code

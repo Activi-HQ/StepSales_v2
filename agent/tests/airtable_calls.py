@@ -387,7 +387,9 @@ def _p(title: str, *steps: Step | Sub | Http | str) -> Route:
     return Route(title, tuple(Step(s) if isinstance(s, str) else s for s in steps))
 
 
-_DISP_GATE = ("Load config", "Find offerable channels")
+# „Write heartbeat“ (#536): Lebenszeichen, bei jedem Lauf einmal, vor dem Gate (gerechnet mit
+# angelegtem Schlüssel ``dispatcher_last_run``; ohne ihn entfällt die Anfrage).
+_DISP_GATE = ("Load config", "Write heartbeat", "Find offerable channels")
 _DISP_LEADS = (
     *_DISP_GATE,
     Step("Find active calls", pages="pa"),
@@ -747,6 +749,17 @@ PATHS: dict[str, dict[str, Route]] = {
             "Mark call failed",
             "Re-check lead after call",
             "Write late outcome log",
+        ),
+        "dnc_ok": _p(
+            "Merkmal dnc_pending, Sperre steht schon (#532)", "DNC: find call", "DNC: find leads"
+        ),
+        "dnc_repair": _p(
+            "Merkmal dnc_pending, Sperre fehlt: nachtragen und Fehler-Log (#532)",
+            "DNC: find call",
+            "DNC: find leads",
+            "DNC: lock lead",
+            "DNC: store call result",
+            "DNC: write log",
         ),
     },
     "lead-quellen.ts": {

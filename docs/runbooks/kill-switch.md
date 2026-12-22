@@ -53,6 +53,24 @@ Erst wenn die Ursache behoben ist:
 | Ungültiger Eintrag in `sperrtage` | Gate bricht mit Fehler ab → Fehler-Stopp, es wird nicht gewählt (#508). Eintrag korrigieren (`YYYY-MM-DD`, kommagetrennt), dann `dial_enabled` wieder einschalten |
 | Testbetrieb (`test_mode` ≠ `false`, kein anbietbarer Kanal – `Aktiv`, `Einkauf netto` > 0, `Listenpreis SC` > 0, `Verkaufspreis netto` ≥ `Einkauf netto`, #219, #460 – oder `anzeigenummer` leer) | nur Leads mit **Testdaten** = an |
 
+## Dispatcher läuft nicht
+
+Gilt ab der Übernahme von #536 nach n8n (Stand 2026-12-22: nur Quelltext; der Schlüssel `dispatcher_last_run` ist in Airtable nicht angelegt).
+
+Der Kill-Switch und der Fehler-Stopp fangen Fehler **in** einem Lauf ab. Läuft der Dispatcher gar nicht mehr (in n8n deaktiviert, n8n steht, Fehler vor dem Error-Workflow), gibt es keinen Lauf und keinen Fehler. Dafür schreibt jeder Lauf sein Lebenszeichen nach `Config.dispatcher_last_run` (Zeitpunkt in UTC), auch wenn er nicht wählt.
+
+**Alert „🟠 Dispatcher läuft nicht · <Datum>“:** `dial_enabled` ist `true`, es ist Anrufzeit, und das Lebenszeichen ist älter als 10 Minuten, leer oder nicht lesbar. Die Meldung nennt den letzten Zeitpunkt. Sie kommt einmal je Tag.
+
+1. n8n → „StepSales – Dispatcher“: Ist der Workflow aktiv (veröffentlicht)? Wenn nein: Das war entweder Absicht (dann `dial_enabled` auf `false` setzen, damit der Zustand stimmt) oder ein Versehen (Aktivieren braucht „bestätige“).
+2. n8n → Executions des Dispatchers: Gibt es Läufe in den letzten Minuten? Keine Läufe bei aktivem Workflow: n8n selbst prüfen (läuft der Zeitplan anderer Workflows, z. B. „Alert“ alle 10 Minuten?).
+3. Läufe vorhanden, aber rot, und kein Fehler-Stopp: Ist der Error-Workflow „Fehler-Stopp“ am Dispatcher eingetragen?
+4. Läufe grün, Lebenszeichen trotzdem alt: Node „Write heartbeat“ in einer Ausführung ansehen. Ein Fehler dort (Airtable-Token, Feld) bricht den Lauf absichtlich nicht ab. Gibt „Heartbeat payload“ nichts aus, fehlt der Eintrag `dispatcher_last_run` in `Config`.
+5. Nach der Behebung: `Config.dispatcher_last_run` zeigt wieder einen Zeitpunkt der letzten zwei Minuten (in der Zeit des Takts, Mo–Fr 8–18 Uhr). Eintrag im Fehler-Log auf `Erledigt` setzen.
+
+**Hinweis „Dispatcher-Lebenszeichen nicht eingerichtet“ (`warn`, keine Nachricht):** Der Eintrag `dispatcher_last_run` fehlt in `Config`. Anlegen: Schlüssel `dispatcher_last_run`, Wert leer (braucht „bestätige“). Den Wert trägt danach der Dispatcher ein; von Hand wird er nicht geändert.
+
+Nicht gemeldet wird außerhalb der Anrufzeit, am Wochenende, an Sperrtagen und bei `dial_enabled` = `false`: Dann soll nicht gewählt werden, und ein stehender Dispatcher schadet nicht. Der Schalter `dial_enabled` selbst hängt nicht am Lebenszeichen.
+
 ## Eskalation
 
 Owner (Denis). Bei Verdacht auf Datenpanne (falsche Person angerufen, Daten an Dritte): zusätzlich `SECURITY.md` und später `incident.md` (Stufe 4).
