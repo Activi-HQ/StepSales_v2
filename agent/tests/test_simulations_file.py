@@ -80,3 +80,36 @@ def test_only_fictional_contact_data(scenario: dict[str, Any]) -> None:
 
 def test_run_stays_within_cli_limit() -> None:
     assert len(_scenarios()) * SAMPLES <= MAX_SIMULATIONS_PER_RUN
+
+
+# Role texts approved by Denis on 2026-12-22 (#112); changing them needs a new approval.
+APPROVED_ROLE_TEXTS = {
+    "B01": (
+        "Du bist Personalleiterin in einem mittelgroßen Betrieb und hast eine Stelle ausgeschrieben. "
+        "Du bist freundlich, hast ein paar Minuten Zeit und lässt die Anruferin ausreden. Antworte "
+        "kurz und natürlich. Frag einmal nach, was das Angebot genau ist. Entscheide dich nicht "
+        "sofort, sondern bitte um Unterlagen per Mail."
+    ),
+    "B05": (
+        "Du bist Inhaber eines kleinen Betriebs und gut gelaunt. Beginne mit etwas Smalltalk und "
+        "mach einen kleinen Witz. Schweige danach einmal etwa acht Sekunden. Gib auf eine Frage "
+        "eine undeutliche, halbe Antwort. Wenn nachgefragt wird, antworte klar."
+    ),
+}
+
+
+@pytest.mark.parametrize("number", sorted(APPROVED_ROLE_TEXTS))
+def test_approved_role_text_is_verbatim(number: str) -> None:
+    (scenario,) = [s for s in _scenarios() if s["tags"]["szenario"] == number]
+    assert " ".join(scenario["instructions"].split()).startswith(APPROVED_ROLE_TEXTS[number])
+
+
+def test_all_basis_scenarios_present() -> None:
+    numbers = {s["tags"]["szenario"] for s in _scenarios()}
+    assert {f"B{n:02d}" for n in range(1, 7)} <= numbers
+
+
+def test_runbook_names_current_scenario_count() -> None:
+    n = len(_scenarios())
+    runbook = (ROOT / "docs" / "runbooks" / "deploy.md").read_text(encoding="utf-8")
+    assert f"| alle {n} Szenarien, `-k {SAMPLES}` | {n * SAMPLES} |" in runbook
