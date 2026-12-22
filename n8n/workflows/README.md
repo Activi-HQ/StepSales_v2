@@ -1898,11 +1898,13 @@ Summe 264 in 13 Abrufen, nichts ungenutzt. Zahlen vor den Ausschlussregeln von `
 
 **Live-Schritte (je mit eigenem „bestätige“):** zuerst den Dispatcher, dann „Leads aus Firmen“ übernehmen und vergleichen (`docs/runbooks/n8n-abgleich.md`), dann ein Lauf von Hand. Der Lauf schreibt in Airtable: Er kann `Kampagne` und `Eligibility Status` vieler Leads ändern. Kein neues Airtable-Feld nötig. Rückfall: vorherige Version in n8n wiederherstellen; schon geänderte Kampagnen stehen im Verlauf des Datensatzes in Airtable.
 
-## Quelltext weiter als n8n: Telefonmuster der TheirStack-Suche (2026-12-22, #641)
+## Telefonmuster der TheirStack-Suche (2026-12-22, #641)
 
-**Nur Quelltext; „Lead-Quellen (TheirStack)“ in n8n hat den Fehler noch.** `theirstack-core` `2026-12-22.2`. `PHONE_IN_TEXT` enthält seit #515 einen Lookahead. TheirStack wertet Muster mit RE2 aus und lehnt damit jede Suche und jede Zählung mit `422` ab. Gesendet wird das Muster jetzt ohne den Lookahead: Die Suche findet dieselben Anzeigen oder mehr, die Nummer wählt weiter `phonesInText` mit dem vollen Muster. Geprüft am 2026-12-22 mit vier Zählungen direkt bei TheirStack (Zahlen in #325), nicht mit einem Lauf des Workflows.
+**Live seit 2026-12-22, 18:22 Uhr (Europe/Sarajevo; Freigabe Denis im Chat, 18:21 Uhr):** „Lead-Quellen (TheirStack)“ (`sfjTkghxLsk9h4iP`) steht in n8n auf `main` `78ddc03`, Version `97d22963-9193-4846-974b-3a21140f4e03`, vorher `aac46d10-0c67-407d-b87e-23b393a2ca2f` (Rückweg), inaktiv. `compare_export.mjs`: gleich (Code 14/14, Nodes 51/51, Verbindungen 57/57, Gruppen 8/8). Übernommen mit einem einmaligen Hilfs-Workflow (`pXDOlX69sxcS8Qhy`, archiviert). `theirstack-core` `2026-12-22.2`. `PHONE_IN_TEXT` enthält seit #515 einen Lookahead. TheirStack wertet Muster mit RE2 aus und lehnt damit jede Suche und jede Zählung mit `422` ab. Gesendet wird das Muster jetzt ohne den Lookahead: Die Suche findet dieselben Anzeigen oder mehr, die Nummer wählt weiter `phonesInText` mit dem vollen Muster.
 
-**Live-Schritt (eigenes „bestätige“):** „Lead-Quellen (TheirStack)“ übernehmen und vergleichen, danach eine Zählung (`NUR_ZAEHLEN = true`). Vor dem Aktivieren Pflicht: Ohne die Übernahme liefert der Lead-Abruf nichts.
+**Zähllauf** (Ausführung `212248`, 18:35 bis 18:36 Uhr, von Hand, `NUR_ZAEHLEN = true`, Freigabe Denis im Chat, 18:35 Uhr): sechs Zählungen, kein `422`, keine Fehler. Kampagne 2 (90 bis 180 Tage): indeed 3.875, stepstone 0, stellenanzeigen 0. Kampagne 1 (letzte 14 Tage): indeed 2.283, stepstone 3, stellenanzeigen 1. Guthaben 1.271 vorher, 1.267 nachher. Keine Anzeige gelesen.
+
+**Auch „nur zählen“ schreibt in Airtable:** eine Zeile im `Fehler-Log` als Sperre gegen parallele Läufe, am Ende auf „Ende“ gesetzt. Vor einem Zähllauf in der Freigabe nennen.
 
 ## Original-Adresse der Anzeige (2026-12-22, #306)
 
