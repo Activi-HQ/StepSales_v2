@@ -22,9 +22,9 @@ from livekit.agents.llm import ToolError
 from .call_context import CallContext, LeadInfo, ad_text, ad_url
 from .campaign import Campaign, CampaignError, call_labels, parse_campaign
 from .hormones import HormoneController
-from .n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
+from .n8n_client import InboundClient, ToolsClient
 from .prompts import campaign_block, inbound_campaign_lines
-from .sales_agent import NO_REPEAT, UNCLEAR_MESSAGE, CallState, SalesAgent, unavailable_message
+from .sales_agent import NO_REPEAT, UNCLEAR_MESSAGE, CallState, SalesAgent
 
 logger = logging.getLogger("stepsales.inbound")
 
@@ -263,13 +263,7 @@ class InboundAgent(SalesAgent):
         return f"{block}\n\n{extra}" if extra else block
 
     async def _inbound_call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
-        try:
-            return await self._inbound_client.call(tool, args)
-        except ToolRejected as exc:
-            raise ToolError(f"abgelehnt ({exc.code}): {exc.message}") from exc
-        except ToolsUnavailable as exc:
-            self._state.tool_failures += 1
-            raise ToolError(unavailable_message(exc, tool)) from exc
+        return await self._guarded(self._inbound_client.call, tool, args)
 
     @function_tool
     async def lookup_caller(

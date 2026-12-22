@@ -406,6 +406,9 @@ const ans = item.json || {};
 const bin = item.binary || {};
 const lines = [];
 const files = [];
+const uploads = [];
+// #639: Gründe je fehlender Datei fürs Fehler-Log, nie mit Dateinamen (können Personendaten enthalten)
+const lost = [];
 b.questions.forEach((q) => {
   let v = ans[q.name];
   if (v === undefined) v = ans[q.frage];
@@ -417,8 +420,19 @@ b.questions.forEach((q) => {
   if (Array.isArray(v)) v = v.join(', ');
   lines.push(q.frage + ':\\n' + (v === undefined || v === null || String(v).trim() === '' ? '–' : String(v).trim()));
 });
+// #639: hier lesen, weil nur hier der Input das Formular ist: Ein Name gilt in getBinaryDataBuffer nur für den Input,
+// ein Dateiobjekt nimmt n8n erst ab 1.114.0.
+for (const k of files) {
+  try {
+    const buf = await this.helpers.getBinaryDataBuffer(0, k);
+    if (buf.length > 5 * 1024 * 1024) { lost.push('größer als 5 MB'); continue; }
+    uploads.push({ contentType: bin[k].mimeType || 'application/octet-stream', filename: bin[k].fileName || k, file: buf.toString('base64') });
+  } catch (e) {
+    lost.push('nicht lesbar: ' + String((e && e.message) || e).split(bin[k].fileName || k).join('…').slice(0, 200));
+  }
+}
 const text = lines.join('\\n\\n');
-return [{ json: { sub: { id: b.sub_id, 'Antworten': text.slice(0, 95000), 'Status': 'eingereicht', 'Eingereicht am': DateTime.now().toUTC().toISO() }, files: files, text: text } }];`
+return [{ json: { sub: { id: b.sub_id, 'Antworten': text.slice(0, 95000), 'Status': 'eingereicht', 'Eingereicht am': DateTime.now().toUTC().toISO() }, files: files, uploads: uploads, lost: lost, text: text } }];`
     }
   },
   output: [{ json: { sub: { id: 'recEINR0000000001', Antworten: 'Stellentitel:\nX', Status: 'eingereicht' }, files: [], text: 'Stellentitel:\nX' } }]
@@ -447,17 +461,7 @@ const filePayload = node({
       mode: 'runOnceForAllItems',
       jsCode: `const c = $('Collect answers').first().json;
 const subId = $('Build form').first().json.sub_id;
-const form = $('Form: questions').first();
-const out = [];
-for (const k of c.files) {
-  const meta = form.binary[k];
-  // #639: Dateiobjekt statt Name, denn der Input („Save answers“, Airtable) enthält keine Dateien. Was hier oder in
-  // „Upload file“ ausfällt, zählt „Task text“, und „Task sent?“ schreibt es ins Fehler-Log.
-  let buf;
-  try { buf = await this.helpers.getBinaryDataBuffer(0, meta); } catch (e) { continue; }
-  if (buf.length > 5 * 1024 * 1024) continue;
-  out.push({ json: { url: 'https://content.airtable.com/v0/appLXW1HK6fe213yO/' + subId + '/fldFhNnIEyVc8B9Ad/uploadAttachment', body: { contentType: meta.mimeType || 'application/octet-stream', filename: meta.fileName || k, file: buf.toString('base64') } } });
-}
+const out = c.uploads.map((body) => ({ json: { url: 'https://content.airtable.com/v0/appLXW1HK6fe213yO/' + subId + '/fldFhNnIEyVc8B9Ad/uploadAttachment', body: body } }));
 return out.length ? out : [{ json: { _skip: true } }];`
     }
   },
@@ -492,10 +496,16 @@ const b = $('Build form').first().json;
 const c = $('Collect answers').first().json;
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const link = 'https://airtable.com/appLXW1HK6fe213yO/tblSsyBF6mAQkjGiY/' + b.sub_id;
-const sent = $('Upload file').isExecuted ? $('Upload file').all().filter((i) => i.json.id && i.json.error === undefined).length : 0;
-const lost = Math.max(0, c.files.length - sent);
+const lost = c.lost.slice();
+if ($('Upload file').isExecuted) $('Upload file').all().forEach((i) => {
+  if (i.json.id && i.json.error === undefined) return;
+  const e = i.json.error;
+  let why = String((e && e.message) || e || 'Antwort ohne Datensatz');
+  c.uploads.forEach((u) => { why = why.split(u.filename).join('…'); });
+  lost.push('Upload abgelehnt: ' + why.slice(0, 200));
+});
 const head = (b.test ? '[TEST] ' : '') + '📝 Neue Anzeige zur Veröffentlichung';
-const body = head + '\\n\\n' + c.text + (c.files.length ? '\\n\\nDateien: ' + sent + ' (in Airtable)' + (lost ? ', ' + lost + ' nicht gespeichert (siehe Fehler-Log)' : '') : '') + '\\n\\nNach Veröffentlichung in Airtable Status auf „veröffentlicht“ setzen: ' + link;
+const body = head + '\\n\\n' + c.text.slice(0, 3400) + (c.files.length ? '\\n\\nDateien: ' + (c.files.length - lost.length) + ' (in Airtable)' + (lost.length ? ', ' + lost.length + ' nicht gespeichert (siehe Fehler-Log)' : '') : '') + '\\n\\nNach Veröffentlichung in Airtable Status auf „veröffentlicht“ setzen: ' + link;
 return [{ json: { chat: cfg.telegram_chat_id || '', text: esc(body.slice(0, 3900)), lost: lost } }];`
     }
   },
@@ -529,8 +539,8 @@ const b = $('Build form').first().json;
 const failed = !t.chat || r.error !== undefined || r.ok === false || (r.ok !== true && r.result === undefined && r.message_id === undefined);
 const log = (kurz, meldung) => ({ json: { 'Kurztext': kurz + ' · ' + b.sub_id, 'Zeit': DateTime.now().toUTC().toISO(), 'Quelle': 'n8n', 'Stufe': 'error', 'Workflow': 'StepSales – Nach Zahlung', 'Meldung': meldung, 'Lead-ID': b.lead_id || '', 'Testdaten': b.test === true } });
 const logs = [];
-// #639: nur die Anzahl, keine Dateinamen (können Personendaten enthalten)
-if (t.lost > 0) logs.push(log('Datei nicht gespeichert', t.lost + ' Datei(en) aus dem Formular fehlen in der Einreichung: größer als 5 MB, nicht lesbar oder von Airtable abgelehnt. Die Antworten sind gespeichert.'));
+const lost = t.lost || [];
+if (lost.length) logs.push(log('Datei nicht gespeichert', lost.length + ' Datei(en) aus dem Formular fehlen in der Einreichung. Grund: ' + [...new Set(lost)].map((g) => lost.filter((x) => x === g).length + '× ' + g).join('; ') + '. Die Antworten sind gespeichert.'));
 if (failed) logs.push(log('Telegram-Aufgabe gescheitert', 'Angaben sind eingereicht, aber die Aufgabe ging nicht per Telegram ans Team' + (t.chat ? '' : ' (Config.telegram_chat_id ist leer)') + '. Einreichung in Airtable öffnen, Anzeige veröffentlichen und Status auf „veröffentlicht“ setzen.'));
 return logs.length ? logs : [{ json: { _skip: true } }];`
     }

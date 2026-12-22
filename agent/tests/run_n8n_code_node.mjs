@@ -87,8 +87,6 @@ const binary = payload.binary || null;
 const ctx = {
   helpers: {
     async getBinaryDataBuffer(i, key) {
-      // wie n8n: Name = Datei am Input-Item, Objekt = Datei aus einem früheren Node (#639)
-      if (key && typeof key === "object") return Buffer.from(key.data, "base64");
       if (!binary || !binary[key]) throw new Error("kein Binary " + key);
       return Buffer.from(binary[key], "utf8");
     },

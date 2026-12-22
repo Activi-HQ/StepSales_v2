@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 from typing import Any
 
@@ -135,7 +136,7 @@ async def test_unclear_mail_is_neither_claimed_nor_sent_again(answer: Any) -> No
     assert len(client.calls) == 1 and state.mails_sent == 1
     # eine andere Mail bleibt möglich
     client.responses = {}
-    await agent.send_followup(None, email="b@example.com", followup_type="material")
+    await agent.send_followup(None, email="b@example.com", followup_type="offer", offer_id="OFF-1")
     assert state.mails_sent == 2
 
 
@@ -157,6 +158,53 @@ async def test_unclear_payment_link_and_appointment() -> None:
         assert NO_CONFIRMATION in str(exc.value) and "Postfach" not in str(exc.value)
     assert [c[0] for c in client.calls] == ["send_payment_link", "schedule_second_call"]
     assert state.mails_sent == 1 and not state.payment_link_sent and not state.second_call_booked
+
+
+async def test_unclear_repeat_ignores_order_and_channels() -> None:
+    down = ToolsUnavailable("timeout")
+    client = FakeClient({"create_offer": down, "send_followup": down})
+    agent, _ = _agent(client, CallState(confirmed_email="a@example.com"))
+    for ids in (["recK1", "recK2"], ["recK2", "recK1"]):
+        with pytest.raises(ToolError, match="Nicht noch einmal"):
+            await agent.create_offer(None, kanal_ids=ids)
+        with pytest.raises(ToolError, match="Nicht noch einmal"):
+            await agent.send_followup(
+                None, email="a@example.com", followup_type="material", kanal_ids=ids[:1]
+            )
+    assert [c[0] for c in client.calls] == ["create_offer", "send_followup"]
+    # anderes Angebot ist eine andere Aktion
+    client.responses = {}
+    await agent.create_offer(None, kanal_ids=["recK3"])
+
+
+@pytest.mark.parametrize("answer", [{"status": "sent"}, ToolRejected("test_mode", "x")])
+async def test_parallel_send_runs_once_and_is_free_afterwards(answer: Any) -> None:
+    release = asyncio.Event()
+
+    class SlowClient(FakeClient):
+        async def call(self, tool: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+            self.calls.append((tool, args or {}))
+            await release.wait()
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+    client = SlowClient()
+    agent, _ = _agent(client, CallState(confirmed_email="a@example.com"))
+
+    def send() -> Any:
+        return agent.send_followup(None, email="a@example.com", followup_type="recap")
+
+    first = asyncio.create_task(send())
+    await asyncio.sleep(0)
+    with pytest.raises(ToolError, match="Läuft schon"):
+        await send()
+    release.set()
+    await asyncio.gather(first, return_exceptions=True)
+    assert len(client.calls) == 1
+    # Ergebnis ist bekannt: ein bewusster zweiter Versand bleibt möglich wie bisher
+    await asyncio.gather(send(), return_exceptions=True)
+    assert len(client.calls) == 2
 
 
 async def test_mail_that_surely_did_not_run_can_be_sent_later() -> None:

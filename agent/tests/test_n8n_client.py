@@ -220,6 +220,7 @@ async def test_slow_tool_not_retried_after_server_error(
         ([(502, "x"), (502, "x")], True),
         ([(200, {"data": {}})], True),
         ([(401, {"message": "x"})], False),
+        ([(404, "<html>")], False),
         (["sleep", (401, {"message": "x"})], True),  # der erste Versuch kann gewirkt haben
         (None, False),  # keine Verbindung
     ],

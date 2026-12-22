@@ -222,7 +222,12 @@ class InboundClient:
                 ) as resp:
                     if resp.status >= 500:
                         raise ToolsUnavailable(f"n8n antwortete {resp.status}")
-                    body = await resp.json(content_type=None)
+                    try:
+                        body = await resp.json(content_type=None)
+                    except ValueError:
+                        if resp.status < 400:
+                            raise
+                        body = None  # 4xx mit Text oder HTML: Ablehnung, nicht unklar (#639)
                     if resp.status >= 400 and not (isinstance(body, dict) and "ok" in body):
                         raise ToolsUnavailable(
                             f"n8n lehnte Anfrage ab ({resp.status})", unclear=False

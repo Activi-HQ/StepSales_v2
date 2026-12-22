@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -70,6 +71,7 @@ UNCLEAR_MAIL_MESSAGE = (
     "Postfach, ob die Mail angekommen ist.“ Ist nichts da, biete einen Rückruftermin an."
 )
 NO_REPEAT = " Nicht noch einmal auslösen."
+RUNNING_MESSAGE = "Läuft schon, Ergebnis abwarten." + NO_REPEAT
 # Ein neuer Aufruf hat einen neuen Idempotency-Key und würde doppelt wirken. Die übrigen Tools
 # lesen nur oder überschreiben denselben Datensatz; log_call_outcome muss wiederholbar bleiben.
 ONCE_TOOLS = frozenset(
@@ -121,7 +123,7 @@ class CallState:
     # 'callback_agreed' geht nur damit an n8n; sonst steht keine Einwilligung im Datensatz.
     confirmed_callback_iso: str | None = None
     mails_sent: int = 0
-    # #639: Aktionen ohne Bestätigung von n8n; der Code löst sie nicht noch einmal aus
+    # #639: Aktionen, die laufen oder ohne Bestätigung von n8n blieben; der Code sperrt sie
     unclear_actions: dict[tuple[str, ...], str] = field(default_factory=dict)
     # #639: Zusagen, die n8n schon gespeichert hat. Legt die Person danach auf, meldet der Code
     # sie als Ergebnis (main.fallback_outcome); sonst gingen sie verloren.
@@ -179,26 +181,46 @@ class SalesAgent(Agent):
                 "Der Anrufer ist noch keinem Lead zugeordnet. Erst Firma und Namen klären und "
                 "den Anruf zuordnen oder einen neuen Lead anlegen lassen."
             )
-        # gleiche Aktion auch bei anderer Adresse, Zeit oder Zusammenfassung
-        action = (tool, *(str(args.get(k)) for k in ("followup_type", "offer_id", "kanal_ids")))
-        if action in self._state.unclear_actions:
-            raise ToolError(self._state.unclear_actions[action])
+        return await self._guarded(self._client.call, tool, args)
+
+    async def _guarded(
+        self,
+        call: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]],
+        tool: str,
+        args: dict[str, Any],
+    ) -> dict[str, Any]:
+        blocked = self._state.unclear_actions
+        # gleiche Aktion auch bei anderer Adresse, Zeit oder Zusammenfassung; nur beim Angebot
+        # machen andere Kanäle eine andere Aktion
+        channels = sorted(args.get("kanal_ids") or []) if tool == "create_offer" else []
+        action = (tool, str(args.get("followup_type")), str(args.get("offer_id")), *channels)
+        if action in blocked:
+            raise ToolError(blocked[action])
+        if tool in ONCE_TOOLS:
+            # vor dem Warten belegen: Zwei gleichzeitige Aufrufe hätten verschiedene Schlüssel
+            blocked[action] = RUNNING_MESSAGE
         try:
-            data = await self._client.call(tool, args)
+            data = await call(tool, args)
             if data.get("status") == "sending":
                 # Wiederholung, während der erste Lauf in n8n noch sendet: nicht bestätigt
                 raise ToolsUnavailable("Versand läuft noch")
+            blocked.pop(action, None)
             return data
         except ToolRejected as exc:
+            blocked.pop(action, None)
             # fachliche Ablehnung: Fakt für das Modell, kein Absturz
             raise ToolError(f"abgelehnt ({exc.code}): {exc.message}") from exc
         except ToolsUnavailable as exc:
             self._state.tool_failures += 1
             logger.warning("tool unavailable", extra={"tool": tool})
-            message = unavailable_message(exc, tool, mail="email" in args)
-            if exc.unclear and tool in ONCE_TOOLS:
-                self._state.unclear_actions[action] = message
-                if "email" in args:
+            # email_confirmed setzt der Code bei jedem Mail-Tool, nicht bei create_inbound_lead
+            mail = args.get("email_confirmed") is True
+            message = unavailable_message(exc, tool, mail=mail)
+            if not exc.unclear:
+                blocked.pop(action, None)
+            elif tool in ONCE_TOOLS:
+                blocked[action] = message
+                if mail:
                     # wie bei duplicate: Der unklare Fall zählt zur Obergrenze
                     self._state.mails_sent += 1
             raise ToolError(message) from exc
