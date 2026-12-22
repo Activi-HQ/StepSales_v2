@@ -72,8 +72,9 @@ INBOUND_NUDGE = (
     "Frage, was du für die Person tun kannst. Nichts ankündigen, nichts delegieren."
 )
 INBOUND_JOIN_TIMEOUT_S = 30.0
-# #669: So lange darf die Begrüßung eines Anrufers ausbleiben, bevor ein Auflegen als „Agentin
-# stumm“ gilt. Annahme, nicht gemessen; wer früher auflegt, wird nicht gemeldet.
+# #669: So lange darf ein Anrufer ab dem Verbinden nichts hören (Zuordnung und Start der Session
+# zählen mit), bevor sein Auflegen als „Agentin stumm“ gilt. Annahme, nicht gemessen.
+# Grenze: Wer vor session.start auflegt, löst kein Close-Ereignis aus (livekit-agents 1.8.13).
 SILENT_AGENT_AFTER_S = 8.0
 # „Alert“ in n8n sucht diesen Anfang in Anrufe.Zusammenfassung (alert.ts, test_n8n_alert.py)
 SILENT_AGENT_SUMMARY = "Agentin blieb stumm"
@@ -618,6 +619,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         logger.warning("inbound: no caller joined")
         ctx.shutdown("inbound no caller")
         return
+    connected_at = time.monotonic()
     caller_number = "" if settings.web_test else participant.attributes.get("sip.phoneNumber", "")
     if not inbound_allowed(settings, caller_number):
         logger.error("Inbound nur für Testnummern – Anruf abgewiesen")
@@ -736,16 +738,11 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     session: AgentSession = AgentSession(**session_kwargs)
     recorder.attach(session)
 
-    greeting_due: float | None = None
-
     @session.on("close")
     def _on_close(ev: object) -> None:
         on_session_close(ev, technical)
-        if (
-            greeting_due is not None
-            and not technical.get("agent_spoke")
-            and time.monotonic() - greeting_due >= SILENT_AGENT_AFTER_S
-        ):
+        waited = time.monotonic() - connected_at
+        if not technical.get("agent_spoke") and waited >= SILENT_AGENT_AFTER_S:
             technical["silent_agent"] = "true"
         ctx.shutdown("session closed")
 
@@ -772,7 +769,6 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         record=settings.record,
     )
     session.generate_reply(instructions=INBOUND_NUDGE)
-    greeting_due = time.monotonic()
 
     async def _limit_duration() -> None:
         await asyncio.sleep(call.max_call_seconds or settings.max_call_seconds)

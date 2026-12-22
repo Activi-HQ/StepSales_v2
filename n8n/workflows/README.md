@@ -848,13 +848,14 @@ Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“, zusamme
 | `view` (PRE) | ohne `notizen_team` |
 | Create: find by phone | sucht nur über `formula_caller` |
 | Create: decide, call payload, result | geben `status` und `dnc` eines bestehenden Leads zurück |
+
 ## Quelltext weiter als n8n: stumme Agentin im eingehenden Anruf (#669, 2026-12-22)
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
 
 - „Alert“, Node „Find calls without result“: liest zusätzlich Anrufe mit `no_answer`, deren Zusammenfassung mit „Agentin blieb stumm“ beginnt, und das Feld `Ergebnis`. „Collect alerts“ macht daraus einmal je Anruf den Eintrag „Agentin stumm · <Call-ID>“ (`error`). Kein neuer Node, keine zusätzliche Abfrage; `Leads` wird nicht geschrieben.
-- Den Text schreibt der Agent, wenn er einem Anrufer mindestens 8 Sekunden nichts gesagt hat (`SILENT_AGENT_AFTER_S` in `main.py`, Annahme) und dieser auflegt. Das Ergebnis bleibt `no_answer`.
-- **Grenze:** Ohne zugeordneten Lead meldet der Agent kein Ergebnis. Diese Anrufe erfasst der „Ergebnisabgleich“ als „Anruf ohne Ergebnis“, sobald er aktiv ist.
+- Den Text schreibt der Agent, wenn ein Anrufer ab dem Verbinden mindestens 8 Sekunden nichts von der Agentin gehört hat (`SILENT_AGENT_AFTER_S` in `main.py`, Annahme) und auflegt. Das Ergebnis bleibt `no_answer`.
+- **Grenze:** Ohne zugeordneten Lead meldet der Agent kein Ergebnis. Diese Anrufe erfasst der „Ergebnisabgleich“ als „Anruf ohne Ergebnis“, sobald er aktiv ist. Wer noch während der Zuordnung auflegt, also vor dem Start der Session, wird nicht erfasst: Das SDK (livekit-agents 1.8.13) meldet dann kein Auflegen.
 - Reihenfolge beliebig: Ohne den neuen Agent findet „Alert“ nichts, ohne den neuen „Alert“ steht der Hinweis nur am Anruf.
 - Tests: `test_main_lifecycle.py`, `test_n8n_alert.py`.
 
