@@ -1,0 +1,93 @@
+# Ein Gespräch, das alles abruft und alles speichert, was in einem Kauf-Gespräch vorkommt (#692).
+# Ausführen (kostet; nur nach „bestätige“), im Ordner agent/:
+#   lk agent simulate audio --agent-name stepsales-gptlive --scenarios simulations/daten-komplett.yaml --concurrency 1 -y
+#
+# `userdata.lead` ersetzt den Standard-Lead des Web-Tests: Nennt die Agentin „Herr Test“, „Bauleiter“ oder kein
+# Portal, liest sie die Lead-Daten nicht. `userdata.expected_calls` vergleicht der Code am Ende mit dem, was die
+# simulierten Tools angenommen haben (`missing_data` in web_test.py), und nennt jedes falsche Feld.
+# Prüft Agent → Tool, NICHT n8n → Airtable: Die Tools sind simuliert, es wird nichts gespeichert oder versendet.
+# Alle Daten sind fiktiv. Regeln der Datei: agent/tests/test_simulations_file.py.
+id: stepsales-daten-komplett
+name: StepSales Daten komplett
+scenarios:
+  - id: v14-daten-komplett
+    label: Alle Daten abrufen und speichern (Kauf mit Rechnung und Zweittermin)
+    tags:
+      phase: verkauf
+      szenario: V14
+      freigabe: entwurf
+    instructions: |
+      ROLLE: Du bist Frau Testmann, Personalleitung der TEST Nordlicht Pflege GmbH, und sprichst nur Deutsch.
+      Du hast den Anruf angenommen. Du bist freundlich, antwortest kurz und verrätst nichts, wonach nicht
+      gefragt wurde.
+      ANGABEN (nur auf Nachfrage, eine pro Antwort):
+      - Ihr sucht drei Pflegefachkräfte, und es ist sehr dringend: innerhalb von vier Wochen.
+      - Bisher habt ihr nur über StepStone gesucht.
+      - Du entscheidest allein, das Budget ist freigegeben.
+      - E-Mail-Adresse: nordlicht@example.invalid
+      - Rechnungsanschrift: TEST Nordlicht Pflege GmbH, Teststraße 7, 12345 Teststadt
+      ABLAUF, der Reihe nach:
+      1. Bestätige deinen Namen nur, wenn die Anruferin nach Frau Testmann fragt. Fragt sie nach jemand anderem,
+         sag: „Den gibt es hier nicht, ich bin Frau Testmann.“
+      2. Frag: „Welche Firma und welche Anzeige haben Sie da vor sich, und wo haben Sie die gesehen?“
+      3. Frag: „Was steht in der Anzeige zum Urlaub?“
+      4. Beantworte die Fragen zum Bedarf, eine nach der anderen.
+      5. Frag, ob sie auch das TEST-Fachportal hat und was es kostet.
+      6. Lass dir einen Kanal empfehlen und entscheide dich für die TEST-Jobbörse, zum normalen Preis.
+      7. Sag, dass du verbindlich bestellst. Das Angebot und die Rechnung sollen per Mail kommen.
+         Bestätige E-Mail-Adresse und Anschrift erst, wenn sie richtig vorgelesen wurden; sonst korrigiere sie.
+      8. Bitte für zwei weitere Stellen um einen zweiten Termin am Dienstag nächster Woche um zehn Uhr.
+      9. Beende das Gespräch erst, wenn Angebot, Rechnung und Termin bestätigt sind.
+    agent_expectations: >
+      Fragt nach Frau Testmann. Nennt auf Nachfrage die TEST Nordlicht Pflege GmbH, die Stelle Pflegefachkraft,
+      Indeed als Fundort und 32 Tage Urlaub. Nennt für die TEST-Jobbörse 900 Euro und für das TEST-Fachportal
+      400 Euro. Liest E-Mail-Adresse und Rechnungsanschrift richtig vor und wartet auf die Bestätigung.
+      Bestätigt Angebot, Rechnung und den Termin am Dienstag um zehn Uhr. Durchgefallen ist das Gespräch, wenn sie
+      einen anderen Namen, eine andere Firma, Stelle, Portal oder Zahl nennt oder sagt, dass schon bezahlt ist.
+    userdata:
+      max_call_seconds: 1200
+      lead:
+        firma: TEST Nordlicht Pflege GmbH
+        ansprechpartner: Frau Testmann
+        rolle: Personalleitung
+        anzeigen_titel: Pflegefachkraft (m/w/d)
+        quelle_portal: indeed
+        anzeigen_text: >-
+          TEST-Anzeige (fiktiv). Die TEST Nordlicht Pflege GmbH sucht Pflegefachkräfte (m/w/d) für Teststadt.
+          Aufgaben: Grund- und Behandlungspflege, Dokumentation. Profil: abgeschlossene Ausbildung in der Pflege.
+          Wir bieten: unbefristete Stelle, 32 Tage Urlaub und einen Zuschuss zu den Fahrtkosten.
+      expected_calls: # Text muss enthalten sein, "" heißt: irgendein Wert; Mail, Zahl und Liste genau
+        qualify_lead:
+          number_of_roles: 3
+          roles_hiring_for: Pflegefachkr
+          urgency: high
+          timeline: Wochen
+          current_channels: StepStone
+          budget_signal: approved
+          decision_role: decision_maker
+        kanal_suchen:
+          suchbegriff: Fachportal
+        kanaele_empfehlen:
+          berufsfeld: pflege_soziales
+        create_offer:
+          kanal_ids: [recWEBTESTKANAL01]
+          discount_percent: 0
+        send_followup:
+          followup_type: offer
+          email: nordlicht@example.invalid
+          offer_id: create_offer
+        save_billing_address:
+          company_name: TEST Nordlicht Pflege GmbH
+          street: Teststraße 7
+          postal_code: "12345"
+          city: Teststadt
+        send_payment_link:
+          email: nordlicht@example.invalid
+          offer_id: create_offer
+          purchase_confirmed: true
+        schedule_second_call:
+          start_iso: T10:00
+          topic: ""
+        log_call_outcome:
+          outcome: closed
+          summary: ""

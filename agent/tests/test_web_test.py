@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from conftest import ROOM, make_metadata, make_settings
@@ -12,7 +14,12 @@ from stepsales_agent.call_context import parse_metadata
 from stepsales_agent.config import ConfigError, load_settings
 from stepsales_agent.main import _run_call
 from stepsales_agent.n8n_client import ToolRejected
-from stepsales_agent.web_test import FakeToolsClient, default_metadata
+from stepsales_agent.web_test import (
+    FakeToolsClient,
+    default_metadata,
+    missing_data,
+    on_simulation_end,
+)
 
 
 def _clear(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -211,3 +218,63 @@ async def test_fake_tools_reject_unconfirmed_mail_like_n8n() -> None:
             {"start_iso": "2026-12-01T10:00:00+01:00", "topic": "x", "email": "t@example.invalid"},
         )
     assert termin.value.code == "email_not_confirmed"
+
+
+# ---------- #692: Simulation vergleicht gespeicherte Werte ----------
+
+
+async def test_only_accepted_calls_count_as_saved() -> None:
+    client = FakeToolsClient(call_id=ROOM)
+    with pytest.raises(ToolRejected):
+        await client.call("schedule_second_call", {"start_iso": "2026-12-29T10:00:00+01:00"})
+    await client.call("qualify_lead", {"number_of_roles": 3})
+    assert client.accepted == [("qualify_lead", {"number_of_roles": 3})]
+
+
+def test_missing_data_names_tool_and_field() -> None:
+    accepted = [
+        ("qualify_lead", {"number_of_roles": 2, "roles_hiring_for": ["Pflegefachkräfte"]}),
+        ("qualify_lead", {"number_of_roles": 3}),
+        ("save_billing_address", {"street": "Teststrasse 7", "city": "Musterstadt"}),
+        ("send_followup", {"email": "nord.licht@example.invalid"}),
+        ("log_call_outcome", {"outcome": "closed", "callback_iso": "2026-12-29T10:00:00+01:00"}),
+    ]
+    good = {
+        "qualify_lead": {"number_of_roles": 3, "roles_hiring_for": "pflegefachkr"},
+        "save_billing_address": {"street": "Teststraße 7"},
+        "log_call_outcome": {"callback_iso": "T10:00", "outcome": ""},
+    }
+    assert missing_data(accepted, good) == []
+    assert missing_data(accepted, {"create_offer": None}) == ["create_offer: nicht ausgeführt"]
+    # Adresse genau, Ort falsch, Feld fehlt ganz
+    bad = {
+        "send_followup": {"email": "nordlicht@example.invalid"},
+        "save_billing_address": {"city": "Teststadt"},
+        "log_call_outcome": {"summary": ""},
+    }
+    problems = missing_data(accepted, bad)
+    assert [p.split(":")[0] for p in problems] == [
+        "send_followup.email",
+        "save_billing_address.city",
+        "log_call_outcome.summary",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("userdata", "failed"),
+    [
+        ({}, False),
+        ({"expected_calls": {"log_call_outcome": {"outcome": "closed"}}}, False),
+        ({"expected_calls": {"log_call_outcome": {"outcome": "dnc_requested"}}}, True),
+    ],
+)
+async def test_simulation_fails_on_wrong_data(userdata: dict[str, Any], failed: bool) -> None:
+    state = SimpleNamespace(web_test_accepted=[("log_call_outcome", {"outcome": "closed"})])
+    reasons: list[str] = []
+    ctx = SimpleNamespace(
+        userdata=lambda: userdata,
+        fail=reasons.append,
+        job_context=SimpleNamespace(primary_session=SimpleNamespace(userdata=state)),
+    )
+    await on_simulation_end(ctx)  # type: ignore[arg-type]
+    assert bool(reasons) is failed

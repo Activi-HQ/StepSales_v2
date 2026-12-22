@@ -148,6 +148,8 @@ class CallState:
     campaign_id: str | None = None
     # #360: Zustand des Hormon-Moduls, nur wenn eingeschaltet (Session Tags am Ende)
     hormones: HormoneState | None = None
+    # #692: nur Web-Test – angenommene Aufrufe der simulierten Tools, für ``on_simulation_end``
+    web_test_accepted: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
 
 
 class SalesAgent(Agent):
