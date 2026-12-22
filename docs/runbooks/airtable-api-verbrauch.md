@@ -92,7 +92,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Lead-Stichprobe (Apify) | manuell | nach Bedarf | 0 | 0 | – | 0 | 0 |
 | Leads aus Firmen | manuell | nach Bedarf | 8 (6 / 2) | 0 | – | 65 (Leads berechnen) | 65 (Leads berechnen) |
 | LiveKit-Ereignisse | Webhook | nach Bedarf | 13 (7 / 6) | 0 | Dispatcher | 2 (room_finished, Ergebnis liegt vor) | 7 (room_finished ohne Ergebnis (der Sofort-Lauf des Dispatchers danach zählt eigens)) |
-| Löschfrist Leads | Zeitplan `15 3 * * *` | 1 / 1 | 6 (3 / 3) | 0 | – | 4 (Probelauf) | 6 (ein Lead fällig, eine Anzeige zu leeren) |
+| Löschfrist Leads | Zeitplan `15 3 * * *` | 1 / 1 | 10 (5 / 5) | 0 | – | 6 (Probelauf) | 10 (ein Lead mit Anzeige, Anruf und Follow-up fällig) |
 | Mail senden | Sub-Workflow | nach Bedarf | 10 (6 / 4) | 0 | – | 8 (Mail gesendet) | 8 (Mail gesendet) |
 | Nach Zahlung | Zeitplan `*/10 * * * *`, Formular | 144 / 144, sonst nach Bedarf | 15 (9 / 6) | 1 | Mail senden | 6 (Zeitplan, nichts zu tun) | 18 (Zeitplan, eine neue Zahlung) |
 | Tagesbericht | Zeitplan `30 7 * * 1-5` | 1 / 0 | 16 (15 / 1) | 0 | – | 15 (Bericht, kein neuer Hinweis je Kampagne) | 16 (Bericht, ein neuer Hinweis je Kampagne) |
@@ -157,8 +157,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | LiveKit-Ereignisse | Ergebnis kam beim Markieren an (#282): Lead bleibt frei, Eintrag im Fehler-Log (`late_outcome`) | 7 | Find reserved lead (1) + Find call (1) + Re-check call (1) + Re-check lead (1) + Mark call failed (1) + Re-check lead after call (1) + Write late outcome log (1) |
 | LiveKit-Ereignisse | Merkmal dnc_pending, Sperre steht schon (#532) (`dnc_ok`) | 2 | DNC: find call (1) + DNC: find leads (1) |
 | LiveKit-Ereignisse | Merkmal dnc_pending, Sperre fehlt: nachtragen und Fehler-Log (#532) (`dnc_repair`) | 5 | DNC: find call (1) + DNC: find leads (1) + DNC: lock lead (1) + DNC: store call result (1) + DNC: write log (1) |
-| Löschfrist Leads | Probelauf (`dry_run`) | 4 | Load config (1) + Find leads (1, je pl) + Find ads (1, je pa) + Log run (1) |
-| Löschfrist Leads | ein Lead fällig, eine Anzeige zu leeren (`delete`) | 6 | Load config (1) + Find leads (1, je pl) + Find ads (1, je pa) + Log run (1) + Clear ad data (1, je n) + Clear personal data (1, je n) |
+| Löschfrist Leads | Probelauf (`dry_run`) | 6 | Load config (1) + Find leads (1, je pl) + Find ads (1, je pa) + Find calls (1) + Find follow-ups (1) + Log run (1) |
+| Löschfrist Leads | ein Lead mit Anzeige, Anruf und Follow-up fällig (`delete`) | 10 | Load config (1) + Find leads (1, je pl) + Find ads (1, je pa) + Find calls (1) + Find follow-ups (1) + Log run (1) + Clear ad data (1, je n) + Clear personal data (1, je n) + Clear call data (1, je n) + Clear follow-up recipient (1, je n) |
 | Mail senden | Mail gesendet (`sent`) | 8 | Load config (1) + Find template (1) + Find existing follow-up (1) + Get lead (1) + Find offer (1) + Find action (1) + Claim follow-up (1) + Store sent follow-up (1) |
 | Mail senden | Gmail-Fehler (`failed`) | 8 | Load config (1) + Find template (1) + Find existing follow-up (1) + Get lead (1) + Find offer (1) + Find action (1) + Claim follow-up (1) + Store failed follow-up (1) |
 | Mail senden | Versand blockiert (`blocked`) | 7 | Load config (1) + Find template (1) + Find existing follow-up (1) + Get lead (1) + Find offer (1) + Find action (1) + Store blocked follow-up (1) |
@@ -192,26 +192,26 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Ergebnisabgleich | 0 | 7.920 | 7.920 |
 | Dispatcher im Takt | 0 | 19.800 | 35.178 |
 | Tagesbericht | 330 | 330 | 330 |
-| Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 0 | 186 | 186 |
+| Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 0 | 246 | 246 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 0 | 1.008 | 1.008 |
 | Lead-Quellen (TheirStack), Zeitplan stündlich | 0 | 720 | 720 |
 | Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 10.560 | 10.560 | 10.560 |
-| **Summe je Monat** | **28.170** | **83.724** | **99.102** |
+| **Summe je Monat** | **28.170** | **83.784** | **99.162** |
 | Anteil an 100.000 | 28 % | 84 % | 99 % |
 
 ### Tabelle D: Hochrechnung, alle Workflows aus `main` aktiv
 
 | Leitungen | Tempo (Umlauf je Versuch) | Versuche je Arbeitstag | Aufrufe je Monat | Anteil an der Grenze | Anfragen je Sekunde in der Anrufzeit (Mittel) | neue Datensätze in `Anrufe` je Monat |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | niedrig (300 s) | 93 | 208.639 | 209 % | 0,2 | 2.046 |
-| 1 | mittel (150 s) | 186 | 300.043 | 300 % | 0,3 | 4.092 |
-| 1 | hoch (75 s) | 372 | 515.691 | 516 % | 0,6 | 8.184 |
-| 3 | niedrig (300 s) | 279 | 415.726 | 416 % | 0,5 | 6.138 |
-| 3 | mittel (150 s) | 558 | 751.530 | 752 % | 1,0 | 12.276 |
-| 3 | hoch (75 s) | 1.116 | 1.639.538 | 1640 % | 2,3 | 24.552 |
-| 5 | niedrig (300 s) | 465 | 645.642 | 646 % | 0,8 | 10.230 |
-| 5 | mittel (150 s) | 930 | 1.310.128 | 1310 % | 1,8 | 20.460 |
-| 5 | hoch (75 s) | 1.860 | 3.291.016 | 3291 % | 4,9 | 40.920 |
+| 1 | niedrig (300 s) | 93 | 208.699 | 209 % | 0,2 | 2.046 |
+| 1 | mittel (150 s) | 186 | 300.103 | 300 % | 0,3 | 4.092 |
+| 1 | hoch (75 s) | 372 | 515.751 | 516 % | 0,6 | 8.184 |
+| 3 | niedrig (300 s) | 279 | 415.786 | 416 % | 0,5 | 6.138 |
+| 3 | mittel (150 s) | 558 | 751.590 | 752 % | 1,0 | 12.276 |
+| 3 | hoch (75 s) | 1.116 | 1.639.598 | 1640 % | 2,3 | 24.552 |
+| 5 | niedrig (300 s) | 465 | 645.702 | 646 % | 0,8 | 10.230 |
+| 5 | mittel (150 s) | 930 | 1.310.188 | 1310 % | 1,8 | 20.460 |
+| 5 | hoch (75 s) | 1.860 | 3.291.076 | 3291 % | 4,9 | 40.920 |
 
 ### Tabelle E: Verbraucher bei mittlerem Tempo, je Monat
 
@@ -227,10 +227,10 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Lead-Nachschub (Import) | 8.717 | 26.152 | 43.586 |
 | LiveKit-Ereignisse | 8.184 | 24.552 | 40.920 |
 | Ergebnisabgleich | 7.920 | 7.920 | 7.920 |
-| Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.802 | 19.243 | 31.632 |
+| Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.862 | 19.303 | 31.692 |
 | Inbound (Rückrufe) | 2.292 | 8.839 | 18.005 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 1.008 | 1.008 | 1.008 |
-| **Summe** | **300.043** | **751.530** | **1.310.128** |
+| **Summe** | **300.103** | **751.590** | **1.310.188** |
 
 ### Tabelle F: Vorschläge, Ersparnis bei mittlerem Tempo
 
@@ -243,14 +243,14 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 44.044 | 68.508 | 92.972 |
 | V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 27.456 | 48.576 | 48.576 |
 | | **V1 bis V4 und V6 zusammen** | **114.983** | **267.850** | **499.768** |
-| | Verbrauch danach | 185.060 (185 %) | 483.680 (484 %) | 810.360 (810 %) |
+| | Verbrauch danach | 185.120 (185 %) | 483.740 (484 %) | 810.420 (810 %) |
 
 ### Tabelle G: Wie viele Wählversuche passen in die Grenze
 
 | Budget für StepSales je Monat | Wählversuche je Arbeitstag, Stand `main` | nach V1 bis V4 und V6 |
 | --- | --- | --- |
 | 100.000 (100 % der Grenze) | 0 bis 2 (untere Zahl: die Grundlast liegt über dem Budget) | 60 bis 67 |
-| 85.000 (85 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 39 bis 47 |
+| 85.000 (85 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 39 bis 46 |
 | 60.000 (60 % der Grenze) | keine (schon die Grundlast liegt über dem Budget) | 5 bis 12 |
 
 <!-- airtable-calls:end -->
