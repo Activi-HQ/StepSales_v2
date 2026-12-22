@@ -442,7 +442,7 @@ Vorschlag `Berufsfelder`: `gastro_hotel`
 
 ## 5. Die elf aktiven Kanäle
 
-**Vorlage zur Freigabe, Stand 2026-12-22, 18:28 Uhr (#434).** Die Quellen der Tabelle sind am selben Abend erneut gelesen (Web-Lesedienst); die Angaben in `Leistungen` stimmen weiter. Geändert wurden danach zwei Vorschläge: `Leistungen` von indeed.de (kein Betrag, vorsichtiger bei Laufzeit und E-Mail) und der Pitch von Bundle Regional I (nicht alle Portale darin sind regional). **In Airtable eingetragen am 2026-12-22, 18:37 Uhr** (Freigabe Denis, Chat, 18:36 Uhr, #438), bei indeed.de und Bundle Regional I noch mit der Fassung vor dieser Änderung; die neue Fassung dieser zwei braucht ein eigenes „bestätige“.
+**Vorlage zur Freigabe, Stand 2026-12-22, 18:28 Uhr (#434).** Die Quellen der Tabelle sind am selben Abend erneut gelesen (Web-Lesedienst); die Angaben in `Leistungen` stimmen weiter. Geändert wurden danach zwei Vorschläge: `Leistungen` von indeed.de (kein Betrag, vorsichtiger bei Laufzeit und E-Mail) und der Pitch von Bundle Regional I (nicht alle Portale darin sind regional). **In Airtable eingetragen am 2026-12-22, 18:37 Uhr** (Freigabe Denis, Chat, 18:36 Uhr, #438); indeed.de und Bundle Regional I in der hier stehenden Fassung (Freigabe Denis, Chat, 18:48 Uhr; in Airtable gelesen 18:48 Uhr).
 
 Beim Eintragen kommen je Kanal `Leistungen` und `Pitch (1 Satz)` aus den Abschnitten unten, `Geprüft am` = 2026-12-22 und diese `Quelle Inhalt` (das Feld fasst eine Adresse, weitere Belege stehen unten):
 
@@ -460,7 +460,7 @@ Beim Eintragen kommen je Kanal `Leistungen` und `Pitch (1 Satz)` aus den Abschni
 | salesjob.de | https://www.salesjob.de/angebot/ | – |
 | sekretaerin.de (30 Tage) | https://www.sekretaerin.de/stellenanzeige-schalten | – |
 
-**Bundle Regional I, `Laufzeit Tage`:** In Airtable steht 60. Das Feld geht an die Agentin, in die Mails „Angebot“ und „Unterlagen“ und in die Rechnung („Agent-Tools“, „Zahlung“). Belegt sind 60 Tage nur für einen Teil der Portale. Vorschlag: Feld leeren, bis Stellencockpit die Laufzeiten bestätigt; ohne Wert nennen die Workflows keine Laufzeit.
+**Bundle Regional I, `Laufzeit Tage`:** In Airtable stand 60, seit 2026-12-22 ist das Feld leer (gelesen 18:48 Uhr). Das Feld geht an die Agentin, in die Mails „Angebot“ und „Unterlagen“ und in die Rechnung („Agent-Tools“, „Zahlung“). Belegt sind 60 Tage nur für einen Teil der Portale. Das Feld bleibt leer, bis Stellencockpit die Laufzeiten bestätigt; ohne Wert nennen die Workflows keine Laufzeit.
 
 ### stepstone.de Pro
 

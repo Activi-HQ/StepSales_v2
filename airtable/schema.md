@@ -426,7 +426,7 @@ Ein Datensatz je Kampagne: Zeitraum, Priorität, Grenzen, Status. Schreibt: Owne
 | Priorität | Zahl | Ganze Zahl, 1 = zuerst. Entscheidet, in welche Kampagne ein Lead kommt, der zu mehreren passt (ADR-0028, Entscheidung 6) |
 | Anteil Leitungen % | Zahl | 0 bis 100; Anteil der gleichzeitigen Anrufe (`Config.max_parallel_calls`). Leer = keine eigene Grenze |
 | Tageslimit Anrufe | Zahl | Höchstens so viele Wählversuche je Tag. Leer = keine eigene Grenze |
-| Rechtsgrundlage | Single select | Werte: `uwg7_b2b_presumed_consent_job_ad`. Gleiche Werte wie `Leads.Rechtsgrundlage`. Leer = es wird nicht gewählt. Ein neuer Wert braucht eine Entscheidung des Owners (#229) |
+| Rechtsgrundlage | Single select | Werte: `uwg7_b2b_presumed_consent_job_ad`. Gleiche Werte wie `Leads.Rechtsgrundlage`. Leer = es wird nicht gewählt. Ein neuer Wert braucht eine Entscheidung des Owners |
 | Inbound-Bezug | Text, mehrzeilig | Worauf sich die Agentin bei einem Rückruf bezieht (#214). Ergänzt gegenüber ADR-0028 |
 | Inbound-Hinweise | Text, mehrzeilig | Eine Zeile je Hinweis für eingehende Anrufe (#214). Ergänzt gegenüber ADR-0028 |
 | Läuft gerade | Formel | Nur Anzeige. n8n rechnet selbst mit `Config.timezone`. Formel ist ein Entwurf und wird beim Anlegen geprüft. Formel: `IF(AND({Status} = 'Aktiv', {Start}, {Start} <= TODAY(), OR(NOT({Ende}), {Ende} >= TODAY())), 'ja', 'nein')` |
@@ -489,7 +489,7 @@ Benannte Rabatte mit Zeitraum (ADR-0028, Entscheidung 7). Schreibt: Owner (Airta
 | Aktion | Text (primär) | Name, zum Beispiel „Weihnachtsrabatt“ |
 | Aktiv | Checkbox | Aus = Aktion gilt nicht, auch im Zeitraum |
 | Info für die Agentin | Text, mehrzeilig | Was die Agentin zur Aktion sagen darf. Keine Preise; die rechnet n8n |
-| Prozent | Zahl | Ganze Zahl: 10 = 10 %, wie in `Config`. Anders als `Angebote.Rabatt` (dort Bruch). Der Deckel in `Config` gilt weiter; mehr als 10 % ist nicht entschieden (#229) |
+| Prozent | Zahl | Ganze Zahl: 10 = 10 %, wie in `Config`. Anders als `Angebote.Rabatt` (dort Bruch). Über dem Deckel des Pakets wird die Aktion verworfen |
 | Art | Single select | Werte: `verhandlungsrabatt_bis`, `fester_aktionsrabatt`. „bis“ = Obergrenze, über die die Agentin verhandeln darf; „fest“ = gilt für jedes Angebot im Zeitraum |
 | Gültig von | Datum | Erster Tag |
 | Gültig bis | Datum | Letzter Tag. Ein Angebot gilt höchstens bis hierhin |
@@ -558,7 +558,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 
 ### Bewusst nicht in diesem Schritt
 
-- Auftritt je Kampagne (Anrufername, Rechnungssteller) und Rufnummer je Kampagne: offen beim Owner (#229), Umsetzung #243.
+- Rufnummer je Kampagne: #243. Auftritt: Beide Kampagnen laufen als StepSales (Entscheidung Denis, 2026-12-22).
 - Mail-Vorlagen je Kampagne: #231, siehe Abschnitt „Mail-Vorlagen und Follow-ups je Kampagne“ unten (Vorschlag, noch nicht angelegt).
 - Eigene Produktliste für Kampagnen ohne Kanal-Katalog: erst mit einer Kampagne, die sie braucht.
 - Verknüpfung `Leads.Leitfaden`: nicht angelegt (#215). Der Dispatcher wählt den Leitfaden bei jedem Anruf aus Kampagne und `Leads.Strategie` (#212); ein fester Leitfaden am Lead würde eine neue Version nicht übernehmen.
