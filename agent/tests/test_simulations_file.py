@@ -85,8 +85,8 @@ def test_run_stays_within_cli_limit() -> None:
 # Role texts approved by Denis on 2026-12-22 (#112); changing them needs a new approval.
 APPROVED_ROLE_TEXTS = {
     "B01": (
-        "Du bist Personalleiterin in einem mittelgroßen Betrieb und hast eine Stelle ausgeschrieben. "
-        "Du bist freundlich, hast ein paar Minuten Zeit und lässt die Anruferin ausreden. Antworte "
+        "Du bist Personalleiterin in einem mittelgroßen Betrieb und hast eine Stelle "
+        "ausgeschrieben. Du bist freundlich, hast ein paar Minuten Zeit und lässt die Anruferin ausreden. Antworte "
         "kurz und natürlich. Frag einmal nach, was das Angebot genau ist. Entscheide dich nicht "
         "sofort, sondern bitte um Unterlagen per Mail."
     ),
