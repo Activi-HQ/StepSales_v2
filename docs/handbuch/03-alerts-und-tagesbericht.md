@@ -94,6 +94,7 @@ Die Zahlen sind Beispiele. „(+N Test)“ heißt: so viele Testdaten zusätzlic
 | 🟡 Aktion läuft aus (in höchstens 7 Tagen) | Aktion verlängern oder auslaufen lassen. Nach dem Ende gibt es zu ihren Angeboten keine Follow-ups mehr |
 | 🟡 Kampagne ohne wählbare Leads | Leads nachladen oder Kampagne pausieren |
 | 🟡 Aktiv ohne Testlauf (#224) | Zu einem aktiven Leitfaden gibt es keinen Testanruf mit Gespräch. Testen, bevor weiter gewählt wird, oder die Kampagne pausieren ([Regeln je Status](../kampagnen/STATUS-REGELN.md)) |
+| 🟡 Kampagnentext, Aktionstext oder Rückruf-Text ohne Testlauf (#224; ⏳ noch nicht in n8n) | Der Text wurde geändert oder ist neu, und mit dieser Fassung gab es noch keinen Testanruf (beim Rückruf-Text: keinen Test-Rückruf). Testen; die Kampagne darf dabei weiterlaufen ([Regeln je Status](../kampagnen/STATUS-REGELN.md), Abschnitt 6) |
 | Leitfaden fehlt | Leitfaden prüfen; kommt zusätzlich als Alert |
 | Kampagne ungültig | Angabe korrigieren; kommt zusätzlich als Alert |
 | „Testbetrieb: gewählt werden nur Test-Leads. Grund: …“ | kein Fehler, solange der Testbetrieb gewollt ist |

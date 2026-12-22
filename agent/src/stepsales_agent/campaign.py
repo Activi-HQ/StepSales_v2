@@ -11,12 +11,17 @@ gewählt (``MetadataError``). Inbound bekommt die Kampagne erst über ``lookup_c
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
 
 # Kampagnen-ID wie in airtable/schema.md: Großbuchstaben, Ziffern, Unterstrich, 3 bis 40 Zeichen.
 CAMPAIGN_ID = re.compile(r"^[A-Z0-9_]{3,40}$")
 LEITFADEN_VERSION = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
+# Textversion der Kampagne (#224), von n8n aus dem Wortlaut gerechnet, z. B. „k1a2b3c4d.a5e6f7a8b“.
+TEXTVERSION = re.compile(r"^[a-z0-9.]{1,40}$")
 # Werte aus Leitfäden.Einsatz und Leitfäden.Rabatt-Modus (airtable/schema.md).
 EINSATZ = frozenset(
     {"standard", "indeed", "stepstone", "jobboerse", "regional", "karriereseite", "mehrere_quellen"}
@@ -61,6 +66,8 @@ class Campaign:
     # nur Inbound (#214): Kampagnen.Inbound-Bezug und Kampagnen.Inbound-Hinweise
     inbound_bezug: str | None = None
     inbound_hinweise: tuple[str, ...] = ()
+    # Kennung der Texte oben (#224); nur für die Nachverfolgung, nie im Prompt
+    textversion: str | None = None
 
 
 def _text(raw: dict, key: str, max_len: int, *, required: bool, where: str) -> str | None:
@@ -76,6 +83,15 @@ def _text(raw: dict, key: str, max_len: int, *, required: bool, where: str) -> s
         # Zu lang heißt: falsch gepflegt. Nicht still kürzen, sonst fehlt der Agentin die Hälfte.
         raise CampaignError(f"{where}.{key} ist länger als {max_len} Zeichen")
     return text
+
+
+def _textversion(raw: dict) -> str | None:
+    """Nur Nachverfolgung: fehlt sie oder ist sie ungültig, läuft der Anruf trotzdem."""
+    value = raw.get("textversion")
+    if value is None or (isinstance(value, str) and TEXTVERSION.fullmatch(value)):
+        return value
+    logger.warning("campaign.textversion ungültig, wird ignoriert")
+    return None
 
 
 def _lines(raw: dict, key: str, where: str) -> tuple[str, ...]:
@@ -151,9 +167,13 @@ def parse_campaign(raw: object) -> Campaign:
         inbound_bezug=_text(raw, "inbound_bezug", TEXT_MAX, required=False, where="campaign"),
         inbound_hinweise=_lines(raw, "inbound_hinweise", "campaign"),
         leitfaden=leitfaden,
+        textversion=_textversion(raw),
     )
 
 
 def call_labels(c: Campaign) -> tuple[str, str]:
-    """Werte für ``Anrufe.Strategie`` und ``Anrufe.Prompt-Version``."""
-    return f"{c.id}/{c.leitfaden.einsatz}", c.leitfaden.version
+    """Werte für ``Anrufe.Strategie`` und ``Anrufe.Prompt-Version``.
+
+    Prompt-Version ist die Version des Leitfadens, nach „+“ die Textversion der Kampagne (#224)."""
+    version = c.leitfaden.version + (f"+{c.textversion}" if c.textversion else "")
+    return f"{c.id}/{c.leitfaden.einsatz}", version

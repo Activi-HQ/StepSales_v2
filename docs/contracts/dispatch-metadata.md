@@ -79,6 +79,7 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
   "produkt": "Zusätzliche Reichweite für Stellenanzeigen auf weiteren Jobportalen.",
   "ziel": "…",
   "aktionshinweis": "…",
+  "textversion": "k1a2b3c4d.a5e6f7a8b",
   "leitfaden": {
     "name": "Multiposting – Indeed",
     "einsatz": "indeed",
@@ -101,6 +102,7 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 | campaign.produkt | ja | `Kampagnen.Produkt`, höchstens 600 Zeichen. Der Basis-Prompt nennt kein Produkt mehr |
 | campaign.ziel | nein | `Kampagnen.Ziel`, höchstens 600 Zeichen |
 | campaign.aktionshinweis | nein | `Aktionen.Info für die Agentin` der gültigen Aktion (#213), höchstens 600 Zeichen. Keine Preise; die rechnet n8n |
+| campaign.textversion | nein | Kennung der Texte (#224), von n8n aus dem Wortlaut gerechnet: `k…` = `produkt` und `ziel`, `a…` = `aktionshinweis` (nur mit Aktion), beim Rückruf zusätzlich `i…` = `inbound_bezug` und `inbound_hinweise` (nur mit eigenen Texten); mit Punkt getrennt. `[a-z0-9.]`, höchstens 40 Zeichen. Fehlt sie oder ist sie ungültig: kein Abbruch, am Anruf steht nur die Version des Leitfadens. Kommt nie in den Prompt |
 | leitfaden.name | ja | `Leitfäden.Leitfaden`, höchstens 120 Zeichen |
 | leitfaden.einsatz | nein | `Leitfäden.Einsatz`; fehlt → `standard`; anderer Wert → Abbruch |
 | leitfaden.version | ja | `Leitfäden.Version`, `[A-Za-z0-9._-]`, höchstens 40 Zeichen |
@@ -111,7 +113,7 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 
 - **Fail-closed:** Fehlt `campaign` oder ist ein Feld ungültig oder zu lang, beendet der Agent den Job ohne zu wählen. Zu lange Texte werden nicht still gekürzt.
 - Die Texte sind Anweisungen des Owners (ADR-0028), werden im Prompt aber wie Lead-Werte auf eine Zeile ohne Strukturzeichen gebracht. Die vier Verbote für alle Kampagnen (`COMMON_PROHIBITED`) und alle Regeln des Basis-Prompts gelten immer und gehen vor.
-- `Anrufe.Strategie` = `<campaign.id>/<leitfaden.einsatz>`, `Anrufe.Prompt-Version` = `leitfaden.version` (`campaign.call_labels`). Der Dispatcher legt den Datensatz in **Anrufe** vor dem Dispatch an und schreibt die beiden Werte dort (#212); der Agent loggt sie beim Start.
+- `Anrufe.Strategie` = `<campaign.id>/<leitfaden.einsatz>`, `Anrufe.Prompt-Version` = `<leitfaden.version>+<textversion>`, ohne Textversion nur `leitfaden.version` (`campaign.call_labels`; Bedeutung: [`STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 6). Der Dispatcher legt den Datensatz in **Anrufe** vor dem Dispatch an und schreibt die beiden Werte dort (#212); der Agent loggt sie beim Start.
 - **Inbound:** kein `campaign` in den Metadaten. Die Kampagne kommt nach der Zuordnung als `kampagne` über `lookup_caller` bzw. `link_inbound_call` ([Inbound-Vertrag](inbound-webhook.md), #214). Vor der Zuordnung und ohne laufende Kampagne steht weiter der Produktsatz von Kampagne 1 im Inbound-Prompt.
 - **Übergang:** Der Quelltext des Dispatchers sendet `campaign` seit #212 (siehe unten). Solange er nicht nach n8n übernommen ist, wählt ein Agent mit dem Stand aus #210 keinen echten Lead. Der Web-Test nutzt den Entwurf von Kampagne 1 aus `strategies.campaign_from_strategy`.
 - `strategy_id` (unten) wird weiter gelesen und geloggt, bestimmt den Prompt aber nicht mehr.

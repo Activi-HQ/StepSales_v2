@@ -6,11 +6,18 @@ import re
 from typing import Any
 
 import pytest
-from kampagne_fixture import CAMPAIGN_REC, CAMPAIGN_ROW, GUIDE_ROW, SEL_CAMPAIGN, campaign_nodes
+from kampagne_fixture import (
+    CAMPAIGN_REC,
+    CAMPAIGN_ROW,
+    GUIDE_ROW,
+    SEL_CAMPAIGN,
+    campaign_nodes,
+    text_id,
+)
 from n8n_code import SRC_DIR, config_rows, extract_js, first_json, load_src, run_node
 from test_n8n_inbound import LEAD
 
-from stepsales_agent.campaign import parse_campaign
+from stepsales_agent.campaign import call_labels, parse_campaign
 
 SRC = load_src("inbound.ts")
 NOW = "2026-12-10T10:00:00+01:00"
@@ -33,7 +40,7 @@ def test_campaign_code_is_verbatim_copy_of_dispatcher() -> None:
     assert copy == original, "inbound.ts: Kampagnen-Code weicht von dispatcher.ts ab"
 
 
-def lookup(lead: dict, **nodes: Any) -> dict:
+def _lookup_out(lead: dict, **nodes: Any) -> dict:
     req = {
         "valid": True,
         "tool": "lookup_caller",
@@ -51,12 +58,14 @@ def lookup(lead: dict, **nodes: Any) -> dict:
         **campaign_nodes(),
         **nodes,
     }
-    return first_json(run_node(extract_js(SRC, "Lookup: build"), nodes=all_nodes, now=NOW))[
-        "response"
-    ]["data"]
+    return first_json(run_node(extract_js(SRC, "Lookup: build"), nodes=all_nodes, now=NOW))
 
 
-def link(lead: dict, **nodes: Any) -> dict:
+def lookup(lead: dict, **nodes: Any) -> dict:
+    return _lookup_out(lead, **nodes)["response"]["data"]
+
+
+def _link_out(lead: dict, **nodes: Any) -> dict:
     req = {
         "valid": True,
         "tool": "link_inbound_call",
@@ -73,9 +82,11 @@ def link(lead: dict, **nodes: Any) -> dict:
         **campaign_nodes(),
         **nodes,
     }
-    return first_json(run_node(extract_js(SRC, "Link: build"), nodes=all_nodes, now=NOW))[
-        "response"
-    ]["data"]
+    return first_json(run_node(extract_js(SRC, "Link: build"), nodes=all_nodes, now=NOW))
+
+
+def link(lead: dict, **nodes: Any) -> dict:
+    return _link_out(lead, **nodes)["response"]["data"]
 
 
 def test_identified_caller_gets_campaign_as_dispatcher_would() -> None:
@@ -126,3 +137,47 @@ def test_inbound_fields_are_passed() -> None:
     k = lookup(KLEAD, **{"Find campaigns": [row]})["kampagne"]
     assert k["inbound_bezug"] == "TEST Bezug." and k["inbound_hinweise"] == ["A", "B"]
     assert parse_campaign(k).inbound_hinweise == ("A", "B")
+
+
+# --- #224: Am Rückruf steht, mit welchen Texten er lief -------------------------------------------
+
+INBOUND_ROW = dict(CAMPAIGN_ROW, **{"Inbound-Bezug": "TEST Bezug.", "Inbound-Hinweise": "A\n\nB"})
+
+
+@pytest.mark.parametrize("build", [_lookup_out, _link_out])
+def test_callback_records_guide_and_text_version(build: Any) -> None:
+    plain = build(KLEAD)
+    assert plain["callRec"]["Strategie"] == "TEST_KAMPAGNE_1/standard"
+    k = text_id("k", "TEST Produkt.", "")
+    assert plain["callRec"]["Prompt-Version"] == f"2026-12-10.1+{k}"
+    own = build(KLEAD, **{"Find campaigns": [INBOUND_ROW]})
+    i = text_id("i", "TEST Bezug.", "A", "B")
+    assert own["callRec"]["Prompt-Version"] == f"2026-12-10.1+{k}.{i}"
+    for out in (plain, own):
+        # gleiches Format wie im Agent; keine Kampagne, sonst zählt der Rückruf ins Tageslimit
+        labels = call_labels(parse_campaign(out["response"]["data"]["kampagne"]))
+        assert (out["callRec"]["Strategie"], out["callRec"]["Prompt-Version"]) == labels
+        assert "Kampagne" not in out["callRec"]
+
+
+@pytest.mark.parametrize("build", [_lookup_out, _link_out])
+@pytest.mark.parametrize(
+    "campaign",
+    [
+        dict(CAMPAIGN_ROW, Status="Pausiert"),
+        # der Agent lehnt zu lange Inbound-Texte ab und bleibt neutral
+        dict(CAMPAIGN_ROW, **{"Inbound-Bezug": "x" * 601}),
+        dict(CAMPAIGN_ROW, **{"Inbound-Hinweise": "\n".join(["H"] * 9)}),
+        dict(CAMPAIGN_ROW, **{"Inbound-Hinweise": "x" * 301}),
+    ],
+)
+def test_neutral_callback_records_no_version(build: Any, campaign: dict) -> None:
+    rec = build(KLEAD, **{"Find campaigns": [campaign]})["callRec"]
+    assert not {"Strategie", "Prompt-Version"} & set(rec)
+
+
+@pytest.mark.parametrize("build", [_lookup_out, _link_out])
+def test_callback_of_a_dnc_lead_records_no_version(build: Any) -> None:
+    """Bei DNC bekommt die Agentin keinen Kampagnen-Block (inbound-webhook.md)."""
+    rec = build(dict(KLEAD, DNC=True))["callRec"]
+    assert not {"Strategie", "Prompt-Version"} & set(rec)
