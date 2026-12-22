@@ -2352,3 +2352,118 @@ def test_second_company_does_not_wipe_ad_links_of_a_running_lead() -> None:
         assert "recA2" in upd["Anzeige"], upd["Anzeige"]
     # die Anzeige mit dem Titel des Leads bleibt vorn, wenn sie zuerst verknüpft wurde
     assert upd["Anzeige"] == ["recA1", "recA2"]
+
+
+# Zwei Firmen-Datensätze, ein Lead: Das Ergebnis hängt nicht an der Reihenfolge der Datensätze.
+_TWIN_ORDERS = [lambda a, b: [a, b], lambda a, b: [b, a]]
+
+
+@pytest.mark.parametrize("order", _TWIN_ORDERS)
+def test_twin_records_restart_once_with_all_new_ads_newest_first(order: Any) -> None:
+    later = _re_new_ad(
+        "recA3", "Disponent (m/w/d)", Firma=["recF2"], createdTime="2026-11-29T15:00:00.000Z"
+    )
+    r = _re_build([_re_old_ad(), _re_new_ad(), later], [_re_lead()], order(_firma(), _re_twin()))
+    upd = _re_update(r)
+    assert _restarted(upd) and upd["Versuche"] == 0
+    assert upd["Anzeige"] == ["recA3", "recA2", "recA1"]
+    assert upd["Anzeigen-Titel"] == "Disponent (m/w/d)"
+
+
+@pytest.mark.parametrize("order", _TWIN_ORDERS)
+def test_twin_record_with_dnc_blocks_the_restart(order: Any) -> None:
+    # DNC an einem der Datensätze, die den Lead treffen: kein Neuanlauf, keine Verknüpfung.
+    # Andere PLZ: über den Namen allein wäre recF1 nur möglicher Namensvetter, nicht gesperrt.
+    twin = _re_twin() | {"DNC": True, "PLZ": "80331"}
+    ads = [_re_old_ad(), _re_new_ad()]
+    for lead in (_re_lead(), _re_lead(Status="new", Versuche=3) | {"Nächster Schritt": None}):
+        upd = _re_update(_re_build(ads, [lead], order(_firma(PLZ="10115"), twin)))
+        assert not _restarted(upd) and "Anzeige" not in upd and "Versuche" not in upd, upd
+    # Gegenprobe: ohne DNC am zweiten Datensatz startet derselbe Fall neu
+    free = _re_twin() | {"PLZ": "80331"}
+    assert _restarted(_re_update(_re_build(ads, [_re_lead()], order(_firma(PLZ="10115"), free))))
+
+
+@pytest.mark.parametrize("order", _TWIN_ORDERS)
+def test_twin_records_link_all_new_ads_to_a_running_lead(order: Any) -> None:
+    ads = [_re_old_ad(), _re_new_ad(), _re_new_ad("recA3", "Disponent (m/w/d)", Firma=["recF2"])]
+    lead = _re_lead(Status="new", Versuche=3) | {"Nächster Schritt": None}
+    upd = _re_update(_re_build(ads, [lead], order(_firma(), _re_twin())))
+    assert not _restarted(upd)
+    assert upd["Anzeige"] == ["recA1", "recA2", "recA3"]
+
+
+@pytest.mark.parametrize("order", _TWIN_ORDERS)
+def test_twin_record_without_own_new_ad_does_not_start_the_restart(order: Any) -> None:
+    # Nur der Datensatz mit der neuen Anzeige startet neu; es bleibt bei einer Zeile.
+    ads = [_re_old_ad(), _re_new_ad("recA3", "Disponent (m/w/d)", Firma=["recF2"])]
+    upd = _re_update(_re_build(ads, [_re_lead()], order(_firma(), _re_twin())))
+    for field, value in RE_RESET.items():
+        assert upd[field] == value, field
+    assert upd["Anzeige"] == ["recA3", "recA1"]
+    assert upd["Firma (Datensatz)"] == ["recF2"]
+
+
+@pytest.mark.parametrize("order", _TWIN_ORDERS)
+def test_twin_records_first_run_does_not_reset_anything(order: Any) -> None:
+    # ohne Stichtag: auch mit zwei Datensätzen je Lead passiert nichts
+    ads = [_re_old_ad(), _re_new_ad(), _re_new_ad("recA3", "Disponent (m/w/d)", Firma=["recF2"])]
+    r = _re_build(ads, [_re_lead()], order(_firma(), _re_twin()), reapproachFrom="")
+    assert _untouched(_re_update(r))
+
+
+def test_failed_restart_leaves_the_new_ad_new() -> None:
+    # Keine Kampagne passt: Die neue Anzeige wird nicht über den Titel verknüpft, sonst wäre sie
+    # beim nächsten Lauf nicht mehr neu.
+    lead = _re_lead(Anzeige=[]) | {"Anzeigen-Titel": "Lagerist (m/w/d)"}
+    upd = _re_update(_re_build([_re_new_ad()], [lead], campaigns=[]))
+    assert _untouched(upd), upd
+    # nächster Lauf mit Kampagne: Neuanlauf
+    assert _restarted(_re_update(_re_build([_re_new_ad()], [lead])))
+
+
+@pytest.mark.parametrize("order", _TWIN_ORDERS)
+def test_restart_and_new_lead_do_not_get_the_same_number(order: Any) -> None:
+    phone = {"Kontakt Telefon": "+49 30 0000099"}
+    other = _firma(id="recF3", Name="TEST Dritte GmbH") | {"Firmen-Schlüssel": "testdritte"}
+    ads = [_re_new_ad(**phone), _re_new_ad("recA9", "Fahrer (m/w/d)", Firma=["recF3"], **phone)]
+    r = _re_build(ads, [_re_lead(Telefon="", Anzeige=[])], order(_firma(), other))
+    upd, new = _re_update({**r, "create": []}), r["create"][0]
+    assert _restarted(upd) and len(r["create"]) == 1
+    flagged = [
+        x for x in (upd, new) if x["Eligibility Gründe"].startswith("phone_of_other_company")
+    ]
+    assert len(flagged) == 1 and flagged[0]["Eligibility Status"] == "needs_review"
+    # die Nummer steht nur an einem der beiden, oder der andere wartet auf die Prüfung
+    assert "Telefon" not in upd or new["Eligibility Status"] == "needs_review"
+
+
+@pytest.mark.parametrize("order", _TWIN_ORDERS)
+def test_twin_records_same_restart_in_either_order(order: Any) -> None:
+    # Beide Datensätze haben eine neue Anzeige mit eigener Nummer; der Lead hat keine mehr.
+    ads = [
+        _re_old_ad(),
+        _re_new_ad(**{"Kontakt Telefon": "+49 30 0000011"}),
+        _re_new_ad(
+            "recA3",
+            "Disponent (m/w/d)",
+            Firma=["recF2"],
+            createdTime="2026-11-29T15:00:00.000Z",
+            **{"Kontakt Telefon": "+49 30 0000022"},
+        ),
+    ]
+    upd = _re_update(_re_build(ads, [_re_lead(Telefon="")], order(_firma(), _re_twin())))
+    # der Datensatz mit der zuletzt importierten Anzeige startet neu
+    assert _restarted(upd)
+    assert upd["Firma (Datensatz)"] == ["recF2"]
+    assert upd["Telefon"] == "+49300000022"
+    assert upd["Anzeige"] == ["recA3", "recA2", "recA1"]
+
+
+@pytest.mark.parametrize("order", _TWIN_ORDERS)
+def test_twin_records_keep_the_ad_with_the_leads_title(order: Any) -> None:
+    # Lead ohne Verknüpfung; ein Datensatz hat die Anzeige mit seinem Titel, der andere die neue.
+    lead = _re_lead(Anzeige=[]) | {"Anzeigen-Titel": "Buchhalter (m/w/d)"}
+    ads = [_re_old_ad(), _re_new_ad("recA3", "Disponent (m/w/d)", Firma=["recF2"])]
+    upd = _re_update(_re_build(ads, [lead], order(_firma(), _re_twin())))
+    assert _restarted(upd) and upd["Anzeige"] == ["recA3", "recA1"]
