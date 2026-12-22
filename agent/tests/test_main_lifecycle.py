@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import logging
 from types import SimpleNamespace
 from typing import Any
 
@@ -183,8 +184,10 @@ async def test_dial_failure_ends_call_reports_and_hangs_up(
     await ctx.finish()
     [(kind, client)] = Recorder.created
     assert kind == "real"
-    [(tool, args)] = client.sent
+    (tool, args), *errors = client.sent
     assert tool == "log_call_outcome" and args["outcome"] == outcome and args["technical"] is True
+    # #697: Der Wählfehler steht im Log und wird zusätzlich als technischer Fehler gemeldet.
+    assert [tool for tool, _ in errors] == (["report_error"] if outcome == "failed" else [])
     assert ctx.deleted == 1
 
 
@@ -457,6 +460,23 @@ async def _run_role(
     inbound = _settings(role="inbound", inbound_test_numbers=(CALLER,), **settings)
     await main._run_inbound(ctx, inbound)  # type: ignore[arg-type]
     return ctx
+
+
+@pytest.mark.parametrize(
+    ("role", "known"), [("outbound", True), ("inbound", True), ("inbound", False)]
+)
+async def test_errors_during_the_call_are_reported_once_at_the_end(
+    monkeypatch: pytest.MonkeyPatch, role: str, known: bool
+) -> None:
+    """#697: auch nach gespeichertem Ergebnis und ohne zugeordneten Lead."""
+    ctx = await _run_role(monkeypatch, role, known=known)
+    logging.getLogger("livekit.agents").error("the model did not start speaking")
+    FakeSession.instances[0].kwargs["userdata"].outcome_logged = True
+    await ctx.finish()
+    [(tool, args)] = Recorder.created[0][1].sent
+    assert tool == "report_error" and args["test"] is True
+    assert args["errors"] == ["livekit.agents: the model did not start speaking"]
+    assert ctx.deleted == 1
 
 
 @pytest.mark.parametrize(

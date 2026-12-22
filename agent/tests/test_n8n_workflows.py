@@ -37,6 +37,7 @@ AGENT_TOOLS = [
     "kanaele_empfehlen",
     "save_billing_address",
     "kanal_suchen",
+    "report_error",
 ]
 
 
@@ -175,7 +176,9 @@ def test_agent_tool_names_match_n8n_router(agent_tools_src: str) -> None:
     listed = [t.strip().strip("'") for t in tools.group(1).split(",")]
     assert listed == AGENT_TOOLS
     # #440: get_packages gibt es nur noch in n8n, bis der Paket-Pfad dort entfällt.
-    assert [name for name in AGENT_TOOLS if not hasattr(SalesAgent, name)] == ["get_packages"]
+    # #697: report_error ruft nur der Code am Gesprächsende auf, das Modell kennt es nicht.
+    missing = [name for name in AGENT_TOOLS if not hasattr(SalesAgent, name)]
+    assert missing == ["get_packages", "report_error"]
     assert not hasattr(SalesAgent, "mark_payment_received")
 
 

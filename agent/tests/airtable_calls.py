@@ -524,6 +524,7 @@ PATHS: dict[str, dict[str, Route]] = {
         ),
     },
     "agent-tools.ts": {
+        "report_error": _p("report_error, technische Fehler (#697)", "Error report: store"),
         "get_packages": _p("get_packages", *_TOOLS, "List active packages"),
         "qualify_lead": _p("qualify_lead", *_TOOLS, "Qualify: update lead"),
         "kanaele_empfehlen": _p(

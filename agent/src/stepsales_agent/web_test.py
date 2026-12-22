@@ -133,6 +133,9 @@ class FakeToolsClient:
             raise ToolRejected("unknown_tool", f"Tool {tool} unbekannt")
         return handler(clean)
 
+    def _report_error(self, _args: dict[str, Any]) -> dict[str, Any]:
+        return {"stored": True}
+
     def _qualify_lead(self, _args: dict[str, Any]) -> dict[str, Any]:
         return {"lead_id": "recWEBTEST00001", "score": 70, "status": "qualified"}
 

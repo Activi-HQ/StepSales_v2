@@ -4,6 +4,19 @@ Stand: 2026-12-22 (Alert und Tagesbericht veröffentlicht) · Stand je Workflow 
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
+## Quelltext weiter als n8n: Fehler der Agentin (#697, 2026-12-22)
+
+Nur Quelltext, **nicht in n8n**. „Agent-Tools“, neuer Zweig zwischen „Request valid?“ und „Load config“:
+
+| Node | Aufgabe |
+| --- | --- |
+| Error report? (IF) | `tool` = `report_error` → neuer Zweig, alles andere weiter nach „Load config“ wie bisher |
+| Error report: entry (Code) | Zeile fürs `Fehler-Log`: `Kurztext` = `Fehler der Agentin · <Call-ID>`, Stufe `error`, Quelle `agent`, höchstens 10 Meldungen |
+| Error report: store (Airtable) | Upsert über `Kurztext`, `onError: continueRegularOutput` |
+| Respond error report | `{"ok": true, "data": {"stored": …}}` |
+
+Geändert außerdem „Validate request“ (neues Tool, bei ihm darf `lead_id` leer sein). Aufbau am 2026-12-22 lokal mit `@n8n/workflow-sdk` geprüft (gültig, Verbindungen gelesen). Übernahme und Aktivieren je mit „bestätige“. Danach prüfen: Aufruf mit Testdaten, Eintrag im `Fehler-Log`.
+
 ## Stand in n8n: Rückstand auf `main` `61e8edc` übernommen (2026-12-22, #281)
 
 Auftrag Denis (Sprachchat, 2026-12-22, 20:00 Uhr): alles, was auf `main` ist, live auf Stand bringen. Stand 20:11 Uhr (Europe/Sarajevo). Nichts eingeschaltet, nichts ausgeführt; veröffentlicht nur „Alert“, das schon aktiv war.

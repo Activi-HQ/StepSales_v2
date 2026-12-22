@@ -172,7 +172,11 @@ async def _call_with_failed_upgrade(monkeypatch: pytest.MonkeyPatch) -> dict[str
 
     await ctx.finish()
     [(_, client)] = Recorder.created
-    assert [a["outcome"] for _, a in client.sent] == ["dnc_requested"]
+    # dazu die Meldung ans Fehler-Log (#697), weil das Hochstufen gescheitert ist
+    assert [(tool, a.get("outcome")) for tool, a in client.sent] == [
+        ("log_call_outcome", "dnc_requested"),
+        ("report_error", None),
+    ]
     assert state.outcome == "callback_agreed", "Hochstufen ist gescheitert"
     assert ctx.deleted == 1
     [(room, metadata)] = room_api.updates

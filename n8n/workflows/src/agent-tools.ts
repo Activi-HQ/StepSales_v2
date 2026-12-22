@@ -136,10 +136,11 @@ const validate = node({
       jsCode: `const j = $input.first().json;
 const b = j.body || {};
 const h = j.headers || {};
-const TOOLS = ['get_packages', 'qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'kanaele_empfehlen', 'save_billing_address', 'kanal_suchen'];
+const TOOLS = ['get_packages', 'qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'kanaele_empfehlen', 'save_billing_address', 'kanal_suchen', 'report_error'];
 const bad = (m) => [{ json: { valid: false, response: { ok: false, error: { code: 'bad_request', message: m } } } }];
 if (!TOOLS.includes(b.tool)) return bad('unbekanntes tool');
-if (!/^rec[A-Za-z0-9]{14}$/.test(String(b.lead_id || ''))) return bad('lead_id ungültig');
+// report_error (#697) geht auch ohne zugeordneten Lead (unbekannter Anrufer).
+if (!/^rec[A-Za-z0-9]{14}$/.test(String(b.lead_id || '')) && !(b.tool === 'report_error' && b.lead_id === '')) return bad('lead_id ungültig');
 if (!/^[A-Za-z0-9_-]{1,100}$/.test(String(b.call_id || ''))) return bad('call_id ungültig');
 if (!['stepsales-gptlive', 'stepsales-gemini', 'stepsales-inbound'].includes(b.agent)) return bad('agent ungültig');
 if (!Number.isInteger(b.seq) || b.seq < 1) return bad('seq ungültig');
@@ -168,6 +169,67 @@ const respondBad = node({
   config: {
     name: 'Respond 400',
     parameters: { respondWith: 'json', responseBody: expr('{{ $json.response }}'), options: { responseCode: 400 } }
+  }
+});
+
+// #697: Technische Fehler der Agentin. Eigener Zweig vor „Load config“: braucht weder Lead noch Anruf.
+const isErrorReport = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Error report?',
+    parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json.tool }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'report_error' }], combinator: 'and' } }
+  }
+});
+
+const errorEntry = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Error report: entry',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const req = $('Validate request').first().json;
+const errors = (Array.isArray(req.args.errors) ? req.args.errors : []).slice(0, 10).map((e) => '- ' + String(e).slice(0, 250));
+return [{ json: {
+  'Kurztext': 'Fehler der Agentin · ' + req.call_id,
+  'Zeit': DateTime.now().toUTC().toISO(),
+  'Stufe': 'error',
+  'Quelle': 'agent',
+  'Workflow': 'Agent ' + req.agent,
+  'Meldung': (errors.join('\\n') || '- ohne Angabe') + '\\nEinzelheiten: LiveKit-Logs zu dieser Call-ID.',
+  'Lead-ID': req.lead_id,
+  'Call-ID': req.call_id,
+  'Testdaten': req.args.test === true,
+} }];`
+    }
+  },
+  output: [{ json: { Kurztext: 'Fehler der Agentin · call-TEST-0001', Stufe: 'error' } }]
+});
+
+const errorStore = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Error report: store',
+    notes: 'Ein Eintrag je Anruf (Kurztext). Scheitert das Schreiben, bricht der Lauf nicht ab: Eine verlorene Fehlermeldung soll nicht über den Fehler-Stopp das Wählen stoppen.',
+    onError: 'continueRegularOutput',
+    retryOnFail: true,
+    parameters: {
+      resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG,
+      columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Kurztext'], schema: [{ id: 'Kurztext', displayName: 'Kurztext', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] },
+      options: { typecast: true }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recLOG00000000001' } }]
+});
+
+const respondError = node({
+  type: 'n8n-nodes-base.respondToWebhook',
+  version: 1.5,
+  config: {
+    name: 'Respond error report',
+    parameters: { respondWith: 'json', responseBody: expr('{{ { ok: true, data: { stored: !$json.error } } }}'), options: { responseCode: 200 } }
   }
 });
 
@@ -1855,7 +1917,9 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .add(webhookTrigger)
   .to(validate)
   .to(isValid
-    .onTrue(loadConfig.to(getLead.to(findCall.to(checkCallLead.to(callMatchesLead.onTrue(routeTool
+    .onTrue(isErrorReport
+      .onTrue(errorEntry.to(errorStore.to(respondError)))
+      .onFalse(loadConfig.to(getLead.to(findCall.to(checkCallLead.to(callMatchesLead.onTrue(routeTool
       .onCase(0, listPackages.to(packagesResult.to(respond)))
       .onCase(1, qualifyPrepare.to(qualifyUpdate.to(qualifyResult.to(respond))))
       .onCase(2, offerFindExisting.to(offerFindPackage.to(offerFindChannels.to(offerFindActions.to(offerDecide.to(offerRoute
@@ -1886,7 +1950,7 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
         .onTrue(billingUpdate.to(billingResult.to(respond)))
         .onFalse(billingResult)))
       .onCase(9, searchCatalog.to(channelsFindStatements)))
-      .onFalse(respondMismatch))))))
+      .onFalse(respondMismatch)))))))
     .onFalse(respondBad))
   .add(outcomeUpdateLead)
   .to(outcomeRefill)

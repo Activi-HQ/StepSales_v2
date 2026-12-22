@@ -40,6 +40,7 @@ from .campaign import call_labels
 from .config import DEFAULT_BACKEND_MODEL, Settings, load_settings
 from .dnc_guard import DNC_FALLBACK_REASON, detects_dnc
 from .dnc_marker import DncMarker
+from .error_report import ErrorCollector
 from .hormones import HormoneController
 from .human_guard import detects_human_request
 from .inbound import InboundAgent, InboundState, match_to_context
@@ -425,6 +426,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     watchdog: asyncio.Task[None] | None = None
     hangup = AutoHangup(state, lambda: ctx.shutdown("auto hangup after outcome"))
     recorder = TranscriptRecorder()
+    errors = ErrorCollector()
     transcripts = transcript_client(settings, call.call_id)
     marker = DncMarker(ctx, client, call_id=call.call_id, enabled=not settings.web_test)
 
@@ -436,6 +438,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         await asyncio.gather(
             marker.ensure(technical),
             _report_technical_outcome(client, state, *fallback_outcome(technical, state)),
+            errors.report(client, test=call.test),
         )
         await _close_quietly(client)
         if tracer is not None:
@@ -669,6 +672,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     watchdog: asyncio.Task[None] | None = None
     tracer: TracerProvider | None = None
     recorder = TranscriptRecorder()
+    errors = ErrorCollector()
     transcripts = transcript_client(settings, call_id)
     marker = DncMarker(ctx, tools_client, call_id=call_id, enabled=not settings.web_test)
 
@@ -679,6 +683,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         await asyncio.gather(
             marker.ensure(technical),
             _report_technical_outcome(tools_client, state, *fallback_outcome(technical, state)),
+            errors.report(tools_client, test=inbound_is_test(settings, caller_number)),
         )
         await _close_quietly(tools_client, inbound_client)
         try:

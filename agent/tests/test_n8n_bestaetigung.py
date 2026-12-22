@@ -73,7 +73,8 @@ def test_check_covers_exactly_the_writing_tools(src: str) -> None:
     validate = extract_js(src, "Validate request")
     tools = validate.split("const TOOLS = [", 1)[1].split("]", 1)[0]
     known = {t.strip().strip("'") for t in tools.split(",")}
-    assert known == set(WRITING) | set(READING)
+    # report_error (#697) zweigt vorher ab: kein Lead, kein Anruf-Datensatz nötig
+    assert known == set(WRITING) | set(READING) | {"report_error"}
     check = extract_js(src, "Check call lead")
     listed = check.split("const WRITING = [", 1)[1].split("]", 1)[0]
     assert {t.strip().strip("'") for t in listed.split(",")} == set(WRITING)
