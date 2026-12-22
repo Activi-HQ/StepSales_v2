@@ -7,6 +7,7 @@ die festen Grenzen, die eine Eingabe in Airtable nicht aufheben darf.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import pytest
@@ -148,9 +149,30 @@ def test_filters_of_an_age_window() -> None:
     assert f["posted_at_max_age_days"] == 90
 
 
-def test_phone_pattern_is_the_one_lead_core_uses() -> None:
+def test_phone_pattern_is_the_one_lead_core_uses_without_the_lookahead() -> None:
     pattern = pots([rule()])["pots"][0]["filters"]["job_description_pattern_or"][0]
-    assert pattern == call("PHONE_IN_TEXT.source")
+    full = call("PHONE_IN_TEXT.source")
+    lookahead = r"(?![ \t]+[\/-][ \t]+(?:0|\+))"
+    assert lookahead in full
+    assert pattern == full.replace(lookahead, "")
+
+
+def test_no_pattern_sent_uses_syntax_theirstack_rejects() -> None:
+    # #641: TheirStack runs RE2; lookaround or a backreference answers every search with 422.
+    f = pots([rule()], search={**SEARCH, "ohne_ausbildung_praktikum": True})["pots"][0]["filters"]
+    patterns = [p for key, value in f.items() if "_pattern_" in key for p in value]
+    assert len(patterns) > 1
+    for p in patterns:
+        assert not re.search(r"\(\?<?[=!]|\\[1-9]", p), p
+
+
+@pytest.mark.parametrize(
+    "text", ["Tel. 030 1234567 / 0171 2345678", "+49 (0)30 1234567", "Tel.: (030) 123-4567"]
+)
+def test_search_pattern_finds_every_ad_lead_core_reads_a_phone_from(text: str) -> None:
+    pattern = pots([rule()])["pots"][0]["filters"]["job_description_pattern_or"][0]
+    assert call(f"phonesInText({json.dumps(text)})")
+    assert re.search(pattern, text)
 
 
 @pytest.mark.parametrize(
