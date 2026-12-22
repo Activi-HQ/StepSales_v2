@@ -27,7 +27,7 @@ Neue Leads aus dem Abruf kommen mit **`Wählbar` = aus** an (`n8n/workflows/READ
 | `needs_review` | ein Mensch soll prüfen; die Gründe stehen in `Eligibility Gründe` |
 | `blocked` | von den Regeln gesperrt |
 
-> **Teilweise gebaut (#288, Stand 2026-12-10):** Die Liste „Leads in Prüfung“ ist als Karte in Voice Control (nur Anzeige, deployt seit 2026-12-14; der Link ins Interface aus PR #402 noch nicht) und als Seite im Airtable-Interface „Kampagnen-Verwaltung“ vorhanden. Die drei Automationen für Freigeben und Ablehnen sind in Airtable angelegt und ausgeschaltet; `lead-core` mit der Regel dazu ist seit dem 2026-12-14 in „Leads aus Firmen“ in n8n (Workflow inaktiv, Start von Hand). Solange die Automationen aus sind, hält eine Freigabe nicht. Knöpfe in Voice Control sind nicht gebaut. **Nicht geregelt:** wer einen neuen Lead auf `Wählbar` = an setzen darf und nach welchen Kriterien. Bis das entschieden ist, keine Leads von Hand freigeben, ohne Denis zu fragen.
+> **Freigeben und Ablehnen (#288, Stand 2026-12-22):** in Voice Control auf der Übersicht, Karte „Leads in Prüfung“ ([02](02-voice-control.md)). Freigeben dürfen Denis und Adel; eine Freigabe gibt den Lead auch zum Anruf frei. Die Karte fragt vorher nach und lehnt gesperrte Leads ab. Noch nicht mit einem Test-Lead geprüft. Auf der Seite im Airtable-Interface „Kampagnen-Verwaltung“ wirkt eine Freigabe erst, wenn die drei Automationen eingeschaltet sind (angelegt, ausgeschaltet).
 
 In Voice Control (Seite „Leads“) steht der Eligibility-Stand als „Regeln erfüllt“, „von den Regeln gesperrt“ oder „in Prüfung“.
 

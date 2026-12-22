@@ -191,11 +191,11 @@ Angelegt am 2026-12-10 zwischen 15:03 und 15:05 Uhr (Europe/Sarajevo) nach der F
 
 | Feld an `Leads` | Typ | Schreibt | Zweck |
 | --- | --- | --- | --- |
-| `Prüfung Entscheidung` | Auswahl: `freigegeben` · `abgelehnt` | Mensch (Airtable-Interface oder Knopf im Dashboard, letzterer im Quelltext seit 2026-12-22, nicht deployt); `lead-core` leert es | Entscheidung zu einem Lead mit `Eligibility Status` = `needs_review` |
+| `Prüfung Entscheidung` | Auswahl: `freigegeben` · `abgelehnt` | Mensch (Airtable-Interface oder Knopf im Dashboard, letzterer seit 2026-12-22); `lead-core` leert es | Entscheidung zu einem Lead mit `Eligibility Status` = `needs_review` |
 | `Prüfung am` | zuletzt geändert am (nur `Prüfung Entscheidung`) | Airtable | Zeitpunkt der Entscheidung |
 | `Prüfung von` | zuletzt geändert von (nur `Prüfung Entscheidung`) | Airtable | wer entschieden hat (Denis oder Adel); leert `lead-core` die Entscheidung, steht hier das Konto des Workflows. Bei einer Entscheidung im Dashboard steht hier das Konto des Schreib-Tokens; die Person steht in `Prüfung Voice Control` |
-| `Prüfung Voice Control` | langer Text (`fldfWKb8TqvwPVsfX`, angelegt am 2026-12-22 gegen 15:47 Uhr nach der Entscheidung von Denis im Chat, 15:47 Uhr) | nur das Dashboard; jede Entscheidung ersetzt den Wert | letzte Entscheidung über das Dashboard: Zeit in UTC, Entscheidung, Adresse der Person. Wird von „Löschfrist Leads“ mit geleert (im Quelltext seit 2026-12-22, in n8n erst nach der Übernahme) |
-| `Prüfung Notiz` | langer Text | nur Menschen | freie Notiz; kann Personendaten enthalten und wird von „Löschfrist Leads“ mit geleert (im Quelltext seit #288, in n8n erst nach der Übernahme) |
+| `Prüfung Voice Control` | langer Text (`fldfWKb8TqvwPVsfX`, angelegt am 2026-12-22 gegen 15:47 Uhr nach der Entscheidung von Denis im Chat, 15:47 Uhr) | nur das Dashboard; jede Entscheidung ersetzt den Wert | letzte Entscheidung über das Dashboard: Zeit in UTC, Entscheidung, Adresse der Person. Wird von „Löschfrist Leads“ mit geleert (in n8n seit 2026-12-22) |
+| `Prüfung Notiz` | langer Text | nur Menschen | freie Notiz; kann Personendaten enthalten und wird von „Löschfrist Leads“ mit geleert (in n8n seit 2026-12-14) |
 | `Prüfung Gründe` | langer Text | `lead-core` | Prüfgründe, die die letzte Freigabe abdeckt, einer je Zeile; nicht von Hand ändern |
 
 Regeln:

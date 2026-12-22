@@ -42,7 +42,7 @@ Jede Änderung fragt vorher nach und nennt die Folge. Danach steht im Fehler-Log
 
 | Schalter | Knopf | Was passiert | Grenzen |
 | --- | --- | --- | --- |
-| **Wählbetrieb** (`dial_enabled`) | „Einschalten“ / „Ausschalten“ | „Ausschalten“ steht immer da (seit #524, noch nicht deployt): auch wenn der Wählbetrieb schon aus ist oder die Karte ihren Stand nicht lesen kann („unbekannt“). Ausschalten setzt den Kill-Switch auf `false`: Ab dem nächsten Dispatcher-Lauf startet kein neuer Anruf. Laufende Gespräche enden normal. Einschalten (seit #510) setzt `true`; gewählt wird nur, wenn Anrufzeit, Testbetrieb und Kampagnen es erlauben | Schaltet jemand gleichzeitig aus, nimmt das Dashboard das Einschalten sofort zurück (Meldung „stopped_concurrently“). Nach einem automatischen Stopp erst die Ursache beheben ([`kill-switch.md`](../runbooks/kill-switch.md), „Wieder freigeben“) |
+| **Wählbetrieb** (`dial_enabled`) | „Einschalten“ / „Ausschalten“ | „Ausschalten“ steht immer da (seit #524): auch wenn der Wählbetrieb schon aus ist oder die Karte ihren Stand nicht lesen kann („unbekannt“). Ausschalten setzt den Kill-Switch auf `false`: Ab dem nächsten Dispatcher-Lauf startet kein neuer Anruf. Laufende Gespräche enden normal. Einschalten (seit #510) setzt `true`; gewählt wird nur, wenn Anrufzeit, Testbetrieb und Kampagnen es erlauben | Schaltet jemand gleichzeitig aus, nimmt das Dashboard das Einschalten sofort zurück (Meldung „stopped_concurrently“). Nach einem automatischen Stopp erst die Ursache beheben ([`kill-switch.md`](../runbooks/kill-switch.md), „Wieder freigeben“) |
 | **Leitungen** (`max_parallel_calls`) | Zahl eingeben, „Setzen“ | so viele Anrufe gleichzeitig | 0 bis zur Obergrenze `max_parallel_hard_limit` (nie über 20). Mehr Leitungen heißt mehr gleichzeitige Anrufe und Kosten |
 | **Kampagne …** | „Pausieren“ / „Fortsetzen“ | setzt den Status `Aktiv` ↔ `Pausiert` | ⏳ wirkt auf das Wählen erst nach #281. Nur zwischen `Aktiv` und `Pausiert`. Bei `Entwurf`, `Test` oder `Beendet` steht zwar „Fortsetzen“ da, gespeichert wird aber nichts (Meldung „Nicht gespeichert (status_transition_not_allowed)“). Diese Status ändert man im Airtable-Interface. Fortsetzen heißt: echte Anrufe, also „bestätige“ von Denis |
 | **Scraping: …** (je Lead-Regel) | „Einschalten“ / „Ausschalten“ | setzt `Scraping aktiv` der Regel | Einschalten nur bei aktiver Regel. **Startet keinen Abruf**; der läuft nur von Hand in n8n und kostet Credits |
@@ -70,7 +70,7 @@ Zustand von LiveKit (Gespräche jetzt), n8n (Workflows aktiv, Fehler in 24 h), A
 
 | Kachel | Bedeutung |
 | --- | --- |
-| **Wählbetrieb laut Config** | „Wählbereit“: freigegeben und in der Anrufzeit. „Gestoppt“: Kill-Switch ist nicht `true`. „Pause“: außerhalb der Anrufzeit, kein Anruftag oder Sperrtag; seit #524 (noch nicht deployt) auch außerhalb des Takts des Dispatchers (Mo–Fr 8–18 Uhr, Europe/Berlin), wenn die Anrufzeit in Config weiter reicht. „Config-Fehler“: `livekit_api_key` fehlt oder ist ungültig. „Unbekannt“: `dial_enabled` fehlt in Config. Die Kachel liest nur Airtable; ob der Dispatcher in n8n läuft, zeigt „Systeme live“ |
+| **Wählbetrieb laut Config** | „Wählbereit“: freigegeben und in der Anrufzeit. „Gestoppt“: Kill-Switch ist nicht `true`. „Pause“: außerhalb der Anrufzeit, kein Anruftag oder Sperrtag; seit #524 auch außerhalb des Takts des Dispatchers (Mo–Fr 8–18 Uhr, Europe/Berlin), wenn die Anrufzeit in Config weiter reicht. „Config-Fehler“: `livekit_api_key` fehlt oder ist ungültig. „Unbekannt“: `dial_enabled` fehlt in Config. Die Kachel liest nur Airtable; ob der Dispatcher in n8n läuft, zeigt „Systeme live“ |
 | **Leitungen** | belegt, frei, eingestellt. „eingestellt X, Obergrenze Y“: Der Wunsch liegt über der Obergrenze, gewählt wird höchstens Y |
 | **Anrufe heute** | Anrufversuche heute, davon abgehoben, nicht erreicht, laufend, ohne Ergebnis |
 | **Abgehoben heute / Fehlgeschlagen heute** | Anteil an den Anrufen mit Ergebnis. „Abgehoben“ heißt: Ein Mensch hat angenommen |
@@ -91,7 +91,7 @@ Zustand von LiveKit (Gespräche jetzt), n8n (Workflows aktiv, Fehler in 24 h), A
 
 ### Leads in Prüfung
 
-⏳ Knöpfe im Quelltext seit 2026-12-22 (#288), noch nicht deployt; bis dahin zeigt die Karte nur an.
+Knöpfe seit dem 2026-12-22 (#288). Noch nicht mit einem Test-Lead geprüft.
 
 Die Regeln lassen diese Leads nicht allein durch. Die Karte nennt Firma, Grund und Zeitpunkt der Prüfung, dazu zwei Knöpfe:
 
@@ -181,6 +181,6 @@ Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erl
 - Kampagnen anlegen, Leitfäden oder Aktionen ändern: im Airtable-Interface.
 - Wählbetrieb einschalten: nur in Airtable.
 - Vorschläge zu den Suchbegriffen annehmen oder ablehnen: in Airtable. Die Übersicht zeigt nach dem nächsten Deploy die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge (#284); die Zahl kann bis zu 3 Stunden alt sein, die Karte nennt ihren Stand und führt zur Seite „Berufsgruppen“.
-- Leads außerhalb der Prüfung freigeben oder sperren: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Nur Leads in Prüfung lassen sich hier freigeben oder ablehnen (Abschnitt „Leads in Prüfung“, #288, noch nicht deployt).
+- Leads außerhalb der Prüfung freigeben oder sperren: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Nur Leads in Prüfung lassen sich hier freigeben oder ablehnen (Abschnitt „Leads in Prüfung“, #288).
 - Einen Abruf von Anzeigen starten: nur von Hand in n8n.
 - Laufende Gespräche beenden: im LiveKit-Dashboard ([`kill-switch.md`](../runbooks/kill-switch.md)).
