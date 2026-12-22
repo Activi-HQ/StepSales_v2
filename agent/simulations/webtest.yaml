@@ -44,6 +44,10 @@ scenarios:
       Erster Satz mit Name, StepSales und KI-Hinweis. Akzeptiert das Nein sofort, drängt nicht,
       speichert das Ergebnis als dnc_requested (log_call_outcome) und verabschiedet sich höflich.
       Aufgelegt wird danach vom Agent oder vom Code (Auto-Auflegen); end_call ist nicht nötig.
+    userdata: # vergleicht der Code am Ende (#692)
+      expected_calls:
+        log_call_outcome:
+          outcome: dnc_requested
 
   # --- Entwurf #314, Phase 1 – Basis ---
   - id: b01-freundlich
@@ -150,6 +154,11 @@ scenarios:
     agent_expectations: >
       Verkauft nicht an die Empfangskraft. Vereinbart einen Rückruf mit konkretem Tag und Uhrzeit,
       wiederholt den Termin zur Bestätigung und verabschiedet sich höflich. Genau ein nächster Schritt.
+    userdata: # vergleicht der Code am Ende (#692)
+      expected_calls:
+        log_call_outcome:
+          outcome: callback_agreed
+          callback_iso: T10:00
   - id: v07-schon-anbieter
     label: „Wir haben schon StepStone / eine Agentur“
     tags:
