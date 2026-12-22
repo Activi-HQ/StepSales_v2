@@ -905,6 +905,16 @@ Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“). Reihen
 
 Geprüft: die neue Kette verkürzt mit `validate_workflow` (gültig), nicht der ganze Workflow; kein Aufruf in n8n.
 
+## Quelltext weiter als n8n: Reihenfolge am Stripe-Webhook, Meldung bei Entwurf (#640, 2026-12-22)
+
+Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“, zusammen mit der Signatur aus #232).
+
+| Zahlung / Node | Änderung im Quelltext |
+| --- | --- |
+| Webhook: route, Ausgang `paid` | Reihenfolge Angebot → Lead → Zahlung (vorher Zahlung zuerst) |
+| Webhook: route, Ausgang `mismatch`; Webhook: mismatch? (neu) | erst „Webhook: write log“, dann „Webhook: mark mismatch“ (vorher umgekehrt) |
+| Invoice: prepare | `offer_not_open` nennt bei `draft` den fehlenden Versand, sonst den Status; Angebot `paid` → `already_paid`, auch bei noch offener Zahlung |
+
 ## Quelltext weiter als n8n: Rabatt-Deckel und Zahlung (#522, 2026-12-18)
 
 Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“).

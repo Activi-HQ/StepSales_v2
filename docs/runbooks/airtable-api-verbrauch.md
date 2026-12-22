@@ -177,8 +177,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Zahlung | Rechnung anlegen (`invoice`) | 10 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: recheck payment (1) + Invoice: store payment (1) + Invoice: update offer (1) + Invoice: update lead (1) + Invoice: store follow-up (1) |
 | Zahlung | Rechnung anlegen, Versand durch Stripe scheitert (`invoice_send_failed`) | 11 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: recheck payment (1) + Invoice: store payment (1) + Invoice: update offer (1) + Invoice: update lead (1) + Invoice: store follow-up (1) + Invoice: write send log (1) |
 | Zahlung | Rechnung gesperrt (`invoice_blocked`) | 6 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: write block log (1) |
-| Zahlung | Stripe meldet bezahlt (`webhook_paid`) | 4 | Webhook: find payment (1) + Webhook: update payment (1) + Webhook: update offer (1) + Webhook: update lead (1) |
-| Zahlung | Stripe meldet anderen Betrag (`webhook_mismatch`) | 3 | Webhook: find payment (1) + Webhook: mark mismatch (1) + Webhook: write log (1) |
+| Zahlung | Stripe meldet bezahlt (`webhook_paid`) | 4 | Webhook: find payment (1) + Webhook: update offer (1) + Webhook: update lead (1) + Webhook: update payment (1) |
+| Zahlung | Stripe meldet anderen Betrag (`webhook_mismatch`) | 3 | Webhook: find payment (1) + Webhook: write log (1) + Webhook: mark mismatch (1) |
 | Zahlung | täglicher Abgleich, nichts auffällig (`daily`) | 1 | Daily: pending payments (1) |
 | Zahlung | täglicher Abgleich, ein Eintrag (`daily_log`) | 2 | Daily: pending payments (1) + Daily: write log (1, je n) |
 

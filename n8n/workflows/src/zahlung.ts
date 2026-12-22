@@ -112,6 +112,8 @@ if (lead['DNC'] === true || lead['Status'] === 'dnc') return block('lead_dnc', '
 if (cfg.test_mode !== 'false' && !isTest) return block('test_mode', 'Testbetrieb: Rechnungen nur für Testdaten-Leads');
 const email = String(input.email || '').trim();
 if (!/^[^@\\s]+@[^@\\s]+[.][^@\\s]+$/.test(email)) return fail('invalid_email', 'E-Mail ungültig');
+// #640: Der Webhook schreibt das Angebot vor der Zahlung. Dazwischen steht die Zahlung noch auf „pending“, bezahlt ist trotzdem.
+if (offer['Status'] === 'paid') return fail('already_paid', 'Angebot ist bereits bezahlt');
 // #522 (M15): nur Zahlungen genau dieses Angebots (Verknüpfung), nicht „…:2“ in „…:20“
 const payments = rows('Invoice: find payment').filter((p) => [].concat(p['Angebot'] || []).includes(offer.id));
 const open = payments.find((p) => p['Status'] === 'pending' && p['Zahlungslink']);
@@ -119,7 +121,8 @@ const open = payments.find((p) => p['Status'] === 'pending' && p['Zahlungslink']
 const wasSent = !!open && rows('Invoice: find follow-up').some((f) => f['Status'] === 'sent' && f['FU-ID'] === open['Zahlungs-Ref'] + ':payment_link');
 if (open) return [{ json: { _action: 'reply', response: { ok: true, data: { payment_ref: open['Zahlungs-Ref'], link: open['Zahlungslink'], amount: open['Betrag erwartet'], existing: true, sent: wasSent } } } }];
 if (payments.some((p) => p['Status'] === 'paid')) return fail('already_paid', 'Angebot ist bereits bezahlt');
-if (!['sent', 'accepted', 'payment_pending'].includes(offer['Status'])) return fail('offer_not_open', 'Angebot ist nicht offen');
+if (offer['Status'] === 'draft') return fail('offer_not_open', 'Angebot ist noch ein Entwurf und wurde nicht per E-Mail verschickt. Erst mit send_followup (followup_type offer) senden, dann send_payment_link erneut aufrufen.');
+if (!['sent', 'accepted', 'payment_pending'].includes(offer['Status'])) return fail('offer_not_open', 'Angebot ist nicht offen (Status: ' + (offer['Status'] || 'leer') + ')');
 const today = DateTime.now().setZone(cfg.timezone || 'Europe/Berlin').toISODate();
 if (offer['Gültig bis'] && String(offer['Gültig bis']) < today) return fail('offer_expired', 'Angebot ist abgelaufen');
 const net = Math.round(Number(offer['Endpreis']) * 100);
@@ -778,6 +781,11 @@ const whLog = node({
   config: { name: 'Webhook: write log', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
+const whIsMismatch = ifElse({
+  version: 2.2,
+  config: { name: 'Webhook: mismatch?', parameters: { conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Webhook: decide').first().json._action }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'mismatch' }], combinator: 'and' } } }
+});
+
 const whRespond = node({
   type: 'n8n-nodes-base.respondToWebhook',
   version: 1.5,
@@ -866,7 +874,7 @@ const dailyLog = node({
   config: { name: 'Daily: write log', parameters: { resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_FEHLERLOG, columns: LOG_MATCH, options: { typecast: true } }, credentials: AT }
 });
 
-const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create invoice“: Angebot → Stripe-Rechnung (send_invoice, Zahlungsziel Config.zahlungsziel_tage, Online-Bezahlseite) → Zahlungen pending, Angebot/Lead payment_pending → Stripe verschickt die Rechnung (/send) → Follow-ups payment_link sent/failed. Nur mit Config.payment_enabled = true. Sperren vor jedem Stripe-Aufruf: DNC, Testbetrieb (nur Testdaten), Rechnungsanschrift am Lead vollständig (ADR-0024, ADR-0025).\nB) Webhook /webhook/stepsales-stripe: erst Signatur (Stripe-Signature über den Rohtext, höchstens 5 Minuten alt, Credential „StepSales Stripe Webhook Test“), dann Abfrage des Events bei Stripe, nur invoice.paid, Betrag = erwartet, Idempotenz über Stripe Event-ID → paid. Einziger Weg zu paid (ADR-0006).\nC) Täglich: überfällige Rechnungen und bezahlte ohne Webhook → Fehler-Log. Bucht nie.', [createInvoice, stripeWebhook, daily], { color: 4 });
+const note = sticky('## StepSales – Zahlung (#20)\nA) Sub-Workflow „Create invoice“: Angebot → Stripe-Rechnung (send_invoice, Zahlungsziel Config.zahlungsziel_tage, Online-Bezahlseite) → Zahlungen pending, Angebot/Lead payment_pending → Stripe verschickt die Rechnung (/send) → Follow-ups payment_link sent/failed. Nur mit Config.payment_enabled = true. Sperren vor jedem Stripe-Aufruf: DNC, Testbetrieb (nur Testdaten), Rechnungsanschrift am Lead vollständig (ADR-0024, ADR-0025).\nB) Webhook /webhook/stepsales-stripe: erst Signatur (Stripe-Signature über den Rohtext, höchstens 5 Minuten alt, Credential „StepSales Stripe Webhook Test“), dann Abfrage des Events bei Stripe, nur invoice.paid, Betrag = erwartet, Idempotenz über Stripe Event-ID → paid (erst Angebot und Lead, die Zahlung zuletzt). Einziger Weg zu paid (ADR-0006).\nC) Täglich: überfällige Rechnungen und bezahlte ohne Webhook → Fehler-Log. Bucht nie.', [createInvoice, stripeWebhook, daily], { color: 4 });
 
 export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
   .add(createInvoice)
@@ -889,9 +897,13 @@ export default workflow('stepsales-zahlung', 'StepSales – Zahlung')
     .onTrue(fetchEvent.to(verify.to(isVerified
     .onTrue(isInvoicePaid
       .onTrue(whFindPayment.to(whDecide.to(whRoute
-        .onCase(0, whPaymentPayload.to(whUpdatePayment.to(whOfferPayload.to(whUpdateOffer.to(whLeadPayload.to(whUpdateLead.to(whRespond)))))))
-        .onCase(1, whMismatchPayload.to(whUpdateMismatch.to(whLogPayload)))
-        .onCase(2, whLogPayload.to(whLog.to(whRespond)))
+        // #640: Die Zahlung immer zuletzt. An ihr erkennt „Webhook: decide“ eine Wiederholung; scheitert ein Schritt davor,
+        // holt die nächste Zustellung von Stripe alles nach.
+        .onCase(0, whOfferPayload.to(whUpdateOffer.to(whLeadPayload.to(whUpdateLead.to(whPaymentPayload.to(whUpdatePayment.to(whRespond)))))))
+        .onCase(1, whLogPayload)
+        .onCase(2, whLogPayload.to(whLog.to(whIsMismatch
+          .onTrue(whMismatchPayload.to(whUpdateMismatch.to(whRespond)))
+          .onFalse(whRespond))))
         .onCase(3, whRespond))))
       .onFalse(respondIgnored))
     .onFalse(respond400))))
