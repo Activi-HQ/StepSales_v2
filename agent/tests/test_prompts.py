@@ -249,6 +249,15 @@ def test_opening_without_title_but_with_portal() -> None:
     assert "eine aktuelle Stellenanzeige der Firma auf StepStone" in text
 
 
+@pytest.mark.parametrize("call_type", ["erstgespraech", "zweittermin", "rueckruf", "inbound"])
+def test_outbound_waits_for_greeting_inbound_speaks_first(call_type: str) -> None:
+    ctx = replace(parse_metadata(make_metadata(), room_name=ROOM), call_type=call_type)
+    text = voice_instructions(ctx, make_settings(), NOW)
+    waits = "Die angerufene Person meldet sich zuerst; warte ihre Begrüßung ab." in text
+    speaks_first = "Du meldest dich sofort, ohne auf eine Begrüßung zu warten" in text
+    assert (waits, speaks_first) == (call_type != "inbound", call_type == "inbound")
+
+
 @pytest.mark.parametrize("call_type", ["erstgespraech", "zweittermin", "rueckruf"])
 def test_every_opening_names_brand_and_owner(call_type: str) -> None:
     ctx = parse_metadata(

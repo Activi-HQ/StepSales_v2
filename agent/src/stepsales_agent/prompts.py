@@ -243,16 +243,22 @@ def _inbound_opening(s: Settings, situation: str) -> str:
     )
 
 
+# Outbound immer, Inbound nie: dort meldet sich die Agentin zuerst (Denis, 2026-12-22, #495).
+WAIT_FOR_GREETING = "Die angerufene Person meldet sich zuerst; warte ihre Begrüßung ab. "
+
+
 def _opening(ctx: CallContext, s: Settings) -> str:
     who = safe_field(ctx.lead.ansprechpartner) or "der zuständigen Person für Recruiting"
     if ctx.call_type == "zweittermin":
         return (
+            f"{WAIT_FOR_GREETING}"
             f"Dies ist der vereinbarte Zweittermin. Begrüße {who}, nenne deinen Namen "
             f"({s.persona_name} von „{s.brand_line}“), sage, dass du eine KI-Assistentin bist, "
             "und knüpfe an den Stand aus dem Erstgespräch an. Ziel ist jetzt die Entscheidung."
         )
     if ctx.call_type == "rueckruf":
         return (
+            f"{WAIT_FOR_GREETING}"
             f"Dies ist ein vereinbarter Rückruf. Begrüße {who}, nenne deinen Namen "
             f"({s.persona_name} von „{s.brand_line}“), sage, dass du eine KI-Assistentin bist, "
             "und erinnere kurz an den Anlass des Rückrufs."
@@ -263,7 +269,7 @@ def _opening(ctx: CallContext, s: Settings) -> str:
         else "Nenne kein bestimmtes Jobportal, denn die Quelle ist nicht bekannt."
     )
     return (
-        "Die angerufene Person meldet sich zuerst; warte ihre Begrüßung ab. "
+        f"{WAIT_FOR_GREETING}"
         f"Erste Antwort: nenne deinen Namen ({s.persona_name}) und „{s.brand_line}“, sage in "
         "einem kurzen Halbsatz, dass du eine KI-Assistentin bist, und frage nur, ob du mit "
         f"{who} sprichst. "
@@ -378,8 +384,10 @@ Lass Folgendes erledigen und sag währenddessen kurz, was du gerade tust, z. B. 
 Passende Kanäle und Preise holen, ein bestimmtes Portal nachschlagen, Qualifizierung speichern, Angebot erstellen, Mail senden, Zweittermin eintragen,
 Rechnungsanschrift speichern, Rechnung verschicken lassen, Gesprächsergebnis speichern, Anruf beenden.
 Small Talk, Rückfragen und Einwände beantwortest du selbst.
-Sag eine Aktion erst als erledigt, wenn die Bestätigung da ist. Kommt ein Fehler, sag offen, dass es gerade nicht geklappt hat,
-und biete an, es per Mail nachzuholen.
+Sag eine Aktion erst als erledigt, wenn die Bestätigung da ist. Kommt ein Fehler, sag offen, dass es gerade nicht geklappt hat.
+Fehlt nur die Bestätigung, sag: „Ich bekomme gerade keine Bestätigung vom System.“ Ging es um eine Mail oder Rechnung, sag dazu:
+„Bitte schauen Sie kurz in Ihr Postfach, ob die Mail angekommen ist.“ Ist nichts da, biete einen Rückruftermin an.
+Löse die Aktion nicht ein zweites Mal aus.
 
 # Gesprächsende
 0. Ist noch kein nächster Schritt fest, schlage selbst einen konkreten Tag vor („Passt es, wenn ich mich am

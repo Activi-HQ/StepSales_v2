@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from livekit.agents import Agent, RunContext, function_tool
 from livekit.agents.beta.tools import EndCallTool
@@ -56,8 +59,31 @@ Berufsfeld = Literal[
 
 
 UNAVAILABLE_MESSAGE = (
-    "System gerade nicht erreichbar. Nichts wurde gespeichert oder gesendet. "
-    "Sag das offen und biete an, es per Mail nachzuholen."
+    "System gerade nicht erreichbar. Nichts wurde gespeichert oder gesendet. Sag das offen."
+)
+
+# #639: n8n kann die Aktion ausgeführt haben. Sätze an den Kunden: Denis, 2026-12-22, 17:09 Uhr.
+UNCLEAR_MESSAGE = (
+    "Unklar, ob das ausgeführt wurde; behaupte weder Erfolg noch Fehlschlag. "
+    "Sag: „Ich bekomme gerade keine Bestätigung vom System.“"
+)
+UNCLEAR_MAIL_MESSAGE = (
+    "Unklar, ob die Mail raus ist; behaupte weder Erfolg noch Fehlschlag. "
+    "Sag: „Ich bekomme gerade keine Bestätigung vom System. Bitte schauen Sie kurz in Ihr "
+    "Postfach, ob die Mail angekommen ist.“ Ist nichts da, biete einen Rückruftermin an."
+)
+NO_REPEAT = " Nicht noch einmal auslösen."
+RUNNING_MESSAGE = "Läuft schon, Ergebnis abwarten." + NO_REPEAT
+# Ein neuer Aufruf hat einen neuen Idempotency-Key und würde doppelt wirken. Die übrigen Tools
+# lesen nur oder überschreiben denselben Datensatz; log_call_outcome muss wiederholbar bleiben.
+ONCE_TOOLS = frozenset(
+    {
+        "create_offer",
+        "send_followup",
+        "schedule_second_call",
+        "send_payment_link",
+        "create_inbound_lead",
+    }
 )
 
 
@@ -72,8 +98,24 @@ def _norm_email(email: str | None) -> str:
 
 
 def _norm_callback(when: str | None) -> str:
-    # #592: gleiche Schreibweise vergleichen; n8n parst Zeitpunkt, Tag und Woche (#60)
     return (when or "").strip()
+
+
+def _callback_key(when: str) -> date | datetime | tuple[int, int] | None:
+    """Vergleichswert für Zeitpunkt, Tag oder Woche; None für alles, was n8n nicht
+    lesen kann („planCallback“ in agent-tools.ts) und still durch den Standard-Rückruf ersetzt
+    (#645)."""
+    try:
+        if re.fullmatch(r"[0-9]{4}-W[0-9]{2}", when):
+            return date.fromisocalendar(int(when[:4]), int(when[6:]), 1).isocalendar()[:2]
+        if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", when):
+            return date.fromisoformat(when)
+        if re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", when):
+            t = datetime.fromisoformat(when)
+            return t if t.tzinfo else t.replace(tzinfo=ZoneInfo("Europe/Berlin"))
+    except ValueError:
+        pass
+    return None
 
 
 @dataclass
@@ -92,6 +134,8 @@ class CallState:
     # 'callback_agreed' geht nur damit an n8n; sonst steht keine Einwilligung im Datensatz.
     confirmed_callback_iso: str | None = None
     mails_sent: int = 0
+    # #639: Aktionen, die laufen oder ohne Bestätigung von n8n blieben; der Code sperrt sie
+    unclear_actions: dict[tuple[str, ...], str] = field(default_factory=dict)
     # #639: Zusagen, die n8n schon gespeichert hat. Legt die Person danach auf, meldet der Code
     # sie als Ergebnis (main.fallback_outcome); sonst gingen sie verloren.
     second_call_booked: bool = False
@@ -148,15 +192,58 @@ class SalesAgent(Agent):
                 "Der Anrufer ist noch keinem Lead zugeordnet. Erst Firma und Namen klären und "
                 "den Anruf zuordnen oder einen neuen Lead anlegen lassen."
             )
+        return await self._guarded(self._client.call, tool, args)
+
+    async def _guarded(
+        self,
+        call: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]],
+        tool: str,
+        args: dict[str, Any],
+    ) -> dict[str, Any]:
+        blocked = self._state.unclear_actions
+        # gleiche Aktion auch bei anderer Adresse, Zeit oder Zusammenfassung; nur beim Angebot
+        # machen andere Kanäle eine andere Aktion
+        channels = sorted(args.get("kanal_ids") or []) if tool == "create_offer" else []
+        action = (tool, str(args.get("followup_type")), str(args.get("offer_id")), *channels)
+        if action in blocked:
+            raise ToolError(blocked[action])
+        if tool in ONCE_TOOLS:
+            # vor dem Warten belegen: Zwei gleichzeitige Aufrufe hätten verschiedene Schlüssel
+            blocked[action] = RUNNING_MESSAGE
         try:
-            return await self._client.call(tool, args)
+            data = await call(tool, args)
+            if data.get("status") == "sending":
+                # Wiederholung, während der erste Lauf in n8n noch sendet: nicht bestätigt
+                raise ToolsUnavailable("Versand läuft noch")
+            blocked.pop(action, None)
+            return data
         except ToolRejected as exc:
+            blocked.pop(action, None)
             # fachliche Ablehnung: Fakt für das Modell, kein Absturz
             raise ToolError(f"abgelehnt ({exc.code}): {exc.message}") from exc
         except ToolsUnavailable as exc:
             self._state.tool_failures += 1
             logger.warning("tool unavailable", extra={"tool": tool})
-            raise ToolError(UNAVAILABLE_MESSAGE) from exc
+            if not exc.unclear:
+                blocked.pop(action, None)
+                raise ToolError(UNAVAILABLE_MESSAGE) from exc
+            raise ToolError(self._mark_unclear(action, args)) from exc
+        except BaseException:
+            # Abbruch oder unerwarteter Fehler: Der Request kann n8n erreicht haben, Sperre bleibt
+            self._mark_unclear(action, args)
+            raise
+
+    def _mark_unclear(self, action: tuple[str, ...], args: dict[str, Any]) -> str:
+        # email_confirmed setzt der Code bei jedem Mail-Tool, nicht bei create_inbound_lead
+        mail = args.get("email_confirmed") is True
+        message = UNCLEAR_MAIL_MESSAGE if mail else UNCLEAR_MESSAGE
+        if action[0] in ONCE_TOOLS:
+            message += NO_REPEAT
+            self._state.unclear_actions[action] = message
+            if mail:
+                # wie bei duplicate: Der unklare Fall zählt zur Obergrenze
+                self._state.mails_sent += 1
+        return message
 
     def _mail_recipient(self, email: str) -> str:
         """Gibt die bestätigte Adresse zurück oder lehnt ab (#523). Der Empfänger kommt aus
@@ -188,7 +275,8 @@ class SalesAgent(Agent):
                 "Rückruf ist nicht bestätigt – erst der Person die Zeit nennen, zustimmen lassen "
                 "und confirm_callback aufrufen, dann das Ergebnis speichern"
             )
-        if callback_iso and _norm_callback(callback_iso) != confirmed:
+        given = _norm_callback(callback_iso)
+        if given and _callback_key(given) != _callback_key(confirmed):
             raise ToolError(
                 "Diese Rückrufzeit weicht von der bestätigten ab – die bestätigte Zeit verwenden "
                 "oder die Person erneut bestätigen lassen und confirm_callback aufrufen"
@@ -239,6 +327,11 @@ class SalesAgent(Agent):
         when = _norm_callback(start_iso)
         if not when:
             raise ToolError("Rückruf ohne Zeitangabe – erst eine Zeit vereinbaren, dann festhalten")
+        if _callback_key(when) is None:
+            raise ToolError(
+                "Rückrufzeit ist kein gültiges ISO 8601 – vereinbarte Zeit, Tag oder Woche in der "
+                "beschriebenen Form angeben, dann festhalten"
+            )
         self._state.confirmed_callback_iso = when
         return {"start_iso": when, "confirmed": True}
 

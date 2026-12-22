@@ -41,7 +41,7 @@ Der Grund für die feste Reihenfolge unten: Bei TheirStack kostet jede gelesene 
 | kein Personaldienstleister | `company_type: "direct_employer"` | undicht, Namensregel in `lead-core` bleibt |
 | keine ausgeschlossenen Branchen (Kanzleien, Steuerberater und Buchhaltung, Banken, Versicherer, öffentlicher Dienst, Personaldienstleister) | `industry_id_not_or_null` mit den Ids aus `THEIRSTACK_EXCLUDED_INDUSTRIES` in `theirstack-core.js` | Unter-Ids einzeln, die API ergänzt sie nicht; `_or_null` behält Firmen ohne Branche; Namensregeln in `lead-core` bleiben (#498) |
 | höchstens 249, unbekannt bleibt | `max_employee_count_or_null: 249` | keine Untergrenze: TheirStack gibt die Zahl oft zu klein an, unter 10 gilt als unbekannt (Entscheidung vom 2026-12-10) |
-| Telefon in der Anzeige | `job_description_pattern_or` mit dem Muster `PHONE_IN_TEXT` | bezahlt werden nur Treffer |
+| Telefon in der Anzeige | `job_description_pattern_or` mit dem Muster `PHONE_IN_TEXT` ohne den Lookahead `(?!…)`; TheirStack (RE2) lehnt ihn mit 422 ab (#641) | bezahlt werden nur Treffer |
 | wiederholter Abruf | `discovered_at_gte` (letzter Lauf) oder `job_id_not` | gegen doppelt bezahlte Anzeigen |
 | höchstens 9 Anzeigen je Firma | kein Filter; Feld `company_object.num_jobs_last_30_days` | wird nach dem Lesen geprüft |
 
