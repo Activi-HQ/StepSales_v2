@@ -149,7 +149,7 @@ Ein laufendes Gespräch behält immer den Leitfaden, mit dem es begonnen hat.
 
 ## 7. Aktion (Rabatt) pflegen ⏳
 
-> **Offen (#229):** Höhe und Regeln des Rabatts sind nicht entschieden. Bis dahin: höchstens **10 %**. Eine Aktion über dem Deckel wird **still verworfen**. Prozent und Zeitraum kommen von Denis.
+> **Wie viel Rabatt erlaubt ist, steht nur in Airtable.** Eine Aktion über dem Deckel des Pakets wird **still verworfen**; auf Kanäle wirkt keine Aktion. Prozent und Zeitraum kommen von Denis.
 
 **Anlegen:** Seite **Aktionen** (Kalender) → Tag anklicken oder „+“.
 
