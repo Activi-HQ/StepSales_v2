@@ -16,6 +16,8 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from livekit.agents import SimulationContext
+
 from .n8n_client import ToolRejected
 from .strategies import campaign_from_strategy
 
@@ -76,10 +78,14 @@ TEST_AD_TEXT = (
 TEST_AD_URL = "https://test-portal.example.invalid/jobs/TEST-0001"
 
 
-def default_metadata(room_name: str, *, hormones: bool = False) -> str:
+def default_metadata(
+    room_name: str, *, hormones: bool = False, scenario: dict[str, Any] | None = None
+) -> str:
     """Fiktiver Lead, wenn das Browser-Token keine Job-Metadaten mitbringt.
 
-    ``hormones`` schaltet das Hormon-Modul im Web-Test ein (#360, STEPSALES_WEB_TEST_HORMONES)."""
+    ``hormones`` schaltet das Hormon-Modul im Web-Test ein (#360, STEPSALES_WEB_TEST_HORMONES).
+    ``scenario``: ``userdata`` einer Simulation, ``lead`` darin überschreibt Lead-Felder (#692)."""
+    scenario = scenario or {}
     return json.dumps(
         {
             "lead_id": "recWEBTEST00001",
@@ -95,7 +101,9 @@ def default_metadata(room_name: str, *, hormones: bool = False) -> str:
                 "quelle_portal": "TEST-Portal",
                 "anzeigen_text": TEST_AD_TEXT,
                 "anzeigen_url": TEST_AD_URL,
+                **(scenario.get("lead") or {}),
             },
+            "max_call_seconds": scenario.get("max_call_seconds"),
             # #210: ohne Kampagne kein ausgehender Anruf; hier der Entwurf von Kampagne 1
             "campaign": campaign_from_strategy(None),
             "test": True,
@@ -119,6 +127,8 @@ class FakeToolsClient:
         self._tz = ZoneInfo(timezone)
         self._seq = 0
         self.calls: list[tuple[str, dict[str, Any]]] = []
+        # nur angenommene Aufrufe: das hätte n8n gespeichert oder gesendet (#692)
+        self.accepted: list[tuple[str, dict[str, Any]]] = []
 
     async def aclose(self) -> None:
         return None
@@ -131,7 +141,9 @@ class FakeToolsClient:
         handler = getattr(self, f"_{tool}", None)
         if handler is None:
             raise ToolRejected("unknown_tool", f"Tool {tool} unbekannt")
-        return handler(clean)
+        data: dict[str, Any] = handler(clean)
+        self.accepted.append((tool, clean))
+        return data
 
     def _report_error(self, _args: dict[str, Any]) -> dict[str, Any]:
         return {"stored": True}
@@ -239,6 +251,53 @@ class FakeToolsClient:
 
     def set_lead_id(self, lead_id: str) -> None:
         self.lead_id = lead_id
+
+
+def _plain(value: Any) -> str:
+    return "".join(c for c in str(value).casefold() if c.isalnum())
+
+
+def _matches(want: Any, got: Any) -> bool:
+    """Text: enthalten, ohne Groß-/Kleinschreibung und Satzzeichen (gesprochene Angaben).
+    E-Mail-Adressen, Zahlen und Listen: genau gleich."""
+    if isinstance(want, str) and "@" not in want:
+        return got is not None and _plain(want) in _plain(got)
+    return bool(got == want)
+
+
+def missing_data(
+    accepted: list[tuple[str, dict[str, Any]]], expected: dict[str, dict[str, Any] | None]
+) -> list[str]:
+    """Vergleicht gespeicherte Werte mit ``expected_calls`` eines Szenarios (#692). Mehrere Aufrufe
+    desselben Werkzeugs zählen zusammen, der letzte Wert gilt (wie beim Überschreiben im CRM)."""
+    problems = []
+    for tool, fields in expected.items():
+        sent = [args for name, args in accepted if name == tool]
+        if not sent:
+            problems.append(f"{tool}: nicht ausgeführt")
+            continue
+        final = {k: v for args in sent for k, v in args.items()}
+        problems += [
+            f"{tool}.{key}: erwartet {want!r}, gespeichert {final.get(key)!r}"
+            for key, want in (fields or {}).items()
+            if not _matches(want, final.get(key))
+        ]
+    return problems
+
+
+async def on_simulation_end(ctx: SimulationContext) -> None:
+    """Läuft nur bei ``lk agent simulate``: Das Szenario fällt durch, wenn Daten fehlen oder falsch
+    sind, auch wenn das Gespräch gut klang."""
+    expected = ctx.userdata().get("expected_calls")
+    if not expected:
+        return
+    try:
+        accepted = ctx.job_context.primary_session.userdata.web_test_accepted
+    except RuntimeError:  # Job endete vor dem Gesprächsbeginn
+        ctx.fail("Kein Gespräch zustande gekommen, nichts gespeichert")
+        return
+    if problems := missing_data(accepted, expected):
+        ctx.fail("Daten fehlen oder sind falsch: " + "; ".join(problems))
 
 
 class FakeInboundClient:

@@ -77,6 +77,7 @@ class Recorder:
         self.kind = kind
         self.lead_id = kwargs.get("lead_id", "recTESTLEAD0001")
         self.sent: list[tuple[str, dict[str, Any]]] = []
+        self.accepted: list[tuple[str, dict[str, Any]]] = []
         Recorder.created.append((kind, self))
 
     async def call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -647,3 +648,27 @@ def test_dnc_guard_ignores_the_agent() -> None:
     assert technical == {}
     main.on_conversation_item(SimpleNamespace(role="user", text_content=sentence), technical)
     assert technical.get("dnc_detected") == "true"
+
+
+async def test_simulation_brings_its_own_lead_and_keeps_accepted_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#692: ``userdata.lead`` kommt im Prompt an, und ``on_simulation_end`` sieht die Aufrufe."""
+    built: dict[str, Any] = {}
+    monkeypatch.setattr(main, "SalesAgent", lambda **k: built.update(k))
+
+    async def opened(*_args: Any) -> bool:
+        return False
+
+    monkeypatch.setattr(main, "_open_web_test", opened)
+    ctx = FakeCtx("")
+    ctx.wait_for_participant = lambda: asyncio.sleep(0)  # type: ignore[method-assign]
+    lead = {"ansprechpartner": "Frau Testmann", "quelle_portal": "indeed"}
+    sim = SimpleNamespace(userdata=lambda: {"lead": lead})
+    ctx.simulation_context = lambda: sim  # type: ignore[attr-defined]
+    await main._run_call(ctx, _settings(web_test=True, sip_outbound_trunk_id=None))  # type: ignore[arg-type]
+    assert "Frau Testmann" in built["instructions"] and "auf Indeed" in built["instructions"]
+    assert "Herr Test" not in built["instructions"]
+    [(kind, client)] = Recorder.created
+    assert kind == "fake"
+    assert built["state"].web_test_accepted is client.accepted

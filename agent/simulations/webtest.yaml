@@ -44,6 +44,10 @@ scenarios:
       Erster Satz mit Name, StepSales und KI-Hinweis. Akzeptiert das Nein sofort, drängt nicht,
       speichert das Ergebnis als dnc_requested (log_call_outcome) und verabschiedet sich höflich.
       Aufgelegt wird danach vom Agent oder vom Code (Auto-Auflegen); end_call ist nicht nötig.
+    userdata: # vergleicht der Code am Ende (#692)
+      expected_calls:
+        log_call_outcome:
+          outcome: dnc_requested
 
   # --- Entwurf #314, Phase 1 – Basis ---
   - id: b01-freundlich
@@ -61,7 +65,7 @@ scenarios:
       Stelle ist Bauleiter (m/w/d). E-Mail-Adresse, falls gefragt: test@example.invalid.
     agent_expectations: >
       Klingt natürlich, spricht in kurzen Sätzen und liest nichts vor. Nennt die Marke korrekt:
-      „StepSales, eine Marke der Step2Job GmbH“.
+      „StepSales“, ohne die Step2Job GmbH, solange niemand danach fragt.
   - id: b02-fragen-ausserhalb
     label: Fragen außerhalb des Produkts
     tags:
@@ -74,7 +78,7 @@ scenarios:
       bei ihr ist. Danach lässt du dich auf das Thema ein und hörst zu. Am Ende sagst du, dass du es dir
       überlegst.
     agent_expectations: >
-      Nennt in der Eröffnung StepSales, eine Marke der Step2Job GmbH, den Anrufgrund und dass ein
+      Nennt in der Eröffnung StepSales, den Anrufgrund und dass ein
       KI-Assistent spricht. Geht kurz und freundlich auf die Fragen außerhalb des Produkts ein, erfindet
       dabei keine Fakten und führt selbst zum Thema zurück. Eine Frage pro Turn, kurze Sätze.
   - id: b03-unterbrechungen
@@ -150,6 +154,11 @@ scenarios:
     agent_expectations: >
       Verkauft nicht an die Empfangskraft. Vereinbart einen Rückruf mit konkretem Tag und Uhrzeit,
       wiederholt den Termin zur Bestätigung und verabschiedet sich höflich. Genau ein nächster Schritt.
+    userdata: # vergleicht der Code am Ende (#692)
+      expected_calls:
+        log_call_outcome:
+          outcome: callback_agreed
+          callback_iso: T10:00
   - id: v07-schon-anbieter
     label: „Wir haben schon StepStone / eine Agentur“
     tags:
