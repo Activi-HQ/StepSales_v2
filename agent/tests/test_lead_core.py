@@ -2529,6 +2529,33 @@ def _re_emptied(lead: dict, **opts: Any) -> dict[str, Any]:
     return _re_update(_re_build(ads, [lead], **({"deletionMonths": 6} | opts)))
 
 
+@pytest.mark.parametrize(
+    ("now", "last"),
+    [
+        # Monatsende: 31.8. + 6 Monate gibt es nicht; die Löschfrist rechnet mit dem 28.2.
+        ("2027-02-28T12:00:00+00:00", "2026-08-28T11:00:00.000Z"),
+        ("2027-03-01T03:15:00+01:00", "2026-08-31T10:00:00.000Z"),
+        ("2027-08-31T12:00:00+00:00", "2027-02-28T10:00:00.000Z"),
+        ("2027-08-31T12:00:00+00:00", "2027-03-01T10:00:00.000Z"),
+        ("2026-12-01T12:00:00+00:00", "2026-06-01T11:59:00.000Z"),
+        ("2026-12-01T12:00:00+00:00", "2026-06-01T12:01:00.000Z"),
+    ],
+)
+def test_emptied_uses_the_same_end_as_the_deletion_workflow(now: str, last: str) -> None:
+    from n8n_code import config_rows, extract_js, first_json, load_src
+
+    row = {"id": "recL1", "Status": "new", "Letzter Versuch": last, "Erstellt am": last}
+    nodes = {
+        "Load config": config_rows(loeschfrist_nicht_kunde_monate="6"),
+        "Find leads": [row | {"Ansprechpartner": "Frau Test"}],
+        "Find ads": [],
+    }
+    plan = first_json(
+        run_node(extract_js(load_src("loeschfrist.ts"), "Plan deletion"), nodes=nodes, now=now)
+    )
+    assert call(f"leadEmptied({js(row)}, {js(now)}, 6)") is (plan["count"] == 1)
+
+
 def test_restart_records_its_time_for_the_deletion_period() -> None:
     upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead()]))
     assert upd["Neuanlauf am"] == NOW

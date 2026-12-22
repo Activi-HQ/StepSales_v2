@@ -1680,9 +1680,13 @@ function leadEmptied(lead, now, months) {
   const times = [ms(lead['Letzter Versuch']), ms(lead['Erstellt am']), ms(lead['Neuanlauf am'])].filter((t) => t !== null);
   if (!times.length || ms(now) === null) return false;
   const start = Math.max(...times);
-  const end = new Date(start);
-  end.setUTCMonth(end.getUTCMonth() + (Number.isInteger(months) && months >= 1 && months <= 120 ? months : DELETION_MONTHS_DEFAULT));
-  return Math.max(end.getTime(), start + LONGEST_APPOINTMENT_DAYS * 86400000) <= ms(now);
+  // now minus the months, a missing day becomes the last one of the month, like minus({ months }) in loeschfrist.ts
+  const cutoff = new Date(ms(now));
+  const day = cutoff.getUTCDate();
+  cutoff.setUTCDate(1);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - (Number.isInteger(months) && months >= 1 && months <= 120 ? months : DELETION_MONTHS_DEFAULT));
+  cutoff.setUTCDate(Math.min(day, new Date(Date.UTC(cutoff.getUTCFullYear(), cutoff.getUTCMonth() + 1, 0)).getUTCDate()));
+  return start <= cutoff.getTime() && start <= ms(now) - LONGEST_APPOINTMENT_DAYS * 86400000;
 }
 
 function leadFinished(lead, maxAttempts, now, deletionMonths) {
@@ -1732,6 +1736,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
   if (!now) throw new Error('buildLeadRows: now fehlt');
   const postings = (anzeigen || []).map(postingFromRow);
   const ls = leads || [];
+  const finished = (l) => leadFinished(l, opts && opts.maxAttempts, now, opts && opts.deletionMonths);
   const out = { create: [], update: [], skipped: [] };
   // #501: two Firma records can match the same lead (same name key). What this run already decided
   // for a lead counts for the next company: the restart row, the ad links, the numbers given out.
@@ -1874,7 +1879,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const lead = g.records[0].existing;
     // DNC blocks in every campaign; a finished lead only comes back through the Wiederansprache (#501).
     if (!arr(lead['Kampagne'])[0] || g.dnc || lead['DNC'] === true || cleanText(lead['Status']) === 'dnc') return;
-    if (leadFinished(lead, opts && opts.maxAttempts, now, opts && opts.deletionMonths) || leadReserved(lead, now) || PURCHASE_STATUS.includes(cleanText(lead['Status']))) return;
+    if (finished(lead) || leadReserved(lead, now) || PURCHASE_STATUS.includes(cleanText(lead['Status']))) return;
     const to = g.records.map(moveOf);
     if (to.every((x) => x && x.id === to[0].id)) moves.set(id, to[0].id);
   });
@@ -1906,7 +1911,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     // One record starts the restart and is judged from its own ads: the one the newest new ad belongs
     // to (the smallest id if it belongs to several). Which record comes first in the list does not matter.
     const starter = newAds.length ? group.firmIds.filter((id) => newAds[0].firm_ids.includes(id)).sort()[0] : null;
-    if (starter === f.id && leadFinished(existing, opts && opts.maxAttempts, now, opts && opts.deletionMonths)) {
+    if (starter === f.id && finished(existing)) {
       const pick = pickCampaign(opts && opts.campaigns, rules, newAds, test, now, company);
       const j = pick.id ? judge(matched[fi], true, pick, newAds) : null;
       if (j && j.elig.status !== 'blocked') restart = { pick: pick, j: j };
@@ -1985,7 +1990,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       // A new ad is never linked this way: after a restart that did not happen it has to stay new.
       const linked = !linkedAds.length && exTitle ? newest.find((p) => p.title === exTitle && !newAds.includes(p)) : null;
       // #501: new ads of a running lead are only linked (after the ad the lead is called for), so they are known from now on
-      const attach = newAds.length && !leadFinished(existing, opts && opts.maxAttempts, now, opts && opts.deletionMonths)
+      const attach = newAds.length && !finished(existing)
         ? { 'Anzeige': linkedAds.concat(linked && linked.id && !linkedAds.includes(linked.id) ? [linked.id] : [], newAds.map((p) => p.id).filter((id) => !(linked && linked.id === id) && !linkedAds.includes(id))) } : {};
       if (attach['Anzeige']) pendingAds.set(existing.id, attach['Anzeige']);
       else if (linked && linked.id) pendingAds.set(existing.id, [linked.id]);
