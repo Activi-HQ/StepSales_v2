@@ -74,13 +74,14 @@ Eine Kampagne nimmt einen Lead, wenn beides stimmt:
    - Die Zahl der Anzeigen liegt nicht über `Max Anzeigen je Firma`.
    - Die bekannte Firmengröße liegt im Bereich der Regel.
    - `Quellen` ist leer oder enthält die Quelle einer Anzeige, die noch online ist.
-   - Das Alter der neuesten Anzeige liegt zwischen „von“ und „bis“.
+   - Das Alter der neuesten Anzeige liegt zwischen „von“ und „bis“. „bis“ zählt heute, „von“ mit „Anrufbar Tage nach Abruf“ am Tag des letzten Abrufs.
 
 Passen mehrere Kampagnen, gewinnt die kleinste `Priorität` (1 = zuerst, leer = zuletzt), danach die `Kampagnen-ID`.
 
 Weitere Regeln:
 
-- **Eine vorhandene Kampagne bleibt.** Neue Leads und bekannte Leads ohne Kampagne bekommen eine. Wann ein Lead wechseln darf, ist nicht entschieden (README, „Kampagne am Lead“).
+- **Ein Lead wechselt jederzeit nach Priorität** (Entscheidung Denis, 2026-12-22, #215; Quelltext, noch nicht in n8n), auch mit offenem Angebot oder Rückruf. Nicht bei DNC, laufendem Anruf, laufendem Kauf oder abgeschlossenem Lead.
+- **Ist die Anzeige zu alt, scheidet der Lead aus** (`anzeige_zu_alt`; dieselbe Entscheidung) oder wechselt in eine Kampagne, die passt. Vereinbarte Rückrufe, Zweittermine und offene Angebote bleiben (Annahme). Einzelheiten: [README](../../n8n/workflows/README.md), „Kampagnenwechsel und Höchstalter der Anzeige“.
 - **Passt keine Kampagne, bleibt `Leads.Kampagne` leer.** Der Dispatcher wählt den Lead dann nicht.
 - **Die Regel liefert die Werte für die Pflichtprüfung.** Größe, Höchstzahl der Anzeigen, Alter und zusätzliche Ausschlüsse kommen aus der Regel; fehlt ein Wert, gilt die Vorgabe aus `lead-core.js`. Die verwendete Regel steht am Ende von `Leads.Regel-Version`.
 - **Für alle Kampagnen gleich und nicht je Regel änderbar:** DNC, frühere Ablehnung, die harten Ausschlüsse (rechtsnah, öffentlich, Konzern, Personaldienstleister), die Sperrliste, die erlaubten Quellen, Sprache Deutsch, „aktiv am Rekrutieren“ (`schema.md`, Abschnitt `Lead-Regeln`), und dass Anzeigen für Ausbildung, Praktikum, duales Studium, Werkstudenten, Trainees und Abschlussarbeiten zu keinem neuen Lead führen (#320; Quelltext, noch nicht in n8n).

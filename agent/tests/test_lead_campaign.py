@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 import pytest
-from n8n_code import run_node
+from n8n_code import SRC_DIR, run_node
 from test_lead_creation import LIB, NOW, ad, firma
 
 
@@ -94,9 +94,9 @@ def existing(**kw: Any) -> dict:
     return {"id": "recL1", "Firma (Datensatz)": ["recF1"], "Firmen-Schlüssel": "testmuster", **kw}
 
 
-def test_existing_lead_keeps_its_campaign() -> None:
+def test_existing_lead_keeps_its_campaign_with_the_higher_priority() -> None:
     cs = [camp("recKA", 1), camp("recKB", 2)]
-    r = build([firma()], [ad()], [existing(Kampagne=["recKB"])], cs, [rule("recKA"), rule("recKB")])
+    r = build([firma()], [ad()], [existing(Kampagne=["recKA"])], cs, [rule("recKA"), rule("recKB")])
     assert "Kampagne" not in r["update"][0]
 
 
@@ -118,7 +118,7 @@ def test_duplicate_protection_is_global() -> None:
     r = build(
         [firma(**{"Firmen-Schlüssel": "anders"})], [ad()], [lead], [camp("recKA")], [rule("recKA")]
     )
-    assert not r["create"] and r["update"][0]["id"] == "recL9" and "Kampagne" not in r["update"][0]
+    assert not r["create"] and r["update"][0]["id"] == "recL9"
 
 
 def test_duplicate_protection_by_company_key_is_global() -> None:
@@ -131,7 +131,7 @@ def test_duplicate_protection_by_company_key_is_global() -> None:
         "Kampagne": ["recKB"],
     }
     r = build([firma("recF2")], [ad(fid="recF2")], [lead], [camp("recKA")], [rule("recKA")])
-    assert not r["create"] and r["update"][0]["id"] == "recL9" and "Kampagne" not in r["update"][0]
+    assert not r["create"] and r["update"][0]["id"] == "recL9"
 
 
 def test_company_dnc_blocks_lead_of_another_campaign() -> None:
@@ -176,3 +176,131 @@ def test_real_firm_matched_to_test_lead_by_phone_is_not_test() -> None:
     firm = firma(**{"Firmen-Schlüssel": "anders"})
     r = build([firm], [ad()], [lead], [camp("recKA", Status="Test")], [rule("recKA")])
     assert r["update"][0]["id"] == "recL9" and "Kampagne" not in r["update"][0]
+
+
+# ---- #215: Wechsel „jederzeit nach Priorität“ (Entscheidung Denis, 2026-12-22, 13:28 Uhr) ----
+
+CAMPS = [camp("recKA", 1), camp("recKB", 2)]
+RULES = [rule("recKA"), rule("recKB")]
+LATER = "2026-12-03T09:00:00.000Z"  # nach NOW (2026-12-01)
+
+
+def move(lead: dict, campaigns: Any = None, rules: Any = None, **kw: Any) -> dict:
+    """Ein Lauf mit einem Lead in recKB; gibt seine Zeile zurück."""
+    r = build(
+        kw.get("firmen") or [firma()],
+        kw.get("anzeigen") or [ad()],
+        [existing(**({"Kampagne": ["recKB"]} | lead))],
+        CAMPS if campaigns is None else campaigns,
+        RULES if rules is None else rules,
+    )
+    assert not r["create"] and len(r["update"]) == 1, r
+    return r["update"][0]
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [
+        {"Status": "new"},
+        {"Status": "reached", "Nächster Schritt": "callback_agreed", "Rückruf am": LATER},
+        {"Status": "second_call_scheduled", "Nächster Schritt": "second_appointment_booked"},
+        {"Status": "proposal_pending"},
+        {"Status": "negotiating"},
+        {"Status": "new", "Reserviert bis": "2026-12-01T08:00:00.000Z"},  # Reservierung vorbei
+    ],
+)
+def test_lead_moves_to_the_campaign_with_the_higher_priority(lead: dict) -> None:
+    upd = move(lead)
+    assert upd["Kampagne"] == ["recKA"] and upd["Eligibility Status"] == "eligible"
+    # alles andere am Lead bleibt: Rückruf, Status, Freigabe, Versuche, Anzeige
+    for field in ("Status", "Nächster Schritt", "Rückruf am", "Wählbar", "Versuche", "Anzeige"):
+        assert field not in upd
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [
+        {"DNC": True},
+        {"Status": "dnc"},
+        {"Status": "reached", "Reserviert bis": "2026-12-01T09:20:00.000Z"},  # Anruf läuft
+        {"Status": "payment_pending"},
+        {"Status": "paid"},
+        {"Status": "onboarding_pending"},
+        # abgeschlossen: zurück geht es nur über die Wiederansprache (#501)
+        {"Status": "fulfilled"},
+        {"Status": "closed_lost"},
+        {"Status": "no_fit"},
+        {"Status": "inactive"},
+    ],
+)
+def test_lead_that_never_moves(lead: dict) -> None:
+    assert "Kampagne" not in move(lead)
+
+
+def test_company_dnc_never_moves() -> None:
+    upd = move({}, firmen=[firma(DNC=True)])
+    assert "Kampagne" not in upd and upd["Eligibility Status"] == "blocked"
+
+
+def test_equal_priority_is_no_reason_to_move() -> None:
+    cs = [camp("recKA", 2), camp("recKB", 2)]
+    assert "Kampagne" not in move({}, cs)
+    # passt die eigene Kampagne nicht mehr, zählt der Gleichstand nicht
+    assert move({}, cs, [rule("recKA"), rule("recKB", Quellen=["indeed"])])["Kampagne"] == ["recKA"]
+
+
+@pytest.mark.parametrize("changes", [{"Status": "Beendet"}, {"Ende": "2026-11-30"}])
+def test_lead_of_a_closed_campaign_moves_also_to_a_lower_priority(changes: dict) -> None:
+    cs = [camp("recKA", 3), camp("recKB", 2, **changes)]
+    assert move({}, cs)["Kampagne"] == ["recKA"]
+    assert "Kampagne" not in move({}, [cs[1]])  # keine andere Kampagne: bleibt
+
+
+def test_real_lead_never_moves_to_a_test_campaign() -> None:
+    cs = [camp("recKA", 1, Status="Test"), camp("recKB", 2)]
+    assert "Kampagne" not in move({}, cs)
+    assert move({"Testdaten": True}, cs)["Kampagne"] == ["recKA"]
+
+
+def test_move_uses_the_rule_of_the_new_campaign() -> None:
+    rules = [rule("recKA", Regel="Neu"), rule("recKB", Regel="Alt")]
+    assert move({}, rules=rules)["Regel-Version"].endswith("/ regel Neu")
+
+
+def test_move_never_takes_a_callable_lead_into_review() -> None:
+    """Ohne Veröffentlichungsdatum müsste recKA prüfen lassen; in recKB ist der Lead anrufbar."""
+    old = rule("recKA", **{"Anzeige Alter von Tage": 90, "Anrufbar Tage nach Abruf": 30})
+    ads = [ad(**{"Veröffentlicht am": ""})]
+    upd = move({}, rules=[old, rule("recKB")], anzeigen=ads)
+    assert "Kampagne" not in upd and upd["Eligibility Status"] == "eligible"
+
+
+def test_training_ad_alone_does_not_move_a_lead() -> None:
+    fresh = rule("recKA", **{"Anzeige Alter bis Tage": 3})
+    ads = [
+        ad(),
+        ad("recA2", Titel="Ausbildung zum Kaufmann", **{"Veröffentlicht am": "2026-11-30"}),
+    ]
+    assert "Kampagne" not in move({}, rules=[fresh, rule("recKB")], anzeigen=ads)
+    ads[1]["Titel"] = "Lagerist (m/w/d)"
+    assert move({}, rules=[fresh, rule("recKB")], anzeigen=ads)["Kampagne"] == ["recKA"]
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_twin_companies_move_a_lead_only_together(order: int) -> None:
+    """Zwei Firmen-Datensätze, ein Lead: das Ergebnis hängt nicht an der Reihenfolge."""
+    firms = [firma("recF1"), firma("recF2")][::order]
+    lead = {"Firma (Datensatz)": []}
+    both = [ad("recA1", "recF1"), ad("recA2", "recF2")]
+    assert move(lead, firmen=firms, anzeigen=both)["Kampagne"] == ["recKA"]
+    only_f1 = [rule("recKA", Quellen=["indeed"]), rule("recKB")]
+    mixed = [ad("recA1", "recF1", Quelle="indeed"), ad("recA2", "recF2")]
+    assert "Kampagne" not in move(lead, rules=only_f1, firmen=firms, anzeigen=mixed)
+    dnc = [firma("recF1", DNC=True), firma("recF2", **{"PLZ": "10115"})][::order]
+    assert "Kampagne" not in move(lead, firmen=dnc, anzeigen=both)
+
+
+def test_workflow_reads_the_reservation() -> None:
+    src = (SRC_DIR / "leads-aus-firmen.ts").read_text(encoding="utf-8")
+    fields = src.split("name: 'Leads lesen'")[1].split("fields: [")[1].split("]")[0]
+    assert "'Reserviert bis'" in fields and "'Kampagne'" in fields

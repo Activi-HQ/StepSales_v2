@@ -40,7 +40,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.7';
+const LEAD_CORE_VERSION = '2026-12-22.8';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -446,7 +446,7 @@ function scoreLead(signals, postings) {
 
 // ---- T8: exclusions and eligibility gate (contract §4, ADR-0014) ----
 
-const ELIGIBILITY_RULES_VERSION = '2026-12-21.2';
+const ELIGIBILITY_RULES_VERSION = '2026-12-22.1';
 const LEGAL_BASIS = 'uwg7_b2b_presumed_consent_job_ad';
 const MAX_DATA_AGE_DAYS = 30;
 const MAX_POSTINGS_PER_COMPANY = 9;
@@ -462,11 +462,12 @@ const MAX_CALLABLE_DAYS = 90;
 // A rule can only ADD exclusions ("Zusätzliche Ausschlüsse", one term per line, matched like the blocklist).
 // #215 (owner decision 2026-12-11): "Anrufbar Tage nach Abruf" separates two questions that the age field
 // answered together. With the field set (whole number 1..MAX_CALLABLE_DAYS):
-//   - "Anzeige Alter von/bis Tage" is the age of the ad on the day it was last seen (not on the day of
-//     the evaluation), so a lead does not drop out of its campaign just because time passes;
+//   - "Anzeige Alter von Tage" is the age of the ad on the day it was last seen, not on the day of the
+//     evaluation (an ad does not count as old enough just because time passes);
 //   - the lead stays callable for that many days after the ad was last seen (data_too_old and the
 //     "active recruiting" window use this value instead of "Anzeige Alter bis Tage" and 14 days).
-// Without the field everything is as before.
+// "Anzeige Alter bis Tage" always counts on the day of the evaluation (owner decision 2026-12-22, replaces
+// the rule of 2026-12-11): a lead drops out when its ad has become too old, also while it is still online.
 function ruleParams(rule) {
   const r = rule || {};
   const num = (k, d) => (typeof r[k] === 'number' && Number.isFinite(r[k]) && r[k] >= 0 ? r[k] : d);
@@ -688,6 +689,15 @@ function adAgeNeedsHuman(rp, postings) {
   return !!top && !top.dated;
 }
 
+// #215: is the newest ad older than "Anzeige Alter bis Tage" (empty = 30, as for the fit)? Counted today; for a
+// lead in progress on the day the ad was last seen, and only with "Anrufbar Tage nach Abruf" (as before
+// 2026-12-22). An ad without a publication date is at least as old as its last sighting.
+function tooOld(rp, postings, now, inProgress) {
+  if (adAgeNeedsHuman(rp, postings) || (inProgress && rp.callableDays === null)) return false;
+  const age = adAge(postings, now, inProgress);
+  return age !== null && age > rp.maxAgeDays;
+}
+
 // companyName: as printed; titles: job titles of the company's postings (optional);
 // blocklist: { personaldienstleister: [], konzern_verbund: [] } from config/sperrliste.json (optional, F3).
 function detectExclusions(companyName, titles, blocklist) {
@@ -715,6 +725,8 @@ function parseSize(hint) {
 // lead:    { phone_from_ad, status, next_step, dnc }
 // company: { name, size_hint, size_in_text, exclusions[], match_status ('ok'|'needs_review'), dnc, dnc_same_name, posting_count }
 // postings: RawPostings of this company; signals: from extractSignals; opts: { now, rule } (rule: Lead-Regel, #216)
+// opts.inProgress = true (#215): something is agreed with the company (leadInProgress); the upper age of
+// the ad then counts on the day it was last seen, as before 2026-12-22.
 // #320: ads for trainees (trainingAdKind: Ausbildung, Praktikum, Duales Studium, Werkstudent, Trainee,
 // Abschlussarbeit) do not count. A company with only such ads is blocked with 'only_training_ads' plus
 // one 'training_ad_<kind>' per group found. opts.keepTrainingAds = true judges as before #320 (used
@@ -767,12 +779,9 @@ function evaluateEligibility(lead, company, postings, signals, opts) {
       // no date at all is already data_too_old; do not call it "too new" (Graphify #275)
       if (pubAge !== null && pubAge < rp.minAgeDays) reasons.push('anzeige_zu_neu');
     }
-    // #215 (Graphify, PR #356): a rule that counts at the sighting also holds its upper age for a lead
-    // that keeps its campaign. Without this an ad seen again at 40 days stays callable in a "fresh ads" campaign.
-    if (rp.callableDays !== null && !adAgeNeedsHuman(rp, ps)) {
-      const seenAge = adAge(ps, now, true);
-      if (seenAge !== null && seenAge > rp.maxAgeDays) reasons.push('anzeige_zu_alt');
-    }
+    // #215 (owner decision 2026-12-22): the lead drops out when its ad is older than the rule allows today.
+    // Without a rule there is no upper age.
+    if (opts.rule && tooOld(rp, ps, now, opts.inProgress === true)) reasons.push('anzeige_zu_alt');
     if (!(signals || []).some((s) => s.id === 'active_recruiting')) reasons.push('not_active_recruiting');
     if (c.match_status === 'needs_review') { review = true; reviewReasons.push('company_match_needs_review'); }
     // #518: a company with the same name key as a DNC entry, but in another postal code: maybe a namesake
@@ -1535,7 +1544,7 @@ function mapTheirStackItem(o, opts) {
 // ---- Lead creation from Firmen + Stellenanzeigen (OPEN_ITEMS backlog, ADR-0015) ----
 // Input rows are flat Airtable records (field names as in airtable/schema.json).
 // Never sets Wählbar on: a lead becomes dialable only when a human ticks it (and it is eligible).
-// Existing leads: only lead-intelligence fields are updated; Status, Wählbar, DNC, call data stay untouched.
+// Existing leads: only lead-intelligence fields and the campaign (#215) are updated; Status, Wählbar, DNC, call data stay untouched.
 // Exception since #501: a new ad restarts a finished lead (see "Wiederansprache" below).
 // New leads: created only for eligible / needs_review companies (blocked companies create no lead).
 
@@ -1548,8 +1557,8 @@ const LEAD_BUILD_VERSION = '2026-12-10.1';
 // "Anzeige Alter von/bis Tage". Since #216 the rule's size range, max postings per company and extra
 // exclusions decide the fit too (ruleParams); since #215 also "Anrufbar Tage nach Abruf".
 // The lowest Priorität wins (1 = first; empty = last), then the Kampagnen-ID. A lead that already has
-// a campaign keeps it: when a lead may move to another campaign is the owner's decision (#215, #73).
-const CAMPAIGN_ASSIGN_VERSION = '2026-12-11.1';
+// a campaign moves whenever another one wins by priority (owner decision 2026-12-22, see campaignMove).
+const CAMPAIGN_ASSIGN_VERSION = '2026-12-22.1';
 
 function campaignOpen(c, test, today) {
   const day = (v) => String(v || '').slice(0, 10);
@@ -1557,7 +1566,8 @@ function campaignOpen(c, test, today) {
     && !!day(c['Start']) && day(c['Start']) <= today && (!day(c['Ende']) || day(c['Ende']) >= today);
 }
 
-function ruleFits(rule, postings, now, company) {
+// inProgress: see evaluateEligibility; only for the rule of the campaign a lead already has.
+function ruleFits(rule, postings, now, company, inProgress) {
   if (!rule || rule['Aktiv'] !== true) return false;
   const rp = ruleParams(rule);
   const c = company || {};
@@ -1578,13 +1588,11 @@ function ruleFits(rule, postings, now, company) {
   }
   // same values as the eligibility gate (ruleParams): empty "bis" = 30 days (Graphify, #275)
   const from = rp.minAgeDays;
-  const to = rp.maxAgeDays;
-  if (from === null && to === null) return true;
   // #215: age unknown under a minimum age: the rule takes the company, the gate sends it to a human
   if (adAgeNeedsHuman(rp, postings)) return true;
   const age = adAge(postings, now, rp.callableDays !== null);
   if (age === null) return false;
-  return (from === null || age >= from) && (to === null || age <= to);
+  return (from === null || age >= from) && !tooOld(rp, postings, now, inProgress === true);
 }
 
 // Active rules of one campaign, stable order (rule name, then id).
@@ -1609,9 +1617,43 @@ function pickCampaign(campaigns, rules, postings, test, now, company) {
 }
 
 // Rule for a lead that already has a campaign: first fitting active rule, else the first active one.
-function ruleForCampaign(rules, campaignId, postings, now, company) {
+function ruleForCampaign(rules, campaignId, postings, now, company, inProgress) {
   const own = rulesOf(rules, campaignId);
-  return own.find((r) => ruleFits(r, postings, now, company)) || own[0] || null;
+  return own.find((r) => ruleFits(r, postings, now, company, inProgress)) || own[0] || null;
+}
+
+// ---- #215: moving to another campaign, dropping out (owner decisions 2026-12-22, 13:28) ----
+// "Jederzeit nach Priorität": also with an open offer or an agreed callback; dates, offers and status stay.
+// Not decided, so the careful choice (assumptions, see README):
+// - PURCHASE_STATUS: a lead whose purchase is being handled keeps its campaign.
+// - leadInProgress: an agreed callback, second call or open offer is not dropped because the ad grew older.
+const PURCHASE_STATUS = ['payment_pending', 'paid', 'onboarding_pending'];
+const PROGRESS_STATUS = ['second_call_scheduled', 'proposal_pending', 'negotiating', 'verbally_closed'].concat(PURCHASE_STATUS);
+const ELIGIBILITY_RANK = { blocked: 0, needs_review: 1, eligible: 2 };
+
+// A call is running or about to start: the dispatcher or an inbound call holds the lead.
+function leadReserved(lead, now) {
+  const until = ms((lead || {})['Reserviert bis']);
+  return until !== null && until > ms(now);
+}
+
+function leadInProgress(lead, now) {
+  const l = lead || {};
+  return PROGRESS_STATUS.includes(cleanText(l['Status'])) || leadReserved(l, now)
+    || (cleanText(l['Nächster Schritt']) === 'callback_agreed' && ms(l['Rückruf am']) !== null);
+}
+
+// The campaign that wins by priority over the one the lead has, as { id, rule }, or null. Equal priority is no
+// reason to leave a campaign that still runs and fits; for a lead in progress it also fits with an ad grown older.
+function campaignMove(campaigns, rules, currentId, postings, test, now, company, inProgress) {
+  const best = pickCampaign(campaigns, rules, postings, test, now, company);
+  if (!best.id || best.id === currentId) return null;
+  const current = (campaigns || []).find((c) => c.id === currentId);
+  const target = campaigns.find((c) => c.id === best.id);
+  const prio = (c) => (typeof c['Priorität'] === 'number' ? c['Priorität'] : Infinity);
+  const stays = campaignOpen(current, test, String(now).slice(0, 10)) && prio(current) <= prio(target)
+    && rulesOf(rules, currentId).some((r) => ruleFits(r, postings, now, company, inProgress));
+  return stays ? null : best;
 }
 
 function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v]); }
@@ -1778,44 +1820,71 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     company.dnc = f['DNC'] === true || dnc.firmIds.has(f.id) || (!!firmDomain(f) && dnc.domains.has(firmDomain(f)))
       || ownPhones.some((n) => dnc.phones.has(n)) || (!!keyPlz && !namesake);
     company.dnc_same_name = namesake;
-    return { firmId: f.id, allPs, byLink, key, byKey, byNewest, phoneOf, firmPhone, matchPhone, ofOther, byPhone, phoneOfOther, existing, ex, company };
+    // Testdaten an Firma, Anzeige oder am Lead, der fest mit dieser Firma verknüpft ist (Graphify, PR #270).
+    // Nicht bei Treffer nur über Telefon/Firmen-Schlüssel: sonst käme eine echte Firma in eine Test-Kampagne (PR #276).
+    const test = f['Testdaten'] === true || allPs.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
+    const regular = allPs.filter((p) => !trainingAdKind(p.title));
+    return { firmId: f.id, test, regular, allPs, byLink, key, byKey, byNewest, phoneOf, firmPhone, matchPhone, ofOther, byPhone, phoneOfOther, existing, ex, company };
   };
   const matched = firmList.map(matchFirm);
   // Per lead: all ads of the Firma records that match it, and whether one of them is DNC.
   const groups = new Map();
   matched.forEach((m) => {
     if (!m.existing) return;
-    const g = groups.get(m.existing.id) || { dnc: false, ps: [], firmIds: [] };
+    const g = groups.get(m.existing.id) || { dnc: false, ps: [], firmIds: [], records: [] };
     g.dnc = g.dnc || m.company.dnc;
     g.firmIds.push(m.firmId);
+    g.records.push(m);
     m.allPs.forEach((p) => { if (!g.ps.includes(p)) g.ps.push(p); });
     groups.set(m.existing.id, g);
   });
+  const rules = opts && opts.leadRules;
+  // asNew: judged like a new lead (#320: from the regular ads only). pick: campaign and rule.
+  // ads (#501, restart): the new ads the restart is for. Signals and eligibility come from them alone:
+  // an old ad (other language, source no longer permitted, long offline) says nothing about the new case.
+  // What describes the company (exclusions, number of ads, size) still counts through \`company\`.
+  const judge = (m, asNew, pick, ads) => {
+    const { allPs, regular, byNewest, phoneOf, firmPhone, matchPhone, existing, ex, company } = m;
+    const jps = asNew ? regular : allPs;
+    const from = ads || jps;
+    const jphone = asNew ? ((ads ? phoneOf(byNewest(ads)) : '') || phoneOf(byNewest(jps)) || firmPhone) : matchPhone;
+    const jlead = existing && !asNew
+      ? { phone_from_ad: jphone, status: cleanText(ex['Status']), next_step: cleanText(ex['Nächster Schritt']), dnc: ex['DNC'] === true }
+      // restart: the number the lead already has counts too (it is kept, see below)
+      : { phone_from_ad: jphone || (ads ? dialablePhone(ex['Telefon']) : ''), status: '', next_step: '', dnc: false };
+    // #215: the rule decides how long after the last sighting an ad still counts as live
+    const jsignals = extractSignals(from, { now, shortageTerms: (opts && opts.shortageTerms) || [], activeDays: ruleParams(pick.rule).callableDays });
+    return { ps: jps, phone: jphone, signals: jsignals, elig: evaluateEligibility(jlead, company, ads || allPs, jsignals, { now, rule: pick.rule, keepTrainingAds: !asNew, inProgress: !!existing && !asNew && leadInProgress(ex, now) }) };
+  };
+  // #215: the campaign a lead moves to, or null. Every Firma record of the lead must lead to the same
+  // campaign, so the result does not depend on their order.
+  const moveOf = (m) => {
+    const { ex, allPs, regular, test, company } = m;
+    const current = arr(ex['Kampagne'])[0];
+    const busy = leadInProgress(ex, now);
+    const winner = (ps) => campaignMove(opts && opts.campaigns, rules, current, ps, test, now, company, busy);
+    const to = winner(allPs);
+    // An existing lead is judged from all its ads (#320), but a training ad alone never moves it.
+    const viaRegular = to ? winner(regular) : null;
+    if (!viaRegular || viaRegular.id !== to.id) return null;
+    // Never into a campaign where the lead is blocked, nor from callable into review.
+    const rank = (rule) => ELIGIBILITY_RANK[applyReviewDecision(judge(m, false, { rule: rule }).elig, ex).status];
+    const there = rank(to.rule);
+    return there > 0 && there >= rank(ruleForCampaign(rules, current, allPs, now, company, busy)) ? to : null;
+  };
+  const moves = new Map();
+  groups.forEach((g, id) => {
+    const lead = g.records[0].existing;
+    // DNC blocks in every campaign; a finished lead only comes back through the Wiederansprache (#501).
+    if (!arr(lead['Kampagne'])[0] || g.dnc || lead['DNC'] === true || cleanText(lead['Status']) === 'dnc') return;
+    if (leadFinished(lead, opts && opts.maxAttempts, now) || leadReserved(lead, now) || PURCHASE_STATUS.includes(cleanText(lead['Status']))) return;
+    const to = g.records.map(moveOf);
+    if (to.every((x) => x && x.id === to[0].id)) moves.set(id, to[0].id);
+  });
   for (let fi = 0; fi < firmList.length; fi++) {
     const f = firmList[fi];
-    const { allPs, byLink, key, byKey, byNewest, phoneOf, firmPhone, matchPhone, ofOther, byPhone, phoneOfOther, existing, ex, company } = matched[fi];
+    const { test, regular, allPs, key, byKey, byNewest, ofOther, byPhone, phoneOfOther, existing, ex, company } = matched[fi];
     const group = existing ? groups.get(existing.id) : null;
-    // Testdaten an Firma, Anzeige oder am Lead, der fest mit dieser Firma verknüpft ist (Graphify, PR #270).
-    // Nicht bei Treffer nur über Telefon/Firmen-Schlüssel: sonst käme eine echte Firma in eine Test-Kampagne (PR #276).
-    const test = f['Testdaten'] === true || allPs.some((p) => p.test) || (!!byLink && byLink['Testdaten'] === true);
-    const rules = opts && opts.leadRules;
-    const regular = allPs.filter((p) => !trainingAdKind(p.title));
-    // asNew: judged like a new lead (#320: from the regular ads only). pick: campaign and rule.
-    // ads (#501, restart): the new ads the restart is for. Signals and eligibility come from them alone:
-    // an old ad (other language, source no longer permitted, long offline) says nothing about the new case.
-    // What describes the company (exclusions, number of ads, size) still counts through \`company\`.
-    const judge = (asNew, pick, ads) => {
-      const jps = asNew ? regular : allPs;
-      const from = ads || jps;
-      const jphone = asNew ? ((ads ? phoneOf(byNewest(ads)) : '') || phoneOf(byNewest(jps)) || firmPhone) : matchPhone;
-      const jlead = existing && !asNew
-        ? { phone_from_ad: jphone, status: cleanText(ex['Status']), next_step: cleanText(ex['Nächster Schritt']), dnc: ex['DNC'] === true }
-        // restart: the number the lead already has counts too (it is kept, see below)
-        : { phone_from_ad: jphone || (ads ? dialablePhone(ex['Telefon']) : ''), status: '', next_step: '', dnc: false };
-      // #215: the rule decides how long after the last sighting an ad still counts as live
-      const jsignals = extractSignals(from, { now, shortageTerms: (opts && opts.shortageTerms) || [], activeDays: ruleParams(pick.rule).callableDays });
-      return { ps: jps, phone: jphone, signals: jsignals, elig: evaluateEligibility(jlead, company, ads || allPs, jsignals, { now, rule: pick.rule, keepTrainingAds: !asNew }) };
-    };
     // #501: new ads of a known company. DNC at the company or the lead: nothing at all.
     // Also when another Firma record that matches the same lead is DNC.
     const leadDnc = ex['DNC'] === true || cleanText(ex['Status']) === 'dnc' || (!!group && group.dnc);
@@ -1842,21 +1911,22 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
     const starter = newAds.length ? group.firmIds.filter((id) => newAds[0].firm_ids.includes(id)).sort()[0] : null;
     if (starter === f.id && leadFinished(existing, opts && opts.maxAttempts, now)) {
       const pick = pickCampaign(opts && opts.campaigns, rules, newAds, test, now, company);
-      const j = pick.id ? judge(true, pick, newAds) : null;
+      const j = pick.id ? judge(matched[fi], true, pick, newAds) : null;
       if (j && j.elig.status !== 'blocked') restart = { pick: pick, j: j };
     }
-    // #215: keep an existing campaign; otherwise assign one (also to existing leads without campaign).
+    // #215: an existing campaign stays unless another one wins by priority (moves); a lead without one gets one.
     // #216: the campaign's Lead-Regel sets the eligibility parameters; no rule = defaults.
     // #501: a restarted lead gets its campaign anew.
-    const kept = restart ? '' : (arr(ex['Kampagne'])[0] || '');
+    const move = existing && !restart ? moves.get(existing.id) : '';
+    const kept = restart ? '' : (move || arr(ex['Kampagne'])[0] || '');
     // #320: a new lead is built from the regular ads only (title, contact, phone, signals, campaign).
     // A lead that already exists is judged from all ads as before: nothing is changed in retrospect.
     const picked = restart ? restart.pick
-      : kept ? { id: kept, rule: ruleForCampaign(rules, kept, allPs, now, company) }
+      : kept ? { id: kept, rule: ruleForCampaign(rules, kept, allPs, now, company, !move && leadInProgress(ex, now)) }
         : pickCampaign(opts && opts.campaigns, rules, existing ? allPs : regular, test, now, company);
     const campaign = picked.id;
     const rule = picked.rule;
-    const judged = restart ? restart.j : judge(!existing, picked);
+    const judged = restart ? restart.j : judge(matched[fi], !existing, picked);
     const ps = judged.ps;
     const newest = byNewest(ps);
     const phone = judged.phone;
@@ -1882,7 +1952,7 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
         + (rule ? ' / regel ' + (cleanText(rule['Regel']).slice(0, 60) || rule.id) : ''),
       'Score': score.score,
     };
-    if (!kept && campaign) common['Kampagne'] = [campaign];
+    if ((!kept || move) && campaign) common['Kampagne'] = [campaign];
     const liveTitles = [...new Set(newest.filter((p) => p.online).map((p) => p.title).filter(Boolean))];
     if (restart) {
       // #501: the call is about the newest new ad; it comes first in 'Anzeige' (dispatcher and inbound read the first link).
@@ -2689,7 +2759,7 @@ const runRows = node({
     name: 'Läufe vorbereiten',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.7';
+      jsCode: `const LEAD_CORE_VERSION = '2026-12-22.8';
 const THEIRSTACK_CORE_VERSION = '2026-12-17.1';
 const b = $('Aufbereiten').first().json;
 // One run per Fundort and import, like one run per pot in "Lead-Quellen (TheirStack)".
