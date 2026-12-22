@@ -401,6 +401,7 @@ class SalesAgent(Agent):
         offer_id: str | None = None,
         summary: str | None = None,
         agreed_next_contact: str | None = None,
+        kanal_ids: list[str] | None = None,
     ) -> dict[str, Any]:
         """Sendet eine Mail an die im Gespräch bestätigte Adresse.
 
@@ -411,22 +412,30 @@ class SalesAgent(Agent):
             offer_id: Aus create_offer, nur bei 'offer'.
             summary: Kurze Zusammenfassung des Gesprächs für 'recap'.
             agreed_next_contact: Vereinbarter nächster Kontakt in Worten der Person.
+            kanal_ids: Pflicht bei 'material': ein bis drei kanal_id der im Gespräch
+                empfohlenen Kanäle, aus kanaele_empfehlen oder kanal_suchen.
         """
         if followup_type == "offer" and not offer_id:
             raise ToolError("Für ein Angebot zuerst create_offer aufrufen (offer_id fehlt)")
+        ids = kanal_ids or []
+        if followup_type == "material" and not (1 <= len(ids) <= 3 and len(set(ids)) == len(ids)):
+            raise ToolError(
+                "Für Unterlagen kanal_ids angeben: ein bis drei verschiedene empfohlene Kanäle. "
+                "Ist noch nichts empfohlen, zuerst kanaele_empfehlen aufrufen"
+            )
         recipient = self._mail_recipient(email)
-        data = await self._call(
-            "send_followup",
-            {
-                "email": recipient,
-                # vom Code gesetzt, nicht vom Modell (#523); n8n lehnt ohne ab
-                "email_confirmed": True,
-                "followup_type": followup_type,
-                "offer_id": offer_id,
-                "summary": summary,
-                "agreed_next_contact": agreed_next_contact,
-            },
-        )
+        args: dict[str, Any] = {
+            "email": recipient,
+            # vom Code gesetzt, nicht vom Modell (#523); n8n lehnt ohne ab
+            "email_confirmed": True,
+            "followup_type": followup_type,
+            "offer_id": offer_id,
+            "summary": summary,
+            "agreed_next_contact": agreed_next_contact,
+        }
+        if followup_type == "material":
+            args["kanal_ids"] = list(ids)
+        data = await self._call("send_followup", args)
         self._state.mails_sent += 1
         if followup_type == "offer":
             self._state.offer_sent = True

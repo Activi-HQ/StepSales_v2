@@ -1,14 +1,16 @@
 // GENERATED FROM n8n/workflows/templates/kampagnen-import.template.ts – do not edit
 // src/kampagnen-import.ts by hand. Regenerate: python n8n/workflows/scripts/gen_lead_quellen.py
 // (embeds lib/kampagnen-import-core.js, docs/kampagnen/kampagne.schema.json and the select values
-// of Lead-Regeln.Quellen, Leitfäden.Einsatz and Aktionen.Kanal-Art from airtable/schema.json).
+// of Lead-Regeln.Quellen, Leitfäden.Einsatz and Aktionen.Kanal-Art from airtable/schema.json, and the
+// id of the attachment field Kampagnen.Aufnahme-Datei, empty while schema.json does not have it).
 // Test agent/tests/test_n8n_kampagnen_import.py checks it is up to date.
 //
 // "StepSales – Kampagnen-Import" (#245, ADR-0028). Source only: not in n8n, never run.
 // Contract: docs/contracts/kampagnen-import.md
 // Default "nur prüfen": checks the intake file and shows what would be created; writes nothing.
 // Writes only with nur_pruefen = false: Kampagne (Status Entwurf), Leitfäden (Status Entwurf),
-// one Lead-Regel and Aktionen (Aktiv = false, Scraping aktiv = false), links, one line in Fehler-Log.
+// the intake file as attachment, one Lead-Regel and Aktionen (Aktiv = false, Scraping aktiv = false),
+// links, one line in Fehler-Log. Without the attachment field it refuses to write.
 // Activates nothing, overwrites nothing, deletes nothing.
 import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n8n/workflow-sdk';
 
@@ -86,7 +88,7 @@ const fingerprint = node({
   version: 2,
   config: {
     name: 'Datei-Fingerabdruck',
-    parameters: { action: 'hash', type: 'SHA256', value: expr("{{ JSON.stringify($('Import-Aufruf').first().json.body.datei) }}"), dataPropertyName: 'datei_sha256', encoding: 'hex' }
+    parameters: { action: 'hash', type: 'SHA256', value: expr("{{ JSON.stringify($('Import-Aufruf').first().json.body.datei, null, 2) }}"), dataPropertyName: 'datei_sha256', encoding: 'hex' }
   },
   output: [{ json: { datei_sha256: '0000000000000000000000000000000000000000000000000000000000000000' } }]
 });
@@ -150,7 +152,9 @@ const decide = node({
     name: 'Entscheiden',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: PRE + `const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+      jsCode: PRE + `// Id of Kampagnen.Aufnahme-Datei from airtable/schema.json, embedded by the generator. Empty = not created yet.
+const DATEI_FELD = __KI_DATEI_FELD__;
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const rows = (name) => $(name).all().map((i) => flat(i.json || {})).filter((r) => r.id);
 const req = $('Anfrage prüfen').first().json;
 const existing = {
@@ -160,7 +164,7 @@ const existing = {
   aktionen: rows('Aktionen lesen'),
 };
 const sha = ($('Datei-Fingerabdruck').first().json || {}).datei_sha256;
-return [{ json: kiDecide(req, existing, { sha256: sha, now_iso: DateTime.now().toUTC().toISO() }) }];`
+return [{ json: kiDecide(req, existing, { sha256: sha, now_iso: DateTime.now().toUTC().toISO(), datei_feld: DATEI_FELD }) }];`
     }
   },
   output: [{ json: { schreiben: false, status: 200, fall: 'neu', kampagnen_id: 'TEST_IMPORT_1', response: { ok: true, data: { modus: 'nur_pruefen', fall: 'neu' } } } }]
@@ -240,6 +244,46 @@ const fillCampaign = node({
     credentials: AT
   },
   output: [{ json: { id: 'recKAMPTEST00001', fields: { 'Kampagnen-ID': 'TEST_IMPORT_1', Status: 'Entwurf' } } }]
+});
+
+const fileRow = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Datei vorbereiten',
+    alwaysOutputData: true,
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: PRE + `return kiFileRow($('Entscheiden').first().json, kiOutputs($), $('Import-Aufruf').first().json.body.datei).map((row) => ({ json: row }));`
+    }
+  },
+  output: [{ json: { record_id: 'recKAMPTEST00001', field_id: 'fldDATEITEST00001', filename: 'TEST_IMPORT_1-0000000000000000.json', file: 'e30=' } }]
+});
+
+const needFile = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Datei anzuhängen?',
+    parameters: {
+      conditions: { options: COND, conditions: [{ leftValue: expr('{{ !!$json.record_id }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' }
+    }
+  }
+});
+
+const uploadFile = node({
+  type: 'n8n-nodes-base.httpRequest',
+  version: 4.5,
+  config: {
+    name: 'Aufnahme-Datei anhängen',
+    onError: 'continueRegularOutput',
+    parameters: {
+      method: 'POST', url: expr('https://content.airtable.com/v0/appLXW1HK6fe213yO/{{ $json.record_id }}/{{ $json.field_id }}/uploadAttachment'), authentication: 'predefinedCredentialType', nodeCredentialType: 'airtableTokenApi',
+      sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: expr("{{ JSON.stringify({ contentType: 'application/json', filename: $json.filename, file: $json.file }) }}"),
+      options: { timeout: 60000 }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recKAMPTEST00001', fields: {} } }]
 });
 
 const guideRows = node({
@@ -425,7 +469,7 @@ const result = node({
   output: [{ json: { status: 200, response: { ok: true, data: { modus: 'schreiben', fall: 'neu', kampagnen_id: 'TEST_IMPORT_1' } } } }]
 });
 
-const note = sticky('## StepSales – Kampagnen-Import\nVertrag: docs/contracts/kampagnen-import.md (#245, ADR-0028).\n- Auth: Header-Auth mit eigenem Secret (Credential „StepSales Kampagnen-Import Secret“), nicht das Secret der Agents.\n- Vorgabe „nur prüfen“: Ohne nur_pruefen = false wird nichts geschrieben; die Antwort zeigt, was angelegt würde.\n- Geschrieben wird immer unwirksam: Kampagne und Leitfaden „Entwurf“, Aktion und Lead-Regel nicht aktiv, Scraping aus. Rechtsgrundlage und Leitfaden-Version setzt der Import nie.\n- Gibt es die Kampagnen-ID schon: ohne bei_vorhandener_kampagne = fehlendes_ergaenzen wird nichts geschrieben. Eine Kampagne, die nicht mehr „Entwurf“ ist, wird nie geändert.\n- Der Import überschreibt nichts und löscht nichts. Bricht ein Schritt ab, bleibt an der Kampagne die Notiz „Import unvollständig“ und im Fehler-Log steht ein Eintrag der Stufe error.\n- Kein Error-Workflow „Fehler-Stopp“ anhängen: er würde das Wählen abschalten.', { color: 4 });
+const note = sticky('## StepSales – Kampagnen-Import\nVertrag: docs/contracts/kampagnen-import.md (#245, ADR-0028).\n- Auth: Header-Auth mit eigenem Secret (Credential „StepSales Kampagnen-Import Secret“), nicht das Secret der Agents.\n- Vorgabe „nur prüfen“: Ohne nur_pruefen = false wird nichts geschrieben; die Antwort zeigt, was angelegt würde.\n- Geschrieben wird immer unwirksam: Kampagne und Leitfaden „Entwurf“, Aktion und Lead-Regel nicht aktiv, Scraping aus. Rechtsgrundlage und Leitfaden-Version setzt der Import nie.\n- Schreiben dürfen Denis und Adel (ausgeloest_von). Die Datei hängt danach an der Kampagne (Aufnahme-Datei); fehlt das Feld in Airtable, wird nichts geschrieben.\n- Gibt es die Kampagnen-ID schon: ohne bei_vorhandener_kampagne = fehlendes_ergaenzen wird nichts geschrieben. Eine Kampagne, die nicht mehr „Entwurf“ ist, wird nie geändert.\n- Der Import überschreibt nichts und löscht nichts. Bricht ein Schritt ab, bleibt an der Kampagne die Notiz „Import unvollständig“ und im Fehler-Log steht ein Eintrag der Stufe error.\n- Kein Error-Workflow „Fehler-Stopp“ anhängen: er würde das Wählen abschalten.', { color: 4 });
 
 export default workflow('stepsales-kampagnen-import', 'StepSales – Kampagnen-Import')
   .add(importCall)
@@ -436,12 +480,16 @@ export default workflow('stepsales-kampagnen-import', 'StepSales – Kampagnen-I
         .onTrue(createCampaign)
         .onFalse(isFill
           .onTrue(fillCampaign)
-          .onFalse(guideRows))))
+          .onFalse(fileRow))))
       .onFalse(respond))))))))
     .onFalse(respondBad))
   .add(createCampaign)
-  .to(guideRows)
+  .to(fileRow)
   .add(fillCampaign)
+  .to(fileRow)
+  .add(fileRow)
+  .to(needFile.onTrue(uploadFile).onFalse(guideRows))
+  .add(uploadFile)
   .to(guideRows)
   .add(guideRows)
   .to(needGuides.onTrue(createGuides).onFalse(ruleRows))

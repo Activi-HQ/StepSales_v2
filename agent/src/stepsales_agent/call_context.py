@@ -78,6 +78,10 @@ SIGNALS = frozenset(
 )
 INFERENCE_SIGNALS = frozenset({"possible_reach_gap"})
 MAX_FACTS = 5
+# #640: gültiger Bereich von Config.max_call_seconds. Gleiche Grenzen in dispatcher.ts, inbound.ts
+# und ergebnisabgleich.ts (tests/test_gespraechsdauer.py).
+MIN_CALL_SECONDS = 60
+MAX_CALL_SECONDS = 1800
 _VERSION = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 # Link zur Stellenanzeige (#152): nur http(s), ohne Leer- und Steuerzeichen, begrenzte Länge.
 _AD_URL = re.compile(r"^https?://[^\s\x00-\x1f\x7f]{1,2000}$")
@@ -127,6 +131,8 @@ class CallContext:
     campaign: Campaign | None = None
     # #360: optionales Hormon-Modul. Fehlt das Feld oder ist es kein Boolean → aus.
     hormones_enabled: bool = False
+    # #640: Gesprächsgrenze aus Config.max_call_seconds; None → STEPSALES_MAX_CALL_SECONDS
+    max_call_seconds: float | None = None
 
 
 def hormones_flag(value: object) -> tuple[bool, tuple[str, ...]]:
@@ -136,6 +142,18 @@ def hormones_flag(value: object) -> tuple[bool, tuple[str, ...]]:
     if value is True:
         return True, ()
     return False, ("hormones_enabled ist kein Boolean – Hormon-Modul bleibt aus",)
+
+
+def call_seconds(value: object) -> tuple[float | None, tuple[str, ...]]:
+    """``max_call_seconds`` aus Metadaten oder Inbound-Antwort; None = Wert aus der Umgebung."""
+    if value is None:
+        return None, ()
+    if isinstance(value, (int, float)) and MIN_CALL_SECONDS <= value <= MAX_CALL_SECONDS:
+        return value, ()
+    return None, (
+        f"max_call_seconds ist keine Zahl von {MIN_CALL_SECONDS} bis {MAX_CALL_SECONDS} – "
+        "es gilt STEPSALES_MAX_CALL_SECONDS",
+    )
 
 
 def _clean(value: object) -> str | None:
@@ -277,11 +295,13 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
         anzeigen_url=anzeigen_url,
     )
     hormones, hormone_warnings = hormones_flag(data.get("hormones_enabled"))
+    max_seconds, seconds_warnings = call_seconds(data.get("max_call_seconds"))
     intelligence = _parse_lead_intelligence(data)
     intelligence["context_warnings"] = (
         *intelligence["context_warnings"],
         *ad_warnings,
         *hormone_warnings,
+        *seconds_warnings,
     )
     return CallContext(
         call_id=call_id,
@@ -293,5 +313,6 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
         test=test,
         campaign=campaign,
         hormones_enabled=hormones,
+        max_call_seconds=max_seconds,
         **intelligence,
     )

@@ -103,9 +103,11 @@ Karte „Systeme live“, Quelle `/api/live` (`src/live.ts`), zwischengespeicher
 | Quelle | Zeigt | Nötig |
 | --- | --- | --- |
 | LiveKit | aktive Räume, Teilnehmer, seit wann | `LIVEKIT_URL` (Variable), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` |
-| n8n | Workflows mit Namen ab `N8N_NAME_PREFIX`: aktiv oder inaktiv, letzter Lauf, Fehler in 24 Stunden | `N8N_API_URL` (Variable), `N8N_API_KEY` |
+| n8n | Workflows mit Namen ab `N8N_NAME_PREFIX`: aktiv oder inaktiv, letzter Lauf, Fehler in 24 Stunden (`status=error` und `crashed`, geblättert) | `N8N_API_URL` (Variable), `N8N_API_KEY` |
 | Apify | Verbrauch des Monats gegen das Limit | `APIFY_TOKEN` |
-| Stripe | offene, überfällige und diesen Monat bezahlte Rechnungen; Testmodus erkennbar | `STRIPE_API_KEY` |
+| Stripe | offene, überfällige und diesen Monat (nach Zahlungsdatum) bezahlte Rechnungen; Testmodus erkennbar | `STRIPE_API_KEY` |
+
+Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000 bezahlte Rechnungen). Gibt es mehr, steht „mindestens“ vor der Zahl (#640).
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
 

@@ -153,7 +153,8 @@ return [{ json: {
   max_parallel_wanted: wanted,
   max_parallel_hard_limit: hardLimit,
   ab_split: Math.min(100, Math.max(0, Number(cfg.ab_split_gptlive_percent || 50))),
-  max_call_seconds: Math.max(60, Number(cfg.max_call_seconds || 600)),
+  // #640: gilt für Reservierung und Gespräch; 60 bis 1800, sonst Standard 600 (gleich in inbound.ts, ergebnisabgleich.ts)
+  max_call_seconds: Math.min(1800, Math.max(60, Number(cfg.max_call_seconds) || 600)),
   retry_hours: Math.max(1, Number(cfg.retry_hours || 24)),
   retry_slots: cfg.retry_slots || '09:00-11:30,13:00-15:00,15:00-16:45',
   timezone: tz,
@@ -757,6 +758,8 @@ return $('Confirm reservation').all().map((item) => {
     // #210/#212: Pflicht bei ausgehenden Anrufen; ohne gültige Kampagne bricht der Agent ab.
     campaign: sel.campaign,
     hormones_enabled: hormonesOn,
+    // #640: Gesprächsgrenze; fehlt sie, gilt im Agent STEPSALES_MAX_CALL_SECONDS
+    max_call_seconds: gateItems.length > 0 ? gateItems[0].json.max_call_seconds : undefined,
   };
   if (!sel.campaign || !sel.campaign.id || !sel.campaign_record_id) throw new Error('Kampagne zu Lead ' + sel.lead_id + ' fehlt – nicht gewählt (fail-closed)');
   return { json: {

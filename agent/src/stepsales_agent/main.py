@@ -32,7 +32,7 @@ from livekit.agents import (
 )
 
 from .auto_hangup import AutoHangup
-from .call_context import CallContext, MetadataError, hormones_flag, parse_metadata
+from .call_context import CallContext, MetadataError, call_seconds, hormones_flag, parse_metadata
 from .campaign import call_labels
 from .config import DEFAULT_BACKEND_MODEL, Settings, load_settings
 from .dnc_guard import DNC_FALLBACK_REASON, detects_dnc
@@ -486,7 +486,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         technical["reply_due"] = "true"
 
     async def _limit_duration() -> None:
-        await asyncio.sleep(settings.max_call_seconds)
+        await asyncio.sleep(call.max_call_seconds or settings.max_call_seconds)
         session.generate_reply(
             instructions=(
                 "Die maximale Gesprächszeit ist erreicht. Fasse in einem Satz zusammen, "
@@ -666,7 +666,9 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
             logger.exception("inbound lookup failed – continue as unknown caller")
     # #360: Schalter des Hormon-Moduls aus der ersten Suche (Config.hormones_enabled über n8n)
     hormones_on, hormone_warnings = hormones_flag(lookup.get("hormones_enabled"))
-    for warning in hormone_warnings:
+    # #640: Gesprächsgrenze aus derselben Antwort (Config.max_call_seconds)
+    max_seconds, seconds_warnings = call_seconds(lookup.get("max_call_seconds"))
+    for warning in (*hormone_warnings, *seconds_warnings):
         logger.warning("inbound context: %s", warning)
     agent = InboundAgent(
         instructions="",
@@ -680,7 +682,11 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     match = next(
         (m for m in lookup.get("matches") or [] if m.get("lead_id") == inbound.lead_id), None
     )
-    call = replace(match_to_context(call_id, caller_number, match), hormones_enabled=hormones_on)
+    call = replace(
+        match_to_context(call_id, caller_number, match),
+        hormones_enabled=hormones_on,
+        max_call_seconds=max_seconds,
+    )
     tag_session_start(ctx, settings, call, state)
     kwargs = {
         "inbound_situation": inbound_situation(lookup),
@@ -734,7 +740,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     session.generate_reply(instructions=INBOUND_NUDGE)
 
     async def _limit_duration() -> None:
-        await asyncio.sleep(settings.max_call_seconds)
+        await asyncio.sleep(call.max_call_seconds or settings.max_call_seconds)
         session.generate_reply(
             instructions=(
                 "Die maximale Gesprächszeit ist erreicht. Fasse in einem Satz zusammen, "

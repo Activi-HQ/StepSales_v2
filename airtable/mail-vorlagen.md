@@ -10,7 +10,9 @@ Stand: 2026-12-08 (#66, [ADR-0024](../docs/adr/0024-rechnungsversand-durch-strip
 
 Stand: 2026-12-10 (#231): „Mail senden“ kann im Quelltext eine Vorlage je Kampagne wählen und kennt drei Platzhalter für die Aktion. Noch nicht in n8n übernommen; das Feld `Mail-Vorlagen.Kampagne` ist in Airtable noch nicht angelegt. Kein Text unten wurde geändert, und keine Vorlage nutzt die neuen Platzhalter. Die Texte schreibt Denis.
 
-Platzhalter `{{…}}` füllt „StepSales – Mail senden“. Fehlt ein Wert (auch `{{signatur}}` aus `Config.mail_signatur`), wird nicht gesendet.
+Stand: 2026-12-22 (#627, Entscheidung Denis, 17:06 Uhr): `material_v1` nennt die empfohlenen Kanäle mit Leistung und Laufzeit, ohne Preis, statt der Pakete. **In Airtable noch nicht geändert**; den Text gibt Denis frei, das Ändern braucht „bestätige“.
+
+Platzhalter `{{…}}` füllt „StepSales – Mail senden“. Fehlt ein Wert (auch `{{signatur}}` aus `Config.mail_signatur`), wird nicht gesendet. Einzige Ausnahme (#627): Ist kein Rückruf vereinbart, entfällt im Text die ganze Zeile mit `{{rueckruf}}` samt Leerzeile davor. Der Satz muss darum in einer eigenen Zeile stehen.
 
 ## Vorlage je Kampagne und Platzhalter der Aktion (#231)
 
@@ -43,8 +45,8 @@ Eine Vorlage, die nur für eine andere Kampagne gilt, wird nie genommen. Ein Lea
 ```text
 Guten Tag {{ansprechpartner}},
 
-wie versprochen die Informationen zu unseren Paketen:
-{{paketuebersicht}}
+wie versprochen die Informationen zu den empfohlenen Kanälen:
+{{kanaluebersicht}}
 
 Ich melde mich am {{rueckruf}} wieder bei Ihnen.
 
@@ -54,6 +56,8 @@ StepSales, eine Marke der Step2Job GmbH
 
 {{signatur}}
 ```
+
+`{{kanaluebersicht}}`: eine Zeile je Kanal, zum Beispiel „- TEST-Portal, 30 Tage: Leistung A; Leistung B“ (fiktiv). Quelle: `Kanäle.Kanal`, `Laufzeit Tage`, `Leistungen`; nie ein Preis.
 
 ## `fu1_v1` (fu1)
 

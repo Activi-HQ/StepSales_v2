@@ -346,6 +346,8 @@ return [{ json: { callRec: callRec, hold: hold, response: ok({
   kampagne: kampagne,
   // #360: Hormon-Modul der Agentin; der Agent liest es nur aus der ersten Suche
   hormones_enabled: cfg.hormones_enabled === 'true',
+  // #640: Gesprächsgrenze, gleiche Regel wie im Dispatcher („Gate“); der Agent liest sie nur aus der ersten Suche
+  max_call_seconds: Math.min(1800, Math.max(60, Number(cfg.max_call_seconds) || 600)),
 }) } }];` } }
 });
 
