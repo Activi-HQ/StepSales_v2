@@ -20,7 +20,7 @@ from .call_context import INFERENCE_SIGNALS, CallContext
 from .campaign import AKTION_ERLAUBT, Campaign
 from .config import Settings
 from .hormones import VOICE_SECTION, backend_section
-from .strategies import COMMON_PROHIBITED, KAMPAGNE_1_PRODUKT, LONG_RUNNING_HINT
+from .strategies import COMMON_PROHIBITED, LONG_RUNNING_HINT
 
 _WOCHENTAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
@@ -167,8 +167,11 @@ INBOUND_STRATEGY_PENDING = (
 
 
 # Ohne Kampagne darf ein ausgehender Anruf nicht starten (call_context, fail-closed). Inbound kennt
-# die Kampagne erst nach der Zuordnung (#214); bis dahin bleibt der Produktsatz von Kampagne 1.
-INBOUND_PRODUCT_UNTIL_214 = KAMPAGNE_1_PRODUKT
+# die Kampagne erst nach der Zuordnung (#214); bis dahin gilt dieser Satz (#640, Wortlaut Denis).
+INBOUND_PRODUCT = (
+    "StepSales bringt Stellenanzeigen auf weitere Kanäle, damit mehr passende Bewerber sie sehen. "
+    "Was du konkret anbietest, weißt du erst, wenn der Anrufer zugeordnet ist."
+)
 
 
 def _owner(value: str | None, max_len: int = FIELD_MAX) -> str:
@@ -281,7 +284,7 @@ def voice_instructions(
     if ctx.call_type == "inbound":
         opening = _inbound_opening(s, inbound_situation or "unknown")
         strategy = inbound_strategy or INBOUND_STRATEGY_PENDING
-        product = INBOUND_PRODUCT_UNTIL_214
+        product = INBOUND_PRODUCT
     else:
         if ctx.campaign is None:
             # parse_metadata lässt das nicht zu; zweite Sicherung, falls ein Kontext anders entsteht

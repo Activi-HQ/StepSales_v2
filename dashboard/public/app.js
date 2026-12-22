@@ -470,6 +470,9 @@ function liveCard(key, src, body) {
   return el('article', { class: 'tile' }, [head, ...content]);
 }
 
+/** Zahl aus einer gedeckelten Abfrage: als Untergrenze kennzeichnen (#640). */
+const atLeast = (partial, text) => (partial ? t('live.atLeast', { n: text }) : text);
+
 function renderLive(live) {
   if (live === undefined) return; // lädt noch
   if (!live) {
@@ -489,10 +492,10 @@ function renderLive(live) {
         : el('p', { class: 'note', text: t('livekit.none') }),
     ]),
     liveCard('n8n', live.n8n, (d) => [
-      el('p', { class: 'note', text: t('n8n.summary', { a: int.format(d.active), i: int.format(d.inactive), e: int.format(d.errors24h) }) }),
+      el('p', { class: 'note', text: t('n8n.summary', { a: int.format(d.active), i: int.format(d.inactive), e: atLeast(d.errorsPartial, int.format(d.errors24h)) }) }),
       // Alle Workflows des Projekts (Filter im Worker), inaktive mit eigenem Badge am Ende.
       el('ul', { class: 'live-list' }, d.workflows.slice(0, 40).map((w) => el('li', { class: w.active ? '' : 'inactive' }, [
-        w.errors24h ? badge('critical', '!', int.format(w.errors24h)) : null,
+        w.errors24h ? badge('critical', '!', atLeast(d.errorsPartial, int.format(w.errors24h))) : null,
         w.active ? badge('good', '●', t('n8n.active')) : badge('neutral', '○', t('n8n.inactive')),
         document.createTextNode(` ${w.name}`),
         el('span', { class: 'muted', text: w.lastRun ? ` · ${dateTime(w.lastRun)} ${w.lastStatus}` : ` · ${t('n8n.never')}` }),
@@ -514,7 +517,7 @@ function renderLive(live) {
       d.testMode ? el('p', {}, [badge('neutral', 'i', t('stripe.testMode'))]) : null,
       el('p', { class: 'note', text: t('stripe.open', { n: int.format(d.open.count), sum: money(d.open.amount, d.currency) }) }),
       el('p', { class: d.overdue.count ? 'note warn' : 'note', text: t('stripe.overdue', { n: int.format(d.overdue.count), sum: money(d.overdue.amount, d.currency) }) }),
-      el('p', { class: 'note', text: t('stripe.paid', { n: int.format(d.paidThisMonth.count), sum: money(d.paidThisMonth.amount, d.currency) }) }),
+      el('p', { class: 'note', text: t('stripe.paid', { n: atLeast(d.paidThisMonth.partial, int.format(d.paidThisMonth.count)), sum: atLeast(d.paidThisMonth.partial, money(d.paidThisMonth.amount, d.currency)) }) }),
     ].filter(Boolean)),
   ]);
 }

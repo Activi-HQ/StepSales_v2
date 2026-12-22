@@ -51,6 +51,18 @@ def ki_choices() -> dict[str, list[str]]:
     return {key: list(fields[ref]["choices"]) for key, ref in KI_CHOICE_FIELDS.items()}
 
 
+def ki_datei_feld() -> str:
+    """Feld-ID von ``Kampagnen.Aufnahme-Datei``; leer, solange das Feld nicht angelegt ist."""
+    schema = json.loads((REPO / "airtable" / "schema.json").read_text(encoding="utf-8"))
+    for table in schema["tables"]:
+        for field in table["fields"]:
+            if (table["name"], field["name"]) == ("Kampagnen", "Aufnahme-Datei"):
+                if field["type"] != "multipleAttachments":
+                    raise ValueError("Kampagnen.Aufnahme-Datei ist kein Anhangfeld")
+                return field["id"]
+    return ""
+
+
 def _kampagnen_import(out: str) -> str:
     """Bettet Bibliothek, Schema und Auswahlwerte für „Kampagnen-Import“ ein (#245).
 
@@ -66,6 +78,7 @@ def _kampagnen_import(out: str) -> str:
     out = out.replace("__KAMPAGNE_SCHEMA__", _template_escape(schema))
     choices = json.dumps(ki_choices(), ensure_ascii=False)
     out = out.replace("__KI_CHOICES__", _template_escape(choices))
+    out = out.replace("__KI_DATEI_FELD__", f"'{ki_datei_feld()}'")
     left = sorted(set(re.findall(r"__[A-Z][A-Z_]*__", out)))
     if left:
         raise ValueError(f"Platzhalter nicht ersetzt in kampagnen-import: {', '.join(left)}")

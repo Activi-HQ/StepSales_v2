@@ -474,3 +474,115 @@ def test_action_placeholders_are_documented(mail_src: str) -> None:
     # kein Text einer Vorlage nutzt die neuen Platzhalter, solange der Owner keinen freigegeben hat
     for vid, body in _templates().items():
         assert "{{aktion_" not in body, vid
+
+
+# --- #627: Mail „Unterlagen“ mit den empfohlenen Kanälen, ohne Preis ----------------------------
+
+
+def _channel(n: int, **extra: Any) -> dict[str, Any]:
+    return {
+        "id": f"recKANALTEST0000{n}",
+        "Kanal": f"TEST-Portal {n}",
+        "Laufzeit Tage": 30,
+        "Leistungen": "- TEST Leistung A\nTEST Leistung B",
+        "Einkauf netto": 701,
+        "Listenpreis SC": 1203,
+        "Verkaufspreis netto": 997,
+        "Max Rabatt %": 7,
+        "Aktiv": True,
+        **extra,
+    }
+
+
+CHANNELS = [
+    _channel(1),
+    _channel(2, Kanal="TEST-Portal 2 (60 Tage)", **{"Laufzeit Tage": 60}),
+    _channel(3, Leistungen=None),
+    _channel(4, **{"Verkaufspreis netto": 500}),  # unter Einkauf: nicht anbietbar
+]
+IDS_627 = [c["id"] for c in CHANNELS]
+
+
+def _material(kanal_ids: Any = None, **args: Any) -> dict[str, Any]:
+    """„Follow-up: prepare“ für material; kein Paket ist aktiv (Stand in Airtable)."""
+    base = {"followup_type": "material", "email": "anna@example.invalid", "email_confirmed": True}
+    if kanal_ids is not None:
+        base["kanal_ids"] = kanal_ids
+    nodes = {
+        "Validate request": [
+            {"tool": "send_followup", "key": "call-TEST-0001:send_followup:3", "args": base | args}
+        ],
+        "Load config": config_rows(timezone="Europe/Berlin"),
+        "Get lead": [LEAD],
+        "Follow-up: find offer": [{}],
+        "Follow-up: list packages": [{}],
+        "Follow-up: list channels": CHANNELS,
+    }
+    return first_json(
+        run_node(extract_js(load_src("agent-tools.ts"), "Follow-up: prepare"), nodes=nodes)
+    )
+
+
+def _material_mail(mail_src: str, prepared: dict[str, Any]) -> dict[str, Any]:
+    template = {
+        "id": "recTPLTEST000005",
+        "Betreff": "TEST Infos",
+        "Text": _templates()["material_v1"],
+        "Aktiv": True,
+    }
+    return _render(mail_src, [template], zweck="material", extra_vars=prepared["vars"])
+
+
+@pytest.mark.parametrize("count", [1, 2, 3])
+def test_material_mail_lists_channels_without_price(mail_src: str, count: int) -> None:
+    prepared = _material(IDS_627[:count], agreed_next_contact="12.01.2027")
+    assert prepared["_action"] == "send", prepared
+    lines = [
+        "- TEST-Portal 1, 30 Tage: TEST Leistung A; TEST Leistung B",
+        "- TEST-Portal 2 (60 Tage): TEST Leistung A; TEST Leistung B",  # Laufzeit nicht doppelt
+        "- TEST-Portal 3, 30 Tage",  # Leistungen noch leer: Mail geht trotzdem raus
+    ][:count]
+    out = _material_mail(mail_src, prepared)
+    assert out["_action"] == "send", out
+    assert "\n".join(lines) + "\n\nIch melde mich am 12.01.2027 wieder" in out["_body"]
+    for internal in ("701", "1203", "997", "€", "netto", "Rabatt", "Paket"):
+        assert internal not in out["_body"]
+
+
+@pytest.mark.parametrize("contact", [None, "", "  "])
+def test_material_mail_without_callback_drops_the_sentence(
+    mail_src: str, contact: str | None
+) -> None:
+    out = _material_mail(mail_src, _material(IDS_627[:1], agreed_next_contact=contact))
+    assert out["_action"] == "send", out
+    assert "Ich melde mich" not in out["_body"] and "{{" not in out["_body"]
+    assert "TEST Leistung B\n\nFreundliche Grüße\n" in out["_body"]
+
+
+@pytest.mark.parametrize(
+    ("ids", "code"),
+    [
+        (None, "kanal_ids_missing"),  # Agent-Stand vor #627
+        ([], "kanal_ids_missing"),
+        ("recKANALTEST00001", "kanal_ids_missing"),  # keine Liste
+        ([IDS_627[0], IDS_627[0]], "kanal_ids_invalid"),
+        (IDS_627, "kanal_ids_invalid"),  # vier
+        (["recKANALTEST00009"], "kanal_not_found"),  # unbekannt; inaktive liefert Airtable nicht
+        ([IDS_627[0], "Freitext des Modells"], "kanal_not_found"),
+        ([IDS_627[3]], "kanal_not_found"),  # nicht anbietbar
+    ],
+)
+def test_material_without_valid_channels_is_rejected(ids: Any, code: str) -> None:
+    out = _material(ids)
+    assert out["_action"] == "reject"
+    assert out["_response"]["error"]["code"] == code
+    if code == "kanal_ids_missing":
+        assert "kanaele_empfehlen" in out["_response"]["error"]["message"]
+
+
+def test_only_active_channels_are_read_for_material() -> None:
+    src = load_src("agent-tools.ts")
+    start = src.index("name: 'Follow-up: list channels'")
+    assert "table: T_KANAELE" in src[start : start + 400]
+    assert "filterByFormula: '{Aktiv}'" in src[start : start + 400]
+    assert "fuPackages.to(fuChannels.to(fuPrepare" in src

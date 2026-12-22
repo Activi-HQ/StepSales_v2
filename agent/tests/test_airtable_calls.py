@@ -113,6 +113,7 @@ def test_return_all_defaults_to_true_when_missing() -> None:
 def test_direct_http_calls_to_airtable() -> None:
     found = {f: [h.name for h in ac.parse(f).http_airtable] for f in FILES}
     assert {f: names for f, names in found.items() if names} == {
+        "kampagnen-import.ts": ["Aufnahme-Datei anhängen"],
         "lead-quellen-theirstack.ts": ["Datensatz hochladen"],
         "nach-zahlung.ts": ["Upload file"],
         "theirstack-import.ts": ["Datensatz hochladen"],
@@ -288,7 +289,7 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("dispatcher.ts", "dial_failed", {"k": 1}, 19),
         ("agent-tools.ts", "log_call_outcome", {}, 5),
         ("agent-tools.ts", "create_offer", {}, 9),
-        ("agent-tools.ts", "send_followup", {}, 14),  # darin „Mail senden“ mit 8
+        ("agent-tools.ts", "send_followup", {}, 15),  # darin „Mail senden“ mit 8
         ("agent-tools.ts", "send_payment_link_failed", {}, 14),
         ("mail-senden.ts", "sent", {}, 8),  # seit #231 mit „Find offer“ und „Find action“
         ("inbound.ts", "lookup_known", {}, 10),
@@ -313,9 +314,9 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         # seit #501 mit „Config lesen“
         ("leads-aus-firmen.ts", "build", ac.EXAMPLE_VARS["leads-aus-firmen.ts"], 65),
         ("kampagnen-import.ts", "check", {}, 4),  # „nur prüfen“ liest vier Tabellen
-        ("kampagnen-import.ts", "create", {"lf": 1, "ak": 1}, 10),
-        ("kampagnen-import.ts", "create", ac.EXAMPLE_VARS["kampagnen-import.ts"], 58),
-        ("kampagnen-import.ts", "add", {"lf": 2, "ak": 0}, 10),
+        ("kampagnen-import.ts", "create", {"lf": 1, "ak": 1}, 11),
+        ("kampagnen-import.ts", "create", ac.EXAMPLE_VARS["kampagnen-import.ts"], 59),
+        ("kampagnen-import.ts", "add", {"lf": 2, "ak": 0}, 11),
     ],
 )
 def test_requests_per_path(filename: str, path: str, values: dict[str, int], expected: int) -> None:

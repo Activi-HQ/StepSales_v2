@@ -11,6 +11,7 @@ Alle Agents laufen aus demselben Code (ADR-0003, ADR-0021):
 
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass
 from typing import Literal
@@ -83,9 +84,12 @@ def _env_float(name: str, default: float) -> float:
     if raw is None:
         return default
     try:
-        return float(raw)
+        value = float(raw)
     except ValueError as exc:
         raise ConfigError(f"{name} muss eine Zahl sein, ist aber {raw!r}") from exc
+    if not math.isfinite(value):  # "inf"/"nan" schalteten die Gesprächsgrenze ab (#640)
+        raise ConfigError(f"{name} muss eine endliche Zahl sein, ist aber {raw!r}")
+    return value
 
 
 def _drop_blank_openai_base_url() -> None:
