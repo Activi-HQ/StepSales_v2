@@ -81,7 +81,7 @@ jobs:
           [ -s "$aus/antwort.md" ] || { echo "**Fehler:** keine Antwort (Code $code)." > "$aus/antwort.md"; code=1; }
           git add --all
           git diff --cached --binary > "$aus/aenderung.patch"
-          if grep -qrF -- "$ANTHROPIC_API_KEY" "$aus"; then
+          if [ -n "$ANTHROPIC_API_KEY" ] && grep -qrF -- "$ANTHROPIC_API_KEY" "$aus"; then
             rm -r "$aus"
             echo "::error::Der API-Schlüssel steht in der Ausgabe, nichts wird weitergegeben."
             exit 1
@@ -137,5 +137,5 @@ jobs:
               fuss="[PR öffnen](https://github.com/$GH_REPO/compare/main...$BRANCH?quick_pull=1) · $fuss"
             fi
           fi
-          { head -c 60000 "$aus/antwort.md"; printf '\n\n---\n%s\n' "$fuss"; } > "$RUNNER_TEMP/kommentar.md"
+          { jq -Rrs '.[0:60000]' "$aus/antwort.md"; printf '\n\n---\n%s\n' "$fuss"; } > "$RUNNER_TEMP/kommentar.md"
           gh issue comment "$NR" --body-file "$RUNNER_TEMP/kommentar.md"
