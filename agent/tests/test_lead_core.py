@@ -1904,6 +1904,8 @@ RE_RESET = {
     "Rückruf am": None,
     "Prüfung Entscheidung": None,
     "Prüfung Gründe": "",
+    # #629: ab hier zählt die Löschfrist
+    "Neuanlauf am": NOW,
 }
 
 
@@ -2497,3 +2499,88 @@ def test_restart_keeps_the_leads_number_when_the_new_ad_has_none() -> None:
     assert "no_phone_from_ad" not in upd["Eligibility Gründe"]
     # ohne Nummer am Lead und in den Anzeigen: kein Neuanlauf
     assert not _restarted(_re_update(_re_build(ads, [_re_lead(Telefon="")])))
+
+
+# ---- #629: Neuanlauf und Löschfrist ----
+
+
+def test_restart_notes_its_time_for_the_deletion_period() -> None:
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead()]))
+    assert _restarted(upd) and upd["Neuanlauf am"] == NOW
+    # ein laufender Lead bekommt die neue Anzeige nur angehängt: kein Neuanlauf, kein Zeitpunkt
+    running = _re_lead(Status="reached", Versuche=1)
+    running["Nächster Schritt"] = None
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [running]))
+    assert not _restarted(upd) and "Neuanlauf am" not in upd
+
+
+RE_EMPTIED = {"Telefon": "", "Ansprechpartner": "", "Rolle": "", "E-Mail": "", "Wählbar": False}
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["new", "reached", "qualified", "proposal_pending", "second_call_scheduled", "negotiating"],
+)
+def test_lead_emptied_by_the_deletion_period_is_restarted(status: str) -> None:
+    # Die Löschfrist hat den Lead geleert; sein Status sagt weiter „läuft“.
+    # Niemand kann ihn anrufen.
+    lead = _re_lead(Status=status, Versuche=0, **RE_EMPTIED)
+    lead["Nächster Schritt"] = None
+    ad2 = _re_new_ad() | {"Kontakt Name": "Frau Neu", "Kontakt E-Mail": "neu@example.test"}
+    upd = _re_update(_re_build([_re_old_ad(), ad2], [lead]))
+    assert _restarted(upd), upd
+    assert upd["Neuanlauf am"] == NOW
+    # die Kontaktdaten kommen aus den Anzeigen zurück
+    assert upd["Telefon"] == "+49300000001"
+    assert upd["Ansprechpartner"] == "Frau Neu"
+    assert upd["E-Mail"] == "neu@example.test"
+    assert upd["Anzeige"] == ["recA2", "recA1"]
+
+
+def test_emptied_lead_with_an_old_callback_date_is_restarted() -> None:
+    lead = _re_lead(Status="reached", Versuche=1, **RE_EMPTIED)
+    lead["Nächster Schritt"] = None
+    lead["Rückruf am"] = "2026-12-02T10:00:00+01:00"
+    assert _restarted(_re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead])))
+
+
+@pytest.mark.parametrize(
+    "left",
+    [{"Telefon": "+49300000001"}, {"Ansprechpartner": "Herr Alt"}, {"E-Mail": "a@example.test"}],
+)
+def test_running_lead_with_contact_data_is_not_restarted(left: dict) -> None:
+    # Nicht geleert: Es steht noch etwas da, also läuft der Lead; die Anzeige wird nur angehängt.
+    lead = _re_lead(Status="new", Versuche=0, **(RE_EMPTIED | left))
+    lead["Nächster Schritt"] = None
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead]))
+    assert not _restarted(upd) and "Neuanlauf am" not in upd
+    assert upd["Anzeige"] == ["recA1", "recA2"]
+
+
+@pytest.mark.parametrize(
+    "status", ["verbally_closed", "payment_pending", "paid", "onboarding_pending"]
+)
+def test_emptied_customer_in_the_making_is_not_restarted(status: str) -> None:
+    lead = _re_lead(Status=status, **RE_EMPTIED)
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead]))
+    assert not _restarted(upd), upd
+
+
+@pytest.mark.parametrize("lead", [{"DNC": True}, {"Status": "dnc"}])
+def test_emptied_lead_with_dnc_stays_blocked(lead: dict) -> None:
+    # Bei DNC bleibt nur die Nummer stehen (ADR-0026); auch ganz ohne Kontaktdaten: kein Neuanlauf.
+    for phone in ("+49300000001", ""):
+        row = _re_lead(**(RE_EMPTIED | {"Status": "new", "Telefon": phone} | lead))
+        r = _re_build([_re_old_ad(), _re_new_ad()], [row])
+        assert not r["create"]
+        assert not any(_restarted(u) for u in r["update"]), r
+
+
+def test_emptied_lead_without_a_number_in_the_ads_is_not_restarted_and_ad_stays_new() -> None:
+    ads = [_re_old_ad() | {"Kontakt Telefon": ""}, _re_new_ad(**{"Kontakt Telefon": ""})]
+    lead = _re_lead(Status="new", Versuche=0, **RE_EMPTIED)
+    lead["Nächster Schritt"] = None
+    upd = _re_update(_re_build(ads, [lead]))
+    assert not _restarted(upd)
+    # nicht angehängt: Die Anzeige bleibt neu und kann auslösen, sobald eine Nummer da ist
+    assert "recA2" not in upd.get("Anzeige", [])

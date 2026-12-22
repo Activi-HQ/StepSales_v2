@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 from n8n_code import config_rows, extract_js, first_json, load_src, run_node
+from test_lead_core import NOW as CORE_NOW
+from test_lead_core import _re_build, _re_lead, _re_new_ad, _re_old_ad, _re_update, _restarted
 
 NOW = "2026-12-08T03:15:00+01:00"
 
@@ -599,3 +601,76 @@ def test_data_documentation_names_every_place() -> None:
         assert f"`{name}`" in section, name
     for word in ("StepSales TheirStack-Puffer", "theirstack_puffer_tage", "#153", "#258"):
         assert word in section, word
+
+
+# ---- #629: Ein Neuanlauf (Wiederansprache, #501) beginnt die Frist neu ----
+
+OLD = {"Erstellt am": "2026-01-01T00:00:00.000Z", "Letzter Versuch": "2026-01-10T09:00:00.000Z"}
+SIX = {"loeschfrist_nicht_kunde_monate": "6", "loeschung_aktiv": "true"}
+
+
+@pytest.mark.parametrize("ab", ["letzter_kontakt", "import"])
+def test_restart_begins_the_deadline_again(src: str, ab: str) -> None:
+    cfg = SIX | {"loeschfrist_nicht_kunde_ab": ab}
+    lead = _lead("recA", Status="new", **OLD)
+    assert _plan(src, [lead], **cfg)["count"] == 1
+    fresh = lead | {"Neuanlauf am": "2026-12-07T08:00:00.000Z"}
+    assert _plan(src, [fresh], **cfg)["count"] == 0
+    # nach Ablauf der Frist ab dem Neuanlauf wird geleert wie sonst
+    stale = lead | {"Neuanlauf am": "2026-05-01T08:00:00.000Z"}
+    assert [u["id"] for u in _plan(src, [stale], **cfg)["updates"]] == ["recA"]
+
+
+def test_later_contact_still_counts_after_a_restart(src: str) -> None:
+    lead = _lead(
+        "recA",
+        Status="reached",
+        **{
+            "Erstellt am": "2026-01-01T00:00:00.000Z",
+            "Neuanlauf am": "2026-03-01T08:00:00.000Z",
+            "Letzter Versuch": "2026-10-01T09:00:00.000Z",
+        },
+    )
+    assert _plan(src, [lead], **SIX)["count"] == 0
+
+
+@pytest.mark.parametrize("bad", ["", None, "gestern", 5])
+def test_unreadable_restart_time_changes_nothing(src: str, bad: Any) -> None:
+    lead = _lead("recA", Status="new", **OLD, **{"Neuanlauf am": bad})
+    assert _plan(src, [lead], **SIX)["count"] == 1
+
+
+def test_find_leads_reads_the_restart_time(src: str) -> None:
+    start = src.index("name: 'Find leads'")
+    fields = re.search(r"fields: \[([^\]]*)\]", src[start:]).group(1)
+    assert "'Neuanlauf am'" in fields
+
+
+def test_restarted_lead_is_not_emptied_the_next_night(src: str) -> None:
+    """Die ganze Kette: Neuanlauf in lead-core, in der Nacht danach „Plan deletion“."""
+    lead = _re_lead(**OLD)
+    # vor dem Neuanlauf ist der Lead fällig: letzter Kontakt vor elf Monaten
+    assert _plan(src, [lead], **SIX)["count"] == 1
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [lead]))
+    assert _restarted(upd) and upd["Neuanlauf am"] == CORE_NOW
+    after = lead | upd
+    out = _plan(src, [after], **SIX)
+    assert out["count"] == 0 and out["updates"] == []
+    # ohne den Zeitpunkt des Neuanlaufs wäre er geleert worden (der Fehler aus #629)
+    broken = {k: v for k, v in after.items() if k != "Neuanlauf am"}
+    assert [u["id"] for u in _plan(src, [broken], **SIX)["updates"]] == ["recL1"]
+
+
+def test_emptied_lead_is_restarted_by_the_next_new_ad(src: str) -> None:
+    """Die Kette anders herum: erst leert die Löschfrist, dann kommt eine neue Anzeige."""
+    lead = _re_lead(Status="new", Versuche=0, **OLD)
+    lead["Nächster Schritt"] = None
+    out = _plan(src, [lead], **SIX)
+    assert out["count"] == 1
+    emptied = lead | out["updates"][0]
+    assert emptied["Telefon"] == "" and emptied["Ansprechpartner"] == ""
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [emptied]))
+    assert _restarted(upd), upd
+    assert upd["Telefon"] == "+49300000001"
+    # und die Frist beginnt neu
+    assert _plan(src, [emptied | upd], **SIX)["count"] == 0

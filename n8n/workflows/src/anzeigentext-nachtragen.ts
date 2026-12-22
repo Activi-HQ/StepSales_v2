@@ -23,7 +23,7 @@ const PRE = `// StepSales lead core (T4, ADR-0015, docs/lead-intelligence/LEAD_D
 // nodes (adapters / dedupe) and unit-tested from agent/tests/test_lead_core.py.
 // Plain JS on purpose: n8n Code nodes run JavaScript, and the test runner executes it as is.
 
-const LEAD_CORE_VERSION = '2026-12-22.7';
+const LEAD_CORE_VERSION = '2026-12-22.8';
 const SOURCES = ['stellenanzeigen', 'stepstone', 'indeed'];
 
 const UMLAUT = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss' };
@@ -1618,9 +1618,24 @@ function arr(v) { return Array.isArray(v) ? v : (v == null || v === '' ? [] : [v
 //   together, and DNC at one of them blocks). The lead is judged like a new one and goes back to a human: Status new,
 //   Wählbar off, attempts 0, the old review decision cleared. Calls stay as history (table Anrufe,
 //   Letzter Versuch), and so do the ads linked before (behind the new ones).
+// - #629: the restart writes its time to 'Neuanlauf am'. The deletion period (#154, "Löschfrist Leads")
+//   counts from there (decision Denis 2026-12-22); otherwise it would empty the restarted lead in
+//   the next night, because 'Letzter Versuch' and 'Erstellt am' are old.
+// - #629: a lead the deletion period has emptied (no number, no contact person, no role, no e-mail)
+//   cannot be called and is not running, whatever its status says: a new ad restarts it and the
+//   contact data come from the ads again. Customers in the making are never restarted this way.
 // inactive: Agent-Tools sets it when the attempts are used up (ADR-0016)
 const REAPPROACH_FINISHED = ['closed_lost', 'no_fit', 'fulfilled', 'inactive'];
 const REAPPROACH_EXHAUSTED = ['new', 'reached'];
+// #629: statuses of a lead that is still worked on and has not bought. Emptied, it counts as finished.
+const REAPPROACH_OPEN = ['new', 'reached', 'qualified', 'proposal_pending', 'second_call_scheduled', 'negotiating'];
+const REAPPROACH_CONTACT = ['Telefon', 'Ansprechpartner', 'Rolle', 'E-Mail'];
+
+// #629: emptied by the deletion period: none of the contact fields it clears is left.
+function leadEmptied(lead) {
+  const l = lead || {};
+  return REAPPROACH_CONTACT.every((k) => !cleanText(l[k]));
+}
 
 function ms(v) {
   const t = Date.parse(v || '');
@@ -1645,6 +1660,8 @@ function leadFinished(lead, maxAttempts, now) {
   const l = lead || {};
   const status = cleanText(l['Status']);
   if (REAPPROACH_FINISHED.includes(status)) return true;
+  // #629: nobody can call an emptied lead; a callback that is still noted does not keep it running
+  if (REAPPROACH_OPEN.includes(status) && leadEmptied(l)) return true;
   if (!REAPPROACH_EXHAUSTED.includes(status)) return false;
   const used = l['Versuche'];
   if (!(typeof maxAttempts === 'number' && maxAttempts >= 1 && typeof used === 'number' && used >= maxAttempts)) return false;
@@ -1879,6 +1896,8 @@ function buildLeadRows(firmen, anzeigen, leads, opts) {
       const row = Object.assign({ id: existing.id }, common, {
         'Status': 'new', 'Wählbar': false, 'Versuche': 0, 'Nächster Versuch': null, 'Nächster Schritt': null, 'Rückruf am': null,
         'Prüfung Entscheidung': null, 'Prüfung Gründe': '',
+        // #629: the deletion period counts from the restart
+        'Neuanlauf am': now,
         'Anzeige': newAds.map((p) => p.id).concat(linkedAds.filter((id) => !newAds.some((p) => p.id === id))), 'Anzeigen-Titel': ad.title || '', 'Anzeigen-Datum': toIsoDate(ad.published_at) || null,
         'Quelle Portal': [...new Set(ps.map((p) => p.source))].join(', '),
         'Aktiv am Rekrutieren': signals.some((s) => s.id === 'active_recruiting'),

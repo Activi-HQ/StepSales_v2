@@ -184,6 +184,20 @@ Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uh
 
 **Abgleich mit Airtable am 2026-12-14 (nur gelesen):** 23 Tabellen und 389 Felder, IDs, Namen und Typen gleich `schema.json`. Die neun Felder heißen wie oben; die Nachschlagefelder zeigen über `Anzeige` auf `fldb5eKbkZ2GkK87U` und `fldM1Cr4UaGrmPzqV`; die zwei Auswahlwerte `theirstack` haben die IDs von oben. Die Beschreibung der Tabelle `Stellenanzeigen` in Airtable sagt weiter „kein Volltext“; das stimmt seit ADR-0023 nicht mehr (Regel 13) und ist dort noch zu berichtigen (Schreiben in Airtable, braucht ein „bestätige“).
 
+## Neuanlauf: Zeitpunkt am Lead (Issue #629) – Vorschlag, in Airtable noch nicht angelegt
+
+**Nur Quelltext. Das Feld ist in Airtable nicht angelegt; Anlegen braucht „bestätige“.** `schema.json` enthält es deshalb nicht; die Feld-ID kommt nach dem Anlegen dazu.
+
+| Feld an `Leads` | Typ | Schreibt | Zweck |
+| --- | --- | --- | --- |
+| `Neuanlauf am` | Datum mit Uhrzeit | `lead-core` (`buildLeadRows`), nur beim Neuanlauf der Wiederansprache (#501) | Zeitpunkt des letzten Neuanlaufs. „Löschfrist Leads“ rechnet die Frist ab hier neu, bei beiden Startpunkten (`letzter_kontakt` und `import`); ein späterer `Letzter Versuch` zählt weiter. Nicht von Hand ändern |
+
+Regeln:
+
+- Grund (#629): `Letzter Versuch` und `Erstellt am` bleiben beim Neuanlauf stehen. Ohne dieses Feld leert die Löschfrist einen neu gestarteten Lead mit altem letzten Kontakt in der nächsten Nacht. Entscheidung Denis, Chat, 2026-12-22, 15:16 Uhr (laut #629): Mit dem Neuanlauf beginnt die Löschfrist neu. Datenschutzrechtlich nicht geprüft.
+- Reihenfolge: Das Feld muss in Airtable stehen, **bevor** „Löschfrist Leads“ mit diesem Stand nach n8n übernommen wird (der Node „Find leads“ nennt das Feld in seiner Feldliste; fehlt es, scheitert der Lauf, und es wird nichts geleert) und **bevor** `wiederansprache_ab` angelegt wird (der Neuanlauf schreibt das Feld; fehlt es, scheitert das Schreiben der Leads).
+- Geleerter Lead: Hat die Löschfrist einen Lead geleert (`Telefon`, `Ansprechpartner`, `Rolle` und `E-Mail` leer) und steht er noch auf `new`, `reached`, `qualified`, `proposal_pending`, `second_call_scheduled` oder `negotiating`, gilt er für die Wiederansprache als abgeschlossen: Eine neue Anzeige startet ihn neu, die Kontaktdaten kommen aus den Anzeigen. DNC bleibt gesperrt; `verbally_closed`, `payment_pending`, `paid` und `onboarding_pending` werden so nicht neu gestartet. Annahme von Claude, nicht einzeln entschieden: woran „geleert“ erkannt wird (die vier Felder; ein Lead, der nie Kontaktdaten hatte, sieht genauso aus und wird ebenso behandelt) und die Liste der Status.
+
 ## Leads in der Prüfung: Entscheidung eines Menschen (ADR-0029 Punkte 4 bis 7, Issue #288)
 
 Angelegt am 2026-12-10 zwischen 15:03 und 15:05 Uhr (Europe/Sarajevo) nach der Freigabe von Denis im Chat (15:02 Uhr, für „Anlegen von Feldern in Airtable“ zu #288). Alle Felder leer; vorher und nachher gelesen. `schema.json` enthält die Feld-IDs.
@@ -774,7 +788,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | max_parallel_calls | 1 | Gleichzeitige Anrufe (Wunsch). Wirksam ist höchstens `max_parallel_hard_limit` ([ADR-0020](../docs/adr/0020-dispatcher-sofort-nachfuellen-und-leitungsgrenze.md)) |
 | max_parallel_hard_limit | 3 (Standard im Code, Schlüssel am 2026-12-02 nicht in Airtable) | Obergrenze der gleichzeitigen Anrufe; im Code nie über 20. Vom Dispatcher in n8n gelesen seit 2026-12-02 |
 | loeschfrist_nicht_kunde_monate | 6 (gesetzt 2026-12-17, Entscheidung Denis vom 2026-12-16, #466; davor 60 als Platzhalter; leer → 60) | Monate bis zum Leeren der Personendaten von Leads ohne Kauf, 1–120 (#154, ADR-0026) |
-| wiederansprache_ab | *(leer; **nicht angelegt**, Vorschlag aus #501; Anlegen braucht „bestätige“)* | „Leads aus Firmen“: Zeitpunkt, ab dem die Wiederansprache gilt (#501). Datum (`2026-12-23`) oder Zeitstempel (`2026-12-23T08:00:00+01:00`). Nur Anzeigen, die Airtable danach angelegt hat, starten einen abgeschlossenen Lead neu. Leer, fehlend, doppelt oder kein Datum = aus: Kein Lead wird neu gestartet. Der Wert ist der Schutz davor, dass der erste Lauf nach dem Einbau den Bestand zurücksetzt; er gehört auf den Zeitpunkt der Übernahme nach n8n oder später, nie in die Vergangenheit |
+| wiederansprache_ab | *(leer; **nicht angelegt**, Vorschlag aus #501; Anlegen braucht „bestätige“; vorher `Leads.Neuanlauf am` anlegen, #629)* | „Leads aus Firmen“: Zeitpunkt, ab dem die Wiederansprache gilt (#501). Datum (`2026-12-23`) oder Zeitstempel (`2026-12-23T08:00:00+01:00`). Nur Anzeigen, die Airtable danach angelegt hat, starten einen abgeschlossenen Lead neu. Leer, fehlend, doppelt oder kein Datum = aus: Kein Lead wird neu gestartet. Der Wert ist der Schutz davor, dass der erste Lauf nach dem Einbau den Bestand zurücksetzt; er gehört auf den Zeitpunkt der Übernahme nach n8n oder später, nie in die Vergangenheit |
 | loeschfrist_nicht_kunde_ab | letzter_kontakt (gesetzt 2026-12-08) | Startpunkt der Frist: `letzter_kontakt` oder `import` (#154) |
 | loeschung_aktiv | false (gesetzt 2026-12-08; leer = Probelauf) | Nur `true` leert Daten; sonst nur Zählung im Fehler-Log (#154) |
 | suchbegriffe_automatik_aktiv | false | Nur `true` lässt „Vorschlag umsetzen“ schreiben (Suchbegriffe einer Lead-Regel, Status der Vorschläge); sonst zählt der Lauf nur und schreibt eine Zeile je Tag ins Fehler-Log (#205, ADR-0031) |
