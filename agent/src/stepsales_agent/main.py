@@ -35,6 +35,7 @@ from .call_context import CallContext, MetadataError, hormones_flag, parse_metad
 from .campaign import call_labels
 from .config import DEFAULT_BACKEND_MODEL, Settings, load_settings
 from .dnc_guard import DNC_FALLBACK_REASON, detects_dnc
+from .dnc_marker import DncMarker
 from .hormones import HormoneController
 from .inbound import InboundAgent, InboundState, match_to_context
 from .models import build_llm, build_vad
@@ -223,7 +224,8 @@ async def _report_technical_outcome(
         state.outcome_logged = True
         state.outcome = outcome
     except (ToolRejected, ToolsUnavailable):
-        # n8n-Ergebnisabgleich findet Anrufe ohne Ergebnis und setzt sie auf Prüfung
+        # n8n-Ergebnisabgleich findet Anrufe ohne Ergebnis und setzt sie auf Prüfung. Einen
+        # Sperrwunsch über einem älteren Ergebnis sieht er nicht: dafür das Merkmal (#532).
         logger.exception("could not report technical outcome")
 
 
@@ -364,12 +366,17 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     hangup = AutoHangup(state, lambda: ctx.shutdown("auto hangup after outcome"))
     recorder = TranscriptRecorder()
     transcripts = transcript_client(settings, call.call_id)
+    marker = DncMarker(ctx, client, call_id=call.call_id, enabled=not settings.web_test)
 
     async def on_shutdown() -> None:
         if watchdog is not None:
             watchdog.cancel()
         hangup.cancel()
-        await _report_technical_outcome(client, state, *fallback_outcome(technical))
+        # #532: Merkmal am Raum parallel zur Meldung, damit n8n ein gescheitertes Hochstufen sieht
+        await asyncio.gather(
+            marker.ensure(technical),
+            _report_technical_outcome(client, state, *fallback_outcome(technical)),
+        )
         await _close_quietly(client)
         if tracer is not None:
             tracer.force_flush()
@@ -413,6 +420,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     @session.on("conversation_item_added")
     def _on_item(ev: Any) -> None:
         on_conversation_item(ev.item, technical)
+        marker.schedule(technical)
 
     agent = SalesAgent(
         instructions=instructions,
@@ -595,12 +603,16 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     watchdog: asyncio.Task[None] | None = None
     recorder = TranscriptRecorder()
     transcripts = transcript_client(settings, call_id)
+    marker = DncMarker(ctx, tools_client, call_id=call_id, enabled=not settings.web_test)
 
     async def on_shutdown() -> None:
         if watchdog is not None:
             watchdog.cancel()
         hangup.cancel()
-        await _report_technical_outcome(tools_client, state, *fallback_outcome(technical))
+        await asyncio.gather(
+            marker.ensure(technical),
+            _report_technical_outcome(tools_client, state, *fallback_outcome(technical)),
+        )
         await _close_quietly(tools_client, inbound_client)
         try:
             await ctx.delete_room()
@@ -678,6 +690,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     @session.on("conversation_item_added")
     def _on_item(ev: Any) -> None:
         on_conversation_item(ev.item, technical)
+        marker.schedule(technical)
 
     await session.start(
         agent=agent,
