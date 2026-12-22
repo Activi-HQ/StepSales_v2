@@ -589,6 +589,19 @@ Offene Schritte bis zum Betrieb (Agent, n8n, Airtable, Dashboard, Einschalten, D
 
 Rückfall: `Config.hormones_enabled` auf `false` setzen oder löschen (wirkt ab dem nächsten Anruf); sonst Quelltext von `main` vor diesem PR übernehmen.
 
+## Quelltext weiter als n8n: Gesprächsgrenze aus Config (#640, 2026-12-22)
+
+Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
+
+- „Dispatcher“: „Gate“ begrenzt `max_call_seconds` auf 60 bis 1800 (leer, `0` oder keine Zahl → 600), „Build dispatch“ schreibt den Wert in die Metadaten.
+- „Inbound“: „Lookup: build“ gibt `max_call_seconds` in der Antwort von `lookup_caller` zurück.
+- „Ergebnisabgleich“: „Find calls without result“ rechnet mit derselben Regel. Vorher hätte ein negativer Wert laufende Anrufe als fehlgeschlagen markieren können.
+- Kein neuer Node, kein neuer Airtable-Aufruf.
+- Reihenfolge: zuerst beide Agents mit #640 deployen, dann die Workflows übernehmen. Ein alter Agent ignoriert das Feld, ein neuer Agent kommt ohne es aus. `Config.max_call_seconds` erst danach ändern.
+- Tests: `agent/tests/test_gespraechsdauer.py`.
+
+Rückfall: Quelltext von `main` vor diesem PR übernehmen; der Agent nutzt dann wieder `STEPSALES_MAX_CALL_SECONDS`.
+
 ## Quelltext weiter als n8n: Mail-Vorlagen und Follow-ups je Kampagne (#231, 2026-12-10)
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel. Die zwei Felder dazu (`Mail-Vorlagen.Kampagne`, `Kampagnen.Follow-up Abstände Tage`) sind in Airtable noch nicht angelegt (Vorschlag in `airtable/schema.md`). Der Quelltext liest sie per Name und läuft ohne sie wie bisher.

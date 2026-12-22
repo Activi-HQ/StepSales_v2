@@ -126,6 +126,17 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 
 Was das Modul tut: [`docs/technik/08-hormone.md`](../technik/08-hormone.md). Der Quelltext des Dispatchers sendet das Feld seit PR 2 zu #360 immer als Boolean („Gate“ → „Build dispatch“); in n8n ist das noch nicht übernommen.
 
+### Optional: Gesprächsgrenze (#640)
+
+| Feld | Regel |
+| --- | --- |
+| max_call_seconds | Zahl von 60 bis 1800 aus `Config.max_call_seconds`. Nach so vielen Sekunden fordert der Agent zum Abschluss auf, 90 Sekunden später legt er auf. Fehlt das Feld (Dispatcher vor #640) oder ist es ungültig, gilt `STEPSALES_MAX_CALL_SECONDS` (Standard 600); ein ungültiger Wert erscheint als Warnung im Log. **Nie Abbruch, nie ohne Grenze.** |
+
+- „Gate“ macht aus dem Config-Wert immer eine gültige Zahl: leer, `0` oder keine Zahl → 600, unter 60 (auch negativ) → 60, über 1800 → 1800. Aus derselben Zahl rechnet „Select calls“ die Reservierung (Grenze plus 10 Minuten). „Ergebnisabgleich“ wendet dieselbe Regel an und wartet ab Anrufbeginn die Grenze plus 15 Minuten. Wählen (höchstens 60 Sekunden), Mailbox-Erkennung und die 90 Sekunden Nachlauf passen in beide Zuschläge.
+- 1800 ist eine technische Obergrenze: Mit Nachlauf bleibt ein eingehendes Gespräch damit unter der Sperre des Leads (`Config.inbound_hold_minutes`, Standard 60 Minuten).
+- Inbound bekommt den Wert über `lookup_caller` ([Inbound-Vertrag](inbound-webhook.md)).
+- Ausrollen: zuerst den Agent deployen, dann die Workflows übernehmen. Umgekehrt geht nichts kaputt; ein Agent vor #640 ignoriert das Feld und nutzt weiter seine Umgebung.
+
 **Fail-closed:** Fehlt ein Pflichtfeld oder ist es ungültig, beendet der Agent den Job ohne zu wählen.
 Solange `STEPSALES_TEST_CALLS_ONLY` nicht `false` ist, werden nur Aufträge mit `test: true` angerufen.
 

@@ -137,7 +137,7 @@ Alle Regeln und Fehlercodes: [`tools-webhook.md`](../contracts/tools-webhook.md)
 | **Eingaben** | `tool` (`lookup_caller`, `link_inbound_call`, `create_inbound_lead`), `call_id`, `agent` = `stepsales-inbound`, `args` ([`inbound-webhook.md`](../contracts/inbound-webhook.md)). Aus Airtable: `Config`, `Leads`, `Anrufe`, `Stellenanzeigen`, `Kampagnen`, `Leitfäden`, `Aktionen` |
 | **Ausgaben** | Antwort mit Treffern, Hinweis und `kampagne`. `Anrufe`: Upsert über `Call-ID` mit `Typ` = `inbound`. `Leads`: `Reserviert bis` (sperrt den Lead für den Dispatcher); bei `create_inbound_lead` ein neuer Lead, nicht wählbar |
 | **Fehlerfall** | Ungültige Anfrage: 400. Ein Lesefehler bei Kampagnen, Leitfäden, Aktionen oder Anzeigen bricht nicht ab: Die Zuordnung läuft weiter, `kampagne` und Anzeigentext sind dann leer und die Agentin bleibt im neutralen Ablauf |
-| **Config** | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`, `hormones_enabled` (nur weitergereicht, #360) |
+| **Config** | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`, `hormones_enabled` (nur weitergereicht, #360), `max_call_seconds` (nur weitergereicht, #640) |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Tools Secret“ |
 
 Der Code, der die Kampagne auswählt, ist eine wörtliche Kopie aus `dispatcher.ts`. Ein Test schlägt fehl, wenn beide auseinanderlaufen (`agent/tests/test_n8n_inbound_kampagne.py`).
@@ -434,7 +434,7 @@ Ermittelt mit derselben Suche wie in [`agent/tests/test_config_keys.py`](../../a
 | Mail senden | 8 | `mail_dienst`, `absender_name`, `absender_adresse`, `reply_to`, `mail_bcc_intern`, `mail_signatur`, `test_mode`, `timezone` (seit #231) |
 | Zahlung | 7 | `payment_enabled`, `stripe_tax_rate_id`, `zahlungsziel_tage`, `rechnung_fusszeile`, `rechnung_position`, `test_mode`, `timezone` |
 | Alert | 12 | `alert_max_items`, `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`, `dial_enabled`; seit #536 `dispatcher_last_run`, `timezone`, `call_days`, `sperrtage`, `call_window_start`, `call_window_end` |
-| Inbound | 6 | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`; seit #360 `hormones_enabled` |
+| Inbound | 7 | `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`; seit #360 `hormones_enabled`; seit #640 `max_call_seconds` |
 | Lead-Quellen (TheirStack) | 6 | `scraping_enabled`, `scraping_schreiben`, `scraping_zeitplan_stunde`, `scraping_zeitplan_wochentag`, `theirstack_usd_je_credit` (seit #217), `theirstack_original_url` (#306) |
 | Nach Zahlung | 5 | `angaben_form_url`, `onboarding_reminder_days`, `onboarding_warn_days`, `onboarding_publish_warn_days`, `telegram_chat_id` |
 | TheirStack-Import | 5 | `theirstack_min_credits`, `theirstack_max_tage_ohne_ereignis`, `theirstack_puffer_tage`, `theirstack_webhook_id` (seit #258), `theirstack_original_url` (#306) |
