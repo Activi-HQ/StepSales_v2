@@ -160,8 +160,8 @@ Der Code, der die Kampagne auswählt, ist eine wörtliche Kopie aus `dispatcher.
 | --- | --- |
 | **Zweck** | Schneller Rückfall, wenn ein Anruf ohne `log_call_outcome` endet (Absturz, Abbruch). Ohne ihn bliebe die Leitung bis zum Ablauf der Reservierung belegt |
 | **Auslöser** | Webhook `POST /webhook/stepsales-livekit`. n8n antwortet sofort mit 200 und arbeitet danach |
-| **Eingaben** | Das LiveKit-Ereignis mit Signatur im Header. Verarbeitet wird nur `room_finished` für Räume mit dem Namen `call-…`. Aus Airtable: der Lead mit dieser `Reservierung`, der Anruf mit dieser `Call-ID` |
-| **Ausgaben** | Nach 15 Sekunden Wartezeit: Trägt der Lead noch genau diese Reservierung und hat der Anruf kein Ergebnis, dann Anruf auf `failed`, Lead: `Reserviert bis` leer, `Wählbar` aus, `Fehlernotiz`. Danach Start des Dispatchers. Mit Ergebnis: nichts |
+| **Eingaben** | Das LiveKit-Ereignis mit Signatur im Header. Verarbeitet wird nur `room_finished` für Räume mit dem Namen `call-…` oder mit dem Merkmal `dnc_pending` in den Raum-Metadaten (#532, auch Inbound). Aus Airtable: der Lead mit dieser `Reservierung`, der Anruf mit dieser `Call-ID` |
+| **Ausgaben** | Nach 15 Sekunden Wartezeit: Trägt der Lead noch genau diese Reservierung und hat der Anruf kein Ergebnis, dann Anruf auf `failed`, Lead: `Reserviert bis` leer, `Wählbar` aus, `Fehlernotiz`. Danach Start des Dispatchers. Mit Ergebnis: nichts. **Mit Merkmal `dnc_pending`** (#532, statt dieses Wegs): Fehlt `DNC` am Lead oder `dnc_requested` am Anruf, wird beides nachgetragen, und im `Fehler-Log` steht „Sperrwunsch nachgetragen · <Call-ID>“ (Stufe `error`, der Alert meldet ihn). Ohne zugeordneten Lead: „Sperrwunsch ohne Lead · <Call-ID>“, von Hand sperren |
 | **Fehlerfall** | Falsche oder fehlende Signatur, falsche Prüfsumme, anderes Ereignis: nichts geschieht. Direkt vor dem Schreiben werden Anruf und Lead noch einmal gelesen, damit ein spät angekommenes Ergebnis nicht überschrieben wird. Abschalten heißt: Workflow deaktivieren; dann gilt wieder der Ergebnisabgleich |
 | **Config** | keine |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales LiveKit“ (prüft die Signatur) |
