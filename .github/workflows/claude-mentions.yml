@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 1
+          fetch-depth: 0 # Merge-Basis und origin/main für die Konflikt-Analyse
           persist-credentials: false
 
       - name: Claude Code – Analyse und Kommentar
@@ -38,14 +38,19 @@ jobs:
           allow_fork_prs: 'false'
           restrict_untrusted_prs: 'true'
           include_comments_by_actor: dsactivi-2
+          # git show und git log brauchen keine Freigabe: Claude Code erlaubt ihre reinen Lese-Formen selbst.
+          # Eine Freigabe mit :* ließe auch --output=<datei> zu. Die Sperren für add/commit/push/rm gelten auch
+          # für die Skripte der Action; git remote und git config zeigen das Token in der origin-Adresse.
           claude_args: >-
             --model claude-sonnet-5-6
             --max-turns 15
             --permission-mode default
             --settings '{"disableAllHooks":true}'
             --strict-mcp-config
-            --tools "Read,Glob,Grep"
-            --disallowedTools "Bash,PowerShell,Edit,Write,NotebookEdit,Read(./.git/**),mcp__github_ci__*,mcp__github_file_ops__*"
+            --tools "Read,Glob,Grep,Bash"
+            --append-system-prompt "Du liest nur und änderst nichts: kein Commit, kein Push. Merge-Konflikte dieses PRs mit main prüfst du mit genau diesen Befehlen: git merge-tree --write-tree origin/main HEAD (Exit-Code 1 heißt Konflikt, die erste Zeile ist der Tree), danach je Datei git show <tree>:<datei> | grep -n -A 40 '<<<<<<<' und für die Herkunft git log --oneline origin/main..HEAD -- <datei>."
+            --allowedTools "Bash(git merge-tree --write-tree origin/main HEAD)"
+            --disallowedTools "Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git rm:*),Bash(git remote:*),Bash(git config:*),PowerShell,Edit,Write,NotebookEdit,Read(./.git/**),mcp__github_ci__*,mcp__github_file_ops__*"
 
   umsetzen:
     # Ändert Code auf einem eigenen Branch. Den PR öffnet ein Mensch über den Link in der Antwort; kein Merge, kein Deploy.
