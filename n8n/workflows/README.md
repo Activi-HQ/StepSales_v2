@@ -524,8 +524,8 @@ Die neuen Formen ohne Anrede gelten nur, wenn der Name wie eine Person aussieht:
 
 **Nur Quelltext. In n8n und in Airtable ist nichts geändert.** Entscheidung Denis (Chat, 2026-12-22, 15:40 und 15:45 Uhr): Rabatt auf Kanäle ist erlaubt, mit eigenem Prozentsatz je Kanal in Airtable, nie unter Einkaufspreis. Ersetzt für den Rabatt die Entscheidung vom 2026-12-16 unten.
 
-- „Agent-Tools“: neue Hilfsfunktion `kanalMaxRabatt` (liest `Kanäle.Max Rabatt %`; leer oder unlesbar = 0; Untergrenze `Einkauf netto`). `create_offer` lehnt mehr ab (`discount_too_high`, bei 0 `discount_not_allowed`); bei mehreren Kanälen zählt der kleinste Wert. `kanaele_empfehlen` und `kanal_suchen` liefern `max_rabatt_prozent`. Aktionen gelten weiter nicht für Kanäle.
-- **Reihenfolge, je mit „bestätige“:** 1. Feld `Max Rabatt %` (Zahl) in `Kanäle` anlegen. 2. „Agent-Tools“ übernehmen. 3. Agent deployen. **Ohne das Feld scheitert „Offer: find channels“** (Airtable lehnt unbekannte Felder ab), und kein Angebot kommt zustande.
+- „Agent-Tools“: neue Hilfsfunktion `kanalMaxRabatt` (liest `Kanäle.Max Rabatt %`; leer oder unlesbar = 0; Untergrenze `Einkauf netto`, dann in Fünferschritten herunter). `create_offer` lehnt mehr ab (`discount_too_high`, bei 0 `discount_not_allowed`); bei mehreren Kanälen zählt der kleinste Wert. `kanaele_empfehlen` und `kanal_suchen` liefern `max_rabatt_prozent`. Aktionen gelten weiter nicht für Kanäle.
+- **Reihenfolge, je mit „bestätige“:** 1. Feld `Max Rabatt %` (Zahl) in `Kanäle` anlegen. 2. „Agent-Tools“ übernehmen. 3. Agent deployen. Fehlt das Feld noch, läuft alles weiter, nur ohne Rabatt („Offer: find channels“ liest deshalb ohne Feldliste).
 - Rechnung und Angebotsmail kennen den Rabatt schon (`Rabatt`, `Rabattgrund`, `Endpreis`).
 - Tests: `agent/tests/test_n8n_workflows.py` (`test_offer_channel_discount_*`), `test_web_test.py`. Rückfall: vorherige Version in n8n; oder `Max Rabatt %` leeren, dann gibt es sofort keinen Rabatt mehr.
 

@@ -93,14 +93,14 @@ const kanalPreis = (r) => {
   return Math.round(vk * 100) / 100;
 };
 // #460 (Entscheidung Denis, 2026-12-22): Höchstrabatt je Kanal aus Kanäle.Max Rabatt % (Zahl, 10 = 10 %). Leer, nicht lesbar
-// oder außerhalb 0–100 = kein Rabatt (fail-closed). Nie unter Einkauf: Reicht der Abstand nicht, gilt der größte ganze
-// Prozentwert darunter; ganze Prozent, damit sich der Einkauf aus der Zahl nicht zurückrechnen lässt.
+// oder außerhalb 0–100 = kein Rabatt (fail-closed). Nie unter Einkauf: Reicht der Abstand nicht, geht es in
+// Fünferschritten herunter (10 → 5 → 0). Der genaue Abstand geht nie nach außen, sonst ließe sich der Einkauf ausrechnen.
 const kanalMaxRabatt = (r) => {
   const vk = kanalPreis(r);
   if (vk === null) return 0;
   const cap = Math.floor(Math.round(capPct(r['Max Rabatt %']) * 1000) / 100) / 10;
   const ek = Number(r['Einkauf netto']);
-  return vk * (100 - cap) / 100 >= ek ? cap : Math.max(0, Math.floor((vk - ek) * 100 / vk));
+  return vk * (100 - cap) / 100 >= ek ? cap : Math.max(0, Math.floor((vk - ek) * 20 / vk) * 5);
 };
 `;
 
@@ -408,6 +408,7 @@ const offerFindPackage = node({
 
 // #136 Schritt 5: Kanäle für ein Angebot aus Kanal-Positionen (create_offer mit kanal_ids). Nur aktive; Einkauf bleibt in n8n.
 // #460: Preis je Kanal = Verkaufspreis netto aus Airtable (kanalPreis), Höchstrabatt je Kanal = Max Rabatt % (kanalMaxRabatt).
+// Ohne Feldliste: Airtable lehnt eine Abfrage mit einem Feld ab, das es noch nicht gibt (Max Rabatt %).
 const offerFindChannels = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -415,7 +416,7 @@ const offerFindChannels = node({
     name: 'Offer: find channels',
     executeOnce: true,
     alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kanal', 'Art', 'Laufzeit Tage', 'Einkauf netto', 'Listenpreis SC', 'Verkaufspreis netto', 'Max Rabatt %'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}' },
     credentials: AT
   },
   output: [{ json: { id: 'recKANAL000000001', Kanal: 'StepStone (30 Tage)', 'Laufzeit Tage': 30, 'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Verkaufspreis netto': 990, 'Max Rabatt %': 5 } }]

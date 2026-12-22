@@ -113,6 +113,9 @@ async def test_fake_channel_offer_sums_prices_and_caps_discount() -> None:
     with pytest.raises(ToolRejected) as high:
         await client.call("create_offer", {"kanal_ids": ids[:1], "discount_percent": 6})
     assert high.value.code == "discount_too_high"
+    with pytest.raises(ToolRejected) as negative:
+        await client.call("create_offer", {"kanal_ids": ids[:1], "discount_percent": -10})
+    assert negative.value.code == "discount_invalid"
     with pytest.raises(ToolRejected) as unknown:
         await client.call("create_offer", {"kanal_ids": ["recUNBEKANNT000001"]})
     assert unknown.value.code == "kanal_not_found"

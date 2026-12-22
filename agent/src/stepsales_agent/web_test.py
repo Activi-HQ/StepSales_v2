@@ -178,6 +178,8 @@ class FakeToolsClient:
         if not chosen or any(k is None for k in chosen):
             raise ToolRejected("kanal_not_found", "Kanal unbekannt oder nicht anbietbar")
         discount = float(args.get("discount_percent") or 0)
+        if discount < 0:
+            raise ToolRejected("discount_invalid", "Rabatt ungültig")
         cap = min(k["max_rabatt_prozent"] for k in chosen if k)
         if discount > 0 and cap == 0:
             raise ToolRejected("discount_not_allowed", "Auf diese Auswahl gibt es keinen Rabatt")
