@@ -117,7 +117,7 @@ Entscheidung Denis (2026-12-15, [ADR-0038](../adr/0038-wissensdatenbank-kanaele.
 - Passen mehrere, gewinnt die speziellste Ebene (`Gilt für`): angebot (Paket in `Pakete`), kanal (alle Kanäle des Angebots in `Kanäle`), kanal_art (alle Kanäle dieser Art), portal (`Portal` steht in `Leads.Quelle Portal`), kampagne. Danach kleinste `Priorität`, dann Name.
 - `fester_aktionsrabatt`: Der Rabatt ist immer der Prozentwert der Aktion. `discount_percent` der Agentin zählt dann nicht, eine Begründung ist nicht nötig. `Rabattgrund` = „Aktion: Name“.
 - `verhandlungsrabatt_bis`: Die Aktion ersetzt den Höchstwert. Die Agentin braucht weiter eine Begründung. `Rabattgrund` = „Aktion Name: Begründung“. Gibt sie keinen Rabatt, wird die Aktion nicht verknüpft.
-- Ohne Aktion gilt die bisherige Regel (Paket-Max bzw. Kanal-Max).
+- Ohne Aktion gilt bei Paketen das Paket-Max (sonst `default_max_rabatt_prozent`). Kanal-Angebote haben nie einen Rabatt (#460).
 - Mit Aktion: `Angebote.Aktion` und `Angebote.Kampagne` werden gesetzt. `Gültig bis` des Angebots ist höchstens das Ende der Aktion, sonst `Config.angebot_gueltig_tage`.
 - Die Agentin bekommt nur Name, Prozent und gültig bis, nie die Regel. Die Rechnung nennt den Namen über `Rabattgrund` (`zahlung.ts`). Für die Angebotsmail gibt es die Variable `{{rabatt}}`, siehe `airtable/mail-vorlagen.md`.
 - Platzhalter der Aktion in Mails (#231): `{{aktion_name}}`, `{{aktion_prozent}}`, `{{aktion_gueltig_bis}}`. „Mail senden“ liest sie selbst aus `Angebote.Aktion`; die Tools übergeben sie nicht. Quelle und Format: `airtable/mail-vorlagen.md`.

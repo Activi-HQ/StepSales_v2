@@ -283,7 +283,7 @@ Erst stoppen, dann aufschreiben ([`incident.md`](incident.md)).
 
 **Kampagne pausieren ist der gezielte Stopp.** Die anderen Kampagnen wählen weiter. **Wirkt erst nach der Übernahme (#281):** Vorher hat `Status` in n8n keine Wirkung, dann bleibt nur der Kill-Switch.
 
-**Für einen falschen Rabatt reicht keiner der beiden.** Beide stoppen nur neue Anrufe. Den Rabatt stoppt `Aktionen.Aktiv` = aus (**wirkt erst nach der Übernahme, #281**). Kommt der falsche Rabatt nicht aus einer Aktion, sondern aus dem Deckel, ist der Wert in `Config.kanal_max_rabatt_prozent` bzw. `Pakete.Max Rabatt` falsch; den richtigen Wert nennt Denis.
+**Für einen falschen Rabatt reicht keiner der beiden.** Beide stoppen nur neue Anrufe. Den Rabatt stoppt `Aktionen.Aktiv` = aus (**wirkt erst nach der Übernahme, #281**). Kommt der falsche Rabatt nicht aus einer Aktion, sondern aus dem Deckel, ist der Wert in `Pakete.Max Rabatt` bzw., wenn der leer ist, in `Config.default_max_rabatt_prozent` falsch; den richtigen Wert nennt Denis. Kanal-Angebote haben seit #460 keinen Rabatt; dort zählt nur `Kanäle.Verkaufspreis netto`.
 
 ### 4.2 Reihenfolge
 

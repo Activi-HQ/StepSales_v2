@@ -312,7 +312,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #217 | Claude | Scraping-Steuerung | offen | #350 (TheirStack: Start per Webhook und Zeitplan, Kostendeckel je Regel; seit 2026-12-15 in n8n übernommen, inaktiv). Der Teil für Apify wird laut Kommentar vom 2026-12-10 nicht gebaut. Credential „StepSales Scraping Secret“ seit 2026-12-17 am Webhook-Node (#465). Offen: Werte der fünf `Config`-Schlüssel (seit 2026-12-15 als Entwurf angelegt, Preis je Credit leer; entscheidet Denis), Kostendeckel je Regel. Gruppen seit 2026-12-15 in n8n (#450) |
 | #220 | Claude | Airtable-Interface „Kampagnen-Verwaltung“ | offen | #291 |
 | #221 | Claude | Voice Control: vier Schalter | offen | #294. Schreib-Token gesetzt seit 2026-12-14, 21:05 Uhr. Fünfter Schalter (Hormon-Modul): #363, deployt 2026-12-14. #401 deployt seit 2026-12-14, 23:40 Uhr; #452, #455 und #458 deployt am 2026-12-15 |
-| #222 | Claude | Voice Control: Seiten je Bereich | offen | #300, #321. Offen: Deploy; sieben kleine Befunde aus der Prüfung (Kommentar vom 2026-12-10) |
+| #222 | Claude | Voice Control: Seiten je Bereich | offen | #300, #321, deployt 2026-12-14; #455 deployt 2026-12-15 ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Deploy-Verlauf“). Offen: Stichprobe der Zahlen am laufenden Dashboard, Zuordnung der Zahlungen (Denis) |
 | #223 | Claude | Berichte und Alerts je Kampagne | offen | #319, #329. „Tagesbericht“ in n8n seit 2026-12-14 (#389) |
 | #226 | Claude | Airtable-API-Verbrauch | offen | #303 (Zählung am Quelltext, Hochrechnung). Offen: gemessener Monatswert |
 | #227 | Claude | Runbook Kampagnen-Betrieb, Backup | offen | #308. Offen: Probe der Wiederherstellung mit Testdaten |
@@ -328,7 +328,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #245 | Claude | Import aus der Aufnahme-Datei | offen | #322 (nur Quelltext, gemergt 2026-12-10). Offen: Workflow in n8n anlegen (am 2026-12-14 dort nicht vorhanden), Aufrufer in #220/#221, Entscheidungen zu Ablageort und Auslöser (Kommentar vom 2026-12-10) |
 | #281 | Claude | Kampagnen-Stand live nehmen | offen | #285 (Reihenfolge im Runbook). Jeder Schritt braucht ein eigenes „bestätige“ |
 | #283 | Claude | n8n gegen Quelltext abgleichen | geschlossen 2026-12-10 | #301, #333 |
-| #284 | Claude | Voice Control: Abschnitt „Berufsgruppen“ | offen | #346. Offen: Deploy |
+| #284 | Claude | Voice Control: Abschnitt „Berufsgruppen“ | offen | #346, #403, deployt 2026-12-14 ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Deploy-Verlauf“). Offen: Stichprobe gegen Airtable |
 | #288 | Claude | Leads in Prüfung | offen | #293. `lead-core`-Teil in n8n seit 2026-12-14 („Leads aus Firmen“). Offen: Automationen in Airtable (laut `airtable/schema.md` ausgeschaltet), Deploy des Dashboards |
 | #289 | Denis | ADR-0029 ergänzen | geschlossen 2026-12-10 | #290 |
 | #204 | Claude | Berufsgruppen: erste Welle | offen | #206, #247. Offen: Stichprobe der neuen Begriffe |
