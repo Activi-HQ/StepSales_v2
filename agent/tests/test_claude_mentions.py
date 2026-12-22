@@ -7,19 +7,20 @@ from pathlib import Path
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "claude-mentions.yml"
 
 
-def test_every_job_is_limited_to_the_owner_and_reads_only() -> None:
+def test_the_job_is_limited_to_the_owner_and_cannot_touch_its_own_rules() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     jobs = text.split("    if: >-\n")[1:]
-    assert len(jobs) == 2 == text.count("anthropics/claude-code-action@")
-    for job in jobs:
-        condition = job.split("    runs-on:")[0]
-        assert "||" not in condition
-        assert "github.actor == 'dsactivi-2' &&" in condition
-        assert "github.event.comment.user.login == github.actor &&" in condition
-        assert "github.event.comment.author_association == 'OWNER' &&" in condition
-        assert "contents: read" in job
-        assert "contents: write" not in job
-    # genau ein Job je Kommentar; die Action selbst prüft dasselbe Wort
-    assert "startsWith(github.event.comment.body, '@claude ')" in jobs[0]
-    assert "startsWith(github.event.comment.body, '/udri mujo ')" in jobs[1]
-    assert "trigger_phrase: '/udri mujo'" in jobs[1]
+    assert len(jobs) == 1 == text.count("anthropics/claude-code-action@")
+    condition = jobs[0].split("    runs-on:")[0]
+    assert "||" not in condition
+    assert "github.actor == 'dsactivi-2' &&" in condition
+    assert "github.event.comment.user.login == github.actor &&" in condition
+    assert "github.event.comment.author_association == 'OWNER' &&" in condition
+    # ohne Leerzeichen dahinter: „@claude“ allein oder mit Zeilenumbruch zählt auch;
+    # „@claudexyz“ sortiert die Action selbst aus
+    assert "startsWith(github.event.comment.body, '@claude') &&" in condition
+    assert "contents: read" in jobs[0]
+    assert "contents: write" not in jobs[0]
+    denied = jobs[0].split('--disallowedTools "')[1].split('"')[0].split(",")
+    for folder in (".github", ".claude"):
+        assert {f"Edit(./{folder}/**)", f"Write(./{folder}/**)"} <= set(denied)

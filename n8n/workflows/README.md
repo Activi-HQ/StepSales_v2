@@ -17,6 +17,19 @@ Nur Quelltext, **nicht in n8n**. „Agent-Tools“, neuer Zweig zwischen „Requ
 
 Geändert außerdem „Validate request“ (neues Tool, bei ihm darf `lead_id` leer sein). Aufbau am 2026-12-22 lokal mit `@n8n/workflow-sdk` geprüft (gültig, Verbindungen gelesen). Übernahme und Aktivieren je mit „bestätige“. Danach prüfen: Aufruf mit Testdaten, Eintrag im `Fehler-Log`.
 
+## Stand in n8n: „Leads aus Firmen“ auf `main` `5b70810` (2026-12-22, #639)
+
+Freigabe Denis im Chat, 2026-12-22, 22:38 Uhr („bestätige“ zur Übernahme von „Leads aus Firmen“). Übernommen 22:41 Uhr (Europe/Sarajevo). Bleibt inaktiv, nicht veröffentlicht, nicht ausgeführt.
+
+| Workflow | Vorher (Rückweg) | Nachher | Vergleich mit `compare_export.mjs` |
+| --- | --- | --- | --- |
+| Leads aus Firmen `sxsIozeOtAoN4TBk`, inaktiv | `9b3b92e9-60c2-4a4f-869d-1db616ee743c` | `337a936c-1998-40ad-92fb-688473f9a1ed` | Code 3/3, Nodes 14/14, Verbindungen 13/13, Notiz 1/1; einzige Abweichung die Gruppe „Lesen“ nur in n8n (wie bisher) |
+
+- **Neu:** `lead-core` `2026-12-22.12` (#647): Die Freigabe eines gewünschten Rückrufs (`inbound_requested`) bleibt bis zum vereinbarten Anruf stehen. „Leads lesen“ liest dafür zusätzlich `Fehlernotiz`.
+- **Weg:** einmaliger Hilfs-Workflow `grHycJZop28esXH4` (Lauf 213061, archiviert): Live-Fassung lesen, fünf Codestellen und die Feldliste ändern, Version und Prüfsummen vorher und nachher prüfen, per n8n-API mit `publishIfActive=false` schreiben. Alle anderen Nodes, Verbindungen, Gruppen und Einstellungen sind gleich geblieben.
+- **Nicht übernommen:** `lead-core` `2026-12-22.12` in den Lead-Quellen (Apify, TheirStack) und im TheirStack-Import.
+- **Nicht geprüft:** ein Lauf mit dem neuen Stand.
+
 ## Stand in n8n: „Agent-Tools“ auf `main` `e0247ca` (2026-12-22, #639)
 
 Freigabe Denis im Chat, 2026-12-22, 22:04 Uhr („bestätige“ zur Übernahme von „Agent-Tools“). Übernommen 22:06 Uhr (Europe/Sarajevo) per `update_workflow`. Bleibt inaktiv, nicht veröffentlicht, nicht ausgeführt.
@@ -26,7 +39,7 @@ Freigabe Denis im Chat, 2026-12-22, 22:04 Uhr („bestätige“ zur Übernahme v
 | Agent-Tools `RxfOpzUAF6C7yyoa`, inaktiv | `6bb56414-9e67-40a4-8b5e-c654032ae77f` | `ffe82616-e681-4244-a2d7-ddfab96d0e5b` | Code 21/26, Nodes 77/77, Verbindungen 96/96, Gruppen 11/11; dieselben fünf Code-Nodes ohne Wirkung anders wie im Abschnitt darunter, dazu fehlt der Hinweis an „List active channels“ |
 
 - **Neu:** „Outcome: inbound with campaign?“ und „Outcome: find campaign“ vor „Outcome: decide“ (#647, #705). Alle anderen Nodes, Gruppen und Einstellungen sind gleich geblieben.
-- **Vor dem ersten Lauf von „Leads aus Firmen“:** Der Workflow steht noch auf `69137a6` (`9b3b92e9…`, inaktiv) und kennt den Grund `inbound_requested` nicht. Ein Lauf nähme die Freigabe eines gewünschten Rückrufs zurück. Zuerst #647 übernehmen (eigenes „bestätige“).
+- **„Leads aus Firmen“** ist seit 22:41 Uhr nachgezogen (Abschnitt darüber).
 - **„Dispatcher“** (`26bf6a30…`, inaktiv): beim Abgleich um 22:07 Uhr Code 9/9 gleich mit `main`.
 - **Nicht geprüft:** ein Lauf mit dem neuen Stand.
 
@@ -38,13 +51,13 @@ Auftrag Denis (Sprachchat, 2026-12-22, 20:00 Uhr): alles, was auf `main` ist, li
 | --- | --- | --- | --- |
 | Ergebnisabgleich `1uidBkcPnCccRKnb`, inaktiv | `7caa7823…` | `62abf53d-08ef-4cb3-bdb8-cb25c7fd2a76` | gleich |
 | Alert `0ClyhKXnoYzqQi3D`, **aktiv** | `e020d656-d812-450b-b5a9-1029b14b046d` | `b7a749e2-61c9-44c3-83ce-85159c1639e5`, veröffentlicht | gleich |
-| Zahlung `w3giwJuK4l2xNV4D`, inaktiv | `48f82416…` | `e3b2663e-7e76-4314-b5e4-558f4403867b` | Code 24/24, Nodes 70/70, Verbindungen 77/77; `notes` an drei Nodes; **falsche Credential an „Sign payload“** (siehe unten) |
+| Zahlung `w3giwJuK4l2xNV4D`, inaktiv | `48f82416…` | `e3b2663e-7e76-4314-b5e4-558f4403867b` | Code 24/24, Nodes 70/70, Verbindungen 77/77; `notes` an drei Nodes; Credential an „Sign payload“ seit 22:35 Uhr richtig (siehe unten) |
 | Nach Zahlung `WTifjEUpn48261mn`, inaktiv | `396dfb9e…` | `020000ab-0115-4193-965c-057f10e087c3` | Code 13/13, Nodes 46/46, Verbindungen 50/50; Rest nur Standardwerte |
 | Agent-Tools `RxfOpzUAF6C7yyoa`, inaktiv | `73b514dc-6264-434b-9b58-aecc4a8dd306` | `6bb56414-9e67-40a4-8b5e-c654032ae77f` | Code 21/26, Nodes 75/75, Verbindungen 93/93, Gruppen 11/11; fünf Code-Nodes ohne Wirkung anders (siehe unten) |
 
 Offen:
 
-- **Zahlung, vor dem Einschalten:** „Sign payload“ braucht die Credential „StepSales Stripe Webhook Test“ (Typ Crypto, Signing Secret aus Stripe). Es gibt sie in n8n noch nicht. n8n hat beim Anlegen des Nodes von selbst „StepSales TheirStack Webhook Secret“ zugeordnet, auch beim zweiten Versuch. Folge: Echte Stripe-Ereignisse werden mit 400 abgelehnt, gebucht wird nichts.
+- **Zahlung, Credential erledigt (2026-12-22, 22:35 Uhr, #232):** Denis hat „StepSales Stripe Webhook Test“ angelegt; „Sign payload“ nutzt sie seit Version `16cfde6f-54a2-4b19-a54c-4119580a23f5` (vorher „StepSales TheirStack Webhook Secret“, von n8n selbst zugeordnet; Rückweg `e3b2663e…`). Weiter inaktiv. **Noch nicht geprüft:** ob das Secret stimmt; das zeigt erst eine echte Test-Zustellung von Stripe ([Runbook](../../docs/runbooks/stripe-test.md)).
 - **Agent-Tools:** „Packages result“, „Qualify: compute“, „Payment link: check“, „Channels: options“ und „Billing address: compute“ haben noch den alten gemeinsamen Vorspann. Es fehlen nur Kommentare und drei Hilfsfunktionen, die diese Nodes nicht aufrufen.
 - **TheirStack-Import** `bwVQgIeJ0JszhvjT` (inaktiv, `37e61b07…`): `theirstack-core` steht auf dem Stand vor `2026-12-22.2` (#641). Der geänderte Suchfilter wird im Import nicht verwendet.
 - **Löschfrist Leads** `uacEgAhxJw4RBGwt` (aktiv): #640, Punkt 9 ist seit 20:33 Uhr live (`f46c8e60-cf13-4b91-9ee2-9f2d2a812fc0`, Rückweg `f324b669-f25d-4a81-a353-0ee86642dc18`; Freigabe Denis im Chat, 20:31 Uhr). Vergleich: Code 5/5, Nodes 18/18, Verbindungen 18/18; nur der Hinweis an „Find leads“ fehlt in n8n (bekannt). Test 212637 mit simulierten Airtable-Nodes und fiktiven Daten. Ein Lauf mit echten Daten steht aus (nächster: 03:15 Uhr, Europe/Berlin).
@@ -1044,7 +1057,7 @@ Annahme, beim Übernehmen prüfen: `ARRAYJOIN()` eines Verknüpfungsfelds liefer
 
 ## Quelltext weiter als n8n: Signatur am Stripe-Webhook (#232, 2026-12-22, 13:41 Uhr)
 
-Nur Quelltext, **nicht in n8n übernommen** (erst nach „bestätige“). Reihenfolge: zuerst das Credential „StepSales Stripe Webhook Test“ anlegen, dann „Zahlung“ übernehmen und die Zuordnung an „Sign payload“ prüfen. Ohne Secret lehnt der Webhook jede Meldung ab.
+Seit 2026-12-22 in n8n übernommen, samt Credential „StepSales Stripe Webhook Test“ an „Sign payload“ (22:35 Uhr); der Workflow ist inaktiv. Ohne Secret lehnt der Webhook jede Meldung ab.
 
 | Zahlung / Node | Änderung im Quelltext |
 | --- | --- |
@@ -2812,7 +2825,7 @@ Erneut gelesen am 2026-12-14, 14:44 Uhr (#335, `main` `450a081`): `list_credenti
 | StepSales Gmail | Gmail OAuth2 | Mail senden, Fehler-Stopp-Alarm | Konto laut `Config.absender_adresse` |
 | StepSales Google Calendar | Google Calendar OAuth2 | `schedule_second_call` | Kalender laut `Config.kalender_id` |
 | StepSales Stripe Test | Stripe API | Zahlung: alle acht Stripe-Nodes | Nur Testmodus; Stripe Live bleibt #122 |
-| StepSales Stripe Webhook Test | Crypto (HMAC-Secret) | „Sign payload“ in „Zahlung“ (#232, nur Quelltext) | **noch nicht angelegt.** Signing Secret des Webhook-Endpunkts im Testmodus (`whsec_…`), nicht der API-Schlüssel; Anleitung: [Runbook](../../docs/runbooks/stripe-test.md), Abschnitt 3 |
+| StepSales Stripe Webhook Test | Crypto (HMAC-Secret) | „Sign payload“ in „Zahlung“ (#232) | angelegt am 2026-12-22 (Denis), noch nicht mit einer Zustellung geprüft. Signing Secret des Webhook-Endpunkts im Testmodus (`whsec_…`), nicht der API-Schlüssel; Anleitung: [Runbook](../../docs/runbooks/stripe-test.md), Abschnitt 3 |
 | StepSales LiveKit | JWT (Passphrase, HS256) | Dispatcher-Token für `CreateDispatch` und Signaturprüfung in LiveKit-Ereignisse | Secret = API-Secret des LiveKit-Projekts StepSales |
 
 **Achtung:** Beim Anlegen hat n8n den Airtable-Nodes automatisch die Credential „Airtable – Lina Outbound“ und dem Token-Node „LiveKit lina-oai“ zugewiesen. Beide gehören zu anderen Projekten. Ein Testlauf hat gezeigt, dass der Lina-Token keinen Zugriff auf die StepSales-Base hat (403). Vor jeder Aktivierung müssen alle Nodes auf die StepSales-Credentials umgestellt werden (Schritt 2).
