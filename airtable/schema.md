@@ -140,7 +140,7 @@ Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uh
 | Quell-Läufe | `Anzeigen vorhanden` | `fldYgOOcvBTbMNTAP` | Zahl | Lead-Quellen (TheirStack) | Anzeigen laut Zählung vor dem Lesen, vor den Ausschlussregeln |
 | Quell-Läufe | `Credits geplant` | `fldLhIeymFyWaqTX8` | Zahl | Lead-Quellen (TheirStack) | Anteil des Topfs am Budget, vor dem Umlegen |
 | Quell-Läufe | `Credits umgelegt` | `fldQzg3h2T3Wi2lA7` | Zahl | Lead-Quellen (TheirStack) | Abgegebene (negativ) oder erhaltene (positiv) Credits |
-| Quell-Läufe | `Credits verbraucht` | `fld2MSW0kHlHBCYGl` | Zahl | Lead-Quellen (TheirStack) | Berechnete Credits des Laufs: eine gelesene Anzeige = ein Credit, dazu 1 für eine Zählung mit Treffern (seit #217). Summe je Kalendermonat = Verbrauch für `Lead-Regeln.Kostendeckel USD je Monat` |
+| Quell-Läufe | `Credits verbraucht` | `fld2MSW0kHlHBCYGl` | Zahl | Lead-Quellen (TheirStack) | Berechnete Credits des Laufs: eine gelesene Anzeige = ein Credit, dazu 1 für eine Zählung mit Treffern (seit #217). Summe je Kalendermonat = Verbrauch für `Lead-Regeln.Kostendeckel USD je Monat`. Vor dem Lesen steht hier der Höchstwert mit `Status` = `running` (#217, noch nicht in n8n) |
 
 **Auswahlwerte `theirstack`:** in `Quell-Läufe.Provider` (`selXseZo8j9FPv3Ff`) und in `Firmen.Website-Domain Quelle` (`sel5MlR8PNHHAtUcY`). Entscheidung des Owners vom 2026-12-10, 01:19 Uhr: Der Import legt beide beim ersten Schreiben selbst an (`typecast`). Das ist beim Schreiblauf vom 2026-12-10, 16:25 Uhr, geschehen (in Airtable nachgelesen). `schema.json` nennt beide Werte (nachgetragen nach PR #293; am 2026-12-11 in Airtable nachgelesen).
 
