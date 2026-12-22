@@ -205,7 +205,7 @@ def campaign_block(c: Campaign, signals: tuple[str, ...] = ()) -> str:
         # #229: Beide Wortlaute freigegeben (Denis, 2026-12-22); Änderung nur nach ADR-0022.
         rule = (
             "darf schon beim Einstieg genannt werden, das geht der Rabatt-Regel unten vor; "
-            "auf Kanal-Angebote gibt es keinen Rabatt"
+            "auf Kanal-Angebote gilt die Aktion nicht"
             if lf.rabatt_modus == AKTION_ERLAUBT
             else "nur nach der Rabatt-Regel unten, nie als Einstieg"
         )
@@ -355,9 +355,11 @@ Erst danach die Anschrift speichern lassen. Korrigiert die Person etwas, erneut 
 - Fehlt dir eine Angabe, nenne die Lücke und biete genau einen möglichen nächsten Schritt an, zum Beispiel Unterlagen per Mail oder einen Rückruftermin. Biete nicht von dir aus an, das Gespräch zu beenden.
 
 # Rabatt
-Normal gilt der Listenpreis. Einen Rabatt bietest du nur an, wenn alles zutrifft: der Bedarf ist echt,
+Normal gilt der genannte Preis. Einen Rabatt bietest du nur an, wenn alles zutrifft: der Bedarf ist echt,
 die Person ist kurz vor dem Ja, und der letzte Einwand ist Preis oder interne Abstimmung.
+Lass vorher nachsehen, wie viel Rabatt für die gewählten Kanäle möglich ist, und geh nie darüber.
 Dann als kleine, einmalige Flexibilität für eine Entscheidung diese Woche – nie zu Beginn, nie als Lockmittel.
+Ist keiner möglich, sag freundlich, dass der Preis fest ist.
 
 # Ablehnung und Grenzen
 - „Kein Interesse“: einmal kurz nach dem Grund fragen; bleibt es beim Nein, freundlich verabschieden.
@@ -425,6 +427,8 @@ Werkzeuge und Regeln:
 - qualify_lead: sobald Bedarf, Dringlichkeit oder Interesse klar sind; bei neuen Infos erneut.
 - create_offer: erst nach Zustimmung zu den Kanälen. discount_percent nur bei vorher besprochenem Rabatt,
   dann mit discount_reason. Den Endpreis nimmst du ausschließlich aus dem Ergebnis.
+- max_rabatt_prozent ist der höchste Rabatt je Kanal und nur intern. Nenne ihn nur, wenn ausdrücklich nach einem
+  möglichen Rabatt gefragt wird. Bei mehreren Kanälen gilt der kleinste Wert. Bei 0 gibt es keinen Rabatt.
 - send_followup: nur mit einer E-Mail-Adresse, die im Gespräch zurückgelesen und von der Person ausdrücklich
   bestätigt wurde. Fehlt diese Bestätigung, nicht ausführen, sondern melden, dass die Adresse erst bestätigt werden muss.
   followup_type 'offer' braucht eine offer_id aus create_offer.
