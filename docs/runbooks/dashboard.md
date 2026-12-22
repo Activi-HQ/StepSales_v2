@@ -278,12 +278,12 @@ Stand 2026-12-22, 11:55 Uhr (Europe/Sarajevo): im Quelltext, **nicht deployt**. 
 
 | Knopf | Schreibt an `Leads` | Bedingung |
 | --- | --- | --- |
-| Freigeben | `Prüfung Entscheidung` = `freigegeben`, `Eligibility Status` = `eligible`, `Wählbar` = an, Zeile in `Prüfung Notiz` | `needs_review`; kein DNC am Lead oder an der Firma; nicht `blocked` oder abgeschlossen; Gründe und `Geprüft am` wie angezeigt |
-| Ablehnen | `Prüfung Entscheidung` = `abgelehnt`, `Wählbar` = aus, Zeile in `Prüfung Notiz`; `blocked` setzt `lead-core` beim nächsten Lauf | `needs_review` |
+| Freigeben | `Prüfung Entscheidung` = `freigegeben`, `Eligibility Status` = `eligible`, `Wählbar` = an, `Prüfung Voice Control` | `needs_review`; kein DNC am Lead oder an der Firma; nicht `blocked` oder abgeschlossen; Gründe und `Geprüft am` wie angezeigt |
+| Ablehnen | `Prüfung Entscheidung` = `abgelehnt`, `Wählbar` = aus, `Prüfung Voice Control`; `blocked` setzt `lead-core` beim nächsten Lauf | `needs_review` |
 
 **Eine Freigabe kann einen echten Anruf auslösen**, sobald Kampagne, Wählbetrieb und Anrufzeit es erlauben. Die Nachfrage nennt das.
 
-Wer und wann: `Prüfung am` stimmt. `Prüfung von` zeigt das Airtable-Konto, dem der Schreib-Token gehört, nicht die Person. Die Person steht in `Prüfung Notiz` („Voice Control, Zeit in UTC: freigegeben (Adresse)“) und im Fehler-Log (`Lead-ID`, Meldung `wer`).
+Wer und wann: `Prüfung am` stimmt. `Prüfung von` zeigt das Airtable-Konto, dem der Schreib-Token gehört, nicht die Person. Die Person steht in `Prüfung Voice Control` („Zeit in UTC: freigegeben (Adresse)“, jede Entscheidung ersetzt den Wert) und im Fehler-Log (`Lead-ID`, Meldung `wer`).
 
 Ablauf einer Freigabe: Lead und Firma prüfen, Eintrag im Fehler-Log, beide noch einmal prüfen, schreiben, Antwort und Firma prüfen. Beim Ablehnen entfällt die Firma. Steht noch eine Freigabe von vor dem letzten Prüflauf am Lead, wird nicht freigegeben (`review_old_approval`). Eine Freigabe braucht sieben Airtable-Anfragen, eine Ablehnung vier, eine Rücknahme drei mehr, im gemeinsamen Takt von 350 ms.
 

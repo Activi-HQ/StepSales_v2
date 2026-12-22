@@ -103,7 +103,7 @@ test('Feldnamen und Werte stehen so in airtable/schema.json', () => {
   const field = (name: string) => leads.find((f) => f.name === name);
   assert.deepEqual(field('Prüfung Entscheidung').choices, ['freigegeben', 'abgelehnt']);
   assert.ok(field('Eligibility Status').choices.includes('eligible') && field('Eligibility Status').choices.includes('needs_review'));
-  assert.deepEqual([field('Wählbar').type, field('DNC').type, field('Prüfung Notiz').type], ['checkbox', 'checkbox', 'multilineText']);
+  assert.deepEqual([field('Wählbar').type, field('DNC').type, field('Prüfung Voice Control').type], ['checkbox', 'checkbox', 'multilineText']);
   assert.ok(field('Firma (Datensatz)'));
   const companies = schema.tables.find((t: any) => t.id === COMPANIES_TABLE);
   assert.equal(companies.name, 'Firmen');
@@ -116,7 +116,7 @@ test('Freigeben setzt Entscheidung, eligible und Wählbar, nennt die Person am L
   assert.deepEqual([status, body], [200, { ok: true, changed: true, action: 'review', old: '', new: 'freigegeben', logged: true }]);
   assert.deepEqual(w.patches(), [{
     'Prüfung Entscheidung': 'freigegeben', 'Eligibility Status': 'eligible', Wählbar: true,
-    'Prüfung Notiz': 'Voice Control, 2026-12-22T10:00:00.000Z: freigegeben (adel@example.com)\nTEST alte Notiz',
+    'Prüfung Voice Control': '2026-12-22T10:00:00.000Z: freigegeben (adel@example.com)',
   }]);
   const [log] = w.logs();
   assert.equal(w.logs().length, 1);
@@ -133,7 +133,7 @@ test('Freigeben setzt Entscheidung, eligible und Wählbar, nennt die Person am L
 test('Ablehnen setzt die Entscheidung und Wählbar aus, nie an', async () => {
   const w = world({ lead: { Wählbar: true } });
   assert.equal((await w.post(reject())).status, 200);
-  assert.deepEqual(w.patches(), [{ 'Prüfung Entscheidung': 'abgelehnt', Wählbar: false, 'Prüfung Notiz': 'Voice Control, 2026-12-22T10:00:00.000Z: abgelehnt (denis@example.com)' }]);
+  assert.deepEqual(w.patches(), [{ 'Prüfung Entscheidung': 'abgelehnt', Wählbar: false, 'Prüfung Voice Control': '2026-12-22T10:00:00.000Z: abgelehnt (denis@example.com)' }]);
   assert.equal(w.logs().length, 1);
 });
 
@@ -210,7 +210,7 @@ test('Sperre oder neuer Lauf genau vor dem Schreiben: Freigabe zurück; eine Spe
     if ('Eligibility Gründe' in change) assert.equal(w.lead['Eligibility Gründe'], change['Eligibility Gründe']);
     assert.match(String(w.logs()[1].Kurztext), /Freigabe zurückgenommen/);
     assert.equal(JSON.parse(String(w.logs()[1].Meldung)).grund, grund, JSON.stringify(change));
-    assert.match(String(w.lead['Prüfung Notiz']), /Freigabe zurückgenommen \(denis@example.com\)\n.*freigegeben \(denis@example.com\)$/);
+    assert.equal(w.lead['Prüfung Voice Control'], '2026-12-22T10:00:00.000Z: Freigabe zurückgenommen (denis@example.com)');
     if (status === 'blocked') assert.equal((await w.post(approve({ seen: { reasons: String(w.lead['Eligibility Gründe']).split('\n'), checkedAt: CHECKED } }))).status, 409);
   }
 });
@@ -218,11 +218,29 @@ test('Sperre oder neuer Lauf genau vor dem Schreiben: Freigabe zurück; eine Spe
 test('die Rücknahme lässt stehen, was inzwischen jemand anders geschrieben hat', async () => {
   const w = world({ before: (kind, n, lead) => {
     if (kind === 'patch' && n === 1) lead.DNC = true;
-    if (kind === 'getLead' && n === 3) Object.assign(lead, { 'Prüfung Entscheidung': 'abgelehnt', 'Eligibility Status': 'blocked', 'Prüfung Notiz': `TEST neue Zeile\n${String(lead['Prüfung Notiz'])}` });
+    if (kind === 'getLead' && n === 3) Object.assign(lead, { 'Prüfung Entscheidung': 'abgelehnt', 'Eligibility Status': 'blocked', 'Prüfung Voice Control': 'TEST andere Entscheidung' });
   } });
   assert.equal((await answer(await w.post(approve()))).body.code, 'review_taken_back');
   assert.deepEqual([w.lead['Prüfung Entscheidung'], w.lead['Eligibility Status'], w.lead.Wählbar], ['abgelehnt', 'blocked', false]);
-  assert.match(String(w.lead['Prüfung Notiz']), /TEST neue Zeile/);
+  assert.equal(w.lead['Prüfung Voice Control'], 'TEST andere Entscheidung');
+});
+
+test('„Prüfung Notiz“ gehört den Menschen: Eine Zeile, die zu irgendeinem Zeitpunkt dazukommt, bleibt stehen', async () => {
+  let seen = 0;
+  for (const body of [approve(), reject()]) for (const revert of [false, true]) {
+    for (const [kind, n] of [['getLead', 1], ['getCompany', 1], ['log', 1], ['getCompany', 2], ['getLead', 2], ['patch', 1], ['getCompany', 3], ['getLead', 3], ['patch', 2], ['log', 2]] as const) {
+      let added = false;
+      const w = world({ lead: { 'Prüfung Notiz': 'TEST alt' }, before: (k, c, lead) => {
+        if (k === kind && c === n) { added = true; lead['Prüfung Notiz'] = `TEST neu\n${String(lead['Prüfung Notiz'])}`; }
+        if (revert && k === 'patch' && c === 1) lead.DNC = true;
+      } });
+      await w.post(body);
+      assert.equal(w.lead['Prüfung Notiz'], added ? 'TEST neu\nTEST alt' : 'TEST alt', `${body.value} ${kind} ${n}`);
+      assert.ok(w.patches().every((p) => !('Prüfung Notiz' in p)));
+      if (added) seen += 1;
+    }
+  }
+  assert.ok(seen >= 20, String(seen));
 });
 
 test('DNC an der Firma während der Freigabe: vor dem Schreiben nichts geändert, danach zurückgenommen', async () => {

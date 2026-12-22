@@ -100,7 +100,7 @@ Die Regeln lassen diese Leads nicht allein durch. Die Karte nennt Firma, Grund u
 | **Freigeben** | Der Lead gilt als passend **und** ist zum Anruf freigegeben. Läuft die Kampagne und ist der Wählbetrieb an, kann das einen echten Anruf auslösen. Die Nachfrage sagt das |
 | **Ablehnen** | Der Lead wird nicht angerufen |
 
-Leads mit „nicht anrufen“ (DNC, auch an der Firma) und gesperrte Leads lassen sich nicht freigeben. Hat sich der Lead seit der Anzeige geändert, sagt die Karte das und lädt neu. Wer entschieden hat, steht am Lead in `Prüfung Notiz` und im Fehler-Log; `Prüfung von` zeigt bei diesem Weg nur das Konto des Dashboards. Eine Freigabe zurücknehmen: in Airtable `Prüfung Entscheidung` auf „abgelehnt“ und `Wählbar` ausschalten.
+Leads mit „nicht anrufen“ (DNC, auch an der Firma) und gesperrte Leads lassen sich nicht freigeben. Hat sich der Lead seit der Anzeige geändert, sagt die Karte das und lädt neu. Wer entschieden hat, steht am Lead in `Prüfung Voice Control` und im Fehler-Log; `Prüfung von` zeigt bei diesem Weg nur das Konto des Dashboards. Eine Freigabe zurücknehmen: in Airtable `Prüfung Entscheidung` auf „abgelehnt“ und `Wählbar` ausschalten.
 
 ### Prüfliste
 

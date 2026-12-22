@@ -4,7 +4,9 @@
 // „Leads in der Prüfung“): Freigeben = `Prüfung Entscheidung` „freigegeben“, `Eligibility Status` „eligible“ und
 // `Wählbar` an; Ablehnen = `Prüfung Entscheidung` „abgelehnt“ und `Wählbar` aus. `blocked` setzt danach lead-core.
 // `Prüfung am` und `Prüfung von` füllt Airtable selbst; `Prüfung von` nennt dabei das Konto des Schreib-Tokens.
-// Die Person aus Cloudflare Access steht deshalb als Zeile in `Prüfung Notiz` und im Fehler-Log.
+// Die Person aus Cloudflare Access steht deshalb in `Prüfung Voice Control` und im Fehler-Log. In dieses Feld schreibt nur
+// das Dashboard, und jede Entscheidung ersetzt den Wert. `Prüfung Notiz` gehört den Menschen: Airtable kann nicht
+// anhängen, ein Schreiben von hier könnte eine gleichzeitig ergänzte Zeile löschen.
 //
 // Reihenfolge (ADR-0029, Entscheidung 8): Lead und Firma prüfen, protokollieren, beide noch einmal prüfen, schreiben.
 // Airtable kennt kein bedingtes Schreiben. Eine Freigabe kann einen Anruf auslösen; deshalb prüft der Worker
@@ -16,6 +18,8 @@ import { errorCode, fail, WriteError, writer, type ControlEnv, type ControlResul
 import { SETTLED_STATUS } from './summary.ts';
 
 export const COMPANIES_TABLE = 'tbl2TL3aK8ttn5hGe';
+/** Wer zuletzt über das Dashboard entschieden hat, mit Zeit in UTC. */
+const DECIDED_BY = 'Prüfung Voice Control';
 /** Abstand der Anfragen, wie beim Lesen: Eine Freigabe braucht sieben und mehr, erlaubt sind fünf je Sekunde und Base. */
 const SPACING_MS = 350;
 
@@ -161,12 +165,10 @@ export async function runReview(
   }
   if (stop) return notDone(conflict(stop));
 
-  const noteWith = (existing: string, line: string): string => (existing ? `${line}\n${existing}` : line);
-  const line = (what: string): string => `Voice Control, ${stamp}: ${what} (${viewer})`;
-  const note = noteWith(str(fresh.fields, 'Prüfung Notiz'), line(req.value));
+  const decidedBy = `${stamp}: ${req.value} (${viewer})`;
   const fields: Record<string, unknown> = approve
-    ? { 'Prüfung Entscheidung': 'freigegeben', 'Eligibility Status': 'eligible', Wählbar: true, 'Prüfung Notiz': note }
-    : { 'Prüfung Entscheidung': 'abgelehnt', Wählbar: false, 'Prüfung Notiz': note };
+    ? { 'Prüfung Entscheidung': 'freigegeben', 'Eligibility Status': 'eligible', Wählbar: true, [DECIDED_BY]: decidedBy }
+    : { 'Prüfung Entscheidung': 'abgelehnt', Wählbar: false, [DECIDED_BY]: decidedBy };
 
   /**
    * Freigabe zurücknehmen, am frisch gelesenen Lead: `Wählbar` aus, die eigene Entscheidung leer. Der Status geht nur
@@ -187,7 +189,8 @@ export async function runReview(
         const onlySeen = reasons.length > 0 && reasons.every((r) => req.seen.reasons.includes(r));
         undo['Eligibility Status'] = onlySeen && !hardStop(f) ? 'needs_review' : 'blocked';
       }
-      undo['Prüfung Notiz'] = noteWith(str(f, 'Prüfung Notiz'), line('Freigabe zurückgenommen'));
+      // Steht dort inzwischen eine andere Entscheidung, bleibt sie stehen.
+      if (str(f, DECIDED_BY) === decidedBy) undo[DECIDED_BY] = `${stamp}: Freigabe zurückgenommen (${viewer})`;
     } catch {
       // Stand unbekannt: nur das ausschalten, was einen Anruf auslösen kann
       readable = false;
@@ -221,7 +224,7 @@ export async function runReview(
       return approve ? unclearApproval() : notDone(fail(502, 'change_unclear'), true);
     }
     // Airtable lässt ein Häkchen-Feld ohne Haken in der Antwort weg.
-    const arrived = Object.entries(fields).every(([name, want]) => (typeof want === 'boolean' ? (written?.fields[name] === true) === want : name === 'Prüfung Notiz' || written?.fields[name] === want));
+    const arrived = Object.entries(fields).every(([name, want]) => (typeof want === 'boolean' ? (written?.fields[name] === true) === want : written?.fields[name] === want));
     if (!arrived) return approve ? unclearApproval() : notDone(errorCode(0));
   }
 

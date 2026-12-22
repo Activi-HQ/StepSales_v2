@@ -40,7 +40,7 @@ Umsetzung von Entscheidung 4, zweiter Teil: weitere Schreibaktion neben den fün
 - Der Worker schreibt dieselben Felder wie Interface und Automationen und setzt sie in einem Aufruf. Er braucht die Automationen nicht; sind sie an, ändern sie nichts mehr.
 - Der Worker prüft an frisch gelesenen Daten, fail-closed: DNC am Lead, DNC an der Firma, `blocked`, abgeschlossene Leads und ein seit der Anzeige geänderter Prüfstand verhindern die Freigabe.
 - Reihenfolge nach Entscheidung 8 (erst Protokoll, dann Änderung). Abweichung wie beim Einschalten des Wählbetriebs: Zeigt sich nach dem Schreiben, dass im selben Moment eine Sperre (Lead oder Firma) oder ein neuer Prüflauf dazukam, nimmt der Worker die Freigabe zurück: `Wählbar` aus, Entscheidung leer, Status `needs_review`, bei neuen Gründen oder einer Sperre `blocked`, bis `lead-core` neu rechnet. Das geht nur in die sichere Richtung.
-- `Prüfung von` füllt Airtable mit dem Konto des Schreib-Tokens, nicht mit der angemeldeten Person. Wer entschieden hat, steht deshalb als Zeile in `Prüfung Notiz` und im Fehler-Log (Adresse aus Cloudflare Access).
+- `Prüfung von` füllt Airtable mit dem Konto des Schreib-Tokens, nicht mit der angemeldeten Person. Wer entschieden hat, steht deshalb in `Prüfung Voice Control` und im Fehler-Log (Adresse aus Cloudflare Access). Das Feld ist seit 2026-12-22 eigens dafür da (Entscheidung Denis, Chat, 15:47 Uhr): Airtable kann nicht anhängen, und ein Schreiben in `Prüfung Notiz` hätte eine gleichzeitig ergänzte Zeile eines Menschen gelöscht.
 
 ## Vorschlag (Claude, mit dem Bau zu bestätigen)
 
@@ -89,7 +89,7 @@ Umsetzung von Entscheidung 4, zweiter Teil: weitere Schreibaktion neben den fün
 ### Aus der Ergänzung vom 2026-12-22 (#288)
 
 - Voice Control kann jetzt einen einzelnen Lead zum Anruf freigeben. Wer das Dashboard öffnen darf (Denis und Adel), darf das; eine feinere Rolle gibt es nicht.
-- `Prüfung Notiz` enthält bei Entscheidungen über das Dashboard die Adresse der Person. „Löschfrist Leads“ leert das Feld mit.
+- `Prüfung Voice Control` enthält die Adresse der Person, die im Dashboard entschieden hat. „Löschfrist Leads“ leert das Feld mit.
 - Restlücke: Airtable kennt kein bedingtes Schreiben. Lehnt jemand im selben Augenblick ab (zwischen dem zweiten Lesen und dem Schreiben), überschreibt die Freigabe das; ebenso ein von Hand gesetztes `blocked` ohne neuen Grund. Beide Entscheidungen stehen im Fehler-Log, wenn sie über Voice Control kamen.
 
 ### Aus der Ergänzung vom 2026-12-17 (#510)
