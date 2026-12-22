@@ -136,7 +136,7 @@ class Settings:
     # GPT-Live: "inference" = LiveKit Inference (Guthaben LiveKit), "openai" = direkt mit
     # eigenem OPENAI_API_KEY (ADR-0013). Gemini nutzt immer LiveKit Inference.
     gptlive_backend: str = "openai"
-    # Vertragspartner hinter der Marke (ADR-0017): „StepSales, eine Marke der Step2Job GmbH“
+    # Vertragspartner hinter der Marke (ADR-0017); im Gespräch nur auf Nachfrage (#695)
     company_owner: str = "Step2Job GmbH"
     role: Role = "outbound"
     # Name in Tool-Aufrufen, Airtable und Tracing; weicht vom registrierten Namen ab, wenn ein
@@ -160,10 +160,6 @@ class Settings:
     @property
     def label(self) -> str:
         return self.report_name or self.agent_name
-
-    @property
-    def brand_line(self) -> str:
-        return f"{self.company_name}, eine Marke der {self.company_owner}"
 
     @property
     def is_gptlive(self) -> bool:

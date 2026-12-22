@@ -262,14 +262,16 @@ def test_outbound_waits_for_greeting_inbound_speaks_first(call_type: str) -> Non
 
 
 @pytest.mark.parametrize("call_type", ["erstgespraech", "zweittermin", "rueckruf"])
-def test_every_opening_names_brand_and_owner(call_type: str) -> None:
+def test_opening_names_only_brand_owner_on_request(call_type: str) -> None:
     ctx = parse_metadata(
         make_metadata(call_type=call_type, previous_summary="Interesse an M"), room_name=ROOM
     )
     text = voice_instructions(ctx, make_settings(), NOW)
     opening = text.split("# Gesprächsbeginn", 1)[1].split("# Gesprächsablauf", 1)[0]
-    assert "„StepSales, eine Marke der Step2Job GmbH“" in opening
+    assert "„StepSales“" in opening
+    assert "Step2Job" not in opening
     assert "Vertragspartner und Rechnungssteller ist die Step2Job GmbH" in text
+    assert "wer die Rechnung stellt: genau das sagen" in text
 
 
 @pytest.mark.parametrize(

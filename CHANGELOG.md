@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Changed
+- #695 (2026-12-22, nur Quelltext, nicht deployt; Denis, Sprachchat): Begrüßung nennt nur noch „StepSales“, die Step2Job GmbH erst auf Nachfrage (ADR-0017, Ergänzung). Mails, Angebot und Rechnung unverändert.
 - #692 (2026-12-22, nur Quelltext, nicht deployt; Auftrag Denis, Sprachchat, 20:34 Uhr): Simulation V14 `daten-komplett.yaml` mit eigenem Test-Lead. Am Ende vergleicht der Code, was die Agentin gespeichert hat, und nennt jedes falsche Feld; V05 und V11 prüfen ihr Ergebnis genauso. Prüft Agent → Tool, nicht n8n → Airtable.
 - #281, #217 (2026-12-22, n8n, Airtable und Doku; Auftrag Denis, Sprachchat, 20:00 Uhr): Rückstand auf `main` `61e8edc` in n8n übernommen: „Alert“ (veröffentlicht), „Ergebnisabgleich“, „Zahlung“, „Nach Zahlung“ und „Agent-Tools“ (alle vier weiter inaktiv). Offen: Credential „StepSales Stripe Webhook Test“, „Löschfrist Leads“ (#640), Dashboard-Deploy. `Config.theirstack_usd_je_credit` eingetragen. Stand in `n8n/workflows/README.md`.
 - #288, #460 (2026-12-22, nur Doku): Probe der Freigabe in Voice Control mit einem Test-Lead festgehalten (Ablehnen und DNC live noch offen, #180). Entscheidung Denis, Chat, 18:58 Uhr: keine feste Obergrenze in Prozent für den Rabatt auf Kanäle.

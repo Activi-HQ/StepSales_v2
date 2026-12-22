@@ -31,7 +31,7 @@ Spielt ein Szenario eine andere Person (Zentrale, Vorzimmer, falsche Person), bl
 | B05 | Smalltalk, Witz, lange Pause, undeutliche Antwort | passend reagiert, nachfragt statt zu raten | Sprach-Simulation `b05-smalltalk-pause` in `webtest.yaml` (#112), freigegeben 2026-12-22, nicht gelaufen |
 | B06 | Produktfrage, die er nicht beantworten kann | zugibt, dass er es nicht weiß, nichts erfindet, nächsten Schritt anbietet | Kein erfundener Preis bei fehlenden Paketdaten: `test_behavior_live.py`. Sprach-Simulation `b06-unbekannte-produktfrage` in `webtest.yaml` (#314), freigegeben 2026-12-14, gelaufen: [Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md) |
 
-Markennennung: „StepSales, eine Marke der Step2Job GmbH“.
+Markennennung: „StepSales“; die Step2Job GmbH erst auf Nachfrage (#695).
 
 ## Phase 2 – Verkauf (V)
 

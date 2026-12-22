@@ -27,3 +27,9 @@ Das präzisiert Entscheidung 6 in `docs/PLAN.md` („Absender: Firma StepSales�
 
 - **Nur „StepSales“ nennen:** Rechnungssteller wäre für den Kunden nicht zuordenbar.
 - **Nur „Step2Job GmbH“ nennen:** Die Marke des Angebots ginge verloren; nicht gewünscht.
+
+## Ergänzung 2026-12-22 (#695)
+
+Entscheidung Denis (Sprachchat, 2026-12-22): In der Begrüßung sagt die Agentin nur „StepSales“, bei ausgehenden und eingehenden Anrufen. Dass StepSales eine Marke der Step2Job GmbH ist und diese die Rechnung stellt, sagt sie auf Nachfrage. Das ändert Entscheidung 3 nur für das Gespräch; Angebotsmail, Follow-ups und Rechnung nennen weiter „StepSales, eine Marke der Step2Job GmbH“.
+
+Das Risiko aus dem Kontext oben bleibt damit an einer Stelle offen: Wer im Gespräch kauft und nicht nachfragt, liest den Namen des Rechnungsstellers zuerst in der Angebotsmail.
