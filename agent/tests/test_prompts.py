@@ -303,13 +303,13 @@ def test_data_gap_leads_to_one_next_step(call_type: str) -> None:
 # Wortlaut von Denis freigegeben (2026-12-22, 14:42 Uhr, #438).
 CATALOG_RULES = (
     "- Nennt der Kunde ein bestimmtes Portal oder fragt, was darin enthalten ist, rufe "
-    "kanal_suchen auf. Die Suche prüft unseren ganzen Katalog, nicht nur deine Empfehlungen. Können wir das "
-    "Portal verkaufen, biete es an. Wenn nicht, sage das klar und nenne die Alternative aus dem "
-    "Ergebnis.",
+    "kanal_suchen auf. Die Suche prüft unseren ganzen Katalog, nicht nur deine Empfehlungen. "
+    "Können wir das Portal verkaufen, biete es an. Wenn nicht, sage das klar und nenne die "
+    "Alternative aus dem Ergebnis.",
     "- Nenne Listenpreis und Ersparnis nur, wenn sie im Ergebnis stehen, und sage dann "
     "„Listenpreis des Anbieters“.",
-    "- Eine Herstellerangabe nennst du nur aus aussagen und nur mit „laut“ und dem Namen "
-    "der Quelle.",
+    "- Eine Herstellerangabe nennst du nur aus aussagen und nur mit „laut“ und dem Namen der "
+    "Quelle.",
 )
 
 
