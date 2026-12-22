@@ -288,7 +288,7 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("dispatcher.ts", "dial_failed", {"k": 1}, 19),
         ("agent-tools.ts", "log_call_outcome", {}, 5),
         ("agent-tools.ts", "create_offer", {}, 9),
-        ("agent-tools.ts", "send_followup", {}, 14),  # darin „Mail senden“ mit 8
+        ("agent-tools.ts", "send_followup", {}, 15),  # darin „Mail senden“ mit 8
         ("agent-tools.ts", "send_payment_link_failed", {}, 14),
         ("mail-senden.ts", "sent", {}, 8),  # seit #231 mit „Find offer“ und „Find action“
         ("inbound.ts", "lookup_known", {}, 10),

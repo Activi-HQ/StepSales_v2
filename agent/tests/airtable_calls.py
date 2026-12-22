@@ -562,6 +562,7 @@ PATHS: dict[str, dict[str, Route]] = {
             *_TOOLS,
             "Follow-up: find offer",
             "Follow-up: list packages",
+            "Follow-up: list channels",
             Sub("mail-senden.ts", "sent"),
             "Follow-up: mark offer sent",
         ),

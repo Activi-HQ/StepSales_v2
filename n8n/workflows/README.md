@@ -632,6 +632,20 @@ Rückfall: Quelltext von `main` vor #231 nach n8n übernehmen. Sind dann schon V
 
 Geprüft: `agent/tests/test_mail_vorlagen.py`, `agent/tests/test_n8n_follow_up_paket.py`.
 
+## Quelltext weiter als n8n: Mail „Unterlagen“ mit Kanälen (#627, 2026-12-22)
+
+Nur Quelltext, **nicht in n8n übernommen**. Vorher ging die Mail `material` nie raus: `paketuebersicht` kam aus aktiven Paketen, und keins ist aktiv; auch ohne Rückruf blieb sie hängen (`placeholder_missing`).
+
+| Workflow | Node | Änderung |
+| --- | --- | --- |
+| Agent-Tools | Follow-up: list channels | neu, zwischen „Follow-up: list packages“ und „Follow-up: prepare“: aktive Kanäle (eine Airtable-Abfrage mehr je `send_followup`) |
+| Agent-Tools | Follow-up: prepare | `material` baut `kanaluebersicht` aus `kanal_ids` (Name, Laufzeit, Leistungen, ohne Preis); ohne gültige Kanäle `kanal_ids_missing`, `kanal_ids_invalid` oder `kanal_not_found` |
+| Mail senden | Render mail | ohne Wert für `{{rueckruf}}` entfällt dessen Zeile, statt den Versand zu blockieren |
+
+Reihenfolge, je Schritt mit eigenem „bestätige“: 1. Vorlage `material_v1` in Airtable (Text in [`airtable/mail-vorlagen.md`](../../airtable/mail-vorlagen.md), vorher Freigabe durch Denis), 2. „Mail senden“, dann „Agent-Tools“ nach n8n, 3. Agents deployen (Argument `kanal_ids`). Zwischen den Schritten geht die Mail wie heute nicht raus; Angebot und Zusammenfassung laufen durchgehend weiter. Rückfall: Quelltext von `main` vor #627 übernehmen und die alte Vorlage eintragen.
+
+Geprüft: `agent/tests/test_mail_vorlagen.py`. Nicht geprüft: `validate_workflow` in n8n und ein echter Versand.
+
 ## Quelltext weiter als n8n: Aktionen im Angebot (#213, 2026-12-10)
 
 Noch **nicht** in n8n übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
