@@ -77,6 +77,7 @@ Jeder Eintrag nennt den Feldpfad und die Art des Fehlers, **nie einen Wert aus d
 | `name_doppelt`, `leer` | zwei Leitfäden oder zwei Aktionen mit demselben Namen; Name oder Einwand/Antwort ohne Text |
 | `datei_zu_gross` | die Datei ist als Text größer als 5.000.000 Bytes; mehr nimmt der Anhang nicht (`pfad` = `$`) |
 | `trennzeichen_im_text` | ein Einwand enthält `=>`; das Zeichen trennt in Airtable Einwand und Antwort |
+| `zeile_zu_lang` | Einwand und Antwort ergeben zusammen eine Zeile `Einwand => Antwort` über 300 Zeichen; einen solchen Leitfaden würden „Dispatcher“ und Agent ablehnen |
 | `keine_ganze_zahl` | Zahl mit Nachkommastellen in einem Feld, das Airtable ohne Nachkommastellen führt |
 
 Die Zusatzprüfungen ab `kein_datum` stehen nicht im Schema. Sie decken nur ab, was Airtable mitten im Schreiben ablehnen würde oder was das Zeilenformat nicht tragen kann.

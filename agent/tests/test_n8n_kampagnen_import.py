@@ -30,6 +30,8 @@ from n8n_code import N8N_DIR, SRC_DIR, extract_js, first_json, load_src, run_nod
 from test_kampagne_vorlage import KNOWN, SCHEMA, TEMPLATE
 from test_kampagne_vorlage import errors as py_errors
 
+from stepsales_agent.campaign import ITEM_MAX, parse_campaign
+
 GEN = N8N_DIR / "scripts" / "gen_lead_quellen.py"
 NAME = "kampagnen-import"
 ROOT = N8N_DIR.parents[1]
@@ -576,6 +578,66 @@ def test_extra_checks_never_echo_content_either() -> None:
     assert out["valid"] is False and MARKER not in json.dumps(out, ensure_ascii=False)
     allowed = {tuple(e["erlaubt"]) for e in out["response"]["error"]["fehler"]}
     assert allowed == {tuple(v) for v in CHOICES.values()}
+
+
+def test_file_at_every_limit_gives_a_guide_the_agent_accepts() -> None:
+    """#661: Eine Datei an allen Grenzen ergibt eine Kampagne, die der Agent annimmt."""
+    data = datei()
+    data["produkt"]["beschreibung"] = "p" * 600
+    guide = data["leitfaeden"][0]
+    guide.update(ziel="z" * 400, einstieg="e" * 600, positionierung="n" * 600)
+    guide.update(fragen=["f" * 300] * 8, verboten=["v" * 300] * 8)
+    guide["einwaende"] = [{"einwand": "e" * 100, "antwort": "a" * 196}] * 8
+    data["inbound"] = {"bezug": "b" * 600, "hinweise": ["h" * 300] * 8}
+    plan = req(data)["plan"]
+    camp, row = plan["kampagne"], plan["leitfaeden"][0]
+    parsed = parse_campaign(
+        {
+            "id": camp["Kampagnen-ID"],
+            "name": camp["Kampagne"],
+            "produkt": camp["Produkt"],
+            "ziel": camp["Ziel"],
+            "inbound_bezug": camp["Inbound-Bezug"],
+            "inbound_hinweise": camp["Inbound-Hinweise"],
+            "leitfaden": {
+                "name": row["Leitfaden"],
+                "version": "1",
+                "ziel": row["Ziel"],
+                "einstieg": row["Einstieg"],
+                "positionierung": row["Positionierung"],
+                "fragen": row["Fragen"],
+                "einwaende": row["Einwände"],
+                "verboten": row["Verboten"],
+            },
+        }
+    )
+    assert len(parsed.leitfaden.einwaende) == 8 and len(parsed.inbound_hinweise) == 8
+
+
+def test_objection_line_over_the_limit_is_refused() -> None:
+    data = datei()
+    data["leitfaeden"][0]["einwaende"] = [{"einwand": "e" * 100, "antwort": "a" * 197}]
+    out = request({"datei": data})
+    assert out["response"]["error"]["fehler"] == [
+        {"pfad": "$.leitfaeden[0].einwaende[0]", "art": "zeile_zu_lang"}
+    ]
+    assert lib("KI_ZEILE_MAX") == ITEM_MAX
+
+
+@pytest.mark.parametrize(("emojis", "ok"), [(138, True), (139, False)])
+def test_objection_line_is_counted_like_the_dispatcher_counts(emojis: int, ok: bool) -> None:
+    """Ein Emoji zählt im Dispatcher doppelt (``.length``). Nach Codepoints gezählt käme die Zeile
+    durch den Import, und der Dispatcher würde den Leitfaden später übergehen (#661)."""
+    entry = {"einwand": "\U0001f600" * emojis, "antwort": "a" * 20}
+    data = datei()
+    data["leitfaeden"][0]["einwaende"] = [entry]
+    assert request({"datei": data})["valid"] is ok
+    line = f"{entry['einwand']} => {entry['antwort']}"
+    assert len(line) < ITEM_MAX
+    source = extract_js(load_src("dispatcher.ts"), "Select calls")
+    helpers = re.findall(r"^const (?:lines|okLines) = .*$", source, re.M)
+    assert len(helpers) == 2
+    assert run_node("\n".join([*helpers, f"return okLines({js(line)});"])) is ok
 
 
 def test_error_list_is_capped() -> None:
