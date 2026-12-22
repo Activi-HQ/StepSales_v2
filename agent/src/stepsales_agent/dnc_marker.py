@@ -54,23 +54,23 @@ class DncMarker:
         (Inbound: Zuordnung erst im Gespräch). Wirft nie."""
         if not self._enabled or not technical.get("dnc_detected"):
             return
+        try:
+            # eine Frist für Warten und Schreiben: das Auflegen wartet darauf
+            await asyncio.wait_for(self._write(), MARK_TIMEOUT_S)
+        except Exception:  # noqa: BLE001 - Merkmal ist die zweite Sicherung, nie ein Abbruch
+            logger.exception("dnc marker not stored")
+
+    async def _write(self) -> None:
         async with self._lock:
             marker = {"call_id": self._call_id, "lead_id": getattr(self._client, "lead_id", "")}
             if marker == self._written:
                 return
             # update_room_metadata ersetzt den ganzen Wert: vorhandene Angaben mitnehmen
             value = json.dumps(self._existing() | {METADATA_KEY: marker})
-            try:
-                await asyncio.wait_for(
-                    self._ctx.api.room.update_room_metadata(
-                        api.UpdateRoomMetadataRequest(room=self._ctx.room.name, metadata=value)
-                    ),
-                    MARK_TIMEOUT_S,
-                )
-            except Exception:  # noqa: BLE001 - Merkmal ist die zweite Sicherung, nie ein Abbruch
-                logger.exception("dnc marker not stored")
-            else:
-                self._written = marker
+            await self._ctx.api.room.update_room_metadata(
+                api.UpdateRoomMetadataRequest(room=self._ctx.room.name, metadata=value)
+            )
+            self._written = marker
 
     def _existing(self) -> dict[str, Any]:
         """Vorhandene Raum-Metadaten, wenn sie ein JSON-Objekt sind; sonst leer. Im Repo setzt sie

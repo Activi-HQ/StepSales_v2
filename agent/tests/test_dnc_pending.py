@@ -108,6 +108,20 @@ async def test_next_utterance_retries_and_picks_up_a_new_lead() -> None:
     assert [m["dnc_pending"]["lead_id"] for _, m in room_api.updates] == ["", LEAD]
 
 
+async def test_hanging_background_write_delays_hangup_by_one_deadline_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dnc_marker, "MARK_TIMEOUT_S", 0.2)
+    marker = DncMarker(_ctx(RoomApi(hang=True)), SimpleNamespace(lead_id=LEAD), call_id=ROOM)
+    marker.schedule(DETECTED)
+    await asyncio.sleep(0.1)
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+    await marker.ensure(DETECTED)
+    # getrennte Fristen für Warten und Schreiben ergäben 0,1 + 0,2 = 0,3 s
+    assert loop.time() - start < 0.27
+
+
 @pytest.mark.parametrize(
     ("existing", "kept"),
     [('{"andere": 1}', {"andere": 1}), ("kein json", {}), ("[1]", {}), ("", {}), (None, {})],

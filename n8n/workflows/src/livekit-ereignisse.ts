@@ -365,7 +365,8 @@ const refill = node({
 });
 
 // ---- #532: Sperrwunsch, dessen Meldung gescheitert ist ----
-// Der Agent setzt das Merkmal bei jedem erkannten Sperrwunsch. Kam log_call_outcome an, steht alles schon da: nichts zu tun.
+// Der Agent setzt das Merkmal bei jedem erkannten Sperrwunsch. Kam seine Meldung dnc_requested an, steht alles schon da:
+// nichts zu tun. Ein anderes Ergebnis am Anruf (z. B. callback_agreed) heißt, dass das Hochstufen fehlt.
 const dncPending = node({
   type: 'n8n-nodes-base.if',
   version: 2.2,
@@ -429,6 +430,8 @@ const leadUpdates = leads.map((l) => {
   return u;
 });
 let callUpdate = null;
+// Gewollt wie in Agent-Tools (#516): Ein Sperrwunsch stuft jedes andere Ergebnis hoch, auch wenn der Lead schon DNC hat.
+// Das alte Ergebnis bleibt in der Zusammenfassung stehen.
 if (call && prev !== 'dnc_requested') {
   const when = now.setZone('Europe/Berlin').toFormat('dd.MM.yyyy HH:mm');
   const note = 'Sperrwunsch nach Ergebnis ' + (prev || '(keins)') + ': Meldung des Agenten kam nicht an – von LiveKit-Ereignisse nachgetragen (' + when + ')';
@@ -444,7 +447,7 @@ return [{ json: { leads: leadUpdates, call: callUpdate, log: {
   'Quelle': 'n8n',
   'Workflow': 'StepSales – LiveKit-Ereignisse',
   'Meldung': found
-    ? 'Sperrwunsch im Gespräch erkannt, die Meldung des Agenten kam nicht an (Ergebnis am Anruf: ' + (prev || 'keins') + '). Lead auf DNC gesetzt. Bitte Anruf prüfen (#532).' + (leads.length > 1 ? ' Merkmal und Anruf nennen verschiedene Leads (' + leads.map((l) => l.id).join(', ') + '); beide gesperrt.' : '')
+    ? 'Sperrwunsch im Gespräch erkannt, die Meldung des Agenten kam nicht an (Ergebnis am Anruf: ' + (prev || 'keins') + '). Lead steht jetzt auf DNC. Bitte Anruf prüfen (#532).' + (leads.length > 1 ? ' Merkmal und Anruf nennen verschiedene Leads (' + leads.map((l) => l.id).join(', ') + '); beide gesperrt.' : '')
     : 'Sperrwunsch im Gespräch erkannt, aber kein Lead zugeordnet: nichts gesperrt. Bitte Anruf prüfen und von Hand sperren (#532).',
   'Lead-ID': found ? leads[0].id : '',
   'Call-ID': dnc.call_id,
