@@ -461,7 +461,7 @@ Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen W
 | Region | Text | Zum Beispiel „bundesweit“ |
 | Anzeige Alter von Tage | Zahl | Heute 0 |
 | Anzeige Alter bis Tage | Zahl | Heute 30 (`MAX_DATA_AGE_DAYS`) |
-| Anrufbar Tage nach Abruf | Zahl (ganz) | So viele Tage nach dem letzten Abruf der Anzeige bleibt ein Lead der Regel anrufbar; 1 bis 90 (`MAX_CALLABLE_DAYS`), leer = Verhalten wie bisher. **Angelegt am 2026-12-11, gegen 18:10 Uhr** (`fldEW1L1cdkiM36HA`, #215; Freigabe von Denis im Chat). Wert laut Entscheidung von Denis: 30 für Kampagne 1 und 2. Mehr als 14 Tage geht über die bisherige Grenze von „aktiv am Rekrutieren“ hinaus (#229). Wirkt erst, wenn „Leads aus Firmen“ in n8n auf dem Stand von `main` ist |
+| Anrufbar Tage nach Abruf | Zahl (ganz) | So viele Tage nach dem letzten Abruf der Anzeige bleibt ein Lead der Regel anrufbar; 1 bis 90 (`MAX_CALLABLE_DAYS`), leer = Verhalten wie bisher. Seit der Entscheidung vom 2026-12-22 endet die Frist früher, sobald die Anzeige älter ist als „Anzeige Alter bis Tage“ (Quelltext, noch nicht in n8n). **Angelegt am 2026-12-11, gegen 18:10 Uhr** (`fldEW1L1cdkiM36HA`, #215; Freigabe von Denis im Chat). Wert laut Entscheidung von Denis: 30 für Kampagne 1 und 2. Mehr als 14 Tage geht über die bisherige Grenze von „aktiv am Rekrutieren“ hinaus (#229). Wirkt erst, wenn „Leads aus Firmen“ in n8n auf dem Stand von `main` ist |
 | Firmengröße von | Zahl | Heute 10 (`SIZE_MIN`) |
 | Firmengröße bis | Zahl | Heute 249 (`SIZE_MAX`) |
 | Max Anzeigen je Firma | Zahl | Heute 9 (`MAX_POSTINGS_PER_COMPANY`) |
@@ -530,7 +530,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 | `Aktionen.Kampagne` | `Kampagnen` | `Aktionen` | Genau eine Kampagne je Aktion |
 | `Aktionen.Kanäle` | `Kanäle` | `Aktionen` | Nur bei „kanal“ |
 | `Aktionen.Pakete` | `Pakete` | `Aktionen` | Nur bei „angebot“. Annahme: „einzelnes Angebot“ meint ein einzelnes Paket |
-| `Leads.Kampagne` | `Kampagnen` | `Leads` | Genau eine Kampagne je Lead (Entscheidung 6). Gesetzt von „Leads aus Firmen“ (#215, Quelltext; noch nicht in n8n): passende laufende Kampagne mit der höchsten Priorität; eine vorhandene Kampagne bleibt |
+| `Leads.Kampagne` | `Kampagnen` | `Leads` | Genau eine Kampagne je Lead (Entscheidung 6). Gesetzt von „Leads aus Firmen“ (#215, Quelltext; noch nicht in n8n): passende laufende Kampagne mit der höchsten Priorität; ein Lead wechselt jederzeit nach Priorität (Entscheidung Denis, 2026-12-22; Quelltext, noch nicht in n8n) |
 | `Anrufe.Kampagne` | `Kampagnen` | `Anrufe` | Vom Dispatcher beim Wählen gesetzt (#212) |
 | `Angebote.Kampagne` | `Kampagnen` | `Angebote` | Von `create_offer` gesetzt (#213) |
 | `Angebote.Aktion` | `Aktionen` | `Angebote` | Die Aktion, die den Rabatt begründet (#213) |

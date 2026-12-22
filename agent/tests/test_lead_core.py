@@ -2059,7 +2059,9 @@ def test_two_new_ads_in_one_run_are_one_restart() -> None:
     ],
 )
 def test_running_lead_is_not_reset_the_new_ad_is_only_linked(lead: dict) -> None:
-    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead(**lead)]))
+    # Nur die Kampagne des Leads läuft: der Wechsel nach Priorität (#215) ist ein eigenes Thema
+    only_b: dict[str, Any] = {"campaigns": [_re_camp("recKB", 2)]}
+    upd = _re_update(_re_build([_re_old_ad(), _re_new_ad()], [_re_lead(**lead)], **only_b))
     assert not ({*RE_RESET, "Kampagne", "Anzeigen-Titel", "Telefon"} & set(upd)), upd
     # die Anzeige, für die angerufen wird, bleibt vorn
     assert upd["Anzeige"] == ["recA1", "recA2"]

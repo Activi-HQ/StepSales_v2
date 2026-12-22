@@ -115,8 +115,10 @@ def inbound_strategy_id(status: str | None, known: bool) -> str:
 
 def inbound_strategy_block(strategy_id: str, dnc: bool) -> str:
     s = INBOUND_STRATEGIES[strategy_id]
+    # DNC mit offenem Angebot: der Abschluss-Schritt (Rechnung) widerspräche DNC_RULE.
+    steps = s.steps[:-1] if dnc and strategy_id == "inbound_angebot_v1" else s.steps
     lines = [f"# Inbound-Strategie: {s.title} ({s.id})", f"Ziel: {s.goal}"]
-    lines += [f"{i}. {step}" for i, step in enumerate(s.steps, 1)]
+    lines += [f"{i}. {step}" for i, step in enumerate(steps, 1)]
     if dnc:
         lines += ["", DNC_RULE]
     return "\n".join(lines)

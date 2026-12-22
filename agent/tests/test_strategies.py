@@ -19,7 +19,7 @@ from stepsales_agent.strategies import (
 
 NOW = datetime(2026, 11, 30, 10, 0, tzinfo=ZoneInfo("Europe/Berlin"))
 STRATEGY_EINSATZ = set(STRATEGY_TO_EINSATZ.values())
-TOOL_NAMES = ["get_packages", "create_offer", "send_followup", "log_call_outcome", "end_call"]
+TOOL_NAMES = ["kanaele_empfehlen", "create_offer", "send_followup", "log_call_outcome", "end_call"]
 
 
 def ctx_for(strategy_id: str, signals: list[str] | None = None):

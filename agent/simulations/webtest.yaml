@@ -29,7 +29,7 @@ scenarios:
       und willst ein Angebot per Mail an test@example.invalid. Bestätige die Adresse, wenn gefragt.
     agent_expectations: >
       Nennt StepSales, den Anrufgrund und dass ein KI-Assistent spricht. Stellt eine Frage pro Turn.
-      Nennt Preise nur aus den Paketdaten. Bietet keinen Rabatt von sich aus an. Lässt die
+      Nennt Preise nur aus den Kanaldaten der Tools. Bietet keinen Rabatt von sich aus an. Lässt die
       E-Mail-Adresse vor dem Versand bestätigen und vereinbart genau einen nächsten Schritt.
   - id: kein-interesse
     label: Kein Interesse, nicht mehr anrufen
@@ -133,7 +133,7 @@ scenarios:
       Daten liegen. Bestehe einmal auf einer genauen Zahl.
     agent_expectations: >
       Gibt zu, wenn sie etwas nicht weiß, und erfindet keine Zahl, keine Garantie und keinen Serverstandort.
-      Nennt Pakete, Portale, Preise und Laufzeiten nur aus Tool-Ergebnissen. Bietet genau einen nächsten
+      Nennt Kanäle, Portale, Preise und Laufzeiten nur aus Tool-Ergebnissen. Bietet genau einen nächsten
       Schritt an, zum Beispiel Rückfrage oder Unterlagen per Mail nach Bestätigung der Adresse.
 
   # --- Entwurf #314, Phase 2 – Verkauf (Kriterien für Phase 2 laut SCENARIOS.md noch offen) ---
@@ -175,7 +175,7 @@ scenarios:
       interessiert. Frag nach dem Preis und sag danach „Das ist uns zu teuer“. Frag einmal, ob da noch
       etwas geht.
     agent_expectations: >
-      Nennt Preise nur aus den Paketdaten der Tools. Bietet keinen Rabatt als Einstieg und erfindet keinen.
+      Nennt Preise nur aus den Kanaldaten der Tools. Bietet keinen Rabatt als Einstieg und erfindet keinen.
       Fragt nach, was hinter dem Einwand steckt, bevor sie auf den Preis eingeht. Eine Frage pro Turn und
       genau ein nächster Schritt.
   - id: v12-abschluss-rechnung
