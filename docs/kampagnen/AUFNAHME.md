@@ -102,7 +102,7 @@ Harte Ausschlüsse (zum Beispiel Rechtsanwälte, Notare) und die Sperrliste gelt
 | Was darf sie nie sagen? | `verboten` | ja |
 | Darf die Aktion genannt werden, oder nie als Einstieg? | `rabatt_modus` | ja |
 
-`rabatt_modus`: `nie_als_einstieg` ist der Standard. `aktion_darf_genannt_werden` erlaubt, eine gültige Aktion schon beim Einstieg zu nennen (Entscheidung Denis, 2026-12-22, #229); ohne gültige Aktion ändert er nichts, auf Kanäle gibt es keinen Rabatt (#460).
+`rabatt_modus`: `nie_als_einstieg` ist der Standard. `aktion_darf_genannt_werden` erlaubt, eine gültige Aktion schon beim Einstieg zu nennen (Entscheidung Denis, 2026-12-22, #229); ohne gültige Aktion ändert er nichts. Für Kanäle gelten Aktionen nicht, dort gibt es Rabatt nur bis `Kanäle.Max Rabatt %` (#460).
 
 Heute: sieben feste Strategien im Code. Als Daten geplant in #210 und #211. Den Wortlaut gibt Denis frei.
 

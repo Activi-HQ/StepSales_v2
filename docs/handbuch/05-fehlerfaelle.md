@@ -60,7 +60,7 @@ Meldung „Nicht gespeichert (*Code*)“. Es wurde **nichts** geändert.
 | **Falscher Leitfaden oder falscher Rabatt ist live** | – | [Not-Stopp](03-alerts-und-tagesbericht.md#not-stopp), dann [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 4 |
 | Lead kommt in die falsche Kampagne | Priorität der Kampagnen, Lead-Regeln | Priorität prüfen. ⏳ Nach der Übernahme von #215 wechselt ein Lead beim nächsten Lauf von „Leads aus Firmen“ von selbst in die Kampagne, die nach Priorität gewinnt |
 
-⏳ = wirkt erst nach #281.
+⏳ = galt bis zur Veröffentlichung des Dispatchers. Er ist seit dem 2026-12-23 in n8n aktiv und veröffentlicht (dort gelesen); gewählt wird nur bei eingeschaltetem Wählbetrieb. Die Stellen mit ⏳ sind danach noch nicht einzeln nachgeprüft (#281).
 
 ## Anrufe, Leads, Zahlungen
 
