@@ -67,10 +67,16 @@ def test_agent_gets_a_clear_order_and_leaves_the_pr_to_the_workflow() -> None:
         "4. Mit den erlaubten Befehlen prüfen",
         "5. Auf Deutsch berichten",
         "Bei einer Rückfrage beginne die letzte Nachricht mit @dsactivi-2",
-        "Kein Commit, kein Push, kein PR:",
+        "Kein Commit, kein Push, kein PR durch dich:",
         "Bei einem neuen Issue öffnet der Workflow automatisch den Pull Request",
     ):
         assert part in WORK
+
+
+def test_agent_never_merges() -> None:
+    assert "Kein Merge und kein Auto-Merge: Mergen entscheidet ausschließlich der Owner." in WORK
+    assert "gh pr merge" not in TEXT
+    assert "/merge" not in TEXT
 
 
 def test_new_issue_gets_a_pull_request_comment_gets_the_link() -> None:
