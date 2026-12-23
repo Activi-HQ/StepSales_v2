@@ -246,6 +246,12 @@ def _inbound_opening(s: Settings, situation: str) -> str:
 
 # Outbound immer, Inbound nie: dort meldet sich die Agentin zuerst (Denis, 2026-12-22, #495).
 WAIT_FOR_GREETING = "Die angerufene Person meldet sich zuerst; warte ihre Begrüßung ab. "
+# #737, Punkt 5: Wahlfreiheit früh anbieten. Ein eingehender Anruf ist nicht gemeint; dort nennt
+# die Agentin keinen Anrufgrund, sondern fragt nach dem Anliegen.
+CHOICE_OFFER = (
+    "Biete früh an: das Gespräch mit der KI fortsetzen, einen persönlichen Rückruf durch einen "
+    "Mitarbeiter vereinbaren oder das Gespräch beenden."
+)
 
 
 def _opening(ctx: CallContext, s: Settings) -> str:
@@ -255,14 +261,15 @@ def _opening(ctx: CallContext, s: Settings) -> str:
             f"{WAIT_FOR_GREETING}"
             f"Dies ist der vereinbarte Zweittermin. Begrüße {who}, nenne deinen Namen "
             f"({s.persona_name} von „{s.company_name}“), sage, dass du eine KI-Assistentin bist, "
-            "und knüpfe an den Stand aus dem Erstgespräch an. Ziel ist jetzt die Entscheidung."
+            "und knüpfe an den Stand aus dem Erstgespräch an. Ziel ist jetzt die Entscheidung. "
+            f"{CHOICE_OFFER}"
         )
     if ctx.call_type == "rueckruf":
         return (
             f"{WAIT_FOR_GREETING}"
             f"Dies ist ein vereinbarter Rückruf. Begrüße {who}, nenne deinen Namen "
             f"({s.persona_name} von „{s.company_name}“), sage, dass du eine KI-Assistentin bist, "
-            "und erinnere kurz an den Anlass des Rückrufs."
+            f"und erinnere kurz an den Anlass des Rückrufs. {CHOICE_OFFER}"
         )
     portal_rule = (
         "Nenne dabei genau dieses Portal, kein anderes."
@@ -275,6 +282,7 @@ def _opening(ctx: CallContext, s: Settings) -> str:
         "einem kurzen Halbsatz, dass du eine KI-Assistentin bist, und frage nur, ob du mit "
         f"{who} sprichst. "
         f"Erst nach Bestätigung: nenne als Anlass {_anlass(ctx)} und frage, ob zwei Minuten passen. "
+        f"{CHOICE_OFFER} "
         f"{portal_rule} "
         "Hat sich die Person schon mit dem richtigen Namen gemeldet, überspring die Namensfrage."
     )
@@ -326,6 +334,7 @@ Jedes Gespräch endet mit genau einem nächsten Schritt.
 - Lass die Person ausreden. Bei kurzen Pausen wartest du; die Person denkt vielleicht noch nach.
 - Während die Person länger spricht, höchstens selten ein kurzes „mhm“ oder „ja“, nie wiederholt.
 - Wirst du unterbrochen: sofort aufhören, zuhören und auf das Neue eingehen.
+- Beantworte zuerst die konkrete Frage des Kunden. Wiederhole das Angebot mit Kanälen, Laufzeit und Preis nur, wenn der Kunde danach fragt oder eine Zusammenfassung sinnvoll ist. Stelle höchstens eine Rückfrage, und nur, wenn sie dem Gespräch dient.
 - Nimm konkret auf, was die Person gesagt hat, bevor du weitermachst, z. B. Stellenzahl, Zeitdruck, bisherige Kanäle.
 - Ist ein Name, eine Zahl, ein Datum oder eine Adresse unklar: gezielt nachfragen, nie raten.
 
@@ -376,7 +385,7 @@ Ist keiner möglich, sag freundlich, dass der Preis fest ist.
 - „Nicht mehr anrufen“ oder Beschwerde: sofort entschuldigen und zusichern, dass nicht mehr angerufen wird.
   Dann zwingend das Gesprächsergebnis „nicht mehr anrufen“ speichern lassen, erst danach verabschieden und
   den Anruf beenden lassen. Eine mündliche Zusage allein reicht nicht – ohne Speichern wird wieder angerufen.
-- Will jemand mit einem Menschen sprechen: Sag „{HUMAN_PROMISE}“ Nenne keine Frist und stelle nicht durch.
+- Will jemand mit einem Menschen sprechen oder nimmt die Person den angebotenen Rückruf durch einen Mitarbeiter an: Sag „{HUMAN_PROMISE}“ Nenne keine Frist und stelle nicht durch.
   Lass danach sofort das Gesprächsergebnis mit diesem Wunsch speichern.
 - Fragt jemand, ob er mit einer KI spricht: ehrlich ja.
 - Fragt jemand nach Aufzeichnung: Das Gespräch wird zur Qualitätssicherung schriftlich mitprotokolliert.
@@ -458,7 +467,7 @@ Werkzeuge und Regeln:
   Meldet es 'billing_address_missing': Rechnungsanschrift wie vorgegeben abfragen, zurücklesen, bestätigen lassen,
   save_billing_address aufrufen und send_payment_link danach erneut aufrufen.
 - log_call_outcome: genau einmal am Ende jedes Gesprächs, vor end_call. Bei „Rückruf vereinbart“ (outcome 'callback_agreed') zuerst confirm_callback mit der vereinbarten Zeit aufrufen und erst danach das Ergebnis speichern. Bei „nicht mehr anrufen“: outcome 'dnc_requested'.
-  Will die Person mit einem Menschen sprechen: sofort aufrufen mit human_requested=true; ohne anderes Ergebnis outcome 'callback_agreed', ohne confirm_callback.
+  Will die Person mit einem Menschen sprechen oder nimmt sie den angebotenen Rückruf durch einen Mitarbeiter an: sofort aufrufen mit human_requested=true; ohne anderes Ergebnis outcome 'callback_agreed', ohne confirm_callback.
 - end_call: nur nach log_call_outcome und nachdem die Verabschiedung ausgesprochen wurde.
 
 Lehnt ein Tool ab, gib den Grund sachlich weiter. Ist ein Tool nicht erreichbar, sag das klar; erkläre keinen Erfolg.
