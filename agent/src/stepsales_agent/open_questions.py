@@ -17,11 +17,12 @@ _RAW_MAX = 2000
 
 _EMAIL = re.compile(r"\b[^\s@]+@[^\s@]+\.[^\s@]+\b")
 _URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
-# Erst Datum (2026-12-23, 23.12.2026) oder Millionenbetrag (1.250.000) als Ganzes, das bleibt;
-# sonst telefonähnliche Folgen mit mindestens 7 Ziffern, auch mit Punkten und langen Strichen.
+# Erst Datum (2026-12-23, 23.12.2026) als Ganzes, das bleibt; ein Millionenbetrag (1.250.000) bleibt
+# nur mit Euro oder Stück dahinter, sonst wäre 612.345.678 als Telefonnummer nicht zu erkennen.
+# Sonst telefonähnliche Folgen mit mindestens 7 Ziffern, auch mit Punkten und langen Strichen.
 _DATE_OR_PHONE = re.compile(
-    r"(?<!\w)(?:(?P<keep>20\d{2}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.20\d{2}"
-    r"|[1-9]\d{0,2}(?:\.\d{3}){2})(?![.-]?\d)"
+    r"(?<!\w)(?:(?P<keep>(?:20\d{2}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.20\d{2})(?![.-]?\d)"
+    r"|[1-9]\d{0,2}(?:\.\d{3}){2,}(?=\s?(?:€|Euro\b|EUR\b|Stück\b)))"
     r"|\+?\d[\d\s/().\u2010-\u2015\u2212-]{5,}\d)"
 )
 

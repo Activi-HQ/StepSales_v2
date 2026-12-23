@@ -52,6 +52,11 @@ def test_clean_removes_email_links_and_phone_numbers_but_keeps_dates() -> None:
         "Rabatt ab 1.250.000 Euro?",
     ]
     assert clean_open_questions(kept) == kept
+    # Ohne Euro oder Stück dahinter ist eine 3-3-3-Folge eine Telefonnummer.
+    assert clean_open_questions(["Rufen Sie 612.345.678 an?", "Ab 1.000.000 Stück?"]) == [
+        "Rufen Sie [Nummer entfernt] an?",
+        "Ab 1.000.000 Stück?",
+    ]
     assert clean_open_questions(["Unter 030.123.456?", "Unter 49.301.234.567?"]) == [
         "Unter [Nummer entfernt]?"
     ]

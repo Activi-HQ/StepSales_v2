@@ -49,6 +49,7 @@ def test_questions_are_cleaned_limited_and_stored_on_the_call(code: str) -> None
             "- Gibt es Mengenrabatt ab 1.250.000 Euro?",
             "Bitte an test@example.invalid oder +49 30 1234567?",
             "Nummer 0171–2345678, www.example.invalid/job oder Stand 23.12.2026 10:00?",
+            "Rufen Sie 612.345.678 an?",
             "",
             5,
             *[f"Zusatzfrage {i}?" for i in range(10)],
@@ -59,6 +60,7 @@ def test_questions_are_cleaned_limited_and_stored_on_the_call(code: str) -> None
     assert lines[0] == "Gibt es Mengenrabatt ab 1.250.000 Euro?"
     assert lines[1] == "Bitte an [E-Mail entfernt] oder [Nummer entfernt]?"
     assert lines[2] == "Nummer [Nummer entfernt], [Link entfernt] oder Stand 23.12.2026 10:00?"
+    assert lines[3] == "Rufen Sie [Nummer entfernt] an?"
     assert len(lines) == 5
     assert "test@example.invalid" not in out["_questions"]
     assert "0171" not in out["_questions"]
