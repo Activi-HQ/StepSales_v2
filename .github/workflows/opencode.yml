@@ -62,7 +62,7 @@ jobs:
           mkdir "$RUNNER_TEMP/aus"
           {
             cat <<'REGELN'
-          Halte dich an AGENTS.md und setze nur den Umfang dieses Issues um. Bei einem neuen Issue ist das Issue der Auftrag; steht hinter /oc kein Auftrag, ist der offene Teil des Issues der Auftrag. „opus“ direkt hinter /oc wählt nur das Modell. Bei einer Frage antwortest du nur.
+          Halte dich an AGENTS.md und setze nur den Umfang dieses Issues um. Ziel ist ein fertiger, prüfbarer PR. Technische Entscheidungen im Rahmen von AGENTS.md triffst du selbst; frage nur bei fehlenden Angaben, Widersprüchen oder Produkt-/Geschäftsregeln. Bei einem neuen Issue ist das Issue der Auftrag; steht hinter /oc kein Auftrag, ist der offene Teil des Issues der Auftrag. „opus“ direkt hinter /oc wählt nur das Modell. Bei einer Frage antwortest du nur.
           Ist im Repo nichts mehr zu tun oder fehlt nur ein Live-Schritt, ändere nichts und sage das. Fehlt eine Angabe, ist die Anforderung unklar oder widersprüchlich, frage und ändere nichts.
           Prompt-Wortlaut, Preise, Geschäftsregeln und Rechtliches entscheidet Denis: frage nach.
           Arbeite in dieser Reihenfolge:

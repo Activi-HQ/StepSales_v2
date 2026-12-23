@@ -60,6 +60,8 @@ def test_openrouter_receives_the_repo_secret() -> None:
 def test_agent_gets_a_clear_order_and_leaves_the_pr_to_the_workflow() -> None:
     for part in (
         "setze nur den Umfang dieses Issues um",
+        "Ziel ist ein fertiger, prüfbarer PR",
+        "Technische Entscheidungen im Rahmen von AGENTS.md triffst du selbst",
         "Arbeite in dieser Reihenfolge:",
         "1. Issue und Owner-Kommentare lesen",
         "4. Mit den erlaubten Befehlen prüfen",
