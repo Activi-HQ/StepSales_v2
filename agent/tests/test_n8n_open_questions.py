@@ -88,8 +88,15 @@ def test_grouped_amounts_without_currency_are_kept_and_phone_numbers_still_remov
         "Ab 1.000.000 Stück?",
         "Rufen Sie [Nummer entfernt] an?",
     ]
-    other = _decide(code, open_questions=["Unter 030.123.456?"])
-    assert other["_questions"] == "Unter [Nummer entfernt]?"
+    for q, expected in (
+        ("Unter 030.123.456?", "Unter [Nummer entfernt]?"),
+        (
+            "Preis von meiner Telefonnummer 612.345.678?",
+            "Preis von meiner Telefonnummer [Nummer entfernt]?",
+        ),
+        ("Rabatt für meine Nummer 612.345.678?", "Rabatt für meine Nummer [Nummer entfernt]?"),
+    ):
+        assert _decide(code, open_questions=[q])["_questions"] == expected
 
 
 def test_empty_or_missing_questions_are_allowed(code: str) -> None:
