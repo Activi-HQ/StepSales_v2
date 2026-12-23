@@ -3,7 +3,7 @@
 - **Stand:** 2026-12-10, `main` `e632554`.
 - **Belege:** [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md) (wo man klickt), [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md) (was danach passiert), [`airtable/schema.md`](../../airtable/schema.md) (Abschnitt „Kampagnen“), [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts) (Prüfungen beim Wählen). Technik dazu: [06 Kampagnen](../technik/06-kampagnen.md).
 
-> **Wichtig:** Pflegen geht schon. **Wirkung auf das Wählen erst nach #281.** Der Dispatcher mit den Kampagnen-Regeln ist seit dem 2026-12-11 in n8n gespeichert, aber inaktiv (Stand 2026-12-14): Bis er veröffentlicht ist, wählt niemand, und es gibt keine Anrufe an echte Nummern. Jeder Schritt mit dem Zeichen ⏳ wirkt erst nach #281.
+> **Wichtig:** Pflegen geht schon. **Wirkung auf das Wählen erst nach #281.** Der Dispatcher mit den Kampagnen-Regeln ist seit dem 2026-12-11 in n8n gespeichert, aber inaktiv (Stand 2026-12-14): Bis er veröffentlicht ist, wählt niemand, und es gibt keine Anrufe an echte Nummern. Jeder Schritt mit dem Zeichen ⏳ wirkt erst nach #281. **Nachtrag 2026-12-23:** Der Dispatcher ist seit dem 2026-12-23 in n8n aktiv und veröffentlicht (dort gelesen). Gewählt wird nur bei eingeschaltetem Wählbetrieb; die Agents laufen im Web-Test. Die Schritte mit ⏳ sind danach noch nicht einzeln nachgeprüft.
 
 Gearbeitet wird im Airtable-Interface **„Kampagnen-Verwaltung“** der Base StepSales. Es hat fünf Seiten: Kampagnen, Leitfäden, Lead-Regeln, Aktionen, Leads ([`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md), „Seiten“). Das Interface prüft Eingaben nicht selbst; die Regeln unten bitte von Hand einhalten.
 
@@ -186,10 +186,10 @@ Eine Lead-Regel bestimmt, welche Firmen in die Kampagne kommen und wie Anzeigen 
 | Firmengröße von / bis, Max Anzeigen je Firma, Zusätzliche Ausschlüsse | Filter für Firmen | ja, wie die Zeile darüber |
 | **Scraping aktiv** | aus = für diese Regel wird nichts abgerufen | ja |
 | **Limit Anzeigen je Lauf** | Obergrenze je Abruf | ja (TheirStack-Abruf) |
-| Kostendeckel USD je Lauf / je Monat | Kostendeckel | **nein**, liest heute kein Workflow (#233) |
+| Kostendeckel USD je Lauf / je Monat | Kostendeckel | im Quelltext ja (TheirStack-Abruf); laut [`n8n/workflows/README.md`](../../n8n/workflows/README.md) in n8n noch nicht übernommen (#217). Ein erreichtes Limit meldet der Alert (#223) |
 | Zeitplan | `manuell`, `taeglich`, `woechentlich` | **nein**: Abgerufen wird heute nur von Hand |
 
-Belege: [`airtable/schema.md`](../../airtable/schema.md), Tabelle `Lead-Regeln`; [`theirstack-core.js`](../../n8n/workflows/src/lib/theirstack-core.js) liest `Aktiv`, `Scraping aktiv`, `Lieferant`, `Limit Anzeigen je Lauf`, `Suchbegriffe` und `Quellen`; [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Töpfe und Budget für den TheirStack-Abruf“; Zuordnung: dort „Kampagne am Lead“, Nachtrag 15:37 Uhr (in n8n seit 2026-12-10, nur für Kampagnen im Status `Aktiv` oder `Test`). Was für alle Kampagnen gleich bleibt (Sperrliste, DNC, harte Ausschlüsse): `schema.md`, Einleitung zu `Lead-Regeln`.
+Belege: [`airtable/schema.md`](../../airtable/schema.md), Tabelle `Lead-Regeln`; [`theirstack-core.js`](../../n8n/workflows/src/lib/theirstack-core.js) liest `Aktiv`, `Scraping aktiv`, `Lieferant`, `Limit Anzeigen je Lauf`, `Kostendeckel USD je Lauf`, `Kostendeckel USD je Monat`, `Suchbegriffe`, `Quellen` und den Zeitplan; ein erreichtes Limit meldet [`alert.ts`](../../n8n/workflows/src/alert.ts) (#223); [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Töpfe und Budget für den TheirStack-Abruf“; Zuordnung: dort „Kampagne am Lead“, Nachtrag 15:37 Uhr (in n8n seit 2026-12-10, nur für Kampagnen im Status `Aktiv` oder `Test`). Was für alle Kampagnen gleich bleibt (Sperrliste, DNC, harte Ausschlüsse): `schema.md`, Einleitung zu `Lead-Regeln`.
 
 **„Scraping aktiv“ startet nichts.** Der Abruf bei TheirStack läuft nur von Hand in n8n, zuerst im Modus „nur zählen“, und kostet Credits. Starten nur nach „bestätige“. Ein- und ausschalten geht auch in Voice Control (Kapitel [02](02-voice-control.md)).
 

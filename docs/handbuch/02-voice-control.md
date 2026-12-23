@@ -1,11 +1,11 @@
 # 02 Voice Control (`vc.activi.io`)
 
-- **Stand:** 2026-12-10, `main` `e632554`.
-- **Belege:** [`dashboard/README.md`](../../dashboard/README.md), [`docs/runbooks/dashboard.md`](../runbooks/dashboard.md), Texte der Oberfläche in [`dashboard/public/i18n.js`](../../dashboard/public/i18n.js), Schalter in [`dashboard/src/control.ts`](../../dashboard/src/control.ts), Kommentare in #221 und #222. Entscheidung: [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md).
+- **Stand:** 2026-12-23, `main` `719ce9e`.
+- **Belege:** [`dashboard/README.md`](../../dashboard/README.md), [`docs/runbooks/dashboard.md`](../runbooks/dashboard.md), [`docs/runbooks/transkripte.md`](../runbooks/transkripte.md), Texte der Oberfläche in [`dashboard/public/i18n.js`](../../dashboard/public/i18n.js), Schalter in [`dashboard/src/control.ts`](../../dashboard/src/control.ts), Wächter in [`dashboard/src/watch.ts`](../../dashboard/src/watch.ts), Kommentare in #221 und #222. Entscheidung: [ADR-0029](../adr/0029-verwaltung-airtable-interface-und-voice-control.md).
 
 „Voice Control“ heißt das Dashboard. Es ist **keine Sprachsteuerung**. Es zeigt, was in Airtable steht, und hat fünf Schalter. Inhalte (Kampagnen, Leitfäden, Aktionen) pflegt man nicht hier, sondern im Airtable-Interface ([01 Kampagnen](01-kampagnen.md)).
 
-> **Stand auf `vc.activi.io`** (in Cloudflare gelesen am 2026-12-17, 09:43 Uhr): deployt ist die Version vom 2026-12-16, 14:10 Uhr (`main` `40d0dea`), mit Übersicht, den Seiten je Bereich und fünf Schaltern. Der Schreib-Token `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; die Schalter sind nicht mehr auf Anzeige beschränkt. Ob ein Schalten klappt, ist laut [Runbook](../runbooks/dashboard.md) nicht geprüft. Deployt sind auch die genauere Rückmeldung der Schalter (#221, PR #401), der Link der Karte „Leads in Prüfung“ ins Airtable-Interface (#288, PR #402), die Karte „Vorschläge zu den Suchbegriffen“ auf der Übersicht (#284, PR #403) und die Seite „Gespräche“ (#483). Die Bilder unten zeigen den Stand von `main` mit fiktiven Testdaten.
+> **Stand auf `vc.activi.io`** (Deploy-Verlauf im [Runbook](../runbooks/dashboard.md)): Zuletzt deployt am 2026-12-23, 15:10 Uhr, von `main` `719ce9e`, Version `b96c7e06-dd17-4bd1-abcc-0915d088e05b`. Enthalten sind die Übersicht, alle Seiten (darunter „Gespräche“, #483), fünf Schalter, „Freigeben“ und „Ablehnen“ (#288) und der Wächter (#696). Der Schreib-Token `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; die Schalter sind nicht mehr auf Anzeige beschränkt. Ob ein Schalten klappt, ist laut Runbook nicht geprüft; Freigeben ist an einem Test-Lead geprüft, Ablehnen und DNC nicht. Wächter im Log geprüft und Probe-Nachricht gesendet; die Seite nach der Anmeldung wurde nicht geprüft. Die Bilder unten zeigen einen früheren Stand von `main` mit fiktiven Testdaten.
 
 ## Anmelden
 
@@ -22,7 +22,7 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | Element | Bedeutung |
 | --- | --- |
 | Datenstand | Zeitpunkt der Zahlen. Das Dashboard liest Airtable höchstens einmal je Minute |
-| Navigation | Übersicht, Kampagnen, Leads, Scraping, Fehler und Alerts; seit #284 zusätzlich Berufsgruppen (nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel) |
+| Navigation | Übersicht, Kampagnen, Leads, Gespräche, Scraping, Fehler und Alerts, Berufsgruppen (Berufsgruppen nur Anzeige: Monatsbericht, Vorschläge zu den Suchbegriffen, Suchbegriffe je Lead-Regel) |
 | Alle / Echtdaten / Testdaten | Filter nach dem Häkchen `Testdaten`. Gilt für alles außer den Leitungen |
 | Aktualisieren | Zahlen neu holen |
 | Sprache | Deutsch, Englisch, Bosnisch. Inhalte aus Airtable (Firmennamen, Fehlernotizen) werden nicht übersetzt |
@@ -30,7 +30,7 @@ Kommt kein Code oder steht dort „Kein Zugriff“: [05 Fehlerfälle](05-fehlerf
 | Blauer Hinweis „Testbetrieb.“ | Der Dispatcher wählt nur Test-Leads, mit dem Grund: `test_mode` ist nicht „false“, kein Kanal ist anbietbar (aktiv, mit Einkauf und Listenpreis), oder `anzeigenummer` ist leer |
 | Roter Hinweis | Airtable war nicht lesbar. Die Zahlen darunter sind älter; der Hinweis nennt, seit wann. Siehe [05 Fehlerfälle](05-fehlerfaelle.md) |
 
-Was Voice Control **nie** zeigt: Telefonnummern, E-Mail-Adressen, Ansprechpartner, Gesprächsinhalte.
+Was Voice Control **nie** zeigt: Telefonnummern, E-Mail-Adressen, Ansprechpartner. Gesprächsinhalte zeigt nur die Seite „Gespräche“, und nur, wenn ein Transkript in der Ablage liegt (Abschnitt „Seite Gespräche“).
 
 ## Seite „Übersicht“
 
@@ -149,6 +149,12 @@ Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („11 von 40 heute
 - Das Pfeilsymbol neben der Firma öffnet den Datensatz in Airtable. Geändert wird dort.
 - Die Historie folgt dem Filter: Steht er auf „Echtdaten“ und der Lead ist ein Test-Lead, kommt „Dieser Lead steht nicht im aktuellen Datenstand oder gehört nicht zum gewählten Filter“.
 
+## Seite „Gespräche“
+
+Die Seite listet die neuesten Anrufe (höchstens 200, neueste zuerst) mit Zeit, Firma, Art, Ergebnis, Dauer, Agent und Kampagne. Der Filter Alle / Echtdaten / Testdaten gilt auch hier.
+
+Je Anruf mit Call-ID gibt es „Lesen“. Dort erscheint das gespeicherte Transkript. Solange die Transkript-Ablage nicht aktiv ist (#483), wird nichts abgelegt und es steht „kein Transkript in der Ablage“ (Stand: Workflow in n8n inaktiv, [`transkripte.md`](../runbooks/transkripte.md)). Jedes Öffnen steht im Log des Workers (`transcript_read`), ohne Gesprächsinhalt. Frist, Leserkreis und Hinweis im Gespräch sind noch offen (#4); derzeit sind nur Denis und Adel zugelassen.
+
 ## Seite „Scraping“
 
 ![Seite Scraping](bilder/09-scraping.png)
@@ -160,7 +166,7 @@ Die Karte zeigt außerdem: Anrufe heute gegen das Tageslimit („11 von 40 heute
 | Regeln und Grenzen | jede Lead-Regel mit Kampagne, Scraping an/aus, Lieferant, Quellen, Alter der Anzeige, Limit je Lauf, Kostendeckeln, Zeitplan. **„Scraping an“ startet nichts von selbst** |
 | Läufe | die neuesten Läufe mit Status (läuft, erfolgreich, fehlgeschlagen, teilweise) und Fehler |
 
-Wie weit eine Regel ihren Monatsdeckel ausgeschöpft hat, lässt sich nicht zeigen. Die Kostendeckel liest heute ohnehin kein Workflow (#233).
+Wie weit eine Regel ihren Monatsdeckel ausgeschöpft hat, lässt sich nicht zeigen. Einen erreichten Kostendeckel meldet der Alert (#223, in n8n seit 2026-12-22).
 
 ## Seite „Fehler und Alerts“
 
@@ -179,8 +185,7 @@ Darunter: offen nach Quelle und nach Workflow, die Liste der offenen und der erl
 ## Was Voice Control nicht kann
 
 - Kampagnen anlegen, Leitfäden oder Aktionen ändern: im Airtable-Interface.
-- Wählbetrieb einschalten: nur in Airtable.
-- Vorschläge zu den Suchbegriffen annehmen oder ablehnen: in Airtable. Die Übersicht zeigt nach dem nächsten Deploy die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge (#284); die Zahl kann bis zu 3 Stunden alt sein, die Karte nennt ihren Stand und führt zur Seite „Berufsgruppen“.
+- Vorschläge zu den Suchbegriffen annehmen oder ablehnen: in Airtable. Die Übersicht zeigt die Karte „Vorschläge zu den Suchbegriffen“ mit der Zahl der offenen Vorschläge (#284); die Zahl kann bis zu 3 Stunden alt sein, die Karte nennt ihren Stand und führt zur Seite „Berufsgruppen“.
 - Leads außerhalb der Prüfung freigeben oder sperren: in Airtable ([04](04-leads-rueckrufe-dnc.md)). Nur Leads in Prüfung lassen sich hier freigeben oder ablehnen (Abschnitt „Leads in Prüfung“, #288).
 - Einen Abruf von Anzeigen starten: nur von Hand in n8n.
 - Laufende Gespräche beenden: im LiveKit-Dashboard ([`kill-switch.md`](../runbooks/kill-switch.md)).
