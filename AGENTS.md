@@ -93,13 +93,12 @@ Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
 - Branch: `<type>/<issue-nr>-<kurz>` (z. B. `feat/12-airtable-schema`).
 - Commits: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
 - `main` nur per PR. Seit 2026-12-02 setzt GitHub das durch, ohne Ausnahme: gemergt wird erst, wenn die vier Pflichtprüfungen grün sind ([`SECURITY.md`](SECURITY.md), Abschnitt „Schutz von `main`“). PR-Template ausfüllen: Was, Warum, Wie getestet, Risiken, Rollback, Doku aktualisiert.
-- Läuft für das Repo eine automatische Graphify-Prüfung, bleibt der PR offen, bis sie abgeschlossen ist; das Ergebnis steht im PR. Eine abgebrochene Prüfung zählt als nicht geprüft. Genau (#470, nach #463):
-  - **Abgeschlossen** heißt: Der Check-Run „Graphify“ auf dem **letzten** Commit des PR hat den Status `completed` (`gh api repos/{owner}/{repo}/commits/{sha}/check-runs`). Bei `queued` oder `in_progress` wird nicht gemergt. Der Check-Run „Graphify Formal Verification“ ist eine eigene Prüfung und ersetzt ihn nicht.
-  - Jeder neue Commit startet eine neue Prüfung, auch ein Fix-Commit für Graphify-Hinweise und ein Merge von `main` in den Branch. Ein Ergebnis auf einem früheren Commit reicht nicht.
-  - Graphify beginnt erst, wenn 30 Minuten lang kein neuer Commit kam (laut Ausgabe des Check-Runs, Stand 2026-12-15). Der Kommentar `@graphify review` im PR startet die Prüfung sofort.
-  - Entwurfs-PRs (Draft) prüft Graphify nicht, auch nicht auf `@graphify review` (Antwort von Graphify in PR #471, 2026-12-15). Vor dem Merge den PR auf „Ready for review“ setzen und die Prüfung abwarten.
-  - **Ausnahme** (Entscheidung Denis, Chat, 2026-12-15, #475): Ohne abgeschlossene Graphify-Prüfung darf nur gemergt werden, wenn (1) Denis oder Adel es ausdrücklich freigeben, (2) der PR ausschließlich Doku ändert (Markdown-Dateien; nicht Skills unter `.claude/skills/` oder `plugins/`, kein Code, keine Workflows, keine Konfiguration) und (3) die Freigabe mit Datum im PR steht. Erster Fall: PR #471, Commit `8a98865` (#470).
-  - Graphify ist **kein** Pflicht-Check in der Branch-Protection von `main` (Entscheidung Denis, Chat, 2026-12-15, #475). GitHub setzt diese Regel also nicht durch; sie gilt als Arbeitsregel.
+- **Graphify muss grün sein:** Ein PR wird nur gemergt, wenn der Check-Run „Graphify“ auf dem **letzten** Commit grün ist (`completed` und `conclusion == success`). `completed` mit `failure`, `cancelled`, `timed_out`, `action_required`, `neutral` oder `skipped` zählt als nicht grün; bei `queued` oder `in_progress` wird gewartet. Der Check-Run „Graphify Formal Verification“ ist eine eigene Prüfung und ersetzt ihn nicht.
+- Jeder neue Commit startet eine neue Prüfung, auch ein Fix-Commit für Graphify-Hinweise und ein Merge von `main` in den Branch. Ein Ergebnis auf einem früheren Commit reicht nicht.
+- Graphify beginnt erst, wenn 30 Minuten lang kein neuer Commit kam (laut Ausgabe des Check-Runs, Stand 2026-12-15). Der Kommentar `@graphify review` im PR startet die Prüfung sofort.
+- Entwurfs-PRs (Draft) prüft Graphify nicht, auch nicht auf `@graphify review` (Antwort von Graphify in PR #471, 2026-12-15). Vor dem Merge den PR auf „Ready for review“ setzen und die Prüfung abwarten.
+- **Ausnahme nur durch Owner oder Adel** (Entscheidung Denis, Chat, 2026-12-23; ersetzt die engere Doku-Ausnahme aus #475): Ohne grüne Graphify-Prüfung darf nur gemergt werden, wenn **Denis (`dsactivi-2`) oder Adel (`adelddev`)** im PR ausdrücklich eine Ausnahme freigibt und Datum, Umfang und Begründung dort stehen. Ohne diese Freigabe gibt es keine Ausnahme, auch nicht bei grünem CI, Doku-only oder Eile.
+- **GitHub setzt Graphify derzeit nicht technisch durch:** Der Regelsatz „main schutz“ enthält Graphify nicht als Pflicht-Check; die Regel gilt als verbindliche Arbeitsregel für alle, die in diesem Repo arbeiten. Der Owner kann den Regelsatz ändern.
 
 ### Tester, Coach und Änderungen am Prompt
 
