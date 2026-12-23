@@ -186,10 +186,10 @@ Eine Lead-Regel bestimmt, welche Firmen in die Kampagne kommen und wie Anzeigen 
 | Firmengröße von / bis, Max Anzeigen je Firma, Zusätzliche Ausschlüsse | Filter für Firmen | ja, wie die Zeile darüber |
 | **Scraping aktiv** | aus = für diese Regel wird nichts abgerufen | ja |
 | **Limit Anzeigen je Lauf** | Obergrenze je Abruf | ja (TheirStack-Abruf) |
-| Kostendeckel USD je Lauf / je Monat | Kostendeckel | **nein**, liest heute kein Workflow (#233) |
+| Kostendeckel USD je Lauf / je Monat | Kostendeckel | ja (TheirStack-Abruf); ein erreichtes Limit meldet der Alert (#223) |
 | Zeitplan | `manuell`, `taeglich`, `woechentlich` | **nein**: Abgerufen wird heute nur von Hand |
 
-Belege: [`airtable/schema.md`](../../airtable/schema.md), Tabelle `Lead-Regeln`; [`theirstack-core.js`](../../n8n/workflows/src/lib/theirstack-core.js) liest `Aktiv`, `Scraping aktiv`, `Lieferant`, `Limit Anzeigen je Lauf`, `Suchbegriffe` und `Quellen`; [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Töpfe und Budget für den TheirStack-Abruf“; Zuordnung: dort „Kampagne am Lead“, Nachtrag 15:37 Uhr (in n8n seit 2026-12-10, nur für Kampagnen im Status `Aktiv` oder `Test`). Was für alle Kampagnen gleich bleibt (Sperrliste, DNC, harte Ausschlüsse): `schema.md`, Einleitung zu `Lead-Regeln`.
+Belege: [`airtable/schema.md`](../../airtable/schema.md), Tabelle `Lead-Regeln`; [`theirstack-core.js`](../../n8n/workflows/src/lib/theirstack-core.js) liest `Aktiv`, `Scraping aktiv`, `Lieferant`, `Limit Anzeigen je Lauf`, `Kostendeckel USD je Lauf`, `Kostendeckel USD je Monat`, `Suchbegriffe`, `Quellen` und den Zeitplan; ein erreichtes Limit meldet [`alert.ts`](../../n8n/workflows/src/alert.ts) (#223); [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Töpfe und Budget für den TheirStack-Abruf“; Zuordnung: dort „Kampagne am Lead“, Nachtrag 15:37 Uhr (in n8n seit 2026-12-10, nur für Kampagnen im Status `Aktiv` oder `Test`). Was für alle Kampagnen gleich bleibt (Sperrliste, DNC, harte Ausschlüsse): `schema.md`, Einleitung zu `Lead-Regeln`.
 
 **„Scraping aktiv“ startet nichts.** Der Abruf bei TheirStack läuft nur von Hand in n8n, zuerst im Modus „nur zählen“, und kostet Credits. Starten nur nach „bestätige“. Ein- und ausschalten geht auch in Voice Control (Kapitel [02](02-voice-control.md)).
 
