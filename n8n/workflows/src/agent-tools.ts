@@ -1200,8 +1200,13 @@ if (call && call['Ergebnis']) {
   if (humanWish && prev !== 'dnc_requested' && recent) {
     const uh = { id: lead.id, 'Reserviert bis': null };
     const lh = holdForHuman(uh, prev);
-    return [{ json: { 'Call-ID': req.call_id, 'Ergebnis': prev, _action: 'store', _lead: uh, _log: lh, _response: ok({ stored: true, outcome: prev, human_requested: true }) } }];
+    const retry = { 'Call-ID': req.call_id, 'Ergebnis': prev, _action: 'store', _lead: uh, _log: lh, _response: ok({ stored: true, outcome: prev, human_requested: true }) };
+    if (openQuestions.length) retry._questions = openQuestions.join('\\n').slice(0, 2000);
+    return [{ json: retry }];
   }
+  // #611: Auch wenn das Anrufergebnis schon gespeichert ist, können offene Fragen beim ersten Schreiben
+  // gescheitert sein. Die Wiederholung gibt sie deshalb an den toleranten Fragen-Schritt weiter.
+  if (openQuestions.length) return [{ json: { _action: 'done', _call_id: call.id, _questions: openQuestions.join('\\n').slice(0, 2000), _response: ok({ stored: false, already_logged: true, outcome: prev }) } }];
   return [{ json: { _action: 'done', _response: ok({ stored: false, already_logged: true, outcome: prev }) } }];
 }
 const LV = ['high', 'medium', 'low'];
@@ -1479,8 +1484,9 @@ const outcomeRefill = node({
 const outcomeQuestions = node({
   type: 'n8n-nodes-base.code',
   version: 2,
-  config: { name: 'Outcome: open questions', parameters: { mode: 'runOnceForAllItems', jsCode: `const q = $('Outcome: decide').first().json._questions;
-const id = $('Outcome: store call').first().json.id;
+  config: { name: 'Outcome: open questions', parameters: { mode: 'runOnceForAllItems', jsCode: `const d = $('Outcome: decide').first().json;
+const q = d._questions;
+const id = d._call_id || ($('Outcome: store call').isExecuted ? $('Outcome: store call').first().json.id : null);
 return q && id ? [{ json: { id: id, 'Offene Fragen': q } }] : [];` } },
   output: [{ json: { id: 'recCALL0000000001', 'Offene Fragen': 'Gibt es Mengenrabatt?' } }]
 });
@@ -1854,7 +1860,7 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .to(outcomeRefill)
   .add(outcomeUpdateLead)
   .to(outcomeHuman.to(outcomeHumanLog))
-  .add(outcomeUpdateLead)
+  .add(outcomeResult)
   .to(outcomeQuestions.to(outcomeStoreQuestions))
   .add(terminBuild)
   .to(terminCreate.to(terminLeadPayload.to(terminUpdateLead.to(terminHasEmail

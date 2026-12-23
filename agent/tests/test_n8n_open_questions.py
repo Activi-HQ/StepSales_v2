@@ -101,6 +101,34 @@ def test_grouped_amounts_without_currency_are_kept_and_phone_numbers_still_remov
         assert _decide(code, open_questions=[q])["_questions"] == expected
 
 
+def test_retry_of_logged_call_writes_open_questions_again(code: str) -> None:
+    out = _decide(
+        code,
+        call={"id": "recCALL0000000001", "Ergebnis": "offer_promised"},
+        open_questions=["Gibt es Rabatt?"],
+    )
+    assert out["_action"] == "done"
+    assert out["_call_id"] == "recCALL0000000001"
+    assert out["_questions"] == "Gibt es Rabatt?"
+    assert out["_response"]["data"]["already_logged"] is True
+    src = load_src("agent-tools.ts")
+    js = extract_js(src, "Outcome: open questions")
+    answer = first_json(run_node(js, nodes={"Outcome: decide": [out]}))
+    assert answer == {"id": "recCALL0000000001", "Offene Fragen": "Gibt es Rabatt?"}
+    assert ".add(outcomeResult)\n  .to(outcomeQuestions.to(outcomeStoreQuestions))" in src
+
+
+def test_retry_without_questions_stays_plain_done(code: str) -> None:
+    out = _decide(code, call={"id": "recCALL0000000001", "Ergebnis": "offer_promised"})
+    assert out == {
+        "_action": "done",
+        "_response": {
+            "ok": True,
+            "data": {"stored": False, "already_logged": True, "outcome": "offer_promised"},
+        },
+    }
+
+
 def test_empty_or_missing_questions_are_allowed(code: str) -> None:
     for extra in ({}, {"open_questions": []}, {"open_questions": None}, {"open_questions": "x"}):
         out = _decide(code, **extra)
