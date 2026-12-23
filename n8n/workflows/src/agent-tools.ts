@@ -1281,6 +1281,29 @@ const holdForHuman = (u, result) => {
   return humanLog(lead['DNC'] === true ? 'Achtung, am Lead steht ein Sperrwunsch: vor einem Anruf klären.' : 'Rückruf durch den Callcenter-Vertrieb bis Ende ' + due + '.' + agreed);
 };
 const noHumanCall = () => humanLog('Nicht mehr anrufen: Sperrwunsch nach dem Wunsch, einen Menschen zu sprechen.');
+// #611: offene Fragen der Person, bereinigt und begrenzt. Namen kann der Code nicht erkennen; die
+// Agentin wird im Tool-Text angewiesen, keine zu nennen. E-Mail, Links und Telefonnummern entfernt der Code.
+const cleanQuestions = (v) => {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const item of v) {
+    if (typeof item !== 'string') continue;
+    let t = item
+      .replace(/\\b[^\\s@]+@[^\\s@]+\\.[^\\s@]+\\b/g, '[E-Mail entfernt]')
+      .replace(/https?:\\/\\/\\S+/gi, '[Link entfernt]')
+      .replace(/(?<![\\w])\\+?\\d[\\d\\s/()]{5,}\\d/g, (m) => ((m.match(/\\d/g) || []).length >= 7 ? '[Nummer entfernt]' : m))
+      .replace(/\\s+/g, ' ')
+      .trim()
+      .replace(/^[-*•]\\s*/, '');
+    if (!t) continue;
+    if (t.length > 300) t = t.slice(0, 299).trimEnd() + '…';
+    if (out.some((x) => x.toLowerCase() === t.toLowerCase())) continue;
+    out.push(t);
+    if (out.length >= 5) break;
+  }
+  return out;
+};
+const openQuestions = cleanQuestions(a.open_questions);
 if (call && call['Ergebnis']) {
   const prev = call['Ergebnis'];
   // #516: Ein Sperrwunsch geht nie verloren. Er stuft ein schon gespeichertes Ergebnis hoch (z. B. erst
@@ -1304,6 +1327,7 @@ if (call && call['Ergebnis']) {
       const old = String(call['Zusammenfassung'] || '').trim().slice(0, 2000 - note.length - 1);
       rec['Zusammenfassung'] = [old, note].filter(Boolean).join('\\n');
     }
+    if (openQuestions.length) rec['Offene Fragen'] = openQuestions.join('\\n').slice(0, 2000);
     const info = upgrade ? { upgraded_from: prev } : { repaired: true };
     if (humanOpen) ud['Fehlernotiz'] = null;
     return [{ json: Object.assign(rec, { _action: 'store', _lead: ud, _log: humanOpen ? noHumanCall() : null, _response: ok(Object.assign({ stored: true, outcome: 'dnc_requested' }, info)) }) }];
@@ -1329,6 +1353,7 @@ const callRec = {
   'Testdaten': lead['Testdaten'] === true,
   'Lead': [lead.id],
 };
+if (openQuestions.length) callRec['Offene Fragen'] = openQuestions.join('\\n').slice(0, 2000);
 if (OBJ.includes(a.objection_type)) callRec['Einwand-Typ'] = a.objection_type;
 if (call && call['Start']) callRec['Dauer Sek'] = Math.max(0, Math.round(now.diff(DateTime.fromISO(call['Start'])).as('seconds')));
 const STATUS = { closed: 'verbally_closed', second_appointment_booked: 'second_call_scheduled', offer_promised: 'proposal_pending', material_promised: 'reached', callback_agreed: 'reached', no_fit: 'no_fit', no_interest: 'closed_lost', dnc_requested: 'dnc' };
@@ -1914,7 +1939,7 @@ return [{ json: ok({ kanaele: e.passend, regel: e.regel, hint: 'Erst den ersten 
   output: [{ json: { ok: true, data: { kanaele: [] } } }]
 });
 
-const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link: nur mit Config.payment_enabled = true und Rechnungsanschrift am Lead; ruft „StepSales – Zahlung“ auf, Stripe verschickt die Rechnung (ADR-0024)\n- save_billing_address: bestätigte Rechnungsanschrift am Lead (ADR-0025)\n- #523: Anruf↔Lead zentral nach „Find call“ für alle schreibenden Tools (call_lead_mismatch); Mails und Rechnung nur mit email_confirmed bzw. purchase_confirmed aus dem Agent-Code\n- #637: human_requested sperrt den Lead für die Agentin, bis ein Mensch ihn freigibt, und schreibt ins Fehler-Log; „Alert“ meldet es', [webhookTrigger, validate], { color: 4 });
+const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link: nur mit Config.payment_enabled = true und Rechnungsanschrift am Lead; ruft „StepSales – Zahlung“ auf, Stripe verschickt die Rechnung (ADR-0024)\n- save_billing_address: bestätigte Rechnungsanschrift am Lead (ADR-0025)\n- #523: Anruf↔Lead zentral nach „Find call“ für alle schreibenden Tools (call_lead_mismatch); Mails und Rechnung nur mit email_confirmed bzw. purchase_confirmed aus dem Agent-Code\n- #637: human_requested sperrt den Lead für die Agentin, bis ein Mensch ihn freigibt, und schreibt ins Fehler-Log; „Alert“ meldet es\n- #611: open_questions (höchstens 5, bereinigt) landen in Anrufe.Offene Fragen; Feld in Airtable noch nicht angelegt', [webhookTrigger, validate], { color: 4 });
 
 export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .add(webhookTrigger)

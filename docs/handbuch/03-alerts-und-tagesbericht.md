@@ -82,6 +82,8 @@ Fehler: 0 kritisch, 1 Fehler, 2 Warnungen · offen insgesamt: 1
 
 Die Zahlen sind Beispiele. „(+N Test)“ heißt: so viele Testdaten zusätzlich, nicht in der Hauptzahl. „offen insgesamt“ zählt offene Einträge der Stufen Fehler und Kritisch ohne Testdaten.
 
+**Offene Fragen (#611, Quelltext):** Konnte die Agentin eine Frage nicht beantworten, steht sie am Anruf in `Offene Fragen`. Der Tagesbericht nennt neue Fragen im Zeitraum einmal, höchstens 10 (`Offene Fragen (neu im Zeitraum):`). Die Fragen sind ohne Namen, Nummern, E-Mail und Links; der Code entfernt E-Mail, Links und Nummern, die Agentin soll keine Namen nennen. Das Feld in Airtable und die Übernahme nach n8n stehen noch aus („bestätige“).
+
 **Was tun:**
 
 | Zeile | Achten auf |

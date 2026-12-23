@@ -1,0 +1,129 @@
+"""#611: Offene Fragen am Anruf speichern und im Tagesbericht nennen. Alle Daten fiktiv."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from n8n_code import config_rows, extract_js, first_json, load_src, run_node
+from test_n8n_tagesbericht import WINDOW
+from test_n8n_workflows import CALL, LEAD, REQ
+
+
+@pytest.fixture(scope="module")
+def code() -> str:
+    return extract_js(load_src("agent-tools.ts"), "Outcome: decide")
+
+
+def _decide(
+    code: str,
+    call: dict[str, Any] | None = None,
+    lead: dict[str, Any] | None = None,
+    **extra: Any,
+) -> dict:
+    req = dict(REQ)
+    req.update(
+        tool="log_call_outcome",
+        seq=9,
+        key="call-TEST-0001:log_call_outcome:9",
+        args={"outcome": "closed", "summary": "Rückfrage zu Rabatt."} | extra,
+    )
+    return first_json(
+        run_node(
+            code,
+            nodes={
+                "Validate request": [req],
+                "Load config": config_rows(timezone="Europe/Berlin"),
+                "Get lead": [dict(LEAD) | (lead or {})],
+                "Find call": [dict(CALL) | (call or {})],
+            },
+        )
+    )
+
+
+def test_questions_are_cleaned_limited_and_stored_on_the_call(code: str) -> None:
+    out = _decide(
+        code,
+        open_questions=[
+            "Gibt es Mengenrabatt?",
+            "- Gibt es Mengenrabatt?",
+            "Bitte an test@example.invalid oder +49 30 1234567?",
+            "Link https://example.invalid/job?",
+            "",
+            5,
+            *[f"Zusatzfrage {i}?" for i in range(10)],
+        ],
+    )
+    assert out["_action"] == "store"
+    lines = out["Offene Fragen"].split("\n")
+    assert lines[0] == "Gibt es Mengenrabatt?"
+    assert lines[1] == "Bitte an [E-Mail entfernt] oder [Nummer entfernt]?"
+    assert lines[2] == "Link [Link entfernt]"
+    assert len(lines) == 5
+    assert "test@example.invalid" not in out["Offene Fragen"]
+    assert "+49 30" not in out["Offene Fragen"]
+    assert out["_response"]["ok"] is True
+
+
+def test_empty_or_missing_questions_are_allowed(code: str) -> None:
+    for extra in ({}, {"open_questions": []}, {"open_questions": None}, {"open_questions": "x"}):
+        out = _decide(code, **extra)
+        assert out["_action"] == "store"
+        assert "Offene Fragen" not in out
+        assert out["_response"]["data"]["stored"] is True
+
+
+def test_dnc_upgrade_carries_the_questions_too(code: str) -> None:
+    out = _decide(
+        code,
+        call={"Ergebnis": "callback_agreed", "Zusammenfassung": "Rückruf Do"},
+        outcome="dnc_requested",
+        open_questions=["Bis wann gilt das Angebot?"],
+    )
+    assert out["Ergebnis"] == "dnc_requested"
+    assert out["Offene Fragen"] == "Bis wann gilt das Angebot?"
+
+
+def _report(**nodes: list[dict[str, Any]]) -> dict[str, Any]:
+    src = load_src("tagesbericht.ts")
+    base: dict[str, list[dict[str, Any]]] = {
+        "Report window": [WINDOW],
+        "Load config": config_rows(telegram_chat_id="-100123", alarm_email="a@example.invalid"),
+        "Find calls": [],
+        "Find offers": [],
+        "Find payments": [],
+        "Find errors": [],
+    }
+    base.update({k.replace("_", " "): v for k, v in nodes.items()})
+    return first_json(run_node(extract_js(src, "Build report"), nodes=base))
+
+
+def test_tagesbericht_lists_unique_new_questions_without_personal_data() -> None:
+    calls = [
+        {
+            "id": "c1",
+            "Ergebnis": "closed",
+            "Offene Fragen": "Gibt es Mengenrabatt?\nBis wann gilt es?",
+        },
+        {"id": "c2", "Ergebnis": "closed", "Offene Fragen": "gibt es mengenrabatt?"},
+        {"id": "c3", "Ergebnis": "closed", "Offene Fragen": "Kann man später wechseln?"},
+    ]
+    out = _report(Find_calls=calls)
+    text = out["text"]
+    assert "Offene Fragen (neu im Zeitraum):" in text
+    assert text.count("Gibt es Mengenrabatt?") == 1
+    assert "Bis wann gilt es?" in text and "Kann man später wechseln?" in text
+    assert "recTEST" not in text and "call-TEST" not in text
+    # HTML für Telegram bleibt escapt
+    assert "&" not in out["telegram_text"] or "<b>" not in out["telegram_text"]
+
+
+def test_tagesbericht_shows_max_ten_questions_and_leaves_old_report_unchanged() -> None:
+    many = [
+        {"id": f"c{i}", "Ergebnis": "closed", "Offene Fragen": f"Frage {i}?"} for i in range(12)
+    ]
+    text = _report(Find_calls=many)["text"]
+    assert text.count("• Frage ") == 10
+    assert "… und 2 weitere offene Fragen." in text
+    plain = _report(Find_calls=[{"id": "c1", "Ergebnis": "closed"}])["text"]
+    assert "Offene Fragen" not in plain

@@ -4,6 +4,14 @@ Stand: 2026-12-22 (Alert und Tagesbericht veröffentlicht) · Stand je Workflow 
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
+## Quelltext weiter als n8n: Offene Fragen (#611, 2026-12-23)
+
+Nur Quelltext, **nicht in n8n**, Airtable-Feld noch nicht angelegt (braucht „bestätige“).
+
+- „Agent-Tools“: `log_call_outcome` nimmt optional `open_questions` (Liste, höchstens 5, je 300 Zeichen); der Code in „Outcome: decide“ entfernt E-Mail, Links und Telefonnummern und schreibt die Fragen mehrzeilig in `Anrufe.Offene Fragen` (auch beim Sperrwunsch-Upgrade). Feld leer/weggelassen ändert nichts.
+- „Tagesbericht“: liest `Anrufe.Offene Fragen` zusätzlich und nennt neue Fragen im Zeitraum einmal, höchstens 10 (`Offene Fragen (neu im Zeitraum):`), ohne Zuordnung zu Lead oder Anruf.
+- Vor der Übernahme das Feld in Airtable anlegen, ID in `airtable/schema.md`/`schema.json` nachtragen und den Test-Ausnahmeeintrag in `agent/tests/test_n8n_tagesbericht.py` entfernen.
+
 ## Quelltext weiter als n8n: Fehler der Agentin (#697, 2026-12-22)
 
 Nur Quelltext, **nicht in n8n**. „Agent-Tools“, neuer Zweig zwischen „Request valid?“ und „Load config“:
