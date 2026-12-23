@@ -107,7 +107,7 @@ Dieser Teil nennt Konten, Credentials und Reihenfolge. Er nennt **keine Werte**.
 | „StepSales Stripe Webhook Test“ (#232) | Crypto, Feld „Hmac Secret“ | Zahlung: Signatur des Stripe-Webhooks |
 | „StepSales Alerts (Telegram)“ | Telegram-Bot | Alert, Tagesbericht, Nach Zahlung |
 | „Theirstack“ | Header-Auth | Lead-Quellen (TheirStack) |
-| „Apify account“, „StepSales Apify“ | Apify | Lead-Quellen (Apify), Anzeigentext nachtragen, Lead-Stichprobe |
+| „Apify account“ | Apify | Lead-Quellen (Apify) |
 
 Das Secret des Tools-Webhooks muss an zwei Stellen gleich sein: im Credential „StepSales Tools Secret“ und beim Agent als `N8N_TOOLS_WEBHOOK_SECRET`.
 

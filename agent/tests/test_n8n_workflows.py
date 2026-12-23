@@ -1539,50 +1539,6 @@ def test_find_eligible_formula_requires_eligibility(dispatcher_src: str) -> None
     assert "OR({Testdaten}, {Eligibility Status}='eligible')" in dispatcher_src
 
 
-def test_import_stichprobe_dedupe_and_not_dialable() -> None:
-    code = extract_js(load_src("import-stichprobe.ts"), "Dubletten entfernen")
-    sample = [
-        {
-            "quelle": "stepstone",
-            "firma": "TEST Muster GmbH",
-            "titel": "Buchhalter",
-            "telefon_gefunden": "030 0000001",
-            "anzeigen_datum": "2026-11-20",
-        },
-        {
-            "quelle": "indeed",
-            "firma": "TEST Muster",
-            "titel": "Controller",
-            "telefon_gefunden": "+49 30 0000002",
-            "anzeigen_datum": "2026-11-21",
-        },
-        {
-            "quelle": "stepstone",
-            "firma": "TEST Alt GmbH & Co. KG",
-            "titel": "Sachbearbeiter",
-            "telefon_gefunden": "+49 30 0000003",
-        },
-        {
-            "quelle": "stepstone",
-            "firma": "TEST Ohne Nummer GmbH",
-            "titel": "Assistenz",
-            "telefon_gefunden": "",
-        },
-    ]
-    leads = [{"id": "recTESTLEAD000001", "Firma": "TEST Alt GmbH"}]
-    result = run_node(code, nodes={"Stichprobe lesen": sample, "Alle Leads lesen": leads})
-    rows = [item["json"] for item in result]
-    assert len(rows) == 1  # same company merged, known company skipped, no phone skipped
-    row = rows[0]
-    assert row["Wählbar"] is False and row["Status"] == "new"
-    assert row["Telefon"].startswith("+49")
-    assert "stepstone" in row["Notizen Team"] and "indeed" in row["Notizen Team"]
-    stats = row["_stats"]
-    assert (
-        stats["zusammengefasst"] == 1 and stats["schon_in_leads"] == 1 and stats["ohne_nummer"] == 1
-    )
-
-
 # --- Ticket #59: Sofort-Lauf, Obergrenze der Leitungen, Reservierung ohne Doppelwahl (ADR-0020) ---
 
 DISPATCHER_ID = "24V2NkLhWgBrSgWW"
