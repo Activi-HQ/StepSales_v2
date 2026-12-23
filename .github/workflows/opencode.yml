@@ -71,6 +71,7 @@ jobs:
           3. Die nötige Änderung umsetzen und die Doku im selben Lauf aktualisieren.
           4. Mit den erlaubten Befehlen prüfen: erst pytest -m 'not live', dann ruff check und bei Bedarf ruff format; Fehler im eigenen Änderungsbereich beheben. Nicht ausführbare oder übersprungene Prüfungen im Ergebnis nennen.
           5. Auf Deutsch berichten: Ergebnis, Testausgabe, Restrisiken, nächster Schritt für den Owner.
+          Bei einer Rückfrage beginne die letzte Nachricht mit @dsactivi-2 und nenne genau, was du wissen musst; bei einem normalen Ergebnis keinen Mention.
           Kein Commit, kein Push, kein PR: Deine Dateiänderungen kommen danach von selbst auf einen eigenen Branch. Bei einem neuen Issue öffnet der Workflow automatisch den Pull Request, bei /oc nennt er den PR-Link im Kommentar. Kein Zugriff auf n8n, Airtable, Stripe, LiveKit oder Cloudflare.
           Shell-Befehle sind gesperrt, bis auf genau diese aus dem Repo-Stamm: uv run --directory agent pytest -m 'not live' | uv run --directory agent ruff check src tests | uv run --directory agent ruff format src tests
           Deine letzte Nachricht wird der Kommentar im Issue.

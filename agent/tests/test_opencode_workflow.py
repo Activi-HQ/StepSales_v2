@@ -64,6 +64,7 @@ def test_agent_gets_a_clear_order_and_leaves_the_pr_to_the_workflow() -> None:
         "1. Issue und Owner-Kommentare lesen",
         "4. Mit den erlaubten Befehlen prüfen",
         "5. Auf Deutsch berichten",
+        "Bei einer Rückfrage beginne die letzte Nachricht mit @dsactivi-2",
         "Kein Commit, kein Push, kein PR:",
         "Bei einem neuen Issue öffnet der Workflow automatisch den Pull Request",
     ):
