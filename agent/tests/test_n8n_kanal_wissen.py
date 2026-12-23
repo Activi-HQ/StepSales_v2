@@ -412,14 +412,13 @@ def test_nodes_cannot_fail_on_missing_fields_or_table() -> None:
 
 def test_wiring() -> None:
     chain = re.sub(r"\s+", "", SRC[SRC.index("export default workflow") :])
-    assert ".onCase(9,searchCatalog.to(channelsFindStatements))" in chain
+    assert ".onCase(8,searchCatalog.to(channelsFindStatements))" in chain
     assert (
         "channelsOptions.to(channelsRulesReady.onTrue(channelsFindRules.to(channelsResult" in chain
     )
     assert ".onFalse(channelsResult)" in chain
-    # Nodes, die auf einem Weg nicht laufen, nur über rowsIf lesen (sonst Fehler in n8n)
-    for node in ("Channels: find actions", RULES):
-        assert f"rowsIf('{node}')" in RESULT and f" rows('{node}')" not in RESULT
+    # Node, der auf einem Weg nicht läuft, nur über rowsIf lesen (sonst Fehler in n8n)
+    assert f"rowsIf('{RULES}')" in RESULT and f" rows('{RULES}')" not in RESULT
 
 
 def test_occupation_fields_are_the_same_everywhere() -> None:
