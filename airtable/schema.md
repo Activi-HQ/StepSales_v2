@@ -79,7 +79,7 @@ Seit 2026-12-21 (#580, Entscheidung Denis): `OpenAI` für Outbound **und** Inbou
 
 ### Anrufe: Offene Fragen (#611) – Vorschlag, in Airtable noch nicht angelegt
 
-**Am 2026-12-23 nicht angelegt;** das Anlegen braucht ein eigenes „bestätige“. Darum steht das Feld nicht in `schema.json`; die Feld-ID kommt nach dem Anlegen dorthin.
+**Am 2026-12-23 nicht angelegt;** das Anlegen braucht ein eigenes „bestätige“. In `schema.json` steht das Feld vorbereitet mit der Platzhalter-ID `fldOFFENEFRAGEN01` und dem Hinweis „Vorschlag #611 … ID nach Anlage ersetzen“; die echte Airtable-ID kommt nach dem Anlegen dorthin. Der Tagesbericht liest das Feld per Name.
 
 | Feld | Typ | Zweck |
 | --- | --- | --- |

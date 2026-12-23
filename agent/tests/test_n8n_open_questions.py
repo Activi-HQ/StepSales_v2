@@ -48,7 +48,7 @@ def test_questions_are_cleaned_limited_and_stored_on_the_call(code: str) -> None
             "Gibt es Mengenrabatt?",
             "- Gibt es Mengenrabatt?",
             "Bitte an test@example.invalid oder +49 30 1234567?",
-            "Link https://example.invalid/job?",
+            "Nummer 0171-2345678, www.example.invalid/job oder Stand 2026-12-23?",
             "",
             5,
             *[f"Zusatzfrage {i}?" for i in range(10)],
@@ -58,10 +58,10 @@ def test_questions_are_cleaned_limited_and_stored_on_the_call(code: str) -> None
     lines = out["Offene Fragen"].split("\n")
     assert lines[0] == "Gibt es Mengenrabatt?"
     assert lines[1] == "Bitte an [E-Mail entfernt] oder [Nummer entfernt]?"
-    assert lines[2] == "Link [Link entfernt]"
+    assert lines[2] == "Nummer [Nummer entfernt], [Link entfernt] oder Stand 2026-12-23?"
     assert len(lines) == 5
     assert "test@example.invalid" not in out["Offene Fragen"]
-    assert "+49 30" not in out["Offene Fragen"]
+    assert "0171-2345678" not in out["Offene Fragen"]
     assert out["_response"]["ok"] is True
 
 
@@ -107,15 +107,19 @@ def test_tagesbericht_lists_unique_new_questions_without_personal_data() -> None
         },
         {"id": "c2", "Ergebnis": "closed", "Offene Fragen": "gibt es mengenrabatt?"},
         {"id": "c3", "Ergebnis": "closed", "Offene Fragen": "Kann man später wechseln?"},
+        {"id": "c4", "Ergebnis": "closed", "Offene Fragen": "Gilt A&B <b>so</b>?"},
+        {"id": "c5", "Ergebnis": "closed", "Testdaten": True, "Offene Fragen": "Nur Testfrage?"},
     ]
     out = _report(Find_calls=calls)
     text = out["text"]
     assert "Offene Fragen (neu im Zeitraum):" in text
     assert text.count("Gibt es Mengenrabatt?") == 1
     assert "Bis wann gilt es?" in text and "Kann man später wechseln?" in text
+    assert "Nur Testfrage?" not in text
     assert "recTEST" not in text and "call-TEST" not in text
-    # HTML für Telegram bleibt escapt
-    assert "&" not in out["telegram_text"] or "<b>" not in out["telegram_text"]
+    # HTML für Telegram bleibt escapt, auch in Fragen
+    assert "Gilt A&B <b>so</b>?" in text
+    assert "Gilt A&amp;B &lt;b&gt;so&lt;/b&gt;?" in out["telegram_text"]
 
 
 def test_tagesbericht_shows_max_ten_questions_and_leaves_old_report_unchanged() -> None:

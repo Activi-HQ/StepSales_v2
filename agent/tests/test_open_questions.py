@@ -32,15 +32,20 @@ def test_clean_removes_email_links_and_phone_numbers_but_keeps_dates() -> None:
         [
             "Antwort an test@example.invalid?",
             "Link https://example.invalid/job/123 ist tot?",
+            "Seite www.example.invalid/job pruefen?",
             "Bitte unter +49 30 1234567 zurückrufen?",
-            "Gilt der Preis ab 2026-12-23?",
+            "Oder +49-30-1234567 / 0171.2345678?",
         ]
     )
     assert cleaned == [
         "Antwort an [E-Mail entfernt]?",
         "Link [Link entfernt] ist tot?",
+        "Seite [Link entfernt] pruefen?",
         "Bitte unter [Nummer entfernt] zurückrufen?",
-        "Gilt der Preis ab 2026-12-23?",
+        "Oder [Nummer entfernt]?",
+    ]
+    assert clean_open_questions(["Gilt der Preis ab 2026-12-23?"]) == [
+        "Gilt der Preis ab 2026-12-23?"
     ]
 
 

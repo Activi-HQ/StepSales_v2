@@ -14,9 +14,9 @@ MAX_OPEN_QUESTIONS = 5
 OPEN_QUESTION_MAX = 300
 
 _EMAIL = re.compile(r"\b[^\s@]+@[^\s@]+\.[^\s@]+\b")
-_URL = re.compile(r"https?://\S+", re.IGNORECASE)
-# Telefonähnliche Folgen: mindestens 7 Ziffern, ohne Bindestriche (Daten wie 2026-12-23 bleiben).
-_PHONE = re.compile(r"(?<![\w])\+?\d[\d\s/()]{5,}\d")
+_URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+# Telefonähnliche Folgen: mindestens 7 Ziffern; Bindestriche und Punkte erlaubt, ISO-Daten bleiben.
+_PHONE = re.compile(r"(?<![\w])(?!\d{4}-\d{2}-\d{2}(?!\d))\+?\d[\d\s/().-]{5,}\d")
 
 
 def _redact(text: str) -> str:

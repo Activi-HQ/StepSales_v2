@@ -1290,8 +1290,8 @@ const cleanQuestions = (v) => {
     if (typeof item !== 'string') continue;
     let t = item
       .replace(/\\b[^\\s@]+@[^\\s@]+\\.[^\\s@]+\\b/g, '[E-Mail entfernt]')
-      .replace(/https?:\\/\\/\\S+/gi, '[Link entfernt]')
-      .replace(/(?<![\\w])\\+?\\d[\\d\\s/()]{5,}\\d/g, (m) => ((m.match(/\\d/g) || []).length >= 7 ? '[Nummer entfernt]' : m))
+      .replace(/(?:https?:\\/\\/|www\\.)\\S+/gi, '[Link entfernt]')
+      .replace(/(?<![\\w])(?!\\d{4}-\\d{2}-\\d{2}(?!\\d))\\+?\\d[\\d\\s/().-]{5,}\\d/g, (m) => ((m.match(/\\d/g) || []).length >= 7 ? '[Nummer entfernt]' : m))
       .replace(/\\s+/g, ' ')
       .trim()
       .replace(/^[-*•]\\s*/, '');

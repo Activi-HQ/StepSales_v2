@@ -9,8 +9,8 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 Nur Quelltext, **nicht in n8n**, Airtable-Feld noch nicht angelegt (braucht „bestätige“).
 
 - „Agent-Tools“: `log_call_outcome` nimmt optional `open_questions` (Liste, höchstens 5, je 300 Zeichen); der Code in „Outcome: decide“ entfernt E-Mail, Links und Telefonnummern und schreibt die Fragen mehrzeilig in `Anrufe.Offene Fragen` (auch beim Sperrwunsch-Upgrade). Feld leer/weggelassen ändert nichts.
-- „Tagesbericht“: liest `Anrufe.Offene Fragen` zusätzlich und nennt neue Fragen im Zeitraum einmal, höchstens 10 (`Offene Fragen (neu im Zeitraum):`), ohne Zuordnung zu Lead oder Anruf.
-- Vor der Übernahme das Feld in Airtable anlegen, ID in `airtable/schema.md`/`schema.json` nachtragen und den Test-Ausnahmeeintrag in `agent/tests/test_n8n_tagesbericht.py` entfernen.
+- „Tagesbericht“: liest `Anrufe.Offene Fragen` zusätzlich und nennt neue Fragen aus echten Anrufen im Zeitraum einmal, höchstens 10 (`Offene Fragen (neu im Zeitraum):`), ohne Zuordnung zu Lead oder Anruf; Testanrufe (`Testdaten`) werden nicht genannt.
+- Vor der Übernahme das Feld in Airtable anlegen und die Platzhalter-ID `fldOFFENEFRAGEN01` in `airtable/schema.json` durch die echte ID ersetzen. Ohne Feld schlägt das Schreiben von `Offene Fragen` in „Agent-Tools“ fehl; deshalb erst Feld, dann Workflow.
 
 ## Quelltext weiter als n8n: Fehler der Agentin (#697, 2026-12-22)
 

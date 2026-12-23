@@ -319,7 +319,7 @@ const lines = [
 const questionLines = [];
 const seenQuestions = new Set();
 let moreQuestions = 0;
-calls.forEach((c) => {
+realCalls.forEach((c) => {
   String(c['Offene Fragen'] || '').split(/\\r?\\n/).forEach((raw) => {
     const q = String(raw || '').replace(/^[-*•]\\s*/, '').trim().slice(0, 300);
     if (!q) return;
