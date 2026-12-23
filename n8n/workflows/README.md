@@ -8,9 +8,10 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 
 Nur Quelltext, **nicht in n8n**, Airtable-Feld noch nicht angelegt (braucht „bestätige“).
 
-- „Agent-Tools“: `log_call_outcome` nimmt optional `open_questions` (Liste, höchstens 5, je 300 Zeichen); der Code in „Outcome: decide“ entfernt E-Mail, Links und Telefonnummern; „Outcome: store open questions“ schreibt die Fragen mehrzeilig in `Anrufe.Offene Fragen` (auch beim Sperrwunsch-Upgrade). Feld leer/weggelassen ändert nichts.
-- „Tagesbericht“: liest `Anrufe.Offene Fragen` zusätzlich und nennt neue Fragen aus echten Anrufen im Zeitraum einmal, höchstens 10 (`Offene Fragen (neu im Zeitraum):`), ohne Zuordnung zu Lead oder Anruf; Testanrufe (`Testdaten`) werden nicht genannt.
+- „Agent-Tools“: `log_call_outcome` nimmt optional `open_questions` (Liste, höchstens 5 Fragen mit insgesamt höchstens 10.000 Zeichen); der Code in „Outcome: decide“ entfernt Links (auch nackte Domains) und Telefonnummern, E-Mail-Adressen bleiben im Klartext; keine Vorab-Kürzung des Rohtexts, keine 300-Zeichen-Grenze. „Outcome: store open questions“ schreibt die Fragen mehrzeilig in `Anrufe.Offene Fragen` (auch beim Sperrwunsch-Upgrade und bei Wiederholung nach gescheitertem Schreiben). Feld leer/weggelassen ändert nichts.
+- „Tagesbericht“: liest `Anrufe.Offene Fragen` zusätzlich und nennt neue Fragen aus echten Anrufen im Zeitraum einmal, höchstens 10 (`Offene Fragen (neu im Zeitraum):`), vollständig und ohne 300-Zeichen-Cut, ohne Zuordnung zu Lead oder Anruf; Testanrufe (`Testdaten`) werden nicht genannt.
 - Vor der Übernahme das Feld in Airtable anlegen und die Platzhalter-ID `fldOFFENEFRAGEN01` in `airtable/schema.json` durch die echte ID ersetzen. Fehlt das Feld, gehen nur die Fragen verloren: „Outcome: store open questions“ und „Find open questions“ sind eigene, tolerante Schritte; Anrufergebnis und Tagesbericht laufen weiter.
+- Konzept für Mailanhänge in R2: [ADR-0040](../../docs/adr/0040-mailanhaenge-in-r2.md); nicht umgesetzt, kein Workflow und keine Credential in diesem PR.
 
 ## Quelltext weiter als n8n: Paket-Pfad entfernt (#440, 2026-12-23)
 

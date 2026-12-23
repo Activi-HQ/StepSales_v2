@@ -83,7 +83,7 @@ Seit 2026-12-21 (#580, Entscheidung Denis): `OpenAI` für Outbound **und** Inbou
 
 | Feld | Typ | Zweck |
 | --- | --- | --- |
-| `Offene Fragen` | Text, mehrzeilig | Fragen, die die Agentin im Gespräch nicht beantworten konnte, je Zeile eine; höchstens 5, je höchstens 300 Zeichen. Ohne Namen, Telefonnummern, E-Mail-Adressen oder Links (Code entfernt E-Mail, Links und Nummern; keine Personendaten, AGENTS.md §7). Kommt aus `log_call_outcome` (`open_questions`), Quelle `Anrufe`; gelesen vom Tagesbericht. Leer erlaubt. |
+| `Offene Fragen` | Text, mehrzeilig | Fragen, die die Agentin im Gespräch nicht beantworten konnte, je Zeile eine; höchstens 5 Fragen mit insgesamt höchstens 10.000 Zeichen. Die Agentin soll keine Namen nennen; der Code entfernt Links (auch nackte Domains) und Telefonnummern. E-Mail-Adressen bleiben im Klartext (Entscheidung Owner, 2026-12-24). Kommt aus `log_call_outcome` (`open_questions`), Quelle `Anrufe`; gelesen vom Tagesbericht. Leer erlaubt. |
 
 ## Regeln für n8n (verbindlich)
 

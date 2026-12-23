@@ -58,13 +58,57 @@ def test_questions_are_cleaned_limited_and_stored_on_the_call(code: str) -> None
     assert out["_action"] == "store"
     lines = out["_questions"].split("\n")
     assert lines[0] == "Gibt es Mengenrabatt ab 1.250.000,00 Euro?"
-    assert lines[1] == "Bitte an [E-Mail entfernt] oder [Nummer entfernt]?"
+    assert lines[1] == "Bitte an test@example.invalid oder [Nummer entfernt]?"
     assert lines[2] == "Nummer [Nummer entfernt], [Link entfernt] oder Stand 23.12.2026 10:00?"
     assert lines[3] == "Rufen Sie [Nummer entfernt] an?"
     assert len(lines) == 5
-    assert "test@example.invalid" not in out["_questions"]
+    assert "test@example.invalid" in out["_questions"]
     assert "0171" not in out["_questions"]
     assert out["_response"]["ok"] is True
+
+
+def test_links_are_removed_without_touching_email_domains(code: str) -> None:
+    out = _decide(
+        code,
+        open_questions=[
+            "Antwort an test@example.invalid?",
+            "Mail an test@www.example.invalid?",
+            "Link https://example.invalid/job/123 ist tot?",
+            "Seite www.example.invalid/job pruefen?",
+            "Nackte Domain firma.de/anfrage pruefen?",
+        ],
+    )
+    assert out["_questions"].split("\n") == [
+        "Antwort an test@example.invalid?",
+        "Mail an test@www.example.invalid?",
+        "Link [Link entfernt] ist tot?",
+        "Seite [Link entfernt] pruefen?",
+        "Nackte Domain [Link entfernt] pruefen?",
+    ]
+    out = _decide(code, open_questions=["Shop shop.firma.de/preise bitte?"])
+    assert out["_questions"] == "Shop [Link entfernt] bitte?"
+
+
+def test_redaction_happens_before_length_limit(code: str) -> None:
+    urls = " ".join(f"https://example.invalid/{'a' * 700}{i}" for i in range(4))
+    question = f"Siehe {urls} und schreibe an test@example.invalid?"
+    out = _decide(code, open_questions=[question])
+    assert out["_questions"] == (
+        "Siehe [Link entfernt] [Link entfernt] [Link entfernt] [Link entfernt] "
+        "und schreibe an test@example.invalid?"
+    )
+
+
+def test_questions_over_300_chars_stay_complete_and_total_is_10000(code: str) -> None:
+    long_question = "Warum " + "sehr " * 100 + "?"
+    assert len(long_question) > 300
+    assert _decide(code, open_questions=[long_question])["_questions"] == long_question
+
+    out = _decide(code, open_questions=["A" * 6_000, "B" * 6_000])
+    lines = out["_questions"].split("\n")
+    assert len(out["_questions"]) == 10_000
+    assert lines[0] == "A" * 6_000
+    assert lines[1].endswith("…")
 
 
 def test_grouped_amounts_without_currency_are_kept_and_phone_numbers_still_removed(
@@ -190,23 +234,32 @@ def _report(**nodes: list[dict[str, Any]]) -> dict[str, Any]:
     return first_json(run_node(extract_js(src, "Build report"), nodes=base))
 
 
-def test_tagesbericht_lists_unique_new_questions_without_personal_data() -> None:
+def test_tagesbericht_lists_unique_new_questions_and_keeps_them_complete() -> None:
+    long_question = "Bitte erklären: " + "sehr " * 80 + "?"
+    assert len(long_question) > 300
     calls = [
         {
             "id": "c1",
             "Ergebnis": "closed",
-            "Offene Fragen": "Gibt es Mengenrabatt?\nBis wann gilt es?",
+            "Offene Fragen": "Gibt es Mengenrabatt?\r\nBis wann gilt es?",
         },
         {"id": "c2", "Ergebnis": "closed", "Offene Fragen": "gibt es mengenrabatt?"},
-        {"id": "c3", "Ergebnis": "closed", "Offene Fragen": "Kann man später wechseln?"},
+        {
+            "id": "c3",
+            "Ergebnis": "closed",
+            "Offene Fragen": "Kann man später wechseln? Schreib an test@example.invalid?",
+        },
         {"id": "c4", "Ergebnis": "closed", "Offene Fragen": "Gilt A&B <b>so</b>?"},
-        {"id": "c5", "Ergebnis": "closed", "Testdaten": True, "Offene Fragen": "Nur Testfrage?"},
+        {"id": "c5", "Ergebnis": "closed", "Offene Fragen": long_question},
+        {"id": "c6", "Ergebnis": "closed", "Testdaten": True, "Offene Fragen": "Nur Testfrage?"},
     ]
     out = _report(Find_open_questions=calls)
     text = out["text"]
     assert "Offene Fragen (neu im Zeitraum):" in text
     assert text.count("Gibt es Mengenrabatt?") == 1
-    assert "• Bis wann gilt es?" in text and "Kann man später wechseln?" in text
+    assert "• Bis wann gilt es?" in text
+    assert "• Kann man später wechseln? Schreib an test@example.invalid?" in text
+    assert f"• {long_question}" in text
     assert "Nur Testfrage?" not in text
     assert "recTEST" not in text and "call-TEST" not in text
     # HTML für Telegram bleibt escapt, auch in Fragen

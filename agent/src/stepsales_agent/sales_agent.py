@@ -679,7 +679,8 @@ class SalesAgent(Agent):
             confidence: Wie sicher die Einschätzung ist.
             human_requested: true, wenn die Person mit einem Menschen sprechen will.
             open_questions: Fragen der Person, die du nicht beantworten konntest, je ein kurzer
-                Satz ohne Namen, Telefonnummern, E-Mail-Adressen oder Links. Weglassen, wenn keine.
+                Satz ohne Namen, Telefonnummern oder Links. E-Mail-Adressen dürfen genannt werden.
+                Weglassen, wenn keine.
         """
         if human_requested:
             # vor dem Speichern merken: Scheitert es, meldet der Code den Wunsch am Ende (#637)

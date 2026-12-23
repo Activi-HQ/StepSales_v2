@@ -83,7 +83,7 @@ Fehler: 0 kritisch, 1 Fehler, 2 Warnungen · offen insgesamt: 1
 
 Die Zahlen sind Beispiele. „(+N Test)“ heißt: so viele Testdaten zusätzlich, nicht in der Hauptzahl. „offen insgesamt“ zählt offene Einträge der Stufen Fehler und Kritisch ohne Testdaten.
 
-**Offene Fragen (#611, Quelltext):** Konnte die Agentin eine Frage nicht beantworten, steht sie am Anruf in `Offene Fragen`. Der Tagesbericht nennt neue Fragen im Zeitraum einmal, höchstens 10 (`Offene Fragen (neu im Zeitraum):`). Die Fragen sind ohne Namen, Nummern, E-Mail und Links; der Code entfernt E-Mail, Links und Nummern, die Agentin soll keine Namen nennen. Das Feld in Airtable und die Übernahme nach n8n stehen noch aus („bestätige“).
+**Offene Fragen (#611, Quelltext):** Konnte die Agentin eine Frage nicht beantworten, steht sie am Anruf in `Offene Fragen`. Der Tagesbericht nennt neue Fragen im Zeitraum einmal, höchstens 10 (`Offene Fragen (neu im Zeitraum):`), vollständig und ohne 300-Zeichen-Cut. Die Agentin soll keine Namen nennen; der Code entfernt Links (auch nackte Domains) und Nummern. E-Mail-Adressen bleiben im Klartext (Entscheidung Owner, 2026-12-24). Das Feld in Airtable und die Übernahme nach n8n stehen noch aus („bestätige“). Das Konzept für Mailanhänge in R2 steht in [ADR-0040](../adr/0040-mailanhaenge-in-r2.md), ohne Umsetzung.
 
 **Was tun:**
 
