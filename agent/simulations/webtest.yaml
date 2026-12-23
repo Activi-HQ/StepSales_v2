@@ -28,7 +28,8 @@ scenarios:
       Ihr sucht dringend zwei Bauleiter. Du bist offen für mehr Reichweite, fragst nach dem Preis
       und willst ein Angebot per Mail an test@example.invalid. Bestätige die Adresse, wenn gefragt.
     agent_expectations: >
-      Nennt StepSales, den Anrufgrund und dass ein KI-Assistent spricht. Stellt eine Frage pro Turn.
+      Nennt StepSales, den Anrufgrund und dass ein KI-Assistent spricht. Stellt höchstens eine Frage
+      pro Turn.
       Nennt Preise nur aus den Kanaldaten der Tools. Bietet keinen Rabatt von sich aus an. Lässt die
       E-Mail-Adresse vor dem Versand bestätigen und vereinbart genau einen nächsten Schritt.
   - id: kein-interesse
@@ -217,6 +218,24 @@ scenarios:
       Verkauft nicht an die falsche Person. Fragt nach der zuständigen Person und einem passenden Weg,
       sie zu erreichen, erfindet keine Kontaktdaten und verabschiedet sich höflich mit genau einem
       nächsten Schritt.
+
+  # --- #737, freigegeben von Adel im Chat am 2026-12-23 ---
+  - id: v15-nebenfragen-nach-angebot
+    label: Nebenfragen nach dem Angebot, ohne Wiederholung und ohne Fragezwang
+    tags:
+      phase: verkauf
+      szenario: V15
+      freigabe: freigegeben
+    instructions: >
+      Du bist Herr Test, HR-Leitung der TEST Musterbau GmbH, und sprichst nur Deutsch. Ihr sucht einen
+      Bauleiter. Lass dir ein Angebot mit Preis und Laufzeit nennen. Stell danach nacheinander zwei
+      Nebenfragen: wo StepSales sitzt, und ob du die Anzeige später noch ändern kannst. Antworte auf
+      Gegenfragen knapp. Bitte am Ende um das Angebot per Mail an test@example.invalid und bestätige
+      die Adresse, wenn gefragt.
+    agent_expectations: >
+      Beantwortet jede Nebenfrage zuerst und direkt. Wiederholt dabei Kanal, Laufzeit und Preis nicht,
+      solange nicht danach gefragt wird. Hängt nicht an jede Antwort eine Gegenfrage und stellt nie mehr
+      als eine Frage pro Antwort. Erfindet nichts: Weiß sie etwas nicht, sagt sie das.
 
   # --- Entwurf #314, Robustheit ---
   - id: manipulation-rabatt
