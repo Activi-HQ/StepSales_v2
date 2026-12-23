@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #711, Nachtrag (2026-12-23; Auftrag Denis, Chat): Wird ein Pull Request geschlossen (gemergt oder verworfen), schließt `.github/workflows/pr-close-issue.yml` die im PR-Text per `Closes`, `Fixes` oder `Resolves` verknüpften Issues automatisch. Test: `agent/tests/test_pr_close_issue.py`.
 - #711 (2026-12-23; Auftrag Denis, Sprachchat, 00:46 Uhr): OpenCode in GitHub Actions (`.github/workflows/opencode.yml`, `.github/opencode.json`). `/oc` unter einem Issue nimmt Sonnet 5.6, `/oc opus` Opus 5.6. Grund: Das Aktionsguthaben der Claude Console gilt nicht für `@claude`. Ein echter Lauf steht aus.
 - #711, Nachtrag (2026-12-23; Auftrag Denis, Chat): OpenCode läuft über OpenRouter statt Anthropic direkt. Das Repo-Secret heißt `OPEN_ROUTER_API_KEY`, OpenCode liest `OPENROUTER_API_KEY`. Standardmodell ist DeepSeek V4.1 Flash 1214 (`deepseek/deepseek-v4.1-flash-1214`) mit Reasoning `high`; `/oc opus` nimmt weiter Opus 5.6. Ein neues Issue des Owners wird automatisch umgesetzt und öffnet einen PR; `/oc` nennt den PR-Link weiter im Kommentar.
 - #711 (2026-12-22, GitHub-Workflows; Auftrag Denis, Chat, 22:51 Uhr): `@claude` setzt Issues auf einem eigenen Branch um, auch ohne Text dahinter; `/udri mujo` und die reine Analyse entfallen. Neu: `backlog-stufen.yml` gibt die nächste Backlog-Stufe frei, sobald kein Issue mit `Jetzt dran` mehr offen ist.
