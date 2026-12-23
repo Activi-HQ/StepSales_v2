@@ -67,6 +67,31 @@ def test_questions_are_cleaned_limited_and_stored_on_the_call(code: str) -> None
     assert out["_response"]["ok"] is True
 
 
+def test_grouped_amounts_without_currency_are_kept_and_phone_numbers_still_removed(
+    code: str,
+) -> None:
+    out = _decide(
+        code,
+        open_questions=[
+            "Gibt es Rabatt ab 1.000.000?",
+            "Preis 1.000.000?",
+            "1.250.000,00 Euro?",
+            "Ab 1.000.000 Stück?",
+            "Rufen Sie 612.345.678 an?",
+        ],
+    )
+    assert out["_action"] == "store"
+    assert out["_questions"].split("\n") == [
+        "Gibt es Rabatt ab 1.000.000?",
+        "Preis 1.000.000?",
+        "1.250.000,00 Euro?",
+        "Ab 1.000.000 Stück?",
+        "Rufen Sie [Nummer entfernt] an?",
+    ]
+    other = _decide(code, open_questions=["Unter 030.123.456?"])
+    assert other["_questions"] == "Unter [Nummer entfernt]?"
+
+
 def test_empty_or_missing_questions_are_allowed(code: str) -> None:
     for extra in ({}, {"open_questions": []}, {"open_questions": None}, {"open_questions": "x"}):
         out = _decide(code, **extra)
