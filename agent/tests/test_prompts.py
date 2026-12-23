@@ -48,6 +48,34 @@ def test_question_is_optional_and_never_stacked(call_ctx) -> None:
     assert "nie mehr als eine pro Antwort" in text
 
 
+def test_answer_question_before_repeating_offer(call_ctx) -> None:
+    """#737, Punkt 2: erst die Frage beantworten, das Angebot nur auf Nachfrage wiederholen."""
+    text = voice_instructions(call_ctx, make_settings(), NOW)
+    assert "Beantworte zuerst die konkrete Frage des Kunden." in text
+    assert (
+        "Wiederhole das Angebot mit Kanälen, Laufzeit und Preis nur, wenn der Kunde danach fragt"
+        in text
+    )
+    assert "Stelle höchstens eine Rückfrage, und nur, wenn sie dem Gespräch dient." in text
+
+
+@pytest.mark.parametrize("call_type", ["erstgespraech", "zweittermin", "rueckruf"])
+def test_opening_offers_early_choice(call_type: str) -> None:
+    """#737, Punkt 5: KI, Grund und früh die Wahl zwischen KI, Rückruf und Beenden."""
+    ctx = parse_metadata(
+        make_metadata(call_type=call_type, previous_summary="Interesse an M"), room_name=ROOM
+    )
+    opening = (
+        voice_instructions(ctx, make_settings(), NOW)
+        .split("# Gesprächsbeginn", 1)[1]
+        .split("# Gesprächsablauf", 1)[0]
+    )
+    assert (
+        "Biete früh an: das Gespräch mit der KI fortsetzen, einen persönlichen Rückruf durch "
+        "einen Mitarbeiter vereinbaren oder das Gespräch beenden." in opening
+    )
+
+
 def test_voice_prompt_does_not_name_tools(call_ctx) -> None:
     # GPT-Live: das Sprachmodell sieht keine Tools (LiveKit-Doku); Namen verwirren nur
     text = voice_instructions(call_ctx, make_settings(), NOW)
