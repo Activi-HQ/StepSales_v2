@@ -95,6 +95,8 @@ def test_grouped_amounts_without_currency_are_kept_and_phone_numbers_still_remov
             "Preis von meiner Telefonnummer [Nummer entfernt]?",
         ),
         ("Rabatt für meine Nummer 612.345.678?", "Rabatt für meine Nummer [Nummer entfernt]?"),
+        ("Preis für 1.250.000?", "Preis für 1.250.000?"),
+        ("Preis fuer 1.250.000?", "Preis fuer 1.250.000?"),
     ):
         assert _decide(code, open_questions=[q])["_questions"] == expected
 

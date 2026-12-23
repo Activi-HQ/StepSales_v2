@@ -68,6 +68,10 @@ def test_clean_removes_email_links_and_phone_numbers_but_keeps_dates() -> None:
         "Preis 1.000.000?",
         "Budget 1.250.000 Euro?",
     ]
+    assert clean_open_questions(["Preis für 1.250.000?", "Preis fuer 1.250.000?"]) == [
+        "Preis für 1.250.000?",
+        "Preis fuer 1.250.000?",
+    ]
     assert clean_open_questions(
         [
             "Preis von meiner Telefonnummer 612.345.678?",

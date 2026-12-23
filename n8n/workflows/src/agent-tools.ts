@@ -1299,7 +1299,7 @@ const cleanQuestions = (v) => {
           const before = whole.slice(Math.max(0, offset - 40), offset);
           const after = whole.slice(offset + m.length, offset + m.length + 20);
           if (/^\\s?(?:€|Euro\\b|EUR\\b|Stück\\b)/.test(after)) return m;
-          if (/(?:Rabatt|Preis|Budget|Betrag|kostet|Menge|Anzahl|Summe)(?:\\s+(?:ab|von|bis|über|unter|ca\\.?|etwa|rund|circa))?\\s*$/i.test(before)) return m;
+          if (/(?:Rabatt|Preis|Budget|Betrag|kostet|Menge|Anzahl|Summe)(?:\\s+(?:ab|von|bis|über|unter|für|fuer|ca\\.?|etwa|rund|circa))?\\s*$/i.test(before)) return m;
         }
         return '[Nummer entfernt]';
       })

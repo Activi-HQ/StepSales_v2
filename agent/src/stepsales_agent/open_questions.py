@@ -27,7 +27,7 @@ _AMOUNT = re.compile(r"^[1-9]\d{0,2}(?:\.\d{3}){2,}(?:,\d{1,2})?$")
 _AMOUNT_AFTER = re.compile(r"^\s?(?:€|Euro\b|EUR\b|Stück\b)")
 _AMOUNT_BEFORE = re.compile(
     r"(?:Rabatt|Preis|Budget|Betrag|kostet|Menge|Anzahl|Summe)"
-    r"(?:\s+(?:ab|von|bis|über|unter|ca\.?|etwa|rund|circa))?\s*$",
+    r"(?:\s+(?:ab|von|bis|über|unter|für|fuer|ca\.?|etwa|rund|circa))?\s*$",
     re.IGNORECASE,
 )
 
