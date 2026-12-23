@@ -1,0 +1,42 @@
+name: Issue schließen bei geschlossenem PR
+
+# Wird ein PR geschlossen – egal ob gemergt oder verworfen –, werden die im PR-Text
+# per Closes/Fixes/Resolves verknüpften Issues geschlossen.
+'on':
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  issue-schliessen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Verknüpfte Issues schließen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NR: ${{ github.event.pull_request.number }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          nums=$(printf '%s\n' "$PR_BODY" |
+            grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]*:?[[:space:]]*#[0-9]+' |
+            grep -oE '[0-9]+' | sort -un || true)
+          if [ -z "$nums" ]; then
+            echo "PR #$PR_NR: kein verknüpftes Issue im Text."
+            exit 0
+          fi
+          fehler=0
+          for nr in $nums; do
+            state=$(gh issue view "$nr" --json state --jq .state) || { fehler=1; continue; }
+            if [ "$state" = "OPEN" ]; then
+              gh issue close "$nr" --comment "Automatisch geschlossen, weil PR #$PR_NR geschlossen wurde." || fehler=1
+            else
+              echo "Issue #$nr ist bereits geschlossen."
+            fi
+          done
+          exit "$fehler"
