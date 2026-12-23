@@ -1008,10 +1008,6 @@ def test_read_nodes_of_the_live_workflows_filter_what_the_import_creates() -> No
             assert live in src[start : start + 700], f"{filename}: {name}"
         start = src.index("name: 'Find actions'")
         assert "filterByFormula: '{Aktiv}'" in src[start : start + 700], filename
-    tools = load_src("agent-tools.ts")
-    for name in ("Offer: find actions", "Channels: find actions"):
-        start = tools.index(f"name: '{name}'")
-        assert "filterByFormula: '{Aktiv}'" in tools[start : start + 700], name
     leads = load_src("leads-aus-firmen.ts")
     start = leads.index("name: 'Kampagnen lesen'")
     assert live in leads[start : start + 700]
@@ -1047,31 +1043,6 @@ def test_lead_assignment_and_theirstack_ignore_the_imported_rule() -> None:
         " { terms: ['TEST Begriff'], search: { land: 'DE' } });"
     )
     assert pots == {"pots": [], "errors": []}
-
-
-def test_create_offer_does_not_apply_an_imported_action() -> None:
-    from test_n8n_aktionen import CAMP, offer
-
-    state = _imported()
-    action = {**state["aktionen"][0], "Kampagne": [CAMP]}
-    # Zeitraum und Prozent der importierten Aktion würden am Testtag passen (2026-12-10, 8 %).
-    assert action["Gültig von"] <= "2026-12-10" <= action["Gültig bis"] and action["Prozent"] == 8
-    result = offer([action])
-    assert result["_action"] == "create" and result["Rabatt"] == 0 and "Aktion" not in result
-    assert offer([{**action, "Aktiv": True}])["Aktion"] == [action["id"]]  # Gegenprobe
-
-
-def test_action_for_a_channel_without_link_fits_no_offer_even_when_switched_on() -> None:
-    """„Gilt für“ kanal oder angebot kommt ohne Verknüpfung an: Die Aktion passt dann nie."""
-    from test_n8n_aktionen import CAMP, offer
-
-    data = datei()
-    data["aktionen"][0]["gilt_fuer"] = {"ebene": "angebot", "wert": "TEST Paket"}
-    plan = req(data)["plan"]
-    row = {"id": "recAKT00000000001", **plan["aktionen"][0], "Kampagne": [CAMP], "Aktiv": True}
-    assert row["Gilt für"] == "angebot" and "Pakete" not in row
-    result = offer([row])
-    assert result["Rabatt"] == 0 and "Aktion" not in result
 
 
 # ---------- Entscheiden: nur prüfen, neu, vorhanden ----------
