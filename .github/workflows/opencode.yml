@@ -141,6 +141,7 @@ jobs:
           mkdir -p "$aus"
           [ -s "$aus/antwort.md" ] || echo "**Fehler:** Der Lauf endete ohne Ergebnis." > "$aus/antwort.md"
           fuss="[Lauf ansehen]($LAUF)"
+          pr_fehler=0
           if [ -s "$aus/aenderung.patch" ]; then
             git apply --index --exclude='.github/*' --exclude='.claude/*' "$aus/aenderung.patch"
             if ! git diff --cached --quiet; then
@@ -158,8 +159,10 @@ jobs:
                 if ! pr_url=$(gh pr create --base main --head "$BRANCH" --title "OpenCode: Umsetzung zu #$NR" --body-file "$RUNNER_TEMP/pr-body.md"); then
                   echo "::error::PR konnte nicht erstellt werden. Ist 'Allow GitHub Actions to create and approve pull requests' aktiv?" >&2
                   fuss="PR konnte nicht erstellt werden · $fuss"
+                  pr_fehler=1
+                else
+                  fuss="[Pull Request]($pr_url) · $fuss"
                 fi
-                fuss="[Pull Request]($pr_url) · $fuss"
               else
                 fuss="[PR öffnen](https://github.com/$GH_REPO/compare/main...$BRANCH?quick_pull=1) · $fuss"
               fi
@@ -167,3 +170,4 @@ jobs:
           fi
           { jq -Rrs '.[0:60000]' "$aus/antwort.md"; printf '\n\n---\n%s\n' "$fuss"; } > "$RUNNER_TEMP/kommentar.md"
           gh issue comment "$NR" --body-file "$RUNNER_TEMP/kommentar.md"
+          exit "$pr_fehler"

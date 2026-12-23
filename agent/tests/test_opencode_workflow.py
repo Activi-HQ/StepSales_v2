@@ -27,10 +27,10 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
         "github.event.comment.user.login == github.actor &&",
         "github.event.comment.user.type == 'User' &&",
         "github.event.comment.author_association == 'OWNER' &&",
-        "startsWith(github.event.comment.body, '/oc') &&",
+        "(startsWith(github.event.comment.body, '/oc ') || github.event.comment.body == '/oc') &&",
     ):
         assert part in CONDITION
-    assert CONDITION.count("||") == 1
+    assert CONDITION.count("||") == 2
 
 
 def test_the_model_never_runs_next_to_write_access() -> None:
@@ -64,6 +64,10 @@ def test_new_issue_gets_a_pull_request_comment_gets_the_link() -> None:
         'gh pr create --base main --head "$BRANCH" --title "OpenCode: Umsetzung zu #$NR"' in PUBLISH
     )
     assert "compare/main...$BRANCH?quick_pull=1" in PUBLISH
+    # Scheitert der PR, bleibt der Kommentar lesbar und der Job wird trotzdem rot.
+    assert 'fuss="PR konnte nicht erstellt werden · $fuss"' in PUBLISH
+    assert 'fuss="[Pull Request]($pr_url) · $fuss"' in PUBLISH
+    assert "pr_fehler=1" in PUBLISH and 'exit "$pr_fehler"' in PUBLISH
 
 
 def test_shell_and_own_rules_are_locked() -> None:
