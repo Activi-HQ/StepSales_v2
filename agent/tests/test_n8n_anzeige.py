@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from kampagne_fixture import SEL_CAMPAIGN
@@ -90,7 +92,14 @@ def _assert_reads_postings(cfg: str, src: str) -> None:
     wanted = re.search(r"fields: \[([^\]]*)\]", cfg)
     assert wanted, "Feldliste fehlt: sonst kommt die ganze Anzeige zurück"
     names = re.findall(r"'([^']+)'", wanted.group(1))
-    assert sorted(names) == ["Anzeigentext", "URL"] and set(names) <= fields
+    # #499: Anzahl Anzeigen der Firma in 30 Tagen und Stand-Datum des TheirStack-Abrufs.
+    assert sorted(names) == [
+        "Anzahl Anzeigen 30 Tage",
+        "Anzahl Anzeigen Stand",
+        "Anzeigentext",
+        "URL",
+    ]
+    assert set(names) <= fields | {"Anzahl Anzeigen 30 Tage", "Anzahl Anzeigen Stand"}
     assert "executeOnce: true" in cfg and "alwaysOutputData: true" in cfg
 
 
@@ -151,6 +160,58 @@ def test_dispatch_without_posting_behaves_like_before(
 def test_dispatch_cuts_long_text_to_limit(dispatcher_src: str) -> None:
     meta = _dispatch(dispatcher_src, LEAD, [dict(AD, Anzeigentext="Bauleiter gesucht. " * 1000)])
     assert len(meta["lead"]["anzeigen_text"]) == 7000
+
+
+# ---------- #499: Anzahl Anzeigen der Firma in 30 Tagen und Stand-Datum ----------
+
+
+def test_dispatch_carries_firm_ad_count_and_stand(dispatcher_src: str) -> None:
+    ad = dict(AD, **{"Anzahl Anzeigen 30 Tage": 12, "Anzahl Anzeigen Stand": "2026-12-22"})
+    meta = _dispatch(dispatcher_src, {**LEAD, "Anzeigen-Datum": "2026-11-20"}, [ad])
+    assert meta["lead"]["anzeigen_anzahl_30_tage"] == 12
+    assert meta["lead"]["anzeigen_anzahl_stand"] == "2026-12-22"
+    ctx = parse_metadata(json.dumps(meta), room_name=SEL["room"])
+    assert ctx.lead.anzeigen_anzahl_30_tage == 12
+    assert ctx.lead.anzeigen_anzahl_stand == "2026-12-22"
+    assert ctx.context_warnings == ()
+    assert ctx.ad_age_days(datetime(2026, 12, 23, 10, 0, tzinfo=ZoneInfo("Europe/Berlin"))) == 33
+
+
+@pytest.mark.parametrize(
+    ("extra", "count", "stand"),
+    [
+        ({}, None, None),  # Apify-Anzeige ohne die Felder
+        ({"Anzahl Anzeigen 30 Tage": None, "Anzahl Anzeigen Stand": None}, None, None),
+        (
+            {"Anzahl Anzeigen 30 Tage": -1, "Anzahl Anzeigen Stand": "2026-12-22"},
+            None,
+            "2026-12-22",
+        ),
+        (
+            {"Anzahl Anzeigen 30 Tage": 1.5, "Anzahl Anzeigen Stand": "2026-12-22"},
+            None,
+            "2026-12-22",
+        ),
+        (
+            {"Anzahl Anzeigen 30 Tage": "12", "Anzahl Anzeigen Stand": "2026-12-22"},
+            None,
+            "2026-12-22",
+        ),
+        ({"Anzahl Anzeigen 30 Tage": 12, "Anzahl Anzeigen Stand": "22.12.2026"}, 12, None),
+        ({"Anzahl Anzeigen 30 Tage": 12, "Anzahl Anzeigen Stand": ""}, 12, None),
+    ],
+)
+def test_dispatch_ignores_missing_or_invalid_firm_ad_facts(
+    dispatcher_src: str, extra: dict[str, Any], count: int | None, stand: str | None
+) -> None:
+    meta = _dispatch(dispatcher_src, LEAD, [dict(AD, **extra)])
+    assert meta["lead"]["anzeigen_anzahl_30_tage"] == count
+    assert meta["lead"]["anzeigen_anzahl_stand"] == stand
+    # Der Agent bricht nie ab; ungültige Werte aus alten oder fremden Quellen werden verworfen.
+    ctx = parse_metadata(json.dumps(meta), room_name=SEL["room"])
+    assert ctx.lead.firma == "TEST Musterbau GmbH"
+    assert ctx.lead.anzeigen_anzahl_30_tage == count
+    assert ctx.lead.anzeigen_anzahl_stand == stand
 
 
 def test_dispatcher_reads_only_postings_of_confirmed_leads(dispatcher_src: str) -> None:
@@ -223,6 +284,41 @@ def test_link_result_carries_text_and_link(inbound_src: str) -> None:
     )
     lead = out["response"]["data"]["lead"]
     assert lead["anzeigen_text"] == AD_TEXT and lead["anzeigen_url"] == AD["URL"]
+    # #499: Apify-Anzeige ohne Zahlen -> leer, kein Abbruch
+    assert lead["anzeigen_anzahl_30_tage"] is None and lead["anzeigen_anzahl_stand"] is None
+
+
+def test_lookup_carries_valid_firm_ad_count_and_stand(inbound_src: str) -> None:
+    ad = dict(AD, **{"Anzahl Anzeigen 30 Tage": 7, "Anzahl Anzeigen Stand": "2026-12-22"})
+    match = _lookup(inbound_src, [LEAD], [ad])["matches"][0]
+    assert match["anzeigen_anzahl_30_tage"] == 7
+    assert match["anzeigen_anzahl_stand"] == "2026-12-22"
+
+
+@pytest.mark.parametrize(
+    ("extra", "count", "stand"),
+    [
+        (
+            {"Anzahl Anzeigen 30 Tage": "7", "Anzahl Anzeigen Stand": "2026-12-22"},
+            None,
+            "2026-12-22",
+        ),
+        (
+            {"Anzahl Anzeigen 30 Tage": -1, "Anzahl Anzeigen Stand": "2026-12-22"},
+            None,
+            "2026-12-22",
+        ),
+        ({"Anzahl Anzeigen 30 Tage": 7, "Anzahl Anzeigen Stand": "22.12.2026"}, 7, None),
+    ],
+)
+def test_lookup_drops_invalid_firm_ad_facts_without_blocking(
+    inbound_src: str, extra: dict[str, Any], count: int | None, stand: str | None
+) -> None:
+    data = _lookup(inbound_src, [LEAD], [dict(AD, **extra)])
+    assert data["identified"] is True and data["lead_id"] == LEAD["id"]
+    match = data["matches"][0]
+    assert match["anzeigen_anzahl_30_tage"] == count
+    assert match["anzeigen_anzahl_stand"] == stand
 
 
 def test_inbound_reads_postings_without_blocking_the_lookup(inbound_src: str) -> None:

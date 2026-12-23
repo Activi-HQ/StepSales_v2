@@ -2729,6 +2729,8 @@ const build = node({
 const BLOCKLIST = {"personaldienstleister": ["DIS AG", "Randstad", "Adecco", "Hays", "Manpower", "Orizon", "Tempton", "Timepartner", "Amadeus Fire", "Gi Group", "Persona Service", "Piening", "Robert Half", "Michael Page", "Page Personnel", "Avanti", "I.K. Hofmann", "Brunel", "Ferchau", "Expertum", "Jobactive"], "konzern_verbund": ["Deutsche Bahn", "EDEKA", "REWE", "Lidl", "Kaufland", "Aldi", "Siemens", "Bosch", "Deutsche Telekom", "Deutsche Post", "DHL", "Salzgitter", "Thyssenkrupp", "ODDO BHF", "Volkswagen", "BMW", "Mercedes-Benz", "BASF", "Bayer", "Allianz", "Commerzbank", "Deutsche Bank"]};
 const now = DateTime.now();
 const nowIso = now.toISO();
+// #499: Stand-Datum des Abrufs, einheitlich in Europe/Berlin (Stichtag der Agentin).
+const today = now.setZone('Europe/Berlin').toISODate();
 const run = 'tswh-' + now.setZone('Europe/Berlin').toFormat('yyyyLLdd-HHmmss');
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
 const digits = (v) => (v != null && /^[0-9]{1,20}$/.test(String(v)) ? String(v) : '');
@@ -2795,6 +2797,8 @@ jobs.forEach(({ event_id, job }) => {
   res.posting.online = m.extra.online !== false && !closed.has(digits(job.id)) && !(old && old['Online'] === false);
   res.posting.hiring_team_text = m.extra.hiring_team_text || '';
   res.posting.original_url = withOriginalUrl ? m.extra.original_url : '';
+  res.posting.firm_ads_30_days = m.extra.posting_count_30d;
+  res.posting.firm_ads_stand = today;
   if (!res.posting.errors.length) st.gueltig += 1;
   else st.errors.push(key + ': ' + res.posting.errors.join(', '));
   postings.push(res.posting);
@@ -3079,6 +3083,12 @@ const out = b.postings.map((p) => {
   if (p.hiring_team_text) row['Hiring-Team (TheirStack)'] = p.hiring_team_text;
   // #306: only with Config theirstack_original_url = true; Airtable refuses a field that does not exist.
   if (p.original_url) row['Original-URL'] = p.original_url;
+  // #499: Anzahl der Anzeigen der Firma bei TheirStack in den letzten 30 Tagen (company_object.num_jobs_last_30_days),
+  // Momentaufnahme beim Abruf dieser Anzeige. Fehlt oder ungültig (z. B. Apify): Felder bleiben leer.
+  if (Number.isInteger(p.firm_ads_30_days) && p.firm_ads_30_days >= 0 && p.firm_ads_stand) {
+    row['Anzahl Anzeigen 30 Tage'] = p.firm_ads_30_days;
+    row['Anzahl Anzeigen Stand'] = p.firm_ads_stand;
+  }
   if (firmaFor[p.anzeigen_key]) row['Firma'] = [firmaFor[p.anzeigen_key]];
   if (runIds[p.provider_run_id]) row['Quell-Lauf'] = [runIds[p.provider_run_id]];
   return row;

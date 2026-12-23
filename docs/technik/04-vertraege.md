@@ -44,7 +44,7 @@ Der Dispatcher ruft LiveKit `CreateDispatch` auf mit `agent_name`, `room` (= `ca
 | --- | --- | --- |
 | `lead_id`, `phone_number`, `lead.firma`, `test` | ja | Wer angerufen wird. `phone_number` im Format E.164. `test` ist ein echter Boolean |
 | `call_id`, `call_type` | nein | `call_type`: `erstgespraech` (Standard), `zweittermin`, `rueckruf` |
-| `lead.*` | nein | Ansprechpartner, Rolle, Titel und Datum der Anzeige, Portal, Text und Link der Anzeige |
+| `lead.*` | nein | Ansprechpartner, Rolle, Titel und Datum der Anzeige, Portal, Text und Link der Anzeige, seit #499 `anzeigen_anzahl_30_tage` und `anzeigen_anzahl_stand` (TheirStack-Zahlen der Firma, nur Quelltext; Felder in Airtable noch nicht angelegt) |
 | `previous_summary` | bei `zweittermin` | Thema des Termins und Zusammenfassung des Erstgesprächs |
 | `campaign` | ja, bei ausgehenden Anrufen | Kampagne mit Produkt, Leitfaden und Aktionshinweis ([06 Kampagnen](06-kampagnen.md)) |
 | `hormones_enabled` | nein | Boolean aus `Config.hormones_enabled`. Nur `true` schaltet das Hormon-Modul ein; fehlt das Feld, bleibt es aus ([08 Hormon-Modul](08-hormone.md)) |
@@ -54,7 +54,8 @@ Der Dispatcher ruft LiveKit `CreateDispatch` auf mit `agent_name`, `room` (= `ca
 Was der Agent damit tut (`parse_metadata`):
 
 - Pflichtfeld fehlt oder ungültig, oder `campaign` fehlt oder ist ungültig oder zu lang: Job beenden, **nicht wählen**. Zu lange Texte in `campaign` werden nicht still gekürzt, sondern führen zum Abbruch. Für Lead-Werte gilt das nicht: `prompts.safe_field` kürzt sie beim Bau des Prompts still auf ihre Höchstlänge (mit „…“ am Ende).
-- Optionale Felder ungültig (Anzeigentext, Link, Lead-Kontext): verwerfen, Warnung loggen, **weitermachen**.
+- Optionale Felder ungültig (Anzeigentext, Link, Lead-Kontext, #499 Anzahl/Stand): verwerfen, Warnung loggen, **weitermachen**.
+- Kurzbrief (#499): Das Alter der Anzeige in Tagen rechnet der Agent aus `lead.anzeigen_datum` in `Europe/Berlin` am Tag des Anrufs (`CallContext.ad_age_days`); Anzahl Anzeigen der Firma in 30 Tagen und Stand-Datum stehen als optionale Metadatenfelder im `CallContext`. Eine Prompt-Zeile gibt es noch nicht: Ob und wie die Agentin die Fakten nennt, entscheidet Denis (Prompting). Details in [`dispatch-metadata.md`](../contracts/dispatch-metadata.md).
 - Solange `STEPSALES_TEST_CALLS_ONLY` nicht `false` ist: nur Aufträge mit `test: true`.
 - Der Anzeigentext ist fremder Inhalt. Er kommt bereinigt und auf 7.000 Zeichen begrenzt in den Datenblock des Prompts. Die Grenze steht an drei Stellen und wird per Test gleich gehalten (`prompts.AD_TEXT_MAX`, `dispatcher.ts`, `inbound.ts`).
 

@@ -663,7 +663,10 @@ const reqs = $('Budget verteilen').all().map((i) => i.json).filter((j) => j._op 
 const withOriginalUrl = $('Start prüfen').first().json.original_url === true;
 const planned = Object.create(null);
 $('Töpfe planen').all().forEach((i) => { if (i.json.pot) planned[i.json.pot.key] = i.json.pot; });
-const nowIso = DateTime.now().toISO();
+const now = DateTime.now();
+const nowIso = now.toISO();
+// #499: Stand-Datum des Abrufs, einheitlich in Europe/Berlin (Stichtag der Agentin).
+const today = now.setZone('Europe/Berlin').toISODate();
 const idxOf = (pi) => (Array.isArray(pi) ? (pi[0] && pi[0].item) : (pi && pi.item)) || 0;
 const pots = Object.create(null);
 sum.toepfe.forEach((t) => { pots[t.key] = Object.assign({}, t, { fundort: planned[t.key].fundort, campaign_id: planned[t.key].campaign_id, gelesen: 0, gueltig: 0, errors: [] }); });
@@ -697,6 +700,8 @@ $('Anzeigen lesen').all().forEach((item) => {
     res.posting.online = m.extra.online !== false;
     res.posting.hiring_team_text = m.extra.hiring_team_text || '';
     res.posting.original_url = withOriginalUrl ? m.extra.original_url : '';
+    res.posting.firm_ads_30_days = m.extra.posting_count_30d;
+    res.posting.firm_ads_stand = today;
     if (!res.posting.errors.length) stat.gueltig += 1;
     postings.push(res.posting);
     extras[key] = m.extra;
@@ -934,6 +939,12 @@ return b.postings.map((p) => {
   if (p.hiring_team_text) row['Hiring-Team (TheirStack)'] = p.hiring_team_text;
   // #306: only with Config theirstack_original_url = true; Airtable refuses a field that does not exist.
   if (p.original_url) row['Original-URL'] = p.original_url;
+  // #499: Anzahl der Anzeigen der Firma bei TheirStack in den letzten 30 Tagen (company_object.num_jobs_last_30_days),
+  // Momentaufnahme beim Abruf dieser Anzeige. Fehlt oder ungültig (z. B. Apify): Felder bleiben leer.
+  if (Number.isInteger(p.firm_ads_30_days) && p.firm_ads_30_days >= 0 && p.firm_ads_stand) {
+    row['Anzahl Anzeigen 30 Tage'] = p.firm_ads_30_days;
+    row['Anzahl Anzeigen Stand'] = p.firm_ads_stand;
+  }
   if (firmaFor[p.anzeigen_key]) row['Firma'] = [firmaFor[p.anzeigen_key]];
   if (runIds[p.provider_run_id]) row['Quell-Lauf'] = [runIds[p.provider_run_id]];
   return { json: row };

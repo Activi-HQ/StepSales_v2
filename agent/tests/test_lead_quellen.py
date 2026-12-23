@@ -237,6 +237,8 @@ def test_recruiter_mail_domain_keeps_companies_apart() -> None:
     assert one["Anzeigentext"].startswith("Wir suchen")
     assert one["Adresse (Quelle)"] == "Teststr. 1, 50667 Köln" and one["Straße"] == "Teststr. 1"
     assert "Straße" not in by_key["stellenanzeigen:SA-3"]
+    # #499: TheirStack-Zahlen der Firma bleiben bei Apify-Anzeigen leer.
+    assert "Anzahl Anzeigen 30 Tage" not in one and "Anzahl Anzeigen Stand" not in one
 
 
 # ---- #162: Anzeige ohne PLZ, Firmenname kommt mehrfach vor ----
