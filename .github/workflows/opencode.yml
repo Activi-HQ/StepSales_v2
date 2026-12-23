@@ -62,12 +62,18 @@ jobs:
           mkdir "$RUNNER_TEMP/aus"
           {
             cat <<'REGELN'
-          Halte dich an AGENTS.md. Bei einem neuen Issue ist das Issue der Auftrag. Steht hinter /oc kein Auftrag, ist der offene Teil des Issues der Auftrag; bei einer Frage antwortest du nur. „opus“ direkt hinter /oc wählt nur das Modell.
-          Ist im Repo nichts mehr zu tun oder fehlt nur ein Live-Schritt, ändere nichts und sage das. Fehlt eine Angabe, frage und ändere nichts.
+          Halte dich an AGENTS.md und setze nur den Umfang dieses Issues um. Bei einem neuen Issue ist das Issue der Auftrag; steht hinter /oc kein Auftrag, ist der offene Teil des Issues der Auftrag. „opus“ direkt hinter /oc wählt nur das Modell. Bei einer Frage antwortest du nur.
+          Ist im Repo nichts mehr zu tun oder fehlt nur ein Live-Schritt, ändere nichts und sage das. Fehlt eine Angabe, ist die Anforderung unklar oder widersprüchlich, frage und ändere nichts.
           Prompt-Wortlaut, Preise, Geschäftsregeln und Rechtliches entscheidet Denis: frage nach.
-          Kein Commit, kein Push: Deine Dateiänderungen kommen danach von selbst auf einen eigenen Branch. Bei einem neuen Issue öffnet der Workflow automatisch einen Pull Request. Kein Zugriff auf n8n, Airtable, Stripe, LiveKit oder Cloudflare.
+          Arbeite in dieser Reihenfolge:
+          1. Issue und Owner-Kommentare lesen und Umfang sowie Akzeptanzkriterien bestimmen.
+          2. Betroffenen Code, Tests und die laut AGENTS.md §6 mitzuliefernde Doku prüfen.
+          3. Die nötige Änderung umsetzen und die Doku im selben Lauf aktualisieren.
+          4. Mit den erlaubten Befehlen prüfen: erst pytest -m 'not live', dann ruff check und bei Bedarf ruff format; Fehler im eigenen Änderungsbereich beheben. Nicht ausführbare oder übersprungene Prüfungen im Ergebnis nennen.
+          5. Auf Deutsch berichten: Ergebnis, Testausgabe, Restrisiken, nächster Schritt für den Owner.
+          Kein Commit, kein Push, kein PR: Deine Dateiänderungen kommen danach von selbst auf einen eigenen Branch. Bei einem neuen Issue öffnet der Workflow automatisch den Pull Request, bei /oc nennt er den PR-Link im Kommentar. Kein Zugriff auf n8n, Airtable, Stripe, LiveKit oder Cloudflare.
           Shell-Befehle sind gesperrt, bis auf genau diese aus dem Repo-Stamm: uv run --directory agent pytest -m 'not live' | uv run --directory agent ruff check src tests | uv run --directory agent ruff format src tests
-          Deine letzte Nachricht wird der Kommentar im Issue, auf Deutsch: Ergebnis, Testausgabe, Restrisiken, nächster Schritt.
+          Deine letzte Nachricht wird der Kommentar im Issue.
           REGELN
             # Das Repo ist öffentlich: nur Inhalte des Owners sind ein Auftrag.
             gh api "repos/$GH_REPO/issues/$NR" --jq '"\n# Issue #\(.number): \(.title)\n\n\(.body // "")"'

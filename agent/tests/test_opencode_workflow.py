@@ -57,6 +57,19 @@ def test_openrouter_receives_the_repo_secret() -> None:
     }
 
 
+def test_agent_gets_a_clear_order_and_leaves_the_pr_to_the_workflow() -> None:
+    for part in (
+        "setze nur den Umfang dieses Issues um",
+        "Arbeite in dieser Reihenfolge:",
+        "1. Issue und Owner-Kommentare lesen",
+        "4. Mit den erlaubten Befehlen prüfen",
+        "5. Auf Deutsch berichten",
+        "Kein Commit, kein Push, kein PR:",
+        "Bei einem neuen Issue öffnet der Workflow automatisch den Pull Request",
+    ):
+        assert part in WORK
+
+
 def test_new_issue_gets_a_pull_request_comment_gets_the_link() -> None:
     assert "pull-requests: write" in PUBLISH
     assert 'if [ "$EREIGNIS" = "issues" ]; then' in PUBLISH
