@@ -28,7 +28,9 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
         "github.event.comment.author_association == 'OWNER' &&",
         "(startsWith(github.event.comment.body, '/oc ') || github.event.comment.body == '/oc' ||",
         "startsWith(github.event.comment.body, '/ocb ') || github.event.comment.body == '/ocb' ||",
-        "startsWith(github.event.comment.body, '/oce ') || github.event.comment.body == '/oce') &&",
+        "startsWith(github.event.comment.body, '/oce ') || github.event.comment.body == '/oce' ||",
+        "startsWith(github.event.comment.body, 'bestätige Empfehlung') ||",
+        "startsWith(github.event.comment.body, 'Bestätige Empfehlung')) &&",
         # PR-Kommentare nur bei eigenen PRs des Owners, nicht bei fremden PRs.
         "(!github.event.issue.pull_request ||",
         "github.event.issue.user.login == github.actor &&",
@@ -36,7 +38,7 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
     ):
         assert part in CONDITION
     assert "!github.event.issue.pull_request &&" not in CONDITION
-    assert CONDITION.count("||") == 7
+    assert CONDITION.count("||") == 9
 
 
 def test_the_model_never_runs_next_to_write_access() -> None:
@@ -148,9 +150,10 @@ def test_ask_and_pitaj_are_read_only_modes() -> None:
         'modus="pitaj"',
         'echo "modus=$modus" >> "$GITHUB_OUTPUT"',
         'echo "sprache=$sprache" >> "$GITHUB_OUTPUT"',
-        "if: steps.pr.outputs.ist_pr == 'true' && steps.modus.outputs.modus == 'normal'",
-        'if [ "$MODUS" = "normal" ]; then',
-        'if [ "$MODUS" != "normal" ]; then rm -f "$aus/aenderung.patch"; fi',
+        "steps.modus.outputs.modus != 'ask'",
+        "steps.modus.outputs.modus != 'pitaj'",
+        'if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ]; then',
+        '"$MODUS" != "normal" ] && [ "$MODUS" != "confirm" ]',
         "modus: ${{ steps.modus.outputs.modus }}",
         "sprache: ${{ steps.modus.outputs.sprache }}",
         "Du bist im Modus /oc ask: Du antwortest nur und änderst nichts.",
@@ -178,7 +181,7 @@ def test_language_commands_english_bosnian_german() -> None:
         "Answer in simple English without unnecessary jargon.",
         "1. The problem in 1–2 simple sentences.",
         "Concrete next steps; clearly mark what the owner must approve, activate or deploy",
-        'if [ "$MODUS" = "normal" ]; then',
+        'if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ]; then',
         'if [ "$SPRACHE" = "bs" ]; then',
         "Antworte vollständig auf Bosnisch (latinica)",
         'elif [ "$SPRACHE" = "en" ]; then',
@@ -191,9 +194,30 @@ def test_language_commands_english_bosnian_german() -> None:
         assert part in TEXT
 
 
+def test_confirmed_recommendation_runs_as_write_mode() -> None:
+    for part in (
+        "startsWith(github.event.comment.body, 'bestätige Empfehlung')",
+        "startsWith(github.event.comment.body, 'Bestätige Empfehlung')",
+        "^(bestätige|Bestätige)[[:space:]]+Empfehlung",
+        "[[:space:]]+(bestätige|bestaetige|potvrdi|confirm)",
+        'modus="confirm"',
+        'if [ "$MODUS" = "confirm" ]; then',
+        "Bestätigung: Der Owner hat die zuletzt gegebene Empfehlung aus einer",
+        "/oc-ask-Antwort bestätigt.",
+        "Lies die letzte Bot-Antwort unten und setze genau die dort empfohlene Lösung um",
+        "Setze im Repo um, was für den Auftrag technisch nötig ist.",
+        'select(.user.login == "github-actions[bot]")',
+        "| .[-3:][]",
+        "mit `/oc bestätige` antworten",
+        "odgovori sa `/ocb potvrdi`",
+        "reply with `/oce confirm`",
+    ):
+        assert part in TEXT
+
+
 def test_normal_mode_lists_what_only_the_owner_can_do() -> None:
     assert WORK.count("Setze im Repo um, was für den Auftrag technisch nötig ist.") == 2
-    assert WORK.count("Was du noch tun musst") == 2
+    assert WORK.count("Was du noch tun musst") == 3
 
 
 def test_shell_and_own_rules_are_locked() -> None:
