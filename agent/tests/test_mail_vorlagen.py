@@ -517,7 +517,6 @@ def _material(
         "Load config": config_rows(timezone="Europe/Berlin"),
         "Get lead": [LEAD],
         "Follow-up: find offer": [{}],
-        "Follow-up: list packages": [{}],
         "Follow-up: list channels": channels,
     }
     return first_json(
@@ -589,12 +588,12 @@ def test_only_active_channels_are_read_for_material() -> None:
     start = src.index("name: 'Follow-up: list channels'")
     assert "table: T_KANAELE" in src[start : start + 700]
     assert "filterByFormula: '{Aktiv}'" in src[start : start + 700]
-    assert "fuPackages.to(fuChannels.to(fuPrepare" in src
+    assert "fuChannels.to(fuPrepare" in src
 
 
 def _followup_chain(src: str) -> list[str]:
     """Node-Namen des Zweigs send_followup bis zur Verzweigung, aus der echten Verdrahtung."""
-    chain = re.search(r"\.onCase\(3, (fuFindOffer[\s\S]*?)\.onTrue\((fuSendMail)\b", src)
+    chain = re.search(r"\.onCase\(2, (fuFindOffer[\s\S]*?)\.onTrue\((fuSendMail)\b", src)
     assert chain
     names = []
     for var in re.findall(r"\bfu\w+", chain.group(1)):
@@ -615,7 +614,7 @@ def _followup_with_broken_channels(args: dict[str, Any], broken: str) -> dict[st
         "Gültig bis": "2026-12-03",
         "Positionen": '[{"name": "TEST-Portal", "laufzeit_tage": 30, "preis_netto": 100}]',
     }
-    package = {"id": "recPAKETTEST00001", "Name": "TEST-Paket"}
+    channel = {"id": "recPAKETTEST00001", "Name": "TEST-Paket"}
     nodes: dict[str, list[dict[str, Any]]] = {
         "Validate request": [
             {
@@ -629,12 +628,10 @@ def _followup_with_broken_channels(args: dict[str, Any], broken: str) -> dict[st
     for name in _followup_chain(src):
         if name == "Follow-up: find offer":
             nodes[name] = [offer]
-        elif name == "Follow-up: list packages":
-            nodes[name] = [package]
         elif name == "Follow-up: list channels":
             block = src[src.index(f"name: '{name}'") :].split("parameters:", 1)[0]
             assert "onError: 'continueRegularOutput'" in block, "Lesefehler hält den Zweig an"
-            nodes[name] = [{"error": "TEST Airtable"}] if broken == "error_item" else [package]
+            nodes[name] = [{"error": "TEST Airtable"}] if broken == "error_item" else [channel]
         elif name == "Follow-up: prepare":
             nodes[name] = [first_json(run_node(extract_js(src, name), nodes=nodes))]
         else:

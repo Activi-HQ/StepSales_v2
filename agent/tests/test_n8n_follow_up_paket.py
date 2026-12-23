@@ -34,6 +34,7 @@ def _plan(
         "Gesendet am": "2026-12-01T10:00:00.000Z",
         "Gültig bis": "2026-12-31",
         "Lead": ["recL"],
+        "Positionen": json.dumps([{"kanal_id": "recK1", "name": "StepStone"}]),
     }
     base.update(offer)
     fus = [
@@ -51,7 +52,6 @@ def _plan(
         "Find sent offers": [base],
         "Find follow-ups": fus,
         "Find open leads": [{"id": "recL", **(lead or {})}],
-        "List packages": [{"id": "recP", "Name": "Paket M"}],
     }
     if not without_new_nodes:
         nodes["Find campaigns"] = campaigns or []
@@ -60,8 +60,8 @@ def _plan(
     return [i["json"] for i in out]
 
 
-def test_package_offer_uses_package_name(src: str) -> None:
-    assert _plan(src, {"Paket": ["recP"]})[0]["vars"]["paket"] == "Paket M"
+def test_legacy_offer_without_positions_has_no_package_name(src: str) -> None:
+    assert _plan(src, {"Positionen": ""})[0]["vars"]["paket"] == ""
 
 
 def test_channel_offer_uses_channel_names(src: str) -> None:
@@ -70,8 +70,8 @@ def test_channel_offer_uses_channel_names(src: str) -> None:
     assert out[0]["vars"]["paket"] == "StepStone + Indeed"
 
 
-def test_broken_positions_fall_back_to_package(src: str) -> None:
-    assert _plan(src, {"Positionen": "{kaputt", "Paket": ["recP"]})[0]["vars"]["paket"] == "Paket M"
+def test_broken_positions_do_not_fall_back_to_package(src: str) -> None:
+    assert _plan(src, {"Positionen": "{kaputt"})[0]["vars"]["paket"] == ""
 
 
 # --- #231: Abstände je Kampagne ---------------------------------------------------------------
@@ -89,25 +89,20 @@ def _stages(out: list[dict[str, Any]]) -> list[str]:
 
 
 def test_global_gaps_apply_without_campaign(src: str) -> None:
-    assert _stages(_plan(src, {"Paket": ["recP"]})) == ["fu1"]
+    assert _stages(_plan(src, {})) == ["fu1"]
     # ohne die neuen Nodes (Stand vor #231) rechnet der Node genauso
-    assert _stages(_plan(src, {"Paket": ["recP"]}, without_new_nodes=True)) == ["fu1"]
+    assert _stages(_plan(src, {}, without_new_nodes=True)) == ["fu1"]
 
 
 def test_campaign_gaps_replace_global_gaps(src: str) -> None:
     lead = {"Kampagne": [CAMP]}
     late = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: "10,12,14"}]
-    assert _plan(src, {"Paket": ["recP"]}, lead=lead, campaigns=late) == []
+    assert _plan(src, {}, lead=lead, campaigns=late) == []
     early = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: "3, 6, 10"}]
-    assert _stages(_plan(src, {"Paket": ["recP"]}, lead=lead, campaigns=early)) == ["fu1"]
+    assert _stages(_plan(src, {}, lead=lead, campaigns=early)) == ["fu1"]
     # FU2 nach 6 Tagen fällig, FU3 erst nach 10
-    assert _stages(
-        _plan(src, {"Paket": ["recP"]}, lead=lead, campaigns=early, sent_stages=("fu1",))
-    ) == ["fu2"]
-    assert (
-        _plan(src, {"Paket": ["recP"]}, lead=lead, campaigns=early, sent_stages=("fu1", "fu2"))
-        == []
-    )
+    assert _stages(_plan(src, {}, lead=lead, campaigns=early, sent_stages=("fu1",))) == ["fu2"]
+    assert _plan(src, {}, lead=lead, campaigns=early, sent_stages=("fu1", "fu2")) == []
 
 
 @pytest.mark.parametrize(
@@ -126,9 +121,7 @@ def test_campaign_gap_boundary_is_inclusive(
 ) -> None:
     """7 Tage seit dem Versand: fällig bei Abstand 7, nicht fällig bei Abstand 8 (je Stufe)."""
     camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: gaps}]
-    out = _plan(
-        src, {"Paket": ["recP"]}, lead={"Kampagne": [CAMP]}, campaigns=camp, sent_stages=sent
-    )
+    out = _plan(src, {}, lead={"Kampagne": [CAMP]}, campaigns=camp, sent_stages=sent)
     assert _stages(out) == due
 
 
@@ -143,7 +136,7 @@ def test_campaign_gap_counts_calendar_days_in_config_timezone(
     src: str, sent_at: str, due: list[str]
 ) -> None:
     camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: "7,20,30"}]
-    offer = {"Paket": ["recP"], "Gesendet am": sent_at}
+    offer = {"Gesendet am": sent_at}
     out = _plan(src, offer, lead={"Kampagne": [CAMP]}, campaigns=camp)
     assert _stages(out) == due
 
@@ -152,7 +145,7 @@ def test_campaign_gap_counts_calendar_days_in_config_timezone(
 def test_campaign_gaps_must_be_strictly_ascending(src: str, value: str) -> None:
     """Sonst gilt Config (2,4,7): fu1 ist nach 7 Tagen fällig. Mit dem Wert käme nichts."""
     camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: value}]
-    out = _plan(src, {"Paket": ["recP"]}, lead={"Kampagne": [CAMP]}, campaigns=camp)
+    out = _plan(src, {}, lead={"Kampagne": [CAMP]}, campaigns=camp)
     assert _stages(out) == ["fu1"]
 
 
@@ -161,14 +154,14 @@ def test_campaign_gaps_need_exactly_three_values(src: str, value: str) -> None:
     """Mehr oder weniger als drei Werte: es gilt Config (fu1 nach 7 Tagen fällig). Würden bei vier
     Werten die ersten drei genommen, käme hier nichts (7 Tage sind weniger als 8)."""
     camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: value}]
-    out = _plan(src, {"Paket": ["recP"]}, lead={"Kampagne": [CAMP]}, campaigns=camp)
+    out = _plan(src, {}, lead={"Kampagne": [CAMP]}, campaigns=camp)
     assert _stages(out) == ["fu1"]
 
 
 def test_descending_campaign_gaps_do_not_release_later_stages_early(src: str) -> None:
     """„1,3,2“: Nach FU1 und FU2 wäre FU3 schon am Tag 2 fällig. Es gilt Config."""
     camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: "1,3,2"}]
-    offer = {"Paket": ["recP"], "Gesendet am": "2026-12-05T10:00:00.000Z"}  # 3 Tage
+    offer = {"Gesendet am": "2026-12-05T10:00:00.000Z"}  # 3 Tage
     out = _plan(src, offer, lead={"Kampagne": [CAMP]}, campaigns=camp, sent_stages=("fu1", "fu2"))
     assert out == []  # Config 2,4,7: FU3 erst nach 7 Tagen
 
@@ -185,15 +178,15 @@ def test_campaign_gaps_may_be_decimal_like_the_config_value(
 ) -> None:
     """Wie bei Config.fu_abstand_tage sind Kommazahlen (mit Punkt) erlaubt."""
     camp = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: value}]
-    out = _plan(src, {"Paket": ["recP"]}, lead={"Kampagne": [CAMP]}, campaigns=camp)
+    out = _plan(src, {}, lead={"Kampagne": [CAMP]}, campaigns=camp)
     assert _stages(out) == due
 
 
 def test_campaign_gaps_only_for_leads_of_that_campaign(src: str) -> None:
     late = [{"id": CAMP, "Kampagne": "TEST Kampagne", GAP_FIELD: "10,12,14"}]
     other = {"Kampagne": ["recKAMPTEST00002"]}
-    assert _stages(_plan(src, {"Paket": ["recP"]}, lead=other, campaigns=late)) == ["fu1"]
-    assert _stages(_plan(src, {"Paket": ["recP"]}, campaigns=late)) == ["fu1"]
+    assert _stages(_plan(src, {}, lead=other, campaigns=late)) == ["fu1"]
+    assert _stages(_plan(src, {}, campaigns=late)) == ["fu1"]
 
 
 @pytest.mark.parametrize("value", [None, "", "  ", "10", "10,12", "10;12;14", "10,x,14", "0,12,14"])
@@ -202,7 +195,7 @@ def test_empty_or_invalid_campaign_gaps_fall_back_to_config(src: str, value: str
     camp: dict[str, Any] = {"id": CAMP, "Kampagne": "TEST Kampagne"}
     if value is not None:
         camp[GAP_FIELD] = value
-    out = _plan(src, {"Paket": ["recP"]}, lead={"Kampagne": [CAMP]}, campaigns=[camp])
+    out = _plan(src, {}, lead={"Kampagne": [CAMP]}, campaigns=[camp])
     assert _stages(out) == ["fu1"]
 
 
@@ -220,12 +213,12 @@ def _action(**kw: Any) -> dict[str, Any]:
 @pytest.mark.parametrize("sent", [(), ("fu1",), ("fu1", "fu2")])
 def test_no_follow_up_after_action_ended(src: str, sent: tuple[str, ...]) -> None:
     """Aktion bis 2026-12-07, heute 2026-12-08: keine Stufe mehr, auch nicht FU3."""
-    offer = {"Paket": ["recP"], "Aktion": [AKT], "Gültig bis": "2026-12-07"}
+    offer = {"Aktion": [AKT], "Gültig bis": "2026-12-07"}
     assert _plan(src, offer, actions=[_action()], sent_stages=sent) == []
 
 
 def test_follow_up_still_sent_on_last_day_of_action(src: str) -> None:
-    offer = {"Paket": ["recP"], "Aktion": [AKT], "Gültig bis": "2026-12-08"}
+    offer = {"Aktion": [AKT], "Gültig bis": "2026-12-08"}
     out = _plan(src, offer, actions=[_action(**{"Gültig bis": "2026-12-08"})])
     assert _stages(out) == ["fu1"]
     assert out[0]["angebot_id"] == "recO"  # „Mail senden“ liest die Aktion über das Angebot
@@ -234,13 +227,13 @@ def test_follow_up_still_sent_on_last_day_of_action(src: str) -> None:
 def test_action_without_end_does_not_stop_follow_ups(src: str) -> None:
     action = _action()
     del action["Gültig bis"]
-    out = _plan(src, {"Paket": ["recP"], "Aktion": [AKT]}, actions=[action])
+    out = _plan(src, {"Aktion": [AKT]}, actions=[action])
     assert _stages(out) == ["fu1"]
 
 
 def test_switched_off_or_unreadable_action_stops_follow_ups(src: str) -> None:
     """Fail-closed: ohne lesbare, aktive Aktion kein Follow-up mit dem Aktionspreis."""
-    offer = {"Paket": ["recP"], "Aktion": [AKT]}
+    offer = {"Aktion": [AKT]}
     running = {"Gültig bis": "2026-12-31"}
     assert _plan(src, offer, actions=[_action(Aktiv=False, **running)]) == []
     off = _action(**running)
@@ -256,36 +249,34 @@ BAD_DATES = ["2027-02-30", "2026-13-01", "2026-12-31x", "bald", "31.12.2026", " 
 @pytest.mark.parametrize("until", BAD_DATES)
 def test_unreadable_action_end_stops_follow_ups(src: str, until: str) -> None:
     """Ein Enddatum, das kein Datum ist, zählt als vorbei (fail-closed)."""
-    offer = {"Paket": ["recP"], "Aktion": [AKT]}
+    offer = {"Aktion": [AKT]}
     assert _plan(src, offer, actions=[_action(**{"Gültig bis": until})]) == []
 
 
 @pytest.mark.parametrize("until", [None, ""])
 def test_empty_action_end_means_no_end(src: str, until: str | None) -> None:
     """Leer bleibt erlaubt: Aktion ohne Enddatum, Follow-ups laufen."""
-    out = _plan(
-        src, {"Paket": ["recP"], "Aktion": [AKT]}, actions=[_action(**{"Gültig bis": until})]
-    )
+    out = _plan(src, {"Aktion": [AKT]}, actions=[_action(**{"Gültig bis": until})])
     assert _stages(out) == ["fu1"]
 
 
 def test_action_end_with_time_part_is_read_as_date(src: str) -> None:
     running = _action(**{"Gültig bis": "2026-12-08T00:00:00.000Z"})
-    assert _stages(_plan(src, {"Paket": ["recP"], "Aktion": [AKT]}, actions=[running])) == ["fu1"]
+    assert _stages(_plan(src, {"Aktion": [AKT]}, actions=[running])) == ["fu1"]
     over = _action(**{"Gültig bis": "2026-12-07T00:00:00.000Z"})
-    assert _plan(src, {"Paket": ["recP"], "Aktion": [AKT]}, actions=[over]) == []
+    assert _plan(src, {"Aktion": [AKT]}, actions=[over]) == []
 
 
 @pytest.mark.parametrize("until", ["2026-12-31", "2026-12-08", "2026-12-31T00:00:00.000Z"])
 def test_offer_with_valid_date_gets_fu2(src: str, until: str) -> None:
     """Ein echtes „Gültig bis“ wird als Datum gelesen: FU2 kommt und nennt es als TT.MM.JJJJ."""
-    out = _plan(src, {"Paket": ["recP"], "Gültig bis": until}, sent_stages=("fu1",))
+    out = _plan(src, {"Gültig bis": until}, sent_stages=("fu1",))
     assert _stages(out) == ["fu2"]
     assert out[0]["vars"]["gueltig_bis"] == f"{until[8:10]}.{until[5:7]}.{until[0:4]}"
 
 
 def test_expired_offer_skips_fu2(src: str) -> None:
-    out = _plan(src, {"Paket": ["recP"], "Gültig bis": "2026-12-07"}, sent_stages=("fu1",))
+    out = _plan(src, {"Gültig bis": "2026-12-07"}, sent_stages=("fu1",))
     assert _stages(out) == ["fu3"]
 
 
@@ -302,7 +293,7 @@ def test_date_check_reaches_the_code_node_with_single_backslashes(src: str) -> N
 @pytest.mark.parametrize("sent_at", ["kaputt", "2026-02-30T10:00:00.000Z", "", None])
 def test_unreadable_send_date_plans_nothing(src: str, sent_at: str | None) -> None:
     """Ohne lesbares Versanddatum sind die Tage unbekannt: kein Follow-up."""
-    assert _plan(src, {"Paket": ["recP"], "Gesendet am": sent_at}) == []
+    assert _plan(src, {"Gesendet am": sent_at}) == []
 
 
 def test_invalid_timezone_plans_nothing(src: str) -> None:
@@ -315,7 +306,6 @@ def test_invalid_timezone_plans_nothing(src: str) -> None:
                 "Gesendet am": "2026-12-01T10:00:00.000Z",
                 "Gültig bis": "2026-12-31",
                 "Lead": ["recL"],
-                "Paket": ["recP"],
             }
         ],
         "Find follow-ups": [
@@ -336,7 +326,7 @@ def test_invalid_timezone_plans_nothing(src: str) -> None:
 @pytest.mark.parametrize("until", ["2026-02-30", "bald"])
 def test_unreadable_offer_validity_never_reaches_the_mail(src: str, until: str) -> None:
     """„Gültig bis“ des Angebots ohne Datum: {{gueltig_bis}} bleibt leer, FU2 entfällt."""
-    offer = {"Paket": ["recP"], "Gültig bis": until}
+    offer = {"Gültig bis": until}
     first = _plan(src, offer)
     assert _stages(first) == ["fu1"]
     assert first[0]["vars"]["gueltig_bis"] == ""
@@ -346,7 +336,7 @@ def test_unreadable_offer_validity_never_reaches_the_mail(src: str, until: str) 
 
 
 def test_offer_without_action_ignores_ended_actions(src: str) -> None:
-    out = _plan(src, {"Paket": ["recP"]}, actions=[_action()])
+    out = _plan(src, {}, actions=[_action()])
     assert _stages(out) == ["fu1"]
 
 

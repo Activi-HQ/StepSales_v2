@@ -102,7 +102,7 @@ Hintergrund: [ADR-0011](../adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0
 | --- | --- |
 | **Zweck** | Führt alle Tools der Agentin aus. Ein Webhook, neun Tools. Nur hier werden Preis, Rabatt, Status und IDs entschieden |
 | **Auslöser** | Webhook `POST /webhook/stepsales-tools`, Header-Auth mit `X-StepSales-Secret` |
-| **Eingaben** | `tool`, `call_id`, `lead_id`, `agent`, `seq`, `args` und der Header `Idempotency-Key` ([`tools-webhook.md`](../contracts/tools-webhook.md)). Aus Airtable je Aufruf: `Config`, der Lead, der Anruf; je Tool `Pakete`, `Kanäle`, `Aktionen`, `Angebote`, `Termine` |
+| **Eingaben** | `tool`, `call_id`, `lead_id`, `agent`, `seq`, `args` und der Header `Idempotency-Key` ([`tools-webhook.md`](../contracts/tools-webhook.md)). Aus Airtable je Aufruf: `Config`, der Lead, der Anruf; je Tool `Kanäle`, `Angebote`, `Termine` (kein `Pakete`, keine `Aktionen` mehr seit #440) |
 | **Ausgaben** | Antwort an den Agent. `Leads` (Qualifizierung, Status, Rechnungsanschrift, Folgen des Ergebnisses), `Angebote`, `Termine`, `Anrufe` (Ergebnis), `Fehler-Log` (Person will einen Menschen sprechen, #637). Aufrufe: „Mail senden“, „Zahlung“, Google Calendar, „Dispatcher“ |
 | **Fehlerfall** | Ungültige Anfrage: HTTP 400 mit `bad_request`, nichts geschrieben. Fachliche Ablehnung: HTTP 200 mit `ok: false` und einem Fehlercode. Technischer Fehler: der Lauf bricht ab, der Agent bekommt einen 5xx, wiederholt einmal und sagt dann offen, dass die Bestätigung fehlt (#639). Der Start des Dispatchers am Ende darf scheitern, ohne die Antwort zu ändern |
 | **Config** | `kanal_listenpreis_nennen`, `empfehlungsregeln_tabelle` (beide seit #438 im Quelltext, in Airtable nicht angelegt), `timezone`, `call_days`, `call_window_start`, `call_window_end`, `sperrtage`, `max_attempts`, `retry_slots`, `retry_cycles`, `retry_cycle_days`, `retry_cycle_windows`, `retry_day_gap_workdays`, `retry_min_gap_minutes`, `callback_default_time`, `callback_default_days`, `default_max_rabatt_prozent`, `angebot_gueltig_tage`, `termin_dauer_min`, `kalender_dienst`, `kalender_id`, `zweittermin_durch`, `payment_enabled` |
@@ -112,11 +112,10 @@ Aufbau: „Validate request“ prüft die Anfrage, dann lesen drei Nodes Config,
 
 | Tool | Was der Zweig tut |
 | --- | --- |
-| `get_packages` | aktive Pakete lesen und zurückgeben |
 | `kanaele_empfehlen` | höchstens drei aktive Kanäle; Preis = `Kanäle.Verkaufspreis netto` aus Airtable, Höchstrabatt je Kanal aus `Max Rabatt %` (#460); der Einkauf verlässt n8n nie, der Marktpreis nur mit `Config.kanal_listenpreis_nennen`. Seit #438 je Kanal `leistungen` und höchstens zwei `aussagen` aus `Marketing-Aussagen` (Node „Channels: find statements“; fail-closed, Regeln im [Vertrag](../contracts/tools-webhook.md)) |
 | `kanal_suchen` | sucht im ganzen Katalog nach Name und Alias („Search: list catalog“, danach derselbe Weg wie `kanaele_empfehlen`); nicht anbietbar → nur der Name, dazu Bundle oder Alternative (ADR-0038) |
 | `qualify_lead` | nur genannte Felder am Lead ändern, Score rechnen, Status höchstens anheben |
-| `create_offer` | Paket oder ein bis drei Kanäle; Rabatt gegen die Grenze prüfen; gültige Aktion suchen; Angebot mit Endpreis anlegen |
+| `create_offer` | nur ein bis drei Kanäle (`kanal_ids`); Preis = `Kanäle.Verkaufspreis netto`; Rabatt gegen `Kanäle.Max Rabatt %` prüfen, nie unter Einkauf; `package_id` wird mit `package_not_supported` abgelehnt (#440); Angebot mit Endpreis anlegen |
 | `send_followup` | nur mit `email_confirmed` aus dem Agent-Code (#523); Mail über „Mail senden“; bei einem Angebot danach Status „gesendet“; bei `material` die Kanäle aus `kanal_ids` mit Leistung und Laufzeit, ohne Preis (#627) |
 | `schedule_second_call` | Zeit gegen die Anrufzeiten prüfen, Kalendereintrag, Termin anlegen, optional Bestätigungsmail (nur mit `email_confirmed`) |
 | `save_billing_address` | bestätigte Rechnungsanschrift am Lead speichern |
@@ -200,7 +199,7 @@ Die Vorlagen stehen in der Tabelle `Mail-Vorlagen`; ihre Texte sind in [`airtabl
 | --- | --- |
 | **Zweck** | Schickt nach einem versendeten Angebot bis zu drei Erinnerungen (FU1 bis FU3) |
 | **Auslöser** | Zeitplan `0 10 * * 1-5` |
-| **Eingaben** | `Config`, Angebote mit Status `sent`, vorhandene `Follow-ups`, offene Leads (`proposal_pending`, `negotiating`, `verbally_closed`, kein DNC), `Pakete`, `Kampagnen` (Abstände je Kampagne) und `Aktionen` (#231) |
+| **Eingaben** | `Config`, Angebote mit Status `sent`, vorhandene `Follow-ups`, offene Leads (`proposal_pending`, `negotiating`, `verbally_closed`, kein DNC), `Kampagnen` (Abstände je Kampagne) und `Aktionen` (#231; nur noch für Altangebote mit `Angebote.Aktion`) |
 | **Ausgaben** | Je Angebot höchstens eine Mail je Lauf über „Mail senden“. `FU-ID` = `fu:<Angebot-ID>:fuN` |
 | **Fehlerfall** | Hat `fu_abstand_tage` keine drei Werte, bricht der Lauf mit Fehler ab. FU2 entfällt, wenn das Angebot abgelaufen ist. Hat das Angebot eine Aktion, die vorbei, abgeschaltet oder nicht lesbar ist, gibt es kein Follow-up mehr; ebenso, wenn das Versanddatum oder die Zeitzone nicht lesbar ist (#231). Antworten von Kunden wertet niemand automatisch aus; den Lead-Status pflegt ein Mensch |
 | **Config** | `fu_abstand_tage`, `timezone` |

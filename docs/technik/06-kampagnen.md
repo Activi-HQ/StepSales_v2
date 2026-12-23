@@ -146,14 +146,7 @@ Eine Aktion ist ein benannter Rabatt mit Zeitraum. Sie wirkt an zwei Stellen.
 
 **Als Hinweis an die Agentin** (Dispatcher und Inbound): Der Text aus `Info für die Agentin` der passenden Aktion kommt als `aktionshinweis` in den Kampagnen-Block. Hier zählen nur die Ebenen `portal` und `kampagne`. Der Hinweis enthält keine Preise.
 
-**Beim Rechnen** (`create_offer` und `kanaele_empfehlen`, Funktion `pickAktion` in [`agent-tools.ts`](../../n8n/workflows/src/agent-tools.ts), #213):
-
-- Eine Aktion kommt in Frage, wenn sie `Aktiv` ist, zur Kampagne des Leads gehört, am Tag des Anrufs im Zeitraum liegt und ihr `Prozent` größer 0 und höchstens der Deckel ist. Der Deckel ist die Rabattgrenze des Pakets (`Pakete.Max Rabatt`, leer → `Config.default_max_rabatt_prozent`). Für Kanal-Angebote gilt seit #460 keine Aktion.
-- Passen mehrere, gewinnt die speziellste Ebene: `angebot`, `kanal`, `kanal_art`, `portal`, `kampagne`. Danach die kleinste `Priorität`, dann der Name.
-- `fester_aktionsrabatt`: Der Rabatt ist immer der Wert der Aktion. Der Wert der Agentin zählt nicht.
-- `verhandlungsrabatt_bis`: Die Aktion ersetzt die Obergrenze. Die Agentin braucht weiter eine Begründung.
-- Mit Aktion setzt n8n `Angebote.Aktion` und `Angebote.Kampagne`. Das Angebot gilt höchstens bis zum Ende der Aktion.
-- Die Agentin bekommt nur Name, Prozent und „gültig bis“, nie die Regel.
+**Beim Rechnen:** Seit #440 gibt es keine Aktionsanwendung in `create_offer` oder `kanaele_empfehlen` mehr (`pickAktion` und die Nodes „Offer: find actions“/„Channels: find actions“ sind entfernt). Kanal-Angebote hatten seit #460 ohnehin nie eine Aktion; Paketangebote und der Paket-Pfad sind entfernt. Die Tabelle `Aktionen` bleibt für die Kampagnen-Hinweise (`Info für die Agentin`, Ebenen `portal` und `kampagne`) und für die Prüfung in der Follow-up-Sequenz bei Altangeboten mit gesetztem `Angebote.Aktion`. Neue Angebote setzen keine Aktion mehr.
 
 Alle Regeln: [`tools-webhook.md`](../contracts/tools-webhook.md), Abschnitt „Aktionen“. Die fachliche Leitplanke „nie Rabatt als Einstieg“ gilt weiter, außer der Leitfaden hat `Rabatt-Modus` = `aktion_darf_genannt_werden` und es gilt eine Aktion ([`AGENTS.md`](../../AGENTS.md) §5, #229).
 

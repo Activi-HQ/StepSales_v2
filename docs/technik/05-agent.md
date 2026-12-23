@@ -121,7 +121,7 @@ Neun Tools gehen über den Tools-Webhook an n8n. Dazu kommt `end_call` (LiveKit,
 | `kanaele_empfehlen` | bis zu drei Kanäle aus dem Katalog mit Preis und Begründung; seit #438 liefert n8n je Kanal zusätzlich `leistungen` und `aussagen` (der Agent-Code reicht das Ergebnis unverändert durch; Tool-Beschreibung und Prompt nennen die Schlüssel noch nicht) | `dringlichkeit` nur niedrig, mittel, hoch; `budget` positiv; `berufsfeld` nur einer von 13 Werten |
 | `kanal_suchen` | bestimmtes Portal oder Produkt im ganzen Katalog suchen; nicht im Angebot → klares Nein mit Alternative (ADR-0038) | `suchbegriff` 2 bis 80 Zeichen |
 | `qualify_lead` | Qualifizierung speichern (nur genannte Felder) | – |
-| `create_offer` | Angebot für ein bis drei Kanäle, keine Pakete (#440) | ein bis drei verschiedene `kanal_ids`; Rabatt nicht negativ; bei Rabatt Begründung Pflicht |
+| `create_offer` | Angebot für ein bis drei Kanäle, keine Pakete (#440; n8n lehnt `package_id` ab) | ein bis drei verschiedene `kanal_ids`; Rabatt nicht negativ; bei Rabatt Begründung Pflicht |
 | `confirm_email` | bestätigte E-Mail-Adresse als Zustand festhalten (#523); läuft im Agent, kein Webhook | nur mit `confirmed=true` und gültiger Adresse |
 | `confirm_callback` | im Gespräch vereinbarte Rückrufzeit als Zustand festhalten (#592); läuft im Agent, kein Webhook | nur mit `confirmed=true` und einer Zeitangabe in ISO 8601 (Zeitpunkt, Tag oder Woche, #645); `log_call_outcome` mit `callback_agreed` nur danach |
 | `send_followup` | Mail (Angebot, Zusammenfassung, Material) an die bestätigte Adresse | bei `offer` muss eine `offer_id` da sein, bei `material` ein bis drei `kanal_ids` (#627); Adresse muss die aus `confirm_email` sein; höchstens 5 Mails je Gespräch |

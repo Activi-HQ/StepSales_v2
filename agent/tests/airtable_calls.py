@@ -468,7 +468,6 @@ _FU = (
     "Find sent offers",
     "Find follow-ups",
     "Find open leads",
-    "List packages",
     "Find campaigns",
     "Find actions",
 )
@@ -527,12 +526,10 @@ PATHS: dict[str, dict[str, Route]] = {
     },
     "agent-tools.ts": {
         "report_error": _p("report_error, technische Fehler (#697)", "Error report: store"),
-        "get_packages": _p("get_packages", *_TOOLS, "List active packages"),
         "qualify_lead": _p("qualify_lead", *_TOOLS, "Qualify: update lead"),
         "kanaele_empfehlen": _p(
             "kanaele_empfehlen",
             *_TOOLS,
-            "Channels: find actions",
             "List active channels",
             "Channels: find statements",
         ),
@@ -540,7 +537,6 @@ PATHS: dict[str, dict[str, Route]] = {
         "kanaele_empfehlen_rules": _p(
             "kanaele_empfehlen mit Tabelle Empfehlungsregeln",
             *_TOOLS,
-            "Channels: find actions",
             "List active channels",
             "Channels: find statements",
             "Channels: find rules",
@@ -556,9 +552,7 @@ PATHS: dict[str, dict[str, Route]] = {
             "create_offer, neues Angebot",
             *_TOOLS,
             "Offer: find existing",
-            "Offer: find package",
             "Offer: find channels",
-            "Offer: find actions",
             "Offer: create record",
             "Offer: update lead",
         ),
@@ -566,7 +560,6 @@ PATHS: dict[str, dict[str, Route]] = {
             "send_followup, Mail geht raus",
             *_TOOLS,
             "Follow-up: find offer",
-            "Follow-up: list packages",
             "Follow-up: list channels",
             Sub("mail-senden.ts", "sent"),
             "Follow-up: mark offer sent",
