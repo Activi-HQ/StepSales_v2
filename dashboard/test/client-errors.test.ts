@@ -739,15 +739,27 @@ test('Übersicht: fehlt die Qualitätsantwort, bleibt die Kachel aus und die Üb
     assert.equal(ui.byId('quality-card').hidden, true);
     assert.equal(ui.byId('calls-today').textContent, '2');
     assert.equal(ui.banners().includes('Seite nicht'), false);
-    // Ein früherer Stand bleibt stehen, wenn ein späterer Abruf scheitert.
+    // Ein früherer Stand bleibt stehen, wenn ein späterer Abruf scheitert, und wird als veraltet markiert.
     ui.respondWith(undefined);
     ui.run('load()');
     await ui.settled();
     assert.equal(ui.byId('quality-card').hidden, false);
+    assert.equal(ui.byId('quality-stale').hidden, true);
     ui.respondWith((path) => (path.startsWith(QUALITY) ? jsonResponse(502, {}) : undefined));
     ui.run('load()');
     await ui.settled();
     assert.equal(ui.byId('quality-card').hidden, false);
+    assert.equal(ui.byId('quality-stale').hidden, false);
+    // Meldet der Worker gehaltene Zahlen als veraltet (source.stale), steht der Hinweis ebenfalls da.
+    ui.respondWith((path) => (path.startsWith(QUALITY) ? jsonResponse(200, { page: 'quality', readable: true, rows: [], source: { ok: false, stale: true, code: 'error', status: 500 } }) : undefined));
+    ui.run('load()');
+    await ui.settled();
+    assert.equal(ui.byId('quality-stale').hidden, false);
+    // Ein frischer Abruf nimmt den Hinweis wieder weg.
+    ui.respondWith(undefined);
+    ui.run('load()');
+    await ui.settled();
+    assert.equal(ui.byId('quality-stale').hidden, true);
     assert.deepEqual(ui.errors, []);
   });
 });

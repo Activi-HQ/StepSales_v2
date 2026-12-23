@@ -9,7 +9,7 @@
 ## Wie die Workflows im Repo liegen
 
 - Jede Datei in `src/` ist ein Workflow als Code des n8n-Workflow-SDK. Sie enthält keine Credentials, nur deren Namen.
-- Sechs Dateien sind **generiert**: `lead-quellen.ts`, `lead-quellen-theirstack.ts`, `leads-aus-firmen.ts`, `anzeigentext-nachtragen.ts`, `kampagnen-import.ts`, `theirstack-import.ts`. Die Vorlagen liegen in [`templates/`](../../n8n/workflows/templates/). Der Generator [`scripts/gen_lead_quellen.py`](../../n8n/workflows/scripts/gen_lead_quellen.py) bettet die Bibliothek aus [`src/lib/`](../../n8n/workflows/src/lib/) und die Dateien aus [`config/`](../../n8n/workflows/config/) ein. Ein Test prüft, dass die generierten Dateien aktuell sind. Geändert wird die Vorlage oder die Bibliothek, nie die generierte Datei.
+- Fünf Dateien sind **generiert**: `lead-quellen.ts`, `lead-quellen-theirstack.ts`, `leads-aus-firmen.ts`, `kampagnen-import.ts`, `theirstack-import.ts`. Die Vorlagen liegen in [`templates/`](../../n8n/workflows/templates/). Der Generator [`scripts/gen_lead_quellen.py`](../../n8n/workflows/scripts/gen_lead_quellen.py) bettet die Bibliothek aus [`src/lib/`](../../n8n/workflows/src/lib/) und die Dateien aus [`config/`](../../n8n/workflows/config/) ein. Ein Test prüft, dass die generierten Dateien aktuell sind. Geändert wird die Vorlage oder die Bibliothek, nie die generierte Datei.
 - **Nicht im Quelltext** stehen: Workflow-ID, aktiv oder inaktiv, Zeitzone, Timeout, Error-Workflow, wer den Workflow aufrufen darf, und welches Credential einem Node wirklich zugewiesen ist. Das sind Einstellungen in n8n. Sie stehen in der Tabelle „Übersicht“ der README.
 - Beim Anlegen aus dem Quelltext weist n8n Nodes von selbst ein Credential zu, das zu einem anderen Projekt gehören kann. Die README verlangt deshalb, die Credentials nach jedem Anlegen von Hand zu prüfen (Abschnitt „Credentials“).
 
@@ -47,9 +47,6 @@
 | [TheirStack-Import](#theirstack-eingang-und-theirstack-import) | `theirstack-import.ts` (seit #258, nur Quelltext) | Zeitplan | Lead-Beschaffung |
 | [Vorschlag umsetzen](#vorschlag-umsetzen) | `vorschlag-umsetzen.ts` (seit #205) | Zeitplan, von Hand | Lead-Beschaffung |
 | [Leads aus Firmen](#leads-aus-firmen) | `leads-aus-firmen.ts` | von Hand | Lead-Beschaffung |
-| [Anzeigentext nachtragen](#anzeigentext-nachtragen-einmalig) | `anzeigentext-nachtragen.ts` | von Hand | Lead-Beschaffung |
-| [Lead-Stichprobe (Apify)](#lead-stichprobe-und-import-stichprobe) | `lead-stichprobe.ts` | von Hand | Lead-Beschaffung, älter |
-| [Import Stichprobe → Leads](#lead-stichprobe-und-import-stichprobe) | `import-stichprobe.ts` | von Hand | Lead-Beschaffung, älter |
 | [Kampagnen-Import](#kampagnen-import) | `kampagnen-import.ts` (seit #245, nur Quelltext) | Webhook | Kampagnen anlegen |
 | Transkript ablegen ([Runbook](../runbooks/transkripte.md)) | `transkript-ablegen.ts` (seit #483, nur Quelltext) | Webhook | Gesprächsende: Transkript nach R2 |
 
@@ -296,7 +293,6 @@ Die gemeinsame Logik liegt in [`src/lib/`](../../n8n/workflows/src/lib/):
 | --- | --- |
 | `lead-core.js` | Anzeige normalisieren (`normalizePosting`), Firmen zusammenführen (`groupCompanies`), Signale und Score (`extractSignals`, `scoreLead`), Pflichtprüfung (`evaluateEligibility`), Strategie wählen (`routeStrategy`), Zuordnung der Felder je Lieferant (`mapApifyItem`, `mapTheirStackItem`), Leads bauen (`buildLeadRows`) |
 | `theirstack-core.js` | Töpfe aus den Lead-Regeln, Verteilung des Budgets, Abrufe je Topf, feste Grenzen |
-| `backfill-core.js` | Rechnung für den Einmal-Workflow „Anzeigentext nachtragen“ |
 
 Der fachliche Entwurf dazu steht in [`docs/lead-intelligence/`](../lead-intelligence/ARCHITECTURE.md), der Datenvertrag in [`LEAD_DATA_CONTRACT.md`](../lead-intelligence/LEAD_DATA_CONTRACT.md).
 
@@ -373,36 +369,6 @@ Entscheidung: [ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md). 
 | **Credentials im Quelltext** | „StepSales Airtable“ |
 
 Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus der Anzeige, kein DNC an Lead oder Firma (seit #518 auch über gleiche Domain, Nummer oder Firmen-Schlüssel eines DNC-Eintrags), kein Ausschluss (rechtsnah, öffentlich einschließlich Kammern, Krankenkassen und Kirchengemeinden seit #517, Konzern, Personaldienstleister, Sperrliste), Größe und Anzahl der Anzeigen im Rahmen der Lead-Regel, freigegebene Quelle, deutsche Anzeige, frische Daten, mindestens eine Anzeige, die keine Ausbildung, kein Praktikum, kein duales Studium, keine Werkstudenten- oder Trainee-Stelle und keine Abschlussarbeit ist (#320, nur für neue Leads; Quelltext, noch nicht in n8n). Die genaue Liste steht in der README (Abschnitt „Bibliothek `src/lib/`“) und im [Datenvertrag](../lead-intelligence/LEAD_DATA_CONTRACT.md).
-
-### Anzeigentext nachtragen (einmalig)
-
-| | |
-| --- | --- |
-| **Zweck** | Einmal-Workflow: füllt für ältere Anzeigen den Text und die Anschrift nach, aus gespeicherten Apify-Ergebnissen. Startet keinen neuen Abruf |
-| **Auslöser** | von Hand |
-| **Eingaben** | Schalter `NUR_ZAEHLEN`, `VON`, `BIS`, `EINTRAEGE_LIMIT` im Node „Einstellungen“. Von Apify: Liste der Läufe und gespeicherte Einträge. Aus Airtable: `Stellenanzeigen`, `Firmen` |
-| **Ausgaben** | Mit `NUR_ZAEHLEN` = `true` (Standard): nur Zahlen im Node „Ergebnis“. Sonst: füllt **leere** Felder in `Stellenanzeigen` und `Firmen`; überschreibt nichts, legt nichts an, ändert keine Leads |
-| **Fehlerfall** | Kein Lauf im Zeitraum: Abbruch. Liefert ein Datensatz so viele Einträge wie das Limit, bricht er ab und schreibt nichts, statt nur einen Teil zu füllen |
-| **Config** | keine |
-| **Credentials im Quelltext** | „StepSales Airtable“, „Apify account“ |
-
-Laut README ist der Lauf erledigt (Abschnitt „Stand in n8n: Anzeigentext nachtragen“). Entscheidung: [ADR-0023](../adr/0023-anzeigentext-anschrift-und-domain-aus-email.md).
-
-### Lead-Stichprobe und Import Stichprobe
-
-Zwei ältere Workflows aus dem ersten Lead-Pilot. Sie sind ein Export eines früheren Stands und weichen von den heutigen Regeln ab (andere Portale, andere Suchbegriffe; README, Abschnitt „Lead-Workflows: Abweichungen“).
-
-| | Lead-Stichprobe (Apify) | Import Stichprobe → Leads |
-| --- | --- | --- |
-| **Zweck** | Kleine Stichprobe von zwei Portalen holen | Stichprobe in `Leads` übernehmen |
-| **Auslöser** | von Hand | von Hand |
-| **Eingaben** | Suchbegriffe und Kostenlimit im Node „Stichproben-Parameter“ | n8n-Data-Table „StepSales Lead-Stichprobe“, alle `Leads` |
-| **Ausgaben** | n8n-Data-Table „StepSales Lead-Stichprobe“, nicht Airtable | Neue Leads mit `Wählbar` = aus, höchstens 200 je Lauf |
-| **Fehlerfall** | Der Fehler eines Portals stoppt das andere nicht | Dubletten über Telefonnummer und Firmen-Schlüssel werden übersprungen. Nicht zwei Läufe gleichzeitig starten |
-| **Config** | keine | keine |
-| **Credentials im Quelltext** | „StepSales Apify“ | „StepSales Airtable“ |
-
----
 
 ## Kampagnen anlegen
 

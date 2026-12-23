@@ -325,10 +325,12 @@ const qualityPayload = node({
       jsCode: `const rows = $('Quality: find call').all().map((i) => Object.assign({ id: i.json.id }, i.json.fields || i.json)).filter((r) => r.id);
 const call = rows[0];
 if (!call) return [{ json: { _skip: true } }];
-// #523: dieselbe Regel wie „Check call lead“; ohne Lead am Anruf (unbekannter Anrufer) gibt es nichts zu vergleichen.
-const leadId = $('Validate request').first().json.lead_id;
+// #313: Die Kennzahlen gehören zum Anruf und werden über die Call-ID zugeordnet. Ohne lead_id (unbekannter
+// Anrufer) bleibt der Bericht deshalb auch erhalten, wenn der Anruf schon einem Lead zugeordnet ist.
+// #523: Nur eine mitgeschickte lead_id wird mit dem Lead am Anruf verglichen; ein fremder Lead überspringt das Schreiben.
+const leadId = String($('Validate request').first().json.lead_id || '');
 const owner = Array.isArray(call['Lead']) && call['Lead'].length ? String(call['Lead'][0]) : '';
-if (owner && owner !== leadId) return [{ json: { _skip: true } }];
+if (leadId && owner && owner !== leadId) return [{ json: { _skip: true } }];
 const fields = $('Quality: prepare').first().json.fields || {};
 return [{ json: Object.assign({ id: call.id }, fields) }];`
     }

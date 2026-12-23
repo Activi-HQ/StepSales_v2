@@ -1,4 +1,4 @@
-"""Neue Owner-Issues und „/oc“ starten OpenCode; Schreibrechte bleiben getrennt (#711)."""
+"""„/oc“ unter Issues und eigenen PRs startet OpenCode; Schreibrechte bleiben getrennt (#711)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
     assert "issues:\n    types: [opened]" in TEXT
     assert "issue_comment:\n    types: [created]" in TEXT
     for part in (
-        "!github.event.issue.pull_request &&",
         "github.actor == 'dsactivi-2' &&",
         "github.triggering_actor == github.actor &&",
         "github.event_name == 'issues' &&",
@@ -27,10 +26,19 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
         "github.event.comment.user.login == github.actor &&",
         "github.event.comment.user.type == 'User' &&",
         "github.event.comment.author_association == 'OWNER' &&",
-        "(startsWith(github.event.comment.body, '/oc ') || github.event.comment.body == '/oc') &&",
+        "(startsWith(github.event.comment.body, '/oc ') || github.event.comment.body == '/oc' ||",
+        "startsWith(github.event.comment.body, '/ocb ') || github.event.comment.body == '/ocb' ||",
+        "startsWith(github.event.comment.body, '/oce ') || github.event.comment.body == '/oce' ||",
+        "startsWith(github.event.comment.body, 'bestätige Empfehlung') ||",
+        "startsWith(github.event.comment.body, 'Bestätige Empfehlung')) &&",
+        # PR-Kommentare nur bei eigenen PRs des Owners, nicht bei fremden PRs.
+        "(!github.event.issue.pull_request ||",
+        "github.event.issue.user.login == github.actor &&",
+        "github.event.issue.author_association == 'OWNER')))",
     ):
         assert part in CONDITION
-    assert CONDITION.count("||") == 2
+    assert "!github.event.issue.pull_request &&" not in CONDITION
+    assert CONDITION.count("||") == 9
 
 
 def test_the_model_never_runs_next_to_write_access() -> None:
@@ -89,6 +97,127 @@ def test_every_run_with_changes_gets_a_pull_request() -> None:
     assert 'fuss="PR konnte nicht erstellt werden · $fuss"' in PUBLISH
     assert 'fuss="[Pull Request]($pr_url) · $fuss"' in PUBLISH
     assert "pr_fehler=1" in PUBLISH and 'exit "$pr_fehler"' in PUBLISH
+
+
+def test_oc_comments_on_owner_prs_work_on_the_pr_branch() -> None:
+    for part in (
+        "if: github.event_name == 'issue_comment' && github.event.issue.pull_request",
+        'gh api "repos/$GH_REPO/pulls/$NR"',
+        "OpenCode arbeitet nur auf PR-Branches im selben Repo, nicht auf Fork-Branches.",
+        "ref: ${{ steps.pr.outputs.head_sha || github.sha }}",
+        "fetch-depth: 0",
+        "git merge --no-commit --no-ff origin/main",
+        "git diff --name-only --diff-filter=U",
+        # Erst stagen, dann die bearbeiteten Konfliktdateien auf Marker prüfen.
+        'konflikt_dateien="$(git diff --name-only --diff-filter=U || true)"',
+        "if ! git add --all; then code=1; fi",
+        "grep -nE '^(<<<<<<<|=======|>>>>>>>)' -- \"$datei\"",
+        "Es sind noch ungelöste Merge-Konflikte offen:",
+        'git push --quiet origin "HEAD:refs/heads/$HEAD_REF"',
+        'gh pr comment "$NR" --body-file "$RUNNER_TEMP/kommentar.md"',
+        # Die Konfiguration mit den gesperrten Werkzeugen kommt aus main, nicht aus dem PR-Branch.
+        'git show origin/main:.github/opencode.json > "$RUNNER_TEMP/opencode.json"',
+        "OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json",
+    ):
+        assert part in TEXT
+    assert "ref: ${{ needs.arbeiten.outputs.head_sha }}" in PUBLISH
+    aktualisiert = (
+        'fuss="[Pull Request #$NR](https://github.com/$GH_REPO/pull/$NR) aktualisiert · $fuss"'
+    )
+    assert aktualisiert in PUBLISH
+
+
+def test_pr_order_mentions_conflict_markers_and_no_new_pr() -> None:
+    for part in (
+        "Du arbeitest auf dem Branch eines bestehenden Pull Requests von dsactivi-2.",
+        "Löse alle Konflikte auf, entferne die Marker",
+        "Kein Commit, kein Push, kein neuer PR durch dich:",
+        "Der Workflow committet deine Änderungen und pusht sie auf den bestehenden PR-Branch.",
+        "Deine letzte Nachricht wird als Kommentar unter dem Pull Request gepostet.",
+        "REGELN_PR",
+    ):
+        assert part in WORK
+
+
+def test_ask_and_pitaj_are_read_only_modes() -> None:
+    for part in (
+        'if [[ "$KOMMENTAR" =~ ^/ocb([[:space:]]|$) ]]; then',
+        'elif [[ "$KOMMENTAR" =~ ^/oce([[:space:]]|$) ]]; then',
+        'elif [[ "$KOMMENTAR" =~ ^/oc([[:space:]]|$) ]]; then',
+        'if [[ "$rest" =~ ^[[:space:]]+ask([[:space:]]|$) ]]; then',
+        'elif [[ "$rest" =~ ^[[:space:]]+pitaj([[:space:]]|$) ]]; then',
+        'modus="ask"',
+        'modus="pitaj"',
+        'echo "modus=$modus" >> "$GITHUB_OUTPUT"',
+        'echo "sprache=$sprache" >> "$GITHUB_OUTPUT"',
+        "steps.modus.outputs.modus != 'ask'",
+        "steps.modus.outputs.modus != 'pitaj'",
+        'if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ]; then',
+        '"$MODUS" != "normal" ] && [ "$MODUS" != "confirm" ]',
+        "modus: ${{ steps.modus.outputs.modus }}",
+        "sprache: ${{ steps.modus.outputs.sprache }}",
+        "Du bist im Modus /oc ask: Du antwortest nur und änderst nichts.",
+        "Antworte auf Deutsch in einfachen Worten",
+        "1. Das Problem in 1–2 einfachen Sätzen.",
+        "Konkrete nächste Schritte; markiere klar, was der Owner selbst freigeben",
+        "Ti si u modusu /oc pitaj: samo odgovaraš i ništa ne mijenjaš.",
+        "Odgovori isključivo na bosanskom jeziku (latinica)",
+        "1. Problem u 1–2 jednostavne rečenice.",
+        "Konkretni sljedeći koraci; jasno označi šta vlasnik mora sam odobriti",
+        "REGELN_ASK",
+        "REGELN_PITAJ",
+    ):
+        assert part in TEXT
+
+
+def test_language_commands_english_bosnian_german() -> None:
+    for part in (
+        'sprache="bs"',
+        'sprache="en"',
+        'sprache="de"',
+        'if [ "$MODUS" = "pitaj" ] || { [ "$MODUS" = "ask" ] && [ "$SPRACHE" = "bs" ]; }; then',
+        'elif [ "$MODUS" = "ask" ] && [ "$SPRACHE" = "en" ]; then',
+        "You are in /oc ask mode with English as the response language:",
+        "Answer in simple English without unnecessary jargon.",
+        "1. The problem in 1–2 simple sentences.",
+        "Concrete next steps; clearly mark what the owner must approve, activate or deploy",
+        'if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ]; then',
+        'if [ "$SPRACHE" = "bs" ]; then',
+        "Antworte vollständig auf Bosnisch (latinica)",
+        'elif [ "$SPRACHE" = "en" ]; then',
+        "Answer entirely in English",
+        "The rule above about reporting in German does not apply",
+        "REGELN_ASK_EN",
+        "startsWith(github.event.comment.body, '/ocb opus')",
+        "startsWith(github.event.comment.body, '/oce opus')",
+    ):
+        assert part in TEXT
+
+
+def test_confirmed_recommendation_runs_as_write_mode() -> None:
+    for part in (
+        "startsWith(github.event.comment.body, 'bestätige Empfehlung')",
+        "startsWith(github.event.comment.body, 'Bestätige Empfehlung')",
+        "^(bestätige|Bestätige)[[:space:]]+Empfehlung",
+        "[[:space:]]+(bestätige|bestaetige|potvrdi|confirm)",
+        'modus="confirm"',
+        'if [ "$MODUS" = "confirm" ]; then',
+        "Bestätigung: Der Owner hat die zuletzt gegebene Empfehlung aus einer",
+        "/oc-ask-Antwort bestätigt.",
+        "Lies die letzte Bot-Antwort unten und setze genau die dort empfohlene Lösung um",
+        "Setze im Repo um, was für den Auftrag technisch nötig ist.",
+        'select(.user.login == "github-actions[bot]")',
+        "| .[-3:][]",
+        "mit `/oc bestätige` antworten",
+        "odgovori sa `/ocb potvrdi`",
+        "reply with `/oce confirm`",
+    ):
+        assert part in TEXT
+
+
+def test_normal_mode_lists_what_only_the_owner_can_do() -> None:
+    assert WORK.count("Setze im Repo um, was für den Auftrag technisch nötig ist.") == 2
+    assert WORK.count("Was du noch tun musst") == 3
 
 
 def test_shell_and_own_rules_are_locked() -> None:

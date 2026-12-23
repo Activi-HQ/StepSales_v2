@@ -920,7 +920,7 @@ def test_other_workflows_generate_without_the_theirstack_files(tmp_path: Any) ->
     (root / "config" / "theirstack.json").unlink()
     mod = _gen()
     mod.ROOT = root
-    for name in ("lead-quellen", "leads-aus-firmen", "anzeigentext-nachtragen"):
+    for name in ("lead-quellen", "leads-aus-firmen"):
         assert mod.render(template=name) == load_src(f"{name}.ts").replace("\r\n", "\n")
     with pytest.raises(FileNotFoundError):
         mod.render(template=NAME)

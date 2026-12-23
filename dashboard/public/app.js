@@ -17,7 +17,7 @@ const MODE = {
 };
 const LEVEL_BADGE = { critical: ['critical', '✕'], error: ['critical', '!'], warn: ['warning', '!'], info: ['neutral', 'i'] };
 
-const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '', proposals: null, proposalsAt: 0, quality: null };
+const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '', proposals: null, proposalsAt: 0, quality: null, qualityStale: false };
 
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -866,7 +866,7 @@ function drawProposals() {
 
 const qualityMs = (value) => (value === null || value === undefined ? '–' : `${int.format(value)} ms`);
 
-/** Lädt die Kachel von /api/quality. Ohne gültige Antwort bleibt ein früherer Stand; ohne Stand bleibt sie aus. */
+/** Lädt die Kachel von /api/quality. Ohne gültige Antwort bleibt ein früherer Stand, markiert als veraltet; ohne Stand bleibt sie aus. */
 async function loadQuality() {
   const no = state.qualityNo = (state.qualityNo || 0) + 1; // nur der jüngste Abruf zählt, auch nach einem Filterwechsel
   const scope = state.scope;
@@ -874,15 +874,28 @@ async function loadQuality() {
     const response = await fetch(`/api/quality?scope=${encodeURIComponent(scope)}`, { redirect: 'manual', cache: 'no-store' });
     const body = response.ok ? await response.json() : null;
     if (no !== state.qualityNo || scope !== state.scope) return;
-    if (body && body.page === 'quality' && Array.isArray(body.rows)) state.quality = body;
-  } catch { /* wie oben: letzter Stand bleibt */ }
+    if (body && body.page === 'quality' && Array.isArray(body.rows)) {
+      state.quality = body;
+      state.qualityStale = body.source?.stale === true;
+    } else {
+      state.qualityStale = !!state.quality;
+    }
+  } catch {
+    if (no !== state.qualityNo || scope !== state.scope) return;
+    state.qualityStale = !!state.quality;
+  }
   drawQuality();
 }
 
 function renderQuality(q) {
   const card = $('quality-card');
   if (!card) return;
-  if (!q || q.readable === false || !Array.isArray(q.rows)) { card.hidden = true; return; }
+  const stale = $('quality-stale');
+  if (!q || q.readable === false || !Array.isArray(q.rows)) {
+    card.hidden = true;
+    if (stale) stale.hidden = true;
+    return;
+  }
   fill('quality-rows', q.rows.map((r) => el('tr', {}, [
     el('td', { text: label('quality.role', r.role) }),
     el('td', { class: 'num', text: `${int.format(r.calls)} (${int.format(r.callsWithData)})` }),
@@ -895,6 +908,7 @@ function renderQuality(q) {
     el('td', { class: 'num', text: int.format(r.toolFailures) }),
   ])));
   card.hidden = false;
+  if (stale) stale.hidden = !state.qualityStale;
 }
 
 /** Die Kachel ist ein Zusatz: Ein Zeichenfehler hält weder die Übersicht noch einen Sprachwechsel auf. */
@@ -942,7 +956,9 @@ async function start() {
 
 document.querySelectorAll('input[name="scope"]').forEach((input) => input.addEventListener('change', () => {
   state.scope = input.value;
+  state.qualityNo = (state.qualityNo || 0) + 1; // laufende Abrufe des vorigen Filters verwerfen
   state.quality = null; // Zahlen des vorigen Filters nicht stehen lassen
+  state.qualityStale = false;
   drawQuality();
   load();
 }));

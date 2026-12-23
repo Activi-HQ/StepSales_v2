@@ -146,6 +146,7 @@ globalThis.STEPSALES_I18N = {
 
     'quality.title': 'Gesprächsqualität',
     'quality.sub': 'Letzte 7 Tage, getrennt nach Rolle. Median aus den Anruf-Medianen; gezählt werden Anrufe mit Kennzahlen.',
+    'quality.stale': 'Die Zahlen sind zuletzt nicht aktualisiert worden und können veraltet sein.',
     'quality.col.role': 'Rolle',
     'quality.col.calls': 'Anrufe (mit Daten)',
     'quality.col.median': 'Antwortzeit Median',
@@ -795,6 +796,7 @@ globalThis.STEPSALES_I18N = {
 
     'quality.title': 'Conversation quality',
     'quality.sub': 'Last 7 days, split by role. Median of the call medians; counts calls with metrics.',
+    'quality.stale': 'The numbers were not updated on the last attempt and may be outdated.',
     'quality.col.role': 'Role',
     'quality.col.calls': 'Calls (with data)',
     'quality.col.median': 'Response time median',
@@ -1445,6 +1447,7 @@ globalThis.STEPSALES_I18N = {
 
     'quality.title': 'Kvalitet razgovora',
     'quality.sub': 'Zadnjih 7 dana, odvojeno po roli. Medijana iz medijana poziva; broje se pozivi sa pokazateljima.',
+    'quality.stale': 'Brojevi nisu ažurirani pri posljednjem pokušaju i mogu biti zastarjeli.',
     'quality.col.role': 'Rola',
     'quality.col.calls': 'Pozivi (sa podacima)',
     'quality.col.median': 'Medijana vremena odgovora',

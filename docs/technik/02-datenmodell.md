@@ -112,15 +112,15 @@ Die Link-Felder und ihre Zieltabellen sind aus `schema.json` gelesen (Typ `multi
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest |
 | --- | --- | --- | --- | --- |
-| `Firmen` | `Name` | Eine Firma über alle Quellen: Abgleich-Schlüssel, Ausschlüsse, Signale, Firmen-DNC | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import, Anzeigentext nachtragen | Leads aus Firmen |
-| `Stellenanzeigen` | `Anzeigen-Key` | Eine Anzeige je Quelle, mit Text und Adresse | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import, Anzeigentext nachtragen; Löschfrist leert `TheirStack Datensatz` und `Hiring-Team (TheirStack)` | Leads aus Firmen, Dispatcher, Inbound |
+| `Firmen` | `Name` | Eine Firma über alle Quellen: Abgleich-Schlüssel, Ausschlüsse, Signale, Firmen-DNC | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import | Leads aus Firmen |
+| `Stellenanzeigen` | `Anzeigen-Key` | Eine Anzeige je Quelle, mit Text und Adresse | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import; Löschfrist leert `TheirStack Datensatz` und `Hiring-Team (TheirStack)` | Leads aus Firmen, Dispatcher, Inbound |
 | `Quell-Läufe` | `Lauf-ID` | Ein Abruf je Quelle: Status, Mengen, Kosten | Lead-Quellen (Apify), Lead-Quellen (TheirStack), TheirStack-Import | Tagesbericht, Dashboard |
 
 Der Workflow „Lead-Quellen (TheirStack)“ (PR #287, nach `cb51c8f`) schreibt dieselben drei Tabellen und zusätzlich ins `Fehler-Log` (sechs schreibende Nodes). Er liest `Kampagnen` und `Lead-Regeln`.
 
 Seit #499 (nur Quelltext; Felder in Airtable noch nicht angelegt, siehe `airtable/schema.md`, „Kurzbrief“): Der TheirStack-Import und „Lead-Quellen (TheirStack)“ schreiben an `Stellenanzeigen` zusätzlich `Anzahl Anzeigen 30 Tage` (aus `company_object.num_jobs_last_30_days`) und `Anzahl Anzeigen Stand` (Abruftag in `Europe/Berlin`). Bei Apify-Anzeigen bleiben beide leer. Dispatcher und Inbound lesen sie über die verknüpfte Anzeige und geben sie optional an den Agent weiter; das Alter der Anzeige rechnet der Agent aus `Leads.Anzeigen-Datum` in `Europe/Berlin` am Tag des Anrufs. Keine Personendaten, keine neue Löschregel.
 
-Neben Airtable gibt es eine n8n-Data-Table „StepSales Lead-Stichprobe“. Sie gehört zu den zwei älteren Stichproben-Workflows und ist kein Teil der Base.
+Neben Airtable gibt es eine n8n-Data-Table „StepSales Lead-Stichprobe“. Sie gehörte zu zwei älteren Stichproben-Workflows (in n8n archiviert, Quelltext seit 2026-12-23 nicht mehr im Repo) und ist kein Teil der Base.
 
 ### Kampagnen
 

@@ -374,12 +374,13 @@ def test_quality_payload_updates_found_call_and_skips_missing_call() -> None:
     assert found["Antwortzeit Median ms"] == 1070
     missing = _quality_nodes(src, args, [])
     assert missing == {"_skip": True}
-    # #523: Der Anruf gehört zu einem anderen Lead, also nichts schreiben.
+    # #523: Der Anruf gehört zu einem anderen Lead, also nichts schreiben. Ohne lead_id (unbekannter
+    # Anrufer) bleiben die Kennzahlen am Anruf erhalten, auch bei zugeordnetem Lead.
     payload = extract_js(src, "Quality: payload")
     for lead_id, owner, skipped in (
         ("recTESTLEAD000001", ["recTESTLEAD000001"], False),
         ("recTESTLEAD000002", ["recTESTLEAD000001"], True),
-        ("", ["recTESTLEAD000001"], True),
+        ("", ["recTESTLEAD000001"], False),
         ("", [], False),  # unbekannter Anrufer
     ):
         nodes = {
