@@ -165,7 +165,7 @@ jobs:
               } > "$RUNNER_TEMP/pr-body.md"
               if ! pr_url=$(gh pr create --base main --head "$BRANCH" --title "OpenCode: Umsetzung zu #$NR" --body-file "$RUNNER_TEMP/pr-body.md"); then
                 echo "::error::PR konnte nicht erstellt werden. Ist 'Allow GitHub Actions to create and approve pull requests' aktiv?" >&2
-                fuss="PR konnte nicht erstellt werden · $fuss"
+                fuss="[PR öffnen](https://github.com/$GITHUB_REPOSITORY/compare/main...$BRANCH?quick_pull=1) · PR konnte nicht erstellt werden · $fuss"
                 pr_fehler=1
               else
                 fuss="[Pull Request]($pr_url) · $fuss"
