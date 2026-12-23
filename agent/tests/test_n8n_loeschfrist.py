@@ -547,6 +547,8 @@ AD_FIELDS_COMPANY_OR_TECHNICAL = {
     "Abgerufen am", "Zuletzt gesehen", "Online", "Fehler", "Testdaten", "Adresse (Quelle)",
     "Straße", "Ort", "PLZ", "Veröffentlicht am", "Firma", "Quell-Lauf",
     "Original-URL",  # #306: Adresse der Stellenanzeige bei der Firma, wie "URL"
+    "Anzahl Anzeigen 30 Tage",  # #499: Firmenzahl aus TheirStack, keine Personendaten
+    "Anzahl Anzeigen Stand",  # #499: Stand-Datum des Abrufs
 }  # fmt: skip
 ATTACHMENT_FIELD_ID = "fldb5eKbkZ2GkK87U"
 THEIRSTACK_WRITERS = ("lead-quellen-theirstack.ts", "theirstack-import.ts")

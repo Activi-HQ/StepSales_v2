@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from .campaign import Campaign, CampaignError, parse_campaign
 
@@ -85,6 +87,8 @@ MAX_CALL_SECONDS = 1800
 _VERSION = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 # Link zur Stellenanzeige (#152): nur http(s), ohne Leer- und Steuerzeichen, begrenzte Länge.
 _AD_URL = re.compile(r"^https?://[^\s\x00-\x1f\x7f]{1,2000}$")
+# #499: Datum der Anzeige und Stand-Datum des TheirStack-Abrufs: reines Kalenderdatum (JJJJ-MM-TT).
+_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class MetadataError(ValueError):
@@ -103,6 +107,11 @@ class LeadInfo:
     # bereinigt in den Datenblock (prompts.lead_block); der Link steht nicht im Prompt.
     anzeigen_text: str | None = None
     anzeigen_url: str | None = None
+    # #499: Momentaufnahme aus TheirStack zur verknüpften Anzeige: Anzahl aller Anzeigen der Firma
+    # in den letzten 30 Tagen (company_object.num_jobs_last_30_days) und Stand-Datum des Abrufs.
+    # Bei Apify-Anzeigen und ohne gültigen Wert None; dann entsteht keine Zeile und kein Abbruch.
+    anzeigen_anzahl_30_tage: int | None = None
+    anzeigen_anzahl_stand: str | None = None
 
 
 @dataclass(frozen=True)
@@ -133,6 +142,10 @@ class CallContext:
     hormones_enabled: bool = False
     # #640: Gesprächsgrenze aus Config.max_call_seconds; None → STEPSALES_MAX_CALL_SECONDS
     max_call_seconds: float | None = None
+
+    def ad_age_days(self, now: datetime | None = None, *, tz: str = "Europe/Berlin") -> int | None:
+        """Alter der Anzeige in Tagen (#499), Stichtag = Tag des Anrufs in ``tz``; sonst None."""
+        return ad_age_days(self.lead.anzeigen_datum, now, tz=tz)
 
 
 def hormones_flag(value: object) -> tuple[bool, tuple[str, ...]]:
@@ -174,9 +187,56 @@ def ad_url(value: object) -> str | None:
     return text if _AD_URL.match(text) else None
 
 
-def _parse_ad(lead_raw: dict) -> tuple[str | None, str | None, list[str]]:
-    """Optionale Felder anzeigen_text und anzeigen_url (#152). Ungültiges wird verworfen und
-    als Warnung gemeldet; der Anruf läuft dann ohne diese Angabe, nie Abbruch."""
+def _iso_date(value: object) -> date | None:
+    """Strenges Kalenderdatum (JJJJ-MM-TT); alles andere ist None, nie eine Ausnahme."""
+    text = value.strip() if isinstance(value, str) else ""
+    if not _ISO_DATE.match(text):
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def ad_count_30_days(value: object) -> int | None:
+    """#499: Anzahl Anzeigen der Firma in 30 Tagen (TheirStack): ganze Zahl ab 0, sonst None."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def ad_count_stand(value: object) -> str | None:
+    """#499: Stand-Datum des TheirStack-Abrufs (JJJJ-MM-TT), sonst None."""
+    parsed = _iso_date(value)
+    return parsed.isoformat() if parsed else None
+
+
+def ad_age_days(
+    anzeigen_datum: str | None, now: datetime | None = None, *, tz: str = "Europe/Berlin"
+) -> int | None:
+    """#499: Alter der Anzeige in Kalendertagen, berechnet für den Tag des Anrufs in ``tz``.
+
+    Stichtag ist der Kalendertag von ``now`` in Europe/Berlin, nicht die Uhrzeit und nicht das
+    Modell. Fehlt das Datum, ist es ungültig oder liegt es nach dem Stichtag, ist das Alter None
+    (nichts schätzen).
+    """
+    ad_day = _iso_date(anzeigen_datum)
+    if ad_day is None:
+        return None
+    current = now or datetime.now(ZoneInfo(tz))
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=ZoneInfo(tz))
+    call_day = current.astimezone(ZoneInfo(tz)).date()
+    if ad_day > call_day:
+        return None
+    return (call_day - ad_day).days
+
+
+def _parse_ad(
+    lead_raw: dict,
+) -> tuple[str | None, str | None, int | None, str | None, list[str]]:
+    """Optionale Felder zu Anzeige (#152 Text/Link, #499 Anzahl/Stand). Ungültiges wird verworfen
+    und als Warnung gemeldet; der Anruf läuft dann ohne diese Angabe, nie Abbruch."""
     warnings: list[str] = []
     raw_text, raw_url = lead_raw.get("anzeigen_text"), lead_raw.get("anzeigen_url")
     text, url = ad_text(raw_text), ad_url(raw_url)
@@ -184,7 +244,16 @@ def _parse_ad(lead_raw: dict) -> tuple[str | None, str | None, list[str]]:
         warnings.append("lead.anzeigen_text ist kein Text – ignoriert")
     if raw_url is not None and _clean(raw_url) and url is None:
         warnings.append("lead.anzeigen_url ist keine gültige http(s)-Adresse – ignoriert")
-    return text, url, warnings
+    raw_count = lead_raw.get("anzeigen_anzahl_30_tage")
+    raw_stand = lead_raw.get("anzeigen_anzahl_stand")
+    count, stand = ad_count_30_days(raw_count), ad_count_stand(raw_stand)
+    if raw_count is not None and count is None and _clean(raw_count) is not None:
+        warnings.append("lead.anzeigen_anzahl_30_tage ist keine ganze Zahl ab 0 – ignoriert")
+    if raw_stand is not None and stand is None and _clean(raw_stand) is not None:
+        warnings.append(
+            "lead.anzeigen_anzahl_stand ist kein gültiges Datum (JJJJ-MM-TT) – ignoriert"
+        )
+    return text, url, count, stand, warnings
 
 
 def _parse_lead_intelligence(data: dict) -> dict:
@@ -283,7 +352,7 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
         # fail-closed (ADR-0028): ohne gültigen Leitfaden wird nicht gewählt
         raise MetadataError(str(exc)) from exc
 
-    anzeigen_text, anzeigen_url, ad_warnings = _parse_ad(lead_raw)
+    anzeigen_text, anzeigen_url, anzahl, stand, ad_warnings = _parse_ad(lead_raw)
     lead = LeadInfo(
         firma=_clean(lead_raw.get("firma")) or "",
         ansprechpartner=_clean(lead_raw.get("ansprechpartner")),
@@ -293,6 +362,8 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
         anzeigen_datum=_clean(lead_raw.get("anzeigen_datum")),
         anzeigen_text=anzeigen_text,
         anzeigen_url=anzeigen_url,
+        anzeigen_anzahl_30_tage=anzahl,
+        anzeigen_anzahl_stand=stand,
     )
     hormones, hormone_warnings = hormones_flag(data.get("hormones_enabled"))
     max_seconds, seconds_warnings = call_seconds(data.get("max_call_seconds"))

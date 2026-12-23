@@ -739,8 +739,8 @@ const findPostings = node({
     name: 'Find postings',
     executeOnce: true,
     alwaysOutputData: true,
-    notes: 'Text und Link der Stellenanzeige, mit der ein bestätigter Lead verknüpft ist (Leads.Anzeige, #152). Ohne Verknüpfung kommt nichts zurück; der Anruf läuft dann wie bisher ohne Anzeigentext.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANZEIGEN, returnAll: true, filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Confirm reservation').all().map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL'] } },
+    notes: 'Text, Link und TheirStack-Zahlen der Stellenanzeige, mit der ein bestätigter Lead verknüpft ist (Leads.Anzeige, #152, #499). Ohne Verknüpfung kommt nichts zurück; der Anruf läuft dann wie bisher ohne Anzeigentext und ohne Zahlen.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANZEIGEN, returnAll: true, filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Confirm reservation').all().map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL', 'Anzahl Anzeigen 30 Tage', 'Anzahl Anzeigen Stand'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -782,6 +782,12 @@ return $('Confirm reservation').all().map((item) => {
   const ad = ads[[].concat(lead['Anzeige'] || [])[0]] || {};
   const adText = String(ad['Anzeigentext'] || '').trim().slice(0, AD_TEXT_MAX);
   const adUrl = String(ad['URL'] || '').trim();
+  // #499: Momentaufnahme aus TheirStack (Anzahl Anzeigen der Firma in 30 Tagen, Stand-Datum).
+  // Ungültig oder leer (z. B. Apify-Anzeige): null; der Agent verwirft es dann und bricht nicht ab.
+  const ads30 = ad['Anzahl Anzeigen 30 Tage'];
+  const ads30Count = Number.isInteger(ads30) && ads30 >= 0 ? ads30 : null;
+  const ads30StandRaw = String(ad['Anzahl Anzeigen Stand'] || '').trim();
+  const ads30Stand = /^\\d{4}-\\d{2}-\\d{2}$/.test(ads30StandRaw) ? ads30StandRaw : null;
   const meta = {
     lead_id: sel.lead_id,
     phone_number: sel.phone,
@@ -796,6 +802,8 @@ return $('Confirm reservation').all().map((item) => {
       anzeigen_datum: lead['Anzeigen-Datum'] || null,
       anzeigen_text: adText || null,
       anzeigen_url: /^https?:[/][/]\\S+$/.test(adUrl) ? adUrl : null,
+      anzeigen_anzahl_30_tage: ads30Count,
+      anzeigen_anzahl_stand: ads30Stand,
     },
     previous_summary: previous,
     test: lead['Testdaten'] === true,

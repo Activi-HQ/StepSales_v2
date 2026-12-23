@@ -118,6 +118,8 @@ Die Link-Felder und ihre Zieltabellen sind aus `schema.json` gelesen (Typ `multi
 
 Der Workflow „Lead-Quellen (TheirStack)“ (PR #287, nach `cb51c8f`) schreibt dieselben drei Tabellen und zusätzlich ins `Fehler-Log` (sechs schreibende Nodes). Er liest `Kampagnen` und `Lead-Regeln`.
 
+Seit #499 (nur Quelltext; Felder in Airtable noch nicht angelegt, siehe `airtable/schema.md`, „Kurzbrief“): Der TheirStack-Import und „Lead-Quellen (TheirStack)“ schreiben an `Stellenanzeigen` zusätzlich `Anzahl Anzeigen 30 Tage` (aus `company_object.num_jobs_last_30_days`) und `Anzahl Anzeigen Stand` (Abruftag in `Europe/Berlin`). Bei Apify-Anzeigen bleiben beide leer. Dispatcher und Inbound lesen sie über die verknüpfte Anzeige und geben sie optional an den Agent weiter; das Alter der Anzeige rechnet der Agent aus `Leads.Anzeigen-Datum` in `Europe/Berlin` am Tag des Anrufs. Keine Personendaten, keine neue Löschregel.
+
 Neben Airtable gibt es eine n8n-Data-Table „StepSales Lead-Stichprobe“. Sie gehört zu den zwei älteren Stichproben-Workflows und ist kein Teil der Base.
 
 ### Kampagnen
@@ -214,6 +216,7 @@ Stand: Quelltext auf `main`, 2026-12-14 (#257). Was davon in n8n läuft, steht i
 | `Stellenanzeigen`: `Hiring-Team (TheirStack)` | Je Person Name, Rolle, LinkedIn-Adresse | wie oben, im selben Schritt | wie oben |
 | `Leads`: `TheirStack Datensatz (Anzeige)`, `Hiring-Team (Anzeige)` | Nachschlagefelder, zeigen den Inhalt der Anzeige | keine eigene Regel nötig: leer, sobald die Anzeige geleert ist | – |
 | `Stellenanzeigen`: `Anzeigentext`, `Kontakt Name`, `Kontakt Rolle`, `Kontakt Telefon`, `Kontakt E-Mail` | Text der Anzeige und der Ansprechpartner daraus. Keine Felder von TheirStack: Apify füllt dieselben | noch keine Regel | Fristen je Anzeige: #153 |
+| `Stellenanzeigen`: `Anzahl Anzeigen 30 Tage`, `Anzahl Anzeigen Stand` (#499, Felder noch nicht angelegt) | Firmenzahl aus TheirStack und Abrufdatum, keine Personendaten | keine Regel nötig (Firma bleibt) | – |
 | `Leads`: `Ansprechpartner`, `Rolle`, `E-Mail`, `Telefon`, `Notizen Team`, `Prüfung Notiz`, `Prüfung Voice Control`, Rechnungsempfänger und Rechnungsanschrift | Kontakt des Leads, aus der Anzeige übernommen oder im Gespräch erfasst | „Löschfrist Leads“ (bei DNC bleibt `Telefon`) | Frist: #154 |
 | `Anrufe`: `Anrufer-Nummer`, `Zusammenfassung`; `Follow-ups`: `Empfänger` | Nummer bei eingehenden Anrufen, Inhalt des Gesprächs, Adresse der Mail | „Löschfrist Leads“ mit derselben Frist wie der Lead (#640) | – |
 | n8n-Data-Table „StepSales TheirStack-Puffer“, Spalte `body` | Zustellungen des Webhooks im Wortlaut, also der ganze Datensatz mit Anzeigentext und `hiring_team` | „TheirStack-Import“, Node „Puffer aufräumen“: verarbeitete Ereignisse älter als `Config.theirstack_puffer_tage` | Ohne Wert wird nichts gelöscht; die Frist ist offen (#258). Nicht verarbeitete Ereignisse bleiben. `job.closed` bleibt immer (enthält nur ID und Datum) |
