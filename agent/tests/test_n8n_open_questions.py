@@ -48,20 +48,20 @@ def test_questions_are_cleaned_limited_and_stored_on_the_call(code: str) -> None
             "Gibt es Mengenrabatt?",
             "- Gibt es Mengenrabatt?",
             "Bitte an test@example.invalid oder +49 30 1234567?",
-            "Nummer 0171-2345678, www.example.invalid/job oder Stand 2026-12-23?",
+            "Nummer 0171–2345678, www.example.invalid/job oder Stand 23.12.2026 10:00?",
             "",
             5,
             *[f"Zusatzfrage {i}?" for i in range(10)],
         ],
     )
     assert out["_action"] == "store"
-    lines = out["Offene Fragen"].split("\n")
+    lines = out["_questions"].split("\n")
     assert lines[0] == "Gibt es Mengenrabatt?"
     assert lines[1] == "Bitte an [E-Mail entfernt] oder [Nummer entfernt]?"
-    assert lines[2] == "Nummer [Nummer entfernt], [Link entfernt] oder Stand 2026-12-23?"
+    assert lines[2] == "Nummer [Nummer entfernt], [Link entfernt] oder Stand 23.12.2026 10:00?"
     assert len(lines) == 5
-    assert "test@example.invalid" not in out["Offene Fragen"]
-    assert "0171-2345678" not in out["Offene Fragen"]
+    assert "test@example.invalid" not in out["_questions"]
+    assert "0171" not in out["_questions"]
     assert out["_response"]["ok"] is True
 
 
@@ -69,7 +69,7 @@ def test_empty_or_missing_questions_are_allowed(code: str) -> None:
     for extra in ({}, {"open_questions": []}, {"open_questions": None}, {"open_questions": "x"}):
         out = _decide(code, **extra)
         assert out["_action"] == "store"
-        assert "Offene Fragen" not in out
+        assert "_questions" not in out and "Offene Fragen" not in out
         assert out["_response"]["data"]["stored"] is True
 
 
@@ -81,7 +81,35 @@ def test_dnc_upgrade_carries_the_questions_too(code: str) -> None:
         open_questions=["Bis wann gilt das Angebot?"],
     )
     assert out["Ergebnis"] == "dnc_requested"
-    assert out["Offene Fragen"] == "Bis wann gilt das Angebot?"
+    assert out["_questions"] == "Bis wann gilt das Angebot?"
+
+
+def test_missing_airtable_field_never_costs_the_outcome_or_the_report() -> None:
+    src = load_src("agent-tools.ts")
+    store = src[src.index("name: 'Outcome: store call'") :][:900]
+    assert "ignoreFields: '_action,_lead,_log,_response,_questions'" in store
+    questions = src[src.index("name: 'Outcome: store open questions'") :][:500]
+    assert "onError: 'continueRegularOutput'" in questions
+    nodes = {
+        "Outcome: decide": [{"_questions": "Preis?"}],
+        "Outcome: store call": [{"id": "recCALL0000000001"}],
+    }
+    js = extract_js(src, "Outcome: open questions")
+    assert first_json(run_node(js, nodes=nodes)) == {
+        "id": "recCALL0000000001",
+        "Offene Fragen": "Preis?",
+    }
+    assert run_node(js, nodes=nodes | {"Outcome: decide": [{}]}) == []
+    report = load_src("tagesbericht.ts")
+    calls = report[report.index("name: 'Find calls'") : report.index("const findOpenQuestions")]
+    assert "Offene Fragen" not in calls
+    block = report[report.index("name: 'Find open questions'") :][:200]
+    assert "onError: 'continueRegularOutput'" in block
+    text = _report(
+        Find_calls=[{"id": "c1", "Ergebnis": "closed"}],
+        Find_open_questions=[{"error": "Unknown field name"}],
+    )["text"]
+    assert "Offene Fragen" not in text and "Anrufe" in text
 
 
 def _report(**nodes: list[dict[str, Any]]) -> dict[str, Any]:
@@ -110,11 +138,11 @@ def test_tagesbericht_lists_unique_new_questions_without_personal_data() -> None
         {"id": "c4", "Ergebnis": "closed", "Offene Fragen": "Gilt A&B <b>so</b>?"},
         {"id": "c5", "Ergebnis": "closed", "Testdaten": True, "Offene Fragen": "Nur Testfrage?"},
     ]
-    out = _report(Find_calls=calls)
+    out = _report(Find_open_questions=calls)
     text = out["text"]
     assert "Offene Fragen (neu im Zeitraum):" in text
     assert text.count("Gibt es Mengenrabatt?") == 1
-    assert "Bis wann gilt es?" in text and "Kann man später wechseln?" in text
+    assert "• Bis wann gilt es?" in text and "Kann man später wechseln?" in text
     assert "Nur Testfrage?" not in text
     assert "recTEST" not in text and "call-TEST" not in text
     # HTML für Telegram bleibt escapt, auch in Fragen
@@ -126,7 +154,7 @@ def test_tagesbericht_shows_max_ten_questions_and_leaves_old_report_unchanged() 
     many = [
         {"id": f"c{i}", "Ergebnis": "closed", "Offene Fragen": f"Frage {i}?"} for i in range(12)
     ]
-    text = _report(Find_calls=many)["text"]
+    text = _report(Find_open_questions=many)["text"]
     assert text.count("• Frage ") == 10
     assert "… und 2 weitere offene Fragen." in text
     plain = _report(Find_calls=[{"id": "c1", "Ergebnis": "closed"}])["text"]

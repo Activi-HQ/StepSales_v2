@@ -762,6 +762,71 @@ def test_original_url_is_written_only_with_the_switch() -> None:
     assert "Original-URL" not in on["indeed:ts-103"]
 
 
+def build_one(item: dict[str, Any]) -> dict[str, Any]:
+    """Aufbereiten mit genau einer gelesenen Anzeige."""
+    planned = plan()
+    key = planned[0]["pot"]["key"]
+    summary = {
+        "_op": "summary",
+        "run": "ts-20261210-140000",
+        "started_at": NOW,
+        "toepfe": [
+            {
+                "key": p["pot"]["key"],
+                "run_id": f"TEST-Lauf {p['pot']['key']}",
+                "topf": p["pot"]["label"],
+                "vorhanden": None if i == 8 else 10,
+                "geplant": 3,
+                "umgelegt": 0,
+                "zu_lesen": 3,
+            }
+            for i, p in enumerate(planned)
+        ],
+    }
+    nodes = {
+        "Start prüfen": [{**START_MANUAL, "original_url": False}],
+        "Budget verteilen": [summary, {"_op": "read", "pot_key": key, "request": 1, "body": {}}],
+        "Töpfe planen": planned,
+        "Anzeigen lesen": [{"data": [item], "metadata": {}}],
+        "Firmen lesen": [],
+    }
+    out = run_node(code("Aufbereiten"), nodes=nodes, paired={"Anzeigen lesen": [0]}, now=NOW)
+    return jsons(out)[0]
+
+
+def test_posting_rows_write_firm_ad_count_and_stand_from_theirstack() -> None:
+    """#499: Anzahl Anzeigen der Firma in 30 Tagen und Stand-Datum des Abrufs."""
+    b = build()
+    good = b["postings"][0]
+    assert good["firm_ads_30_days"] == 2  # ts_item: num_jobs_last_30_days = 2
+    assert good["firm_ads_stand"] == "2026-12-10"
+    nodes = {"Aufbereiten": [b], "Firmen neu lesen": [], "Quell-Läufe speichern": []}
+    rows = {
+        r["Anzeigen-Key"]: r
+        for r in jsons(run_node(code("Anzeigen vorbereiten"), nodes=nodes, now=NOW))
+    }
+    assert rows["indeed:ts-101"]["Anzahl Anzeigen 30 Tage"] == 2
+    assert rows["indeed:ts-101"]["Anzahl Anzeigen Stand"] == "2026-12-10"
+    # LinkedIn-Anzeige wird mit Grund gespeichert, trägt aber dieselbe Zahl wie ihr Datensatz.
+    assert rows["indeed:ts-102"]["Anzahl Anzeigen 30 Tage"] == 2
+
+    for bad in (None, -1, 1.5, "2"):
+        item = ts_item(
+            id=191, company_object={"name": "TEST Müller GmbH", "num_jobs_last_30_days": bad}
+        )
+        b2 = build_one(item)
+        row = jsons(
+            run_node(
+                code("Anzeigen vorbereiten"),
+                nodes={"Aufbereiten": [b2], "Firmen neu lesen": [], "Quell-Läufe speichern": []},
+                now=NOW,
+            )
+        )[0]
+        assert row["Anzeigen-Key"] == "indeed:ts-191"
+        assert "Anzahl Anzeigen 30 Tage" not in row
+        assert "Anzahl Anzeigen Stand" not in row
+
+
 @pytest.mark.parametrize(
     ("value", "on"), [("true", True), (None, False), ("", False), ("false", False), ("ja", False)]
 )

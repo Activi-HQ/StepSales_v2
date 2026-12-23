@@ -193,6 +193,35 @@ Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uh
 
 **Abgleich mit Airtable am 2026-12-14 (nur gelesen):** 23 Tabellen und 389 Felder, IDs, Namen und Typen gleich `schema.json`. Die neun Felder heißen wie oben; die Nachschlagefelder zeigen über `Anzeige` auf `fldb5eKbkZ2GkK87U` und `fldM1Cr4UaGrmPzqV`; die zwei Auswahlwerte `theirstack` haben die IDs von oben. Die Beschreibung der Tabelle `Stellenanzeigen` in Airtable sagt weiter „kein Volltext“; das stimmt seit ADR-0023 nicht mehr (Regel 13) und ist dort noch zu berichtigen (Schreiben in Airtable, braucht ein „bestätige“).
 
+## Kurzbrief: Anzahl Anzeigen der Firma und Stand-Datum (Issue #499) – Vorschlag, in Airtable noch nicht angelegt
+
+Zwei Felder an `Stellenanzeigen`, die der TheirStack-Import aus dem TheirStack-Datensatz der Anzeige
+füllt: `company_object.num_jobs_last_30_days` (alle Anzeigen der Firma bei TheirStack in den letzten
+30 Tagen, nicht nur unsere Fundorte) und der Tag des Abrufs in `Europe/Berlin`. Es sind
+Momentaufnahmen je Anzeige, keine Live-Zählung und keine Personendaten. **In Airtable noch nicht
+angelegt** (Stand Quelltext); `schema.json` hat sie noch nicht. Anlegen erst nach „bestätige“.
+
+| Tabelle | Feld | Typ | Geschrieben von | Zweck |
+| --- | --- | --- | --- | --- |
+| Stellenanzeigen | `Anzahl Anzeigen 30 Tage` | Zahl (ganz, ab 0) | TheirStack-Import, Lead-Quellen (TheirStack) | Anzahl aller Anzeigen der Firma bei TheirStack in den letzten 30 Tagen laut `company_object.num_jobs_last_30_days` beim Abruf dieser Anzeige. Fehlt der Wert oder ist er ungültig, bleibt das Feld leer. Bei Apify-Anzeigen immer leer |
+| Stellenanzeigen | `Anzahl Anzeigen Stand` | Datum (`YYYY-MM-DD`) | TheirStack-Import, Lead-Quellen (TheirStack) | Stand-Datum des Abrufs in `Europe/Berlin`; wird nur zusammen mit `Anzahl Anzeigen 30 Tage` geschrieben. Bei Apify-Anzeigen immer leer |
+
+- Dispatcher („Find postings“) und Inbound („Lookup: find postings“, „Link: find posting“) lesen die
+  zwei Felder mit fester Feldliste an der verknüpften Anzeige und geben sie als
+  `anzeigen_anzahl_30_tage` und `anzeigen_anzahl_stand` weiter; Vertrag:
+  [`docs/contracts/dispatch-metadata.md`](../docs/contracts/dispatch-metadata.md),
+  `docs/contracts/inbound-webhook.md`.
+- Das Alter der Anzeige in Tagen wird nicht gespeichert und nicht von TheirStack geliefert: Der
+  Agent rechnet es beim Anruf aus `Leads.Anzeigen-Datum` in `Europe/Berlin`, Stichtag ist der Tag
+  des Anrufs.
+- Die Prompt-Zeile dafür ist offen (Owner-Entscheidung Denis, Prompting). Bis dahin ändert sich am
+  Prompt nichts.
+- Bestehende Anzeigen bleiben leer, bis der TheirStack-Import sie erneut schreibt; ein Nachtrag für
+  den Bestand ist nicht gebaut. Reihenfolge beim Ausrollen: Felder anlegen, dann Agent und
+  Workflows, zuletzt TheirStack-Import.
+- Keine Löschregel nötig: keine Personendaten, Firma bleibt ([ADR-0026](../docs/adr/0026-loeschfrist-leads-ueber-config.md)). Klassifiziert in
+  `agent/tests/test_n8n_loeschfrist.py` als `AD_FIELDS_COMPANY_OR_TECHNICAL`.
+
 ## Leads in der Prüfung: Entscheidung eines Menschen (ADR-0029 Punkte 4 bis 7, Issue #288)
 
 Angelegt am 2026-12-10 zwischen 15:03 und 15:05 Uhr (Europe/Sarajevo) nach der Freigabe von Denis im Chat (15:02 Uhr, für „Anlegen von Feldern in Airtable“ zu #288). Alle Felder leer; vorher und nachher gelesen. `schema.json` enthält die Feld-IDs.

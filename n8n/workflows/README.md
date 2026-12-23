@@ -8,9 +8,37 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 
 Nur Quelltext, **nicht in n8n**, Airtable-Feld noch nicht angelegt (braucht „bestätige“).
 
-- „Agent-Tools“: `log_call_outcome` nimmt optional `open_questions` (Liste, höchstens 5, je 300 Zeichen); der Code in „Outcome: decide“ entfernt E-Mail, Links und Telefonnummern und schreibt die Fragen mehrzeilig in `Anrufe.Offene Fragen` (auch beim Sperrwunsch-Upgrade). Feld leer/weggelassen ändert nichts.
+- „Agent-Tools“: `log_call_outcome` nimmt optional `open_questions` (Liste, höchstens 5, je 300 Zeichen); der Code in „Outcome: decide“ entfernt E-Mail, Links und Telefonnummern; „Outcome: store open questions“ schreibt die Fragen mehrzeilig in `Anrufe.Offene Fragen` (auch beim Sperrwunsch-Upgrade). Feld leer/weggelassen ändert nichts.
 - „Tagesbericht“: liest `Anrufe.Offene Fragen` zusätzlich und nennt neue Fragen aus echten Anrufen im Zeitraum einmal, höchstens 10 (`Offene Fragen (neu im Zeitraum):`), ohne Zuordnung zu Lead oder Anruf; Testanrufe (`Testdaten`) werden nicht genannt.
-- Vor der Übernahme das Feld in Airtable anlegen und die Platzhalter-ID `fldOFFENEFRAGEN01` in `airtable/schema.json` durch die echte ID ersetzen. Ohne Feld schlägt das Schreiben von `Offene Fragen` in „Agent-Tools“ fehl; deshalb erst Feld, dann Workflow.
+- Vor der Übernahme das Feld in Airtable anlegen und die Platzhalter-ID `fldOFFENEFRAGEN01` in `airtable/schema.json` durch die echte ID ersetzen. Fehlt das Feld, gehen nur die Fragen verloren: „Outcome: store open questions“ und „Find open questions“ sind eigene, tolerante Schritte; Anrufergebnis und Tagesbericht laufen weiter.
+
+## Quelltext weiter als n8n: Kurzbrief (#499, 2026-12-23)
+
+Nur Quelltext, **nicht in n8n**; die zwei Airtable-Felder sind **noch nicht angelegt**. Die Agentin
+bekommt vor dem Anruf das Alter der Anzeige in Tagen (im Agent-Code aus `Leads.Anzeigen-Datum`
+gerechnet, `Europe/Berlin`, Stichtag = Tag des Anrufs) und die Anzahl aller Anzeigen der Firma bei
+TheirStack in den letzten 30 Tagen mit Stand-Datum des Abrufs.
+
+| Workflow | Änderung |
+| --- | --- |
+| TheirStack-Import | „Aufbereiten“ nimmt `company_object.num_jobs_last_30_days` (`extra.posting_count_30d`) und den Abruftag in `Europe/Berlin`; „Anzeigen vorbereiten“ schreibt `Stellenanzeigen.Anzahl Anzeigen 30 Tage` und `Anzahl Anzeigen Stand`, nur bei gültiger ganzer Zahl ab 0 und vorhandenem Datum. Fehlt der Wert oder ist er ungültig, bleiben beide Felder leer; die Anzeige wird trotzdem gespeichert |
+| Lead-Quellen (TheirStack) | dieselben zwei Felder, gleicher Code in „Anzeigen vorbereiten“ (Test hält beide gleich) |
+| Lead-Quellen (Apify) | unverändert; Apify-Anzeigen haben die zwei Felder nicht, bleiben also leer |
+| Dispatcher | „Find postings“ liest die zwei Felder an der verknüpften Anzeige mit fester Feldliste; „Build dispatch“ setzt `lead.anzeigen_anzahl_30_tage` und `lead.anzeigen_anzahl_stand` gültig in die Metadaten, sonst `null` |
+| Inbound | „Lookup: find postings“ und „Link: find posting“ lesen die zwei Felder; `matches[]`/`lead` tragen `anzeigen_anzahl_30_tage` und `anzeigen_anzahl_stand`, ungültig/leer → `null` |
+
+- **Agent:** `call_context.py` prüft die zwei Werte (ganze Zahl ab 0, `YYYY-MM-DD`), verwirft
+  Ungültiges mit Warnung und bricht nie ab. `CallContext.ad_age_days` rechnet das Alter in
+  `Europe/Berlin` aus `anzeigen_datum`. `inbound.for_model` nimmt die zwei Werte aus den
+  Tool-Ergebnissen heraus.
+- **Prompt:** unverändert. Ob und wie die Agentin Alter und Anzahl nennt, ist Owner-Entscheidung
+  (Denis, Prompting, `docs/testing/CHANGE-RULES.md`); bis dahin baut `prompts.lead_block` keine
+  Zeile und `prompts.py` ist unverändert.
+- **Reihenfolge:** erst Felder in `Stellenanzeigen` anlegen („bestätige“), dann Agent und
+  Dispatcher/Inbound übernehmen, zuletzt TheirStack-Import schreiben lassen. Bestehende Anzeigen
+  bleiben leer, bis sie erneut importiert werden.
+- Tests: `agent/tests/test_kurzbrief.py`, `test_n8n_anzeige.py`, `test_theirstack_webhook.py`,
+  `test_lead_quellen_theirstack.py`, `test_lead_quellen.py`, `test_n8n_loeschfrist.py`.
 
 ## Quelltext weiter als n8n: Fehler der Agentin (#697, 2026-12-22)
 

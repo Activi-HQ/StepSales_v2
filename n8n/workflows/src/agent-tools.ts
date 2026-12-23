@@ -1288,10 +1288,11 @@ const cleanQuestions = (v) => {
   const out = [];
   for (const item of v) {
     if (typeof item !== 'string') continue;
-    let t = item
+    let t = item.slice(0, 2000) // vor den Mustern kürzen, sonst quadratische Laufzeit bei sehr langem Text
       .replace(/\\b[^\\s@]+@[^\\s@]+\\.[^\\s@]+\\b/g, '[E-Mail entfernt]')
       .replace(/(?:https?:\\/\\/|www\\.)\\S+/gi, '[Link entfernt]')
-      .replace(/(?<![\\w])(?!\\d{4}-\\d{2}-\\d{2}(?!\\d))\\+?\\d[\\d\\s/().-]{5,}\\d/g, (m) => ((m.match(/\\d/g) || []).length >= 7 ? '[Nummer entfernt]' : m))
+      // Datum (2026-12-23, 23.12.2026) bleibt; sonst Folgen ab 7 Ziffern, auch mit typografischen Strichen.
+      .replace(/(?<!\\w)(?:(20\\d{2}-\\d{2}-\\d{2}|\\d{1,2}\\.\\d{1,2}\\.20\\d{2})(?!\\d)|\\+?\\d[\\d\\s/().\\u2010-\\u2015\\u2212-]{5,}\\d)/g, (m, date) => (!date && (m.match(/\\d/g) || []).length >= 7 ? '[Nummer entfernt]' : m))
       .replace(/\\s+/g, ' ')
       .trim()
       .replace(/^[-*•]\\s*/, '');
@@ -1327,7 +1328,7 @@ if (call && call['Ergebnis']) {
       const old = String(call['Zusammenfassung'] || '').trim().slice(0, 2000 - note.length - 1);
       rec['Zusammenfassung'] = [old, note].filter(Boolean).join('\\n');
     }
-    if (openQuestions.length) rec['Offene Fragen'] = openQuestions.join('\\n').slice(0, 2000);
+    if (openQuestions.length) rec._questions = openQuestions.join('\\n').slice(0, 2000);
     const info = upgrade ? { upgraded_from: prev } : { repaired: true };
     if (humanOpen) ud['Fehlernotiz'] = null;
     return [{ json: Object.assign(rec, { _action: 'store', _lead: ud, _log: humanOpen ? noHumanCall() : null, _response: ok(Object.assign({ stored: true, outcome: 'dnc_requested' }, info)) }) }];
@@ -1353,7 +1354,7 @@ const callRec = {
   'Testdaten': lead['Testdaten'] === true,
   'Lead': [lead.id],
 };
-if (openQuestions.length) callRec['Offene Fragen'] = openQuestions.join('\\n').slice(0, 2000);
+if (openQuestions.length) callRec._questions = openQuestions.join('\\n').slice(0, 2000);
 if (OBJ.includes(a.objection_type)) callRec['Einwand-Typ'] = a.objection_type;
 if (call && call['Start']) callRec['Dauer Sek'] = Math.max(0, Math.round(now.diff(DateTime.fromISO(call['Start'])).as('seconds')));
 const STATUS = { closed: 'verbally_closed', second_appointment_booked: 'second_call_scheduled', offer_promised: 'proposal_pending', material_promised: 'reached', callback_agreed: 'reached', no_fit: 'no_fit', no_interest: 'closed_lost', dnc_requested: 'dnc' };
@@ -1567,7 +1568,7 @@ const outcomeUpsertCall = node({
     parameters: {
       resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE,
       columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Call-ID'], schema: [{ id: 'Call-ID', displayName: 'Call-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] },
-      options: { typecast: true, ignoreFields: '_action,_lead,_log,_response' }
+      options: { typecast: true, ignoreFields: '_action,_lead,_log,_response,_questions' }
     },
     credentials: AT
   },
@@ -1609,6 +1610,29 @@ const outcomeRefill = node({
     parameters: { source: 'database', workflowId: DISPATCH_WF, mode: 'once', options: { waitForSubWorkflow: false } }
   },
   output: [{ json: { executionId: '1234' } }]
+});
+
+// #611: eigener, toleranter Schritt nach dem Speichern. Fehlt das Feld in Airtable, ginge sonst das ganze Anrufergebnis verloren.
+const outcomeQuestions = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Outcome: open questions', parameters: { mode: 'runOnceForAllItems', jsCode: `const q = $('Outcome: decide').first().json._questions;
+const id = $('Outcome: store call').first().json.id;
+return q && id ? [{ json: { id: id, 'Offene Fragen': q } }] : [];` } },
+  output: [{ json: { id: 'recCALL0000000001', 'Offene Fragen': 'Gibt es Mengenrabatt?' } }]
+});
+
+const outcomeStoreQuestions = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Outcome: store open questions',
+    notes: '#611: Scheitert das Schreiben (z. B. Feld fehlt), bleiben Anrufergebnis und Lead gespeichert.',
+    onError: 'continueRegularOutput',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, columns: ID_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCALL0000000001' } }]
 });
 
 const outcomeHuman = node({
@@ -1984,6 +2008,8 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .to(outcomeRefill)
   .add(outcomeUpdateLead)
   .to(outcomeHuman.to(outcomeHumanLog))
+  .add(outcomeUpdateLead)
+  .to(outcomeQuestions.to(outcomeStoreQuestions))
   .add(terminBuild)
   .to(terminCreate.to(terminLeadPayload.to(terminUpdateLead.to(terminHasEmail
     .onTrue(terminMailInput.to(terminSendMail.to(terminResult)))

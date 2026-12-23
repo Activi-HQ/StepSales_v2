@@ -488,6 +488,8 @@ _VORSCHLAG = ("Find open proposals", "Load config", "Find applied proposals", "F
 _REPORT = (
     "Load config",
     Step("Find calls", pages="pc"),
+    # #611: offene Fragen, eigene Abfrage über denselben Zeitraum.
+    Step("Find open questions", pages="pc"),
     "Find offers",
     "Find payments",
     "Find paid offers",
@@ -605,6 +607,13 @@ PATHS: dict[str, dict[str, Route]] = {
             "Outcome: store call",
             "Outcome: update lead",
             "Outcome: log human request",
+        ),
+        "log_call_outcome_questions": _p(
+            "log_call_outcome mit offenen Fragen (#611)",
+            *_TOOLS,
+            "Outcome: store call",
+            "Outcome: update lead",
+            "Outcome: store open questions",
         ),
     },
     "mail-senden.ts": {

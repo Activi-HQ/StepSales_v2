@@ -65,7 +65,19 @@ const findCalls = node({
   version: 2.2,
   config: {
     name: 'Find calls', executeOnce: true, alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("AND(IS_AFTER({Start}, DATETIME_PARSE('{{ $('Report window').first().json.from }}')), IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Report window').first().json.to }}')))"), options: { fields: ['Typ', 'Ergebnis', 'Dauer Sek', 'Agent', 'Testdaten', 'Kampagne', 'Offene Fragen'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("AND(IS_AFTER({Start}, DATETIME_PARSE('{{ $('Report window').first().json.from }}')), IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Report window').first().json.to }}')))"), options: { fields: ['Typ', 'Ergebnis', 'Dauer Sek', 'Agent', 'Testdaten', 'Kampagne'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
+// #611: eigene Abfrage, damit ein fehlendes Feld in Airtable nur diesen Abschnitt kostet, nicht den Bericht.
+const findOpenQuestions = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find open questions', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("AND(IS_AFTER({Start}, DATETIME_PARSE('{{ $('Report window').first().json.from }}')), IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Report window').first().json.to }}')))"), options: { fields: ['Testdaten', 'Offene Fragen'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -319,7 +331,7 @@ const lines = [
 const questionLines = [];
 const seenQuestions = new Set();
 let moreQuestions = 0;
-realCalls.forEach((c) => {
+rows('Find open questions').filter(real).forEach((c) => {
   String(c['Offene Fragen'] || '').split(/\\r?\\n/).forEach((raw) => {
     const q = String(raw || '').replace(/^[-*•]\\s*/, '').trim().slice(0, 300);
     if (!q) return;
@@ -749,7 +761,7 @@ const sendBranch = sendMail.to(hasTelegram.onTrue(sendTelegram));
 
 export default workflow('stepsales-tagesbericht', 'StepSales – Tagesbericht')
   .add(daily)
-  .to(reportWindow.to(loadConfig.to(findCalls.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findOfferable.to(findTestCalls.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
+  .to(reportWindow.to(loadConfig.to(findCalls.to(findOpenQuestions.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findOfferable.to(findTestCalls.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
     .onTrue(writeNotices.to(sendBranch))
-    .onFalse(sendBranch))))))))))))))))))))))
+    .onFalse(sendBranch)))))))))))))))))))))))
   .add(note);

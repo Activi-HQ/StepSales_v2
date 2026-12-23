@@ -12,11 +12,17 @@ from typing import Any
 
 MAX_OPEN_QUESTIONS = 5
 OPEN_QUESTION_MAX = 300
+# Vor den Mustern kürzen: E-Mail und Telefon laufen sonst bei sehr langem Text quadratisch.
+_RAW_MAX = 2000
 
 _EMAIL = re.compile(r"\b[^\s@]+@[^\s@]+\.[^\s@]+\b")
 _URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
-# Telefonähnliche Folgen: mindestens 7 Ziffern; Bindestriche und Punkte erlaubt, ISO-Daten bleiben.
-_PHONE = re.compile(r"(?<![\w])(?!\d{4}-\d{2}-\d{2}(?!\d))\+?\d[\d\s/().-]{5,}\d")
+# Erst Datum (2026-12-23, 23.12.2026) als Ganzes, das bleibt; sonst telefonähnliche Folgen mit
+# mindestens 7 Ziffern, auch mit Punkten und typografischen Strichen.
+_DATE_OR_PHONE = re.compile(
+    r"(?<!\w)(?:(?P<date>20\d{2}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.20\d{2})(?!\d)"
+    r"|\+?\d[\d\s/().\u2010-\u2015\u2212-]{5,}\d)"
+)
 
 
 def _redact(text: str) -> str:
@@ -24,13 +30,12 @@ def _redact(text: str) -> str:
     text = _URL.sub("[Link entfernt]", text)
 
     def phone(match: re.Match[str]) -> str:
-        return (
-            "[Nummer entfernt]"
-            if sum(ch.isdigit() for ch in match.group(0)) >= 7
-            else match.group(0)
-        )
+        found = match.group(0)
+        if match.group("date") or sum(ch.isdigit() for ch in found) < 7:
+            return found
+        return "[Nummer entfernt]"
 
-    return _PHONE.sub(phone, text)
+    return _DATE_OR_PHONE.sub(phone, text)
 
 
 def clean_open_questions(value: Any) -> list[str]:
@@ -41,7 +46,7 @@ def clean_open_questions(value: Any) -> list[str]:
     for item in value:
         if not isinstance(item, str):
             continue
-        text = " ".join(_redact(item).split())
+        text = " ".join(_redact(item[:_RAW_MAX]).split())
         text = re.sub(r"^[-*•]\s*", "", text).strip()
         if not text:
             continue

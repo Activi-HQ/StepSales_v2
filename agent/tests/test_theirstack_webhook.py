@@ -313,6 +313,40 @@ def test_original_url_only_with_the_switch(switch: list[dict[str, Any]], on: boo
     assert ("Original-URL" in row) is on
 
 
+# ---------- #499: Anzahl Anzeigen der Firma in 30 Tagen und Stand-Datum ----------
+
+
+def _posting_row(b: dict[str, Any]) -> dict[str, Any]:
+    nodes = {"Aufbereiten": [b], "Firmen neu lesen": [{}], "Quell-Läufe speichern": [{}]}
+    return jsons(run_node(extract_js(IMPORT, "Anzeigen vorbereiten"), nodes=nodes, now=NOW))[0]
+
+
+def test_firm_ad_count_and_stand_are_written_from_theirstack() -> None:
+    co = {"name": "TEST Müller GmbH", "num_jobs_last_30_days": 12}
+    b = build([event(70, "job.new", ts_item(id=170, company_object=co))])
+    assert b["postings"][0]["firm_ads_30_days"] == 12
+    assert b["postings"][0]["firm_ads_stand"] == "2026-12-11"
+    row = _posting_row(b)
+    assert row["Anzahl Anzeigen 30 Tage"] == 12
+    assert row["Anzahl Anzeigen Stand"] == "2026-12-11"
+
+
+def test_zero_firm_ad_count_is_a_valid_fact() -> None:
+    co = {"name": "TEST Müller GmbH", "num_jobs_last_30_days": 0}
+    row = _posting_row(build([event(71, "job.new", ts_item(id=171, company_object=co))]))
+    assert row["Anzahl Anzeigen 30 Tage"] == 0
+    assert row["Anzahl Anzeigen Stand"] == "2026-12-11"
+
+
+@pytest.mark.parametrize("count", [None, -1, 1.5, "12", True])
+def test_missing_or_invalid_firm_ad_count_writes_no_field(count: Any) -> None:
+    co = {"name": "TEST Müller GmbH", "num_jobs_last_30_days": count}
+    row = _posting_row(build([event(72, "job.new", ts_item(id=172, company_object=co))]))
+    assert "Anzahl Anzeigen 30 Tage" not in row
+    assert "Anzahl Anzeigen Stand" not in row
+    assert row["Anzeigen-Key"] == "indeed:ts-172"  # Anzeige selbst wird weiter gespeichert
+
+
 # ---------- Import: Stufen laufen genau einmal ----------
 
 

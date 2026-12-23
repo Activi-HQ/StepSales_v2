@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from test_sales_agent_tools import FakeClient, _agent
 
 from stepsales_agent.open_questions import (
@@ -44,9 +46,18 @@ def test_clean_removes_email_links_and_phone_numbers_but_keeps_dates() -> None:
         "Bitte unter [Nummer entfernt] zurückrufen?",
         "Oder [Nummer entfernt]?",
     ]
-    assert clean_open_questions(["Gilt der Preis ab 2026-12-23?"]) == [
-        "Gilt der Preis ab 2026-12-23?"
+    dates = ["Gilt der Preis ab 2026-12-23?", "Rückruf am 15.01.2027 10:00 Uhr?"]
+    assert clean_open_questions(dates) == dates
+    assert clean_open_questions(["Unter 0171–2345678?", "Oder 0171−234−5678?"]) == [
+        "Unter [Nummer entfernt]?",
+        "Oder [Nummer entfernt]?",
     ]
+
+
+def test_very_long_input_stays_fast() -> None:
+    start = time.perf_counter()
+    clean_open_questions(["a." * 50_000])
+    assert time.perf_counter() - start < 1
 
 
 def test_clean_limits_count_and_length() -> None:
