@@ -3,7 +3,7 @@
 - **Stand:** 2026-12-10.
 - **Quelle:** offizielle Airtable-Hilfe und n8n-Doku (Adressen und Abrufdatum in Abschnitt 7), [`n8n/workflows/README.md`](../../n8n/workflows/README.md), [`airtable/schema.md`](../../airtable/schema.md), [`SECURITY.md`](../../SECURITY.md), die Runbooks in diesem Ordner. Quelltext und README auf `main`, Commit `b6d3da2` (mit dem Abgleich aus #283).
 - **Nicht geprüft:** kein Live-System. Welche Snapshots es in Airtable gibt, welche Versionen n8n noch hat und ob die Instanz selbst gesichert wird, wurde nicht gelesen.
-- **Nicht geprobt:** Die Wiederherstellung ist noch nie durchgeführt worden. Die Probe steht in Abschnitt 5 und braucht ein eigenes „bestätige“. Bis dahin ist dieses Runbook eine Anleitung nach der Dokumentation der Anbieter, keine erprobte.
+- **Geprobt am 2026-12-23 (Airtable, Teile A, B und C2):** Papierkorb, Revisionsverlauf und Snapshot einer Wegwerf-Base. Ergebnis in Abschnitt 5. **Nicht geprobt:** ein Snapshot der Produktions-Base (C1) und der n8n-Rückfall (Teil D, Abschnitt 3). Dafür bleibt dieses Runbook eine Anleitung nach der Dokumentation der Anbieter.
 
 ## Auslöser
 
@@ -117,11 +117,9 @@ Daraus folgt:
 
 ### 2.5 Nicht belegt
 
-Diese Punkte beantworten die gelesenen Hilfeseiten nicht. Die Probe in Abschnitt 5 kann sie klären.
+Diese Punkte beantworten die gelesenen Hilfeseiten nicht. Die Probe vom 2026-12-23 (Abschnitt 5) hat zwei davon geklärt: Ein Datensatz kommt aus dem Papierkorb mit derselben ID und mit seiner Verknüpfung auf beiden Seiten zurück. In einer Base aus einem Snapshot bleiben Tabellen-, Feld- und Datensatz-IDs gleich, nur die Base-ID ist neu. Offen bleibt:
 
-- Ob ein Datensatz aus dem Papierkorb mit derselben ID und mit seinen Verknüpfungen zurückkommt.
 - Ob Automationen in einer Base aus einem Snapshot ein- oder ausgeschaltet sind. Die Base hat laut [`SECURITY.md`](../../SECURITY.md) (Prüfung vom 2026-12-10) keine Automationen.
-- Ob Feld-IDs in einer Base aus einem Snapshot gleich bleiben. Die Workflows sprechen Felder per Name an, Tabellen per ID.
 - Ob Snapshots einer gelöschten Base noch erreichbar sind, wenn die 30 Tage im Papierkorb vorbei sind.
 - Ob für Snapshots aus der Zeit im Free-Workspace (bis 2026-12-06) die Frist von 2 Wochen galt. Q1 nennt nur, dass Anhänge fehlen können, wenn die Frist unter einem früheren Tarif abgelaufen ist.
 - Wie oft Airtable für diese Base wirklich einen Snapshot nimmt. Das zeigt nur die Liste „Snapshots“ in der Base.
@@ -223,7 +221,26 @@ Für einen Rückfall folgt daraus (README, Abweichungen 1 und 2): Die Gruppen in
 
 ## 5. Probe der Wiederherstellung mit Testdaten
 
-**Stand: nicht durchgeführt.** Das Akzeptanzkriterium aus #227 („Wiederherstellung einmal mit Testdaten durchgeführt und im Ticket belegt“) ist offen.
+**Stand: am 2026-12-23 durchgeführt, Teile A, B und C2 bestanden.** Freigabe: Adel im Chat („Kreni sa C2“). Durchgeführt von Claude über die Airtable-API und die Airtable-Oberfläche im Browser. Teil C1 und Teil D sind nicht durchgeführt.
+
+### Ergebnis vom 2026-12-23
+
+Zeiten in UTC. `Config.dial_enabled` stand vorher und nachher auf `false`.
+
+| Teil | Ergebnis | Festgehalten |
+| --- | --- | --- |
+| Vorbereitung | fünf Test-Datensätze angelegt, 12:18 | `Kampagnen` `recTCEFNV9VbR7aMo`, `Leitfäden` `recgCFUfPBQDjXGjh`, `Lead-Regeln` `recn1w8e7QukzobWc`, `Aktionen` `rec48uPtv75aFM5zd` und `recbhYy5Q0f5iflDO` |
+| A: Papierkorb | bestanden | „TEST Aktion 227“ gelöscht und nach etwa 20 Sekunden aus dem Papierkorb der Base zurückgeholt. Dieselbe Datensatz-ID, alle Feldwerte wie vorher. Die Verknüpfung zur Test-Kampagne ist auf beiden Seiten wieder da |
+| B: Revisionsverlauf | bestanden, mit einer Lücke | `Ziel` auf „TEST Ziel B“ geändert. Der Verlauf im aufgeklappten Datensatz zeigt das Anlegen und die Änderung von „TEST Ziel A“ auf „TEST Ziel B“ mit Urheber und Zeit. Alten Wert zurückgeschrieben, `Ziel` zeigt „TEST Ziel A“. Lücke: Den Eintrag für das Zurückschreiben hat danach niemand im Verlauf abgelesen |
+| C2: Snapshot | bestanden | Wegwerf-Base „TEST Restore-Probe 227“ (`appXK8e1WIkWKOya0`), eine Tabelle, drei Datensätze. Snapshot von Hand um 12:20. Danach einen Datensatz gelöscht und ein Feld geändert. Kopie aus dem Snapshot: „TEST KOPIE Probe 227 – löschen“ (`appcXd6DHNWZiTXy9`). Die Kopie hat alle drei Datensätze mit den alten Werten. Base-ID neu, Tabellen-ID, Feld-IDs und Datensatz-IDs gleich. Dauer vom Klick auf den Snapshot bis zur fertigen Kopie: unter 10 Sekunden. Die Kopie entsteht im selben Workspace |
+| Aufräumen | erledigt | Die fünf Test-Datensätze gelöscht (7 Tage im Papierkorb der Base), beide Wegwerf-Bases gelöscht (im Papierkorb des Workspace). In `Kampagnen`, `Leitfäden`, `Lead-Regeln` und `Aktionen` steht kein „TEST … 227“ mehr |
+
+Was die Probe nicht zeigt:
+
+- **Kein Beweis an der Produktions-Base.** C2 zeigt nur, dass der Mechanismus geht. Die Wegwerf-Base lag in einem Free-Workspace (Snapshot-Frist dort 2 Wochen) und hatte drei Datensätze. Wie lange eine Kopie der echten Base braucht und ob Interface und Verknüpfungen mitkommen, ist nicht geprobt (C1).
+- **Die Wahl von C2 hat Adel getroffen, nicht Denis** (Frage 3 in Abschnitt 6). Will Denis C1, ist das eine eigene Probe.
+- **Kontrolle in n8n nicht gemacht:** Ob in der Zeit der Probe ein StepSales-Workflow geschrieben hat, wurde nicht gelesen. An echten Datensätzen hat die Probe nichts geändert.
+- **Teil D (n8n) nicht durchgeführt.**
 
 Die Probe schreibt und löscht in der Produktions-Base. Sie braucht ein „bestätige“ von Denis oder Adel für: fiktive Datensätze anlegen, ändern und löschen, einen Snapshot nehmen, eine Base aus dem Snapshot anlegen und diese Base wieder löschen (`AGENTS.md` §4: Schreiben in Produktions-Airtable, Löschen von Daten). Teil D braucht ein zweites „bestätige“ für n8n.
 
