@@ -18,8 +18,8 @@ import {
 } from './summary.ts';
 import type {
   AlertsExtra, AlertsPage, CallRow, CallsPage, Campaign, CampaignCall, CampaignExtra, CampaignPhase, CampaignRow, CampaignsPage, ErrorRow, JobGroupsExtra, JobGroupsPage, Lead,
-  LeadDetail, LeadItem, LeadsPage, LeadsQuery, MoneyStats, Offer, PageBase, PageName, Payment, Proposal, ProposalRow, ProposalStatus, Raw, RunTotals,
-  Scope, ScrapingExtra, ScrapingPage, SourceRun,
+  LeadDetail, LeadItem, LeadsPage, LeadsQuery, MoneyStats, Offer, PageBase, PageName, Payment, Proposal, ProposalRow, ProposalStatus, QualityCall,
+  QualityPage, QualityRole, QualityRow, Raw, RunTotals, Scope, ScrapingExtra, ScrapingPage, SourceRun,
 } from './types.ts';
 
 export const LEADS_LIMIT = 100;
@@ -370,6 +370,60 @@ export function buildAlerts(raw: Raw, extra: AlertsExtra, now: Date, scope: Scop
     resolvedCount: resolved.length,
     resolved: resolved.slice(0, RESOLVED_LIMIT).map(withoutTest),
   };
+}
+
+// ---- Gesprächsqualität (#313): Kachel der Übersicht, getrennt nach Rolle ----
+
+const QUALITY_ROLES: QualityRole[] = ['outbound', 'inbound'];
+const addDays = (date: string, days: number): string => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
+const medianOf = (values: number[]): number | null => {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+};
+const qualityRole = (c: QualityCall): QualityRole => (c.agent === 'stepsales-inbound' || c.type === 'inbound' ? 'inbound' : 'outbound');
+
+/**
+ * Kachel „Gesprächsqualität“ (#313): letzte 7 Kalendertage (Config.timezone), getrennt nach ausgehend und
+ * eingehend. Fehlende Felder (alte Anrufe oder noch nicht geschriebene Werte) sind null und nie 0; der Median
+ * wird aus den Anruf-Medianen gebildet, das Maximum ist das größte Anruf-Maximum, die Messwerte werden summiert.
+ * Die Session-ID verlässt die Antwort nicht.
+ */
+export function buildCallQuality(raw: Raw, extra: { fetchedAt: string; calls: QualityCall[]; truncated: string[]; readable?: boolean }, now: Date, scope: Scope): QualityPage {
+  const { fmt, date: day } = today(raw, now);
+  const from = addDays(day, -6);
+  const calls = byScope(extra.calls, scope).filter((c) => {
+    const ms = time(c.start);
+    if (!Number.isFinite(ms)) return false;
+    const local = localTime(fmt, new Date(ms)).date;
+    return local >= from && local <= day;
+  });
+  const rows: QualityRow[] = QUALITY_ROLES.map((role) => {
+    const list = calls.filter((c) => qualityRole(c) === role);
+    const data = list.filter((c) =>
+      c.hasSessionId
+      || [c.responseMedianMs, c.responseMaxMs, c.responseMeasurements, c.assistantMessages, c.overlaps, c.toolErrors, c.toolFailures].some((v) => v !== null));
+    const medians = data.map((c) => c.responseMedianMs).filter((v): v is number => v !== null);
+    const maxes = data.map((c) => c.responseMaxMs).filter((v): v is number => v !== null);
+    const total = (pick: (c: QualityCall) => number | null): number => data.reduce((sum, c) => sum + (pick(c) ?? 0), 0);
+    return {
+      role,
+      calls: list.length,
+      callsWithData: data.length,
+      responseMedianMs: medianOf(medians),
+      responseMaxMs: maxes.length ? Math.max(...maxes) : null,
+      measurements: total((c) => c.responseMeasurements),
+      assistantMessages: total((c) => c.assistantMessages),
+      overlaps: total((c) => c.overlaps),
+      toolErrors: total((c) => c.toolErrors),
+      toolFailures: total((c) => c.toolFailures),
+    };
+  });
+  return { ...base('quality', raw, now, scope, extra), page: 'quality', today: day, windowFrom: from, readable: extra.readable !== false, rows };
 }
 
 // ---- Berufsgruppen (#284, ADR-0031): nur Anzeige ----

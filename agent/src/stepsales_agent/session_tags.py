@@ -1,17 +1,22 @@
-"""Session Tags in LiveKit (#327): Etiketten, die nur aus Code-Zustand entstehen.
+"""Session Tags in LiveKit (#327) und Kennzahlen zur Gesprächsqualität (#313).
 
 API gelesen am Quelltext von ``livekit-agents`` 1.8.13 (Version aus ``uv.lock``):
 ``JobContext.tagger`` (``observability.Tagger``) mit ``add(tag)``; die Tags gehen mit dem
-Session-Bericht an LiveKit Cloud. ``ipc/job_proc_lazy_main.py`` ruft den Hook
-``on_session_end`` aus ``AgentServer.rtc_session`` vor dem Hochladen des Berichts auf,
-die Shutdown-Callbacks erst danach. Die Tags am Ende setzt deshalb ``on_session_end``.
+Session-Bericht an LiveKit Cloud. ``JobContext.make_session_report()`` liefert den Bericht
+im Prozess (``SessionReport`` mit ``room_id`` und ``chat_history``). ``ipc/job_proc_lazy_main.py``
+ruft den Hook ``on_session_end`` aus ``AgentServer.rtc_session`` vor dem Hochladen des Berichts
+auf, die Shutdown-Callbacks erst danach. Tags und Qualitätsmeldung setzt deshalb
+``on_session_end``; der Tools-Client ist dort noch offen und wird erst in ``on_shutdown``
+geschlossen.
 
 Regeln:
 - Werte kommen nur aus geprüftem Code-Zustand (Settings, CallContext, Campaign, CallState),
   nie als freier Text vom Modell. Das Ergebnis aus ``log_call_outcome`` ist ein festes
   Literal und wird hier noch einmal gegen die erlaubte Liste geprüft.
-- Keine Namen, Nummern, Adressen, Lead- oder Anruf-IDs.
-- Ein Fehler beim Taggen bricht nie ein Gespräch ab: alles wird geloggt und verschluckt.
+- Keine Namen, Nummern, Adressen, Lead- oder Anruf-IDs; die Qualitätsmeldung enthält nur
+  Zahlen und die LiveKit-Session-ID (``call_quality.py``), nie das Transkript.
+- Ein Fehler beim Taggen oder Melden bricht nie ein Gespräch ab: alles wird geloggt und
+  verschluckt.
 """
 
 from __future__ import annotations
@@ -19,9 +24,11 @@ from __future__ import annotations
 import logging
 import os
 import re
+from dataclasses import dataclass
 from typing import Any, get_args
 
 from .call_context import CallContext, CallType
+from .call_quality import report_call_quality
 from .campaign import CAMPAIGN_ID
 from .config import Settings
 from .hormones import PROFILES
@@ -41,8 +48,17 @@ DEPLOYMENT_ENV = "LIVEKIT_AGENT_DEPLOYMENT"
 DEV_PREFIX = "dev-"
 _FROM_ENV = object()
 
+
+@dataclass
+class _SessionEnd:
+    """Was der Hook am Ende braucht: Code-Zustand und den noch offenen Tools-Client."""
+
+    state: CallState
+    client: Any | None = None
+
+
 # Zustand je Job für den Hook am Ende. Ein Job-Prozess bedient einen Job; pop beim Ende.
-_STATES: dict[str, CallState] = {}
+_STATES: dict[str, _SessionEnd] = {}
 
 
 def deployment_tag(value: str | None) -> str | None:
@@ -113,24 +129,42 @@ def apply_tags(ctx: Any, tags: list[str]) -> None:
             logger.warning("session tag failed: %s", tag, exc_info=True)
 
 
-def tag_session_start(ctx: Any, settings: Settings, call: CallContext, state: CallState) -> None:
-    """Start-Tags setzen und den Zustand für den Hook am Ende merken."""
+def tag_session_start(
+    ctx: Any,
+    settings: Settings,
+    call: CallContext,
+    state: CallState,
+    *,
+    client: Any | None = None,
+) -> None:
+    """Start-Tags setzen und Zustand samt Client für den Hook am Ende merken."""
     try:
-        _STATES[_job_key(ctx)] = state
+        _STATES[_job_key(ctx)] = _SessionEnd(state=state, client=client)
         apply_tags(ctx, start_tags(settings, call))
     except Exception:  # noqa: BLE001 - Tags dürfen kein Gespräch abbrechen
         logger.warning("session start tags failed", exc_info=True)
 
 
 async def on_session_end(ctx: Any) -> None:
-    """Hook für ``AgentServer.rtc_session``: läuft vor dem Hochladen des Berichts."""
+    """Hook für ``AgentServer.rtc_session``: Tags und Kennzahlen vor dem Bericht-Upload.
+
+    Der Tools-Client ist hier noch offen (geschlossen wird er in ``on_shutdown``). Scheitert
+    die Qualitätsmeldung, laufen Tags und Gesprächsende trotzdem weiter.
+    """
+    record: _SessionEnd | None = None
     try:
-        state = _STATES.pop(_job_key(ctx), None)
-        if state is None:
+        record = _STATES.pop(_job_key(ctx), None)
+        if record is None:
             return
-        apply_tags(ctx, end_tags(state))
+        apply_tags(ctx, end_tags(record.state))
     except Exception:  # noqa: BLE001 - Tags dürfen kein Gespräch abbrechen
         logger.warning("session end tags failed", exc_info=True)
+        if record is None:
+            return
+    try:
+        await report_call_quality(ctx, record.state, record.client)
+    except Exception:  # noqa: BLE001 - Qualitätsmeldung darf kein Gespräch abbrechen
+        logger.warning("session end quality report failed", exc_info=True)
 
 
 def _job_key(ctx: Any) -> str:

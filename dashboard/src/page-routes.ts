@@ -3,14 +3,17 @@
 // hier liegen nur die Tabellen, die eine Seite zusätzlich braucht. Sie werden erst gelesen, wenn die Seite offen ist.
 
 import {
-  AirtableError, createClient, isRecordId, loadAlertsExtra, loadCampaignExtra, loadJobGroupsExtra, loadOpenProposals, loadScrapingExtra, resetPacingForTests,
-  TABLES,
+  AirtableError, createClient, isRecordId, loadAlertsExtra, loadCallQualityExtra, loadCampaignExtra, loadJobGroupsExtra, loadOpenProposals,
+  loadScrapingExtra, resetPacingForTests, TABLES,
   type Client,
 } from './airtable.ts';
 import { INFLIGHT_WAIT_MS, resetInflightForTests, shareInflight } from './inflight.ts';
-import { buildAlerts, buildCalls, buildCampaigns, buildJobGroups, buildLeadDetail, buildLeads, buildScraping, findCall, parseLeadsQuery, transcriptBase } from './pages.ts';
+import {
+  buildAlerts, buildCallQuality, buildCalls, buildCampaigns, buildJobGroups, buildLeadDetail, buildLeads, buildScraping, findCall, parseLeadsQuery,
+  transcriptBase,
+} from './pages.ts';
 import { readTranscript, type TranscriptStore } from './transcripts.ts';
-import type { AlertsExtra, CampaignExtra, JobGroupsExtra, PageName, Raw, Scope, ScrapingExtra } from './types.ts';
+import type { AlertsExtra, CallQualityExtra, CampaignExtra, JobGroupsExtra, PageName, Raw, Scope, ScrapingExtra } from './types.ts';
 
 /** Fehler als Code, gleich aufgebaut wie in index.ts; die Oberfläche übersetzt ihn (Schlüssel source.*). */
 interface SourceError {
@@ -46,7 +49,7 @@ export interface PageSource {
 
 const PAGES = new Map<string, PageName>([
   ['/api/campaigns', 'campaigns'], ['/api/leads', 'leads'], ['/api/lead', 'lead'], ['/api/scraping', 'scraping'], ['/api/alerts', 'alerts'],
-  ['/api/jobgroups', 'jobgroups'], ['/api/calls', 'calls'], ['/api/transcript', 'transcript'],
+  ['/api/jobgroups', 'jobgroups'], ['/api/calls', 'calls'], ['/api/transcript', 'transcript'], ['/api/quality', 'quality'],
 ]);
 
 /** Wie in index.ts: höchstens 3 Anfragen pro Sekunde (der Takt selbst gilt für alle Clients, airtable.ts); nach einem 429 sperrt Airtable die Base 30 Sekunden. */
@@ -66,7 +69,8 @@ interface Slot<T> {
 // Zwischenspeicher je Worker-Instanz, wie der Grundstand: bereits reduzierte Daten, für alle Angemeldeten gleich.
 const held: {
   campaigns: Held<CampaignExtra> | null; scraping: Held<ScrapingExtra> | null; alerts: Held<AlertsExtra> | null; jobgroups: Held<JobGroupsExtra> | null;
-} = { campaigns: null, scraping: null, alerts: null, jobgroups: null };
+  quality: Held<CallQualityExtra> | null;
+} = { campaigns: null, scraping: null, alerts: null, jobgroups: null, quality: null };
 
 /**
  * Zahl der offenen Vorschläge zu den Suchbegriffen für die Übersicht (#284). Die Vorschläge entstehen einmal im
@@ -86,6 +90,7 @@ export function resetPagesForTests(): void {
   held.scraping = null;
   held.alerts = null;
   held.jobgroups = null;
+  held.quality = null;
   resetInflightForTests();
   resetPacingForTests();
 }
@@ -265,6 +270,11 @@ export async function handlePage(pathname: string, request: Request, env: PageEn
       },
     }, () => loadJobGroupsExtra(client, now));
     return extra.data ? done(buildJobGroups(raw, extra.data, now, scope), extra.error) : failed(extra.error);
+  }
+  // Kachel „Gesprächsqualität“ (#313) auf der Übersicht: eigene Abfrage der Anrufe mit Qualitätsfeldern.
+  if (name === 'quality') {
+    const extra = await extraOf('quality', { get: () => held.quality, set: (next) => { held.quality = next; } }, () => loadCallQualityExtra(client, now));
+    return extra.data ? done(buildCallQuality(raw, extra.data, now, scope), extra.error) : failed(extra.error);
   }
   // Seite „Kampagnen“, Seite „Gespräche“, Historie eines Leads und ein Transkript teilen sich die Anrufe.
   const extra = await extraOf('campaigns', { get: () => held.campaigns, set: (next) => { held.campaigns = next; } }, () => loadCampaignExtra(client, now));

@@ -17,6 +17,28 @@ Nur Quelltext, **nicht in n8n**. „Agent-Tools“, neuer Zweig zwischen „Requ
 
 Geändert außerdem „Validate request“ (neues Tool, bei ihm darf `lead_id` leer sein). Aufbau am 2026-12-22 lokal mit `@n8n/workflow-sdk` geprüft (gültig, Verbindungen gelesen). Übernahme und Aktivieren je mit „bestätige“. Danach prüfen: Aufruf mit Testdaten, Eintrag im `Fehler-Log`.
 
+## Quelltext weiter als n8n: Gesprächsqualität (#313, 2026-12-23)
+
+Nur Quelltext, **nicht in n8n übernommen, nicht veröffentlicht, nicht live geprüft.** Änderungen in zwei Workflows:
+
+**„Agent-Tools“ (`src/agent-tools.ts`):** neues internes Tool `report_call_quality` (kein Modell-Tool), Zweig zwischen „Request valid?“ und „Load config“. Vertrag: [`docs/contracts/tools-webhook.md`](../../docs/contracts/tools-webhook.md), Abschnitt „Gesprächsqualität“.
+
+| Node | Aufgabe |
+| --- | --- |
+| Quality report? (IF) | `tool` = `report_call_quality` → eigener Zweig, alles andere weiter wie bisher |
+| Quality: prepare (Code) | prüft die Zahlen (ganze Zahl ≥ 0) und die Session-ID (`RM_…`); ohne Messwert bleiben Median/Max leer; bei ungültigen Argumenten 400 `bad_request` |
+| Quality valid? / Respond quality bad | 200-Antwort mit den Feldern oder 400 |
+| Quality: find call (Airtable) | sucht den Anruf über `Call-ID`, `onError: continueRegularOutput` |
+| Quality: payload (Code) / Quality: call found? | baut die Aktualisierung oder meldet `stored: false` |
+| Quality: update call (Airtable) | schreibt die acht Felder per ID-Abgleich in `Anrufe`, `onError: continueRegularOutput` (ein Schreibfehler löst nicht den Fehler-Stopp aus) |
+| Respond quality / Respond quality missing | `{"ok": true, "data": {"stored": …}}` |
+
+„Validate request“ führt das Tool in `TOOLS` und erlaubt wie bei `report_error` eine leere `lead_id` (unbekannter Anrufer). Feldnamen und Platzhalter-IDs stehen in [`airtable/schema.md`](../../airtable/schema.md), „Gesprächsqualität je Anruf“; die Felder sind in Airtable noch nicht angelegt.
+
+**„Tagesbericht“ (`src/tagesbericht.ts`):** „Find calls“ liest zusätzlich die acht Qualitätsfelder. „Build report“ hängt je Rolle (Ausgehend/Eingehend) und Kampagne eine Zeile mit Median (aus den Anruf-Medianen), Maximum, Messwerten, Antworten, Überlappungen, Tool-Fehlern und Tool-Ausfällen an, sobald echte Anrufe des Zeitraums Kennzahlen tragen. Ohne Kennzahlen bleibt der Text wie bisher. Ein Fehler beim Lesen (etwa weil Felder fehlen) hält den Bericht nicht auf; die Qualitätszeilen fehlen dann.
+
+**Übernahme (offen, je mit „bestätige“):** zuerst die acht Felder in Airtable anlegen und echte Feld-IDs in `airtable/schema.json`/`schema.md` eintragen, dann „Agent-Tools“ und „Tagesbericht“ nach n8n übernehmen (Rückfall-Commit), dann die Agents deployen. Danach B01-Rauchtest und Abgleich mit Agent Insights an derselben Session-ID (`RM_…`). Ein Lauf mit dem neuen Stand steht aus.
+
 ## Stand in n8n: „Leads aus Firmen“ auf `main` `5b70810` (2026-12-22, #639)
 
 Freigabe Denis im Chat, 2026-12-22, 22:38 Uhr („bestätige“ zur Übernahme von „Leads aus Firmen“). Übernommen 22:41 Uhr (Europe/Sarajevo). Bleibt inaktiv, nicht veröffentlicht, nicht ausgeführt.

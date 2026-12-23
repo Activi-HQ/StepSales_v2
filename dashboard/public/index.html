@@ -124,6 +124,28 @@
       </article>
     </section>
 
+    <section class="card" id="quality-card" hidden>
+      <h2 data-i18n="quality.title">Gesprächsqualität</h2>
+      <p class="card-sub" data-i18n="quality.sub">Letzte 7 Tage, getrennt nach Rolle. Median aus den Anruf-Medianen; gezählt werden Anrufe mit Kennzahlen.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th data-i18n="quality.col.role">Rolle</th>
+            <th class="num" data-i18n="quality.col.calls">Anrufe (mit Daten)</th>
+            <th class="num" data-i18n="quality.col.median">Antwortzeit Median</th>
+            <th class="num" data-i18n="quality.col.max">Antwortzeit Max</th>
+            <th class="num" data-i18n="quality.col.measurements">Messwerte</th>
+            <th class="num" data-i18n="quality.col.answers">Antworten</th>
+            <th class="num" data-i18n="quality.col.overlaps">Überlappungen</th>
+            <th class="num" data-i18n="quality.col.toolErrors">Tool-Fehler</th>
+            <th class="num" data-i18n="quality.col.toolFailures">Tool-Ausfälle</th>
+          </tr></thead>
+          <tbody id="quality-rows"></tbody>
+        </table>
+      </div>
+      <p class="note" data-i18n="quality.note">Antwortzeit in Millisekunden; ohne Messwert steht ein Strich. Überlappungen: Die Person beginnt zu sprechen, während die Agentin spricht (keine bewiesene Unterbrechung). Tool-Fehler umfassen auch fachliche Ablehnungen; Tool-Ausfälle: Webhook nicht erreichbar.</p>
+    </section>
+
     <section class="card">
       <h2 data-i18n="queue.title">Warteliste</h2>
       <p class="card-sub" id="queue-sub"></p>

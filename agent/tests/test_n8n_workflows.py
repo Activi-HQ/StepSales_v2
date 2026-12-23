@@ -38,6 +38,7 @@ AGENT_TOOLS = [
     "save_billing_address",
     "kanal_suchen",
     "report_error",
+    "report_call_quality",
 ]
 
 
@@ -176,9 +177,10 @@ def test_agent_tool_names_match_n8n_router(agent_tools_src: str) -> None:
     listed = [t.strip().strip("'") for t in tools.group(1).split(",")]
     assert listed == AGENT_TOOLS
     # #440: get_packages gibt es nur noch in n8n, bis der Paket-Pfad dort entfällt.
-    # #697: report_error ruft nur der Code am Gesprächsende auf, das Modell kennt es nicht.
+    # #697/#313: report_error und report_call_quality ruft nur der Code am Gesprächsende auf;
+    # das Modell kennt sie nicht.
     missing = [name for name in AGENT_TOOLS if not hasattr(SalesAgent, name)]
-    assert missing == ["get_packages", "report_error"]
+    assert missing == ["get_packages", "report_error", "report_call_quality"]
     assert not hasattr(SalesAgent, "mark_payment_received")
 
 
@@ -2372,7 +2374,7 @@ def test_group_descriptions_fit_n8n_limit() -> None:
                 too_long.append(f"{path.name}: {name} ({len(desc)})")
     assert not too_long, too_long
     groups = _group_descriptions((src / "agent-tools.ts").read_text(encoding="utf-8"))
-    assert len(groups) == 11 and all(d for _, d in groups)
+    assert len(groups) == 12 and all(d for _, d in groups)
 
 
 def test_group_description_parser_handles_parens_and_escapes() -> None:

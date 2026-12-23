@@ -37,7 +37,8 @@ Produktiv vorgesehen sind `stepsales-gptlive` und `stepsales-inbound`; der A/B-V
 | [`dnc_marker.py`](../../agent/src/stepsales_agent/dnc_marker.py) | Legt bei einem erkannten Sperrwunsch das Merkmal `dnc_pending` (Call-ID, Lead-ID) in den Raum-Metadaten ab. Damit findet n8n den Fall auch, wenn die Meldung am Gesprächsende scheitert (#532) |
 | [`auto_hangup.py`](../../agent/src/stepsales_agent/auto_hangup.py) | Legt auf, wenn das Ergebnis gespeichert ist und einige Sekunden niemand spricht |
 | [`telemetry.py`](../../agent/src/stepsales_agent/telemetry.py) | Langfuse-Tracing über OpenTelemetry, für ausgehende und eingehende Gespräche (#14). Inbound startet es nach der Zuordnung des Anrufers; ohne erkannten Lead bleibt `stepsales.lead_id` leer, auch wenn der Lead erst im Gespräch zugeordnet wird |
-| [`session_tags.py`](../../agent/src/stepsales_agent/session_tags.py) | Session Tags in LiveKit (#327): Etiketten aus Code-Zustand, siehe [Session Tags](#session-tags) |
+| [`session_tags.py`](../../agent/src/stepsales_agent/session_tags.py) | Session Tags in LiveKit (#327) und Hook am Gesprächsende (#313): Etiketten und Qualitätsmeldung, siehe [Session Tags](#session-tags) |
+| [`call_quality.py`](../../agent/src/stepsales_agent/call_quality.py) | Kennzahlen zur Gesprächsqualität (#313) aus Session-Bericht und Code-Zustand, siehe [Gesprächsqualität](#gesprächsqualität-313) |
 | [`web_test.py`](../../agent/src/stepsales_agent/web_test.py) | Browser-Test: fiktiver Lead, simulierte Tools, kein n8n, kein SIP |
 
 ## Wer entscheidet was
@@ -51,6 +52,7 @@ Der Code besitzt Zustand und Wirkung. Das Modell führt nur das Gespräch.
 | Maximale Gesprächsdauer | `Config.max_call_seconds` über n8n (#640), sonst `STEPSALES_MAX_CALL_SECONDS` (Standard 600 Sekunden); danach 90 Sekunden zum Abschließen |
 | Ergebnis speichern | Modell über `log_call_outcome`; tut es das nicht, meldet der Code ein technisches Ergebnis |
 | Technische Fehler melden | Code (`error_report.py`, #697): sammelt Log-Einträge der Stufe Fehler, auch die von LiveKit, und schickt sie nach dem Auflegen über `report_error`, damit auch Fehler beim Speichern des Ergebnisses dabei sind. Stürzt der Prozess ab, fehlt die Meldung |
+| Gesprächsqualität melden | Code (`call_quality.py`, #313, im Quelltext): schickt am Gesprächsende in `on_session_end` Zahlen und LiveKit-Session-ID über `report_call_quality`; Überlappungen zählt `main.py` aus den Zustandsereignissen. Scheitert die Meldung, wird sie geloggt und verschluckt |
 | Sperrwunsch | Modell; zusätzlich erkennt der Code eindeutige Sätze und meldet dann `dnc_requested` statt `failed`. Scheitert diese Meldung, trägt „LiveKit-Ereignisse“ die Sperre über das Merkmal `dnc_pending` nach (#532) |
 | Preis, Rabatt, Status, IDs | n8n, nie der Agent |
 
@@ -101,6 +103,21 @@ Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Evals können
   - **Nicht** im Feld `tags` der Session: `lk analytics session list --json` zeigt dort nur Tags der Plattform (bei Console-Sessions `lk.session.source` mit dem Wert `console`), `lk analytics session list --tag role:inbound` findet nichts, und die Session-Liste im Dashboard hat weder Spalte noch Filter für Tags.
 - Werte von `LIVEKIT_AGENT_DEPLOYMENT` laut LiveKit-Doku ([Server options](https://docs.livekit.io/agents/server/options/), [Non-production deployments](https://docs.livekit.io/deploy/agents/deployments/)), gelesen in der Sitzung von Denis am 2026-12-10 (Kommentar in PR #330): Produktion = leere Zeichenkette, anderes Deployment = sein Name, `lk agent dev` = zufällige `dev-`-ID, sonst nicht gesetzt. In den Sessions vom 2026-12-21 steht `deployment:production` (#327).
 
+## Gesprächsqualität (#313)
+
+**Nur Quelltext, nicht deployt (Stand 2026-12-23).** Am Gesprächsende bildet `call_quality.py` nur Zahlen und die LiveKit-Session-ID und schickt sie über den Tools-Webhook (`report_call_quality`, kein Modell-Tool) an n8n. Der Hook `on_session_end` (`session_tags.py`) läuft, während der Tools-Client noch offen ist; geschlossen wird er erst im Shutdown-Callback `on_shutdown`. Deshalb steht die Meldung dort und nicht in `log_call_outcome`, das meist mitten im Gespräch läuft. Ein Fehler wird geloggt und bricht weder das Gespräch noch die Session Tags ab.
+
+| Kennzahl | Quelle (livekit-agents 1.8.13, in `agent/.venv` geprüft) |
+| --- | --- |
+| `LiveKit Session-ID` | `SessionReport.room_id` = `ctx.job.room.sid` (`RM_…`), nicht der Raumname |
+| Antwortzeit Median/Max/Messwerte | `ChatMessage.metrics["e2e_latency"]` je Assistant-Nachricht (Sekunden → ms, gerundet); GPT-Live liefert den Wert nur, wenn eine unbeantwortete Nutzeräußerung vorausging. Ohne Messwert bleiben Median/Max leer, nie 0 |
+| Antworten Agentin | Zahl der Assistant-`ChatMessage` in `report.chat_history` |
+| Überlappungen | In `main.py` gezählt: `user_state_changed` auf `speaking`, während `agent_state_changed` zuletzt `speaking` war (`CallState.overlaps`). Keine bewiesene Unterbrechung; GPT-Live wertet Dazwischenreden im SDK nicht als Unterbrechung |
+| Tool-Fehler | `FunctionCallOutput.is_error = true` im Session-Bericht, auch fachliche Ablehnungen |
+| Tool-Ausfälle | `CallState.tool_failures` (Webhook nicht erreichbar) |
+
+Es gehen nie Transkript, Nachrichtentexte, Namen, Nummern oder Lead-Daten hinaus. Die acht Felder in `Anrufe` sind in Airtable noch nicht angelegt (Vorschlag in [`airtable/schema.md`](../../airtable/schema.md)); n8n schreibt sie über „Agent-Tools“, Tagesbericht und Dashboard lesen sie (Kachel „Gesprächsqualität“). Vertrag: [`tools-webhook.md`](../contracts/tools-webhook.md), Abschnitt „Gesprächsqualität“.
+
 ## Aufbau des Prompts
 
 | Schicht | Inhalt | Woher |
@@ -114,7 +131,7 @@ Ein Portal nennt die Agentin nur, wenn es in `PORTAL_NAMES` steht; sonst steigt 
 
 ## Die Tools der Agentin
 
-Neun Tools gehen über den Tools-Webhook an n8n. Dazu kommt `end_call` (LiveKit, kein Webhook) und im Inbound drei Tools über den Inbound-Webhook.
+Neun Tools der Agentin gehen über den Tools-Webhook an n8n. Dazu kommen die zwei internen Meldungen des Agent-Codes (`report_error` #697, `report_call_quality` #313), `end_call` (LiveKit, kein Webhook) und im Inbound drei Tools über den Inbound-Webhook.
 
 | Tool | Zweck | Prüfung schon im Agent |
 | --- | --- | --- |

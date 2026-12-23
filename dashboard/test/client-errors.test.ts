@@ -695,6 +695,63 @@ test('Leads in Prüfung: ohne gültige Seiten-ID vom Worker bleibt der Link aus'
   }
 });
 
+// ---- Übersicht: Kachel „Gesprächsqualität“ (#313) ----
+
+const QUALITY = '/api/quality';
+const qualityRows = (ui: ReturnType<typeof boot>) => textOf(ui.byId('quality-rows'));
+
+test('Übersicht: die Kachel „Gesprächsqualität“ steht in der Übersicht, anfangs verborgen', () => {
+  const html = read('index.html');
+  const card = /<section class="card" id="quality-card" hidden>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? '';
+  for (const id of ['quality-rows']) assert.ok(card.includes(`id="${id}"`), id);
+  assert.ok(card.includes('data-i18n="quality.title"'));
+  assert.ok(!/<button|<input|<form/.test(card), 'die Kachel hat keinen Knopf');
+  assert.ok(html.indexOf('id="quality-card"') < html.indexOf('<main id="page-campaigns"'));
+});
+
+test('Übersicht: Gesprächsqualität kommt vom Worker, getrennt nach Rolle, in drei Sprachen', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot();
+    await ui.settled();
+    assert.equal(ui.byId('quality-card').hidden, false);
+    const rows = qualityRows(ui);
+    assert.ok(rows.includes('Ausgehend') && rows.includes('Eingehend'), rows);
+    assert.ok(rows.includes('1.200 ms') && rows.includes('1.600 ms'), rows);
+    // Keine Session-ID in der Oberfläche.
+    assert.ok(!rows.includes('RM_TESTQUALITY01'));
+    ui.run("setLang('en', false)");
+    assert.ok(qualityRows(ui).includes('Outbound') && qualityRows(ui).includes('Inbound'));
+    ui.run("setLang('bs', false)");
+    assert.ok(qualityRows(ui).includes('Odlazni') && qualityRows(ui).includes('Dolazni'));
+    assert.deepEqual(ui.errors, []);
+  });
+});
+
+test('Übersicht: fehlt die Qualitätsantwort, bleibt die Kachel aus und die Übersicht steht', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot({ respond: (path) => (path === QUALITY || path.startsWith(`${QUALITY}?`) ? jsonResponse(502, { source: { ok: false, stale: false, code: 'error', status: 422 }, viewer: 'denis@example.com' }) : undefined) });
+    await ui.settled();
+    assert.equal(ui.byId('quality-card').hidden, true);
+    // readable=false (Felder fehlen noch) verbirgt die Kachel ebenfalls.
+    ui.respondWith((path) => (path.startsWith(QUALITY) ? jsonResponse(200, { page: 'quality', readable: false, rows: [] }) : undefined));
+    ui.run('load()');
+    await ui.settled();
+    assert.equal(ui.byId('quality-card').hidden, true);
+    assert.equal(ui.byId('calls-today').textContent, '2');
+    assert.equal(ui.banners().includes('Seite nicht'), false);
+    // Ein früherer Stand bleibt stehen, wenn ein späterer Abruf scheitert.
+    ui.respondWith(undefined);
+    ui.run('load()');
+    await ui.settled();
+    assert.equal(ui.byId('quality-card').hidden, false);
+    ui.respondWith((path) => (path.startsWith(QUALITY) ? jsonResponse(502, {}) : undefined));
+    ui.run('load()');
+    await ui.settled();
+    assert.equal(ui.byId('quality-card').hidden, false);
+    assert.deepEqual(ui.errors, []);
+  });
+});
+
 // ---- Übersicht: Zahl der offenen Vorschläge zu den Suchbegriffen (#284) ----
 
 const OPEN = '/api/jobgroups/open';

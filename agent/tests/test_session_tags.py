@@ -191,9 +191,11 @@ def test_hook_registered_on_rtc_session(monkeypatch) -> None:
 
 
 def test_main_tags_both_paths() -> None:
-    """Outbound und Inbound setzen die Start-Tags; das Modell hat keinen Zugriff darauf."""
-    assert "tag_session_start(ctx, settings, call, state)" in inspect.getsource(main._run_call)
-    assert "tag_session_start(ctx, settings, call, state)" in inspect.getsource(main._run_inbound)
+    """Outbound und Inbound setzen Start-Tags samt Client (#313); das Modell hat keinen Zugriff."""
+    call_src = inspect.getsource(main._run_call)
+    inbound_src = inspect.getsource(main._run_inbound)
+    assert "tag_session_start(ctx, settings, call, state, client=client)" in call_src
+    assert "tag_session_start(ctx, settings, call, state, client=tools_client)" in inbound_src
     for module in MODEL_FACING_MODULES:
         assert _tag_access(module) == [], module
 

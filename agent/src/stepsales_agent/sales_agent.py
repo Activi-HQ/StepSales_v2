@@ -126,6 +126,9 @@ class CallState:
     outcome: str | None = None
     offer_ids: list[str] = field(default_factory=list)
     tool_failures: int = 0
+    # #313: Gesprächsqualität – Überlappungen (Person beginnt, während die Agentin spricht)
+    overlaps: int = 0
+    agent_speaking: bool = False
     # #523: Bestätigungen als Zustand. Versand geht nur an confirmed_email (gesetzt von
     # confirm_email), die Rechnung nur nach save_billing_address in diesem Gespräch.
     confirmed_email: str | None = None
