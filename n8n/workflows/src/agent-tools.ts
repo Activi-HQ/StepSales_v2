@@ -3,9 +3,7 @@ import { workflow, node, trigger, switchCase, ifElse, newCredential, expr, stick
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
-const T_PAKETE = { __rl: true, mode: 'id', value: 'tblKplkdKcvxC3Lvy', cachedResultName: 'Pakete' };
 const T_KANAELE = { __rl: true, mode: 'id', value: 'tblRCiOn7gjjChedo', cachedResultName: 'Kanäle' };
-const T_AKTIONEN = { __rl: true, mode: 'id', value: 'tbltwhCG15ttfQ8aY', cachedResultName: 'Aktionen' };
 const T_AUSSAGEN = { __rl: true, mode: 'id', value: 'tbldRL9ECYi3fxhWK', cachedResultName: 'Marketing-Aussagen' };
 // ADR-0038, Schritt C: Die Tabelle „Empfehlungsregeln“ gibt es in Airtable noch nicht, also auch keine ID. Sie steht nach dem
 // Anlegen in Config.empfehlungsregeln_tabelle; bis dahin läuft „Channels: find rules“ gar nicht („Channels: options“).
@@ -41,46 +39,12 @@ const raise = (cur, target) => {
 const ok = (data) => ({ ok: true, data: data });
 const fail = (code, message) => ({ ok: false, error: { code: code, message: message } });
 const tz = cfg.timezone || 'Europe/Berlin';
-// #522 (M14): Rabatt-Deckel als Zahl zwischen 0 und 100. „10,5“ und „10 %“ werden gelesen; alles andere (leer bleibt
-// beim Standard 10), auch Werte über 100, gilt als 0, also kein Rabatt (fail-closed). Vorher machte NaN jeden Rabatt möglich.
+// #522 (M14): Rabattgrenze als Zahl zwischen 0 und 100. „10,5“ und „10 %“ werden gelesen; alles andere,
+// auch Werte über 100, gilt als 0, also kein Rabatt (fail-closed). Vorher machte NaN jeden Rabatt möglich.
 const capPct = (v) => {
   const n = typeof v === 'number' ? v : Number(String(v == null ? '' : v).replace(',', '.').replace('%', '').trim());
-  // Über 100 (z. B. „10“ statt 0,1 in Pakete.Max Rabatt = 1000 %) oder unter 0: Tippfehler, kein Rabatt.
+  // Über 100 oder unter 0: Tippfehler, kein Rabatt.
   return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 0;
-};
-const defaultCap = () => capPct(cfg.default_max_rabatt_prozent === undefined || cfg.default_max_rabatt_prozent === '' ? 10 : cfg.default_max_rabatt_prozent);
-// Abrunden auf 0,1 %: der Deckel wird nie größer als eingetragen (0,1236 → 12,3 %).
-const pkgCap = (pkg) => (pkg['Max Rabatt'] == null || String(pkg['Max Rabatt']).trim() === '' ? defaultCap() : capPct(Math.floor(Math.round(Number(pkg['Max Rabatt']) * 100000) / 100) / 10));
-// #213: Aktion am Tag des Anrufs (Config.timezone; der letzte Tag zählt ganz). Nur Aktionen der Kampagne des Leads,
-// Aktiv, im Zeitraum, Prozent > 0 und <= Deckel (sonst verworfen). Speziellste gewinnt: angebot, kanal, kanal_art,
-// portal, kampagne; dann kleinste Priorität, dann Name. ctx: { campaign, portal, pkg, channels: [{ id, art }] }.
-const AKT_LEVELS = ['angebot', 'kanal', 'kanal_art', 'portal', 'kampagne'];
-const pickAktion = (list, ctx, cap) => {
-  const today = DateTime.now().setZone(tz).toISODate();
-  const day = (v) => String(v || '').slice(0, 10);
-  const txt = (v) => String(v == null ? '' : v).trim();
-  const links = (v) => [].concat(v || []);
-  const chans = ctx.channels || [];
-  const portals = String(ctx.portal || '').toLowerCase().split(/[,;/]/).map((x) => x.trim()).filter(Boolean);
-  const fits = (x) => {
-    const lvl = x['Gilt für'] || 'kampagne';
-    if (lvl === 'angebot') return !!ctx.pkg && links(x['Pakete']).includes(ctx.pkg);
-    if (lvl === 'kanal') return chans.length > 0 && chans.every((c) => links(x['Kanäle']).includes(c.id));
-    if (lvl === 'kanal_art') return chans.length > 0 && !!x['Kanal-Art'] && chans.every((c) => c.art === x['Kanal-Art']);
-    if (lvl === 'portal') return !!txt(x['Portal']) && portals.includes(txt(x['Portal']).toLowerCase());
-    return lvl === 'kampagne';
-  };
-  const pct = (x) => Number(x['Prozent']);
-  const hits = (list || []).filter((x) => x['Aktiv'] === true && !!ctx.campaign && links(x['Kampagne']).includes(ctx.campaign)
-    && (!day(x['Gültig von']) || day(x['Gültig von']) <= today) && (!day(x['Gültig bis']) || day(x['Gültig bis']) >= today)
-    && Number.isFinite(pct(x)) && pct(x) > 0 && pct(x) <= cap
-    && ['verhandlungsrabatt_bis', 'fester_aktionsrabatt'].includes(x['Art']) && !!txt(x['Aktion']) && fits(x))
-    .sort((x, y) => AKT_LEVELS.indexOf(x['Gilt für'] || 'kampagne') - AKT_LEVELS.indexOf(y['Gilt für'] || 'kampagne')
-      || (typeof x['Priorität'] === 'number' ? x['Priorität'] : 999) - (typeof y['Priorität'] === 'number' ? y['Priorität'] : 999)
-      || txt(x['Aktion']).localeCompare(txt(y['Aktion'])));
-  if (!hits.length) return null;
-  const h = hits[0];
-  return { id: h.id, name: txt(h['Aktion']).slice(0, 80), prozent: pct(h), fest: h['Art'] === 'fester_aktionsrabatt', gueltig_bis: day(h['Gültig bis']) || null };
 };
 // #460 (Entscheidung Denis, 2026-12-16): Der Preis eines Kanals steht fest in Airtable, n8n rechnet nichts.
 // Verkauft wird zu Kanäle.Verkaufspreis netto; darunter nur mit dem Rabatt des Kanals (kanalMaxRabatt). Aktionen gelten nicht.
@@ -123,7 +87,7 @@ const webhookTrigger = trigger({
     },
     credentials: { httpHeaderAuth: newCredential('StepSales Tools Secret') }
   },
-  output: [{ json: { headers: { 'idempotency-key': 'call-TEST-0001:get_packages:1' }, body: { tool: 'get_packages', call_id: 'call-TEST-0001', lead_id: 'recTESTLEAD000001', agent: 'stepsales-gemini', seq: 1, args: {} } } }]
+  output: [{ json: { headers: { 'idempotency-key': 'call-TEST-0001:kanaele_empfehlen:1' }, body: { tool: 'kanaele_empfehlen', call_id: 'call-TEST-0001', lead_id: 'recTESTLEAD000001', agent: 'stepsales-gemini', seq: 1, args: {} } } }]
 });
 
 const validate = node({
@@ -136,7 +100,7 @@ const validate = node({
       jsCode: `const j = $input.first().json;
 const b = j.body || {};
 const h = j.headers || {};
-const TOOLS = ['get_packages', 'qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'kanaele_empfehlen', 'save_billing_address', 'kanal_suchen', 'report_error'];
+const TOOLS = ['qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'kanaele_empfehlen', 'save_billing_address', 'kanal_suchen', 'report_error'];
 const bad = (m) => [{ json: { valid: false, response: { ok: false, error: { code: 'bad_request', message: m } } } }];
 if (!TOOLS.includes(b.tool)) return bad('unbekanntes tool');
 // report_error (#697) geht auch ohne zugeordneten Lead (unbekannter Anrufer).
@@ -150,7 +114,7 @@ if (!b.args || typeof b.args !== 'object' || Array.isArray(b.args)) return bad('
 return [{ json: { valid: true, tool: b.tool, call_id: b.call_id, lead_id: b.lead_id, agent: b.agent, seq: b.seq, key: key, args: b.args } }];`
     }
   },
-  output: [{ json: { valid: true, tool: 'get_packages', call_id: 'call-TEST-0001', lead_id: 'recTESTLEAD000001', agent: 'stepsales-gemini', seq: 1, key: 'call-TEST-0001:get_packages:1', args: {} } }]
+  output: [{ json: { valid: true, tool: 'kanaele_empfehlen', call_id: 'call-TEST-0001', lead_id: 'recTESTLEAD000001', agent: 'stepsales-gemini', seq: 1, key: 'call-TEST-0001:kanaele_empfehlen:1', args: {} } }]
 });
 
 const isValid = ifElse({
@@ -272,7 +236,7 @@ const findCall = node({
 
 // #523 (M17): Anruf↔Lead einmal zentral, direkt nach „Find call“, für alle schreibenden Tools. Vorher prüften das nur
 // create_offer und log_call_outcome. Gehört der Anruf (Anrufe.Lead) zu einem anderen Lead als lead_id, kommt
-// call_lead_mismatch, bevor ein Tool etwas liest oder schreibt. Lesende Tools (get_packages, kanaele_empfehlen, kanal_suchen) laufen weiter.
+// call_lead_mismatch, bevor ein Tool etwas liest oder schreibt. Lesende Tools (kanaele_empfehlen, kanal_suchen) laufen weiter.
 // Ohne Anruf-Datensatz oder ohne Lead am Anruf gibt es nichts zu vergleichen (Web-Test, Anruf noch nicht gespeichert).
 const checkCallLead = node({
   type: 'n8n-nodes-base.code',
@@ -320,7 +284,6 @@ const routeTool = switchCase({
       mode: 'rules',
       rules: {
         values: [
-          { renameOutput: true, outputKey: 'get_packages', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'get_packages' }], combinator: 'and' } },
           { renameOutput: true, outputKey: 'qualify_lead', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'qualify_lead' }], combinator: 'and' } },
           { renameOutput: true, outputKey: 'create_offer', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'create_offer' }], combinator: 'and' } },
           { renameOutput: true, outputKey: 'send_followup', conditions: { options: COND, conditions: [{ leftValue: expr("{{ $('Validate request').first().json.tool }}"), operator: { type: 'string', operation: 'equals' }, rightValue: 'send_followup' }], combinator: 'and' } },
