@@ -21,7 +21,7 @@ Von 2026-12-03 bis 2026-12-22 prüfte der Quelltext die Echtheit nur über die A
 
 - Reihenfolge: erst Signatur über den Rohtext, dann Abfrage bei Stripe. Beide müssen bestehen; ohne gültige Signatur gibt es keine Anfrage an Stripe und keine Buchung.
 - Das Signing Secret liegt in einem n8n-Credential vom Typ Crypto. Gerechnet wird im Crypto-Node, weil ein Code-Node Credentials nicht lesen kann und eine Server-Variable für alle Workflows lesbar wäre.
-- Einzelheiten: [Vertrag](../contracts/zahlung.md), Abschnitt B. In n8n noch nicht übernommen.
+- Einzelheiten: [Vertrag](../contracts/zahlung.md), Abschnitt B. Seit 2026-12-22 in n8n übernommen (Workflow „Zahlung“ inaktiv), Credential „StepSales Stripe Webhook Test“ zugeordnet; eine Test-Zustellung von Stripe steht aus.
 
 ## Verworfene Alternativen
 

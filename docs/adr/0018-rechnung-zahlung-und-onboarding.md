@@ -62,7 +62,7 @@ Nicht geprüft: ob Stripe dem Zahlungsbeleg das Rechnungs-PDF anhängt; ob ein W
 
 ## Ergänzung 2026-12-22 (#232)
 
-„Signaturgeprüft“ in Punkt 3 ist seit 2026-12-22 im Quelltext umgesetzt; vorher prüfte der Workflow nur über die Abfrage des Events bei Stripe. Einzelheiten: [ADR-0006](0006-zahlungsstatus-nur-per-stripe-webhook.md), Ergänzung 2026-12-22.
+„Signaturgeprüft“ in Punkt 3 ist seit 2026-12-22 in n8n und im Quelltext umgesetzt (Workflow „Zahlung“ inaktiv); vorher prüfte der Workflow nur über die Abfrage des Events bei Stripe. Einzelheiten: [ADR-0006](0006-zahlungsstatus-nur-per-stripe-webhook.md), Ergänzung 2026-12-22.
 
 ## Verworfene Alternativen
 
