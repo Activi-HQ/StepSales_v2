@@ -868,9 +868,11 @@ const qualityMs = (value) => (value === null || value === undefined ? '–' : `$
 
 /** Lädt die Kachel von /api/quality. Ohne gültige Antwort bleibt ein früherer Stand; ohne Stand bleibt sie aus. */
 async function loadQuality() {
+  const scope = state.scope;
   try {
-    const response = await fetch(`/api/quality?scope=${encodeURIComponent(state.scope)}`, { redirect: 'manual', cache: 'no-store' });
+    const response = await fetch(`/api/quality?scope=${encodeURIComponent(scope)}`, { redirect: 'manual', cache: 'no-store' });
     const body = response.ok ? await response.json() : null;
+    if (scope !== state.scope) return; // Filter inzwischen gewechselt: Antwort gehört nicht mehr hierher
     if (body && body.page === 'quality' && Array.isArray(body.rows)) state.quality = body;
   } catch { /* wie oben: letzter Stand bleibt */ }
   drawQuality();
@@ -939,6 +941,8 @@ async function start() {
 
 document.querySelectorAll('input[name="scope"]').forEach((input) => input.addEventListener('change', () => {
   state.scope = input.value;
+  state.quality = null; // Zahlen des vorigen Filters nicht stehen lassen
+  drawQuality();
   load();
 }));
 $('refresh').addEventListener('click', () => { load(); loadControl(); loadProposals(true); schedule(); });

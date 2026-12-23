@@ -132,6 +132,9 @@ const ads = {};
 ['Lookup: find postings', 'Link: find posting'].forEach((n) => rows(n).forEach((r) => { ads[r.id] = r; }));
 const adOf = (l) => ads[[].concat(l['Anzeige'] || [])[0]] || {};
 const adUrl = (l) => { const u = String(adOf(l)['URL'] || '').trim(); return /^https?:[/][/]\\S+$/.test(u) ? u : null; };
+// #499: TheirStack-Zahlen der verknüpften Anzeige; leer oder ungültig (z. B. Apify) = null.
+const adCount = (l) => { const n = adOf(l)['Anzahl Anzeigen 30 Tage']; return Number.isInteger(n) && n >= 0 ? n : null; };
+const adStand = (l) => { const s = String(adOf(l)['Anzahl Anzeigen Stand'] || '').trim(); return /^\\d{4}-\\d{2}-\\d{2}$/.test(s) ? s : null; };
 const view = (l, match) => ({
   lead_id: l.id,
   match: match,
@@ -143,6 +146,8 @@ const view = (l, match) => ({
   anzeigen_datum: l['Anzeigen-Datum'] || null,
   anzeigen_text: String(adOf(l)['Anzeigentext'] || '').trim().slice(0, AD_TEXT_MAX) || null,
   anzeigen_url: adUrl(l),
+  anzeigen_anzahl_30_tage: adCount(l),
+  anzeigen_anzahl_stand: adStand(l),
   status: l['Status'] || 'new',
   naechster_schritt: l['Nächster Schritt'] || null,
   interesse: l['Interesse'] || null,
@@ -310,8 +315,8 @@ const lookupFind = node({
 const lookupFindPostings = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Lookup: find postings', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', notes: 'Text und Link der verknüpften Stellenanzeige (#152). Zusatz: Ein Fehler hier verhindert die Zuordnung des Anrufers nicht.', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_ANZEIGEN, returnAll: true,
-  filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Lookup: find caller').all().concat($('Lookup: find leads').all()).map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL'] } }, credentials: AT }
+  config: { name: 'Lookup: find postings', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', notes: 'Text, Link und TheirStack-Zahlen der verknüpften Stellenanzeige (#152, #499). Zusatz: Ein Fehler hier verhindert die Zuordnung des Anrufers nicht.', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_ANZEIGEN, returnAll: true,
+  filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Lookup: find caller').all().concat($('Lookup: find leads').all()).map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL', 'Anzahl Anzeigen 30 Tage', 'Anzahl Anzeigen Stand'] } }, credentials: AT }
 });
 
 const lookupBuild = node({
@@ -402,8 +407,8 @@ const linkGetLead = node({
 const linkFindPosting = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Link: find posting', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', notes: 'Text und Link der verknüpften Stellenanzeige (#152). Zusatz: Ein Fehler hier verhindert die Zuordnung des Anrufers nicht.', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_ANZEIGEN, returnAll: true,
-  filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Link: get lead').all().map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL'] } }, credentials: AT }
+  config: { name: 'Link: find posting', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', notes: 'Text, Link und TheirStack-Zahlen der verknüpften Stellenanzeige (#152, #499). Zusatz: Ein Fehler hier verhindert die Zuordnung des Anrufers nicht.', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_ANZEIGEN, returnAll: true,
+  filterByFormula: expr("OR(RECORD_ID()='none'{{ $('Link: get lead').all().map(i => String([].concat((i.json.fields || i.json)['Anzeige'] || [])[0] || '').replace(/[^A-Za-z0-9]/g, '')).filter(Boolean).map(id => \", RECORD_ID()='\" + id + \"'\").join('') }})"), options: { fields: ['Anzeigentext', 'URL', 'Anzahl Anzeigen 30 Tage', 'Anzahl Anzeigen Stand'] } }, credentials: AT }
 });
 
 const linkBuild = node({

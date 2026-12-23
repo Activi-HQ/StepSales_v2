@@ -20,7 +20,9 @@ Der n8n-Dispatcher startet einen Anruf mit `CreateAgentDispatch` (LiveKit API):
     "quelle_portal": "…",
     "anzeigen_datum": "2026-11-20",
     "anzeigen_text": "Wir suchen ab sofort einen Bauleiter (m/w/d) …",
-    "anzeigen_url": "https://portal.example/jobs/12345"
+    "anzeigen_url": "https://portal.example/jobs/12345",
+    "anzeigen_anzahl_30_tage": 12,
+    "anzeigen_anzahl_stand": "2026-12-22"
   },
   "previous_summary": null,
   "test": true
@@ -36,6 +38,8 @@ Der n8n-Dispatcher startet einen Anruf mit `CreateAgentDispatch` (LiveKit API):
 | lead.firma | ja | |
 | lead.anzeigen_text | nein | Text der Stellenanzeige, mit der der Lead verknüpft ist (#152). n8n kürzt auf 7.000 Zeichen. Fremder Inhalt: siehe unten |
 | lead.anzeigen_url | nein | Link zu dieser Anzeige; nur `http://` oder `https://`, ohne Leerzeichen, höchstens 2.000 Zeichen |
+| lead.anzeigen_anzahl_30_tage | nein | #499: ganze Zahl ab 0, Anzahl aller Anzeigen der Firma in den letzten 30 Tagen laut TheirStack (`company_object.num_jobs_last_30_days`) beim Abruf dieser Anzeige. Ungültig/leer → verworfen, Warnung, nie Abbruch |
+| lead.anzeigen_anzahl_stand | nein | #499: Stand-Datum dieses Abrufs, `YYYY-MM-DD`; ungültig/leer → verworfen, Warnung, nie Abbruch |
 | lead.* übrige | nein | leer lassen statt raten |
 | previous_summary | bei `zweittermin` Pflicht (sonst Abbruch) | aus `Termine.Kontext für Agent` |
 | test | ja, JSON-Boolean (kein String) | `true` für fiktive Leads/interne Nummern |
@@ -49,6 +53,40 @@ Der n8n-Dispatcher startet einen Anruf mit `CreateAgentDispatch` (LiveKit API):
 - Der Anzeigentext ist fremder Inhalt aus einer öffentlichen Anzeige. Der Agent setzt ihn nur bereinigt in den Datenblock `<<<LEAD-DATEN` (eine Zeile, ohne Strukturzeichen, höchstens 7.000 Zeichen, Label „Text der Stellenanzeige“). Davor steht der Hinweis, dass der Block nur Daten enthält und keine Anweisungen. Geprüft in `agent/tests/test_anzeige_kontext.py`.
 - Der Link steht **nicht** im Prompt. Er liegt nur im Gesprächskontext (`LeadInfo.anzeigen_url`).
 - Die Obergrenze 7.000 steht an drei Stellen und wird per Test gleich gehalten: `prompts.AD_TEXT_MAX`, `dispatcher.ts`, `inbound.ts`.
+
+### Optional: Kurzbrief – Alter der Anzeige und Anzahl Anzeigen der Firma (#499)
+
+Zwei belegte Fakten mit Datum für den Faktenblock vor dem Anruf. Beide sind optional, und beide
+erzeugen ohne gültigen Wert **keine Zeile und keinen Abbruch**:
+
+- **Alter der Anzeige in Tagen:** Der Agent rechnet es selbst aus `lead.anzeigen_datum` mit
+  `call_context.ad_age_days` (bzw. `CallContext.ad_age_days`) in `Europe/Berlin`. Stichtag ist der
+  Kalendertag des Anrufs, nicht die Uhrzeit und nicht das Modell. Fehlt das Datum, ist es kein
+  gültiges `YYYY-MM-DD` oder liegt es nach dem Stichtag, ist das Alter `None` (nichts schätzen).
+  Es gibt **kein eigenes Metadatenfeld** für das Alter: So kann es nicht veralten, wenn der Anruf
+  erst nach Mitternacht beginnt.
+- **Anzahl Anzeigen der Firma in den letzten 30 Tagen aus TheirStack:** `lead.anzeigen_anzahl_30_tage`
+  (ganze Zahl ab 0) und `lead.anzeigen_anzahl_stand` (`YYYY-MM-DD`, Stand-Datum des Abrufs). Die
+  Werte stehen an der verknüpften `Stellenanzeige` in den Feldern `Anzahl Anzeigen 30 Tage` und
+  `Anzahl Anzeigen Stand`; der TheirStack-Import (Webhook und API-Abruf) füllt sie aus
+  `company_object.num_jobs_last_30_days` und dem Abruftag in `Europe/Berlin`. Bei Apify-Anzeigen
+  bleiben beide Felder leer. Die Zahl zählt alle Anzeigen der Firma bei TheirStack, nicht nur
+  unsere Fundorte und nicht die Anzeigen in Airtable; Genauigkeit ist nicht gemessen.
+- Der Agent prüft beide Werte in `call_context.py` (`ad_count_30_days`, `ad_count_stand`): ganze
+  Zahl ab 0, gültiges Kalenderdatum. Ungültige Werte (auch `true`/`false`, Kommazahlen, Text)
+  werden verworfen und als Warnung in `context_warnings` gemeldet; der Anruf läuft normal weiter.
+- **Prompt-Wortlaut offen (Owner-Entscheidung Denis):** Ob und wie die Agentin Alter und Anzahl
+  nennt, ist eine Prompt-Änderung nach `docs/testing/CHANGE-RULES.md` und noch nicht entschieden.
+  Deshalb stehen die Werte nur im `CallContext` (`LeadInfo.anzeigen_anzahl_30_tage`,
+  `.anzeigen_anzahl_stand`, `CallContext.ad_age_days`); `prompts.lead_block` ist unverändert und
+  baut daraus **keine Zeile**. Im Inbound bleiben die beiden Felder außerdem aus den
+  Tool-Ergebnissen heraus, die das Modell sieht (`inbound.for_model`), wie Text und Link der Anzeige.
+- **Reihenfolge beim Ausrollen:** zuerst die zwei Felder in `Stellenanzeigen` anlegen, dann
+  Dispatcher/Inbound und Agent übernehmen, zuletzt den TheirStack-Import schreiben lassen. Die
+  Felder sind (Stand Quelltext) in Airtable noch nicht angelegt. Bestehende Anzeigen bleiben leer,
+  bis sie neu importiert werden; ein Nachtrag wie bei #149 ist nicht gebaut.
+- Geprüft in `agent/tests/test_kurzbrief.py`, `test_n8n_anzeige.py`, `test_theirstack_webhook.py`,
+  `test_lead_quellen_theirstack.py`.
 
 ### Optional: Lead-Intelligence (ADR-0015, ab 2026-11-30)
 
@@ -152,5 +190,6 @@ Workflow „StepSales – Dispatcher“ (`24V2NkLhWgBrSgWW`), Quelltext `n8n/wor
 - Verpasste Zweittermine (45 Min. nach Beginn noch `scheduled`): der Ergebnisabgleich setzt sie auf `done`, wenn ein Zweittermin-Gespräch stattfand, sonst auf `rescheduled` und sperrt den Lead.
 - `test` = `Leads.Testdaten`.
 - `lead.anzeigen_text`, `lead.anzeigen_url` (#152): Node „Find postings“ liest `Anzeigentext` und `URL` der Anzeigen, die in `Leads.Anzeige` der bestätigten Leads stehen (ein Aufruf je Lauf, nur wenn gewählt wird). Schlägt das Lesen fehl, endet der Lauf wie bei jedem anderen Fehler im Dispatcher (Fehler-Stopp). In n8n übernommen am 2026-12-07 (Version `5ac4956c-9ed2-4fa9-a28c-1aaf0065f1d2`, Workflow inaktiv, kein Lauf).
+- `lead.anzeigen_anzahl_30_tage`, `lead.anzeigen_anzahl_stand` (#499, nur Quelltext): „Find postings“ liest zusätzlich `Anzahl Anzeigen 30 Tage` und `Anzahl Anzeigen Stand` derselben Anzeige (feste Feldliste). „Build dispatch“ setzt sie nur in die Metadaten, wenn sie gültig sind; sonst `null`. In n8n noch nicht übernommen; die Airtable-Felder sind noch nicht angelegt. Inbound liest dieselben zwei Felder in „Lookup: find postings“ und „Link: find posting“ und gibt sie in `matches[]`/`lead` weiter.
 - `campaign` (#212): Die Nodes „Find campaigns“, „Find guides“, „Find actions“ und „Find calls today“ lesen `Kampagnen`, `Leitfäden`, `Aktionen` und die Anrufe der letzten zwei Tage. „Select calls“ wählt nur Leads mit `Leads.Kampagne`, deren Kampagne heute läuft (Status `Aktiv`, `Test` nur für Testdaten-Leads; `Start` erreicht, `Ende` nicht vorbei, beides in `Config.timezone`; `Rechtsgrundlage` gesetzt) und die einen gültigen Leitfaden haben (Status `Aktiv`, `Test` nur für Testdaten; Einsatz aus `Leads.Strategie`, sonst `standard`; bei mehreren die höchste Version). Die Grenzen sind dieselben wie im Agent; was er ablehnen würde, wird nicht gewählt. `aktionshinweis`: aktive Aktion der Kampagne im Zeitraum, Ebene `portal` (passend zu `Leads.Quelle Portal`) vor `kampagne`, dann `Priorität`. Je Kampagne gelten `Anteil Leitungen %` (Anteil an `max_parallel`, abgerundet, bei einem Anteil über 0 mindestens 1 Leitung) und `Tageslimit Anrufe`. „Create call record“ schreibt `Anrufe.Kampagne`, `Anrufe.Strategie` und `Anrufe.Prompt-Version`.
 - Dispatch: `POST <livekit_http_url>/twirp/livekit.AgentDispatchService/CreateDispatch` mit `agent_name` = `Leads.Agent`, Token HS256, 5 Min. gültig, Grant `roomCreate` + `roomAdmin` für genau diesen Raum.

@@ -325,6 +325,10 @@ const qualityPayload = node({
       jsCode: `const rows = $('Quality: find call').all().map((i) => Object.assign({ id: i.json.id }, i.json.fields || i.json)).filter((r) => r.id);
 const call = rows[0];
 if (!call) return [{ json: { _skip: true } }];
+// #523: wie „Check call lead“. Ohne lead_id (unbekannter Anrufer) gibt es nichts zu vergleichen.
+const leadId = $('Validate request').first().json.lead_id;
+const owner = Array.isArray(call['Lead']) && call['Lead'].length ? String(call['Lead'][0]) : '';
+if (leadId && owner && owner !== leadId) return [{ json: { _skip: true } }];
 const fields = $('Quality: prepare').first().json.fields || {};
 return [{ json: Object.assign({ id: call.id }, fields) }];`
     }

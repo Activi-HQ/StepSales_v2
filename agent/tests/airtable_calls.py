@@ -492,6 +492,8 @@ _REPORT = (
     "Find payments",
     "Find paid offers",
     "Find errors",
+    # #313: Kennzahlen, eigene Abfrage über denselben Zeitraum.
+    Step("Find call quality", pages="pc"),
     "Find campaigns",
     "Find guides",
     "Find actions",

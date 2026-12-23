@@ -19,7 +19,14 @@ from typing import Any
 from livekit.agents import RunContext, function_tool
 from livekit.agents.llm import ToolError
 
-from .call_context import CallContext, LeadInfo, ad_text, ad_url
+from .call_context import (
+    CallContext,
+    LeadInfo,
+    ad_count_30_days,
+    ad_count_stand,
+    ad_text,
+    ad_url,
+)
 from .campaign import Campaign, CampaignError, call_labels, parse_campaign
 from .hormones import HormoneController
 from .n8n_client import InboundClient, ToolsClient
@@ -158,7 +165,9 @@ def _lines(value: Any) -> list[str]:
     return []
 
 
-_AD_KEYS = ("anzeigen_text", "anzeigen_url")
+# Fremder Anzeigentext, Link und die TheirStack-Fakten (#499) gehen nur über den Datenblock in
+# den Prompt, nicht roh als Tool-Ergebnis ans Modell; ihre Prompt-Zeile ist noch offen.
+_AD_KEYS = ("anzeigen_text", "anzeigen_url", "anzeigen_anzahl_30_tage", "anzeigen_anzahl_stand")
 
 
 def _without_ad(lead: Any) -> Any:
@@ -195,6 +204,8 @@ def match_to_context(call_id: str, caller_number: str, match: dict[str, Any] | N
         anzeigen_datum=m.get("anzeigen_datum") or None,
         anzeigen_text=ad_text(m.get("anzeigen_text")),
         anzeigen_url=ad_url(m.get("anzeigen_url")),
+        anzeigen_anzahl_30_tage=ad_count_30_days(m.get("anzeigen_anzahl_30_tage")),
+        anzeigen_anzahl_stand=ad_count_stand(m.get("anzeigen_anzahl_stand")),
     )
     return CallContext(
         call_id=call_id,

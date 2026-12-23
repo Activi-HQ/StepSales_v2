@@ -374,6 +374,20 @@ def test_quality_payload_updates_found_call_and_skips_missing_call() -> None:
     assert found["Antwortzeit Median ms"] == 1070
     missing = _quality_nodes(src, args, [])
     assert missing == {"_skip": True}
+    # #523: Der Anruf gehört zu einem anderen Lead, also nichts schreiben.
+    row = {"id": "recCALL0000000001", "Lead": ["recTESTLEAD000001"]}
+    payload = extract_js(src, "Quality: payload")
+    for lead_id, skipped in (
+        ("recTESTLEAD000001", False),
+        ("", False),
+        ("recTESTLEAD000002", True),
+    ):
+        nodes = {
+            "Validate request": [_validate(src, lead_id=lead_id)],
+            "Quality: prepare": [prep],
+            "Quality: find call": [row],
+        }
+        assert first_json(run_node(payload, nodes=nodes)).get("_skip", False) is skipped
     # payload braucht nur das Ergebnis des prepare-Nodes, der Test oben nutzt ihn direkt
     assert prep["_valid"] is True
 
@@ -476,7 +490,7 @@ def test_tagesbericht_reports_quality_per_role_and_campaign() -> None:
             "Ergebnis": "closed",
         },
     ]
-    text = _camp_report(src, Find_calls=calls, now=TODAY)["text"]
+    text = _camp_report(src, Find_calls=calls, Find_call_quality=calls, now=TODAY)["text"]
     assert "Gesprächsqualität (Anrufe mit Kennzahlen, 09.12.2026):" in text
     # Median aus den Anruf-Medianen: (1000 + 1400) / 2 = 1200, Max = 2000, Summen über beide Anrufe.
     assert (
@@ -498,6 +512,9 @@ def test_tagesbericht_and_agent_tools_read_and_write_the_quality_fields() -> Non
     for field in QUALITY_FIELDS[1:]:
         assert f"'{field}'" in src, field
         assert field in tools, field
-    # Tagesbericht fragt die Felder beim Lesen der Anrufe ab.
+    # Eigene, tolerante Abfrage: Fehlende Felder halten den Bericht nicht auf.
+    calls = src[src.index("name: 'Find calls'") : src.index("const findOffers")]
+    assert "Antwortzeit" not in calls
+    assert "onError: 'continueRegularOutput'" in src[src.index("name: 'Find call quality'") :][:200]
     assert "'Antwortzeit Median ms', 'Antwortzeit Max ms'" in src
     assert "'Tool-Fehler', 'Tool-Ausfälle'" in src

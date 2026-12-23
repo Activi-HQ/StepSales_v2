@@ -752,6 +752,19 @@ test('Übersicht: fehlt die Qualitätsantwort, bleibt die Kachel aus und die Üb
   });
 });
 
+test('Übersicht: Gesprächsqualität zeigt nach einem Filterwechsel nie die Zahlen des vorigen Filters', async () => {
+  await withoutUnhandled(async () => {
+    const ui = boot();
+    await ui.settled();
+    assert.equal(ui.byId('quality-card').hidden, false);
+    // Wechsel während der Abruf läuft: Die späte Antwort zum alten Filter wird verworfen.
+    ui.run("state.quality = null; globalThis.late = loadQuality(); state.scope = 'live';");
+    await ui.run('late');
+    assert.equal(ui.run('state.quality'), null);
+    assert.deepEqual(ui.errors, []);
+  });
+});
+
 // ---- Übersicht: Zahl der offenen Vorschläge zu den Suchbegriffen (#284) ----
 
 const OPEN = '/api/jobgroups/open';

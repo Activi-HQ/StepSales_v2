@@ -4,6 +4,34 @@ Stand: 2026-12-22 (Alert und Tagesbericht veröffentlicht) · Stand je Workflow 
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
+## Quelltext weiter als n8n: Kurzbrief (#499, 2026-12-23)
+
+Nur Quelltext, **nicht in n8n**; die zwei Airtable-Felder sind **noch nicht angelegt**. Die Agentin
+bekommt vor dem Anruf das Alter der Anzeige in Tagen (im Agent-Code aus `Leads.Anzeigen-Datum`
+gerechnet, `Europe/Berlin`, Stichtag = Tag des Anrufs) und die Anzahl aller Anzeigen der Firma bei
+TheirStack in den letzten 30 Tagen mit Stand-Datum des Abrufs.
+
+| Workflow | Änderung |
+| --- | --- |
+| TheirStack-Import | „Aufbereiten“ nimmt `company_object.num_jobs_last_30_days` (`extra.posting_count_30d`) und den Abruftag in `Europe/Berlin`; „Anzeigen vorbereiten“ schreibt `Stellenanzeigen.Anzahl Anzeigen 30 Tage` und `Anzahl Anzeigen Stand`, nur bei gültiger ganzer Zahl ab 0 und vorhandenem Datum. Fehlt der Wert oder ist er ungültig, bleiben beide Felder leer; die Anzeige wird trotzdem gespeichert |
+| Lead-Quellen (TheirStack) | dieselben zwei Felder, gleicher Code in „Anzeigen vorbereiten“ (Test hält beide gleich) |
+| Lead-Quellen (Apify) | unverändert; Apify-Anzeigen haben die zwei Felder nicht, bleiben also leer |
+| Dispatcher | „Find postings“ liest die zwei Felder an der verknüpften Anzeige mit fester Feldliste; „Build dispatch“ setzt `lead.anzeigen_anzahl_30_tage` und `lead.anzeigen_anzahl_stand` gültig in die Metadaten, sonst `null` |
+| Inbound | „Lookup: find postings“ und „Link: find posting“ lesen die zwei Felder; `matches[]`/`lead` tragen `anzeigen_anzahl_30_tage` und `anzeigen_anzahl_stand`, ungültig/leer → `null` |
+
+- **Agent:** `call_context.py` prüft die zwei Werte (ganze Zahl ab 0, `YYYY-MM-DD`), verwirft
+  Ungültiges mit Warnung und bricht nie ab. `CallContext.ad_age_days` rechnet das Alter in
+  `Europe/Berlin` aus `anzeigen_datum`. `inbound.for_model` nimmt die zwei Werte aus den
+  Tool-Ergebnissen heraus.
+- **Prompt:** unverändert. Ob und wie die Agentin Alter und Anzahl nennt, ist Owner-Entscheidung
+  (Denis, Prompting, `docs/testing/CHANGE-RULES.md`); bis dahin baut `prompts.lead_block` keine
+  Zeile und `prompts.py` ist unverändert.
+- **Reihenfolge:** erst Felder in `Stellenanzeigen` anlegen („bestätige“), dann Agent und
+  Dispatcher/Inbound übernehmen, zuletzt TheirStack-Import schreiben lassen. Bestehende Anzeigen
+  bleiben leer, bis sie erneut importiert werden.
+- Tests: `agent/tests/test_kurzbrief.py`, `test_n8n_anzeige.py`, `test_theirstack_webhook.py`,
+  `test_lead_quellen_theirstack.py`, `test_lead_quellen.py`, `test_n8n_loeschfrist.py`.
+
 ## Quelltext weiter als n8n: Fehler der Agentin (#697, 2026-12-22)
 
 Nur Quelltext, **nicht in n8n**. „Agent-Tools“, neuer Zweig zwischen „Request valid?“ und „Load config“:
@@ -29,13 +57,13 @@ Nur Quelltext, **nicht in n8n übernommen, nicht veröffentlicht, nicht live gep
 | Quality: prepare (Code) | prüft die Zahlen (ganze Zahl ≥ 0) und die Session-ID (`RM_…`); ohne Messwert bleiben Median/Max leer; bei ungültigen Argumenten 400 `bad_request` |
 | Quality valid? / Respond quality bad | 200-Antwort mit den Feldern oder 400 |
 | Quality: find call (Airtable) | sucht den Anruf über `Call-ID`, `onError: continueRegularOutput` |
-| Quality: payload (Code) / Quality: call found? | baut die Aktualisierung oder meldet `stored: false` |
+| Quality: payload (Code) / Quality: call found? | baut die Aktualisierung; ohne Anruf oder wenn der Anruf zu einem anderen Lead gehört (#523), `stored: false` |
 | Quality: update call (Airtable) | schreibt die acht Felder per ID-Abgleich in `Anrufe`, `onError: continueRegularOutput` (ein Schreibfehler löst nicht den Fehler-Stopp aus) |
 | Respond quality / Respond quality missing | `{"ok": true, "data": {"stored": …}}` |
 
 „Validate request“ führt das Tool in `TOOLS` und erlaubt wie bei `report_error` eine leere `lead_id` (unbekannter Anrufer). Feldnamen und Platzhalter-IDs stehen in [`airtable/schema.md`](../../airtable/schema.md), „Gesprächsqualität je Anruf“; die Felder sind in Airtable noch nicht angelegt.
 
-**„Tagesbericht“ (`src/tagesbericht.ts`):** „Find calls“ liest zusätzlich die acht Qualitätsfelder. „Build report“ hängt je Rolle (Ausgehend/Eingehend) und Kampagne eine Zeile mit Median (aus den Anruf-Medianen), Maximum, Messwerten, Antworten, Überlappungen, Tool-Fehlern und Tool-Ausfällen an, sobald echte Anrufe des Zeitraums Kennzahlen tragen. Ohne Kennzahlen bleibt der Text wie bisher. Ein Fehler beim Lesen (etwa weil Felder fehlen) hält den Bericht nicht auf; die Qualitätszeilen fehlen dann.
+**„Tagesbericht“ (`src/tagesbericht.ts`):** Der eigene Node „Find call quality“ liest die Qualitätsfelder. „Build report“ hängt je Rolle (Ausgehend/Eingehend) und Kampagne eine Zeile mit Median (aus den Anruf-Medianen), Maximum, Messwerten, Antworten, Überlappungen, Tool-Fehlern und Tool-Ausfällen an, sobald echte Anrufe des Zeitraums Kennzahlen tragen. Ohne Kennzahlen bleibt der Text wie bisher. Ein Fehler beim Lesen (etwa weil Felder fehlen) hält den Bericht nicht auf; die Qualitätszeilen fehlen dann.
 
 **Übernahme (offen, je mit „bestätige“):** zuerst die acht Felder in Airtable anlegen und echte Feld-IDs in `airtable/schema.json`/`schema.md` eintragen, dann „Agent-Tools“ und „Tagesbericht“ nach n8n übernehmen (Rückfall-Commit), dann die Agents deployen. Danach B01-Rauchtest und Abgleich mit Agent Insights an derselben Session-ID (`RM_…`). Ein Lauf mit dem neuen Stand steht aus.
 

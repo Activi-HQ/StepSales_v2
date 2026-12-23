@@ -65,8 +65,7 @@ const findCalls = node({
   version: 2.2,
   config: {
     name: 'Find calls', executeOnce: true, alwaysOutputData: true,
-    notes: '#313: liest zusätzlich die acht Qualitätsfelder je Anruf (Antwortzeit, Antworten, Überlappungen, Tool-Fehler/-Ausfälle). Fehlen sie in Airtable noch, meldet die Abfrage einen Fehler; der Bericht zählt dann wie bisher.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("AND(IS_AFTER({Start}, DATETIME_PARSE('{{ $('Report window').first().json.from }}')), IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Report window').first().json.to }}')))"), options: { fields: ['Typ', 'Ergebnis', 'Dauer Sek', 'Agent', 'Testdaten', 'Kampagne', 'Antwortzeit Median ms', 'Antwortzeit Max ms', 'Antwortzeit Messwerte', 'Antworten Agentin', 'Überlappungen', 'Tool-Fehler', 'Tool-Ausfälle'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("AND(IS_AFTER({Start}, DATETIME_PARSE('{{ $('Report window').first().json.from }}')), IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Report window').first().json.to }}')))"), options: { fields: ['Typ', 'Ergebnis', 'Dauer Sek', 'Agent', 'Testdaten', 'Kampagne'] } },
     credentials: AT
   },
   output: [{ json: {} }]
@@ -128,6 +127,18 @@ return [{ json: { formula: formula, offers: uniq.length } }];`
     }
   },
   output: [{ json: { formula: "RECORD_ID()='none'", offers: 0 } }]
+});
+
+// #313: eigene Abfrage, damit fehlende Felder in Airtable nur die Qualitätszeilen kosten, nicht den Bericht.
+const findQuality = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find call quality', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("AND(IS_AFTER({Start}, DATETIME_PARSE('{{ $('Report window').first().json.from }}')), IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Report window').first().json.to }}')))"), options: { fields: ['Typ', 'Agent', 'Testdaten', 'Kampagne', 'Antwortzeit Median ms', 'Antwortzeit Max ms', 'Antwortzeit Messwerte', 'Antworten Agentin', 'Überlappungen', 'Tool-Fehler', 'Tool-Ausfälle'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
 });
 
 const findPaidOffers = node({
@@ -325,7 +336,7 @@ const qCampaignName = (id) => {
   return c ? (String(c['Kampagne'] || '').slice(0, 80) || String(c['Kampagnen-ID'] || id)) : (id || 'ohne Kampagne');
 };
 const qGroups = {};
-realCalls.filter(hasQuality).forEach((c) => {
+rows('Find call quality').filter(real).filter(hasQuality).forEach((c) => {
   const role = c['Typ'] === 'inbound' || c['Agent'] === 'stepsales-inbound' ? 'inbound' : 'outbound';
   const cid = [].concat(c['Kampagne'] || [])[0] || '';
   const key = role + '|' + cid;
@@ -776,7 +787,7 @@ const sendBranch = sendMail.to(hasTelegram.onTrue(sendTelegram));
 
 export default workflow('stepsales-tagesbericht', 'StepSales – Tagesbericht')
   .add(daily)
-  .to(reportWindow.to(loadConfig.to(findCalls.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findOfferable.to(findTestCalls.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
+  .to(reportWindow.to(loadConfig.to(findCalls.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findQuality.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findOfferable.to(findTestCalls.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
     .onTrue(writeNotices.to(sendBranch))
-    .onFalse(sendBranch))))))))))))))))))))))
+    .onFalse(sendBranch)))))))))))))))))))))))
   .add(note);
