@@ -620,12 +620,12 @@ Die neuen Formen ohne Anrede gelten nur, wenn der Name wie eine Person aussieht:
 - Übernahme nach n8n: „Lead-Quellen (TheirStack)“, „Leads aus Firmen“, „TheirStack-Import“ betten `lead-core` ein.
 - Bestand nachtragen: Der Einmal-Workflow „Anzeigentext nachtragen“ liest `Kontakt Name` nicht neu aus dem gespeicherten Text. Ein Nachtrag für `Stellenanzeigen.Kontakt Name` (und danach `Leads.Ansprechpartner`) ist nicht gebaut. Ein Probelauf ohne Schreiben würde auch die Quote über alle Anzeigen messen.
 
-## Quelltext weiter als n8n: Höchstrabatt je Kanal (#460, 2026-12-22)
+## Höchstrabatt je Kanal (#460, 2026-12-22): in n8n übernommen
 
-**Nur Quelltext. In n8n und in Airtable ist nichts geändert.** Entscheidung Denis (Chat, 2026-12-22, 15:40 und 15:45 Uhr): Rabatt auf Kanäle ist erlaubt, mit eigenem Prozentsatz je Kanal in Airtable, nie unter Einkaufspreis. Ersetzt für den Rabatt die Entscheidung vom 2026-12-16 unten.
+**„Agent-Tools“ enthält die Regel seit der Übernahme von `main` `61e8edc` (2026-12-22, Abschnitt oben).** Entscheidung Denis (Chat, 2026-12-22, 15:40 und 15:45 Uhr): Rabatt auf Kanäle ist erlaubt, mit eigenem Prozentsatz je Kanal in Airtable, nie unter Einkaufspreis. Ersetzt für den Rabatt die Entscheidung vom 2026-12-16 unten.
 
 - „Agent-Tools“: neue Hilfsfunktion `kanalMaxRabatt` (liest `Kanäle.Max Rabatt %`; leer oder unlesbar = 0; läge der Rabatt unter `Einkauf netto`, ebenfalls 0). `create_offer` lehnt mehr ab (`discount_too_high`, bei 0 `discount_not_allowed`); bei mehreren Kanälen zählt der kleinste Wert. `kanaele_empfehlen` und `kanal_suchen` liefern `max_rabatt_prozent`. Aktionen gelten weiter nicht für Kanäle.
-- **Reihenfolge, je mit „bestätige“:** 1. Feld `Max Rabatt %` (Zahl) in `Kanäle` anlegen (**erledigt am 2026-12-22**, noch ohne Werte). 2. „Agent-Tools“ übernehmen. 3. Agent deployen. Fehlt das Feld noch, läuft alles weiter, nur ohne Rabatt („Offer: find channels“ liest deshalb ohne Feldliste).
+- **Reihenfolge, je mit „bestätige“:** 1. Feld `Max Rabatt %` (Zahl) in `Kanäle` anlegen (**erledigt am 2026-12-22**, noch ohne Werte). 2. „Agent-Tools“ übernehmen (**erledigt am 2026-12-22**). 3. Agent deployen (**erledigt am 2026-12-22**, `435db08`, [`deploy.md`](../../docs/runbooks/deploy.md)). Offen: Werte je Kanal (Denis), Test V08. Ohne Wert läuft alles weiter, nur ohne Rabatt.
 - Rechnung und Angebotsmail kennen den Rabatt schon (`Rabatt`, `Rabattgrund`, `Endpreis`).
 - Tests: `agent/tests/test_n8n_workflows.py` (`test_offer_channel_discount_*`), `test_web_test.py`. Rückfall: vorherige Version in n8n; oder `Max Rabatt %` leeren, dann gibt es sofort keinen Rabatt mehr.
 
