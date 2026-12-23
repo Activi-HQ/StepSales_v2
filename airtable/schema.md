@@ -27,7 +27,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Tabelle | ID | Zweck | Schreibt |
 | --- | --- | --- | --- |
 | Leads | `tblaT64e3mBSfULhx` | Firma, Ansprechpartner, Qualifizierung, Status, Wähl-Steuerung | Import (später), n8n Tools, Dispatcher |
-| Pakete | `tblKplkdKcvxC3Lvy` | Verkaufbare Pakete, Preise, Rabattgrenze | Owner (manuell) |
+| Pakete | `tblKplkdKcvxC3Lvy` | Nur noch Altbestand (#440): kein Workflow liest die Tabelle mehr; Löschung erst nach ausdrücklicher Freigabe des Owners | Owner (manuell) |
 | Einkaufspreise | `tblsKvhXlbRPNCZA3` | Einkaufspreise je Portal/Leistung über Stellencockpit, nur intern | Owner (manuell) |
 | Anrufe | `tblOX9jhoT5mr49jh` | Ein Datensatz je Anrufversuch | Dispatcher, `log_call_outcome` |
 | Angebote | `tblysTSwcnTCjcd9p` | Angebote inkl. serverseitigem Endpreis | `create_offer` |
@@ -270,7 +270,7 @@ Angelegt am 2026-12-08 („bestätige“ von Adel im Chat); `schema.json` nachge
 | Angebote | `Kanäle` (`flduGxPOKGpBLGTCI`) | Link zu `Kanäle`, mehrere | Agent-Tools (`create_offer` mit `kanal_ids`) | welche Kanäle das Angebot enthält |
 | Angebote | `Positionen` (`fldkt3ubmYJ87wQVX`) | langer Text | Agent-Tools | JSON `[{kanal_id, name, laufzeit_tage, preis_netto}]`: Verkaufspreise zum Zeitpunkt des Angebots. Mail (`offer_v1`) und Rechnung („Zahlung“: eine Position je Kanal, Rabatt als Minus-Position) lesen nur dieses Feld, nie den aktuellen Katalog. Kein Einkaufspreis. |
 
-24. **Paket oder Kanäle:** Ein Angebot hat entweder `Paket` oder `Kanäle`/`Positionen`, nie beides. Pakete bleiben bis zum Go-Live parallel (#136).
+24. **Nur Kanäle:** Neue Angebote haben `Kanäle` und `Positionen`; `create_offer` nimmt nur `kanal_ids` und lehnt `package_id` mit `package_not_supported` ab (#440). Das alte Feld `Angebote.Paket` ist nur noch Altbestand.
 
 ## Onboarding und Monitoring (ADR-0018, ADR-0019, angelegt 2026-12-01, Issue #61)
 
@@ -564,11 +564,11 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 | `Lead-Regeln.Kampagne` | `Kampagnen` | `Lead-Regeln` | Genau eine Kampagne je Regel |
 | `Aktionen.Kampagne` | `Kampagnen` | `Aktionen` | Genau eine Kampagne je Aktion |
 | `Aktionen.Kanäle` | `Kanäle` | `Aktionen` | Nur bei „kanal“ |
-| `Aktionen.Pakete` | `Pakete` | `Aktionen` | Nur bei „angebot“. Annahme: „einzelnes Angebot“ meint ein einzelnes Paket |
+| `Aktionen.Pakete` | `Pakete` | `Aktionen` | Altbestand: Aktionen werden seit #440 nicht mehr auf Angebote angewendet |
 | `Leads.Kampagne` | `Kampagnen` | `Leads` | Genau eine Kampagne je Lead (Entscheidung 6). Gesetzt von „Leads aus Firmen“ (#215, Quelltext; noch nicht in n8n): passende laufende Kampagne mit der höchsten Priorität; ein Lead wechselt jederzeit nach Priorität (Entscheidung Denis, 2026-12-22; Quelltext, noch nicht in n8n) |
 | `Anrufe.Kampagne` | `Kampagnen` | `Anrufe` | Vom Dispatcher beim Wählen gesetzt (#212) |
 | `Angebote.Kampagne` | `Kampagnen` | `Angebote` | Von `create_offer` gesetzt (#213) |
-| `Angebote.Aktion` | `Aktionen` | `Angebote` | Die Aktion, die den Rabatt begründet (#213) |
+| `Angebote.Aktion` | `Aktionen` | `Angebote` | Nur noch Altbestand (#213); neue Angebote setzen keine Aktion mehr (#440) |
 | `Quell-Läufe.Kampagne` | `Kampagnen` | `Quell-Läufe` | Für welche Kampagne abgerufen wurde (#217) |
 | `Suchbegriff-Vorschläge.Lead-Regel` | `Lead-Regeln` | `Suchbegriff-Vorschläge` | Vorschlag zu den Suchbegriffen genau einer Regel (ADR-0031, #205; angelegt 2026-12-10, 15:01 Uhr). Die Tabelle steht im Abschnitt „Berufsgruppen: Vorschläge und Berichte“ |
 

@@ -104,7 +104,7 @@ Wichtig am Bild:
 | --- | --- | --- | --- | --- |
 | n8n „Dispatcher“ | LiveKit | HTTP `CreateDispatch` mit kurzlebigem Token | Agent in einen Raum schicken, Metadaten des Anrufs mitgeben | [`dispatch-metadata.md`](../contracts/dispatch-metadata.md) |
 | Agent (Outbound) | Telefonnetz | LiveKit SIP (`CreateSIPParticipant`) über den Outbound-Trunk | die Firma anrufen | [`main.py`](../../agent/src/stepsales_agent/main.py), [ADR-0011](../adr/0011-anrufablauf-und-dispatch-vertrag.md) |
-| Agent (beide) | n8n „Agent-Tools“ | `POST /webhook/stepsales-tools` mit Secret-Header und `Idempotency-Key` | Pakete, Angebot, Mail, Termin, Rechnung, Ergebnis | [`tools-webhook.md`](../contracts/tools-webhook.md) |
+| Agent (beide) | n8n „Agent-Tools“ | `POST /webhook/stepsales-tools` mit Secret-Header und `Idempotency-Key` | Kanal-Empfehlung, Angebot, Mail, Termin, Rechnung, Ergebnis | [`tools-webhook.md`](../contracts/tools-webhook.md) |
 | Agent (Inbound) | n8n „Inbound“ | `POST /webhook/stepsales-inbound` mit demselben Secret | Anrufer einem Lead zuordnen | [`inbound-webhook.md`](../contracts/inbound-webhook.md) |
 | LiveKit | n8n „LiveKit-Ereignisse“ | `POST /webhook/stepsales-livekit`, von LiveKit signiert | Anruf ohne Ergebnis auffangen | [03 Workflows](03-workflows.md#livekit-ereignisse) |
 | n8n „Agent-Tools“ | n8n „Mail senden“, „Zahlung“, „Dispatcher“ | Sub-Workflow-Aufruf | Mail, Rechnung, freie Leitung sofort neu belegen | [03 Workflows](03-workflows.md) |
