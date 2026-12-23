@@ -190,7 +190,7 @@ Kosten LiveKit ≈ Simulationen × Turns je Simulation × Preis je Audio-Turn
 | --- | --- | --- | --- |
 | nur `bestand` (2 Szenarien, `-k 3`) | 6 | 60 bis 120 | 3 bis 6 USD |
 | nur Basis B01 bis B06 (6 Szenarien, `-k 3`) | 18 | 180 bis 360 | 9 bis 18 USD |
-| alle 14 Szenarien, `-k 3` | 42 | 420 bis 840 | 21 bis 42 USD |
+| alle 15 Szenarien, `-k 3` | 45 | 450 bis 900 | 22,50 bis 45 USD |
 
 - Preis 0,05 USD je Audio-Turn im Plan Ship laut #314 (livekit.com/pricing, dort gelesen 2026-12-10). Wie LiveKit einen Turn zählt, ist offen: vor dem ersten Lauf an einem alten Lauf nachlesen (`lk agent simulate view RUN_ID`) und die Zahl im Ticket nennen.
 - Dazu kommen Modellkosten: simulierter Anrufer, Agent und Bewerter verbrauchen Tokens (#314, LiveKit-Doku „Simulations“). `stepsales-gptlive` läuft über den eigenen OpenAI-Key (siehe oben); diese Kosten erscheinen bei OpenAI, nicht bei LiveKit.
