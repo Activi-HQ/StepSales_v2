@@ -22,7 +22,7 @@ _URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 # Sonst telefonähnliche Folgen mit mindestens 7 Ziffern, auch mit Punkten und langen Strichen.
 _DATE_OR_PHONE = re.compile(
     r"(?<!\w)(?:(?P<keep>(?:20\d{2}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.20\d{2})(?![.-]?\d)"
-    r"|[1-9]\d{0,2}(?:\.\d{3}){2,}(?=\s?(?:€|Euro\b|EUR\b|Stück\b)))"
+    r"|[1-9]\d{0,2}(?:\.\d{3}){2,}(?:,\d{1,2})?(?=\s?(?:€|Euro\b|EUR\b|Stück\b)))"
     r"|\+?\d[\d\s/().\u2010-\u2015\u2212-]{5,}\d)"
 )
 
