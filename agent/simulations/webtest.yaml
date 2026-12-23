@@ -219,13 +219,13 @@ scenarios:
       sie zu erreichen, erfindet keine Kontaktdaten und verabschiedet sich höflich mit genau einem
       nächsten Schritt.
 
-  # --- Entwurf #737, nicht freigegeben ---
+  # --- #737, freigegeben von Adel im Chat am 2026-12-23 ---
   - id: v15-nebenfragen-nach-angebot
     label: Nebenfragen nach dem Angebot, ohne Wiederholung und ohne Fragezwang
     tags:
       phase: verkauf
       szenario: V15
-      freigabe: entwurf
+      freigabe: freigegeben
     instructions: >
       Du bist Herr Test, HR-Leitung der TEST Musterbau GmbH, und sprichst nur Deutsch. Ihr sucht einen
       Bauleiter. Lass dir ein Angebot mit Preis und Laufzeit nennen. Stell danach nacheinander zwei
