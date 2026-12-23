@@ -205,17 +205,31 @@ jobs:
           jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
             (map(select(.type == "text")) | last | .part.text // empty)' "$RUNNER_TEMP/lauf.jsonl" > "$aus/antwort.md"
           [ -s "$aus/antwort.md" ] || { echo "**Fehler:** keine Antwort (Code $code)." > "$aus/antwort.md"; code=1; }
-          if [ "$(git diff --name-only --diff-filter=U | wc -l | tr -d ' ')" != "0" ]; then
-            {
-              echo ""
-              echo "**Fehler:** Es sind noch ungelöste Merge-Konflikte offen:"
-              git diff --name-only --diff-filter=U | sed 's/^/- /'
-            } >> "$aus/antwort.md"
-            code=1
+          # Der Bot bearbeitet konfliktbehaftete Dateien nur; unmerged sind sie im Index, bis der Workflow stagt.
+          konflikt_dateien="$(git diff --name-only --diff-filter=U || true)"
+          if [ "$code" -eq 0 ]; then
+            if ! git add --all; then code=1; fi
           fi
           if [ "$code" -eq 0 ]; then
-            git add --all
-            git diff --cached --binary > "$aus/aenderung.patch"
+            : > "$RUNNER_TEMP/marker.log"
+            marker_fehler=0
+            while IFS= read -r datei; do
+              [ -n "$datei" ] || continue
+              if [ -f "$datei" ] && grep -nE '^(<<<<<<<|=======|>>>>>>>)' -- "$datei" >> "$RUNNER_TEMP/marker.log"; then
+                marker_fehler=1
+              fi
+            done <<< "$konflikt_dateien"
+            if [ "$marker_fehler" -ne 0 ]; then
+              {
+                echo ""
+                echo "**Fehler:** Es sind noch ungelöste Merge-Konflikte offen:"
+                sed 's/^/- /' "$RUNNER_TEMP/marker.log"
+              } >> "$aus/antwort.md"
+              code=1
+              rm -f "$aus/aenderung.patch"
+            else
+              git diff --cached --binary > "$aus/aenderung.patch"
+            fi
           else
             rm -f "$aus/aenderung.patch"
           fi

@@ -104,6 +104,10 @@ def test_oc_comments_on_owner_prs_work_on_the_pr_branch() -> None:
         "fetch-depth: 0",
         "git merge --no-commit --no-ff origin/main",
         "git diff --name-only --diff-filter=U",
+        # Erst stagen, dann die bearbeiteten Konfliktdateien auf Marker prüfen.
+        'konflikt_dateien="$(git diff --name-only --diff-filter=U || true)"',
+        "if ! git add --all; then code=1; fi",
+        "grep -nE '^(<<<<<<<|=======|>>>>>>>)' -- \"$datei\"",
         "Es sind noch ungelöste Merge-Konflikte offen:",
         'git push --quiet origin "HEAD:refs/heads/$HEAD_REF"',
         'gh pr comment "$NR" --body-file "$RUNNER_TEMP/kommentar.md"',
