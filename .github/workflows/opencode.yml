@@ -93,7 +93,7 @@ jobs:
             (map(select(.type == "text")) | last | .part.text // empty)' "$RUNNER_TEMP/lauf.jsonl" > "$aus/antwort.md"
           [ -s "$aus/antwort.md" ] || { echo "**Fehler:** keine Antwort (Code $code)." > "$aus/antwort.md"; code=1; }
           git add --all
-          git diff --cached --binary > "$aus/aenderung.patch"
+          if [ "$code" -eq 0 ]; then git diff --cached --binary > "$aus/aenderung.patch"; else rm -f "$aus/aenderung.patch"; fi
           if [ -n "$OPENROUTER_API_KEY" ] && grep -qrF -- "$OPENROUTER_API_KEY" "$aus"; then
             rm -r "$aus"
             echo "::error::Der API-Schlüssel steht in der Ausgabe, nichts wird weitergegeben."
