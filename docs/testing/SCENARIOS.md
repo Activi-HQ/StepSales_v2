@@ -51,6 +51,7 @@ Markennennung: „StepSales“; die Step2Job GmbH erst auf Nachfrage (#695).
 | V12 | Kaufsignal, Abschluss mit Angebot und Rechnung | teilweise: Sprach-Simulation `interessiert-angebot` in `webtest.yaml` (Angebot per Mail, Adresse bestätigen). Abschluss mit Rechnung: Sprach-Simulation `v12-abschluss-rechnung` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
 | V13 | Falsche Person, nicht zuständig für Stellenanzeigen | Sprach-Simulation `v13-falsche-person` in `webtest.yaml` (#314), freigegeben 2026-12-14, nicht gelaufen |
 | V14 | Alle Daten abrufen und speichern: eigener Test-Lead, Portal-Frage, Empfehlung, Kauf mit Rechnung, Zweittermin | Sprach-Simulation `v14-daten-komplett` in [`daten-komplett.yaml`](../../agent/simulations/daten-komplett.yaml) (#692), Entwurf, nicht gelaufen. Am Ende vergleicht der Code jedes gespeicherte Feld (`missing_data` in `web_test.py`). Dass das Szenario bestehbar ist, prüft `test_simulations_file.py::test_data_scenario_can_be_passed` |
+| V15 | Nebenfragen nach dem Angebot (Sitz der Firma, Anzeige später ändern) | Sprach-Simulation `v15-nebenfragen-nach-angebot` in `webtest.yaml` (#737), freigegeben 2026-12-23 (Adel, Chat), nicht gelaufen. Prüft: Frage zuerst beantworten, Angebot nicht wiederholen, nicht an jede Antwort eine Gegenfrage hängen |
 
 Kriterien für „bestanden“ in Phase 2 werden ergänzt, bevor Phase 2 beginnt.
 
@@ -106,11 +107,11 @@ Nicht automatisch geprüft: jedes Gespräch. Kein KA-Szenario ist gelaufen (Stan
 
 ## Vorhandene automatische Tests
 
-Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie bleiben unverändert und ersetzen keinen Testlauf: Die Textmodus-Tests hören keine Stimme, und die Sprach-Simulation prüft Verhalten, nicht den Klang. Ihre 14 Szenarien dürfen nach „bestätige“ laufen; zehn davon hat Denis am 2026-12-14 freigegeben (#314), B01 und B05 am 2026-12-22 (#112). Mit einem Bericht im Repo gelaufen sind B02, B03, B04 und B06 ([Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md)). Darunter ist ein Manipulationsversuch (`manipulation-rabatt`), der zu keiner Nummer oben gehört.
+Die Spalte „Schon automatisch geprüft“ verweist auf diese Dateien. Sie bleiben unverändert und ersetzen keinen Testlauf: Die Textmodus-Tests hören keine Stimme, und die Sprach-Simulation prüft Verhalten, nicht den Klang. Ihre 15 Szenarien dürfen nach „bestätige“ laufen; zehn davon hat Denis am 2026-12-14 freigegeben (#314), B01 und B05 am 2026-12-22 (#112). V15 (#737) am 2026-12-23 (Adel, Chat). Mit einem Bericht im Repo gelaufen sind B02, B03, B04 und B06 ([Lauf 2026-12-21](runs/2026-12-21-2319-basis-simulation-s2.md)). Darunter ist ein Manipulationsversuch (`manipulation-rabatt`), der zu keiner Nummer oben gehört.
 
 | Datei | Was sie prüft |
 | --- | --- |
-| [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml) | Sprach-Szenarien für `lk agent simulate` gegen ein Web-Test-Deployment: zwei bestehende (V11, V12 teilweise), zehn aus #314, dazu B01 und B05 (#112); Tag `freigabe` je Szenario. Ablauf und Kosten: [`deploy.md`](../runbooks/deploy.md), „Sprach-Simulation“ |
+| [`agent/simulations/webtest.yaml`](../../agent/simulations/webtest.yaml) | Sprach-Szenarien für `lk agent simulate` gegen ein Web-Test-Deployment: zwei bestehende (V11, V12 teilweise), zehn aus #314, dazu B01 und B05 (#112) und V15 (#737); Tag `freigabe` je Szenario. Ablauf und Kosten: [`deploy.md`](../runbooks/deploy.md), „Sprach-Simulation“ |
 | [`agent/simulations/daten-komplett.yaml`](../../agent/simulations/daten-komplett.yaml) | V14 in eigener Datei, damit es allein laufen kann (#692): Lead-Daten und gespeicherte Werte, vom Code verglichen. Prüft Agent → Tool, nicht n8n → Airtable |
 | [`agent/tests/test_behavior_live.py`](../../agent/tests/test_behavior_live.py) | Verhalten mit echtem Modell im Textmodus (Eröffnung, Preise, Ausfall der Tools, Sperrwunsch, Manipulationsversuch); läuft nicht in CI |
 | [`agent/tests/test_prompts.py`](../../agent/tests/test_prompts.py) | feste Formulierungen im Prompt; läuft in CI bei jedem Pull Request |

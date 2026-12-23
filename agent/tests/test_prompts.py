@@ -41,6 +41,13 @@ def test_every_opening_requires_ai_disclosure(call_type: str) -> None:
     assert "Lena Berger" in text and "StepSales" in text
 
 
+def test_question_is_optional_and_never_stacked(call_ctx) -> None:
+    """#737: the old rule forced a question after every answer."""
+    text = voice_instructions(call_ctx, make_settings(), NOW)
+    assert "am Stück, dann eine Frage" not in text
+    assert "nie mehr als eine pro Antwort" in text
+
+
 def test_voice_prompt_does_not_name_tools(call_ctx) -> None:
     # GPT-Live: das Sprachmodell sieht keine Tools (LiveKit-Doku); Namen verwirren nur
     text = voice_instructions(call_ctx, make_settings(), NOW)

@@ -928,23 +928,6 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Lead anlegen", items="new"),
         ),
     },
-    "anzeigentext-nachtragen.ts": {
-        "backfill": _p(
-            "Nachtrag (einmalig, erledigt)",
-            Step("Stellenanzeigen lesen", pages="pa"),
-            Step("Firmen lesen", pages="pf"),
-            Step("Anzeige aktualisieren", items="ads"),
-            Step("Firma aktualisieren", items="known"),
-        ),
-    },
-    "import-stichprobe.ts": {
-        "import": _p(
-            "Stichprobe importieren",
-            Step("Alle Leads lesen", pages="pl"),
-            Step("Neue Leads anlegen", items="new"),
-        ),
-    },
-    "lead-stichprobe.ts": {},
     "kampagnen-import.ts": {
         "check": _p(
             "nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt", *_KI_READ
@@ -997,8 +980,6 @@ USUAL: dict[str, str] = {
     "theirstack-eingang.ts": "bad_signature",
     "transkript-ablegen.ts": "store",
     "theirstack-import.ts": "import",
-    "anzeigentext-nachtragen.ts": "backfill",
-    "import-stichprobe.ts": "import",
     "kampagnen-import.ts": "check",
 }
 LONGEST: dict[str, str] = {
@@ -1058,10 +1039,6 @@ EXAMPLE_VARS: dict[str, dict[str, int]] = {
     },
     # Lauf vom 2026-12-07: 55 Leads aktualisiert, keiner neu.
     "leads-aus-firmen.ts": {"pf": 3, "pa": 3, "pl": 1, "known": 55, "new": 0},
-    # Schreiblauf vom 2026-12-07 als Obergrenze: jede Anzeige und jede Firma einmal.
-    "anzeigentext-nachtragen.ts": {"pa": 3, "pf": 3, "ads": 216, "known": 202},
-    # Obergrenze des Workflows: 200 Leads je Lauf.
-    "import-stichprobe.ts": {"pl": 1, "new": 200},
     # Obergrenze der Aufnahme-Datei (kampagne.schema.json): 20 Leitfäden, 30 Aktionen.
     "kampagnen-import.ts": {"lf": 20, "ak": 30},
 }
