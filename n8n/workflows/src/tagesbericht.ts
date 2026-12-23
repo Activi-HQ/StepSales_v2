@@ -342,6 +342,7 @@ rows('Find open questions').filter(real).forEach((c) => {
     else moreQuestions += 1;
   });
 });
+if ($('Find open questions').all().some((i) => i.json.error)) lines.push('', 'Offene Fragen: nicht lesbar.');
 if (questionLines.length) {
   lines.push('', 'Offene Fragen (neu im Zeitraum):', ...questionLines);
   if (moreQuestions) lines.push('… und ' + moreQuestions + ' weitere offene Fragen.');

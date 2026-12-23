@@ -17,10 +17,11 @@ _RAW_MAX = 2000
 
 _EMAIL = re.compile(r"\b[^\s@]+@[^\s@]+\.[^\s@]+\b")
 _URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
-# Erst Datum (2026-12-23, 23.12.2026) als Ganzes, das bleibt; sonst telefonähnliche Folgen mit
-# mindestens 7 Ziffern, auch mit Punkten und typografischen Strichen.
+# Erst Datum (2026-12-23, 23.12.2026) oder Millionenbetrag (1.250.000) als Ganzes, das bleibt;
+# sonst telefonähnliche Folgen mit mindestens 7 Ziffern, auch mit Punkten und langen Strichen.
 _DATE_OR_PHONE = re.compile(
-    r"(?<!\w)(?:(?P<date>20\d{2}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.20\d{2})(?!\d)"
+    r"(?<!\w)(?:(?P<keep>20\d{2}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.20\d{2}"
+    r"|[1-9]\d{0,2}(?:\.\d{3}){2})(?![.-]?\d)"
     r"|\+?\d[\d\s/().\u2010-\u2015\u2212-]{5,}\d)"
 )
 
@@ -31,7 +32,7 @@ def _redact(text: str) -> str:
 
     def phone(match: re.Match[str]) -> str:
         found = match.group(0)
-        if match.group("date") or sum(ch.isdigit() for ch in found) < 7:
+        if match.group("keep") or sum(ch.isdigit() for ch in found) < 7:
             return found
         return "[Nummer entfernt]"
 

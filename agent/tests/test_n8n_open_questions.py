@@ -45,8 +45,8 @@ def test_questions_are_cleaned_limited_and_stored_on_the_call(code: str) -> None
     out = _decide(
         code,
         open_questions=[
-            "Gibt es Mengenrabatt?",
-            "- Gibt es Mengenrabatt?",
+            "Gibt es Mengenrabatt ab 1.250.000 Euro?",
+            "- Gibt es Mengenrabatt ab 1.250.000 Euro?",
             "Bitte an test@example.invalid oder +49 30 1234567?",
             "Nummer 0171–2345678, www.example.invalid/job oder Stand 23.12.2026 10:00?",
             "",
@@ -56,7 +56,7 @@ def test_questions_are_cleaned_limited_and_stored_on_the_call(code: str) -> None
     )
     assert out["_action"] == "store"
     lines = out["_questions"].split("\n")
-    assert lines[0] == "Gibt es Mengenrabatt?"
+    assert lines[0] == "Gibt es Mengenrabatt ab 1.250.000 Euro?"
     assert lines[1] == "Bitte an [E-Mail entfernt] oder [Nummer entfernt]?"
     assert lines[2] == "Nummer [Nummer entfernt], [Link entfernt] oder Stand 23.12.2026 10:00?"
     assert len(lines) == 5
@@ -109,7 +109,7 @@ def test_missing_airtable_field_never_costs_the_outcome_or_the_report() -> None:
         Find_calls=[{"id": "c1", "Ergebnis": "closed"}],
         Find_open_questions=[{"error": "Unknown field name"}],
     )["text"]
-    assert "Offene Fragen" not in text and "Anrufe" in text
+    assert "Offene Fragen: nicht lesbar." in text and "Anrufe" in text
 
 
 def _report(**nodes: list[dict[str, Any]]) -> dict[str, Any]:

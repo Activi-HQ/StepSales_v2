@@ -1291,8 +1291,8 @@ const cleanQuestions = (v) => {
     let t = item.slice(0, 2000) // vor den Mustern kürzen, sonst quadratische Laufzeit bei sehr langem Text
       .replace(/\\b[^\\s@]+@[^\\s@]+\\.[^\\s@]+\\b/g, '[E-Mail entfernt]')
       .replace(/(?:https?:\\/\\/|www\\.)\\S+/gi, '[Link entfernt]')
-      // Datum (2026-12-23, 23.12.2026) bleibt; sonst Folgen ab 7 Ziffern, auch mit typografischen Strichen.
-      .replace(/(?<!\\w)(?:(20\\d{2}-\\d{2}-\\d{2}|\\d{1,2}\\.\\d{1,2}\\.20\\d{2})(?!\\d)|\\+?\\d[\\d\\s/().\\u2010-\\u2015\\u2212-]{5,}\\d)/g, (m, date) => (!date && (m.match(/\\d/g) || []).length >= 7 ? '[Nummer entfernt]' : m))
+      // Datum (2026-12-23, 23.12.2026) und Millionenbetrag (1.250.000) bleiben; sonst Folgen ab 7 Ziffern, auch mit typografischen Strichen.
+      .replace(/(?<!\\w)(?:(20\\d{2}-\\d{2}-\\d{2}|\\d{1,2}\\.\\d{1,2}\\.20\\d{2}|[1-9]\\d{0,2}(?:\\.\\d{3}){2})(?![.-]?\\d)|\\+?\\d[\\d\\s/().\\u2010-\\u2015\\u2212-]{5,}\\d)/g, (m, keep) => (!keep && (m.match(/\\d/g) || []).length >= 7 ? '[Nummer entfernt]' : m))
       .replace(/\\s+/g, ' ')
       .trim()
       .replace(/^[-*•]\\s*/, '');
@@ -1627,6 +1627,7 @@ const outcomeStoreQuestions = node({
   version: 2.2,
   config: {
     name: 'Outcome: store open questions',
+    retryOnFail: true,
     notes: '#611: Scheitert das Schreiben (z. B. Feld fehlt), bleiben Anrufergebnis und Lead gespeichert.',
     onError: 'continueRegularOutput',
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, columns: ID_MATCH, options: { typecast: true } },

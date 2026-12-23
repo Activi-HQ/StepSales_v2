@@ -46,8 +46,15 @@ def test_clean_removes_email_links_and_phone_numbers_but_keeps_dates() -> None:
         "Bitte unter [Nummer entfernt] zurückrufen?",
         "Oder [Nummer entfernt]?",
     ]
-    dates = ["Gilt der Preis ab 2026-12-23?", "Rückruf am 15.01.2027 10:00 Uhr?"]
-    assert clean_open_questions(dates) == dates
+    kept = [
+        "Gilt der Preis ab 2026-12-23?",
+        "Rückruf am 15.01.2027 10:00 Uhr?",
+        "Rabatt ab 1.250.000 Euro?",
+    ]
+    assert clean_open_questions(kept) == kept
+    assert clean_open_questions(["Unter 030.123.456?", "Unter 49.301.234.567?"]) == [
+        "Unter [Nummer entfernt]?"
+    ]
     assert clean_open_questions(["Unter 0171–2345678?", "Oder 0171−234−5678?"]) == [
         "Unter [Nummer entfernt]?",
         "Oder [Nummer entfernt]?",
