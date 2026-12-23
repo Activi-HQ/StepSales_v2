@@ -1,4 +1,4 @@
-"""„/oc“ startet nur für den Owner; Modell und Schreibrechte liegen in getrennten Jobs (#711)."""
+"""Neue Owner-Issues und „/oc“ starten OpenCode; Schreibrechte bleiben getrennt (#711)."""
 
 from __future__ import annotations
 
@@ -8,30 +8,65 @@ from pathlib import Path
 GITHUB = Path(__file__).resolve().parents[2] / ".github"
 TEXT = (GITHUB / "workflows" / "opencode.yml").read_text(encoding="utf-8")
 WORK, PUBLISH = TEXT.split("\n  arbeiten:\n")[1].split("\n  veroeffentlichen:\n")
+CONFIG = json.loads((GITHUB / "opencode.json").read_text(encoding="utf-8"))
+CONDITION = WORK.split("    runs-on:")[0]
 
 
-def test_only_the_owner_starts_a_run() -> None:
-    condition = WORK.split("    runs-on:")[0]
-    assert "||" not in condition
+def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
+    assert "issues:\n    types: [opened]" in TEXT
+    assert "issue_comment:\n    types: [created]" in TEXT
     for part in (
         "!github.event.issue.pull_request &&",
         "github.actor == 'dsactivi-2' &&",
+        "github.triggering_actor == github.actor &&",
+        "github.event_name == 'issues' &&",
+        "github.event.issue.user.login == github.actor &&",
+        "github.event.issue.user.type == 'User' &&",
+        "github.event.issue.author_association == 'OWNER'",
+        "github.event_name == 'issue_comment' &&",
         "github.event.comment.user.login == github.actor &&",
+        "github.event.comment.user.type == 'User' &&",
         "github.event.comment.author_association == 'OWNER' &&",
+        "startsWith(github.event.comment.body, '/oc') &&",
     ):
-        assert part in condition
+        assert part in CONDITION
+    assert CONDITION.count("||") == 1
 
 
 def test_the_model_never_runs_next_to_write_access() -> None:
     assert "contents: write" not in WORK and "issues: write" not in WORK
+    assert "pull-requests: write" not in WORK
     assert "persist-credentials: false" in WORK
-    assert "ANTHROPIC_API_KEY" not in PUBLISH and "opencode run" not in PUBLISH
-    # Fremde Kommentare sind im öffentlichen Repo kein Auftrag.
+    assert "OPENROUTER_API_KEY" not in PUBLISH and "OPEN_ROUTER_API_KEY" not in PUBLISH
+    assert "opencode run" not in PUBLISH
+    # Fremde Kommentare und fremde Issues sind im öffentlichen Repo kein Auftrag.
     assert 'select(.user.login == "dsactivi-2")' in WORK
 
 
+def test_openrouter_receives_the_repo_secret() -> None:
+    assert "ANTHROPIC_API_KEY" not in TEXT
+    assert "OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}" in WORK
+    assert '--model "openrouter/$MODELL"' in WORK
+    assert "'anthropic/claude-opus-5.6'" in WORK and "'anthropic/claude-sonnet-5.6'" in WORK
+    assert CONFIG["enabled_providers"] == ["openrouter"]
+    assert CONFIG["small_model"] == "openrouter/anthropic/claude-haiku-5.5"
+    assert set(CONFIG["provider"]["openrouter"]["models"]) == {
+        "anthropic/claude-sonnet-5.6",
+        "anthropic/claude-opus-5.6",
+    }
+
+
+def test_new_issue_gets_a_pull_request_comment_gets_the_link() -> None:
+    assert "pull-requests: write" in PUBLISH
+    assert 'if [ "$EREIGNIS" = "issues" ]; then' in PUBLISH
+    assert (
+        'gh pr create --base main --head "$BRANCH" --title "OpenCode: Umsetzung zu #$NR"' in PUBLISH
+    )
+    assert "compare/main...$BRANCH?quick_pull=1" in PUBLISH
+
+
 def test_shell_and_own_rules_are_locked() -> None:
-    rules = json.loads((GITHUB / "opencode.json").read_text(encoding="utf-8"))["permission"]
+    rules = CONFIG["permission"]
     # Die letzte passende Regel gilt, das Verbot steht deshalb vorn.
     assert next(iter(rules.items())) == ("*", "deny")
     assert next(iter(rules["bash"].items())) == ("*", "deny")
