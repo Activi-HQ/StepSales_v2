@@ -70,7 +70,7 @@ Die Skizze zeigt den Kern vom 2026-11-25. Seitdem dazugekommen: der Inbound-Agen
 - Bis 2026-12-22 lud der Agent aktive Pakete über das Tool `get_packages`. Seitdem bietet er nur Kanäle an (Entscheidung Denis, #440).
 - Endpreis und Rabattgrenze rechnet **n8n**, nie der Agent. Änderung in Airtable wirkt beim nächsten Anruf, ohne Deploy.
 
-Stand 2026-12-10: Seit der Entscheidung vom 2026-12-04 (Entscheidung 35) gibt es keine festen Pakete S/M/L mehr; das Angebot kommt aus dem Kanal-Katalog (Tabelle `Kanäle`, Tool `kanaele_empfehlen`, #136). Die Tabelle `Pakete` und das Tool `get_packages` bleiben parallel, bis #440 sie entfernt (#219 ist seit 2026-12-15 geschlossen, der Rest steht in #440); die drei Pakete sind Platzhalter. Was eine Kampagne anbietet, steht in der Kampagne (Entscheidungen 36 bis 38).
+Stand 2026-12-23: Seit der Entscheidung vom 2026-12-04 (Entscheidung 35) gibt es keine festen Pakete S/M/L mehr; das Angebot kommt aus dem Kanal-Katalog (Tabelle `Kanäle`, Tool `kanaele_empfehlen`, #136). Mit #440 sind `get_packages` und der Paket-Pfad auch aus dem n8n-Quelltext entfernt (Agent und Prompt bereits seit 2026-12-22); die Tabelle `Pakete` ist Altbestand und wird nur nach Freigabe gelöscht. Was eine Kampagne anbietet, steht in der Kampagne (Entscheidungen 36 bis 38).
 
 ### Agent-Tools (über einen n8n-Webhook, Auth per Secret-Header)
 
@@ -79,9 +79,8 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 
 | Tool | Zweck | Schreibt in |
 | --- | --- | --- |
-| `get_packages` | Aktive Pakete + Preise laden; seit 2026-12-22 nur noch in n8n vorhanden, die Agentin hat das Tool nicht mehr (#440) | – |
 | `qualify_lead` | Qualifizierung + Score | Leads |
-| `create_offer` | Angebot für ein bis drei Kanäle (n8n nimmt bis #440 auch noch ein Paket an); Preis serverseitig; Rabatt ≤ Deckel; eine Aktion der Kampagne kann den Rabatt begründen (#213, Regeln im Vertrag) | Angebote |
+| `create_offer` | Angebot für ein bis drei Kanäle (`kanal_ids`); Preis serverseitig; Rabatt ≤ `Kanäle.Max Rabatt %`, nie unter Einkauf; Aktionen gelten nicht (#460); `package_id` wird mit `package_not_supported` abgelehnt (#440) | Angebote |
 | `confirm_email` | Hält die im Gespräch bestätigte E-Mail-Adresse als Zustand fest (#523); läuft im Agent, kein Webhook. Ohne sie geht keine Mail und keine Rechnung raus | – |
 | `confirm_callback` | Hält den im Gespräch vereinbarten Rückruf als Zustand fest (#592), nur in ISO 8601 (#645); läuft im Agent, kein Webhook. Ohne sie speichert `log_call_outcome` kein `callback_agreed` | – |
 | `send_followup` | Angebot/Recap/Material per Mail (Material: empfohlene Kanäle über `kanal_ids`, ohne Preis, #627), nur an die mit `confirm_email` bestätigte Adresse; höchstens 5 Mails je Gespräch über alle Tools (#523) | Follow-ups |
@@ -107,7 +106,7 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 
 ### Airtable-Base „StepSales“ (Entwurf)
 
-`Leads` · `Pakete` · `Anrufe` · `Angebote` · `Zahlungen` · `Follow-ups` · `Termine` · `Config`.
+`Leads` · `Anrufe` · `Angebote` · `Zahlungen` · `Follow-ups` · `Termine` · `Config` (Tabelle `Pakete` nur noch Altbestand).
 Das war der Entwurf vom 2026-11-25. Stand 2026-12-10 laut [`airtable/schema.md`](../airtable/schema.md): 23 Tabellen, darunter `Kanäle`, `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen`, `Firmen`, `Stellenanzeigen`, `Quell-Läufe`, `Einreichungen` und `Fehler-Log`.
 Lead-Status aus `docs/agent-pack/05`: new → reached → qualified → proposal_pending → second_call_scheduled → negotiating → verbally_closed → payment_pending → paid → onboarding_pending → fulfilled · closed_lost · no_fit · dnc.
 
@@ -252,7 +251,7 @@ Nicht von Denis, im Repo oder in Tickets als Entscheidung von Adel eingetragen:
 
 - Apify wird nicht mehr genutzt und bleibt nur Reserve; alle Lead-Quellen laufen über TheirStack (Kommentar in #217, 2026-12-10). In keinem ADR nachgezogen: ADR-0030 sagt „Lieferant neben Apify“.
 - Voice Control schaltet den Wählbetrieb nur aus; eingeschaltet wird in Airtable ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Stufe 3“, 2026-12-10).
-- Pakete bleiben parallel zu den Kanälen bis zum Go-Live (#136, 2026-12-08). Seit #460 (Entscheidung Denis, 2026-12-16): Kanal-Preis fest in `Kanäle.Verkaufspreis netto`; seit 2026-12-22 Rabatt je Kanal bis `Max Rabatt %`, nie unter Einkauf; `aufschlag_prozent` und `kanal_max_rabatt_prozent` liest kein Workflow mehr. Im Piloten stehen bei allen 11 aktiven Kanälen Testpreise (Marktpreis 3.500 €, Verkaufspreis 3.000 €; Entscheidung Denis 2026-12-16). Offen: echte Verkaufs- und Marktpreise der aktiven Kanäle vor dem Echtbetrieb eintragen (Denis).
+- Pakete sind mit #440 aus Code und Prompt entfernt; die Tabelle `Pakete` bleibt nur als Altbestand bis zur Freigabe der Löschung. Seit #460 (Entscheidung Denis, 2026-12-16): Kanal-Preis fest in `Kanäle.Verkaufspreis netto`; seit 2026-12-22 Rabatt je Kanal bis `Max Rabatt %`, nie unter Einkauf; `aufschlag_prozent` und `kanal_max_rabatt_prozent` liest kein Workflow mehr. Im Piloten stehen bei allen 11 aktiven Kanälen Testpreise (Marktpreis 3.500 €, Verkaufspreis 3.000 €; Entscheidung Denis 2026-12-16). Offen: echte Verkaufs- und Marktpreise der aktiven Kanäle vor dem Echtbetrieb eintragen (Denis).
 
 ### Stand am 2026-12-10
 

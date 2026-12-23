@@ -26,7 +26,7 @@ Seit #438 (2026-12-21, [ADR-0038](../adr/0038-wissensdatenbank-kanaele.md)) gibt
 
 - **Feldnamen sind Schnittstelle.** n8n und das Dashboard lesen und schreiben Felder per Name, auch in Formeln. Wer ein Feld umbenennt, ändert im selben PR die Workflows und, falls betroffen, `dashboard/src/airtable.ts` (`schema.md`, Kopf und Regel 18).
 - **Alle Links sind Mehrfach-Links.** n8n schreibt je Link genau einen Datensatz.
-- **Prozentfelder** in `Pakete` und `Angebote` speichern Brüche (0.1 = 10 %). In `Aktionen` und `Config` stehen ganze Prozentzahlen (10 = 10 %).
+- **Prozentfelder** in `Angebote` (und im Altbestand `Pakete`) speichern Brüche (0.1 = 10 %). In `Aktionen` und `Config` stehen ganze Prozentzahlen (10 = 10 %).
 - **`Testdaten`** gibt es in fast jeder Tabelle. Im Testbetrieb arbeiten Dispatcher, Mails und Rechnungen nur mit solchen Datensätzen.
 - **Der Agent liest Airtable nie selbst.** Er bekommt alles über n8n ([ADR-0011](../adr/0011-anrufablauf-und-dispatch-vertrag.md)).
 
@@ -35,7 +35,7 @@ Seit #438 (2026-12-21, [ADR-0038](../adr/0038-wissensdatenbank-kanaele.md)) gibt
 | Gruppe | Tabellen | Wofür |
 | --- | --- | --- |
 | Verkauf | `Leads`, `Anrufe`, `Angebote`, `Zahlungen`, `Follow-ups`, `Termine`, `Einreichungen` | Der Weg eines Leads vom ersten Anruf bis zur veröffentlichten Anzeige |
-| Katalog und Texte | `Pakete`, `Einkaufspreise`, `Kanäle`, `Mail-Vorlagen`, `Abfrageliste` | Was verkauft wird und was dem Kunden geschrieben wird. Pflegt der Owner von Hand |
+| Katalog und Texte | `Einkaufspreise`, `Kanäle`, `Mail-Vorlagen`, `Abfrageliste` (`Pakete` nur noch Altbestand) | Was verkauft wird und was dem Kunden geschrieben wird. Pflegt der Owner von Hand |
 | Lead-Beschaffung | `Firmen`, `Stellenanzeigen`, `Quell-Läufe` | Rohdaten aus den Portalen, aus denen Leads entstehen ([ADR-0015](../adr/0015-lead-intelligence-architektur.md)) |
 | Kampagnen | `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` | Verkaufsprojekte als Daten ([ADR-0028](../adr/0028-kampagnen-modell.md)) |
 | Betrieb | `Config`, `Fehler-Log` | Einstellungen und Protokoll |
@@ -50,7 +50,6 @@ flowchart LR
   Anrufe -->|"Kampagne"| Kampagnen
   Angebote -->|"Lead"| Leads
   Angebote -->|"Anruf"| Anrufe
-  Angebote -->|"Paket"| Pakete
   Angebote -->|"Kanäle"| Kanaele["Kanäle"]
   Angebote -->|"Kampagne"| Kampagnen
   Angebote -->|"Aktion"| Aktionen
@@ -66,7 +65,6 @@ flowchart LR
   Leads -->|"Firma (Datensatz)"| Firmen
   Leads -->|"Anzeige"| Stellenanzeigen
   Leads -->|"Kampagne"| Kampagnen
-  Leads -->|"Empfohlenes Paket"| Pakete
   Stellenanzeigen -->|"Firma"| Firmen
   Stellenanzeigen -->|"Quell-Lauf"| QuellLaeufe["Quell-Läufe"]
   QuellLaeufe -->|"Kampagne"| Kampagnen
@@ -74,7 +72,6 @@ flowchart LR
   LeadRegeln["Lead-Regeln"] -->|"Kampagne"| Kampagnen
   Aktionen -->|"Kampagne"| Kampagnen
   Aktionen -->|"Kanäle"| Kanaele
-  Aktionen -->|"Pakete"| Pakete
   Einkaufspreise -->|"Pakete"| Pakete
 ```
 
@@ -102,7 +99,7 @@ Die Link-Felder und ihre Zieltabellen sind aus `schema.json` gelesen (Typ `multi
 
 | Tabelle | Primärfeld | Zweck | Schreibt | Liest |
 | --- | --- | --- | --- | --- |
-| `Pakete` | `Paket-ID` | Verkaufbare Pakete, Preise, Rabattgrenze ([ADR-0009](../adr/0009-pakete-in-airtable.md)) | Owner | Agent-Tools, Follow-up-Sequenz (die Platzhalter-Prüfung in Dispatcher, Tagesbericht und Dashboard ist seit #219 die Kanal-Prüfung) |
+| `Pakete` | `Paket-ID` | Nur noch Altbestand ([ADR-0009](../adr/0009-pakete-in-airtable.md), abgelöst durch #440): kein Workflow liest die Tabelle mehr; Löschung erst nach ausdrücklicher Freigabe des Owners | Owner | kein Workflow |
 | `Einkaufspreise` | `Leistung` | Einkaufspreise je Leistung, nur intern | Owner | kein Workflow |
 | `Kanäle` | `Kanal` | Katalog einzelner Kanäle mit Einkaufspreis, Marktpreis und festem Verkaufspreis (`Verkaufspreis netto`); n8n rechnet ihn nicht (#460) | Owner | Agent-Tools (`kanaele_empfehlen`, `kanal_suchen`, `create_offer`); Dispatcher, Tagesbericht und Dashboard (anbietbarer Kanal, sonst Testbetrieb; #219) |
 | `Mail-Vorlagen` | `Vorlagen-ID` | Betreff und Text mit Platzhaltern | Owner | Mail senden |

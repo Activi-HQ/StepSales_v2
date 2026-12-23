@@ -4,6 +4,20 @@ Stand: 2026-12-22 (Alert und Tagesbericht veröffentlicht) · Stand je Workflow 
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
+## Quelltext weiter als n8n: Paket-Pfad entfernt (#440, 2026-12-23)
+
+Nur Quelltext, **nicht in n8n übernommen**. Der Agent hatte `get_packages` bereits am 2026-12-22 verloren; jetzt ist der Paket-Pfad auch im n8n-Quelltext entfernt:
+
+| Workflow | Änderung |
+| --- | --- |
+| Agent-Tools (`src/agent-tools.ts`) | `get_packages` aus `TOOLS` und Router entfernt; Nodes „List active packages“, „Packages result“, „Offer: find package“, „Follow-up: list packages“, „Offer: find actions“ und „Channels: find actions“ entfernt; `T_PAKETE`, `T_AKTIONEN`, `pkgCap`, `defaultCap`, `pickAktion` entfernt. `create_offer` nimmt nur noch `kanal_ids` (1–3) und lehnt `package_id` mit `package_not_supported` ab; Angebote schreiben nur `Kanäle`/`Positionen`. „Follow-up: prepare“ verlangt `Positionen` (`offer_positions_missing` bei Altangeboten ohne Positionen). |
+| Follow-up-Sequenz (`src/follow-up-sequenz.ts`) | Node „List packages“ und Paket-Fallback in `offerName` entfernt; `{{paket}}` kommt nur noch aus `Angebote.Positionen`. `Angebote.Aktion` wird weiter für Altangebote geprüft. |
+| übrige Workflows | unverändert |
+
+- Die Tabelle `Pakete` bleibt vorerst als Altbestand in Airtable; **kein Workflow liest sie mehr**. Löschen und n8n-Übernahme brauchen ein ausdrückliches „bestätige“ des Owners.
+- Die frühere Mail-Variable `paketuebersicht` wird nicht mehr verwendet; `material` nutzt Kanäle aus `kanal_ids` (#627).
+- Tests: `agent/tests/test_n8n_workflows.py`, `test_n8n_aktionen.py`, `test_n8n_follow_up_paket.py`, `test_mail_vorlagen.py`, `test_airtable_calls.py`; `docs/runbooks/airtable-api-verbrauch.md` neu erzeugt.
+
 ## Quelltext weiter als n8n: Kurzbrief (#499, 2026-12-23)
 
 Nur Quelltext, **nicht in n8n**; die zwei Airtable-Felder sind **noch nicht angelegt**. Die Agentin
