@@ -761,6 +761,17 @@ test('Übersicht: Gesprächsqualität zeigt nach einem Filterwechsel nie die Zah
     ui.run("state.quality = null; globalThis.late = loadQuality(); state.scope = 'live';");
     await ui.run('late');
     assert.equal(ui.run('state.quality'), null);
+    // Zwei Abrufe zum selben Filter: Die ältere Antwort überschreibt die neuere nicht.
+    let first = true;
+    ui.respondWith(async (path) => {
+      if (!path.startsWith(QUALITY)) return undefined;
+      const old = first;
+      first = false;
+      if (old) await new Promise<void>((resolve) => { setTimeout(resolve, 30); });
+      return jsonResponse(200, { page: 'quality', readable: false, rows: [], mark: old ? 'alt' : 'neu' });
+    });
+    await ui.run('Promise.all([loadQuality(), loadQuality()])');
+    assert.equal(ui.run('state.quality.mark'), 'neu');
     assert.deepEqual(ui.errors, []);
   });
 });

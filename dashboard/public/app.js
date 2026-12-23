@@ -868,11 +868,12 @@ const qualityMs = (value) => (value === null || value === undefined ? '–' : `$
 
 /** Lädt die Kachel von /api/quality. Ohne gültige Antwort bleibt ein früherer Stand; ohne Stand bleibt sie aus. */
 async function loadQuality() {
+  const no = state.qualityNo = (state.qualityNo || 0) + 1; // nur der jüngste Abruf zählt, auch nach einem Filterwechsel
   const scope = state.scope;
   try {
     const response = await fetch(`/api/quality?scope=${encodeURIComponent(scope)}`, { redirect: 'manual', cache: 'no-store' });
     const body = response.ok ? await response.json() : null;
-    if (scope !== state.scope) return; // Filter inzwischen gewechselt: Antwort gehört nicht mehr hierher
+    if (no !== state.qualityNo || scope !== state.scope) return;
     if (body && body.page === 'quality' && Array.isArray(body.rows)) state.quality = body;
   } catch { /* wie oben: letzter Stand bleibt */ }
   drawQuality();

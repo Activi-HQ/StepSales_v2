@@ -375,17 +375,17 @@ def test_quality_payload_updates_found_call_and_skips_missing_call() -> None:
     missing = _quality_nodes(src, args, [])
     assert missing == {"_skip": True}
     # #523: Der Anruf gehört zu einem anderen Lead, also nichts schreiben.
-    row = {"id": "recCALL0000000001", "Lead": ["recTESTLEAD000001"]}
     payload = extract_js(src, "Quality: payload")
-    for lead_id, skipped in (
-        ("recTESTLEAD000001", False),
-        ("", False),
-        ("recTESTLEAD000002", True),
+    for lead_id, owner, skipped in (
+        ("recTESTLEAD000001", ["recTESTLEAD000001"], False),
+        ("recTESTLEAD000002", ["recTESTLEAD000001"], True),
+        ("", ["recTESTLEAD000001"], True),
+        ("", [], False),  # unbekannter Anrufer
     ):
         nodes = {
             "Validate request": [_validate(src, lead_id=lead_id)],
             "Quality: prepare": [prep],
-            "Quality: find call": [row],
+            "Quality: find call": [{"id": "recCALL0000000001", "Lead": owner}],
         }
         assert first_json(run_node(payload, nodes=nodes)).get("_skip", False) is skipped
     # payload braucht nur das Ergebnis des prepare-Nodes, der Test oben nutzt ihn direkt
@@ -502,6 +502,9 @@ def test_tagesbericht_reports_quality_per_role_and_campaign() -> None:
         "• Eingehend · ohne Kampagne: Antwortzeit Median – · Max – · 0 Messwerte · 2 Antworten · "
         "0 Überlappungen · 0 Tool-Fehler · 0 Tool-Ausfälle (1 Anrufe)"
     ) in text
+    # Lesefehler: Der Bericht kommt trotzdem und sagt, dass die Kennzahlen fehlen.
+    broken = _camp_report(src, Find_calls=calls, Find_call_quality=[{"error": "x"}], now=TODAY)
+    assert "Gesprächsqualität: Kennzahlen nicht lesbar." in broken["text"]
     # Alter Anruf ohne Kennzahlen wird nicht mitgezählt.
     assert "(3 Anrufe)" not in text
 

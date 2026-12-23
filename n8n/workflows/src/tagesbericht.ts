@@ -360,6 +360,7 @@ const qKeys = Object.keys(qGroups).sort((a, b) => {
   const ga = qGroups[a], gb = qGroups[b];
   return (ga.role === gb.role ? 0 : ga.role === 'outbound' ? -1 : 1) || qCampaignName(ga.cid).localeCompare(qCampaignName(gb.cid), 'de');
 });
+if ($('Find call quality').all().some((i) => i.json.error)) lines.push('', 'Gesprächsqualität: Kennzahlen nicht lesbar.');
 if (qKeys.length) {
   lines.push('');
   lines.push('Gesprächsqualität (Anrufe mit Kennzahlen, ' + w.label + '):');
