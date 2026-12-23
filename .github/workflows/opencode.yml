@@ -1,7 +1,7 @@
 name: OpenCode – Issues umsetzen
 
 # Neues Issue des Owners: OpenCode setzt es um und öffnet einen PR.
-# „/oc“ unter einem Issue: Sonnet 5.6, „/oc opus“: Opus 5.6. Text dahinter ist der Auftrag; PR-Link im Kommentar.
+# Standardmodell: DeepSeek V4.1 Flash 1214. „/oc opus“ wählt Opus 5.6. Text dahinter ist der Auftrag; PR-Link im Kommentar.
 # Modell und Schlüssel liegen bei OpenRouter.
 'on':
   issues:
@@ -83,11 +83,11 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
           OPENCODE_CONFIG: ${{ github.workspace }}/.github/opencode.json
           OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS: "600000" # pytest braucht rund 5 Minuten
-          MODELL: ${{ github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '/oc opus') && 'anthropic/claude-opus-5.6' || 'anthropic/claude-sonnet-5.6' }}
+          MODELL: ${{ github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '/oc opus') && 'anthropic/claude-opus-5.6' || 'deepseek/deepseek-v4.1-flash-1214' }}
         run: |
           set -uo pipefail
           aus="$RUNNER_TEMP/aus"
-          opencode run --format json --model "openrouter/$MODELL" < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
+          opencode run --format json --model "openrouter/$MODELL" --variant high < "$RUNNER_TEMP/auftrag.md" > "$RUNNER_TEMP/lauf.jsonl"
           code=$?
           jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
             (map(select(.type == "text")) | last | .part.text // empty)' "$RUNNER_TEMP/lauf.jsonl" > "$aus/antwort.md"

@@ -46,12 +46,13 @@ def test_the_model_never_runs_next_to_write_access() -> None:
 def test_openrouter_receives_the_repo_secret() -> None:
     assert "ANTHROPIC_API_KEY" not in TEXT
     assert "OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}" in WORK
-    assert '--model "openrouter/$MODELL"' in WORK
-    assert "'anthropic/claude-opus-5.6'" in WORK and "'anthropic/claude-sonnet-5.6'" in WORK
+    assert '--model "openrouter/$MODELL" --variant high' in WORK
+    assert "'anthropic/claude-opus-5.6'" in WORK and "'deepseek/deepseek-v4.1-flash-1214'" in WORK
+    assert "'anthropic/claude-sonnet-5.6'" not in WORK
     assert CONFIG["enabled_providers"] == ["openrouter"]
-    assert CONFIG["small_model"] == "openrouter/anthropic/claude-haiku-5.5"
+    assert CONFIG["small_model"] == "openrouter/deepseek/deepseek-v4.1-flash-1214"
     assert set(CONFIG["provider"]["openrouter"]["models"]) == {
-        "anthropic/claude-sonnet-5.6",
+        "deepseek/deepseek-v4.1-flash-1214",
         "anthropic/claude-opus-5.6",
     }
 
