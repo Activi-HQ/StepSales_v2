@@ -135,6 +135,36 @@ def test_pr_order_mentions_conflict_markers_and_no_new_pr() -> None:
         assert part in WORK
 
 
+def test_ask_and_pitaj_are_read_only_modes() -> None:
+    for part in (
+        'if [[ "$KOMMENTAR" =~ ^/oc[[:space:]]+ask([[:space:]]|$) ]]; then',
+        'elif [[ "$KOMMENTAR" =~ ^/oc[[:space:]]+pitaj([[:space:]]|$) ]]; then',
+        'modus="ask"',
+        'modus="pitaj"',
+        'echo "modus=$modus" >> "$GITHUB_OUTPUT"',
+        "if: steps.pr.outputs.ist_pr == 'true' && steps.modus.outputs.modus == 'normal'",
+        'if [ "$MODUS" = "normal" ]; then',
+        'if [ "$MODUS" != "normal" ]; then rm -f "$aus/aenderung.patch"; fi',
+        "modus: ${{ steps.modus.outputs.modus }}",
+        "Du bist im Modus /oc ask: Du antwortest nur und änderst nichts.",
+        "Antworte auf Deutsch in einfachen Worten",
+        "1. Das Problem in 1–2 einfachen Sätzen.",
+        "Konkrete nächste Schritte; markiere klar, was der Owner selbst freigeben",
+        "Ti si u modusu /oc pitaj: samo odgovaraš i ništa ne mijenjaš.",
+        "Odgovori isključivo na bosanskom jeziku (latinica)",
+        "1. Problem u 1–2 jednostavne rečenice.",
+        "Konkretni sljedeći koraci; jasno označi šta vlasnik mora sam odobriti",
+        "REGELN_ASK",
+        "REGELN_PITAJ",
+    ):
+        assert part in TEXT
+
+
+def test_normal_mode_lists_what_only_the_owner_can_do() -> None:
+    assert WORK.count("Setze im Repo um, was für den Auftrag technisch nötig ist.") == 2
+    assert WORK.count("Was du noch tun musst") == 2
+
+
 def test_shell_and_own_rules_are_locked() -> None:
     rules = CONFIG["permission"]
     # Die letzte passende Regel gilt, das Verbot steht deshalb vorn.
