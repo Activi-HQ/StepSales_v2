@@ -1,7 +1,10 @@
-name: OpenCode – Issues umsetzen
+name: OpenCode – Issues und Pull Requests umsetzen
 
 # Neues Issue des Owners: OpenCode setzt es um und öffnet einen PR.
-# Standardmodell: DeepSeek V4.1 Flash 1214. „/oc opus“ wählt Opus 5.6. Text dahinter ist der Auftrag; PR-Link im Kommentar.
+# /oc unter einem Issue: wie neues Issue, nur mit Auftrag im Kommentar.
+# /oc unter einem eigenen PR des Owners: OpenCode arbeitet auf dem PR-Branch; der Workflow committet und pusht dorthin.
+#   Konflikte mit main führt der Workflow vorher ohne Commit zusammen; OpenCode löst die Marker auf.
+# Standardmodell: DeepSeek V4.1 Flash 1214. „/oc opus“ wählt Opus 5.6. Text dahinter ist der Auftrag.
 # Modell und Schlüssel liegen bei OpenRouter.
 'on':
   issues:
@@ -16,7 +19,6 @@ jobs:
   arbeiten:
     if: >-
       github.repository == 'dsactivi-2/StepSales_v2' &&
-      !github.event.issue.pull_request &&
       github.actor == 'dsactivi-2' &&
       github.triggering_actor == github.actor &&
       (
@@ -29,17 +31,70 @@ jobs:
          github.event.comment.user.type == 'User' &&
          github.event.comment.author_association == 'OWNER' &&
          (startsWith(github.event.comment.body, '/oc ') || github.event.comment.body == '/oc') &&
-         contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association))
+         contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association) &&
+         (!github.event.issue.pull_request ||
+          (github.event.issue.user.login == github.actor &&
+           github.event.issue.user.type == 'User' &&
+           github.event.issue.author_association == 'OWNER')))
       )
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
       issues: read
+      pull-requests: read
+    outputs:
+      ist_pr: ${{ steps.pr.outputs.ist_pr }}
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      head_ref: ${{ steps.pr.outputs.head_ref }}
     steps:
+      - name: PR-Kontext ermitteln
+        id: pr
+        if: github.event_name == 'issue_comment' && github.event.issue.pull_request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NR: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/pulls/$NR" > "$RUNNER_TEMP/pr.json"
+          jq -r '
+            "ist_pr=true",
+            "head_sha=\(.head.sha)",
+            "head_ref=\(.head.ref)",
+            "head_repo=\(.head.repo.full_name)",
+            "base_repo=\(.base.repo.full_name)"
+          ' "$RUNNER_TEMP/pr.json" >> "$GITHUB_OUTPUT"
+
+      - name: PR-Branch prüfen
+        if: steps.pr.outputs.ist_pr == 'true'
+        env:
+          HEAD_REPO: ${{ steps.pr.outputs.head_repo }}
+          BASE_REPO: ${{ steps.pr.outputs.base_repo }}
+          HEAD_REF: ${{ steps.pr.outputs.head_ref }}
+        run: |
+          set -euo pipefail
+          if [ "$HEAD_REPO" != "$BASE_REPO" ] || [ "$BASE_REPO" != "dsactivi-2/StepSales_v2" ]; then
+            echo "::error::OpenCode arbeitet nur auf PR-Branches im selben Repo, nicht auf Fork-Branches."
+            exit 1
+          fi
+          case "$HEAD_REF" in
+            main|master)
+              echo "::error::OpenCode ändert main oder master nie direkt."
+              exit 1
+              ;;
+          esac
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ steps.pr.outputs.head_sha || github.sha }}
+          fetch-depth: 0
+      - name: main-Stand holen und OpenCode-Konfiguration aus main sichern
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin main
+          git show origin/main:.github/opencode.json > "$RUNNER_TEMP/opencode.json"
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -50,6 +105,34 @@ jobs:
           uv sync --locked --directory agent
           npm install --global opencode-ai@1.19.6
 
+      - name: Konflikte mit main bereitstellen
+        if: steps.pr.outputs.ist_pr == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git merge-base --is-ancestor origin/main HEAD; then
+            echo "main ist im PR-Branch bereits enthalten."
+            exit 0
+          fi
+          set +e
+          git merge --no-commit --no-ff origin/main > "$RUNNER_TEMP/zusammenfuehrung.txt" 2>&1
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            if git rev-parse -q --verify MERGE_HEAD >/dev/null; then git merge --abort; fi
+            echo "main ließ sich konfliktfrei zusammenführen; keine Konflikte aufzulösen."
+            exit 0
+          fi
+          if git diff --name-only --diff-filter=U | grep -q .; then
+            echo "Konflikte mit main in:"
+            git diff --name-only --diff-filter=U
+            exit 0
+          fi
+          cat "$RUNNER_TEMP/zusammenfuehrung.txt"
+          if git rev-parse -q --verify MERGE_HEAD >/dev/null; then git merge --abort; fi
+          exit "$code"
+
       - name: Auftrag zusammenstellen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,11 +140,28 @@ jobs:
           NR: ${{ github.event.issue.number }}
           EREIGNIS: ${{ github.event_name }}
           KOMMENTAR: ${{ github.event.comment.body }}
+          IST_PR: ${{ steps.pr.outputs.ist_pr }}
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/aus"
           {
-            cat <<'REGELN'
+            if [ "$IST_PR" = "true" ]; then
+              cat <<'REGELN_PR'
+          Du arbeitest auf dem Branch eines bestehenden Pull Requests von dsactivi-2. Halte dich an AGENTS.md und setze nur den Auftrag um, der im /oc-Kommentar steht. „opus“ direkt hinter /oc wählt nur das Modell. Bei einer Frage antwortest du nur. Ist der Auftrag unklar, widersprüchlich oder betrifft er Prompt-Wortlaut, Preise, Geschäftsregeln oder Rechtliches, frage nach und ändere nichts.
+          Der Workflow hat main ohne Commit in diesen Branch zusammengeführt, wenn es Konflikte gab. Dateien können deshalb Konfliktmarker (<<<<<<<, =======, >>>>>>>) enthalten: Löse alle Konflikte auf, entferne die Marker und behalte die beabsichtigten Änderungen beider Seiten sinnvoll bei. Ohne Konflikte ändere nur, was der Auftrag verlangt.
+          Arbeite in dieser Reihenfolge:
+          1. Pull Request und Owner-Kommentare lesen und den Auftrag bestimmen.
+          2. Betroffenen Code, Tests und die laut AGENTS.md §6 mitzuliefernde Doku prüfen.
+          3. Die nötige Änderung umsetzen und die Doku im selben Lauf aktualisieren.
+          4. Mit den erlaubten Befehlen prüfen: erst pytest -m 'not live', dann ruff check und bei Bedarf ruff format; Fehler im eigenen Änderungsbereich beheben. Nicht ausführbare oder übersprungene Prüfungen im Ergebnis nennen.
+          5. Auf Deutsch berichten: Ergebnis, Testausgabe, Restrisiken, nächster Schritt für den Owner.
+          Bei einer Rückfrage beginne die letzte Nachricht mit @dsactivi-2 und nenne genau, was du wissen musst; bei einem normalen Ergebnis keinen Mention.
+          Kein Merge und kein Auto-Merge durch dich: Mergen entscheidet ausschließlich der Owner. Kein Commit, kein Push, kein neuer PR durch dich: Der Workflow committet deine Änderungen und pusht sie auf den bestehenden PR-Branch. Kein Zugriff auf n8n, Airtable, Stripe, LiveKit oder Cloudflare. Änderungen an .github/** und .claude/** werden nicht übernommen.
+          Shell-Befehle sind gesperrt, bis auf genau diese aus dem Repo-Stamm: uv run --directory agent pytest -m 'not live' | uv run --directory agent ruff check src tests | uv run --directory agent ruff format src tests
+          Deine letzte Nachricht wird als Kommentar unter dem Pull Request gepostet.
+          REGELN_PR
+            else
+              cat <<'REGELN'
           Halte dich an AGENTS.md und setze nur den Umfang dieses Issues um. Ziel ist ein fertiger, prüfbarer PR. Technische Entscheidungen im Rahmen von AGENTS.md triffst du selbst; frage nur bei fehlenden Angaben, Widersprüchen oder Produkt-/Geschäftsregeln. Bei einem neuen Issue ist das Issue der Auftrag; steht hinter /oc kein Auftrag, ist der offene Teil des Issues der Auftrag. „opus“ direkt hinter /oc wählt nur das Modell. Bei einer Frage antwortest du nur.
           Ist im Repo nichts mehr zu tun oder fehlt nur ein Live-Schritt, ändere nichts und sage das. Fehlt eine Angabe, ist die Anforderung unklar oder widersprüchlich, frage und ändere nichts.
           Prompt-Wortlaut, Preise, Geschäftsregeln und Rechtliches entscheidet Denis: frage nach.
@@ -77,8 +177,13 @@ jobs:
           Shell-Befehle sind gesperrt, bis auf genau diese aus dem Repo-Stamm: uv run --directory agent pytest -m 'not live' | uv run --directory agent ruff check src tests | uv run --directory agent ruff format src tests
           Deine letzte Nachricht wird der Kommentar im Issue.
           REGELN
+            fi
             # Das Repo ist öffentlich: nur Inhalte des Owners sind ein Auftrag.
-            gh api "repos/$GH_REPO/issues/$NR" --jq '"\n# Issue #\(.number): \(.title)\n\n\(.body // "")"'
+            if [ "$IST_PR" = "true" ]; then
+              gh api "repos/$GH_REPO/issues/$NR" --jq '"\n# Pull Request #\(.number): \(.title)\n\n\(.body // "")"'
+            else
+              gh api "repos/$GH_REPO/issues/$NR" --jq '"\n# Issue #\(.number): \(.title)\n\n\(.body // "")"'
+            fi
             gh api --paginate "repos/$GH_REPO/issues/$NR/comments" \
               --jq '.[] | select(.user.login == "dsactivi-2") | "\n## Kommentar \(.created_at)\n\n\(.body)"'
             if [ "$EREIGNIS" = "issue_comment" ]; then
@@ -89,7 +194,7 @@ jobs:
       - name: OpenCode
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
-          OPENCODE_CONFIG: ${{ github.workspace }}/.github/opencode.json
+          OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json
           OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS: "600000" # pytest braucht rund 5 Minuten
           MODELL: ${{ github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '/oc opus') && 'anthropic/claude-opus-5.6' || 'deepseek/deepseek-v4.1-flash-1214' }}
         run: |
@@ -100,8 +205,20 @@ jobs:
           jq -rs '(map(select(.type == "error") | "**Fehler:** " + (.error.data.message // .error.name)) | unique | .[]),
             (map(select(.type == "text")) | last | .part.text // empty)' "$RUNNER_TEMP/lauf.jsonl" > "$aus/antwort.md"
           [ -s "$aus/antwort.md" ] || { echo "**Fehler:** keine Antwort (Code $code)." > "$aus/antwort.md"; code=1; }
-          git add --all
-          if [ "$code" -eq 0 ]; then git diff --cached --binary > "$aus/aenderung.patch"; else rm -f "$aus/aenderung.patch"; fi
+          if [ "$(git diff --name-only --diff-filter=U | wc -l | tr -d ' ')" != "0" ]; then
+            {
+              echo ""
+              echo "**Fehler:** Es sind noch ungelöste Merge-Konflikte offen:"
+              git diff --name-only --diff-filter=U | sed 's/^/- /'
+            } >> "$aus/antwort.md"
+            code=1
+          fi
+          if [ "$code" -eq 0 ]; then
+            git add --all
+            git diff --cached --binary > "$aus/aenderung.patch"
+          else
+            rm -f "$aus/aenderung.patch"
+          fi
           if [ -n "$OPENROUTER_API_KEY" ] && grep -qrF -- "$OPENROUTER_API_KEY" "$aus"; then
             rm -r "$aus"
             echo "::error::Der API-Schlüssel steht in der Ausgabe, nichts wird weitergegeben."
@@ -129,6 +246,8 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.arbeiten.outputs.head_sha }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         id: ergebnis
         continue-on-error: true
@@ -143,6 +262,9 @@ jobs:
           EREIGNIS: ${{ github.event_name }}
           LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           BRANCH: opencode/${{ github.event.issue.number }}-${{ github.run_id }}
+          IST_PR: ${{ needs.arbeiten.outputs.ist_pr }}
+          HEAD_REF: ${{ needs.arbeiten.outputs.head_ref }}
+          HEAD_SHA: ${{ needs.arbeiten.outputs.head_sha }}
         run: |
           set -euo pipefail
           aus="$RUNNER_TEMP/aus"
@@ -155,23 +277,51 @@ jobs:
             if ! git diff --cached --quiet; then
               git config user.name 'github-actions[bot]'
               git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-              git switch --quiet --create "$BRANCH"
-              git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Umsetzung zu #$NR"
-              git push --quiet origin "$BRANCH"
-              {
-                printf '## Was\n\nOpenCode hat Issue #%s umgesetzt. Closes #%s.\n\n## Umsetzung und Prüfung\n\n' "$NR" "$NR"
-                jq -Rrs '.[0:50000]' "$aus/antwort.md"
-                printf '\n\n---\n[Lauf ansehen](%s)\n' "$LAUF"
-              } > "$RUNNER_TEMP/pr-body.md"
-              if ! pr_url=$(gh pr create --base main --head "$BRANCH" --title "OpenCode: Umsetzung zu #$NR" --body-file "$RUNNER_TEMP/pr-body.md"); then
-                echo "::error::PR konnte nicht erstellt werden. Ist 'Allow GitHub Actions to create and approve pull requests' aktiv?" >&2
-                fuss="PR konnte nicht erstellt werden · $fuss"
-                pr_fehler=1
+              if [ "$IST_PR" = "true" ]; then
+                if [ -z "$HEAD_REF" ] || [ "$HEAD_REF" = "main" ] || [ "$HEAD_REF" = "master" ]; then
+                  echo "::error::Ungültiger PR-Branch: $HEAD_REF" >&2
+                  fuss="Nicht gepusht: ungültiger PR-Branch · $fuss"
+                  pr_fehler=1
+                elif [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]; then
+                  echo "::error::Der PR-Branch steht nicht auf dem erwarteten Commit $HEAD_SHA." >&2
+                  fuss="Nicht gepusht: PR-Branch hat sich während des Laufs bewegt · $fuss"
+                  pr_fehler=1
+                elif git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Umsetzung zu #$NR"; then
+                  if git push --quiet origin "HEAD:refs/heads/$HEAD_REF"; then
+                    fuss="[Pull Request #$NR](https://github.com/$GH_REPO/pull/$NR) aktualisiert · $fuss"
+                  else
+                    echo "::error::Push auf den PR-Branch $HEAD_REF fehlgeschlagen." >&2
+                    fuss="Push auf den PR-Branch fehlgeschlagen · $fuss"
+                    pr_fehler=1
+                  fi
+                else
+                  echo "::error::Commit auf dem PR-Branch fehlgeschlagen." >&2
+                  fuss="Commit auf dem PR-Branch fehlgeschlagen · $fuss"
+                  pr_fehler=1
+                fi
               else
-                fuss="[Pull Request]($pr_url) · $fuss"
+                git switch --quiet --create "$BRANCH"
+                git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Umsetzung zu #$NR"
+                git push --quiet origin "$BRANCH"
+                {
+                  printf '## Was\n\nOpenCode hat Issue #%s umgesetzt. Closes #%s.\n\n## Umsetzung und Prüfung\n\n' "$NR" "$NR"
+                  jq -Rrs '.[0:50000]' "$aus/antwort.md"
+                  printf '\n\n---\n[Lauf ansehen](%s)\n' "$LAUF"
+                } > "$RUNNER_TEMP/pr-body.md"
+                if ! pr_url=$(gh pr create --base main --head "$BRANCH" --title "OpenCode: Umsetzung zu #$NR" --body-file "$RUNNER_TEMP/pr-body.md"); then
+                  echo "::error::PR konnte nicht erstellt werden. Ist 'Allow GitHub Actions to create and approve pull requests' aktiv?" >&2
+                  fuss="PR konnte nicht erstellt werden · $fuss"
+                  pr_fehler=1
+                else
+                  fuss="[Pull Request]($pr_url) · $fuss"
+                fi
               fi
             fi
           fi
           { jq -Rrs '.[0:60000]' "$aus/antwort.md"; printf '\n\n---\n%s\n' "$fuss"; } > "$RUNNER_TEMP/kommentar.md"
-          gh issue comment "$NR" --body-file "$RUNNER_TEMP/kommentar.md"
+          if [ "$IST_PR" = "true" ]; then
+            gh pr comment "$NR" --body-file "$RUNNER_TEMP/kommentar.md"
+          else
+            gh issue comment "$NR" --body-file "$RUNNER_TEMP/kommentar.md"
+          fi
           exit "$pr_fehler"

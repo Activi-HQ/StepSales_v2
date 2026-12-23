@@ -1,4 +1,4 @@
-"""Neue Owner-Issues und „/oc“ starten OpenCode; Schreibrechte bleiben getrennt (#711)."""
+"""„/oc“ unter Issues und eigenen PRs startet OpenCode; Schreibrechte bleiben getrennt (#711)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
     assert "issues:\n    types: [opened]" in TEXT
     assert "issue_comment:\n    types: [created]" in TEXT
     for part in (
-        "!github.event.issue.pull_request &&",
         "github.actor == 'dsactivi-2' &&",
         "github.triggering_actor == github.actor &&",
         "github.event_name == 'issues' &&",
@@ -28,9 +27,14 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
         "github.event.comment.user.type == 'User' &&",
         "github.event.comment.author_association == 'OWNER' &&",
         "(startsWith(github.event.comment.body, '/oc ') || github.event.comment.body == '/oc') &&",
+        # PR-Kommentare nur bei eigenen PRs des Owners, nicht bei fremden PRs.
+        "(!github.event.issue.pull_request ||",
+        "github.event.issue.user.login == github.actor &&",
+        "github.event.issue.author_association == 'OWNER')))",
     ):
         assert part in CONDITION
-    assert CONDITION.count("||") == 2
+    assert "!github.event.issue.pull_request &&" not in CONDITION
+    assert CONDITION.count("||") == 3
 
 
 def test_the_model_never_runs_next_to_write_access() -> None:
@@ -89,6 +93,42 @@ def test_every_run_with_changes_gets_a_pull_request() -> None:
     assert 'fuss="PR konnte nicht erstellt werden · $fuss"' in PUBLISH
     assert 'fuss="[Pull Request]($pr_url) · $fuss"' in PUBLISH
     assert "pr_fehler=1" in PUBLISH and 'exit "$pr_fehler"' in PUBLISH
+
+
+def test_oc_comments_on_owner_prs_work_on_the_pr_branch() -> None:
+    for part in (
+        "if: github.event_name == 'issue_comment' && github.event.issue.pull_request",
+        'gh api "repos/$GH_REPO/pulls/$NR"',
+        "OpenCode arbeitet nur auf PR-Branches im selben Repo, nicht auf Fork-Branches.",
+        "ref: ${{ steps.pr.outputs.head_sha || github.sha }}",
+        "fetch-depth: 0",
+        "git merge --no-commit --no-ff origin/main",
+        "git diff --name-only --diff-filter=U",
+        "Es sind noch ungelöste Merge-Konflikte offen:",
+        'git push --quiet origin "HEAD:refs/heads/$HEAD_REF"',
+        'gh pr comment "$NR" --body-file "$RUNNER_TEMP/kommentar.md"',
+        # Die Konfiguration mit den gesperrten Werkzeugen kommt aus main, nicht aus dem PR-Branch.
+        'git show origin/main:.github/opencode.json > "$RUNNER_TEMP/opencode.json"',
+        "OPENCODE_CONFIG: ${{ runner.temp }}/opencode.json",
+    ):
+        assert part in TEXT
+    assert "ref: ${{ needs.arbeiten.outputs.head_sha }}" in PUBLISH
+    aktualisiert = (
+        'fuss="[Pull Request #$NR](https://github.com/$GH_REPO/pull/$NR) aktualisiert · $fuss"'
+    )
+    assert aktualisiert in PUBLISH
+
+
+def test_pr_order_mentions_conflict_markers_and_no_new_pr() -> None:
+    for part in (
+        "Du arbeitest auf dem Branch eines bestehenden Pull Requests von dsactivi-2.",
+        "Löse alle Konflikte auf, entferne die Marker",
+        "Kein Commit, kein Push, kein neuer PR durch dich:",
+        "Der Workflow committet deine Änderungen und pusht sie auf den bestehenden PR-Branch.",
+        "Deine letzte Nachricht wird als Kommentar unter dem Pull Request gepostet.",
+        "REGELN_PR",
+    ):
+        assert part in WORK
 
 
 def test_shell_and_own_rules_are_locked() -> None:
