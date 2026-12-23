@@ -26,7 +26,9 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
         "github.event.comment.user.login == github.actor &&",
         "github.event.comment.user.type == 'User' &&",
         "github.event.comment.author_association == 'OWNER' &&",
-        "(startsWith(github.event.comment.body, '/oc ') || github.event.comment.body == '/oc') &&",
+        "(startsWith(github.event.comment.body, '/oc ') || github.event.comment.body == '/oc' ||",
+        "startsWith(github.event.comment.body, '/ocb ') || github.event.comment.body == '/ocb' ||",
+        "startsWith(github.event.comment.body, '/oce ') || github.event.comment.body == '/oce') &&",
         # PR-Kommentare nur bei eigenen PRs des Owners, nicht bei fremden PRs.
         "(!github.event.issue.pull_request ||",
         "github.event.issue.user.login == github.actor &&",
@@ -34,7 +36,7 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
     ):
         assert part in CONDITION
     assert "!github.event.issue.pull_request &&" not in CONDITION
-    assert CONDITION.count("||") == 3
+    assert CONDITION.count("||") == 7
 
 
 def test_the_model_never_runs_next_to_write_access() -> None:
@@ -137,15 +139,20 @@ def test_pr_order_mentions_conflict_markers_and_no_new_pr() -> None:
 
 def test_ask_and_pitaj_are_read_only_modes() -> None:
     for part in (
-        'if [[ "$KOMMENTAR" =~ ^/oc[[:space:]]+ask([[:space:]]|$) ]]; then',
-        'elif [[ "$KOMMENTAR" =~ ^/oc[[:space:]]+pitaj([[:space:]]|$) ]]; then',
+        'if [[ "$KOMMENTAR" =~ ^/ocb([[:space:]]|$) ]]; then',
+        'elif [[ "$KOMMENTAR" =~ ^/oce([[:space:]]|$) ]]; then',
+        'elif [[ "$KOMMENTAR" =~ ^/oc([[:space:]]|$) ]]; then',
+        'if [[ "$rest" =~ ^[[:space:]]+ask([[:space:]]|$) ]]; then',
+        'elif [[ "$rest" =~ ^[[:space:]]+pitaj([[:space:]]|$) ]]; then',
         'modus="ask"',
         'modus="pitaj"',
         'echo "modus=$modus" >> "$GITHUB_OUTPUT"',
+        'echo "sprache=$sprache" >> "$GITHUB_OUTPUT"',
         "if: steps.pr.outputs.ist_pr == 'true' && steps.modus.outputs.modus == 'normal'",
         'if [ "$MODUS" = "normal" ]; then',
         'if [ "$MODUS" != "normal" ]; then rm -f "$aus/aenderung.patch"; fi',
         "modus: ${{ steps.modus.outputs.modus }}",
+        "sprache: ${{ steps.modus.outputs.sprache }}",
         "Du bist im Modus /oc ask: Du antwortest nur und änderst nichts.",
         "Antworte auf Deutsch in einfachen Worten",
         "1. Das Problem in 1–2 einfachen Sätzen.",
@@ -156,6 +163,30 @@ def test_ask_and_pitaj_are_read_only_modes() -> None:
         "Konkretni sljedeći koraci; jasno označi šta vlasnik mora sam odobriti",
         "REGELN_ASK",
         "REGELN_PITAJ",
+    ):
+        assert part in TEXT
+
+
+def test_language_commands_english_bosnian_german() -> None:
+    for part in (
+        'sprache="bs"',
+        'sprache="en"',
+        'sprache="de"',
+        'if [ "$MODUS" = "pitaj" ] || { [ "$MODUS" = "ask" ] && [ "$SPRACHE" = "bs" ]; }; then',
+        'elif [ "$MODUS" = "ask" ] && [ "$SPRACHE" = "en" ]; then',
+        "You are in /oc ask mode with English as the response language:",
+        "Answer in simple English without unnecessary jargon.",
+        "1. The problem in 1–2 simple sentences.",
+        "Concrete next steps; clearly mark what the owner must approve, activate or deploy",
+        'if [ "$MODUS" = "normal" ]; then',
+        'if [ "$SPRACHE" = "bs" ]; then',
+        "Antworte vollständig auf Bosnisch (latinica)",
+        'elif [ "$SPRACHE" = "en" ]; then',
+        "Answer entirely in English",
+        "The rule above about reporting in German does not apply",
+        "REGELN_ASK_EN",
+        "startsWith(github.event.comment.body, '/ocb opus')",
+        "startsWith(github.event.comment.body, '/oce opus')",
     ):
         assert part in TEXT
 
