@@ -62,12 +62,20 @@ jobs:
           mkdir "$RUNNER_TEMP/aus"
           {
             cat <<'REGELN'
-          Halte dich an AGENTS.md. Bei einem neuen Issue ist das Issue der Auftrag. Steht hinter /oc kein Auftrag, ist der offene Teil des Issues der Auftrag; bei einer Frage antwortest du nur. „opus“ direkt hinter /oc wählt nur das Modell.
-          Ist im Repo nichts mehr zu tun oder fehlt nur ein Live-Schritt, ändere nichts und sage das. Fehlt eine Angabe, frage und ändere nichts.
+          Halte dich an AGENTS.md und setze nur den Umfang dieses Issues um. Ziel ist ein fertiger, prüfbarer PR. Technische Entscheidungen im Rahmen von AGENTS.md triffst du selbst; frage nur bei fehlenden Angaben, Widersprüchen oder Produkt-/Geschäftsregeln. Bei einem neuen Issue ist das Issue der Auftrag; steht hinter /oc kein Auftrag, ist der offene Teil des Issues der Auftrag. „opus“ direkt hinter /oc wählt nur das Modell. Bei einer Frage antwortest du nur.
+          Ist im Repo nichts mehr zu tun oder fehlt nur ein Live-Schritt, ändere nichts und sage das. Fehlt eine Angabe, ist die Anforderung unklar oder widersprüchlich, frage und ändere nichts.
           Prompt-Wortlaut, Preise, Geschäftsregeln und Rechtliches entscheidet Denis: frage nach.
-          Kein Commit, kein Push: Deine Dateiänderungen kommen danach von selbst auf einen eigenen Branch. Bei einem neuen Issue öffnet der Workflow automatisch einen Pull Request. Kein Zugriff auf n8n, Airtable, Stripe, LiveKit oder Cloudflare.
+          Arbeite in dieser Reihenfolge:
+          1. Issue und Owner-Kommentare lesen und Umfang sowie Akzeptanzkriterien bestimmen.
+          2. Betroffenen Code, Tests und die laut AGENTS.md §6 mitzuliefernde Doku prüfen.
+          3. Die nötige Änderung umsetzen und die Doku im selben Lauf aktualisieren.
+          4. Mit den erlaubten Befehlen prüfen: erst pytest -m 'not live', dann ruff check und bei Bedarf ruff format; Fehler im eigenen Änderungsbereich beheben. Nicht ausführbare oder übersprungene Prüfungen im Ergebnis nennen.
+          5. Auf Deutsch berichten: Ergebnis, Testausgabe, Restrisiken, nächster Schritt für den Owner.
+          Bei einer Rückfrage beginne die letzte Nachricht mit @dsactivi-2 und nenne genau, was du wissen musst; bei einem normalen Ergebnis keinen Mention.
+          Kein Merge und kein Auto-Merge: Mergen entscheidet ausschließlich der Owner.
+          Kein Commit, kein Push, kein PR durch dich: Deine Dateiänderungen kommen danach von selbst auf einen eigenen Branch. Bei einem neuen Issue oder /oc öffnet der Workflow automatisch den Pull Request. Kein Zugriff auf n8n, Airtable, Stripe, LiveKit oder Cloudflare.
           Shell-Befehle sind gesperrt, bis auf genau diese aus dem Repo-Stamm: uv run --directory agent pytest -m 'not live' | uv run --directory agent ruff check src tests | uv run --directory agent ruff format src tests
-          Deine letzte Nachricht wird der Kommentar im Issue, auf Deutsch: Ergebnis, Testausgabe, Restrisiken, nächster Schritt.
+          Deine letzte Nachricht wird der Kommentar im Issue.
           REGELN
             # Das Repo ist öffentlich: nur Inhalte des Owners sind ein Auftrag.
             gh api "repos/$GH_REPO/issues/$NR" --jq '"\n# Issue #\(.number): \(.title)\n\n\(.body // "")"'
@@ -150,21 +158,17 @@ jobs:
               git switch --quiet --create "$BRANCH"
               git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Umsetzung zu #$NR"
               git push --quiet origin "$BRANCH"
-              if [ "$EREIGNIS" = "issues" ]; then
-                {
-                  printf '## Was\n\nOpenCode hat Issue #%s automatisch umgesetzt. Closes #%s.\n\n## Umsetzung und Prüfung\n\n' "$NR" "$NR"
-                  jq -Rrs '.[0:50000]' "$aus/antwort.md"
-                  printf '\n\n---\n[Lauf ansehen](%s)\n' "$LAUF"
-                } > "$RUNNER_TEMP/pr-body.md"
-                if ! pr_url=$(gh pr create --base main --head "$BRANCH" --title "OpenCode: Umsetzung zu #$NR" --body-file "$RUNNER_TEMP/pr-body.md"); then
-                  echo "::error::PR konnte nicht erstellt werden. Ist 'Allow GitHub Actions to create and approve pull requests' aktiv?" >&2
-                  fuss="PR konnte nicht erstellt werden · $fuss"
-                  pr_fehler=1
-                else
-                  fuss="[Pull Request]($pr_url) · $fuss"
-                fi
+              {
+                printf '## Was\n\nOpenCode hat Issue #%s umgesetzt. Closes #%s.\n\n## Umsetzung und Prüfung\n\n' "$NR" "$NR"
+                jq -Rrs '.[0:50000]' "$aus/antwort.md"
+                printf '\n\n---\n[Lauf ansehen](%s)\n' "$LAUF"
+              } > "$RUNNER_TEMP/pr-body.md"
+              if ! pr_url=$(gh pr create --base main --head "$BRANCH" --title "OpenCode: Umsetzung zu #$NR" --body-file "$RUNNER_TEMP/pr-body.md"); then
+                echo "::error::PR konnte nicht erstellt werden. Ist 'Allow GitHub Actions to create and approve pull requests' aktiv?" >&2
+                fuss="PR konnte nicht erstellt werden · $fuss"
+                pr_fehler=1
               else
-                fuss="[PR öffnen](https://github.com/$GH_REPO/compare/main...$BRANCH?quick_pull=1) · $fuss"
+                fuss="[Pull Request]($pr_url) · $fuss"
               fi
             fi
           fi

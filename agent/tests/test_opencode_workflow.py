@@ -57,13 +57,34 @@ def test_openrouter_receives_the_repo_secret() -> None:
     }
 
 
-def test_new_issue_gets_a_pull_request_comment_gets_the_link() -> None:
+def test_agent_gets_a_clear_order_and_leaves_the_pr_to_the_workflow() -> None:
+    for part in (
+        "setze nur den Umfang dieses Issues um",
+        "Ziel ist ein fertiger, prüfbarer PR",
+        "Technische Entscheidungen im Rahmen von AGENTS.md triffst du selbst",
+        "Arbeite in dieser Reihenfolge:",
+        "1. Issue und Owner-Kommentare lesen",
+        "4. Mit den erlaubten Befehlen prüfen",
+        "5. Auf Deutsch berichten",
+        "Bei einer Rückfrage beginne die letzte Nachricht mit @dsactivi-2",
+        "Kein Commit, kein Push, kein PR durch dich:",
+        "Bei einem neuen Issue oder /oc öffnet der Workflow automatisch den Pull Request",
+    ):
+        assert part in WORK
+
+
+def test_agent_never_merges() -> None:
+    assert "Kein Merge und kein Auto-Merge: Mergen entscheidet ausschließlich der Owner." in WORK
+    assert "gh pr merge" not in TEXT
+    assert "/merge" not in TEXT
+
+
+def test_every_run_with_changes_gets_a_pull_request() -> None:
     assert "pull-requests: write" in PUBLISH
-    assert 'if [ "$EREIGNIS" = "issues" ]; then' in PUBLISH
     assert (
         'gh pr create --base main --head "$BRANCH" --title "OpenCode: Umsetzung zu #$NR"' in PUBLISH
     )
-    assert "compare/main...$BRANCH?quick_pull=1" in PUBLISH
+    assert "compare/main...$BRANCH?quick_pull=1" not in PUBLISH
     # Scheitert der PR, bleibt der Kommentar lesbar und der Job wird trotzdem rot.
     assert 'fuss="PR konnte nicht erstellt werden · $fuss"' in PUBLISH
     assert 'fuss="[Pull Request]($pr_url) · $fuss"' in PUBLISH
