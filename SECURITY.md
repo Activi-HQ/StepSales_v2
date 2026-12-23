@@ -134,7 +134,7 @@ Gegen `main` `c9deebe` am Quelltext nachgelesen (Claude, 2026-12-14). Nichts in 
 | M1 Stripe-Webhook ohne Signaturprüfung | erledigt im Quelltext (2026-12-22, Entscheidung Denis 13:30 Uhr): Signatur über den Rohtext, danach wie bisher die Abfrage bei Stripe. In n8n übernommen und Credential „StepSales Stripe Webhook Test“ zugeordnet (live gelesen 2026-12-22, 23:52 Uhr), Workflow inaktiv. Offen: eine Test-Zustellung von Stripe und das Credential für live | n8n, Stripe ([Anleitung](docs/runbooks/stripe-test.md#3-webhook-in-stripe)) | Denis oder Adel |
 | M2 Stripe-Schlüssel für live, Namen je Modus | teilweise: Der Quelltext nennt seit #335 „StepSales Stripe Test“ wie n8n. Offen: eingeschränkter Schlüssel und Credential für live | Stripe, n8n | Denis, Adel |
 | M3 Rotation nach dem Aufbau | Runbook [Zugänge tauschen](docs/runbooks/rotation.md) vorhanden, noch nicht ausgeführt. Rotation weiterhin offen | Repo (Runbook), danach alle Konten | Claude schreibt, Denis und Adel führen aus |
-| M4 n8n: Credential-Namen, fremde Credentials im selben Projekt | teilweise: LiveKit und Stripe heißen im Quelltext wie in n8n (#335). Offen: „StepSales Apify“ im Quelltext des archivierten Workflows „Lead-Stichprobe“, „StepSales Google Calendar“ fehlt in n8n, eigenes Projekt, feste Prüfung der Zuordnung nach jeder Übernahme | n8n | Adel, Denis |
+| M4 n8n: Credential-Namen, fremde Credentials im selben Projekt | teilweise: LiveKit und Stripe heißen im Quelltext wie in n8n (#335). Offen: „StepSales Google Calendar“ fehlt in n8n, eigenes Projekt, feste Prüfung der Zuordnung nach jeder Übernahme | n8n | Adel, Denis |
 | M5 Rechte der Claude-Verbindungen | offen | n8n, Airtable, Cloudflare, GitHub | Denis |
 | M6 Apify: kontoweiter Token | offen | Apify, n8n, Cloudflare | Denis, Adel |
 | N1 Kennung des LiveKit-Schlüssels in der README | erledigt: durch einen Verweis ersetzt. Die Historie behält den Wert; er ist kein Geheimnis | Repo | Claude |
@@ -168,7 +168,7 @@ Nur Namen und Orte. „Rechte laut Repo“ ist das, was Quelltext und Runbooks v
 | Stripe (n8n) | Credential „StepSales Stripe Test“ (Quelltext und n8n, seit #335); für live geplant „StepSales Stripe Live“ | n8n | Kunde, Rechnung, Positionen, Finalisieren, Versand, Event abfragen | aus dem Quelltext: Kunden schreiben, Rechnungen schreiben, Events lesen |
 | Stripe (Dashboard) | `STRIPE_API_KEY` | Cloudflare-Worker-Secret | offene und bezahlte Rechnungen zählen | eingeschränkter Schlüssel, nur „Invoices: Read“ |
 | Stripe-Webhook | Credential „StepSales Stripe Webhook Test“ (Typ Crypto, Feld „Hmac Secret“); für live geplant „StepSales Stripe Webhook Live“ | n8n, angelegt am 2026-12-22 (#232); den Wert erzeugt Stripe je Endpunkt (`whsec_…`) | Signatur jeder Zustellung prüfen | nur Prüfung, kein Zugriff auf Stripe; Test und Live haben verschiedene Werte; nicht der API-Schlüssel |
-| Apify (n8n) | Credential „Apify account“ (im Quelltext von „Lead-Stichprobe“: „StepSales Apify“) | n8n | Abruf der Lead-Quellen | nicht festgelegt |
+| Apify (n8n) | Credential „Apify account“ | n8n | Abruf der Lead-Quellen | nicht festgelegt |
 | Telegram (Wächter, #696) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Cloudflare-Worker-Secret (noch nicht gesetzt); derselbe Bot wie in n8n | Ausfälle melden | nur Nachrichten des Bots |
 | Apify (Dashboard) | `APIFY_TOKEN` | Cloudflare-Worker-Secret | Verbrauch gegen Limit | nicht festgelegt (Runbook: „Personal API token“) |
 | TheirStack | Credential „Theirstack“ (Header `Authorization`) | n8n | Abruf über die Schnittstelle (ADR-0030) | nicht festgelegt |

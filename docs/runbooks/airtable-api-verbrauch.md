@@ -79,17 +79,14 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Agent-Tools | Webhook | nach Bedarf | 29 (18 / 11) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
 | Alert | Zeitplan `*/10 * * * *` | 144 / 144 | 6 (4 / 2) | 0 | – | 4 (nichts zu melden) | 6 (ein neuer Eintrag, eine Meldung) |
-| Anzeigentext nachtragen (einmalig) | manuell | nach Bedarf | 4 (2 / 2) | 0 | – | 424 (Nachtrag (einmalig, erledigt)) | 424 (Nachtrag (einmalig, erledigt)) |
 | Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 21 (17 / 4) | 0 | – | 13 (Anrufzeit, alle Leitungen belegt) | 21 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
 | Ergebnisabgleich | Zeitplan `*/10 8-19 * * 1-5` | 72 / 0 | 11 (6 / 5) | 0 | – | 5 (nichts zu tun) | 11 (je ein hängender Anruf, verpasster Zweittermin, überfälliger Rückruf) |
 | Fehler-Stopp | Fehler | nach Bedarf | 2 (1 / 1) | 0 | – | 2 (Wählen abschalten) | 2 (Wählen abschalten) |
 | Follow-up-Sequenz | Zeitplan `0 10 * * 1-5` | 1 / 0 | 7 (7 / 0) | 0 | Mail senden | 7 (Angebote da, kein Follow-up fällig) | 15 (ein Follow-up fällig) |
-| Import Stichprobe → Leads | manuell | nach Bedarf | 2 (1 / 1) | 0 | – | 201 (Stichprobe importieren) | 201 (Stichprobe importieren) |
 | Inbound | Webhook | nach Bedarf | 17 (11 / 6) | 0 | – | 10 (lookup_caller, Anrufer bekannt) | 10 (lookup_caller, Anrufer bekannt) |
 | Kampagnen-Import | Webhook | nach Bedarf | 11 (4 / 7) | 1 | – | 4 (nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt) | 59 (neue Kampagne anlegen) |
 | Lead-Quellen (TheirStack) | manuell, Webhook, Zeitplan `5 * * * *` | 24 / 24, sonst nach Bedarf | 19 (8 / 11) | 1 | – | 1 (Zeitplan, nicht fällig oder Scraping aus) | 1.089 (Import aus TheirStack) |
 | Lead-Quellen (Apify) | manuell | nach Bedarf | 6 (2 / 4) | 0 | – | 305 (Import aus Apify) | 305 (Import aus Apify) |
-| Lead-Stichprobe (Apify) | manuell | nach Bedarf | 0 | 0 | – | 0 | 0 |
 | Leads aus Firmen | manuell | nach Bedarf | 8 (6 / 2) | 0 | – | 65 (Leads berechnen) | 65 (Leads berechnen) |
 | LiveKit-Ereignisse | Webhook | nach Bedarf | 13 (7 / 6) | 0 | Dispatcher | 2 (room_finished, Ergebnis liegt vor) | 7 (room_finished ohne Ergebnis (der Sofort-Lauf des Dispatchers danach zählt eigens)) |
 | Löschfrist Leads | Zeitplan `15 3 * * *` | 1 / 1 | 10 (5 / 5) | 0 | – | 6 (Probelauf) | 10 (ein Lead mit Anzeige, Anruf und Follow-up fällig) |
@@ -127,7 +124,6 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Agent-Tools | log_call_outcome, Person möchte einen Menschen sprechen (#637) (`log_call_outcome_human`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Outcome: store call (1) + Outcome: update lead (1) + Outcome: log human request (1) |
 | Alert | nichts zu melden (`quiet`) | 4 | Load config (1) + Find recent log (1) + Find failed mails (1) + Find calls without result (1) |
 | Alert | ein neuer Eintrag, eine Meldung (`alert`) | 6 | Load config (1) + Find recent log (1) + Find failed mails (1) + Find calls without result (1) + Write new log entries (1, je d) + Mark alerts sent (1, je a) |
-| Anzeigentext nachtragen (einmalig) | Nachtrag (einmalig, erledigt) (`backfill`) | 424 | Stellenanzeigen lesen (3, je pa) + Firmen lesen (3, je pf) + Anzeige aktualisieren (216, je ads) + Firma aktualisieren (202, je known) |
 | Dispatcher | Kill-Switch aus, außerhalb der Anrufzeit oder Sperrtag (`gate_closed`) | 3 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) |
 | Dispatcher | Anrufzeit, kein wählbarer Lead (`no_lead`) | 6 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) |
 | Dispatcher | Anrufzeit, alle Leitungen belegt (`lines_full`) | 13 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) + Find active calls (1, je pa) + Find campaigns (1) + Find eligible leads (1) + Find priority leads (1) + Find due appointments (1) + Find guides (1) + Find actions (1) + Find calls today (1, je pc) + Find blocked leads (1) + Find blocked companies (1) |
@@ -139,7 +135,6 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Follow-up-Sequenz | kein versendetes Angebot (`no_offers`) | 2 | Load config (1) + Find sent offers (1) |
 | Follow-up-Sequenz | Angebote da, kein Follow-up fällig (`nothing_due`) | 7 | Load config (1) + Find sent offers (1) + Find follow-ups (1) + Find open leads (1) + List packages (1) + Find campaigns (1) + Find actions (1) |
 | Follow-up-Sequenz | ein Follow-up fällig (`one_due`) | 15 | Load config (1) + Find sent offers (1) + Find follow-ups (1) + Find open leads (1) + List packages (1) + Find campaigns (1) + Find actions (1) + Mail senden (8) |
-| Import Stichprobe → Leads | Stichprobe importieren (`import`) | 201 | Alle Leads lesen (1, je pl) + Neue Leads anlegen (200, je new) |
 | Inbound | lookup_caller, Anrufer bekannt (`lookup_known`) | 10 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Lookup: find caller (1) + Lookup: find leads (1) + Lookup: find postings (1) + Lookup: store call (1) + Lookup: block dispatcher (1) |
 | Inbound | link_inbound_call (`link`) | 9 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Link: get lead (1) + Link: find posting (1) + Link: store call (1) + Link: block dispatcher (1) |
 | Inbound | create_inbound_lead, neuer Lead (`create`) | 8 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Create: find by phone (1) + Create: lead record (1) + Create: store call (1) |
