@@ -32,9 +32,9 @@ TheirStack in den letzten 30 Tagen mit Stand-Datum des Abrufs.
 - Tests: `agent/tests/test_kurzbrief.py`, `test_n8n_anzeige.py`, `test_theirstack_webhook.py`,
   `test_lead_quellen_theirstack.py`, `test_lead_quellen.py`, `test_n8n_loeschfrist.py`.
 
-## Quelltext weiter als n8n: Fehler der Agentin (#697, 2026-12-22)
+## In n8n übernommen: Fehler der Agentin (#697, 2026-12-23)
 
-Nur Quelltext, **nicht in n8n**. „Agent-Tools“, neuer Zweig zwischen „Request valid?“ und „Load config“:
+„Agent-Tools“, neuer Zweig zwischen „Request valid?“ und „Load config“:
 
 | Node | Aufgabe |
 | --- | --- |
@@ -43,7 +43,11 @@ Nur Quelltext, **nicht in n8n**. „Agent-Tools“, neuer Zweig zwischen „Requ
 | Error report: store (Airtable) | Upsert über `Kurztext`, `onError: continueRegularOutput` |
 | Respond error report | `{"ok": true, "data": {"stored": …}}` |
 
-Geändert außerdem „Validate request“ (neues Tool, bei ihm darf `lead_id` leer sein). Aufbau am 2026-12-22 lokal mit `@n8n/workflow-sdk` geprüft (gültig, Verbindungen gelesen). Übernahme und Aktivieren je mit „bestätige“. Danach prüfen: Aufruf mit Testdaten, Eintrag im `Fehler-Log`.
+Geändert außerdem „Validate request“ (neues Tool, bei ihm darf `lead_id` leer sein). **In n8n übernommen am 2026-12-23, 04:38 Uhr** (Freigabe Denis, Chat, 2026-12-23): `update_workflow` mit 12 Operationen — neuer Code in „Validate request“, vier neue Nodes („Error report?“, „Error report: entry“, „Error report: store“ mit `onError: continueRegularOutput` und `retryOnFail`, „Respond error report“) und der Umbau „Request valid?“ → „Error report?“ → (`report_error`: entry → store → respond | sonst: „Load config“). **Version vorher** `ffe82616-e681-4244-a2d7-ddfab96d0e5b` (Rückweg), **nachher** `12cfa752-0c3d-4446-a19f-e108d935d76c`. Bleibt **inaktiv**, nicht veröffentlicht, nicht ausgeführt. Vergleich mit `compare_export.mjs` gegen `main` `8153708`: Nodes 81/81, Verbindungen 100/100, Notizen 1/1, Gruppen 11/11; dieselben Abweichungen wie vorher und keine neue (die fünf bekannten Code-Nodes „Packages result“, „Qualify: compute“, „Payment link: check“, „Channels: options“, „Billing address: compute“ — laut Dokumentation ohne Wirkung — und der fehlende Hinweis an „List active channels“). Aufbau am 2026-12-22 lokal mit `@n8n/workflow-sdk` geprüft (gültig, Verbindungen gelesen).
+
+**Testaufruf am 2026-12-23, 04:42 Uhr** (Freigabe Denis, Chat): `execute_workflow` (manuell) mit Testdaten — `tool` = `report_error`, `lead_id` = leer, `args.test` = `true`. Execution `214255`, Status `success`: „Validate request“ gültig, „Error report?“ nahm den neuen Zweig, „Error report: entry“ bildete `Kurztext` = „Fehler der Agentin · call-TEST-0001 · 1“, „Error report: store“ schrieb in den `Fehler-Log` (in Airtable gelesen: `Stufe` = `error`, `Quelle` = `agent`, `Testdaten` = true).
+
+**Aktivieren ist blockiert:** „Agent-Tools“ verweist auf „Mail senden“ (`9uPWJkD0fqWwTC2R`), „Dispatcher“ (`24V2NkLhWgBrSgWW`) und „Zahlung“ (`w3giwJuK4l2xNV4D`), die nicht veröffentlicht sind; ein `publish_workflow` scheitert an genau diesen Verweisen und ändert nichts. Das ist so vorgesehen: **„Agent-Tools“ bleibt bis zum Pilot inaktiv** (#697), und die Agents laufen im Web-Test, der nichts an n8n sendet. Aktivieren gehört damit zum Go-Live (Web-Test aus, Kette veröffentlichen), mit eigenem „bestätige“.
 
 ## Stand in n8n: „Leads aus Firmen“ auf `main` `5b70810` (2026-12-22, #639)
 
