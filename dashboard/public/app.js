@@ -17,7 +17,7 @@ const MODE = {
 };
 const LEVEL_BADGE = { critical: ['critical', '✕'], error: ['critical', '!'], warn: ['warning', '!'], info: ['neutral', 'i'] };
 
-const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '', proposals: null, proposalsAt: 0 };
+const state = { scope: 'all', lang: 'de', data: null, dataAt: null, loaded: false, fetchError: '', timer: null, timezone: 'Europe/Berlin', viewer: '', live: undefined, control: null, controlMessage: '', proposals: null, proposalsAt: 0, quality: null, qualityStale: false };
 
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
@@ -114,6 +114,7 @@ function setLang(lang, remember) {
   // Auch ohne Auswahl: Steht nur die Meldung zu einem Klick da, wechselt sie mit der Sprache (#221).
   if (state.control || state.controlMessage) drawControl();
   drawProposals();
+  drawQuality();
   overviewBanners(state.data, state.fetchError);
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
@@ -562,6 +563,7 @@ async function load(direct) {
   $('content').classList.add('loading');
   state.loadNo = (state.loadNo || 0) + 1; // für watchControl(): welcher Abruf der Übersicht gerade läuft
   const live = loadLive();
+  const quality = loadQuality();
   $('refresh').disabled = true;
   state.fetchError = '';
   state.overviewProblem = null;
@@ -601,7 +603,7 @@ async function load(direct) {
   state.loaded = true;
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
-  await live;
+  await Promise.all([live, quality]);
   $('content').classList.remove('loading');
   $('refresh').disabled = false;
 }
@@ -860,6 +862,67 @@ function drawProposals() {
   }
 }
 
+// --- Gesprächsqualität (#313) -------------------------------------------------
+
+const qualityMs = (value) => (value === null || value === undefined ? '–' : `${int.format(value)} ms`);
+
+/** Lädt die Kachel von /api/quality. Ohne gültige Antwort bleibt ein früherer Stand, markiert als veraltet mit Zeitangabe; ohne Stand bleibt sie aus. */
+async function loadQuality() {
+  const no = state.qualityNo = (state.qualityNo || 0) + 1; // nur der jüngste Abruf zählt, auch nach einem Filterwechsel
+  const scope = state.scope;
+  try {
+    const response = await fetch(`/api/quality?scope=${encodeURIComponent(scope)}`, { redirect: 'manual', cache: 'no-store' });
+    const body = response.ok ? await response.json() : null;
+    if (no !== state.qualityNo || scope !== state.scope) return;
+    if (body && body.page === 'quality' && Array.isArray(body.rows)) {
+      state.quality = body;
+      state.qualityStale = body.source?.stale === true;
+    } else {
+      state.qualityStale = !!state.quality;
+    }
+  } catch {
+    if (no !== state.qualityNo || scope !== state.scope) return;
+    state.qualityStale = !!state.quality;
+  }
+  drawQuality();
+}
+
+function renderQuality(q) {
+  const card = $('quality-card');
+  if (!card) return;
+  const stale = $('quality-stale');
+  if (!q || q.readable === false || !Array.isArray(q.rows)) {
+    card.hidden = true;
+    if (stale) stale.hidden = true;
+    return;
+  }
+  fill('quality-rows', q.rows.map((r) => el('tr', {}, [
+    el('td', { text: label('quality.role', r.role) }),
+    el('td', { class: 'num', text: `${int.format(r.calls)} (${int.format(r.callsWithData)})` }),
+    el('td', { class: 'num', text: qualityMs(r.responseMedianMs) }),
+    el('td', { class: 'num', text: qualityMs(r.responseMaxMs) }),
+    el('td', { class: 'num', text: int.format(r.measurements) }),
+    el('td', { class: 'num', text: int.format(r.assistantMessages) }),
+    el('td', { class: 'num', text: int.format(r.overlaps) }),
+    el('td', { class: 'num', text: int.format(r.toolErrors) }),
+    el('td', { class: 'num', text: int.format(r.toolFailures) }),
+  ])));
+  card.hidden = false;
+  if (stale) {
+    stale.hidden = !state.qualityStale;
+    if (state.qualityStale) setText('quality-stale', t('quality.stale', { time: clock(q.dataAt) }));
+  }
+}
+
+/** Die Kachel ist ein Zusatz: Ein Zeichenfehler hält weder die Übersicht noch einen Sprachwechsel auf. */
+function drawQuality() {
+  try {
+    renderQuality(state.quality);
+  } catch (error) {
+    console.error('renderQuality', error);
+  }
+}
+
 function schedule() {
   clearInterval(state.timer);
   state.timer = setInterval(() => { if (!document.hidden) { load(); loadProposals(false); } }, REFRESH_MS);
@@ -896,6 +959,10 @@ async function start() {
 
 document.querySelectorAll('input[name="scope"]').forEach((input) => input.addEventListener('change', () => {
   state.scope = input.value;
+  state.qualityNo = (state.qualityNo || 0) + 1; // laufende Abrufe des vorigen Filters verwerfen
+  state.quality = null; // Zahlen des vorigen Filters nicht stehen lassen
+  state.qualityStale = false;
+  drawQuality();
   load();
 }));
 $('refresh').addEventListener('click', () => { load(); loadControl(); loadProposals(true); schedule(); });

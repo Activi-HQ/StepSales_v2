@@ -249,6 +249,10 @@ class FakeToolsClient:
     def _log_call_outcome(self, _args: dict[str, Any]) -> dict[str, Any]:
         return {"stored": True, "test_data": True}
 
+    def _report_call_quality(self, _args: dict[str, Any]) -> dict[str, Any]:
+        # #313: im Web-Test nur simuliert; kein Aufruf an n8n oder Airtable
+        return {"stored": True, "test_data": True}
+
     def set_lead_id(self, lead_id: str) -> None:
         self.lead_id = lead_id
 

@@ -68,11 +68,11 @@ Was der Agent damit tut (`parse_metadata`):
  "seq": 3, "args": {"kanal_ids": ["recTESTKANAL0001"], "discount_percent": 5, "discount_reason": "…"}}
 ```
 
-Das Beispiel ist fiktiv. `args` enthält nur, was im Gespräch genannt wurde; leere Werte werden nicht gesendet.
+Das Beispiel ist fiktiv. `args` enthält nur, was im Gespräch genannt wurde; leere Werte werden nicht gesendet. Für die zwei internen Meldungen des Agent-Codes (`report_error`, #697; `report_call_quality`, #313) darf `lead_id` leer sein; `report_call_quality` sendet nur Zahlen und die LiveKit-Session-ID.
 
-n8n prüft im Node „Validate request“: `tool` ist eines der neun Tools, `lead_id` ist eine Airtable-Record-ID, `call_id` hat nur erlaubte Zeichen, `agent` ist `stepsales-gptlive`, `stepsales-gemini` oder `stepsales-inbound`, `seq` ist mindestens 1, der `Idempotency-Key` passt zu `call_id`, `tool` und `seq`, `args` ist ein Objekt. Sonst 400 `bad_request`.
+n8n prüft im Node „Validate request“: `tool` ist eines der Tools, `lead_id` ist eine Airtable-Record-ID (bei den zwei internen Meldungen auch leer), `call_id` hat nur erlaubte Zeichen, `agent` ist `stepsales-gptlive`, `stepsales-gemini` oder `stepsales-inbound`, `seq` ist mindestens 1, der `Idempotency-Key` passt zu `call_id`, `tool` und `seq`, `args` ist ein Objekt. Sonst 400 `bad_request`.
 
-Die neun Tools mit Zweck stehen in [05 Agent](05-agent.md#die-tools-der-agentin). Argumente, Rückgaben, Regeln und alle Fehlercodes: [`tools-webhook.md`](../contracts/tools-webhook.md).
+Die Tools mit Zweck stehen in [05 Agent](05-agent.md#die-tools-der-agentin). Argumente, Rückgaben, Regeln und alle Fehlercodes: [`tools-webhook.md`](../contracts/tools-webhook.md).
 
 Drei Regeln aus dem Vertrag, die man kennen muss:
 

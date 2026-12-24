@@ -37,6 +37,7 @@ from opentelemetry.sdk.trace import TracerProvider
 
 from .auto_hangup import AutoHangup
 from .call_context import CallContext, MetadataError, call_seconds, hormones_flag, parse_metadata
+from .call_quality import note_agent_state, note_user_state
 from .campaign import call_labels
 from .config import DEFAULT_BACKEND_MODEL, Settings, load_settings
 from .dnc_guard import DNC_FALLBACK_REASON, detects_dnc
@@ -420,7 +421,6 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     tracer = _start_tracing(ctx, settings, call, test=call.test)
 
     state = CallState()
-    tag_session_start(ctx, settings, call, state)
     client: ToolsClient | FakeToolsClient
     if settings.web_test:
         client = FakeToolsClient(call_id=call.call_id, timezone=settings.timezone)
@@ -434,6 +434,8 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
             agent=settings.label,
             timeout_s=settings.tools_timeout_s,
         )
+    # #313: Client mitgeben, damit on_session_end die Kennzahlen vor dem Schließen senden kann.
+    tag_session_start(ctx, settings, call, state, client=client)
     technical = {"outcome": "failed", "reason": "Gespräch ohne gespeichertes Ergebnis beendet"}
     watchdog: asyncio.Task[None] | None = None
     hangup = AutoHangup(state, lambda: ctx.shutdown("auto hangup after outcome"))
@@ -488,12 +490,14 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
 
     @session.on("agent_state_changed")
     def _on_agent_state(ev: Any) -> None:
+        note_agent_state(state, ev.new_state)  # #313: Überlappungen zählen
         if ev.new_state == "speaking":
             technical["agent_spoke"] = "true"
         hangup.on_agent_state(ev.new_state)
 
     @session.on("user_state_changed")
     def _on_user_state(ev: Any) -> None:
+        note_user_state(state, ev.new_state, getattr(ev, "old_state", None))
         hangup.on_user_state(ev.new_state)
 
     @session.on("conversation_item_added")
@@ -752,7 +756,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     tracer = _start_tracing(
         ctx, settings, call, test=settings.web_test or inbound_is_test(settings, caller_number)
     )
-    tag_session_start(ctx, settings, call, state)
+    tag_session_start(ctx, settings, call, state, client=tools_client)
     kwargs = {
         "inbound_situation": inbound_situation(lookup),
         "inbound_strategy": lookup.get("strategie"),
@@ -785,12 +789,14 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
 
     @session.on("agent_state_changed")
     def _on_agent_state(ev: Any) -> None:
+        note_agent_state(state, ev.new_state)  # #313: Überlappungen zählen
         if ev.new_state == "speaking":
             technical["agent_spoke"] = "true"
         hangup.on_agent_state(ev.new_state)
 
     @session.on("user_state_changed")
     def _on_user_state(ev: Any) -> None:
+        note_user_state(state, ev.new_state, getattr(ev, "old_state", None))
         hangup.on_user_state(ev.new_state)
 
     @session.on("conversation_item_added")

@@ -581,6 +581,12 @@ async def test_second_call_without_email_needs_no_confirmation() -> None:
     assert state.mails_sent == 0
 
 
+def test_payment_link_description_announces_invoice_by_mail() -> None:
+    doc = inspect.getdoc(SalesAgent.send_payment_link) or ""
+    assert "Zahlungslink" not in doc
+    assert "die Rechnung mit Bezahllink per Mail" in doc
+
+
 async def test_payment_link_needs_purchase_address_and_email_state() -> None:
     client = FakeClient({"create_offer": {"offer_id": "OFF-1"}})
     agent, state = _agent(client)

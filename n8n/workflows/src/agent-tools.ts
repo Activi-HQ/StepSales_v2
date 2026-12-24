@@ -98,11 +98,11 @@ const validate = node({
       jsCode: `const j = $input.first().json;
 const b = j.body || {};
 const h = j.headers || {};
-const TOOLS = ['qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'kanaele_empfehlen', 'save_billing_address', 'kanal_suchen', 'report_error'];
+const TOOLS = ['qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'kanaele_empfehlen', 'save_billing_address', 'kanal_suchen', 'report_error', 'report_call_quality'];
 const bad = (m) => [{ json: { valid: false, response: { ok: false, error: { code: 'bad_request', message: m } } } }];
 if (!TOOLS.includes(b.tool)) return bad('unbekanntes tool');
-// report_error (#697) geht auch ohne zugeordneten Lead (unbekannter Anrufer).
-if (!/^rec[A-Za-z0-9]{14}$/.test(String(b.lead_id || '')) && !(b.tool === 'report_error' && b.lead_id === '')) return bad('lead_id ungültig');
+// report_error (#697) und report_call_quality (#313) gehen auch ohne zugeordneten Lead (unbekannter Anrufer).
+if (!/^rec[A-Za-z0-9]{14}$/.test(String(b.lead_id || '')) && !(['report_error', 'report_call_quality'].includes(b.tool) && b.lead_id === '')) return bad('lead_id ungültig');
 if (!/^[A-Za-z0-9_-]{1,100}$/.test(String(b.call_id || ''))) return bad('call_id ungültig');
 if (!['stepsales-gptlive', 'stepsales-gemini', 'stepsales-inbound'].includes(b.agent)) return bad('agent ungültig');
 if (!Number.isInteger(b.seq) || b.seq < 1) return bad('seq ungültig');
@@ -195,6 +195,162 @@ const respondError = node({
   }
 });
 
+// #313: Kennzahlen zur Gesprächsqualität am Gesprächsende. Kein Modell-Tool; der Agent-Code schickt nur
+// Zahlen und die LiveKit-Session-ID. Eigener Zweig vor „Load config“, weil er auch ohne Lead (unbekannter
+// Anrufer) und ohne Config laufen muss; gesucht und aktualisiert wird der Anruf über die Call-ID.
+const isQualityReport = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Quality report?',
+    parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json.tool }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'report_call_quality' }], combinator: 'and' } }
+  }
+});
+
+const qualityPrepare = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Quality: prepare',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const req = $('Validate request').first().json;
+const a = req.args || {};
+const bad = (m) => [{ json: { _valid: false, _response: { ok: false, error: { code: 'bad_request', message: m } } } }];
+const isCount = (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+for (const k of ['response_ms_count', 'assistant_messages', 'overlaps', 'tool_errors', 'tool_failures']) {
+  if (!isCount(a[k])) return bad(k + ' muss eine ganze Zahl >= 0 sein');
+}
+const hasMs = (v) => v === undefined || v === null || isCount(v);
+if (!hasMs(a.response_ms_median)) return bad('response_ms_median muss eine ganze Zahl >= 0 sein');
+if (!hasMs(a.response_ms_max)) return bad('response_ms_max muss eine ganze Zahl >= 0 sein');
+const measured = a.response_ms_count > 0;
+if (measured && (a.response_ms_median == null || a.response_ms_max == null)) return bad('Antwortzeit fehlt bei Messwerten');
+if (!measured && (a.response_ms_median != null || a.response_ms_max != null)) return bad('Antwortzeit ohne Messwert');
+const sid = a.livekit_session_id;
+if (sid != null && !/^RM_[A-Za-z0-9_-]{1,64}$/.test(String(sid))) return bad('livekit_session_id ungültig');
+const fields = {
+  'Antwortzeit Median ms': measured ? a.response_ms_median : null,
+  'Antwortzeit Max ms': measured ? a.response_ms_max : null,
+  'Antwortzeit Messwerte': a.response_ms_count,
+  'Antworten Agentin': a.assistant_messages,
+  'Überlappungen': a.overlaps,
+  'Tool-Fehler': a.tool_errors,
+  'Tool-Ausfälle': a.tool_failures,
+};
+// Fehlt die Session-ID, bleibt ein schon gesetzter Wert stehen; ein vorhandener wird nur im RM_-Format übernommen.
+if (sid != null) fields['LiveKit Session-ID'] = String(sid);
+return [{ json: { _valid: true, call_id: req.call_id, fields: fields } }];`
+    }
+  },
+  output: [{ json: { _valid: true, call_id: 'call-TEST-0001', fields: { 'Antwortzeit Messwerte': 2 } } }]
+});
+
+const qualityValid = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Quality valid?',
+    parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._valid }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  }
+});
+
+const respondQualityBad = node({
+  type: 'n8n-nodes-base.respondToWebhook',
+  version: 1.5,
+  config: {
+    name: 'Respond quality bad',
+    parameters: { respondWith: 'json', responseBody: expr('{{ $json._response }}'), options: { responseCode: 400 } }
+  }
+});
+
+const qualityFindCall = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Quality: find call',
+    executeOnce: true,
+    alwaysOutputData: true,
+    onError: 'continueRegularOutput',
+    notes: 'Anruf über die Call-ID suchen. Ein Fehler hier bricht den Lauf nicht ab (sonst würde der Fehler-Stopp das Wählen stoppen); die Antwort meldet dann stored: false.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: false, limit: 1, filterByFormula: expr("{Call-ID}='{{ $('Validate request').first().json.call_id }}'") },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCALL0000000001', 'Call-ID': 'call-TEST-0001' } }]
+});
+
+const qualityPayload = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Quality: payload',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const rows = $('Quality: find call').all().map((i) => Object.assign({ id: i.json.id }, i.json.fields || i.json)).filter((r) => r.id);
+const call = rows[0];
+if (!call) return [{ json: { _skip: true } }];
+// #523: Die Anruf↔Lead-Prüfung läuft zentral in „Check call lead“ (auch für report_call_quality).
+const fields = $('Quality: prepare').first().json.fields || {};
+return [{ json: Object.assign({ id: call.id }, fields) }];`
+    }
+  },
+  output: [{ json: { id: 'recCALL0000000001', 'Antwortzeit Messwerte': 2 } }]
+});
+
+const qualityLeadOk = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Quality: lead matches?',
+    parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._match === true }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  }
+});
+
+const qualityFound = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Quality: call found?',
+    parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._skip === true }}'), operator: { type: 'boolean', operation: 'false', singleValue: true } }], combinator: 'and' } }
+  }
+});
+
+const qualityUpdate = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Quality: update call',
+    onError: 'continueRegularOutput',
+    notes: '#313: schreibt die acht Qualitätsfelder an den Anruf (ID-Abgleich). Scheitert es, etwa weil ein Feld in Airtable fehlt, antwortet der Zweig stored: false und der Lauf bricht nicht ab.',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, columns: ID_MATCH, options: { typecast: true, ignoreFields: '_match' } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCALL0000000001' } }]
+});
+
+const respondQuality = node({
+  type: 'n8n-nodes-base.respondToWebhook',
+  version: 1.5,
+  config: {
+    name: 'Respond quality',
+    parameters: { respondWith: 'json', responseBody: expr('{{ { ok: true, data: { stored: !$json.error && !!$json.id } } }}'), options: { responseCode: 200 } }
+  }
+});
+
+const respondQualityMissing = node({
+  type: 'n8n-nodes-base.respondToWebhook',
+  version: 1.5,
+  config: {
+    name: 'Respond quality missing',
+    parameters: { respondWith: 'json', responseBody: expr('{{ { ok: true, data: { stored: false } } }}'), options: { responseCode: 200 } }
+  }
+});
+
+const respondQualityMismatch = node({
+  type: 'n8n-nodes-base.respondToWebhook',
+  version: 1.5,
+  config: {
+    name: 'Respond quality mismatch',
+    parameters: { respondWith: 'json', responseBody: expr('{{ $json._response }}'), options: { responseCode: 200 } }
+  }
+});
+
 const loadConfig = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -244,11 +400,45 @@ const checkCallLead = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const req = $('Validate request').first().json;
-const WRITING = ['qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'save_billing_address'];
+const WRITING = ['qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'save_billing_address', 'report_call_quality'];
 const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
-const call = $('Find call').all().map((i) => flat(i.json)).filter((r) => r.id)[0];
+// report_call_quality läuft vor „Load config“ und hat deshalb „Quality: find call“ statt „Find call“.
+const callSource = req.tool === 'report_call_quality' ? 'Quality: find call' : 'Find call';
+const call = $(callSource).all().map((i) => flat(i.json)).filter((r) => r.id)[0];
 const owner = call && Array.isArray(call['Lead']) && call['Lead'].length ? String(call['Lead'][0]) : '';
-if (WRITING.includes(req.tool) && owner && owner !== req.lead_id) {
+const leadId = String(req.lead_id || '');
+// Unbekannter Anrufer (leere lead_id) darf die Kennzahlen am gefundenen Anruf speichern; eine mitgeschickte
+// fremde lead_id wird dagegen wie bei allen schreibenden Tools abgelehnt.
+const emptyLeadAllowed = req.tool === 'report_call_quality' && !leadId;
+if (WRITING.includes(req.tool) && owner && owner !== leadId && !emptyLeadAllowed) {
+  return [{ json: { _match: false, _response: { ok: false, error: { code: 'call_lead_mismatch', message: 'Anruf gehört zu einem anderen Lead' } } } }];
+}
+return [{ json: { _match: true } }];`
+    }
+  },
+  output: [{ json: { _match: true } }]
+});
+
+// Gleiche zentrale Prüfung wie „Check call lead“, eigener Node für den Zweig vor „Load config“.
+const qualityCheckCallLead = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Check quality call lead',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const req = $('Validate request').first().json;
+const WRITING = ['qualify_lead', 'create_offer', 'send_followup', 'schedule_second_call', 'send_payment_link', 'log_call_outcome', 'save_billing_address', 'report_call_quality'];
+const flat = (j) => Object.assign({ id: j.id }, j.fields || j);
+// report_call_quality läuft vor „Load config“ und hat deshalb „Quality: find call“ statt „Find call“.
+const callSource = req.tool === 'report_call_quality' ? 'Quality: find call' : 'Find call';
+const call = $(callSource).all().map((i) => flat(i.json)).filter((r) => r.id)[0];
+const owner = call && Array.isArray(call['Lead']) && call['Lead'].length ? String(call['Lead'][0]) : '';
+const leadId = String(req.lead_id || '');
+// Unbekannter Anrufer (leere lead_id) darf die Kennzahlen am gefundenen Anruf speichern; eine mitgeschickte
+// fremde lead_id wird dagegen wie bei allen schreibenden Tools abgelehnt.
+const emptyLeadAllowed = req.tool === 'report_call_quality' && !leadId;
+if (WRITING.includes(req.tool) && owner && owner !== leadId && !emptyLeadAllowed) {
   return [{ json: { _match: false, _response: { ok: false, error: { code: 'call_lead_mismatch', message: 'Anruf gehört zu einem anderen Lead' } } } }];
 }
 return [{ json: { _match: true } }];`
@@ -1833,7 +2023,7 @@ return [{ json: ok({ kanaele: e.passend, regel: e.regel, hint: 'Erst den ersten 
   output: [{ json: { ok: true, data: { kanaele: [] } } }]
 });
 
-const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link: nur mit Config.payment_enabled = true und Rechnungsanschrift am Lead; ruft „StepSales – Zahlung“ auf, Stripe verschickt die Rechnung (ADR-0024)\n- save_billing_address: bestätigte Rechnungsanschrift am Lead (ADR-0025)\n- #523: Anruf↔Lead zentral nach „Find call“ für alle schreibenden Tools (call_lead_mismatch); Mails und Rechnung nur mit email_confirmed bzw. purchase_confirmed aus dem Agent-Code\n- #637: human_requested sperrt den Lead für die Agentin, bis ein Mensch ihn freigibt, und schreibt ins Fehler-Log; „Alert“ meldet es\n- #611: open_questions (höchstens 5, bereinigt, gesamt höchstens 10.000 Zeichen; E-Mail-Adressen im Klartext) landen in Anrufe.Offene Fragen; Feld in Airtable noch nicht angelegt', [webhookTrigger, validate], { color: 4 });
+const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link: nur mit Config.payment_enabled = true und Rechnungsanschrift am Lead; ruft „StepSales – Zahlung“ auf, Stripe verschickt die Rechnung (ADR-0024)\n- save_billing_address: bestätigte Rechnungsanschrift am Lead (ADR-0025)\n- #523: Anruf↔Lead zentral nach „Find call“ für alle schreibenden Tools (call_lead_mismatch); Mails und Rechnung nur mit email_confirmed bzw. purchase_confirmed aus dem Agent-Code\n- #637: human_requested sperrt den Lead für die Agentin, bis ein Mensch ihn freigibt, und schreibt ins Fehler-Log; „Alert“ meldet es\n- #611: open_questions (höchstens 5, bereinigt, gesamt höchstens 10.000 Zeichen; E-Mail-Adressen im Klartext) landen in Anrufe.Offene Fragen; Feld in Airtable noch nicht angelegt\n- #313: report_call_quality (nur Agent-Code, kein Modell-Tool) schreibt Kennzahlen zur Gesprächsqualität an Anrufe (Call-ID); Fehler brechen den Lauf nicht ab', [webhookTrigger, validate], { color: 4 });
 
 export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .add(webhookTrigger)
@@ -1841,7 +2031,15 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .to(isValid
     .onTrue(isErrorReport
       .onTrue(errorEntry.to(errorStore.to(respondError)))
-      .onFalse(loadConfig.to(getLead.to(findCall.to(checkCallLead.to(callMatchesLead.onTrue(routeTool
+      .onFalse(isQualityReport
+        .onTrue(qualityPrepare.to(qualityValid
+          .onTrue(qualityFindCall.to(qualityCheckCallLead.to(qualityLeadOk
+            .onTrue(qualityPayload.to(qualityFound
+              .onTrue(qualityUpdate.to(respondQuality))
+              .onFalse(respondQualityMissing)))
+            .onFalse(respondQualityMismatch))))
+          .onFalse(respondQualityBad)))
+        .onFalse(loadConfig.to(getLead.to(findCall.to(checkCallLead.to(callMatchesLead.onTrue(routeTool
       .onCase(0, qualifyPrepare.to(qualifyUpdate.to(qualifyResult.to(respond))))
       .onCase(1, offerFindExisting.to(offerFindChannels.to(offerDecide.to(offerRoute
         .onCase(0, offerCreate.to(offerLeadPayload.to(offerUpdateLead.to(offerResult.to(respond)))))
@@ -1871,7 +2069,7 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
         .onTrue(billingUpdate.to(billingResult.to(respond)))
         .onFalse(billingResult)))
       .onCase(8, searchCatalog.to(channelsFindStatements)))
-      .onFalse(respondMismatch)))))))
+      .onFalse(respondMismatch))))))))
     .onFalse(respondBad))
   .add(outcomeUpdateLead)
   .to(outcomeRefill)
@@ -1894,5 +2092,6 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .group('schedule_second_call', [terminFindExisting, terminPrepare, terminCanCreate, terminNeedsCalendar, terminCalendar, terminBuild, terminCreate, terminLeadPayload, terminUpdateLead, terminHasEmail, terminMailInput, terminSendMail, terminResult], { description: 'Slot in Anrufzeiten prüfen, Kalender, Termin, Lead, optional Bestätigungsmail.' })
   .group('send_payment_link', [paymentCheck, paymentCanInvoice, paymentInvoice, paymentResult], { description: 'Freischaltung, Kaufzusage, bestätigte E-Mail, DNC und bestätigte Rechnungsanschrift prüfen; Rechnung über „StepSales – Zahlung“ (Stripe).' })
   .group('save_billing_address', [billingCompute, billingCanSave, billingUpdate, billingResult], { description: 'Bestätigte Rechnungsanschrift am Lead speichern; unvollständig oder unbestätigt wird abgelehnt.' })
+  .group('report_call_quality', [qualityPrepare, qualityValid, qualityFindCall, qualityCheckCallLead, qualityLeadOk, qualityPayload, qualityFound, qualityUpdate, respondQuality, respondQualityMissing, respondQualityMismatch, respondQualityBad], { description: '#313: Kennzahlen zur Gesprächsqualität aus dem Agent-Code an den Anruf schreiben (nur Zahlen und Session-ID).' })
   // „Outcome: refill lines“ steht außerhalb der Gruppe: n8n verlangt je Gruppe genau einen Eingang und einen Ausgang. Mit dem Node wäre „Outcome: update lead“ ein innerer Knoten mit Kante nach außen (zu „Outcome result“); n8n lehnt das ab (2026-12-02).
   .group('log_call_outcome', [outcomeUpsertCall, outcomeLeadPayload, outcomeUpdateLead], { description: 'Ein Ergebnis je Call-ID; Lead-Status, DNC und nächster Wählversuch.' });
