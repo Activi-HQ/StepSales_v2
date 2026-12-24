@@ -42,7 +42,7 @@ jobs:
                 # Start gescheitert: zurück in die Stufe, sonst blockiert das Issue als „Jetzt dran“ alle weiteren
                 { gh workflow run opencode.yml --field issue="$nr" ||
                   { gh issue edit "$nr" --add-label "Backlog $stufe" --remove-label 'Jetzt dran'; false; }; } &&
-                gh issue comment "$nr" --body "Die vorige Stufe ist fertig, dieses Issue ist jetzt dran (vorher Backlog $stufe). OpenCode startet von selbst, außer es gab hier schon einen Lauf oder PR; dann mit \`/oc\` starten." ||
+                gh issue comment "$nr" --body "Die vorige Stufe ist fertig, dieses Issue ist jetzt dran (vorher Backlog $stufe). OpenCode startet von selbst; falls nicht, mit \`/oc\` starten." ||
                 fehler=1
             done
             exit "$fehler"
