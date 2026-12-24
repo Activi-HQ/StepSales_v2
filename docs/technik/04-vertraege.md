@@ -44,7 +44,7 @@ Der Dispatcher ruft LiveKit `CreateDispatch` auf mit `agent_name`, `room` (= `ca
 | --- | --- | --- |
 | `lead_id`, `phone_number`, `lead.firma`, `test` | ja | Wer angerufen wird. `phone_number` im Format E.164. `test` ist ein echter Boolean |
 | `call_id`, `call_type` | nein | `call_type`: `erstgespraech` (Standard), `zweittermin`, `rueckruf` |
-| `lead.*` | nein | Ansprechpartner, Rolle, Titel und Datum der Anzeige, Portal, Text und Link der Anzeige, seit #499 `anzeigen_anzahl_30_tage` und `anzeigen_anzahl_stand` (TheirStack-Zahlen der Firma, nur Quelltext; Felder in Airtable noch nicht angelegt) |
+| `lead.*` | nein | Ansprechpartner, Rolle, Titel und Datum der Anzeige, Portal, Text und Link der Anzeige, seit #499 `anzeigen_anzahl_30_tage` und `anzeigen_anzahl_stand` (TheirStack-Zahlen der Firma, nur Quelltext; Felder in Airtable am 2026-12-24 angelegt) |
 | `previous_summary` | bei `zweittermin` | Thema des Termins und Zusammenfassung des Erstgesprächs |
 | `campaign` | ja, bei ausgehenden Anrufen | Kampagne mit Produkt, Leitfaden und Aktionshinweis ([06 Kampagnen](06-kampagnen.md)) |
 | `hormones_enabled` | nein | Boolean aus `Config.hormones_enabled`. Nur `true` schaltet das Hormon-Modul ein; fehlt das Feld, bleibt es aus ([08 Hormon-Modul](08-hormone.md)) |

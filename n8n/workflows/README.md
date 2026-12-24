@@ -6,11 +6,11 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 
 ## Quelltext weiter als n8n: Offene Fragen (#611, 2026-12-23)
 
-Nur Quelltext, **nicht in n8n**, Airtable-Feld noch nicht angelegt (braucht „bestätige“).
+Nur Quelltext, **nicht in n8n**, Airtable-Feld am 2026-12-24 angelegt.
 
 - „Agent-Tools“: `log_call_outcome` nimmt optional `open_questions` (Liste, höchstens 5 Fragen mit insgesamt höchstens 10.000 Zeichen); der Code in „Outcome: decide“ entfernt Links (auch nackte Domains) und Telefonnummern, E-Mail-Adressen bleiben im Klartext; keine Vorab-Kürzung des Rohtexts, keine 300-Zeichen-Grenze. „Outcome: store open questions“ schreibt die Fragen mehrzeilig in `Anrufe.Offene Fragen` (auch beim Sperrwunsch-Upgrade und bei Wiederholung nach gescheitertem Schreiben). Feld leer/weggelassen ändert nichts.
 - „Tagesbericht“: liest `Anrufe.Offene Fragen` zusätzlich und nennt neue Fragen aus echten Anrufen im Zeitraum einmal, höchstens 10 (`Offene Fragen (neu im Zeitraum):`), vollständig und ohne 300-Zeichen-Cut, ohne Zuordnung zu Lead oder Anruf; Testanrufe (`Testdaten`) werden nicht genannt.
-- Vor der Übernahme das Feld in Airtable anlegen und die Platzhalter-ID `fldOFFENEFRAGEN01` in `airtable/schema.json` durch die echte ID ersetzen. Fehlt das Feld, gehen nur die Fragen verloren: „Outcome: store open questions“ und „Find open questions“ sind eigene, tolerante Schritte; Anrufergebnis und Tagesbericht laufen weiter.
+- Fehlt das Feld, gehen nur die Fragen verloren: „Outcome: store open questions“ und „Find open questions“ sind eigene, tolerante Schritte; Anrufergebnis und Tagesbericht laufen weiter.
 - Konzept für Mailanhänge in R2: [ADR-0040](../../docs/adr/0040-mailanhaenge-in-r2.md); nicht umgesetzt, kein Workflow und keine Credential in diesem PR.
 
 ## Quelltext weiter als n8n: Inbound-Zusage an das Team (#597, 2026-12-24)
@@ -36,7 +36,7 @@ Nur Quelltext, **nicht in n8n übernommen**. Der Agent hatte `get_packages` bere
 - Tests: `agent/tests/test_n8n_workflows.py`, `test_n8n_aktionen.py`, `test_n8n_follow_up_paket.py`, `test_mail_vorlagen.py`, `test_airtable_calls.py`; `docs/runbooks/airtable-api-verbrauch.md` neu erzeugt.
 ## Quelltext weiter als n8n: Kurzbrief (#499, 2026-12-23)
 
-Nur Quelltext, **nicht in n8n**; die zwei Airtable-Felder sind **noch nicht angelegt**. Die Agentin
+Nur Quelltext, **nicht in n8n**; die zwei Airtable-Felder sind am 2026-12-24 angelegt. Die Agentin
 bekommt vor dem Anruf das Alter der Anzeige in Tagen (im Agent-Code aus `Leads.Anzeigen-Datum`
 gerechnet, `Europe/Berlin`, Stichtag = Tag des Anrufs) und die Anzahl aller Anzeigen der Firma bei
 TheirStack in den letzten 30 Tagen mit Stand-Datum des Abrufs.
@@ -95,11 +95,11 @@ Nur Quelltext, **nicht in n8n übernommen, nicht veröffentlicht, nicht live gep
 | Quality: update call (Airtable) | schreibt die acht Felder per ID-Abgleich in `Anrufe`, `onError: continueRegularOutput` (ein Schreibfehler löst nicht den Fehler-Stopp aus); internes `_match` wird per `ignoreFields` nicht mitgeschickt |
 | Respond quality / Respond quality missing / Respond quality mismatch | `{"ok": true, "data": {"stored": …}}` bzw. `call_lead_mismatch` |
 
-„Validate request“ führt das Tool in `TOOLS` und erlaubt wie bei `report_error` eine leere `lead_id` (unbekannter Anrufer). Feldnamen und Platzhalter-IDs stehen in [`airtable/schema.md`](../../airtable/schema.md), „Gesprächsqualität je Anruf“; die Felder sind in Airtable noch nicht angelegt.
+„Validate request“ führt das Tool in `TOOLS` und erlaubt wie bei `report_error` eine leere `lead_id` (unbekannter Anrufer). Die Felder stehen in [`airtable/schema.md`](../../airtable/schema.md), „Gesprächsqualität je Anruf“; in Airtable am 2026-12-24 angelegt.
 
 **„Tagesbericht“ (`src/tagesbericht.ts`):** Der eigene Node „Find call quality“ liest die Qualitätsfelder. „Build report“ hängt je Rolle (Ausgehend/Eingehend) und Kampagne eine Zeile mit Median (aus den Anruf-Medianen), Maximum, Messwerten, Antworten, Überlappungen, Tool-Fehlern und Tool-Ausfällen an, sobald echte Anrufe des Zeitraums Kennzahlen tragen. Ohne Kennzahlen bleibt der Text wie bisher. Ein Fehler beim Lesen (etwa weil Felder fehlen) hält den Bericht nicht auf; die Qualitätszeilen fehlen dann und der Bericht nennt „Gesprächsqualität: Kennzahlen nicht lesbar.“
 
-**Übernahme (offen, je mit „bestätige“):** zuerst die acht Felder in Airtable anlegen und echte Feld-IDs in `airtable/schema.json`/`schema.md` eintragen, dann „Agent-Tools“ und „Tagesbericht“ nach n8n übernehmen (Rückfall-Commit), dann die Agents deployen. Danach B01-Rauchtest und Abgleich mit Agent Insights an derselben Session-ID (`RM_…`). Ein Lauf mit dem neuen Stand steht aus.
+**Übernahme (offen, je mit „bestätige“):** die acht Felder sind in Airtable am 2026-12-24 angelegt; jetzt „Agent-Tools“ und „Tagesbericht“ nach n8n übernehmen (Rückfall-Commit), dann die Agents deployen. Danach B01-Rauchtest und Abgleich mit Agent Insights an derselben Session-ID (`RM_…`). Ein Lauf mit dem neuen Stand steht aus.
 
 ## Stand in n8n: „Leads aus Firmen“ auf `main` `5b70810` (2026-12-22, #639)
 

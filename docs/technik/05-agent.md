@@ -116,7 +116,7 @@ Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Evals können
 | Tool-Fehler | `FunctionCallOutput.is_error = true` im Session-Bericht, auch fachliche Ablehnungen |
 | Tool-Ausfälle | `CallState.tool_failures` (Webhook nicht erreichbar) |
 
-Es gehen nie Transkript, Nachrichtentexte, Namen, Nummern oder Lead-Daten hinaus. Die acht Felder in `Anrufe` sind in Airtable noch nicht angelegt (Vorschlag in [`airtable/schema.md`](../../airtable/schema.md)); n8n schreibt sie über „Agent-Tools“, Tagesbericht und Dashboard lesen sie (Kachel „Gesprächsqualität“). Vertrag: [`tools-webhook.md`](../contracts/tools-webhook.md), Abschnitt „Gesprächsqualität“.
+Es gehen nie Transkript, Nachrichtentexte, Namen, Nummern oder Lead-Daten hinaus. Die acht Felder in `Anrufe` sind in Airtable am 2026-12-24 angelegt ([`airtable/schema.md`](../../airtable/schema.md)); n8n schreibt sie über „Agent-Tools“, Tagesbericht und Dashboard lesen sie (Kachel „Gesprächsqualität“). Vertrag: [`tools-webhook.md`](../contracts/tools-webhook.md), Abschnitt „Gesprächsqualität“.
 
 ## Aufbau des Prompts
 

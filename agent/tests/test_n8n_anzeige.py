@@ -99,7 +99,7 @@ def _assert_reads_postings(cfg: str, src: str) -> None:
         "Anzeigentext",
         "URL",
     ]
-    assert set(names) <= fields | {"Anzahl Anzeigen 30 Tage", "Anzahl Anzeigen Stand"}
+    assert set(names) <= fields
     assert "executeOnce: true" in cfg and "alwaysOutputData: true" in cfg
 
 

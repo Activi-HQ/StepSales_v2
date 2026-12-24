@@ -440,9 +440,7 @@ def test_quality_fields_exist_in_schema_json_and_md() -> None:
     by_name = {f["name"]: f for f in anrufe["fields"]}
     for name in QUALITY_FIELDS:
         assert name in by_name, name
-        field = by_name[name]
-        assert "noch nicht angelegt" in field.get("note", "")
-        assert field["id"].startswith("fldVORSCHLAG313")
+        assert "VORSCHLAG" not in by_name[name]["id"], name
     md = (root / "airtable" / "schema.md").read_text(encoding="utf-8")
     for name in QUALITY_FIELDS:
         assert f"`{name}`" in md, name
