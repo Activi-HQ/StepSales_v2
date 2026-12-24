@@ -5,7 +5,7 @@ Stand: **2026-12-24** · Status: **Stufen 0 bis 3 gebaut. Stufe 4: beide Agents 
 **Nachtrag 2026-12-24** (n8n und Airtable `Config` an diesem Tag gelesen; Einzelheiten in [`n8n/workflows/README.md`](../n8n/workflows/README.md) und [`runbooks/deploy.md`](runbooks/deploy.md)). **Die Tabellen weiter unten sind der Stand 2026-12-14; dieser Nachtrag gilt.**
 
 - **LiveKit:** beide Agents auf `main` `ffbb283` (gptlive `iFdoKzcV5QdU`, inbound `eyfTafrUwUMg`), **Web-Test** mit simulierten Tools. Enthalten u. a. #313, #611, #697 (`report_error`), #14 (Inbound-Tracing), #695 (Begrüßung nur „StepSales“), #495, #597, #598, #639, #675, #682.
-- **n8n aktiv (10):** „Agent-Tools“, „Alert“, „Dispatcher“, „Fehler-Stopp“, „Inbound“, „Löschfrist Leads“, „Mail senden“, „Tagesbericht“, „TheirStack-Eingang“ und „Zahlung“. **Inaktiv (10):** „Lead-Quellen (TheirStack)“, „Lead-Quellen (Apify)“, „TheirStack-Import“, „Follow-up-Sequenz“, „Leads aus Firmen“, „Nach Zahlung“, „Ergebnisabgleich“, „LiveKit-Ereignisse“, „Transkript ablegen“ und „Vorschlag umsetzen“. **Nicht angelegt:** Kampagnen-Import (#245). Der Dispatcher läuft nach Zeitplan (alle 2 Min, Mo–Fr 8–18 Uhr) und endet vor dem Wählen, solange `dial_enabled` = `false` ist: Diesen Schalter einzuschalten wäre der Pilot-Start. Ob Dispatcher, Agent-Tools, Zahlung und Mail senden bis dahin aktiv bleiben, entscheidet Denis (#281).
+- **n8n aktiv (10):** „Agent-Tools“, „Alert“, „Dispatcher“, „Fehler-Stopp“, „Inbound“, „Löschfrist Leads“, „Mail senden“, „Tagesbericht“, „TheirStack-Eingang“ und „Zahlung“. **Inaktiv (10):** „Lead-Quellen (TheirStack)“, „Lead-Quellen (Apify)“, „TheirStack-Import“, „Follow-up-Sequenz“, „Leads aus Firmen“, „Nach Zahlung“, „Ergebnisabgleich“, „LiveKit-Ereignisse“, „Transkript ablegen“ und „Vorschlag umsetzen“. **Nicht angelegt:** Kampagnen-Import (#245). Der Dispatcher läuft nach Zeitplan (alle 2 Min, Mo–Fr 8–18 Uhr) und endet vor dem Wählen, solange `dial_enabled` = `false` ist: Diesen Schalter einzuschalten wäre der Pilot-Start. Dispatcher, Agent-Tools, Zahlung und Mail senden bleiben bis dahin aktiv (Entscheidung Adel, Chat, 2026-12-24, #281).
 - **Airtable `Config`:** `dial_enabled`, `payment_enabled`, `scraping_enabled`, `scraping_schreiben` = false, `test_mode` = true, `theirstack_usd_je_credit` = 0,0127, `stripe_tax_rate_id` = Test; **`leads_nur_testdaten` fehlt** (#651).
 - **Test:** Sprach-Simulation `SR_K96SLLah2FvM` (14 Szenarien × 3 = 42): 28 bestanden, 14 gefallen, pass@3 13/14, pass^3 5/14; **B04 und B06 je 3/3**, `v08-preis-einwand` 0/3 (#732). Laufdatei `docs/testing/runs/2026-12-23-0330-basis-simulation-s3.md`.
 - **Geschlossen seit dem 14.12.:** #14, #695; #499 (Code gemergt, Issue offen).
@@ -275,7 +275,7 @@ Mittlere Spalte: am Repo geprüft (`main` `4ea28dd`). Rechte Spalte: was README,
 | Löschfrist leert die TheirStack-Felder, ohne ihren Inhalt zu lesen (#257) | PR #297, #305 | In n8n seit dem 2026-12-10, 16:24 Uhr, der Stand von #297: inaktiv, kein Lauf seitdem. Der Nachzug #305 ist nicht übernommen (README, „Grundbestand geladen“) |
 | Suchbegriffe: Vorschläge mit Freigabe (#205) | ADR-0031, Schema (PR #286, #292, #304, #341); Workflow „Vorschlag umsetzen“ (PR #309, #326) | Zwei Tabellen am 2026-12-10 angelegt, leer; die Suchbegriffe stehen in den drei Lead-Regeln: seit dem 2026-12-15 je 46 (fünf Gruppen gestrichen, sieben aufgenommen; Entscheidung Denis, #204, Tabelle in ADR-0014); `berufsfilter.json` hat dieselben 46, in n8n tragen die generierten Workflows noch die 38 vom 2026-12-09 ([`airtable/schema.md`](../airtable/schema.md)). „Vorschlag umsetzen“ ist seit dem 2026-12-10 in n8n angelegt, inaktiv, mit dem Stand vor #326; drei `Config`-Schlüssel angelegt, Schalter `false` (README, „Vorschlag umsetzen: Quelltext und Stand in n8n“). Der Monatslauf (Bericht und Vorschläge) ist nicht gebaut |
 
-Live nehmen: #281, in der Reihenfolge aus Entscheidung 50. Der Dispatcher ist mit den Kampagnen-Regeln in n8n veröffentlicht (gelesen am 2026-12-24). Es wählt niemand, solange `Config.dial_enabled` = `false` ist; danach wirkt `Kampagnen.Status` auf das Wählen ([`runbooks/kampagnen-betrieb.md`](runbooks/kampagnen-betrieb.md)).
+Live genommen mit #281 (abgeschlossen am 2026-12-24). Der Dispatcher ist mit den Kampagnen-Regeln in n8n veröffentlicht (gelesen am 2026-12-24). Es wählt niemand, solange `Config.dial_enabled` = `false` ist; danach wirkt `Kampagnen.Status` auf das Wählen ([`runbooks/kampagnen-betrieb.md`](runbooks/kampagnen-betrieb.md)).
 
 ### Nachtrag am 2026-12-14
 
@@ -309,10 +309,10 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #208 | Claude | ADR-0028 und ADR-0029 | geschlossen 2026-12-09 | #234 |
 | #209 | Claude | Airtable: Tabellen und Verknüpfungen | geschlossen 2026-12-10 | #249, #265, #267 |
 | #218 | Claude | `Config` vervollständigen | geschlossen 2026-12-10 | #248, #265, #272 |
-| #210 | Claude | Agent: Basis-Prompt, Kampagne im Dispatch-Vertrag | offen | #268, #276. Offen: Deploy (#281), Ausgangswert (#112) |
+| #210 | Claude | Agent: Basis-Prompt, Kampagne im Dispatch-Vertrag | geschlossen | #268, #276. Deployt am 2026-12-24 (#281) |
 | #212 | Claude | Dispatcher: nur laufende Kampagnen | geschlossen 2026-12-14 | #269. In n8n übernommen am 2026-12-11, veröffentlicht seit 2026-12-23 |
 | #215 | Claude | Zuordnung: ein Lead, eine Kampagne | offen | #270, #356, #359, #378, #384. „Leads aus Firmen“ in n8n seit 2026-12-14 auf `main` `9962d09` (inaktiv). Wechsel nach Priorität und Höchstalter der Anzeige (Entscheidungen Denis, 2026-12-22): Quelltext, noch nicht in n8n. Offen: Übernahme, Zuordnung des Bestands (Lauf erst, wenn Kampagne 1 „Aktiv“ ist), Annahmen in der README |
-| #213 | Claude | Aktionen in Angebot, Mail und Rechnung | geschlossen 2026-12-10 | #271. Übernahme nach n8n steht aus (#281); Zeile in der Vorlage `offer_v1` |
+| #213 | Claude | Aktionen in Angebot, Mail und Rechnung | geschlossen 2026-12-10 | #271. In n8n übernommen (#281); Zeile in der Vorlage `offer_v1` |
 | #214 | Claude | Inbound: Leitfaden über `lookup_caller` | offen | #273. Offen: Übernahme. Inbound-Szenarien KA06 und KA07 stehen seit #224 in `docs/testing/SCENARIOS.md`; gelaufen ist keines |
 | #211 | Denis | Kampagne 1 befüllen: Leitfäden | geschlossen 2026-12-22 | drei Leitfäden (`standard`, `indeed`, `stepstone`) im Status „Test“ |
 | #224 | Claude | Änderungsregeln und Szenarien für Kampagnen | offen | #382: Regeln je Status (`docs/kampagnen/STATUS-REGELN.md`), Szenarien KA01 bis KA08, Hinweis „Aktiv ohne Testlauf“ im Tagesbericht (in n8n seit 2026-12-14, `n8n/workflows/README.md`, „Übernahme Tagesbericht“). #619: Textversion, im Tagesbericht in n8n seit 2026-12-22. Offen: Textversion in Dispatcher und Inbound, Testläufe |
@@ -335,7 +335,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #243 | Claude | Rufnummern getrennt je Projekt | offen | – |
 | #244 | Claude | Kampagnen-Aufnahme und Skill | geschlossen 2026-12-10 | #246 |
 | #245 | Claude | Import aus der Aufnahme-Datei | offen | #322 (nur Quelltext, gemergt 2026-12-10). Offen: Workflow in n8n anlegen (am 2026-12-14 dort nicht vorhanden), Aufrufer in #220/#221. Feld `Kampagnen.Aufnahme-Datei` angelegt am 2026-12-22. Ablageort und Auslöser entschieden am 2026-12-22 |
-| #281 | Claude | Kampagnen-Stand live nehmen | offen | #285 (Reihenfolge im Runbook). Jeder Schritt braucht ein eigenes „bestätige“ |
+| #281 | Claude | Kampagnen-Stand live nehmen | geschlossen 2026-12-24 | #285, #764 bis #769. Eval-Frage 4: #328; Testlauf mit Test-Lead: #495 |
 | #283 | Claude | n8n gegen Quelltext abgleichen | geschlossen 2026-12-10 | #301, #333 |
 | #284 | Claude | Voice Control: Abschnitt „Berufsgruppen“ | offen | #346, #403, deployt 2026-12-14 ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Deploy-Verlauf“). Offen: Stichprobe gegen Airtable |
 | #288 | Claude | Leads in Prüfung | offen | #293. `lead-core`-Teil in n8n seit 2026-12-14 („Leads aus Firmen“). #608 deployt am 2026-12-22. Offen: Kontrolle mit Test-Lead, Automationen in Airtable (laut `airtable/schema.md` ausgeschaltet) |
@@ -386,7 +386,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 - #211: Wortlaut der Leitfäden für Kampagne 1. Ohne Leitfaden im Status „Test“ oder „Aktiv“ wählt der neue Dispatcher niemanden.
 - #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
 - #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #232: Befunde der Sicherheitsprüfung.
-- #367: Hormon-Modul (#360) in Betrieb nehmen. Sechs Schritte, jeder mit eigenem „bestätige“ von Denis oder Adel; der Agent-Deploy hängt an #281. Vor dem Einschalten gibt Denis den Wortlaut der Lage-Hinweise frei (ADR-0033).
+- #367: Hormon-Modul (#360) in Betrieb nehmen. Sechs Schritte, jeder mit eigenem „bestätige“ von Denis oder Adel; der Agent-Deploy ist erfolgt (#281). Vor dem Einschalten gibt Denis den Wortlaut der Lage-Hinweise frei (ADR-0033).
 - #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne?
 
 Die Liste „Offene Punkte“ unten ist älter als dieser Abschnitt. Was davon am 2026-12-10 überholt ist, steht an ihrem Ende.

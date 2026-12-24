@@ -174,7 +174,7 @@ Maßgeblich ist immer der Eintrag in [`n8n/workflows/README.md`](../../n8n/workf
 | Lead-Workflows (#149) | Lead-Quellen: vier Code-Nodes aus `124f472`; „Leads berechnen“ aus `3351e75`; „Anzeigen vorbereiten“ aus `3c866e4` | „Stand in n8n: Lead-Workflows“ |
 | #58, #59, #60 (Dispatcher, Ergebnisabgleich, Agent-Tools) | „Stand vor #58, #59, #60“, ohne Commit | „Stand in n8n (2026-12-02, #106)“, Nachtrag |
 
-Die fünf Kampagnen-Stände (#212 bis #216) sind laut README noch nicht in n8n übernommen. Ein Rückfall wird erst nach der Übernahme (#281) nötig.
+Die fünf Kampagnen-Stände (#212 bis #216) sind in n8n übernommen (#281). Die Rückfall-Versionen stehen in der README der Workflows.
 
 Ergänzung aus `git log` (ermittelt am 2026-12-10 im Klon, nicht aus der README): Für `dispatcher.ts`, `agent-tools.ts`, `inbound.ts`, `leads-aus-firmen.ts` und `lib/lead-core.js` ist `75f5285` der letzte Stand auf `main` ohne Kampagnen. Die erste Kampagnen-Änderung an einer dieser Dateien ist der Merge direkt danach (`054e2ea`, PR #269). Achtung bei den Lead-Dateien: Zwischen `75f5285` und heute liegen auch Änderungen ohne Kampagnen-Bezug (#279). Wer auf `75f5285` zurückgeht, nimmt sie mit zurück. Die Commits `3efded4`, `124f472`, `3351e75` und `3c866e4` gibt es auf GitHub (über die API gelesen am 2026-12-10).
 
