@@ -14,7 +14,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 | Bereich | Erledigt | Nach dem Pilot (entschieden) | Offen |
 | --- | --- | --- | --- |
 | Technik | 4 | 1 | 5 |
-| Tests | 3 | 0 | 5 |
+| Tests | 4 | 0 | 4 |
 | Telefonie | 2 | 0 | 4 |
 | Zahlung | 3 | 0 | 5 |
 | Angebot und Kampagne | 2 | 0 | 3 |
@@ -30,7 +30,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 | T2 | Workflows in n8n auf dem Stand von `main` | erledigt | Adel, 2026-12-24 | #281, `n8n/workflows/README.md` |
 | T3 | Airtable-Felder vollständig | erledigt | Adel (angelegt), Claude (IDs gelesen), 2026-12-24 | #281, `airtable/schema.json` |
 | T4 | Audit-Befunde 1 bis 14 im Quelltext behoben oder verworfen | erledigt | Adel, 2026-12-23 | #639, #640 |
-| T5 | Zweittermin bleibt nach dem Auflegen stehen: in n8n übernehmen | offen | – | PR #772 |
+| T5 | „Agent-Tools“ mit dem zweiten Fix für das Auflegen (kein Kaltanruf nach Rechnung) nach n8n übernehmen; der erste ist seit 2026-12-24 live | offen | – | #640, `n8n/workflows/README.md` |
 | T6 | „Angaben zur Anzeige“ (#499) deployen | offen | – | PR #771 (gemergt) |
 | T7 | „Leads aus Firmen“: Testlauf, danach `leads_nur_testdaten` = `false` | offen | – | #651 |
 | T8 | Webhook in LiveKit eintragen, „LiveKit-Ereignisse“ veröffentlichen | offen (am 2026-12-24 gelesen: kein Webhook, Workflow inaktiv) | – | #532, #180 |
@@ -47,7 +47,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 | P4 | Testlauf auf dem heutigen Stand: B01 bis B06, V08, V12, V15 | offen (letzter Lauf: B01 1/3, B03 1/3, V08 0/3, V12 1/3) | – | #598 |
 | P5 | Hormon-Szenarien H01 bis H06 | offen, `hormones_enabled` ist schon `true` | – | #367 |
 | P6 | Eval „Pflichtregeln v1“ am Coach geeicht | offen | – | #328 |
-| P7 | Datei-Upload mit echter Datei durch „Nach Zahlung“ | offen | – | #639, Punkt 5 |
+| P7 | Datei-Upload mit echter Datei durch „Nach Zahlung“ | erledigt | Adel, 2026-12-24 | #639, Ausführung `220908` |
 | P8 | Live-Tests aus dem Epic: gleichzeitige Läufe, Abstand zwischen Anrufen, fremder Text | offen | – | #180, Abschnitt 4 |
 
 ## Telefonie
