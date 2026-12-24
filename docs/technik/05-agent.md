@@ -52,7 +52,7 @@ Der Code besitzt Zustand und Wirkung. Das Modell führt nur das Gespräch.
 | Maximale Gesprächsdauer | `Config.max_call_seconds` über n8n (#640), sonst `STEPSALES_MAX_CALL_SECONDS` (Standard 600 Sekunden); danach 90 Sekunden zum Abschließen |
 | Ergebnis speichern | Modell über `log_call_outcome`; tut es das nicht, meldet der Code ein technisches Ergebnis |
 | Technische Fehler melden | Code (`error_report.py`, #697): sammelt Log-Einträge der Stufe Fehler, auch die von LiveKit, und schickt sie nach dem Auflegen über `report_error`, damit auch Fehler beim Speichern des Ergebnisses dabei sind. Stürzt der Prozess ab, fehlt die Meldung |
-| Gesprächsqualität melden | Code (`call_quality.py`, #313, im Quelltext): schickt am Gesprächsende in `on_session_end` Zahlen und LiveKit-Session-ID über `report_call_quality`; Überlappungen zählt `main.py` aus den Zustandsereignissen. Scheitert die Meldung, wird sie geloggt und verschluckt |
+| Gesprächsqualität melden | Code (`call_quality.py`, #313, deployt am 2026-12-24): schickt am Gesprächsende in `on_session_end` Zahlen und LiveKit-Session-ID über `report_call_quality`; Überlappungen zählt `main.py` aus den Zustandsereignissen. Scheitert die Meldung, wird sie geloggt und verschluckt |
 | Sperrwunsch | Modell; zusätzlich erkennt der Code eindeutige Sätze und meldet dann `dnc_requested` statt `failed`. Scheitert diese Meldung, trägt „LiveKit-Ereignisse“ die Sperre über das Merkmal `dnc_pending` nach (#532) |
 | Preis, Rabatt, Status, IDs | n8n, nie der Agent |
 

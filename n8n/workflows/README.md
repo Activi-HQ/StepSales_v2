@@ -122,7 +122,7 @@ Geändert außerdem „Validate request“ (neues Tool, bei ihm darf `lead_id` l
 
 **„Tagesbericht“ (`src/tagesbericht.ts`):** Der eigene Node „Find call quality“ liest die Qualitätsfelder. „Build report“ hängt je Rolle (Ausgehend/Eingehend) und Kampagne eine Zeile mit Median (aus den Anruf-Medianen), Maximum, Messwerten, Antworten, Überlappungen, Tool-Fehlern und Tool-Ausfällen an, sobald echte Anrufe des Zeitraums Kennzahlen tragen. Ohne Kennzahlen bleibt der Text wie bisher. Ein Fehler beim Lesen (etwa weil Felder fehlen) hält den Bericht nicht auf; die Qualitätszeilen fehlen dann und der Bericht nennt „Gesprächsqualität: Kennzahlen nicht lesbar.“
 
-**Übernahme (offen, je mit „bestätige“):** die acht Felder sind in Airtable am 2026-12-24 angelegt; jetzt „Agent-Tools“ und „Tagesbericht“ nach n8n übernehmen (Rückfall-Commit), dann die Agents deployen. Danach B01-Rauchtest und Abgleich mit Agent Insights an derselben Session-ID (`RM_…`). Ein Lauf mit dem neuen Stand steht aus.
+**Übernommen am 2026-12-24:** die acht Felder in Airtable, „Agent-Tools“ und „Tagesbericht“ in n8n, beide Agents. Offen: B01-Rauchtest und Abgleich mit Agent Insights an derselben Session-ID (`RM_…`), siehe #495.
 
 ## Stand in n8n: „Leads aus Firmen“ auf `main` `5b70810` (2026-12-22, #639)
 

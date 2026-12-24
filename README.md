@@ -29,17 +29,17 @@ Deutschsprachige KI-Telesales-Agents für **StepSales** (eine Marke der Step2Job
 | `CHANGELOG.md` | Änderungen je Ticket |
 | `.env.example` | Benötigte Umgebungsvariablen (ohne Werte) |
 
-## Status (Stand 2026-12-14)
+## Status (Stand 2026-12-24)
 
-Die Spalte „Quelle“ sagt, woher die Zeile stammt. „Gelesen“ heißt: am 2026-12-14 zwischen 14:40 und 14:50 Uhr (Europe/Sarajevo) im System selbst nachgesehen, nur lesend. Alles andere gibt wieder, was die genannte Datei sagt.
+Die Spalte „Quelle“ sagt, woher die Zeile stammt. „Gelesen“ heißt: an dem genannten Tag im System selbst nachgesehen, nur lesend. Alles andere gibt wieder, was die genannte Datei sagt.
 
 | Teil | Stand | Quelle |
 | --- | --- | --- |
 | Quelltext | Der Kampagnen-Aufbau liegt auf `main`: Agent, Dispatcher, Zuordnung der Leads, Aktionen, Inbound, Lead-Regeln. Dazu das Hormon-Modul (#360), standardmäßig aus | [`docs/PLAN.md`](docs/PLAN.md) |
-| LiveKit Cloud | Zwei Agents im Web-Test-Modus, ohne Telefonie. Zuletzt eingetragener Deploy: 2026-12-07, ohne den Kampagnen-Teil. In LiveKit nicht gelesen | [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) |
-| n8n | 17 Workflows „StepSales – …“, davon aktiv: „Alert“, „Tagesbericht“, „Inbound“ und „Fehler-Stopp“; alle anderen inaktiv, auch der Dispatcher (gelesen: Liste der Workflows). Vom Kampagnen-Aufbau übernommen: „Leads aus Firmen“ und der Dispatcher (#212, beide inaktiv) und der „Tagesbericht“ je Kampagne (veröffentlicht am 2026-12-14). Nicht übernommen: Aktionen in „Agent-Tools“ (#213), Kampagne im „Inbound“ (#214), Vorlagen und Follow-ups je Kampagne (#231). Das Veröffentlichen des Dispatchers gehört zu #281 | [`n8n/workflows/README.md`](n8n/workflows/README.md) |
-| Airtable | Tabellen für Kampagnen angelegt. Zwei Kampagnen, beide im Status „Entwurf“; `Leitfäden` und `Aktionen` sind leer (gelesen). Grundbestand über TheirStack am 2026-12-10 geladen (260 Anzeigen, 117 neue Leads, keiner wählbar) | [`airtable/schema.md`](airtable/schema.md), [`n8n/workflows/README.md`](n8n/workflows/README.md) |
-| Dashboard | Läuft seit 2026-12-01 auf `vc.activi.io`. Zuletzt deployt am 2026-12-16, 14:10 Uhr, von `main` `40d0dea` (Version `32bc8980`, in Cloudflare gelesen am 2026-12-17): Übersicht, die Seiten je Bereich (#222, #284), die Seite „Gespräche“ (#483) und fünf Schalter (#360), mit #401 (Rückmeldung der Schalter, #221) und #402 (Link zum Airtable-Interface, #288). `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; ob ein Schalten klappt, ist laut Runbook nicht geprüft | [`docs/runbooks/dashboard.md`](docs/runbooks/dashboard.md) |
-| Telefonie | Kein echter Anruf möglich: Der SIP-Trunk fehlt (#18) | [`docs/PLAN.md`](docs/PLAN.md) |
+| LiveKit Cloud | Zwei Agents im Web-Test-Modus, die Tools sind dort simuliert. Zuletzt deployt am 2026-12-24 von `main` `ffbb283`, mit dem Kampagnen-Teil | [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) |
+| n8n | 20 Workflows „StepSales – …“, zehn davon aktiv: „Agent-Tools“, „Alert“, „Dispatcher“, „Fehler-Stopp“, „Inbound“, „Löschfrist Leads“, „Mail senden“, „Tagesbericht“, „TheirStack-Eingang“ und „Zahlung“ (gelesen am 2026-12-24). Gewählt und abgerechnet wird nicht: `Config.dial_enabled` und `payment_enabled` sind `false`, `test_mode` ist `true` (gelesen am 2026-12-24). Der Kampagnen-Aufbau ist übernommen; nicht angelegt ist der Kampagnen-Import (#245). Rest: #281 | [`n8n/workflows/README.md`](n8n/workflows/README.md) |
+| Airtable | Tabellen für Kampagnen angelegt. Zwei Kampagnen, beide im Status „Entwurf“; `Leitfäden` und `Aktionen` sind leer (gelesen am 2026-12-14, seitdem nicht erneut). Grundbestand über TheirStack am 2026-12-10 geladen (260 Anzeigen, 117 neue Leads, keiner wählbar) | [`airtable/schema.md`](airtable/schema.md), [`n8n/workflows/README.md`](n8n/workflows/README.md) |
+| Dashboard | Läuft seit 2026-12-01 auf `vc.activi.io`. Zuletzt deployt am 2026-12-24, 12:07 Uhr, von `main` `a9d44f0` (Version `e56d1e79`), neu mit der Kachel „Gesprächsqualität“ (#313): Übersicht, die Seiten je Bereich (#222, #284), die Seite „Gespräche“ (#483) und fünf Schalter (#360), mit #401 (Rückmeldung der Schalter, #221) und #402 (Link zum Airtable-Interface, #288). `AIRTABLE_WRITE_TOKEN` ist seit dem 2026-12-14, 21:05 Uhr gesetzt; ob ein Schalten klappt, ist laut Runbook nicht geprüft | [`docs/runbooks/dashboard.md`](docs/runbooks/dashboard.md) |
+| Telefonie | Es wird nicht gewählt: `Config.dial_enabled` ist `false`, und die Agents laufen im Web-Test. Das Ticket zum SIP-Trunk (#18) ist geschlossen; was vor dem Pilot fehlt, steht in #180 | [`docs/PLAN.md`](docs/PLAN.md) |
 
 Secrets gehören nie ins Repo. Wo sie liegen, steht in [`SECURITY.md`](SECURITY.md).

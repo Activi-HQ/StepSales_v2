@@ -7,22 +7,24 @@
 
 ## 0. Zuerst lesen: Was heute wirkt
 
-Stand am 2026-12-14 laut [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Abschnitte „Quelltext weiter als n8n“ und „Stand in n8n“) und [`deploy.md`](deploy.md) („Deploy mit Kampagnen“):
+Stand am 2026-12-24 laut [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Abschnitte „Stand in n8n“) und [`deploy.md`](deploy.md):
 
 | Teil | Stand |
 | --- | --- |
-| Dispatcher mit den Kampagnen-Regeln (#212) | seit dem 2026-12-11 in n8n gespeichert, **inaktiv**, nicht veröffentlicht; Vergleich mit `main` vom 2026-12-14 in der README, „Kampagnen im Dispatcher“ (es fehlt nur der Hormon-Schalter aus #360) |
-| „Leads aus Firmen“ mit Zuordnung und Lead-Regeln (#215, #216) | in n8n auf `main` `9962d09` (2026-12-14), inaktiv, Start nur von Hand |
+| Dispatcher mit den Kampagnen-Regeln (#212) | in n8n **aktiv**, Code gleich `main`. Er wählt nicht, solange `Config.dial_enabled` = `false` ist |
+| „Leads aus Firmen“ mit Zuordnung und Lead-Regeln (#215, #216) | in n8n, Code gleich `main`, inaktiv, Start nur von Hand |
 | Tagesbericht je Kampagne (#223, #224, #233) | seit dem 2026-12-14 in n8n veröffentlicht |
-| Aktionen in „Agent-Tools“ (#213), Kampagne im „Inbound“ (#214), Mail-Vorlagen und Follow-ups je Kampagne (#231), Kampagnen-Import (#245) | **nur Quelltext** |
-| Agents auf LiveKit | kein Deploy mit dem Kampagnen-Teil eingetragen |
+| Aktionen in „Agent-Tools“ (#213), Kampagne im „Inbound“ (#214), Mail-Vorlagen je Kampagne in „Mail senden“ (#231) | in n8n aktiv |
+| Follow-ups je Kampagne (#231) | in n8n, „Follow-up-Sequenz“ ist inaktiv |
+| Kampagnen-Import (#245) | **nur Quelltext** |
+| Agents auf LiveKit | seit dem 2026-12-24 auf `main` `ffbb283`, mit dem Kampagnen-Teil, im Web-Test |
 
-In n8n am 2026-12-14 gelesen (Liste der Workflows, nur lesend): Der Dispatcher ist inaktiv. Das Live-Nehmen ist Ticket #281.
+In n8n und Airtable `Config` am 2026-12-24 gelesen (nur lesend). Was am Live-Nehmen noch offen ist, steht in Ticket #281.
 
 Das heißt für dieses Runbook:
 
-- Jeder Schritt mit dem Vermerk **„wirkt erst nach der Übernahme (#281)“** beschreibt, was der Quelltext kann. Er wirkt, sobald der Dispatcher mit diesem Stand veröffentlicht ist und die Agents deployt sind. Ob es in n8n so läuft, ist nicht geprüft.
-- **Solange der Dispatcher inaktiv ist, wählt niemand,** mit oder ohne Kampagne. `Kampagnen.Status` hat bis zum Veröffentlichen keine Wirkung auf das Wählen. Der Kill-Switch ([`kill-switch.md`](kill-switch.md)) bleibt der Stopp für alles.
+- Jeder Schritt mit dem Vermerk **„wirkt erst nach der Übernahme (#281)“** beschreibt, was der Quelltext kann. Übernommen ist er; auf das Wählen wirkt er, sobald `dial_enabled` = `true` ist und die Agents im Telefonie-Betrieb laufen. Ob es in n8n so läuft, ist nicht geprüft.
+- **Solange `Config.dial_enabled` = `false` ist, wählt niemand,** mit oder ohne Kampagne. `Kampagnen.Status` hat bis dahin keine Wirkung auf das Wählen. Der Kill-Switch ([`kill-switch.md`](kill-switch.md)) bleibt der Stopp für alles.
 - Pflegen kann man die vier Tabellen schon jetzt: Sie sind laut `schema.md` seit dem 2026-12-10 in Airtable angelegt, unabhängig von n8n.
 
 ## 1. Regeln aus dem Quelltext
