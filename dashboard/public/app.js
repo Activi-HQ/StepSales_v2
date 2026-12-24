@@ -866,7 +866,7 @@ function drawProposals() {
 
 const qualityMs = (value) => (value === null || value === undefined ? '–' : `${int.format(value)} ms`);
 
-/** Lädt die Kachel von /api/quality. Ohne gültige Antwort bleibt ein früherer Stand, markiert als veraltet; ohne Stand bleibt sie aus. */
+/** Lädt die Kachel von /api/quality. Ohne gültige Antwort bleibt ein früherer Stand, markiert als veraltet mit Zeitangabe; ohne Stand bleibt sie aus. */
 async function loadQuality() {
   const no = state.qualityNo = (state.qualityNo || 0) + 1; // nur der jüngste Abruf zählt, auch nach einem Filterwechsel
   const scope = state.scope;
@@ -908,7 +908,10 @@ function renderQuality(q) {
     el('td', { class: 'num', text: int.format(r.toolFailures) }),
   ])));
   card.hidden = false;
-  if (stale) stale.hidden = !state.qualityStale;
+  if (stale) {
+    stale.hidden = !state.qualityStale;
+    if (state.qualityStale) setText('quality-stale', t('quality.stale', { time: clock(q.dataAt) }));
+  }
 }
 
 /** Die Kachel ist ein Zusatz: Ein Zeichenfehler hält weder die Übersicht noch einen Sprachwechsel auf. */

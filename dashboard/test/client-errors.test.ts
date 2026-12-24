@@ -750,6 +750,10 @@ test('Übersicht: fehlt die Qualitätsantwort, bleibt die Kachel aus und die Üb
     await ui.settled();
     assert.equal(ui.byId('quality-card').hidden, false);
     assert.equal(ui.byId('quality-stale').hidden, false);
+    assert.match(String(ui.byId('quality-stale').textContent), /Stand: \d{2}:\d{2}:\d{2}/);
+    ui.run("setLang('en', false)");
+    assert.match(String(ui.byId('quality-stale').textContent), /as of \d{2}:\d{2}:\d{2}/);
+    ui.run("setLang('de', false)");
     // Meldet der Worker gehaltene Zahlen als veraltet (source.stale), steht der Hinweis ebenfalls da.
     ui.respondWith((path) => (path.startsWith(QUALITY) ? jsonResponse(200, { page: 'quality', readable: true, rows: [], source: { ok: false, stale: true, code: 'error', status: 500 } }) : undefined));
     ui.run('load()');

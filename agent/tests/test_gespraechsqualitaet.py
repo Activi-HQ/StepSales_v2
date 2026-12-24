@@ -370,14 +370,16 @@ def test_quality_payload_updates_found_call_and_skips_missing_call() -> None:
         run_node(extract_js(src, "Quality: prepare"), nodes={"Validate request": [req]})
     )
     found = _quality_nodes(src, args, [{"id": "recCALL0000000001", "Call-ID": "call-TEST-0001"}])
+    assert found["_match"] is True
     assert found["id"] == "recCALL0000000001"
     assert found["Antwortzeit Median ms"] == 1070
     missing = _quality_nodes(src, args, [])
-    assert missing == {"_skip": True}
-    # #523: Der Anruf gehört zu einem anderen Lead, also nichts schreiben. Ohne lead_id (unbekannter
-    # Anrufer) bleiben die Kennzahlen am Anruf erhalten, auch bei zugeordnetem Lead.
+    assert missing == {"_match": True, "_skip": True}
+    # #523: Der Anruf gehört zu einem anderen Lead, also nichts schreiben und wie bei den anderen
+    # schreibenden Tools call_lead_mismatch melden. Ohne lead_id (unbekannter Anrufer) bleiben die
+    # Kennzahlen am Anruf erhalten, auch bei zugeordnetem Lead.
     payload = extract_js(src, "Quality: payload")
-    for lead_id, owner, skipped in (
+    for lead_id, owner, mismatch in (
         ("recTESTLEAD000001", ["recTESTLEAD000001"], False),
         ("recTESTLEAD000002", ["recTESTLEAD000001"], True),
         ("", ["recTESTLEAD000001"], False),
@@ -388,7 +390,20 @@ def test_quality_payload_updates_found_call_and_skips_missing_call() -> None:
             "Quality: prepare": [prep],
             "Quality: find call": [{"id": "recCALL0000000001", "Lead": owner}],
         }
-        assert first_json(run_node(payload, nodes=nodes)).get("_skip", False) is skipped
+        result = first_json(run_node(payload, nodes=nodes))
+        assert result["_match"] is (not mismatch)
+        if mismatch:
+            assert result["_response"] == {
+                "ok": False,
+                "error": {
+                    "code": "call_lead_mismatch",
+                    "message": "Anruf gehört zu einem anderen Lead",
+                },
+            }
+            assert "id" not in result and "Antwortzeit Median ms" not in result
+        else:
+            assert result["id"] == "recCALL0000000001"
+            assert result["Antwortzeit Median ms"] == 1070
     # payload braucht nur das Ergebnis des prepare-Nodes, der Test oben nutzt ihn direkt
     assert prep["_valid"] is True
 
@@ -398,9 +413,11 @@ def test_quality_branch_sits_before_config_and_never_stops_dialing() -> None:
     flow = src.split("export default workflow(", 1)[1]
     assert ".onFalse(isQualityReport" in flow
     assert ".onTrue(qualityPrepare.to(qualityValid" in flow
-    assert ".onTrue(qualityFindCall.to(qualityPayload.to(qualityFound" in flow
+    assert ".onTrue(qualityFindCall.to(qualityPayload.to(qualityLeadOk" in flow
+    assert ".onTrue(qualityFound" in flow
     assert ".onTrue(qualityUpdate.to(respondQuality))" in flow
     assert ".onFalse(respondQualityMissing)" in flow
+    assert ".onFalse(respondQualityMismatch)" in flow
     assert flow.index("isQualityReport") < flow.index("loadConfig.to(getLead")
     find = src[src.index("name: 'Quality: find call'") :][:500]
     update = src[src.index("name: 'Quality: update call'") :][:600]

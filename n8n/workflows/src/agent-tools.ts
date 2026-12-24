@@ -286,18 +286,29 @@ const qualityPayload = node({
       mode: 'runOnceForAllItems',
       jsCode: `const rows = $('Quality: find call').all().map((i) => Object.assign({ id: i.json.id }, i.json.fields || i.json)).filter((r) => r.id);
 const call = rows[0];
-if (!call) return [{ json: { _skip: true } }];
+if (!call) return [{ json: { _match: true, _skip: true } }];
 // #313: Die Kennzahlen gehören zum Anruf und werden über die Call-ID zugeordnet. Ohne lead_id (unbekannter
 // Anrufer) bleibt der Bericht deshalb auch erhalten, wenn der Anruf schon einem Lead zugeordnet ist.
-// #523: Nur eine mitgeschickte lead_id wird mit dem Lead am Anruf verglichen; ein fremder Lead überspringt das Schreiben.
+// #523: Eine mitgeschickte lead_id muss zum Lead am Anruf passen; sonst dieselbe Antwort wie bei den anderen
+// schreibenden Tools (call_lead_mismatch), bevor ein Feld geschrieben wird.
 const leadId = String($('Validate request').first().json.lead_id || '');
 const owner = Array.isArray(call['Lead']) && call['Lead'].length ? String(call['Lead'][0]) : '';
-if (leadId && owner && owner !== leadId) return [{ json: { _skip: true } }];
+if (leadId && owner && owner !== leadId) {
+  return [{ json: { _match: false, _response: { ok: false, error: { code: 'call_lead_mismatch', message: 'Anruf gehört zu einem anderen Lead' } } } }];
+}
 const fields = $('Quality: prepare').first().json.fields || {};
-return [{ json: Object.assign({ id: call.id }, fields) }];`
+return [{ json: Object.assign({ id: call.id, _match: true }, fields) }];`
     }
   },
-  output: [{ json: { id: 'recCALL0000000001', 'Antwortzeit Messwerte': 2 } }]
+  output: [{ json: { id: 'recCALL0000000001', _match: true, 'Antwortzeit Messwerte': 2 } }]
+});
+
+const qualityLeadOk = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Quality: lead matches?',
+    parameters: { conditions: { options: COND, conditions: [{ leftValue: expr('{{ $json._match === true }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  }
 });
 
 const qualityFound = ifElse({
@@ -336,6 +347,15 @@ const respondQualityMissing = node({
   config: {
     name: 'Respond quality missing',
     parameters: { respondWith: 'json', responseBody: expr('{{ { ok: true, data: { stored: false } } }}'), options: { responseCode: 200 } }
+  }
+});
+
+const respondQualityMismatch = node({
+  type: 'n8n-nodes-base.respondToWebhook',
+  version: 1.5,
+  config: {
+    name: 'Respond quality mismatch',
+    parameters: { respondWith: 'json', responseBody: expr('{{ $json._response }}'), options: { responseCode: 200 } }
   }
 });
 
@@ -1987,9 +2007,11 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
       .onTrue(errorEntry.to(errorStore.to(respondError)))
       .onFalse(isQualityReport
         .onTrue(qualityPrepare.to(qualityValid
-          .onTrue(qualityFindCall.to(qualityPayload.to(qualityFound
-            .onTrue(qualityUpdate.to(respondQuality))
-            .onFalse(respondQualityMissing))))
+          .onTrue(qualityFindCall.to(qualityPayload.to(qualityLeadOk
+            .onTrue(qualityFound
+              .onTrue(qualityUpdate.to(respondQuality))
+              .onFalse(respondQualityMissing))
+            .onFalse(respondQualityMismatch))))
           .onFalse(respondQualityBad)))
         .onFalse(loadConfig.to(getLead.to(findCall.to(checkCallLead.to(callMatchesLead.onTrue(routeTool
       .onCase(0, qualifyPrepare.to(qualifyUpdate.to(qualifyResult.to(respond))))
@@ -2044,6 +2066,6 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .group('schedule_second_call', [terminFindExisting, terminPrepare, terminCanCreate, terminNeedsCalendar, terminCalendar, terminBuild, terminCreate, terminLeadPayload, terminUpdateLead, terminHasEmail, terminMailInput, terminSendMail, terminResult], { description: 'Slot in Anrufzeiten prüfen, Kalender, Termin, Lead, optional Bestätigungsmail.' })
   .group('send_payment_link', [paymentCheck, paymentCanInvoice, paymentInvoice, paymentResult], { description: 'Freischaltung, Kaufzusage, bestätigte E-Mail, DNC und bestätigte Rechnungsanschrift prüfen; Rechnung über „StepSales – Zahlung“ (Stripe).' })
   .group('save_billing_address', [billingCompute, billingCanSave, billingUpdate, billingResult], { description: 'Bestätigte Rechnungsanschrift am Lead speichern; unvollständig oder unbestätigt wird abgelehnt.' })
-  .group('report_call_quality', [qualityPrepare, qualityValid, qualityFindCall, qualityPayload, qualityFound, qualityUpdate, respondQuality, respondQualityMissing, respondQualityBad], { description: '#313: Kennzahlen zur Gesprächsqualität aus dem Agent-Code an den Anruf schreiben (nur Zahlen und Session-ID).' })
+  .group('report_call_quality', [qualityPrepare, qualityValid, qualityFindCall, qualityPayload, qualityLeadOk, qualityFound, qualityUpdate, respondQuality, respondQualityMissing, respondQualityMismatch, respondQualityBad], { description: '#313: Kennzahlen zur Gesprächsqualität aus dem Agent-Code an den Anruf schreiben (nur Zahlen und Session-ID).' })
   // „Outcome: refill lines“ steht außerhalb der Gruppe: n8n verlangt je Gruppe genau einen Eingang und einen Ausgang. Mit dem Node wäre „Outcome: update lead“ ein innerer Knoten mit Kante nach außen (zu „Outcome result“); n8n lehnt das ab (2026-12-02).
   .group('log_call_outcome', [outcomeUpsertCall, outcomeLeadPayload, outcomeUpdateLead], { description: 'Ein Ergebnis je Call-ID; Lead-Status, DNC und nächster Wählversuch.' });

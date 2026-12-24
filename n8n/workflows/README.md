@@ -83,13 +83,13 @@ Nur Quelltext, **nicht in n8n übernommen, nicht veröffentlicht, nicht live gep
 | Quality: prepare (Code) | prüft die Zahlen (ganze Zahl ≥ 0) und die Session-ID (`RM_…`); ohne Messwert bleiben Median/Max leer; bei ungültigen Argumenten 400 `bad_request` |
 | Quality valid? / Respond quality bad | 200-Antwort mit den Feldern oder 400 |
 | Quality: find call (Airtable) | sucht den Anruf über `Call-ID`, `onError: continueRegularOutput` |
-| Quality: payload (Code) / Quality: call found? | baut die Aktualisierung; ohne Anruf oder wenn der Anruf zu einem anderen Lead gehört (#523), `stored: false` |
+| Quality: payload (Code) / Quality: lead matches? / Quality: call found? | baut die Aktualisierung; eine nicht-leere fremde `lead_id` geht mit `call_lead_mismatch` zu „Respond quality mismatch“ (#523), ohne zu schreiben; ohne Anruf `stored: false` |
 | Quality: update call (Airtable) | schreibt die acht Felder per ID-Abgleich in `Anrufe`, `onError: continueRegularOutput` (ein Schreibfehler löst nicht den Fehler-Stopp aus) |
-| Respond quality / Respond quality missing | `{"ok": true, "data": {"stored": …}}` |
+| Respond quality / Respond quality missing / Respond quality mismatch | `{"ok": true, "data": {"stored": …}}` bzw. `call_lead_mismatch` |
 
 „Validate request“ führt das Tool in `TOOLS` und erlaubt wie bei `report_error` eine leere `lead_id` (unbekannter Anrufer). Feldnamen und Platzhalter-IDs stehen in [`airtable/schema.md`](../../airtable/schema.md), „Gesprächsqualität je Anruf“; die Felder sind in Airtable noch nicht angelegt.
 
-**„Tagesbericht“ (`src/tagesbericht.ts`):** Der eigene Node „Find call quality“ liest die Qualitätsfelder. „Build report“ hängt je Rolle (Ausgehend/Eingehend) und Kampagne eine Zeile mit Median (aus den Anruf-Medianen), Maximum, Messwerten, Antworten, Überlappungen, Tool-Fehlern und Tool-Ausfällen an, sobald echte Anrufe des Zeitraums Kennzahlen tragen. Ohne Kennzahlen bleibt der Text wie bisher. Ein Fehler beim Lesen (etwa weil Felder fehlen) hält den Bericht nicht auf; die Qualitätszeilen fehlen dann.
+**„Tagesbericht“ (`src/tagesbericht.ts`):** Der eigene Node „Find call quality“ liest die Qualitätsfelder. „Build report“ hängt je Rolle (Ausgehend/Eingehend) und Kampagne eine Zeile mit Median (aus den Anruf-Medianen), Maximum, Messwerten, Antworten, Überlappungen, Tool-Fehlern und Tool-Ausfällen an, sobald echte Anrufe des Zeitraums Kennzahlen tragen. Ohne Kennzahlen bleibt der Text wie bisher. Ein Fehler beim Lesen (etwa weil Felder fehlen) hält den Bericht nicht auf; die Qualitätszeilen fehlen dann und der Bericht nennt „Gesprächsqualität: Kennzahlen nicht lesbar.“
 
 **Übernahme (offen, je mit „bestätige“):** zuerst die acht Felder in Airtable anlegen und echte Feld-IDs in `airtable/schema.json`/`schema.md` eintragen, dann „Agent-Tools“ und „Tagesbericht“ nach n8n übernehmen (Rückfall-Commit), dann die Agents deployen. Danach B01-Rauchtest und Abgleich mit Agent Insights an derselben Session-ID (`RM_…`). Ein Lauf mit dem neuen Stand steht aus.
 
