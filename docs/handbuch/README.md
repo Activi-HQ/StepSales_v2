@@ -34,7 +34,7 @@ Viele Teile sind gebaut, aber noch nicht eingeschaltet. Jede Seite markiert das.
 | Alert und Tagesbericht | in n8n aktiv. Telegram kommt an; die Mail scheitert, weil in n8n die Gmail-Anmeldung fehlt. Kostendeckel (#223) und Lebenszeichen des Dispatchers (#536) sind seit 2026-12-22 in n8n | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Übersicht, „Kostendeckel im Alert“ und „Lebenszeichen des Dispatchers“ |
 | Tagesbericht je Kampagne mit Hinweisen | **in n8n seit 2026-12-14** (#223), Textversion der Kampagne seit 2026-12-22 (#224) | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Übernahme Tagesbericht“ und „Textversion der Kampagne“ |
 | Leads in Prüfung freigeben | **wirksam in Voice Control** seit dem 2026-12-22 (#288), Freigeben mit einem Test-Lead geprüft. Im Airtable-Interface wirkt eine Freigabe erst, wenn die Automationen eingeschaltet sind (aus) | [`dashboard.md`](../runbooks/dashboard.md), „Leads in Prüfung freigeben und ablehnen“ |
-| Kampagne aus einer Datei importieren | **noch nicht nutzbar** (#245): Der Import ist in n8n angelegt, aber inaktiv und noch ohne Schreiblauf. Angelegt wird von Hand | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Kampagnen-Import“ |
+| Kampagne aus einer Datei importieren | **noch nicht nutzbar** (#245): Der Import ist in n8n angelegt, aber inaktiv und bisher nur mit Testdaten gelaufen. Angelegt wird von Hand | [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Kampagnen-Import“ |
 
 Ändert sich einer dieser Punkte, wird diese Tabelle im selben PR nachgezogen.
 

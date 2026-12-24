@@ -56,7 +56,7 @@ Ablegen der fertigen Datei: als Anhang an der Kampagne in Airtable (Entscheidung
 | --- | --- |
 | Aufnahme-Datei erzeugen | geht (dieser Skill) |
 | Datei gegen das Schema prüfen | Regeln im Skill; der Test im Repo prüft die Vorlage. Der Import prüft jede Datei selbst, mit demselben Schema |
-| Kampagne automatisch in Airtable anlegen | **In n8n angelegt, inaktiv, noch ohne Schreiblauf** (#245): Workflow „StepSales – Kampagnen-Import“, `n8n/workflows/src/kampagnen-import.ts`. Jeder Schreiblauf braucht ein eigenes „bestätige“. Bis dahin wird von Hand angelegt |
+| Kampagne automatisch in Airtable anlegen | **In n8n angelegt, inaktiv, bisher nur mit Testdaten gelaufen** (#245): Workflow „StepSales – Kampagnen-Import“, `n8n/workflows/src/kampagnen-import.ts`. Jeder Schreiblauf braucht ein eigenes „bestätige“. Bis dahin wird von Hand angelegt |
 | Import aus dem Airtable-Interface oder aus Voice Control auslösen | **nicht gebaut.** Der Import hat einen Eingang (Webhook mit eigenem Secret); ein Knopf, der ihn aufruft, fehlt in beiden (#220, #221) |
 | Leitfaden freigeben (Version, Status), Aktion und Lead-Regel einschalten, Rechtsgrundlage setzen | von Hand im Airtable-Interface; der Import setzt nichts davon |
 | Kampagne testen und auf „Aktiv“ stellen | von Hand, nach [`STATUS-REGELN.md`](STATUS-REGELN.md) und `docs/testing/CHANGE-RULES.md`; Szenarien KA01 bis KA08 in `docs/testing/SCENARIOS.md` (#224). Kein Szenario ist gelaufen |

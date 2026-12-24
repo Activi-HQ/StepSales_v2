@@ -16,7 +16,7 @@ Stand am 2026-12-24 laut [`n8n/workflows/README.md`](../../n8n/workflows/README.
 | Tagesbericht je Kampagne (#223, #224, #233) | seit dem 2026-12-14 in n8n veröffentlicht |
 | Aktionen in „Agent-Tools“ (#213), Kampagne im „Inbound“ (#214), Mail-Vorlagen je Kampagne in „Mail senden“ (#231) | in n8n aktiv |
 | Follow-ups je Kampagne (#231) | in n8n, „Follow-up-Sequenz“ ist inaktiv |
-| Kampagnen-Import (#245) | angelegt, **inaktiv**, noch ohne Schreiblauf |
+| Kampagnen-Import (#245) | angelegt, **inaktiv**, bisher nur mit Testdaten gelaufen |
 | Agents auf LiveKit | seit dem 2026-12-24 auf `main` `5287389`, mit dem Kampagnen-Teil, im Web-Test |
 
 In n8n und Airtable `Config` am 2026-12-24 gelesen (nur lesend). Das Live-Nehmen (#281) ist abgeschlossen; der Go-Live ist #180.
@@ -152,7 +152,7 @@ Die Klicks stehen in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md), Absch
 
 ### 3.1a Kampagne aus der Aufnahme-Datei importieren (#245)
 
-**In n8n angelegt (2026-12-24), inaktiv, noch ohne Schreiblauf** ([`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Kampagnen-Import“). Dieser Abschnitt beschreibt, was der Quelltext kann. Vertrag: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md).
+**In n8n angelegt (2026-12-24), inaktiv, bisher nur mit Testdaten gelaufen** ([`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Kampagnen-Import“). Dieser Abschnitt beschreibt, was der Quelltext kann. Vertrag: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md).
 
 | Frage | Antwort aus dem Quelltext | Beleg |
 | --- | --- | --- |

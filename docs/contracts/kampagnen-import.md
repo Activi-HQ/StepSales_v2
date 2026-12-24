@@ -2,7 +2,7 @@
 
 Workflow „StepSales – Kampagnen-Import“, Quelle [`n8n/workflows/src/kampagnen-import.ts`](../../n8n/workflows/src/kampagnen-import.ts) (generiert aus `templates/kampagnen-import.template.ts`), Regeln in [`n8n/workflows/src/lib/kampagnen-import-core.js`](../../n8n/workflows/src/lib/kampagnen-import-core.js).
 
-- **Stand:** 2026-12-24, Issue #245 (sieben Regeln laut Entscheidung Denis vom 2026-12-22, 13:29 Uhr: Abschnitt „Entschiedene Regeln“). In n8n angelegt am 2026-12-24 (`K94ERJMdFPOHAITS`), **inaktiv, noch ohne Schreiblauf**. Jeder Schreiblauf braucht ein eigenes „bestätige“ (`AGENTS.md` §4).
+- **Stand:** 2026-12-24, Issue #245 (sieben Regeln laut Entscheidung Denis vom 2026-12-22, 13:29 Uhr: Abschnitt „Entschiedene Regeln“). In n8n angelegt am 2026-12-24 (`K94ERJMdFPOHAITS`), **inaktiv, bisher nur mit Testdaten gelaufen**. Jeder Schreiblauf braucht ein eigenes „bestätige“ (`AGENTS.md` §4).
 - **Zweck:** Eine ausgefüllte Aufnahme-Datei ([`docs/kampagnen/`](../kampagnen/README.md)) wird geprüft und als Entwurf in Airtable angelegt: Kampagne, Leitfäden, eine Lead-Regel, Aktionen, Verknüpfungen. Die Datei selbst hängt danach an der Kampagne.
 - **Kein Agent ruft diesen Webhook auf.** Aufrufer sind Menschen über ein Werkzeug (geplant: Airtable-Interface #220 oder Voice Control #221; beide Aufrufer sind nicht gebaut).
 
@@ -107,9 +107,9 @@ Zuordnung der Felder: [`docs/kampagnen/README.md`](../kampagnen/README.md), Absc
 ### Die Datei als Anhang
 
 - **Feld:** `Kampagnen.Aufnahme-Datei` (Anhang). Die Feld-ID bettet der Generator aus `airtable/schema.json` ein. Nach dem Anlegen des Felds: ID in `schema.json` eintragen, Generator laufen lassen, Workflow in n8n nachziehen.
-- **Weg:** `POST https://content.airtable.com/v0/{baseId}/{recordId}/{Feld-ID}/uploadAttachment` mit `contentType`, `filename` und `file` (Base64), [Doku von Airtable](https://airtable.com/developers/web/api/upload-attachment) (gelesen 2026-12-22): höchstens 5 MB, Scope `data.records:write`. Gleicher Weg wie beim TheirStack-Datensatz. Ein Lauf mit diesem Workflow ist nicht geprüft.
+- **Weg:** `POST https://content.airtable.com/v0/{baseId}/{recordId}/{Feld-ID}/uploadAttachment` mit `contentType`, `filename` und `file` (Base64), [Doku von Airtable](https://airtable.com/developers/web/api/upload-attachment) (gelesen 2026-12-22): höchstens 5 MB, Scope `data.records:write`. Gleicher Weg wie beim TheirStack-Datensatz; mit diesem Workflow am 2026-12-24 geprüft.
 - **Inhalt:** die Datei wie empfangen, als eingerücktes JSON; derselbe Text, über den der SHA-256 gerechnet ist.
-- **Name:** `<Kampagnen-ID>-<erste 16 Zeichen des SHA-256>.json`. Daran erkennt ein zweiter Lauf, ob genau diese Datei schon hängt. Eine andere Datei kommt dazu; vorhandene Anhänge ändert oder löscht der Import nicht. Dass der Aufruf anhängt statt ersetzt, sagt die Doku nicht ausdrücklich: beim ersten Testlauf prüfen.
+- **Name:** `<Kampagnen-ID>-<erste 16 Zeichen des SHA-256>.json`. Daran erkennt ein zweiter Lauf, ob genau diese Datei schon hängt. Eine andere Datei kommt dazu; vorhandene Anhänge ändert oder löscht der Import nicht. Dass der Aufruf anhängt statt ersetzt, sagt die Doku nicht ausdrücklich; im Testlauf am 2026-12-24 blieb der erste Anhang stehen.
 
 ## Vorhandene Kampagne (`bei_vorhandener_kampagne`)
 
