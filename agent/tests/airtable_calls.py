@@ -468,7 +468,6 @@ _FU = (
     "Find sent offers",
     "Find follow-ups",
     "Find open leads",
-    "List packages",
     "Find campaigns",
     "Find actions",
 )
@@ -488,6 +487,8 @@ _VORSCHLAG = ("Find open proposals", "Load config", "Find applied proposals", "F
 _REPORT = (
     "Load config",
     Step("Find calls", pages="pc"),
+    # #611: offene Fragen, eigene Abfrage über denselben Zeitraum.
+    Step("Find open questions", pages="pc"),
     "Find offers",
     "Find payments",
     "Find paid offers",
@@ -532,12 +533,10 @@ PATHS: dict[str, dict[str, Route]] = {
             "Quality: find call",
             "Quality: update call",
         ),
-        "get_packages": _p("get_packages", *_TOOLS, "List active packages"),
         "qualify_lead": _p("qualify_lead", *_TOOLS, "Qualify: update lead"),
         "kanaele_empfehlen": _p(
             "kanaele_empfehlen",
             *_TOOLS,
-            "Channels: find actions",
             "List active channels",
             "Channels: find statements",
         ),
@@ -545,7 +544,6 @@ PATHS: dict[str, dict[str, Route]] = {
         "kanaele_empfehlen_rules": _p(
             "kanaele_empfehlen mit Tabelle Empfehlungsregeln",
             *_TOOLS,
-            "Channels: find actions",
             "List active channels",
             "Channels: find statements",
             "Channels: find rules",
@@ -561,9 +559,7 @@ PATHS: dict[str, dict[str, Route]] = {
             "create_offer, neues Angebot",
             *_TOOLS,
             "Offer: find existing",
-            "Offer: find package",
             "Offer: find channels",
-            "Offer: find actions",
             "Offer: create record",
             "Offer: update lead",
         ),
@@ -571,7 +567,6 @@ PATHS: dict[str, dict[str, Route]] = {
             "send_followup, Mail geht raus",
             *_TOOLS,
             "Follow-up: find offer",
-            "Follow-up: list packages",
             "Follow-up: list channels",
             Sub("mail-senden.ts", "sent"),
             "Follow-up: mark offer sent",
@@ -612,6 +607,13 @@ PATHS: dict[str, dict[str, Route]] = {
             "Outcome: store call",
             "Outcome: update lead",
             "Outcome: log human request",
+        ),
+        "log_call_outcome_questions": _p(
+            "log_call_outcome mit offenen Fragen (#611)",
+            *_TOOLS,
+            "Outcome: store call",
+            "Outcome: update lead",
+            "Outcome: store open questions",
         ),
     },
     "mail-senden.ts": {

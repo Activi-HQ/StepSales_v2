@@ -65,7 +65,7 @@ Was der Agent damit tut (`parse_metadata`):
 
 ```json
 {"tool": "create_offer", "call_id": "call-…", "lead_id": "rec…", "agent": "stepsales-gptlive",
- "seq": 3, "args": {"package_id": "TEST_PAKET", "discount_percent": 5, "discount_reason": "…"}}
+ "seq": 3, "args": {"kanal_ids": ["recTESTKANAL0001"], "discount_percent": 5, "discount_reason": "…"}}
 ```
 
 Das Beispiel ist fiktiv. `args` enthält nur, was im Gespräch genannt wurde; leere Werte werden nicht gesendet. Für die zwei internen Meldungen des Agent-Codes (`report_error`, #697; `report_call_quality`, #313) darf `lead_id` leer sein; `report_call_quality` sendet nur Zahlen und die LiveKit-Session-ID.
@@ -76,7 +76,7 @@ Die Tools mit Zweck stehen in [05 Agent](05-agent.md#die-tools-der-agentin). Arg
 
 Drei Regeln aus dem Vertrag, die man kennen muss:
 
-- **Rabatt.** Die Agentin schickt einen Prozentwert und eine Begründung. n8n prüft gegen die Grenze (Paket, sonst `Config`) und rechnet den Endpreis. Eine gültige Aktion kann die Grenze ersetzen oder den Rabatt festlegen ([06 Kampagnen](06-kampagnen.md#aktionen)).
+- **Rabatt.** Die Agentin schickt einen Prozentwert und eine Begründung. n8n prüft gegen `Kanäle.Max Rabatt %` (kleinster Wert bei mehreren Kanälen, nie unter Einkauf) und rechnet den Endpreis. Aktionen gelten nicht für Kanal-Angebote (#460); Paketangebote und `package_id` gibt es seit #440 nicht mehr.
 - **Rückruf.** `callback_iso` darf Zeitpunkt, Tag oder Woche sein. n8n legt die Zeit in die Anrufzeiten. Der Lead bleibt wählbar.
 - **Ergebnis.** Genau ein Ergebnis je `call_id`. `dnc_requested` setzt `DNC`. `no_answer` und `voicemail` planen den nächsten Versuch nach [ADR-0016](../adr/0016-wiederwahl-bei-nichterreichen.md). `failed` und `wrong_person` sperren den Lead zur Prüfung. Ruft ein Lead selbst an und legt auf (`no_answer` an einem Anruf vom Typ `inbound`), bleibt seine Planung unverändert (#639).
 - **Anruf auf Wunsch des Anrufers (#639).** Vereinbart ein Lead in einem eingehenden Anruf einen Rückruf oder Zweittermin, bekommt er ohne Prüfung die Freigabe (`Eligibility Status` = `eligible`, Grund `inbound_requested`) und, falls er keine hat oder seine beendet ist oder vor dem vereinbarten Anruf endet, die Kampagne aus `Config.inbound_kampagne` (Entscheidung Denis, 2026-12-22). `lead-core` lässt diese Freigabe bis zum vereinbarten Anruf stehen. Ausnahmen, dann mit Fehlernotiz an einen Menschen: Sperrwunsch, Ablehnung in der Prüfung, Bestandskunde, ausgeschlossene Firma, keine Telefonnummer, keine Kampagne. „Ausgeschlossen“ (Entscheidung Denis, 2026-12-22, 18:38 Uhr) heißt `excluded_…` oder `size_out_of_range`: „Agent-Tools“ prüft gespeicherte Gründe und den Firmennamen, Größe und Zahl der Anzeigen erst der nächste Lauf von „Leads aus Firmen“. Ein zu altes Inserat oder ein früheres „kein Interesse“ hält den Rückruf nicht auf.

@@ -77,12 +77,12 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 
 | Workflow | Auslöser | Läufe je Arbeitstag / Wochenendtag | Airtable-Nodes (lesen / schreiben) | direkte HTTP-Aufrufe | ruft auf | üblicher Weg | längster Weg |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Agent-Tools | Webhook | nach Bedarf | 31 (19 / 12) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
+| Agent-Tools | Webhook | nach Bedarf | 27 (14 / 13) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
 | Alert | Zeitplan `*/10 * * * *` | 144 / 144 | 6 (4 / 2) | 0 | – | 4 (nichts zu melden) | 6 (ein neuer Eintrag, eine Meldung) |
 | Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 21 (17 / 4) | 0 | – | 13 (Anrufzeit, alle Leitungen belegt) | 21 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
 | Ergebnisabgleich | Zeitplan `*/10 8-19 * * 1-5` | 72 / 0 | 11 (6 / 5) | 0 | – | 5 (nichts zu tun) | 11 (je ein hängender Anruf, verpasster Zweittermin, überfälliger Rückruf) |
 | Fehler-Stopp | Fehler | nach Bedarf | 2 (1 / 1) | 0 | – | 2 (Wählen abschalten) | 2 (Wählen abschalten) |
-| Follow-up-Sequenz | Zeitplan `0 10 * * 1-5` | 1 / 0 | 7 (7 / 0) | 0 | Mail senden | 7 (Angebote da, kein Follow-up fällig) | 15 (ein Follow-up fällig) |
+| Follow-up-Sequenz | Zeitplan `0 10 * * 1-5` | 1 / 0 | 6 (6 / 0) | 0 | Mail senden | 6 (Angebote da, kein Follow-up fällig) | 14 (ein Follow-up fällig) |
 | Inbound | Webhook | nach Bedarf | 17 (11 / 6) | 0 | – | 10 (lookup_caller, Anrufer bekannt) | 10 (lookup_caller, Anrufer bekannt) |
 | Kampagnen-Import | Webhook | nach Bedarf | 11 (4 / 7) | 1 | – | 4 (nur prüfen, oder die Kampagne gibt es schon und es wurde nichts gewählt) | 59 (neue Kampagne anlegen) |
 | Lead-Quellen (TheirStack) | manuell, Webhook, Zeitplan `5 * * * *` | 24 / 24, sonst nach Bedarf | 19 (8 / 11) | 1 | – | 1 (Zeitplan, nicht fällig oder Scraping aus) | 1.089 (Import aus TheirStack) |
@@ -92,7 +92,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Löschfrist Leads | Zeitplan `15 3 * * *` | 1 / 1 | 10 (5 / 5) | 0 | – | 6 (Probelauf) | 10 (ein Lead mit Anzeige, Anruf und Follow-up fällig) |
 | Mail senden | Sub-Workflow | nach Bedarf | 10 (6 / 4) | 0 | – | 8 (Mail gesendet) | 8 (Mail gesendet) |
 | Nach Zahlung | Zeitplan `*/10 * * * *`, Formular | 144 / 144, sonst nach Bedarf | 15 (9 / 6) | 1 | Mail senden | 6 (Zeitplan, nichts zu tun) | 18 (Zeitplan, eine neue Zahlung) |
-| Tagesbericht | Zeitplan `30 7 * * 1-5` | 1 / 0 | 17 (16 / 1) | 0 | – | 16 (Bericht, kein neuer Hinweis je Kampagne) | 17 (Bericht, ein neuer Hinweis je Kampagne) |
+| Tagesbericht | Zeitplan `30 7 * * 1-5` | 1 / 0 | 18 (17 / 1) | 0 | – | 17 (Bericht, kein neuer Hinweis je Kampagne) | 18 (Bericht, ein neuer Hinweis je Kampagne) |
 | TheirStack-Eingang | Webhook | nach Bedarf | 1 (0 / 1) | 0 | – | 1 (Falsche Signatur (höchstens einmal je Stunde protokolliert)) | 1 (Falsche Signatur (höchstens einmal je Stunde protokolliert)) |
 | TheirStack-Import | Zeitplan `7 * * * *`, Zeitplan `41 6 * * *` | 24 / 24 + 1 / 1 | 12 (5 / 7) | 1 | – | 314 (Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse)) | 314 (Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse)) |
 | Transkript ablegen | Webhook | nach Bedarf | 1 (1 / 0) | 0 | – | 1 (Transkript eines Gesprächs ablegen) | 1 (Transkript eines Gesprächs ablegen) |
@@ -109,13 +109,12 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | --- | --- | --- | --- |
 | Agent-Tools | report_error, technische Fehler (#697) (`report_error`) | 1 | Error report: store (1) |
 | Agent-Tools | report_call_quality, Kennzahlen zur Gesprächsqualität (#313) (`report_call_quality`) | 2 | Quality: find call (1) + Quality: update call (1) |
-| Agent-Tools | get_packages (`get_packages`) | 4 | Load config (1) + Get lead (1) + Find call (1) + List active packages (1) |
 | Agent-Tools | qualify_lead (`qualify_lead`) | 4 | Load config (1) + Get lead (1) + Find call (1) + Qualify: update lead (1) |
-| Agent-Tools | kanaele_empfehlen (`kanaele_empfehlen`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Channels: find actions (1) + List active channels (1) + Channels: find statements (1) |
-| Agent-Tools | kanaele_empfehlen mit Tabelle Empfehlungsregeln (`kanaele_empfehlen_rules`) | 7 | Load config (1) + Get lead (1) + Find call (1) + Channels: find actions (1) + List active channels (1) + Channels: find statements (1) + Channels: find rules (1) |
+| Agent-Tools | kanaele_empfehlen (`kanaele_empfehlen`) | 5 | Load config (1) + Get lead (1) + Find call (1) + List active channels (1) + Channels: find statements (1) |
+| Agent-Tools | kanaele_empfehlen mit Tabelle Empfehlungsregeln (`kanaele_empfehlen_rules`) | 6 | Load config (1) + Get lead (1) + Find call (1) + List active channels (1) + Channels: find statements (1) + Channels: find rules (1) |
 | Agent-Tools | kanal_suchen (ganzer Katalog, 198 Einträge) (`kanal_suchen`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Search: list catalog (2) + Channels: find statements (1) |
-| Agent-Tools | create_offer, neues Angebot (`create_offer`) | 9 | Load config (1) + Get lead (1) + Find call (1) + Offer: find existing (1) + Offer: find package (1) + Offer: find channels (1) + Offer: find actions (1) + Offer: create record (1) + Offer: update lead (1) |
-| Agent-Tools | send_followup, Mail geht raus (`send_followup`) | 15 | Load config (1) + Get lead (1) + Find call (1) + Follow-up: find offer (1) + Follow-up: list packages (1) + Follow-up: list channels (1) + Mail senden (8) + Follow-up: mark offer sent (1) |
+| Agent-Tools | create_offer, neues Angebot (`create_offer`) | 7 | Load config (1) + Get lead (1) + Find call (1) + Offer: find existing (1) + Offer: find channels (1) + Offer: create record (1) + Offer: update lead (1) |
+| Agent-Tools | send_followup, Mail geht raus (`send_followup`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Follow-up: find offer (1) + Follow-up: list channels (1) + Mail senden (8) + Follow-up: mark offer sent (1) |
 | Agent-Tools | schedule_second_call mit Bestätigungsmail (`schedule_second_call`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Appointment: find existing (1) + Appointment: create record (1) + Appointment: update lead (1) + Mail senden (8) |
 | Agent-Tools | send_payment_link, Rechnung entsteht (`send_payment_link`) | 13 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (10) |
 | Agent-Tools | send_payment_link, Versand durch Stripe scheitert (`send_payment_link_failed`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (11) |
@@ -123,6 +122,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Agent-Tools | log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens) (`log_call_outcome`) | 5 | Load config (1) + Get lead (1) + Find call (1) + Outcome: store call (1) + Outcome: update lead (1) |
 | Agent-Tools | log_call_outcome, eingehender Anruf eines Leads mit Kampagne (#639) (`log_call_outcome_inbound`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Outcome: find campaign (1) + Outcome: store call (1) + Outcome: update lead (1) |
 | Agent-Tools | log_call_outcome, Person möchte einen Menschen sprechen (#637) (`log_call_outcome_human`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Outcome: store call (1) + Outcome: update lead (1) + Outcome: log human request (1) |
+| Agent-Tools | log_call_outcome mit offenen Fragen (#611) (`log_call_outcome_questions`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Outcome: store call (1) + Outcome: update lead (1) + Outcome: store open questions (1) |
 | Alert | nichts zu melden (`quiet`) | 4 | Load config (1) + Find recent log (1) + Find failed mails (1) + Find calls without result (1) |
 | Alert | ein neuer Eintrag, eine Meldung (`alert`) | 6 | Load config (1) + Find recent log (1) + Find failed mails (1) + Find calls without result (1) + Write new log entries (1, je d) + Mark alerts sent (1, je a) |
 | Dispatcher | Kill-Switch aus, außerhalb der Anrufzeit oder Sperrtag (`gate_closed`) | 3 | Load config (1) + Write heartbeat (1) + Find offerable channels (1) |
@@ -134,8 +134,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Ergebnisabgleich | je ein hängender Anruf, verpasster Zweittermin, überfälliger Rückruf (`all`) | 11 | Load config (1) + Find calls without result (1) + Find missed appointments (1) + Load callback config (1) + Find overdue callbacks (1) + Mark calls failed (1, je k) + Lock leads for review (1, je k) + Find second calls (1) + Mark appointments rescheduled (1, je m) + Lock leads with missed appointment (1, je m) + Log overdue callbacks (1, je c) |
 | Fehler-Stopp | Wählen abschalten (`stop`) | 2 | Load config (1) + Turn off dialing (1) |
 | Follow-up-Sequenz | kein versendetes Angebot (`no_offers`) | 2 | Load config (1) + Find sent offers (1) |
-| Follow-up-Sequenz | Angebote da, kein Follow-up fällig (`nothing_due`) | 7 | Load config (1) + Find sent offers (1) + Find follow-ups (1) + Find open leads (1) + List packages (1) + Find campaigns (1) + Find actions (1) |
-| Follow-up-Sequenz | ein Follow-up fällig (`one_due`) | 15 | Load config (1) + Find sent offers (1) + Find follow-ups (1) + Find open leads (1) + List packages (1) + Find campaigns (1) + Find actions (1) + Mail senden (8) |
+| Follow-up-Sequenz | Angebote da, kein Follow-up fällig (`nothing_due`) | 6 | Load config (1) + Find sent offers (1) + Find follow-ups (1) + Find open leads (1) + Find campaigns (1) + Find actions (1) |
+| Follow-up-Sequenz | ein Follow-up fällig (`one_due`) | 14 | Load config (1) + Find sent offers (1) + Find follow-ups (1) + Find open leads (1) + Find campaigns (1) + Find actions (1) + Mail senden (8) |
 | Inbound | lookup_caller, Anrufer bekannt (`lookup_known`) | 10 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Lookup: find caller (1) + Lookup: find leads (1) + Lookup: find postings (1) + Lookup: store call (1) + Lookup: block dispatcher (1) |
 | Inbound | link_inbound_call (`link`) | 9 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Link: get lead (1) + Link: find posting (1) + Link: store call (1) + Link: block dispatcher (1) |
 | Inbound | create_inbound_lead, neuer Lead (`create`) | 8 | Load config (1) + Find call (1) + Find campaigns (1) + Find guides (1) + Find actions (1) + Create: find by phone (1) + Create: lead record (1) + Create: store call (1) |
@@ -164,8 +164,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Nach Zahlung | Zeitplan, eine neue Zahlung (`new_customer`) | 18 | Load config (1) + Find paid payments (1) + Find submissions (1) + Find paid leads (1) + Find payment mails (1) + Find questions (1) + Create submissions (1, je n) + Mail senden (8) + Update submissions (1, je n) + Update leads (1, je n) + Write warnings (1, je n) |
 | Nach Zahlung | Formular ausgefüllt, eine Datei (`form`) | 5 | Form: load config (1) + Form: find submission (1) + Form: find questions (1) + Save answers (1) + Upload file (1, HTTP) |
 | Nach Zahlung | Formular ausgefüllt, Telegram-Aufgabe scheitert (#523) (`form_task_failed`) | 6 | Form: load config (1) + Form: find submission (1) + Form: find questions (1) + Save answers (1) + Upload file (1, HTTP) + Form: write warning (1) |
-| Tagesbericht | Bericht, kein neuer Hinweis je Kampagne (`report`) | 16 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find call quality (1, je pc) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find offerable channels (1) + Find test calls (1, je pt) + Find month calls (1, je pm) + Find month runs (1) + Find month payments (1) |
-| Tagesbericht | Bericht, ein neuer Hinweis je Kampagne (`report_notice`) | 17 | Load config (1) + Find calls (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find call quality (1, je pc) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find offerable channels (1) + Find test calls (1, je pt) + Find month calls (1, je pm) + Find month runs (1) + Find month payments (1) + Write campaign notices (1, je m) |
+| Tagesbericht | Bericht, kein neuer Hinweis je Kampagne (`report`) | 17 | Load config (1) + Find calls (1, je pc) + Find open questions (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find call quality (1, je pc) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find offerable channels (1) + Find test calls (1, je pt) + Find month calls (1, je pm) + Find month runs (1) + Find month payments (1) |
+| Tagesbericht | Bericht, ein neuer Hinweis je Kampagne (`report_notice`) | 18 | Load config (1) + Find calls (1, je pc) + Find open questions (1, je pc) + Find offers (1) + Find payments (1) + Find paid offers (1) + Find errors (1) + Find call quality (1, je pc) + Find campaigns (1) + Find guides (1) + Find actions (1) + Find dialable leads (1, je pl) + Find offerable channels (1) + Find test calls (1, je pt) + Find month calls (1, je pm) + Find month runs (1) + Find month payments (1) + Write campaign notices (1, je m) |
 | TheirStack-Eingang | Falsche Signatur (höchstens einmal je Stunde protokolliert) (`bad_signature`) | 1 | Signatur-Fehler protokollieren (1) |
 | TheirStack-Import | Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse) (`import`) | 314 | Stellenanzeigen lesen (3, je pa) + Firmen lesen (3, je pf) + Schalter lesen (1) + Quell-Läufe speichern (3, je runs) + Firma aktualisieren (10, je known) + Firma anlegen (80, je new) + Firmen neu lesen (3, je pf_again) + Stellenanzeigen speichern (100, je ads) + Datensatz hochladen (100, HTTP) + Online aus (10, je closed) + Import protokollieren (1) |
 | TheirStack-Import | Tägliche Überwachung (Guthaben, Tage ohne Ereignis) (`monitor`) | 2 | Config lesen (1) + Meldungen schreiben (1, je m) |
@@ -189,27 +189,27 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Nach Zahlung | 0 | 25.920 | 25.920 |
 | Ergebnisabgleich | 0 | 7.920 | 7.920 |
 | Dispatcher im Takt | 0 | 19.800 | 35.178 |
-| Tagesbericht | 352 | 352 | 352 |
+| Tagesbericht | 374 | 374 | 374 |
 | Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 0 | 246 | 246 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 0 | 1.008 | 1.008 |
 | Lead-Quellen (TheirStack), Zeitplan stündlich | 0 | 720 | 720 |
 | Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 10.560 | 10.560 | 10.560 |
-| **Summe je Monat** | **28.192** | **83.806** | **99.184** |
+| **Summe je Monat** | **28.214** | **83.828** | **99.206** |
 | Anteil an 100.000 | 28 % | 84 % | 99 % |
 
 ### Tabelle D: Hochrechnung, alle Workflows aus `main` aktiv
 
 | Leitungen | Tempo (Umlauf je Versuch) | Versuche je Arbeitstag | Aufrufe je Monat | Anteil an der Grenze | Anfragen je Sekunde in der Anrufzeit (Mittel) | neue Datensätze in `Anrufe` je Monat |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | niedrig (300 s) | 93 | 223.188 | 223 % | 0,2 | 2.046 |
-| 1 | mittel (150 s) | 186 | 318.828 | 319 % | 0,3 | 4.092 |
-| 1 | hoch (75 s) | 372 | 542.950 | 543 % | 0,7 | 8.184 |
-| 3 | niedrig (300 s) | 279 | 438.748 | 439 % | 0,5 | 6.138 |
-| 3 | mittel (150 s) | 558 | 787.262 | 787 % | 1,0 | 12.276 |
-| 3 | hoch (75 s) | 1.116 | 1.700.691 | 1701 % | 2,4 | 24.552 |
-| 5 | niedrig (300 s) | 465 | 677.138 | 677 % | 0,9 | 10.230 |
-| 5 | mittel (150 s) | 930 | 1.362.807 | 1363 % | 1,9 | 20.460 |
-| 5 | hoch (75 s) | 1.860 | 3.386.041 | 3386 % | 5,1 | 40.920 |
+| 1 | niedrig (300 s) | 93 | 222.472 | 222 % | 0,2 | 2.046 |
+| 1 | mittel (150 s) | 186 | 317.418 | 317 % | 0,3 | 4.092 |
+| 1 | hoch (75 s) | 372 | 540.152 | 540 % | 0,6 | 8.184 |
+| 3 | niedrig (300 s) | 279 | 436.644 | 437 % | 0,5 | 6.138 |
+| 3 | mittel (150 s) | 558 | 783.076 | 783 % | 1,0 | 12.276 |
+| 3 | hoch (75 s) | 1.116 | 1.692.340 | 1692 % | 2,4 | 24.552 |
+| 5 | niedrig (300 s) | 465 | 673.646 | 674 % | 0,8 | 10.230 |
+| 5 | mittel (150 s) | 930 | 1.355.844 | 1356 % | 1,9 | 20.460 |
+| 5 | hoch (75 s) | 1.860 | 3.372.115 | 3372 % | 5,1 | 40.920 |
 
 ### Tabelle E: Verbraucher bei mittlerem Tempo, je Monat
 
@@ -221,14 +221,14 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Nach Zahlung | 25.920 | 25.920 | 25.920 |
 | Agent-Tools: Anrufergebnis | 20.460 | 61.380 | 102.300 |
 | Alert | 17.280 | 17.280 | 17.280 |
-| Agent-Tools im Gespräch | 14.240 | 42.720 | 71.201 |
+| Agent-Tools im Gespräch | 12.808 | 38.424 | 64.040 |
 | Lead-Nachschub (Import) | 8.717 | 26.152 | 43.586 |
 | LiveKit-Ereignisse | 8.184 | 24.552 | 40.920 |
 | Ergebnisabgleich | 7.920 | 7.920 | 7.920 |
-| Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.906 | 19.435 | 31.912 |
+| Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.928 | 19.545 | 32.110 |
 | Inbound (Rückrufe) | 2.537 | 9.575 | 19.232 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 1.008 | 1.008 | 1.008 |
-| **Summe** | **318.828** | **787.262** | **1.362.807** |
+| **Summe** | **317.418** | **783.076** | **1.355.844** |
 
 ### Tabelle F: Vorschläge, Ersparnis bei mittlerem Tempo
 
@@ -241,7 +241,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 50.160 | 74.624 | 99.088 |
 | V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 27.456 | 48.576 | 48.576 |
 | | **V1 bis V4 und V6 zusammen** | **125.398** | **278.592** | **510.838** |
-| | Verbrauch danach | 193.430 (193 %) | 508.670 (509 %) | 851.969 (852 %) |
+| | Verbrauch danach | 192.020 (192 %) | 504.484 (504 %) | 845.006 (845 %) |
 
 ### Tabelle G: Wie viele Wählversuche passen in die Grenze
 

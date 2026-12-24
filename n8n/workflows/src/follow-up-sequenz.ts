@@ -3,7 +3,6 @@ import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workf
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
-const T_PAKETE = { __rl: true, mode: 'id', value: 'tblKplkdKcvxC3Lvy', cachedResultName: 'Pakete' };
 const T_ANGEBOTE = { __rl: true, mode: 'id', value: 'tblysTSwcnTCjcd9p', cachedResultName: 'Angebote' };
 const T_FU = { __rl: true, mode: 'id', value: 'tblTnWina3R6xUidx', cachedResultName: 'Follow-ups' };
 const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
@@ -36,10 +35,10 @@ const findOffers = node({
   config: {
     name: 'Find sent offers',
     executeOnce: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, returnAll: true, filterByFormula: "AND({Status}='sent', {Gesendet am}!=BLANK())", options: { fields: ['Angebot-ID', 'Gesendet am', 'Gültig bis', 'Lead', 'Paket', 'Positionen', 'Aktion'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, returnAll: true, filterByFormula: "AND({Status}='sent', {Gesendet am}!=BLANK())", options: { fields: ['Angebot-ID', 'Gesendet am', 'Gültig bis', 'Lead', 'Positionen', 'Aktion'] } },
     credentials: AT
   },
-  output: [{ json: { id: 'recOFFER000000001', 'Angebot-ID': 'call-TEST-0001:create_offer:2', 'Gesendet am': '2026-11-20T10:00:00.000Z', 'Gültig bis': '2026-11-27', Lead: ['recTESTLEAD000001'], Paket: ['recPAKET000000002'] } }]
+  output: [{ json: { id: 'recOFFER000000001', 'Angebot-ID': 'call-TEST-0001:create_offer:2', 'Gesendet am': '2026-11-20T10:00:00.000Z', 'Gültig bis': '2026-11-27', Lead: ['recTESTLEAD000001'] } }]
 });
 
 const findFollowups = node({
@@ -96,19 +95,6 @@ const findActions = node({
   output: [{ json: { id: 'recAKTTEST000001', Aktion: 'TEST Aktion', Aktiv: true, 'Gültig bis': '2026-12-31' } }]
 });
 
-const findPackages = node({
-  type: 'n8n-nodes-base.airtable',
-  version: 2.2,
-  config: {
-    name: 'List packages',
-    executeOnce: true,
-    alwaysOutputData: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_PAKETE, returnAll: true, options: { fields: ['Name'] } },
-    credentials: AT
-  },
-  output: [{ json: { id: 'recPAKET000000002', Name: 'Paket M' } }]
-});
-
 const plan = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -126,8 +112,6 @@ const gaps = String(cfg.fu_abstand_tage || '2,4,7').split(',').map((x) => Number
 if (gaps.length < 3) throw new Error('Config fu_abstand_tage braucht drei Werte, z. B. 2,4,7');
 const today = DateTime.now().setZone(tz).startOf('day');
 const open = new Set(rows('Find open leads').map((r) => r.id));
-const pkgName = {};
-rows('List packages').forEach((p) => { pkgName[p.id] = p['Name']; });
 const fus = rows('Find follow-ups');
 // #231: Abstände je Kampagne des Leads (Kampagnen.„Follow-up Abstände Tage“, z. B. 3,6,10). Leer, ungültig oder
 // Feld nicht vorhanden = Config.fu_abstand_tage.
@@ -164,12 +148,12 @@ const actionOver = (o) => {
   if (until === null) return true;
   return !!until && until < todayIso;
 };
-// #136: Angebote aus Kanal-Positionen haben kein Paket. Name wie in agent-tools (Kanäle mit „ + “).
+// #136/#440: Angebote bestehen aus Kanal-Positionen; der Name kommt aus den Positionen (Kanäle mit „ + “).
 const offerName = (o) => {
   let pos = [];
   try { pos = JSON.parse(o['Positionen'] || '[]'); } catch (e) { pos = []; }
   const names = Array.isArray(pos) ? pos.map((p) => String((p && p.name) || '').trim()).filter(Boolean) : [];
-  return names.length ? names.join(' + ') : (pkgName[(o['Paket'] || [])[0]] || '');
+  return names.join(' + ');
 };
 const out = [];
 rows('Find sent offers').forEach((o) => {
@@ -234,10 +218,9 @@ export default workflow('stepsales-follow-up-sequenz', 'StepSales – Follow-up-
   .to(findOffers)
   .to(findFollowups)
   .to(findLeads)
-  .to(findPackages)
   .to(findCampaigns)
   .to(findActions)
   .to(plan)
   .to(sendMail)
   .add(note)
-  .group('Daten laden', [loadConfig, findOffers, findFollowups, findLeads, findPackages, findCampaigns, findActions], { description: 'Config, versendete Angebote, bisherige Follow-ups, offene Leads, Paketnamen, Kampagnen, Aktionen.' });
+  .group('Daten laden', [loadConfig, findOffers, findFollowups, findLeads, findCampaigns, findActions], { description: 'Config, versendete Angebote, bisherige Follow-ups, offene Leads, Kampagnen, Aktionen.' });

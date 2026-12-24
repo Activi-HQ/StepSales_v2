@@ -27,7 +27,6 @@ from stepsales_agent.sales_agent import Objection, Outcome, SalesAgent
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "airtable" / "schema.json"
 TECHNICAL_OUTCOMES = {"no_answer", "voicemail", "failed"}
 AGENT_TOOLS = [
-    "get_packages",
     "qualify_lead",
     "create_offer",
     "send_followup",
@@ -115,7 +114,6 @@ def _offer_nodes(**overrides: Any) -> dict[str, list[dict[str, Any]]]:
         "Get lead": [dict(LEAD)],
         "Find call": [dict(CALL)],
         "Offer: find existing": [],
-        "Offer: find package": [dict(PKG)],
     }
     for key, value in overrides.items():
         if key != "args":
@@ -176,11 +174,11 @@ def test_agent_tool_names_match_n8n_router(agent_tools_src: str) -> None:
     assert tools
     listed = [t.strip().strip("'") for t in tools.group(1).split(",")]
     assert listed == AGENT_TOOLS
-    # #440: get_packages gibt es nur noch in n8n, bis der Paket-Pfad dort entfällt.
+    # #440: get_packages ist auch aus n8n entfernt.
     # #697/#313: report_error und report_call_quality ruft nur der Code am Gesprächsende auf;
     # das Modell kennt sie nicht.
     missing = [name for name in AGENT_TOOLS if not hasattr(SalesAgent, name)]
-    assert missing == ["get_packages", "report_error", "report_call_quality"]
+    assert missing == ["report_error", "report_call_quality"]
     assert not hasattr(SalesAgent, "mark_payment_received")
 
 
@@ -189,7 +187,7 @@ def test_validate_request_rejects_bad_contract(agent_tools_src: str) -> None:
 
     def body(**overrides: Any) -> dict[str, Any]:
         data = {
-            "tool": "get_packages",
+            "tool": "kanaele_empfehlen",
             "call_id": "call-TEST-0001",
             "lead_id": "recTESTLEAD000001",
             "agent": "stepsales-gemini",
@@ -204,7 +202,7 @@ def test_validate_request_rejects_bad_contract(agent_tools_src: str) -> None:
 
     ok = first_json(run_node(code, input_json=body()))
     assert ok["valid"] is True
-    assert ok["key"] == "call-TEST-0001:get_packages:1"
+    assert ok["key"] == "call-TEST-0001:kanaele_empfehlen:1"
 
     bad_tool = first_json(run_node(code, input_json=body(tool="delete_lead")))
     assert bad_tool["valid"] is False
@@ -217,7 +215,7 @@ def test_validate_request_rejects_bad_contract(agent_tools_src: str) -> None:
         run_node(
             code,
             input_json={
-                "headers": {"idempotency-key": "other:get_packages:1"},
+                "headers": {"idempotency-key": "other:kanaele_empfehlen:1"},
                 "body": body()["body"],
             },
         )
@@ -470,37 +468,6 @@ def test_build_dispatch_fails_closed_without_second_call_context(dispatcher_src:
     assert meta["test"] is True
 
 
-def test_offer_enforces_max_discount_and_computes_price(agent_tools_src: str) -> None:
-    code = extract_js(agent_tools_src, "Offer: calculate")
-    too_high = first_json(
-        run_node(code, nodes=_offer_nodes(args={"package_id": "MULTI_M", "discount_percent": 15}))
-    )
-    assert too_high["_action"] == "reject"
-    assert too_high["_response"]["error"]["code"] == "discount_too_high"
-
-    ok = first_json(
-        run_node(
-            code,
-            nodes=_offer_nodes(
-                args={
-                    "package_id": "MULTI_M",
-                    "discount_percent": 5,
-                    "discount_reason": "Entscheidung diese Woche",
-                }
-            ),
-        )
-    )
-    assert ok["_action"] == "create"
-    assert ok["_response"]["data"]["final_price"] == 1415.5
-    assert ok["_response"]["data"]["offer_id"] == "call-TEST-0001:create_offer:2"
-    assert ok["_lead"]["Status"] == "proposal_pending"
-
-    no_reason = first_json(
-        run_node(code, nodes=_offer_nodes(args={"package_id": "MULTI_M", "discount_percent": 5}))
-    )
-    assert no_reason["_response"]["error"]["code"] == "discount_reason_missing"
-
-
 # #460: Einkauf netto und Listenpreis SC (= Marktpreis) sind intern;
 # Verkaufspreis netto ist der Preis der Agentin.
 CHANNELS = [
@@ -538,7 +505,7 @@ CHANNELS = [
 def _channel_offer(args: dict[str, Any], **cfg: str) -> dict[str, Any]:
     nodes = _offer_nodes(
         args=args,
-        **{"Offer: find package": [], "Offer: find channels": [dict(c) for c in CHANNELS]},
+        **{"Offer: find channels": [dict(c) for c in CHANNELS]},
     )
     nodes["Load config"] = config_rows(
         **{
@@ -630,7 +597,7 @@ def test_offer_from_channels_never_below_sale_price(agent_tools_src: str) -> Non
             {},
             "discount_not_allowed",
         ),
-        ({"kanal_ids": ["recK1"], "package_id": "MULTI_M"}, {}, "offer_args_conflict"),
+        ({"kanal_ids": ["recK1"], "package_id": "MULTI_M"}, {}, "package_not_supported"),
         ({"kanal_ids": ["recK1", "recK1"]}, {}, "kanal_ids_invalid"),
         ({"kanal_ids": "recK1"}, {}, "kanal_ids_invalid"),
         ({"kanal_ids": ["recK1", "recK4", "recK2", "recK3"]}, {}, "kanal_ids_invalid"),
@@ -1306,14 +1273,14 @@ def test_validate_request_accepts_inbound_agent(agent_tools_src: str) -> None:
 
     def call(agent: str) -> dict[str, Any]:
         data = {
-            "tool": "get_packages",
+            "tool": "kanaele_empfehlen",
             "call_id": "call-TEST-0001",
             "lead_id": "recTESTLEAD000001",
             "agent": agent,
             "seq": 1,
             "args": {},
         }
-        headers = {"idempotency-key": "call-TEST-0001:get_packages:1"}
+        headers = {"idempotency-key": "call-TEST-0001:kanaele_empfehlen:1"}
         return first_json(run_node(code, input_json={"headers": headers, "body": data}))
 
     assert call("stepsales-inbound")["valid"] is True
@@ -2198,71 +2165,6 @@ def test_reservation_budget_starts_at_selection_not_at_gate(dispatcher_src: str)
 # --- #522 (M14): Rabatt-Deckel als Zahl, nie über 100 %, Endpreis über 0 ---
 
 
-def _offer_with(agent_tools_src: str, cap: str, max_rabatt: Any, **args: Any) -> dict[str, Any]:
-    nodes = _offer_nodes(
-        args={"package_id": "MULTI_M", "discount_reason": "Sofortentscheidung", **args}
-    )
-    nodes["Load config"] = config_rows(
-        default_max_rabatt_prozent=cap, angebot_gueltig_tage="7", timezone="Europe/Berlin"
-    )
-    nodes["Offer: find package"] = [dict(PKG, **{"Max Rabatt": max_rabatt})]
-    return first_json(run_node(extract_js(agent_tools_src, "Offer: calculate"), nodes=nodes))
-
-
-@pytest.mark.parametrize(("cap", "allowed"), [("10,5", 10.5), ("10 %", 10), ("12", 12)])
-def test_discount_cap_reads_comma_and_percent(
-    agent_tools_src: str, cap: str, allowed: float
-) -> None:
-    ok = _offer_with(agent_tools_src, cap, None, discount_percent=allowed)
-    assert ok["_action"] == "create", ok
-    over = _offer_with(agent_tools_src, cap, None, discount_percent=allowed + 0.5)
-    assert over["_response"]["error"]["code"] == "discount_too_high"
-
-
-@pytest.mark.parametrize("cap", ["abc", "zehn", "NaN"])
-def test_unreadable_cap_allows_no_discount(agent_tools_src: str, cap: str) -> None:
-    """Vorher machte NaN den Deckel wirkungslos (d > NaN ist false): jeder Rabatt ging durch."""
-    out = _offer_with(agent_tools_src, cap, None, discount_percent=50)
-    assert out["_response"]["error"]["code"] == "discount_too_high"
-    assert _offer_with(agent_tools_src, cap, None)["_action"] == "create"
-
-
-def test_discount_never_reaches_100_percent(agent_tools_src: str) -> None:
-    full = _offer_with(agent_tools_src, "10", 1.0, discount_percent=100)  # Max Rabatt 100 %
-    assert full["_action"] == "reject"
-    assert full["_response"]["error"]["code"] == "price_invalid"
-
-
-@pytest.mark.parametrize("typo", [1.5, 10, -0.1])
-def test_out_of_range_package_cap_allows_no_discount(agent_tools_src: str, typo: float) -> None:
-    """Graphify, PR #539: „10“ statt 0,1 hieße 1000 %; das ist ein Tippfehler, kein Freibrief."""
-    out = _offer_with(agent_tools_src, "10", typo, discount_percent=5)
-    assert out["_response"]["error"]["code"] == "discount_too_high"
-
-
-def test_package_cap_is_rounded_down(agent_tools_src: str) -> None:
-    ok = _offer_with(agent_tools_src, "10", 0.1236, discount_percent=12.3)
-    assert ok["_action"] == "create"
-    over = _offer_with(agent_tools_src, "10", 0.1236, discount_percent=12.4)
-    assert over["_response"]["error"]["code"] == "discount_too_high"
-
-
-def test_package_list_shows_parsed_cap(agent_tools_src: str) -> None:
-    nodes = {
-        "Validate request": [dict(REQ)],
-        "Load config": config_rows(default_max_rabatt_prozent="7,5"),
-        "List active packages": [dict(PKG, **{"Max Rabatt": None})],
-    }
-    data = first_json(run_node(extract_js(agent_tools_src, "Packages result"), nodes=nodes))["data"]
-    assert data["packages"][0]["max_rabatt_prozent"] == 7.5
-
-
-def test_empty_package_cap_uses_default(agent_tools_src: str) -> None:
-    """Graphify, PR #539: leeres „Max Rabatt“ gilt als nicht gesetzt (Standard 10 %)."""
-    ok = _offer_with(agent_tools_src, "10", "", discount_percent=10)
-    assert ok["_action"] == "create", ok
-
-
 # Grenze des n8n-MCP-Werkzeugs update_workflow (gelesen 2026-12-21, #546)
 GROUP_DESCRIPTION_MAX = 145
 
@@ -2330,7 +2232,7 @@ def test_group_descriptions_fit_n8n_limit() -> None:
                 too_long.append(f"{path.name}: {name} ({len(desc)})")
     assert not too_long, too_long
     groups = _group_descriptions((src / "agent-tools.ts").read_text(encoding="utf-8"))
-    assert len(groups) == 12 and all(d for _, d in groups)
+    assert len(groups) == 11 and all(d for _, d in groups)
 
 
 def test_group_description_parser_handles_parens_and_escapes() -> None:

@@ -288,8 +288,8 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("dispatcher.ts", "dial", {"k": 3}, 26),
         ("dispatcher.ts", "dial_failed", {"k": 1}, 21),
         ("agent-tools.ts", "log_call_outcome", {}, 5),
-        ("agent-tools.ts", "create_offer", {}, 9),
-        ("agent-tools.ts", "send_followup", {}, 15),  # darin „Mail senden“ mit 8
+        ("agent-tools.ts", "create_offer", {}, 7),
+        ("agent-tools.ts", "send_followup", {}, 14),  # darin „Mail senden“ mit 8
         ("agent-tools.ts", "send_payment_link_failed", {}, 14),
         ("mail-senden.ts", "sent", {}, 8),  # seit #231 mit „Find offer“ und „Find action“
         ("inbound.ts", "lookup_known", {}, 10),
@@ -302,14 +302,14 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
         ("zahlung.ts", "webhook_paid", {}, 4),
         # seit #223 mit fünf weiteren Lese-Nodes (Kampagnen, Leitfäden, Aktionen, Leads, Angebote)
         # mit „Find offerable channels“ und den drei Monatsabfragen für Kosten und Budget (#233)
-        ("tagesbericht.ts", "report", {}, 16),
-        ("tagesbericht.ts", "report", {"pc": 4}, 22),
-        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3}, 24),
-        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3, "pm": 20}, 43),
+        ("tagesbericht.ts", "report", {}, 17),
+        ("tagesbericht.ts", "report", {"pc": 4}, 26),
+        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3}, 28),
+        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3, "pm": 20}, 47),
         # #224: „Find test calls“ liest alle Testanrufe mit Kampagne, je 100 eine Anfrage
-        ("tagesbericht.ts", "report", {"pt": 3}, 18),
-        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3, "pm": 20, "pt": 3}, 45),
-        ("tagesbericht.ts", "report_notice", {"m": 4}, 20),
+        ("tagesbericht.ts", "report", {"pt": 3}, 19),
+        ("tagesbericht.ts", "report", {"pc": 4, "pl": 3, "pm": 20, "pt": 3}, 49),
+        ("tagesbericht.ts", "report_notice", {"m": 4}, 21),
         ("livekit-ereignisse.ts", "result_known", {}, 2),
         # seit #501 mit „Config lesen“
         ("leads-aus-firmen.ts", "build", ac.EXAMPLE_VARS["leads-aus-firmen.ts"], 65),

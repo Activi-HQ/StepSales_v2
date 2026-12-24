@@ -20,6 +20,7 @@ from livekit.agents.llm import ToolError
 
 from .hormones import HormoneController, HormoneState
 from .n8n_client import ToolRejected, ToolsClient, ToolsUnavailable
+from .open_questions import clean_open_questions
 
 logger = logging.getLogger("stepsales.agent")
 
@@ -664,6 +665,7 @@ class SalesAgent(Agent):
         callback_iso: str | None = None,
         confidence: Level = "medium",
         human_requested: bool = False,
+        open_questions: list[str] | None = None,
     ) -> dict[str, Any]:
         """Speichert das Gesprächsergebnis. Genau einmal am Ende, vor end_call.
 
@@ -679,6 +681,9 @@ class SalesAgent(Agent):
                 vorher mit confirm_callback festgehalten.
             confidence: Wie sicher die Einschätzung ist.
             human_requested: true, wenn die Person mit einem Menschen sprechen will.
+            open_questions: Fragen der Person, die du nicht beantworten konntest, je ein kurzer
+                Satz ohne Namen, Telefonnummern oder Links. E-Mail-Adressen dürfen genannt werden.
+                Weglassen, wenn keine.
         """
         if human_requested:
             # vor dem Speichern merken: Scheitert es, meldet der Code den Wunsch am Ende (#637)
@@ -690,6 +695,7 @@ class SalesAgent(Agent):
             callback_iso = self._callback_time(callback_iso)
         elif human:
             callback_iso = None  # ein Kollege ruft zurück, nicht die Agentin
+        questions = clean_open_questions(open_questions)
         data = await self._call(
             "log_call_outcome",
             {
@@ -701,6 +707,7 @@ class SalesAgent(Agent):
                 "callback_iso": callback_iso,
                 "confidence": confidence,
                 **({"human_requested": True} if human else {}),
+                **({"open_questions": questions} if questions else {}),
             },
         )
         # erst nach bestätigtem Schreiben als erledigt markieren
