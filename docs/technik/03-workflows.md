@@ -47,7 +47,7 @@
 | [TheirStack-Import](#theirstack-eingang-und-theirstack-import) | `theirstack-import.ts` (seit #258, nur Quelltext) | Zeitplan | Lead-Beschaffung |
 | [Vorschlag umsetzen](#vorschlag-umsetzen) | `vorschlag-umsetzen.ts` (seit #205) | Zeitplan, von Hand | Lead-Beschaffung |
 | [Leads aus Firmen](#leads-aus-firmen) | `leads-aus-firmen.ts` | von Hand | Lead-Beschaffung |
-| [Kampagnen-Import](#kampagnen-import) | `kampagnen-import.ts` (seit #245, nur Quelltext) | Webhook | Kampagnen anlegen |
+| [Kampagnen-Import](#kampagnen-import) | `kampagnen-import.ts` (seit #245, inaktiv) | Webhook | Kampagnen anlegen |
 | Transkript ablegen ([Runbook](../runbooks/transkripte.md)) | `transkript-ablegen.ts` (seit #483, nur Quelltext) | Webhook | Gesprächsende: Transkript nach R2 |
 
 Wer wen als Sub-Workflow aufruft:
@@ -373,7 +373,7 @@ Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus 
 
 ### Kampagnen-Import
 
-> Diese Datei kam mit #245 dazu (`n8n/workflows/src/kampagnen-import.ts`, generiert aus `templates/kampagnen-import.template.ts`). Laut README steht der Workflow nur im Repo: in n8n nicht angelegt, nie gelaufen.
+> Diese Datei kam mit #245 dazu (`n8n/workflows/src/kampagnen-import.ts`, generiert aus `templates/kampagnen-import.template.ts`). Laut README ist der Workflow seit dem 2026-12-24 in n8n angelegt, inaktiv und bisher nur mit Testdaten gelaufen.
 
 | | |
 | --- | --- |
@@ -383,9 +383,9 @@ Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus 
 | **Ausgaben** | Mit „nur prüfen“: nur die Antwort, was angelegt würde. Mit `nur_pruefen` = `false`: Datensätze in `Kampagnen` (`Status` = `Entwurf`), `Leitfäden` (`Status` = `Entwurf`), `Lead-Regeln` und `Aktionen` (`Aktiv` aus, `Scraping aktiv` aus), die Datei als Anhang und eine Notiz an der Kampagne, eine Zeile im `Fehler-Log` |
 | **Fehlerfall** | Ungültige Anfrage oder Datei: Antwort 400 vor dem ersten Airtable-Node. Kampagnen-ID schon vorhanden: ohne ausdrückliche Wahl wird nichts geschrieben; Status nicht `Entwurf`: nie. Anhangfeld `Kampagnen.Aufnahme-Datei` nicht angelegt (Stand 2026-12-22): nichts geschrieben. Bricht ein Schreibschritt ab, läuft kein weiterer; Antwort 500, Eintrag der Stufe `error` im Fehler-Log, Notiz `Import unvollständig` an der Kampagne. Der Import löscht nichts. Kein Error-Workflow: Der Fehler-Stopp würde das Wählen abschalten |
 | **Config** | keine |
-| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Kampagnen-Import Secret“ (Header-Auth, noch nicht angelegt) |
+| **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Kampagnen-Import Secret“ (Header-Auth) |
 
-Die Prüfung nutzt das Schema `docs/kampagnen/kampagne.schema.json`; der Generator bettet es ein, ein Test prüft den Gleichlauf. Vertrag mit allen Antworten: [`kampagnen-import.md`](../contracts/kampagnen-import.md). Regeln im Einzelnen: README, Abschnitt „Nur Quelltext: Kampagnen-Import“. Entscheidung zum Modell: [ADR-0028](../adr/0028-kampagnen-modell.md).
+Die Prüfung nutzt das Schema `docs/kampagnen/kampagne.schema.json`; der Generator bettet es ein, ein Test prüft den Gleichlauf. Vertrag mit allen Antworten: [`kampagnen-import.md`](../contracts/kampagnen-import.md). Regeln im Einzelnen: README, Abschnitt „Kampagnen-Import“. Entscheidung zum Modell: [ADR-0028](../adr/0028-kampagnen-modell.md).
 
 ---
 
