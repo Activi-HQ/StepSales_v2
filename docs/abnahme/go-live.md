@@ -13,7 +13,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 
 | Bereich | Erledigt | Nach dem Pilot (entschieden) | Offen |
 | --- | --- | --- | --- |
-| Technik | 4 | 1 | 5 |
+| Technik | 5 | 1 | 4 |
 | Tests | 4 | 0 | 4 |
 | Telefonie | 2 | 0 | 4 |
 | Zahlung | 3 | 0 | 5 |
@@ -30,7 +30,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 | T2 | Workflows in n8n auf dem Stand von `main` | erledigt | Adel, 2026-12-24 | #281, `n8n/workflows/README.md` |
 | T3 | Airtable-Felder vollständig | erledigt | Adel (angelegt), Claude (IDs gelesen), 2026-12-24 | #281, `airtable/schema.json` |
 | T4 | Audit-Befunde 1 bis 14 im Quelltext behoben oder verworfen | erledigt | Adel, 2026-12-23 | #639, #640 |
-| T5 | „Agent-Tools“ mit dem zweiten Fix für das Auflegen (kein Kaltanruf nach Rechnung) nach n8n übernehmen; der erste ist seit 2026-12-24 live | offen | – | #640, `n8n/workflows/README.md` |
+| T5 | „Agent-Tools“ mit beiden Fixes für das Auflegen (Zweittermin bleibt, kein Kaltanruf nach Rechnung) in n8n | erledigt | Adel, 2026-12-24 | #640, `n8n/workflows/README.md` |
 | T6 | „Angaben zur Anzeige“ (#499) deployen | offen | – | PR #771 (gemergt) |
 | T7 | „Leads aus Firmen“: Testlauf, danach `leads_nur_testdaten` = `false` | offen | – | #651 |
 | T8 | Webhook in LiveKit eintragen, „LiveKit-Ereignisse“ veröffentlichen | offen (am 2026-12-24 gelesen: kein Webhook, Workflow inaktiv) | – | #532, #180 |
