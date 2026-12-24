@@ -19,6 +19,7 @@ Nur Quelltext, **nicht in n8n übernommen**. „Agent-Tools“ schreibt bei eing
 
 - **Zahlender Kunde** (`Status` `paid`, `onboarding_pending` oder `fulfilled`) mit `material_promised` oder `offer_promised`: `Kurztext` „Zahlender Kunde ruft an · <Lead-ID>“.
 - **Kontakt auf der Sperrliste** mit ausdrücklichem Angebot (`material_promised` oder `offer_promised`): `Kurztext` „Kontakt auf der Sperrliste will ausdrücklich ein Angebot · <Lead-ID>“; `DNC` bleibt, `Wählbar` aus, Rückruf und nächster Versuch leer.
+- Der Team-Alert läuft unabhängig von den Human-Zweigen (#637): Auch bei `human_requested` oder einer offenen Fehlernotiz werden die Team-Meldung und ggf. die Human-Meldung getrennt ins Fehler-Log geschrieben (`_log` und `_teamLog`, je eigener Airtable-Eintrag).
 
 ## Quelltext weiter als n8n: Paket-Pfad entfernt (#440, 2026-12-23)
 
