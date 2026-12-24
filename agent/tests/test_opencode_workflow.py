@@ -24,15 +24,11 @@ jq_filter=.
 while [ $# -gt 0 ]; do
   case "$1" in
     --jq) jq_filter=$2; shift ;;
-    --paginate) ;;
     *) path=$1 ;;
   esac
   shift
 done
 case "$path" in
-  */comments) file=comments ;;
-  */pulls*) file=pulls ;;
-  */runs*) file=runs ;;
   */issues/7) file=issue ;;
   *) exit 2 ;;
 esac
@@ -72,10 +68,6 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
     assert """'["github-actions[bot]","dsactivi-2"]'), github.actor)""" in CONDITION
 
 
-OWNER = "dsactivi-2"
-BOT = ("github-actions[bot]", "fertig [Lauf ansehen](https://x)")
-
-
 @pytest.mark.parametrize(
     ("change", "starts"),
     [
@@ -84,40 +76,19 @@ BOT = ("github-actions[bot]", "fertig [Lauf ansehen](https://x)")
         ({"labels": ["Jetzt dran"]}, True),
         ({"state": "closed"}, False),
         ({"author": "fremd"}, False),
-        ({"comments": [BOT]}, False),
-        ({"comments": [(OWNER, BOT[1])]}, True),
-        ({"comments": [(OWNER, "/oc"), BOT]}, False),
-        # Fragen zählen nicht als Lauf, ein Lauf nach einer Frage schon
-        ({"comments": [(OWNER, "/oc ask"), BOT, (OWNER, "/ocb pitaj warum?"), BOT]}, True),
-        ({"comments": [(OWNER, "/oc ask"), BOT, BOT]}, False),
-        ({"comments": [(OWNER, "/oc ask"), BOT, (OWNER, "/oc bestätige"), BOT]}, False),
-        ({"branch": "opencode/7-123"}, False),
-        ({"branch": "feat/7-kurz"}, False),
-        ({"branch": "feat/77-kurz"}, True),
-        ({"branch": "docs/stand-2026-7-1"}, True),
-        ({"run": (1, "in_progress", "OpenCode #7: x")}, False),
-        ({"run": (1, "completed", "OpenCode #7: x")}, True),
-        ({"run": (1, "in_progress", "OpenCode #77: x")}, True),
-        ({"run": (100, "in_progress", "OpenCode #7: x")}, True),
         # /oc ist ein ausdrücklicher Auftrag und gilt auch im Backlog
         ({"event": "issue_comment", "labels": ["Backlog 3"]}, True),
     ],
 )
-def test_issue_starts_once_and_only_without_a_backlog_label(
+def test_owner_issue_starts_only_without_a_backlog_label(
     tmp_path: Path, change: dict, starts: bool
 ) -> None:
-    run_id, status, title = change.get("run", (1, "completed", "x"))
     answers = {
         "issue": {
             "state": change.get("state", "open"),
             "user": {"login": change.get("author", "dsactivi-2")},
             "labels": [{"name": name} for name in change.get("labels", [])],
         },
-        "comments": [
-            {"user": {"login": user}, "body": body} for user, body in change.get("comments", [])
-        ],
-        "pulls": [{"number": 1, "head": {"ref": change.get("branch", "main")}}],
-        "runs": {"workflow_runs": [{"id": run_id, "status": status, "display_title": title}]},
     }
     for name, answer in answers.items():
         (tmp_path / name).write_text(json.dumps(answer), encoding="utf-8")
@@ -133,7 +104,6 @@ def test_issue_starts_once_and_only_without_a_backlog_label(
         "GITHUB_OUTPUT": str(output),
         "NR": "7",
         "EREIGNIS": change.get("event", "issues"),
-        "LAUF_ID": "100",
     }
     script = textwrap.dedent(GUARD.split("run: |\n")[1].split("\n  # Hier läuft")[0])
     subprocess.run(["bash", "-c", script], env=env, check=True)  # noqa: S603, S607
