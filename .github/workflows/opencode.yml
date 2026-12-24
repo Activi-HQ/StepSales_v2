@@ -7,9 +7,10 @@ name: OpenCode – Issues und Pull Requests umsetzen
 # /oc, /ocb oder /oce unter einem eigenen PR des Owners: OpenCode arbeitet auf dem PR-Branch; der Workflow committet und pusht dorthin.
 #   Konflikte mit main führt der Workflow vorher ohne Commit zusammen; OpenCode löst die Marker auf.
 # /oc ask, /ocb ask, /oce ask und /oc pitaj sind read-only Frage-Modi (Deutsch, Bosnisch, Englisch).
+# Automatischer Autofix: opencode-autofix.yml startet diesen Workflow per workflow_dispatch mit pr, autofix und sha.
 # Standardmodell: DeepSeek V4.1 Flash 1214. „/oc opus“, „/ocb opus“ und „/oce opus“ wählen Opus 5.6. Text dahinter ist der Auftrag.
 # Modell und Schlüssel liegen bei OpenRouter.
-run-name: "OpenCode #${{ github.event.issue.number || inputs.issue }}: ${{ github.event.issue.title || 'Backlog-Stufe' }}"
+run-name: "OpenCode #${{ github.event.issue.number || inputs.pr || inputs.issue }}: ${{ github.event.issue.title || (inputs.autofix != '' && format('Autofix {0} {1}', inputs.autofix, inputs.sha)) || 'Backlog-Stufe' }}"
 
 'on':
   issues:
@@ -20,7 +21,16 @@ run-name: "OpenCode #${{ github.event.issue.number || inputs.issue }}: ${{ githu
     inputs:
       issue:
         description: Nummer des Issues
-        required: true
+        required: false
+      pr:
+        description: Nummer des Pull Requests (nur Autofix)
+        required: false
+      autofix:
+        description: "Autofix-Grund: conflict oder checks"
+        required: false
+      sha:
+        description: Erwarteter PR-Kopf-Commit für Autofix
+        required: false
 
 permissions: {}
 
@@ -59,6 +69,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       issues: read
+      pull-requests: read # Autofix-Dispatch validiert den PR über die Pull-Requests-API
     outputs:
       start: ${{ steps.start.outputs.start }}
     steps:
@@ -67,14 +78,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NR: ${{ github.event.issue.number || inputs.issue }}
+          NR: ${{ github.event.issue.number || inputs.pr || inputs.issue }}
           EREIGNIS: ${{ github.event_name }}
+          PR_INPUT: ${{ inputs.pr }}
         run: |
           set -euo pipefail
           nein() { echo "::notice::Issue #$NR startet nicht: $1"; exit 0; }
           ja() { echo "start=true" >> "$GITHUB_OUTPUT"; exit 0; }
           # /oc ist ein ausdrücklicher Auftrag und gilt immer.
           if [ "$EREIGNIS" = "issue_comment" ]; then ja; fi
+          # Autofix per workflow_dispatch: nur offene eigene PRs aus demselben Repo, nie main/master.
+          if [ "$EREIGNIS" = "workflow_dispatch" ] && [ -n "${PR_INPUT:-}" ]; then
+            [[ "$PR_INPUT" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige PR-Nummer"; exit 1; }
+            pr=$(gh api "repos/$GH_REPO/pulls/$PR_INPUT") || { echo "::error::PR nicht lesbar"; exit 1; }
+            jq -e '.state == "open" and .merged != true and .draft != true and .user.login == "dsactivi-2" and .user.type == "User" and .base.repo.full_name == "dsactivi-2/StepSales_v2" and .head.repo.full_name == "dsactivi-2/StepSales_v2" and .head.ref != "main" and .head.ref != "master"' <<< "$pr" > /dev/null ||
+              nein "kein offener eigener PR im Repo"
+            ja
+          fi
           [[ "$NR" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige Issue-Nummer"; exit 1; }
           # Live lesen: Beim Wechsel der Stufe ist das neue Label im Ereignis noch nicht enthalten.
           issue=$(gh api "repos/$GH_REPO/issues/$NR")
@@ -102,14 +122,19 @@ jobs:
     steps:
       - name: PR-Kontext ermitteln
         id: pr
-        if: github.event_name == 'issue_comment' && github.event.issue.pull_request
+        if: github.event_name == 'issue_comment' && github.event.issue.pull_request || github.event_name == 'workflow_dispatch' && inputs.pr != ''
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NR: ${{ github.event.issue.number }}
+          NR: ${{ github.event.issue.number || inputs.pr }}
+          SHA_INPUT: ${{ inputs.sha }}
         run: |
           set -euo pipefail
           gh api "repos/$GH_REPO/pulls/$NR" > "$RUNNER_TEMP/pr.json"
+          if [ -n "${SHA_INPUT:-}" ] && [ "$(jq -r '.head.sha' "$RUNNER_TEMP/pr.json")" != "$SHA_INPUT" ]; then
+            echo "::error::Der PR-Kopf hat sich seit dem Scan bewegt; bitte den nächsten Lauf abwarten."
+            exit 1
+          fi
           jq -r '
             "ist_pr=true",
             "head_sha=\(.head.sha)",
@@ -203,8 +228,9 @@ jobs:
             echo "main ist im PR-Branch bereits enthalten."
             exit 0
           fi
+          main_sha="$(git rev-parse origin/main)"
           set +e
-          git merge --no-commit --no-ff origin/main > "$RUNNER_TEMP/zusammenfuehrung.txt" 2>&1
+          git merge --no-commit --no-ff "$main_sha" > "$RUNNER_TEMP/zusammenfuehrung.txt" 2>&1
           code=$?
           set -e
           if [ "$code" -eq 0 ]; then
@@ -213,8 +239,17 @@ jobs:
             exit 0
           fi
           if git diff --name-only --diff-filter=U | grep -q .; then
+            mkdir -p "$RUNNER_TEMP/aus"
+            echo "$main_sha" > "$RUNNER_TEMP/aus/merge_main"
+            git diff --name-only --diff-filter=U > "$RUNNER_TEMP/konflikt_dateien"
+            # Momentaufnahme des Konfliktstands (mit Markern) als Vergleichsbasis für den Patch:
+            # So enthält der Patch nur OpenCode-Änderungen/Auflösungen, keine sauber aus main übernommenen Dateien.
+            git add -A
+            basis_tree="$(git write-tree)"
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit-tree "$basis_tree" -p HEAD -p "$main_sha" -m "OpenCode conflict baseline" > "$RUNNER_TEMP/merge_basis"
             echo "Konflikte mit main in:"
-            git diff --name-only --diff-filter=U
+            cat "$RUNNER_TEMP/konflikt_dateien"
             exit 0
           fi
           cat "$RUNNER_TEMP/zusammenfuehrung.txt"
@@ -225,15 +260,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NR: ${{ github.event.issue.number || inputs.issue }}
+          NR: ${{ github.event.issue.number || inputs.pr || inputs.issue }}
           EREIGNIS: ${{ github.event_name }}
           KOMMENTAR: ${{ github.event.comment.body }}
           IST_PR: ${{ steps.pr.outputs.ist_pr }}
           MODUS: ${{ steps.modus.outputs.modus }}
           SPRACHE: ${{ steps.modus.outputs.sprache }}
+          AUTOFIX: ${{ inputs.autofix }}
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/aus"
+          mkdir -p "$RUNNER_TEMP/aus" # besteht nach einem Konflikt mit main schon
           {
             if [ "$MODUS" = "pitaj" ] || { [ "$MODUS" = "ask" ] && [ "$SPRACHE" = "bs" ]; }; then
               cat <<'REGELN_PITAJ'
@@ -281,7 +317,7 @@ jobs:
           5. Auf Deutsch berichten: Ergebnis, Testausgabe, Restrisiken, nächster Schritt für den Owner.
           Bei einer Rückfrage beginne die letzte Nachricht mit @dsactivi-2 und nenne genau, was du wissen musst; bei einem normalen Ergebnis keinen Mention.
           Kein Merge und kein Auto-Merge durch dich: Mergen entscheidet ausschließlich der Owner. Kein Commit, kein Push, kein neuer PR durch dich: Der Workflow committet deine Änderungen und pusht sie auf den bestehenden PR-Branch. Kein Zugriff auf n8n, Airtable, Stripe, LiveKit oder Cloudflare. Änderungen an .github/** und .claude/** werden nicht übernommen.
-          Shell-Befehle sind gesperrt, bis auf genau diese aus dem Repo-Stamm: uv run --directory agent pytest -m 'not live' | uv run --directory agent ruff check src tests | uv run --directory agent ruff format src tests
+          Shell-Befehle sind gesperrt, bis auf genau diese aus dem Repo-Stamm: uv run --directory agent pytest -m 'not live' | uv run --directory agent ruff check src tests | uv run --directory agent ruff format src tests | npm ci --ignore-scripts --prefix dashboard | npm run check --prefix dashboard
           Deine letzte Nachricht wird als Kommentar unter dem Pull Request gepostet.
           REGELN_PR
             else
@@ -305,6 +341,15 @@ jobs:
             fi
             if [ "$MODUS" = "confirm" ]; then
               printf '\nBestätigung: Der Owner hat die zuletzt gegebene Empfehlung aus einer /oc-ask-Antwort bestätigt. Lies die letzte Bot-Antwort unten und setze genau die dort empfohlene Lösung um, soweit sie das Repo betrifft. Wenn keine passende Empfehlung vorliegt oder sie nicht eindeutig ist, ändere nichts und frage nach. Was nur der Owner aktivieren, freigeben oder deployen muss, führst du nicht aus, sondern listest du am Ende unter „Was du noch tun musst“ auf.\n'
+            fi
+            if [ -n "${AUTOFIX:-}" ]; then
+              printf '\n# Automatischer Autofix\n\nDu wurdest automatisch wegen eines Problems am Pull Request gestartet. Der Auftrag kommt nicht aus einem /oc-Kommentar. Ändere nur, was zur Behebung nötig ist, und erweitere den Umfang nicht.\n'
+              if [ "$AUTOFIX" = "conflict" ]; then
+                printf 'Grund: Merge-Konflikt mit main. Löse die Konfliktmarker, behalte beide beabsichtigten Änderungen sinnvoll bei und entferne alle Marker. Prüfe danach die betroffenen Tests und ruff.\n'
+              elif [ "$AUTOFIX" = "checks" ]; then
+                printf 'Grund: Mindestens ein relevanter CI-Check ist fehlgeschlagen (Tests und ruff, Dashboard oder Code-Prüfung). Reproduziere den Fehler mit den erlaubten Befehlen, behebe die Ursache im eigenen Änderungsbereich, ergänze oder aktualisiere Tests und Doku nach AGENTS.md und prüfe erneut.\n'
+              fi
+              printf 'Wenn der Fehler bereits behoben ist, außerhalb des Repos liegt, eine Produkt-/Rechtsentscheidung braucht oder du unsicher bist, ändere nichts und beschreibe es im Kommentar.\n'
             fi
             if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ]; then
               if [ "$SPRACHE" = "bs" ]; then
@@ -346,8 +391,8 @@ jobs:
             (map(select(.type == "text")) | last | .part.text // empty)' "$RUNNER_TEMP/lauf.jsonl" > "$aus/antwort.md"
           [ -s "$aus/antwort.md" ] || { echo "**Fehler:** keine Antwort (Code $code)." > "$aus/antwort.md"; code=1; }
           if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ]; then
-            # Der Bot bearbeitet konfliktbehaftete Dateien nur; unmerged sind sie im Index, bis der Workflow stagt.
-            konflikt_dateien="$(git diff --name-only --diff-filter=U || true)"
+            # Konfliktdateien wurden vor dem Stagen gesichert; sonst die unmerged Pfade aus dem Index nehmen.
+            konflikt_dateien="$(cat "$RUNNER_TEMP/konflikt_dateien" 2>/dev/null || git diff --name-only --diff-filter=U || true)"
             if [ "$code" -eq 0 ]; then
               if ! git add --all; then code=1; fi
             fi
@@ -368,6 +413,9 @@ jobs:
                 } >> "$aus/antwort.md"
                 code=1
                 rm -f "$aus/aenderung.patch"
+              elif [ -s "$RUNNER_TEMP/merge_basis" ]; then
+                # Diff nur gegen den Konfliktstand: sauber aus main übernommene Änderungen fehlen im Patch.
+                git diff --cached --binary "$(cat "$RUNNER_TEMP/merge_basis")" > "$aus/aenderung.patch"
               else
                 git diff --cached --binary > "$aus/aenderung.patch"
               fi
@@ -403,10 +451,13 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
+      actions: write # ohne OPENCODE_PUSH_TOKEN CI/Dashboard/Security per workflow_dispatch neu starten
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.arbeiten.outputs.head_sha }}
+          fetch-depth: 0 # der Merge mit main braucht die gemeinsame Historie
+          token: ${{ secrets.OPENCODE_PUSH_TOKEN || github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         id: ergebnis
         continue-on-error: true
@@ -415,12 +466,13 @@ jobs:
           path: ${{ runner.temp }}/aus
       - name: Branch, PR und Kommentar
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN || github.token }}
+          PUSH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          NR: ${{ github.event.issue.number || inputs.issue }}
+          NR: ${{ github.event.issue.number || inputs.pr || inputs.issue }}
           EREIGNIS: ${{ github.event_name }}
           LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          BRANCH: opencode/${{ github.event.issue.number || inputs.issue }}-${{ github.run_id }}
+          BRANCH: opencode/${{ github.event.issue.number || inputs.pr || inputs.issue }}-${{ github.run_id }}
           IST_PR: ${{ needs.arbeiten.outputs.ist_pr }}
           HEAD_REF: ${{ needs.arbeiten.outputs.head_ref }}
           HEAD_SHA: ${{ needs.arbeiten.outputs.head_sha }}
@@ -433,50 +485,123 @@ jobs:
           if [ "$MODUS" != "normal" ] && [ "$MODUS" != "confirm" ]; then rm -f "$aus/aenderung.patch"; fi
           fuss="[Lauf ansehen]($LAUF)"
           pr_fehler=0
+          # GITHUB_TOKEN-Pushes lösen normalerweise keine neuen pull_request-Workflows aus.
+          # Mit OPENCODE_PUSH_TOKEN (fine-grained PAT) übernimmt GitHub das nativ; sonst die nötigen
+          # Checks per workflow_dispatch auf dem gepushten Branch neu starten.
+          checks_neu_starten() {
+            [ -z "${PUSH_TOKEN:-}" ] || return 0
+            for wf in ci.yml security.yml dashboard.yml; do
+              gh workflow run "$wf" --repo "$GH_REPO" --ref "$1" ||
+                echo "::warning::Workflow $wf konnte nach dem Push nicht neu gestartet werden."
+            done
+          }
           if [ -s "$aus/aenderung.patch" ]; then
-            git apply --index --exclude='.github/*' --exclude='.claude/*' "$aus/aenderung.patch"
-            if ! git diff --cached --quiet; then
-              git config user.name 'github-actions[bot]'
-              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-              if [ "$IST_PR" = "true" ]; then
-                if [ -z "$HEAD_REF" ] || [ "$HEAD_REF" = "main" ] || [ "$HEAD_REF" = "master" ]; then
-                  echo "::error::Ungültiger PR-Branch: $HEAD_REF" >&2
-                  fuss="Nicht gepusht: ungültiger PR-Branch · $fuss"
-                  pr_fehler=1
-                elif [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]; then
-                  echo "::error::Der PR-Branch steht nicht auf dem erwarteten Commit $HEAD_SHA." >&2
-                  fuss="Nicht gepusht: PR-Branch hat sich während des Laufs bewegt · $fuss"
-                  pr_fehler=1
-                elif git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Umsetzung zu #$NR"; then
-                  if git push --quiet origin "HEAD:refs/heads/$HEAD_REF"; then
-                    fuss="[Pull Request #$NR](https://github.com/$GH_REPO/pull/$NR) aktualisiert · $fuss"
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            if [ "$IST_PR" = "true" ]; then
+              if [ -z "$HEAD_REF" ] || [ "$HEAD_REF" = "main" ] || [ "$HEAD_REF" = "master" ]; then
+                echo "::error::Ungültiger PR-Branch: $HEAD_REF" >&2
+                fuss="Nicht gepusht: ungültiger PR-Branch · $fuss"
+                pr_fehler=1
+              elif [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]; then
+                echo "::error::Der PR-Branch steht nicht auf dem erwarteten Commit $HEAD_SHA." >&2
+                fuss="Nicht gepusht: PR-Branch hat sich während des Laufs bewegt · $fuss"
+                pr_fehler=1
+              else
+                apply_ok=0
+                if [ -s "$aus/merge_main" ]; then
+                  main_sha="$(cat "$aus/merge_main")"
+                  git fetch --quiet origin "$main_sha" 2>/dev/null || git fetch --quiet origin main
+                  if ! git cat-file -e "$main_sha^{commit}" 2>/dev/null; then
+                    echo "::error::Basis-Commit $main_sha für den Konflikt-Patch fehlt." >&2
+                    fuss="Konflikt-Patch nicht angewendet: main-Commit fehlt · $fuss"
+                    pr_fehler=1
                   else
-                    echo "::error::Push auf den PR-Branch $HEAD_REF fehlgeschlagen." >&2
-                    fuss="Push auf den PR-Branch fehlgeschlagen · $fuss"
+                    set +e
+                    git merge --no-commit --no-ff "$main_sha" > "$RUNNER_TEMP/merge2.txt" 2>&1
+                    set -e
+                    if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+                      echo "::error::Merge mit main ließ sich für den Konflikt-Patch nicht reproduzieren." >&2
+                      fuss="Konflikt-Patch nicht angewendet: Merge nicht reproduzierbar · $fuss"
+                      pr_fehler=1
+                    elif [ -n "$(git diff --name-only --diff-filter=U -- .github .claude)" ]; then
+                      echo "::error::Konflikt in .github oder .claude: bitte von Hand lösen." >&2
+                      git merge --abort >/dev/null 2>&1 || true
+                      fuss="Nicht gepusht: Konflikt in .github oder .claude, bitte von Hand lösen · $fuss"
+                      pr_fehler=1
+                    elif ! git apply --exclude='.github/*' --exclude='.claude/*' "$aus/aenderung.patch"; then
+                      echo "::error::Konflikt-Patch ließ sich nicht anwenden." >&2
+                      git merge --abort >/dev/null 2>&1 || true
+                      fuss="Patch nicht angewendet · $fuss"
+                      pr_fehler=1
+                    elif ! git add --all; then
+                      echo "::error::Konflikt-Patch konnte nicht gestagt werden." >&2
+                      fuss="Patch nicht angewendet · $fuss"
+                      pr_fehler=1
+                    else
+                      apply_ok=1
+                    fi
+                  fi
+                elif ! git apply --index --exclude='.github/*' --exclude='.claude/*' "$aus/aenderung.patch"; then
+                  echo "::error::Patch ließ sich nicht anwenden." >&2
+                  fuss="Patch nicht angewendet · $fuss"
+                  pr_fehler=1
+                elif ! git diff --cached --quiet; then
+                  apply_ok=1
+                fi
+                if [ "$apply_ok" -eq 1 ]; then
+                  if git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Umsetzung zu #$NR"; then
+                    if git push --quiet origin "HEAD:refs/heads/$HEAD_REF"; then
+                      checks_neu_starten "$HEAD_REF"
+                      fuss="[Pull Request #$NR](https://github.com/$GH_REPO/pull/$NR) aktualisiert · $fuss"
+                    else
+                      echo "::error::Push auf den PR-Branch $HEAD_REF fehlgeschlagen." >&2
+                      fuss="Push auf den PR-Branch fehlgeschlagen · $fuss"
+                      pr_fehler=1
+                    fi
+                  else
+                    echo "::error::Commit auf dem PR-Branch fehlgeschlagen." >&2
+                    fuss="Commit auf dem PR-Branch fehlgeschlagen · $fuss"
                     pr_fehler=1
                   fi
+                fi
+              fi
+            elif ! git apply --index --exclude='.github/*' --exclude='.claude/*' "$aus/aenderung.patch"; then
+              echo "::error::Patch ließ sich nicht anwenden." >&2
+              fuss="Patch nicht angewendet · $fuss"
+              pr_fehler=1
+            elif git diff --cached --quiet; then
+              :
+            elif git switch --quiet --create "$BRANCH"; then
+              if git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Umsetzung zu #$NR"; then
+                if git push --quiet origin "$BRANCH"; then
+                  {
+                    printf '## Was\n\nOpenCode hat Issue #%s umgesetzt. Closes #%s.\n\n## Umsetzung und Prüfung\n\n' "$NR" "$NR"
+                    jq -Rrs '.[0:50000]' "$aus/antwort.md"
+                    printf '\n\n---\n[Lauf ansehen](%s)\n' "$LAUF"
+                  } > "$RUNNER_TEMP/pr-body.md"
+                  if ! pr_url=$(gh pr create --base main --head "$BRANCH" --title "OpenCode: Umsetzung zu #$NR" --body-file "$RUNNER_TEMP/pr-body.md"); then
+                    echo "::error::PR konnte nicht erstellt werden. Ist 'Allow GitHub Actions to create and approve pull requests' aktiv?" >&2
+                    fuss="PR konnte nicht erstellt werden · $fuss"
+                    pr_fehler=1
+                  else
+                    checks_neu_starten "$BRANCH"
+                    fuss="[Pull Request]($pr_url) · $fuss"
+                  fi
                 else
-                  echo "::error::Commit auf dem PR-Branch fehlgeschlagen." >&2
-                  fuss="Commit auf dem PR-Branch fehlgeschlagen · $fuss"
+                  echo "::error::Push auf neuen Branch $BRANCH fehlgeschlagen." >&2
+                  fuss="Push auf neuen Branch fehlgeschlagen · $fuss"
                   pr_fehler=1
                 fi
               else
-                git switch --quiet --create "$BRANCH"
-                git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Umsetzung zu #$NR"
-                git push --quiet origin "$BRANCH"
-                {
-                  printf '## Was\n\nOpenCode hat Issue #%s umgesetzt. Closes #%s.\n\n## Umsetzung und Prüfung\n\n' "$NR" "$NR"
-                  jq -Rrs '.[0:50000]' "$aus/antwort.md"
-                  printf '\n\n---\n[Lauf ansehen](%s)\n' "$LAUF"
-                } > "$RUNNER_TEMP/pr-body.md"
-                if ! pr_url=$(gh pr create --base main --head "$BRANCH" --title "OpenCode: Umsetzung zu #$NR" --body-file "$RUNNER_TEMP/pr-body.md"); then
-                  echo "::error::PR konnte nicht erstellt werden. Ist 'Allow GitHub Actions to create and approve pull requests' aktiv?" >&2
-                  fuss="PR konnte nicht erstellt werden · $fuss"
-                  pr_fehler=1
-                else
-                  fuss="[Pull Request]($pr_url) · $fuss"
-                fi
+                echo "::error::Commit auf neuem Branch fehlgeschlagen." >&2
+                fuss="Commit auf neuem Branch fehlgeschlagen · $fuss"
+                pr_fehler=1
               fi
+            else
+              echo "::error::Branch $BRANCH konnte nicht angelegt werden." >&2
+              fuss="Branch konnte nicht angelegt werden · $fuss"
+              pr_fehler=1
             fi
           fi
           { jq -Rrs '.[0:60000]' "$aus/antwort.md"; printf '\n\n---\n%s\n' "$fuss"; } > "$RUNNER_TEMP/kommentar.md"

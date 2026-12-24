@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import textwrap
 from pathlib import Path
@@ -154,7 +155,7 @@ def test_agent_gets_a_clear_order_and_leaves_the_pr_to_the_workflow() -> None:
 def test_agent_never_merges() -> None:
     assert "Kein Merge und kein Auto-Merge: Mergen entscheidet ausschließlich der Owner." in WORK
     assert "gh pr merge" not in TEXT
-    assert "/merge" not in TEXT
+    assert re.search(r"pulls/\S*/merge", TEXT) is None
 
 
 def test_every_run_with_changes_gets_a_pull_request() -> None:
@@ -176,10 +177,10 @@ def test_oc_comments_on_owner_prs_work_on_the_pr_branch() -> None:
         "OpenCode arbeitet nur auf PR-Branches im selben Repo, nicht auf Fork-Branches.",
         "ref: ${{ steps.pr.outputs.head_sha || github.sha }}",
         "fetch-depth: 0",
-        "git merge --no-commit --no-ff origin/main",
+        'git merge --no-commit --no-ff "$main_sha"',
         "git diff --name-only --diff-filter=U",
         # Erst stagen, dann die bearbeiteten Konfliktdateien auf Marker prüfen.
-        'konflikt_dateien="$(git diff --name-only --diff-filter=U || true)"',
+        'cat "$RUNNER_TEMP/konflikt_dateien" 2>/dev/null || git diff --name-only',
         "if ! git add --all; then code=1; fi",
         "grep -nE '^(<<<<<<<|=======|>>>>>>>)' -- \"$datei\"",
         "Es sind noch ungelöste Merge-Konflikte offen:",
