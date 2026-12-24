@@ -23,6 +23,15 @@ Drei inaktive Workflows, Quelltext von `main` `3d4fa38` (Workflow-Quelltext glei
 | TheirStack-Import `bwVQgIeJ0JszhvjT`, inaktiv | `37e61b07-ce36-447c-9773-53bb424e4197` | `f290e499-bebc-486c-ae28-b47487be4171` | Code 12/12, Nodes 42/42, Verbindungen 48/48, Notiz 1/1, Gruppen 3/4: „Speichern“ lehnt n8n ab (mehr als ein Ausgang, nur Darstellung); sonst ohne Wirkung wie oben |
 | Lead-Quellen (TheirStack) `sfjTkghxLsk9h4iP`, inaktiv | `97d22963-9193-4846-974b-3a21140f4e03` | `a3c65203-e818-4599-b856-46368de0c565` | Code 16/16, Nodes 54/54, Verbindungen 60/60, Gruppen 8/8, Notiz 1/1; ohne Wirkung wie oben |
 
+Drei weitere Workflows am 2026-12-24 mit `main` `3347932` verglichen und **nicht geändert**: Der Code war schon gleich, es weichen nur Notizen und eine Gruppe ab.
+
+| Workflow | Version in n8n | Vergleich mit `compare_export.mjs` |
+| --- | --- | --- |
+| Zahlung `w3giwJuK4l2xNV4D`, aktiv | `16cfde6f-54a2-4b19-a54c-4119580a23f5` | Code 24/24, Nodes 70/70, Verbindungen 77/77, Notiz 1/1; nur Hinweise (`notes`) an drei Nodes weichen ab |
+| Mail senden `9uPWJkD0fqWwTC2R`, aktiv | `1381dbe6-20e6-4910-b265-76b78b1d10a8` | Code 9/9, Nodes 22/22, Verbindungen 21/21, Gruppen 4/4; der Text der Notiz und Hinweise an drei Nodes weichen ab |
+| Leads aus Firmen `sxsIozeOtAoN4TBk`, inaktiv | `337a936c-1998-40ad-92fb-688473f9a1ed` | Code 3/3, Nodes 14/14, Verbindungen 13/13, Notiz 1/1; die Gruppe „Lesen“ gibt es nur in n8n |
+
+- **Bleiben aktiv:** „Dispatcher“, „Agent-Tools“, „Zahlung“ und „Mail senden“ bis zum Go-Live (Entscheidung Adel, Chat, 2026-12-24, #281). Schutz bis dahin: `Config.dial_enabled` und `payment_enabled` = `false`, `test_mode` = `true`.
 - **Weg:** Import im Editor, danach `update_workflow` für Standardwerte und Gruppen; bei der Follow-up-Sequenz nur `update_workflow` mit sechs Operationen, beim Dispatcher nur `update_workflow` mit zwei Operationen. Credentials wie vorher; der Editor hat bei Agent-Tools, Tagesbericht und Inbound `binaryMode: separate` in die Einstellungen geschrieben.
 - **Geprüft:** Läufe mit erfundenen Daten (`test_workflow`, ohne Airtable, Mail und Telegram): Agent-Tools `report_call_quality` und `kanaele_empfehlen`, Tagesbericht mit offener Frage und Gesprächsqualität, Inbound `lookup_caller` mit Anzahl Anzeigen. Der Webhook von Agent-Tools antwortet ohne Secret mit 403.
 - **Nicht geprüft:** ein Lauf der drei inaktiven Workflows, ein echter Anruf, die übrigen Tools und die zwei geänderten Nodes im Dispatcher (`dial_enabled` ist `false`, der Lauf endet vorher). Der Agent dazu ist seit 2026-12-24 deployt, simuliert die Tools aber im Web-Test; `report_call_quality` und offene Fragen kommen erst im Telefonie-Betrieb an.

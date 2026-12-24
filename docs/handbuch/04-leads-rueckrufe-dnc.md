@@ -13,7 +13,7 @@ Nur wenn **alles** stimmt (`schema.md`, Regel 2 und 3):
 - `Status` ist nicht `paid`, `onboarding_pending`, `fulfilled`, `closed_lost`, `no_fit` oder `dnc`;
 - `Versuche` unter `Config.max_attempts`, `Nächster Versuch` leer oder erreicht, Telefon vorhanden;
 - im Testbetrieb: `Testdaten` = an;
-- ⏳ nach #281 zusätzlich: Der Lead hat eine Kampagne, und die Kampagne läuft ([01](01-kampagnen.md)).
+- Zusätzlich: Der Lead hat eine Kampagne, und die Kampagne läuft ([01](01-kampagnen.md)).
 
 Dazu der Wählbetrieb (Kill-Switch) und die Anrufzeiten.
 

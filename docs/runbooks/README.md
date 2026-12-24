@@ -6,7 +6,7 @@ Betriebsanleitungen. Werden mit den jeweiligen Stufen angelegt:
 | --- | --- | --- |
 | [`kill-switch.md`](kill-switch.md) | 3 ✓ | Wählen sofort stoppen und wieder freigeben |
 | [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md) | – | Kampagnen, Leitfäden, Lead-Regeln, Aktionen im Airtable-Interface pflegen (#220) |
-| [`kampagnen-betrieb.md`](kampagnen-betrieb.md) | – (nur Quelltext, wirkt nach #281) | Kampagne anlegen, testen, aktivieren, pausieren, beenden; Aktion anlegen; Leitfaden ändern; Notfall bei falschem Leitfaden oder Rabatt (#227) |
+| [`kampagnen-betrieb.md`](kampagnen-betrieb.md) | – (wirkt auf das Wählen erst mit `dial_enabled` = `true`) | Kampagne anlegen, testen, aktivieren, pausieren, beenden; Aktion anlegen; Leitfaden ändern; Notfall bei falschem Leitfaden oder Rabatt (#227) |
 | [`backup-wiederherstellung.md`](backup-wiederherstellung.md) | – (nicht geprobt) | Airtable: Papierkorb, Revisionsverlauf, Snapshots, Export; n8n: Rückfall über das Repo; was nicht gesichert ist; Probe mit Testdaten (#227) |
 | [`suchbegriffe-vorschlaege.md`](suchbegriffe-vorschlaege.md) | – | Vorschläge zu Suchbegriffen annehmen, Meldungen des Workflows „Vorschlag umsetzen“ lesen, anhalten, zurücknehmen (#205; Workflow in n8n angelegt, nicht veröffentlicht) |
 | [`hormon-lokal-testen.md`](hormon-lokal-testen.md) | – ✓ (mit Modul einmal ausgeführt, 2026-12-13) | Hormon-Modul auf dem eigenen Rechner im Web-Test mit und ohne Modul vergleichen; Skript `hormon-lokal-test.sh` (#360) |

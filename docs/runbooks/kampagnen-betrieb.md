@@ -19,17 +19,17 @@ Stand am 2026-12-24 laut [`n8n/workflows/README.md`](../../n8n/workflows/README.
 | Kampagnen-Import (#245) | **nur Quelltext** |
 | Agents auf LiveKit | seit dem 2026-12-24 auf `main` `ffbb283`, mit dem Kampagnen-Teil, im Web-Test |
 
-In n8n und Airtable `Config` am 2026-12-24 gelesen (nur lesend). Was am Live-Nehmen noch offen ist, steht in Ticket #281.
+In n8n und Airtable `Config` am 2026-12-24 gelesen (nur lesend). Das Live-Nehmen (#281) ist abgeschlossen; der Go-Live ist #180.
 
 Das heißt für dieses Runbook:
 
-- Jeder Schritt mit dem Vermerk **„wirkt erst nach der Übernahme (#281)“** beschreibt, was der Quelltext kann. Übernommen ist er; auf das Wählen wirkt er, sobald `dial_enabled` = `true` ist und die Agents im Telefonie-Betrieb laufen. Ob es in n8n so läuft, ist nicht geprüft.
+- Jeder Schritt mit dem Vermerk **„wirkt erst im Wählbetrieb (#180)“** ist in n8n übernommen und wirkt, sobald `dial_enabled` = `true` ist und die Agents im Telefonie-Betrieb laufen. Ob es in n8n so läuft, ist nicht geprüft.
 - **Solange `Config.dial_enabled` = `false` ist, wählt niemand,** mit oder ohne Kampagne. `Kampagnen.Status` hat bis dahin keine Wirkung auf das Wählen. Der Kill-Switch ([`kill-switch.md`](kill-switch.md)) bleibt der Stopp für alles.
 - Pflegen kann man die vier Tabellen schon jetzt: Sie sind laut `schema.md` seit dem 2026-12-10 in Airtable angelegt, unabhängig von n8n.
 
 ## 1. Regeln aus dem Quelltext
 
-Alle Regeln in diesem Abschnitt **wirken erst nach der Übernahme (#281)**.
+Alle Regeln in diesem Abschnitt **wirken erst im Wählbetrieb (#180)**.
 
 ### 1.1 Wann „läuft“ eine Kampagne
 
@@ -129,7 +129,7 @@ Nachtrag 2026-12-10: Ein „bestätige“ von Adel gilt wie das von Denis (`AGEN
 
 Die Klicks stehen in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md), Abschnitt „Abläufe“. Hier steht das Drumherum.
 
-| Schritt | Wer darf auslösen | Braucht „bestätige“ von Denis | Hängt an #281 |
+| Schritt | Wer darf auslösen | Braucht „bestätige“ von Denis | Wirkt erst im Wählbetrieb (#180) |
 | --- | --- | --- | --- |
 | 3.1 Anlegen (`Entwurf`) | Denis; Adel: nicht geregelt; Claude nur mit Freigabe | Claude: ja. Adel: nicht geregelt | nein |
 | 3.2 Testen (`Test`, Testanruf) | wie 3.1 | ja: Der Testanruf braucht `dial_enabled` = `true` | ja |
@@ -175,7 +175,7 @@ Die Klicks stehen in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md), Absch
 
 ### 3.2 Kampagne testen
 
-**Wirkt erst nach der Übernahme (#281).** Ein Leitfaden aus Airtable lässt sich nur mit einem Testanruf prüfen. Der Web-Test im Browser nimmt den Entwurf von Kampagne 1 aus dem Code, nicht Airtable ([`deploy.md`](deploy.md), „Deploy mit Kampagnen“).
+**Wirkt erst im Wählbetrieb (#180).** Ein Leitfaden aus Airtable lässt sich nur mit einem Testanruf prüfen. Der Web-Test im Browser nimmt den Entwurf von Kampagne 1 aus dem Code, nicht Airtable ([`deploy.md`](deploy.md), „Deploy mit Kampagnen“).
 
 Voraussetzungen, alle aus dem Quelltext:
 
@@ -183,7 +183,7 @@ Voraussetzungen, alle aus dem Quelltext:
 2. Leitfaden der Kampagne: `Status` = `Test` oder `Aktiv`, alle Pflichtfelder, keine Grenze überschritten ([06 Kampagnen](../technik/06-kampagnen.md), Abschnitt 2).
 3. Test-Lead: `Testdaten` = an, `Kampagne` verknüpft, `Wählbar` = an, `Telefon` ist eine interne Testnummer im Format `+49…`.
 4. `Config.test_mode` bleibt `true`. Dann kommen nur Leads mit `Testdaten` in Frage.
-5. Dispatcher in n8n veröffentlicht, Agent mit Kampagnen-Code und Telefonie deployt. Beides gehört zu #281 und #180 und braucht je ein eigenes „bestätige“.
+5. Dispatcher in n8n veröffentlicht, Agent mit Kampagnen-Code und Telefonie deployt. Der Dispatcher ist veröffentlicht; der Telefonie-Betrieb gehört zu #180 und braucht ein eigenes „bestätige“.
 6. `Config.dial_enabled` = `true` nur für die Dauer des Tests ([`kill-switch.md`](kill-switch.md), „Wieder freigeben“).
 
 Danach die Szenarien nach [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md) fahren: die Kampagnen-Szenarien KA01 bis KA08 und die Basis-Szenarien ([`SCENARIOS.md`](../testing/SCENARIOS.md), Pflichttests in [`STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 3). Bewertet wird nur am Transkript ([ADR-0022](../adr/0022-tester-coach-und-aenderungsregeln.md)).
@@ -193,7 +193,7 @@ Danach die Szenarien nach [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RUL
 
 ### 3.3 Kampagne aktivieren
 
-**Wirkt erst nach der Übernahme (#281).** Braucht „bestätige“ von Denis.
+**Wirkt erst im Wählbetrieb (#180).** Braucht „bestätige“ von Denis.
 
 Vorher prüfen:
 
@@ -209,7 +209,7 @@ Dann `Status` auf `Aktiv` setzen.
 
 ### 3.4 Kampagne pausieren
 
-**Wirkt erst nach der Übernahme (#281).**
+**Wirkt erst im Wählbetrieb (#180).**
 
 1. Vorher ansehen, wenn Zeit ist: offene Zweittermine (`Termine`, `Status` = `scheduled`) und Rückrufe (`Leads`, `Nächster Schritt` = `callback_agreed`) der Kampagne. Sie werden während der Pause nicht gewählt (Abschnitt 1.3).
 2. `Kampagnen` → `Status` → `Pausiert`.
@@ -223,7 +223,7 @@ Wie 3.3. Vorher Leads ansehen, die der Ergebnisabgleich während der Pause gespe
 
 ### 3.6 Kampagne beenden
 
-**Wirkt erst nach der Übernahme (#281).** Technisch dasselbe wie Pausieren (Abschnitt 1.2). Zwei Wege:
+**Wirkt erst im Wählbetrieb (#180).** Technisch dasselbe wie Pausieren (Abschnitt 1.2). Zwei Wege:
 
 - `Ende` setzen: Der Tag in `Ende` ist der letzte Tag, an dem gewählt wird. Danach läuft die Kampagne nicht mehr, auch wenn `Status` weiter `Aktiv` zeigt.
 - `Status` auf `Beendet` setzen: wirkt ab dem nächsten Lauf.
@@ -240,7 +240,7 @@ Von Hand zu erledigen, weil kein Workflow es tut:
 
 ### 3.7 Aktion anlegen
 
-**Wirkt erst nach der Übernahme (#281).** Felder und Klicks: [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md). Regeln der Rechnung: [06 Kampagnen](../technik/06-kampagnen.md), Abschnitt „Aktionen“.
+**Wirkt erst im Wählbetrieb (#180).** Felder und Klicks: [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md). Regeln der Rechnung: [06 Kampagnen](../technik/06-kampagnen.md), Abschnitt „Aktionen“.
 
 Was der Quelltext verlangt, damit die Aktion zählt (`agent-tools.ts`, `pickAktion`, Z. 58–61):
 
@@ -257,7 +257,7 @@ Für den Hinweis an die Agentin zählen nur die Ebenen `kampagne` und `portal`. 
 
 ### 3.8 Leitfaden ändern
 
-**Wirkt erst nach der Übernahme (#281).** Eine Änderung am Leitfaden ist eine Änderung am Prompt (ADR-0028, „Regeln“). Sie folgt [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md) und bekommt einen Eintrag in [`docs/testing/CHANGELOG.md`](../testing/CHANGELOG.md) (`AGENTS.md` §6).
+**Wirkt erst im Wählbetrieb (#180).** Eine Änderung am Leitfaden ist eine Änderung am Prompt (ADR-0028, „Regeln“). Sie folgt [`docs/testing/CHANGE-RULES.md`](../testing/CHANGE-RULES.md) und bekommt einen Eintrag in [`docs/testing/CHANGELOG.md`](../testing/CHANGELOG.md) (`AGENTS.md` §6).
 
 **Nicht den aktiven Leitfaden überschreiben.** Jede Änderung an einem Datensatz mit `Status` = `Aktiv` geht ab dem nächsten Anruf an echte Kunden, ohne Test.
 
@@ -285,9 +285,9 @@ Erst stoppen, dann aufschreiben ([`incident.md`](incident.md)).
 
 **Der Kill-Switch ist der schnellste und härteste Stopp für das Wählen.** Er ist ein Feld, gilt für alle Kampagnen und wird als einziger Schalter in einem laufenden Dispatcher-Lauf noch einmal gelesen. Einzelheiten und der noch härtere Weg (Dispatcher in n8n deaktivieren): [`kill-switch.md`](kill-switch.md).
 
-**Kampagne pausieren ist der gezielte Stopp.** Die anderen Kampagnen wählen weiter. **Wirkt erst nach der Übernahme (#281):** Vorher hat `Status` in n8n keine Wirkung, dann bleibt nur der Kill-Switch.
+**Kampagne pausieren ist der gezielte Stopp.** Die anderen Kampagnen wählen weiter. **Wirkt erst im Wählbetrieb (#180):** Vorher hat `Status` in n8n keine Wirkung, dann bleibt nur der Kill-Switch.
 
-**Für einen falschen Rabatt reicht keiner der beiden.** Beide stoppen nur neue Anrufe. Den Rabatt stoppt `Aktionen.Aktiv` = aus (**wirkt erst nach der Übernahme, #281**). Kommt der falsche Rabatt nicht aus einer Aktion, sondern aus dem Deckel, ist der Wert in `Pakete.Max Rabatt` bzw., wenn der leer ist, in `Config.default_max_rabatt_prozent` falsch; den richtigen Wert nennt Denis. Bei Kanal-Angeboten zählen nur `Kanäle.Verkaufspreis netto` und `Kanäle.Max Rabatt %` (#460): `Max Rabatt %` leeren, dann gibt es auf diesen Kanal ab dem nächsten Angebot keinen Rabatt mehr.
+**Für einen falschen Rabatt reicht keiner der beiden.** Beide stoppen nur neue Anrufe. Den Rabatt stoppt `Aktionen.Aktiv` = aus (**wirkt erst im Wählbetrieb, #180**). Kommt der falsche Rabatt nicht aus einer Aktion, sondern aus dem Deckel, ist der Wert in `Pakete.Max Rabatt` bzw., wenn der leer ist, in `Config.default_max_rabatt_prozent` falsch; den richtigen Wert nennt Denis. Bei Kanal-Angeboten zählen nur `Kanäle.Verkaufspreis netto` und `Kanäle.Max Rabatt %` (#460): `Max Rabatt %` leeren, dann gibt es auf diesen Kanal ab dem nächsten Angebot keinen Rabatt mehr.
 
 ### 4.2 Reihenfolge
 
