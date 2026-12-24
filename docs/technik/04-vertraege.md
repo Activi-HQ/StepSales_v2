@@ -55,7 +55,7 @@ Was der Agent damit tut (`parse_metadata`):
 
 - Pflichtfeld fehlt oder ungültig, oder `campaign` fehlt oder ist ungültig oder zu lang: Job beenden, **nicht wählen**. Zu lange Texte in `campaign` werden nicht still gekürzt, sondern führen zum Abbruch. Für Lead-Werte gilt das nicht: `prompts.safe_field` kürzt sie beim Bau des Prompts still auf ihre Höchstlänge (mit „…“ am Ende).
 - Optionale Felder ungültig (Anzeigentext, Link, Lead-Kontext, #499 Anzahl/Stand): verwerfen, Warnung loggen, **weitermachen**.
-- Kurzbrief (#499): Das Alter der Anzeige in Tagen rechnet der Agent aus `lead.anzeigen_datum` in `Europe/Berlin` am Tag des Anrufs (`CallContext.ad_age_days`); Anzahl Anzeigen der Firma in 30 Tagen und Stand-Datum stehen als optionale Metadatenfelder im `CallContext`. Eine Prompt-Zeile gibt es noch nicht: Ob und wie die Agentin die Fakten nennt, entscheidet Denis (Prompting). Details in [`dispatch-metadata.md`](../contracts/dispatch-metadata.md).
+- Kurzbrief (#499): Das Alter der Anzeige in Tagen rechnet der Agent aus `lead.anzeigen_datum` in `Europe/Berlin` am Tag des Anrufs (`CallContext.ad_age_days`); Anzahl Anzeigen der Firma in 30 Tagen und Stand-Datum stehen als optionale Metadatenfelder im `CallContext`. Im Prompt stehen das Alter und, ohne Zahl, der Hinweis auf weitere Anzeigen (Wortlaut Denis, 2026-12-24). Details in [`dispatch-metadata.md`](../contracts/dispatch-metadata.md).
 - Solange `STEPSALES_TEST_CALLS_ONLY` nicht `false` ist: nur Aufträge mit `test: true`.
 - Der Anzeigentext ist fremder Inhalt. Er kommt bereinigt und auf 7.000 Zeichen begrenzt in den Datenblock des Prompts. Die Grenze steht an drei Stellen und wird per Test gleich gehalten (`prompts.AD_TEXT_MAX`, `dispatcher.ts`, `inbound.ts`).
 

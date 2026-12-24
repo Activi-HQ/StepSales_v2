@@ -1,8 +1,7 @@
 """#499: Kurzbrief vor dem Anruf – Alter der Anzeige und Anzahl Anzeigen der Firma aus TheirStack.
 
-Alle Daten fiktiv. Der Prompt-Wortlaut (ob und wie die Agentin die Fakten nennt) ist offene
-Entscheidung von Denis; deshalb prüfen die Tests hier nur den Kontext und dass ohne Freigabe
-keine neue Prompt-Zeile entsteht.
+Alle Daten fiktiv. Geprüft werden der Kontext, die Zeilen im Datenblock und der von Denis
+freigegebene Prompt-Wortlaut (2026-12-24).
 """
 
 from __future__ import annotations
@@ -129,17 +128,57 @@ def test_invalid_firm_ad_stand_is_dropped_with_warning(value: Any) -> None:
     assert ctx.lead.firma == "TEST Musterbau GmbH"
 
 
-# ---------- Prompt: noch keine Zeile ohne Freigabe des Wortlauts ----------
+# ---------- Prompt (Option C, Wortlaut freigegeben von Denis, 2026-12-24) ----------
+
+
+def _line(ctx: Any, label: str) -> str | None:
+    hits = [ln for ln in lead_block(ctx, NOW).splitlines() if ln.startswith(f"- {label}: ")]
+    assert len(hits) <= 1
+    return hits[0].split(": ", 1)[1] if hits else None
+
+
+def test_ad_age_is_computed_for_the_day_of_the_call() -> None:
+    assert _line(_ctx(), "Alter der Anzeige") == "33 Tage"
+    for datum in (None, "2026-13-01", "2026-12-24"):
+        assert _line(_ctx(anzeigen_datum=datum), "Alter der Anzeige") is None
+
+
+@pytest.mark.parametrize(
+    ("count", "stand", "shown"),
+    [
+        (2, "2026-12-22", "ja"),
+        (12, "2026-11-23", "ja"),  # genau 30 Tage alt
+        (12, "2026-11-22", None),  # veraltet
+        (12, "2026-12-24", None),  # Stand in der Zukunft
+        (12, None, None),
+        (1, "2026-12-22", None),  # nur die Anzeige, um die es geht
+        (0, "2026-12-22", None),
+        (None, "2026-12-22", None),
+    ],
+)
+def test_more_ads_only_with_a_recent_count(count: Any, stand: Any, shown: str | None) -> None:
+    ctx = _ctx(anzeigen_anzahl_30_tage=count, anzeigen_anzahl_stand=stand)
+    assert _line(ctx, "Weitere Anzeigen") == shown
 
 
 @pytest.mark.parametrize("build", [voice_instructions, combined_instructions])
-def test_new_facts_do_not_change_the_prompt_before_owner_decision(build: Any) -> None:
-    base = _ctx()
-    with_facts = _ctx(anzeigen_anzahl_30_tage=12, anzeigen_anzahl_stand="2026-12-22")
-    # Der Datenblock wird durch die neuen Werte nicht verändert; eine Zeile kommt erst nach
-    # der Entscheidung von Denis (docs/testing/CHANGE-RULES.md).
-    assert lead_block(with_facts) == lead_block(base)
-    assert build(with_facts, make_settings(), NOW) == build(base, make_settings(), NOW)
+def test_prompt_uses_the_approved_wording_and_never_the_number(build: Any) -> None:
+    ctx = _ctx(anzeigen_anzahl_30_tage=4711, anzeigen_anzahl_stand="2026-12-22")
+    text = build(ctx, make_settings(), NOW)
+    section = text.split("# Angaben zur Anzeige\n", 1)[1].split("\n\n", 1)[0]
+    assert section == (
+        "Stehen „Alter der Anzeige“ oder „Weitere Anzeigen“ in den Lead-Daten, darfst du sie je "
+        "einmal im Gespräch nennen, wenn es zum Thema passt.\n"
+        "- Alter immer gerundet, zum Beispiel „seit rund drei Monaten“. Unter 14 Tagen sagst du "
+        "nichts zum Alter.\n"
+        "- Weitere Anzeigen: „Ich habe gesehen, dass Sie zurzeit mehrere Anzeigen geschaltet "
+        "haben.“ Nenne keine Zahl.\n"
+        "- Sag es sachlich und ohne Wertung. Behaupte nicht, dass die Suche schlecht läuft.\n"
+        "- Fragt jemand, woher du das weißt: „Aus Ihren öffentlichen Stellenanzeigen.“\n"
+        "- Fehlt die Angabe, sprich das Thema nicht von dir aus an."
+    )
+    assert "- Alter der Anzeige: 33 Tage" in text and "- Weitere Anzeigen: ja" in text
+    assert "4711" not in text and "TheirStack" not in text
 
 
 # ---------- Inbound ----------
@@ -171,7 +210,7 @@ def test_inbound_match_fills_firm_ad_facts_and_drops_invalid() -> None:
     assert bad.lead.anzeigen_anzahl_30_tage is None and bad.lead.anzeigen_anzahl_stand is None
 
 
-def test_inbound_tool_result_for_model_hides_new_facts_until_prompt_is_approved() -> None:
+def test_inbound_tool_result_for_model_hides_the_raw_count() -> None:
     data = {"matches": [dict(MATCH)], "lead": dict(MATCH)}
     out = for_model(data)
     for item in (*out["matches"], out["lead"]):
