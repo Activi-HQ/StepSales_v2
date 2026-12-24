@@ -634,7 +634,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 
 ### Kampagnen-Import (#245) – in n8n angelegt, inaktiv
 
-Der Workflow „StepSales – Kampagnen-Import“ (`n8n/workflows/src/kampagnen-import.ts`) schreibt in `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` und `Fehler-Log`. **Er hat noch nichts geschrieben** (Stand 2026-12-24): In n8n ist er inaktiv und noch kein Schreiblauf. Er braucht ein neues Feld, `Kampagnen.Aufnahme-Datei` (unten). Welches Feld der Datei in welches Airtable-Feld geht: [`docs/kampagnen/README.md`](../docs/kampagnen/README.md), „Was der Import schreibt“. Vertrag: [`docs/contracts/kampagnen-import.md`](../docs/contracts/kampagnen-import.md).
+Der Workflow „StepSales – Kampagnen-Import“ (`n8n/workflows/src/kampagnen-import.ts`) schreibt in `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` und `Fehler-Log`. **Er hat noch nichts geschrieben** (Stand 2026-12-24): In n8n ist er inaktiv und noch ohne Schreiblauf. Er braucht ein neues Feld, `Kampagnen.Aufnahme-Datei` (unten). Welches Feld der Datei in welches Airtable-Feld geht: [`docs/kampagnen/README.md`](../docs/kampagnen/README.md), „Was der Import schreibt“. Vertrag: [`docs/contracts/kampagnen-import.md`](../docs/contracts/kampagnen-import.md).
 
 | Tabelle | Schreibt der Import | Setzt der Import fest | Setzt der Import nie |
 |---|---|---|---|
