@@ -7,9 +7,10 @@ name: OpenCode – Issues und Pull Requests umsetzen
 # /oc, /ocb oder /oce unter einem eigenen PR des Owners: OpenCode arbeitet auf dem PR-Branch; der Workflow committet und pusht dorthin.
 #   Konflikte mit main führt der Workflow vorher ohne Commit zusammen; OpenCode löst die Marker auf.
 # /oc ask, /ocb ask, /oce ask und /oc pitaj sind read-only Frage-Modi (Deutsch, Bosnisch, Englisch).
+# Automatischer Autofix: opencode-autofix.yml startet diesen Workflow per workflow_dispatch mit pr, autofix und sha.
 # Standardmodell: DeepSeek V4.1 Flash 1214. „/oc opus“, „/ocb opus“ und „/oce opus“ wählen Opus 5.6. Text dahinter ist der Auftrag.
 # Modell und Schlüssel liegen bei OpenRouter.
-run-name: "OpenCode #${{ github.event.issue.number || inputs.issue }}: ${{ github.event.issue.title || 'Backlog-Stufe' }}"
+run-name: "OpenCode #${{ github.event.issue.number || inputs.pr || inputs.issue }}: ${{ github.event.issue.title || (inputs.autofix != '' && format('Autofix {0} {1}', inputs.autofix, inputs.sha)) || 'Backlog-Stufe' }}"
 
 'on':
   issues:
@@ -20,7 +21,16 @@ run-name: "OpenCode #${{ github.event.issue.number || inputs.issue }}: ${{ githu
     inputs:
       issue:
         description: Nummer des Issues
-        required: true
+        required: false
+      pr:
+        description: Nummer des Pull Requests (nur Autofix)
+        required: false
+      autofix:
+        description: "Autofix-Grund: conflict oder checks"
+        required: false
+      sha:
+        description: Erwarteter PR-Kopf-Commit für Autofix
+        required: false
 
 permissions: {}
 
@@ -67,14 +77,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NR: ${{ github.event.issue.number || inputs.issue }}
+          NR: ${{ github.event.issue.number || inputs.pr || inputs.issue }}
           EREIGNIS: ${{ github.event_name }}
+          PR_INPUT: ${{ inputs.pr }}
         run: |
           set -euo pipefail
           nein() { echo "::notice::Issue #$NR startet nicht: $1"; exit 0; }
           ja() { echo "start=true" >> "$GITHUB_OUTPUT"; exit 0; }
           # /oc ist ein ausdrücklicher Auftrag und gilt immer.
           if [ "$EREIGNIS" = "issue_comment" ]; then ja; fi
+          # Autofix per workflow_dispatch: nur offene eigene PRs aus demselben Repo, nie main/master.
+          if [ "$EREIGNIS" = "workflow_dispatch" ] && [ -n "${PR_INPUT:-}" ]; then
+            [[ "$PR_INPUT" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige PR-Nummer"; exit 1; }
+            pr=$(gh api "repos/$GH_REPO/pulls/$PR_INPUT") || { echo "::error::PR nicht lesbar"; exit 1; }
+            jq -e '.state == "open" and .merged != true and .draft != true and .user.login == "dsactivi-2" and .user.type == "User" and .base.repo.full_name == "dsactivi-2/StepSales_v2" and .head.repo.full_name == "dsactivi-2/StepSales_v2" and .head.ref != "main" and .head.ref != "master"' <<< "$pr" > /dev/null ||
+              nein "kein offener eigener PR im Repo"
+            ja
+          fi
           [[ "$NR" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige Issue-Nummer"; exit 1; }
           # Live lesen: Beim Wechsel der Stufe ist das neue Label im Ereignis noch nicht enthalten.
           issue=$(gh api "repos/$GH_REPO/issues/$NR")
@@ -102,14 +121,19 @@ jobs:
     steps:
       - name: PR-Kontext ermitteln
         id: pr
-        if: github.event_name == 'issue_comment' && github.event.issue.pull_request
+        if: github.event_name == 'issue_comment' && github.event.issue.pull_request || github.event_name == 'workflow_dispatch' && inputs.pr != ''
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NR: ${{ github.event.issue.number }}
+          NR: ${{ github.event.issue.number || inputs.pr }}
+          SHA_INPUT: ${{ inputs.sha }}
         run: |
           set -euo pipefail
           gh api "repos/$GH_REPO/pulls/$NR" > "$RUNNER_TEMP/pr.json"
+          if [ -n "${SHA_INPUT:-}" ] && [ "$(jq -r '.head.sha' "$RUNNER_TEMP/pr.json")" != "$SHA_INPUT" ]; then
+            echo "::error::Der PR-Kopf hat sich seit dem Scan bewegt; bitte den nächsten Lauf abwarten."
+            exit 1
+          fi
           jq -r '
             "ist_pr=true",
             "head_sha=\(.head.sha)",
@@ -225,12 +249,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NR: ${{ github.event.issue.number || inputs.issue }}
+          NR: ${{ github.event.issue.number || inputs.pr || inputs.issue }}
           EREIGNIS: ${{ github.event_name }}
           KOMMENTAR: ${{ github.event.comment.body }}
           IST_PR: ${{ steps.pr.outputs.ist_pr }}
           MODUS: ${{ steps.modus.outputs.modus }}
           SPRACHE: ${{ steps.modus.outputs.sprache }}
+          AUTOFIX: ${{ inputs.autofix }}
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/aus"
@@ -281,7 +306,7 @@ jobs:
           5. Auf Deutsch berichten: Ergebnis, Testausgabe, Restrisiken, nächster Schritt für den Owner.
           Bei einer Rückfrage beginne die letzte Nachricht mit @dsactivi-2 und nenne genau, was du wissen musst; bei einem normalen Ergebnis keinen Mention.
           Kein Merge und kein Auto-Merge durch dich: Mergen entscheidet ausschließlich der Owner. Kein Commit, kein Push, kein neuer PR durch dich: Der Workflow committet deine Änderungen und pusht sie auf den bestehenden PR-Branch. Kein Zugriff auf n8n, Airtable, Stripe, LiveKit oder Cloudflare. Änderungen an .github/** und .claude/** werden nicht übernommen.
-          Shell-Befehle sind gesperrt, bis auf genau diese aus dem Repo-Stamm: uv run --directory agent pytest -m 'not live' | uv run --directory agent ruff check src tests | uv run --directory agent ruff format src tests
+          Shell-Befehle sind gesperrt, bis auf genau diese aus dem Repo-Stamm: uv run --directory agent pytest -m 'not live' | uv run --directory agent ruff check src tests | uv run --directory agent ruff format src tests | npm ci --ignore-scripts --prefix dashboard | npm run check --prefix dashboard
           Deine letzte Nachricht wird als Kommentar unter dem Pull Request gepostet.
           REGELN_PR
             else
@@ -305,6 +330,15 @@ jobs:
             fi
             if [ "$MODUS" = "confirm" ]; then
               printf '\nBestätigung: Der Owner hat die zuletzt gegebene Empfehlung aus einer /oc-ask-Antwort bestätigt. Lies die letzte Bot-Antwort unten und setze genau die dort empfohlene Lösung um, soweit sie das Repo betrifft. Wenn keine passende Empfehlung vorliegt oder sie nicht eindeutig ist, ändere nichts und frage nach. Was nur der Owner aktivieren, freigeben oder deployen muss, führst du nicht aus, sondern listest du am Ende unter „Was du noch tun musst“ auf.\n'
+            fi
+            if [ -n "${AUTOFIX:-}" ]; then
+              printf '\n# Automatischer Autofix\n\nDu wurdest automatisch wegen eines Problems am Pull Request gestartet. Der Auftrag kommt nicht aus einem /oc-Kommentar. Ändere nur, was zur Behebung nötig ist, und erweitere den Umfang nicht.\n'
+              if [ "$AUTOFIX" = "conflict" ]; then
+                printf 'Grund: Merge-Konflikt mit main. Löse die Konfliktmarker, behalte beide beabsichtigten Änderungen sinnvoll bei und entferne alle Marker. Prüfe danach die betroffenen Tests und ruff.\n'
+              elif [ "$AUTOFIX" = "checks" ]; then
+                printf 'Grund: Mindestens ein relevanter CI-Check ist fehlgeschlagen (Tests und ruff, Dashboard oder Code-Prüfung). Reproduziere den Fehler mit den erlaubten Befehlen, behebe die Ursache im eigenen Änderungsbereich, ergänze oder aktualisiere Tests und Doku nach AGENTS.md und prüfe erneut.\n'
+              fi
+              printf 'Wenn der Fehler bereits behoben ist, außerhalb des Repos liegt, eine Produkt-/Rechtsentscheidung braucht oder du unsicher bist, ändere nichts und beschreibe es im Kommentar.\n'
             fi
             if [ "$MODUS" = "normal" ] || [ "$MODUS" = "confirm" ]; then
               if [ "$SPRACHE" = "bs" ]; then
@@ -417,10 +451,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NR: ${{ github.event.issue.number || inputs.issue }}
+          NR: ${{ github.event.issue.number || inputs.pr || inputs.issue }}
           EREIGNIS: ${{ github.event_name }}
           LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          BRANCH: opencode/${{ github.event.issue.number || inputs.issue }}-${{ github.run_id }}
+          BRANCH: opencode/${{ github.event.issue.number || inputs.pr || inputs.issue }}-${{ github.run_id }}
           IST_PR: ${{ needs.arbeiten.outputs.ist_pr }}
           HEAD_REF: ${{ needs.arbeiten.outputs.head_ref }}
           HEAD_SHA: ${{ needs.arbeiten.outputs.head_sha }}

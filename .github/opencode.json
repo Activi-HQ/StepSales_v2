@@ -23,7 +23,9 @@
       "*": "deny",
       "uv run --directory agent pytest -m 'not live'": "allow",
       "uv run --directory agent ruff check src tests": "allow",
-      "uv run --directory agent ruff format src tests": "allow"
+      "uv run --directory agent ruff format src tests": "allow",
+      "npm ci --ignore-scripts --prefix dashboard": "allow",
+      "npm run check --prefix dashboard": "allow"
     }
   }
 }

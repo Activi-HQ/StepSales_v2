@@ -1,0 +1,342 @@
+"""OpenCode-Autofix: Scanner startet den Runner nur bei Konflikt oder relevantem CI-Fehler."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import textwrap
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+GITHUB = Path(__file__).resolve().parents[2] / ".github"
+WORKFLOW = GITHUB / "workflows" / "opencode-autofix.yml"
+OPENCODE = GITHUB / "workflows" / "opencode.yml"
+OPENCODE_JSON = json.loads((GITHUB / "opencode.json").read_text(encoding="utf-8"))
+FAKE_GH = """#!/usr/bin/env bash
+set -euo pipefail
+case "$1 $2" in
+  "pr list")
+    cat "$FAKE/prs.json"
+    ;;
+  "run list")
+    [ -f "$FAKE/runs.json" ] && cat "$FAKE/runs.json" || echo '[]'
+    ;;
+  "workflow run")
+    echo "$*" >> "$FAKE/log"
+    ;;
+  *)
+    echo "unerwartet: $*" >&2
+    exit 2
+    ;;
+esac
+"""
+
+
+def _pr(
+    number: int,
+    *,
+    draft: bool = False,
+    ref: str = "feat/test",
+    sha: str = "aaaa",
+    mergeable: str = "MERGEABLE",
+    state: str = "CLEAN",
+    checks: list[dict] | None = None,
+) -> dict:
+    return {
+        "number": number,
+        "isDraft": draft,
+        "headRefName": ref,
+        "headRefOid": sha,
+        "mergeable": mergeable,
+        "mergeStateStatus": state,
+        "statusCheckRollup": checks or [],
+    }
+
+
+def _run(tmp_path: Path, prs: list[dict], runs: list[dict] | None = None) -> list[str]:
+    script = textwrap.dedent(WORKFLOW.read_text(encoding="utf-8").split("run: |\n")[1])
+    gh = tmp_path / "gh"
+    gh.write_text(FAKE_GH, encoding="utf-8")
+    gh.chmod(0o755)
+    (tmp_path / "prs.json").write_text(json.dumps(prs), encoding="utf-8")
+    (tmp_path / "log").unlink(missing_ok=True)
+    if runs is not None:
+        (tmp_path / "runs.json").write_text(json.dumps(runs), encoding="utf-8")
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "FAKE": str(tmp_path),
+        "GH_REPO": "dsactivi-2/StepSales_v2",
+    }
+    result = subprocess.run(["bash", "-c", script], env=env, check=False)  # noqa: S603, S607
+    assert result.returncode == 0
+    log = tmp_path / "log"
+    return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+
+def _iso(minutes_ago: int) -> str:
+    return (datetime.now(UTC) - timedelta(minutes=minutes_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_workflow_prueft_alle_zehn_minuten_ohne_modell_oder_secret() -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "schedule:\n    - cron: '*/10 * * * *'" in text
+    assert "workflow_dispatch:" in text
+    assert "opencode run" not in text
+    assert "secrets." not in text
+    assert "actions: write" in text
+    assert "contents: write" not in text
+    assert "Graphify" not in text.split("run: |\n")[1]
+
+
+def test_conflict_and_relevant_check_failures_start_opencode(tmp_path: Path) -> None:
+    lines = _run(
+        tmp_path,
+        [
+            _pr(730, sha="sha-conflict", mergeable="CONFLICTING", state="DIRTY"),
+            _pr(
+                731,
+                sha="sha-tests",
+                checks=[
+                    {
+                        "name": "Tests und ruff (agent, n8n-Code-Nodes)",
+                        "status": "COMPLETED",
+                        "conclusion": "FAILURE",
+                    }
+                ],
+            ),
+            _pr(
+                732,
+                sha="sha-dashboard",
+                checks=[
+                    {
+                        "name": "Dashboard (Typen, Tests, Probe-Build)",
+                        "status": "COMPLETED",
+                        "conclusion": "FAILURE",
+                    }
+                ],
+            ),
+            _pr(
+                733,
+                sha="sha-ruff-s",
+                checks=[
+                    {
+                        "name": "Code-Prüfung (ruff, Regelgruppe S)",
+                        "status": "COMPLETED",
+                        "conclusion": "TIMED_OUT",
+                    }
+                ],
+            ),
+            # Graphify, Secret-Scan, Audit und Erfolge lösen keinen Autofix aus.
+            _pr(
+                734,
+                sha="sha-graphify",
+                checks=[
+                    {"name": "Graphify", "status": "COMPLETED", "conclusion": "FAILURE"},
+                    {
+                        "name": "Secret-Scan (gitleaks)",
+                        "status": "COMPLETED",
+                        "conclusion": "FAILURE",
+                    },
+                    {
+                        "name": "Tests und ruff (agent, n8n-Code-Nodes)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                    },
+                ],
+            ),
+            # Kein Autofix für Entwürfe oder main.
+            _pr(735, draft=True, sha="sha-draft", mergeable="CONFLICTING", state="DIRTY"),
+            _pr(736, ref="main", sha="sha-main", mergeable="CONFLICTING", state="DIRTY"),
+        ],
+    )
+    assert lines == [
+        "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
+        "-f pr=730 -f autofix=conflict -f sha=sha-conflict",
+        "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
+        "-f pr=731 -f autofix=checks -f sha=sha-tests",
+        "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
+        "-f pr=732 -f autofix=checks -f sha=sha-dashboard",
+        "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
+        "-f pr=733 -f autofix=checks -f sha=sha-ruff-s",
+    ]
+
+
+def test_running_cooldown_and_attempt_limit_block_duplicate_runs(tmp_path: Path) -> None:
+    pr = _pr(730, sha="sha-1", mergeable="CONFLICTING", state="DIRTY")
+    title = "OpenCode #730: Autofix conflict sha-1"
+    assert (
+        _run(
+            tmp_path,
+            [pr],
+            [{"status": "in_progress", "displayTitle": title, "createdAt": _iso(120)}],
+        )
+        == []
+    )
+    assert (
+        _run(
+            tmp_path, [pr], [{"status": "completed", "displayTitle": title, "createdAt": _iso(10)}]
+        )
+        == []
+    )
+    assert (
+        _run(
+            tmp_path,
+            [pr],
+            [
+                {"status": "completed", "displayTitle": title, "createdAt": _iso(120)},
+                {"status": "failure", "displayTitle": title, "createdAt": _iso(90)},
+            ],
+        )
+        == []
+    )
+    # Ein Lauf eines anderen PRs zählt nicht als Versuch für diesen PR-Commit; ein alter Lauf
+    # eines anderen Commits zählt aber zum Gesamtlimit je PR.
+    lines = _run(
+        tmp_path,
+        [pr],
+        [
+            {
+                "status": "completed",
+                "displayTitle": "OpenCode #731: Autofix conflict sha-1",
+                "createdAt": _iso(5),
+            },
+            {
+                "status": "completed",
+                "displayTitle": "OpenCode #730: Autofix conflict sha-2",
+                "createdAt": _iso(120),
+            },
+        ],
+    )
+    assert len(lines) == 1
+    assert (
+        _run(
+            tmp_path,
+            [pr],
+            [
+                {
+                    "status": "completed",
+                    "displayTitle": "OpenCode #730: Autofix conflict sha-2",
+                    "createdAt": _iso(5),
+                }
+            ],
+        )
+        == []
+    )
+    many = [
+        {
+            "status": "completed",
+            "displayTitle": f"OpenCode #730: Autofix conflict sha-old-{i}",
+            "createdAt": _iso(120 + i),
+        }
+        for i in range(6)
+    ]
+    assert _run(tmp_path, [pr], many) == []
+
+
+def test_opencode_accepts_dispatch_for_pr_autofix_and_keeps_guard() -> None:
+    text = OPENCODE.read_text(encoding="utf-8")
+    for part in (
+        "pr:\n        description: Nummer des Pull Requests (nur Autofix)",
+        'autofix:\n        description: "Autofix-Grund: conflict oder checks"',
+        "sha:\n        description: Erwarteter PR-Kopf-Commit für Autofix",
+        "format('Autofix {0} {1}', inputs.autofix, inputs.sha)",
+        "github.event_name == 'workflow_dispatch' && inputs.pr != ''",
+        'if [ "$EREIGNIS" = "workflow_dispatch" ] && [ -n "${PR_INPUT:-}" ]; then',
+        'gh api "repos/$GH_REPO/pulls/$PR_INPUT"',
+        '.user.login == "dsactivi-2"',
+        '.head.repo.full_name == "dsactivi-2/StepSales_v2"',
+        '.head.ref != "main" and .head.ref != "master"',
+        "SHA_INPUT: ${{ inputs.sha }}",
+        "Der PR-Kopf hat sich seit dem Scan bewegt; bitte den nächsten Lauf abwarten.",
+        "AUTOFIX: ${{ inputs.autofix }}",
+        "Grund: Merge-Konflikt mit main. Löse die Konfliktmarker",
+        "Grund: Mindestens ein relevanter CI-Check ist fehlgeschlagen",
+        "Der Auftrag kommt nicht aus einem /oc-Kommentar.",
+    ):
+        assert part in text
+    # Das Modell bekommt für den Dashboard-Check dieselben erlaubten Befehle wie der Workflow.
+    bash = OPENCODE_JSON["permission"]["bash"]
+    assert bash["npm ci --ignore-scripts --prefix dashboard"] == "allow"
+    assert bash["npm run check --prefix dashboard"] == "allow"
+    assert "npm ci --ignore-scripts --prefix dashboard" in text
+    assert "npm run check --prefix dashboard" in text
+
+
+@pytest.mark.parametrize(
+    ("pr", "start"),
+    [
+        (
+            {
+                "state": "open",
+                "merged": False,
+                "draft": False,
+                "user": {"login": "dsactivi-2", "type": "User"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "feat/x"},
+            },
+            True,
+        ),
+        (
+            {
+                "state": "closed",
+                "merged": False,
+                "draft": False,
+                "user": {"login": "dsactivi-2", "type": "User"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "feat/x"},
+            },
+            False,
+        ),
+        (
+            {
+                "state": "open",
+                "merged": False,
+                "draft": False,
+                "user": {"login": "fremd", "type": "User"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "feat/x"},
+            },
+            False,
+        ),
+        (
+            {
+                "state": "open",
+                "merged": False,
+                "draft": False,
+                "user": {"login": "dsactivi-2", "type": "User"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "fremd/StepSales_v2"}, "ref": "feat/x"},
+            },
+            False,
+        ),
+    ],
+)
+def test_dispatch_guard_allows_only_open_owner_prs_from_same_repo(
+    tmp_path: Path, pr: dict, start: bool
+) -> None:
+    text = OPENCODE.read_text(encoding="utf-8")
+    guard = text.split("\n  pruefen:\n")[1].split("\n  arbeiten:\n")[0]
+    script = textwrap.dedent(guard.split("run: |\n")[1].split("\n  # Hier läuft")[0])
+    fake = tmp_path / "gh"
+    fake.write_text(
+        '#!/usr/bin/env bash\n[ "$1" = api ] || exit 2\ncat "$FAKE/pr.json"\n',
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    (tmp_path / "pr.json").write_text(json.dumps(pr), encoding="utf-8")
+    output = tmp_path / "output"
+    output.touch()
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "FAKE": str(tmp_path),
+        "GH_REPO": "dsactivi-2/StepSales_v2",
+        "GITHUB_OUTPUT": str(output),
+        "NR": "730",
+        "EREIGNIS": "workflow_dispatch",
+        "PR_INPUT": "730",
+    }
+    subprocess.run(["bash", "-c", script], env=env, check=True)  # noqa: S603, S607
+    assert (output.read_text(encoding="utf-8") == "start=true\n") is start

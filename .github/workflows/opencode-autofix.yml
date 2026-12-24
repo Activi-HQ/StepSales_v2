@@ -1,0 +1,83 @@
+name: OpenCode – Autofix bei Konflikt oder CI-Fehler
+
+# Prüft alle 10 Minuten offene eigene PRs und startet opencode.yml für:
+# - einen Merge-Konflikt mit main (mergeable CONFLICTING / mergeStateStatus DIRTY),
+# - einen fehlgeschlagenen relevanten CI-Check (Tests und ruff, Dashboard, Code-Prüfung).
+# Der Scanner selbst ruft kein Modell auf. Maximal 2 Autofix-Versuche je PR-Commit, insgesamt höchstens
+# 6 je PR, 30 Minuten Cooldown. Graphify, Secret-Scan und Abhängigkeits-Audit werden nicht automatisch behoben.
+'on':
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: opencode-autofix-scan
+  cancel-in-progress: false
+
+jobs:
+  scannen:
+    if: github.repository == 'dsactivi-2/StepSales_v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      actions: write # opencode.yml per workflow_dispatch starten
+    steps:
+      - name: Offene PRs prüfen und Autofix starten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          RELEVANT='["Tests und ruff (agent, n8n-Code-Nodes)","Dashboard (Typen, Tests, Probe-Build)","Code-Prüfung (ruff, Regelgruppe S)"]'
+          prs=$(gh pr list --repo "$GH_REPO" --state open --author dsactivi-2 --base main --limit 100 --json number,isDraft,headRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup)
+          while IFS= read -r pr; do
+            nr=$(jq -r '.number' <<< "$pr")
+            sha=$(jq -r '.headRefOid' <<< "$pr")
+            grund=""
+            if jq -e '.mergeable == "CONFLICTING" or .mergeStateStatus == "DIRTY"' <<< "$pr" > /dev/null; then
+              grund="conflict"
+            else
+              failed=$(jq -r --argjson relevant "$RELEVANT" '
+                [.statusCheckRollup[]?
+                 | select(((.status // "") | ascii_upcase) != "IN_PROGRESS" and ((.status // "") | ascii_upcase) != "QUEUED")
+                 | select(((.conclusion // "") | ascii_upcase) == "FAILURE" or ((.conclusion // "") | ascii_upcase) == "TIMED_OUT" or ((.conclusion // "") | ascii_upcase) == "ACTION_REQUIRED")
+                 | (if has("name") then .name else (.context // "") end) as $n
+                 | select(($relevant | index($n)) != null)
+                 | $n
+                ] | join(", ")' <<< "$pr")
+              if [ -n "$failed" ]; then grund="checks"; fi
+            fi
+            [ -n "$grund" ] || continue
+
+            # Titel: "OpenCode #<PR>: Autofix <grund> <sha>". Laufende, Cooldown und Gesamtlimit gelten je PR,
+            # das Versuchslimit zusätzlich je PR-Commit.
+            runs=$(gh run list --repo "$GH_REPO" --workflow opencode.yml --event workflow_dispatch --limit 200 --json status,displayTitle,createdAt)
+            all_pr_runs=$(jq --arg prefix "OpenCode #$nr:" '
+              [.[] | select((.displayTitle // "") | startswith($prefix))]
+            ' <<< "$runs")
+            matching=$(jq --arg sha "$sha" '[.[] | select((.displayTitle // "") | contains($sha))]' <<< "$all_pr_runs")
+            if jq -e 'any(.[]; (.status // "") == "queued" or (.status // "") == "in_progress" or (.status // "") == "waiting" or (.status // "") == "pending" or (.status // "") == "requested")' <<< "$all_pr_runs" > /dev/null; then
+              echo "PR #$nr: Autofix läuft bereits."
+              continue
+            fi
+            if jq -e 'any(.[]; ((.createdAt // "") != "") and ((.createdAt | fromdateiso8601) > (now - 1800)))' <<< "$all_pr_runs" > /dev/null; then
+              echo "PR #$nr: Cooldown (30 Minuten) läuft noch."
+              continue
+            fi
+            if [ "$(jq 'length' <<< "$all_pr_runs")" -ge 6 ]; then
+              echo "PR #$nr: Autofix-Limit erreicht (6 Versuche für diesen PR)."
+              continue
+            fi
+            if [ "$(jq 'length' <<< "$matching")" -ge 2 ]; then
+              echo "PR #$nr: Autofix-Limit erreicht (2 Versuche für $sha)."
+              continue
+            fi
+
+            echo "PR #$nr ($grund): starte OpenCode für $sha"
+            gh workflow run opencode.yml --repo "$GH_REPO" --ref main -f pr="$nr" -f autofix="$grund" -f sha="$sha"
+          done < <(jq -c '.[] | select(.isDraft != true and .headRefName != "main" and .headRefName != "master")' <<< "$prs")
