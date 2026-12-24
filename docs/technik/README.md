@@ -52,7 +52,7 @@ Dieselbe Sache kann in drei Zuständen vorliegen. Wer das verwechselt, zieht fal
 | **In n8n übernommen** (Workflow gespeichert, aktiv oder inaktiv) | n8n selbst; Protokoll in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) |
 | **Deployt auf LiveKit Cloud** | LiveKit selbst; Protokoll in [`docs/runbooks/deploy.md`](../runbooks/deploy.md) |
 
-Der Quelltext kann weiter sein als n8n und LiveKit. Am 2026-12-24 ist der Kampagnen-Teil ([06 Kampagnen](06-kampagnen.md)) in n8n übernommen: Dispatcher, „Agent-Tools“, „Inbound“, „Mail senden“ und „Tagesbericht“ sind aktiv, „Leads aus Firmen“ und „Follow-up-Sequenz“ inaktiv; nur Quelltext ist der Kampagnen-Import (#245). Beide Agents sind mit dem Kampagnen-Teil deployt, im Web-Test. Der jeweils aktuelle Stand steht in der [README der Workflows](../../n8n/workflows/README.md) und in [`docs/runbooks/deploy.md`](../runbooks/deploy.md).
+Der Quelltext kann weiter sein als n8n und LiveKit. Am 2026-12-24 ist der Kampagnen-Teil ([06 Kampagnen](06-kampagnen.md)) in n8n übernommen: Dispatcher, „Agent-Tools“, „Inbound“, „Mail senden“ und „Tagesbericht“ sind aktiv, „Leads aus Firmen“ und „Follow-up-Sequenz“ inaktiv; der Kampagnen-Import (#245) ist angelegt, inaktiv und bisher nur mit Testdaten gelaufen. Beide Agents sind mit dem Kampagnen-Teil deployt, im Web-Test. Der jeweils aktuelle Stand steht in der [README der Workflows](../../n8n/workflows/README.md) und in [`docs/runbooks/deploy.md`](../runbooks/deploy.md).
 
 ## Ältere Dateien
 
@@ -67,7 +67,7 @@ Diese Seiten wurden am 2026-12-10 auf dem Stand `cb51c8f` geschrieben. Die Tabel
 | Workflow „Lead-Quellen (TheirStack)“; Start per Webhook und Zeitplan, Kostendeckel; Filter schon in der Suche | #254 (PR #287), #217 (PR #350), #325 (PR #380) | [03 Workflows](03-workflows.md), „Lead-Quellen (TheirStack)“ |
 | Workflows „TheirStack-Eingang“ und „TheirStack-Import“ (Webhook, nur Quelltext) | #258 (PR #349) | [03 Workflows](03-workflows.md), eigene Abschnitte; [02 Datenmodell](02-datenmodell.md), „Personendaten aus dem TheirStack-Import“ |
 | Workflow „Vorschlag umsetzen“; Tabellen `Suchbegriff-Vorschläge`, `Berufsgruppen-Berichte` | #205 (PR #292, #309, #326) | [03 Workflows](03-workflows.md), eigener Abschnitt; [02 Datenmodell](02-datenmodell.md), als Hinweis |
-| Workflow „Kampagnen-Import“ (nur Quelltext) | #245 (PR #322) | [03 Workflows](03-workflows.md), [04 Verträge](04-vertraege.md) |
+| Workflow „Kampagnen-Import“ (in n8n inaktiv) | #245 (PR #322) | [03 Workflows](03-workflows.md), [04 Verträge](04-vertraege.md) |
 | „Tagesbericht“ mit Kennzahlen und Hinweisen je Kampagne, Hinweis „Aktiv ohne Testlauf“, Kosten und Budget | #223, #224, #233 (PR #319, #340, #382) | [03 Workflows](03-workflows.md), Tabelle der `Config`-Schlüssel; Einzelheiten nur verlinkt: README der Workflows, [`kosten-und-budget.md`](../runbooks/kosten-und-budget.md) |
 | „Löschfrist Leads“ leert auch die TheirStack-Felder der verknüpften Anzeige, ohne ihren Inhalt zu lesen | #257 (PR #297, #305, #379) | [03 Workflows](03-workflows.md), „Löschfrist Leads“; [02 Datenmodell](02-datenmodell.md), „Personendaten aus dem TheirStack-Import“ |
 | Mail-Vorlage und Follow-up-Abstände je Kampagne | #231 (PR #296) | [03 Workflows](03-workflows.md), Tabelle der `Config`-Schlüssel; sonst nur verlinkt: README der Workflows |
