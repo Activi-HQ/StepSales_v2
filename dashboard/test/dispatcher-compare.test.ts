@@ -88,6 +88,8 @@ test('der Test kennt Takt, Formeln und Abfragen des Dispatchers (sonst hier und 
   assert.ok(SOURCE.includes(`filterByFormula: expr("${FORMULA}, OR(AND({Nächster Schritt}='callback_agreed', {Rückruf am}!=''), {Status}='second_call_scheduled'))")`), 'Formel von „Find priority leads“ hat sich geändert');
   assert.ok(SOURCE.includes(`filterByFormula: "OR(IS_AFTER({Reserviert bis}, NOW()), IS_AFTER({Letzter Versuch}, DATEADD(NOW(), -${RECENT_PHONE_HOURS}, 'hours')))"`), 'Abfrage „Find active calls“ hat sich geändert');
   assert.ok(SOURCE.includes(`filterByFormula: "AND({Kampagne}!='', IS_AFTER({Start}, DATEADD(NOW(), -2, 'days')))"`), 'Abfrage „Find calls today“ hat sich geändert');
+  assert.ok(SOURCE.includes(`filterByFormula: "OR({DNC}, {Status}='dnc')"`), 'Abfrage „Find blocked leads“ hat sich geändert');
+  assert.ok(SOURCE.includes("table: T_FIRMEN, returnAll: true, filterByFormula: '{DNC}'"), 'Abfrage „Find blocked companies“ hat sich geändert');
 });
 
 // ---- Szenario ----
@@ -100,6 +102,8 @@ interface Scenario {
   leads: Record<string, unknown>[];
   calls?: Record<string, unknown>[];
   offerable?: boolean;
+  /** Datensätze der Tabelle `Firmen` (nur für den Test der bekannten Abweichung). */
+  companies?: Record<string, unknown>[];
   /** false = die Kampagnen haben keinen Leitfaden (nur für den Test der bekannten Abweichung). */
   guides?: boolean;
 }
@@ -113,6 +117,8 @@ const CONFIG: Record<string, string> = {
 };
 const K1 = 'recTESTKAMPAGNE01';
 const K2 = 'recTESTKAMPAGNE02';
+const F1 = 'recTESTFIRMA00001';
+const F2 = 'recTESTFIRMA00002';
 const campaign = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: K1, Kampagne: 'TEST Kampagne Eins', 'Kampagnen-ID': 'TEST_K1', Produkt: 'TEST Produkt', Status: 'Aktiv', Start: '2026-11-01',
   Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad', ...over,
@@ -170,9 +176,9 @@ function dispatcherPicks(s: Scenario): number {
     items['Find active calls'] = leads.filter((l) => Date.parse(String(l['Reserviert bis'] ?? '')) > nowMs
       || Date.parse(String(l['Letzter Versuch'] ?? '')) > nowMs - RECENT_PHONE_HOURS * 3_600_000);
     items['Find due appointments'] = [];
-    // Sperrwunsch für die ganze Firma (#687). summary.ts kennt ihn noch nicht; kein Szenario hier hängt davon ab.
+    // Sperrwunsch für die ganze Firma (#687). summary.ts spiegelt nur den Teil aus gesperrten Leads (#787).
     items['Find blocked leads'] = leads.filter((l) => l.DNC === true || l.Status === 'dnc');
-    items['Find blocked companies'] = [];
+    items['Find blocked companies'] = ((s.companies ?? []) as Row[]).filter((f) => f.DNC === true);
     items['Find actions'] = [];
     // Angebot im JSON (#460): geht nur an die Agentin mit, entscheidet nicht, welcher Lead gewählt wird.
     items['Find channels'] = channels;
@@ -246,6 +252,12 @@ const SCENARIOS: [Scenario, number][] = [
   [{ name: 'anderer Lead hat die Nummer vor 21 Stunden gewählt', leads: [lead({ Telefon: phone(9500) }), lead({ Telefon: phone(9500), 'Letzter Versuch': at(-21 * 60), 'Nächster Versuch': at(600), Versuche: 1 })] }, 1],
   [{ name: 'der eigene letzte Versuch sperrt nicht', leads: [lead({ 'Letzter Versuch': at(-120), 'Nächster Versuch': at(-1), Versuche: 1 })] }, 1],
   [{ name: 'gesperrter Lead (DNC) mit frischem Versuch belegt die Nummer trotzdem', leads: [lead({ Telefon: phone(9600) }), lead({ Telefon: phone(9600), DNC: true, 'Letzter Versuch': at(-60) })] }, 0],
+  // Firmensperre aus gesperrten Leads (#687, #787)
+  [{ name: 'Firmensperre: gleicher Firmen-Datensatz', leads: [lead({ 'Firma (Datensatz)': [F1] }), lead({ 'Firma (Datensatz)': [F1], DNC: true }), lead({ 'Firma (Datensatz)': [F2] })] }, 1],
+  [{ name: 'Firmensperre: gleiche Nummer in anderer Schreibweise, Status dnc', leads: [lead({ Telefon: '+49 30 1000 9700' }), lead({ Telefon: '+49(0)3010009700', Status: 'dnc' }), lead()] }, 1],
+  [{ name: 'Firmensperre: gleicher Firmen-Schlüssel, außer bei freigegebenem Lead', leads: [lead({ 'Firmen-Schlüssel': 'test firma' }), lead({ 'Firmen-Schlüssel': ' test firma ', 'Prüfung Entscheidung': 'freigegeben' }), lead({ 'Firmen-Schlüssel': 'test firma', DNC: true })] }, 1],
+  [{ name: 'Firmensperre: die Freigabe hebt Datensatz und Nummer nicht auf', leads: [lead({ 'Firma (Datensatz)': [F1], 'Prüfung Entscheidung': 'freigegeben' }), lead({ Telefon: phone(9800), 'Prüfung Entscheidung': 'freigegeben' }), lead({ 'Firma (Datensatz)': [F1], Telefon: phone(9800), DNC: true })] }, 0],
+  [{ name: 'Firmensperre: leere Angaben sperren niemanden', leads: [lead({ 'Firmen-Schlüssel': '' }), lead({ Telefon: '', 'Firmen-Schlüssel': '', DNC: true })] }, 1],
   // Takt Mo–Fr 8–18 Uhr (M21) und „Gate“
   [{ name: 'Anrufzeit 06–21 Uhr, Dienstag 07:30 Uhr: außerhalb des Takts', now: '2026-12-01T06:30:00.000Z', config: { call_window_start: '06:00', call_window_end: '21:00' }, leads: [lead()] }, 0],
   [{ name: 'Anrufzeit 06–21 Uhr, Dienstag 18:10 Uhr: außerhalb des Takts', now: '2026-12-01T17:10:00.000Z', config: { call_window_start: '06:00', call_window_end: '21:00' }, leads: [lead()] }, 0],
@@ -291,5 +303,12 @@ test('bekannte Abweichung: einen fehlenden Leitfaden sieht nur der Dispatcher (K
   const scenario: Scenario = { name: 'ohne Leitfaden', guides: false, leads: [lead()] };
   assert.equal(dispatcherPicks(scenario), 0);
   // Wird der Leitfaden gespiegelt, hier auf 0 stellen und den Hinweis im Kopf von summary.ts streichen.
+  assert.equal(dashboardPicks(scenario), 1);
+});
+
+test('bekannte Abweichung: eine nur in `Firmen` gesperrte Firma sieht nur der Dispatcher (Kopf von src/summary.ts)', () => {
+  const scenario: Scenario = { name: 'Firmen.DNC von Hand', companies: [{ id: F1, DNC: true }], leads: [lead({ 'Firma (Datensatz)': [F1] })] };
+  assert.equal(dispatcherPicks(scenario), 0);
+  // Liest das Dashboard die Tabelle `Firmen`, hier auf 0 stellen und den Hinweis im Kopf von summary.ts streichen.
   assert.equal(dashboardPicks(scenario), 1);
 });

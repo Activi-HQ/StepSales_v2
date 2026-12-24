@@ -48,6 +48,8 @@ const lead = (over: Partial<Lead> = {}): Lead => ({
   reviewDecision: '',
   phoneGroup: null,
   storedPhoneGroup: null,
+  companies: [],
+  companyKey: '',
   ...over,
 });
 const call = (over: Partial<Call> = {}): Call => ({ id: `recTESTCALL${++seq}`, start: iso(-30), outcome: 'no_answer', agent: 'stepsales-gemini', test: false, campaign: null, ...over });
@@ -497,6 +499,16 @@ test('#524 doppelte Nummern: je Nummer nur ein Lead, belegte und kürzlich gewä
   // Die Sperre gilt über den Filter hinweg: ein Testdaten-Lead belegt die Nummer auch in der Ansicht „Echtdaten“.
   const cross = buildSummary(raw({ leads: [lead({ phoneGroup: 1, storedPhoneGroup: 1 }), lead({ phoneGroup: 1, storedPhoneGroup: 1, test: true, reservedUntil: iso(10) })] }), NOW, 'real');
   assert.equal(cross.queue.dialableNow, 0);
+});
+
+test('#787 Firmensperre: gilt über den Filter hinweg, ein vereinbarter Rückruf zählt als gesperrt', () => {
+  const s = buildSummary(raw({ leads: [
+    lead({ companies: ['recTESTFIRMA00001'] }),
+    lead({ companies: ['recTESTFIRMA00001'], nextStep: 'callback_agreed', callbackAt: iso(-5) }),
+    lead({ companies: ['recTESTFIRMA00001'], dnc: true, test: true }),
+  ] }), NOW, 'real');
+  assert.equal(s.queue.dialableNow + s.queue.waiting, 0);
+  assert.equal(s.queue.callbacksBlocked, 1);
 });
 
 test('#524 Takt des Dispatchers: außerhalb Mo–Fr 8–18 Uhr (Europe/Berlin) nicht „Wählbereit“, auch bei weiterer Anrufzeit', () => {

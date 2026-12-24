@@ -253,6 +253,8 @@ export function toLead({ id, fields: f }: AirtableRecord, groupOf?: PhoneGroups 
     reviewDecision: text(f, 'Prüfung Entscheidung'),
     phoneGroup: group(text(f, 'Telefon')),
     storedPhoneGroup: group(text(f, 'Telefon normalisiert')),
+    companies: links(f, 'Firma (Datensatz)'),
+    companyKey: text(f, 'Firmen-Schlüssel').trim(),
   };
 }
 
@@ -327,7 +329,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
     fields: [
       'Firma', 'Status', 'Nächster Schritt', 'Rückruf am', 'Wählbar', 'DNC', 'Telefon', 'Telefon normalisiert', 'Eligibility Status', 'Versuche',
       'Letzter Versuch', 'Nächster Versuch', 'Reserviert bis', 'Slot', 'Fehlernotiz', 'Testdaten', 'Kampagne',
-      'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung',
+      'Eligibility Gründe', 'Geprüft am', 'Prüfung Entscheidung', 'Firma (Datensatz)', 'Firmen-Schlüssel',
     ],
     maxPages: MAX_PAGES.leads,
   });

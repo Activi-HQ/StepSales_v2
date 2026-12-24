@@ -9,6 +9,8 @@
 // Nicht gespiegelt: ob die Kampagne einen gültigen Leitfaden hat (eigene Tabelle,
 // kostet je Abruf eine Airtable-Anfrage mehr), die Aufteilung der Leitungen nach
 // „Anteil Leitungen %“ über 0 und der Stopp nach drei Fehlschlägen in Folge.
+// Von der Firmensperre (#687, #787) gilt hier nur der Teil aus gesperrten Leads. Eine Firma, die nur in der Tabelle
+// `Firmen` auf DNC steht (von Hand, ohne gesperrten Lead), sieht das Dashboard nicht: ebenfalls eine Anfrage mehr.
 
 import type { Call, CallStats, Campaign, Lead, Raw, ReasonCode, Scope, Summary, TestOnlyReason } from './types.ts';
 
@@ -250,8 +252,16 @@ export function buildSummary(raw: Raw, now: Date, scope: Scope): Summary {
     const c = l.campaign ? campaigns.get(l.campaign) : undefined;
     return !!c && c.complete !== false && !(typeof c.lineShare === 'number' && c.lineShare <= 0);
   };
+  // #787: Firmensperre wie `companyBlocked` im Dispatcher (#687), über alle Leads, unabhängig vom Filter.
+  const blockedLeads = raw.leads.filter((l) => l.dnc || l.status === 'dnc');
+  const blockedCompanies = new Set(blockedLeads.flatMap((l) => l.companies));
+  const blockedPhones = new Set(blockedLeads.map((l) => l.phoneGroup).filter((g) => g != null));
+  const blockedKeys = new Set(blockedLeads.map((l) => l.companyKey).filter(Boolean));
+  const companyBlocked = (l: Lead): boolean => (l.phoneGroup != null && blockedPhones.has(l.phoneGroup))
+    || l.companies.some((id) => blockedCompanies.has(id))
+    || (l.reviewDecision !== 'freigegeben' && blockedKeys.has(l.companyKey));
   const mayDial = (l: Lead): boolean =>
-    l.dialable && !l.dnc && l.hasPhone && !NO_DIAL_STATUS.has(l.status) && l.attempts < maxAttempts
+    l.dialable && !l.dnc && !companyBlocked(l) && l.hasPhone && !NO_DIAL_STATUS.has(l.status) && l.attempts < maxAttempts
     && (l.test || l.eligibility === 'eligible') && (!mode.testOnly || l.test) && campaignRunning(l) && campaignUsable(l);
 
   // #524 (M21) Tageslimit je Kampagne: Anrufe von heute (Datum in Config.timezone), über alle Leads, unabhängig vom Filter.
