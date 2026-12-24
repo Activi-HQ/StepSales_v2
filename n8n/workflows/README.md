@@ -4,6 +4,18 @@ Stand: 2026-12-22 (Alert und Tagesbericht veröffentlicht) · Stand je Workflow 
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
+## Stand in n8n: Rückstand auf `main` `c960d6b` (2026-12-24, #281)
+
+Freigabe je Schritt: Adel im Chat, 2026-12-24 („bestätige“). Uhrzeiten in Europe/Sarajevo. Die Abschnitte „Quelltext weiter als n8n“ darunter gelten nur noch für Workflows, die hier nicht stehen.
+
+| Workflow | Vorher (Rückweg) | Nachher | Vergleich mit `compare_export.mjs` |
+| --- | --- | --- | --- |
+| Agent-Tools `RxfOpzUAF6C7yyoa`, aktiv | `12cfa752-0c3d-4446-a19f-e108d935d76c` | `26c6f6d2-dbe8-46db-bb71-77d30d888cb6`, veröffentlicht 10:47 Uhr | Code 30/30, Nodes 90/90, Verbindungen 108/108, Gruppen 11/11, Notiz 1/1; 56 Abweichungen ohne Wirkung: Der Editor ergänzt `conditions.options.version: 1` und leeres `options` |
+
+- **Weg:** Import im Editor, danach `update_workflow` für Standardwerte und Gruppen. Credentials wie vorher; der Editor hat `binaryMode: separate` in die Einstellungen geschrieben.
+- **Geprüft:** zwei Läufe mit erfundenen Daten (`test_workflow`, ohne Airtable): `report_call_quality` und `kanaele_empfehlen`. Der Webhook antwortet ohne Secret mit 403.
+- **Nicht geprüft:** ein echter Anruf und die übrigen Tools. `report_call_quality` und offene Fragen kommen erst mit dem nächsten Agent-Deploy.
+
 ## Quelltext weiter als n8n: Offene Fragen (#611, 2026-12-23)
 
 Nur Quelltext, **nicht in n8n**, Airtable-Feld am 2026-12-24 angelegt.
