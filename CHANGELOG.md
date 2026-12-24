@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #499 (2026-12-24, nur Quelltext, nicht deployt; Entscheidung und Wortlaut Denis): Die Agentin darf das Alter der Anzeige und „mehrere Anzeigen“ nennen, ohne Zahl. Neuer Prompt-Abschnitt „Angaben zur Anzeige“, zwei Zeilen im Datenblock. Tests: `test_kurzbrief.py`; Doku: `docs/testing/CHANGELOG.md`, Verträge, `docs/technik/`.
 - #281 (2026-12-24, n8n, Freigabe Adel): „Follow-up-Sequenz“, „TheirStack-Import“ und „Lead-Quellen (TheirStack)“ auf den Stand von `main` gebracht (#440, #499, #217). Bleiben inaktiv, kein Lauf. Versionen und Rückweg: `n8n/workflows/README.md`.
 - #281 (2026-12-24, n8n live, „bestätige“ von Adel): „Agent-Tools“, „Tagesbericht“, „Dispatcher“ und „Inbound“ auf `main` `c960d6b` gebracht und veröffentlicht (#313, #440, #499, #597, #611). Versionen, Rückweg und Prüfungen: `n8n/workflows/README.md`. Kein Agent-Deploy, `dial_enabled` unverändert `false`.
 - #281 (2026-12-24, Airtable live, „bestätige“ von Adel): elf leere Felder angelegt. `Anrufe`: `Offene Fragen` (#611) und die acht Felder zur Gesprächsqualität (#313); `Stellenanzeigen`: `Anzahl Anzeigen 30 Tage` und `Anzahl Anzeigen Stand` (#499). Echte Feld-IDs in `airtable/schema.json`, Doku nachgezogen. n8n, Agent und Dashboard sind noch nicht übernommen bzw. deployt.

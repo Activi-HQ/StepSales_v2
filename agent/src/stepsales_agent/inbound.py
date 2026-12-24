@@ -166,7 +166,7 @@ def _lines(value: Any) -> list[str]:
 
 
 # Fremder Anzeigentext, Link und die TheirStack-Fakten (#499) gehen nur über den Datenblock in
-# den Prompt, nicht roh als Tool-Ergebnis ans Modell; ihre Prompt-Zeile ist noch offen.
+# den Prompt, nicht roh als Tool-Ergebnis ans Modell: Die Agentin soll keine Zahl nennen.
 _AD_KEYS = ("anzeigen_text", "anzeigen_url", "anzeigen_anzahl_30_tage", "anzeigen_anzahl_stand")
 
 
