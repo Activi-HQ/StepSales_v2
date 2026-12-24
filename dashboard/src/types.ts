@@ -43,6 +43,10 @@ export interface Lead {
   phoneGroup: number | null;
   /** Wie phoneGroup, aus Leads.Telefon normalisiert: damit sperrt der Dispatcher eine Nummer, die gerade oder vor Kurzem gewählt wurde. */
   storedPhoneGroup: number | null;
+  /** Record-IDs aus Leads.Firma (Datensatz), für die Firmensperre (#787). */
+  companies: string[];
+  /** Leads.Firmen-Schlüssel, für die Firmensperre (#787); '' = keiner. */
+  companyKey: string;
 }
 
 /** Kampagne, soweit der Dispatcher sie zum Wählen prüft (#212). */

@@ -301,7 +301,7 @@ Regeln:
     | --- | --- |
     | Config | `Schlüssel`, `Wert` |
     | Kanäle | `Kanal`; in der Formel `Aktiv`, `Einkauf netto`, `Listenpreis SC`, `Verkaufspreis netto` (#219, #460) |
-    | Leads | `Firma`, `Status`, `Nächster Schritt`, `Rückruf am`, `Wählbar`, `DNC`, `Telefon` (nur „wählbar“ und eine Gruppen-Nummer für doppelte Nummern, die Nummer selbst nicht), `Telefon normalisiert` (ebenso, seit #524), `Eligibility Status`, `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung` (alle drei seit #288), `Versuche`, `Letzter Versuch`, `Nächster Versuch`, `Reserviert bis`, `Slot`, `Fehlernotiz`, `Testdaten` |
+    | Leads | `Firma`, `Status`, `Nächster Schritt`, `Rückruf am`, `Wählbar`, `DNC`, `Telefon` (nur „wählbar“ und eine Gruppen-Nummer für doppelte Nummern, die Nummer selbst nicht), `Telefon normalisiert` (ebenso, seit #524), `Eligibility Status`, `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung` (alle drei seit #288), `Firma (Datensatz)`, `Firmen-Schlüssel` (beide seit #787, für die Firmensperre), `Versuche`, `Letzter Versuch`, `Nächster Versuch`, `Reserviert bis`, `Slot`, `Fehlernotiz`, `Testdaten` |
     | Anrufe | `Start`, `Ergebnis`, `Agent`, `Testdaten` |
     | Anrufe, zusätzlich seit #313 (Kachel „Gesprächsqualität“) | `LiveKit Session-ID`, `Antwortzeit Median ms`, `Antwortzeit Max ms`, `Antwortzeit Messwerte`, `Antworten Agentin`, `Überlappungen`, `Tool-Fehler`, `Tool-Ausfälle` |
     | Angebote | `Status`, `Endpreis`, `Gültig bis`, `Testdaten` |

@@ -86,7 +86,7 @@ Zustand von LiveKit (Gespräche jetzt), n8n (Workflows aktiv, Fehler in 24 h), A
 | Später geplant | nächster Versuch liegt in der Zukunft | – |
 | Rückrufe fällig | vereinbarte Rückrufe, deren Zeit erreicht ist; „länger als 60 Minuten überfällig“ zählt extra | Überfällige ansehen: Läuft der Wählbetrieb? Ist die Kampagne pausiert? |
 | Rückrufe geplant | Zeitpunkt noch nicht erreicht | – |
-| **Rückruf vereinbart, Lead gesperrt** | Der Kunde erwartet einen Anruf, der Lead hat aber `Wählbar` = aus | **Prüfen.** Wird nicht angerufen ([04](04-leads-rueckrufe-dnc.md)) |
+| **Rückruf vereinbart, Lead gesperrt** | Der Kunde erwartet einen Anruf, der Lead hat aber `Wählbar` = aus oder die Firma ist über einen anderen Lead gesperrt (DNC) | **Prüfen.** Wird nicht angerufen ([04](04-leads-rueckrufe-dnc.md)) |
 | Zweittermine | Leads mit vereinbartem Zweittermin | – |
 
 ### Leads in Prüfung
