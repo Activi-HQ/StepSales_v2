@@ -145,7 +145,13 @@ Karte „Steuerung“ (`src/control.ts`). Fünf Schalter: Wählbetrieb (`Config.
 
 **Kill-Switch immer erreichbar (#524, M20).** „Ausschalten“ steht in der Zeile „Wählbetrieb“ immer da: bei „an“, bei „aus“ (neben „Einschalten“) und auch, wenn die Auswahl der Karte (`/api/control/options`) nicht lesbar ist. Dann zeigt die Karte nur diese Zeile mit dem Stand „unbekannt“. Die Karte lädt beim Start, nach jedem Klick, über „Aktualisieren“ und wenn der Tab wieder sichtbar wird. Im 60-Sekunden-Takt lädt sie nur, wenn die Übersicht eine Änderung an Wählbetrieb oder Leitungen zeigt oder der letzte Abruf der Auswahl gescheitert ist (`watchControl` in `public/app.js`): Ein fremder Kill-Switch steht so nach spätestens einem Takt in der Karte, ohne dass jeder Takt drei weitere Airtable-Anfragen kostet. Eine fremde Änderung an Kampagne, Scraping oder Hormon-Modul erscheint erst bei Tab-Rückkehr oder „Aktualisieren“. Steht `dial_enabled` doppelt in Config, setzt „Ausschalten“ jede Zeile auf `false` (vorher 409, G14); „Einschalten“ bleibt dann gesperrt (`config_key_duplicate`). Bei doppeltem Schlüssel liest der Worker nach dem Schreiben neu und schreibt, was dann noch nicht aus ist, ein zweites Mal (auch eine Zeile, die inzwischen dazukam). Erfolg meldet er nur, wenn jede Zeile auf `false` steht; sonst steht im Fehler-Log „nur zum Teil ausgeführt“, „nicht ausgeführt“ oder, nach einer Zeitüberschreitung, „Ausführung unklar“. Beim Teilstand antwortet der Worker mit `change_partial`, und die Karte fordert auf, „Ausschalten“ noch einmal zu drücken und Config zu prüfen.
 
-Geschrieben wird nur mit dem eigenen Secret `AIRTABLE_WRITE_TOKEN`, getrennt vom Lese-Token `AIRTABLE_TOKEN`. Ohne ihn zeigt die Karte nur an, und `/api/control` antwortet 503. Grenzen und Reihenfolge der Schalter (erst der Eintrag im Fehler-Log, dann die Änderung; #364) stehen im Runbook, „Stufe 3: Steuerung“. Außer `/api/control` nimmt der Worker nur `GET` und `HEAD` an.
+Geschrieben wird nur mit dem eigenen Secret `AIRTABLE_WRITE_TOKEN`, getrennt vom Lese-Token `AIRTABLE_TOKEN`. Ohne ihn zeigt die Karte nur an, und `/api/control` antwortet 503. Grenzen und Reihenfolge der Schalter (erst der Eintrag im Fehler-Log, dann die Änderung; #364) stehen im Runbook, „Stufe 3: Steuerung“. Außer `/api/control` und `/api/campaign-import` nimmt der Worker nur `GET` und `HEAD` an.
+
+## Kampagne aus Datei anlegen (#245)
+
+Nur Quelltext, nicht deployt. Karte auf der Seite „Kampagnen“ (`public/import.js`), Adresse `/api/campaign-import` (`src/campaign-import.ts`), mit demselben Schutz wie die Schalter. Ablauf: Datei wählen, „Prüfen“ (schreibt nichts), Vorschau, Rückfrage, dann „Entwurf anlegen“ oder, wenn es die Kampagne schon als Entwurf gibt, „Fehlendes ergänzen“. Überschreiben gibt es nicht.
+
+Der Worker reicht die Datei an den n8n-Webhook „Kampagnen-Import“ weiter ([Vertrag](../docs/contracts/kampagnen-import.md)); geprüft und geschrieben wird dort. Wer auslöst, kommt aus der Anmeldung (`KAMPAGNEN_IMPORT_PERSONEN`), nie aus der Anfrage. Kommt auf einen Schreiblauf keine lesbare Antwort, heißt es „Ausgang unbekannt“, und vor dem nächsten Schreiben ist eine neue Prüfung nötig. Grenze: Der Knopf ist nur im eigenen Browser gesperrt; zwei Personen dürfen nicht gleichzeitig importieren. Einrichten: Runbook, „Kampagne aus Datei anlegen“.
 
 ## Leads in Prüfung entscheiden (#288, Schritt 2)
 
@@ -236,6 +242,7 @@ src/live.ts       Karte „Systeme live“: LiveKit, n8n, Apify, Stripe, je Quel
 src/watch.ts      Wächter im Zeitplan: Ausfälle an Telegram, abgestürzte Workflows ins Fehler-Log (#696)
 src/control.ts    Karte „Steuerung“: fünf Schalter, Prüfung, Schreiben mit AIRTABLE_WRITE_TOKEN, Protokoll im Fehler-Log (#221)
 src/review.ts     Leads in Prüfung freigeben und ablehnen: Prüfung an frischen Daten, Protokoll, Schreiben, Rücknahme (#288)
+src/campaign-import.ts  Kampagnen-Import: reicht die Aufnahme-Datei an den n8n-Webhook weiter (#245)
 src/pages.ts      Auswertung der Seiten Kampagnen, Leads, Scraping, Fehler und Alerts als reine Funktionen (#222)
 src/page-routes.ts  Antworten der Seiten: /api/campaigns, /api/leads, /api/lead, /api/scraping, /api/alerts; Zwischenspeicher der Zusatztabellen
 src/inflight.ts   Laufende Abrufe teilen: gleichzeitige Anfragen lesen dieselben Tabellen nur einmal
@@ -277,6 +284,8 @@ Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TO
 | `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen; je Adresse optional die voreingestellte Sprache (`adresse=bs`, `=en`, `=de`) |
 | `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3) und die Knöpfe der Karte „Leads in Prüfung“. Fehlt er: nur Anzeige |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY` | Secret, optional | Karte „Systeme live“ (Stufe 2). Fehlt einer: diese Quelle „Nicht eingerichtet“ |
+| `KAMPAGNEN_IMPORT_SECRET` | Secret, optional | Wert der n8n-Credential „StepSales Kampagnen-Import Secret“ (#245). Fehlt er: „noch nicht eingerichtet“ |
+| `KAMPAGNEN_IMPORT_PERSONEN` | Secret, optional | Name für das Protokoll je Adresse, genau `Denis` oder `Adel`: `a@example.com=Adel,b@example.com=Denis` (#245). Fehlt die Adresse: nur prüfen |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Secret, optional | Wächter (#696). Ohne sie schreibt er abgestürzte Workflows weiter ins Fehler-Log, meldet Ausfälle aber nur im Worker-Log |
 | `AIRTABLE_BASE_ID`, `AIRTABLE_API_URL`, `CACHE_TTL_SECONDS`, `N8N_API_URL`, `N8N_NAME_PREFIX`, `LIVEKIT_URL` | Variable in `wrangler.jsonc` | keine Geheimnisse |
 | `DEV_NO_AUTH` | Variable, immer `false` | nur `.dev.vars` setzt sie lokal auf `true` |

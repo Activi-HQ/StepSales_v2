@@ -257,6 +257,18 @@
         </table>
       </div>
     </section>
+    <section class="card" aria-labelledby="import-title">
+      <h2 id="import-title" data-i18n="import.title">Kampagne aus Datei anlegen</h2>
+      <p class="card-sub" data-i18n="import.sub">Prüfen schreibt nichts. Danach entsteht ein Entwurf: Er ruft niemanden an, und vorhandene Werte werden nie überschrieben.</p>
+      <div class="filters filters-inner">
+        <label class="field"><span class="visually-hidden" data-i18n="import.file">Aufnahme-Datei (JSON)</span><input type="file" id="import-file" accept=".json,application/json"></label>
+        <label><input type="checkbox" id="import-test"> <span data-i18n="import.test">Als Testdaten kennzeichnen</span></label>
+        <button type="button" class="button" id="import-check" data-i18n="import.check">Prüfen</button>
+      </div>
+      <p id="import-status" class="import-status" role="status"></p>
+      <div id="import-result"></div>
+      <button type="button" class="button import-write" id="import-write" hidden></button>
+    </section>
     <section class="grid-2" id="camp-cards"></section>
     <section class="card">
       <h2 data-i18n="budget.title">Kosten und Budget im Monat</h2>
@@ -570,6 +582,7 @@
   <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
   <script src="/i18n.js" defer></script>
   <script src="/pages.js" defer></script>
+  <script src="/import.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>

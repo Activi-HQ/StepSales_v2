@@ -118,6 +118,7 @@ function setLang(lang, remember) {
   overviewBanners(state.data, state.fetchError);
   renderAge();
   setText('viewer', state.viewer ? t('app.viewer', { email: state.viewer }) : '');
+  if (typeof drawImport === 'function') drawImport(); // fehlt import.js, fehlt nur der Import (#245)
   if (typeof afterLang === 'function') afterLang(); // fehlt pages.js, läuft die Übersicht ohne die Seiten
 }
 
