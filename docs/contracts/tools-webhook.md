@@ -53,7 +53,7 @@ Nie ein Agent-Tool: Zahlung als bezahlt markieren ([ADR-0006](../adr/0006-zahlun
 
 ## Gesprächsqualität am Gesprächsende: `report_call_quality` (#313)
 
-**In n8n seit 2026-12-24, Agent noch nicht deployt.** Kein Modell-Tool und keine Prompt-Änderung: Der Agent-Code bildet die Kennzahlen am Gesprächsende und schickt sie über denselben Tools-Webhook und ToolsClient (Idempotency-Key `<call_id>:report_call_quality:<seq>`, seq fortlaufend je Anruf). `log_call_outcome` läuft meist mitten im Gespräch; der passende Ort ist `on_session_end` (`session_tags.py`). Der Tools-Client ist dort noch offen und wird erst danach in `on_shutdown` geschlossen. Scheitert die Meldung, wird sie geloggt und verschluckt; das Gespräch und die Session Tags laufen weiter.
+**In n8n und im Agent seit 2026-12-24 live; im Web-Test simuliert, also noch ohne echte Werte.** Kein Modell-Tool und keine Prompt-Änderung: Der Agent-Code bildet die Kennzahlen am Gesprächsende und schickt sie über denselben Tools-Webhook und ToolsClient (Idempotency-Key `<call_id>:report_call_quality:<seq>`, seq fortlaufend je Anruf). `log_call_outcome` läuft meist mitten im Gespräch; der passende Ort ist `on_session_end` (`session_tags.py`). Der Tools-Client ist dort noch offen und wird erst danach in `on_shutdown` geschlossen. Scheitert die Meldung, wird sie geloggt und verschluckt; das Gespräch und die Session Tags laufen weiter.
 
 **Argumente (`args`) – nur Zahlen und Session-ID:**
 

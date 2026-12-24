@@ -25,7 +25,7 @@ Drei inaktive Workflows, Quelltext von `main` `3d4fa38` (Workflow-Quelltext glei
 
 - **Weg:** Import im Editor, danach `update_workflow` für Standardwerte und Gruppen; bei der Follow-up-Sequenz nur `update_workflow` mit sechs Operationen, beim Dispatcher nur `update_workflow` mit zwei Operationen. Credentials wie vorher; der Editor hat bei Agent-Tools, Tagesbericht und Inbound `binaryMode: separate` in die Einstellungen geschrieben.
 - **Geprüft:** Läufe mit erfundenen Daten (`test_workflow`, ohne Airtable, Mail und Telegram): Agent-Tools `report_call_quality` und `kanaele_empfehlen`, Tagesbericht mit offener Frage und Gesprächsqualität, Inbound `lookup_caller` mit Anzahl Anzeigen. Der Webhook von Agent-Tools antwortet ohne Secret mit 403.
-- **Nicht geprüft:** ein Lauf der drei inaktiven Workflows, ein echter Anruf, die übrigen Tools und die zwei geänderten Nodes im Dispatcher (`dial_enabled` ist `false`, der Lauf endet vorher). `report_call_quality` und offene Fragen kommen erst mit dem nächsten Agent-Deploy.
+- **Nicht geprüft:** ein Lauf der drei inaktiven Workflows, ein echter Anruf, die übrigen Tools und die zwei geänderten Nodes im Dispatcher (`dial_enabled` ist `false`, der Lauf endet vorher). Der Agent dazu ist seit 2026-12-24 deployt, simuliert die Tools aber im Web-Test; `report_call_quality` und offene Fragen kommen erst im Telefonie-Betrieb an.
 
 ## In n8n übernommen: Offene Fragen (#611, 2026-12-23)
 
