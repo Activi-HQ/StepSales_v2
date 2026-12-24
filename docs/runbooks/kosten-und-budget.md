@@ -10,7 +10,14 @@ Stand: 2026-12-14 · Dashboard deployt (16:03 Uhr, `main` `28e22bf`), Tagesberic
 ## Offen (nicht erfunden)
 
 - **Preise und Budgets entscheidet Denis** (#73, Punkt 8; Entscheidung vom 2026-12-22, 13:29 Uhr: erst nach dem Pilot). Alle zwölf Schlüssel `kosten_*` und `budget_*` sind leer und in Airtable nicht angelegt. Ohne Wert zeigt das Dashboard einen Strich und der Tagesbericht keine Zeile; es gibt keinen Alert.
-- **Offizielle Preislisten nicht gelesen.** Am 2026-12-10 waren die Preisseiten von LiveKit, OpenAI, sipgate, TheirStack, Stripe und Apify aus der Arbeitsumgebung nicht erreichbar (Netz gesperrt). Im Repo steht deshalb kein Preis. Wer die Werte einträgt, liest sie auf der jeweiligen Preisseite nach und vermerkt das Datum im Issue.
+- **Preislisten gelesen am 2026-12-24** (Vorschlag, von Denis nicht freigegeben, nicht in Airtable):
+
+  | Schlüssel | Vorschlag | Quelle und Rechnung |
+  | --- | --- | --- |
+  | `kosten_livekit_usd_je_min` | 0.024 | LiveKit-Preisliste (über den LiveKit-Zugang gelesen, Tarif Ship oder Scale): Agent 0,01 + SIP 0,004 + Aufzeichnung und Protokolle etwa 0,01. Freiminuten des Tarifs sind nicht abgezogen, also eher zu hoch |
+  | `kosten_openai_usd_je_min` | 0.05 | [OpenAI](https://developers.openai.com/docs/pricing): `gpt-live-1.2` 0,05 je aktive Minute. Die Kosten des Backend-Modells `gpt-6-luna` kommen dazu und sind nicht gemessen, also Untergrenze |
+  | `kosten_stripe_prozent` / `kosten_stripe_fix_eur` | 1.9 / 0.25 | [Stripe Deutschland](https://stripe.com/en-DE/pricing): Karte aus dem EWR 1,5 % + 0,25 €, dazu 0,4 % je bezahlter Rechnung. Andere Karten kosten mehr |
+  | `kosten_telefonie_usd_je_min` | offen | sipgate: hängt vom Tarif ab, der nicht im Repo steht |
 - Rundet ein Anbieter auf ganze Minuten auf, ist die gerechnete Zahl eine Untergrenze (die Rechnung nimmt die Sekunden genau).
 
 ## Quelle jeder Zahl
