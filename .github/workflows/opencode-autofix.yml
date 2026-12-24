@@ -34,7 +34,10 @@ jobs:
         run: |
           set -euo pipefail
           RELEVANT='["Tests und ruff (agent, n8n-Code-Nodes)","Dashboard (Typen, Tests, Probe-Build)","Code-Prüfung (ruff, Regelgruppe S)"]'
-          prs=$(gh pr list --repo "$GH_REPO" --state open --author dsactivi-2 --base main --limit 100 --json number,isDraft,headRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup)
+          if ! prs=$(gh pr list --repo "$GH_REPO" --state open --author dsactivi-2 --base main --limit 100 --json number,isDraft,headRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup); then
+            echo "::error::PR-Liste konnte nicht gelesen werden." >&2
+            exit 1
+          fi
           while IFS= read -r pr; do
             nr=$(jq -r '.number' <<< "$pr")
             sha=$(jq -r '.headRefOid' <<< "$pr")
@@ -55,8 +58,12 @@ jobs:
             [ -n "$grund" ] || continue
 
             # Titel: "OpenCode #<PR>: Autofix <grund> <sha>". Laufende, Cooldown und Gesamtlimit gelten je PR,
-            # das Versuchslimit zusätzlich je PR-Commit.
-            runs=$(gh run list --repo "$GH_REPO" --workflow opencode.yml --event workflow_dispatch --limit 200 --json status,displayTitle,createdAt)
+            # das Versuchslimit zusätzlich je PR-Commit. Die Läufe werden über alle API-Seiten geladen.
+            if ! runs_raw=$(gh api --paginate --slurp "repos/$GH_REPO/actions/workflows/opencode.yml/runs?per_page=100"); then
+              echo "::warning::Laufstatus von opencode.yml für PR #$nr nicht lesbar; übersprungen."
+              continue
+            fi
+            runs=$(jq '[.[]? | (.workflow_runs // [])[] | {status: ((.status // "") | ascii_downcase), displayTitle: (.display_title // ""), createdAt: (.created_at // "")}]' <<< "$runs_raw")
             all_pr_runs=$(jq --arg prefix "OpenCode #$nr:" '
               [.[] | select((.displayTitle // "") | startswith($prefix))]
             ' <<< "$runs")
@@ -79,5 +86,8 @@ jobs:
             fi
 
             echo "PR #$nr ($grund): starte OpenCode für $sha"
-            gh workflow run opencode.yml --repo "$GH_REPO" --ref main -f pr="$nr" -f autofix="$grund" -f sha="$sha"
+            if ! gh workflow run opencode.yml --repo "$GH_REPO" --ref main -f pr="$nr" -f autofix="$grund" -f sha="$sha"; then
+              echo "::warning::Autofix für PR #$nr konnte nicht gestartet werden."
+              continue
+            fi
           done < <(jq -c '.[] | select(.isDraft != true and .headRefName != "main" and .headRefName != "master")' <<< "$prs")

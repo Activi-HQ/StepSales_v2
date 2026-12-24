@@ -21,10 +21,14 @@ case "$1 $2" in
   "pr list")
     cat "$FAKE/prs.json"
     ;;
-  "run list")
-    [ -f "$FAKE/runs.json" ] && cat "$FAKE/runs.json" || echo '[]'
+  "api --paginate")
+    if [ -f "$FAKE/fail-runs" ]; then exit 1; fi
+    cat "$FAKE/runs.json"
     ;;
   "workflow run")
+    case "$*" in
+      *"pr=730 "*) [ -f "$FAKE/fail-workflow-730" ] && exit 1 ;;
+    esac
     echo "$*" >> "$FAKE/log"
     ;;
   *)
@@ -56,15 +60,40 @@ def _pr(
     }
 
 
-def _run(tmp_path: Path, prs: list[dict], runs: list[dict] | None = None) -> list[str]:
+def _api_runs(runs: list[dict]) -> dict:
+    return {
+        "workflow_runs": [
+            {
+                "status": run.get("status", ""),
+                "display_title": run.get("displayTitle", ""),
+                "created_at": run.get("createdAt", ""),
+            }
+            for run in runs
+        ]
+    }
+
+
+def _run(
+    tmp_path: Path,
+    prs: list[dict],
+    runs: list[dict] | None = None,
+    *,
+    pages: list[list[dict]] | None = None,
+) -> list[str]:
     script = textwrap.dedent(WORKFLOW.read_text(encoding="utf-8").split("run: |\n")[1])
     gh = tmp_path / "gh"
     gh.write_text(FAKE_GH, encoding="utf-8")
     gh.chmod(0o755)
     (tmp_path / "prs.json").write_text(json.dumps(prs), encoding="utf-8")
     (tmp_path / "log").unlink(missing_ok=True)
-    if runs is not None:
-        (tmp_path / "runs.json").write_text(json.dumps(runs), encoding="utf-8")
+    if pages is not None:
+        (tmp_path / "runs.json").write_text(
+            json.dumps([_api_runs(p) for p in pages]), encoding="utf-8"
+        )
+    elif runs is not None:
+        (tmp_path / "runs.json").write_text(json.dumps([_api_runs(runs)]), encoding="utf-8")
+    else:
+        (tmp_path / "runs.json").write_text("[]", encoding="utf-8")
     env = {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
         "FAKE": str(tmp_path),
@@ -337,6 +366,39 @@ def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_
             },
             False,
         ),
+        (
+            {
+                "state": "open",
+                "merged": False,
+                "draft": True,
+                "user": {"login": "dsactivi-2", "type": "User"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "feat/x"},
+            },
+            False,
+        ),
+        (
+            {
+                "state": "open",
+                "merged": False,
+                "draft": False,
+                "user": {"login": "dsactivi-2", "type": "User"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "main"},
+            },
+            False,
+        ),
+        (
+            {
+                "state": "open",
+                "merged": False,
+                "draft": False,
+                "user": {"login": "dsactivi-2", "type": "User"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "master"},
+            },
+            False,
+        ),
     ],
 )
 def test_dispatch_guard_allows_only_open_owner_prs_from_same_repo(
@@ -347,7 +409,9 @@ def test_dispatch_guard_allows_only_open_owner_prs_from_same_repo(
     script = textwrap.dedent(guard.split("run: |\n")[1].split("\n  # Hier läuft")[0])
     fake = tmp_path / "gh"
     fake.write_text(
-        '#!/usr/bin/env bash\n[ "$1" = api ] || exit 2\ncat "$FAKE/pr.json"\n',
+        '#!/usr/bin/env bash\n[ "$1" = api ] || exit 2\n'
+        '[ "$2" = "repos/dsactivi-2/StepSales_v2/pulls/730" ] || exit 2\n'
+        'cat "$FAKE/pr.json"\n',
         encoding="utf-8",
     )
     fake.chmod(0o755)
