@@ -19,6 +19,16 @@ Freigabe je Schritt: Adel im Chat, 2026-12-24 („bestätige“). Uhrzeiten in E
 
 **Agent-Tools danach auf `main` `94b8107` (#640, zweiter Fix, „bestätige“ Adel, Chat, 2026-12-24):** veröffentlicht 15:27 Uhr, Version `db7cfbf8-95a7-4f94-a86f-e7e192c14957`, Rückweg `d090d3d7-df54-4831-b959-0d6518b20470`. Geändert ist nur der Code in „Outcome: decide“ (kein neuer Kaltanruf nach Kaufzusage oder Rechnung), per `update_workflow` mit einer Operation. `compare_export.mjs`: Code 30/30, sonst wie in der Tabelle. Geprüft mit `test_workflow` und erfundenen Daten: `no_answer` bei `verbally_closed` schaltet `Wählbar` aus und plant keinen Anruf, bei `reached` wird wie bisher neu geplant. Der Webhook antwortet ohne Secret mit 403. Nicht geprüft: `voicemail`, `payment_pending` und eingehende Anrufe in n8n (dafür gibt es Tests im Repo) und ein echter Anruf.
 
+**„Agent-Tools“, „Dispatcher“ und „Inbound“ danach auf `main` `5287389` (#460, PR #779, „bestätige“ Adel, Chat, 2026-12-24):** veröffentlicht 15:43 Uhr. Übernommen per Import im Editor, danach Standardwerte und Gruppen per `update_workflow` zurückgesetzt. Credentials, Verbindungen und Einstellungen sonst unverändert; der Editor hat neue Node-IDs vergeben.
+
+| Workflow | Vorher (Rückweg) | Nachher | Vergleich mit `compare_export.mjs` |
+| --- | --- | --- | --- |
+| Agent-Tools | `db7cfbf8-95a7-4f94-a86f-e7e192c14957` | `08c483fd-f84a-482b-b2b7-72f8a1d46643` | Code 30/30, Nodes 92/92, Verbindungen 110/110, Gruppen 11/11; 58 Abweichungen ohne Wirkung wie oben |
+| Dispatcher | `08ff7306-fb26-4026-8d0e-deb8a59356a6` | `1de0ab9f-c4ad-43f4-8cb2-b6f424fa8fcc` | Code 9/9, Nodes 36/36, Verbindungen 35/35, Gruppen 5/5; 4 Abweichungen ohne Wirkung (leeres `options`) |
+| Inbound | `04cecbe7-c273-4218-a8f4-1cf16ee59ac7` | `3f8b489a-2240-4db8-83a4-6c84fe626c4e` | Code 12/12, Nodes 38/38, Verbindungen 42/42; ohne Wirkung wie oben, dazu die vier Gruppen nur in n8n |
+
+Geprüft mit `test_workflow` und erfundenen Daten (alle Airtable-Zugriffe, Mails und der Dispatch simuliert): `kanaele_empfehlen` und `kanal_suchen` nennen 5 % (Aktion 5, Deckel 10), `create_offer` lehnt 6 % ab und rechnet bei 5 % 980 → 931, `lookup_caller` liefert `angebot`, der Dispatcher nimmt bei Aktion 20 und Deckel 10 die 10. Der Einkaufspreis steht in keiner dieser Ausgaben an den Agent. Nach dem Veröffentlichen: Webhooks ohne Secret 403, der erste Lauf des Dispatchers nach Zeitplan (15:44 Uhr) ohne Fehler, `dial_enabled` unverändert. Nicht geprüft: ein echter Anruf, `link_inbound_call` und `create_inbound_lead` in n8n (Tests im Repo).
+
 Drei inaktive Workflows, Quelltext von `main` `3d4fa38` (Workflow-Quelltext gleich `c960d6b`), 11:03 bis 11:07 Uhr. Nicht veröffentlicht, nicht aktiviert, kein Lauf:
 
 | Workflow | Vorher (Rückweg) | Nachher | Vergleich mit `compare_export.mjs` |

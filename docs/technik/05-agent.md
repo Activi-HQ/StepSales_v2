@@ -2,7 +2,7 @@
 
 - **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“.
 - **Quelle:** [`agent/src/stepsales_agent/`](../../agent/src/stepsales_agent/), [`agent/pyproject.toml`](../../agent/pyproject.toml), [`agent/Dockerfile`](../../agent/Dockerfile), [`.env.example`](../../.env.example) auf `main`, Commit `cb51c8f`.
-- **Nicht geprüft:** Welche Version auf LiveKit Cloud läuft. Laut [`docs/runbooks/deploy.md`](../runbooks/deploy.md) sind beide Agents am 2026-12-24 von `ffbb283` deployt, mit dem Kampagnen-Teil (#281); der Abgleich von n8n mit dem Quelltext ist #283. Der Stand von n8n steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“).
+- **Nicht geprüft:** Welche Version auf LiveKit Cloud läuft. Laut [`docs/runbooks/deploy.md`](../runbooks/deploy.md) sind beide Agents am 2026-12-24 von `5287389` deployt, mit dem Kampagnen-Teil (#281); der Abgleich von n8n mit dem Quelltext ist #283. Der Stand von n8n steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“).
 
 [Zurück zum Inhalt](README.md)
 
@@ -105,7 +105,7 @@ Seit #327 trägt jede Session in LiveKit Etiketten (Session Tags). Evals können
 
 ## Gesprächsqualität (#313)
 
-**Deployt am 2026-12-24 (`main` `ffbb283`); im Web-Test simuliert, also noch ohne echte Werte.** Am Gesprächsende bildet `call_quality.py` nur Zahlen und die LiveKit-Session-ID und schickt sie über den Tools-Webhook (`report_call_quality`, kein Modell-Tool) an n8n. Der Hook `on_session_end` (`session_tags.py`) läuft, während der Tools-Client noch offen ist; geschlossen wird er erst im Shutdown-Callback `on_shutdown`. Deshalb steht die Meldung dort und nicht in `log_call_outcome`, das meist mitten im Gespräch läuft. Ein Fehler wird geloggt und bricht weder das Gespräch noch die Session Tags ab.
+**Deployt am 2026-12-24 (zuerst mit `main` `ffbb283`); im Web-Test simuliert, also noch ohne echte Werte.** Am Gesprächsende bildet `call_quality.py` nur Zahlen und die LiveKit-Session-ID und schickt sie über den Tools-Webhook (`report_call_quality`, kein Modell-Tool) an n8n. Der Hook `on_session_end` (`session_tags.py`) läuft, während der Tools-Client noch offen ist; geschlossen wird er erst im Shutdown-Callback `on_shutdown`. Deshalb steht die Meldung dort und nicht in `log_call_outcome`, das meist mitten im Gespräch läuft. Ein Fehler wird geloggt und bricht weder das Gespräch noch die Session Tags ab.
 
 | Kennzahl | Quelle (livekit-agents 1.8.13, in `agent/.venv` geprüft) |
 | --- | --- |

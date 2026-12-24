@@ -13,7 +13,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 
 | Bereich | Erledigt | Nach dem Pilot (entschieden) | Offen |
 | --- | --- | --- | --- |
-| Technik | 5 | 1 | 4 |
+| Technik | 6 | 1 | 3 |
 | Tests | 4 | 0 | 4 |
 | Telefonie | 2 | 0 | 4 |
 | Zahlung | 3 | 0 | 5 |
@@ -26,12 +26,12 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 
 | Nr. | Punkt | Status | Geprüft von, Datum | Beleg |
 | --- | --- | --- | --- | --- |
-| T1 | Beide Agents laufen auf dem Kampagnen-Stand (`ffbb283`), Web-Test | erledigt | Adel (Deploy), Claude (in LiveKit gelesen), 2026-12-24 | #281 |
+| T1 | Beide Agents laufen auf dem Kampagnen-Stand (`5287389`), Web-Test | erledigt | Adel (Deploy), Claude (in LiveKit gelesen), 2026-12-24 | #281 |
 | T2 | Workflows in n8n auf dem Stand von `main` | erledigt | Adel, 2026-12-24 | #281, `n8n/workflows/README.md` |
 | T3 | Airtable-Felder vollständig | erledigt | Adel (angelegt), Claude (IDs gelesen), 2026-12-24 | #281, `airtable/schema.json` |
 | T4 | Audit-Befunde 1 bis 14 im Quelltext behoben oder verworfen | erledigt | Adel, 2026-12-23 | #639, #640 |
 | T5 | „Agent-Tools“ mit beiden Fixes für das Auflegen (Zweittermin bleibt, kein Kaltanruf nach Rechnung) in n8n | erledigt | Adel, 2026-12-24 | #640, `n8n/workflows/README.md` |
-| T6 | „Angaben zur Anzeige“ (#499) deployen | offen | – | PR #771 (gemergt) |
+| T6 | „Angaben zur Anzeige“ (#499) deployen | erledigt | Adel (Deploy), 2026-12-24 | PR #771, `docs/runbooks/deploy.md` |
 | T7 | „Leads aus Firmen“: Testlauf, danach `leads_nur_testdaten` = `false` | offen | – | #651 |
 | T8 | Webhook in LiveKit eintragen, „LiveKit-Ereignisse“ veröffentlichen | offen (am 2026-12-24 gelesen: kein Webhook, Workflow inaktiv) | – | #532, #180 |
 | T9 | Telegram-Meldung bei „mit einem Menschen sprechen“ im echten Ablauf | offen | – | #637 |
