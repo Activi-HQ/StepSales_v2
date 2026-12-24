@@ -1,4 +1,4 @@
-"""Geschlossener PR schließt die per Closes/Fixes/Resolves verknüpften Issues."""
+"""Gemergter PR schließt die per Closes/Fixes/Resolves verknüpften Issues."""
 
 from __future__ import annotations
 
@@ -24,9 +24,10 @@ fi
 """
 
 
-def test_workflow_laeuft_nur_bei_geschlossenem_pr_und_darf_issues_schreiben() -> None:
+def test_workflow_laeuft_nur_bei_gemergtem_pr_und_darf_issues_schreiben() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "pull_request:\n    types: [closed]" in text
+    assert "    if: github.event.pull_request.merged\n" in text
     assert "permissions: {}\n" in text
     assert "issues: write" in text
     assert "contents: write" not in text and "pull-requests: write" not in text
@@ -70,4 +71,4 @@ def test_verknuepfte_issues_werden_geschlossen(
     log = tmp_path / "log"
     lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
     assert [line.split()[1] for line in lines] == closed
-    assert all("weil PR #42 geschlossen wurde" in line for line in lines)
+    assert all("weil PR #42 gemergt wurde" in line for line in lines)

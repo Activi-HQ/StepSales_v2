@@ -28,6 +28,7 @@ fi
         ({"Jetzt dran": "5", "Backlog 1": "6"}, []),
         ({"Backlog 2": "7\n8", "Backlog 3": "9"}, [("7", 2), ("8", 2)]),
         ({}, []),
+        ({"Backlog 12": "9"}, [("9", 12)]),
         # 13 scheitert: der Rest der Stufe rückt trotzdem nach, der Lauf meldet den Fehler
         ({"Backlog 1": "13\n14"}, [("14", 1)]),
     ],
@@ -50,3 +51,7 @@ def test_next_stage_moves_up_only_when_the_current_one_is_done(
         f"edit {nr} --add-label Jetzt dran --remove-label Backlog {stage}" for nr, stage in edited
     ]
     assert len([line for line in lines if line.startswith("comment")]) == len(edited)
+    # Label-Änderungen mit GITHUB_TOKEN starten nichts, deshalb der direkte Aufruf je Issue
+    assert [line for line in lines if line.startswith("run")] == [
+        f"run opencode.yml --field issue={nr}" for nr, _ in edited
+    ]

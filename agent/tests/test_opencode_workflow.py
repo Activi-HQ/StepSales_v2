@@ -3,17 +3,46 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import textwrap
 from pathlib import Path
+
+import pytest
 
 GITHUB = Path(__file__).resolve().parents[2] / ".github"
 TEXT = (GITHUB / "workflows" / "opencode.yml").read_text(encoding="utf-8")
-WORK, PUBLISH = TEXT.split("\n  arbeiten:\n")[1].split("\n  veroeffentlichen:\n")
+GUARD, REST = TEXT.split("\n  pruefen:\n")[1].split("\n  arbeiten:\n")
+WORK, PUBLISH = REST.split("\n  veroeffentlichen:\n")
 CONFIG = json.loads((GITHUB / "opencode.json").read_text(encoding="utf-8"))
-CONDITION = WORK.split("    runs-on:")[0]
+CONDITION = GUARD.split("    runs-on:")[0]
+FAKE_GH = """#!/usr/bin/env bash
+# Antwort je Pfad aus einer Datei, --jq wie beim echten gh
+[ "$1" = api ] || exit 2
+shift
+jq_filter=.
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --jq) jq_filter=$2; shift ;;
+    --paginate) ;;
+    *) path=$1 ;;
+  esac
+  shift
+done
+case "$path" in
+  */comments) file=comments ;;
+  */pulls*) file=pulls ;;
+  */runs*) file=runs ;;
+  */issues/7) file=issue ;;
+  *) exit 2 ;;
+esac
+jq -r "$jq_filter" "$FAKE/$file"
+"""
 
 
 def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
-    assert "issues:\n    types: [opened]" in TEXT
+    assert "issues:\n    types: [opened, unlabeled]" in TEXT
+    assert "needs: pruefen\n    if: needs.pruefen.outputs.start == 'true'\n" in WORK
     assert "issue_comment:\n    types: [created]" in TEXT
     for part in (
         "github.actor == 'dsactivi-2' &&",
@@ -38,10 +67,81 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
     ):
         assert part in CONDITION
     assert "!github.event.issue.pull_request &&" not in CONDITION
-    assert CONDITION.count("||") == 9
+    assert CONDITION.count("||") == 11
+    assert CONDITION.count("github.actor == 'dsactivi-2' &&") == 2
+    assert """'["github-actions[bot]","dsactivi-2"]'), github.actor)""" in CONDITION
+
+
+OWNER = "dsactivi-2"
+BOT = ("github-actions[bot]", "fertig [Lauf ansehen](https://x)")
+
+
+@pytest.mark.parametrize(
+    ("change", "starts"),
+    [
+        ({}, True),
+        ({"labels": ["Backlog 3", "Jetzt dran"]}, False),
+        ({"labels": ["Jetzt dran"]}, True),
+        ({"state": "closed"}, False),
+        ({"author": "fremd"}, False),
+        ({"comments": [BOT]}, False),
+        ({"comments": [(OWNER, BOT[1])]}, True),
+        ({"comments": [(OWNER, "/oc"), BOT]}, False),
+        # Fragen zählen nicht als Lauf, ein Lauf nach einer Frage schon
+        ({"comments": [(OWNER, "/oc ask"), BOT, (OWNER, "/ocb pitaj warum?"), BOT]}, True),
+        ({"comments": [(OWNER, "/oc ask"), BOT, BOT]}, False),
+        ({"comments": [(OWNER, "/oc ask"), BOT, (OWNER, "/oc bestätige"), BOT]}, False),
+        ({"branch": "opencode/7-123"}, False),
+        ({"branch": "feat/7-kurz"}, False),
+        ({"branch": "feat/77-kurz"}, True),
+        ({"branch": "docs/stand-2026-7-1"}, True),
+        ({"run": (1, "in_progress", "OpenCode #7: x")}, False),
+        ({"run": (1, "completed", "OpenCode #7: x")}, True),
+        ({"run": (1, "in_progress", "OpenCode #77: x")}, True),
+        ({"run": (100, "in_progress", "OpenCode #7: x")}, True),
+        # /oc ist ein ausdrücklicher Auftrag und gilt auch im Backlog
+        ({"event": "issue_comment", "labels": ["Backlog 3"]}, True),
+    ],
+)
+def test_issue_starts_once_and_only_without_a_backlog_label(
+    tmp_path: Path, change: dict, starts: bool
+) -> None:
+    run_id, status, title = change.get("run", (1, "completed", "x"))
+    answers = {
+        "issue": {
+            "state": change.get("state", "open"),
+            "user": {"login": change.get("author", "dsactivi-2")},
+            "labels": [{"name": name} for name in change.get("labels", [])],
+        },
+        "comments": [
+            {"user": {"login": user}, "body": body} for user, body in change.get("comments", [])
+        ],
+        "pulls": [{"number": 1, "head": {"ref": change.get("branch", "main")}}],
+        "runs": {"workflow_runs": [{"id": run_id, "status": status, "display_title": title}]},
+    }
+    for name, answer in answers.items():
+        (tmp_path / name).write_text(json.dumps(answer), encoding="utf-8")
+    gh = tmp_path / "gh"
+    gh.write_text(FAKE_GH, encoding="utf-8")
+    gh.chmod(0o755)
+    output = tmp_path / "output"
+    output.touch()
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "FAKE": str(tmp_path),
+        "GH_REPO": "dsactivi-2/StepSales_v2",
+        "GITHUB_OUTPUT": str(output),
+        "NR": "7",
+        "EREIGNIS": change.get("event", "issues"),
+        "LAUF_ID": "100",
+    }
+    script = textwrap.dedent(GUARD.split("run: |\n")[1].split("\n  # Hier läuft")[0])
+    subprocess.run(["bash", "-c", script], env=env, check=True)  # noqa: S603, S607
+    assert (output.read_text(encoding="utf-8") == "start=true\n") is starts
 
 
 def test_the_model_never_runs_next_to_write_access() -> None:
+    assert ": write" not in GUARD and "secrets." not in GUARD
     assert "contents: write" not in WORK and "issues: write" not in WORK
     assert "pull-requests: write" not in WORK
     assert "persist-credentials: false" in WORK
