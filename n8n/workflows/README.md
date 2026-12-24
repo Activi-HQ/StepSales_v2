@@ -84,7 +84,7 @@ Nur Quelltext, **nicht in n8n übernommen, nicht veröffentlicht, nicht live gep
 | Quality valid? / Respond quality bad | 200-Antwort mit den Feldern oder 400 |
 | Quality: find call (Airtable) | sucht den Anruf über `Call-ID`, `onError: continueRegularOutput` |
 | Quality: payload (Code) / Quality: lead matches? / Quality: call found? | baut die Aktualisierung; eine nicht-leere fremde `lead_id` geht mit `call_lead_mismatch` zu „Respond quality mismatch“ (#523), ohne zu schreiben; ohne Anruf `stored: false` |
-| Quality: update call (Airtable) | schreibt die acht Felder per ID-Abgleich in `Anrufe`, `onError: continueRegularOutput` (ein Schreibfehler löst nicht den Fehler-Stopp aus) |
+| Quality: update call (Airtable) | schreibt die acht Felder per ID-Abgleich in `Anrufe`, `onError: continueRegularOutput` (ein Schreibfehler löst nicht den Fehler-Stopp aus); internes `_match` wird per `ignoreFields` nicht mitgeschickt |
 | Respond quality / Respond quality missing / Respond quality mismatch | `{"ok": true, "data": {"stored": …}}` bzw. `call_lead_mismatch` |
 
 „Validate request“ führt das Tool in `TOOLS` und erlaubt wie bei `report_error` eine leere `lead_id` (unbekannter Anrufer). Feldnamen und Platzhalter-IDs stehen in [`airtable/schema.md`](../../airtable/schema.md), „Gesprächsqualität je Anruf“; die Felder sind in Airtable noch nicht angelegt.

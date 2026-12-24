@@ -326,7 +326,7 @@ const qualityUpdate = node({
     name: 'Quality: update call',
     onError: 'continueRegularOutput',
     notes: '#313: schreibt die acht Qualitätsfelder an den Anruf (ID-Abgleich). Scheitert es, etwa weil ein Feld in Airtable fehlt, antwortet der Zweig stored: false und der Lauf bricht nicht ab.',
-    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, columns: ID_MATCH, options: { typecast: true } },
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, columns: ID_MATCH, options: { typecast: true, ignoreFields: '_match' } },
     credentials: AT
   },
   output: [{ json: { id: 'recCALL0000000001' } }]

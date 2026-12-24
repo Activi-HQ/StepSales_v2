@@ -406,6 +406,9 @@ def test_quality_payload_updates_found_call_and_skips_missing_call() -> None:
             assert result["Antwortzeit Median ms"] == 1070
     # payload braucht nur das Ergebnis des prepare-Nodes, der Test oben nutzt ihn direkt
     assert prep["_valid"] is True
+    # Der interne Schalter _match darf nicht als Airtable-Feld mitgeschickt werden.
+    update = src[src.index("name: 'Quality: update call'") :][:700]
+    assert "ignoreFields: '_match'" in update
 
 
 def test_quality_branch_sits_before_config_and_never_stops_dialing() -> None:
