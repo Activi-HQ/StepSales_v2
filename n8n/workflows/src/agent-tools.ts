@@ -1945,7 +1945,7 @@ const txt = (v) => String(v == null ? '' : v).trim();
 const links = (v) => [].concat(v || []);
 const today = DateTime.now().setZone(tz).toISODate();
 const lead = flat($('Get lead').first().json);
-const aktionen = rows('Channels: find actions');
+const aktionen = rowsIf('Channels: find actions');
 const MAX_AUSSAGEN = 2;
 const ARTEN = ['herstellerangabe', 'slogan', 'eigene_aussage'];
 const isUrl = (v) => ['http://', 'https://'].some((p) => txt(v).toLowerCase().startsWith(p) && txt(v).length > p.length);

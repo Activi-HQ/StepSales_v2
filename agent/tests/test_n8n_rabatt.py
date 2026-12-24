@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
 from kampagne_fixture import CAMPAIGN_REC, CAMPAIGN_ROW, GUIDE_ROW
-from n8n_code import extract_js, first_json, load_src, run_node
+from n8n_code import N8N_DIR, SRC_DIR, extract_js, first_json, load_src, run_node
 from test_n8n_dispatcher_kampagne import NOW, lead, pick
 from test_n8n_inbound_kampagne import KLEAD, link, lookup
 from test_n8n_workflows import _channel_nodes, _channel_offer
@@ -152,6 +155,45 @@ def test_channel_tools_show_the_discount_of_the_lead() -> None:
     nodes["Channels: find actions"] = [action()]
     data = first_json(run_node(extract_js(TOOLS, "Channels result"), nodes=nodes, now=NOW))
     assert data["data"]["kanaele"][0]["max_rabatt_prozent"] == 5
+
+
+def test_both_channel_tools_run_through_the_actions_node(tmp_path: Path) -> None:
+    """kanal_suchen mündet in „find statements“ und läuft von dort durch „find actions“."""
+    if shutil.which("node") is None:
+        pytest.skip("node fehlt")
+    export = tmp_path / "leer.json"
+    dummy = {"name": "TEST", "type": "n8n-nodes-base.noOp", "typeVersion": 1, "parameters": {}}
+    export.write_text(json.dumps({"nodes": [dummy], "connections": {}}), encoding="utf-8")
+    script = N8N_DIR / "scripts" / "compare_export.mjs"
+    args = ["--export", str(export), "--source", str(SRC_DIR / "agent-tools.ts"), "--json"]
+    proc = subprocess.run(
+        ["node", str(script), *args], capture_output=True, encoding="utf-8", check=False
+    )
+    texts = [f["text"] for f in json.loads(proc.stdout)["findings"]]
+    for start, end in (
+        ("List active channels", "Channels: find statements"),
+        ("Search: list catalog", "Channels: find statements"),
+        ("Channels: find statements", "Channels: find actions"),
+    ):
+        assert any(start in x and end in x for x in texts), (start, end)
+
+
+def test_search_without_the_actions_node_gives_no_discount() -> None:
+    nodes = _channel_nodes({"suchbegriff": "TEST Portal"})
+    nodes["Validate request"][0]["tool"] = "kanal_suchen"
+    nodes["Get lead"] = [dict(nodes["Get lead"][0], Kampagne=[CAMPAIGN_REC])]
+    nodes["Search: list catalog"] = [dict(K1, Aktiv=True)]
+    nodes["Channels: find actions"] = [action()]
+    js = extract_js(TOOLS, "Channels result")
+    for ran, expected in ((True, 5), (False, 0)):
+        done = {"Channels: find actions": ran}
+        data = first_json(run_node(js, nodes=nodes, now=NOW, executed=done))["data"]
+        assert data["treffer"][0]["max_rabatt_prozent"] == expected
+
+
+def test_campaign_stays_hashable() -> None:
+    raw = pick(SELECT, [lead(1)], actions=[action()], channels=[K1])[0]["campaign"]
+    hash(parse_campaign(raw))
 
 
 @pytest.mark.parametrize(

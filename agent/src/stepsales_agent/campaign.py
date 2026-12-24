@@ -71,7 +71,7 @@ class Campaign:
     # Kennung der Texte oben (#224); nur für die Nachverfolgung, nie im Prompt
     textversion: str | None = None
     # #460: Rabatt in Prozent je kanal_id für diesen Lead; nur im Code, nie im Prompt
-    rabatte: dict[str, float] = field(default_factory=dict)
+    rabatte: dict[str, float] = field(default_factory=dict, hash=False)
 
 
 def _text(raw: dict, key: str, max_len: int, *, required: bool, where: str) -> str | None:
