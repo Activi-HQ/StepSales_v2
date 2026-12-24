@@ -615,7 +615,8 @@ class SalesAgent(Agent):
     async def send_payment_link(
         self, context: RunContext, offer_id: str, email: str, purchase_confirmed: bool
     ) -> dict[str, Any]:
-        """Sendet den Zahlungslink zu einem Angebot nach ausdrücklicher Kaufzusage.
+        """Sendet die Rechnung mit Bezahllink per Mail zu einem Angebot nach ausdrücklicher
+        Kaufzusage.
 
         Args:
             offer_id: Aus create_offer in diesem Gespräch.
