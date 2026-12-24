@@ -294,7 +294,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | Suchbegriffe: Vorschlag umsetzen (#205) | PR #309, #326 | Workflow am 2026-12-10 in n8n angelegt, inaktiv; der Vermerk vor dem Schreiben (PR #326) ist seit dem 2026-12-15 auch in n8n (README, „Vorschlag umsetzen“) |
 | TheirStack: Start per Webhook und Zeitplan, Kostendeckel (#217); Webhook-Eingang und Import (#258); Filter in der Suche (#325) | PR #350, #349, #380 | Nur Quelltext. „Lead-Quellen (TheirStack)“ steht in n8n auf dem Stand vom 2026-12-10 (gelesen: zuletzt geändert 2026-12-10); „TheirStack-Eingang“ und „TheirStack-Import“ sind in n8n nicht angelegt |
 | `lead-core`: Sperre bei mehreren passenden Leads (#357), öffentliche Arbeitgeber (#387), Ausbildung und Praktikum (#320) | PR #323, #378, #388 | #357 mit „Leads aus Firmen“ übernommen (`lead-core` `2026-12-14.2`); #387 (`2026-12-14.3`) ist nicht übernommen (README, „Samtgemeinde und Zweckverband sind öffentlich“) |
-| Kampagnen-Import (#245) | PR #322 | In n8n angelegt (2026-12-24), inaktiv, bisher nur mit Testdaten gelaufen; Aufrufer nicht gebaut |
+| Kampagnen-Import (#245) | PR #322 | In n8n angelegt (2026-12-24), inaktiv, bisher nur mit Testdaten gelaufen; Aufrufer in Voice Control nur Quelltext, nicht deployt |
 | Voice Control: Seite „Berufsgruppen“ (#284), fünfter Schalter „Hormon-Modul“ (#360) | PR #346, #363 | Deployt am 2026-12-14 ([`runbooks/dashboard.md`](runbooks/dashboard.md)) |
 | Hormon-Modul (#360, [ADR-0033](adr/0033-hormon-modul.md)) | PR #361 (Agent), #362 (Dispatcher, Inbound), #363 (Dashboard) | Agent deployt (2026-12-24), in „Dispatcher“ und „Inbound“ in n8n übernommen; Dashboard-Schalter deployt am 2026-12-14. `Config.hormones_enabled` = `true` seit 2026-12-14 (in Airtable gelesen, zuletzt 2026-12-24), wirkt erst im Telefonie-Betrieb. Inbetriebnahme: #367 |
 | Session Tags (#327), Rechnungsanschrift im Prompt (#146) | PR #330, #343; PR #172 (gemergt 2026-12-14) | Deployt mit beiden Agents am 2026-12-24 ([`runbooks/deploy.md`](runbooks/deploy.md)) |
@@ -334,7 +334,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #233 | Claude | Kosten je Anruf und Budget-Alerts | offen | #340. Teil im „Tagesbericht“ in n8n seit 2026-12-14; Dashboard deployt seit 2026-12-14; Preise und Budgets in `Config` ohne Wert (Denis) |
 | #243 | Claude | Rufnummern getrennt je Projekt | offen | – |
 | #244 | Claude | Kampagnen-Aufnahme und Skill | geschlossen 2026-12-10 | #246 |
-| #245 | Claude | Import aus der Aufnahme-Datei | offen | #322 (nur Quelltext, gemergt 2026-12-10). Offen: Workflow in n8n anlegen (am 2026-12-14 dort nicht vorhanden), Aufrufer in #220/#221. Feld `Kampagnen.Aufnahme-Datei` angelegt am 2026-12-22. Ablageort und Auslöser entschieden am 2026-12-22 |
+| #245 | Claude | Import aus der Aufnahme-Datei | offen | #322 (nur Quelltext, gemergt 2026-12-10). Workflow in n8n angelegt am 2026-12-24, inaktiv; Aufrufer in Voice Control nur Quelltext. Offen: deployen, aktivieren, TEST-Lauf. Feld `Kampagnen.Aufnahme-Datei` angelegt am 2026-12-22. Ablageort und Auslöser entschieden am 2026-12-22 |
 | #281 | Claude | Kampagnen-Stand live nehmen | geschlossen 2026-12-24 | #285, #764 bis #769. Eval-Frage 4: #328; Testlauf mit Test-Lead: #495 |
 | #283 | Claude | n8n gegen Quelltext abgleichen | geschlossen 2026-12-10 | #301, #333 |
 | #284 | Claude | Voice Control: Abschnitt „Berufsgruppen“ | offen | #346, #403, deployt 2026-12-14 ([`runbooks/dashboard.md`](runbooks/dashboard.md), „Deploy-Verlauf“). Offen: Stichprobe gegen Airtable |

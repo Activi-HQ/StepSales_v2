@@ -7,6 +7,7 @@ import { AirtableError, createClient, INTERFACE_PAGES, loadRaw, TABLES } from '.
 import { loadLive, resetLiveForTests, type LiveEnv } from './live.ts';
 import { hardLimitOf, LEAD_RULES_TABLE, parseControl, runControl } from './control.ts';
 import { isStaleReview, runReview } from './review.ts';
+import { IMPORT_MAX_BYTES, parseImport, runImport, type ImportEnv } from './campaign-import.ts';
 import { buildSummary } from './summary.ts';
 import { runWatch, type WatchEnv } from './watch.ts';
 import type { Lang, Raw, Scope } from './types.ts';
@@ -234,12 +235,8 @@ async function controlOptions(env: Env, deps: Deps): Promise<Response> {
   }
 }
 
-/**
- * Voice Control (#221). Nur POST mit JSON vom eigenen Ursprung: der Access-Cookie würde sonst
- * auch bei einer fremden Seite mitgeschickt (CSRF). JSON erzwingt beim fremden Ursprung eine
- * Vorabanfrage, die der Worker nicht beantwortet.
- */
-async function control(request: Request, env: Env, deps: Deps, viewer: string): Promise<Response> {
+/** JSON-Körper einer schreibenden Anfrage vom eigenen Ursprung, sonst die fertige Fehlerantwort. */
+async function ownJson(request: Request, maxLength = Infinity): Promise<unknown> {
   if (request.method !== 'POST') {
     return respond('Nur POST.', { status: 405, headers: { Allow: 'POST', 'Content-Type': 'text/plain; charset=utf-8' } });
   }
@@ -248,12 +245,24 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
   if (!(request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
     return json({ ok: false, code: 'bad_content_type' }, 415);
   }
-  let body: unknown;
+  if (Number(request.headers.get('content-length') ?? 0) > maxLength) return json({ ok: false, code: 'too_large' }, 413);
   try {
-    body = await request.json();
+    const text = await request.text();
+    if (text.length > maxLength) return json({ ok: false, code: 'too_large' }, 413);
+    return JSON.parse(text);
   } catch {
     return json({ ok: false, code: 'bad_body' }, 400);
   }
+}
+
+/**
+ * Voice Control (#221). Nur POST mit JSON vom eigenen Ursprung: der Access-Cookie würde sonst
+ * auch bei einer fremden Seite mitgeschickt (CSRF). JSON erzwingt beim fremden Ursprung eine
+ * Vorabanfrage, die der Worker nicht beantwortet.
+ */
+async function control(request: Request, env: Env, deps: Deps, viewer: string): Promise<Response> {
+  const body = await ownJson(request);
+  if (body instanceof Response) return body;
   const parsed = parseControl(body);
   if (typeof parsed === 'string') return json({ ok: false, code: parsed }, 400);
   const now = (deps.now ?? (() => new Date()))();
@@ -272,6 +281,20 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
   // Alten Stand behalten, aber beim nächsten Aufruf frisch lesen (auch während einer Sperre bleibt so etwas zu zeigen).
   if (result.changed && cache) cache = { ...cache, at: 0 };
   return json(result);
+}
+
+/** Kampagnen-Import (#245): gleicher Schutz wie die Schalter. Ins Log kommt kein Inhalt der Datei. */
+async function campaignImport(request: Request, env: Env, deps: Deps, viewer: string): Promise<Response> {
+  const body = await ownJson(request, IMPORT_MAX_BYTES);
+  if (body instanceof Response) return body;
+  const parsed = parseImport(body);
+  if (!parsed) return json({ ok: false, code: 'bad_request' }, 400);
+  const result = await runImport(parsed, env as unknown as ImportEnv, viewer, deps.fetchImpl ?? fetch);
+  const error = result.body.error as { code?: unknown } | undefined;
+  log(result.body.ok ? 'log' : 'error', { message: 'campaign_import', viewer, write: parsed.schreiben ?? 'nein', status: result.status, ...(result.body.ok ? {} : { code: result.body.code ?? error?.code }) });
+  // Nach jedem Schreibversuch frisch lesen, auch nach einem abgebrochenen: Ein Teil kann schon in Airtable stehen.
+  if (parsed.schreiben && cache) cache = { ...cache, at: 0 };
+  return json(result.body, result.status);
 }
 
 /**
@@ -297,6 +320,7 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
   }
   const { pathname: path } = new URL(request.url);
   if (path === '/api/control') return control(request, env, deps, auth.email);
+  if (path === '/api/campaign-import') return campaignImport(request, env, deps, auth.email);
   if (path === '/api/control/options' && request.method === 'GET') return controlOptions(env, deps);
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return respond('Nur lesender Zugriff.', { status: 405, headers: { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' } });

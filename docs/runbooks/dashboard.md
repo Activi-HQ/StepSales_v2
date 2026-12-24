@@ -309,6 +309,34 @@ Kontrolle nach dem Deploy (jeder Schritt schreibt in Airtable und braucht ein �
 
 Zurücknehmen: vorige Version des Workers ausrollen oder den Schreib-Token entfernen (sperrt auch die Schalter).
 
+### Kampagne aus Datei anlegen (Issue #245)
+
+Stand 2026-12-24: nur Quelltext. Nicht deployt, Secrets nicht gesetzt, Workflow in n8n inaktiv. Was die Karte tut: [`dashboard/README.md`](../../dashboard/README.md), „Kampagne aus Datei anlegen“.
+
+**Einrichten (Owner oder Adel; Deploy und Aktivieren je mit „bestätige“):**
+
+1. Secrets setzen; die Werte tippt der Mensch ein. Das erste ist der Wert der n8n-Credential „StepSales Kampagnen-Import Secret“, das zweite hat die Form `a@example.com=Adel,b@example.com=Denis` mit den Adressen der Anmeldung.
+
+```
+npx wrangler secret put KAMPAGNEN_IMPORT_SECRET
+npx wrangler secret put KAMPAGNEN_IMPORT_PERSONEN
+```
+
+2. Dashboard deployen, dann „StepSales – Kampagnen-Import“ in n8n aktivieren.
+3. Kontrolle mit einer TEST-Datei und „Als Testdaten kennzeichnen“: prüfen, anlegen, Datensätze in Airtable und Eintrag im Fehler-Log ansehen, Testdatensätze löschen. Dazu einmal die Webhook-Adresse ohne Secret aufrufen: erwartet 403.
+
+**Regel:** Immer nur eine Person importiert. Zwei gleichzeitige Läufe können doppelte Datensätze anlegen.
+
+| Meldung | Vorgehen |
+| --- | --- |
+| „noch nicht eingerichtet“ | `KAMPAGNEN_IMPORT_SECRET` fehlt am Worker |
+| „kein Name für das Protokoll“ | Adresse in `KAMPAGNEN_IMPORT_PERSONEN` ergänzen; der Name ist genau `Denis` oder `Adel` |
+| „n8n lehnt das Secret ab“ | Worker und n8n haben verschiedene Werte: Secret am Worker neu setzen |
+| „in n8n nicht aktiv“ | Workflow in n8n aktivieren |
+| „Ausgang unbekannt“ | Zwei Minuten warten, in Airtable `Kampagnen` und `Fehler-Log` ansehen, danach neu prüfen |
+
+Zurücknehmen: `npx wrangler secret delete KAMPAGNEN_IMPORT_SECRET` oder den Workflow in n8n abschalten.
+
 ## Wächter (Issue #696)
 
 Was er prüft: [`dashboard/README.md`](../../dashboard/README.md), Abschnitt „Wächter“. Stand 2026-12-23: deployt mit Version `b96c7e06` (siehe „Deploy-Verlauf“), beide Secrets gesetzt, Probe der Nachricht bestanden.

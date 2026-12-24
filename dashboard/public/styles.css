@@ -234,3 +234,11 @@ tr.selected td { background: var(--wash); }
 .turn-head { display: flex; gap: 10px; font-size: 12px; color: var(--text-2); }
 .turn-who { font-weight: 600; }
 .turn-text { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Kampagnen-Import (#245) */
+.import-status { margin-top: 12px; }
+.import-status:empty { display: none; }
+.import-critical, .import-warning { padding-left: 10px; border-left: 4px solid var(--warning); }
+.import-critical { border-left-color: var(--critical); }
+.import-text { white-space: pre-wrap; }
+.import-write { margin-top: 14px; }

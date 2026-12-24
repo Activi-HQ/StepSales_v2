@@ -170,6 +170,7 @@ Nur Namen und Orte. „Rechte laut Repo“ ist das, was Quelltext und Runbooks v
 | Stripe-Webhook | Credential „StepSales Stripe Webhook Test“ (Typ Crypto, Feld „Hmac Secret“); für live geplant „StepSales Stripe Webhook Live“ | n8n, angelegt am 2026-12-22 (#232); den Wert erzeugt Stripe je Endpunkt (`whsec_…`) | Signatur jeder Zustellung prüfen | nur Prüfung, kein Zugriff auf Stripe; Test und Live haben verschiedene Werte; nicht der API-Schlüssel |
 | Apify (n8n) | Credential „Apify account“ | n8n | Abruf der Lead-Quellen | nicht festgelegt |
 | Telegram (Wächter, #696) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Cloudflare-Worker-Secret (noch nicht gesetzt); derselbe Bot wie in n8n | Ausfälle melden | nur Nachrichten des Bots |
+| Kampagnen-Import (Dashboard, #245) | `KAMPAGNEN_IMPORT_SECRET`, `KAMPAGNEN_IMPORT_PERSONEN` | Cloudflare-Worker-Secret (noch nicht gesetzt, nur Quelltext) | Voice Control ruft „Kampagnen-Import“ auf; das zweite ordnet der Anmeldung den Namen im Protokoll zu | derselbe Wert wie die n8n-Credential „StepSales Kampagnen-Import Secret“; geht nie an den Browser |
 | Apify (Dashboard) | `APIFY_TOKEN` | Cloudflare-Worker-Secret | Verbrauch gegen Limit | nicht festgelegt (Runbook: „Personal API token“) |
 | TheirStack | Credential „Theirstack“ (Header `Authorization`) | n8n | Abruf über die Schnittstelle (ADR-0030) | nicht festgelegt |
 | Telegram | Credential „StepSales Alerts (Telegram)“ | n8n | Alert, Tagesbericht, Aufgabe nach Zahlung | Bot-Token; Gruppe aus `Config.telegram_chat_id` |
