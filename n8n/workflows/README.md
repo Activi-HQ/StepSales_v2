@@ -83,7 +83,7 @@ Nur Quelltext, **nicht in n8n übernommen, nicht veröffentlicht, nicht live gep
 | Quality: prepare (Code) | prüft die Zahlen (ganze Zahl ≥ 0) und die Session-ID (`RM_…`); ohne Messwert bleiben Median/Max leer; bei ungültigen Argumenten 400 `bad_request` |
 | Quality valid? / Respond quality bad | 200-Antwort mit den Feldern oder 400 |
 | Quality: find call (Airtable) | sucht den Anruf über `Call-ID`, `onError: continueRegularOutput` |
-| Quality: payload (Code) / Quality: lead matches? / Quality: call found? | baut die Aktualisierung; eine nicht-leere fremde `lead_id` geht mit `call_lead_mismatch` zu „Respond quality mismatch“ (#523), ohne zu schreiben; ohne Anruf `stored: false` |
+| Check quality call lead → Quality: lead matches? / Quality: payload / Quality: call found? | dieselbe zentrale Anruf↔Lead-Prüfung (#523) wie „Check call lead“, auch für `report_call_quality`: eine nicht-leere fremde `lead_id` geht mit `call_lead_mismatch` zu „Respond quality mismatch“, ohne zu schreiben; ohne `lead_id` bleibt der Bericht bei zugeordnetem Anruf erhalten. Sonst baut „Quality: payload“ die Aktualisierung; ohne Anruf `stored: false` |
 | Quality: update call (Airtable) | schreibt die acht Felder per ID-Abgleich in `Anrufe`, `onError: continueRegularOutput` (ein Schreibfehler löst nicht den Fehler-Stopp aus); internes `_match` wird per `ignoreFields` nicht mitgeschickt |
 | Respond quality / Respond quality missing / Respond quality mismatch | `{"ok": true, "data": {"stored": …}}` bzw. `call_lead_mismatch` |
 
