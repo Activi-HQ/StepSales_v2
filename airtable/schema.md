@@ -77,9 +77,9 @@ Seit 2026-12-21 (#580, Entscheidung Denis): `OpenAI` für Outbound **und** Inbou
 
 **Keine Auswertung liest dieses Feld.** Es ist eine Aufzeichnung für Menschen. Die genaue Version steht im Tracing (`stepsales.model`, `stepsales.backend_model`). Zeilen von vor dem 2026-12-21 tragen die damalige Modell-ID (`openai/gpt-live-1.1`) bzw. bei Inbound den Text `inbound` — das ist Geschichte, kein Fehler.
 
-### Anrufe: Offene Fragen (#611) – Vorschlag, in Airtable noch nicht angelegt
+### Anrufe: Offene Fragen (#611)
 
-**Am 2026-12-23 nicht angelegt;** das Anlegen braucht ein eigenes „bestätige“. In `schema.json` steht das Feld vorbereitet mit der Platzhalter-ID `fldOFFENEFRAGEN01` und dem Hinweis „Vorschlag #611 … ID nach Anlage ersetzen“; die echte Airtable-ID kommt nach dem Anlegen dorthin. Der Tagesbericht liest das Feld per Name.
+**In Airtable am 2026-12-24 angelegt** („bestätige“ von Adel). Der Tagesbericht liest das Feld per Name.
 
 | Feld | Typ | Zweck |
 | --- | --- | --- |
@@ -193,13 +193,13 @@ Angelegt am 2026-12-10 nach Freigabe des Owners im Chat: vier Felder um 00:30 Uh
 
 **Abgleich mit Airtable am 2026-12-14 (nur gelesen):** 23 Tabellen und 389 Felder, IDs, Namen und Typen gleich `schema.json`. Die neun Felder heißen wie oben; die Nachschlagefelder zeigen über `Anzeige` auf `fldb5eKbkZ2GkK87U` und `fldM1Cr4UaGrmPzqV`; die zwei Auswahlwerte `theirstack` haben die IDs von oben. Die Beschreibung der Tabelle `Stellenanzeigen` in Airtable sagt weiter „kein Volltext“; das stimmt seit ADR-0023 nicht mehr (Regel 13) und ist dort noch zu berichtigen (Schreiben in Airtable, braucht ein „bestätige“).
 
-## Kurzbrief: Anzahl Anzeigen der Firma und Stand-Datum (Issue #499) – Vorschlag, in Airtable noch nicht angelegt
+## Kurzbrief: Anzahl Anzeigen der Firma und Stand-Datum (Issue #499)
 
 Zwei Felder an `Stellenanzeigen`, die der TheirStack-Import aus dem TheirStack-Datensatz der Anzeige
 füllt: `company_object.num_jobs_last_30_days` (alle Anzeigen der Firma bei TheirStack in den letzten
 30 Tagen, nicht nur unsere Fundorte) und der Tag des Abrufs in `Europe/Berlin`. Es sind
-Momentaufnahmen je Anzeige, keine Live-Zählung und keine Personendaten. **In Airtable noch nicht
-angelegt** (Stand Quelltext); `schema.json` hat sie noch nicht. Anlegen erst nach „bestätige“.
+Momentaufnahmen je Anzeige, keine Live-Zählung und keine Personendaten. **In Airtable am
+2026-12-24 angelegt** („bestätige“ von Adel).
 
 | Tabelle | Feld | Typ | Geschrieben von | Zweck |
 | --- | --- | --- | --- | --- |
@@ -329,9 +329,9 @@ Regeln:
 
 Stand 2026-12-01: Die Abfrageliste enthält 7 Zeilen, alle `Platzhalter` = an (Entwurf von Claude, Inhalte liefert der Owner, #72). Das Fehler-Log ist leer. Kein Workflow liest oder schreibt die Tabellen.
 
-## Gesprächsqualität je Anruf (#313, Vorschlag, in Airtable noch nicht angelegt)
+## Gesprächsqualität je Anruf (#313)
 
-**Stand 2026-12-23: nur Quelltext und Vorschlag.** Die acht Felder in `Anrufe` sind in Airtable noch nicht angelegt; das Anlegen braucht ein eigenes „bestätige“. In `airtable/schema.json` stehen sie mit Platzhalter-IDs `fldVORSCHLAG31301` bis `fldVORSCHLAG31308` und dem Hinweis „in Airtable noch nicht angelegt“, damit die Feldnamen-Tests von n8n und Dashboard laufen; nach dem Anlegen werden die echten Feld-IDs dort eingetragen. Geschrieben werden sie nur von „Agent-Tools“ (`report_call_quality`, aufgerufen vom Agent-Code am Gesprächsende, kein Modell-Tool), gelesen vom Tagesbericht und vom Dashboard (`/api/quality`). Es sind nur Zahlen und die LiveKit-Session-ID, keine Gesprächsinhalte und keine Personendaten.
+**Die acht Felder in `Anrufe` sind in Airtable am 2026-12-24 angelegt** („bestätige“ von Adel); n8n, Agent und Dashboard sind noch nicht nachgezogen. Geschrieben werden sie nur von „Agent-Tools“ (`report_call_quality`, aufgerufen vom Agent-Code am Gesprächsende, kein Modell-Tool), gelesen vom Tagesbericht und vom Dashboard (`/api/quality`). Es sind nur Zahlen und die LiveKit-Session-ID, keine Gesprächsinhalte und keine Personendaten.
 
 | Feld | Typ | Inhalt |
 | --- | --- | --- |
