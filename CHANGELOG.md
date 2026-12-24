@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 ## [Unreleased]
 
 ### Added
+- #72 (2026-12-24, Airtable live, „bestätige“ von Adel): die zehn freigegebenen Fragen nach dem Kauf und der Typ `bestaetigung` stehen in `Abfrageliste`, die Rechnungsadresse ist ausgeschaltet. Formular mit Testdaten geprüft (Ausführung `221102`). `Platzhalter` bleibt an und „Nach Zahlung“ inaktiv, also kein echter Kunde betroffen. Stand und Freischalten: `docs/runbooks/abfrageliste-entwurf.md`.
 - #238, #233 (2026-12-24, nur Doku): Abnahmeliste `docs/abnahme/go-live.md` vorbereitet, nicht abgezeichnet. Preise von LiveKit, OpenAI und Stripe gelesen und als Vorschlag im Runbook Kosten notiert. Testergebnis zu #597/#598 und Stand von „Zahlung“ in `SECURITY.md` nachgezogen.
 - #499 (2026-12-24, nur Quelltext, nicht deployt; Entscheidung und Wortlaut Denis): Die Agentin darf das Alter der Anzeige und „mehrere Anzeigen“ nennen, ohne Zahl. Neuer Prompt-Abschnitt „Angaben zur Anzeige“, zwei Zeilen im Datenblock. Tests: `test_kurzbrief.py`; Doku: `docs/testing/CHANGELOG.md`, Verträge, `docs/technik/`.
 - #281 (2026-12-24, n8n, Freigabe Adel): „Follow-up-Sequenz“, „TheirStack-Import“ und „Lead-Quellen (TheirStack)“ auf den Stand von `main` gebracht (#440, #499, #217). Bleiben inaktiv, kein Lauf. Versionen und Rückweg: `n8n/workflows/README.md`.

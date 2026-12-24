@@ -1,12 +1,12 @@
-# Abfrageliste: Entwurf der Fragen nach dem Kauf (#72, #487)
+# Abfrageliste: Fragen nach dem Kauf (#72, #487)
 
-**Entwurf von Claude, freigegeben von Denis (Chat, 2026-12-22, 17:36 Uhr): die zehn Fragen gelten so, das Logo bleibt freiwillig. Noch nicht in Airtable eingetragen.** Auftrag: Denis, 2026-12-22, 13:31 Uhr („Claude macht einen Entwurf“, #72; „Pflicht-Häkchen in der Abfrageliste“, #487).
+**Entwurf von Claude, freigegeben von Denis (Chat, 2026-12-22, 17:36 Uhr): die zehn Fragen gelten so, das Logo bleibt freiwillig. In Airtable eingetragen und mit Testdaten geprüft am 2026-12-24 (Freigabe Adel im Chat); für echte Kunden noch gesperrt.** Auftrag: Denis, 2026-12-22, 13:31 Uhr („Claude macht einen Entwurf“, #72; „Pflicht-Häkchen in der Abfrageliste“, #487).
 
-Nach der Zahlung bekommt der Kunde einen Link zu einem Formular. Die Fragen kommen aus der Airtable-Tabelle `Abfrageliste` ([ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md)). Heute stehen dort sieben Platzhalter (gelesen am 2026-12-22). Solange ein aktiver Platzhalter darin steht, bekommt kein echter Kunde das Formular.
+Nach der Zahlung bekommt der Kunde einen Link zu einem Formular. Die Fragen kommen aus der Airtable-Tabelle `Abfrageliste` ([ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md)). Bis zum 2026-12-24 standen dort sieben Platzhalter. Solange eine aktive Frage `Platzhalter` = an hat, bekommt kein echter Kunde das Formular; das ist heute bei allen zehn so.
 
-## Vorschlag
+## Die zehn Fragen
 
-| Reihenfolge | Frage | Typ | Pflicht | Hilfetext | Gegenüber heute |
+| Reihenfolge | Frage | Typ | Pflicht | Hilfetext | Gegenüber dem Stand vom 2026-12-22 |
 | --- | --- | --- | --- | --- | --- |
 | 10 | Wie lautet der Titel der Stelle? | `text_kurz` | ja | – | unverändert |
 | 20 | Bitte senden Sie uns den vollständigen Anzeigentext. | `text_lang` | ja | Aufgaben, Anforderungen, was Sie bieten. Steht die Anzeige schon online, genügt der Link. | Link ergänzt |
@@ -32,7 +32,7 @@ Warum so:
 
 **Entschieden:** Ohne Häkchen startet keine Schaltung. Der Wortlaut in Frage 100 ist der Vorschlag von der Entscheidungsseite. Rechtlich ist er **nicht geprüft**; eine Fachperson sollte ihn mitlesen.
 
-**Gewählt:** Weg A (Denis, Chat, 2026-12-22, 17:15 Uhr). Im Quelltext gebaut (#72): Der Typ `bestaetigung` ergibt ein Kästchen „Ja, ich bestätige das.“ und ist immer Pflicht. Noch nicht in n8n. Zur Wahl standen:
+**Gewählt:** Weg A (Denis, Chat, 2026-12-22, 17:15 Uhr). Im Quelltext gebaut (#72): Der Typ `bestaetigung` ergibt ein Kästchen „Ja, ich bestätige das.“ und ist immer Pflicht. In n8n seit 2026-12-22, der Typ in Airtable seit 2026-12-24. Zur Wahl standen:
 
 | Weg | Was der Kunde sieht | Was fehlt |
 | --- | --- | --- |
@@ -40,15 +40,22 @@ Warum so:
 | B. Auswahl mit nur einer Antwort | Auswahlliste mit „Ja, ich bestätige das“ | geht mit Typ `auswahl` ohne Code; nicht getestet |
 | C. Ja/Nein-Frage | „Ja“ oder „Nein“ | **ungeeignet:** „Nein“ lässt sich absenden, und das Team bekommt die Aufgabe trotzdem |
 
-Den neuen Typ erst in Airtable benutzen, wenn „Nach Zahlung“ mit #72 in n8n steht: Einen unbekannten Typ zeigt das Formular als einfaches Textfeld.
-
 Bei jedem Weg prüft das Team vor der Schaltung in `Einreichungen.Antworten`, dass die Bestätigung dasteht. Der Workflow prüft das nicht.
 
-## Eintragen (erst nach „bestätige“)
+## Stand in Airtable und Test (2026-12-24)
 
-1. „Nach Zahlung“ nach n8n übernehmen, danach in `Abfrageliste.Typ` die Auswahl `bestaetigung` anlegen.
-2. In `Abfrageliste` die sieben Zeilen anpassen und das Wort „PLATZHALTER:“ entfernen. Rechnungsadresse auf `Aktiv` = aus. Neue Fragen anlegen.
-3. `Platzhalter` erst ausschalten, wenn alle Fragen einschließlich Frage 100 stehen. Ab dann ist das Formular für echte Kunden offen, sobald der Workflow aktiv ist.
-4. Mit einer Test-Einreichung (`Testdaten` = an) prüfen: Reihenfolge, Pflichtfelder, Absenden ohne Bestätigung nicht möglich.
+Eingetragen nach „bestätige“ von Adel: sechs Zeilen angepasst, vier neu, dazu der Typ `bestaetigung`. Die Frage nach der Rechnungsadresse steht auf `Aktiv` = aus.
+
+**Test mit Testdaten** (n8n-Ausführung `221102`, „Nach Zahlung“ inaktiv, Version `020000ab-0115-4193-965c-057f10e087c3`): Reihenfolge, Hilfetexte und die sechs Anstellungsarten stimmen. Ein leeres Formular und ein Formular ohne Häkchen gehen nicht ab. Mit Häkchen sind Antworten, Bestätigung und eine kleine Datei in `Einreichungen` gespeichert, und die Aufgabe kam mit „[TEST]“ in Telegram an. Die Grenze von 5 MB ist am selben Tag in #639 geprüft.
+
+**Nicht geprüft:** ausgefülltes Datum und Gehalt, der Aufruf über den Link aus der Mail (geht erst mit aktivem Workflow).
+
+**Aufgefallen:** Hinweise von n8n im Formular sind englisch („This field is required“, „Select an option ...“).
+
+## Freischalten (Go-Live, #180, erst nach „bestätige“)
+
+1. Wortlaut von Frage 100 von einer Fachperson prüfen lassen.
+2. `Platzhalter` bei allen zehn aktiven Fragen ausschalten. Ab dann ist das Formular für echte Kunden offen, sobald der Workflow aktiv ist.
+3. „Nach Zahlung“ einschalten und den Link aus der Mail mit Testdaten prüfen.
 
 **Zurück:** `Platzhalter` bei einer aktiven Frage wieder einschalten. Dann ist das Formular für echte Kunden gesperrt.

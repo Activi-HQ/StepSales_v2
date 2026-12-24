@@ -194,7 +194,7 @@ Spalte „Ticket am 2026-12-10“: bei GitHub gelesen. Die Tickets des Kampagnen
 | D3 | #71 | Denis | Telegram-Bot | geschlossen 2026-12-02 |
 | D4 | #9 | Denis | Berliner Rufnummer, sipgate | geschlossen 2026-12-05 |
 | D5 | #8 | Denis | Paketinhalte. Ersetzt durch den Kanal-Katalog (#136, Entscheidung 35) | geschlossen 2026-12-05 |
-| D6 | #72 | Denis | Inhalte der Abfrageliste | offen |
+| D6 | #72 | Denis | Inhalte der Abfrageliste | geschlossen 2026-12-24; Freischalten für echte Kunden in #180 |
 | D7 | #73 | Denis | Offene Vorschläge entscheiden | offen |
 | D8 | #4 | Denis | Langfuse, DSGVO | offen |
 | D9 | #21 | Denis | Freigaben und Pilot | offen |
