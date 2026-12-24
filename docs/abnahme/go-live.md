@@ -45,7 +45,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 | P2 | Automatische Tests Dashboard | erledigt | Claude, 2026-12-24 | `npm run check`: 392 bestanden |
 | P3 | B04 und B06 nach den Prompt-Änderungen | erledigt | Lauf `SR_K96SLLah2FvM`, 2026-12-23 | je 3 von 3, [Laufdatei](../testing/runs/2026-12-23-0330-basis-simulation-s3.md) |
 | P4 | Testlauf auf dem heutigen Stand: B01 bis B06, V08, V12, V15 | offen (letzter Lauf: B01 1/3, B03 1/3, V08 0/3, V12 1/3) | – | #598 |
-| P5 | Hormon-Szenarien H01 bis H06 | offen, `hormones_enabled` ist schon `true` | – | #367 |
+| P5 | Hormon-Szenarien H01 bis H06 | entfällt vor dem Pilot, nicht gelaufen; `hormones_enabled` ist `true` | Denis, 2026-12-24 | #367 |
 | P6 | Eval „Pflichtregeln v1“ am Coach geeicht | offen | – | #328 |
 | P7 | Datei-Upload mit echter Datei durch „Nach Zahlung“ | erledigt | Adel, 2026-12-24 | #639, Ausführung `220908` |
 | P8 | Live-Tests aus dem Epic: gleichzeitige Läufe, Abstand zwischen Anrufen, fremder Text | offen | – | #180, Abschnitt 4 |
