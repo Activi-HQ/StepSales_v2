@@ -5,7 +5,7 @@
 
 > **Wichtig:** Der Dispatcher mit den Kampagnen-Regeln ist seit dem 2026-12-23 in n8n aktiv. **Gewählt wird trotzdem niemand, solange der Wählbetrieb aus ist** (`Config.dial_enabled` = `false`, gelesen am 2026-12-24); auch die Agents laufen noch im Web-Test. Jeder Schritt mit dem Zeichen ⏳ wirkt erst mit eingeschaltetem Wählbetrieb und ist noch nicht einzeln nachgeprüft (#180).
 
-Gearbeitet wird im Airtable-Interface **„Kampagnen-Verwaltung“** der Base StepSales. Es hat fünf Seiten: Kampagnen, Leitfäden, Lead-Regeln, Aktionen, Leads ([`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md), „Seiten“). Das Interface prüft Eingaben nicht selbst; die Regeln unten bitte von Hand einhalten.
+Gearbeitet wird im Airtable-Interface **„Kampagnen-Verwaltung“** der Base StepSales. Es hat fünf Seiten: Kampagnen, Leitfäden, Lead-Regeln, Aktionen, Leads ([`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md), „Seiten“). Das Interface sperrt falsche Eingaben nicht. Das Feld `Prüfhinweis` zeigt bei Kampagnen, Aktionen und Lead-Regeln, was fehlt (seit 2026-12-24); leer = in Ordnung.
 
 ## Überblick: Lebenslauf einer Kampagne
 

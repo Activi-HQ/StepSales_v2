@@ -3,7 +3,7 @@
 - **Stand:** 2026-12-10, `main` `e632554`.
 - **Belege:** [`airtable/schema.md`](../../airtable/schema.md) (Regeln für n8n, Status-Werte), [`docs/contracts/tools-webhook.md`](../contracts/tools-webhook.md) (`log_call_outcome`), [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Rückruf absichern“, „Grundbestand geladen“), [`kill-switch.md`](../runbooks/kill-switch.md), [`incident.md`](../runbooks/incident.md), [`inbound.md`](../runbooks/inbound.md), [AGENTS.md](../../AGENTS.md) §5.
 
-Leads ändert man in **Airtable**, Tabelle `Leads` (oder Seite „Leads“ im Interface „Kampagnen-Verwaltung“; dort soll sie nur lesbar werden, das ist offen, [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md)). Voice Control zeigt Leads nur an.
+Leads ändert man in **Airtable**, Tabelle `Leads`. Die Seite „Leads“ im Interface „Kampagnen-Verwaltung“ ist nur zum Ansehen, dort ist nur `Notizen Team` änderbar ([`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md)). Voice Control zeigt Leads nur an.
 
 ## Wann wird ein Lead angerufen?
 
