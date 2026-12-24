@@ -52,7 +52,7 @@ Dieselbe Sache kann in drei Zuständen vorliegen. Wer das verwechselt, zieht fal
 | **In n8n übernommen** (Workflow gespeichert, aktiv oder inaktiv) | n8n selbst; Protokoll in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) |
 | **Deployt auf LiveKit Cloud** | LiveKit selbst; Protokoll in [`docs/runbooks/deploy.md`](../runbooks/deploy.md) |
 
-Der Quelltext ist an mehreren Stellen weiter als n8n und LiveKit. Das gilt besonders für den Kampagnen-Teil ([06 Kampagnen](06-kampagnen.md)): Am 2026-12-14 sind davon in n8n der Dispatcher und „Leads aus Firmen“ gespeichert (beide inaktiv) und der „Tagesbericht“ je Kampagne veröffentlicht; Aktionen in „Agent-Tools“, Kampagne im „Inbound“ und die Mail-Workflows stehen aus, und auf LiveKit ist kein Deploy mit dem Kampagnen-Teil eingetragen (README der Workflows und `deploy.md`). Die Reihenfolge der Übernahme steht in [`docs/runbooks/deploy.md`](../runbooks/deploy.md), Abschnitt „Deploy mit Kampagnen“, und im Ticket #281.
+Der Quelltext kann weiter sein als n8n und LiveKit. Am 2026-12-24 ist der Kampagnen-Teil ([06 Kampagnen](06-kampagnen.md)) in n8n übernommen: Dispatcher, „Agent-Tools“, „Inbound“, „Mail senden“ und „Tagesbericht“ sind aktiv, „Leads aus Firmen“ und „Follow-up-Sequenz“ inaktiv; nur Quelltext ist der Kampagnen-Import (#245). Beide Agents sind mit dem Kampagnen-Teil deployt, im Web-Test. Der jeweils aktuelle Stand steht in der [README der Workflows](../../n8n/workflows/README.md) und in [`docs/runbooks/deploy.md`](../runbooks/deploy.md), der Rest im Ticket #281.
 
 ## Ältere Dateien
 

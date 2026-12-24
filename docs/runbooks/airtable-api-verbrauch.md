@@ -65,7 +65,7 @@ Der Node bündelt beim Schreiben also nicht: 55 Leads zu aktualisieren sind 55 A
 
 **Wege (von Hand gelesen, per Test abgesichert):** Welche Nodes auf welchem Weg laufen, steht in `PATHS` in `agent/tests/airtable_calls.py`, gelesen aus den Verbindungen am Ende jeder Workflow-Datei. Ein Zweig endet, wenn ein Node nichts ausgibt und `alwaysOutputData` nicht gesetzt ist. Deshalb kostet zum Beispiel ein Dispatcher-Lauf ohne wählbaren Lead 4 Anfragen und nicht 9.
 
-**Stand im Quelltext, nicht in n8n:** Gezählt ist `main`. In n8n fehlen dem Dispatcher noch die vier Abfragen für Kampagnen (#212), dem Inbound drei (#214), „Mail senden“ zwei („Find offer“, „Find action“) und der Follow-up-Sequenz zwei („Find campaigns“, „Find actions“; beide #231), dem Tagesbericht sechs („Find paid offers“, „Find campaigns“, „Find guides“, „Find actions“, „Find dialable leads“, „Find placeholder packages“; #223); bis zur Übernahme kosten diese Läufe dort entsprechend weniger. Aktiv sind in n8n laut README nur „Alert“, „Tagesbericht“ und „Inbound“. „Vorschlag umsetzen“ ist in n8n angelegt und inaktiv, noch ohne den Vermerk vor dem Schreiben (#205); in den Summen steht er mit 1.008 Anfragen im Monat (Annahme, Abschnitt 6).
+**Stand in n8n:** Gezählt ist `main`. Die Abfragen für Kampagnen (#212, #214, #223, #231) sind in n8n übernommen (Stand 2026-12-24). Aktiv sind zehn Workflows (README der Workflows, Kopf); die übrigen kosten in n8n derzeit nichts. „Vorschlag umsetzen“ ist in n8n angelegt und inaktiv, noch ohne den Vermerk vor dem Schreiben (#205); in den Summen steht er mit 1.008 Anfragen im Monat (Annahme, Abschnitt 6).
 
 ## 4. Tabellen (erzeugt)
 

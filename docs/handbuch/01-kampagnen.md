@@ -3,7 +3,7 @@
 - **Stand:** 2026-12-10, `main` `e632554`.
 - **Belege:** [`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md) (wo man klickt), [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md) (was danach passiert), [`airtable/schema.md`](../../airtable/schema.md) (Abschnitt „Kampagnen“), [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts) (Prüfungen beim Wählen). Technik dazu: [06 Kampagnen](../technik/06-kampagnen.md).
 
-> **Wichtig:** Pflegen geht schon. **Wirkung auf das Wählen erst nach #281.** Der Dispatcher mit den Kampagnen-Regeln ist seit dem 2026-12-11 in n8n gespeichert, aber inaktiv (Stand 2026-12-14): Bis er veröffentlicht ist, wählt niemand, und es gibt keine Anrufe an echte Nummern. Jeder Schritt mit dem Zeichen ⏳ wirkt erst nach #281. **Nachtrag 2026-12-23:** Der Dispatcher ist seit dem 2026-12-23 in n8n aktiv und veröffentlicht (dort gelesen). Gewählt wird nur bei eingeschaltetem Wählbetrieb; die Agents laufen im Web-Test. Die Schritte mit ⏳ sind danach noch nicht einzeln nachgeprüft.
+> **Wichtig:** Der Dispatcher mit den Kampagnen-Regeln ist seit dem 2026-12-23 in n8n aktiv. **Gewählt wird trotzdem niemand, solange der Wählbetrieb aus ist** (`Config.dial_enabled` = `false`, gelesen am 2026-12-24); auch die Agents laufen noch im Web-Test. Jeder Schritt mit dem Zeichen ⏳ wirkt erst mit eingeschaltetem Wählbetrieb und ist noch nicht einzeln nachgeprüft (#281).
 
 Gearbeitet wird im Airtable-Interface **„Kampagnen-Verwaltung“** der Base StepSales. Es hat fünf Seiten: Kampagnen, Leitfäden, Lead-Regeln, Aktionen, Leads ([`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md), „Seiten“). Das Interface prüft Eingaben nicht selbst; die Regeln unten bitte von Hand einhalten.
 

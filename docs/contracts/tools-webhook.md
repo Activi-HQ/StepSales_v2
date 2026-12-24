@@ -78,7 +78,7 @@ Ohne Messwert schreibt n8n `null` in Median/Max (Feld bleibt leer, nie 0). Suche
 
 **Tagesbericht:** „Find call quality“ liest die Qualitätsfelder in einer eigenen Abfrage (fehlen sie, fehlen nur diese Zeilen); „Build report“ ergänzt je Rolle (Ausgehend/Eingehend) und Kampagne eine Zeile, sobald Anrufe des Zeitraums Kennzahlen tragen: Median der Anruf-Mediane, größtes Anruf-Maximum, Summe der Messwerte, Antworten, Überlappungen, Tool-Fehler, Tool-Ausfälle. Ohne Kennzahlen bleibt der Bericht unverändert.
 
-**Reihenfolge der Live-Übernahme (offen, jeweils „bestätige“):** 1. die acht Felder in `Anrufe` anlegen und echte IDs in `schema.json`/`schema.md` nachtragen; 2. „Agent-Tools“ und „Tagesbericht“ nach n8n übernehmen (Rückfall-Commit); 3. Agents deployen; 4. B01-Rauchtest und Abgleich mit Agent Insights (Kriterium 2). Der Web-Test nutzt `FakeToolsClient` und schreibt daher nichts nach Airtable; die Felder entstehen erst im echten n8n-Lauf. Bis zur Übernahme sind die Felder leer, und die Dashboard-Kachel „Gesprächsqualität“ bleibt aus.
+**Live seit 2026-12-24:** die acht Felder in `Anrufe`, „Agent-Tools“ und „Tagesbericht“ in n8n, beide Agents und die Dashboard-Kachel. Offen: B01-Rauchtest und Abgleich mit Agent Insights (Kriterium 2), beides in #495. Der Web-Test nutzt `FakeToolsClient` und schreibt daher nichts nach Airtable; bis zum Telefonie-Betrieb sind die Felder leer, und die Kachel „Gesprächsqualität“ bleibt aus.
 
 ## Bestätigung als Zustand (#523)
 
