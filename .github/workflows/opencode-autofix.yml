@@ -57,8 +57,8 @@ jobs:
             fi
             [ -n "$grund" ] || continue
 
-            # Titel: "OpenCode #<PR>: Autofix <grund> <sha>". Laufende, Cooldown und Gesamtlimit gelten je PR,
-            # das Versuchslimit zusätzlich je PR-Commit. Die Läufe werden über alle API-Seiten geladen.
+            # Titel: "OpenCode #<PR>: Autofix <grund> <sha>". Jeder laufende Lauf am PR sperrt (auch /oc);
+            # Cooldown und Limits zählen nur Autofix-Läufe, das Versuchslimit zusätzlich je PR-Commit. Die Läufe werden über alle API-Seiten geladen.
             if ! runs_raw=$(gh api --paginate --slurp "repos/$GH_REPO/actions/workflows/opencode.yml/runs?per_page=100"); then
               echo "::warning::Laufstatus von opencode.yml für PR #$nr nicht lesbar; übersprungen."
               continue
@@ -67,16 +67,17 @@ jobs:
             all_pr_runs=$(jq --arg prefix "OpenCode #$nr:" '
               [.[] | select((.displayTitle // "") | startswith($prefix))]
             ' <<< "$runs")
-            matching=$(jq --arg sha "$sha" '[.[] | select((.displayTitle // "") | contains($sha))]' <<< "$all_pr_runs")
+            autofix_runs=$(jq --arg prefix "OpenCode #$nr: Autofix " '[.[] | select(.displayTitle | startswith($prefix))]' <<< "$all_pr_runs")
+            matching=$(jq --arg sha "$sha" '[.[] | select((.displayTitle // "") | contains($sha))]' <<< "$autofix_runs")
             if jq -e 'any(.[]; (.status // "") == "queued" or (.status // "") == "in_progress" or (.status // "") == "waiting" or (.status // "") == "pending" or (.status // "") == "requested")' <<< "$all_pr_runs" > /dev/null; then
-              echo "PR #$nr: Autofix läuft bereits."
+              echo "PR #$nr: OpenCode läuft bereits."
               continue
             fi
-            if jq -e 'any(.[]; ((.createdAt // "") != "") and ((.createdAt | fromdateiso8601) > (now - 1800)))' <<< "$all_pr_runs" > /dev/null; then
+            if jq -e 'any(.[]; ((.createdAt // "") != "") and ((.createdAt | fromdateiso8601) > (now - 1800)))' <<< "$autofix_runs" > /dev/null; then
               echo "PR #$nr: Cooldown (30 Minuten) läuft noch."
               continue
             fi
-            if [ "$(jq 'length' <<< "$all_pr_runs")" -ge 6 ]; then
+            if [ "$(jq 'length' <<< "$autofix_runs")" -ge 6 ]; then
               echo "PR #$nr: Autofix-Limit erreicht (6 Versuche für diesen PR)."
               continue
             fi
@@ -88,6 +89,5 @@ jobs:
             echo "PR #$nr ($grund): starte OpenCode für $sha"
             if ! gh workflow run opencode.yml --repo "$GH_REPO" --ref main -f pr="$nr" -f autofix="$grund" -f sha="$sha"; then
               echo "::warning::Autofix für PR #$nr konnte nicht gestartet werden."
-              continue
             fi
           done < <(jq -c '.[] | select(.isDraft != true and .headRefName != "main" and .headRefName != "master")' <<< "$prs")

@@ -195,7 +195,7 @@ def test_dnc_upgrade_carries_the_questions_too(code: str) -> None:
 def test_missing_airtable_field_never_costs_the_outcome_or_the_report() -> None:
     src = load_src("agent-tools.ts")
     store = src[src.index("name: 'Outcome: store call'") :][:900]
-    assert "ignoreFields: '_action,_lead,_log,_response,_questions'" in store
+    assert "ignoreFields: '_action,_lead,_log,_teamLog,_response,_questions'" in store
     questions = src[src.index("name: 'Outcome: store open questions'") :][:500]
     assert "onError: 'continueRegularOutput'" in questions
     nodes = {

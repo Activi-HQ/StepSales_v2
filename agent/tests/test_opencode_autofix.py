@@ -263,6 +263,10 @@ def test_running_cooldown_and_attempt_limit_block_duplicate_runs(tmp_path: Path)
         for i in range(6)
     ]
     assert _run(tmp_path, [pr], many) == []
+    # Gewöhnliche /oc-Läufe verbrauchen weder Limit noch Cooldown, ein laufender sperrt aber.
+    oc = {"status": "completed", "displayTitle": "OpenCode #730: feat: x", "createdAt": _iso(5)}
+    assert len(_run(tmp_path, [pr], [oc] * 6)) == 1
+    assert _run(tmp_path, [pr], [{**oc, "status": "in_progress"}]) == []
 
 
 def test_opencode_accepts_dispatch_for_pr_autofix_and_keeps_guard() -> None:
@@ -429,3 +433,104 @@ def test_dispatch_guard_allows_only_open_owner_prs_from_same_repo(
     }
     subprocess.run(["bash", "-c", script], env=env, check=True)  # noqa: S603, S607
     assert (output.read_text(encoding="utf-8") == "start=true\n") is start
+
+
+def _step(job: str, name: str) -> str:
+    """Shell-Skript eines Schritts aus opencode.yml."""
+    text = OPENCODE.read_text(encoding="utf-8").split(f"\n  {job}:\n")[1]
+    body = text.split(f"      - name: {name}\n")[1].split("run: |\n")[1]
+    return textwrap.dedent(body.split("\n      - ")[0])
+
+
+@pytest.mark.parametrize("geschuetzt", [False, True])
+def test_conflict_patch_reaches_the_pr_branch_without_protected_files(
+    tmp_path: Path, geschuetzt: bool
+) -> None:
+    """Konflikt-Weg von Anfang bis Push, mit echtem git und ohne GitHub."""
+    fake, temp, repo = tmp_path / "bin", tmp_path / "temp", tmp_path / "repo"
+    for ordner in (fake, temp, repo):
+        ordner.mkdir()
+    # jq schneidet hier nur Text zu, gh schreibt nur den Kommentar.
+    for name, body in (("jq", 'cat "${@: -1}"'), ("gh", "exit 0")):
+        (fake / name).write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8")
+        (fake / name).chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}",
+        "RUNNER_TEMP": temp.as_posix(),
+        "GIT_CONFIG_GLOBAL": os.devnull,
+    }
+
+    def git(*args: str) -> str:
+        cmd = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args]
+        return subprocess.run(  # noqa: S603
+            cmd, cwd=repo, env=env, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    def commit(text: str, workflow: str, **weitere: str) -> None:
+        (repo / ".github").mkdir(exist_ok=True)
+        (repo / "a.txt").write_bytes(f"{text}\n".encode())
+        (repo / ".github" / "w.yml").write_bytes(f"{workflow}\n".encode())
+        for name, inhalt in weitere.items():
+            (repo / name).write_bytes(inhalt.encode())
+        git("add", "--all")
+        git("commit", "--quiet", "--message", text)
+
+    git("init", "--quiet", "--initial-branch=main")
+    git("config", "core.autocrlf", "false")
+    git("init", "--quiet", "--bare", "../origin.git")
+    git("remote", "add", "origin", "../origin.git")
+    commit("basis", "basis")
+    git("switch", "--quiet", "--create", "feat/x")
+    commit("feat", "feat" if geschuetzt else "basis")
+    head = git("rev-parse", "HEAD")
+    git("switch", "--quiet", "main")
+    commit("main", "main" if geschuetzt else "basis", neu="aus main")
+    git("push", "--quiet", "origin", "main", "feat/x")
+    git("switch", "--quiet", "--detach", head)
+
+    def bash(script: str, **extra: str) -> int:
+        cmd = ["bash", "-c", script]
+        return subprocess.run(cmd, cwd=repo, env={**env, **extra}, check=False).returncode  # noqa: S603
+
+    assert bash(_step("arbeiten", "Konflikte mit main bereitstellen")) == 0
+    # OpenCode löst den Konflikt und fasst dabei auch eine gesperrte Datei an.
+    (repo / "a.txt").write_bytes(b"beide\n")
+    (repo / ".github" / "w.yml").write_bytes(b"manipuliert\n")
+    git("add", "--all")
+    basis = (temp / "merge_basis").read_text(encoding="utf-8").strip()
+    patch = git("diff", "--cached", "--binary", basis) + "\n"
+    (temp / "aus" / "aenderung.patch").write_bytes(patch.encode("utf-8"))
+    (temp / "aus" / "antwort.md").write_text("fertig", encoding="utf-8")
+    git("reset", "--quiet", "--hard", head)
+
+    code = bash(
+        _step("veroeffentlichen", "Branch, PR und Kommentar"),
+        GH_REPO="x/y",
+        NR="730",
+        LAUF="lauf",
+        BRANCH="opencode/730-1",
+        IST_PR="true",
+        HEAD_REF="feat/x",
+        HEAD_SHA=head,
+        MODUS="normal",
+    )
+    git("fetch", "--quiet", "origin")
+    if geschuetzt:
+        assert code == 1
+        assert git("rev-parse", "origin/feat/x") == head
+        assert "von Hand" in (temp / "kommentar.md").read_text(encoding="utf-8")
+        return
+    assert code == 0
+    assert git("show", "origin/feat/x:a.txt") == "beide"
+    assert git("show", "origin/feat/x:.github/w.yml") == "basis"
+    assert git("show", "origin/feat/x:neu") == "aus main"
+    assert len(git("rev-list", "--parents", "-n1", "origin/feat/x").split()) == 3
+
+
+def test_conflict_path_has_history_and_reuses_the_output_folder() -> None:
+    text = OPENCODE.read_text(encoding="utf-8")
+    work, publish = text.split("\n  veroeffentlichen:\n")
+    assert "fetch-depth: 0" in publish
+    # Den Ordner legt bei Konflikten schon der Schritt davor an.
+    assert 'mkdir "$RUNNER_TEMP/aus"' not in work
