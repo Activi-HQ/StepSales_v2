@@ -1,7 +1,7 @@
-name: Issue schließen bei geschlossenem PR
+name: Issue schließen bei gemergtem PR
 
-# Wird ein PR geschlossen – egal ob gemergt oder verworfen –, werden die im PR-Text
-# per Closes/Fixes/Resolves verknüpften Issues geschlossen.
+# Wird ein PR gemergt, werden die im PR-Text per Closes/Fixes/Resolves verknüpften Issues
+# geschlossen. Nach einem verworfenen PR bleiben sie offen, die Backlog-Stufe rückt nicht nach.
 'on':
   pull_request:
     types: [closed]
@@ -10,6 +10,7 @@ permissions: {}
 
 jobs:
   issue-schliessen:
+    if: github.event.pull_request.merged
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -34,7 +35,7 @@ jobs:
           for nr in $nums; do
             state=$(gh issue view "$nr" --json state --jq .state) || { fehler=1; continue; }
             if [ "$state" = "OPEN" ]; then
-              gh issue close "$nr" --comment "Automatisch geschlossen, weil PR #$PR_NR geschlossen wurde." || fehler=1
+              gh issue close "$nr" --comment "Automatisch geschlossen, weil PR #$PR_NR gemergt wurde." || fehler=1
             else
               echo "Issue #$nr ist bereits geschlossen."
             fi

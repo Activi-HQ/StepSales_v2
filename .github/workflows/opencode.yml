@@ -1,33 +1,48 @@
 name: OpenCode – Issues und Pull Requests umsetzen
 
-# Neues Issue des Owners: OpenCode setzt es um und öffnet einen PR.
+# Neues Issue des Owners ohne Label „Backlog N“: OpenCode setzt es um und öffnet einen PR.
+# Mit „Backlog N“ wartet es und startet, sobald das Label weg ist: von Hand (unlabeled) oder durch
+#   backlog-stufen.yml (workflow_dispatch; Label-Änderungen mit GITHUB_TOKEN lösen keinen Workflow aus).
+#   Gab es schon einen Lauf oder PR, startet nur noch /oc.
 # /oc (Deutsch), /ocb (Bosnisch) und /oce (Englisch) unter einem Issue: wie neues Issue, nur mit Auftrag im Kommentar.
 # /oc, /ocb oder /oce unter einem eigenen PR des Owners: OpenCode arbeitet auf dem PR-Branch; der Workflow committet und pusht dorthin.
 #   Konflikte mit main führt der Workflow vorher ohne Commit zusammen; OpenCode löst die Marker auf.
 # /oc ask, /ocb ask, /oce ask und /oc pitaj sind read-only Frage-Modi (Deutsch, Bosnisch, Englisch).
 # Standardmodell: DeepSeek V4.1 Flash 1214. „/oc opus“, „/ocb opus“ und „/oce opus“ wählen Opus 5.6. Text dahinter ist der Auftrag.
 # Modell und Schlüssel liegen bei OpenRouter.
+# „#N:“ vorn braucht der Job „pruefen“, um laufende Läufe zum selben Issue zu finden.
+run-name: "OpenCode #${{ github.event.issue.number || inputs.issue }}: ${{ github.event.issue.title || 'Backlog-Stufe' }}"
+
 'on':
   issues:
-    types: [opened]
+    types: [opened, unlabeled]
   issue_comment:
     types: [created]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Nummer des Issues
+        required: true
 
 permissions: {}
 
 jobs:
-  # Hier läuft das Modell: API-Schlüssel, aber keine Schreibrechte im Repo.
-  arbeiten:
+  # Läuft ohne Modell und ohne Schlüssel: darf dieses Issue jetzt starten?
+  pruefen:
     if: >-
       github.repository == 'dsactivi-2/StepSales_v2' &&
-      github.actor == 'dsactivi-2' &&
       github.triggering_actor == github.actor &&
       (
+        (github.event_name == 'workflow_dispatch' &&
+         contains(fromJSON('["github-actions[bot]","dsactivi-2"]'), github.actor)) ||
         (github.event_name == 'issues' &&
+         github.actor == 'dsactivi-2' &&
+         (github.event.action == 'opened' || startsWith(github.event.label.name, 'Backlog ')) &&
          github.event.issue.user.login == github.actor &&
          github.event.issue.user.type == 'User' &&
          github.event.issue.author_association == 'OWNER') ||
         (github.event_name == 'issue_comment' &&
+         github.actor == 'dsactivi-2' &&
          github.event.comment.user.login == github.actor &&
          github.event.comment.user.type == 'User' &&
          github.event.comment.author_association == 'OWNER' &&
@@ -42,6 +57,54 @@ jobs:
            github.event.issue.user.type == 'User' &&
            github.event.issue.author_association == 'OWNER')))
       )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: read
+      pull-requests: read
+    outputs:
+      start: ${{ steps.start.outputs.start }}
+    steps:
+      - name: Backlog-Label und frühere Läufe prüfen
+        id: start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NR: ${{ github.event.issue.number || inputs.issue }}
+          EREIGNIS: ${{ github.event_name }}
+          LAUF_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          nein() { echo "::notice::Issue #$NR startet nicht: $1"; exit 0; }
+          ja() { echo "start=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          # /oc ist ein ausdrücklicher Auftrag und gilt immer.
+          if [ "$EREIGNIS" = "issue_comment" ]; then ja; fi
+          [[ "$NR" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige Issue-Nummer"; exit 1; }
+          # Live lesen: Beim Wechsel der Stufe ist das neue Label im Ereignis noch nicht enthalten.
+          issue=$(gh api "repos/$GH_REPO/issues/$NR")
+          jq -e '.state == "open" and .pull_request == null and .user.login == "dsactivi-2"' <<< "$issue" > /dev/null ||
+            nein "kein offenes Issue des Owners"
+          jq -e 'any(.labels[]; .name | startswith("Backlog ")) | not' <<< "$issue" > /dev/null || nein "wartet im Backlog"
+          # Die Antwort auf eine Frage (/oc ask, /oc pitaj) zählt nicht als Lauf.
+          alt=$(gh api --paginate "repos/$GH_REPO/issues/$NR/comments" | jq -s 'add // [] | reduce .[] as $k ({frage: false, laeufe: 0};
+            if $k.user.login == "dsactivi-2" and ($k.body | test("^/oc[be]?\\s")) then .frage = ($k.body | test("^/oc[be]?\\s+(ask|pitaj)(\\s|$)"))
+            elif $k.user.login == "github-actions[bot]" and ($k.body | contains("[Lauf ansehen](")) then
+              (if .frage then . else .laeufe += 1 end) | .frage = false
+            else . end) | .laeufe')
+          [ "$alt" -eq 0 ] || nein "OpenCode ist hier schon gelaufen"
+          prs=$(gh api --paginate "repos/$GH_REPO/pulls?state=all&per_page=100" \
+            --jq ".[] | select(.head.ref | test(\"/(issue-)?$NR-\")) | .number")
+          [ -z "$prs" ] || nein "es gibt schon einen PR"
+          laeuft=$(gh api "repos/$GH_REPO/actions/workflows/opencode.yml/runs?per_page=100" \
+            --jq ".workflow_runs[] | select(.status != \"completed\" and .id < $LAUF_ID and (.display_title | startswith(\"OpenCode #$NR:\"))) | .id")
+          [ -z "$laeuft" ] || nein "ein Lauf ist schon unterwegs"
+          ja
+
+  # Hier läuft das Modell: API-Schlüssel, aber keine Schreibrechte im Repo.
+  arbeiten:
+    needs: pruefen
+    if: needs.pruefen.outputs.start == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -180,7 +243,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NR: ${{ github.event.issue.number }}
+          NR: ${{ github.event.issue.number || inputs.issue }}
           EREIGNIS: ${{ github.event_name }}
           KOMMENTAR: ${{ github.event.comment.body }}
           IST_PR: ${{ steps.pr.outputs.ist_pr }}
@@ -372,10 +435,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NR: ${{ github.event.issue.number }}
+          NR: ${{ github.event.issue.number || inputs.issue }}
           EREIGNIS: ${{ github.event_name }}
           LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          BRANCH: opencode/${{ github.event.issue.number }}-${{ github.run_id }}
+          BRANCH: opencode/${{ github.event.issue.number || inputs.issue }}-${{ github.run_id }}
           IST_PR: ${{ needs.arbeiten.outputs.ist_pr }}
           HEAD_REF: ${{ needs.arbeiten.outputs.head_ref }}
           HEAD_SHA: ${{ needs.arbeiten.outputs.head_sha }}
