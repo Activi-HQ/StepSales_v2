@@ -1,4 +1,4 @@
-"""#460/#440: Aktionen gelten nicht für Kanal-Angebote; der Paket-Pfad ist entfernt."""
+"""#460/#440: Eine Aktion allein gibt keinen Rabatt; der Paket-Pfad ist entfernt."""
 
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ CHANNELS = extract_js(SRC, "Channels result")
 OFFER = extract_js(SRC, "Offer: calculate")
 
 
-def test_channels_never_show_action() -> None:
-    """#460: Eine Aktion mindert Kanal-Angebote nie; ohne „Max Rabatt %“ ist der Höchstrabatt 0."""
+def test_action_without_channel_cap_gives_no_discount() -> None:
+    """#460, Variante C: ohne „Max Rabatt %“ ist der Höchstrabatt 0."""
     nodes = _channel_nodes({"branche": "Altenpflege", "region": "Berlin"})
-    nodes["Get lead"] = [dict(LEAD)]
+    nodes["Get lead"] = [dict(LEAD, Kampagne=["recKAMP1"])]
     nodes["Channels: find actions"] = [
         {
             "id": "recK",
@@ -22,7 +22,7 @@ def test_channels_never_show_action() -> None:
             "Aktiv": True,
             "Prozent": 7,
             "Art": "verhandlungsrabatt_bis",
-            "Gültig von": "2026-12-01",
+            "Gültig von": "2026-11-01",
             "Gültig bis": "2026-12-12",
             "Gilt für": "kanal_art",
             "Kanal-Art": "Fachportal",

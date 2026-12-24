@@ -128,7 +128,10 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
     "einwaende": "Indeed reicht uns => Antwort …",
     "verboten": "…",
     "rabatt_modus": "nie_als_einstieg"
-  }
+  },
+  "angebot": [
+    {"kanal_id": "recXXXXXXXXXXXXXX", "name": "…", "laufzeit_tage": 30, "preis_netto": 980, "max_rabatt_prozent": 5}
+  ]
 }
 ```
 
@@ -139,6 +142,7 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 | campaign.produkt | ja | `Kampagnen.Produkt`, höchstens 600 Zeichen. Der Basis-Prompt nennt kein Produkt mehr |
 | campaign.ziel | nein | `Kampagnen.Ziel`, höchstens 600 Zeichen |
 | campaign.aktionshinweis | nein | `Aktionen.Info für die Agentin` der gültigen Aktion (#213), höchstens 600 Zeichen. Keine Preise; die rechnet n8n |
+| campaign.angebot | nein | #460: alle anbietbaren Kanäle für diesen Lead mit `kanal_id`, `name`, `laufzeit_tage`, `preis_netto` (`Kanäle.Verkaufspreis netto`) und `max_rabatt_prozent` (0 bis 100). Der Einkauf steht nie darin. Fehlt das Feld oder ein Eintrag oder ist er ungültig: kein Abbruch, aber dort kein Rabatt |
 | campaign.textversion | nein | Kennung der Texte (#224), von n8n aus dem Wortlaut gerechnet: `k…` = `produkt` und `ziel`, `a…` = `aktionshinweis` (nur mit Aktion), beim Rückruf zusätzlich `i…` = `inbound_bezug` und `inbound_hinweise` (nur mit eigenen Texten); mit Punkt getrennt. `[a-z0-9.]`, höchstens 40 Zeichen. Fehlt sie oder ist sie ungültig: kein Abbruch, am Anruf steht nur die Version des Leitfadens. Kommt nie in den Prompt |
 | leitfaden.name | ja | `Leitfäden.Leitfaden`, höchstens 120 Zeichen |
 | leitfaden.einsatz | nein | `Leitfäden.Einsatz`; fehlt → `standard`; anderer Wert → Abbruch |
@@ -148,6 +152,7 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 | leitfaden.einwaende | nein | eine Zeile je Einwand im Format `Einwand => Antwort`, sonst Abbruch |
 | leitfaden.rabatt_modus | nein | `nie_als_einstieg` (Standard, auch wenn das Feld fehlt) oder `aktion_darf_genannt_werden` (#229); anderer Wert → Abbruch. Der zweite Wert wirkt nur zusammen mit `aktionshinweis` |
 
+- **Rabatt (#460, Entscheidung Denis 2026-12-24, Variante C):** `max_rabatt_prozent` ist der kleinere Wert aus `Aktionen.Prozent` (Kampagne des Leads) und `Kanäle.Max Rabatt %`, nie unter Einkauf; fehlt einer, ist er 0. Bei mehreren Aktionen zählt nur die speziellste (kanal, kanal_art, portal, kampagne; dann `Priorität`), auch wenn ihr `Prozent` leer ist. Der Agent hält den Wert im Code: Er kürzt damit `max_rabatt_prozent` in den Tool-Ergebnissen und lehnt in `create_offer` mehr ab. Im Prompt stehen weder Angebot noch Rabatt; Preise nennt die Agentin weiter aus `kanaele_empfehlen` und `kanal_suchen`. n8n prüft beim Angebot noch einmal gegen den aktuellen Stand in Airtable.
 - **Fail-closed:** Fehlt `campaign` oder ist ein Feld ungültig oder zu lang, beendet der Agent den Job ohne zu wählen. Zu lange Texte werden nicht still gekürzt.
 - Die Texte sind Anweisungen des Owners (ADR-0028), werden im Prompt aber wie Lead-Werte auf eine Zeile ohne Strukturzeichen gebracht. Die vier Verbote für alle Kampagnen (`COMMON_PROHIBITED`) und alle Regeln des Basis-Prompts gelten immer und gehen vor.
 - `Anrufe.Strategie` = `<campaign.id>/<leitfaden.einsatz>`, `Anrufe.Prompt-Version` = `<leitfaden.version>+<textversion>`, ohne Textversion nur `leitfaden.version` (`campaign.call_labels`; Bedeutung: [`STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md), Abschnitt 6). Der Dispatcher legt den Datensatz in **Anrufe** vor dem Dispatch an und schreibt die beiden Werte dort (#212); der Agent loggt sie beim Start.

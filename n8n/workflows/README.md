@@ -708,6 +708,15 @@ Die neuen Formen ohne Anrede gelten nur, wenn der Name wie eine Person aussieht:
 - Übernahme nach n8n: „Lead-Quellen (TheirStack)“, „Leads aus Firmen“, „TheirStack-Import“ betten `lead-core` ein.
 - Bestand nachtragen: Der Einmal-Workflow „Anzeigentext nachtragen“ liest `Kontakt Name` nicht neu aus dem gespeicherten Text. Ein Nachtrag für `Stellenanzeigen.Kontakt Name` (und danach `Leads.Ansprechpartner`) ist nicht gebaut. Ein Probelauf ohne Schreiben würde auch die Quote über alle Anzeigen messen.
 
+## Quelltext weiter als n8n: Rabatt je Kampagne im JSON (#460, 2026-12-24)
+
+Entscheidung Denis, Variante C: Rabatt ist der kleinere Wert aus `Aktionen.Prozent` (Kampagne des Leads) und `Kanäle.Max Rabatt %`. Vertrag: [`dispatch-metadata.md`](../../docs/contracts/dispatch-metadata.md).
+
+- „Dispatcher“ und „Inbound“: neuer Node „Find channels“, `campaign.angebot` im JSON. „Dispatcher“ liest in „Find actions“ zusätzlich `Prozent`, `Kanal-Art`, `Kanäle`.
+- „Agent-Tools“: neue Nodes „Offer: find actions“ und „Channels: find actions“.
+- **Reihenfolge, je mit „bestätige“:** 1. „Agent-Tools“, „Dispatcher“ und „Inbound“ übernehmen. 2. Beide Agents deployen. 3. Leitfaden-Texte und Rabatt-Werte in Airtable. In jeder Zwischenstufe gibt es höchstens weniger Rabatt, nie mehr.
+- Rückfall: vorherige Versionen in n8n und Agent; sofort ohne Rabatt: `Aktionen.Aktiv` aus.
+
 ## Höchstrabatt je Kanal (#460, 2026-12-22): in n8n übernommen
 
 **„Agent-Tools“ enthält die Regel seit der Übernahme von `main` `61e8edc` (2026-12-22, Abschnitt oben).** Entscheidung Denis (Chat, 2026-12-22, 15:40 und 15:45 Uhr): Rabatt auf Kanäle ist erlaubt, mit eigenem Prozentsatz je Kanal in Airtable, nie unter Einkaufspreis. Ersetzt für den Rabatt die Entscheidung vom 2026-12-16 unten.

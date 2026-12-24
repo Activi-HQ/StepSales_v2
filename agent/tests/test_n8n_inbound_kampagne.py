@@ -128,7 +128,8 @@ def test_lead_without_campaign_or_unknown_caller_is_neutral() -> None:
 
 def test_campaign_reads_are_wired_before_route() -> None:
     assert re.search(
-        r"findCall\.to\(findCampaigns\.to\(findGuides\.to\(findActions\.to\(routeTool", SRC
+        r"findCall\.to\(findCampaigns\.to\(findGuides\.to\(findActions\.to\(findChannels\.to\(routeTool",
+        SRC,
     )
 
 

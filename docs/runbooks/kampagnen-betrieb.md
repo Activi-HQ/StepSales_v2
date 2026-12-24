@@ -246,7 +246,7 @@ Was der Quelltext verlangt, damit die Aktion zählt (`agent-tools.ts`, `pickAkti
 
 - `Aktiv` = an und genau eine `Kampagne` verknüpft.
 - Heute liegt zwischen `Gültig von` und `Gültig bis`. Ein leeres Datum heißt: auf dieser Seite offen.
-- `Prozent` ist größer als 0 und nicht größer als der Deckel. Der Deckel ist die Rabattgrenze des Pakets. Auf Kanal-Angebote wirkt seit #460 keine Aktion (Rabatt dort nur über `Kanäle.Max Rabatt %`). **Eine Aktion über dem Deckel wird still verworfen.**
+- `Prozent` ist größer als 0. Je Kanal gilt der kleinere Wert aus `Prozent` und `Kanäle.Max Rabatt %` (#460). **Ist `Max Rabatt %` beim Kanal leer, gibt es dort trotz Aktion keinen Rabatt.**
 - `Art` ist `verhandlungsrabatt_bis` oder `fester_aktionsrabatt`.
 - `Gilt für` passt zum Angebot. Je nach Ebene sind `Portal`, `Kanal-Art`, `Kanäle` oder `Pakete` zu füllen.
 
@@ -287,7 +287,7 @@ Erst stoppen, dann aufschreiben ([`incident.md`](incident.md)).
 
 **Kampagne pausieren ist der gezielte Stopp.** Die anderen Kampagnen wählen weiter. **Wirkt erst im Wählbetrieb (#180):** Vorher hat `Status` in n8n keine Wirkung, dann bleibt nur der Kill-Switch.
 
-**Für einen falschen Rabatt reicht keiner der beiden.** Beide stoppen nur neue Anrufe. Den Rabatt stoppt `Aktionen.Aktiv` = aus (**wirkt erst im Wählbetrieb, #180**). Kommt der falsche Rabatt nicht aus einer Aktion, sondern aus dem Deckel, ist der Wert in `Pakete.Max Rabatt` bzw., wenn der leer ist, in `Config.default_max_rabatt_prozent` falsch; den richtigen Wert nennt Denis. Bei Kanal-Angeboten zählen nur `Kanäle.Verkaufspreis netto` und `Kanäle.Max Rabatt %` (#460): `Max Rabatt %` leeren, dann gibt es auf diesen Kanal ab dem nächsten Angebot keinen Rabatt mehr.
+**Für einen falschen Rabatt reicht keiner der beiden.** Beide stoppen nur neue Anrufe. Den Rabatt stoppt `Aktionen.Aktiv` = aus (**wirkt erst im Wählbetrieb, #180**). Soll nur ein Kanal keinen Rabatt mehr bekommen: `Kanäle.Max Rabatt %` leeren (#460). Beides wirkt ab dem nächsten Angebot, auch in laufenden Gesprächen; die richtigen Werte nennt Denis.
 
 ### 4.2 Reihenfolge
 

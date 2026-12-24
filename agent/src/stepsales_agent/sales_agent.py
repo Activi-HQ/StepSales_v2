@@ -150,6 +150,8 @@ class CallState:
     payment_link_sent: bool = False
     # nur Inbound: geprüfte Kampagnen-ID nach der Zuordnung (Session Tag am Ende, #327)
     campaign_id: str | None = None
+    # #460: erlaubter Rabatt je kanal_id aus dem JSON vor dem Anruf; fehlt der Kanal: keiner
+    rabatte: dict[str, float] = field(default_factory=dict)
     # #360: Zustand des Hormon-Moduls, nur wenn eingeschaltet (Session Tags am Ende)
     hormones: HormoneState | None = None
     # #692: nur Web-Test – angenommene Aufrufe der simulierten Tools, für ``on_simulation_end``
@@ -202,6 +204,18 @@ class SalesAgent(Agent):
                 "den Anruf zuordnen oder einen neuen Lead anlegen lassen."
             )
         return await self._guarded(self._client.call, tool, args)
+
+    def _mit_rabatt(self, value: Any) -> Any:
+        """Tool-Ergebnis mit höchstens dem Rabatt aus dem JSON vor dem Anruf (#460)."""
+        if isinstance(value, list):
+            return [self._mit_rabatt(v) for v in value]
+        if not isinstance(value, dict):
+            return value
+        out = {k: self._mit_rabatt(v) for k, v in value.items()}
+        if "max_rabatt_prozent" in out:
+            erlaubt = self._state.rabatte.get(out.get("kanal_id", ""), 0)
+            out["max_rabatt_prozent"] = min(out["max_rabatt_prozent"] or 0, erlaubt)
+        return out
 
     async def _guarded(
         self,
@@ -379,7 +393,7 @@ class SalesAgent(Agent):
             args["budget"] = budget
         if berufsfeld is not None:
             args["berufsfeld"] = berufsfeld
-        return await self._call("kanaele_empfehlen", args)
+        return self._mit_rabatt(await self._call("kanaele_empfehlen", args))
 
     @function_tool
     async def kanal_suchen(
@@ -407,7 +421,7 @@ class SalesAgent(Agent):
             args["berufsfeld"] = berufsfeld
         if region and region.strip():
             args["region"] = region.strip()
-        return await self._call("kanal_suchen", args)
+        return self._mit_rabatt(await self._call("kanal_suchen", args))
 
     @function_tool
     async def qualify_lead(
@@ -481,6 +495,14 @@ class SalesAgent(Agent):
             raise ToolError("discount_percent darf nicht negativ sein")
         if discount_percent > 0 and not discount_reason:
             raise ToolError("Bei Rabatt ist discount_reason Pflicht")
+        erlaubt = min(self._state.rabatte.get(k, 0) for k in kanal_ids)
+        if discount_percent > erlaubt:
+            # gleiche Texte wie n8n, das den Rabatt danach noch einmal prüft
+            raise ToolError(
+                f"abgelehnt (discount_too_high): Rabatt über {erlaubt} % ist nicht freigegeben"
+                if erlaubt
+                else "abgelehnt (discount_not_allowed): Auf diese Auswahl gibt es keinen Rabatt"
+            )
         data = await self._call(
             "create_offer",
             {

@@ -105,7 +105,23 @@ def default_metadata(
             },
             "max_call_seconds": scenario.get("max_call_seconds"),
             # #210: ohne Kampagne kein ausgehender Anruf; hier der Entwurf von Kampagne 1
-            "campaign": campaign_from_strategy(None),
+            "campaign": {
+                **campaign_from_strategy(None),
+                # #460: Angebot im JSON, gleiche fiktive Kanäle wie in den Tools
+                "angebot": [
+                    {
+                        k: kanal[k]
+                        for k in (
+                            "kanal_id",
+                            "name",
+                            "laufzeit_tage",
+                            "preis_netto",
+                            "max_rabatt_prozent",
+                        )
+                    }
+                    for kanal in TEST_KANAELE
+                ],
+            },
             "test": True,
             **({"hormones_enabled": True} if hormones else {}),
         }

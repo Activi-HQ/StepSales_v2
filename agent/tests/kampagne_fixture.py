@@ -61,6 +61,7 @@ SEL_CAMPAIGN: dict[str, Any] = {
             "verboten": [],
             "rabatt_modus": "nie_als_einstieg",
         },
+        "angebot": [],
     },
 }
 
@@ -70,11 +71,13 @@ def campaign_nodes(
     guides: list[dict[str, Any]] | None = None,
     actions: list[dict[str, Any]] | None = None,
     calls_today: list[dict[str, Any]] | None = None,
+    channels: list[dict[str, Any]] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     return {
         "Find campaigns": copy.deepcopy([CAMPAIGN_ROW] if campaigns is None else campaigns),
         "Find guides": copy.deepcopy([GUIDE_ROW] if guides is None else guides),
         "Find actions": copy.deepcopy(actions or []),
+        "Find channels": copy.deepcopy(channels or []),
         "Find calls today": copy.deepcopy(calls_today or []),
         "Find blocked leads": [],
         "Find blocked companies": [],

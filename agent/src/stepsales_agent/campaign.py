@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,8 @@ class Campaign:
     inbound_hinweise: tuple[str, ...] = ()
     # Kennung der Texte oben (#224); nur für die Nachverfolgung, nie im Prompt
     textversion: str | None = None
+    # #460: Rabatt in Prozent je kanal_id für diesen Lead; nur im Code, nie im Prompt
+    rabatte: dict[str, float] = field(default_factory=dict, hash=False)
 
 
 def _text(raw: dict, key: str, max_len: int, *, required: bool, where: str) -> str | None:
@@ -93,6 +96,26 @@ def _textversion(raw: dict) -> str | None:
         return value
     logger.warning("campaign.textversion ungültig, wird ignoriert")
     return None
+
+
+def _rabatte(raw: dict) -> dict[str, float]:
+    """``max_rabatt_prozent`` je Kanal aus ``angebot`` (#460). Fehlt etwas oder ist es ungültig,
+    gibt es dort keinen Rabatt; der Anruf läuft trotzdem."""
+    items: Any = raw.get("angebot") or []
+    out: dict[str, float] = {}
+    for k in items if isinstance(items, list) else [None]:
+        kid = k.get("kanal_id") if isinstance(k, dict) else None
+        pct = k.get("max_rabatt_prozent") if isinstance(k, dict) else None
+        if (
+            not isinstance(kid, str)
+            or isinstance(pct, bool)
+            or not isinstance(pct, int | float)
+            or not 0 <= pct <= 100
+        ):
+            logger.warning("campaign.angebot: ungültiger Eintrag, dort kein Rabatt")
+            continue
+        out[kid] = pct
+    return out
 
 
 def _lines(raw: dict, key: str, where: str) -> tuple[str, ...]:
@@ -169,6 +192,7 @@ def parse_campaign(raw: object) -> Campaign:
         inbound_hinweise=_lines(raw, "inbound_hinweise", "campaign"),
         leitfaden=leitfaden,
         textversion=_textversion(raw),
+        rabatte=_rabatte(raw),
     )
 
 

@@ -102,7 +102,7 @@ Harte Ausschlüsse (zum Beispiel Rechtsanwälte, Notare) und die Sperrliste gelt
 | Was darf sie nie sagen? | `verboten` | ja |
 | Darf die Aktion genannt werden, oder nie als Einstieg? | `rabatt_modus` | ja |
 
-`rabatt_modus`: `nie_als_einstieg` ist der Standard. `aktion_darf_genannt_werden` erlaubt, eine gültige Aktion schon beim Einstieg zu nennen (Entscheidung Denis, 2026-12-22, #229); ohne gültige Aktion ändert er nichts. Für Kanäle gelten Aktionen nicht, dort gibt es Rabatt nur bis `Kanäle.Max Rabatt %` (#460).
+`rabatt_modus`: `nie_als_einstieg` ist der Standard. `aktion_darf_genannt_werden` erlaubt, eine gültige Aktion schon beim Einstieg zu nennen (Entscheidung Denis, 2026-12-22, #229); ohne gültige Aktion ändert er nichts.
 
 Heute: sieben feste Strategien im Code. Als Daten geplant in #210 und #211. Den Wortlaut gibt Denis frei.
 
@@ -126,7 +126,7 @@ Umgesetzt in #214 (Quelltext): Felder `Kampagnen.Inbound-Bezug` und `Kampagnen.I
 | Gültig von, gültig bis | `gueltig_von`, `gueltig_bis` | ja |
 | Gilt für: ganze Kampagne, ein Portal, eine Kanal-Art, einen Kanal oder ein einzelnes Angebot | `gilt_fuer` | ja |
 
-Heute (Quelltext): Aktionen sind gebaut (#213) und mindern nur Paket-Angebote. Kanal-Angebote gibt es zum Verkaufspreis aus Airtable, ohne Aktion; Rabatt nur bis `Kanäle.Max Rabatt %` (#460). Wie viel Rabatt erlaubt ist, steht nur in Airtable (#229); eine Aktion über dem Deckel des Pakets wird verworfen.
+Heute (Quelltext, #460): Kanal-Angebote gibt es zum Verkaufspreis aus Airtable. Der erlaubte Rabatt ist der kleinere Wert aus `Aktionen.Prozent` (Kampagne des Leads) und `Kanäle.Max Rabatt %`; fehlt einer, gibt es keinen. Wie viel Rabatt erlaubt ist, steht nur in Airtable (#229).
 
 ## 8. Anrufregeln (`anrufregeln`)
 

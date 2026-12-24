@@ -82,7 +82,7 @@ def test_prompt_carries_campaign_block_in_order(variant: str) -> None:
         "Ziel des Gesprächs: TEST Ziel des Gesprächs.",
         "TEST Frage eins? TEST Frage zwei?",
         "Einwand „Zu teuer“: TEST Antwort auf zu teuer.",
-        "Aktuelle Aktion (nur nach der Rabatt-Regel unten, nie als Einstieg): TEST Winteraktion",
+        "Aktuelle Aktion (nie als Einstieg): TEST Winteraktion",
         "TEST nie über das Wetter reden.",
         "Keine Behauptung, die Person sei unzufrieden",  # Verbote für alle bleiben im Code
         "Version 2026-12-10.1",
@@ -115,9 +115,8 @@ def test_without_action_no_action_line() -> None:
 
 def test_action_may_open_the_call_only_if_the_guide_allows_it() -> None:
     """#229: je Leitfaden erlaubt; Standard bleibt „nie als Einstieg“."""
-    default = "(nur nach der Rabatt-Regel unten, nie als Einstieg)"
-    allowed = "(darf schon beim Einstieg genannt werden, das geht der Rabatt-Regel unten vor; "
-    allowed += "auf Kanal-Angebote gilt die Aktion nicht)"
+    default = "(nie als Einstieg)"
+    allowed = "(darf schon beim Einstieg genannt werden)"
     mode = _broken("leitfaden.rabatt_modus", "aktion_darf_genannt_werden")
     for raw in (CAMPAIGN, _broken("leitfaden.rabatt_modus", KeyError)):
         assert default in prompt(raw) and allowed not in prompt(raw)

@@ -439,7 +439,13 @@ def test_build_dispatch_without_text_version_keeps_the_guide_version(build_code:
 
 def test_campaign_nodes_read_only_needed_fields() -> None:
     src = load_src("dispatcher.ts")
-    for name in ("Find campaigns", "Find guides", "Find actions", "Find calls today"):
+    for name in (
+        "Find campaigns",
+        "Find guides",
+        "Find actions",
+        "Find channels",
+        "Find calls today",
+    ):
         cfg = src[src.index(f"name: '{name}'") :]
         cfg = cfg[: cfg.find("\nconst ")]
         assert "executeOnce: true" in cfg and "alwaysOutputData: true" in cfg and "fields: [" in cfg

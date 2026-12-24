@@ -113,16 +113,15 @@ def test_second_call_carries_previous_summary() -> None:
     assert "Zweittermin" in text
 
 
-def test_discount_rules_present(call_ctx) -> None:
-    text = voice_instructions(call_ctx, make_settings(), NOW)
-    assert "nie zu Beginn" in text
-    assert "Normal gilt der genannte Preis." in text
-    assert "geh nie darüber" in text and "der Preis fest ist" in text
-    assert text.index("nie als Lockmittel") < text.index("Ist keiner möglich, sag freundlich")
-    assert "max_rabatt_prozent" not in text  # Feldnamen kennt nur das Backend
-    assert "max_rabatt_prozent ist der höchste Rabatt je Kanal und nur intern" in (
-        backend_instructions(make_settings())
-    )
+def test_no_discount_rule_or_value_in_prompt(call_ctx) -> None:
+    """#460 (Denis, 2026-12-24): Der Rabatt kommt aus Airtable, nicht aus dem Prompt."""
+    ctx = replace(call_ctx, campaign=replace(call_ctx.campaign, rabatte={"recK1": 7.5}))
+    for text in (
+        voice_instructions(ctx, make_settings(), NOW),
+        backend_instructions(make_settings()),
+    ):
+        assert "rabatt" not in text.lower() and "discount" not in text
+        assert "7.5" not in text and "recK1" not in text
 
 
 def test_dnc_rule_in_backend() -> None:

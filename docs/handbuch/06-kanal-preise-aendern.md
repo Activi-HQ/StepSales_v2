@@ -4,7 +4,7 @@
 - **Für wen:** Denis. Preise legt nur er fest ([Handbuch, „Wer darf was“](README.md#wer-darf-was)).
 - **Dauer der Testpreise:** bis zum ersten echten Kunden (Entscheidung Denis, 2026-12-22, 13:27 Uhr, #460).
 
-**Kurz:** Du änderst eine Zahl in Airtable. Mehr ist nicht nötig, kein Code und kein Deploy. Die Agentin verkauft zu dieser Zahl. Rabatt gibt sie nur, wenn du ihn beim Kanal erlaubst (`Max Rabatt %`), und nie unter unseren Einkaufspreis.
+**Kurz:** Du änderst eine Zahl in Airtable. Mehr ist nicht nötig, kein Code und kein Deploy. Die Agentin verkauft zu dieser Zahl. Rabatt gibt sie nur, wenn die Kampagne einen hat (`Aktionen`) und der Kanal ihn erlaubt (`Max Rabatt %`), und nie unter unseren Einkaufspreis.
 
 ## Wo die Preise stehen
 
@@ -15,7 +15,7 @@ Airtable → Base **StepSales** → Tabelle **Kanäle**. Jede Zeile ist ein Kana
 | `Verkaufspreis netto` | Was der Kunde bezahlt, ohne Mehrwertsteuer | **Ja, das ist dein Preis** |
 | `Listenpreis SC` | Marktpreis: was der Kanal laut Liste kostet | Ja, wenn sich der Listenpreis ändert |
 | `Einkauf netto` | Was wir selbst bezahlen. Die Agentin erfährt ihn nie | Nur, wenn sich unser Einkauf ändert |
-| `Max Rabatt %` | Höchster Rabatt auf diesen Kanal. 10 heißt 10 %, leer oder 0 heißt kein Rabatt. Das Feld gibt es seit dem 2026-12-22. Die Regel steht seit dem 2026-12-22 in n8n und im Agent | Ja, das ist dein Spielraum für die Agentin |
+| `Max Rabatt %` | Höchster Rabatt auf diesen Kanal. 10 heißt 10 %, leer oder 0 heißt kein Rabatt. Das Feld gibt es seit dem 2026-12-22. Dazu braucht die Kampagne einen Rabatt in `Aktionen` (⏳ gilt nach der Übernahme in n8n, #460) | Ja, das ist dein Spielraum für die Agentin |
 | `Aktiv` | Häkchen an: Der Kanal darf angeboten werden | Ja, zum Ein- und Ausschalten |
 | `Rabatt zum Marktpreis %` | Rechnet Airtable selbst aus. Nur zur Ansicht | Nein |
 
@@ -41,10 +41,10 @@ Der Preis beeinflusst auch die Auswahl: Passen zwei Kanäle gleich gut, kommt de
 
 ## Rabatt erlauben
 
-- Trage je Kanal in `Max Rabatt %` die Zahl ein, zum Beispiel `10`. Leer heißt: kein Rabatt.
+- Trage je Kanal in `Max Rabatt %` die Obergrenze ein, zum Beispiel `10`. Leer heißt: kein Rabatt.
+- Trage für die Kampagne in `Aktionen` den Rabatt ein (`Prozent`, `Aktiv` an). **Es gilt der kleinere der beiden Werte.** Fehlt einer, gibt es keinen Rabatt.
 - **Nie unter Einkauf:** Führt der eingetragene Rabatt unter `Einkauf netto`, gibt es auf diesen Kanal **gar keinen** Rabatt. Beispiel: Einkauf 700 €, Verkauf 770 €, eingetragen 10. 10 % wären 693 €, also gibt es keinen Rabatt. Trage dann einen kleineren Wert ein, hier höchstens 9. Das System kürzt nicht selbst, damit die Agentin unseren Einkaufspreis nicht ausrechnen kann.
 - **Mehrere Kanäle in einem Angebot:** Es gilt der kleinste Wert. Ist ein Kanal ohne Eintrag dabei, gibt es auf das ganze Angebot keinen Rabatt.
-- Rabatt-Aktionen einer Kampagne gelten nicht für Kanäle.
 
 ## Wann ein Kanal nicht angeboten wird
 

@@ -282,17 +282,17 @@ export default workflow('test-zwei-zeitplaene', 'StepSales – TEST zwei Zeitpl�
     [
         ("dispatcher.ts", "gate_closed", {}, 3),
         ("dispatcher.ts", "no_lead", {}, 6),
-        ("dispatcher.ts", "lines_full", {}, 13),
-        ("dispatcher.ts", "lines_full", {"pa": 2, "pc": 6}, 19),
-        ("dispatcher.ts", "dial", {"k": 1}, 20),
-        ("dispatcher.ts", "dial", {"k": 3}, 26),
-        ("dispatcher.ts", "dial_failed", {"k": 1}, 21),
+        ("dispatcher.ts", "lines_full", {}, 14),
+        ("dispatcher.ts", "lines_full", {"pa": 2, "pc": 6}, 20),
+        ("dispatcher.ts", "dial", {"k": 1}, 21),
+        ("dispatcher.ts", "dial", {"k": 3}, 27),
+        ("dispatcher.ts", "dial_failed", {"k": 1}, 22),
         ("agent-tools.ts", "log_call_outcome", {}, 5),
-        ("agent-tools.ts", "create_offer", {}, 7),
+        ("agent-tools.ts", "create_offer", {}, 8),
         ("agent-tools.ts", "send_followup", {}, 14),  # darin „Mail senden“ mit 8
         ("agent-tools.ts", "send_payment_link_failed", {}, 14),
         ("mail-senden.ts", "sent", {}, 8),  # seit #231 mit „Find offer“ und „Find action“
-        ("inbound.ts", "lookup_known", {}, 10),
+        ("inbound.ts", "lookup_known", {}, 11),
         ("alert.ts", "quiet", {}, 4),
         ("alert.ts", "alert", {"d": 3, "a": 5}, 12),
         ("ergebnisabgleich.ts", "quiet", {}, 5),
@@ -452,8 +452,8 @@ def test_projection_adds_up_per_attempt() -> None:
     p = ac.project(1, "mittel", a)
     assert p.attempts_per_day == 186 and p.call_records_per_month == 186 * 22
     # 186 Versuche: 93 aktive Leads (1 Seite), 298 Anrufe in zwei Tagen (3 Seiten).
-    assert p.consumers["Dispatcher im Takt"] == 22 * (67 * 3 + 233 * (13 + 2))
-    assert p.consumers["Dispatcher Sofort-Lauf je Anrufende"] == 186 * 22 * (20 + 2)
+    assert p.consumers["Dispatcher im Takt"] == 22 * (67 * 3 + 233 * (14 + 2))
+    assert p.consumers["Dispatcher Sofort-Lauf je Anrufende"] == 186 * 22 * (21 + 2)
     assert p.consumers["Agent-Tools: Anrufergebnis"] == 186 * 22 * 5
     assert p.consumers["LiveKit-Ereignisse"] == 186 * 22 * 2
     assert p.total == sum(p.consumers.values())
