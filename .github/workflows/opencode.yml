@@ -437,10 +437,12 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
+      actions: write # ohne OPENCODE_PUSH_TOKEN CI/Dashboard/Security per workflow_dispatch neu starten
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.arbeiten.outputs.head_sha }}
+          token: ${{ secrets.OPENCODE_PUSH_TOKEN || github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         id: ergebnis
         continue-on-error: true
@@ -449,7 +451,8 @@ jobs:
           path: ${{ runner.temp }}/aus
       - name: Branch, PR und Kommentar
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN || github.token }}
+          PUSH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN }}
           GH_REPO: ${{ github.repository }}
           NR: ${{ github.event.issue.number || inputs.pr || inputs.issue }}
           EREIGNIS: ${{ github.event_name }}
@@ -467,6 +470,16 @@ jobs:
           if [ "$MODUS" != "normal" ] && [ "$MODUS" != "confirm" ]; then rm -f "$aus/aenderung.patch"; fi
           fuss="[Lauf ansehen]($LAUF)"
           pr_fehler=0
+          # GITHUB_TOKEN-Pushes lösen normalerweise keine neuen pull_request-Workflows aus.
+          # Mit OPENCODE_PUSH_TOKEN (fine-grained PAT) übernimmt GitHub das nativ; sonst die nötigen
+          # Checks per workflow_dispatch auf dem gepushten Branch neu starten.
+          checks_neu_starten() {
+            [ -z "${PUSH_TOKEN:-}" ] || return 0
+            for wf in ci.yml security.yml dashboard.yml; do
+              gh workflow run "$wf" --repo "$GH_REPO" --ref "$1" ||
+                echo "::warning::Workflow $wf konnte nach dem Push nicht neu gestartet werden."
+            done
+          }
           if [ -s "$aus/aenderung.patch" ]; then
             git apply --index --exclude='.github/*' --exclude='.claude/*' "$aus/aenderung.patch"
             if ! git diff --cached --quiet; then
@@ -483,6 +496,7 @@ jobs:
                   pr_fehler=1
                 elif git -c core.hooksPath=/dev/null commit --quiet --message "OpenCode: Umsetzung zu #$NR"; then
                   if git push --quiet origin "HEAD:refs/heads/$HEAD_REF"; then
+                    checks_neu_starten "$HEAD_REF"
                     fuss="[Pull Request #$NR](https://github.com/$GH_REPO/pull/$NR) aktualisiert · $fuss"
                   else
                     echo "::error::Push auf den PR-Branch $HEAD_REF fehlgeschlagen." >&2
@@ -508,6 +522,7 @@ jobs:
                   fuss="PR konnte nicht erstellt werden · $fuss"
                   pr_fehler=1
                 else
+                  checks_neu_starten "$BRANCH"
                   fuss="[Pull Request]($pr_url) · $fuss"
                 fi
               fi

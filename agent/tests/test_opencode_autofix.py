@@ -265,6 +265,31 @@ def test_opencode_accepts_dispatch_for_pr_autofix_and_keeps_guard() -> None:
     assert "npm run check --prefix dashboard" in text
 
 
+def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_pat() -> None:
+    publish = OPENCODE.read_text(encoding="utf-8").split("\n  veroeffentlichen:\n")[1]
+    for part in (
+        "actions: write # ohne OPENCODE_PUSH_TOKEN CI/Dashboard/Security per "
+        "workflow_dispatch neu starten",
+        "token: ${{ secrets.OPENCODE_PUSH_TOKEN || github.token }}",
+        "GH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN || github.token }}",
+        "PUSH_TOKEN: ${{ secrets.OPENCODE_PUSH_TOKEN }}",
+        "checks_neu_starten() {",
+        'gh workflow run "$wf" --repo "$GH_REPO" --ref "$1"',
+        "for wf in ci.yml security.yml dashboard.yml; do",
+        'checks_neu_starten "$HEAD_REF"',
+        'checks_neu_starten "$BRANCH"',
+    ):
+        assert part in publish
+    # Modell-Job bleibt ohne Schreibrechte und ohne Push-Secret.
+    work = (
+        OPENCODE.read_text(encoding="utf-8")
+        .split("\n  arbeiten:\n")[1]
+        .split("\n  veroeffentlichen:\n")[0]
+    )
+    assert "OPENCODE_PUSH_TOKEN" not in work
+    assert "contents: write" not in work
+
+
 @pytest.mark.parametrize(
     ("pr", "start"),
     [
