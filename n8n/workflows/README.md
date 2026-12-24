@@ -1,21 +1,36 @@
 # n8n-Workflows (n8n.activi.io)
 
-Stand: 2026-12-22 (Alert und Tagesbericht veröffentlicht) · Stand je Workflow in der Übersicht (aktiv: Alert, Tagesbericht, Inbound; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
+Stand: 2026-12-24 (Agent-Tools, Tagesbericht, Dispatcher und Inbound auf `c960d6b`) · Stand je Workflow in der Übersicht (aktiv: Agent-Tools, Alert, Dispatcher, Inbound, Löschfrist Leads, Mail senden, Tagesbericht, TheirStack-Eingang, Zahlung; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
-## Quelltext weiter als n8n: Offene Fragen (#611, 2026-12-23)
+## Stand in n8n: Rückstand auf `main` `c960d6b` (2026-12-24, #281)
 
-Nur Quelltext, **nicht in n8n**, Airtable-Feld am 2026-12-24 angelegt.
+Freigabe je Schritt: Adel im Chat, 2026-12-24 („bestätige“). Uhrzeiten in Europe/Sarajevo. Die Abschnitte „Quelltext weiter als n8n“ darunter gelten nur noch für Workflows, die hier nicht stehen.
+
+| Workflow | Vorher (Rückweg) | Nachher | Vergleich mit `compare_export.mjs` |
+| --- | --- | --- | --- |
+| Agent-Tools `RxfOpzUAF6C7yyoa`, aktiv | `12cfa752-0c3d-4446-a19f-e108d935d76c` | `26c6f6d2-dbe8-46db-bb71-77d30d888cb6`, veröffentlicht 10:47 Uhr | Code 30/30, Nodes 90/90, Verbindungen 108/108, Gruppen 11/11, Notiz 1/1; 56 Abweichungen ohne Wirkung: Der Editor ergänzt `conditions.options.version: 1` und leeres `options` |
+| Tagesbericht `V3McugqZJLzPvk3I`, aktiv | `e27fe487-1db9-4a6b-afab-214ee5bfe12e` | `94cf277c-9f49-4ee2-9674-5b99f7dfef7c`, veröffentlicht 10:52 Uhr | Code 5/5, Nodes 28/28, Verbindungen 28/28, Notiz 1/1; 4 Abweichungen ohne Wirkung wie oben |
+| Dispatcher `24V2NkLhWgBrSgWW`, aktiv | `26bf6a30-c51c-4924-a06d-9e8fda0862ed` | `08ff7306-fb26-4026-8d0e-deb8a59356a6`, veröffentlicht 10:53 Uhr | Code 9/9, Nodes 35/35, Verbindungen 34/34, Gruppen 5/5, Notiz 1/1; nur Hinweise (`notes`) an vier Nodes fehlen |
+| Inbound `jkSywgFAkTd5nmuJ`, aktiv | `8d1a1596-154b-4fab-a608-38a0ca13995d` | `04cecbe7-c273-4218-a8f4-1cf16ee59ac7`, veröffentlicht 10:53 Uhr | Code 12/12, Nodes 37/37, Verbindungen 41/41, Notiz 1/1; Abweichungen ohne Wirkung wie oben, dazu die vier Gruppen, die es nur in n8n gibt |
+
+- **Weg:** Import im Editor, danach `update_workflow` für Standardwerte und Gruppen; beim Dispatcher nur `update_workflow` mit zwei Operationen. Credentials wie vorher; der Editor hat bei den drei importierten Workflows `binaryMode: separate` in die Einstellungen geschrieben.
+- **Geprüft:** Läufe mit erfundenen Daten (`test_workflow`, ohne Airtable, Mail und Telegram): Agent-Tools `report_call_quality` und `kanaele_empfehlen`, Tagesbericht mit offener Frage und Gesprächsqualität, Inbound `lookup_caller` mit Anzahl Anzeigen. Der Webhook von Agent-Tools antwortet ohne Secret mit 403.
+- **Nicht geprüft:** ein echter Anruf, die übrigen Tools und die zwei geänderten Nodes im Dispatcher (`dial_enabled` ist `false`, der Lauf endet vorher). `report_call_quality` und offene Fragen kommen erst mit dem nächsten Agent-Deploy.
+
+## In n8n übernommen: Offene Fragen (#611, 2026-12-23)
+
+**In n8n übernommen am 2026-12-24** (Abschnitt „Rückstand auf `main` `c960d6b`“), Airtable-Feld am selben Tag angelegt.
 
 - „Agent-Tools“: `log_call_outcome` nimmt optional `open_questions` (Liste, höchstens 5 Fragen mit insgesamt höchstens 10.000 Zeichen); der Code in „Outcome: decide“ entfernt Links (auch nackte Domains) und Telefonnummern, E-Mail-Adressen bleiben im Klartext; keine Vorab-Kürzung des Rohtexts, keine 300-Zeichen-Grenze. „Outcome: store open questions“ schreibt die Fragen mehrzeilig in `Anrufe.Offene Fragen` (auch beim Sperrwunsch-Upgrade und bei Wiederholung nach gescheitertem Schreiben). Feld leer/weggelassen ändert nichts.
 - „Tagesbericht“: liest `Anrufe.Offene Fragen` zusätzlich und nennt neue Fragen aus echten Anrufen im Zeitraum einmal, höchstens 10 (`Offene Fragen (neu im Zeitraum):`), vollständig und ohne 300-Zeichen-Cut, ohne Zuordnung zu Lead oder Anruf; Testanrufe (`Testdaten`) werden nicht genannt.
 - Fehlt das Feld, gehen nur die Fragen verloren: „Outcome: store open questions“ und „Find open questions“ sind eigene, tolerante Schritte; Anrufergebnis und Tagesbericht laufen weiter.
 - Konzept für Mailanhänge in R2: [ADR-0040](../../docs/adr/0040-mailanhaenge-in-r2.md); nicht umgesetzt, kein Workflow und keine Credential in diesem PR.
 
-## Quelltext weiter als n8n: Inbound-Zusage an das Team (#597, 2026-12-24)
+## In n8n übernommen: Inbound-Zusage an das Team (#597, 2026-12-24)
 
-Nur Quelltext, **nicht in n8n übernommen**. „Agent-Tools“ schreibt bei eingehenden Anrufen, in denen die Agentin zusagt, dass sich das Team meldet, einen Eintrag ins Fehler-Log (`Stufe` `error`, `Alert gesendet` und `Erledigt` aus, Lead-Link, keine Personendaten); „Alert“ meldet ihn per Telegram und Mail:
+**In n8n übernommen am 2026-12-24** (Abschnitt „Rückstand auf `main` `c960d6b`“). „Agent-Tools“ schreibt bei eingehenden Anrufen, in denen die Agentin zusagt, dass sich das Team meldet, einen Eintrag ins Fehler-Log (`Stufe` `error`, `Alert gesendet` und `Erledigt` aus, Lead-Link, keine Personendaten); „Alert“ meldet ihn per Telegram und Mail:
 
 - **Zahlender Kunde** (`Status` `paid`, `onboarding_pending` oder `fulfilled`) mit `material_promised` oder `offer_promised`: `Kurztext` „Zahlender Kunde ruft an · <Lead-ID>“.
 - **Kontakt auf der Sperrliste** mit ausdrücklichem Angebot (`material_promised` oder `offer_promised`): `Kurztext` „Kontakt auf der Sperrliste will ausdrücklich ein Angebot · <Lead-ID>“; `DNC` bleibt, `Wählbar` aus, Rückruf und nächster Versuch leer.
@@ -23,7 +38,7 @@ Nur Quelltext, **nicht in n8n übernommen**. „Agent-Tools“ schreibt bei eing
 
 ## Quelltext weiter als n8n: Paket-Pfad entfernt (#440, 2026-12-23)
 
-Nur Quelltext, **nicht in n8n übernommen**. Der Agent hatte `get_packages` bereits am 2026-12-22 verloren; jetzt ist der Paket-Pfad auch im n8n-Quelltext entfernt:
+„Agent-Tools“: **In n8n übernommen am 2026-12-24** (Abschnitt „Rückstand auf `main` `c960d6b`“); „Follow-up-Sequenz“ noch **nicht**. Der Agent hatte `get_packages` bereits am 2026-12-22 verloren; jetzt ist der Paket-Pfad auch im n8n-Quelltext entfernt:
 
 | Workflow | Änderung |
 | --- | --- |
@@ -31,12 +46,12 @@ Nur Quelltext, **nicht in n8n übernommen**. Der Agent hatte `get_packages` bere
 | Follow-up-Sequenz (`src/follow-up-sequenz.ts`) | Node „List packages“ und Paket-Fallback in `offerName` entfernt; `{{paket}}` kommt nur noch aus `Angebote.Positionen`. `Angebote.Aktion` wird weiter für Altangebote geprüft. |
 | übrige Workflows | unverändert |
 
-- Die Tabelle `Pakete` bleibt vorerst als Altbestand in Airtable; **kein Workflow liest sie mehr**. Löschen und n8n-Übernahme brauchen ein ausdrückliches „bestätige“ des Owners.
+- Die Tabelle `Pakete` bleibt vorerst als Altbestand in Airtable; im Quelltext **liest sie kein Workflow mehr**; in n8n liest sie noch die inaktive „Follow-up-Sequenz“. Löschen und n8n-Übernahme brauchen ein ausdrückliches „bestätige“ des Owners.
 - Die frühere Mail-Variable `paketuebersicht` wird nicht mehr verwendet; `material` nutzt Kanäle aus `kanal_ids` (#627).
 - Tests: `agent/tests/test_n8n_workflows.py`, `test_n8n_aktionen.py`, `test_n8n_follow_up_paket.py`, `test_mail_vorlagen.py`, `test_airtable_calls.py`; `docs/runbooks/airtable-api-verbrauch.md` neu erzeugt.
 ## Quelltext weiter als n8n: Kurzbrief (#499, 2026-12-23)
 
-Nur Quelltext, **nicht in n8n**; die zwei Airtable-Felder sind am 2026-12-24 angelegt. Die Agentin
+„Dispatcher“ und „Inbound“: **In n8n übernommen am 2026-12-24** (Abschnitt „Rückstand auf `main` `c960d6b`“); „TheirStack-Import“ und „Lead-Quellen (TheirStack)“ noch **nicht**. Die zwei Airtable-Felder sind am 2026-12-24 angelegt. Die Agentin
 bekommt vor dem Anruf das Alter der Anzeige in Tagen (im Agent-Code aus `Leads.Anzeigen-Datum`
 gerechnet, `Europe/Berlin`, Stichtag = Tag des Anrufs) und die Anzahl aller Anzeigen der Firma bei
 TheirStack in den letzten 30 Tagen mit Stand-Datum des Abrufs.
@@ -77,11 +92,11 @@ Geändert außerdem „Validate request“ (neues Tool, bei ihm darf `lead_id` l
 
 **Testaufruf am 2026-12-23, 04:42 Uhr** (Freigabe Denis, Chat): `execute_workflow` (manuell) mit Testdaten — `tool` = `report_error`, `lead_id` = leer, `args.test` = `true`. Execution `214255`, Status `success`: „Validate request“ gültig, „Error report?“ nahm den neuen Zweig, „Error report: entry“ bildete `Kurztext` = „Fehler der Agentin · call-TEST-0001 · 1“, „Error report: store“ schrieb in den `Fehler-Log` (in Airtable gelesen: `Stufe` = `error`, `Quelle` = `agent`, `Testdaten` = true).
 
-**Aktivieren ist blockiert:** „Agent-Tools“ verweist auf „Mail senden“ (`9uPWJkD0fqWwTC2R`), „Dispatcher“ (`24V2NkLhWgBrSgWW`) und „Zahlung“ (`w3giwJuK4l2xNV4D`), die nicht veröffentlicht sind; ein `publish_workflow` scheitert an genau diesen Verweisen und ändert nichts. Das ist so vorgesehen: **„Agent-Tools“ bleibt bis zum Pilot inaktiv** (#697), und die Agents laufen im Web-Test, der nichts an n8n sendet. Aktivieren gehört damit zum Go-Live (Web-Test aus, Kette veröffentlichen), mit eigenem „bestätige“.
+**Aktivieren ist blockiert:** „Agent-Tools“ verweist auf „Mail senden“ (`9uPWJkD0fqWwTC2R`), „Dispatcher“ (`24V2NkLhWgBrSgWW`) und „Zahlung“ (`w3giwJuK4l2xNV4D`), die nicht veröffentlicht sind; ein `publish_workflow` scheitert an genau diesen Verweisen und ändert nichts. Das ist so vorgesehen: **„Agent-Tools“ bleibt bis zum Pilot inaktiv** (#697; überholt: inzwischen aktiv, siehe oberster Abschnitt), und die Agents laufen im Web-Test, der nichts an n8n sendet. Aktivieren gehört damit zum Go-Live (Web-Test aus, Kette veröffentlichen), mit eigenem „bestätige“.
 
-## Quelltext weiter als n8n: Gesprächsqualität (#313, 2026-12-23)
+## In n8n übernommen: Gesprächsqualität (#313, 2026-12-23)
 
-Nur Quelltext, **nicht in n8n übernommen, nicht veröffentlicht, nicht live geprüft.** Änderungen in zwei Workflows:
+**In n8n übernommen am 2026-12-24** (Abschnitt „Rückstand auf `main` `c960d6b`“) und veröffentlicht; mit einem echten Anruf noch nicht geprüft. Änderungen in zwei Workflows:
 
 **„Agent-Tools“ (`src/agent-tools.ts`):** neues internes Tool `report_call_quality` (kein Modell-Tool), Zweig zwischen „Request valid?“ und „Load config“. Vertrag: [`docs/contracts/tools-webhook.md`](../../docs/contracts/tools-webhook.md), Abschnitt „Gesprächsqualität“.
 
