@@ -373,7 +373,7 @@ Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus 
 
 ### Kampagnen-Import
 
-> Diese Datei kam mit #245 dazu (`n8n/workflows/src/kampagnen-import.ts`, generiert aus `templates/kampagnen-import.template.ts`). Laut README ist der Workflow seit dem 2026-12-24 in n8n angelegt, inaktiv und nie gelaufen.
+> Diese Datei kam mit #245 dazu (`n8n/workflows/src/kampagnen-import.ts`, generiert aus `templates/kampagnen-import.template.ts`). Laut README ist der Workflow seit dem 2026-12-24 in n8n angelegt, inaktiv und noch kein Schreiblauf.
 
 | | |
 | --- | --- |
