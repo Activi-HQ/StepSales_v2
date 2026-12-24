@@ -1,3 +1,5 @@
+# ABGESCHALTET seit 2026-12-24 (#711): /oc (opencode.yml) ersetzt @claude. Bleibt als Reserve im Repo.
+# Wieder einschalten: unten in der Bedingung die Zeile „false &&“ löschen und den Test anpassen.
 name: Claude Code – Erwähnungen
 
 'on':
@@ -12,6 +14,7 @@ jobs:
     # Ändert Code auf einem eigenen Branch. Den PR öffnet ein Mensch über den Link in der Antwort; kein Merge, kein Deploy.
     # Der Issue-Text steuert den Lauf mit: nur Issues und PRs vom Owner oder von Mitwirkenden.
     if: >-
+      false &&
       github.repository == 'dsactivi-2/StepSales_v2' &&
       github.actor == 'dsactivi-2' &&
       github.triggering_actor == github.actor &&

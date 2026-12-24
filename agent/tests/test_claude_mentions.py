@@ -12,6 +12,7 @@ def test_the_job_is_limited_to_the_owner_and_cannot_touch_its_own_rules() -> Non
     jobs = text.split("    if: >-\n")[1:]
     assert len(jobs) == 1 == text.count("anthropics/claude-code-action@")
     condition = jobs[0].split("    runs-on:")[0]
+    assert condition.split()[:2] == ["false", "&&"]  # abgeschaltet; beim Wiedereinschalten löschen
     assert "||" not in condition
     assert "github.actor == 'dsactivi-2' &&" in condition
     assert "github.event.comment.user.login == github.actor &&" in condition
