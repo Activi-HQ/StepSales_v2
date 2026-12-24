@@ -7,7 +7,7 @@ Gilt für Prompt, Leitfäden der Kampagnen in Airtable, Stimme, Modell, Modellve
 1. **Eine Änderung pro Pull Request.** Nie Prompt und Einstellung gleichzeitig ändern, sonst ist die Ursache nicht zuzuordnen.
 2. **Jede Änderung hat einen Grund.** Im Pull Request steht: welches Szenario, welches Zitat bzw. welche Beobachtung, welche Wirkung erwartet wird.
 3. **Vorher-Stand festhalten.** Commit des alten Prompts und die letzten Ergebnisse der betroffenen Szenarien.
-4. **Pflichttests nach der Änderung:**
+4. **Pflichttests nach der Änderung** (bis zum Pilot ausgesetzt: Entscheidung Denis, Sprachchat, 2026-12-24, 16:49 Uhr, #598; automatische Tests und CI bleiben Pflicht):
 
 | Was geändert wurde | Was erneut laufen muss |
 | --- | --- |

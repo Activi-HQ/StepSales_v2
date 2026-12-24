@@ -57,6 +57,8 @@ Kriterien für „bestanden“ in Phase 2 werden ergänzt, bevor Phase 2 beginnt
 
 ## Hormon-Modul (H, nur mit eingeschaltetem Modul)
 
+**Vor dem Pilot keine Pflicht** (Entscheidung Denis, Sprachchat, 2026-12-24, 16:48 Uhr, #367); die Szenarien bleiben als freiwillige Prüfung stehen.
+
 Gilt nur, wenn das Hormon-Modul an ist (#360, [Anleitung](../technik/08-hormone.md)); im Web-Test mit `STEPSALES_WEB_TEST_HORMONES=true`. Ist es aus, laufen nur die B- und V-Szenarien. Der Coach liest neben dem Transkript die Session-Tags `hormone_profile:<profil>`. Für den Vergleich läuft jedes H-Szenario auch ohne Modul, mit denselben Sätzen: Skripte für den Tester in [`TESTER-HORMON-SKRIPTE.md`](TESTER-HORMON-SKRIPTE.md).
 
 | Nr. | Situation | Bestanden, wenn der Agent … | Schon automatisch geprüft |

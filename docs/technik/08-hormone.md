@@ -2,7 +2,7 @@
 
 - **Stand:** 2026-12-13 (#360, [ADR-0033](../adr/0033-hormon-modul.md)); seit PR #361, #362 und #363 auf `main`, am 2026-12-14 auf `450a081` gelesen. Agent nicht deployt, nicht nach n8n übernommen; Dashboard-Schalter deployt am 2026-12-14; `Config.hormones_enabled` = `true` seit 2026-12-14. Inbetriebnahme: #367
 - **Dateien:** [`agent/src/stepsales_agent/hormones.py`](../../agent/src/stepsales_agent/hormones.py) (Werte, Regeln, Hinweise), [`prompts.py`](../../agent/src/stepsales_agent/prompts.py) (Prompt-Zusätze), [`sales_agent.py`](../../agent/src/stepsales_agent/sales_agent.py) (Tool), [`call_context.py`](../../agent/src/stepsales_agent/call_context.py) (Schalter), Tests in [`agent/tests/test_hormones.py`](../../agent/tests/test_hormones.py)
-- **Nicht geprüft:** wie GPT-Live sich mit dem Modul im Gespräch tatsächlich verhält. Dafür gibt es die Szenarien H01 bis H06 in [`docs/testing/SCENARIOS.md`](../testing/SCENARIOS.md); noch ist keines gelaufen.
+- **Nicht geprüft:** wie GPT-Live sich mit dem Modul im Gespräch tatsächlich verhält. Dafür gibt es die Szenarien H01 bis H06 in [`docs/testing/SCENARIOS.md`](../testing/SCENARIOS.md); noch ist keines gelaufen. Vor dem Pilot sind sie keine Pflicht (Entscheidung Denis, Sprachchat, 2026-12-24, 16:48 Uhr, #367).
 
 Das Hormon-Modul ist optional und standardmäßig **aus**. Ist es an, meldet das Backend-Modell von GPT-Live die Lage des Gesprächs, der Code rechnet daraus fünf Hormonwerte und schickt der Sprecherin bei einem Profilwechsel genau einen Hinweis. Ist es aus, sind Prompt und Tools Zeichen für Zeichen wie ohne Modul (Test `test_prompt_unchanged_when_off`).
 
