@@ -1119,11 +1119,12 @@ const humanAgreed = (result) => {
   return (when ? ' Vereinbart: ' + when + '.' : '') + (result === 'second_appointment_booked' ? ' Zweittermin in Termine.' : '');
 };
 // Ein Eintrag je Lead; Alert gesendet = aus, damit auch ein neuer Wunsch oder der Sperrwunsch gemeldet wird. Nur IDs (Regel 17).
-const humanLog = (text) => ({
-  'Kurztext': HUMAN + ' · ' + lead.id, 'Zeit': now.toUTC().toISO(), 'Quelle': 'n8n', 'Stufe': 'error', 'Workflow': 'StepSales – Agent-Tools',
+const teamLog = (kind, text) => ({
+  'Kurztext': kind + ' · ' + lead.id, 'Zeit': now.toUTC().toISO(), 'Quelle': 'n8n', 'Stufe': 'error', 'Workflow': 'StepSales – Agent-Tools',
   'Meldung': text + ' Lead: https://airtable.com/appLXW1HK6fe213yO/tblaT64e3mBSfULhx/' + lead.id,
   'Lead-ID': lead.id, 'Call-ID': req.call_id, 'Alert gesendet': false, 'Erledigt': false, 'Testdaten': lead['Testdaten'] === true,
 });
+const humanLog = (text) => teamLog(HUMAN, text);
 const holdForHuman = (u, result) => {
   const due = humanDue();
   const agreed = humanAgreed(result);
@@ -1430,6 +1431,17 @@ else if (humanOpen && outcome === 'dnc_requested') { u['Fehlernotiz'] = null; lo
 else if (humanOpen) {
   Object.assign(u, { 'Wählbar': false, 'Nächster Versuch': null });
   if (u['Fehlernotiz']) u['Fehlernotiz'] = lead['Fehlernotiz'] + ' · ' + u['Fehlernotiz']; // Merkmal bleibt erhalten
+}
+// #597: Inbound-Zusage an das Team: zahlender Kunde oder gesperrter Kontakt mit ausdrücklichem Angebot. Der Alert meldet es.
+else if (inbound && ['material_promised', 'offer_promised'].includes(outcome)) {
+  const dnc = lead['DNC'] === true || lead['Status'] === 'dnc' || String(lead['Eligibility Gründe'] || '').split('\\n').some((x) => x.trim() === 'dnc');
+  if (dnc) {
+    u['DNC'] = true;
+    delete u['Status'];
+    Object.assign(u, { 'Wählbar': false, 'Nächster Versuch': null, 'Rückruf am': null });
+    log = teamLog('Kontakt auf der Sperrliste will ausdrücklich ein Angebot', 'Kontakt auf der Sperrliste will ausdrücklich ein Angebot. Team meldet sich per Mail; Sperre bleibt, kein Anruf geplant.');
+  }
+  else if (LOCKED.includes(lead['Status'])) log = teamLog('Zahlender Kunde ruft an', 'Zahlender Kunde ruft an. Team meldet sich.');
 }
 return [{ json: Object.assign(callRec, { _action: 'store', _lead: u, _log: log, _response: ok(Object.assign({ stored: true, outcome: outcome, next_attempt: u['Nächster Versuch'] || null }, humanWish ? { human_requested: true } : {})) }) }];`
     }
