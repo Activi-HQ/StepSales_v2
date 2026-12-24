@@ -17,7 +17,7 @@ Stand am 2026-12-24 laut [`n8n/workflows/README.md`](../../n8n/workflows/README.
 | Aktionen in „Agent-Tools“ (#213), Kampagne im „Inbound“ (#214), Mail-Vorlagen je Kampagne in „Mail senden“ (#231) | in n8n aktiv |
 | Follow-ups je Kampagne (#231) | in n8n, „Follow-up-Sequenz“ ist inaktiv |
 | Kampagnen-Import (#245) | **nur Quelltext** |
-| Agents auf LiveKit | seit dem 2026-12-24 auf `main` `ffbb283`, mit dem Kampagnen-Teil, im Web-Test |
+| Agents auf LiveKit | seit dem 2026-12-24 auf `main` `5287389`, mit dem Kampagnen-Teil, im Web-Test |
 
 In n8n und Airtable `Config` am 2026-12-24 gelesen (nur lesend). Das Live-Nehmen (#281) ist abgeschlossen; der Go-Live ist #180.
 
