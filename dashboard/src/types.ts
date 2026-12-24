@@ -221,7 +221,7 @@ export interface Summary {
 // ---- Seiten Kampagnen, Leads, Scraping, Fehler und Alerts (#222) ----
 
 /** Jede Antwort einer Seite nennt sich im Feld page; „lead“ ist die Historie eines Leads. */
-export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript';
+export type PageName = 'campaigns' | 'leads' | 'lead' | 'scraping' | 'alerts' | 'jobgroups' | 'calls' | 'transcript' | 'quality';
 
 /**
  * Ein Anruf für die Zahlen je Kampagne und die Historie eines Leads: alle Anrufe bis zur Seitengrenze,
@@ -241,6 +241,61 @@ export interface CampaignCall {
   agent: string;
   /** Anrufe.Call-ID (= Raumname in LiveKit); Schlüssel der Transkript-Ablage (#483). Leer, wenn der Anruf keine hat. */
   callId: string;
+}
+
+/** Anruf mit den Kennzahlen zur Gesprächsqualität (#313); die Session-ID bleibt in der Abfrage. */
+export interface QualityCall {
+  id: string;
+  start: string | null;
+  agent: string;
+  type: string;
+  test: boolean;
+  hasSessionId: boolean;
+  responseMedianMs: number | null;
+  responseMaxMs: number | null;
+  responseMeasurements: number | null;
+  assistantMessages: number | null;
+  overlaps: number | null;
+  toolErrors: number | null;
+  toolFailures: number | null;
+}
+
+export interface CallQualityExtra {
+  fetchedAt: string;
+  calls: QualityCall[];
+  truncated: string[];
+  /** false = die Qualitätsfelder fehlen in Airtable noch (422); die Kachel bleibt aus. */
+  readable: boolean;
+}
+
+export type QualityRole = 'outbound' | 'inbound';
+
+/** Kennzahlen einer Rolle in den letzten 7 Tagen (Filter Alle / Echtdaten / Testdaten). */
+export interface QualityRow {
+  role: QualityRole;
+  /** Alle Anrufe der Rolle im Zeitraum. */
+  calls: number;
+  /** Davon mit mindestens einem geschriebenen Qualitätsfeld. */
+  callsWithData: number;
+  /** Median der Anruf-Mediane in ms; null ohne Messwert. */
+  responseMedianMs: number | null;
+  /** Größtes Anruf-Maximum in ms; null ohne Messwert. */
+  responseMaxMs: number | null;
+  /** Summe der Antwortzeit-Messwerte. */
+  measurements: number;
+  assistantMessages: number;
+  overlaps: number;
+  toolErrors: number;
+  toolFailures: number;
+}
+
+export interface QualityPage extends PageBase {
+  page: 'quality';
+  today: string;
+  windowFrom: string;
+  /** false = die Qualitätsfelder fehlen in Airtable noch; die Oberfläche zeigt die Kachel nicht. */
+  readable: boolean;
+  rows: QualityRow[];
 }
 
 /** Aktion (benannter Rabatt mit Zeitraum). Ohne „Info für die Agentin“. */

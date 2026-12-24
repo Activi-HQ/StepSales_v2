@@ -8,7 +8,7 @@ import { handle, resetStateForTests } from '../src/index.ts';
 import { CONTENT_MARKERS, makeEnv, makeKeys, mockAirtable, SECRET_MARKERS, type Keys } from './helpers.ts';
 
 const START = new Date('2026-12-01T09:00:00.000Z');
-const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts', '/api/jobgroups', '/api/calls'];
+const PAGE_PATHS = ['/api/campaigns', '/api/leads', '/api/scraping', '/api/alerts', '/api/jobgroups', '/api/calls', '/api/quality'];
 const LEAD_PATH = '/api/lead?id=recTESTLEAD000001';
 // Config, Kanäle, Leads (2 Seiten), Anrufe, Angebote, Zahlungen, Fehler-Log, Kampagnen: der Grundstand der Übersicht.
 const BASE = [TABLES.config, TABLES.channels, TABLES.leads, TABLES.leads, TABLES.calls, TABLES.offers, TABLES.payments, TABLES.errors, TABLES.campaigns];
@@ -602,6 +602,63 @@ test('#233: Netzfehler bei den Kosten-Läufen (kein Airtable-Fehler) hält die S
   const page = await t.get('/api/campaigns');
   assert.equal(page.status, 200);
   assert.equal(((await page.json()) as any).costRunsReadable, false);
+});
+
+// ---- Gesprächsqualität (#313) ----
+
+test('Gesprächsqualität: eigene Abfrage der Anrufe, getrennt nach Rolle, ohne Session-ID in der Antwort', async () => {
+  const t = setup({}, (data) => {
+    data[TABLES.calls][0].push({
+      id: 'recTESTCALL000003',
+      fields: {
+        Start: START.toISOString(), Agent: 'stepsales-inbound', Typ: 'inbound', Testdaten: true,
+        'Antwortzeit Messwerte': 0, 'Antworten Agentin': 2, 'Überlappungen': 0, 'Tool-Fehler': 0, 'Tool-Ausfälle': 0,
+      },
+    });
+  });
+  const response = await t.get('/api/quality?scope=all');
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as any;
+  assert.equal(body.page, 'quality');
+  assert.equal(body.today, '2026-12-01');
+  assert.equal(body.windowFrom, '2026-11-25');
+  const out = body.rows.find((r: any) => r.role === 'outbound');
+  const inbound = body.rows.find((r: any) => r.role === 'inbound');
+  // Anruf 1 hat Kennzahlen, Anruf 2 nicht: beide zählen, nur Anruf 1 geht in die Summen ein.
+  assert.deepEqual([out.calls, out.callsWithData, out.responseMedianMs, out.responseMaxMs, out.measurements, out.assistantMessages, out.overlaps], [2, 1, 1200, 1600, 2, 3, 1]);
+  assert.deepEqual([inbound.calls, inbound.callsWithData, inbound.responseMedianMs, inbound.responseMaxMs, inbound.measurements, inbound.assistantMessages], [1, 1, null, null, 0, 2]);
+  assert.ok(!JSON.stringify(body).includes('RM_TESTQUALITY01'));
+  // Die Abfrage fragt die Qualitätsfelder bei Anrufe ab, zusätzlich zum Grundstand.
+  const qualityCall = t.airtable.calls.at(-1)!;
+  assert.equal(qualityCall.table, TABLES.calls);
+  assert.ok((qualityCall.body.fields as string[]).includes('LiveKit Session-ID'));
+  assert.equal(qualityCall.body.filterByFormula, "IS_AFTER({Start}, DATEADD(NOW(), -8, 'days'))");
+  // Filter und Cache: innerhalb von 60 Sekunden keine weitere Anfrage, scope filtert.
+  const before = t.airtable.calls.length;
+  const testOnly = await t.body('/api/quality?scope=test');
+  assert.equal(t.airtable.calls.length, before);
+  assert.deepEqual(testOnly.rows.map((r: any) => [r.role, r.calls]), [['outbound', 2], ['inbound', 1]]);
+});
+
+test('Gesprächsqualität: fehlen die Felder in Airtable (422), meldet die Route readable=false und sperrt die Base nicht', async () => {
+  const t = setup();
+  const inner = t.airtable.fetchImpl;
+  t.use((async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as { fields?: string[] };
+    if (String(input).includes(TABLES.calls) && body.fields?.includes('LiveKit Session-ID')) {
+      return new Response(JSON.stringify({ error: { type: 'UNKNOWN_FIELD_NAME' } }), { status: 422 });
+    }
+    return inner(input, init);
+  }) as typeof fetch);
+  const quality = await t.get('/api/quality');
+  assert.equal(quality.status, 200);
+  const body = (await quality.json()) as any;
+  assert.equal(body.readable, false);
+  assert.deepEqual(body.rows.map((r: any) => [r.role, r.calls, r.responseMedianMs]), [['outbound', 0, null], ['inbound', 0, null]]);
+  // Keine 15-Sekunden-Sperre: eine Seite mit Zusatzdaten fragt Airtable sofort weiter.
+  t.airtable.failWith = 500;
+  const failing = await t.get('/api/scraping');
+  assert.equal(failing.status, 502);
 });
 
 // ---- Zahl der offenen Vorschläge für die Übersicht (#284) ----

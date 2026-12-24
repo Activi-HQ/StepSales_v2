@@ -303,6 +303,7 @@ Regeln:
     | Kanäle | `Kanal`; in der Formel `Aktiv`, `Einkauf netto`, `Listenpreis SC`, `Verkaufspreis netto` (#219, #460) |
     | Leads | `Firma`, `Status`, `Nächster Schritt`, `Rückruf am`, `Wählbar`, `DNC`, `Telefon` (nur „wählbar“ und eine Gruppen-Nummer für doppelte Nummern, die Nummer selbst nicht), `Telefon normalisiert` (ebenso, seit #524), `Eligibility Status`, `Eligibility Gründe`, `Geprüft am`, `Prüfung Entscheidung` (alle drei seit #288), `Versuche`, `Letzter Versuch`, `Nächster Versuch`, `Reserviert bis`, `Slot`, `Fehlernotiz`, `Testdaten` |
     | Anrufe | `Start`, `Ergebnis`, `Agent`, `Testdaten` |
+    | Anrufe, zusätzlich seit #313 (Kachel „Gesprächsqualität“) | `LiveKit Session-ID`, `Antwortzeit Median ms`, `Antwortzeit Max ms`, `Antwortzeit Messwerte`, `Antworten Agentin`, `Überlappungen`, `Tool-Fehler`, `Tool-Ausfälle` |
     | Angebote | `Status`, `Endpreis`, `Gültig bis`, `Testdaten` |
     | Zahlungen | `Status`, `Betrag erwartet`, `Betrag erhalten`, `Testdaten` |
     | Fehler-Log | alle außer `Erledigt von`, `Ausführungs-ID`, `Geschrieben am` |
@@ -327,6 +328,23 @@ Regeln:
     Das Dashboard hat einen eigenen Token nur mit Leserecht (`data.records:read`) und schreibt nie.
 
 Stand 2026-12-01: Die Abfrageliste enthält 7 Zeilen, alle `Platzhalter` = an (Entwurf von Claude, Inhalte liefert der Owner, #72). Das Fehler-Log ist leer. Kein Workflow liest oder schreibt die Tabellen.
+
+## Gesprächsqualität je Anruf (#313, Vorschlag, in Airtable noch nicht angelegt)
+
+**Stand 2026-12-23: nur Quelltext und Vorschlag.** Die acht Felder in `Anrufe` sind in Airtable noch nicht angelegt; das Anlegen braucht ein eigenes „bestätige“. In `airtable/schema.json` stehen sie mit Platzhalter-IDs `fldVORSCHLAG31301` bis `fldVORSCHLAG31308` und dem Hinweis „in Airtable noch nicht angelegt“, damit die Feldnamen-Tests von n8n und Dashboard laufen; nach dem Anlegen werden die echten Feld-IDs dort eingetragen. Geschrieben werden sie nur von „Agent-Tools“ (`report_call_quality`, aufgerufen vom Agent-Code am Gesprächsende, kein Modell-Tool), gelesen vom Tagesbericht und vom Dashboard (`/api/quality`). Es sind nur Zahlen und die LiveKit-Session-ID, keine Gesprächsinhalte und keine Personendaten.
+
+| Feld | Typ | Inhalt |
+| --- | --- | --- |
+| `LiveKit Session-ID` | Text | Raum-ID der LiveKit-Session (`RM_…`, aus dem Session-Bericht `room_id` = `ctx.job.room.sid`); nur dieses Format wird übernommen. Ersetzt das bisherige Herauskopieren der Session-ID für den Coach. |
+| `Antwortzeit Median ms` | Zahl | Median der `e2e_latency` je Antwort in Millisekunden (aus Sekunden umgerechnet und gerundet). **Leer ohne Messwert, nicht 0.** |
+| `Antwortzeit Max ms` | Zahl | Größte `e2e_latency` einer Antwort in Millisekunden. **Leer ohne Messwert, nicht 0.** |
+| `Antwortzeit Messwerte` | Zahl | Zahl der Antworten mit `e2e_latency`. Eine Begrüßung oder Folgeantwort ohne neue Nutzeräußerung hat keinen Wert. |
+| `Antworten Agentin` | Zahl | Zahl der Assistant-Nachrichten im Session-Bericht. |
+| `Überlappungen` | Zahl | Wie oft die Person zu sprechen beginnt, während die Agentin spricht (aus `user_state_changed`/`agent_state_changed` gezählt). Eine Überlappung ist keine bewiesene Unterbrechung: GPT-Live wertet Dazwischenreden im SDK nicht als Unterbrechung. |
+| `Tool-Fehler` | Zahl | Zahl der `FunctionCallOutput` mit `is_error = true` im Session-Bericht, auch fachliche Ablehnungen. |
+| `Tool-Ausfälle` | Zahl | `CallState.tool_failures`: Ein Tool-Aufruf erreichte n8n nicht (Webhook nicht erreichbar oder technischer Fehler nach Wiederholung). |
+
+**Median und Maximum je Rolle im Tagesbericht und im Dashboard** werden aus den Anruf-Medianen bzw. Anruf-Maxima gebildet (Median der Anruf-Mediane; größtes Anruf-Maximum), die Zahl der Messwerte ist die Summe der `Antwortzeit Messwerte`. Das 95. Perzentil je Anruf entfällt bewusst (#313-Kommentar); sinnvoll ist es erst je Kampagne.
 
 ## Dispatcher: Reservierung mit Kennung (ADR-0020, Issue #59)
 

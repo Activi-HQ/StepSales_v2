@@ -141,6 +141,18 @@ return [{ json: { formula: formula, offers: uniq.length } }];`
   output: [{ json: { formula: "RECORD_ID()='none'", offers: 0 } }]
 });
 
+// #313: eigene Abfrage, damit fehlende Felder in Airtable nur die Qualitätszeilen kosten, nicht den Bericht.
+const findQuality = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find call quality', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("AND(IS_AFTER({Start}, DATETIME_PARSE('{{ $('Report window').first().json.from }}')), IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Report window').first().json.to }}')))"), options: { fields: ['Typ', 'Agent', 'Testdaten', 'Kampagne', 'Antwortzeit Median ms', 'Antwortzeit Max ms', 'Antwortzeit Messwerte', 'Antworten Agentin', 'Überlappungen', 'Tool-Fehler', 'Tool-Ausfälle'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
 const findPaidOffers = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -326,6 +338,53 @@ const lines = [
   'Zahlungen: ' + pays.filter(real).length + t(test(pays)) + (paySum ? ' · ' + eur(paySum) : ''),
   'Fehler: ' + level('critical') + ' kritisch, ' + level('error') + ' Fehler, ' + level('warn') + ' Warnungen · offen insgesamt: ' + openErr,
 ];
+// ---- #313: Gesprächsqualität je Rolle und Kampagne (nur echte Anrufe mit Kennzahlen im Zeitraum). ----
+const Q_FIELDS = ['Antwortzeit Median ms', 'Antwortzeit Max ms', 'Antwortzeit Messwerte', 'Antworten Agentin', 'Überlappungen', 'Tool-Fehler', 'Tool-Ausfälle'];
+const hasQuality = (c) => Q_FIELDS.some((k) => typeof c[k] === 'number' && Number.isFinite(c[k]));
+const qNum = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const qCampaigns = rows('Find campaigns');
+const qCampaignName = (id) => {
+  const c = id ? qCampaigns.find((x) => x.id === id) : null;
+  return c ? (String(c['Kampagne'] || '').slice(0, 80) || String(c['Kampagnen-ID'] || id)) : (id || 'ohne Kampagne');
+};
+const qGroups = {};
+rows('Find call quality').filter(real).filter(hasQuality).forEach((c) => {
+  const role = c['Typ'] === 'inbound' || c['Agent'] === 'stepsales-inbound' ? 'inbound' : 'outbound';
+  const cid = [].concat(c['Kampagne'] || [])[0] || '';
+  const key = role + '|' + cid;
+  const g = qGroups[key] = qGroups[key] || { role: role, cid: cid, calls: 0, medians: [], maxes: [], measurements: 0, answers: 0, overlaps: 0, toolErrors: 0, toolFailures: 0 };
+  g.calls += 1;
+  const med = qNum(c['Antwortzeit Median ms']); if (med !== null) g.medians.push(med);
+  const max = qNum(c['Antwortzeit Max ms']); if (max !== null) g.maxes.push(max);
+  g.measurements += qNum(c['Antwortzeit Messwerte']) || 0;
+  g.answers += qNum(c['Antworten Agentin']) || 0;
+  g.overlaps += qNum(c['Überlappungen']) || 0;
+  g.toolErrors += qNum(c['Tool-Fehler']) || 0;
+  g.toolFailures += qNum(c['Tool-Ausfälle']) || 0;
+});
+const qMedian = (list) => {
+  if (!list.length) return null;
+  const s = list.slice().sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+};
+const qKeys = Object.keys(qGroups).sort((a, b) => {
+  const ga = qGroups[a], gb = qGroups[b];
+  return (ga.role === gb.role ? 0 : ga.role === 'outbound' ? -1 : 1) || qCampaignName(ga.cid).localeCompare(qCampaignName(gb.cid), 'de');
+});
+if ($('Find call quality').all().some((i) => i.json.error)) lines.push('', 'Gesprächsqualität: Kennzahlen nicht lesbar.');
+if (qKeys.length) {
+  lines.push('');
+  lines.push('Gesprächsqualität (Anrufe mit Kennzahlen, ' + w.label + '):');
+  qKeys.forEach((k) => {
+    const g = qGroups[k];
+    const med = qMedian(g.medians), max = g.maxes.length ? Math.max.apply(null, g.maxes) : null;
+    lines.push('• ' + (g.role === 'inbound' ? 'Eingehend' : 'Ausgehend') + ' · ' + qCampaignName(g.cid)
+      + ': Antwortzeit Median ' + (med === null ? '–' : med + ' ms') + ' · Max ' + (max === null ? '–' : max + ' ms')
+      + ' · ' + g.measurements + ' Messwerte · ' + g.answers + ' Antworten · ' + g.overlaps + ' Überlappungen'
+      + ' · ' + g.toolErrors + ' Tool-Fehler · ' + g.toolFailures + ' Tool-Ausfälle (' + g.calls + ' Anrufe)');
+  });
+}
 // ---- #611: offene Fragen aus dem Zeitraum, je Frage einmal, vollständig. ----
 // Der Agent und „Agent-Tools“ entfernen Links und Nummern; E-Mail-Adressen bleiben im Klartext.
 const questionLines = [];
@@ -755,14 +814,14 @@ const sendTelegram = node({
   output: [{ json: { ok: true } }]
 });
 
-const note = sticky('## StepSales – Tagesbericht (#64, #223, #224)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\n#224: Hinweis „Aktiv ohne Testlauf“ (warn): Eine Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (Anrufe mit Testdaten, gleiche Kampagne, gleicher Einsatz, gleiche Version). Ein Hinweis je Leitfaden, einmal je Kampagne, Einsatz und Version im Fehler-Log. Ebenso „Kampagnentext …“, „Aktionstext …“ und „Rückruf-Text ohne Testlauf“ je Textversion (aus dem Wortlaut gerechnet, steht nach „+“ in Anrufe.Prompt-Version).\nTestbetrieb: Der Bericht nennt ihn mit Grund, wie der Dispatcher: Config.test_mode, kein anbietbarer Kanal (#219), Config.anzeigenummer. Sind die Kanäle nicht lesbar, sagt er das.\n#233: Kosten der Anrufe im Zeitraum (Dauer × Config.kosten_*_usd_je_min) und Monatsbudget je Anbieter (Config.budget_*): 🟡 ab der ersten, 🟠 ab der zweiten Stufe (Config.budget_warnstufen_prozent, Vorgabe 60,85), 🔴 ab 100 %. Ohne Preis oder Budget in Config keine Zeile.\n#611: Offene Fragen aus Anrufe.Offene Fragen im Zeitraum, je Frage einmal, höchstens 10, vollständig; Links und Nummern entfernt der Agent/Agent-Tools, E-Mail-Adressen bleiben im Klartext.', [daily, buildReport], { color: 4 });
+const note = sticky('## StepSales – Tagesbericht (#64, #223, #224)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\n#224: Hinweis „Aktiv ohne Testlauf“ (warn): Eine Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (Anrufe mit Testdaten, gleiche Kampagne, gleicher Einsatz, gleiche Version). Ein Hinweis je Leitfaden, einmal je Kampagne, Einsatz und Version im Fehler-Log. Ebenso „Kampagnentext …“, „Aktionstext …“ und „Rückruf-Text ohne Testlauf“ je Textversion (aus dem Wortlaut gerechnet, steht nach „+“ in Anrufe.Prompt-Version).\nTestbetrieb: Der Bericht nennt ihn mit Grund, wie der Dispatcher: Config.test_mode, kein anbietbarer Kanal (#219), Config.anzeigenummer. Sind die Kanäle nicht lesbar, sagt er das.\n#233: Kosten der Anrufe im Zeitraum (Dauer × Config.kosten_*_usd_je_min) und Monatsbudget je Anbieter (Config.budget_*): 🟡 ab der ersten, 🟠 ab der zweiten Stufe (Config.budget_warnstufen_prozent, Vorgabe 60,85), 🔴 ab 100 %. Ohne Preis oder Budget in Config keine Zeile.\n#611: Offene Fragen aus Anrufe.Offene Fragen im Zeitraum, je Frage einmal, höchstens 10, vollständig; Links und Nummern entfernt der Agent/Agent-Tools, E-Mail-Adressen bleiben im Klartext.\n#313: Gesprächsqualität je Rolle und Kampagne (Median/Max der Antwortzeit in ms, Messwerte, Antworten, Überlappungen, Tool-Fehler, Tool-Ausfälle), nur für Anrufe mit Kennzahlen im Zeitraum.', [daily, buildReport], { color: 4 });
 
 // Der Bericht geht in beiden Fällen raus; die Sende-Nodes lesen aus „Build report“, nicht aus dem Vorgänger.
 const sendBranch = sendMail.to(hasTelegram.onTrue(sendTelegram));
 
 export default workflow('stepsales-tagesbericht', 'StepSales – Tagesbericht')
   .add(daily)
-  .to(reportWindow.to(loadConfig.to(findCalls.to(findOpenQuestions.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findOfferable.to(findTestCalls.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
+  .to(reportWindow.to(loadConfig.to(findCalls.to(findOpenQuestions.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findQuality.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findOfferable.to(findTestCalls.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
     .onTrue(writeNotices.to(sendBranch))
-    .onFalse(sendBranch)))))))))))))))))))))))
+    .onFalse(sendBranch))))))))))))))))))))))))
   .add(note);

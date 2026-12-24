@@ -8,8 +8,8 @@
 
 import { COST_CONFIG_KEYS } from './costs.ts';
 import type {
-  Action, AlertsExtra, Call, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
-  Proposal, Raw, RuleTerms, ScrapingExtra, SourceRun,
+  Action, AlertsExtra, Call, CallQualityExtra, Campaign, CampaignCall, CampaignExtra, CostRun, ErrorRow, JobGroupsExtra, JobReport, Lead, LeadRule, Offer, Payment,
+  Proposal, QualityCall, Raw, RuleTerms, ScrapingExtra, SourceRun,
 } from './types.ts';
 
 /**
@@ -80,6 +80,8 @@ export const MAX_PAGES = {
   reports: 1, proposals: 3,
   // Kosten je Lead und Budget (#233), Seite „Kampagnen“.
   costRuns: 5,
+  // Kachel „Gesprächsqualität“ (#313): Anrufe der letzten 8 Tage mit Qualitätsfeldern.
+  qualityCalls: 20,
 } as const;
 
 /** Name der Abfrage der Quell-Läufe für die Kosten in "truncated". */
@@ -480,6 +482,57 @@ export async function loadCampaignExtra(client: Client, now: Date): Promise<Camp
     runs,
     truncated,
   };
+}
+
+/** Name der Abfrage der Anrufe mit Qualitätsfeldern in "truncated" (#313). */
+export const QUALITY_CALLS_LABEL = 'Anrufe (Qualität)';
+
+export const toQualityCall = ({ id, fields: f }: AirtableRecord): QualityCall => ({
+  id,
+  start: date(f, 'Start'),
+  agent: text(f, 'Agent'),
+  type: text(f, 'Typ'),
+  test: flag(f, 'Testdaten'),
+  hasSessionId: text(f, 'LiveKit Session-ID') !== '',
+  responseMedianMs: numOrNull(f, 'Antwortzeit Median ms'),
+  responseMaxMs: numOrNull(f, 'Antwortzeit Max ms'),
+  responseMeasurements: numOrNull(f, 'Antwortzeit Messwerte'),
+  assistantMessages: numOrNull(f, 'Antworten Agentin'),
+  overlaps: numOrNull(f, 'Überlappungen'),
+  toolErrors: numOrNull(f, 'Tool-Fehler'),
+  toolFailures: numOrNull(f, 'Tool-Ausfälle'),
+});
+
+/**
+ * Kachel „Gesprächsqualität“ (#313): Anrufe der letzten 8 Tage mit den acht Qualitätsfeldern, nur die
+ * Eckdaten und Zahlen (keine Session-ID, keine Zusammenfassung). Eine zusätzliche Airtable-Anfrage je
+ * 60-Sekunden-Stand, nur wenn die Übersicht offen ist. Fehlen die Felder in Airtable noch (422), liefert
+ * die Abfrage readable: false; die Übersicht bleibt davon unberührt, die Kachel bleibt dann aus.
+ */
+export async function loadCallQualityExtra(client: Client, now: Date): Promise<CallQualityExtra> {
+  try {
+    const calls = await client.list(TABLES.calls, QUALITY_CALLS_LABEL, {
+      fields: [
+        'Start', 'Agent', 'Typ', 'Testdaten', 'LiveKit Session-ID', 'Antwortzeit Median ms', 'Antwortzeit Max ms',
+        'Antwortzeit Messwerte', 'Antworten Agentin', 'Überlappungen', 'Tool-Fehler', 'Tool-Ausfälle',
+      ],
+      filterByFormula: "IS_AFTER({Start}, DATEADD(NOW(), -8, 'days'))",
+      maxPages: MAX_PAGES.qualityCalls,
+    });
+    return {
+      fetchedAt: now.toISOString(),
+      calls: calls.records.map(toQualityCall),
+      truncated: calls.truncated ? [QUALITY_CALLS_LABEL] : [],
+      readable: true,
+    };
+  } catch (error) {
+    // Vor dem Anlegen der Felder lehnt Airtable die Feldliste mit 422 ab. Das ist kein Ausfall der Base:
+    // nicht sperren, nur die Kachel bleibt aus. Andere Fehler (429, 5xx, Netz) gehen an refresh() wie bisher.
+    if (error instanceof AirtableError && error.status === 422) {
+      return { fetchedAt: now.toISOString(), calls: [], truncated: [], readable: false };
+    }
+    throw error;
+  }
 }
 
 /** Seite „Scraping“: die neuesten Quell-Läufe und die Lead-Regeln mit ihren Grenzen. */

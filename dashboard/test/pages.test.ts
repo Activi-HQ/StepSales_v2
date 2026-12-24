@@ -4,14 +4,14 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import {
-  buildAlerts, buildCampaigns, buildJobGroups, buildLeadDetail, buildLeads, buildScraping, campaignPhase, CALLS_LABEL, LEADS_LIMIT, parseLeadsQuery,
-  PROPOSAL_HISTORY_LIMIT, PROPOSALS_LIMIT, RUNS_LIMIT,
+  buildAlerts, buildCallQuality, buildCampaigns, buildJobGroups, buildLeadDetail, buildLeads, buildScraping, campaignPhase, CALLS_LABEL, LEADS_LIMIT,
+  parseLeadsQuery, PROPOSAL_HISTORY_LIMIT, PROPOSALS_LIMIT, RUNS_LIMIT,
 } from '../src/pages.ts';
 import { PROPOSAL_TEXT_MAX, REPORT_SUMMARY_MAX, TERM_MAX_LENGTH, TERMS_MAX, toProposal, toReport, toRuleTerms } from '../src/airtable.ts';
 import { buildSummary, campaignRunsOn } from '../src/summary.ts';
 import type {
-  Action, AlertsExtra, Campaign, CampaignCall, CampaignExtra, ErrorRow, JobGroupsExtra, Lead, LeadRule, Offer, Payment, Proposal, Raw, ScrapingExtra,
-  SourceRun,
+  Action, AlertsExtra, CallQualityExtra, Campaign, CampaignCall, CampaignExtra, ErrorRow, JobGroupsExtra, Lead, LeadRule, Offer, Payment, Proposal,
+  QualityCall, Raw, ScrapingExtra, SourceRun,
 } from '../src/types.ts';
 
 // Donnerstag, 2026-12-10, 10:00 Uhr in Berlin (UTC+1).
@@ -67,6 +67,12 @@ const raw = (over: Partial<Raw> = {}): Raw => ({
 const extra = (over: Partial<CampaignExtra> = {}): CampaignExtra => ({ fetchedAt: NOW.toISOString(), calls: [], actions: [], runs: [], truncated: [], ...over });
 const scraping = (over: Partial<ScrapingExtra> = {}): ScrapingExtra => ({ fetchedAt: NOW.toISOString(), runs: [], rules: [], truncated: [], ...over });
 const alerts = (over: Partial<AlertsExtra> = {}): AlertsExtra => ({ fetchedAt: NOW.toISOString(), resolved: [], truncated: [], ...over });
+const qualityCall = (over: Partial<QualityCall> = {}): QualityCall => ({
+  id: next('QCALL'), start: iso(-30), agent: 'stepsales-gptlive', type: 'erstgespraech', test: false, hasSessionId: true,
+  responseMedianMs: null, responseMaxMs: null, responseMeasurements: null, assistantMessages: null, overlaps: null, toolErrors: null,
+  toolFailures: null, ...over,
+});
+const qualityExtra = (over: Partial<CallQualityExtra> = {}): CallQualityExtra => ({ fetchedAt: NOW.toISOString(), calls: [], truncated: [], readable: true, ...over });
 
 // ---- Kampagnen ----
 
@@ -554,10 +560,53 @@ test('Typen: jeder Wert des Felds page einer Antwort steht in PageName', () => {
   const types = readFileSync(new URL('../src/types.ts', import.meta.url), 'utf8');
   const names = /export type PageName = ([^;]+);/.exec(types)?.[1].match(/'([a-z]+)'/g)?.map((x) => x.slice(1, -1)) ?? [];
   const used = [...types.matchAll(/^ {2}page: '([a-z]+)';$/gm)].map((m) => m[1]);
-  assert.deepEqual(used.sort(), ['alerts', 'calls', 'campaigns', 'jobgroups', 'lead', 'leads', 'scraping', 'transcript']);
+  assert.deepEqual(used.sort(), ['alerts', 'calls', 'campaigns', 'jobgroups', 'lead', 'leads', 'quality', 'scraping', 'transcript']);
   for (const page of used) assert.ok(names.includes(page), `page: '${page}' fehlt in PageName`);
   // Jede Antwort baut auf PageBase auf; ein eigenes Feld page außerhalb von PageName gibt es nicht.
   assert.match(types, /export interface LeadDetail extends PageBase \{/);
+});
+
+// ---- Gesprächsqualität (#313) ----
+
+test('Gesprächsqualität: getrennt nach Rolle, Median der Anruf-Mediane, Summen nur über Anrufe mit Daten', () => {
+  const extra = qualityExtra({
+    calls: [
+      qualityCall({ responseMedianMs: 1000, responseMaxMs: 1800, responseMeasurements: 3, assistantMessages: 4, overlaps: 1, toolErrors: 0, toolFailures: 0 }),
+      qualityCall({ responseMedianMs: 1400, responseMaxMs: 2000, responseMeasurements: 2, assistantMessages: 3, overlaps: 2, toolErrors: 1, toolFailures: 1 }),
+      qualityCall({ agent: 'stepsales-inbound', type: 'inbound', start: iso(-15), hasSessionId: false, responseMeasurements: 0, assistantMessages: 2, overlaps: 0, toolErrors: 0, toolFailures: 0 }),
+      qualityCall({ responseMedianMs: 9999, responseMaxMs: 9999, responseMeasurements: 9 }), // gptlive, Testdaten
+      qualityCall({ start: iso(-8 * 24 * 60), responseMedianMs: 9999 }), // älter als 7 Tage
+      qualityCall({ start: null, responseMedianMs: 9999 }),
+    ],
+  });
+  extra.calls[3].test = true;
+  const all = buildCallQuality(raw(), extra, NOW, 'all');
+  assert.equal(all.page, 'quality');
+  assert.deepEqual([all.today, all.windowFrom], [TODAY, '2026-12-04']);
+  const out = all.rows.find((r) => r.role === 'outbound')!;
+  assert.deepEqual(out, {
+    role: 'outbound', calls: 3, callsWithData: 3, responseMedianMs: 1400, responseMaxMs: 9999, measurements: 14,
+    assistantMessages: 7, overlaps: 3, toolErrors: 1, toolFailures: 1,
+  });
+  assert.deepEqual([out.toolErrors, out.toolFailures], [1, 1]);
+  const inbound = all.rows.find((r) => r.role === 'inbound')!;
+  assert.deepEqual(inbound, {
+    role: 'inbound', calls: 1, callsWithData: 1, responseMedianMs: null, responseMaxMs: null, measurements: 0,
+    assistantMessages: 2, overlaps: 0, toolErrors: 0, toolFailures: 0,
+  });
+  // Filter: Testdaten zählen nur im Test-Filter, Echtdaten ohne den Testanruf.
+  const test = buildCallQuality(raw(), extra, NOW, 'test');
+  assert.deepEqual(test.rows.map((r) => [r.role, r.calls, r.responseMedianMs]), [['outbound', 1, 9999], ['inbound', 0, null]]);
+  const real = buildCallQuality(raw(), extra, NOW, 'real');
+  assert.deepEqual(real.rows.map((r) => [r.role, r.calls, r.responseMedianMs, r.responseMaxMs]), [['outbound', 2, 1200, 2000], ['inbound', 1, null, null]]);
+  // Ohne Messwert ist der Median null (nie 0); die Session-ID verlässt die Antwort nicht.
+  assert.ok(!JSON.stringify(all).includes('RM_') && !JSON.stringify(all).includes('TESTQUALITY'));
+});
+
+test('Gesprächsqualität: Anruf ohne geschriebene Felder zählt mit, aber nicht in den Summen', () => {
+  const extra = qualityExtra({ calls: [qualityCall({ hasSessionId: false }), qualityCall({ responseMedianMs: 1200, responseMaxMs: 1300, responseMeasurements: 1, assistantMessages: 1, overlaps: 0, toolErrors: 0, toolFailures: 0 })] });
+  const out = buildCallQuality(raw(), extra, NOW, 'all').rows[0];
+  assert.deepEqual([out.calls, out.callsWithData, out.responseMedianMs, out.measurements, out.assistantMessages], [2, 1, 1200, 1, 1]);
 });
 
 // ---- Berufsgruppen (#284) ----

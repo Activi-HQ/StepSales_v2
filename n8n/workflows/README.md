@@ -79,6 +79,28 @@ Geändert außerdem „Validate request“ (neues Tool, bei ihm darf `lead_id` l
 
 **Aktivieren ist blockiert:** „Agent-Tools“ verweist auf „Mail senden“ (`9uPWJkD0fqWwTC2R`), „Dispatcher“ (`24V2NkLhWgBrSgWW`) und „Zahlung“ (`w3giwJuK4l2xNV4D`), die nicht veröffentlicht sind; ein `publish_workflow` scheitert an genau diesen Verweisen und ändert nichts. Das ist so vorgesehen: **„Agent-Tools“ bleibt bis zum Pilot inaktiv** (#697), und die Agents laufen im Web-Test, der nichts an n8n sendet. Aktivieren gehört damit zum Go-Live (Web-Test aus, Kette veröffentlichen), mit eigenem „bestätige“.
 
+## Quelltext weiter als n8n: Gesprächsqualität (#313, 2026-12-23)
+
+Nur Quelltext, **nicht in n8n übernommen, nicht veröffentlicht, nicht live geprüft.** Änderungen in zwei Workflows:
+
+**„Agent-Tools“ (`src/agent-tools.ts`):** neues internes Tool `report_call_quality` (kein Modell-Tool), Zweig zwischen „Request valid?“ und „Load config“. Vertrag: [`docs/contracts/tools-webhook.md`](../../docs/contracts/tools-webhook.md), Abschnitt „Gesprächsqualität“.
+
+| Node | Aufgabe |
+| --- | --- |
+| Quality report? (IF) | `tool` = `report_call_quality` → eigener Zweig, alles andere weiter wie bisher |
+| Quality: prepare (Code) | prüft die Zahlen (ganze Zahl ≥ 0) und die Session-ID (`RM_…`); ohne Messwert bleiben Median/Max leer; bei ungültigen Argumenten 400 `bad_request` |
+| Quality valid? / Respond quality bad | 200-Antwort mit den Feldern oder 400 |
+| Quality: find call (Airtable) | sucht den Anruf über `Call-ID`, `onError: continueRegularOutput` |
+| Check quality call lead → Quality: lead matches? / Quality: payload / Quality: call found? | dieselbe zentrale Anruf↔Lead-Prüfung (#523) wie „Check call lead“, auch für `report_call_quality`: eine nicht-leere fremde `lead_id` geht mit `call_lead_mismatch` zu „Respond quality mismatch“, ohne zu schreiben; ohne `lead_id` bleibt der Bericht bei zugeordnetem Anruf erhalten. Sonst baut „Quality: payload“ die Aktualisierung; ohne Anruf `stored: false` |
+| Quality: update call (Airtable) | schreibt die acht Felder per ID-Abgleich in `Anrufe`, `onError: continueRegularOutput` (ein Schreibfehler löst nicht den Fehler-Stopp aus); internes `_match` wird per `ignoreFields` nicht mitgeschickt |
+| Respond quality / Respond quality missing / Respond quality mismatch | `{"ok": true, "data": {"stored": …}}` bzw. `call_lead_mismatch` |
+
+„Validate request“ führt das Tool in `TOOLS` und erlaubt wie bei `report_error` eine leere `lead_id` (unbekannter Anrufer). Feldnamen und Platzhalter-IDs stehen in [`airtable/schema.md`](../../airtable/schema.md), „Gesprächsqualität je Anruf“; die Felder sind in Airtable noch nicht angelegt.
+
+**„Tagesbericht“ (`src/tagesbericht.ts`):** Der eigene Node „Find call quality“ liest die Qualitätsfelder. „Build report“ hängt je Rolle (Ausgehend/Eingehend) und Kampagne eine Zeile mit Median (aus den Anruf-Medianen), Maximum, Messwerten, Antworten, Überlappungen, Tool-Fehlern und Tool-Ausfällen an, sobald echte Anrufe des Zeitraums Kennzahlen tragen. Ohne Kennzahlen bleibt der Text wie bisher. Ein Fehler beim Lesen (etwa weil Felder fehlen) hält den Bericht nicht auf; die Qualitätszeilen fehlen dann und der Bericht nennt „Gesprächsqualität: Kennzahlen nicht lesbar.“
+
+**Übernahme (offen, je mit „bestätige“):** zuerst die acht Felder in Airtable anlegen und echte Feld-IDs in `airtable/schema.json`/`schema.md` eintragen, dann „Agent-Tools“ und „Tagesbericht“ nach n8n übernehmen (Rückfall-Commit), dann die Agents deployen. Danach B01-Rauchtest und Abgleich mit Agent Insights an derselben Session-ID (`RM_…`). Ein Lauf mit dem neuen Stand steht aus.
+
 ## Stand in n8n: „Leads aus Firmen“ auf `main` `5b70810` (2026-12-22, #639)
 
 Freigabe Denis im Chat, 2026-12-22, 22:38 Uhr („bestätige“ zur Übernahme von „Leads aus Firmen“). Übernommen 22:41 Uhr (Europe/Sarajevo). Bleibt inaktiv, nicht veröffentlicht, nicht ausgeführt.
