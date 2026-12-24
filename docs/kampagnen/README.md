@@ -56,8 +56,8 @@ Ablegen der fertigen Datei: als Anhang an der Kampagne in Airtable (Entscheidung
 | --- | --- |
 | Aufnahme-Datei erzeugen | geht (dieser Skill) |
 | Datei gegen das Schema prüfen | Regeln im Skill; der Test im Repo prüft die Vorlage. Der Import prüft jede Datei selbst, mit demselben Schema |
-| Kampagne automatisch in Airtable anlegen | **Quelltext da, in n8n nicht angelegt, nie gelaufen** (#245): Workflow „StepSales – Kampagnen-Import“, `n8n/workflows/src/kampagnen-import.ts`. Die Übernahme nach n8n, das Credential und jeder Schreiblauf brauchen je ein „bestätige“ von Denis. Bis dahin wird von Hand angelegt |
-| Import aus dem Airtable-Interface oder aus Voice Control auslösen | **nicht gebaut.** Der Import hat einen Eingang (Webhook mit eigenem Secret); ein Knopf, der ihn aufruft, fehlt in beiden (#220, #221) |
+| Kampagne automatisch in Airtable anlegen | **In n8n angelegt, inaktiv, bisher nur mit Testdaten gelaufen** (#245): Workflow „StepSales – Kampagnen-Import“, `n8n/workflows/src/kampagnen-import.ts`. Jeder Schreiblauf braucht ein eigenes „bestätige“. Bis dahin wird von Hand angelegt |
+| Import aus Voice Control auslösen | nur Quelltext, nicht deployt: Seite „Kampagnen“, Karte „Kampagne aus Datei anlegen“ (#245) |
 | Leitfaden freigeben (Version, Status), Aktion und Lead-Regel einschalten, Rechtsgrundlage setzen | von Hand im Airtable-Interface; der Import setzt nichts davon |
 | Kampagne testen und auf „Aktiv“ stellen | von Hand, nach [`STATUS-REGELN.md`](STATUS-REGELN.md) und `docs/testing/CHANGE-RULES.md`; Szenarien KA01 bis KA08 in `docs/testing/SCENARIOS.md` (#224). Kein Szenario ist gelaufen |
 
@@ -65,7 +65,7 @@ Der Import legt immer nur einen Entwurf an. Das Schema erzwingt `kampagne.status
 
 ## Der Import (#245)
 
-Vertrag mit allen Antworten: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md). Stand im Betrieb: [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Abschnitt „Nur Quelltext: Kampagnen-Import“.
+Vertrag mit allen Antworten: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md). Stand im Betrieb: [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Abschnitt „Kampagnen-Import“.
 
 ### Ablauf in einfachen Worten
 
