@@ -53,6 +53,7 @@ docs/kampagnen/      Aufnahme einer neuen Kampagne (Checkliste, Vorlage, Schema;
 docs/lead-intelligence/  Lead-Beschaffung: Entwurf, Datenvertrag, Backlog, TheirStack-Skills (ADR-0015, ADR-0030)
 docs/wissensdatenbank/  Wissensdatenbank Kanäle: Recherche „welcher Kanal für welchen Kunden“ mit Quellen, Hugging Face (ADR-0038, #435)
 docs/runbooks/       Betrieb: Kill-Switch, Deploy, Rollback, Incidents, Inbound, Dashboard, Stripe-Test, Kampagnen-Verwaltung, Kampagnen-Betrieb, Backup und Wiederherstellung, n8n-Abgleich, Airtable-API-Verbrauch, Kosten und Budget (Liste: docs/runbooks/README.md)
+docs/abnahme/        Abnahmeliste vor dem Live-Gang, Abzeichnung durch Denis im Issue (#238)
 docs/testing/        Tester und Coach: Szenarien, Coach-Runbook, Änderungsregeln, Testläufe (ADR-0022)
 .github/             Issue-/PR-Templates, CODEOWNERS, CI-Workflows
 .claude/             settings.json (Freigaben, §4), skills/ (fünf Skills), plugin-src/ (Bauskript für das Claude-Plugin, #240)
