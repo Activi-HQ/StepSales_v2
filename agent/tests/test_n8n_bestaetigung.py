@@ -18,6 +18,7 @@ WRITING = [
     "send_payment_link",
     "log_call_outcome",
     "save_billing_address",
+    "report_call_quality",
 ]
 READING = ["kanaele_empfehlen", "kanal_suchen"]
 
@@ -41,7 +42,8 @@ def _req(tool: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
 
 
 def _check(src: str, tool: str, call: list[dict[str, Any]]) -> dict[str, Any]:
-    nodes = {"Validate request": [_req(tool)], "Find call": call}
+    source = "Quality: find call" if tool == "report_call_quality" else "Find call"
+    nodes = {"Validate request": [_req(tool)], source: call}
     return first_json(run_node(extract_js(src, "Check call lead"), nodes=nodes))
 
 
@@ -68,12 +70,22 @@ def test_reading_tools_are_not_blocked(src: str, tool: str) -> None:
     assert _check(src, tool, [{"id": "recCALL0000000001", "Lead": [OTHER]}]) == {"_match": True}
 
 
+def test_quality_report_for_unknown_caller_passes_assigned_call(src: str) -> None:
+    req = _req("report_call_quality")
+    req["lead_id"] = ""
+    nodes = {
+        "Validate request": [req],
+        "Quality: find call": [{"id": "recCALL0000000001", "Lead": [OTHER]}],
+    }
+    assert first_json(run_node(extract_js(src, "Check call lead"), nodes=nodes)) == {"_match": True}
+
+
 def test_check_covers_exactly_the_writing_tools(src: str) -> None:
     """Ein neues Tool muss bewusst als schreibend oder lesend eingeordnet werden."""
     validate = extract_js(src, "Validate request")
     tools = validate.split("const TOOLS = [", 1)[1].split("]", 1)[0]
     known = {t.strip().strip("'") for t in tools.split(",")}
-    # report_error (#697) zweigt vorher ab: kein Lead, kein Anruf-Datensatz nötig
+    # report_error (#697) zweigt vorher ab: kein Lead nötig
     assert known == set(WRITING) | set(READING) | {"report_error"}
     check = extract_js(src, "Check call lead")
     listed = check.split("const WRITING = [", 1)[1].split("]", 1)[0]

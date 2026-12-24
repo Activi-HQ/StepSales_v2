@@ -493,6 +493,8 @@ _REPORT = (
     "Find payments",
     "Find paid offers",
     "Find errors",
+    # #313: Kennzahlen, eigene Abfrage über denselben Zeitraum.
+    Step("Find call quality", pages="pc"),
     "Find campaigns",
     "Find guides",
     "Find actions",
@@ -526,6 +528,11 @@ PATHS: dict[str, dict[str, Route]] = {
     },
     "agent-tools.ts": {
         "report_error": _p("report_error, technische Fehler (#697)", "Error report: store"),
+        "report_call_quality": _p(
+            "report_call_quality, Kennzahlen zur Gesprächsqualität (#313)",
+            "Quality: find call",
+            "Quality: update call",
+        ),
         "qualify_lead": _p("qualify_lead", *_TOOLS, "Qualify: update lead"),
         "kanaele_empfehlen": _p(
             "kanaele_empfehlen",
