@@ -49,7 +49,7 @@ from .models import build_llm, build_vad
 from .n8n_client import InboundClient, ToolRejected, ToolsClient, ToolsUnavailable
 from .prompts import backend_instructions, combined_instructions, voice_instructions
 from .sales_agent import CallState, SalesAgent
-from .session_tags import on_session_end, tag_session_start
+from .session_tags import on_session_end, register_quality_client, tag_session_start
 from .telemetry import setup_langfuse
 from .transcript import TranscriptRecorder, store_transcript
 from .web_test import FakeInboundClient, FakeToolsClient, default_metadata, on_simulation_end
@@ -434,6 +434,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
             agent=settings.label,
             timeout_s=settings.tools_timeout_s,
         )
+        register_quality_client(ctx, client)
     technical = {"outcome": "failed", "reason": "Gespräch ohne gespeichertes Ergebnis beendet"}
     watchdog: asyncio.Task[None] | None = None
     hangup = AutoHangup(state, lambda: ctx.shutdown("auto hangup after outcome"))
@@ -681,6 +682,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
             call_id=call_id,
             timeout_s=settings.tools_timeout_s,
         )
+        register_quality_client(ctx, tools_client)
     technical = {"outcome": "failed", "reason": "Inbound-Gespräch ohne gespeichertes Ergebnis"}
     hangup = AutoHangup(state, lambda: ctx.shutdown("auto hangup after outcome"))
     watchdog: asyncio.Task[None] | None = None

@@ -22,6 +22,7 @@ import re
 from typing import Any, get_args
 
 from .call_context import CallContext, CallType
+from .call_quality import report_call_quality
 from .campaign import CAMPAIGN_ID
 from .config import Settings
 from .hormones import PROFILES
@@ -43,6 +44,7 @@ _FROM_ENV = object()
 
 # Zustand je Job für den Hook am Ende. Ein Job-Prozess bedient einen Job; pop beim Ende.
 _STATES: dict[str, CallState] = {}
+_QUALITY_CLIENTS: dict[str, Any] = {}
 
 
 def deployment_tag(value: str | None) -> str | None:
@@ -122,13 +124,31 @@ def tag_session_start(ctx: Any, settings: Settings, call: CallContext, state: Ca
         logger.warning("session start tags failed", exc_info=True)
 
 
+def register_quality_client(ctx: Any, client: Any) -> None:
+    """Merkt den Client für die Qualitätsmeldung am Ende; im Web-Test nicht aufrufen."""
+    try:
+        _QUALITY_CLIENTS[_job_key(ctx)] = client
+    except Exception:  # noqa: BLE001
+        logger.warning("quality client not registered", exc_info=True)
+
+
 async def on_session_end(ctx: Any) -> None:
     """Hook für ``AgentServer.rtc_session``: läuft vor dem Hochladen des Berichts."""
     try:
-        state = _STATES.pop(_job_key(ctx), None)
+        key = _job_key(ctx)
+        state = _STATES.pop(key, None)
+        client = _QUALITY_CLIENTS.pop(key, None)
         if state is None:
             return
         apply_tags(ctx, end_tags(state))
+        if client is None:
+            return
+        try:
+            report = ctx.make_session_report()
+        except Exception:  # noqa: BLE001
+            logger.warning("session report unavailable", exc_info=True)
+            return
+        await report_call_quality(client, report, state)
     except Exception:  # noqa: BLE001 - Tags dürfen kein Gespräch abbrechen
         logger.warning("session end tags failed", exc_info=True)
 
