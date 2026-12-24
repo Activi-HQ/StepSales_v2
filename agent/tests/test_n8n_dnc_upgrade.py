@@ -179,6 +179,19 @@ def test_hang_up_keeps_an_appointment_booked_in_the_same_call(code: str, outcome
     assert missed["Nächster Versuch"] and missed["Slot"] is not None
 
 
+@pytest.mark.parametrize("status", ["verbally_closed", "payment_pending"])
+def test_hang_up_after_an_invoice_is_no_new_cold_call(code: str, status: str) -> None:
+    # #640: send_payment_link blieb unklar, die Rechnung ist raus. Wie „closed“: nicht wählen.
+    sold = {"Status": status, "Wählbar": True, "Versuche": 1}
+    lead = _decide(code, "no_answer", {}, sold, technical=True)["_lead"]
+    assert lead["Wählbar"] is False and "Nächster Versuch" not in lead
+    assert "Rechnung" in lead["Fehlernotiz"] and "Status" not in lead
+    # Ein vereinbarter Rückruf an einen Käufer wird weiter nachgeholt.
+    agreed = sold | {"Nächster Schritt": "callback_agreed"}
+    again = _decide(code, "no_answer", {}, agreed, technical=True)["_lead"]
+    assert again["Nächster Versuch"] and "Wählbar" not in again
+
+
 INBOUND = {"Typ": "inbound"}
 
 
