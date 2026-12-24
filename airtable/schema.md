@@ -67,7 +67,7 @@ Alle Links sind Airtable-`multipleRecordLinks`; n8n schreibt pro Link genau eine
 | Stellenanzeigen.Quelle, Quell-Läufe.Quelle | stellenanzeigen · stepstone · indeed |
 | Stellenanzeigen.Sprache | de · en · unbekannt (nur de wird verarbeitet) |
 | Quell-Läufe.Status | running · succeeded · failed · partial |
-| Abfrageliste.Typ | text_kurz · text_lang · datei · auswahl · ja_nein · datum · url · email · telefon; dazu `bestaetigung` (Pflicht-Häkchen, #72), **in Airtable noch nicht angelegt** (Anlegen braucht „bestätige“, erst nach der Übernahme von „Nach Zahlung“) |
+| Abfrageliste.Typ | text_kurz · text_lang · datei · auswahl · ja_nein · datum · url · email · telefon · bestaetigung (Pflicht-Häkchen, #72, angelegt 2026-12-24) |
 | Fehler-Log.Stufe | info · warn · error · critical (error und critical lösen einen Alert aus) |
 | Fehler-Log.Quelle | n8n · agent · stripe · dashboard · sonstige |
 
@@ -327,7 +327,7 @@ Regeln:
 
     Das Dashboard hat einen eigenen Token nur mit Leserecht (`data.records:read`) und schreibt nie.
 
-Stand 2026-12-01: Die Abfrageliste enthält 7 Zeilen, alle `Platzhalter` = an (Entwurf von Claude, Inhalte liefert der Owner, #72). Das Fehler-Log ist leer. Kein Workflow liest oder schreibt die Tabellen.
+Stand 2026-12-24 (#72): Die Abfrageliste enthält 11 Zeilen: die zehn freigegebenen Fragen, aktiv, und die alte Frage nach der Rechnungsadresse, `Aktiv` = aus. Bei allen steht `Platzhalter` noch auf an, damit das Formular für echte Kunden bis zum Go-Live (#180) gesperrt bleibt. Wortlaut: [`abfrageliste-entwurf.md`](../docs/runbooks/abfrageliste-entwurf.md).
 
 ## Gesprächsqualität je Anruf (#313)
 
