@@ -488,6 +488,7 @@ Ein Datensatz je Kampagne: Zeitraum, Priorität, Grenzen, Status. Schreibt: Owne
 | Aufnahme-Datei | Anhang (`fldzLziJ9Z83W5ZcT`) | Importierte Aufnahme-Datei als JSON; schreibt nur der Kampagnen-Import (#245, unten) |
 | Testdaten | Checkbox | Wie in den anderen Tabellen |
 | Notiz | Text, mehrzeilig | Frei, für das Team |
+| Prüfhinweis | Formel (`flduFsauzcNiBXcCX`) | Leer = in Ordnung. Sonst: `Kampagne`, `Produkt`, `Start` oder `Rechtsgrundlage` fehlt, `Kampagnen-ID` fehlt oder ist ungültig (`^[A-Z0-9_]{3,40}$`), `Ende` liegt vor `Start`. Nur Anzeige, sperrt nichts, kein Workflow liest das Feld. Angelegt am 2026-12-24 (#220) |
 
 ### `Leitfäden`
 
@@ -533,6 +534,7 @@ Welche Firmen in eine Kampagne kommen und wie gesucht wird; ersetzt die festen W
 | Kostendeckel USD je Monat | Währung | Summe aller Läufe der Regel im Kalendermonat |
 | Zeitplan | Single select | Werte: `manuell`, `taeglich`, `woechentlich`. Wann abgerufen wird |
 | Notiz | Text, mehrzeilig | Frei, für das Team |
+| Prüfhinweis | Formel (`fldmz5NolYixmNVgF`) | Leer = in Ordnung. Sonst: „Anzeige Alter von Tage“ ohne „bis“, oder „von“ größer als „bis“ (Alter, Firmengröße). Nur Anzeige, sperrt nichts, kein Workflow liest das Feld. Angelegt am 2026-12-24 (#220) |
 | Lieferant | Single select | Werte: `apify`, `theirstack`. Über welchen Lieferanten die Regel abgerufen wird; leer zählt als `apify`. Angelegt am 2026-12-10, 13:14 Uhr (`fldbdCSRTIuJi9QQv`, #254). Der Lieferant ist nicht die Quelle (Regel 25) |
 | Suchbegriff-Vorschläge | Link → `Suchbegriff-Vorschläge` | Gegenfeld zu `Suchbegriff-Vorschläge.Lead-Regel`, angelegt am 2026-12-10 (`fldfwHHlPkfHqqMNl`, ADR-0031, #205). Wirkt nicht auf die Suche |
 
@@ -554,6 +556,7 @@ Benannte Rabatte mit Zeitraum (ADR-0028, Entscheidung 7). Schreibt: Owner (Airta
 | Kanal-Art | Single select | Werte: `Basis`, `Jobbörse`, `Social Media`, `Programmatic`, `Regional`, `Fachportal`, `Bundle`. Nur bei „kanal_art“: gleiche Werte wie `Kanäle.Art` |
 | Priorität | Zahl | Ganze Zahl, 1 = zuerst; entscheidet bei gleicher Ebene |
 | Notiz | Text, mehrzeilig | Frei, für das Team |
+| Prüfhinweis | Formel (`fldaKkSjKQXyplnRg`) | Leer = in Ordnung. Sonst: `Aktion` oder `Kampagne` fehlt, `Prozent` fehlt oder liegt nicht zwischen 1 und 100, `Gültig bis` liegt vor `Gültig von`. Nur Anzeige, sperrt nichts, kein Workflow liest das Feld. Angelegt am 2026-12-24 (#220) |
 
 ### Startdatensätze (angelegt 2026-12-10, 13:14 Uhr, Europe/Sarajevo)
 
