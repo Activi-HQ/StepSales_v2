@@ -2,7 +2,7 @@
 
 Stand: 2026-12-24 (#220). Interface „Kampagnen-Verwaltung“ in der Base StepSales (`pbd4EpFiFrBgjr867`), angelegt und veröffentlicht von Claude nach „bestätige“ von Adel (Chat, 2026-12-10). Ergänzt und neu veröffentlicht am 2026-12-24, „bestätige“ von Adel: `Prüfhinweis`, fehlende Felder, Pflege der Leitfäden und Lead-Regeln.
 
-Zugang: Denis und Adel mit derselben Rolle (#288, Entscheidung D). Die Rolle vergibt Denis in Airtable unter „Share interface“.
+Zugang: Denis und Adel mit derselben Rolle (#288, Entscheidung D). Beide nutzen in Airtable dasselbe Konto (Angabe Adel, 2026-12-24); eine eigene Rolle ist nicht nötig. `Prüfung von` zeigt deshalb nicht, wer von beiden entschieden hat.
 
 Wer einen Schritt auslösen darf, was er laut Quelltext bewirkt und was im Notfall zu tun ist: [`kampagnen-betrieb.md`](kampagnen-betrieb.md) (#227).
 
