@@ -1606,13 +1606,13 @@ else if (outcome === 'callback_agreed') {
 }
 else if (outcome === 'second_appointment_booked') { if (inbound && lead['Wählbar'] === true) releaseInbound('second_call_scheduled'); }
 else if (outcome === 'wrong_person') { u['Wählbar'] = false; note('Falsche Person erreicht – Ansprechpartner prüfen'); }
-else if (inbound && outcome === 'no_answer') { } // #639: Anrufer hat aufgelegt, ein schon geplanter Anruf bleibt
-// #640: In diesem Anruf gebucht (Buchung setzt Versuche auf 0, der Dispatcher zählt vor jedem Anruf hoch): Termin bleibt
-else if (['no_answer', 'voicemail'].includes(outcome) && lead['Nächster Schritt'] === 'second_appointment_booked' && Number(lead['Versuche']) === 0) { }
 // #640: Kauf zugesagt oder Rechnung gestellt, Bestätigung kam beim Agent nicht an: kein neuer Kaltanruf. Vereinbarte Anrufe laufen weiter
 else if (['no_answer', 'voicemail'].includes(outcome) && ['verbally_closed', 'payment_pending'].includes(lead['Status']) && !['callback_agreed', 'second_appointment_booked'].includes(lead['Nächster Schritt'])) {
   u['Wählbar'] = false; note('Aufgelegt nach Kaufzusage oder Rechnung – bitte prüfen, ob die Rechnung angekommen ist');
 }
+else if (inbound && outcome === 'no_answer') { } // #639: Anrufer hat aufgelegt, ein schon geplanter Anruf bleibt
+// #640: In diesem Anruf gebucht (Buchung setzt Versuche auf 0, der Dispatcher zählt vor jedem Anruf hoch): Termin bleibt
+else if (['no_answer', 'voicemail'].includes(outcome) && lead['Nächster Schritt'] === 'second_appointment_booked' && Number(lead['Versuche']) === 0) { }
 else if (outcome === 'no_answer' || outcome === 'voicemail') {
   const plan = planRetry();
   if (!plan) { u['Wählbar'] = false; u['Slot'] = null; if (['', 'new', 'reached'].includes(lead['Status'] || '')) u['Status'] = 'inactive'; note('Nach ' + maxAttempts + ' Versuchen nicht erreicht – inaktiv'); }
