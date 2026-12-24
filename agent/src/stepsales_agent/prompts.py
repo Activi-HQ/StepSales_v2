@@ -16,7 +16,7 @@ import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from .call_context import INFERENCE_SIGNALS, CallContext
+from .call_context import INFERENCE_SIGNALS, CallContext, ad_age_days
 from .campaign import AKTION_ERLAUBT, Campaign
 from .config import Settings
 from .hormones import VOICE_SECTION, backend_section
@@ -61,8 +61,17 @@ def safe_field(value: str | None, max_len: int = FIELD_MAX, *, keep_quotes: bool
     return text
 
 
-def lead_block(ctx: CallContext) -> str:
+def _more_ads(ctx: CallContext, now: datetime | None) -> bool:
+    """#499: mehrere Anzeigen der Firma, belegt durch einen höchstens 30 Tage alten Stand."""
+    stand_age = ad_age_days(ctx.lead.anzeigen_anzahl_stand, now)
+    return (
+        (ctx.lead.anzeigen_anzahl_30_tage or 0) >= 2 and stand_age is not None and stand_age <= 30
+    )
+
+
+def lead_block(ctx: CallContext, now: datetime | None = None) -> str:
     lead = ctx.lead
+    age = ctx.ad_age_days(now)
     fields = [
         ("Firma", lead.firma, FIELD_MAX),
         ("Ansprechpartner", lead.ansprechpartner, FIELD_MAX),
@@ -71,6 +80,9 @@ def lead_block(ctx: CallContext) -> str:
         # nur bekannte Portale, sonst nennt der Agent womöglich einen beliebigen Wert (#68)
         ("Gesehen auf", " und ".join(portal_names(lead.quelle_portal)), FIELD_MAX),
         ("Anzeige vom", lead.anzeigen_datum, FIELD_MAX),
+        ("Alter der Anzeige", None if age is None else f"{age} Tage", FIELD_MAX),
+        # ohne Zahl: gezählt wird auch dieselbe Stelle auf mehreren Portalen (Denis, 2026-12-24)
+        ("Weitere Anzeigen", "ja" if _more_ads(ctx, now) else None, FIELD_MAX),
     ]
     if ctx.call_type == "zweittermin":
         fields.append(("Stand aus dem Erstgespräch", ctx.previous_summary, SUMMARY_MAX))
@@ -373,6 +385,14 @@ Erst danach die Anschrift speichern lassen. Korrigiert die Person etwas, erneut 
 - Wenn du etwas nicht weißt: Sag es sofort und ruhig. Sage keine Klärung, Rückmeldung oder Nachlieferung zu, die du nicht selbst auslösen kannst.
 - Fehlt dir eine Angabe, nenne die Lücke und biete genau einen möglichen nächsten Schritt an, zum Beispiel Unterlagen per Mail oder einen Rückruftermin. Biete nicht von dir aus an, das Gespräch zu beenden.
 
+# Angaben zur Anzeige
+Stehen „Alter der Anzeige“ oder „Weitere Anzeigen“ in den Lead-Daten, darfst du sie je einmal im Gespräch nennen, wenn es zum Thema passt.
+- Alter immer gerundet, zum Beispiel „seit rund drei Monaten“. Unter 14 Tagen sagst du nichts zum Alter.
+- Weitere Anzeigen: „Ich habe gesehen, dass Sie zurzeit mehrere Anzeigen geschaltet haben.“ Nenne keine Zahl.
+- Sag es sachlich und ohne Wertung. Behaupte nicht, dass die Suche schlecht läuft.
+- Fragt jemand, woher du das weißt: „Aus Ihren öffentlichen Stellenanzeigen.“
+- Fehlt die Angabe, sprich das Thema nicht von dir aus an.
+
 # Rabatt
 Normal gilt der genannte Preis. Einen Rabatt bietest du nur an, wenn alles zutrifft: der Bedarf ist echt,
 die Person ist kurz vor dem Ja, und der letzte Einwand ist Preis oder interne Abstimmung.
@@ -415,7 +435,7 @@ Das Speichern und Auflegen gilt für jedes Gesprächsende, auch wenn die Person 
 
 {hormone_part}# Kontext zu diesem Anruf
 Heute ist {_now_text(s.timezone, now)}.
-{lead_block(ctx)}
+{lead_block(ctx, now)}
 """
 
 

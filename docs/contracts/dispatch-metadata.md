@@ -75,12 +75,11 @@ erzeugen ohne gültigen Wert **keine Zeile und keinen Abbruch**:
 - Der Agent prüft beide Werte in `call_context.py` (`ad_count_30_days`, `ad_count_stand`): ganze
   Zahl ab 0, gültiges Kalenderdatum. Ungültige Werte (auch `true`/`false`, Kommazahlen, Text)
   werden verworfen und als Warnung in `context_warnings` gemeldet; der Anruf läuft normal weiter.
-- **Prompt-Wortlaut offen (Owner-Entscheidung Denis):** Ob und wie die Agentin Alter und Anzahl
-  nennt, ist eine Prompt-Änderung nach `docs/testing/CHANGE-RULES.md` und noch nicht entschieden.
-  Deshalb stehen die Werte nur im `CallContext` (`LeadInfo.anzeigen_anzahl_30_tage`,
-  `.anzeigen_anzahl_stand`, `CallContext.ad_age_days`); `prompts.lead_block` ist unverändert und
-  baut daraus **keine Zeile**. Im Inbound bleiben die beiden Felder außerdem aus den
-  Tool-Ergebnissen heraus, die das Modell sieht (`inbound.for_model`), wie Text und Link der Anzeige.
+- **Im Prompt (Option C, Entscheidung und Wortlaut Denis, 2026-12-24):** Der Datenblock bekommt
+  `Alter der Anzeige: <n> Tage` und, ab 2 Anzeigen und bei einem Stand von höchstens 30 Tagen,
+  `Weitere Anzeigen: ja`. Die Zahl selbst steht nie im Prompt, und `inbound.for_model` nimmt sie
+  aus den Tool-Ergebnissen heraus. Wie die Agentin beides nennt, regelt der Abschnitt „Angaben zur
+  Anzeige“ in `prompts.py`.
 - **Reihenfolge beim Ausrollen:** zuerst die zwei Felder in `Stellenanzeigen` anlegen, dann
   Dispatcher/Inbound und Agent übernehmen, zuletzt den TheirStack-Import schreiben lassen. Die
   Felder sind in Airtable am 2026-12-24 angelegt. Bestehende Anzeigen bleiben leer,
