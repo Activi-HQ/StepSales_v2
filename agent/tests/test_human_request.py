@@ -315,7 +315,7 @@ def test_log_is_written_after_the_lead_and_never_breaks_the_answer() -> None:
     block = SRC[SRC.index("name: 'Outcome: log human request'") :][:900]
     assert "onError: 'continueRegularOutput'" in block and "T_FEHLERLOG" in block
     store = SRC[SRC.index("name: 'Outcome: store call'") :][:900]
-    assert "ignoreFields: '_action,_lead,_log,_response,_questions'" in store
+    assert "ignoreFields: '_action,_lead,_log,_teamLog,_response,_questions'" in store
     code = extract_js(SRC, "Outcome: human request")
     assert run_node(code, nodes={"Outcome: decide": [{"_log": None}]}) == []
     assert run_node(code, nodes={"Outcome: decide": [{}]}) == []
