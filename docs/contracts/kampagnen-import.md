@@ -2,7 +2,7 @@
 
 Workflow „StepSales – Kampagnen-Import“, Quelle [`n8n/workflows/src/kampagnen-import.ts`](../../n8n/workflows/src/kampagnen-import.ts) (generiert aus `templates/kampagnen-import.template.ts`), Regeln in [`n8n/workflows/src/lib/kampagnen-import-core.js`](../../n8n/workflows/src/lib/kampagnen-import-core.js).
 
-- **Stand:** 2026-12-22, Issue #245 (sieben Regeln laut Entscheidung Denis vom 2026-12-22, 13:29 Uhr: Abschnitt „Entschiedene Regeln“). **Nur Quelltext:** in n8n nicht angelegt, nie gelaufen. Die Übernahme und jeder Schreiblauf brauchen je ein eigenes „bestätige“ von Denis (`AGENTS.md` §4).
+- **Stand:** 2026-12-24, Issue #245 (sieben Regeln laut Entscheidung Denis vom 2026-12-22, 13:29 Uhr: Abschnitt „Entschiedene Regeln“). In n8n angelegt am 2026-12-24 (`K94ERJMdFPOHAITS`), **inaktiv, nie gelaufen**. Jeder Schreiblauf braucht ein eigenes „bestätige“ (`AGENTS.md` §4).
 - **Zweck:** Eine ausgefüllte Aufnahme-Datei ([`docs/kampagnen/`](../kampagnen/README.md)) wird geprüft und als Entwurf in Airtable angelegt: Kampagne, Leitfäden, eine Lead-Regel, Aktionen, Verknüpfungen. Die Datei selbst hängt danach an der Kampagne.
 - **Kein Agent ruft diesen Webhook auf.** Aufrufer sind Menschen über ein Werkzeug (geplant: Airtable-Interface #220 oder Voice Control #221; beide Aufrufer sind nicht gebaut).
 
@@ -24,7 +24,7 @@ Workflow „StepSales – Kampagnen-Import“, Quelle [`n8n/workflows/src/kampag
 
 | Header | Wert |
 | --- | --- |
-| Name laut Credential „StepSales Kampagnen-Import Secret“ (Header Auth) | eigenes Secret, **nicht** das der Agents („StepSales Tools Secret“). Credential ist in n8n noch nicht angelegt |
+| `X-StepSales-Secret` (Credential „StepSales Kampagnen-Import Secret“, Header Auth) | eigenes Secret, **nicht** das der Agents („StepSales Tools Secret“) |
 
 ```json
 {
@@ -142,5 +142,5 @@ Aufräumen, zwei Wege:
 
 - `ausgeloest_von` ist eine Angabe des Aufrufers, kein Nachweis: Wer das Secret hat, kann auch einen der zwei Namen senden. Das Secret bekommen deshalb nur Denis und Adel. „Nur prüfen“ geht ohne Namen.
 - Die Datei steht in den Ausführungsdaten von n8n (Eingang des Webhooks, Zwischenschritte, Antwort bei „nur prüfen“). Sie kann Geschäftsdaten enthalten (Preise, Rabatte).
-- Zwei gleichzeitige Aufrufe mit derselben neuen Kampagnen-ID können beide anlegen: Airtable kennt kein eindeutiges Feld. Der nächste Aufruf meldet dann `kampagnen_id_nicht_eindeutig`. Dasselbe gilt für zwei gleichzeitige Läufe mit `fehlendes_ergaenzen` (doppelte Leitfäden, Lead-Regeln oder Aktionen). Deshalb darf der Workflow nur einen Lauf zugleich ausführen; wie das in n8n eingestellt wird, ist vor der Übernahme zu prüfen (README, „Nur Quelltext: Kampagnen-Import“).
+- Zwei gleichzeitige Aufrufe mit derselben neuen Kampagnen-ID können beide anlegen: Airtable kennt kein eindeutiges Feld. Der nächste Aufruf meldet dann `kampagnen_id_nicht_eindeutig`. Dasselbe gilt für zwei gleichzeitige Läufe mit `fehlendes_ergaenzen` (doppelte Leitfäden, Lead-Regeln oder Aktionen). Deshalb darf der Workflow nur einen Lauf zugleich ausführen; n8n bietet dafür keine Einstellung je Workflow, deshalb gilt es als Regel für die Bedienung (README, „Kampagnen-Import“).
 - Der Aufbau des Workflows ist mit dem Nachbau des SDK im Repo gelesen (`scripts/compare_export.mjs`), nicht mit `validate_workflow` von n8n.

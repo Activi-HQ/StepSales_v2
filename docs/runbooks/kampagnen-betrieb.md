@@ -16,7 +16,7 @@ Stand am 2026-12-24 laut [`n8n/workflows/README.md`](../../n8n/workflows/README.
 | Tagesbericht je Kampagne (#223, #224, #233) | seit dem 2026-12-14 in n8n veröffentlicht |
 | Aktionen in „Agent-Tools“ (#213), Kampagne im „Inbound“ (#214), Mail-Vorlagen je Kampagne in „Mail senden“ (#231) | in n8n aktiv |
 | Follow-ups je Kampagne (#231) | in n8n, „Follow-up-Sequenz“ ist inaktiv |
-| Kampagnen-Import (#245) | **nur Quelltext** |
+| Kampagnen-Import (#245) | angelegt, **inaktiv**, nie gelaufen |
 | Agents auf LiveKit | seit dem 2026-12-24 auf `main` `5287389`, mit dem Kampagnen-Teil, im Web-Test |
 
 In n8n und Airtable `Config` am 2026-12-24 gelesen (nur lesend). Das Live-Nehmen (#281) ist abgeschlossen; der Go-Live ist #180.
@@ -152,7 +152,7 @@ Die Klicks stehen in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md), Absch
 
 ### 3.1a Kampagne aus der Aufnahme-Datei importieren (#245)
 
-**Nur Quelltext. In n8n nicht angelegt, nie gelaufen** ([`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Nur Quelltext: Kampagnen-Import“). Dieser Abschnitt beschreibt, was der Quelltext kann. Vertrag: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md).
+**In n8n angelegt (2026-12-24), inaktiv, nie gelaufen** ([`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Kampagnen-Import“). Dieser Abschnitt beschreibt, was der Quelltext kann. Vertrag: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md).
 
 | Frage | Antwort aus dem Quelltext | Beleg |
 | --- | --- | --- |
@@ -167,7 +167,7 @@ Die Klicks stehen in [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md), Absch
 
 **Anders als beim Anlegen von Hand:** Die Lead-Regel kommt mit `Aktiv` = aus an. Die Achtung aus 3.1 (Abruf trotz „Entwurf“) trifft eine importierte Regel deshalb erst, wenn ein Mensch `Aktiv` und `Scraping aktiv` einschaltet.
 
-**Pflicht: nur ein Lauf zugleich.** Zwei gleichzeitige Schreibläufe können dieselbe Kampagne oder dieselben Leitfäden, Lead-Regeln und Aktionen doppelt anlegen: Beide lesen den Bestand, bevor einer schreibt, und Airtable kennt kein eindeutiges Feld. Der Quelltext verhindert das nicht. Beim Anlegen in n8n prüfen, ob sich der Workflow auf einen Lauf zugleich begrenzen lässt. **Zu prüfen, nicht belegt:** Die n8n-Doku „Concurrency control“ (gelesen 2026-12-10) nennt nur eine Grenze für die ganze Instanz (`N8N_CONCURRENCY_PRODUCTION_LIMIT`, gilt für alle Läufe aus Webhooks und Triggern, Vorgabe aus) und keine Einstellung je Workflow; die Grenze der Instanz würde auch Agent-Tools und Inbound bremsen und ist deshalb kein Ersatz. Solange es keine technische Sperre gibt: Den Import löst immer nur eine Person aus und wartet die Antwort ab; ein Aufrufer in #220 oder #221 sperrt seinen Knopf, bis die Antwort da ist. Doppelte Datensätze erkennt man daran, dass der nächste Aufruf `kampagnen_id_nicht_eindeutig` meldet. Schritte der Übernahme: [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Nur Quelltext: Kampagnen-Import“.
+**Pflicht: nur ein Lauf zugleich.** Zwei gleichzeitige Schreibläufe können dieselbe Kampagne oder dieselben Leitfäden, Lead-Regeln und Aktionen doppelt anlegen: Beide lesen den Bestand, bevor einer schreibt, und Airtable kennt kein eindeutiges Feld. Der Quelltext verhindert das nicht. Der Einstellungsdialog des Workflows in n8n bietet keine solche Grenze (gelesen am 2026-12-24). Die n8n-Doku „Concurrency control“ (gelesen 2026-12-10) nennt nur eine Grenze für die ganze Instanz (`N8N_CONCURRENCY_PRODUCTION_LIMIT`, gilt für alle Läufe aus Webhooks und Triggern, Vorgabe aus) und keine Einstellung je Workflow; die Grenze der Instanz würde auch Agent-Tools und Inbound bremsen und ist deshalb kein Ersatz. Solange es keine technische Sperre gibt: Den Import löst immer nur eine Person aus und wartet die Antwort ab; ein Aufrufer in #220 oder #221 sperrt seinen Knopf, bis die Antwort da ist. Doppelte Datensätze erkennt man daran, dass der nächste Aufruf `kampagnen_id_nicht_eindeutig` meldet. Schritte der Übernahme: [`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Kampagnen-Import“.
 
 **Nach dem Import von Hand, bevor getestet werden kann:** `Kampagnen.Rechtsgrundlage` setzen, je Leitfaden `Version` eintragen, Lead-Regel und Aktionen einschalten. Dann weiter mit 3.2.
 
