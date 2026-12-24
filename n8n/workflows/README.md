@@ -1,6 +1,6 @@
 # n8n-Workflows (n8n.activi.io)
 
-Stand: 2026-12-24 (Agent-Tools, Tagesbericht, Dispatcher und Inbound auf `c960d6b`) · Stand je Workflow in der Übersicht (aktiv: Agent-Tools, Alert, Dispatcher, Inbound, Löschfrist Leads, Mail senden, Tagesbericht, TheirStack-Eingang, Zahlung; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
+Stand: 2026-12-24 (Agent-Tools, Tagesbericht, Dispatcher, Inbound und drei inaktive Workflows auf `c960d6b`) · Stand je Workflow in der Übersicht (aktiv: Agent-Tools, Alert, Dispatcher, Inbound, Löschfrist Leads, Mail senden, Tagesbericht, TheirStack-Eingang, Zahlung; dazu Fehler-Stopp als Error-Workflow) · Kampagnen-Aufbau ([ADR-0028](../../docs/adr/0028-kampagnen-modell.md)): Abschnitte „Quelltext weiter als n8n“ vom 2026-12-10 und „Grundbestand geladen“, Übernahme in #281 · Entscheidungen: [ADR-0011](../../docs/adr/0011-anrufablauf-und-dispatch-vertrag.md), [ADR-0012](../../docs/adr/0012-n8n-workflows-idempotenz-und-fail-closed.md)
 
 Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung der Workflows. Sie enthalten keine Credentials. Neu anlegen: Inhalt per n8n-MCP `validate_workflow` → `create_workflow_from_code`, danach die Einstellungen unten setzen und die Credentials zuweisen.
 
@@ -15,9 +15,17 @@ Freigabe je Schritt: Adel im Chat, 2026-12-24 („bestätige“). Uhrzeiten in E
 | Dispatcher `24V2NkLhWgBrSgWW`, aktiv | `26bf6a30-c51c-4924-a06d-9e8fda0862ed` | `08ff7306-fb26-4026-8d0e-deb8a59356a6`, veröffentlicht 10:53 Uhr | Code 9/9, Nodes 35/35, Verbindungen 34/34, Gruppen 5/5, Notiz 1/1; nur Hinweise (`notes`) an vier Nodes fehlen |
 | Inbound `jkSywgFAkTd5nmuJ`, aktiv | `8d1a1596-154b-4fab-a608-38a0ca13995d` | `04cecbe7-c273-4218-a8f4-1cf16ee59ac7`, veröffentlicht 10:53 Uhr | Code 12/12, Nodes 37/37, Verbindungen 41/41, Notiz 1/1; Abweichungen ohne Wirkung wie oben, dazu die vier Gruppen, die es nur in n8n gibt |
 
-- **Weg:** Import im Editor, danach `update_workflow` für Standardwerte und Gruppen; beim Dispatcher nur `update_workflow` mit zwei Operationen. Credentials wie vorher; der Editor hat bei den drei importierten Workflows `binaryMode: separate` in die Einstellungen geschrieben.
+Drei inaktive Workflows, Quelltext von `main` `3d4fa38` (Workflow-Quelltext gleich `c960d6b`), 11:03 bis 11:07 Uhr. Nicht veröffentlicht, nicht aktiviert, kein Lauf:
+
+| Workflow | Vorher (Rückweg) | Nachher | Vergleich mit `compare_export.mjs` |
+| --- | --- | --- | --- |
+| Follow-up-Sequenz `SfS9EqXM6nBJsj1v`, inaktiv | `60957f1f-d3cd-4447-b91f-33738bc1c136` | `49c77719-ee78-42f4-b610-79645af960d4` | Code 1/1, Nodes 9/9, Verbindungen 8/8, Gruppen 1/1, Notiz 1/1; nur Hinweise (`notes`) an drei Nodes weichen ab |
+| TheirStack-Import `bwVQgIeJ0JszhvjT`, inaktiv | `37e61b07-ce36-447c-9773-53bb424e4197` | `f290e499-bebc-486c-ae28-b47487be4171` | Code 12/12, Nodes 42/42, Verbindungen 48/48, Notiz 1/1, Gruppen 3/4: „Speichern“ lehnt n8n ab (mehr als ein Ausgang, nur Darstellung); sonst ohne Wirkung wie oben |
+| Lead-Quellen (TheirStack) `sfjTkghxLsk9h4iP`, inaktiv | `97d22963-9193-4846-974b-3a21140f4e03` | `a3c65203-e818-4599-b856-46368de0c565` | Code 16/16, Nodes 54/54, Verbindungen 60/60, Gruppen 8/8, Notiz 1/1; ohne Wirkung wie oben |
+
+- **Weg:** Import im Editor, danach `update_workflow` für Standardwerte und Gruppen; bei der Follow-up-Sequenz nur `update_workflow` mit sechs Operationen, beim Dispatcher nur `update_workflow` mit zwei Operationen. Credentials wie vorher; der Editor hat bei Agent-Tools, Tagesbericht und Inbound `binaryMode: separate` in die Einstellungen geschrieben.
 - **Geprüft:** Läufe mit erfundenen Daten (`test_workflow`, ohne Airtable, Mail und Telegram): Agent-Tools `report_call_quality` und `kanaele_empfehlen`, Tagesbericht mit offener Frage und Gesprächsqualität, Inbound `lookup_caller` mit Anzahl Anzeigen. Der Webhook von Agent-Tools antwortet ohne Secret mit 403.
-- **Nicht geprüft:** ein echter Anruf, die übrigen Tools und die zwei geänderten Nodes im Dispatcher (`dial_enabled` ist `false`, der Lauf endet vorher). `report_call_quality` und offene Fragen kommen erst mit dem nächsten Agent-Deploy.
+- **Nicht geprüft:** ein Lauf der drei inaktiven Workflows, ein echter Anruf, die übrigen Tools und die zwei geänderten Nodes im Dispatcher (`dial_enabled` ist `false`, der Lauf endet vorher). `report_call_quality` und offene Fragen kommen erst mit dem nächsten Agent-Deploy.
 
 ## In n8n übernommen: Offene Fragen (#611, 2026-12-23)
 
@@ -36,9 +44,9 @@ Freigabe je Schritt: Adel im Chat, 2026-12-24 („bestätige“). Uhrzeiten in E
 - **Kontakt auf der Sperrliste** mit ausdrücklichem Angebot (`material_promised` oder `offer_promised`): `Kurztext` „Kontakt auf der Sperrliste will ausdrücklich ein Angebot · <Lead-ID>“; `DNC` bleibt, `Wählbar` aus, Rückruf und nächster Versuch leer.
 - Der Team-Alert läuft unabhängig von den Human-Zweigen (#637): Auch bei `human_requested` oder einer offenen Fehlernotiz werden die Team-Meldung und ggf. die Human-Meldung getrennt ins Fehler-Log geschrieben (`_log` und `_teamLog`, je eigener Airtable-Eintrag).
 
-## Quelltext weiter als n8n: Paket-Pfad entfernt (#440, 2026-12-23)
+## In n8n übernommen: Paket-Pfad entfernt (#440, 2026-12-23)
 
-„Agent-Tools“: **In n8n übernommen am 2026-12-24** (Abschnitt „Rückstand auf `main` `c960d6b`“); „Follow-up-Sequenz“ noch **nicht**. Der Agent hatte `get_packages` bereits am 2026-12-22 verloren; jetzt ist der Paket-Pfad auch im n8n-Quelltext entfernt:
+**In n8n übernommen am 2026-12-24** (Abschnitt „Rückstand auf `main` `c960d6b`“), „Follow-up-Sequenz“ inaktiv. Der Agent hatte `get_packages` bereits am 2026-12-22 verloren; jetzt ist der Paket-Pfad auch im n8n-Quelltext entfernt:
 
 | Workflow | Änderung |
 | --- | --- |
@@ -46,12 +54,12 @@ Freigabe je Schritt: Adel im Chat, 2026-12-24 („bestätige“). Uhrzeiten in E
 | Follow-up-Sequenz (`src/follow-up-sequenz.ts`) | Node „List packages“ und Paket-Fallback in `offerName` entfernt; `{{paket}}` kommt nur noch aus `Angebote.Positionen`. `Angebote.Aktion` wird weiter für Altangebote geprüft. |
 | übrige Workflows | unverändert |
 
-- Die Tabelle `Pakete` bleibt vorerst als Altbestand in Airtable; im Quelltext **liest sie kein Workflow mehr**; in n8n liest sie noch die inaktive „Follow-up-Sequenz“. Löschen und n8n-Übernahme brauchen ein ausdrückliches „bestätige“ des Owners.
+- Die Tabelle `Pakete` bleibt vorerst als Altbestand in Airtable; **kein Workflow liest sie mehr**, auch nicht in n8n. Löschen braucht ein ausdrückliches „bestätige“ des Owners.
 - Die frühere Mail-Variable `paketuebersicht` wird nicht mehr verwendet; `material` nutzt Kanäle aus `kanal_ids` (#627).
 - Tests: `agent/tests/test_n8n_workflows.py`, `test_n8n_aktionen.py`, `test_n8n_follow_up_paket.py`, `test_mail_vorlagen.py`, `test_airtable_calls.py`; `docs/runbooks/airtable-api-verbrauch.md` neu erzeugt.
-## Quelltext weiter als n8n: Kurzbrief (#499, 2026-12-23)
+## In n8n übernommen: Kurzbrief (#499, 2026-12-23)
 
-„Dispatcher“ und „Inbound“: **In n8n übernommen am 2026-12-24** (Abschnitt „Rückstand auf `main` `c960d6b`“); „TheirStack-Import“ und „Lead-Quellen (TheirStack)“ noch **nicht**. Die zwei Airtable-Felder sind am 2026-12-24 angelegt. Die Agentin
+**In n8n übernommen am 2026-12-24** (Abschnitt „Rückstand auf `main` `c960d6b`“); „TheirStack-Import“ und „Lead-Quellen (TheirStack)“ sind inaktiv, deshalb kommen noch keine Zahlen an. Die zwei Airtable-Felder sind am 2026-12-24 angelegt. Die Agentin
 bekommt vor dem Anruf das Alter der Anzeige in Tagen (im Agent-Code aus `Leads.Anzeigen-Datum`
 gerechnet, `Europe/Berlin`, Stichtag = Tag des Anrufs) und die Anzahl aller Anzeigen der Firma bei
 TheirStack in den letzten 30 Tagen mit Stand-Datum des Abrufs.
@@ -745,7 +753,7 @@ Rückfall: `Config.hormones_enabled` auf `false` setzen oder löschen (wirkt ab 
 
 ## Quelltext weiter als n8n: Gesprächsgrenze aus Config (#640, 2026-12-22)
 
-„Dispatcher“ in n8n seit 2026-12-22, 18:48 Uhr (Version `20e4b07b`, inaktiv). „Ergebnisabgleich“ noch **nicht** übernommen. Übernahme nur nach „bestätige“ von Denis oder Adel.
+„Dispatcher“ in n8n seit 2026-12-22, 18:48 Uhr (Version `20e4b07b`, inaktiv). „Ergebnisabgleich“ in n8n seit 2026-12-22 (Version `62abf53d`, inaktiv; am 2026-12-24 gelesen).
 
 - „Dispatcher“: „Gate“ begrenzt `max_call_seconds` auf 60 bis 1800 (leer, `0` oder keine Zahl → 600), „Build dispatch“ schreibt den Wert in die Metadaten.
 - „Inbound“: „Lookup: build“ gibt `max_call_seconds` in der Antwort von `lookup_caller` zurück.
