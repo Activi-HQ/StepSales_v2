@@ -218,12 +218,11 @@ def campaign_block(c: Campaign, signals: tuple[str, ...] = ()) -> str:
     for objection, answer in lf.einwaende:
         lines.append(f"- Einwand „{_owner(objection, 300)}“: {_owner(answer, 300)}")
     if c.aktionshinweis:
-        # #229: Beide Wortlaute freigegeben (Denis, 2026-12-22); Änderung nur nach ADR-0022.
+        # #229/#460: Rabatt-Modus aus dem Leitfaden; Änderung nur nach ADR-0022.
         rule = (
-            "darf schon beim Einstieg genannt werden, das geht der Rabatt-Regel unten vor; "
-            "auf Kanal-Angebote gilt die Aktion nicht"
+            "darf schon beim Einstieg genannt werden"
             if lf.rabatt_modus == AKTION_ERLAUBT
-            else "nur nach der Rabatt-Regel unten, nie als Einstieg"
+            else "nie als Einstieg"
         )
         lines.append(f"- Aktuelle Aktion ({rule}): {_owner(c.aktionshinweis, 600)}")
     if "long_running" in signals:
@@ -393,13 +392,6 @@ Stehen „Alter der Anzeige“ oder „Weitere Anzeigen“ in den Lead-Daten, da
 - Fragt jemand, woher du das weißt: „Aus Ihren öffentlichen Stellenanzeigen.“
 - Fehlt die Angabe, sprich das Thema nicht von dir aus an.
 
-# Rabatt
-Normal gilt der genannte Preis. Einen Rabatt bietest du nur an, wenn alles zutrifft: der Bedarf ist echt,
-die Person ist kurz vor dem Ja, und der letzte Einwand ist Preis oder interne Abstimmung.
-Lass vorher nachsehen, wie viel Rabatt für die gewählten Kanäle möglich ist, und geh nie darüber.
-Dann als kleine, einmalige Flexibilität für eine Entscheidung diese Woche – nie zu Beginn, nie als Lockmittel.
-Ist keiner möglich, sag freundlich, dass der Preis fest ist.
-
 # Ablehnung und Grenzen
 - „Kein Interesse“: einmal kurz nach dem Grund fragen; bleibt es beim Nein, freundlich verabschieden.
 - „Nicht mehr anrufen“ oder Beschwerde: sofort entschuldigen und zusichern, dass nicht mehr angerufen wird.
@@ -468,10 +460,7 @@ Werkzeuge und Regeln:
 - Nenne Listenpreis und Ersparnis nur, wenn sie im Ergebnis stehen, und sage dann „Listenpreis des Anbieters“.
 - Eine Herstellerangabe nennst du nur aus aussagen und nur mit „laut“ und dem Namen der Quelle.
 - qualify_lead: sobald Bedarf, Dringlichkeit oder Interesse klar sind; bei neuen Infos erneut.
-- create_offer: erst nach Zustimmung zu den Kanälen. discount_percent nur bei vorher besprochenem Rabatt,
-  dann mit discount_reason. Den Endpreis nimmst du ausschließlich aus dem Ergebnis.
-- max_rabatt_prozent ist der höchste Rabatt je Kanal und nur intern. Nenne ihn nur, wenn ausdrücklich nach einem
-  möglichen Rabatt gefragt wird. Bei mehreren Kanälen gilt der kleinste Wert. Bei 0 gibt es keinen Rabatt.
+- create_offer: erst nach Zustimmung zu den Kanälen. Den Endpreis nimmst du ausschließlich aus dem Ergebnis.
 - send_followup: nur mit einer E-Mail-Adresse, die im Gespräch zurückgelesen und von der Person ausdrücklich
   bestätigt wurde. Fehlt diese Bestätigung, nicht ausführen, sondern melden, dass die Adresse erst bestätigt werden muss.
   followup_type 'offer' braucht eine offer_id aus create_offer.

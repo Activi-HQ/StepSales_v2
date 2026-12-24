@@ -371,7 +371,7 @@ Tabelle `Kanäle` (tblRCiOn7gjjChedo). Quelle: Stellencockpit, nur intern; der A
 | Listenpreis SC | Währung | **Marktpreis** (#460): Listenpreis laut Stellencockpit. Geht nur mit `Config.kanal_listenpreis_nennen` = `true` als „Listenpreis des Anbieters“ an die Agentin (ADR-0038, Entscheidung Denis 2026-12-22) |
 | Verkaufspreis netto | Währung (`fldatrPgNKc07i9Ub`) | **Preis, zu dem die Agentin verkauft** (#460). Darunter nur mit `Max Rabatt %`. Angelegt 2026-12-16 („bestätige“ Denis), Werte trägt Denis ein |
 | Rabatt zum Marktpreis % | Formel (`fldruJnDwaEPKCKRW`) | Nur Anzeige: `ROUND((1 − Verkaufspreis netto / Listenpreis SC) × 100, 1)`, leer ohne beide Preise. Kein Abschlag; n8n liest das Feld nicht. Angelegt 2026-12-16 |
-| Max Rabatt % | Zahl, eine Nachkommastelle (`fldNEV9aLxipn105W`), angelegt am 2026-12-22, 18:39 Uhr (Freigabe Denis, Chat, 18:23 Uhr), noch ohne Werte | Höchster Rabatt, den die Agentin auf diesen Kanal geben darf (#460, Entscheidung Denis 2026-12-22). 10 = 10 %, **nicht** als Prozentfeld anlegen (0,1 hieße dann 0,1 %). Leer, 0, nicht lesbar oder außerhalb 0–100 = kein Rabatt. Nie unter `Einkauf netto`: Läge der eingetragene Rabatt darunter, gibt es auf diesen Kanal keinen Rabatt (kein abgeleiteter Wert, sonst ließe sich der Einkauf ausrechnen). Bei mehreren Kanälen im Angebot gilt der kleinste Wert |
+| Max Rabatt % | Zahl, eine Nachkommastelle (`fldNEV9aLxipn105W`), angelegt am 2026-12-22, 18:39 Uhr (Freigabe Denis, Chat, 18:23 Uhr), noch ohne Werte | Obergrenze für den Rabatt auf diesen Kanal; ohne Rabatt der Kampagne (`Aktionen.Prozent`) gibt es keinen (#460, Entscheidung Denis 2026-12-24). 10 = 10 %, **nicht** als Prozentfeld anlegen (0,1 hieße dann 0,1 %). Leer, 0, nicht lesbar oder außerhalb 0–100 = kein Rabatt. Nie unter `Einkauf netto`: Läge der eingetragene Rabatt darunter, gibt es auf diesen Kanal keinen Rabatt (kein abgeleiteter Wert, sonst ließe sich der Einkauf ausrechnen). Bei mehreren Kanälen im Angebot gilt der kleinste Wert |
 | Enthält | Text | Leistungsumfang |
 | Empfehlen wenn | Text | Regel für die Empfehlung |
 | Pitch (1 Satz) | Text | Satz für den Agenten |
@@ -503,7 +503,7 @@ Wie die Agentin in einer Kampagne vorgeht; ersetzt die Strategien im Code. Schre
 | Positionierung | Text, mehrzeilig | Heute `Strategy.positioning` |
 | Einwände | Text, mehrzeilig | Eine Zeile je Einwand: `Einwand => Antwort`. Heute `Strategy.objections` |
 | Verboten | Text, mehrzeilig | Eine Zeile je Verbot. Die vier Verbote für alle Leitfäden (`COMMON_PROHIBITED`) bleiben im Code |
-| Rabatt-Modus | Single select | Werte: `nie_als_einstieg`, `aktion_darf_genannt_werden`. Leer = `nie_als_einstieg`, der Standard (AGENTS.md §5). Der zweite Wert erlaubt, eine gültige Aktion schon beim Einstieg zu nennen (Entscheidung Denis, 2026-12-22, #229); ohne gültige Aktion ändert er nichts. Für Kanäle gelten Aktionen nicht, dort gibt es Rabatt nur bis `Kanäle.Max Rabatt %` (#460). **Erst setzen, wenn Agent und Workflows mit diesem Stand laufen** (`n8n/workflows/README.md`, „Rabatt-Modus“): Vorher wird der Leitfaden still übergangen oder der Anruf bricht ab |
+| Rabatt-Modus | Single select | Werte: `nie_als_einstieg`, `aktion_darf_genannt_werden`. Leer = `nie_als_einstieg`, der Standard (AGENTS.md §5). Der zweite Wert erlaubt, eine gültige Aktion schon beim Einstieg zu nennen (Entscheidung Denis, 2026-12-22, #229); ohne gültige Aktion ändert er nichts. **Erst setzen, wenn Agent und Workflows mit diesem Stand laufen** (`n8n/workflows/README.md`, „Rabatt-Modus“): Vorher wird der Leitfaden still übergangen oder der Anruf bricht ab |
 | Version | Text | Zum Beispiel `2026-12-09.1`. Wird am Anruf festgehalten (`Anrufe.Strategie`, `Anrufe.Prompt-Version`) |
 | Status | Single select | Werte: `Entwurf`, `Test`, `Aktiv`, `Archiv`. Nur „Aktiv“ geht an echte Anrufe. Änderung = Prompt-Änderung (CHANGE-RULES) |
 | Freigegeben am | Datum | Tag der Freigabe durch den Owner |
@@ -545,11 +545,11 @@ Benannte Rabatte mit Zeitraum (ADR-0028, Entscheidung 7). Schreibt: Owner (Airta
 | Aktion | Text (primär) | Name, zum Beispiel „Weihnachtsrabatt“ |
 | Aktiv | Checkbox | Aus = Aktion gilt nicht, auch im Zeitraum |
 | Info für die Agentin | Text, mehrzeilig | Was die Agentin zur Aktion sagen darf. Keine Preise; die rechnet n8n |
-| Prozent | Zahl | Ganze Zahl: 10 = 10 %, wie in `Config`. Anders als `Angebote.Rabatt` (dort Bruch). Über dem Deckel des Pakets wird die Aktion verworfen |
-| Art | Single select | Werte: `verhandlungsrabatt_bis`, `fester_aktionsrabatt`. „bis“ = Obergrenze, über die die Agentin verhandeln darf; „fest“ = gilt für jedes Angebot im Zeitraum |
+| Prozent | Zahl | Ganze Zahl: 10 = 10 %, wie in `Config`. Anders als `Angebote.Rabatt` (dort Bruch). Höchster Rabatt für Leads dieser Kampagne; je Kanal gilt der kleinere Wert aus diesem Feld und `Kanäle.Max Rabatt %` (#460). Leer = kein Rabatt |
+| Art | Single select | Werte: `verhandlungsrabatt_bis`, `fester_aktionsrabatt`. Beide wirken seit #460 gleich: `Prozent` ist die Obergrenze, die Agentin zieht nichts von selbst ab |
 | Gültig von | Datum | Erster Tag |
-| Gültig bis | Datum | Letzter Tag. Ein Angebot gilt höchstens bis hierhin |
-| Gilt für | Single select | Werte: `kampagne`, `portal`, `kanal_art`, `kanal`, `angebot`. Ebene. Bei mehreren passenden Aktionen gewinnt die speziellste: angebot, kanal, kanal_art, portal, kampagne |
+| Gültig bis | Datum | Letzter Tag. Ein Angebot mit Rabatt gilt höchstens bis hierhin |
+| Gilt für | Single select | Werte: `kampagne`, `portal`, `kanal_art`, `kanal`, `angebot`. Ebene. Bei mehreren passenden Aktionen gewinnt die speziellste: kanal, kanal_art, portal, kampagne. `angebot` zählt seit #460 nicht |
 | Portal | Text | Nur bei „portal“: Wert wie in `Leads.Quelle Portal` |
 | Kanal-Art | Single select | Werte: `Basis`, `Jobbörse`, `Social Media`, `Programmatic`, `Regional`, `Fachportal`, `Bundle`. Nur bei „kanal_art“: gleiche Werte wie `Kanäle.Art` |
 | Priorität | Zahl | Ganze Zahl, 1 = zuerst; entscheidet bei gleicher Ebene |

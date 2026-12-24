@@ -502,6 +502,16 @@ CHANNELS = [
 ]
 
 
+# Aktion ohne eigene Grenze: Hier zählt nur der Höchstrabatt des Kanals (#460, Variante C).
+OPEN_ACTION = {"id": "recAKT0", "Kampagne": ["recKAMP1"], "Aktiv": True, "Prozent": 100}
+
+
+def _with_action(nodes: dict[str, Any], action: dict[str, Any] = OPEN_ACTION) -> dict[str, Any]:
+    nodes["Get lead"] = [dict(nodes["Get lead"][0], Kampagne=["recKAMP1"])]
+    nodes["Offer: find actions"] = [dict(action)]
+    return nodes
+
+
 def _channel_offer(args: dict[str, Any], **cfg: str) -> dict[str, Any]:
     nodes = _offer_nodes(
         args=args,
@@ -623,7 +633,7 @@ def _discount_offer(js: str, cap: Any, percent: float, ids: tuple[str, ...] = ("
         {"kanal_ids": list(ids), "discount_percent": percent, "discount_reason": "Sofort"}
     )
     nodes["Offer: find channels"][0]["Max Rabatt %"] = cap
-    return first_json(run_node(js, nodes=nodes))
+    return first_json(run_node(js, nodes=_with_action(nodes)))
 
 
 @pytest.mark.parametrize(
@@ -669,7 +679,7 @@ def test_offer_channel_discount_never_below_purchase_price(agent_tools_src: str)
             {"kanal_ids": ["recK1"], "discount_percent": percent, "discount_reason": "Sofort"}
         )
         nodes["Offer: find channels"][0].update({"Verkaufspreis netto": 770, "Max Rabatt %": cap})
-        return first_json(run_node(js, nodes=nodes))
+        return first_json(run_node(js, nodes=_with_action(nodes)))
 
     assert run(10)["_response"]["error"]["code"] == "discount_not_allowed"
     # auch 1 % nicht: Ein abgeleiteter Wert verriete den Einkauf
@@ -687,7 +697,7 @@ def test_offer_with_two_channels_uses_the_smaller_cap(agent_tools_src: str, caps
         )
         nodes["Offer: find channels"][0]["Max Rabatt %"] = caps[0]
         nodes["Offer: find channels"][1]["Max Rabatt %"] = second
-        return first_json(run_node(js, nodes=nodes))
+        return first_json(run_node(js, nodes=_with_action(nodes)))
 
     assert run(5, caps[1])["Endpreis"] == 997.5
     assert run(6, caps[1])["_response"]["error"]["code"] == "discount_too_high"

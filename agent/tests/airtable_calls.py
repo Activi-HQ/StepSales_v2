@@ -402,6 +402,7 @@ _DISP_FULL = (
     "Find due appointments",
     "Find guides",
     "Find actions",
+    "Find channels",
     Step("Find calls today", pages="pc"),
     "Find blocked leads",
     "Find blocked companies",
@@ -417,7 +418,14 @@ _DISP_DIAL = (
     Step("Create call record", items="k"),
 )
 _TOOLS = ("Load config", "Get lead", "Find call")
-_INBOUND = ("Load config", "Find call", "Find campaigns", "Find guides", "Find actions")
+_INBOUND = (
+    "Load config",
+    "Find call",
+    "Find campaigns",
+    "Find guides",
+    "Find actions",
+    "Find channels",
+)
 # „Find offer“ und „Find action“ (#231) stehen in der Kette vor „Render mail“ und laufen bei jeder
 # Mail genau einmal (``executeOnce``, ``limit: 1``), auch ohne ``angebot_id`` und ohne Aktion: Dann
 # suchen sie nach ``RECORD_ID()='none'`` und finden nichts, die Anfrage geht trotzdem raus.
@@ -539,6 +547,7 @@ PATHS: dict[str, dict[str, Route]] = {
             *_TOOLS,
             "List active channels",
             "Channels: find statements",
+            "Channels: find actions",
         ),
         # „Channels: find rules“ läuft nur mit Config.empfehlungsregeln_tabelle (ADR-0038, C).
         "kanaele_empfehlen_rules": _p(
@@ -546,6 +555,7 @@ PATHS: dict[str, dict[str, Route]] = {
             *_TOOLS,
             "List active channels",
             "Channels: find statements",
+            "Channels: find actions",
             "Channels: find rules",
         ),
         # Ganzer Katalog: 198 Einträge, also zwei Seiten (Stand 2026-12-21).
@@ -554,12 +564,14 @@ PATHS: dict[str, dict[str, Route]] = {
             *_TOOLS,
             Step("Search: list catalog", pages=2),
             "Channels: find statements",
+            "Channels: find actions",
         ),
         "create_offer": _p(
             "create_offer, neues Angebot",
             *_TOOLS,
             "Offer: find existing",
             "Offer: find channels",
+            "Offer: find actions",
             "Offer: create record",
             "Offer: update lead",
         ),

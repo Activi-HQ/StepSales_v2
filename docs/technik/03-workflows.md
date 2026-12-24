@@ -112,10 +112,10 @@ Aufbau: „Validate request“ prüft die Anfrage, dann lesen drei Nodes Config,
 
 | Tool | Was der Zweig tut |
 | --- | --- |
-| `kanaele_empfehlen` | höchstens drei aktive Kanäle; Preis = `Kanäle.Verkaufspreis netto` aus Airtable, Höchstrabatt je Kanal aus `Max Rabatt %` (#460); der Einkauf verlässt n8n nie, der Marktpreis nur mit `Config.kanal_listenpreis_nennen`. Seit #438 je Kanal `leistungen` und höchstens zwei `aussagen` aus `Marketing-Aussagen` (Node „Channels: find statements“; fail-closed, Regeln im [Vertrag](../contracts/tools-webhook.md)) |
+| `kanaele_empfehlen` | höchstens drei aktive Kanäle; Preis = `Kanäle.Verkaufspreis netto` aus Airtable, Rabatt je Kanal für diesen Lead = der kleinere Wert aus `Aktionen.Prozent` (Kampagne des Leads) und `Kanäle.Max Rabatt %` (#460); der Einkauf verlässt n8n nie, der Marktpreis nur mit `Config.kanal_listenpreis_nennen`. Seit #438 je Kanal `leistungen` und höchstens zwei `aussagen` aus `Marketing-Aussagen` (Node „Channels: find statements“; fail-closed, Regeln im [Vertrag](../contracts/tools-webhook.md)) |
 | `kanal_suchen` | sucht im ganzen Katalog nach Name und Alias („Search: list catalog“, danach derselbe Weg wie `kanaele_empfehlen`); nicht anbietbar → nur der Name, dazu Bundle oder Alternative (ADR-0038) |
 | `qualify_lead` | nur genannte Felder am Lead ändern, Score rechnen, Status höchstens anheben |
-| `create_offer` | nur ein bis drei Kanäle (`kanal_ids`); Preis = `Kanäle.Verkaufspreis netto`; Rabatt gegen `Kanäle.Max Rabatt %` prüfen, nie unter Einkauf; `package_id` wird mit `package_not_supported` abgelehnt (#440); Angebot mit Endpreis anlegen |
+| `create_offer` | nur ein bis drei Kanäle (`kanal_ids`); Preis = `Kanäle.Verkaufspreis netto`; Rabatt prüfen (höchstens der kleinere Wert aus `Aktionen.Prozent` (Kampagne des Leads) und `Kanäle.Max Rabatt %`, #460), nie unter Einkauf; `package_id` wird mit `package_not_supported` abgelehnt (#440); Angebot mit Endpreis anlegen |
 | `send_followup` | nur mit `email_confirmed` aus dem Agent-Code (#523); Mail über „Mail senden“; bei einem Angebot danach Status „gesendet“; bei `material` die Kanäle aus `kanal_ids` mit Leistung und Laufzeit, ohne Preis (#627) |
 | `schedule_second_call` | Zeit gegen die Anrufzeiten prüfen, Kalendereintrag, Termin anlegen, optional Bestätigungsmail (nur mit `email_confirmed`) |
 | `save_billing_address` | bestätigte Rechnungsanschrift am Lead speichern |

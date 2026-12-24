@@ -149,7 +149,7 @@ Ein laufendes Gespräch behält immer den Leitfaden, mit dem es begonnen hat.
 
 ## 7. Aktion (Rabatt) pflegen ⏳
 
-> **Wie viel Rabatt erlaubt ist, steht nur in Airtable.** Eine Aktion über dem Deckel des Pakets wird **still verworfen**; auf Kanäle wirkt keine Aktion. Prozent und Zeitraum kommen von Denis.
+> **Wie viel Rabatt erlaubt ist, steht nur in Airtable.** Je Kanal gilt der kleinere Wert aus `Prozent` hier und `Max Rabatt %` beim Kanal; fehlt einer, gibt es keinen Rabatt (#460). Prozent und Zeitraum kommen von Denis.
 
 **Anlegen:** Seite **Aktionen** (Kalender) → Tag anklicken oder „+“.
 
@@ -167,7 +167,7 @@ Ein laufendes Gespräch behält immer den Leitfaden, mit dem es begonnen hat.
 
 Belege: [`airtable/schema.md`](../../airtable/schema.md), Tabelle `Aktionen`; [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), 3.7.
 
-**Ergebnis:** Das nächste Angebot mit Rabatt für einen Lead dieser Kampagne trägt die Aktion; der Rabattgrund beginnt mit „Aktion“. In Voice Control (Seite Kampagnen) steht die Aktion mit „gilt heute“.
+**Ergebnis:** Ab dem nächsten Anruf darf die Agentin Leads dieser Kampagne bis zu diesem Rabatt geben. In Voice Control (Seite Kampagnen) steht die Aktion mit „gilt heute“.
 
 **Beenden:** `Aktiv` aus. Wirkt ab dem nächsten Angebot, auch in laufenden Gesprächen. Schon verschickte Angebote bleiben.
 

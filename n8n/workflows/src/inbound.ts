@@ -12,6 +12,7 @@ const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedRes
 const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
 const T_KAMPAGNEN = { __rl: true, mode: 'id', value: 'tbl0U04ayfsMry4mc', cachedResultName: 'Kampagnen' };
 const T_LEITFAEDEN = { __rl: true, mode: 'id', value: 'tbl7dLbcDiAVM7ync', cachedResultName: 'Leitfäden' };
+const T_KANAELE = { __rl: true, mode: 'id', value: 'tblRCiOn7gjjChedo', cachedResultName: 'Kanäle' };
 const T_AKTIONEN = { __rl: true, mode: 'id', value: 'tbltwhCG15ttfQ8aY', cachedResultName: 'Aktionen' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const ID_MATCH = { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['id'], schema: [{ id: 'id', displayName: 'id', required: false, defaultMatch: true, display: true, type: 'string', readOnly: true, removed: false }] };
@@ -87,7 +88,7 @@ const pickHint = (c, lead) => {
     .sort((a, b) => level(a) - level(b) || (Number(a['Priorität']) || 999) - (Number(b['Priorität']) || 999));
   return hit.length ? str(hit[0]['Info für die Agentin']) : null;
 };
-const campaignBlock = (c, lf, hint) => ({
+const campaignBlock = (c, lf, hint, angebot) => ({
   id: str(c['Kampagnen-ID']),
   name: str(c['Kampagne']),
   produkt: str(c['Produkt']),
@@ -100,7 +101,64 @@ const campaignBlock = (c, lf, hint) => ({
     fragen: lines(lf['Fragen']), einwaende: lines(lf['Einwände']), verboten: lines(lf['Verboten']),
     rabatt_modus: lf['Rabatt-Modus'] || 'nie_als_einstieg',
   },
+  angebot: angebot,
 });
+// ---- Rabatt Anfang (#460): wörtlich gleich in agent-tools.ts, dispatcher.ts und inbound.ts (test_n8n_rabatt) ----
+// #522 (M14): Rabattgrenze als Zahl zwischen 0 und 100. Werte außerhalb werden als 0 behandelt (fail-closed).
+const capPct = (v) => {
+  const n = typeof v === 'number' ? v : Number(String(v == null ? '' : v).replace(',', '.').replace('%', '').trim());
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 0;
+};
+// #460 (Entscheidung Denis, 2026-12-16): Der Preis eines Kanals steht fest in Airtable, n8n rechnet nichts.
+// Verkauft wird zu Kanäle.Verkaufspreis netto; darunter nur mit dem Rabatt für diesen Lead (leadRabatt).
+// Anbietbar nur mit Einkauf > 0, Marktpreis (Listenpreis SC) > 0 und Verkaufspreis >= Einkauf; sonst null (fail-closed).
+// Der Einkauf verlässt n8n nie, der Marktpreis nur mit Config.kanal_listenpreis_nennen (ADR-0038, „Channels result“).
+// Liegt der Verkaufspreis über dem Marktpreis, bleibt der Kanal anbietbar (Entscheidung Denis, 2026-12-22, #435).
+const kanalPreis = (r) => {
+  const ek = Number(r['Einkauf netto']);
+  const mp = Number(r['Listenpreis SC']);
+  const vk = Number(r['Verkaufspreis netto']);
+  if (!Number.isFinite(ek) || ek <= 0 || !Number.isFinite(mp) || mp <= 0 || !Number.isFinite(vk) || vk <= 0 || vk < ek) return null;
+  return Math.round(vk * 100) / 100;
+};
+// #460 (Entscheidung Denis, 2026-12-22): Höchstrabatt je Kanal aus Kanäle.Max Rabatt % (Zahl, 10 = 10 %). Leer, nicht lesbar
+// oder außerhalb 0–100 = kein Rabatt (fail-closed). Nie unter Einkauf: Reicht der Abstand für den eingetragenen
+// Wert nicht, gibt es keinen Rabatt. Nie einen Wert aus dem Einkauf ableiten, sonst ließe er sich ausrechnen.
+const kanalMaxRabatt = (r) => {
+  const vk = kanalPreis(r);
+  if (vk === null) return 0;
+  const cap = Math.floor(Math.round(capPct(r['Max Rabatt %']) * 1000) / 100) / 10;
+  const ek = Number(r['Einkauf netto']);
+  return vk * (100 - cap) / 100 >= ek ? cap : 0;
+};
+// Aktionen, die heute für diesen Lead gelten, die speziellste zuerst: kanal, kanal_art, portal, kampagne; dann Priorität
+// (1 = zuerst). Die Ebene „angebot“ zählt nie.
+const EBENEN = ['kanal', 'kanal_art', 'portal', 'kampagne'];
+const aktionenFuer = (aktionen, lead, heute, kanal) => {
+  const kampagne = [].concat(lead['Kampagne'] || [])[0];
+  const portale = String(lead['Quelle Portal'] || '').toLowerCase().split(/[,;/]/).map((x) => x.trim()).filter(Boolean);
+  const ebene = (x) => x['Gilt für'] || 'kampagne';
+  const passt = {
+    kampagne: () => true,
+    portal: (x) => portale.includes(String(x['Portal'] || '').trim().toLowerCase()),
+    kanal_art: (x) => !!kanal['Art'] && x['Kanal-Art'] === kanal['Art'],
+    kanal: (x) => [].concat(x['Kanäle'] || []).includes(kanal.id),
+  };
+  return aktionen.filter((x) => x['Aktiv'] === true && !!kampagne && [].concat(x['Kampagne'] || []).includes(kampagne)
+    && (!x['Gültig von'] || String(x['Gültig von']).slice(0, 10) <= heute) && (!x['Gültig bis'] || String(x['Gültig bis']).slice(0, 10) >= heute)
+    && EBENEN.includes(ebene(x)) && passt[ebene(x)](x))
+    .sort((x, y) => EBENEN.indexOf(ebene(x)) - EBENEN.indexOf(ebene(y)) || (Number(x['Priorität']) || 999) - (Number(y['Priorität']) || 999));
+};
+// Variante C (Denis, 2026-12-24): der kleinere Wert aus Aktionen.Prozent (Kampagne des Leads) und Kanäle.Max Rabatt %.
+// Fehlt einer, gibt es keinen Rabatt. Es zählt nur die speziellste Aktion, auch wenn ihr Prozent leer ist.
+const leadRabatt = (aktionen, lead, heute, kanal) =>
+  Math.min(capPct((aktionenFuer(aktionen, lead, heute, kanal)[0] || {})['Prozent']), kanalMaxRabatt(kanal));
+// ---- Rabatt Ende ----
+// #460: Angebot für genau diesen Lead: alle anbietbaren Kanäle mit Preis und Rabatt. Der Einkauf bleibt in n8n.
+const angebotFuer = (lead) => rows('Find channels').map((k) => ({
+  kanal_id: k.id, name: str(k['Kanal']), laufzeit_tage: Number(k['Laufzeit Tage']) || null,
+  preis_netto: kanalPreis(k), max_rabatt_prozent: leadRabatt(actions, lead, today, k),
+})).filter((k) => k.preis_netto !== null);
 // ---- Kopie dispatcher.ts Ende ----
 return (lead) => {
   if (!lead) return null;
@@ -109,7 +167,7 @@ return (lead) => {
   if (!running(c, test) || !campaignOk(c)) return null;
   const lf = pickGuide(c, lead, test);
   if (!lf) return null;
-  const k = campaignBlock(c, lf, pickHint(c, lead));
+  const k = campaignBlock(c, lf, pickHint(c, lead), angebotFuer(lead));
   // nur Inbound: Grenzen prüft der Agent (campaign.py); zu lang = neutraler Ablauf
   k.inbound_bezug = str(c['Inbound-Bezug']) || null;
   k.inbound_hinweise = lines(c['Inbound-Hinweise']);
@@ -278,6 +336,13 @@ const findActions = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: { name: 'Find actions', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_AKTIONEN, returnAll: true, filterByFormula: '{Aktiv}' }, credentials: AT }
+});
+
+// #460: Kanäle für das Angebot im JSON. Ein Fehler hier heißt: kein Angebot im JSON, also kein Rabatt.
+const findChannels = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: { name: 'Find channels', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}' }, credentials: AT }
 });
 
 const routeTool = switchCase({
@@ -540,7 +605,7 @@ export default workflow('stepsales-inbound', 'StepSales – Inbound')
   .add(inboundCall)
   .to(validate)
   .to(isValid
-    .onTrue(loadConfig.to(findCall.to(findCampaigns.to(findGuides.to(findActions.to(routeTool
+    .onTrue(loadConfig.to(findCall.to(findCampaigns.to(findGuides.to(findActions.to(findChannels.to(routeTool
       .onCase(0, lookupFindCaller.to(lookupFind.to(lookupFindPostings.to(lookupBuild.to(lookupCallPayload.to(lookupStoreCall.to(lookupKnown
         .onTrue(lookupHoldPayload.to(lookupBlock.to(lookupResult.to(respond))))
         .onFalse(lookupResult))))))))
@@ -549,6 +614,6 @@ export default workflow('stepsales-inbound', 'StepSales – Inbound')
         .onFalse(linkResult)))))
       .onCase(2, createFind.to(createDecide.to(createRoute
         .onCase(0, createLead.to(createCallPayload))
-        .onCase(1, createCallPayload.to(createStoreCall.to(createResult.to(respond)))))))))))))
+        .onCase(1, createCallPayload.to(createStoreCall.to(createResult.to(respond))))))))))))))
     .onFalse(respond400))
   .add(note);

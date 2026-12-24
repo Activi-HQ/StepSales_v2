@@ -420,7 +420,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
 
     tracer = _start_tracing(ctx, settings, call, test=call.test)
 
-    state = CallState()
+    state = CallState(rabatte=call.campaign.rabatte if call.campaign else {})
     client: ToolsClient | FakeToolsClient
     if settings.web_test:
         client = FakeToolsClient(call_id=call.call_id, timezone=settings.timezone)

@@ -51,6 +51,50 @@ async def test_discount_requires_reason_and_is_not_sent() -> None:
     assert client.calls == []
 
 
+@pytest.mark.parametrize(
+    ("rabatte", "percent", "error"),
+    [
+        ({}, 1, "discount_not_allowed"),  # kein Rabatt im JSON
+        ({"recK1": 10}, 1, "discount_not_allowed"),  # für recK2 fehlt er
+        ({"recK1": 10, "recK2": 5}, 6, "discount_too_high"),
+        ({"recK1": 10, "recK2": 5}, 5, None),
+    ],
+)
+async def test_discount_only_up_to_the_json_value(
+    rabatte: dict[str, float], percent: float, error: str | None
+) -> None:
+    """#460: Der Rabatt aus dem JSON vor dem Anruf gilt, bevor etwas an n8n geht."""
+    client = FakeClient()
+    agent, _ = _agent(client, CallState(rabatte=rabatte))
+    offer = agent.create_offer(
+        None, kanal_ids=["recK1", "recK2"], discount_percent=percent, discount_reason="x"
+    )
+    if error:
+        with pytest.raises(ToolError, match=error):
+            await offer
+        assert client.calls == []
+    else:
+        await offer
+        assert client.calls[0][1]["discount_percent"] == percent
+
+
+async def test_tool_results_never_show_more_discount_than_the_json() -> None:
+    k1 = {"kanal_id": "recK1", "max_rabatt_prozent": 10}
+    k2 = {"kanal_id": "recK2", "max_rabatt_prozent": 10}
+    client = FakeClient(
+        {
+            "kanaele_empfehlen": {"kanaele": [k1, k2]},
+            "kanal_suchen": {"treffer": [{"name": "TEST"}], "alternative": k1},
+        }
+    )
+    agent, _ = _agent(client, CallState(rabatte={"recK1": 5}))
+    data = await agent.kanaele_empfehlen(None, branche="Bau", region="Köln")
+    assert [k["max_rabatt_prozent"] for k in data["kanaele"]] == [5, 0]
+    found = await agent.kanal_suchen(None, suchbegriff="TEST")
+    assert found["alternative"]["max_rabatt_prozent"] == 5
+    assert found["treffer"] == [{"name": "TEST"}]
+
+
 async def test_negative_discount_rejected() -> None:
     client = FakeClient()
     agent, _ = _agent(client)
@@ -97,7 +141,7 @@ async def test_offer_followup_needs_offer_id() -> None:
 
 async def test_business_rejection_becomes_tool_error() -> None:
     client = FakeClient({"create_offer": ToolRejected("discount_too_high", "max 10 %")})
-    agent, state = _agent(client)
+    agent, state = _agent(client, CallState(rabatte={"recK1": 50}))
     with pytest.raises(ToolError, match="discount_too_high"):
         await agent.create_offer(
             None, kanal_ids=["recK1"], discount_percent=20, discount_reason="x"

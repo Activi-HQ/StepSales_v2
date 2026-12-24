@@ -287,11 +287,25 @@ const findActions = node({
     name: 'Find actions',
     executeOnce: true,
     alwaysOutputData: true,
-    notes: 'Aktive Aktionen (#212). Gültig von/bis prüft „Select calls“ in Config.timezone. Für den Hinweis an die Agentin zählen nur die Ebenen kampagne und portal; Rabatt und Preis rechnet n8n beim Angebot (#213).',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_AKTIONEN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Aktion', 'Kampagne', 'Aktiv', 'Info für die Agentin', 'Gültig von', 'Gültig bis', 'Gilt für', 'Portal', 'Priorität'] } },
+    notes: 'Aktive Aktionen (#212). Gültig von/bis prüft „Select calls“ in Config.timezone. Für den Hinweis an die Agentin zählen nur die Ebenen kampagne und portal; für den Rabatt je Kanal auch kanal und kanal_art (#460).',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_AKTIONEN, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Aktion', 'Kampagne', 'Aktiv', 'Info für die Agentin', 'Prozent', 'Gültig von', 'Gültig bis', 'Gilt für', 'Portal', 'Kanal-Art', 'Kanäle', 'Priorität'] } },
     credentials: AT
   },
   output: [{ json: {} }]
+});
+
+const findChannels = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find channels',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Aktive Kanäle für das Angebot im JSON (#460). Der Einkauf dient nur der Prüfung in „Select calls“ und geht nicht an den Agent.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KANAELE, returnAll: true, filterByFormula: '{Aktiv}', options: { fields: ['Kanal', 'Art', 'Laufzeit Tage', 'Einkauf netto', 'Listenpreis SC', 'Verkaufspreis netto', 'Max Rabatt %'] } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recKANAL000000001', Kanal: 'TEST Kanal', Art: 'Jobbörse', 'Laufzeit Tage': 30, 'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Verkaufspreis netto': 990, 'Max Rabatt %': 5 } }]
 });
 
 const findCallsToday = node({
@@ -439,7 +453,7 @@ const pickHint = (c, lead) => {
     .sort((a, b) => level(a) - level(b) || (Number(a['Priorität']) || 999) - (Number(b['Priorität']) || 999));
   return hit.length ? str(hit[0]['Info für die Agentin']) : null;
 };
-const campaignBlock = (c, lf, hint) => ({
+const campaignBlock = (c, lf, hint, angebot) => ({
   id: str(c['Kampagnen-ID']),
   name: str(c['Kampagne']),
   produkt: str(c['Produkt']),
@@ -452,7 +466,64 @@ const campaignBlock = (c, lf, hint) => ({
     fragen: lines(lf['Fragen']), einwaende: lines(lf['Einwände']), verboten: lines(lf['Verboten']),
     rabatt_modus: lf['Rabatt-Modus'] || 'nie_als_einstieg',
   },
+  angebot: angebot,
 });
+// ---- Rabatt Anfang (#460): wörtlich gleich in agent-tools.ts, dispatcher.ts und inbound.ts (test_n8n_rabatt) ----
+// #522 (M14): Rabattgrenze als Zahl zwischen 0 und 100. Werte außerhalb werden als 0 behandelt (fail-closed).
+const capPct = (v) => {
+  const n = typeof v === 'number' ? v : Number(String(v == null ? '' : v).replace(',', '.').replace('%', '').trim());
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 0;
+};
+// #460 (Entscheidung Denis, 2026-12-16): Der Preis eines Kanals steht fest in Airtable, n8n rechnet nichts.
+// Verkauft wird zu Kanäle.Verkaufspreis netto; darunter nur mit dem Rabatt für diesen Lead (leadRabatt).
+// Anbietbar nur mit Einkauf > 0, Marktpreis (Listenpreis SC) > 0 und Verkaufspreis >= Einkauf; sonst null (fail-closed).
+// Der Einkauf verlässt n8n nie, der Marktpreis nur mit Config.kanal_listenpreis_nennen (ADR-0038, „Channels result“).
+// Liegt der Verkaufspreis über dem Marktpreis, bleibt der Kanal anbietbar (Entscheidung Denis, 2026-12-22, #435).
+const kanalPreis = (r) => {
+  const ek = Number(r['Einkauf netto']);
+  const mp = Number(r['Listenpreis SC']);
+  const vk = Number(r['Verkaufspreis netto']);
+  if (!Number.isFinite(ek) || ek <= 0 || !Number.isFinite(mp) || mp <= 0 || !Number.isFinite(vk) || vk <= 0 || vk < ek) return null;
+  return Math.round(vk * 100) / 100;
+};
+// #460 (Entscheidung Denis, 2026-12-22): Höchstrabatt je Kanal aus Kanäle.Max Rabatt % (Zahl, 10 = 10 %). Leer, nicht lesbar
+// oder außerhalb 0–100 = kein Rabatt (fail-closed). Nie unter Einkauf: Reicht der Abstand für den eingetragenen
+// Wert nicht, gibt es keinen Rabatt. Nie einen Wert aus dem Einkauf ableiten, sonst ließe er sich ausrechnen.
+const kanalMaxRabatt = (r) => {
+  const vk = kanalPreis(r);
+  if (vk === null) return 0;
+  const cap = Math.floor(Math.round(capPct(r['Max Rabatt %']) * 1000) / 100) / 10;
+  const ek = Number(r['Einkauf netto']);
+  return vk * (100 - cap) / 100 >= ek ? cap : 0;
+};
+// Aktionen, die heute für diesen Lead gelten, die speziellste zuerst: kanal, kanal_art, portal, kampagne; dann Priorität
+// (1 = zuerst). Die Ebene „angebot“ zählt nie.
+const EBENEN = ['kanal', 'kanal_art', 'portal', 'kampagne'];
+const aktionenFuer = (aktionen, lead, heute, kanal) => {
+  const kampagne = [].concat(lead['Kampagne'] || [])[0];
+  const portale = String(lead['Quelle Portal'] || '').toLowerCase().split(/[,;/]/).map((x) => x.trim()).filter(Boolean);
+  const ebene = (x) => x['Gilt für'] || 'kampagne';
+  const passt = {
+    kampagne: () => true,
+    portal: (x) => portale.includes(String(x['Portal'] || '').trim().toLowerCase()),
+    kanal_art: (x) => !!kanal['Art'] && x['Kanal-Art'] === kanal['Art'],
+    kanal: (x) => [].concat(x['Kanäle'] || []).includes(kanal.id),
+  };
+  return aktionen.filter((x) => x['Aktiv'] === true && !!kampagne && [].concat(x['Kampagne'] || []).includes(kampagne)
+    && (!x['Gültig von'] || String(x['Gültig von']).slice(0, 10) <= heute) && (!x['Gültig bis'] || String(x['Gültig bis']).slice(0, 10) >= heute)
+    && EBENEN.includes(ebene(x)) && passt[ebene(x)](x))
+    .sort((x, y) => EBENEN.indexOf(ebene(x)) - EBENEN.indexOf(ebene(y)) || (Number(x['Priorität']) || 999) - (Number(y['Priorität']) || 999));
+};
+// Variante C (Denis, 2026-12-24): der kleinere Wert aus Aktionen.Prozent (Kampagne des Leads) und Kanäle.Max Rabatt %.
+// Fehlt einer, gibt es keinen Rabatt. Es zählt nur die speziellste Aktion, auch wenn ihr Prozent leer ist.
+const leadRabatt = (aktionen, lead, heute, kanal) =>
+  Math.min(capPct((aktionenFuer(aktionen, lead, heute, kanal)[0] || {})['Prozent']), kanalMaxRabatt(kanal));
+// ---- Rabatt Ende ----
+// #460: Angebot für genau diesen Lead: alle anbietbaren Kanäle mit Preis und Rabatt. Der Einkauf bleibt in n8n.
+const angebotFuer = (lead) => rows('Find channels').map((k) => ({
+  kanal_id: k.id, name: str(k['Kanal']), laufzeit_tage: Number(k['Laufzeit Tage']) || null,
+  preis_netto: kanalPreis(k), max_rabatt_prozent: leadRabatt(actions, lead, today, k),
+})).filter((k) => k.preis_netto !== null);
 // Leitungen je Kampagne (Anteil Leitungen %) und Tageslimit (Tageslimit Anrufe). Leer = keine eigene Grenze.
 const busyByCampaign = {};
 active.forEach((r) => { const k = link(r['Kampagne']); if (k) busyByCampaign[k] = (busyByCampaign[k] || 0) + 1; });
@@ -506,7 +577,7 @@ rows('Find priority leads').concat(rows('Find eligible leads')).filter((r) => !l
     if (Number.isInteger(r['Slot']) && !inSlot(r['Slot'])) return;
     if (!(Number(r['Versuche']) > 0)) prio = 2;
   }
-  out.push({ r: r, t: t, type: type, prio: prio, phone: phone, c: c, campaign: campaignBlock(c, lf, pickHint(c, r)) });
+  out.push({ r: r, t: t, type: type, prio: prio, phone: phone, c: c, campaign: campaignBlock(c, lf, pickHint(c, r), angebotFuer(r)) });
 });
 out.sort((a, b) => {
   if (a.prio !== b.prio) return a.prio - b.prio;
@@ -954,6 +1025,7 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .to(findAppointments)
   .to(findGuides)
   .to(findActions)
+  .to(findChannels)
   .to(findCallsToday)
   .to(findBlockedLeads)
   .to(findBlockedFirms)
@@ -974,7 +1046,7 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .add(dispatch.onError(failurePayload.to(markFailed.to(stopRun))))
   .add(note)
   .group('Freigabe', [loadConfig, heartbeatPayload, writeHeartbeat, findOfferable, gate], { description: 'Lebenszeichen schreiben (#536). Kill-Switch, Anrufzeiten, Sperrtage, Testbetrieb.' })
-  .group('Auswahl', [findActive, findCampaigns, leadFilter, findEligible, findPriority, findAppointments, findGuides, findActions, findCallsToday, findBlockedLeads, findBlockedFirms, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, laufende Kampagnen mit Leitfaden, Aktion, Anteil und Tageslimit, Priorität und A/B.' })
+  .group('Auswahl', [findActive, findCampaigns, leadFilter, findEligible, findPriority, findAppointments, findGuides, findActions, findChannels, findCallsToday, findBlockedLeads, findBlockedFirms, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, laufende Kampagnen mit Leitfaden, Aktion, Anteil und Tageslimit, Priorität und A/B.' })
   .group('Reservierung', [reread, verify, reserve, settle, recheckSwitch, readReservations, confirm], { description: 'Frisch lesen, erneut prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen lesen, bestätigen (fail-closed).' })
   .group('Dispatch', [findFirstCall, findPostings, buildDispatch, createCall, signToken, dispatch], { description: 'Erstgespräch und Anzeige lesen, Metadaten bauen, Anruf anlegen, kurzlebiges Token, Agent in den Raum schicken.' })
   .group('Bei Fehler', [failurePayload, markFailed, stopRun], { description: 'Lead sperren und mit Fehler enden: Fehler-Stopp schaltet das Wählen ab.' });

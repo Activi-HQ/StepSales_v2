@@ -270,6 +270,7 @@ class InboundAgent(SalesAgent):
         if c is not None:
             # Code-Zustand für den Session Tag am Ende (#327); nur die geprüfte ID
             self._state.campaign_id = c.id
+        self._state.rabatte = c.rabatte if c else {}
         extra = inbound_campaign_block(c, lead_id)
         return f"{block}\n\n{extra}" if extra else block
 

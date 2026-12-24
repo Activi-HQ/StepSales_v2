@@ -146,7 +146,7 @@ Eine Aktion ist ein benannter Rabatt mit Zeitraum. Sie wirkt an zwei Stellen.
 
 **Als Hinweis an die Agentin** (Dispatcher und Inbound): Der Text aus `Info für die Agentin` der passenden Aktion kommt als `aktionshinweis` in den Kampagnen-Block. Hier zählen nur die Ebenen `portal` und `kampagne`. Der Hinweis enthält keine Preise.
 
-**Beim Rechnen:** Seit #440 gibt es keine Aktionsanwendung in `create_offer` oder `kanaele_empfehlen` mehr (`pickAktion` und die Nodes „Offer: find actions“/„Channels: find actions“ sind entfernt). Kanal-Angebote hatten seit #460 ohnehin nie eine Aktion; Paketangebote und der Paket-Pfad sind entfernt. Die Tabelle `Aktionen` bleibt für die Kampagnen-Hinweise (`Info für die Agentin`, Ebenen `portal` und `kampagne`) und für die Prüfung in der Follow-up-Sequenz bei Altangeboten mit gesetztem `Angebote.Aktion`. Neue Angebote setzen keine Aktion mehr.
+**Beim Rechnen (#460, Variante C, Denis 2026-12-24):** Der erlaubte Rabatt je Kanal ist der kleinere Wert aus `Aktionen.Prozent` (Kampagne des Leads) und `Kanäle.Max Rabatt %`, nie unter Einkauf; fehlt einer, gibt es keinen. Es zählt die speziellste gültige Aktion (kanal, kanal_art, portal, kampagne). Dispatcher und Inbound schreiben den Wert in `campaign.angebot`, `create_offer` prüft ihn erneut. Für den Hinweis (`Info für die Agentin`) zählen nur `portal` und `kampagne`. Neue Angebote setzen `Angebote.Aktion` nicht; die Follow-up-Sequenz prüft das Feld nur bei Altangeboten.
 
 Alle Regeln: [`tools-webhook.md`](../contracts/tools-webhook.md), Abschnitt „Aktionen“. Die fachliche Leitplanke „nie Rabatt als Einstieg“ gilt weiter, außer der Leitfaden hat `Rabatt-Modus` = `aktion_darf_genannt_werden` und es gilt eine Aktion ([`AGENTS.md`](../../AGENTS.md) §5, #229).
 
