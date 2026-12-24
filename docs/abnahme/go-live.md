@@ -34,7 +34,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 | T6 | „Angaben zur Anzeige“ (#499) deployen | erledigt | Adel (Deploy), 2026-12-24 | PR #771, `docs/runbooks/deploy.md` |
 | T7 | „Leads aus Firmen“: Testlauf, danach `leads_nur_testdaten` = `false` | offen | – | #651 |
 | T8 | Webhook in LiveKit eintragen, „LiveKit-Ereignisse“ veröffentlichen | offen (am 2026-12-24 gelesen: kein Webhook, Workflow inaktiv) | – | #532, #180 |
-| T9 | Telegram-Meldung bei „mit einem Menschen sprechen“ im echten Ablauf | offen | – | #637 |
+| T9 | Telegram-Meldung bei „mit einem Menschen sprechen“ im echten Ablauf | entfällt als eigener Test, nie im echten Ablauf geprüft | Denis, 2026-12-24 | #637 |
 | T10 | Preise und Budgets für die Kostenwarnung | nach dem Pilot | Denis, 2026-12-22, 13:29 Uhr | #233 |
 
 ## Tests
@@ -44,8 +44,8 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 | P1 | Automatische Tests Agent und n8n | erledigt | Claude, 2026-12-24 | 4.879 bestanden, 12 Live-Tests ausgelassen (PR #772) |
 | P2 | Automatische Tests Dashboard | erledigt | Claude, 2026-12-24 | `npm run check`: 392 bestanden |
 | P3 | B04 und B06 nach den Prompt-Änderungen | erledigt | Lauf `SR_K96SLLah2FvM`, 2026-12-23 | je 3 von 3, [Laufdatei](../testing/runs/2026-12-23-0330-basis-simulation-s3.md) |
-| P4 | Testlauf auf dem heutigen Stand: B01 bis B06, V08, V12, V15 | offen (letzter Lauf: B01 1/3, B03 1/3, V08 0/3, V12 1/3) | – | #598 |
-| P5 | Hormon-Szenarien H01 bis H06 | offen, `hormones_enabled` ist schon `true` | – | #367 |
+| P4 | Testlauf auf dem heutigen Stand: B01 bis B06, V08, V12, V15 | entfällt vor dem Pilot, nicht gelaufen (letzter Lauf: B01 1/3, B03 1/3, V08 0/3, V12 1/3) | Denis, 2026-12-24 | #598 |
+| P5 | Hormon-Szenarien H01 bis H06 | entfällt vor dem Pilot, nicht gelaufen; `hormones_enabled` ist `true` | Denis, 2026-12-24 | #367 |
 | P6 | Eval „Pflichtregeln v1“ am Coach geeicht | offen | – | #328 |
 | P7 | Datei-Upload mit echter Datei durch „Nach Zahlung“ | erledigt | Adel, 2026-12-24 | #639, Ausführung `220908` |
 | P8 | Live-Tests aus dem Epic: gleichzeitige Läufe, Abstand zwischen Anrufen, fremder Text | offen | – | #180, Abschnitt 4 |
@@ -58,7 +58,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 | F2 | Berliner Nummer wird angezeigt | erledigt | Adel, 2026-12-15 | #18 |
 | F3 | Beide Agents vom Web-Test auf Telefonie umstellen | offen | – | #180 |
 | F4 | Beschränkung des eingehenden Trunks auf die Testnummer aufheben | offen. Ohne diesen Schritt erreicht kein Kunde die Agentin | – | #18, letzter Kommentar |
-| F5 | Agentin wartet auf die Begrüßung; Mailbox wird erkannt | offen (im Code, nicht am echten Anruf) | – | #495 |
+| F5 | Agentin wartet auf die Begrüßung; Mailbox wird erkannt | entfällt als eigener Test (im Code, nicht am echten Anruf geprüft) | Denis, 2026-12-24 | #495 |
 | F6 | Eingehender Anruf: Zuordnung, Sperrwunsch, unbekannter Anrufer | offen | – | #180 |
 
 ## Zahlung

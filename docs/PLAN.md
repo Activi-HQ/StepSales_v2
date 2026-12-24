@@ -376,7 +376,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 | #357, #358 | Claude | `lead-core`: Sperre bleibt bei mehreren passenden Leads | geschlossen 2026-12-14 | #378, #384 (in n8n seit 2026-12-14) |
 | #387 | Claude | `lead-core`: Samtgemeinde und Zweckverband als öffentliche Arbeitgeber | geschlossen 2026-12-14 | #388. In n8n nicht übernommen |
 | #360 | Claude | Hormon-Modul für die Agentin (ADR-0033) | geschlossen 2026-12-14 | #361, #362, #363, #365, #366, #376. `Config.hormones_enabled` = `true` seit 2026-12-14; Agent nicht deployt, nicht in n8n; Dashboard-Schalter deployt. Inbetriebnahme: #367 |
-| #367 | Denis | Hormon-Modul in Betrieb nehmen | offen | #368. Sechs Schritte, je mit eigenem „bestätige“ |
+| #367 | Denis | Hormon-Modul in Betrieb nehmen | geschlossen 2026-12-24 | #368. H01 bis H06 entfallen vor dem Pilot (Denis, 2026-12-24); Wortlaut der Lage-Hinweise offen in #180 |
 | #364 | Claude | Voice Control: Rücknahme nach Protokollfehler | offen | PR #377 ist offen (Entwurf, Entscheidung Denis) |
 | #369 | Claude | Epic Gemini 3.8 Live (#370 und #373 Denis; #371, #372, #374) | geschlossen 2026-12-15 (nicht geplant) | Feature für später, verschoben nach [Discussion #459](https://github.com/dsactivi-2/StepSales_v2/discussions/459) |
 | #551, #589 | Claude | SDK-Updates: `livekit-agents` 1.8.13 → 1.9.6 und `openai` 3.59.0 → 3.74.1 | geschlossen 2026-12-21 (**nach dem Deploy**) | Entscheidung Denis, 2026-12-21: die SDKs werden aktualisiert, aber **erst nach dem Deploy**. Beide Issues geschlossen, der Inhalt steht in [Discussion #590](https://github.com/dsactivi-2/StepSales_v2/discussions/590) (Labels `nach Deploy` + `Futures`); **#552 wartet darauf**. Aufwand geschätzt: LiveKit **≈ 12–16 h Agent + 4–5 h Mensch** (1.9.0 erzwingt den AMD-Umbau), OpenAI **≈ 1,5 h** und unabhängig davon. **Bis dahin läuft der gepinnte Stand 1.8.13 / 3.59.0** — deployt am 2026-12-21. |
@@ -386,7 +386,7 @@ Was sich seit der Tabelle oben geändert hat. „Gelesen“ heißt: am 2026-12-1
 - #211: Wortlaut der Leitfäden für Kampagne 1. Ohne Leitfaden im Status „Test“ oder „Aktiv“ wählt der neue Dispatcher niemanden.
 - #112 und #281: Ausgangswert B01 bis B06 vor dem Deploy; danach je Schritt ein eigenes „bestätige“.
 - #227: Probe der Wiederherstellung (Weg C1 oder C2) und die Fragen in den zwei Runbooks. #232: Befunde der Sicherheitsprüfung.
-- #367: Hormon-Modul (#360) in Betrieb nehmen. Sechs Schritte, jeder mit eigenem „bestätige“ von Denis oder Adel; der Agent-Deploy ist erfolgt (#281). Vor dem Einschalten gibt Denis den Wortlaut der Lage-Hinweise frei (ADR-0033).
+- #367: Hormon-Modul (#360) in Betrieb nehmen. Sechs Schritte, jeder mit eigenem „bestätige“ von Denis oder Adel; der Agent-Deploy ist erfolgt (#281). Geschlossen am 2026-12-24: H01 bis H06 sind vor dem Pilot keine Pflicht (Denis). Offen in #180: Denis gibt den Wortlaut der Lage-Hinweise frei (ADR-0033).
 - #231: sieben Entscheidungen zu Follow-ups und Aktionen, darunter: Follow-up nach dem Ende der Aktion, abgeschaltete Aktion, Wert von `{{aktion_prozent}}`. #222: Zählt eine Zahlung über ihr Angebot zur Kampagne?
 
 Die Liste „Offene Punkte“ unten ist älter als dieser Abschnitt. Was davon am 2026-12-10 überholt ist, steht an ihrem Ende.
