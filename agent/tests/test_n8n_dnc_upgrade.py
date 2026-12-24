@@ -162,6 +162,23 @@ def test_hang_up_replans_outbound_but_leaves_an_inbound_caller_alone(code: str) 
     assert theirs["_lead"] == {"id": LEAD["id"], "Reserviert bis": None}
 
 
+@pytest.mark.parametrize("outcome", ["no_answer", "voicemail"])
+def test_hang_up_keeps_an_appointment_booked_in_the_same_call(code: str, outcome: str) -> None:
+    # #640: schedule_second_call lief in die Zeitüberschreitung, n8n hat den Termin gespeichert.
+    booked = {
+        "Status": "second_call_scheduled",
+        "Nächster Schritt": "second_appointment_booked",
+        "Nächster Versuch": "2026-11-27T10:00:00+01:00",
+        "Wählbar": True,
+        "Versuche": 0,
+    }
+    lead = _decide(code, outcome, {}, booked, technical=True)["_lead"]
+    assert lead == {"id": LEAD["id"], "Reserviert bis": None}
+    # Der Zweittermin selbst (Dispatcher zählt den Versuch) wird bei Nichterreichen neu geplant.
+    missed = _decide(code, outcome, {}, booked | {"Versuche": 1}, technical=True)["_lead"]
+    assert missed["Nächster Versuch"] and missed["Slot"] is not None
+
+
 INBOUND = {"Typ": "inbound"}
 
 
