@@ -13,6 +13,14 @@ Nur Quelltext, **nicht in n8n**, Airtable-Feld noch nicht angelegt (braucht „b
 - Vor der Übernahme das Feld in Airtable anlegen und die Platzhalter-ID `fldOFFENEFRAGEN01` in `airtable/schema.json` durch die echte ID ersetzen. Fehlt das Feld, gehen nur die Fragen verloren: „Outcome: store open questions“ und „Find open questions“ sind eigene, tolerante Schritte; Anrufergebnis und Tagesbericht laufen weiter.
 - Konzept für Mailanhänge in R2: [ADR-0040](../../docs/adr/0040-mailanhaenge-in-r2.md); nicht umgesetzt, kein Workflow und keine Credential in diesem PR.
 
+## Quelltext weiter als n8n: Inbound-Zusage an das Team (#597, 2026-12-24)
+
+Nur Quelltext, **nicht in n8n übernommen**. „Agent-Tools“ schreibt bei eingehenden Anrufen, in denen die Agentin zusagt, dass sich das Team meldet, einen Eintrag ins Fehler-Log (`Stufe` `error`, `Alert gesendet` und `Erledigt` aus, Lead-Link, keine Personendaten); „Alert“ meldet ihn per Telegram und Mail:
+
+- **Zahlender Kunde** (`Status` `paid`, `onboarding_pending` oder `fulfilled`) mit `material_promised` oder `offer_promised`: `Kurztext` „Zahlender Kunde ruft an · <Lead-ID>“.
+- **Kontakt auf der Sperrliste** mit ausdrücklichem Angebot (`material_promised` oder `offer_promised`): `Kurztext` „Kontakt auf der Sperrliste will ausdrücklich ein Angebot · <Lead-ID>“; `DNC` bleibt, `Wählbar` aus, Rückruf und nächster Versuch leer.
+- Der Team-Alert läuft unabhängig von den Human-Zweigen (#637): Auch bei `human_requested` oder einer offenen Fehlernotiz werden die Team-Meldung und ggf. die Human-Meldung getrennt ins Fehler-Log geschrieben (`_log` und `_teamLog`, je eigener Airtable-Eintrag).
+
 ## Quelltext weiter als n8n: Paket-Pfad entfernt (#440, 2026-12-23)
 
 Nur Quelltext, **nicht in n8n übernommen**. Der Agent hatte `get_packages` bereits am 2026-12-22 verloren; jetzt ist der Paket-Pfad auch im n8n-Quelltext entfernt:

@@ -1309,11 +1309,12 @@ const humanAgreed = (result) => {
   return (when ? ' Vereinbart: ' + when + '.' : '') + (result === 'second_appointment_booked' ? ' Zweittermin in Termine.' : '');
 };
 // Ein Eintrag je Lead; Alert gesendet = aus, damit auch ein neuer Wunsch oder der Sperrwunsch gemeldet wird. Nur IDs (Regel 17).
-const humanLog = (text) => ({
-  'Kurztext': HUMAN + ' · ' + lead.id, 'Zeit': now.toUTC().toISO(), 'Quelle': 'n8n', 'Stufe': 'error', 'Workflow': 'StepSales – Agent-Tools',
+const teamLog = (kind, text) => ({
+  'Kurztext': kind + ' · ' + lead.id, 'Zeit': now.toUTC().toISO(), 'Quelle': 'n8n', 'Stufe': 'error', 'Workflow': 'StepSales – Agent-Tools',
   'Meldung': text + ' Lead: https://airtable.com/appLXW1HK6fe213yO/tblaT64e3mBSfULhx/' + lead.id,
   'Lead-ID': lead.id, 'Call-ID': req.call_id, 'Alert gesendet': false, 'Erledigt': false, 'Testdaten': lead['Testdaten'] === true,
 });
+const humanLog = (text) => teamLog(HUMAN, text);
 const holdForHuman = (u, result) => {
   const due = humanDue();
   const agreed = humanAgreed(result);
@@ -1615,13 +1616,28 @@ else if (outcome === 'failed') { u['Wählbar'] = false; note('Technischer Abbruc
 else { u['Wählbar'] = false; }
 // #637: zuletzt, damit kein Ergebnis oben den Lead wieder freigibt
 let log = null;
+let team = null;
 if (humanWish) log = holdForHuman(u, outcome);
 else if (humanOpen && outcome === 'dnc_requested') { u['Fehlernotiz'] = null; log = noHumanCall(); }
 else if (humanOpen) {
   Object.assign(u, { 'Wählbar': false, 'Nächster Versuch': null });
   if (u['Fehlernotiz']) u['Fehlernotiz'] = lead['Fehlernotiz'] + ' · ' + u['Fehlernotiz']; // Merkmal bleibt erhalten
 }
-return [{ json: Object.assign(callRec, { _action: 'store', _lead: u, _log: log, _response: ok(Object.assign({ stored: true, outcome: outcome, next_attempt: u['Nächster Versuch'] || null }, humanWish ? { human_requested: true } : {})) }) }];`
+// #597: Inbound-Zusage an das Team: zahlender Kunde oder gesperrter Kontakt mit ausdrücklichem Angebot. Der Alert meldet es.
+// Unabhängig von den Human-Zweigen oben, damit der Team-Alert neben einem Rückruf-Wunsch oder einer offenen Notiz nicht verloren geht.
+if (inbound && ['material_promised', 'offer_promised'].includes(outcome)) {
+  const dnc = lead['DNC'] === true || lead['Status'] === 'dnc' || String(lead['Eligibility Gründe'] || '').split('\\n').some((x) => x.trim() === 'dnc');
+  if (dnc) {
+    u['DNC'] = true;
+    delete u['Status'];
+    Object.assign(u, { 'Wählbar': false, 'Nächster Versuch': null, 'Rückruf am': null });
+    team = teamLog('Kontakt auf der Sperrliste will ausdrücklich ein Angebot', 'Kontakt auf der Sperrliste will ausdrücklich ein Angebot. Team meldet sich per Mail; Sperre bleibt, kein Anruf geplant.');
+  }
+  else if (LOCKED.includes(lead['Status'])) team = teamLog('Zahlender Kunde ruft an', 'Zahlender Kunde ruft an. Team meldet sich.');
+}
+if (!log) log = team;
+const extraLog = team && log !== team ? team : null;
+return [{ json: Object.assign(callRec, { _action: 'store', _lead: u, _log: log, _teamLog: extraLog, _response: ok(Object.assign({ stored: true, outcome: outcome, next_attempt: u['Nächster Versuch'] || null }, humanWish ? { human_requested: true } : {})) }) }];`
     }
   },
   output: [{ json: { 'Call-ID': 'call-TEST-0001', Ergebnis: 'offer_promised', _action: 'store', _lead: { id: 'recTESTLEAD000001' }, _response: { ok: true, data: { stored: true } } } }]
@@ -1643,7 +1659,7 @@ const outcomeUpsertCall = node({
     parameters: {
       resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE,
       columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Call-ID'], schema: [{ id: 'Call-ID', displayName: 'Call-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] },
-      options: { typecast: true, ignoreFields: '_action,_lead,_log,_response,_questions' }
+      options: { typecast: true, ignoreFields: '_action,_lead,_log,_teamLog,_response,_questions' }
     },
     credentials: AT
   },
@@ -1715,8 +1731,11 @@ const outcomeStoreQuestions = node({
 const outcomeHuman = node({
   type: 'n8n-nodes-base.code',
   version: 2,
-  config: { name: 'Outcome: human request', parameters: { mode: 'runOnceForAllItems', jsCode: `const l = $('Outcome: decide').first().json._log;
-return l ? [{ json: l }] : [];` } },
+  config: { name: 'Outcome: human request', parameters: { mode: 'runOnceForAllItems', jsCode: `const d = $('Outcome: decide').first().json;
+const out = [];
+if (d._log) out.push({ json: d._log });
+if (d._teamLog) out.push({ json: d._teamLog });
+return out;` } },
   output: [{ json: { Kurztext: 'Person möchte einen Menschen sprechen · recTESTLEAD000001', Stufe: 'error' } }]
 });
 
