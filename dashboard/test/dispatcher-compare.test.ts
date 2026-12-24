@@ -141,9 +141,13 @@ function dispatcherPicks(s: Scenario): number {
     .map(([k, v], i) => ({ id: `recCFG${i}`, 'Schlüssel': k, Wert: v }));
   const campaigns = (s.campaigns ?? [campaign()]) as Row[];
   const leads = s.leads as Row[];
+  const channels: Row[] = s.offerable === false ? [] : [{
+    id: 'recTESTKANAL00001', Kanal: 'TEST Kanal', Art: 'Jobbörse', 'Laufzeit Tage': 30,
+    'Einkauf netto': 700, 'Listenpreis SC': 1200, 'Verkaufspreis netto': 990, 'Max Rabatt %': 5,
+  }];
   const items: Items = {
     'Load config': config,
-    'Find offerable channels': s.offerable === false ? [] : [{ id: 'recTESTKANAL00001', Kanal: 'TEST Kanal' }],
+    'Find offerable channels': channels,
     'Find campaigns': campaigns,
   };
   Settings.now = () => nowMs;
@@ -170,6 +174,8 @@ function dispatcherPicks(s: Scenario): number {
     items['Find blocked leads'] = leads.filter((l) => l.DNC === true || l.Status === 'dnc');
     items['Find blocked companies'] = [];
     items['Find actions'] = [];
+    // Angebot im JSON (#460): geht nur an die Agentin mit, entscheidet nicht, welcher Lead gewählt wird.
+    items['Find channels'] = channels;
     items['Find guides'] = s.guides === false ? [] : campaigns.map((c, i) => ({
       id: `recTESTLEITFADEN${i}`, Kampagne: [c.id], Status: c.Status === 'Test' ? 'Test' : 'Aktiv', Einsatz: 'standard', Version: '1.0',
       Leitfaden: 'TEST Leitfaden', Ziel: 'TEST Ziel', Einstieg: 'TEST Einstieg', Positionierung: 'TEST Positionierung',
