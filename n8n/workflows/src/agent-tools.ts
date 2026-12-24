@@ -1134,6 +1134,57 @@ const holdForHuman = (u, result) => {
   return humanLog(lead['DNC'] === true ? 'Achtung, am Lead steht ein Sperrwunsch: vor einem Anruf klären.' : 'Rückruf durch den Callcenter-Vertrieb bis Ende ' + due + '.' + agreed);
 };
 const noHumanCall = () => humanLog('Nicht mehr anrufen: Sperrwunsch nach dem Wunsch, einen Menschen zu sprechen.');
+// #611: offene Fragen der Person, bereinigt und begrenzt. Namen kann der Code nicht erkennen; die
+// Agentin wird im Tool-Text angewiesen, keine zu nennen. E-Mail-Adressen bleiben im Klartext
+// (Entscheidung Owner, 2026-12-24); Links und Telefonnummern entfernt der Code.
+const cleanQuestions = (v) => {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  let used = 0;
+  const fit = (text, limit) => {
+    if (limit <= 0) return '';
+    if (text.length <= limit) return text;
+    if (limit === 1) return '…';
+    let cut = text.slice(0, limit - 1).trimEnd();
+    const space = cut.lastIndexOf(' ');
+    if (space > 0) cut = cut.slice(0, space).trimEnd();
+    return cut + '…';
+  };
+  for (const item of v) {
+    if (typeof item !== 'string') continue;
+    let t = item
+      // Links mit Protokoll, www. oder reiner Domain; keine Domain innerhalb einer E-Mail-Adresse.
+      .replace(/(?<![@\\w.-])(?:https?:\\/\\/|www\\.|(?:[a-z0-9-]+\\.)+[a-z]{2,})\\S*/gi, '[Link entfernt]')
+      // Datum (2026-12-23, 23.12.2026) bleibt. Gruppierte Beträge wie 1.000.000 bleiben mit Währung/Einheit
+      // oder nach einem Betrags-/Mengenwort erhalten; 612.345.678 ohne Kontext bleibt Telefonnummer.
+      .replace(/(?<!\\w)(?:(20\\d{2}-\\d{2}-\\d{2}|\\d{1,2}\\.\\d{1,2}\\.20\\d{2})(?![.-]?\\d)|\\+?\\d[\\d\\s/().,\\u2010-\\u2015\\u2212-]{5,}\\d)/g, (m, date, offset, whole) => {
+        if (date || (m.match(/\\d/g) || []).length < 7) return m;
+        if (/^[1-9]\\d{0,2}(?:\\.\\d{3}){2,}(?:,\\d{1,2})?$/.test(m)) {
+          const before = whole.slice(Math.max(0, offset - 40), offset);
+          const after = whole.slice(offset + m.length, offset + m.length + 20);
+          if (/^\\s?(?:€|Euro\\b|EUR\\b|Stück\\b)/.test(after)) return m;
+          if (/(?:Rabatt|Preis|Budget|Betrag|kostet|Menge|Anzahl|Summe)(?:\\s+(?:ab|von|bis|über|unter|für|fuer|ca\\.?|etwa|rund|circa))?\\s*$/i.test(before)) return m;
+        }
+        return '[Nummer entfernt]';
+      })
+      .replace(/\\s+/g, ' ')
+      .trim()
+      .replace(/^[-*•]\\s*/, '');
+    if (!t) continue;
+    const remaining = 10000 - used - (out.length ? 1 : 0);
+    if (remaining <= 0) break;
+    if (t.length > remaining) {
+      if (remaining < 2) break;
+      t = fit(t, remaining);
+    }
+    if (out.some((x) => x.toLowerCase() === t.toLowerCase())) continue;
+    used += (out.length ? 1 : 0) + t.length;
+    out.push(t);
+    if (out.length >= 5) break;
+  }
+  return out;
+};
+const openQuestions = cleanQuestions(a.open_questions);
 if (call && call['Ergebnis']) {
   const prev = call['Ergebnis'];
   // #516: Ein Sperrwunsch geht nie verloren. Er stuft ein schon gespeichertes Ergebnis hoch (z. B. erst
@@ -1157,6 +1208,7 @@ if (call && call['Ergebnis']) {
       const old = String(call['Zusammenfassung'] || '').trim().slice(0, 2000 - note.length - 1);
       rec['Zusammenfassung'] = [old, note].filter(Boolean).join('\\n');
     }
+    if (openQuestions.length) rec._questions = openQuestions.join('\\n');
     const info = upgrade ? { upgraded_from: prev } : { repaired: true };
     if (humanOpen) ud['Fehlernotiz'] = null;
     return [{ json: Object.assign(rec, { _action: 'store', _lead: ud, _log: humanOpen ? noHumanCall() : null, _response: ok(Object.assign({ stored: true, outcome: 'dnc_requested' }, info)) }) }];
@@ -1165,8 +1217,13 @@ if (call && call['Ergebnis']) {
   if (humanWish && prev !== 'dnc_requested' && recent) {
     const uh = { id: lead.id, 'Reserviert bis': null };
     const lh = holdForHuman(uh, prev);
-    return [{ json: { 'Call-ID': req.call_id, 'Ergebnis': prev, _action: 'store', _lead: uh, _log: lh, _response: ok({ stored: true, outcome: prev, human_requested: true }) } }];
+    const retry = { 'Call-ID': req.call_id, 'Ergebnis': prev, _action: 'store', _lead: uh, _log: lh, _response: ok({ stored: true, outcome: prev, human_requested: true }) };
+    if (openQuestions.length) retry._questions = openQuestions.join('\\n');
+    return [{ json: retry }];
   }
+  // #611: Auch wenn das Anrufergebnis schon gespeichert ist, können offene Fragen beim ersten Schreiben
+  // gescheitert sein. Die Wiederholung gibt sie deshalb an den toleranten Fragen-Schritt weiter.
+  if (openQuestions.length) return [{ json: { _action: 'done', _call_id: call.id, _questions: openQuestions.join('\\n'), _response: ok({ stored: false, already_logged: true, outcome: prev }) } }];
   return [{ json: { _action: 'done', _response: ok({ stored: false, already_logged: true, outcome: prev }) } }];
 }
 const LV = ['high', 'medium', 'low'];
@@ -1182,6 +1239,7 @@ const callRec = {
   'Testdaten': lead['Testdaten'] === true,
   'Lead': [lead.id],
 };
+if (openQuestions.length) callRec._questions = openQuestions.join('\\n');
 if (OBJ.includes(a.objection_type)) callRec['Einwand-Typ'] = a.objection_type;
 if (call && call['Start']) callRec['Dauer Sek'] = Math.max(0, Math.round(now.diff(DateTime.fromISO(call['Start'])).as('seconds')));
 const STATUS = { closed: 'verbally_closed', second_appointment_booked: 'second_call_scheduled', offer_promised: 'proposal_pending', material_promised: 'reached', callback_agreed: 'reached', no_fit: 'no_fit', no_interest: 'closed_lost', dnc_requested: 'dnc' };
@@ -1395,7 +1453,7 @@ const outcomeUpsertCall = node({
     parameters: {
       resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE,
       columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Call-ID'], schema: [{ id: 'Call-ID', displayName: 'Call-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true, removed: false }] },
-      options: { typecast: true, ignoreFields: '_action,_lead,_log,_response' }
+      options: { typecast: true, ignoreFields: '_action,_lead,_log,_response,_questions' }
     },
     credentials: AT
   },
@@ -1437,6 +1495,31 @@ const outcomeRefill = node({
     parameters: { source: 'database', workflowId: DISPATCH_WF, mode: 'once', options: { waitForSubWorkflow: false } }
   },
   output: [{ json: { executionId: '1234' } }]
+});
+
+// #611: eigener, toleranter Schritt nach dem Speichern. Fehlt das Feld in Airtable, ginge sonst das ganze Anrufergebnis verloren.
+const outcomeQuestions = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: { name: 'Outcome: open questions', parameters: { mode: 'runOnceForAllItems', jsCode: `const d = $('Outcome: decide').first().json;
+const q = d._questions;
+const id = d._call_id || ($('Outcome: store call').isExecuted ? $('Outcome: store call').first().json.id : null);
+return q && id ? [{ json: { id: id, 'Offene Fragen': q } }] : [];` } },
+  output: [{ json: { id: 'recCALL0000000001', 'Offene Fragen': 'Gibt es Mengenrabatt?' } }]
+});
+
+const outcomeStoreQuestions = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Outcome: store open questions',
+    retryOnFail: true,
+    notes: '#611: Scheitert das Schreiben (z. B. Feld fehlt), bleiben Anrufergebnis und Lead gespeichert.',
+    onError: 'continueRegularOutput',
+    parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, columns: ID_MATCH, options: { typecast: true } },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recCALL0000000001' } }]
 });
 
 const outcomeHuman = node({
@@ -1750,7 +1833,7 @@ return [{ json: ok({ kanaele: e.passend, regel: e.regel, hint: 'Erst den ersten 
   output: [{ json: { ok: true, data: { kanaele: [] } } }]
 });
 
-const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link: nur mit Config.payment_enabled = true und Rechnungsanschrift am Lead; ruft „StepSales – Zahlung“ auf, Stripe verschickt die Rechnung (ADR-0024)\n- save_billing_address: bestätigte Rechnungsanschrift am Lead (ADR-0025)\n- #523: Anruf↔Lead zentral nach „Find call“ für alle schreibenden Tools (call_lead_mismatch); Mails und Rechnung nur mit email_confirmed bzw. purchase_confirmed aus dem Agent-Code\n- #637: human_requested sperrt den Lead für die Agentin, bis ein Mensch ihn freigibt, und schreibt ins Fehler-Log; „Alert“ meldet es', [webhookTrigger, validate], { color: 4 });
+const note = sticky('## StepSales – Agent-Tools\nVertrag: docs/contracts/tools-webhook.md\n- Auth: Header X-StepSales-Secret (Credential "StepSales Tools Secret")\n- Idempotency-Key = <call_id>:<tool>:<seq> wird zur Datensatz-ID (Angebot-ID, FU-ID, Termin-ID) – Wiederholungen schreiben nichts doppelt\n- Antwort immer {ok, data} oder {ok:false, error}; 400 bei ungültiger Anfrage; 500 bei Systemfehler\n- Preis/Rabatt nur hier, nie im Agenten\n- send_payment_link: nur mit Config.payment_enabled = true und Rechnungsanschrift am Lead; ruft „StepSales – Zahlung“ auf, Stripe verschickt die Rechnung (ADR-0024)\n- save_billing_address: bestätigte Rechnungsanschrift am Lead (ADR-0025)\n- #523: Anruf↔Lead zentral nach „Find call“ für alle schreibenden Tools (call_lead_mismatch); Mails und Rechnung nur mit email_confirmed bzw. purchase_confirmed aus dem Agent-Code\n- #637: human_requested sperrt den Lead für die Agentin, bis ein Mensch ihn freigibt, und schreibt ins Fehler-Log; „Alert“ meldet es\n- #611: open_questions (höchstens 5, bereinigt, gesamt höchstens 10.000 Zeichen; E-Mail-Adressen im Klartext) landen in Anrufe.Offene Fragen; Feld in Airtable noch nicht angelegt', [webhookTrigger, validate], { color: 4 });
 
 export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .add(webhookTrigger)
@@ -1794,6 +1877,8 @@ export default workflow('stepsales-agent-tools', 'StepSales – Agent-Tools')
   .to(outcomeRefill)
   .add(outcomeUpdateLead)
   .to(outcomeHuman.to(outcomeHumanLog))
+  .add(outcomeResult)
+  .to(outcomeQuestions.to(outcomeStoreQuestions))
   .add(terminBuild)
   .to(terminCreate.to(terminLeadPayload.to(terminUpdateLead.to(terminHasEmail
     .onTrue(terminMailInput.to(terminSendMail.to(terminResult)))

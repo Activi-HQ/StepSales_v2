@@ -77,6 +77,14 @@ Seit 2026-12-21 (#580, Entscheidung Denis): `OpenAI` für Outbound **und** Inbou
 
 **Keine Auswertung liest dieses Feld.** Es ist eine Aufzeichnung für Menschen. Die genaue Version steht im Tracing (`stepsales.model`, `stepsales.backend_model`). Zeilen von vor dem 2026-12-21 tragen die damalige Modell-ID (`openai/gpt-live-1.1`) bzw. bei Inbound den Text `inbound` — das ist Geschichte, kein Fehler.
 
+### Anrufe: Offene Fragen (#611) – Vorschlag, in Airtable noch nicht angelegt
+
+**Am 2026-12-23 nicht angelegt;** das Anlegen braucht ein eigenes „bestätige“. In `schema.json` steht das Feld vorbereitet mit der Platzhalter-ID `fldOFFENEFRAGEN01` und dem Hinweis „Vorschlag #611 … ID nach Anlage ersetzen“; die echte Airtable-ID kommt nach dem Anlegen dorthin. Der Tagesbericht liest das Feld per Name.
+
+| Feld | Typ | Zweck |
+| --- | --- | --- |
+| `Offene Fragen` | Text, mehrzeilig | Fragen, die die Agentin im Gespräch nicht beantworten konnte, je Zeile eine; höchstens 5 Fragen mit insgesamt höchstens 10.000 Zeichen. Die Agentin soll keine Namen nennen; der Code entfernt Links (auch nackte Domains) und Telefonnummern. E-Mail-Adressen bleiben im Klartext (Entscheidung Owner, 2026-12-24). Kommt aus `log_call_outcome` (`open_questions`), Quelle `Anrufe`; gelesen vom Tagesbericht. Leer erlaubt. |
+
 ## Regeln für n8n (verbindlich)
 
 1. **Dedupe:** Vor dem Anlegen eines Leads nach `Telefon normalisiert` und `E-Mail normalisiert` suchen; Treffer → aktualisieren statt neu anlegen. Telefon immer in E.164 speichern.

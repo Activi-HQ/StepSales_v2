@@ -71,6 +71,18 @@ const findCalls = node({
   output: [{ json: {} }]
 });
 
+// #611: eigene Abfrage, damit ein fehlendes Feld in Airtable nur diesen Abschnitt kostet, nicht den Bericht.
+const findOpenQuestions = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find open questions', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANRUFE, returnAll: true, filterByFormula: expr("AND(IS_AFTER({Start}, DATETIME_PARSE('{{ $('Report window').first().json.from }}')), IS_BEFORE({Start}, DATETIME_PARSE('{{ $('Report window').first().json.to }}')))"), options: { fields: ['Testdaten', 'Offene Fragen'] } },
+    credentials: AT
+  },
+  output: [{ json: {} }]
+});
+
 const findOffers = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
@@ -314,6 +326,27 @@ const lines = [
   'Zahlungen: ' + pays.filter(real).length + t(test(pays)) + (paySum ? ' · ' + eur(paySum) : ''),
   'Fehler: ' + level('critical') + ' kritisch, ' + level('error') + ' Fehler, ' + level('warn') + ' Warnungen · offen insgesamt: ' + openErr,
 ];
+// ---- #611: offene Fragen aus dem Zeitraum, je Frage einmal, vollständig. ----
+// Der Agent und „Agent-Tools“ entfernen Links und Nummern; E-Mail-Adressen bleiben im Klartext.
+const questionLines = [];
+const seenQuestions = new Set();
+let moreQuestions = 0;
+rows('Find open questions').filter(real).forEach((c) => {
+  String(c['Offene Fragen'] || '').split(/\\r?\\n/).forEach((raw) => {
+    const q = String(raw || '').replace(/^[-*•]\\s*/, '').trim();
+    if (!q) return;
+    const key = q.toLowerCase();
+    if (seenQuestions.has(key)) return;
+    seenQuestions.add(key);
+    if (questionLines.length < 10) questionLines.push('• ' + q);
+    else moreQuestions += 1;
+  });
+});
+if ($('Find open questions').all().some((i) => i.json.error)) lines.push('', 'Offene Fragen: nicht lesbar.');
+if (questionLines.length) {
+  lines.push('', 'Offene Fragen (neu im Zeitraum):', ...questionLines);
+  if (moreQuestions) lines.push('… und ' + moreQuestions + ' weitere offene Fragen.');
+}
 // ---- Kampagnen (#223): Kennzahlen und Hinweise je Kampagne. Ohne Kampagnen-Daten bleibt der Bericht wie bisher. ----
 // Ein Lesefehler oder ein Wert, der nicht lesbar ist, bricht den Bericht nicht ab und erzeugt keinen Hinweis.
 // Ein Datensatz hat immer eine id; ein leeres Ergebnis ist {} (alwaysOutputData). Alles andere ist ein Fehler-Eintrag.
@@ -722,14 +755,14 @@ const sendTelegram = node({
   output: [{ json: { ok: true } }]
 });
 
-const note = sticky('## StepSales – Tagesbericht (#64, #223, #224)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\n#224: Hinweis „Aktiv ohne Testlauf“ (warn): Eine Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (Anrufe mit Testdaten, gleiche Kampagne, gleicher Einsatz, gleiche Version). Ein Hinweis je Leitfaden, einmal je Kampagne, Einsatz und Version im Fehler-Log. Ebenso „Kampagnentext …“, „Aktionstext …“ und „Rückruf-Text ohne Testlauf“ je Textversion (aus dem Wortlaut gerechnet, steht nach „+“ in Anrufe.Prompt-Version).\nTestbetrieb: Der Bericht nennt ihn mit Grund, wie der Dispatcher: Config.test_mode, kein anbietbarer Kanal (#219), Config.anzeigenummer. Sind die Kanäle nicht lesbar, sagt er das.\n#233: Kosten der Anrufe im Zeitraum (Dauer × Config.kosten_*_usd_je_min) und Monatsbudget je Anbieter (Config.budget_*): 🟡 ab der ersten, 🟠 ab der zweiten Stufe (Config.budget_warnstufen_prozent, Vorgabe 60,85), 🔴 ab 100 %. Ohne Preis oder Budget in Config keine Zeile.', [daily, buildReport], { color: 4 });
+const note = sticky('## StepSales – Tagesbericht (#64, #223, #224)\nMo–Fr 07:30 (Europe/Berlin): Kennzahlen des Vortags (montags Fr–So) aus Airtable – Anrufe, Ergebnisse, Ø Gesprächsdauer, Angebote, Zahlungen, Fehler – per Telegram (Config.telegram_chat_id) und E-Mail (Config.alarm_email).\nTestdaten werden getrennt gezählt. Issue-Stand meldet die tägliche Prüfung (Claude).\n#223: je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums; Hinweise „Kampagne endet bald“ (Config.kampagne_ende_warn_tage), „Aktion läuft aus“ (Config.aktion_ende_warn_tage), „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“. Neue Hinweise kommen einmal ins Fehler-Log (Upsert über Kurztext); „Leitfaden fehlt“ und „Kampagne ungültig“ sind error und gehen damit einmal über „Alert“. Sonst liest der Workflow nur.\n#224: Hinweis „Aktiv ohne Testlauf“ (warn): Eine Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (Anrufe mit Testdaten, gleiche Kampagne, gleicher Einsatz, gleiche Version). Ein Hinweis je Leitfaden, einmal je Kampagne, Einsatz und Version im Fehler-Log. Ebenso „Kampagnentext …“, „Aktionstext …“ und „Rückruf-Text ohne Testlauf“ je Textversion (aus dem Wortlaut gerechnet, steht nach „+“ in Anrufe.Prompt-Version).\nTestbetrieb: Der Bericht nennt ihn mit Grund, wie der Dispatcher: Config.test_mode, kein anbietbarer Kanal (#219), Config.anzeigenummer. Sind die Kanäle nicht lesbar, sagt er das.\n#233: Kosten der Anrufe im Zeitraum (Dauer × Config.kosten_*_usd_je_min) und Monatsbudget je Anbieter (Config.budget_*): 🟡 ab der ersten, 🟠 ab der zweiten Stufe (Config.budget_warnstufen_prozent, Vorgabe 60,85), 🔴 ab 100 %. Ohne Preis oder Budget in Config keine Zeile.\n#611: Offene Fragen aus Anrufe.Offene Fragen im Zeitraum, je Frage einmal, höchstens 10, vollständig; Links und Nummern entfernt der Agent/Agent-Tools, E-Mail-Adressen bleiben im Klartext.', [daily, buildReport], { color: 4 });
 
 // Der Bericht geht in beiden Fällen raus; die Sende-Nodes lesen aus „Build report“, nicht aus dem Vorgänger.
 const sendBranch = sendMail.to(hasTelegram.onTrue(sendTelegram));
 
 export default workflow('stepsales-tagesbericht', 'StepSales – Tagesbericht')
   .add(daily)
-  .to(reportWindow.to(loadConfig.to(findCalls.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findOfferable.to(findTestCalls.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
+  .to(reportWindow.to(loadConfig.to(findCalls.to(findOpenQuestions.to(findOffers.to(findPayments.to(paidOfferFilter.to(findPaidOffers.to(findErrors.to(findCampaigns.to(findGuides.to(findActions.to(findDialableLeads.to(findOfferable.to(findTestCalls.to(budgetWindow.to(findMonthCalls.to(findMonthRuns.to(findMonthPayments.to(buildReport.to(noticePayload.to(hasNotices
     .onTrue(writeNotices.to(sendBranch))
-    .onFalse(sendBranch))))))))))))))))))))))
+    .onFalse(sendBranch)))))))))))))))))))))))
   .add(note);
