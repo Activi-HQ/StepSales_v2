@@ -15,7 +15,9 @@ Freigabe je Schritt: Adel im Chat, 2026-12-24 („bestätige“). Uhrzeiten in E
 | Dispatcher `24V2NkLhWgBrSgWW`, aktiv | `26bf6a30-c51c-4924-a06d-9e8fda0862ed` | `08ff7306-fb26-4026-8d0e-deb8a59356a6`, veröffentlicht 10:53 Uhr | Code 9/9, Nodes 35/35, Verbindungen 34/34, Gruppen 5/5, Notiz 1/1; nur Hinweise (`notes`) an vier Nodes fehlen |
 | Inbound `jkSywgFAkTd5nmuJ`, aktiv | `8d1a1596-154b-4fab-a608-38a0ca13995d` | `04cecbe7-c273-4218-a8f4-1cf16ee59ac7`, veröffentlicht 10:53 Uhr | Code 12/12, Nodes 37/37, Verbindungen 41/41, Notiz 1/1; Abweichungen ohne Wirkung wie oben, dazu die vier Gruppen, die es nur in n8n gibt |
 
-**Quelltext weiter als n8n seit #640 (2026-12-24):** Agent-Tools, Node „Outcome: decide“ (Zweittermin bleibt nach dem Auflegen stehen; kein neuer Kaltanruf nach Kaufzusage oder Rechnung). Übernahme braucht ein eigenes „bestätige“.
+**Agent-Tools danach auf `main` `0bb7e87` (#640, „bestätige“ Adel, Chat, 2026-12-24):** veröffentlicht 13:20 Uhr, Version `d090d3d7-df54-4831-b959-0d6518b20470`, Rückweg `26c6f6d2-dbe8-46db-bb71-77d30d888cb6`. Geändert ist nur der Code in „Outcome: decide“ (Zweittermin bleibt nach dem Auflegen stehen), per `update_workflow` mit einer Operation. `compare_export.mjs`: Code 30/30, sonst wie in der Tabelle. Geprüft mit `test_workflow` und erfundenen Daten: `no_answer` mit `Versuche` 0 lässt den Termin stehen, mit `Versuche` 1 wird neu geplant. Nicht geprüft: `validate_workflow` und ein echter Anruf.
+
+**Quelltext weiter als n8n seit #640, zweiter Fix (2026-12-24):** Agent-Tools, Node „Outcome: decide“ (kein neuer Kaltanruf nach Kaufzusage oder Rechnung). Übernahme braucht ein eigenes „bestätige“.
 
 Drei inaktive Workflows, Quelltext von `main` `3d4fa38` (Workflow-Quelltext gleich `c960d6b`), 11:03 bis 11:07 Uhr. Nicht veröffentlicht, nicht aktiviert, kein Lauf:
 
