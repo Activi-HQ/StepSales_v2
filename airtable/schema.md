@@ -310,7 +310,7 @@ Regeln:
     | Leads, zusätzlich seit #212 | `Kampagne` |
     | Kampagnen (seit #212; für die Seite „Kampagnen“ seit #222 alle Kampagnen) | `Kampagne`, `Kampagnen-ID`, `Status`, `Start`, `Ende`, `Priorität`, `Anteil Leitungen %`, `Tageslimit Anrufe`, `Rechtsgrundlage`, `Testdaten` |
     | Anrufe, zusätzlich seit #222 (Seite „Kampagnen“, Historie eines Leads) | `Kampagne`, `Lead`, `Dauer Sek`, `Typ` |
-    | Seit #524 für „jetzt wählbar“ wie im Dispatcher (Übersicht) | Anrufe: `Kampagne` (Tageslimit je Kampagne). Kampagnen: `Produkt`, `Ziel` (nur Prüfung der Pflichtangaben wie `campaignOk`; der Inhalt wird nicht behalten) |
+    | Seit #524 für „jetzt wählbar“ wie im Dispatcher (Übersicht) | Anrufe: `Kampagne` (Tageslimit je Kampagne). Kampagnen: `Produkt`, `Ziel`, seit #243 `Rufnummer`, `SIP-Trunk` (nur Prüfung der Pflichtangaben wie `campaignOk`; der Inhalt wird nicht behalten) |
     | Angebote, zusätzlich seit #222 | `Kampagne`, `Lead` |
     | Zahlungen, zusätzlich seit #222 | `Angebot`, `Lead` |
     | Aktionen (seit #222) | `Aktion`, `Kampagne`, `Aktiv`, `Prozent`, `Art`, `Gilt für`, `Gültig von`, `Gültig bis` |
@@ -484,6 +484,8 @@ Ein Datensatz je Kampagne: Zeitraum, Priorität, Grenzen, Status. Schreibt: Owne
 | Rechtsgrundlage | Single select | Werte: `uwg7_b2b_presumed_consent_job_ad`. Gleiche Werte wie `Leads.Rechtsgrundlage`. Leer = es wird nicht gewählt. Ein neuer Wert braucht eine Entscheidung des Owners |
 | Inbound-Bezug | Text, mehrzeilig | Worauf sich die Agentin bei einem Rückruf bezieht (#214). Ergänzt gegenüber ADR-0028 |
 | Inbound-Hinweise | Text, mehrzeilig | Eine Zeile je Hinweis für eingehende Anrufe (#214). Ergänzt gegenüber ADR-0028 |
+| Rufnummer | Text | **Vorschlag #243, in Airtable noch nicht angelegt** (Platzhalter-ID in `schema.json`). Eigene Nummer der Kampagne in E.164 (`+49…`, ohne Leerzeichen): Absendernummer beim Wählen, und ein Rückruf auf diese Nummer gehört zu dieser Kampagne. Leer = gemeinsame Nummer (`Config.anzeigenummer`) |
+| SIP-Trunk | Text | **Vorschlag #243, in Airtable noch nicht angelegt.** ID des LiveKit-Outbound-Trunks (`ST_…`), der die Rufnummer trägt. Nur zusammen mit `Rufnummer`: Ist nur eines gesetzt oder ungültig, wird für die Kampagne nicht gewählt |
 | Läuft gerade | Formel | Nur Anzeige. n8n rechnet selbst mit `Config.timezone`. Formel ist ein Entwurf und wird beim Anlegen geprüft. Formel: `IF(AND({Status} = 'Aktiv', {Start}, {Start} <= TODAY(), OR(NOT({Ende}), {Ende} >= TODAY())), 'ja', 'nein')` |
 | Aufnahme-Datei | Anhang (`fldzLziJ9Z83W5ZcT`) | Importierte Aufnahme-Datei als JSON; schreibt nur der Kampagnen-Import (#245, unten) |
 | Testdaten | Checkbox | Wie in den anderen Tabellen |
@@ -617,7 +619,7 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 
 ### Bewusst nicht in diesem Schritt
 
-- Rufnummer je Kampagne: #243. Auftritt: Beide Kampagnen laufen als StepSales (Entscheidung Denis, 2026-12-22).
+- Auftritt: Beide Kampagnen laufen als StepSales (Entscheidung Denis, 2026-12-22).
 - Mail-Vorlagen je Kampagne: #231, siehe Abschnitt „Mail-Vorlagen und Follow-ups je Kampagne“ unten (Vorschlag, noch nicht angelegt).
 - Eigene Produktliste für Kampagnen ohne Kanal-Katalog: erst mit einer Kampagne, die sie braucht.
 - Verknüpfung `Leads.Leitfaden`: nicht angelegt (#215). Der Dispatcher wählt den Leitfaden bei jedem Anruf aus Kampagne und `Leads.Strategie` (#212); ein fester Leitfaden am Lead würde eine neue Version nicht übernehmen.
@@ -663,7 +665,7 @@ Der „Tagesbericht“ liest für die Kennzahlen und Hinweise je Kampagne nur di
 
 | Tabelle | Felder | Wofür |
 |---|---|---|
-| Kampagnen | `Kampagne`, `Kampagnen-ID`, `Status`, `Ziel`, `Produkt`, `Start`, `Ende`, `Priorität`, `Rechtsgrundlage`, `Testdaten`, `Inbound-Bezug`, `Inbound-Hinweise` | Zustand („läuft“ wie im Dispatcher), Reihenfolge, Hinweise „Kampagne endet bald“ und „Kampagne ungültig“. `Ziel` und `Produkt` nur für die Gültigkeitsprüfung des Dispatchers (`campaignOk`: vorhanden, nicht zu lang) und mit den zwei Inbound-Feldern für die Textversion (#224); ihr Inhalt steht nie im Bericht oder im Fehler-Log |
+| Kampagnen | `Kampagne`, `Kampagnen-ID`, `Status`, `Ziel`, `Produkt`, `Start`, `Ende`, `Priorität`, `Rechtsgrundlage`, `Testdaten`, `Inbound-Bezug`, `Inbound-Hinweise`, `Rufnummer`, `SIP-Trunk` (#243) | Zustand („läuft“ wie im Dispatcher), Reihenfolge, Hinweise „Kampagne endet bald“ und „Kampagne ungültig“. `Ziel` und `Produkt` nur für die Gültigkeitsprüfung des Dispatchers (`campaignOk`: vorhanden, nicht zu lang) und mit den zwei Inbound-Feldern für die Textversion (#224); ihr Inhalt steht nie im Bericht oder im Fehler-Log |
 | Leitfäden (Status `Aktiv` oder `Test`) | dieselben zwölf Felder wie der Dispatcher: `Leitfaden`, `Kampagne`, `Einsatz`, `Ziel`, `Einstieg`, `Fragen`, `Positionierung`, `Einwände`, `Verboten`, `Rabatt-Modus`, `Version`, `Status` | Hinweis „Leitfaden fehlt“ mit derselben Prüfung wie beim Wählen |
 | Aktionen (nur `Aktiv`) | `Aktion`, `Kampagne`, `Aktiv`, `Gültig von`, `Gültig bis`, `Info für die Agentin`, `Gilt für`, `Portal`, `Priorität` | Hinweis „Aktion läuft aus“; die letzten vier für „Aktionstext ohne Testlauf“ (#224), der Text steht nie im Bericht |
 | Leads (wählbar laut Formel des Dispatchers, ohne Zeitpunkt) | `Kampagne`, `Testdaten`, `Versuche`, `Strategie`; in der Formel dazu `Wählbar`, `DNC`, `Telefon` (nur „vorhanden“), `Eligibility Status`, `Status` | Zahl der wählbaren Leads je Kampagne, Hinweise „Kampagne ohne wählbare Leads“ und „Leitfaden fehlt“ |
@@ -681,7 +683,7 @@ Der Bericht **schreibt** nur ins `Fehler-Log`, per Upsert über `Kurztext` (wie 
 | Aktion läuft aus | `Aktion läuft aus · <Datensatz-ID der Aktion> · <Gültig bis>` | `warn` | Aktion `Aktiv`, begonnen, `Gültig bis` in höchstens `Config.aktion_ende_warn_tage` Tagen. Einmal je Aktion und Enddatum |
 | Kampagne ohne wählbare Leads | `Kampagne ohne wählbare Leads · <Kampagnen-ID> · <Tag, an dem es auffiel>` | `warn` | kein echter Lead der Kampagne ist wählbar (Testdaten-Leads zählen nicht) |
 | Leitfaden fehlt | `Leitfaden fehlt · <Kampagnen-ID> · <Tag, an dem es auffiel>` | `error` | die Kampagne hat keinen gültigen Leitfaden im Status `Aktiv`, oder wählbare Leads haben keinen (Prüfung `pickGuide` des Dispatchers) |
-| Kampagne ungültig | `Kampagne ungültig · <Kampagnen-ID> · <Tag, an dem es auffiel>` | `error` | eine Pflichtangabe der Kampagne fehlt oder ist ungültig (Prüfung `campaignOk` des Dispatchers: `Kampagnen-ID`, `Kampagne`, `Produkt`, `Ziel`); der Dispatcher wählt dann keinen ihrer Leads. Die Meldung nennt, welche Angabe betroffen ist, nie ihren Inhalt. Für diese Kampagne entfallen die Hinweise zu Leitfaden und Leads |
+| Kampagne ungültig | `Kampagne ungültig · <Kampagnen-ID> · <Tag, an dem es auffiel>` | `error` | eine Pflichtangabe der Kampagne fehlt oder ist ungültig (Prüfung `campaignOk` des Dispatchers: `Kampagnen-ID`, `Kampagne`, `Produkt`, `Ziel`, `Rufnummer` nur zusammen mit `SIP-Trunk`); der Dispatcher wählt dann keinen ihrer Leads. Die Meldung nennt, welche Angabe betroffen ist, nie ihren Inhalt. Für diese Kampagne entfallen die Hinweise zu Leitfaden und Leads |
 | Aktiv ohne Testlauf (#224) | `Aktiv ohne Testlauf · <Kampagnen-ID> · <Einsatz> <Version>` | `warn` | zu einem Leitfaden, den echte Leads heute bekämen (je `Einsatz` die höchste aktive Version, `pickGuide` des Dispatchers), gibt es keinen Anruf mit `Testdaten`, derselben Kampagne, demselben Einsatz (`Anrufe.Strategie`) und derselben `Prompt-Version`, der ein Gespräch war. Ein Hinweis je Leitfaden, einmal je Kampagne, Einsatz und Version. Ob der Testlauf bestanden ist, steht nicht in Airtable ([`docs/kampagnen/STATUS-REGELN.md`](../docs/kampagnen/STATUS-REGELN.md), Abschnitt 5) |
 | Kampagnentext, Aktionstext, Rückruf-Text ohne Testlauf (#224, Quelltext, noch nicht in n8n) | `<Titel> · <Kampagnen-ID> · <Kennung>` | `warn` | zur aktuellen Textversion (`k…`, `a…`, `i…`) gibt es keinen Testanruf mit Gespräch; beim Rückruf-Text nur, wenn die Kampagne eigene hat, und nur ein eingehender Testanruf zählt. Einmal je Kampagne und Kennung ([`STATUS-REGELN.md`](../docs/kampagnen/STATUS-REGELN.md), Abschnitte 5 und 6) |
 
@@ -867,7 +869,7 @@ Eine Zeile je Monatslauf. Schreibt: Monatslauf. Liest: Dashboard (#284).
 | kanal_max_rabatt_prozent | **In Airtable gelöscht am 2026-12-22** (Freigabe Denis, Chat, 18:36 Uhr, #438); seit #460 von keinem Workflow gelesen (Höchstrabatt steht je Kanal in `Kanäle.Max Rabatt %`). Letzter Wert: 10 | Bis #460: höchster Rabatt auf Kanal-Angebote (#136 Schritt 5), gelesen von `create_offer` mit `kanal_ids`; leer → `default_max_rabatt_prozent`, sonst 10. Vorläufig 10 (Adel, 2026-12-07). |
 | firma_name | StepSales | |
 | agent_persona | Lena Berger | |
-| anzeigenummer | *(gesetzt; Wert steht nur in Airtable)* | Berliner Festnetznummer, Issue #9. Ohne Wert bleibt der Dispatcher im Testbetrieb. Eigene Nummer je Kampagne: #243 |
+| anzeigenummer | *(gesetzt; Wert steht nur in Airtable)* | Berliner Festnetznummer, Issue #9. Ohne Wert bleibt der Dispatcher im Testbetrieb. Eigene Nummer je Kampagne: `Kampagnen.Rufnummer` (#243) |
 | mail_dienst | gmail | ADR-0010 |
 | absender_name | Lena Berger \| StepSales | |
 | absender_adresse | *(Adresse des Owners, steht nur in Airtable)* | Issue #1 |

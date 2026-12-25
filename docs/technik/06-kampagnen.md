@@ -22,7 +22,7 @@ Es bleiben dieselben Agents. Ein Lead gehört zu genau einer Kampagne.
 
 | Tabelle | Ein Datensatz ist | Wichtigste Felder |
 | --- | --- | --- |
-| `Kampagnen` | eine Kampagne | `Kampagnen-ID`, `Status`, `Produkt`, `Ziel`, `Start`, `Ende`, `Priorität`, `Anteil Leitungen %`, `Tageslimit Anrufe`, `Rechtsgrundlage`, `Inbound-Bezug`, `Inbound-Hinweise` |
+| `Kampagnen` | eine Kampagne | `Kampagnen-ID`, `Status`, `Produkt`, `Ziel`, `Start`, `Ende`, `Priorität`, `Anteil Leitungen %`, `Tageslimit Anrufe`, `Rechtsgrundlage`, `Inbound-Bezug`, `Inbound-Hinweise`, `Rufnummer` und `SIP-Trunk` (#243, noch nicht angelegt) |
 | `Leitfäden` | das Vorgehen der Agentin für einen Fall (`Einsatz`) | `Einsatz`, `Ziel`, `Einstieg`, `Fragen`, `Positionierung`, `Einwände`, `Verboten`, `Rabatt-Modus`, `Version`, `Status` |
 | `Lead-Regeln` | eine Regel, welche Firmen in die Kampagne kommen und wie gesucht wird | `Quellen`, Alter der Anzeige von und bis, Firmengröße von und bis, `Max Anzeigen je Firma`, `Zusätzliche Ausschlüsse`, `Lieferant`, `Limit Anzeigen je Lauf`, `Scraping aktiv` |
 | `Aktionen` | ein benannter Rabatt mit Zeitraum | `Prozent`, `Art`, `Gültig von`, `Gültig bis`, `Gilt für`, `Priorität`, `Info für die Agentin` |
@@ -136,7 +136,7 @@ Der Dispatcher schreibt am Anruf fest, womit gewählt wurde: `Anrufe.Kampagne`, 
 
 Danach baut `campaign_block` in [`prompts.py`](../../agent/src/stepsales_agent/prompts.py) den Abschnitt `# Kampagne` des Prompts. Die Texte aus Airtable sind Anweisungen des Owners. Sie werden trotzdem auf eine Zeile ohne Strukturzeichen gebracht, damit sie keine Überschriften des Basis-Prompts vortäuschen. Der Block sagt ausdrücklich, dass alle Regeln des Basis-Prompts weiter gelten und vorgehen. Die vier Verbote für alle Kampagnen (`COMMON_PROHIBITED`) hängt der Code immer an.
 
-**Eingehend.** Die Metadaten tragen kein `campaign`. Nach der Zuordnung des Anrufers liefern `lookup_caller` und `link_inbound_call` das Feld `kampagne` im selben Format, dazu `inbound_bezug` und `inbound_hinweise` ([`inbound-webhook.md`](../contracts/inbound-webhook.md)). Ungültig oder leer heißt: neutraler Inbound-Ablauf, kein Abbruch, denn der Kunde hat selbst angerufen. Bei DNC gibt es keinen Kampagnen-Block.
+**Eingehend.** Die Metadaten tragen kein `campaign`. Nach der Zuordnung des Anrufers liefern `lookup_caller` und `link_inbound_call` das Feld `kampagne` im selben Format, dazu `inbound_bezug` und `inbound_hinweise` ([`inbound-webhook.md`](../contracts/inbound-webhook.md)). Ungültig oder leer heißt: neutraler Inbound-Ablauf, kein Abbruch, denn der Kunde hat selbst angerufen. Bei DNC gibt es keinen Kampagnen-Block. Gehört die angerufene Nummer genau einer Kampagne, bestimmt sie die Kampagne des Gesprächs (#243).
 
 **Web-Test.** Der Browser-Test nutzt keinen Datensatz aus Airtable, sondern den Entwurf von Kampagne 1 aus dem Code (`strategies.campaign_from_strategy`).
 
@@ -188,7 +188,7 @@ Der Ordner [`docs/kampagnen/`](../kampagnen/README.md) enthält die Checkliste a
 
 ## Offen
 
-Nicht entschiedene Punkte stehen in [ADR-0028](../adr/0028-kampagnen-modell.md), Abschnitt „Offen“ (unter anderem: Rechtsgrundlage für ältere Anzeigen, Rufnummer je Kampagne), und in `schema.md`, „Offen und Annahmen“.
+Nicht entschiedene Punkte stehen in [ADR-0028](../adr/0028-kampagnen-modell.md), Abschnitt „Offen“ (unter anderem: Rechtsgrundlage für ältere Anzeigen), und in `schema.md`, „Offen und Annahmen“.
 
 ## Tests
 

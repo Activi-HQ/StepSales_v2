@@ -11,7 +11,7 @@ Agent Console: `https://cloud.livekit.io/projects/d_stepsalesv2-walghbs5/agents/
 ## Ablauf eines Anrufs
 
 1. SIP-Dispatch-Regel legt einen Raum an und schickt `stepsales-inbound` hinein.
-2. Agent liest die Anrufernummer (`sip.phoneNumber`). Bis zum Pilot: nur Nummern aus `STEPSALES_INBOUND_TEST_NUMBERS`, sonst sofort auflegen.
+2. Agent liest die Anrufernummer (`sip.phoneNumber`) und die angerufene Nummer (`sip.trunkPhoneNumber`, bestimmt die Kampagne, #243). Bis zum Pilot: nur Nummern aus `STEPSALES_INBOUND_TEST_NUMBERS`, sonst sofort auflegen.
 3. Code fragt n8n `lookup_caller` (Webhook `/webhook/stepsales-inbound`).
 4. Agent meldet sich sofort: Marke, Name, KI-Hinweis, „Was kann ich für Sie tun?“.
 5. Erkannt → Bezug auf den letzten Kontakt. Unklar → Firma/Name erfragen, `link_inbound_call`. Unbekannt → `create_inbound_lead`.

@@ -261,6 +261,9 @@ export function toLead({ id, fields: f }: AirtableRecord, groupOf?: PhoneGroups 
 // Pflichtangaben einer Kampagne: dieselben Grenzen wie campaignOk im Dispatcher („Select calls“) und
 // agent/src/stepsales_agent/campaign.py. Produkt und Ziel werden nur geprüft, nicht behalten.
 const CAMPAIGN_KEY = /^[A-Z0-9_]{3,40}$/;
+// #243: eigene Rufnummer nur zusammen mit ihrem Trunk (`lineOk` im Dispatcher).
+const lineOk = (number: string, trunk: string): boolean => (!number && !trunk)
+  || (/^[+]49[1-9][0-9]{4,12}$/.test(number.trim()) && /^ST_[A-Za-z0-9]{6,40}$/.test(trunk.trim()));
 const okText = (value: string, max: number, required: boolean): boolean => (value.trim() ? value.trim().length <= max : !required);
 
 export const toCampaign = ({ id, fields: f }: AirtableRecord): Campaign => ({
@@ -268,7 +271,8 @@ export const toCampaign = ({ id, fields: f }: AirtableRecord): Campaign => ({
   name: text(f, 'Kampagne'), key: text(f, 'Kampagnen-ID'), priority: numOrNull(f, 'Priorität'),
   lineShare: numOrNull(f, 'Anteil Leitungen %'), dailyLimit: numOrNull(f, 'Tageslimit Anrufe'), test: flag(f, 'Testdaten'),
   complete: CAMPAIGN_KEY.test(text(f, 'Kampagnen-ID').trim()) && okText(text(f, 'Kampagne'), 120, true)
-    && okText(text(f, 'Produkt'), 600, true) && okText(text(f, 'Ziel'), 600, false),
+    && okText(text(f, 'Produkt'), 600, true) && okText(text(f, 'Ziel'), 600, false)
+    && lineOk(text(f, 'Rufnummer'), text(f, 'SIP-Trunk')),
 });
 
 export const toCall = ({ id, fields: f }: AirtableRecord): Call => ({
@@ -357,7 +361,7 @@ export async function loadRaw(client: Client, now: Date): Promise<Raw> {
   // Feste Reihenfolge, damit eine Kürzung bei jedem Abruf dieselben Kampagnen trifft.
   const campaignQuery = {
     // Produkt und Ziel nur für die Prüfung der Pflichtangaben (#524, M21); sie verlassen toCampaign nicht.
-    fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Start', 'Ende', 'Priorität', 'Anteil Leitungen %', 'Tageslimit Anrufe', 'Rechtsgrundlage', 'Testdaten', 'Produkt', 'Ziel'],
+    fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Start', 'Ende', 'Priorität', 'Anteil Leitungen %', 'Tageslimit Anrufe', 'Rechtsgrundlage', 'Testdaten', 'Produkt', 'Ziel', 'Rufnummer', 'SIP-Trunk'],
     sort: [{ field: 'Kampagnen-ID', direction: 'asc' as const }],
     maxPages: MAX_PAGES.campaigns,
   };

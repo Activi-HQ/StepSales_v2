@@ -171,7 +171,7 @@ const findCampaigns = node({
   config: {
     name: 'Find campaigns', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput',
     notes: '#223: alle Kampagnen, feste Feldliste (Ziel und Produkt nur für die Gültigkeitsprüfung des Dispatchers, dazu mit den zwei Inbound-Feldern für die Textversion, #224). Ob eine Kampagne heute läuft, rechnet „Build report“ wie der Dispatcher in Config.timezone. Ein Lesefehler bricht den Bericht nicht ab.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: true, options: { fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Ziel', 'Produkt', 'Start', 'Ende', 'Priorität', 'Rechtsgrundlage', 'Testdaten', 'Inbound-Bezug', 'Inbound-Hinweise'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: true, options: { fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Ziel', 'Produkt', 'Start', 'Ende', 'Priorität', 'Rechtsgrundlage', 'Testdaten', 'Inbound-Bezug', 'Inbound-Hinweise', 'Rufnummer', 'SIP-Trunk'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recKAMPTEST00001', Kampagne: 'TEST Kampagne', 'Kampagnen-ID': 'TEST_KAMPAGNE_1', Status: 'Aktiv', Produkt: 'TEST Produkt', Start: '2026-12-01', Ende: '2026-12-31', Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad' } }]
@@ -452,7 +452,9 @@ const guideOk = (lf) => VERSION.test(str(lf['Version'])) && okText(lf['Leitfaden
   && okLines(lf['Fragen']) && okLines(lf['Verboten']) && okLines(lf['Einwände'])
   && lines(lf['Einwände']).every((x) => { const i = x.indexOf('=>'); return i > 0 && x.slice(i + 2).trim() !== ''; })
   && (!lf['Rabatt-Modus'] || ['nie_als_einstieg', 'aktion_darf_genannt_werden'].includes(lf['Rabatt-Modus']));
-const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false);
+// #243: Eigene Rufnummer nur zusammen mit ihrem Trunk. Beide leer = gemeinsame Nummer; nur eines gesetzt oder ungültig = Kampagne läuft nicht.
+const lineOk = (c) => (!c['Rufnummer'] && !c['SIP-Trunk']) || (/^[+]49[1-9][0-9]{4,12}$/.test(str(c['Rufnummer'])) && /^ST_[A-Za-z0-9]{6,40}$/.test(str(c['SIP-Trunk'])));
+const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false) && lineOk(c);
 // #224: Textversion. Kennung aus dem Wortlaut (FNV-1a, 8 Hex-Zeichen), nicht von Hand gepflegt: Wer einen Text ändert,
 // bekommt ohne Zutun eine neue. k = Produkt und Ziel, a = Hinweis der Aktion, i = Inbound-Bezug und Inbound-Hinweise.
 // Leerraum zählt nicht, weil die Agentin jeden Text auf eine Zeile bringt.
@@ -486,7 +488,7 @@ const pickHint = (c, lead) => {
   return hit.length ? str(hit[0]['Info für die Agentin']) : null;
 };
 // ---- Kopie dispatcher.ts Ende ----
-    return { today: today, dayOf: day, link: link, str: str, campaigns: campaigns, running: running, CID: CID, EINSATZ: EINSATZ, okText: okText, campaignOk: campaignOk, pickGuide: pickGuide, actions: actions, pickHint: pickHint, campaignTextId: campaignTextId, hintTextId: hintTextId, inboundTextId: inboundTextId };
+    return { today: today, dayOf: day, link: link, str: str, campaigns: campaigns, running: running, CID: CID, EINSATZ: EINSATZ, okText: okText, lineOk: lineOk, campaignOk: campaignOk, pickGuide: pickGuide, actions: actions, pickHint: pickHint, campaignTextId: campaignTextId, hintTextId: hintTextId, inboundTextId: inboundTextId };
   })();
   const utc = (iso) => DateTime.fromISO(iso, { zone: 'utc' });
   const daysUntil = (iso) => Math.round(utc(iso).diff(utc(d.today), 'days').days);
@@ -558,10 +560,11 @@ const pickHint = (c, lead) => {
     logEntries.push({ 'Kurztext': key, 'Zeit': nowIso, 'Stufe': level, 'Quelle': 'n8n', 'Workflow': 'StepSales – Tagesbericht', 'Meldung': msg.slice(0, 450), 'Testdaten': c['Testdaten'] === true });
   };
   // Nur für den Wortlaut der Meldung, mit den Bausteinen aus dem Block oben. Passt die Liste einmal nicht zu
-  // campaignOk (leer, obwohl ungültig), nennt die Meldung alle vier Angaben.
+  // campaignOk (leer, obwohl ungültig), nennt die Meldung alle Angaben.
   const badFields = (c) => [
     ['Kampagnen-ID', d.CID.test(d.str(c['Kampagnen-ID']))], ['Name', d.okText(c['Kampagne'], 120, true)],
     ['Produkt', d.okText(c['Produkt'], 600, true)], ['Ziel', d.okText(c['Ziel'], 600, false)],
+    ['Rufnummer und SIP-Trunk', d.lineOk(c)],
   ].filter((x) => !x[1]).map((x) => x[0]);
   // Testbetrieb wie im „Gate“ des Dispatchers und im Dashboard (summary.ts): dann wählt der Dispatcher nur
   // Test-Leads. Drei Gründe: test_mode, kein anbietbarer Kanal (Abfrage wie im Dispatcher, #219),
@@ -588,7 +591,7 @@ const pickHint = (c, lead) => {
     // Ungültige Angaben der Kampagne (campaignOk des Dispatchers): Ursache zuerst, keine Folgehinweise zu Leitfaden
     // und Leads. Die Meldung nennt nur, welche Angabe betroffen ist, nie ihren Inhalt.
     if (!d.campaignOk(c)) {
-      hint(c, 'error', 'Kampagne ungültig', kid(c), '', false, cname(c) + ' hat den Status Aktiv, wird aber nicht gewählt, weil eine Pflichtangabe fehlt oder ungültig ist (' + (badFields(c).join(', ') || 'Kampagnen-ID, Name, Produkt, Ziel') + ').');
+      hint(c, 'error', 'Kampagne ungültig', kid(c), '', false, cname(c) + ' hat den Status Aktiv, wird aber nicht gewählt, weil eine Pflichtangabe fehlt oder ungültig ist (' + (badFields(c).join(', ') || 'Kampagnen-ID, Name, Produkt, Ziel, Rufnummer und SIP-Trunk') + ').');
       return;
     }
     if (guidesOk) {

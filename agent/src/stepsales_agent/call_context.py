@@ -138,6 +138,9 @@ class CallContext:
     context_warnings: tuple[str, ...] = ()
     # ADR-0028 / #210: Pflicht bei ausgehenden Anrufen; Inbound bekommt sie erst mit der Zuordnung.
     campaign: Campaign | None = None
+    # #243: eigene Nummer der Kampagne; beide None = Trunk und Nummer aus der Umgebung
+    sip_number: str | None = None
+    sip_trunk_id: str | None = None
     # #360: optionales Hormon-Modul. Fehlt das Feld oder ist es kein Boolean → aus.
     hormones_enabled: bool = False
     # #640: Gesprächsgrenze aus Config.max_call_seconds; None → STEPSALES_MAX_CALL_SECONDS
@@ -310,6 +313,23 @@ def _parse_lead_intelligence(data: dict) -> dict:
     }
 
 
+# #243: eigene Nummer der Kampagne, gleiche Regeln wie ``lineOk`` im Dispatcher.
+_OWN_NUMBER = re.compile(r"[+]49[1-9][0-9]{4,12}")
+_TRUNK_ID = re.compile(r"ST_[A-Za-z0-9]{6,40}")
+
+
+def _own_line(data: dict) -> tuple[str | None, str | None]:
+    """``sip_number`` und ``sip_trunk_id``: beide leer oder beide gültig, sonst kein Anruf."""
+    number, trunk = data.get("sip_number"), data.get("sip_trunk_id")
+    if number is None and trunk is None:
+        return None, None
+    if not (isinstance(number, str) and _OWN_NUMBER.fullmatch(number)):
+        raise MetadataError("sip_number der Kampagne fehlt oder ist ungültig")
+    if not (isinstance(trunk, str) and _TRUNK_ID.fullmatch(trunk)):
+        raise MetadataError("sip_trunk_id der Kampagne fehlt oder ist ungültig")
+    return number, trunk
+
+
 def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
     """Parst und validiert die Dispatch-Metadaten. Wirft MetadataError statt zu raten."""
     if not raw:
@@ -351,6 +371,7 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
     except CampaignError as exc:
         # fail-closed (ADR-0028): ohne gültigen Leitfaden wird nicht gewählt
         raise MetadataError(str(exc)) from exc
+    sip_number, sip_trunk_id = _own_line(data)
 
     anzeigen_text, anzeigen_url, anzahl, stand, ad_warnings = _parse_ad(lead_raw)
     lead = LeadInfo(
@@ -383,6 +404,8 @@ def parse_metadata(raw: str | None, *, room_name: str) -> CallContext:
         previous_summary=previous_summary,
         test=test,
         campaign=campaign,
+        sip_number=sip_number,
+        sip_trunk_id=sip_trunk_id,
         hormones_enabled=hormones,
         max_call_seconds=max_seconds,
         **intelligence,
