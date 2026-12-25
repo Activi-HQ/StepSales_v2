@@ -12,7 +12,7 @@ Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Nur statische D
 
 Nach dem Deploy geprüft (2026-12-25): alle vier Seiten, Logo und Skripte liefern 200, eine unbekannte Adresse 404; CSP-Kopfzeile gesetzt; kein `Set-Cookie`, im Browser weder Cookies noch `localStorage`; MX (`smtp.google.com`) und SPF unverändert. Nicht geprüft: Testmail an `info@stepsales.net`, Safari und Firefox.
 
-**Offen in Cloudflare:** Die Zone fügt im Browser das Skript von „Web Analytics“ ein (`static.cloudflareinsights.com/beacon.min.js`). Die CSP blockiert es, es wird also nichts geladen und nichts gemessen, die Konsole zeigt dafür einen Fehler. In der Zone abschalten (Analytics & Logs → Web Analytics), damit die Aussage „keine Reichweitenmessung“ nicht nur an der CSP hängt.
+**Cloudflare „Web Analytics“ (RUM) ist für die Zone aus** (2026-12-25, von Claude im Dashboard in der Sitzung von Adel, Auftrag Adel im Chat: Speed → Real user monitoring → „Disable completely“; Anzeige danach: „RUM is currently disabled for this zone“). Vorher fügte die Zone im Browser `static.cloudflareinsights.com/beacon.min.js` ein; die CSP hat es blockiert, gemessen wurde nichts. Nach dem Abschalten geprüft: Startseite und die drei Rechtstexte enthalten kein fremdes Skript mehr, die Konsole ist leer. Rückweg: dort „Exclude EU“ oder „Enable Globally“; dann stimmt „keine Reichweitenmessung“ in der Datenschutzerklärung nur noch wegen der CSP.
 
 ## Seiten
 
