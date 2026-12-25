@@ -14,6 +14,8 @@ export interface AccessEnv {
   TEAM_DOMAIN?: string;
   POLICY_AUD?: string;
   ALLOWED_EMAILS?: string;
+  /** Client-ID des einen Service-Tokens für den Live-Status (#794); fehlt sie, gilt kein Service-Token. */
+  STATUS_CLIENT_ID?: string;
   DEV_NO_AUTH?: string;
 }
 
@@ -95,9 +97,11 @@ export async function authenticate(
   const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
   if (!email) {
     // Cloudflare-Access-Service-Token: type app, leeres sub, common_name ist die Client-ID (…access).
-    // Nur die Status-Adresse nimmt es an; für alles andere bleibt es bei email_missing.
+    // Nur die Status-Adresse nimmt es an, und nur das eine aus STATUS_CLIENT_ID: So lässt auch eine zu weite
+    // Access-Policy kein anderes Service-Token herein. Für alles andere bleibt es bei email_missing.
     const commonName = typeof payload.common_name === 'string' ? payload.common_name : '';
-    const serviceToken = payload.type === 'app' && payload.sub === '' && commonName.endsWith('.access');
+    const expected = (env.STATUS_CLIENT_ID ?? '').trim();
+    const serviceToken = payload.type === 'app' && payload.sub === '' && expected !== '' && commonName === expected;
     if (options.allowService && serviceToken) return { ok: true, email: '', service: true };
     return deny('email_missing');
   }

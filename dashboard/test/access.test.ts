@@ -68,16 +68,18 @@ test('Sprachangabe hinter der Adresse ändert nichts am Zugang', async () => {
 });
 
 test('Service-Token ohne E-Mail gilt nur für die Status-Adresse (#794)', async () => {
+  const env = { ...ENV, STATUS_CLIENT_ID: 'abc123.access' };
   const service = await keys.sign({ type: 'app', common_name: 'abc123.access', sub: '' });
   // Überall sonst (und ohne allowService) bleibt es bei email_missing.
-  assert.deepEqual(await authenticate(request(service), ENV, keys.resolver), { ok: false, status: 403, reason: 'email_missing' });
+  assert.deepEqual(await authenticate(request(service), env, keys.resolver), { ok: false, status: 403, reason: 'email_missing' });
   assert.deepEqual(
-    await authenticate(request(service), ENV, keys.resolver, { allowService: true }),
+    await authenticate(request(service), env, keys.resolver, { allowService: true }),
     { ok: true, email: '', service: true },
   );
-  // Nur echte Service-Token-Formen: type app, leeres sub, Client-ID auf .access.
+  // Nur das eine Service-Token: type app, leeres sub, Client-ID aus STATUS_CLIENT_ID.
   for (const claims of [
     { type: 'app', common_name: 'dienst', sub: '' },
+    { type: 'app', common_name: 'anderes.access', sub: '' },
     { type: 'app', common_name: 'abc123.access' },
     { common_name: 'abc123.access', sub: '' },
     { type: 'org', common_name: 'abc123.access', sub: '' },
@@ -85,16 +87,22 @@ test('Service-Token ohne E-Mail gilt nur für die Status-Adresse (#794)', async 
     { type: 'app', common_name: '', sub: '' },
   ]) {
     assert.deepEqual(
-      await authenticate(request(await keys.sign(claims)), ENV, keys.resolver, { allowService: true }),
+      await authenticate(request(await keys.sign(claims)), env, keys.resolver, { allowService: true }),
       { ok: false, status: 403, reason: 'email_missing' },
       JSON.stringify(claims),
     );
   }
   // Ein normales Personen-Token bleibt unverändert.
   assert.deepEqual(
-    await authenticate(request(await keys.sign()), ENV, keys.resolver, { allowService: true }),
+    await authenticate(request(await keys.sign()), env, keys.resolver, { allowService: true }),
     { ok: true, email: 'denis@example.com' },
   );
+  // Ohne STATUS_CLIENT_ID gilt kein Service-Token, auch nicht mit leerem common_name.
+  for (const STATUS_CLIENT_ID of [undefined, '', ' ']) {
+    for (const token of [service, await keys.sign({ type: 'app', common_name: '', sub: '' })]) {
+      assert.equal((await authenticate(request(token), { ...ENV, STATUS_CLIENT_ID }, keys.resolver, { allowService: true })).ok, false);
+    }
+  }
 });
 
 test('unvollständige Einrichtung sperrt, statt zu öffnen', async () => {

@@ -1,7 +1,8 @@
 // Tests für den Live-Status (#794). Alle Antworten sind nachgestellt und fiktiv.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { beforeEach, test } from 'node:test';
 
+import { resetPacingForTests } from '../src/airtable.ts';
 import { buildStatus, STATUS_CONFIG_KEYS } from '../src/status.ts';
 
 const NOW = new Date('2026-12-25T06:00:00.000Z');
@@ -14,8 +15,9 @@ const ENV = {
   N8N_NAME_PREFIX: 'StepSales',
 };
 
+beforeEach(() => resetPacingForTests(() => Date.now()));
+
 interface World {
-  github?: number | 'throw';
   n8n?: number | 'throw';
   airtable?: number | 'throw';
 }
@@ -25,18 +27,6 @@ function mockFetch(world: World = {}) {
   const fetchImpl = (async (raw: string) => {
     calls.push(raw);
     const url = new URL(raw);
-    if (url.host === 'api.github.com') {
-      if (world.github === 'throw') throw new Error('offline');
-      if (typeof world.github === 'number') return new Response('nein', { status: world.github });
-      if (url.pathname.endsWith('/commits/main')) return Response.json({ sha: 'abcdef1234567890abcdef1234567890abcdef12' });
-      return Response.json([
-        { number: 1, labels: [{ name: 'Backlog 1' }, { name: 'prio:p0' }] },
-        { number: 2, labels: [{ name: 'Backlog 1' }] },
-        { number: 3, labels: [{ name: 'Backlog 2' }] },
-        { number: 4, labels: [{ name: 'Backlog 1' }], pull_request: {} },
-        { number: 5, labels: [] },
-      ]);
-    }
     if (url.host === 'n8n.test') {
       if (world.n8n === 'throw') throw new Error('offline');
       if (typeof world.n8n === 'number') return new Response('nein', { status: world.n8n });
@@ -67,14 +57,12 @@ test('Live-Status enthält die festen Werte, ohne verbotene Daten', async () => 
   const text = await buildStatus(ENV, fetchImpl, NOW);
   assert.match(text, /^# Live-Status\n/);
   assert.match(text, /Stand: 2026-12-25T06:00:00\.000Z/);
-  assert.match(text, /main: `abcdef12`/);
   assert.match(text, /## n8n\nAktiv \(2\):\n- Dispatcher — 1de0ab9f\n- Inbound — 3f8b489a\n\nInaktiv \(1\):\n- Zahlung — 16cfde6f/);
   for (const key of STATUS_CONFIG_KEYS) assert.ok(text.includes(`- ${key}:`), key);
   assert.match(text, /- dial_enabled: false/);
   assert.match(text, /- leads_nur_testdaten: \(fehlt\)/);
-  assert.match(text, /## Offene Issues\n- Backlog 1: 2\n- Backlog 2: 1\n- ohne Backlog: 1/);
-  assert.ok(text.split('\n').length <= 60, 'etwa 40 Zeilen');
-  for (const secret of ['airtable-test-token', 'n8n-test-key', 'geheim@example.com', 'absender_adresse', 'max_parallel_calls', 'abcdef1234567890abcdef']) {
+  assert.ok(text.split('\n').length <= 60, 'höchstens 60 Zeilen');
+  for (const secret of ['airtable-test-token', 'n8n-test-key', 'geheim@example.com', 'absender_adresse', 'max_parallel_calls']) {
     assert.ok(!text.includes(secret), secret);
   }
 });
@@ -84,15 +72,12 @@ test('Ausfall eines Systems ergibt „nicht gelesen“, nie einen alten Wert', a
   const first = await buildStatus(ENV, fetchImpl, NOW);
   assert.match(first, /- Dispatcher — 1de0ab9f/);
 
-  const broken = mockFetch({ github: 500, n8n: 'throw', airtable: 403 });
+  const broken = mockFetch({ n8n: 'throw', airtable: 403 });
   const text = await buildStatus(ENV, broken.fetchImpl, new Date(NOW.getTime() + 60_000));
-  assert.match(text, /main: nicht gelesen/);
   assert.match(text, /## n8n\nnicht gelesen \(unreachable\)/);
   assert.match(text, /## Config\nnicht gelesen \(auth\)/);
-  assert.match(text, /## Offene Issues\nnicht gelesen \(error\)/);
-  assert.ok(!text.includes('# Dispatcher'));
+  assert.ok(!text.includes('- Dispatcher'));
   assert.ok(!text.includes('1de0ab9f'));
-  assert.ok(!text.includes('Backlog 1:'));
 });
 
 test('nur eine Quelle fällt aus: die übrigen bleiben lesbar', async () => {
@@ -100,7 +85,6 @@ test('nur eine Quelle fällt aus: die übrigen bleiben lesbar', async () => {
   const text = await buildStatus(ENV, fetchImpl, NOW);
   assert.match(text, /## n8n\nAktiv \(2\):/);
   assert.match(text, /## Config\nnicht gelesen \(rate_limit\)/);
-  assert.match(text, /## Offene Issues\n- Backlog 1: 2/);
 });
 
 test('nicht eingerichtete Quellen stehen als nicht gelesen im Text', async () => {
@@ -108,4 +92,25 @@ test('nicht eingerichtete Quellen stehen als nicht gelesen im Text', async () =>
   const text = await buildStatus({ AIRTABLE_API_URL: 'https://airtable.test' }, fetchImpl, NOW);
   assert.match(text, /## n8n\nnicht gelesen \(not_configured\)/);
   assert.match(text, /## Config\nnicht gelesen \(not_configured\)/);
+});
+
+test('Airtable: der Live-Status hält den gemeinsamen Mindestabstand ein', async () => {
+  resetPacingForTests();
+  const { fetchImpl } = mockFetch();
+  const waits: number[] = [];
+  const sleep = async (ms: number) => { waits.push(ms); };
+  await buildStatus(ENV, fetchImpl, NOW, sleep);
+  await buildStatus(ENV, fetchImpl, NOW, sleep);
+  assert.deepEqual(waits, [350]);
+});
+
+test('n8n: weitere Seiten werden gelesen; endet die Liste nicht, steht dort nicht gelesen', async () => {
+  const page = (cursor: string | null, endless = false) => {
+    const second = cursor !== null;
+    return { data: [{ id: second ? 'w2' : 'w1', name: second ? 'StepSales – Zweite' : 'StepSales – Erste', active: true, versionId: 'aaaabbbb-1' }], nextCursor: endless || !second ? 'c/2' : null };
+  };
+  const only = { N8N_API_URL: ENV.N8N_API_URL, N8N_API_KEY: ENV.N8N_API_KEY, N8N_NAME_PREFIX: ENV.N8N_NAME_PREFIX };
+  const serve = (endless: boolean) => (async (raw: string) => Response.json(page(new URL(raw).searchParams.get('cursor'), endless))) as unknown as typeof fetch;
+  assert.match(await buildStatus(only, serve(false), NOW), /Aktiv \(2\):\n- Erste — aaaabbbb\n- Zweite — aaaabbbb/);
+  assert.match(await buildStatus(only, serve(true), NOW), /## n8n\nnicht gelesen \(error\)/);
 });

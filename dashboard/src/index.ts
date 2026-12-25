@@ -326,7 +326,7 @@ export async function handle(request: Request, env: Env, deps: Deps = {}): Promi
       return respond('Nur lesender Zugriff.', { status: 405, headers: { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' } });
     }
     const now = (deps.now ?? (() => new Date()))();
-    const markdown = await buildStatus(env as unknown as StatusEnv, deps.fetchImpl ?? fetch, now);
+    const markdown = await buildStatus(env as unknown as StatusEnv, deps.fetchImpl ?? fetch, now, deps.sleep);
     return respond(request.method === 'HEAD' ? null : markdown, {
       status: 200,
       headers: { 'Content-Type': 'text/markdown; charset=utf-8' },

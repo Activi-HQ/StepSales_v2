@@ -19,19 +19,12 @@ function setup() {
     N8N_API_URL: 'https://n8n.test',
     N8N_API_KEY: 'n8n-test-key',
     N8N_NAME_PREFIX: 'StepSales',
+    STATUS_CLIENT_ID: 'abc123.access',
   });
   const calls: string[] = [];
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     calls.push(url.host + url.pathname);
-    if (url.host === 'api.github.com') {
-      if (url.pathname.endsWith('/commits/main')) return Response.json({ sha: 'fedcba9876543210fedcba9876543210fedcba98' });
-      return Response.json([
-        { number: 1, labels: [{ name: 'Backlog 1' }] },
-        { number: 2, labels: [{ name: 'Backlog 1' }] },
-        { number: 3, labels: [{ name: 'Backlog 7' }] },
-      ]);
-    }
     if (url.host === 'n8n.test') {
       return Response.json({ data: [
         { id: 'w1', name: 'StepSales – Dispatcher', active: true, versionId: '1de0ab9f-aaaa' },
@@ -59,13 +52,13 @@ test('Service-Token erreicht nur /api/status, nicht die übrigen Adressen', asyn
   assert.equal(ok.headers.get('cache-control'), 'no-store');
   const text = await ok.text();
   assert.match(text, /^# Live-Status\n/);
-  assert.match(text, /main: `fedcba98`/);
   assert.match(text, /- Dispatcher — 1de0ab9f/);
   assert.match(text, /- Inbound — 3f8b489a/);
-  assert.match(text, /## Offene Issues\n- Backlog 1: 2\n- Backlog 7: 1/);
   assert.ok(!text.includes('n8n-test-key') && !text.includes('test-token-kein-echter'));
 
   const callsAfterStatus = t.calls.length;
+  const other = await keys.sign({ type: 'app', common_name: 'anderes.access', sub: '' });
+  assert.equal((await t.request('/api/status', other)).status, 403, 'fremdes Service-Token');
   for (const path of ['/', '/api/summary', '/api/live', '/api/me', '/api/control/options']) {
     const denied = await t.request(path, service);
     assert.equal(denied.status, 403, path);
