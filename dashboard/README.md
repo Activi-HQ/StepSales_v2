@@ -150,7 +150,7 @@ Geschrieben wird nur mit dem eigenen Secret `AIRTABLE_WRITE_TOKEN`, getrennt vom
 
 ## Kampagne aus Datei anlegen (#245)
 
-Nur Quelltext, nicht deployt. Karte auf der Seite „Kampagnen“ (`public/import.js`), Adresse `/api/campaign-import` (`src/campaign-import.ts`), mit demselben Schutz wie die Schalter. Ablauf: Datei wählen, „Prüfen“ (schreibt nichts), Vorschau, Rückfrage, dann „Entwurf anlegen“ oder, wenn es die Kampagne schon als Entwurf gibt, „Fehlendes ergänzen“. Überschreiben gibt es nicht.
+Karte deployt am 2026-12-25; Secrets fehlen, der Workflow in n8n ist inaktiv. Karte auf der Seite „Kampagnen“ (`public/import.js`), Adresse `/api/campaign-import` (`src/campaign-import.ts`), mit demselben Schutz wie die Schalter. Ablauf: Datei wählen, „Prüfen“ (schreibt nichts), Vorschau, Rückfrage, dann „Entwurf anlegen“ oder, wenn es die Kampagne schon als Entwurf gibt, „Fehlendes ergänzen“. Überschreiben gibt es nicht.
 
 Der Worker reicht die Datei an den n8n-Webhook „Kampagnen-Import“ weiter ([Vertrag](../docs/contracts/kampagnen-import.md)); geprüft und geschrieben wird dort. Wer auslöst, kommt aus der Anmeldung (`KAMPAGNEN_IMPORT_PERSONEN`), nie aus der Anfrage. Kommt auf einen Schreiblauf keine lesbare Antwort, heißt es „Ausgang unbekannt“, und vor dem nächsten Schreiben ist eine neue Prüfung nötig. Grenze: Der Knopf ist nur im eigenen Browser gesperrt; zwei Personen dürfen nicht gleichzeitig importieren. Einrichten: Runbook, „Kampagne aus Datei anlegen“.
 
