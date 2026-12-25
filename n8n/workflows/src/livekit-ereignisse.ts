@@ -53,7 +53,7 @@ const hashBody = node({
     onError: 'continueErrorOutput',
     parameters: { action: 'hash', type: 'SHA256', binaryData: true, binaryPropertyName: 'data', dataPropertyName: 'body_sha256', encoding: 'base64' }
   },
-  output: [{ json: { body_sha256: 'abc=' } }]
+  output: [{ json: { room: 'call-TESTLEAD000001-abc123', token: 'eyJ.x.y', body_sha256: 'abc=' } }]
 });
 
 const checkEvent = node({
@@ -64,12 +64,12 @@ const checkEvent = node({
     notes: 'Nur room_finished zu Anrufräumen des Dispatchers (call-…) oder zu Räumen mit dem Merkmal dnc_pending (#532, auch Inbound). Simulationen und andere Räume werden ignoriert.',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `// Läuft vor der Signaturprüfung, weil nur hier das Binary noch da ist (der JWT-Node gibt nur die Claims aus).
+      jsCode: `// Läuft direkt nach dem Webhook, weil nur hier das Binary noch da ist: Der Crypto-Node gibt es nicht weiter,
+// der JWT-Node auch nicht. „Hash body“ braucht es noch, darum geht es hier mit hinaus.
 // Geprüft wird danach in „Check signature“; ohne gültige Signatur passiert nichts.
 const hook = $('LiveKit webhook').first().json || {};
 const token = String((hook.headers && hook.headers.authorization) || '').replace(/^Bearer\\s+/i, '');
-const got = String($input.first().json.body_sha256 || '');
-if (!token || !got) return [];
+if (!token) return [];
 let body = null;
 try { body = JSON.parse((await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8')); } catch (e) { return []; }
 if (!body || body.event !== 'room_finished') return [];
@@ -90,12 +90,12 @@ if (mark) {
   }
 }
 if (!isCall && !dnc) return [];
-const out = { room: isCall ? room : '', token: token, body_sha256: got };
+const out = { room: isCall ? room : '', token: token };
 if (dnc) out.dnc = dnc;
-return [{ json: out }];`
+return [{ json: out, binary: $input.first().binary }];`
     }
   },
-  output: [{ json: { room: 'call-TESTLEAD000001-abc123', token: 'eyJ.x.y', body_sha256: 'abc=' } }]
+  output: [{ json: { room: 'call-TESTLEAD000001-abc123', token: 'eyJ.x.y' } }]
 });
 
 const checkSig = node({
@@ -107,7 +107,7 @@ const checkSig = node({
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const sha = String(($input.first().json || {}).sha256 || '');
-const ev = $('Check event').first().json;
+const ev = $('Hash body').first().json;
 if (!sha || sha !== String(ev.body_sha256 || '')) return [];
 return [{ json: { room: ev.room } }];`
     }
@@ -536,12 +536,12 @@ const dncWriteLog = node({
   output: [{ json: { id: 'recERR000000000002' } }]
 });
 
-const note = sticky('## StepSales – LiveKit-Ereignisse (#201)\nRückfall, wenn ein Anruf ohne Ergebnis endet: Auf room_finished (Signatur und SHA-256 geprüft) wird die Reservierung des Leads freigegeben, der Lead zur Prüfung gesperrt (Wählbar = false), der Anruf auf failed gesetzt und der Dispatcher gestartet.\nNormalfall mit Ergebnis: nichts zu tun (Reservierung ist schon weg).\nReihenfolge (#282): erst Anruf auf failed, dann Lead neu lesen. Ist die Reservierung dann weg, kam log_call_outcome dazwischen: Lead nicht sperren, Fehler-Log (warn) zur Prüfung des Anrufs.\nSperrwunsch (#532): Trägt der Raum das Merkmal dnc_pending und fehlt die Sperre am Lead oder das Ergebnis am Anruf, wird beides nachgetragen (DNC, dnc_requested) und ins Fehler-Log geschrieben (error → Alert).\nIn LiveKit Cloud: Webhook-URL https://n8n.activi.io/webhook/stepsales-livekit, signiert mit dem API-Key der Credential „StepSales LiveKit“.\nAbschalten = Workflow deaktivieren; dann gilt wieder der Ergebnisabgleich (bis 20 Min.).', [hook, hashBody, checkEvent, verifyJwt, checkSig], { color: 4 });
+const note = sticky('## StepSales – LiveKit-Ereignisse (#201)\nRückfall, wenn ein Anruf ohne Ergebnis endet: Auf room_finished (Signatur und SHA-256 geprüft) wird die Reservierung des Leads freigegeben, der Lead zur Prüfung gesperrt (Wählbar = false), der Anruf auf failed gesetzt und der Dispatcher gestartet.\nNormalfall mit Ergebnis: nichts zu tun (Reservierung ist schon weg).\nReihenfolge (#282): erst Anruf auf failed, dann Lead neu lesen. Ist die Reservierung dann weg, kam log_call_outcome dazwischen: Lead nicht sperren, Fehler-Log (warn) zur Prüfung des Anrufs.\nSperrwunsch (#532): Trägt der Raum das Merkmal dnc_pending und fehlt die Sperre am Lead oder das Ergebnis am Anruf, wird beides nachgetragen (DNC, dnc_requested) und ins Fehler-Log geschrieben (error → Alert).\nIn LiveKit Cloud: Webhook-URL https://n8n.activi.io/webhook/stepsales-livekit, signiert mit dem API-Key der Credential „StepSales LiveKit“.\nAbschalten = Workflow deaktivieren; dann gilt wieder der Ergebnisabgleich (bis 20 Min.).', [hook, checkEvent, hashBody, verifyJwt, checkSig], { color: 4 });
 
 export default workflow('stepsales-livekit-ereignisse', 'StepSales – LiveKit-Ereignisse')
   .add(hook)
-  .to(hashBody)
   .to(checkEvent)
+  .to(hashBody)
   .to(verifyJwt)
   .to(checkSig)
   .to(grace)
@@ -579,7 +579,7 @@ export default workflow('stepsales-livekit-ereignisse', 'StepSales – LiveKit-E
   .to(dncWriteLog)
   .to(refill)
   .add(note)
-  .group('Echtheit', [hashBody, checkEvent, verifyJwt, checkSig], { description: 'Prüfsumme, Ereignis- und Raumfilter, JWT, Claim sha256.' })
+  .group('Echtheit', [checkEvent, hashBody, verifyJwt, checkSig], { description: 'Prüfsumme, Ereignis- und Raumfilter, JWT, Claim sha256.' })
   .group('Prüfen', [grace, findLead, findCall, decide, recheckCall, recheckLead, confirmFresh], { description: 'Karenz, Reservierung und Ergebnis lesen, erneut lesen vor dem Schreiben.' })
   .group('Freigeben', [callPayload, hasCall, updateCall, recheckAfterCall, afterCall, isReserved, leadPayload, updateLead, refill, alertPayload, writeAlert], { description: 'Anruf failed, Lead neu lesen (#282), sperren und Dispatcher starten oder Fehler-Log.' })
   .group('Sperrwunsch', [dncPending, dncFindCall, dncFindLeads, dncDecide, dncLeadPayload, dncHasLead, dncLockLead, dncCallPayload, dncHasCall, dncUpdateCall, dncLogPayload, dncWriteLog], { description: 'Merkmal dnc_pending am Raum: fehlende Sperre nachtragen und melden (#532).' });

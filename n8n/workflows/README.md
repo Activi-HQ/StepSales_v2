@@ -28,7 +28,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | Lead-Quellen (Apify) | `7133c0db-8b61-4d07-ac4a-ebd69af589a6` | 3 von 5 – **Quelltext ist weiter als n8n** |
 | Lead-Quellen (TheirStack) | `a3c65203-e818-4599-b856-46368de0c565` | 16 von 16 |
 | Leads aus Firmen | `337a936c-1998-40ad-92fb-688473f9a1ed` | 3 von 3 |
-| LiveKit-Ereignisse | `2fe39083-68e3-423c-81ed-82a64e68f825` | 12 von 12 |
+| LiveKit-Ereignisse | `2fe39083-68e3-423c-81ed-82a64e68f825` | 10 von 12 – **Quelltext ist weiter als n8n** (#532) |
 | Nach Zahlung | `020000ab-0115-4193-965c-057f10e087c3` | 13 von 13 |
 | TheirStack-Import | `f290e499-bebc-486c-ae28-b47487be4171` | 12 von 12 |
 | Transkript ablegen | `95a32724-5945-47fd-b236-5605788112f5` | 2 von 2 |

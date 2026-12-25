@@ -33,7 +33,7 @@ Stand: 2026-12-25 (Übersicht, T7, P6, K5 und R5 nachgezogen; übrige Punkte vom
 | T5 | „Agent-Tools“ mit beiden Fixes für das Auflegen (Zweittermin bleibt, kein Kaltanruf nach Rechnung) in n8n | erledigt | Adel, 2026-12-24 | #640, `n8n/workflows/README.md` |
 | T6 | „Angaben zur Anzeige“ (#499) deployen | erledigt | Adel (Deploy), 2026-12-24 | PR #771, `docs/runbooks/deploy.md` |
 | T7 | „Leads aus Firmen“: Testlauf, danach `leads_nur_testdaten` = `false` | offen; Testlauf bestanden, Schalter folgt beim Go-Live | n8n-Ausführung `225366`, 2026-12-25, 10:30 Uhr | #651, #180 |
-| T8 | Webhook in LiveKit eintragen, „LiveKit-Ereignisse“ veröffentlichen | offen (am 2026-12-24 gelesen: kein Webhook, Workflow inaktiv) | – | #532, #180 |
+| T8 | Webhook in LiveKit eintragen, „LiveKit-Ereignisse“ veröffentlichen | offen (2026-12-25: Workflow veröffentlicht, aber Fehler gefunden, Korrektur noch nicht in n8n; kein Webhook) | – | #532, #180 |
 | T9 | Telegram-Meldung bei „mit einem Menschen sprechen“ im echten Ablauf | entfällt als eigener Test, nie im echten Ablauf geprüft | Denis, 2026-12-24 | #637 |
 | T10 | Preise und Budgets für die Kostenwarnung | nach dem Pilot | Denis, 2026-12-22, 13:29 Uhr | #233 |
 

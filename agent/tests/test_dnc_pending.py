@@ -198,7 +198,7 @@ def _check(src: str, room: str, metadata: Any) -> list[dict[str, Any]]:
     out = run_node(
         extract_js(src, "Check event"),
         nodes={"LiveKit webhook": [{"headers": {"authorization": "eyJ.a.b"}}]},
-        input_json={"body_sha256": "abc="},
+        input_json={},
         binary={"data": json.dumps(body)},
     )
     return [i["json"] for i in out]
@@ -255,9 +255,7 @@ async def test_failed_upgrade_locks_the_lead_and_reaches_the_alert(
 
 def test_without_marker_the_event_stays_as_before(src: str) -> None:
     for metadata in ("", "kein json", "null", {"anderes": 1}, {"dnc_pending": None}):
-        assert _check(src, ROOM, metadata) == [
-            {"room": ROOM, "token": "eyJ.a.b", "body_sha256": "abc="}
-        ]
+        assert _check(src, ROOM, metadata) == [{"room": ROOM, "token": "eyJ.a.b"}]
         assert _check(src, "stepsales-inbound-raum", metadata) == []
 
 

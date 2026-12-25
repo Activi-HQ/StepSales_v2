@@ -449,22 +449,21 @@ def test_livekit_failed_checks_lead_nowhere() -> None:
         assert "credentials:" not in _node(src, name), name
 
 
-def test_livekit_event_without_token_or_hash_is_dropped() -> None:
+def test_livekit_event_without_token_is_dropped() -> None:
     code = extract_js(load_src("livekit-ereignisse.ts"), "Check event")
     body = '{"event": "room_finished", "room": {"name": "call-TESTLEAD000001-mabc12xyz"}}'
 
-    def check(headers: dict[str, Any], got: str) -> Any:
+    def check(headers: dict[str, Any]) -> Any:
         return run_node(
             code,
             nodes={"LiveKit webhook": [{"headers": headers}]},
-            input_json={"body_sha256": got},
+            input_json={},
             binary={"data": body},
         )
 
-    assert check({"authorization": "Bearer eyJ.a.b"}, "abc=") != []
-    assert check({}, "abc=") == []
-    assert check({"authorization": "Bearer "}, "abc=") == []
-    assert check({"authorization": "Bearer eyJ.a.b"}, "") == []
+    assert check({"authorization": "Bearer eyJ.a.b"}) != []
+    assert check({}) == []
+    assert check({"authorization": "Bearer "}) == []
 
 
 # ---------- Stripe: Signatur über den Rohtext, danach Abfrage bei Stripe (#232, M1) ----------
