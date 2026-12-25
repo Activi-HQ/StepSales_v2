@@ -14,7 +14,7 @@
 | Tools-Webhook | Agent → n8n | [`tools-webhook.md`](../contracts/tools-webhook.md) | `n8n_client.py` (`ToolsClient`), `sales_agent.py`, `agent-tools.ts` |
 | Inbound-Webhook | Inbound-Agent → n8n | [`inbound-webhook.md`](../contracts/inbound-webhook.md) | `n8n_client.py` (`InboundClient`), `inbound.py`, `inbound.ts` |
 | Zahlung | n8n ↔ Stripe, Agent-Tools → Zahlung | [`zahlung.md`](../contracts/zahlung.md) | `zahlung.ts`, Zweig `send_payment_link` in `agent-tools.ts` |
-| Kampagnen-Import (#245, in n8n inaktiv) | Mensch über ein Werkzeug → n8n; kein Agent | [`kampagnen-import.md`](../contracts/kampagnen-import.md) | `kampagnen-import.ts`, `lib/kampagnen-import-core.js` |
+| Kampagnen-Import (#245, aktiv seit 2026-12-25) | Mensch über ein Werkzeug → n8n; kein Agent | [`kampagnen-import.md`](../contracts/kampagnen-import.md) | `kampagnen-import.ts`, `lib/kampagnen-import-core.js` |
 
 Dazu zwei Schnittstellen ohne eigene Vertragsdatei:
 

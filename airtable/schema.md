@@ -632,9 +632,9 @@ Jede Verknüpfung gibt es auf beiden Seiten; die Gegenfelder heißen wie unten u
 
 `agent/tests/test_kampagnen_schema.py` prüft die Tabellen in `schema.json` gegen `lead-core.js`, `strategies.py`, die Aufnahme-Datei und diesen Abschnitt.
 
-### Kampagnen-Import (#245) – in n8n angelegt, inaktiv
+### Kampagnen-Import (#245) – in n8n aktiv
 
-Der Workflow „StepSales – Kampagnen-Import“ (`n8n/workflows/src/kampagnen-import.ts`) schreibt in `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` und `Fehler-Log`. **Er hat nur Testdaten geschrieben** (`TEST_IMPORT_245`, am 2026-12-24 wieder gelöscht): In n8n ist er inaktiv und bisher nur mit Testdaten gelaufen. Er braucht ein neues Feld, `Kampagnen.Aufnahme-Datei` (unten). Welches Feld der Datei in welches Airtable-Feld geht: [`docs/kampagnen/README.md`](../docs/kampagnen/README.md), „Was der Import schreibt“. Vertrag: [`docs/contracts/kampagnen-import.md`](../docs/contracts/kampagnen-import.md).
+Der Workflow „StepSales – Kampagnen-Import“ (`n8n/workflows/src/kampagnen-import.ts`) schreibt in `Kampagnen`, `Leitfäden`, `Lead-Regeln`, `Aktionen` und `Fehler-Log`. **Er hat nur Testdaten geschrieben** (`TEST_IMPORT_245`, am 2026-12-24 und 2026-12-25 wieder gelöscht). In n8n ist er seit dem 2026-12-25 aktiv. Er braucht ein neues Feld, `Kampagnen.Aufnahme-Datei` (unten). Welches Feld der Datei in welches Airtable-Feld geht: [`docs/kampagnen/README.md`](../docs/kampagnen/README.md), „Was der Import schreibt“. Vertrag: [`docs/contracts/kampagnen-import.md`](../docs/contracts/kampagnen-import.md).
 
 | Tabelle | Schreibt der Import | Setzt der Import fest | Setzt der Import nie |
 |---|---|---|---|
