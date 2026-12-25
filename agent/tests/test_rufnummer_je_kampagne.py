@@ -71,7 +71,7 @@ BAD_LINES: list[tuple[Any, Any]] = [
     ("030 0000001", TRUNK_1),
     ("+41440000001", TRUNK_1),
     (NUM_1, "TRUNK"),
-    (" ", None),
+    (" ", TRUNK_1),
 ]
 
 
@@ -152,7 +152,12 @@ def test_ambiguous_numbers_leave_the_campaign_of_the_lead() -> None:
     assert _lookup(NUM_1, REC_2, **{"Find campaigns": twice})["id"] == "TEST_KAMPAGNE_2"
     # die gemeinsame Nummer sagt nichts aus, auch wenn sie an einer Kampagne eingetragen ist
     shared = [dict(ROW_1, Rufnummer=SHARED), dict(ROW_2, Rufnummer="", **{"SIP-Trunk": ""})]
-    assert _lookup(SHARED, REC_2, **{"Find campaigns": shared})["id"] == "TEST_KAMPAGNE_2"
+    for spelling in (SHARED, SHARED.replace("+49", "0"), SHARED.replace("+49", "0049 ")):
+        nodes = {
+            "Find campaigns": shared,
+            "Load config": config_rows(anzeigenummer=spelling, test_mode="false"),
+        }
+        assert _lookup(SHARED, REC_2, **nodes)["id"] == "TEST_KAMPAGNE_2", spelling
 
 
 def test_foreign_campaign_announces_no_action() -> None:

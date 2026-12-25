@@ -421,7 +421,7 @@ const guideOk = (lf) => VERSION.test(str(lf['Version'])) && okText(lf['Leitfaden
   && lines(lf['Einwände']).every((x) => { const i = x.indexOf('=>'); return i > 0 && x.slice(i + 2).trim() !== ''; })
   && (!lf['Rabatt-Modus'] || ['nie_als_einstieg', 'aktion_darf_genannt_werden'].includes(lf['Rabatt-Modus']));
 // #243: Eigene Rufnummer nur zusammen mit ihrem Trunk. Beide leer = gemeinsame Nummer; nur eines gesetzt oder ungültig = Kampagne läuft nicht.
-const lineOk = (c) => (!c['Rufnummer'] && !c['SIP-Trunk']) || (/^[+]49[1-9][0-9]{4,12}$/.test(str(c['Rufnummer'])) && /^ST_[A-Za-z0-9]{6,40}$/.test(str(c['SIP-Trunk'])));
+const lineOk = (c) => (!str(c['Rufnummer']) && !str(c['SIP-Trunk'])) || (/^[+]49[1-9][0-9]{4,12}$/.test(str(c['Rufnummer'])) && /^ST_[A-Za-z0-9]{6,40}$/.test(str(c['SIP-Trunk'])));
 const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false) && lineOk(c);
 // #224: Textversion. Kennung aus dem Wortlaut (FNV-1a, 8 Hex-Zeichen), nicht von Hand gepflegt: Wer einen Text ändert,
 // bekommt ohne Zutun eine neue. k = Produkt und Ziel, a = Hinweis der Aktion, i = Inbound-Bezug und Inbound-Hinweise.

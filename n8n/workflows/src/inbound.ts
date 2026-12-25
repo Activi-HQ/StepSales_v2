@@ -56,7 +56,7 @@ const guideOk = (lf) => VERSION.test(str(lf['Version'])) && okText(lf['Leitfaden
   && lines(lf['Einwände']).every((x) => { const i = x.indexOf('=>'); return i > 0 && x.slice(i + 2).trim() !== ''; })
   && (!lf['Rabatt-Modus'] || ['nie_als_einstieg', 'aktion_darf_genannt_werden'].includes(lf['Rabatt-Modus']));
 // #243: Eigene Rufnummer nur zusammen mit ihrem Trunk. Beide leer = gemeinsame Nummer; nur eines gesetzt oder ungültig = Kampagne läuft nicht.
-const lineOk = (c) => (!c['Rufnummer'] && !c['SIP-Trunk']) || (/^[+]49[1-9][0-9]{4,12}$/.test(str(c['Rufnummer'])) && /^ST_[A-Za-z0-9]{6,40}$/.test(str(c['SIP-Trunk'])));
+const lineOk = (c) => (!str(c['Rufnummer']) && !str(c['SIP-Trunk'])) || (/^[+]49[1-9][0-9]{4,12}$/.test(str(c['Rufnummer'])) && /^ST_[A-Za-z0-9]{6,40}$/.test(str(c['SIP-Trunk'])));
 const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false) && lineOk(c);
 // #224: Textversion. Kennung aus dem Wortlaut (FNV-1a, 8 Hex-Zeichen), nicht von Hand gepflegt: Wer einen Text ändert,
 // bekommt ohne Zutun eine neue. k = Produkt und Ziel, a = Hinweis der Aktion, i = Inbound-Bezug und Inbound-Hinweise.
@@ -164,7 +164,8 @@ const angebotFuer = (lead) => rows('Find channels').map((k) => ({
 // ---- Kopie dispatcher.ts Ende ----
 // #243: Die angerufene Nummer bestimmt die Kampagne, wenn sie genau einer Kampagne gehört. Die gemeinsame Nummer
 // (Config.anzeigenummer), eine unbekannte und eine doppelt eingetragene Nummer sagen nichts aus: dann zählt Leads.Kampagne.
-const digits = (v) => String(v || '').replace(/[^0-9+]/g, '');
+// Schreibweise wie normPhone in „Validate inbound“ (030…, 0049… → +49…).
+const digits = (v) => String(v || '').replace(/[^0-9+]/g, '').replace(/^00/, '+').replace(/^0/, '+49');
 const owners = req.called_number && req.called_number !== digits(cfg.anzeigenummer)
   ? Object.values(campaigns).filter((c) => digits(c['Rufnummer']) === req.called_number) : [];
 const calledCampaign = owners.length === 1 ? owners[0] : null;

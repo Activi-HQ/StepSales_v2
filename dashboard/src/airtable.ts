@@ -262,7 +262,7 @@ export function toLead({ id, fields: f }: AirtableRecord, groupOf?: PhoneGroups 
 // agent/src/stepsales_agent/campaign.py. Produkt und Ziel werden nur geprüft, nicht behalten.
 const CAMPAIGN_KEY = /^[A-Z0-9_]{3,40}$/;
 // #243: eigene Rufnummer nur zusammen mit ihrem Trunk (`lineOk` im Dispatcher).
-const lineOk = (number: string, trunk: string): boolean => (!number && !trunk)
+const lineOk = (number: string, trunk: string): boolean => (!number.trim() && !trunk.trim())
   || (/^[+]49[1-9][0-9]{4,12}$/.test(number.trim()) && /^ST_[A-Za-z0-9]{6,40}$/.test(trunk.trim()));
 const okText = (value: string, max: number, required: boolean): boolean => (value.trim() ? value.trim().length <= max : !required);
 
