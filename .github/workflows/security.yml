@@ -31,9 +31,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
+      # gitleaks-Action verlangt für Organisationen eine Lizenz. Wir rufen dieselbe
+      # Open-Source-CLI ohne Lizenzpflicht auf; Version exakt festgelegt.
+      - name: Secret-Scan mit gitleaks-CLI
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: 8.30.1
+          EREIGNIS: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.event.after }}
+        run: |
+          set -euo pipefail
+          log_opts=""
+          if [ "$EREIGNIS" = "pull_request" ]; then
+            log_opts="${PR_BASE}..${PR_HEAD}"
+          elif [ "$EREIGNIS" = "push" ] && [ -n "${PUSH_BEFORE:-}" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            log_opts="${PUSH_BEFORE}..${PUSH_AFTER}"
+          fi
+          args=(git --no-banner --redact)
+          if [ -n "$log_opts" ]; then args+=(--log-opts="$log_opts"); fi
+          docker run --rm -v "$PWD:/repo" -w /repo "ghcr.io/gitleaks/gitleaks:v${GITLEAKS_VERSION}" "${args[@]}" /repo
 
   dependencies:
     name: Abhängigkeiten (pip-audit, npm audit)
