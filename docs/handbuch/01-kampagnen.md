@@ -28,7 +28,7 @@ Ein Status ändert sich **nie von selbst**, auch nicht nach dem Enddatum. Quelle
 
 Vor dem Anlegen alle Angaben sammeln. Dafür gibt es die Checkliste [`docs/kampagnen/AUFNAHME.md`](../kampagnen/AUFNAHME.md) mit zwölf Fragegruppen. Einfacher geht es mit dem Skill **„stepsales-neue-kampagne“** in Claude: Er fragt alles ab und erzeugt eine Datei mit den Antworten und den offenen Punkten ([`docs/kampagnen/README.md`](../kampagnen/README.md)).
 
-- Der Skill legt nichts in Airtable an. Den Import der Datei gibt es nur als Quelltext (#245); in n8n ist er nicht angelegt. Angelegt wird von Hand, wie unten.
+- Der Skill legt nichts in Airtable an. Die Datei lädt man in Voice Control hoch: Seite „Kampagnen“, Karte „Kampagne aus Datei anlegen“ (#245, seit 2026-12-25): „Prüfen“, Vorschau ansehen, „Entwurf anlegen“. Immer nur eine Person importiert. Die Rechtsgrundlage trägt danach ein Mensch in Airtable ein. Von Hand geht es weiterhin, wie unten.
 - Preise, Rabatte, Rechtsgrundlage und Wortlaut des Leitfadens kommen nur von Denis. Fehlt etwas, bleibt die Kampagne `Entwurf`.
 
 ## 2. Kampagne anlegen

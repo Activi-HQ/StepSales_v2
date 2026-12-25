@@ -22,7 +22,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | Zahlung | ja | `16cfde6f-54a2-4b19-a54c-4119580a23f5` | 24 von 24 |
 | Ergebnisabgleich | nein | `62abf53d-08ef-4cb3-bdb8-cb25c7fd2a76` | 5 von 5 |
 | Follow-up-Sequenz | nein | `49c77719-ee78-42f4-b610-79645af960d4` | 1 von 1 |
-| Kampagnen-Import | ja (veröffentlicht nach dem Abgleich, 2026-12-25) | `f19e952b-e35c-4450-8a2b-b01fa7b6da14` | 10 von 10 |
+| Kampagnen-Import | ja | `f19e952b-e35c-4450-8a2b-b01fa7b6da14` | 10 von 10 |
 | Lead-Quellen (Apify) | nein | `7133c0db-8b61-4d07-ac4a-ebd69af589a6` | 3 von 5 – **Quelltext ist weiter als n8n** |
 | Lead-Quellen (TheirStack) | nein | `a3c65203-e818-4599-b856-46368de0c565` | 16 von 16 |
 | Leads aus Firmen | nein | `337a936c-1998-40ad-92fb-688473f9a1ed` | 3 von 3 |
