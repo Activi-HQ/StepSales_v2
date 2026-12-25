@@ -59,11 +59,13 @@ Zu Gesprächsbeginn mit der SIP-Caller-ID, bei Bedarf erneut mit genannter Numme
 - Agent-Seite: Der Anzeigentext ist fremder Inhalt. Er kommt nur bereinigt in den Datenblock des Prompts, und zwar wenn die Nummer den Lead vor der Begrüßung eindeutig erkennt. Aus den Tool-Ergebnissen von `lookup_caller` und `link_inbound_call`, die das Modell im Gespräch sieht, nimmt der Agent beide Felder heraus (`inbound.for_model`). Wird der Anrufer erst im Gespräch zugeordnet, kennt die Agentin den Anzeigentext deshalb nicht.
 - `anzeigen_anzahl_30_tage`, `anzeigen_anzahl_stand` (#499, in n8n seit 2026-12-24): Anzahl aller Anzeigen der Firma in den letzten 30 Tagen laut TheirStack und Stand-Datum des Abrufs, gelesen aus denselben zwei Airtable-Feldern an der verknüpften Anzeige wie im [Dispatcher](dispatch-metadata.md) (Abschnitt „Optional: Kurzbrief“). Leer oder ungültig (z. B. Apify-Anzeige) → `null`. Der Agent übernimmt gültige Werte in den `CallContext` (`match_to_context`) und verwirft ungültige ohne Abbruch; `inbound.for_model` nimmt beide aus den Tool-Ergebnissen heraus, weil die Agentin keine Zahl nennen soll. Das Alter der Anzeige rechnet der Agent aus `anzeigen_datum` (Europe/Berlin, Tag des Anrufs).
 
+- **Angerufene Nummer (#243, Quelltext, noch nicht in n8n):** Alle drei Tools nehmen optional `called_number` (`sip.trunkPhoneNumber`, setzt der Code des Agents, nie das Modell). Gehört sie genau einer Kampagne im Status `Aktiv` oder `Test` (`Kampagnen.Rufnummer`), kommt `kampagne` von dort, auch wenn der Lead zu einer anderen gehört. `Leads.Kampagne` ändert sich dadurch nicht; `angebot` folgt weiter der Kampagne des Leads (wie `create_offer`), und eine Aktion der anderen Kampagne wird nicht genannt. Fehlt die Nummer, ist sie `Config.anzeigenummer`, unbekannt oder bei mehreren Kampagnen eingetragen, zählt `Leads.Kampagne` wie bisher.
+
 ### `link_inbound_call`
 
 Wenn der Anrufer einen Treffer bestätigt hat.
 
-- args: `lead_id` (Pflicht, `rec…`), optional `caller_number`
+- args: `lead_id` (Pflicht, `rec…`), optional `caller_number`, `called_number` (#243)
 - Fehler: `lead_not_found`; `call_lead_mismatch`, wenn der Anruf schon einem anderen Lead gehört
 - data: `linked: true`, `lead` (wie `matches[]`, `match: "bestaetigt"`), `dnc`, `kampagne` (wie bei `lookup_caller`)
 
@@ -74,7 +76,7 @@ Wenn es keinen Treffer gibt.
 - args: `firma` oder `name` (mind. eins, ≥ 2 Zeichen), optional `caller_number`/`telefon`, `email`, `rolle`, `anliegen`
 - Gibt es die **Anrufernummer** (`caller_number`) schon als Lead, wird kein neuer angelegt (`existing: true`), der Anruf wird diesem Lead zugeordnet. Dasselbe gilt, wenn eine genannte Nummer (`telefon`) **und** die genannte `firma` (ohne Rechtsform, ab 3 Zeichen, in `Leads.Firma` enthalten) zum selben Lead passen, auch ohne Anruferkennung (#645, in n8n live seit 2026-12-22, 18:14 Uhr). Die Anruferkennung geht vor. Eine genannte Nummer allein ordnet nie einem bestehenden Lead zu (#521)
 - Neuer Lead: `Status = reached`, `Quelle Portal = inbound`, `Wählbar = false`, `Testdaten` nach `Config.test_mode`, Anliegen in `Notizen Team`
-- data: `lead_id`, `created`, `existing`, `status` (bei `existing` der Status des Leads, sonst `reached`), `dnc` (bei `existing` `Leads.DNC`), `hint`. Der Agent übernimmt Status und DNC; bei DNC Inbound-Strategie ohne Verkauf (#521)
+- data: `lead_id`, `created`, `existing`, `status` (bei `existing` der Status des Leads, sonst `reached`), `dnc` (bei `existing` `Leads.DNC`), `hint`, `kampagne` (#243: nur wenn die angerufene Nummer einer laufenden Kampagne gehört, sonst `null`; ein neuer Lead bekommt dann auch `Leads.Kampagne`). Der Agent übernimmt Status und DNC; bei DNC Inbound-Strategie ohne Verkauf (#521)
 
 ### Call-ID (Agent)
 
@@ -88,4 +90,4 @@ Die Call-ID eines eingehenden Anrufs enthält keine Anrufernummer (#521, M24): R
 | `Leads` | `Reserviert bis` = jetzt + `Config.inbound_hold_minutes` (Standard 60, min. 5) – sperrt den Lead für den Dispatcher |
 | `Leads` | nur bei `create_inbound_lead` ohne Dublette: neuer Datensatz |
 
-Config-Schlüssel: `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`, `hormones_enabled`, `max_call_seconds`.
+Config-Schlüssel: `anzeigenummer` (#243), `timezone`, `inbound_hold_minutes`, `test_mode`, `agent_persona`, `firma_name`, `hormones_enabled`, `max_call_seconds`.

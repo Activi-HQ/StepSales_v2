@@ -237,6 +237,12 @@ const SCENARIOS: [Scenario, number][] = [
   [{ name: 'Kampagnen-ID im falschen Format', campaigns: [campaign({ 'Kampagnen-ID': 'test-k1' })], leads: [lead()] }, 0],
   [{ name: 'Ziel zu lang', campaigns: [campaign({ Ziel: 'x'.repeat(601) })], leads: [lead()] }, 0],
   [{ name: 'Name zu lang', campaigns: [campaign({ Kampagne: `TEST ${'x'.repeat(120)}` })], leads: [lead()] }, 0],
+  // Eigene Rufnummer nur zusammen mit ihrem Trunk (#243)
+  [{ name: 'eigene Rufnummer mit Trunk', campaigns: [campaign({ Rufnummer: '+4930000000001', 'SIP-Trunk': 'ST_TESTeins1' })], leads: [lead()] }, 1],
+  [{ name: 'eigene Rufnummer ohne Trunk', campaigns: [campaign({ Rufnummer: '+4930000000001' })], leads: [lead()] }, 0],
+  [{ name: 'Trunk ohne eigene Rufnummer', campaigns: [campaign({ 'SIP-Trunk': 'ST_TESTeins1' })], leads: [lead()] }, 0],
+  [{ name: 'nur Leerzeichen in Rufnummer und Trunk zählen als leer', campaigns: [campaign({ Rufnummer: '  ', 'SIP-Trunk': ' ' })], leads: [lead()] }, 1],
+  [{ name: 'eigene Rufnummer im falschen Format', campaigns: [campaign({ Rufnummer: '030 0000001', 'SIP-Trunk': 'ST_TESTeins1' })], leads: [lead()] }, 0],
   [{ name: 'Pflichtangaben mit Leerzeichen am Rand gelten', campaigns: [campaign({ Produkt: '  TEST Produkt  ', Ziel: 'TEST Ziel' })], leads: [lead()] }, 1],
   [{ name: 'Rechtsgrundlage oder Start fehlt, Ende vorbei, Start in der Zukunft', campaigns: [
     campaign({ Rechtsgrundlage: undefined }), campaign({ id: K2, Kampagne: 'TEST Kampagne Zwei', 'Kampagnen-ID': 'TEST_K2', Ende: '2026-11-30' }),

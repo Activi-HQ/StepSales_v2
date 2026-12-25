@@ -160,6 +160,19 @@ Diese Felder sind optional. Fehlen sie oder sind sie ungültig, wird **nicht abg
 - **Übergang:** Der Quelltext des Dispatchers sendet `campaign` seit #212 (siehe unten). Solange er nicht nach n8n übernommen ist, wählt ein Agent mit dem Stand aus #210 keinen echten Lead. Der Web-Test nutzt den Entwurf von Kampagne 1 aus `strategies.campaign_from_strategy`.
 - `strategy_id` (unten) wird weiter gelesen und geloggt, bestimmt den Prompt aber nicht mehr.
 
+### Optional: Eigene Rufnummer der Kampagne (#243)
+
+| Feld | Regel |
+| --- | --- |
+| sip_number | `Kampagnen.Rufnummer`: `+49…` in E.164, ohne Leerzeichen. Der Agent gibt sie als `sip_number` an LiveKit (Absendernummer) |
+| sip_trunk_id | `Kampagnen.SIP-Trunk`: LiveKit-Outbound-Trunk `ST_…`, der diese Nummer trägt |
+
+- Beide fehlen oder sind `null`: Der Agent wählt wie bisher über `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` mit der Nummer des Trunks.
+- **Fail-closed:** Ist nur eines gesetzt oder ist eines ungültig, wählt der Dispatcher für die Kampagne nicht (`lineOk` in „Select calls“), und der Agent bricht vor dem Wählen ab. Er weicht nie auf die gemeinsame Nummer aus.
+- „Nicht mehr anrufen“ hängt an Lead, Firma und Telefonnummer des Kunden, nicht an unserer Nummer. Der Sperrwunsch gilt deshalb über alle Nummern.
+- Ausrollen: zuerst die zwei Felder in Airtable anlegen, dann beide Agents deployen, dann die Workflows übernehmen, zuletzt eine Nummer eintragen. Ein Agent vor #243 ignoriert die Felder und würde mit der gemeinsamen Nummer wählen. Stand: nur Quelltext.
+- Einrichten: [`sip.md`](../runbooks/sip.md), Abschnitt „Eigene Nummer je Kampagne“. Geprüft in `agent/tests/test_rufnummer_je_kampagne.py`.
+
 ### Optional: Hormon-Modul (#360, ADR-0033)
 
 | Feld | Regel |

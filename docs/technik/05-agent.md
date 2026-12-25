@@ -166,7 +166,7 @@ Namen ohne Werte. Die Vorlage ist [`.env.example`](../../.env.example); gelesen 
 | `STEPSALES_ROLE` | nein | `outbound` (Standard) oder `inbound` |
 | `N8N_TOOLS_WEBHOOK_URL`, `N8N_TOOLS_WEBHOOK_SECRET` | ja, außer im Web-Test | Adresse (https) und Secret des Tools-Webhooks |
 | `N8N_INBOUND_WEBHOOK_URL` | nur Inbound: ja, wenn die Tools-Adresse nicht auf `/stepsales-tools` endet | Adresse des Inbound-Webhooks (https). Fehlt sie, leitet `config.py` sie nur dann aus der Tools-Adresse ab, wenn diese auf `/stepsales-tools` endet (dann `…/stepsales-inbound`). Sonst bricht der Inbound-Agent beim Start mit einem Fehler ab. Im Web-Test nicht nötig |
-| `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` | Outbound mit Telefonie: ja | SIP-Trunk für ausgehende Anrufe. Zusammen mit `STEPSALES_WEB_TEST=true` bricht der Start ab (`config.py`). Für den Inbound-Agent sagt [`inbound.md`](../runbooks/inbound.md) „nicht setzen“ (er wählt nie); das ist eine Betriebsregel, der Code verbietet es nicht |
+| `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` | Outbound mit Telefonie: ja | SIP-Trunk für ausgehende Anrufe ohne eigene Nummer der Kampagne (`sip_trunk_id` in den Metadaten geht vor, #243). Zusammen mit `STEPSALES_WEB_TEST=true` bricht der Start ab (`config.py`). Für den Inbound-Agent sagt [`inbound.md`](../runbooks/inbound.md) „nicht setzen“ (er wählt nie); das ist eine Betriebsregel, der Code verbietet es nicht |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | lokal ja | Auf LiveKit Cloud setzt sie die Plattform selbst |
 | `STEPSALES_TEST_CALLS_ONLY` | nein | Standard `true`: nur Testanrufe. Erst `false` erlaubt echte Leads |
 | `STEPSALES_INBOUND_TEST_NUMBERS` | nein | Inbound nimmt bis zum Pilot nur diese Nummern an |

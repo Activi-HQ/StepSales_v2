@@ -621,6 +621,7 @@ def test_test_campaign_is_marked_in_report_and_log(src: str) -> None:
         ({"Kampagnen-ID": None}, "Kampagnen-ID", K1),
         ({"Kampagne": None}, "Name", "TEST_K1"),
         ({"Produkt": None, "Ziel": "x" * 601}, "Produkt, Ziel", "TEST_K1"),
+        ({"Rufnummer": "+4930000000001"}, "Rufnummer und SIP-Trunk", "TEST_K1"),  # #243
     ],
 )
 def test_running_campaign_with_invalid_data_is_not_shown_as_running(
@@ -703,6 +704,8 @@ def test_invalid_campaign_is_the_one_the_dispatcher_rejects(src: str) -> None:
         {"Ziel": "x" * 601},
         {"Kampagnen-ID": "test-klein"},
         {"Kampagne": "x" * 121},
+        {"Rufnummer": "+4930000000001"},
+        {"Rufnummer": "+4930000000001", "SIP-Trunk": "ST_TESTeins1"},
     ]
     for changes in cases:
         campaign = camp(**changes)
@@ -1001,14 +1004,21 @@ def test_new_read_nodes_load_fixed_fields_without_personal_data(src: str) -> Non
         # #224: nur für die Textversion
         "Inbound-Bezug",
         "Inbound-Hinweise",
+        # #243: nur für campaignOk
+        "Rufnummer",
+        "SIP-Trunk",
     ]
     # Genau die Felder, die campaignOk des Dispatchers liest, kommen dazu, kein weiteres.
-    ok = re.search(r"const campaignOk = \(c\) => (.*);", extract_js(src, "Build report"))
-    assert ok and set(re.findall(r"c\['([^']+)'\]", ok.group(1))) == {
+    ok = re.findall(
+        r"const (?:lineOk|campaignOk) = \(c\) => (.*);", extract_js(src, "Build report")
+    )
+    assert len(ok) == 2 and set(re.findall(r"c\['([^']+)'\]", " ".join(ok))) == {
         "Kampagnen-ID",
         "Kampagne",
         "Produkt",
         "Ziel",
+        "Rufnummer",
+        "SIP-Trunk",
     }
     assert fields["Find actions"] == [
         "Aktion",

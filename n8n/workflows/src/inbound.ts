@@ -31,7 +31,7 @@ const now = DateTime.now().setZone(tz);
 // #214: Kampagne des Leads für den Inbound-Anruf. Der Block zwischen den Markierungen ist eine wörtliche Kopie
 // aus dispatcher.ts (Test test_n8n_inbound_kampagne prüft das). Läuft die Kampagne nicht oder fehlt ein gültiger
 // Leitfaden: null, die Agentin bleibt im neutralen Inbound-Ablauf.
-const campaignFor = (() => {
+const { campaignFor, calledCampaign } = (() => {
 const local = now;
 // ---- Kopie dispatcher.ts Anfang ----
 const today = local.toISODate();
@@ -55,7 +55,9 @@ const guideOk = (lf) => VERSION.test(str(lf['Version'])) && okText(lf['Leitfaden
   && okLines(lf['Fragen']) && okLines(lf['Verboten']) && okLines(lf['Einwände'])
   && lines(lf['Einwände']).every((x) => { const i = x.indexOf('=>'); return i > 0 && x.slice(i + 2).trim() !== ''; })
   && (!lf['Rabatt-Modus'] || ['nie_als_einstieg', 'aktion_darf_genannt_werden'].includes(lf['Rabatt-Modus']));
-const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false);
+// #243: Eigene Rufnummer nur zusammen mit ihrem Trunk. Beide leer = gemeinsame Nummer; nur eines gesetzt oder ungültig = Kampagne läuft nicht.
+const lineOk = (c) => (!str(c['Rufnummer']) && !str(c['SIP-Trunk'])) || (/^[+]49[1-9][0-9]{4,12}$/.test(str(c['Rufnummer'])) && /^ST_[A-Za-z0-9]{6,40}$/.test(str(c['SIP-Trunk'])));
+const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false) && lineOk(c);
 // #224: Textversion. Kennung aus dem Wortlaut (FNV-1a, 8 Hex-Zeichen), nicht von Hand gepflegt: Wer einen Text ändert,
 // bekommt ohne Zutun eine neue. k = Produkt und Ziel, a = Hinweis der Aktion, i = Inbound-Bezug und Inbound-Hinweise.
 // Leerraum zählt nicht, weil die Agentin jeden Text auf eine Zeile bringt.
@@ -160,20 +162,30 @@ const angebotFuer = (lead) => rows('Find channels').map((k) => ({
   preis_netto: kanalPreis(k), max_rabatt_prozent: leadRabatt(actions, lead, today, k),
 })).filter((k) => k.preis_netto !== null);
 // ---- Kopie dispatcher.ts Ende ----
-return (lead) => {
+// #243: Die angerufene Nummer bestimmt die Kampagne, wenn sie genau einer Kampagne gehört. Die gemeinsame Nummer
+// (Config.anzeigenummer), eine unbekannte und eine doppelt eingetragene Nummer sagen nichts aus: dann zählt Leads.Kampagne.
+// Schreibweise wie normPhone in „Validate inbound“ (030…, 0049… → +49…).
+const digits = (v) => String(v || '').replace(/[^0-9+]/g, '').replace(/^00/, '+').replace(/^0/, '+49');
+const owners = req.called_number && req.called_number !== digits(cfg.anzeigenummer)
+  ? Object.values(campaigns).filter((c) => digits(c['Rufnummer']) === req.called_number) : [];
+const calledCampaign = owners.length === 1 ? owners[0] : null;
+const campaignFor = (lead) => {
   if (!lead) return null;
-  const c = campaigns[link(lead['Kampagne'])];
+  const own = campaigns[link(lead['Kampagne'])];
+  const c = calledCampaign || own;
   const test = lead['Testdaten'] === true;
   if (!running(c, test) || !campaignOk(c)) return null;
   const lf = pickGuide(c, lead, test);
   if (!lf) return null;
-  const k = campaignBlock(c, lf, pickHint(c, lead), angebotFuer(lead));
+  // Andere Kampagne als am Lead: keine Aktion ankündigen, create_offer rechnet den Rabatt mit der Kampagne des Leads.
+  const k = campaignBlock(c, lf, c === own ? pickHint(c, lead) : null, angebotFuer(lead));
   // nur Inbound: Grenzen prüft der Agent (campaign.py); zu lang = neutraler Ablauf
   k.inbound_bezug = str(c['Inbound-Bezug']) || null;
   k.inbound_hinweise = lines(c['Inbound-Hinweise']);
   k.textversion = [k.textversion, inboundTextId(c)].filter(Boolean).join('.');
   return k;
 };
+return { campaignFor, calledCampaign };
 })();
 // #224: Womit der Rückruf läuft (gleiches Format wie „Build dispatch“ im Dispatcher). Nichts, wenn der Agent die
 // Inbound-Texte ablehnen würde (Grenzen aus campaign.py) oder der Lead auf DNC steht: Dann läuft der Anruf neutral. Anrufe.Kampagne bleibt leer,
@@ -279,6 +291,7 @@ return [{ json: {
   phones: phones,
   caller_number: callerPhone || normPhone(a.spoken_number),
   caller_phone: callerPhone,
+  called_number: normPhone(a.called_number),
   firma: firma,
   name: name,
   lead_id: leadId,
@@ -553,6 +566,8 @@ const rec = {
 if (req.name) rec['Ansprechpartner'] = req.name;
 if (a.rolle) rec['Rolle'] = String(a.rolle).trim().slice(0, 120);
 if (req.phones[0]) rec['Telefon'] = req.phones[0];
+// #243: Unbekannter Anrufer auf der eigenen Nummer einer laufenden Kampagne: der neue Lead gehört zu ihr.
+if (calledCampaign && campaignFor(rec)) rec['Kampagne'] = [calledCampaign.id];
 if (/^[^@\\s]+@[^@\\s]+[.][^@\\s]+$/.test(email)) rec['E-Mail'] = email;
 return [{ json: Object.assign({ _action: 'create' }, rec) }];` } }
 });
@@ -583,20 +598,24 @@ const rec = { 'Call-ID': req.call_id, 'Typ': 'inbound', 'Agent': 'stepsales-inbo
 if (!call || !call['Start']) rec['Start'] = now.toUTC().toISO();
 if (req.caller_number) rec['Anrufer-Nummer'] = req.caller_number;
 if (!d.existing) rec['Testdaten'] = cfg.test_mode !== 'false';
+// #243: Kampagne nur, wenn die angerufene Nummer sie bestimmt; sonst neutraler Ablauf wie bisher.
+const lead = d.existing ? rows('Create: find by phone').find((l) => l.id === leadId) : d;
+const kampagne = calledCampaign ? campaignFor(lead) : null;
+Object.assign(rec, callLabels(kampagne, lead), { '_kampagne': kampagne });
 return [{ json: rec }];` } }
 });
 
 const createStoreCall = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
-  config: { name: 'Create: store call', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'upsert', table: T_ANRUFE, columns: CALL_MATCH, options: { typecast: true, ignoreFields: '_lead_id,_existing,_status,_dnc' } }, credentials: AT }
+  config: { name: 'Create: store call', parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'upsert', table: T_ANRUFE, columns: CALL_MATCH, options: { typecast: true, ignoreFields: '_lead_id,_existing,_status,_dnc,_kampagne' } }, credentials: AT }
 });
 
 const createResult = node({
   type: 'n8n-nodes-base.code',
   version: 2,
   config: { name: 'Create result', parameters: { mode: 'runOnceForAllItems', jsCode: `const p = $('Create: call payload').first().json;
-return [{ json: { ok: true, data: { lead_id: p._lead_id, created: !p._existing, existing: p._existing, status: p._existing ? p._status : 'reached', dnc: p._existing && p._dnc === true, hint: p._existing && p._dnc === true ? 'Anrufernummer gehört zu einem bestehenden Lead, der nicht mehr angerufen werden möchte (DNC): Anliegen freundlich aufnehmen, nicht verkaufen.' : p._existing ? 'Nummer gehört zu einem bestehenden Lead – Anruf wurde diesem Lead zugeordnet.' : 'Neuer Lead angelegt (nicht wählbar, zur Prüfung). Jetzt normal weiterverkaufen und am Ende log_call_outcome mit dieser lead_id.' } } }];` } }
+return [{ json: { ok: true, data: { lead_id: p._lead_id, created: !p._existing, existing: p._existing, status: p._existing ? p._status : 'reached', dnc: p._existing && p._dnc === true, kampagne: p._kampagne || null, hint: p._existing && p._dnc === true ? 'Anrufernummer gehört zu einem bestehenden Lead, der nicht mehr angerufen werden möchte (DNC): Anliegen freundlich aufnehmen, nicht verkaufen.' : p._existing ? 'Nummer gehört zu einem bestehenden Lead – Anruf wurde diesem Lead zugeordnet.' : 'Neuer Lead angelegt (nicht wählbar, zur Prüfung). Jetzt normal weiterverkaufen und am Ende log_call_outcome mit dieser lead_id.' } } }];` } }
 });
 
 const note = sticky('## StepSales – Inbound\nEigener Webhook für den Inbound-Agenten (agent = stepsales-inbound), Header-Auth wie Agent-Tools.\n1. lookup_caller sofort zu Gesprächsbeginn mit caller_number (SIP Caller-ID). Bei Bedarf erneut mit genannter Nummer, Firma, Name.\n2. link_inbound_call, wenn der Kunde einen Treffer bestätigt hat.\n3. create_inbound_lead, wenn es keinen Treffer gibt.\nJeder Aufruf legt bzw. aktualisiert den Anruf in Airtable Anrufe (Typ inbound) und sperrt den Lead für den Dispatcher (Config.inbound_hold_minutes).\nVerkauf, Angebot, Termin und Ergebnis laufen danach über StepSales – Agent-Tools mit derselben call_id.', [inboundCall, validate], { color: 4 });

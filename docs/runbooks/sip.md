@@ -26,7 +26,7 @@ lk sip outbound create $env:TEMP\outbound-trunk.json --auth-user "<benutzer>" --
 lk sip outbound list
 ```
 
-Die Trunk-ID (`ST_…`) notieren. Der Agent sendet keine `sip_number`; LiveKit nimmt die Nummer aus `numbers` des Trunks. `Config.anzeigenummer` ist im Dispatcher nur eine Sperre.
+Die Trunk-ID (`ST_…`) notieren. Ohne eigene Nummer der Kampagne sendet der Agent keine `sip_number`; LiveKit nimmt die Nummer aus `numbers` des Trunks. `Config.anzeigenummer` ist im Dispatcher nur eine Sperre.
 
 ## 2. Inbound-Trunk und Dispatch-Regel
 
@@ -65,6 +65,28 @@ lk sip inbound list; lk sip dispatch list
 | 6 | Zwei Läufe gleichzeitig (#110 Prüfung 4) | höchstens `max_parallel_calls` Anrufe |
 
 Danach `dial_enabled` wieder `false`.
+
+## 6. Eigene Nummer je Kampagne (#243)
+
+Stand 2026-12-25: nur Quelltext. **Nicht geprüft:** ob sipgate und FusionPBX mehrere Nummern auf einem Trunk tragen. Jeder Schritt am Live-System braucht ein eigenes „bestätige“.
+
+Reihenfolge beim ersten Mal (eine spätere Nummer beginnt bei 4):
+
+1. Airtable: in `Kampagnen` die Textfelder `Rufnummer` und `SIP-Trunk` anlegen, echte Feld-IDs in `airtable/schema.json` eintragen. Vorher keinen Schritt danach: Airtable lehnt eine Abfrage mit unbekanntem Feld ab, der Dispatcher und die Kampagnen in Voice Control fielen aus.
+2. Beide Agents deployen ([`deploy.md`](deploy.md)). Ein älterer Outbound-Agent würde die eigene Nummer übergehen und mit der gemeinsamen wählen.
+3. „Dispatcher“, „Inbound“ und „Tagesbericht“ nach n8n übernehmen, dann das Dashboard deployen.
+4. sipgate: Nummer als Absendernummer freischalten. FusionPBX: Die Outbound-Route muss die Nummer durchreichen, die LiveKit schickt, statt fest die Berliner Nummer zu setzen; die Inbound-Route der neuen Nummer geht an dieselbe SIP-URI von LiveKit.
+5. LiveKit: Outbound-Trunk mit der neuen Nummer in `numbers` anlegen (Abschnitt 1) oder sie beim vorhandenen Trunk ergänzen; beides trägt der Agent. Die Nummer zusätzlich in `numbers` des Inbound-Trunks aufnehmen (`lk sip inbound update`).
+6. Airtable: `Rufnummer` (`+49…`, ohne Leerzeichen) und `SIP-Trunk` (`ST_…`) an der Kampagne eintragen. Nur eines davon: Die Kampagne wählt nicht, und der Tagesbericht meldet „Kampagne ungültig“.
+
+| Test (zwei Testnummern, zwei Kampagnen) | Erwartung |
+| --- | --- |
+| Je ein Test-Lead pro Kampagne wird gewählt | Das Telefon zeigt die Nummer der jeweiligen Kampagne |
+| Rückruf auf jede der beiden Nummern | `Anrufe.Strategie` beginnt mit der ID der richtigen Kampagne |
+| `SIP-Trunk` einer Kampagne leeren | Für sie wird nicht gewählt |
+| Sperrwunsch im Gespräch über Nummer 1 | Auch über Nummer 2 kein Anruf mehr |
+
+Zurück: beide Felder an der Kampagne leeren, dann gilt wieder die gemeinsame Nummer.
 
 ## Rücknahme
 

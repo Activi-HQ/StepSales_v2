@@ -50,7 +50,7 @@ Längen und Anzahl (nie mehr, als „Dispatcher“, „Inbound“ und Agent anne
 | Wer ist Vertragspartner? | `vertragspartner` | ja | Step2Job GmbH, für alle Kampagnen gleich |
 | Wer stellt die Rechnung? | `rechnungssteller` | ja | Step2Job GmbH, für alle Kampagnen gleich |
 | Wie heißt die Agentin? Leer = wie bisher | `persona_name` | nein | für alle gleich (`Config.agent_persona`) |
-| Mit welcher Nummer ruft sie an? | `anzeigenummer` | nein | für alle gleich (`Config.anzeigenummer`); je Kampagne geplant #243 |
+| Mit welcher Nummer ruft sie an? | `anzeigenummer` | nein | leer = gemeinsame Nummer (`Config.anzeigenummer`). Eine eigene Nummer trägt ein Mensch nach dem Import an der Kampagne ein, zusammen mit dem Trunk (#243, [`sip.md`](../runbooks/sip.md), Abschnitt 6) |
 | Absender der Mails | `absender_adresse` | nein | für alle gleich (`Config.absender_adresse`); geplant #231 |
 | Antwort-Adresse der Mails | `reply_to` | nein | für alle gleich (`Config.reply_to`); geplant #231 |
 

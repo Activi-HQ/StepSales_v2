@@ -260,7 +260,7 @@ const findCampaigns = node({
     executeOnce: true,
     alwaysOutputData: true,
     notes: 'Kampagnen, die laufen könnten (#212). Ob eine Kampagne heute läuft, rechnet „Select calls“ in Config.timezone; die Formel „Läuft gerade“ in Airtable ist nur Anzeige.',
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: true, filterByFormula: "OR({Status}='Aktiv', {Status}='Test')", options: { fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Ziel', 'Produkt', 'Start', 'Ende', 'Anteil Leitungen %', 'Tageslimit Anrufe', 'Rechtsgrundlage'] } },
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_KAMPAGNEN, returnAll: true, filterByFormula: "OR({Status}='Aktiv', {Status}='Test')", options: { fields: ['Kampagne', 'Kampagnen-ID', 'Status', 'Ziel', 'Produkt', 'Start', 'Ende', 'Anteil Leitungen %', 'Tageslimit Anrufe', 'Rechtsgrundlage', 'Rufnummer', 'SIP-Trunk'] } },
     credentials: AT
   },
   output: [{ json: { id: 'recKAMPAGNE00001', Kampagne: 'TEST Kampagne', 'Kampagnen-ID': 'TEST_KAMPAGNE_1', Status: 'Aktiv', Produkt: 'TEST Produkt', Start: '2026-12-01', Rechtsgrundlage: 'uwg7_b2b_presumed_consent_job_ad' } }]
@@ -420,7 +420,9 @@ const guideOk = (lf) => VERSION.test(str(lf['Version'])) && okText(lf['Leitfaden
   && okLines(lf['Fragen']) && okLines(lf['Verboten']) && okLines(lf['Einwände'])
   && lines(lf['Einwände']).every((x) => { const i = x.indexOf('=>'); return i > 0 && x.slice(i + 2).trim() !== ''; })
   && (!lf['Rabatt-Modus'] || ['nie_als_einstieg', 'aktion_darf_genannt_werden'].includes(lf['Rabatt-Modus']));
-const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false);
+// #243: Eigene Rufnummer nur zusammen mit ihrem Trunk. Beide leer = gemeinsame Nummer; nur eines gesetzt oder ungültig = Kampagne läuft nicht.
+const lineOk = (c) => (!str(c['Rufnummer']) && !str(c['SIP-Trunk'])) || (/^[+]49[1-9][0-9]{4,12}$/.test(str(c['Rufnummer'])) && /^ST_[A-Za-z0-9]{6,40}$/.test(str(c['SIP-Trunk'])));
+const campaignOk = (c) => CID.test(str(c['Kampagnen-ID'])) && okText(c['Kampagne'], 120, true) && okText(c['Produkt'], 600, true) && okText(c['Ziel'], 600, false) && lineOk(c);
 // #224: Textversion. Kennung aus dem Wortlaut (FNV-1a, 8 Hex-Zeichen), nicht von Hand gepflegt: Wer einen Text ändert,
 // bekommt ohne Zutun eine neue. k = Produkt und Ziel, a = Hinweis der Aktion, i = Inbound-Bezug und Inbound-Hinweise.
 // Leerraum zählt nicht, weil die Agentin jeden Text auf eine Zeile bringt.
@@ -618,6 +620,9 @@ return picked.map((c) => {
     reserve_until: now.plus({ seconds: g.max_call_seconds + 600 }).toUTC().toISO(),
     attempts: (Number(c.r['Versuche']) || 0) + 1,
     campaign_record_id: c.c.id,
+    // #243: eigene Nummer der Kampagne; null = Trunk und Nummer des Agents
+    sip_number: str(c.c['Rufnummer']) || null,
+    sip_trunk_id: str(c.c['SIP-Trunk']) || null,
     campaign: c.campaign,
     selected_at: selectedAt,
   } };
@@ -880,6 +885,9 @@ return $('Confirm reservation').all().map((item) => {
     test: lead['Testdaten'] === true,
     // #210/#212: Pflicht bei ausgehenden Anrufen; ohne gültige Kampagne bricht der Agent ab.
     campaign: sel.campaign,
+    // #243: beide oder keines; der Agent bricht sonst ab
+    sip_number: sel.sip_number || null,
+    sip_trunk_id: sel.sip_trunk_id || null,
     hormones_enabled: hormonesOn,
     // #640: Gesprächsgrenze; fehlt sie, gilt im Agent STEPSALES_MAX_CALL_SECONDS
     max_call_seconds: gateItems.length > 0 ? gateItems[0].json.max_call_seconds : undefined,
