@@ -8,7 +8,7 @@ Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Nur statische D
 
 | Wann (Europe/Sarajevo) | Von | Version | Wer |
 | --- | --- | --- | --- |
-| 2026-12-25, 17:05 Uhr | `main` `ae04491` | `bfb236a2-624e-4fbf-b18b-75a821d67ed3` | `wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; „bestätige“ Adel im Chat. Erster Deploy, keine Rücknahme-Version; Rückweg ist `wrangler delete` |
+| 2026-12-25, etwa 17:00 Uhr | `main` `ae04491` | `bfb236a2-624e-4fbf-b18b-75a821d67ed3` | `wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; „bestätige“ Adel im Chat. Erster Deploy, keine Rücknahme-Version; Rückweg ist `wrangler delete` |
 
 Nach dem Deploy geprüft (2026-12-25): alle vier Seiten, Logo und Skripte liefern 200, eine unbekannte Adresse 404; CSP-Kopfzeile gesetzt; kein `Set-Cookie`, im Browser weder Cookies noch `localStorage`; MX (`smtp.google.com`) und SPF unverändert. Nicht geprüft: Testmail an `info@stepsales.net`, Safari und Firefox.
 
