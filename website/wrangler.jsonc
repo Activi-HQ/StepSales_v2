@@ -1,0 +1,19 @@
+{
+  // stepsales.net (#761): nur statische Dateien, kein Worker-Code, keine Secrets.
+  // Deploy nur nach „bestätige“ (AGENTS.md §4). custom_domain legt beim Deploy DNS-Einträge für
+  // stepsales.net und www an; die Zone muss dafür in Cloudflare liegen. MX-Einträge bleiben unberührt.
+  "name": "stepsales-website",
+  "compatibility_date": "2026-11-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "stepsales.net", "custom_domain": true },
+    { "pattern": "www.stepsales.net", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./public/",
+    // /impressum liefert impressum.html
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

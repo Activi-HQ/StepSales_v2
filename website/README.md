@@ -1,0 +1,52 @@
+# Website stepsales.net (#761)
+
+Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Nur statische Dateien in `public/`: kein Build, keine Cookies, nichts von fremden Servern. Skripte gibt es nur auf der Startseite, für die Bewegung.
+
+**Stand 2026-12-25: nicht veröffentlicht.** Die Rechtstexte sind Entwürfe von Claude, keine Rechtsberatung. Freigabe der Texte, Deploy und DNS-Änderung brauchen je ein „bestätige“.
+
+## Seiten
+
+| Adresse | Datei | Inhalt |
+| --- | --- | --- |
+| `/` | `index.html` | Startseite mit Ablauf, Hinweis für Angerufene, Kontakt |
+| `/impressum` | `impressum.html` | Angaben nach § 5 DDG |
+| `/datenschutz` | `datenschutz.html` | Datenschutzerklärung für Besucher der Website |
+| `/datenschutz-kontakte` | `datenschutz-kontakte.html` | Information nach Art. 14 DSGVO (ADR-0027); Text aus [`docs/compliance/art14-seite-stepsales-net.md`](../docs/compliance/art14-seite-stepsales-net.md) |
+
+Entscheidungen Denis (Seite „StepSales odluke“, 2026-12-25): Visitenkarte mit diesen Seiten, Code in `website/`, Hosting bei Cloudflare, Datenschutzhinweis vor dem ersten echten Anruf online, Firmenangaben von step2job.com.
+
+## Woher die Angaben stammen
+
+- Anschrift, Telefon, Geschäftsführerin, Register, Aufsichtsbehörde, „kein Datenschutzbeauftragter“: Impressum und Datenschutzerklärung auf step2job.com, gelesen am 2026-12-25.
+- E-Mail `info@stepsales.net`: `Config.mail_signatur`.
+- Farben: Blau `#0082ff` und dunkles Blau wie auf step2job.com. Eigenes Zeichen `public/logo.svg` (Stufen mit Punkt), daneben „StepSales“ als Schriftzug; dient auch als Favicon. Der Schriftzug steht in Großbuchstaben (Wunsch Adel). Bewegung auf der Startseite mit GSAP 3.15.1 und ScrollTrigger (`public/vendor/`, aus dem npm-Paket `gsap`, unverändert; Lizenz: GSAP Standard License, kostenlos, https://gsap.com/standard-license) und `public/app.js`: Einstieg, stehender Abschnitt „Ablauf“, Laufband, Lichtfleck und Neigung zur Maus. Die Dateien liegen im Repo und kommen vom eigenen Server. Ohne Skript und bei „weniger Bewegung“ ist die Seite vollständig lesbar und steht still. Neue GSAP-Version: beide Dateien aus `npm pack gsap` ersetzen und die Version hier nachtragen. Schriften: die des Geräts.
+
+## Regeln
+
+- Außenauftritt: „StepSales, eine Marke der Step2Job GmbH“ (ADR-0017). TheirStack steht nur auf `/datenschutz-kontakte` im Abschnitt „Woher wir Ihre Daten haben“ (Vorgabe Adel, 2026-12-25). Das weicht von ADR-0030 und vom Akzeptanzkriterium in #761 ab und braucht vor dem Veröffentlichen die Bestätigung von Denis.
+- Keine Preise, Zahlen, Kunden oder Bewertungen.
+- Die Frist „6 Monate“ auf `/datenschutz-kontakte` muss zu `Config.loeschfrist_nicht_kunde_monate` passen. Wer den Wert ändert, ändert am selben Tag die Seite und den Entwurf in `docs/compliance/`.
+- Jede Textänderung läuft über einen PR und braucht die Freigabe von Denis.
+
+## Prüfen und ansehen
+
+```
+node --test website/test/site.test.mjs
+npx wrangler dev --config website/wrangler.jsonc
+```
+
+Der Test prüft: keine Platzhalter, TheirStack nur einmal und nur auf der Art.-14-Seite, alle internen Links haben ein Ziel, nichts von fremden Servern, Skripte nur als eigene Dateien und nur auf der Startseite, Frist gleich wie im Entwurf.
+
+## Veröffentlichen (nur nach „bestätige“)
+
+1. Vorher prüfen, wo die DNS-Zone von `stepsales.net` liegt. `custom_domain` in `wrangler.jsonc` geht nur, wenn die Zone in Cloudflare liegt.
+2. MX-, SPF- und DKIM-Einträge notieren. Der Deploy legt nur Einträge für `stepsales.net` und `www` an; die Mail-Einträge bleiben.
+3. `npx wrangler deploy --config website/wrangler.jsonc`
+4. Danach prüfen: alle vier Seiten ohne Anmeldung erreichbar, Testmail an `info@stepsales.net` kommt an.
+5. Rückweg: `npx wrangler delete --config website/wrangler.jsonc` entfernt die Seite und die beiden Einträge.
+
+## Offen vor dem Veröffentlichen
+
+- Denis gibt die Texte frei. Auf `/datenschutz-kontakte` sind diese Stellen ein Entwurf ohne fachliche Prüfung: Rechtsgrundlage, Wortlaut zur Aufzeichnung, Empfänger und Übermittlung in Drittländer, Fristen (offene Fragen im Entwurf in `docs/compliance/`).
+- Telefonnummer und E-Mail-Adresse für den Datenschutz bestätigen (übernommen von step2job.com und aus der Mail-Signatur).
+- Impressum ohne USt-IdNr.: Die Step2Job GmbH hat eine Steuernummer geliefert, keine USt-IdNr. (Entscheidung 31 in `docs/PLAN.md`). Gibt es doch eine, muss sie ins Impressum (§ 5 DDG).
