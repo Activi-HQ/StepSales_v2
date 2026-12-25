@@ -166,3 +166,19 @@ def test_cron_expressions_are_in_the_right_overview_row() -> None:
                 f"{filename}: Cron `{trigger.cron}` fehlt in der Auslöser-Zelle von „{name}“"
             )
     assert checked >= 12, f"Zu wenige Cron-Ausdrücke geprüft: {checked}"
+
+
+def test_every_agent_tool_is_in_the_plan() -> None:
+    code = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (ROOT / "agent/src/stepsales_agent").glob("*.py")
+        if path.name != "web_test.py"
+    )
+    tools = set(re.findall(r"@function_tool\b[^\n]*\n\s+async def (\w+)", code))
+    tools |= set(re.findall(r'function_tool\(\w+, name="(\w+)"', code))
+    tools |= set(re.findall(r'\.call\(\s*"(\w+)"', code))
+    assert {"create_offer", "lookup_caller", "update_hormones", "report_error"} <= tools
+    plan = (ROOT / "docs/PLAN.md").read_text(encoding="utf-8")
+    section = plan.split("\n### Agent-Tools", 1)[1].split("\n### ", 1)[0]
+    names = "\n".join(ln.split("|")[1] for ln in section.splitlines() if ln.startswith("| "))
+    assert sorted(tool for tool in tools if f"`{tool}`" not in names) == []
