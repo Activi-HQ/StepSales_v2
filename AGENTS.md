@@ -173,6 +173,10 @@ Entscheidungen des Owners vom 2026-12-02 ([ADR-0022](docs/adr/0022-tester-coach-
 | Airtable-Feld, das das Dashboard liest | `dashboard/src/airtable.ts` + `airtable/schema.md` (Regel 18) |
 | Release | `CHANGELOG.md` |
 
+Die festen Werte prüfen die Tests unter `agent/tests/`; die Regeln mit Dateibezug vergleicht
+`agent/tests/doku_regeln.py` im PR-Diff. Regeltabelle, Ausnahme im PR-Text
+(`Doku-Ausnahme: <regel-id> – <Begründung>`) und Generatoren: [`docs/runbooks/doku-pruefung.md`](docs/runbooks/doku-pruefung.md).
+
 Code ohne Doku ist nicht fertig.
 
 ## 7. Secrets und Daten

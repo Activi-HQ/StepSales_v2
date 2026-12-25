@@ -1,5 +1,7 @@
 # Unit-Tests und ruff für jeden PR und jeden Push auf main (Issue #40).
 # Ohne Netz-Tests, ohne Secrets: Live-Tests (-m live) bleiben außerhalb von CI.
+# Feste Doku-Werte prüft pytest; Pflicht-Folgestellen prüft im PR zusätzlich
+# tests/doku_regeln.py (#793). Der Name der Pflichtprüfung bleibt unverändert.
 # Versionen am 2026-12-02 gegen die offiziellen Releases geprüft; Actions auf Commit festgelegt.
 name: CI
 
@@ -23,6 +25,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Diff PR-Basis...PR-Kopf für tests/doku_regeln.py
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -42,3 +46,11 @@ jobs:
       - name: pytest (ohne live)
         working-directory: agent
         run: uv run pytest -m "not live"
+      - name: Doku-Folgestellen prüfen (nur PR)
+        if: github.event_name == 'pull_request'
+        working-directory: agent
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: uv run python tests/doku_regeln.py --base "$BASE_SHA" --head "$HEAD_SHA"

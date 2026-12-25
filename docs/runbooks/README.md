@@ -24,5 +24,6 @@ Betriebsanleitungen. Werden mit den jeweiligen Stufen angelegt:
 | [`pilot-ablaeufe.md`](pilot-ablaeufe.md) | 6 | Wer im Pilot was von Hand erledigt: gesperrte Leads, Antworten auf Mails, Storno, abgelaufenes Angebot, Wunsch nach einem Menschen (#73) |
 | [`abfrageliste-entwurf.md`](abfrageliste-entwurf.md) | 6 (freigegeben, in Airtable eingetragen) | Fragen an den Kunden nach dem Kauf und Pflicht-Häkchen für die Rechte an Text und Logo (#72, #487) |
 | [`incident.md`](incident.md) | 4 | Vorgehen bei Fehlanrufen, falschen Zahlungen, Datenpannen |
+| [`doku-pruefung.md`](doku-pruefung.md) | – | Doku-Prüfung im Pull Request: feste Werte, Pflicht-Folgestellen, sichtbare Ausnahme im PR-Text, Generatoren (#793) |
 
 Jedes Runbook: Auslöser · Schritte · Kontrolle danach · Eskalation.
