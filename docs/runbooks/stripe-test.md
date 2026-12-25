@@ -67,3 +67,9 @@ Ergebnis je Zeile ins Issue schreiben. Danach `payment_enabled` wieder auf `fals
 ## Live-Modus
 
 Erst nach erfolgreichem Test und „bestätige“ von Denis oder Adel: Live-Schlüssel als eigenes Credential („StepSales Stripe Live“), neuer Webhook-Endpunkt im Live-Modus und dessen Signing Secret als eigenes Credential („StepSales Stripe Webhook Live“, Typ Crypto, Feld „Hmac Secret“). Das Secret aus dem Testmodus gilt live nicht. Beide Credentials zusammen im Workflow umstellen (#180, Abschnitt 2).
+
+### Rückweg
+
+- **Zahlungen stoppen:** nur `Config.payment_enabled` = `false`. Offene Rechnungen werden weiter gebucht.
+- **Ganz zurück auf den Testmodus:** erst, wenn keine Live-Rechnung mehr offen ist. Dann in Stripe den Live-Endpunkt „StepSales Zahlung Live“ ausschalten, in n8n die acht Stripe-Nodes zurück auf „StepSales Stripe Test“ und „Sign payload“ zurück auf „StepSales Stripe Webhook Test“ stellen und `Config.stripe_tax_rate_id` wieder auf den Testwert `txr_1UiaEtA6AybeMN1RkHw8sAs0` setzen. Der alte Live-Endpunkt „StepSales Zahlung Test“ bleibt aus.
+- **Erstattung:** kommt in Airtable nicht an; Zahlung, Angebot und Lead von Hand nachtragen.
