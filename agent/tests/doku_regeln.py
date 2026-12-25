@@ -2,7 +2,7 @@
 
 Vergleicht die geänderten Dateien mit den Regeln aus ``AGENTS.md`` §6. Die Regeln
 brauchen den PR-Diff; deshalb laufen sie als eigener Schritt in der bestehenden CI
-(nur bei ``pull_request``) und nicht als Teil der statischen pytest-Sammlung.
+(nicht bei Push auf ``main``) und nicht als Teil der statischen pytest-Sammlung.
 
 Aufruf im Ordner ``agent/``::
 
@@ -188,7 +188,8 @@ def parse_exceptions(pr_body: str) -> tuple[dict[str, str], list[str]]:
     """Liest sichtbare Ausnahmen aus dem PR-Text; ohne Begründung zählen sie nicht."""
     valid: dict[str, str] = {}
     notes: list[str] = []
-    for raw_line in (pr_body or "").splitlines():
+    visible = re.sub(r"<!--.*?(?:-->|\Z)", "", pr_body or "", flags=re.DOTALL)
+    for raw_line in visible.splitlines():
         line = raw_line.strip()
         if not EXCEPTION_PREFIX_RE.match(raw_line):
             continue

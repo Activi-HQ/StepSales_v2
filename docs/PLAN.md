@@ -92,6 +92,7 @@ Anrufstart durch n8n: [docs/contracts/dispatch-metadata.md](contracts/dispatch-m
 | `kanal_suchen` | Sucht ein bestimmtes Portal oder Produkt im ganzen Katalog (Name, Aliasse, Tippfehler): im Angebot → Kanal mit Preis und Inhalten, sonst klares Nein ohne Preis, mit Bundle oder Alternative (#435, #438, ADR-0038 Schritt B; nur Quelltext) | – |
 | `log_call_outcome` | Pflicht am Gesprächsende (sonst technischer Fallback durch Code); `human_requested` = Person will einen Menschen sprechen (#637); `open_questions` = unbeantwortete Fragen ohne Namen, Nummern oder Links (#611), E-Mail-Adressen im Klartext, höchstens 5 Fragen mit insgesamt höchstens 10.000 Zeichen | Anrufe (`Offene Fragen` nach Anlage), bei `human_requested` auch Fehler-Log |
 | `report_error` | Kein Modell-Tool: Der Code meldet am Gesprächsende technische Fehler (#697) | Fehler-Log |
+| `report_call_quality` | Kein Modell-Tool: Der Code schickt am Gesprächsende Kennzahlen zur Gesprächsqualität, nur Zahlen und die LiveKit-Session-ID (#313) | Anrufe |
 | `end_call` | Auflegen (LiveKit EndCallTool, kein Webhook) | – |
 | `update_hormones` | Nur mit eingeschaltetem Hormon-Modul (`Config.hormones_enabled`, #360, [ADR-0033](adr/0033-hormon-modul.md)): Backend-Modell meldet die Gesprächslage; läuft im Agent, kein Webhook | – |
 | `lookup_caller`, `link_inbound_call`, `create_inbound_lead` | Nur Inbound: Anrufer zuordnen, über den eigenen [Inbound-Webhook](contracts/inbound-webhook.md); nach der Zuordnung kommt der Leitfaden der Kampagne mit (#214) | Leads, Anrufe |
