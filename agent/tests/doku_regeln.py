@@ -2,18 +2,21 @@
 
 Vergleicht die geänderten Dateien mit den Regeln aus ``AGENTS.md`` §6. Die Regeln
 brauchen den PR-Diff; deshalb laufen sie als eigener Schritt in der bestehenden CI
-(nur bei ``pull_request``) und nicht als Teil der statischen pytest-Sammlung.
+(nicht bei Push auf ``main``) und nicht als Teil der statischen pytest-Sammlung.
 
 Aufruf im Ordner ``agent/``::
 
     uv run python tests/doku_regeln.py --base origin/main --head HEAD
 
 In CI werden ``--base`` und ``--head`` gesetzt; der PR-Text kommt aus ``PR_BODY``.
-Eine Ausnahme steht nur im PR-Text, eine Zeile je Regel::
+Eine Ausnahme steht nur im PR-Text, eine Zeile je Regel (auch als Aufzählungspunkt
+oder Zitat):
 
     Doku-Ausnahme: <regel-id> – <Begründung>
 
 Ohne Begründung (mindestens 10 Zeichen) oder für eine unbekannte Regel zählt sie nicht.
+Gelöschte Dateien zählen als geändert, damit z. B. ein gelöschter Skill die
+Plugin-Aktualisierung nicht umgeht.
 """
 
 from __future__ import annotations
@@ -33,7 +36,12 @@ WARNING = "warning"
 MIN_REASON = 10
 
 EXCEPTION_RE = re.compile(
-    r"^\s*Doku-Ausnahme:\s*([a-z0-9][a-z0-9-]*)\s*(?:–|—|-|:)\s*(.+?)\s*$",
+    r"^\s*(?:[-*+]\s+|>\s*)*Doku-Ausnahme:\s*([a-z0-9][a-z0-9-]*)\s*"
+    r"(?:–|—|-|:)\s*(.+?)\s*$",
+    re.IGNORECASE,
+)
+EXCEPTION_PREFIX_RE = re.compile(
+    r"^\s*(?:[-*+]\s+|>\s*)*doku-ausnahme\b",
     re.IGNORECASE,
 )
 
@@ -180,11 +188,12 @@ def parse_exceptions(pr_body: str) -> tuple[dict[str, str], list[str]]:
     """Liest sichtbare Ausnahmen aus dem PR-Text; ohne Begründung zählen sie nicht."""
     valid: dict[str, str] = {}
     notes: list[str] = []
-    for raw_line in (pr_body or "").splitlines():
+    visible = re.sub(r"<!--.*?(?:-->|\Z)", "", pr_body or "", flags=re.DOTALL)
+    for raw_line in visible.splitlines():
         line = raw_line.strip()
-        if not line.lower().startswith("doku-ausnahme"):
+        if not EXCEPTION_PREFIX_RE.match(raw_line):
             continue
-        match = EXCEPTION_RE.match(line)
+        match = EXCEPTION_RE.match(raw_line)
         if not match:
             notes.append(
                 "Doku-Ausnahme nicht erkannt (Format: Doku-Ausnahme: <regel-id> – "
@@ -257,7 +266,7 @@ def git_changed_files(base: str, head: str, repo: Path) -> list[str]:
             str(repo),
             "diff",
             "--name-only",
-            "--diff-filter=ACMR",
+            "--diff-filter=ACMRD",
             "-z",
             f"{base}...{head}",
         ],

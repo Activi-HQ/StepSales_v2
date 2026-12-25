@@ -13,7 +13,8 @@ keine Schreibzugriffe auf n8n, Airtable, LiveKit oder Stripe.
 | Airtable-Aufrufe und Cron-Tabellen sind erzeugt/aktuell | `agent/tests/test_airtable_calls.py` | pytest |
 | Agent-Werte passen zu `airtable/schema.json` | `agent/tests/test_schema_contract.py` | pytest |
 | Plugin-Paket und Version passen zu `.claude/skills/` | `agent/tests/test_plugin_paket.py` | pytest |
-| Pflicht-Folgestellen nach geänderten Dateien | `agent/tests/doku_regeln.py` | eigener Schritt im bestehenden CI-Job „Tests und ruff (agent, n8n-Code-Nodes)“, nur bei `pull_request` |
+| Pflicht-Folgestellen nach geänderten Dateien | `agent/tests/doku_regeln.py` | eigener Schritt im bestehenden CI-Job „Tests und ruff (agent, n8n-Code-Nodes)“, bei jedem PR und wenn `opencode.yml` die CI nach einem eigenen Push per `workflow_dispatch` neu startet; nicht bei Push auf `main` |
+| Alle Agent-Tools stehen in der Tool-Tabelle von `docs/PLAN.md` | `agent/tests/test_doku_werte.py` | pytest |
 
 Die vier Pflichtprüfungen aus [`SECURITY.md`](../../SECURITY.md), Abschnitt „Schutz von `main`“,
 behalten ihre Namen. Der Doku-Schritt läuft im selben Job wie pytest; ein Fehler macht diesen
@@ -53,7 +54,11 @@ Doku-Ausnahme: prompt-changelog – Tippfehler in einem Kommentar, kein Promptte
 ```
 
 - Regel-ID muss existieren; die Begründung muss mindestens 10 Zeichen lang sein.
+- Die Zeile darf auch als Aufzählungspunkt oder Zitat beginnen (`- Doku-Ausnahme: …`,
+  `> Doku-Ausnahme: …`).
 - Eine Ausnahme ohne Begründung, in einer Datei oder als Kommentar im Code zählt nicht.
+- In einem HTML-Kommentar (`<!-- … -->`) zählt sie nicht, weil sie dort niemand sieht.
+- Nach dem Eintragen den roten Job neu starten („Re-run failed jobs“); der PR-Text wird live gelesen.
 - Das Skript gibt jede anerkannte Ausnahme im Log aus (`Ausnahme anerkannt: …`).
 - Unbekannte Regel-IDs und zu kurze Begründungen werden als Hinweis gemeldet; die Regel bleibt offen.
 
@@ -83,7 +88,8 @@ PR_BODY="Doku-Ausnahme: prompt-changelog – Begründung mit mindestens zehn Zei
 
 Exit-Codes: `0` grün (auch mit Warnungen), `1` mindestens ein Fehler, `2` Diff nicht lesbar
 (z. B. Basis-Revision fehlt). In CI wird `fetch-depth: 0` gesetzt, damit `git diff <Basis>...<Kopf>`
-beide Seiten kennt.
+beide Seiten kennt. Gelöschte Dateien zählen mit (`--diff-filter=ACMRD`), damit z. B. ein
+gelöschter Skill die Plugin-Regel auslöst.
 
 ## Grenzen
 

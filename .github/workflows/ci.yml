@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read # PR-Text für tests/doku_regeln.py
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -46,11 +47,23 @@ jobs:
       - name: pytest (ohne live)
         working-directory: agent
         run: uv run pytest -m "not live"
-      - name: Doku-Folgestellen prüfen (nur PR)
-        if: github.event_name == 'pull_request'
+      # Auch bei workflow_dispatch: So startet opencode.yml die CI nach eigenen Pushes neu.
+      # PR-Text live lesen, sonst sieht ein neu gestarteter Job eine nachgetragene Ausnahme nicht.
+      - name: Doku-Folgestellen prüfen
+        if: github.event_name != 'push'
         working-directory: agent
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: uv run python tests/doku_regeln.py --base "$BASE_SHA" --head "$HEAD_SHA"
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || 'HEAD' }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/pulls"
+          if [ -n "$PR" ]; then
+            PR_BODY=$(gh api "$api/$PR" --jq '.body // ""')
+          else
+            PR_BODY=$(gh api -X GET "$api" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" --jq '.[0].body // ""')
+          fi
+          export PR_BODY
+          uv run python tests/doku_regeln.py --base "$BASE_SHA" --head "$HEAD_SHA"
