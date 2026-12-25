@@ -50,7 +50,7 @@ for (const f of pages) {
 }
 
 test("Löschfrist auf der Art.-14-Seite stimmt mit dem Entwurf überein (Config.loeschfrist_nicht_kunde_monate = 6)", () => {
-  assert.match(read("datenschutz-kontakte.html"), /6 Monate nach dem letzten Kontakt/);
+  assert.match(read("datenschutz-kontakte.html"), /\b6 Monate nach dem letzten Kontakt/);
   const entwurf = readFileSync(join(pub, "..", "..", "docs", "compliance", "art14-seite-stepsales-net.md"), "utf8");
   assert.match(entwurf, /\*\*6 Monate\*\* nach dem letzten Kontakt/);
 });
