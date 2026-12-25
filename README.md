@@ -11,7 +11,7 @@ Deutschsprachige KI-Telesales-Agents für **StepSales** (eine Marke der Step2Job
 | Pfad | Inhalt |
 | --- | --- |
 | `AGENTS.md` | Regeln für Coding-Agents und Mitarbeit |
-| `docs/PLAN.md` | Bauplan, Entscheidungen, Stufen, Tickets, offene Punkte |
+| `docs/PLAN.md` | Bauplan, Entscheidungen, Stufen; ältere Stände und Tickettabellen in [`docs/PLAN-ARCHIV.md`](docs/PLAN-ARCHIV.md) |
 | `docs/technik/` | Technische Dokumentation für Neue ([Einstieg](docs/technik/README.md)) |
 | `docs/adr/` | Architekturentscheidungen |
 | `docs/kampagnen/` | Aufnahme einer neuen Kampagne: Checkliste, Vorlage, Schema ([Überblick](docs/kampagnen/README.md)) |
@@ -22,7 +22,7 @@ Deutschsprachige KI-Telesales-Agents für **StepSales** (eine Marke der Step2Job
 | `docs/agent-pack/` | Fachliche Aufgabe (Stepsales Agent Pack 00–11) |
 | `docs/analysis.md` | Modell-Verifizierung, Lücken, Risiken |
 | `agent/` | LiveKit-Agent-Code (Outbound und Inbound), Tests |
-| `n8n/workflows/` | n8n-Workflows als Quelltext; [README](n8n/workflows/README.md) mit IDs und Stand in n8n |
+| `n8n/workflows/` | n8n-Workflows als Quelltext; [README](n8n/workflows/README.md) mit IDs und Stand in n8n, [Chronik](n8n/workflows/CHRONIK.md) mit älteren Ständen, Regeln einzelner Workflows und Protokollen |
 | `airtable/` | Schema der Airtable-Base „StepSales“ |
 | `dashboard/` | Dashboard „Kommandozentrale“ (Voice Control), Cloudflare Worker auf `vc.activi.io` |
 | `SECURITY.md` | Secrets, Schutz von `main`, Sicherheitsprüfung |
