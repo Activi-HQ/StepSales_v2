@@ -66,4 +66,4 @@ Ergebnis je Zeile ins Issue schreiben. Danach `payment_enabled` wieder auf `fals
 
 ## Live-Modus
 
-Erst nach erfolgreichem Test und „bestätige“ von Denis oder Adel: Live-Schlüssel als eigenes Credential („StepSales Stripe Live“), neuer Webhook-Endpunkt im Live-Modus und dessen Signing Secret als eigenes Credential („StepSales Stripe Webhook Live“, Typ Crypto, Feld „Hmac Secret“). Das Secret aus dem Testmodus gilt live nicht. Beide Credentials zusammen im Workflow umstellen (#122).
+Erst nach erfolgreichem Test und „bestätige“ von Denis oder Adel: Live-Schlüssel als eigenes Credential („StepSales Stripe Live“), neuer Webhook-Endpunkt im Live-Modus und dessen Signing Secret als eigenes Credential („StepSales Stripe Webhook Live“, Typ Crypto, Feld „Hmac Secret“). Das Secret aus dem Testmodus gilt live nicht. Beide Credentials zusammen im Workflow umstellen (#180, Abschnitt 2).

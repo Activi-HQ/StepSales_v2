@@ -69,10 +69,10 @@ Stand: 2026-12-25 (Übersicht, T7, P6, K5 und R5 nachgezogen; übrige Punkte vom
 | Z2 | Signaturprüfung am Webhook in n8n | erledigt | Claude, 2026-12-22 | `SECURITY.md`, M1 |
 | Z3 | Live-Schlüssel, Live-Endpunkt (aus) und Credentials angelegt | erledigt | Adel, 2026-12-23 | #122 |
 | Z4 | Test-Zustellung von Stripe an den Webhook | offen | – | #180, M1 |
-| Z5 | Live-Credentials an den Nodes, Live-Endpunkt einschalten | offen | – | #122 |
+| Z5 | Live-Credentials an den Nodes, Live-Endpunkt einschalten | offen | – | #180, Abschnitt 2 |
 | Z6 | Steuersatz für live in `Config.stripe_tax_rate_id` | offen | – | #180, Abschnitt 2 |
 | Z7 | Alte Vorlagen `payment_link_v1`, `payment_confirmation_v1` ausschalten | offen | – | #180, Abschnitt 2 |
-| Z8 | Erste echte Rechnung an eigene Adresse, bezahlt, Status `paid` | offen | – | #122 |
+| Z8 | Erste echte Rechnung an eigene Adresse, bezahlt, Status `paid` | offen | – | #180, Abschnitt 2 |
 
 ## Angebot und Kampagne
 
