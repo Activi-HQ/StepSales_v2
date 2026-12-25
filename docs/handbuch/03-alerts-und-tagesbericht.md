@@ -1,6 +1,6 @@
 # 03 Alerts, Tagesbericht und Not-Stopp
 
-- **Stand:** 2026-12-23, `main` `719ce9e`.
+- **Stand:** 2026-12-23, `main` `719ce9e`; Alarme und Not-Stopp je Kampagne am 2026-12-25 nachgeprüft (`main` `73c453f`).
 - **Belege:** [`alert.ts`](../../n8n/workflows/src/alert.ts), [`tagesbericht.ts`](../../n8n/workflows/src/tagesbericht.ts), [`fehler-stopp.ts`](../../n8n/workflows/src/fehler-stopp.ts), [`watch.ts`](../../dashboard/src/watch.ts), [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Übersicht), [`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md) („Berichte und Hinweise je Kampagne“), [`kill-switch.md`](../runbooks/kill-switch.md), [`incident.md`](../runbooks/incident.md), [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md) Abschnitt 4.
 
 ## Wo die Nachrichten ankommen
@@ -48,14 +48,14 @@ Deployt am 2026-12-23 mit Version `b96c7e06` (#696). „Alert“ läuft in n8n u
 | 🟠 **Kostendeckel erreicht** (#223, in n8n seit 2026-12-22) | Eine Lead-Regel hat ihren Kostendeckel für den Monat verbraucht und holt bis zum Monatsende keine neuen Anzeigen. Vorhandene Leads werden weiter angerufen. Kommt einmal je Lead-Regel und Monat, beim ersten Start, den der Deckel verhindert | Nichts, wenn das so gewollt ist: Im neuen Monat geht es von selbst weiter. Sonst entscheidet Denis über einen höheren Deckel (Airtable, `Lead-Regeln`, `Kostendeckel USD je Monat`) |
 | 🟠 **Kostendeckel zu niedrig** (#223, in n8n seit 2026-12-22) | Der Kostendeckel je Lauf reicht nicht für eine einzige Anzeige; die Lead-Regel holt nichts | Denis entscheidet über den Wert (Airtable, `Lead-Regeln`, `Kostendeckel USD je Lauf`) |
 | 🟠 **Anruf ohne Ergebnis** | Ein Gespräch endete, ohne dass ein Ergebnis gespeichert wurde. Der Lead ist zur Prüfung gesperrt | Lead in der Prüfliste ansehen ([04](04-leads-rueckrufe-dnc.md)). Häuft es sich: im Issue melden |
-| 🟠 **Agentin stumm** (#669, noch nicht in n8n) | Bei einem eingehenden Anruf hat die Agentin nichts gesagt, der Anrufer hat frühestens 8 Sekunden nach dem Verbinden aufgelegt. Der Lead und ein vereinbarter Rückruf bleiben unverändert | Selbst anrufen und prüfen, ob die Agentin spricht. Häuft es sich: Agent-Logs ansehen ([`incident.md`](../runbooks/incident.md)) und im Issue melden |
+| 🟠 **Agentin stumm** (#669, in n8n seit 2026-12-22) | Bei einem eingehenden Anruf hat die Agentin nichts gesagt, der Anrufer hat frühestens 8 Sekunden nach dem Verbinden aufgelegt. Der Lead und ein vereinbarter Rückruf bleiben unverändert | Selbst anrufen und prüfen, ob die Agentin spricht. Häuft es sich: Agent-Logs ansehen ([`incident.md`](../runbooks/incident.md)) und im Issue melden |
 | 🟠 **Fehler der Agentin** (#697, in n8n seit 2026-12-23; Agents im Web-Test) | Während eines Gesprächs trat ein technischer Fehler auf, z. B. „the model did not start speaking“ oder „dial failed“. Das Gespräch kann trotzdem gut gelaufen sein | Einmalig: Ergebnis des Anrufs ansehen. Häuft sich dieselbe Meldung: LiveKit-Logs zur Call-ID ansehen ([`incident.md`](../runbooks/incident.md)) und im Issue melden |
 | 🟠 **Mail fehlgeschlagen** | Eine Mail an einen Kunden ging nicht raus | Tabelle `Follow-ups`, Spalte `Fehler`. Solange Gmail in n8n fehlt, ist das zu erwarten |
-| 🟠 **Leitfaden fehlt** ⏳ | Eine laufende Kampagne hat keinen gültigen aktiven Leitfaden; ihre Leads werden nicht gewählt | Leitfaden prüfen ([01](01-kampagnen.md), Schritt 6) |
-| 🟠 **Kampagne ungültig** ⏳ | Pflichtangabe der Kampagne fehlt oder ist ungültig; die Meldung nennt welche | Angabe korrigieren ([01](01-kampagnen.md), Schritt 2) |
+| 🟠 **Leitfaden fehlt** | Eine laufende Kampagne hat keinen gültigen aktiven Leitfaden; ihre Leads werden nicht gewählt | Leitfaden prüfen ([01](01-kampagnen.md), Schritt 6) |
+| 🟠 **Kampagne ungültig** | Pflichtangabe der Kampagne fehlt oder ist ungültig; die Meldung nennt welche | Angabe korrigieren ([01](01-kampagnen.md), Schritt 2) |
 | andere 🔴 / 🟠 | Fehler aus einem Workflow | Meldung lesen, in Voice Control nachsehen, im Zweifel [Not-Stopp](#not-stopp) und Issue |
 
-⏳ = galt bis zur Veröffentlichung des Dispatchers. Er ist seit dem 2026-12-23 in n8n aktiv und veröffentlicht (dort gelesen); gewählt wird nur bei eingeschaltetem Wählbetrieb. Die Stellen mit ⏳ sind danach noch nicht einzeln nachgeprüft (#281). Tagesbericht und Hinweise sind seit 2026-12-14 in n8n.
+„Leitfaden fehlt“ und „Kampagne ungültig“ findet der Tagesbericht (in n8n seit 2026-12-14), auch bei ausgeschaltetem Wählbetrieb. Sie kommen deshalb nicht sofort, sondern mit dem nächsten Bericht (werktags 07:30 Uhr).
 
 ### Eintrag erledigen
 
@@ -119,13 +119,11 @@ Nicht im Tagesbericht gemeldet werden ein erreichtes Tageslimit und das Scraping
 | Lage | Wo | Was | Stoppt | Stoppt nicht |
 | --- | --- | --- | --- | --- |
 | **Unklar oder eilig** | Voice Control → „Steuerung“ → Wählbetrieb → **„Ausschalten“**. Falls der Schalter gesperrt ist oder das Speichern scheitert (der Schreib-Token ist seit dem 2026-12-14 gesetzt, ein Schalten ist laut Runbook aber noch nicht geprüft): Airtable → `Config` → Zeile `dial_enabled` → `Wert` = `false` | Kill-Switch | alle neuen Anrufe aller Kampagnen, spätestens nach 2 Minuten | laufende Gespräche, Rückrufe von Kunden, Follow-up-Mails, Rabatte in laufenden Gesprächen |
-| Eine Kampagne ist falsch ⏳ | Voice Control → „Pausieren“, oder Interface → Status `Pausiert` | Kampagne pausieren | neue Anrufe dieser Kampagne ab dem nächsten Lauf | alles aus der Zeile darüber |
-| Falscher Rabatt ⏳ | Interface → Aktionen → `Aktiv` aus | Aktion aus | den Rabatt ab dem nächsten Angebot | schon angelegte oder verschickte Angebote |
+| Eine Kampagne ist falsch | Voice Control → „Pausieren“, oder Interface → Status `Pausiert` | Kampagne pausieren | neue Anrufe dieser Kampagne ab dem nächsten Lauf | alles aus der Zeile darüber |
+| Falscher Rabatt | Interface → Aktionen → `Aktiv` aus | Aktion aus | den Rabatt ab dem nächsten Angebot | schon angelegte oder verschickte Angebote |
 | Falsche Rechnungen drohen | Airtable → `Config` → `payment_enabled` → `false` | Zahlungen aus | neue Rechnungen | schon verschickte Rechnungen |
 | Ein Gespräch muss sofort enden | LiveKit-Dashboard → Projekt → Rooms → Raum `call-…` beenden | – | dieses Gespräch | – |
 | Airtable nicht erreichbar | n8n → Dispatcher deaktivieren | – | den Dispatcher ganz | – |
-
-⏳ = galt bis zur Veröffentlichung des Dispatchers. Er ist seit dem 2026-12-23 in n8n aktiv und veröffentlicht (dort gelesen); gewählt wird nur bei eingeschaltetem Wählbetrieb. Die Stellen mit ⏳ sind danach noch nicht einzeln nachgeprüft (#281).
 
 Quellen: [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), 4.1; [`kill-switch.md`](../runbooks/kill-switch.md); [`incident.md`](../runbooks/incident.md), Abschnitt 1.
 

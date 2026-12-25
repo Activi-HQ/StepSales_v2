@@ -52,15 +52,15 @@ Meldung „Nicht gespeichert (*Code*)“. Es wurde **nichts** geändert.
 | Was ich sehe | Wahrscheinliche Ursache | Was tun |
 | --- | --- | --- |
 | Kampagne `Aktiv`, aber keine Anrufe | Der Wählbetrieb ist aus (`Config.dial_enabled` = `false`, Stand 2026-12-24); es wählt niemand | abwarten: Eingeschaltet wird er erst zum Pilot (#180) |
-| ⏳ Kampagne „Läuft“, aber keine Anrufe | ungültiger oder fehlender aktiver Leitfaden (wird still übergangen); keine Leads mit Kampagne; Tageslimit oder Anteil Leitungen `0` oder erreicht; Kill-Switch; Testbetrieb | der Reihe nach prüfen, [01](01-kampagnen.md), Schritt 4 |
+| Kampagne „Läuft“, aber keine Anrufe | ungültiger oder fehlender aktiver Leitfaden (wird still übergangen); keine Leads mit Kampagne; Tageslimit oder Anteil Leitungen `0` oder erreicht; Kill-Switch; Testbetrieb | der Reihe nach prüfen, [01](01-kampagnen.md), Schritt 4 |
 | Voice Control zeigt „Noch nicht gestartet“, „Start fehlt“ oder „Rechtsgrundlage fehlt“ | Feld in der Kampagne | Feld ergänzen (Rechtsgrundlage nur von Denis) |
 | Voice Control zeigt „Zeitraum vorbei“, Status steht noch auf `Aktiv` | Status ändert sich nicht von selbst | Kampagne beenden ([01](01-kampagnen.md), Schritt 5) |
-| ⏳ `Prompt-Version` zeigt nach einer Änderung die alte Version | neuer Leitfaden ist ungültig | Leitfaden-Regeln prüfen ([01](01-kampagnen.md), Schritt 6) |
-| ⏳ Rabatt einer Aktion wird nicht angeboten | Aktion aus, nicht im Zeitraum, über dem Deckel (wird still verworfen), falsche Ebene in „Gilt für“ | [01](01-kampagnen.md), Schritt 7 |
+| `Prompt-Version` zeigt nach einer Änderung die alte Version | neuer Leitfaden ist ungültig oder seine Version ist nicht höher | Leitfaden-Regeln prüfen ([01](01-kampagnen.md), Schritt 6) |
+| Rabatt einer Aktion wird nicht angeboten | Aktion aus oder nicht im Zeitraum; `Prozent` leer; `Max Rabatt %` beim Kanal leer oder so hoch, dass der Preis unter den Einkauf fiele; falsche Ebene in „Gilt für“; eine speziellere Aktion ohne `Prozent` geht vor | [01](01-kampagnen.md), Schritt 7 |
 | **Falscher Leitfaden oder falscher Rabatt ist live** | – | [Not-Stopp](03-alerts-und-tagesbericht.md#not-stopp), dann [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), Abschnitt 4 |
-| Lead kommt in die falsche Kampagne | Priorität der Kampagnen, Lead-Regeln | Priorität prüfen. ⏳ Nach der Übernahme von #215 wechselt ein Lead beim nächsten Lauf von „Leads aus Firmen“ von selbst in die Kampagne, die nach Priorität gewinnt |
+| Lead kommt in die falsche Kampagne | Priorität der Kampagnen, Lead-Regeln | Priorität prüfen. Beim nächsten Lauf von „Leads aus Firmen“ (von Hand, braucht „bestätige“) wechselt ein Lead von selbst in die Kampagne, die nach Priorität gewinnt (#215) |
 
-⏳ = galt bis zur Veröffentlichung des Dispatchers. Er ist seit dem 2026-12-23 in n8n aktiv und veröffentlicht (dort gelesen); gewählt wird nur bei eingeschaltetem Wählbetrieb. Die Stellen mit ⏳ sind danach noch nicht einzeln nachgeprüft (#281).
+Die Zeilen zu Kampagnen sind am 2026-12-25 am Quelltext geprüft, der so in n8n läuft; mit echten Anrufen noch nicht (#180).
 
 ## Anrufe, Leads, Zahlungen
 

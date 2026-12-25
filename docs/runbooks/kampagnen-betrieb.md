@@ -80,7 +80,7 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 | Vereinbarter Rückruf | Wird nicht gewählt. Der Ergebnisabgleich schreibt nach `Config.callback_overdue_minutes` einen Eintrag ins Fehler-Log | `dispatcher.ts` Z. 319; `ergebnisabgleich.ts`, „Find overdue callbacks“ Z. 229 ff. |
 | Follow-up-Mails (FU1 bis FU3) | **Laufen weiter.** Die Follow-up-Sequenz kennt keine Kampagne und keinen Kill-Switch. Sie schreibt an jedes Angebot mit `Status` = `sent`, dessen Lead offen ist und kein DNC hat | [`follow-up-sequenz.ts`](../../n8n/workflows/src/follow-up-sequenz.ts) Z. 37, Z. 63, Z. 112 |
 | Aktionen im Angebot | **Gelten weiter.** `create_offer` und `kanaele_empfehlen` prüfen die Aktion, nicht den Status der Kampagne. Das betrifft laufende Gespräche und Rückrufe | [`agent-tools.ts`](../../n8n/workflows/src/agent-tools.ts), `pickAktion`, Z. 42–68, Aufruf Z. 412 |
-| Abruf neuer Anzeigen (TheirStack) | Bis #217: prüft den Status der Kampagne nicht. Im Quelltext seit #217 (noch nicht in n8n): `Pausiert` und `Beendet` werden ausgelassen. Abgerufen wird je Lead-Regel mit `Aktiv` und `Scraping aktiv` | [`theirstack-core.js`](../../n8n/workflows/src/lib/theirstack-core.js) Z. 44 |
+| Abruf neuer Anzeigen (TheirStack) | Seit #217 (in n8n seit dem 2026-12-24, Workflow inaktiv): `Pausiert` und `Beendet` werden ausgelassen. Abgerufen wird je Lead-Regel mit `Aktiv` und `Scraping aktiv` | [`theirstack-core.js`](../../n8n/workflows/src/lib/theirstack-core.js) Z. 44 |
 | Rechnungen und Zahlung | Unverändert. Schalter dafür ist `Config.payment_enabled` | [`zahlung.ts`](../../n8n/workflows/src/zahlung.ts) Z. 98 |
 
 ### 1.4 Ab wann eine Änderung wirkt
@@ -103,13 +103,13 @@ Belege: „Find campaigns“ liest nur `Aktiv` und `Test` (`dispatcher.ts` Z. 16
 | Leitfaden fehlt | Die Kampagne läuft, aber es gibt keinen gültigen Leitfaden im Status `Aktiv`, oder ein Teil der wählbaren Leads hat keinen. Diese Leads wählt der Dispatcher nicht (Abschnitt 1.1) | Leitfaden nach Abschnitt 3.8 prüfen: Status, Pflichtfelder, Format von `Einwände`, `Version` |
 | Kampagne ungültig | Die Kampagne hat den Status `Aktiv`, aber eine Pflichtangabe fehlt oder ist ungültig: `Kampagnen-ID`, `Kampagne`, `Produkt` oder `Ziel` (Abschnitt 1.1, `campaignOk`). Der Dispatcher wählt keinen ihrer Leads. Im Bericht steht „läuft nicht (Angaben der Kampagne ungültig)“ | Die Angabe korrigieren, die die Meldung nennt: `Kampagnen-ID` aus Großbuchstaben, Ziffern und Unterstrich (3 bis 40 Zeichen), `Kampagne` höchstens 120 Zeichen, `Produkt` vorhanden und höchstens 600 Zeichen, `Ziel` höchstens 600 Zeichen |
 | Aktiv ohne Testlauf (#224) | Die Kampagne läuft für echte Leads, aber zu einem Leitfaden, den echte Leads bekämen, gibt es keinen Testanruf mit Gespräch (gleiche Kampagne, gleicher Einsatz, gleiche Version). Stufe `warn` | Den Leitfaden nach Abschnitt 3.2 testen. Bis dahin entscheidet Denis, ob die Kampagne pausiert wird. Regeln: [`docs/kampagnen/STATUS-REGELN.md`](../kampagnen/STATUS-REGELN.md) |
-| Kampagnentext, Aktionstext, Rückruf-Text ohne Testlauf (#224, Quelltext, noch nicht in n8n) | Zur aktuellen Fassung von `Produkt` und `Ziel`, vom Hinweis der Aktion oder von den eigenen Rückruf-Texten gibt es keinen Testanruf mit Gespräch. Die Meldung nennt die Kennung der Fassung. Stufe `warn` | Mit einem Test-Lead testen, beim Rückruf-Text die Inbound-Nummer anrufen. Regeln: `STATUS-REGELN.md`, Abschnitt 6 |
+| Kampagnentext, Aktionstext, Rückruf-Text ohne Testlauf (#224, in n8n) | Zur aktuellen Fassung von `Produkt` und `Ziel`, vom Hinweis der Aktion oder von den eigenen Rückruf-Texten gibt es keinen Testanruf mit Gespräch. Die Meldung nennt die Kennung der Fassung. Stufe `warn` | Mit einem Test-Lead testen, beim Rückruf-Text die Inbound-Nummer anrufen. Regeln: `STATUS-REGELN.md`, Abschnitt 6 |
 
 - Jeder Hinweis steht einmal im `Fehler-Log` und jeden Werktag im Bericht, solange er gilt. „Leitfaden fehlt“ und „Kampagne ungültig“ haben die Stufe `error` und kommen deshalb zusätzlich einmal über „Alert“. Die Stufen und die 7 Tage sind ein Vorschlag (Chronik (`n8n/workflows/CHRONIK.md`), „Offen“).
 - Ist der Anlass behoben, im `Fehler-Log` `Erledigt` setzen. Der Eintrag verschwindet nicht von selbst. Tritt derselbe Zustand später wieder auf und der alte Eintrag ist noch offen, kommt **kein** neuer Eintrag.
 - Der Hinweis kommt höchstens einen Werktag nach dem Ereignis, nicht sofort.
 - **Testbetrieb:** Ist `Config.test_mode` nicht `false`, ist kein Kanal anbietbar (#219) oder fehlt `Config.anzeigenummer`, steht im Bericht „Testbetrieb: gewählt werden nur Test-Leads“ mit dem Grund, und echte Leads sind als „im Testbetrieb nicht gewählt“ ausgewiesen. Steht dort „Testbetrieb unklar“, waren die Kanäle nicht lesbar: im Dashboard nachsehen. Der Testbetrieb allein löst keinen Hinweis aus.
-- Nicht gemeldet wird: ein erreichtes `Tageslimit Anrufe` (#233). Kostendeckel des Scrapings: im Quelltext seit #217 bei Webhook und Zeitplan als `error` im Fehler-Log; „Alert“ macht daraus eine eigene Meldung „Kostendeckel erreicht“ je Lead-Regel und Monat (#223). Beides noch nicht in n8n.
+- Nicht gemeldet wird: ein erreichtes `Tageslimit Anrufe` (#233). Kostendeckel des Scrapings: seit #217 bei Webhook und Zeitplan als `error` im Fehler-Log; „Alert“ macht daraus eine eigene Meldung „Kostendeckel erreicht“ je Lead-Regel und Monat (#223). Beides ist in n8n, der Abruf selbst ist noch inaktiv.
 
 ## 2. Wer darf was
 
@@ -242,17 +242,17 @@ Von Hand zu erledigen, weil kein Workflow es tut:
 
 **Wirkt erst im Wählbetrieb (#180).** Felder und Klicks: [`kampagnen-verwaltung.md`](kampagnen-verwaltung.md). Regeln der Rechnung: [06 Kampagnen](../technik/06-kampagnen.md), Abschnitt „Aktionen“.
 
-Was der Quelltext verlangt, damit die Aktion zählt (`agent-tools.ts`, `pickAktion`, Z. 58–61):
+Was der Quelltext verlangt, damit die Aktion zählt (`agent-tools.ts`, `aktionenFuer` und `leadRabatt`):
 
 - `Aktiv` = an und genau eine `Kampagne` verknüpft.
 - Heute liegt zwischen `Gültig von` und `Gültig bis`. Ein leeres Datum heißt: auf dieser Seite offen.
 - `Prozent` ist größer als 0. Je Kanal gilt der kleinere Wert aus `Prozent` und `Kanäle.Max Rabatt %` (#460). **Ist `Max Rabatt %` beim Kanal leer, gibt es dort trotz Aktion keinen Rabatt.**
-- `Art` ist `verhandlungsrabatt_bis` oder `fester_aktionsrabatt`.
-- `Gilt für` passt zum Angebot. Je nach Ebene sind `Portal`, `Kanal-Art`, `Kanäle` oder `Pakete` zu füllen.
+- `Art` spielt für die Rechnung keine Rolle: Beide Werte wirken gleich, `Prozent` ist die Obergrenze (#460).
+- `Gilt für` passt zum Lead und Kanal. Je nach Ebene sind `Portal`, `Kanal-Art` oder `Kanäle` zu füllen. Die Ebene `angebot` zählt nie. Passen mehrere Aktionen, zählt nur die speziellste: Kanal, Kanal-Art, Portal, Kampagne.
 
 Für den Hinweis an die Agentin zählen nur die Ebenen `kampagne` und `portal`. `Info für die Agentin` darf höchstens 600 Zeichen haben, sonst gibt es keinen Hinweis (`dispatcher.ts`, `pickHint`, Z. 273–282).
 
-**Daran erkennt man es:** Am nächsten Angebot mit Rabatt für einen Lead dieser Kampagne steht `Angebote.Aktion`. Der `Rabattgrund` beginnt mit „Aktion“. `Gültig bis` liegt nicht nach dem Ende der Aktion (`agent-tools.ts` Z. 420–443). Ein Angebot ohne Rabatt bekommt keine Verknüpfung zur Aktion.
+**Daran erkennt man es:** Beim nächsten Angebot mit Rabatt für einen Lead dieser Kampagne liegt `Rabatt` höchstens beim erlaubten Wert und `Gültig bis` nicht nach dem Ende der Aktion (`agent-tools.ts`, „Offer: decide“). Eine Verknüpfung zur Aktion schreibt der Workflow seit #440 nicht mehr.
 **Aktion beenden:** `Aktiv` aus. Das wirkt ab dem nächsten Angebot.
 
 ### 3.8 Leitfaden ändern
@@ -306,7 +306,7 @@ Nur IDs notieren, keine Gesprächsinhalte und keine Kontaktdaten ([`incident.md`
 | Hat der Stopp gewirkt? | `Anrufe` | keine neue Zeile mit dieser `Kampagne` nach der notierten Uhrzeit. In n8n: Dispatcher-Lauf endet am „Gate“ (Kill-Switch) oder „Select calls“ gibt nichts aus (Pause) |
 | Welche Anrufe liefen mit dem falschen Leitfaden? | `Anrufe` | `Kampagne`, `Strategie` = `<Kampagnen-ID>/<Einsatz>`, `Prompt-Version` = falsche Version, `Start` seit der Änderung |
 | Was wurde gesagt? | Transkript in LiveKit bzw. Langfuse | nur am Transkript bewerten, nie aus Erinnerung (ADR-0022) |
-| Welche Angebote tragen den falschen Rabatt? | `Angebote` | `Aktion` = die falsche Aktion, oder `Kampagne` und `Rabatt`; dazu `Status` und `Gültig bis` |
+| Welche Angebote tragen den falschen Rabatt? | `Angebote` | `Kampagne` und `Rabatt` (`Aktion` ist nur bei Angeboten vor #440 gefüllt); dazu `Status` und `Gültig bis` |
 | Sind diese Angebote schon beim Kunden? | `Follow-ups` | Zeilen zum Angebot mit `Stufe` = `offer` und `Status` = `sent` |
 | Kommen weitere Mails? | `Angebote` | Jedes Angebot mit `Status` = `sent` bekommt werktags um 10 Uhr die nächste Follow-up-Mail (Abschnitt 1.3) |
 | Gibt es Rechnungen dazu? | `Zahlungen` | Zeilen zu den betroffenen Angeboten |
