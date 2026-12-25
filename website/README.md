@@ -2,7 +2,17 @@
 
 Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Nur statische Dateien in `public/`: kein Build, keine Cookies, nichts von fremden Servern. Skripte gibt es nur auf der Startseite, für die Bewegung.
 
-**Stand 2026-12-25: nicht veröffentlicht.** Die Rechtstexte sind Entwürfe von Claude, keine Rechtsberatung. Freigabe der Texte, Deploy und DNS-Änderung brauchen je ein „bestätige“.
+**Stand 2026-12-25: veröffentlicht** unter `https://stepsales.net` und `https://www.stepsales.net`. Die Rechtstexte sind Entwürfe von Claude, keine Rechtsberatung; die Freigabe durch Denis und die fachliche Prüfung stehen aus. Jeder weitere Deploy braucht ein „bestätige“.
+
+## Deploy-Verlauf
+
+| Wann (Europe/Sarajevo) | Von | Version | Wer |
+| --- | --- | --- | --- |
+| 2026-12-25, etwa 17:00 Uhr | `main` `ae04491` | `bfb236a2-624e-4fbf-b18b-75a821d67ed3` | `wrangler deploy` 4.173.1 von Claude in der Sitzung von Adel; „bestätige“ Adel im Chat. Erster Deploy, keine Rücknahme-Version; Rückweg ist `wrangler delete` |
+
+Nach dem Deploy geprüft (2026-12-25): alle vier Seiten, Logo und Skripte liefern 200, eine unbekannte Adresse 404; CSP-Kopfzeile gesetzt; kein `Set-Cookie`, im Browser weder Cookies noch `localStorage`; MX (`smtp.google.com`) und SPF unverändert. Nicht geprüft: Testmail an `info@stepsales.net`, Safari und Firefox.
+
+**Cloudflare „Web Analytics“ (RUM) ist für die Zone aus** (2026-12-25, von Claude im Dashboard in der Sitzung von Adel, Auftrag Adel im Chat: Speed → Real user monitoring → „Disable completely“; Anzeige danach: „RUM is currently disabled for this zone“). Vorher fügte die Zone im Browser `static.cloudflareinsights.com/beacon.min.js` ein; die CSP hat es blockiert, gemessen wurde nichts. Nach dem Abschalten geprüft: Startseite und die drei Rechtstexte enthalten kein fremdes Skript mehr, die Konsole ist leer. Rückweg: dort „Exclude EU“ oder „Enable Globally“; dann stimmt „keine Reichweitenmessung“ in der Datenschutzerklärung nur noch wegen der CSP.
 
 ## Seiten
 
@@ -39,7 +49,7 @@ Der Test prüft: keine Platzhalter, TheirStack nur einmal und nur auf der Art.-1
 
 ## Veröffentlichen (nur nach „bestätige“)
 
-1. Vorher prüfen, wo die DNS-Zone von `stepsales.net` liegt. `custom_domain` in `wrangler.jsonc` geht nur, wenn die Zone in Cloudflare liegt.
+1. Die DNS-Zone von `stepsales.net` liegt in Cloudflare (geprüft 2026-12-25); nur deshalb geht `custom_domain` in `wrangler.jsonc`.
 2. MX-, SPF- und DKIM-Einträge notieren. Der Deploy legt nur Einträge für `stepsales.net` und `www` an; die Mail-Einträge bleiben.
 3. `npx wrangler deploy --config website/wrangler.jsonc`
 4. Danach prüfen: alle vier Seiten ohne Anmeldung erreichbar, Testmail an `info@stepsales.net` kommt an.
