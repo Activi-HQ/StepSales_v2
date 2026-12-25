@@ -1,6 +1,6 @@
 # Abnahme vor dem Live-Gang (#238)
 
-Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet von Claude, **noch nicht abgezeichnet**.
+Stand: 2026-12-25 (Übersicht, T7, P6, K5 und R5 nachgezogen; übrige Punkte vom 2026-12-24). Vorbereitet von Claude, **noch nicht abgezeichnet**.
 
 **So wird sie benutzt**
 
@@ -11,16 +11,16 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 
 ## Übersicht
 
-| Bereich | Erledigt | Nach dem Pilot (entschieden) | Offen |
-| --- | --- | --- | --- |
-| Technik | 6 | 1 | 3 |
-| Tests | 4 | 0 | 4 |
-| Telefonie | 2 | 0 | 4 |
-| Zahlung | 3 | 0 | 5 |
-| Angebot und Kampagne | 2 | 0 | 3 |
-| Datenschutz und Recht | 4 | 2 | 3 |
-| Sicherheit | 1 | 1 | 6 |
-| Doku und Handbuch | 2 | 0 | 3 |
+| Bereich | Erledigt | Nach dem Pilot (entschieden) | Entfällt vor dem Pilot (entschieden) | Offen |
+| --- | --- | --- | --- | --- |
+| Technik | 6 | 1 | 1 | 2 |
+| Tests | 4 | 0 | 3 | 1 |
+| Telefonie | 2 | 0 | 1 | 3 |
+| Zahlung | 3 | 0 | 0 | 5 |
+| Angebot und Kampagne | 2 | 0 | 1 | 2 |
+| Datenschutz und Recht | 4 | 2 | 0 | 3 |
+| Sicherheit | 1 | 1 | 0 | 6 |
+| Doku und Handbuch | 2 | 0 | 0 | 3 |
 
 ## Technik
 
@@ -32,7 +32,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 | T4 | Audit-Befunde 1 bis 14 im Quelltext behoben oder verworfen | erledigt | Adel, 2026-12-23 | #639, #640 |
 | T5 | „Agent-Tools“ mit beiden Fixes für das Auflegen (Zweittermin bleibt, kein Kaltanruf nach Rechnung) in n8n | erledigt | Adel, 2026-12-24 | #640, `n8n/workflows/README.md` |
 | T6 | „Angaben zur Anzeige“ (#499) deployen | erledigt | Adel (Deploy), 2026-12-24 | PR #771, `docs/runbooks/deploy.md` |
-| T7 | „Leads aus Firmen“: Testlauf, danach `leads_nur_testdaten` = `false` | offen | – | #651 |
+| T7 | „Leads aus Firmen“: Testlauf, danach `leads_nur_testdaten` = `false` | offen, Testlauf vorbereitet | Claude (n8n und Airtable gelesen), 2026-12-25 | #651 |
 | T8 | Webhook in LiveKit eintragen, „LiveKit-Ereignisse“ veröffentlichen | offen (am 2026-12-24 gelesen: kein Webhook, Workflow inaktiv) | – | #532, #180 |
 | T9 | Telegram-Meldung bei „mit einem Menschen sprechen“ im echten Ablauf | entfällt als eigener Test, nie im echten Ablauf geprüft | Denis, 2026-12-24 | #637 |
 | T10 | Preise und Budgets für die Kostenwarnung | nach dem Pilot | Denis, 2026-12-22, 13:29 Uhr | #233 |
@@ -46,7 +46,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 | P3 | B04 und B06 nach den Prompt-Änderungen | erledigt | Lauf `SR_K96SLLah2FvM`, 2026-12-23 | je 3 von 3, [Laufdatei](../testing/runs/2026-12-23-0330-basis-simulation-s3.md) |
 | P4 | Testlauf auf dem heutigen Stand: B01 bis B06, V08, V12, V15 | entfällt vor dem Pilot, nicht gelaufen (letzter Lauf: B01 1/3, B03 1/3, V08 0/3, V12 1/3) | Denis, 2026-12-24 | #598 |
 | P5 | Hormon-Szenarien H01 bis H06 | entfällt vor dem Pilot, nicht gelaufen; `hormones_enabled` ist `true` | Denis, 2026-12-24 | #367 |
-| P6 | Eval „Pflichtregeln v1“ am Coach geeicht | offen | – | #328 |
+| P6 | Eval „Pflichtregeln v1“ am Coach geeicht | entfällt, nicht weiterverfolgt; LiveKit bleibt auf Revision 2 | Denis, 2026-12-24 | #328 |
 | P7 | Datei-Upload mit echter Datei durch „Nach Zahlung“ | erledigt | Adel, 2026-12-24 | #639, Ausführung `220908` |
 | P8 | Live-Tests aus dem Epic: gleichzeitige Läufe, Abstand zwischen Anrufen, fremder Text | offen | – | #180, Abschnitt 4 |
 
@@ -82,7 +82,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 | K2 | Preisregel im Quelltext: fester Verkaufspreis, nie unter Einkauf | erledigt | 2026-12-22 | #460, AGENTS.md §5 |
 | K3 | Echte Preise und `Max Rabatt %` je Kanal | offen | – | #460 |
 | K4 | Kampagne 1 auf `Aktiv` | offen | – | #180, Abschnitt 3 |
-| K5 | Kampagne 2: Leitfaden, Kanäle, Rabatt (startet zusammen mit Kampagne 1) | offen | – | #638 |
+| K5 | Kampagne 2: Leitfaden, Kanäle, Rabatt | entfällt als Voraussetzung: Kampagne 1 startet allein, Kampagne 2 ruft erst nach der Rechtsprüfung an | Denis, 2026-12-24, 18:15 Uhr | #638, #21 |
 
 ## Datenschutz und Recht
 
@@ -92,7 +92,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 | R2 | Löschfrist für Leads ohne Kauf: 6 Monate, aktiv | erledigt | Claude (Airtable gelesen), 2026-12-24 | #466, #640 Punkt 9 |
 | R3 | Hinweis, dass eine KI spricht, in der Eröffnung | erledigt | Test im Repo | AGENTS.md §5 |
 | R4 | „Nicht mehr anrufen“ sperrt den Lead dauerhaft | erledigt im Quelltext | Tests im Repo | #640 Punkt 7, #532 |
-| R5 | Fachliche Prüfung (§ 7 UWG, Art. 14 DSGVO) | nach dem Pilot. Das Risiko liegt bis dahin bei der Step2Job GmbH | Denis, 2026-12-22, 13:31 Uhr | #155 |
+| R5 | Fachliche Prüfung (§ 7 UWG, Art. 14 DSGVO) | nach dem Pilot; für Kampagne 2 vor dem ersten Anruf. Das Risiko liegt bis dahin bei der Step2Job GmbH | Denis, 2026-12-22, 13:31 Uhr; Kampagne 2: 2026-12-24, 18:15 Uhr | #155, #638 |
 | R6 | Löschfristen je Situation für Anzeigentexte | nach dem Pilot | Denis, 2026-12-06, 01:23 Uhr | #153 |
 | R7 | Datenschutz-Hinweis als Seite auf stepsales.net veröffentlichen | offen, Entwurf liegt vor | – | #155, [Entwurf](../compliance/art14-seite-stepsales-net.md) |
 | R8 | Transkripte in R2: Frist, Leserechte | offen | – | #180, Kommentar zu #483 |
