@@ -590,7 +590,9 @@ async def _dial_and_detect(
             await ctx.api.sip.create_sip_participant(
                 api.CreateSIPParticipantRequest(
                     room_name=ctx.room.name,
-                    sip_trunk_id=settings.sip_outbound_trunk_id,
+                    sip_trunk_id=call.sip_trunk_id or settings.sip_outbound_trunk_id,
+                    # leer = Nummer aus dem Trunk
+                    sip_number=call.sip_number or "",
                     sip_call_to=call.phone_number,
                     participant_identity=CALLEE_IDENTITY,
                     participant_name=call.lead.firma,
@@ -658,6 +660,10 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         return
     connected_at = time.monotonic()
     caller_number = "" if settings.web_test else participant.attributes.get("sip.phoneNumber", "")
+    # #243: angerufene Nummer; n8n leitet daraus die Kampagne ab
+    called_number = (
+        "" if settings.web_test else participant.attributes.get("sip.trunkPhoneNumber", "")
+    )
     if not inbound_allowed(settings, caller_number):
         logger.error("Inbound nur für Testnummern – Anruf abgewiesen")
         ctx.shutdown("inbound test numbers only")
@@ -722,11 +728,14 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     ctx.add_shutdown_callback(on_shutdown)
 
     # Zuordnung per Nummer, bevor der Agent spricht (Code besitzt den Zustand)
-    inbound = InboundState(caller_number=caller_number)
+    inbound = InboundState(caller_number=caller_number, called_number=called_number)
     lookup: dict[str, Any] = {}
     if caller_number or settings.web_test:
         try:
-            lookup = await inbound_client.call("lookup_caller", {"caller_number": caller_number})
+            lookup = await inbound_client.call(
+                "lookup_caller",
+                {"caller_number": caller_number, "called_number": called_number or None},
+            )
         except (ToolRejected, ToolsUnavailable):
             logger.exception("inbound lookup failed – continue as unknown caller")
     # #360: Schalter des Hormon-Moduls aus der ersten Suche (Config.hormones_enabled über n8n)

@@ -205,7 +205,7 @@ class DialCtx(FakeCtx):
 
 
 async def dial(
-    monkeypatch: pytest.MonkeyPatch, ctx: DialCtx, result: AMDPredictionEvent
+    monkeypatch: pytest.MonkeyPatch, ctx: DialCtx, result: AMDPredictionEvent, **metadata: Any
 ) -> tuple[bool, FakeSession, dict[str, str]]:
     class StepAMD:
         def __init__(self, _session: object, *, participant_identity: str) -> None:
@@ -224,7 +224,7 @@ async def dial(
 
     monkeypatch.setattr(main, "AMD", StepAMD)
     session, technical = FakeSession(), {"outcome": "failed", "reason": "x"}
-    call = parse_metadata(make_metadata(), room_name=ROOM)
+    call = parse_metadata(make_metadata(**metadata), room_name=ROOM)
     go_on = await _dial_and_detect(ctx, make_settings(), call, session, technical)  # type: ignore[arg-type]
     return go_on, session, technical
 

@@ -423,6 +423,7 @@ async def test_setup_order_and_event_wiring(monkeypatch: pytest.MonkeyPatch, rol
 # ---------- Langfuse-Tracing (#14) ----------
 
 CALLER = "+4930123456789"
+CALLED = "+4930000000001"
 INBOUND_LEAD = "recTESTLEAD000001"
 
 
@@ -439,7 +440,8 @@ async def _run_role(
     found = {"identified": True, "lead_id": INBOUND_LEAD, "matches": [lead]}
 
     class Lookup:
-        async def call(self, *_args: Any) -> dict[str, Any]:
+        async def call(self, *args: Any) -> dict[str, Any]:
+            ctx.lookups.append(args)
             on_lookup()
             if leaves_during_lookup:
                 ctx.room.remote_participants.clear()
@@ -448,20 +450,28 @@ async def _run_role(
         async def aclose(self) -> None:
             return None
 
-    ctx = FakeCtx(make_metadata())
+    ctx: Any = FakeCtx(make_metadata())
+    ctx.lookups = []
     if role == "outbound":
         await main._run_call(ctx, _settings(**settings))  # type: ignore[arg-type]
         return ctx
 
     async def join() -> Any:
         ctx.room.remote_participants["caller"] = object()
-        return SimpleNamespace(identity="caller", attributes={"sip.phoneNumber": CALLER})
+        attributes = {"sip.phoneNumber": CALLER, "sip.trunkPhoneNumber": CALLED}
+        return SimpleNamespace(identity="caller", attributes=attributes)
 
     ctx.wait_for_participant = join  # type: ignore[method-assign]
     monkeypatch.setattr(main, "InboundClient", lambda **_k: Lookup())
     inbound = _settings(role="inbound", inbound_test_numbers=(CALLER,), **settings)
     await main._run_inbound(ctx, inbound)  # type: ignore[arg-type]
     return ctx
+
+
+async def test_first_lookup_names_the_called_number(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#243: Die angerufene Nummer (sip.trunkPhoneNumber) bestimmt die Kampagne."""
+    ctx = await _run_role(monkeypatch, "inbound")
+    assert ctx.lookups == [("lookup_caller", {"caller_number": CALLER, "called_number": CALLED})]
 
 
 @pytest.mark.parametrize(

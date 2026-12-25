@@ -221,6 +221,7 @@ def match_to_context(call_id: str, caller_number: str, match: dict[str, Any] | N
 @dataclass
 class InboundState:
     caller_number: str = ""
+    called_number: str = ""
     offered_ids: set[str] = field(default_factory=set)
     lead_id: str = ""
     lead_status: str | None = None
@@ -275,6 +276,8 @@ class InboundAgent(SalesAgent):
         return f"{block}\n\n{extra}" if extra else block
 
     async def _inbound_call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+        # #243: die angerufene Nummer gehört zu jeder Zuordnung, nicht zu den Angaben des Modells
+        args = {**args, "called_number": self._inbound.called_number or None}
         return await self._guarded(self._inbound_client.call, tool, args)
 
     @function_tool
@@ -399,4 +402,7 @@ class InboundAgent(SalesAgent):
         # Bestandskunde oder offenes Angebot: Strategie nach Status wie bei link_inbound_call
         sid = "inbound_neu_v1" if created else inbound_strategy_id(status, known=True)
         dnc = not created and data.get("dnc") is True
-        return dict(data, strategie=self._adopt(lead_id, status, dnc, sid))
+        strategie = self._adopt(lead_id, status, dnc, sid, campaign=data.get("kampagne"))
+        # roh nie ans Modell, wie bei link_inbound_call
+        out = {k: v for k, v in data.items() if k != "kampagne"}
+        return dict(out, strategie=strategie)

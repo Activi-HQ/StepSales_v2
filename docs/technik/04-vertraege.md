@@ -87,7 +87,7 @@ Drei Regeln aus dem Vertrag, die man kennen muss:
 
 | Tool | Wann | Ergebnis |
 | --- | --- | --- |
-| `lookup_caller` | zu Beginn mit der Nummer des Anrufers, bei Bedarf erneut mit genannter Nummer, Firma oder Name | `identified`, bis zu drei Treffer, Hinweis, bei eindeutigem Treffer die `kampagne` |
+| `lookup_caller` | zu Beginn mit der Nummer des Anrufers, bei Bedarf erneut mit genannter Nummer, Firma oder Name | `identified`, bis zu drei Treffer, Hinweis, bei eindeutigem Treffer die `kampagne` (die angerufene Nummer geht vor, #243) |
 | `link_inbound_call` | wenn der Anrufer einen Treffer bestätigt hat | Anruf mit dem Lead verknüpft, `kampagne` |
 | `create_inbound_lead` | wenn es keinen Treffer gibt | neuer Lead (`Quelle Portal` = `inbound`, nicht wählbar) oder der vorhandene Lead zur Anrufernummer bzw. zu genannter Nummer und Firma (#645) |
 
