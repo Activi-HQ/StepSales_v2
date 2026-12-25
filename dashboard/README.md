@@ -112,6 +112,14 @@ Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
 
+## Live-Status (#794)
+
+Stand 2026-12-25: nur Quelltext, nicht deployt. Adresse `/api/status` (`src/status.ts`), nur `GET`/`HEAD`, Antwort `text/markdown; charset=utf-8` mit `Cache-Control: no-store`. Der Worker nimmt dort zusätzlich zu normalen angemeldeten Personen genau ein Cloudflare-Access-**Service-Token** ohne E-Mail an, das mit der Client-ID aus `STATUS_CLIENT_ID` (`authenticate(..., { allowService: true })` in `src/access.ts`; ohne diesen Wert keines); auf allen anderen Adressen bleibt es bei `email_missing`/403. Das Token wird nicht geloggt.
+
+Inhalt (fest): Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version und sieben feste `Config`-Schalter. `main`-Commit und offene GitHub-Issues je `Backlog N` (nur Zahlen) hängt die GitHub Action mit ihrem `GITHUB_TOKEN` an; der Worker fragt GitHub nicht. Es erscheinen keine Secrets, Firmen, Umsätze, Telefonnummern oder Gesprächsinhalte. Jede Quelle wird frisch gelesen; fällt eine aus, steht dort `nicht gelesen (Code)`, nie ein alter Wert.
+
+GitHub Actions `live-status.yml` (Knopf, `gh workflow run live-status.yml`, täglich 06:00 UTC) ruft die Adresse mit dem Service-Token auf und schreibt den Text in das feste Issue „Live-Status“ (`dashboard/scripts/live-status.sh`). Beim ersten Lauf legt der Workflow es mit dem `GITHUB_TOKEN` an; dadurch startet kein OpenCode-Lauf, es hat kein `Backlog`-Label und hält keine Backlog-Stufe auf. Danach wird nur der Text desselben Issues überschrieben, nie ein Kommentar geschrieben. Einrichten und Rücknahme: [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md), „Live-Status“.
+
 ## Wächter (#696)
 
 `src/watch.ts`, Zeitplan alle 5 Minuten (`triggers` in `wrangler.jsonc`), unabhängig davon, ob das Dashboard offen ist.
@@ -282,6 +290,7 @@ Schalter und Knöpfe lokal ausprobieren: `npm run dev -- --var AIRTABLE_WRITE_TO
 | `AIRTABLE_TOKEN` | Secret | Personal Access Token, nur Scope `data.records:read`, nur Base „StepSales“ |
 | `TEAM_DOMAIN` | Secret | `https://<team>.cloudflareaccess.com` |
 | `POLICY_AUD` | Secret | AUD-Tag der Access-Anwendung |
+| `STATUS_CLIENT_ID` | Secret, optional | Client-ID des Service-Tokens für `/api/status` (#794); fehlt sie, gilt dort kein Service-Token |
 | `ALLOWED_EMAILS` | Secret | Kommagetrennte Adressen, die zugreifen dürfen; je Adresse optional die voreingestellte Sprache (`adresse=bs`, `=en`, `=de`) |
 | `AIRTABLE_WRITE_TOKEN` | Secret, optional | Eigener Token mit `data.records:read` und `data.records:write`, nur Base „StepSales“; nur für die Schalter (Stufe 3) und die Knöpfe der Karte „Leads in Prüfung“. Fehlt er: nur Anzeige |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `N8N_API_KEY`, `APIFY_TOKEN`, `STRIPE_API_KEY` | Secret, optional | Karte „Systeme live“ (Stufe 2). Fehlt einer: diese Quelle „Nicht eingerichtet“ |

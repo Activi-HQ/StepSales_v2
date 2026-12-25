@@ -1,0 +1,37 @@
+name: Live-Status
+
+# Aktualisiert das feste GitHub-Issue „Live-Status“ mit dem Stand aus Voice Control (#794).
+# Knopf: Actions → Live-Status → Run workflow; Befehl: gh workflow run live-status.yml
+# Täglich 06:00 UTC. Kein Schreibzugriff auf n8n, Airtable, LiveKit oder Stripe.
+'on':
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: live-status
+  cancel-in-progress: false
+
+jobs:
+  aktualisieren:
+    if: github.repository == 'dsactivi-2/StepSales_v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: dashboard/scripts
+          sparse-checkout-cone-mode: false
+      - name: Status lesen und Live-Status-Issue aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STATUS_URL: https://vc.activi.io/api/status
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: bash dashboard/scripts/live-status.sh

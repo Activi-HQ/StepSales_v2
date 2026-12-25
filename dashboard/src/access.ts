@@ -2,6 +2,8 @@
 // Person an; der Worker prüft zusätzlich selbst das Access-Token. So bleibt
 // das Dashboard auch dann zu, wenn Access falsch eingerichtet ist oder der
 // Worker über eine Adresse ohne Access erreichbar wäre.
+// Es gelten zwei getrennte Allowlists: ALLOWED_EMAILS für Personen und
+// STATUS_CLIENT_ID für genau das eine Service-Token der Status-Adresse (#794).
 //
 // Vorgehen nach der Cloudflare-Doku "Validate JWTs":
 // https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/
@@ -14,10 +16,19 @@ export interface AccessEnv {
   TEAM_DOMAIN?: string;
   POLICY_AUD?: string;
   ALLOWED_EMAILS?: string;
+  /** Client-ID des einen Service-Tokens für den Live-Status (#794); fehlt sie, gilt kein Service-Token. */
+  STATUS_CLIENT_ID?: string;
   DEV_NO_AUTH?: string;
 }
 
-export type AuthResult = { ok: true; email: string } | { ok: false; status: 403 | 503; reason: string };
+export type AuthResult =
+  | { ok: true; email: string; service?: boolean }
+  | { ok: false; status: 403 | 503; reason: string };
+
+export interface AuthenticateOptions {
+  /** Nur die Status-Adresse (#794) nimmt ein Cloudflare-Access-Service-Token ohne E-Mail an. */
+  allowService?: boolean;
+}
 
 const TEAM_DOMAIN_PATTERN = /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -53,7 +64,12 @@ export function resetAccessKeysForTests(): void {
 const deny = (reason: string): AuthResult => ({ ok: false, status: 403, reason });
 const unconfigured = (reason: string): AuthResult => ({ ok: false, status: 503, reason });
 
-export async function authenticate(request: Request, env: AccessEnv, keyResolver?: KeyResolver): Promise<AuthResult> {
+export async function authenticate(
+  request: Request,
+  env: AccessEnv,
+  keyResolver?: KeyResolver,
+  options: AuthenticateOptions = {},
+): Promise<AuthResult> {
   // Nur für die lokale Entwicklung: DEV_NO_AUTH steht in .dev.vars, die nie deployt wird,
   // und gilt zusätzlich nur für localhost.
   if (env.DEV_NO_AUTH === 'true' && LOCAL_HOSTS.has(new URL(request.url).hostname)) {
@@ -71,17 +87,33 @@ export async function authenticate(request: Request, env: AccessEnv, keyResolver
   const token = request.headers.get('cf-access-jwt-assertion');
   if (!token) return deny('token_missing');
 
-  let email: string;
+  let payload: Record<string, unknown>;
   try {
     const keys = keyResolver ?? accessKeys(teamDomain);
-    const { payload } = await jwtVerify(token, keys, { issuer: teamDomain, audience, algorithms: ['RS256'] });
-    email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
+    ({ payload } = await jwtVerify(token, keys, { issuer: teamDomain, audience, algorithms: ['RS256'] }));
   } catch (error) {
     // jose-Fehlercodes wie ERR_JWT_EXPIRED; der Token-Inhalt wird nie geloggt.
     const code = (error as { code?: unknown }).code;
     return deny(typeof code === 'string' ? code : 'token_invalid');
   }
-  if (!email) return deny('email_missing');
-  if (!allowed.includes(email)) return deny('email_not_allowed');
-  return { ok: true, email };
+  const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
+  if (email) {
+    // Personen-Token: Es gilt ausschließlich die Allowlist ALLOWED_EMAILS.
+    if (!allowed.includes(email)) return deny('email_not_allowed');
+    return { ok: true, email };
+  }
+
+  // Kein E-Mail-Anspruch: Cloudflare-Access-Service-Token (type app, leeres sub, common_name ist die Client-ID).
+  // Auch dafür gilt eine Allowlist: nur die exakte Client-ID aus STATUS_CLIENT_ID, und nur auf der Status-Adresse
+  // (allowService). Ohne STATUS_CLIENT_ID oder mit jeder anderen Client-ID bleibt es bei email_missing; so lässt
+  // auch eine zu weite Access-Policy kein fremdes Service-Token herein.
+  if (options.allowService) {
+    const serviceAllowlist = (env.STATUS_CLIENT_ID ?? '').trim();
+    const commonName = typeof payload.common_name === 'string' ? payload.common_name : '';
+    const serviceClaims = payload.type === 'app' && payload.sub === '';
+    if (serviceAllowlist !== '' && serviceClaims && commonName === serviceAllowlist) {
+      return { ok: true, email: '', service: true };
+    }
+  }
+  return deny('email_missing');
 }
