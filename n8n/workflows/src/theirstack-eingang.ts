@@ -30,6 +30,24 @@ const hook = trigger({
   output: [{ json: { headers: { 'x-theirstack-signature-256': 'sha256=abc' }, body: {} } }]
 });
 
+const readBody = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Read body',
+    notes: 'Liest den Rohtext, solange das Binary noch da ist. Entscheidet nichts: abgelehnt wird in „Check signature“.',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `// Läuft direkt nach dem Webhook: Der Crypto-Node gibt das Binary nicht weiter (#532).
+// „Sign body“ braucht es noch, darum geht es hier mit hinaus.
+let text = '';
+try { text = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8'); } catch (e) { text = ''; }
+return [{ json: { text: text }, binary: $input.first().binary }];`
+    }
+  },
+  output: [{ json: { text: '{}' } }]
+});
+
 const signBody = node({
   type: 'n8n-nodes-base.crypto',
   version: 2,
@@ -49,7 +67,7 @@ const checkSig = node({
   version: 2,
   config: {
     name: 'Check signature',
-    notes: 'Vergleicht den Header mit "sha256=" + HMAC in fester Laufzeit. Nur bei gültiger Signatur wird der Rohtext gelesen.',
+    notes: 'Vergleicht den Header mit "sha256=" + HMAC in fester Laufzeit. Nur bei gültiger Signatur wird der Rohtext aus „Read body“ ausgewertet.',
     parameters: {
       mode: 'runOnceForAllItems',
       jsCode: `const hook = $('TheirStack webhook').first().json || {};
@@ -66,8 +84,7 @@ const same = (a, b) => {
 };
 const now = DateTime.now().toUTC().toISO();
 if (!same(got, want)) return [{ json: { valid: false, has_header: !!got, received_at: now } }];
-let text = '';
-try { text = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8'); } catch (e) { text = ''; }
+const text = String(($('Read body').first().json || {}).text || '');
 // Rohtext nicht lesbar oder leer: nichts speichern und ablehnen, damit TheirStack später wiederholt
 // (Graphify, PR #349). Eine echte Zustellung hat immer einen JSON-Body.
 if (!text) return [{ json: { valid: false, has_header: true, body_unreadable: true, received_at: now } }];
@@ -236,10 +253,11 @@ const writeSigLog = node({
   output: [{ json: { id: 'recLOGTEST000001' } }]
 });
 
-const note = sticky('## StepSales – TheirStack-Eingang (#258)\nNimmt job.new und job.closed von TheirStack an. Signatur (HMAC-SHA256 über den Rohtext) → Puffer (Data Table „StepSales TheirStack-Puffer“, Schlüssel = Ereignis-id) → 200 sofort.\nFalsch signiert → 403 (höchstens eine Fehler-Log-Zeile je Stunde). Speichern scheitert → 500, TheirStack wiederholt.\nAusgewertet wird gesammelt in „StepSales – TheirStack-Import“.\nKein Error-Workflow „Fehler-Stopp“ anhängen: er würde das Wählen abschalten.', [hook, signBody, checkSig, isValid], { color: 4 });
+const note = sticky('## StepSales – TheirStack-Eingang (#258)\nNimmt job.new und job.closed von TheirStack an. Signatur (HMAC-SHA256 über den Rohtext) → Puffer (Data Table „StepSales TheirStack-Puffer“, Schlüssel = Ereignis-id) → 200 sofort.\nFalsch signiert → 403 (höchstens eine Fehler-Log-Zeile je Stunde). Speichern scheitert → 500, TheirStack wiederholt.\nAusgewertet wird gesammelt in „StepSales – TheirStack-Import“.\nKein Error-Workflow „Fehler-Stopp“ anhängen: er würde das Wählen abschalten.', [hook, readBody, signBody, checkSig, isValid], { color: 4 });
 
 export default workflow('stepsales-theirstack-eingang', 'StepSales – TheirStack-Eingang')
   .add(hook)
+  .to(readBody)
   .to(signBody)
   .to(checkSig)
   .to(isValid.onTrue(findEvent).onFalse(respond403))
@@ -254,6 +272,6 @@ export default workflow('stepsales-theirstack-eingang', 'StepSales – TheirStac
   .to(sigLog)
   .to(writeSigLog)
   .add(note)
-  .group('Echtheit', [signBody, checkSig, isValid], { description: 'HMAC über den Rohtext, Vergleich mit X-TheirStack-Signature-256.' })
+  .group('Echtheit', [readBody, signBody, checkSig, isValid], { description: 'HMAC über den Rohtext, Vergleich mit X-TheirStack-Signature-256.' })
   .group('Puffer', [findEvent, isNew, saveEvent], { description: 'Dubletten über die Ereignis-id, speichern, dann antworten.' })
   .group('Antworten', [respond200, respond200dup, respond500, respond403, sigLog, writeSigLog], { description: '200 sofort; 403 bei falscher Signatur; 500, wenn das Speichern scheitert.' });

@@ -774,16 +774,54 @@ def _ts_hmac(secret: str, body: str) -> str:
 
 
 def _ts_check(headers: dict[str, Any], body_hmac: str, body: str) -> dict[str, Any]:
-    """„Check signature“ wie in n8n: body_hmac kommt aus dem Crypto-Node, der Rohtext als Binary."""
+    """„Check signature“ wie in n8n: body_hmac aus dem Crypto-Node, Rohtext aus „Read body“.
+
+    Bewusst ohne Binary: Der Crypto-Node davor gibt es nicht weiter (#532)."""
     code = extract_js(load_src(TS_FILE), "Check signature")
     return first_json(
         run_node(
             code,
-            nodes={"TheirStack webhook": [{"headers": headers}]},
+            nodes={"TheirStack webhook": [{"headers": headers}], "Read body": [{"text": body}]},
             input_json={"body_hmac": body_hmac},
-            binary={"data": body},
         )
     )
+
+
+def _ts_deliver(headers: dict[str, Any], body: str | None) -> dict[str, Any] | None:
+    """Eine Zustellung in der Reihenfolge des Quelltexts bis vor „Signatur gültig?“.
+
+    Der Crypto-Node ist nachgebildet wie in n8n: Er rechnet über das Binary und gibt es nicht
+    weiter. ``None`` = sein Fehlerausgang (kein Binary)."""
+    src = load_src(TS_FILE)
+    chain = _chain(TS_FILE)
+    names = dict(re.findall(r"const (\w+) = node\(\{.*?name: '([^']+)'", src, flags=re.DOTALL))
+    data: dict[str, Any] = {"headers": headers, "body": {}}
+    done = {"TheirStack webhook": [data]}
+    binary = None if body is None else {"data": body}
+    for const in re.findall(r"\.to\((\w+)\)", chain[: chain.index(".to(isValid")]):
+        name = names[const]
+        if "n8n-nodes-base.crypto" in src[src.index(f"const {const} = node(") :][:80]:
+            if binary is None:
+                return None
+            data, binary = {**data, "body_hmac": _ts_hmac(TS_DOC_SECRET, binary["data"])}, None
+        else:
+            item = run_node(extract_js(src, name), nodes=done, input_json=data, binary=binary)[0]
+            data, binary = item["json"], item.get("binary")
+        done[name] = [data]
+    return data
+
+
+def test_theirstack_genuine_delivery_passes_although_crypto_drops_the_binary() -> None:
+    raw = '{"id": 7, "type": "job.new",  "payload": {"id": 900001, "ort": "Köln"}}'
+    good = {"x-theirstack-signature-256": "sha256=" + _ts_hmac(TS_DOC_SECRET, raw)}
+    out = _ts_deliver(good, raw)
+    assert out is not None and out["valid"] is True, out
+    assert out["event_id"] == "7" and out["body"] == raw
+    # Falsch signiert: abgelehnt, und der Rohtext geht nicht weiter.
+    bad = _ts_deliver({"x-theirstack-signature-256": TS_DOC_SIGNATURE}, raw)
+    assert bad is not None and bad["valid"] is False and "body" not in bad and "text" not in bad
+    # Ohne Body scheitert „Sign body“; der Fehlerausgang führt zu 403.
+    assert _ts_deliver(good, None) is None
 
 
 def test_theirstack_doc_example_gives_the_documented_signature() -> None:
@@ -877,7 +915,9 @@ def test_theirstack_rejects_with_403_before_anything_is_stored() -> None:
     head = chain[: chain.index(".to(isValid")]
     for name in ("findEvent", "saveEvent", "writeSigLog"):
         assert name not in head, name
-    for name in ("TheirStack webhook", "Sign body", "Check signature", "Signatur gültig?"):
+    for name in (
+        "TheirStack webhook", "Read body", "Sign body", "Check signature", "Signatur gültig?",
+    ):  # fmt: skip
         node = _node(src, name)
         assert "airtableTokenApi" not in node and "dataTable" not in node, name
     # Der Fehler-Log-Eintrag kommt erst nach der Antwort und höchstens einmal je Stunde.
