@@ -536,7 +536,7 @@ Was in #228 nachzuziehen wäre (dieser PR fasst die Dateien nicht an):
 
 - `AGENTS.md` §3: Die Struktur nennt `.claude/` (Skills, Quelle des Plugins), `docs/kampagnen/`, `docs/technik/` und `docs/lead-intelligence/` nicht.
 - `AGENTS.md` §6: eine Zeile „Skill geändert → Version in `.claude/plugin-src/plugin.json` erhöhen, README des Pakets, Konto nachziehen“.
-- `docs/PLAN.md`: Zuordnung der Tickets #235 bis #245.
+- `docs/PLAN-ARCHIV.md`: Zuordnung der Tickets #235 bis #245.
 - `README.md`: Hinweis auf Skills und Plugin.
 - `CHANGELOG.md`: Eintrag für diesen Plan.
 - [`docs/kampagnen/README.md`](README.md), Tabelle „Wo er verfügbar ist“: Die Zeile „Installierbares Paket für Claude: geplant #240“ ist seit PR #263 überholt.

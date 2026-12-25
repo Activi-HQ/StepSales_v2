@@ -7,7 +7,7 @@
 
 ## Kontext
 
-Für Änderungen am Agent-Prompt (zuletzt #28 und #68) gab es keine feste Liste von Gesprächssituationen, keinen Vorher-Nachher-Vergleich und keine Regel, was nach einer Änderung erneut zu prüfen ist. Wer den Prompt schreibt, stand nur in der Ticket-Zuordnung (`docs/PLAN.md`: #68 bei Adel).
+Für Änderungen am Agent-Prompt (zuletzt #28 und #68) gab es keine feste Liste von Gesprächssituationen, keinen Vorher-Nachher-Vergleich und keine Regel, was nach einer Änderung erneut zu prüfen ist. Wer den Prompt schreibt, stand nur in der Ticket-Zuordnung (heute `docs/PLAN-ARCHIV.md`: #68 bei Adel).
 
 Vorhanden sind zwei Sprach-Szenarien für `lk agent simulate` (`agent/simulations/webtest.yaml`), Verhaltenstests im Textmodus (`agent/tests/test_behavior_live.py`) und Wortlaut-Prüfungen (`agent/tests/test_prompts.py`). Keiner davon prüft, wie der Agent klingt, ob er sich unterbrechen lässt oder wie er am Vorzimmer vorbeikommt.
 

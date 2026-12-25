@@ -56,7 +56,7 @@ Der Quelltext kann weiter sein als n8n und LiveKit. Am 2026-12-24 ist der Kampag
 
 ## Ältere Dateien
 
-[`README.md`](../../README.md) im Wurzelordner und [`docs/PLAN.md`](../PLAN.md) werden mit Ticket #228 nachgezogen (zuerst am 2026-12-10, danach am 2026-12-14). In `docs/PLAN.md` stehen ältere Abschnitte weiter im Wortlaut ihres Datums, mit einem Hinweis auf den heutigen Stand. Bei Widerspruch gilt der Quelltext und die Reihenfolge der Wahrheitsquellen aus [`AGENTS.md`](../../AGENTS.md) §2.
+[`README.md`](../../README.md) im Wurzelordner und [`docs/PLAN.md`](../PLAN.md) werden mit Ticket #228 nachgezogen (zuerst am 2026-12-10, danach am 2026-12-14). Ältere Abschnitte des Bauplans stehen seit dem 2026-12-25 im Wortlaut in [`docs/PLAN-ARCHIV.md`](../PLAN-ARCHIV.md) (#792). Bei Widerspruch gilt der Quelltext und die Reihenfolge der Wahrheitsquellen aus [`AGENTS.md`](../../AGENTS.md) §2.
 
 ## Seit Commit `cb51c8f` auf `main` dazugekommen
 

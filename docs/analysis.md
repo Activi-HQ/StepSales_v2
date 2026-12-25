@@ -17,7 +17,7 @@ Quelle: `docs/agent-pack/` (aus `dsactivi-2/dograhv1`, Commit `146053c`, 2026-05
 | --- | --- | --- | --- |
 | 1 | Keine Leadquelle | offen (Entscheidung: später) | Schema jetzt, Import später |
 | 2 | Paketinhalte fehlen | blockiert Live-Betrieb | Airtable-Tabelle `Pakete`, Platzhalter |
-| 3 | Mail/Kalender nicht festgelegt | offen | siehe PLAN.md, offene Punkte |
+| 3 | Mail/Kalender nicht festgelegt | offen | siehe [`PLAN-ARCHIV.md`](PLAN-ARCHIV.md), „Offene Punkte“ |
 | 4 | `mark_payment_received` als Agent-Tool wäre manipulierbar | Risiko | nur Stripe-Webhook setzt „bezahlt“ |
 | 5 | Kaltanrufe B2B: UWG §7 (mutmaßliche Einwilligung) | rechtliches Risiko, keine Rechtsberatung | vor Pilot klären |
 | 6 | KI-Offenlegung (EU AI Act Art. 50) | Pflicht | fester Satz in der Eröffnung |
