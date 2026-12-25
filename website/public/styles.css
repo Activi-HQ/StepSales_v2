@@ -49,7 +49,7 @@ a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 dl { margin: 0; }
 
-.wrap { max-width: var(--wrap); margin-inline: auto; padding-inline: clamp(1.25rem, 5vw, 2.5rem); }
+.wrap { width: 100%; max-width: var(--wrap); margin-inline: auto; padding-inline: clamp(1.25rem, 5vw, 2.5rem); }
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: 1rem; top: 1rem; background: var(--surface); padding: 0.5rem 0.75rem; z-index: 30; }
 
@@ -64,6 +64,7 @@ dl { margin: 0; }
 .brand { display: inline-flex; align-items: center; gap: 0.65rem; font-weight: 800; font-size: 1.4rem; letter-spacing: -0.04em; text-decoration: none; color: var(--ink); }
 .brand img { width: 2.15rem; height: 2.15rem; transition: transform 0.5s var(--ease); }
 .brand:hover img { transform: rotate(-8deg) scale(1.06); }
+.brand span { text-transform: uppercase; letter-spacing: -0.02em; }
 .brand b { color: var(--accent); font-weight: 800; }
 .nav { display: flex; align-items: center; gap: clamp(0.75rem, 3vw, 2rem); font-size: 0.95rem; }
 .nav a:not(.btn) { color: var(--muted); text-decoration: none; font-weight: 550; position: relative; padding-block: 0.3rem; }
@@ -143,8 +144,7 @@ dl { margin: 0; }
 .steps { list-style: none; padding: 0; margin: 3rem 0 0; display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); counter-reset: step; }
 .steps li { counter-increment: step; position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 1.25rem; padding: 1.75rem; box-shadow: var(--shadow); transition: transform 0.35s var(--ease), border-color 0.35s, box-shadow 0.35s; }
 .steps li:hover { transform: translateY(-6px); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
-.steps li::before { content: counter(step, decimal-leading-zero); position: absolute; right: 1.25rem; top: 0.6rem; font-weight: 800; font-size: 3.6rem; letter-spacing: -0.05em; color: var(--ink); opacity: 0.06; transition: opacity 0.35s, color 0.35s; }
-.steps li:hover::before { opacity: 0.9; color: var(--accent); }
+.steps .num { position: absolute; right: 1.25rem; top: 0.6rem; font-weight: 800; font-size: 3.6rem; letter-spacing: -0.05em; color: var(--ink); opacity: 0.06; transition: opacity 0.35s, color 0.35s; }
 .steps h3 { font-size: 1.25rem; font-weight: 750; margin: 1.4rem 0 0.5rem; }
 .steps p { color: var(--muted); font-size: 0.99rem; }
 
@@ -160,7 +160,7 @@ dl { margin: 0; }
 .called a:not(.btn) { color: #9ccfff; }
 
 .contact { display: grid; gap: 1.25rem; margin-top: 2.5rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
-.contact div { background: var(--surface); border: 1px solid var(--line); border-radius: 1.25rem; padding: 1.5rem; box-shadow: var(--shadow); transition: transform 0.35s var(--ease), border-color 0.35s; }
+.contact div { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 1.25rem; padding: 1.5rem; box-shadow: var(--shadow); transition: transform 0.35s var(--ease), border-color 0.35s; }
 .contact div:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
 .contact dt { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .contact dd { margin: 0.5rem 0 0; font-size: 1.12rem; font-weight: 650; letter-spacing: -0.01em; }
@@ -203,4 +203,37 @@ dl { margin: 0; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .fan .check { stroke-dashoffset: 0; }
   .fan .pulse { display: none; }
+}
+
+/* ---------- Ergänzungen für die Bewegung mit GSAP (app.js) ---------- */
+.progress { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 40; background: linear-gradient(90deg, #1a93ff, #5b6cff); transform: scaleX(0); transform-origin: left; }
+.hero { display: grid; align-items: center; min-height: calc(100svh - 10.5rem); }
+.hero > .wrap { width: 100%; }
+.stage { perspective: 900px; }
+.spot { position: absolute; left: 0; top: 0; width: 40rem; height: 40rem; margin: -20rem 0 0 -20rem; border-radius: 50%; background: radial-gradient(closest-side, var(--glow), transparent); opacity: 0; pointer-events: none; }
+.called .spot { background: radial-gradient(closest-side, rgb(0 130 255 / 0.3), transparent); }
+.hero h1 .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 0.16em; margin-bottom: -0.16em; }
+.hero h1 .w > span { display: inline-block; }
+.hero h1 em .w > span { background: linear-gradient(100deg, #1a93ff 10%, #5b6cff 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero h1 em:has(.w) { background: none; }
+
+.track { height: 3px; margin-top: 2.5rem; border-radius: 3px; background: var(--line); overflow: hidden; }
+.track i { display: block; height: 100%; background: linear-gradient(90deg, #1a93ff, #5b6cff); transform: scaleX(0); transform-origin: left; }
+.track + .steps { margin-top: 1.75rem; }
+.steps li::after, .contact div::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(16rem circle at var(--mx, 50%) var(--my, 50%), var(--glow), transparent 65%); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.steps li:hover::after, .contact div:hover::after { opacity: 1; }
+
+.band { overflow: hidden; padding-block: clamp(1.5rem, 4vw, 3rem); border-top: 1px solid var(--line); }
+.band p { display: flex; align-items: center; gap: 0.5em; width: max-content; white-space: nowrap; font-weight: 800; font-size: clamp(2.6rem, 8vw, 6.5rem); line-height: 1.1; letter-spacing: -0.04em; text-transform: uppercase; }
+.band p:last-child { color: transparent; -webkit-text-stroke: 1.5px color-mix(in srgb, var(--ink) 35%, transparent); }
+.band i { flex: none; width: 0.22em; height: 0.22em; border-radius: 50%; background: var(--accent); }
+
+/* Nur mit laufendem Skript: CSS-Bewegung aus, GSAP blendet ein. Ohne „js“ ist alles sofort sichtbar. */
+.js { scroll-behavior: auto; }
+.js .rise, .js .reveal, .js .fan, .js .fan .ch { animation: none; }
+.js .hero .rise, .js .reveal, .js .facts li, .js .called .intro, .js .called li, .js .contact div,
+.js .fan .doc-wrap, .js .fan .path, .js .fan .pulse, .js .fan .ch { visibility: hidden; }
+.js .btn, .js .steps li, .js .contact div, .js .called li { transition-property: box-shadow, background-color, border-color; }
+@media (min-width: 54rem) {
+  .js #ablauf { min-height: 100svh; display: grid; align-content: center; padding-block: 5.5rem 2rem; }
 }

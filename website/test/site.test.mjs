@@ -32,7 +32,12 @@ for (const f of pages) {
   });
 
   test(`${f}: nichts von fremden Servern, keine Skripte, keine Inline-Styles (CSP in _headers)`, () => {
-    assert.doesNotMatch(html, /<script|<iframe|<form|\sstyle="|<style/i);
+    assert.doesNotMatch(html, /<iframe|<form|\sstyle="|<style/i);
+    // Skripte nur aus eigenen Dateien, nie im HTML selbst; die Rechtstexte bleiben ganz ohne Skript
+    const scripts = html.match(/<script[^>]*>/g) ?? [];
+    for (const tag of scripts) assert.match(tag, /^<script src="\/[^"]+\.js"( defer)?>$/);
+    assert.equal(scripts.length, f === "index.html" ? 4 : 0);
+    assert.doesNotMatch(html, /<script[^>]*>[^<]/);
     assert.match(html, /<img src="\/logo\.svg" alt=""/);
     for (const [, url] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
       if (/^(mailto:|tel:|#)/.test(url) || url.startsWith("https://stepsales.net/")) continue;

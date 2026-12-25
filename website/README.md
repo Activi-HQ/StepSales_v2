@@ -1,6 +1,6 @@
 # Website stepsales.net (#761)
 
-Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Nur statische Dateien in `public/`: kein Build, keine Skripte, keine Cookies, nichts von fremden Servern.
+Kurze Visitenkarte für StepSales, eine Marke der Step2Job GmbH. Nur statische Dateien in `public/`: kein Build, keine Cookies, nichts von fremden Servern. Skripte gibt es nur auf der Startseite, für die Bewegung.
 
 **Stand 2026-12-25: nicht veröffentlicht.** Die Rechtstexte sind Entwürfe von Claude, keine Rechtsberatung. Freigabe der Texte, Deploy und DNS-Änderung brauchen je ein „bestätige“.
 
@@ -19,7 +19,7 @@ Entscheidungen Denis (Seite „StepSales odluke“, 2026-12-25): Visitenkarte mi
 
 - Anschrift, Telefon, Geschäftsführerin, Register, Aufsichtsbehörde, „kein Datenschutzbeauftragter“: Impressum und Datenschutzerklärung auf step2job.com, gelesen am 2026-12-25.
 - E-Mail `info@stepsales.net`: `Config.mail_signatur`.
-- Farben: Blau `#0082ff` und dunkles Blau wie auf step2job.com. Eigenes Zeichen `public/logo.svg` (Stufen mit Punkt), daneben „StepSales“ als Schriftzug; dient auch als Favicon. Bewegung nur mit CSS und SVG, ohne Skripte; steht still, wenn das Gerät „weniger Bewegung“ verlangt. Schriften: die des Geräts.
+- Farben: Blau `#0082ff` und dunkles Blau wie auf step2job.com. Eigenes Zeichen `public/logo.svg` (Stufen mit Punkt), daneben „StepSales“ als Schriftzug; dient auch als Favicon. Der Schriftzug steht in Großbuchstaben (Wunsch Adel). Bewegung auf der Startseite mit GSAP 3.15.1 und ScrollTrigger (`public/vendor/`, aus dem npm-Paket `gsap`, unverändert; Lizenz: GSAP Standard License, kostenlos, https://gsap.com/standard-license) und `public/app.js`: Einstieg, stehender Abschnitt „Ablauf“, Laufband, Lichtfleck und Neigung zur Maus. Die Dateien liegen im Repo und kommen vom eigenen Server. Ohne Skript und bei „weniger Bewegung“ ist die Seite vollständig lesbar und steht still. Neue GSAP-Version: beide Dateien aus `npm pack gsap` ersetzen und die Version hier nachtragen. Schriften: die des Geräts.
 
 ## Regeln
 
@@ -35,7 +35,7 @@ node --test website/test/site.test.mjs
 npx wrangler dev --config website/wrangler.jsonc
 ```
 
-Der Test prüft: keine Platzhalter, TheirStack nur einmal und nur auf der Art.-14-Seite, alle internen Links haben ein Ziel, nichts von fremden Servern, Frist gleich wie im Entwurf.
+Der Test prüft: keine Platzhalter, TheirStack nur einmal und nur auf der Art.-14-Seite, alle internen Links haben ein Ziel, nichts von fremden Servern, Skripte nur als eigene Dateien und nur auf der Startseite, Frist gleich wie im Entwurf.
 
 ## Veröffentlichen (nur nach „bestätige“)
 

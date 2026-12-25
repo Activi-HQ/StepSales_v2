@@ -8,9 +8,11 @@
 <link rel="canonical" href="https://stepsales.net/">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
+<script src="/boot.js"></script>
 </head>
 <body>
 <a class="skip" href="#inhalt">Zum Inhalt</a>
+<div class="progress" aria-hidden="true"></div>
 <header class="head">
   <div class="wrap">
     <a class="brand" href="/" aria-label="StepSales, Startseite"><img src="/logo.svg" alt="" width="34" height="34"><span>Step<b>Sales</b></span></a>
@@ -24,8 +26,9 @@
 
 <main id="inhalt">
   <section class="hero">
+    <div class="spot" aria-hidden="true"></div>
     <div class="wrap">
-      <div>
+      <div class="copy">
         <p class="pill rise"><i></i>Eine Marke der Step2Job GmbH, Berlin</p>
         <h1 class="rise">Mehr Reichweite für Ihre <em>Stellenanzeige.</em></h1>
         <p class="lead rise">Wir veröffentlichen Ihre Stellenanzeige zusätzlich auf weiteren Kanälen, die zu Ihrer Stelle passen. Sie haben einen Ansprechpartner und bekommen eine Rechnung.</p>
@@ -34,6 +37,7 @@
           <a class="btn btn-ghost" href="#anruf">Sie wurden angerufen?</a>
         </div>
       </div>
+      <div class="stage">
       <svg class="fan" viewBox="0 0 440 340" role="img" aria-label="Eine Stellenanzeige wird auf mehrere Kanäle verteilt">
         <path class="path" id="p1" d="M168 170 C 250 170, 240 48, 322 48"/>
         <path class="path" id="p2" d="M168 170 C 250 170, 250 109, 322 109"/>
@@ -45,7 +49,7 @@
         <circle class="pulse" r="4"><animateMotion dur="2.4s" repeatCount="indefinite" begin="1s"><mpath href="#p3"/></animateMotion></circle>
         <circle class="pulse" r="4"><animateMotion dur="2.4s" repeatCount="indefinite" begin="1.5s"><mpath href="#p4"/></animateMotion></circle>
         <circle class="pulse" r="4"><animateMotion dur="2.4s" repeatCount="indefinite" begin="2s"><mpath href="#p5"/></animateMotion></circle>
-        <g class="doc">
+        <g class="doc-wrap"><g class="doc">
           <rect class="card" x="16" y="78" width="152" height="184" rx="18"/>
           <text class="label" x="36" y="110">IHRE ANZEIGE</text>
           <rect class="bar-accent" x="36" y="126" width="78" height="11" rx="5.500"/>
@@ -54,7 +58,7 @@
           <rect class="bar" x="36" y="188" width="104" height="8" rx="4"/>
           <rect class="bar" x="36" y="206" width="64" height="8" rx="4"/>
           <rect class="bar-accent" x="36" y="230" width="52" height="14" rx="7"/>
-        </g>
+        </g></g>
         <g>
           <g class="ch"><rect class="node" x="322" y="28" width="104" height="40" rx="20"/><circle class="dot" cx="344" cy="48" r="5"/><rect class="line" x="358" y="44" width="34" height="8" rx="4"/><path class="check" d="M400 48l4 4 8-9"/></g>
           <g class="ch"><rect class="node" x="322" y="89" width="104" height="40" rx="20"/><circle class="dot" cx="344" cy="109" r="5"/><rect class="line" x="358" y="105" width="26" height="8" rx="4"/><path class="check" d="M400 109l4 4 8-9"/></g>
@@ -63,6 +67,7 @@
           <g class="ch"><rect class="node" x="322" y="272" width="104" height="40" rx="20"/><circle class="dot" cx="344" cy="292" r="5"/><rect class="line" x="358" y="288" width="30" height="8" rx="4"/><path class="check" d="M400 292l4 4 8-9"/></g>
         </g>
       </svg>
+      </div>
     </div>
   </section>
 
@@ -80,18 +85,22 @@
     <div class="wrap">
       <p class="eyebrow reveal">Ablauf</p>
       <h2 class="reveal">In drei Schritten zur Veröffentlichung</h2>
+      <div class="track" aria-hidden="true"><i></i></div>
       <ol class="steps">
-        <li class="reveal">
+        <li>
+          <span class="num" aria-hidden="true">01</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l2 5-2.500 1.500a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
           <h3>Gespräch</h3>
           <p>Wir rufen Sie an oder Sie schreiben uns. Wir fragen, welche Stelle Sie besetzen möchten.</p>
         </li>
-        <li class="reveal">
+        <li>
+          <span class="num" aria-hidden="true">02</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.500"/><path d="m3.500 7 8.500 6 8.500-6"/></svg>
           <h3>Angebot</h3>
           <p>Sie bekommen ein Angebot per E-Mail. Darin stehen die Kanäle, die Laufzeit und der Preis.</p>
         </li>
-        <li class="reveal">
+        <li>
+          <span class="num" aria-hidden="true">03</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/></svg>
           <h3>Veröffentlichung</h3>
           <p>Nach Ihrem Auftrag veröffentlichen wir Ihre Anzeige auf den vereinbarten Kanälen.</p>
@@ -100,9 +109,15 @@
     </div>
   </section>
 
+  <div class="band" aria-hidden="true">
+    <p><span>Mehr Reichweite</span><i></i><span>Ein Ansprechpartner</span><i></i><span>Eine Rechnung</span><i></i><span>Passende Kanäle</span><i></i><span>Mehr Reichweite</span><i></i><span>Ein Ansprechpartner</span><i></i><span>Eine Rechnung</span><i></i><span>Passende Kanäle</span><i></i><span>Mehr Reichweite</span><i></i><span>Ein Ansprechpartner</span><i></i><span>Eine Rechnung</span><i></i><span>Passende Kanäle</span><i></i></p>
+    <p><span>Mehr Reichweite</span><i></i><span>Ein Ansprechpartner</span><i></i><span>Eine Rechnung</span><i></i><span>Passende Kanäle</span><i></i><span>Mehr Reichweite</span><i></i><span>Ein Ansprechpartner</span><i></i><span>Eine Rechnung</span><i></i><span>Passende Kanäle</span><i></i><span>Mehr Reichweite</span><i></i><span>Ein Ansprechpartner</span><i></i><span>Eine Rechnung</span><i></i><span>Passende Kanäle</span><i></i></p>
+  </div>
+
   <section class="section called" id="anruf">
+    <div class="spot" aria-hidden="true"></div>
     <div class="wrap">
-      <div class="reveal">
+      <div class="intro">
         <p class="eyebrow">Anruf erhalten?</p>
         <h2>Sie haben einen Anruf von StepSales bekommen</h2>
         <div class="actions">
@@ -110,9 +125,9 @@
         </div>
       </div>
       <ul>
-        <li class="reveal"><strong>Wer anruft</strong>Unsere Anrufe führt eine KI-Assistentin im Auftrag der Step2Job GmbH.</li>
-        <li class="reveal"><strong>Woher wir Ihre Nummer haben</strong>Aus einer öffentlich zugänglichen Stellenanzeige Ihres Unternehmens.</li>
-        <li class="reveal"><strong>Keine Anrufe mehr</strong>Sagen Sie es im Gespräch oder schreiben Sie an <a href="mailto:info@stepsales.net">info@stepsales.net</a>. Wir rufen Sie dann nicht mehr an.</li>
+        <li><strong>Wer anruft</strong>Unsere Anrufe führt eine KI-Assistentin im Auftrag der Step2Job GmbH.</li>
+        <li><strong>Woher wir Ihre Nummer haben</strong>Aus einer öffentlich zugänglichen Stellenanzeige Ihres Unternehmens.</li>
+        <li><strong>Keine Anrufe mehr</strong>Sagen Sie es im Gespräch oder schreiben Sie an <a href="mailto:info@stepsales.net">info@stepsales.net</a>. Wir rufen Sie dann nicht mehr an.</li>
       </ul>
     </div>
   </section>
@@ -122,9 +137,9 @@
       <p class="eyebrow reveal">Kontakt</p>
       <h2 class="reveal">So erreichen Sie uns</h2>
       <dl class="contact">
-        <div class="reveal"><dt>E-Mail</dt><dd><a href="mailto:info@stepsales.net">info@stepsales.net</a></dd></div>
-        <div class="reveal"><dt>Telefon</dt><dd><a href="tel:+493075435900">+49 30 75435 900</a></dd></div>
-        <div class="reveal"><dt>Anschrift</dt><dd>Step2Job GmbH<br>Friedrichstraße 155<br>10117 Berlin</dd></div>
+        <div><dt>E-Mail</dt><dd><a href="mailto:info@stepsales.net">info@stepsales.net</a></dd></div>
+        <div><dt>Telefon</dt><dd><a href="tel:+493075435900">+49 30 75435 900</a></dd></div>
+        <div><dt>Anschrift</dt><dd>Step2Job GmbH<br>Friedrichstraße 155<br>10117 Berlin</dd></div>
       </dl>
     </div>
   </section>
@@ -140,5 +155,8 @@
     </nav>
   </div>
 </footer>
+<script src="/vendor/gsap.min.js" defer></script>
+<script src="/vendor/ScrollTrigger.min.js" defer></script>
+<script src="/app.js" defer></script>
 </body>
 </html>
