@@ -40,7 +40,7 @@ const verifyJwt = node({
     },
     credentials: { jwtAuth: newCredential('StepSales LiveKit') }
   },
-  output: [{ json: { iss: 'APIxxxxxxxxxxxx', sha256: 'abc=' } }]
+  output: [{ json: { payload: { iss: 'APIxxxxxxxxxxxx', sha256: 'abc=' } } }]
 });
 
 const hashBody = node({
@@ -106,7 +106,8 @@ const checkSig = node({
     notes: 'Der Claim sha256 aus dem geprüften JWT muss zur Prüfsumme des Rohtexts passen.',
     parameters: {
       mode: 'runOnceForAllItems',
-      jsCode: `const sha = String(($input.first().json || {}).sha256 || '');
+      jsCode: `// Der JWT-Node legt die Claims unter „payload“ ab.
+const sha = String((($input.first().json || {}).payload || {}).sha256 || '');
 const ev = $('Hash body').first().json;
 if (!sha || sha !== String(ev.body_sha256 || '')) return [];
 return [{ json: { room: ev.room } }];`

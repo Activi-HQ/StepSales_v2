@@ -32,7 +32,8 @@ def _sig(src: str, claim: str, got: str = "abc=") -> Any:
     return run_node(
         extract_js(src, "Check signature"),
         nodes={"Hash body": [{"room": ROOM, "token": "t", "body_sha256": got}]},
-        input_json={"sha256": claim},
+        # So gibt der JWT-Node die Claims aus (gelesen in Ausführung 226324, #532).
+        input_json={"payload": {"iss": "APITEST", "sha256": claim}},
     )
 
 
