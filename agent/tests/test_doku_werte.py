@@ -23,6 +23,15 @@ REF_RE = re.compile(
     re.M,
 )
 ID_RE = re.compile(r"`([A-Za-z0-9]{12,24})`")
+ARCHIVED_RE = re.compile(r"\bin n8n archiviert\b", re.IGNORECASE)
+NOT_ARCHIVED_RE = re.compile(r"\bnicht\s+(?:in\s+n8n\s+)?archiviert\b", re.IGNORECASE)
+
+
+def _is_archived_marked(cells: list[str]) -> bool:
+    """Nur ein positiver Vermerk in der Aufgaben-Zelle zählt; „nicht archiviert“ nicht."""
+    task = cells[3] if len(cells) > 3 else ""
+    text = " ".join(cells)
+    return bool(ARCHIVED_RE.search(task)) and not NOT_ARCHIVED_RE.search(text)
 
 
 def _overview_rows() -> dict[str, list[str]]:
@@ -70,15 +79,30 @@ def test_every_workflow_source_is_in_overview() -> None:
     assert not missing, f"In der Übersicht fehlen Workflows aus n8n/workflows/src: {missing}"
 
 
+def test_archived_marker_requires_a_positive_phrase() -> None:
+    good = ["StepSales – Alt", "`abc`", "Manuell", "Quelltext gelöscht; in n8n archiviert", "–"]
+    assert _is_archived_marked(good)
+    for text in (
+        "nicht archiviert",
+        "nicht in n8n archiviert",
+        "Archivierung offen",
+        "in n8n vorhanden",
+    ):
+        cells = ["StepSales – Alt", "`abc`", "Manuell", text, "–"]
+        assert not _is_archived_marked(cells), text
+
+
 def test_overview_rows_without_source_are_marked_archived() -> None:
     titles = set(_source_titles())
     rows = _overview_rows()
     unknown = {
         name: cells
         for name, cells in rows.items()
-        if name not in titles and "archiviert" not in " ".join(cells).lower()
+        if name not in titles and not _is_archived_marked(cells)
     }
-    assert not unknown, f"Zeilen ohne Quelltext und ohne Vermerk „archiviert“: {sorted(unknown)}"
+    assert not unknown, (
+        f"Zeilen ohne Quelltext und ohne positiven Vermerk „in n8n archiviert“: {sorted(unknown)}"
+    )
 
 
 def test_stand_table_and_overview_list_the_same_active_workflows() -> None:
@@ -86,8 +110,10 @@ def test_stand_table_and_overview_list_the_same_active_workflows() -> None:
     overview_names = set(_overview_rows())
     stand_names = set(_stand_rows())
     assert stand_names == titles, f"Stand-Tabelle weicht von den Quellen ab: {stand_names ^ titles}"
-    archived = overview_names - titles
-    assert overview_names - archived == stand_names
+    non_archived = {
+        name for name in overview_names if not _is_archived_marked(_overview_rows()[name])
+    }
+    assert non_archived == stand_names
 
 
 def test_overview_ids_are_unique_and_well_formed() -> None:
