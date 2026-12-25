@@ -3,7 +3,7 @@
 // (embeds lib/lead-core.js, lib/theirstack-core.js, search terms, blocklist).
 // Test agent/tests/test_theirstack_webhook.py checks it is up to date.
 //
-// "StepSales – TheirStack-Import" (#258, ADR-0030). Source only, not created in n8n yet.
+// "StepSales – TheirStack-Import" (#258, ADR-0030). In n8n since 2026-12-22 (ID bwVQgIeJ0JszhvjT), inactive (Stand 2026-12-25).
 // Trigger 1 (hourly): reads unprocessed events from the buffer that "TheirStack-Eingang" fills,
 // maps job.new through lead-core like "Lead-Quellen (TheirStack)", writes Quell-Läufe, Firmen,
 // Stellenanzeigen (dataset attached), switches Stellenanzeigen.Online off for job.closed, marks the
@@ -22,7 +22,7 @@ const T_FIRMEN = { __rl: true, mode: 'id', value: 'tbl2TL3aK8ttn5hGe', cachedRes
 const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
-// n8n-Data-Table, noch nicht angelegt (Live-Schritt mit eigener Freigabe). Über den Namen, bis es eine ID gibt.
+// n8n-Data-Table „StepSales TheirStack-Puffer“ (angelegt am 2026-12-22, ID V8JJ4efvcfKlTKga; im Quelltext weiter über den Namen).
 const BUFFER = { __rl: true, mode: 'name', value: 'StepSales TheirStack-Puffer' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const TS = { httpHeaderAuth: newCredential('Theirstack') };
@@ -969,7 +969,11 @@ export default workflow('stepsales-theirstack-import', 'StepSales – TheirStack
   .add(alertRows)
   .to(writeAlerts)
   .add(note)
+  // Gruppen: n8n nimmt eine Gruppe nur an, wenn sie zusammenhängt, genau einen Eingangs-Node und
+  // einen Ausgangs-Node hat und die Beschreibung höchstens 145 Zeichen lang ist. „Anhänge?“ verzweigt
+  // in „Speichern“ und „Geschlossen und Abschluss“ und steht deshalb mit „Datensatz hochladen“ in der
+  // zweiten Gruppe; so bleibt jede Gruppe zusammenhängend mit einem Eingang und einem Ausgang.
   .group('Lesen und aufbereiten', [readBuffer, readClosed, readKnown, readFirmen, readSwitch, build], { description: 'Offene Ereignisse, alle job.closed, TheirStack-Anzeigen und Firmen lesen; über lead-core abbilden.' })
-  .group('Speichern', [runRows, hasRuns, saveRuns, knownRows, hasKnown, updateFirma, newRows, hasNew, createFirma, rereadFirmen, postingRows, hasPostings, savePostings, attachRows, hasUpload, upload], { description: 'Quell-Läufe je Fundort, Firmen, Stellenanzeigen, Datensatz als Anhang. Jede Stufe läuft genau einmal.' })
-  .group('Geschlossen und Abschluss', [closeRows, hasClose, setOffline, bufferRows, markBuffer, overview, logRun], { description: 'job.closed → Online aus, Ereignisse markieren, Übersicht ins Fehler-Log.' })
+  .group('Speichern', [runRows, hasRuns, saveRuns, knownRows, hasKnown, updateFirma, newRows, hasNew, createFirma, rereadFirmen, postingRows, hasPostings, savePostings, attachRows], { description: 'Quell-Läufe je Fundort, Firmen, Stellenanzeigen mit Links speichern. Jede Stufe läuft genau einmal.' })
+  .group('Geschlossen und Abschluss', [hasUpload, upload, closeRows, hasClose, setOffline, bufferRows, markBuffer, overview, logRun], { description: 'Datensatz hochladen, job.closed → Online aus, Ereignisse markieren, Übersicht ins Fehler-Log.' })
   .group('Überwachung', [loadConfig, balance, webhookIdNode, hasWebhookId, failedEvents, lastEvent, check, isCleanup, cleanup, alertRows, writeAlerts], { description: 'Guthaben, fehlgeschlagene Zustellungen und Tage ohne Ereignis gegen Config; Meldung als error ins Fehler-Log.' });
