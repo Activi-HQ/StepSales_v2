@@ -92,10 +92,20 @@ test('Service-Token ohne E-Mail gilt nur für die Status-Adresse (#794)', async 
       JSON.stringify(claims),
     );
   }
-  // Ein normales Personen-Token bleibt unverändert.
+  // Ein normales Personen-Token bleibt unverändert; ein nicht freigegebener E-Mail-Anspruch
+  // wird auch dann gegen ALLOWED_EMAILS geprüft, wenn zusätzlich Service-Claims im Token stehen.
   assert.deepEqual(
     await authenticate(request(await keys.sign()), env, keys.resolver, { allowService: true }),
     { ok: true, email: 'denis@example.com' },
+  );
+  assert.deepEqual(
+    await authenticate(
+      request(await keys.sign({ email: 'fremd@example.com', type: 'app', common_name: 'abc123.access', sub: '' })),
+      env,
+      keys.resolver,
+      { allowService: true },
+    ),
+    { ok: false, status: 403, reason: 'email_not_allowed' },
   );
   // Ohne STATUS_CLIENT_ID gilt kein Service-Token, auch nicht mit leerem common_name.
   for (const STATUS_CLIENT_ID of [undefined, '', ' ']) {

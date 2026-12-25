@@ -2,6 +2,8 @@
 // Person an; der Worker prüft zusätzlich selbst das Access-Token. So bleibt
 // das Dashboard auch dann zu, wenn Access falsch eingerichtet ist oder der
 // Worker über eine Adresse ohne Access erreichbar wäre.
+// Es gelten zwei getrennte Allowlists: ALLOWED_EMAILS für Personen und
+// STATUS_CLIENT_ID für genau das eine Service-Token der Status-Adresse (#794).
 //
 // Vorgehen nach der Cloudflare-Doku "Validate JWTs":
 // https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/
@@ -95,16 +97,23 @@ export async function authenticate(
     return deny(typeof code === 'string' ? code : 'token_invalid');
   }
   const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
-  if (!email) {
-    // Cloudflare-Access-Service-Token: type app, leeres sub, common_name ist die Client-ID (…access).
-    // Nur die Status-Adresse nimmt es an, und nur das eine aus STATUS_CLIENT_ID: So lässt auch eine zu weite
-    // Access-Policy kein anderes Service-Token herein. Für alles andere bleibt es bei email_missing.
-    const commonName = typeof payload.common_name === 'string' ? payload.common_name : '';
-    const expected = (env.STATUS_CLIENT_ID ?? '').trim();
-    const serviceToken = payload.type === 'app' && payload.sub === '' && expected !== '' && commonName === expected;
-    if (options.allowService && serviceToken) return { ok: true, email: '', service: true };
-    return deny('email_missing');
+  if (email) {
+    // Personen-Token: Es gilt ausschließlich die Allowlist ALLOWED_EMAILS.
+    if (!allowed.includes(email)) return deny('email_not_allowed');
+    return { ok: true, email };
   }
-  if (!allowed.includes(email)) return deny('email_not_allowed');
-  return { ok: true, email };
+
+  // Kein E-Mail-Anspruch: Cloudflare-Access-Service-Token (type app, leeres sub, common_name ist die Client-ID).
+  // Auch dafür gilt eine Allowlist: nur die exakte Client-ID aus STATUS_CLIENT_ID, und nur auf der Status-Adresse
+  // (allowService). Ohne STATUS_CLIENT_ID oder mit jeder anderen Client-ID bleibt es bei email_missing; so lässt
+  // auch eine zu weite Access-Policy kein fremdes Service-Token herein.
+  if (options.allowService) {
+    const serviceAllowlist = (env.STATUS_CLIENT_ID ?? '').trim();
+    const commonName = typeof payload.common_name === 'string' ? payload.common_name : '';
+    const serviceClaims = payload.type === 'app' && payload.sub === '';
+    if (serviceAllowlist !== '' && serviceClaims && commonName === serviceAllowlist) {
+      return { ok: true, email: '', service: true };
+    }
+  }
+  return deny('email_missing');
 }
