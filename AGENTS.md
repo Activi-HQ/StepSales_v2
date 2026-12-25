@@ -65,6 +65,7 @@ docs/contracts/      Schnittstellen: Dispatch-Metadaten, Tools-Webhook, Inbound-
 n8n/workflows/       n8n-Workflows als SDK-Quelltext (src/, Bibliotheken in src/lib/), ohne Credentials; templates/ und scripts/ (Generator, Vergleich mit n8n), config/; README mit IDs, Stand in n8n und Aktivierung, CHRONIK mit Regeln einzelner Workflows und Protokollen der Übernahmen
 airtable/            Schema der Base „StepSales“ (schema.md + schema.json mit Feld-IDs), Mail-Vorlagen (mail-vorlagen.md)
 dashboard/           Dashboard „Kommandozentrale“ (Voice Control, vc.activi.io) als Cloudflare Worker: liest Airtable und den Live-Zustand der Systeme; fünf Schalter und die Freigabe von Leads in Prüfung mit eigenem Schreib-Token (ADR-0019, ADR-0029, #221, #288, #360)
+website/             Website stepsales.net als statische Seite auf Cloudflare: Startseite, Impressum, Datenschutz, Information nach Art. 14; Test mit `node --test website/test/site.test.mjs`; Deploy nur nach Freigabe (#761, website/README.md)
 ```
 
 Neue Top-Level-Ordner nur mit ADR oder Freigabe im Issue.
