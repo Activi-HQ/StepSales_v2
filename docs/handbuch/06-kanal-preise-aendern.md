@@ -15,7 +15,7 @@ Airtable → Base **StepSales** → Tabelle **Kanäle**. Jede Zeile ist ein Kana
 | `Verkaufspreis netto` | Was der Kunde bezahlt, ohne Mehrwertsteuer | **Ja, das ist dein Preis** |
 | `Listenpreis SC` | Marktpreis: was der Kanal laut Liste kostet | Ja, wenn sich der Listenpreis ändert |
 | `Einkauf netto` | Was wir selbst bezahlen. Die Agentin erfährt ihn nie | Nur, wenn sich unser Einkauf ändert |
-| `Max Rabatt %` | Höchster Rabatt auf diesen Kanal. 10 heißt 10 %, leer oder 0 heißt kein Rabatt. Das Feld gibt es seit dem 2026-12-22. Dazu braucht die Kampagne einen Rabatt in `Aktionen` (⏳ gilt nach der Übernahme in n8n, #460) | Ja, das ist dein Spielraum für die Agentin |
+| `Max Rabatt %` | Höchster Rabatt auf diesen Kanal. 10 heißt 10 %, leer oder 0 heißt kein Rabatt. Das Feld gibt es seit dem 2026-12-22. Dazu braucht die Kampagne einen Rabatt in `Aktionen` (#460, in n8n seit dem 2026-12-24) | Ja, das ist dein Spielraum für die Agentin |
 | `Aktiv` | Häkchen an: Der Kanal darf angeboten werden | Ja, zum Ein- und Ausschalten |
 | `Rabatt zum Marktpreis %` | Rechnet Airtable selbst aus. Nur zur Ansicht | Nein |
 

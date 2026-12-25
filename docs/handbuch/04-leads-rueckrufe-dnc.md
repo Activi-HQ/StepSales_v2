@@ -64,12 +64,12 @@ In Voice Control, Karte **Warteliste**:
 
 | Anzeige | Was tun |
 | --- | --- |
-| Rückrufe fällig, „davon N länger als 60 Minuten überfällig“ | Prüfen, ob gewählt wird: Kachel „Wählbetrieb laut Config“; ⏳ ist die Kampagne pausiert? |
+| Rückrufe fällig, „davon N länger als 60 Minuten überfällig“ | Prüfen, ob gewählt wird: Kachel „Wählbetrieb laut Config“; ist die Kampagne pausiert? |
 | **Rückruf vereinbart, Lead gesperrt** | Der Kunde wartet, aber der Lead hat `Wählbar` = aus. Lead öffnen, Grund in `Fehlernotiz` klären, freigeben oder Denis fragen |
 
 Ist ein Rückruf mehr als 30 Minuten überfällig (`Config.callback_overdue_minutes`), schreibt der Ergebnisabgleich einen Eintrag ins Fehler-Log (Stufe `error`), der als Alert kommt. Der Ergebnisabgleich ist in n8n heute **inaktiv** (`n8n/workflows/README.md`, Übersicht).
 
-⏳ Während eine Kampagne pausiert ist, werden ihre Rückrufe **nicht** gewählt ([01](01-kampagnen.md), Schritt 5).
+Während eine Kampagne pausiert ist, werden ihre Rückrufe **nicht** gewählt ([01](01-kampagnen.md), Schritt 5).
 
 **Ruft der Kunde selbst zurück**, nimmt der Inbound-Agent `stepsales-inbound` an, erkennt die Nummer und bezieht sich auf den letzten Kontakt. Unbekannte Anrufer werden als neuer Lead angelegt (nicht wählbar). Heute nur im Web-Test-Modus: Echte eingehende Anrufe gibt es erst mit Rufnummer und Telefonanschluss (#9, #18; [`inbound.md`](../runbooks/inbound.md)).
 
