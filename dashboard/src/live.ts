@@ -174,6 +174,28 @@ export async function lastSuccessAt(env: LiveEnv, fetchImpl: typeof fetch, workf
   return body?.data?.[0]?.startedAt ?? null;
 }
 
+export interface N8nWorkflowVersion {
+  id: string;
+  name: string;
+  active: boolean;
+  version: string;
+}
+
+/** Nur die Workflow-Liste mit Version für den Live-Status (#794), ohne Ausführungsabfragen. */
+export async function loadN8nWorkflowList(env: LiveEnv, fetchImpl: typeof fetch): Promise<N8nWorkflowVersion[]> {
+  const base = (env.N8N_API_URL ?? '').replace(/\/+$/, '');
+  const body = await getJson(fetchImpl, `${base}/api/v1/workflows?limit=250`, { [N8N_KEY_HEADER]: env.N8N_API_KEY ?? '' });
+  return (Array.isArray(body?.data) ? body.data : [])
+    .filter((w: any) => !w.isArchived && String(w.name ?? '').startsWith(env.N8N_NAME_PREFIX ?? ''))
+    .map((w: any) => ({
+      id: String(w.id ?? ''),
+      name: String(w.name ?? ''),
+      active: !!w.active,
+      version: typeof w.versionId === 'string' ? w.versionId : '',
+    }))
+    .sort((a: N8nWorkflowVersion, b: N8nWorkflowVersion) => a.name.localeCompare(b.name));
+}
+
 export async function loadApify(env: LiveEnv, fetchImpl: typeof fetch): Promise<ApifyData> {
   const body = await getJson(fetchImpl, 'https://api.apify.com/v2/users/me/limits', { Authorization: `Bearer ${env.APIFY_TOKEN}` });
   const d = body?.data ?? {};

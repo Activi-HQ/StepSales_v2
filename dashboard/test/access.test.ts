@@ -67,6 +67,36 @@ test('Sprachangabe hinter der Adresse ändert nichts am Zugang', async () => {
   assert.equal((await authenticate(request(await keys.sign()), { ...ENV, ALLOWED_EMAILS: '=bs' }, keys.resolver)).ok, false);
 });
 
+test('Service-Token ohne E-Mail gilt nur für die Status-Adresse (#794)', async () => {
+  const service = await keys.sign({ type: 'app', common_name: 'abc123.access', sub: '' });
+  // Überall sonst (und ohne allowService) bleibt es bei email_missing.
+  assert.deepEqual(await authenticate(request(service), ENV, keys.resolver), { ok: false, status: 403, reason: 'email_missing' });
+  assert.deepEqual(
+    await authenticate(request(service), ENV, keys.resolver, { allowService: true }),
+    { ok: true, email: '', service: true },
+  );
+  // Nur echte Service-Token-Formen: type app, leeres sub, Client-ID auf .access.
+  for (const claims of [
+    { type: 'app', common_name: 'dienst', sub: '' },
+    { type: 'app', common_name: 'abc123.access' },
+    { common_name: 'abc123.access', sub: '' },
+    { type: 'org', common_name: 'abc123.access', sub: '' },
+    { type: 'app', common_name: 'abc123.access', sub: 'user-1' },
+    { type: 'app', common_name: '', sub: '' },
+  ]) {
+    assert.deepEqual(
+      await authenticate(request(await keys.sign(claims)), ENV, keys.resolver, { allowService: true }),
+      { ok: false, status: 403, reason: 'email_missing' },
+      JSON.stringify(claims),
+    );
+  }
+  // Ein normales Personen-Token bleibt unverändert.
+  assert.deepEqual(
+    await authenticate(request(await keys.sign()), ENV, keys.resolver, { allowService: true }),
+    { ok: true, email: 'denis@example.com' },
+  );
+});
+
 test('unvollständige Einrichtung sperrt, statt zu öffnen', async () => {
   const token = await keys.sign();
   const broken: [Record<string, string>, string][] = [

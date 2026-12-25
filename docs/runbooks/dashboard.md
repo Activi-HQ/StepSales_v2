@@ -365,6 +365,33 @@ Den KV-Speicher `WATCH_STATE` legt `npx wrangler deploy` beim ersten Mal selbst 
 
 **Abschalten:** `"crons": []` in `wrangler.jsonc` und neu deployen.
 
+## Live-Status (Issue #794)
+
+Stand 2026-12-25: nur Quelltext, nicht deployt, Service-Token und GitHub-Secrets noch nicht gesetzt. `/api/status` liefert den kurzen Stand als Markdown; `live-status.yml` schreibt ihn in das feste Issue **„Live-Status“**. Der Workflow legt das Issue beim ersten Lauf selbst mit dem `GITHUB_TOKEN` an: dadurch startet OpenCode nicht, es trägt kein `Backlog`-Label und hält keine Backlog-Stufe auf. Spätere Läufe ändern nur den Text desselben Issues, keine Kommentare.
+
+Inhalt: Zeitstempel, `main`-Commit, n8n-Workflows aktiv/inaktiv mit Version, sieben feste `Config`-Schalter (`dial_enabled`, `payment_enabled`, `test_mode`, `scraping_enabled`, `scraping_schreiben`, `hormones_enabled`, `leads_nur_testdaten`) und offene Issues je `Backlog N` (nur Zahlen). Jede Quelle wird frisch gelesen; ein Ausfall steht als `nicht gelesen (Code)` im Text, nie ein alter Wert. Ausgabe ohne Secrets, Firmen, Umsätze, Telefonnummern und Gesprächsdaten.
+
+**Einrichten (nur nach „bestätige“ von Denis oder Adel):**
+
+1. **Service-Token in Cloudflare Access:** Zero Trust → Access controls → Service credentials → Service Tokens → Create Service Token, Name `StepSales Live-Status`, Dauer z. B. 1 Jahr. Client ID und Secret werden nur einmal angezeigt; Werte geheim halten und in Schritt 2 direkt in GitHub eintragen.
+2. **Policy:** In der bestehenden Access-Anwendung für `vc.activi.io` eine Policy mit Aktion **Service Auth** und Include **Service Token** `StepSales Live-Status` anlegen (die bestehende E-Mail-Policy bleibt für Menschen unverändert). Cloudflare lässt das Service-Token damit an der Anwendung durch; der Worker akzeptiert das JWT ohne E-Mail ausschließlich auf `/api/status`. Auf allen anderen Pfaden antwortet er mit 403 (`email_missing`), auch für Oberfläche, `/api/summary`, `/api/live` und `/api/me`. Es gelten weiter dieselben `TEAM_DOMAIN`- und `POLICY_AUD`-Werte; die Prüfung im Worker bleibt Pflicht (Access davor ist kein Ersatz).
+3. **GitHub-Secrets:** Repository → Settings → Secrets and variables → Actions → New repository secret: `CF_ACCESS_CLIENT_ID` und `CF_ACCESS_CLIENT_SECRET` (beide Werte des Service-Tokens, nichts in den Code oder Chat).
+4. **Dashboard deployen** (nach „bestätige“): `cd dashboard && npm ci --ignore-scripts && npm run check`, dann `npx wrangler deploy`. Kein neues Worker-Secret und keine neue Variable nötig; `STATUS_GITHUB_REPO` ist optional und steht sonst auf `dsactivi-2/StepSales_v2`.
+5. **Kontrolle:** Zuerst ohne Service-Token `/api/status` aufrufen → ohne Anmeldung lehnt Cloudflare Access ab (302) bzw. der Worker ohne Token mit 403. Dann Actions → **Live-Status** → Run workflow oder `gh workflow run live-status.yml`. Erwartet: Lauf grün, festes Issue „Live-Status“ angelegt/aktualisiert, Text beginnt `# Live-Status` und `Stand: …`, enthält Abschnitte `## n8n`, `## Config`, `## Offene Issues`. Ein zweiter Lauf ändert dasselbe Issue (gleiche Nummer), legt kein zweites an und schreibt keinen Kommentar.
+6. **Danach (eigener Doku-PR):** Live-Werte aus `README.md`, `docs/PLAN.md` und der Übersicht in `n8n/workflows/README.md` entfernen und auf das Issue „Live-Status“ verlinken.
+
+**Bei Störungen:**
+
+| Beobachtung | Vorgehen |
+| --- | --- |
+| Workflow rot, `curl` scheitert | Service-Token abgelaufen/gesperrt oder Policy fehlt; Access-Log prüfen, Token erneuern und GitHub-Secrets aktualisieren. Das Issue bleibt auf dem letzten gültigen Stand, der Lauf überschreibt es nicht |
+| `/api/status` antwortet 403 `email_missing` | Access-Token ist kein echtes Service-Token oder nicht für `vc.activi.io` / `POLICY_AUD` ausgestellt; Policy und Token-ID prüfen |
+| Im Issue steht `nicht gelesen (auth)` | Der Worker-Schlüssel für die Quelle (n8n, Airtable) ist abgelehnt; Secrets in Cloudflare prüfen. GitHub-API-Fehler stehen bei `main` und `## Offene Issues` |
+| `nicht gelesen (not_configured)` | Zugehöriges Worker-Secret fehlt (n8n oder Airtable-Lese-Token) |
+| Issue fehlt nach erstem Lauf | Workflow-Log ansehen; das Anlegen braucht `issues: write`, das der Workflow nur für diesen Job hat |
+
+**Rücknahme:** GitHub-Secrets `CF_ACCESS_CLIENT_ID`/`CF_ACCESS_CLIENT_SECRET` löschen und/oder Service-Token in Cloudflare deaktivieren; Workflow `live-status.yml` deaktivieren. Für ganz zurück: vorige Worker-Version ausrollen. Das Issue „Live-Status“ bleibt als Text stehen, bis es jemand schließt/löscht.
+
 ## Störungen
 
 | Anzeige | Bedeutung | Vorgehen |

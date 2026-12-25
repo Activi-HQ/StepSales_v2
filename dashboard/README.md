@@ -112,6 +112,14 @@ Geblättert wird höchstens über 10 Seiten je Liste (2.500 Ausführungen, 1.000
 
 Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die Schlüssel kommen und mit welchen Rechten: Runbook, „Stufe 2: Systeme live“.
 
+## Live-Status (#794)
+
+Stand 2026-12-25: nur Quelltext, nicht deployt. Adresse `/api/status` (`src/status.ts`), nur `GET`/`HEAD`, Antwort `text/markdown; charset=utf-8` mit `Cache-Control: no-store`. Der Worker nimmt dort zusätzlich zu normalen angemeldeten Personen ein Cloudflare-Access-**Service-Token** ohne E-Mail an (`authenticate(..., { allowService: true })` in `src/access.ts`); auf allen anderen Adressen bleibt es bei `email_missing`/403. Das Token wird nicht geloggt.
+
+Inhalt (fest, etwa 45 Zeilen): Zeitstempel, `main`-Commit aus der öffentlichen GitHub-API, n8n-Workflows aktiv/inaktiv mit Version, sieben feste `Config`-Schalter und offene GitHub-Issues je `Backlog N` (nur Zahlen). Es erscheinen keine Secrets, Firmen, Umsätze, Telefonnummern oder Gesprächsinhalte. Jede Quelle wird frisch gelesen; fällt eine aus, steht dort `nicht gelesen (Code)`, nie ein alter Wert.
+
+GitHub Actions `live-status.yml` (Knopf, `gh workflow run live-status.yml`, täglich 06:00 UTC) ruft die Adresse mit dem Service-Token auf und schreibt den Text in das feste Issue „Live-Status“ (`dashboard/scripts/live-status.sh`). Beim ersten Lauf legt der Workflow es mit dem `GITHUB_TOKEN` an; dadurch startet kein OpenCode-Lauf, es hat kein `Backlog`-Label und hält keine Backlog-Stufe auf. Danach wird nur der Text desselben Issues überschrieben, nie ein Kommentar geschrieben. Einrichten und Rücknahme: [`docs/runbooks/dashboard.md`](../docs/runbooks/dashboard.md), „Live-Status“.
+
 ## Wächter (#696)
 
 `src/watch.ts`, Zeitplan alle 5 Minuten (`triggers` in `wrangler.jsonc`), unabhängig davon, ob das Dashboard offen ist.

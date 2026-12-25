@@ -10,6 +10,7 @@ import { isStaleReview, runReview } from './review.ts';
 import { IMPORT_MAX_BYTES, parseImport, runImport, type ImportEnv } from './campaign-import.ts';
 import { buildSummary } from './summary.ts';
 import { runWatch, type WatchEnv } from './watch.ts';
+import { buildStatus, type StatusEnv } from './status.ts';
 import type { Lang, Raw, Scope } from './types.ts';
 import { handleOpenProposals, handlePage, resetPagesForTests, type PageSource } from './page-routes.ts';
 import { INFLIGHT_WAIT_MS, shareInflight } from './inflight.ts';
@@ -310,15 +311,27 @@ export function defaultLang(env: { ALLOWED_EMAILS?: string }, email: string): La
 }
 
 export async function handle(request: Request, env: Env, deps: Deps = {}): Promise<Response> {
-  const auth = await authenticate(request, env, deps.keyResolver);
+  const { pathname: path } = new URL(request.url);
+  // #794: Das Service-Token ohne E-Mail gilt nur für die Status-Adresse; überall sonst bleibt email_missing.
+  const auth = await authenticate(request, env, deps.keyResolver, { allowService: path === '/api/status' });
   if (!auth.ok) {
-    log('error', { message: 'access_denied', reason: auth.reason, path: new URL(request.url).pathname });
+    log('error', { message: 'access_denied', reason: auth.reason, path });
     const text = auth.status === 503
       ? 'Zugangsprüfung ist nicht eingerichtet. Das Dashboard bleibt gesperrt.'
       : 'Kein Zugriff. Bitte über Cloudflare Access anmelden.';
     return respond(text, { status: auth.status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   }
-  const { pathname: path } = new URL(request.url);
+  if (path === '/api/status') {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return respond('Nur lesender Zugriff.', { status: 405, headers: { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' } });
+    }
+    const now = (deps.now ?? (() => new Date()))();
+    const markdown = await buildStatus(env as unknown as StatusEnv, deps.fetchImpl ?? fetch, now);
+    return respond(request.method === 'HEAD' ? null : markdown, {
+      status: 200,
+      headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+    });
+  }
   if (path === '/api/control') return control(request, env, deps, auth.email);
   if (path === '/api/campaign-import') return campaignImport(request, env, deps, auth.email);
   if (path === '/api/control/options' && request.method === 'GET') return controlOptions(env, deps);

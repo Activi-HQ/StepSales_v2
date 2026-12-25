@@ -17,7 +17,14 @@ export interface AccessEnv {
   DEV_NO_AUTH?: string;
 }
 
-export type AuthResult = { ok: true; email: string } | { ok: false; status: 403 | 503; reason: string };
+export type AuthResult =
+  | { ok: true; email: string; service?: boolean }
+  | { ok: false; status: 403 | 503; reason: string };
+
+export interface AuthenticateOptions {
+  /** Nur die Status-Adresse (#794) nimmt ein Cloudflare-Access-Service-Token ohne E-Mail an. */
+  allowService?: boolean;
+}
 
 const TEAM_DOMAIN_PATTERN = /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -53,7 +60,12 @@ export function resetAccessKeysForTests(): void {
 const deny = (reason: string): AuthResult => ({ ok: false, status: 403, reason });
 const unconfigured = (reason: string): AuthResult => ({ ok: false, status: 503, reason });
 
-export async function authenticate(request: Request, env: AccessEnv, keyResolver?: KeyResolver): Promise<AuthResult> {
+export async function authenticate(
+  request: Request,
+  env: AccessEnv,
+  keyResolver?: KeyResolver,
+  options: AuthenticateOptions = {},
+): Promise<AuthResult> {
   // Nur für die lokale Entwicklung: DEV_NO_AUTH steht in .dev.vars, die nie deployt wird,
   // und gilt zusätzlich nur für localhost.
   if (env.DEV_NO_AUTH === 'true' && LOCAL_HOSTS.has(new URL(request.url).hostname)) {
@@ -71,17 +83,24 @@ export async function authenticate(request: Request, env: AccessEnv, keyResolver
   const token = request.headers.get('cf-access-jwt-assertion');
   if (!token) return deny('token_missing');
 
-  let email: string;
+  let payload: Record<string, unknown>;
   try {
     const keys = keyResolver ?? accessKeys(teamDomain);
-    const { payload } = await jwtVerify(token, keys, { issuer: teamDomain, audience, algorithms: ['RS256'] });
-    email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
+    ({ payload } = await jwtVerify(token, keys, { issuer: teamDomain, audience, algorithms: ['RS256'] }));
   } catch (error) {
     // jose-Fehlercodes wie ERR_JWT_EXPIRED; der Token-Inhalt wird nie geloggt.
     const code = (error as { code?: unknown }).code;
     return deny(typeof code === 'string' ? code : 'token_invalid');
   }
-  if (!email) return deny('email_missing');
+  const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : '';
+  if (!email) {
+    // Cloudflare-Access-Service-Token: type app, leeres sub, common_name ist die Client-ID (…access).
+    // Nur die Status-Adresse nimmt es an; für alles andere bleibt es bei email_missing.
+    const commonName = typeof payload.common_name === 'string' ? payload.common_name : '';
+    const serviceToken = payload.type === 'app' && payload.sub === '' && commonName.endsWith('.access');
+    if (options.allowService && serviceToken) return { ok: true, email: '', service: true };
+    return deny('email_missing');
+  }
   if (!allowed.includes(email)) return deny('email_not_allowed');
   return { ok: true, email };
 }
