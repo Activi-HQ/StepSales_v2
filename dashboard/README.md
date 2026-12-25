@@ -114,7 +114,7 @@ Fehlt ein Schlüssel, steht die Quelle auf „Nicht eingerichtet“. Woher die S
 
 ## Live-Status (#794)
 
-Stand 2026-12-25: nur Quelltext, nicht deployt. Adresse `/api/status` (`src/status.ts`), nur `GET`/`HEAD`, Antwort `text/markdown; charset=utf-8` mit `Cache-Control: no-store`. Der Worker nimmt dort zusätzlich zu normalen angemeldeten Personen genau ein Cloudflare-Access-**Service-Token** ohne E-Mail an, das mit der Client-ID aus `STATUS_CLIENT_ID` (`authenticate(..., { allowService: true })` in `src/access.ts`; ohne diesen Wert keines); auf allen anderen Adressen bleibt es bei `email_missing`/403. Das Token wird nicht geloggt.
+Aktiv seit 2026-12-25, Issue [#806](https://github.com/dsactivi-2/StepSales_v2/issues/806). Adresse `/api/status` (`src/status.ts`), nur `GET`/`HEAD`, Antwort `text/markdown; charset=utf-8` mit `Cache-Control: no-store`. Der Worker nimmt dort zusätzlich zu normalen angemeldeten Personen genau ein Cloudflare-Access-**Service-Token** ohne E-Mail an, das mit der Client-ID aus `STATUS_CLIENT_ID` (`authenticate(..., { allowService: true })` in `src/access.ts`; ohne diesen Wert keines); auf allen anderen Adressen bleibt es bei `email_missing`/403. Das Token wird nicht geloggt.
 
 Inhalt (fest): Zeitstempel, n8n-Workflows aktiv/inaktiv mit Version und sieben feste `Config`-Schalter. `main`-Commit und offene GitHub-Issues je `Backlog N` (nur Zahlen) hängt die GitHub Action mit ihrem `GITHUB_TOKEN` an; der Worker fragt GitHub nicht. Es erscheinen keine Secrets, Firmen, Umsätze, Telefonnummern oder Gesprächsinhalte. Jede Quelle wird frisch gelesen; fällt eine aus, steht dort `nicht gelesen (Code)`, nie ein alter Wert.
 
