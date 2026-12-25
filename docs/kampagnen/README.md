@@ -65,7 +65,7 @@ Der Import legt immer nur einen Entwurf an. Das Schema erzwingt `kampagne.status
 
 ## Der Import (#245)
 
-Vertrag mit allen Antworten: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md). Stand im Betrieb: [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Abschnitt „Kampagnen-Import“.
+Vertrag mit allen Antworten: [`docs/contracts/kampagnen-import.md`](../contracts/kampagnen-import.md). Stand im Betrieb: [`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md), Abschnitt „Kampagnen-Import“.
 
 ### Ablauf in einfachen Worten
 

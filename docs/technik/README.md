@@ -2,7 +2,7 @@
 
 - **Stand:** 2026-12-10, Nachzug am 2026-12-14
 - **Quelle:** Quelltext und Doku dieses Repos auf `main`. Geschrieben auf dem Commit `cb51c8f`; die Stellen, die sich seitdem geändert haben, sind am 2026-12-14 gegen `450a081` nachgezogen (Liste unten, „Seit Commit `cb51c8f` auf `main` dazugekommen“). Jede Seite nennt oben ihre Dateien.
-- **Nicht geprüft:** Was in n8n, Airtable und LiveKit tatsächlich läuft. Diese Doku beschreibt den Quelltext. Den Stand der Übernahme führen [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Abschnitte „Stand in n8n“ und „Quelltext weiter als n8n“) und die Tickets #281 (Kampagnen-Stand live nehmen) und #283 (n8n gegen Quelltext abgleichen).
+- **Nicht geprüft:** Was in n8n, Airtable und LiveKit tatsächlich läuft. Diese Doku beschreibt den Quelltext. Den Stand der Übernahme führen [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Abschnitt „Stand in n8n“) und die Tickets #281 (Kampagnen-Stand live nehmen) und #283 (n8n gegen Quelltext abgleichen).
 
 Für wen: Entwicklerinnen und Entwickler, die neu dazukommen. Nach diesen Seiten soll klar sein, welche Teile es gibt, wer wen aufruft, wo die Daten liegen und wo die verbindlichen Regeln stehen.
 
@@ -72,7 +72,7 @@ Diese Seiten wurden am 2026-12-10 auf dem Stand `cb51c8f` geschrieben. Die Tabel
 | „Löschfrist Leads“ leert auch die TheirStack-Felder der verknüpften Anzeige, ohne ihren Inhalt zu lesen | #257 (PR #297, #305, #379) | [03 Workflows](03-workflows.md), „Löschfrist Leads“; [02 Datenmodell](02-datenmodell.md), „Personendaten aus dem TheirStack-Import“ |
 | Mail-Vorlage und Follow-up-Abstände je Kampagne | #231 (PR #296) | [03 Workflows](03-workflows.md), Tabelle der `Config`-Schlüssel; sonst nur verlinkt: README der Workflows |
 | Leads in Prüfung: Entscheidung in `lead-core`, fünf Felder am Lead | #288 (PR #293) | nur verlinkt: [`airtable/schema.md`](../../airtable/schema.md), README der Workflows |
-| `lead-core`: E-Mail aus dem Anzeigentext, Sammelportale, Ausbildung und Praktikum, Frist nach dem Abruf, Sperre bei mehreren Leads, öffentliche Arbeitgeber | #306, #320, #215, #357, #387 | nur verlinkt: README der Workflows, Abschnitte „Quelltext weiter als n8n“ |
+| `lead-core`: E-Mail aus dem Anzeigentext, Sammelportale, Ausbildung und Praktikum, Frist nach dem Abruf, Sperre bei mehreren Leads, öffentliche Arbeitgeber | #306, #320, #215, #357, #387 | nur verlinkt: Chronik (`n8n/workflows/CHRONIK.md`), Abschnitte „Quelltext weiter als n8n“ |
 | Voice Control: Schalter (erst vier, seit #360 fünf), Seiten je Bereich, Seite „Berufsgruppen“ | #221 (PR #294), #222 (PR #300), #284 (PR #346), #360 (PR #363) | [06 Kampagnen](06-kampagnen.md), Abschnitt „Verwaltung“; sonst [`dashboard/README.md`](../../dashboard/README.md) |
 | Session Tags im Agent | #327 (PR #330) | [05 Agent](05-agent.md), „Session Tags“ |
 | Optionales Hormon-Modul (Agent, Dispatcher, Inbound, Schalter) | #360 (PR #361, #362, #363), [ADR-0033](../adr/0033-hormon-modul.md) | [08 Hormon-Modul](08-hormone.md), [05 Agent](05-agent.md) |

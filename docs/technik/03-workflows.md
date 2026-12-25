@@ -2,7 +2,7 @@
 
 - **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“. Berichtigungen aus der Gegenprobe am 2026-12-15 auf `main` `24751b8` (#236).
 - **Quelle:** Quelltext in [`n8n/workflows/src/`](../../n8n/workflows/src/) auf `main`, Commit `cb51c8f` (18 Dateien; am 2026-12-14 auf `450a081` sind es 23), dazu [`n8n/workflows/README.md`](../../n8n/workflows/README.md). Der Abschnitt „Lead-Quellen (TheirStack)“ beschreibt eine Datei, die erst mit PR #287 nach diesem Commit auf `main` kam (gelesen über GitHub, Stand `04634f0`).
-- **Nicht geprüft:** Was in n8n läuft. Diese Seite beschreibt den Quelltext. Ob ein Workflow in n8n angelegt, auf dem Stand des Quelltexts und aktiv ist, steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Tabelle „Übersicht“, Abschnitte „Stand in n8n“ und „Quelltext weiter als n8n“). Offene Arbeit dazu: #281 (Kampagnen-Stand übernehmen) und #283 (n8n gegen den Quelltext abgleichen).
+- **Nicht geprüft:** Was in n8n läuft. Diese Seite beschreibt den Quelltext. Ob ein Workflow in n8n angelegt, auf dem Stand des Quelltexts und aktiv ist, steht in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“ und „Übersicht“). Offene Arbeit dazu: #281 (Kampagnen-Stand übernehmen) und #283 (n8n gegen den Quelltext abgleichen).
 
 [Zurück zum Inhalt](README.md)
 
@@ -65,7 +65,7 @@ flowchart LR
   STOP -.->|"Error-Workflow von"| ABG["Ergebnisabgleich"]
 ```
 
-n8n veröffentlicht einen Workflow nur, wenn alle aufgerufenen Sub-Workflows veröffentlicht sind und jeder Node sein Pflicht-Credential hat. Daraus folgt die Reihenfolge beim Aktivieren (README, „Aktivierung“ und „Prüfungen vor der Aktivierung“).
+n8n veröffentlicht einen Workflow nur, wenn alle aufgerufenen Sub-Workflows veröffentlicht sind und jeder Node sein Pflicht-Credential hat. Daraus folgt die Reihenfolge beim Aktivieren (README, „Aktivierung“; Chronik (`n8n/workflows/CHRONIK.md`), „Prüfungen vor der Aktivierung“).
 
 ---
 
@@ -258,7 +258,7 @@ Entscheidung: [ADR-0018](../adr/0018-rechnung-zahlung-und-onboarding.md).
 | **Zweck** | Kennzahlen des Vortags (montags Freitag bis Sonntag) |
 | **Auslöser** | Zeitplan `30 7 * * 1-5` |
 | **Eingaben** | `Config`, `Anrufe` (seit #313 zusätzlich die Qualitätsfelder), `Angebote`, `Zahlungen`, `Fehler-Log` im Zeitraum, seit #233 `Quell-Läufe` des Monats. Seit #223 dazu: ein anbietbarer Kanal (wie der Dispatcher, seit #219; vorher ein aktives Paket mit `Platzhalter`), `Kampagnen`, `Leitfäden` (Aktiv, Test), aktive `Aktionen`, wählbare `Leads` (nur `Kampagne`, `Testdaten`, `Versuche`, `Strategie`), die Angebote der Zahlungen im Zeitraum und die früheren Einträge des Berichts im `Fehler-Log` |
-| **Ausgaben** | Ein Bericht per Telegram und E-Mail: Anrufe, Ergebnisse, mittlere Gesprächsdauer, Angebote, Zahlungen, Fehler. Testdaten getrennt gezählt. Seit #223 dazu je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums sowie die Hinweise „Kampagne endet bald“, „Aktion läuft aus“, „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“, seit #224 „Aktiv ohne Testlauf“, im Testbetrieb eine Zeile dazu. Seit #313 je Rolle und Kampagne eine Zeile „Gesprächsqualität“ (Median der Anruf-Mediane, Maximum, Messwerte, Antworten, Überlappungen, Tool-Fehler, Tool-Ausfälle), nur wenn Anrufe Kennzahlen tragen. Neue Hinweise schreibt er einmal ins `Fehler-Log` (Upsert über `Kurztext`); sonst schreibt er nichts in Airtable. Einzelheiten: [README](../../n8n/workflows/README.md), „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“ |
+| **Ausgaben** | Ein Bericht per Telegram und E-Mail: Anrufe, Ergebnisse, mittlere Gesprächsdauer, Angebote, Zahlungen, Fehler. Testdaten getrennt gezählt. Seit #223 dazu je Kampagne Zustand, wählbare Leads und Zahlen des Zeitraums sowie die Hinweise „Kampagne endet bald“, „Aktion läuft aus“, „Kampagne ohne wählbare Leads“, „Leitfaden fehlt“, „Kampagne ungültig“, seit #224 „Aktiv ohne Testlauf“, im Testbetrieb eine Zeile dazu. Seit #313 je Rolle und Kampagne eine Zeile „Gesprächsqualität“ (Median der Anruf-Mediane, Maximum, Messwerte, Antworten, Überlappungen, Tool-Fehler, Tool-Ausfälle), nur wenn Anrufe Kennzahlen tragen. Neue Hinweise schreibt er einmal ins `Fehler-Log` (Upsert über `Kurztext`); sonst schreibt er nichts in Airtable. Einzelheiten: [`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md), „Quelltext weiter als n8n: Berichte und Hinweise je Kampagne“ |
 | **Fehlerfall** | Ein Fehler eines Versandwegs bricht den Lauf nicht ab. Seit #223: Ein Fehler beim Lesen der Kampagnen-Daten oder beim Schreiben der Hinweise bricht den Lauf nicht ab und erzeugt keinen Hinweis |
 | **Config** | `alarm_email`, `absender_adresse`, `telegram_chat_id`, `dashboard_url`; seit #223 `timezone`, `max_attempts`, `test_mode`, `anzeigenummer`, `kampagne_ende_warn_tage`, `aktion_ende_warn_tage`; seit #233 `kosten_livekit_usd_je_min`, `kosten_openai_usd_je_min`, `kosten_telefonie_usd_je_min`, `kosten_stripe_fix_eur`, `kosten_stripe_prozent`, `budget_warnstufen_prozent` und die sechs Monatsbudgets `budget_livekit_usd_monat`, `budget_telefonie_usd_monat`, `budget_openai_usd_monat`, `budget_apify_usd_monat`, `budget_theirstack_credits_monat`, `budget_stripe_eur_monat` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Gmail“, „StepSales Alerts (Telegram)“ |
@@ -321,7 +321,7 @@ Der fachliche Entwurf dazu steht in [`docs/lead-intelligence/`](../lead-intellig
 | **Config** | `scraping_enabled`, `scraping_schreiben`, `scraping_zeitplan_stunde`, `scraping_zeitplan_wochentag`, `theirstack_usd_je_credit` (seit 2026-12-15 in Airtable als Entwurf angelegt: `scraping_enabled` und `scraping_schreiben` = `false`, Stunde 6, Wochentag 1, `theirstack_usd_je_credit` leer; die Werte entscheidet Denis. Mit diesen Werten läuft weiter nur der Hand-Start). Die Regeln kommen aus `Lead-Regeln`, die Sucheinstellungen aus `config/theirstack.json` |
 | **Credentials im Quelltext** | „StepSales Airtable“, „Theirstack“ (Header-Auth), „StepSales Scraping Secret“ (Header-Auth für den Webhook, seit 2026-12-17 in n8n angelegt und am Node gesetzt, #465) |
 
-Regeln der Töpfe, des Budgets und der Starts: README, Abschnitte „Töpfe und Budget für den TheirStack-Abruf“, „Workflow Lead-Quellen (TheirStack)“, „Start, Zeitplan und Kostendeckel“ und „Ausbildung, Praktikum und ähnliche schon in der Suche ausgeschlossen“. Entscheidung: [ADR-0030](../adr/0030-theirstack-als-lieferant.md).
+Regeln der Töpfe, des Budgets und der Starts: Chronik (`n8n/workflows/CHRONIK.md`), Abschnitte „Töpfe und Budget für den TheirStack-Abruf“, „Workflow Lead-Quellen (TheirStack)“, „Start, Zeitplan und Kostendeckel“ und „Ausbildung, Praktikum und ähnliche schon in der Suche ausgeschlossen“. Entscheidung: [ADR-0030](../adr/0030-theirstack-als-lieferant.md).
 
 ### TheirStack-Eingang und TheirStack-Import
 
@@ -337,7 +337,7 @@ Regeln der Töpfe, des Budgets und der Starts: README, Abschnitte „Töpfe und 
 | **Config** | keine | `theirstack_min_credits`, `theirstack_max_tage_ohne_ereignis`, `theirstack_puffer_tage`, `theirstack_webhook_id` (laut `schema.md` offen; ohne Wert ist die jeweilige Prüfung aus) |
 | **Credentials im Quelltext** | „StepSales TheirStack Webhook Secret“ (Typ Crypto), „StepSales Airtable“ | „StepSales Airtable“, „Theirstack“ |
 
-Beide haben keinen Error-Workflow „Fehler-Stopp“. Einzelheiten, geprüfte Stellen der TheirStack-Doku und die Live-Schritte: README, Abschnitt „TheirStack-Webhook“. Wo dabei Personendaten liegen: [02 Datenmodell](02-datenmodell.md), „Personendaten aus dem TheirStack-Import“.
+Beide haben keinen Error-Workflow „Fehler-Stopp“. Einzelheiten, geprüfte Stellen der TheirStack-Doku und die Live-Schritte: Chronik (`n8n/workflows/CHRONIK.md`), Abschnitt „TheirStack-Webhook“. Wo dabei Personendaten liegen: [02 Datenmodell](02-datenmodell.md), „Personendaten aus dem TheirStack-Import“.
 
 ### Vorschlag umsetzen
 
@@ -353,7 +353,7 @@ Beide haben keinen Error-Workflow „Fehler-Stopp“. Einzelheiten, geprüfte St
 | **Config** | `suchbegriffe_automatik_aktiv`, `suchbegriffe_max_aenderungen_monat`, `suchbegriffe_max_je_regel` |
 | **Credentials im Quelltext** | „StepSales Airtable“ |
 
-Entscheidung: [ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md). Betrieb: [`suchbegriffe-vorschlaege.md`](../runbooks/suchbegriffe-vorschlaege.md). Regeln je Vorschlag: README, Abschnitt „Vorschlag umsetzen: Quelltext und Stand in n8n“.
+Entscheidung: [ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md). Betrieb: [`suchbegriffe-vorschlaege.md`](../runbooks/suchbegriffe-vorschlaege.md). Regeln je Vorschlag: Chronik (`n8n/workflows/CHRONIK.md`), Abschnitt „Vorschlag umsetzen: Quelltext und Stand in n8n“.
 
 ### Leads aus Firmen
 
@@ -362,7 +362,7 @@ Entscheidung: [ADR-0031](../adr/0031-suchbegriffe-vorschlaege-mit-freigabe.md). 
 | **Zweck** | Macht aus Firmen und Anzeigen Leads und hält bekannte Leads aktuell |
 | **Auslöser** | von Hand |
 | **Eingaben** | `Firmen`, `Stellenanzeigen`, `Leads`, `Kampagnen` (Status Aktiv oder Test), aktive `Lead-Regeln`, fünf Schlüssel aus `Config` |
-| **Ausgaben** | Neue Leads nur für Firmen mit dem Ergebnis `eligible` oder `needs_review`, immer `Wählbar` = aus. Bekannte Leads: nur `Eligibility Status`, `Eligibility Gründe`, `Rechtsgrundlage`, `Strategie`, `Score`, Link zur Firma, `Firmen-Schlüssel`, `Anzeige` (nur wenn noch leer), `Kampagne` (wenn leer oder wenn nach Priorität eine andere gewinnt, #215; nur im Quelltext), `Geprüft am`, `Regel-Version`. `Status`, `Wählbar` und `DNC` bleiben unberührt. Ausnahme seit #501 (Wiederansprache, nur im Quelltext): Eine neue Anzeige startet einen abgeschlossenen Lead neu (`Status` = `new`, `Wählbar` = aus, `Versuche` = 0, `Neuanlauf am`, Kampagne neu nach Priorität), nie bei DNC; an einem laufenden Lead wird die Anzeige nur verknüpft. Regeln: [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Abschnitt „Wiederansprache“ |
+| **Ausgaben** | Neue Leads nur für Firmen mit dem Ergebnis `eligible` oder `needs_review`, immer `Wählbar` = aus. Bekannte Leads: nur `Eligibility Status`, `Eligibility Gründe`, `Rechtsgrundlage`, `Strategie`, `Score`, Link zur Firma, `Firmen-Schlüssel`, `Anzeige` (nur wenn noch leer), `Kampagne` (wenn leer oder wenn nach Priorität eine andere gewinnt, #215; nur im Quelltext), `Geprüft am`, `Regel-Version`. `Status`, `Wählbar` und `DNC` bleiben unberührt. Ausnahme seit #501 (Wiederansprache, nur im Quelltext): Eine neue Anzeige startet einen abgeschlossenen Lead neu (`Status` = `new`, `Wählbar` = aus, `Versuche` = 0, `Neuanlauf am`, Kampagne neu nach Priorität), nie bei DNC; an einem laufenden Lead wird die Anzeige nur verknüpft. Regeln: [`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md), Abschnitt „Wiederansprache“ |
 | **Fehlerfall** | Ein Fehler in der Bewertung einer Firma führt zu `blocked`, nicht zu einem Anruf. Passt keine Kampagne, bleibt `Leads.Kampagne` leer; der Dispatcher wählt den Lead dann nicht |
 | **Config** | `wiederansprache_ab` (leer = keine Wiederansprache), `max_attempts`, `retry_cycles` (#501), `loeschfrist_nicht_kunde_monate` (#629), `leads_nur_testdaten` (#650: nur `false` lässt echte Leads zu, sonst schreibt der Lauf nur Leads mit `Testdaten`; nur im Quelltext) |
 | **Credentials im Quelltext** | „StepSales Airtable“ |
@@ -385,7 +385,7 @@ Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus 
 | **Config** | keine |
 | **Credentials im Quelltext** | „StepSales Airtable“, „StepSales Kampagnen-Import Secret“ (Header-Auth) |
 
-Die Prüfung nutzt das Schema `docs/kampagnen/kampagne.schema.json`; der Generator bettet es ein, ein Test prüft den Gleichlauf. Vertrag mit allen Antworten: [`kampagnen-import.md`](../contracts/kampagnen-import.md). Regeln im Einzelnen: README, Abschnitt „Kampagnen-Import“. Entscheidung zum Modell: [ADR-0028](../adr/0028-kampagnen-modell.md).
+Die Prüfung nutzt das Schema `docs/kampagnen/kampagne.schema.json`; der Generator bettet es ein, ein Test prüft den Gleichlauf. Vertrag mit allen Antworten: [`kampagnen-import.md`](../contracts/kampagnen-import.md). Regeln im Einzelnen: Chronik (`n8n/workflows/CHRONIK.md`), Abschnitt „Kampagnen-Import“. Entscheidung zum Modell: [ADR-0028](../adr/0028-kampagnen-modell.md).
 
 ---
 
@@ -420,4 +420,4 @@ Bedeutung und Startwert jedes Schlüssels: [`airtable/schema.md`](../../airtable
 2. Tests in [`agent/tests/`](../../agent/tests/) anpassen (`test_n8n_*.py` führen die Code-Nodes mit fiktiven Daten aus).
 3. README und, falls betroffen, Vertrag und `schema.md` im selben PR nachziehen ([`AGENTS.md`](../../AGENTS.md) §6).
 4. SDK-Syntax und Node-Parameter aus der offiziellen Quelle belegen, nicht aus dem Gedächtnis (n8n-MCP `get_workflow_sdk_reference`, `search_nodes`).
-5. Die Übernahme nach n8n ist ein eigener Schritt und braucht „bestätige“. Sie wird in der README protokolliert, mit Rückweg.
+5. Die Übernahme nach n8n ist ein eigener Schritt und braucht „bestätige“. Sie wird in der Chronik (`n8n/workflows/CHRONIK.md`) protokolliert, mit Rückweg; die README führt den Stand.
