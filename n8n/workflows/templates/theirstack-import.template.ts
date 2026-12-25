@@ -22,7 +22,7 @@ const T_FIRMEN = { __rl: true, mode: 'id', value: 'tbl2TL3aK8ttn5hGe', cachedRes
 const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
-// n8n-Data-Table „StepSales TheirStack-Puffer“ (angelegt am 2026-12-22). Über den Namen, bis die ID im Quelltext steht.
+// n8n-Data-Table „StepSales TheirStack-Puffer“ (angelegt am 2026-12-22, ID V8JJ4efvcfKlTKga; im Quelltext weiter über den Namen).
 const BUFFER = { __rl: true, mode: 'name', value: 'StepSales TheirStack-Puffer' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 const TS = { httpHeaderAuth: newCredential('Theirstack') };

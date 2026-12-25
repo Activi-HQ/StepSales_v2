@@ -20,7 +20,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | Löschfrist Leads | `f46c8e60-cf13-4b91-9ee2-9f2d2a812fc0` | 5 von 5 |
 | Mail senden | `1381dbe6-20e6-4910-b265-76b78b1d10a8` | 9 von 9 |
 | Tagesbericht | `94cf277c-9f49-4ee2-9674-5b99f7dfef7c` | 5 von 5 |
-| TheirStack-Eingang | `6cb14be7-9fb8-4012-961a-638d728bec2f` | 2 von 2 |
+| TheirStack-Eingang | `3bc2ef74-55a2-48cc-bb87-8a92427a1d57` | 3 von 3 |
 | Zahlung | `16cfde6f-54a2-4b19-a54c-4119580a23f5` | 24 von 24 |
 | Ergebnisabgleich | `62abf53d-08ef-4cb3-bdb8-cb25c7fd2a76` | 5 von 5 |
 | Follow-up-Sequenz | `49c77719-ee78-42f4-b610-79645af960d4` | 1 von 1 |
