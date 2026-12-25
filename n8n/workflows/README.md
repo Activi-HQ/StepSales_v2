@@ -102,7 +102,7 @@ Erneut gelesen am 2026-12-14, 14:44 Uhr (#335, `main` `450a081`): `list_credenti
 | StepSales Kampagnen-Import Secret | Header Auth | Webhook „Import-Aufruf“ (#245) | Angelegt am 2026-12-24. Header `X-StepSales-Secret`, eigener Wert, nicht der von „StepSales Tools Secret“ |
 | StepSales Gmail | Gmail OAuth2 | Mail senden, Fehler-Stopp-Alarm | Konto laut `Config.absender_adresse` |
 | StepSales Google Calendar | Google Calendar OAuth2 | `schedule_second_call` | Kalender laut `Config.kalender_id` |
-| StepSales Stripe Test | Stripe API | Zahlung: alle acht Stripe-Nodes | Nur Testmodus; Stripe Live bleibt #122 |
+| StepSales Stripe Test | Stripe API | Zahlung: alle acht Stripe-Nodes | Nur Testmodus; Stripe Live steht in #180, Abschnitt 2 |
 | StepSales Stripe Webhook Test | Crypto (HMAC-Secret) | „Sign payload“ in „Zahlung“ (#232) | angelegt am 2026-12-22 (Denis), noch nicht mit einer Zustellung geprüft. Signing Secret des Webhook-Endpunkts im Testmodus (`whsec_…`), nicht der API-Schlüssel; Anleitung: [Runbook](../../docs/runbooks/stripe-test.md), Abschnitt 3 |
 | StepSales LiveKit | JWT (Passphrase, HS256) | Dispatcher-Token für `CreateDispatch` und Signaturprüfung in LiveKit-Ereignisse | Secret = API-Secret des LiveKit-Projekts StepSales |
 

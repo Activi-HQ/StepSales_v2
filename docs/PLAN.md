@@ -9,7 +9,7 @@ Stand: **2026-12-24** · Status: **Stufen 0 bis 3 gebaut. Stufe 4: beide Agents 
 - **Airtable `Config`:** Schalter im [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806). Dort nicht enthalten: `theirstack_usd_je_credit` = 0,0127, `stripe_tax_rate_id` = Test. `leads_nur_testdaten` ist vor dem Pilot zu klären (#180, Abschnitt 7).
 - **Test:** Sprach-Simulation `SR_K96SLLah2FvM` (14 Szenarien × 3 = 42): 28 bestanden, 14 gefallen, pass@3 13/14, pass^3 5/14; **B04 und B06 je 3/3**, `v08-preis-einwand` 0/3 (#732). Laufdatei `docs/testing/runs/2026-12-23-0330-basis-simulation-s3.md`.
 - **Geschlossen seit dem 14.12.:** #14, #695, #499.
-- **Backlog-Reihenfolge (24.12.2026, GitHub-Labels):** Maßgeblich sind die Labels, diese Liste ist eine Momentaufnahme. Offene Issues je Stufe zählt der [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806). **Backlog 1 (zuerst, Go-Live-Kern):** #180, #532, #122, #155, #651, #434, #238, #217. **Backlog 2:** #413, #310, #284, #258, #761, #638. **Backlog 3:** #204, #243. **Backlog 4:** #233, #205. **Backlog 5:** #153. **Backlog 6:** #207, #601, #21. **Backlog 7** (seit 25.12.2026): #792, #793, #794.
+- **Backlog-Reihenfolge (24.12.2026, GitHub-Labels):** Maßgeblich sind die Labels, diese Liste ist eine Momentaufnahme. Offene Issues je Stufe zählt der [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806). **Backlog 1 (zuerst, Go-Live-Kern):** #180, #532, #155, #651, #434, #238, #217. **Backlog 2:** #413, #310, #284, #258, #761, #638. **Backlog 3:** #204, #243. **Backlog 4:** #233, #205. **Backlog 5:** #153. **Backlog 6:** #207, #601, #21. **Backlog 7** (seit 25.12.2026): #792, #793, #794.
 
 Ältere Stände, Tickettabellen und erledigte Punkte stehen seit dem 2026-12-25 in [`PLAN-ARCHIV.md`](PLAN-ARCHIV.md) (#792). Diese Datei trennt drei Zustände: Quelltext auf `main`, in n8n oder Airtable übernommen, auf LiveKit deployt ([`docs/technik/README.md`](technik/README.md), „Drei Zustände“). Offene Arbeit steht in den GitHub-Issues, die Reihenfolge sagen die Labels `Backlog N`.
 
@@ -130,7 +130,7 @@ Stand der Stufen am 2026-12-25 (Tickets bei GitHub gelesen; Agents, n8n und Zahl
 | --- | --- | --- |
 | 0 bis 3 | erledigt | Issues #10 bis #17 geschlossen |
 | 4 | Agents deployt, beide im Web-Test (kein SIP, simulierte Tools). SIP-Trunks angelegt, interner Testanruf erledigt (#18, geschlossen am 2026-12-17). Offen: beide Agents auf Telefonie umstellen (#180) | [`runbooks/deploy.md`](runbooks/deploy.md); #19 geschlossen am 2026-12-07 |
-| 5 | Zahlung im Stripe-Testmodus eingerichtet und geprüft; gesperrt, solange `payment_enabled` = `false` ist (Stand: [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806)). Offen: Live-Modus (#122) | [`runbooks/stripe-test.md`](runbooks/stripe-test.md), [`n8n/workflows/README.md`](../n8n/workflows/README.md); #145 geschlossen am 2026-12-07 |
+| 5 | Zahlung im Stripe-Testmodus eingerichtet und geprüft; gesperrt, solange `payment_enabled` = `false` ist (Stand: [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806)). Offen: Live-Modus (#180, Abschnitt 2) | [`runbooks/stripe-test.md`](runbooks/stripe-test.md), [`n8n/workflows/README.md`](../n8n/workflows/README.md); #145 geschlossen am 2026-12-07 |
 | 6 | nicht begonnen. Alles, was nur in der Produktion geht, sammelt #180; Pilot: #21 | – |
 
 ## Lead-Intelligence (ADR-0015)

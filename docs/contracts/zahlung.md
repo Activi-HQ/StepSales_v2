@@ -47,7 +47,7 @@ Antwort nach dem Versand: `{"ok": true, "data": {"payment_ref", "invoice_number"
 4. Bei `existing: true` wird nicht erneut versendet. Ist der Versand nicht belegt (`sent: false`, zum Beispiel nach einem gescheiterten Versand), meldet `send_payment_link` `invoice_send_failed` und nicht „verschickt“.
 5. Absender: Standard von Stripe, Anzeigename „Step2Job GmbH“, Antworten an `info@stepsales.net`.
 
-Die Vorlage `payment_link_v1` wird nicht mehr verschickt (Wortlaut und Deaktivierung: #66, #122). Im Testmodus verschickt Stripe laut API-Referenz keine Mail; wie getestet wird, entscheidet #145.
+Die Vorlage `payment_link_v1` wird nicht mehr verschickt (Wortlaut und Deaktivierung: #180, Abschnitt 2). Im Testmodus verschickt Stripe laut API-Referenz keine Mail; wie getestet wird, entscheidet #145.
 
 ## B) Webhook `POST /webhook/stepsales-stripe`
 
@@ -88,7 +88,7 @@ Bucht nie. Einträge per Upsert über `Kurztext`, also einmal je Rechnung.
 
 ## Config-Schlüssel
 
-`payment_enabled` (Standard aus), `stripe_tax_rate_id` (Pflicht, `txr_…`; gehört zum Stripe-Modus: ein Testwert gilt nicht live, beim Umschalten in #122 mitwechseln, heute ein Testwert), `zahlungsziel_tage` (14), `rechnung_fusszeile`, `rechnung_position`, `timezone`.
+`payment_enabled` (Standard aus), `stripe_tax_rate_id` (Pflicht, `txr_…`; gehört zum Stripe-Modus: ein Testwert gilt nicht live, beim Umschalten (#180) mitwechseln, heute ein Testwert), `zahlungsziel_tage` (14), `rechnung_fusszeile`, `rechnung_position`, `timezone`.
 
 ## Offen
 
