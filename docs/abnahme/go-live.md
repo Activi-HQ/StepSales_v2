@@ -1,6 +1,6 @@
 # Abnahme vor dem Live-Gang (#238)
 
-Stand: 2026-12-25 (Übersicht, T7, P6, K5 und R5 nachgezogen; übrige Punkte vom 2026-12-24). Vorbereitet von Claude, **noch nicht abgezeichnet**.
+Stand: 2026-12-25 (Übersicht, T7, P6, K5, R5 und D5 nachgezogen; übrige Punkte vom 2026-12-24). Vorbereitet von Claude, **noch nicht abgezeichnet**.
 
 **So wird sie benutzt**
 
@@ -119,7 +119,7 @@ Stand: 2026-12-25 (Übersicht, T7, P6, K5 und R5 nachgezogen; übrige Punkte vom
 | D2 | Runbooks: Kill-Switch, Rollback, Störung, Backup | erledigt | Adel, 2026-12-23 | #227, [`docs/runbooks/`](../runbooks/README.md) |
 | D3 | Handbuch: Texte freigeben | offen | – | #180, Kommentar zu #237 |
 | D4 | Handbuch: Probe mit einer Person, die das System nicht kennt | offen | – | #180, Kommentar zu #237 |
-| D5 | Handbuch: Stellen mit ⏳ nachprüfen, Bilder erneuern | offen | – | #180, Kommentar zu #237 |
+| D5 | Handbuch: Stellen mit ⏳ nachprüfen, Bilder erneuern | teilweise erledigt: Stellen mit ⏳ am 2026-12-25 geprüft und Zeichen entfernt; Bilder erneuern offen | Claude, 2026-12-25 | #237, [Handbuch](../handbuch/README.md) |
 
 ## Abzeichnung
 
