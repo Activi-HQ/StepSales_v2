@@ -43,8 +43,8 @@
 | [Löschfrist Leads](#löschfrist-leads) | `loeschfrist.ts` | Zeitplan | Überwachung |
 | [Lead-Quellen (Apify)](#lead-quellen-apify) | `lead-quellen.ts` | von Hand | Lead-Beschaffung |
 | [Lead-Quellen (TheirStack)](#lead-quellen-theirstack) | `lead-quellen-theirstack.ts` (seit PR #287) | von Hand, Webhook, Zeitplan (seit #217) | Lead-Beschaffung |
-| [TheirStack-Eingang](#theirstack-eingang-und-theirstack-import) | `theirstack-eingang.ts` (seit #258, nur Quelltext) | Webhook | Lead-Beschaffung |
-| [TheirStack-Import](#theirstack-eingang-und-theirstack-import) | `theirstack-import.ts` (seit #258, nur Quelltext) | Zeitplan | Lead-Beschaffung |
+| [TheirStack-Eingang](#theirstack-eingang-und-theirstack-import) | `theirstack-eingang.ts` (seit #258) | Webhook | Lead-Beschaffung |
+| [TheirStack-Import](#theirstack-eingang-und-theirstack-import) | `theirstack-import.ts` (seit #258) | Zeitplan | Lead-Beschaffung |
 | [Vorschlag umsetzen](#vorschlag-umsetzen) | `vorschlag-umsetzen.ts` (seit #205) | Zeitplan, von Hand | Lead-Beschaffung |
 | [Leads aus Firmen](#leads-aus-firmen) | `leads-aus-firmen.ts` | von Hand | Lead-Beschaffung |
 | [Kampagnen-Import](#kampagnen-import) | `kampagnen-import.ts` (seit #245, inaktiv) | Webhook | Kampagnen anlegen |
@@ -325,7 +325,7 @@ Regeln der Töpfe, des Budgets und der Starts: README, Abschnitte „Töpfe und 
 
 ### TheirStack-Eingang und TheirStack-Import
 
-> Beide Dateien kamen mit #258 (PR #349) dazu: `theirstack-eingang.ts` (von Hand geschrieben) und `theirstack-import.ts` (generiert aus `templates/theirstack-import.template.ts`). Laut README stehen beide nur im Repo: in n8n nicht angelegt, nie gelaufen (am 2026-12-14 in n8n gelesen: Es gibt keinen Workflow mit diesen Namen).
+> Beide Dateien kamen mit #258 (PR #349) dazu: `theirstack-eingang.ts` (von Hand geschrieben) und `theirstack-import.ts` (generiert aus `templates/theirstack-import.template.ts`). Beide sind seit dem 2026-12-22 in n8n angelegt; den Stand führt die README.
 
 | | TheirStack-Eingang | TheirStack-Import |
 | --- | --- | --- |
@@ -335,9 +335,9 @@ Regeln der Töpfe, des Budgets und der Starts: README, Abschnitte „Töpfe und 
 | **Ausgaben** | Eine Zeile im Puffer je neuem Ereignis; Antwort `200`. Sonst nichts in Airtable | `Quell-Läufe` (je Fundort und Import), `Firmen`, `Stellenanzeigen` mit Datensatz als Anhang (seit #499 zusätzlich `Anzahl Anzeigen 30 Tage` und `Anzahl Anzeigen Stand`, nur Quelltext; Felder in Airtable am 2026-12-24 angelegt); `job.closed` setzt `Stellenanzeigen.Online` aus; Ereignisse im Puffer als verarbeitet markiert; eine Zeile im `Fehler-Log`. Legt keine Leads an |
 | **Fehlerfall** | Signatur falsch oder fehlend: `403`, nichts gespeichert, höchstens eine Zeile (`warn`) je Stunde im `Fehler-Log`. Speichern gescheitert: `500`, TheirStack wiederholt. Dubletten über die Ereignis-`id` | Ohne offenes Ereignis endet der Lauf vor dem ersten Airtable-Node. Bricht ein Lauf vor dem Markieren ab, nimmt der nächste die Ereignisse wieder (Upsert über `Anzeigen-Key`). Treffer der Überwachung stehen als `error` im `Fehler-Log`; „Alert“ meldet sie |
 | **Config** | keine | `theirstack_min_credits`, `theirstack_max_tage_ohne_ereignis`, `theirstack_puffer_tage`, `theirstack_webhook_id` (laut `schema.md` offen; ohne Wert ist die jeweilige Prüfung aus) |
-| **Credentials im Quelltext** | „StepSales TheirStack Webhook Secret“ (Typ Crypto, laut README noch nicht angelegt), „StepSales Airtable“ | „StepSales Airtable“, „Theirstack“ |
+| **Credentials im Quelltext** | „StepSales TheirStack Webhook Secret“ (Typ Crypto), „StepSales Airtable“ | „StepSales Airtable“, „Theirstack“ |
 
-Beide haben keinen Error-Workflow „Fehler-Stopp“. Einzelheiten, geprüfte Stellen der TheirStack-Doku und die Live-Schritte: README, Abschnitt „Nur Quelltext: TheirStack-Webhook“. Wo dabei Personendaten liegen: [02 Datenmodell](02-datenmodell.md), „Personendaten aus dem TheirStack-Import“.
+Beide haben keinen Error-Workflow „Fehler-Stopp“. Einzelheiten, geprüfte Stellen der TheirStack-Doku und die Live-Schritte: README, Abschnitt „TheirStack-Webhook“. Wo dabei Personendaten liegen: [02 Datenmodell](02-datenmodell.md), „Personendaten aus dem TheirStack-Import“.
 
 ### Vorschlag umsetzen
 
