@@ -53,6 +53,8 @@ Doku-Ausnahme: prompt-changelog – Tippfehler in einem Kommentar, kein Promptte
 ```
 
 - Regel-ID muss existieren; die Begründung muss mindestens 10 Zeichen lang sein.
+- Die Zeile darf auch als Aufzählungspunkt oder Zitat beginnen (`- Doku-Ausnahme: …`,
+  `> Doku-Ausnahme: …`).
 - Eine Ausnahme ohne Begründung, in einer Datei oder als Kommentar im Code zählt nicht.
 - Das Skript gibt jede anerkannte Ausnahme im Log aus (`Ausnahme anerkannt: …`).
 - Unbekannte Regel-IDs und zu kurze Begründungen werden als Hinweis gemeldet; die Regel bleibt offen.
@@ -83,7 +85,8 @@ PR_BODY="Doku-Ausnahme: prompt-changelog – Begründung mit mindestens zehn Zei
 
 Exit-Codes: `0` grün (auch mit Warnungen), `1` mindestens ein Fehler, `2` Diff nicht lesbar
 (z. B. Basis-Revision fehlt). In CI wird `fetch-depth: 0` gesetzt, damit `git diff <Basis>...<Kopf>`
-beide Seiten kennt.
+beide Seiten kennt. Gelöschte Dateien zählen mit (`--diff-filter=ACMRD`), damit z. B. ein
+gelöschter Skill die Plugin-Regel auslöst.
 
 ## Grenzen
 
