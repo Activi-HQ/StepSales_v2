@@ -1,6 +1,6 @@
 import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workflow-sdk';
 
-// „StepSales – TheirStack-Eingang“ (#258, ADR-0030). Nur Quelltext, in n8n noch nicht angelegt.
+// „StepSales – TheirStack-Eingang“ (#258, ADR-0030). In n8n angelegt und veröffentlicht (ID MrQSS8p4vNWGsFVT, Stand 2026-12-25).
 // Nimmt Zustellungen des TheirStack-Webhooks an (job.new, job.closed), prüft die Signatur über den
 // Rohtext, legt das Ereignis im Puffer ab und antwortet sofort. Ausgewertet wird gesammelt in
 // „StepSales – TheirStack-Import“; hier gibt es keinen Airtable-Zugriff außer der Zeile bei falscher Signatur.
@@ -12,7 +12,7 @@ import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workf
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
-// n8n-Data-Table, noch nicht angelegt (Live-Schritt mit eigener Freigabe). Über den Namen, bis es eine ID gibt.
+// n8n-Data-Table „StepSales TheirStack-Puffer“ (angelegt am 2026-12-22). Über den Namen, bis die ID im Quelltext steht.
 const BUFFER = { __rl: true, mode: 'name', value: 'StepSales TheirStack-Puffer' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
 // Eigene Credential (Typ „Crypto“, Feld für das HMAC-Secret): dasselbe Secret wie im TheirStack-Webhook.
@@ -254,6 +254,8 @@ export default workflow('stepsales-theirstack-eingang', 'StepSales – TheirStac
   .to(sigLog)
   .to(writeSigLog)
   .add(note)
-  .group('Echtheit', [signBody, checkSig, isValid], { description: 'HMAC über den Rohtext, Vergleich mit X-TheirStack-Signature-256.' })
-  .group('Puffer', [findEvent, isNew, saveEvent], { description: 'Dubletten über die Ereignis-id, speichern, dann antworten.' })
-  .group('Antworten', [respond200, respond200dup, respond500, respond403, sigLog, writeSigLog], { description: '200 sofort; 403 bei falscher Signatur; 500, wenn das Speichern scheitert.' });
+  // Gruppen: n8n nimmt eine Gruppe nur an, wenn sie zusammenhängt, genau einen Eingangs-Node und
+  // einen Ausgangs-Node hat und die Beschreibung höchstens 145 Zeichen lang ist. Verzweigungen mit
+  // einem Ausgang nach außen bleiben ohne Gruppe, ebenso die einzelnen Antwort-Nodes und die
+  // Puffer-Nodes (Verzweigung mit Fehlerausgang).
+  .group('Antworten', [respond403, sigLog, writeSigLog], { description: '403 bei falscher Signatur; höchstens eine Fehler-Log-Zeile je Stunde.' });
