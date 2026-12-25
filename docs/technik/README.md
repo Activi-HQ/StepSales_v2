@@ -65,7 +65,7 @@ Diese Seiten wurden am 2026-12-10 auf dem Stand `cb51c8f` geschrieben. Die Tabel
 | Änderung | Ticket, PR | Wo in dieser Doku |
 | --- | --- | --- |
 | Workflow „Lead-Quellen (TheirStack)“; Start per Webhook und Zeitplan, Kostendeckel; Filter schon in der Suche | #254 (PR #287), #217 (PR #350), #325 (PR #380) | [03 Workflows](03-workflows.md), „Lead-Quellen (TheirStack)“ |
-| Workflows „TheirStack-Eingang“ und „TheirStack-Import“ (Webhook, nur Quelltext) | #258 (PR #349) | [03 Workflows](03-workflows.md), eigene Abschnitte; [02 Datenmodell](02-datenmodell.md), „Personendaten aus dem TheirStack-Import“ |
+| Workflows „TheirStack-Eingang“ und „TheirStack-Import“ (Webhook) | #258 (PR #349) | [03 Workflows](03-workflows.md), eigene Abschnitte; [02 Datenmodell](02-datenmodell.md), „Personendaten aus dem TheirStack-Import“ |
 | Workflow „Vorschlag umsetzen“; Tabellen `Suchbegriff-Vorschläge`, `Berufsgruppen-Berichte` | #205 (PR #292, #309, #326) | [03 Workflows](03-workflows.md), eigener Abschnitt; [02 Datenmodell](02-datenmodell.md), als Hinweis |
 | Workflow „Kampagnen-Import“ (in n8n inaktiv) | #245 (PR #322) | [03 Workflows](03-workflows.md), [04 Verträge](04-vertraege.md) |
 | „Tagesbericht“ mit Kennzahlen und Hinweisen je Kampagne, Hinweis „Aktiv ohne Testlauf“, Kosten und Budget | #223, #224, #233 (PR #319, #340, #382) | [03 Workflows](03-workflows.md), Tabelle der `Config`-Schlüssel; Einzelheiten nur verlinkt: README der Workflows, [`kosten-und-budget.md`](../runbooks/kosten-und-budget.md) |
