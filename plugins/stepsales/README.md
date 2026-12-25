@@ -29,14 +29,14 @@ Das Paket enthält nur Skills. Es bringt keine Verbindungen, keine Zugangsdaten 
 
 Empfohlen ist der Marketplace im Repo (#413, ADR-0034). Dann kommt jede neue Version von selbst, ohne neuen Upload.
 
-- **Claude-App (claude.ai, Desktop, Cowork):** Customize → Plugins → Add → Add marketplace, `Activi-HQ/StepSales_v2` eingeben. Das Repo ist privat: GitHub verbinden und der Claude-GitHub-App Zugriff auf das Repo geben, wenn der Dialog danach fragt. Dann das Plugin `stepsales` hinzufügen und beim Marketplace „Sync automatically“ einschalten.
+- **Claude-App (claude.ai, Desktop, Cowork):** Customize → Plugins → Add → Add marketplace, `Activi-HQ/StepSales_v2` eingeben. Das Repo ist öffentlich; die Claude-GitHub-App braucht keinen Sonderzugriff. Dann das Plugin `stepsales` hinzufügen und beim Marketplace „Sync automatically“ einschalten.
 - **Claude Code außerhalb des Repos:**
 
 ```
-/plugin install stepsales --marketplace dsactivi-2/stepsales_v2
+/plugin install stepsales --marketplace Activi-HQ/StepSales_v2
 ```
 
-  Für das private Repo braucht der Rechner Git-Zugang zu GitHub (z. B. `gh auth login`, dann `gh auth setup-git`). Automatische Updates unter `/plugin` → Marketplaces → `stepsales-v2` einschalten.
+  Automatische Updates unter `/plugin` → Marketplaces → `stepsales-v2` einschalten.
 - **Claude Code im Repo:** nichts zu tun. Die Skills liegen unter `.claude/skills/` und sind in jeder Session dort verfügbar.
 - **Ohne Marketplace:** `python .claude/plugin-src/build_plugin.py` baut `dist-plugin/stepsales.plugin` zum Hochladen. Ein neuer Upload ersetzt die alte Version nicht verlässlich; deshalb nur als Notweg.
 
