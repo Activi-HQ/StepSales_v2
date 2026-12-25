@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/dsactivi-2/StepSales_v2/docs/kampagnen/kampagne.schema.json",
+  "$id": "https://github.com/Activi-HQ/StepSales_v2/docs/kampagnen/kampagne.schema.json",
   "title": "StepSales Kampagnen-Aufnahme",
   "description": "Entwurf 0.1 (Issue #244). Felder folgen ADR-0028; endgültig mit den Tabellen aus #209.",
   "type": "object",

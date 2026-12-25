@@ -461,7 +461,7 @@ Diese Vorlage entscheidet nichts. Die Entscheidung trifft Denis; ein Wechsel des
 
 | Punkt | Wer | Was fehlt |
 | --- | --- | --- |
-| Gemessener Monatswert | erledigt | Abgelesen am 2026-12-22: 20.309 für StepSales, 131.497 für den Workspace (1. bis 22.12.), je Base; der Team-Tarif zeigt den Zähler ([#226](https://github.com/dsactivi-2/StepSales_v2/issues/226)) |
+| Gemessener Monatswert | erledigt | Abgelesen am 2026-12-22: 20.309 für StepSales, 131.497 für den Workspace (1. bis 22.12.), je Base; der Team-Tarif zeigt den Zähler ([#226](https://github.com/Activi-HQ/StepSales_v2/issues/226)) |
 | Ablesen zweimal im Monat | nicht festgelegt | wer abliest |
 | Anrufe je Tag im Pilot | Betrieb | Die Spanne 93 bis 372 je Leitung ist eine Annahme. Der Tagesbericht liefert die Zahl, sobald gewählt wird |
 | Verhalten des Airtable-Nodes auf n8n.activi.io | bei der nächsten Übernahme | gezählt ist der Quelltext von n8n `master`, nicht die Version auf dem Server |

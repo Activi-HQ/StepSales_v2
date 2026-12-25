@@ -10,7 +10,7 @@ Grundlage ist die TheirStack-Doku „N8N“ (`https://theirstack.com/en/docs/int
 ## Zuerst live lesen
 
 - Projekt-Dokument „StepSales – Entscheidungen von Denis“, Abschnitte zu TheirStack. Dort steht, was entschieden ist; widerspricht es dieser Anleitung, gilt das Dokument. Tickets: Epic #250 mit #251 bis #258.
-- Repo `dsactivi-2/StepSales_v2`: `AGENTS.md`, `n8n/workflows/README.md`, `n8n/workflows/src/lib/lead-core.js`, `n8n/workflows/config/sources.json`, `airtable/schema.md`, `docs/lead-intelligence/LEAD_DATA_CONTRACT.md`, offene Issues und PRs.
+- Repo `Activi-HQ/StepSales_v2`: `AGENTS.md`, `n8n/workflows/README.md`, `n8n/workflows/src/lib/lead-core.js`, `n8n/workflows/config/sources.json`, `airtable/schema.md`, `docs/lead-intelligence/LEAD_DATA_CONTRACT.md`, offene Issues und PRs.
 - n8n (`n8n.activi.io`): Workflows mit „StepSales“ im Namen, Credentials.
 - Airtable-Base `appLXW1HK6fe213yO`: Tabellen und Auswahlwerte von `Quell-Läufe.Quelle`, `Quell-Läufe.Provider`, `Stellenanzeigen.Quelle`.
 - TheirStack: `list_saved_searches`, `list_webhooks`, `get_credit_balance`; Doku über `search_docs` und `get_page`.

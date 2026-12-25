@@ -87,7 +87,7 @@ Tipp: Spricht der Tester aus einem Lautsprecher in das Mikrofon des Browsers, fi
    ```
 2. Repo (privat, deshalb über `gh`):
    ```
-   gh auth status || gh auth login; [ -d ~/StepSales_v2/.git ] || gh repo clone dsactivi-2/StepSales_v2 ~/StepSales_v2
+   gh auth status || gh auth login; [ -d ~/StepSales_v2/.git ] || gh repo clone Activi-HQ/StepSales_v2 ~/StepSales_v2
    ```
 3. Schlüssel eintragen und speichern:
    ```

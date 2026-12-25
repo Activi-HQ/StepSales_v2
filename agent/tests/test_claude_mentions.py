@@ -16,7 +16,10 @@ def test_the_job_is_limited_to_the_owner_and_cannot_touch_its_own_rules() -> Non
     assert "||" not in condition
     assert "github.actor == 'dsactivi-2' &&" in condition
     assert "github.event.comment.user.login == github.actor &&" in condition
-    assert "github.event.comment.author_association == 'OWNER' &&" in condition
+    assert (
+        """contains(fromJSON('["OWNER","MEMBER"]'), """
+        "github.event.comment.author_association) &&"
+    ) in condition
     # ohne Leerzeichen dahinter: „@claude“ allein oder mit Zeilenumbruch zählt auch;
     # „@claudexyz“ sortiert die Action selbst aus
     assert "startsWith(github.event.comment.body, '@claude') &&" in condition

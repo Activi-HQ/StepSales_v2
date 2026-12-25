@@ -130,7 +130,7 @@ Die vollständige Liste der Konten steht in [`07-betrieb-und-einrichtung.md`](..
 
 | Zugang | Wofür | Hinweis |
 | --- | --- | --- |
-| GitHub-Repo `dsactivi-2/StepSales_v2`, lesen | Die Skills verweisen auf Dateien im Repo. | privat; Zugang vergibt Denis |
+| GitHub-Repo `Activi-HQ/StepSales_v2`, lesen | Die Skills verweisen auf Dateien im Repo. | privat; Zugang vergibt Denis |
 | Airtable, Interface „Kampagnen-Verwaltung“ | Kampagnen, Leitfäden, Lead-Regeln, Aktionen pflegen | Rolle vergibt Denis ([`kampagnen-verwaltung.md`](../runbooks/kampagnen-verwaltung.md)) |
 | Sein AI-Agent mit dem installierten Paket | die Skills | Abschnitt 3 und 4 |
 | Verbindungen seines AI-Agents zu Airtable, n8n, TheirStack | nur, wenn er an den Live-Systemen lesen oder arbeiten soll | Zugangsdaten gibt jeder selbst ein; im Paket steht keiner |

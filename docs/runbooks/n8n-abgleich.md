@@ -74,7 +74,7 @@ Einstellungen stehen nicht im Quelltext. Das Skript gibt `settings`, `active`, `
 
 Tabelle „Stand in n8n“ in `n8n/workflows/README.md` fortschreiben: Version in n8n, Commit des Quelltexts, Ergebnis, Datum und Uhrzeit (`TZ=Europe/Sarajevo date`).
 
-- Commit der Quelldatei: `git log -1 --format=%h -- n8n/workflows/src/<name>.ts`. In einem flachen Klon zeigt das den Rand des Klons statt des echten Commits; dann `gh api "repos/dsactivi-2/StepSales_v2/commits?path=n8n/workflows/src/<name>.ts&per_page=1"`.
+- Commit der Quelldatei: `git log -1 --format=%h -- n8n/workflows/src/<name>.ts`. In einem flachen Klon zeigt das den Rand des Klons statt des echten Commits; dann `gh api "repos/Activi-HQ/StepSales_v2/commits?path=n8n/workflows/src/<name>.ts&per_page=1"`.
 - Zeitpunkt der Version in n8n: `get_workflow_history`.
 
 ### 7. Bei einer Abweichung

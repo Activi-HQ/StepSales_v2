@@ -25,9 +25,9 @@ if [ ! -d "$REPO/.git" ]; then
   echo "Klone Repo nach $REPO ..."
   if command -v gh >/dev/null 2>&1; then
     gh auth status >/dev/null 2>&1 || { echo "Erst anmelden: gh auth login"; exit 1; }
-    gh repo clone dsactivi-2/StepSales_v2 "$REPO"
+    gh repo clone Activi-HQ/StepSales_v2 "$REPO"
   else
-    GIT_TERMINAL_PROMPT=0 git clone https://github.com/dsactivi-2/StepSales_v2.git "$REPO" \
+    GIT_TERMINAL_PROMPT=0 git clone https://github.com/Activi-HQ/StepSales_v2.git "$REPO" \
       || { echo "Klonen fehlgeschlagen. GitHub CLI installieren (brew install gh) und gh auth login."; exit 1; }
   fi
 fi

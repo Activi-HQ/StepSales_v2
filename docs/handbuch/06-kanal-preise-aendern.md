@@ -64,7 +64,7 @@ Kein Hindernis ist ein Verkaufspreis über dem Marktpreis: Das wird nicht gesper
 
 Bei allen 11 aktiven Kanälen steht heute `Listenpreis SC` = 3.500 € und `Verkaufspreis netto` = 3.000 €. Das sind Testwerte. **Das System erkennt sie nicht als Testwerte und sperrt sie nicht.** Bleiben sie stehen, bekommt ein echter Kunde ein Angebot über 3.000 €.
 
-1. **Alte Marktpreise öffnen:** Sie sind in [#460, Kommentar vom 2026-12-16](https://github.com/dsactivi-2/StepSales_v2/issues/460#issuecomment-7759294861) gesichert.
+1. **Alte Marktpreise öffnen:** Sie sind in [#460, Kommentar vom 2026-12-16](https://github.com/Activi-HQ/StepSales_v2/issues/460#issuecomment-7759294861) gesichert.
 2. **Marktpreis je Kanal eintragen** (`Listenpreis SC`). Vorher beim Anbieter nachsehen, ob der gesicherte Wert noch stimmt. Quelle und Datum in `Notiz` schreiben.
 3. **Fünf Kanäle hatten keinen Marktpreis:** sekretaerin.de (30 Tage), indeed.de 600 € Budget, Kleinanzeigen + Google for Jobs, salesjob.de, LinkedIn Pro (PJAS). Dort den Marktpreis neu heraussuchen. Leer lassen heißt: Der Kanal wird nicht angeboten.
 4. **Verkaufspreis je Kanal eintragen** (`Verkaufspreis netto`). Einen Vorschlag macht das System nicht.

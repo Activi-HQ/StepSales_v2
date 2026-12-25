@@ -15,14 +15,14 @@ jobs:
     # Der Issue-Text steuert den Lauf mit: nur Issues und PRs vom Owner oder von Mitwirkenden.
     if: >-
       false &&
-      github.repository == 'dsactivi-2/StepSales_v2' &&
+      github.repository == 'Activi-HQ/StepSales_v2' &&
       github.actor == 'dsactivi-2' &&
       github.triggering_actor == github.actor &&
       github.event.comment.user.login == github.actor &&
       github.event.comment.user.type == 'User' &&
-      github.event.comment.author_association == 'OWNER' &&
+      contains(fromJSON('["OWNER","MEMBER"]'), github.event.comment.author_association) &&
       startsWith(github.event.comment.body, '@claude') &&
-      contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association)
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

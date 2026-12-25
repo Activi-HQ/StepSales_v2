@@ -2,6 +2,8 @@
 
 Verbindlicher Vertrag für alle Coding-Agents (Claude Code, Codex, Cursor …) und Menschen, die in diesem Repo arbeiten. Tiefere Ordner können eigene `AGENTS.md` haben; die nächstgelegene gilt zusätzlich.
 
+**Repository-Owner:** Die Organisation `Activi-HQ` (`Activi-HQ/StepSales_v2`). Gearbeitet und freigegeben wird weiterhin über `dsactivi-2` (Org-Owner); GitHub meldet dessen Issues und Kommentare dort als `MEMBER`.
+
 ## 1. Projekt in einem Satz
 
 Deutschsprachige Telesales-Voice-Agents für **StepSales** rufen Firmen wegen ihrer Stellenanzeigen an und nehmen deren Rückrufe an. Was sie verkaufen, steht als **Kampagne** in Airtable, nicht im Code. Laufzeit: LiveKit Cloud; Steuerung: n8n (`n8n.activi.io`); Datenspeicher: Airtable.
@@ -25,7 +27,7 @@ Der Kampagnen-Aufbau liegt als Quelltext auf `main`. Den kurzen Stand der System
 
 Eine Codebasis für alle Rollen und Modelle: Verkaufsgespräch, Tools, Regeln und Tests sind gemeinsam; Inbound hat zusätzlich den eigenen Gesprächsbeginn und die Zuordnung des Anrufers ([ADR-0003](docs/adr/0003-zwei-agents-eine-codebasis.md), geändert durch [ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md)). Der ursprüngliche A/B-Vergleich zweier Outbound-Agents (`stepsales-gptlive` und `stepsales-gemini`, gleicher Lead-Pool) ist seit ADR-0021 pausiert; echte Anrufe gehen nur an GPT-Live.
 
-Seit [ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md): produktiv sind `stepsales-gptlive` (Outbound) und `stepsales-inbound` (eingehende Anrufe, Rolle `STEPSALES_ROLE=inbound`, Modell GPT-Live, [Runbook](docs/runbooks/inbound.md)). Gemini ist nur noch als Non-Production-Deployment `gemini` von `stepsales-gptlive` vorgesehen; der A/B-Vergleich ist pausiert. Stand laut [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md): Beide Agents laufen im Web-Test-Modus, der frühere Agent `stepsales-gemini` im Projekt `stepsalesv2` ist gelöscht, und das Gemini-Deployment dort ist nicht angelegt. Für Gemini-Tests gibt es seit dem 2026-12-11 ein eigenes LiveKit-Projekt `stepsales-gemini-test` mit dem Agent `stepsales-gemini` (in LiveKit gelesen am 2026-12-17). Gemini ist ein Feature für später ([Discussion #459](https://github.com/dsactivi-2/StepSales_v2/discussions/459), Entscheidung Denis 2026-12-15); das Projekt bleibt bestehen.
+Seit [ADR-0021](docs/adr/0021-inbound-rolle-und-deployments.md): produktiv sind `stepsales-gptlive` (Outbound) und `stepsales-inbound` (eingehende Anrufe, Rolle `STEPSALES_ROLE=inbound`, Modell GPT-Live, [Runbook](docs/runbooks/inbound.md)). Gemini ist nur noch als Non-Production-Deployment `gemini` von `stepsales-gptlive` vorgesehen; der A/B-Vergleich ist pausiert. Stand laut [`docs/runbooks/deploy.md`](docs/runbooks/deploy.md): Beide Agents laufen im Web-Test-Modus, der frühere Agent `stepsales-gemini` im Projekt `stepsalesv2` ist gelöscht, und das Gemini-Deployment dort ist nicht angelegt. Für Gemini-Tests gibt es seit dem 2026-12-11 ein eigenes LiveKit-Projekt `stepsales-gemini-test` mit dem Agent `stepsales-gemini` (in LiveKit gelesen am 2026-12-17). Gemini ist ein Feature für später ([Discussion #459](https://github.com/Activi-HQ/StepSales_v2/discussions/459), Entscheidung Denis 2026-12-15); das Projekt bleibt bestehen.
 
 ## 2. Wahrheitsquellen (in dieser Reihenfolge)
 

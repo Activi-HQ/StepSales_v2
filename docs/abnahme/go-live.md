@@ -6,7 +6,7 @@ Stand: 2026-12-24, 13:11 Uhr (Europe/Sarajevo), `main` `8984983`. Vorbereitet vo
 
 - Je Punkt: geprüft von, Datum, Beleg. „Erledigt“ heißt: Der Beleg ist da. Es ist keine Freigabe durch Denis.
 - „Offen“ darf bei der Abzeichnung nicht mehr vorkommen. Entweder erledigt oder Denis schreibt ausdrücklich „nach dem Pilot“ (Akzeptanzkriterium in #238).
-- Abgezeichnet wird mit einem Kommentar von Denis in [#238](https://github.com/dsactivi-2/StepSales_v2/issues/238), nicht in dieser Datei.
+- Abgezeichnet wird mit einem Kommentar von Denis in [#238](https://github.com/Activi-HQ/StepSales_v2/issues/238), nicht in dieser Datei.
 - Rechtliche Punkte ersetzen keine Prüfung durch eine Fachperson. Claude ist kein Anwalt.
 
 ## Übersicht

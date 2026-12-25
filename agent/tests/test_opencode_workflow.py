@@ -47,11 +47,11 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
         "github.event_name == 'issues' &&",
         "github.event.issue.user.login == github.actor &&",
         "github.event.issue.user.type == 'User' &&",
-        "github.event.issue.author_association == 'OWNER'",
+        """contains(fromJSON('["OWNER","MEMBER"]'), github.event.issue.author_association)) ||""",
         "github.event_name == 'issue_comment' &&",
         "github.event.comment.user.login == github.actor &&",
         "github.event.comment.user.type == 'User' &&",
-        "github.event.comment.author_association == 'OWNER' &&",
+        """contains(fromJSON('["OWNER","MEMBER"]'), github.event.comment.author_association) &&""",
         "(startsWith(github.event.comment.body, '/oc ') || github.event.comment.body == '/oc' ||",
         "startsWith(github.event.comment.body, '/ocb ') || github.event.comment.body == '/ocb' ||",
         "startsWith(github.event.comment.body, '/oce ') || github.event.comment.body == '/oce' ||",
@@ -60,7 +60,7 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
         # PR-Kommentare nur bei eigenen PRs des Owners, nicht bei fremden PRs.
         "(!github.event.issue.pull_request ||",
         "github.event.issue.user.login == github.actor &&",
-        "github.event.issue.author_association == 'OWNER')))",
+        """contains(fromJSON('["OWNER","MEMBER"]'), github.event.issue.author_association))))""",
     ):
         assert part in CONDITION
     assert "!github.event.issue.pull_request &&" not in CONDITION
@@ -101,7 +101,7 @@ def test_owner_issue_starts_only_without_a_backlog_label(
     env = {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
         "FAKE": str(tmp_path),
-        "GH_REPO": "dsactivi-2/StepSales_v2",
+        "GH_REPO": "Activi-HQ/StepSales_v2",
         "GITHUB_OUTPUT": str(output),
         "NR": "7",
         "EREIGNIS": change.get("event", "issues"),

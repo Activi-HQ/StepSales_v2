@@ -9,7 +9,7 @@ Den Agenten mit und ohne Hormon-Modul vergleichen, bevor etwas deployt wird. Lä
 ## Voraussetzungen
 
 - `git`, `uv`, `lk` (LiveKit CLI). Fehlende auf dem Mac: `brew install uv`, `brew install livekit-cli`.
-- Repo unter `~/StepSales_v2` (anderer Ort: `REPO=/pfad` vor den Befehl setzen). Das private Repo mit `gh repo clone dsactivi-2/StepSales_v2` klonen; ein einfaches `git clone` wartet sonst still auf eine Anmeldung.
+- Repo unter `~/StepSales_v2` (anderer Ort: `REPO=/pfad` vor den Befehl setzen). Das private Repo mit `gh repo clone Activi-HQ/StepSales_v2` klonen; ein einfaches `git clone` wartet sonst still auf eine Anmeldung.
 - `.env` im obersten Ordner des Repos mit `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` aus dem LiveKit-Projekt, in dem `stepsales-gptlive` läuft (LiveKit Cloud → Projekt → Settings). Kein OpenAI-Schlüssel nötig: Das Skript erzwingt das Backend `inference` (läuft über LiveKit); steht in der `.env` `STEPSALES_GPTLIVE_BACKEND=openai`, wird das für diesen Test überschrieben. `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` darf drinstehen (das Skript schaltet ihn ab).
 - Realtime-Guthaben im LiveKit-Projekt. Ist es aufgebraucht, bricht jede Sitzung sofort ab (siehe [`deploy.md`](deploy.md)).
 

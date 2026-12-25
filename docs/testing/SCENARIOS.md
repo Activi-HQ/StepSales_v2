@@ -105,7 +105,7 @@ Automatisch geprüft, ohne Gespräch (läuft in CI bei jedem Pull Request):
 | Dieses Kapitel nennt nur Tests, die es gibt | `test_kampagnen_status_regeln.py::test_scenario_table_names_only_existing_tests` |
 | Kampagne läuft für echte Leads, aber ohne Testanruf zum aktiven Leitfaden: Hinweis im Tagesbericht | `test_n8n_tagesbericht_testlauf.py` |
 
-Nicht automatisch geprüft: jedes Gespräch. Kein KA-Szenario ist gelaufen (Stand 2026-12-14): Es gibt keine Kampagne im Status `Test` und keinen freigegebenen Leitfaden in Airtable (`airtable/schema.md`, „Startdatensätze“: beide Kampagnen sind `Entwurf`, `Leitfäden` ist leer; nicht neu in Airtable nachgesehen). Nachtrag 2026-12-22: Drei Leitfäden für Kampagne 1 stehen in Airtable im Status `Test` ([#211](https://github.com/dsactivi-2/StepSales_v2/issues/211#issuecomment-7951108252)); gelaufen ist weiter kein KA-Szenario.
+Nicht automatisch geprüft: jedes Gespräch. Kein KA-Szenario ist gelaufen (Stand 2026-12-14): Es gibt keine Kampagne im Status `Test` und keinen freigegebenen Leitfaden in Airtable (`airtable/schema.md`, „Startdatensätze“: beide Kampagnen sind `Entwurf`, `Leitfäden` ist leer; nicht neu in Airtable nachgesehen). Nachtrag 2026-12-22: Drei Leitfäden für Kampagne 1 stehen in Airtable im Status `Test` ([#211](https://github.com/Activi-HQ/StepSales_v2/issues/211#issuecomment-7951108252)); gelaufen ist weiter kein KA-Szenario.
 
 ## Vorhandene automatische Tests
 

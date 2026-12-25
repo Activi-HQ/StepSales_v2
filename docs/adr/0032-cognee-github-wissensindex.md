@@ -12,7 +12,7 @@ Die am 2026-12-11 gelesene [GitHub-Dokumentation](https://docs.cognee.ai/cognee-
 
 ## Entscheidung zur Freigabe vorgeschlagen
 
-1. Nur `dsactivi-2/StepSales_v2`, sowohl bei der GitHub-App als auch in der Cognee-Auswahl. Keine Freigabe aller oder künftiger Repositories. Kein anderer Datenlieferant und keine Laufzeitintegration.
+1. Nur `Activi-HQ/StepSales_v2`, sowohl bei der GitHub-App als auch in der Cognee-Auswahl. Keine Freigabe aller oder künftiger Repositories. Kein anderer Datenlieferant und keine Laufzeitintegration.
 2. Vor Installation den wirklichen App-Namen, sämtliche verlangten Rechte und den Repository-Umfang protokollieren. Verlangte Schreibrechte stoppen den Versuch bis zu einer neuen Owner-Entscheidung. Ohne konkretes „bestätige“ keine Verbindung, Synchronisierung oder Installation.
 3. Ziel-Dataset und Workspace erst aus der verbundenen Ansicht übernehmen, nicht aus der Konto-ID ableiten. Vorhandene Fremdinhalte im Dataset ausschließen.
 4. Den [Prüfablauf](../cognee/README.md) durchführen. Erst drei belegte Antworten, Änderung und Löschung einschließlich roher Fundstellen erlauben eine Ergebnisentscheidung. Repo-Dateien bleiben nach AGENTS.md §2 maßgeblich.

@@ -44,4 +44,4 @@ Second test run (2026-12-01 11:13): F1–F4 confirmed in Airtable (Neumann & Poh
 | T6 extra sources (Arbeitsagentur, career pages) | on hold | owner decision |
 | T12 live simulations per strategy | on hold | approval (inference cost) |
 | D5 retention period + GDPR Art. 14 notice | open | owner / legal |
-| Push local branches + PRs | blocked | GitHub write access to `dsactivi-2/StepSales_v2` |
+| Push local branches + PRs | blocked | GitHub write access to `Activi-HQ/StepSales_v2` |

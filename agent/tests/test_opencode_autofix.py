@@ -97,7 +97,7 @@ def _run(
     env = {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
         "FAKE": str(tmp_path),
-        "GH_REPO": "dsactivi-2/StepSales_v2",
+        "GH_REPO": "Activi-HQ/StepSales_v2",
     }
     result = subprocess.run(["bash", "-c", script], env=env, check=False)  # noqa: S603, S607
     assert result.returncode == 0
@@ -182,13 +182,13 @@ def test_conflict_and_relevant_check_failures_start_opencode(tmp_path: Path) -> 
         ],
     )
     assert lines == [
-        "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
+        "workflow run opencode.yml --repo Activi-HQ/StepSales_v2 --ref main "
         "-f pr=730 -f autofix=conflict -f sha=sha-conflict",
-        "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
+        "workflow run opencode.yml --repo Activi-HQ/StepSales_v2 --ref main "
         "-f pr=731 -f autofix=checks -f sha=sha-tests",
-        "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
+        "workflow run opencode.yml --repo Activi-HQ/StepSales_v2 --ref main "
         "-f pr=732 -f autofix=checks -f sha=sha-dashboard",
-        "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
+        "workflow run opencode.yml --repo Activi-HQ/StepSales_v2 --ref main "
         "-f pr=733 -f autofix=checks -f sha=sha-ruff-s",
     ]
 
@@ -280,7 +280,7 @@ def test_opencode_accepts_dispatch_for_pr_autofix_and_keeps_guard() -> None:
         'if [ "$EREIGNIS" = "workflow_dispatch" ] && [ -n "${PR_INPUT:-}" ]; then',
         'gh api "repos/$GH_REPO/pulls/$PR_INPUT"',
         '.user.login == "dsactivi-2"',
-        '.head.repo.full_name == "dsactivi-2/StepSales_v2"',
+        '.head.repo.full_name == "Activi-HQ/StepSales_v2"',
         '.head.ref != "main" and .head.ref != "master"',
         "SHA_INPUT: ${{ inputs.sha }}",
         "Der PR-Kopf hat sich seit dem Scan bewegt; bitte den nächsten Lauf abwarten.",
@@ -332,8 +332,8 @@ def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_
                 "merged": False,
                 "draft": False,
                 "user": {"login": "dsactivi-2", "type": "User"},
-                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
-                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "feat/x"},
+                "base": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}},
+                "head": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}, "ref": "feat/x"},
             },
             True,
         ),
@@ -343,8 +343,8 @@ def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_
                 "merged": False,
                 "draft": False,
                 "user": {"login": "dsactivi-2", "type": "User"},
-                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
-                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "feat/x"},
+                "base": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}},
+                "head": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}, "ref": "feat/x"},
             },
             False,
         ),
@@ -354,8 +354,8 @@ def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_
                 "merged": False,
                 "draft": False,
                 "user": {"login": "fremd", "type": "User"},
-                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
-                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "feat/x"},
+                "base": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}},
+                "head": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}, "ref": "feat/x"},
             },
             False,
         ),
@@ -365,7 +365,7 @@ def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_
                 "merged": False,
                 "draft": False,
                 "user": {"login": "dsactivi-2", "type": "User"},
-                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "base": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}},
                 "head": {"repo": {"full_name": "fremd/StepSales_v2"}, "ref": "feat/x"},
             },
             False,
@@ -376,8 +376,8 @@ def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_
                 "merged": False,
                 "draft": True,
                 "user": {"login": "dsactivi-2", "type": "User"},
-                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
-                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "feat/x"},
+                "base": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}},
+                "head": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}, "ref": "feat/x"},
             },
             False,
         ),
@@ -387,8 +387,8 @@ def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_
                 "merged": False,
                 "draft": False,
                 "user": {"login": "dsactivi-2", "type": "User"},
-                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
-                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "main"},
+                "base": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}},
+                "head": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}, "ref": "main"},
             },
             False,
         ),
@@ -398,8 +398,8 @@ def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_
                 "merged": False,
                 "draft": False,
                 "user": {"login": "dsactivi-2", "type": "User"},
-                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
-                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "master"},
+                "base": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}},
+                "head": {"repo": {"full_name": "Activi-HQ/StepSales_v2"}, "ref": "master"},
             },
             False,
         ),
@@ -414,7 +414,7 @@ def test_dispatch_guard_allows_only_open_owner_prs_from_same_repo(
     fake = tmp_path / "gh"
     fake.write_text(
         '#!/usr/bin/env bash\n[ "$1" = api ] || exit 2\n'
-        '[ "$2" = "repos/dsactivi-2/StepSales_v2/pulls/730" ] || exit 2\n'
+        '[ "$2" = "repos/Activi-HQ/StepSales_v2/pulls/730" ] || exit 2\n'
         'cat "$FAKE/pr.json"\n',
         encoding="utf-8",
     )
@@ -425,7 +425,7 @@ def test_dispatch_guard_allows_only_open_owner_prs_from_same_repo(
     env = {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
         "FAKE": str(tmp_path),
-        "GH_REPO": "dsactivi-2/StepSales_v2",
+        "GH_REPO": "Activi-HQ/StepSales_v2",
         "GITHUB_OUTPUT": str(output),
         "NR": "730",
         "EREIGNIS": "workflow_dispatch",

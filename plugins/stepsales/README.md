@@ -1,6 +1,6 @@
 # Plugin „stepsales“
 
-Version 0.2.0, Stand 2026-12-14. Bündelt die Arbeitsanleitungen (Skills) des Projekts StepSales, damit ein Kollege sie in Claude installieren kann. Quelle ist das Repo `dsactivi-2/StepSales_v2`, Ordner `.claude/skills/`; das Paket wird daraus gebaut und enthält die Skills unverändert.
+Version 0.2.0, Stand 2026-12-14. Bündelt die Arbeitsanleitungen (Skills) des Projekts StepSales, damit ein Kollege sie in Claude installieren kann. Quelle ist das Repo `Activi-HQ/StepSales_v2`, Ordner `.claude/skills/`; das Paket wird daraus gebaut und enthält die Skills unverändert.
 
 ## Was drin ist
 
@@ -16,7 +16,7 @@ Das Paket enthält nur Skills. Es bringt keine Verbindungen, keine Zugangsdaten 
 
 ## Was du zusätzlich brauchst
 
-- Zugriff auf das Repo `dsactivi-2/StepSales_v2`. Die Skills verweisen auf Dateien dort (`AGENTS.md`, `docs/adr/`, `n8n/workflows/`, `airtable/`).
+- Zugriff auf das Repo `Activi-HQ/StepSales_v2`. Die Skills verweisen auf Dateien dort (`AGENTS.md`, `docs/adr/`, `n8n/workflows/`, `airtable/`).
 - Für die Arbeit an Live-Systemen eigene Verbindungen in Claude zu Airtable, n8n und TheirStack. Zugangsdaten gibt jeder selbst ein; im Paket steht keiner.
 
 ## Regeln, die immer gelten
@@ -29,7 +29,7 @@ Das Paket enthält nur Skills. Es bringt keine Verbindungen, keine Zugangsdaten 
 
 Empfohlen ist der Marketplace im Repo (#413, ADR-0034). Dann kommt jede neue Version von selbst, ohne neuen Upload.
 
-- **Claude-App (claude.ai, Desktop, Cowork):** Customize → Plugins → Add → Add marketplace, `dsactivi-2/StepSales_v2` eingeben. Das Repo ist privat: GitHub verbinden und der Claude-GitHub-App Zugriff auf das Repo geben, wenn der Dialog danach fragt. Dann das Plugin `stepsales` hinzufügen und beim Marketplace „Sync automatically“ einschalten.
+- **Claude-App (claude.ai, Desktop, Cowork):** Customize → Plugins → Add → Add marketplace, `Activi-HQ/StepSales_v2` eingeben. Das Repo ist privat: GitHub verbinden und der Claude-GitHub-App Zugriff auf das Repo geben, wenn der Dialog danach fragt. Dann das Plugin `stepsales` hinzufügen und beim Marketplace „Sync automatically“ einschalten.
 - **Claude Code außerhalb des Repos:**
 
 ```

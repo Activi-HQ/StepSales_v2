@@ -62,7 +62,7 @@ def test_verknuepfte_issues_werden_geschlossen(
     env = {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
         "FAKE": str(tmp_path),
-        "GH_REPO": "dsactivi-2/StepSales_v2",
+        "GH_REPO": "Activi-HQ/StepSales_v2",
         "PR_NR": "42",
         "PR_BODY": body,
     }

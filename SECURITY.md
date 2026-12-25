@@ -23,7 +23,7 @@
 | Abhängigkeiten | `pip-audit` gegen `agent/uv.lock`, `npm audit` gegen `n8n/workflows/package-lock.json` und `dashboard/package-lock.json` | bekannte Sicherheitslücken in verwendeten Paketen |
 | Code | ruff, Regelgruppe `S`, auf `agent/src` | riskante Muster im eigenen Code |
 
-**Ausnahme (2026-12-22, [#601](https://github.com/dsactivi-2/StepSales_v2/issues/601)):** `pillow 13.0.0` hat `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`) **ohne veröffentlichten Fix** (OSV: `introduced 0 … last_affected 13.0.0`, kein Pin/Downgrade hilft). Die Lücke ist in `security.yml` mit `--ignore-vuln GHSA-rr9w-vmjp-9cg9` ausgenommen, damit Merges wieder möglich sind. Pillow kommt nur transitiv über `livekit-plugins-openai` (Bild-Helfer) und wird im Repo **nicht** benutzt (kein `import PIL`). **Entfernen, sobald `pillow > 13.0.0` verfügbar ist.** Decision des Owners, 2026-12-22.
+**Ausnahme (2026-12-22, [#601](https://github.com/Activi-HQ/StepSales_v2/issues/601)):** `pillow 13.0.0` hat `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`) **ohne veröffentlichten Fix** (OSV: `introduced 0 … last_affected 13.0.0`, kein Pin/Downgrade hilft). Die Lücke ist in `security.yml` mit `--ignore-vuln GHSA-rr9w-vmjp-9cg9` ausgenommen, damit Merges wieder möglich sind. Pillow kommt nur transitiv über `livekit-plugins-openai` (Bild-Helfer) und wird im Repo **nicht** benutzt (kein `import PIL`). **Entfernen, sobald `pillow > 13.0.0` verfügbar ist.** Decision des Owners, 2026-12-22.
 
 `.github/workflows/ci.yml` führt bei jedem Pull Request und bei jedem Push auf `main` die Tests und `ruff` aus (Issue #40). `.github/workflows/dashboard.yml` prüft bei Änderungen unter `dashboard/` zusätzlich Typen und Tests des Dashboards.
 
@@ -56,7 +56,7 @@ Was daraus folgt:
 - **Notausgang:** Der Owner kann den Regelsatz in den Einstellungen ändern oder abschalten. Niemand sonst.
 - **Kein Mensch liest zwingend gegen.** Die Prüfungen finden kaputte Tests, Schlüssel im Code und bekannte Lücken, aber keine fachlichen Fehler. Die Freigaben aus AGENTS.md §4 („bestätige“ des Owners oder von Adel vor Deploy, Aktivieren, Schreiben in Produktions-Airtable) gelten unabhängig davon und werden von GitHub nicht durchgesetzt.
 - **Das Repo ist öffentlich: Jeder kann alles lesen, auch die Historie.** Keine echten Leads, Telefonnummern, E-Mail-Adressen, Transkripte oder Schlüssel einchecken (AGENTS.md §7). Was einmal eingecheckt war, bleibt in der Historie und kann kopiert worden sein. Das gilt weiter, wenn das Repo nach dem Pilot privat wird: Privat heißt nicht, dass alles hinein darf.
-- **Der Schutz hängt am Tarif.** Regelsätze wirken in privaten Repos nur mit GitHub Pro, Team oder Enterprise Cloud ([GitHub-Doku](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)). Beobachtet am 2026-12-02: Das Repo war schon privat, das Konto noch nicht auf Pro; von spätestens 16:33 bis vor 16:38 CET war `main` ungeschützt (`protected=false`, Regelsatz nicht abrufbar). In dieser Zeit kam kein Commit auf `main`. Läuft der Tarif aus oder schlägt die Zahlung fehl, fällt der Schutz ohne Hinweis weg. Kontrolle: `gh api repos/dsactivi-2/StepSales_v2/branches/main --jq .protected` muss `true` liefern.
+- **Der Schutz hängt am Tarif.** Regelsätze wirken in privaten Repos nur mit GitHub Pro, Team oder Enterprise Cloud ([GitHub-Doku](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)). Beobachtet am 2026-12-02: Das Repo war schon privat, das Konto noch nicht auf Pro; von spätestens 16:33 bis vor 16:38 CET war `main` ungeschützt (`protected=false`, Regelsatz nicht abrufbar). In dieser Zeit kam kein Commit auf `main`. Läuft der Tarif aus oder schlägt die Zahlung fehl, fällt der Schutz ohne Hinweis weg. Kontrolle: `gh api repos/Activi-HQ/StepSales_v2/branches/main --jq .protected` muss `true` liefern.
 
 ## Sicherheits- und Zugriffsprüfung vom 2026-12-10 (Issue #232)
 
@@ -88,7 +88,7 @@ Dafür gab es in der Sitzung kein Werkzeug, oder der Auftrag hat es nicht erlaub
 
 ### Nachprüfung vom 2026-12-11 (Teil von #232)
 
-Nur lesende Nachprüfung durch Codex, 13:29–13:32 Uhr (Europe/Sarajevo), Repo-Stand `7473410`. Grundlage sind der Befundkommentar in [#232](https://github.com/dsactivi-2/StepSales_v2/issues/232) und der bereits gemergte PR #295. Kein neuer allgemeiner Security-Scan. Keine Rechte, Secrets oder Betriebszustände geändert, keine Secret-Werte oder `.env` gelesen. Credential-Namen (#335) und archivierte Workflows (#337) bleiben außerhalb dieses Durchgangs.
+Nur lesende Nachprüfung durch Codex, 13:29–13:32 Uhr (Europe/Sarajevo), Repo-Stand `7473410`. Grundlage sind der Befundkommentar in [#232](https://github.com/Activi-HQ/StepSales_v2/issues/232) und der bereits gemergte PR #295. Kein neuer allgemeiner Security-Scan. Keine Rechte, Secrets oder Betriebszustände geändert, keine Secret-Werte oder `.env` gelesen. Credential-Namen (#335) und archivierte Workflows (#337) bleiben außerhalb dieses Durchgangs.
 
 #### H1 Cloudflare: am 2026-12-11 erneut bestätigt, weiterhin offen
 
@@ -126,7 +126,7 @@ Die Liste „Was nicht geprüft wurde“ bleibt für tatsächliche Token-Rechte 
 
 ### Stand der Befunde am 2026-12-14 (Teil von #232)
 
-Gegen `main` `c9deebe` am Quelltext nachgelesen (Claude, 2026-12-14). Nichts in n8n, Airtable, LiveKit, Cloudflare oder Stripe gelesen oder geändert; der Live-Stand ist der aus den beiden Abschnitten oben. Die Tabelle mit den Schritten je Konto steht im Kommentar vom 2026-12-14 zu [#232](https://github.com/dsactivi-2/StepSales_v2/issues/232).
+Gegen `main` `c9deebe` am Quelltext nachgelesen (Claude, 2026-12-14). Nichts in n8n, Airtable, LiveKit, Cloudflare oder Stripe gelesen oder geändert; der Live-Stand ist der aus den beiden Abschnitten oben. Die Tabelle mit den Schritten je Konto steht im Kommentar vom 2026-12-14 zu [#232](https://github.com/Activi-HQ/StepSales_v2/issues/232).
 
 | Befund | Stand | Wo abzustellen | Wer |
 | --- | --- | --- | --- |
@@ -208,7 +208,7 @@ Seit dem 2026-12-14 (#232, drei Hinweise von Graphify zu PR #295) sucht derselbe
 
 ### Wiederholen
 
-Vor dem ersten echten Anruf und nach jeder Änderung an Zugängen: Regelsatz (`gh api repos/dsactivi-2/StepSales_v2/rulesets`), Liste der n8n-Credentials und der aktiven Workflows, Bindings des Workers, Access-Regel, Konto-Mitglieder bei Cloudflare, dazu die Punkte aus „Was nicht geprüft wurde“.
+Vor dem ersten echten Anruf und nach jeder Änderung an Zugängen: Regelsatz (`gh api repos/Activi-HQ/StepSales_v2/rulesets`), Liste der n8n-Credentials und der aktiven Workflows, Bindings des Workers, Access-Regel, Konto-Mitglieder bei Cloudflare, dazu die Punkte aus „Was nicht geprüft wurde“.
 
 ## Personendaten
 
@@ -220,4 +220,4 @@ Sicherheitsprobleme direkt an den Owner (@dsactivi-2), nicht öffentlich als Iss
 
 ## Cognee-GitHub-Quelle (#310)
 
-Stand 2026-12-11: In diesem Arbeitsschritt wurde keine Cognee-GitHub-App installiert und keine Verbindung hergestellt. Die Cognee-UI zeigt nach Anmeldung eine bestehende GitHub-Verbindung zu `dsactivi-2` mit einem Repository; Adel kann sie als Member nicht verwalten. Zielrepo, App-Identität und Rechte sind nicht verifiziert (`GET /user/installations`: 403). App-Name/Slug und Rechte bleiben bis zur Einsicht in den konkreten Grant offen. Nur `dsactivi-2/StepSales_v2` auf GitHub- und Cognee-Seite; keine Schreibrechte ohne neue Owner-Entscheidung, kein Grant ohne konkretes „bestätige“. Cognee kann das ganze ausgewählte Repo lesen. Disconnect behält GitHub-Inhalte und App; Dataset-Löschung und Deinstallation brauchen eigene Freigaben. Ablauf, Nachweise und offene Punkte: [Cognee-Prüfung](docs/cognee/README.md), [ADR-0032](docs/adr/0032-cognee-github-wissensindex.md).
+Stand 2026-12-11: In diesem Arbeitsschritt wurde keine Cognee-GitHub-App installiert und keine Verbindung hergestellt. Die Cognee-UI zeigt nach Anmeldung eine bestehende GitHub-Verbindung zu `dsactivi-2` mit einem Repository; Adel kann sie als Member nicht verwalten. Zielrepo, App-Identität und Rechte sind nicht verifiziert (`GET /user/installations`: 403). App-Name/Slug und Rechte bleiben bis zur Einsicht in den konkreten Grant offen. Nur `Activi-HQ/StepSales_v2` auf GitHub- und Cognee-Seite; keine Schreibrechte ohne neue Owner-Entscheidung, kein Grant ohne konkretes „bestätige“. Cognee kann das ganze ausgewählte Repo lesen. Disconnect behält GitHub-Inhalte und App; Dataset-Löschung und Deinstallation brauchen eigene Freigaben. Ablauf, Nachweise und offene Punkte: [Cognee-Prüfung](docs/cognee/README.md), [ADR-0032](docs/adr/0032-cognee-github-wissensindex.md).

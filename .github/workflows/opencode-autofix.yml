@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   scannen:
-    if: github.repository == 'dsactivi-2/StepSales_v2'
+    if: github.repository == 'Activi-HQ/StepSales_v2'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

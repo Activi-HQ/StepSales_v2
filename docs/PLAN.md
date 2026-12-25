@@ -23,7 +23,7 @@ Deutschsprachige Telesales-Voice-Agents auf LiveKit Cloud rufen Firmen wegen ihr
 | `stepsales-inbound` | Inbound, eingehende Anrufe ([ADR-0021](adr/0021-inbound-rolle-und-deployments.md)) | GPT-Live | deployt, Web-Test |
 | Deployment `gemini` von `stepsales-gptlive` | nur Tests und Vergleiche | Google `gemini-3.8-live` | nicht angelegt |
 
-Ursprünglicher Plan vom 2026-11-25: zwei Outbound-Agents (`stepsales-gptlive`, `stepsales-gemini`) mit derselben Aufgabe und demselben Lead-Pool im A/B-Vergleich. Seit ADR-0021 (2026-12-02) ist der A/B-Vergleich pausiert; der Agent `stepsales-gemini` ist gelöscht. Seit dem 2026-12-11 läuft ein Agent gleichen Namens nur für Tests im eigenen LiveKit-Projekt `stepsales-gemini-test` ([`runbooks/deploy.md`](runbooks/deploy.md)); Gemini ist ein Feature für später ([Discussion #459](https://github.com/dsactivi-2/StepSales_v2/discussions/459)).
+Ursprünglicher Plan vom 2026-11-25: zwei Outbound-Agents (`stepsales-gptlive`, `stepsales-gemini`) mit derselben Aufgabe und demselben Lead-Pool im A/B-Vergleich. Seit ADR-0021 (2026-12-02) ist der A/B-Vergleich pausiert; der Agent `stepsales-gemini` ist gelöscht. Seit dem 2026-12-11 läuft ein Agent gleichen Namens nur für Tests im eigenen LiveKit-Projekt `stepsales-gemini-test` ([`runbooks/deploy.md`](runbooks/deploy.md)); Gemini ist ein Feature für später ([Discussion #459](https://github.com/Activi-HQ/StepSales_v2/discussions/459)).
 
 ## Entscheidungen (von Denis, 2026-11-25)
 
@@ -181,7 +181,7 @@ Einstieg: Epic #207. Modell: [ADR-0028](adr/0028-kampagnen-modell.md). Verwaltun
 | 41 | Zuordnung (17:23) | Ein Lead ist in genau einer Kampagne. Die von Denis gesetzte Priorität entscheidet, in welche |
 | 42 | Rabatte (17:23) | Benannte Aktionen (zum Beispiel Weihnachtsrabatt) mit Name, Info, Prozent und Zeitraum, jederzeit anpassbar |
 | 43 | Verwaltung (17:23 und 17:58) | Inhalte im Airtable-Interface. Steuerung der Systeme in „Voice Control“; das ist das Dashboard `vc.activi.io`, keine Sprachsteuerung (ADR-0029) |
-| 44 | Später (17:23) | Rechtsgrundlage für Kampagne 2 ([Discussion #432](https://github.com/dsactivi-2/StepSales_v2/discussions/432)); Kampagne 2 (#638). Rabatt als Aufhänger und Auftritt je Kampagne sind seit dem 2026-12-22 entschieden (#229) |
+| 44 | Später (17:23) | Rechtsgrundlage für Kampagne 2 ([Discussion #432](https://github.com/Activi-HQ/StepSales_v2/discussions/432)); Kampagne 2 (#638). Rabatt als Aufhänger und Auftritt je Kampagne sind seit dem 2026-12-22 entschieden (#229) |
 | 45 | Zuständigkeit (17:58) | Technik und Code bei Claude; Prompts, Recht und Verwaltung bei Denis. Bei Adel bleiben #18 und #122 (#207, Nachtrag) |
 | 46 | Doku und Pakete für AI-Agents (17:58) | Technische Dokumentation, Handbuch für Nutzer, Abnahme; Pakete für Claude, ChatGPT und Hermes (Epic #235) |
 | 47 | Rufnummern (17:58) | Getrennt je Projekt (#243). Offen ist, ob „Projekt“ eine Kampagne oder ein eigenes Projekt neben StepSales meint |

@@ -38,7 +38,7 @@ jobs:
   # Läuft ohne Modell und ohne Schlüssel: darf dieses Issue jetzt starten?
   pruefen:
     if: >-
-      github.repository == 'dsactivi-2/StepSales_v2' &&
+      github.repository == 'Activi-HQ/StepSales_v2' &&
       github.triggering_actor == github.actor &&
       (
         (github.event_name == 'workflow_dispatch' &&
@@ -48,22 +48,22 @@ jobs:
          (github.event.action == 'opened' || startsWith(github.event.label.name, 'Backlog ')) &&
          github.event.issue.user.login == github.actor &&
          github.event.issue.user.type == 'User' &&
-         github.event.issue.author_association == 'OWNER') ||
+         contains(fromJSON('["OWNER","MEMBER"]'), github.event.issue.author_association)) ||
         (github.event_name == 'issue_comment' &&
          github.actor == 'dsactivi-2' &&
          github.event.comment.user.login == github.actor &&
          github.event.comment.user.type == 'User' &&
-         github.event.comment.author_association == 'OWNER' &&
+         contains(fromJSON('["OWNER","MEMBER"]'), github.event.comment.author_association) &&
          (startsWith(github.event.comment.body, '/oc ') || github.event.comment.body == '/oc' ||
           startsWith(github.event.comment.body, '/ocb ') || github.event.comment.body == '/ocb' ||
           startsWith(github.event.comment.body, '/oce ') || github.event.comment.body == '/oce' ||
           startsWith(github.event.comment.body, 'bestätige Empfehlung') ||
           startsWith(github.event.comment.body, 'Bestätige Empfehlung')) &&
-         contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association) &&
+         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) &&
          (!github.event.issue.pull_request ||
           (github.event.issue.user.login == github.actor &&
            github.event.issue.user.type == 'User' &&
-           github.event.issue.author_association == 'OWNER')))
+           contains(fromJSON('["OWNER","MEMBER"]'), github.event.issue.author_association))))
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -91,7 +91,7 @@ jobs:
           if [ "$EREIGNIS" = "workflow_dispatch" ] && [ -n "${PR_INPUT:-}" ]; then
             [[ "$PR_INPUT" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige PR-Nummer"; exit 1; }
             pr=$(gh api "repos/$GH_REPO/pulls/$PR_INPUT") || { echo "::error::PR nicht lesbar"; exit 1; }
-            jq -e '.state == "open" and .merged != true and .draft != true and .user.login == "dsactivi-2" and .user.type == "User" and .base.repo.full_name == "dsactivi-2/StepSales_v2" and .head.repo.full_name == "dsactivi-2/StepSales_v2" and .head.ref != "main" and .head.ref != "master"' <<< "$pr" > /dev/null ||
+            jq -e '.state == "open" and .merged != true and .draft != true and .user.login == "dsactivi-2" and .user.type == "User" and .base.repo.full_name == "Activi-HQ/StepSales_v2" and .head.repo.full_name == "Activi-HQ/StepSales_v2" and .head.ref != "main" and .head.ref != "master"' <<< "$pr" > /dev/null ||
               nein "kein offener eigener PR im Repo"
             ja
           fi
@@ -151,7 +151,7 @@ jobs:
           HEAD_REF: ${{ steps.pr.outputs.head_ref }}
         run: |
           set -euo pipefail
-          if [ "$HEAD_REPO" != "$BASE_REPO" ] || [ "$BASE_REPO" != "dsactivi-2/StepSales_v2" ]; then
+          if [ "$HEAD_REPO" != "$BASE_REPO" ] || [ "$BASE_REPO" != "Activi-HQ/StepSales_v2" ]; then
             echo "::error::OpenCode arbeitet nur auf PR-Branches im selben Repo, nicht auf Fork-Branches."
             exit 1
           fi

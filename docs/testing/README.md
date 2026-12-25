@@ -100,7 +100,7 @@ Nur gelesene Werte, mit Quelle. Nichts raten. Was im Code steht, ist eine Vorein
 
 | Was | Wert | Quelle |
 | --- | --- | --- |
-| GitHub-Repo | `dsactivi-2/StepSales_v2`, privat seit 2026-12-02 | [`SECURITY.md`](../../SECURITY.md), „Schutz von `main`“ |
+| GitHub-Repo | `Activi-HQ/StepSales_v2`, privat seit 2026-12-02 | [`SECURITY.md`](../../SECURITY.md), „Schutz von `main`“ |
 | LiveKit-Projekt | `stepsalesv2-walghbs5` | [`agent/livekit.toml`](../../agent/livekit.toml), [`agent/livekit.inbound.toml`](../../agent/livekit.inbound.toml) |
 | Agent Outbound | `stepsales-gptlive`, ID `CA_hsZnEzmbGUk9`, Modell GPT-Live | `agent/livekit.toml`, [`docs/runbooks/deploy.md`](../runbooks/deploy.md) |
 | Agent Inbound | `stepsales-inbound`, ID `CA_ML4PuQ6Ybaw6`, Modell GPT-Live | `agent/livekit.inbound.toml`, `docs/runbooks/deploy.md` |

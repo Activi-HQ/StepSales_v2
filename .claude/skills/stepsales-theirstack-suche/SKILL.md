@@ -15,7 +15,7 @@ Der Grund für die feste Reihenfolge unten: Bei TheirStack kostet jede gelesene 
 2. Bestand: `list_saved_searches`, `list_webhooks`. Eine vorhandene Suche ändern statt eine zweite anlegen, sonst laufen zwei Webhooks auf überlappende Treffer und jeder wird einzeln berechnet.
 3. Lead-Regel der Kampagne:
    - Airtable-Base „StepSales“ (`appLXW1HK6fe213yO`), Tabelle `Lead-Regeln`, sobald sie existiert (Issue #209). Vorher prüfen, ob es sie gibt.
-   - Solange sie fehlt: Repo `dsactivi-2/StepSales_v2`, `docs/adr/0014-…`, `docs/adr/0015-…`, `docs/adr/0028-…`, `n8n/workflows/src/lib/lead-core.js` (Konstanten `SIZE_MIN`, `SIZE_MAX`, `MAX_POSTINGS_PER_COMPANY`, `PHONE_IN_TEXT`, `EXCLUSION_PATTERNS`) und `n8n/workflows/config/berufsfilter.json`.
+   - Solange sie fehlt: Repo `Activi-HQ/StepSales_v2`, `docs/adr/0014-…`, `docs/adr/0015-…`, `docs/adr/0028-…`, `n8n/workflows/src/lib/lead-core.js` (Konstanten `SIZE_MIN`, `SIZE_MAX`, `MAX_POSTINGS_PER_COMPANY`, `PHONE_IN_TEXT`, `EXCLUSION_PATTERNS`) und `n8n/workflows/config/berufsfilter.json`.
 4. Filternamen und Preise: TheirStack `search_docs`, dann die Seite mit `get_page` ganz lesen. Filternamen ändern sich; die Tabelle unten ist ein Stand, kein Ersatz für die Doku.
 
 ## Feste Regeln
