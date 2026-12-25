@@ -1242,7 +1242,17 @@ Abschalten: Workflow deaktivieren. Dann gilt wieder der Ergebnisabgleich.
 
 **Veröffentlicht am 2026-12-25 („bestätige“ Adel im Chat), dabei Fehler gefunden:** Version `2fe39083` verwirft jedes Ereignis, auch echte. „Hash body“ (Crypto-Node) gibt das Binary nicht weiter, „Check event“ stand dahinter und fand keinen Rohtext (Ausführung `226238`, Testanfrage mit ungültiger Signatur). Die Tests reichten das Binary von Hand hinein und sahen es deshalb nicht. Im Quelltext läuft „Check event“ jetzt direkt nach dem Webhook und gibt das Binary an „Hash body“ weiter; „Check signature“ liest die Prüfsumme aus „Hash body“. In n8n seit 2026-12-25 als Version `7a1e56c8-656b-4175-b447-749a17034e71` (PR #813). Bis dahin gab es keinen Webhook in LiveKit, der Schaden war also null. Derselbe Aufbau steht in „TheirStack-Eingang“ („Sign body“ vor „Check signature“, #258): vor dem Einschalten prüfen.
 
-**Webhook in LiveKit seit 2026-12-25 („bestätige“ Adel im Chat), zweiter Fehler:** Eintrag `K7rAfYHsMmtJhbge3bbrUA` „n8n LiveKit-Ereignisse“, signiert mit `APIXhRm26WBk6Wf`, nur `room_finished`. Rückweg: `lk project webhook delete K7rAfYHsMmtJhbge3bbrUA`. Eine leere Testraum-Zustellung (Ausführung `226324`) bestand die JWT-Prüfung, die Prüfsummen waren gleich, trotzdem lehnte „Check signature“ ab: Der JWT-Node legt die Claims unter `payload` ab, der Code las sie eine Ebene höher. Im Quelltext behoben, noch nicht in n8n. Bis dahin wird jedes echte Ereignis verworfen; es gilt weiter der Ergebnisabgleich.
+**Webhook in LiveKit seit 2026-12-25 („bestätige“ Adel im Chat), zweiter Fehler:** Eintrag `K7rAfYHsMmtJhbge3bbrUA` „n8n LiveKit-Ereignisse“, signiert mit `APIXhRm26WBk6Wf`, nur `room_finished`. Rückweg: `lk project webhook delete K7rAfYHsMmtJhbge3bbrUA`. Eine leere Testraum-Zustellung (Ausführung `226324`) bestand die JWT-Prüfung, die Prüfsummen waren gleich, trotzdem lehnte „Check signature“ ab: Der JWT-Node legt die Claims unter `payload` ab, der Code las sie eine Ebene höher. Behoben mit PR #815, in n8n seit 2026-12-25 als Version `956a1bea-238f-4e1f-9618-baa8ea321c08` („bestätige“ Adel im Chat); Rückweg: `7a1e56c8` wieder veröffentlichen.
+
+**Abnahme ohne Telefon am 2026-12-25 („bestätige“ Adel im Chat), leere Testräume und ein Testlead:**
+
+| Fall | Ausführung | Ergebnis |
+| --- | --- | --- |
+| Raum ohne Lead | `226363` | Signatur angenommen, 15 Sekunden gewartet, nichts geschrieben |
+| Raum mit `dnc_pending`, Anruf stand auf `callback_agreed` | `226369` | Lead `DNC` und Status `dnc`, Anruf `dnc_requested`, `Fehler-Log` „Sperrwunsch nachgetragen“ |
+| Raum ohne Merkmal, Anruf ohne Ergebnis, Lead reserviert | `226373` | Anruf `failed`, Reservierung frei, `Fehlernotiz` gesetzt |
+
+Der Alert meldete beide Fälle um 15:00 Uhr mit `[TEST]` in Telegram (Ausführung `226402`; Eingang von Adel bestätigt). Testlead zurückgesetzt, beide Testanrufe gelöscht, die zwei Einträge im `Fehler-Log` stehen auf „Erledigt“. Der Dispatcher startete nach beiden Fällen und wählte nicht (`dial_enabled` = `false`). Offen: ein echter Anruf mit Sperrwunsch, sobald die Telefonie läuft (#180, Abschnitt 1).
 
 Der Agent legt bei jedem erkannten Sperrwunsch `dnc_pending` in den Raum-Metadaten ab ([Vertrag](../../docs/technik/04-vertraege.md#livekit-webhook-livekit--n8n)). „Check event“ lässt damit auch Inbound-Räume durch; ihr Name (enthält die Rufnummer) wird nicht weitergegeben. Nach der Signaturprüfung und 15 Sekunden Wartezeit verzweigt „DNC pending?“:
 
