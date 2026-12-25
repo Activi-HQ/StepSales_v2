@@ -20,7 +20,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | Löschfrist Leads | `f46c8e60-cf13-4b91-9ee2-9f2d2a812fc0` | 5 von 5 |
 | Mail senden | `1381dbe6-20e6-4910-b265-76b78b1d10a8` | 9 von 9 |
 | Tagesbericht | `94cf277c-9f49-4ee2-9674-5b99f7dfef7c` | 5 von 5 |
-| TheirStack-Eingang | `6cb14be7-9fb8-4012-961a-638d728bec2f` | 2 von 2 |
+| TheirStack-Eingang | `6cb14be7-9fb8-4012-961a-638d728bec2f` | 1 von 3 – **Quelltext ist weiter als n8n** (#258) |
 | Zahlung | `16cfde6f-54a2-4b19-a54c-4119580a23f5` | 24 von 24 |
 | Ergebnisabgleich | `62abf53d-08ef-4cb3-bdb8-cb25c7fd2a76` | 5 von 5 |
 | Follow-up-Sequenz | `49c77719-ee78-42f4-b610-79645af960d4` | 1 von 1 |
@@ -34,7 +34,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | Transkript ablegen | `95a32724-5945-47fd-b236-5605788112f5` | 2 von 2 |
 | Vorschlag umsetzen | `2a79f75b-22ba-4b15-907c-4b93e17fb2d2` | 7 von 7 |
 
-- **Quelltext weiter als n8n:** nur „Lead-Quellen (Apify)“ (inaktiv). In n8n steht `lead-core` `2026-12-22.11`, im Repo `2026-12-22.12`; betroffen sind „Aufbereiten“ und „Läufe vorbereiten“. Übernahme nur nach „bestätige“ von Denis oder Adel.
+- **Quelltext weiter als n8n:** „TheirStack-Eingang“ (#258, Node „Read body“ fehlt in n8n; Chronik, Abschnitt „TheirStack-Webhook“) und „Lead-Quellen (Apify)“ (inaktiv). Bei „Lead-Quellen (Apify)“ steht in n8n `lead-core` `2026-12-22.11`, im Repo `2026-12-22.12`; betroffen sind „Aufbereiten“ und „Läufe vorbereiten“. Übernahme nur nach „bestätige“ von Denis oder Adel.
 - **Außerhalb des Codes** weichen 16 der übrigen 20 Workflows noch bei Parametern, Hinweisen (`notes`), Notizen oder Gruppen ab. Das Skript nennt sie; hier sind sie nicht einzeln bewertet.
 - **Bleiben aktiv bis zum Go-Live:** „Dispatcher“, „Agent-Tools“, „Zahlung“ und „Mail senden“ (Entscheidung Adel, Chat, 2026-12-24, #281). Schutz bis dahin: `Config.dial_enabled` und `payment_enabled` = `false`, `test_mode` = `true` (Stand: [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806)).
 - **Übernahme nach n8n:** Zeile hier ändern (Version, Vergleich, Datum) und das Protokoll mit Freigabe und Rückweg oben in [`CHRONIK.md`](CHRONIK.md) eintragen.
