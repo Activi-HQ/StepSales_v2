@@ -67,7 +67,7 @@ def _stand_rows() -> dict[str, list[str]]:
         if not line.startswith("| ") or line.startswith(("| Workflow", "| ---")):
             continue
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if len(cells) >= 4 and cells[1] in ("ja", "nein"):
+        if len(cells) >= 3 and cells[1].startswith("`"):
             rows[cells[0]] = cells
     return rows
 
