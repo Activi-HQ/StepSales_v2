@@ -19,11 +19,11 @@ Entscheidungen Denis (Seite „StepSales odluke“, 2026-12-25): Visitenkarte mi
 
 - Anschrift, Telefon, Geschäftsführerin, Register, Aufsichtsbehörde, „kein Datenschutzbeauftragter“: Impressum und Datenschutzerklärung auf step2job.com, gelesen am 2026-12-25.
 - E-Mail `info@stepsales.net`: `Config.mail_signatur`.
-- Farben: Blau `#0082ff` und dunkles Blau wie auf step2job.com. Kein Logo übernommen; „StepSales“ steht als Schriftzug. Schriften: die des Geräts.
+- Farben: Blau `#0082ff` und dunkles Blau wie auf step2job.com. Eigenes Zeichen `public/logo.svg` (Stufen mit Punkt), daneben „StepSales“ als Schriftzug; dient auch als Favicon. Bewegung nur mit CSS und SVG, ohne Skripte; steht still, wenn das Gerät „weniger Bewegung“ verlangt. Schriften: die des Geräts.
 
 ## Regeln
 
-- Außenauftritt: „StepSales, eine Marke der Step2Job GmbH“ (ADR-0017). Lieferanten von Anzeigendaten werden nicht genannt (ADR-0030).
+- Außenauftritt: „StepSales, eine Marke der Step2Job GmbH“ (ADR-0017). TheirStack steht nur auf `/datenschutz-kontakte` im Abschnitt „Woher wir Ihre Daten haben“ (Vorgabe Adel, 2026-12-25). Das weicht von ADR-0030 und vom Akzeptanzkriterium in #761 ab und braucht vor dem Veröffentlichen die Bestätigung von Denis.
 - Keine Preise, Zahlen, Kunden oder Bewertungen.
 - Die Frist „6 Monate“ auf `/datenschutz-kontakte` muss zu `Config.loeschfrist_nicht_kunde_monate` passen. Wer den Wert ändert, ändert am selben Tag die Seite und den Entwurf in `docs/compliance/`.
 - Jede Textänderung läuft über einen PR und braucht die Freigabe von Denis.
@@ -35,7 +35,7 @@ node --test website/test/site.test.mjs
 npx wrangler dev --config website/wrangler.jsonc
 ```
 
-Der Test prüft: keine Platzhalter, kein Lieferantenname, alle internen Links haben ein Ziel, nichts von fremden Servern, Frist gleich wie im Entwurf.
+Der Test prüft: keine Platzhalter, TheirStack nur einmal und nur auf der Art.-14-Seite, alle internen Links haben ein Ziel, nichts von fremden Servern, Frist gleich wie im Entwurf.
 
 ## Veröffentlichen (nur nach „bestätige“)
 
@@ -49,4 +49,4 @@ Der Test prüft: keine Platzhalter, kein Lieferantenname, alle internen Links ha
 
 - Denis gibt die Texte frei. Auf `/datenschutz-kontakte` sind diese Stellen ein Entwurf ohne fachliche Prüfung: Rechtsgrundlage, Wortlaut zur Aufzeichnung, Empfänger und Übermittlung in Drittländer, Fristen (offene Fragen im Entwurf in `docs/compliance/`).
 - Telefonnummer und E-Mail-Adresse für den Datenschutz bestätigen (übernommen von step2job.com und aus der Mail-Signatur).
-- USt-IdNr. fehlt im Impressum; auf step2job.com steht auch keine.
+- Impressum ohne USt-IdNr.: Die Step2Job GmbH hat eine Steuernummer geliefert, keine USt-IdNr. (Entscheidung 31 in `docs/PLAN.md`). Gibt es doch eine, muss sie ins Impressum (§ 5 DDG).

@@ -18,9 +18,11 @@ test("alle vier Seiten und die Fehlerseite sind da", () => {
 for (const f of pages) {
   const html = read(f);
 
-  test(`${f}: keine offenen Platzhalter, kein Lieferantenname (ADR-0030)`, () => {
+  test(`${f}: keine offenen Platzhalter, Lieferant nur als Quelle auf der Art.-14-Seite`, () => {
     assert.doesNotMatch(html, /<…|&lt;|TODO|Lorem/);
-    assert.doesNotMatch(html, /theirstack|apify/i);
+    assert.doesNotMatch(html, /apify/i);
+    // TheirStack steht nur im Abschnitt „Woher wir Ihre Daten haben“ (Vorgabe Adel, 2026-12-25; weicht von ADR-0030 ab)
+    assert.equal((html.match(/theirstack/gi) ?? []).length, f === "datenschutz-kontakte.html" ? 1 : 0);
   });
 
   test(`${f}: Außenauftritt nach ADR-0017, Impressum und Datenschutz verlinkt`, () => {
@@ -31,6 +33,7 @@ for (const f of pages) {
 
   test(`${f}: nichts von fremden Servern, keine Skripte, keine Inline-Styles (CSP in _headers)`, () => {
     assert.doesNotMatch(html, /<script|<iframe|<form|\sstyle="|<style/i);
+    assert.match(html, /<img src="\/logo\.svg" alt=""/);
     for (const [, url] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
       if (/^(mailto:|tel:|#)/.test(url) || url.startsWith("https://stepsales.net/")) continue;
       assert.ok(url.startsWith("/"), `externe Adresse: ${url}`);
