@@ -19,7 +19,7 @@ for (const f of pages) {
   const html = read(f);
 
   test(`${f}: keine offenen Platzhalter, Lieferant nur als Quelle auf der Art.-14-Seite`, () => {
-    assert.doesNotMatch(html, /<…|&lt;|TODO|Lorem/);
+    assert.doesNotMatch(html, /<…|&lt;|TODO|Lorem|BITTE ERGÄNZEN/);
     assert.doesNotMatch(html, /apify/i);
     // TheirStack steht nur im Abschnitt „Woher wir Ihre Daten haben“ (Vorgabe Adel, 2026-12-25; weicht von ADR-0030 ab)
     assert.equal((html.match(/theirstack/gi) ?? []).length, f === "datenschutz-kontakte.html" ? 1 : 0);
@@ -53,4 +53,10 @@ test("Löschfrist auf der Art.-14-Seite stimmt mit dem Entwurf überein (Config.
   assert.match(read("datenschutz-kontakte.html"), /\b6 Monate nach dem letzten Kontakt/);
   const entwurf = readFileSync(join(pub, "..", "..", "docs", "compliance", "art14-seite-stepsales-net.md"), "utf8");
   assert.match(entwurf, /\*\*6 Monate\*\* nach dem letzten Kontakt/);
+});
+
+test("styles.css: Schriften und Bilder nur aus eigenen Dateien, die es gibt", () => {
+  const urls = [...read("styles.css").matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]);
+  assert.ok(urls.length >= 2);
+  for (const url of urls) assert.ok(url.startsWith("/") && existsSync(join(pub, url)), url);
 });
