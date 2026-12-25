@@ -1219,7 +1219,7 @@ Geprüft: Tests in `agent/tests/test_n8n_workflows.py` (Deckel, zwei Läufe auf 
 Neuer Workflow „StepSales – LiveKit-Ereignisse“ (`src/livekit-ereignisse.ts`). Endet ein Anruf ohne `log_call_outcome` (Absturz, Abbruch), blieb die Leitung bis zum Ablauf der Reservierung belegt (bis 20 Minuten), bis der Ergebnisabgleich den Anruf fand. Jetzt:
 
 1. LiveKit schickt `room_finished` an `/webhook/stepsales-livekit`. n8n antwortet sofort mit 200.
-2. „Hash body“ bildet den SHA-256 des Rohtexts; „Check event“ lässt nur `room_finished` zu Räumen `call-<Lead>-<Kennung>` durch (Simulationen und andere Räume: nichts).
+2. „Check event“ lässt nur `room_finished` zu Räumen `call-<Lead>-<Kennung>` durch (Simulationen und andere Räume: nichts); „Hash body“ bildet den SHA-256 des Rohtexts. Reihenfolge seit 2026-12-25 (#532, siehe unten).
 3. „Verify signature“ prüft das JWT (HS256, gleiche Credential wie der Dispatcher), „Check signature“ vergleicht den Claim `sha256` mit der Prüfsumme.
 4. 15 Sekunden warten, damit ein gerade laufendes `log_call_outcome` fertig wird.
 5. Trägt der Lead noch genau diese `Reservierung` und hat der Anruf kein `Ergebnis`: `Reserviert bis` leeren, `Wählbar = false`, `Fehlernotiz`; Anruf `failed`. Dann den Dispatcher starten (wie „Outcome: refill lines“). Direkt vor dem Schreiben werden Anruf und Lead noch einmal gelesen („Confirm still open“), damit ein spät angekommenes Ergebnis nicht als `failed` überschrieben wird (Graphify, PR #202). Seit #282 wird zuerst der Anruf auf `failed` gesetzt und danach der Lead neu gelesen („Still reserved?“). `log_call_outcome` leert `Reserviert bis`; ist die Reservierung jetzt weg, kam das Ergebnis im Restfenster an: der Lead wird nicht gesperrt, und ein Fehler-Log-Eintrag (Stufe `warn`, „Ergebnis evtl. überschrieben · <Call-ID>“) bittet um Prüfung des Anrufs. Kommt das Ergebnis erst nach dem Markieren, überschreibt es `failed` selbst (Upsert über Call-ID). Airtable kennt kein bedingtes Schreiben; still verloren geht so kein Ergebnis mehr. Übernahme nach n8n erst nach „bestätige“.
@@ -1238,7 +1238,21 @@ Abschalten: Workflow deaktivieren. Dann gilt wieder der Ergebnisabgleich.
 
 ### Sperrwunsch, dessen Meldung nicht ankam (#532, 2026-12-22)
 
-**In n8n seit 2026-12-22, inaktiv (Freigabe Denis im Chat, gegen 16:08 Uhr):** „LiveKit-Ereignisse“ Version `2fe39083-68e3-423c-81ed-82a64e68f825`, vorher `f17c95fd-dd16-4573-a13e-546bd8ebfc03` (Rückweg). Code 12/12, Nodes 35/35, Verbindungen 38/38 gleich. Abweichend: Die Notiz am Node „Check event“ und die drei Gruppen fehlen, weil n8n die Gruppe „Sperrwunsch“ ablehnt (kein einzelner Ein- und Ausgang); das ändert nur die Ansicht. Offen: Webhook in LiveKit Cloud, Veröffentlichen, Testanruf.
+**In n8n seit 2026-12-22, inaktiv (Freigabe Denis im Chat, gegen 16:08 Uhr):** „LiveKit-Ereignisse“ Version `2fe39083-68e3-423c-81ed-82a64e68f825`, vorher `f17c95fd-dd16-4573-a13e-546bd8ebfc03` (Rückweg). Code 12/12, Nodes 35/35, Verbindungen 38/38 gleich. Abweichend: Die Notiz am Node „Check event“ und die drei Gruppen fehlen, weil n8n die Gruppe „Sperrwunsch“ ablehnt (kein einzelner Ein- und Ausgang); das ändert nur die Ansicht. Offen: Webhook in LiveKit Cloud, Testanruf.
+
+**Veröffentlicht am 2026-12-25 („bestätige“ Adel im Chat), dabei Fehler gefunden:** Version `2fe39083` verwirft jedes Ereignis, auch echte. „Hash body“ (Crypto-Node) gibt das Binary nicht weiter, „Check event“ stand dahinter und fand keinen Rohtext (Ausführung `226238`, Testanfrage mit ungültiger Signatur). Die Tests reichten das Binary von Hand hinein und sahen es deshalb nicht. Im Quelltext läuft „Check event“ jetzt direkt nach dem Webhook und gibt das Binary an „Hash body“ weiter; „Check signature“ liest die Prüfsumme aus „Hash body“. In n8n seit 2026-12-25 als Version `7a1e56c8-656b-4175-b447-749a17034e71` (PR #813). Bis dahin gab es keinen Webhook in LiveKit, der Schaden war also null. Derselbe Aufbau steht in „TheirStack-Eingang“ („Sign body“ vor „Check signature“, #258): vor dem Einschalten prüfen.
+
+**Webhook in LiveKit seit 2026-12-25 („bestätige“ Adel im Chat), zweiter Fehler:** Eintrag `K7rAfYHsMmtJhbge3bbrUA` „n8n LiveKit-Ereignisse“, signiert mit `APIXhRm26WBk6Wf`, nur `room_finished`. Rückweg: `lk project webhook delete K7rAfYHsMmtJhbge3bbrUA`. Eine leere Testraum-Zustellung (Ausführung `226324`) bestand die JWT-Prüfung, die Prüfsummen waren gleich, trotzdem lehnte „Check signature“ ab: Der JWT-Node legt die Claims unter `payload` ab, der Code las sie eine Ebene höher. Behoben mit PR #815, in n8n seit 2026-12-25 als Version `956a1bea-238f-4e1f-9618-baa8ea321c08` („bestätige“ Adel im Chat); Rückweg: `7a1e56c8` wieder veröffentlichen.
+
+**Abnahme ohne Telefon am 2026-12-25 („bestätige“ Adel im Chat), leere Testräume und ein Testlead:**
+
+| Fall | Ausführung | Ergebnis |
+| --- | --- | --- |
+| Raum ohne Lead | `226363` | Signatur angenommen, 15 Sekunden gewartet, nichts geschrieben |
+| Raum mit `dnc_pending`, Anruf stand auf `callback_agreed` | `226369` | Lead `DNC` und Status `dnc`, Anruf `dnc_requested`, `Fehler-Log` „Sperrwunsch nachgetragen“ |
+| Raum ohne Merkmal, Anruf ohne Ergebnis, Lead reserviert | `226373` | Anruf `failed`, Reservierung frei, `Fehlernotiz` gesetzt |
+
+Der Alert meldete beide Fälle um 15:00 Uhr mit `[TEST]` in Telegram (Ausführung `226402`; Eingang von Adel bestätigt). Testlead zurückgesetzt, beide Testanrufe gelöscht, die zwei Einträge im `Fehler-Log` stehen auf „Erledigt“. Der Dispatcher startete nach beiden Fällen und wählte nicht (`dial_enabled` = `false`). Offen: ein echter Anruf mit Sperrwunsch, sobald die Telefonie läuft (#180, Abschnitt 1).
 
 Der Agent legt bei jedem erkannten Sperrwunsch `dnc_pending` in den Raum-Metadaten ab ([Vertrag](../../docs/technik/04-vertraege.md#livekit-webhook-livekit--n8n)). „Check event“ lässt damit auch Inbound-Räume durch; ihr Name (enthält die Rufnummer) wird nicht weitergegeben. Nach der Signaturprüfung und 15 Sekunden Wartezeit verzweigt „DNC pending?“:
 

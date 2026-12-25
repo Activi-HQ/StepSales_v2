@@ -18,14 +18,12 @@ def src() -> str:
     return load_src("livekit-ereignisse.ts")
 
 
-def _check(
-    src: str, body: dict[str, Any] | str, *, auth: str = "eyJ.a.b", got: str = "abc="
-) -> Any:
+def _check(src: str, body: dict[str, Any] | str, *, auth: str = "eyJ.a.b") -> Any:
     raw = body if isinstance(body, str) else json.dumps(body)
     return run_node(
         extract_js(src, "Check event"),
         nodes={"LiveKit webhook": [{"headers": {"authorization": auth}}]},
-        input_json={"body_sha256": got},
+        input_json={},
         binary={"data": raw},
     )
 
@@ -33,8 +31,9 @@ def _check(
 def _sig(src: str, claim: str, got: str = "abc=") -> Any:
     return run_node(
         extract_js(src, "Check signature"),
-        nodes={"Check event": [{"room": ROOM, "token": "t", "body_sha256": got}]},
-        input_json={"sha256": claim},
+        nodes={"Hash body": [{"room": ROOM, "token": "t", "body_sha256": got}]},
+        # So gibt der JWT-Node die Claims aus (gelesen in Ausführung 226324, #532).
+        input_json={"payload": {"iss": "APITEST", "sha256": claim}},
     )
 
 
@@ -44,20 +43,22 @@ def _event(room: str = ROOM, event: str = "room_finished") -> dict[str, Any]:
 
 def test_check_accepts_room_finished(src: str) -> None:
     out = _check(src, _event(), auth="Bearer eyJ.a.b")
-    assert out == [{"json": {"room": ROOM, "token": "eyJ.a.b", "body_sha256": "abc="}}]
+    # „Hash body“ braucht den Rohtext: Er muss unverändert mit hinaus (#532).
+    raw = {"data": json.dumps(_event())}
+    assert out == [{"json": {"room": ROOM, "token": "eyJ.a.b"}, "binary": raw}]
 
 
 def test_signature_must_match_body_hash(src: str) -> None:
     assert _sig(src, "abc=") == [{"json": {"room": ROOM}}]
     assert _sig(src, "xyz=") == []
     assert _sig(src, "") == []
+    assert _sig(src, "", got="") == []
 
 
 @pytest.mark.parametrize(
     ("kwargs", "body"),
     [
         ({"auth": ""}, _event()),
-        ({"got": ""}, _event()),
         ({}, _event(event="room_started")),
         ({}, _event(event="participant_left")),
         ({}, _event(room="sim-1234")),
@@ -127,8 +128,9 @@ def test_wiring(src: str) -> None:
     assert "24V2NkLhWgBrSgWW" in src
     chain = src[src.index("export default") :]
     order = [
-        "hashBody",
+        # Der Crypto-Node gibt das Binary nicht weiter: Der Rohtext wird vorher gelesen (#532).
         "checkEvent",
+        "hashBody",
         "verifyJwt",
         "checkSig",
         "grace",
@@ -242,7 +244,7 @@ def test_groups_as_read_from_n8n(src: str) -> None:
     assert len(names) == len(set(names)), "Gruppenname doppelt"
     groups = {b.split("'")[1]: b.split("[")[1].split("]")[0].split(",") for b in blocks}
     assert groups == {
-        "Echtheit": ["hashBody", "checkEvent", "verifyJwt", "checkSig"],
+        "Echtheit": ["checkEvent", "hashBody", "verifyJwt", "checkSig"],
         "Prüfen": [
             "grace", "findLead", "findCall", "decide", "recheckCall", "recheckLead", "confirmFresh",
         ],

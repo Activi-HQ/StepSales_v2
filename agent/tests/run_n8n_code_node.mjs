@@ -43,7 +43,7 @@ function wrapItems(items, paired) {
 const nodeMap = payload.nodes || {};
 const $input = {
   first() {
-    if (payload.input) return { json: payload.input };
+    if (payload.input) return { json: payload.input, ...(payload.binary && { binary: payload.binary }) };
     const first = Object.values(nodeMap)[0];
     return { json: first?.items?.[0] ?? {} };
   },
