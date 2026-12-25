@@ -34,7 +34,7 @@ Die Quelltexte in `src/` sind n8n-Workflow-SDK-Code und die versionierte Fassung
 | Transkript ablegen | `95a32724-5945-47fd-b236-5605788112f5` | 2 von 2 |
 | Vorschlag umsetzen | `2a79f75b-22ba-4b15-907c-4b93e17fb2d2` | 7 von 7 |
 
-- **Quelltext weiter als n8n:** „TheirStack-Eingang“ (#258, Node „Read body“ fehlt in n8n; Chronik, Abschnitt „TheirStack-Webhook“), „LiveKit-Ereignisse“ (#532) und „Lead-Quellen (Apify)“ (inaktiv). Bei „Lead-Quellen (Apify)“ steht in n8n `lead-core` `2026-12-22.11`, im Repo `2026-12-22.12`; betroffen sind „Aufbereiten“ und „Läufe vorbereiten“. Übernahme nur nach „bestätige“ von Denis oder Adel.
+- **Quelltext weiter als n8n:** „TheirStack-Eingang“ (#258, Node „Read body“ fehlt in n8n; Chronik, Abschnitt „TheirStack-Webhook“) und „Lead-Quellen (Apify)“ (inaktiv). Bei „Lead-Quellen (Apify)“ steht in n8n `lead-core` `2026-12-22.11`, im Repo `2026-12-22.12`; betroffen sind „Aufbereiten“ und „Läufe vorbereiten“. Übernahme nur nach „bestätige“ von Denis oder Adel.
 - **Außerhalb des Codes** weichen 16 der übrigen 20 Workflows noch bei Parametern, Hinweisen (`notes`), Notizen oder Gruppen ab. Das Skript nennt sie; hier sind sie nicht einzeln bewertet.
 - **Bleiben aktiv bis zum Go-Live:** „Dispatcher“, „Agent-Tools“, „Zahlung“ und „Mail senden“ (Entscheidung Adel, Chat, 2026-12-24, #281). Schutz bis dahin: `Config.dial_enabled` und `payment_enabled` = `false`, `test_mode` = `true` (Stand: [Live-Status (#806)](https://github.com/dsactivi-2/StepSales_v2/issues/806)).
 - **Übernahme nach n8n:** Zeile hier ändern (Version, Vergleich, Datum) und das Protokoll mit Freigabe und Rückweg oben in [`CHRONIK.md`](CHRONIK.md) eintragen.
