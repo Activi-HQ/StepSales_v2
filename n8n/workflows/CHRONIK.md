@@ -900,7 +900,7 @@ Neu (`lead-core` `2026-12-11.4`, Eligibility `2026-12-11.1`): Feld `Lead-Regeln.
 - **„Anzeige Alter bis Tage“ leer:** Für die Zuordnung gilt dann weiter die Vorgabe von 30 Tagen, auch wenn „Anrufbar Tage nach Abruf“ gesetzt ist. Die zwei Felder beantworten verschiedene Fragen; eine ältere Anzeige passt nicht zur Regel, und der Lead bleibt ohne Kampagne.
 - „Leads aus Firmen“ liest das Feld im Node „Lead-Regeln lesen“. Die Signale werden jetzt nach der Wahl der Regel berechnet.
 - Die Signale beim Abruf (`lead-quellen.ts`, `lead-quellen-theirstack.ts`) und im Nachtrag sind unverändert; dort gibt es keine Regel. Diese drei Dateien sind nur neu erzeugt.
-- Aufnahme neuer Kampagnen: Frage und Schlüssel `lead_regel.anrufbar_tage_nach_abruf`. Seit das Feld angelegt ist (2026-12-11), schreibt der Kampagnen-Import den Wert in die Lead-Regel (der Import ist in n8n inaktiv und bisher nur mit Testdaten gelaufen).
+- Aufnahme neuer Kampagnen: Frage und Schlüssel `lead_regel.anrufbar_tage_nach_abruf`. Seit das Feld angelegt ist (2026-12-11), schreibt der Kampagnen-Import den Wert in die Lead-Regel (der Import ist aktiv seit 2026-12-25, bisher nur mit Testdaten gelaufen).
 - Tests: `agent/tests/test_lead_rules.py`, Abschnitt #215.
 
 **Der Dispatcher prüft das Alter nicht.** Er liest den gespeicherten `Eligibility Status`. Die Frist wirkt nur, wenn „Leads aus Firmen“ läuft; ohne neuen Lauf bleibt ein Lead über die 30 Tage hinaus wählbar. Offen, nicht Teil dieser Änderung.
@@ -2817,6 +2817,11 @@ Tests: `agent/tests/test_lead_review_decision.py`, `agent/tests/test_n8n_loeschf
 ## Kampagnen-Import (2026-12-10, #245)
 
 `src/kampagnen-import.ts` – „StepSales – Kampagnen-Import“, **generiert**: Vorlage `templates/kampagnen-import.template.ts`, derselbe Generator (`python n8n/workflows/scripts/gen_lead_quellen.py`). Er bettet `src/lib/kampagnen-import-core.js`, das Schema `docs/kampagnen/kampagne.schema.json` und die Auswahlwerte von `Lead-Regeln.Quellen`, `Leitfäden.Einsatz` und `Aktionen.Kanal-Art` aus `airtable/schema.json` ein. Vertrag: [`docs/contracts/kampagnen-import.md`](../../docs/contracts/kampagnen-import.md). Feldzuordnung: [`docs/kampagnen/README.md`](../../docs/kampagnen/README.md), „Was der Import schreibt“.
+
+**Veröffentlicht am 2026-12-25** („bestätige“ von Adel), Version `f19e952b-e35c-4450-8a2b-b01fa7b6da14`, unverändert seit den Testläufen. Rücknahme: Workflow in n8n abschalten.
+
+- Produktions-URL ohne und mit falschem Secret: je 403.
+- Testlauf aus Voice Control um 13:00 Uhr (Adel, „Als Testdaten kennzeichnen“, `TEST_IMPORT_245`, Lauf `ki-20261225-130012`): Prüfen, dann „Entwurf anlegen“. In Airtable gelesen: 1 Kampagne (`Entwurf`, Testdaten), 2 Leitfäden, 1 Lead-Regel, 1 Aktion, 1 Anhang, 1 Zeile im Fehler-Log (`ausgelöst von Adel`). Die fünf Testdatensätze sind danach gelöscht („bestätige“ von Adel), die Zeile im Fehler-Log bleibt.
 
 **Stand 2026-12-24: in n8n angelegt, inaktiv, bisher nur mit Testdaten gelaufen** („bestätige“ von Adel). Workflow `K94ERJMdFPOHAITS`, Version `f19e952b-e35c-4450-8a2b-b01fa7b6da14`, nicht veröffentlicht.
 

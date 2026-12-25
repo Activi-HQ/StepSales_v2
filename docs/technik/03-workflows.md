@@ -47,7 +47,7 @@
 | [TheirStack-Import](#theirstack-eingang-und-theirstack-import) | `theirstack-import.ts` (seit #258) | Zeitplan | Lead-Beschaffung |
 | [Vorschlag umsetzen](#vorschlag-umsetzen) | `vorschlag-umsetzen.ts` (seit #205) | Zeitplan, von Hand | Lead-Beschaffung |
 | [Leads aus Firmen](#leads-aus-firmen) | `leads-aus-firmen.ts` | von Hand | Lead-Beschaffung |
-| [Kampagnen-Import](#kampagnen-import) | `kampagnen-import.ts` (seit #245, inaktiv) | Webhook | Kampagnen anlegen |
+| [Kampagnen-Import](#kampagnen-import) | `kampagnen-import.ts` (seit #245, aktiv seit 2026-12-25) | Webhook | Kampagnen anlegen |
 | Transkript ablegen ([Runbook](../runbooks/transkripte.md)) | `transkript-ablegen.ts` (seit #483, nur Quelltext) | Webhook | Gesprächsende: Transkript nach R2 |
 
 Wer wen als Sub-Workflow aufruft:
@@ -378,7 +378,7 @@ Die Pflichtprüfung (`evaluateEligibility`) verlangt unter anderem: Telefon aus 
 | | |
 | --- | --- |
 | **Zweck** | Prüft eine Aufnahme-Datei ([`docs/kampagnen/`](../kampagnen/README.md)) und legt daraus eine Kampagne als Entwurf an: Kampagne, Leitfäden, eine Lead-Regel, Aktionen, Verknüpfungen |
-| **Auslöser** | Webhook `POST /webhook/stepsales-kampagnen-import` mit eigenem Secret. Kein Agent ruft ihn auf. Aufrufer: Voice Control, Seite „Kampagnen“ (deployt am 2026-12-25; Secrets fehlen, Workflow in n8n inaktiv) |
+| **Auslöser** | Webhook `POST /webhook/stepsales-kampagnen-import` mit eigenem Secret. Kein Agent ruft ihn auf. Aufrufer: Voice Control, Seite „Kampagnen“ (deployt und eingerichtet am 2026-12-25) |
 | **Eingaben** | Im Aufruf: die Datei, `nur_pruefen` (Vorgabe `true`), `bei_vorhandener_kampagne` (Vorgabe `nichts`), `ausgeloest_von`, `datei_name`, `testdaten`. Aus Airtable: die Kampagne mit dieser Kampagnen-ID, dazu `Leitfäden`, `Lead-Regeln`, `Aktionen` (nur Name und Kampagne) |
 | **Ausgaben** | Mit „nur prüfen“: nur die Antwort, was angelegt würde. Mit `nur_pruefen` = `false`: Datensätze in `Kampagnen` (`Status` = `Entwurf`), `Leitfäden` (`Status` = `Entwurf`), `Lead-Regeln` und `Aktionen` (`Aktiv` aus, `Scraping aktiv` aus), die Datei als Anhang und eine Notiz an der Kampagne, eine Zeile im `Fehler-Log` |
 | **Fehlerfall** | Ungültige Anfrage oder Datei: Antwort 400 vor dem ersten Airtable-Node. Kampagnen-ID schon vorhanden: ohne ausdrückliche Wahl wird nichts geschrieben; Status nicht `Entwurf`: nie. Anhangfeld `Kampagnen.Aufnahme-Datei` nicht angelegt (Stand 2026-12-22): nichts geschrieben. Bricht ein Schreibschritt ab, läuft kein weiterer; Antwort 500, Eintrag der Stufe `error` im Fehler-Log, Notiz `Import unvollständig` an der Kampagne. Der Import löscht nichts. Kein Error-Workflow: Der Fehler-Stopp würde das Wählen abschalten |
