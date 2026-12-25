@@ -2877,7 +2877,9 @@ Schritte bis zum Betrieb (je ein eigenes „bestätige“):
 
 **Fehler behoben am 2026-12-25 (PR #817), in n8n seit 2026-12-25:** Der Crypto-Node gibt das Binary nicht weiter (gefunden an „LiveKit-Ereignisse“, Ausführung `226238`, #532). „Check signature“ stand hinter „Sign body“ und las den Rohtext erst dort. In der Version `6cb14be7` würde deshalb sehr wahrscheinlich auch jede echte Zustellung mit `403` abgelehnt (am Quelltext geprüft, nicht live getestet). Jetzt liest „Read body“ den Rohtext direkt nach dem Webhook und gibt das Binary an „Sign body“ weiter; „Check signature“ nimmt den Text aus „Read body“. Vergleich, Antworten und Puffer sind unverändert. In TheirStack ist laut #258 noch kein Webhook angelegt. Vor dem Anlegen: Signaturtest aus Schritt 4 unten.
 
-**Übernahme nach n8n am 2026-12-25 („bestätige“ Adel im Chat):** Version `3bc2ef74-55a2-48cc-bb87-8a92427a1d57` auf dem Stand von `main` `9a8e265`, veröffentlicht. Geändert: Node „Read body“, zwei Verbindungen, Code in „Check signature“; der SHA-256 beider Code-Nodes ist gleich dem Quelltext. Rückweg: `6cb14be7-9fb8-4012-961a-638d728bec2f` wieder veröffentlichen. Abweichend, nur Ansicht: Die Notiz am Node „Check signature“ ist die alte, und die drei Gruppen fehlen weiter. Nach der Übernahme ist noch keine Anfrage gelaufen; offen ist der Signaturtest.
+**Übernahme nach n8n am 2026-12-25 („bestätige“ Adel im Chat):** Version `3bc2ef74-55a2-48cc-bb87-8a92427a1d57` auf dem Stand von `main` `9a8e265`, veröffentlicht. Geändert: Node „Read body“, zwei Verbindungen, Code in „Check signature“; der SHA-256 beider Code-Nodes ist gleich dem Quelltext. Rückweg: `6cb14be7-9fb8-4012-961a-638d728bec2f` wieder veröffentlichen. Abweichend, nur Ansicht: Die Notiz am Node „Check signature“ ist die alte, und die drei Gruppen fehlen weiter.
+
+**Signaturtest, Teil „falsch signiert“, am 2026-12-25, 15:43 Uhr („bestätige“ Adel im Chat):** eine Anfrage mit erfundenem Inhalt an Version `3bc2ef74` (Ausführung `226567`). Antwort `403`; „Read body“ las den ganzen Rohtext, „Sign body“ lief ohne Fehler, „Check signature“ lehnte ab. Puffer leer, eine Zeile (`warn`) im `Fehler-Log`. Offen, nur mit dem Schlüssel möglich (Denis): richtig signiert → `200`, dieselbe `id` zweimal → eine Zeile.
 
 **Zwei Workflows:**
 
@@ -2898,7 +2900,7 @@ Schritte bis zum Betrieb (je ein eigenes „bestätige“):
 1. Erledigt am 2026-12-22. Data Table „StepSales TheirStack-Puffer“ anlegen: `event_id`, `event_type`, `job_id`, `body` (Text), `received_at` (Datum), `processed` (Ja/Nein), `processed_at`, `result`.
 2. Erledigt am 2026-12-22. Credential „StepSales TheirStack Webhook Secret“ (Crypto, HMAC-Secret, mindestens 16 Zeichen, erzeugt, nur dort und im TheirStack-Webhook).
 3. Erledigt am 2026-12-22. Beide Workflows anlegen (inaktiv), Credentials prüfen (n8n setzt fremde ein), Versions-Diff gegen `main`.
-4. Teilweise erledigt am 2026-12-22 (falsch signiert → `403`), der Rest ist offen. Signaturtest gegen den Testpfad: richtig signiert → `200`, falsch → `403`, zweimal dieselbe `id` → eine Zeile.
+4. Teilweise erledigt am 2026-12-22 und erneut am 2026-12-25 mit Version `3bc2ef74` (falsch signiert → `403`), der Rest ist offen. Signaturtest gegen den Testpfad: richtig signiert → `200`, falsch → `403`, zweimal dieselbe `id` → eine Zeile.
 5. In TheirStack: gespeicherte Suche (Skill `stepsales-theirstack-suche`), Webhook mit `max_events_per_day`, `listening_start_time` = jetzt, Secret; `test_webhook` → `200` in unter 5 Sekunden.
 6. `theirstack_webhook_id` eintragen; Schwellen nur nach Entscheidung; „Eingang“ veröffentlichen (erledigt am 2026-12-22), dann „Import“.
 
