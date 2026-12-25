@@ -2,7 +2,7 @@
 
 - **Stand:** 2026-12-10. Nachzug am 2026-12-14 auf `main` `450a081`: siehe [README](README.md), „Seit Commit `cb51c8f` auf `main` dazugekommen“. Berichtigungen aus der Gegenprobe am 2026-12-15 auf `main` `24751b8` (#236).
 - **Quelle:** [`docs/contracts/`](../contracts/) auf `main`, Commit `cb51c8f`, abgeglichen mit dem Quelltext: [`call_context.py`](../../agent/src/stepsales_agent/call_context.py), [`campaign.py`](../../agent/src/stepsales_agent/campaign.py), [`n8n_client.py`](../../agent/src/stepsales_agent/n8n_client.py), [`dispatcher.ts`](../../n8n/workflows/src/dispatcher.ts), [`agent-tools.ts`](../../n8n/workflows/src/agent-tools.ts), [`inbound.ts`](../../n8n/workflows/src/inbound.ts), [`zahlung.ts`](../../n8n/workflows/src/zahlung.ts), [`livekit-ereignisse.ts`](../../n8n/workflows/src/livekit-ereignisse.ts).
-- **Nicht geprüft:** Ob n8n und die deployten Agents diesen Stand haben. Teile der Verträge stehen bisher nur im Quelltext. Siehe [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“, „Quelltext weiter als n8n“), [`docs/runbooks/deploy.md`](../runbooks/deploy.md) und die Tickets #281 und #283. Gegen Live-Webhooks wurde nichts aufgerufen.
+- **Nicht geprüft:** Ob n8n und die deployten Agents diesen Stand haben. Teile der Verträge stehen bisher nur im Quelltext. Siehe [`n8n/workflows/README.md`](../../n8n/workflows/README.md) („Stand in n8n“), [`docs/runbooks/deploy.md`](../runbooks/deploy.md) und die Tickets #281 und #283. Gegen Live-Webhooks wurde nichts aufgerufen.
 
 [Zurück zum Inhalt](README.md)
 
@@ -20,7 +20,7 @@ Dazu zwei Schnittstellen ohne eigene Vertragsdatei:
 
 | Schnittstelle | Richtung | Beschrieben in |
 | --- | --- | --- |
-| LiveKit-Webhook `room_finished` | LiveKit → n8n | [03 Workflows](03-workflows.md#livekit-ereignisse), README „Rückfall bei Anrufen ohne Ergebnis“ |
+| LiveKit-Webhook `room_finished` | LiveKit → n8n | [03 Workflows](03-workflows.md#livekit-ereignisse), Chronik (`n8n/workflows/CHRONIK.md`) „Rückfall bei Anrufen ohne Ergebnis“ |
 | Eingabe von „Mail senden“ | Workflows → Mail senden | [03 Workflows](03-workflows.md#mail-senden) |
 
 Diese Seite fasst zusammen, was man sich merken muss. Felder, Regeln und Fehlercodes stehen vollständig nur in den Vertragsdateien.
@@ -126,4 +126,4 @@ Ein Vertrag hat immer zwei Seiten. Eine Änderung braucht deshalb im selben PR:
 3. die n8n-Seite (`n8n/workflows/src/`) mit Tests,
 4. bei einem Tool die Tool-Tabelle in [`docs/PLAN.md`](../PLAN.md) ([`AGENTS.md`](../../AGENTS.md) §6).
 
-Die Reihenfolge beim Live-Nehmen entscheidet, ob eine Seite kurz etwas bekommt, das sie nicht kennt. Zwei Beispiele aus dem Repo: `campaign` ([`deploy.md`](../runbooks/deploy.md), „Deploy mit Kampagnen“) und der Anzeigentext im Inbound (README, „Stand in n8n: Anzeige an die Agentin“). Optionale Felder sind so gebaut, dass die ältere Seite sie ignoriert.
+Die Reihenfolge beim Live-Nehmen entscheidet, ob eine Seite kurz etwas bekommt, das sie nicht kennt. Zwei Beispiele aus dem Repo: `campaign` ([`deploy.md`](../runbooks/deploy.md), „Deploy mit Kampagnen“) und der Anzeigentext im Inbound (Chronik (`n8n/workflows/CHRONIK.md`), „Stand in n8n: Anzeige an die Agentin“). Optionale Felder sind so gebaut, dass die ältere Seite sie ignoriert.

@@ -128,12 +128,12 @@ Diese Punkte beantworten die gelesenen Hilfeseiten nicht. Die Probe vom 2026-12-
 
 ### 3.1 Warum über das Repo
 
-- n8n hebt alte Versionen eines Workflows nur kurz auf. [`n8n/workflows/README.md`](../../n8n/workflows/README.md) hält fest: „n8n hält alte Versionen nur etwa 24 Stunden“ (Abschnitt „Stand in n8n: Anzeige an die Agentin“, „Rückweg“). Am 2026-12-06 waren die Rückfall-Versionen vom 2026-12-02 weg; die Abfrage meldete „pruned by workflow history retention“ (Abschnitt „Stand in n8n (2026-12-02, #106)“, Nachtrag).
+- n8n hebt alte Versionen eines Workflows nur kurz auf. [`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md) hält fest: „n8n hält alte Versionen nur etwa 24 Stunden“ (Abschnitt „Stand in n8n: Anzeige an die Agentin“, „Rückweg“). Am 2026-12-06 waren die Rückfall-Versionen vom 2026-12-02 weg; die Abfrage meldete „pruned by workflow history retention“ (Abschnitt „Stand in n8n (2026-12-02, #106)“, Nachtrag).
 - Beim Abgleich am 2026-12-10 gab es in n8n je Workflow genau eine Version ([`n8n-abgleich.md`](n8n-abgleich.md), „Grenzen“).
 - Die n8n-Doku nennt die Frist: Versionen der letzten 24 Stunden gibt es für alle; länger nur in höheren Tarifen (Q6). Welcher Tarif auf der Instanz läuft, ist nicht geprüft.
 - Die Quelltexte in `n8n/workflows/src/` sind die versionierte Fassung der Workflows (README, Kopf). Der sichere Rückweg ist deshalb ein Commit im Repo.
 
-**Innerhalb von 24 Stunden** geht es auch in n8n selbst: Workflow öffnen, Verlauf, bei der Version „Restore version“ (Q6). Die Version davor steht bei jeder Übernahme in der README (Spalte „Version davor“ bzw. „Rückfall“).
+**Innerhalb von 24 Stunden** geht es auch in n8n selbst: Workflow öffnen, Verlauf, bei der Version „Restore version“ (Q6). Die Version davor steht bei jeder Übernahme in der Chronik (`n8n/workflows/CHRONIK.md`) (Spalte „Version davor“ bzw. „Rückfall“).
 
 ### 3.2 Schritte: Workflow aus dem Quelltext eines Commits wiederherstellen
 
@@ -149,10 +149,10 @@ Jeder Schritt, der in n8n schreibt, braucht „bestätige“ (`AGENTS.md` §4).
 
    In einem flachen Klon fehlen ältere Commits. Dann meldet `git show` „Not a valid object name“. Abhilfe: die Datei über GitHub lesen (`gh api "repos/dsactivi-2/StepSales_v2/contents/n8n/workflows/src/<datei>.ts?ref=<commit>"`) oder den Klon vervollständigen.
 4. **Stand in n8n lesen und mit der Datei vergleichen,** bevor etwas geändert wird: nach [`n8n-abgleich.md`](n8n-abgleich.md). Als `--source` dient die Datei aus Schritt 3 (am 2026-12-10 mit `--source-only` an `dispatcher.ts` aus `75f5285` ausprobiert). Die Regeln dort gelten auch hier: in n8n nur lesen, Definitionen aus n8n nicht ins Repo legen.
-5. **Übernehmen** mit dem n8n-MCP: erst `validate_workflow`, dann `update_workflow` mit einzelnen Operationen (Code ersetzen, Nodes und Verbindungen anpassen). So bleiben Workflow-ID, Webhook-Pfad und die zugewiesenen Credentials erhalten (README, „Stand in n8n (2026-12-02, #106)“, „Wie übernommen“). **Nicht neu anlegen:** Ein neu angelegter Workflow bekommt eine neue ID, und n8n weist ihm von selbst Credentials zu, die zu einem anderen Projekt gehören können (README, „Credentials“, „Achtung“). Die IDs der Workflows stehen fest in den Aufrufern.
+5. **Übernehmen** mit dem n8n-MCP: erst `validate_workflow`, dann `update_workflow` mit einzelnen Operationen (Code ersetzen, Nodes und Verbindungen anpassen). So bleiben Workflow-ID, Webhook-Pfad und die zugewiesenen Credentials erhalten (Chronik (`n8n/workflows/CHRONIK.md`), „Stand in n8n (2026-12-02, #106)“, „Wie übernommen“). **Nicht neu anlegen:** Ein neu angelegter Workflow bekommt eine neue ID, und n8n weist ihm von selbst Credentials zu, die zu einem anderen Projekt gehören können (README, „Credentials“, „Achtung“). Die IDs der Workflows stehen fest in den Aufrufern.
 6. **Zurücklesen und vergleichen,** wieder nach [`n8n-abgleich.md`](n8n-abgleich.md): Code, Nodes und Verbindungen gleich der Datei aus dem Commit. Die Einstellungen (Zeitzone, Timeout, Error-Workflow, erlaubte Aufrufer) stehen nicht im Quelltext; sie von Hand gegen die Übersicht der README prüfen.
 7. **Credentials je Node prüfen.** Kein Node darf ein Credential eines anderen Projekts tragen.
-8. **Aktiv oder inaktiv wie vorher lassen.** n8n trennt Entwurf und veröffentlichte Version. Bei einem veröffentlichten Workflow wirkt die Änderung erst nach dem Veröffentlichen der neuen Version; das ist ein eigener Schritt mit eigenem „bestätige“ (README, „Stand in n8n: Anzeige an die Agentin“ und „Veröffentlicht und verknüpft“).
+8. **Aktiv oder inaktiv wie vorher lassen.** n8n trennt Entwurf und veröffentlichte Version. Bei einem veröffentlichten Workflow wirkt die Änderung erst nach dem Veröffentlichen der neuen Version; das ist ein eigener Schritt mit eigenem „bestätige“ (Chronik (`n8n/workflows/CHRONIK.md`), „Stand in n8n: Anzeige an die Agentin“ und „Veröffentlicht und verknüpft“).
 9. **Passt der Agent dazu?** Dispatcher und Agent müssen zusammenpassen ([`deploy.md`](deploy.md), „Deploy mit Kampagnen“, Tabelle). Bei Bedarf zusätzlich [`rollback.md`](rollback.md).
 10. **Eintragen** in `n8n/workflows/README.md`: was, wann, mit welcher Freigabe, Version danach und davor, wie geprüft, was nicht geprüft, Rückweg.
 11. **Freigeben** nach [`kill-switch.md`](kill-switch.md), „Wieder freigeben“.
@@ -182,7 +182,7 @@ Ergänzung aus `git log` (ermittelt am 2026-12-10 im Klon, nicht aus der README)
 
 Er stellt nur her, was im Repo steht, und er stellt keine Daten wieder her. Was ein falscher Workflow in Airtable geschrieben hat, behebt Abschnitt 2.
 
-Ob n8n dem Quelltext gleicht, zeigt der Abgleich vom 2026-12-10 ([`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Stand in n8n: Abgleich mit dem Quelltext“). In n8n wurde dafür nur gelesen, zwischen 15:36 und 15:50 Uhr (Europe/Sarajevo); verglichen wurde mit `main` `04634f0`.
+Ob n8n dem Quelltext gleicht, zeigt der Abgleich vom 2026-12-10 ([`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md), „Stand in n8n: Abgleich mit dem Quelltext“). In n8n wurde dafür nur gelesen, zwischen 15:36 und 15:50 Uhr (Europe/Sarajevo); verglichen wurde mit `main` `04634f0`.
 
 | Ergebnis laut README | Workflows |
 | --- | --- |
@@ -196,9 +196,9 @@ Was die README dazu einschränkt:
 
 - **Übertragung von Hand:** Acht der neun gelesenen Definitionen kamen als Text und wurden von Hand in Dateien übertragen. Bei sieben war der Quelltext der Code-Nodes vorher nicht gelesen. Bei „Löschfrist Leads“ war er es; der Beleg ist dort schwächer.
 - **Nicht geprüft:** kein Lauf in n8n; ob die Credentials funktionieren (verglichen wird nur der Name); Position und Größe auf der Arbeitsfläche, Beschreibung, Tags, Pin-Daten.
-- **Stand zum Zeitpunkt des Lesens:** Der Quelltext der Löschfrist ist seitdem weiter als n8n (README, „Quelltext weiter als n8n: Löschfrist erfasst die TheirStack-Felder“).
+- **Stand zum Zeitpunkt des Lesens:** Der Quelltext der Löschfrist ist seitdem weiter als n8n (Chronik (`n8n/workflows/CHRONIK.md`), „Quelltext weiter als n8n: Löschfrist erfasst die TheirStack-Felder“).
 
-Für einen Rückfall folgt daraus (README, Abweichungen 1 und 2): Die Gruppen in „Löschfrist Leads“ und „LiveKit-Ereignisse“ stehen nur in n8n; wer den Workflow aus dem Quelltext neu anlegt, verliert sie. Die Credential-Namen für LiveKit und Stripe sind im Quelltext andere als in n8n; beim Neuanlegen weist n8n eine andere Credential zu. Auch deshalb Schritt 5: ändern, nicht neu anlegen, und danach Schritt 7.
+Für einen Rückfall folgt daraus (Chronik (`n8n/workflows/CHRONIK.md`), „Erster Abgleich“, Abweichungen 1 und 2): Die Gruppen in „Löschfrist Leads“ und „LiveKit-Ereignisse“ stehen nur in n8n; wer den Workflow aus dem Quelltext neu anlegt, verliert sie. Die Credential-Namen für LiveKit und Stripe sind im Quelltext andere als in n8n; beim Neuanlegen weist n8n eine andere Credential zu. Auch deshalb Schritt 5: ändern, nicht neu anlegen, und danach Schritt 7.
 
 ## 4. Was nicht gesichert ist oder von Hand gesichert werden muss
 
@@ -209,7 +209,7 @@ Für einen Rückfall folgt daraus (README, Abweichungen 1 und 2): Die Gruppen in
 | **Ausführungen in n8n** und die Data Table „StepSales Lead-Stichprobe“ | nicht gesichert | nicht wiederherstellbar |
 | **Die n8n-Instanz selbst** (Datenbank, Verschlüsselungs-Schlüssel) | nicht belegt: Im Repo steht nichts dazu | Frage 1 in Abschnitt 6 |
 | **Secrets der Agents in LiveKit Cloud** | Nicht im Repo. Namen in [`deploy.md`](deploy.md), „Secrets je Modus“ | neu setzen (`lk agent update-secrets`, nur nach „bestätige“) |
-| **Telefonie in LiveKit** (Trunks, Dispatch-Regel) und der eingetragene Webhook | von Hand eingerichtet, nicht im Repo | nach [`inbound.md`](inbound.md) und README („Rückfall bei Anrufen ohne Ergebnis“) neu einrichten |
+| **Telefonie in LiveKit** (Trunks, Dispatch-Regel) und der eingetragene Webhook | von Hand eingerichtet, nicht im Repo | nach [`inbound.md`](inbound.md) und Chronik (`n8n/workflows/CHRONIK.md`) („Rückfall bei Anrufen ohne Ergebnis“) neu einrichten |
 | **Secrets des Dashboards in Cloudflare** und die Access-Regel | Nicht im Repo. Namen in [`dashboard.md`](dashboard.md) | neu setzen nach [`dashboard.md`](dashboard.md), Schritte 3 und 4 |
 | **Einstellungen in Stripe** (Unternehmensdaten, Nummernkreis, Steuersatz, Zahlungsarten, Webhook) | von Hand eingerichtet. Sollwerte in [`stripe-test.md`](stripe-test.md) | nach [`stripe-test.md`](stripe-test.md) neu einrichten. Die ID des Steuersatzes steht in `Config.stripe_tax_rate_id` |
 | **Transkripte und Traces** (LiveKit, Langfuse) | liegen nur beim Anbieter | Aufbewahrung offen ([`SECURITY.md`](../../SECURITY.md), „Personendaten“) |

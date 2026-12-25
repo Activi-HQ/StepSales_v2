@@ -10,7 +10,7 @@ Stand: 2026-12-10 (#283). Belegt, ob ein Workflow in n8n dem Quelltext in `n8n/w
 
 ## Auslöser
 
-- Tägliche Prüfung: `versionId` oder `updatedAt` eines Workflows in n8n oder der letzte Commit seiner Quelldatei weicht von der Tabelle „Stand in n8n: Abgleich mit dem Quelltext“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) ab.
+- Tägliche Prüfung: `versionId` oder `updatedAt` eines Workflows in n8n oder der letzte Commit seiner Quelldatei weicht von der Tabelle „Stand in n8n“ in [`n8n/workflows/README.md`](../../n8n/workflows/README.md) ab.
 - Vor jeder Übernahme nach n8n (Ausgangsstand) und direkt danach (Ergebnis).
 - Vor dem Veröffentlichen oder Aktivieren eines Workflows.
 - Vor dem Archivieren: n8n gibt archivierte Workflows über die Lese-Werkzeuge nicht mehr heraus.
@@ -72,7 +72,7 @@ Einstellungen stehen nicht im Quelltext. Das Skript gibt `settings`, `active`, `
 
 ### 6. Festhalten
 
-Tabelle „Stand in n8n: Abgleich mit dem Quelltext“ in `n8n/workflows/README.md` fortschreiben: Version in n8n, Commit des Quelltexts, Ergebnis, Datum und Uhrzeit (`TZ=Europe/Sarajevo date`).
+Tabelle „Stand in n8n“ in `n8n/workflows/README.md` fortschreiben: Version in n8n, Commit des Quelltexts, Ergebnis, Datum und Uhrzeit (`TZ=Europe/Sarajevo date`).
 
 - Commit der Quelldatei: `git log -1 --format=%h -- n8n/workflows/src/<name>.ts`. In einem flachen Klon zeigt das den Rand des Klons statt des echten Commits; dann `gh api "repos/dsactivi-2/StepSales_v2/commits?path=n8n/workflows/src/<name>.ts&per_page=1"`.
 - Zeitpunkt der Version in n8n: `get_workflow_history`.

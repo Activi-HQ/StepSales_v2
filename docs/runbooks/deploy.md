@@ -225,7 +225,7 @@ Kosten LiveKit ≈ Simulationen × Turns je Simulation × Preis je Audio-Turn
 ## Rollback
 
 - `lk agent versions` → Version wählen → `lk agent rollback --version <Version>` (Pflichtangabe). Ablauf und Eindämmung: [rollback.md](rollback.md).
-- Rollback auf eine Version vor #210: Der Agent ignoriert `campaign` und spricht wieder mit dem alten Prompt samt Produkt, auch wenn der Dispatcher schon Kampagnen sendet. Soll auch die Auswahl der Leads zurück, zusätzlich den Dispatcher auf `main` `75f5285` zurücknehmen (`n8n/workflows/README.md`, „Kampagnen im Dispatcher“).
+- Rollback auf eine Version vor #210: Der Agent ignoriert `campaign` und spricht wieder mit dem alten Prompt samt Produkt, auch wenn der Dispatcher schon Kampagnen sendet. Soll auch die Auswahl der Leads zurück, zusätzlich den Dispatcher auf `main` `75f5285` zurücknehmen (`n8n/workflows/CHRONIK.md`, „Kampagnen im Dispatcher“).
 - Notfall: `lk agent delete`. Danach ist die Agent-ID weg und es braucht ein neues `create`.
 
 ## Eskalation

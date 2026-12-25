@@ -1,7 +1,7 @@
 # 03 Alerts, Tagesbericht und Not-Stopp
 
 - **Stand:** 2026-12-23, `main` `719ce9e`.
-- **Belege:** [`alert.ts`](../../n8n/workflows/src/alert.ts), [`tagesbericht.ts`](../../n8n/workflows/src/tagesbericht.ts), [`fehler-stopp.ts`](../../n8n/workflows/src/fehler-stopp.ts), [`watch.ts`](../../dashboard/src/watch.ts), [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Übersicht und „Berichte und Hinweise je Kampagne“), [`kill-switch.md`](../runbooks/kill-switch.md), [`incident.md`](../runbooks/incident.md), [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md) Abschnitt 4.
+- **Belege:** [`alert.ts`](../../n8n/workflows/src/alert.ts), [`tagesbericht.ts`](../../n8n/workflows/src/tagesbericht.ts), [`fehler-stopp.ts`](../../n8n/workflows/src/fehler-stopp.ts), [`watch.ts`](../../dashboard/src/watch.ts), [`n8n/workflows/README.md`](../../n8n/workflows/README.md) (Übersicht), [`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md) („Berichte und Hinweise je Kampagne“), [`kill-switch.md`](../runbooks/kill-switch.md), [`incident.md`](../runbooks/incident.md), [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md) Abschnitt 4.
 
 ## Wo die Nachrichten ankommen
 
@@ -108,7 +108,7 @@ Die Zahlen sind Beispiele. „(+N Test)“ heißt: so viele Testdaten zusätzlic
 | Kampagne ungültig | Angabe korrigieren; kommt zusätzlich als Alert |
 | „Testbetrieb: gewählt werden nur Test-Leads. Grund: …“ | kein Fehler, solange der Testbetrieb gewollt ist |
 
-Die 7 Tage und die Stufen sind ein Vorschlag und **nicht entschieden** ([`n8n/workflows/README.md`](../../n8n/workflows/README.md), „Offen (Denis)“). Einzelheiten: [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), 1.5.
+Die 7 Tage und die Stufen sind ein Vorschlag und **nicht entschieden** ([`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md), „Offen (Denis)“). Einzelheiten: [`kampagnen-betrieb.md`](../runbooks/kampagnen-betrieb.md), 1.5.
 
 Nicht im Tagesbericht gemeldet werden ein erreichtes Tageslimit und das Scraping-Limit (#217, #233). Einen erreichten Kostendeckel meldet der Alert (#223, in n8n seit 2026-12-22).
 

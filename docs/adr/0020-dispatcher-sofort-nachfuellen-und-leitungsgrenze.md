@@ -76,7 +76,7 @@ Beide Abbrüche enden ohne Fehler, lösen also keinen Fehler-Stopp aus.
 3. **Aufrufrecht:** Einstellung „This workflow can be called by“ am Dispatcher muss Agent-Tools zulassen.
 4. **Zwei gleichzeitige Läufe** mit einem wählbaren Test-Lead und einer Leitung: genau ein Anruf, ein Eintrag in `Anrufe`.
 
-Stand 2026-12-02 (#110, Einzelheiten in [`n8n/workflows/README.md`](../../n8n/workflows/README.md), Abschnitt „Prüfungen vor der Aktivierung, Teil 1“): Punkt 3 ist erfüllt. Punkt 2 ist nur für den manuellen Lauf beantwortet (dort startet der unveröffentlichte Dispatcher). Die Punkte 1, 2 für echte Läufe und 4 sind offen, weil in n8n die Credentials für Gmail, Google Calendar und LiveKit fehlen. Gemessen in zwei Läufen mit `dial_enabled` = `false`: Airtable-Aufrufe im Dispatcher 0,6 bis 0,7 Sekunden.
+Stand 2026-12-02 (#110, Einzelheiten in [`n8n/workflows/CHRONIK.md`](../../n8n/workflows/CHRONIK.md), Abschnitt „Prüfungen vor der Aktivierung, Teil 1“): Punkt 3 ist erfüllt. Punkt 2 ist nur für den manuellen Lauf beantwortet (dort startet der unveröffentlichte Dispatcher). Die Punkte 1, 2 für echte Läufe und 4 sind offen, weil in n8n die Credentials für Gmail, Google Calendar und LiveKit fehlen. Gemessen in zwei Läufen mit `dial_enabled` = `false`: Airtable-Aufrufe im Dispatcher 0,6 bis 0,7 Sekunden.
 
 Stand 2026-12-03 (#110, „Teil 2“ im README): **Punkt 1 erfüllt** (Fehler im nicht abgewarteten Sub-Workflow startet dessen Error-Workflow). **Punkt 2 beantwortet:** Im echten Lauf startet n8n einen unveröffentlichten Dispatcher nicht; „Dispatcher deaktivieren“ ist damit wieder ein harter Stopp. Fehler-Stopp ist veröffentlicht und Error-Workflow des Dispatchers. Offen: Punkt 4.
 
