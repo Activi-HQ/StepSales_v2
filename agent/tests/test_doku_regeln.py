@@ -227,3 +227,21 @@ def test_required_check_names_are_unchanged() -> None:
     )
     for name in names:
         assert f"name: {name}" in workflows
+
+
+def test_exception_in_html_comment_is_invisible_and_does_not_count() -> None:
+    line = "Doku-Ausnahme: prompt-changelog – nur ein Kommentar im Code geändert"
+    assert doku_regeln.parse_exceptions(line)[0]
+    for hidden in (f"<!--\n{line}\n-->", f"<!-- offen\n{line}"):
+        assert doku_regeln.parse_exceptions(hidden) == ({}, [])
+
+
+def test_ci_step_runs_for_opencode_and_reads_the_current_pr_text() -> None:
+    """opencode.yml startet die CI per workflow_dispatch; dort darf der Schritt nicht fehlen."""
+    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "  workflow_dispatch:" in ci
+    step = ci.split("- name: Doku-Folgestellen prüfen\n", 1)[1].split("\n      - ", 1)[0]
+    assert "if: github.event_name != 'push'\n" in step
+    assert "base.sha || 'origin/main'" in step
+    assert "gh api" in step
+    assert "github.event.pull_request.body" not in ci
