@@ -122,6 +122,31 @@ def test_paid_offer_with_pending_payment_counts_as_paid(src: str) -> None:
     assert out["response"]["error"]["code"] == "already_paid"
 
 
+@pytest.mark.parametrize(
+    ("other", "blocked"),
+    [
+        ({"Status": "sent", "Gesendet am": "2026-11-26T08:00:00.000Z"}, True),
+        ({"Status": "accepted", "Gesendet am": "2026-11-26T08:00:00.000Z"}, True),
+        ({"Status": "sent", "Gesendet am": "2026-11-24T08:00:00.000Z"}, False),  # älter
+        ({"Status": "rejected", "Gesendet am": "2026-11-26T08:00:00.000Z"}, False),
+        ({"Status": "draft"}, False),  # nie verschickt
+    ],
+)
+def test_invoice_only_for_the_newest_offer(src: str, other: dict[str, Any], blocked: bool) -> None:
+    """Audit Fund 7 (Entscheidung Denis, 2026-12-26)."""
+    own = dict(OFFER, **{"Gesendet am": "2026-11-25T08:00:00.000Z"})
+    out = _prepare(
+        src,
+        Invoice_find_offer=[own],
+        Invoice_find_lead_offers=[own, {"id": "recOTHER000000001", **other}],
+        Invoice_find_payment=[dict(PAY, Zahlungslink="https://invoice.stripe.com/i/test")],
+    )
+    if blocked:
+        assert out["response"]["error"]["code"] == "offer_superseded"
+    else:
+        assert out["response"]["data"]["existing"] is True
+
+
 def test_invoice_reuses_open_payment_link(src: str) -> None:
     open_pay = dict(PAY, Zahlungslink="https://invoice.stripe.com/i/test")
     out = _prepare(src, Invoice_find_payment=[open_pay])

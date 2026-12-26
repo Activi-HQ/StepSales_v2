@@ -631,7 +631,8 @@ def test_campaign_that_cannot_dial_today_does_not_starve_the_others(
     changes: dict[str, Any], calls: list[dict[str, Any]]
 ) -> None:
     out = _refill(changes, calls)
-    assert out == {"refill": True, "campaign": 'OR(ARRAYJOIN({Kampagne})="TEST \\"Frei\\"")'}
+    assert out["refill"] is True
+    assert out["campaign"].startswith('AND(OR(ARRAYJOIN({Kampagne})="TEST \\"Frei\\""), NOT(')
 
 
 def test_no_second_query_when_it_would_not_help() -> None:
@@ -662,6 +663,13 @@ def test_refilled_leads_are_dialed(select_code: str) -> None:
     )
     out = [i["json"]["lead_id"] for i in run_node(select_code, nodes=nodes, now=NOW)]
     assert out == ["recLEAD0000000051"]
+
+
+def test_refill_skips_leads_already_read() -> None:
+    """Gleichnamige Kampagnen: Der Filter kennt nur Namen, sonst kämen dieselben Leads."""
+    out = _refill({"Tageslimit Anrufe": 0, "Kampagne": 'TEST "Frei"'}, [])
+    assert out["refill"] is True
+    assert out["campaign"].count("RECORD_ID()=") == 50 and "NOT(OR(" in out["campaign"]
 
 
 def test_refill_query_has_the_same_conditions() -> None:

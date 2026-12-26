@@ -443,6 +443,7 @@ _INVOICE = (
     "Invoice: find payment",
     "Invoice: find follow-up",
     "Invoice: get lead",
+    "Invoice: find lead offers",
 )
 _INVOICE_DONE = (
     *_INVOICE,
@@ -777,6 +778,7 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Find ads", pages="pa"),
             "Find calls",
             "Find follow-ups",
+            "Find appointments",
             "Log run",
         ),
         "delete": _p(
@@ -786,6 +788,7 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Find ads", pages="pa"),
             "Find calls",
             "Find follow-ups",
+            "Find appointments",
             "Log run",
             Step("Clear ad data", items="n"),
             Step("Clear personal data", items="n"),

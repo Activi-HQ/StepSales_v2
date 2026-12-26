@@ -213,11 +213,19 @@ def test_repeated_appointment_repairs_the_lead_without_a_second_calendar_event()
     assert "operation: 'upsert'" in block and "matchingColumns: ['Termin-ID']" in block
 
 
-def test_repeated_appointment_changes_nothing_when_the_lead_is_done_or_it_was_cancelled() -> None:
+def test_repeated_appointment_changes_nothing_when_the_lead_is_free_or_it_was_cancelled() -> None:
     src = load_src("agent-tools.ts")
     for lead, booked in (({}, BOOKED), (_held(src), {**BOOKED, "Status": "cancelled"})):
         out = _repeat_appointment(src, lead, booked)
         assert out["_action"] == "done" and out["_response"]["data"]["duplicate"] is True
+
+
+def test_repeated_appointment_keeps_the_booked_time() -> None:
+    """Der Kalendereintrag bleibt stehen, also auch die Zeit in Airtable und in der Mail."""
+    src = load_src("agent-tools.ts")
+    out = _repeat_appointment(src, _held(src), {**BOOKED, "Start": "2026-11-30T13:00:00.000Z"})
+    assert out["_action"] == "create" and out["start"] == "2026-11-30T14:00:00.000+01:00"
+    assert "30.11.2026" in out["termin_label"]
 
 
 @pytest.mark.parametrize(

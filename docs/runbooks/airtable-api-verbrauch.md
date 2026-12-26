@@ -77,7 +77,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 
 | Workflow | Auslöser | Läufe je Arbeitstag / Wochenendtag | Airtable-Nodes (lesen / schreiben) | direkte HTTP-Aufrufe | ruft auf | üblicher Weg | längster Weg |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Agent-Tools | Webhook | nach Bedarf | 29 (16 / 13) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 14 (send_payment_link, Versand durch Stripe scheitert) |
+| Agent-Tools | Webhook | nach Bedarf | 29 (16 / 13) | 0 | Dispatcher, Mail senden, Zahlung | 5 (log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens)) | 15 (send_payment_link, Versand durch Stripe scheitert) |
 | Alert | Zeitplan `*/10 * * * *` | 144 / 144 | 6 (4 / 2) | 0 | – | 4 (nichts zu melden) | 6 (ein neuer Eintrag, eine Meldung) |
 | Dispatcher | Zeitplan `*/2 8-17 * * 1-5`, Sub-Workflow | 300 / 0, sonst nach Bedarf | 23 (19 / 4) | 0 | – | 14 (Anrufzeit, alle Leitungen belegt) | 22 (wählt, LiveKit lehnt ab (danach Fehler-Stopp)) |
 | Ergebnisabgleich | Zeitplan `*/10 8-19 * * 1-5` | 72 / 0 | 11 (6 / 5) | 0 | – | 5 (nichts zu tun) | 11 (je ein hängender Anruf, verpasster Zweittermin, überfälliger Rückruf) |
@@ -89,7 +89,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | Lead-Quellen (Apify) | manuell | nach Bedarf | 6 (2 / 4) | 0 | – | 305 (Import aus Apify) | 305 (Import aus Apify) |
 | Leads aus Firmen | manuell | nach Bedarf | 8 (6 / 2) | 0 | – | 65 (Leads berechnen) | 65 (Leads berechnen) |
 | LiveKit-Ereignisse | Webhook | nach Bedarf | 13 (7 / 6) | 0 | Dispatcher | 2 (room_finished, Ergebnis liegt vor) | 7 (room_finished ohne Ergebnis (der Sofort-Lauf des Dispatchers danach zählt eigens)) |
-| Löschfrist Leads | Zeitplan `15 3 * * *` | 1 / 1 | 10 (5 / 5) | 0 | – | 6 (Probelauf) | 10 (ein Lead mit Anzeige, Anruf und Follow-up fällig) |
+| Löschfrist Leads | Zeitplan `15 3 * * *` | 1 / 1 | 11 (6 / 5) | 0 | – | 7 (Probelauf) | 11 (ein Lead mit Anzeige, Anruf und Follow-up fällig) |
 | Mail senden | Sub-Workflow | nach Bedarf | 10 (6 / 4) | 0 | – | 8 (Mail gesendet) | 8 (Mail gesendet) |
 | Nach Zahlung | Zeitplan `*/10 * * * *`, Formular | 144 / 144, sonst nach Bedarf | 15 (9 / 6) | 1 | Mail senden | 6 (Zeitplan, nichts zu tun) | 18 (Zeitplan, eine neue Zahlung) |
 | Tagesbericht | Zeitplan `30 7 * * 1-5` | 1 / 0 | 18 (17 / 1) | 0 | – | 17 (Bericht, kein neuer Hinweis je Kampagne) | 18 (Bericht, ein neuer Hinweis je Kampagne) |
@@ -97,7 +97,7 @@ Die Tabellen A bis G erzeugt `agent/tests/airtable_calls.py` aus dem Quelltext. 
 | TheirStack-Import | Zeitplan `7 * * * *`, Zeitplan `41 6 * * *` | 24 / 24 + 1 / 1 | 12 (5 / 7) | 1 | – | 314 (Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse)) | 314 (Sammel-Import aus dem Webhook-Puffer (höchstens 100 Ereignisse)) |
 | Transkript ablegen | Webhook | nach Bedarf | 1 (1 / 0) | 0 | – | 1 (Transkript eines Gesprächs ablegen) | 1 (Transkript eines Gesprächs ablegen) |
 | Vorschlag umsetzen | Zeitplan `20 8-18 * * 1-5`, manuell | 11 / 0, sonst nach Bedarf | 9 (5 / 4) | 0 | – | 1 (kein offener Vorschlag) | 9 (ein Vorschlag angenommen, eine Regel geändert) |
-| Zahlung | Sub-Workflow, Webhook, Zeitplan `30 8 * * 1-5` | 1 / 0, sonst nach Bedarf | 20 (8 / 12) | 0 | – | 1 (täglicher Abgleich, nichts auffällig) | 11 (Rechnung anlegen, Versand durch Stripe scheitert) |
+| Zahlung | Sub-Workflow, Webhook, Zeitplan `30 8 * * 1-5` | 1 / 0, sonst nach Bedarf | 21 (9 / 12) | 0 | – | 1 (täglicher Abgleich, nichts auffällig) | 12 (Rechnung anlegen, Versand durch Stripe scheitert) |
 
 Dispatcher im Takt: 300 Läufe je Arbeitstag, davon 233 in der Anrufzeit (09:00 bis 16:45 Uhr, Standard im „Gate“) und 67 davor oder danach.
 
@@ -116,8 +116,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Agent-Tools | create_offer, neues Angebot (`create_offer`) | 8 | Load config (1) + Get lead (1) + Find call (1) + Offer: find existing (1) + Offer: find channels (1) + Offer: find actions (1) + Offer: create record (1) + Offer: update lead (1) |
 | Agent-Tools | send_followup, Mail geht raus (`send_followup`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Follow-up: find offer (1) + Follow-up: list channels (1) + Mail senden (8) + Follow-up: mark offer sent (1) |
 | Agent-Tools | schedule_second_call mit Bestätigungsmail (`schedule_second_call`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Appointment: find existing (1) + Appointment: create record (1) + Appointment: update lead (1) + Mail senden (8) |
-| Agent-Tools | send_payment_link, Rechnung entsteht (`send_payment_link`) | 13 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (10) |
-| Agent-Tools | send_payment_link, Versand durch Stripe scheitert (`send_payment_link_failed`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (11) |
+| Agent-Tools | send_payment_link, Rechnung entsteht (`send_payment_link`) | 14 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (11) |
+| Agent-Tools | send_payment_link, Versand durch Stripe scheitert (`send_payment_link_failed`) | 15 | Load config (1) + Get lead (1) + Find call (1) + Zahlung (12) |
 | Agent-Tools | save_billing_address (`save_billing_address`) | 4 | Load config (1) + Get lead (1) + Find call (1) + Billing address: update lead (1) |
 | Agent-Tools | log_call_outcome (der Sofort-Lauf des Dispatchers danach zählt eigens) (`log_call_outcome`) | 5 | Load config (1) + Get lead (1) + Find call (1) + Outcome: store call (1) + Outcome: update lead (1) |
 | Agent-Tools | log_call_outcome, eingehender Anruf eines Leads mit Kampagne (#639) (`log_call_outcome_inbound`) | 6 | Load config (1) + Get lead (1) + Find call (1) + Outcome: find campaign (1) + Outcome: store call (1) + Outcome: update lead (1) |
@@ -156,8 +156,8 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | LiveKit-Ereignisse | Ergebnis kam beim Markieren an (#282): Lead bleibt frei, Eintrag im Fehler-Log (`late_outcome`) | 7 | Find reserved lead (1) + Find call (1) + Re-check call (1) + Re-check lead (1) + Mark call failed (1) + Re-check lead after call (1) + Write late outcome log (1) |
 | LiveKit-Ereignisse | Merkmal dnc_pending, Sperre steht schon (#532) (`dnc_ok`) | 2 | DNC: find call (1) + DNC: find leads (1) |
 | LiveKit-Ereignisse | Merkmal dnc_pending, Sperre fehlt: nachtragen und Fehler-Log (#532) (`dnc_repair`) | 5 | DNC: find call (1) + DNC: find leads (1) + DNC: lock lead (1) + DNC: store call result (1) + DNC: write log (1) |
-| Löschfrist Leads | Probelauf (`dry_run`) | 6 | Load config (1) + Find leads (1, je pl) + Find ads (1, je pa) + Find calls (1) + Find follow-ups (1) + Log run (1) |
-| Löschfrist Leads | ein Lead mit Anzeige, Anruf und Follow-up fällig (`delete`) | 10 | Load config (1) + Find leads (1, je pl) + Find ads (1, je pa) + Find calls (1) + Find follow-ups (1) + Log run (1) + Clear ad data (1, je n) + Clear personal data (1, je n) + Clear call data (1, je n) + Clear follow-up recipient (1, je n) |
+| Löschfrist Leads | Probelauf (`dry_run`) | 7 | Load config (1) + Find leads (1, je pl) + Find ads (1, je pa) + Find calls (1) + Find follow-ups (1) + Find appointments (1) + Log run (1) |
+| Löschfrist Leads | ein Lead mit Anzeige, Anruf und Follow-up fällig (`delete`) | 11 | Load config (1) + Find leads (1, je pl) + Find ads (1, je pa) + Find calls (1) + Find follow-ups (1) + Find appointments (1) + Log run (1) + Clear ad data (1, je n) + Clear personal data (1, je n) + Clear call data (1, je n) + Clear follow-up recipient (1, je n) |
 | Mail senden | Mail gesendet (`sent`) | 8 | Load config (1) + Find template (1) + Find existing follow-up (1) + Get lead (1) + Find offer (1) + Find action (1) + Claim follow-up (1) + Store sent follow-up (1) |
 | Mail senden | Gmail-Fehler (`failed`) | 8 | Load config (1) + Find template (1) + Find existing follow-up (1) + Get lead (1) + Find offer (1) + Find action (1) + Claim follow-up (1) + Store failed follow-up (1) |
 | Mail senden | Versand blockiert (`blocked`) | 7 | Load config (1) + Find template (1) + Find existing follow-up (1) + Get lead (1) + Find offer (1) + Find action (1) + Store blocked follow-up (1) |
@@ -174,9 +174,9 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Vorschlag umsetzen | kein offener Vorschlag (`idle`) | 1 | Find open proposals (1) |
 | Vorschlag umsetzen | Vorschläge warten auf die Entscheidung (`waiting`) | 4 | Find open proposals (1) + Load config (1) + Find applied proposals (1) + Find rules (1) |
 | Vorschlag umsetzen | ein Vorschlag angenommen, eine Regel geändert (`apply`) | 9 | Find open proposals (1) + Load config (1) + Find applied proposals (1) + Find rules (1) + Re-read rules (1) + Mark proposals before write (1, je n) + Update rule terms (1, je n) + Update proposals (1, je n) + Log run (1) |
-| Zahlung | Rechnung anlegen (`invoice`) | 10 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: recheck payment (1) + Invoice: store payment (1) + Invoice: update offer (1) + Invoice: update lead (1) + Invoice: store follow-up (1) |
-| Zahlung | Rechnung anlegen, Versand durch Stripe scheitert (`invoice_send_failed`) | 11 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: recheck payment (1) + Invoice: store payment (1) + Invoice: update offer (1) + Invoice: update lead (1) + Invoice: store follow-up (1) + Invoice: write send log (1) |
-| Zahlung | Rechnung gesperrt (`invoice_blocked`) | 6 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: write block log (1) |
+| Zahlung | Rechnung anlegen (`invoice`) | 11 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: find lead offers (1) + Invoice: recheck payment (1) + Invoice: store payment (1) + Invoice: update offer (1) + Invoice: update lead (1) + Invoice: store follow-up (1) |
+| Zahlung | Rechnung anlegen, Versand durch Stripe scheitert (`invoice_send_failed`) | 12 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: find lead offers (1) + Invoice: recheck payment (1) + Invoice: store payment (1) + Invoice: update offer (1) + Invoice: update lead (1) + Invoice: store follow-up (1) + Invoice: write send log (1) |
+| Zahlung | Rechnung gesperrt (`invoice_blocked`) | 7 | Invoice: load config (1) + Invoice: find offer (1) + Invoice: find payment (1) + Invoice: find follow-up (1) + Invoice: get lead (1) + Invoice: find lead offers (1) + Invoice: write block log (1) |
 | Zahlung | Stripe meldet bezahlt (`webhook_paid`) | 4 | Webhook: find payment (1) + Webhook: update offer (1) + Webhook: update lead (1) + Webhook: update payment (1) |
 | Zahlung | Stripe meldet anderen Betrag (`webhook_mismatch`) | 3 | Webhook: find payment (1) + Webhook: write log (1) + Webhook: mark mismatch (1) |
 | Zahlung | täglicher Abgleich, nichts auffällig (`daily`) | 1 | Daily: pending payments (1) |
@@ -191,26 +191,26 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Ergebnisabgleich | 0 | 7.920 | 7.920 |
 | Dispatcher im Takt | 0 | 19.800 | 35.178 |
 | Tagesbericht | 374 | 374 | 374 |
-| Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 0 | 246 | 246 |
+| Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 0 | 276 | 276 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 0 | 1.008 | 1.008 |
 | Lead-Quellen (TheirStack), Zeitplan stündlich | 0 | 720 | 720 |
 | Dashboard (Übersicht 1 Stunde je Arbeitstag offen, Annahme) | 10.560 | 10.560 | 10.560 |
-| **Summe je Monat** | **28.214** | **83.828** | **99.206** |
+| **Summe je Monat** | **28.214** | **83.858** | **99.236** |
 | Anteil an 100.000 | 28 % | 84 % | 99 % |
 
 ### Tabelle D: Hochrechnung, alle Workflows aus `main` aktiv
 
 | Leitungen | Tempo (Umlauf je Versuch) | Versuche je Arbeitstag | Aufrufe je Monat | Anteil an der Grenze | Anfragen je Sekunde in der Anrufzeit (Mittel) | neue Datensätze in `Anrufe` je Monat |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | niedrig (300 s) | 93 | 230.236 | 230 % | 0,2 | 2.046 |
-| 1 | mittel (150 s) | 186 | 327.823 | 328 % | 0,4 | 4.092 |
-| 1 | hoch (75 s) | 372 | 555.835 | 556 % | 0,7 | 8.184 |
-| 3 | niedrig (300 s) | 279 | 449.687 | 450 % | 0,5 | 6.138 |
-| 3 | mittel (150 s) | 558 | 804.038 | 804 % | 1,0 | 12.276 |
-| 3 | hoch (75 s) | 1.116 | 1.729.138 | 1729 % | 2,5 | 24.552 |
-| 5 | niedrig (300 s) | 465 | 691.968 | 692 % | 0,9 | 10.230 |
-| 5 | mittel (150 s) | 930 | 1.387.364 | 1387 % | 1,9 | 20.460 |
-| 5 | hoch (75 s) | 1.860 | 3.430.028 | 3430 % | 5,2 | 40.920 |
+| 1 | niedrig (300 s) | 93 | 230.266 | 230 % | 0,2 | 2.046 |
+| 1 | mittel (150 s) | 186 | 327.853 | 328 % | 0,4 | 4.092 |
+| 1 | hoch (75 s) | 372 | 555.865 | 556 % | 0,7 | 8.184 |
+| 3 | niedrig (300 s) | 279 | 449.717 | 450 % | 0,5 | 6.138 |
+| 3 | mittel (150 s) | 558 | 804.068 | 804 % | 1,0 | 12.276 |
+| 3 | hoch (75 s) | 1.116 | 1.729.168 | 1729 % | 2,5 | 24.552 |
+| 5 | niedrig (300 s) | 465 | 691.998 | 692 % | 0,9 | 10.230 |
+| 5 | mittel (150 s) | 930 | 1.387.394 | 1387 % | 1,9 | 20.460 |
+| 5 | hoch (75 s) | 1.860 | 3.430.058 | 3430 % | 5,2 | 40.920 |
 
 ### Tabelle E: Verbraucher bei mittlerem Tempo, je Monat
 
@@ -226,10 +226,10 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | Lead-Nachschub (Import) | 8.717 | 26.152 | 43.586 |
 | LiveKit-Ereignisse | 8.184 | 24.552 | 40.920 |
 | Ergebnisabgleich | 7.920 | 7.920 | 7.920 |
-| Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.928 | 19.545 | 32.110 |
+| Tagesbericht, Follow-up-Sequenz, Zahlung (täglich), Löschfrist | 6.958 | 19.575 | 32.140 |
 | Inbound (Rückrufe) | 2.701 | 10.066 | 20.051 |
 | Vorschlag umsetzen (Annahme: täglich warten Vorschläge, 8 Änderungen im Monat) | 1.008 | 1.008 | 1.008 |
-| **Summe** | **327.823** | **804.038** | **1.387.364** |
+| **Summe** | **327.853** | **804.068** | **1.387.394** |
 
 ### Tabelle F: Vorschläge, Ersparnis bei mittlerem Tempo
 
@@ -242,7 +242,7 @@ Je Node in Klammern die Anfragen. „je k“ heißt: eine Anfrage je Eintrag bzw
 | V5 | Dispatcher-Takt alle 5 Minuten, nur 9–16 Uhr | 53.218 | 77.682 | 102.146 |
 | V6 | Dashboard: Zwischenspeicher 300 statt 60 Sekunden | 27.456 | 48.576 | 48.576 |
 | | **V1 bis V4 und V6 zusammen** | **130.607** | **283.964** | **516.374** |
-| | Verbrauch danach | 197.216 (197 %) | 520.074 (520 %) | 870.990 (871 %) |
+| | Verbrauch danach | 197.246 (197 %) | 520.104 (520 %) | 871.020 (871 %) |
 
 ### Tabelle G: Wie viele Wählversuche passen in die Grenze
 

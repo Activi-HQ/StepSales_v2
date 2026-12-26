@@ -957,7 +957,8 @@ const done = existing ? [{ json: { _action: 'done', _response: ok({ termin_id: e
 if (done && !(existing['Status'] === 'scheduled' && holdsLead(lead, call))) return done;
 const reject = (c, m) => done || [{ json: { _action: 'reject', _response: fail(c, m) } }];
 if (lead['DNC'] === true) return reject('lead_dnc', 'Lead steht auf DNC');
-const start = DateTime.fromISO(String(a.start_iso || ''), { setZone: true }).setZone(tz);
+// Bei einer Wiederholung gilt die eingetragene Zeit: Der Kalendereintrag bleibt stehen, Airtable und Mail müssen dazu passen.
+const start = DateTime.fromISO(String((existing ? existing['Start'] : a.start_iso) || ''), { setZone: true }).setZone(tz);
 if (!start.isValid) return reject('start_invalid', 'Startzeit ungültig (ISO 8601 erwartet)');
 const now = DateTime.now().setZone(tz);
 if (start < now.plus({ minutes: 30 })) return reject('start_too_soon', 'Termin muss mindestens 30 Minuten in der Zukunft liegen');

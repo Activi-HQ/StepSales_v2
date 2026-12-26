@@ -200,7 +200,7 @@ Grenzen des Airtable-Tarifs (Datensätze je Base, Aufrufe je Monat, Anfragen je 
 
 - Kontaktdaten kommen nur aus der Anzeige ([ADR-0014](../adr/0014-lead-pilot-quellen-und-berufsfilter.md), `schema.md` Regel 13). Das Feld `Hiring-Team (TheirStack)` ist nie ein Kontakt für den Anruf (Regel 26).
 - Das `Fehler-Log` enthält keine Secrets, keine Gesprächsinhalte und keine Kontaktdaten, nur IDs (Regel 17).
-- Leads ohne Kauf werden nach einer Frist geleert: Workflow „Löschfrist Leads“, [ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md). Nach einem Neuanlauf (Wiederansprache) beginnt die Frist neu (#629).
+- Leads ohne Kauf werden nach einer Frist geleert: Workflow „Löschfrist Leads“, [ADR-0026](../adr/0026-loeschfrist-leads-ueber-config.md). Nach einem Neuanlauf (Wiederansprache) beginnt die Frist neu (#629). Auch ein eingehender Anruf verlängert sie, ein künftiger Termin schützt den Lead.
 - Im Repo stehen keine echten Leads; Testdaten sind fiktiv und so benannt ([`AGENTS.md`](../../AGENTS.md) §7).
 
 ### Personendaten aus dem TheirStack-Import: wo sie liegen und was sie leert

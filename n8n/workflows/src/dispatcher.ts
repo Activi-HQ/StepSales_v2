@@ -249,7 +249,10 @@ const closed = new Set(campaigns.filter((c) => !canDial(c)).map((c) => c.id));
 const names = [...new Set(campaigns.filter((c) => !closed.has(c.id)).map((c) => c['Kampagne']))];
 const leads = rows('Find eligible leads');
 const refill = leads.length >= 50 && names.length > 0 && leads.some((l) => closed.has(link(l['Kampagne'])));
-return [{ json: { refill, campaign: names.length ? 'OR(' + names.map((n) => 'ARRAYJOIN({Kampagne})=' + q(n)).join(', ') + ')' : 'FALSE()' } }];`
+const byName = names.length ? 'OR(' + names.map((n) => 'ARRAYJOIN({Kampagne})=' + q(n)).join(', ') + ')' : 'FALSE()';
+// Airtable kennt in Formeln nur den Namen der Kampagne. Heißt eine gesperrte wie eine freie, kämen dieselben 50 Leads noch einmal.
+const unread = 'NOT(OR(' + leads.map((l) => "RECORD_ID()='" + l.id + "'").join(', ') + '))';
+return [{ json: { refill, campaign: refill ? 'AND(' + byName + ', ' + unread + ')' : byName } }];`
     }
   },
   output: [{ json: { refill: false, campaign: 'OR(ARRAYJOIN({Kampagne})="TEST Kampagne")' } }]

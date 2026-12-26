@@ -35,10 +35,11 @@ const findOffers = node({
   config: {
     name: 'Find sent offers',
     executeOnce: true,
-    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, returnAll: true, filterByFormula: "AND({Status}='sent', {Gesendet am}!=BLANK())", options: { fields: ['Angebot-ID', 'Gesendet am', 'Gültig bis', 'Lead', 'Positionen', 'Aktion'] } },
+    notes: 'Auch angenommene und bezahlte Angebote: Sie zeigen, dass ein älteres Angebot desselben Leads überholt ist. Erinnert wird nur an Angebote mit Status „sent“.',
+    parameters: { resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_ANGEBOTE, returnAll: true, filterByFormula: "AND(OR({Status}='sent', {Status}='accepted', {Status}='payment_pending', {Status}='paid'), {Gesendet am}!=BLANK())", options: { fields: ['Angebot-ID', 'Status', 'Gesendet am', 'Gültig bis', 'Lead', 'Positionen', 'Aktion'] } },
     credentials: AT
   },
-  output: [{ json: { id: 'recOFFER000000001', 'Angebot-ID': 'call-TEST-0001:create_offer:2', 'Gesendet am': '2026-11-20T10:00:00.000Z', 'Gültig bis': '2026-11-27', Lead: ['recTESTLEAD000001'] } }]
+  output: [{ json: { id: 'recOFFER000000001', 'Angebot-ID': 'call-TEST-0001:create_offer:2', Status: 'sent', 'Gesendet am': '2026-11-20T10:00:00.000Z', 'Gültig bis': '2026-11-27', Lead: ['recTESTLEAD000001'] } }]
 });
 
 const findFollowups = node({
@@ -156,9 +157,12 @@ const offerName = (o) => {
   return names.join(' + ');
 };
 const out = [];
-rows('Find sent offers').forEach((o) => {
+const offers = rows('Find sent offers');
+offers.forEach((o) => {
   const lead = (o['Lead'] || [])[0];
-  if (!lead || !open.has(lead)) return;
+  if (!lead || !open.has(lead) || o['Status'] !== 'sent') return;
+  // Nur das neueste Angebot des Leads zählt (Entscheidung Denis, 2026-12-26)
+  if (offers.some((x) => links(x['Lead']).includes(lead) && Date.parse(x['Gesendet am']) > Date.parse(o['Gesendet am']))) return;
   const mine = fus.filter((f) => Array.isArray(f['Angebot']) && f['Angebot'].includes(o.id));
   const offerMail = mine.find((f) => f['Stufe'] === 'offer' && f['Status'] === 'sent' && f['Empfänger']);
   if (!offerMail) return;

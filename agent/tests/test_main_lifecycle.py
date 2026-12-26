@@ -297,7 +297,10 @@ async def test_hang_up_during_voicemail_detection_is_no_failure(
     await main._run_call(ctx, _settings())  # type: ignore[arg-type]
     FakeSession.instances[0].hang_up()
     await ctx.finish()
-    assert Recorder.created[0][1].sent[0][1]["outcome"] == "no_answer"
+    assert ctx.shutdown_reasons == ["session closed"]
+    [(tool, args)] = Recorder.created[0][1].sent
+    assert tool == "log_call_outcome" and args["technical"] is True
+    assert args["outcome"] == "no_answer"
 
 
 def test_close_during_voicemail_detection_and_other_reasons() -> None:
