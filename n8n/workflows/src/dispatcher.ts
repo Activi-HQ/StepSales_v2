@@ -1,4 +1,4 @@
-import { workflow, node, trigger, newCredential, expr, sticky } from '@n8n/workflow-sdk';
+import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n8n/workflow-sdk';
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
 const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedResultName: 'Config' };
@@ -219,6 +219,66 @@ const findEligible = node({
     credentials: AT
   },
   output: [{ json: { id: 'recTESTLEAD000001', Firma: 'TEST Musterbau GmbH', Telefon: '+4930123456789', Status: 'new', Wählbar: true, Testdaten: true, Versuche: 0 } }]
+});
+
+const refillFilter = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Refill filter',
+    notes: 'Darf eine Kampagne heute nicht mehr wählen (Tageslimit erreicht, Anteil 0 %, nicht begonnen, beendet), können ihre Leads alle 50 Plätze aus „Find eligible leads“ füllen. Dann liest „Find more leads“ die anderen Kampagnen nach. Kostet nur in diesem Fall eine Airtable-Anfrage.',
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const rows = (n) => $(n).all().map((i) => Object.assign({ id: i.json.id }, i.json.fields || i.json)).filter((r) => r.id);
+const q = (v) => '"' + String(v).replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"') + '"';
+const link = (v) => [].concat(v || [])[0] || '';
+const tz = $('Gate').first().json.timezone || 'Europe/Berlin';
+const today = DateTime.now().setZone(tz).toISODate();
+const day = (v) => String(v || '').slice(0, 10);
+const calls = rows('Find calls today').filter((a) => a['Start'] && DateTime.fromISO(a['Start']).setZone(tz).toISODate() === today);
+// Gleiche Regeln für Start, Ende, Anteil und Tageslimit wie in „Select calls“, das weiter allein entscheidet.
+const canDial = (c) => {
+  const share = c['Anteil Leitungen %'];
+  const limit = c['Tageslimit Anrufe'];
+  return !!day(c['Start']) && day(c['Start']) <= today && (!day(c['Ende']) || day(c['Ende']) >= today)
+    && !(typeof share === 'number' && share <= 0)
+    && !(typeof limit === 'number' && calls.filter((a) => link(a['Kampagne']) === c.id).length >= Math.floor(limit));
+};
+const campaigns = rows('Find campaigns').filter((c) => typeof c['Kampagne'] === 'string' && c['Kampagne'].trim());
+const closed = new Set(campaigns.filter((c) => !canDial(c)).map((c) => c.id));
+const names = [...new Set(campaigns.filter((c) => !closed.has(c.id)).map((c) => c['Kampagne']))];
+const leads = rows('Find eligible leads');
+const refill = leads.length >= 50 && names.length > 0 && leads.some((l) => closed.has(link(l['Kampagne'])));
+return [{ json: { refill, campaign: names.length ? 'OR(' + names.map((n) => 'ARRAYJOIN({Kampagne})=' + q(n)).join(', ') + ')' : 'FALSE()' } }];`
+    }
+  },
+  output: [{ json: { refill: false, campaign: 'OR(ARRAYJOIN({Kampagne})="TEST Kampagne")' } }]
+});
+
+const needsRefill = ifElse({
+  version: 2.2,
+  config: {
+    name: 'Refill?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ $json.refill }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  }
+});
+
+const findMore = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find more leads',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Läuft nur, wenn „Refill filter“ es verlangt: gleiche Abfrage wie „Find eligible leads“, nur aus Kampagnen, die heute noch wählen dürfen.',
+    parameters: {
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, returnAll: false, limit: 50,
+      filterByFormula: expr("AND({Wählbar}, NOT({DNC}), {Telefon}!='', {Kampagne}!='', {{ $('Refill filter').first().json.campaign }}, OR({Testdaten}, {Eligibility Status}='eligible'), NOT(OR({Status}='paid', {Status}='onboarding_pending', {Status}='fulfilled', {Status}='closed_lost', {Status}='no_fit', {Status}='dnc')), OR({Versuche}=BLANK(), {Versuche}<{{ $('Gate').first().json.max_attempts }}), OR({Nächster Versuch}=BLANK(), IS_BEFORE({Nächster Versuch}, NOW())), OR({Reserviert bis}=BLANK(), IS_BEFORE({Reserviert bis}, NOW())){{ $('Gate').first().json.test_only ? ', {Testdaten}' : '' }})"),
+      sort: { property: [{ field: 'Anzeigen-Datum', direction: 'desc' }, { field: 'Nächster Versuch', direction: 'asc' }] }
+    },
+    credentials: AT
+  },
+  output: [{ json: {} }]
 });
 
 const findPriority = node({
@@ -559,7 +619,7 @@ const companyBlocked = (r, phone) => blocked.phones.has(phone)
   || (r['Prüfung Entscheidung'] !== 'freigegeben' && blocked.keys.has(str(r['Firmen-Schlüssel'])));
 // #519: Rückrufe/Zweittermine aus der eigenen Abfrage zuerst, doppelte Leads nur einmal.
 const leadSeen = new Set();
-rows('Find priority leads').concat(rows('Find eligible leads')).filter((r) => !leadSeen.has(r.id) && leadSeen.add(r.id)).forEach((r) => {
+rows('Find priority leads').concat(rows('Find eligible leads'), $('Find more leads').isExecuted ? rows('Find more leads') : []).filter((r) => !leadSeen.has(r.id) && leadSeen.add(r.id)).forEach((r) => {
   const phone = norm(r['Telefon']);
   if (!E164.test(phone) || !dialable(phone) || busy.has(phone)) return;
   if ((recentByPhone[phone] || []).some((id) => id !== r.id)) return;
@@ -1029,12 +1089,14 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .to(findCampaigns)
   .to(leadFilter)
   .to(findEligible)
-  .to(findPriority)
+  .to(findCallsToday)
+  .to(refillFilter)
+  .to(needsRefill.onTrue(findMore.to(findPriority)).onFalse(findPriority))
+  .add(findPriority)
   .to(findAppointments)
   .to(findGuides)
   .to(findActions)
   .to(findChannels)
-  .to(findCallsToday)
   .to(findBlockedLeads)
   .to(findBlockedFirms)
   .to(selectCalls)
@@ -1054,7 +1116,7 @@ export default workflow('stepsales-dispatcher', 'StepSales – Dispatcher')
   .add(dispatch.onError(failurePayload.to(markFailed.to(stopRun))))
   .add(note)
   .group('Freigabe', [loadConfig, heartbeatPayload, writeHeartbeat, findOfferable, gate], { description: 'Lebenszeichen schreiben (#536). Kill-Switch, Anrufzeiten, Sperrtage, Testbetrieb.' })
-  .group('Auswahl', [findActive, findCampaigns, leadFilter, findEligible, findPriority, findAppointments, findGuides, findActions, findChannels, findCallsToday, findBlockedLeads, findBlockedFirms, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, laufende Kampagnen mit Leitfaden, Aktion, Anteil und Tageslimit, Priorität und A/B.' })
+  .group('Auswahl', [findActive, findCampaigns, leadFilter, findEligible, findCallsToday, refillFilter, needsRefill, findMore, findPriority, findAppointments, findGuides, findActions, findChannels, findBlockedLeads, findBlockedFirms, selectCalls], { description: 'Freie Leitungen, wählbare Leads, fällige Zweittermine, laufende Kampagnen mit Leitfaden, Aktion, Anteil und Tageslimit, Priorität und A/B.' })
   .group('Reservierung', [reread, verify, reserve, settle, recheckSwitch, readReservations, confirm], { description: 'Frisch lesen, erneut prüfen, mit Kennung reservieren, warten, Kill-Switch und alle Reservierungen lesen, bestätigen (fail-closed).' })
   .group('Dispatch', [findFirstCall, findPostings, buildDispatch, createCall, signToken, dispatch], { description: 'Erstgespräch und Anzeige lesen, Metadaten bauen, Anruf anlegen, kurzlebiges Token, Agent in den Raum schicken.' })
   .group('Bei Fehler', [failurePayload, markFailed, stopRun], { description: 'Lead sperren und mit Fehler enden: Fehler-Stopp schaltet das Wählen ab.' });

@@ -286,6 +286,7 @@ export default workflow('test-zwei-zeitplaene', 'StepSales â€“ TEST zwei ZeitplÃ
         ("dispatcher.ts", "lines_full", {"pa": 2, "pc": 6}, 20),
         ("dispatcher.ts", "dial", {"k": 1}, 21),
         ("dispatcher.ts", "dial", {"k": 3}, 27),
+        ("dispatcher.ts", "refill", {"k": 1}, 22),
         ("dispatcher.ts", "dial_failed", {"k": 1}, 22),
         ("agent-tools.ts", "log_call_outcome", {}, 5),
         ("agent-tools.ts", "create_offer", {}, 8),

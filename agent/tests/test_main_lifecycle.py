@@ -282,6 +282,24 @@ async def test_promise_survives_hang_up(promises: dict[str, Any], outcome: str) 
     assert args.get("callback_iso") == promises.get("confirmed_callback_iso")
 
 
+async def test_hang_up_during_voicemail_detection_is_no_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Die Person legt auf, während die Mailbox-Erkennung noch läuft: Die Agentin durfte noch
+    nicht sprechen. Drei ``failed`` in Folge würden sonst das Wählen stoppen (#520)."""
+    ctx = FakeCtx(make_metadata())
+
+    async def leaves(_self: FakeAMD) -> Any:
+        ctx.room.remote_participants.clear()
+        return SimpleNamespace(category=AMDCategory.UNCERTAIN, reason="participant_disconnected")
+
+    monkeypatch.setattr(FakeAMD, "execute", leaves)
+    await main._run_call(ctx, _settings())  # type: ignore[arg-type]
+    FakeSession.instances[0].hang_up()
+    await ctx.finish()
+    assert Recorder.created[0][1].sent[0][1]["outcome"] == "no_answer"
+
+
 def test_close_during_voicemail_detection_and_other_reasons() -> None:
     # Während der Mailbox-Erkennung darf die Agentin noch nicht sprechen: Auflegen ist kein Fehler.
     early = {"outcome": "failed", "reason": "x"}

@@ -538,8 +538,10 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
     else:
         if not await _dial_and_detect(ctx, settings, call, session, technical):
             return
-        # ab hier darf und soll die Agentin sprechen (bis dahin sperrt die Mailbox-Erkennung)
-        technical["reply_due"] = "true"
+        # ab hier darf und soll die Agentin sprechen (bis dahin sperrt die Mailbox-Erkennung).
+        # Wer schon während der Erkennung auflegt, macht sie nicht zur stummen Agentin.
+        if CALLEE_IDENTITY in ctx.room.remote_participants:
+            technical["reply_due"] = "true"
 
     async def _limit_duration() -> None:
         await asyncio.sleep(call.max_call_seconds or settings.max_call_seconds)
@@ -568,7 +570,9 @@ async def _open_web_test(
         # Telefonie-Betrieb: Die Agentin bleibt stumm, bis abgenommen ist und sich jemand
         # gemeldet hat (oder die Stille-Frist abläuft).
         logger.info("web test participant joined by phone")
-        async with AMD(session, participant_identity=participant.identity) as detector:
+        async with AMD(
+            session, participant_identity=participant.identity, wait_until_finished=False
+        ) as detector:
             result = await detector.execute()
         return _after_detection(ctx, session, technical, result)
     logger.info("web test participant joined")
@@ -585,7 +589,11 @@ async def _dial_and_detect(
     technical: dict[str, str],
 ) -> bool:
     """SIP-Anruf mit AMD. False = Anruf beendet (Grund steht in ``technical``)."""
-    async with AMD(session, participant_identity=CALLEE_IDENTITY) as detector:
+    # wait_until_finished=False: Sonst hält eine Ansage ohne Pause die Leitung ohne Grenze, denn der
+    # Wächter für die Gesprächsdauer startet erst nach der Erkennung.
+    async with AMD(
+        session, participant_identity=CALLEE_IDENTITY, wait_until_finished=False
+    ) as detector:
         try:
             await ctx.api.sip.create_sip_participant(
                 api.CreateSIPParticipantRequest(

@@ -113,7 +113,7 @@ class FakeAMD:
     started: list[tuple[object, str]] = []
     result: AMDPredictionEvent
 
-    def __init__(self, session: object, *, participant_identity: str) -> None:
+    def __init__(self, session: object, *, participant_identity: str, **_options: Any) -> None:
         FakeAMD.started.append((session, participant_identity))
 
     async def __aenter__(self) -> FakeAMD:
@@ -208,7 +208,7 @@ async def dial(
     monkeypatch: pytest.MonkeyPatch, ctx: DialCtx, result: AMDPredictionEvent, **metadata: Any
 ) -> tuple[bool, FakeSession, dict[str, str]]:
     class StepAMD:
-        def __init__(self, _session: object, *, participant_identity: str) -> None:
+        def __init__(self, _session: object, *, participant_identity: str, **_: Any) -> None:
             self.identity = participant_identity
 
         async def __aenter__(self) -> StepAMD:
@@ -388,16 +388,23 @@ class PhoneSession(FakeSession):
 class PhoneCall:
     """Ein Anruf auf einem der beiden Telefon-Wege; Annehmen und Sprechen steuert der Test."""
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch, way: str, silence_limit_s: float) -> None:
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        way: str,
+        silence_limit_s: float,
+        detection_limit_s: float = 20.0,
+    ) -> None:
         # ohne Zugangsdaten wählt das SDK keine Modelle aus dem Netz
         for name in ("LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_INFERENCE_API_KEY"):
             monkeypatch.delenv(name, raising=False)
 
-        def real_amd(session: Any, *, participant_identity: str) -> AMD:
+        def real_amd(session: Any, **options: Any) -> AMD:
             return AMD(
                 session,
-                participant_identity=participant_identity,
+                **options,
                 detection_options={
+                    "timeout": detection_limit_s,
                     "no_speech_threshold": silence_limit_s,
                     "human_silence_threshold": 0.0,
                 },
@@ -465,3 +472,18 @@ async def test_silence_limit_starts_at_pickup_not_while_ringing(
     assert call.session.may_speak is True
     assert len(call.session.nudges) == 1
     assert SILENT_AFTER_ANSWER in call.session.nudges[0]
+
+
+@pytest.mark.parametrize("way", ["telephony", "web_test_by_phone"])
+async def test_endless_announcement_does_not_hold_the_line(
+    monkeypatch: pytest.MonkeyPatch, way: str
+) -> None:
+    """Eine Ansage ohne Pause: Die Erkennung endet an ihrem Zeitlimit, erst danach läuft der
+    Wächter für die Gesprächsdauer."""
+    call = PhoneCall(monkeypatch, way, silence_limit_s=30, detection_limit_s=0.05)
+    await call.pass_time()
+    call.answer()
+    await call.pass_time(0.01)
+    assert call.session._amd is not None
+    call.session._amd._on_user_speech_started()  # hört nicht mehr auf
+    assert await asyncio.wait_for(call.task, 2) is True

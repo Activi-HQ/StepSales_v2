@@ -160,3 +160,75 @@ def test_appointment_mail_needs_confirmed_address(src: str) -> None:
     # ohne Mail braucht der Termin keine Bestätigung
     plain = _appointment(src, base)
     assert plain["_action"] == "create" and plain["email"] == ""
+
+
+# ---------- Zweittermin: Wiederholung nach gescheitertem Lead-Update ----------
+
+BOOKED = {
+    "id": "recTERMIN00000001",
+    "Termin-ID": "k",
+    "Start": "2026-11-27T09:30:00.000Z",
+    "Status": "scheduled",
+    "Kalender-Event-ID": "evt1",
+}
+
+
+def _repeat_appointment(src: str, lead: dict[str, Any], booked: dict[str, Any]) -> dict[str, Any]:
+    args = {"start_iso": "2026-11-27T10:30:00+01:00", "topic": "Stand"}
+    nodes = {
+        "Validate request": [_req("schedule_second_call", args)],
+        "Load config": config_rows(timezone="Europe/Berlin", kalender_dienst="google_calendar"),
+        "Get lead": [{**LEAD, **lead}],
+        "Find call": [{"id": "recCALL0000000001", "Start": "2026-11-26T09:00:00.000Z"}],
+        "Appointment: find existing": [booked],
+    }
+    return first_json(run_node(extract_js(src, "Appointment: check slot"), nodes=nodes))
+
+
+def _held(src: str) -> dict[str, Any]:
+    call_id = _req("schedule_second_call", {})["call_id"]
+    return {"Reservierung": call_id, "Reserviert bis": "2026-11-26T09:20:00.000Z"}
+
+
+def test_repeated_appointment_repairs_the_lead_without_a_second_calendar_event() -> None:
+    src = load_src("agent-tools.ts")
+    out = _repeat_appointment(src, _held(src), BOOKED)
+    assert out["_action"] == "create"
+    assert out["calendar"] is False and out["event_id"] == "evt1"
+    rec = first_json(
+        run_node(
+            extract_js(src, "Appointment: build records"),
+            nodes={
+                "Appointment: check slot": [out],
+                "Validate request": [_req("schedule_second_call", {})],
+                "Appointment: calendar event": [],
+            },
+            executed={"Appointment: calendar event": False},
+        )
+    )
+    assert rec["Kalender-Event-ID"] == "evt1"
+    # Upsert über die Termin-ID: kein zweiter Termin
+    block = src[src.index("name: 'Appointment: create record'") :]
+    block = block[: block.index("\n});")]
+    assert "operation: 'upsert'" in block and "matchingColumns: ['Termin-ID']" in block
+
+
+def test_repeated_appointment_changes_nothing_when_the_lead_is_done_or_it_was_cancelled() -> None:
+    src = load_src("agent-tools.ts")
+    for lead, booked in (({}, BOOKED), (_held(src), {**BOOKED, "Status": "cancelled"})):
+        out = _repeat_appointment(src, lead, booked)
+        assert out["_action"] == "done" and out["_response"]["data"]["duplicate"] is True
+
+
+@pytest.mark.parametrize(
+    ("file", "name"),
+    [
+        ("agent-tools.ts", "Outcome: update lead"),
+        ("agent-tools.ts", "Appointment: update lead"),
+        ("mail-senden.ts", "Store sent follow-up"),
+    ],
+)
+def test_writes_that_must_not_get_lost_are_retried(file: str, name: str) -> None:
+    src = load_src(file)
+    block = src[src.index(f"name: '{name}'") :]
+    assert "retryOnFail: true" in block[: block.index("\n});")]

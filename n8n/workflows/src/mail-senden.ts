@@ -407,6 +407,8 @@ const upsertSent = node({
   version: 2.2,
   config: {
     name: 'Store sent follow-up',
+    notes: 'Mail ist schon raus: Scheitert dieses Schreiben, bleibt der Eintrag „planned“ und der nächste Lauf sendet nach 5 Minuten erneut. Deshalb Wiederholung (Upsert über FU-ID).',
+    retryOnFail: true,
     parameters: {
       resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi',
       base: BASE, table: T_FU, columns: fuColumns,

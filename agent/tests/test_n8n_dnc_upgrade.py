@@ -98,6 +98,63 @@ def test_dnc_already_set_stays_already_logged(code: str) -> None:
     assert "_lead" not in out
 
 
+# --- Ergebnis steht am Anruf, das Lead-Update ist gescheitert: Die Wiederholung holt es nach ---
+
+HELD = {"Reservierung": "call-TEST-0001", "Reserviert bis": "2026-11-26T09:20:00.000Z"}
+
+
+@pytest.mark.parametrize("repeated", ["no_interest", "no_answer"])
+def test_retry_repairs_a_failed_lead_update(code: str, repeated: str) -> None:
+    """Auch der technische Rückfall beim Beenden (anderes Ergebnis) holt das gespeicherte nach."""
+    out = _decide(code, repeated, {"Ergebnis": "no_interest"}, HELD, technical=True)
+    assert out["_action"] == "store"
+    assert out["_lead"]["Wählbar"] is False and out["_lead"]["Status"] == "closed_lost"
+    assert out["_lead"]["Reserviert bis"] is None
+    # Der Anruf behält Zusammenfassung und Ende der ersten Meldung
+    assert out["Ergebnis"] == "no_interest"
+    assert "Zusammenfassung" not in out and "Ende" not in out
+    data = out["_response"]["data"]
+    assert data["outcome"] == "no_interest" and data["repaired"] is True
+
+
+def test_retry_repairs_a_lost_callback(code: str) -> None:
+    out = _decide(
+        code,
+        "callback_agreed",
+        {"Ergebnis": "callback_agreed"},
+        HELD,
+        callback_iso="2026-11-27T10:00:00+01:00",
+    )
+    assert out["_lead"]["Rückruf am"] == "2026-11-27T09:00:00.000Z"
+    assert out["_lead"]["Wählbar"] is True
+
+
+def test_retry_repairs_a_failed_lead_update_of_an_inbound_call(code: str) -> None:
+    # Eingehend setzt n8n nur „Reserviert bis“; „Reservierung“ stammt vom letzten Anruf der Agentin.
+    lead = {**HELD, "Reservierung": "call-ALT", "Letzter Versuch": "2026-11-20T09:00:00.000Z"}
+    call = {"Ergebnis": "no_interest", "Typ": "inbound"}
+    assert _decide(code, "no_interest", call, lead)["_action"] == "store"
+
+
+@pytest.mark.parametrize(
+    ("call", "lead"),
+    [
+        ({}, {"Reservierung": "call-TEST-0001", "Reserviert bis": None}),  # Lead ist fertig
+        ({}, {**HELD, "Reservierung": "call-NEU"}),  # der nächste Anruf hält den Lead
+        (
+            {"Typ": "inbound"},
+            {**HELD, "Reservierung": "call-NEU", "Letzter Versuch": "2026-11-26T09:05:00.000Z"},
+        ),
+        ({"Ende": "2026-11-24T09:00:00.000Z"}, HELD),  # zu alt
+    ],
+)
+def test_retry_never_touches_a_finished_or_newly_reserved_lead(
+    code: str, call: dict[str, Any], lead: dict[str, Any]
+) -> None:
+    out = _decide(code, "no_interest", {"Ergebnis": "no_interest", **call}, lead)
+    assert out["_action"] == "done" and "_lead" not in out
+
+
 def test_other_second_outcomes_still_lose(code: str) -> None:
     out = _decide(code, "no_interest", {"Ergebnis": "callback_agreed"})
     assert out["_action"] == "done"

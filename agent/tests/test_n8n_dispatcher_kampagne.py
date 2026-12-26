@@ -597,11 +597,118 @@ def test_lead_filter_finds_nothing_without_running_campaign(filter_code: str) ->
     assert out == {"campaign": "FALSE()", "campaigns": 0}
 
 
+def _calls(n: int, campaign: str, start: str = "2026-12-10T08:00:00.000Z") -> list[dict[str, Any]]:
+    return [{"id": f"recC{i}", "Kampagne": [campaign], "Start": start} for i in range(n)]
+
+
+FULL = "recKAMPAGNE00002"
+
+
+def _refill(changes: dict[str, Any], calls: list, leads: int = 50) -> dict[str, Any]:
+    """50 Leads der Kampagne „Voll“; daneben läuft „Frei“."""
+    full = {**camp(Kampagne='TEST "Voll"'), "id": FULL, **changes}
+    nodes = {
+        "Gate": [GATE],
+        "Find campaigns": [camp(Kampagne='TEST "Frei"'), full],
+        "Find calls today": calls,
+        "Find eligible leads": [lead(n, Kampagne=[FULL]) for n in range(1, leads + 1)],
+    }
+    code = extract_js(load_src("dispatcher.ts"), "Refill filter")
+    return first_json(run_node(code, nodes=nodes, now=NOW))
+
+
+@pytest.mark.parametrize(
+    ("changes", "calls"),
+    [
+        ({"Tageslimit Anrufe": 2}, _calls(2, FULL)),
+        ({"Tageslimit Anrufe": 0}, []),
+        ({"Anteil Leitungen %": 0}, []),
+        ({"Start": "2026-12-11"}, []),
+        ({"Ende": "2026-12-09"}, []),
+    ],
+)
+def test_campaign_that_cannot_dial_today_does_not_starve_the_others(
+    changes: dict[str, Any], calls: list[dict[str, Any]]
+) -> None:
+    out = _refill(changes, calls)
+    assert out == {"refill": True, "campaign": 'OR(ARRAYJOIN({Kampagne})="TEST \\"Frei\\"")'}
+
+
+def test_no_second_query_when_it_would_not_help() -> None:
+    """Jede Abfrage zählt gegen das Monatslimit von Airtable."""
+    assert _refill({"Tageslimit Anrufe": 3}, _calls(2, FULL))["refill"] is False
+    assert _refill({"Tageslimit Anrufe": 2}, _calls(2, FULL), leads=49)["refill"] is False
+
+
+def test_day_limit_counts_only_calls_of_today_in_berlin() -> None:
+    limit = {"Tageslimit Anrufe": 1}
+    assert _refill(limit, _calls(1, FULL, "2026-12-09T22:30:00.000Z"))["refill"] is False  # 23:30
+    assert _refill(limit, _calls(1, FULL, "2026-12-09T23:30:00.000Z"))["refill"] is True  # 00:30
+
+
+def test_refilled_leads_are_dialed(select_code: str) -> None:
+    full = {**camp(Kampagne="TEST Voll"), "id": FULL, "Tageslimit Anrufe": 0}
+    leads = [lead(n, Kampagne=[FULL]) for n in range(1, 51)]
+    assert pick(select_code, leads, campaigns=[camp(), full]) == []
+    nodes = with_campaign(
+        {
+            "Gate": [GATE],
+            "Find active calls": [],
+            "Find due appointments": [],
+            "Find eligible leads": leads,
+            "Find more leads": [lead(51, Kampagne=[CAMPAIGN_REC])],
+        },
+        campaigns=[camp(), full],
+    )
+    out = [i["json"]["lead_id"] for i in run_node(select_code, nodes=nodes, now=NOW)]
+    assert out == ["recLEAD0000000051"]
+
+
+def test_refill_query_has_the_same_conditions() -> None:
+    src = load_src("dispatcher.ts")
+
+    def formula(name: str) -> str:
+        found = re.search(r'filterByFormula: expr\("(.*)"\)', src[src.index(f"name: '{name}'") :])
+        assert found
+        return found.group(1)
+
+    assert formula("Find more leads") == formula("Find eligible leads").replace(
+        "$('Lead filter')", "$('Refill filter')"
+    )
+
+
+# --- LiveKit nimmt den Auftrag nicht an: Lead sperren, dann Fehler-Stopp ---
+
+
+def test_failed_dispatch_locks_the_lead_and_stops_dialing() -> None:
+    src = load_src("dispatcher.ts")
+    out = run_node(
+        extract_js(src, "Dispatch failed: lead payload"),
+        nodes={
+            "Build dispatch": [{"Call-ID": "call-1", "Lead": ["recLEAD1"]}],
+        },
+        input_json={"error": {"message": "401 unauthorized"}},
+        now=NOW,
+    )
+    payload = first_json(out)
+    assert payload["id"] == "recLEAD1"
+    assert payload["Wählbar"] is False and payload["Reserviert bis"] is None
+    assert "Dispatch fehlgeschlagen (call-1)" in payload["Fehlernotiz"]
+    assert "401 unauthorized" in payload["Fehlernotiz"]
+    with pytest.raises(RuntimeError, match="Dispatch fehlgeschlagen: 401 unauthorized"):
+        run_node(
+            extract_js(src, "Dispatch failed: stop dialing"),
+            nodes={"Dispatch failed: lead payload": [payload]},
+        )
+    # erst sperren, dann mit Fehler enden; ohne Fehlerausgang käme nichts davon an die Reihe
+    assert "dispatch.onError(failurePayload.to(markFailed.to(stopRun)))" in src
+    dispatch = src[src.index("name: 'Dispatch agent'") :]
+    assert "onError: 'continueErrorOutput'" in dispatch[: dispatch.index("\n});")]
+
+
 def test_lead_queries_use_campaign_filter_and_sort() -> None:
     src = load_src("dispatcher.ts")
-    eligible = src[
-        src.index("name: 'Find eligible leads'") : src.index("name: 'Find priority leads'")
-    ]
+    eligible = src[src.index("name: 'Find eligible leads'") : src.index("name: 'Refill filter'")]
     priority = src[src.index("name: 'Find priority leads'") : src.index("const findAppointments")]
     clause = "{{ $('Lead filter').first().json.campaign }}"
     assert clause in eligible and clause in priority
@@ -610,7 +717,14 @@ def test_lead_queries_use_campaign_filter_and_sort() -> None:
     assert "alwaysOutputData: true" in priority
     assert "{Nächster Schritt}='callback_agreed'" in priority
     chain = src[src.index(".to(gate)") :]
-    order = [".to(findCampaigns)", ".to(leadFilter)", ".to(findEligible)", ".to(findPriority)"]
+    order = [
+        ".to(findCampaigns)",
+        ".to(leadFilter)",
+        ".to(findEligible)",
+        ".to(findCallsToday)",
+        ".to(refillFilter)",
+        ".to(needsRefill.onTrue(findMore.to(findPriority)).onFalse(findPriority))",
+    ]
     assert [chain.index(o) for o in order] == sorted(chain.index(o) for o in order)
 
 
