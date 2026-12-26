@@ -250,6 +250,25 @@ def test_create_prefers_the_lead_of_the_caller_id(inbound_src: str) -> None:
         assert (out["_action"], out["lead_id"]) == ("existing", lead_id)
 
 
+def test_create_reuses_the_lead_already_linked_to_the_call(inbound_src: str) -> None:
+    """Wiederholung bei unterdrückter Nummer: Der Anruf trägt den Lead schon."""
+    req = _validate(inbound_src, _body("create_inbound_lead", firma="TEST Neu GmbH"))
+    out = first_json(
+        run_node(
+            extract_js(inbound_src, "Create: decide"),
+            nodes={
+                "Validate inbound": [req],
+                "Load config": [],
+                "Find call": [{"id": "recCALL0000000001", "Lead": [LEAD["id"]]}],
+                "Create: find by phone": [dict(LEAD, id="recTESTLEAD000009"), LEAD],
+            },
+        )
+    )
+    assert (out["_action"], out["lead_id"]) == ("existing", LEAD["id"])
+    block = inbound_src.split("name: 'Create: find by phone'")[1].split("const createDecide")[0]
+    assert "$('Find call')" in block and "RECORD_ID()=" in block
+
+
 def test_create_returns_dnc_of_existing_lead(inbound_src: str) -> None:
     req = _validate(
         inbound_src, _body("create_inbound_lead", firma="TEST", caller_number="+4930123456789")

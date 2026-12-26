@@ -2747,7 +2747,8 @@ const result = Object.create(null);
 const seenEvents = new Set();
 const seenJobs = new Set();
 const jobs = [];
-const count = { events: buffer.length, neu: 0, geschlossen: 0, nicht_gespeichert: 0, andere: 0 };
+const count = { events: buffer.length, neu: 0, geschlossen: 0, nicht_gespeichert: 0, andere: 0, wiederholt: 0 };
+const giveUp = [];
 buffer.forEach((r) => {
   if (seenEvents.has(r.event_id)) { result[r.event_id] = result[r.event_id] || 'doppelt im Puffer'; return; }
   seenEvents.add(r.event_id);
@@ -2769,15 +2770,19 @@ buffer.forEach((r) => {
   // Same ad twice (two webhooks or a retry with a new event id): one row; Anzeigen-Key does the rest.
   if (seenJobs.has(jid)) { result[r.event_id] = 'Anzeige doppelt geliefert'; return; }
   seenJobs.add(jid);
-  jobs.push({ event_id: r.event_id, job: p });
+  // Schon im letzten Lauf gespeichert und gezählt, nur der Anhang fehlte: kein zweiter Credit.
+  const again = String(r.result || '').startsWith('Anhang nicht hochgeladen');
+  if (again) count.wiederholt += 1;
+  if (again && now.diff(DateTime.fromISO(String(r.received_at || '')), 'hours').hours >= 24) giveUp.push(r.event_id);
+  jobs.push({ event_id: r.event_id, job: p, again: again });
 });
 const runs = Object.create(null);
-const runOf = (f) => (runs[f] = runs[f] || { fundort: f, run_id: f + ':' + run, gelesen: 0, gueltig: 0, errors: [] });
+const runOf = (f) => (runs[f] = runs[f] || { fundort: f, run_id: f + ':' + run, gelesen: 0, credits: 0, gueltig: 0, errors: [] });
 const postings = [];
 const extras = Object.create(null);
 const raw = Object.create(null);
 const eventOf = Object.create(null);
-jobs.forEach(({ event_id, job }) => {
+jobs.forEach(({ event_id, job, again }) => {
   const m = mapTheirStackItem(job, {});
   // Every delivered ad is paid, so it is stored with its reason when it does not fit (like the API import).
   // The adapter leaves the source empty for LinkedIn (ADR-0015); then the permitted portal of the other URL
@@ -2786,6 +2791,7 @@ jobs.forEach(({ event_id, job }) => {
   if (!source) { count.nicht_gespeichert += 1; result[event_id] = 'nicht gespeichert: ' + (m.errors.join(', ') || 'fundort_unbekannt'); return; }
   const st = runOf(source);
   st.gelesen += 1;
+  if (!again) st.credits += 1;
   const res = normalizePosting(m.item, { source: source, fetched_at: nowIso, provider_run_id: st.run_id });
   const key = source + ':' + res.posting.source_posting_id;
   const errors = res.errors.concat(m.errors);
@@ -2844,7 +2850,7 @@ return [{ json: {
   now: nowIso, run: run, runs: Object.values(runs), postings: postings, companies: companies, raw: raw,
   close_rows: closeRows, closed_unknown: closedUnknown, count: count,
   results: buffer.map((r) => ({ event_id: r.event_id, result: result[r.event_id] || 'unbekannt' })),
-  event_of: eventOf,
+  event_of: eventOf, give_up: giveUp,
 } }];`
     }
   },
@@ -2877,7 +2883,7 @@ const out = b.runs.map((r) => ({
   'Testdaten': false,
   'Topf': 'Webhook',
   // One credit per delivered job.new (TheirStack bills on finding, also over the webhook); computed, not read.
-  'Credits verbraucht': r.gelesen,
+  'Credits verbraucht': r.credits,
 }));
 return out.length ? out.map((j) => ({ json: j })) : [{ json: { _skip: true } }];`
     }
@@ -3226,12 +3232,18 @@ if ($('Datensatz hochladen').isExecuted) {
     if (ev) retry.add(ev);
   });
 }
-return b.results.map((r) => ({ json: {
-  event_id: r.event_id,
-  processed: !retry.has(r.event_id),
-  processed_at: retry.has(r.event_id) ? '' : at,
-  result: retry.has(r.event_id) ? 'Anhang nicht hochgeladen, nächster Lauf versucht es wieder' : String(r.result).slice(0, 500),
-} }));`
+// Nach 24 Stunden ohne Erfolg aufgeben, sonst belegen solche Ereignisse die 100 Plätze je Lauf.
+const giveUp = new Set(b.give_up || []);
+return b.results.map((r) => {
+  const failed = retry.has(r.event_id);
+  const open = failed && !giveUp.has(r.event_id);
+  return { json: {
+    event_id: r.event_id,
+    processed: !open,
+    processed_at: open ? '' : at,
+    result: open ? 'Anhang nicht hochgeladen, nächster Lauf versucht es wieder' : failed ? 'Anhang fehlt, nach 24 Stunden aufgegeben' : String(r.result).slice(0, 500),
+  } };
+});`
     }
   },
   output: [{ json: { event_id: '1', processed: true, processed_at: '2026-12-11T09:08:00.000Z', result: 'gespeichert' } }]
@@ -3276,14 +3288,14 @@ if ($('Datensatz hochladen').isExecuted) $('Datensatz hochladen').all().forEach(
 const read = b.runs.reduce((s, r) => s + r.gelesen, 0);
 const valid = b.runs.reduce((s, r) => s + r.gueltig, 0);
 const problems = b.runs.reduce((s, r) => s.concat(r.errors), []);
-if (uploadErrors) problems.push('Anhänge nicht hochgeladen: ' + uploadErrors + ' (Ereignisse bleiben offen, nächster Lauf versucht es wieder)');
+if (uploadErrors) problems.push('Anhänge nicht hochgeladen: ' + uploadErrors + ' (nächster Lauf versucht es wieder, nach 24 Stunden wird aufgegeben)');
 if (c.nicht_gespeichert) problems.push('job.new ohne erlaubten Fundort (kein Portal aus SOURCES), nicht gespeichert: ' + c.nicht_gespeichert);
 if (c.andere) problems.push('Ereignisse unlesbar oder anderer Art: ' + c.andere);
 const lines = [
   'Import ' + b.run + ': Ereignisse ' + c.events + ' (job.new ' + c.neu + ', job.closed ' + c.geschlossen + ', andere ' + c.andere + ')',
   'Anzeigen gespeichert ' + read + ', davon gültig ' + valid + ', Firmen ' + b.companies.length + ', Anhänge ' + uploads,
   'Online aus gesetzt ' + b.close_rows.length + ', job.closed für noch unbekannte Anzeige ' + b.closed_unknown + ' (kein Fehler: Reihenfolge ist nicht garantiert)',
-  'Credits (gerechnet): ' + (c.neu + c.geschlossen) + ' = je Zustellung von job.new und job.closed einer',
+  'Credits (gerechnet): ' + (c.neu + c.geschlossen - (c.wiederholt || 0)) + ' = je Zustellung von job.new und job.closed einer',
 ].concat(b.runs.map((r) => r.fundort + ': gelesen ' + r.gelesen + ', gültig ' + r.gueltig));
 if (problems.length) lines.push('', 'Auffälligkeiten:');
 problems.slice(0, 50).forEach((p) => lines.push('- ' + p));

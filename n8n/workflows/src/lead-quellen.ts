@@ -2299,12 +2299,47 @@ return b.companies.map((c) => {
   output: [{ json: { Name: 'TEST Muster GmbH', 'Firmen-Schlüssel': 'testmuster' } }]
 });
 
-const isExisting = node({
+// Erst alle bekannten, dann alle neuen Firmen: Liefen zwei Zweige zusammen, liefe alles danach zweimal.
+const knownRows = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Bekannte Firmen',
+    executeOnce: true,
+    parameters: { mode: 'runOnceForAllItems', jsCode: `const out = $('Firmen vorbereiten').all().filter((i) => !!i.json.id).map((i) => ({ json: i.json }));
+return out.length ? out : [{ json: { _skip: true } }];` }
+  },
+  output: [{ json: { Name: 'TEST Muster GmbH', 'Firmen-Schlüssel': 'testmuster' } }]
+});
+
+const newRows = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Neue Firmen',
+    executeOnce: true,
+    parameters: { mode: 'runOnceForAllItems', jsCode: `const out = $('Firmen vorbereiten').all().filter((i) => !i.json.id).map((i) => ({ json: i.json }));
+return out.length ? out : [{ json: { _skip: true } }];` }
+  },
+  output: [{ json: { Name: 'TEST Muster GmbH', 'Firmen-Schlüssel': 'testmuster' } }]
+});
+
+const hasKnown = node({
   type: 'n8n-nodes-base.if',
   version: 2.2,
   config: {
-    name: 'Firma bekannt?',
-    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !!$json.id }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+    name: 'Bekannte Firmen?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !$json._skip }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: {} }]
+});
+
+const hasNew = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Neue Firmen?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !$json._skip }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
   },
   output: [{ json: {} }]
 });
@@ -2427,9 +2462,11 @@ export default workflow('stepsales-lead-quellen', 'StepSales – Lead-Quellen (A
   .to(runRows)
   .to(saveRuns)
   .to(companyRows)
-  .to(isExisting.onTrue(updateFirma).onFalse(createFirma))
+  .to(knownRows)
+  .to(hasKnown.onTrue(updateFirma).onFalse(newRows))
   .add(updateFirma)
-  .to(rereadFirmen)
+  .to(newRows)
+  .to(hasNew.onTrue(createFirma).onFalse(rereadFirmen))
   .add(createFirma)
   .to(rereadFirmen)
   .add(rereadFirmen)
@@ -2438,4 +2475,4 @@ export default workflow('stepsales-lead-quellen', 'StepSales – Lead-Quellen (A
   .add(note)
   .group('Abruf', [plan, apify], { description: 'Je Quelle (und ggf. Suchbegriff) ein Apify-Lauf mit Kostendeckel; Fehler einer Quelle stoppen die anderen nicht.' })
   .group('Aufbereitung', [readFirmen, build], { description: 'Mapping je Actor, normalizePosting, Firmen-Abgleich, Signale, Ausschlüsse (lead-core).' })
-  .group('Speichern', [runRows, saveRuns, companyRows, isExisting, updateFirma, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Quell-Läufe, Firmen (bekannt: Update, neu: Anlegen), Stellenanzeigen mit Links.' });
+  .group('Speichern', [runRows, saveRuns, companyRows, knownRows, hasKnown, updateFirma, newRows, hasNew, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Quell-Läufe, Firmen (bekannt: Update, neu: Anlegen), Stellenanzeigen mit Links.' });

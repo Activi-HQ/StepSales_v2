@@ -210,9 +210,12 @@ export async function loadApify(env: LiveEnv, fetchImpl: typeof fetch): Promise<
   };
 }
 
+/** „2026-12“ in Berliner Zeit. */
+const berlinMonth = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit' });
+
 export async function loadStripe(env: LiveEnv, fetchImpl: typeof fetch, now: Date): Promise<StripeData> {
   const headers = { Authorization: `Bearer ${env.STRIPE_API_KEY}` };
-  const monthStart = Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000);
+  const month = berlinMonth.format(now);
   const paidUrl = 'https://api.stripe.com/v1/invoices?status=paid&limit=100';
   const [open, paid] = await Promise.all([
     getJson(fetchImpl, 'https://api.stripe.com/v1/invoices?status=open&limit=100', headers),
@@ -221,7 +224,7 @@ export async function loadStripe(env: LiveEnv, fetchImpl: typeof fetch, now: Dat
     getPages(fetchImpl, paidUrl, headers, (body, rows) => (body.has_more ? `${paidUrl}&starting_after=${rows[rows.length - 1].id}` : null)),
   ]);
   const openList: any[] = open?.data ?? [];
-  const paidList = paid.rows.filter((i) => i.status_transitions?.paid_at >= monthStart);
+  const paidList = paid.rows.filter((i) => i.status_transitions?.paid_at && berlinMonth.format(i.status_transitions.paid_at * 1000) >= month);
   const nowSec = now.getTime() / 1000;
   const sum = (list: any[], field: string) => list.reduce((s, i) => s + (Number(i[field]) || 0), 0) / 100;
   const overdue = openList.filter((i) => i.due_date && i.due_date < nowSec);

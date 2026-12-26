@@ -19,6 +19,7 @@ import { workflow, node, trigger, ifElse, newCredential, expr, sticky } from '@n
 // angelegt sein, bevor dieser Stand nach n8n kommt: ein unbekannter Feldname lässt „Find leads“ scheitern.
 // #640, Punkt 9 (Entscheidung Denis, 2026-12-22, 18:41 Uhr): Mit derselben Frist werden in `Anrufe` Anrufer-Nummer und
 // Zusammenfassung und in `Follow-ups` der Empfänger geleert. Datum, Dauer und Ergebnis bleiben. n8n liest den Inhalt nicht.
+// Entscheidung Denis, 2026-12-26: Auch ein eingehender Anruf verlängert die Frist, ein künftiger Termin schützt den Lead.
 // In n8n: uacEgAhxJw4RBGwt (inaktiv, angelegt 2026-12-08).
 
 const BASE = { __rl: true, mode: 'id', value: 'appLXW1HK6fe213yO', cachedResultName: 'StepSales' };
@@ -26,6 +27,7 @@ const T_CONFIG = { __rl: true, mode: 'id', value: 'tblF7wK3OESuyDoFJ', cachedRes
 const T_LEADS = { __rl: true, mode: 'id', value: 'tblaT64e3mBSfULhx', cachedResultName: 'Leads' };
 const T_ANZEIGEN = { __rl: true, mode: 'id', value: 'tblEVbozkKuuTfN13', cachedResultName: 'Stellenanzeigen' };
 const T_ANRUFE = { __rl: true, mode: 'id', value: 'tblOX9jhoT5mr49jh', cachedResultName: 'Anrufe' };
+const T_TERMINE = { __rl: true, mode: 'id', value: 'tbl4lisj3qqeg8fwV', cachedResultName: 'Termine' };
 const T_FU = { __rl: true, mode: 'id', value: 'tblTnWina3R6xUidx', cachedResultName: 'Follow-ups' };
 const T_FEHLERLOG = { __rl: true, mode: 'id', value: 'tbl4Bi56YZstrhe6i', cachedResultName: 'Fehler-Log' };
 const AT = { airtableTokenApi: newCredential('StepSales Airtable') };
@@ -116,6 +118,24 @@ const findFollowups = node({
   output: [{ json: { id: 'recTESTFU00000001', Lead: ['recTESTLEAD000001'], 'Gesendet am': '2020-01-01T09:00:00.000Z' } }]
 });
 
+const findAppointments = node({
+  type: 'n8n-nodes-base.airtable',
+  version: 2.2,
+  config: {
+    name: 'Find appointments',
+    executeOnce: true,
+    alwaysOutputData: true,
+    notes: 'Künftige Termine: Ihr Lead wird nicht geleert, auch wenn seine Frist abgelaufen ist.',
+    parameters: {
+      resource: 'record', operation: 'search', authentication: 'airtableTokenApi', base: BASE, table: T_TERMINE, returnAll: true,
+      filterByFormula: "AND({Status}='scheduled', IS_AFTER({Start}, NOW()))",
+      options: { fields: ['Lead'] }
+    },
+    credentials: AT
+  },
+  output: [{ json: { id: 'recTESTTERMIN0001', Lead: ['recTESTLEAD000002'] } }]
+});
+
 const plan = node({
   type: 'n8n-nodes-base.code',
   version: 2,
@@ -151,13 +171,21 @@ const clearedWithAd = [];
 // #640: Leads mit abgelaufener Frist, auch schon geleerte. Kunden und reservierte Leads stehen nie darin.
 const expired = new Set();
 let skipped = 0;
+// Entscheidung Denis, 2026-12-26: Ein Anruf des Leads zählt als Kontakt, auch ein eingehender (der ändert „Letzter Versuch“
+// nicht). Ein Lead mit künftigem Termin wird übersprungen.
+const lastCall = {};
+for (const c of $('Find calls').all().map((i) => flat(i.json))) {
+  const at = iso(c['Start']);
+  if (at) for (const l of arr(c['Lead'])) if (!lastCall[l] || at > lastCall[l]) lastCall[l] = at;
+}
+const booked = new Set($('Find appointments').all().flatMap((i) => arr(flat(i.json)['Lead'])));
 for (const r of $('Find leads').all().map((i) => flat(i.json))) {
   if (!r.id || KEEP.includes(r['Status'])) { skipped++; continue; }
   const held = iso(r['Reserviert bis']);
-  if (held && held > now) { skipped++; continue; }
+  if ((held && held > now) || booked.has(r.id)) { skipped++; continue; }
   const created = iso(r['Erstellt am']);
   const last = iso(r['Letzter Versuch']);
-  const base = from === 'import' ? created : (last && created ? (last > created ? last : created) : (last || created));
+  const base = from === 'import' ? created : [created, last, lastCall[r.id]].filter(Boolean).reduce((a, b) => (b > a ? b : a), null);
   // #629: eine neue Anzeige hat den Lead neu gestartet (Wiederansprache, #501), die Frist beginnt neu
   const restarted = iso(r['Neuanlauf am']);
   const start = restarted && (!base || restarted > base) ? restarted : base;
@@ -202,7 +230,7 @@ for (const a of adsWithData) {
 }
 // #640: Ein Anruf oder Follow-up wird geleert, wenn es selbst älter als die Frist ist und die Frist jedes Leads daran
 // abgelaufen ist. Ein Anruf ohne Lead zählt ab dem Anruf (Entscheidung Denis); ein Follow-up ohne Lead bleibt stehen.
-// Das eigene Alter zählt mit, weil ein eingehender Anruf „Letzter Versuch“ am Lead nicht ändert.
+// Das eigene Alter zählt mit, weil die Frist ab Import neuere Anrufe nicht berücksichtigt.
 const clearable = (name, dateField) => $(name).all().map((i) => Object.assign({ createdTime: i.json.createdTime }, flat(i.json))).filter((r) => {
   const at = iso(r[dateField]) || iso(r.createdTime);
   return r.id && at && at <= cutoff && arr(r['Lead']).every((l) => expired.has(l));
@@ -230,7 +258,7 @@ return [{ json: {
     'Stufe': 'info',
     'Quelle': 'n8n',
     'Workflow': 'StepSales – Löschfrist Leads',
-    'Meldung': (active ? 'Personendaten geleert: ' : 'Probelauf (loeschung_aktiv nicht true), fällig wären: ') + due.length + ' Leads (' + due.filter((d) => d.test).length + ' Test). Frist ' + label + '. Übersprungen (Kunde/reserviert): ' + skipped + '. Anzeigen mit TheirStack-Daten: ' + adUpdates.length + (active ? ' zu leeren' : ' fällig') + ', zurückgehalten (weiterer Lead): ' + adsHeld + ', wartend (kein Lead daran fällig): ' + adsWaiting + ', ohne Lead: ' + adsNoLead + ' (nicht von dieser Regel erfasst, #153). Anrufe: ' + callUpdates.length + (active ? ' zu leeren' : ' fällig') + ', Follow-ups: ' + followupUpdates.length + (active ? ' zu leeren' : ' fällig') + '.',
+    'Meldung': (active ? 'Personendaten geleert: ' : 'Probelauf (loeschung_aktiv nicht true), fällig wären: ') + due.length + ' Leads (' + due.filter((d) => d.test).length + ' Test). Frist ' + label + '. Übersprungen (Kunde/reserviert/Termin): ' + skipped + '. Anzeigen mit TheirStack-Daten: ' + adUpdates.length + (active ? ' zu leeren' : ' fällig') + ', zurückgehalten (weiterer Lead): ' + adsHeld + ', wartend (kein Lead daran fällig): ' + adsWaiting + ', ohne Lead: ' + adsNoLead + ' (nicht von dieser Regel erfasst, #153). Anrufe: ' + callUpdates.length + (active ? ' zu leeren' : ' fällig') + ', Follow-ups: ' + followupUpdates.length + (active ? ' zu leeren' : ' fällig') + '.',
     'Testdaten': false,
   },
 } }];`
@@ -357,7 +385,7 @@ const updateFollowups = node({
   output: [{ json: { id: 'recTESTFU00000001' } }]
 });
 
-const note = sticky('## Löschfrist Leads (#154)\nNachts: Leads ohne Zahlung und ohne Abschluss, deren Frist abgelaufen ist → Personendaten leeren (nach einem Neuanlauf zählt die Frist ab Neuanlauf am, #629) (Firma bleibt, DNC behält Telefon). Vorher an der verknüpften Anzeige TheirStack-Datensatz und Hiring-Team leeren (#257); Anzeigen ohne Lead bleiben (#153) und werden gezählt. Mit derselben Frist: Anrufer-Nummer und Zusammenfassung in Anrufe, Empfänger in Follow-ups (#640).\nConfig: loeschfrist_nicht_kunde_monate (Standard 60), loeschfrist_nicht_kunde_ab (letzter_kontakt | import), loeschung_aktiv (nur „true“ ändert Daten).\nJeder Lauf schreibt eine Zeile ins Fehler-Log (Stufe info).', [nightly, loadConfig, findLeads, findAds, findCalls, findFollowups, plan], { color: 4 });
+const note = sticky('## Löschfrist Leads (#154)\nNachts: Leads ohne Zahlung und ohne Abschluss, deren Frist abgelaufen ist → Personendaten leeren (nach einem Neuanlauf zählt die Frist ab Neuanlauf am, #629; auch ein eingehender Anruf verlängert sie; ein künftiger Termin schützt den Lead) (Firma bleibt, DNC behält Telefon). Vorher an der verknüpften Anzeige TheirStack-Datensatz und Hiring-Team leeren (#257); Anzeigen ohne Lead bleiben (#153) und werden gezählt. Mit derselben Frist: Anrufer-Nummer und Zusammenfassung in Anrufe, Empfänger in Follow-ups (#640).\nConfig: loeschfrist_nicht_kunde_monate (Standard 60), loeschfrist_nicht_kunde_ab (letzter_kontakt | import), loeschung_aktiv (nur „true“ ändert Daten).\nJeder Lauf schreibt eine Zeile ins Fehler-Log (Stufe info).', [nightly, loadConfig, findLeads, findAds, findCalls, findFollowups, findAppointments, plan], { color: 4 });
 
 export default workflow('stepsales-loeschfrist', 'StepSales – Löschfrist Leads')
   .add(nightly)
@@ -366,6 +394,7 @@ export default workflow('stepsales-loeschfrist', 'StepSales – Löschfrist Lead
   .to(findAds)
   .to(findCalls)
   .to(findFollowups)
+  .to(findAppointments)
   .to(plan)
   .to(logRun)
   .to(isActive.onTrue(splitAds))
@@ -382,4 +411,4 @@ export default workflow('stepsales-loeschfrist', 'StepSales – Löschfrist Lead
   .to(splitFollowups)
   .to(updateFollowups)
   .add(note)
-  .group('Löschfrist', [loadConfig, findLeads, findAds, findCalls, findFollowups, plan, logRun, isActive, splitAds, hasAds, updateAds, split, updateLeads, splitCalls, updateCalls, splitFollowups, updateFollowups], { description: 'Fällige Leads, Anzeigen, Anrufe und Follow-ups planen, loggen; nur bei loeschung_aktiv=true leeren, erst Anzeige, dann Lead.' });
+  .group('Löschfrist', [loadConfig, findLeads, findAds, findCalls, findFollowups, findAppointments, plan, logRun, isActive, splitAds, hasAds, updateAds, split, updateLeads, splitCalls, updateCalls, splitFollowups, updateFollowups], { description: 'Fällige Leads, Anzeigen, Anrufe und Follow-ups planen, loggen; nur bei loeschung_aktiv=true leeren, erst Anzeige, dann Lead.' });

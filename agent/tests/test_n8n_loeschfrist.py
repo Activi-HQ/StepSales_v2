@@ -30,6 +30,7 @@ def _plan(
     ads: list[dict[str, Any]] | None = None,
     calls: list[dict[str, Any]] | None = None,
     followups: list[dict[str, Any]] | None = None,
+    appointments: list[dict[str, Any]] | None = None,
     **cfg: str,
 ) -> dict[str, Any]:
     nodes = {
@@ -38,6 +39,7 @@ def _plan(
         "Find ads": ads or [],
         "Find calls": calls or [],
         "Find follow-ups": followups or [],
+        "Find appointments": appointments or [],
     }
     return first_json(run_node(extract_js(src, "Plan deletion"), nodes=nodes, now=NOW))
 
@@ -272,8 +274,9 @@ def test_group_as_read_from_n8n(src: str) -> None:
     wired_nodes = set(re.findall(r"\.(?:add|to|onTrue|onFalse)\((\w+)", chain.split(".group(")[0]))
     assert wired_nodes - {"nightly", "note"} == set(members)
     assert members == [
-        "loadConfig", "findLeads", "findAds", "findCalls", "findFollowups", "plan", "logRun",
-        "isActive", "splitAds", "hasAds", "updateAds", "split", "updateLeads",
+        "loadConfig", "findLeads", "findAds", "findCalls", "findFollowups",
+        "findAppointments", "plan", "logRun", "isActive",
+        "splitAds", "hasAds", "updateAds", "split", "updateLeads",
         "splitCalls", "updateCalls", "splitFollowups", "updateFollowups",
     ]  # fmt: skip
 
@@ -364,7 +367,7 @@ def test_no_node_reads_the_content_of_the_two_fields(src: str) -> None:
     # 1. Jeder Such-Node nennt seine Felder (ohne Liste liefert Airtable alle), keiner die zwei
     #    Inhaltsfelder und keiner die Nachschlagefelder am Lead, die denselben Inhalt zeigen.
     lists = re.findall(r"options: \{ fields: \[([^\]]*)\] \}", src)
-    assert len(lists) == src.count("operation: 'search'") == 5
+    assert len(lists) == src.count("operation: 'search'") == 6
     for names in lists:
         assert "TheirStack" not in names and "Hiring-Team" not in names
     assert "downloadFields" not in src
@@ -720,9 +723,10 @@ def test_calls_and_followups_stay_while_the_lead_stays(
 
 
 def test_recent_inbound_call_of_an_expired_lead_stays(src: str) -> None:
-    # Ein eingehender Anruf ändert "Letzter Versuch" nicht; sein eigenes Alter schützt ihn.
+    # Frist ab Import: Anrufe verlängern sie nicht, das eigene Alter schützt den neuen Anruf.
     calls = [_call("recNew", ["recOld"], NEW_DAY), _call("recAlt", ["recOld"])]
-    out = _plan(src, [_lead("recOld", **OLD)], calls=calls, **SIX)
+    cfg = {**SIX, "loeschfrist_nicht_kunde_ab": "import"}
+    out = _plan(src, [_lead("recOld", **OLD)], calls=calls, **cfg)
     assert [u["id"] for u in out["call_updates"]] == ["recAlt"]
 
 
@@ -764,3 +768,27 @@ def test_calls_and_followups_are_not_read_with_content(src: str) -> None:
         assert f"options: {{ fields: {fields} }}" in node and f"table: {table}," in node
     assert "table: T_ANRUFE," in _node_block(src, "Clear call data")
     assert "table: T_FU," in _node_block(src, "Clear follow-up recipient")
+
+
+# ---- Audit Fund 5 (Entscheidung Denis, 2026-12-26): Anruf und künftiger Termin schützen ----
+
+
+def _old_lead() -> dict[str, Any]:
+    return {"id": "recL", "Status": "reached", "E-Mail": "a@example.invalid", **OLD}
+
+
+def test_a_recent_call_of_the_lead_restarts_the_period(src: str) -> None:
+    for start, count in (("2026-12-01T09:00:00.000Z", 0), ("2020-02-01T09:00:00.000Z", 1)):
+        call = {"id": "recC", "Lead": ["recL"], "Start": start}
+        out = _plan(src, [_old_lead()], calls=[call], loeschfrist_nicht_kunde_monate="6")
+        assert out["count"] == count, start
+        assert len(out["call_updates"]) == count
+
+
+def test_a_future_appointment_protects_the_lead(src: str) -> None:
+    booked = [{"id": "recT", "Lead": ["recL"]}]
+    out = _plan(src, [_old_lead()], appointments=booked, loeschfrist_nicht_kunde_monate="6")
+    assert out["count"] == 0 and out["skipped"] == 1
+    block = src[src.index("name: 'Find appointments'") :].split("\n});")[0]
+    assert "{Status}='scheduled'" in block and "IS_AFTER({Start}, NOW())" in block
+    assert src.index(".to(findAppointments)") < src.index(".to(plan)")

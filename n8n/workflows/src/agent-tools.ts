@@ -94,6 +94,10 @@ const leadRabatt = (aktionen, lead, heute, kanal) =>
 // Kanäle.Leistungen: eine Tatsache je Zeile, höchstens 5; Aufzählungszeichen am Zeilenanfang fallen weg.
 const lines = (v) => String(v || '').split(/\\r?\\n/).map((z) => z.replace(/^[\\s\\-–•*]+/, '').trim()).filter(Boolean);
 const leistungenOf = (v) => lines(v).slice(0, 5).map((z) => z.slice(0, 200));
+// Hält dieser Anruf den Lead noch? „Reserviert bis“ löscht erst das Lead-Update nach dem Ergebnis. Eingehend setzt n8n
+// keine „Reservierung“; dort zählt, dass die Agentin den Lead seit Beginn des Anrufs nicht neu gewählt hat.
+const holdsLead = (lead, call) => !!call && !!lead['Reserviert bis'] && (lead['Reservierung'] === req.call_id
+  || (call['Typ'] === 'inbound' && !(DateTime.fromISO(lead['Letzter Versuch'] || '') > DateTime.fromISO(call['Start'] || ''))));
 `;
 
 const webhookTrigger = trigger({
@@ -947,10 +951,14 @@ const terminPrepare = node({
       jsCode: PRE + `const lead = flat($('Get lead').first().json);
 const call = rows('Find call')[0];
 const existing = rows('Appointment: find existing')[0];
-const reject = (c, m) => [{ json: { _action: 'reject', _response: fail(c, m) } }];
-if (existing) return [{ json: { _action: 'done', _response: ok({ termin_id: existing['Termin-ID'], start: existing['Start'], duplicate: true }) } }];
+const done = existing ? [{ json: { _action: 'done', _response: ok({ termin_id: existing['Termin-ID'], start: existing['Start'], duplicate: true }) } }] : null;
+// Termin steht, dieser Anruf hält den Lead aber noch: Lead-Update und Mail können fehlen. Der Ablauf läuft dann noch einmal;
+// Termin (Termin-ID) und Mail (FU-ID) entstehen dabei nicht doppelt, der Kalendereintrag bleibt.
+if (done && !(existing['Status'] === 'scheduled' && holdsLead(lead, call))) return done;
+const reject = (c, m) => done || [{ json: { _action: 'reject', _response: fail(c, m) } }];
 if (lead['DNC'] === true) return reject('lead_dnc', 'Lead steht auf DNC');
-const start = DateTime.fromISO(String(a.start_iso || ''), { setZone: true }).setZone(tz);
+// Bei einer Wiederholung gilt die eingetragene Zeit: Der Kalendereintrag bleibt stehen, Airtable und Mail müssen dazu passen.
+const start = DateTime.fromISO(String((existing ? existing['Start'] : a.start_iso) || ''), { setZone: true }).setZone(tz);
 if (!start.isValid) return reject('start_invalid', 'Startzeit ungültig (ISO 8601 erwartet)');
 const now = DateTime.now().setZone(tz);
 if (start < now.plus({ minutes: 30 })) return reject('start_too_soon', 'Termin muss mindestens 30 Minuten in der Zukunft liegen');
@@ -976,7 +984,8 @@ const email = String(a.email || '').trim();
 if (email && a.email_confirmed !== true) return reject('email_not_confirmed', 'E-Mail-Adresse ist nicht bestätigt. Erst bestätigen lassen und mit confirm_email festhalten, oder den Termin ohne email eintragen.');
 return [{ json: {
   _action: 'create',
-  calendar: cal === 'google_calendar',
+  calendar: cal === 'google_calendar' && !existing,
+  event_id: (existing && existing['Kalender-Event-ID']) || '',
   calendar_id: cfg.kalender_id || '',
   start: start.toISO(),
   end: end.toISO(),
@@ -1040,7 +1049,7 @@ const terminBuild = node({
       mode: 'runOnceForAllItems',
       jsCode: `const p = $('Appointment: check slot').first().json;
 const calRan = $('Appointment: calendar event').isExecuted;
-const eventId = calRan ? String($('Appointment: calendar event').first().json.id || '') : '';
+const eventId = calRan ? String($('Appointment: calendar event').first().json.id || '') : (p.event_id || '');
 const rec = {
   'Termin-ID': $('Validate request').first().json.key,
   'Start': p.start,
@@ -1064,7 +1073,11 @@ const terminCreate = node({
   version: 2.2,
   config: {
     name: 'Appointment: create record',
-    parameters: { resource: 'record', operation: 'create', authentication: 'airtableTokenApi', base: BASE, table: T_TERMINE, columns: AUTO, options: { typecast: true } },
+    parameters: {
+      resource: 'record', operation: 'upsert', authentication: 'airtableTokenApi', base: BASE, table: T_TERMINE,
+      columns: { mappingMode: 'autoMapInputData', value: {}, matchingColumns: ['Termin-ID'], schema: [{ id: 'Termin-ID', displayName: 'Termin-ID', required: false, defaultMatch: false, display: true, type: 'string', canBeUsedToMatch: true }] },
+      options: { typecast: true }
+    },
     credentials: AT
   },
   output: [{ json: { id: 'recTERMIN00000001' } }]
@@ -1100,6 +1113,7 @@ const terminUpdateLead = node({
   version: 2.2,
   config: {
     name: 'Appointment: update lead',
+    retryOnFail: true,
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true } },
     credentials: AT
   },
@@ -1324,7 +1338,7 @@ const reject = (c, m) => [{ json: { _action: 'reject', _response: fail(c, m) } }
 const AGENT = ['closed', 'second_appointment_booked', 'offer_promised', 'material_promised', 'callback_agreed', 'no_fit', 'no_interest', 'dnc_requested', 'wrong_person'];
 const TECH = ['no_answer', 'voicemail', 'failed'];
 const technical = a.technical === true;
-const outcome = a.outcome;
+let outcome = a.outcome;
 if (!(technical ? TECH.concat(AGENT) : AGENT).includes(outcome)) return reject('outcome_invalid', 'outcome ungültig');
 if (call && Array.isArray(call['Lead']) && call['Lead'].length && call['Lead'][0] !== lead.id) return reject('call_lead_mismatch', 'Anruf gehört zu einem anderen Lead');
 const now = DateTime.now().setZone(tz);
@@ -1419,6 +1433,7 @@ const cleanQuestions = (v) => {
   return out;
 };
 const openQuestions = cleanQuestions(a.open_questions);
+let repairLead = false;
 if (call && call['Ergebnis']) {
   const prev = call['Ergebnis'];
   // #516: Ein Sperrwunsch geht nie verloren. Er stuft ein schon gespeichertes Ergebnis hoch (z. B. erst
@@ -1455,10 +1470,13 @@ if (call && call['Ergebnis']) {
     if (openQuestions.length) retry._questions = openQuestions.join('\\n');
     return [{ json: retry }];
   }
+  // Ergebnis steht am Anruf, das Lead-Update dazu ist gescheitert: unten mit dem gespeicherten Ergebnis nachholen.
+  repairLead = recent && holdsLead(lead, call);
+  if (repairLead) outcome = prev;
   // #611: Auch wenn das Anrufergebnis schon gespeichert ist, können offene Fragen beim ersten Schreiben
   // gescheitert sein. Die Wiederholung gibt sie deshalb an den toleranten Fragen-Schritt weiter.
-  if (openQuestions.length) return [{ json: { _action: 'done', _call_id: call.id, _questions: openQuestions.join('\\n'), _response: ok({ stored: false, already_logged: true, outcome: prev }) } }];
-  return [{ json: { _action: 'done', _response: ok({ stored: false, already_logged: true, outcome: prev }) } }];
+  else if (openQuestions.length) return [{ json: { _action: 'done', _call_id: call.id, _questions: openQuestions.join('\\n'), _response: ok({ stored: false, already_logged: true, outcome: prev }) } }];
+  else return [{ json: { _action: 'done', _response: ok({ stored: false, already_logged: true, outcome: prev }) } }];
 }
 const LV = ['high', 'medium', 'low'];
 const OBJ = ['price', 'timing', 'trust', 'authority', 'existing_provider', 'no_need', 'other'];
@@ -1686,7 +1704,9 @@ if (inbound && ['material_promised', 'offer_promised'].includes(outcome)) {
 }
 if (!log) log = team;
 const extraLog = team && log !== team ? team : null;
-return [{ json: Object.assign(callRec, { _action: 'store', _lead: u, _log: log, _teamLog: extraLog, _response: ok(Object.assign({ stored: true, outcome: outcome, next_attempt: u['Nächster Versuch'] || null }, humanWish ? { human_requested: true } : {})) }) }];`
+// Beim Nachholen bleibt der Anruf, wie ihn die erste Meldung gespeichert hat.
+const rec = repairLead ? Object.assign({ 'Call-ID': req.call_id, 'Ergebnis': outcome }, callRec._questions ? { _questions: callRec._questions } : {}) : callRec;
+return [{ json: Object.assign(rec, { _action: 'store', _lead: u, _log: log, _teamLog: extraLog, _response: ok(Object.assign({ stored: true, outcome: outcome, next_attempt: u['Nächster Versuch'] || null }, humanWish ? { human_requested: true } : {}, repairLead ? { repaired: true } : {})) }) }];`
     }
   },
   output: [{ json: { 'Call-ID': 'call-TEST-0001', Ergebnis: 'offer_promised', _action: 'store', _lead: { id: 'recTESTLEAD000001' }, _response: { ok: true, data: { stored: true } } } }]
@@ -1727,6 +1747,7 @@ const outcomeUpdateLead = node({
   version: 2.2,
   config: {
     name: 'Outcome: update lead',
+    retryOnFail: true,
     parameters: { resource: 'record', operation: 'update', authentication: 'airtableTokenApi', base: BASE, table: T_LEADS, columns: ID_MATCH, options: { typecast: true } },
     credentials: AT
   },

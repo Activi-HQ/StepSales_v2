@@ -906,3 +906,37 @@ test('offene Vorschläge: ein 429 sperrt die Base ab der Antwort, nicht ab dem B
   assert.equal(((await (await t.get('/api/scraping')).json()) as any).source.code, 'rate_limit');
   assert.equal(t.count(TABLES.runs), 0);
 });
+
+test('Grundstand: wird während des Lesens das Wählen ausgeschaltet, zeigt die Übersicht danach nicht mehr den alten Stand', async () => {
+  let dial: { fields: Record<string, unknown> } | undefined;
+  const airtable = mockAirtable(START, (data) => {
+    dial = data[TABLES.config].flat().find((r) => r.fields['Schlüssel'] === 'dial_enabled');
+    dial!.fields.Wert = 'true';
+  });
+  const { env } = makeEnv({ AIRTABLE_WRITE_TOKEN: 'write-token-kein-echter' });
+  let release: () => void = () => {};
+  let held = false;
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const table = new URL(String(input)).pathname.split('/')[3];
+    if (init?.method === 'PATCH') { dial!.fields.Wert = 'false'; return new Response(String(init.body), { status: 200 }); }
+    if (table === TABLES.errors && !String(init?.body).includes('filterByFormula')) return new Response(JSON.stringify({ records: [{ id: 'recLOG' }] }));
+    // Die Kopie entsteht vor dem Warten: Config ist gelesen, der Rest des Abrufs hängt noch.
+    if (!held && table === TABLES.leads) { held = true; await new Promise<void>((resolve) => { release = resolve; }); }
+    return airtable.fetchImpl(input, init);
+  }) as typeof fetch;
+  const deps = { now: () => START, fetchImpl, sleep: async () => {}, keyResolver: keys.resolver };
+  const headers = { 'Cf-Access-Jwt-Assertion': token };
+  const get = async () => (await (await handle(new Request('https://dashboard.example.com/api/summary', { headers }), env, deps)).json()) as { dialing: { enabled: boolean } };
+  const old = get();
+  await until(() => held);
+  const switched = await handle(new Request('https://dashboard.example.com/api/control', {
+    method: 'POST', headers: { ...headers, Origin: 'https://dashboard.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'dial_enabled', value: false, confirm: true }),
+  }), env, deps);
+  assert.equal(switched.status, 200);
+  const during = get(); // hängt sich nicht an den alten Abruf
+  release();
+  assert.equal(JSON.stringify(await during).includes('"dialEnabled":true'), false);
+  await old;
+  assert.equal(JSON.stringify(await get()).includes('"dialEnabled":true'), false);
+});

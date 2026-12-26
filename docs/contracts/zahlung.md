@@ -25,6 +25,7 @@ Eingabe: `{"angebot_id": "<Angebot-ID>", "email": "<E-Mail für die Rechnung>", 
 | `Config.test_mode` ≠ `false` und weder Lead noch Angebot sind `Testdaten` (ADR-0024); Eintrag im Fehler-Log (`warn`) | `test_mode` |
 | E-Mail ungültig | `invalid_email` |
 | Angebot schon bezahlt: Angebot `paid` (auch wenn die Zahlung noch `pending` ist, siehe Teil B „Reihenfolge“) oder Zahlung `paid` | `already_paid` |
+| Für denselben Lead gibt es ein später verschicktes Angebot (`sent`, `accepted`, `payment_pending` oder `paid`; Entscheidung Denis, 2026-12-26). Gilt auch, wenn zum älteren schon eine offene Rechnung besteht; diese bleibt in Stripe offen. Die Meldung nennt das neuere Angebot | `offer_superseded` |
 | Angebot nicht `sent`, `accepted`, `payment_pending`. Bei `draft` nennt die Meldung den fehlenden Schritt (erst mit `send_followup` verschicken), sonst den Status (#640) | `offer_not_open` |
 | `Gültig bis` vorbei | `offer_expired` |
 | `Endpreis` fehlt | `price_missing` |

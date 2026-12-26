@@ -60,11 +60,14 @@ def test_new_owner_issues_and_oc_comments_start_a_run() -> None:
         # PR-Kommentare nur bei eigenen PRs des Owners, nicht bei fremden PRs.
         "(!github.event.issue.pull_request ||",
         "github.event.issue.user.login == github.actor &&",
-        "github.event.issue.author_association == 'OWNER')))",
+        "github.event.issue.author_association == 'OWNER') ||",
+        # PRs, die OpenCode selbst geöffnet hat
+        "(github.event.issue.user.login == 'github-actions[bot]' &&",
+        "github.event.issue.user.type == 'Bot')))",
     ):
         assert part in CONDITION
     assert "!github.event.issue.pull_request &&" not in CONDITION
-    assert CONDITION.count("||") == 11
+    assert CONDITION.count("||") == 13
     assert CONDITION.count("github.actor == 'dsactivi-2' &&") == 2
     assert """'["github-actions[bot]","dsactivi-2"]'), github.actor)""" in CONDITION
 

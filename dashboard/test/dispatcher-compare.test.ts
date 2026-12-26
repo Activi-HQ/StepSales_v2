@@ -172,6 +172,7 @@ function dispatcherPicks(s: Scenario): number {
     const nameOf = (l: Row) => String(campaigns.find((c) => c.id === (l.Kampagne as string[] | undefined)?.[0])?.Kampagne ?? '');
     const eligible = leads.filter((l) => matchesFormula(l, gate[0], names, nameOf(l), nowMs));
     items['Find eligible leads'] = eligible;
+    items['Find more leads'] = []; // läuft erst ab 50 Leads („Refill filter“)
     items['Find priority leads'] = eligible.filter((l) => (l['Nächster Schritt'] === 'callback_agreed' && !!l['Rückruf am']) || l.Status === 'second_call_scheduled');
     items['Find active calls'] = leads.filter((l) => Date.parse(String(l['Reserviert bis'] ?? '')) > nowMs
       || Date.parse(String(l['Letzter Versuch'] ?? '')) > nowMs - RECENT_PHONE_HOURS * 3_600_000);

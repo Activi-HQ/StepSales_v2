@@ -309,6 +309,30 @@ async def test_outcome_marked_only_after_successful_write() -> None:
     assert state.outcome_logged is True and state.outcome == "no_interest"
 
 
+async def test_a_second_different_outcome_is_not_reported_as_saved() -> None:
+    """n8n behält das erste Ergebnis; die Agentin darf den Rückruf nicht zusagen."""
+    kept = {"stored": False, "already_logged": True, "outcome": "no_interest"}
+    client = FakeClient({"log_call_outcome": kept})
+    agent, state = _agent(client)
+    await agent.confirm_callback(None, start_iso="2026-12-09", confirmed=True)
+    with pytest.raises(ToolError, match="no_interest"):
+        await agent.log_call_outcome(None, outcome="callback_agreed", summary="Rückruf")
+    assert state.outcome_logged is True and state.outcome == "no_interest"
+    # dasselbe Ergebnis noch einmal ist eine Wiederholung, kein Fehler
+    await agent.log_call_outcome(None, outcome="no_interest", summary="kein Bedarf")
+    assert state.outcome == "no_interest"
+
+
+async def test_human_wish_counts_even_if_the_first_outcome_stays() -> None:
+    kept = {"stored": True, "outcome": "no_interest", "human_requested": True}
+    agent, state = _agent(FakeClient({"log_call_outcome": kept}))
+    with pytest.raises(ToolError, match="Wunsch nach einem Menschen ist gespeichert"):
+        await agent.log_call_outcome(
+            None, outcome="callback_agreed", summary="Kollege", human_requested=True
+        )
+    assert state.outcome == "no_interest" and state.human_reported is True
+
+
 async def test_qualify_omits_unmentioned_fields() -> None:
     client = FakeClient()
     agent, _ = _agent(client)

@@ -398,12 +398,12 @@ _DISP_LEADS = (
 )
 _DISP_FULL = (
     *_DISP_LEADS,
+    Step("Find calls today", pages="pc"),
     "Find priority leads",
     "Find due appointments",
     "Find guides",
     "Find actions",
     "Find channels",
-    Step("Find calls today", pages="pc"),
     "Find blocked leads",
     "Find blocked companies",
 )
@@ -443,6 +443,7 @@ _INVOICE = (
     "Invoice: find payment",
     "Invoice: find follow-up",
     "Invoice: get lead",
+    "Invoice: find lead offers",
 )
 _INVOICE_DONE = (
     *_INVOICE,
@@ -528,6 +529,11 @@ PATHS: dict[str, dict[str, Route]] = {
         "no_lead": _p("Anrufzeit, kein wählbarer Lead", *_DISP_LEADS),
         "lines_full": _p("Anrufzeit, alle Leitungen belegt", *_DISP_FULL),
         "dial": _p("wählt k Leads", *_DISP_DIAL),
+        "refill": _p(
+            "wählt k Leads, 50 Leads einer Kampagne am Tageslimit",
+            *_DISP_DIAL,
+            "Find more leads",
+        ),
         "dial_failed": _p(
             "wählt, LiveKit lehnt ab (danach Fehler-Stopp)",
             *_DISP_DIAL,
@@ -772,6 +778,7 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Find ads", pages="pa"),
             "Find calls",
             "Find follow-ups",
+            "Find appointments",
             "Log run",
         ),
         "delete": _p(
@@ -781,6 +788,7 @@ PATHS: dict[str, dict[str, Route]] = {
             Step("Find ads", pages="pa"),
             "Find calls",
             "Find follow-ups",
+            "Find appointments",
             "Log run",
             Step("Clear ad data", items="n"),
             Step("Clear personal data", items="n"),

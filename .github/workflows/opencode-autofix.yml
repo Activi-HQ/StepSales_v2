@@ -1,6 +1,6 @@
 name: OpenCode – Autofix bei Konflikt oder CI-Fehler
 
-# Prüft alle 10 Minuten offene eigene PRs und startet opencode.yml für:
+# Prüft alle 10 Minuten offene PRs von dsactivi-2 und von OpenCode selbst (github-actions, Branch opencode/…) und startet opencode.yml für:
 # - einen Merge-Konflikt mit main (mergeable CONFLICTING / mergeStateStatus DIRTY),
 # - einen fehlgeschlagenen relevanten CI-Check (Tests und ruff, Dashboard, Code-Prüfung).
 # Der Scanner selbst ruft kein Modell auf. Maximal 2 Autofix-Versuche je PR-Commit, insgesamt höchstens
@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           RELEVANT='["Tests und ruff (agent, n8n-Code-Nodes)","Dashboard (Typen, Tests, Probe-Build)","Code-Prüfung (ruff, Regelgruppe S)"]'
-          if ! prs=$(gh pr list --repo "$GH_REPO" --state open --author dsactivi-2 --base main --limit 100 --json number,isDraft,headRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup); then
+          if ! prs=$(gh pr list --repo "$GH_REPO" --state open --base main --limit 100 --json number,author,isCrossRepository,isDraft,headRefName,headRefOid,mergeable,mergeStateStatus,statusCheckRollup); then
             echo "::error::PR-Liste konnte nicht gelesen werden." >&2
             exit 1
           fi
@@ -90,4 +90,5 @@ jobs:
             if ! gh workflow run opencode.yml --repo "$GH_REPO" --ref main -f pr="$nr" -f autofix="$grund" -f sha="$sha"; then
               echo "::warning::Autofix für PR #$nr konnte nicht gestartet werden."
             fi
-          done < <(jq -c '.[] | select(.isDraft != true and .headRefName != "main" and .headRefName != "master")' <<< "$prs")
+          done < <(jq -c '.[] | select(.isDraft != true and .isCrossRepository != true and .headRefName != "main" and .headRefName != "master")
+            | select(.author.login == "dsactivi-2" or (.author.login == "app/github-actions" and (.headRefName | startswith("opencode/"))))' <<< "$prs")

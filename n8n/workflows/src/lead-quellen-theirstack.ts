@@ -3436,12 +3436,47 @@ return b.companies.map((c) => {
   output: [{ json: { Name: 'TEST Muster GmbH', 'Firmen-Schlüssel': 'testmuster' } }]
 });
 
-const isExisting = node({
+// Erst alle bekannten, dann alle neuen Firmen: Liefen zwei Zweige zusammen, liefe alles danach zweimal.
+const knownRows = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Bekannte Firmen',
+    executeOnce: true,
+    parameters: { mode: 'runOnceForAllItems', jsCode: `const out = $('Firmen vorbereiten').all().filter((i) => !!i.json.id).map((i) => ({ json: i.json }));
+return out.length ? out : [{ json: { _skip: true } }];` }
+  },
+  output: [{ json: { Name: 'TEST Muster GmbH', 'Firmen-Schlüssel': 'testmuster' } }]
+});
+
+const newRows = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Neue Firmen',
+    executeOnce: true,
+    parameters: { mode: 'runOnceForAllItems', jsCode: `const out = $('Firmen vorbereiten').all().filter((i) => !i.json.id).map((i) => ({ json: i.json }));
+return out.length ? out : [{ json: { _skip: true } }];` }
+  },
+  output: [{ json: { Name: 'TEST Muster GmbH', 'Firmen-Schlüssel': 'testmuster' } }]
+});
+
+const hasKnown = node({
   type: 'n8n-nodes-base.if',
   version: 2.2,
   config: {
-    name: 'Firma bekannt?',
-    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !!$json.id }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+    name: 'Bekannte Firmen?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !$json._skip }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
+  },
+  output: [{ json: {} }]
+});
+
+const hasNew = node({
+  type: 'n8n-nodes-base.if',
+  version: 2.2,
+  config: {
+    name: 'Neue Firmen?',
+    parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !$json._skip }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }
   },
   output: [{ json: {} }]
 });
@@ -3786,9 +3821,11 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .to(releaseRow)
   .add(saveRuns)
   .to(companyRows)
-  .to(isExisting.onTrue(updateFirma).onFalse(createFirma))
+  .to(knownRows)
+  .to(hasKnown.onTrue(updateFirma).onFalse(newRows))
   .add(updateFirma)
-  .to(rereadFirmen)
+  .to(newRows)
+  .to(hasNew.onTrue(createFirma).onFalse(rereadFirmen))
   .add(createFirma)
   .to(rereadFirmen)
   .add(rereadFirmen)
@@ -3823,6 +3860,6 @@ export default workflow('stepsales-lead-quellen-theirstack', 'StepSales – Lead
   .group('Planen', [balanceBefore, readCampaigns, readRules, readKnown, readMonthRuns, plan], { description: 'Guthaben, Regeln aus Airtable, Kostendeckel je Lauf und Monat, Töpfe planen.' })
   .group('Zählen', [count, allocate], { description: 'Je Topf zählen, Budget aufteilen. Im Modus „nur zählen“ endet der Lauf danach.' })
   .group('Lesen und aufbereiten', [reserveRows, saveReserve, requests, readAds, readFirmen, build, runRows], { description: 'Verbrauch vormerken, Anzeigen lesen, über lead-core abbilden, Firmen abgleichen. Unpassende Anzeigen bleiben mit Grund erhalten.' })
-  .group('Speichern', [companyRows, isExisting, updateFirma, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Firmen und Stellenanzeigen mit Links speichern.' })
+  .group('Speichern', [companyRows, knownRows, hasKnown, updateFirma, newRows, hasNew, createFirma, rereadFirmen, postingRows, savePostings], { description: 'Firmen und Stellenanzeigen mit Links speichern.' })
   .group('Anhang und Übersicht', [attachRows, hasUpload, upload, balanceAfter, overview, logRun], { description: 'Datensatz als JSON-Datei an die Anzeige, Guthaben nachher, Übersicht ins Fehler-Log.' })
   .group('Freigabe', [releaseRow, release], { description: 'Sperre am Ende jedes Laufs und nach jedem Abbruch freigeben.' });

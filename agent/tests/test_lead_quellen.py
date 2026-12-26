@@ -6,6 +6,7 @@ import importlib.util
 import json
 from typing import Any
 
+import pytest
 from n8n_code import N8N_DIR, SRC_DIR, extract_js, load_src, run_node
 
 GEN = N8N_DIR / "scripts" / "gen_lead_quellen.py"
@@ -380,3 +381,29 @@ def test_build_keeps_exclusions_from_earlier_runs() -> None:
     assert "personaldienstleister" in c["exclusions"]
     # Ein Lauf sieht nur neue Anzeigen; gespeicherte Grenzen bleiben (Graphify #318).
     assert "zu_gross" in c["exclusions"] and "zu_viele_anzeigen" in c["exclusions"]
+
+
+@pytest.mark.parametrize("name", ["lead-quellen.ts", "lead-quellen-theirstack.ts"])
+def test_company_branches_run_one_after_the_other(name: str) -> None:
+    """Liefen bekannte und neue Firmen über zwei Zweige zusammen, liefe alles danach zweimal."""
+    src = load_src(name)
+    chain = src[src.index("export default workflow(") :]
+    for edge in (
+        ".to(companyRows)\n  .to(knownRows)\n",
+        ".to(hasKnown.onTrue(updateFirma).onFalse(newRows))",
+        ".add(updateFirma)\n  .to(newRows)\n",
+        ".to(hasNew.onTrue(createFirma).onFalse(rereadFirmen))",
+        ".add(createFirma)\n  .to(rereadFirmen)\n",
+    ):
+        assert edge in chain, edge
+    known, new = {"id": "recCOMPTEST00001", "Name": "TEST Alt"}, {"Name": "TEST Neu"}
+    for rows, want_known, want_new in (
+        ([known, new], [known], [new]),
+        ([known], [known], [{"_skip": True}]),
+        ([new], [{"_skip": True}], [new]),
+    ):
+        nodes = {"Firmen vorbereiten": rows}
+        for node, want in (("Bekannte Firmen", want_known), ("Neue Firmen", want_new)):
+            out = run_node(extract_js(src, node), nodes=nodes)
+            assert [i["json"] for i in out] == want, node
+            assert "executeOnce: true" in src[src.index(f"name: '{node}'") :][:80]

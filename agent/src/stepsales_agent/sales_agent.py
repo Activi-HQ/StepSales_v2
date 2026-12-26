@@ -735,6 +735,17 @@ class SalesAgent(Agent):
         )
         # erst nach bestätigtem Schreiben als erledigt markieren
         self._state.outcome_logged = True
+        kept = data.get("outcome")
+        if kept and kept != outcome:
+            # n8n behält das erste Ergebnis (nur dnc_requested geht vor)
+            self._state.outcome = kept
+            self._state.human_reported = bool(data.get("human_requested"))
+            wish = " Der Wunsch nach einem Menschen ist gespeichert."
+            raise ToolError(
+                f"Nicht gespeichert: Für diesen Anruf gilt schon das Ergebnis {kept}. "
+                f"{outcome} wurde nicht übernommen. Sage nichts zu, was davon abhängt."
+                + (wish if self._state.human_reported else "")
+            )
         self._state.outcome = outcome
         self._state.human_reported = human
         return data
