@@ -168,7 +168,7 @@ def test_cron_expressions_are_in_the_right_overview_row() -> None:
     assert checked >= 12, f"Zu wenige Cron-Ausdrücke geprüft: {checked}"
 
 
-def test_every_agent_tool_is_in_the_plan() -> None:
+def agent_tools() -> set[str]:
     code = "\n".join(
         path.read_text(encoding="utf-8")
         for path in (ROOT / "agent/src/stepsales_agent").glob("*.py")
@@ -177,6 +177,11 @@ def test_every_agent_tool_is_in_the_plan() -> None:
     tools = set(re.findall(r"@function_tool\b[^\n]*\n\s+async def (\w+)", code))
     tools |= set(re.findall(r'function_tool\(\w+, name="(\w+)"', code))
     tools |= set(re.findall(r'\.call\(\s*"(\w+)"', code))
+    return tools
+
+
+def test_every_agent_tool_is_in_the_plan() -> None:
+    tools = agent_tools()
     assert {"create_offer", "lookup_caller", "update_hormones", "report_error"} <= tools
     plan = (ROOT / "docs/PLAN.md").read_text(encoding="utf-8")
     section = plan.split("\n### Agent-Tools", 1)[1].split("\n### ", 1)[0]
