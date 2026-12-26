@@ -667,3 +667,8 @@ def test_unreadable_channels_reject_material_with_a_clear_error(broken: str) -> 
 def test_material_without_any_active_channel_is_rejected() -> None:
     out = _material(IDS_627[:1], channels=[{}])
     assert out["_response"]["error"]["code"] == "channels_unavailable"
+
+
+def test_lead_blocked_by_status_alone_gets_no_mail(mail_src: str) -> None:
+    out = _render(mail_src, [GENERAL], lead={"DNC": False, "Status": "dnc"})
+    assert out["_action"] != "send" and out["_response"]["error"]["code"] == "lead_dnc"

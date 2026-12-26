@@ -185,6 +185,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
   - Dispatcher: Eine Kampagne am Tageslimit (oder mit Anteil 0 %, noch nicht begonnen, beendet) belegt nicht mehr alle 50 Plätze; „Find more leads“ liest dann die übrigen Kampagnen nach (eine Airtable-Anfrage, nur in diesem Fall).
   - Mail senden: „Store sent follow-up“ versucht es bei Fehlern erneut, damit eine gesendete Mail nicht noch einmal rausgeht.
   - Not-Stopp nach abgelehntem LiveKit-Auftrag durch Test abgesichert (Code unverändert).
+- Audit vor dem ersten Anruf, Teil 2 (2026-12-26, nur Quelltext/Doku; nicht deployt, nichts in n8n übernommen): Elf weitere Befunde behoben.
+  - Eingehend: Eine nicht zugelassene Nummer wird wirklich aufgelegt (Raum gelöscht), nicht nur der Agent beendet.
+  - Ausgehend: Langfuse wird erst nach dem Auflegen abgewartet, wie schon eingehend.
+  - `log_call_outcome`: Behält n8n ein früheres Ergebnis, bekommt die Agentin einen Tool-Fehler statt „gespeichert“.
+  - Inbound: Eine Wiederholung von `create_inbound_lead` legt keinen zweiten Lead an, auch bei unterdrückter Nummer.
+  - TheirStack-Import: Ein wiederholter Anhang zählt keinen zweiten Credit; nach 24 Stunden ohne Erfolg gibt der Import auf, statt Plätze zu belegen.
+  - Lead-Quellen (Apify und TheirStack): Bekannte und neue Firmen laufen nacheinander; vorher liefen alle Schritte danach doppelt, wenn ein Lauf beide enthielt.
+  - Mail senden: Auch Leads mit Status `dnc` ohne Haken `DNC` bekommen keine Mail (wie in „Zahlung“).
+  - Voice Control: Ein Abruf, der vor einem Schalterwechsel begann, zeigt danach nicht mehr den alten Stand als frisch. „Bezahlt diesen Monat“ rechnet in Berliner Zeit.
+  - OpenCode: `/oc` und Autofix arbeiten auch auf PRs, die OpenCode selbst geöffnet hat (`github-actions`, Branch `opencode/…`).
+  - Agent: drei doppelte Blöcke in `main.py` zusammengelegt, zwei ungenutzte Konstanten gelöscht (Verhalten unverändert).
 - #258 (2026-12-25, Quelltext und Tests; in n8n seit 2026-12-25, „bestätige“ Adel, Version `3bc2ef74-55a2-48cc-bb87-8a92427a1d57`; Signaturtest offen): „TheirStack-Eingang“ hätte sehr wahrscheinlich auch echte Zustellungen mit `403` abgelehnt, weil „Check signature“ den Rohtext erst hinter dem Crypto-Node „Sign body“ las und dieser das Binary nicht weitergibt (gleicher Fehler wie #532). Neuer Node „Read body“ liest ihn direkt nach dem Webhook. Der neue Test in `test_n8n_webhook_auth.py` bildet den Crypto-Node ohne Binary nach und schlägt mit der alten Reihenfolge fehl. In TheirStack ist laut #258 noch kein Webhook angelegt.
 - #532, Nachtrag (2026-12-25, Quelltext und Tests; Korrektur noch nicht in n8n): „Check signature“ in „LiveKit-Ereignisse“ lehnte auch echte Ereignisse ab, weil der JWT-Node die Claims unter `payload` ablegt. Gefunden mit einem leeren Testraum nach dem Eintragen des Webhooks in LiveKit („bestätige“ Adel). Version `7a1e56c8` mit PR #813 ist in n8n.
 - #532 (2026-12-25, Quelltext und Tests; Korrektur noch nicht in n8n): „LiveKit-Ereignisse“ verwarf jedes Ereignis, weil der Crypto-Node „Hash body“ das Binary nicht weitergibt und „Check event“ dahinter keinen Rohtext fand. „Check event“ läuft jetzt direkt nach dem Webhook. Gefunden beim Veröffentlichen von `2fe39083` („bestätige“ Adel); in LiveKit ist noch kein Webhook eingetragen, es ging also nichts verloren.

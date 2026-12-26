@@ -35,7 +35,6 @@ from .sales_agent import NO_REPEAT, UNCLEAR_MESSAGE, CallState, SalesAgent
 
 logger = logging.getLogger("stepsales.inbound")
 
-INBOUND_STRATEGY_VERSION = "2026-12-02.1-entwurf"
 _REC = re.compile(r"^rec[A-Za-z0-9]{14}$")
 
 OFFER_STATUS = {

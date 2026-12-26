@@ -544,7 +544,7 @@ const createFind = node({
   type: 'n8n-nodes-base.airtable',
   version: 2.2,
   config: { name: 'Create: find by phone', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'record', authentication: 'airtableTokenApi', base: BASE, operation: 'search', table: T_LEADS, returnAll: false, limit: 100,
-  filterByFormula: expr("{{ $('Validate inbound').first().json.formula_create }}") }, credentials: AT }
+  filterByFormula: expr("OR({{ $('Validate inbound').first().json.formula_create }}, RECORD_ID()='{{ String([].concat(($('Find call').first().json.fields || $('Find call').first().json)['Lead'] || [])[0] || 'none').replace(/[^A-Za-z0-9]/g, '') }}')") }, credentials: AT }
 });
 
 const createDecide = node({
@@ -552,7 +552,9 @@ const createDecide = node({
   version: 2,
   config: { name: 'Create: decide', parameters: { mode: 'runOnceForAllItems', jsCode: PRE + `const found = rows('Create: find by phone');
 // #521 (M10), #645: Anruferkennung zuerst, sonst genannte Nummer und Firma zusammen (formula_create); Status und DNC gehen an den Agenten zurück
-const existing = found.find((l) => req.caller_phone && String(l['Telefon normalisiert'] || '') === req.caller_phone) || found[0];
+// Trägt der Anruf schon einen Lead (Wiederholung, auch bei unterdrückter Nummer), bleibt es dieser: kein zweiter Lead.
+const linkedId = [].concat((rows('Find call')[0] || {})['Lead'] || [])[0] || '';
+const existing = found.find((l) => l.id === linkedId) || found.find((l) => req.caller_phone && String(l['Telefon normalisiert'] || '') === req.caller_phone) || found[0];
 if (existing) return [{ json: { _action: 'existing', lead_id: existing.id, existing: true, status: existing['Status'] || null, dnc: existing['DNC'] === true } }];
 const email = String(a.email || '').trim();
 const rec = {

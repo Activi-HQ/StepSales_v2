@@ -48,9 +48,13 @@ def _pr(
     mergeable: str = "MERGEABLE",
     state: str = "CLEAN",
     checks: list[dict] | None = None,
+    author: str = "dsactivi-2",
+    fork: bool = False,
 ) -> dict:
     return {
         "number": number,
+        "author": {"login": author},
+        "isCrossRepository": fork,
         "isDraft": draft,
         "headRefName": ref,
         "headRefOid": sha,
@@ -191,6 +195,22 @@ def test_conflict_and_relevant_check_failures_start_opencode(tmp_path: Path) -> 
         "workflow run opencode.yml --repo dsactivi-2/StepSales_v2 --ref main "
         "-f pr=733 -f autofix=checks -f sha=sha-ruff-s",
     ]
+
+
+def test_opencode_prs_of_the_bot_are_repaired_but_no_foreign_ones(tmp_path: Path) -> None:
+    broken = {"mergeable": "CONFLICTING", "state": "DIRTY"}
+    bot = {"author": "app/github-actions", **broken}
+    lines = _run(
+        tmp_path,
+        [
+            _pr(740, ref="opencode/258-1", sha="sha-bot", **bot),
+            _pr(741, ref="feat/x", sha="sha-other-branch", **bot),
+            _pr(742, ref="opencode/258-2", sha="sha-fork", fork=True, **bot),
+            _pr(743, ref="opencode/258-3", sha="sha-foreign", author="fremd", **broken),
+        ],
+        [],
+    )
+    assert len(lines) == 1 and "pr=740" in lines[0]
 
 
 def test_running_cooldown_and_attempt_limit_block_duplicate_runs(tmp_path: Path) -> None:
@@ -400,6 +420,50 @@ def test_publish_restarts_checks_without_push_token_and_uses_native_events_with_
                 "user": {"login": "dsactivi-2", "type": "User"},
                 "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
                 "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "master"},
+            },
+            False,
+        ),
+        (
+            {
+                "state": "open",
+                "merged": False,
+                "draft": False,
+                "user": {"login": "github-actions[bot]", "type": "Bot"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "opencode/258-1"},
+            },
+            True,
+        ),
+        (
+            {
+                "state": "open",
+                "merged": False,
+                "draft": False,
+                "user": {"login": "github-actions[bot]", "type": "Bot"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "feat/x"},
+            },
+            False,
+        ),
+        (
+            {
+                "state": "open",
+                "merged": False,
+                "draft": False,
+                "user": {"login": "github-actions[bot]", "type": "Bot"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "fremd/StepSales_v2"}, "ref": "opencode/258-1"},
+            },
+            False,
+        ),
+        (
+            {
+                "state": "open",
+                "merged": False,
+                "draft": False,
+                "user": {"login": "renovate[bot]", "type": "Bot"},
+                "base": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}},
+                "head": {"repo": {"full_name": "dsactivi-2/StepSales_v2"}, "ref": "opencode/258-1"},
             },
             False,
         ),

@@ -59,11 +59,14 @@ jobs:
           startsWith(github.event.comment.body, '/oce ') || github.event.comment.body == '/oce' ||
           startsWith(github.event.comment.body, 'bestätige Empfehlung') ||
           startsWith(github.event.comment.body, 'Bestätige Empfehlung')) &&
-         contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association) &&
+         (contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.issue.author_association) ||
+          (github.event.issue.pull_request && github.event.issue.user.login == 'github-actions[bot]')) &&
          (!github.event.issue.pull_request ||
           (github.event.issue.user.login == github.actor &&
            github.event.issue.user.type == 'User' &&
-           github.event.issue.author_association == 'OWNER')))
+           github.event.issue.author_association == 'OWNER') ||
+          (github.event.issue.user.login == 'github-actions[bot]' &&
+           github.event.issue.user.type == 'Bot')))
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -91,7 +94,7 @@ jobs:
           if [ "$EREIGNIS" = "workflow_dispatch" ] && [ -n "${PR_INPUT:-}" ]; then
             [[ "$PR_INPUT" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige PR-Nummer"; exit 1; }
             pr=$(gh api "repos/$GH_REPO/pulls/$PR_INPUT") || { echo "::error::PR nicht lesbar"; exit 1; }
-            jq -e '.state == "open" and .merged != true and .draft != true and .user.login == "dsactivi-2" and .user.type == "User" and .base.repo.full_name == "dsactivi-2/StepSales_v2" and .head.repo.full_name == "dsactivi-2/StepSales_v2" and .head.ref != "main" and .head.ref != "master"' <<< "$pr" > /dev/null ||
+            jq -e '.state == "open" and .merged != true and .draft != true and ((.user.login == "dsactivi-2" and .user.type == "User") or (.user.login == "github-actions[bot]" and .user.type == "Bot" and (.head.ref | startswith("opencode/")))) and .base.repo.full_name == "dsactivi-2/StepSales_v2" and .head.repo.full_name == "dsactivi-2/StepSales_v2" and .head.ref != "main" and .head.ref != "master"' <<< "$pr" > /dev/null ||
               nein "kein offener eigener PR im Repo"
             ja
           fi

@@ -153,9 +153,10 @@ def test_overlaps_count_only_when_person_starts_while_agent_speaks() -> None:
 
 def test_main_hooks_count_overlaps_in_both_paths() -> None:
     for fn in (main._run_call, main._run_inbound):
-        src = inspect.getsource(fn)
-        assert "note_agent_state(state, ev.new_state)" in src
-        assert "note_user_state(state, ev.new_state" in src
+        assert "_attach_events(session, state, technical, hangup, marker)" in inspect.getsource(fn)
+    src = inspect.getsource(main._attach_events)
+    assert "note_agent_state(state, ev.new_state)" in src
+    assert "note_user_state(state, ev.new_state" in src
 
 
 class FakeClient:

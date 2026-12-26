@@ -176,6 +176,7 @@ def test_new_ad_is_mapped_through_lead_core() -> None:
             "fundort": "indeed",
             "run_id": "indeed:tswh-20261211-100700",
             "gelesen": 1,
+            "credits": 1,
             "gueltig": 1,
             "errors": [],
         }
@@ -438,6 +439,53 @@ def test_failed_upload_leaves_its_event_open() -> None:
     assert [(o["event_id"], o["processed"]) for o in out] == [("1", True), ("2", False)]
     assert out[1]["processed_at"] == "" and "nächster Lauf" in out[1]["result"]
     assert "value: { processed: expr('{{ $json.processed }}')" in IMPORT
+
+
+RETRY = "Anhang nicht hochgeladen, nächster Lauf versucht es wieder"
+
+
+def test_a_repeated_upload_costs_no_second_credit() -> None:
+    b = build(
+        [
+            event(70, "job.new", ts_item(id=170), result=RETRY),
+            event(71, "job.new", ts_item(id=171)),
+        ]
+    )
+    nodes = {"Aufbereiten": [b], "Datensatz hochladen": []}
+    runs = jsons(run_node(extract_js(IMPORT, "Läufe vorbereiten"), nodes=nodes, now=NOW))
+    assert sum(r["Credits verbraucht"] for r in runs) == 1
+    assert sum(r["Anzeigen gelesen"] for r in runs) == 2
+    out = jsons(run_node(extract_js(IMPORT, "Übersicht"), nodes=nodes, now=NOW))[0]
+    assert "Credits (gerechnet): 1 " in out["Meldung"]
+
+
+@pytest.mark.parametrize(
+    ("result", "received", "open_again"),
+    [
+        (RETRY, "2026-01-01T00:00:00.000Z", False),  # seit Tagen erfolglos: aufgeben
+        ("", "2026-01-01T00:00:00.000Z", True),  # erster Versuch, auch nach langer Pause
+        (RETRY, None, True),  # gerade erst eingegangen
+    ],
+)
+def test_upload_gives_up_after_a_day(result: str, received: str | None, open_again: bool) -> None:
+    b = build([event(72, "job.new", ts_item(id=172), result=result, received_at=received or NOW)])
+    key = next(iter(b["event_of"]))
+    nodes = {
+        "Aufbereiten": [b],
+        "Anhänge vorbereiten": [{"record_id": "recAD000000000001", "anzeigen_key": key}],
+        "Datensatz hochladen": [{"error": {"message": "TEST"}}],
+    }
+    [out] = jsons(
+        run_node(
+            extract_js(IMPORT, "Puffer-Ergebnis"),
+            nodes=nodes,
+            paired={"Datensatz hochladen": [0]},
+            now=NOW,
+        )
+    )
+    assert out["processed"] is not open_again
+    if not open_again:
+        assert "aufgegeben" in out["result"] and out["processed_at"]
 
 
 def test_overview_counts_credits_per_delivery() -> None:

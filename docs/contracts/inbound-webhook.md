@@ -75,6 +75,7 @@ Wenn es keinen Treffer gibt.
 
 - args: `firma` oder `name` (mind. eins, ≥ 2 Zeichen), optional `caller_number`/`telefon`, `email`, `rolle`, `anliegen`
 - Gibt es die **Anrufernummer** (`caller_number`) schon als Lead, wird kein neuer angelegt (`existing: true`), der Anruf wird diesem Lead zugeordnet. Dasselbe gilt, wenn eine genannte Nummer (`telefon`) **und** die genannte `firma` (ohne Rechtsform, ab 3 Zeichen, in `Leads.Firma` enthalten) zum selben Lead passen, auch ohne Anruferkennung (#645, in n8n live seit 2026-12-22, 18:14 Uhr). Die Anruferkennung geht vor. Eine genannte Nummer allein ordnet nie einem bestehenden Lead zu (#521)
+- Trägt der Anruf schon einen Lead (Wiederholung, auch bei unterdrückter Nummer), bleibt es dieser: `existing: true`, kein zweiter Lead. Das geht allen anderen Regeln vor (2026-12-26, nur Quelltext)
 - Neuer Lead: `Status = reached`, `Quelle Portal = inbound`, `Wählbar = false`, `Testdaten` nach `Config.test_mode`, Anliegen in `Notizen Team`
 - data: `lead_id`, `created`, `existing`, `status` (bei `existing` der Status des Leads, sonst `reached`), `dnc` (bei `existing` `Leads.DNC`), `hint`, `kampagne` (#243: nur wenn die angerufene Nummer einer laufenden Kampagne gehört, sonst `null`; ein neuer Lead bekommt dann auch `Leads.Kampagne`). Der Agent übernimmt Status und DNC; bei DNC Inbound-Strategie ohne Verkauf (#521)
 

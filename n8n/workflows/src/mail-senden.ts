@@ -173,7 +173,7 @@ if (existing && existing['Status'] === 'planned' && existing['Geplant für'] && 
   return out('done', { _response: { ok: true, data: { fu_id: record['FU-ID'], status: 'sending', duplicate: true } } });
 }
 if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return block('invalid_email', 'E-Mail-Adresse ungültig');
-if (lead['DNC'] === true) return block('lead_dnc', 'Lead steht auf DNC');
+if (lead['DNC'] === true || lead['Status'] === 'dnc') return block('lead_dnc', 'Lead steht auf DNC');
 if (cfg.test_mode !== 'false' && lead['Testdaten'] !== true) return block('test_mode', 'Testbetrieb: Mails nur an Testdaten-Leads');
 if (!tpl) return block('template_missing', 'Keine aktive Vorlage für ' + req.zweck);
 if ((cfg.mail_dienst || '') !== 'gmail') return block('mail_service_unsupported', 'mail_dienst "' + (cfg.mail_dienst || '') + '" ist nicht angebunden');

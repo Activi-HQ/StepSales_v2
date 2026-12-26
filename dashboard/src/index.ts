@@ -46,6 +46,8 @@ const BACKOFF_ERROR_MS = 15_000;
 // Zwischenspeicher je Worker-Instanz. Enthält nur die bereits reduzierten Daten und ist für
 // alle angemeldeten Personen gleich; ohne Anmeldung kommt niemand an diese Stelle.
 let cache: { raw: Raw; at: number } | null = null;
+/** Zahl der Schreibvorgänge dieser Instanz (markStale). */
+let writes = 0;
 let retryNotBefore = 0;
 let lastError: SourceError = { code: '', status: 0 };
 /** Eigene Sperre für die Auswahl der Steuerung, damit ein Fehler dort die Übersicht nicht aufhält. */
@@ -78,6 +80,12 @@ function pauseBase(until: number, error: SourceError): void {
   if (until <= retryNotBefore) return;
   retryNotBefore = until;
   lastError = error;
+}
+
+/** Nach einem Schreiben: den Stand behalten, aber beim nächsten Abruf frisch lesen, auch wenn gerade einer läuft. */
+function markStale(): void {
+  writes += 1;
+  if (cache) cache = { ...cache, at: 0 };
 }
 
 export function resetStateForTests(): void {
@@ -118,6 +126,7 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
   // Der Abruf scheitert nie (Fehler werden zu { raw, error }) und führt Zwischenspeicher, Pause und Log selbst:
   // Wer sich an einen laufenden Abruf hängt, bekommt dasselbe Ergebnis, stempelt den Zwischenspeicher nicht mit
   // der eigenen Zeit und schreibt keine zweite Zeile mit `requests: 0` ins Log (#222).
+  const seen = writes;
   const job = async (): Promise<Result> => {
     const client = createClient({
       token: env.AIRTABLE_TOKEN,
@@ -129,7 +138,9 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
     });
     try {
       const raw = await loadRaw(client, now);
-      cache = { raw, at: nowMs };
+      // Hat inzwischen jemand geschrieben, kann dieser Stand alt sein: nie als frisch merken, Neueres nicht ersetzen.
+      if (seen === writes) cache = { raw, at: nowMs };
+      else cache ??= { raw, at: 0 };
       // Läuft inzwischen eine Pause aus einer anderen Anfrage (zum Beispiel ein 429 der Auswahl), bleibt ihr Grund stehen.
       if (clock(deps) >= retryNotBefore) lastError = NO_ERROR;
       log('log', { message: 'airtable_refresh', ok: true, requests: client.requests, truncated: raw.truncated });
@@ -152,7 +163,7 @@ async function currentRaw(env: Env, deps: Deps, now: Date): Promise<{ raw: Raw |
     }
   };
   // Liest gerade eine andere Anfrage den Grundstand, auf deren Ergebnis warten statt selbst zu lesen (inflight.ts).
-  return shareInflight('raw', deps.inflightWaitMs ?? INFLIGHT_WAIT_MS, job, settled);
+  return shareInflight(`raw:${seen}`, deps.inflightWaitMs ?? INFLIGHT_WAIT_MS, job, settled);
 }
 
 async function summary(request: Request, env: Env, deps: Deps, viewer: string): Promise<Response> {
@@ -275,12 +286,12 @@ async function control(request: Request, env: Env, deps: Deps, viewer: string): 
   log(result.ok ? 'log' : 'error', { message: 'control', viewer, action: parsed.action, ...(result.ok ? { changed: result.changed, logged: result.logged } : { code: result.code }) });
   if (!result.ok) {
     // #288: Der Lead steht nicht mehr so da, wie die Liste ihn zeigt: beim nächsten Abruf frisch lesen.
-    if (parsed.action === 'review' && isStaleReview(result.code) && cache) cache = { ...cache, at: 0 };
+    if (parsed.action === 'review' && isStaleReview(result.code)) markStale();
     return json({ ok: false, code: result.code }, result.status);
   }
   // Nach einer Änderung sofort frisch lesen.
   // Alten Stand behalten, aber beim nächsten Aufruf frisch lesen (auch während einer Sperre bleibt so etwas zu zeigen).
-  if (result.changed && cache) cache = { ...cache, at: 0 };
+  if (result.changed) markStale();
   return json(result);
 }
 
@@ -294,7 +305,7 @@ async function campaignImport(request: Request, env: Env, deps: Deps, viewer: st
   const error = result.body.error as { code?: unknown } | undefined;
   log(result.body.ok ? 'log' : 'error', { message: 'campaign_import', viewer, write: parsed.schreiben ?? 'nein', status: result.status, ...(result.body.ok ? {} : { code: result.body.code ?? error?.code }) });
   // Nach jedem Schreibversuch frisch lesen, auch nach einem abgebrochenen: Ein Teil kann schon in Airtable stehen.
-  if (parsed.schreiben && cache) cache = { ...cache, at: 0 };
+  if (parsed.schreiben) markStale();
   return json(result.body, result.status);
 }
 

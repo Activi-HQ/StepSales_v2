@@ -55,7 +55,6 @@ Situation = Literal[
 SITUATIONS: tuple[Situation, ...] = get_args(Situation)
 
 Intensity = Literal["niedrig", "mittel", "hoch"]
-INTENSITIES: tuple[Intensity, ...] = get_args(Intensity)
 
 Profile = Literal[
     "standard", "waerme", "abschluss", "tempo", "deeskalation", "beenden", "anteilnahme"

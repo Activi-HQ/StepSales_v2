@@ -153,7 +153,7 @@ test('Stripe: „bezahlt diesen Monat“ zählt nach Zahlungsdatum und über 100
   const list = [
     ...Array.from({ length: 120 }, (_, i) => invoice(i, '2026-12-02T00:00:00Z', '2026-12-03T00:00:00Z')),
     invoice(200, '2026-11-20T00:00:00Z', '2026-12-01T00:00:00Z'), // im Vormonat erstellt, in diesem Monat bezahlt
-    invoice(201, '2026-11-19T00:00:00Z', '2026-11-30T23:59:59Z'), // im Vormonat bezahlt
+    invoice(201, '2026-11-19T00:00:00Z', '2026-11-30T22:59:59Z'), // im Vormonat bezahlt (Berliner Zeit)
   ];
   const { stripe } = await loadLive(env, stripeFetch(list), NOW, 60_000);
   assert.deepEqual(stripe.data!.paidThisMonth, { count: 121, amount: 1210, partial: false });
@@ -162,4 +162,18 @@ test('Stripe: „bezahlt diesen Monat“ zählt nach Zahlungsdatum und über 100
   const many = Array.from({ length: 1001 }, (_, i) => invoice(i, '2026-12-02T00:00:00Z', '2026-12-03T00:00:00Z'));
   const capped = await loadLive(env, stripeFetch(many), NOW, 60_000);
   assert.deepEqual(capped.stripe.data!.paidThisMonth, { count: 1000, amount: 10_000, partial: true });
+});
+
+test('Stripe: der Monat beginnt um Mitternacht in Berlin, auch in der Sommerzeit und am Jahreswechsel', async () => {
+  const paidAt = (iso: string) => ({ id: iso, amount_paid: 1000, currency: 'eur', status_transitions: { paid_at: Date.parse(iso) / 1000 } });
+  for (const [now, inside, before] of [
+    ['2027-01-04T10:00:00Z', '2026-12-31T23:30:00Z', '2026-12-31T22:30:00Z'],
+    ['2026-07-04T10:00:00Z', '2026-06-30T22:30:00Z', '2026-06-30T21:30:00Z'],
+    ['2026-12-31T23:30:00Z', '2026-12-31T23:10:00Z', '2026-12-31T22:50:00Z'], // in Berlin schon Januar
+  ]) {
+    resetLiveForTests();
+    const { fetchImpl } = mock({ ...ROUTES, 'status=paid': { data: [paidAt(inside), paidAt(before)] } });
+    const live = await loadLive(ENV, fetchImpl, new Date(now), 60_000);
+    assert.equal(live.stripe.data!.paidThisMonth.count, 1, now);
+  }
 });

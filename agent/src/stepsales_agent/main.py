@@ -370,6 +370,65 @@ def _start_tracing(
     return setup_langfuse(metadata)
 
 
+async def _hang_up(ctx: JobContext) -> None:
+    """Raum löschen: Erst das trennt die Leitung, ``ctx.shutdown`` allein nicht."""
+    try:
+        await ctx.delete_room()
+    except Exception:  # noqa: BLE001 - Raum kann schon weg sein
+        logger.debug("delete_room failed", exc_info=True)
+
+
+def _build_session(settings: Settings, backend: Any, state: CallState) -> AgentSession:
+    kwargs = {"llm": build_llm(settings, backend), "userdata": state}
+    vad = build_vad(settings)
+    if vad is not None:
+        kwargs["vad"] = vad
+    return AgentSession(**kwargs)
+
+
+def _attach_events(
+    session: AgentSession,
+    state: CallState,
+    technical: dict[str, str],
+    hangup: AutoHangup,
+    marker: DncMarker,
+) -> None:
+    """Ereignisse, die ein- und ausgehende Anrufe gleich behandeln."""
+
+    @session.on("agent_state_changed")
+    def _on_agent_state(ev: Any) -> None:
+        note_agent_state(state, ev.new_state)  # #313: Überlappungen zählen
+        if ev.new_state == "speaking":
+            technical["agent_spoke"] = "true"
+        hangup.on_agent_state(ev.new_state)
+
+    @session.on("user_state_changed")
+    def _on_user_state(ev: Any) -> None:
+        note_user_state(state, ev.new_state, getattr(ev, "old_state", None))
+        hangup.on_user_state(ev.new_state)
+
+    @session.on("conversation_item_added")
+    def _on_item(ev: Any) -> None:
+        on_conversation_item(ev.item, technical)
+        marker.schedule(technical)
+
+
+async def _limit_duration(
+    ctx: JobContext, session: AgentSession, technical: dict[str, str], seconds: float
+) -> None:
+    await asyncio.sleep(seconds)
+    session.generate_reply(
+        instructions=(
+            "Die maximale Gesprächszeit ist erreicht. Fasse in einem Satz zusammen, "
+            "vereinbare den nächsten Schritt, lass das Ergebnis speichern "
+            "und verabschiede dich."
+        )
+    )
+    await asyncio.sleep(WRAP_UP_GRACE_S)
+    technical.update(outcome="failed", reason="Maximale Gesprächsdauer überschritten")
+    ctx.shutdown("max duration")
+
+
 async def _run_call(ctx: JobContext, settings: Settings) -> None:
     ctx.log_context_fields = {"room": ctx.room.name, "agent": settings.label}
 
@@ -453,13 +512,8 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
             marker.ensure(technical),
             _report_technical_outcome(client, state, *fallback_outcome(technical, state)),
         )
-        if tracer is not None:
-            tracer.force_flush()
         # jede Exit-Route legt auf (auch Mailbox/Abbruch)
-        try:
-            await ctx.delete_room()
-        except Exception:  # noqa: BLE001 - Raum kann schon weg sein
-            logger.debug("delete_room failed", exc_info=True)
+        await _hang_up(ctx)
         # #483: erst nach dem Auflegen, damit niemand in der Leitung wartet
         await _store_and_close(
             transcripts, recorder, test=call.test, test_only=settings.transcript_test_only
@@ -467,6 +521,9 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         # #697: erst jetzt, damit auch Fehler aus den Schritten davor in der Meldung stehen
         await errors.report(client, test=call.test)
         await _close_quietly(client)
+        # zuletzt: force_flush wartet auf Langfuse, da soll niemand mehr in der Leitung sein
+        if tracer is not None:
+            tracer.force_flush()
 
     ctx.add_shutdown_callback(on_shutdown)
 
@@ -476,11 +533,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         instructions = combined_instructions(call, settings)
 
     backend = backend_instructions(settings, hormones=call.hormones_enabled)
-    session_kwargs = {"llm": build_llm(settings, backend), "userdata": state}
-    vad = build_vad(settings)
-    if vad is not None:
-        session_kwargs["vad"] = vad
-    session: AgentSession = AgentSession(**session_kwargs)
+    session = _build_session(settings, backend, state)
     recorder.attach(session)
 
     @session.on("close")
@@ -488,22 +541,7 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         on_session_close(ev, technical)
         ctx.shutdown("session closed")
 
-    @session.on("agent_state_changed")
-    def _on_agent_state(ev: Any) -> None:
-        note_agent_state(state, ev.new_state)  # #313: Überlappungen zählen
-        if ev.new_state == "speaking":
-            technical["agent_spoke"] = "true"
-        hangup.on_agent_state(ev.new_state)
-
-    @session.on("user_state_changed")
-    def _on_user_state(ev: Any) -> None:
-        note_user_state(state, ev.new_state, getattr(ev, "old_state", None))
-        hangup.on_user_state(ev.new_state)
-
-    @session.on("conversation_item_added")
-    def _on_item(ev: Any) -> None:
-        on_conversation_item(ev.item, technical)
-        marker.schedule(technical)
+    _attach_events(session, state, technical, hangup, marker)
 
     agent = SalesAgent(
         instructions=instructions,
@@ -543,20 +581,9 @@ async def _run_call(ctx: JobContext, settings: Settings) -> None:
         if CALLEE_IDENTITY in ctx.room.remote_participants:
             technical["reply_due"] = "true"
 
-    async def _limit_duration() -> None:
-        await asyncio.sleep(call.max_call_seconds or settings.max_call_seconds)
-        session.generate_reply(
-            instructions=(
-                "Die maximale Gesprächszeit ist erreicht. Fasse in einem Satz zusammen, "
-                "vereinbare den nächsten Schritt, lass das Ergebnis speichern "
-                "und verabschiede dich."
-            )
-        )
-        await asyncio.sleep(WRAP_UP_GRACE_S)
-        technical.update(outcome="failed", reason="Maximale Gesprächsdauer überschritten")
-        ctx.shutdown("max duration")
-
-    watchdog = asyncio.create_task(_limit_duration())
+    watchdog = asyncio.create_task(
+        _limit_duration(ctx, session, technical, call.max_call_seconds or settings.max_call_seconds)
+    )
     hangup.start()
 
 
@@ -674,6 +701,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     )
     if not inbound_allowed(settings, caller_number):
         logger.error("Inbound nur für Testnummern – Anruf abgewiesen")
+        await _hang_up(ctx)
         ctx.shutdown("inbound test numbers only")
         return
 
@@ -716,10 +744,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
             marker.ensure(technical),
             _report_technical_outcome(tools_client, state, *fallback_outcome(technical, state)),
         )
-        try:
-            await ctx.delete_room()
-        except Exception:  # noqa: BLE001 - Raum kann schon weg sein
-            logger.debug("delete_room failed", exc_info=True)
+        await _hang_up(ctx)
         await _store_and_close(
             transcripts,
             recorder,
@@ -789,11 +814,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
     )
 
     backend = backend_instructions(settings, hormones=call.hormones_enabled)
-    session_kwargs = {"llm": build_llm(settings, backend), "userdata": state}
-    vad = build_vad(settings)
-    if vad is not None:
-        session_kwargs["vad"] = vad
-    session: AgentSession = AgentSession(**session_kwargs)
+    session = _build_session(settings, backend, state)
     recorder.attach(session)
 
     @session.on("close")
@@ -804,22 +825,7 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
             technical["silent_agent"] = "true"
         ctx.shutdown("session closed")
 
-    @session.on("agent_state_changed")
-    def _on_agent_state(ev: Any) -> None:
-        note_agent_state(state, ev.new_state)  # #313: Überlappungen zählen
-        if ev.new_state == "speaking":
-            technical["agent_spoke"] = "true"
-        hangup.on_agent_state(ev.new_state)
-
-    @session.on("user_state_changed")
-    def _on_user_state(ev: Any) -> None:
-        note_user_state(state, ev.new_state, getattr(ev, "old_state", None))
-        hangup.on_user_state(ev.new_state)
-
-    @session.on("conversation_item_added")
-    def _on_item(ev: Any) -> None:
-        on_conversation_item(ev.item, technical)
-        marker.schedule(technical)
+    _attach_events(session, state, technical, hangup, marker)
 
     await session.start(
         agent=agent,
@@ -835,20 +841,9 @@ async def _run_inbound(ctx: JobContext, settings: Settings) -> None:
         return
     session.generate_reply(instructions=INBOUND_NUDGE)
 
-    async def _limit_duration() -> None:
-        await asyncio.sleep(call.max_call_seconds or settings.max_call_seconds)
-        session.generate_reply(
-            instructions=(
-                "Die maximale Gesprächszeit ist erreicht. Fasse in einem Satz zusammen, "
-                "vereinbare den nächsten Schritt, lass das Ergebnis speichern "
-                "und verabschiede dich."
-            )
-        )
-        await asyncio.sleep(WRAP_UP_GRACE_S)
-        technical.update(outcome="failed", reason="Maximale Gesprächsdauer überschritten")
-        ctx.shutdown("max duration")
-
-    watchdog = asyncio.create_task(_limit_duration())
+    watchdog = asyncio.create_task(
+        _limit_duration(ctx, session, technical, call.max_call_seconds or settings.max_call_seconds)
+    )
     hangup.start()
 
 
